@@ -1,35 +1,41 @@
+import { NavLink } from 'react-router-dom'
 import Logo from './Logo.jsx'
 import { IconChevronRight } from './icons/Icons.jsx'
 import { menu, professor } from '../data/mock.js'
 import './Sidebar.css'
 
-export default function Sidebar({ ativo = 'inicio', onSelect = () => {} }) {
+/** 6.2 Menu lateral — o item ativo vem da rota, não de estado local. */
+export default function Sidebar() {
   return (
     <aside className="sidebar">
       <div className="sidebar__brand">
-        <Logo />
+        <NavLink to="/" aria-label="Início">
+          <Logo />
+        </NavLink>
       </div>
 
       <nav className="sidebar__nav" aria-label="Navegação principal">
         <ul>
-          {menu.map(({ id, label, Icon }) => {
-            const isActive = id === ativo
-            return (
-              <li key={id}>
-                <button
-                  type="button"
-                  className={`nav-item${isActive ? ' nav-item--active' : ''}`}
-                  aria-current={isActive ? 'page' : undefined}
-                  onClick={() => onSelect(id)}
-                >
-                  <span className="nav-item__icon">
-                    <Icon solid={isActive} />
-                  </span>
-                  <span className="nav-item__label">{label}</span>
-                </button>
-              </li>
-            )
-          })}
+          {menu.map(({ id, label, to, Icon }) => (
+            <li key={id}>
+              <NavLink
+                to={to}
+                end={to === '/'}
+                className={({ isActive }) =>
+                  `nav-item${isActive ? ' nav-item--active' : ''}`
+                }
+              >
+                {({ isActive }) => (
+                  <>
+                    <span className="nav-item__icon">
+                      <Icon solid={isActive} />
+                    </span>
+                    <span className="nav-item__label">{label}</span>
+                  </>
+                )}
+              </NavLink>
+            </li>
+          ))}
         </ul>
       </nav>
 

@@ -30,18 +30,18 @@ export const professor = {
 
 /* --- 6.2 Menu lateral ------------------------------------------------- */
 export const menu = [
-  { id: 'inicio', label: 'Início', Icon: IconHome },
-  { id: 'ia-didax', label: 'IA Didax', Icon: IconAiDidax },
-  { id: 'planos', label: 'Planos de Aula', Icon: IconLessonPlan },
-  { id: 'avaliacoes', label: 'Avaliações', Icon: IconAssessment },
-  { id: 'banco', label: 'Banco de Questões', Icon: IconQuestionBank },
-  { id: 'materiais', label: 'Materiais', Icon: IconMaterials },
-  { id: 'turmas', label: 'Turmas', Icon: IconClasses },
-  { id: 'correcoes', label: 'Correções', Icon: IconCorrections },
-  { id: 'relatorios', label: 'Relatórios', Icon: IconReports },
-  { id: 'biblioteca', label: 'Biblioteca', Icon: IconLibrary },
-  { id: 'calendario', label: 'Calendário', Icon: IconCalendar },
-  { id: 'configuracoes', label: 'Configurações', Icon: IconSettings },
+  { id: 'inicio', to: '/', label: 'Início', Icon: IconHome },
+  { id: 'ia-didax', to: '/ia-didax', label: 'IA Didax', Icon: IconAiDidax },
+  { id: 'planos', to: '/planos', label: 'Planos de Aula', Icon: IconLessonPlan },
+  { id: 'avaliacoes', to: '/avaliacoes', label: 'Avaliações', Icon: IconAssessment },
+  { id: 'banco', to: '/banco-de-questoes', label: 'Banco de Questões', Icon: IconQuestionBank },
+  { id: 'materiais', to: '/materiais', label: 'Materiais', Icon: IconMaterials },
+  { id: 'turmas', to: '/turmas', label: 'Turmas', Icon: IconClasses },
+  { id: 'correcoes', to: '/correcoes', label: 'Correções', Icon: IconCorrections },
+  { id: 'relatorios', to: '/relatorios', label: 'Relatórios', Icon: IconReports },
+  { id: 'biblioteca', to: '/biblioteca', label: 'Biblioteca', Icon: IconLibrary },
+  { id: 'calendario', to: '/calendario', label: 'Calendário', Icon: IconCalendar },
+  { id: 'configuracoes', to: '/configuracoes', label: 'Configurações', Icon: IconSettings },
 ]
 
 /* --- 6.5 Ações rápidas ------------------------------------------------ */

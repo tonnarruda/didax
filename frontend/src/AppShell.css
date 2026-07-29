@@ -1,0 +1,194 @@
+.app {
+  display: flex;
+  min-height: 100vh;
+  background: var(--surface);
+}
+
+.app__main {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  background: var(--surface-page);
+}
+
+.app__content {
+  flex: 1 1 auto;
+  min-width: 0;
+  padding: 16px 20px 28px;
+}
+
+/* Layout de duas colunas: conteúdo + trilha lateral com o Tuco. */
+.page {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 300px;
+  gap: 16px;
+  align-items: start;
+}
+
+.page__main {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.page__rail {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  position: sticky;
+  top: 16px;
+}
+
+@media (max-width: 1180px) {
+  .page {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .page__rail {
+    position: static;
+  }
+}
+
+/* --------------------------------------------------------------- cabeçalho -- */
+
+.page-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px;
+}
+
+.page-head__title {
+  font-size: 24px;
+  font-weight: var(--w-bold);
+  letter-spacing: -0.02em;
+  color: var(--text-strong);
+}
+
+.page-head__subtitle {
+  margin-top: 4px;
+  font-size: 14px;
+  font-weight: var(--w-regular);
+  color: var(--text-muted);
+}
+
+/* ---------------------------------------------------------------- migalhas -- */
+
+.breadcrumb {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 14px;
+  font-size: 13px;
+  color: var(--text-muted);
+}
+
+.breadcrumb a {
+  color: var(--text-muted);
+  font-weight: var(--w-medium);
+  text-decoration: none;
+}
+
+.breadcrumb a:hover {
+  color: var(--didax-primary);
+}
+
+.breadcrumb__current {
+  color: var(--text-strong);
+  font-weight: var(--w-semibold);
+}
+
+.breadcrumb__sep {
+  color: #c3c6d4;
+}
+
+/* -------------------------------------------------------------- cartão base -- */
+
+.card {
+  background: var(--surface);
+  border: 1px solid var(--border-soft);
+  border-radius: var(--r-xl);
+  box-shadow: var(--shadow-card);
+}
+
+.panel-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.panel-head__title {
+  font-size: 15px;
+  font-weight: var(--w-bold);
+  letter-spacing: -0.015em;
+  color: var(--text-strong);
+}
+
+.panel-head__link {
+  flex: 0 0 auto;
+  font-size: 12.5px;
+  font-weight: var(--w-semibold);
+  color: var(--didax-link);
+}
+
+.panel-head__link:hover {
+  text-decoration: underline;
+}
+
+.dot {
+  color: #b7bbc9;
+  margin: 0 1px;
+}
+
+/* ------------------------------------------------------------- placeholder -- */
+
+.placeholder {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  min-height: 60vh;
+  text-align: center;
+}
+
+.placeholder__title {
+  font-size: 22px;
+  font-weight: var(--w-bold);
+  color: var(--text-strong);
+}
+
+.placeholder__text {
+  max-width: 46ch;
+  font-size: 14px;
+  color: var(--text-muted);
+}
+
+/* ------------------------------------------------------------- responsivo --- */
+
+@media (max-width: 900px) {
+  .sidebar {
+    --sidebar-w: 76px;
+  }
+  .sidebar__brand {
+    justify-content: center;
+    padding: 0 4px;
+  }
+  .logo {
+    height: 20px;
+  }
+  .nav-item__label,
+  .profile__info,
+  .profile__chevron {
+    display: none;
+  }
+  .nav-item {
+    justify-content: center;
+    padding: 0;
+  }
+  .profile {
+    justify-content: center;
+  }
+}

@@ -1,0 +1,228 @@
+.tuco-panel {
+  padding: 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.tuco-panel__head {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.tuco-panel__mascot {
+  width: 52px;
+  height: 58px;
+  flex: 0 0 52px;
+  object-fit: contain;
+  object-position: bottom;
+}
+
+.tuco-panel__name {
+  font-size: 15px;
+  font-weight: var(--w-bold);
+  color: var(--text-strong);
+}
+
+.tuco-panel__status {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 12px;
+  color: var(--text-muted);
+}
+
+.tuco-panel__dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--positive);
+}
+
+.tuco-panel__body {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 14px;
+  border-radius: var(--r-md);
+  background: #f7f6fc;
+  font-size: 13.5px;
+  line-height: 1.55;
+  color: var(--text);
+}
+
+.tuco-panel__body p {
+  margin: 0;
+}
+
+.tuco-panel__cta {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  height: 38px;
+  border: 1px solid var(--border-input);
+  border-radius: var(--r-md);
+  color: var(--didax-primary);
+  font-size: 13px;
+  font-weight: var(--w-semibold);
+}
+
+.tuco-panel__cta:hover:not(:disabled) {
+  border-color: var(--didax-violet);
+  background: #f7f6fc;
+}
+
+.tuco-panel__cta:disabled {
+  color: var(--text-placeholder);
+  cursor: not-allowed;
+}
+
+.tuco-panel__cta svg {
+  width: 15px;
+  height: 15px;
+}
+
+/* ------------------------------------------------------------ dicas ------- */
+
+.tuco-tip-row {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 10px 12px;
+  border: 1px solid var(--border-soft);
+  border-radius: var(--r-md);
+  background: var(--surface);
+}
+
+.tuco-tip-row__icon {
+  flex: 0 0 26px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 26px;
+  height: 26px;
+  border-radius: 8px;
+}
+
+.tuco-tip-row__icon svg {
+  width: 15px;
+  height: 15px;
+}
+
+.tuco-tip-row__icon--violet {
+  background: var(--tile-violet-bg);
+  color: var(--tile-violet-fg);
+}
+.tuco-tip-row__icon--teal {
+  background: var(--tile-teal-bg);
+  color: var(--tile-teal-fg);
+}
+.tuco-tip-row__icon--amber {
+  background: var(--tile-amber-bg);
+  color: var(--tile-amber-fg);
+}
+.tuco-tip-row__icon--pink {
+  background: var(--tile-pink-bg);
+  color: var(--tile-pink-fg);
+}
+
+.tuco-tip-row__title {
+  display: block;
+  font-size: 13px;
+  font-weight: var(--w-semibold);
+  color: var(--text-strong);
+}
+
+.tuco-tip-row__text {
+  display: block;
+  margin-top: 2px;
+  font-size: 12.5px;
+  line-height: 1.45;
+  color: var(--text-muted);
+}
+
+/* ------------------------------------------------------- insights -------- */
+
+.insights {
+  padding: 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.insights__head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 14px;
+  font-weight: var(--w-bold);
+  color: var(--text-strong);
+}
+
+.insights__head svg {
+  width: 16px;
+  height: 16px;
+  color: var(--didax-violet);
+}
+
+.insight {
+  padding: 14px;
+  border: 1px solid var(--border-soft);
+  border-radius: var(--r-md);
+  background: var(--surface-soft);
+}
+
+.insight__label {
+  display: block;
+  font-size: 12.5px;
+  color: var(--text-muted);
+}
+
+.insight__row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-top: 6px;
+}
+
+.insight__value {
+  font-size: 26px;
+  font-weight: var(--w-bold);
+  letter-spacing: -0.03em;
+  line-height: 1;
+  color: var(--text-strong);
+}
+
+.insight__trend {
+  width: 42px;
+  height: 24px;
+  color: var(--positive);
+}
+
+.insight__foot {
+  display: block;
+  margin-top: 8px;
+  font-size: 11.5px;
+  color: var(--text-muted);
+}
+
+.insight__list {
+  margin: 6px 0 0;
+  padding-left: 18px;
+  font-size: 12.5px;
+  line-height: 1.7;
+  color: var(--text);
+}
+
+.insight__list li::marker {
+  color: var(--didax-violet);
+  font-weight: var(--w-semibold);
+}
+
+.insight--muted .insight__value {
+  color: var(--text-placeholder);
+  font-size: 18px;
+}

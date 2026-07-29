@@ -1,0 +1,185 @@
+/**
+ * Módulo Plano de Aula — uma função por rota de
+ * specs/002-plano-aula/api.md.
+ *
+ * Mantido separado do cliente HTTP para que a UI nunca monte caminho nem
+ * método: renomear uma rota mexe só aqui.
+ */
+
+import { apiURL, identityHeaders, request } from './client.js'
+
+const base = '/lesson-plans'
+
+/** FR-26 — estado de primeiro acesso do professor. */
+export function getOnboarding(signal) {
+  return request(`${base}/onboarding`, { signal })
+}
+
+/** FR-19..FR-21 — listagem com filtros, busca e paginação. */
+export function listPlans(filters = {}, signal) {
+  const {
+    subject,
+    grade,
+    classId,
+    year,
+    status,
+    origin,
+    favorite,
+    shared,
+    q,
+    limit,
+    cursor,
+  } = filters
+
+  return request(base, {
+    signal,
+    query: {
+      subject,
+      grade,
+      class_id: classId,
+      year,
+      status,
+      origin,
+      favorite: favorite ? 'true' : undefined,
+      shared: shared ? 'true' : undefined,
+      q,
+      limit,
+      cursor,
+    },
+  })
+}
+
+export function getPlan(id, signal) {
+  return request(`${base}/${encodeURIComponent(id)}`, { signal })
+}
+
+/** FR-01 — criação manual. */
+export function createPlan({ info, content }, signal) {
+  return request(base, { method: 'POST', body: { info, content }, signal })
+}
+
+/** FR-02 — geração pelo wizard. */
+export function generatePlan(wizard, signal) {
+  return request(`${base}/generate`, { method: 'POST', body: wizard, signal })
+}
+
+/** FR-13 — edição parcial. `expectedVersion` é obrigatório (FR-18). */
+export function updatePlan(id, { expectedVersion, info, content, year }, signal) {
+  return request(`${base}/${encodeURIComponent(id)}`, {
+    method: 'PATCH',
+    body: { expected_version: expectedVersion, info, content, year },
+    signal,
+  })
+}
+
+const action = (id, path, method = 'POST') => (signal) =>
+  request(`${base}/${encodeURIComponent(id)}${path}`, { method, signal })
+
+export const publishPlan = (id, signal) => action(id, '/publish')(signal)
+export const duplicatePlan = (id, signal) => action(id, '/duplicate')(signal)
+export const archivePlan = (id, signal) => action(id, '/archive')(signal)
+export const unarchivePlan = (id, signal) => action(id, '/unarchive')(signal)
+export const restorePlan = (id, signal) => action(id, '/restore')(signal)
+
+/** FR-24 — envia para a lixeira; não apaga. */
+export const trashPlan = (id, signal) => action(id, '', 'DELETE')(signal)
+
+/** FR-22 — favoritar / desfavoritar. */
+export function setFavorite(id, favorite, signal) {
+  return request(`${base}/${encodeURIComponent(id)}/favorite`, {
+    method: favorite ? 'PUT' : 'DELETE',
+    signal,
+  })
+}
+
+/** FR-15 — histórico de versões. */
+export function listVersions(id, signal) {
+  return request(`${base}/${encodeURIComponent(id)}/versions`, { signal })
+}
+
+export function getVersion(id, number, signal) {
+  return request(`${base}/${encodeURIComponent(id)}/versions/${number}`, { signal })
+}
+
+/** FR-16 — restaurar uma versão gera uma versão nova. */
+export function restoreVersion(id, number, signal) {
+  return request(`${base}/${encodeURIComponent(id)}/versions/${number}/restore`, {
+    method: 'POST',
+    signal,
+  })
+}
+
+/** FR-17 — comparar duas versões. */
+export function diffVersions(id, from, to, signal) {
+  return request(`${base}/${encodeURIComponent(id)}/versions/diff`, {
+    query: { from, to },
+    signal,
+  })
+}
+
+/** FR-27 — compartilhar com professor, turma ou escola. */
+export function sharePlan(id, { target, targetId, access }, signal) {
+  return request(`${base}/${encodeURIComponent(id)}/shares`, {
+    method: 'POST',
+    body: { target, target_id: targetId, access },
+    signal,
+  })
+}
+
+/** FR-28 — revogar compartilhamento. */
+export function unsharePlan(id, shareId, signal) {
+  return request(
+    `${base}/${encodeURIComponent(id)}/shares/${encodeURIComponent(shareId)}`,
+    { method: 'DELETE', signal }
+  )
+}
+
+/**
+ * FR-31..FR-33 — ação de IA.
+ *
+ * Ações que alteram o plano devolvem `{plan, summary}`. `generate_slides` e
+ * `generate_assessment` devolvem `{handoff}` e não tocam no plano.
+ */
+export function applyAI(id, { action: aiAction, section, instruction, expectedVersion }, signal) {
+  return request(`${base}/${encodeURIComponent(id)}/ai/${aiAction}`, {
+    method: 'POST',
+    body: {
+      expected_version: expectedVersion,
+      section,
+      instruction,
+    },
+    signal,
+  })
+}
+
+/**
+ * FR-30 — exportação.
+ *
+ * Dispara o download no navegador. Passa pelo fetch em vez de abrir a URL numa
+ * aba porque os cabeçalhos de identidade precisam ir na requisição — uma
+ * navegação direta não os carregaria.
+ */
+export async function exportPlan(id, format) {
+  const response = await fetch(
+    `${apiURL(`${base}/${encodeURIComponent(id)}/export`)}?format=${format}`,
+    { headers: identityHeaders() }
+  )
+  if (!response.ok) {
+    const payload = await response.json().catch(() => null)
+    throw new Error(payload?.error?.message ?? `HTTP ${response.status}`)
+  }
+
+  const disposition = response.headers.get('Content-Disposition') ?? ''
+  const match = /filename="([^"]+)"/.exec(disposition)
+  const filename = match?.[1] ?? `plano-de-aula.${format}`
+
+  const blob = await response.blob()
+  const url = URL.createObjectURL(blob)
+  const link = document.createElement('a')
+  link.href = url
+  link.download = filename
+  document.body.appendChild(link)
+  link.click()
+  link.remove()
+  URL.revokeObjectURL(url)
+}

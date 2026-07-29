@@ -220,3 +220,211 @@ export const IconCalendarEvent = (p) => (
     <path d="M7.6 13.2h2.2M7.6 16.4h2.2" />
   </Svg>
 )
+
+/* ------------------------------------------------- ícones do módulo Planos --- */
+
+export const IconClose = (p) => (
+  <Svg strokeWidth={2} {...p}>
+    <path d="M18 6 6 18M6 6l12 12" />
+  </Svg>
+)
+
+export const IconPlus = (p) => (
+  <Svg strokeWidth={2} {...p}>
+    <path d="M12 5v14M5 12h14" />
+  </Svg>
+)
+
+export const IconChevronLeft = (p) => (
+  <Svg strokeWidth={2} {...p}>
+    <path d="M14.6 5.6 8.2 12l6.4 6.4" />
+  </Svg>
+)
+
+export const IconArrowRight = (p) => (
+  <Svg strokeWidth={2} {...p}>
+    <path d="M4.5 12h15M13.5 6l6 6-6 6" />
+  </Svg>
+)
+
+/** Faíscas — marca as ações de IA. */
+export const IconSparkles = (p) => (
+  <Svg {...p}>
+    <path d="M11 3.5l1.5 4 4 1.5-4 1.5-1.5 4-1.5-4-4-1.5 4-1.5Z" />
+    <path d="M18 14l.8 2.2 2.2.8-2.2.8-.8 2.2-.8-2.2-2.2-.8 2.2-.8Z" />
+  </Svg>
+)
+
+export const IconClock = (p) => (
+  <Svg strokeWidth={1.6} {...p}>
+    <circle cx="12" cy="12" r="8.6" />
+    <path d="M12 7.4V12l3.4 2" />
+  </Svg>
+)
+
+export const IconHistory = (p) => (
+  <Svg strokeWidth={1.7} {...p}>
+    <path d="M3.6 12a8.4 8.4 0 1 0 2.5-6" />
+    <path d="M3.4 4.4v4.2h4.2" />
+    <path d="M12 8v4.2l3 1.8" />
+  </Svg>
+)
+
+export const IconShare = (p) => (
+  <Svg strokeWidth={1.7} {...p}>
+    <circle cx="17.5" cy="6" r="2.6" />
+    <circle cx="6.5" cy="12" r="2.6" />
+    <circle cx="17.5" cy="18" r="2.6" />
+    <path d="M15.2 7.3 8.8 10.7M8.8 13.3l6.4 3.4" />
+  </Svg>
+)
+
+export const IconDownload = (p) => (
+  <Svg strokeWidth={1.8} {...p}>
+    <path d="M12 3.5v11M7.6 10.4l4.4 4.4 4.4-4.4" />
+    <path d="M4.4 18.6h15.2" />
+  </Svg>
+)
+
+export const IconStar = ({ filled = false, ...p }) =>
+  filled ? (
+    <svg {...base} fill="currentColor" stroke="none" {...p}>
+      <path d="M12 3.2l2.6 5.5 6 .8-4.4 4.2 1.1 6-5.3-2.9-5.3 2.9 1.1-6L3.4 9.5l6-.8Z" />
+    </svg>
+  ) : (
+    <Svg strokeWidth={1.7} {...p}>
+      <path d="M12 3.2l2.6 5.5 6 .8-4.4 4.2 1.1 6-5.3-2.9-5.3 2.9 1.1-6L3.4 9.5l6-.8Z" />
+    </Svg>
+  )
+
+export const IconTarget = (p) => (
+  <Svg strokeWidth={1.7} {...p}>
+    <circle cx="12" cy="12" r="8.4" />
+    <circle cx="12" cy="12" r="4.6" />
+    <circle cx="12" cy="12" r="1.2" fill="currentColor" stroke="none" />
+  </Svg>
+)
+
+export const IconClipboardCheck = (p) => (
+  <Svg strokeWidth={1.7} {...p}>
+    <rect x="4.6" y="4.4" width="14.8" height="16" rx="2.6" />
+    <path d="M9 4.4V3.2h6v1.2" />
+    <path d="M8.8 12.4l2.2 2.2 4.2-4.4" />
+  </Svg>
+)
+
+export const IconBox = (p) => (
+  <Svg strokeWidth={1.7} {...p}>
+    <path d="M12 3.2l8 4v9.6l-8 4-8-4V7.2Z" />
+    <path d="M4 7.2l8 4 8-4M12 11.2v9.6" />
+  </Svg>
+)
+
+export const IconFilter = (p) => (
+  <Svg strokeWidth={1.8} {...p}>
+    <path d="M3.6 5.6h16.8L14 13v6l-4-2v-4Z" />
+  </Svg>
+)
+
+export const IconMessage = (p) => (
+  <Svg strokeWidth={1.7} {...p}>
+    <path d="M20.4 12.4a7.9 7.9 0 0 1-8.4 7.9 9 9 0 0 1-2.6-.4l-4.6 1.5 1.5-4.2a8 8 0 0 1-1.1-4 7.9 7.9 0 0 1 7.9-7.9 7.9 7.9 0 0 1 7.3 7.1Z" />
+  </Svg>
+)
+
+export const IconTrendUp = (p) => (
+  <Svg strokeWidth={2} {...p}>
+    <path d="M3.6 16.4l5.2-5.2 3.4 3.4 6.6-6.6" />
+    <path d="M14.4 8h4.4v4.4" />
+  </Svg>
+)
+
+export const IconPencil = (p) => (
+  <Svg strokeWidth={1.7} {...p}>
+    <path d="M16.4 3.9a2 2 0 0 1 2.8 2.8L8.2 17.7l-4 1.2 1.2-4Z" />
+    <path d="M14.8 5.5l3.7 3.7" />
+  </Svg>
+)
+
+export const IconViewList = (p) => (
+  <Svg strokeWidth={1.8} {...p}>
+    <path d="M4.4 6.6h15.2M4.4 12h15.2M4.4 17.4h15.2" />
+  </Svg>
+)
+
+export const IconViewGrid = (p) => (
+  <Svg strokeWidth={1.6} {...p}>
+    <rect x="4" y="4" width="7" height="7" rx="1.6" />
+    <rect x="13" y="4" width="7" height="7" rx="1.6" />
+    <rect x="4" y="13" width="7" height="7" rx="1.6" />
+    <rect x="13" y="13" width="7" height="7" rx="1.6" />
+  </Svg>
+)
+
+export const IconViewRows = (p) => (
+  <Svg strokeWidth={1.6} {...p}>
+    <rect x="4" y="5" width="16" height="5.5" rx="1.6" />
+    <rect x="4" y="13.5" width="16" height="5.5" rx="1.6" />
+  </Svg>
+)
+
+/* Disciplinas — usados no seletor do wizard e no ícone do card. */
+
+export const IconMath = (p) => (
+  <Svg strokeWidth={1.7} {...p}>
+    <rect x="4.4" y="3.6" width="15.2" height="16.8" rx="2.6" />
+    <path d="M8 8.4h3.2M9.6 6.8v3.2M13.2 8.4h3M8 15.4h3.2M13.2 14.4h3M13.2 16.4h3" />
+  </Svg>
+)
+
+export const IconBookText = (p) => (
+  <Svg strokeWidth={1.7} {...p}>
+    <path d="M4.4 5.2A1.6 1.6 0 0 1 6 3.6h12a1.6 1.6 0 0 1 1.6 1.6v13.6A1.6 1.6 0 0 1 18 20.4H6a1.6 1.6 0 0 1-1.6-1.6Z" />
+    <path d="M8 7.6h8M8 11.2h8M8 14.8h5" />
+  </Svg>
+)
+
+export const IconColumn = (p) => (
+  <Svg strokeWidth={1.7} {...p}>
+    <path d="M3.4 20.4h17.2M5.6 20.4V9.2M10 20.4V9.2M14 20.4V9.2M18.4 20.4V9.2" />
+    <path d="M3.4 9.2h17.2L12 3.6Z" />
+  </Svg>
+)
+
+export const IconFlask = (p) => (
+  <Svg strokeWidth={1.7} {...p}>
+    <path d="M9.4 3.6h5.2v4.8l4.2 8.4a2.4 2.4 0 0 1-2.1 3.6H7.3a2.4 2.4 0 0 1-2.1-3.6l4.2-8.4Z" />
+    <path d="M6.6 14.8h10.8" />
+  </Svg>
+)
+
+export const IconGlobe = (p) => (
+  <Svg strokeWidth={1.6} {...p}>
+    <circle cx="12" cy="12" r="8.6" />
+    <path d="M3.4 12h17.2" />
+    <path d="M12 3.4c2.4 2.4 3.6 5.3 3.6 8.6S14.4 18.2 12 20.6c-2.4-2.4-3.6-5.3-3.6-8.6S9.6 5.8 12 3.4Z" />
+  </Svg>
+)
+
+export const IconLanguage = (p) => (
+  <Svg strokeWidth={1.7} {...p}>
+    <rect x="3.6" y="3.6" width="16.8" height="16.8" rx="3" />
+    <path d="M7.4 15.4l3-7 3 7M8.4 13.2h4" />
+    <path d="M14.6 8.6h3" />
+  </Svg>
+)
+
+export const IconPalette = (p) => (
+  <Svg strokeWidth={1.6} {...p}>
+    <path d="M12 3.6a8.4 8.4 0 0 0 0 16.8c1.2 0 1.8-.8 1.8-1.7 0-1.5-1.2-1.7-1.2-2.7 0-.8.7-1.4 1.7-1.4h1.3a4.8 4.8 0 0 0 4.8-4.8c0-3.4-3.6-6.2-8.4-6.2Z" />
+    <circle cx="8.6" cy="9.4" r="1.1" fill="currentColor" stroke="none" />
+    <circle cx="12" cy="7.4" r="1.1" fill="currentColor" stroke="none" />
+    <circle cx="15.4" cy="9.6" r="1.1" fill="currentColor" stroke="none" />
+  </Svg>
+)
+
+export const IconDots = (p) => (
+  <Svg strokeWidth={2.2} {...p}>
+    <path d="M6 12h.01M12 12h.01M18 12h.01" />
+  </Svg>
+)
