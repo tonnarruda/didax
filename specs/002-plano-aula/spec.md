@@ -1,0 +1,249 @@
+# SPEC-002 — Plano de Aula
+
+- **Fonte:** [prd/plano-aula.md](../../prd/plano-aula.md) (PRD-002 v1.0)
+- **Módulo:** Portal do Professor / Plano de Aula
+- **Escopo desta spec:** backend (Go + MongoDB)
+- **Status:** Approved for implementation
+
+Cada requisito tem um ID estável. Código e testes referenciam esses IDs; a
+cobertura está em [traceability.md](traceability.md).
+
+---
+
+## 1. Glossário
+
+| Termo | Definição |
+|---|---|
+| **Plano** | Documento de planejamento de uma aula (agregado raiz deste módulo). |
+| **Versão** | Snapshot imutável do plano após cada alteração (PRD §11). |
+| **Ator** | Usuário autenticado: `professor`, `coordenador` ou `administrador`. |
+| **Tenant** | Escola. Todo plano pertence a exatamente um tenant. |
+| **Lixeira** | Estado `trashed`; o plano é purgado 30 dias depois (PRD §18). |
+| **Wizard** | As 9 etapas de coleta de contexto para geração por IA (PRD §7). |
+
+---
+
+## 2. Estados do plano
+
+```
+                    ┌──────────► archived ──────────┐
+                    │  (arquivar)  │  (desarquivar)  │
+                    │              ▼                 ▼
+  (criar) ──► draft ┼──────────► published ──────────┤
+                    │  (publicar)                    │
+                    ▼                                ▼
+                 trashed ◄───────────────────────────┘
+                (excluir)
+                    │
+                    │ restaurar ──► volta ao estado anterior
+                    │
+                    └─ 30 dias ──► purgado (plano removido, versões preservadas)
+```
+
+| ID | Regra de transição |
+|---|---|
+| **ST-01** | Todo plano nasce em `draft`. |
+| **ST-02** | `draft → published` via publicar. `published → draft` não é permitido. |
+| **ST-03** | `draft` e `published` podem ir para `archived` e voltar ao estado de origem. |
+| **ST-04** | Qualquer estado pode ir para `trashed`. Restaurar devolve ao estado de origem. |
+| **ST-05** | Um plano `trashed` não é editável, publicável, duplicável nem exportável. |
+| **ST-06** | Um plano `archived` é somente leitura: aceita desarquivar, duplicar, exportar e excluir; rejeita edição, publicação e ações de IA. |
+
+---
+
+## 3. Requisitos funcionais
+
+### 3.1 Criação
+
+| ID | Requisito | Origem |
+|---|---|---|
+| **FR-01** | Criar plano manualmente, com editor vazio ou parcialmente preenchido. Apenas o título é obrigatório. | §6 Fluxo 2 |
+| **FR-02** | Gerar plano por IA a partir do wizard. A IA devolve a estrutura completa (§8); o plano é criado em `draft` com `origin=ai`. | §6 Fluxo 1 |
+| **FR-03** | Duplicar plano existente: copia informações e conteúdo, zera versionamento, define `origin=duplicate` e `source_plan_id`, e atribui o ator como dono. | §6 Fluxo 3 |
+| **FR-04** | O wizard aceita: disciplina, ano/série, tema, objetivo, carga horária, metodologia, nível da turma, recursos disponíveis. Disciplina, série e tema são obrigatórios. | §7 |
+
+### 3.2 Estrutura do plano
+
+| ID | Requisito | Origem |
+|---|---|---|
+| **FR-05** | Informações gerais: título, disciplina, série, professor (dono), turmas, tempo previsto em minutos. | §8 |
+| **FR-06** | Objetivos: lista de objetivos de aprendizagem. | §8 |
+| **FR-07** | Competências BNCC: lista de pares `{código, descrição}`. | §8 |
+| **FR-08** | Habilidades BNCC: lista de pares `{código, descrição}`. | §8 |
+| **FR-09** | Conteúdo programático, metodologia, observações: texto livre. | §8 |
+| **FR-10** | Desenvolvimento da aula: etapas ordenadas com nome, duração e descrição. O nome da etapa é livre (ex.: Introdução, Desenvolvimento, Prática, Discussão, Encerramento). | §8 |
+| **FR-11** | Recursos: lista. Avaliação: lista de critérios. Atividades: lista com título, descrição e duração. | §8 |
+| **FR-12** | Tarefa de casa: texto opcional. | §8 |
+
+### 3.3 Edição e versionamento
+
+| ID | Requisito | Origem |
+|---|---|---|
+| **FR-13** | Editar plano por atualização parcial: campos ausentes no payload permanecem inalterados. | §9 |
+| **FR-14** | Toda alteração que muda informações ou conteúdo cria uma nova versão numerada sequencialmente a partir de 1. | §11 |
+| **FR-15** | Listar versões de um plano e recuperar uma versão específica pelo número. | §11 |
+| **FR-16** | Restaurar uma versão: o conteúdo restaurado passa a ser o atual **e gera uma nova versão** (a restauração é ela mesma uma alteração). | §11 |
+| **FR-17** | Comparar duas versões, devolvendo os campos que diferem com valores antes/depois. | §11 |
+| **FR-18** | Edição concorrente é detectada por número de versão esperado: se o cliente enviar um `expected_version` desatualizado, a escrita é rejeitada. | §22 (edição em tempo real) |
+
+### 3.4 Organização, busca e ciclo de vida
+
+| ID | Requisito | Origem |
+|---|---|---|
+| **FR-19** | Listar planos com filtros combináveis: disciplina, série, turma, ano, favoritos, compartilhados comigo, status, origem. | §12 |
+| **FR-20** | Buscar por texto livre em título, conteúdo programático, tema, objetivos, e por código de competência/habilidade BNCC. | §13 |
+| **FR-21** | Listagem paginada e ordenada por última atualização (mais recente primeiro). | §12 |
+| **FR-22** | Marcar/desmarcar plano como favorito. | §12 |
+| **FR-23** | Arquivar e desarquivar plano. | §18 |
+| **FR-24** | Excluir plano envia para a lixeira; restaurar da lixeira devolve ao estado anterior. | §18 |
+| **FR-25** | Planos na lixeira há mais de 30 dias são purgados; as versões são preservadas. | §18 |
+| **FR-26** | Indicar se o professor está no primeiro acesso ao módulo (nenhum plano próprio, incluindo lixeira) para disparar o onboarding. | §17 |
+
+### 3.5 Compartilhamento e exportação
+
+| ID | Requisito | Origem |
+|---|---|---|
+| **FR-27** | Compartilhar plano com outro professor, com uma turma ou com a escola, em modo `view` ou `edit`. | §15 |
+| **FR-28** | Revogar um compartilhamento. | §15 |
+| **FR-29** | Um plano compartilhado em modo `edit` é editável pelo destinatário; em modo `view`, apenas legível. | §15, §19 |
+| **FR-30** | Exportar plano em `json`, `markdown` e `html`. | §14 |
+
+### 3.6 Funcionalidades de IA
+
+| ID | Requisito | Origem |
+|---|---|---|
+| **FR-31** | Aplicar ação de IA sobre o plano (ou sobre uma seção específica), gerando nova versão. Ações que reescrevem: `rewrite`, `simplify`, `harden`, `adapt_adhd`, `adapt_asd`, `adapt_low_literacy`, `shorten`, `lengthen`. | §10 |
+| **FR-32** | Ações de IA que inserem conteúdo: `insert_dynamic`, `insert_practical_activity`, `insert_group_activity`, `generate_exercises`, `generate_rubric`, `generate_materials_list`, `generate_homework`. | §10 |
+| **FR-33** | `generate_slides` e `generate_assessment` produzem artefatos de outros módulos. O plano não é alterado; a resposta devolve um *handoff* com o payload-semente para o módulo de destino. | §10, §24 |
+| **FR-34** | Falha ou timeout da IA devolve erro marcado como retentável, sem alterar o plano. | §17 |
+
+### 3.7 Eventos analíticos
+
+| ID | Requisito | Origem |
+|---|---|---|
+| **FR-35** | Emitir os eventos: `lesson.created`, `lesson.generated_ai`, `lesson.saved`, `lesson.updated`, `lesson.deleted`, `lesson.exported`, `lesson.shared`, `lesson.duplicated`, `lesson.restored`, `lesson.version_restored`. | §20 |
+| **FR-36** | Falha na emissão de evento analítico nunca falha a operação de negócio. | §20 |
+
+---
+
+## 4. Regras de negócio
+
+| ID | Regra | Origem |
+|---|---|---|
+| **BR-01** | Apenas `professor` e `administrador` podem criar planos. | §18, §19 |
+| **BR-02** | `coordenador` visualiza todos os planos do seu tenant. | §18 |
+| **BR-03** | A IA sempre considera a BNCC: uma geração cujo resultado não traga ao menos uma competência **e** uma habilidade é rejeitada como inválida. | §18 |
+| **BR-04** | Histórico de versões nunca é apagado — nem ao excluir, nem ao purgar o plano. | §18 |
+| **BR-05** | Planos podem ser duplicados por qualquer ator que possa visualizá-los. | §18, §19 |
+| **BR-06** | Planos podem ser arquivados apenas por quem pode editá-los. | §18 |
+| **BR-07** | Exclusão envia para a lixeira, com purga após 30 dias. | §18 |
+| **BR-08** | Todo plano é escopado a um tenant; nenhum ator acessa plano de outro tenant, qualquer que seja o papel. | §19 (implícito) |
+| **BR-09** | Versões são imutáveis: não há edição nem exclusão de versão. | §11 |
+
+---
+
+## 5. Permissões
+
+Matriz efetiva (`✓` permitido, `—` negado). "Próprio" = `owner_id` é o ator.
+
+| Ação | Professor (próprio) | Professor (compartilhado `edit`) | Professor (compartilhado `view`) | Professor (de outro) | Coordenador | Administrador |
+|---|:--:|:--:|:--:|:--:|:--:|:--:|
+| Criar | ✓ | — | — | — | — | ✓ |
+| Visualizar | ✓ | ✓ | ✓ | — | ✓ | ✓ |
+| Editar / IA | ✓ | ✓ | — | — | — | ✓ |
+| Publicar | ✓ | ✓ | — | — | — | ✓ |
+| Arquivar | ✓ | ✓ | — | — | — | ✓ |
+| Excluir / restaurar | ✓ | — | — | — | — | ✓ |
+| Duplicar | ✓ | ✓ | ✓ | — | ✓ | ✓ |
+| Compartilhar | ✓ | — | — | — | ✓ | ✓ |
+| Exportar | ✓ | ✓ | ✓ | — | ✓ | ✓ |
+
+| ID | Requisito |
+|---|---|
+| **PM-01** | Criar exige papel `professor` ou `administrador`. |
+| **PM-02** | Professor visualiza planos próprios e os compartilhados com ele (direto, por turma ou por escola). |
+| **PM-03** | Coordenador visualiza, duplica, compartilha e exporta qualquer plano do tenant; não edita nem exclui. |
+| **PM-04** | Administrador tem acesso total dentro do tenant. |
+| **PM-05** | Exclusão e restauração são exclusivas do dono e do administrador. |
+| **PM-06** | Acesso a plano de outro tenant devolve *não encontrado* (não *proibido*), para não revelar existência. |
+
+---
+
+## 6. Erros
+
+Toda falha devolve `{"error": {"code", "message", "retryable", "details"?}}`.
+
+| Código | HTTP | Quando |
+|---|---:|---|
+| `validation_failed` | 422 | Payload inválido; `details` lista campo e motivo. |
+| `unauthenticated` | 401 | Credencial ausente ou inválida. |
+| `forbidden` | 403 | Ator visível ao plano, mas sem permissão para a ação. |
+| `not_found` | 404 | Plano inexistente, purgado, ou de outro tenant (PM-06). |
+| `conflict` | 409 | Transição de estado inválida (ST-02..ST-06). |
+| `version_conflict` | 409 | `expected_version` desatualizado (FR-18). |
+| `ai_unavailable` | 503 | IA falhou ou expirou; `retryable=true` (FR-34). |
+| `ai_invalid_output` | 502 | IA respondeu fora do contrato ou sem BNCC (BR-03). |
+| `unsupported_export_format` | 422 | Formato de exportação não suportado. |
+| `internal` | 500 | Falha não classificada. |
+
+---
+
+## 7. Critérios de aceite
+
+Derivados de PRD §22. Cada um é coberto por teste automatizado.
+
+| ID | Critério | Verifica |
+|---|---|---|
+| **AC-01** | Professor cria plano manualmente. | FR-01, BR-01 |
+| **AC-02** | Professor cria plano com IA a partir do wizard. | FR-02, FR-04 |
+| **AC-03** | A geração por IA preenche automaticamente competências e habilidades da BNCC. | FR-07, FR-08, BR-03 |
+| **AC-04** | Plano pode ser salvo como rascunho. | ST-01, FR-13 |
+| **AC-05** | Plano pode ser publicado. | ST-02 |
+| **AC-06** | Plano pode ser exportado. | FR-30 |
+| **AC-07** | Plano pode ser duplicado. | FR-03 |
+| **AC-08** | Histórico de versões funciona: listar, recuperar, restaurar e comparar. | FR-14..FR-17 |
+| **AC-09** | Escritas concorrentes não se sobrescrevem silenciosamente. | FR-18 |
+| **AC-10** | Plano é recuperável da lixeira por 30 dias e purgado depois. | FR-24, FR-25, BR-07 |
+
+---
+
+## 8. Casos de teste
+
+### 8.1 Funcionais (PRD §23)
+
+`TC-F01` criar manual · `TC-F02` criar com IA · `TC-F03` editar existente ·
+`TC-F04` salvar rascunho · `TC-F05` publicar · `TC-F06` duplicar ·
+`TC-F07` restaurar versão · `TC-F08` exportar markdown · `TC-F09` exportar html ·
+`TC-F10` compartilhar · `TC-F11` arquivar · `TC-F12` restaurar da lixeira ·
+`TC-F13` favoritar · `TC-F14` filtrar e buscar · `TC-F15` comparar versões ·
+`TC-F16` ação de IA sobre seção · `TC-F17` handoff de outro módulo ·
+`TC-F18` onboarding de primeiro acesso.
+
+### 8.2 Negativos (PRD §23)
+
+`TC-N01` falha da IA → `ai_unavailable`, plano intacto ·
+`TC-N02` timeout na geração → `ai_unavailable` ·
+`TC-N03` IA sem BNCC → `ai_invalid_output` ·
+`TC-N04` formato de exportação inválido → `unsupported_export_format` ·
+`TC-N05` usuário sem permissão → `forbidden` ·
+`TC-N06` excluir plano inexistente → `not_found` ·
+`TC-N07` restaurar versão inexistente → `not_found` ·
+`TC-N08` compartilhar sem permissão → `forbidden` ·
+`TC-N09` editar plano arquivado → `conflict` ·
+`TC-N10` editar plano na lixeira → `conflict` ·
+`TC-N11` `expected_version` desatualizado → `version_conflict` ·
+`TC-N12` acesso cross-tenant → `not_found`.
+
+---
+
+## 9. Fora de escopo (declarado)
+
+Itens do PRD deliberadamente **não** implementados nesta iteração, com motivo:
+
+| Item | Motivo |
+|---|---|
+| Exportação PDF / Word / Google Docs (§14) | Exige serviço de renderização (headless browser ou LibreOffice) e credenciais Google. A exportação entrega `json`, `markdown` e `html` — o HTML é a entrada do renderizador quando ele existir. |
+| Upload de arquivos, imagens e vídeos do editor (§9) | Requer decisão de storage (S3/GCS) e política de mídia, ainda não definida. O backend persiste referências em texto/blocos. |
+| Coautoria em tempo real (§24) | Melhoria futura. FR-18 entrega a detecção de conflito que é pré-requisito dela. |
+| Marketplace (§15, §24) | Melhoria futura. |
+| Catálogo BNCC autoritativo | A IA devolve código + descrição; não há validação contra uma base BNCC porque essa base ainda não existe no produto. BR-03 valida presença, não veracidade. |

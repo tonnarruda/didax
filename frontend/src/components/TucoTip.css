@@ -1,0 +1,72 @@
+.tuco-tip {
+  display: flex;
+  align-items: flex-end;
+  gap: 34px;
+  padding: 0 32px;
+  border-radius: var(--r-xl);
+  background: var(--surface-tuco);
+  min-height: 186px;
+}
+
+/* bottom-aligned: o Tuco "pisa" na base do banner, como no mockup */
+.tuco-tip__mascot {
+  width: auto;
+  height: 186px;
+  flex: 0 0 auto;
+  margin-left: 26px;
+  display: block;
+  object-fit: contain;
+  object-position: bottom;
+}
+
+.tuco-tip__body {
+  flex: 1 1 auto;
+  padding: 26px 0 28px;
+}
+
+.tuco-tip__title {
+  font-size: 17px;
+  font-weight: var(--w-bold);
+  letter-spacing: -0.015em;
+  color: var(--text-strong);
+}
+
+.tuco-tip__text {
+  margin-top: 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 14px;
+  font-weight: var(--w-regular);
+  color: var(--text);
+}
+
+.btn-primary {
+  margin-top: 18px;
+  height: 38px;
+  padding: 0 20px;
+  border-radius: var(--r-sm);
+  background: var(--didax-primary);
+  color: #fff;
+  font-size: 13.5px;
+  font-weight: var(--w-semibold);
+  transition: background 0.15s ease, transform 0.15s ease;
+}
+
+.btn-primary:hover {
+  background: var(--didax-primary-hover);
+  transform: translateY(-1px);
+}
+
+@media (max-width: 860px) {
+  .tuco-tip {
+    align-items: center;
+    padding: 0 20px;
+    gap: 16px;
+  }
+
+  .tuco-tip__mascot {
+    height: 130px;
+    margin-left: 0;
+  }
+}

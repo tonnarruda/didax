@@ -1,0 +1,32 @@
+# Dependências
+node_modules/
+
+# Builds
+dist/
+build/
+frontend/dist/
+
+# Go
+bin/
+*.test
+*.out
+coverage.txt
+
+# Ambiente — nunca versionar credenciais
+.env
+.env.local
+.env.*.local
+!.env.example
+
+# Editores / SO / ferramentas — configuração local da máquina
+.claude/settings.local.json
+.DS_Store
+.idea/
+*.swp
+.vscode/*
+!.vscode/extensions.json
+
+# Logs
+*.log
+npm-debug.log*
+yarn-error.log*

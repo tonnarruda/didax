@@ -1,0 +1,49 @@
+import { acoesRapidas, professor } from '../data/mock.js'
+import './GreetingPanel.css'
+
+/** 6.3 Saudação — varia conforme o horário. */
+function saudacao(hora = new Date().getHours()) {
+  if (hora < 12) return 'Bom dia'
+  if (hora < 18) return 'Boa tarde'
+  return 'Boa noite'
+}
+
+export default function GreetingPanel({ onAction = () => {} }) {
+  return (
+    <section className="card greeting">
+      <h1 className="greeting__title">
+        Olá, {professor.nome}! <span aria-hidden="true">👋</span>
+      </h1>
+      <p className="greeting__subtitle">
+        Pronto para transformar sua aula de hoje?
+      </p>
+
+      <h2 className="greeting__question">O que você deseja fazer hoje?</h2>
+
+      <div className="quick-actions">
+        {acoesRapidas.map(({ id, label, Icon, tone }) => (
+          <button
+            key={id}
+            type="button"
+            className="quick-action"
+            onClick={() => onAction(id)}
+            title={label.join(' ')}
+          >
+            <span className={`quick-action__tile quick-action__tile--${tone}`}>
+              <Icon />
+            </span>
+            <span className="quick-action__label">
+              {label.map((linha) => (
+                <span key={linha}>{linha}</span>
+              ))}
+            </span>
+          </button>
+        ))}
+      </div>
+
+      <span className="greeting__glow" aria-hidden="true" />
+    </section>
+  )
+}
+
+export { saudacao }

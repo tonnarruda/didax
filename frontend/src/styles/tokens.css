@@ -1,0 +1,75 @@
+/* ==========================================================================
+   Didax — Design Tokens
+   Cores extraídas pixel a pixel de imagens/tela-inicial.png
+   ========================================================================== */
+
+:root {
+  /* --- Marca ---------------------------------------------------------- */
+  --didax-navy: #101738; /* logo "dida", títulos */
+  --didax-violet: #7560dd; /* logo "x" e faíscas */
+  --didax-primary: #5138cd; /* botões primários */
+  --didax-primary-hover: #4429b8;
+  --didax-link: #5b4fe0; /* links "Ver todos", "Ver calendário" */
+  --didax-active: #6b60d4; /* item de menu ativo */
+  --didax-active-bg: #e9e5f9; /* pill do menu ativo */
+
+  /* --- Superfícies ---------------------------------------------------- */
+  --surface: #ffffff; /* cards, sidebar, header */
+  --surface-page: #fcfcfd; /* fundo da área de conteúdo */
+  --surface-soft: #fdfdfe; /* cards internos (ações rápidas, stats) */
+  --surface-tuco: #f1effb; /* banner Dica do Tuco */
+
+  /* --- Texto ---------------------------------------------------------- */
+  --text-strong: #101738; /* headings */
+  --text: #2e3552; /* corpo */
+  --text-muted: #59617d; /* subtítulos, metadados */
+  --text-placeholder: #8b93ab; /* placeholder da busca */
+
+  /* --- Bordas --------------------------------------------------------- */
+  --border: #eceaf4;
+  --border-soft: #f1f0f6;
+  --border-input: #e6e4f0;
+
+  /* --- Ícones das ações rápidas (tile bg / traço) ---------------------- */
+  --tile-violet-bg: #ece8fc;
+  --tile-violet-fg: #7c5cfc;
+  --tile-teal-bg: #e3f7f4;
+  --tile-teal-fg: #2bbfa8;
+  --tile-amber-bg: #fef2de;
+  --tile-amber-fg: #f5a623;
+  --tile-pink-bg: #fce8f2;
+  --tile-pink-fg: #ec4899;
+
+  /* --- Feedback / analytics ------------------------------------------- */
+  --positive: #22c55e;
+  --negative: #ef4444;
+  --negative-strong: #b01818; /* número "4" de alunos em risco */
+  --badge: #4f39d8; /* badge de notificações */
+
+  /* --- Tipografia ------------------------------------------------------
+     Manrope em toda a UI. O wordmark "didax" é imagem (public/didax-logo.png),
+     por isso não há fonte de logo aqui.                                   */
+  --font: 'Manrope', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto,
+    sans-serif;
+
+  /* Pesos semânticos — use estes, não números soltos. */
+  --w-regular: 400; /* descrições */
+  --w-medium: 500; /* menu lateral, textos dos cards */
+  --w-semibold: 600; /* botões */
+  --w-bold: 700; /* títulos */
+
+  /* --- Raios ---------------------------------------------------------- */
+  --r-sm: 8px;
+  --r-md: 12px;
+  --r-lg: 16px;
+  --r-xl: 20px;
+  --r-pill: 999px;
+
+  /* --- Sombras -------------------------------------------------------- */
+  --shadow-card: 0 1px 2px rgba(16, 23, 56, 0.04);
+  --shadow-hover: 0 6px 20px rgba(81, 56, 205, 0.1);
+
+  /* --- Layout --------------------------------------------------------- */
+  --sidebar-w: 232px;
+  --header-h: 68px;
+}

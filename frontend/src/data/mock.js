@@ -1,0 +1,165 @@
+import {
+  IconAiDidax,
+  IconAssessment,
+  IconAssessmentAi,
+  IconBrain,
+  IconCalendar,
+  IconClasses,
+  IconCorrections,
+  IconDocRecent,
+  IconHome,
+  IconLessonPlan,
+  IconLibrary,
+  IconMaterials,
+  IconPlanAi,
+  IconProvaRecent,
+  IconQuestionBank,
+  IconReports,
+  IconSettings,
+  IconSlidesAi,
+  IconSlidesRecent,
+} from '../components/icons/Icons.jsx'
+
+export const professor = {
+  nome: 'Prof. Ana',
+  nomeCompleto: 'Prof. Ana Silva',
+  avatar:
+    'https://images.unsplash.com/photo-1594744803329-e58b31de8bf5?w=160&h=160&fit=crop&crop=faces',
+  notificacoes: 3,
+}
+
+/* --- 6.2 Menu lateral ------------------------------------------------- */
+export const menu = [
+  { id: 'inicio', label: 'Início', Icon: IconHome },
+  { id: 'ia-didax', label: 'IA Didax', Icon: IconAiDidax },
+  { id: 'planos', label: 'Planos de Aula', Icon: IconLessonPlan },
+  { id: 'avaliacoes', label: 'Avaliações', Icon: IconAssessment },
+  { id: 'banco', label: 'Banco de Questões', Icon: IconQuestionBank },
+  { id: 'materiais', label: 'Materiais', Icon: IconMaterials },
+  { id: 'turmas', label: 'Turmas', Icon: IconClasses },
+  { id: 'correcoes', label: 'Correções', Icon: IconCorrections },
+  { id: 'relatorios', label: 'Relatórios', Icon: IconReports },
+  { id: 'biblioteca', label: 'Biblioteca', Icon: IconLibrary },
+  { id: 'calendario', label: 'Calendário', Icon: IconCalendar },
+  { id: 'configuracoes', label: 'Configurações', Icon: IconSettings },
+]
+
+/* --- 6.5 Ações rápidas ------------------------------------------------ */
+export const acoesRapidas = [
+  {
+    id: 'criar-plano',
+    label: ['Criar plano de aula', 'com IA'],
+    Icon: IconPlanAi,
+    tone: 'violet',
+  },
+  {
+    id: 'gerar-avaliacao',
+    label: ['Gerar avaliação', 'personalizada'],
+    Icon: IconAssessmentAi,
+    tone: 'teal',
+  },
+  {
+    id: 'criar-slides',
+    label: ['Criar slides', 'inteligentes'],
+    Icon: IconSlidesAi,
+    tone: 'amber',
+  },
+  {
+    id: 'explorar',
+    label: ['Explorar', 'conteúdos'],
+    Icon: IconBrain,
+    tone: 'pink',
+  },
+]
+
+/* --- 6.7 Próximos eventos --------------------------------------------- */
+export const proximosEventos = [
+  { id: 1, titulo: 'Aula - Idade Média', data: 'Amanhã', hora: '08:00' },
+  { id: 2, titulo: 'Prova - Funções', data: '25/05', hora: '14:00' },
+  {
+    id: 3,
+    titulo: 'Entrega - Trabalho em grupo',
+    data: '27/05',
+    hora: '23:59',
+  },
+]
+
+/* --- 6.6 Conteúdo recente -------------------------------------------- */
+export const recentes = [
+  {
+    id: 1,
+    titulo: 'Plano de Aula - Revolução Francesa',
+    disciplina: 'História',
+    serie: '9º ano',
+    quando: 'Hoje',
+    Icon: IconDocRecent,
+    tone: 'violet',
+  },
+  {
+    id: 2,
+    titulo: 'Prova - Equações do 2º Grau',
+    disciplina: 'Matemática',
+    serie: '9º ano',
+    quando: 'Ontem',
+    Icon: IconProvaRecent,
+    tone: 'amber',
+  },
+  {
+    id: 3,
+    titulo: 'Slides - Fotossíntese',
+    disciplina: 'Ciências',
+    serie: '7º ano',
+    quando: 'Ontem',
+    Icon: IconSlidesRecent,
+    tone: 'teal',
+  },
+]
+
+/* --- 6.8 Analytics ---------------------------------------------------- */
+export const analytics = {
+  turma: '9º A',
+  cards: [
+    {
+      id: 'desempenho',
+      label: 'Desempenho médio',
+      valor: '78%',
+      rodape: '+8% esta semana',
+      trend: 'up',
+      serie: [4, 9, 6, 12, 10, 17, 14, 22, 28],
+    },
+    {
+      id: 'risco',
+      label: 'Alunos em risco',
+      valor: '4',
+      rodape: '-1 esta semana',
+      trend: 'down',
+      tone: 'negative',
+      serie: [6, 11, 5, 14, 8, 16, 10, 18, 22],
+    },
+    {
+      id: 'erros',
+      label: 'Assuntos com mais erro',
+      valor: 'Frações',
+      rodape: '32% de erro',
+      valorPequeno: true,
+    },
+    {
+      id: 'evolucao',
+      label: 'Evolução da turma',
+      valor: '+12%',
+      rodape: '+2% esta semana',
+      trend: 'up',
+      serie: [5, 10, 7, 13, 11, 18, 15, 23, 28],
+    },
+  ],
+}
+
+/* --- 6.9 Dica do Tuco ------------------------------------------------- */
+export const dicaTuco = {
+  titulo: 'Dica do Tuco',
+  linhas: [
+    'Percebi que sua turma 9º A teve mais dificuldade em Frações.',
+    'Que tal gerar uma atividade de revisão personalizada com IA?',
+  ],
+  cta: 'Criar agora',
+}
