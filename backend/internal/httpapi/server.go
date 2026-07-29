@@ -35,8 +35,13 @@ func NewServer(svc *plans.Service, auth Authenticator, log *slog.Logger) *Server
 func (s *Server) Handler() http.Handler {
 	mux := http.NewServeMux()
 
-	// Health check fica fora da autenticação: o orquestrador não tem token.
+	// Health check e documentação ficam fora da autenticação: o orquestrador não
+	// tem token, e o Swagger UI precisa buscar a especificação antes de haver
+	// credencial.
 	mux.HandleFunc("GET /v1/healthz", s.health)
+	mux.HandleFunc("GET /v1/openapi.yaml", s.spec)
+	mux.HandleFunc("GET /docs", s.docs)
+	mux.HandleFunc("GET /docs/", s.docs)
 
 	authed := http.NewServeMux()
 
@@ -48,6 +53,11 @@ func (s *Server) Handler() http.Handler {
 	authed.HandleFunc("GET /v1/lesson-plans/{id}", s.get)
 	authed.HandleFunc("PATCH /v1/lesson-plans/{id}", s.update)
 	authed.HandleFunc("DELETE /v1/lesson-plans/{id}", s.trash)
+
+	// "trash" é literal e vence "{id}" no ServeMux. Os IDs de plano têm prefixo
+	// "lp_", então nenhum plano fica inalcançável por causa desta rota.
+	authed.HandleFunc("POST /v1/lesson-plans/trash/empty", s.emptyTrash)
+	authed.HandleFunc("DELETE /v1/lesson-plans/{id}/purge", s.purge)
 
 	authed.HandleFunc("POST /v1/lesson-plans/{id}/publish", s.publish)
 	authed.HandleFunc("POST /v1/lesson-plans/{id}/duplicate", s.duplicate)
@@ -268,6 +278,25 @@ func (s *Server) trash(w http.ResponseWriter, r *http.Request) {
 
 func (s *Server) restore(w http.ResponseWriter, r *http.Request) {
 	s.lifecycle(w, r, s.svc.Restore)
+}
+
+// purge apaga o plano e o histórico em definitivo — FR-37.
+func (s *Server) purge(w http.ResponseWriter, r *http.Request) {
+	if err := s.svc.Purge(r.Context(), actorFrom(r.Context()), r.PathValue("id")); err != nil {
+		s.writeError(w, r, err)
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
+}
+
+// emptyTrash apaga em definitivo tudo o que está na lixeira do ator — FR-37.
+func (s *Server) emptyTrash(w http.ResponseWriter, r *http.Request) {
+	n, err := s.svc.EmptyTrash(r.Context(), actorFrom(r.Context()))
+	if err != nil {
+		s.writeError(w, r, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]int{"purged": n})
 }
 
 // ------------------------------------------------------------------ versões --

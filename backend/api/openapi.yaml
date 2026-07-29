@@ -1,0 +1,1363 @@
+openapi: 3.0.3
+
+info:
+  title: Didax — Plano de Aula
+  version: 1.0.0
+  description: |
+    API do módulo **Plano de Aula** do Portal do Professor (PRD-002).
+
+    Especificação de origem: [`specs/002-plano-aula/`](https://github.com/tonnarruda/didax/tree/main/specs/002-plano-aula).
+    Cada operação referencia o requisito que atende (FR-*, BR-*, PM-*, ST-*).
+
+    ### Autenticação
+
+    Em produção (`AUTH_MODE=jwt`): `Authorization: Bearer <JWT HS256>` com as
+    claims `sub`, `name`, `role`, `tenant`, `classes`, `exp`.
+
+    Em desenvolvimento (`AUTH_MODE=dev`): os cabeçalhos `X-Didax-*`. É o modo em
+    que o **Try it out** desta página funciona — clique em *Authorize* e preencha
+    os cabeçalhos de desenvolvimento.
+
+    ### Duas contagens
+
+    - `version` — número do último snapshot do histórico. É o que o cliente vê e
+      envia como `expected_version`.
+    - `revision` — contador interno de escrita, usado como token do lock
+      otimista. Não aparece nas respostas.
+
+    ### Erros
+
+    Toda falha devolve o mesmo envelope. `retryable: true` só em
+    `ai_unavailable` e `internal` — os únicos casos em que repetir a mesma
+    requisição pode dar outro resultado.
+  contact:
+    name: Repositório
+    url: https://github.com/tonnarruda/didax
+
+servers:
+  - url: http://localhost:8080/v1
+    description: Desenvolvimento local
+  - url: /v1
+    description: Mesma origem (atrás do proxy do frontend)
+
+tags:
+  - name: Planos
+    description: Criação, leitura, edição e ciclo de vida dos planos de aula.
+  - name: Versões
+    description: Histórico imutável — listar, recuperar, restaurar e comparar.
+  - name: Compartilhamento
+    description: Conceder e revogar acesso a professor, turma ou escola.
+  - name: IA
+    description: Geração e transformação de conteúdo por IA.
+  - name: Exportação
+  - name: Sistema
+
+security:
+  # Ou o Bearer de produção, ou o conjunto completo de cabeçalhos de dev.
+  - bearerAuth: []
+  - devUser: []
+    devName: []
+    devRole: []
+    devTenant: []
+    devClasses: []
+
+paths:
+  /healthz:
+    get:
+      tags: [Sistema]
+      summary: Verificação de saúde
+      description: Não exige credencial — o orquestrador não tem token.
+      security: []
+      responses:
+        '200':
+          description: Serviço no ar
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  status: { type: string, example: ok }
+
+  /lesson-plans/onboarding:
+    get:
+      tags: [Planos]
+      summary: Estado de primeiro acesso
+      description: |
+        FR-26. `first_access` é `true` quando o professor não tem nenhum plano
+        próprio, **contando os que estão na lixeira** — assim quem excluiu tudo
+        não recebe onboarding de novo.
+      responses:
+        '200':
+          description: Estado do onboarding
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Onboarding' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+
+  /lesson-plans:
+    get:
+      tags: [Planos]
+      summary: Listar planos
+      description: |
+        FR-19 a FR-21. Sem `status` explícito, a listagem **esconde lixeira e
+        arquivados**. Ordenação fixa por `updated_at` decrescente, com empate por
+        ID para que a paginação por cursor não perca nem repita item.
+
+        A visibilidade segue PM-02 a PM-04: professor vê os próprios e os
+        compartilhados com ele; coordenador e administrador veem todo o tenant.
+      parameters:
+        - { name: subject, in: query, description: Disciplina (comparação sem distinguir maiúsculas), schema: { type: string }, example: Matemática }
+        - { name: grade, in: query, description: Ano ou série, schema: { type: string }, example: 9º ano }
+        - { name: class_id, in: query, description: ID da turma, schema: { type: string }, example: cls_9a }
+        - { name: year, in: query, description: Ano letivo, schema: { type: integer }, example: 2026 }
+        - name: status
+          in: query
+          description: Repetível ou separado por vírgula.
+          explode: true
+          schema:
+            type: array
+            items: { $ref: '#/components/schemas/Status' }
+        - { name: origin, in: query, schema: { $ref: '#/components/schemas/Origin' } }
+        - { name: favorite, in: query, description: '`true` filtra apenas favoritos.', schema: { type: string, enum: ['true'] } }
+        - { name: shared, in: query, description: '`true` devolve só os compartilhados com o ator, excluindo os próprios.', schema: { type: string, enum: ['true'] } }
+        - name: q
+          in: query
+          description: |
+            FR-20. Busca em título, tema, objetivos e conteúdo programático, e
+            também por código BNCC. Um termo com ao menos duas letras e dois
+            dígitos (`EF09MA05`) é tratado como código e casado exatamente.
+          schema: { type: string }
+          example: EF09MA05
+        - { name: limit, in: query, schema: { type: integer, minimum: 1, maximum: 100, default: 20 } }
+        - { name: cursor, in: query, description: Valor opaco de `next_cursor` da resposta anterior., schema: { type: string } }
+      responses:
+        '200':
+          description: Página de planos
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/PlanPage' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '422': { $ref: '#/components/responses/ValidationFailed' }
+
+    post:
+      tags: [Planos]
+      summary: Criar plano manualmente
+      description: |
+        FR-01. Só `info.title` é obrigatório — o plano pode nascer quase vazio e
+        ser preenchido no editor. Nasce em `draft` (ST-01) com `origin: manual`.
+
+        Exige papel `professor` ou `administrador` (BR-01, PM-01).
+
+        Emite `lesson.created`.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/CreatePlanRequest' }
+            examples:
+              minimo:
+                summary: Só o título
+                value: { info: { title: Revolução Francesa } }
+              completo:
+                summary: Com conteúdo inicial
+                value:
+                  info:
+                    title: Revolução Francesa
+                    subject: História
+                    grade: 9º ano
+                    class_ids: [cls_9a]
+                    duration_minutes: 100
+                  content:
+                    objectives: [Identificar as causas da Revolução Francesa]
+                    stages:
+                      - { name: Introdução, duration_minutes: 20, description: Levantar o repertório da turma }
+      responses:
+        '201':
+          description: Plano criado
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Plan' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '422': { $ref: '#/components/responses/ValidationFailed' }
+
+  /lesson-plans/generate:
+    post:
+      tags: [IA, Planos]
+      summary: Gerar plano com IA a partir do wizard
+      description: |
+        FR-02, FR-04. `subject`, `grade` e `theme` são obrigatórios; o resto
+        refina o resultado.
+
+        BR-03 — a IA sempre considera a BNCC: uma geração que não traga ao menos
+        uma competência **e** uma habilidade é rejeitada com
+        `ai_invalid_output`, e nenhum plano é criado.
+
+        Falha ou timeout devolve `ai_unavailable` (retentável) sem deixar rastro
+        (FR-34).
+
+        Emite `lesson.created` e `lesson.generated_ai`.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/GenerateRequest' }
+            examples:
+              frações:
+                value:
+                  subject: Matemática
+                  grade: 9º ano
+                  theme: Frações
+                  objective: Operar com frações heterogêneas
+                  duration_minutes: 50
+                  methodology: sala_invertida
+                  class_level: abaixo
+                  resources: [projetor, tablets]
+      responses:
+        '201':
+          description: Plano gerado, em rascunho
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Plan' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '422': { $ref: '#/components/responses/ValidationFailed' }
+        '502': { $ref: '#/components/responses/AIInvalidOutput' }
+        '503': { $ref: '#/components/responses/AIUnavailable' }
+
+  /lesson-plans/{id}:
+    parameters:
+      - $ref: '#/components/parameters/PlanId'
+
+    get:
+      tags: [Planos]
+      summary: Obter um plano
+      description: |
+        PM-02. Plano de outro tenant devolve `404`, não `403` — responder
+        "proibido" confirmaria que ele existe (PM-06, BR-08).
+      responses:
+        '200':
+          description: Plano
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Plan' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '404': { $ref: '#/components/responses/NotFound' }
+
+    patch:
+      tags: [Planos]
+      summary: Editar plano (atualização parcial)
+      description: |
+        FR-13, FR-14, FR-18. Chave ausente permanece inalterada. Para **limpar**
+        um campo de texto envie `""`; para esvaziar uma lista, `[]`.
+
+        `expected_version` é obrigatório: se estiver desatualizado, a escrita é
+        rejeitada com `version_conflict` em vez de sobrescrever o trabalho de
+        quem escreveu primeiro.
+
+        Toda alteração de informações ou conteúdo gera uma nova versão. Plano
+        arquivado ou na lixeira rejeita edição com `conflict` (ST-05, ST-06).
+
+        Emite `lesson.updated` e `lesson.saved`.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/UpdatePlanRequest' }
+            examples:
+              duracao:
+                summary: Alterar a carga horária
+                value: { expected_version: 1, info: { duration_minutes: 150 } }
+              etapas:
+                summary: Substituir as etapas
+                value:
+                  expected_version: 3
+                  content:
+                    stages:
+                      - { name: Aquecimento, duration_minutes: 5, description: Retomada da aula anterior }
+      responses:
+        '200':
+          description: Plano atualizado, já na nova versão
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Plan' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '422': { $ref: '#/components/responses/ValidationFailed' }
+
+    delete:
+      tags: [Planos]
+      summary: Mover para a lixeira
+      description: |
+        FR-24, BR-07. **Não apaga**: o plano vai para `trashed` e recebe
+        `purge_after` em 30 dias. Restaurável até lá. Exclusivo do dono e do
+        administrador (PM-05).
+
+        Para apagar em definitivo antes do prazo, use
+        `DELETE /lesson-plans/{id}/purge`.
+
+        Emite `lesson.deleted`.
+      responses:
+        '200':
+          description: Plano na lixeira
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Plan' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+
+  /lesson-plans/trash/empty:
+    post:
+      tags: [Planos]
+      summary: Esvaziar a lixeira
+      description: |
+        FR-37. Apaga em definitivo — plano **e** histórico — tudo o que está na
+        lixeira e que o ator poderia apagar individualmente. Esvaziar não é
+        atalho para contornar PM-05: planos de outros professores na lixeira
+        deles não são tocados.
+
+        Chamar com a lixeira vazia devolve `200` com `purged: 0`, não erro.
+
+        Emite `lesson.deleted` com `soft: false` por plano removido.
+      responses:
+        '200':
+          description: Quantidade removida
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [purged]
+                properties:
+                  purged: { type: integer, example: 3 }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+
+  /lesson-plans/{id}/purge:
+    parameters: [{ $ref: '#/components/parameters/PlanId' }]
+    delete:
+      tags: [Planos]
+      summary: Excluir em definitivo
+      description: |
+        FR-37. **Irreversível.** Apaga o documento do plano e todo o seu
+        histórico de versões.
+
+        Só funciona sobre plano que já está na lixeira — plano ativo devolve
+        `conflict`. Exigir os dois passos é deliberado: um único clique não
+        deveria apagar conteúdo para sempre.
+
+        Exclusivo do dono e do administrador (PM-05). Destinatário de
+        compartilhamento em `edit` e coordenador recebem `403`.
+
+        Ao contrário de `DELETE /lesson-plans/{id}`, esta operação **apaga o
+        histórico** (BR-04a).
+
+        Emite `lesson.deleted` com `soft: false`.
+      responses:
+        '204': { description: Plano e histórico removidos }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409':
+          description: O plano não está na lixeira
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+              example:
+                error:
+                  code: conflict
+                  message: só planos na lixeira podem ser excluídos em definitivo; mova-o para a lixeira antes
+                  retryable: false
+
+  /lesson-plans/{id}/publish:
+    parameters: [{ $ref: '#/components/parameters/PlanId' }]
+    post:
+      tags: [Planos]
+      summary: Publicar
+      description: |
+        ST-02. `draft → published`; não há caminho de volta. Gera snapshot, para
+        o histórico registrar o que foi publicado. Republicar devolve `conflict`.
+      responses:
+        '200': { $ref: '#/components/responses/PlanOk' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+
+  /lesson-plans/{id}/duplicate:
+    parameters: [{ $ref: '#/components/parameters/PlanId' }]
+    post:
+      tags: [Planos]
+      summary: Duplicar
+      description: |
+        FR-03, BR-05. A cópia nasce em `draft` com `origin: duplicate` e
+        `source_plan_id` apontando para o original. O ator passa a ser o dono; o
+        histórico começa do zero e os compartilhamentos **não** são herdados —
+        quem recebeu acesso ao original não escolheu ter acesso à cópia de outra
+        pessoa.
+
+        Emite `lesson.created` e `lesson.duplicated`.
+      responses:
+        '201':
+          description: Cópia criada
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Plan' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+
+  /lesson-plans/{id}/archive:
+    parameters: [{ $ref: '#/components/parameters/PlanId' }]
+    post:
+      tags: [Planos]
+      summary: Arquivar
+      description: |
+        FR-23, BR-06, ST-03. O estado de origem é guardado; desarquivar devolve a
+        ele. Arquivado é somente leitura (ST-06).
+      responses:
+        '200': { $ref: '#/components/responses/PlanOk' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+
+  /lesson-plans/{id}/unarchive:
+    parameters: [{ $ref: '#/components/parameters/PlanId' }]
+    post:
+      tags: [Planos]
+      summary: Desarquivar
+      description: ST-03. Devolve o plano ao estado que tinha antes de ser arquivado.
+      responses:
+        '200': { $ref: '#/components/responses/PlanOk' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+
+  /lesson-plans/{id}/restore:
+    parameters: [{ $ref: '#/components/parameters/PlanId' }]
+    post:
+      tags: [Planos]
+      summary: Restaurar da lixeira
+      description: |
+        FR-24, ST-04. Devolve ao estado de origem e limpa `purge_after`.
+
+        Emite `lesson.restored` — evento distinto de `lesson.version_restored`,
+        que é a restauração de versão.
+      responses:
+        '200': { $ref: '#/components/responses/PlanOk' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+
+  /lesson-plans/{id}/favorite:
+    parameters: [{ $ref: '#/components/parameters/PlanId' }]
+    put:
+      tags: [Planos]
+      summary: Marcar como favorito
+      description: |
+        FR-22. **Não gera versão**: favoritar é preferência do usuário, não
+        alteração do documento.
+      responses:
+        '200': { $ref: '#/components/responses/PlanOk' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '404': { $ref: '#/components/responses/NotFound' }
+    delete:
+      tags: [Planos]
+      summary: Remover dos favoritos
+      responses:
+        '200': { $ref: '#/components/responses/PlanOk' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '404': { $ref: '#/components/responses/NotFound' }
+
+  /lesson-plans/{id}/versions:
+    parameters: [{ $ref: '#/components/parameters/PlanId' }]
+    get:
+      tags: [Versões]
+      summary: Listar versões
+      description: |
+        FR-15. Do mais recente para o mais antigo. O histórico é append-only e
+        nunca é apagado — nem ao excluir, nem ao purgar o plano (BR-04, BR-09).
+      responses:
+        '200':
+          description: Histórico
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items]
+                properties:
+                  items:
+                    type: array
+                    items: { $ref: '#/components/schemas/VersionSummary' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '404': { $ref: '#/components/responses/NotFound' }
+
+  /lesson-plans/{id}/versions/diff:
+    parameters: [{ $ref: '#/components/parameters/PlanId' }]
+    get:
+      tags: [Versões]
+      summary: Comparar duas versões
+      description: |
+        FR-17. Listas de texto e de referências BNCC são comparadas inteiras;
+        etapas e atividades, elemento a elemento, com o caminho do campo
+        (`content.stages[1].description`).
+      parameters:
+        - { name: from, in: query, required: true, schema: { type: integer, minimum: 1 }, example: 2 }
+        - { name: to, in: query, required: true, schema: { type: integer, minimum: 1 }, example: 3 }
+      responses:
+        '200':
+          description: Diferenças
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/VersionDiff' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '422': { $ref: '#/components/responses/ValidationFailed' }
+
+  /lesson-plans/{id}/versions/{number}:
+    parameters:
+      - $ref: '#/components/parameters/PlanId'
+      - $ref: '#/components/parameters/VersionNumber'
+    get:
+      tags: [Versões]
+      summary: Obter uma versão
+      description: FR-15. Snapshot completo — informações e conteúdo como estavam.
+      responses:
+        '200':
+          description: Snapshot
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Version' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '422': { $ref: '#/components/responses/ValidationFailed' }
+
+  /lesson-plans/{id}/versions/{number}/restore:
+    parameters:
+      - $ref: '#/components/parameters/PlanId'
+      - $ref: '#/components/parameters/VersionNumber'
+    post:
+      tags: [Versões]
+      summary: Restaurar uma versão
+      description: |
+        FR-16. O conteúdo restaurado passa a ser o atual **e gera uma versão
+        nova**, com motivo `restored:<n>` — a restauração é ela mesma uma
+        alteração, então nada sai do histórico.
+
+        Restaurar a versão atual devolve `conflict`.
+
+        Emite `lesson.version_restored`.
+      responses:
+        '200':
+          description: Plano na nova versão, com o conteúdo restaurado
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Plan' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '422': { $ref: '#/components/responses/ValidationFailed' }
+
+  /lesson-plans/{id}/shares:
+    parameters: [{ $ref: '#/components/parameters/PlanId' }]
+    post:
+      tags: [Compartilhamento]
+      summary: Compartilhar
+      description: |
+        FR-27. Alvo `user` (outro professor), `class` (turma) ou `school`
+        (escola). Para `school`, `target_id` é opcional e assume o tenant do
+        ator.
+
+        Compartilhar duas vezes com o mesmo alvo **substitui** o nível de acesso
+        em vez de acumular duplicatas.
+
+        Em `edit`, o destinatário pode editar; excluir e recompartilhar
+        permanecem com o dono (FR-29, PM-05).
+
+        Emite `lesson.shared`.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/ShareRequest' }
+            examples:
+              professor:
+                value: { target: user, target_id: usr_bruno, access: edit }
+              turma:
+                value: { target: class, target_id: cls_9a, access: view }
+              escola:
+                summary: target_id vazio assume o tenant do ator
+                value: { target: school, target_id: '', access: view }
+      responses:
+        '201':
+          description: Compartilhamento concedido
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Share' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '422': { $ref: '#/components/responses/ValidationFailed' }
+
+  /lesson-plans/{id}/shares/{shareId}:
+    parameters:
+      - $ref: '#/components/parameters/PlanId'
+      - { name: shareId, in: path, required: true, schema: { type: string }, example: shr_a1b2c3d4 }
+    delete:
+      tags: [Compartilhamento]
+      summary: Revogar compartilhamento
+      description: FR-28.
+      responses:
+        '204': { description: Revogado }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+
+  /lesson-plans/{id}/export:
+    parameters: [{ $ref: '#/components/parameters/PlanId' }]
+    get:
+      tags: [Exportação]
+      summary: Exportar plano
+      description: |
+        FR-30. Devolve o arquivo com `Content-Disposition: attachment`.
+
+        PDF, Word e Google Docs estão **fora de escopo** nesta iteração — exigem
+        serviço de renderização e credenciais Google. Qualquer outro valor de
+        `format`, incluindo `pdf` e `docx`, devolve
+        `unsupported_export_format`. O HTML gerado (com CSS embutido e regras de
+        `@media print`) é a entrada natural desse renderizador quando existir.
+
+        Emite `lesson.exported`.
+      parameters:
+        - name: format
+          in: query
+          required: true
+          schema: { type: string, enum: [json, markdown, html] }
+      responses:
+        '200':
+          description: Arquivo
+          headers:
+            Content-Disposition:
+              schema: { type: string }
+              example: attachment; filename="revolucao-francesa.md"
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ExportDocument' }
+            text/markdown:
+              schema: { type: string }
+            text/html:
+              schema: { type: string }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '422':
+          description: Formato não suportado
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+              example:
+                error:
+                  code: unsupported_export_format
+                  message: 'formato de exportação não suportado: pdf'
+                  retryable: false
+                  details: [{ field: format, reason: unsupported }]
+
+  /lesson-plans/{id}/ai/{action}:
+    parameters:
+      - $ref: '#/components/parameters/PlanId'
+      - name: action
+        in: path
+        required: true
+        schema: { $ref: '#/components/schemas/AIAction' }
+    post:
+      tags: [IA]
+      summary: Aplicar ação de IA
+      description: |
+        FR-31 a FR-34.
+
+        **Ações que alteram o plano** → `200` com `{plan, summary}`. Geram uma
+        nova versão com motivo `ai:<ação>`. Exigem `expected_version`.
+
+        **Ações delegadas a outros módulos** (`generate_slides`,
+        `generate_assessment`) → `202` com `{handoff}`. O plano **não** é
+        alterado: o handoff projeta dados que já existem no plano para o formato
+        de entrada do outro módulo. É transformação determinística, sem chamada
+        de modelo, então não há custo nem falha externa possível — e o corpo da
+        requisição é opcional.
+
+        Falha da IA devolve `ai_unavailable` e deixa o plano intacto.
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/AIRequest' }
+            examples:
+              simplificar_etapas:
+                summary: Simplificar apenas as etapas
+                value: { expected_version: 1, section: stages }
+              instrucao_extra:
+                summary: Com orientação do professor
+                value:
+                  expected_version: 2
+                  section: activities
+                  instruction: foque em exemplos do cotidiano
+      responses:
+        '200':
+          description: Plano alterado
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AIResult' }
+        '202':
+          description: Material para outro módulo — o plano não foi alterado
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/HandoffResult' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '422': { $ref: '#/components/responses/ValidationFailed' }
+        '502': { $ref: '#/components/responses/AIInvalidOutput' }
+        '503': { $ref: '#/components/responses/AIUnavailable' }
+
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+      description: Produção (`AUTH_MODE=jwt`). Somente HS256.
+    devUser:
+      type: apiKey
+      in: header
+      name: X-Didax-User
+      description: 'Dev: ID do usuário. Ex.: `usr_ana`'
+    devName:
+      type: apiKey
+      in: header
+      name: X-Didax-Name
+      description: 'Dev: nome exibido, usado no autor da versão.'
+    devRole:
+      type: apiKey
+      in: header
+      name: X-Didax-Role
+      description: 'Dev: `professor`, `coordenador` ou `administrador`.'
+    devTenant:
+      type: apiKey
+      in: header
+      name: X-Didax-Tenant
+      description: 'Dev: ID da escola. Ex.: `sch_a`'
+    devClasses:
+      type: apiKey
+      in: header
+      name: X-Didax-Classes
+      description: 'Dev: turmas do ator, separadas por vírgula. Ex.: `cls_9a,cls_8b`'
+
+  parameters:
+    PlanId:
+      name: id
+      in: path
+      required: true
+      schema: { type: string }
+      example: lp_7f3a9c1e5b2d4680
+    VersionNumber:
+      name: number
+      in: path
+      required: true
+      description: Número sequencial da versão, a partir de 1.
+      schema: { type: integer, minimum: 1 }
+      example: 2
+
+  responses:
+    PlanOk:
+      description: Plano atualizado
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Plan' }
+    Unauthenticated:
+      description: Credencial ausente ou inválida
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+          example:
+            error: { code: unauthenticated, message: credencial ausente, retryable: false }
+    Forbidden:
+      description: Ator enxerga o plano, mas não pode executar a ação
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+          example:
+            error: { code: forbidden, message: você não tem permissão para editar este plano, retryable: false }
+    NotFound:
+      description: |
+        Plano inexistente, purgado ou de outro tenant. Cross-tenant devolve
+        `404` de propósito, para não revelar que o plano existe (PM-06).
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+          example:
+            error: { code: not_found, message: plano não encontrado, retryable: false }
+    Conflict:
+      description: |
+        Transição de estado inválida (`conflict`) ou escrita sobre versão
+        desatualizada (`version_conflict`). Os dois usam `409`; o campo `code`
+        distingue.
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+          examples:
+            version_conflict:
+              value:
+                error:
+                  code: version_conflict
+                  message: 'o plano foi alterado por outra pessoa: versão esperada 3, atual 4'
+                  retryable: false
+            estado:
+              value:
+                error:
+                  code: conflict
+                  message: plano arquivado é somente leitura; desarquive-o antes
+                  retryable: false
+    ValidationFailed:
+      description: Payload inválido — `details` localiza cada campo
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+          example:
+            error:
+              code: validation_failed
+              message: informações gerais inválidas
+              retryable: false
+              details: [{ field: info.title, reason: required }]
+    AIUnavailable:
+      description: IA falhou ou expirou. O plano fica intacto.
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+          example:
+            error: { code: ai_unavailable, message: a IA está temporariamente indisponível, retryable: true }
+    AIInvalidOutput:
+      description: |
+        IA respondeu fora do contrato, ou sem competência e habilidade da BNCC
+        (BR-03).
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+          example:
+            error:
+              code: ai_invalid_output
+              message: 'a IA devolveu um plano inválido: competencies (required_by_bncc)'
+              retryable: false
+
+  schemas:
+    Status:
+      type: string
+      enum: [draft, published, archived, trashed]
+
+    Origin:
+      type: string
+      enum: [manual, ai, duplicate]
+      description: Como o plano nasceu.
+
+    Role:
+      type: string
+      enum: [professor, coordenador, administrador]
+
+    Methodology:
+      type: string
+      enum: [aula_expositiva, sala_invertida, abp, gamificacao, ensino_hibrido]
+
+    ClassLevel:
+      type: string
+      enum: [muito_abaixo, abaixo, adequado, acima]
+
+    ClassResource:
+      type: string
+      enum: [projetor, computador, tablets, internet, laboratorio, material_impresso]
+
+    Section:
+      type: string
+      description: Parte do plano sobre a qual a ação de IA incide.
+      default: all
+      enum:
+        [all, objectives, syllabus, methodology, stages, resources, assessment, activities, homework, notes]
+
+    AIAction:
+      type: string
+      description: |
+        Reescrevem (FR-31): `rewrite`, `simplify`, `harden`, `adapt_adhd`,
+        `adapt_asd`, `adapt_low_literacy`, `shorten`, `lengthen`.
+
+        Inserem (FR-32): `insert_dynamic`, `insert_practical_activity`,
+        `insert_group_activity`, `generate_exercises`, `generate_rubric`,
+        `generate_materials_list`, `generate_homework`.
+
+        Delegadas a outros módulos (FR-33): `generate_slides`,
+        `generate_assessment`.
+      enum:
+        - rewrite
+        - simplify
+        - harden
+        - adapt_adhd
+        - adapt_asd
+        - adapt_low_literacy
+        - shorten
+        - lengthen
+        - insert_dynamic
+        - insert_practical_activity
+        - insert_group_activity
+        - generate_exercises
+        - generate_rubric
+        - generate_materials_list
+        - generate_homework
+        - generate_slides
+        - generate_assessment
+
+    BNCCRef:
+      type: object
+      description: |
+        Competência ou habilidade da BNCC. O código **não** é validado contra um
+        catálogo — esse catálogo ainda não existe no produto. BR-03 valida
+        presença, não veracidade.
+      required: [code, description]
+      properties:
+        code: { type: string, example: EF09HI03 }
+        description: { type: string, example: Analisar a atuação dos movimentos sociais }
+
+    Stage:
+      type: object
+      description: Etapa do desenvolvimento da aula (FR-10). O nome é livre.
+      required: [name, duration_minutes, description]
+      properties:
+        name: { type: string, example: Introdução }
+        duration_minutes: { type: integer, minimum: 0, maximum: 1440, example: 20 }
+        description: { type: string, example: Levantamento do que a turma já sabe }
+
+    Activity:
+      type: object
+      required: [title, description, duration_minutes]
+      properties:
+        title: { type: string, example: Linha do tempo }
+        description: { type: string, example: Em duplas, ordenar os eventos }
+        duration_minutes: { type: integer, minimum: 0, maximum: 1440, example: 20 }
+
+    Info:
+      type: object
+      description: Informações gerais (FR-05).
+      required: [title, subject, grade, class_ids, duration_minutes]
+      properties:
+        title: { type: string, maxLength: 300, example: Revolução Francesa }
+        subject: { type: string, example: História }
+        grade: { type: string, example: 9º ano }
+        class_ids:
+          type: array
+          items: { type: string }
+          example: [cls_9a]
+        duration_minutes: { type: integer, minimum: 0, maximum: 1440, example: 100 }
+
+    Content:
+      type: object
+      description: Corpo pedagógico do plano (FR-06 a FR-12).
+      required:
+        [objectives, competencies, skills, syllabus, methodology, stages, resources, assessment, activities, homework, notes]
+      properties:
+        objectives:
+          type: array
+          items: { type: string }
+        competencies:
+          type: array
+          items: { $ref: '#/components/schemas/BNCCRef' }
+        skills:
+          type: array
+          items: { $ref: '#/components/schemas/BNCCRef' }
+        syllabus: { type: string, description: Conteúdo programático. }
+        methodology: { type: string }
+        stages:
+          type: array
+          items: { $ref: '#/components/schemas/Stage' }
+        resources:
+          type: array
+          items: { type: string }
+        assessment:
+          type: array
+          description: Critérios de avaliação.
+          items: { type: string }
+        activities:
+          type: array
+          items: { $ref: '#/components/schemas/Activity' }
+        homework: { type: string, description: Opcional. }
+        notes: { type: string, description: Campo livre do professor. }
+
+    WizardInput:
+      type: object
+      description: Contexto do wizard, preservado quando o plano nasceu de IA (FR-04).
+      required: [subject, grade, theme, objective, duration_minutes, methodology, class_level, resources]
+      properties:
+        subject: { type: string }
+        grade: { type: string }
+        theme: { type: string }
+        objective: { type: string }
+        duration_minutes: { type: integer }
+        methodology: { $ref: '#/components/schemas/Methodology' }
+        class_level: { $ref: '#/components/schemas/ClassLevel' }
+        resources:
+          type: array
+          items: { $ref: '#/components/schemas/ClassResource' }
+
+    Share:
+      type: object
+      required: [id, target, target_id, access, shared_by, created_at]
+      properties:
+        id: { type: string, example: shr_a1b2c3d4 }
+        target: { type: string, enum: [user, class, school] }
+        target_id: { type: string, example: usr_bruno }
+        access: { type: string, enum: [view, edit] }
+        shared_by: { type: string, example: usr_ana }
+        created_at: { type: string, format: date-time }
+
+    Plan:
+      type: object
+      required:
+        [id, owner_id, status, origin, version, favorite, year, info, content, shares, created_at, updated_at]
+      properties:
+        id: { type: string, example: lp_7f3a9c1e5b2d4680 }
+        owner_id: { type: string, example: usr_ana }
+        status: { $ref: '#/components/schemas/Status' }
+        origin: { $ref: '#/components/schemas/Origin' }
+        source_plan_id:
+          type: string
+          description: Presente quando `origin = duplicate`.
+        version:
+          type: integer
+          description: |
+            Número do último snapshot do histórico. É o valor a enviar em
+            `expected_version`.
+          example: 3
+        favorite: { type: boolean }
+        year: { type: integer, description: Ano letivo., example: 2026 }
+        info: { $ref: '#/components/schemas/Info' }
+        content: { $ref: '#/components/schemas/Content' }
+        wizard_input: { $ref: '#/components/schemas/WizardInput' }
+        shares:
+          type: array
+          items: { $ref: '#/components/schemas/Share' }
+        created_at: { type: string, format: date-time }
+        updated_at: { type: string, format: date-time }
+        published_at: { type: string, format: date-time }
+        archived_at: { type: string, format: date-time }
+        trashed_at: { type: string, format: date-time }
+        purge_after:
+          type: string
+          format: date-time
+          description: Quando o plano na lixeira será purgado (30 dias, BR-07).
+
+    PlanPage:
+      type: object
+      required: [items, total]
+      properties:
+        items:
+          type: array
+          items: { $ref: '#/components/schemas/Plan' }
+        total:
+          type: integer
+          description: Total que casa com os filtros, não o tamanho da página.
+          example: 42
+        next_cursor:
+          type: string
+          description: Ausente na última página.
+
+    Onboarding:
+      type: object
+      required: [first_access, owned_plan_count]
+      properties:
+        first_access: { type: boolean }
+        owned_plan_count: { type: integer, format: int64 }
+
+    Author:
+      type: object
+      required: [user_id, name, role]
+      properties:
+        user_id: { type: string }
+        name: { type: string }
+        role: { $ref: '#/components/schemas/Role' }
+
+    VersionSummary:
+      type: object
+      required: [number, status, reason, author, created_at]
+      properties:
+        number: { type: integer, example: 3 }
+        status: { $ref: '#/components/schemas/Status' }
+        reason:
+          type: string
+          description: |
+            `created`, `updated`, `published`, `duplicated`, `restored:<n>` ou
+            `ai:<ação>`.
+          example: ai:simplify
+        author: { $ref: '#/components/schemas/Author' }
+        created_at: { type: string, format: date-time }
+
+    Version:
+      allOf:
+        - $ref: '#/components/schemas/VersionSummary'
+        - type: object
+          required: [info, content]
+          properties:
+            info: { $ref: '#/components/schemas/Info' }
+            content: { $ref: '#/components/schemas/Content' }
+
+    VersionDiff:
+      type: object
+      required: [from, to, changes]
+      properties:
+        from: { type: integer }
+        to: { type: integer }
+        changes:
+          type: array
+          items:
+            type: object
+            required: [field, before, after]
+            properties:
+              field:
+                type: string
+                description: Caminho do campo.
+                example: content.stages[1].description
+              before: { description: 'Valor anterior; `null` quando o item foi acrescentado.' }
+              after: { description: 'Valor novo; `null` quando o item foi removido.' }
+
+    AIResult:
+      type: object
+      required: [plan, summary]
+      properties:
+        plan: { $ref: '#/components/schemas/Plan' }
+        summary:
+          type: string
+          description: Uma frase sobre o que a IA alterou.
+          example: Linguagem simplificada nas 5 etapas.
+
+    HandoffResult:
+      type: object
+      required: [handoff]
+      properties:
+        handoff:
+          type: object
+          required: [module, seed]
+          properties:
+            module: { type: string, enum: [slides, avaliacoes] }
+            seed:
+              type: object
+              description: Dados do plano projetados para a entrada do outro módulo.
+              required:
+                [source_plan_id, title, subject, grade, duration_minutes, objectives, competencies, skills, outline, syllabus]
+              properties:
+                source_plan_id: { type: string }
+                title: { type: string }
+                subject: { type: string }
+                grade: { type: string }
+                duration_minutes: { type: integer }
+                objectives:
+                  type: array
+                  items: { type: string }
+                competencies:
+                  type: array
+                  items: { $ref: '#/components/schemas/BNCCRef' }
+                skills:
+                  type: array
+                  items: { $ref: '#/components/schemas/BNCCRef' }
+                outline:
+                  type: array
+                  description: Nomes das etapas, na ordem.
+                  items: { type: string }
+                syllabus: { type: string }
+
+    ExportDocument:
+      type: object
+      description: Forma do `format=json`.
+      properties:
+        id: { type: string }
+        status: { $ref: '#/components/schemas/Status' }
+        origin: { $ref: '#/components/schemas/Origin' }
+        version: { type: integer }
+        year: { type: integer }
+        info: { $ref: '#/components/schemas/Info' }
+        content: { $ref: '#/components/schemas/Content' }
+        exported_at: { type: string, format: date-time }
+        wizard_input:
+          type: object
+          properties:
+            theme: { type: string }
+            objective: { type: string }
+            methodology: { type: string }
+            class_level: { type: string }
+            resources:
+              type: array
+              items: { type: string }
+
+    Error:
+      type: object
+      required: [error]
+      properties:
+        error:
+          type: object
+          required: [code, message, retryable]
+          properties:
+            code:
+              type: string
+              enum:
+                - validation_failed
+                - unauthenticated
+                - forbidden
+                - not_found
+                - conflict
+                - version_conflict
+                - ai_unavailable
+                - ai_invalid_output
+                - unsupported_export_format
+                - internal
+            message: { type: string }
+            retryable:
+              type: boolean
+              description: '`true` só em `ai_unavailable` e `internal`.'
+            details:
+              type: array
+              description: Presente em `validation_failed`.
+              items:
+                type: object
+                required: [field, reason]
+                properties:
+                  field: { type: string, example: info.title }
+                  reason: { type: string, example: required }
+
+    # ------------------------------------------------------------- requisições --
+
+    InfoPatch:
+      type: object
+      additionalProperties: false
+      description: |
+        Campo ausente permanece inalterado. Para limpar um texto, envie `""`;
+        para esvaziar uma lista, `[]`. `null` é tratado como ausente.
+      properties:
+        title: { type: string, maxLength: 300 }
+        subject: { type: string }
+        grade: { type: string }
+        class_ids:
+          type: array
+          items: { type: string }
+        duration_minutes: { type: integer, minimum: 0, maximum: 1440 }
+
+    ContentPatch:
+      type: object
+      additionalProperties: false
+      properties:
+        objectives:
+          type: array
+          items: { type: string }
+        competencies:
+          type: array
+          items: { $ref: '#/components/schemas/BNCCRef' }
+        skills:
+          type: array
+          items: { $ref: '#/components/schemas/BNCCRef' }
+        syllabus: { type: string }
+        methodology: { type: string }
+        stages:
+          type: array
+          items: { $ref: '#/components/schemas/Stage' }
+        resources:
+          type: array
+          items: { type: string }
+        assessment:
+          type: array
+          items: { type: string }
+        activities:
+          type: array
+          items: { $ref: '#/components/schemas/Activity' }
+        homework: { type: string }
+        notes: { type: string }
+
+    CreatePlanRequest:
+      type: object
+      additionalProperties: false
+      required: [info]
+      description: |
+        Campos desconhecidos são rejeitados com `validation_failed` — um typo no
+        nome do campo precisa falhar em vez de ser ignorado em silêncio.
+      properties:
+        info:
+          allOf: [{ $ref: '#/components/schemas/InfoPatch' }]
+          description: '`title` é obrigatório na prática (FR-01).'
+        content: { $ref: '#/components/schemas/ContentPatch' }
+
+    UpdatePlanRequest:
+      type: object
+      additionalProperties: false
+      required: [expected_version]
+      properties:
+        expected_version:
+          type: integer
+          minimum: 1
+          description: |
+            Versão que o cliente enxergava. Desatualizada ⇒ `version_conflict`
+            (FR-18).
+        info: { $ref: '#/components/schemas/InfoPatch' }
+        content: { $ref: '#/components/schemas/ContentPatch' }
+        year: { type: integer, minimum: 1900, maximum: 2200 }
+
+    GenerateRequest:
+      type: object
+      additionalProperties: false
+      required: [subject, grade, theme]
+      properties:
+        subject: { type: string, example: Matemática }
+        grade: { type: string, example: 9º ano }
+        theme: { type: string, example: Frações }
+        objective: { type: string, description: Opcional. }
+        duration_minutes:
+          type: integer
+          minimum: 1
+          maximum: 1440
+          default: 50
+        methodology:
+          allOf: [{ $ref: '#/components/schemas/Methodology' }]
+          default: aula_expositiva
+        class_level:
+          allOf: [{ $ref: '#/components/schemas/ClassLevel' }]
+          default: adequado
+        resources:
+          type: array
+          description: Vazio ⇒ a IA planeja sem depender de tecnologia.
+          items: { $ref: '#/components/schemas/ClassResource' }
+
+    ShareRequest:
+      type: object
+      additionalProperties: false
+      required: [target, access]
+      properties:
+        target: { type: string, enum: [user, class, school] }
+        target_id:
+          type: string
+          description: Opcional apenas quando `target = school` (assume o tenant do ator).
+        access: { type: string, enum: [view, edit] }
+
+    AIRequest:
+      type: object
+      additionalProperties: false
+      properties:
+        expected_version:
+          type: integer
+          minimum: 1
+          description: Obrigatório nas ações que alteram o plano; ignorado nas delegadas.
+        section:
+          allOf: [{ $ref: '#/components/schemas/Section' }]
+          description: Padrão `all`.
+        instruction:
+          type: string
+          maxLength: 2000
+          description: Orientação extra do professor, opcional.

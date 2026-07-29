@@ -428,3 +428,12 @@ export const IconDots = (p) => (
     <path d="M6 12h.01M12 12h.01M18 12h.01" />
   </Svg>
 )
+
+export const IconTrash = (p) => (
+  <Svg strokeWidth={1.8} {...p}>
+    <path d="M4 6.6h16" />
+    <path d="M9.4 6.6V4.8a1.4 1.4 0 0 1 1.4-1.4h2.4a1.4 1.4 0 0 1 1.4 1.4v1.8" />
+    <path d="M5.8 6.6l.9 12.2a1.8 1.8 0 0 0 1.8 1.6h7a1.8 1.8 0 0 0 1.8-1.6l.9-12.2" />
+    <path d="M10.2 10.6v6M13.8 10.6v6" />
+  </Svg>
+)

@@ -369,3 +369,47 @@
     padding-left: 58px;
   }
 }
+
+/* -------------------------------------------------- exclusão definitiva ---- */
+
+.plans__danger {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  height: 34px;
+  padding: 0 13px;
+  border: 1px solid #f1c9c9;
+  border-radius: var(--r-sm);
+  color: #b91c1c;
+  font-size: 12.5px;
+  font-weight: var(--w-semibold);
+  white-space: nowrap;
+}
+
+.plans__danger:hover {
+  border-color: #dc2626;
+  background: #fdeaea;
+}
+
+.plans__danger svg {
+  width: 14px;
+  height: 14px;
+}
+
+.purge-warn {
+  font-size: 13.5px;
+  line-height: 1.6;
+  color: var(--text);
+}
+
+.purge-warn + .purge-warn {
+  margin-top: 10px;
+}
+
+.purge-warn--strong {
+  padding: 10px 12px;
+  border-radius: var(--r-sm);
+  background: #fdeaea;
+  color: #9b1c1c;
+  font-weight: var(--w-semibold);
+}

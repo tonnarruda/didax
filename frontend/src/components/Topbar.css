@@ -114,23 +114,3 @@
   font-weight: var(--w-semibold);
   line-height: 1;
 }
-
-.account {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-}
-
-.account__avatar {
-  width: 38px;
-  height: 38px;
-  border-radius: var(--r-pill);
-  object-fit: cover;
-  background: var(--didax-active-bg);
-}
-
-.account__chevron {
-  width: 16px;
-  height: 16px;
-  color: var(--didax-active);
-}

@@ -191,6 +191,19 @@ func (p *Plan) Restore(now time.Time) error {
 	return nil
 }
 
+// EnsurePurgeable devolve erro quando o plano não pode ser excluído em
+// definitivo — FR-37.
+//
+// Só o que está na lixeira é purgável. Exigir os dois passos (excluir, depois
+// excluir de vez) é deliberado: apagar conteúdo em definitivo é irreversível, e
+// um único clique errado não deveria bastar.
+func (p *Plan) EnsurePurgeable() error {
+	if p.Status != StatusTrashed {
+		return Conflict("só planos na lixeira podem ser excluídos em definitivo; mova-o para a lixeira antes")
+	}
+	return nil
+}
+
 // PurgeDue informa se o plano já passou do prazo de retenção na lixeira — FR-25.
 func (p *Plan) PurgeDue(now time.Time) bool {
 	return p.Status == StatusTrashed && p.PurgeAfter != nil && !now.Before(*p.PurgeAfter)

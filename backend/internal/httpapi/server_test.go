@@ -664,3 +664,94 @@ func jwt(t *testing.T, header, claims, secret string) string {
 	signing := enc(header) + "." + enc(claims)
 	return signing + "." + b64url(hmacSHA256([]byte(signing), []byte(secret)))
 }
+
+// ------------------------------------------------------------------- FR-37 ----
+
+func TestPurgeRoutes(t *testing.T) {
+	a := newAPI(t)
+	p := a.createPlan()
+	id := p["id"].(string)
+
+	// Plano ativo não é purgável: exige os dois passos.
+	rec := a.do(http.MethodDelete, "/v1/lesson-plans/"+id+"/purge", nil)
+	if rec.Code != http.StatusConflict {
+		t.Fatalf("purgar plano ativo = %d, quer 409", rec.Code)
+	}
+	if got := errorCode(t, rec); got != "conflict" {
+		t.Errorf("code = %q, quer conflict", got)
+	}
+
+	if rec := a.do(http.MethodDelete, "/v1/lesson-plans/"+id, nil); rec.Code != http.StatusOK {
+		t.Fatalf("mover para a lixeira = %d", rec.Code)
+	}
+
+	rec = a.do(http.MethodDelete, "/v1/lesson-plans/"+id+"/purge", nil)
+	if rec.Code != http.StatusNoContent {
+		t.Fatalf("purgar = %d, quer 204 — corpo: %s", rec.Code, rec.Body)
+	}
+	if rec.Body.Len() != 0 {
+		t.Errorf("204 deveria ter corpo vazio, veio: %s", rec.Body)
+	}
+
+	// Purgado de vez: nem o plano, nem o histórico.
+	if rec := a.do(http.MethodGet, "/v1/lesson-plans/"+id, nil); rec.Code != http.StatusNotFound {
+		t.Errorf("plano purgado = %d, quer 404", rec.Code)
+	}
+	if rec := a.do(http.MethodGet, "/v1/lesson-plans/"+id+"/versions", nil); rec.Code != http.StatusNotFound {
+		t.Errorf("histórico de plano purgado = %d, quer 404", rec.Code)
+	}
+	// Purgar duas vezes: o segundo é 404, não 500.
+	if rec := a.do(http.MethodDelete, "/v1/lesson-plans/"+id+"/purge", nil); rec.Code != http.StatusNotFound {
+		t.Errorf("purgar de novo = %d, quer 404", rec.Code)
+	}
+}
+
+func TestEmptyTrashRoute(t *testing.T) {
+	a := newAPI(t)
+
+	first := a.createPlan()["id"].(string)
+	second := a.createPlan()["id"].(string)
+	active := a.createPlan()["id"].(string)
+
+	for _, id := range []string{first, second} {
+		if rec := a.do(http.MethodDelete, "/v1/lesson-plans/"+id, nil); rec.Code != http.StatusOK {
+			t.Fatalf("mover %s para a lixeira = %d", id, rec.Code)
+		}
+	}
+
+	rec := a.do(http.MethodPost, "/v1/lesson-plans/trash/empty", nil)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("esvaziar lixeira = %d — corpo: %s", rec.Code, rec.Body)
+	}
+	if got := decode(t, rec)["purged"]; got != float64(2) {
+		t.Errorf("purged = %v, quer 2", got)
+	}
+
+	// A lixeira ficou vazia e o plano ativo não foi tocado.
+	rec = a.do(http.MethodGet, "/v1/lesson-plans?status=trashed", nil)
+	if items, _ := decode(t, rec)["items"].([]any); len(items) != 0 {
+		t.Errorf("lixeira = %d itens, quer 0", len(items))
+	}
+	if rec := a.do(http.MethodGet, "/v1/lesson-plans/"+active, nil); rec.Code != http.StatusOK {
+		t.Errorf("plano ativo = %d, quer 200", rec.Code)
+	}
+
+	// Esvaziar lixeira vazia é 200 com zero, não erro.
+	rec = a.do(http.MethodPost, "/v1/lesson-plans/trash/empty", nil)
+	if rec.Code != http.StatusOK || decode(t, rec)["purged"] != float64(0) {
+		t.Errorf("esvaziar lixeira vazia = %d, corpo: %s", rec.Code, rec.Body)
+	}
+}
+
+func TestPurgeRouteDoesNotShadowPlanIds(t *testing.T) {
+	// A rota literal /trash/empty convive com /{id}/…: um plano continua
+	// alcançável, porque os IDs têm prefixo "lp_".
+	a := newAPI(t)
+	id := a.createPlan()["id"].(string)
+	if !strings.HasPrefix(id, "lp_") {
+		t.Fatalf("id = %q, esperava prefixo lp_", id)
+	}
+	if rec := a.do(http.MethodGet, "/v1/lesson-plans/"+id, nil); rec.Code != http.StatusOK {
+		t.Errorf("GET do plano = %d, quer 200", rec.Code)
+	}
+}

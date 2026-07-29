@@ -73,7 +73,7 @@ func (r *Repo) FindByID(_ context.Context, tenantID, id string) (*lessonplan.Pla
 	return clonePlan(p), nil
 }
 
-// Delete apaga o documento do plano. Não toca em versões — BR-04.
+// Delete apaga o documento do plano.
 func (r *Repo) Delete(_ context.Context, tenantID, id string) error {
 	r.mu.Lock()
 	defer r.mu.Unlock()
@@ -209,6 +209,20 @@ func matchesQuery(p *lessonplan.Plan, actor lessonplan.Actor, q lessonplan.Query
 		}
 	}
 	return true
+}
+
+// DeleteVersions apaga o histórico de um plano — FR-37.
+func (r *Repo) DeleteVersions(_ context.Context, tenantID, planID string) (int64, error) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	var n int64
+	for key, v := range r.versions {
+		if v.PlanID == planID && v.TenantID == tenantID {
+			delete(r.versions, key)
+			n++
+		}
+	}
+	return n, nil
 }
 
 // ---------------------------------------------------------------- versões ----

@@ -84,6 +84,18 @@ export const restorePlan = (id, signal) => action(id, '/restore')(signal)
 /** FR-24 — envia para a lixeira; não apaga. */
 export const trashPlan = (id, signal) => action(id, '', 'DELETE')(signal)
 
+/**
+ * FR-37 — exclui em definitivo um plano que está na lixeira.
+ *
+ * Irreversível: apaga o documento e todo o histórico de versões.
+ */
+export const purgePlan = (id, signal) => action(id, '/purge', 'DELETE')(signal)
+
+/** FR-37 — esvazia a lixeira do ator. Devolve `{purged}`. */
+export function emptyTrash(signal) {
+  return request(`${base}/trash/empty`, { method: 'POST', signal })
+}
+
 /** FR-22 — favoritar / desfavoritar. */
 export function setFavorite(id, favorite, signal) {
   return request(`${base}/${encodeURIComponent(id)}/favorite`, {

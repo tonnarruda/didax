@@ -497,3 +497,12 @@ button.chip:hover {
   white-space: nowrap;
   border: 0;
 }
+
+.btn--danger {
+  background: #dc2626;
+  color: #fff;
+}
+
+.btn--danger:hover:not(:disabled) {
+  background: #b91c1c;
+}

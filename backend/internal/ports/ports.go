@@ -39,9 +39,17 @@ type Repository interface {
 	// — quem excluiu tudo não deve receber onboarding de novo (FR-26).
 	CountOwned(ctx context.Context, tenantID, ownerID string) (int64, error)
 
-	// Delete remove o documento do plano definitivamente. Não toca em versões
-	// (BR-04).
+	// Delete remove o documento do plano definitivamente.
 	Delete(ctx context.Context, tenantID, id string) error
+
+	// DeleteVersions apaga todo o histórico de um plano e devolve quantos
+	// snapshots removeu — FR-37, BR-04a.
+	//
+	// É a única operação que apaga versão. Existe separada de Delete porque o
+	// serviço precisa ordenar as duas escritas: sem transação, apagar o
+	// histórico antes do plano é o que faz uma nova tentativa convergir para a
+	// exclusão completa.
+	DeleteVersions(ctx context.Context, tenantID, planID string) (int64, error)
 
 	// FindPurgeable devolve planos cujo prazo na lixeira expirou (FR-25).
 	FindPurgeable(ctx context.Context, now time.Time, limit int) ([]*lessonplan.Plan, error)

@@ -340,8 +340,73 @@ func (s *Service) Restore(ctx context.Context, actor lessonplan.Actor, id string
 	return p, nil
 }
 
-// PurgeTrash apaga definitivamente os planos com prazo de lixeira expirado —
-// FR-25, BR-04.
+// Purge apaga o plano e todo o seu histórico, em definitivo — FR-37.
+//
+// Só funciona sobre plano que já está na lixeira: apagar conteúdo de forma
+// irreversível exige dois passos deliberados. Exclusivo do dono e do
+// administrador (PM-05).
+//
+// Diferente da exclusão para a lixeira, esta apaga também as versões (BR-04a).
+func (s *Service) Purge(ctx context.Context, actor lessonplan.Actor, id string) error {
+	p, err := s.load(ctx, actor, id, lessonplan.CapDelete)
+	if err != nil {
+		return err
+	}
+	if err := p.EnsurePurgeable(); err != nil {
+		return err
+	}
+	if err := s.purge(ctx, p, actor.UserID, "manual"); err != nil {
+		return err
+	}
+	return nil
+}
+
+// EmptyTrash apaga em definitivo tudo o que está na lixeira do ator — FR-37.
+//
+// Devolve quantos planos foram removidos.
+func (s *Service) EmptyTrash(ctx context.Context, actor lessonplan.Actor) (int, error) {
+	if err := actor.Validate(); err != nil {
+		return 0, err
+	}
+
+	// Percorre a lixeira em páginas: esvaziar sempre lê a primeira página, e cada
+	// purga a encurta, então o laço termina quando não sobra nada visível.
+	purged := 0
+	for {
+		page, err := s.repo.List(ctx, actor, lessonplan.Query{
+			Statuses: []lessonplan.Status{lessonplan.StatusTrashed},
+			Limit:    lessonplan.MaxLimit,
+		}.Normalize())
+		if err != nil {
+			return purged, err
+		}
+		if len(page.Items) == 0 {
+			return purged, nil
+		}
+
+		progressed := false
+		for _, p := range page.Items {
+			// Só apaga o que este ator poderia apagar individualmente: esvaziar a
+			// lixeira não pode virar um atalho para contornar PM-05.
+			if !p.Can(actor, lessonplan.CapDelete) {
+				continue
+			}
+			if err := s.purge(ctx, p, actor.UserID, "empty_trash"); err != nil {
+				return purged, err
+			}
+			purged++
+			progressed = true
+		}
+		// Sem progresso, a página é toda de planos que o ator não pode apagar —
+		// insistir seria laço infinito.
+		if !progressed {
+			return purged, nil
+		}
+	}
+}
+
+// PurgeTrash apaga os planos cujo prazo de retenção na lixeira expirou —
+// FR-25, BR-07.
 //
 // Exposto como método para que o teste controle o relógio em vez de esperar 30
 // dias (plan.md D10).
@@ -357,22 +422,44 @@ func (s *Service) PurgeTrash(ctx context.Context, limit int) (int, error) {
 
 	purged := 0
 	for _, p := range due {
-		if err := s.repo.Delete(ctx, p.TenantID, p.ID); err != nil {
+		if err := s.purge(ctx, p, "system", "trash_ttl_expired"); err != nil {
 			s.log.ErrorContext(ctx, "falha ao purgar plano da lixeira",
 				slog.String("plan_id", p.ID), slog.String("error", err.Error()))
 			continue
 		}
-		// As versões permanecem: BR-04.
 		purged++
-		s.events.Track(ctx, ports.Event{
-			Name:     ports.EventDeleted,
-			ActorID:  "system",
-			TenantID: p.TenantID,
-			PlanID:   p.ID,
-			Props:    map[string]any{"soft": false, "reason": "trash_ttl_expired"},
-		})
 	}
 	return purged, nil
+}
+
+// purge remove o histórico e depois o plano.
+//
+// A ordem importa e é o inverso da escrita (plan.md D3): sem transação, apagar o
+// histórico primeiro faz uma nova tentativa convergir para a exclusão completa.
+// Se fosse o contrário e a segunda escrita falhasse, sobrariam versões órfãs —
+// dados que o professor pediu para apagar e que ninguém mais consegue alcançar
+// pela API para tentar de novo.
+func (s *Service) purge(ctx context.Context, p *lessonplan.Plan, actorID, reason string) error {
+	versions, err := s.repo.DeleteVersions(ctx, p.TenantID, p.ID)
+	if err != nil {
+		return err
+	}
+	if err := s.repo.Delete(ctx, p.TenantID, p.ID); err != nil {
+		return err
+	}
+
+	s.events.Track(ctx, ports.Event{
+		Name:     ports.EventDeleted,
+		ActorID:  actorID,
+		TenantID: p.TenantID,
+		PlanID:   p.ID,
+		Props: map[string]any{
+			"soft":             false,
+			"reason":           reason,
+			"versions_deleted": versions,
+		},
+	})
+	return nil
 }
 
 // --------------------------------------------------------------- interno -----

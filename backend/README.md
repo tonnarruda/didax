@@ -117,7 +117,18 @@ que `go test ./...` passe em máquina sem banco.
 
 ## API
 
-Contrato completo: [api.md](../specs/002-plano-aula/api.md).
+**Swagger UI:** http://localhost:8080/docs · **Especificação:** [`api/openapi.yaml`](api/openapi.yaml)
+(servida em `/v1/openapi.yaml`).
+
+As duas ficam fora da autenticação: a especificação descreve o contrato e não
+contém dado de nenhuma escola. Para usar o *Try it out*, suba com `AUTH_MODE=dev`,
+clique em **Authorize** e preencha os cabeçalhos `X-Didax-*`.
+
+O Swagger UI vem de CDN — sem internet, a especificação continua em
+`/v1/openapi.yaml` e abre em qualquer editor OpenAPI. Um teste
+(`TestSpecMatchesRouter`) garante que toda rota documentada existe no roteador.
+
+Contrato em prosa: [api.md](../specs/002-plano-aula/api.md).
 
 | Método | Rota |
 |---|---|
@@ -126,7 +137,8 @@ Contrato completo: [api.md](../specs/002-plano-aula/api.md).
 | `POST` | `/v1/lesson-plans` · `/generate` |
 | `GET` | `/v1/lesson-plans` · `/{id}` |
 | `PATCH` | `/v1/lesson-plans/{id}` |
-| `DELETE` | `/v1/lesson-plans/{id}` |
+| `DELETE` | `/v1/lesson-plans/{id}` (lixeira) · `/{id}/purge` (definitivo) |
+| `POST` | `/v1/lesson-plans/trash/empty` |
 | `POST` | `/{id}/publish` · `/duplicate` · `/archive` · `/unarchive` · `/restore` |
 | `PUT`/`DELETE` | `/{id}/favorite` |
 | `GET` | `/{id}/versions` · `/versions/{n}` · `/versions/diff` |
@@ -166,6 +178,12 @@ perder. Escolhemos a que, na falha, deixa um *buraco* no histórico (recuperáve
 com o plano atual correto) em vez de uma *entrada falsa* (uma versão que nunca
 foi adotada, que ainda travaria o escritor concorrente no índice único). Ver
 [data-model.md § Concorrência](../specs/002-plano-aula/data-model.md#concorrência).
+
+**Excluir tem dois passos.** `DELETE /{id}` manda para a lixeira e é reversível
+por 30 dias. `DELETE /{id}/purge` apaga o plano **e o histórico**, e só funciona
+sobre plano que já está na lixeira — um clique não deveria apagar conteúdo para
+sempre. Isso dividiu a regra original "histórico nunca é apagado" em duas: ver
+[spec.md §10](../specs/002-plano-aula/spec.md#10-mudança-de-regra-br-04-e-a-exclusão-definitiva).
 
 **Plano de outro tenant devolve 404, não 403.** Responder "proibido" confirmaria
 que o plano existe (PM-06).

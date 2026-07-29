@@ -40,6 +40,8 @@ Em `AUTH_MODE=dev` a API aceita, no lugar do Bearer, os cabeçalhos
 | `POST` | `/v1/lesson-plans/{id}/archive` | FR-23 |
 | `POST` | `/v1/lesson-plans/{id}/unarchive` | FR-23 |
 | `DELETE` | `/v1/lesson-plans/{id}` | FR-24 |
+| `DELETE` | `/v1/lesson-plans/{id}/purge` | FR-37 |
+| `POST` | `/v1/lesson-plans/trash/empty` | FR-37 |
 | `POST` | `/v1/lesson-plans/{id}/restore` | FR-24 |
 | `PUT` | `/v1/lesson-plans/{id}/favorite` | FR-22 |
 | `DELETE` | `/v1/lesson-plans/{id}/favorite` | FR-22 |
@@ -261,6 +263,27 @@ Inserem: `insert_dynamic` · `insert_practical_activity` ·
   }
 }
 ```
+
+---
+
+## Exclusão definitiva — FR-37
+
+```
+DELETE /v1/lesson-plans/{id}/purge   → 204
+POST   /v1/lesson-plans/trash/empty  → 200 {"purged": 3}
+```
+
+**Irreversível**: apaga o documento do plano e todo o histórico de versões
+(BR-04a, [spec.md §10](spec.md#10-mudança-de-regra-br-04-e-a-exclusão-definitiva)).
+
+Só sobre plano que já está na lixeira — plano ativo devolve `409 conflict`.
+Exigir os dois passos é deliberado.
+
+Exclusivo do dono e do administrador (PM-05): destinatário de compartilhamento
+em `edit` e coordenador recebem `403`. Esvaziar a lixeira purga apenas o que o
+ator poderia purgar individualmente.
+
+Emite `lesson.deleted` com `soft: false` por plano removido.
 
 ---
 

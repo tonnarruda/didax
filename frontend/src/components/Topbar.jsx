@@ -1,8 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
-import { useNavigate } from 'react-router-dom'
+import { useLocation, useNavigate } from 'react-router-dom'
 import {
   IconBell,
-  IconChevronDown,
   IconPlus,
   IconSearch,
   IconSparkles,
@@ -11,13 +10,21 @@ import { professor } from '../data/mock.js'
 import './Topbar.css'
 
 /**
- * Header fixo: busca global, criar plano, IA Didax, notificações e perfil.
+ * Header fixo: busca global, criar plano, IA Didax e notificações.
+ *
+ * Sem avatar aqui: o perfil do professor fica no rodapé do menu lateral, e
+ * duplicá-lo daria dois pontos de entrada para a mesma coisa.
  *
  * A busca navega para a lista de planos com `?q=` — é lá que o backend sabe
  * buscar (FR-20), e deixar a query na URL torna o resultado compartilhável.
  */
 export default function Topbar() {
   const navigate = useNavigate()
+  const { pathname } = useLocation()
+
+  // "Novo plano" só faz sentido dentro do módulo de Planos de Aula: nas outras
+  // telas seria um atalho para um lugar onde o professor não está.
+  const inPlans = pathname === '/planos' || pathname.startsWith('/planos/')
   const [term, setTerm] = useState('')
   const inputRef = useRef(null)
 
@@ -58,13 +65,15 @@ export default function Topbar() {
       </form>
 
       <div className="topbar__actions">
-        <button
-          type="button"
-          className="btn btn--primary"
-          onClick={() => navigate('/planos/novo')}
-        >
-          <IconPlus /> Novo plano
-        </button>
+        {inPlans && (
+          <button
+            type="button"
+            className="btn btn--primary"
+            onClick={() => navigate('/planos/novo')}
+          >
+            <IconPlus /> Novo plano
+          </button>
+        )}
 
         <button
           type="button"
@@ -79,11 +88,6 @@ export default function Topbar() {
           {professor.notificacoes > 0 && (
             <span className="bell__badge">{professor.notificacoes}</span>
           )}
-        </button>
-
-        <button type="button" className="account">
-          <img className="account__avatar" src={professor.avatar} alt="" />
-          <IconChevronDown className="account__chevron" />
         </button>
       </div>
     </header>

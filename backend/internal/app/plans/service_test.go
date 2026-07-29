@@ -659,13 +659,16 @@ func TestTrashRestoreAndPurge(t *testing.T) {
 		t.Errorf("plano purgado deveria ser not_found, veio %v", lessonplan.CodeOf(err))
 	}
 
-	// BR-04 — o histórico sobrevive à purga.
+	// BR-04a — purgar apaga também o histórico. A regra original (BR-04) dizia
+	// que o histórico nunca é apagado; ela vale para edição e exclusão para a
+	// lixeira, não para a exclusão definitiva, que é pedido explícito de apagar
+	// os dados. Ver TestAutomaticPurgeAlsoDeletesHistory.
 	kept, err := h.repo.ListVersions(h.ctx(), tenant, p.ID)
 	if err != nil {
 		t.Fatalf("ListVersions: %v", err)
 	}
-	if len(kept) == 0 {
-		t.Error("BR-04: as versões não deveriam ser apagadas com a purga")
+	if len(kept) != 0 {
+		t.Errorf("purgar deveria apagar o histórico, sobraram %d versões", len(kept))
 	}
 }
 
@@ -1219,5 +1222,185 @@ func TestAnalyticsEventCoverage(t *testing.T) {
 		if !h.events.Has(name) {
 			t.Errorf("evento %s não foi emitido", name)
 		}
+	}
+}
+
+// ---------------------------------------------------- FR-37, BR-04a ----------
+
+func TestPurgeDeletesPlanAndHistory(t *testing.T) {
+	// FR-37 — exclusão definitiva apaga o plano E o histórico.
+	h := newHarness(t)
+	p := h.createPlan()
+
+	// Gera uma segunda versão, para haver histórico de verdade.
+	title := "editado"
+	if _, err := h.svc.Update(h.ctx(), h.ana, p.ID, plans.UpdateInput{
+		ExpectedVersion: 1,
+		Patch:           lessonplan.Patch{Info: &lessonplan.InfoPatch{Title: &title}},
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if versions, _ := h.svc.Versions(h.ctx(), h.ana, p.ID); len(versions) != 2 {
+		t.Fatalf("esperava 2 versões antes de purgar, veio %d", len(versions))
+	}
+
+	// Só depois da lixeira.
+	if err := h.svc.Purge(h.ctx(), h.ana, p.ID); lessonplan.CodeOf(err) != lessonplan.CodeConflict {
+		t.Fatalf("purgar plano ativo: quer conflict, veio %v", lessonplan.CodeOf(err))
+	}
+
+	if _, err := h.svc.Trash(h.ctx(), h.ana, p.ID); err != nil {
+		t.Fatal(err)
+	}
+	if err := h.svc.Purge(h.ctx(), h.ana, p.ID); err != nil {
+		t.Fatalf("Purge: %v", err)
+	}
+
+	if _, err := h.svc.Get(h.ctx(), h.ana, p.ID); lessonplan.CodeOf(err) != lessonplan.CodeNotFound {
+		t.Errorf("plano purgado deveria ser not_found, veio %v", lessonplan.CodeOf(err))
+	}
+	kept, err := h.repo.ListVersions(h.ctx(), tenant, p.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(kept) != 0 {
+		t.Errorf("BR-04a: o histórico deveria ter sido apagado, sobraram %d versões", len(kept))
+	}
+
+	if !h.events.Has("lesson.deleted") {
+		t.Errorf("eventos = %v, quer lesson.deleted", h.events.Names())
+	}
+}
+
+func TestPurgeIsOwnerOrAdminOnly(t *testing.T) {
+	// PM-05 — exclusão definitiva segue a mesma regra da exclusão.
+	h := newHarness(t)
+	p := h.createPlan()
+	if _, err := h.svc.Share(h.ctx(), h.ana, p.ID, plans.ShareInput{
+		Target: lessonplan.ShareTargetUser, TargetID: h.bruno.UserID,
+		Access: lessonplan.ShareAccessEdit,
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := h.svc.Trash(h.ctx(), h.ana, p.ID); err != nil {
+		t.Fatal(err)
+	}
+
+	// Destinatário em edit não apaga em definitivo.
+	if err := h.svc.Purge(h.ctx(), h.bruno, p.ID); lessonplan.CodeOf(err) != lessonplan.CodeForbidden {
+		t.Errorf("destinatário: quer forbidden, veio %v", lessonplan.CodeOf(err))
+	}
+	// Coordenador também não.
+	if err := h.svc.Purge(h.ctx(), h.coord, p.ID); lessonplan.CodeOf(err) != lessonplan.CodeForbidden {
+		t.Errorf("coordenador: quer forbidden, veio %v", lessonplan.CodeOf(err))
+	}
+	// Administrador sim.
+	if err := h.svc.Purge(h.ctx(), h.root, p.ID); err != nil {
+		t.Errorf("administrador deveria poder purgar: %v", err)
+	}
+}
+
+func TestPurgeCrossTenantIsNotFound(t *testing.T) {
+	// BR-08, PM-06 — nem para apagar se atravessa o tenant.
+	h := newHarness(t)
+	p := h.createPlan()
+	if _, err := h.svc.Trash(h.ctx(), h.ana, p.ID); err != nil {
+		t.Fatal(err)
+	}
+	intruder := lessonplan.Actor{
+		UserID: "usr_root", Role: lessonplan.RoleAdmin, TenantID: otherTenant,
+	}
+	if err := h.svc.Purge(h.ctx(), intruder, p.ID); lessonplan.CodeOf(err) != lessonplan.CodeNotFound {
+		t.Errorf("quer not_found, veio %v", lessonplan.CodeOf(err))
+	}
+}
+
+func TestEmptyTrashPurgesOnlyOwnTrashedPlans(t *testing.T) {
+	// FR-37 — esvaziar a lixeira não é atalho para contornar PM-05.
+	h := newHarness(t)
+
+	mine := h.createPlan()
+	alsoMine := h.createPlan()
+	active := h.createPlan()
+
+	// Plano de outro professor, compartilhado com a Ana em edit e na lixeira dele.
+	theirs, err := h.svc.Create(h.ctx(), h.bruno, plans.CreateInput{
+		Info: lessonplan.Info{Title: "Do Bruno"},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := h.svc.Share(h.ctx(), h.bruno, theirs.ID, plans.ShareInput{
+		Target: lessonplan.ShareTargetUser, TargetID: h.ana.UserID,
+		Access: lessonplan.ShareAccessEdit,
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := h.svc.Trash(h.ctx(), h.bruno, theirs.ID); err != nil {
+		t.Fatal(err)
+	}
+
+	for _, p := range []*lessonplan.Plan{mine, alsoMine} {
+		if _, err := h.svc.Trash(h.ctx(), h.ana, p.ID); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	n, err := h.svc.EmptyTrash(h.ctx(), h.ana)
+	if err != nil {
+		t.Fatalf("EmptyTrash: %v", err)
+	}
+	if n != 2 {
+		t.Errorf("purgados = %d, quer 2 (só os da Ana)", n)
+	}
+
+	// Os dela sumiram.
+	for _, p := range []*lessonplan.Plan{mine, alsoMine} {
+		if _, err := h.svc.Get(h.ctx(), h.ana, p.ID); lessonplan.CodeOf(err) != lessonplan.CodeNotFound {
+			t.Errorf("plano %s deveria ter sido purgado", p.ID)
+		}
+	}
+	// O ativo continua.
+	if _, err := h.svc.Get(h.ctx(), h.ana, active.ID); err != nil {
+		t.Errorf("plano ativo não deveria ser afetado: %v", err)
+	}
+	// O do Bruno continua na lixeira dele.
+	if _, err := h.svc.Get(h.ctx(), h.bruno, theirs.ID); err != nil {
+		t.Errorf("plano do Bruno não deveria ser purgado pela Ana: %v", err)
+	}
+}
+
+func TestEmptyTrashOnEmptyTrashIsNoop(t *testing.T) {
+	h := newHarness(t)
+	h.createPlan()
+	n, err := h.svc.EmptyTrash(h.ctx(), h.ana)
+	if err != nil {
+		t.Fatalf("EmptyTrash: %v", err)
+	}
+	if n != 0 {
+		t.Errorf("purgados = %d, quer 0", n)
+	}
+}
+
+func TestAutomaticPurgeAlsoDeletesHistory(t *testing.T) {
+	// BR-04a — a purga automática dos 30 dias tem a mesma semântica da manual.
+	// Sem isso, "purga" significaria duas coisas diferentes no mesmo módulo.
+	h := newHarness(t)
+	p := h.createPlan()
+	if _, err := h.svc.Trash(h.ctx(), h.ana, p.ID); err != nil {
+		t.Fatal(err)
+	}
+
+	h.clock.Advance(31 * 24 * time.Hour)
+	if n, err := h.svc.PurgeTrash(h.ctx(), 10); err != nil || n != 1 {
+		t.Fatalf("PurgeTrash: n = %d, err = %v", n, err)
+	}
+
+	kept, err := h.repo.ListVersions(h.ctx(), tenant, p.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(kept) != 0 {
+		t.Errorf("histórico deveria ter sido apagado, sobraram %d versões", len(kept))
 	}
 }

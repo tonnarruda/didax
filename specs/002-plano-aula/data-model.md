@@ -9,7 +9,7 @@ Deriva de [spec.md](spec.md). Banco: `didax`.
 | Coleção | Papel | Mutabilidade |
 |---|---|---|
 | `lesson_plans` | Agregado raiz. Um documento por plano. | Mutável |
-| `lesson_plan_versions` | Snapshot completo por alteração (FR-14). | **Append-only** (BR-09) |
+| `lesson_plan_versions` | Snapshot completo por alteração (FR-14). | Append-only, com uma exceção: a exclusão definitiva apaga o histórico do plano (BR-04a, FR-37). Não há edição de versão (BR-09). |
 
 Duas coleções em vez de versões embutidas porque o histórico cresce sem limite
 e nunca é apagado (BR-04): embutir faria o documento do plano crescer até o
@@ -204,9 +204,20 @@ o desenvolvedor roda um `mongod` avulso.
 
 ```
 1. buscar planos com status=trashed e purge_after <= agora
-2. para cada um: emitir lesson.deleted (definitivo) e apagar o documento
-3. NÃO tocar em lesson_plan_versions  ← BR-04
+2. para cada um:
+   a. apagar lesson_plan_versions do plano   ← BR-04a
+   b. apagar o documento do plano
+   c. emitir lesson.deleted com soft=false
 ```
+
+A ordem é **histórico primeiro, plano depois** — o inverso da ordem de escrita.
+Sem transação, se a segunda operação falhar, o plano continua na lixeira e uma
+nova tentativa completa a exclusão. Na ordem contrária, sobrariam versões órfãs:
+dados que o professor pediu para apagar e que ninguém mais alcança pela API para
+tentar de novo.
+
+A mesma rotina atende a purga manual (FR-37) e a automática (FR-25), para que
+"purgar" tenha um único significado no módulo.
 
 Executado por um job periódico no processo da API (intervalo configurável) e
 exposto como método de serviço, para ser testável sem esperar o relógio.

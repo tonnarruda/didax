@@ -65,7 +65,23 @@ Deriva de [plan.md](plan.md). Estado real ao fim da implementação.
 - [x] `.env.example`
 - [x] `README.md`
 
-## 8. Rastreabilidade
+## 8. Exclusão definitiva (FR-37)
+
+- [x] Domínio: `EnsurePurgeable` — só a lixeira é purgável
+- [x] Porta e repositórios: `DeleteVersions`
+- [x] Serviço: `Purge`, `EmptyTrash` e o `purge` compartilhado com a purga automática
+- [x] HTTP: `DELETE /{id}/purge` (204) e `POST /trash/empty` (200)
+- [x] Frontend: ação no menu da lixeira e "Esvaziar lixeira", com confirmação
+- [x] Regra BR-04 dividida em BR-04 e BR-04a — ver [spec.md §10](spec.md#10-mudança-de-regra-br-04-e-a-exclusão-definitiva)
+
+## 9. Documentação da API (Swagger)
+
+- [x] `api/openapi.yaml` — OpenAPI 3.0.3, 21 caminhos, 25 operações, 33 schemas
+- [x] `api/api.go` — especificação embutida com `go:embed`
+- [x] `httpapi/docs.go` — `GET /docs` (Swagger UI) e `GET /v1/openapi.yaml`, fora da autenticação
+- [x] `docs_test.go` — teste de deriva: toda rota documentada existe no roteador
+
+## 10. Rastreabilidade
 
 - [x] [traceability.md](traceability.md) — requisito → código → teste
 
@@ -89,7 +105,14 @@ errado. Ambos estão corrigidos na spec, com o motivo registrado:
    abre lacuna na numeração do histórico, ou escritas sem snapshot escapam do
    lock. Separar resolve os dois.
 
-3. **`null` em PATCH** ([api.md](api.md)).
+3. **BR-04 dividida em BR-04 e BR-04a** ([spec.md §10](spec.md#10-mudança-de-regra-br-04-e-a-exclusão-definitiva)).
+   A regra dizia "histórico de versões nunca é apagado", sem qualificação. Ao
+   implementar FR-37 isso entrou em conflito com o pedido: se o histórico
+   sobrevive, o conteúdo continua no banco e a exclusão não é exclusão. Ficou:
+   editar e mandar para a lixeira preservam o histórico; excluir em definitivo
+   (manual ou pelos 30 dias) apaga.
+
+4. **`null` em PATCH** ([api.md](api.md)).
    O contrato dizia que `null` limpa um campo de texto. Em Go, chave ausente e
    `null` desserializam para o mesmo ponteiro nil; distingui-las exigiria um tipo
    envelope por campo. Trocado por `""` para limpar e `[]` para esvaziar.

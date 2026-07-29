@@ -4,9 +4,11 @@ import { Outlet, useNavigate, useSearchParams } from 'react-router-dom'
 import {
   archivePlan,
   duplicatePlan,
+  emptyTrash,
   exportPlan,
   listPlans,
   publishPlan,
+  purgePlan,
   restorePlan,
   setFavorite,
   trashPlan,
@@ -14,17 +16,17 @@ import {
 } from '../api/lessonPlans.js'
 import { useAsync } from '../hooks/useAsync.js'
 import { PanelEmpty, PanelError, PanelLoading } from '../components/PanelState.jsx'
-import { Banner, FilterSelect, Menu, StatusBadge, Chip } from '../components/ui.jsx'
+import { Banner, FilterSelect, Menu, Modal, Spinner, StatusBadge, Chip } from '../components/ui.jsx'
 import TucoPanel, { TucoTip } from '../components/TucoPanel.jsx'
 import {
   IconCalendarEvent,
   IconClock,
   IconFilter,
-  IconPlus,
   IconReports,
   IconSearch,
   IconSparkles,
   IconStar,
+  IconTrash,
   IconTrendUp,
   IconViewGrid,
   IconViewList,
@@ -75,6 +77,7 @@ export default function PlansListPage() {
   const [feedback, setFeedback] = useState(null)
   const [busyId, setBusyId] = useState(null)
   const [view, setView] = useState('rows')
+  const [confirm, setConfirm] = useState(null)
 
   const tab = params.get('tab') ?? 'todos'
   const q = params.get('q') ?? ''
@@ -192,6 +195,14 @@ export default function PlansListPage() {
             () => (trashed ? restorePlan(plan.id) : trashPlan(plan.id))
           ),
       },
+      {
+        // FR-37 — só aparece na lixeira: o backend exige os dois passos, e
+        // oferecer aqui um botão que sempre falharia seria ruído.
+        label: 'Excluir definitivamente',
+        hidden: !trashed,
+        danger: true,
+        onSelect: () => setConfirm({ kind: 'plan', plan }),
+      },
     ]
   }
 
@@ -212,13 +223,6 @@ export default function PlansListPage() {
               Gerencie, consulte e organize seus planos de aula.
             </p>
           </div>
-          <button
-            type="button"
-            className="btn btn--primary"
-            onClick={() => navigate('/planos/novo')}
-          >
-            <IconPlus /> Novo plano
-          </button>
         </header>
 
         {feedback && (
@@ -322,6 +326,16 @@ export default function PlansListPage() {
                 </button>
               ))}
             </nav>
+
+            {tab === 'lixeira' && visible.length > 0 && (
+              <button
+                type="button"
+                className="plans__danger"
+                onClick={() => setConfirm({ kind: 'trash', count: data?.total ?? 0 })}
+              >
+                <IconTrash /> Esvaziar lixeira
+              </button>
+            )}
 
             <div className="plans__view" role="group" aria-label="Visualização">
               {[
@@ -493,6 +507,22 @@ export default function PlansListPage() {
         <Insights plans={items} total={data?.total} />
       </aside>
 
+      {confirm && (
+        <PurgeConfirm
+          confirm={confirm}
+          onCancel={() => setConfirm(null)}
+          onDone={async (message) => {
+            setConfirm(null)
+            await reload()
+            setFeedback({ tone: 'success', text: message })
+          }}
+          onError={(err) => {
+            setConfirm(null)
+            setFeedback({ tone: 'error', text: err.userMessage })
+          }}
+        />
+      )}
+
       {/* Wizard de criação, quando a rota é /planos/novo. */}
       <Outlet />
     </div>
@@ -577,5 +607,72 @@ function Insights({ plans, total }) {
         </span>
       </div>
     </section>
+  )
+}
+
+/**
+ * Confirmação de exclusão definitiva — FR-37.
+ *
+ * Diálogo em vez de `window.confirm` porque a ação é irreversível e apaga o
+ * histórico: vale gastar uma tela dizendo exatamente o que será perdido.
+ */
+function PurgeConfirm({ confirm, onCancel, onDone, onError }) {
+  const [busy, setBusy] = useState(false)
+  const isPlan = confirm.kind === 'plan'
+
+  const run = async () => {
+    setBusy(true)
+    try {
+      if (isPlan) {
+        await purgePlan(confirm.plan.id)
+        onDone(`"${confirm.plan.info.title}" foi excluído em definitivo.`)
+      } else {
+        const { purged } = await emptyTrash()
+        onDone(
+          purged === 0
+            ? 'Nada foi excluído — a lixeira já estava vazia.'
+            : `${purged} plano${purged === 1 ? '' : 's'} excluído${purged === 1 ? '' : 's'} em definitivo.`
+        )
+      }
+    } catch (err) {
+      onError(err)
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  return (
+    <Modal
+      title={isPlan ? 'Excluir definitivamente?' : 'Esvaziar a lixeira?'}
+      onClose={busy ? () => {} : onCancel}
+      footer={
+        <>
+          <button type="button" className="btn btn--ghost" onClick={onCancel} disabled={busy}>
+            Cancelar
+          </button>
+          <button type="button" className="btn btn--danger" onClick={run} disabled={busy}>
+            {busy ? <Spinner /> : <IconTrash />}
+            {isPlan ? 'Excluir para sempre' : 'Esvaziar para sempre'}
+          </button>
+        </>
+      }
+    >
+      <p className="purge-warn">
+        {isPlan ? (
+          <>
+            O plano <strong>“{confirm.plan.info.title}”</strong> e todo o seu histórico de
+            versões serão apagados.
+          </>
+        ) : (
+          <>
+            Todos os planos na lixeira e o histórico de versões deles serão apagados.
+            {confirm.count > 0 && ` Hoje há ${confirm.count} na lixeira.`}
+          </>
+        )}
+      </p>
+      <p className="purge-warn purge-warn--strong">
+        Esta ação não pode ser desfeita.
+      </p>
+    </Modal>
   )
 }

@@ -46,7 +46,7 @@ cobertura está em [traceability.md](traceability.md).
 | **ST-02** | `draft → published` via publicar. `published → draft` não é permitido. |
 | **ST-03** | `draft` e `published` podem ir para `archived` e voltar ao estado de origem. |
 | **ST-04** | Qualquer estado pode ir para `trashed`. Restaurar devolve ao estado de origem. |
-| **ST-05** | Um plano `trashed` não é editável, publicável, duplicável nem exportável. |
+| **ST-05** | Um plano `trashed` não é editável, publicável, duplicável nem exportável. É o único estado a partir do qual a exclusão definitiva é permitida (FR-37). |
 | **ST-06** | Um plano `archived` é somente leitura: aceita desarquivar, duplicar, exportar e excluir; rejeita edição, publicação e ações de IA. |
 
 ---
@@ -98,6 +98,7 @@ cobertura está em [traceability.md](traceability.md).
 | **FR-24** | Excluir plano envia para a lixeira; restaurar da lixeira devolve ao estado anterior. | §18 |
 | **FR-25** | Planos na lixeira há mais de 30 dias são purgados; as versões são preservadas. | §18 |
 | **FR-26** | Indicar se o professor está no primeiro acesso ao módulo (nenhum plano próprio, incluindo lixeira) para disparar o onboarding. | §17 |
+| **FR-37** | Excluir em definitivo um plano que está na lixeira, apagando o documento **e** todo o seu histórico de versões, sem esperar os 30 dias. Também é possível esvaziar a lixeira de uma vez. | Pedido do produto |
 
 ### 3.5 Compartilhamento e exportação
 
@@ -133,7 +134,8 @@ cobertura está em [traceability.md](traceability.md).
 | **BR-01** | Apenas `professor` e `administrador` podem criar planos. | §18, §19 |
 | **BR-02** | `coordenador` visualiza todos os planos do seu tenant. | §18 |
 | **BR-03** | A IA sempre considera a BNCC: uma geração cujo resultado não traga ao menos uma competência **e** uma habilidade é rejeitada como inválida. | §18 |
-| **BR-04** | Histórico de versões nunca é apagado — nem ao excluir, nem ao purgar o plano. | §18 |
+| **BR-04** | Histórico de versões nunca é apagado por **edição** nem por **exclusão para a lixeira**. Restaurar uma versão cria versão nova em vez de sobrescrever. | §18 |
+| **BR-04a** | A **exclusão definitiva** apaga o histórico junto com o plano — tanto a manual (FR-37) quanto a automática após 30 dias (FR-25). Ver §10. | Pedido do produto |
 | **BR-05** | Planos podem ser duplicados por qualquer ator que possa visualizá-los. | §18, §19 |
 | **BR-06** | Planos podem ser arquivados apenas por quem pode editá-los. | §18 |
 | **BR-07** | Exclusão envia para a lixeira, com purga após 30 dias. | §18 |
@@ -233,6 +235,29 @@ Derivados de PRD §22. Cada um é coberto por teste automatizado.
 `TC-N10` editar plano na lixeira → `conflict` ·
 `TC-N11` `expected_version` desatualizado → `version_conflict` ·
 `TC-N12` acesso cross-tenant → `not_found`.
+
+---
+
+## 10. Mudança de regra: BR-04 e a exclusão definitiva
+
+A versão 1.0 desta spec dizia, seguindo o PRD §18, que **"histórico de versões
+nunca é apagado"** — sem qualificação. Ao implementar FR-37 (excluir de vez os
+dados dos planos na lixeira), a regra como escrita entrou em conflito com o
+pedido: se o histórico sobrevive, o conteúdo continua no banco e a exclusão não
+é exclusão.
+
+A regra foi então dividida:
+
+| | Apaga histórico? | Por quê |
+|---|:--:|---|
+| Editar um plano | não | BR-04 existe para proteger contra perda por edição. Restaurar versão cria versão nova. |
+| Excluir para a lixeira (FR-24) | não | É reversível por 30 dias; apagar o histórico aqui destruiria a restauração. |
+| Excluir em definitivo (FR-37) | **sim** | É um pedido explícito e irreversível de apagar os dados. Manter o histórico faria a operação mentir. |
+| Purga automática após 30 dias (FR-25) | **sim** | Mesma semântica da manual. Ter dois significados de "purgar" no mesmo módulo seria uma armadilha — e o caminho automático guardaria conteúdo para sempre, que é justamente o problema que FR-37 resolve. |
+
+Consequência prática: depois de FR-37, `lesson_plan_versions` deixa de ser
+estritamente append-only. `DeleteVersions` é a única operação que apaga versão, e
+existe só para servir a purga.
 
 ---
 

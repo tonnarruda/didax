@@ -37,6 +37,7 @@ Legenda: **✅** implementado e testado · **⚠️** implementado, teste não e
 | FR-24 | `plan.go` `Trash`/`Restore` | `TestTrashRestoreAndPurge` | ✅ |
 | FR-25 | `service.go` `PurgeTrash` · `cmd/api/main.go` `runPurgeJob` | `TestTrashRestoreAndPurge`, `TestPurgeDue`, `TestFindPurgeable` | ⚠️ |
 | FR-26 | `service.go` `Onboarding` | `TestOnboarding`, `TestOnboardingRoute` | ✅ |
+| FR-37 | `plan.go` `EnsurePurgeable` · `service.go` `Purge`/`EmptyTrash`/`purge` · `repo.go` `DeleteVersions` | `TestPurgeDeletesPlanAndHistory`, `TestPurgeIsOwnerOrAdminOnly`, `TestPurgeCrossTenantIsNotFound`, `TestEmptyTrashPurgesOnlyOwnTrashedPlans`, `TestEmptyTrashOnEmptyTrashIsNoop`, `TestPurgeRoutes`, `TestEmptyTrashRoute` | ✅ |
 | FR-27 | `plan.go` `AddShare` · `app/plans/shares.go` | `TestShareAndSharedEditorCanEdit`, `TestAddShareIsIdempotentPerTarget`, `TestShareRoutes` | ✅ |
 | FR-28 | `plan.go` `RemoveShare` | `TestShareAndSharedEditorCanEdit`, `TestRemoveShareNotFound` | ✅ |
 | FR-29 | `permissions.go` `Can` | `TestShareEditGrantsEditButNotDeleteOrShare`, `TestShareViewIsReadOnly` | ✅ |
@@ -57,7 +58,8 @@ Legenda: **✅** implementado e testado · **⚠️** implementado, teste não e
 | BR-01 | `permissions.go` `CanCreate` | `TestCanCreate`, `TestCreateDeniedForCoordinator`, `TestForbiddenIs403` | ✅ |
 | BR-02 | `permissions.go` `Can` (coordenador) | `TestCoordinatorViewsButDoesNotEdit`, `TestListVisibilityForCoordinator` | ⚠️ |
 | BR-03 | `domain/lessonplan/ai.go` `Generated.Validate` | `TestGeneratedValidateRequiresBNCC`, `TestGenerateWithoutBNCCIsRejected` | ✅ |
-| BR-04 | `service.go` `PurgeTrash` não toca em versões | `TestTrashRestoreAndPurge`, `TestDeletePlanKeepsVersions` | ⚠️ |
+| BR-04 | Edição e lixeira preservam o histórico; `Version` sem mutadores | `TestVersionHistory`, `TestSnapshotIsIndependentOfPlan`, `TestDeletePlanKeepsVersions` | ⚠️ |
+| BR-04a | `service.go` `purge` apaga versões antes do plano | `TestPurgeDeletesPlanAndHistory`, `TestAutomaticPurgeAlsoDeletesHistory`, `TestTrashRestoreAndPurge` | ✅ |
 | BR-05 | `service.go` `Duplicate` | `TestDuplicate`, `TestDuplicateByCoordinatorIsDenied` | ✅ |
 | BR-06 | `permissions.go` `CapArchive` | `TestArchiveRoundTrip`, `TestCoordinatorViewsButDoesNotEdit` | ✅ |
 | BR-07 | `plan.go` `Trash` + `TrashTTL` | `TestTrashRestoreAndPurge`, `TestPurgeDue` | ✅ |
@@ -99,6 +101,15 @@ Legenda: **✅** implementado e testado · **⚠️** implementado, teste não e
 | AC-08 | `TestVersionHistory`, `TestVersionRoutes` | ✅ |
 | AC-09 | `TestConcurrentUpdateIsRejected`, `TestUpdateVersionConflictIs409`, `TestUpdateOptimisticLock` | ⚠️ |
 | AC-10 | `TestTrashRestoreAndPurge` | ✅ |
+
+### Documentação da API
+
+| Item | Implementação | Teste | |
+|---|---|---|:-:|
+| OpenAPI 3.0.3 | `api/openapi.yaml` embutido em `api/api.go` | `TestSpecParsesAndCoversTheContract` | ✅ |
+| `GET /v1/openapi.yaml` | `httpapi/docs.go` `spec` | `TestSpecIsServedPublicly` | ✅ |
+| `GET /docs` (Swagger UI) | `httpapi/docs.go` `docs` | `TestDocsPageIsServedPublicly` | ✅ |
+| Especificação não divergir do roteador | — | `TestSpecMatchesRouter`, `TestDocumentedRoutesRespondWithContractShape` | ✅ |
 
 ---
 

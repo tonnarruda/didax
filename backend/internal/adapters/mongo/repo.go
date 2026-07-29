@@ -162,7 +162,7 @@ func (r *Repo) FindByID(ctx context.Context, tenantID, id string) (*lessonplan.P
 	return doc.toDomain(), nil
 }
 
-// Delete apaga o documento do plano. Não toca em versões — BR-04.
+// Delete apaga o documento do plano.
 func (r *Repo) Delete(ctx context.Context, tenantID, id string) error {
 	res, err := r.plans.DeleteOne(ctx, bson.M{"_id": id, "tenant_id": tenantID})
 	if err != nil {
@@ -355,6 +355,15 @@ func decodePlans(ctx context.Context, cur *mongo.Cursor) ([]*lessonplan.Plan, er
 		return nil, lessonplan.Internal("falha ao percorrer os planos", err)
 	}
 	return out, nil
+}
+
+// DeleteVersions apaga o histórico de um plano — FR-37.
+func (r *Repo) DeleteVersions(ctx context.Context, tenantID, planID string) (int64, error) {
+	res, err := r.versions.DeleteMany(ctx, bson.M{"plan_id": planID, "tenant_id": tenantID})
+	if err != nil {
+		return 0, lessonplan.Internal("falha ao apagar o histórico do plano", err)
+	}
+	return res.DeletedCount, nil
 }
 
 // ------------------------------------------------------------------ versões --
