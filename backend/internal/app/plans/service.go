@@ -1,0 +1,516 @@
+// Package plans implementa os casos de uso do módulo Plano de Aula. Orquestra
+// domínio, repositório, IA e telemetria; as regras estão no domínio.
+package plans
+
+import (
+	"context"
+	"errors"
+	"log/slog"
+	"time"
+
+	"github.com/tonnarruda/didax/backend/internal/domain/lessonplan"
+	"github.com/tonnarruda/didax/backend/internal/pkg/sys"
+	"github.com/tonnarruda/didax/backend/internal/ports"
+)
+
+// DefaultTrashTTL são os 30 dias de retenção na lixeira — BR-07.
+const DefaultTrashTTL = 30 * 24 * time.Hour
+
+// Service reúne os casos de uso do módulo.
+type Service struct {
+	repo     ports.Repository
+	ai       ports.PlanAI
+	events   ports.Analytics
+	clock    sys.Clock
+	ids      sys.IDGen
+	trashTTL time.Duration
+	log      *slog.Logger
+}
+
+// Options configura o serviço.
+type Options struct {
+	// TrashTTL é a retenção na lixeira. Zero usa DefaultTrashTTL.
+	TrashTTL time.Duration
+	Logger   *slog.Logger
+}
+
+// New monta o serviço.
+func New(
+	repo ports.Repository,
+	ai ports.PlanAI,
+	events ports.Analytics,
+	clock sys.Clock,
+	ids sys.IDGen,
+	opts Options,
+) *Service {
+	ttl := opts.TrashTTL
+	if ttl <= 0 {
+		ttl = DefaultTrashTTL
+	}
+	log := opts.Logger
+	if log == nil {
+		log = slog.Default()
+	}
+	return &Service{
+		repo:     repo,
+		ai:       ai,
+		events:   events,
+		clock:    clock,
+		ids:      ids,
+		trashTTL: ttl,
+		log:      log,
+	}
+}
+
+// ------------------------------------------------------------------ criação --
+
+// CreateInput é o payload de criação manual — FR-01.
+type CreateInput struct {
+	Info    lessonplan.Info
+	Content lessonplan.Content
+}
+
+// Create cria um plano manualmente — FR-01, BR-01.
+func (s *Service) Create(ctx context.Context, actor lessonplan.Actor, in CreateInput) (*lessonplan.Plan, error) {
+	if err := actor.Validate(); err != nil {
+		return nil, err
+	}
+	if !lessonplan.CanCreate(actor) {
+		return nil, lessonplan.Forbidden("apenas professores podem criar planos de aula")
+	}
+
+	now := s.clock.Now()
+	p, err := lessonplan.NewPlan(s.ids.NewID("lp"), actor, lessonplan.OriginManual, in.Info, in.Content, now)
+	if err != nil {
+		return nil, err
+	}
+
+	if err := s.persistNew(ctx, p, lessonplan.ReasonCreated, actor); err != nil {
+		return nil, err
+	}
+
+	s.track(ctx, ports.EventCreated, actor, p, map[string]any{"origin": string(p.Origin)})
+	return p, nil
+}
+
+// Generate cria um plano a partir do wizard, via IA — FR-02, FR-04, BR-03.
+func (s *Service) Generate(ctx context.Context, actor lessonplan.Actor, in lessonplan.WizardInput) (*lessonplan.Plan, error) {
+	if err := actor.Validate(); err != nil {
+		return nil, err
+	}
+	if !lessonplan.CanCreate(actor) {
+		return nil, lessonplan.Forbidden("apenas professores podem criar planos de aula")
+	}
+
+	wizard := in.Normalize()
+	if err := wizard.Validate(); err != nil {
+		return nil, err
+	}
+
+	gen, err := s.ai.Generate(ctx, wizard)
+	if err != nil {
+		// A falha da IA não deixa rastro: nenhum plano é criado (FR-34, TC-N01).
+		return nil, wrapAIError(err)
+	}
+	if err := gen.Validate(); err != nil {
+		return nil, lessonplan.AIInvalidOutput(aiValidationMessage(err), err)
+	}
+
+	info := lessonplan.Info{
+		Title:           firstNonEmpty(gen.Title, wizard.SuggestedTitle()),
+		Subject:         wizard.Subject,
+		Grade:           wizard.Grade,
+		DurationMinutes: wizard.DurationMinutes,
+	}
+
+	now := s.clock.Now()
+	p, err := lessonplan.NewPlan(s.ids.NewID("lp"), actor, lessonplan.OriginAI, info, gen.Content, now)
+	if err != nil {
+		return nil, err
+	}
+	p.WizardInput = &wizard
+	p.SearchTerms = lessonplan.SearchTerms(p.Info, p.Content, wizard.Theme)
+
+	if err := s.persistNew(ctx, p, lessonplan.ReasonCreated, actor); err != nil {
+		return nil, err
+	}
+
+	s.track(ctx, ports.EventCreated, actor, p, map[string]any{"origin": string(p.Origin)})
+	s.track(ctx, ports.EventGeneratedAI, actor, p, map[string]any{
+		"subject":     wizard.Subject,
+		"grade":       wizard.Grade,
+		"theme":       wizard.Theme,
+		"methodology": string(wizard.Methodology),
+	})
+	return p, nil
+}
+
+// Duplicate copia um plano existente — FR-03, BR-05.
+func (s *Service) Duplicate(ctx context.Context, actor lessonplan.Actor, id string) (*lessonplan.Plan, error) {
+	src, err := s.load(ctx, actor, id, lessonplan.CapDuplicate)
+	if err != nil {
+		return nil, err
+	}
+	if src.Status == lessonplan.StatusTrashed {
+		return nil, lessonplan.Conflict("plano na lixeira não pode ser duplicado; restaure-o antes")
+	}
+	if !lessonplan.CanCreate(actor) {
+		return nil, lessonplan.Forbidden("seu perfil não permite criar planos de aula")
+	}
+
+	dup := src.Duplicate(s.ids.NewID("lp"), actor, s.clock.Now())
+	if err := s.persistNew(ctx, dup, lessonplan.ReasonDuplicated, actor); err != nil {
+		return nil, err
+	}
+
+	s.track(ctx, ports.EventCreated, actor, dup, map[string]any{"origin": string(dup.Origin)})
+	s.track(ctx, ports.EventDuplicated, actor, dup, map[string]any{"source_plan_id": src.ID})
+	return dup, nil
+}
+
+// ------------------------------------------------------------------ leitura --
+
+// Get devolve um plano — PM-02.
+func (s *Service) Get(ctx context.Context, actor lessonplan.Actor, id string) (*lessonplan.Plan, error) {
+	return s.load(ctx, actor, id, lessonplan.CapView)
+}
+
+// List devolve os planos visíveis ao ator — FR-19 a FR-21.
+func (s *Service) List(ctx context.Context, actor lessonplan.Actor, q lessonplan.Query) (*lessonplan.Page, error) {
+	if err := actor.Validate(); err != nil {
+		return nil, err
+	}
+	query := q.Normalize()
+	if err := query.Validate(); err != nil {
+		return nil, err
+	}
+	return s.repo.List(ctx, actor, query)
+}
+
+// Onboarding informa se o professor está no primeiro acesso — FR-26.
+type Onboarding struct {
+	FirstAccess    bool
+	OwnedPlanCount int64
+}
+
+// Onboarding devolve o estado de primeiro acesso do ator.
+func (s *Service) Onboarding(ctx context.Context, actor lessonplan.Actor) (Onboarding, error) {
+	if err := actor.Validate(); err != nil {
+		return Onboarding{}, err
+	}
+	n, err := s.repo.CountOwned(ctx, actor.TenantID, actor.UserID)
+	if err != nil {
+		return Onboarding{}, err
+	}
+	return Onboarding{FirstAccess: n == 0, OwnedPlanCount: n}, nil
+}
+
+// ------------------------------------------------------------------- edição --
+
+// UpdateInput é o payload de edição — FR-13, FR-18.
+type UpdateInput struct {
+	ExpectedVersion int
+	Patch           lessonplan.Patch
+}
+
+// Update aplica uma alteração parcial — FR-13, FR-14, FR-18.
+func (s *Service) Update(ctx context.Context, actor lessonplan.Actor, id string, in UpdateInput) (*lessonplan.Plan, error) {
+	p, err := s.load(ctx, actor, id, lessonplan.CapEdit)
+	if err != nil {
+		return nil, err
+	}
+	if err := p.EnsureMutable(); err != nil {
+		return nil, err
+	}
+	if err := s.checkExpectedVersion(p, in.ExpectedVersion); err != nil {
+		return nil, err
+	}
+
+	versioned, err := p.Apply(in.Patch, s.clock.Now())
+	if err != nil {
+		return nil, err
+	}
+	if err := s.persistChange(ctx, p, versioned, lessonplan.ReasonUpdated, actor); err != nil {
+		return nil, err
+	}
+
+	if versioned {
+		s.track(ctx, ports.EventUpdated, actor, p, map[string]any{"version": p.Version})
+		s.track(ctx, ports.EventSaved, actor, p, map[string]any{"version": p.Version})
+	}
+	return p, nil
+}
+
+// SetFavorite marca ou desmarca o plano como favorito — FR-22.
+//
+// Não gera versão: é preferência do usuário, não alteração do documento.
+func (s *Service) SetFavorite(ctx context.Context, actor lessonplan.Actor, id string, favorite bool) (*lessonplan.Plan, error) {
+	p, err := s.load(ctx, actor, id, lessonplan.CapView)
+	if err != nil {
+		return nil, err
+	}
+	p.SetFavorite(favorite, s.clock.Now())
+	if err := s.persistChange(ctx, p, false, "", actor); err != nil {
+		return nil, err
+	}
+	return p, nil
+}
+
+// ---------------------------------------------------------- ciclo de vida ----
+
+// Publish publica o plano — ST-02, AC-05.
+func (s *Service) Publish(ctx context.Context, actor lessonplan.Actor, id string) (*lessonplan.Plan, error) {
+	p, err := s.load(ctx, actor, id, lessonplan.CapPublish)
+	if err != nil {
+		return nil, err
+	}
+	if err := p.Publish(s.clock.Now()); err != nil {
+		return nil, err
+	}
+	// Publicar gera snapshot: o histórico deve registrar o que foi publicado.
+	if err := s.persistChange(ctx, p, true, lessonplan.ReasonPublished, actor); err != nil {
+		return nil, err
+	}
+	s.track(ctx, ports.EventSaved, actor, p, map[string]any{"status": string(p.Status)})
+	return p, nil
+}
+
+// Archive arquiva o plano — FR-23, BR-06.
+func (s *Service) Archive(ctx context.Context, actor lessonplan.Actor, id string) (*lessonplan.Plan, error) {
+	p, err := s.load(ctx, actor, id, lessonplan.CapArchive)
+	if err != nil {
+		return nil, err
+	}
+	if err := p.Archive(s.clock.Now()); err != nil {
+		return nil, err
+	}
+	if err := s.persistChange(ctx, p, false, "", actor); err != nil {
+		return nil, err
+	}
+	return p, nil
+}
+
+// Unarchive desarquiva o plano — FR-23.
+func (s *Service) Unarchive(ctx context.Context, actor lessonplan.Actor, id string) (*lessonplan.Plan, error) {
+	p, err := s.load(ctx, actor, id, lessonplan.CapArchive)
+	if err != nil {
+		return nil, err
+	}
+	if err := p.Unarchive(s.clock.Now()); err != nil {
+		return nil, err
+	}
+	if err := s.persistChange(ctx, p, false, "", actor); err != nil {
+		return nil, err
+	}
+	return p, nil
+}
+
+// Trash envia o plano para a lixeira — FR-24, BR-07, PM-05.
+func (s *Service) Trash(ctx context.Context, actor lessonplan.Actor, id string) (*lessonplan.Plan, error) {
+	p, err := s.load(ctx, actor, id, lessonplan.CapDelete)
+	if err != nil {
+		return nil, err
+	}
+	if err := p.Trash(s.clock.Now(), s.trashTTL); err != nil {
+		return nil, err
+	}
+	if err := s.persistChange(ctx, p, false, "", actor); err != nil {
+		return nil, err
+	}
+	s.track(ctx, ports.EventDeleted, actor, p, map[string]any{
+		"soft":        true,
+		"purge_after": p.PurgeAfter,
+	})
+	return p, nil
+}
+
+// Restore devolve o plano da lixeira — FR-24, PM-05.
+func (s *Service) Restore(ctx context.Context, actor lessonplan.Actor, id string) (*lessonplan.Plan, error) {
+	p, err := s.load(ctx, actor, id, lessonplan.CapDelete)
+	if err != nil {
+		return nil, err
+	}
+	if err := p.Restore(s.clock.Now()); err != nil {
+		return nil, err
+	}
+	if err := s.persistChange(ctx, p, false, "", actor); err != nil {
+		return nil, err
+	}
+	s.track(ctx, ports.EventRestored, actor, p, map[string]any{"status": string(p.Status)})
+	return p, nil
+}
+
+// PurgeTrash apaga definitivamente os planos com prazo de lixeira expirado —
+// FR-25, BR-04.
+//
+// Exposto como método para que o teste controle o relógio em vez de esperar 30
+// dias (plan.md D10).
+func (s *Service) PurgeTrash(ctx context.Context, limit int) (int, error) {
+	if limit <= 0 {
+		limit = 100
+	}
+	now := s.clock.Now()
+	due, err := s.repo.FindPurgeable(ctx, now, limit)
+	if err != nil {
+		return 0, err
+	}
+
+	purged := 0
+	for _, p := range due {
+		if err := s.repo.Delete(ctx, p.TenantID, p.ID); err != nil {
+			s.log.ErrorContext(ctx, "falha ao purgar plano da lixeira",
+				slog.String("plan_id", p.ID), slog.String("error", err.Error()))
+			continue
+		}
+		// As versões permanecem: BR-04.
+		purged++
+		s.events.Track(ctx, ports.Event{
+			Name:     ports.EventDeleted,
+			ActorID:  "system",
+			TenantID: p.TenantID,
+			PlanID:   p.ID,
+			Props:    map[string]any{"soft": false, "reason": "trash_ttl_expired"},
+		})
+	}
+	return purged, nil
+}
+
+// --------------------------------------------------------------- interno -----
+
+// load busca o plano e autoriza a capacidade, traduzindo falta de visibilidade
+// em not_found (PM-06).
+func (s *Service) load(ctx context.Context, actor lessonplan.Actor, id string, cap lessonplan.Capability) (*lessonplan.Plan, error) {
+	if err := actor.Validate(); err != nil {
+		return nil, err
+	}
+	if id == "" {
+		return nil, lessonplan.NotFound("plano não encontrado")
+	}
+	p, err := s.repo.FindByID(ctx, actor.TenantID, id)
+	if err != nil {
+		return nil, err
+	}
+	if err := p.Authorize(actor, cap); err != nil {
+		return nil, err
+	}
+	return p, nil
+}
+
+// checkExpectedVersion aplica FR-18 na versão que o cliente enxergava.
+func (s *Service) checkExpectedVersion(p *lessonplan.Plan, expected int) error {
+	if expected <= 0 {
+		return lessonplan.Invalid("expected_version é obrigatório",
+			lessonplan.FieldError{Field: "expected_version", Reason: "required"})
+	}
+	if expected != p.Version {
+		return lessonplan.VersionConflict(expected, p.Version)
+	}
+	return nil
+}
+
+// persistNew grava um plano recém-criado e o seu primeiro snapshot.
+func (s *Service) persistNew(ctx context.Context, p *lessonplan.Plan, reason string, actor lessonplan.Actor) error {
+	p.Version = 1
+	p.Revision = 1
+	if err := s.repo.Insert(ctx, p); err != nil {
+		return err
+	}
+	s.writeSnapshot(ctx, p, reason, actor)
+	return nil
+}
+
+// persistChange grava a alteração sob lock otimista e, se ela for versionável,
+// o snapshot correspondente.
+//
+// A ordem é plano primeiro, snapshot depois — ver plan.md D3.
+func (s *Service) persistChange(
+	ctx context.Context,
+	p *lessonplan.Plan,
+	versioned bool,
+	reason string,
+	actor lessonplan.Actor,
+) error {
+	expectedRevision := p.Revision
+	p.Revision++
+	if versioned {
+		p.Version++
+	}
+
+	if err := s.repo.Update(ctx, p, expectedRevision); err != nil {
+		// Devolve o plano ao estado pré-tentativa para não deixar o chamador com
+		// contadores que não foram persistidos.
+		p.Revision = expectedRevision
+		if versioned {
+			p.Version--
+		}
+		return err
+	}
+	if versioned {
+		s.writeSnapshot(ctx, p, reason, actor)
+	}
+	return nil
+}
+
+// writeSnapshot grava o snapshot da versão atual do plano.
+//
+// Não propaga erro: nesse ponto o plano já está persistido, e falhar a operação
+// faria o cliente acreditar que a edição não valeu. Uma lacuna no histórico é
+// registrada em log e reparável; ver plan.md D3.
+func (s *Service) writeSnapshot(ctx context.Context, p *lessonplan.Plan, reason string, actor lessonplan.Actor) {
+	v := lessonplan.NewVersion(s.ids.NewID("lpv"), p, p.Version, reason, actor, s.clock.Now())
+
+	var lastErr error
+	for attempt := 0; attempt < 2; attempt++ {
+		err := s.repo.InsertVersion(ctx, v)
+		if err == nil || errors.Is(err, ports.ErrVersionExists) {
+			return
+		}
+		lastErr = err
+	}
+	s.log.ErrorContext(ctx, "lacuna no histórico: falha ao gravar snapshot de versão",
+		slog.String("plan_id", p.ID),
+		slog.Int("version", p.Version),
+		slog.String("error", lastErr.Error()))
+}
+
+// track envia um evento analítico, sem nunca falhar a operação (FR-36).
+func (s *Service) track(ctx context.Context, name string, actor lessonplan.Actor, p *lessonplan.Plan, props map[string]any) {
+	s.events.Track(ctx, ports.Event{
+		Name:     name,
+		ActorID:  actor.UserID,
+		TenantID: actor.TenantID,
+		PlanID:   p.ID,
+		Props:    props,
+	})
+}
+
+// wrapAIError normaliza falhas do adaptador de IA em erro de domínio (FR-34).
+func wrapAIError(err error) error {
+	var domainErr *lessonplan.Error
+	if errors.As(err, &domainErr) {
+		return domainErr
+	}
+	return lessonplan.AIUnavailable(err)
+}
+
+// aiValidationMessage extrai uma mensagem legível da validação da geração.
+func aiValidationMessage(err error) string {
+	var domainErr *lessonplan.Error
+	if errors.As(err, &domainErr) {
+		if len(domainErr.Fields) > 0 {
+			f := domainErr.Fields[0]
+			return f.Field + " (" + f.Reason + ")"
+		}
+		return domainErr.Message
+	}
+	return err.Error()
+}
+
+func firstNonEmpty(vals ...string) string {
+	for _, v := range vals {
+		if v != "" {
+			return v
+		}
+	}
+	return ""
+}

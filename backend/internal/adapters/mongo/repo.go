@@ -1,0 +1,415 @@
+// Package mongo implementa ports.Repository sobre MongoDB.
+package mongo
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"strconv"
+	"time"
+
+	"go.mongodb.org/mongo-driver/bson"
+	"go.mongodb.org/mongo-driver/mongo"
+	"go.mongodb.org/mongo-driver/mongo/options"
+
+	"github.com/tonnarruda/didax/backend/internal/domain/lessonplan"
+	"github.com/tonnarruda/didax/backend/internal/ports"
+)
+
+// Nomes das coleções — ver data-model.md.
+const (
+	CollPlans    = "lesson_plans"
+	CollVersions = "lesson_plan_versions"
+)
+
+// Repo é o repositório MongoDB.
+type Repo struct {
+	plans    *mongo.Collection
+	versions *mongo.Collection
+}
+
+// NewRepo monta o repositório a partir de um banco já conectado.
+func NewRepo(db *mongo.Database) *Repo {
+	return &Repo{
+		plans:    db.Collection(CollPlans),
+		versions: db.Collection(CollVersions),
+	}
+}
+
+// Connect abre a conexão e verifica que o servidor responde.
+//
+// Falhar aqui é melhor que subir a API e descobrir o problema na primeira
+// requisição do professor.
+func Connect(ctx context.Context, uri, dbName string) (*mongo.Client, *mongo.Database, error) {
+	client, err := mongo.Connect(ctx, options.Client().ApplyURI(uri))
+	if err != nil {
+		return nil, nil, fmt.Errorf("mongo: conectar: %w", err)
+	}
+	if err := client.Ping(ctx, nil); err != nil {
+		_ = client.Disconnect(ctx)
+		return nil, nil, fmt.Errorf("mongo: ping: %w", err)
+	}
+	return client, client.Database(dbName), nil
+}
+
+// EnsureIndexes cria os índices de data-model.md. Idempotente.
+func (r *Repo) EnsureIndexes(ctx context.Context) error {
+	planIdx := []mongo.IndexModel{
+		{ // 1 — listagem do professor
+			Keys: bson.D{
+				{Key: "tenant_id", Value: 1}, {Key: "owner_id", Value: 1},
+				{Key: "status", Value: 1}, {Key: "updated_at", Value: -1},
+			},
+		},
+		{ // 2 — listagem do coordenador/admin
+			Keys: bson.D{
+				{Key: "tenant_id", Value: 1}, {Key: "status", Value: 1},
+				{Key: "updated_at", Value: -1},
+			},
+		},
+		{ // 3 — compartilhados comigo
+			Keys: bson.D{
+				{Key: "tenant_id", Value: 1}, {Key: "shares.target", Value: 1},
+				{Key: "shares.target_id", Value: 1},
+			},
+		},
+		{ // 4 — busca
+			Keys: bson.D{{Key: "tenant_id", Value: 1}, {Key: "search_terms", Value: 1}},
+		},
+		{ // 5 — filtros de disciplina/série/ano
+			Keys: bson.D{
+				{Key: "tenant_id", Value: 1}, {Key: "info.subject", Value: 1},
+				{Key: "info.grade", Value: 1}, {Key: "year", Value: 1},
+			},
+		},
+		{ // 6 — filtro por turma
+			Keys: bson.D{{Key: "tenant_id", Value: 1}, {Key: "info.class_ids", Value: 1}},
+		},
+		{ // 7 — varredura de purga; esparso porque só a lixeira tem purge_after
+			Keys:    bson.D{{Key: "purge_after", Value: 1}},
+			Options: options.Index().SetSparse(true),
+		},
+	}
+	if _, err := r.plans.Indexes().CreateMany(ctx, planIdx); err != nil {
+		return fmt.Errorf("mongo: índices de %s: %w", CollPlans, err)
+	}
+
+	versionIdx := []mongo.IndexModel{
+		{ // único: impede dois snapshots com o mesmo número (BR-09)
+			Keys:    bson.D{{Key: "plan_id", Value: 1}, {Key: "number", Value: -1}},
+			Options: options.Index().SetUnique(true),
+		},
+		{
+			Keys: bson.D{{Key: "tenant_id", Value: 1}, {Key: "created_at", Value: -1}},
+		},
+	}
+	if _, err := r.versions.Indexes().CreateMany(ctx, versionIdx); err != nil {
+		return fmt.Errorf("mongo: índices de %s: %w", CollVersions, err)
+	}
+	return nil
+}
+
+// ------------------------------------------------------------------- planos --
+
+// Insert grava um plano novo.
+func (r *Repo) Insert(ctx context.Context, p *lessonplan.Plan) error {
+	if _, err := r.plans.InsertOne(ctx, toPlanDoc(p)); err != nil {
+		if mongo.IsDuplicateKeyError(err) {
+			return lessonplan.Conflict("plano já existe")
+		}
+		return lessonplan.Internal("falha ao gravar o plano", err)
+	}
+	return nil
+}
+
+// Update grava sob lock otimista na revisão — FR-18, plan.md D4.
+func (r *Repo) Update(ctx context.Context, p *lessonplan.Plan, expectedRevision int) error {
+	doc := toPlanDoc(p)
+	res, err := r.plans.UpdateOne(ctx,
+		bson.M{"_id": p.ID, "tenant_id": p.TenantID, "revision": expectedRevision},
+		bson.M{"$set": doc},
+	)
+	if err != nil {
+		return lessonplan.Internal("falha ao atualizar o plano", err)
+	}
+	if res.MatchedCount == 1 {
+		return nil
+	}
+
+	// Nada casou: ou o plano não existe, ou a revisão avançou. Distinguir os dois
+	// importa porque o cliente reage de forma diferente a 404 e a 409.
+	var current planDoc
+	findErr := r.plans.FindOne(ctx, bson.M{"_id": p.ID, "tenant_id": p.TenantID}).Decode(&current)
+	if errors.Is(findErr, mongo.ErrNoDocuments) {
+		return lessonplan.NotFound("plano não encontrado")
+	}
+	if findErr != nil {
+		return lessonplan.Internal("falha ao verificar a revisão do plano", findErr)
+	}
+	return lessonplan.VersionConflict(expectedRevision, current.Revision)
+}
+
+// FindByID devolve o plano do tenant — BR-08.
+func (r *Repo) FindByID(ctx context.Context, tenantID, id string) (*lessonplan.Plan, error) {
+	var doc planDoc
+	err := r.plans.FindOne(ctx, bson.M{"_id": id, "tenant_id": tenantID}).Decode(&doc)
+	if errors.Is(err, mongo.ErrNoDocuments) {
+		return nil, lessonplan.NotFound("plano não encontrado")
+	}
+	if err != nil {
+		return nil, lessonplan.Internal("falha ao buscar o plano", err)
+	}
+	return doc.toDomain(), nil
+}
+
+// Delete apaga o documento do plano. Não toca em versões — BR-04.
+func (r *Repo) Delete(ctx context.Context, tenantID, id string) error {
+	res, err := r.plans.DeleteOne(ctx, bson.M{"_id": id, "tenant_id": tenantID})
+	if err != nil {
+		return lessonplan.Internal("falha ao apagar o plano", err)
+	}
+	if res.DeletedCount == 0 {
+		return lessonplan.NotFound("plano não encontrado")
+	}
+	return nil
+}
+
+// CountOwned conta os planos do professor, lixeira incluída — FR-26.
+func (r *Repo) CountOwned(ctx context.Context, tenantID, ownerID string) (int64, error) {
+	n, err := r.plans.CountDocuments(ctx, bson.M{"tenant_id": tenantID, "owner_id": ownerID})
+	if err != nil {
+		return 0, lessonplan.Internal("falha ao contar os planos do professor", err)
+	}
+	return n, nil
+}
+
+// FindPurgeable devolve os planos com prazo de lixeira expirado — FR-25.
+func (r *Repo) FindPurgeable(ctx context.Context, now time.Time, limit int) ([]*lessonplan.Plan, error) {
+	filter := bson.M{
+		"status":      string(lessonplan.StatusTrashed),
+		"purge_after": bson.M{"$lte": now},
+	}
+	opts := options.Find().SetSort(bson.D{{Key: "purge_after", Value: 1}})
+	if limit > 0 {
+		opts.SetLimit(int64(limit))
+	}
+	cur, err := r.plans.Find(ctx, filter, opts)
+	if err != nil {
+		return nil, lessonplan.Internal("falha ao buscar planos purgáveis", err)
+	}
+	return decodePlans(ctx, cur)
+}
+
+// List aplica visibilidade, filtros e paginação — FR-19 a FR-21.
+func (r *Repo) List(ctx context.Context, actor lessonplan.Actor, q lessonplan.Query) (*lessonplan.Page, error) {
+	base := r.listFilter(actor, q)
+
+	total, err := r.plans.CountDocuments(ctx, base)
+	if err != nil {
+		return nil, lessonplan.Internal("falha ao contar os planos", err)
+	}
+
+	filter := base
+	if q.Cursor != nil {
+		// Empate por _id para que a ordenação seja total: dois planos salvos no
+		// mesmo milissegundo não se perdem entre páginas.
+		filter = bson.M{"$and": []bson.M{base, {"$or": []bson.M{
+			{"updated_at": bson.M{"$lt": q.Cursor.UpdatedAt}},
+			{"updated_at": q.Cursor.UpdatedAt, "_id": bson.M{"$lt": q.Cursor.ID}},
+		}}}}
+	}
+
+	opts := options.Find().
+		SetSort(bson.D{{Key: "updated_at", Value: -1}, {Key: "_id", Value: -1}}).
+		SetLimit(int64(q.Limit) + 1) // +1 revela se existe página seguinte
+
+	cur, err := r.plans.Find(ctx, filter, opts)
+	if err != nil {
+		return nil, lessonplan.Internal("falha ao listar os planos", err)
+	}
+	items, err := decodePlans(ctx, cur)
+	if err != nil {
+		return nil, err
+	}
+
+	page := &lessonplan.Page{Total: total}
+	if len(items) > q.Limit {
+		last := items[q.Limit-1]
+		page.NextCursor = lessonplan.Cursor{UpdatedAt: last.UpdatedAt, ID: last.ID}.Encode()
+		items = items[:q.Limit]
+	}
+	page.Items = items
+	return page, nil
+}
+
+// listFilter monta o filtro de visibilidade e os filtros da consulta.
+func (r *Repo) listFilter(actor lessonplan.Actor, q lessonplan.Query) bson.M {
+	and := []bson.M{{"tenant_id": actor.TenantID}}
+
+	// Visibilidade — PM-02 a PM-04.
+	if actor.Role == lessonplan.RoleProfessor {
+		and = append(and, bson.M{"$or": visibilityClauses(actor)})
+	}
+	// Coordenador e administrador enxergam todo o tenant: nenhuma cláusula extra.
+
+	if len(q.Statuses) > 0 {
+		statuses := make([]string, 0, len(q.Statuses))
+		for _, s := range q.Statuses {
+			statuses = append(statuses, string(s))
+		}
+		and = append(and, bson.M{"status": bson.M{"$in": statuses}})
+	}
+	if q.Subject != "" {
+		and = append(and, bson.M{"info.subject": caseInsensitive(q.Subject)})
+	}
+	if q.Grade != "" {
+		and = append(and, bson.M{"info.grade": caseInsensitive(q.Grade)})
+	}
+	if q.ClassID != "" {
+		and = append(and, bson.M{"info.class_ids": q.ClassID})
+	}
+	if q.Year != 0 {
+		and = append(and, bson.M{"year": q.Year})
+	}
+	if q.Origin != "" {
+		and = append(and, bson.M{"origin": string(q.Origin)})
+	}
+	if q.FavoriteOnly {
+		and = append(and, bson.M{"favorite": true})
+	}
+	if q.SharedOnly {
+		// "Compartilhados comigo" exclui os próprios planos.
+		and = append(and,
+			bson.M{"owner_id": bson.M{"$ne": actor.UserID}},
+			bson.M{"$or": shareClauses(actor)},
+		)
+	}
+	if tokens := q.SearchTokens(); len(tokens) > 0 {
+		and = append(and, bson.M{"search_terms": bson.M{"$all": tokens}})
+	}
+
+	return bson.M{"$and": and}
+}
+
+// visibilityClauses são as cláusulas que tornam um plano visível a um professor:
+// ser dono, ou receber compartilhamento.
+func visibilityClauses(actor lessonplan.Actor) []bson.M {
+	return append([]bson.M{{"owner_id": actor.UserID}}, shareClauses(actor)...)
+}
+
+func shareClauses(actor lessonplan.Actor) []bson.M {
+	clauses := []bson.M{
+		{"shares": bson.M{"$elemMatch": bson.M{
+			"target":    string(lessonplan.ShareTargetUser),
+			"target_id": actor.UserID,
+		}}},
+		{"shares": bson.M{"$elemMatch": bson.M{
+			"target":    string(lessonplan.ShareTargetSchool),
+			"target_id": actor.TenantID,
+		}}},
+	}
+	if len(actor.ClassIDs) > 0 {
+		clauses = append(clauses, bson.M{"shares": bson.M{"$elemMatch": bson.M{
+			"target":    string(lessonplan.ShareTargetClass),
+			"target_id": bson.M{"$in": actor.ClassIDs},
+		}}})
+	}
+	return clauses
+}
+
+// caseInsensitive compara texto ignorando maiúsculas, com collation via regex
+// ancorada — disciplina e série são digitadas pelo professor, e "matemática"
+// precisa casar "Matemática".
+func caseInsensitive(v string) bson.M {
+	return bson.M{"$regex": "^" + regexQuote(v) + "$", "$options": "i"}
+}
+
+// regexQuote escapa os metacaracteres de regex, para que um filtro digitado não
+// seja interpretado como padrão.
+func regexQuote(s string) string {
+	const special = `\.+*?()|[]{}^$`
+	out := make([]rune, 0, len(s)*2)
+	for _, r := range s {
+		for _, sp := range special {
+			if r == sp {
+				out = append(out, '\\')
+				break
+			}
+		}
+		out = append(out, r)
+	}
+	return string(out)
+}
+
+func decodePlans(ctx context.Context, cur *mongo.Cursor) ([]*lessonplan.Plan, error) {
+	defer func() { _ = cur.Close(ctx) }()
+	var out []*lessonplan.Plan
+	for cur.Next(ctx) {
+		var doc planDoc
+		if err := cur.Decode(&doc); err != nil {
+			return nil, lessonplan.Internal("falha ao decodificar plano", err)
+		}
+		out = append(out, doc.toDomain())
+	}
+	if err := cur.Err(); err != nil {
+		return nil, lessonplan.Internal("falha ao percorrer os planos", err)
+	}
+	return out, nil
+}
+
+// ------------------------------------------------------------------ versões --
+
+func versionID(planID string, number int) string {
+	return planID + ":" + strconv.Itoa(number)
+}
+
+// InsertVersion grava um snapshot. Idempotente por (plano, número).
+func (r *Repo) InsertVersion(ctx context.Context, v *lessonplan.Version) error {
+	if _, err := r.versions.InsertOne(ctx, toVersionDoc(v)); err != nil {
+		if mongo.IsDuplicateKeyError(err) {
+			return ports.ErrVersionExists
+		}
+		return lessonplan.Internal("falha ao gravar a versão", err)
+	}
+	return nil
+}
+
+// ListVersions devolve o histórico, do mais recente para o mais antigo — FR-15.
+func (r *Repo) ListVersions(ctx context.Context, tenantID, planID string) ([]*lessonplan.Version, error) {
+	cur, err := r.versions.Find(ctx,
+		bson.M{"plan_id": planID, "tenant_id": tenantID},
+		options.Find().SetSort(bson.D{{Key: "number", Value: -1}}),
+	)
+	if err != nil {
+		return nil, lessonplan.Internal("falha ao listar as versões", err)
+	}
+	defer func() { _ = cur.Close(ctx) }()
+
+	var out []*lessonplan.Version
+	for cur.Next(ctx) {
+		var doc versionDoc
+		if err := cur.Decode(&doc); err != nil {
+			return nil, lessonplan.Internal("falha ao decodificar versão", err)
+		}
+		out = append(out, doc.toDomain())
+	}
+	if err := cur.Err(); err != nil {
+		return nil, lessonplan.Internal("falha ao percorrer as versões", err)
+	}
+	return out, nil
+}
+
+// FindVersion devolve um snapshot por número — FR-15.
+func (r *Repo) FindVersion(ctx context.Context, tenantID, planID string, number int) (*lessonplan.Version, error) {
+	var doc versionDoc
+	err := r.versions.FindOne(ctx, bson.M{
+		"_id": versionID(planID, number), "tenant_id": tenantID,
+	}).Decode(&doc)
+	if errors.Is(err, mongo.ErrNoDocuments) {
+		return nil, lessonplan.NotFound("versão não encontrada")
+	}
+	if err != nil {
+		return nil, lessonplan.Internal("falha ao buscar a versão", err)
+	}
+	return doc.toDomain(), nil
+}

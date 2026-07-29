@@ -1,0 +1,565 @@
+package httpapi
+
+import (
+	"time"
+
+	"github.com/tonnarruda/didax/backend/internal/app/plans"
+	"github.com/tonnarruda/didax/backend/internal/domain/lessonplan"
+)
+
+// Tipos de transporte. Existem separados do domínio para que a forma do JSON
+// público possa evoluir sem arrastar o domínio — e para que renomear um campo
+// interno não quebre o app do professor.
+
+// ------------------------------------------------------------------ entrada --
+
+type infoRequest struct {
+	Title           *string   `json:"title"`
+	Subject         *string   `json:"subject"`
+	Grade           *string   `json:"grade"`
+	ClassIDs        *[]string `json:"class_ids"`
+	DurationMinutes *int      `json:"duration_minutes"`
+}
+
+type refRequest struct {
+	Code        string `json:"code"`
+	Description string `json:"description"`
+}
+
+type stageRequest struct {
+	Name            string `json:"name"`
+	DurationMinutes int    `json:"duration_minutes"`
+	Description     string `json:"description"`
+}
+
+type activityRequest struct {
+	Title           string `json:"title"`
+	Description     string `json:"description"`
+	DurationMinutes int    `json:"duration_minutes"`
+}
+
+type contentRequest struct {
+	Objectives   *[]string          `json:"objectives"`
+	Competencies *[]refRequest      `json:"competencies"`
+	Skills       *[]refRequest      `json:"skills"`
+	Syllabus     *string            `json:"syllabus"`
+	Methodology  *string            `json:"methodology"`
+	Stages       *[]stageRequest    `json:"stages"`
+	Resources    *[]string          `json:"resources"`
+	Assessment   *[]string          `json:"assessment"`
+	Activities   *[]activityRequest `json:"activities"`
+	Homework     *string            `json:"homework"`
+	Notes        *string            `json:"notes"`
+}
+
+type createRequest struct {
+	Info    infoRequest     `json:"info"`
+	Content *contentRequest `json:"content"`
+}
+
+// toInput monta o payload de criação. Campos ausentes ficam com o zero value,
+// que é o comportamento de FR-01: o plano pode nascer quase vazio.
+func (r createRequest) toInput() plans.CreateInput {
+	in := plans.CreateInput{Info: lessonplan.Info{}}
+	applyInfo(&in.Info, r.Info)
+	if r.Content != nil {
+		applyContent(&in.Content, *r.Content)
+	}
+	return in
+}
+
+type updateRequest struct {
+	ExpectedVersion int             `json:"expected_version"`
+	Info            *infoRequest    `json:"info"`
+	Content         *contentRequest `json:"content"`
+	Year            *int            `json:"year"`
+}
+
+func (r updateRequest) toInput() plans.UpdateInput {
+	patch := lessonplan.Patch{Year: r.Year}
+	if r.Info != nil {
+		patch.Info = &lessonplan.InfoPatch{
+			Title:           r.Info.Title,
+			Subject:         r.Info.Subject,
+			Grade:           r.Info.Grade,
+			ClassIDs:        r.Info.ClassIDs,
+			DurationMinutes: r.Info.DurationMinutes,
+		}
+	}
+	if r.Content != nil {
+		patch.Content = toContentPatch(*r.Content)
+	}
+	return plans.UpdateInput{ExpectedVersion: r.ExpectedVersion, Patch: patch}
+}
+
+type generateRequest struct {
+	Subject         string   `json:"subject"`
+	Grade           string   `json:"grade"`
+	Theme           string   `json:"theme"`
+	Objective       string   `json:"objective"`
+	DurationMinutes int      `json:"duration_minutes"`
+	Methodology     string   `json:"methodology"`
+	ClassLevel      string   `json:"class_level"`
+	Resources       []string `json:"resources"`
+}
+
+func (r generateRequest) toWizard() lessonplan.WizardInput {
+	res := make([]lessonplan.ClassResource, 0, len(r.Resources))
+	for _, v := range r.Resources {
+		res = append(res, lessonplan.ClassResource(v))
+	}
+	return lessonplan.WizardInput{
+		Subject:         r.Subject,
+		Grade:           r.Grade,
+		Theme:           r.Theme,
+		Objective:       r.Objective,
+		DurationMinutes: r.DurationMinutes,
+		Methodology:     lessonplan.Methodology(r.Methodology),
+		ClassLevel:      lessonplan.ClassLevel(r.ClassLevel),
+		Resources:       res,
+	}
+}
+
+type shareRequest struct {
+	Target   string `json:"target"`
+	TargetID string `json:"target_id"`
+	Access   string `json:"access"`
+}
+
+func (r shareRequest) toInput() plans.ShareInput {
+	return plans.ShareInput{
+		Target:   lessonplan.ShareTarget(r.Target),
+		TargetID: r.TargetID,
+		Access:   lessonplan.ShareAccess(r.Access),
+	}
+}
+
+type aiRequest struct {
+	ExpectedVersion int    `json:"expected_version"`
+	Section         string `json:"section"`
+	Instruction     string `json:"instruction"`
+}
+
+// ---------------------------------------------------- conversão de entrada ---
+
+func applyInfo(dst *lessonplan.Info, src infoRequest) {
+	if src.Title != nil {
+		dst.Title = *src.Title
+	}
+	if src.Subject != nil {
+		dst.Subject = *src.Subject
+	}
+	if src.Grade != nil {
+		dst.Grade = *src.Grade
+	}
+	if src.ClassIDs != nil {
+		dst.ClassIDs = *src.ClassIDs
+	}
+	if src.DurationMinutes != nil {
+		dst.DurationMinutes = *src.DurationMinutes
+	}
+}
+
+func applyContent(dst *lessonplan.Content, src contentRequest) {
+	if src.Objectives != nil {
+		dst.Objectives = *src.Objectives
+	}
+	if src.Competencies != nil {
+		dst.Competencies = toRefs(*src.Competencies)
+	}
+	if src.Skills != nil {
+		dst.Skills = toRefs(*src.Skills)
+	}
+	if src.Syllabus != nil {
+		dst.Syllabus = *src.Syllabus
+	}
+	if src.Methodology != nil {
+		dst.Methodology = *src.Methodology
+	}
+	if src.Stages != nil {
+		dst.Stages = toStages(*src.Stages)
+	}
+	if src.Resources != nil {
+		dst.Resources = *src.Resources
+	}
+	if src.Assessment != nil {
+		dst.Assessment = *src.Assessment
+	}
+	if src.Activities != nil {
+		dst.Activities = toActivities(*src.Activities)
+	}
+	if src.Homework != nil {
+		dst.Homework = *src.Homework
+	}
+	if src.Notes != nil {
+		dst.Notes = *src.Notes
+	}
+}
+
+func toContentPatch(src contentRequest) *lessonplan.ContentPatch {
+	p := &lessonplan.ContentPatch{
+		Objectives:  src.Objectives,
+		Syllabus:    src.Syllabus,
+		Methodology: src.Methodology,
+		Resources:   src.Resources,
+		Assessment:  src.Assessment,
+		Homework:    src.Homework,
+		Notes:       src.Notes,
+	}
+	if src.Competencies != nil {
+		refs := toRefs(*src.Competencies)
+		p.Competencies = &refs
+	}
+	if src.Skills != nil {
+		refs := toRefs(*src.Skills)
+		p.Skills = &refs
+	}
+	if src.Stages != nil {
+		stages := toStages(*src.Stages)
+		p.Stages = &stages
+	}
+	if src.Activities != nil {
+		acts := toActivities(*src.Activities)
+		p.Activities = &acts
+	}
+	return p
+}
+
+func toRefs(in []refRequest) []lessonplan.BNCCRef {
+	out := make([]lessonplan.BNCCRef, 0, len(in))
+	for _, r := range in {
+		out = append(out, lessonplan.BNCCRef{Code: r.Code, Description: r.Description})
+	}
+	return out
+}
+
+func toStages(in []stageRequest) []lessonplan.Stage {
+	out := make([]lessonplan.Stage, 0, len(in))
+	for _, s := range in {
+		out = append(out, lessonplan.Stage{
+			Name: s.Name, DurationMinutes: s.DurationMinutes, Description: s.Description,
+		})
+	}
+	return out
+}
+
+func toActivities(in []activityRequest) []lessonplan.Activity {
+	out := make([]lessonplan.Activity, 0, len(in))
+	for _, a := range in {
+		out = append(out, lessonplan.Activity{
+			Title: a.Title, Description: a.Description, DurationMinutes: a.DurationMinutes,
+		})
+	}
+	return out
+}
+
+// ------------------------------------------------------------------- saída ---
+
+type infoResponse struct {
+	Title           string   `json:"title"`
+	Subject         string   `json:"subject"`
+	Grade           string   `json:"grade"`
+	ClassIDs        []string `json:"class_ids"`
+	DurationMinutes int      `json:"duration_minutes"`
+}
+
+type refResponse struct {
+	Code        string `json:"code"`
+	Description string `json:"description"`
+}
+
+type stageResponse struct {
+	Name            string `json:"name"`
+	DurationMinutes int    `json:"duration_minutes"`
+	Description     string `json:"description"`
+}
+
+type activityResponse struct {
+	Title           string `json:"title"`
+	Description     string `json:"description"`
+	DurationMinutes int    `json:"duration_minutes"`
+}
+
+type contentResponse struct {
+	Objectives   []string           `json:"objectives"`
+	Competencies []refResponse      `json:"competencies"`
+	Skills       []refResponse      `json:"skills"`
+	Syllabus     string             `json:"syllabus"`
+	Methodology  string             `json:"methodology"`
+	Stages       []stageResponse    `json:"stages"`
+	Resources    []string           `json:"resources"`
+	Assessment   []string           `json:"assessment"`
+	Activities   []activityResponse `json:"activities"`
+	Homework     string             `json:"homework"`
+	Notes        string             `json:"notes"`
+}
+
+type wizardResponse struct {
+	Subject         string   `json:"subject"`
+	Grade           string   `json:"grade"`
+	Theme           string   `json:"theme"`
+	Objective       string   `json:"objective"`
+	DurationMinutes int      `json:"duration_minutes"`
+	Methodology     string   `json:"methodology"`
+	ClassLevel      string   `json:"class_level"`
+	Resources       []string `json:"resources"`
+}
+
+type shareResponse struct {
+	ID        string    `json:"id"`
+	Target    string    `json:"target"`
+	TargetID  string    `json:"target_id"`
+	Access    string    `json:"access"`
+	SharedBy  string    `json:"shared_by"`
+	CreatedAt time.Time `json:"created_at"`
+}
+
+type planResponse struct {
+	ID           string `json:"id"`
+	OwnerID      string `json:"owner_id"`
+	Status       string `json:"status"`
+	Origin       string `json:"origin"`
+	SourcePlanID string `json:"source_plan_id,omitempty"`
+	Version      int    `json:"version"`
+	Favorite     bool   `json:"favorite"`
+	Year         int    `json:"year"`
+
+	Info    infoResponse    `json:"info"`
+	Content contentResponse `json:"content"`
+
+	WizardInput *wizardResponse `json:"wizard_input,omitempty"`
+	Shares      []shareResponse `json:"shares"`
+
+	CreatedAt   time.Time  `json:"created_at"`
+	UpdatedAt   time.Time  `json:"updated_at"`
+	PublishedAt *time.Time `json:"published_at,omitempty"`
+	ArchivedAt  *time.Time `json:"archived_at,omitempty"`
+	TrashedAt   *time.Time `json:"trashed_at,omitempty"`
+	PurgeAfter  *time.Time `json:"purge_after,omitempty"`
+}
+
+func newPlanResponse(p *lessonplan.Plan) planResponse {
+	out := planResponse{
+		ID:           p.ID,
+		OwnerID:      p.OwnerID,
+		Status:       string(p.Status),
+		Origin:       string(p.Origin),
+		SourcePlanID: p.SourcePlanID,
+		Version:      p.Version,
+		Favorite:     p.Favorite,
+		Year:         p.Year,
+		Info: infoResponse{
+			Title:           p.Info.Title,
+			Subject:         p.Info.Subject,
+			Grade:           p.Info.Grade,
+			ClassIDs:        nonNil(p.Info.ClassIDs),
+			DurationMinutes: p.Info.DurationMinutes,
+		},
+		Content:     newContentResponse(p.Content),
+		Shares:      newShareResponses(p.Shares),
+		CreatedAt:   p.CreatedAt,
+		UpdatedAt:   p.UpdatedAt,
+		PublishedAt: p.PublishedAt,
+		ArchivedAt:  p.ArchivedAt,
+		TrashedAt:   p.TrashedAt,
+		PurgeAfter:  p.PurgeAfter,
+	}
+	if w := p.WizardInput; w != nil {
+		res := make([]string, 0, len(w.Resources))
+		for _, r := range w.Resources {
+			res = append(res, string(r))
+		}
+		out.WizardInput = &wizardResponse{
+			Subject: w.Subject, Grade: w.Grade, Theme: w.Theme,
+			Objective: w.Objective, DurationMinutes: w.DurationMinutes,
+			Methodology: string(w.Methodology), ClassLevel: string(w.ClassLevel),
+			Resources: res,
+		}
+	}
+	return out
+}
+
+func newContentResponse(c lessonplan.Content) contentResponse {
+	out := contentResponse{
+		Objectives:   nonNil(c.Objectives),
+		Competencies: make([]refResponse, 0, len(c.Competencies)),
+		Skills:       make([]refResponse, 0, len(c.Skills)),
+		Syllabus:     c.Syllabus,
+		Methodology:  c.Methodology,
+		Stages:       make([]stageResponse, 0, len(c.Stages)),
+		Resources:    nonNil(c.Resources),
+		Assessment:   nonNil(c.Assessment),
+		Activities:   make([]activityResponse, 0, len(c.Activities)),
+		Homework:     c.Homework,
+		Notes:        c.Notes,
+	}
+	for _, r := range c.Competencies {
+		out.Competencies = append(out.Competencies, refResponse{Code: r.Code, Description: r.Description})
+	}
+	for _, r := range c.Skills {
+		out.Skills = append(out.Skills, refResponse{Code: r.Code, Description: r.Description})
+	}
+	for _, s := range c.Stages {
+		out.Stages = append(out.Stages, stageResponse{
+			Name: s.Name, DurationMinutes: s.DurationMinutes, Description: s.Description,
+		})
+	}
+	for _, a := range c.Activities {
+		out.Activities = append(out.Activities, activityResponse{
+			Title: a.Title, Description: a.Description, DurationMinutes: a.DurationMinutes,
+		})
+	}
+	return out
+}
+
+func newShareResponses(in []lessonplan.Share) []shareResponse {
+	out := make([]shareResponse, 0, len(in))
+	for _, s := range in {
+		out = append(out, shareResponse{
+			ID: s.ID, Target: string(s.Target), TargetID: s.TargetID,
+			Access: string(s.Access), SharedBy: s.SharedBy, CreatedAt: s.CreatedAt,
+		})
+	}
+	return out
+}
+
+// nonNil troca nil por lista vazia: o cliente recebe [] em vez de null, o que
+// evita um `if` em cada consumidor do JSON.
+func nonNil(in []string) []string {
+	if in == nil {
+		return []string{}
+	}
+	return in
+}
+
+type listResponse struct {
+	Items      []planResponse `json:"items"`
+	Total      int64          `json:"total"`
+	NextCursor string         `json:"next_cursor,omitempty"`
+}
+
+type versionSummary struct {
+	Number    int            `json:"number"`
+	Status    string         `json:"status"`
+	Reason    string         `json:"reason"`
+	Author    authorResponse `json:"author"`
+	CreatedAt time.Time      `json:"created_at"`
+}
+
+type authorResponse struct {
+	UserID string `json:"user_id"`
+	Name   string `json:"name"`
+	Role   string `json:"role"`
+}
+
+type versionResponse struct {
+	Number    int             `json:"number"`
+	Status    string          `json:"status"`
+	Reason    string          `json:"reason"`
+	Author    authorResponse  `json:"author"`
+	Info      infoResponse    `json:"info"`
+	Content   contentResponse `json:"content"`
+	CreatedAt time.Time       `json:"created_at"`
+}
+
+func newAuthorResponse(a lessonplan.Author) authorResponse {
+	return authorResponse{UserID: a.UserID, Name: a.Name, Role: string(a.Role)}
+}
+
+func newVersionSummary(v *lessonplan.Version) versionSummary {
+	return versionSummary{
+		Number: v.Number, Status: string(v.Status), Reason: v.Reason,
+		Author: newAuthorResponse(v.Author), CreatedAt: v.CreatedAt,
+	}
+}
+
+func newVersionResponse(v *lessonplan.Version) versionResponse {
+	return versionResponse{
+		Number: v.Number, Status: string(v.Status), Reason: v.Reason,
+		Author: newAuthorResponse(v.Author),
+		Info: infoResponse{
+			Title: v.Info.Title, Subject: v.Info.Subject, Grade: v.Info.Grade,
+			ClassIDs: nonNil(v.Info.ClassIDs), DurationMinutes: v.Info.DurationMinutes,
+		},
+		Content:   newContentResponse(v.Content),
+		CreatedAt: v.CreatedAt,
+	}
+}
+
+type changeResponse struct {
+	Field  string `json:"field"`
+	Before any    `json:"before"`
+	After  any    `json:"after"`
+}
+
+type diffResponse struct {
+	From    int              `json:"from"`
+	To      int              `json:"to"`
+	Changes []changeResponse `json:"changes"`
+}
+
+func newDiffResponse(d plans.VersionDiff) diffResponse {
+	out := diffResponse{From: d.From, To: d.To, Changes: make([]changeResponse, 0, len(d.Changes))}
+	for _, c := range d.Changes {
+		out.Changes = append(out.Changes, changeResponse{Field: c.Field, Before: c.Before, After: c.After})
+	}
+	return out
+}
+
+type onboardingResponse struct {
+	FirstAccess    bool  `json:"first_access"`
+	OwnedPlanCount int64 `json:"owned_plan_count"`
+}
+
+type handoffSeedResponse struct {
+	SourcePlanID    string        `json:"source_plan_id"`
+	Title           string        `json:"title"`
+	Subject         string        `json:"subject"`
+	Grade           string        `json:"grade"`
+	DurationMinutes int           `json:"duration_minutes"`
+	Objectives      []string      `json:"objectives"`
+	Competencies    []refResponse `json:"competencies"`
+	Skills          []refResponse `json:"skills"`
+	Outline         []string      `json:"outline"`
+	Syllabus        string        `json:"syllabus"`
+}
+
+type handoffResponse struct {
+	Module string              `json:"module"`
+	Seed   handoffSeedResponse `json:"seed"`
+}
+
+type aiHandoffBody struct {
+	Handoff handoffResponse `json:"handoff"`
+}
+
+type aiPlanBody struct {
+	Plan    planResponse `json:"plan"`
+	Summary string       `json:"summary"`
+}
+
+func newHandoffResponse(h *lessonplan.Handoff) handoffResponse {
+	comps := make([]refResponse, 0, len(h.Seed.Competencies))
+	for _, r := range h.Seed.Competencies {
+		comps = append(comps, refResponse{Code: r.Code, Description: r.Description})
+	}
+	skills := make([]refResponse, 0, len(h.Seed.Skills))
+	for _, r := range h.Seed.Skills {
+		skills = append(skills, refResponse{Code: r.Code, Description: r.Description})
+	}
+	return handoffResponse{
+		Module: h.Module,
+		Seed: handoffSeedResponse{
+			SourcePlanID:    h.Seed.SourcePlanID,
+			Title:           h.Seed.Title,
+			Subject:         h.Seed.Subject,
+			Grade:           h.Seed.Grade,
+			DurationMinutes: h.Seed.DurationMinutes,
+			Objectives:      nonNil(h.Seed.Objectives),
+			Competencies:    comps,
+			Skills:          skills,
+			Outline:         nonNil(h.Seed.Outline),
+			Syllabus:        h.Seed.Syllabus,
+		},
+	}
+}

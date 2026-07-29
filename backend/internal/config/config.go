@@ -1,0 +1,178 @@
+// Package config carrega a configuração do ambiente.
+//
+// Falha no boot quando algo obrigatório está ausente: é melhor não subir do que
+// subir e quebrar na primeira requisição do professor (plan.md § Configuração).
+package config
+
+import (
+	"errors"
+	"fmt"
+	"log/slog"
+	"os"
+	"strconv"
+	"strings"
+	"time"
+)
+
+// Modos de autenticação.
+const (
+	AuthJWT = "jwt"
+	AuthDev = "dev"
+)
+
+// Provedores de IA.
+const (
+	AIClaude = "claude"
+	AIFake   = "fake"
+)
+
+// Config é a configuração da API.
+type Config struct {
+	Port int
+
+	MongoURI string
+	MongoDB  string
+
+	AuthMode  string
+	JWTSecret string
+
+	AIProvider      string
+	AnthropicAPIKey string
+	AIModel         string
+	AITimeout       time.Duration
+
+	TrashTTL      time.Duration
+	PurgeInterval time.Duration
+
+	LogLevel slog.Level
+}
+
+// UseMongo informa se há MongoDB configurado. Sem URI, a API sobe com
+// repositório em memória — útil para desenvolvimento local.
+func (c Config) UseMongo() bool { return c.MongoURI != "" }
+
+// Load lê a configuração do ambiente.
+func Load() (Config, error) {
+	c := Config{
+		Port: envInt("PORT", 8080),
+		// MONGO_URI usa envAllowEmpty: definir a variável vazia é uma escolha
+		// ("suba sem banco"), diferente de não definir ("use o padrão").
+		MongoURI:        envAllowEmpty("MONGO_URI", "mongodb://localhost:27017"),
+		MongoDB:         env("MONGO_DB", "didax"),
+		AuthMode:        env("AUTH_MODE", AuthJWT),
+		JWTSecret:       env("JWT_SECRET", ""),
+		AIProvider:      env("AI_PROVIDER", AIFake),
+		AnthropicAPIKey: env("ANTHROPIC_API_KEY", ""),
+		AIModel:         env("AI_MODEL", "claude-opus-5"),
+		AITimeout:       envDuration("AI_TIMEOUT", 120*time.Second),
+		TrashTTL:        envDuration("TRASH_TTL", 30*24*time.Hour),
+		PurgeInterval:   envDuration("PURGE_INTERVAL", time.Hour),
+		LogLevel:        envLogLevel("LOG_LEVEL", slog.LevelInfo),
+	}
+
+	var problems []string
+
+	if c.Port < 1 || c.Port > 65535 {
+		problems = append(problems, "PORT fora do intervalo 1..65535")
+	}
+
+	switch c.AuthMode {
+	case AuthJWT:
+		if c.JWTSecret == "" {
+			problems = append(problems, "JWT_SECRET é obrigatório quando AUTH_MODE=jwt")
+		} else if len(c.JWTSecret) < 32 {
+			// HS256 com segredo curto é força-bruta fácil.
+			problems = append(problems, "JWT_SECRET precisa de ao menos 32 caracteres")
+		}
+	case AuthDev:
+		// Sem segredo: o modo dev confia em cabeçalhos. Nunca em produção.
+	default:
+		problems = append(problems, fmt.Sprintf("AUTH_MODE inválido: %q (use jwt ou dev)", c.AuthMode))
+	}
+
+	switch c.AIProvider {
+	case AIClaude:
+		if c.AnthropicAPIKey == "" {
+			problems = append(problems, "ANTHROPIC_API_KEY é obrigatório quando AI_PROVIDER=claude")
+		}
+		if c.AIModel == "" {
+			problems = append(problems, "AI_MODEL não pode ser vazio")
+		}
+	case AIFake:
+		// Determinístico, sem rede.
+	default:
+		problems = append(problems, fmt.Sprintf("AI_PROVIDER inválido: %q (use claude ou fake)", c.AIProvider))
+	}
+
+	if c.TrashTTL <= 0 {
+		problems = append(problems, "TRASH_TTL precisa ser positivo")
+	}
+	if c.PurgeInterval <= 0 {
+		problems = append(problems, "PURGE_INTERVAL precisa ser positivo")
+	}
+	if c.AITimeout <= 0 {
+		problems = append(problems, "AI_TIMEOUT precisa ser positivo")
+	}
+
+	if len(problems) > 0 {
+		return Config{}, errors.New("configuração inválida:\n  - " + strings.Join(problems, "\n  - "))
+	}
+	return c, nil
+}
+
+func env(key, def string) string {
+	if v := strings.TrimSpace(os.Getenv(key)); v != "" {
+		return v
+	}
+	return def
+}
+
+// envAllowEmpty distingue "variável não definida" de "definida como vazia".
+//
+// Para a maioria das variáveis os dois casos são equivalentes e env() basta. Para
+// MONGO_URI não são: `MONGO_URI=` é como se pede a API sem banco, e cair no
+// padrão nesse caso faria o processo tentar conectar e morrer no boot.
+func envAllowEmpty(key, def string) string {
+	if v, ok := os.LookupEnv(key); ok {
+		return strings.TrimSpace(v)
+	}
+	return def
+}
+
+func envInt(key string, def int) int {
+	v := strings.TrimSpace(os.Getenv(key))
+	if v == "" {
+		return def
+	}
+	n, err := strconv.Atoi(v)
+	if err != nil {
+		return -1 // detectado na validação
+	}
+	return n
+}
+
+func envDuration(key string, def time.Duration) time.Duration {
+	v := strings.TrimSpace(os.Getenv(key))
+	if v == "" {
+		return def
+	}
+	d, err := time.ParseDuration(v)
+	if err != nil {
+		return -1 // detectado na validação
+	}
+	return d
+}
+
+func envLogLevel(key string, def slog.Level) slog.Level {
+	switch strings.ToLower(strings.TrimSpace(os.Getenv(key))) {
+	case "debug":
+		return slog.LevelDebug
+	case "info":
+		return slog.LevelInfo
+	case "warn", "warning":
+		return slog.LevelWarn
+	case "error":
+		return slog.LevelError
+	}
+	return def
+}

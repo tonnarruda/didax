@@ -1,0 +1,117 @@
+package httpapi
+
+import (
+	"encoding/json"
+	"errors"
+	"log/slog"
+	"net/http"
+
+	"github.com/tonnarruda/didax/backend/internal/domain/lessonplan"
+)
+
+// errorBody é o envelope de erro do contrato — api.md § Erros.
+type errorBody struct {
+	Error errorPayload `json:"error"`
+}
+
+type errorPayload struct {
+	Code      string                  `json:"code"`
+	Message   string                  `json:"message"`
+	Retryable bool                    `json:"retryable"`
+	Details   []lessonplan.FieldError `json:"details,omitempty"`
+}
+
+// codeUnauthenticated é o único código de erro que não nasce no domínio: falta de
+// credencial é uma questão de transporte, não de regra de negócio.
+const codeUnauthenticated = "unauthenticated"
+
+type authError struct{ message string }
+
+func (e *authError) Error() string { return codeUnauthenticated + ": " + e.message }
+
+func errUnauthenticated(msg string) error { return &authError{message: msg} }
+
+// statusFor mapeia o código de domínio para o status HTTP — spec.md §6.
+func statusFor(code lessonplan.Code) int {
+	switch code {
+	case lessonplan.CodeValidation, lessonplan.CodeUnsupportedExportFormat:
+		return http.StatusUnprocessableEntity
+	case lessonplan.CodeForbidden:
+		return http.StatusForbidden
+	case lessonplan.CodeNotFound:
+		return http.StatusNotFound
+	case lessonplan.CodeConflict, lessonplan.CodeVersionConflict:
+		return http.StatusConflict
+	case lessonplan.CodeAIInvalidOutput:
+		return http.StatusBadGateway
+	case lessonplan.CodeAIUnavailable:
+		return http.StatusServiceUnavailable
+	}
+	return http.StatusInternalServerError
+}
+
+// writeError traduz o erro para o envelope do contrato.
+func (s *Server) writeError(w http.ResponseWriter, r *http.Request, err error) {
+	var authErr *authError
+	if errors.As(err, &authErr) {
+		writeJSON(w, http.StatusUnauthorized, errorBody{Error: errorPayload{
+			Code: codeUnauthenticated, Message: authErr.message,
+		}})
+		return
+	}
+
+	var domainErr *lessonplan.Error
+	if errors.As(err, &domainErr) {
+		status := statusFor(domainErr.Code)
+		// 5xx merece log: é falha nossa, não do cliente.
+		if status >= http.StatusInternalServerError {
+			s.log.ErrorContext(r.Context(), "falha ao atender requisição",
+				slog.String("code", string(domainErr.Code)),
+				slog.String("path", r.URL.Path),
+				slog.String("error", domainErr.Error()))
+		}
+		writeJSON(w, status, errorBody{Error: errorPayload{
+			Code:      string(domainErr.Code),
+			Message:   domainErr.Message,
+			Retryable: domainErr.Retryable,
+			Details:   domainErr.Fields,
+		}})
+		return
+	}
+
+	// Erro não classificado: registramos o detalhe e devolvemos algo genérico —
+	// mensagens internas não devem chegar ao cliente.
+	s.log.ErrorContext(r.Context(), "erro não classificado",
+		slog.String("path", r.URL.Path), slog.String("error", err.Error()))
+	writeJSON(w, http.StatusInternalServerError, errorBody{Error: errorPayload{
+		Code:      string(lessonplan.CodeInternal),
+		Message:   "erro interno",
+		Retryable: true,
+	}})
+}
+
+func writeJSON(w http.ResponseWriter, status int, body any) {
+	w.Header().Set("Content-Type", "application/json; charset=utf-8")
+	w.WriteHeader(status)
+	if body == nil {
+		return
+	}
+	// O erro de escrita aqui significa cliente desconectado; não há resposta
+	// alternativa a enviar.
+	_ = json.NewEncoder(w).Encode(body)
+}
+
+// decodeJSON lê o corpo da requisição, rejeitando campos desconhecidos para que
+// um cliente com typo no nome do campo receba erro em vez de silêncio.
+func decodeJSON(r *http.Request, dst any) error {
+	dec := json.NewDecoder(http.MaxBytesReader(nil, r.Body, maxBodyBytes))
+	dec.DisallowUnknownFields()
+	if err := dec.Decode(dst); err != nil {
+		return lessonplan.Invalid("corpo da requisição inválido: " + err.Error())
+	}
+	return nil
+}
+
+// maxBodyBytes limita o corpo aceito. Um plano de aula completo fica bem abaixo
+// disso; o limite existe para conter abuso.
+const maxBodyBytes = 2 << 20 // 2 MiB

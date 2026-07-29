@@ -1,0 +1,205 @@
+package lessonplan
+
+import "testing"
+
+// Cobre a matriz de permissões de spec.md §5 — PM-01 a PM-06.
+
+const (
+	tenantA = "sch_a"
+	tenantB = "sch_b"
+)
+
+func professor(id string, classes ...string) Actor {
+	return Actor{UserID: id, Name: id, Role: RoleProfessor, TenantID: tenantA, ClassIDs: classes}
+}
+
+func coordinator(id string) Actor {
+	return Actor{UserID: id, Name: id, Role: RoleCoordinator, TenantID: tenantA}
+}
+
+func admin(id string) Actor {
+	return Actor{UserID: id, Name: id, Role: RoleAdmin, TenantID: tenantA}
+}
+
+func planOwnedBy(owner string) *Plan {
+	return &Plan{ID: "lp_1", TenantID: tenantA, OwnerID: owner, Status: StatusDraft}
+}
+
+func TestCanCreate(t *testing.T) {
+	// PM-01 — criar exige professor ou administrador.
+	cases := []struct {
+		actor Actor
+		want  bool
+	}{
+		{professor("usr_ana"), true},
+		{admin("usr_root"), true},
+		{coordinator("usr_coord"), false},
+	}
+	for _, c := range cases {
+		if got := CanCreate(c.actor); got != c.want {
+			t.Errorf("CanCreate(%s) = %v, quer %v", c.actor.Role, got, c.want)
+		}
+	}
+}
+
+func TestOwnerHasEveryCapability(t *testing.T) {
+	p := planOwnedBy("usr_ana")
+	ana := professor("usr_ana")
+	all := []Capability{
+		CapView, CapEdit, CapPublish, CapArchive,
+		CapDelete, CapDuplicate, CapShare, CapExport,
+	}
+	for _, c := range all {
+		if !p.Can(ana, c) {
+			t.Errorf("dono deveria poder %s", c)
+		}
+	}
+}
+
+func TestProfessorWithoutShareSeesNothing(t *testing.T) {
+	// PM-02 — professor não-dono e sem compartilhamento não enxerga o plano.
+	p := planOwnedBy("usr_ana")
+	bruno := professor("usr_bruno")
+	if p.Can(bruno, CapView) {
+		t.Fatal("professor sem compartilhamento não deveria visualizar")
+	}
+	if err := p.Authorize(bruno, CapView); CodeOf(err) != CodeNotFound {
+		t.Errorf("Authorize devolveu %v, quer not_found (PM-06)", CodeOf(err))
+	}
+}
+
+func TestShareEditGrantsEditButNotDeleteOrShare(t *testing.T) {
+	// FR-29 + PM-05 — compartilhamento em edit permite editar, mas excluir e
+	// compartilhar continuam com o dono.
+	p := planOwnedBy("usr_ana")
+	p.Shares = []Share{{ID: "shr_1", Target: ShareTargetUser, TargetID: "usr_bruno", Access: ShareAccessEdit}}
+	bruno := professor("usr_bruno")
+
+	for _, c := range []Capability{CapView, CapEdit, CapPublish, CapArchive, CapDuplicate, CapExport} {
+		if !p.Can(bruno, c) {
+			t.Errorf("compartilhamento edit deveria permitir %s", c)
+		}
+	}
+	for _, c := range []Capability{CapDelete, CapShare} {
+		if p.Can(bruno, c) {
+			t.Errorf("compartilhamento edit não deveria permitir %s", c)
+		}
+	}
+	if err := p.Authorize(bruno, CapDelete); CodeOf(err) != CodeForbidden {
+		t.Errorf("Authorize(delete) devolveu %v, quer forbidden", CodeOf(err))
+	}
+}
+
+func TestShareViewIsReadOnly(t *testing.T) {
+	// FR-29 — compartilhamento em view não permite editar.
+	p := planOwnedBy("usr_ana")
+	p.Shares = []Share{{ID: "shr_1", Target: ShareTargetUser, TargetID: "usr_bruno", Access: ShareAccessView}}
+	bruno := professor("usr_bruno")
+
+	for _, c := range []Capability{CapView, CapDuplicate, CapExport} {
+		if !p.Can(bruno, c) {
+			t.Errorf("compartilhamento view deveria permitir %s", c)
+		}
+	}
+	for _, c := range []Capability{CapEdit, CapPublish, CapArchive, CapDelete, CapShare} {
+		if p.Can(bruno, c) {
+			t.Errorf("compartilhamento view não deveria permitir %s", c)
+		}
+	}
+}
+
+func TestShareByClass(t *testing.T) {
+	// PM-02 — compartilhamento por turma alcança quem está na turma.
+	p := planOwnedBy("usr_ana")
+	p.Shares = []Share{{ID: "shr_1", Target: ShareTargetClass, TargetID: "cls_9a", Access: ShareAccessView}}
+
+	if !p.Can(professor("usr_bruno", "cls_9a"), CapView) {
+		t.Error("professor da turma compartilhada deveria visualizar")
+	}
+	if p.Can(professor("usr_carla", "cls_8b"), CapView) {
+		t.Error("professor de outra turma não deveria visualizar")
+	}
+}
+
+func TestShareBySchool(t *testing.T) {
+	// PM-02 — compartilhamento com a escola alcança todo ator do tenant.
+	p := planOwnedBy("usr_ana")
+	p.Shares = []Share{{Target: ShareTargetSchool, TargetID: tenantA, Access: ShareAccessView}}
+
+	if !p.Can(professor("usr_qualquer"), CapView) {
+		t.Error("compartilhamento com a escola deveria alcançar o tenant")
+	}
+}
+
+func TestShareAccessForPrefersEdit(t *testing.T) {
+	// Dois compartilhamentos alcançando o mesmo ator: vale o maior nível.
+	p := planOwnedBy("usr_ana")
+	p.Shares = []Share{
+		{Target: ShareTargetSchool, TargetID: tenantA, Access: ShareAccessView},
+		{Target: ShareTargetUser, TargetID: "usr_bruno", Access: ShareAccessEdit},
+	}
+	if got := p.ShareAccessFor(professor("usr_bruno")); got != ShareAccessEdit {
+		t.Errorf("ShareAccessFor = %q, quer edit", got)
+	}
+}
+
+func TestCoordinatorViewsButDoesNotEdit(t *testing.T) {
+	// PM-03 — coordenador visualiza, duplica, compartilha e exporta.
+	p := planOwnedBy("usr_ana")
+	coord := coordinator("usr_coord")
+
+	for _, c := range []Capability{CapView, CapDuplicate, CapShare, CapExport} {
+		if !p.Can(coord, c) {
+			t.Errorf("coordenador deveria poder %s", c)
+		}
+	}
+	for _, c := range []Capability{CapEdit, CapPublish, CapArchive, CapDelete} {
+		if p.Can(coord, c) {
+			t.Errorf("coordenador não deveria poder %s", c)
+		}
+	}
+}
+
+func TestAdminHasFullAccess(t *testing.T) {
+	// PM-04 — administrador tem acesso total dentro do tenant.
+	p := planOwnedBy("usr_ana")
+	root := admin("usr_root")
+	for _, c := range []Capability{CapView, CapEdit, CapDelete, CapShare, CapPublish} {
+		if !p.Can(root, c) {
+			t.Errorf("administrador deveria poder %s", c)
+		}
+	}
+}
+
+func TestCrossTenantIsInvisibleToEveryRole(t *testing.T) {
+	// BR-08 + PM-06 — nem o administrador atravessa o tenant, e a negação é
+	// not_found para não revelar que o plano existe.
+	p := planOwnedBy("usr_ana") // tenantA
+	for _, actor := range []Actor{
+		{UserID: "usr_ana", Role: RoleProfessor, TenantID: tenantB},
+		{UserID: "usr_coord", Role: RoleCoordinator, TenantID: tenantB},
+		{UserID: "usr_root", Role: RoleAdmin, TenantID: tenantB},
+	} {
+		if p.Can(actor, CapView) {
+			t.Errorf("%s de outro tenant não deveria visualizar", actor.Role)
+		}
+		if err := p.Authorize(actor, CapView); CodeOf(err) != CodeNotFound {
+			t.Errorf("%s: Authorize devolveu %v, quer not_found", actor.Role, CodeOf(err))
+		}
+	}
+}
+
+func TestActorValidate(t *testing.T) {
+	if err := (Actor{UserID: "u", Role: RoleProfessor, TenantID: "t"}).Validate(); err != nil {
+		t.Errorf("ator válido rejeitado: %v", err)
+	}
+	for name, a := range map[string]Actor{
+		"sem user":   {Role: RoleProfessor, TenantID: "t"},
+		"sem tenant": {UserID: "u", Role: RoleProfessor},
+		"papel ruim": {UserID: "u", Role: "diretor", TenantID: "t"},
+	} {
+		if err := a.Validate(); CodeOf(err) != CodeValidation {
+			t.Errorf("%s: quer validation_failed, veio %v", name, CodeOf(err))
+		}
+	}
+}

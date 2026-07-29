@@ -1,0 +1,196 @@
+// Comando api sobe a API do módulo Plano de Aula.
+package main
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"log/slog"
+	"net/http"
+	"os"
+	"os/signal"
+	"syscall"
+	"time"
+
+	"github.com/tonnarruda/didax/backend/internal/adapters/ai"
+	"github.com/tonnarruda/didax/backend/internal/adapters/analytics"
+	"github.com/tonnarruda/didax/backend/internal/adapters/memrepo"
+	mongoadapter "github.com/tonnarruda/didax/backend/internal/adapters/mongo"
+	"github.com/tonnarruda/didax/backend/internal/app/plans"
+	"github.com/tonnarruda/didax/backend/internal/config"
+	"github.com/tonnarruda/didax/backend/internal/httpapi"
+	"github.com/tonnarruda/didax/backend/internal/pkg/sys"
+	"github.com/tonnarruda/didax/backend/internal/ports"
+)
+
+func main() {
+	if err := run(); err != nil {
+		// Sem logger garantido neste ponto: escrevemos direto no stderr.
+		fmt.Fprintln(os.Stderr, "erro fatal:", err)
+		os.Exit(1)
+	}
+}
+
+func run() error {
+	cfg, err := config.Load()
+	if err != nil {
+		return err
+	}
+
+	log := slog.New(slog.NewJSONHandler(os.Stdout, &slog.HandlerOptions{Level: cfg.LogLevel}))
+	slog.SetDefault(log)
+
+	// O contexto raiz é cancelado em SIGINT/SIGTERM, o que encerra o job de purga
+	// e libera o shutdown do servidor.
+	rootCtx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
+
+	clock := sys.NewClock()
+	ids := sys.NewIDGen()
+
+	repo, closeRepo, err := buildRepository(rootCtx, cfg, log)
+	if err != nil {
+		return err
+	}
+	defer closeRepo()
+
+	planAI := buildAI(cfg, log)
+
+	svc := plans.New(repo, planAI, analytics.NewLogger(log), clock, ids, plans.Options{
+		TrashTTL: cfg.TrashTTL,
+		Logger:   log,
+	})
+
+	auth, err := buildAuth(cfg, clock, log)
+	if err != nil {
+		return err
+	}
+
+	server := &http.Server{
+		Addr:    fmt.Sprintf(":%d", cfg.Port),
+		Handler: httpapi.NewServer(svc, auth, log).Handler(),
+		// Timeouts explícitos: sem eles uma conexão lenta ocupa um handler
+		// indefinidamente. O de escrita é generoso porque a geração por IA é a
+		// requisição mais longa do módulo.
+		ReadHeaderTimeout: 10 * time.Second,
+		ReadTimeout:       30 * time.Second,
+		WriteTimeout:      cfg.AITimeout + 30*time.Second,
+		IdleTimeout:       120 * time.Second,
+	}
+
+	go runPurgeJob(rootCtx, svc, cfg.PurgeInterval, log)
+
+	errCh := make(chan error, 1)
+	go func() {
+		log.Info("api ouvindo",
+			slog.Int("port", cfg.Port),
+			slog.String("auth_mode", cfg.AuthMode),
+			slog.String("ai_provider", cfg.AIProvider),
+			slog.Bool("mongo", cfg.UseMongo()))
+		if err := server.ListenAndServe(); err != nil && !errors.Is(err, http.ErrServerClosed) {
+			errCh <- err
+		}
+	}()
+
+	select {
+	case err := <-errCh:
+		return fmt.Errorf("servidor http: %w", err)
+	case <-rootCtx.Done():
+		log.Info("sinal recebido, encerrando")
+	}
+
+	// Shutdown com prazo: dá chance às requisições em curso de terminarem, mas
+	// não espera para sempre por uma geração de IA travada.
+	shutdownCtx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
+	if err := server.Shutdown(shutdownCtx); err != nil {
+		return fmt.Errorf("shutdown: %w", err)
+	}
+	log.Info("encerrado")
+	return nil
+}
+
+// buildRepository escolhe o repositório conforme a configuração.
+//
+// Sem MONGO_URI a API sobe em memória: dá para rodar o módulo localmente sem
+// instalar banco, ao custo de perder os dados no encerramento.
+func buildRepository(ctx context.Context, cfg config.Config, log *slog.Logger) (ports.Repository, func(), error) {
+	if !cfg.UseMongo() {
+		log.Warn("MONGO_URI não definida: usando repositório em memória — os dados serão perdidos ao encerrar")
+		return memrepo.New(), func() {}, nil
+	}
+
+	connectCtx, cancel := context.WithTimeout(ctx, 15*time.Second)
+	defer cancel()
+
+	client, db, err := mongoadapter.Connect(connectCtx, cfg.MongoURI, cfg.MongoDB)
+	if err != nil {
+		return nil, nil, err
+	}
+
+	repo := mongoadapter.NewRepo(db)
+	if err := repo.EnsureIndexes(connectCtx); err != nil {
+		_ = client.Disconnect(context.Background())
+		return nil, nil, err
+	}
+	log.Info("mongodb conectado", slog.String("database", cfg.MongoDB))
+
+	closeFn := func() {
+		closeCtx, closeCancel := context.WithTimeout(context.Background(), 10*time.Second)
+		defer closeCancel()
+		if err := client.Disconnect(closeCtx); err != nil {
+			log.Error("falha ao desconectar do mongodb", slog.String("error", err.Error()))
+		}
+	}
+	return repo, closeFn, nil
+}
+
+func buildAI(cfg config.Config, log *slog.Logger) ports.PlanAI {
+	if cfg.AIProvider == config.AIClaude {
+		log.Info("ia: claude", slog.String("model", cfg.AIModel))
+		return ai.NewClaude(ai.ClaudeOptions{
+			APIKey:  cfg.AnthropicAPIKey,
+			Model:   cfg.AIModel,
+			Timeout: cfg.AITimeout,
+		})
+	}
+	log.Warn("ia: adaptador determinístico (AI_PROVIDER=fake) — os planos gerados são de exemplo")
+	return &ai.Fake{}
+}
+
+func buildAuth(cfg config.Config, clock sys.Clock, log *slog.Logger) (httpapi.Authenticator, error) {
+	switch cfg.AuthMode {
+	case config.AuthJWT:
+		return httpapi.NewJWTAuth(cfg.JWTSecret, clock), nil
+	case config.AuthDev:
+		log.Warn("AUTH_MODE=dev: a identidade vem de cabeçalhos sem verificação — nunca use em produção")
+		return httpapi.NewDevAuth(), nil
+	}
+	return nil, fmt.Errorf("modo de autenticação desconhecido: %q", cfg.AuthMode)
+}
+
+// runPurgeJob apaga periodicamente os planos com prazo de lixeira expirado —
+// FR-25. A lógica está no serviço; aqui só há a cadência.
+func runPurgeJob(ctx context.Context, svc *plans.Service, interval time.Duration, log *slog.Logger) {
+	ticker := time.NewTicker(interval)
+	defer ticker.Stop()
+
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-ticker.C:
+			// Prazo por rodada: uma varredura lenta não deve atravessar a próxima.
+			runCtx, cancel := context.WithTimeout(ctx, interval)
+			n, err := svc.PurgeTrash(runCtx, 500)
+			cancel()
+			if err != nil {
+				log.Error("job de purga da lixeira falhou", slog.String("error", err.Error()))
+				continue
+			}
+			if n > 0 {
+				log.Info("planos purgados da lixeira", slog.Int("count", n))
+			}
+		}
+	}
+}

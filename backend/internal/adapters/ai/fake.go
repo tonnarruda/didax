@@ -1,0 +1,255 @@
+// Package ai implementa a porta ports.PlanAI.
+//
+// Fake é determinístico e sem rede; Claude fala com a API da Anthropic. O fake é
+// o padrão em teste e em AI_PROVIDER=fake — ver plan.md D5.
+package ai
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"strings"
+	"time"
+
+	"github.com/tonnarruda/didax/backend/internal/domain/lessonplan"
+)
+
+// Fake é um gerador determinístico, usado em teste e em desenvolvimento local.
+//
+// É o ponto de injeção de falha dos casos negativos: Err simula
+// indisponibilidade (TC-N01), Delay + contexto com prazo simulam timeout
+// (TC-N02) e OmitBNCC simula resposta sem BNCC (TC-N03).
+type Fake struct {
+	// Err, se definido, é devolvido por qualquer chamada.
+	Err error
+
+	// OmitBNCC gera um plano sem competências nem habilidades, que deve ser
+	// rejeitado por BR-03.
+	OmitBNCC bool
+
+	// Delay espera antes de responder, respeitando o cancelamento do contexto.
+	Delay time.Duration
+
+	// Contadores de chamada, para asserções em teste.
+	GenerateCalls  int
+	TransformCalls int
+}
+
+// ErrUnavailable é a falha genérica que o fake usa para simular a IA fora do ar.
+var ErrUnavailable = errors.New("ai: provedor indisponível")
+
+// Generate produz um plano determinístico a partir do wizard — FR-02.
+func (f *Fake) Generate(ctx context.Context, in lessonplan.WizardInput) (lessonplan.Generated, error) {
+	f.GenerateCalls++
+	if err := f.wait(ctx); err != nil {
+		return lessonplan.Generated{}, err
+	}
+
+	content := lessonplan.Content{
+		Objectives: []string{
+			fmt.Sprintf("Compreender os conceitos centrais de %s.", in.Theme),
+			fmt.Sprintf("Aplicar %s em situações-problema.", in.Theme),
+		},
+		Syllabus: fmt.Sprintf(
+			"Estudo de %s em %s para o %s, com nível de turma %s.",
+			in.Theme, in.Subject, in.Grade, in.ClassLevel.Label()),
+		Methodology: fmt.Sprintf(
+			"Metodologia de %s, ajustada a uma turma %s.",
+			in.Methodology.Label(), in.ClassLevel.Label()),
+		Stages: []lessonplan.Stage{
+			{
+				Name:            "Introdução",
+				DurationMinutes: pct(in.DurationMinutes, 20),
+				Description:     fmt.Sprintf("Levantamento do que a turma já sabe sobre %s.", in.Theme),
+			},
+			{
+				Name:            "Desenvolvimento",
+				DurationMinutes: pct(in.DurationMinutes, 50),
+				Description:     fmt.Sprintf("Exposição dialogada de %s com exemplos.", in.Theme),
+			},
+			{
+				Name:            "Encerramento",
+				DurationMinutes: in.DurationMinutes - pct(in.DurationMinutes, 20) - pct(in.DurationMinutes, 50),
+				Description:     "Sistematização coletiva e verificação de aprendizagem.",
+			},
+		},
+		Resources:  resourceList(in),
+		Assessment: []string{"Participação nas atividades", "Registro no caderno"},
+		Activities: []lessonplan.Activity{{
+			Title:           fmt.Sprintf("Exercícios de %s", in.Theme),
+			Description:     "Lista em ordem crescente de dificuldade.",
+			DurationMinutes: pct(in.DurationMinutes, 20),
+		}},
+		Homework: fmt.Sprintf("Revisar %s e resolver os exercícios pendentes.", in.Theme),
+	}
+
+	// BR-03 — a IA sempre considera a BNCC. OmitBNCC quebra isso de propósito,
+	// para o caso negativo TC-N03.
+	if !f.OmitBNCC {
+		content.Competencies = []lessonplan.BNCCRef{{
+			Code:        "EF00XX01",
+			Description: fmt.Sprintf("Competência geral relacionada a %s.", in.Subject),
+		}}
+		content.Skills = []lessonplan.BNCCRef{{
+			Code:        "EF00XX02",
+			Description: fmt.Sprintf("Habilidade específica de %s aplicada a %s.", in.Subject, in.Theme),
+		}}
+	}
+
+	if in.Objective != "" {
+		content.Objectives = append(content.Objectives, in.Objective)
+	}
+
+	return lessonplan.Generated{Title: in.Theme, Content: content}, nil
+}
+
+// Transform aplica uma ação de IA de forma determinística — FR-31, FR-32.
+func (f *Fake) Transform(ctx context.Context, in lessonplan.TransformInput) (lessonplan.Transformed, error) {
+	f.TransformCalls++
+	if err := f.wait(ctx); err != nil {
+		return lessonplan.Transformed{}, err
+	}
+
+	out := in.Content.Clone()
+	marker := "[" + string(in.Action) + "] "
+
+	switch in.Action {
+	case lessonplan.ActionGenerateRubric:
+		out.Assessment = []string{
+			"Domínio do conceito — insuficiente / em desenvolvimento / adequado / avançado",
+			"Participação — insuficiente / em desenvolvimento / adequado / avançado",
+		}
+	case lessonplan.ActionGenerateMaterialsList:
+		out.Resources = []string{"Quadro branco", "Marcadores", "Folhas de atividade", "Projetor"}
+	case lessonplan.ActionGenerateHomework:
+		out.Homework = "Resolver a lista de exercícios e registrar as dúvidas no caderno."
+	case lessonplan.ActionGenerateExercises:
+		out.Activities = append(out.Activities, lessonplan.Activity{
+			Title:           "Exercícios gerados",
+			Description:     "Cinco questões em ordem crescente de dificuldade.",
+			DurationMinutes: 15,
+		})
+	case lessonplan.ActionInsertDynamic:
+		out.Stages = append(out.Stages, lessonplan.Stage{
+			Name:            "Dinâmica em grupo",
+			DurationMinutes: 10,
+			Description:     "Dinâmica curta para consolidar o conceito em duplas.",
+		})
+	case lessonplan.ActionInsertPracticalActivity:
+		out.Activities = append(out.Activities, lessonplan.Activity{
+			Title:           "Atividade prática",
+			Description:     "Aplicação do conceito em um caso concreto.",
+			DurationMinutes: 20,
+		})
+	case lessonplan.ActionInsertGroupActivity:
+		out.Activities = append(out.Activities, lessonplan.Activity{
+			Title:           "Atividade em grupo",
+			Description:     "Trabalho colaborativo com papéis definidos.",
+			DurationMinutes: 25,
+		})
+	default:
+		// Ações de reescrita: marcam a seção alvo para que o teste veja a mudança.
+		applyMarker(&out, in.Section, marker)
+	}
+
+	return lessonplan.Transformed{
+		Content: out,
+		Summary: fmt.Sprintf("Ação %q aplicada a %s.", in.Action, in.Section.Label()),
+	}, nil
+}
+
+// wait respeita Delay e o cancelamento do contexto — assim um contexto com
+// prazo curto produz o timeout de TC-N02.
+func (f *Fake) wait(ctx context.Context) error {
+	if f.Err != nil {
+		return f.Err
+	}
+	if f.Delay <= 0 {
+		return ctx.Err()
+	}
+	select {
+	case <-time.After(f.Delay):
+		return nil
+	case <-ctx.Done():
+		return ctx.Err()
+	}
+}
+
+func applyMarker(c *lessonplan.Content, section lessonplan.Section, marker string) {
+	prefix := func(s string) string {
+		if s == "" {
+			return s
+		}
+		return marker + s
+	}
+
+	touchStages := func() {
+		for i := range c.Stages {
+			c.Stages[i].Description = prefix(c.Stages[i].Description)
+		}
+	}
+	touchActivities := func() {
+		for i := range c.Activities {
+			c.Activities[i].Description = prefix(c.Activities[i].Description)
+		}
+	}
+	touchList := func(in []string) []string {
+		for i := range in {
+			in[i] = prefix(in[i])
+		}
+		return in
+	}
+
+	switch section {
+	case lessonplan.SectionObjectives:
+		c.Objectives = touchList(c.Objectives)
+	case lessonplan.SectionSyllabus:
+		c.Syllabus = prefix(c.Syllabus)
+	case lessonplan.SectionMethodology:
+		c.Methodology = prefix(c.Methodology)
+	case lessonplan.SectionStages:
+		touchStages()
+	case lessonplan.SectionResources:
+		c.Resources = touchList(c.Resources)
+	case lessonplan.SectionAssessment:
+		c.Assessment = touchList(c.Assessment)
+	case lessonplan.SectionActivities:
+		touchActivities()
+	case lessonplan.SectionHomework:
+		c.Homework = prefix(c.Homework)
+	case lessonplan.SectionNotes:
+		c.Notes = prefix(c.Notes)
+	default: // SectionAll
+		c.Objectives = touchList(c.Objectives)
+		c.Syllabus = prefix(c.Syllabus)
+		c.Methodology = prefix(c.Methodology)
+		touchStages()
+		touchActivities()
+		c.Homework = prefix(c.Homework)
+	}
+}
+
+func resourceList(in lessonplan.WizardInput) []string {
+	labels := in.ResourceLabels()
+	if len(labels) == 0 {
+		return []string{"Quadro branco"}
+	}
+	out := make([]string, 0, len(labels))
+	for _, l := range labels {
+		out = append(out, strings.ToUpper(l[:1])+l[1:])
+	}
+	return out
+}
+
+// pct devolve a fração percentual de total, com mínimo de 1 minuto quando o
+// total é positivo — uma etapa de zero minuto não faz sentido pedagógico.
+func pct(total, percent int) int {
+	if total <= 0 {
+		return 0
+	}
+	v := total * percent / 100
+	if v < 1 {
+		return 1
+	}
+	return v
+}

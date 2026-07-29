@@ -1,0 +1,666 @@
+package httpapi_test
+
+import (
+	"bytes"
+	"encoding/json"
+	"io"
+	"log/slog"
+	"net/http"
+	"net/http/httptest"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/tonnarruda/didax/backend/internal/adapters/ai"
+	"github.com/tonnarruda/didax/backend/internal/adapters/analytics"
+	"github.com/tonnarruda/didax/backend/internal/adapters/memrepo"
+	"github.com/tonnarruda/didax/backend/internal/app/plans"
+	"github.com/tonnarruda/didax/backend/internal/httpapi"
+	"github.com/tonnarruda/didax/backend/internal/pkg/sys"
+)
+
+// Testes de contrato: exercitam o roteamento, os códigos HTTP e a forma do
+// envelope de erro descritos em specs/002-plano-aula/api.md.
+
+type api struct {
+	t       *testing.T
+	handler http.Handler
+	fake    *ai.Fake
+}
+
+func newAPI(t *testing.T) *api {
+	t.Helper()
+	fake := &ai.Fake{}
+	svc := plans.New(
+		memrepo.New(), fake, analytics.NewRecorder(),
+		&sys.FixedClock{T: time.Date(2026, 5, 20, 14, 0, 0, 0, time.UTC)},
+		&sys.SeqIDGen{},
+		plans.Options{Logger: slog.New(slog.NewTextHandler(io.Discard, nil))},
+	)
+	srv := httpapi.NewServer(svc, httpapi.NewDevAuth(),
+		slog.New(slog.NewTextHandler(io.Discard, nil)))
+	return &api{t: t, handler: srv.Handler(), fake: fake}
+}
+
+// do executa uma requisição como a professora Ana.
+func (a *api) do(method, path string, body any) *httptest.ResponseRecorder {
+	return a.doAs(method, path, body, map[string]string{
+		httpapi.HeaderUser:    "usr_ana",
+		httpapi.HeaderName:    "Prof. Ana",
+		httpapi.HeaderRole:    "professor",
+		httpapi.HeaderTenant:  "sch_a",
+		httpapi.HeaderClasses: "cls_9a",
+	})
+}
+
+func (a *api) doAs(method, path string, body any, headers map[string]string) *httptest.ResponseRecorder {
+	a.t.Helper()
+	var reader io.Reader
+	if body != nil {
+		b, err := json.Marshal(body)
+		if err != nil {
+			a.t.Fatalf("marshal: %v", err)
+		}
+		reader = bytes.NewReader(b)
+	}
+	req := httptest.NewRequest(method, path, reader)
+	if body != nil {
+		req.Header.Set("Content-Type", "application/json")
+	}
+	for k, v := range headers {
+		req.Header.Set(k, v)
+	}
+	rec := httptest.NewRecorder()
+	a.handler.ServeHTTP(rec, req)
+	return rec
+}
+
+// createPlan cria um plano pela API e devolve o corpo decodificado.
+func (a *api) createPlan() map[string]any {
+	a.t.Helper()
+	rec := a.do(http.MethodPost, "/v1/lesson-plans", map[string]any{
+		"info": map[string]any{
+			"title": "Revolução Francesa", "subject": "História",
+			"grade": "9º ano", "duration_minutes": 100,
+		},
+		"content": map[string]any{
+			"objectives": []string{"Identificar as causas"},
+			"stages": []map[string]any{
+				{"name": "Introdução", "duration_minutes": 20, "description": "Repertório"},
+			},
+		},
+	})
+	if rec.Code != http.StatusCreated {
+		a.t.Fatalf("POST /v1/lesson-plans = %d, corpo: %s", rec.Code, rec.Body)
+	}
+	return decode(a.t, rec)
+}
+
+func decode(t *testing.T, rec *httptest.ResponseRecorder) map[string]any {
+	t.Helper()
+	var out map[string]any
+	if err := json.Unmarshal(rec.Body.Bytes(), &out); err != nil {
+		t.Fatalf("resposta não é JSON: %v — corpo: %s", err, rec.Body)
+	}
+	return out
+}
+
+func errorCode(t *testing.T, rec *httptest.ResponseRecorder) string {
+	t.Helper()
+	body := decode(t, rec)
+	errObj, ok := body["error"].(map[string]any)
+	if !ok {
+		t.Fatalf("resposta sem envelope de erro: %s", rec.Body)
+	}
+	code, _ := errObj["code"].(string)
+	return code
+}
+
+// ------------------------------------------------------------------- rotas ---
+
+func TestHealthzIsPublic(t *testing.T) {
+	a := newAPI(t)
+	rec := a.doAs(http.MethodGet, "/v1/healthz", nil, nil)
+	if rec.Code != http.StatusOK {
+		t.Errorf("status = %d, quer 200 (health check não exige credencial)", rec.Code)
+	}
+}
+
+func TestUnauthenticatedRequestIs401(t *testing.T) {
+	a := newAPI(t)
+	rec := a.doAs(http.MethodGet, "/v1/lesson-plans", nil, nil)
+	if rec.Code != http.StatusUnauthorized {
+		t.Fatalf("status = %d, quer 401", rec.Code)
+	}
+	if got := errorCode(t, rec); got != "unauthenticated" {
+		t.Errorf("code = %q, quer unauthenticated", got)
+	}
+}
+
+func TestCreateReturns201WithPlan(t *testing.T) {
+	a := newAPI(t)
+	body := a.createPlan()
+
+	if body["status"] != "draft" {
+		t.Errorf("status = %v, quer draft", body["status"])
+	}
+	if body["version"] != float64(1) {
+		t.Errorf("version = %v, quer 1", body["version"])
+	}
+	if body["id"] == "" || body["id"] == nil {
+		t.Error("resposta sem id")
+	}
+	// As listas devem vir como [] e não null, para o cliente não precisar de guarda.
+	content, _ := body["content"].(map[string]any)
+	if content["resources"] == nil {
+		t.Error("content.resources veio null; deveria ser []")
+	}
+}
+
+func TestCreateWithUnknownFieldIs422(t *testing.T) {
+	// Campo desconhecido é erro, não silêncio: um typo no nome do campo precisa
+	// falhar em vez de ser ignorado.
+	a := newAPI(t)
+	rec := a.do(http.MethodPost, "/v1/lesson-plans", map[string]any{
+		"info":       map[string]any{"title": "x"},
+		"disciplina": "História", // deveria ser info.subject
+	})
+	if rec.Code != http.StatusUnprocessableEntity {
+		t.Fatalf("status = %d, quer 422", rec.Code)
+	}
+	if got := errorCode(t, rec); got != "validation_failed" {
+		t.Errorf("code = %q", got)
+	}
+}
+
+func TestCreateWithoutTitleIs422(t *testing.T) {
+	a := newAPI(t)
+	rec := a.do(http.MethodPost, "/v1/lesson-plans", map[string]any{"info": map[string]any{}})
+	if rec.Code != http.StatusUnprocessableEntity {
+		t.Fatalf("status = %d, quer 422", rec.Code)
+	}
+	body := decode(t, rec)
+	errObj := body["error"].(map[string]any)
+	details, ok := errObj["details"].([]any)
+	if !ok || len(details) == 0 {
+		t.Fatalf("erro de validação sem details: %s", rec.Body)
+	}
+	first := details[0].(map[string]any)
+	if first["field"] != "info.title" {
+		t.Errorf("details[0].field = %v, quer info.title", first["field"])
+	}
+}
+
+func TestGenerateReturns201(t *testing.T) {
+	a := newAPI(t)
+	rec := a.do(http.MethodPost, "/v1/lesson-plans/generate", map[string]any{
+		"subject": "Matemática", "grade": "9º ano", "theme": "Frações",
+		"duration_minutes": 50, "methodology": "sala_invertida",
+		"class_level": "abaixo", "resources": []string{"projetor"},
+	})
+	if rec.Code != http.StatusCreated {
+		t.Fatalf("status = %d, corpo: %s", rec.Code, rec.Body)
+	}
+	body := decode(t, rec)
+	if body["origin"] != "ai" {
+		t.Errorf("origin = %v, quer ai", body["origin"])
+	}
+	content := body["content"].(map[string]any)
+	if comps, _ := content["competencies"].([]any); len(comps) == 0 {
+		t.Error("AC-03: competências BNCC vazias na resposta")
+	}
+}
+
+func TestGenerateAIFailureIs503AndRetryable(t *testing.T) {
+	// FR-34 — o cliente precisa saber que pode tentar de novo.
+	a := newAPI(t)
+	a.fake.Err = ai.ErrUnavailable
+
+	rec := a.do(http.MethodPost, "/v1/lesson-plans/generate", map[string]any{
+		"subject": "Matemática", "grade": "9º ano", "theme": "Frações",
+	})
+	if rec.Code != http.StatusServiceUnavailable {
+		t.Fatalf("status = %d, quer 503", rec.Code)
+	}
+	body := decode(t, rec)
+	errObj := body["error"].(map[string]any)
+	if errObj["code"] != "ai_unavailable" {
+		t.Errorf("code = %v", errObj["code"])
+	}
+	if errObj["retryable"] != true {
+		t.Errorf("retryable = %v, quer true", errObj["retryable"])
+	}
+}
+
+func TestGetNotFoundIs404(t *testing.T) {
+	a := newAPI(t)
+	rec := a.do(http.MethodGet, "/v1/lesson-plans/lp_inexistente", nil)
+	if rec.Code != http.StatusNotFound {
+		t.Fatalf("status = %d, quer 404", rec.Code)
+	}
+	if got := errorCode(t, rec); got != "not_found" {
+		t.Errorf("code = %q", got)
+	}
+}
+
+func TestUpdateVersionConflictIs409(t *testing.T) {
+	// AC-09 — o cliente precisa distinguir conflito de versão de outros 409.
+	a := newAPI(t)
+	p := a.createPlan()
+	id := p["id"].(string)
+
+	rec := a.do(http.MethodPatch, "/v1/lesson-plans/"+id, map[string]any{
+		"expected_version": 1,
+		"info":             map[string]any{"title": "primeiro"},
+	})
+	if rec.Code != http.StatusOK {
+		t.Fatalf("primeira edição = %d, corpo: %s", rec.Code, rec.Body)
+	}
+
+	rec = a.do(http.MethodPatch, "/v1/lesson-plans/"+id, map[string]any{
+		"expected_version": 1, // desatualizado
+		"info":             map[string]any{"title": "segundo"},
+	})
+	if rec.Code != http.StatusConflict {
+		t.Fatalf("status = %d, quer 409", rec.Code)
+	}
+	if got := errorCode(t, rec); got != "version_conflict" {
+		t.Errorf("code = %q, quer version_conflict", got)
+	}
+}
+
+func TestForbiddenIs403(t *testing.T) {
+	// TC-N05 — coordenador não cria planos.
+	a := newAPI(t)
+	rec := a.doAs(http.MethodPost, "/v1/lesson-plans",
+		map[string]any{"info": map[string]any{"title": "x"}},
+		map[string]string{
+			httpapi.HeaderUser:   "usr_coord",
+			httpapi.HeaderRole:   "coordenador",
+			httpapi.HeaderTenant: "sch_a",
+		})
+	if rec.Code != http.StatusForbidden {
+		t.Fatalf("status = %d, quer 403", rec.Code)
+	}
+	if got := errorCode(t, rec); got != "forbidden" {
+		t.Errorf("code = %q", got)
+	}
+}
+
+func TestLifecycleRoutes(t *testing.T) {
+	a := newAPI(t)
+	p := a.createPlan()
+	id := p["id"].(string)
+	base := "/v1/lesson-plans/" + id
+
+	steps := []struct {
+		method, path string
+		wantStatus   int
+		wantField    string
+		wantValue    any
+	}{
+		{http.MethodPost, base + "/publish", http.StatusOK, "status", "published"},
+		{http.MethodPut, base + "/favorite", http.StatusOK, "favorite", true},
+		{http.MethodDelete, base + "/favorite", http.StatusOK, "favorite", false},
+		{http.MethodPost, base + "/archive", http.StatusOK, "status", "archived"},
+		{http.MethodPost, base + "/unarchive", http.StatusOK, "status", "published"},
+		{http.MethodDelete, base, http.StatusOK, "status", "trashed"},
+		{http.MethodPost, base + "/restore", http.StatusOK, "status", "published"},
+	}
+
+	for _, s := range steps {
+		rec := a.do(s.method, s.path, nil)
+		if rec.Code != s.wantStatus {
+			t.Fatalf("%s %s = %d, quer %d — corpo: %s", s.method, s.path, rec.Code, s.wantStatus, rec.Body)
+		}
+		body := decode(t, rec)
+		if body[s.wantField] != s.wantValue {
+			t.Errorf("%s %s: %s = %v, quer %v", s.method, s.path, s.wantField, body[s.wantField], s.wantValue)
+		}
+	}
+}
+
+func TestDuplicateReturns201(t *testing.T) {
+	a := newAPI(t)
+	p := a.createPlan()
+	rec := a.do(http.MethodPost, "/v1/lesson-plans/"+p["id"].(string)+"/duplicate", nil)
+	if rec.Code != http.StatusCreated {
+		t.Fatalf("status = %d, corpo: %s", rec.Code, rec.Body)
+	}
+	body := decode(t, rec)
+	if body["origin"] != "duplicate" {
+		t.Errorf("origin = %v, quer duplicate", body["origin"])
+	}
+	if body["id"] == p["id"] {
+		t.Error("a cópia reusou o ID do original")
+	}
+}
+
+func TestVersionRoutes(t *testing.T) {
+	a := newAPI(t)
+	p := a.createPlan()
+	id := p["id"].(string)
+	base := "/v1/lesson-plans/" + id + "/versions"
+
+	// Gera a versão 2.
+	if rec := a.do(http.MethodPatch, "/v1/lesson-plans/"+id, map[string]any{
+		"expected_version": 1,
+		"content":          map[string]any{"methodology": "Sala invertida"},
+	}); rec.Code != http.StatusOK {
+		t.Fatalf("update = %d, corpo: %s", rec.Code, rec.Body)
+	}
+
+	// Listar.
+	rec := a.do(http.MethodGet, base, nil)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("GET versions = %d", rec.Code)
+	}
+	items := decode(t, rec)["items"].([]any)
+	if len(items) != 2 {
+		t.Errorf("len(items) = %d, quer 2", len(items))
+	}
+
+	// Buscar uma versão.
+	rec = a.do(http.MethodGet, base+"/1", nil)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("GET versions/1 = %d, corpo: %s", rec.Code, rec.Body)
+	}
+	if decode(t, rec)["number"] != float64(1) {
+		t.Error("número da versão errado")
+	}
+
+	// Diff — a rota /versions/diff não pode ser capturada por /versions/{number}.
+	rec = a.do(http.MethodGet, base+"/diff?from=1&to=2", nil)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("GET versions/diff = %d, corpo: %s", rec.Code, rec.Body)
+	}
+	changes := decode(t, rec)["changes"].([]any)
+	if len(changes) != 1 {
+		t.Errorf("len(changes) = %d, quer 1", len(changes))
+	}
+
+	// Restaurar.
+	rec = a.do(http.MethodPost, base+"/1/restore", nil)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("POST versions/1/restore = %d, corpo: %s", rec.Code, rec.Body)
+	}
+	if decode(t, rec)["version"] != float64(3) {
+		t.Error("restaurar deveria gerar a versão 3")
+	}
+
+	// Número não numérico é 422, não 404.
+	rec = a.do(http.MethodGet, base+"/abc", nil)
+	if rec.Code != http.StatusUnprocessableEntity {
+		t.Errorf("GET versions/abc = %d, quer 422", rec.Code)
+	}
+}
+
+func TestShareRoutes(t *testing.T) {
+	a := newAPI(t)
+	p := a.createPlan()
+	base := "/v1/lesson-plans/" + p["id"].(string) + "/shares"
+
+	rec := a.do(http.MethodPost, base, map[string]any{
+		"target": "user", "target_id": "usr_bruno", "access": "edit",
+	})
+	if rec.Code != http.StatusCreated {
+		t.Fatalf("POST shares = %d, corpo: %s", rec.Code, rec.Body)
+	}
+	share := decode(t, rec)
+	shareID := share["id"].(string)
+	if share["access"] != "edit" {
+		t.Errorf("access = %v", share["access"])
+	}
+
+	rec = a.do(http.MethodDelete, base+"/"+shareID, nil)
+	if rec.Code != http.StatusNoContent {
+		t.Fatalf("DELETE shares = %d, quer 204", rec.Code)
+	}
+	if rec.Body.Len() != 0 {
+		t.Errorf("204 deveria ter corpo vazio, veio: %s", rec.Body)
+	}
+
+	rec = a.do(http.MethodDelete, base+"/shr_inexistente", nil)
+	if rec.Code != http.StatusNotFound {
+		t.Errorf("DELETE inexistente = %d, quer 404", rec.Code)
+	}
+}
+
+func TestExportRoutes(t *testing.T) {
+	a := newAPI(t)
+	p := a.createPlan()
+	base := "/v1/lesson-plans/" + p["id"].(string) + "/export"
+
+	cases := map[string]string{
+		"json":     "application/json",
+		"markdown": "text/markdown; charset=utf-8",
+		"html":     "text/html; charset=utf-8",
+	}
+	for format, wantType := range cases {
+		rec := a.do(http.MethodGet, base+"?format="+format, nil)
+		if rec.Code != http.StatusOK {
+			t.Fatalf("export %s = %d, corpo: %s", format, rec.Code, rec.Body)
+		}
+		if got := rec.Header().Get("Content-Type"); got != wantType {
+			t.Errorf("export %s: Content-Type = %q, quer %q", format, got, wantType)
+		}
+		if cd := rec.Header().Get("Content-Disposition"); !strings.Contains(cd, "attachment") {
+			t.Errorf("export %s: Content-Disposition = %q", format, cd)
+		}
+		if !strings.Contains(rec.Body.String(), "Revolução Francesa") {
+			t.Errorf("export %s: não contém o título", format)
+		}
+	}
+
+	// TC-N04 — pdf está fora de escopo.
+	rec := a.do(http.MethodGet, base+"?format=pdf", nil)
+	if rec.Code != http.StatusUnprocessableEntity {
+		t.Fatalf("export pdf = %d, quer 422", rec.Code)
+	}
+	if got := errorCode(t, rec); got != "unsupported_export_format" {
+		t.Errorf("code = %q", got)
+	}
+}
+
+func TestAIRoutes(t *testing.T) {
+	a := newAPI(t)
+	p := a.createPlan()
+	id := p["id"].(string)
+
+	// FR-31 — ação de transformação devolve 200 com plano e resumo.
+	rec := a.do(http.MethodPost, "/v1/lesson-plans/"+id+"/ai/simplify", map[string]any{
+		"expected_version": 1, "section": "stages",
+	})
+	if rec.Code != http.StatusOK {
+		t.Fatalf("ai/simplify = %d, corpo: %s", rec.Code, rec.Body)
+	}
+	body := decode(t, rec)
+	if body["plan"] == nil || body["summary"] == "" {
+		t.Errorf("resposta incompleta: %s", rec.Body)
+	}
+
+	// FR-33 — ação delegada devolve 202 com o handoff, e sem corpo na requisição.
+	rec = a.do(http.MethodPost, "/v1/lesson-plans/"+id+"/ai/generate_slides", nil)
+	if rec.Code != http.StatusAccepted {
+		t.Fatalf("ai/generate_slides = %d, quer 202 — corpo: %s", rec.Code, rec.Body)
+	}
+	body = decode(t, rec)
+	handoff, ok := body["handoff"].(map[string]any)
+	if !ok {
+		t.Fatalf("resposta sem handoff: %s", rec.Body)
+	}
+	if handoff["module"] != "slides" {
+		t.Errorf("module = %v, quer slides", handoff["module"])
+	}
+	if body["plan"] != nil {
+		t.Error("handoff não deveria devolver plano")
+	}
+
+	// Ação desconhecida é 422.
+	rec = a.do(http.MethodPost, "/v1/lesson-plans/"+id+"/ai/telepatia", map[string]any{
+		"expected_version": 2,
+	})
+	if rec.Code != http.StatusUnprocessableEntity {
+		t.Errorf("ai/telepatia = %d, quer 422", rec.Code)
+	}
+}
+
+func TestListQueryParameters(t *testing.T) {
+	a := newAPI(t)
+	a.createPlan()
+
+	cases := []struct {
+		query     string
+		wantCount int
+	}{
+		{"", 1},
+		{"?subject=História", 1},
+		{"?subject=Matemática", 0},
+		{"?q=revolução", 1},
+		{"?q=fotossíntese", 0},
+		{"?year=2026", 1},
+		{"?favorite=true", 0},
+		{"?status=draft", 1},
+		{"?status=archived", 0},
+		{"?limit=1", 1},
+	}
+	for _, c := range cases {
+		rec := a.do(http.MethodGet, "/v1/lesson-plans"+c.query, nil)
+		if rec.Code != http.StatusOK {
+			t.Fatalf("GET %s = %d, corpo: %s", c.query, rec.Code, rec.Body)
+		}
+		items, _ := decode(t, rec)["items"].([]any)
+		if len(items) != c.wantCount {
+			t.Errorf("GET %s: %d itens, quer %d", c.query, len(items), c.wantCount)
+		}
+	}
+
+	// Parâmetro numérico inválido é 422.
+	rec := a.do(http.MethodGet, "/v1/lesson-plans?year=abc", nil)
+	if rec.Code != http.StatusUnprocessableEntity {
+		t.Errorf("year=abc = %d, quer 422", rec.Code)
+	}
+	// Cursor corrompido é 422, não 500.
+	rec = a.do(http.MethodGet, "/v1/lesson-plans?cursor=!!!", nil)
+	if rec.Code != http.StatusUnprocessableEntity {
+		t.Errorf("cursor inválido = %d, quer 422", rec.Code)
+	}
+}
+
+func TestOnboardingRoute(t *testing.T) {
+	a := newAPI(t)
+
+	rec := a.do(http.MethodGet, "/v1/lesson-plans/onboarding", nil)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("status = %d, corpo: %s", rec.Code, rec.Body)
+	}
+	body := decode(t, rec)
+	if body["first_access"] != true {
+		t.Errorf("first_access = %v, quer true", body["first_access"])
+	}
+
+	a.createPlan()
+	rec = a.do(http.MethodGet, "/v1/lesson-plans/onboarding", nil)
+	if decode(t, rec)["first_access"] != false {
+		t.Error("depois de criar, first_access deveria ser false")
+	}
+}
+
+func TestCrossTenantIs404(t *testing.T) {
+	// TC-N12 — nem o administrador de outra escola enxerga o plano.
+	a := newAPI(t)
+	p := a.createPlan()
+
+	rec := a.doAs(http.MethodGet, "/v1/lesson-plans/"+p["id"].(string), nil,
+		map[string]string{
+			httpapi.HeaderUser:   "usr_root",
+			httpapi.HeaderRole:   "administrador",
+			httpapi.HeaderTenant: "sch_b",
+		})
+	if rec.Code != http.StatusNotFound {
+		t.Errorf("status = %d, quer 404 (PM-06)", rec.Code)
+	}
+}
+
+func TestArchivedPlanEditIs409(t *testing.T) {
+	// TC-N09.
+	a := newAPI(t)
+	p := a.createPlan()
+	id := p["id"].(string)
+
+	if rec := a.do(http.MethodPost, "/v1/lesson-plans/"+id+"/archive", nil); rec.Code != http.StatusOK {
+		t.Fatalf("archive = %d", rec.Code)
+	}
+	rec := a.do(http.MethodPatch, "/v1/lesson-plans/"+id, map[string]any{
+		"expected_version": 1,
+		"info":             map[string]any{"title": "x"},
+	})
+	if rec.Code != http.StatusConflict {
+		t.Fatalf("status = %d, quer 409", rec.Code)
+	}
+	if got := errorCode(t, rec); got != "conflict" {
+		t.Errorf("code = %q, quer conflict", got)
+	}
+}
+
+// -------------------------------------------------------------------- JWT ----
+
+func TestJWTAuthRejectsBadTokens(t *testing.T) {
+	// plan.md D8 — o verificador aceita exclusivamente HS256.
+	secret := strings.Repeat("s", 32)
+	clock := &sys.FixedClock{T: time.Date(2026, 5, 20, 14, 0, 0, 0, time.UTC)}
+	auth := httpapi.NewJWTAuth(secret, clock)
+
+	cases := map[string]string{
+		"vazio":           "",
+		"não é jwt":       "abc",
+		"partes faltando": "a.b",
+		"assinatura ruim": jwt(t, `{"alg":"HS256","typ":"JWT"}`, `{"sub":"u","role":"professor","tenant":"t"}`, "outro-segredo"),
+		"alg none":        jwt(t, `{"alg":"none","typ":"JWT"}`, `{"sub":"u","role":"professor","tenant":"t"}`, secret),
+		"claims faltando": jwt(t, `{"alg":"HS256","typ":"JWT"}`, `{"sub":"u"}`, secret),
+		"papel inválido":  jwt(t, `{"alg":"HS256","typ":"JWT"}`, `{"sub":"u","role":"diretor","tenant":"t"}`, secret),
+		"token expirado":  jwt(t, `{"alg":"HS256","typ":"JWT"}`, `{"sub":"u","role":"professor","tenant":"t","exp":1000}`, secret),
+	}
+	for name, token := range cases {
+		req := httptest.NewRequest(http.MethodGet, "/v1/lesson-plans", nil)
+		if token != "" {
+			req.Header.Set("Authorization", "Bearer "+token)
+		}
+		if _, err := auth.Actor(req); err == nil {
+			t.Errorf("%s: deveria ter sido recusado", name)
+		}
+	}
+}
+
+func TestJWTAuthAcceptsValidToken(t *testing.T) {
+	secret := strings.Repeat("s", 32)
+	clock := &sys.FixedClock{T: time.Date(2026, 5, 20, 14, 0, 0, 0, time.UTC)}
+	auth := httpapi.NewJWTAuth(secret, clock)
+
+	exp := clock.Now().Add(time.Hour).Unix()
+	claims := `{"sub":"usr_ana","name":"Prof. Ana","role":"professor","tenant":"sch_a","classes":["cls_9a"],"exp":` +
+		itoa(exp) + `}`
+	token := jwt(t, `{"alg":"HS256","typ":"JWT"}`, claims, secret)
+
+	req := httptest.NewRequest(http.MethodGet, "/v1/lesson-plans", nil)
+	req.Header.Set("Authorization", "Bearer "+token)
+
+	actor, err := auth.Actor(req)
+	if err != nil {
+		t.Fatalf("token válido recusado: %v", err)
+	}
+	if actor.UserID != "usr_ana" || actor.TenantID != "sch_a" {
+		t.Errorf("ator = %+v", actor)
+	}
+	if len(actor.ClassIDs) != 1 || actor.ClassIDs[0] != "cls_9a" {
+		t.Errorf("turmas = %v", actor.ClassIDs)
+	}
+}
+
+// jwt monta um token HS256 a partir do header e das claims em JSON.
+func jwt(t *testing.T, header, claims, secret string) string {
+	t.Helper()
+	enc := func(s string) string { return b64url([]byte(s)) }
+	signing := enc(header) + "." + enc(claims)
+	return signing + "." + b64url(hmacSHA256([]byte(signing), []byte(secret)))
+}

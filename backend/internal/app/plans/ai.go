@@ -1,0 +1,108 @@
+package plans
+
+import (
+	"context"
+
+	"github.com/tonnarruda/didax/backend/internal/domain/lessonplan"
+	"github.com/tonnarruda/didax/backend/internal/ports"
+)
+
+// AIInput é o payload de uma ação de IA — FR-31 a FR-33.
+type AIInput struct {
+	Action          lessonplan.AIAction
+	Section         lessonplan.Section
+	Instruction     string
+	ExpectedVersion int
+}
+
+// AIResult é o resultado de uma ação de IA.
+//
+// Ações que alteram o plano devolvem Plan e Summary. Ações delegadas a outros
+// módulos devolvem Handoff e deixam o plano intocado (FR-33).
+type AIResult struct {
+	Plan    *lessonplan.Plan
+	Summary string
+	Handoff *lessonplan.Handoff
+}
+
+// ApplyAI executa uma ação de IA sobre o plano — FR-31 a FR-34.
+func (s *Service) ApplyAI(ctx context.Context, actor lessonplan.Actor, id string, in AIInput) (AIResult, error) {
+	if !in.Action.Valid() {
+		return AIResult{}, lessonplan.Invalid("ação de IA desconhecida",
+			lessonplan.FieldError{Field: "action", Reason: "invalid"})
+	}
+
+	// Ações delegadas só leem o plano — exigem visualizar, não editar (FR-33).
+	if in.Action.IsHandoff() {
+		return s.handoff(ctx, actor, id, in.Action)
+	}
+
+	p, err := s.load(ctx, actor, id, lessonplan.CapEdit)
+	if err != nil {
+		return AIResult{}, err
+	}
+	if err := p.EnsureMutable(); err != nil {
+		return AIResult{}, err
+	}
+	if err := s.checkExpectedVersion(p, in.ExpectedVersion); err != nil {
+		return AIResult{}, err
+	}
+
+	section := in.Section
+	if section == "" {
+		section = lessonplan.SectionAll
+	}
+
+	req := lessonplan.TransformInput{
+		Action:      in.Action,
+		Section:     section,
+		Instruction: in.Instruction,
+		Info:        p.Info.Clone(),
+		Content:     p.Content.Clone(),
+	}
+	if err := req.Validate(); err != nil {
+		return AIResult{}, err
+	}
+
+	out, err := s.ai.Transform(ctx, req)
+	if err != nil {
+		// O plano fica intacto quando a IA falha (FR-34, TC-N01).
+		return AIResult{}, wrapAIError(err)
+	}
+	if err := out.Validate(); err != nil {
+		return AIResult{}, lessonplan.AIInvalidOutput(aiValidationMessage(err), err)
+	}
+
+	if err := p.ApplyContent(out.Content, s.clock.Now()); err != nil {
+		return AIResult{}, lessonplan.AIInvalidOutput(aiValidationMessage(err), err)
+	}
+	if err := s.persistChange(ctx, p, true, lessonplan.ReasonAI(in.Action), actor); err != nil {
+		return AIResult{}, err
+	}
+
+	s.track(ctx, ports.EventUpdated, actor, p, map[string]any{
+		"version": p.Version,
+		"ai":      string(in.Action),
+		"section": string(section),
+	})
+	s.track(ctx, ports.EventSaved, actor, p, map[string]any{"version": p.Version})
+
+	return AIResult{Plan: p, Summary: out.Summary}, nil
+}
+
+// handoff projeta o plano para o módulo de destino sem alterá-lo — FR-33.
+func (s *Service) handoff(ctx context.Context, actor lessonplan.Actor, id string, action lessonplan.AIAction) (AIResult, error) {
+	p, err := s.load(ctx, actor, id, lessonplan.CapView)
+	if err != nil {
+		return AIResult{}, err
+	}
+	if p.Status == lessonplan.StatusTrashed {
+		return AIResult{}, lessonplan.Conflict("plano na lixeira não pode gerar novos materiais; restaure-o antes")
+	}
+
+	h, err := p.BuildHandoff(action)
+	if err != nil {
+		return AIResult{}, err
+	}
+	return AIResult{Handoff: &h}, nil
+}
