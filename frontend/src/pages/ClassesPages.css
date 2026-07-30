@@ -1,0 +1,314 @@
+/* --------------------------------------------------------------- turmas ----- */
+
+.classes-empty {
+  padding: 32px 24px;
+}
+
+.classes-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+  gap: 14px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.class-card {
+  position: relative;
+  padding: 0;
+  overflow: hidden;
+}
+
+.class-card__link {
+  display: flex;
+  align-items: flex-start;
+  gap: 14px;
+  padding: 18px 48px 18px 18px;
+  color: inherit;
+  text-decoration: none;
+}
+
+.class-card__link:hover .class-card__name {
+  color: var(--didax-primary);
+}
+
+.class-card__icon {
+  display: grid;
+  place-items: center;
+  width: 42px;
+  height: 42px;
+  border-radius: 12px;
+  background: var(--didax-active-bg);
+  color: var(--didax-active);
+  flex: 0 0 auto;
+}
+
+.class-card__icon svg {
+  width: 20px;
+  height: 20px;
+}
+
+.class-card__body {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+
+.class-card__name {
+  font-size: 16px;
+  font-weight: var(--w-bold);
+  color: var(--text-strong);
+}
+
+.class-card__meta,
+.class-card__count {
+  font-size: 13px;
+  color: var(--text-muted);
+}
+
+.class-card__delete {
+  position: absolute;
+  top: 12px;
+  right: 12px;
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  border-radius: 8px;
+  color: #a8adbe;
+}
+
+.class-card__delete:hover {
+  background: #fdeaea;
+  color: #b91c1c;
+}
+
+.class-card__delete svg {
+  width: 15px;
+  height: 15px;
+}
+
+.classes-form {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.classes-form .input {
+  width: 100%;
+  height: 40px;
+  padding: 0 12px;
+  border: 1px solid var(--border-input);
+  border-radius: var(--r-sm);
+  background: var(--surface);
+  color: var(--text);
+  font: inherit;
+  font-size: 14px;
+}
+
+.classes-form .input:focus {
+  outline: none;
+  border-color: var(--didax-violet);
+  box-shadow: 0 0 0 3px rgba(117, 96, 221, 0.12);
+}
+
+/* -------------------------------------------------------- detalhe da turma -- */
+
+.class-detail__head {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  margin-bottom: 8px;
+}
+
+.class-detail__back {
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  margin-top: 4px;
+  border-radius: 10px;
+  color: var(--text-muted);
+}
+
+.class-detail__back:hover {
+  background: #f3f1fa;
+  color: var(--didax-primary);
+}
+
+.class-detail__back svg {
+  width: 18px;
+  height: 18px;
+}
+
+.class-detail__eyebrow {
+  margin: 0;
+  font-size: 11px;
+  font-weight: var(--w-bold);
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--text-muted);
+}
+
+.class-detail__title {
+  margin: 2px 0 4px;
+  font-size: 26px;
+  font-weight: var(--w-bold);
+  letter-spacing: -0.02em;
+  color: var(--text-strong);
+}
+
+.class-detail__meta {
+  margin: 0;
+  font-size: 13.5px;
+  color: var(--text-muted);
+}
+
+.class-tabs {
+  display: flex;
+  gap: 4px;
+  margin: 12px 0 16px;
+  padding: 0 2px;
+  border-bottom: 1px solid var(--border-soft);
+  overflow-x: auto;
+}
+
+.class-tabs__item {
+  flex: 0 0 auto;
+  padding: 12px 14px;
+  border: 0;
+  border-bottom: 2px solid transparent;
+  background: transparent;
+  color: var(--text-muted);
+  font: inherit;
+  font-size: 13.5px;
+  font-weight: var(--w-medium);
+  white-space: nowrap;
+}
+
+.class-tabs__item:hover {
+  color: var(--text-strong);
+}
+
+.class-tabs__item--on {
+  color: var(--didax-primary);
+  font-weight: var(--w-semibold);
+  border-bottom-color: var(--didax-violet);
+}
+
+.class-panel {
+  padding: 20px 22px 24px;
+}
+
+.class-panel__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 18px;
+}
+
+.class-panel__title {
+  margin: 0;
+  font-size: 16px;
+  font-weight: var(--w-bold);
+  color: var(--text-strong);
+}
+
+.class-empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  padding: 48px 20px 36px;
+  gap: 10px;
+}
+
+.class-empty__icon {
+  font-size: 48px;
+  line-height: 1;
+  margin-bottom: 8px;
+}
+
+.class-empty__title {
+  margin: 0;
+  font-size: 20px;
+  font-weight: var(--w-bold);
+  color: var(--text-strong);
+}
+
+.class-empty__text {
+  margin: 0 0 12px;
+  max-width: 420px;
+  font-size: 14px;
+  line-height: 1.5;
+  color: var(--text-muted);
+}
+
+.student-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.student-list__row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 14px;
+  border: 1px solid var(--border-soft);
+  border-radius: var(--r-md);
+}
+
+.student-list__avatar {
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  border-radius: 999px;
+  background: var(--didax-active-bg);
+  color: var(--didax-active);
+  font-size: 14px;
+  font-weight: var(--w-bold);
+}
+
+.student-list__info {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.student-list__info strong {
+  font-size: 14px;
+  color: var(--text-strong);
+}
+
+.student-list__info span {
+  font-size: 12.5px;
+  color: var(--text-muted);
+}
+
+.student-list__remove {
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  border-radius: 8px;
+  color: #a8adbe;
+}
+
+.student-list__remove:hover {
+  background: #fdeaea;
+  color: #b91c1c;
+}
+
+.student-list__remove svg {
+  width: 15px;
+  height: 15px;
+}

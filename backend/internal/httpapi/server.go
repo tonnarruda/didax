@@ -13,24 +13,27 @@ import (
 	"time"
 
 	"github.com/tonnarruda/didax/backend/internal/adapters/bncc"
+	"github.com/tonnarruda/didax/backend/internal/app/classes"
 	"github.com/tonnarruda/didax/backend/internal/app/plans"
 	"github.com/tonnarruda/didax/backend/internal/domain/lessonplan"
 )
 
 // Server atende as rotas do módulo.
 type Server struct {
-	svc  *plans.Service
-	auth Authenticator
-	bncc *bncc.Catalog
-	log  *slog.Logger
+	svc     *plans.Service
+	classes *classes.Service
+	auth    Authenticator
+	bncc    *bncc.Catalog
+	log     *slog.Logger
 }
 
 // NewServer monta o servidor. catalog pode ser nil (busca BNCC devolve lista vazia).
-func NewServer(svc *plans.Service, auth Authenticator, log *slog.Logger, catalog *bncc.Catalog) *Server {
+// classesSvc pode ser nil (rotas de turma respondem indisponível).
+func NewServer(svc *plans.Service, auth Authenticator, log *slog.Logger, catalog *bncc.Catalog, classesSvc *classes.Service) *Server {
 	if log == nil {
 		log = slog.Default()
 	}
-	return &Server{svc: svc, auth: auth, bncc: catalog, log: log}
+	return &Server{svc: svc, classes: classesSvc, auth: auth, bncc: catalog, log: log}
 }
 
 // Handler devolve o roteador com os middlewares aplicados.
@@ -84,6 +87,14 @@ func (s *Server) Handler() http.Handler {
 
 	authed.HandleFunc("GET /v1/lesson-plans/{id}/export", s.export)
 	authed.HandleFunc("POST /v1/lesson-plans/{id}/ai/{action}", s.applyAI)
+
+	authed.HandleFunc("POST /v1/classes", s.createClass)
+	authed.HandleFunc("GET /v1/classes", s.listClasses)
+	authed.HandleFunc("GET /v1/classes/{id}", s.getClass)
+	authed.HandleFunc("PATCH /v1/classes/{id}", s.updateClass)
+	authed.HandleFunc("DELETE /v1/classes/{id}", s.deleteClass)
+	authed.HandleFunc("POST /v1/classes/{id}/students", s.addStudent)
+	authed.HandleFunc("DELETE /v1/classes/{id}/students/{studentId}", s.removeStudent)
 
 	mux.Handle("/", s.authenticate(authed))
 

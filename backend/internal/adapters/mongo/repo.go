@@ -26,6 +26,7 @@ const (
 type Repo struct {
 	plans    *mongo.Collection
 	versions *mongo.Collection
+	classes  *mongo.Collection
 }
 
 // NewRepo monta o repositório a partir de um banco já conectado.
@@ -33,6 +34,7 @@ func NewRepo(db *mongo.Database) *Repo {
 	return &Repo{
 		plans:    db.Collection(CollPlans),
 		versions: db.Collection(CollVersions),
+		classes:  db.Collection(CollClasses),
 	}
 }
 
@@ -105,6 +107,17 @@ func (r *Repo) EnsureIndexes(ctx context.Context) error {
 	}
 	if _, err := r.versions.Indexes().CreateMany(ctx, versionIdx); err != nil {
 		return fmt.Errorf("mongo: índices de %s: %w", CollVersions, err)
+	}
+
+	classIdx := []mongo.IndexModel{
+		{
+			Keys: bson.D{
+				{Key: "tenant_id", Value: 1}, {Key: "owner_id", Value: 1}, {Key: "name", Value: 1},
+			},
+		},
+	}
+	if _, err := r.classes.Indexes().CreateMany(ctx, classIdx); err != nil {
+		return fmt.Errorf("mongo: índices de %s: %w", CollClasses, err)
 	}
 	return nil
 }

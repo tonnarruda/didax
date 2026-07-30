@@ -12,6 +12,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/tonnarruda/didax/backend/internal/domain/classroom"
 	"github.com/tonnarruda/didax/backend/internal/domain/lessonplan"
 	"github.com/tonnarruda/didax/backend/internal/ports"
 )
@@ -21,6 +22,7 @@ type Repo struct {
 	mu       sync.RWMutex
 	plans    map[string]*lessonplan.Plan    // chave: tenantID + "/" + planID
 	versions map[string]*lessonplan.Version // chave: planID + ":" + número
+	classes  map[string]*classroom.Class    // chave: tenantID + "/" + classID
 }
 
 // New cria um repositório vazio.
@@ -28,6 +30,7 @@ func New() *Repo {
 	return &Repo{
 		plans:    map[string]*lessonplan.Plan{},
 		versions: map[string]*lessonplan.Version{},
+		classes:  map[string]*classroom.Class{},
 	}
 }
 

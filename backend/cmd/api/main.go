@@ -17,6 +17,7 @@ import (
 	"github.com/tonnarruda/didax/backend/internal/adapters/bncc"
 	"github.com/tonnarruda/didax/backend/internal/adapters/memrepo"
 	mongoadapter "github.com/tonnarruda/didax/backend/internal/adapters/mongo"
+	"github.com/tonnarruda/didax/backend/internal/app/classes"
 	"github.com/tonnarruda/didax/backend/internal/app/plans"
 	"github.com/tonnarruda/didax/backend/internal/config"
 	"github.com/tonnarruda/didax/backend/internal/httpapi"
@@ -85,6 +86,11 @@ func run() error {
 		TrashTTL: cfg.TrashTTL,
 		Logger:   log,
 	})
+	classRepo, ok := repo.(ports.ClassRepository)
+	if !ok {
+		return fmt.Errorf("repositório sem suporte a turmas")
+	}
+	classesSvc := classes.New(classRepo, clock, ids, log)
 
 	auth, err := buildAuth(cfg, clock, log)
 	if err != nil {
@@ -93,7 +99,7 @@ func run() error {
 
 	server := &http.Server{
 		Addr:    fmt.Sprintf(":%d", cfg.Port),
-		Handler: httpapi.NewServer(svc, auth, log, bnccCatalog).Handler(),
+		Handler: httpapi.NewServer(svc, auth, log, bnccCatalog, classesSvc).Handler(),
 		// Timeouts explícitos: sem eles uma conexão lenta ocupa um handler
 		// indefinidamente. O de escrita é generoso porque a geração por IA é a
 		// requisição mais longa do módulo.

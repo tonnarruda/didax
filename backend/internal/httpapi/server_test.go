@@ -18,6 +18,7 @@ import (
 	"github.com/tonnarruda/didax/backend/internal/adapters/analytics"
 	"github.com/tonnarruda/didax/backend/internal/adapters/bncc"
 	"github.com/tonnarruda/didax/backend/internal/adapters/memrepo"
+	"github.com/tonnarruda/didax/backend/internal/app/classes"
 	"github.com/tonnarruda/didax/backend/internal/app/plans"
 	"github.com/tonnarruda/didax/backend/internal/httpapi"
 	"github.com/tonnarruda/didax/backend/internal/pkg/sys"
@@ -42,14 +43,20 @@ func newAPI(t *testing.T) *api {
 func newAPIWithBNCC(t *testing.T, catalog *bncc.Catalog) *api {
 	t.Helper()
 	fake := &ai.Fake{}
+	repo := memrepo.New()
 	svc := plans.New(
-		memrepo.New(), fake, analytics.NewRecorder(),
+		repo, fake, analytics.NewRecorder(),
 		&sys.FixedClock{T: time.Date(2026, 5, 20, 14, 0, 0, 0, time.UTC)},
 		&sys.SeqIDGen{},
 		plans.Options{Logger: slog.New(slog.NewTextHandler(io.Discard, nil))},
 	)
+	classesSvc := classes.New(repo,
+		&sys.FixedClock{T: time.Date(2026, 5, 20, 14, 0, 0, 0, time.UTC)},
+		&sys.SeqIDGen{},
+		slog.New(slog.NewTextHandler(io.Discard, nil)),
+	)
 	srv := httpapi.NewServer(svc, httpapi.NewDevAuth(),
-		slog.New(slog.NewTextHandler(io.Discard, nil)), catalog)
+		slog.New(slog.NewTextHandler(io.Discard, nil)), catalog, classesSvc)
 	return &api{t: t, handler: srv.Handler(), fake: fake}
 }
 

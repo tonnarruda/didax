@@ -1,0 +1,186 @@
+import { useState } from 'react'
+import { Link, useNavigate } from 'react-router-dom'
+
+import { createClass, deleteClass, listClasses } from '../api/classes.js'
+import { useAsync } from '../hooks/useAsync.js'
+import { PanelEmpty, PanelError, PanelLoading } from '../components/PanelState.jsx'
+import { Banner, Field, Modal, Spinner } from '../components/ui.jsx'
+import { IconClasses, IconPlus, IconTrash } from '../components/icons/Icons.jsx'
+import './ClassesPages.css'
+
+export default function ClassesListPage() {
+  const navigate = useNavigate()
+  const { data, error, loading, reload } = useAsync((signal) => listClasses(signal))
+  const [feedback, setFeedback] = useState(null)
+  const [creating, setCreating] = useState(false)
+  const [busy, setBusy] = useState(false)
+  const [form, setForm] = useState({ name: '', grade: '', subject: '' })
+
+  const items = data?.items ?? []
+
+  const submitCreate = async (e) => {
+    e.preventDefault()
+    setBusy(true)
+    try {
+      const created = await createClass(form)
+      setCreating(false)
+      setForm({ name: '', grade: '', subject: '' })
+      navigate(`/turmas/${created.id}`)
+    } catch (err) {
+      setFeedback({ tone: 'error', text: err.userMessage || err.message })
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  const remove = async (id, name) => {
+    if (!window.confirm(`Excluir a turma “${name}”?`)) return
+    try {
+      await deleteClass(id)
+      setFeedback({ tone: 'success', text: 'Turma excluída.' })
+      await reload()
+    } catch (err) {
+      setFeedback({ tone: 'error', text: err.userMessage || err.message })
+    }
+  }
+
+  return (
+    <div className="page">
+      <div className="page__main">
+        <header className="page-head">
+          <div>
+            <h1 className="page-head__title">Turmas</h1>
+            <p className="page-head__subtitle">Organize alunos e acompanhe cada turma.</p>
+          </div>
+          <button type="button" className="btn btn--primary" onClick={() => setCreating(true)}>
+            <IconPlus /> Nova turma
+          </button>
+        </header>
+
+        {feedback && (
+          <Banner
+            tone={feedback.tone}
+            onClose={() => setFeedback(null)}
+            autoCloseMs={feedback.tone === 'success' ? 4000 : undefined}
+          >
+            {feedback.text}
+          </Banner>
+        )}
+
+        {loading && (
+          <section className="card" style={{ padding: 24 }}>
+            <PanelLoading rows={4} label="Carregando turmas" />
+          </section>
+        )}
+
+        {!loading && error && (
+          <section className="card" style={{ padding: 24 }}>
+            <PanelError error={error} onRetry={reload} />
+          </section>
+        )}
+
+        {!loading && !error && items.length === 0 && (
+          <section className="card classes-empty">
+            <PanelEmpty
+              message="Você ainda não tem turmas. Crie a primeira para começar a adicionar alunos."
+              actionLabel="Criar turma"
+              onAction={() => setCreating(true)}
+            />
+          </section>
+        )}
+
+        {!loading && !error && items.length > 0 && (
+          <ul className="classes-grid">
+            {items.map((c) => (
+              <li key={c.id} className="card class-card">
+                <Link to={`/turmas/${c.id}`} className="class-card__link">
+                  <span className="class-card__icon" aria-hidden="true">
+                    <IconClasses />
+                  </span>
+                  <span className="class-card__body">
+                    <strong className="class-card__name">{c.name}</strong>
+                    <span className="class-card__meta">
+                      {[c.subject, c.grade].filter(Boolean).join(' • ') || 'Sem disciplina/série'}
+                    </span>
+                    <span className="class-card__count">
+                      {c.students?.length ?? 0}{' '}
+                      {(c.students?.length ?? 0) === 1 ? 'aluno' : 'alunos'}
+                    </span>
+                  </span>
+                </Link>
+                <button
+                  type="button"
+                  className="class-card__delete"
+                  aria-label={`Excluir ${c.name}`}
+                  onClick={() => remove(c.id, c.name)}
+                >
+                  <IconTrash />
+                </button>
+              </li>
+            ))}
+          </ul>
+        )}
+      </div>
+
+      {creating && (
+        <Modal
+          title="Nova turma"
+          onClose={() => !busy && setCreating(false)}
+          footer={
+            <>
+              <button
+                type="button"
+                className="btn btn--ghost"
+                disabled={busy}
+                onClick={() => setCreating(false)}
+              >
+                Cancelar
+              </button>
+              <button
+                type="submit"
+                form="create-class-form"
+                className="btn btn--primary"
+                disabled={busy || !form.name.trim()}
+              >
+                {busy ? <Spinner /> : null}
+                Criar
+              </button>
+            </>
+          }
+        >
+          <form id="create-class-form" className="classes-form" onSubmit={submitCreate}>
+            <Field label="Nome da turma" htmlFor="class-name">
+              <input
+                id="class-name"
+                className="input"
+                value={form.name}
+                onChange={(e) => setForm((f) => ({ ...f, name: e.target.value }))}
+                placeholder="Ex.: 9º A"
+                required
+                autoFocus
+              />
+            </Field>
+            <Field label="Série" htmlFor="class-grade" hint="Opcional">
+              <input
+                id="class-grade"
+                className="input"
+                value={form.grade}
+                onChange={(e) => setForm((f) => ({ ...f, grade: e.target.value }))}
+                placeholder="Ex.: 9º ano"
+              />
+            </Field>
+            <Field label="Disciplina" htmlFor="class-subject" hint="Opcional">
+              <input
+                id="class-subject"
+                className="input"
+                value={form.subject}
+                onChange={(e) => setForm((f) => ({ ...f, subject: e.target.value }))}
+                placeholder="Ex.: Matemática"
+              />
+            </Field>
+          </form>
+        </Modal>
+      )}
+    </div>
+  )
+}

@@ -7,6 +7,8 @@ import HomePage from './pages/HomePage.jsx'
 import PlansListPage from './pages/PlansListPage.jsx'
 import WizardModal from './components/WizardModal.jsx'
 import PlanEditorPage from './pages/PlanEditorPage.jsx'
+import ClassesListPage from './pages/ClassesListPage.jsx'
+import ClassDetailPage from './pages/ClassDetailPage.jsx'
 import PlaceholderPage from './pages/PlaceholderPage.jsx'
 
 import './styles/tokens.css'
@@ -28,11 +30,12 @@ const router = createBrowserRouter([
         children: [{ path: 'novo', element: <WizardModal /> }],
       },
       { path: 'planos/:id', element: <PlanEditorPage /> },
+      { path: 'turmas', element: <ClassesListPage /> },
+      { path: 'turmas/:id', element: <ClassDetailPage /> },
       { path: 'ia-didax', element: <PlaceholderPage title="IA Didax" /> },
       { path: 'avaliacoes', element: <PlaceholderPage title="Avaliações" /> },
       { path: 'banco-de-questoes', element: <PlaceholderPage title="Banco de Questões" /> },
       { path: 'materiais', element: <PlaceholderPage title="Materiais" /> },
-      { path: 'turmas', element: <PlaceholderPage title="Turmas" /> },
       { path: 'correcoes', element: <PlaceholderPage title="Correções" /> },
       { path: 'relatorios', element: <PlaceholderPage title="Relatórios" /> },
       { path: 'biblioteca', element: <PlaceholderPage title="Biblioteca" /> },

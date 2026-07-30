@@ -1,0 +1,165 @@
+package classes
+
+import (
+	"context"
+	"log/slog"
+
+	"github.com/tonnarruda/didax/backend/internal/domain/classroom"
+	"github.com/tonnarruda/didax/backend/internal/domain/lessonplan"
+	"github.com/tonnarruda/didax/backend/internal/pkg/sys"
+	"github.com/tonnarruda/didax/backend/internal/ports"
+)
+
+// Service orquestra o cadastro de turmas.
+type Service struct {
+	repo  ports.ClassRepository
+	clock sys.Clock
+	ids   sys.IDGen
+	log   *slog.Logger
+}
+
+// New monta o serviço.
+func New(repo ports.ClassRepository, clock sys.Clock, ids sys.IDGen, log *slog.Logger) *Service {
+	if log == nil {
+		log = slog.Default()
+	}
+	return &Service{repo: repo, clock: clock, ids: ids, log: log}
+}
+
+// CreateInput é o payload de criação.
+type CreateInput struct {
+	Name    string
+	Grade   string
+	Subject string
+}
+
+// Create cria uma turma para o professor.
+func (s *Service) Create(ctx context.Context, actor lessonplan.Actor, in CreateInput) (*classroom.Class, error) {
+	if err := actor.Validate(); err != nil {
+		return nil, err
+	}
+	c, err := classroom.New(
+		s.ids.NewID("cls"),
+		actor.TenantID,
+		actor.UserID,
+		in.Name,
+		in.Grade,
+		in.Subject,
+		s.clock.Now(),
+	)
+	if err != nil {
+		return nil, err
+	}
+	if err := s.repo.InsertClass(ctx, c); err != nil {
+		return nil, err
+	}
+	return c, nil
+}
+
+// List devolve as turmas do professor.
+func (s *Service) List(ctx context.Context, actor lessonplan.Actor) ([]*classroom.Class, error) {
+	if err := actor.Validate(); err != nil {
+		return nil, err
+	}
+	return s.repo.ListClasses(ctx, actor.TenantID, actor.UserID)
+}
+
+// Get devolve uma turma se o ator puder gerenciá-la.
+func (s *Service) Get(ctx context.Context, actor lessonplan.Actor, id string) (*classroom.Class, error) {
+	c, err := s.load(ctx, actor, id)
+	if err != nil {
+		return nil, err
+	}
+	return c, nil
+}
+
+// UpdateInput atualiza metadados.
+type UpdateInput struct {
+	Name    *string
+	Grade   *string
+	Subject *string
+}
+
+// Update altera nome/série/disciplina.
+func (s *Service) Update(ctx context.Context, actor lessonplan.Actor, id string, in UpdateInput) (*classroom.Class, error) {
+	c, err := s.load(ctx, actor, id)
+	if err != nil {
+		return nil, err
+	}
+	name, grade, subject := c.Name, c.Grade, c.Subject
+	if in.Name != nil {
+		name = *in.Name
+	}
+	if in.Grade != nil {
+		grade = *in.Grade
+	}
+	if in.Subject != nil {
+		subject = *in.Subject
+	}
+	if err := c.Rename(name, grade, subject, s.clock.Now()); err != nil {
+		return nil, err
+	}
+	if err := s.repo.UpdateClass(ctx, c); err != nil {
+		return nil, err
+	}
+	return c, nil
+}
+
+// Delete remove a turma.
+func (s *Service) Delete(ctx context.Context, actor lessonplan.Actor, id string) error {
+	if _, err := s.load(ctx, actor, id); err != nil {
+		return err
+	}
+	return s.repo.DeleteClass(ctx, actor.TenantID, id)
+}
+
+// AddStudentInput é o aluno manual.
+type AddStudentInput struct {
+	Name  string
+	Email string
+}
+
+// AddStudent inclui um aluno na turma.
+func (s *Service) AddStudent(ctx context.Context, actor lessonplan.Actor, classID string, in AddStudentInput) (*classroom.Class, error) {
+	c, err := s.load(ctx, actor, classID)
+	if err != nil {
+		return nil, err
+	}
+	if _, err := c.AddStudent(s.ids.NewID("stu"), in.Name, in.Email, s.clock.Now()); err != nil {
+		return nil, err
+	}
+	if err := s.repo.UpdateClass(ctx, c); err != nil {
+		return nil, err
+	}
+	return c, nil
+}
+
+// RemoveStudent remove um aluno.
+func (s *Service) RemoveStudent(ctx context.Context, actor lessonplan.Actor, classID, studentID string) (*classroom.Class, error) {
+	c, err := s.load(ctx, actor, classID)
+	if err != nil {
+		return nil, err
+	}
+	if err := c.RemoveStudent(studentID, s.clock.Now()); err != nil {
+		return nil, err
+	}
+	if err := s.repo.UpdateClass(ctx, c); err != nil {
+		return nil, err
+	}
+	return c, nil
+}
+
+func (s *Service) load(ctx context.Context, actor lessonplan.Actor, id string) (*classroom.Class, error) {
+	if err := actor.Validate(); err != nil {
+		return nil, err
+	}
+	c, err := s.repo.FindClassByID(ctx, actor.TenantID, id)
+	if err != nil {
+		return nil, err
+	}
+	if !c.CanManage(actor) {
+		// PM-06 — não vazar existência entre tenants/donos.
+		return nil, lessonplan.NotFound("turma não encontrada")
+	}
+	return c, nil
+}
