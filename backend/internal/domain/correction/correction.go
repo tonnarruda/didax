@@ -68,8 +68,8 @@ func New(id, tenantID, ownerID string, in Input, now time.Time) (*Submission, er
 
 // Grade registra a nota e o feedback da submissão.
 func (s *Submission) Grade(score float64, feedback string, now time.Time) error {
-	if score < 0 {
-		return lessonplan.Invalid("nota inválida", lessonplan.FieldError{Field: "score", Reason: "must_be_non_negative"})
+	if score < 0 || score > 10 {
+		return lessonplan.Invalid("nota inválida", lessonplan.FieldError{Field: "score", Reason: "between_0_and_10"})
 	}
 	s.Score, s.Feedback, s.Status, s.UpdatedAt = &score, strings.TrimSpace(feedback), StatusGraded, now
 	return nil

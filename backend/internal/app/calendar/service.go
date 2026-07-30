@@ -39,6 +39,9 @@ func (s *Service) Create(ctx context.Context, actor lessonplan.Actor, in CreateI
 	if err := actor.Validate(); err != nil {
 		return nil, err
 	}
+	if !lessonplan.CanCreate(actor) {
+		return nil, lessonplan.Forbidden("apenas professores podem criar eventos")
+	}
 	event, err := calevent.New(
 		s.ids.NewID("evt"), actor.TenantID, actor.UserID, in.Title, in.Kind,
 		in.StartsAt, in.EndsAt, in.ClassID, in.RefType, in.RefID, s.clock.Now(),
@@ -82,6 +85,12 @@ func (s *Service) Get(ctx context.Context, actor lessonplan.Actor, id string) (*
 
 // Update altera um evento pertencente ao ator.
 func (s *Service) Update(ctx context.Context, actor lessonplan.Actor, id string, patch calevent.Patch) (*calevent.Event, error) {
+	if err := actor.Validate(); err != nil {
+		return nil, err
+	}
+	if !lessonplan.CanCreate(actor) {
+		return nil, lessonplan.Forbidden("apenas professores podem alterar eventos")
+	}
 	event, err := s.Get(ctx, actor, id)
 	if err != nil {
 		return nil, err
@@ -97,6 +106,12 @@ func (s *Service) Update(ctx context.Context, actor lessonplan.Actor, id string,
 
 // Delete remove um evento pertencente ao ator.
 func (s *Service) Delete(ctx context.Context, actor lessonplan.Actor, id string) error {
+	if err := actor.Validate(); err != nil {
+		return err
+	}
+	if !lessonplan.CanCreate(actor) {
+		return lessonplan.Forbidden("apenas professores podem remover eventos")
+	}
 	if _, err := s.Get(ctx, actor, id); err != nil {
 		return err
 	}

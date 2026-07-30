@@ -29,6 +29,9 @@ func (s *Service) Create(ctx context.Context, actor lessonplan.Actor, in correct
 	if err := actor.Validate(); err != nil {
 		return nil, err
 	}
+	if !lessonplan.CanCreate(actor) {
+		return nil, lessonplan.Forbidden("apenas professores podem criar correções")
+	}
 	value, err := correction.New(s.ids.NewID("sub"), actor.TenantID, actor.UserID, in, s.clock.Now())
 	if err != nil {
 		return nil, err
@@ -64,6 +67,12 @@ func (s *Service) List(ctx context.Context, actor lessonplan.Actor, filter ListF
 
 // Grade corrige uma submissão.
 func (s *Service) Grade(ctx context.Context, actor lessonplan.Actor, id string, score float64, feedback string) (*correction.Submission, error) {
+	if err := actor.Validate(); err != nil {
+		return nil, err
+	}
+	if !lessonplan.CanCreate(actor) {
+		return nil, lessonplan.Forbidden("apenas professores podem corrigir submissões")
+	}
 	value, err := s.Get(ctx, actor, id)
 	if err != nil {
 		return nil, err
@@ -79,6 +88,12 @@ func (s *Service) Grade(ctx context.Context, actor lessonplan.Actor, id string, 
 
 // SuggestFeedback sugere feedback por IA sem alterar a submissão.
 func (s *Service) SuggestFeedback(ctx context.Context, actor lessonplan.Actor, id string) (string, error) {
+	if err := actor.Validate(); err != nil {
+		return "", err
+	}
+	if !lessonplan.CanCreate(actor) {
+		return "", lessonplan.Forbidden("apenas professores podem sugerir feedback")
+	}
 	value, err := s.Get(ctx, actor, id)
 	if err != nil {
 		return "", err
@@ -88,7 +103,7 @@ func (s *Service) SuggestFeedback(ctx context.Context, actor lessonplan.Actor, i
 	}
 	feedback, err := s.ai.SuggestFeedback(ctx, ports.FeedbackInput{StudentName: value.StudentName, Answers: value.Answers})
 	if err != nil {
-		return "", lessonplan.AIUnavailable(err)
+		return "", lessonplan.PreserveAIError(err)
 	}
 	return feedback, nil
 }

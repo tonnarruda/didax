@@ -52,6 +52,9 @@ func (s *Service) Create(ctx context.Context, actor lessonplan.Actor, in CreateI
 	if err := actor.Validate(); err != nil {
 		return nil, err
 	}
+	if !lessonplan.CanCreate(actor) {
+		return nil, lessonplan.Forbidden("apenas professores podem criar avaliações")
+	}
 	value, err := assessment.New(s.ids.NewID("asm"), actor.TenantID, actor.UserID, in, assessment.OriginManual, s.clock.Now())
 	if err != nil {
 		return nil, err
@@ -87,6 +90,12 @@ func (s *Service) List(ctx context.Context, actor lessonplan.Actor, filter ListF
 
 // Update altera uma avaliação do ator.
 func (s *Service) Update(ctx context.Context, actor lessonplan.Actor, id string, in UpdateInput) (*assessment.Assessment, error) {
+	if err := actor.Validate(); err != nil {
+		return nil, err
+	}
+	if !lessonplan.CanCreate(actor) {
+		return nil, lessonplan.Forbidden("apenas professores podem alterar avaliações")
+	}
 	value, err := s.Get(ctx, actor, id)
 	if err != nil {
 		return nil, err
@@ -102,6 +111,12 @@ func (s *Service) Update(ctx context.Context, actor lessonplan.Actor, id string,
 
 // Delete remove uma avaliação do ator.
 func (s *Service) Delete(ctx context.Context, actor lessonplan.Actor, id string) error {
+	if err := actor.Validate(); err != nil {
+		return err
+	}
+	if !lessonplan.CanCreate(actor) {
+		return lessonplan.Forbidden("apenas professores podem remover avaliações")
+	}
 	if _, err := s.Get(ctx, actor, id); err != nil {
 		return err
 	}
@@ -110,6 +125,12 @@ func (s *Service) Delete(ctx context.Context, actor lessonplan.Actor, id string)
 
 // Publish publica uma avaliação em rascunho.
 func (s *Service) Publish(ctx context.Context, actor lessonplan.Actor, id string) (*assessment.Assessment, error) {
+	if err := actor.Validate(); err != nil {
+		return nil, err
+	}
+	if !lessonplan.CanCreate(actor) {
+		return nil, lessonplan.Forbidden("apenas professores podem publicar avaliações")
+	}
 	value, err := s.Get(ctx, actor, id)
 	if err != nil {
 		return nil, err
@@ -128,6 +149,9 @@ func (s *Service) Generate(ctx context.Context, actor lessonplan.Actor, in Gener
 	if err := actor.Validate(); err != nil {
 		return nil, err
 	}
+	if !lessonplan.CanCreate(actor) {
+		return nil, lessonplan.Forbidden("apenas professores podem gerar avaliações")
+	}
 	if strings.TrimSpace(in.Theme) == "" || strings.TrimSpace(in.Subject) == "" ||
 		strings.TrimSpace(in.Grade) == "" || in.Count < 1 || in.Count > 50 {
 		return nil, lessonplan.Invalid("briefing de geração inválido")
@@ -139,7 +163,10 @@ func (s *Service) Generate(ctx context.Context, actor lessonplan.Actor, in Gener
 		Theme: in.Theme, Subject: in.Subject, Grade: in.Grade, Count: in.Count, SkillCodes: in.SkillCodes,
 	})
 	if err != nil {
-		return nil, lessonplan.AIUnavailable(err)
+		return nil, lessonplan.PreserveAIError(err)
+	}
+	if len(generated) != in.Count {
+		return nil, lessonplan.AIInvalidOutput("quantidade de questões divergente", nil)
 	}
 	items := make([]assessment.AssessmentItem, 0, len(generated))
 	for _, item := range generated {
@@ -164,6 +191,9 @@ func (s *Service) Generate(ctx context.Context, actor lessonplan.Actor, in Gener
 func (s *Service) CreateFromHandoff(ctx context.Context, actor lessonplan.Actor, seed HandoffSeed) (*assessment.Assessment, error) {
 	if err := actor.Validate(); err != nil {
 		return nil, err
+	}
+	if !lessonplan.CanCreate(actor) {
+		return nil, lessonplan.Forbidden("apenas professores podem criar avaliações")
 	}
 	value, err := assessment.NewFromHandoff(s.ids.NewID("asm"), actor.TenantID, actor.UserID, seed, s.clock.Now())
 	if err != nil {

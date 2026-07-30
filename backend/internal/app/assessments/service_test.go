@@ -10,7 +10,9 @@ import (
 	"github.com/tonnarruda/didax/backend/internal/app/assessments"
 	"github.com/tonnarruda/didax/backend/internal/domain/assessment"
 	"github.com/tonnarruda/didax/backend/internal/domain/lessonplan"
+	"github.com/tonnarruda/didax/backend/internal/domain/question"
 	"github.com/tonnarruda/didax/backend/internal/pkg/sys"
+	"github.com/tonnarruda/didax/backend/internal/ports"
 )
 
 func TestCRUDPublishGenerateEHandoff(t *testing.T) {
@@ -55,4 +57,26 @@ func TestCRUDPublishGenerateEHandoff(t *testing.T) {
 	if _, err := svc.Get(ctx, actor, created.ID); lessonplan.CodeOf(err) != lessonplan.CodeNotFound {
 		t.Fatalf("Get() após delete = %v", err)
 	}
+}
+
+func TestGenerateRejeitaQuantidadeDivergente(t *testing.T) {
+	svc := assessments.New(memrepo.New(), questionAIStub{
+		items: []question.Input{{Prompt: "Questão", Type: question.TypeOpen, Difficulty: question.DifficultyMedium}},
+	}, &sys.FixedClock{T: time.Now()}, &sys.SeqIDGen{})
+	actor := lessonplan.Actor{UserID: "usr_ana", Role: lessonplan.RoleProfessor, TenantID: "sch_a"}
+
+	_, err := svc.Generate(context.Background(), actor, assessments.GenerateInput{
+		Theme: "Frações", Subject: "Matemática", Grade: "5º ano", Count: 2,
+	})
+	if lessonplan.CodeOf(err) != lessonplan.CodeAIInvalidOutput {
+		t.Fatalf("Generate() = %v", err)
+	}
+}
+
+type questionAIStub struct {
+	items []question.Input
+}
+
+func (s questionAIStub) GenerateQuestions(context.Context, ports.QuestionGeneration) ([]question.Input, error) {
+	return s.items, nil
 }

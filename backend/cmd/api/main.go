@@ -70,7 +70,7 @@ func run() error {
 	}
 	defer closeRepo()
 
-	planAI := buildAI(cfg, log)
+	contentAI := buildAI(cfg, log)
 
 	bnccCatalog, err := loadBNCC(log)
 	if err != nil {
@@ -93,7 +93,7 @@ func run() error {
 		}
 	}
 
-	svc := plans.New(repo, planAI, analytics.NewLogger(log), clock, ids, plans.Options{
+	svc := plans.New(repo, contentAI, analytics.NewLogger(log), clock, ids, plans.Options{
 		TrashTTL: cfg.TrashTTL,
 		Logger:   log,
 	})
@@ -120,9 +120,8 @@ func run() error {
 	if !ok {
 		return fmt.Errorf("repositório sem suporte a avaliações")
 	}
-	questionAI := &ai.Fake{}
-	questionsSvc := questions.New(questionRepo, questionAI, clock, ids)
-	assessmentsSvc := assessments.New(assessmentRepo, questionAI, clock, ids)
+	questionsSvc := questions.New(questionRepo, contentAI, clock, ids)
+	assessmentsSvc := assessments.New(assessmentRepo, contentAI, clock, ids)
 	materialRepo, ok := repo.(ports.MaterialRepository)
 	if !ok {
 		return fmt.Errorf("repositório sem suporte a materiais")
@@ -131,8 +130,8 @@ func run() error {
 	if !ok {
 		return fmt.Errorf("repositório sem suporte a correções")
 	}
-	materialsSvc := materials.New(materialRepo, questionAI, clock, ids)
-	correctionsSvc := corrections.New(correctionRepo, questionAI, clock, ids)
+	materialsSvc := materials.New(materialRepo, contentAI, clock, ids)
+	correctionsSvc := corrections.New(correctionRepo, contentAI, clock, ids)
 	reportsSvc := reports.New(correctionRepo, assessmentRepo, classRepo)
 	librarySvc := library.New(repo, assessmentRepo, materialRepo)
 	aichatSvc := aichat.New(calendarSvc, clock, ids)
@@ -229,7 +228,14 @@ func buildRepository(ctx context.Context, cfg config.Config, log *slog.Logger) (
 	return repo, closeFn, nil
 }
 
-func buildAI(cfg config.Config, log *slog.Logger) ports.PlanAI {
+type contentAI interface {
+	ports.PlanAI
+	ports.QuestionAI
+	ports.MaterialAI
+	ports.CorrectionAI
+}
+
+func buildAI(cfg config.Config, log *slog.Logger) contentAI {
 	if cfg.AIProvider == config.AIClaude {
 		log.Info("ia: claude",
 			slog.String("model", cfg.AIModel),

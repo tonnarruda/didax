@@ -58,6 +58,9 @@ func (s *Service) create(ctx context.Context, actor lessonplan.Actor, in materia
 	if err := actor.Validate(); err != nil {
 		return nil, err
 	}
+	if !lessonplan.CanCreate(actor) {
+		return nil, lessonplan.Forbidden("apenas professores podem criar materiais")
+	}
 	value, err := material.New(s.ids.NewID("mat"), actor.TenantID, actor.UserID, in, origin, s.clock.Now())
 	if err != nil {
 		return nil, err
@@ -93,6 +96,12 @@ func (s *Service) List(ctx context.Context, actor lessonplan.Actor, filter ListF
 
 // Update altera um material.
 func (s *Service) Update(ctx context.Context, actor lessonplan.Actor, id string, patch material.Patch) (*material.Material, error) {
+	if err := actor.Validate(); err != nil {
+		return nil, err
+	}
+	if !lessonplan.CanCreate(actor) {
+		return nil, lessonplan.Forbidden("apenas professores podem alterar materiais")
+	}
 	value, err := s.Get(ctx, actor, id)
 	if err != nil {
 		return nil, err
@@ -108,6 +117,12 @@ func (s *Service) Update(ctx context.Context, actor lessonplan.Actor, id string,
 
 // Delete remove um material.
 func (s *Service) Delete(ctx context.Context, actor lessonplan.Actor, id string) error {
+	if err := actor.Validate(); err != nil {
+		return err
+	}
+	if !lessonplan.CanCreate(actor) {
+		return lessonplan.Forbidden("apenas professores podem remover materiais")
+	}
 	if _, err := s.Get(ctx, actor, id); err != nil {
 		return err
 	}
@@ -116,6 +131,12 @@ func (s *Service) Delete(ctx context.Context, actor lessonplan.Actor, id string)
 
 // Publish publica um material.
 func (s *Service) Publish(ctx context.Context, actor lessonplan.Actor, id string) (*material.Material, error) {
+	if err := actor.Validate(); err != nil {
+		return nil, err
+	}
+	if !lessonplan.CanCreate(actor) {
+		return nil, lessonplan.Forbidden("apenas professores podem publicar materiais")
+	}
 	value, err := s.Get(ctx, actor, id)
 	if err != nil {
 		return nil, err
@@ -131,12 +152,18 @@ func (s *Service) Publish(ctx context.Context, actor lessonplan.Actor, id string
 
 // Generate gera e persiste um material.
 func (s *Service) Generate(ctx context.Context, actor lessonplan.Actor, in GenerateInput) (*material.Material, error) {
+	if err := actor.Validate(); err != nil {
+		return nil, err
+	}
+	if !lessonplan.CanCreate(actor) {
+		return nil, lessonplan.Forbidden("apenas professores podem gerar materiais")
+	}
 	if s.ai == nil {
 		return nil, lessonplan.AIUnavailable(nil)
 	}
 	generated, err := s.ai.GenerateMaterials(ctx, ports.MaterialGeneration{Title: in.Title, Type: string(in.Type), Subject: in.Subject, Grade: in.Grade, Outline: in.Outline})
 	if err != nil {
-		return nil, lessonplan.AIUnavailable(err)
+		return nil, lessonplan.PreserveAIError(err)
 	}
 	generated.ClassIDs = in.ClassIDs
 	return s.create(ctx, actor, generated, material.OriginAI)
@@ -144,6 +171,12 @@ func (s *Service) Generate(ctx context.Context, actor lessonplan.Actor, in Gener
 
 // CreateFromHandoff cria um material a partir de um plano.
 func (s *Service) CreateFromHandoff(ctx context.Context, actor lessonplan.Actor, seed HandoffSeed) (*material.Material, error) {
+	if err := actor.Validate(); err != nil {
+		return nil, err
+	}
+	if !lessonplan.CanCreate(actor) {
+		return nil, lessonplan.Forbidden("apenas professores podem criar materiais")
+	}
 	kind := seed.Type
 	if kind == "" {
 		kind = material.TypeSlides

@@ -95,6 +95,18 @@ func AIInvalidOutput(msg string, cause error) *Error {
 	}
 }
 
+// PreserveAIError mantém erros tipados de IA; demais falhas viram indisponibilidade.
+func PreserveAIError(err error) error {
+	if err == nil {
+		return nil
+	}
+	var e *Error
+	if errors.As(err, &e) && (e.Code == CodeAIInvalidOutput || e.Code == CodeAIUnavailable) {
+		return e
+	}
+	return AIUnavailable(err)
+}
+
 // UnsupportedExportFormat indica formato de exportação não suportado (422).
 func UnsupportedExportFormat(format string) *Error {
 	return &Error{

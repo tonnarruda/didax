@@ -34,9 +34,10 @@ export default function AssessmentEditorPage() {
 
   useEffect(() => {
     if (!isNew || params.get('handoff') !== '1') return
-    const raw = sessionStorage.getItem('didax.assessment.handoff')
+    const key = 'didax.assessment.handoff'
+    const raw = sessionStorage.getItem(key)
     if (!raw) return
-    sessionStorage.removeItem('didax.assessment.handoff')
+    sessionStorage.removeItem(key)
     let seed
     try {
       seed = JSON.parse(raw)
@@ -45,13 +46,21 @@ export default function AssessmentEditorPage() {
       return
     }
     const payload = {
-      ...seed,
-      skills: (seed.skills ?? []).map((item) => typeof item === 'string' ? item : item.code),
+      source_plan_id: seed.source_plan_id,
+      title: seed.title,
+      subject: seed.subject,
+      grade: seed.grade,
+      objectives: seed.objectives ?? [],
+      skills: (seed.skills ?? []).map((item) => (typeof item === 'string' ? item : item.code)).filter(Boolean),
+      outline: seed.outline ?? [],
     }
     setBusy(true)
     assessments.fromHandoff(payload)
       .then((created) => navigate(`/avaliacoes/${created.id}`, { replace: true }))
-      .catch((err) => setFeedback({ tone: 'error', text: err.userMessage || err.message }))
+      .catch((err) => {
+        sessionStorage.setItem(key, raw)
+        setFeedback({ tone: 'error', text: err.userMessage || err.message })
+      })
       .finally(() => setBusy(false))
   }, [isNew, navigate, params])
 

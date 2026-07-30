@@ -87,10 +87,8 @@ export const originLabel = {
 /**
  * Turmas.
  *
- * O backend guarda apenas `class_ids` — não existe módulo de Turmas ainda, então
- * não há de onde buscar o nome. Este mapa é local e serve para a tela mostrar
- * "9º A" em vez de "cls_9a"; um ID desconhecido cai no próprio ID, que é
- * informação verdadeira em vez de um rótulo inventado.
+ * Nomes vêm do módulo Turmas (API). Mantemos um fallback local só para IDs
+ * legados que ainda apareçam em planos antigos.
  */
 const CLASS_NAMES = new Map(Object.entries({
   cls_9a: '9º A',
@@ -112,13 +110,18 @@ export function classListLabel(ids = []) {
   return ids.map(classLabel).join(', ')
 }
 
-export const KNOWN_CLASSES = [...CLASS_NAMES.entries()].map(([id, name]) => ({
-  id,
-  name,
-}))
+/** Lista atualizada de turmas para filtros (não é snapshot estático). */
+export function listKnownClasses() {
+  return [...CLASS_NAMES.entries()].map(([id, name]) => ({ id, name }))
+}
+
+/** @deprecated use listKnownClasses() — mantido para imports legados. */
+export const KNOWN_CLASSES = listKnownClasses()
 
 export function setClassNames(items = []) {
-  items.forEach(({ id, name }) => CLASS_NAMES.set(id, name))
+  items.forEach(({ id, name }) => {
+    if (id && name) CLASS_NAMES.set(id, name)
+  })
 }
 
 export async function loadClassesCache(signal) {

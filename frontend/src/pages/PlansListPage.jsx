@@ -33,10 +33,11 @@ import {
   IconViewRows,
 } from '../components/icons/Icons.jsx'
 import { PlanIcon } from '../components/PlanIcon.jsx'
+import { listClasses } from '../api/classes.js'
 import {
   classListLabel,
   durationLabel,
-  KNOWN_CLASSES,
+  listKnownClasses,
   relativeDate,
 } from '../lib/format.js'
 import './PlansListPage.css'
@@ -86,6 +87,11 @@ export default function PlansListPage() {
   const classes = params.getAll('class_id')
   const cursor = params.get('cursor') ?? ''
   const activeTab = TABS.find((t) => t.id === tab) ?? TABS[0]
+  const { data: classesData } = useAsync((signal) => listClasses(signal))
+  const classFilterOptions = useMemo(() => {
+    const items = Array.isArray(classesData?.items) ? classesData.items : listKnownClasses()
+    return items.map((c) => ({ value: c.id, label: c.name }))
+  }, [classesData])
 
   // O filtro enviado ao backend combina a aba com os filtros suspensos. Aba e
   // filtro de status são a mesma dimensão, então a aba manda.
@@ -277,7 +283,7 @@ export default function PlansListPage() {
               label="Turmas"
               multiple
               value={classes}
-              options={KNOWN_CLASSES.map((c) => ({ value: c.id, label: c.name }))}
+              options={classFilterOptions}
               onChange={(next) => update((p) => {
                 p.delete('class_id')
                 next.forEach((v) => p.append('class_id', v))

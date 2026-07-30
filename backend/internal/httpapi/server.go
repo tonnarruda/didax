@@ -202,6 +202,10 @@ func (s *Server) health(w http.ResponseWriter, _ *http.Request) {
 }
 
 func (s *Server) searchBNCC(w http.ResponseWriter, r *http.Request) {
+	if s.bncc == nil {
+		writeJSON(w, http.StatusOK, map[string]any{"items": []map[string]string{}})
+		return
+	}
 	q := strings.TrimSpace(r.URL.Query().Get("q"))
 	subject := strings.TrimSpace(r.URL.Query().Get("subject"))
 	grade := strings.TrimSpace(r.URL.Query().Get("grade"))

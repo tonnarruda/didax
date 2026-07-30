@@ -909,9 +909,15 @@ func TestAttendanceRoutes(t *testing.T) {
 		t.Fatalf("POST turma = %d, corpo: %s", rec.Code, rec.Body)
 	}
 	id := decode(t, rec)["id"].(string)
+	rec = a.do(http.MethodPost, "/v1/classes/"+id+"/students", map[string]any{"name": "Aluno"})
+	if rec.Code != http.StatusCreated {
+		t.Fatalf("POST aluno = %d, corpo: %s", rec.Code, rec.Body)
+	}
+	students := decode(t, rec)["students"].([]any)
+	studentID := students[0].(map[string]any)["id"].(string)
 	rec = a.do(http.MethodPut, "/v1/classes/"+id+"/attendance", map[string]any{
 		"date":  "2026-05-20",
-		"marks": []map[string]any{{"student_id": "stu_1", "present": true}},
+		"marks": []map[string]any{{"student_id": studentID, "present": true}},
 	})
 	if rec.Code != http.StatusOK {
 		t.Fatalf("PUT frequência = %d, corpo: %s", rec.Code, rec.Body)

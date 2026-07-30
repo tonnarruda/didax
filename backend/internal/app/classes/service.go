@@ -3,6 +3,7 @@ package classes
 import (
 	"context"
 	"log/slog"
+	"strings"
 
 	"github.com/tonnarruda/didax/backend/internal/domain/attendance"
 	"github.com/tonnarruda/didax/backend/internal/domain/classroom"
@@ -40,6 +41,9 @@ type CreateInput struct {
 func (s *Service) Create(ctx context.Context, actor lessonplan.Actor, in CreateInput) (*classroom.Class, error) {
 	if err := actor.Validate(); err != nil {
 		return nil, err
+	}
+	if !lessonplan.CanCreate(actor) {
+		return nil, lessonplan.Forbidden("apenas professores podem criar turmas")
 	}
 	c, err := classroom.New(
 		s.ids.NewID("cls"),
@@ -85,6 +89,12 @@ type UpdateInput struct {
 
 // Update altera nome/série/disciplina.
 func (s *Service) Update(ctx context.Context, actor lessonplan.Actor, id string, in UpdateInput) (*classroom.Class, error) {
+	if err := actor.Validate(); err != nil {
+		return nil, err
+	}
+	if !lessonplan.CanCreate(actor) {
+		return nil, lessonplan.Forbidden("apenas professores podem alterar turmas")
+	}
 	c, err := s.load(ctx, actor, id)
 	if err != nil {
 		return nil, err
@@ -110,6 +120,12 @@ func (s *Service) Update(ctx context.Context, actor lessonplan.Actor, id string,
 
 // Delete remove a turma.
 func (s *Service) Delete(ctx context.Context, actor lessonplan.Actor, id string) error {
+	if err := actor.Validate(); err != nil {
+		return err
+	}
+	if !lessonplan.CanCreate(actor) {
+		return lessonplan.Forbidden("apenas professores podem remover turmas")
+	}
 	if _, err := s.load(ctx, actor, id); err != nil {
 		return err
 	}
@@ -124,6 +140,12 @@ type AddStudentInput struct {
 
 // AddStudent inclui um aluno na turma.
 func (s *Service) AddStudent(ctx context.Context, actor lessonplan.Actor, classID string, in AddStudentInput) (*classroom.Class, error) {
+	if err := actor.Validate(); err != nil {
+		return nil, err
+	}
+	if !lessonplan.CanCreate(actor) {
+		return nil, lessonplan.Forbidden("apenas professores podem adicionar alunos")
+	}
 	c, err := s.load(ctx, actor, classID)
 	if err != nil {
 		return nil, err
@@ -139,6 +161,12 @@ func (s *Service) AddStudent(ctx context.Context, actor lessonplan.Actor, classI
 
 // RemoveStudent remove um aluno.
 func (s *Service) RemoveStudent(ctx context.Context, actor lessonplan.Actor, classID, studentID string) (*classroom.Class, error) {
+	if err := actor.Validate(); err != nil {
+		return nil, err
+	}
+	if !lessonplan.CanCreate(actor) {
+		return nil, lessonplan.Forbidden("apenas professores podem remover alunos")
+	}
 	c, err := s.load(ctx, actor, classID)
 	if err != nil {
 		return nil, err
@@ -160,11 +188,25 @@ type AttendanceInput struct {
 
 // UpsertAttendance cria ou substitui a frequência da turma na data.
 func (s *Service) UpsertAttendance(ctx context.Context, actor lessonplan.Actor, classID string, in AttendanceInput) (*attendance.AttendanceSession, error) {
-	if _, err := s.load(ctx, actor, classID); err != nil {
+	if !lessonplan.CanCreate(actor) {
+		return nil, lessonplan.Forbidden("apenas professores podem registrar frequência")
+	}
+	c, err := s.load(ctx, actor, classID)
+	if err != nil {
 		return nil, err
 	}
 	if s.attendance == nil {
 		return nil, lessonplan.Internal("repositório de frequência indisponível", nil)
+	}
+	allowed := make(map[string]bool, len(c.Students))
+	for _, st := range c.Students {
+		allowed[st.ID] = true
+	}
+	for _, mark := range in.Marks {
+		if !allowed[strings.TrimSpace(mark.StudentID)] {
+			return nil, lessonplan.Invalid("aluno não pertence à turma",
+				lessonplan.FieldError{Field: "student_id", Reason: "not_in_class"})
+		}
 	}
 	session, err := attendance.New(
 		s.ids.NewID("att"), actor.TenantID, classID, actor.UserID,

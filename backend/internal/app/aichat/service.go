@@ -76,7 +76,7 @@ func (s *Service) DailyTip(ctx context.Context, actor lessonplan.Actor) (domainc
 		return domainchat.Tip{}, err
 	}
 	if s.calendar == nil {
-		return domainchat.Tip{Message: "Organize seu próximo plano de aula.", CTALabel: "Criar plano", CTAPath: "/lesson-plans/new"}, nil
+		return domainchat.Tip{Message: "Organize seu próximo plano de aula.", CTALabel: "Criar plano", CTAPath: "/planos/novo"}, nil
 	}
 	now := s.clock.Now()
 	events, err := s.calendar.List(ctx, actor, now, now.AddDate(0, 0, 7))
@@ -84,9 +84,9 @@ func (s *Service) DailyTip(ctx context.Context, actor lessonplan.Actor) (domainc
 		return domainchat.Tip{}, err
 	}
 	if len(events) == 0 {
-		return domainchat.Tip{Message: "Sua agenda dos próximos sete dias está livre.", CTALabel: "Ver calendário", CTAPath: "/calendar"}, nil
+		return domainchat.Tip{Message: "Sua agenda dos próximos sete dias está livre.", CTALabel: "Ver calendário", CTAPath: "/calendario"}, nil
 	}
-	return domainchat.Tip{Message: "Próximo compromisso: " + events[0].Title + ".", CTALabel: "Ver calendário", CTAPath: "/calendar"}, nil
+	return domainchat.Tip{Message: "Próximo compromisso: " + events[0].Title + ".", CTALabel: "Ver calendário", CTAPath: "/calendario"}, nil
 }
 
 func fakeReply(content string) string {

@@ -12,6 +12,9 @@ import (
 	"github.com/anthropics/anthropic-sdk-go/option"
 
 	"github.com/tonnarruda/didax/backend/internal/domain/lessonplan"
+	"github.com/tonnarruda/didax/backend/internal/domain/material"
+	"github.com/tonnarruda/didax/backend/internal/domain/question"
+	"github.com/tonnarruda/didax/backend/internal/ports"
 )
 
 // Claude implementa ports.PlanAI sobre a API da Anthropic.
@@ -112,11 +115,15 @@ func (c *Claude) Transform(ctx context.Context, in lessonplan.TransformInput) (l
 
 // call faz a requisição e devolve o input bruto da chamada de ferramenta.
 func (c *Claude) call(ctx context.Context, system, user string) (json.RawMessage, error) {
+	return c.callTool(ctx, system, user, toolName, "Emite o plano de aula estruturado. Use sempre esta ferramenta.", planInputSchema())
+}
+
+func (c *Claude) callTool(ctx context.Context, system, user, name, description string, schema anthropic.ToolInputSchemaParam) (json.RawMessage, error) {
 	tool := anthropic.ToolParam{
-		Name:        toolName,
-		Description: anthropic.String("Emite o plano de aula estruturado. Use sempre esta ferramenta."),
+		Name:        name,
+		Description: anthropic.String(description),
 		Strict:      anthropic.Bool(true),
-		InputSchema: planInputSchema(),
+		InputSchema: schema,
 	}
 
 	stream := c.client.Messages.NewStreaming(ctx, anthropic.MessageNewParams{
@@ -125,7 +132,7 @@ func (c *Claude) call(ctx context.Context, system, user string) (json.RawMessage
 		System:       []anthropic.TextBlockParam{{Text: system}},
 		Messages:     []anthropic.MessageParam{anthropic.NewUserMessage(anthropic.NewTextBlock(user))},
 		Tools:        []anthropic.ToolUnionParam{{OfTool: &tool}},
-		ToolChoice:   anthropic.ToolChoiceUnionParam{OfTool: &anthropic.ToolChoiceToolParam{Name: toolName}},
+		ToolChoice:   anthropic.ToolChoiceUnionParam{OfTool: &anthropic.ToolChoiceToolParam{Name: name}},
 		OutputConfig: anthropic.OutputConfigParam{Effort: c.effort},
 	})
 
@@ -153,11 +160,11 @@ func (c *Claude) call(ctx context.Context, system, user string) (json.RawMessage
 	}
 
 	for _, block := range msg.Content {
-		if tu, ok := block.AsAny().(anthropic.ToolUseBlock); ok && tu.Name == toolName {
+		if tu, ok := block.AsAny().(anthropic.ToolUseBlock); ok && tu.Name == name {
 			return json.RawMessage(tu.JSON.Input.Raw()), nil
 		}
 	}
-	return nil, lessonplan.AIInvalidOutput("o modelo não emitiu o plano estruturado", nil)
+	return nil, lessonplan.AIInvalidOutput("o modelo não emitiu a saída estruturada", nil)
 }
 
 // ------------------------------------------------------------------ esquema --
@@ -317,4 +324,177 @@ func trimAll(in []string) []string {
 		return nil
 	}
 	return out
+}
+
+// GenerateQuestions produz questões estruturadas a partir de um briefing.
+func (c *Claude) GenerateQuestions(ctx context.Context, in ports.QuestionGeneration) ([]question.Input, error) {
+	ctx, cancel := context.WithTimeout(ctx, c.timeout)
+	defer cancel()
+
+	user, err := json.Marshal(in)
+	if err != nil {
+		return nil, lessonplan.AIInvalidOutput("briefing de questões inválido", err)
+	}
+	payload, err := c.callTool(
+		ctx,
+		"Você cria questões pedagógicas em português brasileiro. Respeite exatamente a quantidade solicitada e emita somente pela ferramenta.",
+		string(user),
+		"emitir_questoes",
+		"Emite as questões estruturadas. Use sempre esta ferramenta.",
+		questionsInputSchema(),
+	)
+	if err != nil {
+		return nil, err
+	}
+	var out struct {
+		Items []struct {
+			Prompt     string              `json:"prompt"`
+			Type       question.Type       `json:"type"`
+			Choices    []string            `json:"choices"`
+			Answer     string              `json:"answer"`
+			Difficulty question.Difficulty `json:"difficulty"`
+			Subject    string              `json:"subject"`
+			Grade      string              `json:"grade"`
+			SkillCodes []string            `json:"skill_codes"`
+			Tags       []string            `json:"tags"`
+		} `json:"items"`
+	}
+	if err := json.Unmarshal(payload, &out); err != nil {
+		return nil, lessonplan.AIInvalidOutput("resposta de questões inválida", err)
+	}
+	items := make([]question.Input, 0, len(out.Items))
+	for _, item := range out.Items {
+		items = append(items, question.Input{
+			Prompt: strings.TrimSpace(item.Prompt), Type: item.Type, Choices: trimAll(item.Choices),
+			Answer: strings.TrimSpace(item.Answer), Difficulty: item.Difficulty,
+			Subject: strings.TrimSpace(item.Subject), Grade: strings.TrimSpace(item.Grade),
+			SkillCodes: trimAll(item.SkillCodes), Tags: trimAll(item.Tags),
+		})
+	}
+	return items, nil
+}
+
+// GenerateMaterials produz um material didático estruturado.
+func (c *Claude) GenerateMaterials(ctx context.Context, in ports.MaterialGeneration) (material.Input, error) {
+	ctx, cancel := context.WithTimeout(ctx, c.timeout)
+	defer cancel()
+
+	user, err := json.Marshal(in)
+	if err != nil {
+		return material.Input{}, lessonplan.AIInvalidOutput("briefing de material inválido", err)
+	}
+	payload, err := c.callTool(
+		ctx,
+		"Você cria materiais didáticos em português brasileiro. Emita somente pela ferramenta.",
+		string(user),
+		"emitir_material",
+		"Emite o material didático estruturado. Use sempre esta ferramenta.",
+		materialInputSchema(),
+	)
+	if err != nil {
+		return material.Input{}, err
+	}
+	var out struct {
+		Title   string        `json:"title"`
+		Type    material.Type `json:"type"`
+		Subject string        `json:"subject"`
+		Grade   string        `json:"grade"`
+		Outline []string      `json:"outline"`
+		Body    string        `json:"body"`
+	}
+	if err := json.Unmarshal(payload, &out); err != nil {
+		return material.Input{}, lessonplan.AIInvalidOutput("resposta de material inválida", err)
+	}
+	return material.Input{
+		Title: strings.TrimSpace(out.Title), Type: out.Type, Subject: strings.TrimSpace(out.Subject),
+		Grade: strings.TrimSpace(out.Grade), Outline: trimAll(out.Outline), Body: strings.TrimSpace(out.Body),
+	}, nil
+}
+
+// SuggestFeedback produz uma sugestão estruturada de feedback.
+func (c *Claude) SuggestFeedback(ctx context.Context, in ports.FeedbackInput) (string, error) {
+	ctx, cancel := context.WithTimeout(ctx, c.timeout)
+	defer cancel()
+
+	user, err := json.Marshal(in)
+	if err != nil {
+		return "", lessonplan.AIInvalidOutput("dados de feedback inválidos", err)
+	}
+	payload, err := c.callTool(
+		ctx,
+		"Você auxilia professores com feedback pedagógico construtivo em português brasileiro. Emita somente pela ferramenta.",
+		string(user),
+		"emitir_feedback",
+		"Emite a sugestão de feedback. Use sempre esta ferramenta.",
+		feedbackInputSchema(),
+	)
+	if err != nil {
+		return "", err
+	}
+	var out struct {
+		Feedback string `json:"feedback"`
+	}
+	if err := json.Unmarshal(payload, &out); err != nil {
+		return "", lessonplan.AIInvalidOutput("resposta de feedback inválida", err)
+	}
+	if out.Feedback = strings.TrimSpace(out.Feedback); out.Feedback == "" {
+		return "", lessonplan.AIInvalidOutput("feedback vazio", nil)
+	}
+	return out.Feedback, nil
+}
+
+func questionsInputSchema() anthropic.ToolInputSchemaParam {
+	stringList := map[string]any{"type": "array", "items": map[string]any{"type": "string"}}
+	return anthropic.ToolInputSchemaParam{
+		Properties: map[string]any{
+			"items": map[string]any{
+				"type": "array",
+				"items": map[string]any{
+					"type": "object",
+					"properties": map[string]any{
+						"prompt":      map[string]any{"type": "string"},
+						"type":        map[string]any{"type": "string", "enum": []string{"mcq", "open", "true_false"}},
+						"choices":     stringList,
+						"answer":      map[string]any{"type": "string"},
+						"difficulty":  map[string]any{"type": "string", "enum": []string{"easy", "medium", "hard"}},
+						"subject":     map[string]any{"type": "string"},
+						"grade":       map[string]any{"type": "string"},
+						"skill_codes": stringList,
+						"tags":        stringList,
+					},
+					"required": []string{
+						"prompt", "type", "choices", "answer", "difficulty", "subject", "grade", "skill_codes", "tags",
+					},
+					"additionalProperties": false,
+				},
+			},
+		},
+		Required:    []string{"items"},
+		ExtraFields: map[string]any{"additionalProperties": false},
+	}
+}
+
+func materialInputSchema() anthropic.ToolInputSchemaParam {
+	return anthropic.ToolInputSchemaParam{
+		Properties: map[string]any{
+			"title":   map[string]any{"type": "string"},
+			"type":    map[string]any{"type": "string", "enum": []string{"slides", "worksheet", "other"}},
+			"subject": map[string]any{"type": "string"},
+			"grade":   map[string]any{"type": "string"},
+			"outline": map[string]any{"type": "array", "items": map[string]any{"type": "string"}},
+			"body":    map[string]any{"type": "string"},
+		},
+		Required:    []string{"title", "type", "subject", "grade", "outline", "body"},
+		ExtraFields: map[string]any{"additionalProperties": false},
+	}
+}
+
+func feedbackInputSchema() anthropic.ToolInputSchemaParam {
+	return anthropic.ToolInputSchemaParam{
+		Properties: map[string]any{
+			"feedback": map[string]any{"type": "string"},
+		},
+		Required:    []string{"feedback"},
+		ExtraFields: map[string]any{"additionalProperties": false},
+	}
 }

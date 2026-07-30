@@ -41,6 +41,9 @@ func (s *Service) Create(ctx context.Context, actor lessonplan.Actor, in CreateI
 	if err := actor.Validate(); err != nil {
 		return nil, err
 	}
+	if !lessonplan.CanCreate(actor) {
+		return nil, lessonplan.Forbidden("apenas professores podem criar questões")
+	}
 	value, err := question.New(s.ids.NewID("qst"), actor.TenantID, actor.UserID, in, s.clock.Now())
 	if err != nil {
 		return nil, err
@@ -76,6 +79,12 @@ func (s *Service) List(ctx context.Context, actor lessonplan.Actor, filter ListF
 
 // Update altera uma questão do ator.
 func (s *Service) Update(ctx context.Context, actor lessonplan.Actor, id string, in UpdateInput) (*question.Question, error) {
+	if err := actor.Validate(); err != nil {
+		return nil, err
+	}
+	if !lessonplan.CanCreate(actor) {
+		return nil, lessonplan.Forbidden("apenas professores podem alterar questões")
+	}
 	value, err := s.Get(ctx, actor, id)
 	if err != nil {
 		return nil, err
@@ -91,6 +100,12 @@ func (s *Service) Update(ctx context.Context, actor lessonplan.Actor, id string,
 
 // Delete remove uma questão do ator.
 func (s *Service) Delete(ctx context.Context, actor lessonplan.Actor, id string) error {
+	if err := actor.Validate(); err != nil {
+		return err
+	}
+	if !lessonplan.CanCreate(actor) {
+		return lessonplan.Forbidden("apenas professores podem remover questões")
+	}
 	if _, err := s.Get(ctx, actor, id); err != nil {
 		return err
 	}
@@ -101,6 +116,9 @@ func (s *Service) Delete(ctx context.Context, actor lessonplan.Actor, id string)
 func (s *Service) Generate(ctx context.Context, actor lessonplan.Actor, in GenerateInput) ([]*question.Question, error) {
 	if err := actor.Validate(); err != nil {
 		return nil, err
+	}
+	if !lessonplan.CanCreate(actor) {
+		return nil, lessonplan.Forbidden("apenas professores podem gerar questões")
 	}
 	if strings.TrimSpace(in.Theme) == "" || strings.TrimSpace(in.Subject) == "" ||
 		strings.TrimSpace(in.Grade) == "" || in.Count < 1 || in.Count > 50 {
@@ -115,7 +133,7 @@ func (s *Service) Generate(ctx context.Context, actor lessonplan.Actor, in Gener
 	}
 	generated, err := s.ai.GenerateQuestions(ctx, in)
 	if err != nil {
-		return nil, lessonplan.AIUnavailable(err)
+		return nil, lessonplan.PreserveAIError(err)
 	}
 	if len(generated) != in.Count {
 		return nil, lessonplan.AIInvalidOutput("quantidade de questões divergente", nil)

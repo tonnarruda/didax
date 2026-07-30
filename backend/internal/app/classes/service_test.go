@@ -90,8 +90,13 @@ func TestUpsertAndListAttendance(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	class, err = svc.AddStudent(ctx, actor, class.ID, classes.AddStudentInput{Name: "Maria"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	stuID := class.Students[0].ID
 	session, err := svc.UpsertAttendance(ctx, actor, class.ID, classes.AttendanceInput{
-		Date: "2026-07-30", Marks: []attendance.Mark{{StudentID: "stu_1", Present: true}},
+		Date: "2026-07-30", Marks: []attendance.Mark{{StudentID: stuID, Present: true}},
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -102,5 +107,31 @@ func TestUpsertAndListAttendance(t *testing.T) {
 	items, err := svc.ListAttendance(ctx, actor, class.ID)
 	if err != nil || len(items) != 1 {
 		t.Fatalf("ListAttendance() = %+v, %v", items, err)
+	}
+}
+
+func TestUpsertAttendanceRejectsUnknownStudent(t *testing.T) {
+	svc, actor := newSvc(t)
+	ctx := context.Background()
+	class, err := svc.Create(ctx, actor, classes.CreateInput{Name: "9º A"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, err = svc.UpsertAttendance(ctx, actor, class.ID, classes.AttendanceInput{
+		Date: "2026-07-30", Marks: []attendance.Mark{{StudentID: "stu_fantasma", Present: true}},
+	})
+	if lessonplan.CodeOf(err) != lessonplan.CodeValidation {
+		t.Fatalf("esperava validation, veio %v", err)
+	}
+}
+
+func TestCoordinatorCannotCreateClass(t *testing.T) {
+	svc, _ := newSvc(t)
+	coord := lessonplan.Actor{
+		UserID: "usr_coord", Name: "Coord", Role: lessonplan.RoleCoordinator, TenantID: "sch_a",
+	}
+	_, err := svc.Create(context.Background(), coord, classes.CreateInput{Name: "X"})
+	if lessonplan.CodeOf(err) != lessonplan.CodeForbidden {
+		t.Fatalf("esperava forbidden, veio %v", err)
 	}
 }

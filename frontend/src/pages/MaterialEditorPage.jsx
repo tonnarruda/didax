@@ -31,9 +31,10 @@ export default function MaterialEditorPage() {
 
   useEffect(() => {
     if (!isNew || params.get('handoff') !== '1') return
-    const raw = sessionStorage.getItem('didax.material.handoff')
+    const key = 'didax.material.handoff'
+    const raw = sessionStorage.getItem(key)
     if (!raw) return
-    sessionStorage.removeItem('didax.material.handoff')
+    sessionStorage.removeItem(key)
     let seed
     try {
       seed = JSON.parse(raw)
@@ -54,7 +55,10 @@ export default function MaterialEditorPage() {
     setBusy(true)
     materials.fromHandoff(payload)
       .then((created) => navigate(`/materiais/${created.id}`, { replace: true }))
-      .catch((err) => setFeedback({ tone: 'error', text: err.userMessage || err.message }))
+      .catch((err) => {
+        sessionStorage.setItem(key, raw)
+        setFeedback({ tone: 'error', text: err.userMessage || err.message })
+      })
       .finally(() => setBusy(false))
   }, [isNew, navigate, params])
 

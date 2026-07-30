@@ -35,7 +35,9 @@ func TestNewEGradeRejeitamDadosInvalidos(t *testing.T) {
 	value, _ := correction.New("sub_1", "sch_a", "usr_ana", correction.Input{
 		AssessmentID: "asm_1", ClassID: "cls_1", StudentID: "stu_1", StudentName: "Ana",
 	}, time.Now())
-	if err := value.Grade(-1, "", time.Now()); lessonplan.CodeOf(err) != lessonplan.CodeValidation {
-		t.Fatalf("Grade() = %v", err)
+	for _, score := range []float64{-1, 10.1} {
+		if err := value.Grade(score, "", time.Now()); lessonplan.CodeOf(err) != lessonplan.CodeValidation {
+			t.Fatalf("Grade(%v) = %v", score, err)
+		}
 	}
 }
