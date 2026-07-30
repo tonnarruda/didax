@@ -59,12 +59,14 @@ type assessmentDoc struct {
 }
 
 type assessmentItemDoc struct {
-	QuestionID string        `bson:"question_id,omitempty"`
-	Prompt     string        `bson:"prompt"`
-	Type       question.Type `bson:"type"`
-	Choices    []string      `bson:"choices"`
-	Answer     string        `bson:"answer"`
-	Points     float64       `bson:"points"`
+	QuestionID string              `bson:"question_id,omitempty"`
+	Prompt     string              `bson:"prompt"`
+	Type       question.Type       `bson:"type"`
+	Choices    []string            `bson:"choices"`
+	Answer     string              `bson:"answer"`
+	Points     float64             `bson:"points"`
+	Difficulty question.Difficulty `bson:"difficulty,omitempty"`
+	SkillCodes []string            `bson:"skill_codes,omitempty"`
 }
 
 // InsertQuestion grava uma questão.
@@ -200,9 +202,12 @@ func (r *Repo) FindAssessmentByIdempotencyKey(ctx context.Context, tenantID, own
 	return fromAssessmentDoc(doc), nil
 }
 
-// ListAssessments lista avaliações com filtros.
+// ListAssessments lista avaliações com filtros (ownerID vazio = tenant inteiro).
 func (r *Repo) ListAssessments(ctx context.Context, tenantID, ownerID string, filter ports.AssessmentFilter) ([]*assessment.Assessment, error) {
-	query := bson.M{"tenant_id": tenantID, "owner_id": ownerID}
+	query := bson.M{"tenant_id": tenantID}
+	if ownerID != "" {
+		query["owner_id"] = ownerID
+	}
 	if filter.Subject != "" {
 		query["subject"] = caseInsensitive(filter.Subject)
 	}
@@ -267,6 +272,7 @@ func toAssessmentDoc(value *assessment.Assessment) assessmentDoc {
 		items = append(items, assessmentItemDoc{
 			QuestionID: item.QuestionID, Prompt: item.Prompt, Type: item.Type,
 			Choices: item.Choices, Answer: item.Answer, Points: item.Points,
+			Difficulty: item.Difficulty, SkillCodes: item.SkillCodes,
 		})
 	}
 	return assessmentDoc{
@@ -284,6 +290,7 @@ func fromAssessmentDoc(doc assessmentDoc) *assessment.Assessment {
 		items = append(items, assessment.AssessmentItem{
 			QuestionID: item.QuestionID, Prompt: item.Prompt, Type: item.Type,
 			Choices: item.Choices, Answer: item.Answer, Points: item.Points,
+			Difficulty: item.Difficulty, SkillCodes: item.SkillCodes,
 		})
 	}
 	return &assessment.Assessment{

@@ -20,6 +20,7 @@ import {
 } from '../api/lessonPlans.js'
 import { ErrorCode } from '../api/client.js'
 import { useAsync } from '../hooks/useAsync.js'
+import { useRole } from '../hooks/useRole.jsx'
 import { PanelError, PanelLoading } from '../components/PanelState.jsx'
 import {
   Banner,
@@ -89,6 +90,7 @@ export default function PlanEditorPage() {
   const { id } = useParams()
   const navigate = useNavigate()
   const [params, setParams] = useSearchParams()
+  const { readOnly: roleReadOnly, href } = useRole()
 
   const { data: loaded, error: loadError, loading, reload } = useAsync(
     (signal) => getPlan(id, signal),
@@ -266,7 +268,7 @@ export default function PlanEditorPage() {
           <section className="card" style={{ padding: 24 }}>
             <PanelError error={loadError} onRetry={reload} />
             <div style={{ textAlign: 'center' }}>
-              <Link to="/planos" className="panel-head__link">
+              <Link to={href('/planos')} className="panel-head__link">
                 Voltar para os planos
               </Link>
             </div>
@@ -277,7 +279,7 @@ export default function PlanEditorPage() {
     )
   }
 
-  const readOnly = loaded.status === 'archived' || loaded.status === 'trashed'
+  const readOnly = roleReadOnly || loaded.status === 'archived' || loaded.status === 'trashed'
   const bncc = [...(draft.content.competencies ?? []), ...(draft.content.skills ?? [])]
   const metaLine = [draft.info.subject, draft.info.grade, durationLabel(draft.info.duration_minutes)]
     .filter(Boolean)
@@ -418,19 +420,19 @@ export default function PlanEditorPage() {
                   },
                   {
                     label: 'Publicar',
-                    hidden: loaded.status !== 'draft',
+                    hidden: roleReadOnly || loaded.status !== 'draft',
                     onSelect: () => runLifecycle('Plano publicado.', () => publishPlan(id)),
                   },
                   {
                     label: 'Duplicar',
                     onSelect: async () => {
                       const copy = await duplicatePlan(id)
-                      navigate(`/planos/${copy.id}`)
+                      navigate(href(`/planos/${copy.id}`))
                     },
                   },
                   {
                     label: loaded.status === 'archived' ? 'Desarquivar' : 'Arquivar',
-                    hidden: loaded.status === 'trashed',
+                    hidden: roleReadOnly || loaded.status === 'trashed',
                     onSelect: () =>
                       runLifecycle(
                         loaded.status === 'archived' ? 'Plano desarquivado.' : 'Plano arquivado.',
@@ -441,10 +443,10 @@ export default function PlanEditorPage() {
                   {
                     label: 'Mover para a lixeira',
                     danger: true,
-                    hidden: loaded.status === 'trashed',
+                    hidden: roleReadOnly || loaded.status === 'trashed',
                     onSelect: async () => {
                       await trashPlan(id)
-                      navigate('/planos')
+                      navigate(href('/planos'))
                     },
                   },
                 ]}

@@ -6,11 +6,13 @@ import { IconAssessment, IconPlus, IconSearch, IconTrash } from '../components/i
 import { PanelEmpty, PanelError, PanelLoading } from '../components/PanelState.jsx'
 import { Banner, StatusBadge } from '../components/ui.jsx'
 import { useAsync } from '../hooks/useAsync.js'
+import { useRole } from '../hooks/useRole.jsx'
 import { classListLabel } from '../lib/format.js'
 import './ModulePages.css'
 
 export default function AssessmentsListPage() {
   const navigate = useNavigate()
+  const { readOnly, href } = useRole()
   const [filters, setFilters] = useState({ q: '', subject: '', grade: '', status: '' })
   const [feedback, setFeedback] = useState(null)
   const { data, error, loading, reload } = useAsync(
@@ -32,8 +34,17 @@ export default function AssessmentsListPage() {
   return (
     <div className="module-page">
       <header className="page-head">
-        <div><h1 className="page-head__title">Avaliações</h1><p className="page-head__subtitle">Crie, edite e publique avaliações.</p></div>
-        <button className="btn btn--primary" type="button" onClick={() => navigate('/avaliacoes/novo')}><IconPlus /> Nova avaliação</button>
+        <div>
+          <h1 className="page-head__title">Avaliações</h1>
+          <p className="page-head__subtitle">
+            {readOnly ? 'Consulte as avaliações da escola.' : 'Crie, edite e publique avaliações.'}
+          </p>
+        </div>
+        {!readOnly && (
+          <button className="btn btn--primary" type="button" onClick={() => navigate(href('/avaliacoes/novo'))}>
+            <IconPlus /> Nova avaliação
+          </button>
+        )}
       </header>
       <div className="module-toolbar">
         <div className="plans__search"><IconSearch className="plans__search-icon" /><input className="plans__search-input" type="search" placeholder="Buscar avaliações" value={filters.q} onChange={(e) => setFilters((value) => ({ ...value, q: e.target.value }))} /></div>
@@ -44,18 +55,28 @@ export default function AssessmentsListPage() {
       {feedback && <Banner tone={feedback.tone} onClose={() => setFeedback(null)}>{feedback.text}</Banner>}
       {loading && <section className="card module-card"><PanelLoading rows={5} /></section>}
       {!loading && error && <section className="card module-card"><PanelError error={error} onRetry={reload} /></section>}
-      {!loading && !error && items.length === 0 && <section className="card module-card"><PanelEmpty message="Nenhuma avaliação encontrada." actionLabel="Criar avaliação" onAction={() => navigate('/avaliacoes/novo')} /></section>}
+      {!loading && !error && items.length === 0 && (
+        <section className="card module-card">
+          <PanelEmpty
+            message="Nenhuma avaliação encontrada."
+            actionLabel={readOnly ? undefined : 'Criar avaliação'}
+            onAction={readOnly ? undefined : () => navigate(href('/avaliacoes/novo'))}
+          />
+        </section>
+      )}
       {!loading && !error && items.length > 0 && (
         <ul className="module-list">
           {items.map((item) => (
             <li className="module-list__item" key={item.id}>
               <IconAssessment />
               <div className="module-list__body">
-                <Link className="module-list__title" to={`/avaliacoes/${item.id}`}>{item.title}</Link>
+                <Link className="module-list__title" to={href(`/avaliacoes/${item.id}`)}>{item.title}</Link>
                 <p className="module-list__meta">{[item.subject, item.grade, classListLabel(item.class_ids)].filter(Boolean).join(' • ')} • {item.items.length} {item.items.length === 1 ? 'questão' : 'questões'}</p>
               </div>
               <StatusBadge status={item.status} />
-              <button className="module-icon-button" type="button" aria-label={`Excluir ${item.title}`} onClick={() => remove(item)}><IconTrash /></button>
+              {!readOnly && (
+                <button className="module-icon-button" type="button" aria-label="Excluir avaliação" onClick={() => remove(item)}><IconTrash /></button>
+              )}
             </li>
           ))}
         </ul>

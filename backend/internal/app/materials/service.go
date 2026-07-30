@@ -71,7 +71,7 @@ func (s *Service) create(ctx context.Context, actor lessonplan.Actor, in materia
 	return value, nil
 }
 
-// Get busca um material do ator.
+// Get busca um material visível ao ator.
 func (s *Service) Get(ctx context.Context, actor lessonplan.Actor, id string) (*material.Material, error) {
 	if err := actor.Validate(); err != nil {
 		return nil, err
@@ -80,18 +80,18 @@ func (s *Service) Get(ctx context.Context, actor lessonplan.Actor, id string) (*
 	if err != nil {
 		return nil, err
 	}
-	if value.OwnerID != actor.UserID {
+	if value.OwnerID != actor.UserID && !lessonplan.CanViewTenant(actor) {
 		return nil, lessonplan.NotFound("material não encontrado")
 	}
 	return value, nil
 }
 
-// List lista materiais do ator.
+// List lista materiais visíveis ao ator.
 func (s *Service) List(ctx context.Context, actor lessonplan.Actor, filter ListFilter) ([]*material.Material, error) {
 	if err := actor.Validate(); err != nil {
 		return nil, err
 	}
-	return s.repo.ListMaterials(ctx, actor.TenantID, actor.UserID, filter)
+	return s.repo.ListMaterials(ctx, actor.TenantID, lessonplan.ReadOwnerFilter(actor), filter)
 }
 
 // Update altera um material.

@@ -176,14 +176,42 @@ func (f *Fake) GenerateQuestions(ctx context.Context, in ports.QuestionGeneratio
 	if err := f.wait(ctx); err != nil {
 		return nil, err
 	}
-	out := make([]question.Input, 0, in.Count)
-	for i := 1; i <= in.Count; i++ {
-		out = append(out, question.Input{
-			Prompt: fmt.Sprintf("Questão %d sobre %s.", i, in.Theme),
-			Type:   question.TypeOpen, Difficulty: question.DifficultyMedium,
+	difficulty := in.Difficulty
+	if difficulty == "" {
+		difficulty = question.DifficultyMedium
+	}
+	plan := make([]question.Type, 0, in.Count)
+	if len(in.Types) == 0 {
+		for i := 0; i < in.Count; i++ {
+			plan = append(plan, question.TypeOpen)
+		}
+	} else {
+		for _, item := range in.Types {
+			for i := 0; i < item.Count; i++ {
+				plan = append(plan, item.Type)
+			}
+		}
+	}
+	out := make([]question.Input, 0, len(plan))
+	for i, kind := range plan {
+		item := question.Input{
+			Prompt: fmt.Sprintf("Questão %d sobre %s.", i+1, in.Theme),
+			Type:   kind, Difficulty: difficulty,
 			Subject: in.Subject, Grade: in.Grade,
 			SkillCodes: append([]string(nil), in.SkillCodes...), Tags: []string{in.Theme},
-		})
+		}
+		switch kind {
+		case question.TypeMCQ:
+			item.Choices = []string{"A", "B", "C", "D"}
+			item.Answer = "A"
+			item.Prompt = fmt.Sprintf("Marque a alternativa correta sobre %s (%d).", in.Theme, i+1)
+		case question.TypeTrueFalse:
+			item.Answer = "true"
+			item.Prompt = fmt.Sprintf("Verdadeiro ou falso sobre %s (%d).", in.Theme, i+1)
+		default:
+			item.Answer = "Resposta modelo"
+		}
+		out = append(out, item)
 	}
 	return out, nil
 }

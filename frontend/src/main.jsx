@@ -4,6 +4,7 @@ import { createBrowserRouter, Navigate, RouterProvider } from 'react-router-dom'
 
 import AppShell from './AppShell.jsx'
 import HomePage from './pages/HomePage.jsx'
+import HomeCoordinatorPage from './pages/HomeCoordinatorPage.jsx'
 import PlansListPage from './pages/PlansListPage.jsx'
 import WizardModal from './components/WizardModal.jsx'
 import PlanEditorPage from './pages/PlanEditorPage.jsx'
@@ -24,35 +25,57 @@ import AIChatPage from './pages/AIChatPage.jsx'
 import './styles/tokens.css'
 import './styles/global.css'
 
-// A rota do editor carrega o ID na URL de propósito: o professor precisa poder
-// recarregar a página, voltar no histórico e compartilhar o link do plano.
+const professorRoutes = [
+  { index: true, element: <HomePage /> },
+  {
+    path: 'planos',
+    element: <PlansListPage />,
+    children: [{ path: 'novo', element: <WizardModal /> }],
+  },
+  { path: 'planos/:id', element: <PlanEditorPage /> },
+  { path: 'turmas', element: <ClassesListPage /> },
+  { path: 'turmas/:id', element: <ClassDetailPage /> },
+  { path: 'ia-didax', element: <AIChatPage /> },
+  { path: 'avaliacoes', element: <AssessmentsListPage /> },
+  { path: 'avaliacoes/:id', element: <AssessmentEditorPage /> },
+  { path: 'banco-de-questoes', element: <QuestionsListPage /> },
+  { path: 'materiais', element: <MaterialsListPage /> },
+  { path: 'materiais/:id', element: <MaterialEditorPage /> },
+  { path: 'correcoes', element: <CorrectionsPage /> },
+  { path: 'relatorios', element: <ReportsPage /> },
+  { path: 'biblioteca', element: <LibraryPage /> },
+  { path: 'calendario', element: <CalendarPage /> },
+  { path: 'configuracoes', element: <SettingsPage /> },
+]
+
+const coordinatorRoutes = [
+  { index: true, element: <HomeCoordinatorPage /> },
+  { path: 'planos', element: <PlansListPage /> },
+  { path: 'planos/:id', element: <PlanEditorPage /> },
+  { path: 'turmas', element: <ClassesListPage /> },
+  { path: 'turmas/:id', element: <ClassDetailPage /> },
+  { path: 'avaliacoes', element: <AssessmentsListPage /> },
+  { path: 'avaliacoes/:id', element: <AssessmentEditorPage /> },
+  { path: 'materiais', element: <MaterialsListPage /> },
+  { path: 'materiais/:id', element: <MaterialEditorPage /> },
+  { path: 'correcoes', element: <CorrectionsPage /> },
+  { path: 'relatorios', element: <ReportsPage /> },
+  { path: 'biblioteca', element: <LibraryPage /> },
+  { path: 'calendario', element: <CalendarPage /> },
+  { path: 'configuracoes', element: <SettingsPage /> },
+  { path: '*', element: <Navigate to="/coordenador" replace /> },
+]
+
 const router = createBrowserRouter([
   {
     path: '/',
     element: <AppShell />,
     children: [
-      { index: true, element: <HomePage /> },
+      ...professorRoutes,
       {
-        path: 'planos',
-        element: <PlansListPage />,
-        // O wizard é filho da lista: o modal abre sobre ela, e a URL continua
-        // compartilhável.
-        children: [{ path: 'novo', element: <WizardModal /> }],
+        path: 'coordenador',
+        children: coordinatorRoutes,
       },
-      { path: 'planos/:id', element: <PlanEditorPage /> },
-      { path: 'turmas', element: <ClassesListPage /> },
-      { path: 'turmas/:id', element: <ClassDetailPage /> },
-      { path: 'ia-didax', element: <AIChatPage /> },
-      { path: 'avaliacoes', element: <AssessmentsListPage /> },
-      { path: 'avaliacoes/:id', element: <AssessmentEditorPage /> },
-      { path: 'banco-de-questoes', element: <QuestionsListPage /> },
-      { path: 'materiais', element: <MaterialsListPage /> },
-      { path: 'materiais/:id', element: <MaterialEditorPage /> },
-      { path: 'correcoes', element: <CorrectionsPage /> },
-      { path: 'relatorios', element: <ReportsPage /> },
-      { path: 'biblioteca', element: <LibraryPage /> },
-      { path: 'calendario', element: <CalendarPage /> },
-      { path: 'configuracoes', element: <SettingsPage /> },
       { path: '*', element: <Navigate to="/" replace /> },
     ],
   },

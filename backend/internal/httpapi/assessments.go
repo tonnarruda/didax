@@ -10,12 +10,14 @@ import (
 )
 
 type assessmentItemRequest struct {
-	QuestionID string        `json:"question_id"`
-	Prompt     string        `json:"prompt"`
-	Type       question.Type `json:"type"`
-	Choices    []string      `json:"choices"`
-	Answer     string        `json:"answer"`
-	Points     float64       `json:"points"`
+	QuestionID string              `json:"question_id"`
+	Prompt     string              `json:"prompt"`
+	Type       question.Type       `json:"type"`
+	Choices    []string            `json:"choices"`
+	Answer     string              `json:"answer"`
+	Points     float64             `json:"points"`
+	Difficulty question.Difficulty `json:"difficulty"`
+	SkillCodes []string            `json:"skill_codes"`
 }
 
 type assessmentRequest struct {
@@ -38,13 +40,18 @@ type assessmentPatchRequest struct {
 }
 
 type generateAssessmentRequest struct {
-	Theme      string   `json:"theme"`
-	Subject    string   `json:"subject"`
-	Grade      string   `json:"grade"`
-	Count      int      `json:"count"`
-	SkillCodes []string `json:"skill_codes"`
-	ClassIDs   []string `json:"class_ids"`
-	Rubric     string   `json:"rubric"`
+	Theme      string              `json:"theme"`
+	Subject    string              `json:"subject"`
+	Grade      string              `json:"grade"`
+	Count      int                 `json:"count"`
+	SkillCodes []string            `json:"skill_codes"`
+	ClassIDs   []string            `json:"class_ids"`
+	Rubric     string              `json:"rubric"`
+	Difficulty question.Difficulty `json:"difficulty"`
+	Types      []struct {
+		Type  question.Type `json:"type"`
+		Count int           `json:"count"`
+	} `json:"types"`
 }
 
 type handoffAssessmentRequest struct {
@@ -59,12 +66,14 @@ type handoffAssessmentRequest struct {
 }
 
 type assessmentItemResponse struct {
-	QuestionID string        `json:"question_id,omitempty"`
-	Prompt     string        `json:"prompt"`
-	Type       question.Type `json:"type"`
-	Choices    []string      `json:"choices"`
-	Answer     string        `json:"answer"`
-	Points     float64       `json:"points"`
+	QuestionID string              `json:"question_id,omitempty"`
+	Prompt     string              `json:"prompt"`
+	Type       question.Type       `json:"type"`
+	Choices    []string            `json:"choices"`
+	Answer     string              `json:"answer"`
+	Points     float64             `json:"points"`
+	Difficulty question.Difficulty `json:"difficulty,omitempty"`
+	SkillCodes []string            `json:"skill_codes"`
 }
 
 type assessmentResponse struct {
@@ -88,6 +97,7 @@ func toAssessmentItems(values []assessmentItemRequest) []assessment.AssessmentIt
 		out = append(out, assessment.AssessmentItem{
 			QuestionID: value.QuestionID, Prompt: value.Prompt, Type: value.Type,
 			Choices: value.Choices, Answer: value.Answer, Points: value.Points,
+			Difficulty: value.Difficulty, SkillCodes: value.SkillCodes,
 		})
 	}
 	return out
@@ -99,6 +109,7 @@ func newAssessmentResponse(value *assessment.Assessment) assessmentResponse {
 		items = append(items, assessmentItemResponse{
 			QuestionID: item.QuestionID, Prompt: item.Prompt, Type: item.Type,
 			Choices: emptyStrings(item.Choices), Answer: item.Answer, Points: item.Points,
+			Difficulty: item.Difficulty, SkillCodes: emptyStrings(item.SkillCodes),
 		})
 	}
 	return assessmentResponse{
@@ -214,6 +225,7 @@ func (s *Server) generateAssessment(w http.ResponseWriter, r *http.Request) {
 	value, err := s.assessments.Generate(r.Context(), actorFrom(r.Context()), assessments.GenerateInput{
 		Theme: req.Theme, Subject: req.Subject, Grade: req.Grade, Count: req.Count,
 		SkillCodes: req.SkillCodes, ClassIDs: req.ClassIDs, Rubric: req.Rubric,
+		Difficulty: req.Difficulty, Types: mapQuestionTypes(req.Types),
 	})
 	if err != nil {
 		s.writeError(w, r, err)

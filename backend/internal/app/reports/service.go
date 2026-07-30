@@ -49,16 +49,17 @@ func (s *Service) Summary(ctx context.Context, actor lessonplan.Actor, classID s
 	if err := actor.Validate(); err != nil {
 		return nil, err
 	}
+	owner := lessonplan.ReadOwnerFilter(actor)
 	if s.classes != nil {
-		if _, err := s.classes.ListClasses(ctx, actor.TenantID, actor.UserID); err != nil {
+		if _, err := s.classes.ListClasses(ctx, actor.TenantID, owner); err != nil {
 			return nil, err
 		}
 	}
-	submissions, err := s.corrections.ListSubmissions(ctx, actor.TenantID, actor.UserID, ports.CorrectionFilter{ClassID: classID, Status: correction.StatusGraded})
+	submissions, err := s.corrections.ListSubmissions(ctx, actor.TenantID, owner, ports.CorrectionFilter{ClassID: classID, Status: correction.StatusGraded})
 	if err != nil {
 		return nil, err
 	}
-	assessments, err := s.assessments.ListAssessments(ctx, actor.TenantID, actor.UserID, ports.AssessmentFilter{})
+	assessments, err := s.assessments.ListAssessments(ctx, actor.TenantID, owner, ports.AssessmentFilter{})
 	if err != nil {
 		return nil, err
 	}

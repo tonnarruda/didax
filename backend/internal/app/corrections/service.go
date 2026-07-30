@@ -42,7 +42,7 @@ func (s *Service) Create(ctx context.Context, actor lessonplan.Actor, in correct
 	return value, nil
 }
 
-// Get busca uma submissão do ator.
+// Get busca uma submissão visível ao ator.
 func (s *Service) Get(ctx context.Context, actor lessonplan.Actor, id string) (*correction.Submission, error) {
 	if err := actor.Validate(); err != nil {
 		return nil, err
@@ -51,18 +51,18 @@ func (s *Service) Get(ctx context.Context, actor lessonplan.Actor, id string) (*
 	if err != nil {
 		return nil, err
 	}
-	if value.OwnerID != actor.UserID {
+	if value.OwnerID != actor.UserID && !lessonplan.CanViewTenant(actor) {
 		return nil, lessonplan.NotFound("submissão não encontrada")
 	}
 	return value, nil
 }
 
-// List lista submissões do ator.
+// List lista submissões visíveis ao ator.
 func (s *Service) List(ctx context.Context, actor lessonplan.Actor, filter ListFilter) ([]*correction.Submission, error) {
 	if err := actor.Validate(); err != nil {
 		return nil, err
 	}
-	return s.repo.ListSubmissions(ctx, actor.TenantID, actor.UserID, filter)
+	return s.repo.ListSubmissions(ctx, actor.TenantID, lessonplan.ReadOwnerFilter(actor), filter)
 }
 
 // Grade corrige uma submissão.

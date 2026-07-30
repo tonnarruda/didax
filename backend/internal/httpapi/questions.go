@@ -6,6 +6,7 @@ import (
 	"github.com/tonnarruda/didax/backend/internal/app/questions"
 	"github.com/tonnarruda/didax/backend/internal/domain/lessonplan"
 	"github.com/tonnarruda/didax/backend/internal/domain/question"
+	"github.com/tonnarruda/didax/backend/internal/ports"
 )
 
 type questionRequest struct {
@@ -33,11 +34,16 @@ type questionPatchRequest struct {
 }
 
 type generateQuestionsRequest struct {
-	Theme      string   `json:"theme"`
-	Subject    string   `json:"subject"`
-	Grade      string   `json:"grade"`
-	Count      int      `json:"count"`
-	SkillCodes []string `json:"skill_codes"`
+	Theme      string              `json:"theme"`
+	Subject    string              `json:"subject"`
+	Grade      string              `json:"grade"`
+	Count      int                 `json:"count"`
+	SkillCodes []string            `json:"skill_codes"`
+	Difficulty question.Difficulty `json:"difficulty"`
+	Types      []struct {
+		Type  question.Type `json:"type"`
+		Count int           `json:"count"`
+	} `json:"types"`
 }
 
 type questionResponse struct {
@@ -165,6 +171,8 @@ func (s *Server) generateQuestions(w http.ResponseWriter, r *http.Request) {
 	}
 	values, err := s.questions.Generate(r.Context(), actorFrom(r.Context()), questions.GenerateInput{
 		Theme: req.Theme, Subject: req.Subject, Grade: req.Grade, Count: req.Count, SkillCodes: req.SkillCodes,
+		Difficulty: req.Difficulty,
+		Types:      mapQuestionTypes(req.Types),
 	})
 	if err != nil {
 		s.writeError(w, r, err)
@@ -182,4 +190,18 @@ func emptyStrings(values []string) []string {
 		return []string{}
 	}
 	return values
+}
+
+func mapQuestionTypes(values []struct {
+	Type  question.Type `json:"type"`
+	Count int           `json:"count"`
+}) []ports.QuestionTypeCount {
+	if len(values) == 0 {
+		return nil
+	}
+	out := make([]ports.QuestionTypeCount, 0, len(values))
+	for _, item := range values {
+		out = append(out, ports.QuestionTypeCount{Type: item.Type, Count: item.Count})
+	}
+	return out
 }

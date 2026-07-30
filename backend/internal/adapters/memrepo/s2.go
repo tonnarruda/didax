@@ -140,13 +140,16 @@ func (r *Repo) FindAssessmentByIdempotencyKey(_ context.Context, tenantID, owner
 	return nil, lessonplan.NotFound("avaliação não encontrada")
 }
 
-// ListAssessments lista avaliações com filtros.
+// ListAssessments lista avaliações com filtros (ownerID vazio = tenant inteiro).
 func (r *Repo) ListAssessments(_ context.Context, tenantID, ownerID string, filter ports.AssessmentFilter) ([]*assessment.Assessment, error) {
 	r.mu.RLock()
 	defer r.mu.RUnlock()
 	out := make([]*assessment.Assessment, 0)
 	for _, value := range r.assessments {
-		if value.TenantID != tenantID || value.OwnerID != ownerID {
+		if value.TenantID != tenantID {
+			continue
+		}
+		if ownerID != "" && value.OwnerID != ownerID {
 			continue
 		}
 		if filter.Subject != "" && !strings.EqualFold(value.Subject, filter.Subject) {

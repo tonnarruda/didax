@@ -15,13 +15,12 @@ import {
   unarchivePlan,
 } from '../api/lessonPlans.js'
 import { useAsync } from '../hooks/useAsync.js'
+import { useRole } from '../hooks/useRole.jsx'
 import { PanelEmpty, PanelError, PanelLoading } from '../components/PanelState.jsx'
 import { Banner, FilterSelect, Menu, Modal, Spinner, StatusBadge, Chip } from '../components/ui.jsx'
-import TucoPanel, { TucoTip } from '../components/TucoPanel.jsx'
 import {
   IconCalendarEvent,
   IconClock,
-  IconFilter,
   IconReports,
   IconSearch,
   IconSparkles,
@@ -74,6 +73,7 @@ const PAGE_SIZE = 6
 
 export default function PlansListPage() {
   const navigate = useNavigate()
+  const { readOnly, href } = useRole()
   const [params, setParams] = useSearchParams()
   const [feedback, setFeedback] = useState(null)
   const [busyId, setBusyId] = useState(null)
@@ -162,18 +162,21 @@ export default function PlansListPage() {
   const menuFor = (plan) => {
     const trashed = plan.status === 'trashed'
     const archived = plan.status === 'archived'
-    return [
+    const items = [
       {
         label: 'Abrir',
-        onSelect: () => navigate(`/planos/${plan.id}`),
+        onSelect: () => navigate(href(`/planos/${plan.id}`)),
         disabled: trashed,
       },
       {
         label: 'Publicar',
-        hidden: plan.status !== 'draft',
+        hidden: readOnly || plan.status !== 'draft',
         onSelect: () => run(plan, 'Plano publicado', () => publishPlan(plan.id)),
       },
-      { label: 'Duplicar', onSelect: () => run(plan, 'Plano duplicado', () => duplicatePlan(plan.id)), disabled: trashed },
+      { label: 'Duplicar', onSelect: () => run(plan, 'Plano duplicado', async () => {
+        const copy = await duplicatePlan(plan.id)
+        navigate(href(`/planos/${copy.id}`))
+      }), disabled: trashed },
       {
         label: 'Exportar Markdown',
         onSelect: () => run(plan, 'Plano exportado', () => exportPlan(plan.id, 'markdown')),
@@ -186,7 +189,7 @@ export default function PlansListPage() {
       },
       {
         label: archived ? 'Desarquivar' : 'Arquivar',
-        hidden: trashed,
+        hidden: readOnly || trashed,
         onSelect: () =>
           run(
             plan,
@@ -196,6 +199,7 @@ export default function PlansListPage() {
       },
       {
         label: trashed ? 'Restaurar da lixeira' : 'Mover para a lixeira',
+        hidden: readOnly,
         danger: !trashed,
         onSelect: () =>
           run(
@@ -205,14 +209,13 @@ export default function PlansListPage() {
           ),
       },
       {
-        // FR-37 — só aparece na lixeira: o backend exige os dois passos, e
-        // oferecer aqui um botão que sempre falharia seria ruído.
         label: 'Excluir definitivamente',
-        hidden: !trashed,
+        hidden: readOnly || !trashed,
         danger: true,
         onSelect: () => setConfirm({ kind: 'plan', plan }),
       },
     ]
+    return items
   }
 
   const toggleFavorite = (plan) =>
@@ -229,7 +232,9 @@ export default function PlansListPage() {
           <div>
             <h1 className="page-head__title">Planos de Aula</h1>
             <p className="page-head__subtitle">
-              Gerencie, consulte e organize seus planos de aula.
+              {readOnly
+                ? 'Consulte os planos de aula da escola.'
+                : 'Gerencie, consulte e organize seus planos de aula.'}
             </p>
           </div>
         </header>
@@ -380,8 +385,8 @@ export default function PlansListPage() {
                     ? 'A lixeira está vazia.'
                     : 'Ainda não existem planos de aula.'
               }
-              actionLabel={tab === 'lixeira' ? undefined : 'Criar primeiro plano'}
-              onAction={tab === 'lixeira' ? undefined : () => navigate('/planos/novo')}
+              actionLabel={tab === 'lixeira' || readOnly ? undefined : 'Criar primeiro plano'}
+              onAction={tab === 'lixeira' || readOnly ? undefined : () => navigate(href('/planos/novo'))}
             />
           )}
 
@@ -402,7 +407,7 @@ export default function PlansListPage() {
                   <button
                     type="button"
                     className="plan-card__open"
-                    onClick={() => navigate(`/planos/${plan.id}`)}
+                    onClick={() => navigate(href(`/planos/${plan.id}`))}
                     disabled={plan.status === 'trashed'}
                   >
                     <PlanIcon subject={plan.info.subject} />
@@ -508,11 +513,6 @@ export default function PlansListPage() {
 
       {/* ------------------------------------------------------- trilha --- */}
       <aside className="page__rail">
-        <TucoPanel onChat={() => navigate('/ia-didax')}>
-          <p>Olá, Prof. Ana! 👋</p>
-          <p>Precisa de ajuda com seus planos de aula?</p>
-        </TucoPanel>
-
         <Insights plans={items} total={data?.total} />
       </aside>
 
@@ -542,8 +542,6 @@ export default function PlansListPage() {
  * Insights rápidos.
  *
  * Derivados da própria listagem — não há endpoint de analytics para este módulo.
- * O card "Tempo economizado com IA" do mockup depende de uma métrica que o
- * backend não coleta, então marcamos como indisponível em vez de inventar número.
  */
 function Insights({ plans, total }) {
   const now = new Date()
@@ -604,17 +602,6 @@ function Insights({ plans, total }) {
           </ol>
         </div>
       )}
-
-      <div className="insight insight--muted">
-        <span className="insight__label">Tempo economizado com IA</span>
-        <div className="insight__row">
-          <span className="insight__value">Indisponível</span>
-          <IconFilter className="insight__trend" style={{ color: '#c3c6d4' }} />
-        </div>
-        <span className="insight__foot">
-          Depende de métrica que o backend ainda não coleta.
-        </span>
-      </div>
     </section>
   )
 }

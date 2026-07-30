@@ -1,0 +1,174 @@
+.qcard-list {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.qcard {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding: 18px 20px;
+  border: 1px solid var(--border-input, #e2e8f0);
+  border-radius: 16px;
+  background: var(--surface, #fff);
+  box-shadow: 0 1px 2px rgb(15 23 42 / 4%);
+}
+
+.qcard__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.qcard__meta {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.qcard__diff {
+  display: inline-flex;
+  align-items: center;
+  min-height: 26px;
+  padding: 0 10px;
+  border-radius: 8px;
+  font-size: 0.82rem;
+  font-weight: 600;
+  background: #fef3c7;
+  color: #92400e;
+}
+
+.qcard__diff--easy {
+  background: #dcfce7;
+  color: #166534;
+}
+
+.qcard__diff--hard {
+  background: #fee2e2;
+  color: #991b1b;
+}
+
+.qcard__index {
+  font-size: 0.82rem;
+  color: var(--text-muted, #64748b);
+}
+
+.qcard__actions {
+  display: flex;
+  gap: 4px;
+}
+
+.qcard__prompt {
+  margin: 0;
+  font-size: 1rem;
+  line-height: 1.55;
+  color: var(--text, #0f172a);
+  white-space: pre-wrap;
+}
+
+.qcard__choices {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.qcard__choice {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 2px 0;
+  color: var(--text, #0f172a);
+}
+
+.qcard__radio {
+  flex: 0 0 auto;
+  width: 18px;
+  height: 18px;
+  margin-top: 2px;
+  border: 1.5px solid #94a3b8;
+  border-radius: 999px;
+  background: #fff;
+}
+
+.qcard__choice.is-correct .qcard__radio {
+  border-color: #16a34a;
+  box-shadow: inset 0 0 0 4px #16a34a;
+}
+
+.qcard__choice-label {
+  font-weight: 600;
+  min-width: 1.4rem;
+}
+
+.qcard__choice-text {
+  flex: 1;
+  line-height: 1.45;
+}
+
+.qcard__check {
+  color: #16a34a;
+  font-weight: 700;
+  line-height: 1.2;
+}
+
+.qcard__gabarito {
+  border: 1px solid var(--border-input, #e2e8f0);
+  border-radius: 12px;
+  overflow: hidden;
+}
+
+.qcard__gabarito-toggle {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 12px 14px;
+  border: 0;
+  background: transparent;
+  font: inherit;
+  font-weight: 600;
+  color: var(--text, #0f172a);
+  cursor: pointer;
+}
+
+.qcard__chevron {
+  width: 18px;
+  height: 18px;
+  transition: transform 0.15s ease;
+}
+
+.qcard__chevron.is-open {
+  transform: rotate(180deg);
+}
+
+.qcard__gabarito-body {
+  padding: 0 14px 14px;
+  color: var(--text-muted, #475569);
+  line-height: 1.5;
+  white-space: pre-wrap;
+}
+
+.qcard__skills {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.qcard__skill {
+  display: inline-flex;
+  align-items: center;
+  min-height: 26px;
+  padding: 0 10px;
+  border-radius: 8px;
+  background: #e0f2fe;
+  color: #075985;
+  font-size: 0.82rem;
+  font-weight: 600;
+}

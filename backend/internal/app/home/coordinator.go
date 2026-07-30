@@ -1,0 +1,112 @@
+package home
+
+import (
+	"context"
+
+	"github.com/tonnarruda/didax/backend/internal/app/reports"
+	"github.com/tonnarruda/didax/backend/internal/domain/lessonplan"
+	"github.com/tonnarruda/didax/backend/internal/ports"
+)
+
+// CoordinatorStats contém contagens da escola.
+type CoordinatorStats struct {
+	Plans        int `json:"plans"`
+	Assessments  int `json:"assessments"`
+	Classes      int `json:"classes"`
+	Materials    int `json:"materials"`
+	Professors   int `json:"professors_active"`
+}
+
+// CoordinatorPlanCard resume um plano recente da escola.
+type CoordinatorPlanCard struct {
+	ID        string `json:"id"`
+	Title     string `json:"title"`
+	Subject   string `json:"subject"`
+	Grade     string `json:"grade"`
+	OwnerID   string `json:"owner_id"`
+	UpdatedAt string `json:"updated_at"`
+}
+
+// CoordinatorAssessmentCard resume uma avaliação recente da escola.
+type CoordinatorAssessmentCard struct {
+	ID        string `json:"id"`
+	Title     string `json:"title"`
+	Subject   string `json:"subject"`
+	Grade     string `json:"grade"`
+	OwnerID   string `json:"owner_id"`
+	UpdatedAt string `json:"updated_at"`
+}
+
+// CoordinatorResult é o payload de GET /v1/coordenador/home.
+type CoordinatorResult struct {
+	Stats              CoordinatorStats             `json:"stats"`
+	RecentPlans        []CoordinatorPlanCard        `json:"recent_plans"`
+	RecentAssessments  []CoordinatorAssessmentCard  `json:"recent_assessments"`
+	Analytics          *reports.SummaryResult       `json:"analytics"`
+}
+
+// GetCoordinatorHome agrega indicadores e recentes da escola.
+func (s *Service) GetCoordinatorHome(ctx context.Context, actor lessonplan.Actor) (*CoordinatorResult, error) {
+	if err := actor.Validate(); err != nil {
+		return nil, err
+	}
+	if !lessonplan.CanViewTenant(actor) {
+		return nil, lessonplan.Forbidden("apenas coordenadores podem acessar esta visão")
+	}
+
+	owner := lessonplan.ReadOwnerFilter(actor)
+	page, err := s.plans.List(ctx, actor, lessonplan.Query{Limit: 50})
+	if err != nil {
+		return nil, err
+	}
+	assessments, err := s.assessments.ListAssessments(ctx, actor.TenantID, owner, ports.AssessmentFilter{})
+	if err != nil {
+		return nil, err
+	}
+	materials, err := s.materials.ListMaterials(ctx, actor.TenantID, owner, ports.MaterialFilter{})
+	if err != nil {
+		return nil, err
+	}
+	var classesCount int
+	if s.classes != nil {
+		classes, err := s.classes.ListClasses(ctx, actor.TenantID, owner)
+		if err != nil {
+			return nil, err
+		}
+		classesCount = len(classes)
+	}
+	analytics, err := s.reports.Summary(ctx, actor, "")
+	if err != nil {
+		return nil, err
+	}
+
+	owners := map[string]struct{}{}
+	recentPlans := make([]CoordinatorPlanCard, 0, 5)
+	for i, p := range page.Items {
+		owners[p.OwnerID] = struct{}{}
+		if i < 5 {
+			recentPlans = append(recentPlans, CoordinatorPlanCard{
+				ID: p.ID, Title: p.Info.Title, Subject: p.Info.Subject, Grade: p.Info.Grade,
+				OwnerID: p.OwnerID, UpdatedAt: p.UpdatedAt.UTC().Format("2006-01-02T15:04:05Z"),
+			})
+		}
+	}
+	recentAssessments := make([]CoordinatorAssessmentCard, 0, 5)
+	for i, a := range assessments {
+		owners[a.OwnerID] = struct{}{}
+		if i < 5 {
+			recentAssessments = append(recentAssessments, CoordinatorAssessmentCard{
+				ID: a.ID, Title: a.Title, Subject: a.Subject, Grade: a.Grade,
+				OwnerID: a.OwnerID, UpdatedAt: a.UpdatedAt.UTC().Format("2006-01-02T15:04:05Z"),
+			})
+		}
+	}
+
+	return &CoordinatorResult{
+		Stats: CoordinatorStats{
+			Plans: int(page.Total), Assessments: len(assessments), Classes: classesCount,
+			Materials: len(materials), Professors: len(owners),
+		},
+		RecentPlans: recentPlans, RecentAssessments: recentAssessments, Analytics: analytics,
+	}, nil
+}

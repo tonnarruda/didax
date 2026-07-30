@@ -29,6 +29,14 @@ type QuestionGeneration struct {
 	Grade      string
 	Count      int
 	SkillCodes []string
+	Difficulty question.Difficulty
+	Types      []QuestionTypeCount
+}
+
+// QuestionTypeCount define quantas questões de cada tipo gerar.
+type QuestionTypeCount struct {
+	Type  question.Type
+	Count int
 }
 
 // QuestionAI gera questões a partir de um briefing.

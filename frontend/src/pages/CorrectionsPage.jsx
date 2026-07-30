@@ -5,9 +5,11 @@ import { IconAssessment, IconSearch, IconSparkles } from '../components/icons/Ic
 import { PanelEmpty, PanelError, PanelLoading } from '../components/PanelState.jsx'
 import { Banner, Field, Modal, Spinner } from '../components/ui.jsx'
 import { useAsync } from '../hooks/useAsync.js'
+import { useRole } from '../hooks/useRole.jsx'
 import './ModulePages.css'
 
 export default function CorrectionsPage() {
+  const { readOnly } = useRole()
   const [filters, setFilters] = useState({ assessment_id: '', class_id: '', status: '' })
   const [selected, setSelected] = useState(null)
   const [feedback, setFeedback] = useState(null)
@@ -29,6 +31,7 @@ export default function CorrectionsPage() {
 
   const grade = async (event) => {
     event.preventDefault()
+    if (readOnly) return
     setSelected((value) => ({ ...value, busy: true, error: null }))
     try {
       await corrections.grade(selected.submission.id, {
@@ -44,6 +47,7 @@ export default function CorrectionsPage() {
   }
 
   const suggestFeedback = async () => {
+    if (readOnly) return
     setSelected((value) => ({ ...value, aiBusy: true, error: null }))
     try {
       const result = await corrections.suggestFeedback(selected.submission.id)
@@ -57,7 +61,14 @@ export default function CorrectionsPage() {
   return (
     <div className="module-page">
       <header className="page-head">
-        <div><h1 className="page-head__title">Correções</h1><p className="page-head__subtitle">Revise submissões, atribua notas e envie devolutivas.</p></div>
+        <div>
+          <h1 className="page-head__title">Correções</h1>
+          <p className="page-head__subtitle">
+            {readOnly
+              ? 'Consulte as correções e devolutivas da escola.'
+              : 'Revise submissões, atribua notas e envie devolutivas.'}
+          </p>
+        </div>
       </header>
       <div className="module-toolbar">
         <div className="plans__search"><IconSearch className="plans__search-icon" /><input className="plans__search-input" placeholder="ID da avaliação" value={filters.assessment_id} onChange={(e) => setFilters((value) => ({ ...value, assessment_id: e.target.value }))} /></div>
@@ -78,7 +89,9 @@ export default function CorrectionsPage() {
                 <p className="module-list__meta">Avaliação {item.assessment_id} • Turma {item.class_id} • {item.answers.length} {item.answers.length === 1 ? 'resposta' : 'respostas'}</p>
               </div>
               <span className="event-kind">{item.status === 'graded' ? `Corrigida${item.score !== null ? ` • Nota ${item.score}` : ''}` : 'Pendente'}</span>
-              <button className="btn btn--ghost" type="button" onClick={() => openGrade(item)}>{item.status === 'graded' ? 'Revisar' : 'Corrigir'}</button>
+              <button className="btn btn--ghost" type="button" onClick={() => openGrade(item)}>
+                {readOnly ? 'Ver' : item.status === 'graded' ? 'Revisar' : 'Corrigir'}
+              </button>
             </li>
           ))}
         </ul>
@@ -88,7 +101,18 @@ export default function CorrectionsPage() {
           title={`Correção de ${selected.submission.student_name}`}
           onClose={() => !selected.busy && !selected.aiBusy && setSelected(null)}
           wide
-          footer={<><button className="btn btn--ghost" type="button" disabled={selected.busy || selected.aiBusy} onClick={() => setSelected(null)}>Cancelar</button><button className="btn btn--primary" type="submit" form="grade-form" disabled={selected.busy || selected.aiBusy || selected.score === ''}>{selected.busy ? <Spinner /> : null} Salvar correção</button></>}
+          footer={(
+            <>
+              <button className="btn btn--ghost" type="button" disabled={selected.busy || selected.aiBusy} onClick={() => setSelected(null)}>
+                {readOnly ? 'Fechar' : 'Cancelar'}
+              </button>
+              {!readOnly && (
+                <button className="btn btn--primary" type="submit" form="grade-form" disabled={selected.busy || selected.aiBusy || selected.score === ''}>
+                  {selected.busy ? <Spinner /> : null} Salvar correção
+                </button>
+              )}
+            </>
+          )}
         >
           <div className="module-form">
             <section>
@@ -99,9 +123,37 @@ export default function CorrectionsPage() {
             </section>
             {selected.error && <Banner tone="error">{selected.error}</Banner>}
             <form id="grade-form" className="module-form" onSubmit={grade}>
-              <Field label="Nota" htmlFor="correction-score"><input id="correction-score" className="module-input" type="number" min="0" max="10" step="0.1" value={selected.score} onChange={(e) => setSelected((value) => ({ ...value, score: e.target.value }))} required /></Field>
-              <Field label="Devolutiva" htmlFor="correction-feedback"><textarea id="correction-feedback" className="module-textarea" rows="7" value={selected.feedback} onChange={(e) => setSelected((value) => ({ ...value, feedback: e.target.value }))} /></Field>
-              <button className="btn btn--ghost" type="button" disabled={selected.busy || selected.aiBusy} onClick={suggestFeedback}>{selected.aiBusy ? <Spinner /> : <IconSparkles />} Sugerir devolutiva com IA</button>
+              <Field label="Nota" htmlFor="correction-score">
+                <input
+                  id="correction-score"
+                  className="module-input"
+                  type="number"
+                  min="0"
+                  max="10"
+                  step="0.1"
+                  value={selected.score}
+                  onChange={(e) => setSelected((value) => ({ ...value, score: e.target.value }))}
+                  required
+                  readOnly={readOnly}
+                  disabled={readOnly}
+                />
+              </Field>
+              <Field label="Devolutiva" htmlFor="correction-feedback">
+                <textarea
+                  id="correction-feedback"
+                  className="module-textarea"
+                  rows="7"
+                  value={selected.feedback}
+                  onChange={(e) => setSelected((value) => ({ ...value, feedback: e.target.value }))}
+                  readOnly={readOnly}
+                  disabled={readOnly}
+                />
+              </Field>
+              {!readOnly && (
+                <button className="btn btn--ghost" type="button" disabled={selected.busy || selected.aiBusy} onClick={suggestFeedback}>
+                  {selected.aiBusy ? <Spinner /> : <IconSparkles />} Sugerir devolutiva com IA
+                </button>
+              )}
             </form>
           </div>
         </Modal>

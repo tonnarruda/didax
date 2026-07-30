@@ -42,6 +42,20 @@ func CanCreate(a Actor) bool {
 	return a.Role == RoleProfessor || a.Role == RoleAdmin
 }
 
+// CanViewTenant indica se o ator lê recursos de toda a escola (coordenador/admin).
+func CanViewTenant(a Actor) bool {
+	return a.Role == RoleCoordinator || a.Role == RoleAdmin
+}
+
+// ReadOwnerFilter devolve o filtro de owner_id para listagens.
+// String vazia = tenant inteiro (coordenador/admin).
+func ReadOwnerFilter(a Actor) string {
+	if CanViewTenant(a) {
+		return ""
+	}
+	return a.UserID
+}
+
 // Can decide se o ator pode executar a capacidade sobre este plano.
 //
 // Tenant diferente é sempre negado. O chamador deve traduzir a negação de

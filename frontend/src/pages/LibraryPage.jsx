@@ -5,12 +5,14 @@ import { searchLibrary } from '../api/library.js'
 import { IconLibrary, IconSearch } from '../components/icons/Icons.jsx'
 import { PanelEmpty, PanelError, PanelLoading } from '../components/PanelState.jsx'
 import { useAsync } from '../hooks/useAsync.js'
+import { useRole } from '../hooks/useRole.jsx'
 import { contentHref, typeLabel } from '../lib/contentPath.js'
 import { shortDate } from '../lib/format.js'
 import './ModulePages.css'
 
 export default function LibraryPage() {
   const navigate = useNavigate()
+  const { href } = useRole()
   const [params, setParams] = useSearchParams()
   const [q, setQ] = useState(params.get('q') || '')
   const [type, setType] = useState(params.get('type') || '')
@@ -81,7 +83,7 @@ export default function LibraryPage() {
         <ul className="module-list">
           {items.map((item) => (
             <li key={`${item.type}-${item.id}`} className="module-list__row">
-              <button type="button" className="module-list__main" onClick={() => navigate(contentHref(item))}>
+              <button type="button" className="module-list__main" onClick={() => navigate(href(contentHref(item)))}>
                 <span className="module-list__icon" aria-hidden="true">
                   <IconLibrary />
                 </span>

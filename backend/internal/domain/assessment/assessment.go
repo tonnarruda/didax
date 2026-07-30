@@ -44,6 +44,8 @@ type AssessmentItem struct {
 	Choices    []string
 	Answer     string
 	Points     float64
+	Difficulty question.Difficulty
+	SkillCodes []string
 }
 
 // Assessment representa uma avaliação.
@@ -222,6 +224,7 @@ func normalize(in Input) Input {
 		item.Prompt = strings.TrimSpace(item.Prompt)
 		item.Answer = strings.TrimSpace(item.Answer)
 		item.Choices = cleanStrings(item.Choices)
+		item.SkillCodes = cleanStrings(item.SkillCodes)
 		items[i] = item
 	}
 	in.Items = items

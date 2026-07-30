@@ -17,6 +17,7 @@ import { useAsync } from '../hooks/useAsync.js'
 import { PanelEmpty, PanelError, PanelLoading } from '../components/PanelState.jsx'
 import { Banner, Field, Modal, Spinner } from '../components/ui.jsx'
 import { IconChevronLeft, IconPencil, IconPlus, IconTrash } from '../components/icons/Icons.jsx'
+import { useRole } from '../hooks/useRole.jsx'
 import './ClassesPages.css'
 import './ModulePages.css'
 
@@ -35,6 +36,7 @@ export default function ClassDetailPage() {
   const navigate = useNavigate()
   const [params, setParams] = useSearchParams()
   const tab = params.get('tab') || 'overview'
+  const { readOnly, href } = useRole()
 
   const { data: klass, error, loading, reload, setData } = useAsync(
     (signal) => getClass(id, signal),
@@ -168,7 +170,7 @@ export default function ClassDetailPage() {
           <section className="card" style={{ padding: 24 }}>
             <PanelError error={error} onRetry={reload} />
             <div style={{ textAlign: 'center', marginTop: 12 }}>
-              <Link to="/turmas" className="panel-head__link">
+              <Link to={href('/turmas')} className="panel-head__link">
                 Voltar para turmas
               </Link>
             </div>
@@ -187,7 +189,7 @@ export default function ClassDetailPage() {
           <button
             type="button"
             className="class-detail__back"
-            onClick={() => navigate('/turmas')}
+            onClick={() => navigate(href('/turmas'))}
             aria-label="Voltar"
           >
             <IconChevronLeft />
@@ -199,16 +201,18 @@ export default function ClassDetailPage() {
               {[klass.subject, klass.grade].filter(Boolean).join(' • ') || '—'}
             </p>
           </div>
-          <button
-            type="button"
-            className="btn btn--ghost"
-            onClick={() => {
-              setClassForm({ name: klass.name, grade: klass.grade ?? '', subject: klass.subject ?? '' })
-              setEditing(true)
-            }}
-          >
-            <IconPencil /> Editar turma
-          </button>
+          {!readOnly && (
+            <button
+              type="button"
+              className="btn btn--ghost"
+              onClick={() => {
+                setClassForm({ name: klass.name, grade: klass.grade ?? '', subject: klass.subject ?? '' })
+                setEditing(true)
+              }}
+            >
+              <IconPencil /> Editar turma
+            </button>
+          )}
         </header>
 
         <nav className="class-tabs" aria-label="Seções da turma">
@@ -249,10 +253,10 @@ export default function ClassDetailPage() {
                   <button type="button" className="btn btn--ghost" onClick={() => setTab('students')}>
                     Ver alunos
                   </button>
-                  <Link className="btn btn--ghost" to="/avaliacoes">
+                  <Link className="btn btn--ghost" to={href('/avaliacoes')}>
                     Ver avaliações
                   </Link>
-                  <Link className="btn btn--ghost" to="/planos">
+                  <Link className="btn btn--ghost" to={href('/planos')}>
                     Ver planos
                   </Link>
                 </div>
@@ -264,9 +268,11 @@ export default function ClassDetailPage() {
             <>
               <header className="class-panel__head">
                 <h2 className="class-panel__title">Alunos</h2>
-                <button type="button" className="btn btn--primary" onClick={() => setAdding(true)}>
-                  <IconPlus /> Adicionar alunos
-                </button>
+                {!readOnly && (
+                  <button type="button" className="btn btn--primary" onClick={() => setAdding(true)}>
+                    <IconPlus /> Adicionar alunos
+                  </button>
+                )}
               </header>
 
               {students.length === 0 ? (
@@ -274,18 +280,22 @@ export default function ClassDetailPage() {
                   <div className="class-empty__icon" aria-hidden="true">
                     🎓
                   </div>
-                  <h3 className="class-empty__title">Traga seus alunos para a turma</h3>
-                  <p className="class-empty__text">
-                    Adicione alunos manualmente para organizar a turma. Depois eles poderão
-                    receber recursos e avaliações.
-                  </p>
-                  <button
-                    type="button"
-                    className="btn btn--primary"
-                    onClick={() => setAdding(true)}
-                  >
-                    <IconPlus /> Adicionar alunos
-                  </button>
+                  <h3 className="class-empty__title">{readOnly ? 'Nenhum aluno nesta turma' : 'Traga seus alunos para a turma'}</h3>
+                  {!readOnly && (
+                    <>
+                      <p className="class-empty__text">
+                        Adicione alunos manualmente para organizar a turma. Depois eles poderão
+                        receber recursos e avaliações.
+                      </p>
+                      <button
+                        type="button"
+                        className="btn btn--primary"
+                        onClick={() => setAdding(true)}
+                      >
+                        <IconPlus /> Adicionar alunos
+                      </button>
+                    </>
+                  )}
                 </div>
               ) : (
                 <ul className="student-list">
@@ -298,14 +308,16 @@ export default function ClassDetailPage() {
                         <strong>{s.name}</strong>
                         {s.email ? <span>{s.email}</span> : null}
                       </span>
-                      <button
-                        type="button"
-                        className="student-list__remove"
-                        aria-label={`Remover ${s.name}`}
-                        onClick={() => remove(s.id, s.name)}
-                      >
-                        <IconTrash />
-                      </button>
+                      {!readOnly && (
+                        <button
+                          type="button"
+                          className="student-list__remove"
+                          aria-label={`Remover ${s.name}`}
+                          onClick={() => remove(s.id, s.name)}
+                        >
+                          <IconTrash />
+                        </button>
+                      )}
                     </li>
                   ))}
                 </ul>
@@ -323,20 +335,23 @@ export default function ClassDetailPage() {
                     className="module-input"
                     value={attendanceDate}
                     onChange={(e) => setAttendanceDate(e.target.value)}
+                    disabled={readOnly}
                   />
-                  <button
-                    type="button"
-                    className="btn btn--primary"
-                    disabled={busy || students.length === 0}
-                    onClick={saveAttendance}
-                  >
-                    {busy ? <Spinner /> : null} Salvar chamada
-                  </button>
+                  {!readOnly && (
+                    <button
+                      type="button"
+                      className="btn btn--primary"
+                      disabled={busy || students.length === 0}
+                      onClick={saveAttendance}
+                    >
+                      {busy ? <Spinner /> : null} Salvar chamada
+                    </button>
+                  )}
                 </div>
               </header>
               {students.length === 0 ? (
                 <div className="class-empty">
-                  <p className="class-empty__text">Adicione alunos antes de registrar frequência.</p>
+                  <p className="class-empty__text">{readOnly ? 'Nenhum aluno nesta turma.' : 'Adicione alunos antes de registrar frequência.'}</p>
                 </div>
               ) : (
                 <ul className="attendance-list">
@@ -348,6 +363,7 @@ export default function ClassDetailPage() {
                           type="checkbox"
                           checked={marks[student.id] ?? true}
                           onChange={(e) => setMarks((value) => ({ ...value, [student.id]: e.target.checked }))}
+                          disabled={readOnly}
                         />
                         Presente
                       </label>
@@ -374,20 +390,26 @@ export default function ClassDetailPage() {
             <>
               <header className="class-panel__head">
                 <h2 className="class-panel__title">Atividades</h2>
-                <Link className="btn btn--primary" to="/avaliacoes">
-                  <IconPlus /> Nova avaliação
-                </Link>
+                {!readOnly && (
+                  <Link className="btn btn--primary" to={href('/avaliacoes')}>
+                    <IconPlus /> Nova avaliação
+                  </Link>
+                )}
               </header>
               {classAssessments.loading && <PanelLoading rows={3} />}
               {classAssessments.error && <PanelError error={classAssessments.error} onRetry={classAssessments.reload} />}
               {!classAssessments.loading && !classAssessments.error && linkedAssessments.length === 0 && (
-                <PanelEmpty message="Nenhuma avaliação vinculada a esta turma." actionLabel="Criar avaliação" onAction={() => navigate('/avaliacoes')} />
+                <PanelEmpty
+                  message="Nenhuma avaliação vinculada a esta turma."
+                  actionLabel={readOnly ? undefined : 'Criar avaliação'}
+                  onAction={readOnly ? undefined : () => navigate(href('/avaliacoes'))}
+                />
               )}
               {!classAssessments.loading && linkedAssessments.length > 0 && (
                 <ul className="module-list">
                   {linkedAssessments.map((item) => (
                     <li key={item.id} className="module-list__row">
-                      <Link to={`/avaliacoes/${item.id}`} className="module-list__main">
+                      <Link to={href(`/avaliacoes/${item.id}`)} className="module-list__main">
                         <span>
                           <strong>{item.title}</strong>
                           <span className="module-list__meta">{item.status}{item.subject ? ` • ${item.subject}` : ''}</span>
@@ -404,20 +426,26 @@ export default function ClassDetailPage() {
             <>
               <header className="class-panel__head">
                 <h2 className="class-panel__title">Recursos</h2>
-                <Link className="btn btn--primary" to="/materiais">
-                  <IconPlus /> Novo material
-                </Link>
+                {!readOnly && (
+                  <Link className="btn btn--primary" to={href('/materiais')}>
+                    <IconPlus /> Novo material
+                  </Link>
+                )}
               </header>
               {classMaterials.loading && <PanelLoading rows={3} />}
               {classMaterials.error && <PanelError error={classMaterials.error} onRetry={classMaterials.reload} />}
               {!classMaterials.loading && !classMaterials.error && linkedMaterials.length === 0 && (
-                <PanelEmpty message="Nenhum material vinculado a esta turma." actionLabel="Criar material" onAction={() => navigate('/materiais')} />
+                <PanelEmpty
+                  message="Nenhum material vinculado a esta turma."
+                  actionLabel={readOnly ? undefined : 'Criar material'}
+                  onAction={readOnly ? undefined : () => navigate(href('/materiais'))}
+                />
               )}
               {!classMaterials.loading && linkedMaterials.length > 0 && (
                 <ul className="module-list">
                   {linkedMaterials.map((item) => (
                     <li key={item.id} className="module-list__row">
-                      <Link to={`/materiais/${item.id}`} className="module-list__main">
+                      <Link to={href(`/materiais/${item.id}`)} className="module-list__main">
                         <span>
                           <strong>{item.title}</strong>
                           <span className="module-list__meta">{item.type}{item.subject ? ` • ${item.subject}` : ''}</span>
@@ -434,7 +462,7 @@ export default function ClassDetailPage() {
             <>
               <header className="class-panel__head">
                 <h2 className="class-panel__title">Notas</h2>
-                <Link className="btn btn--ghost" to="/correcoes">Ir para Correções</Link>
+                <Link className="btn btn--ghost" to={href('/correcoes')}>Ir para Correções</Link>
               </header>
               {classGrades.loading && <PanelLoading rows={3} />}
               {classGrades.error && <PanelError error={classGrades.error} onRetry={classGrades.reload} />}
@@ -464,7 +492,7 @@ export default function ClassDetailPage() {
             <>
               <header className="class-panel__head">
                 <h2 className="class-panel__title">Uso de IA</h2>
-                <Link className="btn btn--ghost" to="/relatorios">Ver relatórios</Link>
+                <Link className="btn btn--ghost" to={href('/relatorios')}>Ver relatórios</Link>
               </header>
               {classReport.loading && <PanelLoading rows={2} />}
               {classReport.error && <PanelError error={classReport.error} onRetry={classReport.reload} />}
@@ -476,9 +504,7 @@ export default function ClassDetailPage() {
                   </div>
                   <p className="class-empty__text">
                     Gerações de plano, avaliação e materiais aparecem nos módulos correspondentes.
-                    Use a IA Didax para pedir ideias específicas desta turma.
                   </p>
-                  <Link className="btn btn--primary" to="/ia-didax">Abrir IA Didax</Link>
                 </div>
               )}
             </>
@@ -486,7 +512,7 @@ export default function ClassDetailPage() {
         </section>
       </div>
 
-      {editing && (
+      {!readOnly && editing && (
         <Modal
           title="Editar turma"
           onClose={() => !busy && setEditing(false)}
@@ -515,7 +541,7 @@ export default function ClassDetailPage() {
         </Modal>
       )}
 
-      {adding && (
+      {!readOnly && adding && (
         <Modal
           title="Adicionar aluno"
           onClose={() => !busy && setAdding(false)}

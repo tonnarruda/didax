@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"strconv"
 	"strings"
 	"time"
 
@@ -335,9 +336,10 @@ func (c *Claude) GenerateQuestions(ctx context.Context, in ports.QuestionGenerat
 	if err != nil {
 		return nil, lessonplan.AIInvalidOutput("briefing de questões inválido", err)
 	}
+	system := questionsSystemPrompt
 	payload, err := c.callTool(
 		ctx,
-		"Você cria questões pedagógicas em português brasileiro. Respeite exatamente a quantidade solicitada e emita somente pela ferramenta.",
+		system,
 		string(user),
 		"emitir_questoes",
 		"Emite as questões estruturadas. Use sempre esta ferramenta.",
@@ -346,6 +348,35 @@ func (c *Claude) GenerateQuestions(ctx context.Context, in ports.QuestionGenerat
 	if err != nil {
 		return nil, err
 	}
+	items, err := parseQuestionsPayload(payload, in)
+	if err != nil {
+		return nil, err
+	}
+	if err := validateGeneratedQuestions(items, in.Count); err == nil {
+		return items, nil
+	}
+
+	// Uma nova tentativa costuma resolver formatos inválidos (letra vs texto, V/F em português).
+	retryUser := string(user) + "\n\nCorrija a emissão anterior. Regras rígidas:\n" +
+		"- true_false: answer deve ser exatamente \"true\" ou \"false\".\n" +
+		"- mcq: answer deve ser o texto EXATO de uma das choices (nunca só a letra A/B/C/D).\n" +
+		"- Devolva exatamente " + itoa(in.Count) + " itens.\n" +
+		"- difficulty: easy, medium ou hard."
+	payload, err = c.callTool(
+		ctx,
+		system,
+		retryUser,
+		"emitir_questoes",
+		"Emite as questões estruturadas. Use sempre esta ferramenta.",
+		questionsInputSchema(),
+	)
+	if err != nil {
+		return nil, err
+	}
+	return parseQuestionsPayload(payload, in)
+}
+
+func parseQuestionsPayload(payload json.RawMessage, in ports.QuestionGeneration) ([]question.Input, error) {
 	var out struct {
 		Items []struct {
 			Prompt     string              `json:"prompt"`
@@ -362,16 +393,36 @@ func (c *Claude) GenerateQuestions(ctx context.Context, in ports.QuestionGenerat
 	if err := json.Unmarshal(payload, &out); err != nil {
 		return nil, lessonplan.AIInvalidOutput("resposta de questões inválida", err)
 	}
+	defaults := question.Input{
+		Subject: in.Subject, Grade: in.Grade, Difficulty: in.Difficulty,
+	}
 	items := make([]question.Input, 0, len(out.Items))
 	for _, item := range out.Items {
-		items = append(items, question.Input{
+		raw := question.Input{
 			Prompt: strings.TrimSpace(item.Prompt), Type: item.Type, Choices: trimAll(item.Choices),
 			Answer: strings.TrimSpace(item.Answer), Difficulty: item.Difficulty,
 			Subject: strings.TrimSpace(item.Subject), Grade: strings.TrimSpace(item.Grade),
 			SkillCodes: trimAll(item.SkillCodes), Tags: trimAll(item.Tags),
-		})
+		}
+		items = append(items, question.SanitizeAI(raw, defaults))
 	}
 	return items, nil
+}
+
+func validateGeneratedQuestions(items []question.Input, count int) error {
+	if len(items) != count {
+		return lessonplan.AIInvalidOutput("quantidade de questões divergente", nil)
+	}
+	for _, item := range items {
+		if err := question.ValidateInput(item); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func itoa(n int) string {
+	return strconv.Itoa(n)
 }
 
 // GenerateMaterials produz um material didático estruturado.

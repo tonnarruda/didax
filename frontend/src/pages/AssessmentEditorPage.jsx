@@ -1,27 +1,40 @@
 import { useEffect, useState } from 'react'
-import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
+import { Link, Navigate, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 
 import * as assessments from '../api/assessments.js'
 import { listClasses } from '../api/classes.js'
+import GenerateExamForm, {
+  blankGenerateForm,
+  canSubmitGenerate,
+  GenerateSubmitLabel,
+  toGeneratePayload,
+} from '../components/GenerateExamForm.jsx'
+import QuestionCard from '../components/QuestionCard.jsx'
 import { IconChevronLeft, IconPlus, IconSparkles, IconTrash } from '../components/icons/Icons.jsx'
 import { PanelError, PanelLoading } from '../components/PanelState.jsx'
 import { Banner, Field, Modal, Spinner, StatusBadge } from '../components/ui.jsx'
 import { useAsync } from '../hooks/useAsync.js'
+import { useRole } from '../hooks/useRole.jsx'
 import './ModulePages.css'
 
 const blank = { title: '', subject: '', grade: '', class_ids: [], status: 'draft', items: [], rubric: '' }
-const blankItem = { prompt: '', type: 'open', choices: [], answer: '', points: 1, question_id: '' }
+const blankItem = {
+  prompt: '', type: 'open', choices: [], answer: '', points: 1, question_id: '',
+  difficulty: 'medium', skill_codes: [],
+}
 
 export default function AssessmentEditorPage() {
   const { id } = useParams()
   const isNew = id === 'novo'
   const navigate = useNavigate()
   const [params] = useSearchParams()
+  const { readOnly, href } = useRole()
   const [form, setForm] = useState(isNew ? blank : null)
   const [busy, setBusy] = useState(false)
   const [feedback, setFeedback] = useState(null)
   const [generating, setGenerating] = useState(false)
-  const [generateForm, setGenerateForm] = useState({ theme: '', subject: '', grade: '', count: 5, skill_codes: '', class_ids: [], rubric: '' })
+  const [generateForm, setGenerateForm] = useState(() => blankGenerateForm())
+  const [editingIndex, setEditingIndex] = useState(null)
   const { data, error, loading, reload } = useAsync(
     (signal) => isNew ? Promise.resolve(null) : assessments.get(id, signal),
     { deps: [id], immediate: !isNew },
@@ -106,11 +119,7 @@ export default function AssessmentEditorPage() {
     event.preventDefault()
     setBusy(true)
     try {
-      const created = await assessments.generate({
-        ...generateForm,
-        count: Number(generateForm.count),
-        skill_codes: generateForm.skill_codes.split(',').map((value) => value.trim()).filter(Boolean),
-      })
+      const created = await assessments.generate(toGeneratePayload(generateForm))
       navigate(`/avaliacoes/${created.id}`, { replace: true })
     } catch (err) {
       setFeedback({ tone: 'error', text: err.userMessage || err.message })
@@ -131,6 +140,10 @@ export default function AssessmentEditorPage() {
       : [...current.class_ids, classID],
   }))
 
+  if (readOnly && isNew) {
+    return <Navigate to={href('/avaliacoes')} replace />
+  }
+
   if (!isNew && loading) return <section className="card module-card"><PanelLoading rows={6} /></section>
   if (!isNew && (error || !form)) return <section className="card module-card"><PanelError error={error} onRetry={reload} /></section>
 
@@ -138,39 +151,71 @@ export default function AssessmentEditorPage() {
     <div className="module-page">
       <header className="page-head">
         <div className="module-actions">
-          <Link className="class-detail__back" to="/avaliacoes" aria-label="Voltar"><IconChevronLeft /></Link>
-          <div><h1 className="page-head__title">{isNew ? 'Nova avaliação' : form.title}</h1><p className="page-head__subtitle">{isNew ? 'Monte uma avaliação manualmente ou gere com IA.' : <StatusBadge status={form.status} />}</p></div>
+          <Link className="class-detail__back" to={href('/avaliacoes')} aria-label="Voltar"><IconChevronLeft /></Link>
+          <div>
+            <h1 className="page-head__title">{isNew ? 'Nova avaliação' : form.title}</h1>
+            <p className="page-head__subtitle">{isNew ? 'Monte uma avaliação manualmente ou gere com IA.' : <StatusBadge status={form.status} />}</p>
+          </div>
         </div>
-        <div className="module-actions">
-          {isNew && <button className="btn btn--ghost" type="button" onClick={() => setGenerating(true)}><IconSparkles /> Gerar com IA</button>}
-          {!isNew && form.status === 'draft' && <button className="btn btn--ghost" type="button" disabled={busy || form.items.length === 0} onClick={publish}>Publicar</button>}
-          <button className="btn btn--primary" type="submit" form="assessment-form" disabled={busy || !form.title.trim()}>{busy ? <Spinner /> : null} Salvar</button>
-        </div>
+        {!readOnly && (
+          <div className="module-actions">
+            {isNew && <button className="btn btn--ghost" type="button" onClick={() => setGenerating(true)}><IconSparkles /> Gerar com IA</button>}
+            {!isNew && form.status === 'draft' && <button className="btn btn--ghost" type="button" disabled={busy || form.items.length === 0} onClick={publish}>Publicar</button>}
+            <button className="btn btn--primary" type="submit" form="assessment-form" disabled={busy || !form.title.trim()}>{busy ? <Spinner /> : null} Salvar</button>
+          </div>
+        )}
       </header>
       {feedback && <Banner tone={feedback.tone} onClose={() => setFeedback(null)}>{feedback.text}</Banner>}
-      <form id="assessment-form" className="module-form" onSubmit={save}>
+      <form id="assessment-form" className="module-form" onSubmit={readOnly ? (e) => e.preventDefault() : save}>
         <section className="card module-card module-form module-form--columns">
-          <Field label="Título" htmlFor="assessment-title"><input id="assessment-title" className="module-input" value={form.title} onChange={(e) => setForm((value) => ({ ...value, title: e.target.value }))} required /></Field>
-          <Field label="Disciplina" htmlFor="assessment-subject"><input id="assessment-subject" className="module-input" value={form.subject} onChange={(e) => setForm((value) => ({ ...value, subject: e.target.value }))} required /></Field>
-          <Field label="Série" htmlFor="assessment-grade"><input id="assessment-grade" className="module-input" value={form.grade} onChange={(e) => setForm((value) => ({ ...value, grade: e.target.value }))} required /></Field>
-          <Field label="Turmas"><div className="module-actions">{(classes?.items ?? []).map((item) => <label className="module-check" key={item.id}><input type="checkbox" checked={form.class_ids.includes(item.id)} onChange={() => toggleClass(item.id)} />{item.name}</label>)}</div></Field>
-          <Field label="Rubrica" htmlFor="assessment-rubric" className="module-form__wide"><textarea id="assessment-rubric" className="module-textarea" rows="3" value={form.rubric} onChange={(e) => setForm((value) => ({ ...value, rubric: e.target.value }))} /></Field>
+          <Field label="Título" htmlFor="assessment-title"><input id="assessment-title" className="module-input" value={form.title} onChange={(e) => setForm((value) => ({ ...value, title: e.target.value }))} required readOnly={readOnly} disabled={readOnly} /></Field>
+          <Field label="Disciplina" htmlFor="assessment-subject"><input id="assessment-subject" className="module-input" value={form.subject} onChange={(e) => setForm((value) => ({ ...value, subject: e.target.value }))} required readOnly={readOnly} disabled={readOnly} /></Field>
+          <Field label="Série" htmlFor="assessment-grade"><input id="assessment-grade" className="module-input" value={form.grade} onChange={(e) => setForm((value) => ({ ...value, grade: e.target.value }))} required readOnly={readOnly} disabled={readOnly} /></Field>
+          <Field label="Turmas"><div className="module-actions">{(classes?.items ?? []).map((item) => <label className="module-check" key={item.id}><input type="checkbox" checked={form.class_ids.includes(item.id)} onChange={() => toggleClass(item.id)} disabled={readOnly} />{item.name}</label>)}</div></Field>
+          <Field label="Rubrica" htmlFor="assessment-rubric" className="module-form__wide"><textarea id="assessment-rubric" className="module-textarea" rows="3" value={form.rubric} onChange={(e) => setForm((value) => ({ ...value, rubric: e.target.value }))} readOnly={readOnly} disabled={readOnly} /></Field>
         </section>
         <section className="card module-card">
-          <div className="class-panel__head"><h2 className="module-section-title">Questões</h2><button className="btn btn--ghost" type="button" onClick={() => setForm((value) => ({ ...value, items: [...value.items, { ...blankItem }] }))}><IconPlus /> Adicionar questão</button></div>
-          <div className="assessment-items">
-            {form.items.length === 0 && <p className="module-list__meta">Adicione ao menos uma questão para publicar.</p>}
+          <div className="class-panel__head">
+            <h2 className="module-section-title">Questões</h2>
+            {!readOnly && (
+              <button
+                className="btn btn--ghost"
+                type="button"
+                onClick={() => {
+                  setForm((value) => ({ ...value, items: [...value.items, { ...blankItem }] }))
+                  setEditingIndex(form.items.length)
+                }}
+              >
+                <IconPlus /> Adicionar questão
+              </button>
+            )}
+          </div>
+          <div className="qcard-list">
+            {form.items.length === 0 && <p className="module-list__meta">{readOnly ? 'Nenhuma questão nesta avaliação.' : 'Adicione ao menos uma questão para publicar.'}</p>}
             {form.items.map((item, index) => (
-              <div className="assessment-item" key={index}>
-                <div className="assessment-item__fields">
-                  <textarea className="module-textarea" rows="3" aria-label={`Enunciado da questão ${index + 1}`} placeholder="Enunciado" value={item.prompt} onChange={(e) => updateItem(index, { prompt: e.target.value })} required />
-                  <select className="module-select" aria-label={`Tipo da questão ${index + 1}`} value={item.type} onChange={(e) => updateItem(index, { type: e.target.value })}><option value="open">Aberta</option><option value="mcq">Múltipla escolha</option><option value="true_false">Verdadeiro ou falso</option></select>
-                  <input className="module-input" aria-label={`Pontos da questão ${index + 1}`} type="number" min="0.1" step="0.1" value={item.points} onChange={(e) => updateItem(index, { points: e.target.value })} />
-                  {item.type === 'mcq' && <textarea className="module-textarea assessment-item__choices" rows="3" placeholder="Alternativas, uma por linha" value={item.choices.join('\n')} onChange={(e) => updateItem(index, { choices: e.target.value.split('\n') })} />}
-                  <textarea className="module-textarea" rows="2" placeholder="Resposta esperada" value={item.answer} onChange={(e) => updateItem(index, { answer: e.target.value })} required />
+              !readOnly && (editingIndex === index || !item.prompt.trim()) ? (
+                <div className="assessment-item" key={index}>
+                  <div className="assessment-item__fields">
+                    <textarea className="module-textarea" rows="3" aria-label={`Enunciado da questão ${index + 1}`} placeholder="Enunciado" value={item.prompt} onChange={(e) => updateItem(index, { prompt: e.target.value })} required />
+                    <select className="module-select" aria-label={`Tipo da questão ${index + 1}`} value={item.type} onChange={(e) => updateItem(index, { type: e.target.value })}><option value="open">Aberta</option><option value="mcq">Múltipla escolha</option><option value="true_false">Verdadeiro ou falso</option></select>
+                    <select className="module-select" aria-label={`Dificuldade da questão ${index + 1}`} value={item.difficulty || 'medium'} onChange={(e) => updateItem(index, { difficulty: e.target.value })}><option value="easy">Fácil</option><option value="medium">Médio</option><option value="hard">Difícil</option></select>
+                    <input className="module-input" aria-label={`Pontos da questão ${index + 1}`} type="number" min="0.1" step="0.1" value={item.points} onChange={(e) => updateItem(index, { points: e.target.value })} />
+                    {item.type === 'mcq' && <textarea className="module-textarea assessment-item__choices" rows="3" placeholder="Alternativas, uma por linha" value={(item.choices ?? []).join('\n')} onChange={(e) => updateItem(index, { choices: e.target.value.split('\n') })} />}
+                    <textarea className="module-textarea" rows="2" placeholder="Resposta esperada" value={item.answer} onChange={(e) => updateItem(index, { answer: e.target.value })} required />
+                    <input className="module-input" aria-label={`BNCC da questão ${index + 1}`} placeholder="Códigos BNCC, separados por vírgula" value={(item.skill_codes ?? []).join(', ')} onChange={(e) => updateItem(index, { skill_codes: e.target.value.split(',').map((value) => value.trim()).filter(Boolean) })} />
+                    <button className="btn btn--ghost" type="button" onClick={() => setEditingIndex(null)}>Concluir</button>
+                  </div>
+                  <button className="module-icon-button" type="button" aria-label={`Remover questão ${index + 1}`} onClick={() => { removeItem(index); setEditingIndex(null) }}><IconTrash /></button>
                 </div>
-                <button className="module-icon-button" type="button" aria-label={`Remover questão ${index + 1}`} onClick={() => removeItem(index)}><IconTrash /></button>
-              </div>
+              ) : (
+                <QuestionCard
+                  key={index}
+                  question={item}
+                  index={index}
+                  onEdit={readOnly ? undefined : () => setEditingIndex(index)}
+                  onRemove={readOnly ? undefined : () => removeItem(index)}
+                />
+              )
             ))}
           </div>
         </section>
@@ -181,18 +226,34 @@ export default function AssessmentEditorPage() {
 }
 
 function GenerateAssessmentModal({ form, setForm, classes, busy, onClose, onSubmit }) {
-  const toggleClass = (id) => setForm((current) => ({ ...current, class_ids: current.class_ids.includes(id) ? current.class_ids.filter((value) => value !== id) : [...current.class_ids, id] }))
   return (
-    <Modal title="Gerar avaliação com IA" onClose={onClose} footer={<><button className="btn btn--ghost" type="button" onClick={onClose}>Cancelar</button><button className="btn btn--primary" type="submit" form="generate-assessment" disabled={busy || !form.theme || !form.subject || !form.grade}>{busy ? <Spinner /> : null} Gerar</button></>}>
-      <form id="generate-assessment" className="module-form" onSubmit={onSubmit}>
-        <Field label="Tema"><input className="module-input" value={form.theme} onChange={(e) => setForm((value) => ({ ...value, theme: e.target.value }))} required /></Field>
-        <Field label="Disciplina"><input className="module-input" value={form.subject} onChange={(e) => setForm((value) => ({ ...value, subject: e.target.value }))} required /></Field>
-        <Field label="Série"><input className="module-input" value={form.grade} onChange={(e) => setForm((value) => ({ ...value, grade: e.target.value }))} required /></Field>
-        <Field label="Quantidade"><input className="module-input" type="number" min="1" max="20" value={form.count} onChange={(e) => setForm((value) => ({ ...value, count: e.target.value }))} /></Field>
-        <Field label="Habilidades BNCC" hint="Separe por vírgulas"><input className="module-input" value={form.skill_codes} onChange={(e) => setForm((value) => ({ ...value, skill_codes: e.target.value }))} /></Field>
-        <Field label="Turmas"><div className="module-actions">{classes.map((item) => <label className="module-check" key={item.id}><input type="checkbox" checked={form.class_ids.includes(item.id)} onChange={() => toggleClass(item.id)} />{item.name}</label>)}</div></Field>
-        <Field label="Rubrica"><textarea className="module-textarea" rows="3" value={form.rubric} onChange={(e) => setForm((value) => ({ ...value, rubric: e.target.value }))} /></Field>
-      </form>
+    <Modal
+      wide
+      title="Prova automática"
+      onClose={onClose}
+      footer={(
+        <>
+          <button className="btn btn--ghost" type="button" onClick={onClose}>Cancelar</button>
+          <button
+            className="btn btn--primary"
+            type="submit"
+            form="generate-assessment"
+            disabled={busy || !canSubmitGenerate(form)}
+          >
+            <GenerateSubmitLabel busy={busy} label="Gerar" />
+          </button>
+        </>
+      )}
+    >
+      <GenerateExamForm
+        id="generate-assessment"
+        form={form}
+        setForm={setForm}
+        classes={classes}
+        showClasses
+        showRubric
+        onSubmit={onSubmit}
+      />
     </Modal>
   )
 }

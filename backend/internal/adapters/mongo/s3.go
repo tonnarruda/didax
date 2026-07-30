@@ -115,7 +115,10 @@ func (r *Repo) DeleteMaterial(ctx context.Context, tenantID, id string) error {
 	return nil
 }
 func (r *Repo) ListMaterials(ctx context.Context, tenantID, ownerID string, f ports.MaterialFilter) ([]*material.Material, error) {
-	q := bson.M{"tenant_id": tenantID, "owner_id": ownerID}
+	q := bson.M{"tenant_id": tenantID}
+	if ownerID != "" {
+		q["owner_id"] = ownerID
+	}
 	if f.Text != "" {
 		q["title"] = bson.M{"$regex": regexQuote(f.Text), "$options": "i"}
 	}
@@ -182,7 +185,10 @@ func (r *Repo) FindSubmissionByID(ctx context.Context, tenantID, id string) (*co
 	return fromSubmissionDoc(d), nil
 }
 func (r *Repo) ListSubmissions(ctx context.Context, tenantID, ownerID string, f ports.CorrectionFilter) ([]*correction.Submission, error) {
-	q := bson.M{"tenant_id": tenantID, "owner_id": ownerID}
+	q := bson.M{"tenant_id": tenantID}
+	if ownerID != "" {
+		q["owner_id"] = ownerID
+	}
 	if f.AssessmentID != "" {
 		q["assessment_id"] = f.AssessmentID
 	}

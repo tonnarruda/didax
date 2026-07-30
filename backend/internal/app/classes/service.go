@@ -63,12 +63,12 @@ func (s *Service) Create(ctx context.Context, actor lessonplan.Actor, in CreateI
 	return c, nil
 }
 
-// List devolve as turmas do professor.
+// List devolve as turmas visíveis ao ator (próprias ou tenant, se coordenador).
 func (s *Service) List(ctx context.Context, actor lessonplan.Actor) ([]*classroom.Class, error) {
 	if err := actor.Validate(); err != nil {
 		return nil, err
 	}
-	return s.repo.ListClasses(ctx, actor.TenantID, actor.UserID)
+	return s.repo.ListClasses(ctx, actor.TenantID, lessonplan.ReadOwnerFilter(actor))
 }
 
 // Get devolve uma turma se o ator puder gerenciá-la.
@@ -251,7 +251,7 @@ func (s *Service) load(ctx context.Context, actor lessonplan.Actor, id string) (
 	if err != nil {
 		return nil, err
 	}
-	if !c.CanManage(actor) {
+	if !c.CanView(actor) {
 		// PM-06 — não vazar existência entre tenants/donos.
 		return nil, lessonplan.NotFound("turma não encontrada")
 	}

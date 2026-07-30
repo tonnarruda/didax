@@ -547,13 +547,20 @@ func TestDuplicate(t *testing.T) {
 	}
 }
 
-func TestDuplicateByCoordinatorIsDenied(t *testing.T) {
-	// BR-05 permite duplicar a quem visualiza, mas BR-01 exige perfil que possa
-	// criar — coordenador vê e não cria, então a duplicação para.
+func TestDuplicateByCoordinator(t *testing.T) {
+	// PM-03 — coordenador visualiza e duplica; o novo plano fica sob sua titularidade.
 	h := newHarness(t)
 	p := h.createPlan()
-	_, err := h.svc.Duplicate(h.ctx(), h.coord, p.ID)
-	wantCode(t, err, lessonplan.CodeForbidden)
+	dup, err := h.svc.Duplicate(h.ctx(), h.coord, p.ID)
+	if err != nil {
+		t.Fatalf("Duplicate: %v", err)
+	}
+	if dup.OwnerID != h.coord.UserID {
+		t.Fatalf("owner = %q, want %q", dup.OwnerID, h.coord.UserID)
+	}
+	if dup.SourcePlanID != p.ID {
+		t.Fatalf("SourcePlanID = %q", dup.SourcePlanID)
+	}
 }
 
 // --------------------------------- AC-08, TC-F07, TC-F15, TC-N07 ------------

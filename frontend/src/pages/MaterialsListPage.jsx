@@ -6,6 +6,7 @@ import { IconMaterials, IconPlus, IconSearch, IconTrash } from '../components/ic
 import { PanelEmpty, PanelError, PanelLoading } from '../components/PanelState.jsx'
 import { Banner, StatusBadge } from '../components/ui.jsx'
 import { useAsync } from '../hooks/useAsync.js'
+import { useRole } from '../hooks/useRole.jsx'
 import { classListLabel } from '../lib/format.js'
 import './ModulePages.css'
 
@@ -13,6 +14,7 @@ const typeLabel = { slides: 'Slides', worksheet: 'Folha de atividades', other: '
 
 export default function MaterialsListPage() {
   const navigate = useNavigate()
+  const { readOnly, href } = useRole()
   const [filters, setFilters] = useState({ q: '', subject: '', grade: '', type: '', status: '' })
   const [feedback, setFeedback] = useState(null)
   const { data, error, loading, reload } = useAsync(
@@ -34,8 +36,17 @@ export default function MaterialsListPage() {
   return (
     <div className="module-page">
       <header className="page-head">
-        <div><h1 className="page-head__title">Materiais</h1><p className="page-head__subtitle">Crie e organize materiais didáticos.</p></div>
-        <button className="btn btn--primary" type="button" onClick={() => navigate('/materiais/novo')}><IconPlus /> Novo material</button>
+        <div>
+          <h1 className="page-head__title">Materiais</h1>
+          <p className="page-head__subtitle">
+            {readOnly ? 'Consulte os materiais da escola.' : 'Crie e organize materiais didáticos.'}
+          </p>
+        </div>
+        {!readOnly && (
+          <button className="btn btn--primary" type="button" onClick={() => navigate(href('/materiais/novo'))}>
+            <IconPlus /> Novo material
+          </button>
+        )}
       </header>
       <div className="module-toolbar">
         <div className="plans__search"><IconSearch className="plans__search-icon" /><input className="plans__search-input" type="search" placeholder="Buscar materiais" value={filters.q} onChange={(e) => setFilters((value) => ({ ...value, q: e.target.value }))} /></div>
@@ -47,18 +58,28 @@ export default function MaterialsListPage() {
       {feedback && <Banner tone={feedback.tone} onClose={() => setFeedback(null)}>{feedback.text}</Banner>}
       {loading && <section className="card module-card"><PanelLoading rows={5} /></section>}
       {!loading && error && <section className="card module-card"><PanelError error={error} onRetry={reload} /></section>}
-      {!loading && !error && items.length === 0 && <section className="card module-card"><PanelEmpty message="Nenhum material encontrado." actionLabel="Criar material" onAction={() => navigate('/materiais/novo')} /></section>}
+      {!loading && !error && items.length === 0 && (
+        <section className="card module-card">
+          <PanelEmpty
+            message="Nenhum material encontrado."
+            actionLabel={readOnly ? undefined : 'Criar material'}
+            onAction={readOnly ? undefined : () => navigate(href('/materiais/novo'))}
+          />
+        </section>
+      )}
       {!loading && !error && items.length > 0 && (
         <ul className="module-list">
           {items.map((item) => (
             <li className="module-list__item" key={item.id}>
               <IconMaterials />
               <div className="module-list__body">
-                <Link className="module-list__title" to={`/materiais/${item.id}`}>{item.title}</Link>
+                <Link className="module-list__title" to={href(`/materiais/${item.id}`)}>{item.title}</Link>
                 <p className="module-list__meta">{[typeLabel[item.type], item.subject, item.grade, classListLabel(item.class_ids)].filter(Boolean).join(' • ')}</p>
               </div>
               <StatusBadge status={item.status} />
-              <button className="module-icon-button" type="button" aria-label={`Excluir ${item.title}`} onClick={() => remove(item)}><IconTrash /></button>
+              {!readOnly && (
+                <button className="module-icon-button" type="button" aria-label={`Excluir ${item.title}`} onClick={() => remove(item)}><IconTrash /></button>
+              )}
             </li>
           ))}
         </ul>

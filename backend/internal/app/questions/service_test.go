@@ -11,6 +11,7 @@ import (
 	"github.com/tonnarruda/didax/backend/internal/domain/lessonplan"
 	"github.com/tonnarruda/didax/backend/internal/domain/question"
 	"github.com/tonnarruda/didax/backend/internal/pkg/sys"
+	"github.com/tonnarruda/didax/backend/internal/ports"
 )
 
 func TestCRUDListEGenerate(t *testing.T) {
@@ -41,11 +42,44 @@ func TestCRUDListEGenerate(t *testing.T) {
 	if err != nil || len(generated) != 3 {
 		t.Fatalf("Generate() = %+v, %v", generated, err)
 	}
+	typed, err := svc.Generate(ctx, actor, questions.GenerateInput{
+		Theme: "Frações", Subject: "Matemática", Grade: "5º ano", Count: 3,
+		Difficulty: question.DifficultyHard,
+		Types: []ports.QuestionTypeCount{
+			{Type: question.TypeMCQ, Count: 2},
+			{Type: question.TypeTrueFalse, Count: 1},
+		},
+	})
+	if err != nil || len(typed) != 3 {
+		t.Fatalf("Generate(types) = %+v, %v", typed, err)
+	}
+	counts := map[question.Type]int{}
+	for _, item := range typed {
+		counts[item.Type]++
+		if item.Difficulty != question.DifficultyHard {
+			t.Fatalf("Difficulty = %q", item.Difficulty)
+		}
+	}
+	if counts[question.TypeMCQ] != 2 || counts[question.TypeTrueFalse] != 1 {
+		t.Fatalf("tipos = %+v", counts)
+	}
 	if err := svc.Delete(ctx, actor, created.ID); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := svc.Get(ctx, actor, created.ID); lessonplan.CodeOf(err) != lessonplan.CodeNotFound {
 		t.Fatalf("Get() após exclusão = %v", err)
+	}
+}
+
+func TestGenerateRejeitaTiposDivergentesDoCount(t *testing.T) {
+	svc := questions.New(memrepo.New(), &ai.Fake{}, &sys.FixedClock{T: time.Now()}, &sys.SeqIDGen{})
+	actor := lessonplan.Actor{UserID: "usr_ana", Role: lessonplan.RoleProfessor, TenantID: "sch_a"}
+	_, err := svc.Generate(context.Background(), actor, questions.GenerateInput{
+		Theme: "X", Subject: "Y", Grade: "5º ano", Count: 5,
+		Types: []ports.QuestionTypeCount{{Type: question.TypeMCQ, Count: 2}},
+	})
+	if lessonplan.CodeOf(err) != lessonplan.CodeValidation {
+		t.Fatalf("Generate() = %v", err)
 	}
 }
 

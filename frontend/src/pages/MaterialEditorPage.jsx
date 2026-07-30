@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
+import { Link, Navigate, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 
 import * as materials from '../api/materials.js'
 import { listClasses } from '../api/classes.js'
@@ -7,6 +7,7 @@ import { IconChevronLeft, IconDownload, IconSparkles } from '../components/icons
 import { PanelError, PanelLoading } from '../components/PanelState.jsx'
 import { Banner, Field, Spinner, StatusBadge } from '../components/ui.jsx'
 import { useAsync } from '../hooks/useAsync.js'
+import { useRole } from '../hooks/useRole.jsx'
 import './ModulePages.css'
 
 const blank = { title: '', type: 'slides', subject: '', grade: '', class_ids: [], outline: [], body: '' }
@@ -16,6 +17,7 @@ export default function MaterialEditorPage() {
   const isNew = id === 'novo'
   const navigate = useNavigate()
   const [params] = useSearchParams()
+  const { readOnly, href } = useRole()
   const [form, setForm] = useState(isNew ? blank : null)
   const [busy, setBusy] = useState(false)
   const [feedback, setFeedback] = useState(null)
@@ -30,7 +32,7 @@ export default function MaterialEditorPage() {
   }, [data])
 
   useEffect(() => {
-    if (!isNew || params.get('handoff') !== '1') return
+    if (!isNew || params.get('handoff') !== '1' || readOnly) return
     const key = 'didax.material.handoff'
     const raw = sessionStorage.getItem(key)
     if (!raw) return
@@ -57,13 +59,13 @@ export default function MaterialEditorPage() {
     }
     setBusy(true)
     materials.fromHandoff(payload)
-      .then((created) => navigate(`/materiais/${created.id}`, { replace: true }))
+      .then((created) => navigate(href(`/materiais/${created.id}`), { replace: true }))
       .catch((err) => {
         sessionStorage.setItem(key, claim)
         setFeedback({ tone: 'error', text: err.userMessage || err.message })
       })
       .finally(() => setBusy(false))
-  }, [isNew, navigate, params])
+  }, [href, isNew, navigate, params, readOnly])
 
   const payload = () => ({
     title: form.title,
@@ -77,11 +79,12 @@ export default function MaterialEditorPage() {
 
   const save = async (event) => {
     event.preventDefault()
+    if (readOnly) return
     setBusy(true)
     try {
       if (isNew) {
         const created = await materials.create(payload())
-        navigate(`/materiais/${created.id}`, { replace: true })
+        navigate(href(`/materiais/${created.id}`), { replace: true })
       } else {
         setForm(await materials.update(id, payload()))
         setFeedback({ tone: 'success', text: 'Material salvo.' })
@@ -97,7 +100,7 @@ export default function MaterialEditorPage() {
     setBusy(true)
     try {
       const created = await materials.generate(payload())
-      navigate(`/materiais/${created.id}`, { replace: true })
+      navigate(href(`/materiais/${created.id}`), { replace: true })
     } catch (err) {
       setFeedback({ tone: 'error', text: err.userMessage || err.message })
     } finally {
@@ -124,6 +127,10 @@ export default function MaterialEditorPage() {
       : [...current.class_ids, classID],
   }))
 
+  if (readOnly && isNew) {
+    return <Navigate to={href('/materiais')} replace />
+  }
+
   if (!isNew && loading) return <section className="card module-card"><PanelLoading rows={6} /></section>
   if (!isNew && (error || !form)) return <section className="card module-card"><PanelError error={error} onRetry={reload} /></section>
 
@@ -131,28 +138,28 @@ export default function MaterialEditorPage() {
     <div className="module-page">
       <header className="page-head">
         <div className="module-actions">
-          <Link className="class-detail__back" to="/materiais" aria-label="Voltar"><IconChevronLeft /></Link>
+          <Link className="class-detail__back" to={href('/materiais')} aria-label="Voltar"><IconChevronLeft /></Link>
           <div><h1 className="page-head__title">{isNew ? 'Novo material' : form.title}</h1><p className="page-head__subtitle">{isNew ? 'Crie manualmente ou gere o conteúdo com IA.' : <StatusBadge status={form.status} />}</p></div>
         </div>
         <div className="module-actions">
-          {isNew && <button className="btn btn--ghost" type="button" disabled={busy || !form.title.trim()} onClick={generate}><IconSparkles /> Gerar com IA</button>}
+          {!readOnly && isNew && <button className="btn btn--ghost" type="button" disabled={busy || !form.title.trim()} onClick={generate}><IconSparkles /> Gerar com IA</button>}
           {!isNew && <button className="btn btn--ghost" type="button" disabled={busy} onClick={() => runOutput(materials.print)}><IconDownload /> Imprimir</button>}
           {!isNew && <button className="btn btn--ghost" type="button" disabled={busy} onClick={() => runOutput(materials.exportHTML, 'Material exportado.')}><IconDownload /> Exportar HTML</button>}
-          <button className="btn btn--primary" type="submit" form="material-form" disabled={busy || !form.title.trim()}>{busy ? <Spinner /> : null} Salvar</button>
+          {!readOnly && <button className="btn btn--primary" type="submit" form="material-form" disabled={busy || !form.title.trim()}>{busy ? <Spinner /> : null} Salvar</button>}
         </div>
       </header>
       {feedback && <Banner tone={feedback.tone} onClose={() => setFeedback(null)}>{feedback.text}</Banner>}
       <form id="material-form" className="module-form" onSubmit={save}>
         <section className="card module-card module-form module-form--columns">
-          <Field label="Título" htmlFor="material-title"><input id="material-title" className="module-input" value={form.title} onChange={(e) => setForm((value) => ({ ...value, title: e.target.value }))} required /></Field>
-          <Field label="Tipo" htmlFor="material-type"><select id="material-type" className="module-select" value={form.type} onChange={(e) => setForm((value) => ({ ...value, type: e.target.value }))}><option value="slides">Slides</option><option value="worksheet">Folha de atividades</option><option value="other">Outro</option></select></Field>
-          <Field label="Disciplina" htmlFor="material-subject"><input id="material-subject" className="module-input" value={form.subject} onChange={(e) => setForm((value) => ({ ...value, subject: e.target.value }))} /></Field>
-          <Field label="Série" htmlFor="material-grade"><input id="material-grade" className="module-input" value={form.grade} onChange={(e) => setForm((value) => ({ ...value, grade: e.target.value }))} /></Field>
-          <Field label="Turmas"><div className="module-actions">{(classes?.items ?? []).map((item) => <label className="module-check" key={item.id}><input type="checkbox" checked={form.class_ids.includes(item.id)} onChange={() => toggleClass(item.id)} />{item.name}</label>)}</div></Field>
+          <Field label="Título" htmlFor="material-title"><input id="material-title" className="module-input" value={form.title} onChange={(e) => setForm((value) => ({ ...value, title: e.target.value }))} required readOnly={readOnly} disabled={readOnly} /></Field>
+          <Field label="Tipo" htmlFor="material-type"><select id="material-type" className="module-select" value={form.type} onChange={(e) => setForm((value) => ({ ...value, type: e.target.value }))} disabled={readOnly}><option value="slides">Slides</option><option value="worksheet">Folha de atividades</option><option value="other">Outro</option></select></Field>
+          <Field label="Disciplina" htmlFor="material-subject"><input id="material-subject" className="module-input" value={form.subject} onChange={(e) => setForm((value) => ({ ...value, subject: e.target.value }))} readOnly={readOnly} disabled={readOnly} /></Field>
+          <Field label="Série" htmlFor="material-grade"><input id="material-grade" className="module-input" value={form.grade} onChange={(e) => setForm((value) => ({ ...value, grade: e.target.value }))} readOnly={readOnly} disabled={readOnly} /></Field>
+          <Field label="Turmas"><div className="module-actions">{(classes?.items ?? []).map((item) => <label className="module-check" key={item.id}><input type="checkbox" checked={form.class_ids.includes(item.id)} onChange={() => toggleClass(item.id)} disabled={readOnly} />{item.name}</label>)}</div></Field>
         </section>
         <section className="card module-card module-form">
-          <Field label="Roteiro" hint="Um tópico por linha" htmlFor="material-outline"><textarea id="material-outline" className="module-textarea" rows="7" value={form.outline.join('\n')} onChange={(e) => setForm((value) => ({ ...value, outline: e.target.value.split('\n') }))} /></Field>
-          <Field label="Conteúdo" htmlFor="material-body"><textarea id="material-body" className="module-textarea" rows="18" value={form.body} onChange={(e) => setForm((value) => ({ ...value, body: e.target.value }))} /></Field>
+          <Field label="Roteiro" hint="Um tópico por linha" htmlFor="material-outline"><textarea id="material-outline" className="module-textarea" rows="7" value={form.outline.join('\n')} onChange={(e) => setForm((value) => ({ ...value, outline: e.target.value.split('\n') }))} readOnly={readOnly} disabled={readOnly} /></Field>
+          <Field label="Conteúdo" htmlFor="material-body"><textarea id="material-body" className="module-textarea" rows="18" value={form.body} onChange={(e) => setForm((value) => ({ ...value, body: e.target.value }))} readOnly={readOnly} disabled={readOnly} /></Field>
         </section>
       </form>
     </div>

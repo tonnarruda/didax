@@ -7,6 +7,7 @@ import (
 
 	"github.com/tonnarruda/didax/backend/internal/domain/assessment"
 	"github.com/tonnarruda/didax/backend/internal/domain/lessonplan"
+	"github.com/tonnarruda/didax/backend/internal/domain/question"
 	"github.com/tonnarruda/didax/backend/internal/pkg/sys"
 	"github.com/tonnarruda/didax/backend/internal/ports"
 )
@@ -40,6 +41,8 @@ type GenerateInput struct {
 	SkillCodes []string
 	ClassIDs   []string
 	Rubric     string
+	Difficulty question.Difficulty
+	Types      []ports.QuestionTypeCount
 }
 
 // New monta o serviço de avaliações.
@@ -65,7 +68,7 @@ func (s *Service) Create(ctx context.Context, actor lessonplan.Actor, in CreateI
 	return value, nil
 }
 
-// Get busca uma avaliação do ator.
+// Get busca uma avaliação visível ao ator.
 func (s *Service) Get(ctx context.Context, actor lessonplan.Actor, id string) (*assessment.Assessment, error) {
 	if err := actor.Validate(); err != nil {
 		return nil, err
@@ -74,18 +77,18 @@ func (s *Service) Get(ctx context.Context, actor lessonplan.Actor, id string) (*
 	if err != nil {
 		return nil, err
 	}
-	if value.OwnerID != actor.UserID {
+	if value.OwnerID != actor.UserID && !lessonplan.CanViewTenant(actor) {
 		return nil, lessonplan.NotFound("avaliação não encontrada")
 	}
 	return value, nil
 }
 
-// List lista as avaliações do ator.
+// List lista as avaliações visíveis ao ator.
 func (s *Service) List(ctx context.Context, actor lessonplan.Actor, filter ListFilter) ([]*assessment.Assessment, error) {
 	if err := actor.Validate(); err != nil {
 		return nil, err
 	}
-	return s.repo.ListAssessments(ctx, actor.TenantID, actor.UserID, filter)
+	return s.repo.ListAssessments(ctx, actor.TenantID, lessonplan.ReadOwnerFilter(actor), filter)
 }
 
 // Update altera uma avaliação do ator.
@@ -156,11 +159,24 @@ func (s *Service) Generate(ctx context.Context, actor lessonplan.Actor, in Gener
 		strings.TrimSpace(in.Grade) == "" || in.Count < 1 || in.Count > 50 {
 		return nil, lessonplan.Invalid("briefing de geração inválido")
 	}
+	if in.Difficulty == "" {
+		in.Difficulty = question.DifficultyMedium
+	}
+	if len(in.Types) > 0 {
+		sum := 0
+		for _, item := range in.Types {
+			sum += item.Count
+		}
+		if sum != in.Count {
+			return nil, lessonplan.Invalid("soma dos tipos diverge da quantidade")
+		}
+	}
 	if s.ai == nil {
 		return nil, lessonplan.AIUnavailable(nil)
 	}
 	generated, err := s.ai.GenerateQuestions(ctx, ports.QuestionGeneration{
 		Theme: in.Theme, Subject: in.Subject, Grade: in.Grade, Count: in.Count, SkillCodes: in.SkillCodes,
+		Difficulty: in.Difficulty, Types: in.Types,
 	})
 	if err != nil {
 		return nil, lessonplan.PreserveAIError(err)
@@ -169,9 +185,12 @@ func (s *Service) Generate(ctx context.Context, actor lessonplan.Actor, in Gener
 		return nil, lessonplan.AIInvalidOutput("quantidade de questões divergente", nil)
 	}
 	items := make([]assessment.AssessmentItem, 0, len(generated))
+	defaults := question.Input{Subject: in.Subject, Grade: in.Grade, Difficulty: in.Difficulty}
 	for _, item := range generated {
+		item = question.SanitizeAI(item, defaults)
 		items = append(items, assessment.AssessmentItem{
 			Prompt: item.Prompt, Type: item.Type, Choices: item.Choices, Answer: item.Answer, Points: 1,
+			Difficulty: item.Difficulty, SkillCodes: item.SkillCodes,
 		})
 	}
 	value, err := assessment.New(s.ids.NewID("asm"), actor.TenantID, actor.UserID, assessment.Input{

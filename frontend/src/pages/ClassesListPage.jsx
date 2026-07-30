@@ -3,6 +3,7 @@ import { Link, useNavigate } from 'react-router-dom'
 
 import { createClass, deleteClass, listClasses } from '../api/classes.js'
 import { useAsync } from '../hooks/useAsync.js'
+import { useRole } from '../hooks/useRole.jsx'
 import { PanelEmpty, PanelError, PanelLoading } from '../components/PanelState.jsx'
 import { Banner, Field, Modal, Spinner } from '../components/ui.jsx'
 import { IconClasses, IconPlus, IconTrash } from '../components/icons/Icons.jsx'
@@ -10,6 +11,7 @@ import './ClassesPages.css'
 
 export default function ClassesListPage() {
   const navigate = useNavigate()
+  const { readOnly, href } = useRole()
   const { data, error, loading, reload } = useAsync((signal) => listClasses(signal))
   const [feedback, setFeedback] = useState(null)
   const [creating, setCreating] = useState(false)
@@ -25,7 +27,7 @@ export default function ClassesListPage() {
       const created = await createClass(form)
       setCreating(false)
       setForm({ name: '', grade: '', subject: '' })
-      navigate(`/turmas/${created.id}`)
+      navigate(href(`/turmas/${created.id}`))
     } catch (err) {
       setFeedback({ tone: 'error', text: err.userMessage || err.message })
     } finally {
@@ -50,11 +52,15 @@ export default function ClassesListPage() {
         <header className="page-head">
           <div>
             <h1 className="page-head__title">Turmas</h1>
-            <p className="page-head__subtitle">Organize alunos e acompanhe cada turma.</p>
+            <p className="page-head__subtitle">
+              {readOnly ? 'Consulte as turmas da escola.' : 'Organize alunos e acompanhe cada turma.'}
+            </p>
           </div>
-          <button type="button" className="btn btn--primary" onClick={() => setCreating(true)}>
-            <IconPlus /> Nova turma
-          </button>
+          {!readOnly && (
+            <button type="button" className="btn btn--primary" onClick={() => setCreating(true)}>
+              <IconPlus /> Nova turma
+            </button>
+          )}
         </header>
 
         {feedback && (
@@ -82,9 +88,9 @@ export default function ClassesListPage() {
         {!loading && !error && items.length === 0 && (
           <section className="card classes-empty">
             <PanelEmpty
-              message="Você ainda não tem turmas. Crie a primeira para começar a adicionar alunos."
-              actionLabel="Criar turma"
-              onAction={() => setCreating(true)}
+              message={readOnly ? 'Nenhuma turma na escola ainda.' : 'Você ainda não tem turmas. Crie a primeira para começar a adicionar alunos.'}
+              actionLabel={readOnly ? undefined : 'Criar turma'}
+              onAction={readOnly ? undefined : () => setCreating(true)}
             />
           </section>
         )}
@@ -93,7 +99,7 @@ export default function ClassesListPage() {
           <ul className="classes-grid">
             {items.map((c) => (
               <li key={c.id} className="card class-card">
-                <Link to={`/turmas/${c.id}`} className="class-card__link">
+                <Link to={href(`/turmas/${c.id}`)} className="class-card__link">
                   <span className="class-card__icon" aria-hidden="true">
                     <IconClasses />
                   </span>
@@ -108,21 +114,23 @@ export default function ClassesListPage() {
                     </span>
                   </span>
                 </Link>
-                <button
-                  type="button"
-                  className="class-card__delete"
-                  aria-label={`Excluir ${c.name}`}
-                  onClick={() => remove(c.id, c.name)}
-                >
-                  <IconTrash />
-                </button>
+                {!readOnly && (
+                  <button
+                    type="button"
+                    className="class-card__delete"
+                    aria-label={`Excluir ${c.name}`}
+                    onClick={() => remove(c.id, c.name)}
+                  >
+                    <IconTrash />
+                  </button>
+                )}
               </li>
             ))}
           </ul>
         )}
       </div>
 
-      {creating && (
+      {!readOnly && creating && (
         <Modal
           title="Nova turma"
           onClose={() => !busy && setCreating(false)}

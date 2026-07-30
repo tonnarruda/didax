@@ -4,20 +4,22 @@ import {
   IconBell,
   IconPlus,
   IconSearch,
-  IconSparkles,
 } from './icons/Icons.jsx'
 import { listNotifications } from '../api/notifications.js'
 import { useAsync } from '../hooks/useAsync.js'
+import { useRole } from '../hooks/useRole.jsx'
 import './Topbar.css'
 
 /**
- * Header fixo: busca global (Biblioteca), criar plano, IA Didax e notificações.
+ * Header fixo: busca global (Biblioteca), criar plano e notificações.
  */
 export default function Topbar() {
   const navigate = useNavigate()
   const { pathname, search } = useLocation()
+  const { readOnly, href } = useRole()
 
-  const inPlans = pathname === '/planos' || pathname.startsWith('/planos/')
+  const inPlans = pathname === '/planos' || pathname.startsWith('/planos/') ||
+    pathname === '/coordenador/planos' || pathname.startsWith('/coordenador/planos/')
   const [term, setTerm] = useState(() => {
     if (pathname.startsWith('/biblioteca')) {
       return new URLSearchParams(search).get('q') || ''
@@ -45,7 +47,7 @@ export default function Topbar() {
   const submit = (e) => {
     e.preventDefault()
     const q = term.trim()
-    navigate(q ? `/biblioteca?q=${encodeURIComponent(q)}` : '/biblioteca')
+    navigate(q ? `${href('/biblioteca')}?q=${encodeURIComponent(q)}` : href('/biblioteca'))
   }
 
   return (
@@ -67,7 +69,7 @@ export default function Topbar() {
       </form>
 
       <div className="topbar__actions">
-        {inPlans && (
+        {inPlans && !readOnly && (
           <button
             type="button"
             className="btn btn--primary"
@@ -76,14 +78,6 @@ export default function Topbar() {
             <IconPlus /> Novo plano
           </button>
         )}
-
-        <button
-          type="button"
-          className="btn btn--ai"
-          onClick={() => navigate('/ia-didax')}
-        >
-          <IconSparkles /> IA Didax
-        </button>
 
         <div className="bell-wrap">
           <button

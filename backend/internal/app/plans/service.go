@@ -154,9 +154,6 @@ func (s *Service) Duplicate(ctx context.Context, actor lessonplan.Actor, id stri
 	if src.Status == lessonplan.StatusTrashed {
 		return nil, lessonplan.Conflict("plano na lixeira não pode ser duplicado; restaure-o antes")
 	}
-	if !lessonplan.CanCreate(actor) {
-		return nil, lessonplan.Forbidden("seu perfil não permite criar planos de aula")
-	}
 
 	dup := src.Duplicate(s.ids.NewUUID(), actor, s.clock.Now())
 	if err := s.persistNew(ctx, dup, lessonplan.ReasonDuplicated, actor); err != nil {

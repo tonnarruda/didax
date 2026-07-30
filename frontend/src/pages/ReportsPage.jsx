@@ -6,10 +6,12 @@ import { getSummary } from '../api/reports.js'
 import { PanelEmpty, PanelError, PanelLoading } from '../components/PanelState.jsx'
 import Sparkline from '../components/Sparkline.jsx'
 import { useAsync } from '../hooks/useAsync.js'
+import { useRole } from '../hooks/useRole.jsx'
 import './ModulePages.css'
 import './ReportsPage.css'
 
 export default function ReportsPage() {
+  const { href } = useRole()
   const [classId, setClassId] = useState('')
   const classes = useAsync((signal) => listClasses(signal))
   const { data, error, loading, reload } = useAsync(
@@ -110,7 +112,7 @@ export default function ReportsPage() {
               </ul>
             )}
             <p style={{ marginTop: 12 }}>
-              <Link to="/correcoes" className="panel-head__link">
+              <Link to={href('/correcoes')} className="panel-head__link">
                 Ir para Correções
               </Link>
             </p>

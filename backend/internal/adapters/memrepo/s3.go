@@ -78,7 +78,13 @@ func (r *Repo) ListMaterials(_ context.Context, tenantID, ownerID string, filter
 	defer r.mu.RUnlock()
 	out := make([]*material.Material, 0)
 	for _, v := range r.materials {
-		if v.TenantID != tenantID || v.OwnerID != ownerID || filter.Type != "" && v.Type != filter.Type || filter.Status != "" && v.Status != filter.Status || filter.Subject != "" && !strings.EqualFold(v.Subject, filter.Subject) || filter.Grade != "" && !strings.EqualFold(v.Grade, filter.Grade) || filter.ClassID != "" && !has(v.ClassIDs, filter.ClassID) || filter.Text != "" && !strings.Contains(strings.ToLower(v.Title), strings.ToLower(filter.Text)) {
+		if v.TenantID != tenantID {
+			continue
+		}
+		if ownerID != "" && v.OwnerID != ownerID {
+			continue
+		}
+		if filter.Type != "" && v.Type != filter.Type || filter.Status != "" && v.Status != filter.Status || filter.Subject != "" && !strings.EqualFold(v.Subject, filter.Subject) || filter.Grade != "" && !strings.EqualFold(v.Grade, filter.Grade) || filter.ClassID != "" && !has(v.ClassIDs, filter.ClassID) || filter.Text != "" && !strings.Contains(strings.ToLower(v.Title), strings.ToLower(filter.Text)) {
 			continue
 		}
 		out = append(out, cloneMaterial(v))
@@ -121,7 +127,13 @@ func (r *Repo) ListSubmissions(_ context.Context, tenantID, ownerID string, filt
 	defer r.mu.RUnlock()
 	out := make([]*correction.Submission, 0)
 	for _, v := range r.submissions {
-		if v.TenantID != tenantID || v.OwnerID != ownerID || filter.AssessmentID != "" && v.AssessmentID != filter.AssessmentID || filter.ClassID != "" && v.ClassID != filter.ClassID || filter.StudentID != "" && v.StudentID != filter.StudentID || filter.Status != "" && v.Status != filter.Status {
+		if v.TenantID != tenantID {
+			continue
+		}
+		if ownerID != "" && v.OwnerID != ownerID {
+			continue
+		}
+		if filter.AssessmentID != "" && v.AssessmentID != filter.AssessmentID || filter.ClassID != "" && v.ClassID != filter.ClassID || filter.StudentID != "" && v.StudentID != filter.StudentID || filter.Status != "" && v.Status != filter.Status {
 			continue
 		}
 		out = append(out, cloneSubmission(v))

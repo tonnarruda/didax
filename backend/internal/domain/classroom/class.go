@@ -64,6 +64,17 @@ func (c *Class) CanManage(actor lessonplan.Actor) bool {
 	return c != nil && c.TenantID == actor.TenantID && c.OwnerID == actor.UserID
 }
 
+// CanView indica se o ator pode ver a turma (dono ou coordenador/admin do tenant).
+func (c *Class) CanView(actor lessonplan.Actor) bool {
+	if c == nil || c.TenantID != actor.TenantID {
+		return false
+	}
+	if lessonplan.CanViewTenant(actor) {
+		return true
+	}
+	return c.OwnerID == actor.UserID
+}
+
 // Rename altera o nome e metadados da turma.
 func (c *Class) Rename(name, grade, subject string, now time.Time) error {
 	name = strings.TrimSpace(name)

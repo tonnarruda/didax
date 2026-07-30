@@ -190,6 +190,7 @@ func (s *Server) Handler() http.Handler {
 	authed.HandleFunc("POST /v1/ai/threads/current/messages", s.postAIChatMessage)
 	authed.HandleFunc("GET /v1/ai/tip", s.aiDailyTip)
 	authed.HandleFunc("GET /v1/home", s.getHome)
+	authed.HandleFunc("GET /v1/coordenador/home", s.getCoordinatorHome)
 	authed.HandleFunc("GET /v1/notifications", s.listNotifications)
 
 	mux.Handle("/", s.authenticate(authed))
@@ -740,6 +741,19 @@ func (s *Server) getHome(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	result, err := s.home.GetHome(r.Context(), actorFrom(r.Context()))
+	if err != nil {
+		s.writeError(w, r, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, result)
+}
+
+func (s *Server) getCoordinatorHome(w http.ResponseWriter, r *http.Request) {
+	if s.home == nil {
+		s.writeError(w, r, lessonplan.Internal("módulo de início indisponível", nil))
+		return
+	}
+	result, err := s.home.GetCoordinatorHome(r.Context(), actorFrom(r.Context()))
 	if err != nil {
 		s.writeError(w, r, err)
 		return

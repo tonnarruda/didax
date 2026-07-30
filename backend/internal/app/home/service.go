@@ -34,6 +34,7 @@ type Service struct {
 	plans       ports.Repository
 	assessments ports.AssessmentRepository
 	materials   ports.MaterialRepository
+	classes     ports.ClassRepository
 	calendar    *calendar.Service
 	reports     *reports.Service
 	aichat      *aichat.Service
@@ -42,8 +43,8 @@ type Service struct {
 }
 
 // New monta a fachada da página inicial.
-func New(plans ports.Repository, assessments ports.AssessmentRepository, materials ports.MaterialRepository, calendar *calendar.Service, reports *reports.Service, aichat *aichat.Service, settings *appsettings.Service, clock sys.Clock) *Service {
-	return &Service{plans: plans, assessments: assessments, materials: materials, calendar: calendar, reports: reports, aichat: aichat, settings: settings, clock: clock}
+func New(plans ports.Repository, assessments ports.AssessmentRepository, materials ports.MaterialRepository, classes ports.ClassRepository, calendar *calendar.Service, reports *reports.Service, aichat *aichat.Service, settings *appsettings.Service, clock sys.Clock) *Service {
+	return &Service{plans: plans, assessments: assessments, materials: materials, classes: classes, calendar: calendar, reports: reports, aichat: aichat, settings: settings, clock: clock}
 }
 
 // GetHome agrega rascunhos, recentes, agenda, indicadores, dica e ações rápidas.
@@ -92,11 +93,11 @@ func (s *Service) mixed(ctx context.Context, actor lessonplan.Actor, draftsOnly 
 	if err != nil {
 		return nil, err
 	}
-	assessments, err := s.assessments.ListAssessments(ctx, actor.TenantID, actor.UserID, assessmentFilter)
+	assessments, err := s.assessments.ListAssessments(ctx, actor.TenantID, lessonplan.ReadOwnerFilter(actor), assessmentFilter)
 	if err != nil {
 		return nil, err
 	}
-	materials, err := s.materials.ListMaterials(ctx, actor.TenantID, actor.UserID, materialFilter)
+	materials, err := s.materials.ListMaterials(ctx, actor.TenantID, lessonplan.ReadOwnerFilter(actor), materialFilter)
 	if err != nil {
 		return nil, err
 	}

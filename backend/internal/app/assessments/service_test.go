@@ -73,6 +73,60 @@ func TestGenerateRejeitaQuantidadeDivergente(t *testing.T) {
 	}
 }
 
+func TestCoordinatorListsTenantAssessments(t *testing.T) {
+	ctx := context.Background()
+	repo := memrepo.New()
+	svc := assessments.New(repo, &ai.Fake{}, &sys.FixedClock{T: time.Date(2026, 7, 30, 12, 0, 0, 0, time.UTC)}, &sys.SeqIDGen{})
+	ana := lessonplan.Actor{UserID: "usr_ana", Role: lessonplan.RoleProfessor, TenantID: "sch_a"}
+	coord := lessonplan.Actor{UserID: "usr_coord", Role: lessonplan.RoleCoordinator, TenantID: "sch_a"}
+
+	created, err := svc.Create(ctx, ana, assessments.CreateInput{
+		Title: "Prova", Subject: "Matemática", Grade: "5º ano",
+		Items: []assessment.AssessmentItem{{Prompt: "Explique.", Type: "open", Points: 1}},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	items, err := svc.List(ctx, coord, assessments.ListFilter{})
+	if err != nil || len(items) != 1 {
+		t.Fatalf("List(coord) = %+v, %v", items, err)
+	}
+	got, err := svc.Get(ctx, coord, created.ID)
+	if err != nil || got.Title != "Prova" {
+		t.Fatalf("Get(coord) = %+v, %v", got, err)
+	}
+	if _, err := svc.Create(ctx, coord, assessments.CreateInput{Title: "X", Items: []assessment.AssessmentItem{{Prompt: "Y", Type: "open", Points: 1}}}); lessonplan.CodeOf(err) != lessonplan.CodeForbidden {
+		t.Fatalf("Create(coord) = %v", err)
+	}
+}
+
+func TestGeneratePreservaDificuldadeEBNCC(t *testing.T) {
+	svc := assessments.New(memrepo.New(), questionAIStub{
+		items: []question.Input{{
+			Prompt: "Quanto é 2+2?", Type: question.TypeMCQ, Choices: []string{"3", "4"}, Answer: "4",
+			Difficulty: question.DifficultyMedium, SkillCodes: []string{"EF01MA08"},
+		}},
+	}, &sys.FixedClock{T: time.Now()}, &sys.SeqIDGen{})
+	actor := lessonplan.Actor{UserID: "usr_ana", Role: lessonplan.RoleProfessor, TenantID: "sch_a"}
+
+	got, err := svc.Generate(context.Background(), actor, assessments.GenerateInput{
+		Theme: "Soma", Subject: "Matemática", Grade: "1º ano", Count: 1,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(got.Items) != 1 {
+		t.Fatalf("items = %d", len(got.Items))
+	}
+	item := got.Items[0]
+	if item.Difficulty != question.DifficultyMedium {
+		t.Fatalf("Difficulty = %q", item.Difficulty)
+	}
+	if len(item.SkillCodes) != 1 || item.SkillCodes[0] != "EF01MA08" {
+		t.Fatalf("SkillCodes = %#v", item.SkillCodes)
+	}
+}
+
 func TestCreateFromHandoffEIdempotentePorChave(t *testing.T) {
 	ctx := context.Background()
 	svc := assessments.New(memrepo.New(), &ai.Fake{}, &sys.FixedClock{T: time.Now()}, &sys.SeqIDGen{})

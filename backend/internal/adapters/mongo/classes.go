@@ -97,10 +97,14 @@ func (r *Repo) FindClassByID(ctx context.Context, tenantID, id string) (*classro
 	return fromClassDoc(d), nil
 }
 
-// ListClasses lista as turmas do professor.
+// ListClasses lista as turmas (ownerID vazio = tenant inteiro).
 func (r *Repo) ListClasses(ctx context.Context, tenantID, ownerID string) ([]*classroom.Class, error) {
+	q := bson.M{"tenant_id": tenantID}
+	if ownerID != "" {
+		q["owner_id"] = ownerID
+	}
 	cur, err := r.classes.Find(ctx,
-		bson.M{"tenant_id": tenantID, "owner_id": ownerID},
+		q,
 		options.Find().SetSort(bson.D{{Key: "name", Value: 1}}),
 	)
 	if err != nil {

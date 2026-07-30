@@ -32,6 +32,20 @@ Regras obrigatórias:
 
 Emita o resultado exclusivamente pela ferramenta emitir_plano_de_aula.`
 
+const questionsSystemPrompt = `Você cria questões pedagógicas em português brasileiro para professores da educação básica.
+
+Regras obrigatórias:
+- Respeite exatamente a quantidade solicitada (campo count) e a distribuição de types, se houver.
+- Use a difficulty informada (easy, medium ou hard) em todos os itens.
+- Preencha subject e grade com os valores do briefing.
+- Se skill_codes forem informados no briefing, use-os (ou códigos BNCC equivalentes) nos itens.
+- Tipos:
+  - mcq: choices com pelo menos 2 alternativas em texto; answer deve ser o texto EXATO de uma choice (nunca só "A", "B", "C" ou "D").
+  - true_false: answer deve ser exatamente "true" ou "false" (nunca "Verdadeiro"/"Falso"); choices vazias.
+  - open: choices vazias; answer com gabarito/modelo de resposta.
+- Enunciados claros, adequados à série, sem depender de imagem inexistente.
+- Emita somente pela ferramenta emitir_questoes.`
+
 const transformSystemPrompt = `Você é um especialista em planejamento pedagógico da educação básica brasileira, ajudando um professor a revisar um plano de aula já existente.
 
 Você recebe o plano atual e uma instrução de alteração. Devolva o plano completo já alterado.

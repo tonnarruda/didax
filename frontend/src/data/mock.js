@@ -1,5 +1,4 @@
 import {
-  IconAiDidax,
   IconAssessment,
   IconAssessmentAi,
   IconBrain,
@@ -28,10 +27,16 @@ export const professor = {
   notificacoes: 3,
 }
 
+export const coordinator = {
+  nome: 'Coord. Célia',
+  nomeCompleto: 'Coord. Célia Mendes',
+  avatar:
+    'https://images.unsplash.com/photo-1573496359142-b8d87734a5a2?w=160&h=160&fit=crop&crop=faces',
+}
+
 /* --- 6.2 Menu lateral ------------------------------------------------- */
 export const menu = [
   { id: 'inicio', to: '/', label: 'Início', Icon: IconHome },
-  { id: 'ia-didax', to: '/ia-didax', label: 'IA Didax', Icon: IconAiDidax },
   { id: 'planos', to: '/planos', label: 'Planos de Aula', Icon: IconLessonPlan },
   { id: 'avaliacoes', to: '/avaliacoes', label: 'Avaliações', Icon: IconAssessment },
   { id: 'banco', to: '/banco-de-questoes', label: 'Banco de Questões', Icon: IconQuestionBank },
@@ -42,6 +47,19 @@ export const menu = [
   { id: 'biblioteca', to: '/biblioteca', label: 'Biblioteca', Icon: IconLibrary },
   { id: 'calendario', to: '/calendario', label: 'Calendário', Icon: IconCalendar },
   { id: 'configuracoes', to: '/configuracoes', label: 'Configurações', Icon: IconSettings },
+]
+
+export const coordinatorMenu = [
+  { id: 'inicio', to: '/coordenador', label: 'Início', Icon: IconHome },
+  { id: 'planos', to: '/coordenador/planos', label: 'Planos de Aula', Icon: IconLessonPlan },
+  { id: 'avaliacoes', to: '/coordenador/avaliacoes', label: 'Avaliações', Icon: IconAssessment },
+  { id: 'materiais', to: '/coordenador/materiais', label: 'Materiais', Icon: IconMaterials },
+  { id: 'turmas', to: '/coordenador/turmas', label: 'Turmas', Icon: IconClasses },
+  { id: 'correcoes', to: '/coordenador/correcoes', label: 'Correções', Icon: IconCorrections },
+  { id: 'relatorios', to: '/coordenador/relatorios', label: 'Relatórios', Icon: IconReports },
+  { id: 'biblioteca', to: '/coordenador/biblioteca', label: 'Biblioteca', Icon: IconLibrary },
+  { id: 'calendario', to: '/coordenador/calendario', label: 'Calendário', Icon: IconCalendar },
+  { id: 'configuracoes', to: '/coordenador/configuracoes', label: 'Configurações', Icon: IconSettings },
 ]
 
 /* --- 6.5 Ações rápidas ------------------------------------------------ */

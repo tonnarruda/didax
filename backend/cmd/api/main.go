@@ -137,7 +137,7 @@ func run() error {
 	reportsSvc := reports.New(correctionRepo, assessmentRepo, classRepo)
 	librarySvc := library.New(repo, assessmentRepo, materialRepo)
 	aichatSvc := aichat.New(calendarSvc, clock, ids)
-	homeSvc := home.New(repo, assessmentRepo, materialRepo, calendarSvc, reportsSvc, aichatSvc, settingsSvc, clock)
+	homeSvc := home.New(repo, assessmentRepo, materialRepo, classRepo, calendarSvc, reportsSvc, aichatSvc, settingsSvc, clock)
 	notificationsSvc := notifications.New(calendarSvc, correctionRepo, clock)
 
 	auth, err := buildAuth(cfg, clock, log)

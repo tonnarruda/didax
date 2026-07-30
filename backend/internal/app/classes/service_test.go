@@ -135,3 +135,22 @@ func TestCoordinatorCannotCreateClass(t *testing.T) {
 		t.Fatalf("esperava forbidden, veio %v", err)
 	}
 }
+
+func TestCoordinatorListsTenantClasses(t *testing.T) {
+	svc, ana := newSvc(t)
+	ctx := context.Background()
+	if _, err := svc.Create(ctx, ana, classes.CreateInput{Name: "9º A"}); err != nil {
+		t.Fatal(err)
+	}
+	coord := lessonplan.Actor{
+		UserID: "usr_coord", Name: "Coord", Role: lessonplan.RoleCoordinator, TenantID: "sch_a",
+	}
+	list, err := svc.List(ctx, coord)
+	if err != nil || len(list) != 1 {
+		t.Fatalf("List(coord) = %+v, %v", list, err)
+	}
+	got, err := svc.Get(ctx, coord, list[0].ID)
+	if err != nil || got.Name != "9º A" {
+		t.Fatalf("Get(coord) = %+v, %v", got, err)
+	}
+}

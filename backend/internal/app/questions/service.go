@@ -128,6 +128,9 @@ func (s *Service) Generate(ctx context.Context, actor lessonplan.Actor, in Gener
 			lessonplan.FieldError{Field: "grade", Reason: "required"},
 			lessonplan.FieldError{Field: "count", Reason: "between_1_and_50"})
 	}
+	if err := normalizeGeneration(&in); err != nil {
+		return nil, err
+	}
 	if s.ai == nil {
 		return nil, lessonplan.AIUnavailable(nil)
 	}
@@ -139,7 +142,9 @@ func (s *Service) Generate(ctx context.Context, actor lessonplan.Actor, in Gener
 		return nil, lessonplan.AIInvalidOutput("quantidade de questões divergente", nil)
 	}
 	out := make([]*question.Question, 0, len(generated))
+	defaults := question.Input{Subject: in.Subject, Grade: in.Grade, Difficulty: in.Difficulty}
 	for _, item := range generated {
+		item = question.SanitizeAI(item, defaults)
 		value, err := question.New(s.ids.NewID("qst"), actor.TenantID, actor.UserID, item, s.clock.Now())
 		if err != nil {
 			return nil, lessonplan.AIInvalidOutput("questão inválida", err)
@@ -150,4 +155,30 @@ func (s *Service) Generate(ctx context.Context, actor lessonplan.Actor, in Gener
 		out = append(out, value)
 	}
 	return out, nil
+}
+
+func normalizeGeneration(in *GenerateInput) error {
+	if in.Difficulty == "" {
+		in.Difficulty = question.DifficultyMedium
+	}
+	if in.Difficulty != question.DifficultyEasy && in.Difficulty != question.DifficultyMedium && in.Difficulty != question.DifficultyHard {
+		return lessonplan.Invalid("dificuldade inválida", lessonplan.FieldError{Field: "difficulty", Reason: "invalid"})
+	}
+	if len(in.Types) == 0 {
+		return nil
+	}
+	sum := 0
+	for _, item := range in.Types {
+		if item.Count < 0 {
+			return lessonplan.Invalid("quantidade por tipo inválida", lessonplan.FieldError{Field: "types", Reason: "must_be_non_negative"})
+		}
+		if item.Type != question.TypeMCQ && item.Type != question.TypeOpen && item.Type != question.TypeTrueFalse {
+			return lessonplan.Invalid("tipo de questão inválido", lessonplan.FieldError{Field: "types", Reason: "invalid"})
+		}
+		sum += item.Count
+	}
+	if sum != in.Count {
+		return lessonplan.Invalid("soma dos tipos diverge da quantidade", lessonplan.FieldError{Field: "types", Reason: "must_sum_to_count"})
+	}
+	return nil
 }
