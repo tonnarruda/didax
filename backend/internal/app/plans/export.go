@@ -170,11 +170,19 @@ type exportContent struct {
 }
 
 type exportWizard struct {
-	Theme       string   `json:"theme"`
-	Objective   string   `json:"objective"`
-	Methodology string   `json:"methodology"`
-	ClassLevel  string   `json:"class_level"`
-	Resources   []string `json:"resources"`
+	Theme              string             `json:"theme"`
+	KnowledgeObjects   string             `json:"knowledge_objects,omitempty"`
+	LearningObjectives string             `json:"learning_objectives,omitempty"`
+	Methodology        string             `json:"methodology,omitempty"`
+	Language           string             `json:"language"`
+	Skills             []exportRef        `json:"skills"`
+	Attachments        []exportAttachment `json:"attachments"`
+	WebSearch          bool               `json:"web_search"`
+}
+
+type exportAttachment struct {
+	Name string `json:"name"`
+	URL  string `json:"url,omitempty"`
 }
 
 func newExportDoc(p *lessonplan.Plan) exportDoc {
@@ -207,16 +215,19 @@ func newExportDoc(p *lessonplan.Plan) exportDoc {
 		Exported: p.UpdatedAt.Format("2006-01-02T15:04:05Z07:00"),
 	}
 	if w := p.WizardInput; w != nil {
-		res := make([]string, 0, len(w.Resources))
-		for _, r := range w.Resources {
-			res = append(res, string(r))
+		atts := make([]exportAttachment, 0, len(w.Attachments))
+		for _, a := range w.Attachments {
+			atts = append(atts, exportAttachment{Name: a.Name, URL: a.URL})
 		}
 		doc.Wizard = &exportWizard{
-			Theme:       w.Theme,
-			Objective:   w.Objective,
-			Methodology: string(w.Methodology),
-			ClassLevel:  string(w.ClassLevel),
-			Resources:   res,
+			Theme:              w.Theme,
+			KnowledgeObjects:   w.KnowledgeObjects,
+			LearningObjectives: w.LearningObjectives,
+			Methodology:        string(w.Methodology),
+			Language:           string(w.Language),
+			Skills:             toRefs(w.Skills),
+			Attachments:        atts,
+			WebSearch:          w.WebSearch,
 		}
 	}
 	return doc
@@ -291,7 +302,7 @@ func renderMarkdown(p *lessonplan.Plan) string {
 				fmt.Fprintf(&b, "### %s\n\n", s.Name)
 			}
 			if s.Description != "" {
-				fmt.Fprintf(&b, "%s\n\n", s.Description)
+				fmt.Fprintf(&b, "%s\n\n", normalizeNewlines(s.Description))
 			}
 		}
 	}
@@ -329,7 +340,8 @@ func mdField(b *strings.Builder, label, value string) {
 }
 
 func mdText(b *strings.Builder, heading, text string) {
-	if strings.TrimSpace(text) == "" {
+	text = strings.TrimSpace(normalizeNewlines(text))
+	if text == "" {
 		return
 	}
 	fmt.Fprintf(b, "## %s\n\n%s\n\n", heading, text)
@@ -405,7 +417,7 @@ func renderHTML(p *lessonplan.Plan) string {
 				fmt.Fprintf(&b, "<h3>%s</h3>\n", esc(s.Name))
 			}
 			if s.Description != "" {
-				fmt.Fprintf(&b, "<p>%s</p>\n", esc(s.Description))
+				b.WriteString(htmlRichText(s.Description))
 			}
 			b.WriteString("</article>\n")
 		}
@@ -423,7 +435,8 @@ func renderHTML(p *lessonplan.Plan) string {
 				fmt.Fprintf(&b, ` <span class="dur">%d min</span>`, a.DurationMinutes)
 			}
 			if a.Description != "" {
-				b.WriteString(" — " + esc(a.Description))
+				b.WriteString(" — ")
+				b.WriteString(htmlInlineBreaks(a.Description))
 			}
 			b.WriteString("</li>\n")
 		}
@@ -445,11 +458,11 @@ func htmlField(b *strings.Builder, label, value string) {
 }
 
 func htmlText(b *strings.Builder, heading, text string) {
-	if strings.TrimSpace(text) == "" {
+	if strings.TrimSpace(normalizeNewlines(text)) == "" {
 		return
 	}
-	fmt.Fprintf(b, "<section>\n<h2>%s</h2>\n<p>%s</p>\n</section>\n",
-		html.EscapeString(heading), html.EscapeString(text))
+	fmt.Fprintf(b, "<section>\n<h2>%s</h2>\n%s</section>\n",
+		html.EscapeString(heading), htmlRichText(text))
 }
 
 func htmlList(b *strings.Builder, heading string, items []string) {
@@ -458,7 +471,7 @@ func htmlList(b *strings.Builder, heading string, items []string) {
 	}
 	fmt.Fprintf(b, "<section>\n<h2>%s</h2>\n<ul>\n", html.EscapeString(heading))
 	for _, it := range items {
-		fmt.Fprintf(b, "<li>%s</li>\n", html.EscapeString(it))
+		fmt.Fprintf(b, "<li>%s</li>\n", htmlInlineBreaks(it))
 	}
 	b.WriteString("</ul>\n</section>\n")
 }
@@ -471,11 +484,58 @@ func htmlRefs(b *strings.Builder, heading string, refs []lessonplan.BNCCRef) {
 	for _, r := range refs {
 		b.WriteString("<li><code>" + html.EscapeString(r.Code) + "</code>")
 		if r.Description != "" {
-			b.WriteString(" — " + html.EscapeString(r.Description))
+			b.WriteString(" — " + htmlInlineBreaks(r.Description))
 		}
 		b.WriteString("</li>\n")
 	}
 	b.WriteString("</ul>\n</section>\n")
+}
+
+// normalizeNewlines unifica CR/LF e converte a sequência literal "\n" que
+// modelos às vezes gravam no texto em quebras reais.
+func normalizeNewlines(s string) string {
+	s = strings.ReplaceAll(s, "\r\n", "\n")
+	s = strings.ReplaceAll(s, "\r", "\n")
+	s = strings.ReplaceAll(s, `\n`, "\n")
+	return s
+}
+
+// htmlRichText renderiza texto multilinha em parágrafos e <br>.
+func htmlRichText(text string) string {
+	text = strings.TrimSpace(normalizeNewlines(text))
+	if text == "" {
+		return ""
+	}
+	var b strings.Builder
+	for _, para := range strings.Split(text, "\n\n") {
+		para = strings.TrimSpace(para)
+		if para == "" {
+			continue
+		}
+		b.WriteString("<p>")
+		lines := strings.Split(para, "\n")
+		for i, line := range lines {
+			if i > 0 {
+				b.WriteString("<br>\n")
+			}
+			b.WriteString(html.EscapeString(line))
+		}
+		b.WriteString("</p>\n")
+	}
+	return b.String()
+}
+
+// htmlInlineBreaks escapa o texto e troca quebras por <br> (útil em <li>).
+func htmlInlineBreaks(text string) string {
+	text = strings.TrimSpace(normalizeNewlines(text))
+	if text == "" {
+		return ""
+	}
+	parts := strings.Split(text, "\n")
+	for i, p := range parts {
+		parts[i] = html.EscapeString(p)
+	}
+	return strings.Join(parts, "<br>\n")
 }
 
 // exportCSS mantém a identidade do Didax na exportação. Fica embutido para que o
@@ -499,6 +559,11 @@ h3 { color:var(--navy); font-size:16px; margin:20px 0 8px }
 ul { padding-left:22px } li { margin:4px 0 }
 code { background:#f1effb; color:#5138cd; padding:1px 6px; border-radius:4px;
   font-size:13px; font-weight:600 }
-@media print { body { padding:0 } h1 { page-break-after:avoid }
-  .stage,li { page-break-inside:avoid } }
+@page { margin:1.6cm }
+@media print {
+  body { padding:0; background:#fff; -webkit-print-color-adjust:exact; print-color-adjust:exact }
+  h1,h2,h3 { page-break-after:avoid }
+  .stage,li,article { page-break-inside:avoid }
+  .meta dl { background:#f7f6fc }
+}
 `

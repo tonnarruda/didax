@@ -14,6 +14,7 @@ import (
 
 	"github.com/tonnarruda/didax/backend/internal/adapters/ai"
 	"github.com/tonnarruda/didax/backend/internal/adapters/analytics"
+	"github.com/tonnarruda/didax/backend/internal/adapters/bncc"
 	"github.com/tonnarruda/didax/backend/internal/adapters/memrepo"
 	mongoadapter "github.com/tonnarruda/didax/backend/internal/adapters/mongo"
 	"github.com/tonnarruda/didax/backend/internal/app/plans"
@@ -32,6 +33,9 @@ func main() {
 }
 
 func run() error {
+	// .env local (raiz do repo ou backend/) — não sobrescreve o ambiente já exportado.
+	_ = config.LoadDotEnv(".env", "../.env")
+
 	cfg, err := config.Load()
 	if err != nil {
 		return err
@@ -56,6 +60,27 @@ func run() error {
 
 	planAI := buildAI(cfg, log)
 
+	bnccCatalog, err := loadBNCC(log)
+	if err != nil {
+		return err
+	}
+
+	if mr, ok := repo.(*mongoadapter.Repo); ok {
+		seedCtx, seedCancel := context.WithTimeout(rootCtx, 60*time.Second)
+		n, seedErr := mr.SeedBNCC(seedCtx, bnccCatalog.Items())
+		seedCancel()
+		if seedErr != nil {
+			return fmt.Errorf("seed bncc: %w", seedErr)
+		}
+		if n > 0 {
+			log.Info("bncc seedada no mongodb",
+				slog.Int("escritas", n),
+				slog.Int("total", bnccCatalog.Len()))
+		} else {
+			log.Info("bncc já presente no mongodb", slog.Int("total", bnccCatalog.Len()))
+		}
+	}
+
 	svc := plans.New(repo, planAI, analytics.NewLogger(log), clock, ids, plans.Options{
 		TrashTTL: cfg.TrashTTL,
 		Logger:   log,
@@ -68,7 +93,7 @@ func run() error {
 
 	server := &http.Server{
 		Addr:    fmt.Sprintf(":%d", cfg.Port),
-		Handler: httpapi.NewServer(svc, auth, log).Handler(),
+		Handler: httpapi.NewServer(svc, auth, log, bnccCatalog).Handler(),
 		// Timeouts explícitos: sem eles uma conexão lenta ocupa um handler
 		// indefinidamente. O de escrita é generoso porque a geração por IA é a
 		// requisição mais longa do módulo.
@@ -147,15 +172,38 @@ func buildRepository(ctx context.Context, cfg config.Config, log *slog.Logger) (
 
 func buildAI(cfg config.Config, log *slog.Logger) ports.PlanAI {
 	if cfg.AIProvider == config.AIClaude {
-		log.Info("ia: claude", slog.String("model", cfg.AIModel))
+		log.Info("ia: claude",
+			slog.String("model", cfg.AIModel),
+			slog.String("effort", cfg.AIEffort),
+			slog.Int("max_tokens", cfg.AIMaxTokens),
+		)
 		return ai.NewClaude(ai.ClaudeOptions{
-			APIKey:  cfg.AnthropicAPIKey,
-			Model:   cfg.AIModel,
-			Timeout: cfg.AITimeout,
+			APIKey:    cfg.AnthropicAPIKey,
+			Model:     cfg.AIModel,
+			Timeout:   cfg.AITimeout,
+			Effort:    cfg.AIEffort,
+			MaxTokens: cfg.AIMaxTokens,
 		})
 	}
 	log.Warn("ia: adaptador determinístico (AI_PROVIDER=fake) — os planos gerados são de exemplo")
 	return &ai.Fake{}
+}
+
+func loadBNCC(log *slog.Logger) (*bncc.Catalog, error) {
+	candidates := []string{
+		"data/bncc.json",
+		"backend/data/bncc.json",
+	}
+	var last error
+	for _, path := range candidates {
+		cat, err := bncc.Load(path)
+		if err == nil {
+			log.Info("bncc carregada", slog.String("path", path))
+			return cat, nil
+		}
+		last = err
+	}
+	return nil, fmt.Errorf("carregar bncc.json: %w", last)
 }
 
 func buildAuth(cfg config.Config, clock sys.Clock, log *slog.Logger) (httpapi.Authenticator, error) {

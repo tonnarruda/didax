@@ -23,12 +23,16 @@ build: ## Compila a API em bin/api
 	$(GO) build -o $(BIN) ./cmd/api
 
 .PHONY: run
-run: ## Sobe a API em modo de desenvolvimento (sem banco, IA determinística)
-	AUTH_MODE=dev AI_PROVIDER=fake MONGO_URI= $(GO) run ./cmd/api
+run: ## Sobe a API em modo de desenvolvimento (Claude via .env)
+	AUTH_MODE=dev MONGO_URI= $(GO) run ./cmd/api
 
 .PHONY: run-mongo
-run-mongo: ## Sobe a API contra o MongoDB do docker-compose
-	AUTH_MODE=dev AI_PROVIDER=fake MONGO_URI=mongodb://localhost:27017 $(GO) run ./cmd/api
+run-mongo: ## Sobe a API contra o MongoDB do docker-compose (Claude via .env)
+	AUTH_MODE=dev MONGO_URI=mongodb://localhost:27017 $(GO) run ./cmd/api
+
+.PHONY: run-fake
+run-fake: ## Sobe a API com IA determinística (sem rede)
+	AUTH_MODE=dev AI_PROVIDER=fake MONGO_URI= $(GO) run ./cmd/api
 
 .PHONY: test
 test: ## Roda os testes (os de integração do Mongo são pulados)

@@ -78,6 +78,54 @@ paths:
                 properties:
                   status: { type: string, example: ok }
 
+  /bncc/skills:
+    get:
+      tags: [Planos]
+      summary: Buscar habilidades BNCC
+      description: |
+        Busca por código ou palavra-chave no catálogo BNCC, para o wizard de
+        geração (FR-04).
+
+        Com `subject` e `grade` (disciplina e série escolhidas na etapa Aula),
+        o resultado é restrito ao componente/série correspondentes. Sem `q`,
+        devolve um pré-carregamento desse recorte.
+      parameters:
+        - name: q
+          in: query
+          required: false
+          schema: { type: string }
+          description: Código (ex. EF04MA05) ou palavra-chave.
+        - name: subject
+          in: query
+          required: false
+          schema: { type: string }
+          description: Disciplina do wizard (ex. Matemática).
+          example: Matemática
+        - name: grade
+          in: query
+          required: false
+          schema: { type: string }
+          description: Ano/série do wizard (ex. 4º ano, 1º ano EM).
+          example: 4º ano
+        - name: limit
+          in: query
+          required: false
+          schema: { type: integer, minimum: 1, maximum: 100, default: 20 }
+      responses:
+        '200':
+          description: Lista de habilidades
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items]
+                properties:
+                  items:
+                    type: array
+                    items: { $ref: '#/components/schemas/BNCCRef' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '422': { $ref: '#/components/responses/ValidationFailed' }
+
   /lesson-plans/onboarding:
     get:
       tags: [Planos]
@@ -208,11 +256,16 @@ paths:
                   subject: Matemática
                   grade: 9º ano
                   theme: Frações
-                  objective: Operar com frações heterogêneas
+                  knowledge_objects: Operar com frações heterogêneas
                   duration_minutes: 50
                   methodology: sala_invertida
-                  class_level: abaixo
-                  resources: [projetor, tablets]
+                  language: pt-BR
+                  skills:
+                    - code: EF09MA05
+                      description: Utilizar frações
+                  attachments:
+                    - name: slides.pdf
+                  web_search: false
       responses:
         '201':
           description: Plano gerado, em rascunho
@@ -766,7 +819,14 @@ components:
       name: id
       in: path
       required: true
-      schema: { type: string, format: uuid }
+      description: |
+        Identificador do plano. Deve ser um UUID RFC 4122
+        (`xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx`). Valor fora desse formato
+        devolve `422 validation_failed` com `details[].field = id`.
+      schema:
+        type: string
+        format: uuid
+        pattern: '^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}$'
       example: 550e8400-e29b-41d4-a716-446655440000
     VersionNumber:
       name: number
@@ -999,18 +1059,33 @@ components:
     WizardInput:
       type: object
       description: Contexto do wizard, preservado quando o plano nasceu de IA (FR-04).
-      required: [subject, grade, theme, objective, duration_minutes, methodology, class_level, resources]
+      required: [subject, grade, theme]
       properties:
         subject: { type: string }
         grade: { type: string }
-        theme: { type: string }
-        objective: { type: string }
+        theme: { type: string, description: Assunto da aula. }
+        skills:
+          type: array
+          items: { $ref: '#/components/schemas/BNCCRef' }
+        knowledge_objects: { type: string }
+        learning_objectives: { type: string }
         duration_minutes: { type: integer }
         methodology: { $ref: '#/components/schemas/Methodology' }
-        class_level: { $ref: '#/components/schemas/ClassLevel' }
-        resources:
+        language:
+          type: string
+          enum: [pt-BR, en, es]
+          default: pt-BR
+        attachments:
           type: array
-          items: { $ref: '#/components/schemas/ClassResource' }
+          items: { $ref: '#/components/schemas/WizardAttachment' }
+        web_search: { type: boolean, default: false }
+
+    WizardAttachment:
+      type: object
+      required: [name]
+      properties:
+        name: { type: string }
+        url: { type: string }
 
     Share:
       type: object
@@ -1194,12 +1269,17 @@ components:
           type: object
           properties:
             theme: { type: string }
-            objective: { type: string }
+            knowledge_objects: { type: string }
+            learning_objectives: { type: string }
             methodology: { type: string }
-            class_level: { type: string }
-            resources:
+            language: { type: string }
+            skills:
               type: array
-              items: { type: string }
+              items: { $ref: '#/components/schemas/BNCCRef' }
+            attachments:
+              type: array
+              items: { $ref: '#/components/schemas/WizardAttachment' }
+            web_search: { type: boolean }
 
     Error:
       type: object
@@ -1319,7 +1399,11 @@ components:
         subject: { type: string, example: Matemática }
         grade: { type: string, example: 9º ano }
         theme: { type: string, example: Frações }
-        objective: { type: string, description: Opcional. }
+        skills:
+          type: array
+          items: { $ref: '#/components/schemas/BNCCRef' }
+        knowledge_objects: { type: string, description: Opcional. Objetos de conhecimento a abordar na aula. }
+        learning_objectives: { type: string, description: Opcional. Objetivos de aprendizagem desejados. }
         duration_minutes:
           type: integer
           minimum: 1
@@ -1327,14 +1411,19 @@ components:
           default: 50
         methodology:
           allOf: [{ $ref: '#/components/schemas/Methodology' }]
-          default: aula_expositiva
-        class_level:
-          allOf: [{ $ref: '#/components/schemas/ClassLevel' }]
-          default: adequado
-        resources:
+          description: Opcional; vazio ⇒ a IA escolhe.
+        language:
+          type: string
+          enum: [pt-BR, en, es]
+          default: pt-BR
+        attachments:
           type: array
-          description: Vazio ⇒ a IA planeja sem depender de tecnologia.
-          items: { $ref: '#/components/schemas/ClassResource' }
+          description: Metadados de arquivos de apoio (sem upload nesta iteração).
+          items: { $ref: '#/components/schemas/WizardAttachment' }
+        web_search:
+          type: boolean
+          default: false
+          description: Flag no prompt; não ativa tool de busca real nesta iteração.
 
     ShareRequest:
       type: object

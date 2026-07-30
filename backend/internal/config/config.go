@@ -39,6 +39,8 @@ type Config struct {
 	AIProvider      string
 	AnthropicAPIKey string
 	AIModel         string
+	AIEffort        string
+	AIMaxTokens     int
 	AITimeout       time.Duration
 
 	TrashTTL      time.Duration
@@ -62,8 +64,10 @@ func Load() (Config, error) {
 		AuthMode:        env("AUTH_MODE", AuthJWT),
 		JWTSecret:       env("JWT_SECRET", ""),
 		AIProvider:      env("AI_PROVIDER", AIFake),
-		AnthropicAPIKey: env("ANTHROPIC_API_KEY", ""),
-		AIModel:         env("AI_MODEL", "claude-opus-5"),
+		AnthropicAPIKey: firstNonEmpty(env("ANTHROPIC_API_KEY", ""), env("CLAUDE_API_KEY", "")),
+		AIModel:         env("AI_MODEL", "claude-sonnet-5"),
+		AIEffort:        strings.ToLower(env("AI_EFFORT", "medium")),
+		AIMaxTokens:     envInt("AI_MAX_TOKENS", 8192),
 		AITimeout:       envDuration("AI_TIMEOUT", 120*time.Second),
 		TrashTTL:        envDuration("TRASH_TTL", 30*24*time.Hour),
 		PurgeInterval:   envDuration("PURGE_INTERVAL", time.Hour),
@@ -93,10 +97,18 @@ func Load() (Config, error) {
 	switch c.AIProvider {
 	case AIClaude:
 		if c.AnthropicAPIKey == "" {
-			problems = append(problems, "ANTHROPIC_API_KEY é obrigatório quando AI_PROVIDER=claude")
+			problems = append(problems, "ANTHROPIC_API_KEY (ou CLAUDE_API_KEY) é obrigatório quando AI_PROVIDER=claude")
 		}
 		if c.AIModel == "" {
 			problems = append(problems, "AI_MODEL não pode ser vazio")
+		}
+		switch c.AIEffort {
+		case "low", "medium", "high", "xhigh", "max":
+		default:
+			problems = append(problems, fmt.Sprintf("AI_EFFORT inválido: %q (use low, medium, high, xhigh ou max)", c.AIEffort))
+		}
+		if c.AIMaxTokens < 1024 || c.AIMaxTokens > 32000 {
+			problems = append(problems, "AI_MAX_TOKENS precisa estar entre 1024 e 32000")
 		}
 	case AIFake:
 		// Determinístico, sem rede.
@@ -125,6 +137,15 @@ func env(key, def string) string {
 		return v
 	}
 	return def
+}
+
+func firstNonEmpty(values ...string) string {
+	for _, v := range values {
+		if strings.TrimSpace(v) != "" {
+			return strings.TrimSpace(v)
+		}
+	}
+	return ""
 }
 
 // envAllowEmpty distingue "variável não definida" de "definida como vazia".

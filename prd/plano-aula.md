@@ -193,107 +193,28 @@ Marketplace (futuro)
 
 # 7. Wizard de Criação
 
-## Etapa 1
+Formulário único (não etapas numeradas). Campos:
 
-Disciplina
+## Obrigatórios
 
-Exemplos
+- **Disciplina** — ex.: Matemática, Português, História, Biologia
+- **Ano escolar** — ex.: 1º ano … 9º ano, 1º–3º ano EM
+- **Assunto** — tema livre da aula
 
-- Matemática
-- Português
-- História
+## Opcionais
 
----
+- **BNCC** — busca de habilidades por código/palavra-chave; permite habilidades personalizadas
+- **Objetos de conhecimento** — conteúdos/tópicos a abordar na aula
+- **Objetivos de aprendizagem** — resultados esperados da aula
+- **Duração da aula** — 30 / 50 / 100 / 120 / 150 minutos ou personalizado (default 50)
+- **Metodologia da aula** — aula expositiva, sala invertida, ABP, gamificação, ensino híbrido (vazio ⇒ a IA escolhe)
+- **Idioma do material** — pt-BR (default), en, es
+- **Anexar arquivo** — metadados do arquivo (nome); upload real fora desta iteração
+- **Buscar na web** — flag no prompt; tool de busca real fora desta iteração
 
-## Etapa 2
+## Gerar
 
-Ano/Série
-
-Exemplo
-
-- 6º Ano
-- 7º Ano
-- 8º Ano
-
----
-
-## Etapa 3
-
-Tema
-
-Exemplo
-
-Frações
-
----
-
-## Etapa 4
-
-Objetivo
-
-Campo livre
-
----
-
-## Etapa 5
-
-Carga horária
-
-Exemplos
-
-- 50 minutos
-- 2 aulas
-- 4 aulas
-
----
-
-## Etapa 6
-
-Metodologia
-
-Exemplos
-
-- Aula expositiva
-- Sala invertida
-- Aprendizagem baseada em projetos
-- Gamificação
-- Ensino híbrido
-
----
-
-## Etapa 7
-
-Nível da turma
-
-- Muito abaixo
-- Abaixo
-- Adequado
-- Acima
-
----
-
-## Etapa 8
-
-Recursos disponíveis
-
-Checkbox
-
-- Projetor
-- Computador
-- Tablets
-- Internet
-- Laboratório
-- Material impresso
-
----
-
-## Etapa 9
-
-Gerar Plano
-
-Botão
-
-Gerar com IA
+Botão **Gerar com IA** cria o plano em rascunho.
 
 ---
 

@@ -12,6 +12,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/tonnarruda/didax/backend/internal/adapters/bncc"
 	"github.com/tonnarruda/didax/backend/internal/app/plans"
 	"github.com/tonnarruda/didax/backend/internal/domain/lessonplan"
 )
@@ -20,15 +21,16 @@ import (
 type Server struct {
 	svc  *plans.Service
 	auth Authenticator
+	bncc *bncc.Catalog
 	log  *slog.Logger
 }
 
-// NewServer monta o servidor.
-func NewServer(svc *plans.Service, auth Authenticator, log *slog.Logger) *Server {
+// NewServer monta o servidor. catalog pode ser nil (busca BNCC devolve lista vazia).
+func NewServer(svc *plans.Service, auth Authenticator, log *slog.Logger, catalog *bncc.Catalog) *Server {
 	if log == nil {
 		log = slog.Default()
 	}
-	return &Server{svc: svc, auth: auth, log: log}
+	return &Server{svc: svc, auth: auth, bncc: catalog, log: log}
 }
 
 // Handler devolve o roteador com os middlewares aplicados.
@@ -46,6 +48,7 @@ func (s *Server) Handler() http.Handler {
 	authed := http.NewServeMux()
 
 	authed.HandleFunc("GET /v1/lesson-plans/onboarding", s.onboarding)
+	authed.HandleFunc("GET /v1/bncc/skills", s.searchBNCC)
 
 	authed.HandleFunc("POST /v1/lesson-plans", s.create)
 	authed.HandleFunc("POST /v1/lesson-plans/generate", s.generate)
@@ -91,6 +94,36 @@ func (s *Server) health(w http.ResponseWriter, _ *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]string{"status": "ok"})
 }
 
+func (s *Server) searchBNCC(w http.ResponseWriter, r *http.Request) {
+	q := strings.TrimSpace(r.URL.Query().Get("q"))
+	subject := strings.TrimSpace(r.URL.Query().Get("subject"))
+	grade := strings.TrimSpace(r.URL.Query().Get("grade"))
+	limit := 20
+	if raw := r.URL.Query().Get("limit"); raw != "" {
+		n, err := strconv.Atoi(raw)
+		if err != nil || n < 1 || n > 100 {
+			s.writeError(w, r, lessonplan.Invalid("limite inválido",
+				lessonplan.FieldError{Field: "limit", Reason: "invalid"}))
+			return
+		}
+		limit = n
+	}
+	items := s.bncc.Search(bncc.Query{
+		Q: q, Subject: subject, Grade: grade, Limit: limit,
+	})
+	if items == nil {
+		items = []bncc.Skill{}
+	}
+	// Resposta enxuta para o autocomplete do wizard.
+	out := make([]map[string]string, 0, len(items))
+	for _, it := range items {
+		out = append(out, map[string]string{
+			"code": it.Code, "description": it.Description,
+		})
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"items": out})
+}
+
 // ------------------------------------------------------------------ criação --
 
 func (s *Server) create(w http.ResponseWriter, r *http.Request) {
@@ -122,7 +155,12 @@ func (s *Server) generate(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) duplicate(w http.ResponseWriter, r *http.Request) {
-	p, err := s.svc.Duplicate(r.Context(), actorFrom(r.Context()), r.PathValue("id"))
+	id, err := planID(r)
+	if err != nil {
+		s.writeError(w, r, err)
+		return
+	}
+	p, err := s.svc.Duplicate(r.Context(), actorFrom(r.Context()), id)
 	if err != nil {
 		s.writeError(w, r, err)
 		return
@@ -133,7 +171,12 @@ func (s *Server) duplicate(w http.ResponseWriter, r *http.Request) {
 // ------------------------------------------------------------------ leitura --
 
 func (s *Server) get(w http.ResponseWriter, r *http.Request) {
-	p, err := s.svc.Get(r.Context(), actorFrom(r.Context()), r.PathValue("id"))
+	id, err := planID(r)
+	if err != nil {
+		s.writeError(w, r, err)
+		return
+	}
+	p, err := s.svc.Get(r.Context(), actorFrom(r.Context()), id)
 	if err != nil {
 		s.writeError(w, r, err)
 		return
@@ -221,12 +264,17 @@ func parseQuery(r *http.Request) (lessonplan.Query, error) {
 // ------------------------------------------------------------------- edição --
 
 func (s *Server) update(w http.ResponseWriter, r *http.Request) {
+	id, err := planID(r)
+	if err != nil {
+		s.writeError(w, r, err)
+		return
+	}
 	var req updateRequest
 	if err := decodeJSON(r, &req); err != nil {
 		s.writeError(w, r, err)
 		return
 	}
-	p, err := s.svc.Update(r.Context(), actorFrom(r.Context()), r.PathValue("id"), req.toInput())
+	p, err := s.svc.Update(r.Context(), actorFrom(r.Context()), id, req.toInput())
 	if err != nil {
 		s.writeError(w, r, err)
 		return
@@ -236,7 +284,12 @@ func (s *Server) update(w http.ResponseWriter, r *http.Request) {
 
 func (s *Server) favorite(value bool) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		p, err := s.svc.SetFavorite(r.Context(), actorFrom(r.Context()), r.PathValue("id"), value)
+		id, err := planID(r)
+		if err != nil {
+			s.writeError(w, r, err)
+			return
+		}
+		p, err := s.svc.SetFavorite(r.Context(), actorFrom(r.Context()), id, value)
 		if err != nil {
 			s.writeError(w, r, err)
 			return
@@ -252,7 +305,12 @@ type transition func(ctx context.Context, actor lessonplan.Actor, id string) (*l
 
 // lifecycle reduz a repetição dos handlers que só chamam uma transição.
 func (s *Server) lifecycle(w http.ResponseWriter, r *http.Request, fn transition) {
-	p, err := fn(r.Context(), actorFrom(r.Context()), r.PathValue("id"))
+	id, err := planID(r)
+	if err != nil {
+		s.writeError(w, r, err)
+		return
+	}
+	p, err := fn(r.Context(), actorFrom(r.Context()), id)
 	if err != nil {
 		s.writeError(w, r, err)
 		return
@@ -282,7 +340,12 @@ func (s *Server) restore(w http.ResponseWriter, r *http.Request) {
 
 // purge apaga o plano e o histórico em definitivo — FR-37.
 func (s *Server) purge(w http.ResponseWriter, r *http.Request) {
-	if err := s.svc.Purge(r.Context(), actorFrom(r.Context()), r.PathValue("id")); err != nil {
+	id, err := planID(r)
+	if err != nil {
+		s.writeError(w, r, err)
+		return
+	}
+	if err := s.svc.Purge(r.Context(), actorFrom(r.Context()), id); err != nil {
 		s.writeError(w, r, err)
 		return
 	}
@@ -302,7 +365,12 @@ func (s *Server) emptyTrash(w http.ResponseWriter, r *http.Request) {
 // ------------------------------------------------------------------ versões --
 
 func (s *Server) listVersions(w http.ResponseWriter, r *http.Request) {
-	versions, err := s.svc.Versions(r.Context(), actorFrom(r.Context()), r.PathValue("id"))
+	id, err := planID(r)
+	if err != nil {
+		s.writeError(w, r, err)
+		return
+	}
+	versions, err := s.svc.Versions(r.Context(), actorFrom(r.Context()), id)
 	if err != nil {
 		s.writeError(w, r, err)
 		return
@@ -315,12 +383,17 @@ func (s *Server) listVersions(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) getVersion(w http.ResponseWriter, r *http.Request) {
+	id, err := planID(r)
+	if err != nil {
+		s.writeError(w, r, err)
+		return
+	}
 	number, err := pathInt(r, "number")
 	if err != nil {
 		s.writeError(w, r, err)
 		return
 	}
-	v, err := s.svc.Version(r.Context(), actorFrom(r.Context()), r.PathValue("id"), number)
+	v, err := s.svc.Version(r.Context(), actorFrom(r.Context()), id, number)
 	if err != nil {
 		s.writeError(w, r, err)
 		return
@@ -329,12 +402,17 @@ func (s *Server) getVersion(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) restoreVersion(w http.ResponseWriter, r *http.Request) {
+	id, err := planID(r)
+	if err != nil {
+		s.writeError(w, r, err)
+		return
+	}
 	number, err := pathInt(r, "number")
 	if err != nil {
 		s.writeError(w, r, err)
 		return
 	}
-	p, err := s.svc.RestoreVersion(r.Context(), actorFrom(r.Context()), r.PathValue("id"), number)
+	p, err := s.svc.RestoreVersion(r.Context(), actorFrom(r.Context()), id, number)
 	if err != nil {
 		s.writeError(w, r, err)
 		return
@@ -343,6 +421,11 @@ func (s *Server) restoreVersion(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) diffVersions(w http.ResponseWriter, r *http.Request) {
+	id, err := planID(r)
+	if err != nil {
+		s.writeError(w, r, err)
+		return
+	}
 	from, err := queryInt(r, "from")
 	if err != nil {
 		s.writeError(w, r, err)
@@ -353,7 +436,7 @@ func (s *Server) diffVersions(w http.ResponseWriter, r *http.Request) {
 		s.writeError(w, r, err)
 		return
 	}
-	diff, err := s.svc.DiffVersions(r.Context(), actorFrom(r.Context()), r.PathValue("id"), from, to)
+	diff, err := s.svc.DiffVersions(r.Context(), actorFrom(r.Context()), id, from, to)
 	if err != nil {
 		s.writeError(w, r, err)
 		return
@@ -364,12 +447,17 @@ func (s *Server) diffVersions(w http.ResponseWriter, r *http.Request) {
 // ------------------------------------------------------ compartilhamento -----
 
 func (s *Server) share(w http.ResponseWriter, r *http.Request) {
+	id, err := planID(r)
+	if err != nil {
+		s.writeError(w, r, err)
+		return
+	}
 	var req shareRequest
 	if err := decodeJSON(r, &req); err != nil {
 		s.writeError(w, r, err)
 		return
 	}
-	share, err := s.svc.Share(r.Context(), actorFrom(r.Context()), r.PathValue("id"), req.toInput())
+	share, err := s.svc.Share(r.Context(), actorFrom(r.Context()), id, req.toInput())
 	if err != nil {
 		s.writeError(w, r, err)
 		return
@@ -378,8 +466,12 @@ func (s *Server) share(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) unshare(w http.ResponseWriter, r *http.Request) {
-	err := s.svc.Unshare(r.Context(), actorFrom(r.Context()),
-		r.PathValue("id"), r.PathValue("shareId"))
+	id, err := planID(r)
+	if err != nil {
+		s.writeError(w, r, err)
+		return
+	}
+	err = s.svc.Unshare(r.Context(), actorFrom(r.Context()), id, r.PathValue("shareId"))
 	if err != nil {
 		s.writeError(w, r, err)
 		return
@@ -390,8 +482,13 @@ func (s *Server) unshare(w http.ResponseWriter, r *http.Request) {
 // ------------------------------------------------------------------- export --
 
 func (s *Server) export(w http.ResponseWriter, r *http.Request) {
+	id, err := planID(r)
+	if err != nil {
+		s.writeError(w, r, err)
+		return
+	}
 	format := lessonplan.ExportFormat(r.URL.Query().Get("format"))
-	out, err := s.svc.Export(r.Context(), actorFrom(r.Context()), r.PathValue("id"), format)
+	out, err := s.svc.Export(r.Context(), actorFrom(r.Context()), id, format)
 	if err != nil {
 		s.writeError(w, r, err)
 		return
@@ -405,6 +502,11 @@ func (s *Server) export(w http.ResponseWriter, r *http.Request) {
 // ----------------------------------------------------------------------- IA --
 
 func (s *Server) applyAI(w http.ResponseWriter, r *http.Request) {
+	id, err := planID(r)
+	if err != nil {
+		s.writeError(w, r, err)
+		return
+	}
 	var req aiRequest
 	// O corpo é opcional: as ações delegadas não precisam de nada além da rota.
 	if r.ContentLength > 0 {
@@ -414,7 +516,7 @@ func (s *Server) applyAI(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 
-	res, err := s.svc.ApplyAI(r.Context(), actorFrom(r.Context()), r.PathValue("id"), plans.AIInput{
+	res, err := s.svc.ApplyAI(r.Context(), actorFrom(r.Context()), id, plans.AIInput{
 		Action:          lessonplan.AIAction(r.PathValue("action")),
 		Section:         lessonplan.Section(req.Section),
 		Instruction:     req.Instruction,

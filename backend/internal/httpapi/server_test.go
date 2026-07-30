@@ -7,6 +7,8 @@ import (
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
+	"os"
+	"path/filepath"
 	"regexp"
 	"strings"
 	"testing"
@@ -14,6 +16,7 @@ import (
 
 	"github.com/tonnarruda/didax/backend/internal/adapters/ai"
 	"github.com/tonnarruda/didax/backend/internal/adapters/analytics"
+	"github.com/tonnarruda/didax/backend/internal/adapters/bncc"
 	"github.com/tonnarruda/didax/backend/internal/adapters/memrepo"
 	"github.com/tonnarruda/didax/backend/internal/app/plans"
 	"github.com/tonnarruda/didax/backend/internal/httpapi"
@@ -33,6 +36,11 @@ type api struct {
 
 func newAPI(t *testing.T) *api {
 	t.Helper()
+	return newAPIWithBNCC(t, nil)
+}
+
+func newAPIWithBNCC(t *testing.T, catalog *bncc.Catalog) *api {
+	t.Helper()
 	fake := &ai.Fake{}
 	svc := plans.New(
 		memrepo.New(), fake, analytics.NewRecorder(),
@@ -41,8 +49,17 @@ func newAPI(t *testing.T) *api {
 		plans.Options{Logger: slog.New(slog.NewTextHandler(io.Discard, nil))},
 	)
 	srv := httpapi.NewServer(svc, httpapi.NewDevAuth(),
-		slog.New(slog.NewTextHandler(io.Discard, nil)))
+		slog.New(slog.NewTextHandler(io.Discard, nil)), catalog)
 	return &api{t: t, handler: srv.Handler(), fake: fake}
+}
+
+func writeBNCCFixture(t *testing.T, body string) string {
+	t.Helper()
+	path := filepath.Join(t.TempDir(), "bncc.json")
+	if err := os.WriteFile(path, []byte(body), 0o644); err != nil {
+		t.Fatalf("WriteFile: %v", err)
+	}
+	return path
 }
 
 // do executa uma requisição como a professora Ana.
@@ -194,12 +211,55 @@ func TestCreateWithoutTitleIs422(t *testing.T) {
 	}
 }
 
+func TestSearchBNCCSkills(t *testing.T) {
+	path := writeBNCCFixture(t, `[
+		{"code":"EF04MA05","stage":"EF","description":"Utilizar e comparar frações","years":"04","component":"MA","component_name":"Matemática"},
+		{"code":"EF09HI03","stage":"EF","description":"Identificar revoluções burguesas","years":"09","component":"HI","component_name":"História"}
+	]`)
+	cat, err := bncc.Load(path)
+	if err != nil {
+		t.Fatalf("Load: %v", err)
+	}
+	a := newAPIWithBNCC(t, cat)
+
+	rec := a.do(http.MethodGet, "/v1/bncc/skills?q=frações&limit=5", nil)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("status = %d, corpo: %s", rec.Code, rec.Body)
+	}
+	body := decode(t, rec)
+	items, _ := body["items"].([]any)
+	if len(items) != 1 {
+		t.Fatalf("items = %v, quer 1", items)
+	}
+	first := items[0].(map[string]any)
+	if first["code"] != "EF04MA05" {
+		t.Errorf("code = %v", first["code"])
+	}
+
+	// Com disciplina + ano, pré-carrega o recorte mesmo sem q.
+	rec = a.do(http.MethodGet, "/v1/bncc/skills?subject=Matemática&grade=4º%20ano&limit=10", nil)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("filtrado = %d, corpo: %s", rec.Code, rec.Body)
+	}
+	body = decode(t, rec)
+	items, _ = body["items"].([]any)
+	if len(items) != 1 || items[0].(map[string]any)["code"] != "EF04MA05" {
+		t.Fatalf("filtrado = %v, quer só EF04MA05", items)
+	}
+}
+
 func TestGenerateReturns201(t *testing.T) {
 	a := newAPI(t)
 	rec := a.do(http.MethodPost, "/v1/lesson-plans/generate", map[string]any{
 		"subject": "Matemática", "grade": "9º ano", "theme": "Frações",
 		"duration_minutes": 50, "methodology": "sala_invertida",
-		"class_level": "abaixo", "resources": []string{"projetor"},
+		"language": "pt-BR",
+		"skills": []map[string]any{
+			{"code": "EF09MA05", "description": "Frações"},
+		},
+		"knowledge_objects": "Usar exemplos do cotidiano",
+		"attachments":        []map[string]any{{"name": "slides.pdf"}},
+		"web_search":         false,
 	})
 	if rec.Code != http.StatusCreated {
 		t.Fatalf("status = %d, corpo: %s", rec.Code, rec.Body)
@@ -237,12 +297,30 @@ func TestGenerateAIFailureIs503AndRetryable(t *testing.T) {
 
 func TestGetNotFoundIs404(t *testing.T) {
 	a := newAPI(t)
-	rec := a.do(http.MethodGet, "/v1/lesson-plans/lp_inexistente", nil)
+	rec := a.do(http.MethodGet, "/v1/lesson-plans/00000000-0000-4000-8000-000000009999", nil)
 	if rec.Code != http.StatusNotFound {
 		t.Fatalf("status = %d, quer 404", rec.Code)
 	}
 	if got := errorCode(t, rec); got != "not_found" {
 		t.Errorf("code = %q", got)
+	}
+}
+
+func TestPlanIDMustBeUUID(t *testing.T) {
+	a := newAPI(t)
+	for _, path := range []string{
+		"/v1/lesson-plans/lp_inexistente",
+		"/v1/lesson-plans/nao-e-uuid",
+		"/v1/lesson-plans/123",
+	} {
+		rec := a.do(http.MethodGet, path, nil)
+		if rec.Code != http.StatusUnprocessableEntity {
+			t.Errorf("%s = %d, quer 422", path, rec.Code)
+			continue
+		}
+		if got := errorCode(t, rec); got != "validation_failed" {
+			t.Errorf("%s: code = %q", path, got)
+		}
 	}
 }
 

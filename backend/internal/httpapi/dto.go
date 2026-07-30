@@ -93,30 +93,41 @@ func (r updateRequest) toInput() plans.UpdateInput {
 }
 
 type generateRequest struct {
-	Subject         string   `json:"subject"`
-	Grade           string   `json:"grade"`
-	Theme           string   `json:"theme"`
-	Objective       string   `json:"objective"`
-	DurationMinutes int      `json:"duration_minutes"`
-	Methodology     string   `json:"methodology"`
-	ClassLevel      string   `json:"class_level"`
-	Resources       []string `json:"resources"`
+	Subject            string              `json:"subject"`
+	Grade              string              `json:"grade"`
+	Theme              string              `json:"theme"`
+	Skills             []refRequest        `json:"skills"`
+	KnowledgeObjects   string              `json:"knowledge_objects"`
+	LearningObjectives string              `json:"learning_objectives"`
+	DurationMinutes    int                 `json:"duration_minutes"`
+	Methodology        string              `json:"methodology"`
+	Language           string              `json:"language"`
+	Attachments        []attachmentRequest `json:"attachments"`
+	WebSearch          bool                `json:"web_search"`
+}
+
+type attachmentRequest struct {
+	Name string `json:"name"`
+	URL  string `json:"url,omitempty"`
 }
 
 func (r generateRequest) toWizard() lessonplan.WizardInput {
-	res := make([]lessonplan.ClassResource, 0, len(r.Resources))
-	for _, v := range r.Resources {
-		res = append(res, lessonplan.ClassResource(v))
+	atts := make([]lessonplan.Attachment, 0, len(r.Attachments))
+	for _, a := range r.Attachments {
+		atts = append(atts, lessonplan.Attachment{Name: a.Name, URL: a.URL})
 	}
 	return lessonplan.WizardInput{
-		Subject:         r.Subject,
-		Grade:           r.Grade,
-		Theme:           r.Theme,
-		Objective:       r.Objective,
-		DurationMinutes: r.DurationMinutes,
-		Methodology:     lessonplan.Methodology(r.Methodology),
-		ClassLevel:      lessonplan.ClassLevel(r.ClassLevel),
-		Resources:       res,
+		Subject:            r.Subject,
+		Grade:              r.Grade,
+		Theme:              r.Theme,
+		Skills:             toRefs(r.Skills),
+		KnowledgeObjects:   r.KnowledgeObjects,
+		LearningObjectives: r.LearningObjectives,
+		DurationMinutes:    r.DurationMinutes,
+		Methodology:        lessonplan.Methodology(r.Methodology),
+		Language:           lessonplan.Language(r.Language),
+		Attachments:        atts,
+		WebSearch:          r.WebSearch,
 	}
 }
 
@@ -295,14 +306,22 @@ type contentResponse struct {
 }
 
 type wizardResponse struct {
-	Subject         string   `json:"subject"`
-	Grade           string   `json:"grade"`
-	Theme           string   `json:"theme"`
-	Objective       string   `json:"objective"`
-	DurationMinutes int      `json:"duration_minutes"`
-	Methodology     string   `json:"methodology"`
-	ClassLevel      string   `json:"class_level"`
-	Resources       []string `json:"resources"`
+	Subject            string               `json:"subject"`
+	Grade              string               `json:"grade"`
+	Theme              string               `json:"theme"`
+	Skills             []refResponse        `json:"skills"`
+	KnowledgeObjects   string               `json:"knowledge_objects,omitempty"`
+	LearningObjectives string               `json:"learning_objectives,omitempty"`
+	DurationMinutes    int                  `json:"duration_minutes"`
+	Methodology        string               `json:"methodology,omitempty"`
+	Language           string               `json:"language"`
+	Attachments        []attachmentResponse `json:"attachments"`
+	WebSearch          bool                 `json:"web_search"`
+}
+
+type attachmentResponse struct {
+	Name string `json:"name"`
+	URL  string `json:"url,omitempty"`
 }
 
 type shareResponse struct {
@@ -365,15 +384,26 @@ func newPlanResponse(p *lessonplan.Plan) planResponse {
 		PurgeAfter:  p.PurgeAfter,
 	}
 	if w := p.WizardInput; w != nil {
-		res := make([]string, 0, len(w.Resources))
-		for _, r := range w.Resources {
-			res = append(res, string(r))
+		skills := make([]refResponse, 0, len(w.Skills))
+		for _, s := range w.Skills {
+			skills = append(skills, refResponse{Code: s.Code, Description: s.Description})
+		}
+		atts := make([]attachmentResponse, 0, len(w.Attachments))
+		for _, a := range w.Attachments {
+			atts = append(atts, attachmentResponse{Name: a.Name, URL: a.URL})
 		}
 		out.WizardInput = &wizardResponse{
-			Subject: w.Subject, Grade: w.Grade, Theme: w.Theme,
-			Objective: w.Objective, DurationMinutes: w.DurationMinutes,
-			Methodology: string(w.Methodology), ClassLevel: string(w.ClassLevel),
-			Resources: res,
+			Subject:            w.Subject,
+			Grade:              w.Grade,
+			Theme:              w.Theme,
+			Skills:             skills,
+			KnowledgeObjects:   w.KnowledgeObjects,
+			LearningObjectives: w.LearningObjectives,
+			DurationMinutes:    w.DurationMinutes,
+			Methodology:        string(w.Methodology),
+			Language:           string(w.Language),
+			Attachments:        atts,
+			WebSearch:          w.WebSearch,
 		}
 	}
 	return out

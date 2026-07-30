@@ -2,6 +2,7 @@ package config_test
 
 import (
 	"strings"
+	"os"
 	"testing"
 
 	"github.com/tonnarruda/didax/backend/internal/config"
@@ -78,6 +79,7 @@ func TestClaudeProviderRequiresAPIKey(t *testing.T) {
 	t.Setenv("AUTH_MODE", "dev")
 	t.Setenv("AI_PROVIDER", "claude")
 	t.Setenv("ANTHROPIC_API_KEY", "")
+	t.Setenv("CLAUDE_API_KEY", "")
 
 	if _, err := config.Load(); err == nil {
 		t.Fatal("deveria falhar sem ANTHROPIC_API_KEY")
@@ -90,8 +92,85 @@ func TestClaudeProviderRequiresAPIKey(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Load: %v", err)
 	}
-	if cfg.AIModel != "claude-opus-5" {
-		t.Errorf("AIModel = %q, quer claude-opus-5", cfg.AIModel)
+	if cfg.AIModel != "claude-sonnet-5" {
+		t.Errorf("AIModel = %q, quer claude-sonnet-5", cfg.AIModel)
+	}
+	if cfg.AIEffort != "medium" {
+		t.Errorf("AIEffort = %q, quer medium", cfg.AIEffort)
+	}
+	if cfg.AIMaxTokens != 8192 {
+		t.Errorf("AIMaxTokens = %d, quer 8192", cfg.AIMaxTokens)
+	}
+}
+
+func TestClaudeSpeedOverrides(t *testing.T) {
+	t.Setenv("AUTH_MODE", "dev")
+	t.Setenv("AI_PROVIDER", "claude")
+	t.Setenv("ANTHROPIC_API_KEY", "sk-ant-teste")
+	t.Setenv("AI_MODEL", "claude-haiku-4-5")
+	t.Setenv("AI_EFFORT", "low")
+	t.Setenv("AI_MAX_TOKENS", "4096")
+
+	cfg, err := config.Load()
+	if err != nil {
+		t.Fatalf("Load: %v", err)
+	}
+	if cfg.AIModel != "claude-haiku-4-5" {
+		t.Errorf("AIModel = %q", cfg.AIModel)
+	}
+	if cfg.AIEffort != "low" {
+		t.Errorf("AIEffort = %q", cfg.AIEffort)
+	}
+	if cfg.AIMaxTokens != 4096 {
+		t.Errorf("AIMaxTokens = %d", cfg.AIMaxTokens)
+	}
+}
+
+func TestClaudeRejectsInvalidEffort(t *testing.T) {
+	t.Setenv("AUTH_MODE", "dev")
+	t.Setenv("AI_PROVIDER", "claude")
+	t.Setenv("ANTHROPIC_API_KEY", "sk-ant-teste")
+	t.Setenv("AI_EFFORT", "turbo")
+	if _, err := config.Load(); err == nil {
+		t.Fatal("deveria rejeitar AI_EFFORT inválido")
+	}
+}
+
+func TestClaudeAPIKeyAlias(t *testing.T) {
+	t.Setenv("AUTH_MODE", "dev")
+	t.Setenv("AI_PROVIDER", "claude")
+	t.Setenv("ANTHROPIC_API_KEY", "")
+	t.Setenv("CLAUDE_API_KEY", "sk-ant-via-claude")
+
+	cfg, err := config.Load()
+	if err != nil {
+		t.Fatalf("Load: %v", err)
+	}
+	if cfg.AnthropicAPIKey != "sk-ant-via-claude" {
+		t.Errorf("AnthropicAPIKey = %q, quer a CLAUDE_API_KEY", cfg.AnthropicAPIKey)
+	}
+}
+
+func TestLoadDotEnvDoesNotOverrideExisting(t *testing.T) {
+	dir := t.TempDir()
+	path := dir + "/.env"
+	if err := os.WriteFile(path, []byte("AI_PROVIDER=claude\nCLAUDE_API_KEY=sk-from-file\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	t.Setenv("AUTH_MODE", "dev")
+	t.Setenv("AI_PROVIDER", "fake") // já definida — não pode ser sobrescrita
+	_ = os.Unsetenv("CLAUDE_API_KEY")
+	_ = os.Unsetenv("ANTHROPIC_API_KEY")
+
+	if err := config.LoadDotEnv(path); err != nil {
+		t.Fatalf("LoadDotEnv: %v", err)
+	}
+	if got := os.Getenv("AI_PROVIDER"); got != "fake" {
+		t.Errorf("AI_PROVIDER sobrescrita para %q", got)
+	}
+	if got := os.Getenv("CLAUDE_API_KEY"); got != "sk-from-file" {
+		t.Errorf("CLAUDE_API_KEY = %q, quer sk-from-file", got)
 	}
 }
 

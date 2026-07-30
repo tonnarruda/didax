@@ -1,110 +1,165 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 
-import { generatePlan } from '../api/lessonPlans.js'
+import { generatePlan, searchBNCCSkills } from '../api/lessonPlans.js'
 import { Banner, Spinner } from './ui.jsx'
+import Tuco from './Tuco.jsx'
 import {
   IconArrowRight,
-  IconBookText,
   IconChevronLeft,
   IconClose,
-  IconColumn,
-  IconDots,
-  IconFlask,
-  IconGlobe,
-  IconLanguage,
-  IconMath,
-  IconPalette,
-  IconPlanAi,
+  IconPlus,
   IconSparkles,
+  IconTrash,
 } from './icons/Icons.jsx'
 import './WizardModal.css'
 
 /**
- * Wizard de criação — PRD §7, em modal de quatro abas.
+ * Criação assistida do plano — Briefing → Refinamento (Tuco) → Geração → Edição.
  *
- * O PRD descreve nove etapas, uma por campo. Agrupamos em quatro porque uma
- * etapa por campo faz o professor clicar oito vezes para digitar oito coisas; os
- * campos foram reunidos por decisão que o professor toma junto (que aula é,
- * sobre o quê, como conduzir, revisar).
+ * Mantém o contrato FR-04 (subject, grade, theme, skills, knowledge_objects,
+ * learning_objectives, duration, methodology, language, attachments, web_search).
  */
 
+const STEPS = [
+  { id: 'briefing', label: 'Briefing' },
+  { id: 'refine', label: 'Refinamento com Tuco' },
+  { id: 'generate', label: 'Geração' },
+  { id: 'edit', label: 'Edição' },
+]
+
 const SUBJECTS = [
-  { value: 'Matemática', Icon: IconMath, tone: 'violet' },
-  { value: 'Português', Icon: IconBookText, tone: 'teal' },
-  { value: 'História', Icon: IconColumn, tone: 'amber' },
-  { value: 'Ciências', Icon: IconFlask, tone: 'green' },
-  { value: 'Geografia', Icon: IconGlobe, tone: 'pink' },
-  { value: 'Inglês', Icon: IconLanguage, tone: 'indigo' },
-  { value: 'Arte', Icon: IconPalette, tone: 'violet' },
-  { value: '__outra', Icon: IconDots, tone: 'neutral', label: 'Outra' },
+  'Matemática',
+  'Português',
+  'História',
+  'Ciências',
+  'Geografia',
+  'Inglês',
+  'Arte',
+  'Educação Física',
+  'Biologia',
+  'Ensino Religioso',
 ]
 
 const GRADES = [
-  '1º ano', '2º ano', '3º ano', '4º ano', '5º ano',
-  '6º ano', '7º ano', '8º ano', '9º ano',
-  '1º ano EM', '2º ano EM', '3º ano EM',
+  '1º ano',
+  '2º ano',
+  '3º ano',
+  '4º ano',
+  '5º ano',
+  '6º ano',
+  '7º ano',
+  '8º ano',
+  '9º ano',
+  '1º ano EM',
+  '2º ano EM',
+  '3º ano EM',
 ]
 
 const DURATIONS = [
-  { value: 50, label: '1 aula', hint: '50 minutos' },
-  { value: 100, label: '2 aulas', hint: '100 minutos' },
-  { value: 150, label: '3 aulas', hint: '150 minutos' },
-  { value: 200, label: '4 aulas', hint: '200 minutos' },
+  { value: 30, label: '30 minutos' },
+  { value: 50, label: '50 minutos' },
+  { value: 100, label: '100 minutos' },
+  { value: 120, label: '120 minutos' },
+  { value: 150, label: '150 minutos' },
 ]
 
-const METHODOLOGIES = [
-  { value: 'aula_expositiva', label: 'Aula expositiva' },
-  { value: 'sala_invertida', label: 'Sala invertida' },
-  { value: 'abp', label: 'Projetos' },
-  { value: 'gamificacao', label: 'Gamificação' },
-  { value: 'ensino_hibrido', label: 'Ensino híbrido' },
+const LANGUAGES = [
+  { value: 'pt-BR', label: 'Português do Brasil' },
+  { value: 'en', label: 'English' },
+  { value: 'es', label: 'Español' },
 ]
 
-const LEVELS = [
-  { value: 'muito_abaixo', label: 'Muito abaixo' },
-  { value: 'abaixo', label: 'Abaixo' },
-  { value: 'adequado', label: 'Adequado' },
-  { value: 'acima', label: 'Acima' },
+const FOCUS_OPTIONS = [
+  'Compreender o conceito',
+  'Resolver problemas',
+  'Operações com frações',
+  'Aplicações no cotidiano',
 ]
 
-const RESOURCES = [
-  { value: 'projetor', label: 'Projetor' },
-  { value: 'computador', label: 'Computador' },
-  { value: 'tablets', label: 'Tablets' },
-  { value: 'internet', label: 'Internet' },
-  { value: 'laboratorio', label: 'Laboratório' },
-  { value: 'material_impresso', label: 'Material impresso' },
+const CONDUCT_OPTIONS = [
+  {
+    label: 'Aula expositiva dialogada',
+    methodology: 'aula_expositiva',
+  },
+  {
+    label: 'Aprendizagem baseada em problemas',
+    methodology: 'abp',
+  },
+  {
+    label: 'Sala de aula invertida',
+    methodology: 'sala_invertida',
+  },
+  {
+    label: 'Atividade prática / Mão na massa',
+    methodology: 'gamificacao',
+  },
 ]
 
-const TABS = ['Aula', 'Tema', 'Personalização', 'Revisar']
+const GEN_STEPS = [
+  'Analisando tema e contexto',
+  'Selecionando habilidades da BNCC',
+  'Definindo objetivos de aprendizagem',
+  'Estruturando atividades',
+  'Criando avaliação',
+  'Adicionando adaptações',
+  'Finalizando plano',
+]
 
 const initialForm = {
-  subject: '',
-  grade: '',
+  subject: 'Matemática',
+  grade: '5º ano',
   theme: '',
-  objective: '',
+  knowledge_objects: '',
+  learning_objectives: '',
+  class_context: '',
   duration_minutes: 50,
-  methodology: 'aula_expositiva',
-  class_level: 'adequado',
-  resources: [],
+  language: 'pt-BR',
+  skills: [],
+  attachments: [],
+  web_search: true,
+  focuses: [],
+  conducts: [],
+  differential: '',
 }
 
 export default function WizardModal() {
   const navigate = useNavigate()
-  const [tab, setTab] = useState(0)
+  const [step, setStep] = useState(0)
   const [form, setForm] = useState(initialForm)
-  const [otherSubject, setOtherSubject] = useState(false)
-  const [generating, setGenerating] = useState(false)
-  const [error, setError] = useState(null)
   const [showErrors, setShowErrors] = useState(false)
+  const [error, setError] = useState(null)
+  const [resourceDraft, setResourceDraft] = useState('')
+  const [bnccQuery, setBnccQuery] = useState('')
+  const [bnccHits, setBnccHits] = useState([])
+  const [bnccLoading, setBnccLoading] = useState(false)
+  const [bnccOpen, setBnccOpen] = useState(false)
+  const [showCustomSkill, setShowCustomSkill] = useState(false)
+  const [customSkill, setCustomSkill] = useState({ code: '', description: '' })
+  const [chatInput, setChatInput] = useState('')
+  const [genDone, setGenDone] = useState(0)
+  const [genActive, setGenActive] = useState(false)
+  const bnccRef = useRef(null)
+  const genAbort = useRef(null)
 
   const close = () => navigate('/planos')
   const set = (patch) => setForm((f) => ({ ...f, ...patch }))
 
+  const cancelGeneration = () => {
+    genAbort.current?.abort()
+    genAbort.current = null
+    setGenActive(false)
+  }
+
   useEffect(() => {
     const onKey = (e) => {
-      if (e.key === 'Escape' && !generating) close()
+      if (e.key !== 'Escape') return
+      if (genActive) {
+        cancelGeneration()
+        setStep(1)
+        return
+      }
+      close()
     }
     document.addEventListener('keydown', onKey)
     const previous = document.body.style.overflow
@@ -113,371 +168,874 @@ export default function WizardModal() {
       document.removeEventListener('keydown', onKey)
       document.body.style.overflow = previous
     }
-  }, [generating]) // eslint-disable-line react-hooks/exhaustive-deps
+  }, [genActive]) // eslint-disable-line react-hooks/exhaustive-deps
 
-  /** Só disciplina, série e tema são obrigatórios (FR-04). */
+  useEffect(() => {
+    if (!bnccOpen) return undefined
+    const onDown = (e) => {
+      if (bnccRef.current && !bnccRef.current.contains(e.target)) setBnccOpen(false)
+    }
+    document.addEventListener('mousedown', onDown)
+    return () => document.removeEventListener('mousedown', onDown)
+  }, [bnccOpen])
+
+  useEffect(() => {
+    if (step !== 0) return undefined
+    if (!form.subject.trim() || !form.grade.trim()) {
+      setBnccHits([])
+      return undefined
+    }
+    const q = bnccQuery.trim()
+    if (q.length === 1) return undefined
+    const ctrl = new AbortController()
+    const timer = setTimeout(async () => {
+      setBnccLoading(true)
+      try {
+        const res = await searchBNCCSkills(q, {
+          subject: form.subject,
+          grade: form.grade,
+          limit: 40,
+          signal: ctrl.signal,
+        })
+        setBnccHits(res.items ?? [])
+      } catch {
+        if (!ctrl.signal.aborted) setBnccHits([])
+      } finally {
+        if (!ctrl.signal.aborted) setBnccLoading(false)
+      }
+    }, q ? 250 : 0)
+    return () => {
+      clearTimeout(timer)
+      ctrl.abort()
+    }
+  }, [bnccQuery, form.subject, form.grade, step])
+
   const errors = useMemo(() => {
     const e = {}
+    if (!form.theme.trim()) e.theme = 'Informe o assunto da aula.'
     if (!form.subject.trim()) e.subject = 'Escolha a disciplina.'
     if (!form.grade.trim()) e.grade = 'Escolha o ano ou a série.'
-    if (!form.theme.trim()) e.theme = 'Informe o tema da aula.'
     return e
   }, [form])
 
-  const tabInvalid = [
-    Boolean(errors.subject || errors.grade),
-    Boolean(errors.theme),
-    false,
-    Object.keys(errors).length > 0,
-  ]
+  const selectedCodes = useMemo(
+    () => new Set(form.skills.map((s) => s.code)),
+    [form.skills],
+  )
 
-  const isLast = tab === TABS.length - 1
-
-  const next = () => {
-    if (tabInvalid[tab]) {
-      setShowErrors(true)
+  const toggleSkill = (skill) => {
+    if (!skill?.code) return
+    if (selectedCodes.has(skill.code)) {
+      set({ skills: form.skills.filter((s) => s.code !== skill.code) })
       return
     }
-    setShowErrors(false)
-    setTab((t) => Math.min(t + 1, TABS.length - 1))
+    set({
+      skills: [...form.skills, { code: skill.code, description: skill.description || '' }],
+    })
   }
 
-  const back = () => {
-    setShowErrors(false)
-    setTab((t) => t - 1)
+  const removeSkill = (code) => set({ skills: form.skills.filter((s) => s.code !== code) })
+
+  const addCustomSkill = () => {
+    const code = customSkill.code.trim()
+    if (!code) return
+    if (!selectedCodes.has(code)) {
+      set({
+        skills: [
+          ...form.skills,
+          { code, description: customSkill.description.trim() },
+        ],
+      })
+    }
+    setCustomSkill({ code: '', description: '' })
+    setShowCustomSkill(false)
   }
 
-  const create = async () => {
+  const addResource = () => {
+    const name = resourceDraft.trim()
+    if (!name) return
+    if (form.attachments.some((a) => a.name === name)) {
+      setResourceDraft('')
+      return
+    }
+    set({ attachments: [...form.attachments, { name }] })
+    setResourceDraft('')
+  }
+
+  const buildWizardPayload = () => {
+    const parts = []
+    if (form.knowledge_objects.trim()) parts.push(form.knowledge_objects.trim())
+    if (form.class_context.trim()) {
+      parts.push(`Contexto da turma: ${form.class_context.trim()}`)
+    }
+    if (form.differential.trim()) {
+      parts.push(`Diferencial: ${form.differential.trim()}`)
+    }
+    if (form.conducts.length > 1) {
+      const labels = CONDUCT_OPTIONS.filter((o) => form.conducts.includes(o.methodology)).map(
+        (o) => o.label,
+      )
+      parts.push(`Condução preferida: ${labels.join('; ')}.`)
+    }
+
+    let objectives = form.learning_objectives.trim()
+    if (form.focuses.length > 0) {
+      const focusLine = `Foco principal: ${form.focuses.join('; ')}.`
+      objectives = objectives ? `${objectives}\n${focusLine}` : focusLine
+    }
+
+    return {
+      subject: form.subject,
+      grade: form.grade,
+      theme: form.theme.trim(),
+      knowledge_objects: parts.join('\n') || undefined,
+      learning_objectives: objectives || undefined,
+      duration_minutes: form.duration_minutes,
+      methodology: form.conducts[0] || undefined,
+      language: form.language,
+      skills: form.skills,
+      attachments: form.attachments,
+      web_search: form.web_search,
+    }
+  }
+
+  const goRefine = () => {
     if (Object.keys(errors).length > 0) {
       setShowErrors(true)
-      setTab(errors.theme && !errors.subject && !errors.grade ? 1 : 0)
       return
     }
-    setGenerating(true)
+    setShowErrors(false)
     setError(null)
+    setStep(1)
+  }
+
+  const submitDifferential = () => {
+    const text = chatInput.trim()
+    if (!text) return
+    set({ differential: text })
+    setChatInput('')
+  }
+
+  const startGeneration = async () => {
+    setStep(2)
+    setGenActive(true)
+    setGenDone(0)
+    setError(null)
+
+    const ctrl = new AbortController()
+    genAbort.current = ctrl
+
+    // Uma única chamada à IA gera o plano inteiro. A checklist acompanha a
+    // espera: cada item fica ativo por alguns segundos enquanto a IA trabalha,
+    // em vez de disparar tudo e travar só no último.
+    let plan = null
+    let genError = null
+    let settled = false
+    const planPromise = generatePlan(buildWizardPayload(), ctrl.signal).then(
+      (p) => {
+        settled = true
+        plan = p
+        return p
+      },
+      (err) => {
+        settled = true
+        genError = err
+        throw err
+      },
+    )
+
+    /** Tempo médio por etapa visual enquanto a IA ainda não respondeu. */
+    const STEP_MS = 8500
+
     try {
-      const plan = await generatePlan(form)
+      for (let i = 0; i < GEN_STEPS.length; i++) {
+        if (ctrl.signal.aborted) return
+        setGenDone(i)
+
+        if (settled) {
+          for (let j = i + 1; j < GEN_STEPS.length; j++) {
+            await wait(160)
+            if (ctrl.signal.aborted) return
+            setGenDone(j)
+          }
+          break
+        }
+
+        const isLast = i === GEN_STEPS.length - 1
+        if (isLast) {
+          while (!settled && !ctrl.signal.aborted) {
+            await wait(250)
+          }
+          break
+        }
+
+        const started = Date.now()
+        while (!settled && !ctrl.signal.aborted && Date.now() - started < STEP_MS) {
+          await wait(200)
+        }
+      }
+
+      if (ctrl.signal.aborted) return
+      if (genError) throw genError
+      if (!plan) await planPromise
+      if (ctrl.signal.aborted) return
+
+      setGenDone(GEN_STEPS.length)
+      await wait(320)
       navigate(`/planos/${plan.id}?novo=1`, { replace: true })
     } catch (err) {
+      if (err?.name === 'AbortError') return
       setError(err)
-    } finally {
-      setGenerating(false)
+      setGenActive(false)
+      setGenDone(0)
     }
   }
 
-  const progress = ((tab + 1) / TABS.length) * 100
+  const progressPct =
+    genDone >= GEN_STEPS.length
+      ? 100
+      : Math.min(
+          96,
+          Math.round(((genDone + (genActive ? 0.55 : 0)) / GEN_STEPS.length) * 100),
+        )
+
 
   return (
     <div
       className="wz-overlay"
-      onMouseDown={(e) => e.target === e.currentTarget && !generating && close()}
+      onMouseDown={(e) => e.target === e.currentTarget && !genActive && close()}
     >
-      <div className="wz" role="dialog" aria-modal="true" aria-labelledby="wz-title">
-        {/* ------------------------------------------------------ topo ---- */}
-        <header className="wz__head">
-          {tab > 0 && (
-            <button type="button" className="wz__back" onClick={back} aria-label="Voltar">
-              <IconChevronLeft />
-            </button>
-          )}
-          <span className="wz__logo">
-            <IconPlanAi />
-          </span>
-          <h2 className="wz__title" id="wz-title">
-            Novo plano de aula
+      <div
+        className="ac"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="ac-title"
+      >
+        <header className="ac__head">
+          <button
+            type="button"
+            className="ac__back"
+            onClick={() => {
+              if (genActive) {
+                cancelGeneration()
+                setStep(1)
+                return
+              }
+              if (step === 0) close()
+              else setStep((s) => Math.max(0, s - 1))
+            }}
+            aria-label="Voltar"
+          >
+            <IconChevronLeft />
+          </button>
+          <h2 className="ac__title" id="ac-title">
+            Criação do Plano – Etapa {Math.min(step + 1, 3)} (
+            {step === 0 && 'Briefing'}
+            {step === 1 && 'Refinamento com o Tuco'}
+            {step === 2 && 'Geração em tempo real'}
+            )
           </h2>
-          <button type="button" className="wz__close" onClick={close} aria-label="Fechar">
+          <button
+            type="button"
+            className="ac__close"
+            onClick={() => {
+              if (genActive) cancelGeneration()
+              close()
+            }}
+            aria-label="Fechar"
+          >
             <IconClose />
           </button>
         </header>
 
-        {/* ------------------------------------------------------ abas ---- */}
-        <nav className="wz__tabs" aria-label="Etapas">
-          {TABS.map((label, i) => (
-            <button
-              key={label}
-              type="button"
-              className={`wz__tab${i === tab ? ' wz__tab--on' : ''}`}
-              // Só permite voltar: avançar tem de passar pela validação.
-              disabled={i > tab}
-              onClick={() => setTab(i)}
-              aria-current={i === tab ? 'step' : undefined}
-            >
-              {label}
-            </button>
-          ))}
+        <nav className="ac-stepper" aria-label="Etapas da criação">
+          {STEPS.map((s, i) => {
+            const done = i < step || (step === 2 && genDone >= GEN_STEPS.length && i === 2)
+            const on = i === step
+            return (
+              <div
+                key={s.id}
+                className={`ac-stepper__item${on ? ' ac-stepper__item--on' : ''}${
+                  done && !on ? ' ac-stepper__item--done' : ''
+                }`}
+              >
+                <span className="ac-stepper__dot" aria-hidden="true">
+                  {done && !on ? '✓' : i + 1}
+                </span>
+                <span className="ac-stepper__label">{s.label}</span>
+              </div>
+            )
+          })}
         </nav>
-        <div className="wz__progress">
-          <span className="wz__progress-fill" style={{ width: `${progress}%` }} />
-        </div>
 
-        {/* --------------------------------------------------- conteúdo --- */}
-        <div className="wz__body">
-          {tab === 0 && (
-            <>
-              <Group label="Qual disciplina?" required error={showErrors && errors.subject}>
-                <div className="wz__grid">
-                  {SUBJECTS.map(({ value, Icon, tone, label }) => {
-                    const isOther = value === '__outra'
-                    const on = isOther ? otherSubject : form.subject === value && !otherSubject
-                    return (
-                      <button
-                        key={value}
-                        type="button"
-                        className={`wz-card${on ? ' wz-card--on' : ''}`}
-                        onClick={() => {
-                          setOtherSubject(isOther)
-                          set({ subject: isOther ? '' : value })
-                        }}
-                      >
-                        <span className={`wz-card__icon wz-card__icon--${tone}`}>
-                          <Icon />
-                        </span>
-                        <strong>{label ?? value}</strong>
-                      </button>
-                    )
-                  })}
-                </div>
-                {otherSubject && (
-                  <input
-                    className="input wz__other"
-                    value={form.subject}
-                    onChange={(e) => set({ subject: e.target.value })}
-                    placeholder="Ex.: Educação Física"
-                    autoFocus
-                  />
-                )}
-              </Group>
-
-              <Group label="Para qual ano ou série?" required error={showErrors && errors.grade}>
-                <div className="wz__pills">
-                  {GRADES.map((grade) => (
-                    <button
-                      key={grade}
-                      type="button"
-                      className={`wz-pill${form.grade === grade ? ' wz-pill--on' : ''}`}
-                      onClick={() => set({ grade })}
-                    >
-                      {grade}
-                    </button>
-                  ))}
-                </div>
-              </Group>
-            </>
+        <div className="ac__body">
+          {error && (
+            <Banner tone="error" onClose={() => setError(null)}>
+              {error.userMessage || error.message || 'Não foi possível gerar o plano.'}
+              {error.retryable && ' Você pode tentar novamente.'}
+            </Banner>
           )}
 
-          {tab === 1 && (
-            <>
-              <Group
-                label="Qual o tema da aula?"
-                required
-                hint="Seja específico — é o que mais influencia a qualidade do plano."
-                error={showErrors && errors.theme}
-              >
-                <input
-                  className="input"
-                  value={form.theme}
-                  onChange={(e) => set({ theme: e.target.value })}
-                  placeholder="Ex.: Frações equivalentes"
-                  autoFocus
-                />
-              </Group>
-
-              <Group
-                label="Objetivo da aula"
-                hint="Opcional. Se preencher, a IA organiza o plano em torno disso."
-              >
-                <textarea
-                  className="textarea"
-                  value={form.objective}
-                  onChange={(e) => set({ objective: e.target.value })}
-                  placeholder="Ex.: Que os alunos saibam somar frações com denominadores diferentes"
-                />
-              </Group>
-
-              <div className="wz__info">
-                <IconSparkles />
-                <span>
-                  A IA sempre inclui competências e habilidades da BNCC compatíveis com a
-                  disciplina e o ano escolhidos.
-                </span>
-              </div>
-            </>
+          {step === 0 && (
+            <BriefingStep
+              form={form}
+              set={set}
+              showErrors={showErrors}
+              errors={errors}
+              resourceDraft={resourceDraft}
+              setResourceDraft={setResourceDraft}
+              addResource={addResource}
+              bnccRef={bnccRef}
+              bnccOpen={bnccOpen}
+              setBnccOpen={setBnccOpen}
+              bnccQuery={bnccQuery}
+              setBnccQuery={setBnccQuery}
+              bnccHits={bnccHits}
+              bnccLoading={bnccLoading}
+              selectedCodes={selectedCodes}
+              toggleSkill={toggleSkill}
+              removeSkill={removeSkill}
+              showCustomSkill={showCustomSkill}
+              setShowCustomSkill={setShowCustomSkill}
+              customSkill={customSkill}
+              setCustomSkill={setCustomSkill}
+              addCustomSkill={addCustomSkill}
+            />
           )}
 
-          {tab === 2 && (
-            <>
-              <Group label="Carga horária">
-                <div className="wz__grid wz__grid--four">
-                  {DURATIONS.map((d) => (
-                    <button
-                      key={d.value}
-                      type="button"
-                      className={`wz-card wz-card--plain${
-                        form.duration_minutes === d.value ? ' wz-card--on' : ''
-                      }`}
-                      onClick={() => set({ duration_minutes: d.value })}
-                    >
-                      <strong>{d.label}</strong>
-                      <span>{d.hint}</span>
-                    </button>
-                  ))}
-                </div>
-              </Group>
-
-              <div className="wz__two">
-                <Group label="Metodologia">
-                  <select
-                    className="select"
-                    value={form.methodology}
-                    onChange={(e) => set({ methodology: e.target.value })}
-                  >
-                    {METHODOLOGIES.map((m) => (
-                      <option key={m.value} value={m.value}>
-                        {m.label}
-                      </option>
-                    ))}
-                  </select>
-                </Group>
-
-                <Group label="Nível da turma">
-                  <select
-                    className="select"
-                    value={form.class_level}
-                    onChange={(e) => set({ class_level: e.target.value })}
-                  >
-                    {LEVELS.map((l) => (
-                      <option key={l.value} value={l.value}>
-                        {l.label}
-                      </option>
-                    ))}
-                  </select>
-                </Group>
-              </div>
-
-              <Group
-                label="Recursos disponíveis"
-                hint="A IA só sugere atividades compatíveis. Nada marcado? Ela planeja sem tecnologia."
-              >
-                <div className="wz__toggles">
-                  {RESOURCES.map((r) => {
-                    const on = form.resources.includes(r.value)
-                    return (
-                      <button
-                        key={r.value}
-                        type="button"
-                        className="wz-toggle"
-                        role="switch"
-                        aria-checked={on}
-                        onClick={() =>
-                          set({
-                            resources: on
-                              ? form.resources.filter((v) => v !== r.value)
-                              : [...form.resources, r.value],
-                          })
-                        }
-                      >
-                        <span className="wz-toggle__track" aria-hidden="true">
-                          <span className="wz-toggle__knob" />
-                        </span>
-                        {r.label}
-                      </button>
-                    )
-                  })}
-                </div>
-              </Group>
-            </>
+          {step === 1 && (
+            <RefineStep
+              form={form}
+              set={set}
+              chatInput={chatInput}
+              setChatInput={setChatInput}
+              onSubmitDifferential={submitDifferential}
+            />
           )}
 
-          {tab === 3 && (
-            <>
-              {error && (
-                <Banner tone="error" onClose={() => setError(null)}>
-                  {error.userMessage}
-                  {error.retryable && ' Você pode tentar novamente.'}
-                </Banner>
-              )}
-
-              <Group label="Revise antes de criar">
-                <dl className="wz__review">
-                  {[
-                    ['Disciplina', form.subject || '—'],
-                    ['Ano / Série', form.grade || '—'],
-                    ['Tema', form.theme || '—'],
-                    ['Objetivo', form.objective || 'não informado'],
-                    ['Carga horária', `${form.duration_minutes} minutos`],
-                    ['Metodologia', METHODOLOGIES.find((m) => m.value === form.methodology)?.label],
-                    ['Nível da turma', LEVELS.find((l) => l.value === form.class_level)?.label],
-                    [
-                      'Recursos',
-                      form.resources.length
-                        ? form.resources
-                            .map((v) => RESOURCES.find((r) => r.value === v)?.label)
-                            .join(', ')
-                        : 'nenhum informado',
-                    ],
-                  ].map(([label, value]) => (
-                    <div key={label}>
-                      <dt>{label}</dt>
-                      <dd>{value}</dd>
-                    </div>
-                  ))}
-                </dl>
-              </Group>
-
-              <div className="wz__info">
-                <IconSparkles />
-                <span>
-                  Criamos um rascunho completo, alinhado à BNCC. Você revisa e edita tudo
-                  depois — nada é publicado automaticamente.
-                </span>
-              </div>
-            </>
+          {step === 2 && (
+            <GenerateStep done={genDone} pct={progressPct} waiting={genActive} />
           )}
         </div>
 
-        {/* ---------------------------------------------------- rodapé ---- */}
-        <footer className="wz__foot">
-          <button
-            type="button"
-            className="wz__cta"
-            onClick={isLast ? create : next}
-            disabled={generating}
-          >
-            {generating ? (
+        {(step < 2 || (step === 2 && !genActive)) && (
+          <footer className="ac__foot">
+            {step === 0 ? (
               <>
-                <Spinner /> Criando plano…
+                <button type="button" className="btn btn--ghost" onClick={close}>
+                  Salvar rascunho
+                </button>
+                <button type="button" className="btn btn--primary" onClick={goRefine}>
+                  Continuar com o Tuco
+                  <IconArrowRight />
+                </button>
               </>
-            ) : isLast ? (
+            ) : step === 1 ? (
               <>
-                <IconSparkles /> Criar com IA
+                <button type="button" className="btn btn--ghost" onClick={() => setStep(0)}>
+                  Voltar ao briefing
+                </button>
+                <button
+                  type="button"
+                  className="btn btn--primary"
+                  onClick={startGeneration}
+                  disabled={form.focuses.length === 0 || form.conducts.length === 0}
+                >
+                  Gerar plano
+                  <IconArrowRight />
+                </button>
               </>
             ) : (
               <>
-                Próximo <IconArrowRight />
+                <button type="button" className="btn btn--ghost" onClick={() => setStep(1)}>
+                  Voltar ao refinamento
+                </button>
+                <button type="button" className="btn btn--primary" onClick={startGeneration}>
+                  Tentar novamente
+                  <IconArrowRight />
+                </button>
               </>
             )}
-          </button>
-        </footer>
+          </footer>
+        )}
       </div>
     </div>
   )
 }
 
-function Group({ label, hint, required, error, children }) {
+function BriefingStep({
+  form,
+  set,
+  showErrors,
+  errors,
+  resourceDraft,
+  setResourceDraft,
+  addResource,
+  bnccRef,
+  bnccOpen,
+  setBnccOpen,
+  bnccQuery,
+  setBnccQuery,
+  bnccHits,
+  bnccLoading,
+  selectedCodes,
+  toggleSkill,
+  removeSkill,
+  showCustomSkill,
+  setShowCustomSkill,
+  customSkill,
+  setCustomSkill,
+  addCustomSkill,
+}) {
   return (
-    <div className="wz-group">
-      <span className="wz-group__label">
-        {label}
-        {required && <em aria-hidden="true"> *</em>}
-      </span>
-      {hint && <span className="wz-group__hint">{hint}</span>}
-      {children}
-      {error && (
-        <span className="wz-group__error" role="alert">
-          {error}
-        </span>
-      )}
+    <div className="ac-brief">
+      <div className="ac-brief__main">
+        <h3 className="ac-brief__title">Conte-nos sobre sua aula</h3>
+        <p className="ac-brief__sub">
+          Preencha as informações básicas para que o Tuco possa criar um plano incrível para você.
+        </p>
+
+        <label className="ac-field">
+          <span className="ac-field__label">
+            Assunto / Tema <em>*</em>
+          </span>
+          <input
+            className="input"
+            value={form.theme}
+            onChange={(e) => set({ theme: e.target.value })}
+            placeholder="Ex.: Frações Equivalentes"
+            autoFocus
+          />
+          {showErrors && errors.theme && (
+            <span className="ac-field__error">{errors.theme}</span>
+          )}
+        </label>
+
+        <div className="ac-brief__row3">
+          <label className="ac-field">
+            <span className="ac-field__label">
+              Disciplina <em>*</em>
+            </span>
+            <select
+              className="select"
+              value={form.subject}
+              onChange={(e) => set({ subject: e.target.value })}
+            >
+              {SUBJECTS.map((s) => (
+                <option key={s} value={s}>
+                  {s}
+                </option>
+              ))}
+            </select>
+          </label>
+          <label className="ac-field">
+            <span className="ac-field__label">
+              Série / Ano <em>*</em>
+            </span>
+            <select
+              className="select"
+              value={form.grade}
+              onChange={(e) => set({ grade: e.target.value })}
+            >
+              {GRADES.map((g) => (
+                <option key={g} value={g}>
+                  {g}
+                </option>
+              ))}
+            </select>
+          </label>
+          <label className="ac-field">
+            <span className="ac-field__label">Duração da aula</span>
+            <select
+              className="select"
+              value={form.duration_minutes}
+              onChange={(e) => set({ duration_minutes: Number(e.target.value) })}
+            >
+              {DURATIONS.map((d) => (
+                <option key={d.value} value={d.value}>
+                  {d.label}
+                </option>
+              ))}
+            </select>
+          </label>
+        </div>
+
+        <label className="ac-field">
+          <span className="ac-field__label">Objetivos de aprendizagem</span>
+          <textarea
+            className="textarea"
+            value={form.learning_objectives}
+            onChange={(e) => set({ learning_objectives: e.target.value })}
+            placeholder="O que o aluno deve ser capaz de fazer ao final da aula"
+            rows={3}
+          />
+        </label>
+
+        <label className="ac-field">
+          <span className="ac-field__label">Objetos de conhecimento</span>
+          <textarea
+            className="textarea"
+            value={form.knowledge_objects}
+            onChange={(e) => set({ knowledge_objects: e.target.value })}
+            placeholder="Conteúdos e tópicos a abordar"
+            rows={2}
+          />
+        </label>
+
+        <label className="ac-field">
+          <span className="ac-field__label">
+            Dificuldades ou contexto da turma <span className="ac-field__opt">opcional</span>
+          </span>
+          <textarea
+            className="textarea"
+            value={form.class_context}
+            onChange={(e) => set({ class_context: e.target.value })}
+            placeholder="Ex.: Turma com alunos com TDAH; preferem atividades visuais"
+            rows={2}
+          />
+        </label>
+
+        <div className="ac-field">
+          <span className="ac-field__label">
+            Recursos disponíveis <span className="ac-field__opt">opcional</span>
+          </span>
+          <div className="ac-tags">
+            {form.attachments.map((a) => (
+              <span key={a.name} className="ac-tag">
+                {a.name}
+                <button
+                  type="button"
+                  aria-label={`Remover ${a.name}`}
+                  onClick={() =>
+                    set({
+                      attachments: form.attachments.filter((x) => x.name !== a.name),
+                    })
+                  }
+                >
+                  ×
+                </button>
+              </span>
+            ))}
+            <input
+              className="ac-tags__input"
+              value={resourceDraft}
+              onChange={(e) => setResourceDraft(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter') {
+                  e.preventDefault()
+                  addResource()
+                }
+              }}
+              placeholder="Adicionar recurso…"
+            />
+            <button type="button" className="ac-tags__add" onClick={addResource} aria-label="Adicionar">
+              <IconPlus />
+            </button>
+          </div>
+        </div>
+
+        <div className="ac-field" ref={bnccRef}>
+          <div className="ac-bncc__head">
+            <span className="ac-field__label">
+              BNCC <span className="ac-field__opt">opcional</span>
+            </span>
+          </div>
+          <div className="wz-bncc__panel">
+            <ul className="wz-bncc__list">
+              {form.skills.length === 0 && (
+                <li className="wz-bncc__empty">Nenhuma habilidade selecionada</li>
+              )}
+              {form.skills.map((s) => (
+                <li key={s.code} className="wz-bncc__item">
+                  <span className="wz-bncc__text" title={s.description || s.code}>
+                    <strong>{s.code}</strong>
+                    {s.description ? ` ${s.description}` : ''}
+                  </span>
+                  <button
+                    type="button"
+                    className="wz-bncc__remove"
+                    onClick={() => removeSkill(s.code)}
+                    aria-label={`Remover ${s.code}`}
+                  >
+                    <IconTrash />
+                  </button>
+                </li>
+              ))}
+            </ul>
+            <button
+              type="button"
+              className="wz-bncc__add"
+              onClick={() => setBnccOpen((o) => !o)}
+              aria-label="Adicionar habilidade BNCC"
+            >
+              <IconPlus />
+            </button>
+          </div>
+          {bnccOpen && (
+            <div className="wz-bncc__picker">
+              <input
+                className="input wz-bncc__search"
+                value={bnccQuery}
+                onChange={(e) => setBnccQuery(e.target.value)}
+                placeholder="Buscar por código ou palavra-chave…"
+                autoFocus
+              />
+              {bnccLoading && <span className="wz-bncc__loading">Buscando…</span>}
+              <ul className="wz-bncc__hits" role="listbox">
+                {bnccHits.length === 0 && !bnccLoading && (
+                  <li className="wz-bncc__hits-empty">Nenhuma habilidade neste recorte.</li>
+                )}
+                {bnccHits.map((hit) => {
+                  const on = selectedCodes.has(hit.code)
+                  return (
+                    <li key={hit.code}>
+                      <button
+                        type="button"
+                        className={`wz-bncc__hit${on ? ' wz-bncc__hit--on' : ''}`}
+                        onClick={() => toggleSkill(hit)}
+                      >
+                        <span className="wz-bncc__check">{on ? '✓' : ''}</span>
+                        <span className="wz-bncc__hit-text">
+                          <strong>{hit.code}</strong>
+                          <span>{hit.description}</span>
+                        </span>
+                      </button>
+                    </li>
+                  )
+                })}
+              </ul>
+            </div>
+          )}
+          {!showCustomSkill ? (
+            <button
+              type="button"
+              className="wz__link"
+              onClick={() => setShowCustomSkill(true)}
+            >
+              + Adicionar habilidades personalizadas
+            </button>
+          ) : (
+            <div className="wz__custom-skill">
+              <input
+                className="input"
+                placeholder="Código"
+                value={customSkill.code}
+                onChange={(e) => setCustomSkill((c) => ({ ...c, code: e.target.value }))}
+              />
+              <input
+                className="input"
+                placeholder="Descrição"
+                value={customSkill.description}
+                onChange={(e) =>
+                  setCustomSkill((c) => ({ ...c, description: e.target.value }))
+                }
+              />
+              <button type="button" className="wz-pill wz-pill--on" onClick={addCustomSkill}>
+                Adicionar
+              </button>
+            </div>
+          )}
+        </div>
+
+        <div className="ac-brief__row2">
+          <label className="ac-field">
+            <span className="ac-field__label">Idioma do material</span>
+            <select
+              className="select"
+              value={form.language}
+              onChange={(e) => set({ language: e.target.value })}
+            >
+              {LANGUAGES.map((l) => (
+                <option key={l.value} value={l.value}>
+                  {l.label}
+                </option>
+              ))}
+            </select>
+          </label>
+          <div className="ac-field ac-field--toggle">
+            <span className="ac-field__label">Permitir pesquisa na web</span>
+            <button
+              type="button"
+              className="wz-toggle"
+              role="switch"
+              aria-checked={form.web_search}
+              onClick={() => set({ web_search: !form.web_search })}
+            >
+              <span className="wz-toggle__track">
+                <span className="wz-toggle__knob" />
+              </span>
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <aside className="ac-tip">
+        <h4 className="ac-tip__title">Dica do Tuco</h4>
+        <p className="ac-tip__text">
+          Quanto mais contexto você der (objetivos, BNCC, turma), melhor o plano fica. Depois a
+          gente refina juntos.
+        </p>
+        <Tuco className="ac-tip__mascot" />
+      </aside>
     </div>
   )
+}
+
+function RefineStep({ form, set, chatInput, setChatInput, onSubmitDifferential }) {
+  const toggleFocus = (opt) => {
+    const on = form.focuses.includes(opt)
+    set({
+      focuses: on ? form.focuses.filter((f) => f !== opt) : [...form.focuses, opt],
+    })
+  }
+
+  const toggleConduct = (methodology) => {
+    const on = form.conducts.includes(methodology)
+    set({
+      conducts: on
+        ? form.conducts.filter((c) => c !== methodology)
+        : [...form.conducts, methodology],
+    })
+  }
+
+  return (
+    <div className="ac-refine">
+      <div className="ac-chat">
+        <div className="ac-chat__msg">
+          <Tuco className="ac-chat__avatar" />
+          <div className="ac-chat__bubble">
+            Legal, entendi! Vamos refinar alguns pontos para deixar seu plano ainda melhor. 🪄
+          </div>
+        </div>
+
+        <div className="ac-chat__block">
+          <p className="ac-chat__q">Qual será o foco principal desta aula?</p>
+          <p className="ac-chat__hint">Você pode selecionar mais de uma opção.</p>
+          <div className="ac-choices">
+            {FOCUS_OPTIONS.map((opt) => (
+              <button
+                key={opt}
+                type="button"
+                className={`ac-choice${form.focuses.includes(opt) ? ' ac-choice--on' : ''}`}
+                aria-pressed={form.focuses.includes(opt)}
+                onClick={() => toggleFocus(opt)}
+              >
+                {opt}
+              </button>
+            ))}
+          </div>
+        </div>
+
+        {form.focuses.length > 0 && (
+          <div className="ac-chat__block">
+            <p className="ac-chat__q">Perfeito! Como você prefere conduzir a aula?</p>
+            <p className="ac-chat__hint">Você pode selecionar mais de uma opção.</p>
+            <div className="ac-choices">
+              {CONDUCT_OPTIONS.map((opt) => (
+                <button
+                  key={opt.label}
+                  type="button"
+                  className={`ac-choice${
+                    form.conducts.includes(opt.methodology) ? ' ac-choice--on' : ''
+                  }`}
+                  aria-pressed={form.conducts.includes(opt.methodology)}
+                  onClick={() => toggleConduct(opt.methodology)}
+                >
+                  {opt.label}
+                </button>
+              ))}
+            </div>
+          </div>
+        )}
+
+        {form.conducts.length > 0 && (
+          <div className="ac-chat__block">
+            <p className="ac-chat__q">
+              Ótimo! Algum diferencial importante que o Tuco deve considerar?
+            </p>
+            {form.differential ? (
+              <div className="ac-chat__user">{form.differential}</div>
+            ) : (
+              <p className="ac-chat__hint">Digite abaixo ou pule direto para gerar o plano.</p>
+            )}
+          </div>
+        )}
+      </div>
+
+      <form
+        className="ac-compose"
+        onSubmit={(e) => {
+          e.preventDefault()
+          onSubmitDifferential()
+        }}
+      >
+        <input
+          className="input ac-compose__input"
+          value={chatInput}
+          onChange={(e) => setChatInput(e.target.value)}
+          placeholder="Digite sua resposta para o Tuco..."
+          disabled={form.conducts.length === 0}
+        />
+        <button
+          type="submit"
+          className="ac-compose__send"
+          aria-label="Enviar"
+          disabled={form.conducts.length === 0 || !chatInput.trim()}
+        >
+          <IconArrowRight />
+        </button>
+      </form>
+    </div>
+  )
+}
+
+function GenerateStep({ done, pct, waiting }) {
+  return (
+    <div className="ac-gen">
+      <div className="ac-gen__main">
+        <h3 className="ac-gen__title">Gerando seu plano de aula...</h3>
+        <p className="ac-gen__sub">
+          O Tuco está criando cada parte do plano com base nas informações fornecidas.
+        </p>
+        <ul className="ac-gen__list">
+          {GEN_STEPS.map((label, i) => {
+            let state = 'pending'
+            if (i < done) state = 'done'
+            else if (i === done) state = 'active'
+            return (
+              <li key={label} className={`ac-gen__item ac-gen__item--${state}`}>
+                <span className="ac-gen__icon" aria-hidden="true">
+                  {state === 'done' && '✓'}
+                  {state === 'active' && <Spinner />}
+                  {state === 'pending' && '⏳'}
+                </span>
+                {label}
+              </li>
+            )
+          })}
+        </ul>
+        <div className="ac-gen__bar">
+          <div className="ac-gen__bar-fill" style={{ width: `${pct}%` }} />
+        </div>
+        <p className="ac-gen__pct">
+          {done >= GEN_STEPS.length ? '100% concluído' : `${pct}% concluído`}
+        </p>
+      </div>
+      <aside className="ac-gen__tip">
+        <Tuco className="ac-gen__mascot" />
+        <div className="ac-gen__bubble">
+          {waiting
+            ? 'A IA está montando o plano completo — a lista acompanha cada fase desse trabalho.'
+            : 'Estou caprichando aqui! ✨ Seu plano vai ficar incrível.'}
+        </div>
+        <p className="ac-gen__eta">
+          {waiting ? 'Isso costuma levar cerca de 1 minuto.' : 'Tempo estimado: ~1 min'}
+        </p>
+      </aside>
+    </div>
+  )
+}
+
+function wait(ms) {
+  return new Promise((resolve) => setTimeout(resolve, ms))
 }

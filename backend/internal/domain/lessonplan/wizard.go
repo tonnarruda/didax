@@ -5,19 +5,21 @@ import "strings"
 // WizardInput é o contexto coletado no formulário de geração por IA — FR-04.
 //
 // Disciplina, série e assunto (theme) são obrigatórios. Os demais campos
-// refinam o resultado: habilidades BNCC sugeridas, detalhes, duração,
-// metodologia, idioma, anexos (metadados) e flag de busca na web.
+// refinam o resultado: habilidades BNCC sugeridas, objetos de conhecimento,
+// objetivos de aprendizagem, duração, metodologia, idioma, anexos (metadados)
+// e flag de busca na web.
 type WizardInput struct {
-	Subject           string
-	Grade             string
-	Theme             string
-	Skills            []BNCCRef
-	AdditionalDetails string
-	DurationMinutes   int
-	Methodology       Methodology
-	Language          Language
-	Attachments       []Attachment
-	WebSearch         bool
+	Subject            string
+	Grade              string
+	Theme              string
+	Skills             []BNCCRef
+	KnowledgeObjects   string
+	LearningObjectives string
+	DurationMinutes    int
+	Methodology        Methodology
+	Language           Language
+	Attachments        []Attachment
+	WebSearch          bool
 }
 
 // Attachment é um arquivo referenciado como conteúdo extra do wizard.
@@ -33,7 +35,8 @@ func (w WizardInput) Normalize() WizardInput {
 	out.Subject = strings.TrimSpace(w.Subject)
 	out.Grade = strings.TrimSpace(w.Grade)
 	out.Theme = strings.TrimSpace(w.Theme)
-	out.AdditionalDetails = strings.TrimSpace(w.AdditionalDetails)
+	out.KnowledgeObjects = strings.TrimSpace(w.KnowledgeObjects)
+	out.LearningObjectives = strings.TrimSpace(w.LearningObjectives)
 	if out.DurationMinutes == 0 {
 		out.DurationMinutes = 50
 	}
@@ -55,7 +58,8 @@ func (w WizardInput) Validate() error {
 	v.require(len([]rune(w.Grade)) <= maxTitleLen, "grade", "too_long")
 	v.require(w.Theme != "", "theme", "required")
 	v.require(len([]rune(w.Theme)) <= maxTitleLen, "theme", "too_long")
-	v.require(len([]rune(w.AdditionalDetails)) <= maxTextLen, "additional_details", "too_long")
+	v.require(len([]rune(w.KnowledgeObjects)) <= maxTextLen, "knowledge_objects", "too_long")
+	v.require(len([]rune(w.LearningObjectives)) <= maxTextLen, "learning_objectives", "too_long")
 
 	v.require(w.DurationMinutes > 0, "duration_minutes", "must_be_positive")
 	v.require(w.DurationMinutes <= maxDurationMinute, "duration_minutes", "too_large")

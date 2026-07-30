@@ -19,7 +19,7 @@ cobertura está em [traceability.md](traceability.md).
 | **Ator** | Usuário autenticado: `professor`, `coordenador` ou `administrador`. |
 | **Tenant** | Escola. Todo plano pertence a exatamente um tenant. |
 | **Lixeira** | Estado `trashed`; o plano é purgado 30 dias depois (PRD §18). |
-| **Wizard** | As 9 etapas de coleta de contexto para geração por IA (PRD §7). |
+| **Wizard** | Formulário de coleta de contexto para geração por IA (PRD §7). |
 
 ---
 
@@ -60,7 +60,7 @@ cobertura está em [traceability.md](traceability.md).
 | **FR-01** | Criar plano manualmente, com editor vazio ou parcialmente preenchido. Apenas o título é obrigatório. | §6 Fluxo 2 |
 | **FR-02** | Gerar plano por IA a partir do wizard. A IA devolve a estrutura completa (§8); o plano é criado em `draft` com `origin=ai`. | §6 Fluxo 1 |
 | **FR-03** | Duplicar plano existente: copia informações e conteúdo, zera versionamento, define `origin=duplicate` e `source_plan_id`, e atribui o ator como dono. | §6 Fluxo 3 |
-| **FR-04** | O wizard aceita: disciplina, ano/série, tema, objetivo, carga horária, metodologia, nível da turma, recursos disponíveis. Disciplina, série e tema são obrigatórios. | §7 |
+| **FR-04** | O wizard aceita: disciplina, ano/série, assunto (tema), habilidades BNCC (opcional), objetos de conhecimento, objetivos de aprendizagem, duração, metodologia, idioma do material, anexos (metadados) e flag de busca na web. Disciplina, série e assunto são obrigatórios. | §7 |
 
 ### 3.2 Estrutura do plano
 

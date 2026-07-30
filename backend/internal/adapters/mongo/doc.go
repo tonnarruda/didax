@@ -52,14 +52,22 @@ type contentDoc struct {
 }
 
 type wizardDoc struct {
-	Subject         string   `bson:"subject"`
-	Grade           string   `bson:"grade"`
-	Theme           string   `bson:"theme"`
-	Objective       string   `bson:"objective,omitempty"`
-	DurationMinutes int      `bson:"duration_minutes,omitempty"`
-	Methodology     string   `bson:"methodology,omitempty"`
-	ClassLevel      string   `bson:"class_level,omitempty"`
-	Resources       []string `bson:"resources,omitempty"`
+	Subject            string          `bson:"subject"`
+	Grade              string          `bson:"grade"`
+	Theme              string          `bson:"theme"`
+	Skills             []refDoc        `bson:"skills,omitempty"`
+	KnowledgeObjects   string          `bson:"knowledge_objects,omitempty"`
+	LearningObjectives string          `bson:"learning_objectives,omitempty"`
+	DurationMinutes    int             `bson:"duration_minutes,omitempty"`
+	Methodology        string          `bson:"methodology,omitempty"`
+	Language           string          `bson:"language,omitempty"`
+	Attachments        []attachmentDoc `bson:"attachments,omitempty"`
+	WebSearch          bool            `bson:"web_search,omitempty"`
+}
+
+type attachmentDoc struct {
+	Name string `bson:"name"`
+	URL  string `bson:"url,omitempty"`
 }
 
 type shareDoc struct {
@@ -148,15 +156,26 @@ func toPlanDoc(p *lessonplan.Plan) planDoc {
 		PurgeAfter:       p.PurgeAfter,
 	}
 	if w := p.WizardInput; w != nil {
-		res := make([]string, 0, len(w.Resources))
-		for _, r := range w.Resources {
-			res = append(res, string(r))
+		skills := make([]refDoc, 0, len(w.Skills))
+		for _, s := range w.Skills {
+			skills = append(skills, refDoc{Code: s.Code, Description: s.Description})
+		}
+		atts := make([]attachmentDoc, 0, len(w.Attachments))
+		for _, a := range w.Attachments {
+			atts = append(atts, attachmentDoc{Name: a.Name, URL: a.URL})
 		}
 		d.WizardInput = &wizardDoc{
-			Subject: w.Subject, Grade: w.Grade, Theme: w.Theme,
-			Objective: w.Objective, DurationMinutes: w.DurationMinutes,
-			Methodology: string(w.Methodology), ClassLevel: string(w.ClassLevel),
-			Resources: res,
+			Subject:            w.Subject,
+			Grade:              w.Grade,
+			Theme:              w.Theme,
+			Skills:             skills,
+			KnowledgeObjects:   w.KnowledgeObjects,
+			LearningObjectives: w.LearningObjectives,
+			DurationMinutes:    w.DurationMinutes,
+			Methodology:        string(w.Methodology),
+			Language:           string(w.Language),
+			Attachments:        atts,
+			WebSearch:          w.WebSearch,
 		}
 	}
 	for _, s := range p.Shares {
@@ -247,16 +266,26 @@ func (d planDoc) toDomain() *lessonplan.Plan {
 		PurgeAfter:       utcPtr(d.PurgeAfter),
 	}
 	if w := d.WizardInput; w != nil {
-		res := make([]lessonplan.ClassResource, 0, len(w.Resources))
-		for _, r := range w.Resources {
-			res = append(res, lessonplan.ClassResource(r))
+		skills := make([]lessonplan.BNCCRef, 0, len(w.Skills))
+		for _, s := range w.Skills {
+			skills = append(skills, lessonplan.BNCCRef{Code: s.Code, Description: s.Description})
+		}
+		atts := make([]lessonplan.Attachment, 0, len(w.Attachments))
+		for _, a := range w.Attachments {
+			atts = append(atts, lessonplan.Attachment{Name: a.Name, URL: a.URL})
 		}
 		p.WizardInput = &lessonplan.WizardInput{
-			Subject: w.Subject, Grade: w.Grade, Theme: w.Theme,
-			Objective: w.Objective, DurationMinutes: w.DurationMinutes,
-			Methodology: lessonplan.Methodology(w.Methodology),
-			ClassLevel:  lessonplan.ClassLevel(w.ClassLevel),
-			Resources:   res,
+			Subject:            w.Subject,
+			Grade:              w.Grade,
+			Theme:              w.Theme,
+			Skills:             skills,
+			KnowledgeObjects:   w.KnowledgeObjects,
+			LearningObjectives: w.LearningObjectives,
+			DurationMinutes:    w.DurationMinutes,
+			Methodology:        lessonplan.Methodology(w.Methodology),
+			Language:           lessonplan.Language(w.Language),
+			Attachments:        atts,
+			WebSearch:          w.WebSearch,
 		}
 	}
 	for _, s := range d.Shares {

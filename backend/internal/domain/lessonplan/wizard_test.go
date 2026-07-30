@@ -60,7 +60,7 @@ func TestWizardAcceptsOptionalMethodologyAndSkills(t *testing.T) {
 			{Code: "EF04MA05", Description: "Utilizar frações"},
 			{Code: "CUSTOM01", Description: "Habilidade personalizada"},
 		},
-		AdditionalDetails: "Usar exemplos com pizza",
+		KnowledgeObjects: "Usar exemplos com pizza",
 	}.Normalize()
 	if err := w.Validate(); err != nil {
 		t.Fatalf("Validate: %v", err)
@@ -104,18 +104,46 @@ func TestWizardRejectsInvalidSkill(t *testing.T) {
 	}
 }
 
-func TestWizardAdditionalDetailsTooLong(t *testing.T) {
+func TestWizardKnowledgeObjectsTooLong(t *testing.T) {
 	long := make([]rune, maxTextLen+1)
 	for i := range long {
 		long[i] = 'a'
 	}
 	w := WizardInput{
 		Subject: "Matemática", Grade: "9º ano", Theme: "Frações",
-		AdditionalDetails: string(long),
+		KnowledgeObjects: string(long),
 	}.Normalize()
 	err := w.Validate()
-	if CodeOf(err) != CodeValidation || !hasField(err, "additional_details") {
-		t.Fatalf("quer additional_details, got %v", err)
+	if CodeOf(err) != CodeValidation || !hasField(err, "knowledge_objects") {
+		t.Fatalf("quer knowledge_objects, got %v", err)
+	}
+}
+
+func TestWizardAcceptsLearningObjectives(t *testing.T) {
+	w := WizardInput{
+		Subject: "Matemática", Grade: "3º ano", Theme: "Geometria",
+		LearningObjectives: "Identificar sólidos geométricos.\nRelacionar faces, arestas e vértices.",
+	}.Normalize()
+	if err := w.Validate(); err != nil {
+		t.Fatalf("Validate: %v", err)
+	}
+	if w.LearningObjectives == "" {
+		t.Fatal("learning_objectives sumiu na normalização")
+	}
+}
+
+func TestWizardLearningObjectivesTooLong(t *testing.T) {
+	long := make([]rune, maxTextLen+1)
+	for i := range long {
+		long[i] = 'a'
+	}
+	w := WizardInput{
+		Subject: "Matemática", Grade: "9º ano", Theme: "Frações",
+		LearningObjectives: string(long),
+	}.Normalize()
+	err := w.Validate()
+	if CodeOf(err) != CodeValidation || !hasField(err, "learning_objectives") {
+		t.Fatalf("quer learning_objectives, got %v", err)
 	}
 }
 

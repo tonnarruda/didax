@@ -279,7 +279,8 @@ func clonePlan(p *lessonplan.Plan) *lessonplan.Plan {
 	}
 	if p.WizardInput != nil {
 		w := *p.WizardInput
-		w.Resources = append([]lessonplan.ClassResource(nil), p.WizardInput.Resources...)
+		w.Skills = append([]lessonplan.BNCCRef(nil), p.WizardInput.Skills...)
+		w.Attachments = append([]lessonplan.Attachment(nil), p.WizardInput.Attachments...)
 		out.WizardInput = &w
 	}
 	out.PublishedAt = copyTime(p.PublishedAt)

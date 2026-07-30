@@ -101,11 +101,15 @@ func wantCode(t *testing.T, err error, want lessonplan.Code) {
 func wizard() lessonplan.WizardInput {
 	return lessonplan.WizardInput{
 		Subject: "Matemática", Grade: "9º ano", Theme: "Frações",
-		Objective:       "Operar com frações heterogêneas",
-		DurationMinutes: 50,
-		Methodology:     lessonplan.MethodologyFlippedClass,
-		ClassLevel:      lessonplan.ClassLevelBelow,
-		Resources:       []lessonplan.ClassResource{lessonplan.ResourceProjector, lessonplan.ResourceTablets},
+		KnowledgeObjects: "Operar com frações heterogêneas",
+		DurationMinutes:   50,
+		Methodology:       lessonplan.MethodologyFlippedClass,
+		Language:          lessonplan.LanguagePTBR,
+		Skills: []lessonplan.BNCCRef{
+			{Code: "EF09MA05", Description: "Frações"},
+		},
+		Attachments: []lessonplan.Attachment{{Name: "slides.pdf"}},
+		WebSearch:   false,
 	}
 }
 
@@ -464,6 +468,44 @@ func TestExportUnsupportedFormat(t *testing.T) {
 		if lessonplan.CodeOf(err) != lessonplan.CodeUnsupportedExportFormat {
 			t.Errorf("format %q: quer unsupported_export_format, veio %v", format, lessonplan.CodeOf(err))
 		}
+	}
+}
+
+func TestExportHTMLRendersNewlines(t *testing.T) {
+	h := newHarness(t)
+	p := h.createPlan()
+
+	notes := "Preparação prévia: separar material.\\n\\nObjetos do cotidiano: trazer caixas.\n\nCuidados de linguagem."
+	stages := []lessonplan.Stage{{
+		Name:            "Introdução",
+		DurationMinutes: 10,
+		Description:     "Conversa inicial.\\nPerguntar o que já sabem.",
+	}}
+	if _, err := h.svc.Update(h.ctx(), h.ana, p.ID, plans.UpdateInput{
+		ExpectedVersion: 1,
+		Patch: lessonplan.Patch{
+			Content: &lessonplan.ContentPatch{
+				Notes:  &notes,
+				Stages: &stages,
+			},
+		},
+	}); err != nil {
+		t.Fatalf("Update: %v", err)
+	}
+
+	out, err := h.svc.Export(h.ctx(), h.ana, p.ID, lessonplan.ExportHTML)
+	if err != nil {
+		t.Fatalf("Export: %v", err)
+	}
+	body := string(out.Body)
+	if strings.Contains(body, `\n`) {
+		t.Fatalf("HTML ainda contém \\n literal:\n%s", body)
+	}
+	if !strings.Contains(body, "<br") && !strings.Contains(body, "</p>") {
+		t.Fatal("HTML sem quebra de linha estruturada")
+	}
+	if !strings.Contains(body, "Preparação prévia") || !strings.Contains(body, "Objetos do cotidiano") {
+		t.Fatal("conteúdo das notas ausente no HTML")
 	}
 }
 

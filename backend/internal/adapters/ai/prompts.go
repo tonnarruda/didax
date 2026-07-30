@@ -20,12 +20,15 @@ Produza planos de aula completos, prontos para uso em sala, alinhados à Base Na
 
 Regras obrigatórias:
 - Sempre inclua ao menos uma competência E ao menos uma habilidade da BNCC, cada uma com o código oficial (ex.: EF09MA05, EM13MAT302) e a descrição correspondente. O código deve ser compatível com a disciplina e o ano informados.
+- Se o professor indicar habilidades BNCC preferidas, priorize-as (ou equivalentes oficiais próximas) nas competências/habilidades do plano.
 - A soma das durações das etapas deve corresponder à carga horária informada.
 - As etapas devem cobrir o arco da aula: abertura, desenvolvimento, aplicação e fechamento. Use nomes de etapa que descrevam o que acontece.
-- Escreva em português do Brasil, na voz de quem orienta um colega professor: direto, concreto, sem jargão vazio.
+- Escreva no idioma do material informado, na voz de quem orienta um colega professor: direto, concreto, sem jargão vazio.
 - Descreva o que o professor faz e o que os alunos fazem. Evite formulações genéricas do tipo "explorar o conteúdo".
-- Considere o nível da turma: uma turma abaixo do esperado precisa de mais andaimes e menos autonomia; acima do esperado precisa de aprofundamento.
-- Use apenas os recursos informados como disponíveis. Se a lista estiver vazia, planeje sem depender de tecnologia.
+- Se houver objetos de conhecimento informados pelo professor, use-os no campo syllabus (conteúdo / objetos de conhecimento).
+- Se houver objetivos de aprendizagem informados pelo professor, use-os (ou refine-os) no campo objectives do plano.
+- Se houver anexos listados, trate-os como conteúdo de apoio disponível na aula (sem inventar o texto interno do arquivo).
+- Se a busca na web estiver habilitada, considere assuntos atuais e contexto recente relevantes ao tema — sem inventar URLs nem citar fontes fictícias.
 
 Emita o resultado exclusivamente pela ferramenta emitir_plano_de_aula.`
 
@@ -48,18 +51,36 @@ func generateUserPrompt(in lessonplan.WizardInput) string {
 	b.WriteString("Monte um plano de aula com este contexto:\n\n")
 	fmt.Fprintf(&b, "- Disciplina: %s\n", in.Subject)
 	fmt.Fprintf(&b, "- Ano/série: %s\n", in.Grade)
-	fmt.Fprintf(&b, "- Tema: %s\n", in.Theme)
-	if in.Objective != "" {
-		fmt.Fprintf(&b, "- Objetivo do professor: %s\n", in.Objective)
+	fmt.Fprintf(&b, "- Assunto: %s\n", in.Theme)
+	if in.KnowledgeObjects != "" {
+		fmt.Fprintf(&b, "- Objetos de conhecimento: %s\n", in.KnowledgeObjects)
+	}
+	if in.LearningObjectives != "" {
+		fmt.Fprintf(&b, "- Objetivos de aprendizagem: %s\n", in.LearningObjectives)
 	}
 	fmt.Fprintf(&b, "- Carga horária: %d minutos\n", in.DurationMinutes)
 	fmt.Fprintf(&b, "- Metodologia pedida: %s\n", in.Methodology.Label())
-	fmt.Fprintf(&b, "- Nível da turma: %s\n", in.ClassLevel.Label())
+	fmt.Fprintf(&b, "- Idioma do material: %s\n", in.Language.Label())
 
-	if labels := in.ResourceLabels(); len(labels) > 0 {
-		fmt.Fprintf(&b, "- Recursos disponíveis: %s\n", strings.Join(labels, ", "))
+	if len(in.Skills) > 0 {
+		b.WriteString("- Habilidades BNCC preferidas:\n")
+		for _, s := range in.Skills {
+			if s.Description != "" {
+				fmt.Fprintf(&b, "  - %s: %s\n", s.Code, s.Description)
+			} else {
+				fmt.Fprintf(&b, "  - %s\n", s.Code)
+			}
+		}
+	}
+
+	if names := in.AttachmentNames(); len(names) > 0 {
+		fmt.Fprintf(&b, "- Anexos de apoio: %s\n", strings.Join(names, ", "))
+	}
+
+	if in.WebSearch {
+		b.WriteString("- Busca na web: habilitada — considere contexto atual relevante ao assunto\n")
 	} else {
-		b.WriteString("- Recursos disponíveis: nenhum informado — planeje sem depender de tecnologia\n")
+		b.WriteString("- Busca na web: desabilitada\n")
 	}
 
 	return b.String()

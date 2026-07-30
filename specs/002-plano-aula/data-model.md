@@ -64,11 +64,14 @@ para `plan_id` em `lesson_plan_versions`.
     "subject": "História",
     "grade": "9º ano",
     "theme": "Revolução Francesa",
-    "objective": "Entender as causas e consequências",
+    "knowledge_objects": "Figuras geométricas espaciais; faces, arestas e vértices",
+    "learning_objectives": "Identificar sólidos geométricos do cotidiano",
     "duration_minutes": 100,
     "methodology": "aula_expositiva",
-    "class_level": "adequado",
-    "resources": ["projetor", "material_impresso"]
+    "language": "pt-BR",
+    "skills": [{"code": "EF09HI03", "description": "..."}],
+    "attachments": [{"name": "mapa.pdf"}],
+    "web_search": false
   },
 
   "shares": [                           // FR-27

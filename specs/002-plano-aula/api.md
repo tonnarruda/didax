@@ -29,6 +29,7 @@ Em `AUTH_MODE=dev` a API aceita, no lugar do Bearer, os cabeçalhos
 | Método | Rota | Requisito |
 |---|---|---|
 | `GET` | `/v1/healthz` | — |
+| `GET` | `/v1/bncc/skills` | FR-04 |
 | `GET` | `/v1/lesson-plans/onboarding` | FR-26 |
 | `POST` | `/v1/lesson-plans` | FR-01 |
 | `POST` | `/v1/lesson-plans/generate` | FR-02 |
@@ -86,23 +87,39 @@ Só `info.title` é obrigatório (FR-01).
   "subject": "Matemática",
   "grade": "9º ano",
   "theme": "Frações",
-  "objective": "Operar com frações heterogêneas",
+  "knowledge_objects": "Operar com frações heterogêneas",
+  "learning_objectives": "Resolver problemas com frações em contextos cotidianos",
   "duration_minutes": 50,
   "methodology": "sala_invertida",
-  "class_level": "abaixo",
-  "resources": ["projetor", "tablets", "internet"]
+  "language": "pt-BR",
+  "skills": [{"code": "EF09MA05", "description": "Utilizar frações"}],
+  "attachments": [{"name": "slides.pdf"}],
+  "web_search": false
 }
 ```
 
-`methodology` ∈ `aula_expositiva` · `sala_invertida` · `abp` · `gamificacao` · `ensino_hibrido`
-`class_level` ∈ `muito_abaixo` · `abaixo` · `adequado` · `acima`
-`resources` ⊆ `projetor` · `computador` · `tablets` · `internet` · `laboratorio` · `material_impresso`
+`methodology` ∈ `aula_expositiva` · `sala_invertida` · `abp` · `gamificacao` · `ensino_hibrido` (opcional; vazio ⇒ a IA escolhe)
+`language` ∈ `pt-BR` · `en` · `es` (default `pt-BR`)
+`attachments` — metadados apenas (sem upload nesta iteração)
+`web_search` — flag no prompt (sem tool de busca real nesta iteração)
 
 `201 Created` com o plano em `draft`, `origin: "ai"`. Emite `lesson.created` e
 `lesson.generated_ai`.
 
 Falhas: `503 ai_unavailable` (retentável, FR-34) · `502 ai_invalid_output`
 (resposta fora do contrato ou sem BNCC, BR-03). Em ambas nenhum plano é criado.
+
+---
+
+## Buscar BNCC — `GET /v1/bncc/skills?q=&subject=&grade=&limit=`
+
+Busca habilidades por código ou palavra-chave. Com `subject` e `grade`, restringe
+ao componente/série da aula; sem `q`, pré-carrega esse recorte.
+
+O catálogo é carregado de `backend/data/bncc.json` e, com MongoDB, seedado na
+coleção `bncc_skills` na subida da API.
+
+`200` → `{ "items": [{ "code", "description" }] }`
 
 ---
 

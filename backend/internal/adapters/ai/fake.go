@@ -8,7 +8,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"strings"
 	"time"
 
 	"github.com/tonnarruda/didax/backend/internal/domain/lessonplan"
@@ -51,11 +50,11 @@ func (f *Fake) Generate(ctx context.Context, in lessonplan.WizardInput) (lessonp
 			fmt.Sprintf("Aplicar %s em situações-problema.", in.Theme),
 		},
 		Syllabus: fmt.Sprintf(
-			"Estudo de %s em %s para o %s, com nível de turma %s.",
-			in.Theme, in.Subject, in.Grade, in.ClassLevel.Label()),
+			"Estudo de %s em %s para o %s (idioma: %s).",
+			in.Theme, in.Subject, in.Grade, in.Language.Label()),
 		Methodology: fmt.Sprintf(
-			"Metodologia de %s, ajustada a uma turma %s.",
-			in.Methodology.Label(), in.ClassLevel.Label()),
+			"Metodologia de %s.",
+			in.Methodology.Label()),
 		Stages: []lessonplan.Stage{
 			{
 				Name:            "Introdução",
@@ -86,18 +85,29 @@ func (f *Fake) Generate(ctx context.Context, in lessonplan.WizardInput) (lessonp
 	// BR-03 — a IA sempre considera a BNCC. OmitBNCC quebra isso de propósito,
 	// para o caso negativo TC-N03.
 	if !f.OmitBNCC {
-		content.Competencies = []lessonplan.BNCCRef{{
-			Code:        "EF00XX01",
-			Description: fmt.Sprintf("Competência geral relacionada a %s.", in.Subject),
-		}}
-		content.Skills = []lessonplan.BNCCRef{{
-			Code:        "EF00XX02",
-			Description: fmt.Sprintf("Habilidade específica de %s aplicada a %s.", in.Subject, in.Theme),
-		}}
+		if len(in.Skills) > 0 {
+			content.Skills = append([]lessonplan.BNCCRef(nil), in.Skills...)
+			content.Competencies = []lessonplan.BNCCRef{{
+				Code:        "EF00XX01",
+				Description: fmt.Sprintf("Competência geral relacionada a %s.", in.Subject),
+			}}
+		} else {
+			content.Competencies = []lessonplan.BNCCRef{{
+				Code:        "EF00XX01",
+				Description: fmt.Sprintf("Competência geral relacionada a %s.", in.Subject),
+			}}
+			content.Skills = []lessonplan.BNCCRef{{
+				Code:        "EF00XX02",
+				Description: fmt.Sprintf("Habilidade específica de %s aplicada a %s.", in.Subject, in.Theme),
+			}}
+		}
 	}
 
-	if in.Objective != "" {
-		content.Objectives = append(content.Objectives, in.Objective)
+	if in.LearningObjectives != "" {
+		content.Objectives = []string{in.LearningObjectives}
+	}
+	if in.KnowledgeObjects != "" {
+		content.Syllabus = in.KnowledgeObjects
 	}
 
 	return lessonplan.Generated{Title: in.Theme, Content: content}, nil
@@ -230,15 +240,15 @@ func applyMarker(c *lessonplan.Content, section lessonplan.Section, marker strin
 }
 
 func resourceList(in lessonplan.WizardInput) []string {
-	labels := in.ResourceLabels()
-	if len(labels) == 0 {
-		return []string{"Quadro branco"}
+	if names := in.AttachmentNames(); len(names) > 0 {
+		out := make([]string, 0, len(names)+1)
+		out = append(out, "Quadro branco")
+		for _, n := range names {
+			out = append(out, n)
+		}
+		return out
 	}
-	out := make([]string, 0, len(labels))
-	for _, l := range labels {
-		out = append(out, strings.ToUpper(l[:1])+l[1:])
-	}
-	return out
+	return []string{"Quadro branco"}
 }
 
 // pct devolve a fração percentual de total, com mínimo de 1 minuto quando o

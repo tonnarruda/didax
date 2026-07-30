@@ -97,10 +97,12 @@ func TestRoundTripPreservesEveryField(t *testing.T) {
 	want.Origin = lessonplan.OriginAI
 	want.WizardInput = &lessonplan.WizardInput{
 		Subject: "História", Grade: "9º ano", Theme: "Revolução Francesa",
-		Objective: "Entender as causas", DurationMinutes: 100,
+		KnowledgeObjects: "Entender as causas", DurationMinutes: 100,
 		Methodology: lessonplan.MethodologyFlippedClass,
-		ClassLevel:  lessonplan.ClassLevelAdequate,
-		Resources:   []lessonplan.ClassResource{lessonplan.ResourceProjector},
+		Language:    lessonplan.LanguagePTBR,
+		Skills:      []lessonplan.BNCCRef{{Code: "EF09HI03", Description: "Revoluções"}},
+		Attachments: []lessonplan.Attachment{{Name: "mapa.pdf"}},
+		WebSearch:   true,
 	}
 	want.Shares = []lessonplan.Share{{
 		ID: "shr_1", Target: lessonplan.ShareTargetUser, TargetID: "usr_bruno",

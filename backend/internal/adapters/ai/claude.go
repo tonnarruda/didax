@@ -20,47 +20,53 @@ import (
 // o esquema do plano, com strict: true e tool_choice forçado. O tool_use.input
 // chega validado contra o esquema, o que dispensa extrair JSON de dentro de prosa
 // e tratar variações de formatação (plan.md D5).
-//
-// O thinking fica no padrão adaptativo do Opus 5. Desligá-lo tem o efeito
-// conhecido de o modelo às vezes escrever a chamada de ferramenta como texto
-// visível — a chamada nunca executa e nada falha, que é exatamente o modo de
-// falha silenciosa que queremos evitar aqui.
 type Claude struct {
-	client  anthropic.Client
-	model   anthropic.Model
-	timeout time.Duration
+	client    anthropic.Client
+	model     anthropic.Model
+	timeout   time.Duration
+	effort    anthropic.OutputConfigEffort
+	maxTokens int64
 }
 
 // ClaudeOptions configura o adaptador.
 type ClaudeOptions struct {
 	APIKey string
-	// Model é o ID do modelo. Vazio usa claude-opus-5.
+	// Model é o ID do modelo. Vazio usa claude-sonnet-5.
 	Model string
 	// Timeout limita cada chamada. Zero usa 120s.
 	Timeout time.Duration
+	// Effort controla o esforço de raciocínio (low|medium|high|…). Vazio usa medium.
+	Effort string
+	// MaxTokens limita a saída. Zero usa 8192.
+	MaxTokens int
 }
 
 // NewClaude monta o adaptador.
 func NewClaude(opts ClaudeOptions) *Claude {
 	model := opts.Model
 	if model == "" {
-		model = "claude-opus-5"
+		model = "claude-sonnet-5"
 	}
 	timeout := opts.Timeout
 	if timeout <= 0 {
 		timeout = 120 * time.Second
 	}
+	effort := anthropic.OutputConfigEffort(strings.ToLower(strings.TrimSpace(opts.Effort)))
+	if effort == "" {
+		effort = anthropic.OutputConfigEffortMedium
+	}
+	maxTokens := int64(opts.MaxTokens)
+	if maxTokens <= 0 {
+		maxTokens = 8192
+	}
 	return &Claude{
-		client:  anthropic.NewClient(option.WithAPIKey(opts.APIKey)),
-		model:   anthropic.Model(model),
-		timeout: timeout,
+		client:    anthropic.NewClient(option.WithAPIKey(opts.APIKey)),
+		model:     anthropic.Model(model),
+		timeout:   timeout,
+		effort:    effort,
+		maxTokens: maxTokens,
 	}
 }
-
-// maxTokens dá folga para o pensamento adaptativo mais o plano completo. Acima de
-// ~16k é preciso usar streaming para não bater no timeout de HTTP do SDK, e é o
-// que fazemos.
-const maxTokens = 32000
 
 const toolName = "emitir_plano_de_aula"
 
@@ -115,12 +121,12 @@ func (c *Claude) call(ctx context.Context, system, user string) (json.RawMessage
 
 	stream := c.client.Messages.NewStreaming(ctx, anthropic.MessageNewParams{
 		Model:        c.model,
-		MaxTokens:    maxTokens,
+		MaxTokens:    c.maxTokens,
 		System:       []anthropic.TextBlockParam{{Text: system}},
 		Messages:     []anthropic.MessageParam{anthropic.NewUserMessage(anthropic.NewTextBlock(user))},
 		Tools:        []anthropic.ToolUnionParam{{OfTool: &tool}},
 		ToolChoice:   anthropic.ToolChoiceUnionParam{OfTool: &anthropic.ToolChoiceToolParam{Name: toolName}},
-		OutputConfig: anthropic.OutputConfigParam{Effort: anthropic.OutputConfigEffortHigh},
+		OutputConfig: anthropic.OutputConfigParam{Effort: c.effort},
 	})
 
 	// O SDK Go não tem GetFinalMessage: acumulamos os eventos.

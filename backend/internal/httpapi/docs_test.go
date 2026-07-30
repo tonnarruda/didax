@@ -145,15 +145,17 @@ func TestSpecMatchesRouter(t *testing.T) {
 func TestDocumentedRoutesRespondWithContractShape(t *testing.T) {
 	a := newAPI(t)
 
+	const missing = "00000000-0000-4000-8000-000000009999"
 	cases := []struct {
 		method, path string
 		wantStatus   int
 		wantCode     string
 	}{
-		{http.MethodGet, "/v1/lesson-plans/lp_nao_existe", http.StatusNotFound, "not_found"},
-		{http.MethodGet, "/v1/lesson-plans/lp_x/versions/9", http.StatusNotFound, "not_found"},
-		{http.MethodDelete, "/v1/lesson-plans/lp_x/shares/shr_y", http.StatusNotFound, "not_found"},
-		{http.MethodPost, "/v1/lesson-plans/lp_x/ai/telepatia", http.StatusUnprocessableEntity, "validation_failed"},
+		{http.MethodGet, "/v1/lesson-plans/lp_nao_existe", http.StatusUnprocessableEntity, "validation_failed"},
+		{http.MethodGet, "/v1/lesson-plans/" + missing, http.StatusNotFound, "not_found"},
+		{http.MethodGet, "/v1/lesson-plans/" + missing + "/versions/9", http.StatusNotFound, "not_found"},
+		{http.MethodDelete, "/v1/lesson-plans/" + missing + "/shares/shr_y", http.StatusNotFound, "not_found"},
+		{http.MethodPost, "/v1/lesson-plans/" + missing + "/ai/telepatia", http.StatusUnprocessableEntity, "validation_failed"},
 	}
 
 	for _, c := range cases {

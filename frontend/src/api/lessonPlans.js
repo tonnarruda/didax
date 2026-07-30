@@ -63,6 +63,14 @@ export function generatePlan(wizard, signal) {
   return request(`${base}/generate`, { method: 'POST', body: wizard, signal })
 }
 
+/** Busca habilidades BNCC por código/palavra-chave, filtradas por disciplina e série. */
+export function searchBNCCSkills(q, { subject, grade, limit = 20, signal } = {}) {
+  return request('/bncc/skills', {
+    signal,
+    query: { q: q || undefined, subject, grade, limit },
+  })
+}
+
 /** FR-13 — edição parcial. `expectedVersion` é obrigatório (FR-18). */
 export function updatePlan(id, { expectedVersion, info, content, year }, signal) {
   return request(`${base}/${encodeURIComponent(id)}`, {
@@ -194,4 +202,46 @@ export async function exportPlan(id, format) {
   link.click()
   link.remove()
   URL.revokeObjectURL(url)
+}
+
+/**
+ * Abre o plano em HTML e dispara a impressão do navegador (Salvar como PDF).
+ *
+ * Não gera PDF no servidor — o HTML exportado já tem CSS de impressão
+ * (@media print). O professor escolhe "Salvar como PDF" no diálogo do sistema.
+ */
+export async function printPlanPDF(id) {
+  const response = await fetch(
+    `${apiURL(`${base}/${encodeURIComponent(id)}/export`)}?format=html`,
+    { headers: identityHeaders() }
+  )
+  if (!response.ok) {
+    const payload = await response.json().catch(() => null)
+    throw new Error(payload?.error?.message ?? `HTTP ${response.status}`)
+  }
+
+  const html = await response.text()
+  const win = window.open('', '_blank')
+  if (!win) {
+    throw new Error('Permita pop-ups neste site para imprimir o plano em PDF.')
+  }
+
+  win.document.open()
+  win.document.write(html)
+  win.document.close()
+  win.focus()
+
+  const trigger = () => {
+    try {
+      win.print()
+    } catch {
+      /* janela fechada pelo usuário */
+    }
+  }
+
+  if (win.document.readyState === 'complete') {
+    setTimeout(trigger, 200)
+  } else {
+    win.addEventListener('load', () => setTimeout(trigger, 200), { once: true })
+  }
 }
