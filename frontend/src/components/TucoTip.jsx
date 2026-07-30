@@ -1,26 +1,26 @@
 import Tuco from './Tuco.jsx'
-import { dicaTuco } from '../data/mock.js'
 import './TucoTip.css'
 
-/** 6.9 Dica do Tuco — nunca aparece sem uma recomendação útil. */
-export default function TucoTip({ onCta = () => {} }) {
+/** 6.9 Dica do Tuco — tip da API. */
+export default function TucoTip({ tip, onCta = () => {} }) {
+  const message = tip?.message || 'Crie um plano de aula com IA para economizar tempo hoje.'
+  const cta = tip?.cta_label || 'Criar plano com IA'
+
   return (
     <section className="tuco-tip">
       <Tuco className="tuco-tip__mascot" />
 
       <div className="tuco-tip__body">
         <h2 className="tuco-tip__title">
-          {dicaTuco.titulo} <span aria-hidden="true">💡</span>
+          Dica do Tuco <span aria-hidden="true">💡</span>
         </h2>
 
         <div className="tuco-tip__text">
-          {dicaTuco.linhas.map((linha) => (
-            <p key={linha}>{linha}</p>
-          ))}
+          <p>{message}</p>
         </div>
 
         <button type="button" className="btn-primary" onClick={onCta}>
-          {dicaTuco.cta}
+          {cta}
         </button>
       </div>
     </section>

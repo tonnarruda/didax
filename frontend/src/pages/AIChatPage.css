@@ -1,0 +1,76 @@
+.ai-chat__panel {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  padding: 20px 22px 24px;
+  min-height: 480px;
+}
+
+.ai-chat__intro {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  color: var(--text-muted);
+  font-size: 14px;
+}
+
+.ai-chat__mascot {
+  width: 56px;
+  height: 56px;
+  flex: 0 0 auto;
+}
+
+.ai-chat__messages {
+  flex: 1 1 auto;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  max-height: 420px;
+  overflow: auto;
+}
+
+.ai-chat__empty {
+  color: var(--text-muted);
+  font-size: 14px;
+  padding: 24px 0;
+  text-align: center;
+}
+
+.ai-chat__bubble {
+  max-width: 85%;
+  padding: 10px 14px;
+  border-radius: 14px;
+  font-size: 14px;
+  line-height: 1.45;
+  white-space: pre-wrap;
+}
+
+.ai-chat__bubble--user {
+  align-self: flex-end;
+  background: var(--didax-active-bg);
+  color: var(--text-strong);
+}
+
+.ai-chat__bubble--bot {
+  align-self: flex-start;
+  background: #f3f1fa;
+  color: var(--text);
+}
+
+.ai-chat__form {
+  display: flex;
+  gap: 10px;
+}
+
+.ai-chat__form .module-input {
+  flex: 1 1 auto;
+}
+
+.ai-chat__shortcuts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}

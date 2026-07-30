@@ -1,0 +1,133 @@
+package memrepo
+
+import (
+	"context"
+	"sort"
+	"strings"
+
+	"github.com/tonnarruda/didax/backend/internal/domain/correction"
+	"github.com/tonnarruda/didax/backend/internal/domain/lessonplan"
+	"github.com/tonnarruda/didax/backend/internal/domain/material"
+	"github.com/tonnarruda/didax/backend/internal/ports"
+)
+
+func (r *Repo) InsertMaterial(_ context.Context, value *material.Material) error {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	key := value.TenantID + "/" + value.ID
+	if _, ok := r.materials[key]; ok {
+		return lessonplan.Conflict("material já existe")
+	}
+	r.materials[key] = cloneMaterial(value)
+	return nil
+}
+func (r *Repo) UpdateMaterial(_ context.Context, value *material.Material) error {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	key := value.TenantID + "/" + value.ID
+	if _, ok := r.materials[key]; !ok {
+		return lessonplan.NotFound("material não encontrado")
+	}
+	r.materials[key] = cloneMaterial(value)
+	return nil
+}
+func (r *Repo) FindMaterialByID(_ context.Context, tenantID, id string) (*material.Material, error) {
+	r.mu.RLock()
+	defer r.mu.RUnlock()
+	value, ok := r.materials[tenantID+"/"+id]
+	if !ok {
+		return nil, lessonplan.NotFound("material não encontrado")
+	}
+	return cloneMaterial(value), nil
+}
+func (r *Repo) DeleteMaterial(_ context.Context, tenantID, id string) error {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	key := tenantID + "/" + id
+	if _, ok := r.materials[key]; !ok {
+		return lessonplan.NotFound("material não encontrado")
+	}
+	delete(r.materials, key)
+	return nil
+}
+
+func (r *Repo) ListMaterials(_ context.Context, tenantID, ownerID string, filter ports.MaterialFilter) ([]*material.Material, error) {
+	r.mu.RLock()
+	defer r.mu.RUnlock()
+	out := make([]*material.Material, 0)
+	for _, v := range r.materials {
+		if v.TenantID != tenantID || v.OwnerID != ownerID || filter.Type != "" && v.Type != filter.Type || filter.Status != "" && v.Status != filter.Status || filter.Subject != "" && !strings.EqualFold(v.Subject, filter.Subject) || filter.Grade != "" && !strings.EqualFold(v.Grade, filter.Grade) || filter.ClassID != "" && !has(v.ClassIDs, filter.ClassID) || filter.Text != "" && !strings.Contains(strings.ToLower(v.Title), strings.ToLower(filter.Text)) {
+			continue
+		}
+		out = append(out, cloneMaterial(v))
+	}
+	sort.Slice(out, func(i, j int) bool { return out[i].UpdatedAt.After(out[j].UpdatedAt) })
+	return out, nil
+}
+
+func (r *Repo) InsertSubmission(_ context.Context, value *correction.Submission) error {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	key := value.TenantID + "/" + value.ID
+	if _, ok := r.submissions[key]; ok {
+		return lessonplan.Conflict("submissão já existe")
+	}
+	r.submissions[key] = cloneSubmission(value)
+	return nil
+}
+func (r *Repo) UpdateSubmission(_ context.Context, value *correction.Submission) error {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	key := value.TenantID + "/" + value.ID
+	if _, ok := r.submissions[key]; !ok {
+		return lessonplan.NotFound("submissão não encontrada")
+	}
+	r.submissions[key] = cloneSubmission(value)
+	return nil
+}
+func (r *Repo) FindSubmissionByID(_ context.Context, tenantID, id string) (*correction.Submission, error) {
+	r.mu.RLock()
+	defer r.mu.RUnlock()
+	v, ok := r.submissions[tenantID+"/"+id]
+	if !ok {
+		return nil, lessonplan.NotFound("submissão não encontrada")
+	}
+	return cloneSubmission(v), nil
+}
+func (r *Repo) ListSubmissions(_ context.Context, tenantID, ownerID string, filter ports.CorrectionFilter) ([]*correction.Submission, error) {
+	r.mu.RLock()
+	defer r.mu.RUnlock()
+	out := make([]*correction.Submission, 0)
+	for _, v := range r.submissions {
+		if v.TenantID != tenantID || v.OwnerID != ownerID || filter.AssessmentID != "" && v.AssessmentID != filter.AssessmentID || filter.ClassID != "" && v.ClassID != filter.ClassID || filter.StudentID != "" && v.StudentID != filter.StudentID || filter.Status != "" && v.Status != filter.Status {
+			continue
+		}
+		out = append(out, cloneSubmission(v))
+	}
+	sort.Slice(out, func(i, j int) bool { return out[i].UpdatedAt.After(out[j].UpdatedAt) })
+	return out, nil
+}
+
+func cloneMaterial(v *material.Material) *material.Material {
+	out := *v
+	out.ClassIDs = append([]string(nil), v.ClassIDs...)
+	out.Outline = append([]string(nil), v.Outline...)
+	return &out
+}
+func cloneSubmission(v *correction.Submission) *correction.Submission {
+	out := *v
+	out.Answers = append([]correction.Answer(nil), v.Answers...)
+	if v.Score != nil {
+		s := *v.Score
+		out.Score = &s
+	}
+	return &out
+}
+func has(values []string, want string) bool {
+	for _, v := range values {
+		if v == want {
+			return true
+		}
+	}
+	return false
+}

@@ -13,27 +13,72 @@ import (
 	"time"
 
 	"github.com/tonnarruda/didax/backend/internal/adapters/bncc"
+	"github.com/tonnarruda/didax/backend/internal/app/aichat"
+	"github.com/tonnarruda/didax/backend/internal/app/assessments"
+	"github.com/tonnarruda/didax/backend/internal/app/calendar"
 	"github.com/tonnarruda/didax/backend/internal/app/classes"
+	"github.com/tonnarruda/didax/backend/internal/app/corrections"
+	"github.com/tonnarruda/didax/backend/internal/app/home"
+	"github.com/tonnarruda/didax/backend/internal/app/library"
+	"github.com/tonnarruda/didax/backend/internal/app/materials"
+	"github.com/tonnarruda/didax/backend/internal/app/notifications"
 	"github.com/tonnarruda/didax/backend/internal/app/plans"
+	"github.com/tonnarruda/didax/backend/internal/app/questions"
+	"github.com/tonnarruda/didax/backend/internal/app/reports"
+	appsettings "github.com/tonnarruda/didax/backend/internal/app/settings"
 	"github.com/tonnarruda/didax/backend/internal/domain/lessonplan"
 )
 
 // Server atende as rotas do módulo.
 type Server struct {
-	svc     *plans.Service
-	classes *classes.Service
-	auth    Authenticator
-	bncc    *bncc.Catalog
-	log     *slog.Logger
+	svc           *plans.Service
+	classes       *classes.Service
+	settings      *appsettings.Service
+	calendar      *calendar.Service
+	questions     *questions.Service
+	assessments   *assessments.Service
+	materials     *materials.Service
+	corrections   *corrections.Service
+	reports       *reports.Service
+	library       *library.Service
+	aichat        *aichat.Service
+	home          *home.Service
+	notifications *notifications.Service
+	auth          Authenticator
+	bncc          *bncc.Catalog
+	log           *slog.Logger
+}
+
+// Deps reúne os serviços expostos pelo servidor.
+type Deps struct {
+	Plans         *plans.Service
+	Classes       *classes.Service
+	Settings      *appsettings.Service
+	Calendar      *calendar.Service
+	Questions     *questions.Service
+	Assessments   *assessments.Service
+	Materials     *materials.Service
+	Corrections   *corrections.Service
+	Reports       *reports.Service
+	Library       *library.Service
+	AIChat        *aichat.Service
+	Home          *home.Service
+	Notifications *notifications.Service
 }
 
 // NewServer monta o servidor. catalog pode ser nil (busca BNCC devolve lista vazia).
-// classesSvc pode ser nil (rotas de turma respondem indisponível).
-func NewServer(svc *plans.Service, auth Authenticator, log *slog.Logger, catalog *bncc.Catalog, classesSvc *classes.Service) *Server {
+func NewServer(deps Deps, auth Authenticator, log *slog.Logger, catalog *bncc.Catalog) *Server {
 	if log == nil {
 		log = slog.Default()
 	}
-	return &Server{svc: svc, classes: classesSvc, auth: auth, bncc: catalog, log: log}
+	return &Server{
+		svc: deps.Plans, classes: deps.Classes, settings: deps.Settings,
+		calendar: deps.Calendar, questions: deps.Questions, assessments: deps.Assessments,
+		materials: deps.Materials, corrections: deps.Corrections,
+		reports: deps.Reports, library: deps.Library, aichat: deps.AIChat,
+		home: deps.Home, notifications: deps.Notifications,
+		auth: auth, bncc: catalog, log: log,
+	}
 }
 
 // Handler devolve o roteador com os middlewares aplicados.
@@ -95,6 +140,57 @@ func (s *Server) Handler() http.Handler {
 	authed.HandleFunc("DELETE /v1/classes/{id}", s.deleteClass)
 	authed.HandleFunc("POST /v1/classes/{id}/students", s.addStudent)
 	authed.HandleFunc("DELETE /v1/classes/{id}/students/{studentId}", s.removeStudent)
+	authed.HandleFunc("PUT /v1/classes/{id}/attendance", s.upsertAttendance)
+	authed.HandleFunc("GET /v1/classes/{id}/attendance", s.listAttendance)
+
+	authed.HandleFunc("GET /v1/me/settings", s.getSettings)
+	authed.HandleFunc("PATCH /v1/me/settings", s.updateSettings)
+
+	authed.HandleFunc("POST /v1/calendar/events", s.createCalendarEvent)
+	authed.HandleFunc("GET /v1/calendar/events", s.listCalendarEvents)
+	authed.HandleFunc("GET /v1/calendar/events/{id}", s.getCalendarEvent)
+	authed.HandleFunc("PATCH /v1/calendar/events/{id}", s.updateCalendarEvent)
+	authed.HandleFunc("DELETE /v1/calendar/events/{id}", s.deleteCalendarEvent)
+
+	authed.HandleFunc("POST /v1/questions", s.createQuestion)
+	authed.HandleFunc("GET /v1/questions", s.listQuestions)
+	authed.HandleFunc("POST /v1/questions/generate", s.generateQuestions)
+	authed.HandleFunc("GET /v1/questions/{id}", s.getQuestion)
+	authed.HandleFunc("PATCH /v1/questions/{id}", s.updateQuestion)
+	authed.HandleFunc("DELETE /v1/questions/{id}", s.deleteQuestion)
+
+	authed.HandleFunc("POST /v1/assessments", s.createAssessment)
+	authed.HandleFunc("GET /v1/assessments", s.listAssessments)
+	authed.HandleFunc("POST /v1/assessments/generate", s.generateAssessment)
+	authed.HandleFunc("POST /v1/assessments/from-handoff", s.createAssessmentFromHandoff)
+	authed.HandleFunc("GET /v1/assessments/{id}", s.getAssessment)
+	authed.HandleFunc("PATCH /v1/assessments/{id}", s.updateAssessment)
+	authed.HandleFunc("DELETE /v1/assessments/{id}", s.deleteAssessment)
+	authed.HandleFunc("POST /v1/assessments/{id}/publish", s.publishAssessment)
+
+	authed.HandleFunc("POST /v1/materials", s.createMaterial)
+	authed.HandleFunc("GET /v1/materials", s.listMaterials)
+	authed.HandleFunc("POST /v1/materials/generate", s.generateMaterial)
+	authed.HandleFunc("POST /v1/materials/from-handoff", s.materialFromHandoff)
+	authed.HandleFunc("GET /v1/materials/{id}", s.getMaterial)
+	authed.HandleFunc("PATCH /v1/materials/{id}", s.updateMaterial)
+	authed.HandleFunc("DELETE /v1/materials/{id}", s.deleteMaterial)
+	authed.HandleFunc("POST /v1/materials/{id}/publish", s.publishMaterial)
+	authed.HandleFunc("GET /v1/materials/{id}/export", s.exportMaterial)
+
+	authed.HandleFunc("POST /v1/corrections", s.createCorrection)
+	authed.HandleFunc("GET /v1/corrections", s.listCorrections)
+	authed.HandleFunc("GET /v1/corrections/{id}", s.getCorrection)
+	authed.HandleFunc("POST /v1/corrections/{id}/grade", s.gradeCorrection)
+	authed.HandleFunc("POST /v1/corrections/{id}/ai/feedback", s.suggestCorrectionFeedback)
+
+	authed.HandleFunc("GET /v1/reports/summary", s.reportSummary)
+	authed.HandleFunc("GET /v1/library", s.searchLibrary)
+	authed.HandleFunc("GET /v1/ai/threads/current/messages", s.listAIChatMessages)
+	authed.HandleFunc("POST /v1/ai/threads/current/messages", s.postAIChatMessage)
+	authed.HandleFunc("GET /v1/ai/tip", s.aiDailyTip)
+	authed.HandleFunc("GET /v1/home", s.getHome)
+	authed.HandleFunc("GET /v1/notifications", s.listNotifications)
 
 	mux.Handle("/", s.authenticate(authed))
 
@@ -546,6 +642,118 @@ func (s *Server) applyAI(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, aiPlanBody{
 		Plan: newPlanResponse(res.Plan), Summary: res.Summary,
 	})
+}
+
+// ---------------------------------------------------------- módulos S4/S5 ---
+
+func (s *Server) reportSummary(w http.ResponseWriter, r *http.Request) {
+	if s.reports == nil {
+		s.writeError(w, r, lessonplan.Internal("módulo de relatórios indisponível", nil))
+		return
+	}
+	result, err := s.reports.Summary(r.Context(), actorFrom(r.Context()), strings.TrimSpace(r.URL.Query().Get("class_id")))
+	if err != nil {
+		s.writeError(w, r, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, result)
+}
+
+func (s *Server) searchLibrary(w http.ResponseWriter, r *http.Request) {
+	if s.library == nil {
+		s.writeError(w, r, lessonplan.Internal("módulo de biblioteca indisponível", nil))
+		return
+	}
+	limit := 0
+	if raw := r.URL.Query().Get("limit"); raw != "" {
+		var err error
+		limit, err = strconv.Atoi(raw)
+		if err != nil {
+			s.writeError(w, r, lessonplan.Invalid("limite inválido", lessonplan.FieldError{Field: "limit", Reason: "not_a_number"}))
+			return
+		}
+	}
+	items, err := s.library.Search(r.Context(), actorFrom(r.Context()), library.LibraryQuery{
+		Type: r.URL.Query().Get("type"), Text: r.URL.Query().Get("q"),
+		Subject: r.URL.Query().Get("subject"), Grade: r.URL.Query().Get("grade"), Limit: limit,
+	})
+	if err != nil {
+		s.writeError(w, r, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"items": items})
+}
+
+func (s *Server) listAIChatMessages(w http.ResponseWriter, r *http.Request) {
+	if s.aichat == nil {
+		s.writeError(w, r, lessonplan.Internal("módulo de IA indisponível", nil))
+		return
+	}
+	thread, err := s.aichat.ListMessages(r.Context(), actorFrom(r.Context()))
+	if err != nil {
+		s.writeError(w, r, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, thread)
+}
+
+func (s *Server) postAIChatMessage(w http.ResponseWriter, r *http.Request) {
+	if s.aichat == nil {
+		s.writeError(w, r, lessonplan.Internal("módulo de IA indisponível", nil))
+		return
+	}
+	var request struct {
+		Content string `json:"content"`
+	}
+	if err := decodeJSON(r, &request); err != nil {
+		s.writeError(w, r, err)
+		return
+	}
+	thread, err := s.aichat.PostMessage(r.Context(), actorFrom(r.Context()), request.Content)
+	if err != nil {
+		s.writeError(w, r, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, thread)
+}
+
+func (s *Server) aiDailyTip(w http.ResponseWriter, r *http.Request) {
+	if s.aichat == nil {
+		s.writeError(w, r, lessonplan.Internal("módulo de IA indisponível", nil))
+		return
+	}
+	tip, err := s.aichat.DailyTip(r.Context(), actorFrom(r.Context()))
+	if err != nil {
+		s.writeError(w, r, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, tip)
+}
+
+func (s *Server) getHome(w http.ResponseWriter, r *http.Request) {
+	if s.home == nil {
+		s.writeError(w, r, lessonplan.Internal("módulo de início indisponível", nil))
+		return
+	}
+	result, err := s.home.GetHome(r.Context(), actorFrom(r.Context()))
+	if err != nil {
+		s.writeError(w, r, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, result)
+}
+
+func (s *Server) listNotifications(w http.ResponseWriter, r *http.Request) {
+	if s.notifications == nil {
+		s.writeError(w, r, lessonplan.Internal("módulo de notificações indisponível", nil))
+		return
+	}
+	items, err := s.notifications.List(r.Context(), actorFrom(r.Context()))
+	if err != nil {
+		s.writeError(w, r, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"items": items})
 }
 
 // ---------------------------------------------------------------- auxiliares --

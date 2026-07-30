@@ -1,0 +1,205 @@
+package mongo
+
+import (
+	"context"
+	"errors"
+	"time"
+
+	"go.mongodb.org/mongo-driver/bson"
+	"go.mongodb.org/mongo-driver/mongo"
+	"go.mongodb.org/mongo-driver/mongo/options"
+
+	"github.com/tonnarruda/didax/backend/internal/domain/correction"
+	"github.com/tonnarruda/didax/backend/internal/domain/lessonplan"
+	"github.com/tonnarruda/didax/backend/internal/domain/material"
+	"github.com/tonnarruda/didax/backend/internal/ports"
+)
+
+const (
+	CollMaterials   = "materials"
+	CollSubmissions = "submissions"
+)
+
+type materialDoc struct {
+	ID           string          `bson:"_id"`
+	TenantID     string          `bson:"tenant_id"`
+	OwnerID      string          `bson:"owner_id"`
+	Title        string          `bson:"title"`
+	Type         material.Type   `bson:"type"`
+	Subject      string          `bson:"subject"`
+	Grade        string          `bson:"grade"`
+	ClassIDs     []string        `bson:"class_ids"`
+	Status       material.Status `bson:"status"`
+	Origin       material.Origin `bson:"origin"`
+	SourcePlanID string          `bson:"source_plan_id,omitempty"`
+	Outline      []string        `bson:"outline"`
+	Body         string          `bson:"body"`
+	CreatedAt    time.Time       `bson:"created_at"`
+	UpdatedAt    time.Time       `bson:"updated_at"`
+}
+type submissionDoc struct {
+	ID           string              `bson:"_id"`
+	TenantID     string              `bson:"tenant_id"`
+	OwnerID      string              `bson:"owner_id"`
+	AssessmentID string              `bson:"assessment_id"`
+	ClassID      string              `bson:"class_id"`
+	StudentID    string              `bson:"student_id"`
+	StudentName  string              `bson:"student_name"`
+	Answers      []correction.Answer `bson:"answers"`
+	Score        *float64            `bson:"score,omitempty"`
+	Feedback     string              `bson:"feedback"`
+	Status       correction.Status   `bson:"status"`
+	CreatedAt    time.Time           `bson:"created_at"`
+	UpdatedAt    time.Time           `bson:"updated_at"`
+}
+
+func (r *Repo) InsertMaterial(ctx context.Context, v *material.Material) error {
+	_, err := r.materials.InsertOne(ctx, toMaterialDoc(v))
+	if mongo.IsDuplicateKeyError(err) {
+		return lessonplan.Conflict("material já existe")
+	}
+	if err != nil {
+		return lessonplan.Internal("falha ao gravar material", err)
+	}
+	return nil
+}
+func (r *Repo) UpdateMaterial(ctx context.Context, v *material.Material) error {
+	res, err := r.materials.ReplaceOne(ctx, bson.M{"_id": v.ID, "tenant_id": v.TenantID}, toMaterialDoc(v))
+	if err != nil {
+		return lessonplan.Internal("falha ao atualizar material", err)
+	}
+	if res.MatchedCount == 0 {
+		return lessonplan.NotFound("material não encontrado")
+	}
+	return nil
+}
+func (r *Repo) FindMaterialByID(ctx context.Context, tenantID, id string) (*material.Material, error) {
+	var d materialDoc
+	err := r.materials.FindOne(ctx, bson.M{"_id": id, "tenant_id": tenantID}).Decode(&d)
+	if errors.Is(err, mongo.ErrNoDocuments) {
+		return nil, lessonplan.NotFound("material não encontrado")
+	}
+	if err != nil {
+		return nil, lessonplan.Internal("falha ao buscar material", err)
+	}
+	return fromMaterialDoc(d), nil
+}
+func (r *Repo) DeleteMaterial(ctx context.Context, tenantID, id string) error {
+	res, err := r.materials.DeleteOne(ctx, bson.M{"_id": id, "tenant_id": tenantID})
+	if err != nil {
+		return lessonplan.Internal("falha ao remover material", err)
+	}
+	if res.DeletedCount == 0 {
+		return lessonplan.NotFound("material não encontrado")
+	}
+	return nil
+}
+func (r *Repo) ListMaterials(ctx context.Context, tenantID, ownerID string, f ports.MaterialFilter) ([]*material.Material, error) {
+	q := bson.M{"tenant_id": tenantID, "owner_id": ownerID}
+	if f.Text != "" {
+		q["title"] = bson.M{"$regex": regexQuote(f.Text), "$options": "i"}
+	}
+	if f.Subject != "" {
+		q["subject"] = caseInsensitive(f.Subject)
+	}
+	if f.Grade != "" {
+		q["grade"] = caseInsensitive(f.Grade)
+	}
+	if f.ClassID != "" {
+		q["class_ids"] = f.ClassID
+	}
+	if f.Type != "" {
+		q["type"] = f.Type
+	}
+	if f.Status != "" {
+		q["status"] = f.Status
+	}
+	cur, err := r.materials.Find(ctx, q, options.Find().SetSort(bson.D{{Key: "updated_at", Value: -1}}))
+	if err != nil {
+		return nil, lessonplan.Internal("falha ao listar materiais", err)
+	}
+	defer cur.Close(ctx)
+	out := make([]*material.Material, 0)
+	for cur.Next(ctx) {
+		var d materialDoc
+		if err := cur.Decode(&d); err != nil {
+			return nil, lessonplan.Internal("falha ao decodificar material", err)
+		}
+		out = append(out, fromMaterialDoc(d))
+	}
+	return out, cur.Err()
+}
+
+func (r *Repo) InsertSubmission(ctx context.Context, v *correction.Submission) error {
+	_, err := r.submissions.InsertOne(ctx, toSubmissionDoc(v))
+	if mongo.IsDuplicateKeyError(err) {
+		return lessonplan.Conflict("submissão já existe")
+	}
+	if err != nil {
+		return lessonplan.Internal("falha ao gravar submissão", err)
+	}
+	return nil
+}
+func (r *Repo) UpdateSubmission(ctx context.Context, v *correction.Submission) error {
+	res, err := r.submissions.ReplaceOne(ctx, bson.M{"_id": v.ID, "tenant_id": v.TenantID}, toSubmissionDoc(v))
+	if err != nil {
+		return lessonplan.Internal("falha ao atualizar submissão", err)
+	}
+	if res.MatchedCount == 0 {
+		return lessonplan.NotFound("submissão não encontrada")
+	}
+	return nil
+}
+func (r *Repo) FindSubmissionByID(ctx context.Context, tenantID, id string) (*correction.Submission, error) {
+	var d submissionDoc
+	err := r.submissions.FindOne(ctx, bson.M{"_id": id, "tenant_id": tenantID}).Decode(&d)
+	if errors.Is(err, mongo.ErrNoDocuments) {
+		return nil, lessonplan.NotFound("submissão não encontrada")
+	}
+	if err != nil {
+		return nil, lessonplan.Internal("falha ao buscar submissão", err)
+	}
+	return fromSubmissionDoc(d), nil
+}
+func (r *Repo) ListSubmissions(ctx context.Context, tenantID, ownerID string, f ports.CorrectionFilter) ([]*correction.Submission, error) {
+	q := bson.M{"tenant_id": tenantID, "owner_id": ownerID}
+	if f.AssessmentID != "" {
+		q["assessment_id"] = f.AssessmentID
+	}
+	if f.ClassID != "" {
+		q["class_id"] = f.ClassID
+	}
+	if f.StudentID != "" {
+		q["student_id"] = f.StudentID
+	}
+	if f.Status != "" {
+		q["status"] = f.Status
+	}
+	cur, err := r.submissions.Find(ctx, q, options.Find().SetSort(bson.D{{Key: "updated_at", Value: -1}}))
+	if err != nil {
+		return nil, lessonplan.Internal("falha ao listar submissões", err)
+	}
+	defer cur.Close(ctx)
+	out := make([]*correction.Submission, 0)
+	for cur.Next(ctx) {
+		var d submissionDoc
+		if err := cur.Decode(&d); err != nil {
+			return nil, lessonplan.Internal("falha ao decodificar submissão", err)
+		}
+		out = append(out, fromSubmissionDoc(d))
+	}
+	return out, cur.Err()
+}
+
+func toMaterialDoc(v *material.Material) materialDoc {
+	return materialDoc{v.ID, v.TenantID, v.OwnerID, v.Title, v.Type, v.Subject, v.Grade, v.ClassIDs, v.Status, v.Origin, v.SourcePlanID, v.Outline, v.Body, v.CreatedAt, v.UpdatedAt}
+}
+func fromMaterialDoc(d materialDoc) *material.Material {
+	return &material.Material{ID: d.ID, TenantID: d.TenantID, OwnerID: d.OwnerID, Title: d.Title, Type: d.Type, Subject: d.Subject, Grade: d.Grade, ClassIDs: d.ClassIDs, Status: d.Status, Origin: d.Origin, SourcePlanID: d.SourcePlanID, Outline: d.Outline, Body: d.Body, CreatedAt: d.CreatedAt, UpdatedAt: d.UpdatedAt}
+}
+func toSubmissionDoc(v *correction.Submission) submissionDoc {
+	return submissionDoc{v.ID, v.TenantID, v.OwnerID, v.AssessmentID, v.ClassID, v.StudentID, v.StudentName, v.Answers, v.Score, v.Feedback, v.Status, v.CreatedAt, v.UpdatedAt}
+}
+func fromSubmissionDoc(d submissionDoc) *correction.Submission {
+	return &correction.Submission{ID: d.ID, TenantID: d.TenantID, OwnerID: d.OwnerID, AssessmentID: d.AssessmentID, ClassID: d.ClassID, StudentID: d.StudentID, StudentName: d.StudentName, Answers: d.Answers, Score: d.Score, Feedback: d.Feedback, Status: d.Status, CreatedAt: d.CreatedAt, UpdatedAt: d.UpdatedAt}
+}

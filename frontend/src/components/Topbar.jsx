@@ -6,29 +6,31 @@ import {
   IconSearch,
   IconSparkles,
 } from './icons/Icons.jsx'
-import { professor } from '../data/mock.js'
+import { listNotifications } from '../api/notifications.js'
+import { useAsync } from '../hooks/useAsync.js'
 import './Topbar.css'
 
 /**
- * Header fixo: busca global, criar plano, IA Didax e notificações.
- *
- * Sem avatar aqui: o perfil do professor fica no rodapé do menu lateral, e
- * duplicá-lo daria dois pontos de entrada para a mesma coisa.
- *
- * A busca navega para a lista de planos com `?q=` — é lá que o backend sabe
- * buscar (FR-20), e deixar a query na URL torna o resultado compartilhável.
+ * Header fixo: busca global (Biblioteca), criar plano, IA Didax e notificações.
  */
 export default function Topbar() {
   const navigate = useNavigate()
-  const { pathname } = useLocation()
+  const { pathname, search } = useLocation()
 
-  // "Novo plano" só faz sentido dentro do módulo de Planos de Aula: nas outras
-  // telas seria um atalho para um lugar onde o professor não está.
   const inPlans = pathname === '/planos' || pathname.startsWith('/planos/')
-  const [term, setTerm] = useState('')
+  const [term, setTerm] = useState(() => {
+    if (pathname.startsWith('/biblioteca')) {
+      return new URLSearchParams(search).get('q') || ''
+    }
+    return ''
+  })
+  const [openNotifs, setOpenNotifs] = useState(false)
   const inputRef = useRef(null)
 
-  // ⌘K / Ctrl+K foca a busca, como indicado no mockup.
+  const notifs = useAsync((signal) => listNotifications(signal))
+  const items = notifs.data?.items ?? []
+  const unread = items.filter((n) => !n.read).length
+
   useEffect(() => {
     const onKey = (e) => {
       if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
@@ -43,7 +45,7 @@ export default function Topbar() {
   const submit = (e) => {
     e.preventDefault()
     const q = term.trim()
-    navigate(q ? `/planos?q=${encodeURIComponent(q)}` : '/planos')
+    navigate(q ? `/biblioteca?q=${encodeURIComponent(q)}` : '/biblioteca')
   }
 
   return (
@@ -56,7 +58,7 @@ export default function Topbar() {
           type="search"
           value={term}
           onChange={(e) => setTerm(e.target.value)}
-          placeholder="Buscar planos, temas, habilidades…"
+          placeholder="Buscar planos, avaliações, materiais…"
           aria-label="Buscar"
         />
         <kbd className="search__kbd" aria-hidden="true">
@@ -83,12 +85,42 @@ export default function Topbar() {
           <IconSparkles /> IA Didax
         </button>
 
-        <button type="button" className="bell" aria-label="Notificações">
-          <IconBell />
-          {professor.notificacoes > 0 && (
-            <span className="bell__badge">{professor.notificacoes}</span>
+        <div className="bell-wrap">
+          <button
+            type="button"
+            className="bell"
+            aria-label="Notificações"
+            aria-expanded={openNotifs}
+            onClick={() => setOpenNotifs((v) => !v)}
+          >
+            <IconBell />
+            {unread > 0 && <span className="bell__badge">{unread}</span>}
+          </button>
+          {openNotifs && (
+            <div className="notif-panel" role="dialog" aria-label="Notificações">
+              {notifs.loading && <p className="notif-panel__empty">Carregando…</p>}
+              {!notifs.loading && items.length === 0 && (
+                <p className="notif-panel__empty">Nenhuma notificação.</p>
+              )}
+              {!notifs.loading &&
+                items.map((n) => (
+                  <button
+                    key={n.id}
+                    type="button"
+                    className="notif-panel__item"
+                    onClick={() => {
+                      setOpenNotifs(false)
+                      if (n.id.startsWith('event-')) navigate('/calendario')
+                      else if (n.id.includes('correction')) navigate('/correcoes')
+                    }}
+                  >
+                    <strong>{n.title}</strong>
+                    <span>{n.body}</span>
+                  </button>
+                ))}
+            </div>
           )}
-        </button>
+        </div>
       </div>
     </header>
   )

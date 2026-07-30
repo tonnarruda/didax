@@ -1,12 +1,24 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 
-import { addStudent, getClass, removeStudent } from '../api/classes.js'
+import {
+  addStudent,
+  getClass,
+  listAttendance,
+  removeStudent,
+  updateClass,
+  upsertAttendance,
+} from '../api/classes.js'
+import * as assessmentsApi from '../api/assessments.js'
+import * as materialsApi from '../api/materials.js'
+import * as correctionsApi from '../api/corrections.js'
+import { getSummary } from '../api/reports.js'
 import { useAsync } from '../hooks/useAsync.js'
-import { PanelError, PanelLoading } from '../components/PanelState.jsx'
+import { PanelEmpty, PanelError, PanelLoading } from '../components/PanelState.jsx'
 import { Banner, Field, Modal, Spinner } from '../components/ui.jsx'
-import { IconChevronLeft, IconPlus, IconTrash } from '../components/icons/Icons.jsx'
+import { IconChevronLeft, IconPencil, IconPlus, IconTrash } from '../components/icons/Icons.jsx'
 import './ClassesPages.css'
+import './ModulePages.css'
 
 const TABS = [
   { id: 'overview', label: 'Visão Geral' },
@@ -22,17 +34,49 @@ export default function ClassDetailPage() {
   const { id } = useParams()
   const navigate = useNavigate()
   const [params, setParams] = useSearchParams()
-  const tab = params.get('tab') || 'students'
+  const tab = params.get('tab') || 'overview'
 
   const { data: klass, error, loading, reload, setData } = useAsync(
     (signal) => getClass(id, signal),
     { deps: [id] },
   )
+  const {
+    data: attendance,
+    error: attendanceError,
+    loading: attendanceLoading,
+    reload: reloadAttendance,
+  } = useAsync((signal) => listAttendance(id, signal), { deps: [id] })
+
+  const classAssessments = useAsync((signal) => assessmentsApi.list({}, signal), { deps: [id] })
+  const classMaterials = useAsync((signal) => materialsApi.list({}, signal), { deps: [id] })
+  const classGrades = useAsync((signal) => correctionsApi.list({ class_id: id }, signal), { deps: [id] })
+  const classReport = useAsync((signal) => getSummary({ classId: id }, signal), { deps: [id] })
+
+  const linkedAssessments = (classAssessments.data?.items ?? []).filter((item) =>
+    (item.class_ids ?? []).includes(id),
+  )
+  const linkedMaterials = (classMaterials.data?.items ?? []).filter((item) =>
+    (item.class_ids ?? []).includes(id),
+  )
+  const graded = classGrades.data?.items ?? []
 
   const [feedback, setFeedback] = useState(null)
   const [adding, setAdding] = useState(false)
+  const [editing, setEditing] = useState(false)
   const [busy, setBusy] = useState(false)
   const [form, setForm] = useState({ name: '', email: '' })
+  const [classForm, setClassForm] = useState({ name: '', grade: '', subject: '' })
+  const [attendanceDate, setAttendanceDate] = useState(new Date().toISOString().slice(0, 10))
+  const [marks, setMarks] = useState({})
+
+  useEffect(() => {
+    if (!klass) return
+    const saved = attendance?.items?.find((item) => item.date === attendanceDate)
+    setMarks(Object.fromEntries((klass.students ?? []).map((student) => [
+      student.id,
+      saved?.marks?.find((mark) => mark.student_id === student.id)?.present ?? true,
+    ])))
+  }, [klass, attendance, attendanceDate])
 
   const setTab = (next) => {
     const p = new URLSearchParams(params)
@@ -64,6 +108,40 @@ export default function ClassDetailPage() {
       setFeedback({ tone: 'success', text: 'Aluno removido.' })
     } catch (err) {
       setFeedback({ tone: 'error', text: err.userMessage || err.message })
+    }
+  }
+
+  const submitClass = async (e) => {
+    e.preventDefault()
+    setBusy(true)
+    try {
+      const updated = await updateClass(id, classForm)
+      setData(updated)
+      setEditing(false)
+      setFeedback({ tone: 'success', text: 'Turma atualizada.' })
+    } catch (err) {
+      setFeedback({ tone: 'error', text: err.userMessage || err.message })
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  const saveAttendance = async () => {
+    setBusy(true)
+    try {
+      await upsertAttendance(id, {
+        date: attendanceDate,
+        marks: (klass.students ?? []).map((student) => ({
+          student_id: student.id,
+          present: marks[student.id] ?? true,
+        })),
+      })
+      await reloadAttendance()
+      setFeedback({ tone: 'success', text: 'Frequência salva.' })
+    } catch (err) {
+      setFeedback({ tone: 'error', text: err.userMessage || err.message })
+    } finally {
+      setBusy(false)
     }
   }
 
@@ -117,6 +195,16 @@ export default function ClassDetailPage() {
               {[klass.subject, klass.grade].filter(Boolean).join(' • ') || '—'}
             </p>
           </div>
+          <button
+            type="button"
+            className="btn btn--ghost"
+            onClick={() => {
+              setClassForm({ name: klass.name, grade: klass.grade ?? '', subject: klass.subject ?? '' })
+              setEditing(true)
+            }}
+          >
+            <IconPencil /> Editar turma
+          </button>
         </header>
 
         <nav className="class-tabs" aria-label="Seções da turma">
@@ -143,6 +231,31 @@ export default function ClassDetailPage() {
         )}
 
         <section className="card class-panel">
+          {tab === 'overview' && (
+            <>
+              <header className="class-panel__head">
+                <h2 className="class-panel__title">Visão Geral</h2>
+              </header>
+              <div className="class-overview">
+                <div className="class-overview__stat">
+                  <strong>{students.length}</strong>
+                  <span>{students.length === 1 ? 'aluno cadastrado' : 'alunos cadastrados'}</span>
+                </div>
+                <div className="module-actions">
+                  <button type="button" className="btn btn--ghost" onClick={() => setTab('students')}>
+                    Ver alunos
+                  </button>
+                  <Link className="btn btn--ghost" to="/avaliacoes">
+                    Ver avaliações
+                  </Link>
+                  <Link className="btn btn--ghost" to="/planos">
+                    Ver planos
+                  </Link>
+                </div>
+              </div>
+            </>
+          )}
+
           {tab === 'students' && (
             <>
               <header className="class-panel__head">
@@ -196,19 +309,207 @@ export default function ClassDetailPage() {
             </>
           )}
 
-          {tab !== 'students' && (
-            <div className="class-empty">
-              <h3 className="class-empty__title">{TABS.find((t) => t.id === tab)?.label}</h3>
-              <p className="class-empty__text">
-                Esta seção chega em breve. Por enquanto, foque em cadastrar os alunos.
-              </p>
-              <button type="button" className="btn btn--ghost" onClick={() => setTab('students')}>
-                Ir para Alunos
-              </button>
-            </div>
+          {tab === 'attendance' && (
+            <>
+              <header className="class-panel__head">
+                <h2 className="class-panel__title">Frequência</h2>
+                <div className="module-actions">
+                  <input
+                    type="date"
+                    className="module-input"
+                    value={attendanceDate}
+                    onChange={(e) => setAttendanceDate(e.target.value)}
+                  />
+                  <button
+                    type="button"
+                    className="btn btn--primary"
+                    disabled={busy || students.length === 0}
+                    onClick={saveAttendance}
+                  >
+                    {busy ? <Spinner /> : null} Salvar chamada
+                  </button>
+                </div>
+              </header>
+              {students.length === 0 ? (
+                <div className="class-empty">
+                  <p className="class-empty__text">Adicione alunos antes de registrar frequência.</p>
+                </div>
+              ) : (
+                <ul className="attendance-list">
+                  {students.map((student) => (
+                    <li key={student.id} className="attendance-list__row">
+                      <span>{student.name}</span>
+                      <label className="module-check">
+                        <input
+                          type="checkbox"
+                          checked={marks[student.id] ?? true}
+                          onChange={(e) => setMarks((value) => ({ ...value, [student.id]: e.target.checked }))}
+                        />
+                        Presente
+                      </label>
+                    </li>
+                  ))}
+                </ul>
+              )}
+              <h3 className="class-panel__subtitle">Histórico</h3>
+              {attendanceLoading && <PanelLoading rows={2} />}
+              {!attendanceLoading && attendanceError && <PanelError error={attendanceError} onRetry={reloadAttendance} />}
+              {!attendanceLoading && !attendanceError && (
+                <ul className="attendance-history">
+                  {(attendance?.items ?? []).map((session) => {
+                    const present = session.marks.filter((mark) => mark.present).length
+                    return <li key={session.id}><strong>{new Date(`${session.date}T12:00:00`).toLocaleDateString('pt-BR')}</strong><span>{present} de {session.marks.length} presentes</span></li>
+                  })}
+                  {(attendance?.items ?? []).length === 0 && <li>Nenhuma chamada registrada.</li>}
+                </ul>
+              )}
+            </>
+          )}
+
+          {!['overview', 'students', 'attendance'].includes(tab) && tab === 'activities' && (
+            <>
+              <header className="class-panel__head">
+                <h2 className="class-panel__title">Atividades</h2>
+                <Link className="btn btn--primary" to="/avaliacoes">
+                  <IconPlus /> Nova avaliação
+                </Link>
+              </header>
+              {classAssessments.loading && <PanelLoading rows={3} />}
+              {classAssessments.error && <PanelError error={classAssessments.error} onRetry={classAssessments.reload} />}
+              {!classAssessments.loading && !classAssessments.error && linkedAssessments.length === 0 && (
+                <PanelEmpty message="Nenhuma avaliação vinculada a esta turma." actionLabel="Criar avaliação" onAction={() => navigate('/avaliacoes')} />
+              )}
+              {!classAssessments.loading && linkedAssessments.length > 0 && (
+                <ul className="module-list">
+                  {linkedAssessments.map((item) => (
+                    <li key={item.id} className="module-list__row">
+                      <Link to={`/avaliacoes/${item.id}`} className="module-list__main">
+                        <span>
+                          <strong>{item.title}</strong>
+                          <span className="module-list__meta">{item.status}{item.subject ? ` • ${item.subject}` : ''}</span>
+                        </span>
+                      </Link>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </>
+          )}
+
+          {tab === 'resources' && (
+            <>
+              <header className="class-panel__head">
+                <h2 className="class-panel__title">Recursos</h2>
+                <Link className="btn btn--primary" to="/materiais">
+                  <IconPlus /> Novo material
+                </Link>
+              </header>
+              {classMaterials.loading && <PanelLoading rows={3} />}
+              {classMaterials.error && <PanelError error={classMaterials.error} onRetry={classMaterials.reload} />}
+              {!classMaterials.loading && !classMaterials.error && linkedMaterials.length === 0 && (
+                <PanelEmpty message="Nenhum material vinculado a esta turma." actionLabel="Criar material" onAction={() => navigate('/materiais')} />
+              )}
+              {!classMaterials.loading && linkedMaterials.length > 0 && (
+                <ul className="module-list">
+                  {linkedMaterials.map((item) => (
+                    <li key={item.id} className="module-list__row">
+                      <Link to={`/materiais/${item.id}`} className="module-list__main">
+                        <span>
+                          <strong>{item.title}</strong>
+                          <span className="module-list__meta">{item.type}{item.subject ? ` • ${item.subject}` : ''}</span>
+                        </span>
+                      </Link>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </>
+          )}
+
+          {tab === 'grades' && (
+            <>
+              <header className="class-panel__head">
+                <h2 className="class-panel__title">Notas</h2>
+                <Link className="btn btn--ghost" to="/correcoes">Ir para Correções</Link>
+              </header>
+              {classGrades.loading && <PanelLoading rows={3} />}
+              {classGrades.error && <PanelError error={classGrades.error} onRetry={classGrades.reload} />}
+              {!classGrades.loading && !classGrades.error && graded.length === 0 && (
+                <PanelEmpty message="Ainda não há notas lançadas para esta turma." />
+              )}
+              {!classGrades.loading && graded.length > 0 && (
+                <ul className="module-list">
+                  {graded.map((item) => (
+                    <li key={item.id} className="module-list__row">
+                      <span>
+                        <strong>{item.student_name}</strong>
+                        <span className="module-list__meta">
+                          {item.status === 'graded' && item.score != null
+                            ? `Nota ${Number(item.score).toFixed(1)}`
+                            : 'Pendente'}
+                        </span>
+                      </span>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </>
+          )}
+
+          {tab === 'ai' && (
+            <>
+              <header className="class-panel__head">
+                <h2 className="class-panel__title">Uso de IA</h2>
+                <Link className="btn btn--ghost" to="/relatorios">Ver relatórios</Link>
+              </header>
+              {classReport.loading && <PanelLoading rows={2} />}
+              {classReport.error && <PanelError error={classReport.error} onRetry={classReport.reload} />}
+              {!classReport.loading && !classReport.error && (
+                <div className="class-overview">
+                  <div className="class-overview__stat">
+                    <strong>{(classReport.data?.avg_score ?? 0) ? classReport.data.avg_score.toFixed(1) : '—'}</strong>
+                    <span>média atual da turma</span>
+                  </div>
+                  <p className="class-empty__text">
+                    Gerações de plano, avaliação e materiais aparecem nos módulos correspondentes.
+                    Use a IA Didax para pedir ideias específicas desta turma.
+                  </p>
+                  <Link className="btn btn--primary" to="/ia-didax">Abrir IA Didax</Link>
+                </div>
+              )}
+            </>
           )}
         </section>
       </div>
+
+      {editing && (
+        <Modal
+          title="Editar turma"
+          onClose={() => !busy && setEditing(false)}
+          footer={
+            <>
+              <button type="button" className="btn btn--ghost" disabled={busy} onClick={() => setEditing(false)}>
+                Cancelar
+              </button>
+              <button type="submit" form="edit-class-form" className="btn btn--primary" disabled={busy || !classForm.name.trim()}>
+                {busy ? <Spinner /> : null} Salvar
+              </button>
+            </>
+          }
+        >
+          <form id="edit-class-form" className="classes-form" onSubmit={submitClass}>
+            <Field label="Nome da turma" htmlFor="edit-class-name">
+              <input id="edit-class-name" className="input" value={classForm.name} onChange={(e) => setClassForm((value) => ({ ...value, name: e.target.value }))} required />
+            </Field>
+            <Field label="Série" htmlFor="edit-class-grade">
+              <input id="edit-class-grade" className="input" value={classForm.grade} onChange={(e) => setClassForm((value) => ({ ...value, grade: e.target.value }))} />
+            </Field>
+            <Field label="Disciplina" htmlFor="edit-class-subject">
+              <input id="edit-class-subject" className="input" value={classForm.subject} onChange={(e) => setClassForm((value) => ({ ...value, subject: e.target.value }))} />
+            </Field>
+          </form>
+        </Modal>
+      )}
 
       {adding && (
         <Modal

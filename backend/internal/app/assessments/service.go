@@ -1,0 +1,176 @@
+// Package assessments orquestra avaliações.
+package assessments
+
+import (
+	"context"
+	"strings"
+
+	"github.com/tonnarruda/didax/backend/internal/domain/assessment"
+	"github.com/tonnarruda/didax/backend/internal/domain/lessonplan"
+	"github.com/tonnarruda/didax/backend/internal/pkg/sys"
+	"github.com/tonnarruda/didax/backend/internal/ports"
+)
+
+// Service gerencia avaliações do professor.
+type Service struct {
+	repo  ports.AssessmentRepository
+	ai    ports.QuestionAI
+	clock sys.Clock
+	ids   sys.IDGen
+}
+
+// CreateInput contém os dados para criar uma avaliação.
+type CreateInput = assessment.Input
+
+// UpdateInput contém os campos alteráveis de uma avaliação.
+type UpdateInput = assessment.Patch
+
+// ListFilter contém os filtros da listagem.
+type ListFilter = ports.AssessmentFilter
+
+// HandoffSeed contém os dados recebidos de um plano.
+type HandoffSeed = assessment.HandoffSeed
+
+// GenerateInput contém o briefing para gerar uma avaliação.
+type GenerateInput struct {
+	Theme      string
+	Subject    string
+	Grade      string
+	Count      int
+	SkillCodes []string
+	ClassIDs   []string
+	Rubric     string
+}
+
+// New monta o serviço de avaliações.
+func New(repo ports.AssessmentRepository, ai ports.QuestionAI, clock sys.Clock, ids sys.IDGen) *Service {
+	return &Service{repo: repo, ai: ai, clock: clock, ids: ids}
+}
+
+// Create cria uma avaliação manual.
+func (s *Service) Create(ctx context.Context, actor lessonplan.Actor, in CreateInput) (*assessment.Assessment, error) {
+	if err := actor.Validate(); err != nil {
+		return nil, err
+	}
+	value, err := assessment.New(s.ids.NewID("asm"), actor.TenantID, actor.UserID, in, assessment.OriginManual, s.clock.Now())
+	if err != nil {
+		return nil, err
+	}
+	if err := s.repo.InsertAssessment(ctx, value); err != nil {
+		return nil, err
+	}
+	return value, nil
+}
+
+// Get busca uma avaliação do ator.
+func (s *Service) Get(ctx context.Context, actor lessonplan.Actor, id string) (*assessment.Assessment, error) {
+	if err := actor.Validate(); err != nil {
+		return nil, err
+	}
+	value, err := s.repo.FindAssessmentByID(ctx, actor.TenantID, id)
+	if err != nil {
+		return nil, err
+	}
+	if value.OwnerID != actor.UserID {
+		return nil, lessonplan.NotFound("avaliação não encontrada")
+	}
+	return value, nil
+}
+
+// List lista as avaliações do ator.
+func (s *Service) List(ctx context.Context, actor lessonplan.Actor, filter ListFilter) ([]*assessment.Assessment, error) {
+	if err := actor.Validate(); err != nil {
+		return nil, err
+	}
+	return s.repo.ListAssessments(ctx, actor.TenantID, actor.UserID, filter)
+}
+
+// Update altera uma avaliação do ator.
+func (s *Service) Update(ctx context.Context, actor lessonplan.Actor, id string, in UpdateInput) (*assessment.Assessment, error) {
+	value, err := s.Get(ctx, actor, id)
+	if err != nil {
+		return nil, err
+	}
+	if err := value.Update(in, s.clock.Now()); err != nil {
+		return nil, err
+	}
+	if err := s.repo.UpdateAssessment(ctx, value); err != nil {
+		return nil, err
+	}
+	return value, nil
+}
+
+// Delete remove uma avaliação do ator.
+func (s *Service) Delete(ctx context.Context, actor lessonplan.Actor, id string) error {
+	if _, err := s.Get(ctx, actor, id); err != nil {
+		return err
+	}
+	return s.repo.DeleteAssessment(ctx, actor.TenantID, id)
+}
+
+// Publish publica uma avaliação em rascunho.
+func (s *Service) Publish(ctx context.Context, actor lessonplan.Actor, id string) (*assessment.Assessment, error) {
+	value, err := s.Get(ctx, actor, id)
+	if err != nil {
+		return nil, err
+	}
+	if err := value.Publish(s.clock.Now()); err != nil {
+		return nil, err
+	}
+	if err := s.repo.UpdateAssessment(ctx, value); err != nil {
+		return nil, err
+	}
+	return value, nil
+}
+
+// Generate cria uma avaliação com questões geradas.
+func (s *Service) Generate(ctx context.Context, actor lessonplan.Actor, in GenerateInput) (*assessment.Assessment, error) {
+	if err := actor.Validate(); err != nil {
+		return nil, err
+	}
+	if strings.TrimSpace(in.Theme) == "" || strings.TrimSpace(in.Subject) == "" ||
+		strings.TrimSpace(in.Grade) == "" || in.Count < 1 || in.Count > 50 {
+		return nil, lessonplan.Invalid("briefing de geração inválido")
+	}
+	if s.ai == nil {
+		return nil, lessonplan.AIUnavailable(nil)
+	}
+	generated, err := s.ai.GenerateQuestions(ctx, ports.QuestionGeneration{
+		Theme: in.Theme, Subject: in.Subject, Grade: in.Grade, Count: in.Count, SkillCodes: in.SkillCodes,
+	})
+	if err != nil {
+		return nil, lessonplan.AIUnavailable(err)
+	}
+	items := make([]assessment.AssessmentItem, 0, len(generated))
+	for _, item := range generated {
+		items = append(items, assessment.AssessmentItem{
+			Prompt: item.Prompt, Type: item.Type, Choices: item.Choices, Answer: item.Answer, Points: 1,
+		})
+	}
+	value, err := assessment.New(s.ids.NewID("asm"), actor.TenantID, actor.UserID, assessment.Input{
+		Title: in.Theme, Subject: in.Subject, Grade: in.Grade, ClassIDs: in.ClassIDs,
+		Rubric: in.Rubric, Items: items,
+	}, assessment.OriginAI, s.clock.Now())
+	if err != nil {
+		return nil, lessonplan.AIInvalidOutput("avaliação inválida", err)
+	}
+	if err := s.repo.InsertAssessment(ctx, value); err != nil {
+		return nil, err
+	}
+	return value, nil
+}
+
+// CreateFromHandoff cria uma avaliação a partir de uma semente de plano.
+func (s *Service) CreateFromHandoff(ctx context.Context, actor lessonplan.Actor, seed HandoffSeed) (*assessment.Assessment, error) {
+	if err := actor.Validate(); err != nil {
+		return nil, err
+	}
+	value, err := assessment.NewFromHandoff(s.ids.NewID("asm"), actor.TenantID, actor.UserID, seed, s.clock.Now())
+	if err != nil {
+		return nil, err
+	}
+	if err := s.repo.InsertAssessment(ctx, value); err != nil {
+		return nil, err
+	}
+	return value, nil
+}

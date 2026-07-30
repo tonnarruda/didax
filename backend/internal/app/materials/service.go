@@ -1,0 +1,166 @@
+// Package materials orquestra materiais didáticos.
+package materials
+
+import (
+	"context"
+	"fmt"
+	"html"
+	"strings"
+
+	"github.com/tonnarruda/didax/backend/internal/domain/lessonplan"
+	"github.com/tonnarruda/didax/backend/internal/domain/material"
+	"github.com/tonnarruda/didax/backend/internal/pkg/sys"
+	"github.com/tonnarruda/didax/backend/internal/ports"
+)
+
+// Service gerencia materiais do professor.
+type Service struct {
+	repo  ports.MaterialRepository
+	ai    ports.MaterialAI
+	clock sys.Clock
+	ids   sys.IDGen
+}
+type ListFilter = ports.MaterialFilter
+
+// GenerateInput contém o briefing para geração.
+type GenerateInput struct {
+	Title             string
+	Type              material.Type
+	Subject, Grade    string
+	ClassIDs, Outline []string
+}
+
+// HandoffSeed contém os dados recebidos de um plano.
+type HandoffSeed struct {
+	SourcePlanID, Title, Subject, Grade string
+	ClassIDs, Outline                   []string
+	Body                                string
+	Type                                material.Type
+}
+
+// Export contém o arquivo HTML exportado.
+type Export struct {
+	Filename, ContentType string
+	Body                  []byte
+}
+
+// New monta o serviço de materiais.
+func New(repo ports.MaterialRepository, ai ports.MaterialAI, clock sys.Clock, ids sys.IDGen) *Service {
+	return &Service{repo: repo, ai: ai, clock: clock, ids: ids}
+}
+
+// Create cria um material manual.
+func (s *Service) Create(ctx context.Context, actor lessonplan.Actor, in material.Input) (*material.Material, error) {
+	return s.create(ctx, actor, in, material.OriginManual)
+}
+
+func (s *Service) create(ctx context.Context, actor lessonplan.Actor, in material.Input, origin material.Origin) (*material.Material, error) {
+	if err := actor.Validate(); err != nil {
+		return nil, err
+	}
+	value, err := material.New(s.ids.NewID("mat"), actor.TenantID, actor.UserID, in, origin, s.clock.Now())
+	if err != nil {
+		return nil, err
+	}
+	if err := s.repo.InsertMaterial(ctx, value); err != nil {
+		return nil, err
+	}
+	return value, nil
+}
+
+// Get busca um material do ator.
+func (s *Service) Get(ctx context.Context, actor lessonplan.Actor, id string) (*material.Material, error) {
+	if err := actor.Validate(); err != nil {
+		return nil, err
+	}
+	value, err := s.repo.FindMaterialByID(ctx, actor.TenantID, id)
+	if err != nil {
+		return nil, err
+	}
+	if value.OwnerID != actor.UserID {
+		return nil, lessonplan.NotFound("material não encontrado")
+	}
+	return value, nil
+}
+
+// List lista materiais do ator.
+func (s *Service) List(ctx context.Context, actor lessonplan.Actor, filter ListFilter) ([]*material.Material, error) {
+	if err := actor.Validate(); err != nil {
+		return nil, err
+	}
+	return s.repo.ListMaterials(ctx, actor.TenantID, actor.UserID, filter)
+}
+
+// Update altera um material.
+func (s *Service) Update(ctx context.Context, actor lessonplan.Actor, id string, patch material.Patch) (*material.Material, error) {
+	value, err := s.Get(ctx, actor, id)
+	if err != nil {
+		return nil, err
+	}
+	if err := value.Update(patch, s.clock.Now()); err != nil {
+		return nil, err
+	}
+	if err := s.repo.UpdateMaterial(ctx, value); err != nil {
+		return nil, err
+	}
+	return value, nil
+}
+
+// Delete remove um material.
+func (s *Service) Delete(ctx context.Context, actor lessonplan.Actor, id string) error {
+	if _, err := s.Get(ctx, actor, id); err != nil {
+		return err
+	}
+	return s.repo.DeleteMaterial(ctx, actor.TenantID, id)
+}
+
+// Publish publica um material.
+func (s *Service) Publish(ctx context.Context, actor lessonplan.Actor, id string) (*material.Material, error) {
+	value, err := s.Get(ctx, actor, id)
+	if err != nil {
+		return nil, err
+	}
+	if err := value.Publish(s.clock.Now()); err != nil {
+		return nil, err
+	}
+	if err := s.repo.UpdateMaterial(ctx, value); err != nil {
+		return nil, err
+	}
+	return value, nil
+}
+
+// Generate gera e persiste um material.
+func (s *Service) Generate(ctx context.Context, actor lessonplan.Actor, in GenerateInput) (*material.Material, error) {
+	if s.ai == nil {
+		return nil, lessonplan.AIUnavailable(nil)
+	}
+	generated, err := s.ai.GenerateMaterials(ctx, ports.MaterialGeneration{Title: in.Title, Type: string(in.Type), Subject: in.Subject, Grade: in.Grade, Outline: in.Outline})
+	if err != nil {
+		return nil, lessonplan.AIUnavailable(err)
+	}
+	generated.ClassIDs = in.ClassIDs
+	return s.create(ctx, actor, generated, material.OriginAI)
+}
+
+// CreateFromHandoff cria um material a partir de um plano.
+func (s *Service) CreateFromHandoff(ctx context.Context, actor lessonplan.Actor, seed HandoffSeed) (*material.Material, error) {
+	kind := seed.Type
+	if kind == "" {
+		kind = material.TypeSlides
+	}
+	return s.create(ctx, actor, material.Input{Title: seed.Title, Type: kind, Subject: seed.Subject, Grade: seed.Grade, ClassIDs: seed.ClassIDs, SourcePlanID: seed.SourcePlanID, Outline: seed.Outline, Body: seed.Body}, material.OriginAI)
+}
+
+// ExportHTML exporta o material como HTML.
+func (s *Service) ExportHTML(ctx context.Context, actor lessonplan.Actor, id string) (*Export, error) {
+	value, err := s.Get(ctx, actor, id)
+	if err != nil {
+		return nil, err
+	}
+	var outline strings.Builder
+	for _, item := range value.Outline {
+		outline.WriteString("<li>" + html.EscapeString(item) + "</li>")
+	}
+	body := fmt.Sprintf("<!doctype html><html><head><meta charset=\"utf-8\"><title>%s</title></head><body><h1>%s</h1><ul>%s</ul><div>%s</div></body></html>", html.EscapeString(value.Title), html.EscapeString(value.Title), outline.String(), html.EscapeString(value.Body))
+	return &Export{Filename: value.ID + ".html", ContentType: "text/html; charset=utf-8", Body: []byte(body)}, nil
+}

@@ -4,6 +4,7 @@ import (
 	"context"
 	"log/slog"
 
+	"github.com/tonnarruda/didax/backend/internal/domain/attendance"
 	"github.com/tonnarruda/didax/backend/internal/domain/classroom"
 	"github.com/tonnarruda/didax/backend/internal/domain/lessonplan"
 	"github.com/tonnarruda/didax/backend/internal/pkg/sys"
@@ -12,10 +13,11 @@ import (
 
 // Service orquestra o cadastro de turmas.
 type Service struct {
-	repo  ports.ClassRepository
-	clock sys.Clock
-	ids   sys.IDGen
-	log   *slog.Logger
+	repo       ports.ClassRepository
+	attendance ports.AttendanceRepository
+	clock      sys.Clock
+	ids        sys.IDGen
+	log        *slog.Logger
 }
 
 // New monta o serviço.
@@ -23,7 +25,8 @@ func New(repo ports.ClassRepository, clock sys.Clock, ids sys.IDGen, log *slog.L
 	if log == nil {
 		log = slog.Default()
 	}
-	return &Service{repo: repo, clock: clock, ids: ids, log: log}
+	attendanceRepo, _ := repo.(ports.AttendanceRepository)
+	return &Service{repo: repo, attendance: attendanceRepo, clock: clock, ids: ids, log: log}
 }
 
 // CreateInput é o payload de criação.
@@ -147,6 +150,55 @@ func (s *Service) RemoveStudent(ctx context.Context, actor lessonplan.Actor, cla
 		return nil, err
 	}
 	return c, nil
+}
+
+// AttendanceInput contém a frequência de uma turma em uma data.
+type AttendanceInput struct {
+	Date  string
+	Marks []attendance.Mark
+}
+
+// UpsertAttendance cria ou substitui a frequência da turma na data.
+func (s *Service) UpsertAttendance(ctx context.Context, actor lessonplan.Actor, classID string, in AttendanceInput) (*attendance.AttendanceSession, error) {
+	if _, err := s.load(ctx, actor, classID); err != nil {
+		return nil, err
+	}
+	if s.attendance == nil {
+		return nil, lessonplan.Internal("repositório de frequência indisponível", nil)
+	}
+	session, err := attendance.New(
+		s.ids.NewID("att"), actor.TenantID, classID, actor.UserID,
+		in.Date, in.Marks, s.clock.Now(),
+	)
+	if err != nil {
+		return nil, err
+	}
+	existing, err := s.attendance.ListAttendance(ctx, actor.TenantID, classID)
+	if err != nil {
+		return nil, err
+	}
+	for _, current := range existing {
+		if current.Date == session.Date {
+			session.ID = current.ID
+			session.CreatedAt = current.CreatedAt
+			break
+		}
+	}
+	if err := s.attendance.UpsertAttendance(ctx, session); err != nil {
+		return nil, err
+	}
+	return session, nil
+}
+
+// ListAttendance lista as frequências de uma turma.
+func (s *Service) ListAttendance(ctx context.Context, actor lessonplan.Actor, classID string) ([]*attendance.AttendanceSession, error) {
+	if _, err := s.load(ctx, actor, classID); err != nil {
+		return nil, err
+	}
+	if s.attendance == nil {
+		return nil, lessonplan.Internal("repositório de frequência indisponível", nil)
+	}
+	return s.attendance.ListAttendance(ctx, actor.TenantID, classID)
 }
 
 func (s *Service) load(ctx context.Context, actor lessonplan.Actor, id string) (*classroom.Class, error) {

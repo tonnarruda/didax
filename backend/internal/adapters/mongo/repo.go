@@ -24,17 +24,31 @@ const (
 
 // Repo é o repositório MongoDB.
 type Repo struct {
-	plans    *mongo.Collection
-	versions *mongo.Collection
-	classes  *mongo.Collection
+	plans       *mongo.Collection
+	versions    *mongo.Collection
+	classes     *mongo.Collection
+	settings    *mongo.Collection
+	events      *mongo.Collection
+	attendance  *mongo.Collection
+	questions   *mongo.Collection
+	assessments *mongo.Collection
+	materials   *mongo.Collection
+	submissions *mongo.Collection
 }
 
 // NewRepo monta o repositório a partir de um banco já conectado.
 func NewRepo(db *mongo.Database) *Repo {
 	return &Repo{
-		plans:    db.Collection(CollPlans),
-		versions: db.Collection(CollVersions),
-		classes:  db.Collection(CollClasses),
+		plans:       db.Collection(CollPlans),
+		versions:    db.Collection(CollVersions),
+		classes:     db.Collection(CollClasses),
+		settings:    db.Collection(CollSettings),
+		events:      db.Collection(CollCalendarEvents),
+		attendance:  db.Collection(CollAttendanceSessions),
+		questions:   db.Collection(CollQuestions),
+		assessments: db.Collection(CollAssessments),
+		materials:   db.Collection(CollMaterials),
+		submissions: db.Collection(CollSubmissions),
 	}
 }
 
@@ -118,6 +132,41 @@ func (r *Repo) EnsureIndexes(ctx context.Context) error {
 	}
 	if _, err := r.classes.Indexes().CreateMany(ctx, classIdx); err != nil {
 		return fmt.Errorf("mongo: índices de %s: %w", CollClasses, err)
+	}
+	if _, err := r.settings.Indexes().CreateOne(ctx, mongo.IndexModel{
+		Keys:    bson.D{{Key: "tenant_id", Value: 1}, {Key: "user_id", Value: 1}},
+		Options: options.Index().SetUnique(true),
+	}); err != nil {
+		return fmt.Errorf("mongo: índices de %s: %w", CollSettings, err)
+	}
+	if _, err := r.events.Indexes().CreateOne(ctx, mongo.IndexModel{
+		Keys: bson.D{{Key: "tenant_id", Value: 1}, {Key: "owner_id", Value: 1}, {Key: "starts_at", Value: 1}},
+	}); err != nil {
+		return fmt.Errorf("mongo: índices de %s: %w", CollCalendarEvents, err)
+	}
+	if _, err := r.attendance.Indexes().CreateOne(ctx, mongo.IndexModel{
+		Keys:    bson.D{{Key: "tenant_id", Value: 1}, {Key: "class_id", Value: 1}, {Key: "date", Value: -1}},
+		Options: options.Index().SetUnique(true),
+	}); err != nil {
+		return fmt.Errorf("mongo: índices de %s: %w", CollAttendanceSessions, err)
+	}
+	if _, err := r.questions.Indexes().CreateMany(ctx, []mongo.IndexModel{
+		{Keys: bson.D{{Key: "tenant_id", Value: 1}, {Key: "owner_id", Value: 1}, {Key: "updated_at", Value: -1}}},
+		{Keys: bson.D{{Key: "tenant_id", Value: 1}, {Key: "subject", Value: 1}, {Key: "grade", Value: 1}}},
+	}); err != nil {
+		return fmt.Errorf("mongo: índices de %s: %w", CollQuestions, err)
+	}
+	if _, err := r.assessments.Indexes().CreateMany(ctx, []mongo.IndexModel{
+		{Keys: bson.D{{Key: "tenant_id", Value: 1}, {Key: "owner_id", Value: 1}, {Key: "status", Value: 1}, {Key: "updated_at", Value: -1}}},
+		{Keys: bson.D{{Key: "tenant_id", Value: 1}, {Key: "subject", Value: 1}, {Key: "grade", Value: 1}}},
+	}); err != nil {
+		return fmt.Errorf("mongo: índices de %s: %w", CollAssessments, err)
+	}
+	if _, err := r.materials.Indexes().CreateOne(ctx, mongo.IndexModel{Keys: bson.D{{Key: "tenant_id", Value: 1}, {Key: "owner_id", Value: 1}, {Key: "status", Value: 1}, {Key: "updated_at", Value: -1}}}); err != nil {
+		return fmt.Errorf("mongo: índices de %s: %w", CollMaterials, err)
+	}
+	if _, err := r.submissions.Indexes().CreateOne(ctx, mongo.IndexModel{Keys: bson.D{{Key: "tenant_id", Value: 1}, {Key: "owner_id", Value: 1}, {Key: "assessment_id", Value: 1}, {Key: "status", Value: 1}}}); err != nil {
+		return fmt.Errorf("mongo: índices de %s: %w", CollSubmissions, err)
 	}
 	return nil
 }

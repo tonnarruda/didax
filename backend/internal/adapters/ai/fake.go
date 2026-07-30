@@ -11,6 +11,9 @@ import (
 	"time"
 
 	"github.com/tonnarruda/didax/backend/internal/domain/lessonplan"
+	"github.com/tonnarruda/didax/backend/internal/domain/material"
+	"github.com/tonnarruda/didax/backend/internal/domain/question"
+	"github.com/tonnarruda/didax/backend/internal/ports"
 )
 
 // Fake é um gerador determinístico, usado em teste e em desenvolvimento local.
@@ -166,6 +169,47 @@ func (f *Fake) Transform(ctx context.Context, in lessonplan.TransformInput) (les
 		Content: out,
 		Summary: fmt.Sprintf("Ação %q aplicada a %s.", in.Action, in.Section.Label()),
 	}, nil
+}
+
+// GenerateQuestions produz questões determinísticas a partir do briefing.
+func (f *Fake) GenerateQuestions(ctx context.Context, in ports.QuestionGeneration) ([]question.Input, error) {
+	if err := f.wait(ctx); err != nil {
+		return nil, err
+	}
+	out := make([]question.Input, 0, in.Count)
+	for i := 1; i <= in.Count; i++ {
+		out = append(out, question.Input{
+			Prompt: fmt.Sprintf("Questão %d sobre %s.", i, in.Theme),
+			Type:   question.TypeOpen, Difficulty: question.DifficultyMedium,
+			Subject: in.Subject, Grade: in.Grade,
+			SkillCodes: append([]string(nil), in.SkillCodes...), Tags: []string{in.Theme},
+		})
+	}
+	return out, nil
+}
+
+// GenerateMaterials produz um material determinístico a partir do briefing.
+func (f *Fake) GenerateMaterials(ctx context.Context, in ports.MaterialGeneration) (material.Input, error) {
+	if err := f.wait(ctx); err != nil {
+		return material.Input{}, err
+	}
+	kind := material.Type(in.Type)
+	if kind == "" {
+		kind = material.TypeOther
+	}
+	return material.Input{
+		Title: in.Title, Type: kind, Subject: in.Subject, Grade: in.Grade,
+		Outline: append([]string(nil), in.Outline...),
+		Body:    fmt.Sprintf("Material gerado sobre %s.", in.Title),
+	}, nil
+}
+
+// SuggestFeedback produz uma sugestão determinística de feedback.
+func (f *Fake) SuggestFeedback(ctx context.Context, in ports.FeedbackInput) (string, error) {
+	if err := f.wait(ctx); err != nil {
+		return "", err
+	}
+	return fmt.Sprintf("%s, você demonstrou compreensão. Revise as respostas e detalhe seu raciocínio.", in.StudentName), nil
 }
 
 // wait respeita Delay e o cancelamento do contexto — assim um contexto com

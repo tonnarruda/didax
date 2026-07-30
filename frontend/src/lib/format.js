@@ -1,3 +1,5 @@
+import { listClasses } from '../api/classes.js'
+
 /** Formatação compartilhada pelas telas. */
 
 const MINUTE = 60_000
@@ -90,7 +92,7 @@ export const originLabel = {
  * "9º A" em vez de "cls_9a"; um ID desconhecido cai no próprio ID, que é
  * informação verdadeira em vez de um rótulo inventado.
  */
-const CLASS_NAMES = {
+const CLASS_NAMES = new Map(Object.entries({
   cls_9a: '9º A',
   cls_9b: '9º B',
   cls_8a: '8º A',
@@ -99,10 +101,10 @@ const CLASS_NAMES = {
   cls_7b: '7º B',
   cls_6a: '6º A',
   cls_6b: '6º B',
-}
+}))
 
 export function classLabel(id) {
-  return CLASS_NAMES[id] ?? id
+  return CLASS_NAMES.get(id) ?? id
 }
 
 export function classListLabel(ids = []) {
@@ -110,10 +112,20 @@ export function classListLabel(ids = []) {
   return ids.map(classLabel).join(', ')
 }
 
-export const KNOWN_CLASSES = Object.entries(CLASS_NAMES).map(([id, name]) => ({
+export const KNOWN_CLASSES = [...CLASS_NAMES.entries()].map(([id, name]) => ({
   id,
   name,
 }))
+
+export function setClassNames(items = []) {
+  items.forEach(({ id, name }) => CLASS_NAMES.set(id, name))
+}
+
+export async function loadClassesCache(signal) {
+  const result = await listClasses(signal)
+  setClassNames(result?.items)
+  return result?.items ?? []
+}
 
 /**
  * Progresso de preenchimento do plano, em porcentagem.

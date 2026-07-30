@@ -114,3 +114,55 @@
   font-weight: var(--w-semibold);
   line-height: 1;
 }
+
+.bell-wrap {
+  position: relative;
+}
+
+.notif-panel {
+  position: absolute;
+  top: calc(100% + 10px);
+  right: 0;
+  z-index: 40;
+  width: min(320px, 80vw);
+  max-height: 360px;
+  overflow: auto;
+  padding: 8px;
+  border: 1px solid var(--border-soft);
+  border-radius: var(--r-lg);
+  background: var(--surface);
+  box-shadow: 0 12px 32px rgba(20, 16, 48, 0.12);
+}
+
+.notif-panel__empty {
+  margin: 0;
+  padding: 16px;
+  font-size: 13px;
+  color: var(--text-muted);
+  text-align: center;
+}
+
+.notif-panel__item {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  width: 100%;
+  padding: 10px 12px;
+  border-radius: 10px;
+  text-align: left;
+  color: inherit;
+}
+
+.notif-panel__item:hover {
+  background: #f3f1fa;
+}
+
+.notif-panel__item strong {
+  font-size: 13.5px;
+  color: var(--text-strong);
+}
+
+.notif-panel__item span {
+  font-size: 12.5px;
+  color: var(--text-muted);
+}

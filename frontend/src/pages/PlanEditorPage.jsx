@@ -698,7 +698,21 @@ export default function PlanEditorPage() {
       )}
 
       {dialog?.type === 'handoff' && (
-        <HandoffDialog handoff={dialog.handoff} onClose={() => setDialog(null)} />
+        <HandoffDialog
+          handoff={dialog.handoff}
+          onClose={() => setDialog(null)}
+          onAssessment={() => {
+            sessionStorage.setItem('didax.assessment.handoff', JSON.stringify(dialog.handoff.seed))
+            navigate('/avaliacoes/novo?handoff=1')
+          }}
+          onMaterial={() => {
+            sessionStorage.setItem(
+              'didax.material.handoff',
+              JSON.stringify({ ...dialog.handoff.seed, type: 'slides' }),
+            )
+            navigate('/materiais/novo?handoff=1')
+          }}
+        />
       )}
     </div>
   )
@@ -1127,21 +1141,33 @@ function ShareDialog({ planId, shares, onClose, onChanged }) {
  * Handoff (FR-33). Os módulos de destino ainda não existem, então mostramos o
  * payload que já está pronto para eles — em vez de um botão que não leva a nada.
  */
-function HandoffDialog({ handoff, onClose }) {
-  const moduleLabel = handoff.module === 'slides' ? 'Slides' : 'Avaliações'
+function HandoffDialog({ handoff, onClose, onAssessment, onMaterial }) {
+  const isMaterial = handoff.module === 'slides' || handoff.module === 'materials'
+  const moduleLabel = isMaterial ? 'Materiais' : 'Avaliações'
   return (
     <Modal
       title={`Material para o módulo ${moduleLabel}`}
       onClose={onClose}
       footer={
-        <button type="button" className="btn btn--ghost" onClick={onClose}>
-          Entendi
-        </button>
+        <>
+          <button type="button" className="btn btn--ghost" onClick={onClose}>
+            Fechar
+          </button>
+          {handoff.module === 'avaliacoes' && (
+            <button type="button" className="btn btn--primary" onClick={onAssessment}>
+              Criar avaliação
+            </button>
+          )}
+          {isMaterial && (
+            <button type="button" className="btn btn--primary" onClick={onMaterial}>
+              Criar material
+            </button>
+          )}
+        </>
       }
     >
       <Banner tone="info">
-        O plano não foi alterado. Este é o conteúdo que será entregue ao módulo{' '}
-        {moduleLabel} quando ele existir.
+        O plano não foi alterado. Este conteúdo está pronto para o módulo {moduleLabel}.
       </Banner>
 
       <dl className="review" style={{ marginTop: 14 }}>

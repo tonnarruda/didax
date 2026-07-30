@@ -9,7 +9,17 @@ import WizardModal from './components/WizardModal.jsx'
 import PlanEditorPage from './pages/PlanEditorPage.jsx'
 import ClassesListPage from './pages/ClassesListPage.jsx'
 import ClassDetailPage from './pages/ClassDetailPage.jsx'
-import PlaceholderPage from './pages/PlaceholderPage.jsx'
+import SettingsPage from './pages/SettingsPage.jsx'
+import CalendarPage from './pages/CalendarPage.jsx'
+import QuestionsListPage from './pages/QuestionsListPage.jsx'
+import AssessmentsListPage from './pages/AssessmentsListPage.jsx'
+import AssessmentEditorPage from './pages/AssessmentEditorPage.jsx'
+import MaterialsListPage from './pages/MaterialsListPage.jsx'
+import MaterialEditorPage from './pages/MaterialEditorPage.jsx'
+import CorrectionsPage from './pages/CorrectionsPage.jsx'
+import ReportsPage from './pages/ReportsPage.jsx'
+import LibraryPage from './pages/LibraryPage.jsx'
+import AIChatPage from './pages/AIChatPage.jsx'
 
 import './styles/tokens.css'
 import './styles/global.css'
@@ -32,15 +42,17 @@ const router = createBrowserRouter([
       { path: 'planos/:id', element: <PlanEditorPage /> },
       { path: 'turmas', element: <ClassesListPage /> },
       { path: 'turmas/:id', element: <ClassDetailPage /> },
-      { path: 'ia-didax', element: <PlaceholderPage title="IA Didax" /> },
-      { path: 'avaliacoes', element: <PlaceholderPage title="Avaliações" /> },
-      { path: 'banco-de-questoes', element: <PlaceholderPage title="Banco de Questões" /> },
-      { path: 'materiais', element: <PlaceholderPage title="Materiais" /> },
-      { path: 'correcoes', element: <PlaceholderPage title="Correções" /> },
-      { path: 'relatorios', element: <PlaceholderPage title="Relatórios" /> },
-      { path: 'biblioteca', element: <PlaceholderPage title="Biblioteca" /> },
-      { path: 'calendario', element: <PlaceholderPage title="Calendário" /> },
-      { path: 'configuracoes', element: <PlaceholderPage title="Configurações" /> },
+      { path: 'ia-didax', element: <AIChatPage /> },
+      { path: 'avaliacoes', element: <AssessmentsListPage /> },
+      { path: 'avaliacoes/:id', element: <AssessmentEditorPage /> },
+      { path: 'banco-de-questoes', element: <QuestionsListPage /> },
+      { path: 'materiais', element: <MaterialsListPage /> },
+      { path: 'materiais/:id', element: <MaterialEditorPage /> },
+      { path: 'correcoes', element: <CorrectionsPage /> },
+      { path: 'relatorios', element: <ReportsPage /> },
+      { path: 'biblioteca', element: <LibraryPage /> },
+      { path: 'calendario', element: <CalendarPage /> },
+      { path: 'configuracoes', element: <SettingsPage /> },
       { path: '*', element: <Navigate to="/" replace /> },
     ],
   },

@@ -4,6 +4,7 @@ import (
 	"net/http"
 
 	"github.com/tonnarruda/didax/backend/internal/app/classes"
+	"github.com/tonnarruda/didax/backend/internal/domain/attendance"
 	"github.com/tonnarruda/didax/backend/internal/domain/classroom"
 	"github.com/tonnarruda/didax/backend/internal/domain/lessonplan"
 )
@@ -23,6 +24,30 @@ type updateClassRequest struct {
 type addStudentRequest struct {
 	Name  string `json:"name"`
 	Email string `json:"email"`
+}
+
+type attendanceMarkRequest struct {
+	StudentID string `json:"student_id"`
+	Present   bool   `json:"present"`
+}
+
+type attendanceRequest struct {
+	Date  string                  `json:"date"`
+	Marks []attendanceMarkRequest `json:"marks"`
+}
+
+type attendanceMarkResponse struct {
+	StudentID string `json:"student_id"`
+	Present   bool   `json:"present"`
+}
+
+type attendanceResponse struct {
+	ID        string                   `json:"id"`
+	ClassID   string                   `json:"class_id"`
+	Date      string                   `json:"date"`
+	Marks     []attendanceMarkResponse `json:"marks"`
+	CreatedAt string                   `json:"created_at"`
+	UpdatedAt string                   `json:"updated_at"`
 }
 
 type studentResponse struct {
@@ -178,4 +203,57 @@ func (s *Server) removeStudent(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, http.StatusOK, newClassResponse(c))
+}
+
+func newAttendanceResponse(session *attendance.AttendanceSession) attendanceResponse {
+	marks := make([]attendanceMarkResponse, 0, len(session.Marks))
+	for _, mark := range session.Marks {
+		marks = append(marks, attendanceMarkResponse{StudentID: mark.StudentID, Present: mark.Present})
+	}
+	return attendanceResponse{
+		ID: session.ID, ClassID: session.ClassID, Date: session.Date, Marks: marks,
+		CreatedAt: session.CreatedAt.UTC().Format(timeRFC3339),
+		UpdatedAt: session.UpdatedAt.UTC().Format(timeRFC3339),
+	}
+}
+
+func (s *Server) upsertAttendance(w http.ResponseWriter, r *http.Request) {
+	if s.classes == nil {
+		s.writeError(w, r, lessonplan.Internal("módulo de turmas indisponível", nil))
+		return
+	}
+	var req attendanceRequest
+	if err := decodeJSON(r, &req); err != nil {
+		s.writeError(w, r, err)
+		return
+	}
+	marks := make([]attendance.Mark, 0, len(req.Marks))
+	for _, mark := range req.Marks {
+		marks = append(marks, attendance.Mark{StudentID: mark.StudentID, Present: mark.Present})
+	}
+	session, err := s.classes.UpsertAttendance(r.Context(), actorFrom(r.Context()), r.PathValue("id"), classes.AttendanceInput{
+		Date: req.Date, Marks: marks,
+	})
+	if err != nil {
+		s.writeError(w, r, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, newAttendanceResponse(session))
+}
+
+func (s *Server) listAttendance(w http.ResponseWriter, r *http.Request) {
+	if s.classes == nil {
+		s.writeError(w, r, lessonplan.Internal("módulo de turmas indisponível", nil))
+		return
+	}
+	sessions, err := s.classes.ListAttendance(r.Context(), actorFrom(r.Context()), r.PathValue("id"))
+	if err != nil {
+		s.writeError(w, r, err)
+		return
+	}
+	items := make([]attendanceResponse, 0, len(sessions))
+	for _, session := range sessions {
+		items = append(items, newAttendanceResponse(session))
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"items": items})
 }

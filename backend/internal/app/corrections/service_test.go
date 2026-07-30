@@ -1,0 +1,37 @@
+package corrections_test
+
+import (
+	"context"
+	"testing"
+	"time"
+
+	"github.com/tonnarruda/didax/backend/internal/adapters/ai"
+	"github.com/tonnarruda/didax/backend/internal/adapters/memrepo"
+	"github.com/tonnarruda/didax/backend/internal/app/corrections"
+	"github.com/tonnarruda/didax/backend/internal/domain/correction"
+	"github.com/tonnarruda/didax/backend/internal/domain/lessonplan"
+	"github.com/tonnarruda/didax/backend/internal/pkg/sys"
+)
+
+func TestCreateListGetGradeESuggestFeedback(t *testing.T) {
+	svc := corrections.New(memrepo.New(), &ai.Fake{}, &sys.FixedClock{T: time.Now()}, &sys.SeqIDGen{})
+	actor := lessonplan.Actor{UserID: "usr_1", TenantID: "sch_1", Role: lessonplan.RoleProfessor}
+	value, err := svc.Create(context.Background(), actor, correction.Input{AssessmentID: "asm_1", ClassID: "cls_1", StudentID: "stu_1", StudentName: "Ana"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if values, err := svc.List(context.Background(), actor, corrections.ListFilter{AssessmentID: "asm_1"}); err != nil || len(values) != 1 {
+		t.Fatalf("List() = %+v, %v", values, err)
+	}
+	if _, err := svc.Get(context.Background(), actor, value.ID); err != nil {
+		t.Fatal(err)
+	}
+	graded, err := svc.Grade(context.Background(), actor, value.ID, 9, "Muito bom")
+	if err != nil || graded.Status != correction.StatusGraded {
+		t.Fatalf("Grade() = %+v, %v", graded, err)
+	}
+	feedback, err := svc.SuggestFeedback(context.Background(), actor, value.ID)
+	if err != nil || feedback == "" {
+		t.Fatalf("SuggestFeedback() = %q, %v", feedback, err)
+	}
+}

@@ -1,10 +1,18 @@
+import { useEffect } from 'react'
 import { Outlet } from 'react-router-dom'
 import Sidebar from './components/Sidebar.jsx'
 import Topbar from './components/Topbar.jsx'
+import { loadClassesCache } from './lib/format.js'
 import './AppShell.css'
 
 /** Casca da aplicação: menu lateral fixo, header fixo e a rota atual no meio. */
 export default function AppShell() {
+  useEffect(() => {
+    const controller = new AbortController()
+    loadClassesCache(controller.signal).catch(() => {})
+    return () => controller.abort()
+  }, [])
+
   return (
     <div className="app">
       <Sidebar />

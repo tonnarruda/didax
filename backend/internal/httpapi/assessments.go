@@ -1,0 +1,256 @@
+package httpapi
+
+import (
+	"net/http"
+
+	"github.com/tonnarruda/didax/backend/internal/app/assessments"
+	"github.com/tonnarruda/didax/backend/internal/domain/assessment"
+	"github.com/tonnarruda/didax/backend/internal/domain/lessonplan"
+	"github.com/tonnarruda/didax/backend/internal/domain/question"
+)
+
+type assessmentItemRequest struct {
+	QuestionID string        `json:"question_id"`
+	Prompt     string        `json:"prompt"`
+	Type       question.Type `json:"type"`
+	Choices    []string      `json:"choices"`
+	Answer     string        `json:"answer"`
+	Points     float64       `json:"points"`
+}
+
+type assessmentRequest struct {
+	Title    string                  `json:"title"`
+	Subject  string                  `json:"subject"`
+	Grade    string                  `json:"grade"`
+	ClassIDs []string                `json:"class_ids"`
+	Rubric   string                  `json:"rubric"`
+	Items    []assessmentItemRequest `json:"items"`
+}
+
+type assessmentPatchRequest struct {
+	Title    *string                  `json:"title"`
+	Subject  *string                  `json:"subject"`
+	Grade    *string                  `json:"grade"`
+	ClassIDs *[]string                `json:"class_ids"`
+	Status   *assessment.Status       `json:"status"`
+	Rubric   *string                  `json:"rubric"`
+	Items    *[]assessmentItemRequest `json:"items"`
+}
+
+type generateAssessmentRequest struct {
+	Theme      string   `json:"theme"`
+	Subject    string   `json:"subject"`
+	Grade      string   `json:"grade"`
+	Count      int      `json:"count"`
+	SkillCodes []string `json:"skill_codes"`
+	ClassIDs   []string `json:"class_ids"`
+	Rubric     string   `json:"rubric"`
+}
+
+type handoffAssessmentRequest struct {
+	SourcePlanID string   `json:"source_plan_id"`
+	Title        string   `json:"title"`
+	Subject      string   `json:"subject"`
+	Grade        string   `json:"grade"`
+	Objectives   []string `json:"objectives"`
+	Skills       []string `json:"skills"`
+	Outline      []string `json:"outline"`
+}
+
+type assessmentItemResponse struct {
+	QuestionID string        `json:"question_id,omitempty"`
+	Prompt     string        `json:"prompt"`
+	Type       question.Type `json:"type"`
+	Choices    []string      `json:"choices"`
+	Answer     string        `json:"answer"`
+	Points     float64       `json:"points"`
+}
+
+type assessmentResponse struct {
+	ID           string                   `json:"id"`
+	Title        string                   `json:"title"`
+	Subject      string                   `json:"subject"`
+	Grade        string                   `json:"grade"`
+	ClassIDs     []string                 `json:"class_ids"`
+	Status       assessment.Status        `json:"status"`
+	Origin       assessment.Origin        `json:"origin"`
+	SourcePlanID string                   `json:"source_plan_id,omitempty"`
+	Rubric       string                   `json:"rubric"`
+	Items        []assessmentItemResponse `json:"items"`
+	CreatedAt    string                   `json:"created_at"`
+	UpdatedAt    string                   `json:"updated_at"`
+}
+
+func toAssessmentItems(values []assessmentItemRequest) []assessment.AssessmentItem {
+	out := make([]assessment.AssessmentItem, 0, len(values))
+	for _, value := range values {
+		out = append(out, assessment.AssessmentItem{
+			QuestionID: value.QuestionID, Prompt: value.Prompt, Type: value.Type,
+			Choices: value.Choices, Answer: value.Answer, Points: value.Points,
+		})
+	}
+	return out
+}
+
+func newAssessmentResponse(value *assessment.Assessment) assessmentResponse {
+	items := make([]assessmentItemResponse, 0, len(value.Items))
+	for _, item := range value.Items {
+		items = append(items, assessmentItemResponse{
+			QuestionID: item.QuestionID, Prompt: item.Prompt, Type: item.Type,
+			Choices: emptyStrings(item.Choices), Answer: item.Answer, Points: item.Points,
+		})
+	}
+	return assessmentResponse{
+		ID: value.ID, Title: value.Title, Subject: value.Subject, Grade: value.Grade,
+		ClassIDs: emptyStrings(value.ClassIDs), Status: value.Status, Origin: value.Origin,
+		SourcePlanID: value.SourcePlanID, Rubric: value.Rubric, Items: items,
+		CreatedAt: value.CreatedAt.UTC().Format(timeRFC3339), UpdatedAt: value.UpdatedAt.UTC().Format(timeRFC3339),
+	}
+}
+
+func (s *Server) createAssessment(w http.ResponseWriter, r *http.Request) {
+	if s.assessments == nil {
+		s.writeError(w, r, lessonplan.Internal("módulo de avaliações indisponível", nil))
+		return
+	}
+	var req assessmentRequest
+	if err := decodeJSON(r, &req); err != nil {
+		s.writeError(w, r, err)
+		return
+	}
+	value, err := s.assessments.Create(r.Context(), actorFrom(r.Context()), assessments.CreateInput{
+		Title: req.Title, Subject: req.Subject, Grade: req.Grade, ClassIDs: req.ClassIDs,
+		Rubric: req.Rubric, Items: toAssessmentItems(req.Items),
+	})
+	if err != nil {
+		s.writeError(w, r, err)
+		return
+	}
+	writeJSON(w, http.StatusCreated, newAssessmentResponse(value))
+}
+
+func (s *Server) listAssessments(w http.ResponseWriter, r *http.Request) {
+	if s.assessments == nil {
+		s.writeError(w, r, lessonplan.Internal("módulo de avaliações indisponível", nil))
+		return
+	}
+	values, err := s.assessments.List(r.Context(), actorFrom(r.Context()), assessments.ListFilter{
+		Text: r.URL.Query().Get("q"), Subject: r.URL.Query().Get("subject"),
+		Grade: r.URL.Query().Get("grade"), Status: assessment.Status(r.URL.Query().Get("status")),
+	})
+	if err != nil {
+		s.writeError(w, r, err)
+		return
+	}
+	items := make([]assessmentResponse, 0, len(values))
+	for _, value := range values {
+		items = append(items, newAssessmentResponse(value))
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"items": items})
+}
+
+func (s *Server) getAssessment(w http.ResponseWriter, r *http.Request) {
+	if s.assessments == nil {
+		s.writeError(w, r, lessonplan.Internal("módulo de avaliações indisponível", nil))
+		return
+	}
+	value, err := s.assessments.Get(r.Context(), actorFrom(r.Context()), r.PathValue("id"))
+	if err != nil {
+		s.writeError(w, r, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, newAssessmentResponse(value))
+}
+
+func (s *Server) updateAssessment(w http.ResponseWriter, r *http.Request) {
+	if s.assessments == nil {
+		s.writeError(w, r, lessonplan.Internal("módulo de avaliações indisponível", nil))
+		return
+	}
+	var req assessmentPatchRequest
+	if err := decodeJSON(r, &req); err != nil {
+		s.writeError(w, r, err)
+		return
+	}
+	var items *[]assessment.AssessmentItem
+	if req.Items != nil {
+		converted := toAssessmentItems(*req.Items)
+		items = &converted
+	}
+	value, err := s.assessments.Update(r.Context(), actorFrom(r.Context()), r.PathValue("id"), assessments.UpdateInput{
+		Title: req.Title, Subject: req.Subject, Grade: req.Grade, ClassIDs: req.ClassIDs,
+		Status: req.Status, Rubric: req.Rubric, Items: items,
+	})
+	if err != nil {
+		s.writeError(w, r, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, newAssessmentResponse(value))
+}
+
+func (s *Server) deleteAssessment(w http.ResponseWriter, r *http.Request) {
+	if s.assessments == nil {
+		s.writeError(w, r, lessonplan.Internal("módulo de avaliações indisponível", nil))
+		return
+	}
+	if err := s.assessments.Delete(r.Context(), actorFrom(r.Context()), r.PathValue("id")); err != nil {
+		s.writeError(w, r, err)
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
+}
+
+func (s *Server) generateAssessment(w http.ResponseWriter, r *http.Request) {
+	if s.assessments == nil {
+		s.writeError(w, r, lessonplan.Internal("módulo de avaliações indisponível", nil))
+		return
+	}
+	var req generateAssessmentRequest
+	if err := decodeJSON(r, &req); err != nil {
+		s.writeError(w, r, err)
+		return
+	}
+	value, err := s.assessments.Generate(r.Context(), actorFrom(r.Context()), assessments.GenerateInput{
+		Theme: req.Theme, Subject: req.Subject, Grade: req.Grade, Count: req.Count,
+		SkillCodes: req.SkillCodes, ClassIDs: req.ClassIDs, Rubric: req.Rubric,
+	})
+	if err != nil {
+		s.writeError(w, r, err)
+		return
+	}
+	writeJSON(w, http.StatusCreated, newAssessmentResponse(value))
+}
+
+func (s *Server) createAssessmentFromHandoff(w http.ResponseWriter, r *http.Request) {
+	if s.assessments == nil {
+		s.writeError(w, r, lessonplan.Internal("módulo de avaliações indisponível", nil))
+		return
+	}
+	var req handoffAssessmentRequest
+	if err := decodeJSON(r, &req); err != nil {
+		s.writeError(w, r, err)
+		return
+	}
+	value, err := s.assessments.CreateFromHandoff(r.Context(), actorFrom(r.Context()), assessments.HandoffSeed{
+		SourcePlanID: req.SourcePlanID, Title: req.Title, Subject: req.Subject, Grade: req.Grade,
+		Objectives: req.Objectives, Skills: req.Skills, Outline: req.Outline,
+	})
+	if err != nil {
+		s.writeError(w, r, err)
+		return
+	}
+	writeJSON(w, http.StatusCreated, newAssessmentResponse(value))
+}
+
+func (s *Server) publishAssessment(w http.ResponseWriter, r *http.Request) {
+	if s.assessments == nil {
+		s.writeError(w, r, lessonplan.Internal("módulo de avaliações indisponível", nil))
+		return
+	}
+	value, err := s.assessments.Publish(r.Context(), actorFrom(r.Context()), r.PathValue("id"))
+	if err != nil {
+		s.writeError(w, r, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, newAssessmentResponse(value))
+}

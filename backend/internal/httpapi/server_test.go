@@ -18,8 +18,19 @@ import (
 	"github.com/tonnarruda/didax/backend/internal/adapters/analytics"
 	"github.com/tonnarruda/didax/backend/internal/adapters/bncc"
 	"github.com/tonnarruda/didax/backend/internal/adapters/memrepo"
+	"github.com/tonnarruda/didax/backend/internal/app/aichat"
+	"github.com/tonnarruda/didax/backend/internal/app/assessments"
+	"github.com/tonnarruda/didax/backend/internal/app/calendar"
 	"github.com/tonnarruda/didax/backend/internal/app/classes"
+	"github.com/tonnarruda/didax/backend/internal/app/corrections"
+	"github.com/tonnarruda/didax/backend/internal/app/home"
+	"github.com/tonnarruda/didax/backend/internal/app/library"
+	"github.com/tonnarruda/didax/backend/internal/app/materials"
+	"github.com/tonnarruda/didax/backend/internal/app/notifications"
 	"github.com/tonnarruda/didax/backend/internal/app/plans"
+	"github.com/tonnarruda/didax/backend/internal/app/questions"
+	"github.com/tonnarruda/didax/backend/internal/app/reports"
+	appsettings "github.com/tonnarruda/didax/backend/internal/app/settings"
 	"github.com/tonnarruda/didax/backend/internal/httpapi"
 	"github.com/tonnarruda/didax/backend/internal/pkg/sys"
 )
@@ -55,8 +66,25 @@ func newAPIWithBNCC(t *testing.T, catalog *bncc.Catalog) *api {
 		&sys.SeqIDGen{},
 		slog.New(slog.NewTextHandler(io.Discard, nil)),
 	)
-	srv := httpapi.NewServer(svc, httpapi.NewDevAuth(),
-		slog.New(slog.NewTextHandler(io.Discard, nil)), catalog, classesSvc)
+	clock := &sys.FixedClock{T: time.Date(2026, 5, 20, 14, 0, 0, 0, time.UTC)}
+	calendarSvc := calendar.New(repo, clock, &sys.SeqIDGen{})
+	settingsSvc := appsettings.New(repo, clock)
+	reportsSvc := reports.New(repo, repo, repo)
+	chatSvc := aichat.New(calendarSvc, clock, &sys.SeqIDGen{})
+	srv := httpapi.NewServer(httpapi.Deps{
+		Plans: svc, Classes: classesSvc,
+		Settings:      settingsSvc,
+		Calendar:      calendarSvc,
+		Questions:     questions.New(repo, fake, clock, &sys.SeqIDGen{}),
+		Assessments:   assessments.New(repo, fake, clock, &sys.SeqIDGen{}),
+		Materials:     materials.New(repo, fake, clock, &sys.SeqIDGen{}),
+		Corrections:   corrections.New(repo, fake, clock, &sys.SeqIDGen{}),
+		Reports:       reportsSvc,
+		Library:       library.New(repo, repo, repo),
+		AIChat:        chatSvc,
+		Home:          home.New(repo, repo, repo, calendarSvc, reportsSvc, chatSvc, settingsSvc, clock),
+		Notifications: notifications.New(calendarSvc, repo, clock),
+	}, httpapi.NewDevAuth(), slog.New(slog.NewTextHandler(io.Discard, nil)), catalog)
 	return &api{t: t, handler: srv.Handler(), fake: fake}
 }
 
@@ -265,8 +293,8 @@ func TestGenerateReturns201(t *testing.T) {
 			{"code": "EF09MA05", "description": "Frações"},
 		},
 		"knowledge_objects": "Usar exemplos do cotidiano",
-		"attachments":        []map[string]any{{"name": "slides.pdf"}},
-		"web_search":         false,
+		"attachments":       []map[string]any{{"name": "slides.pdf"}},
+		"web_search":        false,
 	})
 	if rec.Code != http.StatusCreated {
 		t.Fatalf("status = %d, corpo: %s", rec.Code, rec.Body)
@@ -841,5 +869,82 @@ func TestPurgeRouteDoesNotShadowPlanIds(t *testing.T) {
 	}
 	if rec := a.do(http.MethodGet, "/v1/lesson-plans/"+id, nil); rec.Code != http.StatusOK {
 		t.Errorf("GET do plano = %d, quer 200", rec.Code)
+	}
+}
+
+func TestSettingsRoutes(t *testing.T) {
+	a := newAPI(t)
+	if rec := a.do(http.MethodGet, "/v1/me/settings", nil); rec.Code != http.StatusOK {
+		t.Fatalf("GET settings = %d, corpo: %s", rec.Code, rec.Body)
+	}
+	rec := a.do(http.MethodPatch, "/v1/me/settings", map[string]any{"locale": "en-US"})
+	if rec.Code != http.StatusOK || decode(t, rec)["locale"] != "en-US" {
+		t.Fatalf("PATCH settings = %d, corpo: %s", rec.Code, rec.Body)
+	}
+}
+
+func TestCalendarRoutes(t *testing.T) {
+	a := newAPI(t)
+	rec := a.do(http.MethodPost, "/v1/calendar/events", map[string]any{
+		"title": "Aula", "kind": "aula",
+		"starts_at": "2026-05-20T15:00:00Z", "ends_at": "2026-05-20T16:00:00Z",
+	})
+	if rec.Code != http.StatusCreated {
+		t.Fatalf("POST evento = %d, corpo: %s", rec.Code, rec.Body)
+	}
+	id := decode(t, rec)["id"].(string)
+	rec = a.do(http.MethodGet, "/v1/calendar/events?from=2026-05-20T14:00:00Z&to=2026-05-20T17:00:00Z", nil)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("GET eventos = %d, corpo: %s", rec.Code, rec.Body)
+	}
+	if rec := a.do(http.MethodDelete, "/v1/calendar/events/"+id, nil); rec.Code != http.StatusNoContent {
+		t.Fatalf("DELETE evento = %d, corpo: %s", rec.Code, rec.Body)
+	}
+}
+
+func TestAttendanceRoutes(t *testing.T) {
+	a := newAPI(t)
+	rec := a.do(http.MethodPost, "/v1/classes", map[string]any{"name": "9º A"})
+	if rec.Code != http.StatusCreated {
+		t.Fatalf("POST turma = %d, corpo: %s", rec.Code, rec.Body)
+	}
+	id := decode(t, rec)["id"].(string)
+	rec = a.do(http.MethodPut, "/v1/classes/"+id+"/attendance", map[string]any{
+		"date":  "2026-05-20",
+		"marks": []map[string]any{{"student_id": "stu_1", "present": true}},
+	})
+	if rec.Code != http.StatusOK {
+		t.Fatalf("PUT frequência = %d, corpo: %s", rec.Code, rec.Body)
+	}
+	if rec := a.do(http.MethodGet, "/v1/classes/"+id+"/attendance", nil); rec.Code != http.StatusOK {
+		t.Fatalf("GET frequência = %d, corpo: %s", rec.Code, rec.Body)
+	}
+}
+
+func TestReportsLibraryHomeNotificationsAndTipRoutes(t *testing.T) {
+	a := newAPI(t)
+	for _, path := range []string{
+		"/v1/reports/summary",
+		"/v1/library?limit=5",
+		"/v1/ai/tip",
+		"/v1/home",
+		"/v1/notifications",
+		"/v1/ai/threads/current/messages",
+	} {
+		if rec := a.do(http.MethodGet, path, nil); rec.Code != http.StatusOK {
+			t.Fatalf("GET %s = %d, corpo: %s", path, rec.Code, rec.Body)
+		}
+	}
+}
+
+func TestAIChatPostRoute(t *testing.T) {
+	a := newAPI(t)
+	rec := a.do(http.MethodPost, "/v1/ai/threads/current/messages", map[string]any{"content": "Ajude com um plano"})
+	if rec.Code != http.StatusOK {
+		t.Fatalf("POST chat = %d, corpo: %s", rec.Code, rec.Body)
+	}
+	body := decode(t, rec)
+	if messages, ok := body["messages"].([]any); !ok || len(messages) != 2 {
+		t.Fatalf("mensagens = %#v", body["messages"])
 	}
 }

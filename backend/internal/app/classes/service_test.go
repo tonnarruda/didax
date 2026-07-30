@@ -7,6 +7,7 @@ import (
 
 	"github.com/tonnarruda/didax/backend/internal/adapters/memrepo"
 	"github.com/tonnarruda/didax/backend/internal/app/classes"
+	"github.com/tonnarruda/didax/backend/internal/domain/attendance"
 	"github.com/tonnarruda/didax/backend/internal/domain/lessonplan"
 	"github.com/tonnarruda/didax/backend/internal/pkg/sys"
 )
@@ -79,5 +80,27 @@ func TestOtherProfessorCannotAccess(t *testing.T) {
 	}
 	if _, err := svc.Get(ctx, bruno, c.ID); lessonplan.CodeOf(err) != lessonplan.CodeNotFound {
 		t.Fatalf("bruno não deveria ver: %v", err)
+	}
+}
+
+func TestUpsertAndListAttendance(t *testing.T) {
+	svc, actor := newSvc(t)
+	ctx := context.Background()
+	class, err := svc.Create(ctx, actor, classes.CreateInput{Name: "9º A"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	session, err := svc.UpsertAttendance(ctx, actor, class.ID, classes.AttendanceInput{
+		Date: "2026-07-30", Marks: []attendance.Mark{{StudentID: "stu_1", Present: true}},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if session.Date != "2026-07-30" {
+		t.Fatalf("sessão = %+v", session)
+	}
+	items, err := svc.ListAttendance(ctx, actor, class.ID)
+	if err != nil || len(items) != 1 {
+		t.Fatalf("ListAttendance() = %+v, %v", items, err)
 	}
 }

@@ -1,0 +1,97 @@
+// Package reports agrega indicadores acadêmicos do professor.
+package reports
+
+import (
+	"context"
+	"fmt"
+	"sort"
+
+	"github.com/tonnarruda/didax/backend/internal/domain/correction"
+	"github.com/tonnarruda/didax/backend/internal/domain/lessonplan"
+	"github.com/tonnarruda/didax/backend/internal/ports"
+)
+
+// AtRiskStudent representa um aluno com nota abaixo de seis.
+type AtRiskStudent struct {
+	ID    string  `json:"id"`
+	Name  string  `json:"name"`
+	Score float64 `json:"score"`
+}
+
+// EvolutionPoint representa uma média na evolução da turma.
+type EvolutionPoint struct {
+	Label string  `json:"label"`
+	Value float64 `json:"value"`
+}
+
+// SummaryResult contém os indicadores consolidados.
+type SummaryResult struct {
+	AvgScore       float64          `json:"avg_score"`
+	AtRiskStudents []AtRiskStudent  `json:"at_risk_students"`
+	HardTopics     []string         `json:"hard_topics"`
+	ClassEvolution []EvolutionPoint `json:"class_evolution"`
+}
+
+// Service agrega dados de correções, avaliações e turmas.
+type Service struct {
+	corrections ports.CorrectionRepository
+	assessments ports.AssessmentRepository
+	classes     ports.ClassRepository
+}
+
+// New monta o serviço de relatórios.
+func New(corrections ports.CorrectionRepository, assessments ports.AssessmentRepository, classes ports.ClassRepository) *Service {
+	return &Service{corrections: corrections, assessments: assessments, classes: classes}
+}
+
+// Summary consolida as correções avaliadas, opcionalmente por turma.
+func (s *Service) Summary(ctx context.Context, actor lessonplan.Actor, classID string) (*SummaryResult, error) {
+	if err := actor.Validate(); err != nil {
+		return nil, err
+	}
+	if s.classes != nil {
+		if _, err := s.classes.ListClasses(ctx, actor.TenantID, actor.UserID); err != nil {
+			return nil, err
+		}
+	}
+	submissions, err := s.corrections.ListSubmissions(ctx, actor.TenantID, actor.UserID, ports.CorrectionFilter{ClassID: classID, Status: correction.StatusGraded})
+	if err != nil {
+		return nil, err
+	}
+	assessments, err := s.assessments.ListAssessments(ctx, actor.TenantID, actor.UserID, ports.AssessmentFilter{})
+	if err != nil {
+		return nil, err
+	}
+	titles := make(map[string]string, len(assessments))
+	for _, item := range assessments {
+		titles[item.ID] = item.Title
+	}
+	sort.Slice(submissions, func(i, j int) bool { return submissions[i].UpdatedAt.Before(submissions[j].UpdatedAt) })
+	result := &SummaryResult{AtRiskStudents: []AtRiskStudent{}, HardTopics: []string{}, ClassEvolution: []EvolutionPoint{}}
+	seenTopics := map[string]bool{}
+	var sum float64
+	var count int
+	for _, item := range submissions {
+		if item.Score == nil || item.Status != correction.StatusGraded {
+			continue
+		}
+		score := *item.Score
+		sum += score
+		count++
+		if score < 6 {
+			result.AtRiskStudents = append(result.AtRiskStudents, AtRiskStudent{ID: item.StudentID, Name: item.StudentName, Score: score})
+			if title := titles[item.AssessmentID]; title != "" && !seenTopics[title] {
+				result.HardTopics = append(result.HardTopics, title)
+				seenTopics[title] = true
+			}
+		}
+		result.ClassEvolution = append(result.ClassEvolution, EvolutionPoint{Label: fmt.Sprintf("%d", count), Value: score})
+	}
+	if count > 0 {
+		result.AvgScore = sum / float64(count)
+	}
+	if len(result.ClassEvolution) > 10 {
+		result.ClassEvolution = result.ClassEvolution[len(result.ClassEvolution)-10:]
+	}
+	return result, nil
+}

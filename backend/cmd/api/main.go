@@ -17,8 +17,19 @@ import (
 	"github.com/tonnarruda/didax/backend/internal/adapters/bncc"
 	"github.com/tonnarruda/didax/backend/internal/adapters/memrepo"
 	mongoadapter "github.com/tonnarruda/didax/backend/internal/adapters/mongo"
+	"github.com/tonnarruda/didax/backend/internal/app/aichat"
+	"github.com/tonnarruda/didax/backend/internal/app/assessments"
+	"github.com/tonnarruda/didax/backend/internal/app/calendar"
 	"github.com/tonnarruda/didax/backend/internal/app/classes"
+	"github.com/tonnarruda/didax/backend/internal/app/corrections"
+	"github.com/tonnarruda/didax/backend/internal/app/home"
+	"github.com/tonnarruda/didax/backend/internal/app/library"
+	"github.com/tonnarruda/didax/backend/internal/app/materials"
+	"github.com/tonnarruda/didax/backend/internal/app/notifications"
 	"github.com/tonnarruda/didax/backend/internal/app/plans"
+	"github.com/tonnarruda/didax/backend/internal/app/questions"
+	"github.com/tonnarruda/didax/backend/internal/app/reports"
+	appsettings "github.com/tonnarruda/didax/backend/internal/app/settings"
 	"github.com/tonnarruda/didax/backend/internal/config"
 	"github.com/tonnarruda/didax/backend/internal/httpapi"
 	"github.com/tonnarruda/didax/backend/internal/pkg/sys"
@@ -91,6 +102,42 @@ func run() error {
 		return fmt.Errorf("repositório sem suporte a turmas")
 	}
 	classesSvc := classes.New(classRepo, clock, ids, log)
+	settingsRepo, ok := repo.(ports.SettingsRepository)
+	if !ok {
+		return fmt.Errorf("repositório sem suporte a configurações")
+	}
+	calendarRepo, ok := repo.(ports.CalendarRepository)
+	if !ok {
+		return fmt.Errorf("repositório sem suporte a calendário")
+	}
+	settingsSvc := appsettings.New(settingsRepo, clock)
+	calendarSvc := calendar.New(calendarRepo, clock, ids)
+	questionRepo, ok := repo.(ports.QuestionRepository)
+	if !ok {
+		return fmt.Errorf("repositório sem suporte a questões")
+	}
+	assessmentRepo, ok := repo.(ports.AssessmentRepository)
+	if !ok {
+		return fmt.Errorf("repositório sem suporte a avaliações")
+	}
+	questionAI := &ai.Fake{}
+	questionsSvc := questions.New(questionRepo, questionAI, clock, ids)
+	assessmentsSvc := assessments.New(assessmentRepo, questionAI, clock, ids)
+	materialRepo, ok := repo.(ports.MaterialRepository)
+	if !ok {
+		return fmt.Errorf("repositório sem suporte a materiais")
+	}
+	correctionRepo, ok := repo.(ports.CorrectionRepository)
+	if !ok {
+		return fmt.Errorf("repositório sem suporte a correções")
+	}
+	materialsSvc := materials.New(materialRepo, questionAI, clock, ids)
+	correctionsSvc := corrections.New(correctionRepo, questionAI, clock, ids)
+	reportsSvc := reports.New(correctionRepo, assessmentRepo, classRepo)
+	librarySvc := library.New(repo, assessmentRepo, materialRepo)
+	aichatSvc := aichat.New(calendarSvc, clock, ids)
+	homeSvc := home.New(repo, assessmentRepo, materialRepo, calendarSvc, reportsSvc, aichatSvc, settingsSvc, clock)
+	notificationsSvc := notifications.New(calendarSvc, correctionRepo, clock)
 
 	auth, err := buildAuth(cfg, clock, log)
 	if err != nil {
@@ -98,8 +145,14 @@ func run() error {
 	}
 
 	server := &http.Server{
-		Addr:    fmt.Sprintf(":%d", cfg.Port),
-		Handler: httpapi.NewServer(svc, auth, log, bnccCatalog, classesSvc).Handler(),
+		Addr: fmt.Sprintf(":%d", cfg.Port),
+		Handler: httpapi.NewServer(httpapi.Deps{
+			Plans: svc, Classes: classesSvc, Settings: settingsSvc, Calendar: calendarSvc,
+			Questions: questionsSvc, Assessments: assessmentsSvc,
+			Materials: materialsSvc, Corrections: correctionsSvc,
+			Reports: reportsSvc, Library: librarySvc, AIChat: aichatSvc,
+			Home: homeSvc, Notifications: notificationsSvc,
+		}, auth, log, bnccCatalog).Handler(),
 		// Timeouts explícitos: sem eles uma conexão lenta ocupa um handler
 		// indefinidamente. O de escrita é generoso porque a geração por IA é a
 		// requisição mais longa do módulo.

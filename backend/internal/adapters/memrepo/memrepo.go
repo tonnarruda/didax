@@ -12,25 +12,46 @@ import (
 	"sync"
 	"time"
 
+	"github.com/tonnarruda/didax/backend/internal/domain/assessment"
+	"github.com/tonnarruda/didax/backend/internal/domain/attendance"
+	"github.com/tonnarruda/didax/backend/internal/domain/calevent"
 	"github.com/tonnarruda/didax/backend/internal/domain/classroom"
+	"github.com/tonnarruda/didax/backend/internal/domain/correction"
 	"github.com/tonnarruda/didax/backend/internal/domain/lessonplan"
+	"github.com/tonnarruda/didax/backend/internal/domain/material"
+	"github.com/tonnarruda/didax/backend/internal/domain/question"
+	domainsettings "github.com/tonnarruda/didax/backend/internal/domain/settings"
 	"github.com/tonnarruda/didax/backend/internal/ports"
 )
 
 // Repo é o repositório em memória. Seguro para uso concorrente.
 type Repo struct {
-	mu       sync.RWMutex
-	plans    map[string]*lessonplan.Plan    // chave: tenantID + "/" + planID
-	versions map[string]*lessonplan.Version // chave: planID + ":" + número
-	classes  map[string]*classroom.Class    // chave: tenantID + "/" + classID
+	mu          sync.RWMutex
+	plans       map[string]*lessonplan.Plan    // chave: tenantID + "/" + planID
+	versions    map[string]*lessonplan.Version // chave: planID + ":" + número
+	classes     map[string]*classroom.Class    // chave: tenantID + "/" + classID
+	settings    map[string]*domainsettings.Settings
+	events      map[string]*calevent.Event
+	attendance  map[string]*attendance.AttendanceSession
+	questions   map[string]*question.Question
+	assessments map[string]*assessment.Assessment
+	materials   map[string]*material.Material
+	submissions map[string]*correction.Submission
 }
 
 // New cria um repositório vazio.
 func New() *Repo {
 	return &Repo{
-		plans:    map[string]*lessonplan.Plan{},
-		versions: map[string]*lessonplan.Version{},
-		classes:  map[string]*classroom.Class{},
+		plans:       map[string]*lessonplan.Plan{},
+		versions:    map[string]*lessonplan.Version{},
+		classes:     map[string]*classroom.Class{},
+		settings:    map[string]*domainsettings.Settings{},
+		events:      map[string]*calevent.Event{},
+		attendance:  map[string]*attendance.AttendanceSession{},
+		questions:   map[string]*question.Question{},
+		assessments: map[string]*assessment.Assessment{},
+		materials:   map[string]*material.Material{},
+		submissions: map[string]*correction.Submission{},
 	}
 }
 

@@ -51,3 +51,15 @@ export function removeStudent(classId, studentId, signal) {
     { method: 'DELETE', signal },
   )
 }
+
+export function upsertAttendance(classId, { date, marks }, signal) {
+  return request(`${base}/${encodeURIComponent(classId)}/attendance`, {
+    method: 'PUT',
+    body: { date, marks },
+    signal,
+  })
+}
+
+export function listAttendance(classId, signal) {
+  return request(`${base}/${encodeURIComponent(classId)}/attendance`, { signal })
+}

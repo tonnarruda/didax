@@ -165,6 +165,10 @@
   color: var(--text-muted);
 }
 
+.class-detail__titles {
+  flex: 1 1 auto;
+}
+
 .class-tabs {
   display: flex;
   gap: 4px;
@@ -311,4 +315,52 @@
 .student-list__remove svg {
   width: 15px;
   height: 15px;
+}
+
+.class-overview {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 18px;
+}
+
+.class-overview__stat {
+  display: flex;
+  flex-direction: column;
+}
+
+.class-overview__stat strong {
+  font-size: 32px;
+  color: var(--didax-primary);
+}
+
+.class-overview__stat span,
+.attendance-history span {
+  color: var(--text-muted);
+  font-size: 13px;
+}
+
+.attendance-list,
+.attendance-history {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+}
+
+.attendance-list__row,
+.attendance-history li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 11px 13px;
+  border: 1px solid var(--border-soft);
+  border-radius: var(--r-md);
+}
+
+.class-panel__subtitle {
+  margin: 24px 0 10px;
+  color: var(--text-strong);
+  font-size: 14px;
 }

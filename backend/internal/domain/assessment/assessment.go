@@ -1,0 +1,270 @@
+// Package assessment contém as regras de avaliações.
+package assessment
+
+import (
+	"fmt"
+	"strings"
+	"time"
+
+	"github.com/tonnarruda/didax/backend/internal/domain/lessonplan"
+	"github.com/tonnarruda/didax/backend/internal/domain/question"
+)
+
+// Status identifica o estado da avaliação.
+type Status string
+
+const (
+	// StatusDraft indica uma avaliação em edição.
+	StatusDraft Status = "draft"
+	// StatusPublished indica uma avaliação publicada.
+	StatusPublished Status = "published"
+	// StatusArchived indica uma avaliação arquivada.
+	StatusArchived Status = "archived"
+	// StatusTrashed indica uma avaliação na lixeira.
+	StatusTrashed Status = "trashed"
+)
+
+// Origin identifica como a avaliação foi criada.
+type Origin string
+
+const (
+	// OriginManual indica criação manual.
+	OriginManual Origin = "manual"
+	// OriginAI indica geração por IA.
+	OriginAI Origin = "ai"
+	// OriginDuplicate indica duplicação.
+	OriginDuplicate Origin = "duplicate"
+)
+
+// AssessmentItem representa uma questão dentro da avaliação.
+type AssessmentItem struct {
+	QuestionID string
+	Prompt     string
+	Type       question.Type
+	Choices    []string
+	Answer     string
+	Points     float64
+}
+
+// Assessment representa uma avaliação.
+type Assessment struct {
+	ID           string
+	TenantID     string
+	OwnerID      string
+	Title        string
+	Subject      string
+	Grade        string
+	ClassIDs     []string
+	Status       Status
+	Origin       Origin
+	SourcePlanID string
+	Rubric       string
+	Items        []AssessmentItem
+	CreatedAt    time.Time
+	UpdatedAt    time.Time
+}
+
+// Input contém os dados editáveis de uma avaliação.
+type Input struct {
+	Title        string
+	Subject      string
+	Grade        string
+	ClassIDs     []string
+	SourcePlanID string
+	Rubric       string
+	Items        []AssessmentItem
+}
+
+// Patch contém uma atualização parcial.
+type Patch struct {
+	Title    *string
+	Subject  *string
+	Grade    *string
+	ClassIDs *[]string
+	Rubric   *string
+	Items    *[]AssessmentItem
+	Status   *Status
+}
+
+// HandoffSeed contém os dados recebidos de um plano de aula.
+type HandoffSeed struct {
+	SourcePlanID string
+	Title        string
+	Subject      string
+	Grade        string
+	Objectives   []string
+	Skills       []string
+	Outline      []string
+}
+
+// New cria uma avaliação validada.
+func New(id, tenantID, ownerID string, in Input, origin Origin, now time.Time) (*Assessment, error) {
+	in = normalize(in)
+	if err := validate(in, origin); err != nil {
+		return nil, err
+	}
+	return &Assessment{
+		ID: id, TenantID: tenantID, OwnerID: ownerID, Title: in.Title, Subject: in.Subject,
+		Grade: in.Grade, ClassIDs: in.ClassIDs, Status: StatusDraft, Origin: origin,
+		SourcePlanID: in.SourcePlanID, Rubric: in.Rubric, Items: in.Items,
+		CreatedAt: now, UpdatedAt: now,
+	}, nil
+}
+
+// NewFromHandoff cria uma avaliação em rascunho a partir de um plano.
+func NewFromHandoff(id, tenantID, ownerID string, seed HandoffSeed, now time.Time) (*Assessment, error) {
+	items := make([]AssessmentItem, 0, len(seed.Objectives)+len(seed.Outline))
+	for _, objective := range seed.Objectives {
+		if objective = strings.TrimSpace(objective); objective != "" {
+			items = append(items, AssessmentItem{
+				Prompt: "Explique: " + objective, Type: question.TypeOpen, Points: 1,
+			})
+		}
+	}
+	for _, topic := range seed.Outline {
+		if topic = strings.TrimSpace(topic); topic != "" {
+			items = append(items, AssessmentItem{
+				Prompt: "Descreva o conteúdo de " + topic + ".", Type: question.TypeOpen, Points: 1,
+			})
+		}
+	}
+	if len(items) == 0 {
+		items = append(items, AssessmentItem{
+			Prompt: fmt.Sprintf("Explique os conceitos centrais de %s.", strings.TrimSpace(seed.Title)),
+			Type:   question.TypeOpen, Points: 1,
+		})
+	}
+	rubric := ""
+	if len(seed.Skills) > 0 {
+		rubric = "Habilidades: " + strings.Join(seed.Skills, ", ")
+	}
+	return New(id, tenantID, ownerID, Input{
+		Title: seed.Title, Subject: seed.Subject, Grade: seed.Grade,
+		SourcePlanID: seed.SourcePlanID, Rubric: rubric, Items: items,
+	}, OriginAI, now)
+}
+
+// Update valida e aplica uma atualização parcial.
+func (a *Assessment) Update(p Patch, now time.Time) error {
+	in := Input{
+		Title: a.Title, Subject: a.Subject, Grade: a.Grade, ClassIDs: a.ClassIDs,
+		SourcePlanID: a.SourcePlanID, Rubric: a.Rubric, Items: a.Items,
+	}
+	if p.Title != nil {
+		in.Title = *p.Title
+	}
+	if p.Subject != nil {
+		in.Subject = *p.Subject
+	}
+	if p.Grade != nil {
+		in.Grade = *p.Grade
+	}
+	if p.ClassIDs != nil {
+		in.ClassIDs = *p.ClassIDs
+	}
+	if p.Rubric != nil {
+		in.Rubric = *p.Rubric
+	}
+	if p.Items != nil {
+		in.Items = *p.Items
+	}
+	in = normalize(in)
+	if err := validate(in, a.Origin); err != nil {
+		return err
+	}
+	status := a.Status
+	if p.Status != nil {
+		status = *p.Status
+		if !status.Valid() {
+			return lessonplan.Invalid("status inválido", lessonplan.FieldError{Field: "status", Reason: "invalid"})
+		}
+	}
+	a.Title, a.Subject, a.Grade, a.ClassIDs = in.Title, in.Subject, in.Grade, in.ClassIDs
+	a.Rubric, a.Items, a.Status, a.UpdatedAt = in.Rubric, in.Items, status, now
+	return nil
+}
+
+// Publish publica uma avaliação em rascunho.
+func (a *Assessment) Publish(now time.Time) error {
+	if a.Status != StatusDraft {
+		return lessonplan.Conflict("somente avaliações em rascunho podem ser publicadas")
+	}
+	if len(a.Items) == 0 {
+		return lessonplan.Conflict("avaliação sem itens não pode ser publicada")
+	}
+	a.Status = StatusPublished
+	a.UpdatedAt = now
+	return nil
+}
+
+// Valid informa se o status é suportado.
+func (s Status) Valid() bool {
+	return s == StatusDraft || s == StatusPublished || s == StatusArchived || s == StatusTrashed
+}
+
+func normalize(in Input) Input {
+	in.Title = strings.TrimSpace(in.Title)
+	in.Subject = strings.TrimSpace(in.Subject)
+	in.Grade = strings.TrimSpace(in.Grade)
+	in.SourcePlanID = strings.TrimSpace(in.SourcePlanID)
+	in.Rubric = strings.TrimSpace(in.Rubric)
+	in.ClassIDs = cleanStrings(in.ClassIDs)
+	items := make([]AssessmentItem, len(in.Items))
+	for i, item := range in.Items {
+		item.QuestionID = strings.TrimSpace(item.QuestionID)
+		item.Prompt = strings.TrimSpace(item.Prompt)
+		item.Answer = strings.TrimSpace(item.Answer)
+		item.Choices = cleanStrings(item.Choices)
+		items[i] = item
+	}
+	in.Items = items
+	return in
+}
+
+func validate(in Input, origin Origin) error {
+	fields := make([]lessonplan.FieldError, 0)
+	if in.Title == "" {
+		fields = append(fields, lessonplan.FieldError{Field: "title", Reason: "required"})
+	}
+	if origin != OriginManual && origin != OriginAI && origin != OriginDuplicate {
+		fields = append(fields, lessonplan.FieldError{Field: "origin", Reason: "invalid"})
+	}
+	for i, item := range in.Items {
+		prefix := fmt.Sprintf("items.%d.", i)
+		if item.Prompt == "" {
+			fields = append(fields, lessonplan.FieldError{Field: prefix + "prompt", Reason: "required"})
+		}
+		if item.Type != question.TypeMCQ && item.Type != question.TypeOpen && item.Type != question.TypeTrueFalse {
+			fields = append(fields, lessonplan.FieldError{Field: prefix + "type", Reason: "invalid"})
+		}
+		if item.Points <= 0 {
+			fields = append(fields, lessonplan.FieldError{Field: prefix + "points", Reason: "must_be_positive"})
+		}
+		if item.Type == question.TypeMCQ && (len(item.Choices) < 2 || !contains(item.Choices, item.Answer)) {
+			fields = append(fields, lessonplan.FieldError{Field: prefix + "answer", Reason: "invalid"})
+		}
+	}
+	if len(fields) > 0 {
+		return lessonplan.Invalid("avaliação inválida", fields...)
+	}
+	return nil
+}
+
+func cleanStrings(in []string) []string {
+	out := make([]string, 0, len(in))
+	for _, value := range in {
+		if value = strings.TrimSpace(value); value != "" {
+			out = append(out, value)
+		}
+	}
+	return out
+}
+
+func contains(values []string, value string) bool {
+	for _, current := range values {
+		if current == value {
+			return true
+		}
+	}
+	return false
+}
