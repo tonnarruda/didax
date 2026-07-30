@@ -66,7 +66,11 @@ export default function ClassDetailPage() {
   const [busy, setBusy] = useState(false)
   const [form, setForm] = useState({ name: '', email: '' })
   const [classForm, setClassForm] = useState({ name: '', grade: '', subject: '' })
-  const [attendanceDate, setAttendanceDate] = useState(new Date().toISOString().slice(0, 10))
+  const [attendanceDate, setAttendanceDate] = useState(() => {
+    const now = new Date()
+    const local = new Date(now.getTime() - now.getTimezoneOffset() * 60000)
+    return local.toISOString().slice(0, 10)
+  })
   const [marks, setMarks] = useState({})
 
   useEffect(() => {
@@ -467,7 +471,7 @@ export default function ClassDetailPage() {
               {!classReport.loading && !classReport.error && (
                 <div className="class-overview">
                   <div className="class-overview__stat">
-                    <strong>{(classReport.data?.avg_score ?? 0) ? classReport.data.avg_score.toFixed(1) : '—'}</strong>
+                    <strong>{classReport.data?.avg_score == null ? '—' : Number(classReport.data.avg_score).toFixed(1)}</strong>
                     <span>média atual da turma</span>
                   </div>
                   <p className="class-empty__text">

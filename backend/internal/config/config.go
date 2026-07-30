@@ -49,8 +49,7 @@ type Config struct {
 	LogLevel slog.Level
 }
 
-// UseMongo informa se há MongoDB configurado. Sem URI, a API sobe com
-// repositório em memória — útil para desenvolvimento local.
+// UseMongo informa se há MongoDB configurado. A API exige URI válida no boot.
 func (c Config) UseMongo() bool { return c.MongoURI != "" }
 
 // Load lê a configuração do ambiente.
@@ -63,7 +62,7 @@ func Load() (Config, error) {
 		MongoDB:         env("MONGO_DB", "didax"),
 		AuthMode:        env("AUTH_MODE", AuthJWT),
 		JWTSecret:       env("JWT_SECRET", ""),
-		AIProvider:      env("AI_PROVIDER", AIFake),
+		AIProvider:      env("AI_PROVIDER", AIClaude),
 		AnthropicAPIKey: firstNonEmpty(env("ANTHROPIC_API_KEY", ""), env("CLAUDE_API_KEY", "")),
 		AIModel:         env("AI_MODEL", "claude-sonnet-5"),
 		AIEffort:        strings.ToLower(env("AI_EFFORT", "medium")),
@@ -78,6 +77,9 @@ func Load() (Config, error) {
 
 	if c.Port < 1 || c.Port > 65535 {
 		problems = append(problems, "PORT fora do intervalo 1..65535")
+	}
+	if !c.UseMongo() {
+		problems = append(problems, "MONGO_URI é obrigatório — a API não sobe sem banco de dados")
 	}
 
 	switch c.AuthMode {
@@ -111,9 +113,9 @@ func Load() (Config, error) {
 			problems = append(problems, "AI_MAX_TOKENS precisa estar entre 1024 e 32000")
 		}
 	case AIFake:
-		// Determinístico, sem rede.
+		problems = append(problems, "AI_PROVIDER=fake não é suportado — use claude")
 	default:
-		problems = append(problems, fmt.Sprintf("AI_PROVIDER inválido: %q (use claude ou fake)", c.AIProvider))
+		problems = append(problems, fmt.Sprintf("AI_PROVIDER inválido: %q (use claude)", c.AIProvider))
 	}
 
 	if c.TrashTTL <= 0 {

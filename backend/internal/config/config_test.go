@@ -9,7 +9,9 @@ import (
 )
 
 func TestDefaults(t *testing.T) {
-	t.Setenv("AUTH_MODE", "dev") // dev não exige segredo
+	t.Setenv("AUTH_MODE", "dev")
+	t.Setenv("AI_PROVIDER", "claude")
+	t.Setenv("ANTHROPIC_API_KEY", "sk-ant-teste")
 
 	cfg, err := config.Load()
 	if err != nil {
@@ -21,35 +23,41 @@ func TestDefaults(t *testing.T) {
 	if cfg.MongoDB != "didax" {
 		t.Errorf("MongoDB = %q", cfg.MongoDB)
 	}
-	if cfg.AIProvider != config.AIFake {
-		t.Errorf("AIProvider = %q, quer fake", cfg.AIProvider)
+	if cfg.AIProvider != config.AIClaude {
+		t.Errorf("AIProvider = %q, quer claude", cfg.AIProvider)
 	}
 	if !cfg.UseMongo() {
 		t.Error("sem MONGO_URI definida, o padrão deveria apontar para o MongoDB local")
 	}
 }
 
-func TestEmptyMongoURIMeansNoDatabase(t *testing.T) {
-	// Regressão: `MONGO_URI=` é a forma de pedir a API sem banco (é o que o
-	// Makefile faz em `make run`). Antes, a variável vazia caía no valor padrão e
-	// o processo morria no boot tentando conectar.
+func TestEmptyMongoURIIsRejected(t *testing.T) {
 	t.Setenv("AUTH_MODE", "dev")
 	t.Setenv("MONGO_URI", "")
+	t.Setenv("AI_PROVIDER", "claude")
+	t.Setenv("ANTHROPIC_API_KEY", "sk-ant-teste")
 
-	cfg, err := config.Load()
-	if err != nil {
-		t.Fatalf("Load: %v", err)
+	if _, err := config.Load(); err == nil {
+		t.Fatal("deveria falhar sem MONGO_URI")
+	} else if !strings.Contains(err.Error(), "MONGO_URI") {
+		t.Errorf("erro não menciona MONGO_URI: %v", err)
 	}
-	if cfg.MongoURI != "" {
-		t.Errorf("MongoURI = %q, quer vazia", cfg.MongoURI)
-	}
-	if cfg.UseMongo() {
-		t.Error("UseMongo() deveria ser false com MONGO_URI vazia")
+}
+
+func TestFakeProviderIsRejected(t *testing.T) {
+	t.Setenv("AUTH_MODE", "dev")
+	t.Setenv("AI_PROVIDER", "fake")
+	t.Setenv("ANTHROPIC_API_KEY", "sk-ant-teste")
+
+	if _, err := config.Load(); err == nil {
+		t.Fatal("deveria rejeitar AI_PROVIDER=fake")
 	}
 }
 
 func TestJWTModeRequiresStrongSecret(t *testing.T) {
 	t.Setenv("AUTH_MODE", "jwt")
+	t.Setenv("AI_PROVIDER", "claude")
+	t.Setenv("ANTHROPIC_API_KEY", "sk-ant-teste")
 
 	t.Run("sem segredo", func(t *testing.T) {
 		t.Setenv("JWT_SECRET", "")
@@ -159,15 +167,18 @@ func TestLoadDotEnvDoesNotOverrideExisting(t *testing.T) {
 	}
 
 	t.Setenv("AUTH_MODE", "dev")
-	t.Setenv("AI_PROVIDER", "fake") // já definida — não pode ser sobrescrita
+	t.Setenv("AI_PROVIDER", "claude")
+	t.Setenv("ANTHROPIC_API_KEY", "sk-already-set")
 	_ = os.Unsetenv("CLAUDE_API_KEY")
-	_ = os.Unsetenv("ANTHROPIC_API_KEY")
 
 	if err := config.LoadDotEnv(path); err != nil {
 		t.Fatalf("LoadDotEnv: %v", err)
 	}
-	if got := os.Getenv("AI_PROVIDER"); got != "fake" {
-		t.Errorf("AI_PROVIDER sobrescrita para %q", got)
+	if got := os.Getenv("AI_PROVIDER"); got != "claude" {
+		t.Errorf("AI_PROVIDER = %q", got)
+	}
+	if got := os.Getenv("ANTHROPIC_API_KEY"); got != "sk-already-set" {
+		t.Errorf("ANTHROPIC_API_KEY sobrescrita para %q", got)
 	}
 	if got := os.Getenv("CLAUDE_API_KEY"); got != "sk-from-file" {
 		t.Errorf("CLAUDE_API_KEY = %q, quer sk-from-file", got)
@@ -176,13 +187,13 @@ func TestLoadDotEnvDoesNotOverrideExisting(t *testing.T) {
 
 func TestInvalidValuesAreRejected(t *testing.T) {
 	cases := map[string]map[string]string{
-		"modo de auth desconhecido": {"AUTH_MODE": "oauth"},
+		"modo de auth desconhecido": {"AUTH_MODE": "oauth", "AI_PROVIDER": "claude", "ANTHROPIC_API_KEY": "sk"},
 		"provedor de ia desconhecido": {
 			"AUTH_MODE": "dev", "AI_PROVIDER": "gpt",
 		},
-		"porta fora do intervalo": {"AUTH_MODE": "dev", "PORT": "99999"},
-		"porta não numérica":      {"AUTH_MODE": "dev", "PORT": "oitenta"},
-		"duração inválida":        {"AUTH_MODE": "dev", "TRASH_TTL": "trinta dias"},
+		"porta fora do intervalo": {"AUTH_MODE": "dev", "PORT": "99999", "AI_PROVIDER": "claude", "ANTHROPIC_API_KEY": "sk"},
+		"porta não numérica":      {"AUTH_MODE": "dev", "PORT": "oitenta", "AI_PROVIDER": "claude", "ANTHROPIC_API_KEY": "sk"},
+		"duração inválida":        {"AUTH_MODE": "dev", "TRASH_TTL": "trinta dias", "AI_PROVIDER": "claude", "ANTHROPIC_API_KEY": "sk"},
 	}
 	for name, envs := range cases {
 		t.Run(name, func(t *testing.T) {
@@ -198,6 +209,8 @@ func TestInvalidValuesAreRejected(t *testing.T) {
 
 func TestLogLevelParsing(t *testing.T) {
 	t.Setenv("AUTH_MODE", "dev")
+	t.Setenv("AI_PROVIDER", "claude")
+	t.Setenv("ANTHROPIC_API_KEY", "sk-ant-teste")
 	for value, want := range map[string]string{
 		"debug": "DEBUG", "info": "INFO", "warn": "WARN", "error": "ERROR",
 		"BARULHO": "INFO", // valor desconhecido cai no padrão

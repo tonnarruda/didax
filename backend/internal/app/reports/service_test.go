@@ -33,6 +33,9 @@ func (*reportRepo) UpdateAssessment(context.Context, *assessment.Assessment) err
 func (*reportRepo) FindAssessmentByID(context.Context, string, string) (*assessment.Assessment, error) {
 	return nil, nil
 }
+func (*reportRepo) FindAssessmentByIdempotencyKey(context.Context, string, string, string) (*assessment.Assessment, error) {
+	return nil, nil
+}
 func (*reportRepo) DeleteAssessment(context.Context, string, string) error { return nil }
 func (*reportRepo) InsertClass(context.Context, *classroom.Class) error    { return nil }
 func (*reportRepo) UpdateClass(context.Context, *classroom.Class) error    { return nil }

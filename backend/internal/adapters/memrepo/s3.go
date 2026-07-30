@@ -18,6 +18,13 @@ func (r *Repo) InsertMaterial(_ context.Context, value *material.Material) error
 	if _, ok := r.materials[key]; ok {
 		return lessonplan.Conflict("material já existe")
 	}
+	if ik := strings.TrimSpace(value.IdempotencyKey); ik != "" {
+		for _, existing := range r.materials {
+			if existing.TenantID == value.TenantID && existing.OwnerID == value.OwnerID && existing.IdempotencyKey == ik {
+				return lessonplan.Conflict("material já existe")
+			}
+		}
+	}
 	r.materials[key] = cloneMaterial(value)
 	return nil
 }
@@ -39,6 +46,21 @@ func (r *Repo) FindMaterialByID(_ context.Context, tenantID, id string) (*materi
 		return nil, lessonplan.NotFound("material não encontrado")
 	}
 	return cloneMaterial(value), nil
+}
+
+func (r *Repo) FindMaterialByIdempotencyKey(_ context.Context, tenantID, ownerID, key string) (*material.Material, error) {
+	r.mu.RLock()
+	defer r.mu.RUnlock()
+	key = strings.TrimSpace(key)
+	if key == "" {
+		return nil, lessonplan.NotFound("material não encontrado")
+	}
+	for _, value := range r.materials {
+		if value.TenantID == tenantID && value.OwnerID == ownerID && value.IdempotencyKey == key {
+			return cloneMaterial(value), nil
+		}
+	}
+	return nil, lessonplan.NotFound("material não encontrado")
 }
 func (r *Repo) DeleteMaterial(_ context.Context, tenantID, id string) error {
 	r.mu.Lock()

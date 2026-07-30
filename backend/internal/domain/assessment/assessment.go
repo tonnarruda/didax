@@ -48,20 +48,21 @@ type AssessmentItem struct {
 
 // Assessment representa uma avaliação.
 type Assessment struct {
-	ID           string
-	TenantID     string
-	OwnerID      string
-	Title        string
-	Subject      string
-	Grade        string
-	ClassIDs     []string
-	Status       Status
-	Origin       Origin
-	SourcePlanID string
-	Rubric       string
-	Items        []AssessmentItem
-	CreatedAt    time.Time
-	UpdatedAt    time.Time
+	ID              string
+	TenantID        string
+	OwnerID         string
+	Title           string
+	Subject         string
+	Grade           string
+	ClassIDs        []string
+	Status          Status
+	Origin          Origin
+	SourcePlanID    string
+	IdempotencyKey  string
+	Rubric          string
+	Items           []AssessmentItem
+	CreatedAt       time.Time
+	UpdatedAt       time.Time
 }
 
 // Input contém os dados editáveis de uma avaliação.
@@ -88,13 +89,14 @@ type Patch struct {
 
 // HandoffSeed contém os dados recebidos de um plano de aula.
 type HandoffSeed struct {
-	SourcePlanID string
-	Title        string
-	Subject      string
-	Grade        string
-	Objectives   []string
-	Skills       []string
-	Outline      []string
+	SourcePlanID   string
+	Title          string
+	Subject        string
+	Grade          string
+	Objectives     []string
+	Skills         []string
+	Outline        []string
+	IdempotencyKey string
 }
 
 // New cria uma avaliação validada.
@@ -138,10 +140,15 @@ func NewFromHandoff(id, tenantID, ownerID string, seed HandoffSeed, now time.Tim
 	if len(seed.Skills) > 0 {
 		rubric = "Habilidades: " + strings.Join(seed.Skills, ", ")
 	}
-	return New(id, tenantID, ownerID, Input{
+	a, err := New(id, tenantID, ownerID, Input{
 		Title: seed.Title, Subject: seed.Subject, Grade: seed.Grade,
 		SourcePlanID: seed.SourcePlanID, Rubric: rubric, Items: items,
 	}, OriginAI, now)
+	if err != nil {
+		return nil, err
+	}
+	a.IdempotencyKey = strings.TrimSpace(seed.IdempotencyKey)
+	return a, nil
 }
 
 // Update valida e aplica uma atualização parcial.

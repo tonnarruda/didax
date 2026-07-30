@@ -45,6 +45,7 @@ type Material struct {
 	Status                Status
 	Origin                Origin
 	SourcePlanID          string
+	IdempotencyKey        string
 	Outline               []string
 	Body                  string
 	CreatedAt, UpdatedAt  time.Time
@@ -52,9 +53,9 @@ type Material struct {
 
 // Input contém os dados editáveis de um material.
 type Input struct {
-	Title, Subject, Grade, SourcePlanID, Body string
-	Type                                      Type
-	ClassIDs, Outline                         []string
+	Title, Subject, Grade, SourcePlanID, Body, IdempotencyKey string
+	Type                                                      Type
+	ClassIDs, Outline                                         []string
 }
 
 // Patch contém uma atualização parcial.
@@ -73,7 +74,8 @@ func New(id, tenantID, ownerID string, in Input, origin Origin, now time.Time) (
 	}
 	return &Material{ID: id, TenantID: tenantID, OwnerID: ownerID, Title: in.Title, Type: in.Type,
 		Subject: in.Subject, Grade: in.Grade, ClassIDs: in.ClassIDs, Status: StatusDraft, Origin: origin,
-		SourcePlanID: in.SourcePlanID, Outline: in.Outline, Body: in.Body, CreatedAt: now, UpdatedAt: now}, nil
+		SourcePlanID: in.SourcePlanID, IdempotencyKey: strings.TrimSpace(in.IdempotencyKey),
+		Outline: in.Outline, Body: in.Body, CreatedAt: now, UpdatedAt: now}, nil
 }
 
 // Update valida e aplica uma atualização parcial.

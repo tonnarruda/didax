@@ -48,13 +48,14 @@ type generateAssessmentRequest struct {
 }
 
 type handoffAssessmentRequest struct {
-	SourcePlanID string   `json:"source_plan_id"`
-	Title        string   `json:"title"`
-	Subject      string   `json:"subject"`
-	Grade        string   `json:"grade"`
-	Objectives   []string `json:"objectives"`
-	Skills       []string `json:"skills"`
-	Outline      []string `json:"outline"`
+	SourcePlanID   string   `json:"source_plan_id"`
+	Title          string   `json:"title"`
+	Subject        string   `json:"subject"`
+	Grade          string   `json:"grade"`
+	Objectives     []string `json:"objectives"`
+	Skills         []string `json:"skills"`
+	Outline        []string `json:"outline"`
+	IdempotencyKey string   `json:"idempotency_key"`
 }
 
 type assessmentItemResponse struct {
@@ -234,6 +235,7 @@ func (s *Server) createAssessmentFromHandoff(w http.ResponseWriter, r *http.Requ
 	value, err := s.assessments.CreateFromHandoff(r.Context(), actorFrom(r.Context()), assessments.HandoffSeed{
 		SourcePlanID: req.SourcePlanID, Title: req.Title, Subject: req.Subject, Grade: req.Grade,
 		Objectives: req.Objectives, Skills: req.Skills, Outline: req.Outline,
+		IdempotencyKey: req.IdempotencyKey,
 	})
 	if err != nil {
 		s.writeError(w, r, err)

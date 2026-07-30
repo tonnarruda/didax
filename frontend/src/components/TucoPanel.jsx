@@ -4,12 +4,8 @@ import './TucoPanel.css'
 
 /**
  * Cartão do Tuco na trilha lateral.
- *
- * O botão "Conversar com o Tuco" está desabilitado: não existe endpoint de chat
- * no backend (o PRD-002 não especifica um). Mostrá-lo clicável seria prometer
- * algo que não responde — o title explica o motivo em vez de esconder.
  */
-export default function TucoPanel({ title = 'Tuco', children, footer }) {
+export default function TucoPanel({ title = 'Tuco', children, footer, onChat }) {
   return (
     <section className="card tuco-panel">
       <header className="tuco-panel__head">
@@ -28,8 +24,9 @@ export default function TucoPanel({ title = 'Tuco', children, footer }) {
         <button
           type="button"
           className="tuco-panel__cta"
-          disabled
-          title="O chat com o Tuco ainda não tem endpoint no backend"
+          onClick={onChat}
+          disabled={!onChat}
+          title={onChat ? 'Abrir chat com o Tuco' : 'Chat indisponível'}
         >
           <IconMessage /> Conversar com o Tuco
         </button>

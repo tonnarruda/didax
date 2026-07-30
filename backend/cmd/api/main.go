@@ -15,7 +15,6 @@ import (
 	"github.com/tonnarruda/didax/backend/internal/adapters/ai"
 	"github.com/tonnarruda/didax/backend/internal/adapters/analytics"
 	"github.com/tonnarruda/didax/backend/internal/adapters/bncc"
-	"github.com/tonnarruda/didax/backend/internal/adapters/memrepo"
 	mongoadapter "github.com/tonnarruda/didax/backend/internal/adapters/mongo"
 	"github.com/tonnarruda/didax/backend/internal/app/aichat"
 	"github.com/tonnarruda/didax/backend/internal/app/assessments"
@@ -70,7 +69,10 @@ func run() error {
 	}
 	defer closeRepo()
 
-	contentAI := buildAI(cfg, log)
+	contentAI, err := buildAI(cfg, log)
+	if err != nil {
+		return err
+	}
 
 	bnccCatalog, err := loadBNCC(log)
 	if err != nil {
@@ -193,14 +195,10 @@ func run() error {
 	return nil
 }
 
-// buildRepository escolhe o repositório conforme a configuração.
-//
-// Sem MONGO_URI a API sobe em memória: dá para rodar o módulo localmente sem
-// instalar banco, ao custo de perder os dados no encerramento.
+// buildRepository conecta ao MongoDB. Sem URI a API não sobe.
 func buildRepository(ctx context.Context, cfg config.Config, log *slog.Logger) (ports.Repository, func(), error) {
 	if !cfg.UseMongo() {
-		log.Warn("MONGO_URI não definida: usando repositório em memória — os dados serão perdidos ao encerrar")
-		return memrepo.New(), func() {}, nil
+		return nil, nil, fmt.Errorf("MONGO_URI é obrigatório")
 	}
 
 	connectCtx, cancel := context.WithTimeout(ctx, 15*time.Second)
@@ -235,23 +233,22 @@ type contentAI interface {
 	ports.CorrectionAI
 }
 
-func buildAI(cfg config.Config, log *slog.Logger) contentAI {
-	if cfg.AIProvider == config.AIClaude {
-		log.Info("ia: claude",
-			slog.String("model", cfg.AIModel),
-			slog.String("effort", cfg.AIEffort),
-			slog.Int("max_tokens", cfg.AIMaxTokens),
-		)
-		return ai.NewClaude(ai.ClaudeOptions{
-			APIKey:    cfg.AnthropicAPIKey,
-			Model:     cfg.AIModel,
-			Timeout:   cfg.AITimeout,
-			Effort:    cfg.AIEffort,
-			MaxTokens: cfg.AIMaxTokens,
-		})
+func buildAI(cfg config.Config, log *slog.Logger) (contentAI, error) {
+	if cfg.AIProvider != config.AIClaude {
+		return nil, fmt.Errorf("apenas AI_PROVIDER=claude é suportado (recebido %q)", cfg.AIProvider)
 	}
-	log.Warn("ia: adaptador determinístico (AI_PROVIDER=fake) — os planos gerados são de exemplo")
-	return &ai.Fake{}
+	log.Info("ia: claude",
+		slog.String("model", cfg.AIModel),
+		slog.String("effort", cfg.AIEffort),
+		slog.Int("max_tokens", cfg.AIMaxTokens),
+	)
+	return ai.NewClaude(ai.ClaudeOptions{
+		APIKey:    cfg.AnthropicAPIKey,
+		Model:     cfg.AIModel,
+		Timeout:   cfg.AITimeout,
+		Effort:    cfg.AIEffort,
+		MaxTokens: cfg.AIMaxTokens,
+	}), nil
 }
 
 func loadBNCC(log *slog.Logger) (*bncc.Catalog, error) {

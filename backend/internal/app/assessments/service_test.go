@@ -73,6 +73,60 @@ func TestGenerateRejeitaQuantidadeDivergente(t *testing.T) {
 	}
 }
 
+func TestCreateFromHandoffEIdempotentePorChave(t *testing.T) {
+	ctx := context.Background()
+	svc := assessments.New(memrepo.New(), &ai.Fake{}, &sys.FixedClock{T: time.Now()}, &sys.SeqIDGen{})
+	actor := lessonplan.Actor{UserID: "usr_ana", Role: lessonplan.RoleProfessor, TenantID: "sch_a"}
+	seed := assessments.HandoffSeed{
+		SourcePlanID: "p_1", Title: "Frações", Subject: "Matemática", Grade: "5º ano",
+		Objectives: []string{"Comparar"}, Outline: []string{"Prática"},
+		IdempotencyKey: "idem_1",
+	}
+
+	first, err := svc.CreateFromHandoff(ctx, actor, seed)
+	if err != nil {
+		t.Fatal(err)
+	}
+	second, err := svc.CreateFromHandoff(ctx, actor, seed)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if first.ID != second.ID {
+		t.Fatalf("esperava mesma avaliação, veio %q e %q", first.ID, second.ID)
+	}
+	items, err := svc.List(ctx, actor, assessments.ListFilter{})
+	if err != nil || len(items) != 1 {
+		t.Fatalf("List() = %+v, %v", items, err)
+	}
+}
+
+func TestCreateFromHandoffPermiteNovoComOutraChave(t *testing.T) {
+	ctx := context.Background()
+	svc := assessments.New(memrepo.New(), &ai.Fake{}, &sys.FixedClock{T: time.Now()}, &sys.SeqIDGen{})
+	actor := lessonplan.Actor{UserID: "usr_ana", Role: lessonplan.RoleProfessor, TenantID: "sch_a"}
+
+	first, err := svc.CreateFromHandoff(ctx, actor, assessments.HandoffSeed{
+		SourcePlanID: "p_1", Title: "V1", Subject: "Matemática", Grade: "5º ano",
+		Objectives: []string{"A"}, IdempotencyKey: "idem_a",
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	second, err := svc.CreateFromHandoff(ctx, actor, assessments.HandoffSeed{
+		SourcePlanID: "p_1", Title: "V2", Subject: "Matemática", Grade: "5º ano",
+		Objectives: []string{"B"}, IdempotencyKey: "idem_b",
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if first.ID == second.ID {
+		t.Fatal("chaves diferentes devem criar avaliações distintas")
+	}
+	if second.Title != "V2" {
+		t.Fatalf("Title = %q, quer V2", second.Title)
+	}
+}
+
 type questionAIStub struct {
 	items []question.Input
 }

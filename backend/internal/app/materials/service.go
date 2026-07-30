@@ -32,10 +32,10 @@ type GenerateInput struct {
 
 // HandoffSeed contém os dados recebidos de um plano.
 type HandoffSeed struct {
-	SourcePlanID, Title, Subject, Grade string
-	ClassIDs, Outline                   []string
-	Body                                string
-	Type                                material.Type
+	SourcePlanID, Title, Subject, Grade, IdempotencyKey string
+	ClassIDs, Outline                                   []string
+	Body                                                string
+	Type                                                material.Type
 }
 
 // Export contém o arquivo HTML exportado.
@@ -170,6 +170,7 @@ func (s *Service) Generate(ctx context.Context, actor lessonplan.Actor, in Gener
 }
 
 // CreateFromHandoff cria um material a partir de um plano.
+// Com IdempotencyKey, retries da mesma tentativa devolvem o mesmo recurso.
 func (s *Service) CreateFromHandoff(ctx context.Context, actor lessonplan.Actor, seed HandoffSeed) (*material.Material, error) {
 	if err := actor.Validate(); err != nil {
 		return nil, err
@@ -181,7 +182,28 @@ func (s *Service) CreateFromHandoff(ctx context.Context, actor lessonplan.Actor,
 	if kind == "" {
 		kind = material.TypeSlides
 	}
-	return s.create(ctx, actor, material.Input{Title: seed.Title, Type: kind, Subject: seed.Subject, Grade: seed.Grade, ClassIDs: seed.ClassIDs, SourcePlanID: seed.SourcePlanID, Outline: seed.Outline, Body: seed.Body}, material.OriginAI)
+	key := strings.TrimSpace(seed.IdempotencyKey)
+	if key != "" {
+		existing, err := s.repo.FindMaterialByIdempotencyKey(ctx, actor.TenantID, actor.UserID, key)
+		if err == nil {
+			return existing, nil
+		}
+		if lessonplan.CodeOf(err) != lessonplan.CodeNotFound {
+			return nil, err
+		}
+	}
+	value, err := s.create(ctx, actor, material.Input{
+		Title: seed.Title, Type: kind, Subject: seed.Subject, Grade: seed.Grade,
+		ClassIDs: seed.ClassIDs, SourcePlanID: seed.SourcePlanID, Outline: seed.Outline,
+		Body: seed.Body, IdempotencyKey: key,
+	}, material.OriginAI)
+	if err != nil && key != "" && lessonplan.CodeOf(err) == lessonplan.CodeConflict {
+		existing, findErr := s.repo.FindMaterialByIdempotencyKey(ctx, actor.TenantID, actor.UserID, key)
+		if findErr == nil {
+			return existing, nil
+		}
+	}
+	return value, err
 }
 
 // ExportHTML exporta o material como HTML.

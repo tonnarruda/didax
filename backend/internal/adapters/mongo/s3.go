@@ -3,6 +3,7 @@ package mongo
 import (
 	"context"
 	"errors"
+	"strings"
 	"time"
 
 	"go.mongodb.org/mongo-driver/bson"
@@ -30,12 +31,13 @@ type materialDoc struct {
 	Grade        string          `bson:"grade"`
 	ClassIDs     []string        `bson:"class_ids"`
 	Status       material.Status `bson:"status"`
-	Origin       material.Origin `bson:"origin"`
-	SourcePlanID string          `bson:"source_plan_id,omitempty"`
-	Outline      []string        `bson:"outline"`
-	Body         string          `bson:"body"`
-	CreatedAt    time.Time       `bson:"created_at"`
-	UpdatedAt    time.Time       `bson:"updated_at"`
+	Origin         material.Origin `bson:"origin"`
+	SourcePlanID   string          `bson:"source_plan_id,omitempty"`
+	IdempotencyKey string          `bson:"idempotency_key,omitempty"`
+	Outline        []string        `bson:"outline"`
+	Body           string          `bson:"body"`
+	CreatedAt      time.Time       `bson:"created_at"`
+	UpdatedAt      time.Time       `bson:"updated_at"`
 }
 type submissionDoc struct {
 	ID           string              `bson:"_id"`
@@ -76,6 +78,24 @@ func (r *Repo) UpdateMaterial(ctx context.Context, v *material.Material) error {
 func (r *Repo) FindMaterialByID(ctx context.Context, tenantID, id string) (*material.Material, error) {
 	var d materialDoc
 	err := r.materials.FindOne(ctx, bson.M{"_id": id, "tenant_id": tenantID}).Decode(&d)
+	if errors.Is(err, mongo.ErrNoDocuments) {
+		return nil, lessonplan.NotFound("material não encontrado")
+	}
+	if err != nil {
+		return nil, lessonplan.Internal("falha ao buscar material", err)
+	}
+	return fromMaterialDoc(d), nil
+}
+
+func (r *Repo) FindMaterialByIdempotencyKey(ctx context.Context, tenantID, ownerID, key string) (*material.Material, error) {
+	key = strings.TrimSpace(key)
+	if key == "" {
+		return nil, lessonplan.NotFound("material não encontrado")
+	}
+	var d materialDoc
+	err := r.materials.FindOne(ctx, bson.M{
+		"tenant_id": tenantID, "owner_id": ownerID, "idempotency_key": key,
+	}).Decode(&d)
 	if errors.Is(err, mongo.ErrNoDocuments) {
 		return nil, lessonplan.NotFound("material não encontrado")
 	}
@@ -192,10 +212,18 @@ func (r *Repo) ListSubmissions(ctx context.Context, tenantID, ownerID string, f 
 }
 
 func toMaterialDoc(v *material.Material) materialDoc {
-	return materialDoc{v.ID, v.TenantID, v.OwnerID, v.Title, v.Type, v.Subject, v.Grade, v.ClassIDs, v.Status, v.Origin, v.SourcePlanID, v.Outline, v.Body, v.CreatedAt, v.UpdatedAt}
+	return materialDoc{
+		v.ID, v.TenantID, v.OwnerID, v.Title, v.Type, v.Subject, v.Grade, v.ClassIDs,
+		v.Status, v.Origin, v.SourcePlanID, v.IdempotencyKey, v.Outline, v.Body, v.CreatedAt, v.UpdatedAt,
+	}
 }
 func fromMaterialDoc(d materialDoc) *material.Material {
-	return &material.Material{ID: d.ID, TenantID: d.TenantID, OwnerID: d.OwnerID, Title: d.Title, Type: d.Type, Subject: d.Subject, Grade: d.Grade, ClassIDs: d.ClassIDs, Status: d.Status, Origin: d.Origin, SourcePlanID: d.SourcePlanID, Outline: d.Outline, Body: d.Body, CreatedAt: d.CreatedAt, UpdatedAt: d.UpdatedAt}
+	return &material.Material{
+		ID: d.ID, TenantID: d.TenantID, OwnerID: d.OwnerID, Title: d.Title, Type: d.Type,
+		Subject: d.Subject, Grade: d.Grade, ClassIDs: d.ClassIDs, Status: d.Status, Origin: d.Origin,
+		SourcePlanID: d.SourcePlanID, IdempotencyKey: d.IdempotencyKey, Outline: d.Outline, Body: d.Body,
+		CreatedAt: d.CreatedAt, UpdatedAt: d.UpdatedAt,
+	}
 }
 func toSubmissionDoc(v *correction.Submission) submissionDoc {
 	return submissionDoc{v.ID, v.TenantID, v.OwnerID, v.AssessmentID, v.ClassID, v.StudentID, v.StudentName, v.Answers, v.Score, v.Feedback, v.Status, v.CreatedAt, v.UpdatedAt}

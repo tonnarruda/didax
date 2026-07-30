@@ -34,7 +34,6 @@ export default function MaterialEditorPage() {
     const key = 'didax.material.handoff'
     const raw = sessionStorage.getItem(key)
     if (!raw) return
-    sessionStorage.removeItem(key)
     let seed
     try {
       seed = JSON.parse(raw)
@@ -42,6 +41,9 @@ export default function MaterialEditorPage() {
       setFeedback({ tone: 'error', text: 'Não foi possível ler o conteúdo do plano.' })
       return
     }
+    if (!seed.idempotency_key) seed.idempotency_key = crypto.randomUUID()
+    const claim = JSON.stringify(seed)
+    sessionStorage.removeItem(key)
     const payload = {
       source_plan_id: seed.source_plan_id,
       title: seed.title,
@@ -51,12 +53,13 @@ export default function MaterialEditorPage() {
       class_ids: seed.class_ids ?? [],
       outline: seed.outline ?? [],
       body: seed.body || seed.syllabus || '',
+      idempotency_key: seed.idempotency_key,
     }
     setBusy(true)
     materials.fromHandoff(payload)
       .then((created) => navigate(`/materiais/${created.id}`, { replace: true }))
       .catch((err) => {
-        sessionStorage.setItem(key, raw)
+        sessionStorage.setItem(key, claim)
         setFeedback({ tone: 'error', text: err.userMessage || err.message })
       })
       .finally(() => setBusy(false))

@@ -87,19 +87,10 @@ export const originLabel = {
 /**
  * Turmas.
  *
- * Nomes vêm do módulo Turmas (API). Mantemos um fallback local só para IDs
- * legados que ainda apareçam em planos antigos.
+ * Nomes vêm do módulo Turmas (API) via setClassNames / loadClassesCache.
+ * Sem cache, o rótulo cai no próprio ID.
  */
-const CLASS_NAMES = new Map(Object.entries({
-  cls_9a: '9º A',
-  cls_9b: '9º B',
-  cls_8a: '8º A',
-  cls_8b: '8º B',
-  cls_7a: '7º A',
-  cls_7b: '7º B',
-  cls_6a: '6º A',
-  cls_6b: '6º B',
-}))
+const CLASS_NAMES = new Map()
 
 export function classLabel(id) {
   return CLASS_NAMES.get(id) ?? id
@@ -109,14 +100,6 @@ export function classListLabel(ids = []) {
   if (!ids.length) return null
   return ids.map(classLabel).join(', ')
 }
-
-/** Lista atualizada de turmas para filtros (não é snapshot estático). */
-export function listKnownClasses() {
-  return [...CLASS_NAMES.entries()].map(([id, name]) => ({ id, name }))
-}
-
-/** @deprecated use listKnownClasses() — mantido para imports legados. */
-export const KNOWN_CLASSES = listKnownClasses()
 
 export function setClassNames(items = []) {
   items.forEach(({ id, name }) => {

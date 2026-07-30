@@ -99,7 +99,7 @@ export default function CorrectionsPage() {
             </section>
             {selected.error && <Banner tone="error">{selected.error}</Banner>}
             <form id="grade-form" className="module-form" onSubmit={grade}>
-              <Field label="Nota" htmlFor="correction-score"><input id="correction-score" className="module-input" type="number" min="0" step="0.1" value={selected.score} onChange={(e) => setSelected((value) => ({ ...value, score: e.target.value }))} required /></Field>
+              <Field label="Nota" htmlFor="correction-score"><input id="correction-score" className="module-input" type="number" min="0" max="10" step="0.1" value={selected.score} onChange={(e) => setSelected((value) => ({ ...value, score: e.target.value }))} required /></Field>
               <Field label="Devolutiva" htmlFor="correction-feedback"><textarea id="correction-feedback" className="module-textarea" rows="7" value={selected.feedback} onChange={(e) => setSelected((value) => ({ ...value, feedback: e.target.value }))} /></Field>
               <button className="btn btn--ghost" type="button" disabled={selected.busy || selected.aiBusy} onClick={suggestFeedback}>{selected.aiBusy ? <Spinner /> : <IconSparkles />} Sugerir devolutiva com IA</button>
             </form>

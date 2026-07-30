@@ -18,6 +18,7 @@ type MaterialRepository interface {
 	InsertMaterial(context.Context, *material.Material) error
 	UpdateMaterial(context.Context, *material.Material) error
 	FindMaterialByID(ctx context.Context, tenantID, id string) (*material.Material, error)
+	FindMaterialByIdempotencyKey(ctx context.Context, tenantID, ownerID, key string) (*material.Material, error)
 	ListMaterials(ctx context.Context, tenantID, ownerID string, filter MaterialFilter) ([]*material.Material, error)
 	DeleteMaterial(ctx context.Context, tenantID, id string) error
 }

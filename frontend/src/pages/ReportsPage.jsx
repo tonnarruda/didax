@@ -63,7 +63,7 @@ export default function ReportsPage() {
           <div className="reports-grid">
             <section className="card module-card reports-stat">
               <span className="reports-stat__label">Média geral</span>
-              <strong className="reports-stat__value">{avg ? avg.toFixed(1) : '—'}</strong>
+              <strong className="reports-stat__value">{data?.avg_score == null ? '—' : Number(avg).toFixed(1)}</strong>
               <span className="reports-stat__foot">Notas lançadas nas correções</span>
             </section>
             <section className="card module-card reports-stat">

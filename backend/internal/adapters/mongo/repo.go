@@ -159,10 +159,24 @@ func (r *Repo) EnsureIndexes(ctx context.Context) error {
 	if _, err := r.assessments.Indexes().CreateMany(ctx, []mongo.IndexModel{
 		{Keys: bson.D{{Key: "tenant_id", Value: 1}, {Key: "owner_id", Value: 1}, {Key: "status", Value: 1}, {Key: "updated_at", Value: -1}}},
 		{Keys: bson.D{{Key: "tenant_id", Value: 1}, {Key: "subject", Value: 1}, {Key: "grade", Value: 1}}},
+		{
+			Keys: bson.D{{Key: "tenant_id", Value: 1}, {Key: "owner_id", Value: 1}, {Key: "idempotency_key", Value: 1}},
+			Options: options.Index().SetUnique(true).SetPartialFilterExpression(bson.M{
+				"idempotency_key": bson.M{"$type": "string", "$gt": ""},
+			}),
+		},
 	}); err != nil {
 		return fmt.Errorf("mongo: índices de %s: %w", CollAssessments, err)
 	}
-	if _, err := r.materials.Indexes().CreateOne(ctx, mongo.IndexModel{Keys: bson.D{{Key: "tenant_id", Value: 1}, {Key: "owner_id", Value: 1}, {Key: "status", Value: 1}, {Key: "updated_at", Value: -1}}}); err != nil {
+	if _, err := r.materials.Indexes().CreateMany(ctx, []mongo.IndexModel{
+		{Keys: bson.D{{Key: "tenant_id", Value: 1}, {Key: "owner_id", Value: 1}, {Key: "status", Value: 1}, {Key: "updated_at", Value: -1}}},
+		{
+			Keys: bson.D{{Key: "tenant_id", Value: 1}, {Key: "owner_id", Value: 1}, {Key: "idempotency_key", Value: 1}},
+			Options: options.Index().SetUnique(true).SetPartialFilterExpression(bson.M{
+				"idempotency_key": bson.M{"$type": "string", "$gt": ""},
+			}),
+		},
+	}); err != nil {
 		return fmt.Errorf("mongo: índices de %s: %w", CollMaterials, err)
 	}
 	if _, err := r.submissions.Indexes().CreateOne(ctx, mongo.IndexModel{Keys: bson.D{{Key: "tenant_id", Value: 1}, {Key: "owner_id", Value: 1}, {Key: "assessment_id", Value: 1}, {Key: "status", Value: 1}}}); err != nil {

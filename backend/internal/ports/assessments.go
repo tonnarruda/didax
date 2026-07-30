@@ -19,6 +19,7 @@ type AssessmentRepository interface {
 	InsertAssessment(ctx context.Context, value *assessment.Assessment) error
 	UpdateAssessment(ctx context.Context, value *assessment.Assessment) error
 	FindAssessmentByID(ctx context.Context, tenantID, id string) (*assessment.Assessment, error)
+	FindAssessmentByIdempotencyKey(ctx context.Context, tenantID, ownerID, key string) (*assessment.Assessment, error)
 	ListAssessments(ctx context.Context, tenantID, ownerID string, filter AssessmentFilter) ([]*assessment.Assessment, error)
 	DeleteAssessment(ctx context.Context, tenantID, id string) error
 }

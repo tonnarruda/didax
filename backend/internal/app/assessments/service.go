@@ -188,6 +188,8 @@ func (s *Service) Generate(ctx context.Context, actor lessonplan.Actor, in Gener
 }
 
 // CreateFromHandoff cria uma avaliação a partir de uma semente de plano.
+// Com IdempotencyKey, retries da mesma tentativa devolvem o mesmo recurso;
+// chaves distintas permitem novos handoffs do mesmo plano.
 func (s *Service) CreateFromHandoff(ctx context.Context, actor lessonplan.Actor, seed HandoffSeed) (*assessment.Assessment, error) {
 	if err := actor.Validate(); err != nil {
 		return nil, err
@@ -195,11 +197,27 @@ func (s *Service) CreateFromHandoff(ctx context.Context, actor lessonplan.Actor,
 	if !lessonplan.CanCreate(actor) {
 		return nil, lessonplan.Forbidden("apenas professores podem criar avaliações")
 	}
+	key := strings.TrimSpace(seed.IdempotencyKey)
+	if key != "" {
+		existing, err := s.repo.FindAssessmentByIdempotencyKey(ctx, actor.TenantID, actor.UserID, key)
+		if err == nil {
+			return existing, nil
+		}
+		if lessonplan.CodeOf(err) != lessonplan.CodeNotFound {
+			return nil, err
+		}
+	}
 	value, err := assessment.NewFromHandoff(s.ids.NewID("asm"), actor.TenantID, actor.UserID, seed, s.clock.Now())
 	if err != nil {
 		return nil, err
 	}
 	if err := s.repo.InsertAssessment(ctx, value); err != nil {
+		if key != "" && lessonplan.CodeOf(err) == lessonplan.CodeConflict {
+			existing, findErr := s.repo.FindAssessmentByIdempotencyKey(ctx, actor.TenantID, actor.UserID, key)
+			if findErr == nil {
+				return existing, nil
+			}
+		}
 		return nil, err
 	}
 	return value, nil

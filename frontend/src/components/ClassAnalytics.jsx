@@ -17,7 +17,7 @@ export default function ClassAnalytics({ analytics }) {
     {
       id: 'avg',
       label: 'Desempenho médio',
-      valor: avg ? `${avg.toFixed(1)}` : '—',
+      valor: analytics?.avg_score == null ? '—' : `${Number(avg).toFixed(1)}`,
       rodape: 'Média das correções',
       serie: serie.length > 1 ? serie : null,
       tone: 'positive',

@@ -28,14 +28,15 @@ type materialPatchRequest struct {
 	Body     *string          `json:"body"`
 }
 type materialHandoffRequest struct {
-	SourcePlanID string        `json:"source_plan_id"`
-	Title        string        `json:"title"`
-	Type         material.Type `json:"type"`
-	Subject      string        `json:"subject"`
-	Grade        string        `json:"grade"`
-	ClassIDs     []string      `json:"class_ids"`
-	Outline      []string      `json:"outline"`
-	Body         string        `json:"body"`
+	SourcePlanID   string        `json:"source_plan_id"`
+	Title          string        `json:"title"`
+	Type           material.Type `json:"type"`
+	Subject        string        `json:"subject"`
+	Grade          string        `json:"grade"`
+	ClassIDs       []string      `json:"class_ids"`
+	Outline        []string      `json:"outline"`
+	Body           string        `json:"body"`
+	IdempotencyKey string        `json:"idempotency_key"`
 }
 
 func materialResponse(v *material.Material) map[string]any {
@@ -155,7 +156,7 @@ func (s *Server) materialFromHandoff(w http.ResponseWriter, r *http.Request) {
 		s.writeError(w, r, err)
 		return
 	}
-	v, err := s.materials.CreateFromHandoff(r.Context(), actorFrom(r.Context()), materials.HandoffSeed{SourcePlanID: req.SourcePlanID, Title: req.Title, Type: req.Type, Subject: req.Subject, Grade: req.Grade, ClassIDs: req.ClassIDs, Outline: req.Outline, Body: req.Body})
+	v, err := s.materials.CreateFromHandoff(r.Context(), actorFrom(r.Context()), materials.HandoffSeed{SourcePlanID: req.SourcePlanID, Title: req.Title, Type: req.Type, Subject: req.Subject, Grade: req.Grade, ClassIDs: req.ClassIDs, Outline: req.Outline, Body: req.Body, IdempotencyKey: req.IdempotencyKey})
 	if err != nil {
 		s.writeError(w, r, err)
 		return

@@ -90,6 +90,13 @@ func (r *Repo) InsertAssessment(_ context.Context, value *assessment.Assessment)
 	if _, ok := r.assessments[key]; ok {
 		return lessonplan.Conflict("avaliação já existe")
 	}
+	if ik := strings.TrimSpace(value.IdempotencyKey); ik != "" {
+		for _, existing := range r.assessments {
+			if existing.TenantID == value.TenantID && existing.OwnerID == value.OwnerID && existing.IdempotencyKey == ik {
+				return lessonplan.Conflict("avaliação já existe")
+			}
+		}
+	}
 	r.assessments[key] = cloneAssessment(value)
 	return nil
 }
@@ -115,6 +122,22 @@ func (r *Repo) FindAssessmentByID(_ context.Context, tenantID, id string) (*asse
 		return nil, lessonplan.NotFound("avaliação não encontrada")
 	}
 	return cloneAssessment(value), nil
+}
+
+// FindAssessmentByIdempotencyKey busca uma avaliação pela chave de idempotência.
+func (r *Repo) FindAssessmentByIdempotencyKey(_ context.Context, tenantID, ownerID, key string) (*assessment.Assessment, error) {
+	r.mu.RLock()
+	defer r.mu.RUnlock()
+	key = strings.TrimSpace(key)
+	if key == "" {
+		return nil, lessonplan.NotFound("avaliação não encontrada")
+	}
+	for _, value := range r.assessments {
+		if value.TenantID == tenantID && value.OwnerID == ownerID && value.IdempotencyKey == key {
+			return cloneAssessment(value), nil
+		}
+	}
+	return nil, lessonplan.NotFound("avaliação não encontrada")
 }
 
 // ListAssessments lista avaliações com filtros.

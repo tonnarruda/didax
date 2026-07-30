@@ -37,7 +37,6 @@ export default function AssessmentEditorPage() {
     const key = 'didax.assessment.handoff'
     const raw = sessionStorage.getItem(key)
     if (!raw) return
-    sessionStorage.removeItem(key)
     let seed
     try {
       seed = JSON.parse(raw)
@@ -45,6 +44,9 @@ export default function AssessmentEditorPage() {
       setFeedback({ tone: 'error', text: 'Não foi possível ler o conteúdo do plano.' })
       return
     }
+    if (!seed.idempotency_key) seed.idempotency_key = crypto.randomUUID()
+    const claim = JSON.stringify(seed)
+    sessionStorage.removeItem(key)
     const payload = {
       source_plan_id: seed.source_plan_id,
       title: seed.title,
@@ -53,12 +55,13 @@ export default function AssessmentEditorPage() {
       objectives: seed.objectives ?? [],
       skills: (seed.skills ?? []).map((item) => (typeof item === 'string' ? item : item.code)).filter(Boolean),
       outline: seed.outline ?? [],
+      idempotency_key: seed.idempotency_key,
     }
     setBusy(true)
     assessments.fromHandoff(payload)
       .then((created) => navigate(`/avaliacoes/${created.id}`, { replace: true }))
       .catch((err) => {
-        sessionStorage.setItem(key, raw)
+        sessionStorage.setItem(key, claim)
         setFeedback({ tone: 'error', text: err.userMessage || err.message })
       })
       .finally(() => setBusy(false))

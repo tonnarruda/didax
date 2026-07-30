@@ -44,3 +44,44 @@ func TestCRUDGenerateHandoffEExport(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+func TestCreateFromHandoffEIdempotentePorChave(t *testing.T) {
+	svc := materials.New(memrepo.New(), &ai.Fake{}, &sys.FixedClock{T: time.Now()}, &sys.SeqIDGen{})
+	actor := lessonplan.Actor{UserID: "usr_1", TenantID: "sch_1", Role: lessonplan.RoleProfessor}
+	seed := materials.HandoffSeed{
+		SourcePlanID: "p_1", Title: "Água", Type: material.TypeSlides, Outline: []string{"Ciclo"},
+		IdempotencyKey: "idem_slides",
+	}
+
+	first, err := svc.CreateFromHandoff(context.Background(), actor, seed)
+	if err != nil {
+		t.Fatal(err)
+	}
+	second, err := svc.CreateFromHandoff(context.Background(), actor, seed)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if first.ID != second.ID {
+		t.Fatalf("esperava mesmo material, veio %q e %q", first.ID, second.ID)
+	}
+	otherType, err := svc.CreateFromHandoff(context.Background(), actor, materials.HandoffSeed{
+		SourcePlanID: "p_1", Title: "Água", Type: material.TypeWorksheet, Outline: []string{"Ciclo"},
+		IdempotencyKey: "idem_ws",
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if otherType.ID == first.ID {
+		t.Fatal("tipos/chaves diferentes não devem colidir")
+	}
+	retrySamePlan, err := svc.CreateFromHandoff(context.Background(), actor, materials.HandoffSeed{
+		SourcePlanID: "p_1", Title: "Água 2", Type: material.TypeSlides, Outline: []string{"Novo"},
+		IdempotencyKey: "idem_slides_2",
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if retrySamePlan.ID == first.ID {
+		t.Fatal("nova chave deve criar material novo mesmo com o mesmo plano")
+	}
+}

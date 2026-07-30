@@ -3,6 +3,7 @@ package mongo
 import (
 	"context"
 	"errors"
+	"strings"
 	"time"
 
 	"go.mongodb.org/mongo-driver/bson"
@@ -50,6 +51,7 @@ type assessmentDoc struct {
 	Status       assessment.Status   `bson:"status"`
 	Origin       assessment.Origin   `bson:"origin"`
 	SourcePlanID string              `bson:"source_plan_id,omitempty"`
+	IdempotencyKey string            `bson:"idempotency_key,omitempty"`
 	Rubric       string              `bson:"rubric"`
 	Items        []assessmentItemDoc `bson:"items"`
 	CreatedAt    time.Time           `bson:"created_at"`
@@ -179,6 +181,25 @@ func (r *Repo) FindAssessmentByID(ctx context.Context, tenantID, id string) (*as
 	return fromAssessmentDoc(doc), nil
 }
 
+// FindAssessmentByIdempotencyKey busca uma avaliação pela chave de idempotência.
+func (r *Repo) FindAssessmentByIdempotencyKey(ctx context.Context, tenantID, ownerID, key string) (*assessment.Assessment, error) {
+	key = strings.TrimSpace(key)
+	if key == "" {
+		return nil, lessonplan.NotFound("avaliação não encontrada")
+	}
+	var doc assessmentDoc
+	err := r.assessments.FindOne(ctx, bson.M{
+		"tenant_id": tenantID, "owner_id": ownerID, "idempotency_key": key,
+	}).Decode(&doc)
+	if errors.Is(err, mongo.ErrNoDocuments) {
+		return nil, lessonplan.NotFound("avaliação não encontrada")
+	}
+	if err != nil {
+		return nil, lessonplan.Internal("falha ao buscar avaliação", err)
+	}
+	return fromAssessmentDoc(doc), nil
+}
+
 // ListAssessments lista avaliações com filtros.
 func (r *Repo) ListAssessments(ctx context.Context, tenantID, ownerID string, filter ports.AssessmentFilter) ([]*assessment.Assessment, error) {
 	query := bson.M{"tenant_id": tenantID, "owner_id": ownerID}
@@ -251,7 +272,8 @@ func toAssessmentDoc(value *assessment.Assessment) assessmentDoc {
 	return assessmentDoc{
 		ID: value.ID, TenantID: value.TenantID, OwnerID: value.OwnerID, Title: value.Title,
 		Subject: value.Subject, Grade: value.Grade, ClassIDs: value.ClassIDs, Status: value.Status,
-		Origin: value.Origin, SourcePlanID: value.SourcePlanID, Rubric: value.Rubric, Items: items,
+		Origin: value.Origin, SourcePlanID: value.SourcePlanID, IdempotencyKey: value.IdempotencyKey,
+		Rubric: value.Rubric, Items: items,
 		CreatedAt: value.CreatedAt, UpdatedAt: value.UpdatedAt,
 	}
 }
@@ -267,7 +289,8 @@ func fromAssessmentDoc(doc assessmentDoc) *assessment.Assessment {
 	return &assessment.Assessment{
 		ID: doc.ID, TenantID: doc.TenantID, OwnerID: doc.OwnerID, Title: doc.Title,
 		Subject: doc.Subject, Grade: doc.Grade, ClassIDs: doc.ClassIDs, Status: doc.Status,
-		Origin: doc.Origin, SourcePlanID: doc.SourcePlanID, Rubric: doc.Rubric, Items: items,
+		Origin: doc.Origin, SourcePlanID: doc.SourcePlanID, IdempotencyKey: doc.IdempotencyKey,
+		Rubric: doc.Rubric, Items: items,
 		CreatedAt: doc.CreatedAt, UpdatedAt: doc.UpdatedAt,
 	}
 }

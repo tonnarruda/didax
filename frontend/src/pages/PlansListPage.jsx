@@ -1,4 +1,4 @@
-import { useCallback, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useState } from 'react'
 import { Outlet, useNavigate, useSearchParams } from 'react-router-dom'
 
 import {
@@ -37,8 +37,8 @@ import { listClasses } from '../api/classes.js'
 import {
   classListLabel,
   durationLabel,
-  listKnownClasses,
   relativeDate,
+  setClassNames,
 } from '../lib/format.js'
 import './PlansListPage.css'
 
@@ -88,8 +88,11 @@ export default function PlansListPage() {
   const cursor = params.get('cursor') ?? ''
   const activeTab = TABS.find((t) => t.id === tab) ?? TABS[0]
   const { data: classesData } = useAsync((signal) => listClasses(signal))
+  useEffect(() => {
+    if (Array.isArray(classesData?.items)) setClassNames(classesData.items)
+  }, [classesData])
   const classFilterOptions = useMemo(() => {
-    const items = Array.isArray(classesData?.items) ? classesData.items : listKnownClasses()
+    const items = Array.isArray(classesData?.items) ? classesData.items : []
     return items.map((c) => ({ value: c.id, label: c.name }))
   }, [classesData])
 
@@ -505,7 +508,7 @@ export default function PlansListPage() {
 
       {/* ------------------------------------------------------- trilha --- */}
       <aside className="page__rail">
-        <TucoPanel>
+        <TucoPanel onChat={() => navigate('/ia-didax')}>
           <p>Olá, Prof. Ana! 👋</p>
           <p>Precisa de ajuda com seus planos de aula?</p>
         </TucoPanel>

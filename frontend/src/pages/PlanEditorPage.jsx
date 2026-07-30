@@ -702,14 +702,20 @@ export default function PlanEditorPage() {
           handoff={dialog.handoff}
           onClose={() => setDialog(null)}
           onAssessment={() => {
-            sessionStorage.setItem('didax.assessment.handoff', JSON.stringify(dialog.handoff.seed))
+            const seed = {
+              ...dialog.handoff.seed,
+              idempotency_key: crypto.randomUUID(),
+            }
+            sessionStorage.setItem('didax.assessment.handoff', JSON.stringify(seed))
             navigate('/avaliacoes/novo?handoff=1')
           }}
           onMaterial={() => {
-            sessionStorage.setItem(
-              'didax.material.handoff',
-              JSON.stringify({ ...dialog.handoff.seed, type: 'slides' }),
-            )
+            const seed = {
+              ...dialog.handoff.seed,
+              type: 'slides',
+              idempotency_key: crypto.randomUUID(),
+            }
+            sessionStorage.setItem('didax.material.handoff', JSON.stringify(seed))
             navigate('/materiais/novo?handoff=1')
           }}
         />
