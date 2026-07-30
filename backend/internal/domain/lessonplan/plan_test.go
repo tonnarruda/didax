@@ -345,3 +345,116 @@ func containsStr(in []string, s string) bool {
 	}
 	return false
 }
+
+func TestPublishFromTrashedOrArchivedIsConflict(t *testing.T) {
+	trashed := draft()
+	_ = trashed.Trash(t0, ttl)
+	if CodeOf(trashed.Publish(t0)) != CodeConflict {
+		t.Fatal("publish trashed")
+	}
+	archived := draft()
+	_ = archived.Archive(t0)
+	if CodeOf(archived.Publish(t0)) != CodeConflict {
+		t.Fatal("publish archived")
+	}
+}
+
+func TestArchiveAndTrashIdempotentConflict(t *testing.T) {
+	p := draft()
+	_ = p.Archive(t0)
+	if CodeOf(p.Archive(t0)) != CodeConflict {
+		t.Fatal("archive twice")
+	}
+	q := draft()
+	_ = q.Trash(t0, ttl)
+	if CodeOf(q.Trash(t0, ttl)) != CodeConflict {
+		t.Fatal("trash twice")
+	}
+}
+
+func TestUnarchiveFallsBackToDraftWhenPreArchiveCorrupt(t *testing.T) {
+	p := draft()
+	_ = p.Archive(t0)
+	p.PreArchiveStatus = Status("???")
+	if err := p.Unarchive(t0); err != nil {
+		t.Fatal(err)
+	}
+	if p.Status != StatusDraft {
+		t.Fatalf("status = %q, quer draft", p.Status)
+	}
+}
+
+func TestApplyRejectsYearOutOfRange(t *testing.T) {
+	p := draft()
+	bad := 1800
+	if _, err := p.Apply(Patch{Year: &bad}, t0); CodeOf(err) != CodeValidation {
+		t.Fatalf("year 1800: %v", err)
+	}
+	high := 9999
+	if _, err := p.Apply(Patch{Year: &high}, t0); CodeOf(err) != CodeValidation {
+		t.Fatalf("year 9999: %v", err)
+	}
+}
+
+func TestApplyContentRejectsInvalid(t *testing.T) {
+	p := draft()
+	err := p.ApplyContent(Content{Stages: []Stage{{Name: "", DurationMinutes: 1}}}, t0)
+	if CodeOf(err) != CodeValidation {
+		t.Fatalf("ApplyContent: %v", err)
+	}
+}
+
+func TestPurgeDueFalseForNonTrashed(t *testing.T) {
+	p := draft()
+	after := t0
+	p.PurgeAfter = &after
+	if p.PurgeDue(t0.Add(time.Hour)) {
+		t.Fatal("draft com PurgeAfter não deveria ser due")
+	}
+}
+
+func TestArchiveFromTrashedIsConflict(t *testing.T) {
+	p := draft()
+	_ = p.Trash(t0, ttl)
+	if CodeOf(p.Archive(t0)) != CodeConflict {
+		t.Fatal("archive trashed")
+	}
+}
+
+func TestUnarchiveNotArchivedIsConflict(t *testing.T) {
+	if CodeOf(draft().Unarchive(t0)) != CodeConflict {
+		t.Fatal("unarchive draft")
+	}
+}
+
+func TestRestoreNotTrashedIsConflict(t *testing.T) {
+	if CodeOf(draft().Restore(t0)) != CodeConflict {
+		t.Fatal("restore draft")
+	}
+}
+
+func TestRestoreFallsBackToDraftWhenPreTrashCorrupt(t *testing.T) {
+	p := draft()
+	_ = p.Trash(t0, ttl)
+	p.PreTrashStatus = Status("???")
+	if err := p.Restore(t0); err != nil {
+		t.Fatal(err)
+	}
+	if p.Status != StatusDraft {
+		t.Fatalf("status = %q, quer draft", p.Status)
+	}
+}
+
+func TestCopyTitleSkipsSuffixWhenTooLong(t *testing.T) {
+	runes := make([]rune, maxTitleLen)
+	for i := range runes {
+		runes[i] = 'a'
+	}
+	got := copyTitle(string(runes))
+	if got != string(runes) {
+		t.Fatalf("deveria manter título longo sem sufixo, len=%d", len([]rune(got)))
+	}
+	if copyTitle("Curto") != "Curto (cópia)" {
+		t.Fatalf("copyTitle curto = %q", copyTitle("Curto"))
+	}
+}

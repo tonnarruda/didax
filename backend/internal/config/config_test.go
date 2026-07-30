@@ -144,6 +144,43 @@ func TestClaudeRejectsInvalidEffort(t *testing.T) {
 	}
 }
 
+func TestConfigRejectsAIBoundsAndDurations(t *testing.T) {
+	base := func(t *testing.T) {
+		t.Helper()
+		t.Setenv("AUTH_MODE", "dev")
+		t.Setenv("AI_PROVIDER", "claude")
+		t.Setenv("ANTHROPIC_API_KEY", "sk-ant-teste")
+	}
+	t.Run("tokens baixos", func(t *testing.T) {
+		base(t)
+		t.Setenv("AI_MAX_TOKENS", "512")
+		if _, err := config.Load(); err == nil {
+			t.Fatal("esperava rejeitar AI_MAX_TOKENS=512")
+		}
+	})
+	t.Run("tokens altos", func(t *testing.T) {
+		base(t)
+		t.Setenv("AI_MAX_TOKENS", "32001")
+		if _, err := config.Load(); err == nil {
+			t.Fatal("esperava rejeitar AI_MAX_TOKENS=32001")
+		}
+	})
+	t.Run("purge zero", func(t *testing.T) {
+		base(t)
+		t.Setenv("PURGE_INTERVAL", "0")
+		if _, err := config.Load(); err == nil {
+			t.Fatal("esperava rejeitar PURGE_INTERVAL=0")
+		}
+	})
+	t.Run("timeout zero", func(t *testing.T) {
+		base(t)
+		t.Setenv("AI_TIMEOUT", "0")
+		if _, err := config.Load(); err == nil {
+			t.Fatal("esperava rejeitar AI_TIMEOUT=0")
+		}
+	})
+}
+
 func TestClaudeAPIKeyAlias(t *testing.T) {
 	t.Setenv("AUTH_MODE", "dev")
 	t.Setenv("AI_PROVIDER", "claude")

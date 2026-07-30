@@ -403,6 +403,85 @@ func TestForbiddenIs403(t *testing.T) {
 	}
 }
 
+func TestApproveByProfessorIsForbiddenHTTP(t *testing.T) {
+	a := newAPI(t)
+	p := a.createPlan()
+	rec := a.do(http.MethodPost, "/v1/lesson-plans/"+p["id"].(string)+"/approve", nil)
+	if rec.Code != http.StatusForbidden {
+		t.Fatalf("status = %d, quer 403 — corpo: %s", rec.Code, rec.Body)
+	}
+	if got := errorCode(t, rec); got != "forbidden" {
+		t.Errorf("code = %q", got)
+	}
+}
+
+func TestCoordinatorHomeHTTP(t *testing.T) {
+	a := newAPI(t)
+	plan := a.createPlan()
+
+	coord := map[string]string{
+		httpapi.HeaderUser:   "usr_coord",
+		httpapi.HeaderName:   "Coord. Célia",
+		httpapi.HeaderRole:   "coordenador",
+		httpapi.HeaderTenant: "sch_a",
+	}
+	rec := a.doAs(http.MethodGet, "/v1/coordenador/home", nil, coord)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("coord home status = %d — %s", rec.Code, rec.Body)
+	}
+	body := decode(t, rec)
+	stats, _ := body["stats"].(map[string]any)
+	if stats == nil {
+		t.Fatalf("stats ausente: %v", body)
+	}
+	if int(stats["plans"].(float64)) != 1 {
+		t.Errorf("stats.plans = %v, quer 1", stats["plans"])
+	}
+	recentPlans, _ := body["recent_plans"].([]any)
+	if len(recentPlans) != 1 {
+		t.Fatalf("recent_plans len = %d, quer 1", len(recentPlans))
+	}
+	card, _ := recentPlans[0].(map[string]any)
+	info, _ := plan["info"].(map[string]any)
+	if card["id"] != plan["id"] || card["title"] != info["title"] {
+		t.Fatalf("recent_plans[0] = %+v, quer id/título do plano criado", card)
+	}
+	if _, ok := body["recent_assessments"].([]any); !ok {
+		t.Error("recent_assessments ausente ou inválido")
+	}
+
+	rec = a.do(http.MethodGet, "/v1/coordenador/home", nil)
+	if rec.Code != http.StatusForbidden {
+		t.Fatalf("professor home status = %d, quer 403 — %s", rec.Code, rec.Body)
+	}
+	if got := errorCode(t, rec); got != "forbidden" {
+		t.Errorf("code = %q", got)
+	}
+}
+
+func TestApproveAlreadyPublishedIsConflictHTTP(t *testing.T) {
+	a := newAPI(t)
+	p := a.createPlan()
+	id := p["id"].(string)
+	coord := map[string]string{
+		httpapi.HeaderUser:   "usr_coord",
+		httpapi.HeaderName:   "Coord. Célia",
+		httpapi.HeaderRole:   "coordenador",
+		httpapi.HeaderTenant: "sch_a",
+	}
+	rec := a.doAs(http.MethodPost, "/v1/lesson-plans/"+id+"/approve", nil, coord)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("primeira approve = %d — %s", rec.Code, rec.Body)
+	}
+	rec = a.doAs(http.MethodPost, "/v1/lesson-plans/"+id+"/approve", nil, coord)
+	if rec.Code != http.StatusConflict {
+		t.Fatalf("segunda approve = %d, quer 409 — %s", rec.Code, rec.Body)
+	}
+	if got := errorCode(t, rec); got != "conflict" {
+		t.Errorf("code = %q", got)
+	}
+}
+
 func TestLifecycleRoutes(t *testing.T) {
 	a := newAPI(t)
 	p := a.createPlan()
@@ -747,6 +826,7 @@ func TestJWTAuthRejectsBadTokens(t *testing.T) {
 		"claims faltando": jwt(t, `{"alg":"HS256","typ":"JWT"}`, `{"sub":"u"}`, secret),
 		"papel inválido":  jwt(t, `{"alg":"HS256","typ":"JWT"}`, `{"sub":"u","role":"diretor","tenant":"t"}`, secret),
 		"token expirado":  jwt(t, `{"alg":"HS256","typ":"JWT"}`, `{"sub":"u","role":"professor","tenant":"t","exp":1000}`, secret),
+		"nbf futuro": jwt(t, `{"alg":"HS256","typ":"JWT"}`, `{"sub":"u","role":"professor","tenant":"t","nbf":`+itoa(clock.Now().Add(time.Hour).Unix())+`}`, secret),
 	}
 	for name, token := range cases {
 		req := httptest.NewRequest(http.MethodGet, "/v1/lesson-plans", nil)

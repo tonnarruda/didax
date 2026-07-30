@@ -108,6 +108,45 @@ func TestSearchRespectsLimit(t *testing.T) {
 	}
 }
 
+func TestSearchEnsinoMedioWithoutYearNumber(t *testing.T) {
+	path := writeFixture(t, `[
+		{"code":"EF04MA01","stage":"EF","description":"Números EF","years":"04","years_label":"4º","component":"MA","component_name":"Matemática"},
+		{"code":"EM13MAT101","stage":"EM","description":"Funções EM","area":"MAT","area_name":"Matemática e suas Tecnologias"}
+	]`)
+	cat, err := bncc.Load(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := cat.Search(bncc.Query{Grade: "Ensino Médio", Limit: 10})
+	if len(got) != 1 || got[0].Code != "EM13MAT101" {
+		t.Fatalf("Ensino Médio sem ano = %+v, quer só EM", got)
+	}
+}
+
+func TestSearchMatchesYearRanges(t *testing.T) {
+	path := writeFixture(t, `[
+		{"code":"EF69MA01","stage":"EF","description":"Faixa 6 ao 9","years":"69","years_label":"6º ao 9º","component":"MA","component_name":"Matemática"},
+		{"code":"EF12MA01","stage":"EF","description":"Faixa 1 e 2","years":"12","years_label":"1º e 2º","component":"MA","component_name":"Matemática"},
+		{"code":"EF04MA01","stage":"EF","description":"Só 4","years":"04","years_label":"4º","component":"MA","component_name":"Matemática"}
+	]`)
+	cat, err := bncc.Load(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got69 := cat.Search(bncc.Query{Subject: "Matemática", Grade: "7º ano", Limit: 10})
+	if len(got69) != 1 || got69[0].Code != "EF69MA01" {
+		t.Fatalf("faixa 69 = %+v", got69)
+	}
+	got12 := cat.Search(bncc.Query{Subject: "Matemática", Grade: "2º ano", Limit: 10})
+	codes := map[string]bool{}
+	for _, item := range got12 {
+		codes[item.Code] = true
+	}
+	if !codes["EF12MA01"] {
+		t.Fatalf("faixa 12 deveria incluir 2º: %+v", got12)
+	}
+}
+
 func TestLoadMissingFile(t *testing.T) {
 	if _, err := bncc.Load(filepath.Join(t.TempDir(), "nope.json")); err == nil {
 		t.Fatal("quer erro para arquivo inexistente")

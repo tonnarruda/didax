@@ -35,3 +35,26 @@ func TestCreateListGetGradeESuggestFeedback(t *testing.T) {
 		t.Fatalf("SuggestFeedback() = %q, %v", feedback, err)
 	}
 }
+
+func TestCoordinatorListsTenantCorrections(t *testing.T) {
+	svc := corrections.New(memrepo.New(), &ai.Fake{}, &sys.FixedClock{T: time.Now()}, &sys.SeqIDGen{})
+	ctx := context.Background()
+	ana := lessonplan.Actor{UserID: "usr_ana", TenantID: "sch_a", Role: lessonplan.RoleProfessor}
+	coord := lessonplan.Actor{UserID: "usr_coord", TenantID: "sch_a", Role: lessonplan.RoleCoordinator}
+
+	created, err := svc.Create(ctx, ana, correction.Input{AssessmentID: "asm_1", ClassID: "cls_1", StudentID: "stu_1", StudentName: "Aluno"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	items, err := svc.List(ctx, coord, corrections.ListFilter{})
+	if err != nil || len(items) != 1 {
+		t.Fatalf("List(coord) = %+v, %v", items, err)
+	}
+	got, err := svc.Get(ctx, coord, created.ID)
+	if err != nil || got.StudentName != "Aluno" {
+		t.Fatalf("Get(coord) = %+v, %v", got, err)
+	}
+	if _, err := svc.Create(ctx, coord, correction.Input{AssessmentID: "asm_1", StudentID: "stu_2", StudentName: "X"}); lessonplan.CodeOf(err) != lessonplan.CodeForbidden {
+		t.Fatalf("Create(coord) = %v", err)
+	}
+}

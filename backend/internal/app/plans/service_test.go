@@ -410,6 +410,23 @@ func TestPublish(t *testing.T) {
 	if len(versions) != 2 || versions[0].Reason != lessonplan.ReasonApproved {
 		t.Errorf("histórico = %+v", versions)
 	}
+
+	var approved bool
+	for _, e := range h.events.Events {
+		if e.Name == "lesson.saved" && e.Props["action"] == "approved" {
+			if e.Props["by_role"] != string(lessonplan.RoleCoordinator) {
+				t.Errorf("by_role = %v, quer coordenador", e.Props["by_role"])
+			}
+			if e.Props["status"] != string(lessonplan.StatusPublished) {
+				t.Errorf("status = %v, quer published", e.Props["status"])
+			}
+			approved = true
+			break
+		}
+	}
+	if !approved {
+		t.Errorf("eventos = %+v, quer lesson.saved com action=approved", h.events.Events)
+	}
 }
 
 func TestApproveByProfessorIsDenied(t *testing.T) {
@@ -419,7 +436,57 @@ func TestApproveByProfessorIsDenied(t *testing.T) {
 	wantCode(t, err, lessonplan.CodeForbidden)
 }
 
+func TestApproveAlreadyPublishedIsConflict(t *testing.T) {
+	h := newHarness(t)
+	p := h.createPlan()
+	if _, err := h.svc.Approve(h.ctx(), h.coord, p.ID); err != nil {
+		t.Fatalf("Approve: %v", err)
+	}
+	_, err := h.svc.Approve(h.ctx(), h.coord, p.ID)
+	wantCode(t, err, lessonplan.CodeConflict)
+}
+
+func TestApproveArchivedOrTrashedIsConflict(t *testing.T) {
+	h := newHarness(t)
+
+	archived := h.createPlan()
+	if _, err := h.svc.Archive(h.ctx(), h.ana, archived.ID); err != nil {
+		t.Fatalf("Archive: %v", err)
+	}
+	_, err := h.svc.Approve(h.ctx(), h.coord, archived.ID)
+	wantCode(t, err, lessonplan.CodeConflict)
+
+	trashed := h.createPlan()
+	if _, err := h.svc.Trash(h.ctx(), h.ana, trashed.ID); err != nil {
+		t.Fatalf("Trash: %v", err)
+	}
+	_, err = h.svc.Approve(h.ctx(), h.coord, trashed.ID)
+	wantCode(t, err, lessonplan.CodeConflict)
+}
+
 // ------------------------------------------ AC-06, TC-F08, TC-F09, TC-N04 ---
+
+func TestExportTrashedPlanIsConflict(t *testing.T) {
+	h := newHarness(t)
+	p := h.createPlan()
+	if _, err := h.svc.Trash(h.ctx(), h.ana, p.ID); err != nil {
+		t.Fatal(err)
+	}
+	_, err := h.svc.Export(h.ctx(), h.ana, p.ID, lessonplan.ExportMarkdown)
+	wantCode(t, err, lessonplan.CodeConflict)
+}
+
+func TestShareTrashedPlanIsConflict(t *testing.T) {
+	h := newHarness(t)
+	p := h.createPlan()
+	if _, err := h.svc.Trash(h.ctx(), h.ana, p.ID); err != nil {
+		t.Fatal(err)
+	}
+	_, err := h.svc.Share(h.ctx(), h.ana, p.ID, plans.ShareInput{
+		Target: lessonplan.ShareTargetUser, TargetID: h.bruno.UserID, Access: lessonplan.ShareAccessView,
+	})
+	wantCode(t, err, lessonplan.CodeConflict)
+}
 
 func TestExportFormats(t *testing.T) {
 	h := newHarness(t)

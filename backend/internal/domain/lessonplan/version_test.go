@@ -4,6 +4,36 @@ import "testing"
 
 // Cobre o diff de versões (FR-17) e a validação da saída da IA (BR-03).
 
+func TestDiffDetectsActivityFieldChanges(t *testing.T) {
+	from := Snapshot{Content: Content{Activities: []Activity{{Title: "Lista", Description: "A", DurationMinutes: 10}}}}
+	to := Snapshot{Content: Content{Activities: []Activity{{Title: "Prova", Description: "B", DurationMinutes: 20}}}}
+	got := map[string]bool{}
+	for _, c := range DiffSnapshots(from, to) {
+		got[c.Field] = true
+	}
+	for _, want := range []string{
+		"content.activities[0].title",
+		"content.activities[0].description",
+		"content.activities[0].duration_minutes",
+	} {
+		if !got[want] {
+			t.Errorf("faltou %q em %v", want, got)
+		}
+	}
+}
+
+func TestDiffDetectsInfoClassIDsAndGrade(t *testing.T) {
+	from := Snapshot{Info: Info{Title: "A", Grade: "5º ano", ClassIDs: []string{"cls_1"}}}
+	to := Snapshot{Info: Info{Title: "A", Grade: "6º ano", ClassIDs: []string{"cls_1", "cls_2"}}}
+	got := map[string]bool{}
+	for _, c := range DiffSnapshots(from, to) {
+		got[c.Field] = true
+	}
+	if !got["info.grade"] || !got["info.class_ids"] {
+		t.Fatalf("diff = %v, quer info.grade e info.class_ids", got)
+	}
+}
+
 func TestDiffDetectsScalarAndListChanges(t *testing.T) {
 	from := Snapshot{
 		Info:    Info{Title: "Frações", DurationMinutes: 50},

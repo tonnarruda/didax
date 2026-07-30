@@ -8,6 +8,16 @@ import (
 	"github.com/tonnarruda/didax/backend/internal/domain/lessonplan"
 )
 
+func TestNewRejectsNegativeItemIndex(t *testing.T) {
+	_, err := correction.New("sub_1", "sch_a", "usr_ana", correction.Input{
+		AssessmentID: "asm_1", ClassID: "cls_1", StudentID: "stu_1", StudentName: "Ana",
+		Answers: []correction.Answer{{ItemIndex: -1, Text: "x"}},
+	}, time.Now())
+	if lessonplan.CodeOf(err) != lessonplan.CodeValidation {
+		t.Fatalf("New() = %v, quer validation", err)
+	}
+}
+
 func TestNewEGrade(t *testing.T) {
 	now := time.Date(2026, 7, 30, 12, 0, 0, 0, time.UTC)
 	value, err := correction.New("sub_1", "sch_a", "usr_ana", correction.Input{

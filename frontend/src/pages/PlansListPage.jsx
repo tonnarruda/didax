@@ -16,6 +16,7 @@ import {
 } from '../api/lessonPlans.js'
 import { useAsync } from '../hooks/useAsync.js'
 import { useRole } from '../hooks/useRole.jsx'
+import { showApproveAction } from '../lib/rolePath.js'
 import { PanelEmpty, PanelError, PanelLoading } from '../components/PanelState.jsx'
 import { Banner, FilterSelect, Menu, Modal, Spinner, StatusBadge, Chip } from '../components/ui.jsx'
 import {
@@ -170,7 +171,7 @@ export default function PlansListPage() {
       },
       {
         label: 'Aprovar',
-        hidden: !readOnly || plan.status !== 'draft',
+        hidden: !showApproveAction(readOnly, plan.status),
         onSelect: () => run(plan, 'Plano aprovado e publicado', () => approvePlan(plan.id)),
       },
       {

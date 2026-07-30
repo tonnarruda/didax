@@ -1,23 +1,7 @@
 import { useMemo } from 'react'
 import { useLocation } from 'react-router-dom'
 
-import { isCoordinatorPath } from '../api/client.js'
-
-function roleFromPath(pathname) {
-  const isCoordinator = isCoordinatorPath(pathname)
-  const basePath = isCoordinator ? '/coordenador' : ''
-  return {
-    isCoordinator,
-    readOnly: isCoordinator,
-    basePath,
-    href: (path) => {
-      const clean = path.startsWith('/') ? path : `/${path}`
-      if (!isCoordinator) return clean
-      if (clean === '/') return '/coordenador'
-      return `/coordenador${clean}`
-    },
-  }
-}
+import { roleFromPath } from '../lib/rolePath.js'
 
 /**
  * Papel/área atual (professor vs coordenador), sempre derivado da URL.

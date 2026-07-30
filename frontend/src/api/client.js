@@ -6,38 +6,21 @@
  * vez de comparar mensagens.
  */
 
-/** Base da API. Em desenvolvimento, o proxy do Vite encaminha /v1 para o backend. */
-const BASE_URL = import.meta.env.VITE_API_URL ?? ''
+import { isCoordinatorPath } from '../lib/rolePath.js'
+import { identityHeadersForPath } from '../lib/devIdentity.js'
 
-/** Indica se a URL atual é da área do coordenador. */
-export function isCoordinatorPath(pathname = typeof window !== 'undefined' ? window.location.pathname : '') {
-  return pathname === '/coordenador' || pathname.startsWith('/coordenador/')
-}
+export { isCoordinatorPath }
+
+/** Base da API. Em desenvolvimento, o proxy do Vite encaminha /v1 para o backend. */
+const BASE_URL = import.meta.env?.VITE_API_URL ?? ''
 
 /**
  * Identidade de desenvolvimento.
- *
- * Em `/coordenador/*` envia papel coordenador; no restante, professor.
  * O backend em AUTH_MODE=dev lê o ator destes cabeçalhos.
  */
 export function getDevIdentity(pathname) {
-  const tenant = import.meta.env.VITE_DEV_TENANT ?? 'sch_a'
-  if (isCoordinatorPath(pathname)) {
-    return {
-      'X-Didax-User': import.meta.env.VITE_DEV_COORD_USER ?? 'usr_coord',
-      'X-Didax-Name': import.meta.env.VITE_DEV_COORD_NAME ?? 'Coord. Célia',
-      'X-Didax-Role': 'coordenador',
-      'X-Didax-Tenant': tenant,
-      'X-Didax-Classes': import.meta.env.VITE_DEV_COORD_CLASSES ?? '',
-    }
-  }
-  return {
-    'X-Didax-User': import.meta.env.VITE_DEV_USER ?? 'usr_ana',
-    'X-Didax-Name': import.meta.env.VITE_DEV_NAME ?? 'Prof. Ana Silva',
-    'X-Didax-Role': import.meta.env.VITE_DEV_ROLE ?? 'professor',
-    'X-Didax-Tenant': tenant,
-    'X-Didax-Classes': import.meta.env.VITE_DEV_CLASSES ?? 'cls_9a',
-  }
+  const path = pathname ?? (typeof window !== 'undefined' ? window.location.pathname : '')
+  return identityHeadersForPath(path, import.meta.env ?? {})
 }
 
 /** Códigos de erro do contrato. */

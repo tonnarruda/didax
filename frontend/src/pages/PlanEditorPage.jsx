@@ -21,6 +21,7 @@ import {
 import { ErrorCode } from '../api/client.js'
 import { useAsync } from '../hooks/useAsync.js'
 import { useRole } from '../hooks/useRole.jsx'
+import { showApproveAction } from '../lib/rolePath.js'
 import { PanelError, PanelLoading } from '../components/PanelState.jsx'
 import {
   Banner,
@@ -374,7 +375,7 @@ export default function PlanEditorPage() {
               </p>
             </div>
             <div className="ie-head__actions">
-              {roleReadOnly && loaded.status === 'draft' && (
+              {showApproveAction(roleReadOnly, loaded.status) && (
                 <button
                   type="button"
                   className="btn btn--primary"
@@ -457,7 +458,7 @@ export default function PlanEditorPage() {
                   },
                   {
                     label: 'Aprovar',
-                    hidden: !roleReadOnly || loaded.status !== 'draft',
+                    hidden: !showApproveAction(roleReadOnly, loaded.status),
                     disabled: lifecycleBusy,
                     onSelect: () => runLifecycle('Plano aprovado e publicado.', () => approvePlan(id)),
                   },

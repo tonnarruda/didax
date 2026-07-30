@@ -1,6 +1,10 @@
 package lessonplan
 
-import "testing"
+import (
+	"errors"
+	"strings"
+	"testing"
+)
 
 // Cobre a matriz de permissões de spec.md §5 — PM-01 a PM-06.
 
@@ -104,7 +108,7 @@ func TestShareViewIsReadOnly(t *testing.T) {
 			t.Errorf("compartilhamento view deveria permitir %s", c)
 		}
 	}
-	for _, c := range []Capability{CapEdit, CapPublish, CapArchive, CapDelete, CapShare} {
+	for _, c := range []Capability{CapEdit, CapPublish, CapApprove, CapArchive, CapDelete, CapShare} {
 		if p.Can(bruno, c) {
 			t.Errorf("compartilhamento view não deveria permitir %s", c)
 		}
@@ -178,10 +182,42 @@ func TestAdminHasFullAccess(t *testing.T) {
 	// PM-04 — administrador tem acesso total dentro do tenant.
 	p := planOwnedBy("usr_ana")
 	root := admin("usr_root")
-	for _, c := range []Capability{CapView, CapEdit, CapDelete, CapShare, CapPublish} {
+	for _, c := range []Capability{
+		CapView, CapEdit, CapPublish, CapApprove, CapArchive,
+		CapDelete, CapDuplicate, CapShare, CapExport,
+	} {
 		if !p.Can(root, c) {
 			t.Errorf("administrador deveria poder %s", c)
 		}
+	}
+}
+
+func TestCanViewTenant(t *testing.T) {
+	cases := []struct {
+		actor Actor
+		want  bool
+	}{
+		{professor("usr_ana"), false},
+		{coordinator("usr_coord"), true},
+		{admin("usr_root"), true},
+	}
+	for _, c := range cases {
+		if got := CanViewTenant(c.actor); got != c.want {
+			t.Errorf("CanViewTenant(%s) = %v, quer %v", c.actor.Role, got, c.want)
+		}
+	}
+}
+
+func TestReadOwnerFilter(t *testing.T) {
+	ana := professor("usr_ana")
+	if got := ReadOwnerFilter(ana); got != "usr_ana" {
+		t.Errorf("professor: ReadOwnerFilter = %q, quer usr_ana", got)
+	}
+	if got := ReadOwnerFilter(coordinator("usr_coord")); got != "" {
+		t.Errorf("coordenador: ReadOwnerFilter = %q, quer \"\"", got)
+	}
+	if got := ReadOwnerFilter(admin("usr_root")); got != "" {
+		t.Errorf("admin: ReadOwnerFilter = %q, quer \"\"", got)
 	}
 }
 
@@ -200,6 +236,18 @@ func TestCrossTenantIsInvisibleToEveryRole(t *testing.T) {
 		if err := p.Authorize(actor, CapView); CodeOf(err) != CodeNotFound {
 			t.Errorf("%s: Authorize devolveu %v, quer not_found", actor.Role, CodeOf(err))
 		}
+	}
+}
+
+func TestAuthorizeApproveMessageUsesCapabilityLabel(t *testing.T) {
+	p := planOwnedBy("usr_ana")
+	err := p.Authorize(professor("usr_ana"), CapApprove)
+	if CodeOf(err) != CodeForbidden {
+		t.Fatalf("code = %v, quer forbidden", CodeOf(err))
+	}
+	var domainErr *Error
+	if !errors.As(err, &domainErr) || !strings.Contains(domainErr.Message, "aprovar") {
+		t.Fatalf("message = %v, quer conter aprovar", err)
 	}
 }
 

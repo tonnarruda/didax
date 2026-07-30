@@ -2,50 +2,263 @@ package home
 
 import (
 	"context"
+	"errors"
+	"io"
+	"log/slog"
 	"testing"
 	"time"
 
+	"github.com/tonnarruda/didax/backend/internal/adapters/ai"
+	"github.com/tonnarruda/didax/backend/internal/adapters/analytics"
 	"github.com/tonnarruda/didax/backend/internal/adapters/memrepo"
 	"github.com/tonnarruda/didax/backend/internal/app/aichat"
+	"github.com/tonnarruda/didax/backend/internal/app/assessments"
 	"github.com/tonnarruda/didax/backend/internal/app/calendar"
+	"github.com/tonnarruda/didax/backend/internal/app/classes"
+	"github.com/tonnarruda/didax/backend/internal/app/corrections"
+	"github.com/tonnarruda/didax/backend/internal/app/materials"
+	"github.com/tonnarruda/didax/backend/internal/app/plans"
 	"github.com/tonnarruda/didax/backend/internal/app/reports"
 	appsettings "github.com/tonnarruda/didax/backend/internal/app/settings"
+	"github.com/tonnarruda/didax/backend/internal/domain/assessment"
+	"github.com/tonnarruda/didax/backend/internal/domain/classroom"
+	"github.com/tonnarruda/didax/backend/internal/domain/correction"
 	"github.com/tonnarruda/didax/backend/internal/domain/lessonplan"
+	"github.com/tonnarruda/didax/backend/internal/domain/material"
 	"github.com/tonnarruda/didax/backend/internal/pkg/sys"
+	"github.com/tonnarruda/didax/backend/internal/ports"
 )
 
 func TestGetHomeReturnsInitializedCollections(t *testing.T) {
 	repo := memrepo.New()
 	clock := &sys.FixedClock{T: time.Date(2026, 7, 30, 12, 0, 0, 0, time.UTC)}
-	cal := calendar.New(repo, clock, &sys.SeqIDGen{})
-	service := New(repo, repo, repo, repo, cal, reports.New(repo, repo, repo), aichat.New(cal, clock, &sys.SeqIDGen{}), appsettings.New(repo, clock), clock)
+	ids := &sys.SeqIDGen{}
+	cal := calendar.New(repo, clock, ids)
+	plansSvc := plans.New(repo, &ai.Fake{}, analytics.NewRecorder(), clock, ids, plans.Options{
+		Logger: slog.New(slog.NewTextHandler(io.Discard, nil)),
+	})
+	service := New(repo, repo, repo, repo, cal, reports.New(repo, repo, repo), aichat.New(cal, clock, ids), appsettings.New(repo, clock), clock)
+	ana := lessonplan.Actor{TenantID: "t", UserID: "u", Name: "Ana", Role: lessonplan.RoleProfessor}
+	ctx := context.Background()
 
-	got, err := service.GetHome(context.Background(), lessonplan.Actor{TenantID: "t", UserID: "u", Name: "Ana", Role: lessonplan.RoleProfessor})
+	draft, err := plansSvc.Create(ctx, ana, plans.CreateInput{
+		Info: lessonplan.Info{Title: "Rascunho", Subject: "História", Grade: "9º ano", DurationMinutes: 50},
+		Content: lessonplan.Content{
+			Objectives: []string{"Obj"}, Syllabus: "S", Methodology: "M",
+			Stages: []lessonplan.Stage{{Name: "A", DurationMinutes: 50, Description: "D"}},
+		},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	published, err := plansSvc.Create(ctx, ana, plans.CreateInput{
+		Info: lessonplan.Info{Title: "Publicado", Subject: "História", Grade: "9º ano", DurationMinutes: 50},
+		Content: lessonplan.Content{
+			Objectives: []string{"Obj"}, Syllabus: "S", Methodology: "M",
+			Stages: []lessonplan.Stage{{Name: "A", DurationMinutes: 50, Description: "D"}},
+		},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	coord := lessonplan.Actor{TenantID: "t", UserID: "c", Name: "C", Role: lessonplan.RoleCoordinator}
+	if _, err := plansSvc.Approve(ctx, coord, published.ID); err != nil {
+		t.Fatal(err)
+	}
+
+	got, err := service.GetHome(ctx, ana)
 	if err != nil {
 		t.Fatalf("GetHome() erro = %v", err)
 	}
 	if got.ContinueItems == nil || got.Recent == nil || got.UpcomingEvents == nil || got.QuickActions == nil {
 		t.Fatalf("GetHome() = %#v", got)
 	}
+	if len(got.ContinueItems) != 1 || got.ContinueItems[0].ID != draft.ID {
+		t.Fatalf("continue_items = %+v, quer só rascunho", got.ContinueItems)
+	}
+	foundPublished := false
+	for _, item := range got.Recent {
+		if item.ID == published.ID {
+			foundPublished = true
+		}
+	}
+	if !foundPublished {
+		t.Fatalf("recent deveria incluir publicado: %+v", got.Recent)
+	}
 }
 
 func TestGetCoordinatorHome(t *testing.T) {
 	repo := memrepo.New()
 	clock := &sys.FixedClock{T: time.Date(2026, 7, 30, 12, 0, 0, 0, time.UTC)}
-	cal := calendar.New(repo, clock, &sys.SeqIDGen{})
-	service := New(repo, repo, repo, repo, cal, reports.New(repo, repo, repo), aichat.New(cal, clock, &sys.SeqIDGen{}), appsettings.New(repo, clock), clock)
+	ids := &sys.SeqIDGen{}
+	cal := calendar.New(repo, clock, ids)
+	plansSvc := plans.New(repo, &ai.Fake{}, analytics.NewRecorder(), clock, ids, plans.Options{
+		Logger: slog.New(slog.NewTextHandler(io.Discard, nil)),
+	})
+	assessSvc := assessments.New(repo, &ai.Fake{}, clock, ids)
+	classesSvc := classes.New(repo, clock, ids, slog.New(slog.NewTextHandler(io.Discard, nil)))
+	matSvc := materials.New(repo, &ai.Fake{}, clock, ids)
+	corrSvc := corrections.New(repo, &ai.Fake{}, clock, ids)
+	service := New(repo, repo, repo, repo, cal, reports.New(repo, repo, repo), aichat.New(cal, clock, ids), appsettings.New(repo, clock), clock)
 
+	ana := lessonplan.Actor{TenantID: "sch_a", UserID: "usr_ana", Name: "Ana", Role: lessonplan.RoleProfessor}
+	bruno := lessonplan.Actor{TenantID: "sch_a", UserID: "usr_bruno", Name: "Bruno", Role: lessonplan.RoleProfessor}
 	coord := lessonplan.Actor{TenantID: "sch_a", UserID: "usr_coord", Name: "Coord", Role: lessonplan.RoleCoordinator}
-	got, err := service.GetCoordinatorHome(context.Background(), coord)
+	admin := lessonplan.Actor{TenantID: "sch_a", UserID: "usr_root", Name: "Admin", Role: lessonplan.RoleAdmin}
+	ctx := context.Background()
+
+	plan, err := plansSvc.Create(ctx, ana, plans.CreateInput{
+		Info: lessonplan.Info{Title: "Plano Ana", Subject: "História", Grade: "9º ano", DurationMinutes: 50},
+		Content: lessonplan.Content{
+			Objectives: []string{"Obj"}, Syllabus: "S", Methodology: "M",
+			Stages: []lessonplan.Stage{{Name: "A", DurationMinutes: 50, Description: "D"}},
+		},
+	})
+	if err != nil {
+		t.Fatalf("Create plan: %v", err)
+	}
+	assessmentDoc, err := assessSvc.Create(ctx, bruno, assessments.CreateInput{
+		Title: "Prova Bruno", Subject: "Matemática", Grade: "5º ano",
+		Items: []assessment.AssessmentItem{{Prompt: "Explique.", Type: "open", Points: 1}},
+	})
+	if err != nil {
+		t.Fatalf("Create assessment: %v", err)
+	}
+	if _, err := classesSvc.Create(ctx, ana, classes.CreateInput{Name: "9º A"}); err != nil {
+		t.Fatalf("Create class: %v", err)
+	}
+	if _, err := matSvc.Create(ctx, ana, material.Input{Title: "Slides Ana", Type: material.TypeSlides}); err != nil {
+		t.Fatalf("Create material: %v", err)
+	}
+	sub, err := corrSvc.Create(ctx, bruno, correction.Input{
+		AssessmentID: assessmentDoc.ID, ClassID: "cls_1", StudentID: "s1", StudentName: "Aluno",
+	})
+	if err != nil {
+		t.Fatalf("Create submission: %v", err)
+	}
+	if _, err := corrSvc.Grade(ctx, bruno, sub.ID, 8, "ok"); err != nil {
+		t.Fatalf("Grade: %v", err)
+	}
+
+	got, err := service.GetCoordinatorHome(ctx, coord)
 	if err != nil {
 		t.Fatalf("GetCoordinatorHome() = %v", err)
 	}
-	if got.Stats.Plans < 0 || got.RecentPlans == nil || got.RecentAssessments == nil || got.Analytics == nil {
-		t.Fatalf("GetCoordinatorHome() = %#v", got)
+	if got.Stats.Plans != 1 || got.Stats.Assessments != 1 || got.Stats.Classes != 1 || got.Stats.Materials != 1 {
+		t.Fatalf("stats = %+v, quer plans=1 assessments=1 classes=1 materials=1", got.Stats)
+	}
+	if got.Stats.Professors != 2 {
+		t.Fatalf("professors_active = %d, quer 2 (ana+bruno)", got.Stats.Professors)
+	}
+	if len(got.RecentPlans) != 1 || got.RecentPlans[0].ID != plan.ID || got.RecentPlans[0].Title != "Plano Ana" {
+		t.Fatalf("recent_plans = %+v", got.RecentPlans)
+	}
+	if got.RecentPlans[0].OwnerID != ana.UserID {
+		t.Fatalf("recent plan owner = %q", got.RecentPlans[0].OwnerID)
+	}
+	if len(got.RecentAssessments) != 1 || got.RecentAssessments[0].ID != assessmentDoc.ID {
+		t.Fatalf("recent_assessments = %+v", got.RecentAssessments)
+	}
+	if got.RecentAssessments[0].OwnerID != bruno.UserID || got.RecentAssessments[0].Title != "Prova Bruno" {
+		t.Fatalf("recent assessment = %+v", got.RecentAssessments[0])
+	}
+	if got.Analytics == nil || got.Analytics.AvgScore != 8 {
+		t.Fatalf("analytics = %+v, quer AvgScore=8", got.Analytics)
+	}
+
+	if _, err := service.GetCoordinatorHome(ctx, admin); err != nil {
+		t.Fatalf("admin deveria acessar home do coordenador: %v", err)
 	}
 
 	prof := lessonplan.Actor{TenantID: "sch_a", UserID: "usr_ana", Name: "Ana", Role: lessonplan.RoleProfessor}
-	if _, err := service.GetCoordinatorHome(context.Background(), prof); lessonplan.CodeOf(err) != lessonplan.CodeForbidden {
+	if _, err := service.GetCoordinatorHome(ctx, prof); lessonplan.CodeOf(err) != lessonplan.CodeForbidden {
 		t.Fatalf("professor deveria receber forbidden, veio %v", err)
+	}
+}
+
+func TestGetCoordinatorHomeRecentLimitIsFive(t *testing.T) {
+	repo := memrepo.New()
+	clock := &sys.FixedClock{T: time.Date(2026, 7, 30, 12, 0, 0, 0, time.UTC)}
+	ids := &sys.SeqIDGen{}
+	cal := calendar.New(repo, clock, ids)
+	plansSvc := plans.New(repo, &ai.Fake{}, analytics.NewRecorder(), clock, ids, plans.Options{
+		Logger: slog.New(slog.NewTextHandler(io.Discard, nil)),
+	})
+	assessSvc := assessments.New(repo, &ai.Fake{}, clock, ids)
+	service := New(repo, repo, repo, repo, cal, reports.New(repo, repo, repo), aichat.New(cal, clock, ids), appsettings.New(repo, clock), clock)
+
+	ana := lessonplan.Actor{TenantID: "sch_a", UserID: "usr_ana", Name: "Ana", Role: lessonplan.RoleProfessor}
+	coord := lessonplan.Actor{TenantID: "sch_a", UserID: "usr_coord", Name: "Coord", Role: lessonplan.RoleCoordinator}
+	ctx := context.Background()
+
+	for i := 0; i < 6; i++ {
+		title := "Plano " + string(rune('A'+i))
+		if _, err := plansSvc.Create(ctx, ana, plans.CreateInput{
+			Info: lessonplan.Info{Title: title, Subject: "História", Grade: "9º ano", DurationMinutes: 50},
+			Content: lessonplan.Content{
+				Objectives: []string{"Obj"}, Syllabus: "S", Methodology: "M",
+				Stages: []lessonplan.Stage{{Name: "A", DurationMinutes: 50, Description: "D"}},
+			},
+		}); err != nil {
+			t.Fatalf("Create plan %d: %v", i, err)
+		}
+		if _, err := assessSvc.Create(ctx, ana, assessments.CreateInput{
+			Title: "Prova " + string(rune('A'+i)), Subject: "Matemática", Grade: "5º ano",
+			Items: []assessment.AssessmentItem{{Prompt: "Explique.", Type: "open", Points: 1}},
+		}); err != nil {
+			t.Fatalf("Create assessment %d: %v", i, err)
+		}
+	}
+
+	got, err := service.GetCoordinatorHome(ctx, coord)
+	if err != nil {
+		t.Fatalf("GetCoordinatorHome: %v", err)
+	}
+	if got.Stats.Plans != 6 || got.Stats.Assessments != 6 {
+		t.Fatalf("stats = %+v, quer 6/6", got.Stats)
+	}
+	if len(got.RecentPlans) != 5 {
+		t.Fatalf("recent_plans len = %d, quer 5", len(got.RecentPlans))
+	}
+	if len(got.RecentAssessments) != 5 {
+		t.Fatalf("recent_assessments len = %d, quer 5", len(got.RecentAssessments))
+	}
+}
+
+type failMaterials struct {
+	ports.MaterialRepository
+	err error
+}
+
+func (f failMaterials) ListMaterials(context.Context, string, string, ports.MaterialFilter) ([]*material.Material, error) {
+	return nil, f.err
+}
+
+type failClasses struct {
+	ports.ClassRepository
+	err error
+}
+
+func (f failClasses) ListClasses(context.Context, string, string) ([]*classroom.Class, error) {
+	return nil, f.err
+}
+
+func TestGetCoordinatorHomePropagatesListErrors(t *testing.T) {
+	repo := memrepo.New()
+	clock := &sys.FixedClock{T: time.Date(2026, 7, 30, 12, 0, 0, 0, time.UTC)}
+	ids := &sys.SeqIDGen{}
+	cal := calendar.New(repo, clock, ids)
+	coord := lessonplan.Actor{TenantID: "sch_a", UserID: "usr_coord", Name: "Coord", Role: lessonplan.RoleCoordinator}
+	ctx := context.Background()
+	boom := errors.New("repo down")
+
+	matFail := New(repo, repo, failMaterials{MaterialRepository: repo, err: boom}, repo, cal, reports.New(repo, repo, repo), aichat.New(cal, clock, ids), appsettings.New(repo, clock), clock)
+	if _, err := matFail.GetCoordinatorHome(ctx, coord); !errors.Is(err, boom) {
+		t.Fatalf("materials fail: err = %v", err)
+	}
+
+	clsFail := New(repo, repo, repo, failClasses{ClassRepository: repo, err: boom}, cal, reports.New(repo, repo, repo), aichat.New(cal, clock, ids), appsettings.New(repo, clock), clock)
+	if _, err := clsFail.GetCoordinatorHome(ctx, coord); !errors.Is(err, boom) {
+		t.Fatalf("classes fail: err = %v", err)
 	}
 }

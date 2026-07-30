@@ -45,6 +45,29 @@ func TestCRUDGenerateHandoffEExport(t *testing.T) {
 	}
 }
 
+func TestCoordinatorListsTenantMaterials(t *testing.T) {
+	svc := materials.New(memrepo.New(), &ai.Fake{}, &sys.FixedClock{T: time.Now()}, &sys.SeqIDGen{})
+	ctx := context.Background()
+	ana := lessonplan.Actor{UserID: "usr_ana", TenantID: "sch_a", Role: lessonplan.RoleProfessor}
+	coord := lessonplan.Actor{UserID: "usr_coord", TenantID: "sch_a", Role: lessonplan.RoleCoordinator}
+
+	created, err := svc.Create(ctx, ana, material.Input{Title: "Slides Ana", Type: material.TypeSlides})
+	if err != nil {
+		t.Fatal(err)
+	}
+	items, err := svc.List(ctx, coord, materials.ListFilter{})
+	if err != nil || len(items) != 1 {
+		t.Fatalf("List(coord) = %+v, %v", items, err)
+	}
+	got, err := svc.Get(ctx, coord, created.ID)
+	if err != nil || got.Title != "Slides Ana" {
+		t.Fatalf("Get(coord) = %+v, %v", got, err)
+	}
+	if _, err := svc.Create(ctx, coord, material.Input{Title: "X", Type: material.TypeSlides}); lessonplan.CodeOf(err) != lessonplan.CodeForbidden {
+		t.Fatalf("Create(coord) = %v", err)
+	}
+}
+
 func TestCreateFromHandoffEIdempotentePorChave(t *testing.T) {
 	svc := materials.New(memrepo.New(), &ai.Fake{}, &sys.FixedClock{T: time.Now()}, &sys.SeqIDGen{})
 	actor := lessonplan.Actor{UserID: "usr_1", TenantID: "sch_1", Role: lessonplan.RoleProfessor}
