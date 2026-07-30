@@ -255,7 +255,7 @@ func (s *Service) SetFavorite(ctx context.Context, actor lessonplan.Actor, id st
 
 // ---------------------------------------------------------- ciclo de vida ----
 
-// Publish publica o plano — ST-02, AC-05.
+// Publish publica o plano — ST-02. Preferir Approve para o fluxo coordenador.
 func (s *Service) Publish(ctx context.Context, actor lessonplan.Actor, id string) (*lessonplan.Plan, error) {
 	p, err := s.load(ctx, actor, id, lessonplan.CapPublish)
 	if err != nil {
@@ -269,6 +269,26 @@ func (s *Service) Publish(ctx context.Context, actor lessonplan.Actor, id string
 		return nil, err
 	}
 	s.track(ctx, ports.EventSaved, actor, p, map[string]any{"status": string(p.Status)})
+	return p, nil
+}
+
+// Approve publica o plano após revisão do coordenador (rascunho → publicado).
+func (s *Service) Approve(ctx context.Context, actor lessonplan.Actor, id string) (*lessonplan.Plan, error) {
+	p, err := s.load(ctx, actor, id, lessonplan.CapApprove)
+	if err != nil {
+		return nil, err
+	}
+	if err := p.Publish(s.clock.Now()); err != nil {
+		return nil, err
+	}
+	if err := s.persistChange(ctx, p, true, lessonplan.ReasonApproved, actor); err != nil {
+		return nil, err
+	}
+	s.track(ctx, ports.EventSaved, actor, p, map[string]any{
+		"status":  string(p.Status),
+		"action":  "approved",
+		"by_role": string(actor.Role),
+	})
 	return p, nil
 }
 

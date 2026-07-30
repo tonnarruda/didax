@@ -1,15 +1,15 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
+import { Link, useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 
 import {
   applyAI,
+  approvePlan,
   archivePlan,
   diffVersions,
   duplicatePlan,
   exportPlan,
   getPlan,
   listVersions,
-  publishPlan,
   printPlanPDF,
   restoreVersion,
   sharePlan,
@@ -89,6 +89,7 @@ const AUTOSAVE_MS = 1500
 export default function PlanEditorPage() {
   const { id } = useParams()
   const navigate = useNavigate()
+  const location = useLocation()
   const [params, setParams] = useSearchParams()
   const { readOnly: roleReadOnly, href } = useRole()
 
@@ -135,6 +136,14 @@ export default function PlanEditorPage() {
     next.delete('novo')
     setParams(next, { replace: true })
   }, [params, loaded, setParams])
+
+  // Flash após duplicar (ou outras navegações com state.flash).
+  useEffect(() => {
+    const flash = location.state?.flash
+    if (!flash) return
+    setFeedback({ tone: 'success', text: flash })
+    navigate(location.pathname + location.search, { replace: true, state: {} })
+  }, [location.pathname, location.search, location.state, navigate])
 
   const patch = useCallback((mutate) => {
     setDraft((current) => {
@@ -313,7 +322,19 @@ export default function PlanEditorPage() {
           </Banner>
         )}
 
-        {readOnly && !conflict && (
+        {roleReadOnly && !conflict && (
+          <Banner tone="info">
+            {loaded.status === 'draft'
+              ? 'Rascunho do professor — revise e aprove para publicar.'
+              : 'Visão da escola — somente leitura. Você pode compartilhar e exportar.'}
+          </Banner>
+        )}
+        {!roleReadOnly && loaded.status === 'draft' && !conflict && (
+          <Banner tone="info">
+            Este plano fica em rascunho até o coordenador aprovar a publicação.
+          </Banner>
+        )}
+        {!roleReadOnly && readOnly && !conflict && (
           <Banner tone="info">
             {loaded.status === 'archived'
               ? 'Este plano está arquivado e é somente leitura. Desarquive para editar.'
@@ -348,6 +369,16 @@ export default function PlanEditorPage() {
               </p>
             </div>
             <div className="ie-head__actions">
+              {roleReadOnly && loaded.status === 'draft' && (
+                <button
+                  type="button"
+                  className="btn btn--primary"
+                  disabled={conflict || saving}
+                  onClick={() => runLifecycle('Plano aprovado e publicado.', () => approvePlan(id))}
+                >
+                  Aprovar
+                </button>
+              )}
               <button
                 type="button"
                 className="btn btn--ghost"
@@ -419,15 +450,18 @@ export default function PlanEditorPage() {
                     onSelect: () => exportPlan(id, 'json'),
                   },
                   {
-                    label: 'Publicar',
-                    hidden: roleReadOnly || loaded.status !== 'draft',
-                    onSelect: () => runLifecycle('Plano publicado.', () => publishPlan(id)),
+                    label: 'Aprovar',
+                    hidden: !roleReadOnly || loaded.status !== 'draft',
+                    onSelect: () => runLifecycle('Plano aprovado e publicado.', () => approvePlan(id)),
                   },
                   {
                     label: 'Duplicar',
+                    hidden: roleReadOnly,
                     onSelect: async () => {
                       const copy = await duplicatePlan(id)
-                      navigate(href(`/planos/${copy.id}`))
+                      navigate(href(`/planos/${copy.id}`), {
+                        state: { flash: 'Plano duplicado.' },
+                      })
                     },
                   },
                   {

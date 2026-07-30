@@ -46,13 +46,16 @@ func TestOwnerHasEveryCapability(t *testing.T) {
 	p := planOwnedBy("usr_ana")
 	ana := professor("usr_ana")
 	all := []Capability{
-		CapView, CapEdit, CapPublish, CapArchive,
+		CapView, CapEdit, CapArchive,
 		CapDelete, CapDuplicate, CapShare, CapExport,
 	}
 	for _, c := range all {
 		if !p.Can(ana, c) {
 			t.Errorf("dono deveria poder %s", c)
 		}
+	}
+	if p.Can(ana, CapPublish) || p.Can(ana, CapApprove) {
+		t.Fatal("dono professor não publica; coordenador aprova")
 	}
 }
 
@@ -75,12 +78,12 @@ func TestShareEditGrantsEditButNotDeleteOrShare(t *testing.T) {
 	p.Shares = []Share{{ID: "shr_1", Target: ShareTargetUser, TargetID: "usr_bruno", Access: ShareAccessEdit}}
 	bruno := professor("usr_bruno")
 
-	for _, c := range []Capability{CapView, CapEdit, CapPublish, CapArchive, CapDuplicate, CapExport} {
+	for _, c := range []Capability{CapView, CapEdit, CapArchive, CapDuplicate, CapExport} {
 		if !p.Can(bruno, c) {
 			t.Errorf("compartilhamento edit deveria permitir %s", c)
 		}
 	}
-	for _, c := range []Capability{CapDelete, CapShare} {
+	for _, c := range []Capability{CapDelete, CapShare, CapPublish, CapApprove} {
 		if p.Can(bruno, c) {
 			t.Errorf("compartilhamento edit não deveria permitir %s", c)
 		}
@@ -144,19 +147,30 @@ func TestShareAccessForPrefersEdit(t *testing.T) {
 }
 
 func TestCoordinatorViewsButDoesNotEdit(t *testing.T) {
-	// PM-03 — coordenador visualiza, duplica, compartilha e exporta.
+	// Coordenador visualiza, aprova, compartilha e exporta; não cria/edita/duplica.
 	p := planOwnedBy("usr_ana")
 	coord := coordinator("usr_coord")
 
-	for _, c := range []Capability{CapView, CapDuplicate, CapShare, CapExport} {
+	for _, c := range []Capability{CapView, CapApprove, CapShare, CapExport} {
 		if !p.Can(coord, c) {
 			t.Errorf("coordenador deveria poder %s", c)
 		}
 	}
-	for _, c := range []Capability{CapEdit, CapPublish, CapArchive, CapDelete} {
+	for _, c := range []Capability{CapEdit, CapPublish, CapArchive, CapDelete, CapDuplicate} {
 		if p.Can(coord, c) {
 			t.Errorf("coordenador não deveria poder %s", c)
 		}
+	}
+}
+
+func TestProfessorOwnerCannotPublish(t *testing.T) {
+	p := planOwnedBy("usr_ana")
+	ana := professor("usr_ana")
+	if p.Can(ana, CapPublish) || p.Can(ana, CapApprove) {
+		t.Fatal("professor dono não deveria publicar/aprovar; só o coordenador aprova")
+	}
+	if !p.Can(ana, CapEdit) {
+		t.Fatal("professor dono deveria poder editar")
 	}
 }
 

@@ -7,6 +7,7 @@ const (
 	ReasonCreated    = "created"
 	ReasonUpdated    = "updated"
 	ReasonPublished  = "published"
+	ReasonApproved   = "approved"
 	ReasonDuplicated = "duplicated"
 	reasonRestored   = "restored:"
 	reasonAI         = "ai:"

@@ -73,7 +73,7 @@ export default function Topbar() {
           <button
             type="button"
             className="btn btn--primary"
-            onClick={() => navigate('/planos/novo')}
+            onClick={() => navigate(href('/planos/novo'))}
           >
             <IconPlus /> Novo plano
           </button>
@@ -104,8 +104,8 @@ export default function Topbar() {
                     className="notif-panel__item"
                     onClick={() => {
                       setOpenNotifs(false)
-                      if (n.id.startsWith('event-')) navigate('/calendario')
-                      else if (n.id.includes('correction')) navigate('/correcoes')
+                      if (n.id.startsWith('event-')) navigate(href('/calendario'))
+                      else if (n.id.includes('correction')) navigate(href('/correcoes'))
                     }}
                   >
                     <strong>{n.title}</strong>

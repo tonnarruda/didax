@@ -111,6 +111,7 @@ func (s *Server) Handler() http.Handler {
 	authed.HandleFunc("DELETE /v1/lesson-plans/{id}/purge", s.purge)
 
 	authed.HandleFunc("POST /v1/lesson-plans/{id}/publish", s.publish)
+	authed.HandleFunc("POST /v1/lesson-plans/{id}/approve", s.approve)
 	authed.HandleFunc("POST /v1/lesson-plans/{id}/duplicate", s.duplicate)
 	authed.HandleFunc("POST /v1/lesson-plans/{id}/archive", s.archive)
 	authed.HandleFunc("POST /v1/lesson-plans/{id}/unarchive", s.unarchive)
@@ -432,6 +433,10 @@ func (s *Server) lifecycle(w http.ResponseWriter, r *http.Request, fn transition
 
 func (s *Server) publish(w http.ResponseWriter, r *http.Request) {
 	s.lifecycle(w, r, s.svc.Publish)
+}
+
+func (s *Server) approve(w http.ResponseWriter, r *http.Request) {
+	s.lifecycle(w, r, s.svc.Approve)
 }
 
 func (s *Server) archive(w http.ResponseWriter, r *http.Request) {

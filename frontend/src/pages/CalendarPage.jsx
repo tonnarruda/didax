@@ -6,6 +6,7 @@ import { IconCalendar, IconPlus, IconTrash } from '../components/icons/Icons.jsx
 import { PanelEmpty, PanelError, PanelLoading } from '../components/PanelState.jsx'
 import { Banner, Field, Modal, Spinner } from '../components/ui.jsx'
 import { useAsync } from '../hooks/useAsync.js'
+import { useRole } from '../hooks/useRole.jsx'
 import { classLabel } from '../lib/format.js'
 import './ModulePages.css'
 
@@ -28,6 +29,7 @@ function rangeFor(view) {
 }
 
 export default function CalendarPage() {
+  const { readOnly } = useRole()
   const [view, setView] = useState('month')
   const [creating, setCreating] = useState(false)
   const [form, setForm] = useState(emptyForm)
@@ -42,6 +44,7 @@ export default function CalendarPage() {
 
   const submit = async (event) => {
     event.preventDefault()
+    if (readOnly) return
     setBusy(true)
     try {
       await createEvent({
@@ -61,6 +64,7 @@ export default function CalendarPage() {
   }
 
   const remove = async (id) => {
+    if (readOnly) return
     if (!window.confirm('Excluir este evento?')) return
     try {
       await deleteEvent(id)
@@ -76,11 +80,17 @@ export default function CalendarPage() {
       <header className="page-head">
         <div>
           <h1 className="page-head__title">Calendário</h1>
-          <p className="page-head__subtitle">Acompanhe aulas, avaliações, entregas e reuniões.</p>
+          <p className="page-head__subtitle">
+            {readOnly
+              ? 'Consulte aulas, avaliações, entregas e reuniões da escola.'
+              : 'Acompanhe aulas, avaliações, entregas e reuniões.'}
+          </p>
         </div>
-        <button className="btn btn--primary" type="button" onClick={() => setCreating(true)}>
-          <IconPlus /> Novo evento
-        </button>
+        {!readOnly && (
+          <button className="btn btn--primary" type="button" onClick={() => setCreating(true)}>
+            <IconPlus /> Novo evento
+          </button>
+        )}
       </header>
       <div className="calendar-range">
         <div className="module-actions">
@@ -93,7 +103,13 @@ export default function CalendarPage() {
       {loading && <section className="card module-card"><PanelLoading rows={4} /></section>}
       {!loading && error && <section className="card module-card"><PanelError error={error} onRetry={reload} /></section>}
       {!loading && !error && items.length === 0 && (
-        <section className="card module-card"><PanelEmpty message="Nenhum evento neste período." actionLabel="Criar evento" onAction={() => setCreating(true)} /></section>
+        <section className="card module-card">
+          <PanelEmpty
+            message="Nenhum evento neste período."
+            actionLabel={readOnly ? undefined : 'Criar evento'}
+            onAction={readOnly ? undefined : () => setCreating(true)}
+          />
+        </section>
       )}
       {!loading && !error && items.length > 0 && (
         <ul className="module-list">
@@ -108,12 +124,14 @@ export default function CalendarPage() {
                   {item.class_id ? ` • ${classLabel(item.class_id)}` : ''}
                 </p>
               </div>
-              <button className="module-icon-button" type="button" aria-label={`Excluir ${item.title}`} onClick={() => remove(item.id)}><IconTrash /></button>
+              {!readOnly && (
+                <button className="module-icon-button" type="button" aria-label={`Excluir ${item.title}`} onClick={() => remove(item.id)}><IconTrash /></button>
+              )}
             </li>
           ))}
         </ul>
       )}
-      {creating && (
+      {!readOnly && creating && (
         <Modal
           title="Novo evento"
           onClose={() => !busy && setCreating(false)}

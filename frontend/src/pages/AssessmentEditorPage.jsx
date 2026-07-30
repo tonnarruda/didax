@@ -46,7 +46,7 @@ export default function AssessmentEditorPage() {
   }, [data])
 
   useEffect(() => {
-    if (!isNew || params.get('handoff') !== '1') return
+    if (!isNew || params.get('handoff') !== '1' || readOnly) return
     const key = 'didax.assessment.handoff'
     const raw = sessionStorage.getItem(key)
     if (!raw) return
@@ -72,16 +72,17 @@ export default function AssessmentEditorPage() {
     }
     setBusy(true)
     assessments.fromHandoff(payload)
-      .then((created) => navigate(`/avaliacoes/${created.id}`, { replace: true }))
+      .then((created) => navigate(href(`/avaliacoes/${created.id}`), { replace: true }))
       .catch((err) => {
         sessionStorage.setItem(key, claim)
         setFeedback({ tone: 'error', text: err.userMessage || err.message })
       })
       .finally(() => setBusy(false))
-  }, [isNew, navigate, params])
+  }, [href, isNew, navigate, params, readOnly])
 
   const save = async (event) => {
     event.preventDefault()
+    if (readOnly) return
     setBusy(true)
     try {
       const payload = {
@@ -91,7 +92,7 @@ export default function AssessmentEditorPage() {
       }
       if (isNew) {
         const created = await assessments.create(payload)
-        navigate(`/avaliacoes/${created.id}`, { replace: true })
+        navigate(href(`/avaliacoes/${created.id}`), { replace: true })
       } else {
         setForm(await assessments.update(id, payload))
         setFeedback({ tone: 'success', text: 'Avaliação salva.' })
@@ -120,7 +121,7 @@ export default function AssessmentEditorPage() {
     setBusy(true)
     try {
       const created = await assessments.generate(toGeneratePayload(generateForm))
-      navigate(`/avaliacoes/${created.id}`, { replace: true })
+      navigate(href(`/avaliacoes/${created.id}`), { replace: true })
     } catch (err) {
       setFeedback({ tone: 'error', text: err.userMessage || err.message })
     } finally {

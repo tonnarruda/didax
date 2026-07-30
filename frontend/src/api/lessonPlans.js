@@ -84,6 +84,7 @@ const action = (id, path, method = 'POST') => (signal) =>
   request(`${base}/${encodeURIComponent(id)}${path}`, { method, signal })
 
 export const publishPlan = (id, signal) => action(id, '/publish')(signal)
+export const approvePlan = (id, signal) => action(id, '/approve')(signal)
 export const duplicatePlan = (id, signal) => action(id, '/duplicate')(signal)
 export const archivePlan = (id, signal) => action(id, '/archive')(signal)
 export const unarchivePlan = (id, signal) => action(id, '/unarchive')(signal)

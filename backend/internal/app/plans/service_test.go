@@ -392,21 +392,31 @@ func TestPublish(t *testing.T) {
 	h := newHarness(t)
 	p := h.createPlan()
 
-	published, err := h.svc.Publish(h.ctx(), h.ana, p.ID)
+	_, err := h.svc.Publish(h.ctx(), h.ana, p.ID)
+	wantCode(t, err, lessonplan.CodeForbidden)
+
+	published, err := h.svc.Approve(h.ctx(), h.coord, p.ID)
 	if err != nil {
-		t.Fatalf("Publish: %v", err)
+		t.Fatalf("Approve: %v", err)
 	}
 	if published.Status != lessonplan.StatusPublished || published.PublishedAt == nil {
 		t.Errorf("status = %q, publishedAt = %v", published.Status, published.PublishedAt)
 	}
 	if published.Version != 2 {
-		t.Errorf("version = %d, quer 2 (o histórico registra a publicação)", published.Version)
+		t.Errorf("version = %d, quer 2 (o histórico registra a aprovação)", published.Version)
 	}
 
 	versions, _ := h.svc.Versions(h.ctx(), h.ana, p.ID)
-	if len(versions) != 2 || versions[0].Reason != lessonplan.ReasonPublished {
+	if len(versions) != 2 || versions[0].Reason != lessonplan.ReasonApproved {
 		t.Errorf("histórico = %+v", versions)
 	}
+}
+
+func TestApproveByProfessorIsDenied(t *testing.T) {
+	h := newHarness(t)
+	p := h.createPlan()
+	_, err := h.svc.Approve(h.ctx(), h.ana, p.ID)
+	wantCode(t, err, lessonplan.CodeForbidden)
 }
 
 // ------------------------------------------ AC-06, TC-F08, TC-F09, TC-N04 ---
@@ -514,7 +524,7 @@ func TestExportHTMLRendersNewlines(t *testing.T) {
 func TestDuplicate(t *testing.T) {
 	h := newHarness(t)
 	p := h.createPlan()
-	if _, err := h.svc.Publish(h.ctx(), h.ana, p.ID); err != nil {
+	if _, err := h.svc.Approve(h.ctx(), h.coord, p.ID); err != nil {
 		t.Fatal(err)
 	}
 
@@ -547,20 +557,12 @@ func TestDuplicate(t *testing.T) {
 	}
 }
 
-func TestDuplicateByCoordinator(t *testing.T) {
-	// PM-03 — coordenador visualiza e duplica; o novo plano fica sob sua titularidade.
+func TestDuplicateByCoordinatorIsDenied(t *testing.T) {
+	// Coordenador não cria planos — nem por duplicação.
 	h := newHarness(t)
 	p := h.createPlan()
-	dup, err := h.svc.Duplicate(h.ctx(), h.coord, p.ID)
-	if err != nil {
-		t.Fatalf("Duplicate: %v", err)
-	}
-	if dup.OwnerID != h.coord.UserID {
-		t.Fatalf("owner = %q, want %q", dup.OwnerID, h.coord.UserID)
-	}
-	if dup.SourcePlanID != p.ID {
-		t.Fatalf("SourcePlanID = %q", dup.SourcePlanID)
-	}
+	_, err := h.svc.Duplicate(h.ctx(), h.coord, p.ID)
+	wantCode(t, err, lessonplan.CodeForbidden)
 }
 
 // --------------------------------- AC-08, TC-F07, TC-F15, TC-N07 ------------
@@ -738,7 +740,7 @@ func TestArchiveRoundTrip(t *testing.T) {
 	// FR-23, TC-F11 — arquivar e desarquivar.
 	h := newHarness(t)
 	p := h.createPlan()
-	if _, err := h.svc.Publish(h.ctx(), h.ana, p.ID); err != nil {
+	if _, err := h.svc.Approve(h.ctx(), h.coord, p.ID); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := h.svc.Archive(h.ctx(), h.ana, p.ID); err != nil {

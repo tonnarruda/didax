@@ -4,10 +4,12 @@ import { getSettings, updateSettings } from '../api/settings.js'
 import { PanelError, PanelLoading } from '../components/PanelState.jsx'
 import { Banner, Field, Spinner } from '../components/ui.jsx'
 import { useAsync } from '../hooks/useAsync.js'
+import { useRole } from '../hooks/useRole.jsx'
 import './ModulePages.css'
 import './SettingsPage.css'
 
 export default function SettingsPage() {
+  const { readOnly } = useRole()
   const { data, error, loading, reload, setData } = useAsync((signal) => getSettings(signal))
   const [form, setForm] = useState(null)
   const [busy, setBusy] = useState(false)
@@ -26,6 +28,7 @@ export default function SettingsPage() {
 
   const save = async (event) => {
     event.preventDefault()
+    if (readOnly) return
     setBusy(true)
     try {
       const updated = await updateSettings(form)
@@ -43,7 +46,11 @@ export default function SettingsPage() {
       <header className="page-head">
         <div>
           <h1 className="page-head__title">Configurações</h1>
-          <p className="page-head__subtitle">Ajuste seu perfil e suas notificações.</p>
+          <p className="page-head__subtitle">
+            {readOnly
+              ? 'Consulte o perfil e as preferências (somente leitura).'
+              : 'Ajuste seu perfil e suas notificações.'}
+          </p>
         </div>
       </header>
 
@@ -63,6 +70,8 @@ export default function SettingsPage() {
               value={form.display_name}
               onChange={(e) => setForm((value) => ({ ...value, display_name: e.target.value }))}
               required
+              readOnly={readOnly}
+              disabled={readOnly}
             />
           </Field>
           <Field label="Idioma" htmlFor="locale">
@@ -71,6 +80,7 @@ export default function SettingsPage() {
               className="module-select"
               value={form.locale}
               onChange={(e) => setForm((value) => ({ ...value, locale: e.target.value }))}
+              disabled={readOnly}
             >
               <option value="pt-BR">Português (Brasil)</option>
               <option value="en-US">English (United States)</option>
@@ -81,6 +91,7 @@ export default function SettingsPage() {
               type="checkbox"
               checked={form.notify_events}
               onChange={(e) => setForm((value) => ({ ...value, notify_events: e.target.checked }))}
+              disabled={readOnly}
             />
             Notificar sobre eventos
           </label>
@@ -89,14 +100,17 @@ export default function SettingsPage() {
               type="checkbox"
               checked={form.notify_grades}
               onChange={(e) => setForm((value) => ({ ...value, notify_grades: e.target.checked }))}
+              disabled={readOnly}
             />
             Notificar sobre notas
           </label>
-          <div>
-            <button type="submit" className="btn btn--primary" disabled={busy || !form.display_name.trim()}>
-              {busy ? <Spinner /> : null} Salvar
-            </button>
-          </div>
+          {!readOnly && (
+            <div>
+              <button type="submit" className="btn btn--primary" disabled={busy || !form.display_name.trim()}>
+                {busy ? <Spinner /> : null} Salvar
+              </button>
+            </div>
+          )}
         </form>
       )}
     </div>

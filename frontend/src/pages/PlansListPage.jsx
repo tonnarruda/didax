@@ -3,11 +3,11 @@ import { Outlet, useNavigate, useSearchParams } from 'react-router-dom'
 
 import {
   archivePlan,
+  approvePlan,
   duplicatePlan,
   emptyTrash,
   exportPlan,
   listPlans,
-  publishPlan,
   purgePlan,
   restorePlan,
   setFavorite,
@@ -169,14 +169,21 @@ export default function PlansListPage() {
         disabled: trashed,
       },
       {
-        label: 'Publicar',
-        hidden: readOnly || plan.status !== 'draft',
-        onSelect: () => run(plan, 'Plano publicado', () => publishPlan(plan.id)),
+        label: 'Aprovar',
+        hidden: !readOnly || plan.status !== 'draft',
+        onSelect: () => run(plan, 'Plano aprovado e publicado', () => approvePlan(plan.id)),
       },
-      { label: 'Duplicar', onSelect: () => run(plan, 'Plano duplicado', async () => {
-        const copy = await duplicatePlan(plan.id)
-        navigate(href(`/planos/${copy.id}`))
-      }), disabled: trashed },
+      {
+        label: 'Duplicar',
+        hidden: readOnly,
+        onSelect: () => run(plan, 'Plano duplicado', async () => {
+          const copy = await duplicatePlan(plan.id)
+          navigate(href(`/planos/${copy.id}`), {
+            state: { flash: 'Plano duplicado.' },
+          })
+        }),
+        disabled: trashed,
+      },
       {
         label: 'Exportar Markdown',
         onSelect: () => run(plan, 'Plano exportado', () => exportPlan(plan.id, 'markdown')),
@@ -218,12 +225,14 @@ export default function PlansListPage() {
     return items
   }
 
-  const toggleFavorite = (plan) =>
+  const toggleFavorite = (plan) => {
+    if (readOnly) return
     run(
       plan,
       plan.favorite ? 'Removido dos favoritos' : 'Adicionado aos favoritos',
       () => setFavorite(plan.id, !plan.favorite)
     )
+  }
 
   return (
     <div className="page">
@@ -394,15 +403,22 @@ export default function PlansListPage() {
             <ul className={`plan-list plan-list--${view}`}>
               {visible.map((plan) => (
                 <li key={plan.id} className={`plan-card${busyId === plan.id ? ' plan-card--busy' : ''}`}>
-                  <button
-                    type="button"
-                    className="plan-card__star"
-                    aria-label={plan.favorite ? 'Remover dos favoritos' : 'Marcar como favorito'}
-                    aria-pressed={plan.favorite}
-                    onClick={() => toggleFavorite(plan)}
-                  >
-                    <IconStar filled={plan.favorite} />
-                  </button>
+                  {!readOnly && (
+                    <button
+                      type="button"
+                      className="plan-card__star"
+                      aria-label={plan.favorite ? 'Remover dos favoritos' : 'Marcar como favorito'}
+                      aria-pressed={plan.favorite}
+                      onClick={() => toggleFavorite(plan)}
+                    >
+                      <IconStar filled={plan.favorite} />
+                    </button>
+                  )}
+                  {readOnly && plan.favorite && (
+                    <span className="plan-card__star plan-card__star--static" aria-label="Favorito">
+                      <IconStar filled />
+                    </span>
+                  )}
 
                   <button
                     type="button"

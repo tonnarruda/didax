@@ -415,7 +415,7 @@ func TestLifecycleRoutes(t *testing.T) {
 		wantField    string
 		wantValue    any
 	}{
-		{http.MethodPost, base + "/publish", http.StatusOK, "status", "published"},
+		{http.MethodPost, base + "/approve", http.StatusOK, "status", "published"},
 		{http.MethodPut, base + "/favorite", http.StatusOK, "favorite", true},
 		{http.MethodDelete, base + "/favorite", http.StatusOK, "favorite", false},
 		{http.MethodPost, base + "/archive", http.StatusOK, "status", "archived"},
@@ -424,8 +424,19 @@ func TestLifecycleRoutes(t *testing.T) {
 		{http.MethodPost, base + "/restore", http.StatusOK, "status", "published"},
 	}
 
+	coord := map[string]string{
+		httpapi.HeaderUser:   "usr_coord",
+		httpapi.HeaderName:   "Coord. Célia",
+		httpapi.HeaderRole:   "coordenador",
+		httpapi.HeaderTenant: "sch_a",
+	}
 	for _, s := range steps {
-		rec := a.do(s.method, s.path, nil)
+		var rec *httptest.ResponseRecorder
+		if strings.HasSuffix(s.path, "/approve") {
+			rec = a.doAs(s.method, s.path, nil, coord)
+		} else {
+			rec = a.do(s.method, s.path, nil)
+		}
 		if rec.Code != s.wantStatus {
 			t.Fatalf("%s %s = %d, quer %d — corpo: %s", s.method, s.path, rec.Code, s.wantStatus, rec.Body)
 		}

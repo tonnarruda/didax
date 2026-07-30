@@ -1,5 +1,6 @@
 import { Link, NavLink } from 'react-router-dom'
 
+import { getDevIdentity } from '../api/client.js'
 import Logo from './Logo.jsx'
 import { IconChevronRight } from './icons/Icons.jsx'
 import { coordinator, coordinatorMenu, menu, professor } from '../data/mock.js'
@@ -11,6 +12,8 @@ export default function Sidebar() {
   const { isCoordinator } = useRole()
   const items = isCoordinator ? coordinatorMenu : menu
   const profile = isCoordinator ? coordinator : professor
+  const identity = getDevIdentity()
+  const displayName = identity['X-Didax-Name'] || profile.nomeCompleto
   const homeTo = isCoordinator ? '/coordenador' : '/'
   const switchTo = isCoordinator ? '/' : '/coordenador'
   const switchLabel = isCoordinator ? 'Área do professor' : 'Área do coordenador'
@@ -52,7 +55,7 @@ export default function Sidebar() {
         <Link className="profile" to={switchTo}>
           <img className="profile__avatar" src={profile.avatar} alt="" />
           <span className="profile__info">
-            <span className="profile__name">{profile.nomeCompleto}</span>
+            <span className="profile__name">{displayName}</span>
             <span className="profile__link">{switchLabel}</span>
           </span>
           <IconChevronRight className="profile__chevron" />

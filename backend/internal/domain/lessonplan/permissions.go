@@ -30,6 +30,7 @@ const (
 	CapView      Capability = "view"
 	CapEdit      Capability = "edit"
 	CapPublish   Capability = "publish"
+	CapApprove   Capability = "approve"
 	CapArchive   Capability = "archive"
 	CapDelete    Capability = "delete"
 	CapDuplicate Capability = "duplicate"
@@ -71,11 +72,12 @@ func (p *Plan) Can(a Actor, c Capability) bool {
 		return true
 	}
 
-	// PM-03 — coordenador visualiza, duplica, compartilha e exporta; não edita
-	// nem exclui.
+	// Coordenador visualiza, aprova (publica), compartilha e exporta; não cria,
+	// edita, duplica nem exclui. O professor cria em rascunho; a publicação
+	// ocorre só após aprovação do coordenador.
 	if a.Role == RoleCoordinator {
 		switch c {
-		case CapView, CapDuplicate, CapShare, CapExport:
+		case CapView, CapApprove, CapShare, CapExport:
 			return true
 		}
 		return false
@@ -85,19 +87,19 @@ func (p *Plan) Can(a Actor, c Capability) bool {
 		return false
 	}
 
-	// Dono tem todas as capacidades.
+	// Dono tem todas as capacidades, exceto publicar (só o coordenador aprova).
 	if p.OwnerID == a.UserID {
-		return true
+		return c != CapPublish && c != CapApprove
 	}
 
 	// PM-02 — professor não-dono depende do compartilhamento.
 	switch p.ShareAccessFor(a) {
 	case ShareAccessEdit:
 		switch c {
-		case CapView, CapEdit, CapPublish, CapArchive, CapDuplicate, CapExport:
+		case CapView, CapEdit, CapArchive, CapDuplicate, CapExport:
 			return true
 		}
-		// Excluir e compartilhar permanecem com o dono (PM-05).
+		// Excluir, compartilhar, publicar e aprovar permanecem com dono/coordenador.
 		return false
 	case ShareAccessView:
 		switch c {
@@ -164,6 +166,8 @@ func capabilityLabel(c Capability) string {
 		return "editar"
 	case CapPublish:
 		return "publicar"
+	case CapApprove:
+		return "aprovar"
 	case CapArchive:
 		return "arquivar"
 	case CapDelete:
