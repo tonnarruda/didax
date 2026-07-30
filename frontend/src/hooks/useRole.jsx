@@ -1,39 +1,36 @@
-import { createContext, useContext, useMemo } from 'react'
+import { useMemo } from 'react'
 import { useLocation } from 'react-router-dom'
 
 import { isCoordinatorPath } from '../api/client.js'
 
-const RoleContext = createContext({
-  isCoordinator: false,
-  readOnly: false,
-  basePath: '',
-  href: (path) => path,
-})
-
-/** Provedor de papel/área (professor vs coordenador) baseado na URL. */
-export function RoleProvider({ children }) {
-  const { pathname } = useLocation()
-  const value = useMemo(() => {
-    const isCoordinator = isCoordinatorPath(pathname)
-    const basePath = isCoordinator ? '/coordenador' : ''
-    return {
-      isCoordinator,
-      readOnly: isCoordinator,
-      basePath,
-      href: (path) => {
-        const clean = path.startsWith('/') ? path : `/${path}`
-        if (!isCoordinator) return clean
-        if (clean === '/') return '/coordenador'
-        return `/coordenador${clean}`
-      },
-    }
-  }, [pathname])
-  return <RoleContext.Provider value={value}>{children}</RoleContext.Provider>
+function roleFromPath(pathname) {
+  const isCoordinator = isCoordinatorPath(pathname)
+  const basePath = isCoordinator ? '/coordenador' : ''
+  return {
+    isCoordinator,
+    readOnly: isCoordinator,
+    basePath,
+    href: (path) => {
+      const clean = path.startsWith('/') ? path : `/${path}`
+      if (!isCoordinator) return clean
+      if (clean === '/') return '/coordenador'
+      return `/coordenador${clean}`
+    },
+  }
 }
 
-/** Acesso ao papel/área atual. */
+/**
+ * Papel/área atual (professor vs coordenador), sempre derivado da URL.
+ * Não depende de Provider — seguro em qualquer rota sob o Router.
+ */
 export function useRole() {
-  return useContext(RoleContext)
+  const { pathname } = useLocation()
+  return useMemo(() => roleFromPath(pathname), [pathname])
+}
+
+/** Mantido por compatibilidade; o papel vem da URL via useRole. */
+export function RoleProvider({ children }) {
+  return children
 }
 
 /** Atalho: área do coordenador é somente leitura para mutações. */

@@ -25,6 +25,11 @@ import AIChatPage from './pages/AIChatPage.jsx'
 import './styles/tokens.css'
 import './styles/global.css'
 
+/** Layout aninhado: garante que as rotas `/coordenador/*` renderizem no Outlet do AppShell. */
+function CoordinatorLayout() {
+  return <Outlet />
+}
+
 const professorRoutes = [
   { index: true, element: <HomePage /> },
   {
@@ -74,7 +79,7 @@ const router = createBrowserRouter([
       ...professorRoutes,
       {
         path: 'coordenador',
-        element: <Outlet />,
+        element: <CoordinatorLayout />,
         children: coordinatorRoutes,
       },
       { path: '*', element: <Navigate to="/" replace /> },
