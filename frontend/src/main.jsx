@@ -1,6 +1,6 @@
 import React from 'react'
 import ReactDOM from 'react-dom/client'
-import { createBrowserRouter, Navigate, RouterProvider } from 'react-router-dom'
+import { createBrowserRouter, Navigate, Outlet, RouterProvider } from 'react-router-dom'
 
 import AppShell from './AppShell.jsx'
 import HomePage from './pages/HomePage.jsx'
@@ -74,6 +74,7 @@ const router = createBrowserRouter([
       ...professorRoutes,
       {
         path: 'coordenador',
+        element: <Outlet />,
         children: coordinatorRoutes,
       },
       { path: '*', element: <Navigate to="/" replace /> },

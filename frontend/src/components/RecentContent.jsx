@@ -3,28 +3,34 @@ import { useNavigate } from 'react-router-dom'
 import { PanelEmpty } from './PanelState.jsx'
 import { PlanIcon } from './PlanIcon.jsx'
 import { IconChevronRight } from './icons/Icons.jsx'
+import { useRole } from '../hooks/useRole.jsx'
 import { contentHref, typeLabel } from '../lib/contentPath.js'
 import { shortDate } from '../lib/format.js'
 import './RecentContent.css'
 
-/** 6.6 Conteúdo recente — itens mistos da Home API. */
-export default function RecentContent({ items = [] }) {
+/** Conteúdo recente — Home do professor e do coordenador. */
+export default function RecentContent({
+  items = [],
+  title = 'Recentes',
+  emptyMessage = 'Ainda não existem materiais.',
+}) {
   const navigate = useNavigate()
+  const { readOnly, href } = useRole()
 
   return (
     <section className="card recents">
       <header className="panel-head">
-        <h2 className="panel-head__title">Recentes</h2>
-        <button type="button" className="panel-head__link" onClick={() => navigate('/biblioteca')}>
+        <h2 className="panel-head__title">{title}</h2>
+        <button type="button" className="panel-head__link" onClick={() => navigate(href('/biblioteca'))}>
           Ver todos
         </button>
       </header>
 
       {items.length === 0 ? (
         <PanelEmpty
-          message="Ainda não existem materiais."
-          actionLabel="Criar primeiro plano"
-          onAction={() => navigate('/planos/novo')}
+          message={emptyMessage}
+          actionLabel={readOnly ? undefined : 'Criar primeiro plano'}
+          onAction={readOnly ? undefined : () => navigate(href('/planos/novo'))}
         />
       ) : (
         <ul className="recents__list">
@@ -33,7 +39,7 @@ export default function RecentContent({ items = [] }) {
               <button
                 type="button"
                 className="recent"
-                onClick={() => navigate(contentHref(item))}
+                onClick={() => navigate(href(contentHref(item)))}
               >
                 <PlanIcon subject={item.subject} />
                 <span className="recent__body">

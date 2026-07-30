@@ -1,3 +1,13 @@
+.home--coordinator .home__row--mid {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+@media (max-width: 1180px) {
+  .home--coordinator .home__row--mid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
 .home--coordinator {
   display: flex;
   flex-direction: column;

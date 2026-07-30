@@ -2,16 +2,19 @@ import { useNavigate } from 'react-router-dom'
 
 import Sparkline from './Sparkline.jsx'
 import { PanelEmpty } from './PanelState.jsx'
+import { useRole } from '../hooks/useRole.jsx'
 import './ClassAnalytics.css'
 
-/** 6.8 Analytics — dados de GET /v1/reports/summary via Home. */
-export default function ClassAnalytics({ analytics }) {
+/** Analytics de turmas — Home do professor e do coordenador. */
+export default function ClassAnalytics({ analytics, title = 'Análise das turmas' }) {
   const navigate = useNavigate()
+  const { href } = useRole()
   const avg = analytics?.avg_score ?? 0
   const atRisk = analytics?.at_risk_students ?? []
   const hard = analytics?.hard_topics ?? []
   const evolution = analytics?.class_evolution ?? []
   const serie = evolution.map((p) => p.value)
+  const reportsPath = href('/relatorios')
 
   const cards = [
     {
@@ -42,8 +45,8 @@ export default function ClassAnalytics({ analytics }) {
   return (
     <section className="card analytics">
       <header className="panel-head">
-        <h2 className="panel-head__title">Análise das turmas</h2>
-        <button type="button" className="panel-head__link" onClick={() => navigate('/relatorios')}>
+        <h2 className="panel-head__title">{title}</h2>
+        <button type="button" className="panel-head__link" onClick={() => navigate(reportsPath)}>
           Ver relatório completo
         </button>
       </header>
@@ -57,7 +60,7 @@ export default function ClassAnalytics({ analytics }) {
               key={c.id}
               type="button"
               className="stat"
-              onClick={() => navigate('/relatorios')}
+              onClick={() => navigate(reportsPath)}
             >
               <span className="stat__label">{c.label}</span>
               <span className="stat__row">

@@ -103,6 +103,7 @@ export default function PlanEditorPage() {
   const [version, setVersion] = useState(0)
   const [savedAt, setSavedAt] = useState(null)
   const [saving, setSaving] = useState(false)
+  const [lifecycleBusy, setLifecycleBusy] = useState(false)
   const [feedback, setFeedback] = useState(null)
   const [conflict, setConflict] = useState(false)
   const [aiBusy, setAiBusy] = useState(null)
@@ -247,13 +248,17 @@ export default function PlanEditorPage() {
   }
 
   const runLifecycle = async (label, fn) => {
-    if (dirtyRef.current) await save()
+    if (lifecycleBusy) return
+    setLifecycleBusy(true)
     try {
+      if (dirtyRef.current && !roleReadOnly) await save()
       await fn()
       await reload()
       setFeedback({ tone: 'success', text: label })
     } catch (err) {
       setFeedback({ tone: 'error', text: err.userMessage })
+    } finally {
+      setLifecycleBusy(false)
     }
   }
 
@@ -373,9 +378,10 @@ export default function PlanEditorPage() {
                 <button
                   type="button"
                   className="btn btn--primary"
-                  disabled={conflict || saving}
+                  disabled={conflict || saving || lifecycleBusy}
                   onClick={() => runLifecycle('Plano aprovado e publicado.', () => approvePlan(id))}
                 >
+                  {lifecycleBusy ? <Spinner /> : null}
                   Aprovar
                 </button>
               )}
@@ -452,6 +458,7 @@ export default function PlanEditorPage() {
                   {
                     label: 'Aprovar',
                     hidden: !roleReadOnly || loaded.status !== 'draft',
+                    disabled: lifecycleBusy,
                     onSelect: () => runLifecycle('Plano aprovado e publicado.', () => approvePlan(id)),
                   },
                   {
@@ -1262,6 +1269,7 @@ function reasonLabel(reason = '') {
       created: 'Plano criado',
       updated: 'Edição manual',
       published: 'Plano publicado',
+      approved: 'Plano aprovado pelo coordenador',
       duplicated: 'Criado como cópia',
     }[reason] ?? reason
   )

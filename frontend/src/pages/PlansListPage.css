@@ -413,3 +413,87 @@
   color: #9b1c1c;
   font-weight: var(--w-semibold);
 }
+
+/* ------------------------------------------------------- insights (trilha) -- */
+
+.insights {
+  padding: 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.insights__head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 14px;
+  font-weight: var(--w-bold);
+  color: var(--text-strong);
+}
+
+.insights__head svg {
+  width: 16px;
+  height: 16px;
+  color: var(--didax-violet);
+}
+
+.insight {
+  padding: 14px;
+  border: 1px solid var(--border-soft);
+  border-radius: var(--r-md);
+  background: var(--surface-soft);
+}
+
+.insight__label {
+  display: block;
+  font-size: 12.5px;
+  color: var(--text-muted);
+}
+
+.insight__row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-top: 6px;
+}
+
+.insight__value {
+  font-size: 26px;
+  font-weight: var(--w-bold);
+  letter-spacing: -0.03em;
+  line-height: 1;
+  color: var(--text-strong);
+}
+
+.insight__trend {
+  width: 42px;
+  height: 24px;
+  color: var(--positive);
+}
+
+.insight__foot {
+  display: block;
+  margin-top: 8px;
+  font-size: 11.5px;
+  color: var(--text-muted);
+}
+
+.insight__list {
+  margin: 6px 0 0;
+  padding-left: 18px;
+  font-size: 12.5px;
+  line-height: 1.7;
+  color: var(--text);
+}
+
+.insight__list li::marker {
+  color: var(--didax-violet);
+  font-weight: var(--w-semibold);
+}
+
+.insight--muted .insight__value {
+  color: var(--text-placeholder);
+  font-size: 18px;
+}

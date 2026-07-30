@@ -1,6 +1,8 @@
 import { Link } from 'react-router-dom'
 
 import { getCoordinatorHome } from '../api/coordinator.js'
+import ClassAnalytics from '../components/ClassAnalytics.jsx'
+import RecentContent from '../components/RecentContent.jsx'
 import { PanelError, PanelLoading } from '../components/PanelState.jsx'
 import { useAsync } from '../hooks/useAsync.js'
 import { useRole } from '../hooks/useRole.jsx'
@@ -12,11 +14,43 @@ export default function HomeCoordinatorPage() {
   const { href } = useRole()
   const { data, error, loading, reload } = useAsync((signal) => getCoordinatorHome(signal))
 
-  if (loading) return <PanelLoading rows={6} />
-  if (error || !data) return <PanelError error={error} onRetry={reload} />
+  if (loading) {
+    return (
+      <div className="home home--coordinator">
+        <section className="card" style={{ padding: 24 }}>
+          <PanelLoading rows={6} label="Carregando visão da escola" />
+        </section>
+      </div>
+    )
+  }
+
+  if (error || !data) {
+    return (
+      <div className="home home--coordinator">
+        <section className="card" style={{ padding: 24 }}>
+          <PanelError error={error} onRetry={reload} />
+        </section>
+      </div>
+    )
+  }
 
   const stats = data.stats ?? {}
-  const analytics = data.analytics ?? {}
+  const recentPlans = (data.recent_plans ?? []).map((item) => ({
+    type: 'plan',
+    id: item.id,
+    title: item.title,
+    subject: item.subject,
+    grade: item.grade,
+    updated_at: item.updated_at,
+  }))
+  const recentAssessments = (data.recent_assessments ?? []).map((item) => ({
+    type: 'assessment',
+    id: item.id,
+    title: item.title,
+    subject: item.subject,
+    grade: item.grade,
+    updated_at: item.updated_at,
+  }))
 
   return (
     <div className="home home--coordinator">
@@ -35,60 +69,20 @@ export default function HomeCoordinatorPage() {
         <Stat label="Professores ativos" value={stats.professors_active ?? 0} />
       </section>
 
-      <div className="coord-grid">
-        <section className="card">
-          <h2 className="module-section-title">Planos recentes</h2>
-          {(data.recent_plans ?? []).length === 0 && (
-            <p className="module-list__meta">Nenhum plano na escola ainda.</p>
-          )}
-          <ul className="coord-list">
-            {(data.recent_plans ?? []).map((item) => (
-              <li key={item.id}>
-                <Link to={href(`/planos/${item.id}`)}>
-                  <strong>{item.title}</strong>
-                  <span>{[item.subject, item.grade].filter(Boolean).join(' • ')}</span>
-                </Link>
-              </li>
-            ))}
-          </ul>
-        </section>
-
-        <section className="card">
-          <h2 className="module-section-title">Avaliações recentes</h2>
-          {(data.recent_assessments ?? []).length === 0 && (
-            <p className="module-list__meta">Nenhuma avaliação na escola ainda.</p>
-          )}
-          <ul className="coord-list">
-            {(data.recent_assessments ?? []).map((item) => (
-              <li key={item.id}>
-                <Link to={href(`/avaliacoes/${item.id}`)}>
-                  <strong>{item.title}</strong>
-                  <span>{[item.subject, item.grade].filter(Boolean).join(' • ')}</span>
-                </Link>
-              </li>
-            ))}
-          </ul>
-        </section>
-
-        <section className="card">
-          <h2 className="module-section-title">Analytics da escola</h2>
-          <dl className="coord-analytics">
-            <div>
-              <dt>Média geral</dt>
-              <dd>{Number(analytics.avg_score ?? 0).toFixed(1)}</dd>
-            </div>
-            <div>
-              <dt>Alunos em risco</dt>
-              <dd>{(analytics.at_risk_students ?? []).length}</dd>
-            </div>
-            <div>
-              <dt>Tópicos difíceis</dt>
-              <dd>{(analytics.hard_topics ?? []).length || '—'}</dd>
-            </div>
-          </dl>
-          <Link className="btn btn--ghost" to={href('/relatorios')}>Ver relatórios</Link>
-        </section>
+      <div className="home__row home__row--mid">
+        <RecentContent
+          title="Planos recentes"
+          items={recentPlans}
+          emptyMessage="Nenhum plano na escola ainda."
+        />
+        <RecentContent
+          title="Avaliações recentes"
+          items={recentAssessments}
+          emptyMessage="Nenhuma avaliação na escola ainda."
+        />
       </div>
+
+      <ClassAnalytics analytics={data.analytics} title="Análise da escola" />
     </div>
   )
 }
