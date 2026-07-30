@@ -54,8 +54,8 @@ func (s *Server) Handler() http.Handler {
 	authed.HandleFunc("PATCH /v1/lesson-plans/{id}", s.update)
 	authed.HandleFunc("DELETE /v1/lesson-plans/{id}", s.trash)
 
-	// "trash" é literal e vence "{id}" no ServeMux. Os IDs de plano têm prefixo
-	// "lp_", então nenhum plano fica inalcançável por causa desta rota.
+	// "trash" é literal e vence "{id}" no ServeMux. Os IDs de plano são UUID,
+	// então nenhum plano fica inalcançável por causa desta rota.
 	authed.HandleFunc("POST /v1/lesson-plans/trash/empty", s.emptyTrash)
 	authed.HandleFunc("DELETE /v1/lesson-plans/{id}/purge", s.purge)
 

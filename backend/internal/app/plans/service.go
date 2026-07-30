@@ -80,7 +80,7 @@ func (s *Service) Create(ctx context.Context, actor lessonplan.Actor, in CreateI
 	}
 
 	now := s.clock.Now()
-	p, err := lessonplan.NewPlan(s.ids.NewID("lp"), actor, lessonplan.OriginManual, in.Info, in.Content, now)
+	p, err := lessonplan.NewPlan(s.ids.NewUUID(), actor, lessonplan.OriginManual, in.Info, in.Content, now)
 	if err != nil {
 		return nil, err
 	}
@@ -124,7 +124,7 @@ func (s *Service) Generate(ctx context.Context, actor lessonplan.Actor, in lesso
 	}
 
 	now := s.clock.Now()
-	p, err := lessonplan.NewPlan(s.ids.NewID("lp"), actor, lessonplan.OriginAI, info, gen.Content, now)
+	p, err := lessonplan.NewPlan(s.ids.NewUUID(), actor, lessonplan.OriginAI, info, gen.Content, now)
 	if err != nil {
 		return nil, err
 	}
@@ -158,7 +158,7 @@ func (s *Service) Duplicate(ctx context.Context, actor lessonplan.Actor, id stri
 		return nil, lessonplan.Forbidden("seu perfil não permite criar planos de aula")
 	}
 
-	dup := src.Duplicate(s.ids.NewID("lp"), actor, s.clock.Now())
+	dup := src.Duplicate(s.ids.NewUUID(), actor, s.clock.Now())
 	if err := s.persistNew(ctx, dup, lessonplan.ReasonDuplicated, actor); err != nil {
 		return nil, err
 	}

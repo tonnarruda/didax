@@ -445,7 +445,8 @@ func (p *Plan) Duplicate(newID string, actor Actor, now time.Time) *Plan {
 	}
 	if p.WizardInput != nil {
 		w := *p.WizardInput
-		w.Resources = cloneResources(p.WizardInput.Resources)
+		w.Skills = cloneSkills(p.WizardInput.Skills)
+		w.Attachments = cloneAttachments(p.WizardInput.Attachments)
 		dup.WizardInput = &w
 	}
 	dup.Info.Title = copyTitle(p.Info.Title)

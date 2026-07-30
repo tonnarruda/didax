@@ -766,8 +766,8 @@ components:
       name: id
       in: path
       required: true
-      schema: { type: string }
-      example: lp_7f3a9c1e5b2d4680
+      schema: { type: string, format: uuid }
+      example: 550e8400-e29b-41d4-a716-446655440000
     VersionNumber:
       name: number
       in: path
@@ -1028,12 +1028,13 @@ components:
       required:
         [id, owner_id, status, origin, version, favorite, year, info, content, shares, created_at, updated_at]
       properties:
-        id: { type: string, example: lp_7f3a9c1e5b2d4680 }
+        id: { type: string, format: uuid, example: 550e8400-e29b-41d4-a716-446655440000 }
         owner_id: { type: string, example: usr_ana }
         status: { $ref: '#/components/schemas/Status' }
         origin: { $ref: '#/components/schemas/Origin' }
         source_plan_id:
           type: string
+          format: uuid
           description: Presente quando `origin = duplicate`.
         version:
           type: integer
@@ -1157,7 +1158,7 @@ components:
               required:
                 [source_plan_id, title, subject, grade, duration_minutes, objectives, competencies, skills, outline, syllabus]
               properties:
-                source_plan_id: { type: string }
+                source_plan_id: { type: string, format: uuid }
                 title: { type: string }
                 subject: { type: string }
                 grade: { type: string }

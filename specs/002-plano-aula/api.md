@@ -253,7 +253,7 @@ Inserem: `insert_dynamic` · `insert_practical_activity` ·
   "handoff": {
     "module": "slides",
     "seed": {
-      "source_plan_id": "lp_7f3a...",
+      "source_plan_id": "550e8400-e29b-41d4-a716-446655440000",
       "title": "Revolução Francesa",
       "subject": "História", "grade": "9º ano",
       "outline": ["Introdução", "Desenvolvimento", "Encerramento"],

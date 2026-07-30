@@ -5,6 +5,7 @@ import (
 	"errors"
 	"io"
 	"log/slog"
+	"regexp"
 	"strings"
 	"testing"
 	"time"
@@ -16,6 +17,8 @@ import (
 	"github.com/tonnarruda/didax/backend/internal/domain/lessonplan"
 	"github.com/tonnarruda/didax/backend/internal/pkg/sys"
 )
+
+var uuidRE = regexp.MustCompile(`(?i)^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$`)
 
 // Testes dos casos de uso. Cada teste referencia o ID do requisito, do critério
 // de aceite (AC-*) ou do caso de teste (TC-*) de specs/002-plano-aula/spec.md.
@@ -112,6 +115,9 @@ func TestCreateManual(t *testing.T) {
 	h := newHarness(t)
 	p := h.createPlan()
 
+	if !uuidRE.MatchString(p.ID) {
+		t.Errorf("id = %q, quer UUID v4", p.ID)
+	}
 	if p.Status != lessonplan.StatusDraft {
 		t.Errorf("status = %q, quer draft (ST-01)", p.Status)
 	}

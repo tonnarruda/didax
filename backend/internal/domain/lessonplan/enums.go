@@ -94,7 +94,7 @@ const (
 
 func (m Methodology) Valid() bool {
 	switch m {
-	case MethodologyLecture, MethodologyFlippedClass, MethodologyProjectBased,
+	case "", MethodologyLecture, MethodologyFlippedClass, MethodologyProjectBased,
 		MethodologyGamification, MethodologyBlendedLearning:
 		return true
 	}
@@ -104,6 +104,8 @@ func (m Methodology) Valid() bool {
 // Label devolve o rótulo em português, usado no prompt da IA e na exportação.
 func (m Methodology) Label() string {
 	switch m {
+	case "":
+		return "a critério do planejador"
 	case MethodologyLecture:
 		return "aula expositiva"
 	case MethodologyFlippedClass:
@@ -118,7 +120,37 @@ func (m Methodology) Label() string {
 	return string(m)
 }
 
-// ClassLevel é o nível da turma da etapa 7 do wizard — PRD §7.
+// Language é o idioma do material gerado no wizard.
+type Language string
+
+const (
+	LanguagePTBR Language = "pt-BR"
+	LanguageEN   Language = "en"
+	LanguageES   Language = "es"
+)
+
+func (l Language) Valid() bool {
+	switch l {
+	case LanguagePTBR, LanguageEN, LanguageES:
+		return true
+	}
+	return false
+}
+
+func (l Language) Label() string {
+	switch l {
+	case LanguagePTBR:
+		return "Português do Brasil"
+	case LanguageEN:
+		return "English"
+	case LanguageES:
+		return "Español"
+	}
+	return string(l)
+}
+
+// ClassLevel é legado — mantido só para compatibilidade de serialização antiga.
+// O wizard atual não coleta mais este campo (FR-04).
 type ClassLevel string
 
 const (
@@ -150,7 +182,7 @@ func (l ClassLevel) Label() string {
 	return string(l)
 }
 
-// ClassResource são os recursos disponíveis da etapa 8 do wizard — PRD §7.
+// ClassResource é legado — o wizard atual não coleta mais recursos por checkbox.
 type ClassResource string
 
 const (

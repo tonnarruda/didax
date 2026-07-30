@@ -2,38 +2,46 @@ package lessonplan
 
 import "strings"
 
-// WizardInput é o contexto coletado nas etapas 1 a 8 do wizard — FR-04, PRD §7.
+// WizardInput é o contexto coletado no formulário de geração por IA — FR-04.
 //
-// Disciplina, série e tema são obrigatórios: sem eles a IA não tem o suficiente
-// para produzir um plano alinhado à BNCC. Os demais campos refinam o resultado.
+// Disciplina, série e assunto (theme) são obrigatórios. Os demais campos
+// refinam o resultado: habilidades BNCC sugeridas, detalhes, duração,
+// metodologia, idioma, anexos (metadados) e flag de busca na web.
 type WizardInput struct {
-	Subject         string
-	Grade           string
-	Theme           string
-	Objective       string
-	DurationMinutes int
-	Methodology     Methodology
-	ClassLevel      ClassLevel
-	Resources       []ClassResource
+	Subject           string
+	Grade             string
+	Theme             string
+	Skills            []BNCCRef
+	AdditionalDetails string
+	DurationMinutes   int
+	Methodology       Methodology
+	Language          Language
+	Attachments       []Attachment
+	WebSearch         bool
 }
 
-// Normalize apara espaços e aplica os padrões das etapas opcionais.
+// Attachment é um arquivo referenciado como conteúdo extra do wizard.
+// Nesta iteração só metadados entram no prompt — não há upload.
+type Attachment struct {
+	Name string
+	URL  string
+}
+
+// Normalize apara espaços e aplica os padrões das opções opcionais.
 func (w WizardInput) Normalize() WizardInput {
 	out := w
 	out.Subject = strings.TrimSpace(w.Subject)
 	out.Grade = strings.TrimSpace(w.Grade)
 	out.Theme = strings.TrimSpace(w.Theme)
-	out.Objective = strings.TrimSpace(w.Objective)
+	out.AdditionalDetails = strings.TrimSpace(w.AdditionalDetails)
 	if out.DurationMinutes == 0 {
-		out.DurationMinutes = 50 // uma aula, o exemplo do PRD §7 etapa 5
+		out.DurationMinutes = 50
 	}
-	if out.ClassLevel == "" {
-		out.ClassLevel = ClassLevelAdequate
+	if out.Language == "" {
+		out.Language = LanguagePTBR
 	}
-	if out.Methodology == "" {
-		out.Methodology = MethodologyLecture
-	}
-	out.Resources = dedupeResources(w.Resources)
+	out.Skills = normalizeSkills(w.Skills)
+	out.Attachments = normalizeAttachments(w.Attachments)
 	return out
 }
 
@@ -47,17 +55,27 @@ func (w WizardInput) Validate() error {
 	v.require(len([]rune(w.Grade)) <= maxTitleLen, "grade", "too_long")
 	v.require(w.Theme != "", "theme", "required")
 	v.require(len([]rune(w.Theme)) <= maxTitleLen, "theme", "too_long")
-	v.require(len([]rune(w.Objective)) <= maxTextLen, "objective", "too_long")
+	v.require(len([]rune(w.AdditionalDetails)) <= maxTextLen, "additional_details", "too_long")
 
 	v.require(w.DurationMinutes > 0, "duration_minutes", "must_be_positive")
 	v.require(w.DurationMinutes <= maxDurationMinute, "duration_minutes", "too_large")
-	v.require(w.Methodology.Valid(), "methodology", "invalid")
-	v.require(w.ClassLevel.Valid(), "class_level", "invalid")
+	v.require(w.Methodology == "" || w.Methodology.Valid(), "methodology", "invalid")
+	v.require(w.Language.Valid(), "language", "invalid")
 
-	for n, r := range w.Resources {
-		if !r.Valid() {
-			v.add(indexed("resources", n), "invalid")
-		}
+	v.require(len(w.Skills) <= maxBNCCRefs, "skills", "too_many")
+	for n, s := range w.Skills {
+		path := indexed("skills", n)
+		v.require(strings.TrimSpace(s.Code) != "", path+".code", "required")
+		v.require(len([]rune(s.Code)) <= maxBNCCCodeLen, path+".code", "too_long")
+		v.require(len([]rune(s.Description)) <= maxListItemLen, path+".description", "too_long")
+	}
+
+	v.require(len(w.Attachments) <= maxListItems, "attachments", "too_many")
+	for n, a := range w.Attachments {
+		path := indexed("attachments", n)
+		v.require(strings.TrimSpace(a.Name) != "", path+".name", "required")
+		v.require(len([]rune(a.Name)) <= maxTitleLen, path+".name", "too_long")
+		v.require(len([]rune(a.URL)) <= maxTextLen, path+".url", "too_long")
 	}
 
 	return v.result("dados do wizard inválidos")
@@ -71,39 +89,65 @@ func (w WizardInput) SuggestedTitle() string {
 	return w.Theme
 }
 
-// ResourceLabels devolve os rótulos legíveis dos recursos, para o prompt.
-func (w WizardInput) ResourceLabels() []string {
-	if len(w.Resources) == 0 {
+// AttachmentNames devolve os nomes dos anexos, para o prompt.
+func (w WizardInput) AttachmentNames() []string {
+	if len(w.Attachments) == 0 {
 		return nil
 	}
-	out := make([]string, 0, len(w.Resources))
-	for _, r := range w.Resources {
-		out = append(out, r.Label())
+	out := make([]string, 0, len(w.Attachments))
+	for _, a := range w.Attachments {
+		out = append(out, a.Name)
 	}
 	return out
 }
 
-func dedupeResources(in []ClassResource) []ClassResource {
+func normalizeSkills(in []BNCCRef) []BNCCRef {
 	if len(in) == 0 {
 		return nil
 	}
-	seen := make(map[ClassResource]struct{}, len(in))
-	out := make([]ClassResource, 0, len(in))
-	for _, r := range in {
-		if _, dup := seen[r]; dup {
+	out := make([]BNCCRef, 0, len(in))
+	seen := make(map[string]struct{}, len(in))
+	for _, s := range in {
+		code := strings.TrimSpace(s.Code)
+		desc := strings.TrimSpace(s.Description)
+		key := strings.ToUpper(code) + "\x00" + desc
+		if _, dup := seen[key]; dup {
 			continue
 		}
-		seen[r] = struct{}{}
-		out = append(out, r)
+		seen[key] = struct{}{}
+		out = append(out, BNCCRef{Code: code, Description: desc})
 	}
 	return out
 }
 
-func cloneResources(in []ClassResource) []ClassResource {
+func normalizeAttachments(in []Attachment) []Attachment {
+	if len(in) == 0 {
+		return nil
+	}
+	out := make([]Attachment, 0, len(in))
+	for _, a := range in {
+		out = append(out, Attachment{
+			Name: strings.TrimSpace(a.Name),
+			URL:  strings.TrimSpace(a.URL),
+		})
+	}
+	return out
+}
+
+func cloneSkills(in []BNCCRef) []BNCCRef {
 	if in == nil {
 		return nil
 	}
-	out := make([]ClassResource, len(in))
+	out := make([]BNCCRef, len(in))
+	copy(out, in)
+	return out
+}
+
+func cloneAttachments(in []Attachment) []Attachment {
+	if in == nil {
+		return nil
+	}
+	out := make([]Attachment, len(in))
 	copy(out, in)
 	return out
 }

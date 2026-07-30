@@ -19,9 +19,12 @@ teto de 16 MB do BSON e encareceria toda leitura do plano atual.
 
 ## `lesson_plans`
 
+`_id` é um UUID v4 (RFC 4122). O mesmo formato vale para `source_plan_id` e
+para `plan_id` em `lesson_plan_versions`.
+
 ```jsonc
 {
-  "_id": "lp_7f3a9c1e5b2d4680",
+  "_id": "550e8400-e29b-41d4-a716-446655440000",
   "tenant_id": "sch_001",              // escola — chave de isolamento (BR-08)
   "owner_id": "usr_ana",               // professor dono
   "status": "draft",                   // draft | published | archived | trashed
@@ -111,7 +114,7 @@ de descrições longas de forma confiável.
 ```jsonc
 {
   "_id": "lpv_2c8e...",
-  "plan_id": "lp_7f3a9c1e5b2d4680",
+  "plan_id": "550e8400-e29b-41d4-a716-446655440000",
   "tenant_id": "sch_001",
   "number": 3,                          // sequencial a partir de 1
   "status": "draft",                    // status no momento do snapshot

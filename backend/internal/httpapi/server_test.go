@@ -7,6 +7,7 @@ import (
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
+	"regexp"
 	"strings"
 	"testing"
 	"time"
@@ -18,6 +19,8 @@ import (
 	"github.com/tonnarruda/didax/backend/internal/httpapi"
 	"github.com/tonnarruda/didax/backend/internal/pkg/sys"
 )
+
+var uuidRE = regexp.MustCompile(`(?i)^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$`)
 
 // Testes de contrato: exercitam o roteamento, os códigos HTTP e a forma do
 // envelope de erro descritos em specs/002-plano-aula/api.md.
@@ -745,11 +748,11 @@ func TestEmptyTrashRoute(t *testing.T) {
 
 func TestPurgeRouteDoesNotShadowPlanIds(t *testing.T) {
 	// A rota literal /trash/empty convive com /{id}/…: um plano continua
-	// alcançável, porque os IDs têm prefixo "lp_".
+	// alcançável, porque os IDs são UUID (nunca "trash").
 	a := newAPI(t)
 	id := a.createPlan()["id"].(string)
-	if !strings.HasPrefix(id, "lp_") {
-		t.Fatalf("id = %q, esperava prefixo lp_", id)
+	if !uuidRE.MatchString(id) {
+		t.Fatalf("id = %q, esperava UUID v4", id)
 	}
 	if rec := a.do(http.MethodGet, "/v1/lesson-plans/"+id, nil); rec.Code != http.StatusOK {
 		t.Errorf("GET do plano = %d, quer 200", rec.Code)
