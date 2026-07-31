@@ -426,42 +426,42 @@ export default function FluencyTaskPage() {
           </div>
           {roster.length > 0 && (
             <ul className="module-list">
-              {roster.map((row) => (
-                <li className="module-list__item" key={row.studentId}>
-                  <div className="module-list__body">
-                    {row.attempt ? (
-                      <button
-                        type="button"
-                        className="module-list__title"
-                        style={{
-                          background: 'none',
-                          border: 0,
-                          padding: 0,
-                          cursor: 'pointer',
-                          textAlign: 'left',
-                          font: 'inherit',
-                          color: 'inherit',
-                        }}
-                        onClick={() => navigate(href(`/fluencia/${id}/envios/${row.attempt.id}`))}
-                      >
-                        {row.studentName}
-                      </button>
-                    ) : (
+              {roster.map((row) => {
+                const canOpen = Boolean(row.attempt)
+                const open = () => {
+                  if (!canOpen) return
+                  navigate(href(`/fluencia/${id}/envios/${row.attempt.id}`))
+                }
+                return (
+                  <li
+                    key={row.studentId}
+                    className={`module-list__item${canOpen ? ' module-list__item--clickable' : ''}`}
+                    role={canOpen ? 'button' : undefined}
+                    tabIndex={canOpen ? 0 : undefined}
+                    onClick={canOpen ? open : undefined}
+                    onKeyDown={canOpen ? (e) => {
+                      if (e.key === 'Enter' || e.key === ' ') {
+                        e.preventDefault()
+                        open()
+                      }
+                    } : undefined}
+                  >
+                    <div className="module-list__body">
                       <span className="module-list__title">{row.studentName}</span>
-                    )}
-                    <p className="module-list__meta">
-                      {[row.className, row.attempt
-                        ? `${row.attempt.level_label}${row.attempt.score != null ? ` · nota ${Number(row.attempt.score).toFixed(1)}` : ''}`
-                        : 'Ainda não enviou']
-                        .filter(Boolean)
-                        .join(' • ')}
-                    </p>
-                  </div>
-                  <Chip tone={row.attempt ? 'teal' : 'neutral'}>
-                    {row.attempt ? 'Enviou' : 'Pendente'}
-                  </Chip>
-                </li>
-              ))}
+                      <p className="module-list__meta">
+                        {[row.className, row.attempt
+                          ? `${row.attempt.level_label}${row.attempt.score != null ? ` · nota ${Number(row.attempt.score).toFixed(1)}` : ''}`
+                          : 'Ainda não enviou']
+                          .filter(Boolean)
+                          .join(' • ')}
+                      </p>
+                    </div>
+                    <Chip tone={row.attempt ? 'teal' : 'neutral'}>
+                      {row.attempt ? 'Enviou' : 'Pendente'}
+                    </Chip>
+                  </li>
+                )
+              })}
             </ul>
           )}
         </section>

@@ -81,6 +81,20 @@
   background: var(--surface);
 }
 
+.module-list__item--clickable {
+  cursor: pointer;
+}
+
+.module-list__item--clickable:hover {
+  border-color: var(--didax-primary, var(--border-soft));
+  background: var(--surface-page, var(--surface));
+}
+
+.module-list__item--clickable:focus-visible {
+  outline: 2px solid var(--didax-primary, #2563eb);
+  outline-offset: 2px;
+}
+
 .module-list__body {
   flex: 1 1 auto;
   min-width: 0;
