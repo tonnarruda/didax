@@ -21,7 +21,7 @@ func TestOriginValid(t *testing.T) {
 func TestRoleValid(t *testing.T) {
 	t.Parallel()
 	assertValid(t, "Role", []validCase[Role]{
-		{RoleProfessor, true}, {RoleCoordinator, true}, {RoleAdmin, true},
+		{RoleProfessor, true}, {RoleCoordinator, true}, {RoleAdmin, true}, {RoleStudent, true},
 		{"guest", false},
 	})
 }

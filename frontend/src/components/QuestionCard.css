@@ -56,6 +56,18 @@
   color: var(--text-muted, #64748b);
 }
 
+.qcard__points {
+  display: inline-flex;
+  align-items: center;
+  min-height: 26px;
+  padding: 0 10px;
+  border-radius: 8px;
+  font-size: 0.82rem;
+  font-weight: 600;
+  background: #f1f5f9;
+  color: #334155;
+}
+
 .qcard__actions {
   display: flex;
   gap: 4px;
@@ -172,3 +184,38 @@
   font-size: 0.82rem;
   font-weight: 600;
 }
+
+.qcard__input {
+  position: absolute;
+  opacity: 0;
+  pointer-events: none;
+}
+
+.qcard__choice--option {
+  cursor: pointer;
+  padding: 10px 12px;
+  border: 1px solid var(--border-input, #e2e8f0);
+  border-radius: 12px;
+  width: 100%;
+  box-sizing: border-box;
+}
+
+.qcard__choice--option.is-selected {
+  border-color: var(--accent, #0f766e);
+  background: color-mix(in srgb, var(--accent, #0f766e) 8%, white);
+}
+
+.qcard__choice--option.is-selected .qcard__radio {
+  border-color: var(--accent, #0f766e);
+  box-shadow: inset 0 0 0 4px var(--accent, #0f766e);
+}
+
+.qcard__answer-input {
+  width: 100%;
+  box-sizing: border-box;
+}
+
+.qcard--take .qcard__choices {
+  gap: 8px;
+}
+

@@ -99,6 +99,18 @@ func (s *Server) gradeCorrection(w http.ResponseWriter, r *http.Request) {
 	}
 	writeJSON(w, http.StatusOK, submissionResponse(v))
 }
+
+func (s *Server) autoGradeCorrection(w http.ResponseWriter, r *http.Request) {
+	if !s.requireCorrections(w, r) {
+		return
+	}
+	v, err := s.corrections.AutoGrade(r.Context(), actorFrom(r.Context()), r.PathValue("id"))
+	if err != nil {
+		s.writeError(w, r, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, submissionResponse(v))
+}
 func (s *Server) suggestCorrectionFeedback(w http.ResponseWriter, r *http.Request) {
 	if !s.requireCorrections(w, r) {
 		return

@@ -31,7 +31,7 @@ func baseHomeService(t *testing.T) (*home.Service, context.Context, lessonplan.A
 	clock := &sys.FixedClock{T: time.Date(2026, 7, 30, 12, 0, 0, 0, time.UTC)}
 	ids := &sys.SeqIDGen{}
 	cal := calendar.New(repo, clock, ids)
-	svc := home.New(repo, repo, repo, repo, cal, reports.New(repo, repo, repo),
+	svc := home.New(repo, repo, repo, repo, repo, cal, reports.New(repo, repo, repo),
 		aichat.New(cal, clock, ids), appsettings.New(repo, clock), clock)
 	ana := lessonplan.Actor{TenantID: "sch_a", UserID: "usr_ana", Name: "Ana", Role: lessonplan.RoleProfessor}
 	return svc, context.Background(), ana
@@ -81,19 +81,19 @@ func TestGetHomePropagatesListErrors(t *testing.T) {
 	ctx := context.Background()
 	boom := errors.New("repo down")
 
-	planFail := home.New(failPlansList{Repo: repo, err: boom}, repo, repo, repo, cal,
+	planFail := home.New(failPlansList{Repo: repo, err: boom}, repo, repo, repo, repo, cal,
 		reports.New(repo, repo, repo), aichat.New(cal, clock, ids), appsettings.New(repo, clock), clock)
 	if _, err := planFail.GetHome(ctx, ana); !errors.Is(err, boom) {
 		t.Fatalf("plans fail: %v", err)
 	}
 
-	assessFail := home.New(repo, failAssessmentsList{AssessmentRepository: repo, err: boom}, repo, repo, cal,
+	assessFail := home.New(repo, failAssessmentsList{AssessmentRepository: repo, err: boom}, repo, repo, repo, cal,
 		reports.New(repo, repo, repo), aichat.New(cal, clock, ids), appsettings.New(repo, clock), clock)
 	if _, err := assessFail.GetHome(ctx, ana); !errors.Is(err, boom) {
 		t.Fatalf("assessments fail: %v", err)
 	}
 
-	matFail := home.New(repo, repo, failMaterialsList{MaterialRepository: repo, err: boom}, repo, cal,
+	matFail := home.New(repo, repo, failMaterialsList{MaterialRepository: repo, err: boom}, repo, repo, cal,
 		reports.New(repo, repo, repo), aichat.New(cal, clock, ids), appsettings.New(repo, clock), clock)
 	if _, err := matFail.GetHome(ctx, ana); !errors.Is(err, boom) {
 		t.Fatalf("materials fail: %v", err)
@@ -115,7 +115,7 @@ func TestGetHomeSettingsError(t *testing.T) {
 	ids := &sys.SeqIDGen{}
 	cal := calendar.New(repo, clock, ids)
 	boom := errors.New("settings down")
-	svc := home.New(repo, repo, repo, repo, cal, reports.New(repo, repo, repo),
+	svc := home.New(repo, repo, repo, repo, repo, cal, reports.New(repo, repo, repo),
 		aichat.New(cal, clock, ids), appsettings.New(failSettingsGet{SettingsRepository: repo, err: boom}, clock), clock)
 	ana := lessonplan.Actor{TenantID: "sch_a", UserID: "usr_ana", Name: "Ana", Role: lessonplan.RoleProfessor}
 	if _, err := svc.GetHome(context.Background(), ana); !errors.Is(err, boom) {
@@ -131,7 +131,7 @@ func TestGetHomeMixedDraftsAndRecentLimit(t *testing.T) {
 	plansSvc := plans.New(repo, &ai.Fake{}, analytics.NewRecorder(), clock, ids, plans.Options{
 		Logger: slog.New(slog.NewTextHandler(io.Discard, nil)),
 	})
-	svc := home.New(repo, repo, repo, repo, cal, reports.New(repo, repo, repo),
+	svc := home.New(repo, repo, repo, repo, repo, cal, reports.New(repo, repo, repo),
 		aichat.New(cal, clock, ids), appsettings.New(repo, clock), clock)
 	ana := lessonplan.Actor{TenantID: "sch_a", UserID: "usr_ana", Name: "Ana", Role: lessonplan.RoleProfessor}
 	ctx := context.Background()
@@ -167,7 +167,7 @@ func TestGetCoordinatorHomePlansListError(t *testing.T) {
 	ids := &sys.SeqIDGen{}
 	cal := calendar.New(repo, clock, ids)
 	boom := errors.New("list down")
-	svc := home.New(failPlansList{Repo: repo, err: boom}, repo, repo, repo, cal,
+	svc := home.New(failPlansList{Repo: repo, err: boom}, repo, repo, repo, repo, cal,
 		reports.New(repo, repo, repo), aichat.New(cal, clock, ids), appsettings.New(repo, clock), clock)
 	coord := lessonplan.Actor{TenantID: "sch_a", UserID: "c", Role: lessonplan.RoleCoordinator}
 	if _, err := svc.GetCoordinatorHome(context.Background(), coord); !errors.Is(err, boom) {
@@ -181,7 +181,7 @@ func TestGetCoordinatorHomeAssessmentsListError(t *testing.T) {
 	ids := &sys.SeqIDGen{}
 	cal := calendar.New(repo, clock, ids)
 	boom := errors.New("assess down")
-	svc := home.New(repo, failAssessmentsList{AssessmentRepository: repo, err: boom}, repo, repo, cal,
+	svc := home.New(repo, failAssessmentsList{AssessmentRepository: repo, err: boom}, repo, repo, repo, cal,
 		reports.New(repo, repo, repo), aichat.New(cal, clock, ids), appsettings.New(repo, clock), clock)
 	coord := lessonplan.Actor{TenantID: "sch_a", UserID: "c", Role: lessonplan.RoleCoordinator}
 	if _, err := svc.GetCoordinatorHome(context.Background(), coord); !errors.Is(err, boom) {
@@ -194,7 +194,7 @@ func TestGetCoordinatorHomeWithoutClassesRepo(t *testing.T) {
 	clock := &sys.FixedClock{T: time.Date(2026, 7, 30, 12, 0, 0, 0, time.UTC)}
 	ids := &sys.SeqIDGen{}
 	cal := calendar.New(repo, clock, ids)
-	svc := home.New(repo, repo, repo, nil, cal, reports.New(repo, repo, repo),
+	svc := home.New(repo, repo, repo, nil, repo, cal, reports.New(repo, repo, repo),
 		aichat.New(cal, clock, ids), appsettings.New(repo, clock), clock)
 	coord := lessonplan.Actor{TenantID: "sch_a", UserID: "c", Role: lessonplan.RoleCoordinator}
 	got, err := svc.GetCoordinatorHome(context.Background(), coord)

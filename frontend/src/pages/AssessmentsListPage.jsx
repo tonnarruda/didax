@@ -12,7 +12,7 @@ import './ModulePages.css'
 
 export default function AssessmentsListPage() {
   const navigate = useNavigate()
-  const { readOnly, href } = useRole()
+  const { readOnly, href, isStudent } = useRole()
   const [filters, setFilters] = useState({ q: '', subject: '', grade: '', status: '' })
   const [feedback, setFeedback] = useState(null)
   const { data, error, loading, reload } = useAsync(
@@ -37,7 +37,11 @@ export default function AssessmentsListPage() {
         <div>
           <h1 className="page-head__title">Avaliações</h1>
           <p className="page-head__subtitle">
-            {readOnly ? 'Consulte as avaliações da escola.' : 'Crie, edite e publique avaliações.'}
+            {isStudent
+              ? 'Faça suas provas e acompanhe o envio.'
+              : readOnly
+                ? 'Consulte as avaliações da escola.'
+                : 'Crie, edite e publique avaliações.'}
           </p>
         </div>
         {!readOnly && (

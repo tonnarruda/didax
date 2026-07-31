@@ -1,18 +1,28 @@
-import { isCoordinatorPath } from './rolePath.js'
+import { areaFromPath } from './rolePath.js'
 
 /**
  * Cabeçalhos de identidade a partir do pathname e do mapa de env (puro — testável).
- * Em `/coordenador/*` envia papel coordenador; no restante, professor.
+ * Em `/coordenador/*` envia papel coordenador; em `/aluno/*` envia aluno; no restante, professor.
  */
 export function identityHeadersForPath(pathname = '', env = {}) {
   const tenant = env.VITE_DEV_TENANT ?? 'sch_a'
-  if (isCoordinatorPath(pathname)) {
+  const area = areaFromPath(pathname)
+  if (area === 'coordenador') {
     return {
       'X-Didax-User': env.VITE_DEV_COORD_USER ?? 'usr_coord',
       'X-Didax-Name': env.VITE_DEV_COORD_NAME ?? 'Coord. Célia',
       'X-Didax-Role': 'coordenador',
       'X-Didax-Tenant': tenant,
       'X-Didax-Classes': env.VITE_DEV_COORD_CLASSES ?? '',
+    }
+  }
+  if (area === 'aluno') {
+    return {
+      'X-Didax-User': env.VITE_DEV_STUDENT_USER ?? 'stu_maria',
+      'X-Didax-Name': env.VITE_DEV_STUDENT_NAME ?? 'Maria Silva',
+      'X-Didax-Role': 'aluno',
+      'X-Didax-Tenant': tenant,
+      'X-Didax-Classes': env.VITE_DEV_STUDENT_CLASSES ?? 'cls_9a',
     }
   }
   return {

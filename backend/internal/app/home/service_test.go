@@ -37,7 +37,7 @@ func TestGetHomeReturnsInitializedCollections(t *testing.T) {
 	plansSvc := plans.New(repo, &ai.Fake{}, analytics.NewRecorder(), clock, ids, plans.Options{
 		Logger: slog.New(slog.NewTextHandler(io.Discard, nil)),
 	})
-	service := New(repo, repo, repo, repo, cal, reports.New(repo, repo, repo), aichat.New(cal, clock, ids), appsettings.New(repo, clock), clock)
+	service := New(repo, repo, repo, repo, repo, cal, reports.New(repo, repo, repo), aichat.New(cal, clock, ids), appsettings.New(repo, clock), clock)
 	ana := lessonplan.Actor{TenantID: "t", UserID: "u", Name: "Ana", Role: lessonplan.RoleProfessor}
 	ctx := context.Background()
 
@@ -95,11 +95,11 @@ func TestGetCoordinatorHome(t *testing.T) {
 	plansSvc := plans.New(repo, &ai.Fake{}, analytics.NewRecorder(), clock, ids, plans.Options{
 		Logger: slog.New(slog.NewTextHandler(io.Discard, nil)),
 	})
-	assessSvc := assessments.New(repo, &ai.Fake{}, clock, ids)
+	assessSvc := assessments.New(repo, &ai.Fake{}, clock, ids, nil)
 	classesSvc := classes.New(repo, clock, ids, slog.New(slog.NewTextHandler(io.Discard, nil)))
 	matSvc := materials.New(repo, &ai.Fake{}, clock, ids)
-	corrSvc := corrections.New(repo, &ai.Fake{}, clock, ids)
-	service := New(repo, repo, repo, repo, cal, reports.New(repo, repo, repo), aichat.New(cal, clock, ids), appsettings.New(repo, clock), clock)
+	corrSvc := corrections.New(repo, &ai.Fake{}, clock, ids, nil, nil)
+	service := New(repo, repo, repo, repo, repo, cal, reports.New(repo, repo, repo), aichat.New(cal, clock, ids), appsettings.New(repo, clock), clock)
 
 	ana := lessonplan.Actor{TenantID: "sch_a", UserID: "usr_ana", Name: "Ana", Role: lessonplan.RoleProfessor}
 	bruno := lessonplan.Actor{TenantID: "sch_a", UserID: "usr_bruno", Name: "Bruno", Role: lessonplan.RoleProfessor}
@@ -184,8 +184,8 @@ func TestGetCoordinatorHomeRecentLimitIsFive(t *testing.T) {
 	plansSvc := plans.New(repo, &ai.Fake{}, analytics.NewRecorder(), clock, ids, plans.Options{
 		Logger: slog.New(slog.NewTextHandler(io.Discard, nil)),
 	})
-	assessSvc := assessments.New(repo, &ai.Fake{}, clock, ids)
-	service := New(repo, repo, repo, repo, cal, reports.New(repo, repo, repo), aichat.New(cal, clock, ids), appsettings.New(repo, clock), clock)
+	assessSvc := assessments.New(repo, &ai.Fake{}, clock, ids, nil)
+	service := New(repo, repo, repo, repo, repo, cal, reports.New(repo, repo, repo), aichat.New(cal, clock, ids), appsettings.New(repo, clock), clock)
 
 	ana := lessonplan.Actor{TenantID: "sch_a", UserID: "usr_ana", Name: "Ana", Role: lessonplan.RoleProfessor}
 	coord := lessonplan.Actor{TenantID: "sch_a", UserID: "usr_coord", Name: "Coord", Role: lessonplan.RoleCoordinator}
@@ -252,13 +252,93 @@ func TestGetCoordinatorHomePropagatesListErrors(t *testing.T) {
 	ctx := context.Background()
 	boom := errors.New("repo down")
 
-	matFail := New(repo, repo, failMaterials{MaterialRepository: repo, err: boom}, repo, cal, reports.New(repo, repo, repo), aichat.New(cal, clock, ids), appsettings.New(repo, clock), clock)
+	matFail := New(repo, repo, failMaterials{MaterialRepository: repo, err: boom}, repo, repo, cal, reports.New(repo, repo, repo), aichat.New(cal, clock, ids), appsettings.New(repo, clock), clock)
 	if _, err := matFail.GetCoordinatorHome(ctx, coord); !errors.Is(err, boom) {
 		t.Fatalf("materials fail: err = %v", err)
 	}
 
-	clsFail := New(repo, repo, repo, failClasses{ClassRepository: repo, err: boom}, cal, reports.New(repo, repo, repo), aichat.New(cal, clock, ids), appsettings.New(repo, clock), clock)
+	clsFail := New(repo, repo, repo, failClasses{ClassRepository: repo, err: boom}, repo, cal, reports.New(repo, repo, repo), aichat.New(cal, clock, ids), appsettings.New(repo, clock), clock)
 	if _, err := clsFail.GetCoordinatorHome(ctx, coord); !errors.Is(err, boom) {
 		t.Fatalf("classes fail: err = %v", err)
+	}
+}
+
+func TestGetStudentHome(t *testing.T) {
+	repo := memrepo.New()
+	clock := &sys.FixedClock{T: time.Date(2026, 7, 30, 12, 0, 0, 0, time.UTC)}
+	ids := &sys.SeqIDGen{}
+	cal := calendar.New(repo, clock, ids)
+	plansSvc := plans.New(repo, &ai.Fake{}, analytics.NewRecorder(), clock, ids, plans.Options{
+		Logger: slog.New(slog.NewTextHandler(io.Discard, nil)),
+	})
+	assessSvc := assessments.New(repo, &ai.Fake{}, clock, ids, repo)
+	classesSvc := classes.New(repo, clock, ids, slog.New(slog.NewTextHandler(io.Discard, nil)))
+	corrSvc := corrections.New(repo, &ai.Fake{}, clock, ids, nil, nil)
+	service := New(repo, repo, repo, repo, repo, cal, reports.New(repo, repo, repo), aichat.New(cal, clock, ids), appsettings.New(repo, clock), clock)
+
+	prof := lessonplan.Actor{TenantID: "sch_a", UserID: "usr_ana", Name: "Ana", Role: lessonplan.RoleProfessor}
+	ctx := context.Background()
+
+	class, err := classesSvc.Create(ctx, prof, classes.CreateInput{Name: "9º A", Subject: "Mat", Grade: "9º"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	class, err = classesSvc.AddStudent(ctx, prof, class.ID, classes.AddStudentInput{Name: "Maria"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	stuID := class.Students[0].ID
+
+	asm, err := assessSvc.Create(ctx, prof, assessments.CreateInput{
+		Title: "Prova 1", Subject: "Mat", Grade: "9º", ClassIDs: []string{class.ID},
+		Items: []assessment.AssessmentItem{{Prompt: "Q", Type: "open", Points: 1}},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := assessSvc.Publish(ctx, prof, asm.ID); err != nil {
+		t.Fatal(err)
+	}
+	sub, err := corrSvc.Create(ctx, prof, correction.Input{
+		AssessmentID: asm.ID, ClassID: class.ID, StudentID: stuID, StudentName: "Maria",
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := corrSvc.Grade(ctx, prof, sub.ID, 8.5, "Bom"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := cal.Create(ctx, prof, calendar.CreateInput{
+		Title: "Prova amanhã", Kind: "avaliacao",
+		StartsAt: clock.Now().Add(24 * time.Hour), EndsAt: clock.Now().Add(25 * time.Hour),
+		ClassID: class.ID,
+	}); err != nil {
+		t.Fatal(err)
+	}
+	_ = plansSvc
+
+	stu := lessonplan.Actor{TenantID: "sch_a", UserID: stuID, Name: "Maria", Role: lessonplan.RoleStudent}
+	got, err := service.GetStudentHome(ctx, stu)
+	if err != nil {
+		t.Fatalf("GetStudentHome() = %v", err)
+	}
+	if got.Stats.Classes != 1 || got.Stats.Assessments != 1 || got.Stats.Grades != 1 {
+		t.Fatalf("stats = %+v, quer classes=1 assessments=1 grades=1", got.Stats)
+	}
+	if len(got.RecentAssessments) != 1 || got.RecentAssessments[0].ID != asm.ID {
+		t.Fatalf("recent_assessments = %+v", got.RecentAssessments)
+	}
+	if len(got.RecentGrades) != 1 || got.RecentGrades[0].ID != sub.ID {
+		t.Fatalf("recent_grades = %+v", got.RecentGrades)
+	}
+	if got.RecentGrades[0].AssessmentTitle != "Prova 1" {
+		t.Fatalf("assessment_title = %q, quer Prova 1", got.RecentGrades[0].AssessmentTitle)
+	}
+	if got.UpcomingEvents == nil {
+		t.Fatal("upcoming_events não deveria ser nil")
+	}
+
+	if _, err := service.GetStudentHome(ctx, prof); lessonplan.CodeOf(err) != lessonplan.CodeForbidden {
+		t.Fatalf("professor deveria receber forbidden, veio %v", err)
 	}
 }

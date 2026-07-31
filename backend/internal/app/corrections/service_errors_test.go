@@ -14,7 +14,7 @@ import (
 )
 
 func TestInvalidActorOnAllMethods(t *testing.T) {
-	svc := corrections.New(memrepo.New(), &ai.Fake{}, &sys.FixedClock{T: time.Now()}, &sys.SeqIDGen{})
+	svc := corrections.New(memrepo.New(), &ai.Fake{}, &sys.FixedClock{T: time.Now()}, &sys.SeqIDGen{}, nil, nil)
 	ctx := context.Background()
 	actor := lessonplan.Actor{UserID: "usr_1", TenantID: "sch_1", Role: lessonplan.RoleProfessor}
 	created, err := svc.Create(ctx, actor, correction.Input{AssessmentID: "asm_1", ClassID: "cls_1", StudentID: "stu_1", StudentName: "Ana"})
@@ -33,6 +33,7 @@ func TestInvalidActorOnAllMethods(t *testing.T) {
 		{"Get", func() error { _, err := svc.Get(ctx, bad, created.ID); return err }},
 		{"List", func() error { _, err := svc.List(ctx, bad, corrections.ListFilter{}); return err }},
 		{"Grade", func() error { _, err := svc.Grade(ctx, bad, created.ID, 8, "ok"); return err }},
+		{"AutoGrade", func() error { _, err := svc.AutoGrade(ctx, bad, created.ID); return err }},
 		{"SuggestFeedback", func() error { _, err := svc.SuggestFeedback(ctx, bad, created.ID); return err }},
 	}
 	for _, tt := range tests {

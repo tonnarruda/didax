@@ -1,0 +1,25 @@
+.correction-question {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.correction-student-answer {
+  margin: 0 4px 4px;
+  padding: 12px 14px;
+  border-radius: 12px;
+  background: color-mix(in srgb, var(--accent, #0f766e) 8%, white);
+  border: 1px solid color-mix(in srgb, var(--accent, #0f766e) 22%, #e2e8f0);
+}
+
+.correction-student-answer strong {
+  display: block;
+  margin-bottom: 4px;
+  font-size: 0.85rem;
+}
+
+.correction-student-answer p {
+  margin: 0;
+  white-space: pre-wrap;
+  line-height: 1.5;
+}

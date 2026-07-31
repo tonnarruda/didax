@@ -4,6 +4,14 @@
   gap: 16px;
 }
 
+.fluency-list-page {
+  min-height: calc(100vh - var(--header-h) - 44px);
+}
+
+.fluency-list-page__footer {
+  margin-top: auto;
+}
+
 .module-card {
   padding: 20px;
 }

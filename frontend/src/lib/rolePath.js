@@ -1,20 +1,43 @@
-/** Rotas e prefixos da área do coordenador (puro — testável sem DOM). */
+/** Rotas e prefixos por área (professor / coordenador / aluno) — puro, testável sem DOM. */
 
 /** Indica se a URL atual é da área do coordenador. */
 export function isCoordinatorPath(pathname = '') {
   return pathname === '/coordenador' || pathname.startsWith('/coordenador/')
 }
 
+/** Indica se a URL atual é da área do aluno. */
+export function isStudentPath(pathname = '') {
+  return pathname === '/aluno' || pathname.startsWith('/aluno/')
+}
+
+/**
+ * Área derivada do pathname.
+ * @param {string} pathname
+ * @returns {'professor'|'coordenador'|'aluno'}
+ */
+export function areaFromPath(pathname = '') {
+  if (isStudentPath(pathname)) return 'aluno'
+  if (isCoordinatorPath(pathname)) return 'coordenador'
+  return 'professor'
+}
+
 /**
  * Monta href absoluto da área atual.
- * @param {boolean} isCoordinator
+ * @param {boolean|'professor'|'coordenador'|'aluno'} areaOrIsCoordinator
  * @param {string} path
  */
-export function hrefForRole(isCoordinator, path) {
+export function hrefForRole(areaOrIsCoordinator, path) {
   const clean = path.startsWith('/') ? path : `/${path}`
-  if (!isCoordinator) return clean
-  if (clean === '/') return '/coordenador'
-  return `/coordenador${clean}`
+  let area = 'professor'
+  if (areaOrIsCoordinator === true || areaOrIsCoordinator === 'coordenador') {
+    area = 'coordenador'
+  } else if (areaOrIsCoordinator === 'aluno') {
+    area = 'aluno'
+  }
+  const prefix = area === 'coordenador' ? '/coordenador' : area === 'aluno' ? '/aluno' : ''
+  if (!prefix) return clean
+  if (clean === '/') return prefix
+  return `${prefix}${clean}`
 }
 
 /**
@@ -22,16 +45,20 @@ export function hrefForRole(isCoordinator, path) {
  * @param {string} pathname
  */
 export function roleFromPath(pathname = '') {
-  const isCoordinator = isCoordinatorPath(pathname)
+  const area = areaFromPath(pathname)
+  const isCoordinator = area === 'coordenador'
+  const isStudent = area === 'aluno'
   return {
+    area,
     isCoordinator,
-    readOnly: isCoordinator,
-    basePath: isCoordinator ? '/coordenador' : '',
-    href: (path) => hrefForRole(isCoordinator, path),
+    isStudent,
+    readOnly: isCoordinator || isStudent,
+    basePath: isStudent ? '/aluno' : isCoordinator ? '/coordenador' : '',
+    href: (path) => hrefForRole(area, path),
   }
 }
 
 /** CTA "Aprovar" só na área coordenador e plano em rascunho. */
-export function showApproveAction(readOnly, status) {
-  return Boolean(readOnly) && status === 'draft'
+export function showApproveAction(isCoordinator, status) {
+  return Boolean(isCoordinator) && status === 'draft'
 }

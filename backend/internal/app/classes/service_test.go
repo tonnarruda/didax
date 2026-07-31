@@ -375,3 +375,43 @@ func TestInvalidActorOnAllMethods(t *testing.T) {
 		})
 	}
 }
+
+func TestStudentListsOnlyEnrolledClasses(t *testing.T) {
+	svc, ana := newSvc(t)
+	ctx := context.Background()
+
+	c1, err := svc.Create(ctx, ana, classes.CreateInput{Name: "9º A"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	bruno := lessonplan.Actor{UserID: "usr_bruno", Name: "Bruno", Role: lessonplan.RoleProfessor, TenantID: "sch_a"}
+	c2, err := svc.Create(ctx, bruno, classes.CreateInput{Name: "8º B"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	c1, err = svc.AddStudent(ctx, ana, c1.ID, classes.AddStudentInput{Name: "Maria"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	stuID := c1.Students[0].ID
+	c2, err = svc.AddStudent(ctx, bruno, c2.ID, classes.AddStudentInput{Name: "Pedro"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	_ = c2
+
+	stu := lessonplan.Actor{UserID: stuID, Name: "Maria", Role: lessonplan.RoleStudent, TenantID: "sch_a"}
+	list, err := svc.List(ctx, stu)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(list) != 1 || list[0].ID != c1.ID {
+		t.Fatalf("aluno deveria ver só turma matriculada: %+v", list)
+	}
+	if _, err := svc.Get(ctx, stu, c1.ID); err != nil {
+		t.Fatalf("Get matriculado = %v", err)
+	}
+	if _, err := svc.Get(ctx, stu, c2.ID); lessonplan.CodeOf(err) != lessonplan.CodeNotFound {
+		t.Fatalf("Get não matriculado = %v, quer not_found", err)
+	}
+}

@@ -56,8 +56,8 @@ func TestSummaryCapsEvolutionAndFiltersClass(t *testing.T) {
 	repo := memrepo.New()
 	clock := &sys.FixedClock{T: time.Date(2026, 7, 30, 12, 0, 0, 0, time.UTC)}
 	ids := &sys.SeqIDGen{}
-	assessSvc := assessments.New(repo, &ai.Fake{}, clock, ids)
-	corrSvc := corrections.New(repo, &ai.Fake{}, clock, ids)
+	assessSvc := assessments.New(repo, &ai.Fake{}, clock, ids, nil)
+	corrSvc := corrections.New(repo, &ai.Fake{}, clock, ids, nil, nil)
 	svc := New(repo, repo, repo)
 	ctx := context.Background()
 	ana := lessonplan.Actor{TenantID: "sch_a", UserID: "usr_ana", Role: lessonplan.RoleProfessor}
@@ -128,8 +128,8 @@ func TestCoordinatorSummarySeesTenantGradedSubmissions(t *testing.T) {
 	repo := memrepo.New()
 	clock := &sys.FixedClock{T: time.Date(2026, 7, 30, 12, 0, 0, 0, time.UTC)}
 	ids := &sys.SeqIDGen{}
-	assessSvc := assessments.New(repo, &ai.Fake{}, clock, ids)
-	corrSvc := corrections.New(repo, &ai.Fake{}, clock, ids)
+	assessSvc := assessments.New(repo, &ai.Fake{}, clock, ids, nil)
+	corrSvc := corrections.New(repo, &ai.Fake{}, clock, ids, nil, nil)
 	svc := New(repo, repo, repo)
 	ctx := context.Background()
 

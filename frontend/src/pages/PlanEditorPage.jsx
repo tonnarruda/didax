@@ -92,7 +92,7 @@ export default function PlanEditorPage() {
   const navigate = useNavigate()
   const location = useLocation()
   const [params, setParams] = useSearchParams()
-  const { readOnly: roleReadOnly, href } = useRole()
+  const { readOnly: roleReadOnly, href, isCoordinator } = useRole()
 
   const { data: loaded, error: loadError, loading, reload } = useAsync(
     (signal) => getPlan(id, signal),
@@ -375,7 +375,7 @@ export default function PlanEditorPage() {
               </p>
             </div>
             <div className="ie-head__actions">
-              {showApproveAction(roleReadOnly, loaded.status) && (
+              {showApproveAction(isCoordinator, loaded.status) && (
                 <button
                   type="button"
                   className="btn btn--primary"
@@ -458,7 +458,7 @@ export default function PlanEditorPage() {
                   },
                   {
                     label: 'Aprovar',
-                    hidden: !showApproveAction(roleReadOnly, loaded.status),
+                    hidden: !showApproveAction(isCoordinator, loaded.status),
                     disabled: lifecycleBusy,
                     onSelect: () => runLifecycle('Plano aprovado e publicado.', () => approvePlan(id)),
                   },

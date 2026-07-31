@@ -68,14 +68,36 @@ func TestCanManage(t *testing.T) {
 	}
 }
 
+func TestHasStudent(t *testing.T) {
+	now := time.Now().UTC()
+	c, _ := classroom.New("cls_1", "sch_a", "usr_ana", "Turma", "", "", now)
+	if c.HasStudent("stu_1") {
+		t.Fatal("turma vazia não deveria ter aluno")
+	}
+	_, _ = c.AddStudent("stu_1", "Maria", "", now)
+	if !c.HasStudent("stu_1") {
+		t.Fatal("deveria encontrar stu_1")
+	}
+	if c.HasStudent("stu_2") {
+		t.Fatal("stu_2 não está matriculado")
+	}
+	var nilClass *classroom.Class
+	if nilClass.HasStudent("stu_1") {
+		t.Fatal("nil não deveria ter aluno")
+	}
+}
+
 func TestCanView(t *testing.T) {
-	c, _ := classroom.New("cls_1", "sch_a", "usr_ana", "Turma", "", "", time.Now())
+	now := time.Now().UTC()
+	c, _ := classroom.New("cls_1", "sch_a", "usr_ana", "Turma", "", "", now)
+	_, _ = c.AddStudent("stu_1", "Maria", "", now)
 	ana := lessonplan.Actor{UserID: "usr_ana", TenantID: "sch_a", Role: lessonplan.RoleProfessor}
 	bruno := lessonplan.Actor{UserID: "usr_bruno", TenantID: "sch_a", Role: lessonplan.RoleProfessor}
 	coord := lessonplan.Actor{UserID: "usr_coord", TenantID: "sch_a", Role: lessonplan.RoleCoordinator}
+	stu := lessonplan.Actor{UserID: "stu_1", TenantID: "sch_a", Role: lessonplan.RoleStudent}
 	other := lessonplan.Actor{UserID: "usr_ana", TenantID: "sch_b", Role: lessonplan.RoleProfessor}
-	if !c.CanView(ana) || !c.CanView(coord) {
-		t.Fatal("dono e coordenador deveriam ver")
+	if !c.CanView(ana) || !c.CanView(coord) || !c.CanView(stu) {
+		t.Fatal("dono, coordenador e aluno matriculado deveriam ver")
 	}
 	if c.CanView(bruno) || c.CanView(other) {
 		t.Fatal("outro professor ou tenant não deveriam ver")

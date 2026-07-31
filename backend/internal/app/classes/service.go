@@ -63,10 +63,23 @@ func (s *Service) Create(ctx context.Context, actor lessonplan.Actor, in CreateI
 	return c, nil
 }
 
-// List devolve as turmas visíveis ao ator (próprias ou tenant, se coordenador).
+// List devolve as turmas visíveis ao ator (próprias, tenant ou matriculadas).
 func (s *Service) List(ctx context.Context, actor lessonplan.Actor) ([]*classroom.Class, error) {
 	if err := actor.Validate(); err != nil {
 		return nil, err
+	}
+	if lessonplan.IsStudent(actor) {
+		all, err := s.repo.ListClasses(ctx, actor.TenantID, "")
+		if err != nil {
+			return nil, err
+		}
+		out := make([]*classroom.Class, 0)
+		for _, c := range all {
+			if c.HasStudent(actor.UserID) {
+				out = append(out, c)
+			}
+		}
+		return out, nil
 	}
 	return s.repo.ListClasses(ctx, actor.TenantID, lessonplan.ReadOwnerFilter(actor))
 }

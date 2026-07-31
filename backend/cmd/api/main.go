@@ -15,12 +15,14 @@ import (
 	"github.com/tonnarruda/didax/backend/internal/adapters/ai"
 	"github.com/tonnarruda/didax/backend/internal/adapters/analytics"
 	"github.com/tonnarruda/didax/backend/internal/adapters/bncc"
+	"github.com/tonnarruda/didax/backend/internal/adapters/fluencykit"
 	mongoadapter "github.com/tonnarruda/didax/backend/internal/adapters/mongo"
 	"github.com/tonnarruda/didax/backend/internal/app/aichat"
 	"github.com/tonnarruda/didax/backend/internal/app/assessments"
 	"github.com/tonnarruda/didax/backend/internal/app/calendar"
 	"github.com/tonnarruda/didax/backend/internal/app/classes"
 	"github.com/tonnarruda/didax/backend/internal/app/corrections"
+	appfluency "github.com/tonnarruda/didax/backend/internal/app/fluency"
 	"github.com/tonnarruda/didax/backend/internal/app/home"
 	"github.com/tonnarruda/didax/backend/internal/app/library"
 	"github.com/tonnarruda/didax/backend/internal/app/materials"
@@ -124,7 +126,7 @@ func runWithContext(rootCtx context.Context) error {
 		return fmt.Errorf("repositório sem suporte a avaliações")
 	}
 	questionsSvc := questions.New(questionRepo, contentAI, clock, ids)
-	assessmentsSvc := assessments.New(assessmentRepo, contentAI, clock, ids)
+	assessmentsSvc := assessments.New(assessmentRepo, contentAI, clock, ids, classRepo)
 	materialRepo, ok := repo.(ports.MaterialRepository)
 	if !ok {
 		return fmt.Errorf("repositório sem suporte a materiais")
@@ -134,12 +136,22 @@ func runWithContext(rootCtx context.Context) error {
 		return fmt.Errorf("repositório sem suporte a correções")
 	}
 	materialsSvc := materials.New(materialRepo, contentAI, clock, ids)
-	correctionsSvc := corrections.New(correctionRepo, contentAI, clock, ids)
+	correctionsSvc := corrections.New(correctionRepo, contentAI, clock, ids, assessmentRepo, classRepo)
 	reportsSvc := reports.New(correctionRepo, assessmentRepo, classRepo)
 	librarySvc := library.New(repo, assessmentRepo, materialRepo)
 	aichatSvc := aichat.New(calendarSvc, clock, ids)
-	homeSvc := home.New(repo, assessmentRepo, materialRepo, classRepo, calendarSvc, reportsSvc, aichatSvc, settingsSvc, clock)
+	homeSvc := home.New(repo, assessmentRepo, materialRepo, classRepo, correctionRepo, calendarSvc, reportsSvc, aichatSvc, settingsSvc, clock)
 	notificationsSvc := notifications.New(calendarSvc, correctionRepo, clock)
+
+	fluencyRepo, ok := repo.(ports.FluencyRepository)
+	if !ok {
+		return fmt.Errorf("repositório sem suporte a fluência")
+	}
+	audioStore, err := fluencykit.NewLocalStorage("data/fluency-audio")
+	if err != nil {
+		return fmt.Errorf("storage de áudio de fluência: %w", err)
+	}
+	fluencySvc := appfluency.New(fluencyRepo, classRepo, audioStore, fluencykit.FakeSTT{}, fluencykit.FakeAI{}, clock, ids)
 
 	auth, err := buildAuth(cfg, clock, log)
 	if err != nil {
@@ -151,7 +163,7 @@ func runWithContext(rootCtx context.Context) error {
 		Handler: httpapi.NewServer(httpapi.Deps{
 			Plans: svc, Classes: classesSvc, Settings: settingsSvc, Calendar: calendarSvc,
 			Questions: questionsSvc, Assessments: assessmentsSvc,
-			Materials: materialsSvc, Corrections: correctionsSvc,
+			Materials: materialsSvc, Corrections: correctionsSvc, Fluency: fluencySvc,
 			Reports: reportsSvc, Library: librarySvc, AIChat: aichatSvc,
 			Home: homeSvc, Notifications: notificationsSvc,
 		}, auth, log, bnccCatalog).Handler(),

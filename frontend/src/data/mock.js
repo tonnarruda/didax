@@ -10,6 +10,7 @@ import {
   IconLessonPlan,
   IconLibrary,
   IconMaterials,
+  IconBookText,
   IconPlanAi,
   IconProvaRecent,
   IconQuestionBank,
@@ -34,6 +35,13 @@ export const coordinator = {
     'https://images.unsplash.com/photo-1573496359142-b8d87734a5a2?w=160&h=160&fit=crop&crop=faces',
 }
 
+export const student = {
+  nome: 'Maria',
+  nomeCompleto: 'Maria Silva',
+  avatar:
+    'https://images.unsplash.com/photo-1438761681033-6461ffad8d80?w=160&h=160&fit=crop&crop=faces',
+}
+
 /* --- 6.2 Menu lateral ------------------------------------------------- */
 export const menu = [
   { id: 'inicio', to: '/', label: 'Início', Icon: IconHome },
@@ -41,6 +49,7 @@ export const menu = [
   { id: 'avaliacoes', to: '/avaliacoes', label: 'Avaliações', Icon: IconAssessment },
   { id: 'banco', to: '/banco-de-questoes', label: 'Banco de Questões', Icon: IconQuestionBank },
   { id: 'materiais', to: '/materiais', label: 'Materiais', Icon: IconMaterials },
+  { id: 'fluencia', to: '/fluencia', label: 'Fluência', Icon: IconBookText },
   { id: 'turmas', to: '/turmas', label: 'Turmas', Icon: IconClasses },
   { id: 'correcoes', to: '/correcoes', label: 'Correções', Icon: IconCorrections },
   { id: 'relatorios', to: '/relatorios', label: 'Relatórios', Icon: IconReports },
@@ -60,6 +69,16 @@ export const coordinatorMenu = [
   { id: 'biblioteca', to: '/coordenador/biblioteca', label: 'Biblioteca', Icon: IconLibrary },
   { id: 'calendario', to: '/coordenador/calendario', label: 'Calendário', Icon: IconCalendar },
   { id: 'configuracoes', to: '/coordenador/configuracoes', label: 'Configurações', Icon: IconSettings },
+]
+
+export const studentMenu = [
+  { id: 'inicio', to: '/aluno', label: 'Início', Icon: IconHome },
+  { id: 'turmas', to: '/aluno/turmas', label: 'Minhas turmas', Icon: IconClasses },
+  { id: 'avaliacoes', to: '/aluno/avaliacoes', label: 'Avaliações', Icon: IconAssessment },
+  { id: 'fluencia', to: '/aluno/fluencia', label: 'Fluência', Icon: IconBookText },
+  { id: 'correcoes', to: '/aluno/correcoes', label: 'Minhas notas', Icon: IconCorrections },
+  { id: 'calendario', to: '/aluno/calendario', label: 'Calendário', Icon: IconCalendar },
+  { id: 'configuracoes', to: '/aluno/configuracoes', label: 'Configurações', Icon: IconSettings },
 ]
 
 /* --- 6.5 Ações rápidas ------------------------------------------------ */

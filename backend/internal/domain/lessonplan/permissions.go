@@ -43,6 +43,11 @@ func CanCreate(a Actor) bool {
 	return a.Role == RoleProfessor || a.Role == RoleAdmin
 }
 
+// IsStudent indica se o ator é um aluno matriculado.
+func IsStudent(a Actor) bool {
+	return a.Role == RoleStudent
+}
+
 // CanViewTenant indica se o ator lê recursos de toda a escola (coordenador/admin).
 func CanViewTenant(a Actor) bool {
 	return a.Role == RoleCoordinator || a.Role == RoleAdmin
@@ -70,6 +75,10 @@ func (p *Plan) Can(a Actor, c Capability) bool {
 	// PM-04 — administrador tem acesso total dentro do tenant.
 	if a.Role == RoleAdmin {
 		return true
+	}
+
+	if IsStudent(a) {
+		return false
 	}
 
 	// Coordenador visualiza, aprova (publica), compartilha e exporta; não cria,

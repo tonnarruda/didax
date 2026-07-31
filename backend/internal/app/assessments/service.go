@@ -14,10 +14,11 @@ import (
 
 // Service gerencia avaliações do professor.
 type Service struct {
-	repo  ports.AssessmentRepository
-	ai    ports.QuestionAI
-	clock sys.Clock
-	ids   sys.IDGen
+	repo    ports.AssessmentRepository
+	classes ports.ClassRepository
+	ai      ports.QuestionAI
+	clock   sys.Clock
+	ids     sys.IDGen
 }
 
 // CreateInput contém os dados para criar uma avaliação.
@@ -45,9 +46,9 @@ type GenerateInput struct {
 	Types      []ports.QuestionTypeCount
 }
 
-// New monta o serviço de avaliações.
-func New(repo ports.AssessmentRepository, ai ports.QuestionAI, clock sys.Clock, ids sys.IDGen) *Service {
-	return &Service{repo: repo, ai: ai, clock: clock, ids: ids}
+// New monta o serviço de avaliações. classes pode ser nil quando alunos não são suportados.
+func New(repo ports.AssessmentRepository, ai ports.QuestionAI, clock sys.Clock, ids sys.IDGen, classes ports.ClassRepository) *Service {
+	return &Service{repo: repo, classes: classes, ai: ai, clock: clock, ids: ids}
 }
 
 // Create cria uma avaliação manual.
@@ -77,6 +78,16 @@ func (s *Service) Get(ctx context.Context, actor lessonplan.Actor, id string) (*
 	if err != nil {
 		return nil, err
 	}
+	if lessonplan.IsStudent(actor) {
+		classIDs, err := s.studentClassIDs(ctx, actor)
+		if err != nil {
+			return nil, err
+		}
+		if value.Status != assessment.StatusPublished || !hasClassOverlap(value.ClassIDs, classIDs) {
+			return nil, lessonplan.NotFound("avaliação não encontrada")
+		}
+		return stripAnswers(value), nil
+	}
 	if value.OwnerID != actor.UserID && !lessonplan.CanViewTenant(actor) {
 		return nil, lessonplan.NotFound("avaliação não encontrada")
 	}
@@ -87,6 +98,17 @@ func (s *Service) Get(ctx context.Context, actor lessonplan.Actor, id string) (*
 func (s *Service) List(ctx context.Context, actor lessonplan.Actor, filter ListFilter) ([]*assessment.Assessment, error) {
 	if err := actor.Validate(); err != nil {
 		return nil, err
+	}
+	if lessonplan.IsStudent(actor) {
+		classIDs, err := s.studentClassIDs(ctx, actor)
+		if err != nil {
+			return nil, err
+		}
+		all, err := s.repo.ListAssessments(ctx, actor.TenantID, "", filter)
+		if err != nil {
+			return nil, err
+		}
+		return stripAnswersAll(filterStudentAssessments(all, classIDs)), nil
 	}
 	return s.repo.ListAssessments(ctx, actor.TenantID, lessonplan.ReadOwnerFilter(actor), filter)
 }
@@ -240,4 +262,72 @@ func (s *Service) CreateFromHandoff(ctx context.Context, actor lessonplan.Actor,
 		return nil, err
 	}
 	return value, nil
+}
+
+func (s *Service) studentClassIDs(ctx context.Context, actor lessonplan.Actor) ([]string, error) {
+	if s.classes == nil {
+		return nil, nil
+	}
+	all, err := s.classes.ListClasses(ctx, actor.TenantID, "")
+	if err != nil {
+		return nil, err
+	}
+	ids := make([]string, 0)
+	for _, c := range all {
+		if c.HasStudent(actor.UserID) {
+			ids = append(ids, c.ID)
+		}
+	}
+	return ids, nil
+}
+
+func filterStudentAssessments(all []*assessment.Assessment, classIDs []string) []*assessment.Assessment {
+	out := make([]*assessment.Assessment, 0)
+	for _, item := range all {
+		if item.Status == assessment.StatusPublished && hasClassOverlap(item.ClassIDs, classIDs) {
+			out = append(out, item)
+		}
+	}
+	return out
+}
+
+// stripAnswers devolve cópia sem gabarito (não muta o agregado em memória/repo).
+func stripAnswers(a *assessment.Assessment) *assessment.Assessment {
+	if a == nil {
+		return nil
+	}
+	out := *a
+	out.ClassIDs = append([]string(nil), a.ClassIDs...)
+	out.Items = make([]assessment.AssessmentItem, len(a.Items))
+	for i, item := range a.Items {
+		item.Answer = ""
+		item.Choices = append([]string(nil), item.Choices...)
+		item.SkillCodes = append([]string(nil), item.SkillCodes...)
+		out.Items[i] = item
+	}
+	return &out
+}
+
+func stripAnswersAll(all []*assessment.Assessment) []*assessment.Assessment {
+	out := make([]*assessment.Assessment, len(all))
+	for i, item := range all {
+		out[i] = stripAnswers(item)
+	}
+	return out
+}
+
+func hasClassOverlap(assessmentClassIDs, studentClassIDs []string) bool {
+	if len(studentClassIDs) == 0 {
+		return false
+	}
+	set := make(map[string]struct{}, len(studentClassIDs))
+	for _, id := range studentClassIDs {
+		set[id] = struct{}{}
+	}
+	for _, id := range assessmentClassIDs {
+		if _, ok := set[id]; ok {
+			return true
+		}
+	}
+	return false
 }

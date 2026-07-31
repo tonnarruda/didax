@@ -15,7 +15,7 @@ import (
 
 func TestInvalidActorOnAllMethods(t *testing.T) {
 	ctx := context.Background()
-	svc := assessments.New(memrepo.New(), &ai.Fake{}, &sys.FixedClock{T: time.Now()}, &sys.SeqIDGen{})
+	svc := assessments.New(memrepo.New(), &ai.Fake{}, &sys.FixedClock{T: time.Now()}, &sys.SeqIDGen{}, nil)
 	actor := lessonplan.Actor{UserID: "usr_ana", Role: lessonplan.RoleProfessor, TenantID: "sch_a"}
 	created, err := svc.Create(ctx, actor, assessments.CreateInput{
 		Title: "Prova", Items: []assessment.AssessmentItem{{Prompt: "Q", Type: "open", Points: 1}},
@@ -58,7 +58,7 @@ func TestInvalidActorOnAllMethods(t *testing.T) {
 
 func TestUpdateRejectsInvalidPatch(t *testing.T) {
 	ctx := context.Background()
-	svc := assessments.New(memrepo.New(), &ai.Fake{}, &sys.FixedClock{T: time.Now()}, &sys.SeqIDGen{})
+	svc := assessments.New(memrepo.New(), &ai.Fake{}, &sys.FixedClock{T: time.Now()}, &sys.SeqIDGen{}, nil)
 	actor := lessonplan.Actor{UserID: "usr_ana", Role: lessonplan.RoleProfessor, TenantID: "sch_a"}
 	created, err := svc.Create(ctx, actor, assessments.CreateInput{
 		Title: "Prova", Items: []assessment.AssessmentItem{{Prompt: "Q", Type: "open", Points: 1}},
@@ -89,7 +89,7 @@ func TestCreateFromHandoffRecoversFromInsertConflict(t *testing.T) {
 	ctx := context.Background()
 	base := memrepo.New()
 	repo := &assessmentRepoStub{Repo: base}
-	svc := assessments.New(repo, &ai.Fake{}, &sys.FixedClock{T: time.Now()}, &sys.SeqIDGen{})
+	svc := assessments.New(repo, &ai.Fake{}, &sys.FixedClock{T: time.Now()}, &sys.SeqIDGen{}, nil)
 	actor := lessonplan.Actor{UserID: "usr_ana", Role: lessonplan.RoleProfessor, TenantID: "sch_a"}
 	seed := assessments.HandoffSeed{
 		SourcePlanID: "p_1", Title: "Frações", Subject: "Mat", Grade: "5º ano",
@@ -110,7 +110,7 @@ func TestCreateFromHandoffRecoversFromInsertConflict(t *testing.T) {
 
 func TestPublishAlreadyPublished(t *testing.T) {
 	ctx := context.Background()
-	svc := assessments.New(memrepo.New(), &ai.Fake{}, &sys.FixedClock{T: time.Now()}, &sys.SeqIDGen{})
+	svc := assessments.New(memrepo.New(), &ai.Fake{}, &sys.FixedClock{T: time.Now()}, &sys.SeqIDGen{}, nil)
 	actor := lessonplan.Actor{UserID: "usr_ana", Role: lessonplan.RoleProfessor, TenantID: "sch_a"}
 	created, err := svc.Create(ctx, actor, assessments.CreateInput{
 		Title: "Prova", Items: []assessment.AssessmentItem{{Prompt: "Q", Type: "open", Points: 1}},

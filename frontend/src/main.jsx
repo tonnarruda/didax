@@ -5,6 +5,7 @@ import { createBrowserRouter, Navigate, Outlet, RouterProvider } from 'react-rou
 import AppShell from './AppShell.jsx'
 import HomePage from './pages/HomePage.jsx'
 import HomeCoordinatorPage from './pages/HomeCoordinatorPage.jsx'
+import HomeStudentPage from './pages/HomeStudentPage.jsx'
 import PlansListPage from './pages/PlansListPage.jsx'
 import WizardModal from './components/WizardModal.jsx'
 import PlanEditorPage from './pages/PlanEditorPage.jsx'
@@ -15,9 +16,13 @@ import CalendarPage from './pages/CalendarPage.jsx'
 import QuestionsListPage from './pages/QuestionsListPage.jsx'
 import AssessmentsListPage from './pages/AssessmentsListPage.jsx'
 import AssessmentEditorPage from './pages/AssessmentEditorPage.jsx'
+import StudentAssessmentPage from './pages/StudentAssessmentPage.jsx'
 import MaterialsListPage from './pages/MaterialsListPage.jsx'
 import MaterialEditorPage from './pages/MaterialEditorPage.jsx'
 import CorrectionsPage from './pages/CorrectionsPage.jsx'
+import FluencyListPage from './pages/FluencyListPage.jsx'
+import FluencyTaskPage from './pages/FluencyTaskPage.jsx'
+import FluencyAttemptPage from './pages/FluencyAttemptPage.jsx'
 import ReportsPage from './pages/ReportsPage.jsx'
 import LibraryPage from './pages/LibraryPage.jsx'
 import AIChatPage from './pages/AIChatPage.jsx'
@@ -25,8 +30,8 @@ import AIChatPage from './pages/AIChatPage.jsx'
 import './styles/tokens.css'
 import './styles/global.css'
 
-/** Layout aninhado: garante que as rotas `/coordenador/*` renderizem no Outlet do AppShell. */
-function CoordinatorLayout() {
+/** Layout aninhado: garante que as rotas `/coordenador/*` e `/aluno/*` renderizem no Outlet do AppShell. */
+function AreaLayout() {
   return <Outlet />
 }
 
@@ -46,6 +51,9 @@ const professorRoutes = [
   { path: 'banco-de-questoes', element: <QuestionsListPage /> },
   { path: 'materiais', element: <MaterialsListPage /> },
   { path: 'materiais/:id', element: <MaterialEditorPage /> },
+  { path: 'fluencia', element: <FluencyListPage /> },
+  { path: 'fluencia/:id/envios/:attemptId', element: <FluencyAttemptPage /> },
+  { path: 'fluencia/:id', element: <FluencyTaskPage /> },
   { path: 'correcoes', element: <CorrectionsPage /> },
   { path: 'relatorios', element: <ReportsPage /> },
   { path: 'biblioteca', element: <LibraryPage /> },
@@ -71,6 +79,20 @@ const coordinatorRoutes = [
   { path: '*', element: <Navigate to="/coordenador" replace /> },
 ]
 
+const studentRoutes = [
+  { index: true, element: <HomeStudentPage /> },
+  { path: 'turmas', element: <ClassesListPage /> },
+  { path: 'turmas/:id', element: <ClassDetailPage /> },
+  { path: 'avaliacoes', element: <AssessmentsListPage /> },
+  { path: 'avaliacoes/:id', element: <StudentAssessmentPage /> },
+  { path: 'fluencia', element: <FluencyListPage /> },
+  { path: 'fluencia/:id', element: <FluencyTaskPage /> },
+  { path: 'correcoes', element: <CorrectionsPage /> },
+  { path: 'calendario', element: <CalendarPage /> },
+  { path: 'configuracoes', element: <SettingsPage /> },
+  { path: '*', element: <Navigate to="/aluno" replace /> },
+]
+
 const router = createBrowserRouter([
   {
     path: '/',
@@ -79,8 +101,13 @@ const router = createBrowserRouter([
       ...professorRoutes,
       {
         path: 'coordenador',
-        element: <CoordinatorLayout />,
+        element: <AreaLayout />,
         children: coordinatorRoutes,
+      },
+      {
+        path: 'aluno',
+        element: <AreaLayout />,
+        children: studentRoutes,
       },
       { path: '*', element: <Navigate to="/" replace /> },
     ],

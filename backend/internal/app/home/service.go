@@ -35,6 +35,7 @@ type Service struct {
 	assessments ports.AssessmentRepository
 	materials   ports.MaterialRepository
 	classes     ports.ClassRepository
+	corrections ports.CorrectionRepository
 	calendar    *calendar.Service
 	reports     *reports.Service
 	aichat      *aichat.Service
@@ -43,8 +44,8 @@ type Service struct {
 }
 
 // New monta a fachada da página inicial.
-func New(plans ports.Repository, assessments ports.AssessmentRepository, materials ports.MaterialRepository, classes ports.ClassRepository, calendar *calendar.Service, reports *reports.Service, aichat *aichat.Service, settings *appsettings.Service, clock sys.Clock) *Service {
-	return &Service{plans: plans, assessments: assessments, materials: materials, classes: classes, calendar: calendar, reports: reports, aichat: aichat, settings: settings, clock: clock}
+func New(plans ports.Repository, assessments ports.AssessmentRepository, materials ports.MaterialRepository, classes ports.ClassRepository, corrections ports.CorrectionRepository, calendar *calendar.Service, reports *reports.Service, aichat *aichat.Service, settings *appsettings.Service, clock sys.Clock) *Service {
+	return &Service{plans: plans, assessments: assessments, materials: materials, classes: classes, corrections: corrections, calendar: calendar, reports: reports, aichat: aichat, settings: settings, clock: clock}
 }
 
 // GetHome agrega rascunhos, recentes, agenda, indicadores, dica e ações rápidas.

@@ -17,12 +17,14 @@ import (
 	"github.com/tonnarruda/didax/backend/internal/adapters/ai"
 	"github.com/tonnarruda/didax/backend/internal/adapters/analytics"
 	"github.com/tonnarruda/didax/backend/internal/adapters/bncc"
+	"github.com/tonnarruda/didax/backend/internal/adapters/fluencykit"
 	"github.com/tonnarruda/didax/backend/internal/adapters/memrepo"
 	"github.com/tonnarruda/didax/backend/internal/app/aichat"
 	"github.com/tonnarruda/didax/backend/internal/app/assessments"
 	"github.com/tonnarruda/didax/backend/internal/app/calendar"
 	"github.com/tonnarruda/didax/backend/internal/app/classes"
 	"github.com/tonnarruda/didax/backend/internal/app/corrections"
+	appfluency "github.com/tonnarruda/didax/backend/internal/app/fluency"
 	"github.com/tonnarruda/didax/backend/internal/app/home"
 	"github.com/tonnarruda/didax/backend/internal/app/library"
 	"github.com/tonnarruda/didax/backend/internal/app/materials"
@@ -71,18 +73,25 @@ func newAPIWithBNCC(t *testing.T, catalog *bncc.Catalog) *api {
 	settingsSvc := appsettings.New(repo, clock)
 	reportsSvc := reports.New(repo, repo, repo)
 	chatSvc := aichat.New(calendarSvc, clock, &sys.SeqIDGen{})
+	ids := &sys.SeqIDGen{}
+	store, err := fluencykit.NewLocalStorage(filepath.Join(t.TempDir(), "fluency-audio"))
+	if err != nil {
+		t.Fatalf("fluency storage: %v", err)
+	}
+	fluencySvc := appfluency.New(repo, repo, store, fluencykit.FakeSTT{}, fluencykit.FakeAI{}, clock, ids)
 	srv := httpapi.NewServer(httpapi.Deps{
 		Plans: svc, Classes: classesSvc,
 		Settings:      settingsSvc,
 		Calendar:      calendarSvc,
 		Questions:     questions.New(repo, fake, clock, &sys.SeqIDGen{}),
-		Assessments:   assessments.New(repo, fake, clock, &sys.SeqIDGen{}),
+		Assessments:   assessments.New(repo, fake, clock, &sys.SeqIDGen{}, repo),
 		Materials:     materials.New(repo, fake, clock, &sys.SeqIDGen{}),
-		Corrections:   corrections.New(repo, fake, clock, &sys.SeqIDGen{}),
+		Corrections:   corrections.New(repo, fake, clock, &sys.SeqIDGen{}, repo, repo),
+		Fluency:       fluencySvc,
 		Reports:       reportsSvc,
 		Library:       library.New(repo, repo, repo),
 		AIChat:        chatSvc,
-		Home:          home.New(repo, repo, repo, repo, calendarSvc, reportsSvc, chatSvc, settingsSvc, clock),
+		Home:          home.New(repo, repo, repo, repo, repo, calendarSvc, reportsSvc, chatSvc, settingsSvc, clock),
 		Notifications: notifications.New(calendarSvc, repo, clock),
 	}, httpapi.NewDevAuth(), slog.New(slog.NewTextHandler(io.Discard, nil)), catalog)
 	return &api{t: t, handler: srv.Handler(), fake: fake}
@@ -451,6 +460,61 @@ func TestCoordinatorHomeHTTP(t *testing.T) {
 	}
 
 	rec = a.do(http.MethodGet, "/v1/coordenador/home", nil)
+	if rec.Code != http.StatusForbidden {
+		t.Fatalf("professor home status = %d, quer 403 — %s", rec.Code, rec.Body)
+	}
+	if got := errorCode(t, rec); got != "forbidden" {
+		t.Errorf("code = %q", got)
+	}
+}
+
+func TestStudentHomeHTTP(t *testing.T) {
+	a := newAPI(t)
+
+	classRec := a.do(http.MethodPost, "/v1/classes", map[string]any{"name": "9º A"})
+	if classRec.Code != http.StatusCreated {
+		t.Fatalf("POST class = %d, corpo: %s", classRec.Code, classRec.Body)
+	}
+	classID := decode(t, classRec)["id"].(string)
+
+	studentRec := a.do(http.MethodPost, "/v1/classes/"+classID+"/students", map[string]any{"name": "Maria"})
+	if studentRec.Code != http.StatusCreated {
+		t.Fatalf("POST student = %d, corpo: %s", studentRec.Code, studentRec.Body)
+	}
+	studentID := decode(t, studentRec)["students"].([]any)[0].(map[string]any)["id"].(string)
+
+	asmRec := a.do(http.MethodPost, "/v1/assessments", map[string]any{
+		"title": "Prova", "subject": "Mat", "grade": "9º", "class_ids": []string{classID},
+		"items": []map[string]any{{"prompt": "Q", "type": "open", "points": 1}},
+	})
+	if asmRec.Code != http.StatusCreated {
+		t.Fatalf("POST assessment = %d, corpo: %s", asmRec.Code, asmRec.Body)
+	}
+	asmID := decode(t, asmRec)["id"].(string)
+	if rec := a.do(http.MethodPost, "/v1/assessments/"+asmID+"/publish", nil); rec.Code != http.StatusOK {
+		t.Fatalf("POST publish = %d, corpo: %s", rec.Code, rec.Body)
+	}
+
+	stuHeaders := map[string]string{
+		httpapi.HeaderUser:   studentID,
+		httpapi.HeaderName:   "Maria",
+		httpapi.HeaderRole:   "aluno",
+		httpapi.HeaderTenant: "sch_a",
+	}
+	rec := a.doAs(http.MethodGet, "/v1/aluno/home", nil, stuHeaders)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("aluno home status = %d — %s", rec.Code, rec.Body)
+	}
+	body := decode(t, rec)
+	stats, _ := body["stats"].(map[string]any)
+	if stats == nil || int(stats["classes"].(float64)) != 1 {
+		t.Fatalf("stats = %v, quer classes=1", body["stats"])
+	}
+	if int(stats["assessments"].(float64)) != 1 {
+		t.Fatalf("stats.assessments = %v, quer 1", stats["assessments"])
+	}
+
+	rec = a.do(http.MethodGet, "/v1/aluno/home", nil)
 	if rec.Code != http.StatusForbidden {
 		t.Fatalf("professor home status = %d, quer 403 — %s", rec.Code, rec.Body)
 	}

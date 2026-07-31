@@ -114,9 +114,9 @@ func TestHandlerInvalidJSONReturns422(t *testing.T) {
 	a := newPartialAPI(t, httpapi.Deps{
 		Plans:       plans.New(repo, fake, analytics.NewRecorder(), clock, ids, plans.Options{Logger: log}),
 		Materials:   materials.New(repo, fake, clock, ids),
-		Assessments: assessments.New(repo, fake, clock, ids),
+		Assessments: assessments.New(repo, fake, clock, ids, repo),
 		Questions:   questions.New(repo, fake, clock, ids),
-		Corrections: corrections.New(repo, fake, clock, ids),
+		Corrections: corrections.New(repo, fake, clock, ids, repo, repo),
 		Classes:     classes.New(repo, clock, ids, log),
 		Calendar:    calendar.New(repo, clock, ids),
 		Settings:    appsettings.New(repo, clock),

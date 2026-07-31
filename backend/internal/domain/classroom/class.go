@@ -64,7 +64,7 @@ func (c *Class) CanManage(actor lessonplan.Actor) bool {
 	return c != nil && c.TenantID == actor.TenantID && c.OwnerID == actor.UserID
 }
 
-// CanView indica se o ator pode ver a turma (dono ou coordenador/admin do tenant).
+// CanView indica se o ator pode ver a turma (dono, coordenador/admin ou aluno matriculado).
 func (c *Class) CanView(actor lessonplan.Actor) bool {
 	if c == nil || c.TenantID != actor.TenantID {
 		return false
@@ -72,7 +72,26 @@ func (c *Class) CanView(actor lessonplan.Actor) bool {
 	if lessonplan.CanViewTenant(actor) {
 		return true
 	}
-	return c.OwnerID == actor.UserID
+	if c.OwnerID == actor.UserID {
+		return true
+	}
+	if lessonplan.IsStudent(actor) && c.HasStudent(actor.UserID) {
+		return true
+	}
+	return false
+}
+
+// HasStudent informa se o aluno está matriculado na turma.
+func (c *Class) HasStudent(userID string) bool {
+	if c == nil {
+		return false
+	}
+	for _, s := range c.Students {
+		if s.ID == userID {
+			return true
+		}
+	}
+	return false
 }
 
 // Rename altera o nome e metadados da turma.

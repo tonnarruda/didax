@@ -42,11 +42,12 @@ const (
 	RoleProfessor   Role = "professor"
 	RoleCoordinator Role = "coordenador"
 	RoleAdmin       Role = "administrador"
+	RoleStudent     Role = "aluno"
 )
 
 func (r Role) Valid() bool {
 	switch r {
-	case RoleProfessor, RoleCoordinator, RoleAdmin:
+	case RoleProfessor, RoleCoordinator, RoleAdmin, RoleStudent:
 		return true
 	}
 	return false

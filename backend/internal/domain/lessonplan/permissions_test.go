@@ -25,8 +25,23 @@ func admin(id string) Actor {
 	return Actor{UserID: id, Name: id, Role: RoleAdmin, TenantID: tenantA}
 }
 
+func student(id string, classes ...string) Actor {
+	return Actor{UserID: id, Name: id, Role: RoleStudent, TenantID: tenantA, ClassIDs: classes}
+}
+
 func planOwnedBy(owner string) *Plan {
 	return &Plan{ID: "lp_1", TenantID: tenantA, OwnerID: owner, Status: StatusDraft}
+}
+
+func TestIsStudent(t *testing.T) {
+	if !IsStudent(student("stu_1")) {
+		t.Error("aluno deveria ser IsStudent")
+	}
+	for _, a := range []Actor{professor("usr_ana"), coordinator("usr_coord"), admin("usr_root")} {
+		if IsStudent(a) {
+			t.Errorf("%s não deveria ser IsStudent", a.Role)
+		}
+	}
 }
 
 func TestCanCreate(t *testing.T) {
@@ -38,6 +53,7 @@ func TestCanCreate(t *testing.T) {
 		{professor("usr_ana"), true},
 		{admin("usr_root"), true},
 		{coordinator("usr_coord"), false},
+		{student("stu_1"), false},
 	}
 	for _, c := range cases {
 		if got := CanCreate(c.actor); got != c.want {
@@ -248,6 +264,19 @@ func TestAuthorizeApproveMessageUsesCapabilityLabel(t *testing.T) {
 	var domainErr *Error
 	if !errors.As(err, &domainErr) || !strings.Contains(domainErr.Message, "aprovar") {
 		t.Fatalf("message = %v, quer conter aprovar", err)
+	}
+}
+
+func TestStudentHasNoPlanCapabilities(t *testing.T) {
+	p := planOwnedBy("usr_ana")
+	stu := student("stu_1", "cls_9a")
+	for _, c := range []Capability{
+		CapView, CapEdit, CapPublish, CapApprove, CapArchive,
+		CapDelete, CapDuplicate, CapShare, CapExport,
+	} {
+		if p.Can(stu, c) {
+			t.Errorf("aluno não deveria poder %s", c)
+		}
 	}
 }
 

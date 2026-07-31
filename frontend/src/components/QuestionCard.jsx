@@ -24,25 +24,40 @@ function formatAnswer(question) {
   return question.answer
 }
 
-/** Card de questão no formato de prova (dificuldade, alternativas, gabarito, BNCC). */
+/**
+ * Card de questão.
+ * @param {object} props
+ * @param {'review'|'take'} [props.mode] review = professor (gabarito); take = aluno responde
+ * @param {string} [props.value] resposta do aluno (modo take)
+ * @param {(value: string) => void} [props.onAnswerChange]
+ * @param {boolean} [props.disabled]
+ */
 export default function QuestionCard({
   question,
   index,
   onEdit,
   onRemove,
   defaultGabaritoOpen = false,
+  mode = 'review',
+  value = '',
+  onAnswerChange,
+  disabled = false,
+  showPoints = false,
 }) {
   const [gabaritoOpen, setGabaritoOpen] = useState(defaultGabaritoOpen)
   const difficulty = question.difficulty || 'medium'
   const skills = question.skill_codes ?? []
-  const choices = (question.choices ?? []).filter((value) => String(value).trim() !== '')
+  const choices = (question.choices ?? []).filter((v) => String(v).trim() !== '')
   const showChoices = question.type === 'mcq' || question.type === 'true_false'
   const options = question.type === 'true_false' && choices.length === 0
     ? ['Verdadeiro', 'Falso']
     : choices
+  const isTake = mode === 'take'
+  const hideGabarito = isTake
+  const points = Number(question.points)
 
   return (
-    <article className="qcard">
+    <article className={`qcard${isTake ? ' qcard--take' : ''}`}>
       <header className="qcard__head">
         <div className="qcard__meta">
           <span className={`qcard__diff qcard__diff--${difficulty}`}>
@@ -51,8 +66,11 @@ export default function QuestionCard({
           {typeof index === 'number' && (
             <span className="qcard__index">Questão {index + 1}</span>
           )}
+          {(showPoints || (!isTake && points > 0)) && (
+            <span className="qcard__points">Peso {Number.isFinite(points) ? points : 1}</span>
+          )}
         </div>
-        {(onEdit || onRemove) && (
+        {!isTake && (onEdit || onRemove) && (
           <div className="qcard__actions">
             {onEdit && (
               <button className="module-icon-button" type="button" aria-label="Editar questão" onClick={onEdit}>
@@ -71,13 +89,36 @@ export default function QuestionCard({
       <p className="qcard__prompt">{question.prompt}</p>
 
       {showChoices && options.length > 0 && (
-        <ul className="qcard__choices">
+        <ul className="qcard__choices" role={isTake ? 'radiogroup' : undefined} aria-label={isTake ? `Alternativas da questão ${(index ?? 0) + 1}` : undefined}>
           {options.map((choice, choiceIndex) => {
-            const correct = isCorrectChoice(choice, question.answer)
+            const selected = isTake && String(value) === String(choice)
+            const correct = !isTake && (
+              isCorrectChoice(choice, question.answer)
               || (question.type === 'true_false' && (
                 (choice === 'Verdadeiro' && ['true', 'verdadeiro', 'v'].includes(String(question.answer).trim().toLowerCase()))
                 || (choice === 'Falso' && ['false', 'falso', 'f'].includes(String(question.answer).trim().toLowerCase()))
               ))
+            )
+            if (isTake) {
+              return (
+                <li key={`${choiceIndex}-${choice}`}>
+                  <label className={`qcard__choice qcard__choice--option${selected ? ' is-selected' : ''}`}>
+                    <input
+                      type="radio"
+                      className="qcard__input"
+                      name={`q-${index}`}
+                      value={choice}
+                      checked={selected}
+                      disabled={disabled}
+                      onChange={() => onAnswerChange?.(choice)}
+                    />
+                    <span className="qcard__radio" aria-hidden="true" />
+                    <span className="qcard__choice-label">{LETTERS[choiceIndex]}.</span>
+                    <span className="qcard__choice-text">{choice}</span>
+                  </label>
+                </li>
+              )
+            }
             return (
               <li key={`${choiceIndex}-${choice}`} className={`qcard__choice${correct ? ' is-correct' : ''}`}>
                 <span className="qcard__radio" aria-hidden="true" />
@@ -90,24 +131,38 @@ export default function QuestionCard({
         </ul>
       )}
 
-      <div className="qcard__gabarito">
-        <button
-          type="button"
-          className="qcard__gabarito-toggle"
-          aria-expanded={gabaritoOpen}
-          onClick={() => setGabaritoOpen((open) => !open)}
-        >
-          <span>Gabarito</span>
-          <IconChevronDown className={`qcard__chevron${gabaritoOpen ? ' is-open' : ''}`} />
-        </button>
-        {gabaritoOpen && (
-          <div className="qcard__gabarito-body">
-            {formatAnswer(question) || '—'}
-          </div>
-        )}
-      </div>
+      {isTake && question.type === 'open' && (
+        <textarea
+          className="module-textarea qcard__answer-input"
+          rows="4"
+          aria-label={`Resposta da questão ${(index ?? 0) + 1}`}
+          placeholder="Escreva sua resposta"
+          value={value}
+          disabled={disabled}
+          onChange={(e) => onAnswerChange?.(e.target.value)}
+        />
+      )}
 
-      {skills.length > 0 && (
+      {!hideGabarito && (
+        <div className="qcard__gabarito">
+          <button
+            type="button"
+            className="qcard__gabarito-toggle"
+            aria-expanded={gabaritoOpen}
+            onClick={() => setGabaritoOpen((open) => !open)}
+          >
+            <span>Gabarito</span>
+            <IconChevronDown className={`qcard__chevron${gabaritoOpen ? ' is-open' : ''}`} />
+          </button>
+          {gabaritoOpen && (
+            <div className="qcard__gabarito-body">
+              {formatAnswer(question) || '—'}
+            </div>
+          )}
+        </div>
+      )}
+
+      {skills.length > 0 && !isTake && (
         <footer className="qcard__skills">
           {skills.map((code) => (
             <span className="qcard__skill" key={code}>{code}</span>

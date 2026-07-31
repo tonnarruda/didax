@@ -17,6 +17,7 @@ import (
 	"github.com/tonnarruda/didax/backend/internal/domain/calevent"
 	"github.com/tonnarruda/didax/backend/internal/domain/classroom"
 	"github.com/tonnarruda/didax/backend/internal/domain/correction"
+	"github.com/tonnarruda/didax/backend/internal/domain/fluency"
 	"github.com/tonnarruda/didax/backend/internal/domain/lessonplan"
 	"github.com/tonnarruda/didax/backend/internal/domain/material"
 	"github.com/tonnarruda/didax/backend/internal/domain/question"
@@ -37,6 +38,8 @@ type Repo struct {
 	assessments map[string]*assessment.Assessment
 	materials   map[string]*material.Material
 	submissions map[string]*correction.Submission
+	fluencyTasks     map[string]*fluency.Task
+	fluencyAttempts  map[string]*fluency.Attempt
 }
 
 // New cria um repositório vazio.
@@ -52,6 +55,8 @@ func New() *Repo {
 		assessments: map[string]*assessment.Assessment{},
 		materials:   map[string]*material.Material{},
 		submissions: map[string]*correction.Submission{},
+		fluencyTasks:    map[string]*fluency.Task{},
+		fluencyAttempts: map[string]*fluency.Attempt{},
 	}
 }
 

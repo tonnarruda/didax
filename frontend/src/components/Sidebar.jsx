@@ -3,20 +3,26 @@ import { Link, NavLink } from 'react-router-dom'
 import { getDevIdentity } from '../api/client.js'
 import Logo from './Logo.jsx'
 import { IconChevronRight } from './icons/Icons.jsx'
-import { coordinator, coordinatorMenu, menu, professor } from '../data/mock.js'
+import {
+  coordinator,
+  coordinatorMenu,
+  menu,
+  professor,
+  student,
+  studentMenu,
+} from '../data/mock.js'
 import { useRole } from '../hooks/useRole.jsx'
 import './Sidebar.css'
 
-/** Menu lateral — itens e perfil mudam na área do coordenador. */
+/** Menu lateral — itens e perfil mudam por área (professor / coordenador / aluno). */
 export default function Sidebar() {
-  const { isCoordinator } = useRole()
-  const items = isCoordinator ? coordinatorMenu : menu
-  const profile = isCoordinator ? coordinator : professor
+  const { area, isCoordinator, isStudent } = useRole()
+  const items = isStudent ? studentMenu : isCoordinator ? coordinatorMenu : menu
+  const profile = isStudent ? student : isCoordinator ? coordinator : professor
   const identity = getDevIdentity()
   const displayName = identity['X-Didax-Name'] || profile.nomeCompleto
-  const homeTo = isCoordinator ? '/coordenador' : '/'
-  const switchTo = isCoordinator ? '/' : '/coordenador'
-  const switchLabel = isCoordinator ? 'Área do professor' : 'Área do coordenador'
+  const homeTo = isStudent ? '/aluno' : isCoordinator ? '/coordenador' : '/'
+  const { switchTo, switchLabel } = areaSwitch(area)
 
   return (
     <aside className="sidebar">
@@ -32,7 +38,7 @@ export default function Sidebar() {
             <li key={id}>
               <NavLink
                 to={to}
-                end={to === '/' || to === '/coordenador'}
+                end={to === '/' || to === '/coordenador' || to === '/aluno'}
                 className={({ isActive }) =>
                   `nav-item${isActive ? ' nav-item--active' : ''}`
                 }
@@ -63,4 +69,15 @@ export default function Sidebar() {
       </div>
     </aside>
   )
+}
+
+/** Ciclo professor → coordenador → aluno → professor. */
+function areaSwitch(area) {
+  if (area === 'coordenador') {
+    return { switchTo: '/aluno', switchLabel: 'Área do aluno' }
+  }
+  if (area === 'aluno') {
+    return { switchTo: '/', switchLabel: 'Área do professor' }
+  }
+  return { switchTo: '/coordenador', switchLabel: 'Área do coordenador' }
 }

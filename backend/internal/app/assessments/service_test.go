@@ -8,6 +8,7 @@ import (
 	"github.com/tonnarruda/didax/backend/internal/adapters/ai"
 	"github.com/tonnarruda/didax/backend/internal/adapters/memrepo"
 	"github.com/tonnarruda/didax/backend/internal/app/assessments"
+	"github.com/tonnarruda/didax/backend/internal/app/classes"
 	"github.com/tonnarruda/didax/backend/internal/domain/assessment"
 	"github.com/tonnarruda/didax/backend/internal/domain/lessonplan"
 	"github.com/tonnarruda/didax/backend/internal/domain/question"
@@ -18,7 +19,7 @@ import (
 func TestCRUDPublishGenerateEHandoff(t *testing.T) {
 	ctx := context.Background()
 	repo := memrepo.New()
-	svc := assessments.New(repo, &ai.Fake{}, &sys.FixedClock{T: time.Date(2026, 7, 30, 12, 0, 0, 0, time.UTC)}, &sys.SeqIDGen{})
+	svc := assessments.New(repo, &ai.Fake{}, &sys.FixedClock{T: time.Date(2026, 7, 30, 12, 0, 0, 0, time.UTC)}, &sys.SeqIDGen{}, nil)
 	actor := lessonplan.Actor{UserID: "usr_ana", Role: lessonplan.RoleProfessor, TenantID: "sch_a"}
 
 	created, err := svc.Create(ctx, actor, assessments.CreateInput{
@@ -62,7 +63,7 @@ func TestCRUDPublishGenerateEHandoff(t *testing.T) {
 func TestGenerateRejeitaQuantidadeDivergente(t *testing.T) {
 	svc := assessments.New(memrepo.New(), questionAIStub{
 		items: []question.Input{{Prompt: "Questão", Type: question.TypeOpen, Difficulty: question.DifficultyMedium}},
-	}, &sys.FixedClock{T: time.Now()}, &sys.SeqIDGen{})
+	}, &sys.FixedClock{T: time.Now()}, &sys.SeqIDGen{}, nil)
 	actor := lessonplan.Actor{UserID: "usr_ana", Role: lessonplan.RoleProfessor, TenantID: "sch_a"}
 
 	_, err := svc.Generate(context.Background(), actor, assessments.GenerateInput{
@@ -76,7 +77,7 @@ func TestGenerateRejeitaQuantidadeDivergente(t *testing.T) {
 func TestCoordinatorListsTenantAssessments(t *testing.T) {
 	ctx := context.Background()
 	repo := memrepo.New()
-	svc := assessments.New(repo, &ai.Fake{}, &sys.FixedClock{T: time.Date(2026, 7, 30, 12, 0, 0, 0, time.UTC)}, &sys.SeqIDGen{})
+	svc := assessments.New(repo, &ai.Fake{}, &sys.FixedClock{T: time.Date(2026, 7, 30, 12, 0, 0, 0, time.UTC)}, &sys.SeqIDGen{}, nil)
 	ana := lessonplan.Actor{UserID: "usr_ana", Role: lessonplan.RoleProfessor, TenantID: "sch_a"}
 	coord := lessonplan.Actor{UserID: "usr_coord", Role: lessonplan.RoleCoordinator, TenantID: "sch_a"}
 
@@ -106,7 +107,7 @@ func TestGeneratePreservaDificuldadeEBNCC(t *testing.T) {
 			Prompt: "Quanto é 2+2?", Type: question.TypeMCQ, Choices: []string{"3", "4"}, Answer: "4",
 			Difficulty: question.DifficultyMedium, SkillCodes: []string{"EF01MA08"},
 		}},
-	}, &sys.FixedClock{T: time.Now()}, &sys.SeqIDGen{})
+	}, &sys.FixedClock{T: time.Now()}, &sys.SeqIDGen{}, nil)
 	actor := lessonplan.Actor{UserID: "usr_ana", Role: lessonplan.RoleProfessor, TenantID: "sch_a"}
 
 	got, err := svc.Generate(context.Background(), actor, assessments.GenerateInput{
@@ -129,7 +130,7 @@ func TestGeneratePreservaDificuldadeEBNCC(t *testing.T) {
 
 func TestCreateFromHandoffEIdempotentePorChave(t *testing.T) {
 	ctx := context.Background()
-	svc := assessments.New(memrepo.New(), &ai.Fake{}, &sys.FixedClock{T: time.Now()}, &sys.SeqIDGen{})
+	svc := assessments.New(memrepo.New(), &ai.Fake{}, &sys.FixedClock{T: time.Now()}, &sys.SeqIDGen{}, nil)
 	actor := lessonplan.Actor{UserID: "usr_ana", Role: lessonplan.RoleProfessor, TenantID: "sch_a"}
 	seed := assessments.HandoffSeed{
 		SourcePlanID: "p_1", Title: "Frações", Subject: "Matemática", Grade: "5º ano",
@@ -156,7 +157,7 @@ func TestCreateFromHandoffEIdempotentePorChave(t *testing.T) {
 
 func TestCreateFromHandoffPermiteNovoComOutraChave(t *testing.T) {
 	ctx := context.Background()
-	svc := assessments.New(memrepo.New(), &ai.Fake{}, &sys.FixedClock{T: time.Now()}, &sys.SeqIDGen{})
+	svc := assessments.New(memrepo.New(), &ai.Fake{}, &sys.FixedClock{T: time.Now()}, &sys.SeqIDGen{}, nil)
 	actor := lessonplan.Actor{UserID: "usr_ana", Role: lessonplan.RoleProfessor, TenantID: "sch_a"}
 
 	first, err := svc.CreateFromHandoff(ctx, actor, assessments.HandoffSeed{
@@ -184,7 +185,7 @@ func TestCreateFromHandoffPermiteNovoComOutraChave(t *testing.T) {
 func TestPublishRejectsEmptyItems(t *testing.T) {
 	ctx := context.Background()
 	repo := memrepo.New()
-	svc := assessments.New(repo, &ai.Fake{}, &sys.FixedClock{T: time.Now()}, &sys.SeqIDGen{})
+	svc := assessments.New(repo, &ai.Fake{}, &sys.FixedClock{T: time.Now()}, &sys.SeqIDGen{}, nil)
 	actor := lessonplan.Actor{UserID: "usr_ana", Role: lessonplan.RoleProfessor, TenantID: "sch_a"}
 	created, err := svc.Create(ctx, actor, assessments.CreateInput{
 		Title: "Vazia", Items: []assessment.AssessmentItem{{Prompt: "Q", Type: "open", Points: 1}},
@@ -203,7 +204,7 @@ func TestPublishRejectsEmptyItems(t *testing.T) {
 
 func TestCoordinatorForbiddenMutations(t *testing.T) {
 	ctx := context.Background()
-	svc := assessments.New(memrepo.New(), &ai.Fake{}, &sys.FixedClock{T: time.Now()}, &sys.SeqIDGen{})
+	svc := assessments.New(memrepo.New(), &ai.Fake{}, &sys.FixedClock{T: time.Now()}, &sys.SeqIDGen{}, nil)
 	ana := lessonplan.Actor{UserID: "usr_ana", Role: lessonplan.RoleProfessor, TenantID: "sch_a"}
 	coord := lessonplan.Actor{UserID: "usr_coord", Role: lessonplan.RoleCoordinator, TenantID: "sch_a"}
 	created, err := svc.Create(ctx, ana, assessments.CreateInput{
@@ -223,7 +224,7 @@ func TestCoordinatorForbiddenMutations(t *testing.T) {
 
 func TestGetNotFoundForOtherOwner(t *testing.T) {
 	ctx := context.Background()
-	svc := assessments.New(memrepo.New(), &ai.Fake{}, &sys.FixedClock{T: time.Now()}, &sys.SeqIDGen{})
+	svc := assessments.New(memrepo.New(), &ai.Fake{}, &sys.FixedClock{T: time.Now()}, &sys.SeqIDGen{}, nil)
 	ana := lessonplan.Actor{UserID: "usr_ana", Role: lessonplan.RoleProfessor, TenantID: "sch_a"}
 	bruno := lessonplan.Actor{UserID: "usr_bruno", Role: lessonplan.RoleProfessor, TenantID: "sch_a"}
 	created, err := svc.Create(ctx, ana, assessments.CreateInput{
@@ -238,7 +239,7 @@ func TestGetNotFoundForOtherOwner(t *testing.T) {
 }
 
 func TestGenerateRejectsInvalidBriefing(t *testing.T) {
-	svc := assessments.New(memrepo.New(), &ai.Fake{}, &sys.FixedClock{T: time.Now()}, &sys.SeqIDGen{})
+	svc := assessments.New(memrepo.New(), &ai.Fake{}, &sys.FixedClock{T: time.Now()}, &sys.SeqIDGen{}, nil)
 	actor := lessonplan.Actor{UserID: "usr_ana", Role: lessonplan.RoleProfessor, TenantID: "sch_a"}
 	_, err := svc.Generate(context.Background(), actor, assessments.GenerateInput{Theme: "", Subject: "Mat", Grade: "5º ano", Count: 2})
 	if lessonplan.CodeOf(err) != lessonplan.CodeValidation {
@@ -247,7 +248,7 @@ func TestGenerateRejectsInvalidBriefing(t *testing.T) {
 }
 
 func TestGenerateNilAI(t *testing.T) {
-	svc := assessments.New(memrepo.New(), nil, &sys.FixedClock{T: time.Now()}, &sys.SeqIDGen{})
+	svc := assessments.New(memrepo.New(), nil, &sys.FixedClock{T: time.Now()}, &sys.SeqIDGen{}, nil)
 	actor := lessonplan.Actor{UserID: "usr_ana", Role: lessonplan.RoleProfessor, TenantID: "sch_a"}
 	_, err := svc.Generate(context.Background(), actor, assessments.GenerateInput{Theme: "Frações", Subject: "Mat", Grade: "5º ano", Count: 2})
 	if lessonplan.CodeOf(err) != lessonplan.CodeAIUnavailable {
@@ -257,7 +258,7 @@ func TestGenerateNilAI(t *testing.T) {
 
 func TestPublishForbiddenForCoordinator(t *testing.T) {
 	ctx := context.Background()
-	svc := assessments.New(memrepo.New(), &ai.Fake{}, &sys.FixedClock{T: time.Now()}, &sys.SeqIDGen{})
+	svc := assessments.New(memrepo.New(), &ai.Fake{}, &sys.FixedClock{T: time.Now()}, &sys.SeqIDGen{}, nil)
 	ana := lessonplan.Actor{UserID: "usr_ana", Role: lessonplan.RoleProfessor, TenantID: "sch_a"}
 	coord := lessonplan.Actor{UserID: "usr_coord", Role: lessonplan.RoleCoordinator, TenantID: "sch_a"}
 	created, err := svc.Create(ctx, ana, assessments.CreateInput{
@@ -272,7 +273,7 @@ func TestPublishForbiddenForCoordinator(t *testing.T) {
 }
 
 func TestGenerateRejectsTypesSumMismatch(t *testing.T) {
-	svc := assessments.New(memrepo.New(), &ai.Fake{}, &sys.FixedClock{T: time.Now()}, &sys.SeqIDGen{})
+	svc := assessments.New(memrepo.New(), &ai.Fake{}, &sys.FixedClock{T: time.Now()}, &sys.SeqIDGen{}, nil)
 	actor := lessonplan.Actor{UserID: "usr_ana", Role: lessonplan.RoleProfessor, TenantID: "sch_a"}
 	_, err := svc.Generate(context.Background(), actor, assessments.GenerateInput{
 		Theme: "Frações", Subject: "Mat", Grade: "5º ano", Count: 3,
@@ -284,7 +285,7 @@ func TestGenerateRejectsTypesSumMismatch(t *testing.T) {
 }
 
 func TestCreateRejectsInvalidInput(t *testing.T) {
-	svc := assessments.New(memrepo.New(), &ai.Fake{}, &sys.FixedClock{T: time.Now()}, &sys.SeqIDGen{})
+	svc := assessments.New(memrepo.New(), &ai.Fake{}, &sys.FixedClock{T: time.Now()}, &sys.SeqIDGen{}, nil)
 	actor := lessonplan.Actor{UserID: "usr_ana", Role: lessonplan.RoleProfessor, TenantID: "sch_a"}
 	_, err := svc.Create(context.Background(), actor, assessments.CreateInput{Title: "  "})
 	if lessonplan.CodeOf(err) != lessonplan.CodeValidation {
@@ -298,4 +299,132 @@ type questionAIStub struct {
 
 func (s questionAIStub) GenerateQuestions(context.Context, ports.QuestionGeneration) ([]question.Input, error) {
 	return s.items, nil
+}
+
+func TestStudentSeesPublishedAssessmentsForEnrolledClasses(t *testing.T) {
+	ctx := context.Background()
+	repo := memrepo.New()
+	clock := &sys.FixedClock{T: time.Date(2026, 7, 30, 12, 0, 0, 0, time.UTC)}
+	ids := &sys.SeqIDGen{}
+	svc := assessments.New(repo, &ai.Fake{}, clock, ids, repo)
+	classesSvc := classes.New(repo, clock, ids, nil)
+
+	prof := lessonplan.Actor{UserID: "usr_ana", Role: lessonplan.RoleProfessor, TenantID: "sch_a"}
+	class, err := classesSvc.Create(ctx, prof, classes.CreateInput{Name: "9º A"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	class, err = classesSvc.AddStudent(ctx, prof, class.ID, classes.AddStudentInput{Name: "Maria"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	stuID := class.Students[0].ID
+
+	published, err := svc.Create(ctx, prof, assessments.CreateInput{
+		Title: "Prova publicada", Subject: "Mat", Grade: "9º",
+		ClassIDs: []string{class.ID},
+		Items:    []assessment.AssessmentItem{{Prompt: "Q1", Type: "open", Points: 1}},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := svc.Publish(ctx, prof, published.ID); err != nil {
+		t.Fatal(err)
+	}
+	draft, err := svc.Create(ctx, prof, assessments.CreateInput{
+		Title: "Rascunho", Subject: "Mat", Grade: "9º",
+		ClassIDs: []string{class.ID},
+		Items:    []assessment.AssessmentItem{{Prompt: "Q2", Type: "open", Points: 1}},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	otherClass, err := svc.Create(ctx, prof, assessments.CreateInput{
+		Title: "Outra turma", Subject: "Mat", Grade: "9º",
+		ClassIDs: []string{"cls_other"},
+		Items:    []assessment.AssessmentItem{{Prompt: "Q3", Type: "open", Points: 1}},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := svc.Publish(ctx, prof, otherClass.ID); err != nil {
+		t.Fatal(err)
+	}
+
+	stu := lessonplan.Actor{UserID: stuID, Role: lessonplan.RoleStudent, TenantID: "sch_a"}
+	items, err := svc.List(ctx, stu, assessments.ListFilter{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(items) != 1 || items[0].ID != published.ID {
+		t.Fatalf("List(aluno) = %+v, quer só publicada da turma", items)
+	}
+	if _, err := svc.Get(ctx, stu, published.ID); err != nil {
+		t.Fatalf("Get publicada = %v", err)
+	}
+	if _, err := svc.Get(ctx, stu, draft.ID); lessonplan.CodeOf(err) != lessonplan.CodeNotFound {
+		t.Fatalf("Get rascunho = %v, quer not_found", err)
+	}
+	if _, err := svc.Get(ctx, stu, otherClass.ID); lessonplan.CodeOf(err) != lessonplan.CodeNotFound {
+		t.Fatalf("Get outra turma = %v, quer not_found", err)
+	}
+}
+
+func TestStudentGetListHidesAnswers(t *testing.T) {
+	ctx := context.Background()
+	repo := memrepo.New()
+	clock := &sys.FixedClock{T: time.Date(2026, 7, 30, 12, 0, 0, 0, time.UTC)}
+	ids := &sys.SeqIDGen{}
+	svc := assessments.New(repo, &ai.Fake{}, clock, ids, repo)
+	classesSvc := classes.New(repo, clock, ids, nil)
+
+	prof := lessonplan.Actor{UserID: "usr_ana", Role: lessonplan.RoleProfessor, TenantID: "sch_a"}
+	class, err := classesSvc.Create(ctx, prof, classes.CreateInput{Name: "9º A"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	class, err = classesSvc.AddStudent(ctx, prof, class.ID, classes.AddStudentInput{Name: "Maria"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	stuID := class.Students[0].ID
+
+	created, err := svc.Create(ctx, prof, assessments.CreateInput{
+		Title: "Prova", Subject: "Mat", Grade: "9º", ClassIDs: []string{class.ID},
+		Items: []assessment.AssessmentItem{{
+			Prompt: "2+2?", Type: question.TypeMCQ, Choices: []string{"3", "4"}, Answer: "4", Points: 1,
+		}},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := svc.Publish(ctx, prof, created.ID); err != nil {
+		t.Fatal(err)
+	}
+
+	stu := lessonplan.Actor{UserID: stuID, Role: lessonplan.RoleStudent, TenantID: "sch_a"}
+	got, err := svc.Get(ctx, stu, created.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(got.Items) != 1 || got.Items[0].Answer != "" {
+		t.Fatalf("Get(aluno) answer = %q, quer vazio", got.Items[0].Answer)
+	}
+	if got.Items[0].Prompt != "2+2?" || len(got.Items[0].Choices) != 2 {
+		t.Fatalf("Get(aluno) deveria manter enunciado e alternativas: %+v", got.Items[0])
+	}
+
+	listed, err := svc.List(ctx, stu, assessments.ListFilter{})
+	if err != nil || len(listed) != 1 {
+		t.Fatalf("List(aluno) = %+v, %v", listed, err)
+	}
+	if listed[0].Items[0].Answer != "" {
+		t.Fatalf("List(aluno) answer = %q, quer vazio", listed[0].Items[0].Answer)
+	}
+
+	// Professor continua vendo o gabarito.
+	asProf, err := svc.Get(ctx, prof, created.ID)
+	if err != nil || asProf.Items[0].Answer != "4" {
+		t.Fatalf("Get(professor) answer = %+v, %v", asProf, err)
+	}
 }

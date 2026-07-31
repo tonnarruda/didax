@@ -8,12 +8,12 @@ import { loadClassesCache } from './lib/format.js'
 import './AppShell.css'
 
 function ClassesCacheSync() {
-  const { isCoordinator } = useRole()
+  const { area } = useRole()
   useEffect(() => {
     const controller = new AbortController()
     loadClassesCache(controller.signal).catch(() => {})
     return () => controller.abort()
-  }, [isCoordinator])
+  }, [area])
   return null
 }
 

@@ -51,3 +51,39 @@ func TestNewEGradeRejeitamDadosInvalidos(t *testing.T) {
 		}
 	}
 }
+
+func TestScoreOutOfTenByKey(t *testing.T) {
+	keys := []correction.ItemKey{
+		{Points: 2, Answer: "1822", Type: "mcq"},
+		{Points: 2, Answer: "Verdadeiro", Type: "true_false"},
+		{Points: 6, Answer: "autonomia", Type: "open"},
+	}
+	// 1 certa + 1 certa TF + 1 errada = 4/10 → 4.0
+	got, detail := correction.ScoreOutOfTen(keys, []correction.Answer{
+		{ItemIndex: 0, Text: "1822"},
+		{ItemIndex: 1, Text: "verdadeiro"},
+		{ItemIndex: 2, Text: "outra coisa"},
+	})
+	if got != 4 {
+		t.Fatalf("score = %v, quer 4; detail=%q", got, detail)
+	}
+	if detail == "" {
+		t.Fatal("detail deveria resumir acertos")
+	}
+
+	// tudo certo → 10
+	full, _ := correction.ScoreOutOfTen(keys, []correction.Answer{
+		{ItemIndex: 0, Text: "1822"},
+		{ItemIndex: 1, Text: "true"},
+		{ItemIndex: 2, Text: "  Autonomia  "},
+	})
+	if full != 10 {
+		t.Fatalf("full = %v, quer 10", full)
+	}
+
+	// sem pesos → 0
+	zero, _ := correction.ScoreOutOfTen(nil, nil)
+	if zero != 0 {
+		t.Fatalf("zero = %v", zero)
+	}
+}

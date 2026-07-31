@@ -22,6 +22,14 @@ export function grade(id, input, signal) {
   })
 }
 
+/** Corrige pelo gabarito (nota 0–10 conforme pesos das questões). */
+export function autoGrade(id, signal) {
+  return request(`${base}/${encodeURIComponent(id)}/auto-grade`, {
+    method: 'POST',
+    signal,
+  })
+}
+
 export function suggestFeedback(id, signal) {
   return request(`${base}/${encodeURIComponent(id)}/ai/feedback`, {
     method: 'POST',

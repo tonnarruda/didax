@@ -6,10 +6,10 @@
  * vez de comparar mensagens.
  */
 
-import { isCoordinatorPath } from '../lib/rolePath.js'
+import { isCoordinatorPath, isStudentPath } from '../lib/rolePath.js'
 import { identityHeadersForPath } from '../lib/devIdentity.js'
 
-export { isCoordinatorPath }
+export { isCoordinatorPath, isStudentPath }
 
 /** Base da API. Em desenvolvimento, o proxy do Vite encaminha /v1 para o backend. */
 const BASE_URL = import.meta.env?.VITE_API_URL ?? ''

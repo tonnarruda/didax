@@ -74,7 +74,7 @@ const PAGE_SIZE = 6
 
 export default function PlansListPage() {
   const navigate = useNavigate()
-  const { readOnly, href } = useRole()
+  const { readOnly, href, isCoordinator } = useRole()
   const [params, setParams] = useSearchParams()
   const [feedback, setFeedback] = useState(null)
   const [busyId, setBusyId] = useState(null)
@@ -171,7 +171,7 @@ export default function PlansListPage() {
       },
       {
         label: 'Aprovar',
-        hidden: !showApproveAction(readOnly, plan.status),
+        hidden: !showApproveAction(isCoordinator, plan.status),
         onSelect: () => run(plan, 'Plano aprovado e publicado', () => approvePlan(plan.id)),
       },
       {

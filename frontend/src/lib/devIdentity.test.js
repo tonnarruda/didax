@@ -11,6 +11,14 @@ describe('identityHeadersForPath', () => {
     assert.equal(got['X-Didax-Tenant'], 'sch_a')
   })
 
+  it('área aluno envia X-Didax-Role aluno', () => {
+    const got = identityHeadersForPath('/aluno/turmas', {})
+    assert.equal(got['X-Didax-Role'], 'aluno')
+    assert.equal(got['X-Didax-User'], 'stu_maria')
+    assert.equal(got['X-Didax-Name'], 'Maria Silva')
+    assert.equal(got['X-Didax-Classes'], 'cls_9a')
+  })
+
   it('área professor envia X-Didax-Role professor', () => {
     const got = identityHeadersForPath('/planos', {})
     assert.equal(got['X-Didax-Role'], 'professor')
@@ -25,5 +33,17 @@ describe('identityHeadersForPath', () => {
     assert.equal(got['X-Didax-Tenant'], 'sch_b')
     assert.equal(got['X-Didax-User'], 'usr_x')
     assert.equal(got['X-Didax-Role'], 'coordenador')
+  })
+
+  it('respeita overrides de aluno', () => {
+    const got = identityHeadersForPath('/aluno', {
+      VITE_DEV_STUDENT_USER: 'stu_joao',
+      VITE_DEV_STUDENT_NAME: 'João',
+      VITE_DEV_STUDENT_CLASSES: 'cls_8b',
+    })
+    assert.equal(got['X-Didax-User'], 'stu_joao')
+    assert.equal(got['X-Didax-Name'], 'João')
+    assert.equal(got['X-Didax-Classes'], 'cls_8b')
+    assert.equal(got['X-Didax-Role'], 'aluno')
   })
 })

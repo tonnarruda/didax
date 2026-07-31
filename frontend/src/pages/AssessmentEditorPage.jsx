@@ -191,6 +191,12 @@ export default function AssessmentEditorPage() {
               </button>
             )}
           </div>
+          {form.items.length > 0 && (
+            <p className="module-list__meta" style={{ marginBottom: 12 }}>
+              Soma dos pesos: {form.items.reduce((sum, item) => sum + (Number(item.points) || 0), 0)}
+              {' '}• A nota do aluno será convertida para escala 0–10
+            </p>
+          )}
           <div className="qcard-list">
             {form.items.length === 0 && <p className="module-list__meta">{readOnly ? 'Nenhuma questão nesta avaliação.' : 'Adicione ao menos uma questão para publicar.'}</p>}
             {form.items.map((item, index) => (
@@ -200,9 +206,12 @@ export default function AssessmentEditorPage() {
                     <textarea className="module-textarea" rows="3" aria-label={`Enunciado da questão ${index + 1}`} placeholder="Enunciado" value={item.prompt} onChange={(e) => updateItem(index, { prompt: e.target.value })} required />
                     <select className="module-select" aria-label={`Tipo da questão ${index + 1}`} value={item.type} onChange={(e) => updateItem(index, { type: e.target.value })}><option value="open">Aberta</option><option value="mcq">Múltipla escolha</option><option value="true_false">Verdadeiro ou falso</option></select>
                     <select className="module-select" aria-label={`Dificuldade da questão ${index + 1}`} value={item.difficulty || 'medium'} onChange={(e) => updateItem(index, { difficulty: e.target.value })}><option value="easy">Fácil</option><option value="medium">Médio</option><option value="hard">Difícil</option></select>
-                    <input className="module-input" aria-label={`Pontos da questão ${index + 1}`} type="number" min="0.1" step="0.1" value={item.points} onChange={(e) => updateItem(index, { points: e.target.value })} />
+                    <label className="module-list__meta">
+                      Peso
+                      <input className="module-input" aria-label={`Peso da questão ${index + 1}`} type="number" min="0.1" step="0.1" value={item.points} onChange={(e) => updateItem(index, { points: e.target.value })} required />
+                    </label>
                     {item.type === 'mcq' && <textarea className="module-textarea assessment-item__choices" rows="3" placeholder="Alternativas, uma por linha" value={(item.choices ?? []).join('\n')} onChange={(e) => updateItem(index, { choices: e.target.value.split('\n') })} />}
-                    <textarea className="module-textarea" rows="2" placeholder="Resposta esperada" value={item.answer} onChange={(e) => updateItem(index, { answer: e.target.value })} required />
+                    <textarea className="module-textarea" rows="2" placeholder="Resposta esperada (gabarito)" value={item.answer} onChange={(e) => updateItem(index, { answer: e.target.value })} required />
                     <input className="module-input" aria-label={`BNCC da questão ${index + 1}`} placeholder="Códigos BNCC, separados por vírgula" value={(item.skill_codes ?? []).join(', ')} onChange={(e) => updateItem(index, { skill_codes: e.target.value.split(',').map((value) => value.trim()).filter(Boolean) })} />
                     <button className="btn btn--ghost" type="button" onClick={() => setEditingIndex(null)}>Concluir</button>
                   </div>
@@ -213,6 +222,7 @@ export default function AssessmentEditorPage() {
                   key={index}
                   question={item}
                   index={index}
+                  showPoints
                   onEdit={readOnly ? undefined : () => setEditingIndex(index)}
                   onRemove={readOnly ? undefined : () => removeItem(index)}
                 />

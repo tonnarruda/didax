@@ -18,6 +18,7 @@ import (
 	"github.com/tonnarruda/didax/backend/internal/app/calendar"
 	"github.com/tonnarruda/didax/backend/internal/app/classes"
 	"github.com/tonnarruda/didax/backend/internal/app/corrections"
+	"github.com/tonnarruda/didax/backend/internal/app/fluency"
 	"github.com/tonnarruda/didax/backend/internal/app/home"
 	"github.com/tonnarruda/didax/backend/internal/app/library"
 	"github.com/tonnarruda/didax/backend/internal/app/materials"
@@ -39,6 +40,7 @@ type Server struct {
 	assessments   *assessments.Service
 	materials     *materials.Service
 	corrections   *corrections.Service
+	fluency       *fluency.Service
 	reports       *reports.Service
 	library       *library.Service
 	aichat        *aichat.Service
@@ -59,6 +61,7 @@ type Deps struct {
 	Assessments   *assessments.Service
 	Materials     *materials.Service
 	Corrections   *corrections.Service
+	Fluency       *fluency.Service
 	Reports       *reports.Service
 	Library       *library.Service
 	AIChat        *aichat.Service
@@ -74,7 +77,7 @@ func NewServer(deps Deps, auth Authenticator, log *slog.Logger, catalog *bncc.Ca
 	return &Server{
 		svc: deps.Plans, classes: deps.Classes, settings: deps.Settings,
 		calendar: deps.Calendar, questions: deps.Questions, assessments: deps.Assessments,
-		materials: deps.Materials, corrections: deps.Corrections,
+		materials: deps.Materials, corrections: deps.Corrections, fluency: deps.Fluency,
 		reports: deps.Reports, library: deps.Library, aichat: deps.AIChat,
 		home: deps.Home, notifications: deps.Notifications,
 		auth: auth, bncc: catalog, log: log,
@@ -183,7 +186,17 @@ func (s *Server) Handler() http.Handler {
 	authed.HandleFunc("GET /v1/corrections", s.listCorrections)
 	authed.HandleFunc("GET /v1/corrections/{id}", s.getCorrection)
 	authed.HandleFunc("POST /v1/corrections/{id}/grade", s.gradeCorrection)
+	authed.HandleFunc("POST /v1/corrections/{id}/auto-grade", s.autoGradeCorrection)
 	authed.HandleFunc("POST /v1/corrections/{id}/ai/feedback", s.suggestCorrectionFeedback)
+
+	authed.HandleFunc("POST /v1/fluency-tasks", s.createFluencyTask)
+	authed.HandleFunc("GET /v1/fluency-tasks", s.listFluencyTasks)
+	authed.HandleFunc("GET /v1/fluency-tasks/{id}", s.getFluencyTask)
+	authed.HandleFunc("POST /v1/fluency-tasks/{id}/publish", s.publishFluencyTask)
+	authed.HandleFunc("POST /v1/fluency-tasks/{id}/attempts", s.submitFluencyAttempt)
+	authed.HandleFunc("GET /v1/fluency-attempts", s.listFluencyAttempts)
+	authed.HandleFunc("GET /v1/fluency-attempts/{id}", s.getFluencyAttempt)
+	authed.HandleFunc("GET /v1/fluency-attempts/{id}/audio", s.getFluencyAttemptAudio)
 
 	authed.HandleFunc("GET /v1/reports/summary", s.reportSummary)
 	authed.HandleFunc("GET /v1/library", s.searchLibrary)
@@ -192,6 +205,7 @@ func (s *Server) Handler() http.Handler {
 	authed.HandleFunc("GET /v1/ai/tip", s.aiDailyTip)
 	authed.HandleFunc("GET /v1/home", s.getHome)
 	authed.HandleFunc("GET /v1/coordenador/home", s.getCoordinatorHome)
+	authed.HandleFunc("GET /v1/aluno/home", s.getStudentHome)
 	authed.HandleFunc("GET /v1/notifications", s.listNotifications)
 
 	mux.Handle("/", s.authenticate(authed))
@@ -759,6 +773,19 @@ func (s *Server) getCoordinatorHome(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	result, err := s.home.GetCoordinatorHome(r.Context(), actorFrom(r.Context()))
+	if err != nil {
+		s.writeError(w, r, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, result)
+}
+
+func (s *Server) getStudentHome(w http.ResponseWriter, r *http.Request) {
+	if s.home == nil {
+		s.writeError(w, r, lessonplan.Internal("módulo de início indisponível", nil))
+		return
+	}
+	result, err := s.home.GetStudentHome(r.Context(), actorFrom(r.Context()))
 	if err != nil {
 		s.writeError(w, r, err)
 		return

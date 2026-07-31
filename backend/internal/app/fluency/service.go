@@ -1,0 +1,349 @@
+// Package fluency orquestra tarefas e tentativas de fluência de leitura.
+package fluency
+
+import (
+	"context"
+	"fmt"
+	"strings"
+
+	domain "github.com/tonnarruda/didax/backend/internal/domain/fluency"
+	"github.com/tonnarruda/didax/backend/internal/domain/lessonplan"
+	"github.com/tonnarruda/didax/backend/internal/pkg/sys"
+	"github.com/tonnarruda/didax/backend/internal/ports"
+)
+
+// Service gerencia fluência de leitura.
+type Service struct {
+	repo      ports.FluencyRepository
+	classes   ports.ClassRepository
+	storage   ports.BlobStorage
+	stt       ports.SpeechTranscriber
+	ai        ports.FluencyAI
+	clock     sys.Clock
+	ids       sys.IDGen
+}
+
+// New monta o serviço.
+func New(
+	repo ports.FluencyRepository,
+	classes ports.ClassRepository,
+	storage ports.BlobStorage,
+	stt ports.SpeechTranscriber,
+	ai ports.FluencyAI,
+	clock sys.Clock,
+	ids sys.IDGen,
+) *Service {
+	return &Service{repo: repo, classes: classes, storage: storage, stt: stt, ai: ai, clock: clock, ids: ids}
+}
+
+// CreateInput é o input de criação.
+type CreateInput = domain.Input
+
+// Create cria uma tarefa em rascunho.
+func (s *Service) Create(ctx context.Context, actor lessonplan.Actor, in CreateInput) (*domain.Task, error) {
+	if err := actor.Validate(); err != nil {
+		return nil, err
+	}
+	if !lessonplan.CanCreate(actor) {
+		return nil, lessonplan.Forbidden("apenas professores podem criar tarefas de fluência")
+	}
+	task, err := domain.New(s.ids.NewID("flu"), actor.TenantID, actor.UserID, in, s.clock.Now())
+	if err != nil {
+		return nil, err
+	}
+	if err := s.repo.InsertFluencyTask(ctx, task); err != nil {
+		return nil, err
+	}
+	return task, nil
+}
+
+// Publish publica a tarefa.
+func (s *Service) Publish(ctx context.Context, actor lessonplan.Actor, id string) (*domain.Task, error) {
+	if err := actor.Validate(); err != nil {
+		return nil, err
+	}
+	if !lessonplan.CanCreate(actor) {
+		return nil, lessonplan.Forbidden("apenas professores podem publicar tarefas de fluência")
+	}
+	task, err := s.loadTask(ctx, actor, id)
+	if err != nil {
+		return nil, err
+	}
+	if task.OwnerID != actor.UserID {
+		return nil, lessonplan.Forbidden("apenas o dono pode publicar")
+	}
+	if err := task.Publish(s.clock.Now()); err != nil {
+		return nil, err
+	}
+	if err := s.repo.UpdateFluencyTask(ctx, task); err != nil {
+		return nil, err
+	}
+	return task, nil
+}
+
+// Get devolve uma tarefa visível ao ator.
+func (s *Service) Get(ctx context.Context, actor lessonplan.Actor, id string) (*domain.Task, error) {
+	if err := actor.Validate(); err != nil {
+		return nil, err
+	}
+	return s.loadTask(ctx, actor, id)
+}
+
+// List lista tarefas visíveis.
+func (s *Service) List(ctx context.Context, actor lessonplan.Actor, filter ports.FluencyTaskFilter) ([]*domain.Task, error) {
+	if err := actor.Validate(); err != nil {
+		return nil, err
+	}
+	if lessonplan.IsStudent(actor) {
+		filter.Status = domain.StatusPublished
+		all, err := s.repo.ListFluencyTasks(ctx, actor.TenantID, "", filter)
+		if err != nil {
+			return nil, err
+		}
+		classIDs, err := s.studentClassIDs(ctx, actor)
+		if err != nil {
+			return nil, err
+		}
+		out := make([]*domain.Task, 0)
+		for _, t := range all {
+			if hasOverlap(t.ClassIDs, classIDs) {
+				out = append(out, t)
+			}
+		}
+		return out, nil
+	}
+	owner := lessonplan.ReadOwnerFilter(actor)
+	return s.repo.ListFluencyTasks(ctx, actor.TenantID, owner, filter)
+}
+
+// SubmitInput é o envio do aluno (sempre áudio).
+type SubmitInput struct {
+	TaskID      string
+	ClassID     string
+	Audio       []byte
+	ContentType string
+}
+
+// Submit recebe o áudio do aluno, transcreve e pontua.
+func (s *Service) Submit(ctx context.Context, actor lessonplan.Actor, in SubmitInput) (*domain.Attempt, error) {
+	if err := actor.Validate(); err != nil {
+		return nil, err
+	}
+	if !lessonplan.IsStudent(actor) {
+		return nil, lessonplan.Forbidden("apenas alunos podem enviar leitura")
+	}
+	task, err := s.repo.FindFluencyTaskByID(ctx, actor.TenantID, strings.TrimSpace(in.TaskID))
+	if err != nil {
+		return nil, err
+	}
+	if task.Status != domain.StatusPublished {
+		return nil, lessonplan.NotFound("tarefa não encontrada")
+	}
+	classIDs, err := s.studentClassIDs(ctx, actor)
+	if err != nil {
+		return nil, err
+	}
+	if !hasOverlap(task.ClassIDs, classIDs) {
+		return nil, lessonplan.NotFound("tarefa não encontrada")
+	}
+	classID := strings.TrimSpace(in.ClassID)
+	if classID == "" {
+		for _, id := range task.ClassIDs {
+			if contains(classIDs, id) {
+				classID = id
+				break
+			}
+		}
+	}
+	if classID == "" || !contains(classIDs, classID) || !contains(task.ClassIDs, classID) {
+		return nil, lessonplan.NotFound("tarefa não encontrada")
+	}
+
+	existing, err := s.repo.ListFluencyAttempts(ctx, actor.TenantID, ports.FluencyAttemptFilter{
+		TaskID: task.ID, StudentID: actor.UserID,
+	})
+	if err != nil {
+		return nil, err
+	}
+	if len(existing) > 0 {
+		return nil, lessonplan.Conflict("você já enviou esta tarefa")
+	}
+	if len(in.Audio) == 0 {
+		return nil, lessonplan.Invalid("áudio obrigatório", lessonplan.FieldError{Field: "audio", Reason: "required"})
+	}
+
+	attemptID := s.ids.NewID("fla")
+	if s.storage == nil {
+		return nil, lessonplan.Internal("storage de áudio indisponível", nil)
+	}
+	audioKey := fmt.Sprintf("%s/%s/%s", actor.TenantID, task.ID, attemptID)
+	ct := in.ContentType
+	if ct == "" {
+		ct = "application/octet-stream"
+	}
+	if err := s.storage.Put(ctx, audioKey, in.Audio, ct); err != nil {
+		return nil, lessonplan.Internal("falha ao gravar áudio", err)
+	}
+
+	if s.stt == nil {
+		return nil, lessonplan.Internal("transcrição indisponível", nil)
+	}
+	transcript, err := s.stt.Transcribe(ctx, in.Audio, "pt-BR")
+	if err != nil {
+		return nil, lessonplan.Internal("falha na transcrição", err)
+	}
+
+	name := strings.TrimSpace(actor.Name)
+	if name == "" {
+		name = actor.UserID
+	}
+	now := s.clock.Now()
+	attempt := &domain.Attempt{
+		ID: attemptID, TenantID: actor.TenantID, TaskID: task.ID, ClassID: classID,
+		StudentID: actor.UserID, StudentName: name, OwnerID: task.OwnerID,
+		AudioKey: audioKey, Transcript: transcript, Status: domain.AttemptPending,
+		CreatedAt: now, UpdatedAt: now,
+	}
+
+	if s.ai == nil {
+		return nil, lessonplan.Internal("IA de fluência indisponível", nil)
+	}
+	result, err := s.ai.ScoreFluency(ctx, ports.FluencyScoreInput{
+		Modality: task.Modality, Reference: task.ReferenceText(),
+		Transcript: transcript, Grade: task.Grade,
+	})
+	if err != nil {
+		return nil, lessonplan.PreserveAIError(err)
+	}
+	if err := attempt.ApplyScore(result, now); err != nil {
+		return nil, err
+	}
+	if err := s.repo.InsertFluencyAttempt(ctx, attempt); err != nil {
+		return nil, err
+	}
+	return attempt, nil
+}
+
+// ListAttempts lista tentativas (aluno: próprias; professor: das suas tarefas).
+func (s *Service) ListAttempts(ctx context.Context, actor lessonplan.Actor, filter ports.FluencyAttemptFilter) ([]*domain.Attempt, error) {
+	if err := actor.Validate(); err != nil {
+		return nil, err
+	}
+	if lessonplan.IsStudent(actor) {
+		filter.StudentID = actor.UserID
+		return s.repo.ListFluencyAttempts(ctx, actor.TenantID, filter)
+	}
+	items, err := s.repo.ListFluencyAttempts(ctx, actor.TenantID, filter)
+	if err != nil {
+		return nil, err
+	}
+	if lessonplan.CanViewTenant(actor) {
+		return items, nil
+	}
+	out := make([]*domain.Attempt, 0)
+	for _, a := range items {
+		if a.OwnerID == actor.UserID {
+			out = append(out, a)
+		}
+	}
+	return out, nil
+}
+
+// GetAttempt busca uma tentativa visível.
+func (s *Service) GetAttempt(ctx context.Context, actor lessonplan.Actor, id string) (*domain.Attempt, error) {
+	if err := actor.Validate(); err != nil {
+		return nil, err
+	}
+	a, err := s.repo.FindFluencyAttemptByID(ctx, actor.TenantID, id)
+	if err != nil {
+		return nil, err
+	}
+	if lessonplan.IsStudent(actor) {
+		if a.StudentID != actor.UserID {
+			return nil, lessonplan.NotFound("tentativa não encontrada")
+		}
+		return a, nil
+	}
+	if a.OwnerID != actor.UserID && !lessonplan.CanViewTenant(actor) {
+		return nil, lessonplan.NotFound("tentativa não encontrada")
+	}
+	return a, nil
+}
+
+// GetAudio devolve o áudio de uma tentativa visível.
+func (s *Service) GetAudio(ctx context.Context, actor lessonplan.Actor, attemptID string) ([]byte, string, error) {
+	a, err := s.GetAttempt(ctx, actor, attemptID)
+	if err != nil {
+		return nil, "", err
+	}
+	if a.AudioKey == "" || s.storage == nil {
+		return nil, "", lessonplan.NotFound("áudio não encontrado")
+	}
+	return s.storage.Get(ctx, a.AudioKey)
+}
+
+func (s *Service) loadTask(ctx context.Context, actor lessonplan.Actor, id string) (*domain.Task, error) {
+	task, err := s.repo.FindFluencyTaskByID(ctx, actor.TenantID, id)
+	if err != nil {
+		return nil, err
+	}
+	if lessonplan.IsStudent(actor) {
+		if task.Status != domain.StatusPublished {
+			return nil, lessonplan.NotFound("tarefa não encontrada")
+		}
+		classIDs, err := s.studentClassIDs(ctx, actor)
+		if err != nil {
+			return nil, err
+		}
+		if !hasOverlap(task.ClassIDs, classIDs) {
+			return nil, lessonplan.NotFound("tarefa não encontrada")
+		}
+		return task, nil
+	}
+	if task.OwnerID != actor.UserID && !lessonplan.CanViewTenant(actor) {
+		return nil, lessonplan.NotFound("tarefa não encontrada")
+	}
+	return task, nil
+}
+
+func (s *Service) studentClassIDs(ctx context.Context, actor lessonplan.Actor) ([]string, error) {
+	if s.classes == nil {
+		return nil, nil
+	}
+	all, err := s.classes.ListClasses(ctx, actor.TenantID, "")
+	if err != nil {
+		return nil, err
+	}
+	ids := make([]string, 0)
+	for _, c := range all {
+		if c.HasStudent(actor.UserID) {
+			ids = append(ids, c.ID)
+		}
+	}
+	return ids, nil
+}
+
+func hasOverlap(a, b []string) bool {
+	if len(a) == 0 || len(b) == 0 {
+		return false
+	}
+	set := make(map[string]struct{}, len(b))
+	for _, id := range b {
+		set[id] = struct{}{}
+	}
+	for _, id := range a {
+		if _, ok := set[id]; ok {
+			return true
+		}
+	}
+	return false
+}
+
+func contains(ids []string, want string) bool {
+	for _, id := range ids {
+		if id == want {
+			return true
+		}
+	}
+	return false
+}
