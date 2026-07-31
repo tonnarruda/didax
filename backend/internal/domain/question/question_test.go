@@ -61,3 +61,28 @@ func TestUpdateAplicaCamposEValida(t *testing.T) {
 		t.Fatal("atualização inválida alterou a questão")
 	}
 }
+
+func TestUpdateAllFields(t *testing.T) {
+	now := time.Date(2026, 7, 30, 12, 0, 0, 0, time.UTC)
+	q, _ := question.New("q_1", "sch_a", "usr_ana", question.Input{
+		Prompt: "Explique.", Type: question.TypeOpen, Difficulty: question.DifficultyEasy,
+	}, now)
+	prompt := "Escolha."
+	typ := question.TypeMCQ
+	choices := []string{"A", "B"}
+	answer := "A"
+	diff := question.DifficultyHard
+	subject := "Mat"
+	grade := "5º"
+	skills := []string{"EF05MA03"}
+	tags := []string{"frações"}
+	if err := q.Update(question.Patch{
+		Prompt: &prompt, Type: &typ, Choices: &choices, Answer: &answer,
+		Difficulty: &diff, Subject: &subject, Grade: &grade, SkillCodes: &skills, Tags: &tags,
+	}, now.Add(time.Hour)); err != nil {
+		t.Fatal(err)
+	}
+	if q.Type != typ || q.Answer != answer || q.Difficulty != diff {
+		t.Fatalf("Update() = %+v", q)
+	}
+}

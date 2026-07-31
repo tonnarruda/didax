@@ -181,6 +181,117 @@ func TestCreateFromHandoffPermiteNovoComOutraChave(t *testing.T) {
 	}
 }
 
+func TestPublishRejectsEmptyItems(t *testing.T) {
+	ctx := context.Background()
+	repo := memrepo.New()
+	svc := assessments.New(repo, &ai.Fake{}, &sys.FixedClock{T: time.Now()}, &sys.SeqIDGen{})
+	actor := lessonplan.Actor{UserID: "usr_ana", Role: lessonplan.RoleProfessor, TenantID: "sch_a"}
+	created, err := svc.Create(ctx, actor, assessments.CreateInput{
+		Title: "Vazia", Items: []assessment.AssessmentItem{{Prompt: "Q", Type: "open", Points: 1}},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	created.Items = nil
+	if err := repo.UpdateAssessment(ctx, created); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := svc.Publish(ctx, actor, created.ID); lessonplan.CodeOf(err) != lessonplan.CodeConflict {
+		t.Fatalf("Publish() = %v", err)
+	}
+}
+
+func TestCoordinatorForbiddenMutations(t *testing.T) {
+	ctx := context.Background()
+	svc := assessments.New(memrepo.New(), &ai.Fake{}, &sys.FixedClock{T: time.Now()}, &sys.SeqIDGen{})
+	ana := lessonplan.Actor{UserID: "usr_ana", Role: lessonplan.RoleProfessor, TenantID: "sch_a"}
+	coord := lessonplan.Actor{UserID: "usr_coord", Role: lessonplan.RoleCoordinator, TenantID: "sch_a"}
+	created, err := svc.Create(ctx, ana, assessments.CreateInput{
+		Title: "Prova", Items: []assessment.AssessmentItem{{Prompt: "Q", Type: "open", Points: 1}},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	title := "X"
+	if _, err := svc.Update(ctx, coord, created.ID, assessments.UpdateInput{Title: &title}); lessonplan.CodeOf(err) != lessonplan.CodeForbidden {
+		t.Fatalf("Update(coord) = %v", err)
+	}
+	if err := svc.Delete(ctx, coord, created.ID); lessonplan.CodeOf(err) != lessonplan.CodeForbidden {
+		t.Fatalf("Delete(coord) = %v", err)
+	}
+}
+
+func TestGetNotFoundForOtherOwner(t *testing.T) {
+	ctx := context.Background()
+	svc := assessments.New(memrepo.New(), &ai.Fake{}, &sys.FixedClock{T: time.Now()}, &sys.SeqIDGen{})
+	ana := lessonplan.Actor{UserID: "usr_ana", Role: lessonplan.RoleProfessor, TenantID: "sch_a"}
+	bruno := lessonplan.Actor{UserID: "usr_bruno", Role: lessonplan.RoleProfessor, TenantID: "sch_a"}
+	created, err := svc.Create(ctx, ana, assessments.CreateInput{
+		Title: "Prova", Items: []assessment.AssessmentItem{{Prompt: "Q", Type: "open", Points: 1}},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := svc.Get(ctx, bruno, created.ID); lessonplan.CodeOf(err) != lessonplan.CodeNotFound {
+		t.Fatalf("Get() = %v", err)
+	}
+}
+
+func TestGenerateRejectsInvalidBriefing(t *testing.T) {
+	svc := assessments.New(memrepo.New(), &ai.Fake{}, &sys.FixedClock{T: time.Now()}, &sys.SeqIDGen{})
+	actor := lessonplan.Actor{UserID: "usr_ana", Role: lessonplan.RoleProfessor, TenantID: "sch_a"}
+	_, err := svc.Generate(context.Background(), actor, assessments.GenerateInput{Theme: "", Subject: "Mat", Grade: "5º ano", Count: 2})
+	if lessonplan.CodeOf(err) != lessonplan.CodeValidation {
+		t.Fatalf("Generate() = %v", err)
+	}
+}
+
+func TestGenerateNilAI(t *testing.T) {
+	svc := assessments.New(memrepo.New(), nil, &sys.FixedClock{T: time.Now()}, &sys.SeqIDGen{})
+	actor := lessonplan.Actor{UserID: "usr_ana", Role: lessonplan.RoleProfessor, TenantID: "sch_a"}
+	_, err := svc.Generate(context.Background(), actor, assessments.GenerateInput{Theme: "Frações", Subject: "Mat", Grade: "5º ano", Count: 2})
+	if lessonplan.CodeOf(err) != lessonplan.CodeAIUnavailable {
+		t.Fatalf("Generate() = %v", err)
+	}
+}
+
+func TestPublishForbiddenForCoordinator(t *testing.T) {
+	ctx := context.Background()
+	svc := assessments.New(memrepo.New(), &ai.Fake{}, &sys.FixedClock{T: time.Now()}, &sys.SeqIDGen{})
+	ana := lessonplan.Actor{UserID: "usr_ana", Role: lessonplan.RoleProfessor, TenantID: "sch_a"}
+	coord := lessonplan.Actor{UserID: "usr_coord", Role: lessonplan.RoleCoordinator, TenantID: "sch_a"}
+	created, err := svc.Create(ctx, ana, assessments.CreateInput{
+		Title: "Prova", Items: []assessment.AssessmentItem{{Prompt: "Q", Type: "open", Points: 1}},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := svc.Publish(ctx, coord, created.ID); lessonplan.CodeOf(err) != lessonplan.CodeForbidden {
+		t.Fatalf("Publish(coord) = %v", err)
+	}
+}
+
+func TestGenerateRejectsTypesSumMismatch(t *testing.T) {
+	svc := assessments.New(memrepo.New(), &ai.Fake{}, &sys.FixedClock{T: time.Now()}, &sys.SeqIDGen{})
+	actor := lessonplan.Actor{UserID: "usr_ana", Role: lessonplan.RoleProfessor, TenantID: "sch_a"}
+	_, err := svc.Generate(context.Background(), actor, assessments.GenerateInput{
+		Theme: "Frações", Subject: "Mat", Grade: "5º ano", Count: 3,
+		Types: []ports.QuestionTypeCount{{Type: question.TypeMCQ, Count: 1}},
+	})
+	if lessonplan.CodeOf(err) != lessonplan.CodeValidation {
+		t.Fatalf("Generate() = %v", err)
+	}
+}
+
+func TestCreateRejectsInvalidInput(t *testing.T) {
+	svc := assessments.New(memrepo.New(), &ai.Fake{}, &sys.FixedClock{T: time.Now()}, &sys.SeqIDGen{})
+	actor := lessonplan.Actor{UserID: "usr_ana", Role: lessonplan.RoleProfessor, TenantID: "sch_a"}
+	_, err := svc.Create(context.Background(), actor, assessments.CreateInput{Title: "  "})
+	if lessonplan.CodeOf(err) != lessonplan.CodeValidation {
+		t.Fatalf("Create() = %v", err)
+	}
+}
+
 type questionAIStub struct {
 	items []question.Input
 }

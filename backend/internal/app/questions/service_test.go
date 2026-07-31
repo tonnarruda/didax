@@ -96,3 +96,78 @@ func TestOutroDonoNaoAcessaQuestao(t *testing.T) {
 		t.Fatalf("Get() = %v", err)
 	}
 }
+
+func TestCoordinatorCannotCreateQuestion(t *testing.T) {
+	svc := questions.New(memrepo.New(), &ai.Fake{}, &sys.FixedClock{T: time.Now()}, &sys.SeqIDGen{})
+	coord := lessonplan.Actor{UserID: "coord", Role: lessonplan.RoleCoordinator, TenantID: "sch"}
+	_, err := svc.Create(context.Background(), coord, questions.CreateInput{Prompt: "Q", Type: question.TypeOpen, Difficulty: question.DifficultyEasy})
+	if lessonplan.CodeOf(err) != lessonplan.CodeForbidden {
+		t.Fatalf("Create(coord) = %v", err)
+	}
+}
+
+func TestDeleteForbiddenForCoordinator(t *testing.T) {
+	ctx := context.Background()
+	svc := questions.New(memrepo.New(), &ai.Fake{}, &sys.FixedClock{T: time.Now()}, &sys.SeqIDGen{})
+	ana := lessonplan.Actor{UserID: "ana", Role: lessonplan.RoleProfessor, TenantID: "sch"}
+	coord := lessonplan.Actor{UserID: "coord", Role: lessonplan.RoleCoordinator, TenantID: "sch"}
+	q, err := svc.Create(ctx, ana, questions.CreateInput{Prompt: "Explique.", Type: question.TypeOpen, Difficulty: question.DifficultyEasy})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := svc.Delete(ctx, coord, q.ID); lessonplan.CodeOf(err) != lessonplan.CodeForbidden {
+		t.Fatalf("Delete(coord) = %v", err)
+	}
+}
+
+func TestGenerateRejectsInvalidBriefing(t *testing.T) {
+	svc := questions.New(memrepo.New(), &ai.Fake{}, &sys.FixedClock{T: time.Now()}, &sys.SeqIDGen{})
+	actor := lessonplan.Actor{UserID: "usr_ana", Role: lessonplan.RoleProfessor, TenantID: "sch_a"}
+	_, err := svc.Generate(context.Background(), actor, questions.GenerateInput{Theme: "", Subject: "Mat", Grade: "5º ano", Count: 3})
+	if lessonplan.CodeOf(err) != lessonplan.CodeValidation {
+		t.Fatalf("Generate() = %v", err)
+	}
+}
+
+func TestGenerateNilAI(t *testing.T) {
+	svc := questions.New(memrepo.New(), nil, &sys.FixedClock{T: time.Now()}, &sys.SeqIDGen{})
+	actor := lessonplan.Actor{UserID: "usr_ana", Role: lessonplan.RoleProfessor, TenantID: "sch_a"}
+	_, err := svc.Generate(context.Background(), actor, questions.GenerateInput{Theme: "X", Subject: "Mat", Grade: "5º ano", Count: 1})
+	if lessonplan.CodeOf(err) != lessonplan.CodeAIUnavailable {
+		t.Fatalf("Generate() = %v", err)
+	}
+}
+
+func TestUpdateRejectsInvalidPatch(t *testing.T) {
+	ctx := context.Background()
+	svc := questions.New(memrepo.New(), &ai.Fake{}, &sys.FixedClock{T: time.Now()}, &sys.SeqIDGen{})
+	actor := lessonplan.Actor{UserID: "usr_ana", Role: lessonplan.RoleProfessor, TenantID: "sch_a"}
+	created, err := svc.Create(ctx, actor, questions.CreateInput{Prompt: "Q", Type: question.TypeOpen, Difficulty: question.DifficultyEasy})
+	if err != nil {
+		t.Fatal(err)
+	}
+	empty := ""
+	if _, err := svc.Update(ctx, actor, created.ID, questions.UpdateInput{Prompt: &empty}); lessonplan.CodeOf(err) != lessonplan.CodeValidation {
+		t.Fatalf("Update() = %v", err)
+	}
+}
+
+func TestGenerateRejectsInvalidDifficulty(t *testing.T) {
+	svc := questions.New(memrepo.New(), &ai.Fake{}, &sys.FixedClock{T: time.Now()}, &sys.SeqIDGen{})
+	actor := lessonplan.Actor{UserID: "usr_ana", Role: lessonplan.RoleProfessor, TenantID: "sch_a"}
+	_, err := svc.Generate(context.Background(), actor, questions.GenerateInput{
+		Theme: "X", Subject: "Mat", Grade: "5º ano", Count: 1, Difficulty: question.Difficulty("extreme"),
+	})
+	if lessonplan.CodeOf(err) != lessonplan.CodeValidation {
+		t.Fatalf("Generate() = %v", err)
+	}
+}
+
+func TestCreateRejectsInvalidInput(t *testing.T) {
+	svc := questions.New(memrepo.New(), &ai.Fake{}, &sys.FixedClock{T: time.Now()}, &sys.SeqIDGen{})
+	actor := lessonplan.Actor{UserID: "usr_ana", Role: lessonplan.RoleProfessor, TenantID: "sch_a"}
+	_, err := svc.Create(context.Background(), actor, questions.CreateInput{Prompt: "  ", Type: question.TypeOpen, Difficulty: question.DifficultyEasy})
+	if lessonplan.CodeOf(err) != lessonplan.CodeValidation {
+		t.Fatalf("Create() = %v", err)
+	}
+}

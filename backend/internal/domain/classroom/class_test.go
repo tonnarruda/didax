@@ -67,3 +67,46 @@ func TestCanManage(t *testing.T) {
 		t.Error("outro professor não deveria gerenciar")
 	}
 }
+
+func TestCanView(t *testing.T) {
+	c, _ := classroom.New("cls_1", "sch_a", "usr_ana", "Turma", "", "", time.Now())
+	ana := lessonplan.Actor{UserID: "usr_ana", TenantID: "sch_a", Role: lessonplan.RoleProfessor}
+	bruno := lessonplan.Actor{UserID: "usr_bruno", TenantID: "sch_a", Role: lessonplan.RoleProfessor}
+	coord := lessonplan.Actor{UserID: "usr_coord", TenantID: "sch_a", Role: lessonplan.RoleCoordinator}
+	other := lessonplan.Actor{UserID: "usr_ana", TenantID: "sch_b", Role: lessonplan.RoleProfessor}
+	if !c.CanView(ana) || !c.CanView(coord) {
+		t.Fatal("dono e coordenador deveriam ver")
+	}
+	if c.CanView(bruno) || c.CanView(other) {
+		t.Fatal("outro professor ou tenant não deveriam ver")
+	}
+	var nilClass *classroom.Class
+	if nilClass.CanView(ana) {
+		t.Fatal("nil não deveria ser visível")
+	}
+}
+
+func TestRename(t *testing.T) {
+	now := time.Date(2026, 7, 30, 12, 0, 0, 0, time.UTC)
+	c, _ := classroom.New("cls_1", "sch_a", "usr_ana", "Turma", "8º", "Geo", now)
+	if err := c.Rename("Nova Turma", "9º", "Mat", now.Add(time.Hour)); err != nil {
+		t.Fatal(err)
+	}
+	if c.Name != "Nova Turma" || c.Grade != "9º" || c.Subject != "Mat" {
+		t.Fatalf("Rename() = %+v", c)
+	}
+	if err := c.Rename("  ", "", "", now); lessonplan.CodeOf(err) != lessonplan.CodeValidation {
+		t.Fatalf("Rename vazio = %v", err)
+	}
+}
+
+func TestAddStudentValidation(t *testing.T) {
+	now := time.Now().UTC()
+	c, _ := classroom.New("cls_1", "sch_a", "usr_ana", "Turma", "", "", now)
+	if _, err := c.AddStudent("stu_1", "", "", now); lessonplan.CodeOf(err) != lessonplan.CodeValidation {
+		t.Fatalf("nome vazio = %v", err)
+	}
+	if _, err := c.AddStudent("stu_2", "Ana", "sem-arroba", now); lessonplan.CodeOf(err) != lessonplan.CodeValidation {
+		t.Fatalf("e-mail inválido = %v", err)
+	}
+}

@@ -12,6 +12,7 @@ import (
 	"github.com/tonnarruda/didax/backend/internal/domain/lessonplan"
 	"github.com/tonnarruda/didax/backend/internal/domain/material"
 	"github.com/tonnarruda/didax/backend/internal/pkg/sys"
+	"github.com/tonnarruda/didax/backend/internal/ports"
 )
 
 func TestCRUDGenerateHandoffEExport(t *testing.T) {
@@ -106,5 +107,114 @@ func TestCreateFromHandoffEIdempotentePorChave(t *testing.T) {
 	}
 	if retrySamePlan.ID == first.ID {
 		t.Fatal("nova chave deve criar material novo mesmo com o mesmo plano")
+	}
+}
+
+func TestPublishMaterial(t *testing.T) {
+	svc := materials.New(memrepo.New(), &ai.Fake{}, &sys.FixedClock{T: time.Now()}, &sys.SeqIDGen{})
+	ctx := context.Background()
+	actor := lessonplan.Actor{UserID: "usr_1", TenantID: "sch_1", Role: lessonplan.RoleProfessor}
+	created, err := svc.Create(ctx, actor, material.Input{Title: "Slides", Type: material.TypeSlides})
+	if err != nil {
+		t.Fatal(err)
+	}
+	published, err := svc.Publish(ctx, actor, created.ID)
+	if err != nil || published.Status != material.StatusPublished {
+		t.Fatalf("Publish() = %+v, %v", published, err)
+	}
+	if _, err := svc.Publish(ctx, actor, created.ID); lessonplan.CodeOf(err) != lessonplan.CodeConflict {
+		t.Fatalf("segunda publicação = %v", err)
+	}
+}
+
+func TestPublishForbiddenForCoordinator(t *testing.T) {
+	svc := materials.New(memrepo.New(), &ai.Fake{}, &sys.FixedClock{T: time.Now()}, &sys.SeqIDGen{})
+	ctx := context.Background()
+	ana := lessonplan.Actor{UserID: "usr_ana", TenantID: "sch_a", Role: lessonplan.RoleProfessor}
+	coord := lessonplan.Actor{UserID: "usr_coord", TenantID: "sch_a", Role: lessonplan.RoleCoordinator}
+	created, err := svc.Create(ctx, ana, material.Input{Title: "X", Type: material.TypeSlides})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := svc.Publish(ctx, coord, created.ID); lessonplan.CodeOf(err) != lessonplan.CodeForbidden {
+		t.Fatalf("Publish(coord) = %v", err)
+	}
+}
+
+func TestGetNotFoundForOtherOwner(t *testing.T) {
+	svc := materials.New(memrepo.New(), &ai.Fake{}, &sys.FixedClock{T: time.Now()}, &sys.SeqIDGen{})
+	ctx := context.Background()
+	ana := lessonplan.Actor{UserID: "usr_ana", TenantID: "sch_a", Role: lessonplan.RoleProfessor}
+	bruno := lessonplan.Actor{UserID: "usr_bruno", TenantID: "sch_a", Role: lessonplan.RoleProfessor}
+	created, err := svc.Create(ctx, ana, material.Input{Title: "Privado", Type: material.TypeSlides})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := svc.Get(ctx, bruno, created.ID); lessonplan.CodeOf(err) != lessonplan.CodeNotFound {
+		t.Fatalf("Get() = %v", err)
+	}
+}
+
+func TestGenerateNilAI(t *testing.T) {
+	svc := materials.New(memrepo.New(), nil, &sys.FixedClock{T: time.Now()}, &sys.SeqIDGen{})
+	actor := lessonplan.Actor{UserID: "usr_1", TenantID: "sch_1", Role: lessonplan.RoleProfessor}
+	_, err := svc.Generate(context.Background(), actor, materials.GenerateInput{Title: "X", Type: material.TypeSlides, Subject: "Mat", Grade: "5º ano"})
+	if lessonplan.CodeOf(err) != lessonplan.CodeAIUnavailable {
+		t.Fatalf("Generate() = %v", err)
+	}
+}
+
+func TestCoordinatorCannotUpdateOrDelete(t *testing.T) {
+	svc := materials.New(memrepo.New(), &ai.Fake{}, &sys.FixedClock{T: time.Now()}, &sys.SeqIDGen{})
+	ctx := context.Background()
+	ana := lessonplan.Actor{UserID: "usr_ana", TenantID: "sch_a", Role: lessonplan.RoleProfessor}
+	coord := lessonplan.Actor{UserID: "usr_coord", TenantID: "sch_a", Role: lessonplan.RoleCoordinator}
+	created, err := svc.Create(ctx, ana, material.Input{Title: "X", Type: material.TypeSlides})
+	if err != nil {
+		t.Fatal(err)
+	}
+	title := "Y"
+	if _, err := svc.Update(ctx, coord, created.ID, material.Patch{Title: &title}); lessonplan.CodeOf(err) != lessonplan.CodeForbidden {
+		t.Fatalf("Update(coord) = %v", err)
+	}
+	if err := svc.Delete(ctx, coord, created.ID); lessonplan.CodeOf(err) != lessonplan.CodeForbidden {
+		t.Fatalf("Delete(coord) = %v", err)
+	}
+}
+
+func TestUpdateRejectsInvalidPatch(t *testing.T) {
+	svc := materials.New(memrepo.New(), &ai.Fake{}, &sys.FixedClock{T: time.Now()}, &sys.SeqIDGen{})
+	ctx := context.Background()
+	actor := lessonplan.Actor{UserID: "usr_1", TenantID: "sch_1", Role: lessonplan.RoleProfessor}
+	created, err := svc.Create(ctx, actor, material.Input{Title: "X", Type: material.TypeSlides})
+	if err != nil {
+		t.Fatal(err)
+	}
+	empty := ""
+	if _, err := svc.Update(ctx, actor, created.ID, material.Patch{Title: &empty}); lessonplan.CodeOf(err) != lessonplan.CodeValidation {
+		t.Fatalf("Update() = %v", err)
+	}
+}
+
+func TestExportHTMLNotFound(t *testing.T) {
+	svc := materials.New(memrepo.New(), &ai.Fake{}, &sys.FixedClock{T: time.Now()}, &sys.SeqIDGen{})
+	actor := lessonplan.Actor{UserID: "usr_1", TenantID: "sch_1", Role: lessonplan.RoleProfessor}
+	if _, err := svc.ExportHTML(context.Background(), actor, "mat_inexistente"); lessonplan.CodeOf(err) != lessonplan.CodeNotFound {
+		t.Fatalf("ExportHTML() = %v", err)
+	}
+}
+
+type materialAIErr struct{ ai.Fake }
+
+func (materialAIErr) GenerateMaterials(context.Context, ports.MaterialGeneration) (material.Input, error) {
+	return material.Input{}, lessonplan.AIUnavailable(nil)
+}
+
+func TestGenerateAIError(t *testing.T) {
+	svc := materials.New(memrepo.New(), materialAIErr{}, &sys.FixedClock{T: time.Now()}, &sys.SeqIDGen{})
+	actor := lessonplan.Actor{UserID: "usr_1", TenantID: "sch_1", Role: lessonplan.RoleProfessor}
+	_, err := svc.Generate(context.Background(), actor, materials.GenerateInput{Title: "X", Type: material.TypeSlides, Subject: "Mat", Grade: "5º ano"})
+	if lessonplan.CodeOf(err) != lessonplan.CodeAIUnavailable {
+		t.Fatalf("Generate() = %v", err)
 	}
 }

@@ -44,6 +44,12 @@ func main() {
 }
 
 func run() error {
+	rootCtx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
+	return runWithContext(rootCtx)
+}
+
+func runWithContext(rootCtx context.Context) error {
 	// .env local (raiz do repo ou backend/) — não sobrescreve o ambiente já exportado.
 	_ = config.LoadDotEnv(".env", "../.env")
 
@@ -54,11 +60,6 @@ func run() error {
 
 	log := slog.New(slog.NewJSONHandler(os.Stdout, &slog.HandlerOptions{Level: cfg.LogLevel}))
 	slog.SetDefault(log)
-
-	// O contexto raiz é cancelado em SIGINT/SIGTERM, o que encerra o job de purga
-	// e libera o shutdown do servidor.
-	rootCtx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
-	defer stop()
 
 	clock := sys.NewClock()
 	ids := sys.NewIDGen()

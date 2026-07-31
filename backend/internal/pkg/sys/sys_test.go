@@ -3,6 +3,7 @@ package sys_test
 import (
 	"regexp"
 	"testing"
+	"time"
 
 	"github.com/tonnarruda/didax/backend/internal/pkg/sys"
 )
@@ -46,5 +47,32 @@ func TestNewIDKeepsPrefix(t *testing.T) {
 	id := sys.NewIDGen().NewID("shr")
 	if len(id) < 5 || id[:4] != "shr_" {
 		t.Fatalf("NewID(shr) = %q, quer prefixo shr_", id)
+	}
+}
+
+func TestNewClockReturnsUTC(t *testing.T) {
+	before := time.Now().UTC()
+	got := sys.NewClock().Now()
+	after := time.Now().UTC()
+	if got.Before(before) || got.After(after) {
+		t.Fatalf("Now() = %v, fora do intervalo [%v, %v]", got, before, after)
+	}
+}
+
+func TestFixedClockAdvance(t *testing.T) {
+	start := time.Date(2026, 7, 30, 12, 0, 0, 0, time.UTC)
+	clock := &sys.FixedClock{T: start}
+	clock.Advance(2 * time.Hour)
+	if !clock.Now().Equal(start.Add(2 * time.Hour)) {
+		t.Fatalf("Advance() = %v", clock.Now())
+	}
+}
+
+func TestSeqIDGenNewID(t *testing.T) {
+	var g sys.SeqIDGen
+	a := g.NewID("cls")
+	b := g.NewID("cls")
+	if a != "cls_1" || b != "cls_2" {
+		t.Fatalf("SeqIDGen = %q, %q", a, b)
 	}
 }

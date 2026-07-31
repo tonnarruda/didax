@@ -43,6 +43,8 @@ type ClaudeOptions struct {
 	Effort string
 	// MaxTokens limita a saída. Zero usa 8192.
 	MaxTokens int
+	// BaseURL sobrescreve o endpoint da Anthropic (testes com httptest).
+	BaseURL string
 }
 
 // NewClaude monta o adaptador.
@@ -63,8 +65,12 @@ func NewClaude(opts ClaudeOptions) *Claude {
 	if maxTokens <= 0 {
 		maxTokens = 8192
 	}
+	clientOpts := []option.RequestOption{option.WithAPIKey(opts.APIKey)}
+	if opts.BaseURL != "" {
+		clientOpts = append(clientOpts, option.WithBaseURL(opts.BaseURL))
+	}
 	return &Claude{
-		client:    anthropic.NewClient(option.WithAPIKey(opts.APIKey)),
+		client:    anthropic.NewClient(clientOpts...),
 		model:     anthropic.Model(model),
 		timeout:   timeout,
 		effort:    effort,

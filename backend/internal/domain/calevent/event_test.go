@@ -45,3 +45,30 @@ func TestUpdate(t *testing.T) {
 		t.Fatalf("evento não atualizado: %+v", event)
 	}
 }
+
+func TestUpdateRejectsInvalidEnd(t *testing.T) {
+	start := time.Date(2026, 8, 1, 9, 0, 0, 0, time.UTC)
+	event, _ := calevent.New("evt_1", "sch_1", "usr_1", "Aula", calevent.KindClass, start, start.Add(time.Hour), "", "", "", start)
+	badEnd := start
+	if err := event.Update(calevent.Patch{EndsAt: &badEnd}, start.Add(time.Hour)); lessonplan.CodeOf(err) != lessonplan.CodeValidation {
+		t.Fatalf("Update() = %v", err)
+	}
+}
+
+func TestUpdateAllOptionalFields(t *testing.T) {
+	start := time.Date(2026, 8, 1, 9, 0, 0, 0, time.UTC)
+	event, _ := calevent.New("evt_1", "sch_1", "usr_1", "Aula", calevent.KindClass, start, start.Add(time.Hour), "", "", "", start)
+	newStart := start.Add(30 * time.Minute)
+	newEnd := start.Add(2 * time.Hour)
+	classID := "cls_1"
+	refType := "plan"
+	refID := "p_1"
+	if err := event.Update(calevent.Patch{
+		StartsAt: &newStart, EndsAt: &newEnd, ClassID: &classID, RefType: &refType, RefID: &refID,
+	}, start.Add(time.Hour)); err != nil {
+		t.Fatal(err)
+	}
+	if event.ClassID != classID || event.RefID != refID {
+		t.Fatalf("Update() = %+v", event)
+	}
+}

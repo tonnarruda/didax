@@ -1,0 +1,294 @@
+package ai
+
+import (
+	"encoding/json"
+	"strings"
+	"testing"
+
+	"github.com/tonnarruda/didax/backend/internal/domain/lessonplan"
+	"github.com/tonnarruda/didax/backend/internal/domain/question"
+	"github.com/tonnarruda/didax/backend/internal/ports"
+)
+
+func TestGenerateUserPromptMinimal(t *testing.T) {
+	t.Parallel()
+
+	got := generateUserPrompt(lessonplan.WizardInput{
+		Subject: "Matemática", Grade: "5º ano", Theme: "Frações",
+		DurationMinutes: 50, Methodology: lessonplan.MethodologyLecture,
+		Language: lessonplan.LanguagePTBR,
+	})
+	for _, want := range []string{
+		"Disciplina: Matemática",
+		"Ano/série: 5º ano",
+		"Assunto: Frações",
+		"Carga horária: 50 minutos",
+		"Metodologia pedida: aula expositiva",
+		"Idioma do material: Português do Brasil",
+		"Busca na web: desabilitada",
+	} {
+		if !strings.Contains(got, want) {
+			t.Fatalf("prompt não contém %q:\n%s", want, got)
+		}
+	}
+}
+
+func TestGenerateUserPromptFull(t *testing.T) {
+	t.Parallel()
+
+	got := generateUserPrompt(lessonplan.WizardInput{
+		Subject: "Ciências", Grade: "6º ano", Theme: "Ecossistemas",
+		KnowledgeObjects:   "Cadeias alimentares",
+		LearningObjectives: "Identificar produtores e consumidores",
+		DurationMinutes:    45,
+		Methodology:        lessonplan.MethodologyProjectBased,
+		Language:           lessonplan.LanguageES,
+		Skills: []lessonplan.BNCCRef{
+			{Code: "EF06CI01", Description: "Classificar seres vivos"},
+			{Code: "EF06CI02"},
+		},
+		Attachments: []lessonplan.Attachment{{Name: "diagrama.png"}},
+		WebSearch:   true,
+	})
+	for _, want := range []string{
+		"Objetos de conhecimento: Cadeias alimentares",
+		"Objetivos de aprendizagem: Identificar produtores e consumidores",
+		"Metodologia pedida: aprendizagem baseada em projetos",
+		"Idioma do material: Español",
+		"EF06CI01: Classificar seres vivos",
+		"  - EF06CI02",
+		"Anexos de apoio: diagrama.png",
+		"Busca na web: habilitada",
+	} {
+		if !strings.Contains(got, want) {
+			t.Fatalf("prompt não contém %q:\n%s", want, got)
+		}
+	}
+}
+
+func TestTransformUserPromptSections(t *testing.T) {
+	t.Parallel()
+
+	base := lessonplan.TransformInput{
+		Action:      lessonplan.ActionRewrite,
+		Instruction: "Foque em exemplos locais.",
+		Info: lessonplan.Info{
+			Title: "Plano de Frações", Subject: "Matemática", Grade: "5º ano", DurationMinutes: 50,
+		},
+		Content: sampleContent(),
+	}
+
+	t.Run("section specific", func(t *testing.T) {
+		t.Parallel()
+		in := base
+		in.Section = lessonplan.SectionObjectives
+		got := transformUserPrompt(in)
+		for _, want := range []string{
+			"Alteração pedida:",
+			"Alvo da alteração: os objetivos de aprendizagem.",
+			"Nenhuma outra parte do plano deve mudar.",
+			"Orientação adicional do professor: Foque em exemplos locais.",
+			"--- Plano atual ---",
+			"Título: Plano de Frações",
+			"Disciplina: Matemática",
+			"Objetivos:",
+			"Competências BNCC:",
+			"Habilidades BNCC:",
+			"Conteúdo programático:",
+			"Desenvolvimento da aula:",
+			"Recursos:",
+			"Critérios de avaliação:",
+			"Atividades:",
+			"Tarefa de casa:",
+			"Observações:",
+		} {
+			if !strings.Contains(got, want) {
+				t.Fatalf("prompt não contém %q:\n%s", want, got)
+			}
+		}
+	})
+
+	t.Run("section all", func(t *testing.T) {
+		t.Parallel()
+		in := base
+		in.Section = lessonplan.SectionAll
+		got := transformUserPrompt(in)
+		if strings.Contains(got, "Nenhuma outra parte do plano deve mudar.") {
+			t.Fatal("SectionAll não deve restringir alterações")
+		}
+		if !strings.Contains(got, "Alvo da alteração: o plano inteiro.") {
+			t.Fatalf("prompt inesperado:\n%s", got)
+		}
+	})
+}
+
+func TestTransformUserPromptOmitsEmptyFields(t *testing.T) {
+	t.Parallel()
+
+	got := transformUserPrompt(lessonplan.TransformInput{
+		Action:  lessonplan.ActionSimplify,
+		Section: lessonplan.SectionSyllabus,
+		Info:    lessonplan.Info{Title: "Só título"},
+		Content: lessonplan.Content{
+			Syllabus: "Único campo preenchido",
+		},
+	})
+	for _, absent := range []string{
+		"Disciplina:",
+		"Ano/série:",
+		"Carga horária:",
+		"Objetivos:",
+		"Competências BNCC:",
+		"Recursos:",
+		"Tarefa de casa:",
+		"Observações:",
+	} {
+		if strings.Contains(got, absent) {
+			t.Fatalf("prompt não deveria conter %q:\n%s", absent, got)
+		}
+	}
+	if !strings.Contains(got, "Conteúdo programático: Único campo preenchido") {
+		t.Fatalf("syllabus ausente:\n%s", got)
+	}
+}
+
+func TestWriteHelpersViaTransform(t *testing.T) {
+	t.Parallel()
+
+	// writeList/writeRefs/writeText ignoram entradas vazias; o prompt só traz syllabus.
+	got := transformUserPrompt(lessonplan.TransformInput{
+		Action:  lessonplan.ActionHarden,
+		Section: lessonplan.SectionMethodology,
+		Info:    lessonplan.Info{Title: "T"},
+		Content: lessonplan.Content{
+			Methodology: "   ",
+			Syllabus:    "Tema central",
+		},
+	})
+	if strings.Contains(got, "Metodologia:") {
+		t.Fatalf("writeText deveria ignorar texto em branco:\n%s", got)
+	}
+}
+
+func TestTrimAll(t *testing.T) {
+	t.Parallel()
+
+	if got := trimAll([]string{" a ", "", "b"}); len(got) != 2 || got[0] != "a" || got[1] != "b" {
+		t.Fatalf("trimAll = %+v", got)
+	}
+	if trimAll([]string{" ", ""}) != nil {
+		t.Fatal("trimAll deveria retornar nil para lista vazia")
+	}
+}
+
+func TestToolPayloadToContent(t *testing.T) {
+	t.Parallel()
+
+	c := (toolPayload{
+		Title: "Plano", Summary: "Resumo",
+		Objectives:   []string{" Objetivo "},
+		Competencies: []toolRef{{Code: " EF01 ", Description: " Comp "}, {Code: " ", Description: "x"}},
+		Skills:       []toolRef{{Code: "EF02", Description: "Skill"}},
+		Syllabus:     " Conteúdo ",
+		Methodology:  " Metodologia ",
+		Stages:       []toolStage{{Name: " Etapa ", DurationMinutes: 10, Description: " Desc "}, {Name: " ", DurationMinutes: 0, Description: ""}},
+		Resources:    []string{" Recurso ", ""},
+		Assessment:   []string{" Critério "},
+		Activities:   []toolActivity{{Title: " Ativ ", Description: " Desc ", DurationMinutes: 5}},
+		Homework:     " Tarefa ",
+		Notes:        " Nota ",
+	}).toContent()
+
+	if len(c.Objectives) != 1 || c.Objectives[0] != "Objetivo" {
+		t.Fatalf("objectives = %+v", c.Objectives)
+	}
+	if len(c.Competencies) != 1 || c.Competencies[0].Code != "EF01" {
+		t.Fatalf("competencies = %+v", c.Competencies)
+	}
+	if len(c.Stages) != 1 || c.Stages[0].Name != "Etapa" {
+		t.Fatalf("stages = %+v", c.Stages)
+	}
+	if c.Homework != "Tarefa" || c.Notes != "Nota" {
+		t.Fatalf("homework/notes = %q / %q", c.Homework, c.Notes)
+	}
+}
+
+func TestInputSchemasNonEmpty(t *testing.T) {
+	t.Parallel()
+
+	schemas := []struct {
+		name string
+		fn   func() any
+	}{
+		{"plan", func() any { return planInputSchema() }},
+		{"questions", func() any { return questionsInputSchema() }},
+		{"material", func() any { return materialInputSchema() }},
+		{"feedback", func() any { return feedbackInputSchema() }},
+	}
+	for _, s := range schemas {
+		t.Run(s.name, func(t *testing.T) {
+			t.Parallel()
+			if s.fn() == nil {
+				t.Fatal("schema nil")
+			}
+		})
+	}
+}
+
+func TestParseQuestionsPayload(t *testing.T) {
+	t.Parallel()
+
+	in := ports.QuestionGeneration{
+		Theme: "Frações", Subject: "Matemática", Grade: "5º ano",
+		Count: 1, Difficulty: question.DifficultyEasy,
+	}
+	payload, err := json.Marshal(map[string]any{
+		"items": []map[string]any{{
+			"prompt": "Quanto é 1/2 + 1/2?", "type": "mcq",
+			"choices": []string{"1", "1/2", "2"}, "answer": "1",
+			"difficulty": "easy", "subject": "Matemática", "grade": "5º ano",
+			"skill_codes": []string{"EF05MA03"}, "tags": []string{"frações"},
+		}},
+	})
+	if err != nil {
+		t.Fatalf("marshal: %v", err)
+	}
+	got, err := parseQuestionsPayload(payload, in)
+	if err != nil {
+		t.Fatalf("parseQuestionsPayload: %v", err)
+	}
+	if len(got) != 1 || got[0].Answer != "1" || got[0].Type != question.TypeMCQ {
+		t.Fatalf("items = %+v", got)
+	}
+
+	if _, err := parseQuestionsPayload(json.RawMessage(`{`), in); err == nil {
+		t.Fatal("json inválido deveria falhar")
+	}
+}
+
+func TestValidateGeneratedQuestions(t *testing.T) {
+	t.Parallel()
+
+	valid := []question.Input{{
+		Prompt: "Explique.", Type: question.TypeOpen, Answer: "texto",
+		Difficulty: question.DifficultyMedium, Subject: "Mat", Grade: "5º",
+	}}
+	if err := validateGeneratedQuestions(valid, 1); err != nil {
+		t.Fatalf("valid: %v", err)
+	}
+	if err := validateGeneratedQuestions(valid, 2); err == nil {
+		t.Fatal("count divergente deveria falhar")
+	}
+	if err := validateGeneratedQuestions([]question.Input{{
+		Prompt: "", Type: question.TypeOpen, Difficulty: question.DifficultyEasy,
+	}}, 1); err == nil {
+		t.Fatal("item inválido deveria falhar")
+	}
+}
+
+func TestItoa(t *testing.T) {
+	t.Parallel()
+	if itoa(7) != "7" {
+		t.Fatalf("itoa(7) = %q", itoa(7))
+	}
+}

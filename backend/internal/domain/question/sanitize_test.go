@@ -92,3 +92,25 @@ func TestSanitizeAI(t *testing.T) {
 		})
 	}
 }
+
+func TestSanitizeAIMoreVariants(t *testing.T) {
+	defaults := question.Input{Subject: "Mat", Grade: "5º ano", Difficulty: question.DifficultyEasy}
+	got := question.SanitizeAI(question.Input{
+		Prompt: "X?", Type: question.TypeTrueFalse, Answer: "Falso",
+	}, defaults)
+	if got.Answer != "false" {
+		t.Fatalf("Answer = %q", got.Answer)
+	}
+	got = question.SanitizeAI(question.Input{
+		Prompt: "Y?", Type: question.TypeMCQ, Choices: []string{"A) Um", "B) Dois"}, Answer: "B.",
+	}, defaults)
+	if got.Answer != "B) Dois" {
+		t.Fatalf("matchByLetter prefix = %q", got.Answer)
+	}
+	got = question.SanitizeAI(question.Input{
+		Prompt: "Z?", Type: question.TypeMCQ, Choices: []string{"10", "20"}, Answer: "desconhecido",
+	}, question.Input{})
+	if got.Answer != "desconhecido" {
+		t.Fatalf("answer desconhecido = %q", got.Answer)
+	}
+}

@@ -38,7 +38,11 @@ test-integration: mongo-up ## Roda todos os testes, inclusive os de integração
 	MONGO_URI=$(MONGO_TEST_URI) $(GO) test -count=1 $(PKG)
 
 .PHONY: cover
-cover: ## Gera e exibe o relatório de cobertura
+cover: ## Gera e exibe o relatório de cobertura (com MONGO_URI para incluir o adapter mongo)
+	@if [ -z "$$MONGO_URI" ]; then \
+		echo "aviso: sem MONGO_URI o pacote mongo fica em 0% e o total cai abaixo de 90%"; \
+		echo "       ex.: make mongo-up && MONGO_URI=$(MONGO_TEST_URI) make cover"; \
+	fi
 	$(GO) test -coverprofile=coverage.out $(PKG)
 	$(GO) tool cover -func=coverage.out | tail -1
 	$(GO) tool cover -html=coverage.out

@@ -38,3 +38,91 @@ func TestCreateListUpdateDelete(t *testing.T) {
 		t.Fatalf("Get() após Delete = %v", err)
 	}
 }
+
+func TestListRejectsInvalidInterval(t *testing.T) {
+	svc := calendar.New(memrepo.New(), &sys.FixedClock{T: time.Now()}, &sys.SeqIDGen{})
+	actor := lessonplan.Actor{UserID: "usr_1", TenantID: "sch_1", Role: lessonplan.RoleProfessor}
+	now := time.Now()
+	if _, err := svc.List(context.Background(), actor, time.Time{}, now); lessonplan.CodeOf(err) != lessonplan.CodeValidation {
+		t.Fatalf("intervalo zero = %v", err)
+	}
+	if _, err := svc.List(context.Background(), actor, now, now); lessonplan.CodeOf(err) != lessonplan.CodeValidation {
+		t.Fatalf("to <= from = %v", err)
+	}
+}
+
+func TestCoordinatorCannotCreateEvent(t *testing.T) {
+	svc := calendar.New(memrepo.New(), &sys.FixedClock{T: time.Now()}, &sys.SeqIDGen{})
+	coord := lessonplan.Actor{UserID: "usr_coord", TenantID: "sch_1", Role: lessonplan.RoleCoordinator}
+	now := time.Now()
+	_, err := svc.Create(context.Background(), coord, calendar.CreateInput{
+		Title: "X", Kind: calevent.KindClass, StartsAt: now, EndsAt: now.Add(time.Hour),
+	})
+	if lessonplan.CodeOf(err) != lessonplan.CodeForbidden {
+		t.Fatalf("Create(coord) = %v", err)
+	}
+}
+
+func TestGetNotFoundForOtherOwner(t *testing.T) {
+	now := time.Date(2026, 7, 30, 12, 0, 0, 0, time.UTC)
+	svc := calendar.New(memrepo.New(), &sys.FixedClock{T: now}, &sys.SeqIDGen{})
+	ana := lessonplan.Actor{UserID: "usr_ana", TenantID: "sch_1", Role: lessonplan.RoleProfessor}
+	bruno := lessonplan.Actor{UserID: "usr_bruno", TenantID: "sch_1", Role: lessonplan.RoleProfessor}
+	event, err := svc.Create(context.Background(), ana, calendar.CreateInput{
+		Title: "Aula", Kind: calevent.KindClass, StartsAt: now, EndsAt: now.Add(time.Hour),
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := svc.Get(context.Background(), bruno, event.ID); lessonplan.CodeOf(err) != lessonplan.CodeNotFound {
+		t.Fatalf("Get() = %v", err)
+	}
+}
+
+func TestCoordinatorCannotUpdateOrDelete(t *testing.T) {
+	now := time.Date(2026, 7, 30, 12, 0, 0, 0, time.UTC)
+	svc := calendar.New(memrepo.New(), &sys.FixedClock{T: now}, &sys.SeqIDGen{})
+	ctx := context.Background()
+	ana := lessonplan.Actor{UserID: "usr_ana", TenantID: "sch_1", Role: lessonplan.RoleProfessor}
+	coord := lessonplan.Actor{UserID: "usr_coord", TenantID: "sch_1", Role: lessonplan.RoleCoordinator}
+	event, err := svc.Create(ctx, ana, calendar.CreateInput{
+		Title: "Aula", Kind: calevent.KindClass, StartsAt: now, EndsAt: now.Add(time.Hour),
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	title := "X"
+	if _, err := svc.Update(ctx, coord, event.ID, calevent.Patch{Title: &title}); lessonplan.CodeOf(err) != lessonplan.CodeForbidden {
+		t.Fatalf("Update(coord) = %v", err)
+	}
+	if err := svc.Delete(ctx, coord, event.ID); lessonplan.CodeOf(err) != lessonplan.CodeForbidden {
+		t.Fatalf("Delete(coord) = %v", err)
+	}
+}
+
+func TestUpdateRejectsInvalidPatch(t *testing.T) {
+	now := time.Date(2026, 7, 30, 12, 0, 0, 0, time.UTC)
+	svc := calendar.New(memrepo.New(), &sys.FixedClock{T: now}, &sys.SeqIDGen{})
+	actor := lessonplan.Actor{UserID: "usr_1", TenantID: "sch_1", Role: lessonplan.RoleProfessor}
+	event, err := svc.Create(context.Background(), actor, calendar.CreateInput{
+		Title: "Aula", Kind: calevent.KindClass, StartsAt: now, EndsAt: now.Add(time.Hour),
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	empty := ""
+	if _, err := svc.Update(context.Background(), actor, event.ID, calevent.Patch{Title: &empty}); lessonplan.CodeOf(err) != lessonplan.CodeValidation {
+		t.Fatalf("Update() = %v", err)
+	}
+}
+
+func TestCreateRejectsInvalidEvent(t *testing.T) {
+	svc := calendar.New(memrepo.New(), &sys.FixedClock{T: time.Now()}, &sys.SeqIDGen{})
+	actor := lessonplan.Actor{UserID: "usr_1", TenantID: "sch_1", Role: lessonplan.RoleProfessor}
+	now := time.Now()
+	if _, err := svc.Create(context.Background(), actor, calendar.CreateInput{
+		Title: "  ", Kind: calevent.KindClass, StartsAt: now, EndsAt: now.Add(time.Hour),
+	}); lessonplan.CodeOf(err) != lessonplan.CodeValidation {
+		t.Fatalf("Create() = %v", err)
+	}
+}

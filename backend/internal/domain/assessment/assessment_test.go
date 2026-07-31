@@ -50,3 +50,53 @@ func TestNewFromHandoffEPublicacao(t *testing.T) {
 		t.Fatalf("segunda publicação = %v", err)
 	}
 }
+
+func TestUpdateAssessment(t *testing.T) {
+	now := time.Date(2026, 7, 30, 12, 0, 0, 0, time.UTC)
+	item := assessment.AssessmentItem{Prompt: "Q1", Type: "open", Points: 1}
+	got, err := assessment.New("a_1", "sch_a", "usr_ana", assessment.Input{
+		Title: "Prova", Subject: "Mat", Grade: "5º ano", Items: []assessment.AssessmentItem{item},
+	}, assessment.OriginManual, now)
+	if err != nil {
+		t.Fatal(err)
+	}
+	title := "Prova 2"
+	subject := "Ciências"
+	grade := "6º ano"
+	classIDs := []string{"cls_1"}
+	rubric := "Critérios"
+	items := []assessment.AssessmentItem{{Prompt: "Q2", Type: "open", Points: 2}}
+	status := assessment.StatusPublished
+	if err := got.Update(assessment.Patch{
+		Title: &title, Subject: &subject, Grade: &grade, ClassIDs: &classIDs,
+		Rubric: &rubric, Items: &items, Status: &status,
+	}, now.Add(time.Hour)); err != nil {
+		t.Fatal(err)
+	}
+	if got.Title != title || got.Status != status || len(got.Items) != 1 {
+		t.Fatalf("Update() = %+v", got)
+	}
+}
+
+func TestUpdateRejectsInvalidStatus(t *testing.T) {
+	now := time.Now().UTC()
+	got, _ := assessment.New("a_1", "sch_a", "usr_ana", assessment.Input{
+		Title: "X", Items: []assessment.AssessmentItem{{Prompt: "Q", Type: "open", Points: 1}},
+	}, assessment.OriginManual, now)
+	bad := assessment.Status("invalid")
+	if err := got.Update(assessment.Patch{Status: &bad}, now); lessonplan.CodeOf(err) != lessonplan.CodeValidation {
+		t.Fatalf("Update() = %v", err)
+	}
+}
+
+func TestStatusValid(t *testing.T) {
+	valid := []assessment.Status{assessment.StatusDraft, assessment.StatusPublished, assessment.StatusArchived, assessment.StatusTrashed}
+	for _, s := range valid {
+		if !s.Valid() {
+			t.Fatalf("status %q deveria ser válido", s)
+		}
+	}
+	if assessment.Status("x").Valid() {
+		t.Fatal("status inválido deveria falhar")
+	}
+}

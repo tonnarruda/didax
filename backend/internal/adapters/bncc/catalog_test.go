@@ -153,6 +153,37 @@ func TestLoadMissingFile(t *testing.T) {
 	}
 }
 
+func TestItemsAndLen(t *testing.T) {
+	path := writeFixture(t, `[
+		{"code":"EF04MA01","stage":"EF","description":"Números","years":"04","component":"MA","component_name":"Matemática"}
+	]`)
+	cat, err := bncc.Load(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if cat.Len() != 1 {
+		t.Fatalf("Len() = %d", cat.Len())
+	}
+	items := cat.Items()
+	if len(items) != 1 || items[0].Code != "EF04MA01" {
+		t.Fatalf("Items() = %+v", items)
+	}
+	var nilCat *bncc.Catalog
+	if nilCat.Len() != 0 || nilCat.Items() != nil || nilCat.Search(bncc.Query{Q: "x"}) != nil {
+		t.Fatal("nil catalog deveria ser seguro")
+	}
+}
+
+func TestSearchEmptyQueryAndFilters(t *testing.T) {
+	path := writeFixture(t, `[
+		{"code":"EF04MA01","stage":"EF","description":"Números","years":"04","component":"MA","component_name":"Matemática"}
+	]`)
+	cat, _ := bncc.Load(path)
+	if cat.Search(bncc.Query{}) != nil {
+		t.Fatal("consulta vazia deveria retornar nil")
+	}
+}
+
 func writeFixture(t *testing.T, body string) string {
 	t.Helper()
 	path := filepath.Join(t.TempDir(), "bncc.json")

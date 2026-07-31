@@ -1045,3 +1045,359 @@ func TestAIChatPostRoute(t *testing.T) {
 		t.Fatalf("mensagens = %#v", body["messages"])
 	}
 }
+
+func assessmentPayload() map[string]any {
+	return map[string]any{
+		"title": "Prova de História", "subject": "História", "grade": "9º ano",
+		"items": []map[string]any{
+			{"prompt": "Explique a Revolução Francesa.", "type": "open", "answer": "texto", "points": 1, "difficulty": "medium"},
+		},
+	}
+}
+
+func questionPayload() map[string]any {
+	return map[string]any{
+		"prompt": "Quanto é 2 + 2?", "type": "mcq", "choices": []string{"3", "4"},
+		"answer": "4", "difficulty": "easy", "subject": "Matemática", "grade": "5º ano",
+	}
+}
+
+func materialPayload() map[string]any {
+	return map[string]any{
+		"title": "Slides Frações", "type": "slides", "subject": "Matemática", "grade": "9º ano",
+		"outline": []string{"Introdução"}, "body": "Conteúdo do material",
+	}
+}
+
+func coordHeaders() map[string]string {
+	return map[string]string{
+		httpapi.HeaderUser:   "usr_coord",
+		httpapi.HeaderName:   "Coord. Célia",
+		httpapi.HeaderRole:   "coordenador",
+		httpapi.HeaderTenant: "sch_a",
+	}
+}
+
+func TestAssessmentRoutes(t *testing.T) {
+	a := newAPI(t)
+	rec := a.do(http.MethodPost, "/v1/assessments", assessmentPayload())
+	if rec.Code != http.StatusCreated {
+		t.Fatalf("POST assessment = %d, corpo: %s", rec.Code, rec.Body)
+	}
+	body := decode(t, rec)
+	id := body["id"].(string)
+
+	rec = a.do(http.MethodGet, "/v1/assessments", nil)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("GET assessments = %d, corpo: %s", rec.Code, rec.Body)
+	}
+	items := decode(t, rec)["items"].([]any)
+	if len(items) != 1 {
+		t.Fatalf("items = %d, quer 1", len(items))
+	}
+
+	rec = a.do(http.MethodGet, "/v1/assessments/"+id, nil)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("GET assessment = %d, corpo: %s", rec.Code, rec.Body)
+	}
+
+	rec = a.do(http.MethodPatch, "/v1/assessments/"+id, map[string]any{"title": "Prova revisada"})
+	if rec.Code != http.StatusOK || decode(t, rec)["title"] != "Prova revisada" {
+		t.Fatalf("PATCH assessment = %d, corpo: %s", rec.Code, rec.Body)
+	}
+
+	rec = a.do(http.MethodPost, "/v1/assessments/"+id+"/publish", nil)
+	if rec.Code != http.StatusOK || decode(t, rec)["status"] != "published" {
+		t.Fatalf("POST publish = %d, corpo: %s", rec.Code, rec.Body)
+	}
+
+	rec = a.do(http.MethodPost, "/v1/assessments/generate", map[string]any{
+		"theme": "Frações", "subject": "Matemática", "grade": "9º ano", "count": 2,
+	})
+	if rec.Code != http.StatusCreated {
+		t.Fatalf("POST generate = %d, corpo: %s", rec.Code, rec.Body)
+	}
+
+	plan := a.createPlan()
+	rec = a.do(http.MethodPost, "/v1/assessments/from-handoff", map[string]any{
+		"source_plan_id": plan["id"], "title": "Prova do plano", "subject": "História", "grade": "9º ano",
+		"objectives": []string{"Identificar causas"}, "skills": []string{"EF09HI03"},
+	})
+	if rec.Code != http.StatusCreated {
+		t.Fatalf("POST from-handoff = %d, corpo: %s", rec.Code, rec.Body)
+	}
+
+	rec = a.do(http.MethodDelete, "/v1/assessments/"+id, nil)
+	if rec.Code != http.StatusNoContent {
+		t.Fatalf("DELETE assessment = %d, corpo: %s", rec.Code, rec.Body)
+	}
+
+	rec = a.do(http.MethodGet, "/v1/assessments/00000000-0000-4000-8000-000000009999", nil)
+	if rec.Code != http.StatusNotFound {
+		t.Fatalf("GET inexistente = %d, quer 404", rec.Code)
+	}
+
+	rec = a.doAs(http.MethodPost, "/v1/assessments", assessmentPayload(), coordHeaders())
+	if rec.Code != http.StatusForbidden {
+		t.Fatalf("POST coordenador = %d, quer 403", rec.Code)
+	}
+}
+
+func TestMaterialRoutes(t *testing.T) {
+	a := newAPI(t)
+	rec := a.do(http.MethodPost, "/v1/materials", materialPayload())
+	if rec.Code != http.StatusCreated {
+		t.Fatalf("POST material = %d, corpo: %s", rec.Code, rec.Body)
+	}
+	body := decode(t, rec)
+	id := body["id"].(string)
+
+	rec = a.do(http.MethodGet, "/v1/materials", nil)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("GET materials = %d, corpo: %s", rec.Code, rec.Body)
+	}
+
+	rec = a.do(http.MethodGet, "/v1/materials/"+id, nil)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("GET material = %d, corpo: %s", rec.Code, rec.Body)
+	}
+
+	rec = a.do(http.MethodPatch, "/v1/materials/"+id, map[string]any{"title": "Slides revisados"})
+	if rec.Code != http.StatusOK || decode(t, rec)["title"] != "Slides revisados" {
+		t.Fatalf("PATCH material = %d, corpo: %s", rec.Code, rec.Body)
+	}
+
+	rec = a.do(http.MethodPost, "/v1/materials/"+id+"/publish", nil)
+	if rec.Code != http.StatusOK || decode(t, rec)["status"] != "published" {
+		t.Fatalf("POST publish = %d, corpo: %s", rec.Code, rec.Body)
+	}
+
+	rec = a.do(http.MethodPost, "/v1/materials/generate", map[string]any{
+		"title": "Folha de exercícios", "type": "worksheet", "subject": "Matemática", "grade": "9º ano",
+	})
+	if rec.Code != http.StatusCreated {
+		t.Fatalf("POST generate = %d, corpo: %s", rec.Code, rec.Body)
+	}
+
+	plan := a.createPlan()
+	rec = a.do(http.MethodPost, "/v1/materials/from-handoff", map[string]any{
+		"source_plan_id": plan["id"], "title": "Slides do plano", "type": "slides",
+		"subject": "História", "grade": "9º ano", "body": "Conteúdo",
+	})
+	if rec.Code != http.StatusCreated {
+		t.Fatalf("POST from-handoff = %d, corpo: %s", rec.Code, rec.Body)
+	}
+
+	rec = a.do(http.MethodGet, "/v1/materials/"+id+"/export", nil)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("GET export = %d, corpo: %s", rec.Code, rec.Body)
+	}
+	if !strings.Contains(rec.Header().Get("Content-Disposition"), "attachment") {
+		t.Errorf("export sem Content-Disposition attachment")
+	}
+
+	rec = a.do(http.MethodDelete, "/v1/materials/"+id, nil)
+	if rec.Code != http.StatusNoContent {
+		t.Fatalf("DELETE material = %d, corpo: %s", rec.Code, rec.Body)
+	}
+
+	rec = a.do(http.MethodGet, "/v1/materials/00000000-0000-4000-8000-000000009999", nil)
+	if rec.Code != http.StatusNotFound {
+		t.Fatalf("GET inexistente = %d, quer 404", rec.Code)
+	}
+
+	rec = a.doAs(http.MethodPost, "/v1/materials", materialPayload(), coordHeaders())
+	if rec.Code != http.StatusForbidden {
+		t.Fatalf("POST coordenador = %d, quer 403", rec.Code)
+	}
+}
+
+func TestQuestionRoutes(t *testing.T) {
+	a := newAPI(t)
+	rec := a.do(http.MethodPost, "/v1/questions", questionPayload())
+	if rec.Code != http.StatusCreated {
+		t.Fatalf("POST question = %d, corpo: %s", rec.Code, rec.Body)
+	}
+	body := decode(t, rec)
+	id := body["id"].(string)
+
+	rec = a.do(http.MethodGet, "/v1/questions", nil)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("GET questions = %d, corpo: %s", rec.Code, rec.Body)
+	}
+
+	rec = a.do(http.MethodGet, "/v1/questions/"+id, nil)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("GET question = %d, corpo: %s", rec.Code, rec.Body)
+	}
+
+	rec = a.do(http.MethodPatch, "/v1/questions/"+id, map[string]any{"prompt": "Quanto é 3 + 3?"})
+	if rec.Code != http.StatusOK || decode(t, rec)["prompt"] != "Quanto é 3 + 3?" {
+		t.Fatalf("PATCH question = %d, corpo: %s", rec.Code, rec.Body)
+	}
+
+	rec = a.do(http.MethodPost, "/v1/questions/generate", map[string]any{
+		"theme": "Frações", "subject": "Matemática", "grade": "9º ano", "count": 2,
+	})
+	if rec.Code != http.StatusCreated {
+		t.Fatalf("POST generate = %d, corpo: %s", rec.Code, rec.Body)
+	}
+	genItems := decode(t, rec)["items"].([]any)
+	if len(genItems) != 2 {
+		t.Fatalf("generate items = %d, quer 2", len(genItems))
+	}
+
+	rec = a.do(http.MethodDelete, "/v1/questions/"+id, nil)
+	if rec.Code != http.StatusNoContent {
+		t.Fatalf("DELETE question = %d, corpo: %s", rec.Code, rec.Body)
+	}
+
+	rec = a.do(http.MethodGet, "/v1/questions/00000000-0000-4000-8000-000000009999", nil)
+	if rec.Code != http.StatusNotFound {
+		t.Fatalf("GET inexistente = %d, quer 404", rec.Code)
+	}
+
+	rec = a.doAs(http.MethodPost, "/v1/questions", questionPayload(), coordHeaders())
+	if rec.Code != http.StatusForbidden {
+		t.Fatalf("POST coordenador = %d, quer 403", rec.Code)
+	}
+}
+
+func TestCorrectionRoutes(t *testing.T) {
+	a := newAPI(t)
+	asmRec := a.do(http.MethodPost, "/v1/assessments", assessmentPayload())
+	if asmRec.Code != http.StatusCreated {
+		t.Fatalf("POST assessment = %d, corpo: %s", asmRec.Code, asmRec.Body)
+	}
+	assessmentID := decode(t, asmRec)["id"].(string)
+
+	classRec := a.do(http.MethodPost, "/v1/classes", map[string]any{"name": "9º A"})
+	if classRec.Code != http.StatusCreated {
+		t.Fatalf("POST class = %d, corpo: %s", classRec.Code, classRec.Body)
+	}
+	classID := decode(t, classRec)["id"].(string)
+
+	studentRec := a.do(http.MethodPost, "/v1/classes/"+classID+"/students", map[string]any{"name": "Maria"})
+	if studentRec.Code != http.StatusCreated {
+		t.Fatalf("POST student = %d, corpo: %s", studentRec.Code, studentRec.Body)
+	}
+	studentID := decode(t, studentRec)["students"].([]any)[0].(map[string]any)["id"].(string)
+
+	rec := a.do(http.MethodPost, "/v1/corrections", map[string]any{
+		"assessment_id": assessmentID, "class_id": classID, "student_id": studentID, "student_name": "Maria",
+		"answers": []map[string]any{{"item_index": 0, "text": "Resposta da aluna"}},
+	})
+	if rec.Code != http.StatusCreated {
+		t.Fatalf("POST correction = %d, corpo: %s", rec.Code, rec.Body)
+	}
+	id := decode(t, rec)["id"].(string)
+
+	rec = a.do(http.MethodGet, "/v1/corrections?assessment_id="+assessmentID, nil)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("GET corrections = %d, corpo: %s", rec.Code, rec.Body)
+	}
+
+	rec = a.do(http.MethodGet, "/v1/corrections/"+id, nil)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("GET correction = %d, corpo: %s", rec.Code, rec.Body)
+	}
+
+	rec = a.do(http.MethodPost, "/v1/corrections/"+id+"/grade", map[string]any{"score": 8.5, "feedback": "Bom trabalho"})
+	if rec.Code != http.StatusOK || decode(t, rec)["status"] != "graded" {
+		t.Fatalf("POST grade = %d, corpo: %s", rec.Code, rec.Body)
+	}
+
+	rec = a.do(http.MethodPost, "/v1/corrections/"+id+"/ai/feedback", nil)
+	if rec.Code != http.StatusOK || decode(t, rec)["feedback"] == "" {
+		t.Fatalf("POST ai/feedback = %d, corpo: %s", rec.Code, rec.Body)
+	}
+
+	rec = a.do(http.MethodGet, "/v1/corrections/00000000-0000-4000-8000-000000009999", nil)
+	if rec.Code != http.StatusNotFound {
+		t.Fatalf("GET inexistente = %d, quer 404", rec.Code)
+	}
+
+	rec = a.doAs(http.MethodPost, "/v1/corrections", map[string]any{
+		"assessment_id": assessmentID, "class_id": classID, "student_id": studentID, "student_name": "Maria",
+	}, coordHeaders())
+	if rec.Code != http.StatusForbidden {
+		t.Fatalf("POST coordenador = %d, quer 403", rec.Code)
+	}
+}
+
+func TestClassRoutesGap(t *testing.T) {
+	a := newAPI(t)
+	rec := a.do(http.MethodPost, "/v1/classes", map[string]any{"name": "9º A", "grade": "9º ano"})
+	if rec.Code != http.StatusCreated {
+		t.Fatalf("POST class = %d, corpo: %s", rec.Code, rec.Body)
+	}
+	body := decode(t, rec)
+	id := body["id"].(string)
+
+	rec = a.do(http.MethodGet, "/v1/classes", nil)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("GET classes = %d, corpo: %s", rec.Code, rec.Body)
+	}
+
+	rec = a.do(http.MethodGet, "/v1/classes/"+id, nil)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("GET class = %d, corpo: %s", rec.Code, rec.Body)
+	}
+
+	rec = a.do(http.MethodPatch, "/v1/classes/"+id, map[string]any{"name": "9º A revisada"})
+	if rec.Code != http.StatusOK || decode(t, rec)["name"] != "9º A revisada" {
+		t.Fatalf("PATCH class = %d, corpo: %s", rec.Code, rec.Body)
+	}
+
+	rec = a.do(http.MethodPost, "/v1/classes/"+id+"/students", map[string]any{"name": "João"})
+	if rec.Code != http.StatusCreated {
+		t.Fatalf("POST student = %d, corpo: %s", rec.Code, rec.Body)
+	}
+	studentID := decode(t, rec)["students"].([]any)[0].(map[string]any)["id"].(string)
+
+	rec = a.do(http.MethodDelete, "/v1/classes/"+id+"/students/"+studentID, nil)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("DELETE student = %d, corpo: %s", rec.Code, rec.Body)
+	}
+	students := decode(t, rec)["students"].([]any)
+	if len(students) != 0 {
+		t.Fatalf("students = %d, quer 0", len(students))
+	}
+
+	rec = a.do(http.MethodDelete, "/v1/classes/"+id, nil)
+	if rec.Code != http.StatusNoContent {
+		t.Fatalf("DELETE class = %d, corpo: %s", rec.Code, rec.Body)
+	}
+
+	rec = a.do(http.MethodGet, "/v1/classes/00000000-0000-4000-8000-000000009999", nil)
+	if rec.Code != http.StatusNotFound {
+		t.Fatalf("GET inexistente = %d, quer 404", rec.Code)
+	}
+}
+
+func TestCalendarGetAndUpdateRoutes(t *testing.T) {
+	a := newAPI(t)
+	rec := a.do(http.MethodPost, "/v1/calendar/events", map[string]any{
+		"title": "Aula", "kind": "aula",
+		"starts_at": "2026-05-20T15:00:00Z", "ends_at": "2026-05-20T16:00:00Z",
+	})
+	if rec.Code != http.StatusCreated {
+		t.Fatalf("POST evento = %d, corpo: %s", rec.Code, rec.Body)
+	}
+	id := decode(t, rec)["id"].(string)
+
+	rec = a.do(http.MethodGet, "/v1/calendar/events/"+id, nil)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("GET evento = %d, corpo: %s", rec.Code, rec.Body)
+	}
+
+	rec = a.do(http.MethodPatch, "/v1/calendar/events/"+id, map[string]any{"title": "Aula revisada"})
+	if rec.Code != http.StatusOK || decode(t, rec)["title"] != "Aula revisada" {
+		t.Fatalf("PATCH evento = %d, corpo: %s", rec.Code, rec.Body)
+	}
+
+	rec = a.do(http.MethodGet, "/v1/calendar/events/00000000-0000-4000-8000-000000009999", nil)
+	if rec.Code != http.StatusNotFound {
+		t.Fatalf("GET inexistente = %d, quer 404", rec.Code)
+	}
+}

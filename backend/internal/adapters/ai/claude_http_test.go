@@ -1,0 +1,425 @@
+package ai
+
+import (
+	"context"
+	"encoding/json"
+	"fmt"
+	"net/http"
+	"net/http/httptest"
+	"strings"
+	"sync/atomic"
+	"testing"
+	"time"
+
+	"github.com/tonnarruda/didax/backend/internal/domain/lessonplan"
+	"github.com/tonnarruda/didax/backend/internal/domain/material"
+	"github.com/tonnarruda/didax/backend/internal/domain/question"
+	"github.com/tonnarruda/didax/backend/internal/ports"
+)
+
+func testClaude(t *testing.T, baseURL string, timeout time.Duration) *Claude {
+	t.Helper()
+	if timeout <= 0 {
+		timeout = 5 * time.Second
+	}
+	return NewClaude(ClaudeOptions{
+		APIKey:  "test-key",
+		BaseURL: baseURL,
+		Timeout: timeout,
+	})
+}
+
+func writeSSE(w http.ResponseWriter, eventType, data string) {
+	fmt.Fprintf(w, "event: %s\ndata: %s\n\n", eventType, data)
+}
+
+func streamToolUse(w http.ResponseWriter, toolName, inputJSON, stopReason string) {
+	w.Header().Set("Content-Type", "text/event-stream; charset=utf-8")
+	w.WriteHeader(http.StatusOK)
+
+	writeSSE(w, "message_start", `{"type":"message_start","message":{"id":"msg_test","type":"message","role":"assistant","content":[],"model":"claude-sonnet-5","stop_reason":null,"usage":{"input_tokens":10,"output_tokens":0}}}`)
+	writeSSE(w, "content_block_start", fmt.Sprintf(
+		`{"type":"content_block_start","index":0,"content_block":{"type":"tool_use","id":"toolu_test","name":%q,"input":{}}}`,
+		toolName,
+	))
+	writeSSE(w, "content_block_delta", fmt.Sprintf(
+		`{"type":"content_block_delta","index":0,"delta":{"type":"input_json_delta","partial_json":%q}}`,
+		inputJSON,
+	))
+	writeSSE(w, "content_block_stop", `{"type":"content_block_stop","index":0}`)
+	writeSSE(w, "message_delta", fmt.Sprintf(
+		`{"type":"message_delta","delta":{"stop_reason":%q,"stop_sequence":null},"usage":{"output_tokens":50}}`,
+		stopReason,
+	))
+	writeSSE(w, "message_stop", `{"type":"message_stop"}`)
+}
+
+func streamTextOnly(w http.ResponseWriter, stopReason string) {
+	w.Header().Set("Content-Type", "text/event-stream; charset=utf-8")
+	w.WriteHeader(http.StatusOK)
+
+	writeSSE(w, "message_start", `{"type":"message_start","message":{"id":"msg_test","type":"message","role":"assistant","content":[],"model":"claude-sonnet-5","stop_reason":null,"usage":{"input_tokens":10,"output_tokens":0}}}`)
+	writeSSE(w, "content_block_start", `{"type":"content_block_start","index":0,"content_block":{"type":"text","text":""}}`)
+	writeSSE(w, "content_block_delta", `{"type":"content_block_delta","index":0,"delta":{"type":"text_delta","text":"sem ferramenta"}}`)
+	writeSSE(w, "content_block_stop", `{"type":"content_block_stop","index":0}`)
+	writeSSE(w, "message_delta", fmt.Sprintf(
+		`{"type":"message_delta","delta":{"stop_reason":%q,"stop_sequence":null},"usage":{"output_tokens":5}}`,
+		stopReason,
+	))
+	writeSSE(w, "message_stop", `{"type":"message_stop"}`)
+}
+
+func planToolInputJSON() string {
+	payload := toolPayload{
+		Title:        "Frações",
+		Summary:      "Plano sobre frações",
+		Objectives:   []string{"Objetivo 1"},
+		Competencies: []toolRef{{Code: "EF05MA01", Description: "Comp"}},
+		Skills:       []toolRef{{Code: "EF05MA02", Description: "Skill"}},
+		Syllabus:     "Conteúdo",
+		Methodology:  "Expositiva",
+		Stages:       []toolStage{{Name: "Intro", DurationMinutes: 10, Description: "Abertura"}},
+		Resources:    []string{"Quadro"},
+		Assessment:   []string{"Participação"},
+		Activities:   []toolActivity{{Title: "Lista", Description: "Exercícios", DurationMinutes: 15}},
+		Homework:     "Revisar",
+		Notes:        "Observação",
+	}
+	b, err := json.Marshal(payload)
+	if err != nil {
+		panic(err)
+	}
+	return string(b)
+}
+
+func questionsToolInputJSON() string {
+	payload := map[string]any{
+		"items": []map[string]any{{
+			"prompt":      "O que é uma fração?",
+			"type":        "open",
+			"choices":     []string{},
+			"answer":      "Parte de um todo",
+			"difficulty":  "medium",
+			"subject":     "Matemática",
+			"grade":       "5º ano",
+			"skill_codes": []string{},
+			"tags":        []string{},
+		}},
+	}
+	b, err := json.Marshal(payload)
+	if err != nil {
+		panic(err)
+	}
+	return string(b)
+}
+
+func materialToolInputJSON() string {
+	payload := map[string]any{
+		"title":   "Apostila",
+		"type":    "slides",
+		"subject": "História",
+		"grade":   "8º ano",
+		"outline": []string{"Intro"},
+		"body":    "Conteúdo do material",
+	}
+	b, err := json.Marshal(payload)
+	if err != nil {
+		panic(err)
+	}
+	return string(b)
+}
+
+func feedbackToolInputJSON(feedback string) string {
+	b, err := json.Marshal(map[string]string{"feedback": feedback})
+	if err != nil {
+		panic(err)
+	}
+	return string(b)
+}
+
+func assertCode(t *testing.T, err error, want lessonplan.Code) {
+	t.Helper()
+	if err == nil {
+		t.Fatalf("esperava erro com código %q, got nil", want)
+	}
+	if got := lessonplan.CodeOf(err); got != want {
+		t.Fatalf("CodeOf(err) = %q, want %q (err=%v)", got, want, err)
+	}
+}
+
+func TestClaudeHTTP_GenerateSuccess(t *testing.T) {
+	t.Parallel()
+
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != http.MethodPost || !strings.Contains(r.URL.Path, "/v1/messages") {
+			http.NotFound(w, r)
+			return
+		}
+		streamToolUse(w, toolName, planToolInputJSON(), "tool_use")
+	}))
+	t.Cleanup(srv.Close)
+
+	c := testClaude(t, srv.URL, 0)
+	got, err := c.Generate(context.Background(), lessonplan.WizardInput{
+		Subject: "Matemática", Grade: "5º ano", Theme: "Frações",
+		DurationMinutes: 50, Language: lessonplan.LanguagePTBR,
+	})
+	if err != nil {
+		t.Fatalf("Generate: %v", err)
+	}
+	if got.Title != "Frações" {
+		t.Fatalf("title = %q, want Frações", got.Title)
+	}
+	if len(got.Content.Stages) != 1 || got.Content.Stages[0].Name != "Intro" {
+		t.Fatalf("stages = %+v", got.Content.Stages)
+	}
+}
+
+func TestClaudeHTTP_TransformSuccess(t *testing.T) {
+	t.Parallel()
+
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		streamToolUse(w, toolName, planToolInputJSON(), "tool_use")
+	}))
+	t.Cleanup(srv.Close)
+
+	c := testClaude(t, srv.URL, 0)
+	got, err := c.Transform(context.Background(), transformFixture(lessonplan.ActionRewrite, lessonplan.SectionAll))
+	if err != nil {
+		t.Fatalf("Transform: %v", err)
+	}
+	if got.Summary != "Plano sobre frações" {
+		t.Fatalf("summary = %q", got.Summary)
+	}
+	if got.Content.Syllabus != "Conteúdo" {
+		t.Fatalf("syllabus = %q", got.Content.Syllabus)
+	}
+}
+
+func TestClaudeHTTP_GenerateQuestionsSuccess(t *testing.T) {
+	t.Parallel()
+
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		streamToolUse(w, "emitir_questoes", questionsToolInputJSON(), "tool_use")
+	}))
+	t.Cleanup(srv.Close)
+
+	c := testClaude(t, srv.URL, 0)
+	got, err := c.GenerateQuestions(context.Background(), ports.QuestionGeneration{
+		Theme: "Frações", Subject: "Matemática", Grade: "5º ano", Count: 1,
+	})
+	if err != nil {
+		t.Fatalf("GenerateQuestions: %v", err)
+	}
+	if len(got) != 1 || got[0].Type != question.TypeOpen {
+		t.Fatalf("got = %+v", got)
+	}
+}
+
+func TestClaudeHTTP_GenerateMaterialsSuccess(t *testing.T) {
+	t.Parallel()
+
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		streamToolUse(w, "emitir_material", materialToolInputJSON(), "tool_use")
+	}))
+	t.Cleanup(srv.Close)
+
+	c := testClaude(t, srv.URL, 0)
+	got, err := c.GenerateMaterials(context.Background(), ports.MaterialGeneration{
+		Title: "Apostila", Subject: "História", Grade: "8º ano",
+	})
+	if err != nil {
+		t.Fatalf("GenerateMaterials: %v", err)
+	}
+	if got.Type != material.TypeSlides || got.Body == "" {
+		t.Fatalf("got = %+v", got)
+	}
+}
+
+func TestClaudeHTTP_SuggestFeedbackSuccess(t *testing.T) {
+	t.Parallel()
+
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		streamToolUse(w, "emitir_feedback", feedbackToolInputJSON("Continue estudando, João!"), "tool_use")
+	}))
+	t.Cleanup(srv.Close)
+
+	c := testClaude(t, srv.URL, 0)
+	got, err := c.SuggestFeedback(context.Background(), ports.FeedbackInput{StudentName: "João"})
+	if err != nil {
+		t.Fatalf("SuggestFeedback: %v", err)
+	}
+	if !strings.Contains(got, "João") {
+		t.Fatalf("feedback = %q", got)
+	}
+}
+
+func TestClaudeHTTP_GenerateQuestionsRetry(t *testing.T) {
+	t.Parallel()
+
+	var calls atomic.Int32
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		n := calls.Add(1)
+		if n == 1 {
+			// Resposta inválida: quantidade divergente.
+			streamToolUse(w, "emitir_questoes", questionsToolInputJSON(), "tool_use")
+			return
+		}
+		// Segunda tentativa: duas questões válidas.
+		payload := map[string]any{
+			"items": []map[string]any{
+				{
+					"prompt": "Q1", "type": "open", "choices": []string{},
+					"answer": "A1", "difficulty": "medium",
+					"subject": "Mat", "grade": "5º", "skill_codes": []string{}, "tags": []string{},
+				},
+				{
+					"prompt": "Q2", "type": "open", "choices": []string{},
+					"answer": "A2", "difficulty": "medium",
+					"subject": "Mat", "grade": "5º", "skill_codes": []string{}, "tags": []string{},
+				},
+			},
+		}
+		b, _ := json.Marshal(payload)
+		streamToolUse(w, "emitir_questoes", string(b), "tool_use")
+	}))
+	t.Cleanup(srv.Close)
+
+	c := testClaude(t, srv.URL, 0)
+	got, err := c.GenerateQuestions(context.Background(), ports.QuestionGeneration{
+		Theme: "Tema", Subject: "Mat", Grade: "5º", Count: 2,
+	})
+	if err != nil {
+		t.Fatalf("GenerateQuestions: %v", err)
+	}
+	if len(got) != 2 {
+		t.Fatalf("len = %d, want 2", len(got))
+	}
+	if calls.Load() != 2 {
+		t.Fatalf("calls = %d, want 2", calls.Load())
+	}
+}
+
+func TestClaudeHTTP_ErrorPaths(t *testing.T) {
+	t.Parallel()
+
+	t.Run("HTTP500", func(t *testing.T) {
+		t.Parallel()
+		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			w.WriteHeader(http.StatusInternalServerError)
+			_, _ = w.Write([]byte(`{"type":"error","error":{"type":"api_error","message":"internal"}}`))
+		}))
+		t.Cleanup(srv.Close)
+
+		c := testClaude(t, srv.URL, 2*time.Second)
+		_, err := c.Generate(context.Background(), wizardFixture())
+		assertCode(t, err, lessonplan.CodeAIUnavailable)
+	})
+
+	t.Run("invalidJSONBody", func(t *testing.T) {
+		t.Parallel()
+		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			w.Header().Set("Content-Type", "application/json")
+			w.WriteHeader(http.StatusBadRequest)
+			_, _ = w.Write([]byte(`{not json`))
+		}))
+		t.Cleanup(srv.Close)
+
+		c := testClaude(t, srv.URL, 2*time.Second)
+		_, err := c.Generate(context.Background(), wizardFixture())
+		assertCode(t, err, lessonplan.CodeAIUnavailable)
+	})
+
+	t.Run("connectionRefused", func(t *testing.T) {
+		t.Parallel()
+		c := testClaude(t, "http://127.0.0.1:1/", time.Second)
+		_, err := c.Generate(context.Background(), wizardFixture())
+		assertCode(t, err, lessonplan.CodeAIUnavailable)
+	})
+
+	t.Run("refusal", func(t *testing.T) {
+		t.Parallel()
+		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			streamTextOnly(w, "refusal")
+		}))
+		t.Cleanup(srv.Close)
+
+		c := testClaude(t, srv.URL, 0)
+		_, err := c.Generate(context.Background(), wizardFixture())
+		assertCode(t, err, lessonplan.CodeAIInvalidOutput)
+	})
+
+	t.Run("maxTokens", func(t *testing.T) {
+		t.Parallel()
+		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			streamTextOnly(w, "max_tokens")
+		}))
+		t.Cleanup(srv.Close)
+
+		c := testClaude(t, srv.URL, 0)
+		_, err := c.Generate(context.Background(), wizardFixture())
+		assertCode(t, err, lessonplan.CodeAIInvalidOutput)
+	})
+
+	t.Run("missingToolUse", func(t *testing.T) {
+		t.Parallel()
+		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			streamTextOnly(w, "end_turn")
+		}))
+		t.Cleanup(srv.Close)
+
+		c := testClaude(t, srv.URL, 0)
+		_, err := c.Generate(context.Background(), wizardFixture())
+		assertCode(t, err, lessonplan.CodeAIInvalidOutput)
+	})
+
+	t.Run("invalidPayloadJSON", func(t *testing.T) {
+		t.Parallel()
+		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			streamToolUse(w, toolName, `[]`, "tool_use")
+		}))
+		t.Cleanup(srv.Close)
+
+		c := testClaude(t, srv.URL, 0)
+		_, err := c.Generate(context.Background(), wizardFixture())
+		assertCode(t, err, lessonplan.CodeAIInvalidOutput)
+	})
+
+	t.Run("emptyFeedback", func(t *testing.T) {
+		t.Parallel()
+		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			streamToolUse(w, "emitir_feedback", feedbackToolInputJSON("   "), "tool_use")
+		}))
+		t.Cleanup(srv.Close)
+
+		c := testClaude(t, srv.URL, 0)
+		_, err := c.SuggestFeedback(context.Background(), ports.FeedbackInput{StudentName: "Ana"})
+		assertCode(t, err, lessonplan.CodeAIInvalidOutput)
+	})
+
+	t.Run("contextCanceled", func(t *testing.T) {
+		t.Parallel()
+		block := make(chan struct{})
+		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			<-block
+		}))
+		t.Cleanup(func() {
+			close(block)
+			srv.Close()
+		})
+
+		c := testClaude(t, srv.URL, 5*time.Second)
+		ctx, cancel := context.WithCancel(context.Background())
+		cancel()
+
+		_, err := c.Generate(ctx, wizardFixture())
+		assertCode(t, err, lessonplan.CodeAIUnavailable)
+	})
+}
+
+func wizardFixture() lessonplan.WizardInput {
+	return lessonplan.WizardInput{
+		Subject: "Matemática", Grade: "5º ano", Theme: "Frações",
+		DurationMinutes: 50, Language: lessonplan.LanguagePTBR,
+	}
+}
