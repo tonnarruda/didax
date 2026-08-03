@@ -24,13 +24,39 @@ type QuestionRepository interface {
 
 // QuestionGeneration contém o briefing para geração de questões.
 type QuestionGeneration struct {
-	Theme      string
-	Subject    string
-	Grade      string
-	Count      int
-	SkillCodes []string
-	Difficulty question.Difficulty
-	Types      []QuestionTypeCount
+	Theme         string
+	Subject       string
+	Grade         string
+	Count         int
+	SkillCodes    []string
+	Difficulty    question.Difficulty
+	Difficulties  []question.Difficulty
+	Types         []QuestionTypeCount
+}
+
+// ResolvedDifficulties devolve as dificuldades pedidas no briefing.
+// Prefere Difficulties; se vazio, usa Difficulty; se ambos vazios, medium.
+func (in QuestionGeneration) ResolvedDifficulties() []question.Difficulty {
+	out := make([]question.Difficulty, 0, len(in.Difficulties))
+	seen := map[question.Difficulty]bool{}
+	for _, d := range in.Difficulties {
+		if !validDifficulty(d) || seen[d] {
+			continue
+		}
+		seen[d] = true
+		out = append(out, d)
+	}
+	if len(out) > 0 {
+		return out
+	}
+	if validDifficulty(in.Difficulty) {
+		return []question.Difficulty{in.Difficulty}
+	}
+	return []question.Difficulty{question.DifficultyMedium}
+}
+
+func validDifficulty(d question.Difficulty) bool {
+	return d == question.DifficultyEasy || d == question.DifficultyMedium || d == question.DifficultyHard
 }
 
 // QuestionTypeCount define quantas questões de cada tipo gerar.

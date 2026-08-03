@@ -128,6 +128,32 @@ func TestGeneratePreservaDificuldadeEBNCC(t *testing.T) {
 	}
 }
 
+func TestGenerateDistribuiDificuldades(t *testing.T) {
+	svc := assessments.New(memrepo.New(), &ai.Fake{}, &sys.FixedClock{T: time.Now()}, &sys.SeqIDGen{}, nil)
+	actor := lessonplan.Actor{UserID: "usr_ana", Role: lessonplan.RoleProfessor, TenantID: "sch_a"}
+
+	got, err := svc.Generate(context.Background(), actor, assessments.GenerateInput{
+		Theme: "Soma", Subject: "Matemática", Grade: "1º ano", Count: 3,
+		Difficulties: []question.Difficulty{
+			question.DifficultyEasy, question.DifficultyMedium, question.DifficultyHard,
+		},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := []question.Difficulty{
+		question.DifficultyEasy, question.DifficultyMedium, question.DifficultyHard,
+	}
+	if len(got.Items) != 3 {
+		t.Fatalf("items = %d", len(got.Items))
+	}
+	for i, item := range got.Items {
+		if item.Difficulty != want[i] {
+			t.Fatalf("item %d difficulty = %q, want %q", i, item.Difficulty, want[i])
+		}
+	}
+}
+
 func TestCreateFromHandoffEIdempotentePorChave(t *testing.T) {
 	ctx := context.Background()
 	svc := assessments.New(memrepo.New(), &ai.Fake{}, &sys.FixedClock{T: time.Now()}, &sys.SeqIDGen{}, nil)

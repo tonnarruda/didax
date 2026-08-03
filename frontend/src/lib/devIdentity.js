@@ -18,11 +18,11 @@ export function identityHeadersForPath(pathname = '', env = {}) {
   }
   if (area === 'aluno') {
     return {
-      'X-Didax-User': env.VITE_DEV_STUDENT_USER ?? 'stu_maria',
-      'X-Didax-Name': env.VITE_DEV_STUDENT_NAME ?? 'Maria Silva',
+      'X-Didax-User': env.VITE_DEV_STUDENT_USER ?? 'stu_e582edf5eced3b15',
+      'X-Didax-Name': env.VITE_DEV_STUDENT_NAME ?? 'Ana Beatriz',
       'X-Didax-Role': 'aluno',
       'X-Didax-Tenant': tenant,
-      'X-Didax-Classes': env.VITE_DEV_STUDENT_CLASSES ?? 'cls_9a',
+      'X-Didax-Classes': env.VITE_DEV_STUDENT_CLASSES ?? 'cls_51b630a6ad43a2df',
     }
   }
   return {

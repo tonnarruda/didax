@@ -2,6 +2,7 @@ package ai
 
 import (
 	"context"
+	"encoding/base64"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -12,6 +13,7 @@ import (
 	"github.com/anthropics/anthropic-sdk-go"
 	"github.com/anthropics/anthropic-sdk-go/option"
 
+	"github.com/tonnarruda/didax/backend/internal/domain/correction"
 	"github.com/tonnarruda/didax/backend/internal/domain/lessonplan"
 	"github.com/tonnarruda/didax/backend/internal/domain/material"
 	"github.com/tonnarruda/didax/backend/internal/domain/question"
@@ -126,6 +128,10 @@ func (c *Claude) call(ctx context.Context, system, user string) (json.RawMessage
 }
 
 func (c *Claude) callTool(ctx context.Context, system, user, name, description string, schema anthropic.ToolInputSchemaParam) (json.RawMessage, error) {
+	return c.callToolBlocks(ctx, system, []anthropic.ContentBlockParamUnion{anthropic.NewTextBlock(user)}, name, description, schema)
+}
+
+func (c *Claude) callToolBlocks(ctx context.Context, system string, blocks []anthropic.ContentBlockParamUnion, name, description string, schema anthropic.ToolInputSchemaParam) (json.RawMessage, error) {
 	tool := anthropic.ToolParam{
 		Name:        name,
 		Description: anthropic.String(description),
@@ -137,7 +143,7 @@ func (c *Claude) callTool(ctx context.Context, system, user, name, description s
 		Model:        c.model,
 		MaxTokens:    c.maxTokens,
 		System:       []anthropic.TextBlockParam{{Text: system}},
-		Messages:     []anthropic.MessageParam{anthropic.NewUserMessage(anthropic.NewTextBlock(user))},
+		Messages:     []anthropic.MessageParam{anthropic.NewUserMessage(blocks...)},
 		Tools:        []anthropic.ToolUnionParam{{OfTool: &tool}},
 		ToolChoice:   anthropic.ToolChoiceUnionParam{OfTool: &anthropic.ToolChoiceToolParam{Name: name}},
 		OutputConfig: anthropic.OutputConfigParam{Effort: c.effort},
@@ -400,7 +406,7 @@ func parseQuestionsPayload(payload json.RawMessage, in ports.QuestionGeneration)
 		return nil, lessonplan.AIInvalidOutput("resposta de questões inválida", err)
 	}
 	defaults := question.Input{
-		Subject: in.Subject, Grade: in.Grade, Difficulty: in.Difficulty,
+		Subject: in.Subject, Grade: in.Grade, Difficulty: in.ResolvedDifficulties()[0],
 	}
 	items := make([]question.Input, 0, len(out.Items))
 	for _, item := range out.Items {
@@ -498,6 +504,97 @@ func (c *Claude) SuggestFeedback(ctx context.Context, in ports.FeedbackInput) (s
 		return "", lessonplan.AIInvalidOutput("feedback vazio", nil)
 	}
 	return out.Feedback, nil
+}
+
+// GradeFromScan extrai respostas de um scan (foto/PDF) e atribui nota 0–10.
+func (c *Claude) GradeFromScan(ctx context.Context, in ports.ScanGradeInput) (ports.ScanGradeResult, error) {
+	ctx, cancel := context.WithTimeout(ctx, c.timeout)
+	defer cancel()
+
+	if len(in.Data) == 0 {
+		return ports.ScanGradeResult{}, lessonplan.Invalid("arquivo de scan vazio", lessonplan.FieldError{Field: "file", Reason: "required"})
+	}
+	briefing, err := json.Marshal(struct {
+		StudentName string                `json:"student_name"`
+		Title       string                `json:"title"`
+		Subject     string                `json:"subject"`
+		Grade       string                `json:"grade"`
+		Items       []ports.ScanGradeItem `json:"items"`
+		Filename    string                `json:"filename"`
+	}{in.StudentName, in.Title, in.Subject, in.Grade, in.Items, in.Filename})
+	if err != nil {
+		return ports.ScanGradeResult{}, lessonplan.AIInvalidOutput("briefing de scan inválido", err)
+	}
+
+	blocks := []anthropic.ContentBlockParamUnion{
+		anthropic.NewTextBlock(scanGradeUserPrompt(string(briefing))),
+	}
+	encoded := base64.StdEncoding.EncodeToString(in.Data)
+	ct := strings.ToLower(strings.TrimSpace(in.ContentType))
+	switch {
+	case ct == "application/pdf" || strings.HasSuffix(strings.ToLower(in.Filename), ".pdf"):
+		blocks = append(blocks, anthropic.NewDocumentBlock(anthropic.Base64PDFSourceParam{Data: encoded}))
+	case strings.HasPrefix(ct, "image/"):
+		blocks = append(blocks, anthropic.NewImageBlockBase64(ct, encoded))
+	default:
+		return ports.ScanGradeResult{}, lessonplan.Invalid("tipo de arquivo não suportado", lessonplan.FieldError{Field: "content_type", Reason: "invalid"})
+	}
+
+	payload, err := c.callToolBlocks(
+		ctx, scanGradeSystemPrompt, blocks,
+		"emitir_correcao_scan",
+		"Emite a correção estruturada do scan. Use sempre esta ferramenta.",
+		scanGradeInputSchema(),
+	)
+	if err != nil {
+		return ports.ScanGradeResult{}, err
+	}
+	var out struct {
+		Answers []struct {
+			ItemIndex int    `json:"item_index"`
+			Text      string `json:"text"`
+		} `json:"answers"`
+		Score    float64 `json:"score"`
+		Feedback string  `json:"feedback"`
+	}
+	if err := json.Unmarshal(payload, &out); err != nil {
+		return ports.ScanGradeResult{}, lessonplan.AIInvalidOutput("resposta de correção por scan inválida", err)
+	}
+	answers := make([]correction.Answer, 0, len(out.Answers))
+	for _, a := range out.Answers {
+		answers = append(answers, correction.Answer{ItemIndex: a.ItemIndex, Text: strings.TrimSpace(a.Text)})
+	}
+	if out.Score < 0 || out.Score > 10 {
+		return ports.ScanGradeResult{}, lessonplan.AIInvalidOutput("nota fora da escala 0–10", nil)
+	}
+	feedback := strings.TrimSpace(out.Feedback)
+	if feedback == "" {
+		feedback = "Correção automática a partir do scan."
+	}
+	return ports.ScanGradeResult{Answers: answers, Score: out.Score, Feedback: feedback}, nil
+}
+
+func scanGradeInputSchema() anthropic.ToolInputSchemaParam {
+	return anthropic.ToolInputSchemaParam{
+		Properties: map[string]any{
+			"answers": map[string]any{
+				"type": "array",
+				"items": map[string]any{
+					"type": "object",
+					"properties": map[string]any{
+						"item_index": map[string]any{"type": "integer"},
+						"text":       map[string]any{"type": "string"},
+					},
+					"required":             []string{"item_index", "text"},
+					"additionalProperties": false,
+				},
+			},
+			"score":    map[string]any{"type": "number"},
+			"feedback": map[string]any{"type": "string"},
+		},
+		Required:    []string{"answers", "score", "feedback"},
+		ExtraFields: map[string]any{"additionalProperties": false},
+	}
 }
 
 func questionsInputSchema() anthropic.ToolInputSchemaParam {

@@ -158,11 +158,25 @@ func (s *Service) Generate(ctx context.Context, actor lessonplan.Actor, in Gener
 }
 
 func normalizeGeneration(in *GenerateInput) error {
-	if in.Difficulty == "" {
-		in.Difficulty = question.DifficultyMedium
-	}
-	if in.Difficulty != question.DifficultyEasy && in.Difficulty != question.DifficultyMedium && in.Difficulty != question.DifficultyHard {
-		return lessonplan.Invalid("dificuldade inválida", lessonplan.FieldError{Field: "difficulty", Reason: "invalid"})
+	if len(in.Difficulties) > 0 {
+		ok := false
+		for _, d := range in.Difficulties {
+			if d == question.DifficultyEasy || d == question.DifficultyMedium || d == question.DifficultyHard {
+				ok = true
+				break
+			}
+		}
+		if !ok {
+			return lessonplan.Invalid("dificuldade inválida", lessonplan.FieldError{Field: "difficulties", Reason: "invalid"})
+		}
+		in.Difficulty = in.ResolvedDifficulties()[0]
+	} else {
+		if in.Difficulty == "" {
+			in.Difficulty = question.DifficultyMedium
+		}
+		if in.Difficulty != question.DifficultyEasy && in.Difficulty != question.DifficultyMedium && in.Difficulty != question.DifficultyHard {
+			return lessonplan.Invalid("dificuldade inválida", lessonplan.FieldError{Field: "difficulty", Reason: "invalid"})
+		}
 	}
 	if len(in.Types) == 0 {
 		return nil

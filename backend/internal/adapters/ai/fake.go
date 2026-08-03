@@ -10,6 +10,7 @@ import (
 	"fmt"
 	"time"
 
+	"github.com/tonnarruda/didax/backend/internal/domain/correction"
 	"github.com/tonnarruda/didax/backend/internal/domain/lessonplan"
 	"github.com/tonnarruda/didax/backend/internal/domain/material"
 	"github.com/tonnarruda/didax/backend/internal/domain/question"
@@ -176,10 +177,7 @@ func (f *Fake) GenerateQuestions(ctx context.Context, in ports.QuestionGeneratio
 	if err := f.wait(ctx); err != nil {
 		return nil, err
 	}
-	difficulty := in.Difficulty
-	if difficulty == "" {
-		difficulty = question.DifficultyMedium
-	}
+	diffs := in.ResolvedDifficulties()
 	plan := make([]question.Type, 0, in.Count)
 	if len(in.Types) == 0 {
 		for i := 0; i < in.Count; i++ {
@@ -196,7 +194,7 @@ func (f *Fake) GenerateQuestions(ctx context.Context, in ports.QuestionGeneratio
 	for i, kind := range plan {
 		item := question.Input{
 			Prompt: fmt.Sprintf("Questão %d sobre %s.", i+1, in.Theme),
-			Type:   kind, Difficulty: difficulty,
+			Type:   kind, Difficulty: diffs[i%len(diffs)],
 			Subject: in.Subject, Grade: in.Grade,
 			SkillCodes: append([]string(nil), in.SkillCodes...), Tags: []string{in.Theme},
 		}
@@ -238,6 +236,22 @@ func (f *Fake) SuggestFeedback(ctx context.Context, in ports.FeedbackInput) (str
 		return "", err
 	}
 	return fmt.Sprintf("%s, você demonstrou compreensão. Revise as respostas e detalhe seu raciocínio.", in.StudentName), nil
+}
+
+// GradeFromScan simula extração perfeita alinhada ao gabarito.
+func (f *Fake) GradeFromScan(ctx context.Context, in ports.ScanGradeInput) (ports.ScanGradeResult, error) {
+	if err := f.wait(ctx); err != nil {
+		return ports.ScanGradeResult{}, err
+	}
+	answers := make([]correction.Answer, 0, len(in.Items))
+	for i, item := range in.Items {
+		answers = append(answers, correction.Answer{ItemIndex: i, Text: item.Answer})
+	}
+	return ports.ScanGradeResult{
+		Answers:  answers,
+		Score:    10,
+		Feedback: fmt.Sprintf("Correção automática do scan de %s (%s).", in.StudentName, in.Filename),
+	}, nil
 }
 
 // wait respeita Delay e o cancelamento do contexto — assim um contexto com

@@ -40,19 +40,21 @@ type materialDoc struct {
 	UpdatedAt      time.Time       `bson:"updated_at"`
 }
 type submissionDoc struct {
-	ID           string              `bson:"_id"`
-	TenantID     string              `bson:"tenant_id"`
-	OwnerID      string              `bson:"owner_id"`
-	AssessmentID string              `bson:"assessment_id"`
-	ClassID      string              `bson:"class_id"`
-	StudentID    string              `bson:"student_id"`
-	StudentName  string              `bson:"student_name"`
-	Answers      []correction.Answer `bson:"answers"`
-	Score        *float64            `bson:"score,omitempty"`
-	Feedback     string              `bson:"feedback"`
-	Status       correction.Status   `bson:"status"`
-	CreatedAt    time.Time           `bson:"created_at"`
-	UpdatedAt    time.Time           `bson:"updated_at"`
+	ID           string                   `bson:"_id"`
+	TenantID     string                   `bson:"tenant_id"`
+	OwnerID      string                   `bson:"owner_id"`
+	AssessmentID string                   `bson:"assessment_id"`
+	ClassID      string                   `bson:"class_id"`
+	StudentID    string                   `bson:"student_id"`
+	StudentName  string                   `bson:"student_name"`
+	Answers      []correction.Answer      `bson:"answers"`
+	Score        *float64                 `bson:"score,omitempty"`
+	Feedback     string                   `bson:"feedback"`
+	Status       correction.Status        `bson:"status"`
+	Origin       correction.Origin        `bson:"origin,omitempty"`
+	Attachments  []correction.Attachment  `bson:"attachments,omitempty"`
+	CreatedAt    time.Time                `bson:"created_at"`
+	UpdatedAt    time.Time                `bson:"updated_at"`
 }
 
 func (r *Repo) InsertMaterial(ctx context.Context, v *material.Material) error {
@@ -232,8 +234,29 @@ func fromMaterialDoc(d materialDoc) *material.Material {
 	}
 }
 func toSubmissionDoc(v *correction.Submission) submissionDoc {
-	return submissionDoc{v.ID, v.TenantID, v.OwnerID, v.AssessmentID, v.ClassID, v.StudentID, v.StudentName, v.Answers, v.Score, v.Feedback, v.Status, v.CreatedAt, v.UpdatedAt}
+	origin := v.Origin
+	if origin == "" {
+		origin = correction.OriginOnline
+	}
+	return submissionDoc{
+		v.ID, v.TenantID, v.OwnerID, v.AssessmentID, v.ClassID, v.StudentID, v.StudentName,
+		v.Answers, v.Score, v.Feedback, v.Status, origin, append([]correction.Attachment(nil), v.Attachments...),
+		v.CreatedAt, v.UpdatedAt,
+	}
 }
 func fromSubmissionDoc(d submissionDoc) *correction.Submission {
-	return &correction.Submission{ID: d.ID, TenantID: d.TenantID, OwnerID: d.OwnerID, AssessmentID: d.AssessmentID, ClassID: d.ClassID, StudentID: d.StudentID, StudentName: d.StudentName, Answers: d.Answers, Score: d.Score, Feedback: d.Feedback, Status: d.Status, CreatedAt: d.CreatedAt, UpdatedAt: d.UpdatedAt}
+	origin := d.Origin
+	if origin == "" {
+		origin = correction.OriginOnline
+	}
+	atts := d.Attachments
+	if atts == nil {
+		atts = []correction.Attachment{}
+	}
+	return &correction.Submission{
+		ID: d.ID, TenantID: d.TenantID, OwnerID: d.OwnerID, AssessmentID: d.AssessmentID,
+		ClassID: d.ClassID, StudentID: d.StudentID, StudentName: d.StudentName, Answers: d.Answers,
+		Score: d.Score, Feedback: d.Feedback, Status: d.Status, Origin: origin, Attachments: atts,
+		CreatedAt: d.CreatedAt, UpdatedAt: d.UpdatedAt,
+	}
 }

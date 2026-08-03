@@ -8,8 +8,11 @@ const API_TARGET = process.env.VITE_API_TARGET ?? 'http://localhost:8080'
 export default defineConfig({
   plugins: [react()],
   server: {
+    host: '0.0.0.0',
     port: 5173,
-    open: true,
+    strictPort: true,
+    open: false,
+    allowedHosts: true,
     proxy: {
       '/v1': { target: API_TARGET, changeOrigin: true },
     },

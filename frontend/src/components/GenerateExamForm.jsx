@@ -44,7 +44,7 @@ export function blankGenerateForm(overrides = {}) {
     theme: '',
     count: 10,
     countMode: '10',
-    difficulty: 'medium',
+    difficulties: ['medium'],
     skills: [],
     showAdvanced: true,
     types: defaultTypes(),
@@ -69,8 +69,6 @@ export default function GenerateExamForm({
   const [bnccHits, setBnccHits] = useState([])
   const [bnccLoading, setBnccLoading] = useState(false)
   const [bnccOpen, setBnccOpen] = useState(false)
-  const [showCustomSkill, setShowCustomSkill] = useState(false)
-  const [customSkill, setCustomSkill] = useState({ code: '', description: '' })
   const bnccRef = useRef(null)
 
   const skills = form.skills ?? []
@@ -142,16 +140,15 @@ export default function GenerateExamForm({
 
   const removeSkill = (code) => set({ skills: skills.filter((item) => item.code !== code) })
 
-  const addCustomSkill = () => {
-    const code = customSkill.code.trim()
-    if (!code) return
-    if (!selectedCodes.has(code)) {
-      set({
-        skills: [...skills, { code, description: customSkill.description.trim() }],
-      })
-    }
-    setCustomSkill({ code: '', description: '' })
-    setShowCustomSkill(false)
+  const toggleDifficulty = (value) => {
+    const current = form.difficulties ?? []
+    const on = current.includes(value)
+    if (on && current.length === 1) return
+    set({
+      difficulties: on
+        ? current.filter((item) => item !== value)
+        : [...current, value],
+    })
   }
 
   const applyCount = (total, countMode) => {
@@ -288,30 +285,23 @@ export default function GenerateExamForm({
 
       <fieldset className="gen-exam__fieldset">
         <legend>Nível de dificuldade</legend>
-        <div className="gen-exam__difficulty" role="radiogroup" aria-label="Dificuldade">
-          {DIFFICULTY.map((item) => (
-            <button
-              key={item.value}
-              type="button"
-              role="radio"
-              aria-checked={form.difficulty === item.value}
-              className={`gen-exam__diff-btn gen-exam__diff-btn--${item.value}${form.difficulty === item.value ? ' is-active' : ''}`}
-              onClick={() => set({ difficulty: item.value })}
-            >
-              {item.label}
-            </button>
-          ))}
+        <p className="gen-exam__hint">Você pode selecionar mais de uma opção.</p>
+        <div className="gen-exam__difficulty" role="group" aria-label="Dificuldade">
+          {DIFFICULTY.map((item) => {
+            const on = (form.difficulties ?? []).includes(item.value)
+            return (
+              <button
+                key={item.value}
+                type="button"
+                aria-pressed={on}
+                className={`gen-exam__diff-btn gen-exam__diff-btn--${item.value}${on ? ' is-active' : ''}`}
+                onClick={() => toggleDifficulty(item.value)}
+              >
+                {item.label}
+              </button>
+            )
+          })}
         </div>
-        <input
-          className="gen-exam__slider"
-          type="range"
-          min="0"
-          max="2"
-          step="1"
-          aria-label="Ajustar dificuldade"
-          value={DIFFICULTY.findIndex((item) => item.value === form.difficulty)}
-          onChange={(e) => set({ difficulty: DIFFICULTY[Number(e.target.value)].value })}
-        />
       </fieldset>
 
       <button
@@ -401,33 +391,6 @@ export default function GenerateExamForm({
                 </ul>
               </div>
             )}
-            {!showCustomSkill ? (
-              <button
-                type="button"
-                className="wz__link"
-                onClick={() => setShowCustomSkill(true)}
-              >
-                + Adicionar habilidades personalizadas
-              </button>
-            ) : (
-              <div className="wz__custom-skill">
-                <input
-                  className="input"
-                  placeholder="Código"
-                  value={customSkill.code}
-                  onChange={(e) => setCustomSkill((current) => ({ ...current, code: e.target.value }))}
-                />
-                <input
-                  className="input"
-                  placeholder="Descrição"
-                  value={customSkill.description}
-                  onChange={(e) => setCustomSkill((current) => ({ ...current, description: e.target.value }))}
-                />
-                <button type="button" className="btn btn--primary" onClick={addCustomSkill}>
-                  Adicionar
-                </button>
-              </div>
-            )}
           </div>
           {showClasses && (
             <Field label="Turmas">
@@ -505,12 +468,16 @@ export function toGeneratePayload(form) {
       count: Number(form.types[option.type].count) || 0,
     }))
   const count = types.reduce((sum, item) => sum + item.count, 0) || Number(form.count) || 0
+  const difficulties = (form.difficulties ?? []).filter((value) =>
+    DIFFICULTY.some((item) => item.value === value),
+  )
   return {
     theme: form.theme.trim(),
     subject: form.subject,
     grade: form.grade,
     count,
-    difficulty: form.difficulty,
+    difficulties,
+    difficulty: difficulties[0] || 'medium',
     skill_codes: (form.skills ?? [])
       .map((item) => String(item.code || '').trim())
       .filter(Boolean),
@@ -523,6 +490,7 @@ export function toGeneratePayload(form) {
 export function canSubmitGenerate(form) {
   const payload = toGeneratePayload(form)
   if (!payload.theme || !payload.subject || !payload.grade || payload.count < 1) return false
+  if (!payload.difficulties?.length) return false
   if (payload.types.length && payload.types.reduce((sum, item) => sum + item.count, 0) !== payload.count) {
     return false
   }

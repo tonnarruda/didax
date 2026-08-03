@@ -18,6 +18,7 @@ type Service struct {
 	assessments ports.AssessmentRepository
 	classes     ports.ClassRepository
 	ai          ports.CorrectionAI
+	store       ports.BlobStorage
 	clock       sys.Clock
 	ids         sys.IDGen
 }
@@ -26,9 +27,9 @@ type Service struct {
 type ListFilter = ports.CorrectionFilter
 
 // New monta o serviço de correções.
-// assessments e classes podem ser nil se o envio pelo aluno não for usado.
-func New(repo ports.CorrectionRepository, ai ports.CorrectionAI, clock sys.Clock, ids sys.IDGen, assessments ports.AssessmentRepository, classes ports.ClassRepository) *Service {
-	return &Service{repo: repo, ai: ai, clock: clock, ids: ids, assessments: assessments, classes: classes}
+// assessments, classes e store podem ser nil se o envio/importação não for usado.
+func New(repo ports.CorrectionRepository, ai ports.CorrectionAI, clock sys.Clock, ids sys.IDGen, assessments ports.AssessmentRepository, classes ports.ClassRepository, store ports.BlobStorage) *Service {
+	return &Service{repo: repo, ai: ai, clock: clock, ids: ids, assessments: assessments, classes: classes, store: store}
 }
 
 // Create cria uma submissão (professor) ou envio do aluno para si mesmo.
@@ -180,6 +181,44 @@ func (s *Service) Get(ctx context.Context, actor lessonplan.Actor, id string) (*
 	return value, nil
 }
 
+// GetExam carrega a prova da submissão. Aluno só vê gabarito se status=graded.
+func (s *Service) GetExam(ctx context.Context, actor lessonplan.Actor, submissionID string) (*assessment.Assessment, error) {
+	sub, err := s.Get(ctx, actor, submissionID)
+	if err != nil {
+		return nil, err
+	}
+	if s.assessments == nil {
+		return nil, lessonplan.Internal("módulo de avaliações indisponível", nil)
+	}
+	asm, err := s.assessments.FindAssessmentByID(ctx, actor.TenantID, sub.AssessmentID)
+	if err != nil {
+		if lessonplan.CodeOf(err) == lessonplan.CodeNotFound {
+			return nil, lessonplan.NotFound("avaliação não encontrada")
+		}
+		return nil, err
+	}
+	if lessonplan.IsStudent(actor) && sub.Status != correction.StatusGraded {
+		return stripExamAnswers(asm), nil
+	}
+	return asm, nil
+}
+
+func stripExamAnswers(a *assessment.Assessment) *assessment.Assessment {
+	if a == nil {
+		return nil
+	}
+	out := *a
+	out.ClassIDs = append([]string(nil), a.ClassIDs...)
+	out.Items = make([]assessment.AssessmentItem, len(a.Items))
+	for i, item := range a.Items {
+		item.Answer = ""
+		item.Choices = append([]string(nil), item.Choices...)
+		item.SkillCodes = append([]string(nil), item.SkillCodes...)
+		out.Items[i] = item
+	}
+	return &out
+}
+
 // List lista submissões visíveis ao ator.
 func (s *Service) List(ctx context.Context, actor lessonplan.Actor, filter ListFilter) ([]*correction.Submission, error) {
 	if err := actor.Validate(); err != nil {
@@ -213,7 +252,8 @@ func (s *Service) Grade(ctx context.Context, actor lessonplan.Actor, id string, 
 	return value, nil
 }
 
-// AutoGrade corrige pelo gabarito da avaliação, na escala 0–10 conforme os pesos das questões.
+// AutoGrade corrige pelo gabarito apenas as questões objetivas (mcq / true_false),
+// na escala 0–10 conforme os pesos. Discursivas (open) ficam de fora.
 func (s *Service) AutoGrade(ctx context.Context, actor lessonplan.Actor, id string) (*correction.Submission, error) {
 	if err := actor.Validate(); err != nil {
 		return nil, err
@@ -232,21 +272,8 @@ func (s *Service) AutoGrade(ctx context.Context, actor lessonplan.Actor, id stri
 	if err != nil {
 		return nil, err
 	}
-	keys := make([]correction.ItemKey, 0, len(asm.Items))
-	for _, item := range asm.Items {
-		keys = append(keys, correction.ItemKey{
-			Points: item.Points,
-			Answer: item.Answer,
-			Type:   string(item.Type),
-		})
-	}
-	score, detail := correction.ScoreOutOfTen(keys, value.Answers)
-	feedback := value.Feedback
-	if strings.TrimSpace(feedback) == "" {
-		feedback = detail
-	} else {
-		feedback = strings.TrimSpace(feedback) + "\n\n" + detail
-	}
+	score, detail := scoreByAnswerKey(asm.Items, value.Answers)
+	feedback := mergeGradeFeedback(value.Feedback, detail)
 	if err := value.Grade(score, feedback, s.clock.Now()); err != nil {
 		return nil, err
 	}

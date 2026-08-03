@@ -2,6 +2,8 @@ package httpapi
 
 import (
 	"net/http"
+	"strconv"
+	"strings"
 
 	"github.com/tonnarruda/didax/backend/internal/app/assessments"
 	"github.com/tonnarruda/didax/backend/internal/domain/assessment"
@@ -40,15 +42,16 @@ type assessmentPatchRequest struct {
 }
 
 type generateAssessmentRequest struct {
-	Theme      string              `json:"theme"`
-	Subject    string              `json:"subject"`
-	Grade      string              `json:"grade"`
-	Count      int                 `json:"count"`
-	SkillCodes []string            `json:"skill_codes"`
-	ClassIDs   []string            `json:"class_ids"`
-	Rubric     string              `json:"rubric"`
-	Difficulty question.Difficulty `json:"difficulty"`
-	Types      []struct {
+	Theme         string                `json:"theme"`
+	Subject       string                `json:"subject"`
+	Grade         string                `json:"grade"`
+	Count         int                   `json:"count"`
+	SkillCodes    []string              `json:"skill_codes"`
+	ClassIDs      []string              `json:"class_ids"`
+	Rubric        string                `json:"rubric"`
+	Difficulty    question.Difficulty   `json:"difficulty"`
+	Difficulties  []question.Difficulty `json:"difficulties"`
+	Types         []struct {
 		Type  question.Type `json:"type"`
 		Count int           `json:"count"`
 	} `json:"types"`
@@ -225,7 +228,7 @@ func (s *Server) generateAssessment(w http.ResponseWriter, r *http.Request) {
 	value, err := s.assessments.Generate(r.Context(), actorFrom(r.Context()), assessments.GenerateInput{
 		Theme: req.Theme, Subject: req.Subject, Grade: req.Grade, Count: req.Count,
 		SkillCodes: req.SkillCodes, ClassIDs: req.ClassIDs, Rubric: req.Rubric,
-		Difficulty: req.Difficulty, Types: mapQuestionTypes(req.Types),
+		Difficulty: req.Difficulty, Difficulties: req.Difficulties, Types: mapQuestionTypes(req.Types),
 	})
 	if err != nil {
 		s.writeError(w, r, err)
@@ -267,4 +270,60 @@ func (s *Server) publishAssessment(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, http.StatusOK, newAssessmentResponse(value))
+}
+
+func (s *Server) exportAssessment(w http.ResponseWriter, r *http.Request) {
+	if s.assessments == nil {
+		s.writeError(w, r, lessonplan.Internal("módulo de avaliações indisponível", nil))
+		return
+	}
+	q := r.URL.Query()
+	opts := assessments.ExportOptions{
+		Format:           assessments.ExportFormat(q.Get("format")),
+		IncludeHeader:    queryBoolDefault(q, "include_header", true),
+		HeaderVariant:    queryIntDefault(q, "header_variant", 0),
+		Layout:           assessments.Layout(q.Get("layout")),
+		IncludePoints:    queryBoolDefault(q, "include_points", true),
+		IncludeSource:    queryBoolDefault(q, "include_source", true),
+		IncludeAnswerKey: queryBoolDefault(q, "include_answer_key", false),
+	}
+	if opts.Format == "" {
+		opts.Format = assessments.ExportHTML
+	}
+	out, err := s.assessments.Export(r.Context(), actorFrom(r.Context()), r.PathValue("id"), opts)
+	if err != nil {
+		s.writeError(w, r, err)
+		return
+	}
+	w.Header().Set("Content-Type", out.ContentType)
+	w.Header().Set("Content-Disposition", `attachment; filename="`+out.Filename+`"`)
+	w.WriteHeader(http.StatusOK)
+	_, _ = w.Write(out.Body)
+}
+
+func queryBoolDefault(q map[string][]string, key string, fallback bool) bool {
+	values, ok := q[key]
+	if !ok || len(values) == 0 || values[0] == "" {
+		return fallback
+	}
+	switch strings.ToLower(values[0]) {
+	case "1", "true", "yes", "on":
+		return true
+	case "0", "false", "no", "off":
+		return false
+	default:
+		return fallback
+	}
+}
+
+func queryIntDefault(q map[string][]string, key string, fallback int) int {
+	values, ok := q[key]
+	if !ok || len(values) == 0 || values[0] == "" {
+		return fallback
+	}
+	n, err := strconv.Atoi(values[0])
+	if err != nil {
+		return fallback
+	}
+	return n
 }

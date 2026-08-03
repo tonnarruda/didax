@@ -98,7 +98,7 @@ func TestGetCoordinatorHome(t *testing.T) {
 	assessSvc := assessments.New(repo, &ai.Fake{}, clock, ids, nil)
 	classesSvc := classes.New(repo, clock, ids, slog.New(slog.NewTextHandler(io.Discard, nil)))
 	matSvc := materials.New(repo, &ai.Fake{}, clock, ids)
-	corrSvc := corrections.New(repo, &ai.Fake{}, clock, ids, nil, nil)
+	corrSvc := corrections.New(repo, &ai.Fake{}, clock, ids, nil, nil, nil)
 	service := New(repo, repo, repo, repo, repo, cal, reports.New(repo, repo, repo), aichat.New(cal, clock, ids), appsettings.New(repo, clock), clock)
 
 	ana := lessonplan.Actor{TenantID: "sch_a", UserID: "usr_ana", Name: "Ana", Role: lessonplan.RoleProfessor}
@@ -273,7 +273,7 @@ func TestGetStudentHome(t *testing.T) {
 	})
 	assessSvc := assessments.New(repo, &ai.Fake{}, clock, ids, repo)
 	classesSvc := classes.New(repo, clock, ids, slog.New(slog.NewTextHandler(io.Discard, nil)))
-	corrSvc := corrections.New(repo, &ai.Fake{}, clock, ids, nil, nil)
+	corrSvc := corrections.New(repo, &ai.Fake{}, clock, ids, nil, nil, nil)
 	service := New(repo, repo, repo, repo, repo, cal, reports.New(repo, repo, repo), aichat.New(cal, clock, ids), appsettings.New(repo, clock), clock)
 
 	prof := lessonplan.Actor{TenantID: "sch_a", UserID: "usr_ana", Name: "Ana", Role: lessonplan.RoleProfessor}

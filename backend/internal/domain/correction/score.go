@@ -9,13 +9,15 @@ import (
 
 // ItemKey é o gabarito + peso de uma questão para correção automática.
 type ItemKey struct {
-	Points float64
-	Answer string
-	Type   string
+	ItemIndex int
+	Points    float64
+	Answer    string
+	Type      string
 }
 
 // ScoreOutOfTen calcula a nota na escala 0–10 a partir dos pesos e do gabarito.
 // Questões corretas somam o peso; a nota final é (acertos/total)*10.
+// Usa ItemIndex de cada chave para localizar a resposta do aluno.
 func ScoreOutOfTen(keys []ItemKey, answers []Answer) (float64, string) {
 	if len(keys) == 0 {
 		return 0, "sem questões para corrigir"
@@ -26,13 +28,13 @@ func ScoreOutOfTen(keys []ItemKey, answers []Answer) (float64, string) {
 	}
 	var earned, total float64
 	correct := 0
-	for i, key := range keys {
+	for _, key := range keys {
 		weight := key.Points
 		if weight <= 0 {
 			weight = 1
 		}
 		total += weight
-		if answersMatch(key.Type, key.Answer, byIndex[i]) {
+		if answersMatch(key.Type, key.Answer, byIndex[key.ItemIndex]) {
 			earned += weight
 			correct++
 		}
@@ -55,12 +57,30 @@ func answersMatch(kind, expected, got string) bool {
 func normalizeAnswer(kind, raw string) string {
 	s := strings.TrimSpace(strings.ToLower(raw))
 	s = collapseSpaces(s)
+	s = stripCorrectionComment(s)
 	if kind == "true_false" {
 		switch s {
 		case "true", "verdadeiro", "v", "1":
 			return "verdadeiro"
 		case "false", "falso", "f", "0":
 			return "falso"
+		}
+	}
+	return s
+}
+
+// stripCorrectionComment remove a conferência que a IA anexa à resposta extraída
+// do scan (ex.: "76 356 (errado, gabarito: 76 365)"), preservando só o que o
+// aluno respondeu. Recebe o texto já em minúsculas e sem espaços duplicados.
+func stripCorrectionComment(s string) string {
+	open := strings.Index(s, "(")
+	if open <= 0 {
+		return s
+	}
+	inner := strings.TrimSpace(s[open+1:])
+	for _, prefix := range []string{"errado", "correto", "incorreto", "gabarito"} {
+		if strings.HasPrefix(inner, prefix) {
+			return strings.TrimSpace(s[:open])
 		}
 	}
 	return s

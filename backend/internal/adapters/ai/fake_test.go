@@ -400,6 +400,27 @@ func TestFakeGenerateQuestions(t *testing.T) {
 			t.Fatalf("difficulty = %q, want hard", got[0].Difficulty)
 		}
 	})
+
+	t.Run("cycles multiple difficulties", func(t *testing.T) {
+		t.Parallel()
+		got, err := f.GenerateQuestions(context.Background(), ports.QuestionGeneration{
+			Theme: "Frações", Subject: "Matemática", Grade: "5º ano", Count: 3,
+			Difficulties: []question.Difficulty{
+				question.DifficultyEasy, question.DifficultyMedium, question.DifficultyHard,
+			},
+		})
+		if err != nil {
+			t.Fatalf("GenerateQuestions: %v", err)
+		}
+		want := []question.Difficulty{
+			question.DifficultyEasy, question.DifficultyMedium, question.DifficultyHard,
+		}
+		for i, q := range got {
+			if q.Difficulty != want[i] {
+				t.Fatalf("item %d difficulty = %q, want %q", i, q.Difficulty, want[i])
+			}
+		}
+	})
 }
 
 func TestFakeGenerateMaterials(t *testing.T) {
@@ -447,6 +468,31 @@ func TestFakeSuggestFeedback(t *testing.T) {
 	}
 	if got == "" || !strings.Contains(got, "João") {
 		t.Fatalf("feedback = %q", got)
+	}
+}
+
+func TestFakeGradeFromScan(t *testing.T) {
+	t.Parallel()
+	f := &Fake{}
+	got, err := f.GradeFromScan(context.Background(), ports.ScanGradeInput{
+		StudentName: "Maria", Filename: "prova.jpg", ContentType: "image/jpeg",
+		Data: []byte("fake"),
+		Items: []ports.ScanGradeItem{
+			{Prompt: "Q1", Type: "mcq", Answer: "4", Points: 5},
+			{Prompt: "Q2", Type: "open", Answer: "texto", Points: 5},
+		},
+	})
+	if err != nil {
+		t.Fatalf("GradeFromScan: %v", err)
+	}
+	if got.Score != 10 || len(got.Answers) != 2 {
+		t.Fatalf("result = %+v", got)
+	}
+	if got.Answers[0].Text != "4" || got.Answers[1].ItemIndex != 1 {
+		t.Fatalf("answers = %+v", got.Answers)
+	}
+	if !strings.Contains(got.Feedback, "Maria") {
+		t.Fatalf("feedback = %q", got.Feedback)
 	}
 }
 

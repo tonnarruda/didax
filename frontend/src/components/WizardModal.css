@@ -502,6 +502,11 @@
   border-radius: var(--r-md);
   background: var(--surface);
   min-height: 56px;
+  cursor: pointer;
+}
+
+.wz-bncc__panel:hover {
+  border-color: var(--didax-primary);
 }
 
 .wz-bncc__list {
@@ -681,20 +686,6 @@
   line-height: 1.35;
 }
 
-.wz__link {
-  align-self: flex-start;
-  font-size: 13px;
-  font-weight: var(--w-medium);
-  color: var(--didax-primary);
-}
-
-.wz__custom-skill {
-  display: grid;
-  grid-template-columns: 110px 1fr auto;
-  gap: 8px;
-  align-items: center;
-}
-
 .wz__attach {
   display: flex;
   flex-direction: column;
@@ -734,9 +725,6 @@
   }
   .wz__two,
   .wz__toggles {
-    grid-template-columns: 1fr;
-  }
-  .wz__custom-skill {
     grid-template-columns: 1fr;
   }
   .wz__review > div {

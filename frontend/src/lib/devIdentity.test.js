@@ -14,9 +14,9 @@ describe('identityHeadersForPath', () => {
   it('área aluno envia X-Didax-Role aluno', () => {
     const got = identityHeadersForPath('/aluno/turmas', {})
     assert.equal(got['X-Didax-Role'], 'aluno')
-    assert.equal(got['X-Didax-User'], 'stu_maria')
-    assert.equal(got['X-Didax-Name'], 'Maria Silva')
-    assert.equal(got['X-Didax-Classes'], 'cls_9a')
+    assert.equal(got['X-Didax-User'], 'stu_e582edf5eced3b15')
+    assert.equal(got['X-Didax-Name'], 'Ana Beatriz')
+    assert.equal(got['X-Didax-Classes'], 'cls_51b630a6ad43a2df')
   })
 
   it('área professor envia X-Didax-Role professor', () => {

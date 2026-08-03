@@ -151,6 +151,13 @@ func cloneMaterial(v *material.Material) *material.Material {
 func cloneSubmission(v *correction.Submission) *correction.Submission {
 	out := *v
 	out.Answers = append([]correction.Answer(nil), v.Answers...)
+	out.Attachments = append([]correction.Attachment(nil), v.Attachments...)
+	if out.Origin == "" {
+		out.Origin = correction.OriginOnline
+	}
+	if out.Attachments == nil {
+		out.Attachments = []correction.Attachment{}
+	}
 	if v.Score != nil {
 		s := *v.Score
 		out.Score = &s

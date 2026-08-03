@@ -10,7 +10,8 @@ import GenerateExamForm, {
   toGeneratePayload,
 } from '../components/GenerateExamForm.jsx'
 import QuestionCard from '../components/QuestionCard.jsx'
-import { IconChevronLeft, IconPlus, IconSparkles, IconTrash } from '../components/icons/Icons.jsx'
+import { IconChevronLeft, IconDownload, IconPlus, IconSparkles, IconTrash } from '../components/icons/Icons.jsx'
+import ExportExamModal from '../components/ExportExamModal.jsx'
 import { PanelError, PanelLoading } from '../components/PanelState.jsx'
 import { Banner, Field, Modal, Spinner, StatusBadge } from '../components/ui.jsx'
 import { useAsync } from '../hooks/useAsync.js'
@@ -35,6 +36,7 @@ export default function AssessmentEditorPage() {
   const [generating, setGenerating] = useState(false)
   const [generateForm, setGenerateForm] = useState(() => blankGenerateForm())
   const [editingIndex, setEditingIndex] = useState(null)
+  const [exportOpen, setExportOpen] = useState(false)
   const { data, error, loading, reload } = useAsync(
     (signal) => isNew ? Promise.resolve(null) : assessments.get(id, signal),
     { deps: [id], immediate: !isNew },
@@ -129,6 +131,29 @@ export default function AssessmentEditorPage() {
     }
   }
 
+  const runExportDocx = async (options) => {
+    setBusy(true)
+    try {
+      await assessments.exportAssessment(id, 'docx', options)
+      setFeedback({ tone: 'success', text: 'Prova baixada em DOCX.' })
+    } catch (err) {
+      setFeedback({ tone: 'error', text: err.userMessage || err.message })
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  const runExportPdf = async (options) => {
+    setBusy(true)
+    try {
+      await assessments.printAssessmentPDF(id, options)
+    } catch (err) {
+      setFeedback({ tone: 'error', text: err.userMessage || err.message })
+    } finally {
+      setBusy(false)
+    }
+  }
+
   const updateItem = (index, patch) => setForm((current) => ({
     ...current,
     items: current.items.map((item, itemIndex) => itemIndex === index ? { ...item, ...patch } : item),
@@ -161,8 +186,20 @@ export default function AssessmentEditorPage() {
         {!readOnly && (
           <div className="module-actions">
             {isNew && <button className="btn btn--ghost" type="button" onClick={() => setGenerating(true)}><IconSparkles /> Gerar com IA</button>}
+            {!isNew && form.items.length > 0 && (
+              <button className="btn btn--ghost" type="button" onClick={() => setExportOpen(true)}>
+                <IconDownload /> Baixar
+              </button>
+            )}
             {!isNew && form.status === 'draft' && <button className="btn btn--ghost" type="button" disabled={busy || form.items.length === 0} onClick={publish}>Publicar</button>}
             <button className="btn btn--primary" type="submit" form="assessment-form" disabled={busy || !form.title.trim()}>{busy ? <Spinner /> : null} Salvar</button>
+          </div>
+        )}
+        {readOnly && !isNew && form.items.length > 0 && (
+          <div className="module-actions">
+            <button className="btn btn--primary" type="button" onClick={() => setExportOpen(true)}>
+              <IconDownload /> Baixar
+            </button>
           </div>
         )}
       </header>
@@ -232,6 +269,15 @@ export default function AssessmentEditorPage() {
         </section>
       </form>
       {generating && <GenerateAssessmentModal form={generateForm} setForm={setGenerateForm} classes={classes?.items ?? []} busy={busy} onClose={() => !busy && setGenerating(false)} onSubmit={runGenerate} />}
+      {exportOpen && !isNew && (
+        <ExportExamModal
+          assessment={form}
+          busy={busy}
+          onClose={() => !busy && setExportOpen(false)}
+          onDownloadDocx={runExportDocx}
+          onDownloadPdf={runExportPdf}
+        />
+      )}
     </div>
   )
 }

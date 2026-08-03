@@ -26,7 +26,36 @@ type FeedbackInput struct {
 	Answers     []correction.Answer
 }
 
-// CorrectionAI sugere feedback para uma submissão.
+// ScanGradeItem é uma questão da prova usada na correção por scan.
+type ScanGradeItem struct {
+	Prompt  string
+	Type    string
+	Choices []string
+	Answer  string
+	Points  float64
+}
+
+// ScanGradeInput contém a prova escaneada e o gabarito para a IA.
+type ScanGradeInput struct {
+	StudentName string
+	Title       string
+	Subject     string
+	Grade       string
+	Items       []ScanGradeItem
+	Filename    string
+	ContentType string
+	Data        []byte
+}
+
+// ScanGradeResult é o resultado da correção por scan.
+type ScanGradeResult struct {
+	Answers  []correction.Answer
+	Score    float64
+	Feedback string
+}
+
+// CorrectionAI sugere feedback e corrige scans importados.
 type CorrectionAI interface {
 	SuggestFeedback(context.Context, FeedbackInput) (string, error)
+	GradeFromScan(context.Context, ScanGradeInput) (ScanGradeResult, error)
 }

@@ -213,6 +213,37 @@ func TestToolPayloadToContent(t *testing.T) {
 	}
 }
 
+func TestScanGradeSystemPrompt(t *testing.T) {
+	t.Parallel()
+
+	for _, want := range []string{
+		"corretor especializado em provas escolares brasileiras",
+		"item_index inicia em 0",
+		"bolinha totalmente preenchida",
+		"score entre 0 e 10",
+		"emitir_correcao_scan",
+	} {
+		if !strings.Contains(scanGradeSystemPrompt, want) {
+			t.Fatalf("system prompt não contém %q:\n%s", want, scanGradeSystemPrompt)
+		}
+	}
+}
+
+func TestScanGradeUserPrompt(t *testing.T) {
+	t.Parallel()
+
+	got := scanGradeUserPrompt(`{"title":"Prova"}`)
+	for _, want := range []string{
+		"Corrija a prova escaneada",
+		"Briefing JSON:",
+		`{"title":"Prova"}`,
+	} {
+		if !strings.Contains(got, want) {
+			t.Fatalf("user prompt não contém %q:\n%s", want, got)
+		}
+	}
+}
+
 func TestInputSchemasNonEmpty(t *testing.T) {
 	t.Parallel()
 

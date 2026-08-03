@@ -171,6 +171,7 @@ func (s *Server) Handler() http.Handler {
 	authed.HandleFunc("PATCH /v1/assessments/{id}", s.updateAssessment)
 	authed.HandleFunc("DELETE /v1/assessments/{id}", s.deleteAssessment)
 	authed.HandleFunc("POST /v1/assessments/{id}/publish", s.publishAssessment)
+	authed.HandleFunc("GET /v1/assessments/{id}/export", s.exportAssessment)
 
 	authed.HandleFunc("POST /v1/materials", s.createMaterial)
 	authed.HandleFunc("GET /v1/materials", s.listMaterials)
@@ -184,10 +185,13 @@ func (s *Server) Handler() http.Handler {
 
 	authed.HandleFunc("POST /v1/corrections", s.createCorrection)
 	authed.HandleFunc("GET /v1/corrections", s.listCorrections)
+	authed.HandleFunc("POST /v1/corrections/import", s.importCorrections)
 	authed.HandleFunc("GET /v1/corrections/{id}", s.getCorrection)
+	authed.HandleFunc("GET /v1/corrections/{id}/exam", s.getCorrectionExam)
 	authed.HandleFunc("POST /v1/corrections/{id}/grade", s.gradeCorrection)
 	authed.HandleFunc("POST /v1/corrections/{id}/auto-grade", s.autoGradeCorrection)
 	authed.HandleFunc("POST /v1/corrections/{id}/ai/feedback", s.suggestCorrectionFeedback)
+	authed.HandleFunc("GET /v1/corrections/{id}/attachments/{idx}", s.getCorrectionAttachment)
 
 	authed.HandleFunc("POST /v1/fluency-tasks", s.createFluencyTask)
 	authed.HandleFunc("GET /v1/fluency-tasks", s.listFluencyTasks)

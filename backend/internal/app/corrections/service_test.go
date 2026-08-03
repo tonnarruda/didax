@@ -17,7 +17,7 @@ import (
 )
 
 func TestCreateListGetGradeESuggestFeedback(t *testing.T) {
-	svc := corrections.New(memrepo.New(), &ai.Fake{}, &sys.FixedClock{T: time.Now()}, &sys.SeqIDGen{}, nil, nil)
+	svc := corrections.New(memrepo.New(), &ai.Fake{}, &sys.FixedClock{T: time.Now()}, &sys.SeqIDGen{}, nil, nil, nil)
 	actor := lessonplan.Actor{UserID: "usr_1", TenantID: "sch_1", Role: lessonplan.RoleProfessor}
 	value, err := svc.Create(context.Background(), actor, correction.Input{AssessmentID: "asm_1", ClassID: "cls_1", StudentID: "stu_1", StudentName: "Ana"})
 	if err != nil {
@@ -40,7 +40,7 @@ func TestCreateListGetGradeESuggestFeedback(t *testing.T) {
 }
 
 func TestCoordinatorListsTenantCorrections(t *testing.T) {
-	svc := corrections.New(memrepo.New(), &ai.Fake{}, &sys.FixedClock{T: time.Now()}, &sys.SeqIDGen{}, nil, nil)
+	svc := corrections.New(memrepo.New(), &ai.Fake{}, &sys.FixedClock{T: time.Now()}, &sys.SeqIDGen{}, nil, nil, nil)
 	ctx := context.Background()
 	ana := lessonplan.Actor{UserID: "usr_ana", TenantID: "sch_a", Role: lessonplan.RoleProfessor}
 	coord := lessonplan.Actor{UserID: "usr_coord", TenantID: "sch_a", Role: lessonplan.RoleCoordinator}
@@ -63,7 +63,7 @@ func TestCoordinatorListsTenantCorrections(t *testing.T) {
 }
 
 func TestGradeForbiddenForCoordinator(t *testing.T) {
-	svc := corrections.New(memrepo.New(), &ai.Fake{}, &sys.FixedClock{T: time.Now()}, &sys.SeqIDGen{}, nil, nil)
+	svc := corrections.New(memrepo.New(), &ai.Fake{}, &sys.FixedClock{T: time.Now()}, &sys.SeqIDGen{}, nil, nil, nil)
 	ctx := context.Background()
 	ana := lessonplan.Actor{UserID: "usr_ana", TenantID: "sch_a", Role: lessonplan.RoleProfessor}
 	coord := lessonplan.Actor{UserID: "usr_coord", TenantID: "sch_a", Role: lessonplan.RoleCoordinator}
@@ -77,7 +77,7 @@ func TestGradeForbiddenForCoordinator(t *testing.T) {
 }
 
 func TestGetNotFoundForOtherOwner(t *testing.T) {
-	svc := corrections.New(memrepo.New(), &ai.Fake{}, &sys.FixedClock{T: time.Now()}, &sys.SeqIDGen{}, nil, nil)
+	svc := corrections.New(memrepo.New(), &ai.Fake{}, &sys.FixedClock{T: time.Now()}, &sys.SeqIDGen{}, nil, nil, nil)
 	ctx := context.Background()
 	ana := lessonplan.Actor{UserID: "usr_ana", TenantID: "sch_a", Role: lessonplan.RoleProfessor}
 	bruno := lessonplan.Actor{UserID: "usr_bruno", TenantID: "sch_a", Role: lessonplan.RoleProfessor}
@@ -91,7 +91,7 @@ func TestGetNotFoundForOtherOwner(t *testing.T) {
 }
 
 func TestSuggestFeedbackNilAI(t *testing.T) {
-	svc := corrections.New(memrepo.New(), nil, &sys.FixedClock{T: time.Now()}, &sys.SeqIDGen{}, nil, nil)
+	svc := corrections.New(memrepo.New(), nil, &sys.FixedClock{T: time.Now()}, &sys.SeqIDGen{}, nil, nil, nil)
 	ctx := context.Background()
 	actor := lessonplan.Actor{UserID: "usr_ana", TenantID: "sch_a", Role: lessonplan.RoleProfessor}
 	created, err := svc.Create(ctx, actor, correction.Input{AssessmentID: "asm_1", ClassID: "cls_1", StudentID: "stu_1", StudentName: "Aluno"})
@@ -104,7 +104,7 @@ func TestSuggestFeedbackNilAI(t *testing.T) {
 }
 
 func TestGradeRejectsInvalidScore(t *testing.T) {
-	svc := corrections.New(memrepo.New(), &ai.Fake{}, &sys.FixedClock{T: time.Now()}, &sys.SeqIDGen{}, nil, nil)
+	svc := corrections.New(memrepo.New(), &ai.Fake{}, &sys.FixedClock{T: time.Now()}, &sys.SeqIDGen{}, nil, nil, nil)
 	ctx := context.Background()
 	actor := lessonplan.Actor{UserID: "usr_1", TenantID: "sch_1", Role: lessonplan.RoleProfessor}
 	created, err := svc.Create(ctx, actor, correction.Input{AssessmentID: "asm_1", ClassID: "cls_1", StudentID: "stu_1", StudentName: "Ana"})
@@ -117,7 +117,7 @@ func TestGradeRejectsInvalidScore(t *testing.T) {
 }
 
 func TestCreateRejectsInvalidInput(t *testing.T) {
-	svc := corrections.New(memrepo.New(), &ai.Fake{}, &sys.FixedClock{T: time.Now()}, &sys.SeqIDGen{}, nil, nil)
+	svc := corrections.New(memrepo.New(), &ai.Fake{}, &sys.FixedClock{T: time.Now()}, &sys.SeqIDGen{}, nil, nil, nil)
 	actor := lessonplan.Actor{UserID: "usr_1", TenantID: "sch_1", Role: lessonplan.RoleProfessor}
 	_, err := svc.Create(context.Background(), actor, correction.Input{AssessmentID: "asm_1", StudentName: "  "})
 	if lessonplan.CodeOf(err) != lessonplan.CodeValidation {
@@ -125,9 +125,75 @@ func TestCreateRejectsInvalidInput(t *testing.T) {
 	}
 }
 
+func TestStudentGetExamRevealsAnswersOnlyWhenGraded(t *testing.T) {
+	ctx := context.Background()
+	repo := memrepo.New()
+	clock := &sys.FixedClock{T: time.Date(2026, 8, 1, 12, 0, 0, 0, time.UTC)}
+	ids := &sys.SeqIDGen{}
+	asmSvc := assessments.New(repo, &ai.Fake{}, clock, ids, repo)
+	clsSvc := classes.New(repo, clock, ids, nil)
+	svc := corrections.New(repo, &ai.Fake{}, clock, ids, repo, repo, nil)
+
+	prof := lessonplan.Actor{UserID: "usr_ana", TenantID: "sch_a", Role: lessonplan.RoleProfessor, Name: "Ana"}
+	class, err := clsSvc.Create(ctx, prof, classes.CreateInput{Name: "5º A"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	class, err = clsSvc.AddStudent(ctx, prof, class.ID, classes.AddStudentInput{Name: "Maria"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	stuID := class.Students[0].ID
+	asm, err := asmSvc.Create(ctx, prof, assessments.CreateInput{
+		Title: "Prova", Subject: "Mat", Grade: "5º", ClassIDs: []string{class.ID},
+		Items: []assessment.AssessmentItem{
+			{Prompt: "Q1", Type: "mcq", Choices: []string{"A", "B"}, Answer: "B", Points: 10},
+		},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := asmSvc.Publish(ctx, prof, asm.ID); err != nil {
+		t.Fatal(err)
+	}
+
+	stu := lessonplan.Actor{UserID: stuID, Name: "Maria", TenantID: "sch_a", Role: lessonplan.RoleStudent}
+	sub, err := svc.Create(ctx, stu, correction.Input{
+		AssessmentID: asm.ID, ClassID: class.ID,
+		Answers: []correction.Answer{{ItemIndex: 0, Text: "A"}},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	pendingExam, err := svc.GetExam(ctx, stu, sub.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if pendingExam.Items[0].Answer != "" {
+		t.Fatalf("pendente não deve revelar gabarito: %+v", pendingExam.Items[0])
+	}
+
+	if _, err := svc.Grade(ctx, prof, sub.ID, 0, "Estude mais"); err != nil {
+		t.Fatal(err)
+	}
+	gradedExam, err := svc.GetExam(ctx, stu, sub.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if gradedExam.Items[0].Answer != "B" {
+		t.Fatalf("corrigida deve revelar gabarito: %+v", gradedExam.Items[0])
+	}
+
+	other := lessonplan.Actor{UserID: "stu_other", TenantID: "sch_a", Role: lessonplan.RoleStudent}
+	if _, err := svc.GetExam(ctx, other, sub.ID); lessonplan.CodeOf(err) != lessonplan.CodeNotFound {
+		t.Fatalf("outro aluno = %v, quer not_found", err)
+	}
+}
+
 func TestStudentListsAndGetsOwnSubmissions(t *testing.T) {
 	repo := memrepo.New()
-	svc := corrections.New(repo, &ai.Fake{}, &sys.FixedClock{T: time.Now()}, &sys.SeqIDGen{}, nil, nil)
+	svc := corrections.New(repo, &ai.Fake{}, &sys.FixedClock{T: time.Now()}, &sys.SeqIDGen{}, nil, nil, nil)
 	ctx := context.Background()
 	prof := lessonplan.Actor{UserID: "usr_ana", TenantID: "sch_a", Role: lessonplan.RoleProfessor}
 	stu := lessonplan.Actor{UserID: "stu_1", TenantID: "sch_a", Role: lessonplan.RoleStudent}
@@ -165,7 +231,7 @@ func TestStudentSubmitsOwnAssessment(t *testing.T) {
 	ids := &sys.SeqIDGen{}
 	asmSvc := assessments.New(repo, &ai.Fake{}, clock, ids, repo)
 	clsSvc := classes.New(repo, clock, ids, nil)
-	svc := corrections.New(repo, &ai.Fake{}, clock, ids, repo, repo)
+	svc := corrections.New(repo, &ai.Fake{}, clock, ids, repo, repo, nil)
 
 	prof := lessonplan.Actor{UserID: "usr_ana", TenantID: "sch_a", Role: lessonplan.RoleProfessor, Name: "Ana"}
 	class, err := clsSvc.Create(ctx, prof, classes.CreateInput{Name: "9º A"})
@@ -227,7 +293,7 @@ func TestStudentCannotSubmitUnpublishedOrOtherClass(t *testing.T) {
 	ids := &sys.SeqIDGen{}
 	asmSvc := assessments.New(repo, &ai.Fake{}, clock, ids, repo)
 	clsSvc := classes.New(repo, clock, ids, nil)
-	svc := corrections.New(repo, &ai.Fake{}, clock, ids, repo, repo)
+	svc := corrections.New(repo, &ai.Fake{}, clock, ids, repo, repo, nil)
 
 	prof := lessonplan.Actor{UserID: "usr_ana", TenantID: "sch_a", Role: lessonplan.RoleProfessor}
 	class, err := clsSvc.Create(ctx, prof, classes.CreateInput{Name: "9º A"})
@@ -277,7 +343,7 @@ func TestAutoGradeByAnswerKey(t *testing.T) {
 	ids := &sys.SeqIDGen{}
 	asmSvc := assessments.New(repo, &ai.Fake{}, clock, ids, repo)
 	clsSvc := classes.New(repo, clock, ids, nil)
-	svc := corrections.New(repo, &ai.Fake{}, clock, ids, repo, repo)
+	svc := corrections.New(repo, &ai.Fake{}, clock, ids, repo, repo, nil)
 
 	prof := lessonplan.Actor{UserID: "usr_ana", TenantID: "sch_a", Role: lessonplan.RoleProfessor, Name: "Ana"}
 	class, err := clsSvc.Create(ctx, prof, classes.CreateInput{Name: "9º A"})
@@ -318,8 +384,8 @@ func TestAutoGradeByAnswerKey(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if graded.Status != correction.StatusGraded || graded.Score == nil || *graded.Score != 5 {
-		t.Fatalf("AutoGrade = %+v, quer nota 5", graded)
+	if graded.Status != correction.StatusGraded || graded.Score == nil || *graded.Score != 10 {
+		t.Fatalf("AutoGrade = %+v, quer nota 10 (só objetiva; discursiva excluída)", graded)
 	}
 	if graded.Feedback == "" {
 		t.Fatal("feedback da correção automática vazio")

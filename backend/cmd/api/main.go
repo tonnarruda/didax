@@ -136,7 +136,11 @@ func runWithContext(rootCtx context.Context) error {
 		return fmt.Errorf("repositório sem suporte a correções")
 	}
 	materialsSvc := materials.New(materialRepo, contentAI, clock, ids)
-	correctionsSvc := corrections.New(correctionRepo, contentAI, clock, ids, assessmentRepo, classRepo)
+	scanStore, err := fluencykit.NewLocalStorage("data/correction-scans")
+	if err != nil {
+		return fmt.Errorf("storage de scans de correção: %w", err)
+	}
+	correctionsSvc := corrections.New(correctionRepo, contentAI, clock, ids, assessmentRepo, classRepo, scanStore)
 	reportsSvc := reports.New(correctionRepo, assessmentRepo, classRepo)
 	librarySvc := library.New(repo, assessmentRepo, materialRepo)
 	aichatSvc := aichat.New(calendarSvc, clock, ids)

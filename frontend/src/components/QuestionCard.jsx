@@ -15,6 +15,52 @@ function isCorrectChoice(choice, answer) {
   return String(choice).trim() === String(answer).trim()
 }
 
+function normalizeAnswer(value) {
+  return String(value ?? '').trim().toLowerCase().replace(/\s+/g, ' ')
+}
+
+/** Remove comentário de correção embutido na resposta (ex.: "30 321 (errado, gabarito: …)"). */
+function primaryStudentAnswer(studentAnswer) {
+  let answer = normalizeAnswer(studentAnswer)
+  const cut = answer.search(/\s*\((?:errado|correto|gabarito)\b/i)
+  if (cut > 0) answer = answer.slice(0, cut).trim()
+  return answer
+}
+
+/** Verifica se a alternativa corresponde à resposta do aluno (texto, letra ou V/F). */
+function isStudentChoice(choice, studentAnswer, question, choiceIndex) {
+  const answer = primaryStudentAnswer(studentAnswer)
+  if (!answer) return false
+  const choiceNorm = normalizeAnswer(choice)
+  if (answer === choiceNorm) return true
+
+  const letter = LETTERS[choiceIndex]?.toLowerCase()
+  if (letter) {
+    if (
+      answer === letter
+      || answer === `${letter}.`
+      || answer === `${letter})`
+      || answer.startsWith(`${letter}) `)
+      || answer.startsWith(`${letter}. `)
+    ) {
+      return true
+    }
+  }
+
+  if (question.type === 'true_false') {
+    const truthy = ['true', 'verdadeiro', 'v']
+    const falsy = ['false', 'falso', 'f']
+    if (choice === 'Verdadeiro' || truthy.includes(choiceNorm)) {
+      return truthy.includes(answer)
+    }
+    if (choice === 'Falso' || falsy.includes(choiceNorm)) {
+      return falsy.includes(answer)
+    }
+  }
+
+  return false
+}
+
 function formatAnswer(question) {
   if (question.type === 'true_false') {
     const value = String(question.answer).trim().toLowerCase()
@@ -28,7 +74,7 @@ function formatAnswer(question) {
  * Card de questão.
  * @param {object} props
  * @param {'review'|'take'} [props.mode] review = professor (gabarito); take = aluno responde
- * @param {string} [props.value] resposta do aluno (modo take)
+ * @param {string} [props.value] resposta do aluno (modo take ou revisão de correção)
  * @param {(value: string) => void} [props.onAnswerChange]
  * @param {boolean} [props.disabled]
  */
@@ -43,6 +89,7 @@ export default function QuestionCard({
   onAnswerChange,
   disabled = false,
   showPoints = false,
+  studentTagLabel = 'resposta do aluno',
 }) {
   const [gabaritoOpen, setGabaritoOpen] = useState(defaultGabaritoOpen)
   const difficulty = question.difficulty || 'medium'
@@ -55,6 +102,7 @@ export default function QuestionCard({
   const isTake = mode === 'take'
   const hideGabarito = isTake
   const points = Number(question.points)
+  const hasStudentValue = String(value ?? '').trim() !== ''
 
   return (
     <article className={`qcard${isTake ? ' qcard--take' : ''}`}>
@@ -92,6 +140,14 @@ export default function QuestionCard({
         <ul className="qcard__choices" role={isTake ? 'radiogroup' : undefined} aria-label={isTake ? `Alternativas da questão ${(index ?? 0) + 1}` : undefined}>
           {options.map((choice, choiceIndex) => {
             const selected = isTake && String(value) === String(choice)
+            const studentPick = !isTake && hasStudentValue && isStudentChoice(choice, value, question, choiceIndex)
+            const studentMatchesKey = studentPick && (
+              isCorrectChoice(choice, question.answer)
+              || (question.type === 'true_false' && (
+                (choice === 'Verdadeiro' && ['true', 'verdadeiro', 'v'].includes(String(question.answer).trim().toLowerCase()))
+                || (choice === 'Falso' && ['false', 'falso', 'f'].includes(String(question.answer).trim().toLowerCase()))
+              ))
+            )
             const correct = !isTake && (
               isCorrectChoice(choice, question.answer)
               || (question.type === 'true_false' && (
@@ -119,11 +175,17 @@ export default function QuestionCard({
                 </li>
               )
             }
+            const studentClass = studentPick
+              ? (studentMatchesKey ? ' is-student-correct' : ' is-student-wrong')
+              : ''
             return (
-              <li key={`${choiceIndex}-${choice}`} className={`qcard__choice${correct ? ' is-correct' : ''}`}>
+              <li key={`${choiceIndex}-${choice}`} className={`qcard__choice${correct ? ' is-correct' : ''}${studentClass}`}>
                 <span className="qcard__radio" aria-hidden="true" />
                 <span className="qcard__choice-label">{LETTERS[choiceIndex]}.</span>
                 <span className="qcard__choice-text">{choice}</span>
+                {studentPick && (
+                  <span className="qcard__student-tag">{studentTagLabel}</span>
+                )}
                 {correct && <span className="qcard__check" aria-label="Resposta correta">✓</span>}
               </li>
             )

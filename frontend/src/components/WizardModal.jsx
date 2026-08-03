@@ -70,12 +70,79 @@ const LANGUAGES = [
   { value: 'es', label: 'Español' },
 ]
 
-const FOCUS_OPTIONS = [
+const DEFAULT_FOCUS_OPTIONS = [
   'Compreender o conceito',
   'Resolver problemas',
-  'Operações com frações',
   'Aplicações no cotidiano',
+  'Praticar e consolidar',
 ]
+
+const FOCUS_OPTIONS_BY_SUBJECT = {
+  Matemática: [
+    'Compreender o conceito',
+    'Resolver problemas',
+    'Operações e cálculos',
+    'Aplicações no cotidiano',
+  ],
+  Português: [
+    'Compreender o texto',
+    'Produção textual',
+    'Gramática e ortografia',
+    'Leitura e interpretação',
+  ],
+  História: [
+    'Compreender o contexto histórico',
+    'Analisar fontes e documentos',
+    'Relacionar passado e presente',
+    'Construir linhas do tempo',
+  ],
+  Ciências: [
+    'Compreender o conceito',
+    'Investigar e experimentar',
+    'Observar fenômenos',
+    'Aplicações no cotidiano',
+  ],
+  Geografia: [
+    'Compreender o espaço geográfico',
+    'Ler mapas e gráficos',
+    'Relacionar sociedade e natureza',
+    'Aplicações no cotidiano',
+  ],
+  Inglês: [
+    'Compreender o vocabulário',
+    'Praticar conversação',
+    'Leitura e interpretação',
+    'Produção escrita',
+  ],
+  Arte: [
+    'Explorar linguagens artísticas',
+    'Criar e expressar',
+    'Analisar obras e referências',
+    'Apreciar e contextualizar',
+  ],
+  'Educação Física': [
+    'Praticar movimentos e habilidades',
+    'Compreender regras e estratégias',
+    'Cooperar e jogar em equipe',
+    'Cuidar do corpo e da saúde',
+  ],
+  Biologia: [
+    'Compreender o conceito',
+    'Analisar processos biológicos',
+    'Investigar e experimentar',
+    'Aplicações no cotidiano',
+  ],
+  'Ensino Religioso': [
+    'Compreender valores e tradições',
+    'Dialogar sobre diversidade',
+    'Refletir sobre ética e convivência',
+    'Relacionar fé e cotidiano',
+  ],
+}
+
+function focusOptionsFor(subject) {
+  return FOCUS_OPTIONS_BY_SUBJECT[subject] ?? DEFAULT_FOCUS_OPTIONS
+}
 
 const CONDUCT_OPTIONS = [
   {
@@ -134,8 +201,6 @@ export default function WizardModal() {
   const [bnccHits, setBnccHits] = useState([])
   const [bnccLoading, setBnccLoading] = useState(false)
   const [bnccOpen, setBnccOpen] = useState(false)
-  const [showCustomSkill, setShowCustomSkill] = useState(false)
-  const [customSkill, setCustomSkill] = useState({ code: '', description: '' })
   const [chatInput, setChatInput] = useState('')
   const [genDone, setGenDone] = useState(0)
   const [genActive, setGenActive] = useState(false)
@@ -235,21 +300,6 @@ export default function WizardModal() {
   }
 
   const removeSkill = (code) => set({ skills: form.skills.filter((s) => s.code !== code) })
-
-  const addCustomSkill = () => {
-    const code = customSkill.code.trim()
-    if (!code) return
-    if (!selectedCodes.has(code)) {
-      set({
-        skills: [
-          ...form.skills,
-          { code, description: customSkill.description.trim() },
-        ],
-      })
-    }
-    setCustomSkill({ code: '', description: '' })
-    setShowCustomSkill(false)
-  }
 
   const addResource = () => {
     const name = resourceDraft.trim()
@@ -495,11 +545,6 @@ export default function WizardModal() {
               selectedCodes={selectedCodes}
               toggleSkill={toggleSkill}
               removeSkill={removeSkill}
-              showCustomSkill={showCustomSkill}
-              setShowCustomSkill={setShowCustomSkill}
-              customSkill={customSkill}
-              setCustomSkill={setCustomSkill}
-              addCustomSkill={addCustomSkill}
             />
           )}
 
@@ -581,11 +626,6 @@ function BriefingStep({
   selectedCodes,
   toggleSkill,
   removeSkill,
-  showCustomSkill,
-  setShowCustomSkill,
-  customSkill,
-  setCustomSkill,
-  addCustomSkill,
 }) {
   return (
     <div className="ac-brief">
@@ -619,7 +659,7 @@ function BriefingStep({
             <select
               className="select"
               value={form.subject}
-              onChange={(e) => set({ subject: e.target.value })}
+              onChange={(e) => set({ subject: e.target.value, focuses: [] })}
             >
               {SUBJECTS.map((s) => (
                 <option key={s} value={s}>
@@ -740,7 +780,19 @@ function BriefingStep({
               BNCC <span className="ac-field__opt">opcional</span>
             </span>
           </div>
-          <div className="wz-bncc__panel">
+          <div
+            className="wz-bncc__panel"
+            role="button"
+            tabIndex={0}
+            onClick={() => setBnccOpen((o) => !o)}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter' || e.key === ' ') {
+                e.preventDefault()
+                setBnccOpen((o) => !o)
+              }
+            }}
+            aria-label="Adicionar habilidade BNCC"
+          >
             <ul className="wz-bncc__list">
               {form.skills.length === 0 && (
                 <li className="wz-bncc__empty">Nenhuma habilidade selecionada</li>
@@ -754,7 +806,10 @@ function BriefingStep({
                   <button
                     type="button"
                     className="wz-bncc__remove"
-                    onClick={() => removeSkill(s.code)}
+                    onClick={(e) => {
+                      e.stopPropagation()
+                      removeSkill(s.code)
+                    }}
                     aria-label={`Remover ${s.code}`}
                   >
                     <IconTrash />
@@ -765,7 +820,10 @@ function BriefingStep({
             <button
               type="button"
               className="wz-bncc__add"
-              onClick={() => setBnccOpen((o) => !o)}
+              onClick={(e) => {
+                e.stopPropagation()
+                setBnccOpen((o) => !o)
+              }}
               aria-label="Adicionar habilidade BNCC"
             >
               <IconPlus />
@@ -804,35 +862,6 @@ function BriefingStep({
                   )
                 })}
               </ul>
-            </div>
-          )}
-          {!showCustomSkill ? (
-            <button
-              type="button"
-              className="wz__link"
-              onClick={() => setShowCustomSkill(true)}
-            >
-              + Adicionar habilidades personalizadas
-            </button>
-          ) : (
-            <div className="wz__custom-skill">
-              <input
-                className="input"
-                placeholder="Código"
-                value={customSkill.code}
-                onChange={(e) => setCustomSkill((c) => ({ ...c, code: e.target.value }))}
-              />
-              <input
-                className="input"
-                placeholder="Descrição"
-                value={customSkill.description}
-                onChange={(e) =>
-                  setCustomSkill((c) => ({ ...c, description: e.target.value }))
-                }
-              />
-              <button type="button" className="wz-pill wz-pill--on" onClick={addCustomSkill}>
-                Adicionar
-              </button>
             </div>
           )}
         </div>
@@ -882,6 +911,8 @@ function BriefingStep({
 }
 
 function RefineStep({ form, set, chatInput, setChatInput, onSubmitDifferential }) {
+  const focusOptions = focusOptionsFor(form.subject)
+
   const toggleFocus = (opt) => {
     const on = form.focuses.includes(opt)
     set({
@@ -912,7 +943,7 @@ function RefineStep({ form, set, chatInput, setChatInput, onSubmitDifferential }
           <p className="ac-chat__q">Qual será o foco principal desta aula?</p>
           <p className="ac-chat__hint">Você pode selecionar mais de uma opção.</p>
           <div className="ac-choices">
-            {FOCUS_OPTIONS.map((opt) => (
+            {focusOptions.map((opt) => (
               <button
                 key={opt}
                 type="button"

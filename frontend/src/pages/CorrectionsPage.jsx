@@ -3,8 +3,9 @@ import { useMemo, useState } from 'react'
 import * as assessments from '../api/assessments.js'
 import { listClasses } from '../api/classes.js'
 import * as corrections from '../api/corrections.js'
+import ImportScansModal from '../components/ImportScansModal.jsx'
 import QuestionCard from '../components/QuestionCard.jsx'
-import { IconAssessment, IconSearch, IconSparkles } from '../components/icons/Icons.jsx'
+import { IconAssessment, IconDownload, IconSearch, IconSparkles } from '../components/icons/Icons.jsx'
 import { PanelEmpty, PanelError, PanelLoading } from '../components/PanelState.jsx'
 import { Banner, Field, Modal, Spinner } from '../components/ui.jsx'
 import { useAsync } from '../hooks/useAsync.js'
@@ -41,12 +42,14 @@ export default function CorrectionsPage() {
   const [filters, setFilters] = useState({ assessment_id: '', class_id: '', status: '' })
   const [selected, setSelected] = useState(null)
   const [feedback, setFeedback] = useState(null)
+  const [importOpen, setImportOpen] = useState(false)
+  const [importBusy, setImportBusy] = useState(false)
   const { data, error, loading, reload } = useAsync(
     (signal) => corrections.list(filters, signal),
     { deps: [filters.assessment_id, filters.class_id, filters.status] },
   )
   const { data: classesData } = useAsync((signal) => listClasses(signal))
-  const { data: assessmentsData } = useAsync((signal) => assessments.list({}, signal))
+  const { data: assessmentsData } = useAsync((signal) => assessments.list({ status: 'published' }, signal))
 
   const classById = useMemo(() => indexById(classesData?.items), [classesData])
   const assessmentById = useMemo(() => indexById(assessmentsData?.items), [assessmentsData])
@@ -67,7 +70,9 @@ export default function CorrectionsPage() {
       error: null,
     })
     try {
-      const assessment = await assessments.get(submission.assessment_id)
+      const assessment = isStudent
+        ? await corrections.getExam(submission.id)
+        : await assessments.get(submission.assessment_id)
       setSelected((value) => (value && value.submission.id === submission.id
         ? { ...value, assessment, assessmentLoading: false }
         : value))
@@ -129,6 +134,32 @@ export default function CorrectionsPage() {
     }
   }
 
+  const runImport = async (payload) => {
+    setImportBusy(true)
+    try {
+      const result = await corrections.importScans(payload)
+      const ok = result.items?.length ?? 0
+      const fail = result.errors?.length ?? 0
+      setImportOpen(false)
+      if (ok && !fail) {
+        setFeedback({ tone: 'success', text: `${ok} prova(s) importada(s) e corrigida(s).` })
+      } else if (ok && fail) {
+        setFeedback({
+          tone: 'info',
+          text: `${ok} importada(s); ${fail} com erro: ${result.errors.map((e) => e.message).join('; ')}`,
+        })
+      } else {
+        setFeedback({
+          tone: 'error',
+          text: result.errors?.[0]?.message || 'Nenhuma prova foi importada.',
+        })
+      }
+      await reload()
+    } finally {
+      setImportBusy(false)
+    }
+  }
+
   const items = data?.items ?? []
   return (
     <div className="module-page">
@@ -143,6 +174,13 @@ export default function CorrectionsPage() {
                 : 'Revise submissões, atribua notas e envie devolutivas.'}
           </p>
         </div>
+        {!readOnly && !isStudent && (
+          <div className="module-actions">
+            <button className="btn btn--primary" type="button" onClick={() => setImportOpen(true)}>
+              <IconDownload /> Importar provas
+            </button>
+          </div>
+        )}
       </header>
       <div className="module-toolbar">
         <div className="plans__search"><IconSearch className="plans__search-icon" /><input className="plans__search-input" placeholder="ID da avaliação" value={filters.assessment_id} onChange={(e) => setFilters((value) => ({ ...value, assessment_id: e.target.value }))} /></div>
@@ -167,13 +205,17 @@ export default function CorrectionsPage() {
                   </button>
                   <p className="module-list__meta">
                     {isStudent
-                      ? `${className} • ${item.answers.length} ${item.answers.length === 1 ? 'resposta' : 'respostas'}`
-                      : `${examTitle} • ${className} • ${item.answers.length} ${item.answers.length === 1 ? 'resposta' : 'respostas'}`}
+                      ? `${className}${item.status === 'graded' && item.score != null ? ` • Nota ${item.score}/10` : ''}`
+                      : `${examTitle} • ${className} • ${item.answers.length} ${item.answers.length === 1 ? 'resposta' : 'respostas'}${item.origin === 'import' ? ' • Importada' : ''}`}
                   </p>
                 </div>
                 <span className="event-kind">{item.status === 'graded' ? `Corrigida${item.score !== null ? ` • Nota ${item.score}` : ''}` : 'Pendente'}</span>
                 <button className="btn btn--ghost" type="button" onClick={() => openGrade(item)}>
-                  {readOnly || isStudent ? 'Ver prova' : item.status === 'graded' ? 'Revisar' : 'Corrigir'}
+                  {isStudent
+                    ? (item.status === 'graded' ? 'Ver prova corrigida' : 'Ver envio')
+                    : readOnly
+                      ? 'Ver prova'
+                      : item.status === 'graded' ? 'Revisar' : 'Corrigir'}
                 </button>
               </li>
             )
@@ -192,6 +234,15 @@ export default function CorrectionsPage() {
           onAutoGrade={autoGrade}
         />
       )}
+      {importOpen && (
+        <ImportScansModal
+          assessments={assessmentsData?.items ?? []}
+          classes={classesData?.items ?? []}
+          busy={importBusy}
+          onClose={() => !importBusy && setImportOpen(false)}
+          onSubmit={runImport}
+        />
+      )}
     </div>
   )
 }
@@ -203,6 +254,7 @@ function CorrectionModal({ selected, readOnly, isStudent, onClose, onChange, onG
   const title = selected.assessment?.title
     ? `${selected.assessment.title} — ${selected.submission.student_name}`
     : `Correção de ${selected.submission.student_name}`
+  const showCorrectedReview = !isStudent || selected.submission.status === 'graded'
 
   return (
     <Modal
@@ -228,6 +280,36 @@ function CorrectionModal({ selected, readOnly, isStudent, onClose, onChange, onG
       )}
     >
       <div className="module-form">
+        {isStudent && selected.submission.status === 'graded' && (
+          <div className="correction-score-banner">
+            <strong>Nota: {selected.submission.score ?? selected.score}/10</strong>
+            {selected.submission.feedback || selected.feedback ? (
+              <p>{selected.submission.feedback || selected.feedback}</p>
+            ) : null}
+          </div>
+        )}
+        {isStudent && selected.submission.status !== 'graded' && (
+          <Banner tone="info">Sua prova ainda está aguardando correção. A nota e o gabarito aparecerão quando o professor corrigir.</Banner>
+        )}
+        {selected.submission.origin === 'import' && (
+          <div className="correction-import-banner">
+            <span className="event-kind">Importada</span>
+            {(selected.submission.attachments ?? []).map((att) => (
+              <button
+                key={att.index}
+                type="button"
+                className="btn btn--ghost"
+                onClick={() => {
+                  corrections.openAttachment(selected.submission.id, att.index).catch((err) => {
+                    onChange({ error: err.message || 'Não foi possível abrir o scan.' })
+                  })
+                }}
+              >
+                Ver scan{att.name ? `: ${att.name}` : ''}
+              </button>
+            ))}
+          </div>
+        )}
         {selected.assessmentLoading && <PanelLoading rows={4} label="Carregando prova" />}
         {selected.assessmentError && (
           <Banner tone="error">{selected.assessmentError}</Banner>
@@ -235,30 +317,47 @@ function CorrectionModal({ selected, readOnly, isStudent, onClose, onChange, onG
 
         {!selected.assessmentLoading && examItems.length > 0 && (
           <section>
-            <h3 className="module-section-title">Prova completa</h3>
+            <h3 className="module-section-title">{showCorrectedReview ? 'Prova corrigida' : 'Prova completa'}</h3>
             <p className="module-list__meta">
               Pesos das questões: {totalWeight} • Nota final na escala 0–10
             </p>
             <div className="qcard-list">
-              {examItems.map((item, index) => (
-                <div key={index} className="correction-question">
-                  <QuestionCard
-                    question={isStudent ? { ...item, answer: '' } : item}
-                    index={index}
-                    mode={isStudent ? 'take' : 'review'}
-                    value={byIndex[index] ?? ''}
-                    disabled
-                    defaultGabaritoOpen={!isStudent}
-                    showPoints
-                  />
-                  {!isStudent && (
-                    <div className="correction-student-answer">
-                      <strong>Resposta do aluno</strong>
-                      <p>{byIndex[index] || 'Sem resposta'}</p>
-                    </div>
-                  )}
-                </div>
-              ))}
+              {examItems.map((item, index) => {
+                const studentAnswer = byIndex[index] ?? ''
+                const key = String(item.answer ?? '').trim().toLowerCase().replace(/\s+/g, ' ')
+                const studentRaw = String(studentAnswer).trim().toLowerCase().replace(/\s+/g, ' ')
+                const cut = studentRaw.search(/\s*\((?:errado|correto|gabarito)\b/i)
+                const student = cut > 0 ? studentRaw.slice(0, cut).trim() : studentRaw
+                const markedWrong = /\(\s*errado\b/i.test(studentRaw)
+                const markedRight = /\(\s*correto\b/i.test(studentRaw)
+                const tfMatch = item.type === 'true_false' && (
+                  (['true', 'verdadeiro', 'v'].includes(key) && ['true', 'verdadeiro', 'v'].includes(student))
+                  || (['false', 'falso', 'f'].includes(key) && ['false', 'falso', 'f'].includes(student))
+                )
+                const matchesKey = Boolean(student) && Boolean(key) && (student === key || tfMatch)
+                const isWrong = Boolean(student) && (markedWrong || (!markedRight && Boolean(key) && !matchesKey))
+                const isRight = Boolean(student) && !isWrong && (markedRight || matchesKey)
+                return (
+                  <div key={index} className="correction-question">
+                    <QuestionCard
+                      question={showCorrectedReview ? item : { ...item, answer: '' }}
+                      index={index}
+                      mode={showCorrectedReview ? 'review' : 'take'}
+                      value={studentAnswer}
+                      disabled
+                      defaultGabaritoOpen={showCorrectedReview}
+                      showPoints
+                      studentTagLabel={isStudent ? 'sua resposta' : 'resposta do aluno'}
+                    />
+                    {showCorrectedReview && !isStudent && (
+                      <div className={`correction-student-answer${isWrong ? ' is-wrong' : isRight ? ' is-right' : ''}`}>
+                        <strong>Resposta do aluno</strong>
+                        <p>{studentAnswer || 'Sem resposta'}</p>
+                      </div>
+                    )}
+                  </div>
+                )
+              })}
             </div>
           </section>
         )}
@@ -279,7 +378,7 @@ function CorrectionModal({ selected, readOnly, isStudent, onClose, onChange, onG
 
         {selected.error && <Banner tone="error">{selected.error}</Banner>}
 
-        {(selected.submission.status === 'graded' || (!readOnly && !isStudent)) && (
+        {(selected.submission.status === 'graded' || (!readOnly && !isStudent)) && !isStudent && (
           <form id="grade-form" className="module-form" onSubmit={onGrade}>
             <Field label="Nota (0–10)" htmlFor="correction-score">
               <input
@@ -292,8 +391,8 @@ function CorrectionModal({ selected, readOnly, isStudent, onClose, onChange, onG
                 value={selected.score}
                 onChange={(e) => onChange({ score: e.target.value })}
                 required
-                readOnly={readOnly || isStudent}
-                disabled={readOnly || isStudent}
+                readOnly={readOnly}
+                disabled={readOnly}
               />
             </Field>
             <Field label="Devolutiva" htmlFor="correction-feedback">
@@ -303,11 +402,11 @@ function CorrectionModal({ selected, readOnly, isStudent, onClose, onChange, onG
                 rows="7"
                 value={selected.feedback}
                 onChange={(e) => onChange({ feedback: e.target.value })}
-                readOnly={readOnly || isStudent}
-                disabled={readOnly || isStudent}
+                readOnly={readOnly}
+                disabled={readOnly}
               />
             </Field>
-            {!readOnly && !isStudent && (
+            {!readOnly && (
               <button className="btn btn--ghost" type="button" disabled={selected.busy || selected.aiBusy} onClick={onSuggest}>
                 {selected.aiBusy ? <Spinner /> : <IconSparkles />} Sugerir devolutiva com IA
               </button>

@@ -35,15 +35,16 @@ type HandoffSeed = assessment.HandoffSeed
 
 // GenerateInput contém o briefing para gerar uma avaliação.
 type GenerateInput struct {
-	Theme      string
-	Subject    string
-	Grade      string
-	Count      int
-	SkillCodes []string
-	ClassIDs   []string
-	Rubric     string
-	Difficulty question.Difficulty
-	Types      []ports.QuestionTypeCount
+	Theme         string
+	Subject       string
+	Grade         string
+	Count         int
+	SkillCodes    []string
+	ClassIDs      []string
+	Rubric        string
+	Difficulty    question.Difficulty
+	Difficulties  []question.Difficulty
+	Types         []ports.QuestionTypeCount
 }
 
 // New monta o serviço de avaliações. classes pode ser nil quando alunos não são suportados.
@@ -181,9 +182,29 @@ func (s *Service) Generate(ctx context.Context, actor lessonplan.Actor, in Gener
 		strings.TrimSpace(in.Grade) == "" || in.Count < 1 || in.Count > 50 {
 		return nil, lessonplan.Invalid("briefing de geração inválido")
 	}
-	if in.Difficulty == "" {
-		in.Difficulty = question.DifficultyMedium
+	gen := ports.QuestionGeneration{
+		Theme: in.Theme, Subject: in.Subject, Grade: in.Grade, Count: in.Count, SkillCodes: in.SkillCodes,
+		Difficulty: in.Difficulty, Difficulties: in.Difficulties, Types: in.Types,
 	}
+	if len(in.Difficulties) > 0 {
+		ok := false
+		for _, d := range in.Difficulties {
+			if d == question.DifficultyEasy || d == question.DifficultyMedium || d == question.DifficultyHard {
+				ok = true
+				break
+			}
+		}
+		if !ok {
+			return nil, lessonplan.Invalid("dificuldade inválida", lessonplan.FieldError{Field: "difficulties", Reason: "invalid"})
+		}
+	} else if in.Difficulty != "" &&
+		in.Difficulty != question.DifficultyEasy &&
+		in.Difficulty != question.DifficultyMedium &&
+		in.Difficulty != question.DifficultyHard {
+		return nil, lessonplan.Invalid("dificuldade inválida", lessonplan.FieldError{Field: "difficulty", Reason: "invalid"})
+	}
+	diffs := gen.ResolvedDifficulties()
+	primary := diffs[0]
 	if len(in.Types) > 0 {
 		sum := 0
 		for _, item := range in.Types {
@@ -196,10 +217,7 @@ func (s *Service) Generate(ctx context.Context, actor lessonplan.Actor, in Gener
 	if s.ai == nil {
 		return nil, lessonplan.AIUnavailable(nil)
 	}
-	generated, err := s.ai.GenerateQuestions(ctx, ports.QuestionGeneration{
-		Theme: in.Theme, Subject: in.Subject, Grade: in.Grade, Count: in.Count, SkillCodes: in.SkillCodes,
-		Difficulty: in.Difficulty, Types: in.Types,
-	})
+	generated, err := s.ai.GenerateQuestions(ctx, gen)
 	if err != nil {
 		return nil, lessonplan.PreserveAIError(err)
 	}
@@ -207,7 +225,7 @@ func (s *Service) Generate(ctx context.Context, actor lessonplan.Actor, in Gener
 		return nil, lessonplan.AIInvalidOutput("quantidade de questões divergente", nil)
 	}
 	items := make([]assessment.AssessmentItem, 0, len(generated))
-	defaults := question.Input{Subject: in.Subject, Grade: in.Grade, Difficulty: in.Difficulty}
+	defaults := question.Input{Subject: in.Subject, Grade: in.Grade, Difficulty: primary}
 	for _, item := range generated {
 		item = question.SanitizeAI(item, defaults)
 		items = append(items, assessment.AssessmentItem{

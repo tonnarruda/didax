@@ -34,13 +34,14 @@ type questionPatchRequest struct {
 }
 
 type generateQuestionsRequest struct {
-	Theme      string              `json:"theme"`
-	Subject    string              `json:"subject"`
-	Grade      string              `json:"grade"`
-	Count      int                 `json:"count"`
-	SkillCodes []string            `json:"skill_codes"`
-	Difficulty question.Difficulty `json:"difficulty"`
-	Types      []struct {
+	Theme        string                `json:"theme"`
+	Subject      string                `json:"subject"`
+	Grade        string                `json:"grade"`
+	Count        int                   `json:"count"`
+	SkillCodes   []string              `json:"skill_codes"`
+	Difficulty   question.Difficulty   `json:"difficulty"`
+	Difficulties []question.Difficulty `json:"difficulties"`
+	Types        []struct {
 		Type  question.Type `json:"type"`
 		Count int           `json:"count"`
 	} `json:"types"`
@@ -171,8 +172,8 @@ func (s *Server) generateQuestions(w http.ResponseWriter, r *http.Request) {
 	}
 	values, err := s.questions.Generate(r.Context(), actorFrom(r.Context()), questions.GenerateInput{
 		Theme: req.Theme, Subject: req.Subject, Grade: req.Grade, Count: req.Count, SkillCodes: req.SkillCodes,
-		Difficulty: req.Difficulty,
-		Types:      mapQuestionTypes(req.Types),
+		Difficulty: req.Difficulty, Difficulties: req.Difficulties,
+		Types: mapQuestionTypes(req.Types),
 	})
 	if err != nil {
 		s.writeError(w, r, err)

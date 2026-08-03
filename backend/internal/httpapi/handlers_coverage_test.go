@@ -116,7 +116,7 @@ func TestHandlerInvalidJSONReturns422(t *testing.T) {
 		Materials:   materials.New(repo, fake, clock, ids),
 		Assessments: assessments.New(repo, fake, clock, ids, repo),
 		Questions:   questions.New(repo, fake, clock, ids),
-		Corrections: corrections.New(repo, fake, clock, ids, repo, repo),
+		Corrections: corrections.New(repo, fake, clock, ids, repo, repo, nil),
 		Classes:     classes.New(repo, clock, ids, log),
 		Calendar:    calendar.New(repo, clock, ids),
 		Settings:    appsettings.New(repo, clock),

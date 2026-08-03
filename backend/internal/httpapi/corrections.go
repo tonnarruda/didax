@@ -1,7 +1,10 @@
 package httpapi
 
 import (
+	"io"
 	"net/http"
+	"strconv"
+	"strings"
 
 	"github.com/tonnarruda/didax/backend/internal/app/corrections"
 	"github.com/tonnarruda/didax/backend/internal/domain/correction"
@@ -32,7 +35,24 @@ func answers(values []answerRequest) []correction.Answer {
 	return out
 }
 func submissionResponse(v *correction.Submission) map[string]any {
-	return map[string]any{"id": v.ID, "assessment_id": v.AssessmentID, "class_id": v.ClassID, "student_id": v.StudentID, "student_name": v.StudentName, "answers": v.Answers, "score": v.Score, "feedback": v.Feedback, "status": v.Status, "created_at": v.CreatedAt.UTC().Format(timeRFC3339), "updated_at": v.UpdatedAt.UTC().Format(timeRFC3339)}
+	atts := make([]map[string]any, 0, len(v.Attachments))
+	for i, a := range v.Attachments {
+		atts = append(atts, map[string]any{
+			"index": i, "name": a.Name, "content_type": a.ContentType,
+		})
+	}
+	origin := v.Origin
+	if origin == "" {
+		origin = correction.OriginOnline
+	}
+	return map[string]any{
+		"id": v.ID, "assessment_id": v.AssessmentID, "class_id": v.ClassID,
+		"student_id": v.StudentID, "student_name": v.StudentName, "answers": v.Answers,
+		"score": v.Score, "feedback": v.Feedback, "status": v.Status,
+		"origin": origin, "attachments": atts,
+		"created_at": v.CreatedAt.UTC().Format(timeRFC3339),
+		"updated_at": v.UpdatedAt.UTC().Format(timeRFC3339),
+	}
 }
 func (s *Server) requireCorrections(w http.ResponseWriter, r *http.Request) bool {
 	if s.corrections == nil {
@@ -83,6 +103,19 @@ func (s *Server) getCorrection(w http.ResponseWriter, r *http.Request) {
 	}
 	writeJSON(w, http.StatusOK, submissionResponse(v))
 }
+
+func (s *Server) getCorrectionExam(w http.ResponseWriter, r *http.Request) {
+	if !s.requireCorrections(w, r) {
+		return
+	}
+	v, err := s.corrections.GetExam(r.Context(), actorFrom(r.Context()), r.PathValue("id"))
+	if err != nil {
+		s.writeError(w, r, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, newAssessmentResponse(v))
+}
+
 func (s *Server) gradeCorrection(w http.ResponseWriter, r *http.Request) {
 	if !s.requireCorrections(w, r) {
 		return
@@ -121,4 +154,92 @@ func (s *Server) suggestCorrectionFeedback(w http.ResponseWriter, r *http.Reques
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]string{"feedback": feedback})
+}
+
+func (s *Server) importCorrections(w http.ResponseWriter, r *http.Request) {
+	if !s.requireCorrections(w, r) {
+		return
+	}
+	if err := r.ParseMultipartForm(12 << 20); err != nil {
+		s.writeError(w, r, lessonplan.Invalid("multipart inválido", lessonplan.FieldError{Field: "body", Reason: "invalid"}))
+		return
+	}
+	assessmentID := strings.TrimSpace(r.FormValue("assessment_id"))
+	classID := strings.TrimSpace(r.FormValue("class_id"))
+	studentIDs := r.Form["student_ids"]
+	studentNames := r.Form["student_names"]
+	files := r.MultipartForm.File["files"]
+	if len(files) == 0 {
+		s.writeError(w, r, lessonplan.Invalid("nenhum arquivo enviado", lessonplan.FieldError{Field: "files", Reason: "required"}))
+		return
+	}
+	scans := make([]corrections.ScanFile, 0, len(files))
+	for i, header := range files {
+		f, err := header.Open()
+		if err != nil {
+			s.writeError(w, r, lessonplan.Invalid("falha ao ler arquivo", lessonplan.FieldError{Field: "files", Reason: "invalid"}))
+			return
+		}
+		data, err := io.ReadAll(io.LimitReader(f, (12<<20)+1))
+		_ = f.Close()
+		if err != nil {
+			s.writeError(w, r, lessonplan.Invalid("falha ao ler arquivo", lessonplan.FieldError{Field: "files", Reason: "invalid"}))
+			return
+		}
+		sid, sname := "", ""
+		if i < len(studentIDs) {
+			sid = studentIDs[i]
+		}
+		if i < len(studentNames) {
+			sname = studentNames[i]
+		}
+		ct := header.Header.Get("Content-Type")
+		if ct == "" {
+			ct = "application/octet-stream"
+		}
+		scans = append(scans, corrections.ScanFile{
+			StudentID: sid, StudentName: sname, Filename: header.Filename,
+			ContentType: ct, Bytes: data,
+		})
+	}
+	result, err := s.corrections.ImportScans(r.Context(), actorFrom(r.Context()), corrections.ImportInput{
+		AssessmentID: assessmentID, ClassID: classID, Files: scans,
+	})
+	if err != nil {
+		s.writeError(w, r, err)
+		return
+	}
+	items := make([]map[string]any, 0, len(result.Items))
+	for _, item := range result.Items {
+		items = append(items, submissionResponse(item))
+	}
+	errs := make([]map[string]any, 0, len(result.Errors))
+	for _, e := range result.Errors {
+		errs = append(errs, map[string]any{"index": e.Index, "filename": e.Filename, "message": e.Message})
+	}
+	status := http.StatusCreated
+	if len(items) == 0 && len(errs) > 0 {
+		status = http.StatusUnprocessableEntity
+	}
+	writeJSON(w, status, map[string]any{"items": items, "errors": errs})
+}
+
+func (s *Server) getCorrectionAttachment(w http.ResponseWriter, r *http.Request) {
+	if !s.requireCorrections(w, r) {
+		return
+	}
+	idx, err := strconv.Atoi(r.PathValue("idx"))
+	if err != nil {
+		s.writeError(w, r, lessonplan.Invalid("índice inválido", lessonplan.FieldError{Field: "idx", Reason: "invalid"}))
+		return
+	}
+	data, ct, err := s.corrections.GetAttachment(r.Context(), actorFrom(r.Context()), r.PathValue("id"), idx)
+	if err != nil {
+		s.writeError(w, r, err)
+		return
+	}
+	w.Header().Set("Content-Type", ct)
+	w.Header().Set("Content-Disposition", "inline")
+	w.WriteHeader(http.StatusOK)
+	_, _ = w.Write(data)
 }

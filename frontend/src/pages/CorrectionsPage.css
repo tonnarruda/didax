@@ -8,8 +8,31 @@
   margin: 0 4px 4px;
   padding: 12px 14px;
   border-radius: 12px;
-  background: color-mix(in srgb, var(--accent, #0f766e) 8%, white);
-  border: 1px solid color-mix(in srgb, var(--accent, #0f766e) 22%, #e2e8f0);
+  background: #f8fafc;
+  border: 1px solid #e2e8f0;
+  color: #0f172a;
+}
+
+.correction-student-answer.is-right {
+  background: #f0fdf4;
+  border-color: #86efac;
+  color: #166534;
+}
+
+.correction-student-answer.is-wrong {
+  background: #fef2f2;
+  border-color: #f87171;
+  color: #b91c1c;
+}
+
+.correction-student-answer.is-wrong strong,
+.correction-student-answer.is-wrong p {
+  color: #b91c1c;
+}
+
+.correction-student-answer.is-right strong,
+.correction-student-answer.is-right p {
+  color: #166534;
 }
 
 .correction-student-answer strong {
@@ -22,4 +45,32 @@
   margin: 0;
   white-space: pre-wrap;
   line-height: 1.5;
+}
+
+.correction-score-banner {
+  margin-bottom: 8px;
+  padding: 14px 16px;
+  border-radius: 12px;
+  background: #f8fafc;
+  border: 1px solid #e2e8f0;
+}
+
+.correction-score-banner strong {
+  display: block;
+  font-size: 1.15rem;
+}
+
+.correction-score-banner p {
+  margin: 8px 0 0;
+  white-space: pre-wrap;
+  line-height: 1.5;
+  color: var(--text-muted, #64748b);
+}
+
+.correction-import-banner {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 8px;
 }

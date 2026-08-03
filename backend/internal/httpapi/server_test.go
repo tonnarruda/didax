@@ -86,7 +86,7 @@ func newAPIWithBNCC(t *testing.T, catalog *bncc.Catalog) *api {
 		Questions:     questions.New(repo, fake, clock, &sys.SeqIDGen{}),
 		Assessments:   assessments.New(repo, fake, clock, &sys.SeqIDGen{}, repo),
 		Materials:     materials.New(repo, fake, clock, &sys.SeqIDGen{}),
-		Corrections:   corrections.New(repo, fake, clock, &sys.SeqIDGen{}, repo, repo),
+		Corrections:   corrections.New(repo, fake, clock, &sys.SeqIDGen{}, repo, repo, nil),
 		Fluency:       fluencySvc,
 		Reports:       reportsSvc,
 		Library:       library.New(repo, repo, repo),
