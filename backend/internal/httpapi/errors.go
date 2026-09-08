@@ -6,6 +6,7 @@ import (
 	"log/slog"
 	"net/http"
 
+	"github.com/tonnarruda/didax/backend/internal/app/identity"
 	"github.com/tonnarruda/didax/backend/internal/domain/lessonplan"
 )
 
@@ -52,6 +53,13 @@ func statusFor(code lessonplan.Code) int {
 
 // writeError traduz o erro para o envelope do contrato.
 func (s *Server) writeError(w http.ResponseWriter, r *http.Request, err error) {
+	if identity.IsUnauthorized(err) {
+		writeJSON(w, http.StatusUnauthorized, errorBody{Error: errorPayload{
+			Code: codeUnauthenticated, Message: err.Error(),
+		}})
+		return
+	}
+
 	var authErr *authError
 	if errors.As(err, &authErr) {
 		writeJSON(w, http.StatusUnauthorized, errorBody{Error: errorPayload{

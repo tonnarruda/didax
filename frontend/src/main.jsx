@@ -3,6 +3,8 @@ import ReactDOM from 'react-dom/client'
 import { createBrowserRouter, Navigate, Outlet, RouterProvider } from 'react-router-dom'
 
 import AppShell from './AppShell.jsx'
+import RequireAuth from './components/RequireAuth.jsx'
+import LoginPage from './pages/LoginPage.jsx'
 import HomePage from './pages/HomePage.jsx'
 import HomeCoordinatorPage from './pages/HomeCoordinatorPage.jsx'
 import HomeStudentPage from './pages/HomeStudentPage.jsx'
@@ -27,6 +29,7 @@ import ReportsPage from './pages/ReportsPage.jsx'
 import LibraryPage from './pages/LibraryPage.jsx'
 import AIChatPage from './pages/AIChatPage.jsx'
 
+import { AuthProvider } from './hooks/useAuth.jsx'
 import './styles/tokens.css'
 import './styles/global.css'
 
@@ -94,9 +97,14 @@ const studentRoutes = [
 ]
 
 const router = createBrowserRouter([
+  { path: '/entrar', element: <LoginPage /> },
   {
     path: '/',
-    element: <AppShell />,
+    element: (
+      <RequireAuth>
+        <AppShell />
+      </RequireAuth>
+    ),
     children: [
       ...professorRoutes,
       {
@@ -116,6 +124,8 @@ const router = createBrowserRouter([
 
 ReactDOM.createRoot(document.getElementById('root')).render(
   <React.StrictMode>
-    <RouterProvider router={router} />
+    <AuthProvider>
+      <RouterProvider router={router} />
+    </AuthProvider>
   </React.StrictMode>
 )

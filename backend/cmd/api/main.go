@@ -3,6 +3,7 @@ package main
 
 import (
 	"context"
+	"crypto/ed25519"
 	"errors"
 	"fmt"
 	"log/slog"
@@ -24,6 +25,7 @@ import (
 	"github.com/tonnarruda/didax/backend/internal/app/corrections"
 	appfluency "github.com/tonnarruda/didax/backend/internal/app/fluency"
 	"github.com/tonnarruda/didax/backend/internal/app/home"
+	appidentity "github.com/tonnarruda/didax/backend/internal/app/identity"
 	"github.com/tonnarruda/didax/backend/internal/app/library"
 	"github.com/tonnarruda/didax/backend/internal/app/materials"
 	"github.com/tonnarruda/didax/backend/internal/app/notifications"
@@ -33,6 +35,7 @@ import (
 	appsettings "github.com/tonnarruda/didax/backend/internal/app/settings"
 	"github.com/tonnarruda/didax/backend/internal/config"
 	"github.com/tonnarruda/didax/backend/internal/httpapi"
+	"github.com/tonnarruda/didax/backend/internal/pkg/edjwt"
 	"github.com/tonnarruda/didax/backend/internal/pkg/sys"
 	"github.com/tonnarruda/didax/backend/internal/ports"
 )
@@ -157,7 +160,41 @@ func runWithContext(rootCtx context.Context) error {
 	}
 	fluencySvc := appfluency.New(fluencyRepo, classRepo, audioStore, fluencykit.FakeSTT{}, fluencykit.FakeAI{}, clock, ids)
 
-	auth, err := buildAuth(cfg, clock, log)
+	userDir, ok := repo.(ports.UserDirectory)
+	if !ok {
+		return fmt.Errorf("repositório sem suporte a diretório de usuários")
+	}
+	sessionStore, ok := repo.(ports.SessionStore)
+	if !ok {
+		return fmt.Errorf("repositório sem suporte a sessões")
+	}
+
+	var idsvc *appidentity.Service
+	var pub ed25519.PublicKey
+	if cfg.AuthMode == config.AuthJWT {
+		priv, err := loadJWTPrivateKey(cfg)
+		if err != nil {
+			return err
+		}
+		pub = priv.Public().(ed25519.PublicKey)
+		idsvc = appidentity.New(appidentity.Deps{
+			Users:    userDir,
+			Sessions: sessionStore,
+			Signer:   appidentity.NewSigner(priv, cfg.JWTIssuer, cfg.JWTAudience, appidentity.AccessTTLDefault, clock, ids),
+			Hasher:   appidentity.NewHasher(0),
+			Clock:    clock,
+			IDs:      ids,
+		})
+		n, seedErr := idsvc.SeedDemoUsers(rootCtx, cfg.DemoPassword)
+		if seedErr != nil {
+			return fmt.Errorf("seed de usuários: %w", seedErr)
+		}
+		if n > 0 {
+			log.Info("diretório de usuários seedado", slog.Int("usuarios", n))
+		}
+	}
+
+	auth, err := buildAuth(cfg, clock, log, pub, idsvc)
 	if err != nil {
 		return err
 	}
@@ -169,7 +206,7 @@ func runWithContext(rootCtx context.Context) error {
 			Questions: questionsSvc, Assessments: assessmentsSvc,
 			Materials: materialsSvc, Corrections: correctionsSvc, Fluency: fluencySvc,
 			Reports: reportsSvc, Library: librarySvc, AIChat: aichatSvc,
-			Home: homeSvc, Notifications: notificationsSvc,
+			Home: homeSvc, Notifications: notificationsSvc, Identity: idsvc,
 		}, auth, log, bnccCatalog).Handler(),
 		// Timeouts explícitos: sem eles uma conexão lenta ocupa um handler
 		// indefinidamente. O de escrita é generoso porque a geração por IA é a
@@ -285,15 +322,31 @@ func loadBNCC(log *slog.Logger) (*bncc.Catalog, error) {
 	return nil, fmt.Errorf("carregar bncc.json: %w", last)
 }
 
-func buildAuth(cfg config.Config, clock sys.Clock, log *slog.Logger) (httpapi.Authenticator, error) {
+func buildAuth(cfg config.Config, clock sys.Clock, log *slog.Logger, pub ed25519.PublicKey, denylist httpapi.AccessDenylist) (httpapi.Authenticator, error) {
 	switch cfg.AuthMode {
 	case config.AuthJWT:
-		return httpapi.NewJWTAuth(cfg.JWTSecret, clock), nil
+		return httpapi.NewJWTAuth(pub, cfg.JWTIssuer, cfg.JWTAudience, clock, denylist), nil
 	case config.AuthDev:
 		log.Warn("AUTH_MODE=dev: a identidade vem de cabeçalhos sem verificação — nunca use em produção")
 		return httpapi.NewDevAuth(), nil
 	}
 	return nil, fmt.Errorf("modo de autenticação desconhecido: %q", cfg.AuthMode)
+}
+
+func loadJWTPrivateKey(cfg config.Config) (ed25519.PrivateKey, error) {
+	pem := cfg.JWTPrivateKeyPEM
+	if cfg.JWTPrivateKeyFile != "" {
+		b, err := os.ReadFile(cfg.JWTPrivateKeyFile)
+		if err != nil {
+			return nil, fmt.Errorf("JWT_PRIVATE_KEY_FILE: %w", err)
+		}
+		pem = string(b)
+	}
+	priv, err := edjwt.ParsePrivatePEM(pem)
+	if err != nil {
+		return nil, fmt.Errorf("chave JWT Ed25519: %w", err)
+	}
+	return priv, nil
 }
 
 // runPurgeJob apaga periodicamente os planos com prazo de lixeira expirado —

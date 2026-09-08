@@ -6,21 +6,32 @@ Deriva de [spec.md](spec.md). Prefixo: `/v1`. Corpo e resposta em JSON UTF-8.
 
 ## Autenticação
 
-`Authorization: Bearer <JWT>` assinado em HS256. Claims exigidas:
+`POST /v1/auth/login` emite um access token JWT **EdDSA** (15 minutos) e um
+refresh rotativo (cookie HttpOnly `didax_refresh`). O papel, o tenant e as
+turmas vêm do diretório da escola, não do cliente.
+
+Nas demais rotas: `Authorization: Bearer <JWT>`. Claims exigidas:
 
 | Claim | Tipo | Significado |
 |---|---|---|
 | `sub` | string | ID do usuário → `actor.user_id` |
 | `name` | string | Nome exibido (vai para o autor da versão) |
-| `role` | string | `professor` \| `coordenador` \| `administrador` |
+| `role` | string | `professor` \| `coordenador` \| `administrador` \| `aluno` — emitido pelo IdP |
 | `tenant` | string | ID da escola → isolamento (BR-08) |
 | `classes` | []string | Turmas do ator — resolve compartilhamento por turma (PM-02) |
-| `exp` | number | Expiração (unix) |
+| `iss` | string | Emissor (`JWT_ISSUER`, padrão `didax`) |
+| `aud` | string | Audiência (`JWT_AUDIENCE`, padrão `didax-api`) |
+| `jti` | string | ID do access token (revogação no logout) |
+| `iat` | number | Emissão (unix) |
+| `exp` | number | Expiração (unix) — **obrigatório**; token sem `exp` ou com `exp=0` é recusado |
 
-Em `AUTH_MODE=dev` a API aceita, no lugar do Bearer, os cabeçalhos
+Rotas públicas de sessão: `POST /v1/auth/login`, `POST /v1/auth/refresh`,
+`POST /v1/auth/logout`. `GET /v1/auth/me` exige Bearer.
+
+Em `AUTH_MODE=dev` a API ainda aceita, no lugar do Bearer, os cabeçalhos
 `X-Didax-User`, `X-Didax-Name`, `X-Didax-Role`, `X-Didax-Tenant`,
-`X-Didax-Classes`. Serve para desenvolvimento local e testes de contrato; em
-`AUTH_MODE=jwt` (padrão) esses cabeçalhos são ignorados.
+`X-Didax-Classes`. Serve para testes de contrato; em `AUTH_MODE=jwt` (padrão)
+esses cabeçalhos são ignorados.
 
 ---
 

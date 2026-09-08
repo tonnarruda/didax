@@ -33,8 +33,13 @@ type Config struct {
 	MongoURI string
 	MongoDB  string
 
-	AuthMode  string
-	JWTSecret string
+	AuthMode          string
+	JWTSecret         string // legado HS256; ignorado quando há chave Ed25519
+	JWTIssuer         string
+	JWTAudience       string
+	JWTPrivateKeyPEM  string
+	JWTPrivateKeyFile string
+	DemoPassword      string
 
 	AIProvider      string
 	AnthropicAPIKey string
@@ -58,19 +63,24 @@ func Load() (Config, error) {
 		Port: envInt("PORT", 8080),
 		// MONGO_URI usa envAllowEmpty: definir a variável vazia é uma escolha
 		// ("suba sem banco"), diferente de não definir ("use o padrão").
-		MongoURI:        envAllowEmpty("MONGO_URI", "mongodb://localhost:27017"),
-		MongoDB:         env("MONGO_DB", "didax"),
-		AuthMode:        env("AUTH_MODE", AuthJWT),
-		JWTSecret:       env("JWT_SECRET", ""),
-		AIProvider:      env("AI_PROVIDER", AIClaude),
-		AnthropicAPIKey: firstNonEmpty(env("ANTHROPIC_API_KEY", ""), env("CLAUDE_API_KEY", "")),
-		AIModel:         env("AI_MODEL", "claude-sonnet-5"),
-		AIEffort:        strings.ToLower(env("AI_EFFORT", "medium")),
-		AIMaxTokens:     envInt("AI_MAX_TOKENS", 8192),
-		AITimeout:       envDuration("AI_TIMEOUT", 120*time.Second),
-		TrashTTL:        envDuration("TRASH_TTL", 30*24*time.Hour),
-		PurgeInterval:   envDuration("PURGE_INTERVAL", time.Hour),
-		LogLevel:        envLogLevel("LOG_LEVEL", slog.LevelInfo),
+		MongoURI:          envAllowEmpty("MONGO_URI", "mongodb://localhost:27017"),
+		MongoDB:           env("MONGO_DB", "didax"),
+		AuthMode:          env("AUTH_MODE", AuthJWT),
+		JWTSecret:         env("JWT_SECRET", ""),
+		JWTIssuer:         env("JWT_ISSUER", "didax"),
+		JWTAudience:       env("JWT_AUDIENCE", "didax-api"),
+		JWTPrivateKeyPEM:  env("JWT_PRIVATE_KEY", ""),
+		JWTPrivateKeyFile: env("JWT_PRIVATE_KEY_FILE", ""),
+		DemoPassword:      env("AUTH_DEMO_PASSWORD", "Didax!demo"),
+		AIProvider:        env("AI_PROVIDER", AIClaude),
+		AnthropicAPIKey:   firstNonEmpty(env("ANTHROPIC_API_KEY", ""), env("CLAUDE_API_KEY", "")),
+		AIModel:           env("AI_MODEL", "claude-sonnet-5"),
+		AIEffort:          strings.ToLower(env("AI_EFFORT", "medium")),
+		AIMaxTokens:       envInt("AI_MAX_TOKENS", 8192),
+		AITimeout:         envDuration("AI_TIMEOUT", 120*time.Second),
+		TrashTTL:          envDuration("TRASH_TTL", 30*24*time.Hour),
+		PurgeInterval:     envDuration("PURGE_INTERVAL", time.Hour),
+		LogLevel:          envLogLevel("LOG_LEVEL", slog.LevelInfo),
 	}
 
 	var problems []string
@@ -84,11 +94,14 @@ func Load() (Config, error) {
 
 	switch c.AuthMode {
 	case AuthJWT:
-		if c.JWTSecret == "" {
-			problems = append(problems, "JWT_SECRET é obrigatório quando AUTH_MODE=jwt")
-		} else if len(c.JWTSecret) < 32 {
-			// HS256 com segredo curto é força-bruta fácil.
-			problems = append(problems, "JWT_SECRET precisa de ao menos 32 caracteres")
+		if c.JWTPrivateKeyPEM == "" && c.JWTPrivateKeyFile == "" {
+			problems = append(problems, "JWT_PRIVATE_KEY ou JWT_PRIVATE_KEY_FILE é obrigatório quando AUTH_MODE=jwt")
+		}
+		if c.JWTIssuer == "" {
+			problems = append(problems, "JWT_ISSUER não pode ser vazio")
+		}
+		if c.JWTAudience == "" {
+			problems = append(problems, "JWT_AUDIENCE não pode ser vazio")
 		}
 	case AuthDev:
 		// Sem segredo: o modo dev confia em cabeçalhos. Nunca em produção.

@@ -1,16 +1,14 @@
+// Package httpapi expõe o módulo Plano de Aula por HTTP.
 package httpapi
 
 import (
 	"context"
-	"crypto/hmac"
-	"crypto/sha256"
-	"encoding/base64"
-	"encoding/json"
+	"crypto/ed25519"
 	"net/http"
 	"strings"
-	"time"
 
 	"github.com/tonnarruda/didax/backend/internal/domain/lessonplan"
+	"github.com/tonnarruda/didax/backend/internal/pkg/edjwt"
 	"github.com/tonnarruda/didax/backend/internal/pkg/sys"
 )
 
@@ -19,39 +17,31 @@ type Authenticator interface {
 	Actor(r *http.Request) (lessonplan.Actor, error)
 }
 
-// ---------------------------------------------------------------- JWT HS256 --
-
-// JWTAuth verifica um JWT assinado em HS256.
-//
-// Verificação escrita à mão (plan.md D8): só precisamos de HS256 com segredo
-// compartilhado, e aceitar apenas esse algoritmo elimina de saída a classe de
-// falhas de confusão de algoritmo — inclusive o clássico `alg: none`.
-type JWTAuth struct {
-	secret []byte
-	clock  sys.Clock
+// AccessDenylist consulta jti revogados no logout.
+type AccessDenylist interface {
+	IsRevoked(ctx context.Context, jti string) (bool, error)
 }
 
-// NewJWTAuth cria o verificador.
-func NewJWTAuth(secret string, clock sys.Clock) *JWTAuth {
+// ---------------------------------------------------------------- JWT EdDSA --
+
+// JWTAuth verifica um JWT assinado em EdDSA.
+//
+// Só EdDSA é aceito (elimina alg: none). exp, iss, aud, jti e iat são
+// obrigatórios — token sem expiração é recusado.
+type JWTAuth struct {
+	pub      ed25519.PublicKey
+	issuer   string
+	audience string
+	clock    sys.Clock
+	revoked  AccessDenylist
+}
+
+// NewJWTAuth cria o verificador EdDSA.
+func NewJWTAuth(pub ed25519.PublicKey, issuer, audience string, clock sys.Clock, revoked AccessDenylist) *JWTAuth {
 	if clock == nil {
 		clock = sys.NewClock()
 	}
-	return &JWTAuth{secret: []byte(secret), clock: clock}
-}
-
-type jwtHeader struct {
-	Alg string `json:"alg"`
-	Typ string `json:"typ"`
-}
-
-type jwtClaims struct {
-	Sub     string   `json:"sub"`
-	Name    string   `json:"name"`
-	Role    string   `json:"role"`
-	Tenant  string   `json:"tenant"`
-	Classes []string `json:"classes"`
-	Exp     int64    `json:"exp"`
-	Nbf     int64    `json:"nbf"`
+	return &JWTAuth{pub: pub, issuer: issuer, audience: audience, clock: clock, revoked: revoked}
 }
 
 // Actor verifica o token do cabeçalho Authorization e devolve o ator.
@@ -61,49 +51,21 @@ func (a *JWTAuth) Actor(r *http.Request) (lessonplan.Actor, error) {
 		return lessonplan.Actor{}, errUnauthenticated("credencial ausente")
 	}
 
-	parts := strings.Split(raw, ".")
-	if len(parts) != 3 {
-		return lessonplan.Actor{}, errUnauthenticated("token malformado")
-	}
-
-	headerBytes, err := base64.RawURLEncoding.DecodeString(parts[0])
+	claims, err := edjwt.Verify(a.pub, raw, edjwt.Expected{
+		Issuer: a.issuer, Audience: a.audience, Now: a.clock.Now(),
+	})
 	if err != nil {
-		return lessonplan.Actor{}, errUnauthenticated("cabeçalho do token malformado")
-	}
-	var header jwtHeader
-	if err := json.Unmarshal(headerBytes, &header); err != nil {
-		return lessonplan.Actor{}, errUnauthenticated("cabeçalho do token malformado")
-	}
-	// Só HS256. Qualquer outro valor — inclusive "none" — é recusado.
-	if header.Alg != "HS256" {
-		return lessonplan.Actor{}, errUnauthenticated("algoritmo não suportado")
+		return lessonplan.Actor{}, errUnauthenticated(err.Error())
 	}
 
-	sig, err := base64.RawURLEncoding.DecodeString(parts[2])
-	if err != nil {
-		return lessonplan.Actor{}, errUnauthenticated("assinatura malformada")
-	}
-	mac := hmac.New(sha256.New, a.secret)
-	mac.Write([]byte(parts[0] + "." + parts[1]))
-	if !hmac.Equal(sig, mac.Sum(nil)) {
-		return lessonplan.Actor{}, errUnauthenticated("assinatura inválida")
-	}
-
-	claimBytes, err := base64.RawURLEncoding.DecodeString(parts[1])
-	if err != nil {
-		return lessonplan.Actor{}, errUnauthenticated("payload do token malformado")
-	}
-	var claims jwtClaims
-	if err := json.Unmarshal(claimBytes, &claims); err != nil {
-		return lessonplan.Actor{}, errUnauthenticated("payload do token malformado")
-	}
-
-	now := a.clock.Now()
-	if claims.Exp > 0 && now.After(time.Unix(claims.Exp, 0)) {
-		return lessonplan.Actor{}, errUnauthenticated("token expirado")
-	}
-	if claims.Nbf > 0 && now.Before(time.Unix(claims.Nbf, 0)) {
-		return lessonplan.Actor{}, errUnauthenticated("token ainda não é válido")
+	if a.revoked != nil {
+		revoked, revErr := a.revoked.IsRevoked(r.Context(), claims.JTI)
+		if revErr != nil {
+			return lessonplan.Actor{}, errUnauthenticated("sessão inválida")
+		}
+		if revoked {
+			return lessonplan.Actor{}, errUnauthenticated("sessão encerrada")
+		}
 	}
 
 	actor := lessonplan.Actor{

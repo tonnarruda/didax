@@ -1,8 +1,8 @@
 package config_test
 
 import (
-	"strings"
 	"os"
+	"strings"
 	"testing"
 
 	"github.com/tonnarruda/didax/backend/internal/config"
@@ -54,31 +54,25 @@ func TestFakeProviderIsRejected(t *testing.T) {
 	}
 }
 
-func TestJWTModeRequiresStrongSecret(t *testing.T) {
+func TestJWTModeRequiresPrivateKey(t *testing.T) {
 	t.Setenv("AUTH_MODE", "jwt")
 	t.Setenv("AI_PROVIDER", "claude")
 	t.Setenv("ANTHROPIC_API_KEY", "sk-ant-teste")
 
-	t.Run("sem segredo", func(t *testing.T) {
-		t.Setenv("JWT_SECRET", "")
+	t.Run("sem chave", func(t *testing.T) {
+		t.Setenv("JWT_PRIVATE_KEY", "")
+		t.Setenv("JWT_PRIVATE_KEY_FILE", "")
 		if _, err := config.Load(); err == nil {
-			t.Fatal("deveria falhar sem JWT_SECRET")
-		} else if !strings.Contains(err.Error(), "JWT_SECRET") {
-			t.Errorf("erro não menciona JWT_SECRET: %v", err)
+			t.Fatal("deveria falhar sem JWT_PRIVATE_KEY")
+		} else if !strings.Contains(err.Error(), "JWT_PRIVATE_KEY") {
+			t.Errorf("erro não menciona JWT_PRIVATE_KEY: %v", err)
 		}
 	})
 
-	t.Run("segredo curto", func(t *testing.T) {
-		t.Setenv("JWT_SECRET", "curto")
-		if _, err := config.Load(); err == nil {
-			t.Fatal("deveria falhar com segredo abaixo de 32 caracteres")
-		}
-	})
-
-	t.Run("segredo válido", func(t *testing.T) {
-		t.Setenv("JWT_SECRET", strings.Repeat("s", 32))
+	t.Run("chave presente", func(t *testing.T) {
+		t.Setenv("JWT_PRIVATE_KEY", "-----BEGIN PRIVATE KEY-----\nM\n-----END PRIVATE KEY-----")
 		if _, err := config.Load(); err != nil {
-			t.Errorf("segredo válido rejeitado: %v", err)
+			t.Errorf("chave presente rejeitada: %v", err)
 		}
 	})
 }

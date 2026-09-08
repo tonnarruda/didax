@@ -133,6 +133,12 @@
   font-size: 12px;
   font-weight: var(--w-regular);
   color: var(--text-muted);
+  background: none;
+  padding: 0;
+  text-align: left;
+}
+.profile__link:hover {
+  color: var(--didax-primary);
 }
 
 .profile__chevron {

@@ -20,6 +20,7 @@ import (
 	"github.com/tonnarruda/didax/backend/internal/app/corrections"
 	"github.com/tonnarruda/didax/backend/internal/app/fluency"
 	"github.com/tonnarruda/didax/backend/internal/app/home"
+	appidentity "github.com/tonnarruda/didax/backend/internal/app/identity"
 	"github.com/tonnarruda/didax/backend/internal/app/library"
 	"github.com/tonnarruda/didax/backend/internal/app/materials"
 	"github.com/tonnarruda/didax/backend/internal/app/notifications"
@@ -46,6 +47,7 @@ type Server struct {
 	aichat        *aichat.Service
 	home          *home.Service
 	notifications *notifications.Service
+	identity      *appidentity.Service
 	auth          Authenticator
 	bncc          *bncc.Catalog
 	log           *slog.Logger
@@ -67,6 +69,7 @@ type Deps struct {
 	AIChat        *aichat.Service
 	Home          *home.Service
 	Notifications *notifications.Service
+	Identity      *appidentity.Service
 }
 
 // NewServer monta o servidor. catalog pode ser nil (busca BNCC devolve lista vazia).
@@ -79,7 +82,7 @@ func NewServer(deps Deps, auth Authenticator, log *slog.Logger, catalog *bncc.Ca
 		calendar: deps.Calendar, questions: deps.Questions, assessments: deps.Assessments,
 		materials: deps.Materials, corrections: deps.Corrections, fluency: deps.Fluency,
 		reports: deps.Reports, library: deps.Library, aichat: deps.AIChat,
-		home: deps.Home, notifications: deps.Notifications,
+		home: deps.Home, notifications: deps.Notifications, identity: deps.Identity,
 		auth: auth, bncc: catalog, log: log,
 	}
 }
@@ -95,6 +98,9 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("GET /v1/openapi.yaml", s.spec)
 	mux.HandleFunc("GET /docs", s.docs)
 	mux.HandleFunc("GET /docs/", s.docs)
+	mux.HandleFunc("POST /v1/auth/login", s.login)
+	mux.HandleFunc("POST /v1/auth/refresh", s.refresh)
+	mux.HandleFunc("POST /v1/auth/logout", s.logout)
 
 	authed := http.NewServeMux()
 
@@ -211,6 +217,7 @@ func (s *Server) Handler() http.Handler {
 	authed.HandleFunc("GET /v1/coordenador/home", s.getCoordinatorHome)
 	authed.HandleFunc("GET /v1/aluno/home", s.getStudentHome)
 	authed.HandleFunc("GET /v1/notifications", s.listNotifications)
+	authed.HandleFunc("GET /v1/auth/me", s.me)
 
 	mux.Handle("/", s.authenticate(authed))
 

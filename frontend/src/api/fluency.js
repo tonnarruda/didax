@@ -1,4 +1,4 @@
-import { ApiError, ErrorCode, apiURL, getDevIdentity, request } from './client.js'
+import { ApiError, ErrorCode, apiURL, identityHeaders, request } from './client.js'
 
 const tasks = '/fluency-tasks'
 const attempts = '/fluency-attempts'
@@ -49,7 +49,8 @@ export async function submitAttempt(taskId, payload = {}, signal) {
   try {
     response = await fetch(url, {
       method: 'POST',
-      headers: { ...getDevIdentity() },
+      headers: { ...identityHeaders() },
+      credentials: 'include',
       body: form,
       signal,
     })
@@ -85,7 +86,7 @@ export async function fetchAudioObjectURL(attemptId, signal) {
   const url = new URL(audioURL(attemptId), window.location.origin)
   let response
   try {
-    response = await fetch(url, { headers: { ...getDevIdentity() }, signal })
+    response = await fetch(url, { headers: { ...identityHeaders() }, credentials: 'include', signal })
   } catch (cause) {
     if (cause?.name === 'AbortError') throw cause
     throw new ApiError({ code: ErrorCode.offline, message: 'falha de rede', retryable: true, status: 0 })

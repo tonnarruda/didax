@@ -183,7 +183,7 @@ export function applyAI(id, { action: aiAction, section, instruction, expectedVe
 export async function exportPlan(id, format) {
   const response = await fetch(
     `${apiURL(`${base}/${encodeURIComponent(id)}/export`)}?format=${format}`,
-    { headers: identityHeaders() }
+    { headers: identityHeaders(), credentials: 'include' }
   )
   if (!response.ok) {
     const payload = await response.json().catch(() => null)
@@ -214,7 +214,7 @@ export async function exportPlan(id, format) {
 export async function printPlanPDF(id) {
   const response = await fetch(
     `${apiURL(`${base}/${encodeURIComponent(id)}/export`)}?format=html`,
-    { headers: identityHeaders() }
+    { headers: identityHeaders(), credentials: 'include' }
   )
   if (!response.ok) {
     const payload = await response.json().catch(() => null)

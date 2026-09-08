@@ -1,0 +1,55 @@
+/**
+ * Sessão JWT no cliente: access token em memória, refresh em cookie HttpOnly.
+ * O papel vem do IdP (diretório), nunca da URL.
+ */
+
+import { areaFromPath } from './rolePath.js'
+
+let accessToken = null
+let currentUser = null
+
+/** Devolve o cabeçalho Authorization quando há access token. */
+export function authHeaders() {
+  if (!accessToken) return {}
+  return { Authorization: `Bearer ${accessToken}` }
+}
+
+/** Grava a sessão em memória. */
+export function setSession(token, user) {
+  accessToken = token || null
+  currentUser = user ?? null
+}
+
+/** Encerra a sessão local. */
+export function clearSession() {
+  accessToken = null
+  currentUser = null
+}
+
+/** Usuário autenticado, ou null. */
+export function getUser() {
+  return currentUser
+}
+
+/** Access token atual, ou null. */
+export function getAccessToken() {
+  return accessToken
+}
+
+/** Home da área correspondente ao papel do diretório. */
+export function homePathForRole(role) {
+  if (role === 'coordenador') return '/coordenador'
+  if (role === 'aluno') return '/aluno'
+  return '/'
+}
+
+/**
+ * A URL da área tem de coincidir com o papel da sessão.
+ * Professor não entra em /coordenador nem /aluno só mudando a rota.
+ */
+export function areaAllowedForRole(role, pathname = '') {
+  const area = areaFromPath(pathname)
+  if (role === 'coordenador') return area === 'coordenador'
+  if (role === 'aluno') return area === 'aluno'
+  return area === 'professor'
+}

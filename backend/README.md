@@ -78,7 +78,10 @@ faltando algo obrigatório, o processo não sobe.
 | `MONGO_URI` | `mongodb://localhost:27017` | Vazio → repositório em memória |
 | `MONGO_DB` | `didax` | |
 | `AUTH_MODE` | `jwt` | `jwt` \| `dev` |
-| `JWT_SECRET` | — | Obrigatório em `jwt`; mínimo 32 caracteres |
+| `JWT_PRIVATE_KEY_FILE` | — | PEM Ed25519; obrigatório em `jwt` (ou `JWT_PRIVATE_KEY`) |
+| `JWT_ISSUER` | `didax` | Claim `iss` |
+| `JWT_AUDIENCE` | `didax-api` | Claim `aud` |
+| `AUTH_DEMO_PASSWORD` | `Didax!demo` | Senha dos usuários de piloto |
 | `AI_PROVIDER` | `fake` | `claude` \| `fake` |
 | `ANTHROPIC_API_KEY` | — | Obrigatório em `claude` |
 | `AI_MODEL` | `claude-opus-5` | |

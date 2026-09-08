@@ -34,6 +34,7 @@ import (
 	"github.com/tonnarruda/didax/backend/internal/app/reports"
 	appsettings "github.com/tonnarruda/didax/backend/internal/app/settings"
 	"github.com/tonnarruda/didax/backend/internal/httpapi"
+	"github.com/tonnarruda/didax/backend/internal/pkg/edjwt"
 	"github.com/tonnarruda/didax/backend/internal/pkg/sys"
 )
 
@@ -876,21 +877,32 @@ func TestArchivedPlanEditIs409(t *testing.T) {
 // -------------------------------------------------------------------- JWT ----
 
 func TestJWTAuthRejectsBadTokens(t *testing.T) {
-	// plan.md D8 — o verificador aceita exclusivamente HS256.
-	secret := strings.Repeat("s", 32)
+	priv, pub, err := edjwt.GenerateKey()
+	if err != nil {
+		t.Fatal(err)
+	}
 	clock := &sys.FixedClock{T: time.Date(2026, 5, 20, 14, 0, 0, 0, time.UTC)}
-	auth := httpapi.NewJWTAuth(secret, clock)
+	auth := httpapi.NewJWTAuth(pub, "didax", "didax-api", clock, nil)
+	now := clock.Now()
+	tok := func(c edjwt.Claims) string {
+		t.Helper()
+		s, err := edjwt.Sign(priv, c)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return s
+	}
 
 	cases := map[string]string{
 		"vazio":           "",
 		"não é jwt":       "abc",
 		"partes faltando": "a.b",
-		"assinatura ruim": jwt(t, `{"alg":"HS256","typ":"JWT"}`, `{"sub":"u","role":"professor","tenant":"t"}`, "outro-segredo"),
-		"alg none":        jwt(t, `{"alg":"none","typ":"JWT"}`, `{"sub":"u","role":"professor","tenant":"t"}`, secret),
-		"claims faltando": jwt(t, `{"alg":"HS256","typ":"JWT"}`, `{"sub":"u"}`, secret),
-		"papel inválido":  jwt(t, `{"alg":"HS256","typ":"JWT"}`, `{"sub":"u","role":"diretor","tenant":"t"}`, secret),
-		"token expirado":  jwt(t, `{"alg":"HS256","typ":"JWT"}`, `{"sub":"u","role":"professor","tenant":"t","exp":1000}`, secret),
-		"nbf futuro": jwt(t, `{"alg":"HS256","typ":"JWT"}`, `{"sub":"u","role":"professor","tenant":"t","nbf":`+itoa(clock.Now().Add(time.Hour).Unix())+`}`, secret),
+		"alg none":        "eyJhbGciOiJub25lIiwidHlwIjoiSldUIn0.e30.x",
+		"claims faltando": tok(edjwt.Claims{Sub: "u", Role: "professor", Tenant: "", Iss: "didax", Aud: "didax-api", JTI: "j", Iat: now.Unix(), Exp: now.Add(time.Hour).Unix()}),
+		"papel inválido":  tok(edjwt.Claims{Sub: "u", Role: "diretor", Tenant: "t", Iss: "didax", Aud: "didax-api", JTI: "j", Iat: now.Unix(), Exp: now.Add(time.Hour).Unix()}),
+		"token expirado":  tok(edjwt.Claims{Sub: "u", Role: "professor", Tenant: "t", Iss: "didax", Aud: "didax-api", JTI: "j", Iat: now.Unix(), Exp: 1000}),
+		"nbf futuro":      tok(edjwt.Claims{Sub: "u", Role: "professor", Tenant: "t", Iss: "didax", Aud: "didax-api", JTI: "j", Iat: now.Unix(), Exp: now.Add(2 * time.Hour).Unix(), Nbf: now.Add(time.Hour).Unix()}),
+		"iss errado":      tok(edjwt.Claims{Sub: "u", Role: "professor", Tenant: "t", Iss: "outro", Aud: "didax-api", JTI: "j", Iat: now.Unix(), Exp: now.Add(time.Hour).Unix()}),
 	}
 	for name, token := range cases {
 		req := httptest.NewRequest(http.MethodGet, "/v1/lesson-plans", nil)
@@ -904,14 +916,22 @@ func TestJWTAuthRejectsBadTokens(t *testing.T) {
 }
 
 func TestJWTAuthAcceptsValidToken(t *testing.T) {
-	secret := strings.Repeat("s", 32)
+	priv, pub, err := edjwt.GenerateKey()
+	if err != nil {
+		t.Fatal(err)
+	}
 	clock := &sys.FixedClock{T: time.Date(2026, 5, 20, 14, 0, 0, 0, time.UTC)}
-	auth := httpapi.NewJWTAuth(secret, clock)
+	auth := httpapi.NewJWTAuth(pub, "didax", "didax-api", clock, nil)
 
 	exp := clock.Now().Add(time.Hour).Unix()
-	claims := `{"sub":"usr_ana","name":"Prof. Ana","role":"professor","tenant":"sch_a","classes":["cls_9a"],"exp":` +
-		itoa(exp) + `}`
-	token := jwt(t, `{"alg":"HS256","typ":"JWT"}`, claims, secret)
+	token, err := edjwt.Sign(priv, edjwt.Claims{
+		Sub: "usr_ana", Name: "Prof. Ana", Role: "professor", Tenant: "sch_a",
+		Classes: []string{"cls_9a"}, Iss: "didax", Aud: "didax-api", JTI: "j1",
+		Iat: clock.Now().Unix(), Exp: exp,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
 
 	req := httptest.NewRequest(http.MethodGet, "/v1/lesson-plans", nil)
 	req.Header.Set("Authorization", "Bearer "+token)
@@ -926,14 +946,6 @@ func TestJWTAuthAcceptsValidToken(t *testing.T) {
 	if len(actor.ClassIDs) != 1 || actor.ClassIDs[0] != "cls_9a" {
 		t.Errorf("turmas = %v", actor.ClassIDs)
 	}
-}
-
-// jwt monta um token HS256 a partir do header e das claims em JSON.
-func jwt(t *testing.T, header, claims, secret string) string {
-	t.Helper()
-	enc := func(s string) string { return b64url([]byte(s)) }
-	signing := enc(header) + "." + enc(claims)
-	return signing + "." + b64url(hmacSHA256([]byte(signing), []byte(secret)))
 }
 
 // ------------------------------------------------------------------- FR-37 ----

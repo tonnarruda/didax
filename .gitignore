@@ -26,7 +26,8 @@ coverage.txt
 .vscode/*
 !.vscode/extensions.json
 
-# Logs
-*.log
+# Chaves JWT locais (Ed25519)
+data/jwt-ed25519.pem
+data/*.pem
 npm-debug.log*
 yarn-error.log*

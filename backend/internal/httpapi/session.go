@@ -1,0 +1,168 @@
+package httpapi
+
+import (
+	"encoding/base64"
+	"encoding/json"
+	"net/http"
+	"strings"
+
+	appidentity "github.com/tonnarruda/didax/backend/internal/app/identity"
+	"github.com/tonnarruda/didax/backend/internal/domain/lessonplan"
+)
+
+const refreshCookieName = "didax_refresh"
+
+type loginRequest struct {
+	Email    string `json:"email"`
+	Password string `json:"password"`
+}
+
+type refreshRequest struct {
+	RefreshToken string `json:"refresh_token"`
+}
+
+type sessionUserResponse struct {
+	ID       string   `json:"id"`
+	Email    string   `json:"email"`
+	Name     string   `json:"name"`
+	Role     string   `json:"role"`
+	TenantID string   `json:"tenant_id"`
+	ClassIDs []string `json:"class_ids,omitempty"`
+}
+
+type sessionResponse struct {
+	TokenType   string              `json:"token_type"`
+	AccessToken string              `json:"access_token"`
+	ExpiresIn   int64               `json:"expires_in"`
+	User        sessionUserResponse `json:"user"`
+}
+
+func (s *Server) login(w http.ResponseWriter, r *http.Request) {
+	if s.identity == nil {
+		s.writeError(w, r, lessonplan.Internal("serviço de identidade não configurado", nil))
+		return
+	}
+	var req loginRequest
+	if err := decodeJSON(r, &req); err != nil {
+		s.writeError(w, r, err)
+		return
+	}
+	sess, err := s.identity.Login(r.Context(), appidentity.Credentials{
+		Email: req.Email, Password: req.Password,
+	})
+	if err != nil {
+		s.writeError(w, r, err)
+		return
+	}
+	s.writeSession(w, sess)
+}
+
+func (s *Server) refresh(w http.ResponseWriter, r *http.Request) {
+	if s.identity == nil {
+		s.writeError(w, r, lessonplan.Internal("serviço de identidade não configurado", nil))
+		return
+	}
+	token := refreshFromRequest(r)
+	if token == "" {
+		s.writeError(w, r, errUnauthenticated("refresh token ausente"))
+		return
+	}
+	sess, err := s.identity.Refresh(r.Context(), token)
+	if err != nil {
+		s.writeError(w, r, err)
+		return
+	}
+	s.writeSession(w, sess)
+}
+
+func (s *Server) logout(w http.ResponseWriter, r *http.Request) {
+	if s.identity == nil {
+		s.writeError(w, r, lessonplan.Internal("serviço de identidade não configurado", nil))
+		return
+	}
+	token := refreshFromRequest(r)
+	jti, _ := extractJTI(bearerToken(r))
+	if err := s.identity.Logout(r.Context(), token, jti); err != nil {
+		s.writeError(w, r, err)
+		return
+	}
+	clearRefreshCookie(w)
+	w.WriteHeader(http.StatusNoContent)
+}
+
+func (s *Server) me(w http.ResponseWriter, r *http.Request) {
+	actor := actorFrom(r.Context())
+	writeJSON(w, http.StatusOK, sessionUserResponse{
+		ID: actor.UserID, Name: actor.Name, Role: string(actor.Role),
+		TenantID: actor.TenantID, ClassIDs: actor.ClassIDs,
+	})
+}
+
+func (s *Server) writeSession(w http.ResponseWriter, sess *appidentity.Session) {
+	setRefreshCookie(w, sess.RefreshToken)
+	writeJSON(w, http.StatusOK, sessionResponse{
+		TokenType:   "Bearer",
+		AccessToken: sess.AccessToken,
+		ExpiresIn:   sess.ExpiresIn,
+		User: sessionUserResponse{
+			ID: sess.User.ID, Email: sess.User.Email, Name: sess.User.Name,
+			Role: string(sess.User.Role), TenantID: sess.User.TenantID, ClassIDs: sess.User.ClassIDs,
+		},
+	})
+}
+
+func refreshFromRequest(r *http.Request) string {
+	if c, err := r.Cookie(refreshCookieName); err == nil && strings.TrimSpace(c.Value) != "" {
+		return strings.TrimSpace(c.Value)
+	}
+	if r.Body == nil || r.ContentLength == 0 {
+		return ""
+	}
+	var req refreshRequest
+	if err := decodeJSON(r, &req); err != nil {
+		return ""
+	}
+	return strings.TrimSpace(req.RefreshToken)
+}
+
+func setRefreshCookie(w http.ResponseWriter, token string) {
+	http.SetCookie(w, &http.Cookie{
+		Name:     refreshCookieName,
+		Value:    token,
+		Path:     "/v1/auth",
+		HttpOnly: true,
+		SameSite: http.SameSiteLaxMode,
+		MaxAge:   int(appidentity.RefreshTTLDefault.Seconds()),
+	})
+}
+
+func clearRefreshCookie(w http.ResponseWriter) {
+	http.SetCookie(w, &http.Cookie{
+		Name:     refreshCookieName,
+		Value:    "",
+		Path:     "/v1/auth",
+		HttpOnly: true,
+		MaxAge:   -1,
+	})
+}
+
+func extractJTI(raw string) (string, error) {
+	if raw == "" {
+		return "", nil
+	}
+	parts := strings.Split(raw, ".")
+	if len(parts) != 3 {
+		return "", errUnauthenticated("token malformado")
+	}
+	payload, err := base64.RawURLEncoding.DecodeString(parts[1])
+	if err != nil {
+		return "", err
+	}
+	var c struct {
+		JTI string `json:"jti"`
+	}
+	if err := json.Unmarshal(payload, &c); err != nil {
+		return "", err
+	}
+	return c.JTI, nil
+}

@@ -1,4 +1,4 @@
-import { ApiError, ErrorCode, apiURL, getDevIdentity, identityHeaders, request } from './client.js'
+import { ApiError, ErrorCode, apiURL, identityHeaders, request } from './client.js'
 
 const base = '/corrections'
 
@@ -61,7 +61,8 @@ export async function importScans(payload, signal) {
   try {
     response = await fetch(url, {
       method: 'POST',
-      headers: { ...getDevIdentity() },
+      headers: { ...identityHeaders() },
+      credentials: 'include',
       body: form,
       signal,
     })
@@ -103,6 +104,7 @@ export function attachmentURL(submissionId, index) {
 export async function openAttachment(submissionId, index) {
   const response = await fetch(attachmentURL(submissionId, index), {
     headers: identityHeaders(),
+    credentials: 'include',
   })
   if (!response.ok) {
     throw new Error(`HTTP ${response.status}`)

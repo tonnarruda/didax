@@ -24,7 +24,9 @@ build: ## Compila a API em bin/api
 
 .PHONY: run
 run: ## Sobe a API contra o MongoDB local (Claude via .env)
-	AUTH_MODE=dev MONGO_URI=mongodb://localhost:27017 $(GO) run ./cmd/api
+	@mkdir -p ../data
+	@test -f ../data/jwt-ed25519.pem || openssl genpkey -algorithm Ed25519 -out ../data/jwt-ed25519.pem
+	AUTH_MODE=jwt JWT_PRIVATE_KEY_FILE=../data/jwt-ed25519.pem MONGO_URI=mongodb://localhost:27017 $(GO) run ./cmd/api
 
 .PHONY: run-mongo
 run-mongo: run ## Alias de run

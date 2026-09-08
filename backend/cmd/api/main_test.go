@@ -19,6 +19,7 @@ import (
 	"github.com/tonnarruda/didax/backend/internal/app/plans"
 	"github.com/tonnarruda/didax/backend/internal/config"
 	"github.com/tonnarruda/didax/backend/internal/httpapi"
+	"github.com/tonnarruda/didax/backend/internal/pkg/edjwt"
 	"github.com/tonnarruda/didax/backend/internal/pkg/sys"
 )
 
@@ -42,22 +43,59 @@ func TestBuildAIRequiresClaude(t *testing.T) {
 
 func TestBuildAuthModes(t *testing.T) {
 	clock := &sys.FixedClock{T: time.Now()}
-	dev, err := buildAuth(config.Config{AuthMode: config.AuthDev}, clock, testLog())
+	dev, err := buildAuth(config.Config{AuthMode: config.AuthDev}, clock, testLog(), nil, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
 	if _, ok := dev.(*httpapi.DevAuth); !ok {
 		t.Fatalf("dev auth type %T", dev)
 	}
-	jwt, err := buildAuth(config.Config{AuthMode: config.AuthJWT, JWTSecret: strings.Repeat("s", 32)}, clock, testLog())
+	_, pub, err := edjwt.GenerateKey()
+	if err != nil {
+		t.Fatal(err)
+	}
+	jwt, err := buildAuth(config.Config{AuthMode: config.AuthJWT, JWTIssuer: "didax", JWTAudience: "didax-api"}, clock, testLog(), pub, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
 	if jwt == nil {
 		t.Fatal("jwt nil")
 	}
-	if _, err := buildAuth(config.Config{AuthMode: "x"}, clock, testLog()); err == nil {
+	if _, err := buildAuth(config.Config{AuthMode: "x"}, clock, testLog(), nil, nil); err == nil {
 		t.Fatal("modo inválido deveria falhar")
+	}
+}
+
+func TestLoadJWTPrivateKey(t *testing.T) {
+	priv, _, err := edjwt.GenerateKey()
+	if err != nil {
+		t.Fatal(err)
+	}
+	pem, err := edjwt.MarshalPrivatePEM(priv)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got, err := loadJWTPrivateKey(config.Config{JWTPrivateKeyPEM: pem})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !priv.Equal(got) {
+		t.Fatal("chave divergente")
+	}
+
+	path := filepath.Join(t.TempDir(), "jwt.pem")
+	if err := os.WriteFile(path, []byte(pem), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	got, err = loadJWTPrivateKey(config.Config{JWTPrivateKeyFile: path})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !priv.Equal(got) {
+		t.Fatal("chave do arquivo divergente")
+	}
+	if _, err := loadJWTPrivateKey(config.Config{JWTPrivateKeyPEM: "nope"}); err == nil {
+		t.Fatal("PEM inválido deveria falhar")
 	}
 }
 

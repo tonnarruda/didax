@@ -1,0 +1,52 @@
+import assert from 'node:assert/strict'
+import { describe, it, beforeEach } from 'node:test'
+
+import {
+  areaAllowedForRole,
+  authHeaders,
+  clearSession,
+  getAccessToken,
+  getUser,
+  homePathForRole,
+  setSession,
+} from './session.js'
+
+describe('session', () => {
+  beforeEach(() => {
+    clearSession()
+  })
+
+  it('authHeaders vazio sem token', () => {
+    assert.deepEqual(authHeaders(), {})
+  })
+
+  it('authHeaders envia só Bearer', () => {
+    setSession('abc.def.ghi', { id: 'usr_ana', role: 'professor' })
+    assert.deepEqual(authHeaders(), { Authorization: 'Bearer abc.def.ghi' })
+    assert.equal(getAccessToken(), 'abc.def.ghi')
+    assert.equal(getUser().role, 'professor')
+  })
+
+  it('clearSession remove token e usuário', () => {
+    setSession('tok', { id: 'u' })
+    clearSession()
+    assert.deepEqual(authHeaders(), {})
+    assert.equal(getUser(), null)
+  })
+
+  it('homePathForRole segue o diretório', () => {
+    assert.equal(homePathForRole('professor'), '/')
+    assert.equal(homePathForRole('coordenador'), '/coordenador')
+    assert.equal(homePathForRole('aluno'), '/aluno')
+  })
+
+  it('areaAllowedForRole impede papel pela URL', () => {
+    assert.equal(areaAllowedForRole('professor', '/coordenador'), false)
+    assert.equal(areaAllowedForRole('professor', '/aluno/turmas'), false)
+    assert.equal(areaAllowedForRole('professor', '/planos'), true)
+    assert.equal(areaAllowedForRole('coordenador', '/coordenador/planos'), true)
+    assert.equal(areaAllowedForRole('coordenador', '/'), false)
+    assert.equal(areaAllowedForRole('aluno', '/aluno'), true)
+    assert.equal(areaAllowedForRole('aluno', '/'), false)
+  })
+})

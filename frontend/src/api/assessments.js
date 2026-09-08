@@ -51,7 +51,7 @@ function exportQuery(format, options = {}) {
 export async function exportAssessment(id, format, options = {}) {
   const response = await fetch(
     `${apiURL(`${base}/${encodeURIComponent(id)}/export`)}?${exportQuery(format, options)}`,
-    { headers: identityHeaders() },
+    { headers: identityHeaders(), credentials: 'include' },
   )
   if (!response.ok) {
     const payload = await response.json().catch(() => null)
@@ -79,7 +79,7 @@ export async function exportAssessment(id, format, options = {}) {
 export async function printAssessmentPDF(id, options = {}) {
   const response = await fetch(
     `${apiURL(`${base}/${encodeURIComponent(id)}/export`)}?${exportQuery('html', options)}`,
-    { headers: identityHeaders() },
+    { headers: identityHeaders(), credentials: 'include' },
   )
   if (!response.ok) {
     const payload = await response.json().catch(() => null)

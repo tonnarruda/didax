@@ -1,0 +1,87 @@
+.login {
+  min-height: 100vh;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 24px;
+  background: var(--surface-page);
+}
+
+.login__card {
+  width: min(420px, 100%);
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding: 32px 28px 28px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--r-xl);
+  box-shadow: var(--shadow-card);
+}
+
+.login__card .logo {
+  height: 36px;
+  width: auto;
+  align-self: flex-start;
+}
+
+.login__title {
+  font-size: 22px;
+  font-weight: var(--w-bold);
+  color: var(--text-strong);
+  letter-spacing: -0.02em;
+}
+
+.login__lead,
+.login__hint {
+  font-size: 13.5px;
+  color: var(--text-muted);
+  line-height: 1.45;
+}
+
+.login__hint code {
+  font-size: 12px;
+  font-weight: var(--w-semibold);
+  color: var(--didax-primary);
+}
+
+.login__error {
+  padding: 10px 12px;
+  border-radius: var(--r-sm);
+  background: #fdeaea;
+  color: #b91c1c;
+  font-size: 13.5px;
+}
+
+.login__field {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  font-size: 13px;
+  font-weight: var(--w-semibold);
+  color: var(--text-strong);
+}
+
+.login__field input {
+  height: 40px;
+  padding: 0 12px;
+  border: 1px solid var(--border-input);
+  border-radius: var(--r-md);
+  background: var(--surface);
+  color: var(--text);
+}
+
+.login__field input:focus {
+  outline: 2px solid var(--didax-violet);
+  outline-offset: 1px;
+}
+
+.login__submit {
+  width: 100%;
+  margin-top: 4px;
+}
+
+.auth-boot {
+  min-height: 100vh;
+  background: var(--surface-page);
+}

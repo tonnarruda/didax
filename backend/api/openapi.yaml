@@ -11,8 +11,10 @@ info:
 
     ### Autenticação
 
-    Em produção (`AUTH_MODE=jwt`): `Authorization: Bearer <JWT HS256>` com as
-    claims `sub`, `name`, `role`, `tenant`, `classes`, `exp`.
+    Em produção (`AUTH_MODE=jwt`): `Authorization: Bearer <JWT EdDSA>` emitido
+    por `POST /v1/auth/login`. Claims: `sub`, `name`, `role`, `tenant`, `classes`,
+    `iss`, `aud`, `jti`, `iat`, `exp` (obrigatório). Access token de 15 minutos;
+    refresh rotativo em cookie HttpOnly.
 
     Em desenvolvimento (`AUTH_MODE=dev`): os cabeçalhos `X-Didax-*`. É o modo em
     que o **Try it out** desta página funciona — clique em *Authorize* e preencha
@@ -77,6 +79,57 @@ paths:
                 type: object
                 properties:
                   status: { type: string, example: ok }
+
+  /auth/login:
+    post:
+      tags: [Sistema]
+      summary: Login
+      description: Emite access token EdDSA (15 min) e refresh rotativo (cookie HttpOnly).
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [email, password]
+              properties:
+                email: { type: string }
+                password: { type: string }
+      responses:
+        '200':
+          description: Sessão emitida
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '422': { $ref: '#/components/responses/ValidationFailed' }
+
+  /auth/refresh:
+    post:
+      tags: [Sistema]
+      summary: Rotaciona o refresh token
+      security: []
+      responses:
+        '200':
+          description: Nova sessão
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+
+  /auth/logout:
+    post:
+      tags: [Sistema]
+      summary: Encerra a sessão
+      security: []
+      responses:
+        '204':
+          description: Sessão revogada
+
+  /auth/me:
+    get:
+      tags: [Sistema]
+      summary: Ator da sessão
+      responses:
+        '200':
+          description: Perfil do access token
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+
 
   /bncc/skills:
     get:
@@ -787,7 +840,7 @@ components:
       type: http
       scheme: bearer
       bearerFormat: JWT
-      description: Produção (`AUTH_MODE=jwt`). Somente HS256.
+      description: Produção (`AUTH_MODE=jwt`). JWT EdDSA com exp, iss, aud, jti.
     devUser:
       type: apiKey
       in: header

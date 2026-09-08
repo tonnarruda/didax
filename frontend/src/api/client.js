@@ -7,21 +7,12 @@
  */
 
 import { isCoordinatorPath, isStudentPath } from '../lib/rolePath.js'
-import { identityHeadersForPath } from '../lib/devIdentity.js'
+import { authHeaders, clearSession, setSession } from '../lib/session.js'
 
 export { isCoordinatorPath, isStudentPath }
 
 /** Base da API. Em desenvolvimento, o proxy do Vite encaminha /v1 para o backend. */
 const BASE_URL = import.meta.env?.VITE_API_URL ?? ''
-
-/**
- * Identidade de desenvolvimento.
- * O backend em AUTH_MODE=dev lê o ator destes cabeçalhos.
- */
-export function getDevIdentity(pathname) {
-  const path = pathname ?? (typeof window !== 'undefined' ? window.location.pathname : '')
-  return identityHeadersForPath(path, import.meta.env ?? {})
-}
 
 /** Códigos de erro do contrato. */
 export const ErrorCode = {
@@ -74,15 +65,46 @@ export class ApiError extends Error {
   }
 }
 
+let refreshInFlight = null
+
+async function rotateRefresh() {
+  if (refreshInFlight) return refreshInFlight
+  refreshInFlight = (async () => {
+    const url = new URL(`${BASE_URL}/v1/auth/refresh`, window.location.origin)
+    let response
+    try {
+      response = await fetch(url, { method: 'POST', credentials: 'include' })
+    } catch {
+      clearSession()
+      return false
+    }
+    if (!response.ok) {
+      clearSession()
+      return false
+    }
+    const data = await response.json()
+    setSession(data.access_token, data.user)
+    return true
+  })().finally(() => {
+    refreshInFlight = null
+  })
+  return refreshInFlight
+}
+
+/** Tenta renovar a sessão no boot (cookie de refresh). */
+export async function tryRefreshSession() {
+  return rotateRefresh()
+}
+
 /**
  * request faz a chamada e normaliza a resposta.
  *
  * @param {string} path caminho a partir de /v1
  * @param {{method?: string, body?: unknown, query?: Record<string, unknown>,
- *          signal?: AbortSignal, raw?: boolean}} [options]
+ *          signal?: AbortSignal, raw?: boolean, auth?: boolean, skipRefresh?: boolean}} [options]
  */
 export async function request(path, options = {}) {
-  const { method = 'GET', body, query, signal, raw = false } = options
+  const { method = 'GET', body, query, signal, raw = false, auth = true, skipRefresh = false } = options
 
   const url = new URL(`${BASE_URL}/v1${path}`, window.location.origin)
   for (const [key, value] of Object.entries(query ?? {})) {
@@ -94,19 +116,22 @@ export async function request(path, options = {}) {
     }
   }
 
-  const headers = { ...getDevIdentity() }
+  const headers = auth ? { ...authHeaders() } : {}
   if (body !== undefined) headers['Content-Type'] = 'application/json'
 
-  let response
-  try {
-    response = await fetch(url, {
+  const exec = () =>
+    fetch(url, {
       method,
       headers,
       signal,
+      credentials: 'include',
       body: body === undefined ? undefined : JSON.stringify(body),
     })
+
+  let response
+  try {
+    response = await exec()
   } catch (cause) {
-    // AbortError não é falha: é a UI cancelando uma requisição obsoleta.
     if (cause?.name === 'AbortError') throw cause
     throw new ApiError({
       code: ErrorCode.offline,
@@ -114,6 +139,31 @@ export async function request(path, options = {}) {
       retryable: true,
       status: 0,
     })
+  }
+
+  if (response.status === 401 && auth && !skipRefresh) {
+    const ok = await rotateRefresh()
+    if (ok) {
+      const retryHeaders = { ...authHeaders() }
+      if (body !== undefined) retryHeaders['Content-Type'] = 'application/json'
+      try {
+        response = await fetch(url, {
+          method,
+          headers: retryHeaders,
+          signal,
+          credentials: 'include',
+          body: body === undefined ? undefined : JSON.stringify(body),
+        })
+      } catch (cause) {
+        if (cause?.name === 'AbortError') throw cause
+        throw new ApiError({
+          code: ErrorCode.offline,
+          message: 'falha de rede',
+          retryable: true,
+          status: 0,
+        })
+      }
+    }
   }
 
   if (response.status === 204) return null
@@ -141,9 +191,9 @@ async function toApiError(response) {
   })
 }
 
-/** Cabeçalhos de identidade, para downloads que saem do fetch (export). */
+/** Cabeçalhos de identidade (Authorization: Bearer). */
 export function identityHeaders() {
-  return { ...getDevIdentity() }
+  return { ...authHeaders() }
 }
 
 /** Base da API, para montar URLs de download. */

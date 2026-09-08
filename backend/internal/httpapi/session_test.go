@@ -1,0 +1,170 @@
+package httpapi_test
+
+import (
+	"bytes"
+	"encoding/json"
+	"io"
+	"log/slog"
+	"net/http"
+	"net/http/httptest"
+	"testing"
+	"time"
+
+	"github.com/tonnarruda/didax/backend/internal/adapters/memrepo"
+	appidentity "github.com/tonnarruda/didax/backend/internal/app/identity"
+	"github.com/tonnarruda/didax/backend/internal/httpapi"
+	"github.com/tonnarruda/didax/backend/internal/pkg/edjwt"
+	"github.com/tonnarruda/didax/backend/internal/pkg/sys"
+)
+
+func TestSessionLoginRefreshLogout(t *testing.T) {
+	handler, _ := newSessionHandler(t)
+
+	rec := doJSON(handler, http.MethodPost, "/v1/auth/login", map[string]string{
+		"email": "ana@escola.didax", "password": "Didax!demo",
+	}, nil)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("login = %d %s", rec.Code, rec.Body)
+	}
+	body := decodeMap(t, rec)
+	access, _ := body["access_token"].(string)
+	if access == "" || body["token_type"] != "Bearer" {
+		t.Fatalf("login body = %v", body)
+	}
+	user, _ := body["user"].(map[string]any)
+	if user["role"] != "professor" || user["id"] != "usr_ana" {
+		t.Errorf("user = %v", user)
+	}
+	if rec.Result().Header.Get("Set-Cookie") == "" {
+		t.Fatal("login deveria gravar cookie HttpOnly do refresh")
+	}
+
+	cookie := rec.Result().Cookies()[0]
+	rec = doJSON(handler, http.MethodPost, "/v1/auth/refresh", nil, []*http.Cookie{cookie})
+	if rec.Code != http.StatusOK {
+		t.Fatalf("refresh = %d %s", rec.Code, rec.Body)
+	}
+	next := decodeMap(t, rec)
+	if next["access_token"] == access {
+		t.Fatal("access deveria rotacionar")
+	}
+	newCookie := rec.Result().Cookies()[0]
+
+	rec = doJSON(handler, http.MethodGet, "/v1/auth/me", nil, nil, "Bearer "+next["access_token"].(string))
+	if rec.Code != http.StatusOK {
+		t.Fatalf("me = %d %s", rec.Code, rec.Body)
+	}
+
+	rec = doJSON(handler, http.MethodPost, "/v1/auth/logout", nil, []*http.Cookie{newCookie}, "Bearer "+next["access_token"].(string))
+	if rec.Code != http.StatusNoContent {
+		t.Fatalf("logout = %d %s", rec.Code, rec.Body)
+	}
+
+	rec = doJSON(handler, http.MethodPost, "/v1/auth/refresh", nil, []*http.Cookie{newCookie})
+	if rec.Code != http.StatusUnauthorized {
+		t.Fatalf("refresh após logout = %d", rec.Code)
+	}
+
+	rec = doJSON(handler, http.MethodGet, "/v1/auth/me", nil, nil, "Bearer "+next["access_token"].(string))
+	if rec.Code != http.StatusUnauthorized {
+		t.Fatalf("me após logout = %d, quer 401", rec.Code)
+	}
+}
+
+func TestSessionLoginRejectsBadPasswordAndRoleFromDirectory(t *testing.T) {
+	handler, _ := newSessionHandler(t)
+	rec := doJSON(handler, http.MethodPost, "/v1/auth/login", map[string]string{
+		"email": "celia@escola.didax", "password": "errada",
+	}, nil)
+	if rec.Code != http.StatusUnauthorized {
+		t.Fatalf("senha errada = %d", rec.Code)
+	}
+
+	rec = doJSON(handler, http.MethodPost, "/v1/auth/login", map[string]string{
+		"email": "celia@escola.didax", "password": "Didax!demo",
+	}, nil)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("login coord = %d %s", rec.Code, rec.Body)
+	}
+	user := decodeMap(t, rec)["user"].(map[string]any)
+	if user["role"] != "coordenador" {
+		t.Errorf("role = %v, quer coordenador do diretório", user["role"])
+	}
+}
+
+func TestSessionBearerRequiredOnAuthedRoutes(t *testing.T) {
+	handler, _ := newSessionHandler(t)
+	rec := doJSON(handler, http.MethodGet, "/v1/auth/me", nil, nil)
+	if rec.Code != http.StatusUnauthorized {
+		t.Fatalf("me sem token = %d", rec.Code)
+	}
+
+	rec = doJSON(handler, http.MethodPost, "/v1/auth/login", map[string]string{
+		"email": "ana@escola.didax", "password": "Didax!demo",
+	}, nil)
+	token := decodeMap(t, rec)["access_token"].(string)
+	rec = doJSON(handler, http.MethodGet, "/v1/auth/me", nil, nil, "Bearer "+token)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("me com bearer = %d %s", rec.Code, rec.Body)
+	}
+}
+
+func newSessionHandler(t *testing.T) (http.Handler, *sys.FixedClock) {
+	t.Helper()
+	priv, pub, err := edjwt.GenerateKey()
+	if err != nil {
+		t.Fatal(err)
+	}
+	clock := &sys.FixedClock{T: time.Date(2026, 9, 8, 15, 0, 0, 0, time.UTC)}
+	repo := memrepo.New()
+	idsvc := appidentity.New(appidentity.Deps{
+		Users: repo, Sessions: repo,
+		Signer:     appidentity.NewSigner(priv, "didax", "didax-api", 15*time.Minute, clock, &sys.SeqIDGen{}),
+		Hasher:     appidentity.NewHasher(appidentity.MinCost),
+		Clock:      clock,
+		IDs:        &sys.SeqIDGen{},
+		RefreshTTL: 7 * 24 * time.Hour,
+	})
+	if _, err := idsvc.SeedDemoUsers(t.Context(), "Didax!demo"); err != nil {
+		t.Fatal(err)
+	}
+	auth := httpapi.NewJWTAuth(pub, "didax", "didax-api", clock, idsvc)
+	srv := httpapi.NewServer(httpapi.Deps{Identity: idsvc}, auth, slog.New(slog.NewTextHandler(io.Discard, nil)), nil)
+	return srv.Handler(), clock
+}
+
+func doJSON(h http.Handler, method, path string, body any, cookies []*http.Cookie, auth ...string) *httptest.ResponseRecorder {
+	var reader io.Reader
+	if body != nil {
+		b, _ := json.Marshal(body)
+		reader = bytes.NewReader(b)
+	}
+	req := httptest.NewRequest(method, path, reader)
+	if body != nil {
+		req.Header.Set("Content-Type", "application/json")
+		req.ContentLength = int64(len(mustMarshal(body)))
+	}
+	for _, c := range cookies {
+		req.AddCookie(c)
+	}
+	if len(auth) > 0 {
+		req.Header.Set("Authorization", auth[0])
+	}
+	rec := httptest.NewRecorder()
+	h.ServeHTTP(rec, req)
+	return rec
+}
+
+func mustMarshal(v any) []byte {
+	b, _ := json.Marshal(v)
+	return b
+}
+
+func decodeMap(t *testing.T, rec *httptest.ResponseRecorder) map[string]any {
+	t.Helper()
+	var m map[string]any
+	if err := json.Unmarshal(rec.Body.Bytes(), &m); err != nil {
+		t.Fatalf("json: %v (%s)", err, rec.Body)
+	}
+	return m
+}
