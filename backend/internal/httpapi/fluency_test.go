@@ -5,6 +5,7 @@ import (
 	"mime/multipart"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 
 	"github.com/tonnarruda/didax/backend/internal/httpapi"
@@ -88,6 +89,16 @@ func TestFluencyCreatePublishSubmit(t *testing.T) {
 	rec = a.doAs(http.MethodGet, "/v1/fluency-attempts?task_id="+taskID, nil, student)
 	if rec.Code != http.StatusOK {
 		t.Fatalf("list attempts status=%d body=%s", rec.Code, rec.Body.String())
+	}
+
+	attemptID := attempt["id"].(string)
+	rec = a.doAs(http.MethodGet, "/v1/fluency-attempts/"+attemptID+"/audio", nil, student)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("GET audio = %d body=%s", rec.Code, rec.Body.String())
+	}
+	cd := rec.Header().Get("Content-Disposition")
+	if !strings.Contains(cd, "attachment") || strings.Contains(cd, "inline") {
+		t.Fatalf("Content-Disposition = %q", cd)
 	}
 }
 

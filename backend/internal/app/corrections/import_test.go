@@ -1,6 +1,7 @@
 package corrections_test
 
 import (
+	"bytes"
 	"context"
 	"testing"
 	"time"
@@ -21,6 +22,7 @@ import (
 
 func newImportSvc(t *testing.T) (*corrections.Service, *memrepo.Repo, lessonplan.Actor) {
 	t.Helper()
+	t.Setenv("BLOB_ENCRYPTION_KEY", "")
 	repo := memrepo.New()
 	store, err := fluencykit.NewLocalStorage(t.TempDir())
 	if err != nil {
@@ -68,13 +70,14 @@ func TestImportScansSuccessPartialAndConflict(t *testing.T) {
 	ctx := context.Background()
 	asmID, classID, mariaID, joaoID := seedAssessmentClass(t, repo, actor)
 
-	jpeg := []byte{0xff, 0xd8, 0xff, 0xd9} // minimal jpeg marker bytes
+	jpeg := []byte{0xff, 0xd8, 0xff, 0xd9}
+	png := []byte{0x89, 'P', 'N', 'G', 0x0d, 0x0a, 0x1a, 0x0a}
 	result, err := svc.ImportScans(ctx, actor, corrections.ImportInput{
 		AssessmentID: asmID,
 		ClassID:      classID,
 		Files: []corrections.ScanFile{
 			{StudentID: mariaID, StudentName: "Maria Silva", Filename: "maria.jpg", ContentType: "image/jpeg", Bytes: jpeg},
-			{StudentID: joaoID, StudentName: "João Souza", Filename: "joao.png", ContentType: "image/png", Bytes: jpeg},
+			{StudentID: joaoID, StudentName: "João Souza", Filename: "joao.png", ContentType: "image/png", Bytes: png},
 		},
 	})
 	if err != nil {
@@ -131,11 +134,30 @@ func TestImportScansRejectsBadTypeAndEmpty(t *testing.T) {
 	}
 }
 
+func TestImportScansRejectsMIMEMismatch(t *testing.T) {
+	svc, repo, actor := newImportSvc(t)
+	asmID, classID, mariaID, _ := seedAssessmentClass(t, repo, actor)
+	jpeg := []byte{0xff, 0xd8, 0xff, 0xd9}
+	result, err := svc.ImportScans(context.Background(), actor, corrections.ImportInput{
+		AssessmentID: asmID,
+		ClassID:      classID,
+		Files: []corrections.ScanFile{{
+			StudentID: mariaID, StudentName: "Maria", Filename: "prova.jpg", ContentType: "image/png", Bytes: jpeg,
+		}},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(result.Items) != 0 || len(result.Errors) != 1 {
+		t.Fatalf("result = %+v", result)
+	}
+}
+
 func TestGetAttachment(t *testing.T) {
 	svc, repo, actor := newImportSvc(t)
 	ctx := context.Background()
 	asmID, classID, mariaID, _ := seedAssessmentClass(t, repo, actor)
-	jpeg := []byte("jpeg-bytes")
+	jpeg := []byte{0xff, 0xd8, 0xff, 0xe0, 'j', 'p', 'e', 'g'}
 	result, err := svc.ImportScans(ctx, actor, corrections.ImportInput{
 		AssessmentID: asmID, ClassID: classID,
 		Files: []corrections.ScanFile{{
@@ -149,7 +171,7 @@ func TestGetAttachment(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if string(data) != "jpeg-bytes" || ct != "image/jpeg" {
+	if !bytes.Equal(data, jpeg) || ct != "image/jpeg" {
 		t.Fatalf("attachment = %q %q", data, ct)
 	}
 	if _, _, err := svc.GetAttachment(ctx, actor, result.Items[0].ID, 9); lessonplan.CodeOf(err) != lessonplan.CodeNotFound {
@@ -162,6 +184,7 @@ type scanGradeStub struct {
 	answers  []correction.Answer
 	score    float64
 	feedback string
+	lastName string
 }
 
 func (s *scanGradeStub) SuggestFeedback(ctx context.Context, in ports.FeedbackInput) (string, error) {
@@ -169,10 +192,12 @@ func (s *scanGradeStub) SuggestFeedback(ctx context.Context, in ports.FeedbackIn
 }
 
 func (s *scanGradeStub) GradeFromScan(ctx context.Context, in ports.ScanGradeInput) (ports.ScanGradeResult, error) {
+	s.lastName = in.StudentName
 	return ports.ScanGradeResult{Answers: s.answers, Score: s.score, Feedback: s.feedback}, nil
 }
 
 func TestImportScansUsesAIScoreFromPrompt(t *testing.T) {
+	t.Setenv("BLOB_ENCRYPTION_KEY", "")
 	repo := memrepo.New()
 	store, err := fluencykit.NewLocalStorage(t.TempDir())
 	if err != nil {
@@ -191,7 +216,7 @@ func TestImportScansUsesAIScoreFromPrompt(t *testing.T) {
 	result, err := svc.ImportScans(context.Background(), actor, corrections.ImportInput{
 		AssessmentID: asmID, ClassID: classID,
 		Files: []corrections.ScanFile{{
-			StudentID: mariaID, StudentName: "Maria Silva", Filename: "m.jpg", ContentType: "image/jpeg", Bytes: []byte{0xff, 0xd8},
+			StudentID: mariaID, StudentName: "Maria Silva", Filename: "m.jpg", ContentType: "image/jpeg", Bytes: []byte{0xff, 0xd8, 0xff},
 		}},
 	})
 	if err != nil || len(result.Items) != 1 {
@@ -204,5 +229,35 @@ func TestImportScansUsesAIScoreFromPrompt(t *testing.T) {
 	if item.Feedback != "feedback da ia conforme o prompt" {
 		t.Fatalf("feedback = %q", item.Feedback)
 	}
+	if stub.lastName != "Aluno" {
+		t.Fatalf("prompt recebeu nome %q, quer redação", stub.lastName)
+	}
 }
 
+func TestClearAttachmentsByKeysRemovesPurgedScan(t *testing.T) {
+	svc, repo, actor := newImportSvc(t)
+	ctx := context.Background()
+	asmID, classID, mariaID, _ := seedAssessmentClass(t, repo, actor)
+	jpeg := []byte{0xff, 0xd8, 0xff, 0xd9}
+	result, err := svc.ImportScans(ctx, actor, corrections.ImportInput{
+		AssessmentID: asmID, ClassID: classID,
+		Files: []corrections.ScanFile{{
+			StudentID: mariaID, StudentName: "Maria", Filename: "m.jpg", ContentType: "image/jpeg", Bytes: jpeg,
+		}},
+	})
+	if err != nil || len(result.Items) != 1 {
+		t.Fatalf("import = %+v %v", result, err)
+	}
+	key := result.Items[0].Attachments[0].StorageKey
+	n, err := svc.ClearAttachmentsByKeys(ctx, []string{key})
+	if err != nil || n != 1 {
+		t.Fatalf("ClearAttachmentsByKeys = %d %v", n, err)
+	}
+	got, err := svc.Get(ctx, actor, result.Items[0].ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(got.Attachments) != 0 {
+		t.Fatalf("attachments = %+v, quer vazio após purga", got.Attachments)
+	}
+}

@@ -298,7 +298,7 @@ func (s *Service) SuggestFeedback(ctx context.Context, actor lessonplan.Actor, i
 	if s.ai == nil {
 		return "", lessonplan.AIUnavailable(nil)
 	}
-	feedback, err := s.ai.SuggestFeedback(ctx, ports.FeedbackInput{StudentName: value.StudentName, Answers: value.Answers})
+	feedback, err := s.ai.SuggestFeedback(ctx, ports.FeedbackInput{StudentName: "Aluno", Answers: value.Answers})
 	if err != nil {
 		return "", lessonplan.PreserveAIError(err)
 	}

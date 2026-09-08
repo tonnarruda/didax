@@ -2,12 +2,28 @@ package httpapi
 
 import (
 	"net/http"
+	"path/filepath"
+	"strings"
 )
 
 const (
 	headerCSP  = "default-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'"
 	headerHSTS = "max-age=31536000; includeSubDomains"
 )
+
+func attachmentDisposition(name string) string {
+	name = filepath.Base(strings.TrimSpace(name))
+	name = strings.Map(func(r rune) rune {
+		if r == '"' || r == '\r' || r == '\n' || r == '\\' {
+			return -1
+		}
+		return r
+	}, name)
+	if name == "" || name == "." {
+		name = "download"
+	}
+	return `attachment; filename="` + name + `"`
+}
 
 // securityHeaders aplica cabeçalhos de superfície em todas as respostas.
 func (s *Server) securityHeaders(next http.Handler) http.Handler {

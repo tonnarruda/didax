@@ -15,6 +15,7 @@ import (
 
 	"github.com/tonnarruda/didax/backend/internal/adapters/ai"
 	"github.com/tonnarruda/didax/backend/internal/adapters/analytics"
+	"github.com/tonnarruda/didax/backend/internal/adapters/fluencykit"
 	"github.com/tonnarruda/didax/backend/internal/adapters/memrepo"
 	"github.com/tonnarruda/didax/backend/internal/app/plans"
 	"github.com/tonnarruda/didax/backend/internal/config"
@@ -155,6 +156,59 @@ func TestRunPurgeJobStopsOnCancel(t *testing.T) {
 	case <-done:
 	case <-time.After(2 * time.Second):
 		t.Fatal("runPurgeJob não encerrou")
+	}
+}
+
+func TestRunBlobPurgeJobDeletesExpiredBlobs(t *testing.T) {
+	t.Setenv("BLOB_ENCRYPTION_KEY", "")
+	audio, err := fluencykit.NewLocalStorage(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	scans, err := fluencykit.NewLocalStorage(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx := context.Background()
+	if err := audio.Put(ctx, "old-audio", []byte("voz"), ""); err != nil {
+		t.Fatal(err)
+	}
+	old := time.Now().Add(-100 * 24 * time.Hour)
+	if err := os.Chtimes(filepath.Join(audio.Root, "old-audio"), old, old); err != nil {
+		t.Fatal(err)
+	}
+	if err := scans.Put(ctx, "old-scan", []byte("scan"), ""); err != nil {
+		t.Fatal(err)
+	}
+	lastYear := time.Date(time.Now().UTC().Year()-1, 6, 1, 12, 0, 0, 0, time.UTC)
+	if err := os.Chtimes(filepath.Join(scans.Root, "old-scan"), lastYear, lastYear); err != nil {
+		t.Fatal(err)
+	}
+
+	runCtx, cancel := context.WithCancel(context.Background())
+	done := make(chan struct{})
+	go func() {
+		runBlobPurgeJob(runCtx, audio, scans, nil, nil, 15*time.Millisecond, testLog())
+		close(done)
+	}()
+	deadline := time.After(2 * time.Second)
+	for {
+		_, _, audioErr := audio.Get(ctx, "old-audio")
+		_, _, scanErr := scans.Get(ctx, "old-scan")
+		if audioErr != nil && scanErr != nil {
+			break
+		}
+		select {
+		case <-deadline:
+			t.Fatal("blobs expirados não foram purgados")
+		case <-time.After(20 * time.Millisecond):
+		}
+	}
+	cancel()
+	select {
+	case <-done:
+	case <-time.After(2 * time.Second):
+		t.Fatal("runBlobPurgeJob não encerrou")
 	}
 }
 

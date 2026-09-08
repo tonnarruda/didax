@@ -40,7 +40,7 @@ func fluencyAttemptResponse(a *fluency.Attempt) map[string]any {
 		"transcript": a.Transcript, "level": int(a.Level), "level_label": a.LevelLabel,
 		"score": a.Score, "accuracy": a.Accuracy, "feedback": a.Feedback,
 		"errors": emptyStrings(a.Errors), "status": a.Status,
-		"has_audio": a.AudioKey != "",
+		"has_audio":  a.AudioKey != "",
 		"created_at": a.CreatedAt.UTC().Format(timeRFC3339),
 		"updated_at": a.UpdatedAt.UTC().Format(timeRFC3339),
 	}
@@ -73,8 +73,8 @@ func (s *Server) listFluencyTasks(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	items, err := s.fluency.List(r.Context(), actorFrom(r.Context()), ports.FluencyTaskFilter{
-		Status: fluency.Status(r.URL.Query().Get("status")),
-		ClassID: r.URL.Query().Get("class_id"),
+		Status:   fluency.Status(r.URL.Query().Get("status")),
+		ClassID:  r.URL.Query().Get("class_id"),
 		Modality: fluency.Modality(r.URL.Query().Get("modality")),
 	})
 	if err != nil {
@@ -164,9 +164,9 @@ func (s *Server) listFluencyAttempts(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	items, err := s.fluency.ListAttempts(r.Context(), actorFrom(r.Context()), ports.FluencyAttemptFilter{
-		TaskID: r.URL.Query().Get("task_id"),
+		TaskID:    r.URL.Query().Get("task_id"),
 		StudentID: r.URL.Query().Get("student_id"),
-		Status: fluency.AttemptStatus(r.URL.Query().Get("status")),
+		Status:    fluency.AttemptStatus(r.URL.Query().Get("status")),
 	})
 	if err != nil {
 		s.writeError(w, r, err)
@@ -206,7 +206,8 @@ func (s *Server) getFluencyAttemptAudio(w http.ResponseWriter, r *http.Request) 
 		contentType = "application/octet-stream"
 	}
 	w.Header().Set("Content-Type", contentType)
-	w.Header().Set("Content-Disposition", "inline")
+	w.Header().Set("X-Content-Type-Options", "nosniff")
+	w.Header().Set("Content-Disposition", attachmentDisposition("audio"))
 	w.Header().Set("Cache-Control", "private, max-age=60")
 	w.WriteHeader(http.StatusOK)
 	_, _ = w.Write(data)

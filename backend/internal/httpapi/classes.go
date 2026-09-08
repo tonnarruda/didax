@@ -67,11 +67,15 @@ type classResponse struct {
 	UpdatedAt string            `json:"updated_at"`
 }
 
-func newClassResponse(c *classroom.Class) classResponse {
+func newClassResponse(c *classroom.Class, hideEmail bool) classResponse {
 	students := make([]studentResponse, 0, len(c.Students))
 	for _, s := range c.Students {
+		email := s.Email
+		if hideEmail {
+			email = ""
+		}
 		students = append(students, studentResponse{
-			ID: s.ID, Name: s.Name, Email: s.Email,
+			ID: s.ID, Name: s.Name, Email: email,
 			CreatedAt: s.CreatedAt.UTC().Format(timeRFC3339),
 		})
 	}
@@ -102,7 +106,7 @@ func (s *Server) createClass(w http.ResponseWriter, r *http.Request) {
 		s.writeError(w, r, err)
 		return
 	}
-	writeJSON(w, http.StatusCreated, newClassResponse(c))
+	writeJSON(w, http.StatusCreated, newClassResponse(c, lessonplan.IsStudent(actorFrom(r.Context()))))
 }
 
 func (s *Server) listClasses(w http.ResponseWriter, r *http.Request) {
@@ -117,7 +121,7 @@ func (s *Server) listClasses(w http.ResponseWriter, r *http.Request) {
 	}
 	out := make([]classResponse, 0, len(items))
 	for _, c := range items {
-		out = append(out, newClassResponse(c))
+		out = append(out, newClassResponse(c, lessonplan.IsStudent(actorFrom(r.Context()))))
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"items": out})
 }
@@ -132,7 +136,7 @@ func (s *Server) getClass(w http.ResponseWriter, r *http.Request) {
 		s.writeError(w, r, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, newClassResponse(c))
+	writeJSON(w, http.StatusOK, newClassResponse(c, lessonplan.IsStudent(actorFrom(r.Context()))))
 }
 
 func (s *Server) updateClass(w http.ResponseWriter, r *http.Request) {
@@ -152,7 +156,7 @@ func (s *Server) updateClass(w http.ResponseWriter, r *http.Request) {
 		s.writeError(w, r, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, newClassResponse(c))
+	writeJSON(w, http.StatusOK, newClassResponse(c, lessonplan.IsStudent(actorFrom(r.Context()))))
 }
 
 func (s *Server) deleteClass(w http.ResponseWriter, r *http.Request) {
@@ -184,7 +188,7 @@ func (s *Server) addStudent(w http.ResponseWriter, r *http.Request) {
 		s.writeError(w, r, err)
 		return
 	}
-	writeJSON(w, http.StatusCreated, newClassResponse(c))
+	writeJSON(w, http.StatusCreated, newClassResponse(c, lessonplan.IsStudent(actorFrom(r.Context()))))
 }
 
 func (s *Server) removeStudent(w http.ResponseWriter, r *http.Request) {
@@ -202,7 +206,7 @@ func (s *Server) removeStudent(w http.ResponseWriter, r *http.Request) {
 		s.writeError(w, r, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, newClassResponse(c))
+	writeJSON(w, http.StatusOK, newClassResponse(c, lessonplan.IsStudent(actorFrom(r.Context()))))
 }
 
 func newAttendanceResponse(session *attendance.AttendanceSession) attendanceResponse {

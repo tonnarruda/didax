@@ -222,6 +222,7 @@ func runWithContext(rootCtx context.Context) error {
 	}
 
 	go runPurgeJob(rootCtx, svc, cfg.PurgeInterval, log)
+	go runBlobPurgeJob(rootCtx, audioStore, scanStore, fluencySvc, correctionsSvc, cfg.PurgeInterval, log)
 
 	errCh := make(chan error, 1)
 	go func() {
@@ -375,6 +376,54 @@ func runPurgeJob(ctx context.Context, svc *plans.Service, interval time.Duration
 			if n > 0 {
 				log.Info("planos purgados da lixeira", slog.Int("count", n))
 			}
+		}
+	}
+}
+
+const fluencyAudioRetention = 90 * 24 * time.Hour
+
+// runBlobPurgeJob aplica retenção de áudio (90 dias) e de scans (anos letivos anteriores).
+func runBlobPurgeJob(ctx context.Context, audio, scans *fluencykit.LocalStorage, fluencySvc *appfluency.Service, correctionsSvc *corrections.Service, interval time.Duration, log *slog.Logger) {
+	if audio == nil && scans == nil {
+		return
+	}
+	ticker := time.NewTicker(interval)
+	defer ticker.Stop()
+
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-ticker.C:
+			runCtx, cancel := context.WithTimeout(ctx, interval)
+			if audio != nil {
+				keys, err := audio.PurgeOlderThan(runCtx, fluencyAudioRetention)
+				if err != nil {
+					log.Error("purga de áudio de fluência falhou", slog.String("error", err.Error()))
+				} else if len(keys) > 0 {
+					log.Info("áudios de fluência purgados", slog.Int("count", len(keys)))
+					if fluencySvc != nil {
+						if _, err := fluencySvc.ClearAudioKeys(runCtx, keys); err != nil {
+							log.Error("limpeza de metadado de áudio falhou", slog.String("error", err.Error()))
+						}
+					}
+				}
+			}
+			if scans != nil {
+				cutoff := time.Date(time.Now().UTC().Year(), 1, 1, 0, 0, 0, 0, time.UTC)
+				keys, err := scans.PurgeBefore(runCtx, cutoff)
+				if err != nil {
+					log.Error("purga de scans de correção falhou", slog.String("error", err.Error()))
+				} else if len(keys) > 0 {
+					log.Info("scans de correção purgados", slog.Int("count", len(keys)))
+					if correctionsSvc != nil {
+						if _, err := correctionsSvc.ClearAttachmentsByKeys(runCtx, keys); err != nil {
+							log.Error("limpeza de metadado de scan falhou", slog.String("error", err.Error()))
+						}
+					}
+				}
+			}
+			cancel()
 		}
 	}
 }

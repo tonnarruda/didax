@@ -9,6 +9,7 @@ import (
 	"github.com/tonnarruda/didax/backend/internal/domain/assessment"
 	"github.com/tonnarruda/didax/backend/internal/domain/correction"
 	"github.com/tonnarruda/didax/backend/internal/domain/lessonplan"
+	"github.com/tonnarruda/didax/backend/internal/pkg/magic"
 	"github.com/tonnarruda/didax/backend/internal/ports"
 )
 
@@ -132,9 +133,11 @@ func (s *Service) importOneScan(
 	if len(file.Bytes) > maxScanBytes {
 		return nil, fmt.Errorf("arquivo excede 12MB")
 	}
-	if !allowedScanType(file.ContentType, file.Filename) {
+	detected, ok := magic.ScanMIME(file.Bytes, file.ContentType)
+	if !ok {
 		return nil, fmt.Errorf("tipo de arquivo não suportado")
 	}
+	file.ContentType = detected
 
 	existing, err := s.repo.ListSubmissions(ctx, actor.TenantID, "", ports.CorrectionFilter{
 		AssessmentID: assessmentID, StudentID: file.StudentID,
@@ -152,7 +155,7 @@ func (s *Service) importOneScan(
 	}
 
 	graded, err := s.ai.GradeFromScan(ctx, ports.ScanGradeInput{
-		StudentName: file.StudentName, Title: asm.Title, Subject: asm.Subject, Grade: asm.Grade,
+		StudentName: "Aluno", Title: asm.Title, Subject: asm.Subject, Grade: asm.Grade,
 		Items: items, Filename: file.Filename, ContentType: file.ContentType, Data: file.Bytes,
 	})
 	if err != nil {
@@ -204,13 +207,50 @@ func (s *Service) GetAttachment(ctx context.Context, actor lessonplan.Actor, id 
 	return data, ct, nil
 }
 
-func allowedScanType(contentType, filename string) bool {
-	switch contentType {
-	case "image/jpeg", "image/png", "image/webp", "application/pdf":
-		return true
+// ClearAttachmentsByKeys remove anexos cujo blob foi purgado.
+func (s *Service) ClearAttachmentsByKeys(ctx context.Context, keys []string) (int, error) {
+	if len(keys) == 0 {
+		return 0, nil
 	}
-	lower := strings.ToLower(filename)
-	return strings.HasSuffix(lower, ".jpg") || strings.HasSuffix(lower, ".jpeg") ||
-		strings.HasSuffix(lower, ".png") || strings.HasSuffix(lower, ".webp") ||
-		strings.HasSuffix(lower, ".pdf")
+	want := make(map[string]struct{}, len(keys))
+	tenants := make(map[string]struct{})
+	for _, k := range keys {
+		k = strings.TrimSpace(k)
+		if k == "" {
+			continue
+		}
+		want[k] = struct{}{}
+		if i := strings.IndexByte(k, '/'); i > 0 {
+			tenants[k[:i]] = struct{}{}
+		}
+	}
+	n := 0
+	now := s.clock.Now()
+	for tenant := range tenants {
+		items, err := s.repo.ListSubmissions(ctx, tenant, "", ports.CorrectionFilter{})
+		if err != nil {
+			return n, err
+		}
+		for _, item := range items {
+			kept := make([]correction.Attachment, 0, len(item.Attachments))
+			removed := false
+			for _, att := range item.Attachments {
+				if _, ok := want[att.StorageKey]; ok {
+					removed = true
+					continue
+				}
+				kept = append(kept, att)
+			}
+			if !removed {
+				continue
+			}
+			item.Attachments = kept
+			item.UpdatedAt = now
+			if err := s.repo.UpdateSubmission(ctx, item); err != nil {
+				return n, err
+			}
+			n++
+		}
+	}
+	return n, nil
 }

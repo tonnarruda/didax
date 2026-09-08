@@ -14,13 +14,13 @@ import (
 
 // Service gerencia fluência de leitura.
 type Service struct {
-	repo      ports.FluencyRepository
-	classes   ports.ClassRepository
-	storage   ports.BlobStorage
-	stt       ports.SpeechTranscriber
-	ai        ports.FluencyAI
-	clock     sys.Clock
-	ids       sys.IDGen
+	repo    ports.FluencyRepository
+	classes ports.ClassRepository
+	storage ports.BlobStorage
+	stt     ports.SpeechTranscriber
+	ai      ports.FluencyAI
+	clock   sys.Clock
+	ids     sys.IDGen
 }
 
 // New monta o serviço.
@@ -279,7 +279,48 @@ func (s *Service) GetAudio(ctx context.Context, actor lessonplan.Actor, attemptI
 	if a.AudioKey == "" || s.storage == nil {
 		return nil, "", lessonplan.NotFound("áudio não encontrado")
 	}
-	return s.storage.Get(ctx, a.AudioKey)
+	data, ct, err := s.storage.Get(ctx, a.AudioKey)
+	if err != nil {
+		return nil, "", lessonplan.NotFound("áudio não encontrado")
+	}
+	return data, ct, nil
+}
+
+// ClearAudioKeys zera AudioKey das tentativas cujos blobs foram purgados.
+func (s *Service) ClearAudioKeys(ctx context.Context, keys []string) (int, error) {
+	n := 0
+	now := s.clock.Now()
+	for _, key := range keys {
+		tenant, attemptID, ok := parseFluencyAudioKey(key)
+		if !ok {
+			continue
+		}
+		a, err := s.repo.FindFluencyAttemptByID(ctx, tenant, attemptID)
+		if err != nil {
+			if lessonplan.CodeOf(err) == lessonplan.CodeNotFound {
+				continue
+			}
+			return n, err
+		}
+		if a.AudioKey != key {
+			continue
+		}
+		a.AudioKey = ""
+		a.UpdatedAt = now
+		if err := s.repo.UpdateFluencyAttempt(ctx, a); err != nil {
+			return n, err
+		}
+		n++
+	}
+	return n, nil
+}
+
+func parseFluencyAudioKey(key string) (tenant, attemptID string, ok bool) {
+	parts := strings.Split(strings.TrimSpace(key), "/")
+	if len(parts) < 3 || parts[0] == "" || parts[len(parts)-1] == "" {
+		return "", "", false
+	}
+	return parts[0], parts[len(parts)-1], true
 }
 
 func (s *Service) loadTask(ctx context.Context, actor lessonplan.Actor, id string) (*domain.Task, error) {

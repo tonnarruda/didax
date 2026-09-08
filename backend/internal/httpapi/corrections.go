@@ -239,7 +239,8 @@ func (s *Server) getCorrectionAttachment(w http.ResponseWriter, r *http.Request)
 		return
 	}
 	w.Header().Set("Content-Type", ct)
-	w.Header().Set("Content-Disposition", "inline")
+	w.Header().Set("X-Content-Type-Options", "nosniff")
+	w.Header().Set("Content-Disposition", attachmentDisposition("scan"))
 	w.WriteHeader(http.StatusOK)
 	_, _ = w.Write(data)
 }

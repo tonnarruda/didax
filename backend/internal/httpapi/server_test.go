@@ -57,6 +57,7 @@ func newAPI(t *testing.T) *api {
 
 func newAPIWithBNCC(t *testing.T, catalog *bncc.Catalog) *api {
 	t.Helper()
+	t.Setenv("BLOB_ENCRYPTION_KEY", "")
 	fake := &ai.Fake{}
 	repo := memrepo.New()
 	svc := plans.New(
@@ -80,6 +81,10 @@ func newAPIWithBNCC(t *testing.T, catalog *bncc.Catalog) *api {
 	if err != nil {
 		t.Fatalf("fluency storage: %v", err)
 	}
+	scanStore, err := fluencykit.NewLocalStorage(filepath.Join(t.TempDir(), "correction-scans"))
+	if err != nil {
+		t.Fatalf("scan storage: %v", err)
+	}
 	fluencySvc := appfluency.New(repo, repo, store, fluencykit.FakeSTT{}, fluencykit.FakeAI{}, clock, ids)
 	srv := httpapi.NewServer(httpapi.Deps{
 		Plans: svc, Classes: classesSvc,
@@ -88,7 +93,7 @@ func newAPIWithBNCC(t *testing.T, catalog *bncc.Catalog) *api {
 		Questions:     questions.New(repo, fake, clock, &sys.SeqIDGen{}),
 		Assessments:   assessments.New(repo, fake, clock, &sys.SeqIDGen{}, repo),
 		Materials:     materials.New(repo, fake, clock, &sys.SeqIDGen{}),
-		Corrections:   corrections.New(repo, fake, clock, &sys.SeqIDGen{}, repo, repo, nil),
+		Corrections:   corrections.New(repo, fake, clock, &sys.SeqIDGen{}, repo, repo, scanStore),
 		Fluency:       fluencySvc,
 		Reports:       reportsSvc,
 		Library:       library.New(repo, repo, repo),

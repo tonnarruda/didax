@@ -36,7 +36,7 @@ export default function ClassDetailPage() {
   const navigate = useNavigate()
   const [params, setParams] = useSearchParams()
   const tab = params.get('tab') || 'overview'
-  const { readOnly, href } = useRole()
+  const { readOnly, href, isStudent } = useRole()
 
   const { data: klass, error, loading, reload, setData } = useAsync(
     (signal) => getClass(id, signal),
@@ -306,7 +306,7 @@ export default function ClassDetailPage() {
                       </span>
                       <span className="student-list__info">
                         <strong>{s.name}</strong>
-                        {s.email ? <span>{s.email}</span> : null}
+                        {s.email && !isStudent ? <span>{s.email}</span> : null}
                       </span>
                       {!readOnly && (
                         <button
