@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
 # Mantém API + Vite + ngrok estáveis para demo remota (PO).
+# A API sobe em AUTH_MODE=jwt (nunca DevAuth). NGROK=1 impede o boot em modo dev.
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
@@ -27,8 +28,17 @@ start_api() {
   if alive "http://127.0.0.1:8080/v1/healthz"; then
     return 0
   fi
+  mkdir -p "$ROOT/data"
+  if [[ ! -f "$ROOT/data/jwt-ed25519.pem" ]]; then
+    openssl genpkey -algorithm Ed25519 -out "$ROOT/data/jwt-ed25519.pem"
+  fi
   cd "$ROOT/backend"
-  nohup env AUTH_MODE=dev MONGO_URI="${MONGO_URI:-mongodb://localhost:27017}" \
+  # JWT curto (15 min) + tenant de sandbox (sch_a). NGROK=1 impede AUTH_MODE=dev.
+  nohup env AUTH_MODE=jwt NGROK=1 \
+    JWT_PRIVATE_KEY_FILE=../data/jwt-ed25519.pem \
+    JWT_ISSUER="${JWT_ISSUER:-didax}" \
+    JWT_AUDIENCE="${JWT_AUDIENCE:-didax-api}" \
+    MONGO_URI="${MONGO_URI:-mongodb://localhost:27017}" \
     go run ./cmd/api >"$DIR/api.log" 2>&1 &
   echo $! >"$DIR/api.pid"
   for _ in $(seq 1 40); do

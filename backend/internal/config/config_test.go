@@ -238,6 +238,83 @@ func TestInvalidValuesAreRejected(t *testing.T) {
 	}
 }
 
+func TestDevAuthRejectedInProductionAndTunnel(t *testing.T) {
+	base := func(t *testing.T) {
+		t.Helper()
+		t.Setenv("AUTH_MODE", "dev")
+		t.Setenv("AI_PROVIDER", "claude")
+		t.Setenv("ANTHROPIC_API_KEY", "sk-ant-teste")
+		t.Setenv("ENV", "")
+		t.Setenv("NGROK", "")
+		t.Setenv("NGROK_URL", "")
+		t.Setenv("NGROK_TUNNEL", "")
+	}
+
+	rejected := []struct {
+		name string
+		key  string
+		val  string
+		want string
+	}{
+		{"ENV=production", "ENV", "production", "ENV=production"},
+		{"ENV=prod", "ENV", "prod", "ENV=prod"},
+		{"ENV=PRODUCTION", "ENV", "PRODUCTION", "ENV=production"},
+		{"NGROK", "NGROK", "1", "NGROK"},
+		{"NGROK_URL", "NGROK_URL", "https://x.ngrok-free.app", "NGROK_URL"},
+		{"NGROK_TUNNEL", "NGROK_TUNNEL", "1", "NGROK_TUNNEL"},
+	}
+	for _, tc := range rejected {
+		t.Run(tc.name, func(t *testing.T) {
+			base(t)
+			t.Setenv(tc.key, tc.val)
+			err := mustLoadError(t)
+			if !strings.Contains(err.Error(), "AUTH_MODE=dev") {
+				t.Errorf("erro não menciona AUTH_MODE=dev: %v", err)
+			}
+			if !strings.Contains(err.Error(), tc.want) {
+				t.Errorf("erro não menciona %q: %v", tc.want, err)
+			}
+		})
+	}
+
+	t.Run("local permitido", func(t *testing.T) {
+		base(t)
+		t.Setenv("ENV", "development")
+		if _, err := config.Load(); err != nil {
+			t.Fatalf("AUTH_MODE=dev local deveria subir: %v", err)
+		}
+	})
+
+	t.Run("jwt em production", func(t *testing.T) {
+		base(t)
+		t.Setenv("AUTH_MODE", "jwt")
+		t.Setenv("JWT_PRIVATE_KEY", "-----BEGIN PRIVATE KEY-----\nM\n-----END PRIVATE KEY-----")
+		t.Setenv("ENV", "production")
+		if _, err := config.Load(); err != nil {
+			t.Fatalf("AUTH_MODE=jwt em production: %v", err)
+		}
+	})
+
+	t.Run("jwt com NGROK", func(t *testing.T) {
+		base(t)
+		t.Setenv("AUTH_MODE", "jwt")
+		t.Setenv("JWT_PRIVATE_KEY", "-----BEGIN PRIVATE KEY-----\nM\n-----END PRIVATE KEY-----")
+		t.Setenv("NGROK", "1")
+		if _, err := config.Load(); err != nil {
+			t.Fatalf("AUTH_MODE=jwt com NGROK: %v", err)
+		}
+	})
+}
+
+func mustLoadError(t *testing.T) error {
+	t.Helper()
+	_, err := config.Load()
+	if err == nil {
+		t.Fatal("esperava falha no boot")
+	}
+	return err
+}
+
 func TestLogLevelParsing(t *testing.T) {
 	t.Setenv("AUTH_MODE", "dev")
 	t.Setenv("AI_PROVIDER", "claude")

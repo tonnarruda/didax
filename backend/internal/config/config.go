@@ -104,7 +104,9 @@ func Load() (Config, error) {
 			problems = append(problems, "JWT_AUDIENCE não pode ser vazio")
 		}
 	case AuthDev:
-		// Sem segredo: o modo dev confia em cabeçalhos. Nunca em produção.
+		if reason := denyDevAuthReason(); reason != "" {
+			problems = append(problems, "AUTH_MODE=dev é recusado com "+reason+" (fail-closed)")
+		}
 	default:
 		problems = append(problems, fmt.Sprintf("AUTH_MODE inválido: %q (use jwt ou dev)", c.AuthMode))
 	}
@@ -145,6 +147,21 @@ func Load() (Config, error) {
 		return Config{}, errors.New("configuração inválida:\n  - " + strings.Join(problems, "\n  - "))
 	}
 	return c, nil
+}
+
+// denyDevAuthReason recusa DevAuth em produção ou túnel público.
+func denyDevAuthReason() string {
+	env := strings.ToLower(strings.TrimSpace(os.Getenv("ENV")))
+	switch env {
+	case "production", "prod":
+		return "ENV=" + env
+	}
+	for _, key := range []string{"NGROK", "NGROK_URL", "NGROK_TUNNEL"} {
+		if strings.TrimSpace(os.Getenv(key)) != "" {
+			return key + " definido"
+		}
+	}
+	return ""
 }
 
 func env(key, def string) string {

@@ -18,12 +18,9 @@ make run
 ```
 
 ```sh
-curl -s localhost:8080/v1/lesson-plans \
-  -H 'X-Didax-User: usr_ana' \
-  -H 'X-Didax-Name: Prof. Ana' \
-  -H 'X-Didax-Role: professor' \
-  -H 'X-Didax-Tenant: sch_a' \
-  -H 'X-Didax-Classes: cls_9a'
+curl -s localhost:8080/v1/auth/login \
+  -H 'Content-Type: application/json' \
+  -d '{"email":"ana@escola.didax","password":"Didax!demo"}'
 ```
 
 Com MongoDB:
@@ -33,9 +30,9 @@ docker compose up -d
 make run-mongo
 ```
 
-> `make run` usa `AUTH_MODE=dev`, que confia em cabeçalhos **sem verificação
-> nenhuma**. Serve para desenvolvimento local e testes de contrato. Em produção,
-> `AUTH_MODE=jwt`.
+> `make run` usa `AUTH_MODE=jwt`. `AUTH_MODE=dev` (cabeçalhos `X-Didax-*` sem
+> verificação) só sobe em ambiente local. Com `ENV=production` (ou `prod`)
+> ou túnel (`NGROK`, `NGROK_URL`, `NGROK_TUNNEL`) o boot recusa DevAuth.
 
 ---
 
@@ -77,7 +74,8 @@ faltando algo obrigatório, o processo não sobe.
 | `PORT` | `8080` | |
 | `MONGO_URI` | `mongodb://localhost:27017` | Vazio → repositório em memória |
 | `MONGO_DB` | `didax` | |
-| `AUTH_MODE` | `jwt` | `jwt` \| `dev` |
+| `ENV` | — | `production`/`prod` recusa `AUTH_MODE=dev` |
+| `AUTH_MODE` | `jwt` | `jwt` \| `dev` (dev recusado em produção/túnel) |
 | `JWT_PRIVATE_KEY_FILE` | — | PEM Ed25519; obrigatório em `jwt` (ou `JWT_PRIVATE_KEY`) |
 | `JWT_ISSUER` | `didax` | Claim `iss` |
 | `JWT_AUDIENCE` | `didax-api` | Claim `aud` |
@@ -124,8 +122,9 @@ que `go test ./...` passe em máquina sem banco.
 (servida em `/v1/openapi.yaml`).
 
 As duas ficam fora da autenticação: a especificação descreve o contrato e não
-contém dado de nenhuma escola. Para usar o *Try it out*, suba com `AUTH_MODE=dev`,
-clique em **Authorize** e preencha os cabeçalhos `X-Didax-*`.
+contém dado de nenhuma escola. Para usar o *Try it out* local, suba com
+`AUTH_MODE=dev` (nunca em produção nem no túnel de demo), clique em **Authorize**
+e preencha os cabeçalhos `X-Didax-*`.
 
 O Swagger UI vem de CDN — sem internet, a especificação continua em
 `/v1/openapi.yaml` e abre em qualquer editor OpenAPI. Um teste
