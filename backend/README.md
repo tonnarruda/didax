@@ -72,7 +72,7 @@ faltando algo obrigatório, o processo não sobe.
 | Variável | Padrão | Nota |
 |---|---|---|
 | `PORT` | `8080` | |
-| `MONGO_URI` | `mongodb://localhost:27017` | Vazio → repositório em memória |
+| `MONGO_URI` | `mongodb://localhost:27017` | Compose local: `didax:didax-dev@…/?authSource=admin` |
 | `MONGO_DB` | `didax` | |
 | `ENV` | — | `production`/`prod` recusa `AUTH_MODE=dev` |
 | `AUTH_MODE` | `jwt` | `jwt` \| `dev` (dev recusado em produção/túnel) |
@@ -119,10 +119,10 @@ que `go test ./...` passe em máquina sem banco.
 ## API
 
 **Swagger UI:** http://localhost:8080/docs · **Especificação:** [`api/openapi.yaml`](api/openapi.yaml)
-(servida em `/v1/openapi.yaml`).
+(servida em `/v1/openapi.yaml`). Em `ENV=production` as duas rotas devolvem 404.
 
-As duas ficam fora da autenticação: a especificação descreve o contrato e não
-contém dado de nenhuma escola. Para usar o *Try it out* local, suba com
+As duas ficam fora da autenticação **no ambiente local**. Em produção (`ENV=production`)
+não são montadas. Para usar o *Try it out* local, suba com
 `AUTH_MODE=dev` (nunca em produção nem no túnel de demo), clique em **Authorize**
 e preencha os cabeçalhos `X-Didax-*`.
 

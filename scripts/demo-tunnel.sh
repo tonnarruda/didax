@@ -38,7 +38,7 @@ start_api() {
     JWT_PRIVATE_KEY_FILE=../data/jwt-ed25519.pem \
     JWT_ISSUER="${JWT_ISSUER:-didax}" \
     JWT_AUDIENCE="${JWT_AUDIENCE:-didax-api}" \
-    MONGO_URI="${MONGO_URI:-mongodb://localhost:27017}" \
+    MONGO_URI="${MONGO_URI:-mongodb://didax:didax-dev@localhost:27017/?authSource=admin}" \
     go run ./cmd/api >"$DIR/api.log" 2>&1 &
   echo $! >"$DIR/api.pid"
   for _ in $(seq 1 40); do
@@ -54,7 +54,9 @@ start_vite() {
     return 0
   fi
   cd "$ROOT/frontend"
-  nohup npm run dev -- --host 0.0.0.0 --port 5173 >"$DIR/vite.log" 2>&1 &
+  nohup env VITE_DEV_HOST=0.0.0.0 \
+    VITE_ALLOWED_HOSTS="localhost,127.0.0.1,.ngrok-free.app,.ngrok.io,.ngrok.app" \
+    npm run dev -- --host 0.0.0.0 --port 5173 >"$DIR/vite.log" 2>&1 &
   echo $! >"$DIR/vite.pid"
   for _ in $(seq 1 60); do
     alive "http://127.0.0.1:5173/" && return 0

@@ -187,6 +187,7 @@ Toda falha devolve `{"error": {"code", "message", "retryable", "details"?}}`.
 | `ai_invalid_output` | 502 | IA respondeu fora do contrato ou sem BNCC (BR-03). |
 | `unsupported_export_format` | 422 | Formato de exportação não suportado. |
 | `internal` | 500 | Falha não classificada. |
+| `rate_limited` | 429 | Cota de IA por `sub`+tenant; `retryable=true`. |
 
 ---
 

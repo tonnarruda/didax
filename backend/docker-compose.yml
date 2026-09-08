@@ -3,9 +3,9 @@
 #   docker compose up -d
 #   make run-mongo
 #
-# Réplica única, sem autenticação: é ambiente de desenvolvimento. É também por
-# isso que o módulo usa lock otimista em vez de transação multi-documento —
-# transação exigiria replica set (specs/002-plano-aula/plan.md D4).
+# Porta só em 127.0.0.1 (não na LAN) e autenticação de root. TLS fica na borda
+# HTTP; o canal Mongo não sai da máquina. Volume já existente sem usuário exige
+# `docker compose down -v` na primeira vez.
 
 services:
   mongo:
@@ -13,13 +13,24 @@ services:
     container_name: didax-mongo
     restart: unless-stopped
     ports:
-      - "27017:27017"
+      - "127.0.0.1:27017:27017"
     environment:
       MONGO_INITDB_DATABASE: didax
+      MONGO_INITDB_ROOT_USERNAME: ${MONGO_USER:-didax}
+      MONGO_INITDB_ROOT_PASSWORD: ${MONGO_PASSWORD:-didax-dev}
     volumes:
       - mongo-data:/data/db
     healthcheck:
-      test: ["CMD", "mongosh", "--quiet", "--eval", "db.runCommand({ping:1})"]
+      test:
+        [
+          "CMD",
+          "mongosh",
+          "-u", "didax",
+          "-p", "didax-dev",
+          "--authenticationDatabase", "admin",
+          "--quiet",
+          "--eval", "db.runCommand({ping:1})",
+        ]
       interval: 10s
       timeout: 5s
       retries: 5

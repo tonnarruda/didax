@@ -26,6 +26,7 @@ export const ErrorCode = {
   aiInvalidOutput: 'ai_invalid_output',
   unsupportedExport: 'unsupported_export_format',
   internal: 'internal',
+  rateLimited: 'rate_limited',
   /** Não vem do backend: falha de rede antes de haver resposta. */
   offline: 'offline',
 }
@@ -59,6 +60,8 @@ export class ApiError extends Error {
         return 'Sua sessão expirou. Entre novamente.'
       case ErrorCode.internal:
         return 'Algo deu errado do nosso lado. Tente novamente em instantes.'
+      case ErrorCode.rateLimited:
+        return 'Muitas gerações com IA. Aguarde um instante e tente de novo.'
       default:
         return this.message || 'Não foi possível completar a ação.'
     }

@@ -5,16 +5,56 @@ import react from '@vitejs/plugin-react'
 // relativos e não exista CORS em desenvolvimento.
 const API_TARGET = process.env.VITE_API_TARGET ?? 'http://localhost:8080'
 
+function allowedHosts() {
+  const raw = process.env.VITE_ALLOWED_HOSTS
+  if (!raw) return ['localhost', '127.0.0.1']
+  return raw.split(',').map((s) => s.trim()).filter(Boolean)
+}
+
+const securityHeaders = {
+  'X-Content-Type-Options': 'nosniff',
+  'X-Frame-Options': 'DENY',
+  'Referrer-Policy': 'no-referrer',
+  'Permissions-Policy': 'camera=(), microphone=(), geolocation=()',
+}
+
+const frontCSP =
+  "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data:; connect-src 'self'; frame-ancestors 'none'; base-uri 'self'; form-action 'self'"
+
 export default defineConfig({
-  plugins: [react()],
+  plugins: [
+    react(),
+    {
+      name: 'didax-csp',
+      transformIndexHtml: {
+        order: 'pre',
+        handler(html, ctx) {
+          if (ctx.server) return html
+          return html.replace(
+            '<head>',
+            `<head>\n    <meta http-equiv="Content-Security-Policy" content="${frontCSP}" />`,
+          )
+        },
+      },
+    },
+  ],
   server: {
-    host: '0.0.0.0',
+    host: process.env.VITE_DEV_HOST ?? '127.0.0.1',
     port: 5173,
     strictPort: true,
     open: false,
-    allowedHosts: true,
+    allowedHosts: allowedHosts(),
+    headers: securityHeaders,
     proxy: {
       '/v1': { target: API_TARGET, changeOrigin: true },
+    },
+  },
+  preview: {
+    host: '127.0.0.1',
+    headers: {
+      ...securityHeaders,
+      'Content-Security-Policy': frontCSP,
+      'Strict-Transport-Security': 'max-age=31536000; includeSubDomains',
     },
   },
 })

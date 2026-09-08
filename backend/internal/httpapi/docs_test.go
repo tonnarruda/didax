@@ -73,7 +73,7 @@ func TestSpecParsesAndCoversTheContract(t *testing.T) {
 	for _, want := range []string{
 		"validation_failed", "unauthenticated", "forbidden", "not_found",
 		"conflict", "version_conflict", "ai_unavailable", "ai_invalid_output",
-		"unsupported_export_format", "internal",
+		"unsupported_export_format", "internal", "rate_limited",
 	} {
 		if !codes[want] {
 			t.Errorf("código de erro %q não documentado", want)

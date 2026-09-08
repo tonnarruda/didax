@@ -22,15 +22,21 @@ type errorPayload struct {
 	Details   []lessonplan.FieldError `json:"details,omitempty"`
 }
 
-// codeUnauthenticated é o único código de erro que não nasce no domínio: falta de
-// credencial é uma questão de transporte, não de regra de negócio.
+// codeUnauthenticated e codeRateLimited são códigos de transporte, não de domínio.
 const codeUnauthenticated = "unauthenticated"
+const codeRateLimited = "rate_limited"
 
 type authError struct{ message string }
 
 func (e *authError) Error() string { return codeUnauthenticated + ": " + e.message }
 
 func errUnauthenticated(msg string) error { return &authError{message: msg} }
+
+type rateLimitedError struct{}
+
+func (e *rateLimitedError) Error() string { return "limite de IA excedido" }
+
+func errRateLimited() error { return &rateLimitedError{} }
 
 // statusFor mapeia o código de domínio para o status HTTP — spec.md §6.
 func statusFor(code lessonplan.Code) int {
@@ -64,6 +70,14 @@ func (s *Server) writeError(w http.ResponseWriter, r *http.Request, err error) {
 	if errors.As(err, &authErr) {
 		writeJSON(w, http.StatusUnauthorized, errorBody{Error: errorPayload{
 			Code: codeUnauthenticated, Message: authErr.message,
+		}})
+		return
+	}
+
+	var rateErr *rateLimitedError
+	if errors.As(err, &rateErr) {
+		writeJSON(w, http.StatusTooManyRequests, errorBody{Error: errorPayload{
+			Code: codeRateLimited, Message: rateErr.Error(), Retryable: true,
 		}})
 		return
 	}

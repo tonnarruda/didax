@@ -1,0 +1,91 @@
+package httpapi_test
+
+import (
+	"net/http"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/tonnarruda/didax/backend/internal/httpapi"
+)
+
+func TestSecurityHeadersOnPublicRoutes(t *testing.T) {
+	a := newAPI(t)
+	rec := a.doAs(http.MethodGet, "/v1/healthz", nil, nil)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("healthz = %d", rec.Code)
+	}
+	h := rec.Header()
+	want := map[string]string{
+		"X-Content-Type-Options": "nosniff",
+		"X-Frame-Options":        "DENY",
+		"Referrer-Policy":        "no-referrer",
+		"Permissions-Policy":     "camera=(), microphone=(), geolocation=()",
+	}
+	for k, v := range want {
+		if got := h.Get(k); got != v {
+			t.Errorf("%s = %q, quer %q", k, got, v)
+		}
+	}
+	if csp := h.Get("Content-Security-Policy"); csp == "" {
+		t.Error("CSP ausente")
+	} else if !strings.Contains(csp, "default-src 'none'") || !strings.Contains(csp, "frame-ancestors 'none'") {
+		t.Errorf("CSP pouco restritiva: %q", csp)
+	}
+	if h.Get("Strict-Transport-Security") != "" {
+		t.Error("HSTS não deve ir em ambiente local")
+	}
+}
+
+func TestHSTSOnlyWhenEnabled(t *testing.T) {
+	a := newAPI(t)
+	a.srv.ConfigureSecurity(true, true)
+	rec := a.doAs(http.MethodGet, "/v1/healthz", nil, nil)
+	if got := rec.Header().Get("Strict-Transport-Security"); got != "max-age=31536000; includeSubDomains" {
+		t.Errorf("HSTS = %q", got)
+	}
+}
+
+func TestDocsDisabledReturns404(t *testing.T) {
+	a := newAPI(t)
+	a.srv.ConfigureSecurity(false, false)
+	a.handler = a.srv.Handler()
+
+	for _, path := range []string{"/docs", "/docs/", "/v1/openapi.yaml"} {
+		rec := a.doAs(http.MethodGet, path, nil, nil)
+		if rec.Code != http.StatusNotFound {
+			t.Errorf("GET %s = %d, quer 404", path, rec.Code)
+		}
+	}
+}
+
+func TestAIRateLimitBySubAndTenant(t *testing.T) {
+	a := newAPI(t)
+	a.srv.SetAIRateLimit(1, time.Minute)
+
+	body := map[string]any{
+		"subject": "Matemática", "grade": "9º ano", "theme": "Frações",
+	}
+	first := a.do(http.MethodPost, "/v1/lesson-plans/generate", body)
+	if first.Code != http.StatusCreated {
+		t.Fatalf("1ª generate = %d, corpo: %s", first.Code, first.Body)
+	}
+	second := a.do(http.MethodPost, "/v1/lesson-plans/generate", body)
+	if second.Code != http.StatusTooManyRequests {
+		t.Fatalf("2ª generate = %d, quer 429, corpo: %s", second.Code, second.Body)
+	}
+	if errorCode(t, second) != "rate_limited" {
+		t.Errorf("code = %s, quer rate_limited", errorCode(t, second))
+	}
+
+	other := a.doAs(http.MethodPost, "/v1/lesson-plans/generate", body, map[string]string{
+		httpapi.HeaderUser:    "usr_coord",
+		httpapi.HeaderName:    "Coord. Célia",
+		httpapi.HeaderRole:    "coordenador",
+		httpapi.HeaderTenant:  "sch_a",
+		httpapi.HeaderClasses: "",
+	})
+	if other.Code == http.StatusTooManyRequests {
+		t.Fatal("outro sub não deveria herdar a cota")
+	}
+}

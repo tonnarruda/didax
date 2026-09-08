@@ -1355,10 +1355,11 @@ components:
                 - ai_invalid_output
                 - unsupported_export_format
                 - internal
+                - rate_limited
             message: { type: string }
             retryable:
               type: boolean
-              description: '`true` só em `ai_unavailable` e `internal`.'
+              description: '`true` em `ai_unavailable`, `internal` e `rate_limited`.'
             details:
               type: array
               description: Presente em `validation_failed`.

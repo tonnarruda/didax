@@ -51,6 +51,9 @@ type Server struct {
 	auth          Authenticator
 	bncc          *bncc.Catalog
 	log           *slog.Logger
+	exposeDocs    bool
+	hsts          bool
+	limiter       *aiLimiter
 }
 
 // Deps reúne os serviços expostos pelo servidor.
@@ -84,20 +87,40 @@ func NewServer(deps Deps, auth Authenticator, log *slog.Logger, catalog *bncc.Ca
 		reports: deps.Reports, library: deps.Library, aichat: deps.AIChat,
 		home: deps.Home, notifications: deps.Notifications, identity: deps.Identity,
 		auth: auth, bncc: catalog, log: log,
+		exposeDocs: true,
+		limiter:    newAILimiter(60, time.Minute),
 	}
+}
+
+// ConfigureSecurity liga ou desliga Swagger e HSTS.
+func (s *Server) ConfigureSecurity(exposeDocs, hsts bool) *Server {
+	s.exposeDocs = exposeDocs
+	s.hsts = hsts
+	return s
+}
+
+// SetAIRateLimit substitui a cota de rotas caras (sub+tenant).
+func (s *Server) SetAIRateLimit(max int, window time.Duration) *Server {
+	s.limiter = newAILimiter(max, window)
+	return s
 }
 
 // Handler devolve o roteador com os middlewares aplicados.
 func (s *Server) Handler() http.Handler {
 	mux := http.NewServeMux()
 
-	// Health check e documentação ficam fora da autenticação: o orquestrador não
-	// tem token, e o Swagger UI precisa buscar a especificação antes de haver
-	// credencial.
+	// Health check fica fora da autenticação. Swagger só em ambiente não-prod.
 	mux.HandleFunc("GET /v1/healthz", s.health)
-	mux.HandleFunc("GET /v1/openapi.yaml", s.spec)
-	mux.HandleFunc("GET /docs", s.docs)
-	mux.HandleFunc("GET /docs/", s.docs)
+	if s.exposeDocs {
+		mux.HandleFunc("GET /v1/openapi.yaml", s.spec)
+		mux.HandleFunc("GET /docs", s.docs)
+		mux.HandleFunc("GET /docs/", s.docs)
+	} else {
+		gone := func(w http.ResponseWriter, r *http.Request) { http.NotFound(w, r) }
+		mux.HandleFunc("GET /v1/openapi.yaml", gone)
+		mux.HandleFunc("GET /docs", gone)
+		mux.HandleFunc("GET /docs/", gone)
+	}
 	mux.HandleFunc("POST /v1/auth/login", s.login)
 	mux.HandleFunc("POST /v1/auth/refresh", s.refresh)
 	mux.HandleFunc("POST /v1/auth/logout", s.logout)
@@ -108,7 +131,7 @@ func (s *Server) Handler() http.Handler {
 	authed.HandleFunc("GET /v1/bncc/skills", s.searchBNCC)
 
 	authed.HandleFunc("POST /v1/lesson-plans", s.create)
-	authed.HandleFunc("POST /v1/lesson-plans/generate", s.generate)
+	authed.HandleFunc("POST /v1/lesson-plans/generate", s.limitAI(s.generate))
 	authed.HandleFunc("GET /v1/lesson-plans", s.list)
 	authed.HandleFunc("GET /v1/lesson-plans/{id}", s.get)
 	authed.HandleFunc("PATCH /v1/lesson-plans/{id}", s.update)
@@ -141,7 +164,7 @@ func (s *Server) Handler() http.Handler {
 	authed.HandleFunc("DELETE /v1/lesson-plans/{id}/shares/{shareId}", s.unshare)
 
 	authed.HandleFunc("GET /v1/lesson-plans/{id}/export", s.export)
-	authed.HandleFunc("POST /v1/lesson-plans/{id}/ai/{action}", s.applyAI)
+	authed.HandleFunc("POST /v1/lesson-plans/{id}/ai/{action}", s.limitAI(s.applyAI))
 
 	authed.HandleFunc("POST /v1/classes", s.createClass)
 	authed.HandleFunc("GET /v1/classes", s.listClasses)
@@ -164,14 +187,14 @@ func (s *Server) Handler() http.Handler {
 
 	authed.HandleFunc("POST /v1/questions", s.createQuestion)
 	authed.HandleFunc("GET /v1/questions", s.listQuestions)
-	authed.HandleFunc("POST /v1/questions/generate", s.generateQuestions)
+	authed.HandleFunc("POST /v1/questions/generate", s.limitAI(s.generateQuestions))
 	authed.HandleFunc("GET /v1/questions/{id}", s.getQuestion)
 	authed.HandleFunc("PATCH /v1/questions/{id}", s.updateQuestion)
 	authed.HandleFunc("DELETE /v1/questions/{id}", s.deleteQuestion)
 
 	authed.HandleFunc("POST /v1/assessments", s.createAssessment)
 	authed.HandleFunc("GET /v1/assessments", s.listAssessments)
-	authed.HandleFunc("POST /v1/assessments/generate", s.generateAssessment)
+	authed.HandleFunc("POST /v1/assessments/generate", s.limitAI(s.generateAssessment))
 	authed.HandleFunc("POST /v1/assessments/from-handoff", s.createAssessmentFromHandoff)
 	authed.HandleFunc("GET /v1/assessments/{id}", s.getAssessment)
 	authed.HandleFunc("PATCH /v1/assessments/{id}", s.updateAssessment)
@@ -181,7 +204,7 @@ func (s *Server) Handler() http.Handler {
 
 	authed.HandleFunc("POST /v1/materials", s.createMaterial)
 	authed.HandleFunc("GET /v1/materials", s.listMaterials)
-	authed.HandleFunc("POST /v1/materials/generate", s.generateMaterial)
+	authed.HandleFunc("POST /v1/materials/generate", s.limitAI(s.generateMaterial))
 	authed.HandleFunc("POST /v1/materials/from-handoff", s.materialFromHandoff)
 	authed.HandleFunc("GET /v1/materials/{id}", s.getMaterial)
 	authed.HandleFunc("PATCH /v1/materials/{id}", s.updateMaterial)
@@ -191,12 +214,12 @@ func (s *Server) Handler() http.Handler {
 
 	authed.HandleFunc("POST /v1/corrections", s.createCorrection)
 	authed.HandleFunc("GET /v1/corrections", s.listCorrections)
-	authed.HandleFunc("POST /v1/corrections/import", s.importCorrections)
+	authed.HandleFunc("POST /v1/corrections/import", s.limitAI(s.importCorrections))
 	authed.HandleFunc("GET /v1/corrections/{id}", s.getCorrection)
 	authed.HandleFunc("GET /v1/corrections/{id}/exam", s.getCorrectionExam)
 	authed.HandleFunc("POST /v1/corrections/{id}/grade", s.gradeCorrection)
 	authed.HandleFunc("POST /v1/corrections/{id}/auto-grade", s.autoGradeCorrection)
-	authed.HandleFunc("POST /v1/corrections/{id}/ai/feedback", s.suggestCorrectionFeedback)
+	authed.HandleFunc("POST /v1/corrections/{id}/ai/feedback", s.limitAI(s.suggestCorrectionFeedback))
 	authed.HandleFunc("GET /v1/corrections/{id}/attachments/{idx}", s.getCorrectionAttachment)
 
 	authed.HandleFunc("POST /v1/fluency-tasks", s.createFluencyTask)
@@ -211,7 +234,7 @@ func (s *Server) Handler() http.Handler {
 	authed.HandleFunc("GET /v1/reports/summary", s.reportSummary)
 	authed.HandleFunc("GET /v1/library", s.searchLibrary)
 	authed.HandleFunc("GET /v1/ai/threads/current/messages", s.listAIChatMessages)
-	authed.HandleFunc("POST /v1/ai/threads/current/messages", s.postAIChatMessage)
+	authed.HandleFunc("POST /v1/ai/threads/current/messages", s.limitAI(s.postAIChatMessage))
 	authed.HandleFunc("GET /v1/ai/tip", s.aiDailyTip)
 	authed.HandleFunc("GET /v1/home", s.getHome)
 	authed.HandleFunc("GET /v1/coordenador/home", s.getCoordinatorHome)
@@ -221,7 +244,19 @@ func (s *Server) Handler() http.Handler {
 
 	mux.Handle("/", s.authenticate(authed))
 
-	return s.recoverPanic(s.logRequests(mux))
+	return s.recoverPanic(s.logRequests(s.securityHeaders(mux)))
+}
+
+func (s *Server) limitAI(h http.HandlerFunc) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		actor := actorFrom(r.Context())
+		key := actor.TenantID + "\x00" + actor.UserID
+		if s.limiter != nil && !s.limiter.Allow(key) {
+			s.writeError(w, r, errRateLimited())
+			return
+		}
+		h(w, r)
+	}
 }
 
 func (s *Server) health(w http.ResponseWriter, _ *http.Request) {

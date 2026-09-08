@@ -26,7 +26,7 @@ build: ## Compila a API em bin/api
 run: ## Sobe a API contra o MongoDB local (Claude via .env)
 	@mkdir -p ../data
 	@test -f ../data/jwt-ed25519.pem || openssl genpkey -algorithm Ed25519 -out ../data/jwt-ed25519.pem
-	AUTH_MODE=jwt JWT_PRIVATE_KEY_FILE=../data/jwt-ed25519.pem MONGO_URI=mongodb://localhost:27017 $(GO) run ./cmd/api
+	AUTH_MODE=jwt JWT_PRIVATE_KEY_FILE=../data/jwt-ed25519.pem MONGO_URI=mongodb://didax:didax-dev@localhost:27017/?authSource=admin $(GO) run ./cmd/api
 
 .PHONY: run-mongo
 run-mongo: run ## Alias de run

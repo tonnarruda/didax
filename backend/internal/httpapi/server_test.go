@@ -47,6 +47,7 @@ type api struct {
 	t       *testing.T
 	handler http.Handler
 	fake    *ai.Fake
+	srv     *httpapi.Server
 }
 
 func newAPI(t *testing.T) *api {
@@ -95,7 +96,7 @@ func newAPIWithBNCC(t *testing.T, catalog *bncc.Catalog) *api {
 		Home:          home.New(repo, repo, repo, repo, repo, calendarSvc, reportsSvc, chatSvc, settingsSvc, clock),
 		Notifications: notifications.New(calendarSvc, repo, clock),
 	}, httpapi.NewDevAuth(), slog.New(slog.NewTextHandler(io.Discard, nil)), catalog)
-	return &api{t: t, handler: srv.Handler(), fake: fake}
+	return &api{t: t, handler: srv.Handler(), fake: fake, srv: srv}
 }
 
 func writeBNCCFixture(t *testing.T, body string) string {

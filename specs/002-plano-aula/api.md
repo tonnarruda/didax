@@ -340,5 +340,5 @@ onboarding de novo.
 }
 ```
 
-Códigos e status: ver [spec.md §6](spec.md#6-erros). `retryable=true` só em
-`ai_unavailable` e `internal`.
+Códigos e status: ver [spec.md §6](spec.md#6-erros). `retryable=true` em
+`ai_unavailable`, `internal` e `rate_limited`.

@@ -199,15 +199,19 @@ func runWithContext(rootCtx context.Context) error {
 		return err
 	}
 
+	prod := config.IsProduction()
+	apiHandler := httpapi.NewServer(httpapi.Deps{
+		Plans: svc, Classes: classesSvc, Settings: settingsSvc, Calendar: calendarSvc,
+		Questions: questionsSvc, Assessments: assessmentsSvc,
+		Materials: materialsSvc, Corrections: correctionsSvc, Fluency: fluencySvc,
+		Reports: reportsSvc, Library: librarySvc, AIChat: aichatSvc,
+		Home: homeSvc, Notifications: notificationsSvc, Identity: idsvc,
+	}, auth, log, bnccCatalog)
+	apiHandler.ConfigureSecurity(!prod, prod)
+
 	server := &http.Server{
-		Addr: fmt.Sprintf(":%d", cfg.Port),
-		Handler: httpapi.NewServer(httpapi.Deps{
-			Plans: svc, Classes: classesSvc, Settings: settingsSvc, Calendar: calendarSvc,
-			Questions: questionsSvc, Assessments: assessmentsSvc,
-			Materials: materialsSvc, Corrections: correctionsSvc, Fluency: fluencySvc,
-			Reports: reportsSvc, Library: librarySvc, AIChat: aichatSvc,
-			Home: homeSvc, Notifications: notificationsSvc, Identity: idsvc,
-		}, auth, log, bnccCatalog).Handler(),
+		Addr:    fmt.Sprintf(":%d", cfg.Port),
+		Handler: apiHandler.Handler(),
 		// Timeouts explícitos: sem eles uma conexão lenta ocupa um handler
 		// indefinidamente. O de escrita é generoso porque a geração por IA é a
 		// requisição mais longa do módulo.

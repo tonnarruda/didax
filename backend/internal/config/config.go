@@ -149,11 +149,16 @@ func Load() (Config, error) {
 	return c, nil
 }
 
+// IsProduction indica ENV=production ou prod (fail-closed para docs e DevAuth).
+func IsProduction() bool {
+	env := strings.ToLower(strings.TrimSpace(os.Getenv("ENV")))
+	return env == "production" || env == "prod"
+}
+
 // denyDevAuthReason recusa DevAuth em produção ou túnel público.
 func denyDevAuthReason() string {
-	env := strings.ToLower(strings.TrimSpace(os.Getenv("ENV")))
-	switch env {
-	case "production", "prod":
+	if IsProduction() {
+		env := strings.ToLower(strings.TrimSpace(os.Getenv("ENV")))
 		return "ENV=" + env
 	}
 	for _, key := range []string{"NGROK", "NGROK_URL", "NGROK_TUNNEL"} {

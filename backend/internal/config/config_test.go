@@ -315,6 +315,25 @@ func mustLoadError(t *testing.T) error {
 	return err
 }
 
+func TestIsProduction(t *testing.T) {
+	t.Setenv("ENV", "")
+	if config.IsProduction() {
+		t.Fatal("ENV vazio não é produção")
+	}
+	t.Setenv("ENV", "development")
+	if config.IsProduction() {
+		t.Fatal("development não é produção")
+	}
+	t.Setenv("ENV", "production")
+	if !config.IsProduction() {
+		t.Fatal("ENV=production deveria ser produção")
+	}
+	t.Setenv("ENV", "PROD")
+	if !config.IsProduction() {
+		t.Fatal("ENV=prod deveria ser produção")
+	}
+}
+
 func TestLogLevelParsing(t *testing.T) {
 	t.Setenv("AUTH_MODE", "dev")
 	t.Setenv("AI_PROVIDER", "claude")
