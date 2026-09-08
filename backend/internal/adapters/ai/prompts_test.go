@@ -213,6 +213,21 @@ func TestToolPayloadToContent(t *testing.T) {
 	}
 }
 
+func TestChatSystemPrompt(t *testing.T) {
+	t.Parallel()
+
+	for _, want := range []string{
+		"Tuco",
+		"emitir_chat_tuco",
+		"<mensagem_do_usuario>",
+		"BNCC",
+	} {
+		if !strings.Contains(chatSystemPrompt, want) {
+			t.Fatalf("system prompt não contém %q:\n%s", want, chatSystemPrompt)
+		}
+	}
+}
+
 func TestScanGradeSystemPrompt(t *testing.T) {
 	t.Parallel()
 

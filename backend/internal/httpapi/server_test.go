@@ -72,11 +72,11 @@ func newAPIWithBNCC(t *testing.T, catalog *bncc.Catalog) *api {
 		slog.New(slog.NewTextHandler(io.Discard, nil)),
 	)
 	clock := &sys.FixedClock{T: time.Date(2026, 5, 20, 14, 0, 0, 0, time.UTC)}
-	calendarSvc := calendar.New(repo, clock, &sys.SeqIDGen{})
+	ids := &sys.SeqIDGen{}
+	calendarSvc := calendar.New(repo, clock, ids)
 	settingsSvc := appsettings.New(repo, clock)
 	reportsSvc := reports.New(repo, repo, repo)
-	chatSvc := aichat.New(calendarSvc, clock, &sys.SeqIDGen{})
-	ids := &sys.SeqIDGen{}
+	chatSvc := aichat.New(repo, calendarSvc, fake, clock, ids)
 	store, err := fluencykit.NewLocalStorage(filepath.Join(t.TempDir(), "fluency-audio"))
 	if err != nil {
 		t.Fatalf("fluency storage: %v", err)
@@ -1125,6 +1125,18 @@ func TestAIChatPostRoute(t *testing.T) {
 	body := decode(t, rec)
 	if messages, ok := body["messages"].([]any); !ok || len(messages) != 2 {
 		t.Fatalf("mensagens = %#v", body["messages"])
+	}
+}
+
+func TestAIChatTipRoute(t *testing.T) {
+	a := newAPI(t)
+	rec := a.do(http.MethodGet, "/v1/ai/tip", nil)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("GET tip = %d, corpo: %s", rec.Code, rec.Body)
+	}
+	body := decode(t, rec)
+	if body["cta_path"] != "/ia-didax" || body["cta_label"] != "Conversar com o Tuco" {
+		t.Fatalf("tip = %#v", body)
 	}
 }
 

@@ -12,6 +12,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/tonnarruda/didax/backend/internal/domain/aichat"
 	"github.com/tonnarruda/didax/backend/internal/domain/assessment"
 	"github.com/tonnarruda/didax/backend/internal/domain/attendance"
 	"github.com/tonnarruda/didax/backend/internal/domain/calevent"
@@ -46,6 +47,7 @@ type Repo struct {
 	refresh         map[string]ports.RefreshSession
 	refreshFamily   map[string][]string
 	accessDeny      map[string]time.Time
+	aiThreads       map[string]*aichat.Thread
 }
 
 // New cria um repositório vazio.
@@ -68,6 +70,7 @@ func New() *Repo {
 		refresh:         map[string]ports.RefreshSession{},
 		refreshFamily:   map[string][]string{},
 		accessDeny:      map[string]time.Time{},
+		aiThreads:       map[string]*aichat.Thread{},
 	}
 }
 

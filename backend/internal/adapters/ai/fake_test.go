@@ -198,6 +198,13 @@ func TestFakeDelayCanceledContext(t *testing.T) {
 				return err
 			},
 		},
+		{
+			name: "Chat",
+			run: func(ctx context.Context) error {
+				_, err := f.Chat(ctx, ports.ChatInput{Messages: []ports.ChatTurn{{Role: "user", Content: "oi"}}})
+				return err
+			},
+		},
 	}
 
 	for _, tc := range cases {
@@ -207,6 +214,29 @@ func TestFakeDelayCanceledContext(t *testing.T) {
 				t.Fatalf("err = %v, want context.Canceled", err)
 			}
 		})
+	}
+}
+
+func TestFakeChat(t *testing.T) {
+	t.Parallel()
+
+	cases := []struct {
+		input  string
+		needle string
+	}{
+		{"Quais são minhas turmas?", "turmas"},
+		{"Tem algum evento?", "calendário"},
+		{"Quero um plano", "plano"},
+		{"Explique a habilidade BNCC", "BNCC"},
+		{"Montar uma prova", "prova"},
+		{"Olá", "Tuco"},
+	}
+	f := &Fake{}
+	for _, tc := range cases {
+		got, err := f.Chat(context.Background(), ports.ChatInput{Messages: []ports.ChatTurn{{Role: "user", Content: tc.input}}})
+		if err != nil || !strings.Contains(got, tc.needle) {
+			t.Fatalf("Chat(%q) = %q, %v", tc.input, got, err)
+		}
 	}
 }
 

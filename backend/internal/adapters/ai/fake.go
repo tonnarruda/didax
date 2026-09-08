@@ -8,6 +8,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"strings"
 	"time"
 
 	"github.com/tonnarruda/didax/backend/internal/domain/correction"
@@ -252,6 +253,31 @@ func (f *Fake) GradeFromScan(ctx context.Context, in ports.ScanGradeInput) (port
 		Score:    10,
 		Feedback: fmt.Sprintf("Correção automática do scan de %s (%s).", in.StudentName, in.Filename),
 	}, nil
+}
+
+// Chat responde como o Tuco, o mesmo assistente dos planos.
+func (f *Fake) Chat(ctx context.Context, in ports.ChatInput) (string, error) {
+	if err := f.wait(ctx); err != nil {
+		return "", err
+	}
+	content := ""
+	if n := len(in.Messages); n > 0 {
+		content = strings.ToLower(in.Messages[n-1].Content)
+	}
+	switch {
+	case strings.Contains(content, "turma"):
+		return "Posso ajudar a acompanhar suas turmas e estudantes.", nil
+	case strings.Contains(content, "evento"):
+		return "Consulte o calendário para organizar seus próximos eventos.", nil
+	case strings.Contains(content, "plano"):
+		return "Posso ajudar você a criar um plano de aula. Use Gerar plano para abrir o assistente.", nil
+	case strings.Contains(content, "habilidade") || strings.Contains(content, "bncc"):
+		return "Posso explicar a habilidade da BNCC e sugerir como trabalhá-la em aula.", nil
+	case strings.Contains(content, "prova") || strings.Contains(content, "avalia"):
+		return "Posso ajudar a montar uma prova alinhada ao que você já ensinou.", nil
+	default:
+		return "Sou o Tuco. Posso gerar um plano, explicar uma habilidade da BNCC ou montar uma prova.", nil
+	}
 }
 
 // wait respeita Delay e o cancelamento do contexto — assim um contexto com

@@ -12,7 +12,7 @@ export default function RequireAuth({ children }) {
     return <div className="auth-boot" aria-busy="true" />
   }
   if (!user) {
-    return <Navigate to="/entrar" replace state={{ from: location }} />
+    return <Navigate to="/login" replace state={{ from: location }} />
   }
   if (!areaAllowedForRole(user.role, location.pathname)) {
     return <Navigate to={homePathForRole(user.role)} replace />

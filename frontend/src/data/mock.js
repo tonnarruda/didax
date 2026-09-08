@@ -45,6 +45,7 @@ export const student = {
 /* --- 6.2 Menu lateral ------------------------------------------------- */
 export const menu = [
   { id: 'inicio', to: '/', label: 'Início', Icon: IconHome },
+  { id: 'ia-didax', to: '/ia-didax', label: 'Tuco', Icon: IconBrain },
   { id: 'planos', to: '/planos', label: 'Planos de Aula', Icon: IconLessonPlan },
   { id: 'avaliacoes', to: '/avaliacoes', label: 'Avaliações', Icon: IconAssessment },
   { id: 'banco', to: '/banco-de-questoes', label: 'Banco de Questões', Icon: IconQuestionBank },
@@ -60,6 +61,7 @@ export const menu = [
 
 export const coordinatorMenu = [
   { id: 'inicio', to: '/coordenador', label: 'Início', Icon: IconHome },
+  { id: 'ia-didax', to: '/coordenador/ia-didax', label: 'Tuco', Icon: IconBrain },
   { id: 'planos', to: '/coordenador/planos', label: 'Planos de Aula', Icon: IconLessonPlan },
   { id: 'avaliacoes', to: '/coordenador/avaliacoes', label: 'Avaliações', Icon: IconAssessment },
   { id: 'materiais', to: '/coordenador/materiais', label: 'Materiais', Icon: IconMaterials },

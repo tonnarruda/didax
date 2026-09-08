@@ -456,7 +456,7 @@ func TestNewServerWithFullDeps(t *testing.T) {
 	calendarSvc := calendar.New(repo, clock, ids)
 	settingsSvc := appsettings.New(repo, clock)
 	reportsSvc := reports.New(repo, repo, repo)
-	chatSvc := aichat.New(calendarSvc, clock, ids)
+	chatSvc := aichat.New(repo, calendarSvc, fake, clock, ids)
 	srv := httpapi.NewServer(httpapi.Deps{
 		Plans: plansSvc, Classes: classesSvc, Settings: settingsSvc, Calendar: calendarSvc,
 		Questions: questions.New(repo, fake, clock, ids), Assessments: assessments.New(repo, fake, clock, ids, repo),

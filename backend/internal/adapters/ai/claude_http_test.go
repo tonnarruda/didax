@@ -137,6 +137,14 @@ func feedbackToolInputJSON(feedback string) string {
 	return string(b)
 }
 
+func chatToolInputJSON(content string) string {
+	b, err := json.Marshal(map[string]string{"content": content})
+	if err != nil {
+		panic(err)
+	}
+	return string(b)
+}
+
 func assertCode(t *testing.T, err error, want lessonplan.Code) {
 	t.Helper()
 	if err == nil {
@@ -251,6 +259,24 @@ func TestClaudeHTTP_SuggestFeedbackSuccess(t *testing.T) {
 	}
 	if !strings.Contains(got, "João") {
 		t.Fatalf("feedback = %q", got)
+	}
+}
+
+func TestClaudeHTTP_ChatSuccess(t *testing.T) {
+	t.Parallel()
+
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		streamToolUse(w, "emitir_chat_tuco", chatToolInputJSON("Posso gerar um plano ou montar uma prova."), "tool_use")
+	}))
+	t.Cleanup(srv.Close)
+
+	c := testClaude(t, srv.URL, 0)
+	got, err := c.Chat(context.Background(), ports.ChatInput{Messages: []ports.ChatTurn{{Role: "user", Content: "ajuda"}}})
+	if err != nil {
+		t.Fatalf("Chat: %v", err)
+	}
+	if !strings.Contains(got, "plano") {
+		t.Fatalf("chat = %q", got)
 	}
 }
 

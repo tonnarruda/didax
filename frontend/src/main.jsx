@@ -66,6 +66,7 @@ const professorRoutes = [
 
 const coordinatorRoutes = [
   { index: true, element: <HomeCoordinatorPage /> },
+  { path: 'ia-didax', element: <AIChatPage /> },
   { path: 'planos', element: <PlansListPage /> },
   { path: 'planos/:id', element: <PlanEditorPage /> },
   { path: 'turmas', element: <ClassesListPage /> },
@@ -97,7 +98,7 @@ const studentRoutes = [
 ]
 
 const router = createBrowserRouter([
-  { path: '/entrar', element: <LoginPage /> },
+  { path: '/login', element: <LoginPage /> },
   {
     path: '/',
     element: (

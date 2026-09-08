@@ -37,7 +37,7 @@ func TestGetHomeReturnsInitializedCollections(t *testing.T) {
 	plansSvc := plans.New(repo, &ai.Fake{}, analytics.NewRecorder(), clock, ids, plans.Options{
 		Logger: slog.New(slog.NewTextHandler(io.Discard, nil)),
 	})
-	service := New(repo, repo, repo, repo, repo, cal, reports.New(repo, repo, repo), aichat.New(cal, clock, ids), appsettings.New(repo, clock), clock)
+	service := New(repo, repo, repo, repo, repo, cal, reports.New(repo, repo, repo), aichat.New(repo, cal, &ai.Fake{}, clock, ids), appsettings.New(repo, clock), clock)
 	ana := lessonplan.Actor{TenantID: "t", UserID: "u", Name: "Ana", Role: lessonplan.RoleProfessor}
 	ctx := context.Background()
 
@@ -99,7 +99,7 @@ func TestGetCoordinatorHome(t *testing.T) {
 	classesSvc := classes.New(repo, clock, ids, slog.New(slog.NewTextHandler(io.Discard, nil)))
 	matSvc := materials.New(repo, &ai.Fake{}, clock, ids)
 	corrSvc := corrections.New(repo, &ai.Fake{}, clock, ids, nil, nil, nil)
-	service := New(repo, repo, repo, repo, repo, cal, reports.New(repo, repo, repo), aichat.New(cal, clock, ids), appsettings.New(repo, clock), clock)
+	service := New(repo, repo, repo, repo, repo, cal, reports.New(repo, repo, repo), aichat.New(repo, cal, &ai.Fake{}, clock, ids), appsettings.New(repo, clock), clock)
 
 	ana := lessonplan.Actor{TenantID: "sch_a", UserID: "usr_ana", Name: "Ana", Role: lessonplan.RoleProfessor}
 	bruno := lessonplan.Actor{TenantID: "sch_a", UserID: "usr_bruno", Name: "Bruno", Role: lessonplan.RoleProfessor}
@@ -185,7 +185,7 @@ func TestGetCoordinatorHomeRecentLimitIsFive(t *testing.T) {
 		Logger: slog.New(slog.NewTextHandler(io.Discard, nil)),
 	})
 	assessSvc := assessments.New(repo, &ai.Fake{}, clock, ids, nil)
-	service := New(repo, repo, repo, repo, repo, cal, reports.New(repo, repo, repo), aichat.New(cal, clock, ids), appsettings.New(repo, clock), clock)
+	service := New(repo, repo, repo, repo, repo, cal, reports.New(repo, repo, repo), aichat.New(repo, cal, &ai.Fake{}, clock, ids), appsettings.New(repo, clock), clock)
 
 	ana := lessonplan.Actor{TenantID: "sch_a", UserID: "usr_ana", Name: "Ana", Role: lessonplan.RoleProfessor}
 	coord := lessonplan.Actor{TenantID: "sch_a", UserID: "usr_coord", Name: "Coord", Role: lessonplan.RoleCoordinator}
@@ -252,12 +252,12 @@ func TestGetCoordinatorHomePropagatesListErrors(t *testing.T) {
 	ctx := context.Background()
 	boom := errors.New("repo down")
 
-	matFail := New(repo, repo, failMaterials{MaterialRepository: repo, err: boom}, repo, repo, cal, reports.New(repo, repo, repo), aichat.New(cal, clock, ids), appsettings.New(repo, clock), clock)
+	matFail := New(repo, repo, failMaterials{MaterialRepository: repo, err: boom}, repo, repo, cal, reports.New(repo, repo, repo), aichat.New(repo, cal, &ai.Fake{}, clock, ids), appsettings.New(repo, clock), clock)
 	if _, err := matFail.GetCoordinatorHome(ctx, coord); !errors.Is(err, boom) {
 		t.Fatalf("materials fail: err = %v", err)
 	}
 
-	clsFail := New(repo, repo, repo, failClasses{ClassRepository: repo, err: boom}, repo, cal, reports.New(repo, repo, repo), aichat.New(cal, clock, ids), appsettings.New(repo, clock), clock)
+	clsFail := New(repo, repo, repo, failClasses{ClassRepository: repo, err: boom}, repo, cal, reports.New(repo, repo, repo), aichat.New(repo, cal, &ai.Fake{}, clock, ids), appsettings.New(repo, clock), clock)
 	if _, err := clsFail.GetCoordinatorHome(ctx, coord); !errors.Is(err, boom) {
 		t.Fatalf("classes fail: err = %v", err)
 	}
@@ -274,7 +274,7 @@ func TestGetStudentHome(t *testing.T) {
 	assessSvc := assessments.New(repo, &ai.Fake{}, clock, ids, repo)
 	classesSvc := classes.New(repo, clock, ids, slog.New(slog.NewTextHandler(io.Discard, nil)))
 	corrSvc := corrections.New(repo, &ai.Fake{}, clock, ids, nil, nil, nil)
-	service := New(repo, repo, repo, repo, repo, cal, reports.New(repo, repo, repo), aichat.New(cal, clock, ids), appsettings.New(repo, clock), clock)
+	service := New(repo, repo, repo, repo, repo, cal, reports.New(repo, repo, repo), aichat.New(repo, cal, &ai.Fake{}, clock, ids), appsettings.New(repo, clock), clock)
 
 	prof := lessonplan.Actor{TenantID: "sch_a", UserID: "usr_ana", Name: "Ana", Role: lessonplan.RoleProfessor}
 	ctx := context.Background()

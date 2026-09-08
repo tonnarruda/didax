@@ -506,6 +506,38 @@ func (c *Claude) SuggestFeedback(ctx context.Context, in ports.FeedbackInput) (s
 	return out.Feedback, nil
 }
 
+// Chat responde como o Tuco, o mesmo assistente dos planos.
+func (c *Claude) Chat(ctx context.Context, in ports.ChatInput) (string, error) {
+	ctx, cancel := context.WithTimeout(ctx, c.timeout)
+	defer cancel()
+
+	user, err := json.Marshal(in.Messages)
+	if err != nil {
+		return "", lessonplan.AIInvalidOutput("histórico de conversa inválido", err)
+	}
+	payload, err := c.callTool(
+		ctx,
+		chatSystemPrompt,
+		"<mensagem_do_usuario>\n"+string(user)+"\n</mensagem_do_usuario>",
+		"emitir_chat_tuco",
+		"Emite a resposta do Tuco. Use sempre esta ferramenta.",
+		chatInputSchema(),
+	)
+	if err != nil {
+		return "", err
+	}
+	var out struct {
+		Content string `json:"content"`
+	}
+	if err := json.Unmarshal(payload, &out); err != nil {
+		return "", lessonplan.AIInvalidOutput("resposta de chat inválida", err)
+	}
+	if out.Content = strings.TrimSpace(out.Content); out.Content == "" {
+		return "", lessonplan.AIInvalidOutput("resposta vazia", nil)
+	}
+	return out.Content, nil
+}
+
 // GradeFromScan extrai respostas de um scan (foto/PDF) e atribui nota 0–10.
 func (c *Claude) GradeFromScan(ctx context.Context, in ports.ScanGradeInput) (ports.ScanGradeResult, error) {
 	ctx, cancel := context.WithTimeout(ctx, c.timeout)
@@ -649,6 +681,16 @@ func feedbackInputSchema() anthropic.ToolInputSchemaParam {
 			"feedback": map[string]any{"type": "string"},
 		},
 		Required:    []string{"feedback"},
+		ExtraFields: map[string]any{"additionalProperties": false},
+	}
+}
+
+func chatInputSchema() anthropic.ToolInputSchemaParam {
+	return anthropic.ToolInputSchemaParam{
+		Properties: map[string]any{
+			"content": map[string]any{"type": "string"},
+		},
+		Required:    []string{"content"},
 		ExtraFields: map[string]any{"additionalProperties": false},
 	}
 }

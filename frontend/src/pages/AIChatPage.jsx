@@ -6,10 +6,22 @@ import { PanelError, PanelLoading } from '../components/PanelState.jsx'
 import Tuco from '../components/Tuco.jsx'
 import { Banner, Spinner } from '../components/ui.jsx'
 import { useAsync } from '../hooks/useAsync.js'
+import { useRole } from '../hooks/useRole.jsx'
 import './AIChatPage.css'
+
+const ACTIONS = [
+  { id: 'plano', label: 'Gerar plano', path: '/planos/novo' },
+  {
+    id: 'bncc',
+    label: 'Explicar habilidade BNCC',
+    prompt: 'Explique uma habilidade da BNCC adequada à minha turma e como trabalhar em aula.',
+  },
+  { id: 'prova', label: 'Montar prova', path: '/avaliacoes' },
+]
 
 export default function AIChatPage() {
   const navigate = useNavigate()
+  const { href } = useRole()
   const { data, error, loading, reload, setData } = useAsync((signal) => listMessages(signal))
   const [text, setText] = useState('')
   const [busy, setBusy] = useState(false)
@@ -17,12 +29,12 @@ export default function AIChatPage() {
 
   const messages = data?.messages ?? []
 
-  const send = async (e) => {
-    e.preventDefault()
-    if (!text.trim() || busy) return
+  const sendText = async (value) => {
+    const content = value.trim()
+    if (!content || busy) return
     setBusy(true)
     try {
-      const thread = await postMessage(text.trim())
+      const thread = await postMessage(content)
       setData(thread)
       setText('')
     } catch (err) {
@@ -32,13 +44,18 @@ export default function AIChatPage() {
     }
   }
 
+  const send = async (e) => {
+    e.preventDefault()
+    await sendText(text)
+  }
+
   return (
     <div className="ai-chat page">
       <div className="page__main">
         <header className="page-head">
           <div>
-            <h1 className="page-head__title">IA Didax</h1>
-            <p className="page-head__subtitle">Converse com o Tuco sobre turmas, agenda e criação de conteúdos.</p>
+            <h1 className="page-head__title">Tuco</h1>
+            <p className="page-head__subtitle">O mesmo assistente dos planos: gere aula, explique BNCC ou monte uma prova.</p>
           </div>
         </header>
 
@@ -51,7 +68,7 @@ export default function AIChatPage() {
         <section className="card ai-chat__panel">
           <div className="ai-chat__intro">
             <Tuco className="ai-chat__mascot" />
-            <p>Pergunte sobre turmas, próximos eventos ou peça ajuda para criar um plano ou avaliação.</p>
+            <p>Sou o Tuco. Peça um plano de aula, a explicação de uma habilidade da BNCC ou uma prova.</p>
           </div>
 
           {loading && <PanelLoading rows={4} label="Carregando conversa" />}
@@ -60,7 +77,7 @@ export default function AIChatPage() {
           {!loading && !error && (
             <ul className="ai-chat__messages">
               {messages.length === 0 && (
-                <li className="ai-chat__empty">Nenhuma mensagem ainda. Digite abaixo para começar.</li>
+                <li className="ai-chat__empty">Nenhuma mensagem ainda. Digite abaixo ou escolha uma ação.</li>
               )}
               {messages.map((m, i) => (
                 <li
@@ -88,15 +105,20 @@ export default function AIChatPage() {
           </form>
 
           <div className="ai-chat__shortcuts">
-            <button type="button" className="btn btn--ghost" onClick={() => navigate('/planos/novo')}>
-              Criar plano
-            </button>
-            <button type="button" className="btn btn--ghost" onClick={() => navigate('/avaliacoes')}>
-              Avaliações
-            </button>
-            <button type="button" className="btn btn--ghost" onClick={() => navigate('/calendario')}>
-              Calendário
-            </button>
+            {ACTIONS.map((action) => (
+              <button
+                key={action.id}
+                type="button"
+                className="btn btn--ghost"
+                disabled={busy}
+                onClick={() => {
+                  if (action.prompt) sendText(action.prompt)
+                  else navigate(href(action.path))
+                }}
+              >
+                {action.label}
+              </button>
+            ))}
           </div>
         </section>
       </div>

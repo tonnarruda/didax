@@ -4,7 +4,7 @@ import './TucoTip.css'
 /** 6.9 Dica do Tuco — tip da API. */
 export default function TucoTip({ tip, onCta = () => {} }) {
   const message = tip?.message || 'Crie um plano de aula com IA para economizar tempo hoje.'
-  const cta = tip?.cta_label || 'Criar plano com IA'
+  const cta = tip?.cta_label || 'Conversar com o Tuco'
 
   return (
     <section className="tuco-tip">

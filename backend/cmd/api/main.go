@@ -146,7 +146,11 @@ func runWithContext(rootCtx context.Context) error {
 	correctionsSvc := corrections.New(correctionRepo, contentAI, clock, ids, assessmentRepo, classRepo, scanStore)
 	reportsSvc := reports.New(correctionRepo, assessmentRepo, classRepo)
 	librarySvc := library.New(repo, assessmentRepo, materialRepo)
-	aichatSvc := aichat.New(calendarSvc, clock, ids)
+	chatRepo, ok := repo.(ports.AIChatRepository)
+	if !ok {
+		return fmt.Errorf("repositório sem suporte a conversa de IA")
+	}
+	aichatSvc := aichat.New(chatRepo, calendarSvc, contentAI, clock, ids)
 	homeSvc := home.New(repo, assessmentRepo, materialRepo, classRepo, correctionRepo, calendarSvc, reportsSvc, aichatSvc, settingsSvc, clock)
 	notificationsSvc := notifications.New(calendarSvc, correctionRepo, clock)
 
@@ -290,6 +294,7 @@ type contentAI interface {
 	ports.QuestionAI
 	ports.MaterialAI
 	ports.CorrectionAI
+	ports.ChatAI
 }
 
 func buildAI(cfg config.Config, log *slog.Logger) (contentAI, error) {

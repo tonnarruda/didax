@@ -39,6 +39,7 @@ type Repo struct {
 	users           *mongo.Collection
 	refresh         *mongo.Collection
 	accessDeny      *mongo.Collection
+	aiThreads       *mongo.Collection
 }
 
 // NewRepo monta o repositório a partir de um banco já conectado.
@@ -59,6 +60,7 @@ func NewRepo(db *mongo.Database) *Repo {
 		users:           db.Collection(CollUsers),
 		refresh:         db.Collection(CollRefreshSessions),
 		accessDeny:      db.Collection(CollAccessDenylist),
+		aiThreads:       db.Collection(CollAIChatThreads),
 	}
 }
 
@@ -220,6 +222,12 @@ func (r *Repo) EnsureIndexes(ctx context.Context) error {
 		Options: options.Index().SetExpireAfterSeconds(0),
 	}); err != nil {
 		return fmt.Errorf("mongo: índices de %s: %w", CollAccessDenylist, err)
+	}
+	if _, err := r.aiThreads.Indexes().CreateOne(ctx, mongo.IndexModel{
+		Keys:    bson.D{{Key: "tenant_id", Value: 1}, {Key: "owner_id", Value: 1}},
+		Options: options.Index().SetUnique(true),
+	}); err != nil {
+		return fmt.Errorf("mongo: índices de %s: %w", CollAIChatThreads, err)
 	}
 	return nil
 }

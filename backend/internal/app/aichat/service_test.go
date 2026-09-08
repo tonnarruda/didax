@@ -6,6 +6,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/tonnarruda/didax/backend/internal/adapters/ai"
 	"github.com/tonnarruda/didax/backend/internal/adapters/memrepo"
 	"github.com/tonnarruda/didax/backend/internal/app/calendar"
 	"github.com/tonnarruda/didax/backend/internal/domain/calevent"
@@ -13,8 +14,13 @@ import (
 	"github.com/tonnarruda/didax/backend/internal/pkg/sys"
 )
 
-func TestPostMessageUsesKeywordReply(t *testing.T) {
-	service := New(nil, &sys.FixedClock{T: time.Now()}, &sys.SeqIDGen{})
+func newTestService(t *testing.T, cal *calendar.Service) *Service {
+	t.Helper()
+	return New(memrepo.New(), cal, &ai.Fake{}, &sys.FixedClock{T: time.Now()}, &sys.SeqIDGen{})
+}
+
+func TestPostMessageUsesSameProvider(t *testing.T) {
+	service := newTestService(t, nil)
 	thread, err := service.PostMessage(context.Background(), lessonplan.Actor{TenantID: "t", UserID: "u", Role: lessonplan.RoleProfessor}, "Quais são minhas turmas?")
 	if err != nil {
 		t.Fatalf("PostMessage() erro = %v", err)
@@ -25,7 +31,7 @@ func TestPostMessageUsesKeywordReply(t *testing.T) {
 }
 
 func TestEnsureThreadReusesCurrentThread(t *testing.T) {
-	service := New(nil, &sys.FixedClock{T: time.Now()}, &sys.SeqIDGen{})
+	service := newTestService(t, nil)
 	actor := lessonplan.Actor{TenantID: "t", UserID: "u", Role: lessonplan.RoleProfessor}
 	first, _ := service.EnsureThread(context.Background(), actor)
 	second, _ := service.EnsureThread(context.Background(), actor)
@@ -35,7 +41,7 @@ func TestEnsureThreadReusesCurrentThread(t *testing.T) {
 }
 
 func TestListMessagesReturnsThread(t *testing.T) {
-	service := New(nil, &sys.FixedClock{T: time.Now()}, &sys.SeqIDGen{})
+	service := newTestService(t, nil)
 	actor := lessonplan.Actor{TenantID: "t", UserID: "u", Role: lessonplan.RoleProfessor}
 	thread, err := service.ListMessages(context.Background(), actor)
 	if err != nil || thread.ID == "" {
@@ -44,7 +50,7 @@ func TestListMessagesReturnsThread(t *testing.T) {
 }
 
 func TestPostMessageKeywordReplies(t *testing.T) {
-	service := New(nil, &sys.FixedClock{T: time.Now()}, &sys.SeqIDGen{})
+	service := newTestService(t, nil)
 	actor := lessonplan.Actor{TenantID: "t", UserID: "u", Role: lessonplan.RoleProfessor}
 	cases := []struct {
 		input  string
@@ -52,7 +58,9 @@ func TestPostMessageKeywordReplies(t *testing.T) {
 	}{
 		{"Quais eventos tenho?", "calendário"},
 		{"Preciso de um plano", "plano"},
-		{"Olá", "rotina pedagógica"},
+		{"Explique a habilidade EF09LP01", "BNCC"},
+		{"Quero montar uma prova", "prova"},
+		{"Olá", "Tuco"},
 	}
 	for _, tc := range cases {
 		thread, err := service.PostMessage(context.Background(), actor, tc.input)
@@ -62,11 +70,43 @@ func TestPostMessageKeywordReplies(t *testing.T) {
 	}
 }
 
+func TestPostMessagePersistsAcrossServices(t *testing.T) {
+	repo := memrepo.New()
+	clock := &sys.FixedClock{T: time.Now()}
+	ids := &sys.SeqIDGen{}
+	actor := lessonplan.Actor{TenantID: "t", UserID: "u", Role: lessonplan.RoleProfessor}
+	first := New(repo, nil, &ai.Fake{}, clock, ids)
+	if _, err := first.PostMessage(context.Background(), actor, "Preciso de um plano"); err != nil {
+		t.Fatal(err)
+	}
+	second := New(repo, nil, &ai.Fake{}, clock, ids)
+	thread, err := second.ListMessages(context.Background(), actor)
+	if err != nil || len(thread.Messages) != 2 {
+		t.Fatalf("persistência = %+v %v", thread, err)
+	}
+}
+
+func TestPostMessageNilAI(t *testing.T) {
+	service := New(memrepo.New(), nil, nil, &sys.FixedClock{T: time.Now()}, &sys.SeqIDGen{})
+	actor := lessonplan.Actor{TenantID: "t", UserID: "u", Role: lessonplan.RoleProfessor}
+	if _, err := service.PostMessage(context.Background(), actor, "oi"); lessonplan.CodeOf(err) != lessonplan.CodeAIUnavailable {
+		t.Fatalf("PostMessage sem IA = %v", err)
+	}
+}
+
+func TestEnsureThreadNilRepo(t *testing.T) {
+	service := New(nil, nil, &ai.Fake{}, &sys.FixedClock{T: time.Now()}, &sys.SeqIDGen{})
+	actor := lessonplan.Actor{TenantID: "t", UserID: "u", Role: lessonplan.RoleProfessor}
+	if _, err := service.EnsureThread(context.Background(), actor); lessonplan.CodeOf(err) != lessonplan.CodeInternal {
+		t.Fatalf("EnsureThread sem repo = %v", err)
+	}
+}
+
 func TestDailyTipWithoutCalendar(t *testing.T) {
-	service := New(nil, &sys.FixedClock{T: time.Now()}, &sys.SeqIDGen{})
+	service := newTestService(t, nil)
 	actor := lessonplan.Actor{TenantID: "t", UserID: "u", Role: lessonplan.RoleProfessor}
 	tip, err := service.DailyTip(context.Background(), actor)
-	if err != nil || tip.CTAPath != "/planos/novo" {
+	if err != nil || tip.CTAPath != "/ia-didax" || tip.CTALabel != "Conversar com o Tuco" {
 		t.Fatalf("DailyTip() = %+v, %v", tip, err)
 	}
 }
@@ -75,10 +115,10 @@ func TestDailyTipWithCalendar(t *testing.T) {
 	now := time.Date(2026, 7, 30, 12, 0, 0, 0, time.UTC)
 	calSvc := calendar.New(memrepo.New(), &sys.FixedClock{T: now}, &sys.SeqIDGen{})
 	actor := lessonplan.Actor{TenantID: "sch_1", UserID: "usr_1", Role: lessonplan.RoleProfessor}
-	service := New(calSvc, &sys.FixedClock{T: now}, &sys.SeqIDGen{})
+	service := New(memrepo.New(), calSvc, &ai.Fake{}, &sys.FixedClock{T: now}, &sys.SeqIDGen{})
 
 	empty, err := service.DailyTip(context.Background(), actor)
-	if err != nil || !strings.Contains(empty.Message, "livre") {
+	if err != nil || !strings.Contains(empty.Message, "livre") || empty.CTAPath != "/ia-didax" {
 		t.Fatalf("agenda vazia = %+v, %v", empty, err)
 	}
 	_, err = calSvc.Create(context.Background(), actor, calendar.CreateInput{
@@ -88,13 +128,13 @@ func TestDailyTipWithCalendar(t *testing.T) {
 		t.Fatal(err)
 	}
 	withEvent, err := service.DailyTip(context.Background(), actor)
-	if err != nil || !strings.Contains(withEvent.Message, "Prova") {
+	if err != nil || !strings.Contains(withEvent.Message, "Prova") || withEvent.CTAPath != "/ia-didax" {
 		t.Fatalf("com evento = %+v, %v", withEvent, err)
 	}
 }
 
 func TestInvalidActorRejected(t *testing.T) {
-	service := New(nil, &sys.FixedClock{T: time.Now()}, &sys.SeqIDGen{})
+	service := newTestService(t, nil)
 	bad := lessonplan.Actor{TenantID: "t", Role: lessonplan.RoleProfessor}
 	if _, err := service.PostMessage(context.Background(), bad, "oi"); lessonplan.CodeOf(err) != lessonplan.CodeValidation {
 		t.Fatalf("PostMessage() = %v", err)
