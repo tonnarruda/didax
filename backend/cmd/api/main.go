@@ -212,6 +212,8 @@ func runWithContext(rootCtx context.Context) error {
 		Home: homeSvc, Notifications: notificationsSvc, Identity: idsvc,
 	}, auth, log, bnccCatalog)
 	apiHandler.ConfigureSecurity(!prod, prod)
+	apiHandler.SetFluencyEnabled(cfg.FluencyEnabled)
+	apiHandler.SetAISchoolQuota(cfg.AISchoolQuota, cfg.AISchoolQuotaWindow)
 
 	server := &http.Server{
 		Addr:    fmt.Sprintf(":%d", cfg.Port),

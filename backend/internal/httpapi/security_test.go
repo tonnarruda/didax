@@ -89,3 +89,40 @@ func TestAIRateLimitBySubAndTenant(t *testing.T) {
 		t.Fatal("outro sub não deveria herdar a cota")
 	}
 }
+
+func TestAIQuotaBySchool(t *testing.T) {
+	a := newAPI(t)
+	a.srv.SetAIRateLimit(100, time.Minute)
+	a.srv.SetAISchoolQuota(1, time.Minute)
+
+	body := map[string]any{
+		"subject": "Matemática", "grade": "9º ano", "theme": "Frações",
+	}
+	first := a.do(http.MethodPost, "/v1/lesson-plans/generate", body)
+	if first.Code != http.StatusCreated {
+		t.Fatalf("1ª generate = %d, corpo: %s", first.Code, first.Body)
+	}
+	other := a.doAs(http.MethodPost, "/v1/lesson-plans/generate", body, map[string]string{
+		httpapi.HeaderUser:    "usr_coord",
+		httpapi.HeaderName:    "Coord. Célia",
+		httpapi.HeaderRole:    "coordenador",
+		httpapi.HeaderTenant:  "sch_a",
+		httpapi.HeaderClasses: "",
+	})
+	if other.Code != http.StatusTooManyRequests {
+		t.Fatalf("2ª generate noutro sub = %d, quer 429, corpo: %s", other.Code, other.Body)
+	}
+	if errorCode(t, other) != "rate_limited" {
+		t.Errorf("code = %s, quer rate_limited", errorCode(t, other))
+	}
+
+	otherSchool := a.doAs(http.MethodPost, "/v1/lesson-plans/generate", body, map[string]string{
+		httpapi.HeaderUser:   "usr_ana",
+		httpapi.HeaderName:   "Ana",
+		httpapi.HeaderRole:   "professor",
+		httpapi.HeaderTenant: "sch_b",
+	})
+	if otherSchool.Code == http.StatusTooManyRequests {
+		t.Fatal("outra escola não deveria herdar a cota")
+	}
+}

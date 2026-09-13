@@ -47,8 +47,7 @@ func fluencyAttemptResponse(a *fluency.Attempt) map[string]any {
 }
 
 func (s *Server) createFluencyTask(w http.ResponseWriter, r *http.Request) {
-	if s.fluency == nil {
-		s.writeError(w, r, lessonplan.Internal("módulo de fluência indisponível", nil))
+	if !s.fluencyReady(w, r) {
 		return
 	}
 	var req fluencyTaskRequest
@@ -68,8 +67,7 @@ func (s *Server) createFluencyTask(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) listFluencyTasks(w http.ResponseWriter, r *http.Request) {
-	if s.fluency == nil {
-		s.writeError(w, r, lessonplan.Internal("módulo de fluência indisponível", nil))
+	if !s.fluencyReady(w, r) {
 		return
 	}
 	items, err := s.fluency.List(r.Context(), actorFrom(r.Context()), ports.FluencyTaskFilter{
@@ -89,8 +87,7 @@ func (s *Server) listFluencyTasks(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) getFluencyTask(w http.ResponseWriter, r *http.Request) {
-	if s.fluency == nil {
-		s.writeError(w, r, lessonplan.Internal("módulo de fluência indisponível", nil))
+	if !s.fluencyReady(w, r) {
 		return
 	}
 	task, err := s.fluency.Get(r.Context(), actorFrom(r.Context()), r.PathValue("id"))
@@ -102,8 +99,7 @@ func (s *Server) getFluencyTask(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) publishFluencyTask(w http.ResponseWriter, r *http.Request) {
-	if s.fluency == nil {
-		s.writeError(w, r, lessonplan.Internal("módulo de fluência indisponível", nil))
+	if !s.fluencyReady(w, r) {
 		return
 	}
 	task, err := s.fluency.Publish(r.Context(), actorFrom(r.Context()), r.PathValue("id"))
@@ -115,8 +111,7 @@ func (s *Server) publishFluencyTask(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) submitFluencyAttempt(w http.ResponseWriter, r *http.Request) {
-	if s.fluency == nil {
-		s.writeError(w, r, lessonplan.Internal("módulo de fluência indisponível", nil))
+	if !s.fluencyReady(w, r) {
 		return
 	}
 	in := appfluency.SubmitInput{TaskID: r.PathValue("id")}
@@ -159,8 +154,7 @@ func (s *Server) submitFluencyAttempt(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) listFluencyAttempts(w http.ResponseWriter, r *http.Request) {
-	if s.fluency == nil {
-		s.writeError(w, r, lessonplan.Internal("módulo de fluência indisponível", nil))
+	if !s.fluencyReady(w, r) {
 		return
 	}
 	items, err := s.fluency.ListAttempts(r.Context(), actorFrom(r.Context()), ports.FluencyAttemptFilter{
@@ -180,8 +174,7 @@ func (s *Server) listFluencyAttempts(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) getFluencyAttempt(w http.ResponseWriter, r *http.Request) {
-	if s.fluency == nil {
-		s.writeError(w, r, lessonplan.Internal("módulo de fluência indisponível", nil))
+	if !s.fluencyReady(w, r) {
 		return
 	}
 	a, err := s.fluency.GetAttempt(r.Context(), actorFrom(r.Context()), r.PathValue("id"))
@@ -192,9 +185,22 @@ func (s *Server) getFluencyAttempt(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, fluencyAttemptResponse(a))
 }
 
-func (s *Server) getFluencyAttemptAudio(w http.ResponseWriter, r *http.Request) {
+const fluencyDisabledMessage = "A fluência de leitura está desligada até haver transcrição real. Esta pontuação não é nota oficial."
+
+func (s *Server) fluencyReady(w http.ResponseWriter, r *http.Request) bool {
+	if !s.fluencyEnabled {
+		s.writeError(w, r, errFeatureDisabled(fluencyDisabledMessage))
+		return false
+	}
 	if s.fluency == nil {
 		s.writeError(w, r, lessonplan.Internal("módulo de fluência indisponível", nil))
+		return false
+	}
+	return true
+}
+
+func (s *Server) getFluencyAttemptAudio(w http.ResponseWriter, r *http.Request) {
+	if !s.fluencyReady(w, r) {
 		return
 	}
 	data, contentType, err := s.fluency.GetAudio(r.Context(), actorFrom(r.Context()), r.PathValue("id"))

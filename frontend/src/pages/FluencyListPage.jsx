@@ -4,7 +4,7 @@ import { useState } from 'react'
 import * as fluency from '../api/fluency.js'
 import { IconBookText, IconPlus, IconSearch } from '../components/icons/Icons.jsx'
 import { PanelEmpty, PanelError, PanelLoading } from '../components/PanelState.jsx'
-import { StatusBadge } from '../components/ui.jsx'
+import { Banner, StatusBadge } from '../components/ui.jsx'
 import FluencyScoreLegend from '../components/FluencyScoreLegend.jsx'
 import { useAsync } from '../hooks/useAsync.js'
 import { useRole } from '../hooks/useRole.jsx'
@@ -45,6 +45,9 @@ export default function FluencyListPage() {
           </button>
         )}
       </header>
+      <Banner tone="info">
+        A pontuação de fluência é experimental (sem transcrição real) e não deve ser usada como nota oficial.
+      </Banner>
       <div className="module-toolbar">
         <div className="plans__search">
           <IconSearch className="plans__search-icon" />

@@ -109,3 +109,18 @@ func TestFluencyNilModule(t *testing.T) {
 		t.Fatalf("status=%d", rec.Code)
 	}
 }
+
+func TestFluencyDisabledReturnsDisclaimer(t *testing.T) {
+	a := newAPI(t)
+	a.srv.SetFluencyEnabled(false)
+	rec := a.do(http.MethodGet, "/v1/fluency-tasks", nil)
+	if rec.Code != http.StatusServiceUnavailable {
+		t.Fatalf("status=%d, quer 503, corpo: %s", rec.Code, rec.Body)
+	}
+	if errorCode(t, rec) != "feature_disabled" {
+		t.Fatalf("code=%s, quer feature_disabled", errorCode(t, rec))
+	}
+	if !strings.Contains(rec.Body.String(), "transcrição") {
+		t.Fatalf("disclaimer ausente: %s", rec.Body)
+	}
+}

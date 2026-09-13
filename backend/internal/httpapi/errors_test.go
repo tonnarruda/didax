@@ -1,11 +1,13 @@
 package httpapi
 
 import (
+	"bytes"
 	"fmt"
 	"io"
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 
 	"github.com/tonnarruda/didax/backend/internal/domain/lessonplan"
@@ -26,6 +28,39 @@ func TestBearerTokenRequiresPrefix(t *testing.T) {
 	req.Header.Set("Authorization", "Bearer abc.def.ghi")
 	if got := bearerToken(req); got != "abc.def.ghi" {
 		t.Fatalf("bearerToken = %q", got)
+	}
+}
+
+func TestWriteErrorOmitsPIIFromLogs(t *testing.T) {
+	var buf bytes.Buffer
+	log := slog.New(slog.NewTextHandler(&buf, nil))
+	srv := NewServer(Deps{}, NewDevAuth(), log, nil)
+	rec := httptest.NewRecorder()
+	req := httptest.NewRequest(http.MethodPost, "/v1/corrections/import", nil)
+	err := lessonplan.Internal("falha ao corrigir", fmt.Errorf("aluno Maria Silva gabarito vazou"))
+	srv.writeError(rec, req, err)
+	if rec.Code != http.StatusInternalServerError {
+		t.Fatalf("status = %d", rec.Code)
+	}
+	logged := buf.String()
+	if strings.Contains(logged, "Maria Silva") || strings.Contains(logged, "gabarito vazou") {
+		t.Fatalf("log vazou PII: %s", logged)
+	}
+	if !strings.Contains(logged, "internal") || !strings.Contains(logged, "/v1/corrections/import") {
+		t.Fatalf("deveria logar código e rota: %s", logged)
+	}
+}
+
+func TestWriteErrorFeatureDisabled(t *testing.T) {
+	srv := NewServer(Deps{}, NewDevAuth(), testLogger(), nil)
+	rec := httptest.NewRecorder()
+	req := httptest.NewRequest(http.MethodGet, "/v1/fluency-tasks", nil)
+	srv.writeError(rec, req, errFeatureDisabled("A fluência de leitura está desligada até haver transcrição real."))
+	if rec.Code != http.StatusServiceUnavailable {
+		t.Fatalf("status = %d, quer 503", rec.Code)
+	}
+	if rec.Body.String() == "" || !strings.Contains(rec.Body.String(), "feature_disabled") {
+		t.Fatalf("envelope = %s", rec.Body.String())
 	}
 }
 
@@ -68,13 +103,13 @@ func TestStatusForAllDomainCodes(t *testing.T) {
 	cases := map[lessonplan.Code]int{
 		lessonplan.CodeValidation:              http.StatusUnprocessableEntity,
 		lessonplan.CodeUnsupportedExportFormat: http.StatusUnprocessableEntity,
-		lessonplan.CodeForbidden:             http.StatusForbidden,
-		lessonplan.CodeNotFound:              http.StatusNotFound,
-		lessonplan.CodeConflict:              http.StatusConflict,
-		lessonplan.CodeVersionConflict:       http.StatusConflict,
-		lessonplan.CodeAIInvalidOutput:       http.StatusBadGateway,
-		lessonplan.CodeAIUnavailable:         http.StatusServiceUnavailable,
-		lessonplan.CodeInternal:              http.StatusInternalServerError,
+		lessonplan.CodeForbidden:               http.StatusForbidden,
+		lessonplan.CodeNotFound:                http.StatusNotFound,
+		lessonplan.CodeConflict:                http.StatusConflict,
+		lessonplan.CodeVersionConflict:         http.StatusConflict,
+		lessonplan.CodeAIInvalidOutput:         http.StatusBadGateway,
+		lessonplan.CodeAIUnavailable:           http.StatusServiceUnavailable,
+		lessonplan.CodeInternal:                http.StatusInternalServerError,
 	}
 	for code, want := range cases {
 		if got := statusFor(code); got != want {

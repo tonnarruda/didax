@@ -352,7 +352,7 @@ func (c *Claude) GenerateQuestions(ctx context.Context, in ports.QuestionGenerat
 	payload, err := c.callTool(
 		ctx,
 		system,
-		string(user),
+		quoteUser("dados_do_professor", string(user)),
 		"emitir_questoes",
 		"Emite as questões estruturadas. Use sempre esta ferramenta.",
 		questionsInputSchema(),
@@ -369,7 +369,7 @@ func (c *Claude) GenerateQuestions(ctx context.Context, in ports.QuestionGenerat
 	}
 
 	// Uma nova tentativa costuma resolver formatos inválidos (letra vs texto, V/F em português).
-	retryUser := string(user) + "\n\nCorrija a emissão anterior. Regras rígidas:\n" +
+	retryUser := quoteUser("dados_do_professor", string(user)) + "\n\nCorrija a emissão anterior. Regras rígidas:\n" +
 		"- true_false: answer deve ser exatamente \"true\" ou \"false\".\n" +
 		"- mcq: answer deve ser o texto EXATO de uma das choices (nunca só a letra A/B/C/D).\n" +
 		"- Devolva exatamente " + itoa(in.Count) + " itens.\n" +
@@ -448,8 +448,8 @@ func (c *Claude) GenerateMaterials(ctx context.Context, in ports.MaterialGenerat
 	}
 	payload, err := c.callTool(
 		ctx,
-		"Você cria materiais didáticos em português brasileiro. Emita somente pela ferramenta.",
-		string(user),
+		materialsSystemPrompt,
+		quoteUser("dados_do_professor", string(user)),
 		"emitir_material",
 		"Emite o material didático estruturado. Use sempre esta ferramenta.",
 		materialInputSchema(),
@@ -485,8 +485,8 @@ func (c *Claude) SuggestFeedback(ctx context.Context, in ports.FeedbackInput) (s
 	}
 	payload, err := c.callTool(
 		ctx,
-		"Você auxilia professores com feedback pedagógico construtivo em português brasileiro. Emita somente pela ferramenta.",
-		string(user),
+		feedbackSystemPrompt,
+		quoteUser("dados_do_professor", string(user)),
 		"emitir_feedback",
 		"Emite a sugestão de feedback. Use sempre esta ferramenta.",
 		feedbackInputSchema(),
@@ -518,7 +518,7 @@ func (c *Claude) Chat(ctx context.Context, in ports.ChatInput) (string, error) {
 	payload, err := c.callTool(
 		ctx,
 		chatSystemPrompt,
-		"<mensagem_do_usuario>\n"+string(user)+"\n</mensagem_do_usuario>",
+		quoteUser("mensagem_do_usuario", string(user)),
 		"emitir_chat_tuco",
 		"Emite a resposta do Tuco. Use sempre esta ferramenta.",
 		chatInputSchema(),

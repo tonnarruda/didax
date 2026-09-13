@@ -17,7 +17,9 @@ import './Sidebar.css'
 export default function Sidebar() {
   const { isCoordinator, isStudent } = useRole()
   const { user, logout } = useAuth()
-  const items = isStudent ? studentMenu : isCoordinator ? coordinatorMenu : menu
+  const fluencyEnabled = import.meta.env.VITE_FLUENCY_ENABLED === 'true' || !import.meta.env.PROD
+  const raw = isStudent ? studentMenu : isCoordinator ? coordinatorMenu : menu
+  const items = fluencyEnabled ? raw : raw.filter((item) => item.id !== 'fluencia')
   const profile = isStudent ? student : isCoordinator ? coordinator : professor
   const displayName = user?.name || profile.nomeCompleto
   const homeTo = isStudent ? '/aluno' : isCoordinator ? '/coordenador' : '/'

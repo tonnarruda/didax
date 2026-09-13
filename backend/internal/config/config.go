@@ -48,6 +48,10 @@ type Config struct {
 	AIMaxTokens     int
 	AITimeout       time.Duration
 
+	AISchoolQuota       int
+	AISchoolQuotaWindow time.Duration
+	FluencyEnabled      bool
+
 	TrashTTL      time.Duration
 	PurgeInterval time.Duration
 
@@ -63,24 +67,27 @@ func Load() (Config, error) {
 		Port: envInt("PORT", 8080),
 		// MONGO_URI usa envAllowEmpty: definir a variável vazia é uma escolha
 		// ("suba sem banco"), diferente de não definir ("use o padrão").
-		MongoURI:          envAllowEmpty("MONGO_URI", "mongodb://localhost:27017"),
-		MongoDB:           env("MONGO_DB", "didax"),
-		AuthMode:          env("AUTH_MODE", AuthJWT),
-		JWTSecret:         env("JWT_SECRET", ""),
-		JWTIssuer:         env("JWT_ISSUER", "didax"),
-		JWTAudience:       env("JWT_AUDIENCE", "didax-api"),
-		JWTPrivateKeyPEM:  env("JWT_PRIVATE_KEY", ""),
-		JWTPrivateKeyFile: env("JWT_PRIVATE_KEY_FILE", ""),
-		DemoPassword:      env("AUTH_DEMO_PASSWORD", "Didax!demo"),
-		AIProvider:        env("AI_PROVIDER", AIClaude),
-		AnthropicAPIKey:   firstNonEmpty(env("ANTHROPIC_API_KEY", ""), env("CLAUDE_API_KEY", "")),
-		AIModel:           env("AI_MODEL", "claude-sonnet-5"),
-		AIEffort:          strings.ToLower(env("AI_EFFORT", "medium")),
-		AIMaxTokens:       envInt("AI_MAX_TOKENS", 8192),
-		AITimeout:         envDuration("AI_TIMEOUT", 120*time.Second),
-		TrashTTL:          envDuration("TRASH_TTL", 30*24*time.Hour),
-		PurgeInterval:     envDuration("PURGE_INTERVAL", time.Hour),
-		LogLevel:          envLogLevel("LOG_LEVEL", slog.LevelInfo),
+		MongoURI:            envAllowEmpty("MONGO_URI", "mongodb://localhost:27017"),
+		MongoDB:             env("MONGO_DB", "didax"),
+		AuthMode:            env("AUTH_MODE", AuthJWT),
+		JWTSecret:           env("JWT_SECRET", ""),
+		JWTIssuer:           env("JWT_ISSUER", "didax"),
+		JWTAudience:         env("JWT_AUDIENCE", "didax-api"),
+		JWTPrivateKeyPEM:    env("JWT_PRIVATE_KEY", ""),
+		JWTPrivateKeyFile:   env("JWT_PRIVATE_KEY_FILE", ""),
+		DemoPassword:        env("AUTH_DEMO_PASSWORD", "Didax!demo"),
+		AIProvider:          env("AI_PROVIDER", AIClaude),
+		AnthropicAPIKey:     firstNonEmpty(env("ANTHROPIC_API_KEY", ""), env("CLAUDE_API_KEY", "")),
+		AIModel:             env("AI_MODEL", "claude-sonnet-5"),
+		AIEffort:            strings.ToLower(env("AI_EFFORT", "medium")),
+		AIMaxTokens:         envInt("AI_MAX_TOKENS", 8192),
+		AITimeout:           envDuration("AI_TIMEOUT", 120*time.Second),
+		AISchoolQuota:       envInt("AI_SCHOOL_QUOTA", 200),
+		AISchoolQuotaWindow: envDuration("AI_SCHOOL_QUOTA_WINDOW", time.Hour),
+		FluencyEnabled:      envBool("FLUENCY_ENABLED", !IsProduction()),
+		TrashTTL:            envDuration("TRASH_TTL", 30*24*time.Hour),
+		PurgeInterval:       envDuration("PURGE_INTERVAL", time.Hour),
+		LogLevel:            envLogLevel("LOG_LEVEL", slog.LevelInfo),
 	}
 
 	var problems []string
@@ -142,6 +149,12 @@ func Load() (Config, error) {
 	if c.AITimeout <= 0 {
 		problems = append(problems, "AI_TIMEOUT precisa ser positivo")
 	}
+	if c.AISchoolQuota < 1 {
+		problems = append(problems, "AI_SCHOOL_QUOTA precisa ser pelo menos 1")
+	}
+	if c.AISchoolQuotaWindow <= 0 {
+		problems = append(problems, "AI_SCHOOL_QUOTA_WINDOW precisa ser positivo")
+	}
 
 	if len(problems) > 0 {
 		return Config{}, errors.New("configuração inválida:\n  - " + strings.Join(problems, "\n  - "))
@@ -195,6 +208,21 @@ func envAllowEmpty(key, def string) string {
 		return strings.TrimSpace(v)
 	}
 	return def
+}
+
+func envBool(key string, def bool) bool {
+	v := strings.ToLower(strings.TrimSpace(os.Getenv(key)))
+	if v == "" {
+		return def
+	}
+	switch v {
+	case "1", "true", "yes", "on":
+		return true
+	case "0", "false", "no", "off":
+		return false
+	default:
+		return def
+	}
 }
 
 func envInt(key string, def int) int {

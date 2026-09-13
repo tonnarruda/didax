@@ -38,6 +38,14 @@ func (e *rateLimitedError) Error() string { return "limite de IA excedido" }
 
 func errRateLimited() error { return &rateLimitedError{} }
 
+const codeFeatureDisabled = "feature_disabled"
+
+type featureDisabledError struct{ message string }
+
+func (e *featureDisabledError) Error() string { return e.message }
+
+func errFeatureDisabled(msg string) error { return &featureDisabledError{message: msg} }
+
 // statusFor mapeia o código de domínio para o status HTTP — spec.md §6.
 func statusFor(code lessonplan.Code) int {
 	switch code {
@@ -82,15 +90,23 @@ func (s *Server) writeError(w http.ResponseWriter, r *http.Request, err error) {
 		return
 	}
 
+	var disabledErr *featureDisabledError
+	if errors.As(err, &disabledErr) {
+		writeJSON(w, http.StatusServiceUnavailable, errorBody{Error: errorPayload{
+			Code: codeFeatureDisabled, Message: disabledErr.message, Retryable: false,
+		}})
+		return
+	}
+
 	var domainErr *lessonplan.Error
 	if errors.As(err, &domainErr) {
 		status := statusFor(domainErr.Code)
-		// 5xx merece log: é falha nossa, não do cliente.
+		// 5xx merece log: é falha nossa, não do cliente. Sem a mensagem de
+		// domínio — ela pode carregar PII (nome de aluno, trecho de prova).
 		if status >= http.StatusInternalServerError {
 			s.log.ErrorContext(r.Context(), "falha ao atender requisição",
 				slog.String("code", string(domainErr.Code)),
-				slog.String("path", r.URL.Path),
-				slog.String("error", domainErr.Error()))
+				slog.String("path", r.URL.Path))
 		}
 		writeJSON(w, status, errorBody{Error: errorPayload{
 			Code:      string(domainErr.Code),
@@ -101,10 +117,8 @@ func (s *Server) writeError(w http.ResponseWriter, r *http.Request, err error) {
 		return
 	}
 
-	// Erro não classificado: registramos o detalhe e devolvemos algo genérico —
-	// mensagens internas não devem chegar ao cliente.
 	s.log.ErrorContext(r.Context(), "erro não classificado",
-		slog.String("path", r.URL.Path), slog.String("error", err.Error()))
+		slog.String("path", r.URL.Path))
 	writeJSON(w, http.StatusInternalServerError, errorBody{Error: errorPayload{
 		Code:      string(lessonplan.CodeInternal),
 		Message:   "erro interno",

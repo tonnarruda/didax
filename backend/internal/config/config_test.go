@@ -29,6 +29,12 @@ func TestDefaults(t *testing.T) {
 	if !cfg.UseMongo() {
 		t.Error("sem MONGO_URI definida, o padrão deveria apontar para o MongoDB local")
 	}
+	if !cfg.FluencyEnabled {
+		t.Error("fora de produção a fluência deve permanecer ligada")
+	}
+	if cfg.AISchoolQuota != 200 {
+		t.Errorf("AISchoolQuota = %d, quer 200", cfg.AISchoolQuota)
+	}
 }
 
 func TestEmptyMongoURIIsRejected(t *testing.T) {
@@ -350,5 +356,39 @@ func TestLogLevelParsing(t *testing.T) {
 		if got := cfg.LogLevel.String(); got != want {
 			t.Errorf("LOG_LEVEL=%s → %s, quer %s", value, got, want)
 		}
+	}
+}
+
+func TestFluencyDisabledByDefaultInProduction(t *testing.T) {
+	t.Setenv("ENV", "production")
+	t.Setenv("AUTH_MODE", "jwt")
+	t.Setenv("JWT_PRIVATE_KEY", "-----BEGIN PRIVATE KEY-----\nM\n-----END PRIVATE KEY-----")
+	t.Setenv("AI_PROVIDER", "claude")
+	t.Setenv("ANTHROPIC_API_KEY", "sk-ant-teste")
+	t.Setenv("FLUENCY_ENABLED", "")
+
+	cfg, err := config.Load()
+	if err != nil {
+		t.Fatalf("Load: %v", err)
+	}
+	if cfg.FluencyEnabled {
+		t.Fatal("produção deveria desligar a fluência até haver STT real")
+	}
+}
+
+func TestFluencyCanBeEnabledExplicitly(t *testing.T) {
+	t.Setenv("ENV", "production")
+	t.Setenv("AUTH_MODE", "jwt")
+	t.Setenv("JWT_PRIVATE_KEY", "-----BEGIN PRIVATE KEY-----\nM\n-----END PRIVATE KEY-----")
+	t.Setenv("AI_PROVIDER", "claude")
+	t.Setenv("ANTHROPIC_API_KEY", "sk-ant-teste")
+	t.Setenv("FLUENCY_ENABLED", "true")
+
+	cfg, err := config.Load()
+	if err != nil {
+		t.Fatalf("Load: %v", err)
+	}
+	if !cfg.FluencyEnabled {
+		t.Fatal("FLUENCY_ENABLED=true deveria ligar a fluência")
 	}
 }

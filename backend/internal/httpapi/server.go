@@ -33,27 +33,29 @@ import (
 
 // Server atende as rotas do módulo.
 type Server struct {
-	svc           *plans.Service
-	classes       *classes.Service
-	settings      *appsettings.Service
-	calendar      *calendar.Service
-	questions     *questions.Service
-	assessments   *assessments.Service
-	materials     *materials.Service
-	corrections   *corrections.Service
-	fluency       *fluency.Service
-	reports       *reports.Service
-	library       *library.Service
-	aichat        *aichat.Service
-	home          *home.Service
-	notifications *notifications.Service
-	identity      *appidentity.Service
-	auth          Authenticator
-	bncc          *bncc.Catalog
-	log           *slog.Logger
-	exposeDocs    bool
-	hsts          bool
-	limiter       *aiLimiter
+	svc            *plans.Service
+	classes        *classes.Service
+	settings       *appsettings.Service
+	calendar       *calendar.Service
+	questions      *questions.Service
+	assessments    *assessments.Service
+	materials      *materials.Service
+	corrections    *corrections.Service
+	fluency        *fluency.Service
+	reports        *reports.Service
+	library        *library.Service
+	aichat         *aichat.Service
+	home           *home.Service
+	notifications  *notifications.Service
+	identity       *appidentity.Service
+	auth           Authenticator
+	bncc           *bncc.Catalog
+	log            *slog.Logger
+	exposeDocs     bool
+	hsts           bool
+	limiter        *aiLimiter
+	schoolLimiter  *aiLimiter
+	fluencyEnabled bool
 }
 
 // Deps reúne os serviços expostos pelo servidor.
@@ -87,8 +89,10 @@ func NewServer(deps Deps, auth Authenticator, log *slog.Logger, catalog *bncc.Ca
 		reports: deps.Reports, library: deps.Library, aichat: deps.AIChat,
 		home: deps.Home, notifications: deps.Notifications, identity: deps.Identity,
 		auth: auth, bncc: catalog, log: log,
-		exposeDocs: true,
-		limiter:    newAILimiter(60, time.Minute),
+		exposeDocs:     true,
+		limiter:        newAILimiter(60, time.Minute),
+		schoolLimiter:  newAILimiter(200, time.Hour),
+		fluencyEnabled: true,
 	}
 }
 
@@ -102,6 +106,18 @@ func (s *Server) ConfigureSecurity(exposeDocs, hsts bool) *Server {
 // SetAIRateLimit substitui a cota de rotas caras (sub+tenant).
 func (s *Server) SetAIRateLimit(max int, window time.Duration) *Server {
 	s.limiter = newAILimiter(max, window)
+	return s
+}
+
+// SetAISchoolQuota substitui a cota compartilhada da escola (tenant).
+func (s *Server) SetAISchoolQuota(max int, window time.Duration) *Server {
+	s.schoolLimiter = newAILimiter(max, window)
+	return s
+}
+
+// SetFluencyEnabled liga ou desliga as rotas de fluência (STT ainda é experimental).
+func (s *Server) SetFluencyEnabled(on bool) *Server {
+	s.fluencyEnabled = on
 	return s
 }
 
@@ -255,6 +271,14 @@ func (s *Server) limitAI(h http.HandlerFunc) http.HandlerFunc {
 			s.writeError(w, r, errRateLimited())
 			return
 		}
+		if s.schoolLimiter != nil && !s.schoolLimiter.Allow(actor.TenantID) {
+			s.writeError(w, r, errRateLimited())
+			return
+		}
+		s.log.InfoContext(r.Context(), "ia: uso",
+			slog.String("tenant", actor.TenantID),
+			slog.String("route", r.URL.Path),
+		)
 		h(w, r)
 	}
 }
