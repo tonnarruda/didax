@@ -1210,8 +1210,6 @@ function ShareDialog({ planId, shares, onClose, onChanged }) {
   )
 }
 
-}
-
 function ReviewDialog({ busy, onClose, onApprove, onReturn }) {
   const [comment, setComment] = useState('')
   const [dueAt, setDueAt] = useState('')

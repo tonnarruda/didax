@@ -17,6 +17,7 @@ import (
 	"github.com/tonnarruda/didax/backend/internal/app/reports"
 	appsettings "github.com/tonnarruda/didax/backend/internal/app/settings"
 	"github.com/tonnarruda/didax/backend/internal/domain/assessment"
+	"github.com/tonnarruda/didax/backend/internal/domain/calevent"
 	"github.com/tonnarruda/didax/backend/internal/domain/lessonplan"
 	"github.com/tonnarruda/didax/backend/internal/domain/material"
 	"github.com/tonnarruda/didax/backend/internal/pkg/sys"
@@ -133,5 +134,43 @@ func TestGetStudentHomeToday(t *testing.T) {
 	}
 	if len(got.Today.Assessments) != 1 || got.Today.Assessments[0].ID != asm.ID {
 		t.Fatalf("today.assessments = %+v", got.Today.Assessments)
+	}
+}
+
+func TestSameUTCDay(t *testing.T) {
+	base := time.Date(2026, 7, 30, 12, 0, 0, 0, time.UTC)
+	cases := []struct {
+		name string
+		a, b time.Time
+		want bool
+	}{
+		{name: "mesmo instante", a: base, b: base, want: true},
+		{name: "mesmo dia UTC extremos", a: time.Date(2026, 7, 30, 0, 0, 0, 0, time.UTC), b: time.Date(2026, 7, 30, 23, 59, 59, 0, time.UTC), want: true},
+		{name: "dia anterior", a: base, b: base.Add(-24 * time.Hour), want: false},
+		{name: "dia seguinte", a: base, b: base.Add(24 * time.Hour), want: false},
+		{name: "timezone diferente mesmo dia UTC", a: base, b: time.Date(2026, 7, 30, 9, 0, 0, 0, time.FixedZone("BRT", -3*3600)), want: true},
+		{name: "timezone cruza meia-noite UTC", a: base, b: time.Date(2026, 7, 30, 22, 0, 0, 0, time.FixedZone("BRT", -3*3600)), want: false},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			if got := sameUTCDay(tc.a, tc.b); got != tc.want {
+				t.Fatalf("sameUTCDay(%v, %v) = %v, quer %v", tc.a, tc.b, got, tc.want)
+			}
+		})
+	}
+}
+
+func TestEventsToday(t *testing.T) {
+	now := time.Date(2026, 7, 30, 15, 0, 0, 0, time.UTC)
+	today := &calevent.Event{ID: "evt_today", Title: "Hoje", StartsAt: now.Add(-2 * time.Hour)}
+	tomorrow := &calevent.Event{ID: "evt_tomorrow", Title: "Amanhã", StartsAt: now.Add(24 * time.Hour)}
+	yesterday := &calevent.Event{ID: "evt_yesterday", Title: "Ontem", StartsAt: now.Add(-24 * time.Hour)}
+
+	got := eventsToday([]*calevent.Event{nil, yesterday, today, tomorrow}, now)
+	if len(got) != 1 || got[0].ID != "evt_today" {
+		t.Fatalf("eventsToday = %+v, quer só evt_today", got)
+	}
+	if got := eventsToday(nil, now); len(got) != 0 {
+		t.Fatalf("eventsToday(nil) = %+v", got)
 	}
 }

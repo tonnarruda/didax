@@ -92,3 +92,48 @@ func TestMarkNotificationReadHTTP(t *testing.T) {
 		t.Fatalf("list = %d — %s", rec.Code, rec.Body)
 	}
 }
+
+func TestHandoffSlidesPersistHTTP(t *testing.T) {
+	a := newAPI(t)
+	p := a.createPlan()
+	rec := a.do(http.MethodPost, "/v1/lesson-plans/"+p["id"].(string)+"/ai/generate_slides", nil)
+	if rec.Code != http.StatusAccepted {
+		t.Fatalf("generate_slides = %d — %s", rec.Code, rec.Body)
+	}
+	rec = a.do(http.MethodGet, "/v1/handoffs/slides", nil)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("get handoff slides = %d — %s", rec.Code, rec.Body)
+	}
+	body := decode(t, rec)
+	if body["module"] != "slides" {
+		t.Fatalf("module = %v", body["module"])
+	}
+	seed, _ := body["seed"].(map[string]any)
+	if seed["source_plan_id"] != p["id"] {
+		t.Fatalf("seed = %v", body)
+	}
+}
+
+func TestCoordinatorPendingApprovalsHTTP(t *testing.T) {
+	a := newAPI(t)
+	p := a.createPlan()
+	coord := map[string]string{
+		"X-Didax-User":   "usr_coord",
+		"X-Didax-Name":   "Coord. Célia",
+		"X-Didax-Role":   "coordenador",
+		"X-Didax-Tenant": "sch_a",
+	}
+	rec := a.doAs(http.MethodGet, "/v1/coordenador/home", nil, coord)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("coord home = %d — %s", rec.Code, rec.Body)
+	}
+	body := decode(t, rec)
+	pending, _ := body["pending_approvals"].([]any)
+	if len(pending) != 1 {
+		t.Fatalf("pending_approvals = %v, quer 1 rascunho", body["pending_approvals"])
+	}
+	item, _ := pending[0].(map[string]any)
+	if item["id"] != p["id"] {
+		t.Fatalf("pending[0] = %v", item)
+	}
+}

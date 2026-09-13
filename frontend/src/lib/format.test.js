@@ -1,0 +1,68 @@
+import assert from 'node:assert/strict'
+import { describe, it } from 'node:test'
+
+import {
+  completeness,
+  durationLabel,
+  originLabel,
+  statusLabel,
+  subjectTone,
+} from './format.js'
+
+describe('durationLabel', () => {
+  it('trata ausência e frações de aula', () => {
+    assert.equal(durationLabel(0), '—')
+    assert.equal(durationLabel(null), '—')
+    assert.equal(durationLabel(20), '20 min')
+  })
+
+  it('converte minutos em aulas de 50 min', () => {
+    assert.equal(durationLabel(50), '1 aula (50 min)')
+    assert.equal(durationLabel(100), '2 aulas (100 min)')
+  })
+})
+
+describe('completeness', () => {
+  it('retorna 0 sem plano', () => {
+    assert.equal(completeness(null), 0)
+    assert.equal(completeness(undefined), 0)
+  })
+
+  it('sobe com campos editoriais preenchidos', () => {
+    const empty = completeness({ info: {}, content: {} })
+    const filled = completeness({
+      info: {
+        title: 'Aula',
+        subject: 'História',
+        grade: '9º ano',
+        duration_minutes: 50,
+      },
+      content: {
+        objectives: ['Obj'],
+        competencies: ['C'],
+        skills: ['S'],
+        syllabus: 'Conteúdo',
+        methodology: 'Expositiva',
+        stages: [{ name: 'A' }],
+        resources: ['Livro'],
+        assessment: ['Prova'],
+      },
+    })
+    assert.equal(empty, 0)
+    assert.equal(filled, 100)
+  })
+})
+
+describe('rótulos e tom', () => {
+  it('traduz status e origem do backend', () => {
+    assert.equal(statusLabel.draft, 'Rascunho')
+    assert.equal(statusLabel.published, 'Publicado')
+    assert.equal(originLabel.ai, 'Gerado com IA')
+  })
+
+  it('escolhe tom visual por disciplina', () => {
+    assert.equal(subjectTone('História'), 'amber')
+    assert.equal(subjectTone('Matemática'), 'violet')
+    assert.equal(subjectTone(''), 'violet')
+  })
+})

@@ -31,3 +31,9 @@ data/jwt-ed25519.pem
 data/*.pem
 npm-debug.log*
 yarn-error.log*
+
+# E2E Playwright / Serenity
+e2e/test-results/
+e2e/playwright-report/
+e2e/output/
+e2e/blob-report/

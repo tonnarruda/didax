@@ -29,6 +29,25 @@ func TestHandoffRoundTrip(t *testing.T) {
 	}
 }
 
+func TestHandoffSlidesRoundTrip(t *testing.T) {
+	repo := setup(t)
+	ctx := context.Background()
+	h := lessonplan.Handoff{
+		Module: "slides",
+		Seed:   lessonplan.HandoffSeed{Title: "Slides BNCC", SourcePlanID: "lp_2", Outline: []string{"A", "B"}},
+	}
+	if err := repo.UpsertHandoff(ctx, tenant, "usr_ana", "slides", h); err != nil {
+		t.Fatal(err)
+	}
+	got, err := repo.FindHandoff(ctx, tenant, "usr_ana", "slides")
+	if err != nil || got.Seed.Title != "Slides BNCC" || len(got.Seed.Outline) != 2 {
+		t.Fatalf("Find slides = %+v %v", got, err)
+	}
+	if _, err := repo.FindHandoff(ctx, tenant, "usr_ana", "avaliacoes"); lessonplan.CodeOf(err) != lessonplan.CodeNotFound {
+		t.Fatalf("módulo avaliacões não deveria herdar slides: %v", err)
+	}
+}
+
 func TestNotificationReadRoundTrip(t *testing.T) {
 	repo := setup(t)
 	ctx := context.Background()
