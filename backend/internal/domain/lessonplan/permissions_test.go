@@ -44,6 +44,25 @@ func TestIsStudent(t *testing.T) {
 	}
 }
 
+func TestStudentViewsPublishedPlanOfClass(t *testing.T) {
+	p := planOwnedBy("usr_ana")
+	p.Status = StatusPublished
+	p.Info.ClassIDs = []string{"cls_9a"}
+	if !p.Can(student("stu_1", "cls_9a"), CapView) {
+		t.Fatal("aluno da turma deveria ver plano publicado")
+	}
+	if p.Can(student("stu_2", "cls_8b"), CapView) {
+		t.Fatal("aluno de outra turma não deveria ver o plano")
+	}
+	if p.Can(student("stu_1", "cls_9a"), CapEdit) {
+		t.Fatal("aluno não deveria editar plano")
+	}
+	p.Status = StatusDraft
+	if p.Can(student("stu_1", "cls_9a"), CapView) {
+		t.Fatal("aluno não deveria ver rascunho")
+	}
+}
+
 func TestCanCreate(t *testing.T) {
 	// PM-01 — criar exige professor ou administrador.
 	cases := []struct {

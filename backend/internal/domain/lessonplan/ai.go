@@ -107,3 +107,22 @@ func (p *Plan) BuildHandoff(action AIAction) (Handoff, error) {
 		},
 	}, nil
 }
+
+// Clone devolve uma cópia isolada do handoff.
+func (h Handoff) Clone() Handoff {
+	return Handoff{
+		Module: h.Module,
+		Seed: HandoffSeed{
+			SourcePlanID:    h.Seed.SourcePlanID,
+			Title:           h.Seed.Title,
+			Subject:         h.Seed.Subject,
+			Grade:           h.Seed.Grade,
+			DurationMinutes: h.Seed.DurationMinutes,
+			Objectives:      cloneStrings(h.Seed.Objectives),
+			Competencies:    cloneRefs(h.Seed.Competencies),
+			Skills:          cloneRefs(h.Seed.Skills),
+			Outline:         cloneStrings(h.Seed.Outline),
+			Syllabus:        h.Seed.Syllabus,
+		},
+	}
+}

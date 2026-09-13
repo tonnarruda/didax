@@ -60,6 +60,12 @@ type Plan struct {
 	ArchivedAt  *time.Time
 	TrashedAt   *time.Time
 	PurgeAfter  *time.Time
+
+	// Revisão pedagógica do coordenador (fila de aprovação e devolutiva).
+	ReviewComment string
+	ReviewDueAt   *time.Time
+	ReviewedBy    string
+	ReviewedAt    time.Time
 }
 
 // Snapshot é o par informações + conteúdo, unidade de versionamento (FR-14).

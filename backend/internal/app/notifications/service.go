@@ -26,12 +26,17 @@ type Item struct {
 type Service struct {
 	calendar    *calendar.Service
 	corrections ports.CorrectionRepository
+	reads       ports.NotificationRepository
 	clock       sys.Clock
 }
 
 // New monta o serviço de notificações.
 func New(calendar *calendar.Service, corrections ports.CorrectionRepository, clock sys.Clock) *Service {
-	return &Service{calendar: calendar, corrections: corrections, clock: clock}
+	s := &Service{calendar: calendar, corrections: corrections, clock: clock}
+	if r, ok := corrections.(ports.NotificationRepository); ok {
+		s.reads = r
+	}
+	return s
 }
 
 // List sintetiza eventos das próximas 48 horas e correções pendentes.
@@ -57,5 +62,25 @@ func (s *Service) List(ctx context.Context, actor lessonplan.Actor) ([]Item, err
 	if len(pending) > 0 {
 		items = append(items, Item{ID: "pending-corrections", Title: "Correções pendentes", Body: fmt.Sprintf("%d atividade(s) aguardando correção.", len(pending)), CreatedAt: now, Read: false})
 	}
+	if s.reads != nil {
+		readIDs, err := s.reads.NotificationReadIDs(ctx, actor.TenantID, actor.UserID)
+		if err != nil {
+			return nil, err
+		}
+		for i := range items {
+			items[i].Read = readIDs[items[i].ID]
+		}
+	}
 	return items, nil
+}
+
+// MarkRead marca uma notificação sintetizada como lida.
+func (s *Service) MarkRead(ctx context.Context, actor lessonplan.Actor, id string) error {
+	if err := actor.Validate(); err != nil {
+		return err
+	}
+	if s.reads == nil {
+		return lessonplan.Internal("persistência de notificações indisponível", nil)
+	}
+	return s.reads.MarkNotificationRead(ctx, actor.TenantID, actor.UserID, id)
 }

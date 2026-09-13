@@ -78,7 +78,10 @@ func (p *Plan) Can(a Actor, c Capability) bool {
 	}
 
 	if IsStudent(a) {
-		return false
+		if c != CapView || p.Status != StatusPublished {
+			return false
+		}
+		return intersectsClassIDs(p.Info.ClassIDs, a.ClassIDs)
 	}
 
 	// Coordenador visualiza, aprova (publica), compartilha e exporta; não cria,
@@ -189,4 +192,20 @@ func capabilityLabel(c Capability) string {
 		return "exportar"
 	}
 	return string(c)
+}
+
+func intersectsClassIDs(planIDs, actorIDs []string) bool {
+	if len(planIDs) == 0 || len(actorIDs) == 0 {
+		return false
+	}
+	set := make(map[string]struct{}, len(actorIDs))
+	for _, id := range actorIDs {
+		set[id] = struct{}{}
+	}
+	for _, id := range planIDs {
+		if _, ok := set[id]; ok {
+			return true
+		}
+	}
+	return false
 }

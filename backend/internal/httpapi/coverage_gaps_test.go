@@ -263,6 +263,7 @@ func TestNilModuleHandlersReturn500(t *testing.T) {
 	a := newPartialAPI(t, httpapi.Deps{Plans: plansSvc})
 	for _, path := range []string{
 		"/v1/reports/summary",
+		"/v1/reports/bncc-coverage",
 		"/v1/library",
 		"/v1/ai/tip",
 		"/v1/home",

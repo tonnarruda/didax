@@ -25,6 +25,7 @@ type Service struct {
 	ids      sys.IDGen
 	trashTTL time.Duration
 	log      *slog.Logger
+	handoffs ports.HandoffRepository
 }
 
 // Options configura o serviço.
@@ -32,6 +33,7 @@ type Options struct {
 	// TrashTTL é a retenção na lixeira. Zero usa DefaultTrashTTL.
 	TrashTTL time.Duration
 	Logger   *slog.Logger
+	Handoffs ports.HandoffRepository
 }
 
 // New monta o serviço.
@@ -59,6 +61,7 @@ func New(
 		ids:      ids,
 		trashTTL: ttl,
 		log:      log,
+		handoffs: opts.Handoffs,
 	}
 }
 
@@ -272,13 +275,28 @@ func (s *Service) Publish(ctx context.Context, actor lessonplan.Actor, id string
 	return p, nil
 }
 
+// ReviewInput é o comentário e o prazo da revisão pedagógica.
+type ReviewInput struct {
+	Comment string
+	DueAt   *time.Time
+}
+
 // Approve publica o plano após revisão do coordenador (rascunho → publicado).
 func (s *Service) Approve(ctx context.Context, actor lessonplan.Actor, id string) (*lessonplan.Plan, error) {
+	return s.ApproveWithReview(ctx, actor, id, ReviewInput{})
+}
+
+// ApproveWithReview publica o plano e grava o comentário pedagógico opcional.
+func (s *Service) ApproveWithReview(ctx context.Context, actor lessonplan.Actor, id string, in ReviewInput) (*lessonplan.Plan, error) {
 	p, err := s.load(ctx, actor, id, lessonplan.CapApprove)
 	if err != nil {
 		return nil, err
 	}
-	if err := p.Publish(s.clock.Now()); err != nil {
+	now := s.clock.Now()
+	if err := p.RecordReview(in.Comment, in.DueAt, actor.UserID, now); err != nil {
+		return nil, err
+	}
+	if err := p.Publish(now); err != nil {
 		return nil, err
 	}
 	if err := s.persistChange(ctx, p, true, lessonplan.ReasonApproved, actor); err != nil {
@@ -287,6 +305,26 @@ func (s *Service) Approve(ctx context.Context, actor lessonplan.Actor, id string
 	s.track(ctx, ports.EventSaved, actor, p, map[string]any{
 		"status":  string(p.Status),
 		"action":  "approved",
+		"by_role": string(actor.Role),
+	})
+	return p, nil
+}
+
+// ReturnForRevision devolve o rascunho ao professor com comentário obrigatório.
+func (s *Service) ReturnForRevision(ctx context.Context, actor lessonplan.Actor, id string, in ReviewInput) (*lessonplan.Plan, error) {
+	p, err := s.load(ctx, actor, id, lessonplan.CapApprove)
+	if err != nil {
+		return nil, err
+	}
+	if err := p.ReturnForRevision(in.Comment, in.DueAt, actor.UserID, s.clock.Now()); err != nil {
+		return nil, err
+	}
+	if err := s.persistChange(ctx, p, false, "", actor); err != nil {
+		return nil, err
+	}
+	s.track(ctx, ports.EventSaved, actor, p, map[string]any{
+		"status":  string(p.Status),
+		"action":  "returned",
 		"by_role": string(actor.Role),
 	})
 	return p, nil

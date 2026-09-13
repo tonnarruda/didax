@@ -6,3 +6,10 @@ export function getSummary({ classId } = {}, signal) {
   const q = qs.toString()
   return request(`/reports/summary${q ? `?${q}` : ''}`, { signal })
 }
+
+export function getBNCCCoverage({ classId, year, bimester } = {}, signal) {
+  return request('/reports/bncc-coverage', {
+    signal,
+    query: { class_id: classId, year, bimester },
+  })
+}

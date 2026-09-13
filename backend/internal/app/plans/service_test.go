@@ -50,7 +50,8 @@ func newHarness(t *testing.T) *harness {
 	clock := &sys.FixedClock{T: time.Date(2026, 5, 20, 14, 0, 0, 0, time.UTC)}
 
 	svc := plans.New(repo, fake, events, clock, &sys.SeqIDGen{}, plans.Options{
-		Logger: slog.New(slog.NewTextHandler(io.Discard, nil)),
+		Logger:   slog.New(slog.NewTextHandler(io.Discard, nil)),
+		Handoffs: repo,
 	})
 
 	return &harness{

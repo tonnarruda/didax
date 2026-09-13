@@ -37,13 +37,19 @@ export default function HomeStudentPage() {
   const assessments = data.recent_assessments ?? []
   const grades = data.recent_grades ?? []
   const events = data.upcoming_events ?? []
+  const today = data.today ?? {}
+  const todayPlans = today.plans ?? []
+  const todayMaterials = today.materials ?? []
+  const todayHomework = today.homework ?? []
+  const todayAssessments = today.assessments ?? []
+  const todayEvents = today.events ?? []
 
   return (
     <div className="home home--student">
       <header className="page-head">
         <div>
           <h1 className="page-head__title">Minha área</h1>
-          <p className="page-head__subtitle">Acompanhe turmas, avaliações e suas notas.</p>
+          <p className="page-head__subtitle">O que você tem para hoje, avaliações e notas.</p>
         </div>
       </header>
 
@@ -51,6 +57,58 @@ export default function HomeStudentPage() {
         <Stat label="Turmas" value={stats.classes ?? 0} to={href('/turmas')} />
         <Stat label="Avaliações" value={stats.assessments ?? 0} to={href('/avaliacoes')} />
         <Stat label="Notas" value={stats.grades ?? 0} to={href('/correcoes')} />
+      </section>
+
+      <section className="card stu-panel">
+        <header className="panel-head">
+          <h2 className="panel-head__title">O que tenho para hoje</h2>
+        </header>
+        {todayPlans.length === 0 && todayMaterials.length === 0 && todayHomework.length === 0 && todayAssessments.length === 0 && todayEvents.length === 0 ? (
+          <p className="stu-panel__empty">Nada publicado nas suas turmas por enquanto.</p>
+        ) : (
+          <ul className="stu-list">
+            {todayPlans.map((item) => (
+              <li key={`plan-${item.id}`}>
+                <span>
+                  <strong>{item.title || 'Aula'}</strong>
+                  <span>Plano · {[item.subject, item.grade].filter(Boolean).join(' · ')}</span>
+                </span>
+              </li>
+            ))}
+            {todayHomework.map((item) => (
+              <li key={`hw-${item.plan_id}`}>
+                <span>
+                  <strong>Tarefa de casa · {item.title || 'Aula'}</strong>
+                  <span>{item.homework}</span>
+                </span>
+              </li>
+            ))}
+            {todayMaterials.map((item) => (
+              <li key={`mat-${item.id}`}>
+                <span>
+                  <strong>{item.title || 'Material'}</strong>
+                  <span>Material · {[item.subject, item.grade].filter(Boolean).join(' · ')}</span>
+                </span>
+              </li>
+            ))}
+            {todayAssessments.map((item) => (
+              <li key={`asm-${item.id}`}>
+                <Link to={href(`/avaliacoes/${item.id}`)}>
+                  <strong>{item.title || 'Avaliação'}</strong>
+                  <span>Prova · {[item.subject, item.grade].filter(Boolean).join(' · ')}</span>
+                </Link>
+              </li>
+            ))}
+            {todayEvents.map((item) => (
+              <li key={`evt-${item.id}`}>
+                <span>
+                  <strong>{item.title || 'Evento'}</strong>
+                  <span className="stu-list__meta">{item.starts_at ? shortDate(item.starts_at) : ''}</span>
+                </span>
+              </li>
+            ))}
+          </ul>
+        )}
       </section>
 
       <div className="home__row home__row--mid">

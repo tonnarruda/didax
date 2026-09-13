@@ -2,7 +2,7 @@ import { Link } from 'react-router-dom'
 import { useState } from 'react'
 
 import { listClasses } from '../api/classes.js'
-import { getSummary } from '../api/reports.js'
+import { getBNCCCoverage, getSummary } from '../api/reports.js'
 import { PanelEmpty, PanelError, PanelLoading } from '../components/PanelState.jsx'
 import Sparkline from '../components/Sparkline.jsx'
 import { useAsync } from '../hooks/useAsync.js'
@@ -13,10 +13,23 @@ import './ReportsPage.css'
 export default function ReportsPage() {
   const { href } = useRole()
   const [classId, setClassId] = useState('')
+  const [year, setYear] = useState(() => String(new Date().getFullYear()))
+  const [bimester, setBimester] = useState(() => {
+    const m = new Date().getMonth() + 1
+    if (m >= 2 && m <= 4) return '1'
+    if (m >= 5 && m <= 7) return '2'
+    if (m >= 8 && m <= 10) return '3'
+    if (m >= 11) return '4'
+    return '4'
+  })
   const classes = useAsync((signal) => listClasses(signal))
   const { data, error, loading, reload } = useAsync(
     (signal) => getSummary({ classId }, signal),
     { deps: [classId] },
+  )
+  const coverage = useAsync(
+    (signal) => getBNCCCoverage({ classId, year, bimester }, signal),
+    { deps: [classId, year, bimester] },
   )
 
   const avg = data?.avg_score ?? 0
@@ -30,7 +43,7 @@ export default function ReportsPage() {
       <header className="page-head">
         <div>
           <h1 className="page-head__title">Relatórios</h1>
-          <p className="page-head__subtitle">Desempenho, risco e evolução das turmas.</p>
+          <p className="page-head__subtitle">Desempenho, risco e cobertura BNCC das turmas.</p>
         </div>
       </header>
 
@@ -47,6 +60,22 @@ export default function ReportsPage() {
               {c.name}
             </option>
           ))}
+        </select>
+        <select className="module-select" value={year} onChange={(e) => setYear(e.target.value)}>
+          {[0, 1].map((offset) => {
+            const value = String(new Date().getFullYear() - offset)
+            return (
+              <option key={value} value={value}>
+                {value}
+              </option>
+            )
+          })}
+        </select>
+        <select className="module-select" value={bimester} onChange={(e) => setBimester(e.target.value)}>
+          <option value="1">1º bimestre</option>
+          <option value="2">2º bimestre</option>
+          <option value="3">3º bimestre</option>
+          <option value="4">4º bimestre</option>
         </select>
       </div>
 
@@ -116,6 +145,34 @@ export default function ReportsPage() {
                 Ir para Correções
               </Link>
             </p>
+          </section>
+
+          <section className="card module-card">
+            <h2 className="class-panel__title">Cobertura BNCC no bimestre</h2>
+            {coverage.loading && <PanelLoading rows={3} />}
+            {!coverage.loading && coverage.error && <PanelError error={coverage.error} onRetry={coverage.reload} />}
+            {!coverage.loading && !coverage.error && (coverage.data?.covered ?? []).length === 0 && (
+              <PanelEmpty message="Nenhuma habilidade coberta em planos publicados neste bimestre." />
+            )}
+            {!coverage.loading && !coverage.error && (coverage.data?.covered ?? []).length > 0 && (
+              <>
+                <p className="reports-stat__foot">
+                  {coverage.data.covered_count} habilidade(s) em {coverage.data.plan_count} plano(s).
+                </p>
+                <ul className="module-list">
+                  {coverage.data.covered.map((skill) => (
+                    <li key={skill.code} className="module-list__row">
+                      <span>
+                        <strong>{skill.code}</strong>
+                        <span className="module-list__meta">
+                          {skill.description || 'Habilidade'} · {skill.plan_count} plano(s)
+                        </span>
+                      </span>
+                    </li>
+                  ))}
+                </ul>
+              </>
+            )}
           </section>
         </>
       )}

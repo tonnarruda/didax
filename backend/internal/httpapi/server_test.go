@@ -64,7 +64,7 @@ func newAPIWithBNCC(t *testing.T, catalog *bncc.Catalog) *api {
 		repo, fake, analytics.NewRecorder(),
 		&sys.FixedClock{T: time.Date(2026, 5, 20, 14, 0, 0, 0, time.UTC)},
 		&sys.SeqIDGen{},
-		plans.Options{Logger: slog.New(slog.NewTextHandler(io.Discard, nil))},
+		plans.Options{Logger: slog.New(slog.NewTextHandler(io.Discard, nil)), Handoffs: repo},
 	)
 	classesSvc := classes.New(repo,
 		&sys.FixedClock{T: time.Date(2026, 5, 20, 14, 0, 0, 0, time.UTC)},
@@ -1104,6 +1104,7 @@ func TestReportsLibraryHomeNotificationsAndTipRoutes(t *testing.T) {
 	a := newAPI(t)
 	for _, path := range []string{
 		"/v1/reports/summary",
+		"/v1/reports/bncc-coverage?year=2026&bimester=2",
 		"/v1/library?limit=5",
 		"/v1/ai/tip",
 		"/v1/home",

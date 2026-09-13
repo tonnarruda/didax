@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { Link, Navigate, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 
 import * as assessments from '../api/assessments.js'
+import { getHandoff } from '../api/lessonPlans.js'
 import { listClasses } from '../api/classes.js'
 import GenerateExamForm, {
   blankGenerateForm,
@@ -50,36 +51,56 @@ export default function AssessmentEditorPage() {
   useEffect(() => {
     if (!isNew || params.get('handoff') !== '1' || readOnly) return
     const key = 'didax.assessment.handoff'
-    const raw = sessionStorage.getItem(key)
-    if (!raw) return
-    let seed
-    try {
-      seed = JSON.parse(raw)
-    } catch {
-      setFeedback({ tone: 'error', text: 'Não foi possível ler o conteúdo do plano.' })
-      return
+    let cancelled = false
+    const load = async () => {
+      let seed
+      const raw = sessionStorage.getItem(key)
+      if (raw) {
+        try {
+          seed = JSON.parse(raw)
+        } catch {
+          setFeedback({ tone: 'error', text: 'Não foi possível ler o conteúdo do plano.' })
+          return
+        }
+      } else {
+        try {
+          const handoff = await getHandoff('avaliacoes')
+          seed = { ...handoff.seed }
+        } catch {
+          return
+        }
+      }
+      if (cancelled || !seed) return
+      if (!seed.idempotency_key) seed.idempotency_key = crypto.randomUUID()
+      const claim = JSON.stringify(seed)
+      sessionStorage.removeItem(key)
+      const payload = {
+        source_plan_id: seed.source_plan_id,
+        title: seed.title,
+        subject: seed.subject,
+        grade: seed.grade,
+        objectives: seed.objectives ?? [],
+        skills: (seed.skills ?? []).map((item) => (typeof item === 'string' ? item : item.code)).filter(Boolean),
+        outline: seed.outline ?? [],
+        idempotency_key: seed.idempotency_key,
+      }
+      setBusy(true)
+      assessments.fromHandoff(payload)
+        .then((created) => {
+          if (!cancelled) navigate(href(`/avaliacoes/${created.id}`), { replace: true })
+        })
+        .catch((err) => {
+          sessionStorage.setItem(key, claim)
+          if (!cancelled) setFeedback({ tone: 'error', text: err.userMessage || err.message })
+        })
+        .finally(() => {
+          if (!cancelled) setBusy(false)
+        })
     }
-    if (!seed.idempotency_key) seed.idempotency_key = crypto.randomUUID()
-    const claim = JSON.stringify(seed)
-    sessionStorage.removeItem(key)
-    const payload = {
-      source_plan_id: seed.source_plan_id,
-      title: seed.title,
-      subject: seed.subject,
-      grade: seed.grade,
-      objectives: seed.objectives ?? [],
-      skills: (seed.skills ?? []).map((item) => (typeof item === 'string' ? item : item.code)).filter(Boolean),
-      outline: seed.outline ?? [],
-      idempotency_key: seed.idempotency_key,
+    load()
+    return () => {
+      cancelled = true
     }
-    setBusy(true)
-    assessments.fromHandoff(payload)
-      .then((created) => navigate(href(`/avaliacoes/${created.id}`), { replace: true }))
-      .catch((err) => {
-        sessionStorage.setItem(key, claim)
-        setFeedback({ tone: 'error', text: err.userMessage || err.message })
-      })
-      .finally(() => setBusy(false))
   }, [href, isNew, navigate, params, readOnly])
 
   const save = async (event) => {

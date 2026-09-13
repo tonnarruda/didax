@@ -12,6 +12,7 @@ import {
   listVersions,
   printPlanPDF,
   restoreVersion,
+  returnPlan,
   sharePlan,
   trashPlan,
   unarchivePlan,
@@ -328,6 +329,13 @@ export default function PlanEditorPage() {
           </Banner>
         )}
 
+        {loaded?.review_comment && loaded?.status === 'draft' && (
+          <Banner tone="info">
+            Devolutiva do coordenador: {loaded.review_comment}
+            {loaded.review_due_at ? ` · prazo ${new Date(loaded.review_due_at).toLocaleDateString('pt-BR')}` : ''}
+          </Banner>
+        )}
+
         {roleReadOnly && !conflict && (
           <Banner tone="info">
             {loaded.status === 'draft'
@@ -380,7 +388,7 @@ export default function PlanEditorPage() {
                   type="button"
                   className="btn btn--primary"
                   disabled={conflict || saving || lifecycleBusy}
-                  onClick={() => runLifecycle('Plano aprovado e publicado.', () => approvePlan(id))}
+                  onClick={() => setDialog({ type: 'review' })}
                 >
                   {lifecycleBusy ? <Spinner /> : null}
                   Aprovar
@@ -460,7 +468,7 @@ export default function PlanEditorPage() {
                     label: 'Aprovar',
                     hidden: !showApproveAction(isCoordinator, loaded.status),
                     disabled: lifecycleBusy,
-                    onSelect: () => runLifecycle('Plano aprovado e publicado.', () => approvePlan(id)),
+                    onSelect: () => setDialog({ type: 'review' }),
                   },
                   {
                     label: 'Duplicar',
@@ -737,6 +745,21 @@ export default function PlanEditorPage() {
           onChanged={async (text) => {
             await reload()
             setFeedback({ tone: 'success', text })
+          }}
+        />
+      )}
+
+      {dialog?.type === 'review' && (
+        <ReviewDialog
+          busy={lifecycleBusy}
+          onClose={() => setDialog(null)}
+          onApprove={(review) => {
+            setDialog(null)
+            return runLifecycle('Plano aprovado e publicado.', () => approvePlan(id, review))
+          }}
+          onReturn={(review) => {
+            setDialog(null)
+            return runLifecycle('Plano devolvido para revisão.', () => returnPlan(id, review))
           }}
         />
       )}
@@ -1183,6 +1206,54 @@ function ShareDialog({ planId, shares, onClose, onChanged }) {
           </ul>
         </>
       )}
+    </Modal>
+  )
+}
+
+}
+
+function ReviewDialog({ busy, onClose, onApprove, onReturn }) {
+  const [comment, setComment] = useState('')
+  const [dueAt, setDueAt] = useState('')
+  const review = () => ({
+    comment: comment.trim(),
+    dueAt: dueAt ? new Date(dueAt).toISOString() : undefined,
+  })
+  return (
+    <Modal
+      title="Revisão pedagógica"
+      onClose={onClose}
+      footer={
+        <>
+          <button type="button" className="btn btn--ghost" onClick={onClose} disabled={busy}>
+            Cancelar
+          </button>
+          <button
+            type="button"
+            className="btn btn--ghost"
+            disabled={busy || !comment.trim()}
+            onClick={() => onReturn(review())}
+          >
+            Devolver
+          </button>
+          <button type="button" className="btn btn--primary" disabled={busy} onClick={() => onApprove(review())}>
+            Aprovar
+          </button>
+        </>
+      }
+    >
+      <Field label="Comentário pedagógico">
+        <textarea
+          className="input"
+          rows={4}
+          value={comment}
+          onChange={(e) => setComment(e.target.value)}
+          placeholder="Obrigatório na devolutiva; opcional na aprovação."
+        />
+      </Field>
+      <Field label="Prazo">
+        <input className="input" type="datetime-local" value={dueAt} onChange={(e) => setDueAt(e.target.value)} />
+      </Field>
     </Modal>
   )
 }

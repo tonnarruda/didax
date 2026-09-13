@@ -24,43 +24,47 @@ const (
 
 // Repo é o repositório MongoDB.
 type Repo struct {
-	plans           *mongo.Collection
-	versions        *mongo.Collection
-	classes         *mongo.Collection
-	settings        *mongo.Collection
-	events          *mongo.Collection
-	attendance      *mongo.Collection
-	questions       *mongo.Collection
-	assessments     *mongo.Collection
-	materials       *mongo.Collection
-	submissions     *mongo.Collection
-	fluencyTasks    *mongo.Collection
-	fluencyAttempts *mongo.Collection
-	users           *mongo.Collection
-	refresh         *mongo.Collection
-	accessDeny      *mongo.Collection
-	aiThreads       *mongo.Collection
+	plans             *mongo.Collection
+	versions          *mongo.Collection
+	classes           *mongo.Collection
+	settings          *mongo.Collection
+	events            *mongo.Collection
+	attendance        *mongo.Collection
+	questions         *mongo.Collection
+	assessments       *mongo.Collection
+	materials         *mongo.Collection
+	submissions       *mongo.Collection
+	fluencyTasks      *mongo.Collection
+	fluencyAttempts   *mongo.Collection
+	users             *mongo.Collection
+	refresh           *mongo.Collection
+	accessDeny        *mongo.Collection
+	aiThreads         *mongo.Collection
+	handoffs          *mongo.Collection
+	notificationReads *mongo.Collection
 }
 
 // NewRepo monta o repositório a partir de um banco já conectado.
 func NewRepo(db *mongo.Database) *Repo {
 	return &Repo{
-		plans:           db.Collection(CollPlans),
-		versions:        db.Collection(CollVersions),
-		classes:         db.Collection(CollClasses),
-		settings:        db.Collection(CollSettings),
-		events:          db.Collection(CollCalendarEvents),
-		attendance:      db.Collection(CollAttendanceSessions),
-		questions:       db.Collection(CollQuestions),
-		assessments:     db.Collection(CollAssessments),
-		materials:       db.Collection(CollMaterials),
-		submissions:     db.Collection(CollSubmissions),
-		fluencyTasks:    db.Collection(CollFluencyTasks),
-		fluencyAttempts: db.Collection(CollFluencyAttempts),
-		users:           db.Collection(CollUsers),
-		refresh:         db.Collection(CollRefreshSessions),
-		accessDeny:      db.Collection(CollAccessDenylist),
-		aiThreads:       db.Collection(CollAIChatThreads),
+		plans:             db.Collection(CollPlans),
+		versions:          db.Collection(CollVersions),
+		classes:           db.Collection(CollClasses),
+		settings:          db.Collection(CollSettings),
+		events:            db.Collection(CollCalendarEvents),
+		attendance:        db.Collection(CollAttendanceSessions),
+		questions:         db.Collection(CollQuestions),
+		assessments:       db.Collection(CollAssessments),
+		materials:         db.Collection(CollMaterials),
+		submissions:       db.Collection(CollSubmissions),
+		fluencyTasks:      db.Collection(CollFluencyTasks),
+		fluencyAttempts:   db.Collection(CollFluencyAttempts),
+		users:             db.Collection(CollUsers),
+		refresh:           db.Collection(CollRefreshSessions),
+		accessDeny:        db.Collection(CollAccessDenylist),
+		aiThreads:         db.Collection(CollAIChatThreads),
+		handoffs:          db.Collection(CollHandoffs),
+		notificationReads: db.Collection(CollNotificationReads),
 	}
 }
 
@@ -228,6 +232,17 @@ func (r *Repo) EnsureIndexes(ctx context.Context) error {
 		Options: options.Index().SetUnique(true),
 	}); err != nil {
 		return fmt.Errorf("mongo: índices de %s: %w", CollAIChatThreads, err)
+	}
+	if _, err := r.handoffs.Indexes().CreateOne(ctx, mongo.IndexModel{
+		Keys:    bson.D{{Key: "tenant_id", Value: 1}, {Key: "owner_id", Value: 1}, {Key: "module", Value: 1}},
+		Options: options.Index().SetUnique(true),
+	}); err != nil {
+		return fmt.Errorf("mongo: índices de %s: %w", CollHandoffs, err)
+	}
+	if _, err := r.notificationReads.Indexes().CreateOne(ctx, mongo.IndexModel{
+		Keys: bson.D{{Key: "tenant_id", Value: 1}, {Key: "owner_id", Value: 1}},
+	}); err != nil {
+		return fmt.Errorf("mongo: índices de %s: %w", CollNotificationReads, err)
 	}
 	return nil
 }

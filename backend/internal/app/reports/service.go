@@ -32,16 +32,21 @@ type SummaryResult struct {
 	ClassEvolution []EvolutionPoint `json:"class_evolution"`
 }
 
-// Service agrega dados de correções, avaliações e turmas.
+// Service agrega dados de correções, avaliações, turmas e planos.
 type Service struct {
 	corrections ports.CorrectionRepository
 	assessments ports.AssessmentRepository
 	classes     ports.ClassRepository
+	plans       ports.Repository
 }
 
 // New monta o serviço de relatórios.
 func New(corrections ports.CorrectionRepository, assessments ports.AssessmentRepository, classes ports.ClassRepository) *Service {
-	return &Service{corrections: corrections, assessments: assessments, classes: classes}
+	s := &Service{corrections: corrections, assessments: assessments, classes: classes}
+	if p, ok := corrections.(ports.Repository); ok {
+		s.plans = p
+	}
+	return s
 }
 
 // Summary consolida as correções avaliadas, opcionalmente por turma.

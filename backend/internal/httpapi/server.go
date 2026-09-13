@@ -160,6 +160,7 @@ func (s *Server) Handler() http.Handler {
 
 	authed.HandleFunc("POST /v1/lesson-plans/{id}/publish", s.publish)
 	authed.HandleFunc("POST /v1/lesson-plans/{id}/approve", s.approve)
+	authed.HandleFunc("POST /v1/lesson-plans/{id}/return", s.returnPlan)
 	authed.HandleFunc("POST /v1/lesson-plans/{id}/duplicate", s.duplicate)
 	authed.HandleFunc("POST /v1/lesson-plans/{id}/archive", s.archive)
 	authed.HandleFunc("POST /v1/lesson-plans/{id}/unarchive", s.unarchive)
@@ -248,14 +249,17 @@ func (s *Server) Handler() http.Handler {
 	authed.HandleFunc("GET /v1/fluency-attempts/{id}/audio", s.getFluencyAttemptAudio)
 
 	authed.HandleFunc("GET /v1/reports/summary", s.reportSummary)
+	authed.HandleFunc("GET /v1/reports/bncc-coverage", s.reportBNCCCoverage)
 	authed.HandleFunc("GET /v1/library", s.searchLibrary)
 	authed.HandleFunc("GET /v1/ai/threads/current/messages", s.listAIChatMessages)
 	authed.HandleFunc("POST /v1/ai/threads/current/messages", s.limitAI(s.postAIChatMessage))
 	authed.HandleFunc("GET /v1/ai/tip", s.aiDailyTip)
 	authed.HandleFunc("GET /v1/home", s.getHome)
+	authed.HandleFunc("GET /v1/handoffs/{module}", s.getHandoff)
 	authed.HandleFunc("GET /v1/coordenador/home", s.getCoordinatorHome)
 	authed.HandleFunc("GET /v1/aluno/home", s.getStudentHome)
 	authed.HandleFunc("GET /v1/notifications", s.listNotifications)
+	authed.HandleFunc("PATCH /v1/notifications/{id}/read", s.markNotificationRead)
 	authed.HandleFunc("GET /v1/auth/me", s.me)
 
 	mux.Handle("/", s.authenticate(authed))
@@ -520,7 +524,52 @@ func (s *Server) publish(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) approve(w http.ResponseWriter, r *http.Request) {
-	s.lifecycle(w, r, s.svc.Approve)
+	s.reviewPlan(w, r, s.svc.ApproveWithReview)
+}
+
+func (s *Server) returnPlan(w http.ResponseWriter, r *http.Request) {
+	s.reviewPlan(w, r, s.svc.ReturnForRevision)
+}
+
+type reviewBody struct {
+	Comment string `json:"comment"`
+	DueAt   string `json:"due_at"`
+}
+
+func (s *Server) reviewPlan(w http.ResponseWriter, r *http.Request, fn func(context.Context, lessonplan.Actor, string, plans.ReviewInput) (*lessonplan.Plan, error)) {
+	id, err := planID(r)
+	if err != nil {
+		s.writeError(w, r, err)
+		return
+	}
+	var body reviewBody
+	if err := decodeJSONIfPresent(r, &body); err != nil {
+		s.writeError(w, r, err)
+		return
+	}
+	due, err := parseDueAt(body.DueAt)
+	if err != nil {
+		s.writeError(w, r, err)
+		return
+	}
+	p, err := fn(r.Context(), actorFrom(r.Context()), id, plans.ReviewInput{Comment: body.Comment, DueAt: due})
+	if err != nil {
+		s.writeError(w, r, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, newPlanResponse(p))
+}
+
+func parseDueAt(raw string) (*time.Time, error) {
+	raw = strings.TrimSpace(raw)
+	if raw == "" {
+		return nil, nil
+	}
+	t, err := time.Parse(time.RFC3339, raw)
+	if err != nil {
+		return nil, lessonplan.Invalid("prazo inválido", lessonplan.FieldError{Field: "due_at", Reason: "invalid"})
+	}
+	return &t, nil
 }
 
 func (s *Server) archive(w http.ResponseWriter, r *http.Request) {
@@ -753,6 +802,53 @@ func (s *Server) reportSummary(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, result)
 }
 
+func (s *Server) reportBNCCCoverage(w http.ResponseWriter, r *http.Request) {
+	if s.reports == nil {
+		s.writeError(w, r, lessonplan.Internal("módulo de relatórios indisponível", nil))
+		return
+	}
+	now := time.Now().UTC()
+	year, bimester := currentBimester(now)
+	if raw := strings.TrimSpace(r.URL.Query().Get("year")); raw != "" {
+		n, err := strconv.Atoi(raw)
+		if err != nil {
+			s.writeError(w, r, lessonplan.Invalid("ano inválido", lessonplan.FieldError{Field: "year", Reason: "not_a_number"}))
+			return
+		}
+		year = n
+	}
+	if raw := strings.TrimSpace(r.URL.Query().Get("bimester")); raw != "" {
+		n, err := strconv.Atoi(raw)
+		if err != nil {
+			s.writeError(w, r, lessonplan.Invalid("bimestre inválido", lessonplan.FieldError{Field: "bimester", Reason: "not_a_number"}))
+			return
+		}
+		bimester = n
+	}
+	result, err := s.reports.Coverage(r.Context(), actorFrom(r.Context()), strings.TrimSpace(r.URL.Query().Get("class_id")), year, bimester)
+	if err != nil {
+		s.writeError(w, r, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, result)
+}
+
+func currentBimester(now time.Time) (year, bimester int) {
+	year = now.Year()
+	switch now.Month() {
+	case time.February, time.March, time.April:
+		return year, 1
+	case time.May, time.June, time.July:
+		return year, 2
+	case time.August, time.September, time.October:
+		return year, 3
+	case time.November, time.December:
+		return year, 4
+	default:
+		return year - 1, 4
+	}
+}
+
 func (s *Server) searchLibrary(w http.ResponseWriter, r *http.Request) {
 	if s.library == nil {
 		s.writeError(w, r, lessonplan.Internal("módulo de biblioteca indisponível", nil))
@@ -874,6 +970,32 @@ func (s *Server) listNotifications(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"items": items})
+}
+
+func (s *Server) markNotificationRead(w http.ResponseWriter, r *http.Request) {
+	if s.notifications == nil {
+		s.writeError(w, r, lessonplan.Internal("módulo de notificações indisponível", nil))
+		return
+	}
+	id := strings.TrimSpace(r.PathValue("id"))
+	if err := s.notifications.MarkRead(r.Context(), actorFrom(r.Context()), id); err != nil {
+		s.writeError(w, r, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"ok": true})
+}
+
+func (s *Server) getHandoff(w http.ResponseWriter, r *http.Request) {
+	if s.svc == nil {
+		s.writeError(w, r, lessonplan.Internal("módulo de planos indisponível", nil))
+		return
+	}
+	h, err := s.svc.GetHandoff(r.Context(), actorFrom(r.Context()), strings.TrimSpace(r.PathValue("module")))
+	if err != nil {
+		s.writeError(w, r, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, newHandoffResponse(h))
 }
 
 // ---------------------------------------------------------------- auxiliares --

@@ -10,11 +10,11 @@ import (
 
 // CoordinatorStats contém contagens da escola.
 type CoordinatorStats struct {
-	Plans        int `json:"plans"`
-	Assessments  int `json:"assessments"`
-	Classes      int `json:"classes"`
-	Materials    int `json:"materials"`
-	Professors   int `json:"professors_active"`
+	Plans       int `json:"plans"`
+	Assessments int `json:"assessments"`
+	Classes     int `json:"classes"`
+	Materials   int `json:"materials"`
+	Professors  int `json:"professors_active"`
 }
 
 // CoordinatorPlanCard resume um plano recente da escola.
@@ -37,12 +37,25 @@ type CoordinatorAssessmentCard struct {
 	UpdatedAt string `json:"updated_at"`
 }
 
+// CoordinatorPendingPlan resume um rascunho na fila de aprovação.
+type CoordinatorPendingPlan struct {
+	ID            string `json:"id"`
+	Title         string `json:"title"`
+	Subject       string `json:"subject"`
+	Grade         string `json:"grade"`
+	OwnerID       string `json:"owner_id"`
+	UpdatedAt     string `json:"updated_at"`
+	ReviewComment string `json:"review_comment,omitempty"`
+	ReviewDueAt   string `json:"review_due_at,omitempty"`
+}
+
 // CoordinatorResult é o payload de GET /v1/coordenador/home.
 type CoordinatorResult struct {
-	Stats              CoordinatorStats             `json:"stats"`
-	RecentPlans        []CoordinatorPlanCard        `json:"recent_plans"`
-	RecentAssessments  []CoordinatorAssessmentCard  `json:"recent_assessments"`
-	Analytics          *reports.SummaryResult       `json:"analytics"`
+	Stats             CoordinatorStats            `json:"stats"`
+	RecentPlans       []CoordinatorPlanCard       `json:"recent_plans"`
+	RecentAssessments []CoordinatorAssessmentCard `json:"recent_assessments"`
+	PendingApprovals  []CoordinatorPendingPlan    `json:"pending_approvals"`
+	Analytics         *reports.SummaryResult      `json:"analytics"`
 }
 
 // GetCoordinatorHome agrega indicadores e recentes da escola.
@@ -82,6 +95,7 @@ func (s *Service) GetCoordinatorHome(ctx context.Context, actor lessonplan.Actor
 
 	owners := map[string]struct{}{}
 	recentPlans := make([]CoordinatorPlanCard, 0, 5)
+	pending := make([]CoordinatorPendingPlan, 0)
 	for i, p := range page.Items {
 		owners[p.OwnerID] = struct{}{}
 		if i < 5 {
@@ -89,6 +103,17 @@ func (s *Service) GetCoordinatorHome(ctx context.Context, actor lessonplan.Actor
 				ID: p.ID, Title: p.Info.Title, Subject: p.Info.Subject, Grade: p.Info.Grade,
 				OwnerID: p.OwnerID, UpdatedAt: p.UpdatedAt.UTC().Format("2006-01-02T15:04:05Z"),
 			})
+		}
+		if p.Status == lessonplan.StatusDraft {
+			item := CoordinatorPendingPlan{
+				ID: p.ID, Title: p.Info.Title, Subject: p.Info.Subject, Grade: p.Info.Grade,
+				OwnerID: p.OwnerID, UpdatedAt: p.UpdatedAt.UTC().Format("2006-01-02T15:04:05Z"),
+				ReviewComment: p.ReviewComment,
+			}
+			if p.ReviewDueAt != nil {
+				item.ReviewDueAt = p.ReviewDueAt.UTC().Format("2006-01-02T15:04:05Z")
+			}
+			pending = append(pending, item)
 		}
 	}
 	recentAssessments := make([]CoordinatorAssessmentCard, 0, 5)
@@ -107,6 +132,7 @@ func (s *Service) GetCoordinatorHome(ctx context.Context, actor lessonplan.Actor
 			Plans: int(page.Total), Assessments: len(assessments), Classes: classesCount,
 			Materials: len(materials), Professors: len(owners),
 		},
-		RecentPlans: recentPlans, RecentAssessments: recentAssessments, Analytics: analytics,
+		RecentPlans: recentPlans, RecentAssessments: recentAssessments,
+		PendingApprovals: pending, Analytics: analytics,
 	}, nil
 }

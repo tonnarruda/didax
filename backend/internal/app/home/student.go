@@ -3,12 +3,15 @@ package home
 import (
 	"context"
 	"sort"
+	"strings"
+	"time"
 
 	"github.com/tonnarruda/didax/backend/internal/domain/assessment"
 	"github.com/tonnarruda/didax/backend/internal/domain/calevent"
 	"github.com/tonnarruda/didax/backend/internal/domain/classroom"
 	"github.com/tonnarruda/didax/backend/internal/domain/correction"
 	"github.com/tonnarruda/didax/backend/internal/domain/lessonplan"
+	"github.com/tonnarruda/didax/backend/internal/domain/material"
 	"github.com/tonnarruda/didax/backend/internal/ports"
 )
 
@@ -37,12 +40,49 @@ type StudentGradeCard struct {
 	UpdatedAt       string  `json:"updated_at"`
 }
 
+// StudentMaterialCard resume um material publicado para o aluno.
+type StudentMaterialCard struct {
+	ID        string `json:"id"`
+	Title     string `json:"title"`
+	Subject   string `json:"subject"`
+	Grade     string `json:"grade"`
+	UpdatedAt string `json:"updated_at"`
+}
+
+// StudentHomeworkCard resume a tarefa de casa de um plano publicado.
+type StudentHomeworkCard struct {
+	PlanID    string `json:"plan_id"`
+	Title     string `json:"title"`
+	Subject   string `json:"subject"`
+	Homework  string `json:"homework"`
+	UpdatedAt string `json:"updated_at"`
+}
+
+// StudentPlanCard resume um plano publicado visível ao aluno.
+type StudentPlanCard struct {
+	ID        string `json:"id"`
+	Title     string `json:"title"`
+	Subject   string `json:"subject"`
+	Grade     string `json:"grade"`
+	UpdatedAt string `json:"updated_at"`
+}
+
+// StudentToday é o recorte “o que tenho para hoje”.
+type StudentToday struct {
+	Plans       []StudentPlanCard       `json:"plans"`
+	Materials   []StudentMaterialCard   `json:"materials"`
+	Homework    []StudentHomeworkCard   `json:"homework"`
+	Assessments []StudentAssessmentCard `json:"assessments"`
+	Events      []*calevent.Event       `json:"events"`
+}
+
 // StudentResult é o payload de GET /v1/aluno/home.
 type StudentResult struct {
 	Stats             StudentStats            `json:"stats"`
 	RecentAssessments []StudentAssessmentCard `json:"recent_assessments"`
 	RecentGrades      []StudentGradeCard      `json:"recent_grades"`
 	UpcomingEvents    []*calevent.Event       `json:"upcoming_events"`
+	Today             StudentToday            `json:"today"`
 }
 
 // GetStudentHome agrega indicadores e recentes do aluno matriculado.
@@ -80,6 +120,20 @@ func (s *Service) GetStudentHome(ctx context.Context, actor lessonplan.Actor) (*
 	if err != nil {
 		return nil, err
 	}
+
+	listActor := actor
+	listActor.ClassIDs = append([]string(nil), classIDs...)
+	page, err := s.plans.List(ctx, listActor, lessonplan.Query{Statuses: []lessonplan.Status{lessonplan.StatusPublished}, Limit: lessonplan.MaxLimit}.Normalize())
+	if err != nil {
+		return nil, err
+	}
+	todayPlans, homework := studentPlansAndHomework(page.Items, classIDs)
+
+	allMaterials, err := s.materials.ListMaterials(ctx, actor.TenantID, "", ports.MaterialFilter{})
+	if err != nil {
+		return nil, err
+	}
+	todayMaterials := filterPublishedMaterialsForClasses(allMaterials, classIDs)
 
 	sort.Slice(published, func(i, j int) bool { return published[i].UpdatedAt.After(published[j].UpdatedAt) })
 	sort.Slice(graded, func(i, j int) bool { return graded[i].UpdatedAt.After(graded[j].UpdatedAt) })
@@ -124,6 +178,13 @@ func (s *Service) GetStudentHome(ctx context.Context, actor lessonplan.Actor) (*
 		RecentAssessments: recentAssessments,
 		RecentGrades:      recentGrades,
 		UpcomingEvents:    events,
+		Today: StudentToday{
+			Plans:       todayPlans,
+			Materials:   todayMaterials,
+			Homework:    homework,
+			Assessments: recentAssessments,
+			Events:      eventsToday(events, now),
+		},
 	}, nil
 }
 
@@ -175,4 +236,73 @@ func filterGradedSubmissions(all []*correction.Submission) []*correction.Submiss
 		}
 	}
 	return out
+}
+
+func studentPlansAndHomework(plans []*lessonplan.Plan, classIDs []string) ([]StudentPlanCard, []StudentHomeworkCard) {
+	plansOut := make([]StudentPlanCard, 0)
+	homework := make([]StudentHomeworkCard, 0)
+	for _, p := range plans {
+		if !intersectsIDs(p.Info.ClassIDs, classIDs) {
+			continue
+		}
+		updated := p.UpdatedAt.UTC().Format("2006-01-02T15:04:05Z")
+		plansOut = append(plansOut, StudentPlanCard{
+			ID: p.ID, Title: p.Info.Title, Subject: p.Info.Subject, Grade: p.Info.Grade, UpdatedAt: updated,
+		})
+		if hw := strings.TrimSpace(p.Content.Homework); hw != "" {
+			homework = append(homework, StudentHomeworkCard{
+				PlanID: p.ID, Title: p.Info.Title, Subject: p.Info.Subject, Homework: hw, UpdatedAt: updated,
+			})
+		}
+	}
+	return plansOut, homework
+}
+
+func filterPublishedMaterialsForClasses(all []*material.Material, classIDs []string) []StudentMaterialCard {
+	out := make([]StudentMaterialCard, 0)
+	for _, item := range all {
+		if item.Status != material.StatusPublished {
+			continue
+		}
+		if !intersectsIDs(item.ClassIDs, classIDs) {
+			continue
+		}
+		out = append(out, StudentMaterialCard{
+			ID: item.ID, Title: item.Title, Subject: item.Subject, Grade: item.Grade,
+			UpdatedAt: item.UpdatedAt.UTC().Format("2006-01-02T15:04:05Z"),
+		})
+	}
+	return out
+}
+
+func eventsToday(events []*calevent.Event, now time.Time) []*calevent.Event {
+	out := make([]*calevent.Event, 0)
+	for _, event := range events {
+		if event != nil && sameUTCDay(event.StartsAt, now) {
+			out = append(out, event)
+		}
+	}
+	return out
+}
+
+func sameUTCDay(a, b time.Time) bool {
+	ay, am, ad := a.UTC().Date()
+	by, bm, bd := b.UTC().Date()
+	return ay == by && am == bm && ad == bd
+}
+
+func intersectsIDs(left, right []string) bool {
+	if len(left) == 0 || len(right) == 0 {
+		return false
+	}
+	set := make(map[string]struct{}, len(right))
+	for _, id := range right {
+		set[id] = struct{}{}
+	}
+	for _, id := range left {
+		if _, ok := set[id]; ok {
+			return true
+		}
+	}
+	return false
 }

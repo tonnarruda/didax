@@ -355,6 +355,11 @@ type planResponse struct {
 	ArchivedAt  *time.Time `json:"archived_at,omitempty"`
 	TrashedAt   *time.Time `json:"trashed_at,omitempty"`
 	PurgeAfter  *time.Time `json:"purge_after,omitempty"`
+
+	ReviewComment string     `json:"review_comment,omitempty"`
+	ReviewDueAt   *time.Time `json:"review_due_at,omitempty"`
+	ReviewedBy    string     `json:"reviewed_by,omitempty"`
+	ReviewedAt    *time.Time `json:"reviewed_at,omitempty"`
 }
 
 func newPlanResponse(p *lessonplan.Plan) planResponse {
@@ -374,14 +379,21 @@ func newPlanResponse(p *lessonplan.Plan) planResponse {
 			ClassIDs:        nonNil(p.Info.ClassIDs),
 			DurationMinutes: p.Info.DurationMinutes,
 		},
-		Content:     newContentResponse(p.Content),
-		Shares:      newShareResponses(p.Shares),
-		CreatedAt:   p.CreatedAt,
-		UpdatedAt:   p.UpdatedAt,
-		PublishedAt: p.PublishedAt,
-		ArchivedAt:  p.ArchivedAt,
-		TrashedAt:   p.TrashedAt,
-		PurgeAfter:  p.PurgeAfter,
+		Content:       newContentResponse(p.Content),
+		Shares:        newShareResponses(p.Shares),
+		CreatedAt:     p.CreatedAt,
+		UpdatedAt:     p.UpdatedAt,
+		PublishedAt:   p.PublishedAt,
+		ArchivedAt:    p.ArchivedAt,
+		TrashedAt:     p.TrashedAt,
+		PurgeAfter:    p.PurgeAfter,
+		ReviewComment: p.ReviewComment,
+		ReviewDueAt:   p.ReviewDueAt,
+		ReviewedBy:    p.ReviewedBy,
+	}
+	if !p.ReviewedAt.IsZero() {
+		t := p.ReviewedAt
+		out.ReviewedAt = &t
 	}
 	if w := p.WizardInput; w != nil {
 		skills := make([]refResponse, 0, len(w.Skills))

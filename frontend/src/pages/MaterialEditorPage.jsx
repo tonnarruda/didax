@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { Link, Navigate, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 
 import * as materials from '../api/materials.js'
+import { getHandoff } from '../api/lessonPlans.js'
 import { listClasses } from '../api/classes.js'
 import { IconChevronLeft, IconDownload, IconSparkles } from '../components/icons/Icons.jsx'
 import { PanelError, PanelLoading } from '../components/PanelState.jsx'
@@ -34,37 +35,57 @@ export default function MaterialEditorPage() {
   useEffect(() => {
     if (!isNew || params.get('handoff') !== '1' || readOnly) return
     const key = 'didax.material.handoff'
-    const raw = sessionStorage.getItem(key)
-    if (!raw) return
-    let seed
-    try {
-      seed = JSON.parse(raw)
-    } catch {
-      setFeedback({ tone: 'error', text: 'Não foi possível ler o conteúdo do plano.' })
-      return
+    let cancelled = false
+    const load = async () => {
+      let seed
+      const raw = sessionStorage.getItem(key)
+      if (raw) {
+        try {
+          seed = JSON.parse(raw)
+        } catch {
+          setFeedback({ tone: 'error', text: 'Não foi possível ler o conteúdo do plano.' })
+          return
+        }
+      } else {
+        try {
+          const handoff = await getHandoff('slides')
+          seed = { ...handoff.seed, type: 'slides' }
+        } catch {
+          return
+        }
+      }
+      if (cancelled || !seed) return
+      if (!seed.idempotency_key) seed.idempotency_key = crypto.randomUUID()
+      const claim = JSON.stringify(seed)
+      sessionStorage.removeItem(key)
+      const payload = {
+        source_plan_id: seed.source_plan_id,
+        title: seed.title,
+        type: seed.type || 'slides',
+        subject: seed.subject,
+        grade: seed.grade,
+        class_ids: seed.class_ids ?? [],
+        outline: seed.outline ?? [],
+        body: seed.body || seed.syllabus || '',
+        idempotency_key: seed.idempotency_key,
+      }
+      setBusy(true)
+      materials.fromHandoff(payload)
+        .then((created) => {
+          if (!cancelled) navigate(href(`/materiais/${created.id}`), { replace: true })
+        })
+        .catch((err) => {
+          sessionStorage.setItem(key, claim)
+          if (!cancelled) setFeedback({ tone: 'error', text: err.userMessage || err.message })
+        })
+        .finally(() => {
+          if (!cancelled) setBusy(false)
+        })
     }
-    if (!seed.idempotency_key) seed.idempotency_key = crypto.randomUUID()
-    const claim = JSON.stringify(seed)
-    sessionStorage.removeItem(key)
-    const payload = {
-      source_plan_id: seed.source_plan_id,
-      title: seed.title,
-      type: seed.type || 'slides',
-      subject: seed.subject,
-      grade: seed.grade,
-      class_ids: seed.class_ids ?? [],
-      outline: seed.outline ?? [],
-      body: seed.body || seed.syllabus || '',
-      idempotency_key: seed.idempotency_key,
+    load()
+    return () => {
+      cancelled = true
     }
-    setBusy(true)
-    materials.fromHandoff(payload)
-      .then((created) => navigate(href(`/materiais/${created.id}`), { replace: true }))
-      .catch((err) => {
-        sessionStorage.setItem(key, claim)
-        setFeedback({ tone: 'error', text: err.userMessage || err.message })
-      })
-      .finally(() => setBusy(false))
   }, [href, isNew, navigate, params, readOnly])
 
   const payload = () => ({

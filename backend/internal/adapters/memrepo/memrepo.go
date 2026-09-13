@@ -29,48 +29,52 @@ import (
 
 // Repo é o repositório em memória. Seguro para uso concorrente.
 type Repo struct {
-	mu              sync.RWMutex
-	plans           map[string]*lessonplan.Plan    // chave: tenantID + "/" + planID
-	versions        map[string]*lessonplan.Version // chave: planID + ":" + número
-	classes         map[string]*classroom.Class    // chave: tenantID + "/" + classID
-	settings        map[string]*domainsettings.Settings
-	events          map[string]*calevent.Event
-	attendance      map[string]*attendance.AttendanceSession
-	questions       map[string]*question.Question
-	assessments     map[string]*assessment.Assessment
-	materials       map[string]*material.Material
-	submissions     map[string]*correction.Submission
-	fluencyTasks    map[string]*fluency.Task
-	fluencyAttempts map[string]*fluency.Attempt
-	users           map[string]*identity.User
-	usersByID       map[string]*identity.User
-	refresh         map[string]ports.RefreshSession
-	refreshFamily   map[string][]string
-	accessDeny      map[string]time.Time
-	aiThreads       map[string]*aichat.Thread
+	mu                sync.RWMutex
+	plans             map[string]*lessonplan.Plan    // chave: tenantID + "/" + planID
+	versions          map[string]*lessonplan.Version // chave: planID + ":" + número
+	classes           map[string]*classroom.Class    // chave: tenantID + "/" + classID
+	settings          map[string]*domainsettings.Settings
+	events            map[string]*calevent.Event
+	attendance        map[string]*attendance.AttendanceSession
+	questions         map[string]*question.Question
+	assessments       map[string]*assessment.Assessment
+	materials         map[string]*material.Material
+	submissions       map[string]*correction.Submission
+	fluencyTasks      map[string]*fluency.Task
+	fluencyAttempts   map[string]*fluency.Attempt
+	users             map[string]*identity.User
+	usersByID         map[string]*identity.User
+	refresh           map[string]ports.RefreshSession
+	refreshFamily     map[string][]string
+	accessDeny        map[string]time.Time
+	aiThreads         map[string]*aichat.Thread
+	handoffs          map[string]*lessonplan.Handoff
+	notificationReads map[string]bool
 }
 
 // New cria um repositório vazio.
 func New() *Repo {
 	return &Repo{
-		plans:           map[string]*lessonplan.Plan{},
-		versions:        map[string]*lessonplan.Version{},
-		classes:         map[string]*classroom.Class{},
-		settings:        map[string]*domainsettings.Settings{},
-		events:          map[string]*calevent.Event{},
-		attendance:      map[string]*attendance.AttendanceSession{},
-		questions:       map[string]*question.Question{},
-		assessments:     map[string]*assessment.Assessment{},
-		materials:       map[string]*material.Material{},
-		submissions:     map[string]*correction.Submission{},
-		fluencyTasks:    map[string]*fluency.Task{},
-		fluencyAttempts: map[string]*fluency.Attempt{},
-		users:           map[string]*identity.User{},
-		usersByID:       map[string]*identity.User{},
-		refresh:         map[string]ports.RefreshSession{},
-		refreshFamily:   map[string][]string{},
-		accessDeny:      map[string]time.Time{},
-		aiThreads:       map[string]*aichat.Thread{},
+		plans:             map[string]*lessonplan.Plan{},
+		versions:          map[string]*lessonplan.Version{},
+		classes:           map[string]*classroom.Class{},
+		settings:          map[string]*domainsettings.Settings{},
+		events:            map[string]*calevent.Event{},
+		attendance:        map[string]*attendance.AttendanceSession{},
+		questions:         map[string]*question.Question{},
+		assessments:       map[string]*assessment.Assessment{},
+		materials:         map[string]*material.Material{},
+		submissions:       map[string]*correction.Submission{},
+		fluencyTasks:      map[string]*fluency.Task{},
+		fluencyAttempts:   map[string]*fluency.Attempt{},
+		users:             map[string]*identity.User{},
+		usersByID:         map[string]*identity.User{},
+		refresh:           map[string]ports.RefreshSession{},
+		refreshFamily:     map[string][]string{},
+		accessDeny:        map[string]time.Time{},
+		aiThreads:         map[string]*aichat.Thread{},
+		handoffs:          map[string]*lessonplan.Handoff{},
+		notificationReads: map[string]bool{},
 	}
 }
 
@@ -330,6 +334,7 @@ func clonePlan(p *lessonplan.Plan) *lessonplan.Plan {
 	out.ArchivedAt = copyTime(p.ArchivedAt)
 	out.TrashedAt = copyTime(p.TrashedAt)
 	out.PurgeAfter = copyTime(p.PurgeAfter)
+	out.ReviewDueAt = copyTime(p.ReviewDueAt)
 	return &out
 }
 

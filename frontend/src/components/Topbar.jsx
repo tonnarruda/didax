@@ -5,7 +5,7 @@ import {
   IconPlus,
   IconSearch,
 } from './icons/Icons.jsx'
-import { listNotifications } from '../api/notifications.js'
+import { listNotifications, markNotificationRead } from '../api/notifications.js'
 import { useAsync } from '../hooks/useAsync.js'
 import { useRole } from '../hooks/useRole.jsx'
 import './Topbar.css'
@@ -101,8 +101,11 @@ export default function Topbar() {
                   <button
                     key={n.id}
                     type="button"
-                    className="notif-panel__item"
+                    className={`notif-panel__item${n.read ? ' notif-panel__item--read' : ''}`}
                     onClick={() => {
+                      if (!n.read) {
+                        markNotificationRead(n.id).then(() => notifs.reload()).catch(() => {})
+                      }
                       setOpenNotifs(false)
                       if (n.id.startsWith('event-')) navigate(href('/calendario'))
                       else if (n.id.includes('correction')) navigate(href('/correcoes'))

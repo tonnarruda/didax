@@ -352,6 +352,11 @@ func (a AIAction) HandoffModule() string {
 	return ""
 }
 
+// ValidHandoffModule informa se o módulo é um destino de semente persistida.
+func ValidHandoffModule(module string) bool {
+	return module == "avaliacoes" || module == "slides"
+}
+
 // Instruction descreve a ação em português, para o prompt da IA.
 func (a AIAction) Instruction() string {
 	switch a {

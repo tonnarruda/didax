@@ -1,0 +1,94 @@
+package httpapi_test
+
+import (
+	"net/http"
+	"testing"
+)
+
+func TestReturnPlanRequiresCommentHTTP(t *testing.T) {
+	a := newAPI(t)
+	p := a.createPlan()
+	coord := map[string]string{
+		"X-Didax-User":   "usr_coord",
+		"X-Didax-Name":   "Coord. Célia",
+		"X-Didax-Role":   "coordenador",
+		"X-Didax-Tenant": "sch_a",
+	}
+	rec := a.doAs(http.MethodPost, "/v1/lesson-plans/"+p["id"].(string)+"/return", map[string]any{}, coord)
+	if rec.Code != http.StatusUnprocessableEntity {
+		t.Fatalf("return vazio = %d — %s", rec.Code, rec.Body)
+	}
+	rec = a.doAs(http.MethodPost, "/v1/lesson-plans/"+p["id"].(string)+"/return", map[string]any{"comment": "inclua a BNCC"}, coord)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("return = %d — %s", rec.Code, rec.Body)
+	}
+	body := decode(t, rec)
+	if body["status"] != "draft" || body["review_comment"] != "inclua a BNCC" {
+		t.Fatalf("body = %v", body)
+	}
+}
+
+func TestApproveWithCommentHTTP(t *testing.T) {
+	a := newAPI(t)
+	p := a.createPlan()
+	coord := map[string]string{
+		"X-Didax-User":   "usr_coord",
+		"X-Didax-Name":   "Coord. Célia",
+		"X-Didax-Role":   "coordenador",
+		"X-Didax-Tenant": "sch_a",
+	}
+	rec := a.doAs(http.MethodPost, "/v1/lesson-plans/"+p["id"].(string)+"/approve", map[string]any{"comment": "ok"}, coord)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("approve = %d — %s", rec.Code, rec.Body)
+	}
+	body := decode(t, rec)
+	if body["status"] != "published" || body["review_comment"] != "ok" {
+		t.Fatalf("body = %v", body)
+	}
+}
+
+func TestHandoffPersistHTTP(t *testing.T) {
+	a := newAPI(t)
+	p := a.createPlan()
+	rec := a.do(http.MethodPost, "/v1/lesson-plans/"+p["id"].(string)+"/ai/generate_assessment", nil)
+	if rec.Code != http.StatusAccepted {
+		t.Fatalf("handoff = %d — %s", rec.Code, rec.Body)
+	}
+	rec = a.do(http.MethodGet, "/v1/handoffs/avaliacoes", nil)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("get handoff = %d — %s", rec.Code, rec.Body)
+	}
+	body := decode(t, rec)
+	seed, _ := body["seed"].(map[string]any)
+	if seed["source_plan_id"] != p["id"] {
+		t.Fatalf("seed = %v", body)
+	}
+}
+
+func TestBNCCCoverageRoute(t *testing.T) {
+	a := newAPI(t)
+	rec := a.do(http.MethodGet, "/v1/reports/bncc-coverage?year=2026&bimester=2", nil)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("coverage = %d — %s", rec.Code, rec.Body)
+	}
+}
+
+func TestMarkNotificationReadHTTP(t *testing.T) {
+	a := newAPI(t)
+	rec := a.do(http.MethodPost, "/v1/calendar/events", map[string]any{
+		"title": "Reunião", "kind": "reuniao",
+		"starts_at": "2026-05-20T15:00:00Z", "ends_at": "2026-05-20T16:00:00Z",
+	})
+	if rec.Code != http.StatusCreated && rec.Code != http.StatusOK {
+		t.Fatalf("create event = %d — %s", rec.Code, rec.Body)
+	}
+	eventID := decode(t, rec)["id"].(string)
+	rec = a.do(http.MethodPatch, "/v1/notifications/event-"+eventID+"/read", nil)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("mark read = %d — %s", rec.Code, rec.Body)
+	}
+	rec = a.do(http.MethodGet, "/v1/notifications", nil)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("list = %d — %s", rec.Code, rec.Body)
+	}
+}

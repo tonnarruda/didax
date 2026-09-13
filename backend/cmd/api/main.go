@@ -101,10 +101,11 @@ func runWithContext(rootCtx context.Context) error {
 		}
 	}
 
-	svc := plans.New(repo, contentAI, analytics.NewLogger(log), clock, ids, plans.Options{
-		TrashTTL: cfg.TrashTTL,
-		Logger:   log,
-	})
+	opts := plans.Options{TrashTTL: cfg.TrashTTL, Logger: log}
+	if h, ok := repo.(ports.HandoffRepository); ok {
+		opts.Handoffs = h
+	}
+	svc := plans.New(repo, contentAI, analytics.NewLogger(log), clock, ids, opts)
 	classRepo, ok := repo.(ports.ClassRepository)
 	if !ok {
 		return fmt.Errorf("repositório sem suporte a turmas")

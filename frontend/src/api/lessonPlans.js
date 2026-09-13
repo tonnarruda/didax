@@ -84,7 +84,23 @@ const action = (id, path, method = 'POST') => (signal) =>
   request(`${base}/${encodeURIComponent(id)}${path}`, { method, signal })
 
 export const publishPlan = (id, signal) => action(id, '/publish')(signal)
-export const approvePlan = (id, signal) => action(id, '/approve')(signal)
+export function approvePlan(id, review = {}, signal) {
+  const body = {}
+  if (review.comment) body.comment = review.comment
+  if (review.dueAt) body.due_at = review.dueAt
+  return request(`${base}/${encodeURIComponent(id)}/approve`, {
+    method: 'POST',
+    body: Object.keys(body).length ? body : undefined,
+    signal,
+  })
+}
+export function returnPlan(id, review = {}, signal) {
+  return request(`${base}/${encodeURIComponent(id)}/return`, {
+    method: 'POST',
+    body: { comment: review.comment, due_at: review.dueAt },
+    signal,
+  })
+}
 export const duplicatePlan = (id, signal) => action(id, '/duplicate')(signal)
 export const archivePlan = (id, signal) => action(id, '/archive')(signal)
 export const unarchivePlan = (id, signal) => action(id, '/unarchive')(signal)
@@ -171,6 +187,11 @@ export function applyAI(id, { action: aiAction, section, instruction, expectedVe
     },
     signal,
   })
+}
+
+/** Semente persistida do plano para prova ou material. */
+export function getHandoff(module, signal) {
+  return request(`/handoffs/${encodeURIComponent(module)}`, { signal })
 }
 
 /**

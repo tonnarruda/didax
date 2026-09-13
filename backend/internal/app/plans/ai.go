@@ -104,5 +104,24 @@ func (s *Service) handoff(ctx context.Context, actor lessonplan.Actor, id string
 	if err != nil {
 		return AIResult{}, err
 	}
+	if s.handoffs != nil {
+		if err := s.handoffs.UpsertHandoff(ctx, actor.TenantID, actor.UserID, h.Module, h); err != nil {
+			return AIResult{}, err
+		}
+	}
 	return AIResult{Handoff: &h}, nil
+}
+
+// GetHandoff devolve a semente persistida do módulo de destino.
+func (s *Service) GetHandoff(ctx context.Context, actor lessonplan.Actor, module string) (*lessonplan.Handoff, error) {
+	if err := actor.Validate(); err != nil {
+		return nil, err
+	}
+	if !lessonplan.ValidHandoffModule(module) {
+		return nil, lessonplan.Invalid("módulo de handoff desconhecido", lessonplan.FieldError{Field: "module", Reason: "invalid"})
+	}
+	if s.handoffs == nil {
+		return nil, lessonplan.NotFound("handoff não encontrado")
+	}
+	return s.handoffs.FindHandoff(ctx, actor.TenantID, actor.UserID, module)
 }

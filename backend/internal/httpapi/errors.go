@@ -1,8 +1,10 @@
 package httpapi
 
 import (
+	"bytes"
 	"encoding/json"
 	"errors"
+	"io"
 	"log/slog"
 	"net/http"
 
@@ -141,6 +143,25 @@ func writeJSON(w http.ResponseWriter, status int, body any) {
 // um cliente com typo no nome do campo receba erro em vez de silêncio.
 func decodeJSON(r *http.Request, dst any) error {
 	dec := json.NewDecoder(http.MaxBytesReader(nil, r.Body, maxBodyBytes))
+	dec.DisallowUnknownFields()
+	if err := dec.Decode(dst); err != nil {
+		return lessonplan.Invalid("corpo da requisição inválido: " + err.Error())
+	}
+	return nil
+}
+
+func decodeJSONIfPresent(r *http.Request, dst any) error {
+	if r.Body == nil {
+		return nil
+	}
+	raw, err := io.ReadAll(http.MaxBytesReader(nil, r.Body, maxBodyBytes))
+	if err != nil {
+		return lessonplan.Invalid("corpo da requisição inválido: " + err.Error())
+	}
+	if len(bytes.TrimSpace(raw)) == 0 {
+		return nil
+	}
+	dec := json.NewDecoder(bytes.NewReader(raw))
 	dec.DisallowUnknownFields()
 	if err := dec.Decode(dst); err != nil {
 		return lessonplan.Invalid("corpo da requisição inválido: " + err.Error())
