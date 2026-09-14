@@ -67,6 +67,10 @@ export default function AssessmentEditorPage() {
           const handoff = await getHandoff('avaliacoes')
           seed = { ...handoff.seed }
         } catch {
+          setFeedback({
+            tone: 'error',
+            text: 'Não foi possível recuperar o conteúdo do plano. Volte ao plano e tente gerar novamente.',
+          })
           return
         }
       }

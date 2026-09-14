@@ -21,7 +21,7 @@ const schoolReadOnly = () =>
   ).describedAs('visão da escola somente leitura')
 const draftHint = () =>
   PageElement.located(
-    By.xpath("//div[contains(@class,'banner--')][contains(.,'Este plano fica em rascunho até o coordenador aprovar')]"),
+    By.xpath("//div[contains(@class,'banner--')][contains(.,'Plano enviado para aprovação')]"),
   ).describedAs('aviso de rascunho')
 
 export const PlanEditor = {

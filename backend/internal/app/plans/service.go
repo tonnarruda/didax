@@ -330,6 +330,26 @@ func (s *Service) ReturnForRevision(ctx context.Context, actor lessonplan.Actor,
 	return p, nil
 }
 
+// SubmitForReview coloca o rascunho na fila de aprovação do coordenador.
+func (s *Service) SubmitForReview(ctx context.Context, actor lessonplan.Actor, id string) (*lessonplan.Plan, error) {
+	p, err := s.load(ctx, actor, id, lessonplan.CapEdit)
+	if err != nil {
+		return nil, err
+	}
+	if err := p.SubmitForReview(s.clock.Now()); err != nil {
+		return nil, err
+	}
+	if err := s.persistChange(ctx, p, false, "", actor); err != nil {
+		return nil, err
+	}
+	s.track(ctx, ports.EventSaved, actor, p, map[string]any{
+		"status":  string(p.Status),
+		"action":  "submitted_for_review",
+		"by_role": string(actor.Role),
+	})
+	return p, nil
+}
+
 // Archive arquiva o plano — FR-23, BR-06.
 func (s *Service) Archive(ctx context.Context, actor lessonplan.Actor, id string) (*lessonplan.Plan, error) {
 	p, err := s.load(ctx, actor, id, lessonplan.CapArchive)

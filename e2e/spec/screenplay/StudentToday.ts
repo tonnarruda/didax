@@ -37,7 +37,7 @@ export const StudentToday = {
     Task.where(
       '#actor vê o hoje vazio',
       Wait.upTo(Duration.ofSeconds(10)).until(today(), isVisible()),
-      Ensure.that(Text.of(todayPanel()), includes('Nada publicado nas suas turmas por enquanto.')),
+      Ensure.that(Text.of(todayPanel()), includes('Nada para hoje nas suas turmas.')),
     ),
 
   seesPublishedMaterial: (title: string) =>

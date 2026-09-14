@@ -356,10 +356,11 @@ type planResponse struct {
 	TrashedAt   *time.Time `json:"trashed_at,omitempty"`
 	PurgeAfter  *time.Time `json:"purge_after,omitempty"`
 
-	ReviewComment string     `json:"review_comment,omitempty"`
-	ReviewDueAt   *time.Time `json:"review_due_at,omitempty"`
-	ReviewedBy    string     `json:"reviewed_by,omitempty"`
-	ReviewedAt    *time.Time `json:"reviewed_at,omitempty"`
+	ReviewComment  string     `json:"review_comment,omitempty"`
+	ReviewDueAt    *time.Time `json:"review_due_at,omitempty"`
+	ReviewedBy     string     `json:"reviewed_by,omitempty"`
+	ReviewedAt     *time.Time `json:"reviewed_at,omitempty"`
+	AwaitingReview bool       `json:"awaiting_review"`
 }
 
 func newPlanResponse(p *lessonplan.Plan) planResponse {
@@ -387,9 +388,10 @@ func newPlanResponse(p *lessonplan.Plan) planResponse {
 		ArchivedAt:    p.ArchivedAt,
 		TrashedAt:     p.TrashedAt,
 		PurgeAfter:    p.PurgeAfter,
-		ReviewComment: p.ReviewComment,
-		ReviewDueAt:   p.ReviewDueAt,
-		ReviewedBy:    p.ReviewedBy,
+		ReviewComment:  p.ReviewComment,
+		ReviewDueAt:    p.ReviewDueAt,
+		ReviewedBy:     p.ReviewedBy,
+		AwaitingReview: p.AwaitingReview,
 	}
 	if !p.ReviewedAt.IsZero() {
 		t := p.ReviewedAt

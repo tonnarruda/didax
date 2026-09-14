@@ -75,7 +75,7 @@ export const ReviewQueue = {
       Wait.until(returnDisabled(), isVisible()),
       Enter.theValue(comment).into(commentField()),
       Click.on(returnButton()),
-      Wait.upTo(Duration.ofSeconds(10)).until(devolutivaInQueue(comment), isVisible()),
+      Wait.upTo(Duration.ofSeconds(10)).until(queueItem(title), not(isVisible())),
     ),
 
   approveDraft: (title: string) =>

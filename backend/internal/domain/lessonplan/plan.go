@@ -62,10 +62,11 @@ type Plan struct {
 	PurgeAfter  *time.Time
 
 	// Revisão pedagógica do coordenador (fila de aprovação e devolutiva).
-	ReviewComment string
-	ReviewDueAt   *time.Time
-	ReviewedBy    string
-	ReviewedAt    time.Time
+	ReviewComment  string
+	ReviewDueAt    *time.Time
+	ReviewedBy     string
+	ReviewedAt     time.Time
+	AwaitingReview bool
 }
 
 // Snapshot é o par informações + conteúdo, unidade de versionamento (FR-14).
@@ -130,6 +131,7 @@ func (p *Plan) Publish(now time.Time) error {
 	p.Status = StatusPublished
 	p.PublishedAt = &now
 	p.UpdatedAt = now
+	p.AwaitingReview = false
 	return nil
 }
 

@@ -2,7 +2,7 @@
  * Campos mínimos que o mock E2E e as respostas HTTP do ciclo devem expor.
  * A semântica comportamental fica em backend/internal/httpapi/cycle_http_test.go.
  */
-export const CYCLE_PLAN_KEYS = ['id', 'status', 'info', 'content', 'owner_id'] as const
+export const CYCLE_PLAN_KEYS = ['id', 'status', 'info', 'content', 'owner_id', 'awaiting_review'] as const
 
 export const CYCLE_PENDING_APPROVAL_KEYS = [
   'id',
@@ -31,6 +31,7 @@ export const CYCLE_HANDOFF_SEED_KEYS = [
 export const CYCLE_BACKEND_ROUTES = [
   'POST /v1/lesson-plans/{id}/approve',
   'POST /v1/lesson-plans/{id}/return',
+  'POST /v1/lesson-plans/{id}/submit-review',
   'GET /v1/coordenador/home',
   'GET /v1/aluno/home',
   'GET /v1/reports/bncc-coverage',

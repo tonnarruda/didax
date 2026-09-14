@@ -29,6 +29,8 @@ Só entram nesta lista jornadas que precisam da UI (ISTQB §18). Spec: `e2e/spec
 | TC19 | Login com senha inválida mostra erro | [x] |
 | TC20 | Professor que abre área de coordenador permanece na home | [x] |
 | TC21 | Sessão expirada no reload volta para o login | [x] |
+| TC22 | Rascunho WIP sem envio não aparece na fila | [x] |
+| TC23 | Falha ao buscar handoff persistido mostra erro | [x] |
 
 ## Casos
 
@@ -48,6 +50,7 @@ Só entram nesta lista jornadas que precisam da UI (ISTQB §18). Spec: `e2e/spec
 **Resultado esperado:**
 
 - Devolver fica desabilitado enquanto o comentário está vazio.
+- Após devolver, o plano sai da fila (volta ao professor).
 - O professor vê o banner `Devolutiva do coordenador` com o comentário informado.
 
 ---
@@ -117,7 +120,7 @@ Só entram nesta lista jornadas que precisam da UI (ISTQB §18). Spec: `e2e/spec
 
 **Resultado esperado:**
 
-- O painel mostra `Nada publicado nas suas turmas por enquanto.`
+- O painel mostra `Nada para hoje nas suas turmas.`
 
 ---
 
@@ -403,6 +406,41 @@ Só entram nesta lista jornadas que precisam da UI (ISTQB §18). Spec: `e2e/spec
 
 - A tela de login aparece.
 - O usuário não permanece autenticado (sem badge de notificações).
+
+---
+
+### TC22 - Rascunho WIP sem envio não aparece na fila
+
+**Automatizado:** [x] `rascunho WIP sem envio não aparece na fila do coordenador`
+
+**Pré-condição:** há um rascunho com `awaiting_review=false`.
+
+**Passos:**
+
+1. Entrar como coordenador.
+2. Abrir a home com a fila de aprovação.
+
+**Resultado esperado:**
+
+- A fila aparece vazia (WIP não inunda pendências).
+
+---
+
+### TC23 - Falha ao buscar handoff persistido mostra erro
+
+**Automatizado:** [x] `falha ao buscar handoff persistido mostra erro claro`
+
+**Pré-condição:** não há handoff em sessionStorage nem no servidor.
+
+**Passos:**
+
+1. Entrar como professor.
+2. Abrir nova avaliação com `?handoff=1`.
+
+**Resultado esperado:**
+
+- Banner de erro explica que não foi possível recuperar o conteúdo do plano.
+- Não fica tela vazia sem feedback.
 
 ---
 

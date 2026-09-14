@@ -45,4 +45,18 @@ export const Handoff = {
       Ensure.that(Text.of(title('Nova avaliação')), includes('Nova avaliação')),
       Ensure.that(title(slidesTitle), not(isVisible())),
     ),
+
+  seesPersistedHandoffError: () =>
+    Task.where(
+      '#actor vê erro ao falhar o handoff persistido',
+      Navigate.to('/avaliacoes/novo?handoff=1'),
+      Wait.upTo(Duration.ofSeconds(10)).until(
+        PageElement.located(By.css('.banner--error')).describedAs('banner de erro'),
+        isVisible(),
+      ),
+      Ensure.that(
+        Text.of(PageElement.located(By.css('.banner--error')).describedAs('banner de erro')),
+        includes('Não foi possível recuperar o conteúdo do plano'),
+      ),
+    ),
 }

@@ -64,7 +64,7 @@ export default function HomeStudentPage() {
           <h2 className="panel-head__title">O que tenho para hoje</h2>
         </header>
         {todayPlans.length === 0 && todayMaterials.length === 0 && todayHomework.length === 0 && todayAssessments.length === 0 && todayEvents.length === 0 ? (
-          <p className="stu-panel__empty">Nada publicado nas suas turmas por enquanto.</p>
+          <p className="stu-panel__empty">Nada para hoje nas suas turmas.</p>
         ) : (
           <ul className="stu-list">
             {todayPlans.map((item) => (

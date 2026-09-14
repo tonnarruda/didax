@@ -23,7 +23,7 @@ func TestMarkReadPersists(t *testing.T) {
 	}); err != nil {
 		t.Fatal(err)
 	}
-	svc := New(calSvc, repo, clock)
+	svc := New(calSvc, repo, repo, clock)
 	items, err := svc.List(context.Background(), actor)
 	if err != nil || len(items) != 1 || items[0].Read {
 		t.Fatalf("antes = %#v %v", items, err)

@@ -153,7 +153,7 @@ func runWithContext(rootCtx context.Context) error {
 	}
 	aichatSvc := aichat.New(chatRepo, calendarSvc, contentAI, clock, ids)
 	homeSvc := home.New(repo, assessmentRepo, materialRepo, classRepo, correctionRepo, calendarSvc, reportsSvc, aichatSvc, settingsSvc, clock)
-	notificationsSvc := notifications.New(calendarSvc, correctionRepo, clock)
+	notificationsSvc := notifications.New(calendarSvc, correctionRepo, repo, clock)
 
 	fluencyRepo, ok := repo.(ports.FluencyRepository)
 	if !ok {

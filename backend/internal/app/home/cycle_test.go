@@ -44,19 +44,46 @@ func TestGetCoordinatorHomePendingApprovals(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := plansSvc.ReturnForRevision(ctx, coord, draft.ID, plans.ReviewInput{Comment: "inclua a BNCC"}); err != nil {
-		t.Fatal(err)
-	}
 
 	got, err := service.GetCoordinatorHome(ctx, coord)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(got.PendingApprovals) != 1 || got.PendingApprovals[0].ID != draft.ID {
-		t.Fatalf("pending = %+v", got.PendingApprovals)
+	if len(got.PendingApprovals) != 0 {
+		t.Fatalf("WIP sem envio não deve entrar na fila: %+v", got.PendingApprovals)
 	}
-	if got.PendingApprovals[0].ReviewComment != "inclua a BNCC" {
-		t.Fatalf("comment = %q", got.PendingApprovals[0].ReviewComment)
+
+	if _, err := plansSvc.SubmitForReview(ctx, ana, draft.ID); err != nil {
+		t.Fatal(err)
+	}
+	got, err = service.GetCoordinatorHome(ctx, coord)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(got.PendingApprovals) != 1 || got.PendingApprovals[0].ID != draft.ID {
+		t.Fatalf("pending após envio = %+v", got.PendingApprovals)
+	}
+
+	if _, err := plansSvc.ReturnForRevision(ctx, coord, draft.ID, plans.ReviewInput{Comment: "inclua a BNCC"}); err != nil {
+		t.Fatal(err)
+	}
+	got, err = service.GetCoordinatorHome(ctx, coord)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(got.PendingApprovals) != 0 {
+		t.Fatalf("após devolutiva o plano sai da fila: %+v", got.PendingApprovals)
+	}
+
+	if _, err := plansSvc.SubmitForReview(ctx, ana, draft.ID); err != nil {
+		t.Fatal(err)
+	}
+	got, err = service.GetCoordinatorHome(ctx, coord)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(got.PendingApprovals) != 1 || got.PendingApprovals[0].ReviewComment != "inclua a BNCC" {
+		t.Fatalf("reenvio mantém devolutiva anterior: %+v", got.PendingApprovals)
 	}
 }
 
@@ -134,6 +161,100 @@ func TestGetStudentHomeToday(t *testing.T) {
 	}
 	if len(got.Today.Assessments) != 1 || got.Today.Assessments[0].ID != asm.ID {
 		t.Fatalf("today.assessments = %+v", got.Today.Assessments)
+	}
+}
+
+func TestGetStudentHomeTodayExcludesOlderContent(t *testing.T) {
+	repo := memrepo.New()
+	clock := &sys.FixedClock{T: time.Date(2026, 7, 30, 12, 0, 0, 0, time.UTC)}
+	ids := &sys.SeqIDGen{}
+	cal := calendar.New(repo, clock, ids)
+	plansSvc := plans.New(repo, &ai.Fake{}, analytics.NewRecorder(), clock, ids, plans.Options{})
+	classesSvc := classes.New(repo, clock, ids, nil)
+	service := New(repo, repo, repo, repo, repo, cal, reports.New(repo, repo, repo), aichat.New(repo, cal, &ai.Fake{}, clock, ids), appsettings.New(repo, clock), clock)
+
+	prof := lessonplan.Actor{TenantID: "sch_a", UserID: "usr_ana", Name: "Ana", Role: lessonplan.RoleProfessor}
+	coord := lessonplan.Actor{TenantID: "sch_a", UserID: "usr_coord", Name: "C", Role: lessonplan.RoleCoordinator}
+	ctx := context.Background()
+
+	class, err := classesSvc.Create(ctx, prof, classes.CreateInput{Name: "9º A", Subject: "Mat", Grade: "9º"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	class, err = classesSvc.AddStudent(ctx, prof, class.ID, classes.AddStudentInput{Name: "Maria"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	stuID := class.Students[0].ID
+
+	oldClock := &sys.FixedClock{T: time.Date(2026, 7, 20, 12, 0, 0, 0, time.UTC)}
+	oldPlans := plans.New(repo, &ai.Fake{}, analytics.NewRecorder(), oldClock, ids, plans.Options{})
+	oldMats := materials.New(repo, &ai.Fake{}, oldClock, ids)
+	oldAssess := assessments.New(repo, &ai.Fake{}, oldClock, ids, repo)
+
+	plan, err := oldPlans.Create(ctx, prof, plans.CreateInput{
+		Info: lessonplan.Info{Title: "Aula antiga", Subject: "Mat", Grade: "9º", ClassIDs: []string{class.ID}, DurationMinutes: 50},
+		Content: lessonplan.Content{
+			Objectives: []string{"Obj"}, Syllabus: "S", Methodology: "M", Homework: "Antiga",
+			Stages: []lessonplan.Stage{{Name: "A", DurationMinutes: 50, Description: "D"}},
+		},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := oldPlans.Approve(ctx, coord, plan.ID); err != nil {
+		t.Fatal(err)
+	}
+	mat, err := oldMats.Create(ctx, prof, material.Input{
+		Title: "Slides antigos", Type: "slides", Subject: "Mat", Grade: "9º", ClassIDs: []string{class.ID}, Body: "corpo",
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := oldMats.Publish(ctx, prof, mat.ID); err != nil {
+		t.Fatal(err)
+	}
+	asm, err := oldAssess.Create(ctx, prof, assessments.CreateInput{
+		Title: "Prova antiga", Subject: "Mat", Grade: "9º", ClassIDs: []string{class.ID},
+		Items: []assessment.AssessmentItem{{Prompt: "Q", Type: "open", Points: 1}},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := oldAssess.Publish(ctx, prof, asm.ID); err != nil {
+		t.Fatal(err)
+	}
+
+	fresh, err := plansSvc.Create(ctx, prof, plans.CreateInput{
+		Info: lessonplan.Info{Title: "Aula de hoje", Subject: "Mat", Grade: "9º", ClassIDs: []string{class.ID}, DurationMinutes: 50},
+		Content: lessonplan.Content{
+			Objectives: []string{"Obj"}, Syllabus: "S", Methodology: "M", Homework: "De hoje",
+			Stages: []lessonplan.Stage{{Name: "A", DurationMinutes: 50, Description: "D"}},
+		},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := plansSvc.Approve(ctx, coord, fresh.ID); err != nil {
+		t.Fatal(err)
+	}
+
+	stu := lessonplan.Actor{TenantID: "sch_a", UserID: stuID, Name: "Maria", Role: lessonplan.RoleStudent}
+	got, err := service.GetStudentHome(ctx, stu)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(got.Today.Plans) != 1 || got.Today.Plans[0].ID != fresh.ID {
+		t.Fatalf("today.plans = %+v, quer só a aula de hoje", got.Today.Plans)
+	}
+	if len(got.Today.Homework) != 1 || got.Today.Homework[0].Homework != "De hoje" {
+		t.Fatalf("today.homework = %+v", got.Today.Homework)
+	}
+	if len(got.Today.Materials) != 0 {
+		t.Fatalf("today.materials = %+v, quer vazio", got.Today.Materials)
+	}
+	if len(got.Today.Assessments) != 0 {
+		t.Fatalf("today.assessments = %+v, quer vazio", got.Today.Assessments)
 	}
 }
 

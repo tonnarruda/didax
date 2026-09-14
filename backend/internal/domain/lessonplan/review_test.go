@@ -30,7 +30,7 @@ func TestRecordReviewRejectsTooLongComment(t *testing.T) {
 }
 
 func TestReturnForRevisionRequiresComment(t *testing.T) {
-	p := &Plan{Status: StatusDraft}
+	p := &Plan{Status: StatusDraft, AwaitingReview: true}
 	now := time.Now()
 	if err := p.ReturnForRevision("  ", nil, "usr_coord", now); CodeOf(err) != CodeValidation {
 		t.Fatalf("comentário vazio = %v", err)
@@ -43,6 +43,24 @@ func TestReturnForRevisionRequiresComment(t *testing.T) {
 	}
 	if p.ReviewComment != "refaça os objetivos" {
 		t.Fatalf("comment = %q", p.ReviewComment)
+	}
+	if p.AwaitingReview {
+		t.Fatal("devolutiva deve tirar o plano da fila de aprovação")
+	}
+}
+
+func TestSubmitForReviewRequiresDraft(t *testing.T) {
+	now := time.Now().UTC()
+	p := &Plan{Status: StatusDraft}
+	if err := p.SubmitForReview(now); err != nil {
+		t.Fatalf("SubmitForReview: %v", err)
+	}
+	if !p.AwaitingReview {
+		t.Fatal("AwaitingReview deveria ser true")
+	}
+	published := &Plan{Status: StatusPublished}
+	if err := published.SubmitForReview(now); CodeOf(err) != CodeConflict {
+		t.Fatalf("publicado = %v", err)
 	}
 }
 

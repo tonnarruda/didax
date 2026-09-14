@@ -22,24 +22,25 @@ type Item struct {
 	Read      bool      `json:"read"`
 }
 
-// Service reúne avisos de calendário e correções.
+// Service reúne avisos de calendário, correções e devolutivas.
 type Service struct {
 	calendar    *calendar.Service
 	corrections ports.CorrectionRepository
+	plans       ports.Repository
 	reads       ports.NotificationRepository
 	clock       sys.Clock
 }
 
 // New monta o serviço de notificações.
-func New(calendar *calendar.Service, corrections ports.CorrectionRepository, clock sys.Clock) *Service {
-	s := &Service{calendar: calendar, corrections: corrections, clock: clock}
+func New(calendar *calendar.Service, corrections ports.CorrectionRepository, plans ports.Repository, clock sys.Clock) *Service {
+	s := &Service{calendar: calendar, corrections: corrections, plans: plans, clock: clock}
 	if r, ok := corrections.(ports.NotificationRepository); ok {
 		s.reads = r
 	}
 	return s
 }
 
-// List sintetiza eventos das próximas 48 horas e correções pendentes.
+// List sintetiza eventos das próximas 48 horas, correções pendentes e devolutivas.
 func (s *Service) List(ctx context.Context, actor lessonplan.Actor) ([]Item, error) {
 	if err := actor.Validate(); err != nil {
 		return nil, err
@@ -61,6 +62,27 @@ func (s *Service) List(ctx context.Context, actor lessonplan.Actor) ([]Item, err
 	}
 	if len(pending) > 0 {
 		items = append(items, Item{ID: "pending-corrections", Title: "Correções pendentes", Body: fmt.Sprintf("%d atividade(s) aguardando correção.", len(pending)), CreatedAt: now, Read: false})
+	}
+	if s.plans != nil {
+		page, err := s.plans.List(ctx, actor, lessonplan.Query{
+			Statuses: []lessonplan.Status{lessonplan.StatusDraft},
+			Limit:    lessonplan.MaxLimit,
+		}.Normalize())
+		if err != nil {
+			return nil, err
+		}
+		for _, p := range page.Items {
+			if p == nil || p.OwnerID != actor.UserID || p.ReviewComment == "" || p.ReviewedAt.IsZero() {
+				continue
+			}
+			items = append(items, Item{
+				ID:        "plan-returned-" + p.ID,
+				Title:     "Plano devolvido para revisão",
+				Body:      p.ReviewComment,
+				CreatedAt: p.ReviewedAt,
+				Read:      false,
+			})
+		}
 	}
 	if s.reads != nil {
 		readIDs, err := s.reads.NotificationReadIDs(ctx, actor.TenantID, actor.UserID)

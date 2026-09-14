@@ -43,6 +43,7 @@ export type Plan = {
   updated_at: string
   review_comment?: string
   review_due_at?: string
+  awaiting_review?: boolean
 }
 
 export type Notification = {
@@ -182,5 +183,6 @@ export function draftPlan(title: string, homework = 'Ler o capítulo 3'): Plan {
     shares: [],
     created_at: now,
     updated_at: now,
+    awaiting_review: true,
   }
 }

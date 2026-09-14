@@ -108,10 +108,11 @@ type planDoc struct {
 	TrashedAt   *time.Time `bson:"trashed_at,omitempty"`
 	PurgeAfter  *time.Time `bson:"purge_after,omitempty"`
 
-	ReviewComment string     `bson:"review_comment,omitempty"`
-	ReviewDueAt   *time.Time `bson:"review_due_at,omitempty"`
-	ReviewedBy    string     `bson:"reviewed_by,omitempty"`
-	ReviewedAt    time.Time  `bson:"reviewed_at,omitempty"`
+	ReviewComment  string     `bson:"review_comment,omitempty"`
+	ReviewDueAt    *time.Time `bson:"review_due_at,omitempty"`
+	ReviewedBy     string     `bson:"reviewed_by,omitempty"`
+	ReviewedAt     time.Time  `bson:"reviewed_at,omitempty"`
+	AwaitingReview bool       `bson:"awaiting_review,omitempty"`
 }
 
 type authorDoc struct {
@@ -163,6 +164,7 @@ func toPlanDoc(p *lessonplan.Plan) planDoc {
 		ReviewDueAt:      p.ReviewDueAt,
 		ReviewedBy:       p.ReviewedBy,
 		ReviewedAt:       p.ReviewedAt,
+		AwaitingReview:   p.AwaitingReview,
 	}
 	if w := p.WizardInput; w != nil {
 		skills := make([]refDoc, 0, len(w.Skills))
@@ -277,6 +279,7 @@ func (d planDoc) toDomain() *lessonplan.Plan {
 		ReviewDueAt:      utcPtr(d.ReviewDueAt),
 		ReviewedBy:       d.ReviewedBy,
 		ReviewedAt:       d.ReviewedAt.UTC(),
+		AwaitingReview:   d.AwaitingReview,
 	}
 	if w := d.WizardInput; w != nil {
 		skills := make([]lessonplan.BNCCRef, 0, len(w.Skills))

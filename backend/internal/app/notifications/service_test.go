@@ -27,7 +27,7 @@ func (r *correctionRepo) ListSubmissions(context.Context, string, string, ports.
 
 func TestListIncludesPendingCorrections(t *testing.T) {
 	repo := &correctionRepo{pending: []*correction.Submission{{ID: "sub_1"}, {ID: "sub_2"}}}
-	items, err := New(nil, repo, &sys.FixedClock{T: time.Now()}).List(context.Background(), lessonplan.Actor{TenantID: "t", UserID: "u", Role: lessonplan.RoleProfessor})
+	items, err := New(nil, repo, nil, &sys.FixedClock{T: time.Now()}).List(context.Background(), lessonplan.Actor{TenantID: "t", UserID: "u", Role: lessonplan.RoleProfessor})
 	if err != nil {
 		t.Fatalf("List() erro = %v", err)
 	}
@@ -38,7 +38,7 @@ func TestListIncludesPendingCorrections(t *testing.T) {
 
 func TestListWithoutPendingCorrections(t *testing.T) {
 	repo := &correctionRepo{pending: nil}
-	items, err := New(nil, repo, &sys.FixedClock{T: time.Now()}).List(context.Background(), lessonplan.Actor{TenantID: "t", UserID: "u", Role: lessonplan.RoleProfessor})
+	items, err := New(nil, repo, nil, &sys.FixedClock{T: time.Now()}).List(context.Background(), lessonplan.Actor{TenantID: "t", UserID: "u", Role: lessonplan.RoleProfessor})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -57,7 +57,7 @@ func TestListIncludesCalendarEvents(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	items, err := New(calSvc, &correctionRepo{}, &sys.FixedClock{T: now}).List(context.Background(), actor)
+	items, err := New(calSvc, &correctionRepo{}, nil, &sys.FixedClock{T: now}).List(context.Background(), actor)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -67,8 +67,39 @@ func TestListIncludesCalendarEvents(t *testing.T) {
 }
 
 func TestListRejectsInvalidActor(t *testing.T) {
-	_, err := New(nil, &correctionRepo{}, &sys.FixedClock{T: time.Now()}).List(context.Background(), lessonplan.Actor{TenantID: "t", Role: lessonplan.RoleProfessor})
+	_, err := New(nil, &correctionRepo{}, nil, &sys.FixedClock{T: time.Now()}).List(context.Background(), lessonplan.Actor{TenantID: "t", Role: lessonplan.RoleProfessor})
 	if lessonplan.CodeOf(err) != lessonplan.CodeValidation {
 		t.Fatalf("List() = %v", err)
+	}
+}
+
+func TestListIncludesReturnedPlans(t *testing.T) {
+	now := time.Date(2026, 7, 30, 12, 0, 0, 0, time.UTC)
+	repo := memrepo.New()
+	actor := lessonplan.Actor{TenantID: "sch_a", UserID: "usr_ana", Name: "Ana", Role: lessonplan.RoleProfessor}
+	plan, err := lessonplan.NewPlan("lp_1", actor, lessonplan.OriginManual,
+		lessonplan.Info{Title: "Aula", Subject: "História", Grade: "9º", DurationMinutes: 50},
+		lessonplan.Content{Objectives: []string{"O"}, Stages: []lessonplan.Stage{{Name: "A", DurationMinutes: 50, Description: "D"}}},
+		now,
+	)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := plan.ReturnForRevision("inclua a BNCC", nil, "usr_coord", now); err != nil {
+		t.Fatal(err)
+	}
+	if err := repo.Insert(context.Background(), plan); err != nil {
+		t.Fatal(err)
+	}
+
+	items, err := New(nil, &correctionRepo{}, repo, &sys.FixedClock{T: now}).List(context.Background(), actor)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(items) != 1 || items[0].ID != "plan-returned-lp_1" {
+		t.Fatalf("items = %#v", items)
+	}
+	if items[0].Body != "inclua a BNCC" {
+		t.Fatalf("body = %q", items[0].Body)
 	}
 }

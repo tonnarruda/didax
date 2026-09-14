@@ -14,6 +14,7 @@ import {
   restoreVersion,
   returnPlan,
   sharePlan,
+  submitPlanForReview,
   trashPlan,
   unarchivePlan,
   unsharePlan,
@@ -345,7 +346,9 @@ export default function PlanEditorPage() {
         )}
         {!roleReadOnly && loaded.status === 'draft' && !conflict && (
           <Banner tone="info">
-            Este plano fica em rascunho até o coordenador aprovar a publicação.
+            {loaded.awaiting_review
+              ? 'Plano enviado para aprovação — aguarde o coordenador.'
+              : 'Rascunho em edição. Envie para aprovação quando estiver pronto.'}
           </Banner>
         )}
         {!roleReadOnly && readOnly && !conflict && (
@@ -383,6 +386,19 @@ export default function PlanEditorPage() {
               </p>
             </div>
             <div className="ie-head__actions">
+              {!roleReadOnly && loaded.status === 'draft' && !loaded.awaiting_review && (
+                <button
+                  type="button"
+                  className="btn btn--primary"
+                  disabled={conflict || saving || lifecycleBusy}
+                  onClick={() =>
+                    runLifecycle('Plano enviado para aprovação.', () => submitPlanForReview(id))
+                  }
+                >
+                  {lifecycleBusy ? <Spinner /> : null}
+                  Enviar para aprovação
+                </button>
+              )}
               {showApproveAction(isCoordinator, loaded.status) && (
                 <button
                   type="button"
@@ -463,6 +479,13 @@ export default function PlanEditorPage() {
                   {
                     label: 'Exportar JSON',
                     onSelect: () => exportPlan(id, 'json'),
+                  },
+                  {
+                    label: 'Enviar para aprovação',
+                    hidden: roleReadOnly || loaded.status !== 'draft' || loaded.awaiting_review,
+                    disabled: lifecycleBusy,
+                    onSelect: () =>
+                      runLifecycle('Plano enviado para aprovação.', () => submitPlanForReview(id)),
                   },
                   {
                     label: 'Aprovar',

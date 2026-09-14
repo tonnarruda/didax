@@ -161,6 +161,7 @@ func (s *Server) Handler() http.Handler {
 	authed.HandleFunc("POST /v1/lesson-plans/{id}/publish", s.publish)
 	authed.HandleFunc("POST /v1/lesson-plans/{id}/approve", s.approve)
 	authed.HandleFunc("POST /v1/lesson-plans/{id}/return", s.returnPlan)
+	authed.HandleFunc("POST /v1/lesson-plans/{id}/submit-review", s.submitReview)
 	authed.HandleFunc("POST /v1/lesson-plans/{id}/duplicate", s.duplicate)
 	authed.HandleFunc("POST /v1/lesson-plans/{id}/archive", s.archive)
 	authed.HandleFunc("POST /v1/lesson-plans/{id}/unarchive", s.unarchive)
@@ -529,6 +530,10 @@ func (s *Server) approve(w http.ResponseWriter, r *http.Request) {
 
 func (s *Server) returnPlan(w http.ResponseWriter, r *http.Request) {
 	s.reviewPlan(w, r, s.svc.ReturnForRevision)
+}
+
+func (s *Server) submitReview(w http.ResponseWriter, r *http.Request) {
+	s.lifecycle(w, r, s.svc.SubmitForReview)
 }
 
 type reviewBody struct {

@@ -30,7 +30,24 @@ func (p *Plan) ReturnForRevision(comment string, dueAt *time.Time, reviewerID st
 	if p.Status != StatusDraft {
 		return Conflict("apenas rascunhos podem ser devolvidos para revisão")
 	}
-	return p.RecordReview(comment, dueAt, reviewerID, now)
+	if err := p.RecordReview(comment, dueAt, reviewerID, now); err != nil {
+		return err
+	}
+	p.AwaitingReview = false
+	return nil
+}
+
+// SubmitForReview marca o rascunho como pendente na fila do coordenador.
+func (p *Plan) SubmitForReview(now time.Time) error {
+	if err := p.EnsureMutable(); err != nil {
+		return err
+	}
+	if p.Status != StatusDraft {
+		return Conflict("apenas rascunhos podem ser enviados para aprovação")
+	}
+	p.AwaitingReview = true
+	p.UpdatedAt = now
+	return nil
 }
 
 func copyTimePtr(t *time.Time) *time.Time {

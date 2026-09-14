@@ -64,7 +64,7 @@ export function handleAuth(state: MockState, method: string, path: string, paylo
 export function handleHomes(state: MockState, method: string, path: string): JsonResult | null {
   if (method === 'GET' && path === '/v1/coordenador/home') {
     const pending = [...state.plans.values()]
-      .filter((plan) => plan.status === 'draft')
+      .filter((plan) => plan.status === 'draft' && plan.awaiting_review)
       .map((plan) => ({
         id: plan.id,
         title: plan.info.title,
@@ -144,6 +144,14 @@ export function handlePlans(state: MockState, method: string, path: string, payl
     if (!comment) return json(422, { error: { code: 'validation_failed' } })
     plan.review_comment = comment
     plan.status = 'draft'
+    plan.awaiting_review = false
+    return json(200, plan)
+  }
+  const submitMatch = path.match(/^\/v1\/lesson-plans\/([^/]+)\/submit-review$/)
+  if (method === 'POST' && submitMatch) {
+    const plan = state.plans.get(submitMatch[1])
+    if (!plan) return json(404, { error: { code: 'not_found' } })
+    plan.awaiting_review = true
     return json(200, plan)
   }
   const approveMatch = path.match(/^\/v1\/lesson-plans\/([^/]+)\/approve$/)
@@ -153,6 +161,7 @@ export function handlePlans(state: MockState, method: string, path: string, payl
     const body = payload as { comment?: string }
     if (body?.comment) plan.review_comment = body.comment
     plan.status = 'published'
+    plan.awaiting_review = false
     return json(200, plan)
   }
   const planMatch = path.match(/^\/v1\/lesson-plans\/([^/]+)$/)

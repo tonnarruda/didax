@@ -51,6 +51,10 @@ export default function MaterialEditorPage() {
           const handoff = await getHandoff('slides')
           seed = { ...handoff.seed, type: 'slides' }
         } catch {
+          setFeedback({
+            tone: 'error',
+            text: 'Não foi possível recuperar o conteúdo do plano. Volte ao plano e tente gerar novamente.',
+          })
           return
         }
       }

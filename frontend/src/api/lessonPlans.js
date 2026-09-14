@@ -101,6 +101,7 @@ export function returnPlan(id, review = {}, signal) {
     signal,
   })
 }
+export const submitPlanForReview = (id, signal) => action(id, '/submit-review')(signal)
 export const duplicatePlan = (id, signal) => action(id, '/duplicate')(signal)
 export const archivePlan = (id, signal) => action(id, '/archive')(signal)
 export const unarchivePlan = (id, signal) => action(id, '/unarchive')(signal)

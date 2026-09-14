@@ -129,6 +129,24 @@ func TestCoordinatorPendingApprovalsHTTP(t *testing.T) {
 	}
 	body := decode(t, rec)
 	pending, _ := body["pending_approvals"].([]any)
+	if len(pending) != 0 {
+		t.Fatalf("WIP sem envio = %v, quer fila vazia", body["pending_approvals"])
+	}
+
+	rec = a.do(http.MethodPost, "/v1/lesson-plans/"+p["id"].(string)+"/submit-review", nil)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("submit-review = %d — %s", rec.Code, rec.Body)
+	}
+	if !decode(t, rec)["awaiting_review"].(bool) {
+		t.Fatalf("awaiting_review deveria ser true: %s", rec.Body)
+	}
+
+	rec = a.doAs(http.MethodGet, "/v1/coordenador/home", nil, coord)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("coord home = %d — %s", rec.Code, rec.Body)
+	}
+	body = decode(t, rec)
+	pending, _ = body["pending_approvals"].([]any)
 	if len(pending) != 1 {
 		t.Fatalf("pending_approvals = %v, quer 1 rascunho", body["pending_approvals"])
 	}

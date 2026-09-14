@@ -127,13 +127,13 @@ func (s *Service) GetStudentHome(ctx context.Context, actor lessonplan.Actor) (*
 	if err != nil {
 		return nil, err
 	}
-	todayPlans, homework := studentPlansAndHomework(page.Items, classIDs)
+	todayPlans, homework := studentPlansAndHomework(page.Items, classIDs, now)
 
 	allMaterials, err := s.materials.ListMaterials(ctx, actor.TenantID, "", ports.MaterialFilter{})
 	if err != nil {
 		return nil, err
 	}
-	todayMaterials := filterPublishedMaterialsForClasses(allMaterials, classIDs)
+	todayMaterials := filterPublishedMaterialsForClasses(allMaterials, classIDs, now)
 
 	sort.Slice(published, func(i, j int) bool { return published[i].UpdatedAt.After(published[j].UpdatedAt) })
 	sort.Slice(graded, func(i, j int) bool { return graded[i].UpdatedAt.After(graded[j].UpdatedAt) })
@@ -182,7 +182,7 @@ func (s *Service) GetStudentHome(ctx context.Context, actor lessonplan.Actor) (*
 			Plans:       todayPlans,
 			Materials:   todayMaterials,
 			Homework:    homework,
-			Assessments: recentAssessments,
+			Assessments: assessmentsToday(published, now),
 			Events:      eventsToday(events, now),
 		},
 	}, nil
@@ -238,11 +238,18 @@ func filterGradedSubmissions(all []*correction.Submission) []*correction.Submiss
 	return out
 }
 
-func studentPlansAndHomework(plans []*lessonplan.Plan, classIDs []string) ([]StudentPlanCard, []StudentHomeworkCard) {
+func studentPlansAndHomework(plans []*lessonplan.Plan, classIDs []string, now time.Time) ([]StudentPlanCard, []StudentHomeworkCard) {
 	plansOut := make([]StudentPlanCard, 0)
 	homework := make([]StudentHomeworkCard, 0)
 	for _, p := range plans {
 		if !intersectsIDs(p.Info.ClassIDs, classIDs) {
+			continue
+		}
+		day := p.UpdatedAt
+		if p.PublishedAt != nil {
+			day = *p.PublishedAt
+		}
+		if !sameUTCDay(day, now) {
 			continue
 		}
 		updated := p.UpdatedAt.UTC().Format("2006-01-02T15:04:05Z")
@@ -258,7 +265,7 @@ func studentPlansAndHomework(plans []*lessonplan.Plan, classIDs []string) ([]Stu
 	return plansOut, homework
 }
 
-func filterPublishedMaterialsForClasses(all []*material.Material, classIDs []string) []StudentMaterialCard {
+func filterPublishedMaterialsForClasses(all []*material.Material, classIDs []string, now time.Time) []StudentMaterialCard {
 	out := make([]StudentMaterialCard, 0)
 	for _, item := range all {
 		if item.Status != material.StatusPublished {
@@ -267,9 +274,26 @@ func filterPublishedMaterialsForClasses(all []*material.Material, classIDs []str
 		if !intersectsIDs(item.ClassIDs, classIDs) {
 			continue
 		}
+		if !sameUTCDay(item.UpdatedAt, now) {
+			continue
+		}
 		out = append(out, StudentMaterialCard{
 			ID: item.ID, Title: item.Title, Subject: item.Subject, Grade: item.Grade,
 			UpdatedAt: item.UpdatedAt.UTC().Format("2006-01-02T15:04:05Z"),
+		})
+	}
+	return out
+}
+
+func assessmentsToday(all []*assessment.Assessment, now time.Time) []StudentAssessmentCard {
+	out := make([]StudentAssessmentCard, 0)
+	for _, a := range all {
+		if a == nil || !sameUTCDay(a.UpdatedAt, now) {
+			continue
+		}
+		out = append(out, StudentAssessmentCard{
+			ID: a.ID, Title: a.Title, Subject: a.Subject, Grade: a.Grade,
+			UpdatedAt: a.UpdatedAt.UTC().Format("2006-01-02T15:04:05Z"),
 		})
 	}
 	return out

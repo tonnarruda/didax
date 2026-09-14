@@ -464,7 +464,7 @@ func TestNewServerWithFullDeps(t *testing.T) {
 		Materials: materials.New(repo, fake, clock, ids), Corrections: corrections.New(repo, fake, clock, ids, repo, repo, nil),
 		Reports: reportsSvc, Library: library.New(repo, repo, repo), AIChat: chatSvc,
 		Home: home.New(repo, repo, repo, repo, repo, calendarSvc, reportsSvc, chatSvc, settingsSvc, clock),
-		Notifications: notifications.New(calendarSvc, repo, clock),
+		Notifications: notifications.New(calendarSvc, repo, repo, clock),
 	}, httpapi.NewDevAuth(), nil, nil)
 	if srv.Handler() == nil {
 		t.Fatal("handler nil")

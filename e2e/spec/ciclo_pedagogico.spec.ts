@@ -296,4 +296,30 @@ describe('Ciclo pedagogico', () => {
     await page.reload()
     await actor.attemptsTo(Authenticate.seesLoginAfterSessionExpired())
   })
+
+  it('rascunho WIP sem envio não aparece na fila do coordenador @critical', async ({ actor, page }) => {
+    const api = new DidaxApi()
+    const plan = draftPlan('E2E WIP fora da fila')
+    plan.awaiting_review = false
+    api.seedSession('celia@escola.didax')
+    api.seedPlan(plan)
+    await api.install(page)
+
+    await actor.attemptsTo(
+      Authenticate.asCoordinatorSeeded(),
+      ReviewQueue.openHome(),
+      ReviewQueue.seesEmptyQueue(),
+    )
+  })
+
+  it('falha ao buscar handoff persistido mostra erro claro @critical', async ({ actor, page }) => {
+    const api = new DidaxApi()
+    api.seedSession('ana@escola.didax')
+    await api.install(page)
+
+    await actor.attemptsTo(
+      Authenticate.asProfessorSeeded(),
+      Handoff.seesPersistedHandoffError(),
+    )
+  })
 })

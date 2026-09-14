@@ -29,6 +29,9 @@ func TestApproveWithReviewStoresComment(t *testing.T) {
 func TestReturnForRevisionRequiresCommentAndKeepsDraft(t *testing.T) {
 	h := newHarness(t)
 	p := h.createPlan()
+	if _, err := h.svc.SubmitForReview(h.ctx(), h.ana, p.ID); err != nil {
+		t.Fatalf("SubmitForReview: %v", err)
+	}
 	if _, err := h.svc.ReturnForRevision(h.ctx(), h.coord, p.ID, plans.ReviewInput{}); lessonplan.CodeOf(err) != lessonplan.CodeValidation {
 		t.Fatalf("sem comentário = %v", err)
 	}
@@ -39,11 +42,29 @@ func TestReturnForRevisionRequiresCommentAndKeepsDraft(t *testing.T) {
 	if got.Status != lessonplan.StatusDraft || got.ReviewComment != "refaça a BNCC" {
 		t.Fatalf("got = %+v", got)
 	}
+	if got.AwaitingReview {
+		t.Fatal("devolutiva deve limpar AwaitingReview")
+	}
 	if got.Version != 1 {
 		t.Fatalf("version = %d, quer 1 (devolutiva não gera snapshot)", got.Version)
 	}
 	if _, err := h.svc.ReturnForRevision(h.ctx(), h.ana, p.ID, plans.ReviewInput{Comment: "x"}); lessonplan.CodeOf(err) != lessonplan.CodeForbidden {
 		t.Fatalf("professor = %v", err)
+	}
+}
+
+func TestSubmitForReviewMarksAwaiting(t *testing.T) {
+	h := newHarness(t)
+	p := h.createPlan()
+	got, err := h.svc.SubmitForReview(h.ctx(), h.ana, p.ID)
+	if err != nil {
+		t.Fatalf("SubmitForReview: %v", err)
+	}
+	if !got.AwaitingReview || got.Status != lessonplan.StatusDraft {
+		t.Fatalf("got = %+v", got)
+	}
+	if _, err := h.svc.SubmitForReview(h.ctx(), h.coord, p.ID); lessonplan.CodeOf(err) != lessonplan.CodeForbidden {
+		t.Fatalf("coordenador sem CapEdit no rascunho alheio = %v", err)
 	}
 }
 

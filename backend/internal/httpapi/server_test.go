@@ -99,7 +99,7 @@ func newAPIWithBNCC(t *testing.T, catalog *bncc.Catalog) *api {
 		Library:       library.New(repo, repo, repo),
 		AIChat:        chatSvc,
 		Home:          home.New(repo, repo, repo, repo, repo, calendarSvc, reportsSvc, chatSvc, settingsSvc, clock),
-		Notifications: notifications.New(calendarSvc, repo, clock),
+		Notifications: notifications.New(calendarSvc, repo, repo, clock),
 	}, httpapi.NewDevAuth(), slog.New(slog.NewTextHandler(io.Discard, nil)), catalog)
 	return &api{t: t, handler: srv.Handler(), fake: fake, srv: srv}
 }
