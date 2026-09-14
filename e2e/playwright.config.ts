@@ -9,6 +9,7 @@ export default defineConfig<SerenityFixtures, SerenityWorkerFixtures>({
   workers: isCI ? 2 : 2,
   timeout: 30_000,
   expect: { timeout: 10_000 },
+  // Um retry em CI absorve flake raro de infra; não aumentar — falha recorrente = causa raiz.
   retries: isCI ? 1 : 0,
   reporter: [
     ['line'],

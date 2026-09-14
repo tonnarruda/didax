@@ -133,7 +133,78 @@ func TestCoordinatorPendingApprovalsHTTP(t *testing.T) {
 		t.Fatalf("pending_approvals = %v, quer 1 rascunho", body["pending_approvals"])
 	}
 	item, _ := pending[0].(map[string]any)
+	for _, key := range []string{"id", "title", "subject", "grade", "owner_id", "updated_at"} {
+		if _, ok := item[key]; !ok {
+			t.Fatalf("pending[0] sem %s: %v", key, item)
+		}
+	}
 	if item["id"] != p["id"] {
 		t.Fatalf("pending[0] = %v", item)
+	}
+}
+
+func TestStudentHomeTodayShapeAfterApproveHTTP(t *testing.T) {
+	a := newAPI(t)
+	p := a.createPlan()
+	coord := map[string]string{
+		"X-Didax-User":   "usr_coord",
+		"X-Didax-Name":   "Coord. Célia",
+		"X-Didax-Role":   "coordenador",
+		"X-Didax-Tenant": "sch_a",
+	}
+	student := map[string]string{
+		"X-Didax-User":   "stu_e582edf5eced3b15",
+		"X-Didax-Name":   "Ana Beatriz",
+		"X-Didax-Role":   "aluno",
+		"X-Didax-Tenant": "sch_a",
+	}
+	rec := a.doAs(http.MethodPost, "/v1/lesson-plans/"+p["id"].(string)+"/approve", map[string]any{"comment": "ok"}, coord)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("approve = %d — %s", rec.Code, rec.Body)
+	}
+	rec = a.doAs(http.MethodGet, "/v1/aluno/home", nil, student)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("aluno home = %d — %s", rec.Code, rec.Body)
+	}
+	body := decode(t, rec)
+	today, _ := body["today"].(map[string]any)
+	for _, key := range []string{"plans", "materials", "homework", "assessments", "events"} {
+		if _, ok := today[key]; !ok {
+			t.Fatalf("today sem %s: %v", key, today)
+		}
+	}
+}
+
+func TestBNCCCoverageShapeHTTP(t *testing.T) {
+	a := newAPI(t)
+	rec := a.do(http.MethodGet, "/v1/reports/bncc-coverage?year=2026&bimester=2", nil)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("coverage = %d — %s", rec.Code, rec.Body)
+	}
+	body := decode(t, rec)
+	for _, key := range []string{"covered", "covered_count", "plan_count"} {
+		if _, ok := body[key]; !ok {
+			t.Fatalf("coverage sem %s: %v", key, body)
+		}
+	}
+}
+
+func TestHandoffSeedShapeHTTP(t *testing.T) {
+	a := newAPI(t)
+	p := a.createPlan()
+	rec := a.do(http.MethodPost, "/v1/lesson-plans/"+p["id"].(string)+"/ai/generate_assessment", nil)
+	if rec.Code != http.StatusAccepted {
+		t.Fatalf("handoff = %d — %s", rec.Code, rec.Body)
+	}
+	rec = a.do(http.MethodGet, "/v1/handoffs/avaliacoes", nil)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("get handoff = %d — %s", rec.Code, rec.Body)
+	}
+	body := decode(t, rec)
+	seed, _ := body["seed"].(map[string]any)
+	for _, key := range []string{"source_plan_id", "title", "subject", "grade", "duration_minutes", "objectives", "outline", "syllabus"} {
+		if _, ok := seed[key]; !ok {
+			t.Fatalf("seed sem %s: %v", key, seed)
+		}
 	}
 }

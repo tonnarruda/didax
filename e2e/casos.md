@@ -28,6 +28,7 @@ Só entram nesta lista jornadas que precisam da UI (ISTQB §18). Spec: `e2e/spec
 | TC18 | Rascunho do professor aparece na fila do coordenador | [x] |
 | TC19 | Login com senha inválida mostra erro | [x] |
 | TC20 | Professor que abre área de coordenador permanece na home | [x] |
+| TC21 | Sessão expirada no reload volta para o login | [x] |
 
 ## Casos
 
@@ -363,8 +364,8 @@ Só entram nesta lista jornadas que precisam da UI (ISTQB §18). Spec: `e2e/spec
 
 **Resultado esperado:**
 
-- Aparece o alerta de erro de autenticação.
-- O usuário permanece sem sessão autenticada.
+- Aparece o alerta de erro de autenticação (`role="alert"`).
+- O usuário permanece na tela de login, sem sessão autenticada.
 
 ---
 
@@ -383,6 +384,25 @@ Só entram nesta lista jornadas que precisam da UI (ISTQB §18). Spec: `e2e/spec
 
 - O professor permanece na home (`O que você deseja fazer hoje?`).
 - Não vê a fila de aprovação.
+
+---
+
+### TC21 - Sessão expirada no reload volta para o login
+
+**Automatizado:** [x] `sessão expirada no reload volta para o login`
+
+**Pré-condição:** sessão autenticada; o mock invalida a sessão antes do reload.
+
+**Passos:**
+
+1. Entrar como professor (sessão semeada).
+2. Expirar a sessão no mock.
+3. Recarregar a página.
+
+**Resultado esperado:**
+
+- A tela de login aparece.
+- O usuário não permanece autenticado (sem badge de notificações).
 
 ---
 

@@ -1,12 +1,12 @@
-import { Ensure, includes } from '@serenity-js/assertions'
+import { Ensure, not } from '@serenity-js/assertions'
 import { Duration, Task, Wait } from '@serenity-js/core'
-import { By, Click, Enter, isVisible, Navigate, PageElement, Text } from '@serenity-js/web'
+import { By, Click, Enter, isVisible, Navigate, PageElement } from '@serenity-js/web'
 
 const emailField = () => PageElement.located(By.id('login-email')).describedAs('e-mail')
 const passwordField = () => PageElement.located(By.id('login-password')).describedAs('senha')
 const submit = () => PageElement.located(By.css('button.login__submit')).describedAs('Entrar')
 const signOut = () =>
-  PageElement.located(By.xpath("//button[normalize-space()='Sair']")).describedAs('Sair')
+  PageElement.located(By.css('button.profile__link')).describedAs('Sair')
 const loggedIn = () =>
   PageElement.located(By.css('button[aria-label="Notificações"]')).describedAs('Notificações')
 const loginTitle = () =>
@@ -51,7 +51,16 @@ export const Authenticate = {
       Enter.theValue(password).into(passwordField()),
       Click.on(submit()),
       Wait.upTo(Duration.ofSeconds(10)).until(loginError(), isVisible()),
-      Ensure.that(Text.of(loginError()), includes('Sua sessão expirou')),
+      Ensure.that(loginTitle(), isVisible()),
+      Ensure.that(loggedIn(), not(isVisible())),
+    ),
+
+  /** Após `DidaxApi.expireSession` + reload, o boot recebe 401 no refresh. */
+  seesLoginAfterSessionExpired: () =>
+    Task.where(
+      '#actor vê a tela de login após sessão expirada',
+      Wait.upTo(Duration.ofSeconds(10)).until(loginTitle(), isVisible()),
+      Ensure.that(loggedIn(), not(isVisible())),
     ),
 
   signOut: () =>

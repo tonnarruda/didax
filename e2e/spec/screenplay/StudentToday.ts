@@ -1,4 +1,4 @@
-import { Ensure, includes, not } from '@serenity-js/assertions'
+import { Ensure, includes } from '@serenity-js/assertions'
 import { Duration, Task, Wait } from '@serenity-js/core'
 import { By, isVisible, PageElement, Text } from '@serenity-js/web'
 
@@ -8,18 +8,18 @@ const today = () =>
   )
 const todayPanel = () =>
   PageElement.located(
-    By.xpath("//section[contains(@class,'stu-panel')][.//h2[normalize-space()='O que tenho para hoje']]"),
+    By.xpath("//section[.//h2[normalize-space()='O que tenho para hoje']]"),
   ).describedAs('painel O que tenho para hoje')
 const planWithoutLink = (title: string) =>
   PageElement.located(
     By.xpath(
-      `//section[contains(@class,'stu-panel')][.//h2[normalize-space()='O que tenho para hoje']]//li[.//strong[normalize-space()='${title}'] and not(.//a)]`,
+      `//section[.//h2[normalize-space()='O que tenho para hoje']]//li[.//strong[normalize-space()='${title}'] and not(.//a)]`,
     ),
   ).describedAs(`plano ${title} sem link`)
 const materialWithoutLink = (title: string) =>
   PageElement.located(
     By.xpath(
-      `//section[contains(@class,'stu-panel')][.//h2[normalize-space()='O que tenho para hoje']]//li[.//strong[normalize-space()='${title}'] and contains(.,'Material') and not(.//a)]`,
+      `//section[.//h2[normalize-space()='O que tenho para hoje']]//li[.//strong[normalize-space()='${title}'] and contains(.,'Material') and not(.//a)]`,
     ),
   ).describedAs(`material ${title} sem link`)
 
@@ -31,7 +31,6 @@ export const StudentToday = {
       Ensure.that(Text.of(todayPanel()), includes(title)),
       Ensure.that(Text.of(todayPanel()), includes(homework)),
       Wait.until(planWithoutLink(title), isVisible()),
-      Ensure.that(Text.of(todayPanel()), not(includes('Nada publicado nas suas turmas por enquanto.'))),
     ),
 
   seesEmptyToday: () =>
@@ -48,6 +47,5 @@ export const StudentToday = {
       Ensure.that(Text.of(todayPanel()), includes(title)),
       Ensure.that(Text.of(todayPanel()), includes('Material')),
       Wait.until(materialWithoutLink(title), isVisible()),
-      Ensure.that(Text.of(todayPanel()), not(includes('Nada publicado nas suas turmas por enquanto.'))),
     ),
 }

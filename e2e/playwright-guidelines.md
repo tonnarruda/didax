@@ -10,10 +10,15 @@
 
 Um `describe` externo por arquivo. O nome do `describe` segue o nome do arquivo (`ciclo_pedagogico.spec.ts` → `Ciclo pedagogico`).
 
-Tags vão no título do cenário (`@smoke`, `@critical`). Smoke = jornadas cross-role mínimas para PR; critical = regressão do epic.
+Tags vão no título do cenário (`@smoke`, `@critical`, `@regression`).
+
+- `@smoke` — jornadas cross-role mínimas para PR (`npm run test:smoke`)
+- `@critical` — regressão do epic
+- `@regression` — superfícies alternativas do mesmo outcome (ex.: aprovar no editor/lista); entram no `npm test` completo
 
 ```bash
 npx playwright test --grep @smoke
+npx playwright test --grep @critical
 npx playwright test
 ```
 
@@ -32,7 +37,9 @@ Regras:
 
 O frontend sobe com o `webServer` do Playwright (`npm run dev` em `frontend/`). `reuseExistingServer` é permitido em local; em CI (`CI=true`) o server é sempre iniciado pelo Playwright.
 
-Contrato HTTP do ciclo pedagógico: `backend/internal/httpapi/cycle_http_test.go`. O spec `ciclo_contrato.spec.ts` confere que as rotas do mock existem em `server.go`.
+Contrato HTTP do ciclo pedagógico: `backend/internal/httpapi/cycle_http_test.go` (semântica). O spec `ciclo_contrato.spec.ts` confere paths em `server.go` e o shape do mock (`contractFields.ts`). Factories do mock: `screenplay/mock/factories.ts`.
+
+**Escopo:** verde nesta suíte não aprova o produto inteiro — ver `e2e/README.md`.
 
 ## Selectors
 

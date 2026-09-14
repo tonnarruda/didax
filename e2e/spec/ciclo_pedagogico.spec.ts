@@ -199,7 +199,7 @@ describe('Ciclo pedagogico', () => {
     )
   })
 
-  it('coordenador aprova o rascunho pelo editor do plano @critical', async ({ actor, page }) => {
+  it('coordenador aprova o rascunho pelo editor do plano @regression @critical', async ({ actor, page }) => {
     const api = new DidaxApi()
     const plan = draftPlan('E2E Aprovação no editor')
     api.seedSession('celia@escola.didax')
@@ -237,7 +237,7 @@ describe('Ciclo pedagogico', () => {
     )
   })
 
-  it('coordenador aprova o rascunho pela lista de planos @critical', async ({ actor, page }) => {
+  it('coordenador aprova o rascunho pela lista de planos @regression @critical', async ({ actor, page }) => {
     const api = new DidaxApi()
     const plan = draftPlan('E2E Aprovação na lista')
     api.seedSession('celia@escola.didax')
@@ -284,5 +284,16 @@ describe('Ciclo pedagogico', () => {
       Authenticate.asProfessorSeeded(),
       Access.professorStaysOnHomeFrom('/coordenador'),
     )
+  })
+
+  it('sessão expirada no reload volta para o login @critical', async ({ actor, page }) => {
+    const api = new DidaxApi()
+    api.seedSession('ana@escola.didax')
+    await api.install(page)
+
+    await actor.attemptsTo(Authenticate.asProfessorSeeded())
+    api.expireSession()
+    await page.reload()
+    await actor.attemptsTo(Authenticate.seesLoginAfterSessionExpired())
   })
 })
