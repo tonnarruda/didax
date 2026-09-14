@@ -271,7 +271,7 @@ func TestRunWithContextHealthz(t *testing.T) {
 
 	uri := os.Getenv("MONGO_URI")
 	if uri == "" {
-		uri = "mongodb://127.0.0.1:27019"
+		t.Skip("MONGO_URI não definida: pulando teste de integração runWithContext")
 	}
 	port := freePort(t)
 	t.Setenv("AUTH_MODE", config.AuthDev)

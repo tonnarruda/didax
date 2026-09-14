@@ -48,5 +48,8 @@ describe('session', () => {
     assert.equal(areaAllowedForRole('coordenador', '/'), false)
     assert.equal(areaAllowedForRole('aluno', '/aluno'), true)
     assert.equal(areaAllowedForRole('aluno', '/'), false)
+    assert.equal(areaAllowedForRole('aluno', '/coordenador'), false)
+    assert.equal(areaAllowedForRole('aluno', '/planos/abc'), false)
+    assert.equal(areaAllowedForRole('professor', '/coordenador/planos'), false)
   })
 })
