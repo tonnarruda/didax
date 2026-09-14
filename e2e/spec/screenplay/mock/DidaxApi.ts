@@ -103,10 +103,14 @@ type Coverage = {
   plan_count: number
 }
 
+function newId(): string {
+  return crypto.randomUUID()
+}
+
 export function publishedMaterial(title: string): Material {
   const now = '2026-09-13T12:00:00Z'
   return {
-    id: '00000000-0000-4000-8000-0000000000cc',
+    id: newId(),
     title,
     type: 'slides',
     subject: 'História',
@@ -145,7 +149,7 @@ const USERS: Record<string, { password: string; user: User }> = {
 export function draftPlan(title: string, homework = 'Ler o capítulo 3'): Plan {
   const now = '2026-09-13T12:00:00Z'
   return {
-    id: '00000000-0000-4000-8000-000000000001',
+    id: newId(),
     owner_id: 'usr_ana',
     status: 'draft',
     origin: 'manual',
@@ -220,6 +224,13 @@ export class DidaxApi {
     })
   }
 
+  /** Pré-autentica o mock para o boot via refresh — evita login UI em testes que não exercitam auth. */
+  seedSession(email: string): void {
+    const account = USERS[email]
+    if (!account) throw new Error(`conta mock desconhecida: ${email}`)
+    this.session = { ...account.user }
+  }
+
   async install(page: Page): Promise<void> {
     await page.context().route('**/v1/**', async (route) => {
       try {
@@ -277,7 +288,7 @@ export class DidaxApi {
     }
     if (method === 'POST' && path === '/v1/auth/logout') {
       this.session = null
-      return { status: 204, body: '' }
+      return { status: 204, contentType: 'application/json', body: '' }
     }
     if (method === 'GET' && path === '/v1/notifications') {
       return this.json(200, { items: this.notifications })
@@ -397,7 +408,7 @@ export class DidaxApi {
       const body = payload as { title?: string; subject?: string; grade?: string; source_plan_id?: string }
       const now = '2026-09-13T12:00:00Z'
       const created: Assessment = {
-        id: '00000000-0000-4000-8000-0000000000aa',
+        id: newId(),
         title: body.title || 'Avaliação',
         subject: body.subject || '',
         grade: body.grade || '',
@@ -432,7 +443,7 @@ export class DidaxApi {
       }
       const now = '2026-09-13T12:00:00Z'
       const created: Material = {
-        id: '00000000-0000-4000-8000-0000000000bb',
+        id: newId(),
         title: body.title || 'Material',
         type: body.type || 'slides',
         subject: body.subject || '',
@@ -479,7 +490,22 @@ export class DidaxApi {
     if (method === 'GET' && path === '/v1/classes') {
       return this.json(200, { items: [] })
     }
-    if (method === 'GET') return this.json(200, { items: [] })
-    return this.json(200, {})
+    return this.json(404, {
+      error: { code: 'not_found', message: `rota mock não implementada: ${method} ${path}` },
+    })
   }
 }
+
+/** Rotas do ciclo pedagógico que o mock E2E e o backend HTTP devem cobrir. */
+export const CYCLE_BACKEND_ROUTES = [
+  'POST /v1/lesson-plans/{id}/approve',
+  'POST /v1/lesson-plans/{id}/return',
+  'GET /v1/coordenador/home',
+  'GET /v1/aluno/home',
+  'GET /v1/reports/bncc-coverage',
+  'GET /v1/notifications',
+  'PATCH /v1/notifications/{id}/read',
+  'POST /v1/assessments/from-handoff',
+  'POST /v1/materials/from-handoff',
+  'GET /v1/handoffs/{module}',
+] as const

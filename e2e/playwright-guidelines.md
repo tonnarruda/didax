@@ -10,7 +10,12 @@
 
 Um `describe` externo por arquivo. O nome do `describe` segue o nome do arquivo (`ciclo_pedagogico.spec.ts` → `Ciclo pedagogico`).
 
-Tags vão no título do cenário (`@critical`).
+Tags vão no título do cenário (`@smoke`, `@critical`). Smoke = jornadas cross-role mínimas para PR; critical = regressão do epic.
+
+```bash
+npx playwright test --grep @smoke
+npx playwright test
+```
 
 ## Mock first
 
@@ -23,8 +28,11 @@ Regras:
 3. Mutar o mock quando a UI dispara POST/PATCH (devolver, aprovar, marcar lida), para o reload da tela ver o novo estado.
 4. Não chamar Mongo, JWT real, nem IA.
 5. Não inventar contrato: corpos mockados copiam campos lidos em `frontend/src` e nos DTOs HTTP.
+6. Rota `/v1/**` não implementada no mock deve responder **404** (nunca 200 genérico).
 
-O frontend sobe com o `webServer` do Playwright (`npm run dev` em `frontend/`). `reuseExistingServer` é permitido em local.
+O frontend sobe com o `webServer` do Playwright (`npm run dev` em `frontend/`). `reuseExistingServer` é permitido em local; em CI (`CI=true`) o server é sempre iniciado pelo Playwright.
+
+Contrato HTTP do ciclo pedagógico: `backend/internal/httpapi/cycle_http_test.go`. O spec `ciclo_contrato.spec.ts` confere que as rotas do mock existem em `server.go`.
 
 ## Selectors
 
@@ -34,7 +42,8 @@ Ordem: `id` → `role`/`aria-label` → texto visível lido no produto → class
 
 ## Auth
 
-Login só pela UI (`#login-email`, `#login-password`, `button.login__submit`).
+- Jornadas que **exercitam login/logout ou troca de papel**: login pela UI (`#login-email`, `#login-password`, `button.login__submit`).
+- Demais testes de um único papel: `DidaxApi.seedSession(email)` + `Authenticate.as*Seeded()` (refresh no boot restaura a sessão do mock).
 
 Contas piloto (texto da própria tela de login):
 
@@ -43,11 +52,15 @@ Contas piloto (texto da própria tela de login):
 - `ana.beatriz@aluno.didax` — aluno
 - senha `Didax!demo`
 
-`POST /v1/auth/refresh` no boot responde 401 para a sessão começar vazia.
+`POST /v1/auth/refresh` no boot responde 401 quando não há `seedSession`, para a sessão começar vazia.
 
 ## Independência
 
-Cada teste cria o próprio `DidaxApi` e títulos únicos. Nenhum teste depende do estado de outro.
+Cada teste cria o próprio `DidaxApi`, títulos únicos e IDs gerados (`crypto.randomUUID`). Nenhum teste depende do estado de outro. A suíte roda em paralelo (`fullyParallel`, 2 workers).
+
+## CI
+
+Workflow: `.github/workflows/e2e.yml`. Em falha, publica `e2e/test-results` (trace/screenshot).
 
 ## Não fazer
 
@@ -55,3 +68,4 @@ Cada teste cria o próprio `DidaxApi` e títulos únicos. Nenhum teste depende d
 - Retry ou assertion frouxa para forçar verde.
 - Segundo spec que só reloga e asserta mais um campo da mesma jornada — estenda o existente.
 - Alterar código de produto.
+- Catch-all 200 no mock para rotas desconhecidas.

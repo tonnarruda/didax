@@ -25,6 +25,9 @@ Só entram nesta lista jornadas que precisam da UI (ISTQB §18). Spec: `e2e/spec
 | TC15 | Aluno vê material publicado em O que tenho para hoje | [x] |
 | TC16 | Professor não vê Aprovar no próprio rascunho | [x] |
 | TC17 | Coordenador aprova o rascunho pela lista de planos | [x] |
+| TC18 | Rascunho do professor aparece na fila do coordenador | [x] |
+| TC19 | Login com senha inválida mostra erro | [x] |
+| TC20 | Professor que abre área de coordenador permanece na home | [x] |
 
 ## Casos
 
@@ -130,6 +133,7 @@ Só entram nesta lista jornadas que precisam da UI (ISTQB §18). Spec: `e2e/spec
 **Resultado esperado:**
 
 - O item mostra o prazo (`Prazo:`) junto do rascunho.
+- O item mostra a devolutiva (`Devolutiva: inclua a BNCC`).
 
 ---
 
@@ -216,7 +220,7 @@ Só entram nesta lista jornadas que precisam da UI (ISTQB §18). Spec: `e2e/spec
 **Resultado esperado:**
 
 - O aluno permanece em `Minha área`.
-- Não vê a fila de aprovação nem o editor do plano.
+- Não vê a fila de aprovação nem o botão Aprovar do editor.
 
 ---
 
@@ -325,6 +329,63 @@ Só entram nesta lista jornadas que precisam da UI (ISTQB §18). Spec: `e2e/spec
 
 ---
 
+### TC18 - Rascunho do professor aparece na fila do coordenador
+
+**Automatizado:** [x] `rascunho do professor aparece na fila do coordenador`
+
+**Pré-condição:** há um plano em rascunho do professor.
+
+**Passos:**
+
+1. Entrar como professor e abrir a lista de planos.
+2. Confirmar o rascunho na lista.
+3. Sair e entrar como coordenador.
+4. Abrir a fila de aprovação.
+
+**Resultado esperado:**
+
+- O professor vê o rascunho na lista.
+- O coordenador vê o mesmo título na fila.
+
+---
+
+### TC19 - Login com senha inválida mostra erro
+
+**Automatizado:** [x] `login com senha inválida mostra erro`
+
+**Pré-condição:** nenhuma.
+
+**Passos:**
+
+1. Abrir a tela de login.
+2. Informar e-mail válido e senha inválida.
+3. Submeter.
+
+**Resultado esperado:**
+
+- Aparece o alerta de erro de autenticação.
+- O usuário permanece sem sessão autenticada.
+
+---
+
+### TC20 - Professor que abre área de coordenador permanece na home
+
+**Automatizado:** [x] `professor que abre área de coordenador permanece na home`
+
+**Pré-condição:** sessão do professor autenticada.
+
+**Passos:**
+
+1. Entrar como professor.
+2. Abrir a rota `/coordenador`.
+
+**Resultado esperado:**
+
+- O professor permanece na home (`O que você deseja fazer hoje?`).
+- Não vê a fila de aprovação.
+
+---
+
 ## Fora desta camada
 
 Não viram caso E2E (API/unidade cobrem):
@@ -332,3 +393,5 @@ Não viram caso E2E (API/unidade cobrem):
 - HTTP 422 ao devolver sem comentário — a UI já desabilita Devolver (TC01).
 - Janela de bimestre no domínio.
 - Clone da semente de handoff no repositório.
+- Criação HTTP do plano → `pending_approvals` — `TestCoordinatorPendingApprovalsHTTP` em `backend/internal/httpapi/cycle_http_test.go` (TC18 cobre a visibilidade UI professor↔fila).
+- `areaAllowedForRole` puro — `frontend/src/lib/session.test.js` (TC11/TC20 cobrem o wiring de redirect).

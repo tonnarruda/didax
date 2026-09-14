@@ -1,4 +1,4 @@
-import { Ensure, includes } from '@serenity-js/assertions'
+import { Ensure, includes, not } from '@serenity-js/assertions'
 import { Duration, Task, Wait } from '@serenity-js/core'
 import { By, Click, Enter, isVisible, Navigate, PageElement, Text } from '@serenity-js/web'
 
@@ -72,10 +72,31 @@ export const ReviewQueue = {
       Ensure.that(Text.of(emptyQueue()), includes('Nenhum rascunho aguardando revisão.')),
     ),
 
-  seesDueDate: (title: string) =>
+  seesDueDateAndDevolutiva: (title: string, comment: string) =>
     Task.where(
-      `#actor vê o prazo de ${title}`,
+      `#actor vê prazo e devolutiva de ${title}`,
       Wait.upTo(Duration.ofSeconds(10)).until(dueInQueue(title), isVisible()),
+      Wait.until(devolutivaInQueue(comment), isVisible()),
+      Ensure.that(Text.of(devolutivaInQueue(comment)), includes(`Devolutiva: ${comment}`)),
+    ),
+
+  itemLeftQueue: (title: string) =>
+    Task.where(
+      `#actor confirma que ${title} saiu da fila`,
+      Ensure.that(
+        PageElement.located(
+          By.xpath(
+            `//li[contains(@class,'coord-queue__item')][.//strong[normalize-space()='${title}']]`,
+          ),
+        ).describedAs('item na fila'),
+        not(isVisible()),
+      ),
+    ),
+
+  seesDraftInQueue: (title: string) =>
+    Task.where(
+      `#actor vê ${title} na fila`,
+      Wait.upTo(Duration.ofSeconds(10)).until(reviewButton(title), isVisible()),
     ),
 
   seesDevolutivaOnPlan: (planId: string, comment: string) =>

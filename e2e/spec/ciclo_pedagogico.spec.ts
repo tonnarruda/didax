@@ -1,6 +1,4 @@
 import { describe, it } from '@serenity-js/playwright-test'
-import { Ensure, not } from '@serenity-js/assertions'
-import { By, PageElement, isVisible } from '@serenity-js/web'
 
 import { Access } from './screenplay/Access'
 import { Authenticate } from './screenplay/Authenticate'
@@ -27,7 +25,7 @@ const slidesHandoff = (title: string) => ({
 })
 
 describe('Ciclo pedagogico', () => {
-  it('coordenador devolve rascunho e professor vê a devolutiva @critical', async ({ actor, page }) => {
+  it('coordenador devolve rascunho e professor vê a devolutiva @smoke @critical', async ({ actor, page }) => {
     const api = new DidaxApi()
     const plan = draftPlan('E2E Devolutiva BNCC')
     api.seedPlan(plan)
@@ -43,7 +41,7 @@ describe('Ciclo pedagogico', () => {
     )
   })
 
-  it('coordenador aprova rascunho e aluno vê o plano hoje @critical', async ({ actor, page }) => {
+  it('coordenador aprova rascunho e aluno vê o plano hoje @smoke @critical', async ({ actor, page }) => {
     const api = new DidaxApi()
     const plan = draftPlan('E2E Aula publicada', 'Exercícios da página 12')
     api.seedPlan(plan)
@@ -53,10 +51,7 @@ describe('Ciclo pedagogico', () => {
       Authenticate.asCoordinator(),
       ReviewQueue.openHome(),
       ReviewQueue.approveDraft(plan.info.title),
-      Ensure.that(
-        PageElement.located(By.xpath(`//li[contains(@class,'coord-queue__item')][.//strong[normalize-space()='${plan.info.title}']]`)).describedAs('item na fila'),
-        not(isVisible()),
-      ),
+      ReviewQueue.itemLeftQueue(plan.info.title),
       Authenticate.signOut(),
       Authenticate.asStudent(),
       StudentToday.seesPublishedPlan(plan.info.title, 'Exercícios da página 12'),
@@ -65,6 +60,7 @@ describe('Ciclo pedagogico', () => {
 
   it('professor marca notificação como lida e o badge some @critical', async ({ actor, page }) => {
     const api = new DidaxApi()
+    api.seedSession('ana@escola.didax')
     api.seedNotification({
       id: 'event-e2e-1',
       title: 'E2E Reunião pedagógica',
@@ -75,17 +71,18 @@ describe('Ciclo pedagogico', () => {
     await api.install(page)
 
     await actor.attemptsTo(
-      Authenticate.asProfessor(),
+      Authenticate.asProfessorSeeded(),
       Notifications.markEventRead('E2E Reunião pedagógica'),
     )
   })
 
   it('coordenador vê a fila vazia quando não há rascunho @critical', async ({ actor, page }) => {
     const api = new DidaxApi()
+    api.seedSession('celia@escola.didax')
     await api.install(page)
 
     await actor.attemptsTo(
-      Authenticate.asCoordinator(),
+      Authenticate.asCoordinatorSeeded(),
       ReviewQueue.openHome(),
       ReviewQueue.seesEmptyQueue(),
     )
@@ -93,10 +90,11 @@ describe('Ciclo pedagogico', () => {
 
   it('aluno vê o hoje vazio quando nada foi publicado @critical', async ({ actor, page }) => {
     const api = new DidaxApi()
+    api.seedSession('ana.beatriz@aluno.didax')
     await api.install(page)
 
     await actor.attemptsTo(
-      Authenticate.asStudent(),
+      Authenticate.asStudentSeeded(),
       StudentToday.seesEmptyToday(),
     )
   })
@@ -106,18 +104,20 @@ describe('Ciclo pedagogico', () => {
     const plan = draftPlan('E2E Plano com prazo')
     plan.review_comment = 'inclua a BNCC'
     plan.review_due_at = '2026-12-20T15:00:00Z'
+    api.seedSession('celia@escola.didax')
     api.seedPlan(plan)
     await api.install(page)
 
     await actor.attemptsTo(
-      Authenticate.asCoordinator(),
+      Authenticate.asCoordinatorSeeded(),
       ReviewQueue.openHome(),
-      ReviewQueue.seesDueDate(plan.info.title),
+      ReviewQueue.seesDueDateAndDevolutiva(plan.info.title, 'inclua a BNCC'),
     )
   })
 
   it('professor cria avaliação a partir do handoff persistido sem sessionStorage @critical', async ({ actor, page }) => {
     const api = new DidaxApi()
+    api.seedSession('ana@escola.didax')
     api.seedHandoff({
       source_plan_id: '00000000-0000-4000-8000-000000000001',
       title: 'E2E Avaliação do plano',
@@ -133,19 +133,20 @@ describe('Ciclo pedagogico', () => {
     await api.install(page)
 
     await actor.attemptsTo(
-      Authenticate.asProfessor(),
+      Authenticate.asProfessorSeeded(),
       Handoff.opensPersistedAssessment('E2E Avaliação do plano'),
     )
   })
 
   it('professor vê habilidades BNCC cobertas no relatório do bimestre @critical', async ({ actor, page }) => {
     const api = new DidaxApi()
+    api.seedSession('ana@escola.didax')
     api.seedCoverage([{ code: 'EF09HI04', description: 'Revolução Francesa', plan_count: 1 }])
     api.seedCoverageForBimester('1', [])
     await api.install(page)
 
     await actor.attemptsTo(
-      Authenticate.asProfessor(),
+      Authenticate.asProfessorSeeded(),
       BnccCoverage.seesSkill('EF09HI04'),
       BnccCoverage.switchesBimesterAndSeesEmpty('EF09HI04'),
     )
@@ -153,32 +154,35 @@ describe('Ciclo pedagogico', () => {
 
   it('professor cria material a partir do handoff persistido sem sessionStorage @critical', async ({ actor, page }) => {
     const api = new DidaxApi()
+    api.seedSession('ana@escola.didax')
     api.seedHandoff(slidesHandoff('E2E Slides do plano'), 'slides')
     await api.install(page)
 
     await actor.attemptsTo(
-      Authenticate.asProfessor(),
+      Authenticate.asProfessorSeeded(),
       Handoff.opensPersistedMaterial('E2E Slides do plano'),
     )
   })
 
   it('handoff de slides não preenche uma nova avaliação @critical', async ({ actor, page }) => {
     const api = new DidaxApi()
+    api.seedSession('ana@escola.didax')
     api.seedHandoff(slidesHandoff('E2E Slides isolados'), 'slides')
     await api.install(page)
 
     await actor.attemptsTo(
-      Authenticate.asProfessor(),
+      Authenticate.asProfessorSeeded(),
       Handoff.doesNotCreateAssessmentFromSlides('E2E Slides isolados'),
     )
   })
 
-  it('aluno que abre área de coordenador ou plano permanece na área do aluno @critical', async ({ actor, page }) => {
+  it('aluno que abre área de coordenador ou plano permanece na área do aluno @smoke @critical', async ({ actor, page }) => {
     const api = new DidaxApi()
+    api.seedSession('ana.beatriz@aluno.didax')
     await api.install(page)
 
     await actor.attemptsTo(
-      Authenticate.asStudent(),
+      Authenticate.asStudentSeeded(),
       Access.studentStaysOnHomeFrom('/coordenador'),
       Access.studentStaysOnHomeFrom('/planos/00000000-0000-4000-8000-000000000001'),
     )
@@ -186,10 +190,11 @@ describe('Ciclo pedagogico', () => {
 
   it('professor vê cobertura BNCC vazia no bimestre @critical', async ({ actor, page }) => {
     const api = new DidaxApi()
+    api.seedSession('ana@escola.didax')
     await api.install(page)
 
     await actor.attemptsTo(
-      Authenticate.asProfessor(),
+      Authenticate.asProfessorSeeded(),
       BnccCoverage.seesEmptyCoverage(),
     )
   })
@@ -197,22 +202,24 @@ describe('Ciclo pedagogico', () => {
   it('coordenador aprova o rascunho pelo editor do plano @critical', async ({ actor, page }) => {
     const api = new DidaxApi()
     const plan = draftPlan('E2E Aprovação no editor')
+    api.seedSession('celia@escola.didax')
     api.seedPlan(plan)
     await api.install(page)
 
     await actor.attemptsTo(
-      Authenticate.asCoordinator(),
+      Authenticate.asCoordinatorSeeded(),
       PlanEditor.approveFromEditor(plan.id),
     )
   })
 
   it('aluno vê material publicado no que tem para hoje @critical', async ({ actor, page }) => {
     const api = new DidaxApi()
+    api.seedSession('ana.beatriz@aluno.didax')
     api.seedMaterial(publishedMaterial('E2E Slides publicados'))
     await api.install(page)
 
     await actor.attemptsTo(
-      Authenticate.asStudent(),
+      Authenticate.asStudentSeeded(),
       StudentToday.seesPublishedMaterial('E2E Slides publicados'),
     )
   })
@@ -220,11 +227,12 @@ describe('Ciclo pedagogico', () => {
   it('professor não vê Aprovar no próprio rascunho @critical', async ({ actor, page }) => {
     const api = new DidaxApi()
     const plan = draftPlan('E2E Rascunho do professor')
+    api.seedSession('ana@escola.didax')
     api.seedPlan(plan)
     await api.install(page)
 
     await actor.attemptsTo(
-      Authenticate.asProfessor(),
+      Authenticate.asProfessorSeeded(),
       PlanEditor.professorDoesNotSeeApprove(plan.id),
     )
   })
@@ -232,12 +240,49 @@ describe('Ciclo pedagogico', () => {
   it('coordenador aprova o rascunho pela lista de planos @critical', async ({ actor, page }) => {
     const api = new DidaxApi()
     const plan = draftPlan('E2E Aprovação na lista')
+    api.seedSession('celia@escola.didax')
     api.seedPlan(plan)
     await api.install(page)
 
     await actor.attemptsTo(
-      Authenticate.asCoordinator(),
+      Authenticate.asCoordinatorSeeded(),
       PlanList.approveFromList(plan.info.title),
+    )
+  })
+
+  it('rascunho do professor aparece na fila do coordenador @critical', async ({ actor, page }) => {
+    const api = new DidaxApi()
+    const plan = draftPlan('E2E Rascunho na fila')
+    api.seedPlan(plan)
+    await api.install(page)
+
+    await actor.attemptsTo(
+      Authenticate.asProfessor(),
+      PlanList.seesDraft(plan.info.title),
+      Authenticate.signOut(),
+      Authenticate.asCoordinator(),
+      ReviewQueue.openHome(),
+      ReviewQueue.seesDraftInQueue(plan.info.title),
+    )
+  })
+
+  it('login com senha inválida mostra erro @critical', async ({ actor, page }) => {
+    const api = new DidaxApi()
+    await api.install(page)
+
+    await actor.attemptsTo(
+      Authenticate.loginFails('ana@escola.didax', 'senha-errada'),
+    )
+  })
+
+  it('professor que abre área de coordenador permanece na home @critical', async ({ actor, page }) => {
+    const api = new DidaxApi()
+    api.seedSession('ana@escola.didax')
+    await api.install(page)
+
+    await actor.attemptsTo(
+      Authenticate.asProfessorSeeded(),
+      Access.professorStaysOnHomeFrom('/coordenador'),
     )
   })
 })

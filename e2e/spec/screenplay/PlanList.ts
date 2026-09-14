@@ -16,6 +16,13 @@ const successBanner = () =>
   PageElement.located(By.css('.banner')).describedAs('banner de feedback')
 
 export const PlanList = {
+  seesDraft: (title: string) =>
+    Task.where(
+      `#actor vê o rascunho ${title} na lista`,
+      Navigate.to('/planos'),
+      Wait.upTo(Duration.ofSeconds(10)).until(planTitle(title), isVisible()),
+    ),
+
   approveFromList: (title: string) =>
     Task.where(
       `#actor aprova ${title} pela lista`,
