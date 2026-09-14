@@ -12,7 +12,7 @@ const approvalQueue = () =>
   PageElement.located(By.css('[aria-label="Fila de aprovação"]')).describedAs('fila de aprovação')
 const headerApprove = () =>
   PageElement.located(
-    By.xpath("//div[contains(@class,'ie-head__actions')]//button[normalize-space()='Aprovar']"),
+    By.xpath("//*[contains(@class,'ie-head__actions')]//button[contains(.,'Aprovar')]"),
   ).describedAs('Aprovar no editor')
 
 export const Access = {

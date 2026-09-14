@@ -34,6 +34,7 @@ Regras:
 4. Não chamar Mongo, JWT real, nem IA.
 5. Não inventar contrato: corpos mockados copiam campos lidos em `frontend/src` e nos DTOs HTTP.
 6. Rota `/v1/**` não implementada no mock deve responder **404** (nunca 200 genérico).
+7. Handlers do mock ficam em `screenplay/mock/handlers.ts` (auth, homes, plans, handoff, reports).
 
 O frontend sobe com o `webServer` do Playwright (`npm run dev` em `frontend/`). `reuseExistingServer` é permitido em local; em CI (`CI=true`) o server é sempre iniciado pelo Playwright.
 

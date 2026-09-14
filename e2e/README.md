@@ -26,4 +26,4 @@ Casos: [`casos.md`](./casos.md).
 
 ## CI
 
-Workflow: `.github/workflows/e2e.yml`. Em falha publica `test-results`.
+Workflow: `.github/workflows/e2e.yml` — job `smoke` (`@smoke`) e, em seguida, job `e2e` (suíte completa). Em falha publica `test-results`.

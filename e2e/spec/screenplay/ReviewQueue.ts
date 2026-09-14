@@ -4,33 +4,55 @@ import { By, Click, Enter, isVisible, Navigate, PageElement, Text } from '@seren
 
 const queue = () =>
   PageElement.located(By.css('[aria-label="Fila de aprovação"]')).describedAs('fila de aprovação')
+
+const queueItem = (title: string) =>
+  PageElement.located(
+    By.xpath(
+      `//*[@aria-label="Fila de aprovação"]//li[.//strong[normalize-space()='${title}']]`,
+    ),
+  ).describedAs(`item ${title}`)
+
 const reviewButton = (title: string) =>
   PageElement.located(
     By.xpath(
-      `//li[contains(@class,'coord-queue__item')][.//strong[normalize-space()='${title}']]//button[normalize-space()='Revisar']`,
+      `//*[@aria-label="Fila de aprovação"]//li[.//strong[normalize-space()='${title}']]//button[normalize-space()='Revisar']`,
     ),
   ).describedAs(`Revisar ${title}`)
+
+const dialog = () => PageElement.located(By.css('[role="dialog"]')).describedAs('diálogo')
 const commentField = () =>
-  PageElement.located(By.css('.modal textarea.input')).describedAs('comentário pedagógico')
+  PageElement.located(By.css('[role="dialog"] textarea')).describedAs('comentário pedagógico')
 const returnButton = () =>
-  PageElement.located(By.xpath("//footer[contains(@class,'modal__foot')]//button[normalize-space()='Devolver']")).describedAs('Devolver')
+  PageElement.located(
+    By.xpath("//*[@role='dialog']//button[normalize-space()='Devolver']"),
+  ).describedAs('Devolver')
 const returnDisabled = () =>
   PageElement.located(
-    By.xpath("//footer[contains(@class,'modal__foot')]//button[normalize-space()='Devolver'][@disabled]"),
+    By.xpath("//*[@role='dialog']//button[normalize-space()='Devolver'][@disabled]"),
   ).describedAs('Devolver desabilitado')
+const approveButton = () =>
+  PageElement.located(
+    By.xpath("//*[@role='dialog']//button[normalize-space()='Aprovar']"),
+  ).describedAs('Aprovar')
 const emptyQueue = () =>
-  PageElement.located(By.css('.coord-panel__empty')).describedAs('fila vazia')
+  PageElement.located(By.css('[aria-label="Fila de aprovação"] .coord-panel__empty')).describedAs(
+    'fila vazia',
+  )
 const dueInQueue = (title: string) =>
   PageElement.located(
-    By.xpath(`//li[contains(@class,'coord-queue__item')][.//strong[normalize-space()='${title}']][contains(.,'Prazo:')]`),
+    By.xpath(
+      `//*[@aria-label="Fila de aprovação"]//li[.//strong[normalize-space()='${title}']][contains(.,'Prazo:')]`,
+    ),
   ).describedAs(`prazo de ${title}`)
-const approveButton = () =>
-  PageElement.located(By.xpath("//footer[contains(@class,'modal__foot')]//button[normalize-space()='Aprovar']")).describedAs('Aprovar')
 const devolutivaInQueue = (comment: string) =>
-  PageElement.located(By.xpath(`//li[contains(@class,'coord-queue__item')][contains(.,'Devolutiva: ${comment}')]`)).describedAs('devolutiva na fila')
+  PageElement.located(
+    By.xpath(
+      `//*[@aria-label="Fila de aprovação"]//li[contains(.,'Devolutiva: ${comment}')]`,
+    ),
+  ).describedAs('devolutiva na fila')
 const planDevolutiva = () =>
   PageElement.located(
-    By.xpath("//div[contains(@class,'banner')][contains(.,'Devolutiva do coordenador')]"),
+    By.xpath("//div[contains(@class,'banner--')][contains(.,'Devolutiva do coordenador')]"),
   ).describedAs('banner de devolutiva')
 const schoolHeading = () =>
   PageElement.located(By.css('.page-head__title')).describedAs('título da home')
@@ -48,6 +70,7 @@ export const ReviewQueue = {
       `#actor devolve ${title}`,
       Wait.until(reviewButton(title), isVisible()),
       Click.on(reviewButton(title)),
+      Wait.until(dialog(), isVisible()),
       Wait.until(commentField(), isVisible()),
       Wait.until(returnDisabled(), isVisible()),
       Enter.theValue(comment).into(commentField()),
@@ -83,14 +106,7 @@ export const ReviewQueue = {
   itemLeftQueue: (title: string) =>
     Task.where(
       `#actor confirma que ${title} saiu da fila`,
-      Ensure.that(
-        PageElement.located(
-          By.xpath(
-            `//li[contains(@class,'coord-queue__item')][.//strong[normalize-space()='${title}']]`,
-          ),
-        ).describedAs('item na fila'),
-        not(isVisible()),
-      ),
+      Ensure.that(queueItem(title), not(isVisible())),
     ),
 
   seesDraftInQueue: (title: string) =>

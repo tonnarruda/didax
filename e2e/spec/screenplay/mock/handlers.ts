@@ -1,0 +1,308 @@
+import type { Request } from '@playwright/test'
+
+import type {
+  Assessment,
+  Coverage,
+  HandoffSeed,
+  Material,
+  Notification,
+  Plan,
+  User,
+} from './factories'
+import { USERS, newId } from './factories'
+
+export type JsonResult = { status: number; contentType?: string; body?: string }
+
+export type MockState = {
+  plans: Map<string, Plan>
+  assessments: Map<string, Assessment>
+  materials: Map<string, Material>
+  notifications: Notification[]
+  session: User | null
+  handoff: { module: string; seed: HandoffSeed } | null
+  coverage: Coverage
+  coverageByBimester: Map<string, Coverage>
+}
+
+export function json(status: number, payload: unknown): JsonResult {
+  return { status, contentType: 'application/json', body: JSON.stringify(payload) }
+}
+
+export function handleAuth(state: MockState, method: string, path: string, payload: unknown): JsonResult | null {
+  if (method === 'POST' && path === '/v1/auth/refresh') {
+    if (!state.session) {
+      return json(401, { error: { code: 'unauthenticated', message: 'refresh token ausente' } })
+    }
+    return json(200, {
+      token_type: 'Bearer',
+      access_token: `mock-${state.session.role}`,
+      expires_in: 3600,
+      user: state.session,
+    })
+  }
+  if (method === 'POST' && path === '/v1/auth/login') {
+    const body = payload as { email?: string; password?: string }
+    const account = USERS[body.email ?? '']
+    if (!account || account.password !== body.password) {
+      return json(401, { error: { code: 'unauthenticated', message: 'credenciais inválidas' } })
+    }
+    state.session = account.user
+    return json(200, {
+      token_type: 'Bearer',
+      access_token: `mock-${account.user.role}`,
+      expires_in: 3600,
+      user: account.user,
+    })
+  }
+  if (method === 'POST' && path === '/v1/auth/logout') {
+    state.session = null
+    return { status: 204, contentType: 'application/json', body: '' }
+  }
+  return null
+}
+
+export function handleHomes(state: MockState, method: string, path: string): JsonResult | null {
+  if (method === 'GET' && path === '/v1/coordenador/home') {
+    const pending = [...state.plans.values()]
+      .filter((plan) => plan.status === 'draft')
+      .map((plan) => ({
+        id: plan.id,
+        title: plan.info.title,
+        subject: plan.info.subject,
+        grade: plan.info.grade,
+        owner_id: plan.owner_id,
+        updated_at: plan.updated_at,
+        review_comment: plan.review_comment || undefined,
+        review_due_at: plan.review_due_at || undefined,
+      }))
+    return json(200, {
+      stats: { plans: state.plans.size, assessments: 0, classes: 0, materials: 0, professors_active: 1 },
+      recent_plans: [],
+      recent_assessments: [],
+      pending_approvals: pending,
+      analytics: null,
+    })
+  }
+  if (method === 'GET' && path === '/v1/aluno/home') {
+    const published = [...state.plans.values()].filter((plan) => plan.status === 'published')
+    return json(200, {
+      stats: { classes: 1, assessments: 0, grades: 0 },
+      recent_assessments: [],
+      recent_grades: [],
+      upcoming_events: [],
+      today: {
+        plans: published.map((plan) => ({
+          id: plan.id,
+          title: plan.info.title,
+          subject: plan.info.subject,
+          grade: plan.info.grade,
+          updated_at: plan.updated_at,
+        })),
+        materials: [...state.materials.values()]
+          .filter((item) => item.status === 'published')
+          .map((item) => ({
+            id: item.id,
+            title: item.title,
+            subject: item.subject,
+            grade: item.grade,
+            updated_at: item.updated_at,
+          })),
+        homework: published
+          .filter((plan) => plan.content.homework)
+          .map((plan) => ({
+            plan_id: plan.id,
+            title: plan.info.title,
+            subject: plan.info.subject,
+            homework: plan.content.homework,
+            updated_at: plan.updated_at,
+          })),
+        assessments: [],
+        events: [],
+      },
+    })
+  }
+  if (method === 'GET' && path === '/v1/home') {
+    return json(200, {
+      continue_items: [],
+      recent: [],
+      upcoming_events: [],
+      analytics: null,
+      tip: { message: 'Dica mockada.' },
+      quick_actions: [],
+    })
+  }
+  return null
+}
+
+export function handlePlans(state: MockState, method: string, path: string, payload: unknown, url: URL): JsonResult | null {
+  const returnMatch = path.match(/^\/v1\/lesson-plans\/([^/]+)\/return$/)
+  if (method === 'POST' && returnMatch) {
+    const plan = state.plans.get(returnMatch[1])
+    const body = payload as { comment?: string }
+    const comment = (body.comment ?? '').trim()
+    if (!plan) return json(404, { error: { code: 'not_found' } })
+    if (!comment) return json(422, { error: { code: 'validation_failed' } })
+    plan.review_comment = comment
+    plan.status = 'draft'
+    return json(200, plan)
+  }
+  const approveMatch = path.match(/^\/v1\/lesson-plans\/([^/]+)\/approve$/)
+  if (method === 'POST' && approveMatch) {
+    const plan = state.plans.get(approveMatch[1])
+    if (!plan) return json(404, { error: { code: 'not_found' } })
+    const body = payload as { comment?: string }
+    if (body?.comment) plan.review_comment = body.comment
+    plan.status = 'published'
+    return json(200, plan)
+  }
+  const planMatch = path.match(/^\/v1\/lesson-plans\/([^/]+)$/)
+  if (method === 'GET' && planMatch) {
+    const plan = state.plans.get(planMatch[1])
+    if (!plan) return json(404, { error: { code: 'not_found' } })
+    return json(200, plan)
+  }
+  if (method === 'GET' && path === '/v1/lesson-plans') {
+    const status = url.searchParams.get('status')
+    let items = [...state.plans.values()]
+    if (status) items = items.filter((plan) => plan.status === status)
+    return json(200, { items, total: items.length })
+  }
+  return null
+}
+
+export function handleHandoffContent(
+  state: MockState,
+  method: string,
+  path: string,
+  payload: unknown,
+): JsonResult | null {
+  const handoffMatch = path.match(/^\/v1\/handoffs\/([^/]+)$/)
+  if (method === 'GET' && handoffMatch) {
+    const module = decodeURIComponent(handoffMatch[1])
+    if (!state.handoff || state.handoff.module !== module) {
+      return json(404, { error: { code: 'not_found' } })
+    }
+    return json(200, state.handoff)
+  }
+  if (method === 'POST' && path === '/v1/assessments/from-handoff') {
+    const body = payload as { title?: string; subject?: string; grade?: string; source_plan_id?: string }
+    const now = '2026-09-13T12:00:00Z'
+    const created: Assessment = {
+      id: newId(),
+      title: body.title || 'Avaliação',
+      subject: body.subject || '',
+      grade: body.grade || '',
+      class_ids: [],
+      status: 'draft',
+      origin: 'handoff',
+      source_plan_id: body.source_plan_id,
+      rubric: '',
+      items: [],
+      created_at: now,
+      updated_at: now,
+    }
+    state.assessments.set(created.id, created)
+    return json(201, created)
+  }
+  const assessmentMatch = path.match(/^\/v1\/assessments\/([^/]+)$/)
+  if (method === 'GET' && assessmentMatch) {
+    const value = state.assessments.get(assessmentMatch[1])
+    if (!value) return json(404, { error: { code: 'not_found' } })
+    return json(200, value)
+  }
+  if (method === 'POST' && path === '/v1/materials/from-handoff') {
+    const body = payload as {
+      title?: string
+      type?: string
+      subject?: string
+      grade?: string
+      class_ids?: string[]
+      outline?: string[]
+      body?: string
+      source_plan_id?: string
+    }
+    const now = '2026-09-13T12:00:00Z'
+    const created: Material = {
+      id: newId(),
+      title: body.title || 'Material',
+      type: body.type || 'slides',
+      subject: body.subject || '',
+      grade: body.grade || '',
+      class_ids: body.class_ids ?? [],
+      status: 'draft',
+      origin: 'handoff',
+      source_plan_id: body.source_plan_id,
+      outline: body.outline ?? [],
+      body: body.body || '',
+      created_at: now,
+      updated_at: now,
+    }
+    state.materials.set(created.id, created)
+    return json(201, created)
+  }
+  const materialMatch = path.match(/^\/v1\/materials\/([^/]+)$/)
+  if (method === 'GET' && materialMatch) {
+    const value = state.materials.get(materialMatch[1])
+    if (!value) return json(404, { error: { code: 'not_found' } })
+    return json(200, value)
+  }
+  return null
+}
+
+export function handleNotificationsReports(
+  state: MockState,
+  method: string,
+  path: string,
+  url: URL,
+): JsonResult | null {
+  if (method === 'GET' && path === '/v1/notifications') {
+    return json(200, { items: state.notifications })
+  }
+  const readMatch = path.match(/^\/v1\/notifications\/([^/]+)\/read$/)
+  if (method === 'PATCH' && readMatch) {
+    const id = decodeURIComponent(readMatch[1])
+    state.notifications = state.notifications.map((item) =>
+      item.id === id ? { ...item, read: true } : item,
+    )
+    return json(200, { ok: true })
+  }
+  if (method === 'GET' && path === '/v1/reports/summary') {
+    return json(200, { avg_score: null, at_risk_students: [], hard_topics: [], class_evolution: [] })
+  }
+  if (method === 'GET' && path === '/v1/reports/bncc-coverage') {
+    const bimester = url.searchParams.get('bimester')
+    if (bimester && state.coverageByBimester.has(bimester)) {
+      return json(200, state.coverageByBimester.get(bimester))
+    }
+    return json(200, state.coverage)
+  }
+  if (method === 'GET' && path === '/v1/calendar/events') {
+    return json(200, { items: [] })
+  }
+  if (method === 'GET' && path === '/v1/classes') {
+    return json(200, { items: [] })
+  }
+  return null
+}
+
+/** Roteia `/v1/**` pelos handlers de domínio do mock. */
+export function dispatchMock(state: MockState, request: Request): JsonResult {
+  const url = new URL(request.url())
+  const path = url.pathname
+  const method = request.method()
+  let payload: unknown
+  try {
+    payload = request.postDataJSON()
+  } catch {
+    payload = undefined
+  }
+
+  return (
+    handleAuth(state, method, path, payload) ??
+    handleNotificationsReports(state, method, path, url) ??
+    handleHomes(state, method, path) ??
+    handlePlans(state, method, path, payload, url) ??
+    handleHandoffContent(state, method, path, payload) ??
+    json(404, { error: { code: 'not_found', message: `rota mock não implementada: ${method} ${path}` } })
+  )
+}
