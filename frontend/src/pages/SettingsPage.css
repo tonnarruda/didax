@@ -1,3 +1,14 @@
 .settings-form {
   max-width: 680px;
 }
+
+/* BACKLOG P0-7: o cartão de senha fica abaixo do perfil, mesmo espaçamento. */
+.settings-form + .settings-form {
+  margin-top: 16px;
+}
+
+.settings-form__title {
+  margin: 0;
+  font-size: 16px;
+  font-weight: 600;
+}

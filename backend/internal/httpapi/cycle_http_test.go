@@ -37,6 +37,9 @@ func TestApproveWithCommentHTTP(t *testing.T) {
 		"X-Didax-Role":   "coordenador",
 		"X-Didax-Tenant": "sch_a",
 	}
+	if rec := a.do(http.MethodPost, "/v1/lesson-plans/"+p["id"].(string)+"/submit", nil); rec.Code != http.StatusOK {
+		t.Fatalf("submit = %d — %s", rec.Code, rec.Body)
+	}
 	rec := a.doAs(http.MethodPost, "/v1/lesson-plans/"+p["id"].(string)+"/approve", map[string]any{"comment": "ok"}, coord)
 	if rec.Code != http.StatusOK {
 		t.Fatalf("approve = %d — %s", rec.Code, rec.Body)
@@ -123,6 +126,20 @@ func TestCoordinatorPendingApprovalsHTTP(t *testing.T) {
 		"X-Didax-Role":   "coordenador",
 		"X-Didax-Tenant": "sch_a",
 	}
+	// BACKLOG P0-4: antes de enviar, o rascunho não aparece para a coordenação.
+	if pending, _ := decode(t, a.doAs(http.MethodGet, "/v1/coordenador/home", nil, coord))["pending_approvals"].([]any); len(pending) != 0 {
+		t.Fatalf("rascunho não enviado na fila: %v", pending)
+	}
+	sub := a.do(http.MethodPost, "/v1/lesson-plans/"+p["id"].(string)+"/submit", nil)
+	if sub.Code != http.StatusOK || decode(t, sub)["submitted_at"] == nil {
+		t.Fatalf("enviar = %d — %s", sub.Code, sub.Body)
+	}
+	if again := a.do(http.MethodPost, "/v1/lesson-plans/"+p["id"].(string)+"/submit", nil); again.Code != http.StatusConflict {
+		t.Fatalf("reenviar sem devolutiva = %d", again.Code)
+	}
+	if byCoord := a.doAs(http.MethodPost, "/v1/lesson-plans/"+p["id"].(string)+"/submit", nil, coord); byCoord.Code == http.StatusOK {
+		t.Fatal("coordenação não envia plano do professor")
+	}
 	rec := a.doAs(http.MethodGet, "/v1/coordenador/home", nil, coord)
 	if rec.Code != http.StatusOK {
 		t.Fatalf("coord home = %d — %s", rec.Code, rec.Body)
@@ -157,6 +174,9 @@ func TestStudentHomeTodayShapeAfterApproveHTTP(t *testing.T) {
 		"X-Didax-Name":   "Ana Beatriz",
 		"X-Didax-Role":   "aluno",
 		"X-Didax-Tenant": "sch_a",
+	}
+	if rec := a.do(http.MethodPost, "/v1/lesson-plans/"+p["id"].(string)+"/submit", nil); rec.Code != http.StatusOK {
+		t.Fatalf("submit = %d — %s", rec.Code, rec.Body)
 	}
 	rec := a.doAs(http.MethodPost, "/v1/lesson-plans/"+p["id"].(string)+"/approve", map[string]any{"comment": "ok"}, coord)
 	if rec.Code != http.StatusOK {

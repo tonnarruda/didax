@@ -142,7 +142,7 @@ func runWithContext(rootCtx context.Context) error {
 	if !ok {
 		return fmt.Errorf("repositório sem suporte a correções")
 	}
-	materialsSvc := materials.New(materialRepo, contentAI, clock, ids)
+	materialsSvc := materials.New(materialRepo, contentAI, clock, ids).SetClasses(classRepo)
 	scanStore, err := fluencykit.NewLocalStorage("data/correction-scans")
 	if err != nil {
 		return fmt.Errorf("storage de scans de correção: %w", err)

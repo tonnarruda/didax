@@ -409,6 +409,29 @@ func (m *memSessions) RevokeRefreshFamily(_ context.Context, familyID string, at
 	return nil
 }
 
+func (m *memSessions) RevokeUserRefresh(_ context.Context, userID string, at time.Time) error {
+	for h, s := range m.refresh {
+		if s.UserID == userID && s.RevokedAt == nil {
+			s.RevokedAt = &at
+			m.refresh[h] = s
+		}
+	}
+	return nil
+}
+
+func (m *memSessions) RevokeUserAccess(_ context.Context, userID string, cutoff, _ time.Time) error {
+	m.denylist["usr:"+userID] = cutoff
+	return nil
+}
+
+func (m *memSessions) AccessRevokedFor(_ context.Context, jti, userID string, issuedAt time.Time) (bool, error) {
+	if _, ok := m.denylist[jti]; ok {
+		return true, nil
+	}
+	c, ok := m.denylist["usr:"+userID]
+	return ok && issuedAt.Before(c.Truncate(time.Second)), nil
+}
+
 func (m *memSessions) RevokeAccess(_ context.Context, jti string, until time.Time) error {
 	m.denylist[jti] = until
 	return nil

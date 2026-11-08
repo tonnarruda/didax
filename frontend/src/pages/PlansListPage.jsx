@@ -171,7 +171,7 @@ export default function PlansListPage() {
       },
       {
         label: 'Aprovar',
-        hidden: !showApproveAction(isCoordinator, plan.status),
+        hidden: !showApproveAction(isCoordinator, plan.status, plan.submitted_at),
         onSelect: () => run(plan, 'Plano aprovado e publicado', () => approvePlan(plan.id)),
       },
       {
@@ -487,6 +487,12 @@ export default function PlansListPage() {
                       </span>
                     )}
                     <StatusBadge status={plan.status} />
+                    {plan.status === 'draft' && plan.submitted_at && (
+                      <span className="badge badge--review" title="Enviado para a coordenação">Aguardando aprovação</span>
+                    )}
+                    {plan.status === 'draft' && !plan.submitted_at && plan.review_comment && (
+                      <span className="badge badge--returned">Devolvido</span>
+                    )}
                     <Menu items={menuFor(plan)} label={`Ações de ${plan.info.title}`} />
                   </div>
                 </li>

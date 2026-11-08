@@ -49,6 +49,11 @@ func (s *Service) EnsureThread(ctx context.Context, actor lessonplan.Actor) (*do
 	}
 	thread = domainchat.NewThread(s.ids.NewID("thr"), actor.TenantID, actor.UserID, s.clock.Now())
 	if err := s.repo.UpsertAIChatThread(ctx, thread); err != nil {
+		// Duas aberturas simultâneas da tela criam a conversa ao mesmo tempo e
+		// a segunda gravação colide. Quem perdeu a corrida usa a que venceu.
+		if existing, findErr := s.repo.FindAIChatThread(ctx, actor.TenantID, actor.UserID); findErr == nil {
+			return existing, nil
+		}
 		return nil, err
 	}
 	return thread, nil

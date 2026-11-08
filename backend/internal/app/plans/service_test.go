@@ -396,6 +396,9 @@ func TestPublish(t *testing.T) {
 	_, err := h.svc.Publish(h.ctx(), h.ana, p.ID)
 	wantCode(t, err, lessonplan.CodeForbidden)
 
+	if _, err := h.svc.SubmitForReview(h.ctx(), h.ana, p.ID); err != nil {
+		t.Fatal(err)
+	}
 	published, err := h.svc.Approve(h.ctx(), h.coord, p.ID)
 	if err != nil {
 		t.Fatalf("Approve: %v", err)
@@ -440,6 +443,9 @@ func TestApproveByProfessorIsDenied(t *testing.T) {
 func TestApproveAlreadyPublishedIsConflict(t *testing.T) {
 	h := newHarness(t)
 	p := h.createPlan()
+	if _, err := h.svc.SubmitForReview(h.ctx(), h.ana, p.ID); err != nil {
+		t.Fatal(err)
+	}
 	if _, err := h.svc.Approve(h.ctx(), h.coord, p.ID); err != nil {
 		t.Fatalf("Approve: %v", err)
 	}
@@ -592,6 +598,9 @@ func TestExportHTMLRendersNewlines(t *testing.T) {
 func TestDuplicate(t *testing.T) {
 	h := newHarness(t)
 	p := h.createPlan()
+	if _, err := h.svc.SubmitForReview(h.ctx(), h.ana, p.ID); err != nil {
+		t.Fatal(err)
+	}
 	if _, err := h.svc.Approve(h.ctx(), h.coord, p.ID); err != nil {
 		t.Fatal(err)
 	}
@@ -808,6 +817,9 @@ func TestArchiveRoundTrip(t *testing.T) {
 	// FR-23, TC-F11 — arquivar e desarquivar.
 	h := newHarness(t)
 	p := h.createPlan()
+	if _, err := h.svc.SubmitForReview(h.ctx(), h.ana, p.ID); err != nil {
+		t.Fatal(err)
+	}
 	if _, err := h.svc.Approve(h.ctx(), h.coord, p.ID); err != nil {
 		t.Fatal(err)
 	}

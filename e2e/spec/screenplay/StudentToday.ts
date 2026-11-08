@@ -19,9 +19,9 @@ const planWithoutLink = (title: string) =>
 const materialWithoutLink = (title: string) =>
   PageElement.located(
     By.xpath(
-      `//section[.//h2[normalize-space()='O que tenho para hoje']]//li[.//strong[normalize-space()='${title}'] and contains(.,'Material') and not(.//a)]`,
+      `//section[.//h2[normalize-space()='O que tenho para hoje']]//li[.//strong[normalize-space()='${title}'] and contains(.,'Material') and .//a[contains(@href,'/materiais/')]]`,
     ),
-  ).describedAs(`material ${title} sem link`)
+  ).describedAs(`material ${title} com link`)
 
 export const StudentToday = {
   seesPublishedPlan: (title: string, homework: string) =>

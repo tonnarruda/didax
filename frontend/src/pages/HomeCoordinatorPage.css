@@ -135,3 +135,13 @@
 .coord-queue__actions {
   flex: 0 0 auto;
 }
+
+/* Recusa da API ao aprovar/devolver (BACKLOG P0-5). */
+.review-error {
+  margin-bottom: 12px;
+  padding: 10px 12px;
+  border-radius: var(--r-sm);
+  background: #fdeaea;
+  color: #b91c1c;
+  font-size: 13.5px;
+}

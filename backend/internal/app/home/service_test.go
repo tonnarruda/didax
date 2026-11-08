@@ -63,6 +63,9 @@ func TestGetHomeReturnsInitializedCollections(t *testing.T) {
 		t.Fatal(err)
 	}
 	coord := lessonplan.Actor{TenantID: "t", UserID: "c", Name: "C", Role: lessonplan.RoleCoordinator}
+	if _, err := plansSvc.SubmitForReview(ctx, ana, published.ID); err != nil {
+		t.Fatal(err)
+	}
 	if _, err := plansSvc.Approve(ctx, coord, published.ID); err != nil {
 		t.Fatal(err)
 	}

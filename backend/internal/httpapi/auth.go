@@ -6,6 +6,7 @@ import (
 	"crypto/ed25519"
 	"net/http"
 	"strings"
+	"time"
 
 	"github.com/tonnarruda/didax/backend/internal/domain/lessonplan"
 	"github.com/tonnarruda/didax/backend/internal/pkg/edjwt"
@@ -18,6 +19,12 @@ type Authenticator interface {
 }
 
 // AccessDenylist consulta jti revogados no logout.
+// userAccessDenylist também conhece o corte por usuário (troca de senha,
+// desativação). O serviço de identidade implementa; fakes antigos não.
+type userAccessDenylist interface {
+	IsRevokedFor(ctx context.Context, jti, userID string, issuedAt time.Time) (bool, error)
+}
+
 type AccessDenylist interface {
 	IsRevoked(ctx context.Context, jti string) (bool, error)
 }
@@ -59,7 +66,13 @@ func (a *JWTAuth) Actor(r *http.Request) (lessonplan.Actor, error) {
 	}
 
 	if a.revoked != nil {
-		revoked, revErr := a.revoked.IsRevoked(r.Context(), claims.JTI)
+		var revoked bool
+		var revErr error
+		if full, ok := a.revoked.(userAccessDenylist); ok {
+			revoked, revErr = full.IsRevokedFor(r.Context(), claims.JTI, claims.Sub, time.Unix(claims.Iat, 0))
+		} else {
+			revoked, revErr = a.revoked.IsRevoked(r.Context(), claims.JTI)
+		}
 		if revErr != nil {
 			return lessonplan.Actor{}, errUnauthenticated("sessão inválida")
 		}

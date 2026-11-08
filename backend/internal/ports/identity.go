@@ -64,6 +64,13 @@ type SessionStore interface {
 	FindRefresh(ctx context.Context, tokenHash string) (*RefreshSession, error)
 	RevokeRefresh(ctx context.Context, tokenHash string, at time.Time) error
 	RevokeRefreshFamily(ctx context.Context, familyID string, at time.Time) error
+	// RevokeUserRefresh revoga todos os refresh do usuário (troca/redefinição de senha).
+	RevokeUserRefresh(ctx context.Context, userID string, at time.Time) error
 	RevokeAccess(ctx context.Context, jti string, until time.Time) error
 	AccessRevoked(ctx context.Context, jti string) (bool, error)
+	// RevokeUserAccess invalida todo access token do usuário emitido antes de
+	// cutoff (troca de senha, desativação). A marca expira em until.
+	RevokeUserAccess(ctx context.Context, userID string, cutoff, until time.Time) error
+	// AccessRevokedFor consulta jti e corte do usuário numa só leitura.
+	AccessRevokedFor(ctx context.Context, jti, userID string, issuedAt time.Time) (bool, error)
 }

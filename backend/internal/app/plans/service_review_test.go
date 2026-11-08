@@ -12,6 +12,9 @@ func TestApproveWithReviewStoresComment(t *testing.T) {
 	h := newHarness(t)
 	p := h.createPlan()
 	due := h.clock.T.Add(24 * time.Hour)
+	if _, err := h.svc.SubmitForReview(h.ctx(), h.ana, p.ID); err != nil {
+		t.Fatal(err)
+	}
 	got, err := h.svc.ApproveWithReview(h.ctx(), h.coord, p.ID, plans.ReviewInput{
 		Comment: "pode publicar", DueAt: &due,
 	})
@@ -61,4 +64,39 @@ func TestHandoffIsPersistedAndReadable(t *testing.T) {
 	if _, err := h.svc.GetHandoff(h.ctx(), h.ana, "fluencia"); lessonplan.CodeOf(err) != lessonplan.CodeValidation {
 		t.Fatalf("módulo inválido = %v", err)
 	}
+}
+
+// BACKLOG P0-4 (falsificação): a coordenação não publica rascunho que o
+// professor não enviou — nem pela fila, nem pelo editor, nem pela lista.
+func TestApproveRequiresSubmission(t *testing.T) {
+	h := newHarness(t)
+	p := h.createPlan()
+	_, err := h.svc.Approve(h.ctx(), h.coord, p.ID)
+	wantCode(t, err, lessonplan.CodeConflict)
+	got, _ := h.svc.Get(h.ctx(), h.ana, p.ID)
+	if got.Status != lessonplan.StatusDraft {
+		t.Fatalf("status = %s, quer draft", got.Status)
+	}
+	if _, err := h.svc.SubmitForReview(h.ctx(), h.ana, p.ID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := h.svc.Approve(h.ctx(), h.coord, p.ID); err != nil {
+		t.Fatalf("depois de enviado deveria aprovar: %v", err)
+	}
+}
+
+// O professor esvazia o plano depois de enviar: a aprovação recusa e diz o que falta.
+func TestApproveRechecksMinimumContent(t *testing.T) {
+	h := newHarness(t)
+	p := h.createPlan()
+	if _, err := h.svc.SubmitForReview(h.ctx(), h.ana, p.ID); err != nil {
+		t.Fatal(err)
+	}
+	got, _ := h.svc.Get(h.ctx(), h.ana, p.ID)
+	empty := []string{}
+	if _, err := h.svc.Update(h.ctx(), h.ana, p.ID, plans.UpdateInput{ExpectedVersion: got.Version, Patch: lessonplan.Patch{Content: &lessonplan.ContentPatch{Objectives: &empty}}}); err != nil {
+		t.Fatalf("esvaziar objetivos: %v", err)
+	}
+	_, err := h.svc.Approve(h.ctx(), h.coord, p.ID)
+	wantCode(t, err, lessonplan.CodeValidation)
 }

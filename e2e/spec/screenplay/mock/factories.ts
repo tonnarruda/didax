@@ -43,6 +43,8 @@ export type Plan = {
   created_at: string
   updated_at: string
   review_comment?: string
+  /** Enviado pelo professor para a fila (BACKLOG P0-4). */
+  submitted_at?: string
   review_due_at?: string
 }
 
@@ -150,7 +152,13 @@ export function publishedMaterial(title: string): Material {
   }
 }
 
+/** Rascunho já enviado para aprovação — é o que entra na fila da coordenação. */
 export function draftPlan(title: string, homework = 'Ler o capítulo 3'): Plan {
+  return { ...unsubmittedDraft(title, homework), submitted_at: '2026-09-13T12:00:00Z' }
+}
+
+/** Rascunho que o professor ainda não enviou: não aparece na fila. */
+export function unsubmittedDraft(title: string, homework = 'Ler o capítulo 3'): Plan {
   const now = '2026-09-13T12:00:00Z'
   return {
     id: newId(),

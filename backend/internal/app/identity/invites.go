@@ -112,7 +112,9 @@ func (s *Service) AcceptInvite(ctx context.Context, token, password string) erro
 		}
 		return err
 	}
-	return nil
+	// Link reemitido funciona como redefinição (IV-05): sessões abertas com a
+	// senha antiga deixam de renovar.
+	return s.endUserSessions(ctx, u.ID)
 }
 
 // usableInvite carrega convite e usuário e aplica IV-06 e IV-08.

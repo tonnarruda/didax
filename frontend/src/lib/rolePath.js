@@ -58,7 +58,10 @@ export function roleFromPath(pathname = '') {
   }
 }
 
-/** CTA "Aprovar" só na área coordenador e plano em rascunho. */
-export function showApproveAction(isCoordinator, status) {
-  return Boolean(isCoordinator) && status === 'draft'
+/**
+ * CTA "Aprovar" só na área coordenador, em rascunho que o professor enviou
+ * (BACKLOG P0-4: a API recusa aprovar o que não foi enviado).
+ */
+export function showApproveAction(isCoordinator, status, submittedAt) {
+  return Boolean(isCoordinator) && status === 'draft' && Boolean(submittedAt)
 }

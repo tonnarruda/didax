@@ -18,6 +18,7 @@ import {
   unarchivePlan,
   unsharePlan,
   updatePlan,
+  submitPlan,
 } from '../api/lessonPlans.js'
 import { ErrorCode } from '../api/client.js'
 import { useAsync } from '../hooks/useAsync.js'
@@ -329,23 +330,30 @@ export default function PlanEditorPage() {
           </Banner>
         )}
 
-        {loaded?.review_comment && loaded?.status === 'draft' && (
+        {loaded?.review_comment && loaded?.status === 'draft' && !loaded?.submitted_at && (
           <Banner tone="info">
             Devolutiva do coordenador: {loaded.review_comment}
             {loaded.review_due_at ? ` · prazo ${new Date(loaded.review_due_at).toLocaleDateString('pt-BR')}` : ''}
+            {!roleReadOnly ? ' · Ajuste o plano e envie de novo para aprovação.' : ''}
           </Banner>
         )}
 
         {roleReadOnly && !conflict && (
           <Banner tone="info">
             {loaded.status === 'draft'
-              ? 'Rascunho do professor — revise e aprove para publicar.'
+              ? loaded.submitted_at
+                ? 'Rascunho enviado pelo professor — revise e aprove para publicar.'
+                : 'Rascunho ainda não enviado pelo professor para aprovação.'
               : 'Visão da escola — somente leitura. Você pode compartilhar e exportar.'}
           </Banner>
         )}
         {!roleReadOnly && loaded.status === 'draft' && !conflict && (
           <Banner tone="info">
-            Este plano fica em rascunho até o coordenador aprovar a publicação.
+            {loaded.submitted_at
+              ? `Enviado para aprovação em ${new Date(loaded.submitted_at).toLocaleDateString('pt-BR')}. A coordenação vai revisar; você ainda pode ajustar.`
+              : loaded.review_comment
+                ? 'Este plano voltou para ajustes.'
+                : 'Rascunho: quando terminar, envie para a coordenação aprovar a publicação.'}
           </Banner>
         )}
         {!roleReadOnly && readOnly && !conflict && (
@@ -383,7 +391,19 @@ export default function PlanEditorPage() {
               </p>
             </div>
             <div className="ie-head__actions">
-              {showApproveAction(isCoordinator, loaded.status) && (
+              {!roleReadOnly && !readOnly && loaded.status === 'draft' && (
+                // BACKLOG P0-4: só o que o professor envia entra na fila.
+                <button
+                  type="button"
+                  className="btn btn--primary"
+                  disabled={Boolean(loaded.submitted_at) || conflict || saving || lifecycleBusy}
+                  onClick={() => runLifecycle('Plano enviado para aprovação da coordenação.', () => submitPlan(loaded.id))}
+                >
+                  {lifecycleBusy ? <Spinner /> : null}
+                  {loaded.submitted_at ? 'Aguardando aprovação' : loaded.review_comment ? 'Reenviar para aprovação' : 'Enviar para aprovação'}
+                </button>
+              )}
+              {showApproveAction(isCoordinator, loaded.status, loaded.submitted_at) && (
                 <button
                   type="button"
                   className="btn btn--primary"
@@ -466,7 +486,7 @@ export default function PlanEditorPage() {
                   },
                   {
                     label: 'Aprovar',
-                    hidden: !showApproveAction(isCoordinator, loaded.status),
+                    hidden: !showApproveAction(isCoordinator, loaded.status, loaded.submitted_at),
                     disabled: lifecycleBusy,
                     onSelect: () => setDialog({ type: 'review' }),
                   },

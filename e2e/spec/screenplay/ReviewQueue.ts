@@ -32,6 +32,16 @@ const planDevolutiva = () =>
   PageElement.located(
     By.xpath("//div[contains(@class,'banner')][contains(.,'Devolutiva do coordenador')]"),
   ).describedAs('banner de devolutiva')
+const successBanner = (text: string) =>
+  PageElement.located(By.xpath(`//div[contains(@class,'banner')][contains(.,'${text}')]`)).describedAs(`aviso: ${text}`)
+const reviewError = (text: string) =>
+  PageElement.located(By.xpath(`//div[contains(@class,'modal')]//p[@role='alert'][contains(.,'${text}')]`)).describedAs(
+    `erro no modal: ${text}`,
+  )
+const queueItem = (title: string) =>
+  PageElement.located(
+    By.xpath(`//li[contains(@class,'coord-queue__item')][.//strong[normalize-space()='${title}']]`),
+  ).describedAs(`${title} na fila`)
 const schoolHeading = () =>
   PageElement.located(By.css('.page-head__title')).describedAs('título da home')
 
@@ -52,7 +62,26 @@ export const ReviewQueue = {
       Wait.until(returnDisabled(), isVisible()),
       Enter.theValue(comment).into(commentField()),
       Click.on(returnButton()),
-      Wait.upTo(Duration.ofSeconds(10)).until(devolutivaInQueue(comment), isVisible()),
+      // P0-4: devolver tira da fila até o professor reenviar; P0-5: confirmação visível.
+      Wait.upTo(Duration.ofSeconds(10)).until(successBanner(`Plano “${title}” devolvido ao professor.`), isVisible()),
+      Ensure.that(queueItem(title), not(isVisible())),
+    ),
+
+  approveFails: (title: string, message: string) =>
+    Task.where(
+      `#actor tenta aprovar ${title} e vê a recusa`,
+      Wait.until(reviewButton(title), isVisible()),
+      Click.on(reviewButton(title)),
+      Wait.until(approveButton(), isVisible()),
+      Click.on(approveButton()),
+      Wait.upTo(Duration.ofSeconds(10)).until(reviewError(message), isVisible()),
+      Ensure.that(approveButton(), isVisible()),
+    ),
+
+  seesApprovedNotice: (title: string) =>
+    Task.where(
+      `#actor vê a confirmação de aprovação de ${title}`,
+      Wait.upTo(Duration.ofSeconds(10)).until(successBanner(`Plano “${title}” aprovado e publicado.`), isVisible()),
     ),
 
   approveDraft: (title: string) =>
@@ -62,7 +91,8 @@ export const ReviewQueue = {
       Click.on(reviewButton(title)),
       Wait.until(approveButton(), isVisible()),
       Click.on(approveButton()),
-      Wait.upTo(Duration.ofSeconds(10)).until(schoolHeading(), isVisible()),
+      Wait.upTo(Duration.ofSeconds(10)).until(successBanner(`Plano “${title}” aprovado e publicado.`), isVisible()),
+      Wait.until(schoolHeading(), isVisible()),
     ),
 
   seesEmptyQueue: () =>

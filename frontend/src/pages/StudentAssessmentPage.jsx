@@ -52,7 +52,9 @@ export default function StudentAssessmentPage() {
     try {
       const payload = {
         assessment_id: exam.data.id,
-        class_id: exam.data.class_ids?.[0] ?? '',
+        // Sem class_id: o backend usa a turma em comum entre a prova e o aluno
+        // (a 1ª da lista pode não ser a dele — BACKLOG P0-2).
+        class_id: '',
         answers: items.map((_, index) => ({
           item_index: index,
           text: String(answers[index] ?? '').trim(),

@@ -497,3 +497,14 @@
   color: var(--text-placeholder);
   font-size: 18px;
 }
+
+/* Situação de aprovação (BACKLOG P0-4). */
+.badge--review {
+  background: var(--tile-amber-bg);
+  color: var(--tile-amber-fg);
+}
+
+.badge--returned {
+  background: #fdeaea;
+  color: #b91c1c;
+}

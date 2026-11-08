@@ -47,7 +47,10 @@ esses cabeçalhos são ignorados.
 | `GET` | `/v1/lesson-plans` | FR-19..FR-21 |
 | `GET` | `/v1/lesson-plans/{id}` | PM-02 |
 | `PATCH` | `/v1/lesson-plans/{id}` | FR-13, FR-14, FR-18 |
-| `POST` | `/v1/lesson-plans/{id}/publish` | ST-02 |
+| `POST` | `/v1/lesson-plans/{id}/publish` | ST-02 (só administrador) |
+| `POST` | `/v1/lesson-plans/{id}/submit` | ST-02a (professor envia para aprovação) |
+| `POST` | `/v1/lesson-plans/{id}/approve` | ST-02b (coordenação aprova e publica; exige envio) |
+| `POST` | `/v1/lesson-plans/{id}/return` | ST-02b (coordenação devolve com comentário; tira da fila) |
 | `POST` | `/v1/lesson-plans/{id}/duplicate` | FR-03 |
 | `POST` | `/v1/lesson-plans/{id}/archive` | FR-23 |
 | `POST` | `/v1/lesson-plans/{id}/unarchive` | FR-23 |

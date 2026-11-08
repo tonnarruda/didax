@@ -22,6 +22,7 @@ export default function LoginPage() {
     () => location.state?.login ?? (SHOW_DEMO && !fromInvite ? 'ana@escola.didax' : ''),
   )
   const [password, setPassword] = useState('')
+  const [forgotOpen, setForgotOpen] = useState(false)
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
 
@@ -96,6 +97,22 @@ export default function LoginPage() {
         <button className="btn btn--primary login__submit" type="submit" disabled={busy}>
           {busy ? 'Entrando…' : 'Entrar'}
         </button>
+        {/* BACKLOG P0-7: sem e-mail no piloto, o caminho é o novo link de acesso. */}
+        <button
+          type="button"
+          className="login__forgot"
+          aria-expanded={forgotOpen}
+          aria-controls="login-forgot-help"
+          onClick={() => setForgotOpen((v) => !v)}
+        >
+          Esqueci minha senha
+        </button>
+        {forgotOpen && (
+          <p id="login-forgot-help" className="login__notice" role="status">
+            Fale com a coordenação da sua escola. Ela gera um novo link de acesso,
+            e por ele você cria uma senha nova.
+          </p>
+        )}
         {SHOW_DEMO && (
           <p className="login__hint">
             Demonstração: ana@escola.didax, celia@escola.didax ou ana.beatriz@aluno.didax

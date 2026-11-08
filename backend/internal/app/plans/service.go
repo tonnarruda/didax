@@ -292,6 +292,18 @@ func (s *Service) ApproveWithReview(ctx context.Context, actor lessonplan.Actor,
 	if err != nil {
 		return nil, err
 	}
+	// BACKLOG P0-4: só se aprova o que o professor enviou. Rascunho pela metade
+	// não vai para os alunos por um clique da coordenação. (O administrador
+	// ainda publica direto por /publish.)
+	if p.Status == lessonplan.StatusDraft && !p.AwaitingReview() {
+		return nil, lessonplan.Conflict("o professor ainda não enviou este plano para aprovação")
+	}
+	// O professor pode editar depois de enviar: o mínimo vale de novo aqui.
+	if p.Status == lessonplan.StatusDraft {
+		if err := p.ReadyForReview(); err != nil {
+			return nil, err
+		}
+	}
 	now := s.clock.Now()
 	if err := p.RecordReview(in.Comment, in.DueAt, actor.UserID, now); err != nil {
 		return nil, err
@@ -306,6 +318,25 @@ func (s *Service) ApproveWithReview(ctx context.Context, actor lessonplan.Actor,
 		"status":  string(p.Status),
 		"action":  "approved",
 		"by_role": string(actor.Role),
+	})
+	return p, nil
+}
+
+// SubmitForReview envia o rascunho do professor para a fila da coordenação
+// (BACKLOG P0-4). Quem edita o plano pode enviar.
+func (s *Service) SubmitForReview(ctx context.Context, actor lessonplan.Actor, id string) (*lessonplan.Plan, error) {
+	p, err := s.load(ctx, actor, id, lessonplan.CapEdit)
+	if err != nil {
+		return nil, err
+	}
+	if err := p.SubmitForReview(s.clock.Now()); err != nil {
+		return nil, err
+	}
+	if err := s.persistChange(ctx, p, false, "", actor); err != nil {
+		return nil, err
+	}
+	s.track(ctx, ports.EventSaved, actor, p, map[string]any{
+		"status": string(p.Status), "action": "submitted", "by_role": string(actor.Role),
 	})
 	return p, nil
 }

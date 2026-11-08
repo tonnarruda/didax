@@ -15,11 +15,50 @@ import (
 
 // Service gerencia materiais do professor.
 type Service struct {
-	repo  ports.MaterialRepository
-	ai    ports.MaterialAI
-	clock sys.Clock
-	ids   sys.IDGen
+	repo    ports.MaterialRepository
+	ai      ports.MaterialAI
+	clock   sys.Clock
+	ids     sys.IDGen
+	classes ports.ClassRepository
 }
+
+// SetClasses liga as turmas: o aluno lê material publicado das turmas em que
+// está matriculado (BACKLOG P0-3).
+func (s *Service) SetClasses(classes ports.ClassRepository) *Service {
+	s.classes = classes
+	return s
+}
+
+// studentClassIDs: turmas em que o aluno está matriculado.
+func (s *Service) studentClassIDs(ctx context.Context, actor lessonplan.Actor) (map[string]bool, error) {
+	out := map[string]bool{}
+	if s.classes == nil {
+		return out, nil
+	}
+	all, err := s.classes.ListClasses(ctx, actor.TenantID, "")
+	if err != nil {
+		return nil, err
+	}
+	for _, c := range all {
+		if c.HasStudent(actor.UserID) {
+			out[c.ID] = true
+		}
+	}
+	return out, nil
+}
+
+func visibleToStudent(m *material.Material, classIDs map[string]bool) bool {
+	if m.Status != material.StatusPublished {
+		return false
+	}
+	for _, id := range m.ClassIDs {
+		if classIDs[id] {
+			return true
+		}
+	}
+	return false
+}
+
 type ListFilter = ports.MaterialFilter
 
 // GenerateInput contém o briefing para geração.
@@ -80,6 +119,16 @@ func (s *Service) Get(ctx context.Context, actor lessonplan.Actor, id string) (*
 	if err != nil {
 		return nil, err
 	}
+	if lessonplan.IsStudent(actor) {
+		classIDs, err := s.studentClassIDs(ctx, actor)
+		if err != nil {
+			return nil, err
+		}
+		if !visibleToStudent(value, classIDs) {
+			return nil, lessonplan.NotFound("material não encontrado")
+		}
+		return value, nil
+	}
 	if value.OwnerID != actor.UserID && !lessonplan.CanViewTenant(actor) {
 		return nil, lessonplan.NotFound("material não encontrado")
 	}
@@ -90,6 +139,23 @@ func (s *Service) Get(ctx context.Context, actor lessonplan.Actor, id string) (*
 func (s *Service) List(ctx context.Context, actor lessonplan.Actor, filter ListFilter) ([]*material.Material, error) {
 	if err := actor.Validate(); err != nil {
 		return nil, err
+	}
+	if lessonplan.IsStudent(actor) {
+		classIDs, err := s.studentClassIDs(ctx, actor)
+		if err != nil {
+			return nil, err
+		}
+		all, err := s.repo.ListMaterials(ctx, actor.TenantID, "", filter)
+		if err != nil {
+			return nil, err
+		}
+		out := make([]*material.Material, 0, len(all))
+		for _, m := range all {
+			if visibleToStudent(m, classIDs) {
+				out = append(out, m)
+			}
+		}
+		return out, nil
 	}
 	return s.repo.ListMaterials(ctx, actor.TenantID, lessonplan.ReadOwnerFilter(actor), filter)
 }

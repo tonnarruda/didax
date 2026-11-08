@@ -37,6 +37,9 @@ func TestCoverageCollectsPublishedSkillsInBimester(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	if _, err := plansSvc.SubmitForReview(ctx, ana, p.ID); err != nil {
+		t.Fatal(err)
+	}
 	if _, err := plansSvc.Approve(ctx, coord, p.ID); err != nil {
 		t.Fatal(err)
 	}

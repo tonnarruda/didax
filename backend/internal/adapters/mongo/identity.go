@@ -101,6 +101,9 @@ type refreshDoc struct {
 type denyDoc struct {
 	JTI   string    `bson:"_id"`
 	Until time.Time `bson:"until"`
+	// Cutoff só existe na marca por usuário (_id "usr:<id>"): access emitido
+	// antes dele está revogado.
+	Cutoff *time.Time `bson:"cutoff,omitempty"`
 }
 
 func toUserDoc(u *identity.User) userDoc {
@@ -312,10 +315,45 @@ func (r *Repo) RevokeRefreshFamily(ctx context.Context, familyID string, at time
 	return err
 }
 
+// RevokeUserRefresh revoga todos os refresh ainda válidos do usuário.
+func (r *Repo) RevokeUserRefresh(ctx context.Context, userID string, at time.Time) error {
+	_, err := r.refresh.UpdateMany(ctx,
+		bson.M{"user_id": userID, "revoked_at": bson.M{"$exists": false}},
+		bson.M{"$set": bson.M{"revoked_at": at}})
+	return err
+}
+
 // RevokeAccess coloca o jti na denylist.
 func (r *Repo) RevokeAccess(ctx context.Context, jti string, until time.Time) error {
 	_, err := r.accessDeny.UpdateOne(ctx, bson.M{"_id": jti}, bson.M{"$set": bson.M{"until": until}}, options.Update().SetUpsert(true))
 	return err
+}
+
+func userDenyKey(userID string) string { return "usr:" + userID }
+
+// RevokeUserAccess grava o corte do usuário; o TTL de "until" limpa sozinho.
+func (r *Repo) RevokeUserAccess(ctx context.Context, userID string, cutoff, until time.Time) error {
+	_, err := r.accessDeny.UpdateOne(ctx, bson.M{"_id": userDenyKey(userID)},
+		bson.M{"$set": bson.M{"until": until, "cutoff": cutoff}}, options.Update().SetUpsert(true))
+	return err
+}
+
+// AccessRevokedFor: jti na denylist ou token anterior ao corte do usuário.
+func (r *Repo) AccessRevokedFor(ctx context.Context, jti, userID string, issuedAt time.Time) (bool, error) {
+	cur, err := r.accessDeny.Find(ctx, bson.M{"_id": bson.M{"$in": []string{jti, userDenyKey(userID)}}})
+	if err != nil {
+		return false, err
+	}
+	var docs []denyDoc
+	if err := cur.All(ctx, &docs); err != nil {
+		return false, err
+	}
+	for _, d := range docs {
+		if d.JTI == jti || (d.Cutoff != nil && issuedAt.Before(d.Cutoff.Truncate(time.Second))) {
+			return true, nil
+		}
+	}
+	return false, nil
 }
 
 // AccessRevoked consulta a denylist.

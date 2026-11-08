@@ -6,6 +6,7 @@ import { useAsync } from '../hooks/useAsync.js'
 import { useRole } from '../hooks/useRole.jsx'
 import { PanelEmpty, PanelError, PanelLoading } from '../components/PanelState.jsx'
 import ConfirmDialog from '../components/ConfirmDialog.jsx'
+import ProfessorsDialog from '../components/ProfessorsDialog.jsx'
 import { Banner, Field, Modal, Spinner } from '../components/ui.jsx'
 import { IconClasses, IconPlus, IconTrash } from '../components/icons/Icons.jsx'
 import './ClassesPages.css'
@@ -27,6 +28,7 @@ export default function ClassesListPage() {
   const [form, setForm] = useState(EMPTY_FORM)
   const [professors, setProfessors] = useState(null)
   const [toDelete, setToDelete] = useState(null)
+  const [managingProfessors, setManagingProfessors] = useState(false)
 
   const items = data?.items ?? []
 
@@ -39,6 +41,11 @@ export default function ClassesListPage() {
       .catch(() => setProfessors([]))
     return () => controller.abort()
   }, [canManage])
+
+  const reloadProfessors = () =>
+    listPeople('professor')
+      .then(setProfessors)
+      .catch(() => {})
 
   const ownerName = (id) => professors?.find((p) => p.id === id)?.name
 
@@ -92,9 +99,14 @@ export default function ClassesListPage() {
             <p className="page-head__subtitle">{subtitle}</p>
           </div>
           {canManage && (
-            <button type="button" className="btn btn--primary" onClick={() => setCreating(true)}>
-              <IconPlus /> Nova turma
-            </button>
+            <div className="page-head__actions">
+              <button type="button" className="btn btn--ghost" onClick={() => setManagingProfessors(true)}>
+                Professores
+              </button>
+              <button type="button" className="btn btn--primary" onClick={() => setCreating(true)}>
+                <IconPlus /> Nova turma
+              </button>
+            </div>
           )}
         </header>
 
@@ -218,7 +230,17 @@ export default function ClassesListPage() {
             </Field>
             {professors?.length === 0 && (
               <p className="class-empty__text">
-                Nenhum professor cadastrado na escola. Peça à Didax para cadastrar os professores.
+                Nenhum professor cadastrado na escola.{' '}
+                <button
+                  type="button"
+                  className="link-button"
+                  onClick={() => {
+                    setCreating(false)
+                    setManagingProfessors(true)
+                  }}
+                >
+                  Convidar professor
+                </button>
               </p>
             )}
             <Field label="Série" htmlFor="class-grade" hint="Opcional">
@@ -241,6 +263,14 @@ export default function ClassesListPage() {
             </Field>
           </form>
         </Modal>
+      )}
+
+      {canManage && managingProfessors && (
+        <ProfessorsDialog
+          professors={professors ?? []}
+          onClose={() => setManagingProfessors(false)}
+          onChanged={reloadProfessors}
+        />
       )}
 
       {toDelete && (

@@ -169,3 +169,29 @@ func extractJTI(raw string) (string, error) {
 	}
 	return c.JTI, nil
 }
+
+type changePasswordRequest struct {
+	CurrentPassword string `json:"current_password"`
+	NewPassword     string `json:"new_password"`
+}
+
+// changePassword troca a senha do usuário autenticado (BACKLOG P0-7).
+func (s *Server) changePassword(w http.ResponseWriter, r *http.Request) {
+	if s.identity == nil {
+		s.writeError(w, r, lessonplan.Internal("serviço de identidade não configurado", nil))
+		return
+	}
+	var req changePasswordRequest
+	if err := decodeJSON(r, &req); err != nil {
+		s.writeError(w, r, err)
+		return
+	}
+	actor := actorFrom(r.Context())
+	sess, err := s.identity.ChangePassword(r.Context(), actor.UserID, req.CurrentPassword, req.NewPassword)
+	if err != nil {
+		s.writeError(w, r, err)
+		return
+	}
+	// As outras sessões foram encerradas; este aparelho segue com uma nova.
+	s.writeSession(w, sess)
+}

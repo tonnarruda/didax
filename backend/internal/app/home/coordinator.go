@@ -104,7 +104,8 @@ func (s *Service) GetCoordinatorHome(ctx context.Context, actor lessonplan.Actor
 				OwnerID: p.OwnerID, UpdatedAt: p.UpdatedAt.UTC().Format("2006-01-02T15:04:05Z"),
 			})
 		}
-		if p.Status == lessonplan.StatusDraft {
+		// Fila: só o que o professor enviou (BACKLOG P0-4), não todo rascunho.
+		if p.AwaitingReview() {
 			item := CoordinatorPendingPlan{
 				ID: p.ID, Title: p.Info.Title, Subject: p.Info.Subject, Grade: p.Info.Grade,
 				OwnerID: p.OwnerID, UpdatedAt: p.UpdatedAt.UTC().Format("2006-01-02T15:04:05Z"),

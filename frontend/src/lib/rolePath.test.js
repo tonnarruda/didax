@@ -102,10 +102,15 @@ describe('areaFromPath', () => {
 })
 
 describe('showApproveAction', () => {
-  it('só coordenador em rascunho', () => {
-    assert.equal(showApproveAction(true, 'draft'), true)
-    assert.equal(showApproveAction(true, 'published'), false)
-    assert.equal(showApproveAction(false, 'draft'), false)
+  const sent = '2026-11-08T10:00:00Z'
+  it('só coordenador em rascunho enviado', () => {
+    assert.equal(showApproveAction(true, 'draft', sent), true)
+    assert.equal(showApproveAction(true, 'published', sent), false)
+    assert.equal(showApproveAction(false, 'draft', sent), false)
     assert.equal(showApproveAction(false, 'published'), false)
+  })
+  it('rascunho não enviado não mostra Aprovar', () => {
+    assert.equal(showApproveAction(true, 'draft'), false)
+    assert.equal(showApproveAction(true, 'draft', null), false)
   })
 })

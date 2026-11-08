@@ -85,10 +85,10 @@ export default function HomeStudentPage() {
             ))}
             {todayMaterials.map((item) => (
               <li key={`mat-${item.id}`}>
-                <span>
+                <Link to={href(`/materiais/${item.id}`)}>
                   <strong>{item.title || 'Material'}</strong>
                   <span>Material · {[item.subject, item.grade].filter(Boolean).join(' · ')}</span>
-                </span>
+                </Link>
               </li>
             ))}
             {todayAssessments.map((item) => (

@@ -111,6 +111,12 @@ func TestSessionBearerRequiredOnAuthedRoutes(t *testing.T) {
 
 func newSessionHandler(t *testing.T) (http.Handler, *sys.FixedClock) {
 	t.Helper()
+	h, _, clock := buildSessionHandler(t)
+	return h, clock
+}
+
+func buildSessionHandler(t *testing.T) (http.Handler, *appidentity.Service, *sys.FixedClock) {
+	t.Helper()
 	priv, pub, err := edjwt.GenerateKey()
 	if err != nil {
 		t.Fatal(err)
@@ -130,7 +136,7 @@ func newSessionHandler(t *testing.T) (http.Handler, *sys.FixedClock) {
 	}
 	auth := httpapi.NewJWTAuth(pub, "didax", "didax-api", clock, idsvc)
 	srv := httpapi.NewServer(httpapi.Deps{Identity: idsvc}, auth, slog.New(slog.NewTextHandler(io.Discard, nil)), nil)
-	return srv.Handler(), clock
+	return srv.Handler(), idsvc, clock
 }
 
 func doJSON(h http.Handler, method, path string, body any, cookies []*http.Cookie, auth ...string) *httptest.ResponseRecorder {

@@ -2,6 +2,7 @@ package aichat
 
 import (
 	"context"
+	"errors"
 	"strings"
 	"testing"
 	"time"
@@ -9,6 +10,7 @@ import (
 	"github.com/tonnarruda/didax/backend/internal/adapters/ai"
 	"github.com/tonnarruda/didax/backend/internal/adapters/memrepo"
 	"github.com/tonnarruda/didax/backend/internal/app/calendar"
+	domainchat "github.com/tonnarruda/didax/backend/internal/domain/aichat"
 	"github.com/tonnarruda/didax/backend/internal/domain/calevent"
 	"github.com/tonnarruda/didax/backend/internal/domain/lessonplan"
 	"github.com/tonnarruda/didax/backend/internal/pkg/sys"
@@ -138,5 +140,38 @@ func TestInvalidActorRejected(t *testing.T) {
 	bad := lessonplan.Actor{TenantID: "t", Role: lessonplan.RoleProfessor}
 	if _, err := service.PostMessage(context.Background(), bad, "oi"); lessonplan.CodeOf(err) != lessonplan.CodeValidation {
 		t.Fatalf("PostMessage() = %v", err)
+	}
+}
+
+// racingRepo simula quem perde a corrida: não acha a conversa, a gravação
+// colide e, na releitura, a conversa de quem venceu já existe.
+type racingRepo struct {
+	finds  int
+	winner *domainchat.Thread
+}
+
+func (r *racingRepo) FindAIChatThread(_ context.Context, tenantID, ownerID string) (*domainchat.Thread, error) {
+	r.finds++
+	if r.finds == 1 {
+		return nil, lessonplan.NotFound("conversa não encontrada")
+	}
+	return r.winner, nil
+}
+
+func (r *racingRepo) UpsertAIChatThread(context.Context, *domainchat.Thread) error {
+	return lessonplan.Internal("falha ao gravar conversa", errors.New("E11000 duplicate key"))
+}
+
+// BACKLOG P0-8: abrir o Tuco duas vezes ao mesmo tempo não dá 500.
+func TestEnsureThreadSurvivesConcurrentCreation(t *testing.T) {
+	winner := domainchat.NewThread("thr_vencedora", "t", "u", time.Now())
+	repo := &racingRepo{winner: winner}
+	svc := New(repo, nil, &ai.Fake{}, &sys.FixedClock{T: time.Now()}, &sys.SeqIDGen{})
+	got, err := svc.EnsureThread(context.Background(), lessonplan.Actor{TenantID: "t", UserID: "u", Role: lessonplan.RoleProfessor})
+	if err != nil {
+		t.Fatalf("perdedor da corrida = %v, quer a conversa vencedora", err)
+	}
+	if got.ID != "thr_vencedora" {
+		t.Fatalf("conversa = %q", got.ID)
 	}
 }

@@ -10,9 +10,10 @@ import {
   type User,
   USERS,
   newId,
+  unsubmittedDraft,
 } from './factories'
 
-export { draftPlan, publishedMaterial } from './factories'
+export { draftPlan, publishedMaterial, unsubmittedDraft } from './factories'
 export { CYCLE_BACKEND_ROUTES } from './contractFields'
 
 /** API in-memory interceptada em `/v1/**` — contrato lido do frontend e dos DTOs. */
@@ -35,6 +36,24 @@ export class DidaxApi {
     aluno: [{ id: 'stu_bia', name: 'Beatriz Lima', login: 'bia.lima.9a', role: 'aluno', status: 'active' }],
   } as Record<string, { id: string; name: string; login: string; role: string; status: string }[]>
   classCalls: { method: string; path: string; body: unknown }[] = []
+  /** Chamadas por turma; para o aluno o mock devolve só a marca dele, como a API (P0-1). */
+  private attendance = new Map<string, { id: string; date: string; marks: { student_id: string; present: boolean }[] }[]>()
+  /** Envios de prova recebidos (POST /v1/corrections). */
+  submissions: Record<string, unknown>[] = []
+  /** Simula a API recusando aprovação (plano incompleto) — P0-5. */
+  rejectApprovals = false
+  manualCreates = 0
+  /** Senhas trocadas nesta instância (P0-7); USERS é compartilhado e não muda. */
+  changedPasswords = new Map<string, string>()
+  generateCalls = 0
+
+  seedAttendance(classId: string, sessions: { id: string; date: string; marks: { student_id: string; present: boolean }[] }[]): void {
+    this.attendance.set(classId, structuredClone(sessions))
+  }
+
+  seedAssessment(item: Assessment): void {
+    this.assessments.set(item.id, structuredClone(item))
+  }
 
   seedClass(id: string, name: string, ownerId = 'usr_ana', students: { id: string; name: string }[] = []): void {
     const now = '2026-11-07T12:00:00Z'
@@ -54,6 +73,10 @@ export class DidaxApi {
   /** Convite pendente (SPEC-015). O token vai no fragmento da URL `/convite#token=…`. */
   seedInvite(token: string, user: User, login: string, schoolName = 'Escola A'): void {
     this.invites.set(token, { login, school_name: schoolName, user: { ...user }, used: false })
+  }
+
+  planStatus(id: string): string | undefined {
+    return this.plans.get(id)?.status
   }
 
   seedPlan(plan: Plan): void {
@@ -149,6 +172,41 @@ export class DidaxApi {
       if (!isCoord) return forbidden()
       return this.json(200, { items: this.people[url.searchParams.get('role') ?? ''] ?? [] })
     }
+    const linkMatch = path.match(/^\/v1\/school\/people\/([^/]+)\/access-link$/)
+    if (method === 'POST' && linkMatch) {
+      // BACKLOG P2-4: como a API — só coordenação; aluno sempre, professor só pendente.
+      if (!isCoord) return forbidden()
+      const id = decodeURIComponent(linkMatch[1])
+      const prof = this.people.professor.find((p) => p.id === id)
+      if (prof) {
+        if (prof.status !== 'pending') {
+          return this.json(403, { error: { code: 'forbidden', message: 'este professor já criou senha; para redefinir, fale com a Didax' } })
+        }
+        return this.json(200, { login: prof.login, name: prof.name, link: `http://127.0.0.1:5173/convite#token=reset-${id}`, expires_at: '2026-11-22T12:00:00Z' })
+      }
+      const student = [...this.classes.values()].flatMap((c) => c.students).find((st) => st.id === id)
+      if (!student) return this.json(404, { error: { code: 'not_found', message: 'pessoa não encontrada' } })
+      return this.json(200, {
+        login: `${student.name.toLowerCase().split(' ')[0]}.login`,
+        name: student.name,
+        link: `http://127.0.0.1:5173/convite#token=reset-${id}`,
+        expires_at: '2026-11-22T12:00:00Z',
+      })
+    }
+    if (method === 'POST' && path === '/v1/school/people') {
+      // P2-4: a escola convida professor novo.
+      if (!isCoord) return forbidden()
+      const login = (body?.email ?? body?.username ?? '').trim().toLowerCase()
+      if (body?.role !== 'professor' || !body?.name?.trim() || !login) {
+        return this.json(422, { error: { code: 'validation_failed', message: 'informe nome e e-mail ou usuário do professor' } })
+      }
+      if (this.people.professor.some((p) => p.login === login)) {
+        return this.json(409, { error: { code: 'conflict', message: 'já existe alguém com este login' } })
+      }
+      const id = `usr_${newId().slice(0, 8)}`
+      this.people.professor.push({ id, name: body.name.trim(), login, role: 'professor', status: 'pending' })
+      return this.json(201, { login, name: body.name.trim(), link: `http://127.0.0.1:5173/convite#token=inv-${id}`, expires_at: '2026-11-22T12:00:00Z' })
+    }
     const visible = [...this.classes.values()].filter((c) =>
       isCoord ? true : role === 'aluno' ? c.students.some((st) => st.id === this.session?.id) : c.owner_id === this.session?.id,
     )
@@ -166,7 +224,14 @@ export class DidaxApi {
     if (!m) return this.json(404, { error: { code: 'not_found', message: 'rota mock' } })
     const c = this.classes.get(decodeURIComponent(m[1]))
     if (!c || !visible.includes(c)) return this.json(404, { error: { code: 'not_found', message: 'turma não encontrada' } })
-    if (m[2] === '/attendance') return this.json(200, { items: [] })
+    if (m[2] === '/attendance') {
+      const sessions = this.attendance.get(c.id) ?? []
+      if (role !== 'aluno') return this.json(200, { items: sessions })
+      const own = sessions
+        .map((sess) => ({ ...sess, marks: sess.marks.filter((mk) => mk.student_id === this.session?.id) }))
+        .filter((sess) => sess.marks.length > 0)
+      return this.json(200, { items: own })
+    }
     if (method === 'GET' && !m[2]) return this.json(200, c)
     if (!isCoord) return forbidden()
     if (method === 'PATCH' && !m[2]) {
@@ -258,7 +323,8 @@ export class DidaxApi {
       const body = payload as { login?: string; email?: string; password?: string }
       const identifier = (body.login ?? body.email ?? '').trim().toLowerCase()
       const account = USERS[identifier] ?? this.invitedAccounts.get(identifier)
-      if (!account || account.password !== body.password) {
+      const expected = this.changedPasswords.get(identifier) ?? account?.password
+      if (!account || expected !== body.password) {
         return this.json(401, { error: { code: 'unauthenticated', message: 'credencial inválida' } })
       }
       const denied = this.deniedLogins.get(identifier)
@@ -271,6 +337,36 @@ export class DidaxApi {
         access_token: `mock-${account.user.role}`,
         expires_in: 3600,
         user: account.user,
+      })
+    }
+    if (method === 'POST' && path === '/v1/auth/password') {
+      // BACKLOG P0-7: mesma regra da API — atual errada é 422, nunca 401.
+      const body = payload as { current_password?: string; new_password?: string }
+      const who = (this.session?.email ?? '').toLowerCase()
+      const account = USERS[who] ?? this.invitedAccounts.get(who)
+      if (!this.session || !account) return this.json(401, { error: { code: 'unauthenticated' } })
+      const current = this.changedPasswords.get(who) ?? account.password
+      if (body?.current_password !== current) {
+        return this.json(422, { error: { code: 'validation_failed', message: 'senha atual incorreta' } })
+      }
+      if ([...(body.new_password ?? '')].length < 8) {
+        return this.json(422, { error: { code: 'validation_failed', message: 'a senha precisa ter pelo menos 8 caracteres' } })
+      }
+      this.changedPasswords.set(who, body.new_password ?? '')
+      // Como a API: encerra as outras sessões e devolve uma nova.
+      return this.json(200, {
+        token_type: 'Bearer',
+        access_token: `mock-${this.session.role}-nova`,
+        expires_in: 3600,
+        user: this.session,
+      })
+    }
+    if (method === 'GET' && path === '/v1/me/settings') {
+      return this.json(200, {
+        display_name: this.session?.name ?? '',
+        locale: 'pt-BR',
+        notify_events: true,
+        notify_grades: true,
       })
     }
     if (method === 'POST' && path === '/v1/auth/logout') {
@@ -290,7 +386,8 @@ export class DidaxApi {
     }
     if (method === 'GET' && path === '/v1/coordenador/home') {
       const pending = [...this.plans.values()]
-        .filter((plan) => plan.status === 'draft')
+        // Como a API: só o rascunho enviado entra na fila (BACKLOG P0-4).
+        .filter((plan) => plan.status === 'draft' && plan.submitted_at)
         .map((plan) => ({
           id: plan.id,
           title: plan.info.title,
@@ -366,15 +463,41 @@ export class DidaxApi {
       if (!comment) return this.json(422, { error: { code: 'validation_failed' } })
       plan.review_comment = comment
       plan.status = 'draft'
+      plan.submitted_at = undefined
       return this.json(200, plan)
+    }
+    const submitMatch = path.match(/^\/v1\/lesson-plans\/([^/]+)\/submit$/)
+    if (method === 'POST' && submitMatch) {
+      const plan = this.plans.get(submitMatch[1])
+      if (!plan) return this.json(404, { error: { code: 'not_found' } })
+      if (plan.status !== 'draft' || plan.submitted_at) {
+        return this.json(409, { error: { code: 'conflict', message: 'o plano já foi enviado e aguarda a coordenação' } })
+      }
+      // Conteúdo mínimo, como a API (ReadyForReview).
+      const hasObjective = (plan.content.objectives ?? []).some((o) => o.trim())
+      const hasStructure = (plan.content.stages ?? []).length > 0 || (plan.content.activities ?? []).length > 0
+      if (!hasObjective || !hasStructure) {
+        const missing = [!hasObjective && 'ao menos um objetivo', !hasStructure && 'ao menos uma etapa ou atividade'].filter(Boolean)
+        return this.json(422, { error: { code: 'validation_failed', message: `plano incompleto: preencha ${missing.join(', ')}` } })
+      }
+      plan.submitted_at = '2026-11-08T10:00:00Z'
+      return this.json(200, plan)
+    }
+    // Recusa de aprovação simulada para o P0-5 (plano incompleto).
+    if (method === 'POST' && this.rejectApprovals && /\/approve$/.test(path)) {
+      return this.json(422, { error: { code: 'validation_failed', message: 'plano incompleto: preencha os objetivos antes de publicar' } })
     }
     const approveMatch = path.match(/^\/v1\/lesson-plans\/([^/]+)\/approve$/)
     if (method === 'POST' && approveMatch) {
       const plan = this.plans.get(approveMatch[1])
       if (!plan) return this.json(404, { error: { code: 'not_found' } })
+      if (plan.status === 'draft' && !plan.submitted_at) {
+        return this.json(409, { error: { code: 'conflict', message: 'o professor ainda não enviou este plano para aprovação' } })
+      }
       const body = payload as { comment?: string }
       if (body?.comment) plan.review_comment = body.comment
       plan.status = 'published'
+      plan.submitted_at = undefined
       return this.json(200, plan)
     }
     const planMatch = path.match(/^\/v1\/lesson-plans\/([^/]+)$/)
@@ -410,6 +533,22 @@ export class DidaxApi {
       }
       this.assessments.set(created.id, created)
       return this.json(201, created)
+    }
+    if (method === 'GET' && path === '/v1/corrections') {
+      return this.json(200, { items: [] })
+    }
+    if (method === 'POST' && path === '/v1/corrections') {
+      this.submissions.push(payload as Record<string, unknown>)
+      const body = payload as { assessment_id?: string; class_id?: string }
+      const asm = this.assessments.get(body.assessment_id ?? '')
+      if (!asm) return this.json(404, { error: { code: 'not_found', message: 'avaliação não encontrada' } })
+      // Como a API: sem class_id, usa a turma em comum com o aluno.
+      const mine = [...this.classes.values()].filter((cl) => cl.students.some((st) => st.id === this.session?.id)).map((cl) => cl.id)
+      const classId = body.class_id || asm.class_ids.find((id) => mine.includes(id)) || ''
+      if (!classId || !mine.includes(classId)) {
+        return this.json(404, { error: { code: 'not_found', message: 'avaliação não encontrada' } })
+      }
+      return this.json(201, { id: 'sub_e2e', assessment_id: asm.id, class_id: classId, status: 'pending', answers: [] })
     }
     const assessmentMatch = path.match(/^\/v1\/assessments\/([^/]+)$/)
     if (method === 'GET' && assessmentMatch) {
@@ -463,6 +602,26 @@ export class DidaxApi {
       }
       return this.json(200, this.coverage)
     }
+    if (method === 'POST' && path === '/v1/lesson-plans') {
+      // Criação manual (FR-01 / BACKLOG P0-6): sem IA, como a API.
+      const body = payload as { info?: Partial<Plan['info']>; content?: Partial<Plan['content']> }
+      if (!body?.info?.title?.trim()) {
+        return this.json(422, { error: { code: 'validation_failed', message: 'informações gerais inválidas' } })
+      }
+      const base = unsubmittedDraft(body.info.title)
+      const plan: Plan = {
+        ...base,
+        info: { ...base.info, class_ids: [], ...body.info },
+        content: { ...base.content, objectives: [], stages: [], syllabus: '', methodology: '', homework: '', ...body.content },
+      }
+      this.plans.set(plan.id, plan)
+      this.manualCreates += 1
+      return this.json(201, plan)
+    }
+    if (method === 'POST' && path === '/v1/lesson-plans/generate') {
+      this.generateCalls += 1
+      return this.json(503, { error: { code: 'ai_unavailable', message: 'IA indisponível' } })
+    }
     if (method === 'GET' && path === '/v1/lesson-plans') {
       const status = url.searchParams.get('status')
       let items = [...this.plans.values()]
@@ -474,7 +633,7 @@ export class DidaxApi {
     if (method === 'GET' && path === '/v1/calendar/events') {
       return this.json(200, { items: [] })
     }
-    if (path === '/v1/classes' || path.startsWith('/v1/classes/') || path === '/v1/school/people') {
+    if (path === '/v1/classes' || path.startsWith('/v1/classes/') || path.startsWith('/v1/school/people')) {
       return this.classesRoute(method, path, url, payload)
     }
     return this.json(404, {

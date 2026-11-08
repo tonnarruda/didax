@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 
-import { generatePlan, searchBNCCSkills } from '../api/lessonPlans.js'
+import { createPlan, generatePlan, searchBNCCSkills } from '../api/lessonPlans.js'
 import { Banner, Spinner } from './ui.jsx'
 import Tuco from './Tuco.jsx'
 import {
@@ -349,6 +349,38 @@ export default function WizardModal() {
     }
   }
 
+  // BACKLOG P0-6: plano sem IA. Usa só o briefing (assunto vira título); o
+  // professor completa no editor. Funciona mesmo com a IA fora do ar.
+  const [creatingBlank, setCreatingBlank] = useState(false)
+  const createBlank = async () => {
+    if (Object.keys(errors).length > 0) {
+      setShowErrors(true)
+      return
+    }
+    setCreatingBlank(true)
+    setError(null)
+    try {
+      const objectives = form.learning_objectives
+        .split('\n')
+        .map((line) => line.trim())
+        .filter(Boolean)
+      const plan = await createPlan({
+        info: {
+          title: form.theme.trim(),
+          subject: form.subject,
+          grade: form.grade,
+          duration_minutes: Number(form.duration_minutes) || 0,
+        },
+        content: { objectives, skills: form.skills.map((s) => ({ code: s.code, description: s.description })) },
+      })
+      navigate(`/planos/${plan.id}`, { replace: true })
+    } catch (err) {
+      setError(err)
+    } finally {
+      setCreatingBlank(false)
+    }
+  }
+
   const goRefine = () => {
     if (Object.keys(errors).length > 0) {
       setShowErrors(true)
@@ -567,10 +599,11 @@ export default function WizardModal() {
           <footer className="ac__foot">
             {step === 0 ? (
               <>
-                <button type="button" className="btn btn--ghost" onClick={close}>
-                  Salvar rascunho
+                <button type="button" className="btn btn--ghost" onClick={createBlank} disabled={creatingBlank}>
+                  {creatingBlank ? <Spinner /> : null}
+                  Criar sem IA
                 </button>
-                <button type="button" className="btn btn--primary" onClick={goRefine}>
+                <button type="button" className="btn btn--primary" onClick={goRefine} disabled={creatingBlank}>
                   Continuar com o Tuco
                   <IconArrowRight />
                 </button>
@@ -594,6 +627,10 @@ export default function WizardModal() {
               <>
                 <button type="button" className="btn btn--ghost" onClick={() => setStep(1)}>
                   Voltar ao refinamento
+                </button>
+                <button type="button" className="btn btn--ghost" onClick={createBlank} disabled={creatingBlank}>
+                  {creatingBlank ? <Spinner /> : null}
+                  Criar sem IA
                 </button>
                 <button type="button" className="btn btn--primary" onClick={startGeneration}>
                   Tentar novamente

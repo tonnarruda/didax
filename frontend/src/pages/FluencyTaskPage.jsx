@@ -150,7 +150,8 @@ export default function FluencyTaskPage() {
     setBusy(true)
     setFeedback(null)
     try {
-      const classId = form.class_ids?.[0] || ''
+      // Sem turma: o backend escolhe a turma em comum com o aluno (BACKLOG P0-2).
+      const classId = ''
       const attempt = await fluency.submitAttempt(id, {
         classId,
         audioBlob,

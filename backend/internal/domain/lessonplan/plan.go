@@ -66,6 +66,9 @@ type Plan struct {
 	ReviewDueAt   *time.Time
 	ReviewedBy    string
 	ReviewedAt    time.Time
+	// SubmittedAt marca o rascunho que o professor enviou para aprovação
+	// (BACKLOG P0-4). Só esses entram na fila da coordenação.
+	SubmittedAt *time.Time
 }
 
 // Snapshot é o par informações + conteúdo, unidade de versionamento (FR-14).
@@ -129,6 +132,7 @@ func (p *Plan) Publish(now time.Time) error {
 	}
 	p.Status = StatusPublished
 	p.PublishedAt = &now
+	p.SubmittedAt = nil
 	p.UpdatedAt = now
 	return nil
 }

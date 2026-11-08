@@ -45,19 +45,46 @@ func TestGetCoordinatorHomePendingApprovals(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	queue := func() []CoordinatorPendingPlan {
+		t.Helper()
+		got, err := service.GetCoordinatorHome(ctx, coord)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return got.PendingApprovals
+	}
+
+	// BACKLOG P0-4: rascunho que o professor ainda escreve não está na fila.
+	if q := queue(); len(q) != 0 {
+		t.Fatalf("rascunho não enviado entrou na fila: %+v", q)
+	}
+	// Enviado: entra.
+	if _, err := plansSvc.SubmitForReview(ctx, ana, draft.ID); err != nil {
+		t.Fatal(err)
+	}
+	if q := queue(); len(q) != 1 || q[0].ID != draft.ID {
+		t.Fatalf("enviado = %+v", q)
+	}
+	// Devolvido: sai até o professor reenviar, e a devolutiva fica no plano.
 	if _, err := plansSvc.ReturnForRevision(ctx, coord, draft.ID, plans.ReviewInput{Comment: "inclua a BNCC"}); err != nil {
 		t.Fatal(err)
 	}
-
-	got, err := service.GetCoordinatorHome(ctx, coord)
-	if err != nil {
+	if q := queue(); len(q) != 0 {
+		t.Fatalf("devolvido continuou na fila: %+v", q)
+	}
+	if _, err := plansSvc.SubmitForReview(ctx, ana, draft.ID); err != nil {
+		t.Fatalf("reenviar após devolutiva = %v", err)
+	}
+	q := queue()
+	if len(q) != 1 || q[0].ReviewComment != "inclua a BNCC" {
+		t.Fatalf("reenviado = %+v", q)
+	}
+	// Aprovado: publica e sai da fila.
+	if _, err := plansSvc.Approve(ctx, coord, draft.ID); err != nil {
 		t.Fatal(err)
 	}
-	if len(got.PendingApprovals) != 1 || got.PendingApprovals[0].ID != draft.ID {
-		t.Fatalf("pending = %+v", got.PendingApprovals)
-	}
-	if got.PendingApprovals[0].ReviewComment != "inclua a BNCC" {
-		t.Fatalf("comment = %q", got.PendingApprovals[0].ReviewComment)
+	if q := queue(); len(q) != 0 {
+		t.Fatalf("aprovado continuou na fila: %+v", q)
 	}
 }
 
@@ -93,6 +120,9 @@ func TestGetStudentHomeToday(t *testing.T) {
 		},
 	})
 	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := plansSvc.SubmitForReview(ctx, prof, plan.ID); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := plansSvc.Approve(ctx, coord, plan.ID); err != nil {

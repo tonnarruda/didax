@@ -231,6 +231,7 @@ func (r *Repo) EnsureIndexes(ctx context.Context) error {
 	}
 	if _, err := r.refresh.Indexes().CreateMany(ctx, []mongo.IndexModel{
 		{Keys: bson.D{{Key: "family_id", Value: 1}}},
+		{Keys: bson.D{{Key: "user_id", Value: 1}}},
 		{Keys: bson.D{{Key: "expires_at", Value: 1}}},
 	}); err != nil {
 		return fmt.Errorf("mongo: índices de %s: %w", CollRefreshSessions, err)
@@ -276,10 +277,13 @@ func (r *Repo) Insert(ctx context.Context, p *lessonplan.Plan) error {
 
 // Update grava sob lock otimista na revisão — FR-18, plan.md D4.
 func (r *Repo) Update(ctx context.Context, p *lessonplan.Plan, expectedRevision int) error {
-	doc := toPlanDoc(p)
+	update, err := planUpdate(toPlanDoc(p))
+	if err != nil {
+		return lessonplan.Internal("falha ao preparar a atualização do plano", err)
+	}
 	res, err := r.plans.UpdateOne(ctx,
 		bson.M{"_id": p.ID, "tenant_id": p.TenantID, "revision": expectedRevision},
-		bson.M{"$set": doc},
+		update,
 	)
 	if err != nil {
 		return lessonplan.Internal("falha ao atualizar o plano", err)
@@ -299,6 +303,39 @@ func (r *Repo) Update(ctx context.Context, p *lessonplan.Plan, expectedRevision 
 		return lessonplan.Internal("falha ao verificar a revisão do plano", findErr)
 	}
 	return lessonplan.VersionConflict(expectedRevision, current.Revision)
+}
+
+// planOptionalKeys são os campos `omitempty` de planDoc. Com `$set` puro, um
+// campo que o domínio zerou (submitted_at ao devolver, trashed_at ao restaurar,
+// archived_at ao desarquivar, último share removido) some do $set e o valor
+// antigo fica no banco. Por isso o que estiver ausente vai para $unset.
+var planOptionalKeys = []string{
+	"source_plan_id", "wizard_input", "shares", "search_terms",
+	"pre_archive_status", "pre_trash_status",
+	"published_at", "archived_at", "trashed_at", "purge_after",
+	"review_comment", "submitted_at", "review_due_at", "reviewed_by", "reviewed_at",
+}
+
+func planUpdate(doc planDoc) (bson.M, error) {
+	raw, err := bson.Marshal(doc)
+	if err != nil {
+		return nil, err
+	}
+	var set bson.M
+	if err := bson.Unmarshal(raw, &set); err != nil {
+		return nil, err
+	}
+	unset := bson.M{}
+	for _, k := range planOptionalKeys {
+		if _, ok := set[k]; !ok {
+			unset[k] = ""
+		}
+	}
+	update := bson.M{"$set": set}
+	if len(unset) > 0 {
+		update["$unset"] = unset
+	}
+	return update, nil
 }
 
 // FindByID devolve o plano do tenant — BR-08.

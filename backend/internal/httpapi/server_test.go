@@ -101,7 +101,7 @@ func newAPIWithBNCC(t *testing.T, catalog *bncc.Catalog) *api {
 		Calendar:      calendarSvc,
 		Questions:     questions.New(repo, fake, clock, &sys.SeqIDGen{}),
 		Assessments:   assessments.New(repo, fake, clock, &sys.SeqIDGen{}, repo),
-		Materials:     materials.New(repo, fake, clock, &sys.SeqIDGen{}),
+		Materials:     materials.New(repo, fake, clock, &sys.SeqIDGen{}).SetClasses(repo),
 		Corrections:   corrections.New(repo, fake, clock, &sys.SeqIDGen{}, repo, repo, scanStore),
 		Fluency:       fluencySvc,
 		Reports:       reportsSvc,
@@ -586,6 +586,9 @@ func TestApproveAlreadyPublishedIsConflictHTTP(t *testing.T) {
 		httpapi.HeaderRole:   "coordenador",
 		httpapi.HeaderTenant: "sch_a",
 	}
+	if rec := a.do(http.MethodPost, "/v1/lesson-plans/"+id+"/submit", nil); rec.Code != http.StatusOK {
+		t.Fatalf("submit = %d — %s", rec.Code, rec.Body)
+	}
 	rec := a.doAs(http.MethodPost, "/v1/lesson-plans/"+id+"/approve", nil, coord)
 	if rec.Code != http.StatusOK {
 		t.Fatalf("primeira approve = %d — %s", rec.Code, rec.Body)
@@ -611,6 +614,7 @@ func TestLifecycleRoutes(t *testing.T) {
 		wantField    string
 		wantValue    any
 	}{
+		{http.MethodPost, base + "/submit", http.StatusOK, "status", "draft"},
 		{http.MethodPost, base + "/approve", http.StatusOK, "status", "published"},
 		{http.MethodPut, base + "/favorite", http.StatusOK, "favorite", true},
 		{http.MethodDelete, base + "/favorite", http.StatusOK, "favorite", false},

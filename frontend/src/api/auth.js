@@ -36,3 +36,16 @@ export async function logout() {
 export async function fetchMe(signal) {
   return request('/auth/me', { signal })
 }
+
+/**
+ * Troca a senha do usuário logado (BACKLOG P0-7). Senha atual errada volta 422.
+ * O servidor encerra as outras sessões e devolve uma nova para este aparelho.
+ */
+export async function changePassword(currentPassword, newPassword) {
+  const data = await request('/auth/password', {
+    method: 'POST',
+    body: { current_password: currentPassword, new_password: newPassword },
+  })
+  if (data?.access_token) setSession(data.access_token, data.user)
+  return data
+}

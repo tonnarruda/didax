@@ -436,3 +436,36 @@ func TestLoginAndRefreshTouchLastLogin(t *testing.T) {
 		t.Fatal("tentativa falha registrou acesso")
 	}
 }
+
+// IV-05 + BACKLOG: o link reemitido redefine a senha e encerra as sessões
+// abertas com a senha antiga (quem perdeu o celular não fica logado nele).
+func TestReissuedInviteRevokesOpenSessions(t *testing.T) {
+	f := newFixture(t)
+	ctx := context.Background()
+	u := f.pendingStudent(t)
+	first, err := f.svc.IssueInvite(ctx, u.ID, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := f.svc.AcceptInvite(ctx, first.Token, "senha-antiga-1"); err != nil {
+		t.Fatal(err)
+	}
+	old, err := f.svc.Login(ctx, identity.Credentials{Login: "ana.souza.5a", Password: "senha-antiga-1"})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	again, err := f.svc.IssueInvite(ctx, u.ID, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := f.svc.AcceptInvite(ctx, again.Token, "senha-nova-22"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.svc.Refresh(ctx, old.RefreshToken); !identity.IsUnauthorized(err) {
+		t.Fatalf("sessão da senha antiga deveria parar de renovar, err = %v", err)
+	}
+	if _, err := f.svc.Login(ctx, identity.Credentials{Login: "ana.souza.5a", Password: "senha-nova-22"}); err != nil {
+		t.Fatalf("login com a senha nova: %v", err)
+	}
+}

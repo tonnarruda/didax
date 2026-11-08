@@ -265,6 +265,31 @@ func (s *Service) IsRevoked(ctx context.Context, jti string) (bool, error) {
 	return s.sessions.AccessRevoked(ctx, jti)
 }
 
+// IsRevokedFor também recusa access emitido antes do corte do usuário
+// (troca/redefinição de senha, desativação).
+func (s *Service) IsRevokedFor(ctx context.Context, jti, userID string, issuedAt time.Time) (bool, error) {
+	return s.sessions.AccessRevokedFor(ctx, jti, userID, issuedAt)
+}
+
+// endUserSessions encerra tudo o que o usuário tinha aberto: o refresh deixa
+// de renovar e o access já emitido deixa de valer na hora.
+func (s *Service) endUserSessions(ctx context.Context, userID string) error {
+	if s.sessions == nil {
+		return nil
+	}
+	now := s.clock.Now()
+	if err := s.sessions.RevokeUserRefresh(ctx, userID, now); err != nil {
+		return err
+	}
+	// A marca precisa durar o tanto que um access emitido pode viver. A CLI
+	// monta o serviço sem signer: aí usa um teto folgado (a marca só expira).
+	ttl := 24 * time.Hour
+	if s.signer != nil {
+		ttl = s.signer.AccessTTL()
+	}
+	return s.sessions.RevokeUserAccess(ctx, userID, now, now.Add(ttl))
+}
+
 // CreateUser grava um usuário ativo no diretório com senha hasheada (US-05).
 func (s *Service) CreateUser(ctx context.Context, u domainid.User, password string) error {
 	normalizeUser(&u)
@@ -330,6 +355,12 @@ func (s *Service) SetUserStatus(ctx context.Context, userID string, status domai
 	}
 	if err := s.users.UpdateUser(ctx, u); err != nil {
 		return nil, err
+	}
+	if u.Status == domainid.StatusDisabled {
+		// Desativado sai na hora, não quando o token vencer.
+		if err := s.endUserSessions(ctx, u.ID); err != nil {
+			return nil, err
+		}
 	}
 	if u.Status == domainid.StatusDisabled && s.invites != nil {
 		if err := s.invites.RevokeUserInvites(ctx, u.ID, s.clock.Now()); err != nil {
@@ -449,4 +480,44 @@ func randomToken() (string, error) {
 		return "", err
 	}
 	return base64.RawURLEncoding.EncodeToString(b[:]), nil
+}
+
+// ChangePassword troca a senha do próprio usuário (BACKLOG P0-7). Exige a
+// senha atual: sessão aberta num computador da escola não basta para tomar a
+// conta. Senha atual errada é 422 (não 401) para não derrubar a sessão do app.
+// Todas as sessões do usuário são encerradas (quem trocou porque a senha vazou
+// tira o intruso) e o aparelho atual recebe uma sessão nova.
+func (s *Service) ChangePassword(ctx context.Context, userID, current, next string) (*Session, error) {
+	if strings.TrimSpace(current) == "" {
+		return nil, lessonplan.Invalid("informe a senha atual",
+			lessonplan.FieldError{Field: "current_password", Reason: "required"})
+	}
+	if err := domainid.ValidatePassword(next); err != nil {
+		return nil, err
+	}
+	if next == current {
+		return nil, lessonplan.Invalid("a nova senha precisa ser diferente da atual",
+			lessonplan.FieldError{Field: "new_password", Reason: "unchanged"})
+	}
+	u, err := s.users.FindUserByID(ctx, userID)
+	if err != nil {
+		return nil, err
+	}
+	if u.PasswordHash == "" || !s.hasher.Match(u.PasswordHash, current) {
+		return nil, lessonplan.Invalid("senha atual incorreta",
+			lessonplan.FieldError{Field: "current_password", Reason: "mismatch"})
+	}
+	hash, err := s.hasher.Hash(next)
+	if err != nil {
+		return nil, lessonplan.Internal("falha ao derivar senha", err)
+	}
+	// Escrita condicional só da senha: não sobrescreve turmas/papel gravados
+	// em paralelo e recusa quem foi desativado entre a leitura e aqui.
+	if err := s.users.ActivateWithPassword(ctx, u.ID, hash); err != nil {
+		return nil, err
+	}
+	if err := s.endUserSessions(ctx, u.ID); err != nil {
+		return nil, err
+	}
+	return s.issue(ctx, u, s.ids.NewID("fam"))
 }

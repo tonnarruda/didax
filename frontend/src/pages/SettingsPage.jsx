@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 
 import { getSettings, updateSettings } from '../api/settings.js'
+import ChangePasswordCard from '../components/ChangePasswordCard.jsx'
 import { PanelError, PanelLoading } from '../components/PanelState.jsx'
 import { Banner, Field, Spinner } from '../components/ui.jsx'
 import { useAsync } from '../hooks/useAsync.js'
@@ -48,7 +49,7 @@ export default function SettingsPage() {
           <h1 className="page-head__title">Configurações</h1>
           <p className="page-head__subtitle">
             {readOnly
-              ? 'Consulte o perfil e as preferências (somente leitura).'
+              ? 'Consulte o perfil e as preferências. A senha você mesmo altera.'
               : 'Ajuste seu perfil e suas notificações.'}
           </p>
         </div>
@@ -113,6 +114,7 @@ export default function SettingsPage() {
           )}
         </form>
       )}
+      <ChangePasswordCard />
     </div>
   )
 }

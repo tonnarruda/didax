@@ -181,12 +181,47 @@ func (r *Repo) RevokeRefreshFamily(_ context.Context, familyID string, at time.T
 	return nil
 }
 
+// RevokeUserRefresh revoga todos os refresh ainda válidos do usuário.
+func (r *Repo) RevokeUserRefresh(_ context.Context, userID string, at time.Time) error {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	for h, s := range r.refresh {
+		if s.UserID == userID && s.RevokedAt == nil {
+			s.RevokedAt = &at
+			r.refresh[h] = s
+		}
+	}
+	return nil
+}
+
 // RevokeAccess coloca o jti na denylist.
 func (r *Repo) RevokeAccess(_ context.Context, jti string, until time.Time) error {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	r.accessDeny[jti] = until
 	return nil
+}
+
+// RevokeUserAccess grava o corte de access do usuário.
+func (r *Repo) RevokeUserAccess(_ context.Context, userID string, cutoff, _ time.Time) error {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if r.userCutoff == nil {
+		r.userCutoff = map[string]time.Time{}
+	}
+	r.userCutoff[userID] = cutoff
+	return nil
+}
+
+// AccessRevokedFor: jti na denylist ou token anterior ao corte do usuário.
+func (r *Repo) AccessRevokedFor(_ context.Context, jti, userID string, issuedAt time.Time) (bool, error) {
+	r.mu.RLock()
+	defer r.mu.RUnlock()
+	if _, ok := r.accessDeny[jti]; ok {
+		return true, nil
+	}
+	c, ok := r.userCutoff[userID]
+	return ok && issuedAt.Before(c.Truncate(time.Second)), nil
 }
 
 // AccessRevoked consulta a denylist.

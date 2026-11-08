@@ -171,6 +171,8 @@ func (s *Server) Handler() http.Handler {
 
 	authed := http.NewServeMux()
 
+	// BACKLOG P0-7: limitado por IP como o convite, contra adivinhação da senha atual.
+	authed.HandleFunc("POST /v1/auth/password", s.limitByIP(s.changePassword))
 	authed.HandleFunc("GET /v1/lesson-plans/onboarding", s.onboarding)
 	authed.HandleFunc("GET /v1/bncc/skills", s.searchBNCC)
 
@@ -187,6 +189,7 @@ func (s *Server) Handler() http.Handler {
 	authed.HandleFunc("DELETE /v1/lesson-plans/{id}/purge", s.purge)
 
 	authed.HandleFunc("POST /v1/lesson-plans/{id}/publish", s.publish)
+	authed.HandleFunc("POST /v1/lesson-plans/{id}/submit", s.submitForReview)
 	authed.HandleFunc("POST /v1/lesson-plans/{id}/approve", s.approve)
 	authed.HandleFunc("POST /v1/lesson-plans/{id}/return", s.returnPlan)
 	authed.HandleFunc("POST /v1/lesson-plans/{id}/duplicate", s.duplicate)
@@ -220,6 +223,8 @@ func (s *Server) Handler() http.Handler {
 	authed.HandleFunc("DELETE /v1/classes/{id}/students/{studentId}", s.removeStudent)
 	authed.HandleFunc("PUT /v1/classes/{id}/attendance", s.upsertAttendance)
 	authed.HandleFunc("GET /v1/school/people", s.schoolPeople)
+	authed.HandleFunc("POST /v1/school/people", s.invitePerson)
+	authed.HandleFunc("POST /v1/school/people/{id}/access-link", s.reissueAccess)
 	authed.HandleFunc("GET /v1/classes/{id}/attendance", s.listAttendance)
 
 	authed.HandleFunc("GET /v1/me/settings", s.getSettings)
@@ -557,6 +562,11 @@ func (s *Server) lifecycle(w http.ResponseWriter, r *http.Request, fn transition
 
 func (s *Server) publish(w http.ResponseWriter, r *http.Request) {
 	s.lifecycle(w, r, s.svc.Publish)
+}
+
+// submitForReview envia o rascunho à fila da coordenação (BACKLOG P0-4).
+func (s *Server) submitForReview(w http.ResponseWriter, r *http.Request) {
+	s.lifecycle(w, r, s.svc.SubmitForReview)
 }
 
 func (s *Server) approve(w http.ResponseWriter, r *http.Request) {

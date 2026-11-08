@@ -43,7 +43,10 @@ cobertura está em [traceability.md](traceability.md).
 | ID | Regra de transição |
 |---|---|
 | **ST-01** | Todo plano nasce em `draft`. |
-| **ST-02** | `draft → published` via publicar. `published → draft` não é permitido. |
+| **ST-02** | `draft → published` via aprovação da coordenação (ou publicar, só administrador). `published → draft` não é permitido. |
+| **ST-02a** | Dentro de `draft` há o marcador "enviado para aprovação" (`submitted_at`). O professor envia (`POST /v1/lesson-plans/{id}/submit`); só o rascunho enviado entra na fila da coordenação e pode ser aprovado. Reenviar o que já está na fila é conflito. |
+| **ST-02c** | Conteúdo mínimo para enviar e para aprovar: título, ao menos um objetivo e ao menos uma etapa ou atividade. Falta = 422 com o que falta. A aprovação checa de novo (o professor pode editar depois de enviar). |
+| **ST-02b** | Devolver (`/return`) grava a devolutiva e limpa o envio: o plano sai da fila até o professor reenviar. Aprovar (`/approve`) publica e limpa o envio. Aprovar rascunho não enviado é conflito. |
 | **ST-03** | `draft` e `published` podem ir para `archived` e voltar ao estado de origem. |
 | **ST-04** | Qualquer estado pode ir para `trashed`. Restaurar devolve ao estado de origem. |
 | **ST-05** | Um plano `trashed` não é editável, publicável, duplicável nem exportável. É o único estado a partir do qual a exclusão definitiva é permitida (FR-37). |
@@ -153,10 +156,12 @@ Matriz efetiva (`✓` permitido, `—` negado). "Próprio" = `owner_id` é o ato
 | Criar | ✓ | — | — | — | — | ✓ |
 | Visualizar | ✓ | ✓ | ✓ | — | ✓ | ✓ |
 | Editar / IA | ✓ | ✓ | — | — | — | ✓ |
-| Publicar | ✓ | ✓ | — | — | — | ✓ |
+| Enviar para aprovação | ✓ | ✓ | — | — | — | ✓ |
+| Aprovar / devolver | — | — | — | — | ✓ | ✓ |
+| Publicar direto | — | — | — | — | — | ✓ |
 | Arquivar | ✓ | ✓ | — | — | — | ✓ |
 | Excluir / restaurar | ✓ | — | — | — | — | ✓ |
-| Duplicar | ✓ | ✓ | ✓ | — | ✓ | ✓ |
+| Duplicar | ✓ | ✓ | ✓ | — | — | ✓ |
 | Compartilhar | ✓ | — | — | — | ✓ | ✓ |
 | Exportar | ✓ | ✓ | ✓ | — | ✓ | ✓ |
 
@@ -164,7 +169,8 @@ Matriz efetiva (`✓` permitido, `—` negado). "Próprio" = `owner_id` é o ato
 |---|---|
 | **PM-01** | Criar exige papel `professor` ou `administrador`. |
 | **PM-02** | Professor visualiza planos próprios e os compartilhados com ele (direto, por turma ou por escola). |
-| **PM-03** | Coordenador visualiza, duplica, compartilha e exporta qualquer plano do tenant; não edita nem exclui. |
+| **PM-03** | Coordenador visualiza, compartilha e exporta qualquer plano do tenant e é quem aprova (publica) ou devolve o que o professor enviou; não cria, edita, duplica nem exclui. |
+| **PM-03a** | O professor não publica o próprio plano: envia para aprovação (BACKLOG-PILOTO P0-4, decisão de 2026-11-07). A versão anterior desta spec dizia que o professor publicava; o código já seguia a aprovação pela coordenação e a spec foi alinhada a ele. |
 | **PM-04** | Administrador tem acesso total dentro do tenant. |
 | **PM-05** | Exclusão e restauração são exclusivas do dono e do administrador. |
 | **PM-06** | Acesso a plano de outro tenant devolve *não encontrado* (não *proibido*), para não revelar existência. |

@@ -433,3 +433,172 @@
   font-size: 12.5px;
   color: var(--text-muted);
 }
+
+/* BACKLOG P2-4: ações do aluno (link de acesso e remover), lado a lado. */
+.student-list__actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.student-list__action {
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  border-radius: 8px;
+  color: #a8adbe;
+}
+
+.student-list__action:hover,
+.student-list__action:focus-visible {
+  background: var(--didax-primary-soft, #eef2ff);
+  color: var(--didax-primary);
+}
+
+.student-list__action svg {
+  width: 15px;
+  height: 15px;
+}
+
+/* Dica própria, no lugar do title do navegador (mesmo visual do backoffice). */
+.ui-tip {
+  position: relative;
+  display: inline-flex;
+}
+
+.ui-tip::after {
+  content: attr(data-tip);
+  position: absolute;
+  bottom: calc(100% + 6px);
+  right: 0;
+  padding: 5px 9px;
+  border-radius: var(--r-sm);
+  background: var(--didax-navy);
+  color: #fff;
+  font-size: 12px;
+  white-space: nowrap;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 0.12s ease;
+  z-index: 10;
+}
+
+.ui-tip:hover::after,
+.ui-tip:focus-within::after {
+  opacity: 1;
+}
+
+/* BACKLOG P2-4: ações do cabeçalho de Turmas e modal de professores. */
+.page-head__actions {
+  display: flex;
+  flex-shrink: 0;
+  flex-wrap: nowrap;
+  align-items: center;
+  gap: 8px;
+}
+
+@media (max-width: 520px) {
+  .page-head__actions {
+    flex-wrap: wrap;
+  }
+}
+
+.link-button {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--didax-primary);
+  font: inherit;
+  text-decoration: underline;
+  cursor: pointer;
+}
+
+.professors {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.professors__title {
+  margin: 0;
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.professors__invite {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 14px;
+  border: 1px solid var(--border);
+  border-radius: var(--r-md);
+}
+
+.professors__fields {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+  gap: 12px;
+}
+
+.professors__fields .input {
+  width: 100%;
+}
+
+.professors__list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.professors__row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 10px 12px;
+  border: 1px solid var(--border);
+  border-radius: var(--r-md);
+}
+
+.professors__info {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.professors__info span {
+  overflow: hidden;
+  color: var(--text-muted);
+  font-size: 13px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.professors__actions {
+  display: inline-flex;
+  flex-shrink: 0;
+  align-items: center;
+  gap: 6px;
+}
+
+.professors__hint {
+  margin: 0;
+  color: var(--text-muted);
+  font-size: 13px;
+}
+
+@media (max-width: 520px) {
+  .professors__row {
+    flex-direction: column;
+    align-items: flex-start;
+  }
+}
+
+/* Login longo (e-mail) não estoura o cartão do convite em tela estreita. */
+.invite-link__title code {
+  overflow-wrap: anywhere;
+}

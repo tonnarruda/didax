@@ -20,10 +20,25 @@ const schoolReadOnly = () =>
   ).describedAs('visão da escola somente leitura')
 const draftHint = () =>
   PageElement.located(
-    By.xpath("//div[contains(@class,'banner')][contains(.,'Este plano fica em rascunho até o coordenador aprovar')]"),
-  ).describedAs('aviso de rascunho')
+    By.xpath("//div[contains(@class,'banner')][contains(.,'Enviado para aprovação em')]"),
+  ).describedAs('aviso de rascunho enviado')
+const submitButton = (label: string) =>
+  PageElement.located(
+    By.xpath(`//div[contains(@class,'ie-head__actions')]//button[normalize-space()='${label}']`),
+  ).describedAs(`botão ${label}`)
 
 export const PlanEditor = {
+  /** P0-4: professor envia o rascunho para a fila da coordenação. */
+  submitForApproval: (planId: string) =>
+    Task.where(
+      '#actor envia o plano para aprovação',
+      Navigate.to(`/planos/${planId}`),
+      Wait.upTo(Duration.ofSeconds(10)).until(submitButton('Enviar para aprovação'), isVisible()),
+      Click.on(submitButton('Enviar para aprovação')),
+      Wait.upTo(Duration.ofSeconds(10)).until(draftHint(), isVisible()),
+      Ensure.that(submitButton('Aguardando aprovação'), isVisible()),
+    ),
+
   approveFromEditor: (planId: string) =>
     Task.where(
       '#actor aprova o plano pelo editor',

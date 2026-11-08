@@ -6,7 +6,7 @@ import { approvePlan, returnPlan } from '../api/lessonPlans.js'
 import ClassAnalytics from '../components/ClassAnalytics.jsx'
 import RecentContent from '../components/RecentContent.jsx'
 import { PanelError, PanelLoading } from '../components/PanelState.jsx'
-import { Field, Modal } from '../components/ui.jsx'
+import { Banner, Field, Modal } from '../components/ui.jsx'
 import { useAsync } from '../hooks/useAsync.js'
 import { useRole } from '../hooks/useRole.jsx'
 import { shortDate } from '../lib/format.js'
@@ -20,6 +20,8 @@ export default function HomeCoordinatorPage() {
   const [review, setReview] = useState(null)
   const [comment, setComment] = useState('')
   const [busy, setBusy] = useState(false)
+  const [reviewError, setReviewError] = useState('')
+  const [done, setDone] = useState('')
 
   if (loading) {
     return (
@@ -69,6 +71,12 @@ export default function HomeCoordinatorPage() {
         </div>
       </header>
 
+      {done && (
+        <Banner tone="success" onClose={() => setDone('')} autoCloseMs={5000}>
+          {done}
+        </Banner>
+      )}
+
       <section className="coord-stats" aria-label="Indicadores">
         <Stat label="Planos" value={stats.plans ?? 0} to={href('/planos')} />
         <Stat label="Avaliações" value={stats.assessments ?? 0} to={href('/avaliacoes')} />
@@ -98,7 +106,7 @@ export default function HomeCoordinatorPage() {
                   {item.review_due_at ? <span>Prazo: {shortDate(item.review_due_at)}</span> : null}
                 </Link>
                 <div className="coord-queue__actions">
-                  <button type="button" className="btn btn--ghost" onClick={() => { setReview(item); setComment(item.review_comment || '') }}>
+                  <button type="button" className="btn btn--ghost" onClick={() => { setReview(item); setReviewError(''); setComment(item.review_comment || '') }}>
                     Revisar
                   </button>
                 </div>
@@ -136,10 +144,15 @@ export default function HomeCoordinatorPage() {
                 disabled={busy || !comment.trim()}
                 onClick={async () => {
                   setBusy(true)
+                  setReviewError('')
                   try {
                     await returnPlan(review.id, { comment: comment.trim() })
+                    setDone(`Plano “${review.title || 'sem título'}” devolvido ao professor.`)
                     setReview(null)
                     await reload()
+                  } catch (err) {
+                    // BACKLOG P0-5: a recusa da API aparece no modal, não some.
+                    setReviewError(err.userMessage || err.message)
                   } finally {
                     setBusy(false)
                   }
@@ -153,10 +166,14 @@ export default function HomeCoordinatorPage() {
                 disabled={busy}
                 onClick={async () => {
                   setBusy(true)
+                  setReviewError('')
                   try {
                     await approvePlan(review.id, { comment: comment.trim() })
+                    setDone(`Plano “${review.title || 'sem título'}” aprovado e publicado.`)
                     setReview(null)
                     await reload()
+                  } catch (err) {
+                    setReviewError(err.userMessage || err.message)
                   } finally {
                     setBusy(false)
                   }
@@ -167,6 +184,11 @@ export default function HomeCoordinatorPage() {
             </>
           }
         >
+          {reviewError && (
+            <p className="review-error" role="alert">
+              {reviewError}
+            </p>
+          )}
           <Field label="Comentário pedagógico">
             <textarea className="input" rows={4} value={comment} onChange={(e) => setComment(e.target.value)} />
           </Field>

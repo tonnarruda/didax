@@ -116,3 +116,21 @@
   min-height: 100vh;
   background: var(--surface-page);
 }
+
+/* BACKLOG P0-7: link discreto abaixo do Entrar. */
+.login__forgot {
+  align-self: center;
+  padding: 4px 8px;
+  border: 0;
+  background: none;
+  color: var(--didax-primary);
+  font: inherit;
+  font-size: 13.5px;
+  cursor: pointer;
+  text-decoration: underline;
+}
+
+.login__forgot:focus-visible {
+  outline: 2px solid currentColor;
+  outline-offset: 2px;
+}

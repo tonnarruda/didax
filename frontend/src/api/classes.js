@@ -56,6 +56,21 @@ export function listPeople(role, signal) {
   return request('/school/people', { query: { role }, signal }).then((d) => d.items)
 }
 
+/**
+ * Convida professor novo pela escola (BACKLOG P2-4). `login` com "@" vira
+ * e-mail; sem "@", usuário. A resposta traz o link de convite.
+ */
+export function inviteProfessor({ name, login }, signal) {
+  const value = login.trim()
+  const body = { role: 'professor', name: name.trim(), ...(value.includes('@') ? { email: value } : { username: value }) }
+  return request('/school/people', { method: 'POST', body, signal })
+}
+
+/** Link de acesso novo: aluno, ou professor que ainda não criou senha (BACKLOG P2-4). */
+export function reissueAccess(userId, signal) {
+  return request(`/school/people/${encodeURIComponent(userId)}/access-link`, { method: 'POST', signal })
+}
+
 export function removeStudent(classId, studentId, signal) {
   return request(
     `${base}/${encodeURIComponent(classId)}/students/${encodeURIComponent(studentId)}`,

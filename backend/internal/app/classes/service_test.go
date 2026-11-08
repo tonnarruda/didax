@@ -29,6 +29,17 @@ type fakeProvisioner struct {
 	calls int
 }
 
+// ReissueAccess e ProvisionProfessor imitam o backoffice (regras reais em httpapi).
+func (f *fakeProvisioner) ReissueAccess(_ context.Context, _ lessonplan.Actor, userID string) (*classes.StudentInvite, error) {
+	f.calls++
+	return &classes.StudentInvite{Login: userID, Token: "tok", ExpiresAt: time.Now().Add(time.Hour)}, nil
+}
+
+func (f *fakeProvisioner) ProvisionProfessor(_ context.Context, _ lessonplan.Actor, name, _, username string) (*classes.StudentInvite, error) {
+	f.calls++
+	return &classes.StudentInvite{Login: username, Name: name, Token: "tok", ExpiresAt: time.Now().Add(time.Hour)}, nil
+}
+
 // ProvisionStudent imita o backoffice: cria o usuário e matricula na turma.
 func (f *fakeProvisioner) ProvisionStudent(ctx context.Context, actor lessonplan.Actor, classID, name, email, username string) (*classes.StudentInvite, error) {
 	f.calls++
@@ -432,5 +443,37 @@ func TestInvalidActorOnAllMethods(t *testing.T) {
 		if lessonplan.CodeOf(run()) != lessonplan.CodeValidation {
 			t.Errorf("%s: esperava validation", name)
 		}
+	}
+}
+
+// BACKLOG P0-1: aluno vê só a própria presença, nunca a dos colegas.
+func TestStudentSeesOnlyOwnAttendance(t *testing.T) {
+	e := newEnv(t)
+	ctx := context.Background()
+	c := e.newClass(t, "9º A", "usr_ana")
+	_, _, _ = e.svc.AddStudent(ctx, coord, c.ID, classes.AddStudentInput{UserID: "stu_maria"})
+	_, _, _ = e.svc.AddStudent(ctx, coord, c.ID, classes.AddStudentInput{UserID: "stu_pedro"})
+	for _, day := range []string{"2026-07-29", "2026-07-30"} {
+		if _, err := e.svc.UpsertAttendance(ctx, ana, c.ID, classes.AttendanceInput{Date: day, Marks: []attendance.Mark{
+			{StudentID: "stu_maria", Present: day == "2026-07-30"},
+			{StudentID: "stu_pedro", Present: false},
+		}}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	maria := lessonplan.Actor{UserID: "stu_maria", Name: "Maria", Role: lessonplan.RoleStudent, TenantID: "sch_a"}
+	got, err := e.svc.ListAttendance(ctx, maria, c.ID)
+	if err != nil || len(got) != 2 {
+		t.Fatalf("aluna = %d sessões, %v", len(got), err)
+	}
+	for _, session := range got {
+		if len(session.Marks) != 1 || session.Marks[0].StudentID != "stu_maria" {
+			t.Fatalf("aluna viu marcações de colegas: %+v", session.Marks)
+		}
+	}
+	// O professor continua vendo a turma toda, e a sessão gravada não foi alterada.
+	full, _ := e.svc.ListAttendance(ctx, ana, c.ID)
+	if len(full) != 2 || len(full[0].Marks) != 2 {
+		t.Fatalf("professora = %+v", full)
 	}
 }

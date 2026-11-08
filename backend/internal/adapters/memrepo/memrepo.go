@@ -55,6 +55,7 @@ type Repo struct {
 	refresh           map[string]ports.RefreshSession
 	refreshFamily     map[string][]string
 	accessDeny        map[string]time.Time
+	userCutoff        map[string]time.Time
 	aiThreads         map[string]*aichat.Thread
 	handoffs          map[string]*lessonplan.Handoff
 	notificationReads map[string]bool
@@ -348,6 +349,7 @@ func clonePlan(p *lessonplan.Plan) *lessonplan.Plan {
 	out.TrashedAt = copyTime(p.TrashedAt)
 	out.PurgeAfter = copyTime(p.PurgeAfter)
 	out.ReviewDueAt = copyTime(p.ReviewDueAt)
+	out.SubmittedAt = copyTime(p.SubmittedAt)
 	return &out
 }
 

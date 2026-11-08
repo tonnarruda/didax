@@ -357,6 +357,7 @@ type planResponse struct {
 	PurgeAfter  *time.Time `json:"purge_after,omitempty"`
 
 	ReviewComment string     `json:"review_comment,omitempty"`
+	SubmittedAt   *time.Time `json:"submitted_at,omitempty"`
 	ReviewDueAt   *time.Time `json:"review_due_at,omitempty"`
 	ReviewedBy    string     `json:"reviewed_by,omitempty"`
 	ReviewedAt    *time.Time `json:"reviewed_at,omitempty"`
@@ -388,6 +389,7 @@ func newPlanResponse(p *lessonplan.Plan) planResponse {
 		TrashedAt:     p.TrashedAt,
 		PurgeAfter:    p.PurgeAfter,
 		ReviewComment: p.ReviewComment,
+		SubmittedAt:   p.SubmittedAt,
 		ReviewDueAt:   p.ReviewDueAt,
 		ReviewedBy:    p.ReviewedBy,
 	}

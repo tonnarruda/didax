@@ -8,6 +8,8 @@ import (
 
 	"github.com/tonnarruda/didax/backend/internal/adapters/ai"
 	"github.com/tonnarruda/didax/backend/internal/adapters/memrepo"
+	"github.com/tonnarruda/didax/backend/internal/app/classes"
+	"github.com/tonnarruda/didax/backend/internal/app/classes/classestest"
 	"github.com/tonnarruda/didax/backend/internal/app/materials"
 	"github.com/tonnarruda/didax/backend/internal/domain/lessonplan"
 	"github.com/tonnarruda/didax/backend/internal/domain/material"
@@ -216,5 +218,45 @@ func TestGenerateAIError(t *testing.T) {
 	_, err := svc.Generate(context.Background(), actor, materials.GenerateInput{Title: "X", Type: material.TypeSlides, Subject: "Mat", Grade: "5º ano"})
 	if lessonplan.CodeOf(err) != lessonplan.CodeAIUnavailable {
 		t.Fatalf("Generate() = %v", err)
+	}
+}
+
+// BACKLOG P0-3: aluno abre material publicado das turmas dele; rascunho e
+// material de outra turma continuam invisíveis.
+func TestStudentReadsPublishedClassMaterial(t *testing.T) {
+	ctx := context.Background()
+	repo := memrepo.New()
+	svc := materials.New(repo, &ai.Fake{}, &sys.FixedClock{T: time.Now()}, &sys.SeqIDGen{}).SetClasses(repo)
+	prof := lessonplan.Actor{UserID: "usr_ana", TenantID: "sch_a", Role: lessonplan.RoleProfessor}
+	mine, _ := classestest.Create(ctx, repo, prof, classes.CreateInput{Name: "5º A"})
+	other, _ := classestest.Create(ctx, repo, prof, classes.CreateInput{Name: "5º B"})
+	mine, _ = classestest.AddStudent(ctx, repo, prof, mine.ID, classes.AddStudentInput{Name: "Maria"})
+	stu := lessonplan.Actor{UserID: mine.Students[0].ID, Name: "Maria", TenantID: "sch_a", Role: lessonplan.RoleStudent}
+
+	published, _ := svc.Create(ctx, prof, material.Input{Title: "Slides frações", Type: material.TypeSlides, ClassIDs: []string{mine.ID}})
+	if _, err := svc.Publish(ctx, prof, published.ID); err != nil {
+		t.Fatal(err)
+	}
+	draft, _ := svc.Create(ctx, prof, material.Input{Title: "Rascunho", Type: material.TypeSlides, ClassIDs: []string{mine.ID}})
+	otherClass, _ := svc.Create(ctx, prof, material.Input{Title: "Outra turma", Type: material.TypeSlides, ClassIDs: []string{other.ID}})
+	_, _ = svc.Publish(ctx, prof, otherClass.ID)
+
+	got, err := svc.Get(ctx, stu, published.ID)
+	if err != nil || got.Title != "Slides frações" {
+		t.Fatalf("aluna abrindo material publicado = %+v %v", got, err)
+	}
+	for _, id := range []string{draft.ID, otherClass.ID} {
+		if _, err := svc.Get(ctx, stu, id); lessonplan.CodeOf(err) != lessonplan.CodeNotFound {
+			t.Errorf("material %s deveria ser invisível: %v", id, err)
+		}
+	}
+	list, err := svc.List(ctx, stu, materials.ListFilter{})
+	if err != nil || len(list) != 1 || list[0].ID != published.ID {
+		t.Fatalf("lista da aluna = %+v %v", list, err)
+	}
+	// Ler não dá direito de editar.
+	title := "hack"
+	if _, err := svc.Update(ctx, stu, published.ID, material.Patch{Title: &title}); lessonplan.CodeOf(err) != lessonplan.CodeForbidden {
+		t.Fatalf("aluna editando = %v", err)
 	}
 }

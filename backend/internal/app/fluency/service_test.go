@@ -149,3 +149,34 @@ func TestClearAudioKeysHidesExpiredAudio(t *testing.T) {
 		t.Fatalf("AudioKey = %q, quer vazio após purga", got.AudioKey)
 	}
 }
+
+// BACKLOG P0-2: tarefa de duas turmas; aluno só na segunda envia sem turma.
+func TestStudentSubmitsMultiClassTaskWithoutClassID(t *testing.T) {
+	ctx := context.Background()
+	repo := memrepo.New()
+	clock := &sys.FixedClock{T: time.Date(2026, 8, 1, 12, 0, 0, 0, time.UTC)}
+	store, err := fluencykit.NewLocalStorage(filepath.Join(t.TempDir(), "audio"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	svc := appfluency.New(repo, repo, store, fluencykit.FakeSTT{}, fluencykit.FakeAI{}, clock, &sys.SeqIDGen{})
+	prof := lessonplan.Actor{UserID: "usr_ana", TenantID: "sch_a", Role: lessonplan.RoleProfessor, Name: "Ana"}
+	classA, _ := classestest.Create(ctx, repo, prof, classes.CreateInput{Name: "9º A"})
+	classB, _ := classestest.Create(ctx, repo, prof, classes.CreateInput{Name: "9º B"})
+	classB, _ = classestest.AddStudent(ctx, repo, prof, classB.ID, classes.AddStudentInput{Name: "Maria"})
+	stu := lessonplan.Actor{UserID: classB.Students[0].ID, TenantID: "sch_a", Role: lessonplan.RoleStudent, Name: "Maria"}
+	task, _ := svc.Create(ctx, prof, appfluency.CreateInput{
+		Title: "Ditado", Modality: fluency.ModalityDictation,
+		Words: []string{"casa", "bola", "sol", "mar", "lua"}, ClassIDs: []string{classA.ID, classB.ID},
+	})
+	if _, err := svc.Publish(ctx, prof, task.ID); err != nil {
+		t.Fatal(err)
+	}
+	attempt, err := svc.Submit(ctx, stu, appfluency.SubmitInput{TaskID: task.ID, Audio: []byte("casa bola sol mar lua"), ContentType: "text/plain"})
+	if err != nil {
+		t.Fatalf("envio sem turma = %v", err)
+	}
+	if attempt.ClassID != classB.ID {
+		t.Fatalf("tentativa na turma %q, quer %q", attempt.ClassID, classB.ID)
+	}
+}

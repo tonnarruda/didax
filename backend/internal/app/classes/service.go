@@ -42,6 +42,11 @@ type StudentInvite struct {
 // Implementado pelo serviço do backoffice (mesmas regras da importação).
 type StudentProvisioner interface {
 	ProvisionStudent(ctx context.Context, actor lessonplan.Actor, classID, name, email, username string) (*StudentInvite, error)
+	// ReissueAccess gera um link de acesso novo para alguém da escola do actor
+	// (BACKLOG P2-4): aluno sempre; professor só se ainda não criou senha.
+	ReissueAccess(ctx context.Context, actor lessonplan.Actor, userID string) (*StudentInvite, error)
+	// ProvisionProfessor convida um professor novo para a escola do actor.
+	ProvisionProfessor(ctx context.Context, actor lessonplan.Actor, name, email, username string) (*StudentInvite, error)
 }
 
 // SetSchoolAdmin liga o diretório de usuários (professor responsável, ClassIDs)
@@ -382,6 +387,37 @@ func (s *Service) People(ctx context.Context, actor lessonplan.Actor, role lesso
 	return out, nil
 }
 
+// ReissueAccess gera um novo link de acesso (P2-4). Aluno sempre; professor
+// só enquanto não criou senha. Redefinir a senha de professor ativo deixaria
+// a coordenação entrar na conta dele: isso continua com a Didax.
+func (s *Service) ReissueAccess(ctx context.Context, actor lessonplan.Actor, userID string) (*StudentInvite, error) {
+	if err := s.canProvision(actor); err != nil {
+		return nil, err
+	}
+	return s.provisioner.ReissueAccess(ctx, actor, userID)
+}
+
+// InviteProfessor cadastra um professor novo na escola e devolve o convite (P2-4).
+func (s *Service) InviteProfessor(ctx context.Context, actor lessonplan.Actor, name, email, username string) (*StudentInvite, error) {
+	if err := s.canProvision(actor); err != nil {
+		return nil, err
+	}
+	return s.provisioner.ProvisionProfessor(ctx, actor, name, email, username)
+}
+
+func (s *Service) canProvision(actor lessonplan.Actor) error {
+	if err := actor.Validate(); err != nil {
+		return err
+	}
+	if !canAdminClasses(actor) {
+		return errOnlyCoordination()
+	}
+	if s.provisioner == nil {
+		return lessonplan.Internal("emissão de acesso indisponível", nil)
+	}
+	return nil
+}
+
 // AttendanceInput contém a frequência de uma turma em uma data.
 type AttendanceInput struct {
 	Date  string
@@ -445,7 +481,24 @@ func (s *Service) ListAttendance(ctx context.Context, actor lessonplan.Actor, cl
 	if s.attendance == nil {
 		return nil, lessonplan.Internal("repositório de frequência indisponível", nil)
 	}
-	return s.attendance.ListAttendance(ctx, actor.TenantID, classID)
+	sessions, err := s.attendance.ListAttendance(ctx, actor.TenantID, classID)
+	if err != nil || !lessonplan.IsStudent(actor) {
+		return sessions, err
+	}
+	// Aluno vê só a própria presença: frequência dos colegas é dado de
+	// menor que não lhe pertence (BACKLOG P0-1).
+	own := make([]*attendance.AttendanceSession, 0, len(sessions))
+	for _, session := range sessions {
+		for _, mark := range session.Marks {
+			if mark.StudentID == actor.UserID {
+				cp := *session
+				cp.Marks = []attendance.Mark{mark}
+				own = append(own, &cp)
+				break
+			}
+		}
+	}
+	return own, nil
 }
 
 func (s *Service) load(ctx context.Context, actor lessonplan.Actor, id string) (*classroom.Class, error) {

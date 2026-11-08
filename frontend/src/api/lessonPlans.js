@@ -84,6 +84,11 @@ const action = (id, path, method = 'POST') => (signal) =>
   request(`${base}/${encodeURIComponent(id)}${path}`, { method, signal })
 
 export const publishPlan = (id, signal) => action(id, '/publish')(signal)
+/** Envia o rascunho para a fila de aprovação da coordenação (BACKLOG P0-4). */
+export function submitPlan(id, signal) {
+  return request(`${base}/${encodeURIComponent(id)}/submit`, { method: 'POST', signal })
+}
+
 export function approvePlan(id, review = {}, signal) {
   const body = {}
   if (review.comment) body.comment = review.comment

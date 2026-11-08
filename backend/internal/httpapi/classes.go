@@ -219,6 +219,64 @@ func (s *Server) addStudent(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusCreated, resp)
 }
 
+// reissueAccess gera um link de acesso novo para um aluno (BACKLOG P2-4).
+func (s *Server) reissueAccess(w http.ResponseWriter, r *http.Request) {
+	if s.classes == nil {
+		s.writeError(w, r, lessonplan.Internal("módulo de turmas indisponível", nil))
+		return
+	}
+	inv, err := s.classes.ReissueAccess(r.Context(), actorFrom(r.Context()), r.PathValue("id"))
+	if err != nil {
+		s.writeError(w, r, err)
+		return
+	}
+	base, err := s.baseURL(r)
+	if err != nil {
+		s.writeError(w, r, err)
+		return
+	}
+	w.Header().Set("Cache-Control", "no-store")
+	writeJSON(w, http.StatusOK, inviteLinkResponse{Login: inv.Login, Name: inv.Name, Link: inviteURL(base, inv.Token), ExpiresAt: inv.ExpiresAt.UTC()})
+}
+
+type invitePersonRequest struct {
+	Role     string `json:"role"`
+	Name     string `json:"name"`
+	Email    string `json:"email"`
+	Username string `json:"username"`
+}
+
+// invitePerson convida um professor novo pela escola (BACKLOG P2-4). Aluno
+// novo entra pela matrícula na turma (TU-05), que já gera o convite.
+func (s *Server) invitePerson(w http.ResponseWriter, r *http.Request) {
+	if s.classes == nil {
+		s.writeError(w, r, lessonplan.Internal("módulo de turmas indisponível", nil))
+		return
+	}
+	var req invitePersonRequest
+	if err := decodeJSON(r, &req); err != nil {
+		s.writeError(w, r, err)
+		return
+	}
+	if lessonplan.Role(req.Role) != lessonplan.RoleProfessor {
+		s.writeError(w, r, lessonplan.Invalid("a escola convida professores aqui; alunos entram pela matrícula na turma",
+			lessonplan.FieldError{Field: "role", Reason: "invalid"}))
+		return
+	}
+	inv, err := s.classes.InviteProfessor(r.Context(), actorFrom(r.Context()), req.Name, req.Email, req.Username)
+	if err != nil {
+		s.writeError(w, r, err)
+		return
+	}
+	base, err := s.baseURL(r)
+	if err != nil {
+		s.writeError(w, r, err)
+		return
+	}
+	w.Header().Set("Cache-Control", "no-store")
+	writeJSON(w, http.StatusCreated, inviteLinkResponse{Login: inv.Login, Name: inv.Name, Link: inviteURL(base, inv.Token), ExpiresAt: inv.ExpiresAt.UTC()})
+}
+
 // schoolPeople lista professores ou alunos da escola para a coordenação (TU-07).
 func (s *Server) schoolPeople(w http.ResponseWriter, r *http.Request) {
 	if s.classes == nil {

@@ -388,3 +388,43 @@ func TestAutoGradeByAnswerKey(t *testing.T) {
 		t.Fatal("feedback da correção automática vazio")
 	}
 }
+
+// BACKLOG P0-2: prova de duas turmas; aluno só na segunda envia sem informar
+// turma e a submissão fica na turma dele.
+func TestStudentSubmitsMultiClassAssessmentWithoutClassID(t *testing.T) {
+	ctx := context.Background()
+	repo := memrepo.New()
+	clock := &sys.FixedClock{T: time.Date(2026, 8, 1, 12, 0, 0, 0, time.UTC)}
+	ids := &sys.SeqIDGen{}
+	asmSvc := assessments.New(repo, &ai.Fake{}, clock, ids, repo)
+	svc := corrections.New(repo, &ai.Fake{}, clock, ids, repo, repo, nil)
+	prof := lessonplan.Actor{UserID: "usr_ana", TenantID: "sch_a", Role: lessonplan.RoleProfessor, Name: "Ana"}
+	classA, _ := classestest.Create(ctx, repo, prof, classes.CreateInput{Name: "5º A"})
+	classB, _ := classestest.Create(ctx, repo, prof, classes.CreateInput{Name: "5º B"})
+	classB, err := classestest.AddStudent(ctx, repo, prof, classB.ID, classes.AddStudentInput{Name: "Maria"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	stuID := classB.Students[0].ID
+	asm, _ := asmSvc.Create(ctx, prof, assessments.CreateInput{
+		Title: "Prova", Subject: "Mat", Grade: "5º", ClassIDs: []string{classA.ID, classB.ID},
+		Items: []assessment.AssessmentItem{{Prompt: "Q1", Type: "mcq", Choices: []string{"A", "B"}, Answer: "B", Points: 10}},
+	})
+	if _, err := asmSvc.Publish(ctx, prof, asm.ID); err != nil {
+		t.Fatal(err)
+	}
+	stu := lessonplan.Actor{UserID: stuID, Name: "Maria", TenantID: "sch_a", Role: lessonplan.RoleStudent}
+
+	// O que o front mandava antes (1ª turma da prova) falhava:
+	if _, err := svc.Create(ctx, stu, correction.Input{AssessmentID: asm.ID, ClassID: classA.ID, Answers: []correction.Answer{{ItemIndex: 0, Text: "B"}}}); lessonplan.CodeOf(err) != lessonplan.CodeNotFound {
+		t.Fatalf("turma alheia = %v", err)
+	}
+	// O que o front manda agora (sem turma) funciona e grava na turma do aluno:
+	sub, err := svc.Create(ctx, stu, correction.Input{AssessmentID: asm.ID, Answers: []correction.Answer{{ItemIndex: 0, Text: "B"}}})
+	if err != nil {
+		t.Fatalf("envio sem turma = %v", err)
+	}
+	if sub.ClassID != classB.ID {
+		t.Fatalf("submissão na turma %q, quer %q", sub.ClassID, classB.ID)
+	}
+}

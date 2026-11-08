@@ -109,6 +109,7 @@ type planDoc struct {
 	PurgeAfter  *time.Time `bson:"purge_after,omitempty"`
 
 	ReviewComment string     `bson:"review_comment,omitempty"`
+	SubmittedAt   *time.Time `bson:"submitted_at,omitempty"`
 	ReviewDueAt   *time.Time `bson:"review_due_at,omitempty"`
 	ReviewedBy    string     `bson:"reviewed_by,omitempty"`
 	ReviewedAt    time.Time  `bson:"reviewed_at,omitempty"`
@@ -160,6 +161,7 @@ func toPlanDoc(p *lessonplan.Plan) planDoc {
 		TrashedAt:        p.TrashedAt,
 		PurgeAfter:       p.PurgeAfter,
 		ReviewComment:    p.ReviewComment,
+		SubmittedAt:      p.SubmittedAt,
 		ReviewDueAt:      p.ReviewDueAt,
 		ReviewedBy:       p.ReviewedBy,
 		ReviewedAt:       p.ReviewedAt,
@@ -274,6 +276,7 @@ func (d planDoc) toDomain() *lessonplan.Plan {
 		TrashedAt:        utcPtr(d.TrashedAt),
 		PurgeAfter:       utcPtr(d.PurgeAfter),
 		ReviewComment:    d.ReviewComment,
+		SubmittedAt:      utcPtr(d.SubmittedAt),
 		ReviewDueAt:      utcPtr(d.ReviewDueAt),
 		ReviewedBy:       d.ReviewedBy,
 		ReviewedAt:       d.ReviewedAt.UTC(),

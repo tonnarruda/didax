@@ -7,10 +7,12 @@ import (
 	"testing"
 	"time"
 
+	"github.com/tonnarruda/didax/backend/internal/app/aichat"
 	"github.com/tonnarruda/didax/backend/internal/domain/identity"
 	"github.com/tonnarruda/didax/backend/internal/domain/lessonplan"
 	"github.com/tonnarruda/didax/backend/internal/domain/operator"
 	"github.com/tonnarruda/didax/backend/internal/domain/school"
+	"github.com/tonnarruda/didax/backend/internal/pkg/sys"
 	"github.com/tonnarruda/didax/backend/internal/ports"
 )
 
@@ -139,5 +141,45 @@ func TestUsageAndExpiringMongo(t *testing.T) {
 	exp, err := repo.ListUsableInvitesExpiring(ctx, t0, t0.Add(72*time.Hour))
 	if err != nil || len(exp) != 1 || exp[0].TokenHash != "vence" {
 		t.Fatalf("expiring = %+v %v", exp, err)
+	}
+}
+
+// BACKLOG P0-8 no Mongo real: 10 aberturas simultâneas do Tuco, nenhuma falha,
+// todas na mesma conversa.
+func TestEnsureThreadConcurrentMongo(t *testing.T) {
+	repo := setup(t)
+	svc := aichat.New(repo, nil, nil, sys.NewClock(), sys.NewIDGen())
+	actor := lessonplan.Actor{UserID: "usr_ana", Name: "Ana", Role: lessonplan.RoleProfessor, TenantID: tenant}
+	var wg sync.WaitGroup
+	ids := make(chan string, 10)
+	errs := make(chan error, 10)
+	for i := 0; i < 10; i++ {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			th, err := svc.EnsureThread(context.Background(), actor)
+			if err != nil {
+				errs <- err
+				return
+			}
+			ids <- th.ID
+		}()
+	}
+	wg.Wait()
+	close(ids)
+	close(errs)
+	for err := range errs {
+		t.Fatalf("abertura concorrente falhou: %v", err)
+	}
+	seen := map[string]bool{}
+	for id := range ids {
+		seen[id] = true
+	}
+	stored, err := repo.FindAIChatThread(context.Background(), tenant, "usr_ana")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !seen[stored.ID] {
+		t.Fatalf("nenhuma abertura devolveu a conversa gravada %q: %v", stored.ID, seen)
 	}
 }

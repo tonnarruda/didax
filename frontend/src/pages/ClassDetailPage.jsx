@@ -6,6 +6,7 @@ import {
   getClass,
   listAttendance,
   listPeople,
+  reissueAccess,
   removeStudent,
   updateClass,
   upsertAttendance,
@@ -17,7 +18,7 @@ import { getSummary } from '../api/reports.js'
 import { useAsync } from '../hooks/useAsync.js'
 import { PanelEmpty, PanelError, PanelLoading } from '../components/PanelState.jsx'
 import { Banner, Field, Modal, Spinner } from '../components/ui.jsx'
-import { IconChevronLeft, IconPencil, IconPlus, IconTrash } from '../components/icons/Icons.jsx'
+import { IconChevronLeft, IconLink, IconPencil, IconPlus, IconTrash } from '../components/icons/Icons.jsx'
 import { useRole } from '../hooks/useRole.jsx'
 import ConfirmDialog from '../components/ConfirmDialog.jsx'
 import InviteLink from '../components/InviteLink.jsx'
@@ -40,6 +41,10 @@ export default function ClassDetailPage() {
   const [params, setParams] = useSearchParams()
   const tab = params.get('tab') || 'overview'
   const { readOnly, href, isStudent, isCoordinator } = useRole()
+  // Aluno: sem "Uso de IA" e com a própria frequência apenas (BACKLOG P0-1).
+  const visibleTabs = isStudent
+    ? TABS.filter((t) => t.id !== 'ai').map((t) => (t.id === 'attendance' ? { ...t, label: 'Minha frequência' } : t))
+    : TABS
   // Turma é cadastro da escola: só a coordenação edita e matricula (SPEC-017).
   const canManage = isCoordinator
 
@@ -76,6 +81,8 @@ export default function ClassDetailPage() {
   const [people, setPeople] = useState({ professors: null, students: null })
   const [invite, setInvite] = useState(null)
   const [toRemove, setToRemove] = useState(null)
+  const [toReissue, setToReissue] = useState(null)
+  const [reissued, setReissued] = useState(null)
 
   // Seletores da coordenação: professores (responsável) e alunos (matrícula).
   useEffect(() => {
@@ -138,6 +145,20 @@ export default function ClassDetailPage() {
     setInvite(null)
     setForm({ mode: 'existing', userId: '', name: '', email: '', username: '' })
     setAdding(true)
+  }
+
+  // BACKLOG P2-4: a escola gera o link de acesso do aluno que esqueceu a senha.
+  const confirmReissue = async () => {
+    setBusy(true)
+    try {
+      const link = await reissueAccess(toReissue.id)
+      setReissued(link)
+    } catch (err) {
+      setFeedback({ tone: 'error', text: err.userMessage || err.message })
+    } finally {
+      setBusy(false)
+      setToReissue(null)
+    }
   }
 
   const confirmRemove = async () => {
@@ -258,7 +279,7 @@ export default function ClassDetailPage() {
         </header>
 
         <nav className="class-tabs" aria-label="Seções da turma">
-          {TABS.map((t) => (
+          {visibleTabs.map((t) => (
             <button
               key={t.id}
               type="button"
@@ -354,14 +375,28 @@ export default function ClassDetailPage() {
                         {s.email && !isStudent ? <span>{s.email}</span> : null}
                       </span>
                       {canManage && (
-                        <button
-                          type="button"
-                          className="student-list__remove"
-                          aria-label={`Remover ${s.name}`}
-                          onClick={() => setToRemove(s)}
-                        >
-                          <IconTrash />
-                        </button>
+                        <span className="student-list__actions">
+                          <span className="ui-tip" data-tip="Gerar link de acesso">
+                            <button
+                              type="button"
+                              className="student-list__action"
+                              aria-label={`Gerar link de acesso para ${s.name}`}
+                              onClick={() => setToReissue(s)}
+                            >
+                              <IconLink />
+                            </button>
+                          </span>
+                          <span className="ui-tip" data-tip="Remover da turma">
+                            <button
+                              type="button"
+                              className="student-list__remove"
+                              aria-label={`Remover ${s.name}`}
+                              onClick={() => setToRemove(s)}
+                            >
+                              <IconTrash />
+                            </button>
+                          </span>
+                        </span>
                       )}
                     </li>
                   ))}
@@ -370,7 +405,39 @@ export default function ClassDetailPage() {
             </>
           )}
 
-          {tab === 'attendance' && (
+          {tab === 'attendance' && isStudent && (
+            <>
+              <header className="class-panel__head">
+                <h2 className="class-panel__title">Minha frequência</h2>
+              </header>
+              {attendanceLoading && <PanelLoading rows={2} />}
+              {!attendanceLoading && attendanceError && <PanelError error={attendanceError} onRetry={reloadAttendance} />}
+              {!attendanceLoading && !attendanceError && (() => {
+                // A API devolve ao aluno só a marcação dele em cada chamada.
+                const sessions = attendance?.items ?? []
+                const absences = sessions.filter((session) => session.marks[0] && !session.marks[0].present).length
+                return (
+                  <>
+                    <p className="class-empty__text" data-testid="my-attendance-summary">
+                      {sessions.length === 0
+                        ? 'Nenhuma chamada registrada ainda.'
+                        : `${sessions.length - absences} presença(s) e ${absences} falta(s) em ${sessions.length} aula(s).`}
+                    </p>
+                    <ul className="attendance-history">
+                      {sessions.map((session) => (
+                        <li key={session.id}>
+                          <strong>{new Date(`${session.date}T12:00:00`).toLocaleDateString('pt-BR')}</strong>
+                          <span>{session.marks[0]?.present ? 'Presente' : 'Falta'}</span>
+                        </li>
+                      ))}
+                    </ul>
+                  </>
+                )
+              })()}
+            </>
+          )}
+
+          {tab === 'attendance' && !isStudent && (
             <>
               <header className="class-panel__head">
                 <h2 className="class-panel__title">Frequência</h2>
@@ -686,6 +753,38 @@ export default function ClassDetailPage() {
               )}
             </form>
           )}
+        </Modal>
+      )}
+
+      {toReissue && (
+        <ConfirmDialog
+          title="Gerar link de acesso"
+          message={`Gerar um link novo para “${toReissue.name}” criar outra senha? A senha atual continua valendo até o link ser usado; depois, os aparelhos conectados saem da conta.`}
+          confirmLabel="Gerar link"
+          busy={busy}
+          onConfirm={confirmReissue}
+          onCancel={() => setToReissue(null)}
+        />
+      )}
+
+      {reissued && (
+        <Modal
+          title="Link de acesso"
+          onClose={() => setReissued(null)}
+          footer={
+            <button type="button" className="btn btn--primary" onClick={() => setReissued(null)}>
+              Fechar
+            </button>
+          }
+        >
+          <InviteLink
+            invite={reissued}
+            title={
+              <>
+                Link novo para <strong>{reissued.name}</strong>.
+              </>
+            }
+          />
         </Modal>
       )}
 
