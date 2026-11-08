@@ -9,6 +9,7 @@ import (
 	"github.com/tonnarruda/didax/backend/internal/adapters/memrepo"
 	"github.com/tonnarruda/didax/backend/internal/app/assessments"
 	"github.com/tonnarruda/didax/backend/internal/app/classes"
+	"github.com/tonnarruda/didax/backend/internal/app/classes/classestest"
 	"github.com/tonnarruda/didax/backend/internal/domain/assessment"
 	"github.com/tonnarruda/didax/backend/internal/domain/lessonplan"
 	"github.com/tonnarruda/didax/backend/internal/domain/question"
@@ -333,14 +334,13 @@ func TestStudentSeesPublishedAssessmentsForEnrolledClasses(t *testing.T) {
 	clock := &sys.FixedClock{T: time.Date(2026, 7, 30, 12, 0, 0, 0, time.UTC)}
 	ids := &sys.SeqIDGen{}
 	svc := assessments.New(repo, &ai.Fake{}, clock, ids, repo)
-	classesSvc := classes.New(repo, clock, ids, nil)
 
 	prof := lessonplan.Actor{UserID: "usr_ana", Role: lessonplan.RoleProfessor, TenantID: "sch_a"}
-	class, err := classesSvc.Create(ctx, prof, classes.CreateInput{Name: "9º A"})
+	class, err := classestest.Create(ctx, repo, prof, classes.CreateInput{Name: "9º A"})
 	if err != nil {
 		t.Fatal(err)
 	}
-	class, err = classesSvc.AddStudent(ctx, prof, class.ID, classes.AddStudentInput{Name: "Maria"})
+	class, err = classestest.AddStudent(ctx, repo, prof, class.ID, classes.AddStudentInput{Name: "Maria"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -402,14 +402,13 @@ func TestStudentGetListHidesAnswers(t *testing.T) {
 	clock := &sys.FixedClock{T: time.Date(2026, 7, 30, 12, 0, 0, 0, time.UTC)}
 	ids := &sys.SeqIDGen{}
 	svc := assessments.New(repo, &ai.Fake{}, clock, ids, repo)
-	classesSvc := classes.New(repo, clock, ids, nil)
 
 	prof := lessonplan.Actor{UserID: "usr_ana", Role: lessonplan.RoleProfessor, TenantID: "sch_a"}
-	class, err := classesSvc.Create(ctx, prof, classes.CreateInput{Name: "9º A"})
+	class, err := classestest.Create(ctx, repo, prof, classes.CreateInput{Name: "9º A"})
 	if err != nil {
 		t.Fatal(err)
 	}
-	class, err = classesSvc.AddStudent(ctx, prof, class.ID, classes.AddStudentInput{Name: "Maria"})
+	class, err = classestest.AddStudent(ctx, repo, prof, class.ID, classes.AddStudentInput{Name: "Maria"})
 	if err != nil {
 		t.Fatal(err)
 	}

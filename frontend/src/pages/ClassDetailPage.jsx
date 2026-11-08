@@ -5,6 +5,7 @@ import {
   addStudent,
   getClass,
   listAttendance,
+  listPeople,
   removeStudent,
   updateClass,
   upsertAttendance,
@@ -18,6 +19,8 @@ import { PanelEmpty, PanelError, PanelLoading } from '../components/PanelState.j
 import { Banner, Field, Modal, Spinner } from '../components/ui.jsx'
 import { IconChevronLeft, IconPencil, IconPlus, IconTrash } from '../components/icons/Icons.jsx'
 import { useRole } from '../hooks/useRole.jsx'
+import ConfirmDialog from '../components/ConfirmDialog.jsx'
+import InviteLink from '../components/InviteLink.jsx'
 import './ClassesPages.css'
 import './ModulePages.css'
 
@@ -36,7 +39,9 @@ export default function ClassDetailPage() {
   const navigate = useNavigate()
   const [params, setParams] = useSearchParams()
   const tab = params.get('tab') || 'overview'
-  const { readOnly, href, isStudent } = useRole()
+  const { readOnly, href, isStudent, isCoordinator } = useRole()
+  // Turma é cadastro da escola: só a coordenação edita e matricula (SPEC-017).
+  const canManage = isCoordinator
 
   const { data: klass, error, loading, reload, setData } = useAsync(
     (signal) => getClass(id, signal),
@@ -66,8 +71,21 @@ export default function ClassDetailPage() {
   const [adding, setAdding] = useState(false)
   const [editing, setEditing] = useState(false)
   const [busy, setBusy] = useState(false)
-  const [form, setForm] = useState({ name: '', email: '' })
-  const [classForm, setClassForm] = useState({ name: '', grade: '', subject: '' })
+  const [form, setForm] = useState({ mode: 'existing', userId: '', name: '', email: '', username: '' })
+  const [classForm, setClassForm] = useState({ name: '', grade: '', subject: '', ownerId: '' })
+  const [people, setPeople] = useState({ professors: null, students: null })
+  const [invite, setInvite] = useState(null)
+  const [toRemove, setToRemove] = useState(null)
+
+  // Seletores da coordenação: professores (responsável) e alunos (matrícula).
+  useEffect(() => {
+    if (!canManage) return undefined
+    const controller = new AbortController()
+    Promise.all([listPeople('professor', controller.signal), listPeople('aluno', controller.signal)])
+      .then(([professors, students]) => setPeople({ professors, students }))
+      .catch(() => setPeople({ professors: [], students: [] }))
+    return () => controller.abort()
+  }, [canManage, klass?.students?.length])
   const [attendanceDate, setAttendanceDate] = useState(() => {
     const now = new Date()
     const local = new Date(now.getTime() - now.getTimezoneOffset() * 60000)
@@ -94,11 +112,20 @@ export default function ClassDetailPage() {
     e.preventDefault()
     setBusy(true)
     try {
-      const updated = await addStudent(id, form)
-      setData(updated)
-      setAdding(false)
-      setForm({ name: '', email: '' })
-      setFeedback({ tone: 'success', text: 'Aluno adicionado.' })
+      const payload = form.mode === 'existing'
+        ? { userId: form.userId }
+        : { name: form.name.trim(), email: form.email.trim(), username: form.username.trim() }
+      const updated = await addStudent(id, payload)
+      const { invite: created, ...klassData } = updated
+      setData(klassData)
+      setForm({ mode: form.mode, userId: '', name: '', email: '', username: '' })
+      if (created) {
+        // Aluno novo: o link aparece no modal, uma única vez.
+        setInvite(created)
+      } else {
+        setAdding(false)
+        setFeedback({ tone: 'success', text: 'Aluno matriculado.' })
+      }
     } catch (err) {
       setFeedback({ tone: 'error', text: err.userMessage || err.message })
     } finally {
@@ -106,14 +133,24 @@ export default function ClassDetailPage() {
     }
   }
 
-  const remove = async (studentId, name) => {
-    if (!window.confirm(`Remover “${name}” desta turma?`)) return
+  // Abre sempre em "aluno já cadastrado": é o caso comum durante o ano.
+  const openEnroll = () => {
+    setInvite(null)
+    setForm({ mode: 'existing', userId: '', name: '', email: '', username: '' })
+    setAdding(true)
+  }
+
+  const confirmRemove = async () => {
+    setBusy(true)
     try {
-      const updated = await removeStudent(id, studentId)
+      const updated = await removeStudent(id, toRemove.id)
       setData(updated)
-      setFeedback({ tone: 'success', text: 'Aluno removido.' })
+      setFeedback({ tone: 'success', text: 'Aluno removido da turma. A conta dele continua ativa.' })
     } catch (err) {
       setFeedback({ tone: 'error', text: err.userMessage || err.message })
+    } finally {
+      setBusy(false)
+      setToRemove(null)
     }
   }
 
@@ -121,7 +158,12 @@ export default function ClassDetailPage() {
     e.preventDefault()
     setBusy(true)
     try {
-      const updated = await updateClass(id, classForm)
+      const updated = await updateClass(id, {
+        name: classForm.name,
+        grade: classForm.grade,
+        subject: classForm.subject,
+        owner_id: classForm.ownerId,
+      })
       setData(updated)
       setEditing(false)
       setFeedback({ tone: 'success', text: 'Turma atualizada.' })
@@ -201,12 +243,12 @@ export default function ClassDetailPage() {
               {[klass.subject, klass.grade].filter(Boolean).join(' • ') || '—'}
             </p>
           </div>
-          {!readOnly && (
+          {canManage && (
             <button
               type="button"
               className="btn btn--ghost"
               onClick={() => {
-                setClassForm({ name: klass.name, grade: klass.grade ?? '', subject: klass.subject ?? '' })
+                setClassForm({ name: klass.name, grade: klass.grade ?? '', subject: klass.subject ?? '', ownerId: klass.owner_id ?? '' })
                 setEditing(true)
               }}
             >
@@ -268,9 +310,9 @@ export default function ClassDetailPage() {
             <>
               <header className="class-panel__head">
                 <h2 className="class-panel__title">Alunos</h2>
-                {!readOnly && (
-                  <button type="button" className="btn btn--primary" onClick={() => setAdding(true)}>
-                    <IconPlus /> Adicionar alunos
+                {canManage && (
+                  <button type="button" className="btn btn--primary" onClick={openEnroll}>
+                    <IconPlus /> Matricular aluno
                   </button>
                 )}
               </header>
@@ -280,21 +322,24 @@ export default function ClassDetailPage() {
                   <div className="class-empty__icon" aria-hidden="true">
                     🎓
                   </div>
-                  <h3 className="class-empty__title">{readOnly ? 'Nenhum aluno nesta turma' : 'Traga seus alunos para a turma'}</h3>
-                  {!readOnly && (
+                  <h3 className="class-empty__title">Nenhum aluno nesta turma</h3>
+                  {canManage ? (
                     <>
                       <p className="class-empty__text">
-                        Adicione alunos manualmente para organizar a turma. Depois eles poderão
-                        receber recursos e avaliações.
+                        Matricule alunos já cadastrados ou crie um aluno novo: ele recebe login e um link para criar a senha.
                       </p>
                       <button
                         type="button"
                         className="btn btn--primary"
-                        onClick={() => setAdding(true)}
+                        onClick={openEnroll}
                       >
-                        <IconPlus /> Adicionar alunos
+                        <IconPlus /> Matricular aluno
                       </button>
                     </>
+                  ) : (
+                    !isStudent && (
+                      <p className="class-empty__text">A matrícula de alunos é feita pela coordenação da escola.</p>
+                    )
                   )}
                 </div>
               ) : (
@@ -308,12 +353,12 @@ export default function ClassDetailPage() {
                         <strong>{s.name}</strong>
                         {s.email && !isStudent ? <span>{s.email}</span> : null}
                       </span>
-                      {!readOnly && (
+                      {canManage && (
                         <button
                           type="button"
                           className="student-list__remove"
                           aria-label={`Remover ${s.name}`}
-                          onClick={() => remove(s.id, s.name)}
+                          onClick={() => setToRemove(s)}
                         >
                           <IconTrash />
                         </button>
@@ -512,7 +557,7 @@ export default function ClassDetailPage() {
         </section>
       </div>
 
-      {!readOnly && editing && (
+      {canManage && editing && (
         <Modal
           title="Editar turma"
           onClose={() => !busy && setEditing(false)}
@@ -531,6 +576,15 @@ export default function ClassDetailPage() {
             <Field label="Nome da turma" htmlFor="edit-class-name">
               <input id="edit-class-name" className="input" value={classForm.name} onChange={(e) => setClassForm((value) => ({ ...value, name: e.target.value }))} required />
             </Field>
+            <Field label="Professor responsável" htmlFor="edit-class-owner">
+              <select id="edit-class-owner" className="select" value={classForm.ownerId} onChange={(e) => setClassForm((value) => ({ ...value, ownerId: e.target.value }))}>
+                {(people.professors ?? []).map((p) => (
+                  <option key={p.id} value={p.id}>
+                    {p.name}
+                  </option>
+                ))}
+              </select>
+            </Field>
             <Field label="Série" htmlFor="edit-class-grade">
               <input id="edit-class-grade" className="input" value={classForm.grade} onChange={(e) => setClassForm((value) => ({ ...value, grade: e.target.value }))} />
             </Field>
@@ -541,56 +595,110 @@ export default function ClassDetailPage() {
         </Modal>
       )}
 
-      {!readOnly && adding && (
+      {canManage && adding && (
         <Modal
-          title="Adicionar aluno"
+          title="Matricular aluno"
           onClose={() => !busy && setAdding(false)}
           footer={
-            <>
-              <button
-                type="button"
-                className="btn btn--ghost"
-                disabled={busy}
-                onClick={() => setAdding(false)}
-              >
-                Cancelar
+            invite ? (
+              <button type="button" className="btn btn--primary" onClick={() => { setInvite(null); setAdding(false) }}>
+                Concluir
               </button>
-              <button
-                type="submit"
-                form="add-student-form"
-                className="btn btn--primary"
-                disabled={busy || !form.name.trim()}
-              >
-                {busy ? <Spinner /> : null}
-                Adicionar
-              </button>
-            </>
+            ) : (
+              <>
+                <button type="button" className="btn btn--ghost" disabled={busy} onClick={() => setAdding(false)}>
+                  Cancelar
+                </button>
+                <button
+                  type="submit"
+                  form="add-student-form"
+                  className="btn btn--primary"
+                  disabled={busy || (form.mode === 'existing' ? !form.userId : !form.name.trim())}
+                >
+                  {busy ? <Spinner /> : null}
+                  {form.mode === 'existing' ? 'Matricular' : 'Criar aluno e gerar convite'}
+                </button>
+              </>
+            )
           }
         >
-          <form id="add-student-form" className="classes-form" onSubmit={submitStudent}>
-            <Field label="Nome" htmlFor="student-name">
-              <input
-                id="student-name"
-                className="input"
-                value={form.name}
-                onChange={(e) => setForm((f) => ({ ...f, name: e.target.value }))}
-                placeholder="Nome completo"
-                required
-                autoFocus
-              />
-            </Field>
-            <Field label="E-mail" htmlFor="student-email" hint="Opcional">
-              <input
-                id="student-email"
-                className="input"
-                type="email"
-                value={form.email}
-                onChange={(e) => setForm((f) => ({ ...f, email: e.target.value }))}
-                placeholder="aluno@escola.com"
-              />
-            </Field>
-          </form>
+          {invite ? (
+            <InviteLink invite={invite} />
+          ) : (
+            <form id="add-student-form" className="classes-form" onSubmit={submitStudent}>
+              <div className="student-mode" role="group" aria-label="Tipo de matrícula">
+                <button type="button" className="student-mode__opt" aria-pressed={form.mode === 'existing'} onClick={() => setForm((f) => ({ ...f, mode: 'existing' }))}>
+                  Aluno já cadastrado
+                </button>
+                <button type="button" className="student-mode__opt" aria-pressed={form.mode === 'new'} onClick={() => setForm((f) => ({ ...f, mode: 'new' }))}>
+                  Novo aluno
+                </button>
+              </div>
+              {form.mode === 'existing' ? (
+                <Field label="Aluno" htmlFor="student-existing" hint="Alunos da escola que ainda não estão nesta turma">
+                  <select
+                    id="student-existing"
+                    className="select"
+                    value={form.userId}
+                    onChange={(e) => setForm((f) => ({ ...f, userId: e.target.value }))}
+                  >
+                    <option value="">{people.students === null ? 'Carregando…' : 'Selecione'}</option>
+                    {(people.students ?? [])
+                      .filter((p) => !new Set((klass?.students ?? []).map((st) => st.id)).has(p.id))
+                      .map((p) => (
+                        <option key={p.id} value={p.id}>
+                          {p.name} ({p.login})
+                        </option>
+                      ))}
+                  </select>
+                </Field>
+              ) : (
+                <>
+                  <Field label="Nome" htmlFor="student-name">
+                    <input
+                      id="student-name"
+                      className="input"
+                      value={form.name}
+                      onChange={(e) => setForm((f) => ({ ...f, name: e.target.value }))}
+                      placeholder="Nome completo"
+                      autoFocus
+                    />
+                  </Field>
+                  <Field label="E-mail" htmlFor="student-email" hint="Opcional (pode ser o do responsável)">
+                    <input
+                      id="student-email"
+                      className="input"
+                      type="email"
+                      value={form.email}
+                      onChange={(e) => setForm((f) => ({ ...f, email: e.target.value }))}
+                      placeholder="aluno@escola.com"
+                    />
+                  </Field>
+                  <Field label="Usuário" htmlFor="student-username" hint="Opcional. Sem e-mail nem usuário, o sistema gera um pelo nome e turma.">
+                    <input
+                      id="student-username"
+                      className="input"
+                      value={form.username}
+                      onChange={(e) => setForm((f) => ({ ...f, username: e.target.value.toLowerCase() }))}
+                    />
+                  </Field>
+                </>
+              )}
+            </form>
+          )}
         </Modal>
+      )}
+
+      {toRemove && (
+        <ConfirmDialog
+          title="Remover da turma"
+          message={`Remover “${toRemove.name}” desta turma? A conta do aluno continua ativa e ele pode ser matriculado em outra turma.`}
+          confirmLabel="Remover"
+          danger
+          busy={busy}
+          onConfirm={confirmRemove}
+          onCancel={() => setToRemove(null)}
+        />
       )}
     </div>
   )

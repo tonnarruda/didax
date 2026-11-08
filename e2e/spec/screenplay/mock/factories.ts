@@ -4,7 +4,8 @@ export type Role = 'professor' | 'coordenador' | 'aluno'
 
 export type User = {
   id: string
-  email: string
+  email?: string
+  username?: string
   name: string
   role: Role
   tenant_id: string

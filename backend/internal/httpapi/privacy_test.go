@@ -13,13 +13,13 @@ import (
 
 func TestStudentClassRosterOmitsEmail(t *testing.T) {
 	a := newAPI(t)
-	rec := a.do(http.MethodPost, "/v1/classes", map[string]any{"name": "9º A", "grade": "9º ano"})
+	rec := a.classDo(http.MethodPost, "/v1/classes", map[string]any{"name": "9º A", "grade": "9º ano"})
 	if rec.Code != http.StatusCreated {
 		t.Fatalf("POST class = %d, corpo: %s", rec.Code, rec.Body)
 	}
 	classID := decode(t, rec)["id"].(string)
 
-	rec = a.do(http.MethodPost, "/v1/classes/"+classID+"/students", map[string]any{
+	rec = a.classDo(http.MethodPost, "/v1/classes/"+classID+"/students", map[string]any{
 		"name": "Maria Silva", "email": "maria@escola.didax",
 	})
 	if rec.Code != http.StatusCreated {
@@ -54,13 +54,13 @@ func TestStudentClassRosterOmitsEmail(t *testing.T) {
 
 func TestScanAttachmentDownloadUsesAttachmentDisposition(t *testing.T) {
 	a := newAPI(t)
-	classRec := a.do(http.MethodPost, "/v1/classes", map[string]any{"name": "9º A"})
+	classRec := a.classDo(http.MethodPost, "/v1/classes", map[string]any{"name": "9º A"})
 	if classRec.Code != http.StatusCreated {
 		t.Fatalf("POST class = %d", classRec.Code)
 	}
 	classID := decode(t, classRec)["id"].(string)
 
-	studentRec := a.do(http.MethodPost, "/v1/classes/"+classID+"/students", map[string]any{"name": "Maria"})
+	studentRec := a.classDo(http.MethodPost, "/v1/classes/"+classID+"/students", map[string]any{"name": "Maria"})
 	if studentRec.Code != http.StatusCreated {
 		t.Fatalf("POST student = %d", studentRec.Code)
 	}

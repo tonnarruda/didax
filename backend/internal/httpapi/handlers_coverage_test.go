@@ -212,7 +212,7 @@ func TestListHandlersWithQueryFilters(t *testing.T) {
 		t.Fatalf("list questions = %d", rec.Code)
 	}
 
-	rec = a.do(http.MethodPost, "/v1/classes", map[string]any{"name": "9º A"})
+	rec = a.classDo(http.MethodPost, "/v1/classes", map[string]any{"name": "9º A"})
 	classID := decode(t, rec)["id"].(string)
 	rec = a.do(http.MethodGet, "/v1/classes?q=9º", nil)
 	if rec.Code != http.StatusOK {
@@ -221,7 +221,7 @@ func TestListHandlersWithQueryFilters(t *testing.T) {
 
 	asmRec := a.do(http.MethodPost, "/v1/assessments", assessmentPayload())
 	assessmentID := decode(t, asmRec)["id"].(string)
-	studentRec := a.do(http.MethodPost, "/v1/classes/"+classID+"/students", map[string]any{"name": "Maria"})
+	studentRec := a.classDo(http.MethodPost, "/v1/classes/"+classID+"/students", map[string]any{"name": "Maria"})
 	studentID := decode(t, studentRec)["students"].([]any)[0].(map[string]any)["id"].(string)
 	corrRec := a.do(http.MethodPost, "/v1/corrections", map[string]any{
 		"assessment_id": assessmentID, "class_id": classID, "student_id": studentID, "student_name": "Maria",
@@ -334,7 +334,7 @@ func TestCorrectionSuggestFeedbackNotFound(t *testing.T) {
 
 func TestClassUpdateAndAttendanceErrors(t *testing.T) {
 	a := newAPI(t)
-	rec := a.do(http.MethodPatch, "/v1/classes/00000000-0000-4000-8000-000000009999", map[string]any{"name": "x"})
+	rec := a.classDo(http.MethodPatch, "/v1/classes/00000000-0000-4000-8000-000000009999", map[string]any{"name": "x"})
 	if rec.Code != http.StatusNotFound {
 		t.Fatalf("PATCH class = %d, quer 404", rec.Code)
 	}
@@ -438,11 +438,11 @@ func TestLifecycleRoutesErrors(t *testing.T) {
 
 func TestClassHandlerErrorBranches(t *testing.T) {
 	a := newAPI(t)
-	rec := a.do(http.MethodPost, "/v1/classes/00000000-0000-4000-8000-000000009999/students", map[string]any{"name": "João"})
+	rec := a.classDo(http.MethodPost, "/v1/classes/00000000-0000-4000-8000-000000009999/students", map[string]any{"name": "João"})
 	if rec.Code != http.StatusNotFound {
 		t.Fatalf("add student turma inexistente = %d, quer 404", rec.Code)
 	}
-	rec = a.do(http.MethodDelete, "/v1/classes/00000000-0000-4000-8000-000000009999/students/s1", nil)
+	rec = a.classDo(http.MethodDelete, "/v1/classes/00000000-0000-4000-8000-000000009999/students/s1", nil)
 	if rec.Code != http.StatusNotFound {
 		t.Fatalf("remove student = %d, quer 404", rec.Code)
 	}

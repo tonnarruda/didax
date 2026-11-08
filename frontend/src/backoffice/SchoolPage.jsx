@@ -1,0 +1,549 @@
+import { Link, NavLink, Navigate, Route, Routes, useParams } from 'react-router-dom'
+import { useCallback, useEffect, useMemo, useState } from 'react'
+
+import { getSchool, importFiles, issueInvite, listClasses, listUsers, setSchoolStatus, setUserStatus, updateSchool } from './api.js'
+import { AuditTable } from './AuditPage.jsx'
+import { Tip, useConfirm } from './Confirm.jsx'
+import { IconLink, IconPower } from '../components/icons/Icons.jsx'
+import {
+  ROLE_LABEL,
+  SCHOOL_STATUS_LABEL,
+  USER_STATUS_LABEL,
+  filterUsers,
+  formatCNPJ,
+  formatDateTime,
+  formatPhone,
+  invitesCsv,
+  inviteConfirm,
+  profileFromSchool,
+  schoolStatusConfirm,
+  userStatusConfirm,
+  summarizeImport,
+} from './format.js'
+import { StatusPill } from './SchoolsPage.jsx'
+import InviteBox from './InviteBox.jsx'
+import AddUserForm from './AddUserForm.jsx'
+import SchoolForm from './SchoolForm.jsx'
+
+/** Detalhe da escola (BO-05): usuários, turmas, importação e auditoria. */
+export default function SchoolPage() {
+  const { id } = useParams()
+  const base = `/backoffice/escolas/${encodeURIComponent(id)}`
+  const [school, setSchool] = useState(null)
+  const [error, setError] = useState('')
+  const [busy, setBusy] = useState(false)
+  const confirm = useConfirm()
+
+  const load = useCallback(() => {
+    getSchool(id)
+      .then(setSchool)
+      .catch((err) => setError(err.message))
+  }, [id])
+  useEffect(load, [load])
+
+  const toggleStatus = async () => {
+    const suspend = school.status === 'active'
+    if (!(await confirm(schoolStatusConfirm(school)))) return
+    setBusy(true)
+    try {
+      await setSchoolStatus(id, suspend)
+      load()
+    } catch (err) {
+      setError(err.message)
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  if (error && !school)
+    return (
+      <p className="bo__alert" role="alert">
+        {error}
+      </p>
+    )
+  if (!school) return <p className="bo__muted">Carregando…</p>
+
+  return (
+    <section>
+      <div className="bo__titlebar">
+        <div>
+          <h1 className="bo__title">{school.name}</h1>
+          <div className="bo__subtitle">
+            <StatusPill status={school.status} labels={SCHOOL_STATUS_LABEL} />
+            <span className="bo__mono">{school.cnpj ? `CNPJ ${formatCNPJ(school.cnpj)}` : 'CNPJ pendente'}</span>
+            {school.address?.city && (
+              <span>
+                {school.address.city}/{school.address.uf}
+              </span>
+            )}
+            <span>
+              {plural(school.students, 'aluno', 'alunos')} · {plural(school.active, 'ativo', 'ativos')} ·{' '}
+              {school.pending} aguardando senha · {plural(school.classes, 'turma', 'turmas')}
+            </span>
+          </div>
+        </div>
+        <div className="bo__headactions">
+          <Link to={`${base}/dados`} className="btn btn--ghost">
+            Editar dados
+          </Link>
+          <button
+            type="button"
+            className={school.status === 'active' ? 'btn btn--danger' : 'btn btn--primary'}
+            onClick={toggleStatus}
+            disabled={busy}
+          >
+            {school.status === 'active' ? 'Desativar escola' : 'Reativar escola'}
+          </button>
+        </div>
+      </div>
+      {error && (
+        <p className="bo__alert" role="alert">
+          {error}
+        </p>
+      )}
+      {school.status !== 'active' && (
+        <p className="bo__alert" role="status">
+          Escola desativada: ninguém dela consegue entrar no Didax até ser reativada.
+        </p>
+      )}
+      <nav className="bo__tabs" aria-label="Seções da escola">
+        {/* Caminhos absolutos: links relativos dentro de rota com * se acumulam na URL. */}
+        <NavLink to={`${base}/usuarios`}>Usuários</NavLink>
+        <NavLink to={`${base}/turmas`}>Turmas</NavLink>
+        <NavLink to={`${base}/importar`}>Importar</NavLink>
+        <NavLink to={`${base}/dados`}>Dados da escola</NavLink>
+        <NavLink to={`${base}/auditoria`}>Auditoria</NavLink>
+      </nav>
+      <Routes>
+        <Route index element={<Navigate to="usuarios" replace />} />
+        <Route path="usuarios" element={<UsersTab school={school} schoolId={id} onChange={load} />} />
+        <Route path="turmas" element={<ClassesTab schoolId={id} />} />
+        <Route path="importar" element={<ImportTab schoolId={id} onImported={load} />} />
+        <Route path="dados" element={<ProfileTab school={school} onSaved={load} />} />
+        <Route path="auditoria" element={<AuditTable schoolId={id} />} />
+      </Routes>
+    </section>
+  )
+}
+
+/** Dados cadastrais (BO-11): resumo e edição. */
+function ProfileTab({ school, onSaved }) {
+  const [saved, setSaved] = useState(false)
+  const incomplete = !school.cnpj || !school.contact?.phone
+  return (
+    <div>
+      {incomplete && (
+        <p className="bo__alert" role="status">
+          Cadastro incompleto: preencha CNPJ, endereço e responsável.
+        </p>
+      )}
+      {saved && (
+        <p className="bo__ok" role="status">
+          Dados salvos.
+        </p>
+      )}
+      {!incomplete && (
+        <div className="bo__card bo__contact" data-testid="school-contact">
+          <strong>Responsável:</strong> {school.contact.name} · {school.contact.email} · {formatPhone(school.contact.phone)}
+        </div>
+      )}
+      <SchoolForm
+        key={school.updated_at ?? school.name}
+        mode="edit"
+        initial={profileFromSchool(school)}
+        onSubmit={async (body) => {
+          setSaved(false)
+          await updateSchool(school.id, body)
+          setSaved(true)
+          onSaved()
+        }}
+      />
+    </div>
+  )
+}
+
+function UsersTab({ school, schoolId, onChange }) {
+  const [users, setUsers] = useState(null)
+  const [error, setError] = useState('')
+  const [filters, setFilters] = useState({ text: '', role: '', status: '' })
+  const [invite, setInvite] = useState(null)
+  const [busyId, setBusyId] = useState('')
+  const [adding, setAdding] = useState(false)
+  const confirm = useConfirm()
+
+  const load = useCallback(() => {
+    listUsers(schoolId)
+      .then(setUsers)
+      .catch((err) => setError(err.message))
+  }, [schoolId])
+  useEffect(load, [load])
+
+  const visible = useMemo(() => filterUsers(users ?? [], filters), [users, filters])
+
+  const generate = async (user) => {
+    if (!(await confirm(inviteConfirm(user)))) return
+    setBusyId(user.id)
+    setError('')
+    try {
+      setInvite(await issueInvite(user.id))
+    } catch (err) {
+      setError(err.message)
+    } finally {
+      setBusyId('')
+    }
+  }
+
+  const toggle = async (user) => {
+    const disable = user.status !== 'disabled'
+    if (!(await confirm(userStatusConfirm(user)))) return
+    setBusyId(user.id)
+    setError('')
+    try {
+      await setUserStatus(user.id, disable)
+      load()
+      onChange()
+    } catch (err) {
+      setError(err.message)
+    } finally {
+      setBusyId('')
+    }
+  }
+
+  return (
+    <div>
+      {!adding && (
+        <div className="bo__tabbar">
+          <button type="button" className="btn btn--primary" onClick={() => setAdding(true)}>
+            Adicionar usuário
+          </button>
+        </div>
+      )}
+      {adding && (
+        <AddUserForm
+          school={school}
+          onCancel={() => setAdding(false)}
+          onAdded={(inv) => {
+            setAdding(false)
+            setInvite(inv)
+            load()
+            onChange()
+          }}
+        />
+      )}
+      {invite && <InviteBox invite={invite} onClose={() => setInvite(null)} />}
+      {error && (
+        <p className="bo__alert" role="alert">
+          {error}
+        </p>
+      )}
+      <div className="bo__filters">
+        <input
+          className="input"
+          placeholder="Buscar por nome ou login"
+          aria-label="Buscar usuário"
+          value={filters.text}
+          onChange={(e) => setFilters({ ...filters, text: e.target.value })}
+        />
+        <select
+          className="select"
+          aria-label="Papel"
+          value={filters.role}
+          onChange={(e) => setFilters({ ...filters, role: e.target.value })}
+        >
+          <option value="">Todos os papéis</option>
+          {Object.entries(ROLE_LABEL).map(([k, v]) => (
+            <option key={k} value={k}>
+              {v}
+            </option>
+          ))}
+        </select>
+        <select
+          className="select"
+          aria-label="Status"
+          value={filters.status}
+          onChange={(e) => setFilters({ ...filters, status: e.target.value })}
+        >
+          <option value="">Todos os status</option>
+          {Object.entries(USER_STATUS_LABEL).map(([k, v]) => (
+            <option key={k} value={k}>
+              {v}
+            </option>
+          ))}
+        </select>
+      </div>
+      {users === null && !error && <p className="bo__muted">Carregando…</p>}
+      {users?.length === 0 && <p className="bo__empty">Nenhum usuário. Use "Adicionar usuário" ou a aba Importar.</p>}
+      {users?.length > 0 && (
+        <div className="bo__tablewrap">
+          <table className="bo__table bo__table--cards" aria-label="Usuários">
+            <thead>
+              <tr>
+                <th>Nome</th>
+                <th>Papel</th>
+                <th>Login</th>
+                <th>Status</th>
+                <th>Turmas</th>
+                <th aria-label="Ações" />
+              </tr>
+            </thead>
+            <tbody>
+              {visible.map((u) => (
+                <tr key={u.id}>
+                  <td data-primary className="bo__strong">
+                    {u.name}
+                  </td>
+                  <td data-label="Papel">{ROLE_LABEL[u.role] ?? u.role}</td>
+                  <td data-label="Login" className="bo__mono">
+                    {u.login}
+                  </td>
+                  <td data-label="Status">
+                    <StatusPill status={u.status} labels={USER_STATUS_LABEL} />
+                  </td>
+                  <td data-label="Turmas">{u.classes.join(', ') || '—'}</td>
+                  <td className="bo__actions">
+                    {u.status !== 'disabled' && (
+                      <Tip label={u.status === 'active' ? 'Redefinir senha' : 'Gerar convite'}>
+                        <button
+                          type="button"
+                          className="bo__iconbtn"
+                          disabled={busyId === u.id}
+                          onClick={() => generate(u)}
+                          aria-label={u.status === 'active' ? 'Redefinir senha' : 'Gerar convite'}
+                        >
+                          <IconLink aria-hidden="true" />
+                        </button>
+                      </Tip>
+                    )}
+                    <Tip label={u.status === 'disabled' ? 'Reativar usuário' : 'Desativar usuário'}>
+                      <button
+                        type="button"
+                        className={`bo__iconbtn ${u.status === 'disabled' ? 'bo__iconbtn--positive' : 'bo__iconbtn--danger'}`}
+                        disabled={busyId === u.id}
+                        onClick={() => toggle(u)}
+                        aria-label={u.status === 'disabled' ? 'Reativar' : 'Desativar'}
+                      >
+                        <IconPower aria-hidden="true" />
+                      </button>
+                    </Tip>
+                  </td>
+                </tr>
+              ))}
+              {visible.length === 0 && (
+                <tr>
+                  <td colSpan={6} className="bo__muted">
+                    Nenhum usuário com esses filtros.
+                  </td>
+                </tr>
+              )}
+            </tbody>
+          </table>
+        </div>
+      )}
+    </div>
+  )
+}
+
+function ClassesTab({ schoolId }) {
+  const [classes, setClasses] = useState(null)
+  const [error, setError] = useState('')
+  useEffect(() => {
+    listClasses(schoolId)
+      .then(setClasses)
+      .catch((err) => setError(err.message))
+  }, [schoolId])
+  if (error)
+    return (
+      <p className="bo__alert" role="alert">
+        {error}
+      </p>
+    )
+  if (classes === null) return <p className="bo__muted">Carregando…</p>
+  if (classes.length === 0) return <p className="bo__empty">Nenhuma turma. Use a aba Importar.</p>
+  return (
+    <div className="bo__tablewrap">
+      <table className="bo__table bo__table--cards" aria-label="Turmas">
+        <thead>
+          <tr>
+            <th>Turma</th>
+            <th>Série</th>
+            <th>Disciplina</th>
+            <th>Professor</th>
+            <th className="num">Alunos</th>
+          </tr>
+        </thead>
+        <tbody>
+          {classes.map((c) => (
+            <tr key={c.id}>
+              <td data-primary className="bo__strong">
+                {c.name}
+              </td>
+              <td data-label="Série">{c.grade || '—'}</td>
+              <td data-label="Disciplina">{c.subject || '—'}</td>
+              <td data-label="Professor">{c.owner_name}</td>
+              <td data-label="Alunos" className="num">
+                {c.students}
+              </td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  )
+}
+
+/**
+ * Importação (BO-07). "Importar" só fica disponível depois de uma validação
+ * sem erros dos mesmos arquivos.
+ */
+function ImportTab({ schoolId, onImported }) {
+  const [classes, setClasses] = useState(null)
+  const [users, setUsers] = useState(null)
+  const [reissue, setReissue] = useState(false)
+  const [report, setReport] = useState(null)
+  const [validated, setValidated] = useState(false)
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState('')
+
+  const changeFiles = (setter) => (e) => {
+    setter(e.target.files?.[0] ?? null)
+    setValidated(false)
+    setReport(null)
+  }
+
+  const run = async (dryRun) => {
+    setBusy(true)
+    setError('')
+    try {
+      const rep = await importFiles(schoolId, { classes, users, dryRun, reissuePending: reissue })
+      setReport(rep)
+      setValidated(dryRun && rep.errors.length === 0)
+      if (!dryRun) onImported()
+    } catch (err) {
+      setError(err.message)
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  const download = () => {
+    const blob = new Blob([invitesCsv(report.users)], { type: 'text/csv;charset=utf-8' })
+    const url = URL.createObjectURL(blob)
+    const a = document.createElement('a')
+    a.href = url
+    a.download = `convites-${schoolId}.csv`
+    a.click()
+    URL.revokeObjectURL(url)
+  }
+
+  const summary = report ? summarizeImport(report) : null
+  const done = report && !report.dry_run
+
+  return (
+    <div className="bo__import">
+      <div className="bo__card">
+        <p className="bo__muted">
+          CSV separado por <code>;</code> ou <code>,</code>, salvo como UTF-8. <strong>turmas.csv</strong>: codigo, nome,
+          serie, disciplina, professor. <strong>usuarios.csv</strong>: papel, nome, email, usuario, turmas (várias com{' '}
+          <code>|</code>). Aluno sem e-mail nem usuário ganha usuário gerado.
+        </p>
+        <div className="bo__import-files">
+          <FilePick label="turmas.csv" file={classes} onChange={changeFiles(setClasses)} />
+          <FilePick label="usuarios.csv" file={users} onChange={changeFiles(setUsers)} />
+        </div>
+        <label className="bo__check">
+          <input
+            type="checkbox"
+            checked={reissue}
+            onChange={(e) => {
+              setReissue(e.target.checked)
+              setValidated(false)
+            }}
+          />
+          Gerar link novo para quem ainda não definiu a senha (os links anteriores deixam de valer)
+        </label>
+        <div className="bo__import-actions">
+          <button type="button" className="btn btn--ghost" disabled={busy || (!classes && !users)} onClick={() => run(true)}>
+            {busy && !validated ? 'Validando…' : 'Validar'}
+          </button>
+          <button type="button" className="btn btn--primary" disabled={busy || !validated} onClick={() => run(false)}>
+            {busy && validated ? 'Importando…' : 'Importar'}
+          </button>
+          {!validated && !done && (classes || users) && <span className="bo__muted">Valide antes de importar.</span>}
+        </div>
+      </div>
+
+      {error && (
+        <p className="bo__alert" role="alert">
+          {error}
+        </p>
+      )}
+
+      {report?.errors.length > 0 && (
+        <div className="bo__card bo__errors" role="alert">
+          <strong>{report.errors.length} erro(s). Nada foi gravado.</strong>
+          <ul>
+            {report.errors.map((e, i) => (
+              <li key={i}>
+                {e.file}
+                {e.line ? ` linha ${e.line}` : ''}: {e.message}
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+
+      {report?.failure && (
+        <p className="bo__alert" role="alert">
+          A importação parou no meio: {report.failure}. Rode de novo: é seguro e completa o que faltou.
+        </p>
+      )}
+
+      {summary && report.errors.length === 0 && (
+        <div className="bo__card" data-testid="import-summary">
+          <strong>{report.dry_run ? 'Validação ok. Nada foi gravado ainda.' : 'Importação concluída.'}</strong>
+          <ul className="bo__summary">
+            <li>Usuários: {fmtCounts(summary.users)}</li>
+            <li>Turmas: {fmtCounts(summary.classes)}</li>
+            <li>
+              Matrículas {report.dry_run ? 'previstas' : 'novas'}: {summary.enrollments}
+            </li>
+            {done && <li>Convites gerados: {summary.invites}</li>}
+          </ul>
+          {done && summary.invites > 0 && (
+            <div className="bo__warn">
+              <p>Os links dão acesso às contas. Baixe agora: eles não aparecem de novo nesta tela.</p>
+              <button type="button" className="btn btn--primary" onClick={download}>
+                Baixar convites (.csv)
+              </button>
+            </div>
+          )}
+        </div>
+      )}
+    </div>
+  )
+}
+
+function plural(n, one, many) {
+  return `${n} ${n === 1 ? one : many}`
+}
+
+/** Seletor de arquivo com o visual do Didax (no lugar do "Escolher arquivo" do navegador). */
+function FilePick({ label, file, onChange }) {
+  return (
+    <div className="bo__file">
+      <span className="field__label">{label}</span>
+      <label className="bo__filepick">
+        <input type="file" accept=".csv,text/csv" onChange={onChange} aria-label={label} className="sr-only" />
+        <span className="btn btn--ghost" aria-hidden="true">
+          {file ? 'Trocar arquivo' : 'Escolher arquivo'}
+        </span>
+        <span className={file ? 'bo__filename' : 'bo__muted'}>{file ? file.name : 'Nenhum arquivo'}</span>
+      </label>
+    </div>
+  )
+}
+
+function fmtCounts(m) {
+  const parts = Object.entries(m).map(([k, v]) => `${v} ${k}`)
+  return parts.length ? parts.join(', ') : 'nenhum'
+}

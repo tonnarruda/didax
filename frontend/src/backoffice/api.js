@@ -1,0 +1,123 @@
+/**
+ * Cliente do backoffice (SPEC-016). Sessão de operador separada da sessão da
+ * escola: outro token, outra audiência, nunca enviado às rotas do app.
+ */
+
+const BASE_URL = import.meta.env?.VITE_API_URL ?? ''
+const STORAGE_KEY = 'didax.backoffice.session'
+
+let session = load()
+const listeners = new Set()
+
+function load() {
+  try {
+    const raw = sessionStorage.getItem(STORAGE_KEY)
+    if (!raw) return null
+    const parsed = JSON.parse(raw)
+    if (!parsed?.token || new Date(parsed.expiresAt) <= new Date()) return null
+    return parsed
+  } catch {
+    return null
+  }
+}
+
+function save(next) {
+  session = next
+  try {
+    if (next) sessionStorage.setItem(STORAGE_KEY, JSON.stringify(next))
+    else sessionStorage.removeItem(STORAGE_KEY)
+  } catch {
+    // sem storage: a sessão fica só em memória
+  }
+  listeners.forEach((fn) => fn(session))
+}
+
+export function currentOperator() {
+  return session?.operator ?? null
+}
+
+export function onSessionChange(fn) {
+  listeners.add(fn)
+  return () => listeners.delete(fn)
+}
+
+export class BackofficeError extends Error {
+  constructor(status, code, message, details = []) {
+    super(message)
+    this.status = status
+    this.code = code
+    this.details = details
+  }
+}
+
+async function call(path, { method = 'GET', body, form, auth = true } = {}) {
+  const headers = {}
+  if (auth && session?.token) headers.Authorization = `Bearer ${session.token}`
+  let payload
+  if (form) payload = form
+  else if (body !== undefined) {
+    headers['Content-Type'] = 'application/json'
+    payload = JSON.stringify(body)
+  }
+  let res
+  try {
+    res = await fetch(`${BASE_URL}/v1/backoffice${path}`, { method, headers, body: payload, cache: 'no-store' })
+  } catch {
+    throw new BackofficeError(0, 'offline', 'Sem conexão com o servidor.')
+  }
+  if (res.status === 401 && auth) {
+    save(null)
+    throw new BackofficeError(401, 'unauthenticated', 'Sua sessão expirou. Entre novamente.')
+  }
+  if (res.status === 204) return null
+  const data = await res.json().catch(() => null)
+  if (!res.ok) {
+    const err = data?.error
+    throw new BackofficeError(res.status, err?.code ?? 'internal', err?.message ?? `Erro ${res.status}`, err?.details ?? [])
+  }
+  return data
+}
+
+export async function login(email, password) {
+  const data = await call('/auth/login', { method: 'POST', body: { email, password }, auth: false })
+  save({ token: data.access_token, expiresAt: data.expires_at, operator: data.operator })
+  return data.operator
+}
+
+export async function logout() {
+  try {
+    await call('/auth/logout', { method: 'POST' })
+  } finally {
+    save(null)
+  }
+}
+
+export const getDashboard = () => call('/dashboard')
+export const listSchools = () => call('/schools').then((d) => d.items)
+export const getSchool = (id) => call(`/schools/${encodeURIComponent(id)}`)
+/** Cria escola com cadastro completo (BO-11). body vem de profilePayload. */
+export const createSchool = (body) => call('/schools', { method: 'POST', body })
+/** Edita os dados cadastrais; o ID não muda. */
+export const updateSchool = (id, body) => call(`/schools/${encodeURIComponent(id)}`, { method: 'PATCH', body })
+export const setSchoolStatus = (id, suspend) =>
+  call(`/schools/${encodeURIComponent(id)}/${suspend ? 'suspend' : 'activate'}`, { method: 'POST' })
+export const listUsers = (id) => call(`/schools/${encodeURIComponent(id)}/users`).then((d) => d.items)
+export const listClasses = (id) => call(`/schools/${encodeURIComponent(id)}/classes`).then((d) => d.items)
+/** Cadastra uma pessoa na escola e devolve o link de convite (BO-16). */
+export const addUser = (schoolId, body) =>
+  call(`/schools/${encodeURIComponent(schoolId)}/users`, { method: 'POST', body })
+export const issueInvite = (userId) => call(`/users/${encodeURIComponent(userId)}/invite`, { method: 'POST' })
+export const setUserStatus = (userId, disable) =>
+  call(`/users/${encodeURIComponent(userId)}/${disable ? 'disable' : 'enable'}`, { method: 'POST' })
+export const listAudit = (schoolId) =>
+  call(`/audit${schoolId ? `?school_id=${encodeURIComponent(schoolId)}` : ''}`).then((d) => d.items)
+
+/** Importação (multipart). dryRun=true só valida. */
+export function importFiles(schoolId, { classes, users, dryRun, reissuePending }) {
+  const form = new FormData()
+  if (classes) form.append('classes', classes)
+  if (users) form.append('users', users)
+  form.append('dry_run', dryRun ? 'true' : 'false')
+  form.append('reissue_pending', reissuePending ? 'true' : 'false')
+  return call(`/schools/${encodeURIComponent(schoolId)}/import`, { method: 'POST', form })
+}

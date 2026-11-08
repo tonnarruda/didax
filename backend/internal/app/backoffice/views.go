@@ -1,0 +1,179 @@
+package backoffice
+
+import (
+	"context"
+	"sort"
+	"time"
+
+	domainid "github.com/tonnarruda/didax/backend/internal/domain/identity"
+	"github.com/tonnarruda/didax/backend/internal/domain/lessonplan"
+	"github.com/tonnarruda/didax/backend/internal/domain/operator"
+	"github.com/tonnarruda/didax/backend/internal/domain/school"
+	"github.com/tonnarruda/didax/backend/internal/ports"
+)
+
+// SchoolStats resume uma escola para a lista do backoffice (BO-04).
+type SchoolStats struct {
+	School   school.School
+	Users    int
+	Pending  int
+	Active   int
+	Disabled int
+	Students int
+	Classes  int
+}
+
+// UserView é um usuário na tela da escola. Nunca carrega o hash da senha.
+type UserView struct {
+	ID         string
+	Name       string
+	Role       lessonplan.Role
+	Login      string
+	Email      string
+	Username   string
+	Status     domainid.Status
+	ClassNames []string
+	CreatedAt  time.Time
+}
+
+// ClassView é uma turma na tela da escola.
+type ClassView struct {
+	ID        string
+	Name      string
+	Grade     string
+	Subject   string
+	OwnerID   string
+	OwnerName string
+	Students  int
+}
+
+// ListSchoolStats lista as escolas com as contagens de usuários e turmas.
+func (s *Service) ListSchoolStats(ctx context.Context) ([]SchoolStats, error) {
+	schools, err := s.schools.ListSchools(ctx)
+	if err != nil {
+		return nil, err
+	}
+	out := make([]SchoolStats, 0, len(schools))
+	for _, sc := range schools {
+		st := SchoolStats{School: *sc}
+		users, err := s.users.ListUsersByTenant(ctx, sc.ID)
+		if err != nil {
+			return nil, err
+		}
+		for _, u := range users {
+			st.Users++
+			switch u.Status.Effective() {
+			case domainid.StatusPending:
+				st.Pending++
+			case domainid.StatusActive:
+				st.Active++
+			case domainid.StatusDisabled:
+				st.Disabled++
+			}
+			if u.Role == lessonplan.RoleStudent {
+				st.Students++
+			}
+		}
+		classes, err := s.classes.ListClasses(ctx, sc.ID, "")
+		if err != nil {
+			return nil, err
+		}
+		st.Classes = len(classes)
+		out = append(out, st)
+	}
+	return out, nil
+}
+
+// GetSchool devolve a escola.
+func (s *Service) GetSchool(ctx context.Context, id string) (*school.School, error) {
+	return s.schools.FindSchool(ctx, id)
+}
+
+// SchoolUsers lista os usuários da escola, por papel e nome.
+func (s *Service) SchoolUsers(ctx context.Context, schoolID string) ([]UserView, error) {
+	if _, err := s.schools.FindSchool(ctx, schoolID); err != nil {
+		return nil, err
+	}
+	users, err := s.users.ListUsersByTenant(ctx, schoolID)
+	if err != nil {
+		return nil, err
+	}
+	classes, err := s.classes.ListClasses(ctx, schoolID, "")
+	if err != nil {
+		return nil, err
+	}
+	names := map[string]string{}
+	for _, c := range classes {
+		names[c.ID] = c.Name
+	}
+	out := make([]UserView, 0, len(users))
+	for _, u := range users {
+		v := UserView{
+			ID: u.ID, Name: u.Name, Role: u.Role, Login: u.Login(), Email: u.Email, Username: u.Username,
+			Status: u.Status.Effective(), CreatedAt: u.CreatedAt,
+		}
+		for _, id := range u.ClassIDs {
+			if n, ok := names[id]; ok {
+				v.ClassNames = append(v.ClassNames, n)
+			}
+		}
+		sort.Strings(v.ClassNames)
+		out = append(out, v)
+	}
+	order := map[lessonplan.Role]int{lessonplan.RoleAdmin: 0, lessonplan.RoleCoordinator: 1, lessonplan.RoleProfessor: 2, lessonplan.RoleStudent: 3}
+	sort.SliceStable(out, func(i, j int) bool {
+		if order[out[i].Role] != order[out[j].Role] {
+			return order[out[i].Role] < order[out[j].Role]
+		}
+		return out[i].Name < out[j].Name
+	})
+	return out, nil
+}
+
+// SchoolClasses lista as turmas da escola com professor e número de alunos.
+func (s *Service) SchoolClasses(ctx context.Context, schoolID string) ([]ClassView, error) {
+	if _, err := s.schools.FindSchool(ctx, schoolID); err != nil {
+		return nil, err
+	}
+	classes, err := s.classes.ListClasses(ctx, schoolID, "")
+	if err != nil {
+		return nil, err
+	}
+	users, err := s.users.ListUsersByTenant(ctx, schoolID)
+	if err != nil {
+		return nil, err
+	}
+	owners := map[string]string{}
+	for _, u := range users {
+		owners[u.ID] = u.Name
+	}
+	out := make([]ClassView, 0, len(classes))
+	for _, c := range classes {
+		out = append(out, ClassView{
+			ID: c.ID, Name: c.Name, Grade: c.Grade, Subject: c.Subject,
+			OwnerID: c.OwnerID, OwnerName: owners[c.OwnerID], Students: len(c.Students),
+		})
+	}
+	return out, nil
+}
+
+// UserByID devolve o usuário sem o hash (para conferir a escola na rota).
+func (s *Service) UserByID(ctx context.Context, id string) (*domainid.User, error) {
+	u, err := s.users.FindUserByID(ctx, id)
+	if err != nil {
+		return nil, err
+	}
+	pub := u.Public()
+	return &pub, nil
+}
+
+// ListAudit lê o log de auditoria, mais recente primeiro.
+func (s *Service) ListAudit(ctx context.Context, schoolID string, limit int) ([]operator.AuditEntry, error) {
+	if s.audit == nil {
+		return []operator.AuditEntry{}, nil
+	}
+	if limit <= 0 || limit > 500 {
+		limit = 200
+	}
+	return s.audit.ListAudit(ctx, ports.AuditFilter{SchoolID: schoolID, Limit: limit})
+}

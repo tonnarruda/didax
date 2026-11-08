@@ -36,24 +36,24 @@ type fluencyTaskDoc struct {
 }
 
 type fluencyAttemptDoc struct {
-	ID           string    `bson:"_id"`
-	TenantID     string    `bson:"tenant_id"`
-	TaskID       string    `bson:"task_id"`
-	ClassID      string    `bson:"class_id"`
-	StudentID    string    `bson:"student_id"`
-	StudentName  string    `bson:"student_name"`
-	OwnerID      string    `bson:"owner_id"`
-	AudioKey     string    `bson:"audio_key"`
-	Transcript   string    `bson:"transcript"`
-	Level        int       `bson:"level"`
-	LevelLabel   string    `bson:"level_label"`
-	Score        *float64  `bson:"score,omitempty"`
-	Accuracy     float64   `bson:"accuracy"`
-	Feedback     string    `bson:"feedback"`
-	Errors       []string  `bson:"errors"`
-	Status       string    `bson:"status"`
-	CreatedAt    time.Time `bson:"created_at"`
-	UpdatedAt    time.Time `bson:"updated_at"`
+	ID          string    `bson:"_id"`
+	TenantID    string    `bson:"tenant_id"`
+	TaskID      string    `bson:"task_id"`
+	ClassID     string    `bson:"class_id"`
+	StudentID   string    `bson:"student_id"`
+	StudentName string    `bson:"student_name"`
+	OwnerID     string    `bson:"owner_id"`
+	AudioKey    string    `bson:"audio_key"`
+	Transcript  string    `bson:"transcript"`
+	Level       int       `bson:"level"`
+	LevelLabel  string    `bson:"level_label"`
+	Score       *float64  `bson:"score,omitempty"`
+	Accuracy    float64   `bson:"accuracy"`
+	Feedback    string    `bson:"feedback"`
+	Errors      []string  `bson:"errors"`
+	Status      string    `bson:"status"`
+	CreatedAt   time.Time `bson:"created_at"`
+	UpdatedAt   time.Time `bson:"updated_at"`
 }
 
 func toFluencyTaskDoc(t *fluency.Task) fluencyTaskDoc {

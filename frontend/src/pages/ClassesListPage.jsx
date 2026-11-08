@@ -1,24 +1,46 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 
-import { createClass, deleteClass, listClasses } from '../api/classes.js'
+import { createClass, deleteClass, listClasses, listPeople } from '../api/classes.js'
 import { useAsync } from '../hooks/useAsync.js'
 import { useRole } from '../hooks/useRole.jsx'
 import { PanelEmpty, PanelError, PanelLoading } from '../components/PanelState.jsx'
+import ConfirmDialog from '../components/ConfirmDialog.jsx'
 import { Banner, Field, Modal, Spinner } from '../components/ui.jsx'
 import { IconClasses, IconPlus, IconTrash } from '../components/icons/Icons.jsx'
 import './ClassesPages.css'
 
+const EMPTY_FORM = { name: '', grade: '', subject: '', ownerId: '' }
+
+/**
+ * Turmas. A coordenação cria e exclui (turma é cadastro da escola, SPEC-017);
+ * o professor vê as turmas em que é responsável; o aluno, as em que está.
+ */
 export default function ClassesListPage() {
   const navigate = useNavigate()
-  const { readOnly, href } = useRole()
+  const { isCoordinator, isStudent, href } = useRole()
+  const canManage = isCoordinator
   const { data, error, loading, reload } = useAsync((signal) => listClasses(signal))
   const [feedback, setFeedback] = useState(null)
   const [creating, setCreating] = useState(false)
   const [busy, setBusy] = useState(false)
-  const [form, setForm] = useState({ name: '', grade: '', subject: '' })
+  const [form, setForm] = useState(EMPTY_FORM)
+  const [professors, setProfessors] = useState(null)
+  const [toDelete, setToDelete] = useState(null)
 
   const items = data?.items ?? []
+
+  // Professores servem ao formulário e ao nome do responsável no cartão.
+  useEffect(() => {
+    if (!canManage) return undefined
+    const controller = new AbortController()
+    listPeople('professor', controller.signal)
+      .then(setProfessors)
+      .catch(() => setProfessors([]))
+    return () => controller.abort()
+  }, [canManage])
+
+  const ownerName = (id) => professors?.find((p) => p.id === id)?.name
 
   const submitCreate = async (e) => {
     e.preventDefault()
@@ -26,7 +48,7 @@ export default function ClassesListPage() {
     try {
       const created = await createClass(form)
       setCreating(false)
-      setForm({ name: '', grade: '', subject: '' })
+      setForm(EMPTY_FORM)
       navigate(href(`/turmas/${created.id}`))
     } catch (err) {
       setFeedback({ tone: 'error', text: err.userMessage || err.message })
@@ -35,16 +57,31 @@ export default function ClassesListPage() {
     }
   }
 
-  const remove = async (id, name) => {
-    if (!window.confirm(`Excluir a turma “${name}”?`)) return
+  const confirmDelete = async () => {
+    setBusy(true)
     try {
-      await deleteClass(id)
+      await deleteClass(toDelete.id)
       setFeedback({ tone: 'success', text: 'Turma excluída.' })
       await reload()
     } catch (err) {
       setFeedback({ tone: 'error', text: err.userMessage || err.message })
+    } finally {
+      setBusy(false)
+      setToDelete(null)
     }
   }
+
+  const subtitle = canManage
+    ? 'Crie as turmas da escola, defina o professor responsável e matricule os alunos.'
+    : isStudent
+      ? 'As turmas em que você está matriculado.'
+      : 'As turmas em que você é o professor responsável.'
+
+  const emptyMessage = canManage
+    ? 'Nenhuma turma na escola ainda. Crie a primeira e escolha o professor responsável.'
+    : isStudent
+      ? 'Você ainda não está em nenhuma turma.'
+      : 'Você ainda não é responsável por nenhuma turma. As turmas são criadas pela coordenação da escola.'
 
   return (
     <div className="page">
@@ -52,11 +89,9 @@ export default function ClassesListPage() {
         <header className="page-head">
           <div>
             <h1 className="page-head__title">Turmas</h1>
-            <p className="page-head__subtitle">
-              {readOnly ? 'Consulte as turmas da escola.' : 'Organize alunos e acompanhe cada turma.'}
-            </p>
+            <p className="page-head__subtitle">{subtitle}</p>
           </div>
-          {!readOnly && (
+          {canManage && (
             <button type="button" className="btn btn--primary" onClick={() => setCreating(true)}>
               <IconPlus /> Nova turma
             </button>
@@ -88,9 +123,9 @@ export default function ClassesListPage() {
         {!loading && !error && items.length === 0 && (
           <section className="card classes-empty">
             <PanelEmpty
-              message={readOnly ? 'Nenhuma turma na escola ainda.' : 'Você ainda não tem turmas. Crie a primeira para começar a adicionar alunos.'}
-              actionLabel={readOnly ? undefined : 'Criar turma'}
-              onAction={readOnly ? undefined : () => setCreating(true)}
+              message={emptyMessage}
+              actionLabel={canManage ? 'Criar turma' : undefined}
+              onAction={canManage ? () => setCreating(true) : undefined}
             />
           </section>
         )}
@@ -108,18 +143,20 @@ export default function ClassesListPage() {
                     <span className="class-card__meta">
                       {[c.subject, c.grade].filter(Boolean).join(' • ') || 'Sem disciplina/série'}
                     </span>
+                    {canManage && ownerName(c.owner_id) && (
+                      <span className="class-card__owner">Professor: {ownerName(c.owner_id)}</span>
+                    )}
                     <span className="class-card__count">
-                      {c.students?.length ?? 0}{' '}
-                      {(c.students?.length ?? 0) === 1 ? 'aluno' : 'alunos'}
+                      {c.students?.length ?? 0} {(c.students?.length ?? 0) === 1 ? 'aluno' : 'alunos'}
                     </span>
                   </span>
                 </Link>
-                {!readOnly && (
+                {canManage && (
                   <button
                     type="button"
                     className="class-card__delete"
                     aria-label={`Excluir ${c.name}`}
-                    onClick={() => remove(c.id, c.name)}
+                    onClick={() => setToDelete(c)}
                   >
                     <IconTrash />
                   </button>
@@ -130,25 +167,20 @@ export default function ClassesListPage() {
         )}
       </div>
 
-      {!readOnly && creating && (
+      {canManage && creating && (
         <Modal
           title="Nova turma"
           onClose={() => !busy && setCreating(false)}
           footer={
             <>
-              <button
-                type="button"
-                className="btn btn--ghost"
-                disabled={busy}
-                onClick={() => setCreating(false)}
-              >
+              <button type="button" className="btn btn--ghost" disabled={busy} onClick={() => setCreating(false)}>
                 Cancelar
               </button>
               <button
                 type="submit"
                 form="create-class-form"
                 className="btn btn--primary"
-                disabled={busy || !form.name.trim()}
+                disabled={busy || !form.name.trim() || !form.ownerId}
               >
                 {busy ? <Spinner /> : null}
                 Criar
@@ -168,6 +200,27 @@ export default function ClassesListPage() {
                 autoFocus
               />
             </Field>
+            <Field label="Professor responsável" htmlFor="class-owner">
+              <select
+                id="class-owner"
+                className="select"
+                value={form.ownerId}
+                onChange={(e) => setForm((f) => ({ ...f, ownerId: e.target.value }))}
+                required
+              >
+                <option value="">{professors === null ? 'Carregando…' : 'Selecione'}</option>
+                {(professors ?? []).map((p) => (
+                  <option key={p.id} value={p.id}>
+                    {p.name}
+                  </option>
+                ))}
+              </select>
+            </Field>
+            {professors?.length === 0 && (
+              <p className="class-empty__text">
+                Nenhum professor cadastrado na escola. Peça à Didax para cadastrar os professores.
+              </p>
+            )}
             <Field label="Série" htmlFor="class-grade" hint="Opcional">
               <input
                 id="class-grade"
@@ -188,6 +241,22 @@ export default function ClassesListPage() {
             </Field>
           </form>
         </Modal>
+      )}
+
+      {toDelete && (
+        <ConfirmDialog
+          title="Excluir turma"
+          message={
+            (toDelete.students?.length ?? 0) > 0
+              ? `A turma “${toDelete.name}” tem alunos. Remova os alunos antes de excluir.`
+              : `Excluir a turma “${toDelete.name}”? Esta ação não pode ser desfeita.`
+          }
+          confirmLabel="Excluir"
+          danger
+          busy={busy}
+          onConfirm={confirmDelete}
+          onCancel={() => setToDelete(null)}
+        />
       )}
     </div>
   )

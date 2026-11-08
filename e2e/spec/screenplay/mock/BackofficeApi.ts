@@ -1,0 +1,342 @@
+import type { Page, Request } from '@playwright/test'
+
+/** Campos lidos de backend/internal/httpapi/backoffice.go (DTOs). */
+export const BACKOFFICE_ROUTES = [
+  'GET /v1/backoffice/dashboard',
+  'POST /v1/backoffice/auth/login',
+  'POST /v1/backoffice/auth/logout',
+  'GET /v1/backoffice/auth/me',
+  'GET /v1/backoffice/schools',
+  'POST /v1/backoffice/schools',
+  'GET /v1/backoffice/schools/{id}',
+  'PATCH /v1/backoffice/schools/{id}',
+  'POST /v1/backoffice/schools/{id}/suspend',
+  'POST /v1/backoffice/schools/{id}/activate',
+  'GET /v1/backoffice/schools/{id}/users',
+  'POST /v1/backoffice/schools/{id}/users',
+  'GET /v1/backoffice/schools/{id}/classes',
+  'POST /v1/backoffice/schools/{id}/import',
+  'POST /v1/backoffice/users/{id}/invite',
+  'POST /v1/backoffice/users/{id}/disable',
+  'POST /v1/backoffice/users/{id}/enable',
+  'GET /v1/backoffice/audit',
+] as const
+
+export const SCHOOL_KEYS = ['id', 'name', 'legal_name', 'cnpj', 'address', 'contact', 'status', 'users', 'pending', 'active', 'students', 'classes'] as const
+export const DASHBOARD_KEYS = [
+  'generated_at', 'schools', 'active_schools', 'users', 'active_users', 'pending_users',
+  'activation_rate', 'active_7d', 'ai_7d', 'ai_30d', 'ai_by_day', 'per_school',
+  'expiring_invites', 'low_activation',
+] as const
+export const IMPORT_KEYS = ['school_id', 'dry_run', 'errors', 'users', 'classes', 'enrollments'] as const
+
+type Profile = {
+  name: string
+  legal_name: string
+  cnpj: string
+  address: { cep: string; street: string; number: string; complement: string; district: string; city: string; uf: string }
+  contact: { name: string; email: string; phone: string }
+}
+type School = Profile & { id: string; status: string; created_at: string }
+
+const EMPTY_PROFILE: Omit<Profile, 'name'> = {
+  legal_name: '',
+  cnpj: '',
+  address: { cep: '', street: '', number: '', complement: '', district: '', city: '', uf: '' },
+  contact: { name: '', email: '', phone: '' },
+}
+type User = { id: string; name: string; role: string; login: string; status: string; classes: string[]; school: string }
+
+const OPERATOR = { email: 'ops@didax.com.br', password: 'senha-operador', id: 'opr_1', name: 'Operadora Didax' }
+const TOKEN = 'mock-operator-token'
+
+/**
+ * Backoffice em memória. A importação lê o multipart: arquivo com a turma
+ * "9Z" simula um erro de validação; senão cria os alunos/professores listados.
+ */
+export class BackofficeApi {
+  private schools = new Map<string, School>()
+  private users: User[] = []
+  private audit: { at: string; operator_email: string; action: string; school_id?: string; target?: string; detail?: string }[] = []
+  private loggedIn = false
+  importCalls: { dryRun: boolean }[] = []
+  addUserCalls: Record<string, unknown>[] = []
+  /** Painel servido em GET /dashboard; semeado pelo teste (formato do DTO). */
+  dashboard: Record<string, unknown> = emptyDashboard()
+
+  /** Corpos recebidos em POST/PATCH de escola — provam o que o formulário enviou. */
+  schoolWrites: Record<string, unknown>[] = []
+
+  seedSchool(id: string, name: string, status = 'active', profile: Partial<Profile> = {}): void {
+    this.schools.set(id, { ...structuredClone(EMPTY_PROFILE), name, ...profile, id, status, created_at: '2026-11-07T12:00:00Z' })
+  }
+
+  /** Mesma regra do backend: só confere presença e formato básico. */
+  private profileErrors(body: any): { field: string; reason: string }[] {
+    const errs: { field: string; reason: string }[] = []
+    const need = (field: string, v: unknown) => {
+      if (!String(v ?? '').trim()) errs.push({ field, reason: 'required' })
+    }
+    need('name', body?.name)
+    need('legal_name', body?.legal_name)
+    if (!/^\d{14}$/.test(body?.cnpj ?? '')) errs.push({ field: 'cnpj', reason: 'invalid' })
+    if (!/^\d{8}$/.test(body?.address?.cep ?? '')) errs.push({ field: 'cep', reason: 'invalid' })
+    need('street', body?.address?.street)
+    need('number', body?.address?.number)
+    need('district', body?.address?.district)
+    need('city', body?.address?.city)
+    need('uf', body?.address?.uf)
+    need('contact_name', body?.contact?.name)
+    need('contact_email', body?.contact?.email)
+    if (!/^\d{10,11}$/.test(body?.contact?.phone ?? '')) errs.push({ field: 'contact_phone', reason: 'invalid' })
+    return errs
+  }
+
+  seedUser(user: User): void {
+    this.users.push({ ...user })
+  }
+
+  /** Simula expiração: a próxima chamada autenticada recebe 401. */
+  expire(): void {
+    this.loggedIn = false
+  }
+
+  async install(page: Page): Promise<void> {
+    await page.context().route('**/v1/backoffice/**', async (route) => {
+      const r = this.dispatch(route.request())
+      await route.fulfill({ status: r.status, contentType: 'application/json', body: r.body ?? '' })
+    })
+  }
+
+  respond(method: string, path: string, body?: unknown, auth = true): { status: number; json: unknown } {
+    const req = {
+      url: () => `http://127.0.0.1${path}`,
+      method: () => method,
+      headers: () => (auth ? { authorization: `Bearer ${TOKEN}` } : {}),
+      postData: () => (body === undefined ? null : JSON.stringify(body)),
+      postDataJSON: () => body,
+    } as unknown as Request
+    if (auth) this.loggedIn = true
+    const r = this.dispatch(req)
+    return { status: r.status, json: r.body ? JSON.parse(r.body) : null }
+  }
+
+  private json(status: number, payload: unknown) {
+    return { status, body: JSON.stringify(payload) }
+  }
+
+  private err(status: number, code: string, message: string) {
+    return this.json(status, { error: { code, message } })
+  }
+
+  private stats(s: School) {
+    const us = this.users.filter((u) => u.school === s.id)
+    const classes = new Set(us.flatMap((u) => u.classes))
+    return {
+      ...s,
+      users: us.length,
+      pending: us.filter((u) => u.status === 'pending').length,
+      active: us.filter((u) => u.status === 'active').length,
+      disabled: us.filter((u) => u.status === 'disabled').length,
+      students: us.filter((u) => u.role === 'aluno').length,
+      classes: classes.size,
+    }
+  }
+
+  private log(action: string, school_id?: string, target?: string, detail?: string) {
+    this.audit.unshift({ at: new Date().toISOString(), operator_email: OPERATOR.email, action, school_id, target, detail })
+  }
+
+  private dispatch(request: Request): { status: number; body?: string } {
+    const url = new URL(request.url())
+    const path = url.pathname
+    const method = request.method()
+    let body: any
+    try {
+      body = request.postDataJSON()
+    } catch {
+      body = undefined
+    }
+
+    if (method === 'POST' && path === '/v1/backoffice/auth/login') {
+      if (body?.email !== OPERATOR.email || body?.password !== OPERATOR.password) {
+        return this.err(401, 'unauthenticated', 'e-mail ou senha inválidos')
+      }
+      this.loggedIn = true
+      this.log('login', undefined, OPERATOR.email)
+      return this.json(200, {
+        access_token: TOKEN,
+        expires_at: new Date(Date.now() + 30 * 60_000).toISOString(),
+        operator: { id: OPERATOR.id, email: OPERATOR.email, name: OPERATOR.name },
+      })
+    }
+    const auth = request.headers()['authorization']
+    if (!this.loggedIn || auth !== `Bearer ${TOKEN}`) {
+      return this.err(401, 'unauthenticated', 'sessão de operador inválida')
+    }
+    if (method === 'POST' && path === '/v1/backoffice/auth/logout') {
+      this.loggedIn = false
+      return { status: 204 }
+    }
+    if (method === 'GET' && path === '/v1/backoffice/dashboard') {
+      return this.json(200, this.dashboard)
+    }
+    if (method === 'GET' && path === '/v1/backoffice/schools') {
+      return this.json(200, { items: [...this.schools.values()].map((s) => this.stats(s)) })
+    }
+    if (method === 'POST' && path === '/v1/backoffice/schools') {
+      this.schoolWrites.push(body)
+      if (!/^sch_[a-z0-9_-]{1,44}$/.test(body?.id ?? '')) return this.err(422, 'validation_failed', 'ID da escola inválido')
+      const errs = this.profileErrors(body)
+      if (errs.length) return this.json(422, { error: { code: 'validation_failed', message: 'cadastro incompleto', details: errs } })
+      if (this.schools.has(body.id)) return this.err(409, 'conflict', 'escola já existe')
+      if ([...this.schools.values()].some((x) => x.cnpj === body.cnpj)) {
+        return this.err(409, 'conflict', 'já existe uma escola com este CNPJ')
+      }
+      const { id: _id, ...profile } = body
+      this.seedSchool(body.id, body.name, 'active', profile)
+      this.log('escola.criar', body.id, body.id, body.name)
+      return this.json(201, this.stats(this.schools.get(body.id)!))
+    }
+    let m = path.match(/^\/v1\/backoffice\/schools\/([^/]+)(\/.*)?$/)
+    if (m) {
+      const school = this.schools.get(decodeURIComponent(m[1]))
+      if (!school) return this.err(404, 'not_found', 'escola não encontrada')
+      const sub = m[2] ?? ''
+      if (method === 'GET' && sub === '') return this.json(200, this.stats(school))
+      if (method === 'PATCH' && sub === '') {
+        this.schoolWrites.push(body)
+        const errs = this.profileErrors(body)
+        if (errs.length) return this.json(422, { error: { code: 'validation_failed', message: 'cadastro incompleto', details: errs } })
+        const { id: _id, ...profile } = body
+        Object.assign(school, profile)
+        this.log('escola.editar', school.id, school.id)
+        return this.json(200, this.stats(school))
+      }
+      if (method === 'POST' && (sub === '/suspend' || sub === '/activate')) {
+        school.status = sub === '/suspend' ? 'suspended' : 'active'
+        this.log(sub === '/suspend' ? 'escola.suspender' : 'escola.reativar', school.id, school.id)
+        return this.json(200, this.stats(school))
+      }
+      if (method === 'POST' && sub === '/users') {
+        this.addUserCalls.push(body)
+        if (!String(body?.name ?? '').trim()) return this.err(422, 'validation_failed', 'nome é obrigatório')
+        if (body.role === 'aluno' && !(body.class_ids ?? []).length) {
+          return this.err(422, 'validation_failed', 'aluno precisa de pelo menos uma turma')
+        }
+        const login = String(body.email || body.username || '').trim().toLowerCase()
+        if (!login) return this.err(422, 'validation_failed', `${body.role} precisa de email ou usuario`)
+        if (this.users.some((u) => u.login === login)) return this.err(409, 'conflict', 'esta pessoa já está cadastrada')
+        this.users.push({ id: `usr_${login}`, name: body.name, role: body.role, login, status: 'pending', classes: [], school: school.id })
+        this.log('usuario.adicionar', school.id, login)
+        return this.json(201, {
+          login,
+          name: body.name,
+          link: `http://127.0.0.1:5173/convite#token=novo-${login}`,
+          expires_at: '2026-11-21T12:00:00Z',
+        })
+      }
+      if (method === 'GET' && sub === '/users') {
+        return this.json(200, { items: this.users.filter((u) => u.school === school.id).map(({ school: _s, ...u }) => u) })
+      }
+      if (method === 'GET' && sub === '/classes') {
+        const names = [...new Set(this.users.filter((u) => u.school === school.id).flatMap((u) => u.classes))]
+        return this.json(200, {
+          items: names.map((n, i) => ({
+            id: `cls_${i}`,
+            name: n,
+            owner_name: this.users.find((u) => u.role === 'professor' && u.school === school.id)?.name ?? '',
+            students: this.users.filter((u) => u.role === 'aluno' && u.classes.includes(n)).length,
+          })),
+        })
+      }
+      if (method === 'POST' && sub === '/import') return this.importMock(school, request.postDataBuffer()?.toString('utf8') ?? '')
+    }
+    m = path.match(/^\/v1\/backoffice\/users\/([^/]+)\/(invite|disable|enable)$/)
+    if (m && method === 'POST') {
+      const user = this.users.find((u) => u.id === decodeURIComponent(m![1]))
+      if (!user) return this.err(404, 'not_found', 'usuário não encontrado')
+      if (m[2] === 'invite') {
+        this.log('convite.emitir', user.school, user.login)
+        return this.json(200, {
+          login: user.login,
+          name: user.name,
+          link: `http://127.0.0.1:5173/convite#token=reemitido-${user.id}`,
+          expires_at: '2026-11-21T12:00:00Z',
+        })
+      }
+      user.status = m[2] === 'disable' ? 'disabled' : 'pending'
+      this.log(m[2] === 'disable' ? 'usuario.desativar' : 'usuario.reativar', user.school, user.login)
+      return this.json(200, { id: user.id, status: user.status })
+    }
+    if (method === 'GET' && path === '/v1/backoffice/audit') {
+      const schoolId = url.searchParams.get('school_id')
+      return this.json(200, { items: this.audit.filter((a) => !schoolId || a.school_id === schoolId) })
+    }
+    return this.err(404, 'not_found', `rota mock não implementada: ${method} ${path}`)
+  }
+
+  private importMock(school: School, multipart: string) {
+    const dryRun = /name="dry_run"\r\n\r\ntrue/.test(multipart)
+    this.importCalls.push({ dryRun })
+    const base = { school_id: school.id, dry_run: dryRun, errors: [] as unknown[], users: [] as unknown[], classes: [] as unknown[], enrollments: 0 }
+    if (multipart.includes(';9Z')) {
+      return this.json(200, {
+        ...base,
+        errors: [{ file: 'usuarios.csv', line: 2, message: 'turma "9Z" não está em turmas.csv nem cadastrada na escola' }],
+      })
+    }
+    // Linhas "papel;nome;email;usuario;turmas" de usuarios.csv.
+    const rows = multipart
+      .split(/\r?\n/)
+      .filter((l) => /^(professor|aluno|coordenador);/.test(l))
+      .map((l) => l.split(';'))
+    const users = rows.map((r, i) => {
+      const login = r[2] || r[3] || `${r[1].toLowerCase().replace(/\s+/g, '.')}.${(r[4] ?? '').toLowerCase()}`
+      return { line: i + 2, role: r[0], name: r[1], login, classes: r[4] ? r[4].split('|') : [] }
+    })
+    const enrollments = users.filter((u) => u.role === 'aluno').reduce((n, u) => n + u.classes.length, 0)
+    if (dryRun) {
+      return this.json(200, {
+        ...base,
+        users: users.map((u) => ({ line: u.line, role: u.role, name: u.name, login: u.login, outcome: 'seria criado' })),
+        classes: [{ line: 2, code: '5A', name: '5º ano A', outcome: 'seria criada' }],
+        enrollments,
+      })
+    }
+    for (const u of users) {
+      this.users.push({ id: `usr_${u.login}`, name: u.name, role: u.role, login: u.login, status: 'pending', classes: u.classes.map(() => '5º ano A'), school: school.id })
+    }
+    this.log('importacao', school.id, school.id, `${users.length} usuário(s)`)
+    return this.json(200, {
+      ...base,
+      users: users.map((u) => ({
+        line: u.line,
+        role: u.role,
+        name: u.name,
+        login: u.login,
+        outcome: 'criado',
+        invite_link: `http://127.0.0.1:5173/convite#token=tok-${u.login}`,
+        invite_expires_at: '2026-11-21T12:00:00Z',
+      })),
+      classes: [{ line: 2, code: '5A', name: '5º ano A', outcome: 'criada' }],
+      enrollments,
+    })
+  }
+}
+
+export { OPERATOR }
+
+/** Painel vazio: 30 dias sem uso, nenhuma escola. */
+export function emptyDashboard(): Record<string, unknown> {
+  const days = Array.from({ length: 30 }, (_, i) => {
+    const d = new Date(Date.UTC(2026, 9, 12 + i))
+    return { day: d.toISOString().slice(0, 10), count: 0 }
+  })
+  return {
+    generated_at: '2026-11-10T15:00:00Z',
+    schools: 0, active_schools: 0, users: 0, active_users: 0, pending_users: 0,
+    activation_rate: 0, active_7d: 0, ai_7d: 0, ai_30d: 0,
+    ai_by_day: days, per_school: [], expiring_invites: [], low_activation: [],
+  }
+}

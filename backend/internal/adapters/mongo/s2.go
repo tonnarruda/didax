@@ -41,21 +41,21 @@ type questionDoc struct {
 }
 
 type assessmentDoc struct {
-	ID           string              `bson:"_id"`
-	TenantID     string              `bson:"tenant_id"`
-	OwnerID      string              `bson:"owner_id"`
-	Title        string              `bson:"title"`
-	Subject      string              `bson:"subject"`
-	Grade        string              `bson:"grade"`
-	ClassIDs     []string            `bson:"class_ids"`
-	Status       assessment.Status   `bson:"status"`
-	Origin       assessment.Origin   `bson:"origin"`
-	SourcePlanID string              `bson:"source_plan_id,omitempty"`
-	IdempotencyKey string            `bson:"idempotency_key,omitempty"`
-	Rubric       string              `bson:"rubric"`
-	Items        []assessmentItemDoc `bson:"items"`
-	CreatedAt    time.Time           `bson:"created_at"`
-	UpdatedAt    time.Time           `bson:"updated_at"`
+	ID             string              `bson:"_id"`
+	TenantID       string              `bson:"tenant_id"`
+	OwnerID        string              `bson:"owner_id"`
+	Title          string              `bson:"title"`
+	Subject        string              `bson:"subject"`
+	Grade          string              `bson:"grade"`
+	ClassIDs       []string            `bson:"class_ids"`
+	Status         assessment.Status   `bson:"status"`
+	Origin         assessment.Origin   `bson:"origin"`
+	SourcePlanID   string              `bson:"source_plan_id,omitempty"`
+	IdempotencyKey string              `bson:"idempotency_key,omitempty"`
+	Rubric         string              `bson:"rubric"`
+	Items          []assessmentItemDoc `bson:"items"`
+	CreatedAt      time.Time           `bson:"created_at"`
+	UpdatedAt      time.Time           `bson:"updated_at"`
 }
 
 type assessmentItemDoc struct {

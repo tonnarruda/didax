@@ -315,6 +315,48 @@ func (m *memUsers) FindUserByID(_ context.Context, id string) (*domainid.User, e
 	return &cp, nil
 }
 
+func (m *memUsers) FindUserByUsername(_ context.Context, username string) (*domainid.User, error) {
+	for _, u := range m.byID {
+		if u.Username != "" && u.Username == domainid.NormalizeUsername(username) {
+			cp := u
+			return &cp, nil
+		}
+	}
+	return nil, lessonplan.NotFound("usuário não encontrado")
+}
+
+func (m *memUsers) ListUsersByTenant(_ context.Context, tenantID string) ([]*domainid.User, error) {
+	var out []*domainid.User
+	for _, u := range m.byID {
+		if u.TenantID == tenantID {
+			cp := u
+			out = append(out, &cp)
+		}
+	}
+	return out, nil
+}
+
+func (m *memUsers) TouchLastLogin(_ context.Context, id string, at time.Time) error {
+	u, ok := m.byID[id]
+	if !ok {
+		return lessonplan.NotFound("usuário não encontrado")
+	}
+	u.LastLoginAt = &at
+	m.byID[id] = u
+	return nil
+}
+
+func (m *memUsers) ActivateWithPassword(_ context.Context, id, hash string) error {
+	u, ok := m.byID[id]
+	if !ok || u.Status == domainid.StatusDisabled {
+		return lessonplan.NotFound("usuário não encontrado")
+	}
+	u.PasswordHash, u.Status = hash, domainid.StatusActive
+	m.byID[id] = u
+	m.byEmail[domainid.NormalizeEmail(u.Email)] = u
+	return nil
+}
+
 func (m *memUsers) CountUsers(_ context.Context) (int64, error) {
 	return int64(len(m.byID)), nil
 }

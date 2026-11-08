@@ -2,7 +2,9 @@ package httpapi_test
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
+	"fmt"
 	"io"
 	"log/slog"
 	"net/http"
@@ -33,6 +35,8 @@ import (
 	"github.com/tonnarruda/didax/backend/internal/app/questions"
 	"github.com/tonnarruda/didax/backend/internal/app/reports"
 	appsettings "github.com/tonnarruda/didax/backend/internal/app/settings"
+	"github.com/tonnarruda/didax/backend/internal/domain/identity"
+	"github.com/tonnarruda/didax/backend/internal/domain/lessonplan"
 	"github.com/tonnarruda/didax/backend/internal/httpapi"
 	"github.com/tonnarruda/didax/backend/internal/pkg/edjwt"
 	"github.com/tonnarruda/didax/backend/internal/pkg/sys"
@@ -48,6 +52,8 @@ type api struct {
 	handler http.Handler
 	fake    *ai.Fake
 	srv     *httpapi.Server
+	repo    *memrepo.Repo
+	seq     int
 }
 
 func newAPI(t *testing.T) *api {
@@ -70,7 +76,10 @@ func newAPIWithBNCC(t *testing.T, catalog *bncc.Catalog) *api {
 		&sys.FixedClock{T: time.Date(2026, 5, 20, 14, 0, 0, 0, time.UTC)},
 		&sys.SeqIDGen{},
 		slog.New(slog.NewTextHandler(io.Discard, nil)),
-	)
+	).SetSchoolAdmin(repo, nil)
+	// Professora Ana (ator padrão de a.do) existe no diretório: é a responsável
+	// das turmas que a coordenação cria nos testes (SPEC-017).
+	_ = repo.InsertUser(context.Background(), &identity.User{ID: "usr_ana", Email: "ana@escola.didax", Name: "Prof. Ana", Role: lessonplan.RoleProfessor, TenantID: "sch_a", ClassIDs: []string{"cls_9a"}})
 	clock := &sys.FixedClock{T: time.Date(2026, 5, 20, 14, 0, 0, 0, time.UTC)}
 	ids := &sys.SeqIDGen{}
 	calendarSvc := calendar.New(repo, clock, ids)
@@ -101,7 +110,7 @@ func newAPIWithBNCC(t *testing.T, catalog *bncc.Catalog) *api {
 		Home:          home.New(repo, repo, repo, repo, repo, calendarSvc, reportsSvc, chatSvc, settingsSvc, clock),
 		Notifications: notifications.New(calendarSvc, repo, clock),
 	}, httpapi.NewDevAuth(), slog.New(slog.NewTextHandler(io.Discard, nil)), catalog)
-	return &api{t: t, handler: srv.Handler(), fake: fake, srv: srv}
+	return &api{t: t, handler: srv.Handler(), fake: fake, srv: srv, repo: repo}
 }
 
 func writeBNCCFixture(t *testing.T, body string) string {
@@ -122,6 +131,43 @@ func (a *api) do(method, path string, body any) *httptest.ResponseRecorder {
 		httpapi.HeaderTenant:  "sch_a",
 		httpapi.HeaderClasses: "cls_9a",
 	})
+}
+
+// classCoordHeaders é a coordenadora de sch_a: quem gere turmas (SPEC-017).
+var classCoordHeaders = map[string]string{
+	httpapi.HeaderUser:   "usr_coord",
+	httpapi.HeaderName:   "Coord. Célia",
+	httpapi.HeaderRole:   "coordenador",
+	httpapi.HeaderTenant: "sch_a",
+}
+
+// classDo faz mutações de turma como a coordenação. POST /v1/classes ganha a
+// professora Ana como responsável; matricular por nome cadastra o aluno antes
+// (aluno sempre tem conta) e matricula pelo user_id.
+func (a *api) classDo(method, path string, body map[string]any) *httptest.ResponseRecorder {
+	a.t.Helper()
+	if body == nil {
+		body = map[string]any{}
+	}
+	if method == http.MethodPost && path == "/v1/classes" {
+		if _, ok := body["owner_id"]; !ok {
+			body["owner_id"] = "usr_ana"
+		}
+	}
+	if method == http.MethodPost && strings.HasSuffix(path, "/students") && body["user_id"] == nil {
+		a.seq++
+		id := fmt.Sprintf("stu_t%d", a.seq)
+		name, _ := body["name"].(string)
+		email, _ := body["email"].(string)
+		u := &identity.User{ID: id, Username: fmt.Sprintf("aluno.t%d", a.seq), Email: email, Name: name, Role: lessonplan.RoleStudent, TenantID: "sch_a"}
+		if strings.TrimSpace(name) != "" {
+			if err := a.repo.InsertUser(context.Background(), u); err != nil {
+				a.t.Fatal(err)
+			}
+		}
+		body = map[string]any{"user_id": id}
+	}
+	return a.doAs(method, path, body, classCoordHeaders)
 }
 
 func (a *api) doAs(method, path string, body any, headers map[string]string) *httptest.ResponseRecorder {
@@ -478,13 +524,13 @@ func TestCoordinatorHomeHTTP(t *testing.T) {
 func TestStudentHomeHTTP(t *testing.T) {
 	a := newAPI(t)
 
-	classRec := a.do(http.MethodPost, "/v1/classes", map[string]any{"name": "9º A"})
+	classRec := a.classDo(http.MethodPost, "/v1/classes", map[string]any{"name": "9º A"})
 	if classRec.Code != http.StatusCreated {
 		t.Fatalf("POST class = %d, corpo: %s", classRec.Code, classRec.Body)
 	}
 	classID := decode(t, classRec)["id"].(string)
 
-	studentRec := a.do(http.MethodPost, "/v1/classes/"+classID+"/students", map[string]any{"name": "Maria"})
+	studentRec := a.classDo(http.MethodPost, "/v1/classes/"+classID+"/students", map[string]any{"name": "Maria"})
 	if studentRec.Code != http.StatusCreated {
 		t.Fatalf("POST student = %d, corpo: %s", studentRec.Code, studentRec.Body)
 	}
@@ -1077,12 +1123,12 @@ func TestCalendarRoutes(t *testing.T) {
 
 func TestAttendanceRoutes(t *testing.T) {
 	a := newAPI(t)
-	rec := a.do(http.MethodPost, "/v1/classes", map[string]any{"name": "9º A"})
+	rec := a.classDo(http.MethodPost, "/v1/classes", map[string]any{"name": "9º A"})
 	if rec.Code != http.StatusCreated {
 		t.Fatalf("POST turma = %d, corpo: %s", rec.Code, rec.Body)
 	}
 	id := decode(t, rec)["id"].(string)
-	rec = a.do(http.MethodPost, "/v1/classes/"+id+"/students", map[string]any{"name": "Aluno"})
+	rec = a.classDo(http.MethodPost, "/v1/classes/"+id+"/students", map[string]any{"name": "Aluno"})
 	if rec.Code != http.StatusCreated {
 		t.Fatalf("POST aluno = %d, corpo: %s", rec.Code, rec.Body)
 	}
@@ -1366,13 +1412,13 @@ func TestCorrectionRoutes(t *testing.T) {
 	}
 	assessmentID := decode(t, asmRec)["id"].(string)
 
-	classRec := a.do(http.MethodPost, "/v1/classes", map[string]any{"name": "9º A"})
+	classRec := a.classDo(http.MethodPost, "/v1/classes", map[string]any{"name": "9º A"})
 	if classRec.Code != http.StatusCreated {
 		t.Fatalf("POST class = %d, corpo: %s", classRec.Code, classRec.Body)
 	}
 	classID := decode(t, classRec)["id"].(string)
 
-	studentRec := a.do(http.MethodPost, "/v1/classes/"+classID+"/students", map[string]any{"name": "Maria"})
+	studentRec := a.classDo(http.MethodPost, "/v1/classes/"+classID+"/students", map[string]any{"name": "Maria"})
 	if studentRec.Code != http.StatusCreated {
 		t.Fatalf("POST student = %d, corpo: %s", studentRec.Code, studentRec.Body)
 	}
@@ -1422,7 +1468,7 @@ func TestCorrectionRoutes(t *testing.T) {
 
 func TestClassRoutesGap(t *testing.T) {
 	a := newAPI(t)
-	rec := a.do(http.MethodPost, "/v1/classes", map[string]any{"name": "9º A", "grade": "9º ano"})
+	rec := a.classDo(http.MethodPost, "/v1/classes", map[string]any{"name": "9º A", "grade": "9º ano"})
 	if rec.Code != http.StatusCreated {
 		t.Fatalf("POST class = %d, corpo: %s", rec.Code, rec.Body)
 	}
@@ -1439,18 +1485,18 @@ func TestClassRoutesGap(t *testing.T) {
 		t.Fatalf("GET class = %d, corpo: %s", rec.Code, rec.Body)
 	}
 
-	rec = a.do(http.MethodPatch, "/v1/classes/"+id, map[string]any{"name": "9º A revisada"})
+	rec = a.classDo(http.MethodPatch, "/v1/classes/"+id, map[string]any{"name": "9º A revisada"})
 	if rec.Code != http.StatusOK || decode(t, rec)["name"] != "9º A revisada" {
 		t.Fatalf("PATCH class = %d, corpo: %s", rec.Code, rec.Body)
 	}
 
-	rec = a.do(http.MethodPost, "/v1/classes/"+id+"/students", map[string]any{"name": "João"})
+	rec = a.classDo(http.MethodPost, "/v1/classes/"+id+"/students", map[string]any{"name": "João"})
 	if rec.Code != http.StatusCreated {
 		t.Fatalf("POST student = %d, corpo: %s", rec.Code, rec.Body)
 	}
 	studentID := decode(t, rec)["students"].([]any)[0].(map[string]any)["id"].(string)
 
-	rec = a.do(http.MethodDelete, "/v1/classes/"+id+"/students/"+studentID, nil)
+	rec = a.classDo(http.MethodDelete, "/v1/classes/"+id+"/students/"+studentID, nil)
 	if rec.Code != http.StatusOK {
 		t.Fatalf("DELETE student = %d, corpo: %s", rec.Code, rec.Body)
 	}
@@ -1459,7 +1505,7 @@ func TestClassRoutesGap(t *testing.T) {
 		t.Fatalf("students = %d, quer 0", len(students))
 	}
 
-	rec = a.do(http.MethodDelete, "/v1/classes/"+id, nil)
+	rec = a.classDo(http.MethodDelete, "/v1/classes/"+id, nil)
 	if rec.Code != http.StatusNoContent {
 		t.Fatalf("DELETE class = %d, corpo: %s", rec.Code, rec.Body)
 	}

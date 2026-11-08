@@ -20,6 +20,7 @@ import (
 	mongoadapter "github.com/tonnarruda/didax/backend/internal/adapters/mongo"
 	"github.com/tonnarruda/didax/backend/internal/app/aichat"
 	"github.com/tonnarruda/didax/backend/internal/app/assessments"
+	"github.com/tonnarruda/didax/backend/internal/app/backoffice"
 	"github.com/tonnarruda/didax/backend/internal/app/calendar"
 	"github.com/tonnarruda/didax/backend/internal/app/classes"
 	"github.com/tonnarruda/didax/backend/internal/app/corrections"
@@ -34,6 +35,8 @@ import (
 	"github.com/tonnarruda/didax/backend/internal/app/reports"
 	appsettings "github.com/tonnarruda/didax/backend/internal/app/settings"
 	"github.com/tonnarruda/didax/backend/internal/config"
+	"github.com/tonnarruda/didax/backend/internal/domain/lessonplan"
+	"github.com/tonnarruda/didax/backend/internal/domain/school"
 	"github.com/tonnarruda/didax/backend/internal/httpapi"
 	"github.com/tonnarruda/didax/backend/internal/pkg/edjwt"
 	"github.com/tonnarruda/didax/backend/internal/pkg/sys"
@@ -173,6 +176,14 @@ func runWithContext(rootCtx context.Context) error {
 	if !ok {
 		return fmt.Errorf("repositório sem suporte a sessões")
 	}
+	inviteStore, ok := repo.(ports.InviteStore)
+	if !ok {
+		return fmt.Errorf("repositório sem suporte a convites")
+	}
+	schoolRepo, ok := repo.(ports.SchoolRepository)
+	if !ok {
+		return fmt.Errorf("repositório sem suporte a escolas")
+	}
 
 	var idsvc *appidentity.Service
 	var pub ed25519.PublicKey
@@ -185,18 +196,61 @@ func runWithContext(rootCtx context.Context) error {
 		idsvc = appidentity.New(appidentity.Deps{
 			Users:    userDir,
 			Sessions: sessionStore,
+			Invites:  inviteStore,
+			Schools:  schoolRepo,
 			Signer:   appidentity.NewSigner(priv, cfg.JWTIssuer, cfg.JWTAudience, appidentity.AccessTTLDefault, clock, ids),
 			Hasher:   appidentity.NewHasher(0),
 			Clock:    clock,
 			IDs:      ids,
 		})
-		n, seedErr := idsvc.SeedDemoUsers(rootCtx, cfg.DemoPassword)
-		if seedErr != nil {
-			return fmt.Errorf("seed de usuários: %w", seedErr)
+		if cfg.SeedDemo {
+			if err := seedDemoSchool(rootCtx, schoolRepo, clock); err != nil {
+				return fmt.Errorf("seed da escola demo: %w", err)
+			}
+			n, seedErr := idsvc.SeedDemoUsers(rootCtx, cfg.DemoPassword)
+			if seedErr != nil {
+				return fmt.Errorf("seed de usuários: %w", seedErr)
+			}
+			if n > 0 {
+				log.Info("diretório de usuários seedado", slog.Int("usuarios", n))
+			}
+		} else {
+			log.Info("seed de demonstração desligado (AUTH_SEED_DEMO)")
 		}
-		if n > 0 {
-			log.Info("diretório de usuários seedado", slog.Int("usuarios", n))
+	}
+
+	// Backoffice (SPEC-016): só com JWT, porque o token de operador é assinado
+	// com a mesma chave Ed25519, mas com audiência própria.
+	var backofficeSvc *backoffice.Service
+	if idsvc != nil {
+		operators, okOps := repo.(ports.OperatorRepository)
+		auditLog, okAudit := repo.(ports.AuditLog)
+		if !okOps || !okAudit {
+			return fmt.Errorf("repositório sem suporte a operadores/auditoria")
 		}
+		priv, err := loadJWTPrivateKey(cfg)
+		if err != nil {
+			return err
+		}
+		backofficeSvc = backoffice.New(backoffice.Deps{
+			Users: userDir, Schools: schoolRepo, Classes: classRepo, Invites: inviteStore,
+			Identity: idsvc, Clock: clock, IDs: ids,
+			Operators: operators, Audit: auditLog, Sessions: sessionStore,
+			Usage: usageReader(repo), Expiring: expiringInvites(repo),
+			Auth: &backoffice.OperatorAuth{
+				Signer: appidentity.NewSigner(priv, cfg.JWTIssuer, backoffice.OperatorAudience, backoffice.OperatorTokenTTL, clock, ids),
+				Public: pub,
+				Hasher: appidentity.NewHasher(0),
+			},
+		})
+	}
+
+	// Turmas são geridas pela coordenação (SPEC-017): diretório para o
+	// professor responsável e backoffice para matricular aluno novo com login.
+	if backofficeSvc != nil {
+		classesSvc.SetSchoolAdmin(userDir, backofficeSvc)
+	} else {
+		classesSvc.SetSchoolAdmin(userDir, nil)
 	}
 
 	auth, err := buildAuth(cfg, clock, log, pub, idsvc)
@@ -211,10 +265,20 @@ func runWithContext(rootCtx context.Context) error {
 		Materials: materialsSvc, Corrections: correctionsSvc, Fluency: fluencySvc,
 		Reports: reportsSvc, Library: librarySvc, AIChat: aichatSvc,
 		Home: homeSvc, Notifications: notificationsSvc, Identity: idsvc,
+		Backoffice: backofficeSvc,
 	}, auth, log, bnccCatalog)
 	apiHandler.ConfigureSecurity(!prod, prod)
 	apiHandler.SetFluencyEnabled(cfg.FluencyEnabled)
 	apiHandler.SetAISchoolQuota(cfg.AISchoolQuota, cfg.AISchoolQuotaWindow)
+	proxies, err := httpapi.ParseTrustedProxies(cfg.TrustedProxies)
+	if err != nil {
+		return fmt.Errorf("TRUSTED_PROXIES: %w", err)
+	}
+	apiHandler.SetTrustedProxies(proxies)
+	apiHandler.SetAppBaseURL(cfg.AppBaseURL)
+	if rec, ok := repo.(ports.AIUsageRecorder); ok {
+		apiHandler.SetAIUsageRecorder(rec)
+	}
 
 	server := &http.Server{
 		Addr:    fmt.Sprintf(":%d", cfg.Port),
@@ -334,6 +398,35 @@ func loadBNCC(log *slog.Logger) (*bncc.Catalog, error) {
 	}
 	return nil, fmt.Errorf("carregar bncc.json: %w", last)
 }
+
+func usageReader(repo ports.Repository) ports.AIUsageReader {
+	r, _ := repo.(ports.AIUsageReader)
+	return r
+}
+
+func expiringInvites(repo ports.Repository) ports.ExpiringInvites {
+	r, _ := repo.(ports.ExpiringInvites)
+	return r
+}
+
+// seedDemoSchool cadastra a escola dos usuários de demonstração (sch_a).
+func seedDemoSchool(ctx context.Context, schools ports.SchoolRepository, clock sys.Clock) error {
+	if _, err := schools.FindSchool(ctx, demoSchoolID); err == nil {
+		return nil
+	} else if lessonplan.CodeOf(err) != lessonplan.CodeNotFound {
+		return err
+	}
+	sc, err := school.New(demoSchoolID, "Escola Demo", clock.Now())
+	if err != nil {
+		return err
+	}
+	if err := schools.InsertSchool(ctx, sc); err != nil && lessonplan.CodeOf(err) != lessonplan.CodeConflict {
+		return err
+	}
+	return nil
+}
+
+const demoSchoolID = "sch_a"
 
 func buildAuth(cfg config.Config, clock sys.Clock, log *slog.Logger, pub ed25519.PublicKey, denylist httpapi.AccessDenylist) (httpapi.Authenticator, error) {
 	switch cfg.AuthMode {

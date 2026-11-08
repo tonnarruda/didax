@@ -364,3 +364,72 @@
   color: var(--text-strong);
   font-size: 14px;
 }
+
+/* --------------------------------------------- gestão pela coordenação --- */
+
+.confirm-dialog__text {
+  font-size: 14px;
+  line-height: 1.55;
+  color: var(--text);
+}
+
+.invite-link {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 12px;
+  border: 1px solid var(--border);
+  border-radius: var(--r-md);
+  background: var(--surface-page);
+}
+
+.invite-link__title {
+  font-size: 14px;
+  color: var(--text-strong);
+}
+
+.invite-link__row {
+  display: flex;
+  gap: 8px;
+}
+
+.invite-link__input {
+  flex: 1;
+  min-width: 0;
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 12.5px;
+}
+
+.invite-link__hint {
+  font-size: 12.5px;
+  color: var(--text-muted);
+}
+
+.student-mode {
+  display: flex;
+  gap: 6px;
+  margin-bottom: 4px;
+}
+
+.student-mode__opt {
+  flex: 1;
+  padding: 8px 10px;
+  border: 1px solid var(--border-input);
+  border-radius: var(--r-md);
+  background: var(--surface);
+  font-size: 13.5px;
+  color: var(--text);
+  cursor: pointer;
+}
+
+.student-mode__opt[aria-pressed='true'] {
+  border-color: var(--didax-violet);
+  background: var(--didax-active-bg);
+  color: var(--didax-active);
+  font-weight: var(--w-semibold);
+}
+
+.class-card__owner {
+  font-size: 12.5px;
+  color: var(--text-muted);
+}

@@ -1,0 +1,513 @@
+import { readFileSync } from 'node:fs'
+import { resolve } from 'node:path'
+import { expect, test, type Page } from '@playwright/test'
+import { describe, it } from '@serenity-js/playwright-test'
+
+import { Backoffice } from './screenplay/Backoffice'
+import { BACKOFFICE_ROUTES, BackofficeApi, DASHBOARD_KEYS, IMPORT_KEYS, OPERATOR, SCHOOL_KEYS } from './screenplay/mock/BackofficeApi'
+
+const TURMAS = 'codigo;nome;professor\n5A;5º ano A;marcia@escola.com\n'
+const USUARIOS = 'papel;nome;email;usuario;turmas\nprofessor;Márcia Lima;marcia@escola.com;;\naluno;Ana Souza;;;5A\n'
+const csv = (name: string, content: string) => ({ name, mimeType: 'text/csv', buffer: Buffer.from(content) })
+
+const PILOTO = {
+  name: 'Escola Piloto',
+  legal: 'Escola Piloto Ltda',
+  cnpj: '11222333000181',
+  cep: '01310100',
+  street: 'Av. Paulista',
+  number: '1000',
+  district: 'Bela Vista',
+  city: 'São Paulo',
+  uf: 'SP',
+  contactName: 'Diretora Ana',
+  contactEmail: 'direcao@piloto.com.br',
+  contactPhone: '11988887777',
+}
+
+/**
+ * Confirmação própria do backoffice (BO-13): confere título e mensagem e
+ * responde pelo botão do modal. Nunca é o diálogo nativo do navegador.
+ */
+async function answerConfirm(page: Page, title: string, message: string | RegExp, button: string) {
+  const dialog = page.getByRole('alertdialog', { name: title })
+  await expect(dialog).toBeVisible()
+  await expect(dialog).toContainText(message)
+  await dialog.getByRole('button', { name: button, exact: true }).click()
+  await expect(dialog).toHaveCount(0)
+}
+
+/** Falha se o navegador abrir qualquer diálogo nativo (alert/confirm/prompt). */
+function forbidNativeDialogs(page: Page): string[] {
+  const seen: string[] = []
+  page.on('dialog', (d) => {
+    seen.push(d.message())
+    void d.dismiss().catch(() => {})
+  })
+  return seen
+}
+
+/** Preenche o cadastro completo (BO-11). Campos mascarados recebem só dígitos. */
+async function fillSchool(page: Page, d = PILOTO) {
+  const form = page.getByRole('form', { name: /Nova escola|Dados da escola/ })
+  await form.getByLabel('Nome da escola').fill(d.name)
+  await form.getByLabel('Razão social').fill(d.legal)
+  await form.getByLabel('CNPJ').fill(d.cnpj)
+  await form.getByLabel('CEP').fill(d.cep)
+  await form.getByLabel('Logradouro').fill(d.street)
+  await form.getByLabel('Número').fill(d.number)
+  await form.getByLabel('Bairro').fill(d.district)
+  await form.getByLabel('Cidade').fill(d.city)
+  await form.getByLabel('UF').selectOption(d.uf)
+  await form.getByLabel('Nome', { exact: true }).fill(d.contactName)
+  await form.getByLabel('E-mail').fill(d.contactEmail)
+  await form.getByLabel('Telefone').fill(d.contactPhone)
+}
+
+describe('Backoffice', () => {
+  it('operador cria escola, valida, importa e baixa os convites @smoke @critical', async ({ actor, page }) => {
+    const api = new BackofficeApi()
+    await api.install(page)
+
+    await actor.attemptsTo(Backoffice.logsIn(OPERATOR.email, OPERATOR.password))
+    await page.getByRole('navigation', { name: 'Backoffice' }).getByRole('link', { name: 'Escolas' }).click()
+    await page.getByRole('main').getByRole('link', { name: 'Nova escola' }).click()
+    await fillSchool(page)
+    await page.getByRole('button', { name: 'Criar escola' }).click()
+    await expect(page).toHaveURL(/\/backoffice\/escolas\/sch_escola-piloto\/usuarios$/)
+    await expect(page.locator('.bo__subtitle')).toContainText('CNPJ 11.222.333/0001-81')
+    await expect(page.locator('.bo__subtitle')).toContainText('São Paulo/SP')
+    expect(api.schoolWrites[0]).toMatchObject({
+      id: 'sch_escola-piloto',
+      cnpj: '11222333000181',
+      address: { cep: '01310100', uf: 'SP' },
+      contact: { phone: '11988887777', email: 'direcao@piloto.com.br' },
+    })
+    await page.getByRole('link', { name: 'Importar' }).click()
+    await expect(page).toHaveURL(/\/importar$/)
+
+    const importar = page.getByRole('button', { name: 'Importar' })
+    await page.getByLabel('turmas.csv').setInputFiles(csv('turmas.csv', TURMAS))
+    await page.getByLabel('usuarios.csv').setInputFiles(csv('usuarios.csv', USUARIOS))
+    await expect(importar).toBeDisabled()
+
+    await page.getByRole('button', { name: 'Validar' }).click()
+    const summary = page.getByTestId('import-summary')
+    await expect(summary).toContainText('Validação ok. Nada foi gravado ainda.')
+    await expect(summary).toContainText('Matrículas previstas: 1')
+    await expect(importar).toBeEnabled()
+
+    await importar.click()
+    await expect(summary).toContainText('Importação concluída.')
+    await expect(summary).toContainText('Convites gerados: 2')
+    expect(api.importCalls.map((c) => c.dryRun)).toEqual([true, false])
+
+    const [download] = await Promise.all([
+      page.waitForEvent('download'),
+      page.getByRole('button', { name: 'Baixar convites (.csv)' }).click(),
+    ])
+    expect(download.suggestedFilename()).toBe('convites-sch_escola-piloto.csv')
+    const content = readFileSync((await download.path())!, 'utf8')
+    expect(content.startsWith('﻿linha;papel;nome;login;situacao;link_convite;expira_em')).toBe(true)
+    expect(content).toContain('ana.souza.5a;criado;http://127.0.0.1:5173/convite#token=tok-ana.souza.5a')
+
+    await page.getByRole('link', { name: 'Usuários' }).click()
+    const ana = page.getByRole('row', { name: /Ana Souza/ })
+    await expect(ana).toContainText('ana.souza.5a')
+    await expect(ana).toContainText('Aguardando senha')
+    await expect(page.locator('.bo__subtitle')).toContainText('1 aluno · 0 ativos · 2 aguardando senha · 1 turma')
+  })
+
+  it('menu lateral igual ao do app marca a seção atual @regression', async ({ actor, page }) => {
+    const api = new BackofficeApi()
+    api.seedSchool('sch_piloto', 'Escola Piloto')
+    await api.install(page)
+
+    await actor.attemptsTo(Backoffice.logsIn(OPERATOR.email, OPERATOR.password))
+    const nav = page.getByRole('navigation', { name: 'Backoffice' })
+    await expect(page.locator('aside.sidebar')).toBeVisible()
+    await expect(nav.getByRole('link')).toHaveText(['Painel', 'Escolas', 'Auditoria'])
+    await expect(nav.getByRole('link', { name: 'Painel' })).toHaveClass(/nav-item--active/)
+    await nav.getByRole('link', { name: 'Escolas' }).click()
+    await expect(nav.getByRole('link', { name: 'Nova escola' })).toHaveCount(0)
+    await expect(nav.getByRole('link', { name: 'Escolas' })).toHaveClass(/nav-item--active/)
+    await expect(nav.getByRole('link', { name: 'Painel' })).not.toHaveClass(/nav-item--active/)
+    await page.getByRole('link', { name: 'Escola Piloto', exact: true }).click()
+    await expect(nav.getByRole('link', { name: 'Escolas' })).toHaveClass(/nav-item--active/)
+    await nav.getByRole('link', { name: 'Auditoria' }).click()
+    await expect(nav.getByRole('link', { name: 'Auditoria' })).toHaveClass(/nav-item--active/)
+    await expect(nav.getByRole('link', { name: 'Escolas' })).not.toHaveClass(/nav-item--active/)
+    await expect(page.locator('.sidebar__footer')).toContainText('Operadora Didax')
+  })
+
+  it('cadastro incompleto ou CNPJ inválido não chega ao servidor @critical', async ({ actor, page }) => {
+    const api = new BackofficeApi()
+    await api.install(page)
+
+    await actor.attemptsTo(Backoffice.logsIn(OPERATOR.email, OPERATOR.password))
+    await page.goto('/backoffice/escolas/nova')
+    await page.getByRole('button', { name: 'Criar escola' }).click()
+    const form = page.getByRole('form', { name: 'Nova escola' })
+    await expect(form.locator('.field__error')).toHaveCount(13)
+    await fillSchool(page, { ...PILOTO, cnpj: '11222333000180' })
+    await page.getByRole('button', { name: 'Criar escola' }).click()
+    await expect(form.locator('.field--error')).toHaveCount(1)
+    await expect(form.locator('.field--error')).toContainText('CNPJ inválido.')
+    await expect(form.getByLabel('CNPJ')).toHaveValue('11.222.333/0001-80')
+    expect(api.schoolWrites).toHaveLength(0)
+  })
+
+  it('operador edita os dados da escola e o responsável @regression', async ({ actor, page }) => {
+    const api = new BackofficeApi()
+    api.seedSchool('sch_piloto', 'Escola Piloto')
+    await api.install(page)
+
+    await actor.attemptsTo(Backoffice.logsIn(OPERATOR.email, OPERATOR.password))
+    await page.goto('/backoffice/escolas/sch_piloto/dados')
+    await expect(page.getByRole('status').filter({ hasText: 'Cadastro incompleto' })).toBeVisible()
+    await expect(page.getByLabel('ID no sistema')).toBeDisabled()
+    await fillSchool(page, { ...PILOTO, name: 'Escola Piloto Centro', contactName: 'Novo Diretor' })
+    await page.getByRole('button', { name: 'Salvar alterações' }).click()
+    await expect(page.getByRole('status').filter({ hasText: 'Dados salvos.' })).toBeVisible()
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText('Escola Piloto Centro')
+    await expect(page.getByTestId('school-contact')).toContainText('Novo Diretor · direcao@piloto.com.br · (11) 98888-7777')
+    expect(api.schoolWrites[0]).toMatchObject({ name: 'Escola Piloto Centro', cnpj: '11222333000181' })
+  })
+
+  it('validação com erro mostra a linha e não libera a importação @critical', async ({ actor, page }) => {
+    const api = new BackofficeApi()
+    api.seedSchool('sch_piloto', 'Escola Piloto')
+    await api.install(page)
+
+    await actor.attemptsTo(Backoffice.logsIn(OPERATOR.email, OPERATOR.password))
+    await page.goto('/backoffice/escolas/sch_piloto/importar')
+    await page.getByLabel('usuarios.csv').setInputFiles(csv('usuarios.csv', 'papel;nome;turmas\naluno;Zé;9Z\n'))
+    await page.getByRole('button', { name: 'Validar' }).click()
+    const alert = page.locator('.bo__errors')
+    await expect(alert).toContainText('1 erro(s). Nada foi gravado.')
+    await expect(alert).toContainText('usuarios.csv linha 2: turma "9Z" não está')
+    await expect(page.getByRole('button', { name: 'Importar' })).toBeDisabled()
+    expect(api.importCalls).toEqual([{ dryRun: true }])
+  })
+
+  it('operador gera link novo e desativa usuário com confirmação @regression', async ({ actor, page }) => {
+    const api = new BackofficeApi()
+    api.seedSchool('sch_piloto', 'Escola Piloto')
+    api.seedUser({ id: 'stu_1', name: 'Ana Souza', role: 'aluno', login: 'ana.souza.5a', status: 'pending', classes: ['5º ano A'], school: 'sch_piloto' })
+    await api.install(page)
+
+    await actor.attemptsTo(Backoffice.logsIn(OPERATOR.email, OPERATOR.password))
+    await page.goto('/backoffice/escolas/sch_piloto/usuarios')
+    const row = page.getByRole('row', { name: /Ana Souza/ })
+    const native = forbidNativeDialogs(page)
+    await row.getByRole('button', { name: 'Gerar convite' }).click()
+    await answerConfirm(page, 'Gerar convite', 'Os links anteriores deixam de valer.', 'Gerar convite')
+    await expect(page.getByLabel('Link de convite')).toHaveValue('http://127.0.0.1:5173/convite#token=reemitido-stu_1')
+    await expect(page.locator('.bo__invite')).toContainText('uma única vez')
+
+    await row.getByRole('button', { name: 'Desativar' }).click()
+    await answerConfirm(page, 'Desativar usuário', 'Ana Souza não consegue mais entrar', 'Desativar')
+    await expect(row).toContainText('Desativado')
+    await expect(row.getByRole('button', { name: 'Gerar convite' })).toHaveCount(0)
+
+    await page.getByRole('link', { name: 'Auditoria' }).first().click()
+    await expect(page.getByRole('table', { name: 'Auditoria' })).toContainText('Desativou usuário')
+    expect(native).toEqual([])
+  })
+
+  it('desativar e reativar escola pelo topo da escola, com o impacto na confirmação @regression', async ({ actor, page }) => {
+    const api = new BackofficeApi()
+    api.seedSchool('sch_piloto', 'Escola Piloto')
+    api.seedUser({ id: 'stu_1', name: 'Ana', role: 'aluno', login: 'ana.5a', status: 'active', classes: ['5A'], school: 'sch_piloto' })
+    api.seedUser({ id: 'stu_2', name: 'Bia', role: 'aluno', login: 'bia.5a', status: 'pending', classes: ['5A'], school: 'sch_piloto' })
+    await api.install(page)
+
+    await actor.attemptsTo(Backoffice.logsIn(OPERATOR.email, OPERATOR.password))
+    const native = forbidNativeDialogs(page)
+    await page.goto('/backoffice/escolas/sch_piloto')
+    await page.getByRole('button', { name: 'Desativar escola' }).click()
+    await answerConfirm(page, 'Desativar escola', '2 pessoas perdem o acesso a Escola Piloto até você reativar.', 'Desativar')
+    await expect(page.locator('.bo__subtitle')).toContainText('Desativada')
+    await expect(page.getByRole('status').filter({ hasText: 'Escola desativada' })).toBeVisible()
+
+    await page.getByRole('button', { name: 'Reativar escola' }).click()
+    await answerConfirm(page, 'Reativar escola', 'Escola Piloto volta a ter acesso.', 'Reativar')
+    await expect(page.locator('.bo__subtitle')).toContainText('Ativa')
+    await expect(page.getByRole('status').filter({ hasText: 'Escola desativada' })).toHaveCount(0)
+
+    await page.getByRole('link', { name: 'Editar dados' }).click()
+    await expect(page).toHaveURL(/\/backoffice\/escolas\/sch_piloto\/dados$/)
+    await expect(page.getByRole('form', { name: 'Dados da escola' })).toBeVisible()
+    expect(native).toEqual([])
+  })
+
+  it('lista de escolas tem Editar e Desativar em cada linha @critical', async ({ actor, page }) => {
+    const api = new BackofficeApi()
+    api.seedSchool('sch_piloto', 'Escola Piloto')
+    api.seedSchool('sch_outra', 'Outra Escola')
+    await api.install(page)
+
+    await actor.attemptsTo(Backoffice.logsIn(OPERATOR.email, OPERATOR.password))
+    await page.goto('/backoffice/escolas')
+    const row = page.getByRole('row', { name: /Escola Piloto/ })
+
+    // Ações só com ícone: sem texto visível, com dica e nome acessível.
+    const off = row.getByRole('button', { name: 'Desativar Escola Piloto' })
+    const edit = row.getByRole('link', { name: 'Editar Escola Piloto' })
+    const native = forbidNativeDialogs(page)
+    await expect(off).toHaveText('')
+    await expect(off.locator('svg')).toHaveCount(1)
+    await expect(edit).toHaveText('')
+    // Dica própria, não o title do navegador.
+    await expect(off).not.toHaveAttribute('title', /.*/)
+    await expect(edit).not.toHaveAttribute('title', /.*/)
+    await expect(off.locator('xpath=..')).toHaveAttribute('data-tip', 'Desativar escola')
+    await expect(edit.locator('xpath=..')).toHaveAttribute('data-tip', 'Editar dados')
+
+    // Cancelar pelo botão, por Esc e clicando fora não muda nada.
+    await off.click()
+    await answerConfirm(page, 'Desativar escola', 'Ninguém da escola conseguirá entrar', 'Cancelar')
+    await off.click()
+    await expect(page.getByRole('alertdialog')).toBeVisible()
+    await expect(page.getByRole('alertdialog').getByRole('button', { name: 'Cancelar' })).toBeFocused()
+    await page.keyboard.press('Escape')
+    await expect(page.getByRole('alertdialog')).toHaveCount(0)
+    await expect(off).toBeFocused()
+    await off.click()
+    await page.mouse.click(5, 5)
+    await expect(page.getByRole('alertdialog')).toHaveCount(0)
+    await expect(row).toContainText('Ativa')
+
+    await off.click()
+    await answerConfirm(page, 'Desativar escola', 'Ninguém da escola conseguirá entrar', 'Desativar')
+    await expect(row).toContainText('Desativada')
+    await expect(row.getByRole('button', { name: 'Reativar Escola Piloto' }).locator('xpath=..')).toHaveAttribute('data-tip', 'Reativar escola')
+    expect(native).toEqual([])
+    await expect(page.getByRole('row', { name: /Outra Escola/ })).toContainText('Ativa')
+
+    await row.getByRole('link', { name: 'Editar Escola Piloto' }).click()
+    await expect(page).toHaveURL(/\/backoffice\/escolas\/sch_piloto\/dados$/)
+
+    await page.goto('/backoffice/auditoria')
+    await expect(page.getByRole('table', { name: 'Auditoria' })).toContainText('Desativou escola')
+  })
+
+  it('no celular o menu vira gaveta e nenhuma tela rola na horizontal @regression', async ({ actor, page }) => {
+    await page.setViewportSize({ width: 375, height: 800 })
+    const api = new BackofficeApi()
+    api.seedSchool('sch_piloto', 'Escola Piloto', 'active', { cnpj: '11222333000181', address: { cep: '', street: '', number: '', complement: '', district: '', city: 'São Paulo', uf: 'SP' } })
+    api.seedUser({ id: 'stu_1', name: 'Ana Souza', role: 'aluno', login: 'familia.souza.com.muito.longo@exemplo.com.br', status: 'pending', classes: ['5º ano A'], school: 'sch_piloto' })
+    await api.install(page)
+
+    await actor.attemptsTo(Backoffice.logsIn(OPERATOR.email, OPERATOR.password))
+    const sidebar = page.locator('#bo-sidebar')
+    const openMenu = page.getByRole('button', { name: 'Abrir menu' })
+    await expect(openMenu).toBeVisible()
+    await expect(sidebar).not.toBeInViewport()
+    await openMenu.click()
+    await expect(openMenu).toHaveAttribute('aria-expanded', 'true')
+    await expect(sidebar).toBeInViewport()
+    await expect(sidebar).toContainText('Operadora Didax')
+    await page.keyboard.press('Escape')
+    await expect(sidebar).not.toBeInViewport()
+    await openMenu.click()
+    await sidebar.getByRole('link', { name: 'Auditoria' }).click()
+    await expect(sidebar).not.toBeInViewport()
+
+    const noOverflow = async () =>
+      expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(0)
+    for (const path of [
+      '/backoffice/painel',
+      '/backoffice/escolas',
+      '/backoffice/escolas/sch_piloto/usuarios',
+      '/backoffice/escolas/sch_piloto/importar',
+      '/backoffice/escolas/sch_piloto/dados',
+      '/backoffice/escolas/nova',
+      '/backoffice/auditoria',
+    ]) {
+      await page.goto(path)
+      await expect(page.locator('h1.bo__title')).toBeVisible()
+      await noOverflow()
+    }
+    // Tabela vira cartão: rótulo ao lado do valor, sem cabeçalho de tabela.
+    await page.goto('/backoffice/escolas/sch_piloto/usuarios')
+    await expect(page.locator('table[aria-label="Usuários"] thead')).toBeHidden()
+    await expect(page.locator('td[data-label="Login"]')).toContainText('familia.souza.com.muito.longo@exemplo.com.br')
+  })
+
+  it('painel mostra indicadores, gráficos com dica e reemissão de convite @critical', async ({ actor, page }) => {
+    const api = new BackofficeApi()
+    api.seedSchool('sch_a', 'Escola A')
+    api.seedSchool('sch_b', 'Escola B')
+    api.seedUser({ id: 'usr_b2', name: 'Bruno Lima', role: 'professor', login: 'bruno@b.com', status: 'pending', classes: [], school: 'sch_b' })
+    const days = (api.dashboard.ai_by_day as { day: string; count: number }[]).map((d, i) => ({ ...d, count: i === 29 ? 12 : i === 20 ? 4 : 0 }))
+    api.dashboard = {
+      ...api.dashboard,
+      schools: 2, active_schools: 2, users: 8, active_users: 4, pending_users: 4,
+      activation_rate: 0.5, active_7d: 3, ai_7d: 12, ai_30d: 16, ai_by_day: days,
+      per_school: [
+        { id: 'sch_a', name: 'Escola A', status: 'active', students: 3, active: 3, pending: 1, activation_rate: 0.75, active_7d: 2, last_access: new Date(Date.now() - 2 * 86_400_000).toISOString(), ai_7d: 12, ai_30d: 16 },
+        { id: 'sch_b', name: 'Escola B', status: 'active', students: 3, active: 1, pending: 3, activation_rate: 0.25, active_7d: 1, ai_7d: 0, ai_30d: 0 },
+      ],
+      expiring_invites: [
+        { user_id: 'usr_b2', name: 'Bruno Lima', login: 'bruno@b.com', role: 'professor', school_id: 'sch_b', school_name: 'Escola B', expires_at: new Date(Date.now() + 30 * 3_600_000).toISOString() },
+      ],
+      low_activation: [
+        { id: 'sch_b', name: 'Escola B', status: 'active', students: 3, active: 1, pending: 3, activation_rate: 0.25, active_7d: 1, ai_7d: 0, ai_30d: 0 },
+      ],
+    }
+    await api.install(page)
+    const native = forbidNativeDialogs(page)
+
+    await actor.attemptsTo(Backoffice.logsIn(OPERATOR.email, OPERATOR.password))
+    await expect(page).toHaveURL(/\/backoffice\/painel$/)
+    await expect(page.getByTestId('kpi-activation')).toContainText('50%')
+    await expect(page.getByTestId('kpi-activation')).toContainText('4 de 8 contas com senha definida')
+    await expect(page.getByTestId('kpi-schools')).toContainText('2')
+    await expect(page.getByTestId('kpi-pending')).toContainText('1 convite(s) vencem em 3 dias')
+    await expect(page.getByTestId('kpi-active7')).toContainText('3')
+    await expect(page.getByTestId('kpi-ai')).toContainText('16 em 30 dias')
+
+    // Colunas: só os dias com uso desenham barra; rótulo só no máximo; dica no foco.
+    const chart = page.getByRole('group', { name: 'Chamadas de IA por dia nos últimos 30 dias' })
+    await expect(chart.locator('path.bo__bar')).toHaveCount(2)
+    await expect(chart.locator('text.bo__value')).toHaveText(['12'])
+    const lastDay = days[29].day.split('-')
+    await chart.getByRole('img', { name: `${lastDay[2]}/${lastDay[1]}: 12 chamadas` }).focus()
+    await expect(page.locator('.bo__chart-tip')).toContainText('12 chamadas')
+    await page.getByRole('button', { name: 'Ver tabela' }).click()
+    await expect(page.getByRole('table', { name: 'Chamadas de IA por dia' }).locator('tbody tr')).toHaveCount(30)
+    await page.getByRole('button', { name: 'Ver gráfico' }).click()
+
+    // Barras de ativação com valor na ponta e detalhe na dica.
+    const rate = page.getByRole('group', { name: 'Ativação por escola' })
+    await expect(rate.getByRole('img')).toHaveCount(2)
+    await rate.getByRole('img', { name: /Escola B: 25%/ }).hover()
+    await expect(rate.locator('.bo__chart-tip')).toHaveText('1 ativos de 4 · 3 aguardando senha')
+
+    await expect(page.getByRole('list', { name: 'Escolas com ativação baixa' })).toContainText('Escola B')
+    await expect(page.getByRole('table', { name: 'Uso por escola' })).toContainText('há 2 dias')
+
+    // Reemitir convite vencendo, pelo modal próprio.
+    await page.getByRole('button', { name: 'Gerar convite novo para Bruno Lima' }).click()
+    await answerConfirm(page, 'Gerar convite', 'Bruno Lima', 'Gerar convite')
+    await expect(page.getByLabel('Link de convite')).toHaveValue('http://127.0.0.1:5173/convite#token=reemitido-usr_b2')
+    expect(native).toEqual([])
+  })
+
+  it('painel sem dados mostra estados vazios @regression', async ({ actor, page }) => {
+    const api = new BackofficeApi()
+    await api.install(page)
+    await actor.attemptsTo(Backoffice.logsIn(OPERATOR.email, OPERATOR.password))
+    await expect(page.getByText('Nenhuma chamada de IA nos últimos 30 dias.')).toBeVisible()
+    await expect(page.getByText('Nenhuma escola com usuários importados.')).toBeVisible()
+    await expect(page.getByText('Nenhum convite pendente vence nos próximos 3 dias.')).toBeVisible()
+    await expect(page.getByTestId('kpi-activation')).toContainText('0%')
+  })
+
+  it('operador adiciona a diretora como coordenadora com os dados do responsável @critical', async ({ actor, page }) => {
+    const api = new BackofficeApi()
+    api.seedSchool('sch_piloto', 'Escola Piloto', 'active', {
+      contact: { name: 'Diretora Ana', email: 'direcao@piloto.com.br', phone: '11988887777' },
+    })
+    await api.install(page)
+    const native = forbidNativeDialogs(page)
+
+    await actor.attemptsTo(Backoffice.logsIn(OPERATOR.email, OPERATOR.password))
+    await page.goto('/backoffice/escolas/sch_piloto/usuarios')
+    await page.getByRole('button', { name: 'Adicionar usuário' }).click()
+    const form = page.getByRole('form', { name: 'Adicionar usuário' })
+    await expect(form.getByLabel('Papel')).toHaveValue('coordenador')
+    await form.getByRole('button', { name: 'Usar dados do responsável' }).click()
+    await expect(form.getByLabel('Nome', { exact: true })).toHaveValue('Diretora Ana')
+    await expect(form.getByLabel('E-mail')).toHaveValue('direcao@piloto.com.br')
+    await form.getByRole('button', { name: 'Salvar e gerar convite' }).click()
+
+    await expect(page.getByLabel('Link de convite')).toHaveValue('http://127.0.0.1:5173/convite#token=novo-direcao@piloto.com.br')
+    const row = page.getByRole('row', { name: /Diretora Ana/ })
+    await expect(row).toContainText('Coordenador')
+    await expect(row).toContainText('Aguardando senha')
+    expect(api.addUserCalls[0]).toMatchObject({ role: 'coordenador', name: 'Diretora Ana', email: 'direcao@piloto.com.br' })
+
+    // Repetir mostra a orientação, sem duplicar.
+    await page.getByRole('button', { name: 'Adicionar usuário' }).click()
+    await form.getByRole('button', { name: 'Usar dados do responsável' }).click()
+    await form.getByRole('button', { name: 'Salvar e gerar convite' }).click()
+    await expect(form.getByRole('alert')).toHaveText('Esta pessoa já está cadastrada. Gere o convite pela lista abaixo.')
+    expect(native).toEqual([])
+  })
+
+  it('aluno exige turma e o formulário valida antes de enviar @regression', async ({ actor, page }) => {
+    const api = new BackofficeApi()
+    api.seedSchool('sch_piloto', 'Escola Piloto')
+    api.seedUser({ id: 'usr_p', name: 'Prof', role: 'professor', login: 'p@x.com', status: 'active', classes: ['5º ano A'], school: 'sch_piloto' })
+    await api.install(page)
+
+    await actor.attemptsTo(Backoffice.logsIn(OPERATOR.email, OPERATOR.password))
+    await page.goto('/backoffice/escolas/sch_piloto/usuarios')
+    await page.getByRole('button', { name: 'Adicionar usuário' }).click()
+    const form = page.getByRole('form', { name: 'Adicionar usuário' })
+    await form.getByRole('button', { name: 'Salvar e gerar convite' }).click()
+    await expect(form.getByRole('alert')).toHaveText('Informe o nome.')
+    await form.getByLabel('Papel').selectOption('aluno')
+    await form.getByLabel('Nome', { exact: true }).fill('Joana Lima')
+    await form.getByRole('button', { name: 'Salvar e gerar convite' }).click()
+    await expect(form.getByRole('alert')).toHaveText('Escolha pelo menos uma turma para o aluno.')
+    expect(api.addUserCalls).toHaveLength(0)
+    await form.getByLabel('5º ano A').check()
+    await form.getByLabel('Usuário (opcional)').fill('joana.lima')
+    await form.getByRole('button', { name: 'Salvar e gerar convite' }).click()
+    await expect(page.getByLabel('Link de convite')).toBeVisible()
+    expect(api.addUserCalls[0]).toMatchObject({ role: 'aluno', username: 'joana.lima', class_ids: ['cls_0'] })
+  })
+
+  it('login inválido mostra erro e o login vai sempre para o Painel @regression', async ({ actor, page }) => {
+    const api = new BackofficeApi()
+    api.seedSchool('sch_piloto', 'Escola Piloto')
+    await api.install(page)
+
+    await actor.attemptsTo(Backoffice.failsToLogIn(OPERATOR.email, 'errada'))
+    await actor.attemptsTo(Backoffice.logsIn(OPERATOR.email, OPERATOR.password))
+    await expect(page).toHaveURL(/\/backoffice\/painel$/)
+
+    // Sessão expira numa página interna: o novo login volta ao Painel, não à página antiga.
+    api.expire()
+    await page.goto('/backoffice/escolas/sch_piloto/importar')
+    await expect(page.locator('.login__title')).toHaveText('Backoffice Didax')
+    await page.fill('#bo-email', OPERATOR.email)
+    await page.fill('#bo-password', OPERATOR.password)
+    await page.click('button.login__submit')
+    await expect(page).toHaveURL(/\/backoffice\/painel$/)
+    await expect(page.locator('h1.bo__title')).toHaveText('Painel')
+  })
+})
+
+const backofficeGo = [
+  readFileSync(resolve(__dirname, '../../backend/internal/httpapi/backoffice.go'), 'utf8'),
+  readFileSync(resolve(__dirname, '../../backend/internal/httpapi/dashboard.go'), 'utf8'),
+].join('\n')
+const dashboardGo = readFileSync(resolve(__dirname, '../../backend/internal/httpapi/dashboard.go'), 'utf8')
+
+test.describe('Contrato backoffice', () => {
+  for (const route of BACKOFFICE_ROUTES) {
+    test(`backend registra ${route}`, () => {
+      expect(backofficeGo, `rota ausente: ${route}`).toContain(`"${route}"`)
+    })
+  }
+
+  test('shape do mock segue os DTOs', () => {
+    const api = new BackofficeApi()
+    api.seedSchool('sch_piloto', 'Escola Piloto')
+    const list = api.respond('GET', '/v1/backoffice/schools').json as { items: Record<string, unknown>[] }
+    for (const key of SCHOOL_KEYS) {
+      expect(list.items[0]).toHaveProperty(key)
+      expect(backofficeGo).toContain(`json:"${key}"`)
+    }
+    for (const key of IMPORT_KEYS) expect(backofficeGo).toContain(`json:"${key}"`)
+    const dash = api.respond('GET', '/v1/backoffice/dashboard').json as Record<string, unknown>
+    for (const key of DASHBOARD_KEYS) {
+      expect(dash).toHaveProperty(key)
+      expect(dashboardGo).toContain(`json:"${key}"`)
+    }
+  })
+})

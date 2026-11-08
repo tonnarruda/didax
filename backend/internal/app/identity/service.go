@@ -22,10 +22,19 @@ const AccessTTLDefault = 15 * time.Minute
 // RefreshTTLDefault é a validade do refresh token (7 dias).
 const RefreshTTLDefault = 7 * 24 * time.Hour
 
-// Credentials são e-mail e senha apresentados no login.
+// Credentials são o login (e-mail ou usuário) e a senha (SPEC-015 LG-01).
+// Email continua aceito por compatibilidade; Login tem precedência.
 type Credentials struct {
+	Login    string
 	Email    string
 	Password string
+}
+
+func (c Credentials) identifier() string {
+	if v := strings.TrimSpace(c.Login); v != "" {
+		return v
+	}
+	return strings.TrimSpace(c.Email)
 }
 
 // Session é o par access + refresh emitido pelo IdP.
@@ -50,10 +59,37 @@ func IsUnauthorized(err error) bool {
 
 func errUnauthorized() error { return &unauthorizedError{} }
 
+// Motivos de acesso negado com a senha certa (US-04, SC-03).
+const (
+	ReasonAccountDisabled = "account_disabled"
+	ReasonSchoolSuspended = "school_suspended"
+)
+
+// accessDeniedError é o login com senha correta, mas conta ou escola
+// desativada. Só aparece depois de a senha conferir: quem a recebe já provou
+// ser o dono da conta, então o motivo não revela contas a terceiros.
+type accessDeniedError struct{ reason string }
+
+func (e *accessDeniedError) Error() string { return "acesso negado: " + e.reason }
+
+// AccessDeniedReason devolve o motivo do acesso negado, se for esse o erro.
+func AccessDeniedReason(err error) (string, bool) {
+	var a *accessDeniedError
+	if errors.As(err, &a) {
+		return a.reason, true
+	}
+	return "", false
+}
+
 // Deps monta o serviço de identidade.
+//
+// Invites e Schools são opcionais: sem Invites as operações de convite
+// falham; sem Schools a suspensão de escola não é verificada.
 type Deps struct {
 	Users      ports.UserDirectory
 	Sessions   ports.SessionStore
+	Invites    ports.InviteStore
+	Schools    ports.SchoolRepository
 	Signer     *Signer
 	Hasher     *Hasher
 	Clock      sys.Clock
@@ -61,10 +97,12 @@ type Deps struct {
 	RefreshTTL time.Duration
 }
 
-// Service é o IdP interno: diretório + emissão de sessão.
+// Service é o IdP interno: diretório + emissão de sessão + convites.
 type Service struct {
 	users      ports.UserDirectory
 	sessions   ports.SessionStore
+	invites    ports.InviteStore
+	schools    ports.SchoolRepository
 	signer     *Signer
 	hasher     *Hasher
 	clock      sys.Clock
@@ -87,7 +125,7 @@ func New(d Deps) *Service {
 		d.RefreshTTL = RefreshTTLDefault
 	}
 	return &Service{
-		users: d.Users, sessions: d.Sessions, signer: d.Signer,
+		users: d.Users, sessions: d.Sessions, invites: d.Invites, schools: d.Schools, signer: d.Signer,
 		hasher: d.Hasher, clock: d.Clock, ids: d.IDs, refreshTTL: d.RefreshTTL,
 	}
 }
@@ -102,23 +140,72 @@ func (s *Service) Audience() string { return s.signer.Audience() }
 func (s *Service) PublicKey() []byte { return s.signer.PublicKey() }
 
 // Login autentica no diretório e emite access (15 min) + refresh rotativo.
+// Aceita e-mail ou usuário (LG-02). Usuário não ativo ou de escola suspensa
+// recebe a mesma resposta de credencial inválida (US-04, SC-03).
 func (s *Service) Login(ctx context.Context, cred Credentials) (*Session, error) {
-	email := domainid.NormalizeEmail(cred.Email)
-	if email == "" {
-		return nil, lessonplan.Invalid("e-mail é obrigatório", lessonplan.FieldError{Field: "email", Reason: "required"})
+	login := cred.identifier()
+	if login == "" {
+		return nil, lessonplan.Invalid("e-mail ou usuário é obrigatório", lessonplan.FieldError{Field: "login", Reason: "required"})
 	}
 	if strings.TrimSpace(cred.Password) == "" {
 		return nil, lessonplan.Invalid("senha é obrigatória", lessonplan.FieldError{Field: "password", Reason: "required"})
 	}
 
-	u, err := s.users.FindUserByEmail(ctx, email)
+	u, err := s.FindByLogin(ctx, login)
 	if err != nil {
 		return nil, errUnauthorized()
 	}
-	if !s.hasher.Match(u.PasswordHash, cred.Password) {
+	if u.PasswordHash == "" || !s.hasher.Match(u.PasswordHash, cred.Password) {
 		return nil, errUnauthorized()
 	}
-	return s.issue(ctx, u, s.ids.NewID("fam"))
+	// Daqui em diante a senha confere: o motivo pode ser dito (US-04, SC-03).
+	switch {
+	case u.Status.Effective() == domainid.StatusDisabled:
+		return nil, &accessDeniedError{reason: ReasonAccountDisabled}
+	case !u.CanLogin():
+		return nil, errUnauthorized()
+	case !s.schoolActive(ctx, u.TenantID):
+		return nil, &accessDeniedError{reason: ReasonSchoolSuspended}
+	}
+	sess, err := s.issue(ctx, u, s.ids.NewID("fam"))
+	if err == nil {
+		s.touch(ctx, u.ID)
+	}
+	return sess, err
+}
+
+// touch registra o último acesso (BO-15). Falha aqui não derruba o login:
+// é indicador de uso, não controle de acesso.
+func (s *Service) touch(ctx context.Context, userID string) {
+	_ = s.users.TouchLastLogin(ctx, userID, s.clock.Now())
+}
+
+// FindByLogin resolve o login: com "@" busca por e-mail, sem "@" por usuário (LG-02).
+func (s *Service) FindByLogin(ctx context.Context, login string) (*domainid.User, error) {
+	if domainid.IsEmailLogin(login) {
+		return s.users.FindUserByEmail(ctx, login)
+	}
+	return s.users.FindUserByUsername(ctx, login)
+}
+
+// mayAccess aplica US-04 e SC-03. Erro ao ler a escola nega o acesso; escola
+// sem cadastro (dados anteriores à SPEC-015) é permitida (SC-04).
+func (s *Service) mayAccess(ctx context.Context, u *domainid.User) bool {
+	if !u.CanLogin() {
+		return false
+	}
+	return s.schoolActive(ctx, u.TenantID)
+}
+
+func (s *Service) schoolActive(ctx context.Context, tenantID string) bool {
+	if s.schools == nil {
+		return true
+	}
+	sc, err := s.schools.FindSchool(ctx, tenantID)
+	if err != nil {
+		return lessonplan.CodeOf(err) == lessonplan.CodeNotFound
+	}
+	return sc.Active()
 }
 
 // Refresh rotaciona o refresh token. Reuso de um token já rotacionado revoga a família.
@@ -140,10 +227,18 @@ func (s *Service) Refresh(ctx context.Context, refreshToken string) (*Session, e
 	if err != nil {
 		return nil, errUnauthorized()
 	}
+	if !s.mayAccess(ctx, u) {
+		_ = s.sessions.RevokeRefreshFamily(ctx, got.FamilyID, now)
+		return nil, errUnauthorized()
+	}
 	if err := s.sessions.RevokeRefresh(ctx, hash, now); err != nil {
 		return nil, err
 	}
-	return s.issue(ctx, u, got.FamilyID)
+	sess, err := s.issue(ctx, u, got.FamilyID)
+	if err == nil {
+		s.touch(ctx, u.ID)
+	}
+	return sess, err
 }
 
 // Logout revoga o refresh e, se informado, o jti do access.
@@ -170,9 +265,12 @@ func (s *Service) IsRevoked(ctx context.Context, jti string) (bool, error) {
 	return s.sessions.AccessRevoked(ctx, jti)
 }
 
-// CreateUser grava um usuário no diretório com senha hasheada.
+// CreateUser grava um usuário ativo no diretório com senha hasheada (US-05).
 func (s *Service) CreateUser(ctx context.Context, u domainid.User, password string) error {
-	u.Email = domainid.NormalizeEmail(u.Email)
+	normalizeUser(&u)
+	if u.Status == "" {
+		u.Status = domainid.StatusActive
+	}
 	if err := u.Validate(); err != nil {
 		return err
 	}
@@ -190,9 +288,67 @@ func (s *Service) CreateUser(ctx context.Context, u domainid.User, password stri
 	return s.users.InsertUser(ctx, &u)
 }
 
-// UpsertUser atualiza o registro do diretório (papel, turmas, nome).
-func (s *Service) UpsertUser(ctx context.Context, u domainid.User) error {
+// CreatePendingUser grava um usuário sem senha, aguardando o convite (US-05).
+func (s *Service) CreatePendingUser(ctx context.Context, u domainid.User) (*domainid.User, error) {
+	normalizeUser(&u)
+	u.Status = domainid.StatusPending
+	u.PasswordHash = ""
+	if strings.TrimSpace(u.ID) == "" {
+		prefix := "usr"
+		if u.Role == lessonplan.RoleStudent {
+			prefix = "stu"
+		}
+		u.ID = s.ids.NewID(prefix)
+	}
+	if err := u.Validate(); err != nil {
+		return nil, err
+	}
+	if u.CreatedAt.IsZero() {
+		u.CreatedAt = s.clock.Now()
+	}
+	if err := s.users.InsertUser(ctx, &u); err != nil {
+		return nil, err
+	}
+	pub := u.Public()
+	return &pub, nil
+}
+
+// SetUserStatus ativa ou desativa um usuário (US-06). Pendente não vira ativo
+// por aqui: só o convite define a senha.
+func (s *Service) SetUserStatus(ctx context.Context, userID string, status domainid.Status) (*domainid.User, error) {
+	if status != domainid.StatusActive && status != domainid.StatusDisabled {
+		return nil, lessonplan.Invalid("status inválido", lessonplan.FieldError{Field: "status", Reason: "invalid"})
+	}
+	u, err := s.users.FindUserByID(ctx, userID)
+	if err != nil {
+		return nil, err
+	}
+	if status == domainid.StatusActive && u.PasswordHash == "" {
+		u.Status = domainid.StatusPending
+	} else {
+		u.Status = status
+	}
+	if err := s.users.UpdateUser(ctx, u); err != nil {
+		return nil, err
+	}
+	if u.Status == domainid.StatusDisabled && s.invites != nil {
+		if err := s.invites.RevokeUserInvites(ctx, u.ID, s.clock.Now()); err != nil {
+			return nil, err
+		}
+	}
+	pub := u.Public()
+	return &pub, nil
+}
+
+func normalizeUser(u *domainid.User) {
 	u.Email = domainid.NormalizeEmail(u.Email)
+	u.Username = domainid.NormalizeUsername(u.Username)
+}
+
+// UpsertUser atualiza o registro do diretório (papel, turmas, nome).
+// Status e senha vazios preservam os valores gravados.
+func (s *Service) UpsertUser(ctx context.Context, u domainid.User) error {
+	normalizeUser(&u)
 	if err := u.Validate(); err != nil {
 		return err
 	}
@@ -202,6 +358,9 @@ func (s *Service) UpsertUser(ctx context.Context, u domainid.User) error {
 	}
 	if u.PasswordHash == "" {
 		u.PasswordHash = existing.PasswordHash
+	}
+	if u.Status == "" {
+		u.Status = existing.Status
 	}
 	if u.CreatedAt.IsZero() {
 		u.CreatedAt = existing.CreatedAt

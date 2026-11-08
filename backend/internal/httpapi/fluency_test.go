@@ -14,7 +14,7 @@ import (
 func TestFluencyCreatePublishSubmit(t *testing.T) {
 	a := newAPI(t)
 
-	rec := a.do(http.MethodPost, "/v1/classes", map[string]any{
+	rec := a.classDo(http.MethodPost, "/v1/classes", map[string]any{
 		"name": "9º A Fluência", "subject": "Língua Portuguesa", "grade": "9º ano",
 	})
 	if rec.Code != http.StatusCreated {
@@ -22,7 +22,7 @@ func TestFluencyCreatePublishSubmit(t *testing.T) {
 	}
 	classID := decode(t, rec)["id"].(string)
 
-	rec = a.do(http.MethodPost, "/v1/classes/"+classID+"/students", map[string]any{
+	rec = a.classDo(http.MethodPost, "/v1/classes/"+classID+"/students", map[string]any{
 		"name": "Maria Silva",
 	})
 	if rec.Code != http.StatusCreated {

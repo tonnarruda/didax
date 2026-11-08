@@ -9,6 +9,7 @@ import (
 	"github.com/tonnarruda/didax/backend/internal/adapters/memrepo"
 	"github.com/tonnarruda/didax/backend/internal/app/assessments"
 	"github.com/tonnarruda/didax/backend/internal/app/classes"
+	"github.com/tonnarruda/didax/backend/internal/app/classes/classestest"
 	"github.com/tonnarruda/didax/backend/internal/app/corrections"
 	"github.com/tonnarruda/didax/backend/internal/domain/assessment"
 	"github.com/tonnarruda/didax/backend/internal/domain/correction"
@@ -131,15 +132,14 @@ func TestStudentGetExamRevealsAnswersOnlyWhenGraded(t *testing.T) {
 	clock := &sys.FixedClock{T: time.Date(2026, 8, 1, 12, 0, 0, 0, time.UTC)}
 	ids := &sys.SeqIDGen{}
 	asmSvc := assessments.New(repo, &ai.Fake{}, clock, ids, repo)
-	clsSvc := classes.New(repo, clock, ids, nil)
 	svc := corrections.New(repo, &ai.Fake{}, clock, ids, repo, repo, nil)
 
 	prof := lessonplan.Actor{UserID: "usr_ana", TenantID: "sch_a", Role: lessonplan.RoleProfessor, Name: "Ana"}
-	class, err := clsSvc.Create(ctx, prof, classes.CreateInput{Name: "5º A"})
+	class, err := classestest.Create(ctx, repo, prof, classes.CreateInput{Name: "5º A"})
 	if err != nil {
 		t.Fatal(err)
 	}
-	class, err = clsSvc.AddStudent(ctx, prof, class.ID, classes.AddStudentInput{Name: "Maria"})
+	class, err = classestest.AddStudent(ctx, repo, prof, class.ID, classes.AddStudentInput{Name: "Maria"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -230,15 +230,14 @@ func TestStudentSubmitsOwnAssessment(t *testing.T) {
 	clock := &sys.FixedClock{T: time.Date(2026, 7, 30, 12, 0, 0, 0, time.UTC)}
 	ids := &sys.SeqIDGen{}
 	asmSvc := assessments.New(repo, &ai.Fake{}, clock, ids, repo)
-	clsSvc := classes.New(repo, clock, ids, nil)
 	svc := corrections.New(repo, &ai.Fake{}, clock, ids, repo, repo, nil)
 
 	prof := lessonplan.Actor{UserID: "usr_ana", TenantID: "sch_a", Role: lessonplan.RoleProfessor, Name: "Ana"}
-	class, err := clsSvc.Create(ctx, prof, classes.CreateInput{Name: "9º A"})
+	class, err := classestest.Create(ctx, repo, prof, classes.CreateInput{Name: "9º A"})
 	if err != nil {
 		t.Fatal(err)
 	}
-	class, err = clsSvc.AddStudent(ctx, prof, class.ID, classes.AddStudentInput{Name: "Maria"})
+	class, err = classestest.AddStudent(ctx, repo, prof, class.ID, classes.AddStudentInput{Name: "Maria"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -292,15 +291,14 @@ func TestStudentCannotSubmitUnpublishedOrOtherClass(t *testing.T) {
 	clock := &sys.FixedClock{T: time.Date(2026, 7, 30, 12, 0, 0, 0, time.UTC)}
 	ids := &sys.SeqIDGen{}
 	asmSvc := assessments.New(repo, &ai.Fake{}, clock, ids, repo)
-	clsSvc := classes.New(repo, clock, ids, nil)
 	svc := corrections.New(repo, &ai.Fake{}, clock, ids, repo, repo, nil)
 
 	prof := lessonplan.Actor{UserID: "usr_ana", TenantID: "sch_a", Role: lessonplan.RoleProfessor}
-	class, err := clsSvc.Create(ctx, prof, classes.CreateInput{Name: "9º A"})
+	class, err := classestest.Create(ctx, repo, prof, classes.CreateInput{Name: "9º A"})
 	if err != nil {
 		t.Fatal(err)
 	}
-	class, err = clsSvc.AddStudent(ctx, prof, class.ID, classes.AddStudentInput{Name: "Maria"})
+	class, err = classestest.AddStudent(ctx, repo, prof, class.ID, classes.AddStudentInput{Name: "Maria"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -342,15 +340,14 @@ func TestAutoGradeByAnswerKey(t *testing.T) {
 	clock := &sys.FixedClock{T: time.Date(2026, 7, 30, 12, 0, 0, 0, time.UTC)}
 	ids := &sys.SeqIDGen{}
 	asmSvc := assessments.New(repo, &ai.Fake{}, clock, ids, repo)
-	clsSvc := classes.New(repo, clock, ids, nil)
 	svc := corrections.New(repo, &ai.Fake{}, clock, ids, repo, repo, nil)
 
 	prof := lessonplan.Actor{UserID: "usr_ana", TenantID: "sch_a", Role: lessonplan.RoleProfessor, Name: "Ana"}
-	class, err := clsSvc.Create(ctx, prof, classes.CreateInput{Name: "9º A"})
+	class, err := classestest.Create(ctx, repo, prof, classes.CreateInput{Name: "9º A"})
 	if err != nil {
 		t.Fatal(err)
 	}
-	class, err = clsSvc.AddStudent(ctx, prof, class.ID, classes.AddStudentInput{Name: "Maria"})
+	class, err = classestest.AddStudent(ctx, repo, prof, class.ID, classes.AddStudentInput{Name: "Maria"})
 	if err != nil {
 		t.Fatal(err)
 	}

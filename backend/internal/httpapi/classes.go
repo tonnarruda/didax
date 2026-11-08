@@ -13,17 +13,31 @@ type createClassRequest struct {
 	Name    string `json:"name"`
 	Grade   string `json:"grade"`
 	Subject string `json:"subject"`
+	OwnerID string `json:"owner_id"`
 }
 
 type updateClassRequest struct {
 	Name    *string `json:"name"`
 	Grade   *string `json:"grade"`
 	Subject *string `json:"subject"`
+	OwnerID *string `json:"owner_id"`
 }
 
+// addStudentRequest: user_id matricula aluno existente; sem ele, cria aluno
+// novo com login e convite (SPEC-017 TU-05).
 type addStudentRequest struct {
-	Name  string `json:"name"`
-	Email string `json:"email"`
+	UserID   string `json:"user_id"`
+	Name     string `json:"name"`
+	Email    string `json:"email"`
+	Username string `json:"username"`
+}
+
+type personResponse struct {
+	ID     string `json:"id"`
+	Name   string `json:"name"`
+	Login  string `json:"login"`
+	Role   string `json:"role"`
+	Status string `json:"status"`
 }
 
 type attendanceMarkRequest struct {
@@ -60,6 +74,7 @@ type studentResponse struct {
 type classResponse struct {
 	ID        string            `json:"id"`
 	Name      string            `json:"name"`
+	OwnerID   string            `json:"owner_id"`
 	Grade     string            `json:"grade,omitempty"`
 	Subject   string            `json:"subject,omitempty"`
 	Students  []studentResponse `json:"students"`
@@ -80,7 +95,7 @@ func newClassResponse(c *classroom.Class, hideEmail bool) classResponse {
 		})
 	}
 	return classResponse{
-		ID: c.ID, Name: c.Name, Grade: c.Grade, Subject: c.Subject,
+		ID: c.ID, Name: c.Name, OwnerID: c.OwnerID, Grade: c.Grade, Subject: c.Subject,
 		Students:  students,
 		CreatedAt: c.CreatedAt.UTC().Format(timeRFC3339),
 		UpdatedAt: c.UpdatedAt.UTC().Format(timeRFC3339),
@@ -100,7 +115,7 @@ func (s *Server) createClass(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	c, err := s.classes.Create(r.Context(), actorFrom(r.Context()), classes.CreateInput{
-		Name: req.Name, Grade: req.Grade, Subject: req.Subject,
+		Name: req.Name, Grade: req.Grade, Subject: req.Subject, OwnerID: req.OwnerID,
 	})
 	if err != nil {
 		s.writeError(w, r, err)
@@ -150,7 +165,7 @@ func (s *Server) updateClass(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	c, err := s.classes.Update(r.Context(), actorFrom(r.Context()), r.PathValue("id"), classes.UpdateInput{
-		Name: req.Name, Grade: req.Grade, Subject: req.Subject,
+		Name: req.Name, Grade: req.Grade, Subject: req.Subject, OwnerID: req.OwnerID,
 	})
 	if err != nil {
 		s.writeError(w, r, err)
@@ -181,14 +196,50 @@ func (s *Server) addStudent(w http.ResponseWriter, r *http.Request) {
 		s.writeError(w, r, err)
 		return
 	}
-	c, err := s.classes.AddStudent(r.Context(), actorFrom(r.Context()), r.PathValue("id"), classes.AddStudentInput{
-		Name: req.Name, Email: req.Email,
+	c, inv, err := s.classes.AddStudent(r.Context(), actorFrom(r.Context()), r.PathValue("id"), classes.AddStudentInput{
+		UserID: req.UserID, Name: req.Name, Email: req.Email, Username: req.Username,
 	})
 	if err != nil {
 		s.writeError(w, r, err)
 		return
 	}
-	writeJSON(w, http.StatusCreated, newClassResponse(c, lessonplan.IsStudent(actorFrom(r.Context()))))
+	resp := struct {
+		classResponse
+		Invite *inviteLinkResponse `json:"invite,omitempty"`
+	}{classResponse: newClassResponse(c, lessonplan.IsStudent(actorFrom(r.Context())))}
+	if inv != nil {
+		base, err := s.baseURL(r)
+		if err != nil {
+			s.writeError(w, r, err)
+			return
+		}
+		w.Header().Set("Cache-Control", "no-store")
+		resp.Invite = &inviteLinkResponse{Login: inv.Login, Name: inv.Name, Link: inviteURL(base, inv.Token), ExpiresAt: inv.ExpiresAt.UTC()}
+	}
+	writeJSON(w, http.StatusCreated, resp)
+}
+
+// schoolPeople lista professores ou alunos da escola para a coordenação (TU-07).
+func (s *Server) schoolPeople(w http.ResponseWriter, r *http.Request) {
+	if s.classes == nil {
+		s.writeError(w, r, lessonplan.Internal("módulo de turmas indisponível", nil))
+		return
+	}
+	role := lessonplan.Role(r.URL.Query().Get("role"))
+	if role != lessonplan.RoleProfessor && role != lessonplan.RoleStudent {
+		s.writeError(w, r, lessonplan.Invalid("role deve ser professor ou aluno", lessonplan.FieldError{Field: "role", Reason: "invalid"}))
+		return
+	}
+	people, err := s.classes.People(r.Context(), actorFrom(r.Context()), role)
+	if err != nil {
+		s.writeError(w, r, err)
+		return
+	}
+	items := make([]personResponse, 0, len(people))
+	for _, p := range people {
+		items = append(items, personResponse{ID: p.ID, Name: p.Name, Login: p.Login, Role: string(p.Role), Status: string(p.Status)})
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"items": items})
 }
 
 func (s *Server) removeStudent(w http.ResponseWriter, r *http.Request) {

@@ -9,6 +9,7 @@ import (
 	"github.com/tonnarruda/didax/backend/internal/adapters/fluencykit"
 	"github.com/tonnarruda/didax/backend/internal/adapters/memrepo"
 	"github.com/tonnarruda/didax/backend/internal/app/classes"
+	"github.com/tonnarruda/didax/backend/internal/app/classes/classestest"
 	appfluency "github.com/tonnarruda/didax/backend/internal/app/fluency"
 	"github.com/tonnarruda/didax/backend/internal/domain/fluency"
 	"github.com/tonnarruda/didax/backend/internal/domain/lessonplan"
@@ -26,14 +27,13 @@ func TestFluencyCreatePublishSubmit(t *testing.T) {
 		t.Fatal(err)
 	}
 	svc := appfluency.New(repo, repo, store, fluencykit.FakeSTT{}, fluencykit.FakeAI{}, clock, ids)
-	cls := classes.New(repo, clock, ids, nil)
 
 	prof := lessonplan.Actor{UserID: "usr_ana", TenantID: "sch_a", Role: lessonplan.RoleProfessor, Name: "Ana"}
-	class, err := cls.Create(ctx, prof, classes.CreateInput{Name: "9º A"})
+	class, err := classestest.Create(ctx, repo, prof, classes.CreateInput{Name: "9º A"})
 	if err != nil {
 		t.Fatal(err)
 	}
-	class, err = cls.AddStudent(ctx, prof, class.ID, classes.AddStudentInput{Name: "Maria"})
+	class, err = classestest.AddStudent(ctx, repo, prof, class.ID, classes.AddStudentInput{Name: "Maria"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -88,13 +88,12 @@ func setupScoredAttempt(t *testing.T) (context.Context, *appfluency.Service, *fl
 		t.Fatal(err)
 	}
 	svc := appfluency.New(repo, repo, store, fluencykit.FakeSTT{}, fluencykit.FakeAI{}, clock, ids)
-	cls := classes.New(repo, clock, ids, nil)
 	prof := lessonplan.Actor{UserID: "usr_ana", TenantID: "sch_a", Role: lessonplan.RoleProfessor, Name: "Ana"}
-	class, err := cls.Create(ctx, prof, classes.CreateInput{Name: "9º A"})
+	class, err := classestest.Create(ctx, repo, prof, classes.CreateInput{Name: "9º A"})
 	if err != nil {
 		t.Fatal(err)
 	}
-	class, err = cls.AddStudent(ctx, prof, class.ID, classes.AddStudentInput{Name: "Maria"})
+	class, err = classestest.AddStudent(ctx, repo, prof, class.ID, classes.AddStudentInput{Name: "Maria"})
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -410,9 +410,9 @@ func TestCorrectionGradeInvalidScore(t *testing.T) {
 	a := newAPI(t)
 	asmRec := a.do(http.MethodPost, "/v1/assessments", assessmentPayload())
 	assessmentID := decode(t, asmRec)["id"].(string)
-	classRec := a.do(http.MethodPost, "/v1/classes", map[string]any{"name": "9º A"})
+	classRec := a.classDo(http.MethodPost, "/v1/classes", map[string]any{"name": "9º A"})
 	classID := decode(t, classRec)["id"].(string)
-	studentRec := a.do(http.MethodPost, "/v1/classes/"+classID+"/students", map[string]any{"name": "Maria"})
+	studentRec := a.classDo(http.MethodPost, "/v1/classes/"+classID+"/students", map[string]any{"name": "Maria"})
 	studentID := decode(t, studentRec)["students"].([]any)[0].(map[string]any)["id"].(string)
 	corrRec := a.do(http.MethodPost, "/v1/corrections", map[string]any{
 		"assessment_id": assessmentID, "class_id": classID, "student_id": studentID, "student_name": "Maria",
@@ -426,7 +426,7 @@ func TestCorrectionGradeInvalidScore(t *testing.T) {
 
 func TestClassCreateMissingName(t *testing.T) {
 	a := newAPI(t)
-	rec := a.do(http.MethodPost, "/v1/classes", map[string]any{})
+	rec := a.classDo(http.MethodPost, "/v1/classes", map[string]any{})
 	if rec.Code != http.StatusUnprocessableEntity {
 		t.Fatalf("class sem nome = %d, quer 422", rec.Code)
 	}
@@ -463,7 +463,7 @@ func TestNewServerWithFullDeps(t *testing.T) {
 		Questions: questions.New(repo, fake, clock, ids), Assessments: assessments.New(repo, fake, clock, ids, repo),
 		Materials: materials.New(repo, fake, clock, ids), Corrections: corrections.New(repo, fake, clock, ids, repo, repo, nil),
 		Reports: reportsSvc, Library: library.New(repo, repo, repo), AIChat: chatSvc,
-		Home: home.New(repo, repo, repo, repo, repo, calendarSvc, reportsSvc, chatSvc, settingsSvc, clock),
+		Home:          home.New(repo, repo, repo, repo, repo, calendarSvc, reportsSvc, chatSvc, settingsSvc, clock),
 		Notifications: notifications.New(calendarSvc, repo, clock),
 	}, httpapi.NewDevAuth(), nil, nil)
 	if srv.Handler() == nil {

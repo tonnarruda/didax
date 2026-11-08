@@ -40,3 +40,12 @@ export const CYCLE_BACKEND_ROUTES = [
   'POST /v1/materials/from-handoff',
   'GET /v1/handoffs/{module}',
 ] as const
+
+/** SPEC-015 — rotas públicas do convite e o shape do preview. */
+export const ONBOARDING_BACKEND_ROUTES = [
+  'POST /v1/auth/invites/inspect',
+  'POST /v1/auth/invites/accept',
+  'POST /v1/auth/login',
+] as const
+
+export const INVITE_PREVIEW_KEYS = ['name', 'login', 'school_name', 'expires_at'] as const

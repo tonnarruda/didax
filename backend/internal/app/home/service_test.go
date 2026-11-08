@@ -15,6 +15,7 @@ import (
 	"github.com/tonnarruda/didax/backend/internal/app/assessments"
 	"github.com/tonnarruda/didax/backend/internal/app/calendar"
 	"github.com/tonnarruda/didax/backend/internal/app/classes"
+	"github.com/tonnarruda/didax/backend/internal/app/classes/classestest"
 	"github.com/tonnarruda/didax/backend/internal/app/corrections"
 	"github.com/tonnarruda/didax/backend/internal/app/materials"
 	"github.com/tonnarruda/didax/backend/internal/app/plans"
@@ -96,7 +97,6 @@ func TestGetCoordinatorHome(t *testing.T) {
 		Logger: slog.New(slog.NewTextHandler(io.Discard, nil)),
 	})
 	assessSvc := assessments.New(repo, &ai.Fake{}, clock, ids, nil)
-	classesSvc := classes.New(repo, clock, ids, slog.New(slog.NewTextHandler(io.Discard, nil)))
 	matSvc := materials.New(repo, &ai.Fake{}, clock, ids)
 	corrSvc := corrections.New(repo, &ai.Fake{}, clock, ids, nil, nil, nil)
 	service := New(repo, repo, repo, repo, repo, cal, reports.New(repo, repo, repo), aichat.New(repo, cal, &ai.Fake{}, clock, ids), appsettings.New(repo, clock), clock)
@@ -124,7 +124,7 @@ func TestGetCoordinatorHome(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Create assessment: %v", err)
 	}
-	if _, err := classesSvc.Create(ctx, ana, classes.CreateInput{Name: "9º A"}); err != nil {
+	if _, err := classestest.Create(ctx, repo, ana, classes.CreateInput{Name: "9º A"}); err != nil {
 		t.Fatalf("Create class: %v", err)
 	}
 	if _, err := matSvc.Create(ctx, ana, material.Input{Title: "Slides Ana", Type: material.TypeSlides}); err != nil {
@@ -272,18 +272,17 @@ func TestGetStudentHome(t *testing.T) {
 		Logger: slog.New(slog.NewTextHandler(io.Discard, nil)),
 	})
 	assessSvc := assessments.New(repo, &ai.Fake{}, clock, ids, repo)
-	classesSvc := classes.New(repo, clock, ids, slog.New(slog.NewTextHandler(io.Discard, nil)))
 	corrSvc := corrections.New(repo, &ai.Fake{}, clock, ids, nil, nil, nil)
 	service := New(repo, repo, repo, repo, repo, cal, reports.New(repo, repo, repo), aichat.New(repo, cal, &ai.Fake{}, clock, ids), appsettings.New(repo, clock), clock)
 
 	prof := lessonplan.Actor{TenantID: "sch_a", UserID: "usr_ana", Name: "Ana", Role: lessonplan.RoleProfessor}
 	ctx := context.Background()
 
-	class, err := classesSvc.Create(ctx, prof, classes.CreateInput{Name: "9º A", Subject: "Mat", Grade: "9º"})
+	class, err := classestest.Create(ctx, repo, prof, classes.CreateInput{Name: "9º A", Subject: "Mat", Grade: "9º"})
 	if err != nil {
 		t.Fatal(err)
 	}
-	class, err = classesSvc.AddStudent(ctx, prof, class.ID, classes.AddStudentInput{Name: "Maria"})
+	class, err = classestest.AddStudent(ctx, repo, prof, class.ID, classes.AddStudentInput{Name: "Maria"})
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -42,16 +42,16 @@ type assessmentPatchRequest struct {
 }
 
 type generateAssessmentRequest struct {
-	Theme         string                `json:"theme"`
-	Subject       string                `json:"subject"`
-	Grade         string                `json:"grade"`
-	Count         int                   `json:"count"`
-	SkillCodes    []string              `json:"skill_codes"`
-	ClassIDs      []string              `json:"class_ids"`
-	Rubric        string                `json:"rubric"`
-	Difficulty    question.Difficulty   `json:"difficulty"`
-	Difficulties  []question.Difficulty `json:"difficulties"`
-	Types         []struct {
+	Theme        string                `json:"theme"`
+	Subject      string                `json:"subject"`
+	Grade        string                `json:"grade"`
+	Count        int                   `json:"count"`
+	SkillCodes   []string              `json:"skill_codes"`
+	ClassIDs     []string              `json:"class_ids"`
+	Rubric       string                `json:"rubric"`
+	Difficulty   question.Difficulty   `json:"difficulty"`
+	Difficulties []question.Difficulty `json:"difficulties"`
+	Types        []struct {
 		Type  question.Type `json:"type"`
 		Count int           `json:"count"`
 	} `json:"types"`

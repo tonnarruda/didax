@@ -22,7 +22,9 @@ import (
 	"github.com/tonnarruda/didax/backend/internal/domain/identity"
 	"github.com/tonnarruda/didax/backend/internal/domain/lessonplan"
 	"github.com/tonnarruda/didax/backend/internal/domain/material"
+	"github.com/tonnarruda/didax/backend/internal/domain/operator"
 	"github.com/tonnarruda/didax/backend/internal/domain/question"
+	"github.com/tonnarruda/didax/backend/internal/domain/school"
 	domainsettings "github.com/tonnarruda/didax/backend/internal/domain/settings"
 	"github.com/tonnarruda/didax/backend/internal/ports"
 )
@@ -44,6 +46,12 @@ type Repo struct {
 	fluencyAttempts   map[string]*fluency.Attempt
 	users             map[string]*identity.User
 	usersByID         map[string]*identity.User
+	usersByUsername   map[string]*identity.User
+	invites           map[string]identity.Invite
+	schools           map[string]*school.School
+	operators         map[string]*operator.Operator
+	audit             []operator.AuditEntry
+	aiUsage           map[string]int // tenant + "\x00" + dia
 	refresh           map[string]ports.RefreshSession
 	refreshFamily     map[string][]string
 	accessDeny        map[string]time.Time
@@ -69,6 +77,11 @@ func New() *Repo {
 		fluencyAttempts:   map[string]*fluency.Attempt{},
 		users:             map[string]*identity.User{},
 		usersByID:         map[string]*identity.User{},
+		usersByUsername:   map[string]*identity.User{},
+		invites:           map[string]identity.Invite{},
+		schools:           map[string]*school.School{},
+		operators:         map[string]*operator.Operator{},
+		aiUsage:           map[string]int{},
 		refresh:           map[string]ports.RefreshSession{},
 		refreshFamily:     map[string][]string{},
 		accessDeny:        map[string]time.Time{},
