@@ -1,15 +1,9 @@
-// Para onde vão os leads dos formulários.
+// Para onde vão os leads do formulário.
 //
-// Ainda não foi decidido. Enquanto LEADS_ENDPOINT estiver vazio, o formulário
-// NÃO finge que enviou: mostra um erro honesto e nada é gravado.
-//
-// O endpoint recebe POST com JSON:
-//   { tipo: "demo" | "lista_espera", ...campos do formulário, pagina, enviado_em, utm_* }
-// e deve responder 2xx em caso de sucesso.
-//
-// Opções que aceitam isso sem backend próprio: Formspree, Google Apps Script
-// (gravando numa planilha), webhook do HubSpot/RD Station, ou uma rota nova no
-// backend do Didax.
+// /api/lead é a função do Vercel (api/lead.js). Ela valida os campos e repassa
+// para a planilha cuja URL está na variável de ambiente LEADS_SHEET_URL.
+// Sem essa variável, a função responde 503 e o formulário avisa que o envio
+// não está ativo: nada é perdido em silêncio.
 window.DIDAX_CONFIG = {
-  LEADS_ENDPOINT: '',
+  LEADS_ENDPOINT: '/api/lead',
 };

@@ -99,6 +99,10 @@
         body: JSON.stringify(payload),
       })
         .then(function (res) {
+          if (res.status === 503) {
+            setStatus(form, 'O envio ainda não está ativo. Seus dados não foram enviados.', 'error');
+            return;
+          }
           if (!res.ok) throw new Error('HTTP ' + res.status);
           form.reset();
           setStatus(
