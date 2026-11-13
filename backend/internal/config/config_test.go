@@ -296,8 +296,33 @@ func TestDevAuthRejectedInProductionAndTunnel(t *testing.T) {
 		t.Setenv("AUTH_MODE", "jwt")
 		t.Setenv("JWT_PRIVATE_KEY", "-----BEGIN PRIVATE KEY-----\nM\n-----END PRIVATE KEY-----")
 		t.Setenv("ENV", "production")
+		t.Setenv("AUTH_DEMO_PASSWORD", "senha-propria-do-ambiente")
 		if _, err := config.Load(); err != nil {
 			t.Fatalf("AUTH_MODE=jwt em production: %v", err)
+		}
+	})
+
+	t.Run("senha demo padrão recusada em production", func(t *testing.T) {
+		for _, val := range []string{"", config.DefaultDemoPassword} {
+			base(t)
+			t.Setenv("AUTH_MODE", "jwt")
+			t.Setenv("JWT_PRIVATE_KEY", "-----BEGIN PRIVATE KEY-----\nM\n-----END PRIVATE KEY-----")
+			t.Setenv("ENV", "production")
+			t.Setenv("AUTH_DEMO_PASSWORD", val)
+			err := mustLoadError(t)
+			if !strings.Contains(err.Error(), "AUTH_DEMO_PASSWORD") {
+				t.Errorf("AUTH_DEMO_PASSWORD=%q: erro não cita a senha demo: %v", val, err)
+			}
+		}
+	})
+
+	t.Run("senha demo padrão aceita fora de production", func(t *testing.T) {
+		base(t)
+		t.Setenv("AUTH_MODE", "jwt")
+		t.Setenv("JWT_PRIVATE_KEY", "-----BEGIN PRIVATE KEY-----\nM\n-----END PRIVATE KEY-----")
+		t.Setenv("AUTH_DEMO_PASSWORD", "")
+		if _, err := config.Load(); err != nil {
+			t.Fatalf("local com senha padrão deveria subir: %v", err)
 		}
 	})
 
@@ -365,6 +390,7 @@ func TestFluencyDisabledByDefaultInProduction(t *testing.T) {
 	t.Setenv("JWT_PRIVATE_KEY", "-----BEGIN PRIVATE KEY-----\nM\n-----END PRIVATE KEY-----")
 	t.Setenv("AI_PROVIDER", "claude")
 	t.Setenv("ANTHROPIC_API_KEY", "sk-ant-teste")
+	t.Setenv("AUTH_DEMO_PASSWORD", "senha-propria-do-ambiente")
 	t.Setenv("FLUENCY_ENABLED", "")
 
 	cfg, err := config.Load()
@@ -382,6 +408,7 @@ func TestFluencyCanBeEnabledExplicitly(t *testing.T) {
 	t.Setenv("JWT_PRIVATE_KEY", "-----BEGIN PRIVATE KEY-----\nM\n-----END PRIVATE KEY-----")
 	t.Setenv("AI_PROVIDER", "claude")
 	t.Setenv("ANTHROPIC_API_KEY", "sk-ant-teste")
+	t.Setenv("AUTH_DEMO_PASSWORD", "senha-propria-do-ambiente")
 	t.Setenv("FLUENCY_ENABLED", "true")
 
 	cfg, err := config.Load()

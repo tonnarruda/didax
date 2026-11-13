@@ -40,8 +40,15 @@ export default function QuestionsListPage() {
     event.preventDefault()
     setBusy(true)
     try {
+      // Só os campos que a API aceita: o item da listagem traz id e datas, e o
+      // backend recusa campo desconhecido (DisallowUnknownFields) com 422.
       const payload = {
-        ...editing,
+        prompt: editing.prompt,
+        type: editing.type,
+        answer: editing.answer,
+        difficulty: editing.difficulty,
+        subject: editing.subject,
+        grade: editing.grade,
         choices: editing.type === 'mcq' ? editing.choices.filter(Boolean) : [],
         skill_codes: editing.skill_codes.filter(Boolean),
         tags: editing.tags.filter(Boolean),

@@ -34,9 +34,19 @@ func (e *authError) Error() string { return codeUnauthenticated + ": " + e.messa
 
 func errUnauthenticated(msg string) error { return &authError{message: msg} }
 
-type rateLimitedError struct{}
+type rateLimitedError struct{ message string }
 
-func (e *rateLimitedError) Error() string { return "limite de IA excedido" }
+func (e *rateLimitedError) Error() string {
+	if e.message != "" {
+		return e.message
+	}
+	return "limite de IA excedido"
+}
+
+// errLoginRateLimited é o 429 do login: muitas tentativas com senha errada.
+func errLoginRateLimited() error {
+	return &rateLimitedError{message: "muitas tentativas de login; aguarde alguns minutos"}
+}
 
 func errRateLimited() error { return &rateLimitedError{} }
 

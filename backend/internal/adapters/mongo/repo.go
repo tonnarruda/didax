@@ -384,11 +384,27 @@ func (r *Repo) List(ctx context.Context, actor lessonplan.Actor, q lessonplan.Qu
 func (r *Repo) listFilter(actor lessonplan.Actor, q lessonplan.Query) bson.M {
 	and := []bson.M{{"tenant_id": actor.TenantID}}
 
-	// Visibilidade — PM-02 a PM-04.
-	if actor.Role == lessonplan.RoleProfessor {
+	// Visibilidade — PM-02 a PM-04. Espelha Plan.Can(actor, CapView), que é a
+	// regra que o memrepo aplica: as duas implementações precisam concordar.
+	switch actor.Role {
+	case lessonplan.RoleCoordinator, lessonplan.RoleAdmin:
+		// Enxergam todo o tenant: nenhuma cláusula extra.
+	case lessonplan.RoleProfessor:
 		and = append(and, bson.M{"$or": visibilityClauses(actor)})
+	case lessonplan.RoleStudent:
+		// Aluno: só plano publicado de turma em que está matriculado.
+		classIDs := actor.ClassIDs
+		if classIDs == nil {
+			classIDs = []string{} // $in exige array; nil viraria null
+		}
+		and = append(and,
+			bson.M{"status": string(lessonplan.StatusPublished)},
+			bson.M{"info.class_ids": bson.M{"$in": classIDs}},
+		)
+	default:
+		// Papel desconhecido não herda visão de tenant: filtro que nada casa.
+		and = append(and, bson.M{"_id": bson.M{"$exists": false}})
 	}
-	// Coordenador e administrador enxergam todo o tenant: nenhuma cláusula extra.
 
 	if len(q.Statuses) > 0 {
 		statuses := make([]string, 0, len(q.Statuses))

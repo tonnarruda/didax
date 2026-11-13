@@ -23,6 +23,41 @@ func newAILimiter(max int, window time.Duration) *aiLimiter {
 	return &aiLimiter{max: max, window: window, hits: map[string][]time.Time{}}
 }
 
+// Exceeded informa se a chave já atingiu o teto da janela, sem registrar nada.
+// Usado no login, que só conta tentativas que falharam (Record).
+func (l *aiLimiter) Exceeded(key string) bool {
+	if l == nil {
+		return false
+	}
+	cutoff := time.Now().Add(-l.window)
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	n := 0
+	for _, t := range l.hits[key] {
+		if !t.Before(cutoff) {
+			n++
+		}
+	}
+	return n >= l.max
+}
+
+// Record registra uma ocorrência para a chave, descartando as que saíram da janela.
+func (l *aiLimiter) Record(key string) {
+	if l == nil {
+		return
+	}
+	now := time.Now()
+	cutoff := now.Add(-l.window)
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	q := l.hits[key]
+	i := 0
+	for i < len(q) && q[i].Before(cutoff) {
+		i++
+	}
+	l.hits[key] = append(q[i:], now)
+}
+
 // Allow registra a chamada e devolve false quando a cota estourou.
 func (l *aiLimiter) Allow(key string) bool {
 	if l == nil {

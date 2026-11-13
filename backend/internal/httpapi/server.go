@@ -55,6 +55,7 @@ type Server struct {
 	hsts           bool
 	limiter        *aiLimiter
 	schoolLimiter  *aiLimiter
+	loginLimiter   *aiLimiter
 	fluencyEnabled bool
 }
 
@@ -89,9 +90,12 @@ func NewServer(deps Deps, auth Authenticator, log *slog.Logger, catalog *bncc.Ca
 		reports: deps.Reports, library: deps.Library, aichat: deps.AIChat,
 		home: deps.Home, notifications: deps.Notifications, identity: deps.Identity,
 		auth: auth, bncc: catalog, log: log,
-		exposeDocs:     true,
-		limiter:        newAILimiter(60, time.Minute),
-		schoolLimiter:  newAILimiter(200, time.Hour),
+		exposeDocs:    true,
+		limiter:       newAILimiter(60, time.Minute),
+		schoolLimiter: newAILimiter(200, time.Hour),
+		// Falhas de login por e-mail: 10 em 15 min. Chaveado por conta, não por
+		// IP, para não bloquear a escola inteira atrás do mesmo NAT.
+		loginLimiter:   newAILimiter(10, 15*time.Minute),
 		fluencyEnabled: true,
 	}
 }

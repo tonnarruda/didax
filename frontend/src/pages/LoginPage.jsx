@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { Navigate, useLocation, useNavigate } from 'react-router-dom'
 
 import { login } from '../api/auth.js'
+import { ErrorCode } from '../api/client.js'
 import Logo from '../components/Logo.jsx'
 import { useAuth } from '../hooks/useAuth.jsx'
 import { areaAllowedForRole, homePathForRole } from '../lib/session.js'
@@ -36,7 +37,11 @@ export default function LoginPage() {
         : homePathForRole(data.user.role)
       navigate(dest, { replace: true })
     } catch (err) {
-      setError(err.userMessage || 'Não foi possível entrar.')
+      setError(
+        err.code === ErrorCode.rateLimited
+          ? 'Muitas tentativas com senha errada. Aguarde alguns minutos e tente de novo.'
+          : err.userMessage || 'Não foi possível entrar.',
+      )
     } finally {
       setBusy(false)
     }
@@ -81,10 +86,14 @@ export default function LoginPage() {
         <button className="btn btn--primary login__submit" type="submit" disabled={busy}>
           {busy ? 'Entrando…' : 'Entrar'}
         </button>
-        <p className="login__hint">
-          Piloto: ana@escola.didax, celia@escola.didax ou ana.beatriz@aluno.didax
-          — senha <code>Didax!demo</code>.
-        </p>
+        {/* Só no ambiente local: em produção a senha demo é outra e não pode
+            aparecer na tela de quem abre o login. */}
+        {import.meta.env.DEV && (
+          <p className="login__hint">
+            Piloto: ana@escola.didax, celia@escola.didax ou ana.beatriz@aluno.didax
+            — senha <code>Didax!demo</code>.
+          </p>
+        )}
       </form>
     </div>
   )

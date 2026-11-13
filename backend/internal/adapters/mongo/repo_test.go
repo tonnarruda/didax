@@ -415,6 +415,81 @@ func TestListVisibilityForCoordinator(t *testing.T) {
 	}
 }
 
+func TestListVisibilityForStudent(t *testing.T) {
+	// Aluno vê só plano publicado de turma em que está matriculado — mesma
+	// regra de Plan.Can(CapView). Antes, o aluno caía no caminho do
+	// coordenador e listava rascunhos e lixeira do tenant inteiro.
+	repo := setup(t)
+	ctx := context.Background()
+
+	published := newPlan("lp_pub", "usr_ana", "Publicado da turma")
+	published.Status = lessonplan.StatusPublished
+
+	draft := newPlan("lp_draft", "usr_ana", "Rascunho secreto")
+
+	trashed := newPlan("lp_trash", "usr_ana", "Na lixeira")
+	trashed.Status = lessonplan.StatusTrashed
+
+	otherClass := newPlan("lp_outra", "usr_ana", "Publicado de outra turma")
+	otherClass.Status = lessonplan.StatusPublished
+	otherClass.Info.ClassIDs = []string{"cls_9b"}
+
+	foreign := newPlan("lp_fora", "usr_ana", "Publicado de outra escola")
+	foreign.Status = lessonplan.StatusPublished
+	foreign.TenantID = other
+
+	for _, p := range []*lessonplan.Plan{published, draft, trashed, otherClass, foreign} {
+		if err := repo.Insert(ctx, p); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	student := lessonplan.Actor{
+		UserID: "stu_bia", Role: lessonplan.RoleStudent, TenantID: tenant,
+		ClassIDs: []string{"cls_9a"},
+	}
+
+	// Com Normalize (rota /v1/lesson-plans) e sem (biblioteca e homes chamam
+	// List com Query crua, sem filtro de status).
+	for _, q := range []lessonplan.Query{lessonplan.Query{}.Normalize(), {Limit: 50}} {
+		page, err := repo.List(ctx, student, q)
+		if err != nil {
+			t.Fatalf("List: %v", err)
+		}
+		if len(page.Items) != 1 || page.Items[0].ID != "lp_pub" {
+			ids := make([]string, 0, len(page.Items))
+			for _, p := range page.Items {
+				ids = append(ids, p.ID)
+			}
+			t.Errorf("aluno viu %v; queria só [lp_pub] (query %+v)", ids, q)
+		}
+		if page.Total != 1 {
+			t.Errorf("total = %d; queria 1", page.Total)
+		}
+	}
+
+	// Aluno sem turma não vê nada (e o filtro $in não pode quebrar com nil).
+	noClass := student
+	noClass.ClassIDs = nil
+	page, err := repo.List(ctx, noClass, lessonplan.Query{}.Normalize())
+	if err != nil {
+		t.Fatalf("List sem turma: %v", err)
+	}
+	if len(page.Items) != 0 {
+		t.Errorf("aluno sem turma viu %d itens", len(page.Items))
+	}
+
+	// Papel desconhecido não herda a visão de tenant do coordenador.
+	unknown := lessonplan.Actor{UserID: "usr_x", Role: "visitante", TenantID: tenant}
+	page, err = repo.List(ctx, unknown, lessonplan.Query{}.Normalize())
+	if err != nil {
+		t.Fatalf("List papel desconhecido: %v", err)
+	}
+	if len(page.Items) != 0 {
+		t.Errorf("papel desconhecido viu %d itens", len(page.Items))
+	}
+}
+
 func TestListFilters(t *testing.T) {
 	repo := setup(t)
 	ctx := context.Background()
