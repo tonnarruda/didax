@@ -4,7 +4,7 @@ Site estático (HTML, CSS e JS puro, sem build) com uma função serverless. A c
 escola (direção e coordenação): formulário "Agendar demonstração". O professor não pede acesso:
 ele chega por convite da escola.
 
-- Produção: https://didax-landing.vercel.app (projeto Vercel `didax-landing`, Root Directory
+- Produção: https://didax-edu.vercel.app (projeto Vercel `didax-landing`, Root Directory
   `landing-page`). Cada push na `main` publica sozinho.
 
 ## Rodar localmente
