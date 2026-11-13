@@ -16,8 +16,8 @@ func TestWizardRequiresSubjectGradeTheme(t *testing.T) {
 	}
 
 	cases := []struct {
-		name string
-		mut  func(*WizardInput)
+		name  string
+		mut   func(*WizardInput)
 		field string
 	}{
 		{"sem disciplina", func(w *WizardInput) { w.Subject = "" }, "subject"},

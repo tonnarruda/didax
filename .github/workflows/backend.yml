@@ -1,0 +1,80 @@
+name: backend
+
+# Roda a suíte do backend contra um MongoDB real. Sem isso os testes de
+# integração (adapter mongo, paridade memrepo x mongo, boot da API) são pulados
+# e só o repositório em memória é exercitado — que não é o que roda em produção.
+
+on:
+  push:
+    branches: [main, master]
+    paths:
+      - 'backend/**'
+      - '.github/workflows/backend.yml'
+  pull_request:
+    paths:
+      - 'backend/**'
+      - '.github/workflows/backend.yml'
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: backend
+
+    services:
+      mongo:
+        image: mongo:7
+        ports:
+          - 27017:27017
+        options: >-
+          --health-cmd "mongosh --quiet --eval 'db.runCommand({ping:1})'"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 20
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: backend/go.mod
+          cache-dependency-path: backend/go.sum
+
+      - name: gofmt
+        run: |
+          unformatted=$(gofmt -l .)
+          if [ -n "$unformatted" ]; then
+            echo "arquivos fora do gofmt:"; echo "$unformatted"; exit 1
+          fi
+
+      - name: go vet
+        run: go vet ./...
+
+      - name: go test (com MongoDB e -race)
+        env:
+          MONGO_URI: mongodb://localhost:27017
+        run: go test -race -count=1 ./...
+
+      # Os testes de integração pulam sem MONGO_URI. Se o service falhar em
+      # silêncio, a suíte "passa" sem testar o Mongo: este passo impede isso.
+      - name: Integração do Mongo executou de verdade
+        env:
+          MONGO_URI: mongodb://localhost:27017
+        run: |
+          out=$(go test -count=1 -v -run 'TestListVisibilityForStudent|TestParityReviewCycle' ./internal/adapters/mongo/ ./internal/app/plans/)
+          echo "$out" | grep -E '^(=== RUN|--- |\s+--- )' || true
+          if echo "$out" | grep -q 'MONGO_URI não definida'; then
+            echo "testes de integração foram pulados: MONGO_URI não chegou"; exit 1
+          fi
+          echo "$out" | grep -q -- '--- PASS: TestListVisibilityForStudent' || { echo "TestListVisibilityForStudent não passou"; exit 1; }
+
+      # Nenhum teste pode deixar chave de cifra ou blob dentro do repositório.
+      - name: Árvore limpa depois dos testes
+        working-directory: .
+        run: |
+          dirty=$(git status --porcelain --untracked-files=all --ignored)
+          if [ -n "$dirty" ]; then
+            echo "os testes deixaram arquivos no repositório:"; echo "$dirty"; exit 1
+          fi

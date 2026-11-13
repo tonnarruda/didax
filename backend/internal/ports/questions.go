@@ -24,14 +24,14 @@ type QuestionRepository interface {
 
 // QuestionGeneration contém o briefing para geração de questões.
 type QuestionGeneration struct {
-	Theme         string
-	Subject       string
-	Grade         string
-	Count         int
-	SkillCodes    []string
-	Difficulty    question.Difficulty
-	Difficulties  []question.Difficulty
-	Types         []QuestionTypeCount
+	Theme        string
+	Subject      string
+	Grade        string
+	Count        int
+	SkillCodes   []string
+	Difficulty   question.Difficulty
+	Difficulties []question.Difficulty
+	Types        []QuestionTypeCount
 }
 
 // ResolvedDifficulties devolve as dificuldades pedidas no briefing.

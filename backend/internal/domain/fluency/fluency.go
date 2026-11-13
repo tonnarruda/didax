@@ -31,10 +31,10 @@ const (
 type Level int
 
 const (
-	LevelNonFluent      Level = 1
-	LevelLittleFluent   Level = 2
-	LevelDeveloping     Level = 3
-	LevelFluent         Level = 4
+	LevelNonFluent    Level = 1
+	LevelLittleFluent Level = 2
+	LevelDeveloping   Level = 3
+	LevelFluent       Level = 4
 )
 
 // LevelLabel devolve o rótulo pedagógico do nível.
@@ -65,10 +65,10 @@ type Task struct {
 	ClassIDs              []string
 	Modality              Modality
 	// Words é usado em ditado; Passage em texto.
-	Words     []string
-	Passage   string
-	Status    Status
-	MaxSeconds int
+	Words                []string
+	Passage              string
+	Status               Status
+	MaxSeconds           int
 	CreatedAt, UpdatedAt time.Time
 }
 
@@ -178,8 +178,8 @@ func validateInput(in Input) error {
 type AttemptStatus string
 
 const (
-	AttemptPending  AttemptStatus = "pending"
-	AttemptScored   AttemptStatus = "scored"
+	AttemptPending AttemptStatus = "pending"
+	AttemptScored  AttemptStatus = "scored"
 )
 
 // Attempt é o envio do aluno (áudio + laudo).
@@ -201,11 +201,11 @@ type Attempt struct {
 
 // ScoreResult é o laudo da IA/rubrica.
 type ScoreResult struct {
-	Level      Level
-	Score      float64
-	Accuracy   float64
-	Feedback   string
-	Errors     []string
+	Level    Level
+	Score    float64
+	Accuracy float64
+	Feedback string
+	Errors   []string
 }
 
 // ApplyScore registra o laudo na tentativa.

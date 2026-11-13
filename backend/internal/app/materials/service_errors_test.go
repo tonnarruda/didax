@@ -27,14 +27,23 @@ func TestInvalidActorOnAllMethods(t *testing.T) {
 		name string
 		run  func() error
 	}{
-		{"Create", func() error { _, err := svc.Create(ctx, bad, material.Input{Title: "X", Type: material.TypeSlides}); return err }},
+		{"Create", func() error {
+			_, err := svc.Create(ctx, bad, material.Input{Title: "X", Type: material.TypeSlides})
+			return err
+		}},
 		{"Get", func() error { _, err := svc.Get(ctx, bad, created.ID); return err }},
 		{"List", func() error { _, err := svc.List(ctx, bad, materials.ListFilter{}); return err }},
 		{"Update", func() error { _, err := svc.Update(ctx, bad, created.ID, material.Patch{Title: &title}); return err }},
 		{"Delete", func() error { return svc.Delete(ctx, bad, created.ID) }},
 		{"Publish", func() error { _, err := svc.Publish(ctx, bad, created.ID); return err }},
-		{"Generate", func() error { _, err := svc.Generate(ctx, bad, materials.GenerateInput{Title: "X", Type: material.TypeSlides, Subject: "Mat", Grade: "5º ano"}); return err }},
-		{"CreateFromHandoff", func() error { _, err := svc.CreateFromHandoff(ctx, bad, materials.HandoffSeed{SourcePlanID: "p_1", Title: "X"}); return err }},
+		{"Generate", func() error {
+			_, err := svc.Generate(ctx, bad, materials.GenerateInput{Title: "X", Type: material.TypeSlides, Subject: "Mat", Grade: "5º ano"})
+			return err
+		}},
+		{"CreateFromHandoff", func() error {
+			_, err := svc.CreateFromHandoff(ctx, bad, materials.HandoffSeed{SourcePlanID: "p_1", Title: "X"})
+			return err
+		}},
 		{"ExportHTML", func() error { _, err := svc.ExportHTML(ctx, bad, created.ID); return err }},
 	}
 	for _, tt := range tests {

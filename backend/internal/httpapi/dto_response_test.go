@@ -19,7 +19,7 @@ func TestPlanResponseHelpers(t *testing.T) {
 			Stages:     []lessonplan.Stage{{Name: "S", DurationMinutes: 10, Description: "d"}},
 			Activities: []lessonplan.Activity{{Title: "A", Description: "d", DurationMinutes: 5}},
 		},
-		Shares: []lessonplan.Share{{ID: "sh_1", Target: lessonplan.ShareTargetUser, TargetID: "u2", Access: lessonplan.ShareAccessView, SharedBy: "u", CreatedAt: now}},
+		Shares:    []lessonplan.Share{{ID: "sh_1", Target: lessonplan.ShareTargetUser, TargetID: "u2", Access: lessonplan.ShareAccessView, SharedBy: "u", CreatedAt: now}},
 		CreatedAt: now, UpdatedAt: now,
 	}
 	resp := newPlanResponse(p)

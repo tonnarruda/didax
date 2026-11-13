@@ -194,18 +194,18 @@ func componentFor(subjectFolded, stage string) string {
 }
 
 var efSubject = map[string]string{
-	"matematica":       "MA",
-	"portugues":        "LP",
+	"matematica":        "MA",
+	"portugues":         "LP",
 	"lingua portuguesa": "LP",
-	"historia":         "HI",
-	"ciencias":         "CI",
-	"geografia":        "GE",
-	"ingles":           "LI",
-	"lingua inglesa":   "LI",
-	"arte":             "AR",
-	"educacao fisica":  "EF",
-	"biologia":         "CI",
-	"ensino religioso": "ER",
+	"historia":          "HI",
+	"ciencias":          "CI",
+	"geografia":         "GE",
+	"ingles":            "LI",
+	"lingua inglesa":    "LI",
+	"arte":              "AR",
+	"educacao fisica":   "EF",
+	"biologia":          "CI",
+	"ensino religioso":  "ER",
 }
 
 var emSubject = map[string]string{

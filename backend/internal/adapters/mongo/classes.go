@@ -17,15 +17,15 @@ import (
 const CollClasses = "classes"
 
 type classDoc struct {
-	ID        string        `bson:"_id"`
-	TenantID  string        `bson:"tenant_id"`
-	OwnerID   string        `bson:"owner_id"`
-	Name      string        `bson:"name"`
-	Grade     string        `bson:"grade"`
-	Subject   string        `bson:"subject"`
-	Students  []studentDoc  `bson:"students"`
-	CreatedAt time.Time     `bson:"created_at"`
-	UpdatedAt time.Time     `bson:"updated_at"`
+	ID        string       `bson:"_id"`
+	TenantID  string       `bson:"tenant_id"`
+	OwnerID   string       `bson:"owner_id"`
+	Name      string       `bson:"name"`
+	Grade     string       `bson:"grade"`
+	Subject   string       `bson:"subject"`
+	Students  []studentDoc `bson:"students"`
+	CreatedAt time.Time    `bson:"created_at"`
+	UpdatedAt time.Time    `bson:"updated_at"`
 }
 
 type studentDoc struct {
