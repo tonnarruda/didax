@@ -280,8 +280,6 @@ p {
 }
 .browser img {
   width: 100%;
-  /* a imagem original tem 4px de borda preta no topo */
-  margin-top: -4px;
 }
 /* ---------- Seções ---------- */
 .section {

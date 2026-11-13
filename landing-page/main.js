@@ -103,6 +103,11 @@
             setStatus(form, 'O envio ainda não está ativo. Seus dados não foram enviados.', 'error');
             return;
           }
+          if (res.status === 422) {
+            // A API recusou algum campo: é dado a corrigir, não falha de rede.
+            setStatus(form, 'Confira os dados informados, principalmente o e-mail.', 'error');
+            return;
+          }
           if (!res.ok) throw new Error('HTTP ' + res.status);
           form.reset();
           setStatus(

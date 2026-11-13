@@ -17,12 +17,12 @@
     <meta property="og:type" content="website" />
     <meta property="og:locale" content="pt_BR" />
     <meta property="og:url" content="https://didax-edu.vercel.app/" />
-    <meta property="og:image" content="https://didax-edu.vercel.app/assets/tela-inicial.png" />
+    <meta property="og:image" content="https://didax-edu.vercel.app/assets/og-image.jpg" />
     <meta property="og:image:width" content="1103" />
-    <meta property="og:image:height" content="737" />
+    <meta property="og:image:height" content="733" />
     <meta name="twitter:card" content="summary_large_image" />
     <link rel="canonical" href="https://didax-edu.vercel.app/" />
-    <link rel="icon" type="image/png" href="assets/tuco.png" />
+    <link rel="icon" type="image/png" href="assets/favicon.png" />
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link
@@ -77,10 +77,10 @@
             <figure class="browser">
               <div class="browser-bar" aria-hidden="true"><span></span><span></span><span></span></div>
               <img
-                src="assets/tela-inicial.png"
+                src="assets/tela-inicial.webp"
                 alt="Tela inicial do Didax: atalhos para criar plano de aula, gerar avaliação e criar slides, próximos eventos, análise da turma e uma dica do Tuco."
                 width="1103"
-                height="737"
+                height="733"
               />
             </figure>
           </div>
@@ -185,7 +185,7 @@
       <!-- TUCO -->
       <section class="section tuco-band">
         <div class="container tuco-grid">
-          <img src="assets/tuco.png" alt="Tuco, o tucano de óculos e moletom roxo do Didax" width="574" height="720" />
+          <img src="assets/tuco.webp" loading="lazy" alt="Tuco, o tucano de óculos e moletom roxo do Didax" width="574" height="720" />
           <div>
             <span class="eyebrow">Conheça o Tuco</span>
             <h2 class="section-title">Um assistente que sugere, não decide</h2>
@@ -314,7 +314,7 @@
                 </label>
               </div>
               <div class="field-row">
-                <label>E-mail<input name="email" type="email" required autocomplete="email" /></label>
+                <label>E-mail<input name="email" type="email" required autocomplete="email" pattern="[^\s@]+@[^\s@]+\.[^\s@]+" /></label>
                 <label>WhatsApp<input name="whatsapp" type="tel" required autocomplete="tel" placeholder="(11) 90000-0000" /></label>
               </div>
               <input class="hp" name="site" tabindex="-1" autocomplete="off" aria-hidden="true" />
