@@ -79,7 +79,7 @@ faltando algo obrigatório, o processo não sobe.
 | `JWT_PRIVATE_KEY_FILE` | — | PEM Ed25519; obrigatório em `jwt` (ou `JWT_PRIVATE_KEY`) |
 | `JWT_ISSUER` | `didax` | Claim `iss` |
 | `JWT_AUDIENCE` | `didax-api` | Claim `aud` |
-| `AUTH_DEMO_PASSWORD` | `Didax!demo` | Senha dos usuários de piloto |
+| `AUTH_DEMO_PASSWORD` | `Didax!demo` | Senha dos usuários de piloto. Com `ENV=production` a senha padrão é recusada no boot: defina uma própria |
 | `AI_PROVIDER` | `fake` | `claude` \| `fake` |
 | `ANTHROPIC_API_KEY` | — | Obrigatório em `claude` |
 | `AI_MODEL` | `claude-opus-5` | |

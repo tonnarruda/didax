@@ -47,10 +47,18 @@ func (s *Server) login(w http.ResponseWriter, r *http.Request) {
 		s.writeError(w, r, err)
 		return
 	}
+	key := strings.ToLower(strings.TrimSpace(req.Email))
+	if s.loginLimiter.Exceeded(key) {
+		s.writeError(w, r, errLoginRateLimited())
+		return
+	}
 	sess, err := s.identity.Login(r.Context(), appidentity.Credentials{
 		Email: req.Email, Password: req.Password,
 	})
 	if err != nil {
+		if key != "" {
+			s.loginLimiter.Record(key)
+		}
 		s.writeError(w, r, err)
 		return
 	}

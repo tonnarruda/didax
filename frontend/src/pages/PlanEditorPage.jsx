@@ -33,6 +33,7 @@ import {
   Menu,
   Modal,
   Spinner,
+  StatusBadge,
 } from '../components/ui.jsx'
 import {
   IconClose,
@@ -40,7 +41,7 @@ import {
   IconShare,
   IconSparkles,
 } from '../components/icons/Icons.jsx'
-import { durationLabel, timeAgo } from '../lib/format.js'
+import { durationLabel, relativeDate, timeAgo } from '../lib/format.js'
 import './PlanEditorPage.css'
 
 /** Ações de IA do PRD §10. */

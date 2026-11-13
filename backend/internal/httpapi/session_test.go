@@ -92,6 +92,43 @@ func TestSessionLoginRejectsBadPasswordAndRoleFromDirectory(t *testing.T) {
 	}
 }
 
+func TestSessionLoginRateLimitedAfterRepeatedFailures(t *testing.T) {
+	handler, _ := newSessionHandler(t)
+	login := func(email, password string) *httptest.ResponseRecorder {
+		return doJSON(handler, http.MethodPost, "/v1/auth/login", map[string]string{
+			"email": email, "password": password,
+		}, nil)
+	}
+
+	// Logins certos não contam: quem entra várias vezes não é bloqueado.
+	for i := 0; i < 12; i++ {
+		if rec := login("ana@escola.didax", "Didax!demo"); rec.Code != http.StatusOK {
+			t.Fatalf("login certo %d = %d", i+1, rec.Code)
+		}
+	}
+
+	// 10 falhas passam como 401; a 11ª é barrada com 429, mesmo com a senha
+	// certa e com o e-mail em outra caixa.
+	for i := 0; i < 10; i++ {
+		if rec := login("celia@escola.didax", "errada"); rec.Code != http.StatusUnauthorized {
+			t.Fatalf("falha %d = %d; queria 401", i+1, rec.Code)
+		}
+	}
+	rec := login(" CELIA@escola.didax ", "Didax!demo")
+	if rec.Code != http.StatusTooManyRequests {
+		t.Fatalf("depois de 10 falhas = %d; queria 429", rec.Code)
+	}
+	body := decodeMap(t, rec)["error"].(map[string]any)
+	if body["code"] != "rate_limited" {
+		t.Errorf("code = %v; queria rate_limited", body["code"])
+	}
+
+	// O bloqueio é por conta: outra pessoa da mesma escola continua entrando.
+	if rec := login("ana@escola.didax", "Didax!demo"); rec.Code != http.StatusOK {
+		t.Errorf("outra conta bloqueada junto: %d", rec.Code)
+	}
+}
+
 func TestSessionBearerRequiredOnAuthedRoutes(t *testing.T) {
 	handler, _ := newSessionHandler(t)
 	rec := doJSON(handler, http.MethodGet, "/v1/auth/me", nil, nil)

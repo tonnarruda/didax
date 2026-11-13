@@ -20,6 +20,10 @@ const (
 	AuthDev = "dev"
 )
 
+// DefaultDemoPassword é a senha das contas demo quando AUTH_DEMO_PASSWORD não
+// está definida. É pública (README); produção recusa usá-la.
+const DefaultDemoPassword = "Didax!demo"
+
 // Provedores de IA.
 const (
 	AIClaude = "claude"
@@ -75,7 +79,7 @@ func Load() (Config, error) {
 		JWTAudience:         env("JWT_AUDIENCE", "didax-api"),
 		JWTPrivateKeyPEM:    env("JWT_PRIVATE_KEY", ""),
 		JWTPrivateKeyFile:   env("JWT_PRIVATE_KEY_FILE", ""),
-		DemoPassword:        env("AUTH_DEMO_PASSWORD", "Didax!demo"),
+		DemoPassword:        env("AUTH_DEMO_PASSWORD", DefaultDemoPassword),
 		AIProvider:          env("AI_PROVIDER", AIClaude),
 		AnthropicAPIKey:     firstNonEmpty(env("ANTHROPIC_API_KEY", ""), env("CLAUDE_API_KEY", "")),
 		AIModel:             env("AI_MODEL", "claude-sonnet-5"),
@@ -109,6 +113,12 @@ func Load() (Config, error) {
 		}
 		if c.JWTAudience == "" {
 			problems = append(problems, "JWT_AUDIENCE não pode ser vazio")
+		}
+		// As contas demo são semeadas em todo boot com AUTH_DEMO_PASSWORD, e a
+		// senha padrão é pública (README, tela de login). Em produção, exige
+		// uma senha própria.
+		if IsProduction() && c.DemoPassword == DefaultDemoPassword {
+			problems = append(problems, "AUTH_DEMO_PASSWORD com a senha padrão é recusado em produção: defina uma senha própria")
 		}
 	case AuthDev:
 		if reason := denyDevAuthReason(); reason != "" {
