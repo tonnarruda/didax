@@ -243,26 +243,57 @@ func TestBuildRepositoryConnectsMongo(t *testing.T) {
 	}
 }
 
+// chdirToBNCCData muda para um diretório temporário com uma cópia de
+// data/bncc.json. Não usa o backend/ real: a API cria data/correction-scans e
+// data/fluency-audio (com a chave de cifra .key) relativos ao diretório atual,
+// e o teste deixava essas chaves dentro do repositório.
 func chdirToBNCCData(t *testing.T) {
 	t.Helper()
 	wd, err := os.Getwd()
 	if err != nil {
 		t.Fatal(err)
 	}
-	dir := wd
-	for {
-		if _, err := os.Stat(filepath.Join(dir, "data", "bncc.json")); err == nil {
-			if err := os.Chdir(dir); err != nil {
-				t.Fatal(err)
-			}
-			t.Cleanup(func() { _ = os.Chdir(wd) })
-			return
+	src := ""
+	for dir := wd; ; dir = filepath.Dir(dir) {
+		if candidate := filepath.Join(dir, "data", "bncc.json"); fileExists(candidate) {
+			src = candidate
+			break
 		}
-		parent := filepath.Dir(dir)
-		if parent == dir {
+		if filepath.Dir(dir) == dir {
 			t.Fatal("bncc.json não encontrado")
 		}
-		dir = parent
+	}
+
+	tmp := t.TempDir()
+	if err := os.MkdirAll(filepath.Join(tmp, "data"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	copyFile(t, src, filepath.Join(tmp, "data", "bncc.json"))
+	if err := os.Chdir(tmp); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.Chdir(wd) })
+}
+
+func fileExists(path string) bool {
+	_, err := os.Stat(path)
+	return err == nil
+}
+
+func copyFile(t *testing.T, from, to string) {
+	t.Helper()
+	in, err := os.Open(from)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer in.Close()
+	out, err := os.Create(to)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer out.Close()
+	if _, err := io.Copy(out, in); err != nil {
+		t.Fatal(err)
 	}
 }
 

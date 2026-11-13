@@ -103,9 +103,9 @@ func wizard() lessonplan.WizardInput {
 	return lessonplan.WizardInput{
 		Subject: "Matemática", Grade: "9º ano", Theme: "Frações",
 		KnowledgeObjects: "Operar com frações heterogêneas",
-		DurationMinutes:   50,
-		Methodology:       lessonplan.MethodologyFlippedClass,
-		Language:          lessonplan.LanguagePTBR,
+		DurationMinutes:  50,
+		Methodology:      lessonplan.MethodologyFlippedClass,
+		Language:         lessonplan.LanguagePTBR,
 		Skills: []lessonplan.BNCCRef{
 			{Code: "EF09MA05", Description: "Frações"},
 		},

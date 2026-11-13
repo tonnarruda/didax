@@ -463,7 +463,7 @@ func TestNewServerWithFullDeps(t *testing.T) {
 		Questions: questions.New(repo, fake, clock, ids), Assessments: assessments.New(repo, fake, clock, ids, repo),
 		Materials: materials.New(repo, fake, clock, ids), Corrections: corrections.New(repo, fake, clock, ids, repo, repo, nil),
 		Reports: reportsSvc, Library: library.New(repo, repo, repo), AIChat: chatSvc,
-		Home: home.New(repo, repo, repo, repo, repo, calendarSvc, reportsSvc, chatSvc, settingsSvc, clock),
+		Home:          home.New(repo, repo, repo, repo, repo, calendarSvc, reportsSvc, chatSvc, settingsSvc, clock),
 		Notifications: notifications.New(calendarSvc, repo, repo, clock),
 	}, httpapi.NewDevAuth(), nil, nil)
 	if srv.Handler() == nil {

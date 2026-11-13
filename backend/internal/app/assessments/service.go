@@ -35,16 +35,16 @@ type HandoffSeed = assessment.HandoffSeed
 
 // GenerateInput contém o briefing para gerar uma avaliação.
 type GenerateInput struct {
-	Theme         string
-	Subject       string
-	Grade         string
-	Count         int
-	SkillCodes    []string
-	ClassIDs      []string
-	Rubric        string
-	Difficulty    question.Difficulty
-	Difficulties  []question.Difficulty
-	Types         []ports.QuestionTypeCount
+	Theme        string
+	Subject      string
+	Grade        string
+	Count        int
+	SkillCodes   []string
+	ClassIDs     []string
+	Rubric       string
+	Difficulty   question.Difficulty
+	Difficulties []question.Difficulty
+	Types        []ports.QuestionTypeCount
 }
 
 // New monta o serviço de avaliações. classes pode ser nil quando alunos não são suportados.

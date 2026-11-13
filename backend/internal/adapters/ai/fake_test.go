@@ -313,10 +313,10 @@ func TestFakeTransformInsertActions(t *testing.T) {
 		},
 	}
 
-	f := &Fake{}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
+			f := &Fake{} // um por subteste: o Fake conta chamadas sem lock
 			got, err := f.Transform(context.Background(), transformFixture(tc.action, lessonplan.SectionAll))
 			if err != nil {
 				t.Fatalf("Transform: %v", err)
@@ -352,11 +352,11 @@ func TestFakeTransformRewriteActionsBySection(t *testing.T) {
 		lessonplan.SectionAll,
 	}
 
-	f := &Fake{}
 	for _, action := range rewriteActions {
 		for _, section := range sections {
 			t.Run(string(action)+"/"+string(section), func(t *testing.T) {
 				t.Parallel()
+				f := &Fake{} // um por subteste: o Fake conta chamadas sem lock
 				got, err := f.Transform(context.Background(), transformFixture(action, section))
 				if err != nil {
 					t.Fatalf("Transform: %v", err)
@@ -373,10 +373,9 @@ func TestFakeTransformRewriteActionsBySection(t *testing.T) {
 func TestFakeGenerateQuestions(t *testing.T) {
 	t.Parallel()
 
-	f := &Fake{}
-
 	t.Run("empty types defaults to open", func(t *testing.T) {
 		t.Parallel()
+		f := &Fake{} // um por subteste: o Fake conta chamadas sem lock
 		got, err := f.GenerateQuestions(context.Background(), ports.QuestionGeneration{
 			Theme: "Frações", Subject: "Matemática", Grade: "5º ano", Count: 2,
 		})
@@ -401,6 +400,7 @@ func TestFakeGenerateQuestions(t *testing.T) {
 
 	t.Run("typed plan mcq tf open", func(t *testing.T) {
 		t.Parallel()
+		f := &Fake{} // um por subteste: o Fake conta chamadas sem lock
 		got, err := f.GenerateQuestions(context.Background(), ports.QuestionGeneration{
 			Theme: "Clima", Subject: "Ciências", Grade: "6º ano",
 			Count: 3, Difficulty: question.DifficultyHard,
@@ -433,6 +433,7 @@ func TestFakeGenerateQuestions(t *testing.T) {
 
 	t.Run("cycles multiple difficulties", func(t *testing.T) {
 		t.Parallel()
+		f := &Fake{} // um por subteste: o Fake conta chamadas sem lock
 		got, err := f.GenerateQuestions(context.Background(), ports.QuestionGeneration{
 			Theme: "Frações", Subject: "Matemática", Grade: "5º ano", Count: 3,
 			Difficulties: []question.Difficulty{
@@ -456,10 +457,9 @@ func TestFakeGenerateQuestions(t *testing.T) {
 func TestFakeGenerateMaterials(t *testing.T) {
 	t.Parallel()
 
-	f := &Fake{}
-
 	t.Run("default type other", func(t *testing.T) {
 		t.Parallel()
+		f := &Fake{} // um por subteste: o Fake conta chamadas sem lock
 		got, err := f.GenerateMaterials(context.Background(), ports.MaterialGeneration{
 			Title: "Apostila", Subject: "História", Grade: "8º ano", Outline: []string{"Intro"},
 		})
@@ -476,6 +476,7 @@ func TestFakeGenerateMaterials(t *testing.T) {
 
 	t.Run("explicit type", func(t *testing.T) {
 		t.Parallel()
+		f := &Fake{} // um por subteste: o Fake conta chamadas sem lock
 		got, err := f.GenerateMaterials(context.Background(), ports.MaterialGeneration{
 			Title: "Slides", Type: string(material.TypeSlides), Subject: "Matemática", Grade: "9º ano",
 		})

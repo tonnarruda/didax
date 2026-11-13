@@ -200,9 +200,15 @@ func TestCoordinatorCannotMutateClass(t *testing.T) {
 	}{
 		{"Update", func() error { _, err := svc.Update(ctx, coord, c.ID, classes.UpdateInput{Name: &name}); return err }},
 		{"Delete", func() error { return svc.Delete(ctx, coord, c.ID) }},
-		{"AddStudent", func() error { _, err := svc.AddStudent(ctx, coord, c.ID, classes.AddStudentInput{Name: "Aluno"}); return err }},
+		{"AddStudent", func() error {
+			_, err := svc.AddStudent(ctx, coord, c.ID, classes.AddStudentInput{Name: "Aluno"})
+			return err
+		}},
 		{"RemoveStudent", func() error { _, err := svc.RemoveStudent(ctx, coord, c.ID, "stu_x"); return err }},
-		{"UpsertAttendance", func() error { _, err := svc.UpsertAttendance(ctx, coord, c.ID, classes.AttendanceInput{Date: "2026-07-30"}); return err }},
+		{"UpsertAttendance", func() error {
+			_, err := svc.UpsertAttendance(ctx, coord, c.ID, classes.AttendanceInput{Date: "2026-07-30"})
+			return err
+		}},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -364,7 +370,10 @@ func TestInvalidActorOnAllMethods(t *testing.T) {
 		{"Delete", func() error { return svc.Delete(ctx, bad, c.ID) }},
 		{"AddStudent", func() error { _, err := svc.AddStudent(ctx, bad, c.ID, classes.AddStudentInput{Name: "A"}); return err }},
 		{"RemoveStudent", func() error { _, err := svc.RemoveStudent(ctx, bad, c.ID, "stu_x"); return err }},
-		{"UpsertAttendance", func() error { _, err := svc.UpsertAttendance(ctx, bad, c.ID, classes.AttendanceInput{Date: "2026-07-30"}); return err }},
+		{"UpsertAttendance", func() error {
+			_, err := svc.UpsertAttendance(ctx, bad, c.ID, classes.AttendanceInput{Date: "2026-07-30"})
+			return err
+		}},
 		{"ListAttendance", func() error { _, err := svc.ListAttendance(ctx, bad, c.ID); return err }},
 	}
 	for _, tt := range tests {

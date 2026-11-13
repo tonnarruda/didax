@@ -22,15 +22,15 @@ const (
 )
 
 type materialDoc struct {
-	ID           string          `bson:"_id"`
-	TenantID     string          `bson:"tenant_id"`
-	OwnerID      string          `bson:"owner_id"`
-	Title        string          `bson:"title"`
-	Type         material.Type   `bson:"type"`
-	Subject      string          `bson:"subject"`
-	Grade        string          `bson:"grade"`
-	ClassIDs     []string        `bson:"class_ids"`
-	Status       material.Status `bson:"status"`
+	ID             string          `bson:"_id"`
+	TenantID       string          `bson:"tenant_id"`
+	OwnerID        string          `bson:"owner_id"`
+	Title          string          `bson:"title"`
+	Type           material.Type   `bson:"type"`
+	Subject        string          `bson:"subject"`
+	Grade          string          `bson:"grade"`
+	ClassIDs       []string        `bson:"class_ids"`
+	Status         material.Status `bson:"status"`
 	Origin         material.Origin `bson:"origin"`
 	SourcePlanID   string          `bson:"source_plan_id,omitempty"`
 	IdempotencyKey string          `bson:"idempotency_key,omitempty"`
@@ -40,21 +40,21 @@ type materialDoc struct {
 	UpdatedAt      time.Time       `bson:"updated_at"`
 }
 type submissionDoc struct {
-	ID           string                   `bson:"_id"`
-	TenantID     string                   `bson:"tenant_id"`
-	OwnerID      string                   `bson:"owner_id"`
-	AssessmentID string                   `bson:"assessment_id"`
-	ClassID      string                   `bson:"class_id"`
-	StudentID    string                   `bson:"student_id"`
-	StudentName  string                   `bson:"student_name"`
-	Answers      []correction.Answer      `bson:"answers"`
-	Score        *float64                 `bson:"score,omitempty"`
-	Feedback     string                   `bson:"feedback"`
-	Status       correction.Status        `bson:"status"`
-	Origin       correction.Origin        `bson:"origin,omitempty"`
-	Attachments  []correction.Attachment  `bson:"attachments,omitempty"`
-	CreatedAt    time.Time                `bson:"created_at"`
-	UpdatedAt    time.Time                `bson:"updated_at"`
+	ID           string                  `bson:"_id"`
+	TenantID     string                  `bson:"tenant_id"`
+	OwnerID      string                  `bson:"owner_id"`
+	AssessmentID string                  `bson:"assessment_id"`
+	ClassID      string                  `bson:"class_id"`
+	StudentID    string                  `bson:"student_id"`
+	StudentName  string                  `bson:"student_name"`
+	Answers      []correction.Answer     `bson:"answers"`
+	Score        *float64                `bson:"score,omitempty"`
+	Feedback     string                  `bson:"feedback"`
+	Status       correction.Status       `bson:"status"`
+	Origin       correction.Origin       `bson:"origin,omitempty"`
+	Attachments  []correction.Attachment `bson:"attachments,omitempty"`
+	CreatedAt    time.Time               `bson:"created_at"`
+	UpdatedAt    time.Time               `bson:"updated_at"`
 }
 
 func (r *Repo) InsertMaterial(ctx context.Context, v *material.Material) error {

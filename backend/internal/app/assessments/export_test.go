@@ -32,11 +32,11 @@ func TestExportHTMLComOpcoes(t *testing.T) {
 	}
 
 	out, err := svc.Export(context.Background(), actor, created.ID, assessments.ExportOptions{
-		Format:          assessments.ExportHTML,
-		IncludeHeader:   true,
-		Layout:          assessments.LayoutOneColumn,
-		IncludePoints:   true,
-		IncludeSource:   true,
+		Format:           assessments.ExportHTML,
+		IncludeHeader:    true,
+		Layout:           assessments.LayoutOneColumn,
+		IncludePoints:    true,
+		IncludeSource:    true,
 		IncludeAnswerKey: false,
 	})
 	if err != nil {

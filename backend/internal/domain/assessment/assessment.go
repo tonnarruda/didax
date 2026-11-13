@@ -50,21 +50,21 @@ type AssessmentItem struct {
 
 // Assessment representa uma avaliação.
 type Assessment struct {
-	ID              string
-	TenantID        string
-	OwnerID         string
-	Title           string
-	Subject         string
-	Grade           string
-	ClassIDs        []string
-	Status          Status
-	Origin          Origin
-	SourcePlanID    string
-	IdempotencyKey  string
-	Rubric          string
-	Items           []AssessmentItem
-	CreatedAt       time.Time
-	UpdatedAt       time.Time
+	ID             string
+	TenantID       string
+	OwnerID        string
+	Title          string
+	Subject        string
+	Grade          string
+	ClassIDs       []string
+	Status         Status
+	Origin         Origin
+	SourcePlanID   string
+	IdempotencyKey string
+	Rubric         string
+	Items          []AssessmentItem
+	CreatedAt      time.Time
+	UpdatedAt      time.Time
 }
 
 // Input contém os dados editáveis de uma avaliação.

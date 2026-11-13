@@ -33,7 +33,10 @@ func TestInvalidActorOnAllMethods(t *testing.T) {
 		}},
 		{"Get", func() error { _, err := svc.Get(ctx, bad, created.ID); return err }},
 		{"List", func() error { _, err := svc.List(ctx, bad, questions.ListFilter{}); return err }},
-		{"Update", func() error { _, err := svc.Update(ctx, bad, created.ID, questions.UpdateInput{Prompt: &prompt}); return err }},
+		{"Update", func() error {
+			_, err := svc.Update(ctx, bad, created.ID, questions.UpdateInput{Prompt: &prompt})
+			return err
+		}},
 		{"Delete", func() error { return svc.Delete(ctx, bad, created.ID) }},
 		{"Generate", func() error {
 			_, err := svc.Generate(ctx, bad, questions.GenerateInput{Theme: "X", Subject: "Mat", Grade: "5º ano", Count: 1})

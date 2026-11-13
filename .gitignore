@@ -29,6 +29,11 @@ coverage.txt
 # Chaves JWT locais (Ed25519)
 data/jwt-ed25519.pem
 data/*.pem
+
+# Blobs cifrados de alunos (scans de prova, áudio de leitura) e a chave .key
+# que o backend cria ao subir localmente. Dado de menor e segredo: nunca versionar.
+backend/data/correction-scans/
+backend/data/fluency-audio/
 npm-debug.log*
 yarn-error.log*
 
