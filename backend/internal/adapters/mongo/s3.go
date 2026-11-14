@@ -260,3 +260,14 @@ func fromSubmissionDoc(d submissionDoc) *correction.Submission {
 		CreatedAt: d.CreatedAt, UpdatedAt: d.UpdatedAt,
 	}
 }
+
+// RelinkSubmissionsStudent troca oldID por newID nas submissões da turma.
+func (r *Repo) RelinkSubmissionsStudent(ctx context.Context, tenantID, classID, oldID, newID string) error {
+	_, err := r.submissions.UpdateMany(ctx,
+		bson.M{"tenant_id": tenantID, "class_id": classID, "student_id": oldID},
+		bson.M{"$set": bson.M{"student_id": newID}})
+	if err != nil {
+		return lessonplan.Internal("falha ao vincular submissões do aluno", err)
+	}
+	return nil
+}

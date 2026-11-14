@@ -498,3 +498,92 @@ func TestLinkStudentAccountKeepsAttendance(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+// FIX-2: sessão que já tem o ID novo descarta a marcação antiga, e a do ID
+// novo prevalece.
+func TestLinkStudentAccountDropsOldMarkWhenNewExists(t *testing.T) {
+	ctx := context.Background()
+	repo := memrepo.New()
+	clock := &sys.FixedClock{T: time.Date(2026, 7, 30, 12, 0, 0, 0, time.UTC)}
+	svc := classes.New(repo, clock, &sys.SeqIDGen{}, nil)
+	c, err := classroom.New("cls_x", "sch_a", "usr_ana", "9º A", "", "", clock.T)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := c.AddStudent("stu_maria", "Maria", "maria@escola.didax", clock.T); err != nil {
+		t.Fatal(err)
+	}
+	if err := repo.InsertClass(ctx, c); err != nil {
+		t.Fatal(err)
+	}
+	session, err := attendance.New("att_1", "sch_a", "cls_x", "usr_ana", "2026-07-28", []attendance.Mark{
+		{StudentID: "stu_maria", Present: false}, {StudentID: "usr_maria", Present: true},
+	}, clock.T)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := repo.UpsertAttendance(ctx, session); err != nil {
+		t.Fatal(err)
+	}
+
+	if err := svc.LinkStudentAccount(ctx, "sch_a", "usr_maria", "maria@escola.didax"); err != nil {
+		t.Fatal(err)
+	}
+	items, err := repo.ListAttendance(ctx, "sch_a", "cls_x")
+	if err != nil || len(items) != 1 {
+		t.Fatalf("ListAttendance() = %+v, %v", items, err)
+	}
+	marks := items[0].Marks
+	if len(marks) != 1 || marks[0].StudentID != "usr_maria" || !marks[0].Present {
+		t.Fatalf("marcações = %+v; quer só usr_maria presente", marks)
+	}
+}
+
+// Se um relinker falha, a turma não é gravada: o próximo login refaz tudo.
+// Na ordem inversa os registros ficariam presos a um ID fora da turma.
+func TestLinkStudentAccountKeepsClassWhenRelinkerFails(t *testing.T) {
+	ctx := context.Background()
+	repo := memrepo.New()
+	clock := &sys.FixedClock{T: time.Date(2026, 7, 30, 12, 0, 0, 0, time.UTC)}
+	var calls []string
+	fail := true
+	svc := classes.New(repo, clock, &sys.SeqIDGen{}, nil).
+		OnStudentRelinked(func(_ context.Context, tenantID, classID, oldID, newID string) error {
+			calls = append(calls, tenantID+"/"+classID+"/"+oldID+"->"+newID)
+			if fail {
+				return lessonplan.Internal("falha simulada", nil)
+			}
+			return nil
+		})
+	c, err := classroom.New("cls_x", "sch_a", "usr_ana", "9º A", "", "", clock.T)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := c.AddStudent("stu_maria", "Maria", "maria@escola.didax", clock.T); err != nil {
+		t.Fatal(err)
+	}
+	if err := repo.InsertClass(ctx, c); err != nil {
+		t.Fatal(err)
+	}
+
+	if err := svc.LinkStudentAccount(ctx, "sch_a", "usr_maria", "maria@escola.didax"); err == nil {
+		t.Fatal("LinkStudentAccount deveria propagar a falha do relinker")
+	}
+	got, _ := repo.FindClassByID(ctx, "sch_a", "cls_x")
+	if !got.HasStudent("stu_maria") || got.HasStudent("usr_maria") {
+		t.Fatalf("turma gravada apesar da falha: %+v", got.Students)
+	}
+
+	fail = false
+	if err := svc.LinkStudentAccount(ctx, "sch_a", "usr_maria", "maria@escola.didax"); err != nil {
+		t.Fatal(err)
+	}
+	got, _ = repo.FindClassByID(ctx, "sch_a", "cls_x")
+	if !got.HasStudent("usr_maria") {
+		t.Fatalf("segunda tentativa não vinculou: %+v", got.Students)
+	}
+	want := "sch_a/cls_x/stu_maria->usr_maria"
+	if len(calls) != 2 || calls[0] != want || calls[1] != want {
+		t.Fatalf("relinker chamado com %v", calls)
+	}
+}

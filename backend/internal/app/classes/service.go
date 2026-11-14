@@ -23,6 +23,21 @@ type Service struct {
 	// users é opcional: com ele, matricular por e-mail usa o ID da conta do
 	// aluno, e a matrícula passa a valer no login dele (A1). Ligado em main.go.
 	users ports.UserDirectory
+	// relinkers recebem a troca de ID da matrícula (A1) para migrar o que
+	// outros módulos gravaram com o ID antigo. Ligados em main.go.
+	relinkers []StudentRelinker
+}
+
+// StudentRelinker migra os registros de um aluno de oldID para newID numa
+// turma. Precisa ser idempotente: o vínculo pode rodar de novo após falha.
+type StudentRelinker func(ctx context.Context, tenantID, classID, oldID, newID string) error
+
+// OnStudentRelinked registra quem precisa saber que a matrícula trocou de ID.
+func (s *Service) OnStudentRelinked(fn StudentRelinker) *Service {
+	if fn != nil {
+		s.relinkers = append(s.relinkers, fn)
+	}
+	return s
 }
 
 // WithDirectory liga o vínculo entre matrícula e conta do aluno.
@@ -238,11 +253,19 @@ func (s *Service) LinkStudentAccount(ctx context.Context, tenantID, userID, emai
 		if oldID == "" {
 			continue
 		}
-		// A frequência vai antes da turma: se a turma falhar ao gravar, o
-		// próximo login refaz o vínculo e a migração, que é idempotente. Na
-		// ordem inversa, uma falha aqui deixaria as faltas presas a um ID que
-		// não está mais na turma, e a tela as mostraria como presença (REG-01).
-		if err := s.relinkAttendance(ctx, tenantID, c.ID, oldID, userID); err != nil {
+		// Tudo o que foi gravado com o ID antigo (frequência e, via
+		// relinkers, submissões) é migrado ANTES da turma. Se a turma falhar
+		// ao gravar, o próximo login refaz o vínculo e as migrações, que são
+		// idempotentes. Na ordem inversa, uma falha aqui deixaria os registros
+		// presos a um ID que não está mais na turma, sem como reencontrá-los
+		// (REG-01).
+		//
+		// Janela que sobra (sem transação): entre a migração e a gravação da
+		// turma, a turma ainda tem oldID e as marcações já têm userID. Se o
+		// professor salvar a chamada nesse intervalo, a tela não acha a
+		// marcação, envia presença e a falta se perde. Exige UpdateClass
+		// falhar logo depois de a migração passar.
+		if err := s.relinkStudent(ctx, tenantID, c.ID, oldID, userID); err != nil {
 			return err
 		}
 		if err := s.repo.UpdateClass(ctx, c); err != nil {
@@ -253,37 +276,19 @@ func (s *Service) LinkStudentAccount(ctx context.Context, tenantID, userID, emai
 	return nil
 }
 
-// relinkAttendance passa as marcações de frequência de oldID para newID numa
-// turma. Se a sessão já tem marcação com newID, ela vale e a antiga sai, para
-// não gravar o mesmo aluno duas vezes.
-func (s *Service) relinkAttendance(ctx context.Context, tenantID, classID, oldID, newID string) error {
-	if s.attendance == nil || oldID == newID {
+// relinkStudent migra de oldID para newID a frequência da turma e o que os
+// relinkers registrados guardam (submissões).
+func (s *Service) relinkStudent(ctx context.Context, tenantID, classID, oldID, newID string) error {
+	if oldID == newID {
 		return nil
 	}
-	sessions, err := s.attendance.ListAttendance(ctx, tenantID, classID)
-	if err != nil {
-		return err
+	if s.attendance != nil {
+		if err := s.attendance.RelinkAttendanceStudent(ctx, tenantID, classID, oldID, newID, s.clock.Now()); err != nil {
+			return err
+		}
 	}
-	for _, session := range sessions {
-		hasNew, oldAt := false, -1
-		for i, mark := range session.Marks {
-			switch mark.StudentID {
-			case newID:
-				hasNew = true
-			case oldID:
-				oldAt = i
-			}
-		}
-		if oldAt < 0 {
-			continue
-		}
-		if hasNew {
-			session.Marks = append(session.Marks[:oldAt], session.Marks[oldAt+1:]...)
-		} else {
-			session.Marks[oldAt].StudentID = newID
-		}
-		session.UpdatedAt = s.clock.Now()
-		if err := s.attendance.UpsertAttendance(ctx, session); err != nil {
+	for _, relink := range s.relinkers {
+		if err := relink(ctx, tenantID, classID, oldID, newID); err != nil {
 			return err
 		}
 	}

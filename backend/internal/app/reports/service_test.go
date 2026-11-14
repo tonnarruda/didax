@@ -209,3 +209,7 @@ func avgOf(v *float64) float64 {
 	}
 	return *v
 }
+
+func (r *reportRepo) RelinkSubmissionsStudent(context.Context, string, string, string, string) error {
+	return nil
+}
