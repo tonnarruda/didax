@@ -227,21 +227,65 @@ func (s *Service) LinkStudentAccount(ctx context.Context, tenantID, userID, emai
 		if c.HasStudent(userID) {
 			continue
 		}
-		changed := false
+		oldID := ""
 		for i := range c.Students {
 			if domainid.NormalizeEmail(c.Students[i].Email) == email {
+				oldID = c.Students[i].ID
 				c.Students[i].ID = userID
-				changed = true
 				break
 			}
 		}
-		if !changed {
+		if oldID == "" {
 			continue
+		}
+		// A frequência vai antes da turma: se a turma falhar ao gravar, o
+		// próximo login refaz o vínculo e a migração, que é idempotente. Na
+		// ordem inversa, uma falha aqui deixaria as faltas presas a um ID que
+		// não está mais na turma, e a tela as mostraria como presença (REG-01).
+		if err := s.relinkAttendance(ctx, tenantID, c.ID, oldID, userID); err != nil {
+			return err
 		}
 		if err := s.repo.UpdateClass(ctx, c); err != nil {
 			return err
 		}
 		s.log.Info("matrícula vinculada à conta do aluno", "class_id", c.ID, "user_id", userID)
+	}
+	return nil
+}
+
+// relinkAttendance passa as marcações de frequência de oldID para newID numa
+// turma. Se a sessão já tem marcação com newID, ela vale e a antiga sai, para
+// não gravar o mesmo aluno duas vezes.
+func (s *Service) relinkAttendance(ctx context.Context, tenantID, classID, oldID, newID string) error {
+	if s.attendance == nil || oldID == newID {
+		return nil
+	}
+	sessions, err := s.attendance.ListAttendance(ctx, tenantID, classID)
+	if err != nil {
+		return err
+	}
+	for _, session := range sessions {
+		hasNew, oldAt := false, -1
+		for i, mark := range session.Marks {
+			switch mark.StudentID {
+			case newID:
+				hasNew = true
+			case oldID:
+				oldAt = i
+			}
+		}
+		if oldAt < 0 {
+			continue
+		}
+		if hasNew {
+			session.Marks = append(session.Marks[:oldAt], session.Marks[oldAt+1:]...)
+		} else {
+			session.Marks[oldAt].StudentID = newID
+		}
+		session.UpdatedAt = s.clock.Now()
+		if err := s.attendance.UpsertAttendance(ctx, session); err != nil {
+			return err
+		}
 	}
 	return nil
 }

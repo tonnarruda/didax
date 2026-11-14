@@ -424,3 +424,77 @@ func TestStudentListsOnlyEnrolledClasses(t *testing.T) {
 		t.Fatalf("Get não matriculado = %v, quer not_found", err)
 	}
 }
+
+// REG-01: o vínculo da conta troca o ID da matrícula (A1). As faltas gravadas
+// com o ID antigo precisam seguir o aluno; senão a tela assume presença e a
+// próxima gravação apaga a falta.
+func TestLinkStudentAccountKeepsAttendance(t *testing.T) {
+	svc, actor := newSvc(t)
+	ctx := context.Background()
+	class, err := svc.Create(ctx, actor, classes.CreateInput{Name: "9º A"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	class, err = svc.AddStudent(ctx, actor, class.ID, classes.AddStudentInput{Name: "Maria", Email: "maria@escola.didax"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	class, err = svc.AddStudent(ctx, actor, class.ID, classes.AddStudentInput{Name: "João"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	mariaOld, joao := class.Students[0].ID, class.Students[1].ID
+	for _, date := range []string{"2026-07-28", "2026-07-29"} {
+		if _, err := svc.UpsertAttendance(ctx, actor, class.ID, classes.AttendanceInput{
+			Date: date, Marks: []attendance.Mark{{StudentID: mariaOld, Present: false}, {StudentID: joao, Present: false}},
+		}); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	link := func() {
+		t.Helper()
+		if err := svc.LinkStudentAccount(ctx, actor.TenantID, "usr_maria", " Maria@Escola.didax "); err != nil {
+			t.Fatal(err)
+		}
+	}
+	link()
+	link() // idempotente
+
+	got, err := svc.Get(ctx, actor, class.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.Students[0].ID != "usr_maria" || got.Students[1].ID != joao {
+		t.Fatalf("alunos = %+v", got.Students)
+	}
+	sessions, err := svc.ListAttendance(ctx, actor, class.ID)
+	if err != nil || len(sessions) != 2 {
+		t.Fatalf("ListAttendance() = %+v, %v", sessions, err)
+	}
+	for _, s := range sessions {
+		marks := map[string]attendance.Mark{}
+		for _, m := range s.Marks {
+			marks[m.StudentID] = m
+		}
+		if len(s.Marks) != 2 {
+			t.Fatalf("%s: marcações = %+v", s.Date, s.Marks)
+		}
+		if m, ok := marks["usr_maria"]; !ok || m.Present {
+			t.Fatalf("%s: falta da Maria perdida: %+v", s.Date, s.Marks)
+		}
+		if _, ok := marks[mariaOld]; ok {
+			t.Fatalf("%s: ID antigo continua gravado: %+v", s.Date, s.Marks)
+		}
+		// Falsificação: a marcação de outro aluno não pode mudar.
+		if m, ok := marks[joao]; !ok || m.Present {
+			t.Fatalf("%s: marcação do João alterada: %+v", s.Date, s.Marks)
+		}
+	}
+	// Regravar a chamada com o ID novo continua aceito.
+	if _, err := svc.UpsertAttendance(ctx, actor, class.ID, classes.AttendanceInput{
+		Date: "2026-07-29", Marks: []attendance.Mark{{StudentID: "usr_maria", Present: false}, {StudentID: joao, Present: true}},
+	}); err != nil {
+		t.Fatal(err)
+	}
+}
