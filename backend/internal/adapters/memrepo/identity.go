@@ -107,6 +107,7 @@ func (r *Repo) RevokeRefresh(_ context.Context, tokenHash string, at time.Time) 
 		return nil
 	}
 	s.RevokedAt = &at
+	s.Rotated = true
 	r.refresh[tokenHash] = s
 	return nil
 }
@@ -118,6 +119,7 @@ func (r *Repo) RevokeRefreshFamily(_ context.Context, familyID string, at time.T
 	for _, h := range r.refreshFamily[familyID] {
 		s := r.refresh[h]
 		s.RevokedAt = &at
+		s.Rotated = false
 		r.refresh[h] = s
 	}
 	return nil

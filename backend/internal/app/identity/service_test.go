@@ -125,9 +125,15 @@ func TestRefreshRotatesAndRejectsReuse(t *testing.T) {
 		t.Fatalf("novo access inválido: %v", err)
 	}
 
+	// Fora da tolerância, reapresentar o token rotacionado é roubo.
+	clock.T = clock.T.Add(identity.RefreshReuseGrace + time.Second)
 	_, err = svc.Refresh(context.Background(), first.RefreshToken)
 	if err == nil || !identity.IsUnauthorized(err) {
 		t.Fatalf("reuse do refresh antigo deveria falhar, err=%v", err)
+	}
+	// E derruba a família: o token novo também deixa de valer.
+	if _, err := svc.Refresh(context.Background(), second.RefreshToken); err == nil {
+		t.Fatal("depois de reuso detectado, a família inteira deveria cair")
 	}
 
 	third, err := svc.Refresh(context.Background(), first.RefreshToken)
@@ -354,6 +360,7 @@ func (m *memSessions) RevokeRefresh(_ context.Context, tokenHash string, at time
 		return nil
 	}
 	s.RevokedAt = &at
+	s.Rotated = true
 	m.refresh[tokenHash] = s
 	return nil
 }
@@ -362,6 +369,7 @@ func (m *memSessions) RevokeRefreshFamily(_ context.Context, familyID string, at
 	for _, h := range m.family[familyID] {
 		s := m.refresh[h]
 		s.RevokedAt = &at
+		s.Rotated = false
 		m.refresh[h] = s
 	}
 	return nil
@@ -388,5 +396,54 @@ func TestUnauthorizedErrorMessageDoesNotLeak(t *testing.T) {
 	}
 	if strings.Contains(strings.ToLower(err.Error()), "senha") && strings.Contains(err.Error(), "ana@") {
 		t.Errorf("mensagem vazou detalhe: %v", err)
+	}
+}
+
+func TestRefreshConcurrentTabsWithinGraceKeepSession(t *testing.T) {
+	// M9: duas abas renovando com o mesmo cookie quase juntas. A segunda
+	// chegava com o token já rotacionado, era tratada como roubo e todas as
+	// abas caíam.
+	svc, _, clock := newService(t)
+	mustCreate(t, svc, userAna())
+	first, err := svc.Login(context.Background(), identity.Credentials{Email: "ana@escola.didax", Password: "Didax!demo"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	tabA, err := svc.Refresh(context.Background(), first.RefreshToken)
+	if err != nil {
+		t.Fatal(err)
+	}
+	clock.T = clock.T.Add(2 * time.Second)
+	tabB, err := svc.Refresh(context.Background(), first.RefreshToken)
+	if err != nil {
+		t.Fatalf("segunda aba dentro da tolerância deveria renovar: %v", err)
+	}
+	for name, sess := range map[string]*identity.Session{"aba A": tabA, "aba B": tabB} {
+		if _, err := svc.Refresh(context.Background(), sess.RefreshToken); err != nil {
+			t.Errorf("%s perdeu a sessão: %v", name, err)
+		}
+	}
+}
+
+func TestRefreshNoGraceAfterLogout(t *testing.T) {
+	// A tolerância vale só para rotação: logout não pode ser desfeito por uma
+	// aba que reapresenta o token logo em seguida.
+	svc, _, _ := newService(t)
+	mustCreate(t, svc, userAna())
+	first, err := svc.Login(context.Background(), identity.Credentials{Email: "ana@escola.didax", Password: "Didax!demo"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	second, err := svc.Refresh(context.Background(), first.RefreshToken)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := svc.Logout(context.Background(), second.RefreshToken, ""); err != nil {
+		t.Fatal(err)
+	}
+	for name, token := range map[string]string{"token rotacionado": first.RefreshToken, "token atual": second.RefreshToken} {
+		if _, err := svc.Refresh(context.Background(), token); err == nil {
+			t.Errorf("%s renovou depois do logout", name)
+		}
 	}
 }

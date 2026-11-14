@@ -1529,3 +1529,33 @@ func TestAutomaticPurgeAlsoDeletesHistory(t *testing.T) {
 		t.Errorf("histórico deveria ter sido apagado, sobraram %d versões", len(kept))
 	}
 }
+
+func TestFavoriteIsOwnerOnly(t *testing.T) {
+	// M8: quem só via o plano ligava a estrela do dono.
+	h := newHarness(t)
+	p := h.createPlan()
+	if _, err := h.svc.Share(h.ctx(), h.ana, p.ID, plans.ShareInput{
+		Target: lessonplan.ShareTargetUser, TargetID: h.bruno.UserID, Access: lessonplan.ShareAccessEdit,
+	}); err != nil {
+		t.Fatal(err)
+	}
+	for name, actor := range map[string]lessonplan.Actor{"coordenadora": h.coord, "colega com edição": h.bruno} {
+		_, err := h.svc.SetFavorite(h.ctx(), actor, p.ID, true)
+		wantCode(t, err, lessonplan.CodeForbidden)
+		yes := true
+		current, _ := h.svc.Get(h.ctx(), h.ana, p.ID)
+		_, err = h.svc.Update(h.ctx(), actor, p.ID, plans.UpdateInput{
+			ExpectedVersion: current.Version, Patch: lessonplan.Patch{Favorite: &yes},
+		})
+		if lessonplan.CodeOf(err) == "" {
+			t.Errorf("%s favoritou pelo PATCH", name)
+		}
+	}
+	got, _ := h.svc.Get(h.ctx(), h.ana, p.ID)
+	if got.Favorite {
+		t.Fatal("o plano da Ana ficou favoritado por outra pessoa")
+	}
+	if _, err := h.svc.SetFavorite(h.ctx(), h.ana, p.ID, true); err != nil {
+		t.Fatalf("a dona deveria favoritar: %v", err)
+	}
+}

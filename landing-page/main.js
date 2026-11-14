@@ -30,6 +30,9 @@
     var firstInvalid = null;
     form.querySelectorAll('input, select').forEach(function (field) {
       if (field.classList.contains('hp')) return;
+      // Campo só com espaços conta como vazio: antes passava no required e a
+      // API recusava com uma mensagem que apontava para o e-mail (L4).
+      if (field.required && field.type !== 'checkbox' && !field.value.trim()) field.value = '';
       var ok = field.checkValidity();
       field.setAttribute('aria-invalid', String(!ok));
       if (!ok && !firstInvalid) firstInvalid = field;
@@ -41,7 +44,9 @@
           ? 'Para continuar, aceite o contato.'
           : firstInvalid.type === 'email' && firstInvalid.value
             ? 'Confira o e-mail informado.'
-            : 'Preencha os campos destacados.';
+            : firstInvalid.type === 'tel' && firstInvalid.value
+              ? 'Confira o WhatsApp: use DDD e número, como (11) 90000-0000.'
+              : 'Preencha os campos destacados.';
       return msg;
     }
     return null;
@@ -105,7 +110,7 @@
           }
           if (res.status === 422) {
             // A API recusou algum campo: é dado a corrigir, não falha de rede.
-            setStatus(form, 'Confira os dados informados, principalmente o e-mail.', 'error');
+            setStatus(form, 'Confira os dados informados: e-mail e WhatsApp com DDD.', 'error');
             return;
           }
           if (!res.ok) throw new Error('HTTP ' + res.status);

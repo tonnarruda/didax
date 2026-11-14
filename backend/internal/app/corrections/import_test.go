@@ -3,6 +3,10 @@ package corrections_test
 import (
 	"bytes"
 	"context"
+	"errors"
+	"io/fs"
+	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
@@ -259,5 +263,83 @@ func TestClearAttachmentsByKeysRemovesPurgedScan(t *testing.T) {
 	}
 	if len(got.Attachments) != 0 {
 		t.Fatalf("attachments = %+v, quer vazio após purga", got.Attachments)
+	}
+}
+
+func TestImportScansDeletesScanWhenAIFails(t *testing.T) {
+	// M11: o scan (dado de menor) era gravado antes da IA e ficava órfão no
+	// disco quando a correção falhava; cada nova tentativa gravava outro.
+	repo := memrepo.New()
+	dir := t.TempDir()
+	store, err := fluencykit.NewLocalStorage(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	actor := lessonplan.Actor{UserID: "usr_ana", Name: "Ana", TenantID: "sch_a", Role: lessonplan.RoleProfessor}
+	asmID, classID, mariaID, _ := seedAssessmentClass(t, repo, actor)
+	failing := &ai.Fake{Err: errors.New("IA fora do ar")}
+	svc := corrections.New(repo, failing, &sys.FixedClock{T: time.Now()}, &sys.SeqIDGen{}, repo, repo, store)
+
+	for i := 0; i < 3; i++ {
+		result, err := svc.ImportScans(context.Background(), actor, corrections.ImportInput{
+			AssessmentID: asmID, ClassID: classID,
+			Files: []corrections.ScanFile{{StudentID: mariaID, StudentName: "Maria", Filename: "maria.jpg",
+				ContentType: "image/jpeg", Bytes: []byte{0xff, 0xd8, 0xff, 0xd9}}},
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(result.Errors) != 1 {
+			t.Fatalf("tentativa %d: quer 1 erro, got %+v", i+1, result)
+		}
+	}
+	if left := blobFiles(t, dir); len(left) != 0 {
+		t.Fatalf("scans órfãos no disco depois da IA falhar: %v", left)
+	}
+}
+
+// blobFiles lista os arquivos gravados, sem a chave de cifra.
+func blobFiles(t *testing.T, root string) []string {
+	t.Helper()
+	var out []string
+	err := filepath.WalkDir(root, func(p string, d fs.DirEntry, err error) error {
+		if err != nil {
+			return err
+		}
+		if !d.IsDir() && d.Name() != ".key" {
+			out = append(out, p)
+		}
+		return nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return out
+}
+
+func TestImportScansRejectsPhotoAboveAPILimit(t *testing.T) {
+	// 6.3: a API da Claude aceita no máximo 10 MB de imagem em base64; uma
+	// foto de 8 MB passava na validação de 12 MB e a IA recusava.
+	svc, repo, actor := newImportSvc(t)
+	asmID, classID, mariaID, joaoID := seedAssessmentClass(t, repo, actor)
+	big := make([]byte, 8_000_000)
+	copy(big, []byte{0xff, 0xd8, 0xff})
+	pdf := append([]byte("%PDF-1.4\n"), make([]byte, 8_000_000)...)
+	result, err := svc.ImportScans(context.Background(), actor, corrections.ImportInput{
+		AssessmentID: asmID, ClassID: classID,
+		Files: []corrections.ScanFile{
+			{StudentID: mariaID, StudentName: "Maria", Filename: "foto.jpg", ContentType: "image/jpeg", Bytes: big},
+			{StudentID: joaoID, StudentName: "João", Filename: "prova.pdf", ContentType: "application/pdf", Bytes: pdf},
+		},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(result.Errors) != 1 || result.Errors[0].Filename != "foto.jpg" ||
+		!strings.Contains(result.Errors[0].Message, "7 MB") {
+		t.Fatalf("quer só a foto recusada com aviso de 7 MB: %+v", result.Errors)
+	}
+	if len(result.Items) != 1 {
+		t.Fatalf("o PDF de 8 MB deveria passar: %+v", result.Items)
 	}
 }

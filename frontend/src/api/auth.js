@@ -26,7 +26,9 @@ export async function refreshSession() {
 /** Encerra a sessão no servidor e no cliente. */
 export async function logout() {
   try {
-    await request('/auth/logout', { method: 'POST', auth: false, skipRefresh: true })
+    // Manda o access token: é por ele (jti) que o servidor o revoga na hora.
+    // Sem isso ele seguia válido por até 15 min depois de "Sair" (B1).
+    await request('/auth/logout', { method: 'POST', skipRefresh: true })
   } finally {
     clearSession()
   }

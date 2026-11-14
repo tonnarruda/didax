@@ -126,3 +126,41 @@ func TestCreateRejectsInvalidEvent(t *testing.T) {
 		t.Fatalf("Create() = %v", err)
 	}
 }
+
+func TestStudentSeesEventsOfEnrolledClasses(t *testing.T) {
+	// M3: a busca era pelo dono do evento; o aluno não cria eventos e nunca
+	// via a prova marcada para a turma dele.
+	now := time.Date(2026, 7, 30, 12, 0, 0, 0, time.UTC)
+	svc := calendar.New(memrepo.New(), &sys.FixedClock{T: now}, &sys.SeqIDGen{})
+	ctx := context.Background()
+	prof := lessonplan.Actor{UserID: "usr_ana", TenantID: "sch_1", Role: lessonplan.RoleProfessor}
+	for _, in := range []calendar.CreateInput{
+		{Title: "Prova 9A", Kind: calevent.KindAssessment, StartsAt: now.Add(time.Hour), EndsAt: now.Add(2 * time.Hour), ClassID: "cls_9a"},
+		{Title: "Prova 9B", Kind: calevent.KindAssessment, StartsAt: now.Add(time.Hour), EndsAt: now.Add(2 * time.Hour), ClassID: "cls_9b"},
+		{Title: "Reunião pessoal", Kind: calevent.KindClass, StartsAt: now.Add(time.Hour), EndsAt: now.Add(2 * time.Hour)},
+	} {
+		if _, err := svc.Create(ctx, prof, in); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	stu := lessonplan.Actor{UserID: "stu_bia", TenantID: "sch_1", Role: lessonplan.RoleStudent, ClassIDs: []string{"cls_9a"}}
+	items, err := svc.List(ctx, stu, now, now.AddDate(0, 0, 7))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(items) != 1 || items[0].Title != "Prova 9A" {
+		t.Fatalf("aluna do 9A viu %+v; quer só a Prova 9A", items)
+	}
+
+	noClass := stu
+	noClass.ClassIDs = nil
+	if items, _ := svc.List(ctx, noClass, now, now.AddDate(0, 0, 7)); len(items) != 0 {
+		t.Fatalf("aluno sem turma viu %d eventos", len(items))
+	}
+
+	// A professora continua vendo os próprios três eventos.
+	if items, _ := svc.List(ctx, prof, now, now.AddDate(0, 0, 7)); len(items) != 3 {
+		t.Fatalf("professora viu %d eventos, quer 3", len(items))
+	}
+}

@@ -34,6 +34,7 @@ import (
 	"github.com/tonnarruda/didax/backend/internal/app/reports"
 	appsettings "github.com/tonnarruda/didax/backend/internal/app/settings"
 	"github.com/tonnarruda/didax/backend/internal/config"
+	domainid "github.com/tonnarruda/didax/backend/internal/domain/identity"
 	"github.com/tonnarruda/didax/backend/internal/httpapi"
 	"github.com/tonnarruda/didax/backend/internal/pkg/edjwt"
 	"github.com/tonnarruda/didax/backend/internal/pkg/sys"
@@ -139,6 +140,8 @@ func runWithContext(rootCtx context.Context) error {
 	if !ok {
 		return fmt.Errorf("repositório sem suporte a correções")
 	}
+	// Prova com envio não pode mudar questão, gabarito nem pontos (A7).
+	assessmentsSvc.WithSubmissions(correctionRepo)
 	materialsSvc := materials.New(materialRepo, contentAI, clock, ids)
 	scanStore, err := fluencykit.NewLocalStorage("data/correction-scans")
 	if err != nil {
@@ -153,7 +156,8 @@ func runWithContext(rootCtx context.Context) error {
 	}
 	aichatSvc := aichat.New(chatRepo, calendarSvc, contentAI, clock, ids)
 	homeSvc := home.New(repo, assessmentRepo, materialRepo, classRepo, correctionRepo, calendarSvc, reportsSvc, aichatSvc, settingsSvc, clock)
-	notificationsSvc := notifications.New(calendarSvc, correctionRepo, repo, clock)
+	// B6: as preferências de notificação do usuário passam a valer.
+	notificationsSvc := notifications.New(calendarSvc, correctionRepo, repo, clock).WithPreferences(settingsSvc)
 
 	fluencyRepo, ok := repo.(ports.FluencyRepository)
 	if !ok {
@@ -169,6 +173,8 @@ func runWithContext(rootCtx context.Context) error {
 	if !ok {
 		return fmt.Errorf("repositório sem suporte a diretório de usuários")
 	}
+	// A1: matricular por e-mail usa o ID da conta do aluno.
+	classesSvc.WithDirectory(userDir)
 	sessionStore, ok := repo.(ports.SessionStore)
 	if !ok {
 		return fmt.Errorf("repositório sem suporte a sessões")
@@ -189,6 +195,15 @@ func runWithContext(rootCtx context.Context) error {
 			Hasher:   appidentity.NewHasher(0),
 			Clock:    clock,
 			IDs:      ids,
+		})
+		// A1: no login do aluno, matrículas antigas (ID aleatório, mesmo
+		// e-mail) passam a usar o ID da conta.
+		idsvc.OnStudentSession(func(ctx context.Context, u *domainid.User) error {
+			if err := classesSvc.LinkStudentAccount(ctx, u.TenantID, u.ID, u.Email); err != nil {
+				log.Warn("vínculo de matrícula falhou", slog.String("user_id", u.ID), slog.Any("err", err))
+				return err
+			}
+			return nil
 		})
 		n, seedErr := idsvc.SeedDemoUsers(rootCtx, cfg.DemoPassword)
 		if seedErr != nil {

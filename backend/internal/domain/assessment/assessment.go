@@ -278,3 +278,35 @@ func contains(values []string, value string) bool {
 	}
 	return false
 }
+
+// ItemsChangeGrading informa se trocar as questões `from` por `to` muda a
+// correção de quem já enviou: as respostas são casadas por posição
+// (Answer.ItemIndex), então quantidade, ordem, tipo, gabarito, pontos e
+// alternativas não podem mudar depois do primeiro envio (bug A7, decisão D3).
+// Texto do enunciado, dificuldade e habilidades não afetam a correção.
+func ItemsChangeGrading(from, to []AssessmentItem) bool {
+	if len(from) != len(to) {
+		return true
+	}
+	for i := range from {
+		a, b := from[i], to[i]
+		if a.Type != b.Type || a.Points != b.Points ||
+			strings.TrimSpace(a.Answer) != strings.TrimSpace(b.Answer) ||
+			!sameStrings(cleanStrings(a.Choices), cleanStrings(b.Choices)) {
+			return true
+		}
+	}
+	return false
+}
+
+func sameStrings(a, b []string) bool {
+	if len(a) != len(b) {
+		return false
+	}
+	for i := range a {
+		if a[i] != b[i] {
+			return false
+		}
+	}
+	return true
+}

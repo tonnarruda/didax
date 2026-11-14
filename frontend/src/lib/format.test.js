@@ -5,6 +5,7 @@ import {
   completeness,
   durationLabel,
   originLabel,
+  scoreLabel,
   statusLabel,
   subjectTone,
 } from './format.js'
@@ -64,5 +65,20 @@ describe('rótulos e tom', () => {
     assert.equal(subjectTone('História'), 'amber')
     assert.equal(subjectTone('Matemática'), 'violet')
     assert.equal(subjectTone(''), 'violet')
+  })
+})
+
+describe('scoreLabel', () => {
+  it('usa vírgula decimal e uma casa', () => {
+    assert.equal(scoreLabel(7.5), '7,5')
+    assert.equal(scoreLabel(10), '10,0')
+    assert.equal(scoreLabel(0), '0,0')
+    assert.equal(scoreLabel('8.25'), '8,3')
+  })
+  it('mostra traço quando não há nota', () => {
+    assert.equal(scoreLabel(null), '—')
+    assert.equal(scoreLabel(undefined), '—')
+    assert.equal(scoreLabel(''), '—')
+    assert.equal(scoreLabel('abc'), '—')
   })
 })

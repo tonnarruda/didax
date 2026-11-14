@@ -82,7 +82,7 @@ func (s *Service) GetHome(ctx context.Context, actor lessonplan.Actor) (*Result,
 }
 
 func (s *Service) mixed(ctx context.Context, actor lessonplan.Actor, draftsOnly bool) ([]library.Item, error) {
-	planQuery := lessonplan.Query{Limit: 20}
+	planQuery := lessonplan.Query{Limit: 20}.Normalize() // sem lixeira e arquivados (M2)
 	assessmentFilter := ports.AssessmentFilter{}
 	materialFilter := ports.MaterialFilter{}
 	if draftsOnly {

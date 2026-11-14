@@ -151,3 +151,14 @@ export function subjectTone(subject = '') {
   if (key.includes('arte')) return 'indigo'
   return 'violet'
 }
+
+/**
+ * Nota no formato brasileiro, com uma casa e vírgula decimal: 7.5 → "7,5".
+ * Sem nota (null, undefined, vazio ou não numérico) → "—".
+ */
+export function scoreLabel(value) {
+  if (value === null || value === undefined || value === '') return '—'
+  const n = Number(value)
+  if (!Number.isFinite(n)) return '—'
+  return n.toLocaleString('pt-BR', { minimumFractionDigits: 1, maximumFractionDigits: 1 })
+}

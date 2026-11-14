@@ -103,9 +103,9 @@ func TestAIQuotaBySchool(t *testing.T) {
 		t.Fatalf("1ª generate = %d, corpo: %s", first.Code, first.Body)
 	}
 	other := a.doAs(http.MethodPost, "/v1/lesson-plans/generate", body, map[string]string{
-		httpapi.HeaderUser:    "usr_coord",
-		httpapi.HeaderName:    "Coord. Célia",
-		httpapi.HeaderRole:    "coordenador",
+		httpapi.HeaderUser:    "usr_bruno",
+		httpapi.HeaderName:    "Prof. Bruno",
+		httpapi.HeaderRole:    "professor",
 		httpapi.HeaderTenant:  "sch_a",
 		httpapi.HeaderClasses: "",
 	})
@@ -124,5 +124,35 @@ func TestAIQuotaBySchool(t *testing.T) {
 	})
 	if otherSchool.Code == http.StatusTooManyRequests {
 		t.Fatal("outra escola não deveria herdar a cota")
+	}
+}
+
+func TestStudentCannotDrainSchoolAIQuota(t *testing.T) {
+	// A5: a cota da escola era debitada antes de checar o papel. Chamadas de
+	// aluno (todas 403) esgotavam a cota e bloqueavam os professores.
+	a := newAPI(t)
+	a.srv.SetAIRateLimit(1000, time.Minute)
+	a.srv.SetAISchoolQuota(3, time.Minute)
+	student := map[string]string{
+		httpapi.HeaderUser: "stu_bia", httpapi.HeaderName: "Bia", httpapi.HeaderRole: "aluno",
+		httpapi.HeaderTenant: "sch_a", httpapi.HeaderClasses: "",
+	}
+	body := map[string]any{"subject": "Matemática", "grade": "9º ano", "theme": "Frações"}
+
+	for i := 0; i < 10; i++ {
+		rec := a.doAs(http.MethodPost, "/v1/lesson-plans/generate", body, student)
+		if rec.Code != http.StatusForbidden {
+			t.Fatalf("aluno gerando plano = %d, quer 403", rec.Code)
+		}
+	}
+	// O chat do aluno usa outra cota: não consome a dos professores.
+	for i := 0; i < 5; i++ {
+		a.doAs(http.MethodPost, "/v1/ai/threads/current/messages", map[string]any{"text": "oi"}, student)
+	}
+
+	for i := 0; i < 3; i++ {
+		if rec := a.do(http.MethodPost, "/v1/lesson-plans/generate", body); rec.Code != http.StatusCreated {
+			t.Fatalf("professora, geração %d = %d; a cota foi consumida por aluno. corpo: %s", i+1, rec.Code, rec.Body)
+		}
 	}
 }

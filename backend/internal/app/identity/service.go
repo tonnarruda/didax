@@ -61,6 +61,11 @@ type Deps struct {
 	RefreshTTL time.Duration
 }
 
+// RefreshReuseGrace é a janela em que um refresh recém-rotacionado ainda pode
+// ser reapresentado (várias abas renovando juntas). Curta de propósito: fora
+// dela, reapresentar um token rotacionado é tratado como roubo.
+const RefreshReuseGrace = 10 * time.Second
+
 // Service é o IdP interno: diretório + emissão de sessão.
 type Service struct {
 	users      ports.UserDirectory
@@ -70,6 +75,15 @@ type Service struct {
 	clock      sys.Clock
 	ids        sys.IDGen
 	refreshTTL time.Duration
+	onStudent  func(ctx context.Context, u *domainid.User) error
+}
+
+// OnStudentSession registra uma ação a cada sessão emitida para aluno (login e
+// refresh). main.go usa para vincular matrículas antigas à conta (A1). Falha
+// da ação não impede o login: a sessão vale, só a matrícula fica para depois.
+func (s *Service) OnStudentSession(fn func(ctx context.Context, u *domainid.User) error) *Service {
+	s.onStudent = fn
+	return s
 }
 
 // New monta o serviço.
@@ -129,11 +143,23 @@ func (s *Service) Refresh(ctx context.Context, refreshToken string) (*Session, e
 		return nil, errUnauthorized()
 	}
 	now := s.clock.Now()
-	if got.RevokedAt != nil {
-		_ = s.sessions.RevokeRefreshFamily(ctx, got.FamilyID, now)
+	if !got.ExpiresAt.After(now) {
 		return nil, errUnauthorized()
 	}
-	if !got.ExpiresAt.After(now) {
+	if got.RevokedAt != nil {
+		// Corrida benigna: duas abas renovam com o mesmo cookie quase juntas, e
+		// a segunda chega com o token que a primeira acabou de rotacionar. Antes
+		// isso contava como roubo, revogava a família e derrubava todas as
+		// abas (M9). Dentro da tolerância, e só se foi rotação (não logout), a
+		// segunda aba recebe uma sessão nova da mesma família.
+		if got.Rotated && now.Sub(*got.RevokedAt) <= RefreshReuseGrace {
+			u, err := s.users.FindUserByID(ctx, got.UserID)
+			if err != nil {
+				return nil, errUnauthorized()
+			}
+			return s.issue(ctx, u, got.FamilyID)
+		}
+		_ = s.sessions.RevokeRefreshFamily(ctx, got.FamilyID, now)
 		return nil, errUnauthorized()
 	}
 	u, err := s.users.FindUserByID(ctx, got.UserID)
@@ -252,6 +278,9 @@ func (s *Service) SeedDemoUsers(ctx context.Context, password string) (int, erro
 func (s *Service) issue(ctx context.Context, u *domainid.User, familyID string) (*Session, error) {
 	if err := u.Validate(); err != nil {
 		return nil, err
+	}
+	if s.onStudent != nil && u.Role == lessonplan.RoleStudent {
+		_ = s.onStudent(ctx, u)
 	}
 	token, jti, _, err := s.signer.Issue(u.ID, u.Name, string(u.Role), u.TenantID, u.ClassIDs)
 	if err != nil {

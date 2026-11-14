@@ -6,7 +6,7 @@ import { approvePlan, returnPlan } from '../api/lessonPlans.js'
 import ClassAnalytics from '../components/ClassAnalytics.jsx'
 import RecentContent from '../components/RecentContent.jsx'
 import { PanelError, PanelLoading } from '../components/PanelState.jsx'
-import { Field, Modal } from '../components/ui.jsx'
+import { Banner, Field, Modal } from '../components/ui.jsx'
 import { useAsync } from '../hooks/useAsync.js'
 import { useRole } from '../hooks/useRole.jsx'
 import { shortDate } from '../lib/format.js'
@@ -20,6 +20,7 @@ export default function HomeCoordinatorPage() {
   const [review, setReview] = useState(null)
   const [comment, setComment] = useState('')
   const [busy, setBusy] = useState(false)
+  const [reviewError, setReviewError] = useState(null)
 
   if (loading) {
     return (
@@ -98,7 +99,7 @@ export default function HomeCoordinatorPage() {
                   {item.review_due_at ? <span>Prazo: {shortDate(item.review_due_at)}</span> : null}
                 </Link>
                 <div className="coord-queue__actions">
-                  <button type="button" className="btn btn--ghost" onClick={() => { setReview(item); setComment(item.review_comment || '') }}>
+                  <button type="button" className="btn btn--ghost" onClick={() => { setReview(item); setComment(item.review_comment || ''); setReviewError(null) }}>
                     Revisar
                   </button>
                 </div>
@@ -137,9 +138,13 @@ export default function HomeCoordinatorPage() {
                 onClick={async () => {
                   setBusy(true)
                   try {
+                    setReviewError(null)
                     await returnPlan(review.id, { comment: comment.trim() })
                     setReview(null)
                     await reload()
+                  } catch (err) {
+                    // Sem isto o modal ficava aberto sem mensagem (M7).
+                    setReviewError(err.userMessage || err.message)
                   } finally {
                     setBusy(false)
                   }
@@ -154,9 +159,12 @@ export default function HomeCoordinatorPage() {
                 onClick={async () => {
                   setBusy(true)
                   try {
+                    setReviewError(null)
                     await approvePlan(review.id, { comment: comment.trim() })
                     setReview(null)
                     await reload()
+                  } catch (err) {
+                    setReviewError(err.userMessage || err.message)
                   } finally {
                     setBusy(false)
                   }
@@ -167,6 +175,7 @@ export default function HomeCoordinatorPage() {
             </>
           }
         >
+          {reviewError && <Banner tone="error" onClose={() => setReviewError(null)}>{reviewError}</Banner>}
           <Field label="Comentário pedagógico">
             <textarea className="input" rows={4} value={comment} onChange={(e) => setComment(e.target.value)} />
           </Field>

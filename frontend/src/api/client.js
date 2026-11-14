@@ -53,7 +53,7 @@ export class ApiError extends Error {
       case ErrorCode.versionConflict:
         return 'Este plano foi alterado em outro lugar. Recarregue antes de continuar.'
       case ErrorCode.notFound:
-        return 'Não encontramos este plano.'
+        return 'Não encontramos o que você procurava. Ele pode ter sido removido ou você não tem acesso.'
       case ErrorCode.forbidden:
         return 'Você não tem permissão para isso.'
       case ErrorCode.unauthenticated:
@@ -70,6 +70,32 @@ export class ApiError extends Error {
 
 let refreshInFlight = null
 
+const sessionLostListeners = new Set()
+
+/**
+ * Avisa quando a sessão acabou de vez (refresh recusado pelo servidor). O
+ * AuthProvider usa para voltar ao login. Antes o token só era limpo na memória
+ * deste módulo: a tela seguia "logada" e cada painel mostrava "Sua sessão
+ * expirou" sem caminho de saída (M6).
+ *
+ * @param {() => void} listener
+ * @returns {() => void} cancela a inscrição
+ */
+export function onSessionLost(listener) {
+  sessionLostListeners.add(listener)
+  return () => sessionLostListeners.delete(listener)
+}
+
+function emitSessionLost() {
+  sessionLostListeners.forEach((listener) => {
+    try {
+      listener()
+    } catch {
+      // um ouvinte com erro não impede os demais
+    }
+  })
+}
+
 async function rotateRefresh() {
   if (refreshInFlight) return refreshInFlight
   refreshInFlight = (async () => {
@@ -78,11 +104,14 @@ async function rotateRefresh() {
     try {
       response = await fetch(url, { method: 'POST', credentials: 'include' })
     } catch {
-      clearSession()
+      // Falha de rede não é sessão encerrada: mantém o usuário e deixa a
+      // próxima chamada tentar de novo.
       return false
     }
     if (!response.ok) {
+      const hadSession = Boolean(authHeaders().Authorization)
       clearSession()
+      if (hadSession) emitSessionLost()
       return false
     }
     const data = await response.json()
@@ -192,6 +221,29 @@ async function toApiError(response) {
     details: envelope?.details ?? [],
     status: response.status,
   })
+}
+
+/**
+ * fetch autenticado para o que não passa por request(): uploads (FormData),
+ * downloads e impressão. Renova a sessão e repete uma vez no 401, como
+ * request() já fazia. Antes estas chamadas falhavam para sempre depois de 15
+ * minutos parado, e o aluno perdia a gravação de leitura (M6).
+ *
+ * @param {string | URL} url
+ * @param {RequestInit} [init]
+ */
+export async function authFetch(url, init = {}) {
+  const run = () =>
+    fetch(url, {
+      ...init,
+      headers: { ...(init.headers ?? {}), ...authHeaders() },
+      credentials: 'include',
+    })
+  let response = await run()
+  if (response.status === 401 && (await rotateRefresh())) {
+    response = await run()
+  }
+  return response
 }
 
 /** Cabeçalhos de identidade (Authorization: Bearer). */

@@ -258,24 +258,29 @@ func TestGetStudentHomeTodayExcludesOlderContent(t *testing.T) {
 	}
 }
 
-func TestSameUTCDay(t *testing.T) {
-	base := time.Date(2026, 7, 30, 12, 0, 0, 0, time.UTC)
+func TestSameSchoolDay(t *testing.T) {
+	brt := time.FixedZone("BRT", -3*3600)
+	base := time.Date(2026, 7, 30, 12, 0, 0, 0, time.UTC) // 09h de Brasília
 	cases := []struct {
 		name string
 		a, b time.Time
 		want bool
 	}{
 		{name: "mesmo instante", a: base, b: base, want: true},
-		{name: "mesmo dia UTC extremos", a: time.Date(2026, 7, 30, 0, 0, 0, 0, time.UTC), b: time.Date(2026, 7, 30, 23, 59, 59, 0, time.UTC), want: true},
 		{name: "dia anterior", a: base, b: base.Add(-24 * time.Hour), want: false},
 		{name: "dia seguinte", a: base, b: base.Add(24 * time.Hour), want: false},
-		{name: "timezone diferente mesmo dia UTC", a: base, b: time.Date(2026, 7, 30, 9, 0, 0, 0, time.FixedZone("BRT", -3*3600)), want: true},
-		{name: "timezone cruza meia-noite UTC", a: base, b: time.Date(2026, 7, 30, 22, 0, 0, 0, time.FixedZone("BRT", -3*3600)), want: false},
+		// M4: 22h de Brasília ainda é dia 30 para a escola, embora em UTC
+		// já seja dia 31.
+		{name: "22h de Brasília é o mesmo dia", a: base, b: time.Date(2026, 7, 30, 22, 0, 0, 0, brt), want: true},
+		{name: "23h59 de Brasília é o mesmo dia", a: base, b: time.Date(2026, 7, 30, 23, 59, 0, 0, brt), want: true},
+		{name: "00h01 de Brasília já é o dia seguinte", a: base, b: time.Date(2026, 7, 31, 0, 1, 0, 0, brt), want: false},
+		// 01h UTC do dia 30 = 22h de Brasília do dia 29.
+		{name: "01h UTC é o dia anterior em Brasília", a: base, b: time.Date(2026, 7, 30, 1, 0, 0, 0, time.UTC), want: false},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			if got := sameUTCDay(tc.a, tc.b); got != tc.want {
-				t.Fatalf("sameUTCDay(%v, %v) = %v, quer %v", tc.a, tc.b, got, tc.want)
+			if got := sameSchoolDay(tc.a, tc.b); got != tc.want {
+				t.Fatalf("sameSchoolDay(%v, %v) = %v, quer %v", tc.a, tc.b, got, tc.want)
 			}
 		})
 	}

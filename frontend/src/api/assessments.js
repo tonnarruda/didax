@@ -1,4 +1,4 @@
-import { apiURL, identityHeaders, request } from './client.js'
+import { apiURL, authFetch, identityHeaders, request } from './client.js'
 
 const base = '/assessments'
 
@@ -49,7 +49,7 @@ function exportQuery(format, options = {}) {
 
 /** Baixa a prova (html ou docx/.doc). */
 export async function exportAssessment(id, format, options = {}) {
-  const response = await fetch(
+  const response = await authFetch(
     `${apiURL(`${base}/${encodeURIComponent(id)}/export`)}?${exportQuery(format, options)}`,
     { headers: identityHeaders(), credentials: 'include' },
   )
@@ -77,7 +77,7 @@ export async function exportAssessment(id, format, options = {}) {
  * Abre a prova em HTML e dispara a impressão do navegador (Salvar como PDF).
  */
 export async function printAssessmentPDF(id, options = {}) {
-  const response = await fetch(
+  const response = await authFetch(
     `${apiURL(`${base}/${encodeURIComponent(id)}/export`)}?${exportQuery('html', options)}`,
     { headers: identityHeaders(), credentials: 'include' },
   )

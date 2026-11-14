@@ -21,7 +21,10 @@ const ACTIONS = [
 
 export default function AIChatPage() {
   const navigate = useNavigate()
-  const { href } = useRole()
+  const { href, readOnly } = useRole()
+  // Coordenação não cria plano: o atalho levava a uma rota
+  // inexistente para ela e mostrava "id do plano deve ser um UUID" (B2).
+  const actions = readOnly ? ACTIONS.filter((a) => a.id !== 'plano') : ACTIONS
   const { data, error, loading, reload, setData } = useAsync((signal) => listMessages(signal))
   const [text, setText] = useState('')
   const [busy, setBusy] = useState(false)
@@ -105,7 +108,7 @@ export default function AIChatPage() {
           </form>
 
           <div className="ai-chat__shortcuts">
-            {ACTIONS.map((action) => (
+            {actions.map((action) => (
               <button
                 key={action.id}
                 type="button"

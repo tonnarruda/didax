@@ -15,6 +15,11 @@ import (
 
 const maxScanBytes = 12 << 20
 
+// maxScanImageBytes é o teto de foto: a API aceita 10 MB em base64 por imagem
+// (platform.claude.com/docs/en/build-with-claude/vision), ou seja ~7,5 MB do
+// arquivo original. 7 MB deixa folga.
+const maxScanImageBytes = 7_000_000
+
 // ScanFile é um arquivo de prova respondida a importar.
 type ScanFile struct {
 	StudentID   string
@@ -138,6 +143,12 @@ func (s *Service) importOneScan(
 		return nil, fmt.Errorf("tipo de arquivo não suportado")
 	}
 	file.ContentType = detected
+	// A API da Claude aceita imagem de até 10 MB já em base64 (~7,5 MB do
+	// arquivo original). Acima disso a foto passava aqui e a IA recusava com
+	// erro técnico. PDF vai como documento e cabe nos 12 MB.
+	if strings.HasPrefix(detected, "image/") && len(file.Bytes) > maxScanImageBytes {
+		return nil, fmt.Errorf("foto acima de 7 MB: reduza a resolução ou tire a foto de novo")
+	}
 
 	existing, err := s.repo.ListSubmissions(ctx, actor.TenantID, "", ports.CorrectionFilter{
 		AssessmentID: assessmentID, StudentID: file.StudentID,
@@ -153,6 +164,14 @@ func (s *Service) importOneScan(
 	if err := s.store.Put(ctx, key, file.Bytes, file.ContentType); err != nil {
 		return nil, fmt.Errorf("falha ao gravar arquivo: %w", err)
 	}
+	// Scan de menor só fica guardado se virar submissão. Se a IA ou a gravação
+	// falharem, o arquivo era esquecido no disco até a purga anual (M11).
+	committed := false
+	defer func() {
+		if !committed {
+			_ = s.store.Delete(context.WithoutCancel(ctx), key)
+		}
+	}()
 
 	graded, err := s.ai.GradeFromScan(ctx, ports.ScanGradeInput{
 		StudentName: "Aluno", Title: asm.Title, Subject: asm.Subject, Grade: asm.Grade,
@@ -180,6 +199,7 @@ func (s *Service) importOneScan(
 	if err := s.repo.InsertSubmission(ctx, value); err != nil {
 		return nil, err
 	}
+	committed = true
 	return value, nil
 }
 

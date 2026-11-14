@@ -55,6 +55,7 @@ type Server struct {
 	hsts           bool
 	limiter        *aiLimiter
 	schoolLimiter  *aiLimiter
+	studentLimiter *aiLimiter
 	loginLimiter   *aiLimiter
 	fluencyEnabled bool
 }
@@ -93,6 +94,8 @@ func NewServer(deps Deps, auth Authenticator, log *slog.Logger, catalog *bncc.Ca
 		exposeDocs:    true,
 		limiter:       newAILimiter(60, time.Minute),
 		schoolLimiter: newAILimiter(200, time.Hour),
+		// Chat dos alunos: cota própria por escola, fora da dos professores.
+		studentLimiter: newAILimiter(300, time.Hour),
 		// Falhas de login por e-mail: 10 em 15 min. Chaveado por conta, não por
 		// IP, para não bloquear a escola inteira atrás do mesmo NAT.
 		loginLimiter:   newAILimiter(10, 15*time.Minute),
@@ -257,7 +260,7 @@ func (s *Server) Handler() http.Handler {
 	authed.HandleFunc("GET /v1/reports/bncc-coverage", s.reportBNCCCoverage)
 	authed.HandleFunc("GET /v1/library", s.searchLibrary)
 	authed.HandleFunc("GET /v1/ai/threads/current/messages", s.listAIChatMessages)
-	authed.HandleFunc("POST /v1/ai/threads/current/messages", s.limitAI(s.postAIChatMessage))
+	authed.HandleFunc("POST /v1/ai/threads/current/messages", s.limitAIChat(s.postAIChatMessage))
 	authed.HandleFunc("GET /v1/ai/tip", s.aiDailyTip)
 	authed.HandleFunc("GET /v1/home", s.getHome)
 	authed.HandleFunc("GET /v1/handoffs/{module}", s.getHandoff)
@@ -275,21 +278,52 @@ func (s *Server) Handler() http.Handler {
 func (s *Server) limitAI(h http.HandlerFunc) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		actor := actorFrom(r.Context())
-		key := actor.TenantID + "\x00" + actor.UserID
-		if s.limiter != nil && !s.limiter.Allow(key) {
-			s.writeError(w, r, errRateLimited())
+		// Papel antes da cota: aluno e coordenação não geram conteúdo, e a
+		// tentativa negada consumia a cota da escola. 200 chamadas negadas de
+		// um aluno bloqueavam os professores por até 1h (A5).
+		if !lessonplan.CanCreate(actor) {
+			s.writeError(w, r, lessonplan.Forbidden("geração com IA disponível apenas para professores"))
 			return
 		}
-		if s.schoolLimiter != nil && !s.schoolLimiter.Allow(actor.TenantID) {
-			s.writeError(w, r, errRateLimited())
+		if !s.debitAI(w, r, actor, s.schoolLimiter) {
 			return
 		}
-		s.log.InfoContext(r.Context(), "ia: uso",
-			slog.String("tenant", actor.TenantID),
-			slog.String("route", r.URL.Path),
-		)
 		h(w, r)
 	}
+}
+
+// limitAIChat é a cota do chat do Tuco, aberto a todos os papéis. Alunos usam
+// uma cota própria por escola, separada da dos professores (A5, decisão D5).
+func (s *Server) limitAIChat(h http.HandlerFunc) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		actor := actorFrom(r.Context())
+		pool := s.schoolLimiter
+		if lessonplan.IsStudent(actor) {
+			pool = s.studentLimiter
+		}
+		if !s.debitAI(w, r, actor, pool) {
+			return
+		}
+		h(w, r)
+	}
+}
+
+// debitAI aplica a cota por usuário e a cota compartilhada indicada.
+func (s *Server) debitAI(w http.ResponseWriter, r *http.Request, actor lessonplan.Actor, pool *aiLimiter) bool {
+	key := actor.TenantID + "\x00" + actor.UserID
+	if s.limiter != nil && !s.limiter.Allow(key) {
+		s.writeError(w, r, errRateLimited())
+		return false
+	}
+	if pool != nil && !pool.Allow(actor.TenantID) {
+		s.writeError(w, r, errRateLimited())
+		return false
+	}
+	s.log.InfoContext(r.Context(), "ia: uso",
+		slog.String("tenant", actor.TenantID),
+		slog.String("route", r.URL.Path),
+	)
+	return true
 }
 
 func (s *Server) health(w http.ResponseWriter, _ *http.Request) {

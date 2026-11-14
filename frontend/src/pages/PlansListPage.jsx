@@ -15,6 +15,7 @@ import {
   unarchivePlan,
 } from '../api/lessonPlans.js'
 import { useAsync } from '../hooks/useAsync.js'
+import { useAuth } from '../hooks/useAuth.jsx'
 import { useRole } from '../hooks/useRole.jsx'
 import { showApproveAction } from '../lib/rolePath.js'
 import { PanelEmpty, PanelError, PanelLoading } from '../components/PanelState.jsx'
@@ -75,6 +76,9 @@ const PAGE_SIZE = 6
 export default function PlansListPage() {
   const navigate = useNavigate()
   const { readOnly, href, isCoordinator } = useRole()
+  const { user } = useAuth()
+  // Só o autor favorita: o favorito é do plano, não de cada usuário (M8).
+  const canStar = (plan) => !readOnly && plan.owner_id === user?.id
   const [params, setParams] = useSearchParams()
   const [feedback, setFeedback] = useState(null)
   const [busyId, setBusyId] = useState(null)
@@ -227,7 +231,7 @@ export default function PlansListPage() {
   }
 
   const toggleFavorite = (plan) => {
-    if (readOnly) return
+    if (!canStar(plan)) return
     run(
       plan,
       plan.favorite ? 'Removido dos favoritos' : 'Adicionado aos favoritos',
@@ -404,7 +408,7 @@ export default function PlansListPage() {
             <ul className={`plan-list plan-list--${view}`}>
               {visible.map((plan) => (
                 <li key={plan.id} className={`plan-card${busyId === plan.id ? ' plan-card--busy' : ''}`}>
-                  {!readOnly && (
+                  {canStar(plan) && (
                     <button
                       type="button"
                       className="plan-card__star"
@@ -415,7 +419,7 @@ export default function PlansListPage() {
                       <IconStar filled={plan.favorite} />
                     </button>
                   )}
-                  {readOnly && plan.favorite && (
+                  {!canStar(plan) && plan.favorite && (
                     <span className="plan-card__star plan-card__star--static" aria-label="Favorito">
                       <IconStar filled />
                     </span>

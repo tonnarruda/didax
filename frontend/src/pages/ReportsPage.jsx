@@ -9,6 +9,7 @@ import { useAsync } from '../hooks/useAsync.js'
 import { useRole } from '../hooks/useRole.jsx'
 import './ModulePages.css'
 import './ReportsPage.css'
+import { scoreLabel } from '../lib/format.js'
 
 export default function ReportsPage() {
   const { href } = useRole()
@@ -32,7 +33,6 @@ export default function ReportsPage() {
     { deps: [classId, year, bimester] },
   )
 
-  const avg = data?.avg_score ?? 0
   const atRisk = data?.at_risk_students ?? []
   const hard = data?.hard_topics ?? []
   const evolution = data?.class_evolution ?? []
@@ -94,7 +94,7 @@ export default function ReportsPage() {
           <div className="reports-grid">
             <section className="card module-card reports-stat">
               <span className="reports-stat__label">Média geral</span>
-              <strong className="reports-stat__value">{data?.avg_score == null ? '—' : Number(avg).toFixed(1)}</strong>
+              <strong className="reports-stat__value">{scoreLabel(data?.avg_score)}</strong>
               <span className="reports-stat__foot">Notas lançadas nas correções</span>
             </section>
             <section className="card module-card reports-stat">
@@ -134,7 +134,7 @@ export default function ReportsPage() {
                   <li key={s.id} className="module-list__row">
                     <span>
                       <strong>{s.name}</strong>
-                      <span className="module-list__meta">Média {s.score.toFixed(1)}</span>
+                      <span className="module-list__meta">Média {scoreLabel(s.score)}</span>
                     </span>
                   </li>
                 ))}

@@ -4,7 +4,7 @@ import { getStudentHome } from '../api/student.js'
 import { PanelError, PanelLoading } from '../components/PanelState.jsx'
 import { useAsync } from '../hooks/useAsync.js'
 import { useRole } from '../hooks/useRole.jsx'
-import { shortDate } from '../lib/format.js'
+import { scoreLabel, shortDate } from '../lib/format.js'
 import './HomePage.css'
 import './HomeStudentPage.css'
 
@@ -148,7 +148,7 @@ export default function HomeStudentPage() {
               {grades.map((item) => (
                 <li key={item.id}>
                   <Link to={href('/correcoes')}>
-                    <strong>Nota {Number(item.score).toFixed(1)}</strong>
+                    <strong>Nota {scoreLabel(item.score)}</strong>
                     <span>
                       {item.assessment_title || item.assessment_id}
                       {item.updated_at ? ` · ${shortDate(item.updated_at)}` : ''}

@@ -3,6 +3,7 @@ package home
 import (
 	"context"
 	"errors"
+	"fmt"
 	"io"
 	"log/slog"
 	"testing"
@@ -162,7 +163,7 @@ func TestGetCoordinatorHome(t *testing.T) {
 	if got.RecentAssessments[0].OwnerID != bruno.UserID || got.RecentAssessments[0].Title != "Prova Bruno" {
 		t.Fatalf("recent assessment = %+v", got.RecentAssessments[0])
 	}
-	if got.Analytics == nil || got.Analytics.AvgScore != 8 {
+	if got.Analytics == nil || avgOf(got.Analytics.AvgScore) != 8 {
 		t.Fatalf("analytics = %+v, quer AvgScore=8", got.Analytics)
 	}
 
@@ -340,5 +341,74 @@ func TestGetStudentHome(t *testing.T) {
 
 	if _, err := service.GetStudentHome(ctx, prof); lessonplan.CodeOf(err) != lessonplan.CodeForbidden {
 		t.Fatalf("professor deveria receber forbidden, veio %v", err)
+	}
+}
+
+// avgOf lê a média, que é nula quando não há nota.
+func avgOf(v *float64) float64 {
+	if v == nil {
+		return -1
+	}
+	return *v
+}
+
+func TestCoordinatorQueueIgnoresRecencyWindowAndTrash(t *testing.T) {
+	// M2: a fila era filtrada dentro dos 50 planos editados mais recentemente
+	// (um plano enviado sumia depois de 50 edições na escola), e lixeira e
+	// arquivados entravam em "recentes" e no total.
+	repo := memrepo.New()
+	clock := &sys.FixedClock{T: time.Date(2026, 7, 30, 12, 0, 0, 0, time.UTC)}
+	ids := &sys.SeqIDGen{}
+	cal := calendar.New(repo, clock, ids)
+	plansSvc := plans.New(repo, &ai.Fake{}, analytics.NewRecorder(), clock, ids, plans.Options{
+		Logger: slog.New(slog.NewTextHandler(io.Discard, nil)),
+	})
+	service := New(repo, repo, repo, repo, repo, cal, reports.New(repo, repo, repo), aichat.New(repo, cal, &ai.Fake{}, clock, ids), appsettings.New(repo, clock), clock)
+	ana := lessonplan.Actor{TenantID: "sch_a", UserID: "usr_ana", Name: "Ana", Role: lessonplan.RoleProfessor}
+	coord := lessonplan.Actor{TenantID: "sch_a", UserID: "usr_coord", Name: "Coord", Role: lessonplan.RoleCoordinator}
+	ctx := context.Background()
+
+	newPlan := func(title string) *lessonplan.Plan {
+		p, err := plansSvc.Create(ctx, ana, plans.CreateInput{
+			Info: lessonplan.Info{Title: title, Subject: "História", Grade: "9º ano", DurationMinutes: 50},
+			Content: lessonplan.Content{
+				Objectives: []string{"Obj"}, Syllabus: "S", Methodology: "M",
+				Stages: []lessonplan.Stage{{Name: "A", DurationMinutes: 50, Description: "D"}},
+			},
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return p
+	}
+
+	submitted := newPlan("Enviado primeiro")
+	if _, err := plansSvc.SubmitForReview(ctx, ana, submitted.ID); err != nil {
+		t.Fatal(err)
+	}
+	for i := 0; i < 55; i++ {
+		clock.T = clock.T.Add(time.Minute) // editados depois do enviado
+		newPlan(fmt.Sprintf("Rascunho %02d", i))
+	}
+	clock.T = clock.T.Add(time.Minute)
+	trashed := newPlan("Vai para a lixeira")
+	if _, err := plansSvc.Trash(ctx, ana, trashed.ID); err != nil {
+		t.Fatal(err)
+	}
+
+	got, err := service.GetCoordinatorHome(ctx, coord)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(got.PendingApprovals) != 1 || got.PendingApprovals[0].ID != submitted.ID {
+		t.Fatalf("fila = %+v; quer só %q", got.PendingApprovals, submitted.Info.Title)
+	}
+	for _, r := range got.RecentPlans {
+		if r.ID == trashed.ID {
+			t.Fatal("plano na lixeira apareceu em recentes")
+		}
+	}
+	if got.Stats.Plans != 56 {
+		t.Fatalf("total de planos = %d; quer 56 (sem a lixeira)", got.Stats.Plans)
 	}
 }

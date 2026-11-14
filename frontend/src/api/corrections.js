@@ -1,4 +1,4 @@
-import { ApiError, ErrorCode, apiURL, identityHeaders, request } from './client.js'
+import { ApiError, ErrorCode, apiURL, authFetch, identityHeaders, request } from './client.js'
 
 const base = '/corrections'
 
@@ -42,11 +42,28 @@ export function suggestFeedback(id, signal) {
   })
 }
 
+/** Teto de arquivos por requisição (MaxScansPerImport no backend). */
+export const SCANS_PER_REQUEST = 10
+
 /**
- * Importa scans (foto/PDF) e corrige com IA.
+ * Importa scans (foto/PDF) e corrige com IA, em lotes de SCANS_PER_REQUEST.
+ * Mandar a turma toda numa requisição passava do timeout do servidor (M10).
+ * Os índices de erro voltam relativos à lista original.
  * @param {{ assessmentId: string, classId: string, files: { file: File, studentId: string, studentName: string }[] }} payload
  */
 export async function importScans(payload, signal) {
+  const items = []
+  const errors = []
+  for (let start = 0; start < payload.files.length; start += SCANS_PER_REQUEST) {
+    const batch = payload.files.slice(start, start + SCANS_PER_REQUEST)
+    const result = await importScanBatch({ ...payload, files: batch }, signal)
+    items.push(...result.items)
+    errors.push(...result.errors.map((e) => ({ ...e, index: (e.index ?? 0) + start })))
+  }
+  return { items, errors }
+}
+
+async function importScanBatch(payload, signal) {
   const form = new FormData()
   form.append('assessment_id', payload.assessmentId)
   form.append('class_id', payload.classId)
@@ -59,7 +76,7 @@ export async function importScans(payload, signal) {
   const url = new URL(apiURL(`${base}/import`), window.location.origin)
   let response
   try {
-    response = await fetch(url, {
+    response = await authFetch(url, {
       method: 'POST',
       headers: { ...identityHeaders() },
       credentials: 'include',
@@ -102,7 +119,7 @@ export function attachmentURL(submissionId, index) {
 
 /** Abre o anexo em nova aba com cabeçalhos de identidade. */
 export async function openAttachment(submissionId, index) {
-  const response = await fetch(attachmentURL(submissionId, index), {
+  const response = await authFetch(attachmentURL(submissionId, index), {
     headers: identityHeaders(),
     credentials: 'include',
   })

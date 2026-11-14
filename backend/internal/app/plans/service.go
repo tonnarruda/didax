@@ -213,6 +213,17 @@ type UpdateInput struct {
 	Patch           lessonplan.Patch
 }
 
+// ensureFavoriteOwner restringe o favorito ao dono do plano. O favorito é um
+// campo único do plano: quem só via o plano (coordenação, aluno, colega com
+// compartilhamento) ligava e desligava a estrela do dono e mudava a ordem dos
+// recentes dele (M8, decisão D4). Favorito por usuário fica para depois.
+func ensureFavoriteOwner(p *lessonplan.Plan, actor lessonplan.Actor) error {
+	if p.OwnerID != actor.UserID {
+		return lessonplan.Forbidden("só o autor do plano pode favoritá-lo")
+	}
+	return nil
+}
+
 // Update aplica uma alteração parcial — FR-13, FR-14, FR-18.
 func (s *Service) Update(ctx context.Context, actor lessonplan.Actor, id string, in UpdateInput) (*lessonplan.Plan, error) {
 	p, err := s.load(ctx, actor, id, lessonplan.CapEdit)
@@ -224,6 +235,11 @@ func (s *Service) Update(ctx context.Context, actor lessonplan.Actor, id string,
 	}
 	if err := s.checkExpectedVersion(p, in.ExpectedVersion); err != nil {
 		return nil, err
+	}
+	if in.Patch.Favorite != nil {
+		if err := ensureFavoriteOwner(p, actor); err != nil {
+			return nil, err
+		}
 	}
 
 	versioned, err := p.Apply(in.Patch, s.clock.Now())
@@ -247,6 +263,9 @@ func (s *Service) Update(ctx context.Context, actor lessonplan.Actor, id string,
 func (s *Service) SetFavorite(ctx context.Context, actor lessonplan.Actor, id string, favorite bool) (*lessonplan.Plan, error) {
 	p, err := s.load(ctx, actor, id, lessonplan.CapView)
 	if err != nil {
+		return nil, err
+	}
+	if err := ensureFavoriteOwner(p, actor); err != nil {
 		return nil, err
 	}
 	p.SetFavorite(favorite, s.clock.Now())

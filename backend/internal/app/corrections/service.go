@@ -47,10 +47,52 @@ func (s *Service) Create(ctx context.Context, actor lessonplan.Actor, in correct
 	if err != nil {
 		return nil, err
 	}
+	if err := s.checkTeacherSubmission(ctx, actor, in); err != nil {
+		return nil, err
+	}
 	if err := s.repo.InsertSubmission(ctx, value); err != nil {
 		return nil, err
 	}
 	return value, nil
+}
+
+// checkTeacherSubmission valida o lançamento manual de uma submissão pelo
+// professor. Sem isso, um professor criava submissão para a prova de outro e
+// lia o gabarito pelo GET /exam, e ainda bloqueava o envio real do aluno com
+// "você já enviou esta prova" (M1). Tudo responde not_found, sem revelar o que
+// existe em outra conta.
+func (s *Service) checkTeacherSubmission(ctx context.Context, actor lessonplan.Actor, in correction.Input) error {
+	if s.assessments == nil || s.classes == nil {
+		// Só em testes de unidade que montam o serviço sem avaliações e turmas.
+		// main.go sempre liga os dois.
+		return nil
+	}
+	notFound := lessonplan.NotFound("avaliação não encontrada")
+	asm, err := s.assessments.FindAssessmentByID(ctx, actor.TenantID, strings.TrimSpace(in.AssessmentID))
+	if err != nil {
+		if lessonplan.CodeOf(err) == lessonplan.CodeNotFound {
+			return notFound
+		}
+		return err
+	}
+	if asm.OwnerID != actor.UserID {
+		return notFound
+	}
+	classID := strings.TrimSpace(in.ClassID)
+	if !containsID(asm.ClassIDs, classID) {
+		return lessonplan.NotFound("turma não encontrada nesta avaliação")
+	}
+	class, err := s.classes.FindClassByID(ctx, actor.TenantID, classID)
+	if err != nil {
+		if lessonplan.CodeOf(err) == lessonplan.CodeNotFound {
+			return lessonplan.NotFound("turma não encontrada nesta avaliação")
+		}
+		return err
+	}
+	if !class.HasStudent(strings.TrimSpace(in.StudentID)) {
+		return lessonplan.NotFound("aluno não encontrado nesta turma")
+	}
+	return nil
 }
 
 func (s *Service) createStudentSubmission(ctx context.Context, actor lessonplan.Actor, in correction.Input) (*correction.Submission, error) {
@@ -71,8 +113,11 @@ func (s *Service) createStudentSubmission(ctx context.Context, actor lessonplan.
 	if asm.Status != assessment.StatusPublished || !hasClassOverlap(asm.ClassIDs, classIDs) {
 		return nil, lessonplan.NotFound("avaliação não encontrada")
 	}
+	// Turma ausente ou que não é do aluno: usa a que ele tem em comum com a
+	// prova. Clientes antigos mandavam a primeira turma da prova e barravam
+	// quem estava em outra (A2).
 	classID := strings.TrimSpace(in.ClassID)
-	if classID == "" {
+	if classID == "" || !containsID(classIDs, classID) || !containsID(asm.ClassIDs, classID) {
 		classID = firstOverlap(asm.ClassIDs, classIDs)
 	}
 	if classID == "" || !containsID(classIDs, classID) || !containsID(asm.ClassIDs, classID) {
@@ -171,7 +216,9 @@ func (s *Service) Get(ctx context.Context, actor lessonplan.Actor, id string) (*
 	}
 	if lessonplan.IsStudent(actor) {
 		if value.StudentID == actor.UserID {
-			return value, nil
+			// Nota parcial (correção pelo gabarito em prova mista) não aparece
+			// para o aluno antes de o professor concluir.
+			return value.HideUngraded(), nil
 		}
 		return nil, lessonplan.NotFound("submissão não encontrada")
 	}
@@ -226,7 +273,14 @@ func (s *Service) List(ctx context.Context, actor lessonplan.Actor, filter ListF
 	}
 	if lessonplan.IsStudent(actor) {
 		filter.StudentID = actor.UserID
-		return s.repo.ListSubmissions(ctx, actor.TenantID, "", filter)
+		items, err := s.repo.ListSubmissions(ctx, actor.TenantID, "", filter)
+		if err != nil {
+			return nil, err
+		}
+		for i, item := range items {
+			items[i] = item.HideUngraded()
+		}
+		return items, nil
 	}
 	return s.repo.ListSubmissions(ctx, actor.TenantID, lessonplan.ReadOwnerFilter(actor), filter)
 }
@@ -272,9 +326,16 @@ func (s *Service) AutoGrade(ctx context.Context, actor lessonplan.Actor, id stri
 	if err != nil {
 		return nil, err
 	}
-	score, detail := scoreByAnswerKey(asm.Items, value.Answers)
-	feedback := mergeGradeFeedback(value.Feedback, detail)
-	if err := value.Grade(score, feedback, s.clock.Now()); err != nil {
+	result, err := gradeByAnswerKey(asm.Items, value.Answers)
+	if err != nil {
+		return nil, err
+	}
+	feedback := mergeGradeFeedback(value.Feedback, result.detail)
+	apply := value.Grade
+	if !result.complete {
+		apply = value.Prefill
+	}
+	if err := apply(result.score, feedback, s.clock.Now()); err != nil {
 		return nil, err
 	}
 	if err := s.repo.UpdateSubmission(ctx, value); err != nil {

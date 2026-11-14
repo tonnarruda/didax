@@ -3,6 +3,7 @@ package assessments
 
 import (
 	"context"
+	"fmt"
 	"strings"
 
 	"github.com/tonnarruda/didax/backend/internal/domain/assessment"
@@ -19,6 +20,15 @@ type Service struct {
 	ai      ports.QuestionAI
 	clock   sys.Clock
 	ids     sys.IDGen
+	// submissions é opcional: quando presente, impede mudar a correção de uma
+	// prova que já recebeu envios (A7). Ligado em main.go via WithSubmissions.
+	submissions ports.CorrectionRepository
+}
+
+// WithSubmissions liga a checagem de envios antes de alterar as questões.
+func (s *Service) WithSubmissions(repo ports.CorrectionRepository) *Service {
+	s.submissions = repo
+	return s
 }
 
 // CreateInput contém os dados para criar uma avaliação.
@@ -126,6 +136,11 @@ func (s *Service) Update(ctx context.Context, actor lessonplan.Actor, id string,
 	if err != nil {
 		return nil, err
 	}
+	if in.Items != nil && assessment.ItemsChangeGrading(value.Items, *in.Items) {
+		if err := s.ensureNoSubmissions(ctx, value); err != nil {
+			return nil, err
+		}
+	}
 	if err := value.Update(in, s.clock.Now()); err != nil {
 		return nil, err
 	}
@@ -133,6 +148,25 @@ func (s *Service) Update(ctx context.Context, actor lessonplan.Actor, id string,
 		return nil, err
 	}
 	return value, nil
+}
+
+// ensureNoSubmissions recusa mudar a correção de uma prova que já tem envio:
+// as respostas são casadas por posição, e trocar questão, gabarito ou pontos
+// corrigiria o aluno contra uma prova que ele não respondeu (A7).
+func (s *Service) ensureNoSubmissions(ctx context.Context, value *assessment.Assessment) error {
+	if s.submissions == nil {
+		return nil
+	}
+	subs, err := s.submissions.ListSubmissions(ctx, value.TenantID, "", ports.CorrectionFilter{AssessmentID: value.ID})
+	if err != nil {
+		return err
+	}
+	if len(subs) > 0 {
+		return lessonplan.Conflict(fmt.Sprintf(
+			"a avaliação já recebeu %d envio(s): não dá para mudar questões, gabarito ou pontos. "+
+				"Para outra versão, crie uma nova avaliação", len(subs)))
+	}
+	return nil
 }
 
 // Delete remove uma avaliação do ator.

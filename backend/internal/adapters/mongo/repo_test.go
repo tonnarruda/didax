@@ -734,3 +734,25 @@ func TestDocumentShapeMatchesDataModel(t *testing.T) {
 		}
 	}
 }
+
+func TestListAwaitingReviewFilter(t *testing.T) {
+	// Fila de aprovação do coordenador (M2): só rascunhos enviados.
+	repo := setup(t)
+	ctx := context.Background()
+	waiting := newPlan("lp_fila", "usr_ana", "Enviado")
+	waiting.AwaitingReview = true
+	other := newPlan("lp_rasc", "usr_ana", "Rascunho comum")
+	for _, p := range []*lessonplan.Plan{waiting, other} {
+		if err := repo.Insert(ctx, p); err != nil {
+			t.Fatal(err)
+		}
+	}
+	coord := lessonplan.Actor{UserID: "usr_coord", Role: lessonplan.RoleCoordinator, TenantID: tenant}
+	page, err := repo.List(ctx, coord, lessonplan.Query{AwaitingReview: true}.Normalize())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(page.Items) != 1 || page.Items[0].ID != "lp_fila" {
+		t.Fatalf("fila = %d itens; quer só lp_fila", len(page.Items))
+	}
+}

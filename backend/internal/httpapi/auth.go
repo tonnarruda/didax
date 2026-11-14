@@ -156,6 +156,17 @@ func (s *Server) authenticate(next http.Handler) http.Handler {
 			s.writeError(w, r, err)
 			return
 		}
+		// As turmas do aluno vêm da matrícula atual, não do token: o token
+		// carregava as turmas do diretório estático, e plano e home divergiam
+		// (plano aparecia na home e dava 404 ao abrir). Fonte única (A1).
+		if lessonplan.IsStudent(actor) && s.classes != nil {
+			enrolled, err := s.classes.EnrolledClassIDs(r.Context(), actor.TenantID, actor.UserID)
+			if err != nil {
+				s.writeError(w, r, err)
+				return
+			}
+			actor.ClassIDs = enrolled
+		}
 		ctx := context.WithValue(r.Context(), actorCtxKey{}, actor)
 		next.ServeHTTP(w, r.WithContext(ctx))
 	})

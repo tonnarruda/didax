@@ -115,14 +115,16 @@ func (s *Service) GetStudentHome(ctx context.Context, actor lessonplan.Actor) (*
 	}
 	graded := filterGradedSubmissions(submissions)
 
+	// As turmas vêm da matrícula: é a mesma fonte para eventos e planos.
+	listActor := actor
+	listActor.ClassIDs = append([]string(nil), classIDs...)
+
 	now := s.clock.Now()
-	events, err := s.calendar.List(ctx, actor, now, now.AddDate(0, 0, 7))
+	events, err := s.calendar.List(ctx, listActor, now, now.AddDate(0, 0, 7))
 	if err != nil {
 		return nil, err
 	}
 
-	listActor := actor
-	listActor.ClassIDs = append([]string(nil), classIDs...)
 	page, err := s.plans.List(ctx, listActor, lessonplan.Query{Statuses: []lessonplan.Status{lessonplan.StatusPublished}, Limit: lessonplan.MaxLimit}.Normalize())
 	if err != nil {
 		return nil, err
@@ -249,7 +251,7 @@ func studentPlansAndHomework(plans []*lessonplan.Plan, classIDs []string, now ti
 		if p.PublishedAt != nil {
 			day = *p.PublishedAt
 		}
-		if !sameUTCDay(day, now) {
+		if !sameSchoolDay(day, now) {
 			continue
 		}
 		updated := p.UpdatedAt.UTC().Format("2006-01-02T15:04:05Z")
@@ -274,7 +276,7 @@ func filterPublishedMaterialsForClasses(all []*material.Material, classIDs []str
 		if !intersectsIDs(item.ClassIDs, classIDs) {
 			continue
 		}
-		if !sameUTCDay(item.UpdatedAt, now) {
+		if !sameSchoolDay(item.UpdatedAt, now) {
 			continue
 		}
 		out = append(out, StudentMaterialCard{
@@ -288,7 +290,7 @@ func filterPublishedMaterialsForClasses(all []*material.Material, classIDs []str
 func assessmentsToday(all []*assessment.Assessment, now time.Time) []StudentAssessmentCard {
 	out := make([]StudentAssessmentCard, 0)
 	for _, a := range all {
-		if a == nil || !sameUTCDay(a.UpdatedAt, now) {
+		if a == nil || !sameSchoolDay(a.UpdatedAt, now) {
 			continue
 		}
 		out = append(out, StudentAssessmentCard{
@@ -302,16 +304,23 @@ func assessmentsToday(all []*assessment.Assessment, now time.Time) []StudentAsse
 func eventsToday(events []*calevent.Event, now time.Time) []*calevent.Event {
 	out := make([]*calevent.Event, 0)
 	for _, event := range events {
-		if event != nil && sameUTCDay(event.StartsAt, now) {
+		if event != nil && sameSchoolDay(event.StartsAt, now) {
 			out = append(out, event)
 		}
 	}
 	return out
 }
 
-func sameUTCDay(a, b time.Time) bool {
-	ay, am, ad := a.UTC().Date()
-	by, bm, bd := b.UTC().Date()
+// schoolZone é o fuso do "hoje" da escola: Brasília (UTC−3). Fuso fixo de
+// propósito: o Brasil não tem horário de verão desde 2019, e assim não há
+// dependência da base de fusos do sistema no container.
+var schoolZone = time.FixedZone("America/Sao_Paulo", -3*60*60)
+
+// sameSchoolDay compara o dia no fuso da escola. Antes comparava em UTC, e das
+// 21h às 23h59 o "hoje" do aluno virava o dia seguinte (M4).
+func sameSchoolDay(a, b time.Time) bool {
+	ay, am, ad := a.In(schoolZone).Date()
+	by, bm, bd := b.In(schoolZone).Date()
 	return ay == by && am == bm && ad == bd
 }
 

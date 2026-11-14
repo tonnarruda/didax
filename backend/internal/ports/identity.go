@@ -23,13 +23,20 @@ type RefreshSession struct {
 	FamilyID  string
 	ExpiresAt time.Time
 	RevokedAt *time.Time
+	// Rotated indica que a revogação veio de uma rotação normal (RevokeRefresh),
+	// não de logout ou de roubo detectado (RevokeRefreshFamily). Só um token
+	// rotacionado há instantes pode ser reapresentado sem matar a família (M9).
+	Rotated bool
 }
 
 // SessionStore persiste refresh rotativo e a denylist de access tokens.
 type SessionStore interface {
 	InsertRefresh(ctx context.Context, s RefreshSession) error
 	FindRefresh(ctx context.Context, tokenHash string) (*RefreshSession, error)
+	// RevokeRefresh revoga um token por rotação (marca Rotated).
 	RevokeRefresh(ctx context.Context, tokenHash string, at time.Time) error
+	// RevokeRefreshFamily revoga a família inteira (logout, roubo) e desmarca
+	// Rotated: depois disso nenhum token da família tem tolerância.
 	RevokeRefreshFamily(ctx context.Context, familyID string, at time.Time) error
 	RevokeAccess(ctx context.Context, jti string, until time.Time) error
 	AccessRevoked(ctx context.Context, jti string) (bool, error)

@@ -26,7 +26,9 @@ type EvolutionPoint struct {
 
 // SummaryResult contém os indicadores consolidados.
 type SummaryResult struct {
-	AvgScore       float64          `json:"avg_score"`
+	// AvgScore é nulo quando não há nenhuma nota: a tela mostra "—" em vez de
+	// "0,0", que parecia "todos tiraram zero" (B4).
+	AvgScore       *float64         `json:"avg_score"`
 	AtRiskStudents []AtRiskStudent  `json:"at_risk_students"`
 	HardTopics     []string         `json:"hard_topics"`
 	ClassEvolution []EvolutionPoint `json:"class_evolution"`
@@ -94,7 +96,8 @@ func (s *Service) Summary(ctx context.Context, actor lessonplan.Actor, classID s
 		result.ClassEvolution = append(result.ClassEvolution, EvolutionPoint{Label: fmt.Sprintf("%d", count), Value: score})
 	}
 	if count > 0 {
-		result.AvgScore = sum / float64(count)
+		avg := sum / float64(count)
+		result.AvgScore = &avg
 	}
 	if len(result.ClassEvolution) > 10 {
 		result.ClassEvolution = result.ClassEvolution[len(result.ClassEvolution)-10:]

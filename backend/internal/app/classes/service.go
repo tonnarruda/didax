@@ -7,6 +7,7 @@ import (
 
 	"github.com/tonnarruda/didax/backend/internal/domain/attendance"
 	"github.com/tonnarruda/didax/backend/internal/domain/classroom"
+	domainid "github.com/tonnarruda/didax/backend/internal/domain/identity"
 	"github.com/tonnarruda/didax/backend/internal/domain/lessonplan"
 	"github.com/tonnarruda/didax/backend/internal/pkg/sys"
 	"github.com/tonnarruda/didax/backend/internal/ports"
@@ -19,6 +20,15 @@ type Service struct {
 	clock      sys.Clock
 	ids        sys.IDGen
 	log        *slog.Logger
+	// users é opcional: com ele, matricular por e-mail usa o ID da conta do
+	// aluno, e a matrícula passa a valer no login dele (A1). Ligado em main.go.
+	users ports.UserDirectory
+}
+
+// WithDirectory liga o vínculo entre matrícula e conta do aluno.
+func (s *Service) WithDirectory(users ports.UserDirectory) *Service {
+	s.users = users
+	return s
 }
 
 // New monta o serviço.
@@ -163,13 +173,93 @@ func (s *Service) AddStudent(ctx context.Context, actor lessonplan.Actor, classI
 	if err != nil {
 		return nil, err
 	}
-	if _, err := c.AddStudent(s.ids.NewID("stu"), in.Name, in.Email, s.clock.Now()); err != nil {
+	id, err := s.studentID(ctx, actor.TenantID, in.Email)
+	if err != nil {
+		return nil, err
+	}
+	if c.HasStudent(id) {
+		return nil, lessonplan.Conflict("este aluno já está nesta turma")
+	}
+	if _, err := c.AddStudent(id, in.Name, in.Email, s.clock.Now()); err != nil {
 		return nil, err
 	}
 	if err := s.repo.UpdateClass(ctx, c); err != nil {
 		return nil, err
 	}
 	return c, nil
+}
+
+// studentID decide o ID da matrícula. Se o e-mail é de uma conta de aluno da
+// mesma escola, usa o ID da conta: é por ele que o resto do sistema reconhece
+// a matrícula (Class.HasStudent). Antes, todo aluno recebia um ID aleatório e
+// a aluna que entrava com a própria conta não via turma nenhuma (A1).
+func (s *Service) studentID(ctx context.Context, tenantID, email string) (string, error) {
+	email = domainid.NormalizeEmail(email)
+	if s.users == nil || email == "" {
+		return s.ids.NewID("stu"), nil
+	}
+	u, err := s.users.FindUserByEmail(ctx, email)
+	if err != nil {
+		if lessonplan.CodeOf(err) == lessonplan.CodeNotFound {
+			return s.ids.NewID("stu"), nil
+		}
+		return "", err
+	}
+	if u.TenantID != tenantID || u.Role != lessonplan.RoleStudent {
+		return s.ids.NewID("stu"), nil
+	}
+	return u.ID, nil
+}
+
+// LinkStudentAccount repara matrículas feitas antes do vínculo por e-mail: a
+// entrada da turma com o e-mail do aluno e ID aleatório passa a usar o ID da
+// conta. É idempotente e roda no login do aluno, então não exige migração.
+func (s *Service) LinkStudentAccount(ctx context.Context, tenantID, userID, email string) error {
+	email = domainid.NormalizeEmail(email)
+	if email == "" || userID == "" {
+		return nil
+	}
+	all, err := s.repo.ListClasses(ctx, tenantID, "")
+	if err != nil {
+		return err
+	}
+	for _, c := range all {
+		if c.HasStudent(userID) {
+			continue
+		}
+		changed := false
+		for i := range c.Students {
+			if domainid.NormalizeEmail(c.Students[i].Email) == email {
+				c.Students[i].ID = userID
+				changed = true
+				break
+			}
+		}
+		if !changed {
+			continue
+		}
+		if err := s.repo.UpdateClass(ctx, c); err != nil {
+			return err
+		}
+		s.log.Info("matrícula vinculada à conta do aluno", "class_id", c.ID, "user_id", userID)
+	}
+	return nil
+}
+
+// EnrolledClassIDs devolve as turmas em que o aluno está matriculado. É a
+// fonte de verdade das turmas do aluno; as do token podem estar defasadas.
+func (s *Service) EnrolledClassIDs(ctx context.Context, tenantID, userID string) ([]string, error) {
+	all, err := s.repo.ListClasses(ctx, tenantID, "")
+	if err != nil {
+		return nil, err
+	}
+	ids := make([]string, 0)
+	for _, c := range all {
+		if c.HasStudent(userID) {
+			ids = append(ids, c.ID)
+		}
+	}
+	return ids, nil
 }
 
 // RemoveStudent remove um aluno.

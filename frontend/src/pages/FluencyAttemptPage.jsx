@@ -8,6 +8,7 @@ import { Banner, Chip, Spinner } from '../components/ui.jsx'
 import { useAsync } from '../hooks/useAsync.js'
 import { useRole } from '../hooks/useRole.jsx'
 import './ModulePages.css'
+import { scoreLabel } from '../lib/format.js'
 
 export default function FluencyAttemptPage() {
   const { id: taskId, attemptId } = useParams()
@@ -147,7 +148,7 @@ export default function FluencyAttemptPage() {
         <h2 className="module-section-title">Resultado</h2>
         <p>
           <strong>Nível:</strong> {attempt.level_label} · <strong>Nota:</strong>{' '}
-          {attempt.score != null ? Number(attempt.score).toFixed(1) : '—'}
+          {scoreLabel(attempt.score)}
         </p>
         {attempt.feedback && <p className="module-list__meta">{attempt.feedback}</p>}
         {attempt.errors?.length > 0 && (
