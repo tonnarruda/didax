@@ -424,3 +424,166 @@ func TestStudentListsOnlyEnrolledClasses(t *testing.T) {
 		t.Fatalf("Get não matriculado = %v, quer not_found", err)
 	}
 }
+
+// REG-01: o vínculo da conta troca o ID da matrícula (A1). As faltas gravadas
+// com o ID antigo precisam seguir o aluno; senão a tela assume presença e a
+// próxima gravação apaga a falta.
+func TestLinkStudentAccountKeepsAttendance(t *testing.T) {
+	svc, actor := newSvc(t)
+	ctx := context.Background()
+	class, err := svc.Create(ctx, actor, classes.CreateInput{Name: "9º A"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	class, err = svc.AddStudent(ctx, actor, class.ID, classes.AddStudentInput{Name: "Maria", Email: "maria@escola.didax"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	class, err = svc.AddStudent(ctx, actor, class.ID, classes.AddStudentInput{Name: "João"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	mariaOld, joao := class.Students[0].ID, class.Students[1].ID
+	for _, date := range []string{"2026-07-28", "2026-07-29"} {
+		if _, err := svc.UpsertAttendance(ctx, actor, class.ID, classes.AttendanceInput{
+			Date: date, Marks: []attendance.Mark{{StudentID: mariaOld, Present: false}, {StudentID: joao, Present: false}},
+		}); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	link := func() {
+		t.Helper()
+		if err := svc.LinkStudentAccount(ctx, actor.TenantID, "usr_maria", " Maria@Escola.didax "); err != nil {
+			t.Fatal(err)
+		}
+	}
+	link()
+	link() // idempotente
+
+	got, err := svc.Get(ctx, actor, class.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.Students[0].ID != "usr_maria" || got.Students[1].ID != joao {
+		t.Fatalf("alunos = %+v", got.Students)
+	}
+	sessions, err := svc.ListAttendance(ctx, actor, class.ID)
+	if err != nil || len(sessions) != 2 {
+		t.Fatalf("ListAttendance() = %+v, %v", sessions, err)
+	}
+	for _, s := range sessions {
+		marks := map[string]attendance.Mark{}
+		for _, m := range s.Marks {
+			marks[m.StudentID] = m
+		}
+		if len(s.Marks) != 2 {
+			t.Fatalf("%s: marcações = %+v", s.Date, s.Marks)
+		}
+		if m, ok := marks["usr_maria"]; !ok || m.Present {
+			t.Fatalf("%s: falta da Maria perdida: %+v", s.Date, s.Marks)
+		}
+		if _, ok := marks[mariaOld]; ok {
+			t.Fatalf("%s: ID antigo continua gravado: %+v", s.Date, s.Marks)
+		}
+		// Falsificação: a marcação de outro aluno não pode mudar.
+		if m, ok := marks[joao]; !ok || m.Present {
+			t.Fatalf("%s: marcação do João alterada: %+v", s.Date, s.Marks)
+		}
+	}
+	// Regravar a chamada com o ID novo continua aceito.
+	if _, err := svc.UpsertAttendance(ctx, actor, class.ID, classes.AttendanceInput{
+		Date: "2026-07-29", Marks: []attendance.Mark{{StudentID: "usr_maria", Present: false}, {StudentID: joao, Present: true}},
+	}); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// FIX-2: sessão que já tem o ID novo descarta a marcação antiga, e a do ID
+// novo prevalece.
+func TestLinkStudentAccountDropsOldMarkWhenNewExists(t *testing.T) {
+	ctx := context.Background()
+	repo := memrepo.New()
+	clock := &sys.FixedClock{T: time.Date(2026, 7, 30, 12, 0, 0, 0, time.UTC)}
+	svc := classes.New(repo, clock, &sys.SeqIDGen{}, nil)
+	c, err := classroom.New("cls_x", "sch_a", "usr_ana", "9º A", "", "", clock.T)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := c.AddStudent("stu_maria", "Maria", "maria@escola.didax", clock.T); err != nil {
+		t.Fatal(err)
+	}
+	if err := repo.InsertClass(ctx, c); err != nil {
+		t.Fatal(err)
+	}
+	session, err := attendance.New("att_1", "sch_a", "cls_x", "usr_ana", "2026-07-28", []attendance.Mark{
+		{StudentID: "stu_maria", Present: false}, {StudentID: "usr_maria", Present: true},
+	}, clock.T)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := repo.UpsertAttendance(ctx, session); err != nil {
+		t.Fatal(err)
+	}
+
+	if err := svc.LinkStudentAccount(ctx, "sch_a", "usr_maria", "maria@escola.didax"); err != nil {
+		t.Fatal(err)
+	}
+	items, err := repo.ListAttendance(ctx, "sch_a", "cls_x")
+	if err != nil || len(items) != 1 {
+		t.Fatalf("ListAttendance() = %+v, %v", items, err)
+	}
+	marks := items[0].Marks
+	if len(marks) != 1 || marks[0].StudentID != "usr_maria" || !marks[0].Present {
+		t.Fatalf("marcações = %+v; quer só usr_maria presente", marks)
+	}
+}
+
+// Se um relinker falha, a turma não é gravada: o próximo login refaz tudo.
+// Na ordem inversa os registros ficariam presos a um ID fora da turma.
+func TestLinkStudentAccountKeepsClassWhenRelinkerFails(t *testing.T) {
+	ctx := context.Background()
+	repo := memrepo.New()
+	clock := &sys.FixedClock{T: time.Date(2026, 7, 30, 12, 0, 0, 0, time.UTC)}
+	var calls []string
+	fail := true
+	svc := classes.New(repo, clock, &sys.SeqIDGen{}, nil).
+		OnStudentRelinked(func(_ context.Context, tenantID, classID, oldID, newID string) error {
+			calls = append(calls, tenantID+"/"+classID+"/"+oldID+"->"+newID)
+			if fail {
+				return lessonplan.Internal("falha simulada", nil)
+			}
+			return nil
+		})
+	c, err := classroom.New("cls_x", "sch_a", "usr_ana", "9º A", "", "", clock.T)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := c.AddStudent("stu_maria", "Maria", "maria@escola.didax", clock.T); err != nil {
+		t.Fatal(err)
+	}
+	if err := repo.InsertClass(ctx, c); err != nil {
+		t.Fatal(err)
+	}
+
+	if err := svc.LinkStudentAccount(ctx, "sch_a", "usr_maria", "maria@escola.didax"); err == nil {
+		t.Fatal("LinkStudentAccount deveria propagar a falha do relinker")
+	}
+	got, _ := repo.FindClassByID(ctx, "sch_a", "cls_x")
+	if !got.HasStudent("stu_maria") || got.HasStudent("usr_maria") {
+		t.Fatalf("turma gravada apesar da falha: %+v", got.Students)
+	}
+
+	fail = false
+	if err := svc.LinkStudentAccount(ctx, "sch_a", "usr_maria", "maria@escola.didax"); err != nil {
+		t.Fatal(err)
+	}
+	got, _ = repo.FindClassByID(ctx, "sch_a", "cls_x")
+	if !got.HasStudent("usr_maria") {
+		t.Fatalf("segunda tentativa não vinculou: %+v", got.Students)
+	}
+	want := "sch_a/cls_x/stu_maria->usr_maria"
+	if len(calls) != 2 || calls[0] != want || calls[1] != want {
+		t.Fatalf("relinker chamado com %v", calls)
+	}
+}

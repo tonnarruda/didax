@@ -23,6 +23,21 @@ type Service struct {
 	// users é opcional: com ele, matricular por e-mail usa o ID da conta do
 	// aluno, e a matrícula passa a valer no login dele (A1). Ligado em main.go.
 	users ports.UserDirectory
+	// relinkers recebem a troca de ID da matrícula (A1) para migrar o que
+	// outros módulos gravaram com o ID antigo. Ligados em main.go.
+	relinkers []StudentRelinker
+}
+
+// StudentRelinker migra os registros de um aluno de oldID para newID numa
+// turma. Precisa ser idempotente: o vínculo pode rodar de novo após falha.
+type StudentRelinker func(ctx context.Context, tenantID, classID, oldID, newID string) error
+
+// OnStudentRelinked registra quem precisa saber que a matrícula trocou de ID.
+func (s *Service) OnStudentRelinked(fn StudentRelinker) *Service {
+	if fn != nil {
+		s.relinkers = append(s.relinkers, fn)
+	}
+	return s
 }
 
 // WithDirectory liga o vínculo entre matrícula e conta do aluno.
@@ -227,21 +242,55 @@ func (s *Service) LinkStudentAccount(ctx context.Context, tenantID, userID, emai
 		if c.HasStudent(userID) {
 			continue
 		}
-		changed := false
+		oldID := ""
 		for i := range c.Students {
 			if domainid.NormalizeEmail(c.Students[i].Email) == email {
+				oldID = c.Students[i].ID
 				c.Students[i].ID = userID
-				changed = true
 				break
 			}
 		}
-		if !changed {
+		if oldID == "" {
 			continue
+		}
+		// Tudo o que foi gravado com o ID antigo (frequência e, via
+		// relinkers, submissões) é migrado ANTES da turma. Se a turma falhar
+		// ao gravar, o próximo login refaz o vínculo e as migrações, que são
+		// idempotentes. Na ordem inversa, uma falha aqui deixaria os registros
+		// presos a um ID que não está mais na turma, sem como reencontrá-los
+		// (REG-01).
+		//
+		// Janela que sobra (sem transação): entre a migração e a gravação da
+		// turma, a turma ainda tem oldID e as marcações já têm userID. Se o
+		// professor salvar a chamada nesse intervalo, a tela não acha a
+		// marcação, envia presença e a falta se perde. Exige UpdateClass
+		// falhar logo depois de a migração passar.
+		if err := s.relinkStudent(ctx, tenantID, c.ID, oldID, userID); err != nil {
+			return err
 		}
 		if err := s.repo.UpdateClass(ctx, c); err != nil {
 			return err
 		}
 		s.log.Info("matrícula vinculada à conta do aluno", "class_id", c.ID, "user_id", userID)
+	}
+	return nil
+}
+
+// relinkStudent migra de oldID para newID a frequência da turma e o que os
+// relinkers registrados guardam (submissões).
+func (s *Service) relinkStudent(ctx context.Context, tenantID, classID, oldID, newID string) error {
+	if oldID == newID {
+		return nil
+	}
+	if s.attendance != nil {
+		if err := s.attendance.RelinkAttendanceStudent(ctx, tenantID, classID, oldID, newID, s.clock.Now()); err != nil {
+			return err
+		}
+	}
+	for _, relink := range s.relinkers {
+		if err := relink(ctx, tenantID, classID, oldID, newID); err != nil {
+			return err
+		}
 	}
 	return nil
 }

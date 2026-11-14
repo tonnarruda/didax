@@ -173,8 +173,10 @@ func runWithContext(rootCtx context.Context) error {
 	if !ok {
 		return fmt.Errorf("repositório sem suporte a diretório de usuários")
 	}
-	// A1: matricular por e-mail usa o ID da conta do aluno.
-	classesSvc.WithDirectory(userDir)
+	// A1: matricular por e-mail usa o ID da conta do aluno. Quando o login
+	// vincula uma matrícula antiga, as submissões gravadas com o ID antigo
+	// seguem o aluno (REG-01 / FIX-1).
+	classesSvc.WithDirectory(userDir).OnStudentRelinked(correctionRepo.RelinkSubmissionsStudent)
 	sessionStore, ok := repo.(ports.SessionStore)
 	if !ok {
 		return fmt.Errorf("repositório sem suporte a sessões")

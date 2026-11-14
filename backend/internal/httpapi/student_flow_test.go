@@ -17,10 +17,12 @@ import (
 	appidentity "github.com/tonnarruda/didax/backend/internal/app/identity"
 	"github.com/tonnarruda/didax/backend/internal/app/plans"
 	"github.com/tonnarruda/didax/backend/internal/domain/classroom"
+	"github.com/tonnarruda/didax/backend/internal/domain/correction"
 	domainid "github.com/tonnarruda/didax/backend/internal/domain/identity"
 	"github.com/tonnarruda/didax/backend/internal/httpapi"
 	"github.com/tonnarruda/didax/backend/internal/pkg/edjwt"
 	"github.com/tonnarruda/didax/backend/internal/pkg/sys"
+	"github.com/tonnarruda/didax/backend/internal/ports"
 )
 
 // Fluxo do aluno com login de verdade (JWT), montado como em main.go.
@@ -44,7 +46,7 @@ func newStudentFlow(t *testing.T) *studentFlow {
 	log := slog.New(slog.NewTextHandler(io.Discard, nil))
 	repo := memrepo.New()
 
-	classesSvc := classes.New(repo, clock, ids, log).WithDirectory(repo)
+	classesSvc := classes.New(repo, clock, ids, log).WithDirectory(repo).OnStudentRelinked(repo.RelinkSubmissionsStudent)
 	idsvc := appidentity.New(appidentity.Deps{
 		Users: repo, Sessions: repo,
 		Signer: appidentity.NewSigner(priv, "didax", "didax-api", 15*time.Minute, clock, ids),
@@ -276,5 +278,88 @@ func TestStudentCycleEnrollSubmitGradeSeeScore(t *testing.T) {
 	exam = f.call(stuToken, http.MethodGet, "/v1/corrections/"+subID+"/exam", nil)
 	if exam["items"].([]any)[0].(map[string]any)["answer"] != "1822" {
 		t.Fatal("depois da correção a aluna deveria ver o gabarito")
+	}
+}
+
+// REG-01 / FIX-1: prova importada pelo professor antes de a aluna ter conta
+// fica com o ID da matrícula (stu_xxx). Depois do vínculo no login, a aluna
+// precisa ver essa correção e não pode enviar a mesma prova de novo.
+func TestImportedSubmissionFollowsStudentAfterLink(t *testing.T) {
+	f := newStudentFlow(t)
+	ctx := t.Context()
+	prof, _ := f.login("ana@escola.didax")
+
+	legacy, err := classroom.New("cls_legado", "sch_a", "usr_ana", "8º A", "", "", time.Now())
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, st := range []struct{ id, name, email string }{
+		{"stu_maria", "Ana Beatriz", "ana.beatriz@aluno.didax"},
+		{"stu_joao", "João", ""},
+	} {
+		if _, err := legacy.AddStudent(st.id, st.name, st.email, time.Now()); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := f.repo.InsertClass(ctx, legacy); err != nil {
+		t.Fatal(err)
+	}
+	asm := f.call(prof, http.MethodPost, "/v1/assessments", map[string]any{
+		"title": "P1", "subject": "História", "grade": "8º ano",
+		"class_ids": []string{"cls_legado"},
+		"items": []map[string]any{{"prompt": "Ano da independência?", "type": "mcq",
+			"choices": []string{"1822", "1889"}, "answer": "1822", "points": 10}},
+	})
+	asmID := asm["id"].(string)
+	f.call(prof, http.MethodPost, "/v1/assessments/"+asmID+"/publish", nil)
+
+	// Importação do professor, como em corrections/import.go: ID do roster.
+	imported := map[string]string{}
+	for _, st := range []struct{ subID, stuID, name string }{
+		{"sub_maria", "stu_maria", "Ana Beatriz"}, {"sub_joao", "stu_joao", "João"},
+	} {
+		sub, err := correction.New(st.subID, "sch_a", "usr_ana", correction.Input{
+			AssessmentID: asmID, ClassID: "cls_legado", StudentID: st.stuID, StudentName: st.name,
+			Origin:      correction.OriginImport,
+			Attachments: []correction.Attachment{{Name: "p1.pdf", ContentType: "application/pdf", StorageKey: "k/" + st.subID}},
+		}, time.Now())
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := f.repo.InsertSubmission(ctx, sub); err != nil {
+			t.Fatal(err)
+		}
+		imported[st.stuID] = st.subID
+	}
+
+	// Cenário 1: depois do login, a aluna lista e abre a correção importada.
+	stuToken, stuID := f.login("ana.beatriz@aluno.didax")
+	if !contains(itemIDs(f.call(stuToken, http.MethodGet, "/v1/corrections", nil)), "sub_maria") {
+		t.Fatal("aluna não lista a correção importada antes do vínculo")
+	}
+	if code := f.status(stuToken, http.MethodGet, "/v1/corrections/sub_maria"); code != http.StatusOK {
+		t.Fatalf("aluna abre a correção importada = %d, quer 200", code)
+	}
+
+	// Cenário 2: reenviar a mesma prova é recusado.
+	rec := doJSON(f.handler, http.MethodPost, "/v1/corrections", map[string]any{
+		"assessment_id": asmID, "class_id": "cls_legado",
+		"answers": []map[string]any{{"item_index": 0, "text": "1822"}},
+	}, nil, stuToken)
+	if rec.Code != http.StatusConflict {
+		t.Fatalf("reenvio da prova importada = %d %s, quer 409", rec.Code, rec.Body)
+	}
+
+	// Cenário 3: vínculo idempotente — logar de novo não duplica nem muda.
+	f.login("ana.beatriz@aluno.didax")
+	subs, err := f.repo.ListSubmissions(ctx, "sch_a", "", ports.CorrectionFilter{AssessmentID: asmID, StudentID: stuID})
+	if err != nil || len(subs) != 1 || subs[0].ID != "sub_maria" {
+		t.Fatalf("submissões da aluna = %+v, %v; quer só sub_maria", subs, err)
+	}
+
+	// Cenário 4 (falsificação): a submissão do João não muda.
+	joao, err := f.repo.FindSubmissionByID(ctx, "sch_a", imported["stu_joao"])
+	if err != nil || joao.StudentID != "stu_joao" {
+		t.Fatalf("submissão do João = %+v, %v; quer student_id stu_joao", joao, err)
 	}
 }

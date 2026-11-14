@@ -270,3 +270,27 @@ func fromAttendanceDoc(doc attendanceDoc) *attendance.AttendanceSession {
 		CreatedAt: doc.CreatedAt, UpdatedAt: doc.UpdatedAt,
 	}
 }
+
+// RelinkAttendanceStudent troca oldID por newID nas marcações da turma com
+// update pontual, sem regravar o array de marcações.
+func (r *Repo) RelinkAttendanceStudent(ctx context.Context, tenantID, classID, oldID, newID string, now time.Time) error {
+	base := bson.M{"tenant_id": tenantID, "class_id": classID}
+	// 1) Sessões que já têm newID: a marcação antiga sai.
+	withBoth := bson.M{"tenant_id": tenantID, "class_id": classID,
+		"marks.student_id": bson.M{"$all": bson.A{oldID, newID}}}
+	if _, err := r.attendance.UpdateMany(ctx, withBoth, bson.M{
+		"$pull": bson.M{"marks": bson.M{"student_id": oldID}},
+		"$set":  bson.M{"updated_at": now},
+	}); err != nil {
+		return lessonplan.Internal("falha ao vincular frequência do aluno", err)
+	}
+	// 2) As demais: renomeia. O domínio não grava o mesmo aluno duas vezes na
+	// sessão, então o operador posicional ($) acerta a única marcação.
+	base["marks.student_id"] = oldID
+	if _, err := r.attendance.UpdateMany(ctx, base, bson.M{
+		"$set": bson.M{"marks.$.student_id": newID, "updated_at": now},
+	}); err != nil {
+		return lessonplan.Internal("falha ao vincular frequência do aluno", err)
+	}
+	return nil
+}
