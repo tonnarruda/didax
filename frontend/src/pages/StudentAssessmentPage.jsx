@@ -10,6 +10,7 @@ import { Banner, Spinner, StatusBadge } from '../components/ui.jsx'
 import { useAsync } from '../hooks/useAsync.js'
 import { useRole } from '../hooks/useRole.jsx'
 import './ModulePages.css'
+import { scoreLabel } from '../lib/format.js'
 
 /** Prova do aluno: responde questões sem gabarito e envia uma única vez. */
 export default function StudentAssessmentPage() {
@@ -52,7 +53,9 @@ export default function StudentAssessmentPage() {
     try {
       const payload = {
         assessment_id: exam.data.id,
-        class_id: exam.data.class_ids?.[0] ?? '',
+        // O backend escolhe a turma do aluno entre as da prova. Mandar a
+        // primeira da lista barrava quem estava em outra turma (A2).
+        class_id: '',
         answers: items.map((_, index) => ({
           item_index: index,
           text: String(answers[index] ?? '').trim(),
@@ -110,7 +113,7 @@ export default function StudentAssessmentPage() {
         <section className="card module-card">
           <h2 className="module-section-title">Resultado</h2>
           <p className="module-list__meta">
-            Nota: <strong>{Number(submission.score).toFixed(1)}</strong>
+            Nota: <strong>{scoreLabel(submission.score)}</strong>
           </p>
           {submission.feedback ? <p>{submission.feedback}</p> : null}
         </section>

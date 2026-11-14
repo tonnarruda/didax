@@ -91,7 +91,7 @@ func newAPIWithBNCC(t *testing.T, catalog *bncc.Catalog) *api {
 		Settings:      settingsSvc,
 		Calendar:      calendarSvc,
 		Questions:     questions.New(repo, fake, clock, &sys.SeqIDGen{}),
-		Assessments:   assessments.New(repo, fake, clock, &sys.SeqIDGen{}, repo),
+		Assessments:   assessments.New(repo, fake, clock, &sys.SeqIDGen{}, repo).WithSubmissions(repo),
 		Materials:     materials.New(repo, fake, clock, &sys.SeqIDGen{}),
 		Corrections:   corrections.New(repo, fake, clock, &sys.SeqIDGen{}, repo, repo, scanStore),
 		Fluency:       fluencySvc,
@@ -1378,7 +1378,24 @@ func TestCorrectionRoutes(t *testing.T) {
 	}
 	studentID := decode(t, studentRec)["students"].([]any)[0].(map[string]any)["id"].(string)
 
+	// Submissão do professor exige a turma na avaliação e o aluno nela (M1).
 	rec := a.do(http.MethodPost, "/v1/corrections", map[string]any{
+		"assessment_id": assessmentID, "class_id": classID, "student_id": studentID, "student_name": "Maria",
+	})
+	if rec.Code != http.StatusNotFound {
+		t.Fatalf("POST correction com turma fora da avaliação = %d, quer 404", rec.Code)
+	}
+	if rec := a.do(http.MethodPatch, "/v1/assessments/"+assessmentID, map[string]any{"class_ids": []string{classID}}); rec.Code != http.StatusOK {
+		t.Fatalf("PATCH assessment = %d, corpo: %s", rec.Code, rec.Body)
+	}
+	rec = a.do(http.MethodPost, "/v1/corrections", map[string]any{
+		"assessment_id": assessmentID, "class_id": classID, "student_id": "stu_fora_da_turma", "student_name": "X",
+	})
+	if rec.Code != http.StatusNotFound {
+		t.Fatalf("POST correction de aluno fora da turma = %d, quer 404", rec.Code)
+	}
+
+	rec = a.do(http.MethodPost, "/v1/corrections", map[string]any{
 		"assessment_id": assessmentID, "class_id": classID, "student_id": studentID, "student_name": "Maria",
 		"answers": []map[string]any{{"item_index": 0, "text": "Resposta da aluna"}},
 	})

@@ -116,6 +116,7 @@ export default function PlanEditorPage() {
   const dirtyRef = useRef(false)
   const draftRef = useRef(null)
   const versionRef = useRef(0)
+  const inFlightRef = useRef(null) // promise do save em andamento (A8)
   const canvasRef = useRef(null)
 
   // Sincroniza o rascunho quando o plano chega (ou é recarregado).
@@ -160,9 +161,28 @@ export default function PlanEditorPage() {
     })
   }, [])
 
+  /**
+   * Ação do menu com erro visível. Duplicar, lixeira e exportar não tinham
+   * catch: em falha não acontecia nada na tela (M7) e a promise rejeitada só
+   * aparecia no console.
+   */
+  const guarded = (fallback, action) => async () => {
+    try {
+      await action()
+    } catch (err) {
+      setFeedback({ tone: 'error', text: err.userMessage || err.message || fallback })
+    }
+  }
+
   /** Persiste o rascunho. `manual` = clique em Salvar (sempre dá feedback). */
   const save = useCallback(async ({ manual = false } = {}) => {
     if (conflict) return
+    // Um save por vez: o segundo espera o primeiro terminar, para sair com a
+    // versão nova. Dois saves simultâneos davam falso "alterado em outro
+    // lugar" (o segundo ia com expectedVersion velho) — A8.
+    while (inFlightRef.current) {
+      await inFlightRef.current
+    }
     const current = draftRef.current
     if (!current) return
 
@@ -175,29 +195,40 @@ export default function PlanEditorPage() {
     }
 
     setSaving(true)
+    const run = (async () => {
+      try {
+        const updated = await updatePlan(id, {
+          expectedVersion: versionRef.current,
+          info: current.info,
+          content: current.content,
+        })
+        setVersion(updated.version)
+        versionRef.current = updated.version
+        setSavedAt(new Date())
+        // Só fica "limpo" se nada mudou desde o snapshot enviado. Se a pessoa
+        // digitou durante o save, o texto novo continua pendente e o debounce
+        // salva de novo. Antes, essas letras se perdiam com "Salvo agora" (A8).
+        if (draftRef.current === current) dirtyRef.current = false
+        if (manual) {
+          setFeedback({ tone: 'success', text: 'Plano salvo.' })
+        }
+      } catch (err) {
+        if (err.code === ErrorCode.versionConflict) {
+          // Escrita concorrente (FR-18): paramos de salvar e pedimos recarga, em
+          // vez de sobrescrever o trabalho de quem chegou primeiro.
+          setConflict(true)
+          return
+        }
+        setFeedback({ tone: 'error', text: err.userMessage })
+      } finally {
+        setSaving(false)
+      }
+    })()
+    inFlightRef.current = run
     try {
-      const updated = await updatePlan(id, {
-        expectedVersion: versionRef.current,
-        info: current.info,
-        content: current.content,
-      })
-      setVersion(updated.version)
-      versionRef.current = updated.version
-      setSavedAt(new Date())
-      dirtyRef.current = false
-      if (manual) {
-        setFeedback({ tone: 'success', text: 'Plano salvo.' })
-      }
-    } catch (err) {
-      if (err.code === ErrorCode.versionConflict) {
-        // Escrita concorrente (FR-18): paramos de salvar e pedimos recarga, em
-        // vez de sobrescrever o trabalho de quem chegou primeiro.
-        setConflict(true)
-        return
-      }
-      setFeedback({ tone: 'error', text: err.userMessage })
+      await run
     } finally {
-      setSaving(false)
+      inFlightRef.current = null
     }
   }, [id, conflict])
 
@@ -471,15 +502,15 @@ export default function PlanEditorPage() {
                   },
                   {
                     label: 'Exportar Markdown',
-                    onSelect: () => exportPlan(id, 'markdown'),
+                    onSelect: guarded('Não foi possível exportar o plano.', () => exportPlan(id, 'markdown')),
                   },
                   {
                     label: 'Exportar HTML',
-                    onSelect: () => exportPlan(id, 'html'),
+                    onSelect: guarded('Não foi possível exportar o plano.', () => exportPlan(id, 'html')),
                   },
                   {
                     label: 'Exportar JSON',
-                    onSelect: () => exportPlan(id, 'json'),
+                    onSelect: guarded('Não foi possível exportar o plano.', () => exportPlan(id, 'json')),
                   },
                   {
                     label: 'Enviar para aprovação',
@@ -497,12 +528,12 @@ export default function PlanEditorPage() {
                   {
                     label: 'Duplicar',
                     hidden: roleReadOnly,
-                    onSelect: async () => {
+                    onSelect: guarded('Não foi possível duplicar o plano.', async () => {
                       const copy = await duplicatePlan(id)
                       navigate(href(`/planos/${copy.id}`), {
                         state: { flash: 'Plano duplicado.' },
                       })
-                    },
+                    }),
                   },
                   {
                     label: loaded.status === 'archived' ? 'Desarquivar' : 'Arquivar',
@@ -518,10 +549,10 @@ export default function PlanEditorPage() {
                     label: 'Mover para a lixeira',
                     danger: true,
                     hidden: roleReadOnly || loaded.status === 'trashed',
-                    onSelect: async () => {
+                    onSelect: guarded('Não foi possível mover o plano para a lixeira.', async () => {
                       await trashPlan(id)
                       navigate(href('/planos'))
-                    },
+                    }),
                   },
                 ]}
               />

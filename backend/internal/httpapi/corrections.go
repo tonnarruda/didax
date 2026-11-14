@@ -1,6 +1,7 @@
 package httpapi
 
 import (
+	"fmt"
 	"io"
 	"net/http"
 	"strconv"
@@ -156,6 +157,10 @@ func (s *Server) suggestCorrectionFeedback(w http.ResponseWriter, r *http.Reques
 	writeJSON(w, http.StatusOK, map[string]string{"feedback": feedback})
 }
 
+// MaxScansPerImport é o teto de arquivos por requisição de importação. O
+// frontend divide a turma em lotes deste tamanho.
+const MaxScansPerImport = 10
+
 func (s *Server) importCorrections(w http.ResponseWriter, r *http.Request) {
 	if !s.requireCorrections(w, r) {
 		return
@@ -172,6 +177,23 @@ func (s *Server) importCorrections(w http.ResponseWriter, r *http.Request) {
 	if len(files) == 0 {
 		s.writeError(w, r, lessonplan.Invalid("nenhum arquivo enviado", lessonplan.FieldError{Field: "files", Reason: "required"}))
 		return
+	}
+	// A correção é síncrona, uma chamada de IA por arquivo. Um lote grande
+	// passava do timeout do servidor: o professor via "falha de rede" com as
+	// submissões já criadas, e a nova tentativa dava "já existe" (M10).
+	if len(files) > MaxScansPerImport {
+		s.writeError(w, r, lessonplan.Invalid(
+			fmt.Sprintf("envie no máximo %d arquivos por vez", MaxScansPerImport),
+			lessonplan.FieldError{Field: "files", Reason: "too_many"}))
+		return
+	}
+	// limitAI debitou uma chamada; cada arquivo a mais é outra chamada de IA.
+	actor := actorFrom(r.Context())
+	for i := 1; i < len(files); i++ {
+		if s.schoolLimiter != nil && !s.schoolLimiter.Allow(actor.TenantID) {
+			s.writeError(w, r, errRateLimited())
+			return
+		}
 	}
 	scans := make([]corrections.ScanFile, 0, len(files))
 	for i, header := range files {

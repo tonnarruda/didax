@@ -213,8 +213,8 @@ func diffViews(want, got view) string {
 	return strings.Join(out, "; ")
 }
 
-// C2 — $set com omitempty no Mongo não grava campo que volta a vazio.
-var gapC2 = &gap{id: "C2", why: "Repo.Update usa $set de struct com omitempty; corrigir na Fase 2.1"}
+// Nenhuma lacuna conhecida no momento. O C2 ($set com omitempty no Mongo) foi
+// corrigido na Fase 2.1; para registrar uma nova, declare um *gap aqui.
 
 // ----------------------------------------------------------------- cenários ---
 
@@ -273,7 +273,7 @@ func TestParityReviewCycle(t *testing.T) {
 		if p.AwaitingReview {
 			t.Fatal("devolver não limpou AwaitingReview")
 		}
-		h.assertPersisted("devolver com comentário", p, h.coord, gapC2)
+		h.assertPersisted("devolver com comentário", p, h.coord, nil)
 	})
 }
 
@@ -287,7 +287,7 @@ func TestParityResubmitAndApprove(t *testing.T) {
 		if p.Status != lessonplan.StatusPublished {
 			t.Fatalf("aprovar: status %s", p.Status)
 		}
-		h.assertPersisted("aprovar", p, h.coord, gapC2)
+		h.assertPersisted("aprovar", p, h.coord, nil)
 	})
 }
 
@@ -312,14 +312,7 @@ func TestParityShareAndRevoke(t *testing.T) {
 			t.Fatalf("Unshare: %v", err)
 		}
 		_, err = h.svc.Get(h.ctx(), h.bruno, p.ID)
-		revoked := lessonplan.CodeOf(err) == lessonplan.CodeNotFound
-		switch {
-		case !revoked && h.mongo:
-			t.Skipf("lacuna conhecida %s (%s): Bruno ainda vê o plano depois de revogado", gapC2.id, gapC2.why)
-		case revoked && h.mongo:
-			// Se passou no Mongo, o C2 foi corrigido: o teste segue valendo
-			// normalmente, sem marcação a remover.
-		case !revoked:
+		if lessonplan.CodeOf(err) != lessonplan.CodeNotFound {
 			t.Fatalf("%s: Bruno ainda vê o plano depois de revogado (err=%v)", h.name, err)
 		}
 	})
@@ -341,7 +334,7 @@ func TestParityArchiveAndTrashRoundTrip(t *testing.T) {
 		p = h.must(h.svc.Archive(h.ctx(), h.ana, p.ID))
 		h.assertPersisted("arquivar", p, h.ana, nil)
 		p = h.must(h.svc.Unarchive(h.ctx(), h.ana, p.ID))
-		h.assertPersisted("desarquivar", p, h.ana, gapC2)
+		h.assertPersisted("desarquivar", p, h.ana, nil)
 	})
 }
 
@@ -351,6 +344,6 @@ func TestParityTrashAndRestore(t *testing.T) {
 		p = h.must(h.svc.Trash(h.ctx(), h.ana, p.ID))
 		h.assertPersisted("mover para a lixeira", p, h.ana, nil)
 		p = h.must(h.svc.Restore(h.ctx(), h.ana, p.ID))
-		h.assertPersisted("restaurar da lixeira", p, h.ana, gapC2)
+		h.assertPersisted("restaurar da lixeira", p, h.ana, nil)
 	})
 }

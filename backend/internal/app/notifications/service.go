@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/tonnarruda/didax/backend/internal/app/calendar"
+	appsettings "github.com/tonnarruda/didax/backend/internal/app/settings"
 	"github.com/tonnarruda/didax/backend/internal/domain/correction"
 	"github.com/tonnarruda/didax/backend/internal/domain/lessonplan"
 	"github.com/tonnarruda/didax/backend/internal/pkg/sys"
@@ -29,6 +30,15 @@ type Service struct {
 	plans       ports.Repository
 	reads       ports.NotificationRepository
 	clock       sys.Clock
+	// prefs é opcional: com ele, as preferências "Notificar sobre eventos" e
+	// "Notificar sobre notas" passam a valer (B6). Ligado em main.go.
+	prefs *appsettings.Service
+}
+
+// WithPreferences liga as preferências de notificação do usuário.
+func (s *Service) WithPreferences(prefs *appsettings.Service) *Service {
+	s.prefs = prefs
+	return s
 }
 
 // New monta o serviço de notificações.
@@ -47,7 +57,15 @@ func (s *Service) List(ctx context.Context, actor lessonplan.Actor) ([]Item, err
 	}
 	now := s.clock.Now()
 	items := make([]Item, 0)
-	if s.calendar != nil {
+	notifyEvents, notifyGrades := true, true
+	if s.prefs != nil {
+		prefs, err := s.prefs.Get(ctx, actor)
+		if err != nil {
+			return nil, err
+		}
+		notifyEvents, notifyGrades = prefs.NotifyEvents, prefs.NotifyGrades
+	}
+	if s.calendar != nil && notifyEvents {
 		events, err := s.calendar.List(ctx, actor, now, now.Add(48*time.Hour))
 		if err != nil {
 			return nil, err
@@ -60,8 +78,22 @@ func (s *Service) List(ctx context.Context, actor lessonplan.Actor) ([]Item, err
 	if err != nil {
 		return nil, err
 	}
-	if len(pending) > 0 {
-		items = append(items, Item{ID: "pending-corrections", Title: "Correções pendentes", Body: fmt.Sprintf("%d atividade(s) aguardando correção.", len(pending)), CreatedAt: now, Read: false})
+	if len(pending) > 0 && notifyGrades {
+		// O ID muda a cada envio novo: marcar como lida vale para os envios
+		// que já existiam, e o próximo acende o sino de novo. Com ID fixo, a
+		// primeira leitura apagava o aviso para sempre (M5).
+		latest := pending[0].CreatedAt
+		for _, sub := range pending[1:] {
+			if sub.CreatedAt.After(latest) {
+				latest = sub.CreatedAt
+			}
+		}
+		items = append(items, Item{
+			ID:        fmt.Sprintf("pending-corrections-%d", latest.UnixNano()),
+			Title:     "Correções pendentes",
+			Body:      fmt.Sprintf("%d atividade(s) aguardando correção.", len(pending)),
+			CreatedAt: latest, Read: false,
+		})
 	}
 	if s.plans != nil {
 		page, err := s.plans.List(ctx, actor, lessonplan.Query{
@@ -72,11 +104,14 @@ func (s *Service) List(ctx context.Context, actor lessonplan.Actor) ([]Item, err
 			return nil, err
 		}
 		for _, p := range page.Items {
-			if p == nil || p.OwnerID != actor.UserID || p.ReviewComment == "" || p.ReviewedAt.IsZero() {
+			// Reenviado: a devolutiva já foi tratada e não deve continuar no sino.
+			if p == nil || p.OwnerID != actor.UserID || p.AwaitingReview || p.ReviewComment == "" || p.ReviewedAt.IsZero() {
 				continue
 			}
 			items = append(items, Item{
-				ID:        "plan-returned-" + p.ID,
+				// Uma devolutiva nova do mesmo plano tem outro ID e chega como
+				// não lida (M5).
+				ID:        fmt.Sprintf("plan-returned-%s-%d", p.ID, p.ReviewedAt.UnixNano()),
 				Title:     "Plano devolvido para revisão",
 				Body:      p.ReviewComment,
 				CreatedAt: p.ReviewedAt,

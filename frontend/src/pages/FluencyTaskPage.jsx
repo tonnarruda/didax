@@ -9,6 +9,7 @@ import { Banner, Chip, Field, Spinner, StatusBadge } from '../components/ui.jsx'
 import { useAsync } from '../hooks/useAsync.js'
 import { useRole } from '../hooks/useRole.jsx'
 import './ModulePages.css'
+import { scoreLabel } from '../lib/format.js'
 
 const blank = {
   title: '',
@@ -150,7 +151,8 @@ export default function FluencyTaskPage() {
     setBusy(true)
     setFeedback(null)
     try {
-      const classId = form.class_ids?.[0] || ''
+      // O backend escolhe a turma do aluno entre as da tarefa (A2).
+      const classId = ''
       const attempt = await fluency.submitAttempt(id, {
         classId,
         audioBlob,
@@ -398,7 +400,7 @@ export default function FluencyTaskPage() {
             <div className="module-form" style={{ marginTop: 16 }}>
               <p>
                 <strong>Nível:</strong> {result.level_label} · <strong>Nota:</strong>{' '}
-                {result.score != null ? Number(result.score).toFixed(1) : '—'}
+                {scoreLabel(result.score)}
               </p>
               <p className="module-list__meta">{result.feedback}</p>
               {result.errors?.length > 0 && (
@@ -450,7 +452,7 @@ export default function FluencyTaskPage() {
                       <span className="module-list__title">{row.studentName}</span>
                       <p className="module-list__meta">
                         {[row.className, row.attempt
-                          ? `${row.attempt.level_label}${row.attempt.score != null ? ` · nota ${Number(row.attempt.score).toFixed(1)}` : ''}`
+                          ? `${row.attempt.level_label}${row.attempt.score != null ? ` · nota ${scoreLabel(row.attempt.score)}` : ''}`
                           : 'Ainda não enviou']
                           .filter(Boolean)
                           .join(' • ')}

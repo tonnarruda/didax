@@ -384,10 +384,285 @@ func TestAutoGradeByAnswerKey(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if graded.Status != correction.StatusGraded || graded.Score == nil || *graded.Score != 10 {
-		t.Fatalf("AutoGrade = %+v, quer nota 10 (só objetiva; discursiva excluída)", graded)
+	// C3: prova mista. Antes saía nota 10 "corrigida" (objetiva esticada até
+	// 10) e o aluno via nota e gabarito. Agora: 5 de 10 pontos, pendente.
+	if graded.Status != correction.StatusPending || graded.Score == nil || *graded.Score != 5 {
+		t.Fatalf("AutoGrade = %+v, quer nota parcial 5 e status pendente", graded)
 	}
 	if graded.Feedback == "" {
 		t.Fatal("feedback da correção automática vazio")
+	}
+
+	// Enquanto pendente, o aluno não vê a nota parcial nem o gabarito.
+	mine, err := svc.Get(ctx, stu, sub.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if mine.Score != nil || mine.Feedback != "" {
+		t.Fatalf("aluno viu nota parcial: score=%v feedback=%q", mine.Score, mine.Feedback)
+	}
+	list, err := svc.List(ctx, stu, corrections.ListFilter{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(list) != 1 || list[0].Score != nil {
+		t.Fatalf("aluno viu nota parcial na lista: %+v", list)
+	}
+	exam, err := svc.GetExam(ctx, stu, sub.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if exam.Items[0].Answer != "" {
+		t.Fatal("aluno viu o gabarito com a correção pendente")
+	}
+
+	// O professor conclui à mão; aí o aluno vê a nota.
+	if _, err := svc.Grade(ctx, prof, sub.ID, 7.5, "Discursiva parcialmente correta."); err != nil {
+		t.Fatal(err)
+	}
+	mine, err = svc.Get(ctx, stu, sub.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if mine.Score == nil || *mine.Score != 7.5 {
+		t.Fatalf("depois da correção manual o aluno deveria ver 7.5: %+v", mine.Score)
+	}
+}
+
+func TestAutoGradeRejectsOpenOnlyAssessment(t *testing.T) {
+	// C3: prova só discursiva gravava nota 0 como final.
+	ctx := context.Background()
+	repo := memrepo.New()
+	clock := &sys.FixedClock{T: time.Date(2026, 7, 30, 12, 0, 0, 0, time.UTC)}
+	ids := &sys.SeqIDGen{}
+	asmSvc := assessments.New(repo, &ai.Fake{}, clock, ids, repo)
+	clsSvc := classes.New(repo, clock, ids, nil)
+	svc := corrections.New(repo, &ai.Fake{}, clock, ids, repo, repo, nil)
+
+	prof := lessonplan.Actor{UserID: "usr_ana", TenantID: "sch_a", Role: lessonplan.RoleProfessor, Name: "Ana"}
+	class, err := clsSvc.Create(ctx, prof, classes.CreateInput{Name: "9º A"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	class, err = clsSvc.AddStudent(ctx, prof, class.ID, classes.AddStudentInput{Name: "Maria"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	stu := lessonplan.Actor{UserID: class.Students[0].ID, Name: "Maria", TenantID: "sch_a", Role: lessonplan.RoleStudent}
+	asm, err := asmSvc.Create(ctx, prof, assessments.CreateInput{
+		Title: "Redação", Subject: "Port", Grade: "9º", ClassIDs: []string{class.ID},
+		Items: []assessment.AssessmentItem{{Prompt: "Disserte", Type: "open", Points: 10}},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := asmSvc.Publish(ctx, prof, asm.ID); err != nil {
+		t.Fatal(err)
+	}
+	sub, err := svc.Create(ctx, stu, correction.Input{
+		AssessmentID: asm.ID, ClassID: class.ID,
+		Answers: []correction.Answer{{ItemIndex: 0, Text: "texto"}},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := svc.AutoGrade(ctx, prof, sub.ID); lessonplan.CodeOf(err) != lessonplan.CodeValidation {
+		t.Fatalf("AutoGrade em prova só discursiva: err=%v, quer validation_failed", err)
+	}
+	after, _ := svc.Get(ctx, prof, sub.ID)
+	if after.Status != correction.StatusPending || after.Score != nil {
+		t.Fatalf("submissão não podia ter sido corrigida: %+v", after)
+	}
+}
+
+func TestAssessmentGradingIsLockedAfterFirstSubmission(t *testing.T) {
+	// A7: remover a Q1 depois do envio fazia a resposta da antiga Q2 ser
+	// corrigida contra o gabarito da nova Q1.
+	ctx := context.Background()
+	repo := memrepo.New()
+	clock := &sys.FixedClock{T: time.Date(2026, 7, 30, 12, 0, 0, 0, time.UTC)}
+	ids := &sys.SeqIDGen{}
+	asmSvc := assessments.New(repo, &ai.Fake{}, clock, ids, repo).WithSubmissions(repo)
+	clsSvc := classes.New(repo, clock, ids, nil)
+	svc := corrections.New(repo, &ai.Fake{}, clock, ids, repo, repo, nil)
+
+	prof := lessonplan.Actor{UserID: "usr_ana", TenantID: "sch_a", Role: lessonplan.RoleProfessor, Name: "Ana"}
+	class, err := clsSvc.Create(ctx, prof, classes.CreateInput{Name: "9º A"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	class, err = clsSvc.AddStudent(ctx, prof, class.ID, classes.AddStudentInput{Name: "Maria"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	stu := lessonplan.Actor{UserID: class.Students[0].ID, Name: "Maria", TenantID: "sch_a", Role: lessonplan.RoleStudent}
+	items := []assessment.AssessmentItem{
+		{Prompt: "Q1", Type: "mcq", Choices: []string{"A", "B"}, Answer: "A", Points: 5},
+		{Prompt: "Q2", Type: "mcq", Choices: []string{"A", "B"}, Answer: "B", Points: 5},
+	}
+	asm, err := asmSvc.Create(ctx, prof, assessments.CreateInput{
+		Title: "Prova", Subject: "Mat", Grade: "9º", ClassIDs: []string{class.ID}, Items: items,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := asmSvc.Publish(ctx, prof, asm.ID); err != nil {
+		t.Fatal(err)
+	}
+
+	// Antes de qualquer envio, mudar as questões é livre.
+	reordered := []assessment.AssessmentItem{items[1], items[0]}
+	if _, err := asmSvc.Update(ctx, prof, asm.ID, assessments.UpdateInput{Items: &reordered}); err != nil {
+		t.Fatalf("sem envio, alterar questões deveria funcionar: %v", err)
+	}
+	if _, err := asmSvc.Update(ctx, prof, asm.ID, assessments.UpdateInput{Items: &items}); err != nil {
+		t.Fatal(err)
+	}
+
+	if _, err := svc.Create(ctx, stu, correction.Input{
+		AssessmentID: asm.ID, ClassID: class.ID,
+		Answers: []correction.Answer{{ItemIndex: 0, Text: "A"}, {ItemIndex: 1, Text: "B"}},
+	}); err != nil {
+		t.Fatal(err)
+	}
+
+	// Depois do envio: remover questão, trocar gabarito ou pontos é recusado.
+	onlyQ2 := []assessment.AssessmentItem{items[1]}
+	newKey := append([]assessment.AssessmentItem(nil), items...)
+	newKey[0].Answer = "B"
+	newPoints := append([]assessment.AssessmentItem(nil), items...)
+	newPoints[1].Points = 9
+	for name, change := range map[string][]assessment.AssessmentItem{
+		"remover questão": onlyQ2, "trocar gabarito": newKey, "trocar pontos": newPoints,
+	} {
+		if _, err := asmSvc.Update(ctx, prof, asm.ID, assessments.UpdateInput{Items: &change}); lessonplan.CodeOf(err) != lessonplan.CodeConflict {
+			t.Errorf("%s depois do envio: err=%v, quer conflict", name, err)
+		}
+	}
+
+	// Corrigir o texto do enunciado continua permitido.
+	typo := append([]assessment.AssessmentItem(nil), items...)
+	typo[0].Prompt = "Q1 (enunciado corrigido)"
+	title := "Prova bimestral"
+	updated, err := asmSvc.Update(ctx, prof, asm.ID, assessments.UpdateInput{Items: &typo, Title: &title})
+	if err != nil {
+		t.Fatalf("corrigir enunciado deveria funcionar: %v", err)
+	}
+	if updated.Items[0].Prompt != "Q1 (enunciado corrigido)" || updated.Title != title {
+		t.Fatalf("edição não aplicada: %+v", updated)
+	}
+
+	// A correção continua alinhada: 10/10.
+	subs, _ := svc.List(ctx, prof, corrections.ListFilter{AssessmentID: asm.ID})
+	graded, err := svc.AutoGrade(ctx, prof, subs[0].ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if graded.Score == nil || *graded.Score != 10 {
+		t.Fatalf("nota = %v, quer 10", graded.Score)
+	}
+}
+
+func TestTeacherCannotSubmitForAnotherTeachersAssessment(t *testing.T) {
+	// M1: Beto criava submissão para a prova da Ana, lia o gabarito pelo
+	// GetExam e bloqueava o envio real da aluna ("você já enviou").
+	ctx := context.Background()
+	repo := memrepo.New()
+	clock := &sys.FixedClock{T: time.Date(2026, 7, 30, 12, 0, 0, 0, time.UTC)}
+	ids := &sys.SeqIDGen{}
+	asmSvc := assessments.New(repo, &ai.Fake{}, clock, ids, repo)
+	clsSvc := classes.New(repo, clock, ids, nil)
+	svc := corrections.New(repo, &ai.Fake{}, clock, ids, repo, repo, nil)
+
+	ana := lessonplan.Actor{UserID: "usr_ana", TenantID: "sch_a", Role: lessonplan.RoleProfessor, Name: "Ana"}
+	beto := lessonplan.Actor{UserID: "usr_beto", TenantID: "sch_a", Role: lessonplan.RoleProfessor, Name: "Beto"}
+	class, err := clsSvc.Create(ctx, ana, classes.CreateInput{Name: "9º A"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	class, err = clsSvc.AddStudent(ctx, ana, class.ID, classes.AddStudentInput{Name: "Maria"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	maria := class.Students[0].ID
+	asm, err := asmSvc.Create(ctx, ana, assessments.CreateInput{
+		Title: "Prova", Subject: "Mat", Grade: "9º", ClassIDs: []string{class.ID},
+		Items: []assessment.AssessmentItem{{Prompt: "Q1", Type: "mcq", Choices: []string{"A", "B"}, Answer: "A", Points: 10}},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := asmSvc.Publish(ctx, ana, asm.ID); err != nil {
+		t.Fatal(err)
+	}
+
+	_, err = svc.Create(ctx, beto, correction.Input{
+		AssessmentID: asm.ID, ClassID: class.ID, StudentID: maria, StudentName: "Maria",
+	})
+	if lessonplan.CodeOf(err) != lessonplan.CodeNotFound {
+		t.Fatalf("Beto lançou submissão na prova da Ana: err=%v, quer not_found", err)
+	}
+
+	stu := lessonplan.Actor{UserID: maria, Name: "Maria", TenantID: "sch_a", Role: lessonplan.RoleStudent}
+	if _, err := svc.Create(ctx, stu, correction.Input{
+		AssessmentID: asm.ID, Answers: []correction.Answer{{ItemIndex: 0, Text: "A"}},
+	}); err != nil {
+		t.Fatalf("a aluna deveria conseguir enviar: %v", err)
+	}
+}
+
+func TestStudentInSecondClassCanSubmit(t *testing.T) {
+	// A2: o front mandava class_ids[0] da prova; aluna da segunda turma
+	// recebia "avaliação não encontrada" e não conseguia entregar.
+	ctx := context.Background()
+	repo := memrepo.New()
+	clock := &sys.FixedClock{T: time.Date(2026, 7, 30, 12, 0, 0, 0, time.UTC)}
+	ids := &sys.SeqIDGen{}
+	asmSvc := assessments.New(repo, &ai.Fake{}, clock, ids, repo)
+	clsSvc := classes.New(repo, clock, ids, nil)
+	svc := corrections.New(repo, &ai.Fake{}, clock, ids, repo, repo, nil)
+
+	prof := lessonplan.Actor{UserID: "usr_ana", TenantID: "sch_a", Role: lessonplan.RoleProfessor, Name: "Ana"}
+	first, err := clsSvc.Create(ctx, prof, classes.CreateInput{Name: "9º A"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	second, err := clsSvc.Create(ctx, prof, classes.CreateInput{Name: "9º B"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, name := range []string{"Bia", "Duda"} {
+		second, err = clsSvc.AddStudent(ctx, prof, second.ID, classes.AddStudentInput{Name: name})
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	asm, err := asmSvc.Create(ctx, prof, assessments.CreateInput{
+		Title: "Prova", Subject: "Mat", Grade: "9º", ClassIDs: []string{first.ID, second.ID},
+		Items: []assessment.AssessmentItem{{Prompt: "Q1", Type: "open", Points: 10}},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := asmSvc.Publish(ctx, prof, asm.ID); err != nil {
+		t.Fatal(err)
+	}
+
+	cases := []struct{ name, sent string }{
+		{"cliente antigo manda a 1ª turma", first.ID},
+		{"cliente novo manda vazio", ""},
+	}
+	for i, tc := range cases {
+		name, sent := tc.name, tc.sent
+		stu := lessonplan.Actor{UserID: second.Students[i].ID, Name: second.Students[i].Name, TenantID: "sch_a", Role: lessonplan.RoleStudent}
+		sub, err := svc.Create(ctx, stu, correction.Input{
+			AssessmentID: asm.ID, ClassID: sent, Answers: []correction.Answer{{ItemIndex: 0, Text: "resposta"}},
+		})
+		if err != nil {
+			t.Fatalf("%s: envio falhou: %v", name, err)
+		}
+		if sub.ClassID != second.ID {
+			t.Errorf("%s: submissão gravada na turma %s, quer %s", name, sub.ClassID, second.ID)
+		}
 	}
 }

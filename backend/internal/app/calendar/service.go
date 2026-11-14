@@ -65,6 +65,12 @@ func (s *Service) List(ctx context.Context, actor lessonplan.Actor, from, to tim
 			lessonplan.FieldError{Field: "from", Reason: "invalid"},
 			lessonplan.FieldError{Field: "to", Reason: "invalid"})
 	}
+	// Aluno não cria eventos: vê os das turmas em que está matriculado. Antes
+	// a busca era pelo dono do evento, e o aluno nunca via a prova marcada
+	// para a turma dele (M3).
+	if lessonplan.IsStudent(actor) {
+		return s.repo.ListClassCalendarEvents(ctx, actor.TenantID, actor.ClassIDs, from, to)
+	}
 	return s.repo.ListCalendarEvents(ctx, actor.TenantID, actor.UserID, from, to)
 }
 

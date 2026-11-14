@@ -12,6 +12,8 @@ type CalendarRepository interface {
 	InsertCalendarEvent(ctx context.Context, event *calevent.Event) error
 	FindCalendarEventByID(ctx context.Context, tenantID, id string) (*calevent.Event, error)
 	ListCalendarEvents(ctx context.Context, tenantID, ownerID string, from, to time.Time) ([]*calevent.Event, error)
+	// ListClassCalendarEvents lista os eventos das turmas dadas (visão do aluno).
+	ListClassCalendarEvents(ctx context.Context, tenantID string, classIDs []string, from, to time.Time) ([]*calevent.Event, error)
 	UpdateCalendarEvent(ctx context.Context, event *calevent.Event) error
 	DeleteCalendarEvent(ctx context.Context, tenantID, id string) error
 }

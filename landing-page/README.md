@@ -20,6 +20,10 @@ npx vercel dev                                    # página + função
 (`leads-apps-script.gs`), cuja URL fica na variável `LEADS_SHEET_URL` do Vercel.
 Sem a variável, a função responde 503 e o formulário avisa que o envio não está ativo.
 
+A função só aceita envio vindo da própria landing (cabeçalho `Origin`) e limita 5 envios por IP a
+cada 10 minutos. O padrão é `https://didax-edu.vercel.app`; para domínio próprio ou URL de preview
+do Vercel, liste as origens em `LEADS_ALLOWED_ORIGINS` (separadas por vírgula).
+
 ## Pendências antes de divulgar
 
 1. **Planilha de leads:** instalar `leads-apps-script.gs` (instruções no arquivo) e cadastrar a URL

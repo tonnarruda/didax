@@ -146,8 +146,11 @@ func (s *Service) Submit(ctx context.Context, actor lessonplan.Actor, in SubmitI
 	if !hasOverlap(task.ClassIDs, classIDs) {
 		return nil, lessonplan.NotFound("tarefa não encontrada")
 	}
+	// Turma ausente ou que não é do aluno: usa a que ele tem em comum com a
+	// tarefa (A2).
 	classID := strings.TrimSpace(in.ClassID)
-	if classID == "" {
+	if classID == "" || !contains(classIDs, classID) || !contains(task.ClassIDs, classID) {
+		classID = ""
 		for _, id := range task.ClassIDs {
 			if contains(classIDs, id) {
 				classID = id
@@ -184,6 +187,14 @@ func (s *Service) Submit(ctx context.Context, actor lessonplan.Actor, in SubmitI
 	if err := s.storage.Put(ctx, audioKey, in.Audio, ct); err != nil {
 		return nil, lessonplan.Internal("falha ao gravar áudio", err)
 	}
+	// Áudio de menor só fica guardado se virar tentativa. Se a transcrição ou
+	// a IA falharem, o arquivo ficava órfão por 90 dias (M11).
+	committed := false
+	defer func() {
+		if !committed {
+			_ = s.storage.Delete(context.WithoutCancel(ctx), audioKey)
+		}
+	}()
 
 	if s.stt == nil {
 		return nil, lessonplan.Internal("transcrição indisponível", nil)
@@ -221,6 +232,7 @@ func (s *Service) Submit(ctx context.Context, actor lessonplan.Actor, in SubmitI
 	if err := s.repo.InsertFluencyAttempt(ctx, attempt); err != nil {
 		return nil, err
 	}
+	committed = true
 	return attempt, nil
 }
 

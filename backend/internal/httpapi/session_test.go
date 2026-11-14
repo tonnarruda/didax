@@ -205,3 +205,59 @@ func decodeMap(t *testing.T, rec *httptest.ResponseRecorder) map[string]any {
 	}
 	return m
 }
+
+func TestLogoutWithBearerRevokesAccessToken(t *testing.T) {
+	// B1: o front fazia logout sem Authorization; o jti não era revogado e o
+	// access token seguia valendo por até 15 min depois de "Sair".
+	handler, _ := newSessionHandler(t)
+	rec := doJSON(handler, http.MethodPost, "/v1/auth/login", map[string]string{
+		"email": "ana@escola.didax", "password": "Didax!demo",
+	}, nil)
+	bearer := "Bearer " + decodeMap(t, rec)["access_token"].(string)
+	cookies := rec.Result().Cookies()
+
+	if rec := doJSON(handler, http.MethodPost, "/v1/auth/logout", nil, cookies, bearer); rec.Code != http.StatusNoContent {
+		t.Fatalf("logout = %d %s", rec.Code, rec.Body)
+	}
+	if rec := doJSON(handler, http.MethodGet, "/v1/auth/me", nil, nil, bearer); rec.Code != http.StatusUnauthorized {
+		t.Fatalf("access token depois do logout = %d, quer 401", rec.Code)
+	}
+}
+
+func TestRefreshCookieIsSecureInProduction(t *testing.T) {
+	// B1: o cookie de refresh (7 dias) saía sem Secure.
+	priv, pub, err := edjwt.GenerateKey()
+	if err != nil {
+		t.Fatal(err)
+	}
+	clock := &sys.FixedClock{T: time.Date(2026, 9, 8, 15, 0, 0, 0, time.UTC)}
+	repo := memrepo.New()
+	idsvc := appidentity.New(appidentity.Deps{
+		Users: repo, Sessions: repo,
+		Signer: appidentity.NewSigner(priv, "didax", "didax-api", 15*time.Minute, clock, &sys.SeqIDGen{}),
+		Hasher: appidentity.NewHasher(appidentity.MinCost), Clock: clock, IDs: &sys.SeqIDGen{},
+	})
+	if _, err := idsvc.SeedDemoUsers(t.Context(), "Didax!demo"); err != nil {
+		t.Fatal(err)
+	}
+	log := slog.New(slog.NewTextHandler(io.Discard, nil))
+	for _, prod := range []bool{false, true} {
+		srv := httpapi.NewServer(httpapi.Deps{Identity: idsvc}, httpapi.NewJWTAuth(pub, "didax", "didax-api", clock, idsvc), log, nil)
+		srv.ConfigureSecurity(!prod, prod)
+		rec := doJSON(srv.Handler(), http.MethodPost, "/v1/auth/login", map[string]string{
+			"email": "ana@escola.didax", "password": "Didax!demo",
+		}, nil)
+		var refresh *http.Cookie
+		for _, c := range rec.Result().Cookies() {
+			if c.Name == "didax_refresh" {
+				refresh = c
+			}
+		}
+		if refresh == nil {
+			t.Fatal("login sem cookie de refresh")
+		}
+		if refresh.Secure != prod {
+			t.Errorf("produção=%v: cookie Secure=%v", prod, refresh.Secure)
+		}
+	}
+}

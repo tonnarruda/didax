@@ -1,7 +1,7 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react'
 
 import { logout as apiLogout } from '../api/auth.js'
-import { tryRefreshSession } from '../api/client.js'
+import { onSessionLost, tryRefreshSession } from '../api/client.js'
 import { getUser } from '../lib/session.js'
 
 const AuthContext = createContext(null)
@@ -25,13 +25,22 @@ export function AuthProvider({ children }) {
     }
   }, [])
 
+  // Sessão encerrada no meio do uso (refresh recusado): volta ao login em vez
+  // de deixar a tela "logada" com erro em todo painel (M6).
+  useEffect(() => onSessionLost(() => setUser(null)), [])
+
   const refreshUser = useCallback(() => {
     setUser(getUser())
   }, [])
 
   const logout = useCallback(async () => {
-    await apiLogout()
-    setUser(null)
+    try {
+      await apiLogout()
+    } finally {
+      // Sem rede o logout do servidor falha, mas a sessão local acaba do
+      // mesmo jeito: antes o botão "Sair" não fazia nada offline (M6).
+      setUser(null)
+    }
   }, [])
 
   const value = useMemo(

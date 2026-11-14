@@ -4,12 +4,12 @@ import Sparkline from './Sparkline.jsx'
 import { PanelEmpty } from './PanelState.jsx'
 import { useRole } from '../hooks/useRole.jsx'
 import './ClassAnalytics.css'
+import { scoreLabel } from '../lib/format.js'
 
 /** Analytics de turmas — Home do professor e do coordenador. */
 export default function ClassAnalytics({ analytics, title = 'Análise das turmas' }) {
   const navigate = useNavigate()
   const { href } = useRole()
-  const avg = analytics?.avg_score ?? 0
   const atRisk = analytics?.at_risk_students ?? []
   const hard = analytics?.hard_topics ?? []
   const evolution = analytics?.class_evolution ?? []
@@ -20,7 +20,7 @@ export default function ClassAnalytics({ analytics, title = 'Análise das turmas
     {
       id: 'avg',
       label: 'Desempenho médio',
-      valor: analytics?.avg_score == null ? '—' : `${Number(avg).toFixed(1)}`,
+      valor: scoreLabel(analytics?.avg_score),
       rodape: 'Média das correções',
       serie: serie.length > 1 ? serie : null,
       tone: 'positive',

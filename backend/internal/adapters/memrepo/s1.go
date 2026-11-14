@@ -68,6 +68,25 @@ func (r *Repo) ListCalendarEvents(_ context.Context, tenantID, ownerID string, f
 	return out, nil
 }
 
+// ListClassCalendarEvents lista os eventos das turmas que intersectam o intervalo.
+func (r *Repo) ListClassCalendarEvents(_ context.Context, tenantID string, classIDs []string, from, to time.Time) ([]*calevent.Event, error) {
+	r.mu.RLock()
+	defer r.mu.RUnlock()
+	want := make(map[string]bool, len(classIDs))
+	for _, id := range classIDs {
+		want[id] = true
+	}
+	out := make([]*calevent.Event, 0)
+	for _, event := range r.events {
+		if event.TenantID == tenantID && event.ClassID != "" && want[event.ClassID] &&
+			event.StartsAt.Before(to) && event.EndsAt.After(from) {
+			out = append(out, cloneEvent(event))
+		}
+	}
+	sort.Slice(out, func(i, j int) bool { return out[i].StartsAt.Before(out[j].StartsAt) })
+	return out, nil
+}
+
 // UpdateCalendarEvent substitui um evento.
 func (r *Repo) UpdateCalendarEvent(_ context.Context, event *calevent.Event) error {
 	r.mu.Lock()

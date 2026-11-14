@@ -23,9 +23,12 @@ type Query struct {
 	Origin       Origin
 	FavoriteOnly bool
 	SharedOnly   bool
-	Text         string
-	Limit        int
-	Cursor       *Cursor
+	// AwaitingReview restringe à fila de aprovação: rascunhos enviados para
+	// revisão e ainda não devolvidos nem aprovados.
+	AwaitingReview bool
+	Text           string
+	Limit          int
+	Cursor         *Cursor
 }
 
 // Normalize apara os campos e aplica os padrões.

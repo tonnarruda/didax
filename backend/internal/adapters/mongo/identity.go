@@ -37,6 +37,7 @@ type refreshDoc struct {
 	FamilyID  string     `bson:"family_id"`
 	ExpiresAt time.Time  `bson:"expires_at"`
 	RevokedAt *time.Time `bson:"revoked_at,omitempty"`
+	Rotated   bool       `bson:"rotated,omitempty"`
 }
 
 type denyDoc struct {
@@ -133,19 +134,19 @@ func (r *Repo) FindRefresh(ctx context.Context, tokenHash string) (*ports.Refres
 	}
 	return &ports.RefreshSession{
 		TokenHash: d.TokenHash, UserID: d.UserID, FamilyID: d.FamilyID,
-		ExpiresAt: d.ExpiresAt.UTC(), RevokedAt: d.RevokedAt,
+		ExpiresAt: d.ExpiresAt.UTC(), RevokedAt: d.RevokedAt, Rotated: d.Rotated,
 	}, nil
 }
 
 // RevokeRefresh marca um refresh como revogado.
 func (r *Repo) RevokeRefresh(ctx context.Context, tokenHash string, at time.Time) error {
-	_, err := r.refresh.UpdateOne(ctx, bson.M{"_id": tokenHash}, bson.M{"$set": bson.M{"revoked_at": at}})
+	_, err := r.refresh.UpdateOne(ctx, bson.M{"_id": tokenHash}, bson.M{"$set": bson.M{"revoked_at": at, "rotated": true}})
 	return err
 }
 
 // RevokeRefreshFamily revoga todos os refresh da família.
 func (r *Repo) RevokeRefreshFamily(ctx context.Context, familyID string, at time.Time) error {
-	_, err := r.refresh.UpdateMany(ctx, bson.M{"family_id": familyID}, bson.M{"$set": bson.M{"revoked_at": at}})
+	_, err := r.refresh.UpdateMany(ctx, bson.M{"family_id": familyID}, bson.M{"$set": bson.M{"revoked_at": at, "rotated": false}})
 	return err
 }
 

@@ -54,7 +54,7 @@ func (s *Service) Search(ctx context.Context, actor lessonplan.Actor, q LibraryQ
 	}
 	items := make([]Item, 0)
 	if q.Type == "" || q.Type == "plan" {
-		page, err := s.plans.List(ctx, actor, lessonplan.Query{Text: q.Text, Subject: q.Subject, Grade: q.Grade, Limit: q.Limit})
+		page, err := s.plans.List(ctx, actor, lessonplan.Query{Text: q.Text, Subject: q.Subject, Grade: q.Grade, Limit: q.Limit}.Normalize()) // sem lixeira e arquivados (M2)
 		if err != nil {
 			return nil, err
 		}

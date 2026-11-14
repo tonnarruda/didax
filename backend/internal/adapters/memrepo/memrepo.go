@@ -244,6 +244,9 @@ func matchesQuery(p *lessonplan.Plan, actor lessonplan.Actor, q lessonplan.Query
 	if q.FavoriteOnly && !p.Favorite {
 		return false
 	}
+	if q.AwaitingReview && !p.AwaitingReview {
+		return false
+	}
 	if q.SharedOnly {
 		// "Compartilhados comigo": visível por compartilhamento, não por posse.
 		if p.OwnerID == actor.UserID || p.ShareAccessFor(actor) == "" {

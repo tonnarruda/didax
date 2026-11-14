@@ -7,6 +7,7 @@ import (
 	"net/http/httptest"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/tonnarruda/didax/backend/internal/httpapi"
 )
@@ -119,5 +120,45 @@ func TestScanAttachmentDownloadUsesAttachmentDisposition(t *testing.T) {
 	}
 	if rec.Header().Get("X-Content-Type-Options") != "nosniff" {
 		t.Fatalf("nosniff ausente")
+	}
+}
+
+func TestImportScansRejectsOversizedBatchAndDebitsPerFile(t *testing.T) {
+	// M10: sem teto, um lote grande passava do timeout; e a cota contava o
+	// lote como uma chamada só.
+	importN := func(a *api, n int) *httptest.ResponseRecorder {
+		var buf bytes.Buffer
+		w := multipart.NewWriter(&buf)
+		_ = w.WriteField("assessment_id", "asm_x")
+		_ = w.WriteField("class_id", "cls_x")
+		for i := 0; i < n; i++ {
+			_ = w.WriteField("student_ids", "stu_x")
+			_ = w.WriteField("student_names", "X")
+			part, _ := w.CreateFormFile("files", "prova.jpg")
+			_, _ = part.Write([]byte{0xff, 0xd8, 0xff, 0xd9})
+		}
+		_ = w.Close()
+		req := httptest.NewRequest(http.MethodPost, "/v1/corrections/import", &buf)
+		req.Header.Set("Content-Type", w.FormDataContentType())
+		req.Header.Set(httpapi.HeaderUser, "usr_ana")
+		req.Header.Set(httpapi.HeaderName, "Prof. Ana")
+		req.Header.Set(httpapi.HeaderRole, "professor")
+		req.Header.Set(httpapi.HeaderTenant, "sch_a")
+		rec := httptest.NewRecorder()
+		a.handler.ServeHTTP(rec, req)
+		return rec
+	}
+
+	a := newAPI(t)
+	if rec := importN(a, httpapi.MaxScansPerImport+1); rec.Code != http.StatusUnprocessableEntity {
+		t.Fatalf("lote de %d = %d, quer 422", httpapi.MaxScansPerImport+1, rec.Code)
+	}
+
+	// Cota da escola de 5: um lote de 6 arquivos não passa.
+	a = newAPI(t)
+	a.srv.SetAIRateLimit(1000, time.Minute)
+	a.srv.SetAISchoolQuota(5, time.Minute)
+	if rec := importN(a, 6); rec.Code != http.StatusTooManyRequests {
+		t.Fatalf("6 arquivos com cota 5 = %d, quer 429", rec.Code)
 	}
 }

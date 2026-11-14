@@ -126,10 +126,25 @@ func (r *Repo) FindCalendarEventByID(ctx context.Context, tenantID, id string) (
 
 // ListCalendarEvents lista eventos que intersectam um intervalo.
 func (r *Repo) ListCalendarEvents(ctx context.Context, tenantID, ownerID string, from, to time.Time) ([]*calevent.Event, error) {
-	cur, err := r.events.Find(ctx, bson.M{
+	return r.findEvents(ctx, bson.M{
 		"tenant_id": tenantID, "owner_id": ownerID,
 		"starts_at": bson.M{"$lt": to}, "ends_at": bson.M{"$gt": from},
-	}, options.Find().SetSort(bson.D{{Key: "starts_at", Value: 1}}))
+	})
+}
+
+// ListClassCalendarEvents lista os eventos das turmas que intersectam o intervalo.
+func (r *Repo) ListClassCalendarEvents(ctx context.Context, tenantID string, classIDs []string, from, to time.Time) ([]*calevent.Event, error) {
+	if len(classIDs) == 0 {
+		return []*calevent.Event{}, nil
+	}
+	return r.findEvents(ctx, bson.M{
+		"tenant_id": tenantID, "class_id": bson.M{"$in": classIDs},
+		"starts_at": bson.M{"$lt": to}, "ends_at": bson.M{"$gt": from},
+	})
+}
+
+func (r *Repo) findEvents(ctx context.Context, filter bson.M) ([]*calevent.Event, error) {
+	cur, err := r.events.Find(ctx, filter, options.Find().SetSort(bson.D{{Key: "starts_at", Value: 1}}))
 	if err != nil {
 		return nil, lessonplan.Internal("falha ao listar eventos", err)
 	}

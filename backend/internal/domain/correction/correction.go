@@ -115,3 +115,25 @@ func (s *Submission) Grade(score float64, feedback string, now time.Time) error 
 	s.Score, s.Feedback, s.Status, s.UpdatedAt = &score, strings.TrimSpace(feedback), StatusGraded, now
 	return nil
 }
+
+// Prefill registra uma nota parcial sem concluir a correção: a submissão fica
+// pendente, o aluno não vê nota nem gabarito, e o professor termina à mão.
+// Usado pela correção pelo gabarito em prova com questão discursiva.
+func (s *Submission) Prefill(score float64, feedback string, now time.Time) error {
+	if score < 0 || score > 10 {
+		return lessonplan.Invalid("nota inválida", lessonplan.FieldError{Field: "score", Reason: "between_0_and_10"})
+	}
+	s.Score, s.Feedback, s.Status, s.UpdatedAt = &score, strings.TrimSpace(feedback), StatusPending, now
+	return nil
+}
+
+// HideUngraded devolve uma cópia sem nota nem feedback enquanto a correção não
+// foi concluída. É o que o aluno pode ver de uma submissão pendente.
+func (s *Submission) HideUngraded() *Submission {
+	if s.Status == StatusGraded {
+		return s
+	}
+	cp := *s
+	cp.Score, cp.Feedback = nil, ""
+	return &cp
+}

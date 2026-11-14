@@ -20,6 +20,7 @@ import { IconChevronLeft, IconPencil, IconPlus, IconTrash } from '../components/
 import { useRole } from '../hooks/useRole.jsx'
 import './ClassesPages.css'
 import './ModulePages.css'
+import { scoreLabel } from '../lib/format.js'
 
 const TABS = [
   { id: 'overview', label: 'Visão Geral' },
@@ -477,7 +478,7 @@ export default function ClassDetailPage() {
                         <strong>{item.student_name}</strong>
                         <span className="module-list__meta">
                           {item.status === 'graded' && item.score != null
-                            ? `Nota ${Number(item.score).toFixed(1)}`
+                            ? `Nota ${scoreLabel(item.score)}`
                             : 'Pendente'}
                         </span>
                       </span>
@@ -499,7 +500,7 @@ export default function ClassDetailPage() {
               {!classReport.loading && !classReport.error && (
                 <div className="class-overview">
                   <div className="class-overview__stat">
-                    <strong>{classReport.data?.avg_score == null ? '—' : Number(classReport.data.avg_score).toFixed(1)}</strong>
+                    <strong>{scoreLabel(classReport.data?.avg_score)}</strong>
                     <span>média atual da turma</span>
                   </div>
                   <p className="class-empty__text">

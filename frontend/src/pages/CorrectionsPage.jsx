@@ -10,6 +10,7 @@ import { PanelEmpty, PanelError, PanelLoading } from '../components/PanelState.j
 import { Banner, Field, Modal, Spinner } from '../components/ui.jsx'
 import { useAsync } from '../hooks/useAsync.js'
 import { useRole } from '../hooks/useRole.jsx'
+import { scoreLabel } from '../lib/format.js'
 import './ModulePages.css'
 import './CorrectionsPage.css'
 
@@ -127,7 +128,14 @@ export default function CorrectionsPage() {
         score: graded.score ?? '',
         feedback: graded.feedback ?? '',
       }))
-      setFeedback({ tone: 'success', text: `Corrigido pelo gabarito: nota ${graded.score}/10.` })
+      setFeedback(
+        graded.status === 'pending'
+          ? {
+              tone: 'info',
+              text: `Objetivas corrigidas: nota parcial ${scoreLabel(graded.score)}/10. Corrija as discursivas e salve para concluir.`,
+            }
+          : { tone: 'success', text: `Corrigido pelo gabarito: nota ${scoreLabel(graded.score)}/10.` },
+      )
       await reload()
     } catch (err) {
       setSelected((value) => ({ ...value, busy: false, error: err.userMessage || err.message }))
@@ -205,11 +213,11 @@ export default function CorrectionsPage() {
                   </button>
                   <p className="module-list__meta">
                     {isStudent
-                      ? `${className}${item.status === 'graded' && item.score != null ? ` • Nota ${item.score}/10` : ''}`
+                      ? `${className}${item.status === 'graded' && item.score != null ? ` • Nota ${scoreLabel(item.score)}/10` : ''}`
                       : `${examTitle} • ${className} • ${item.answers.length} ${item.answers.length === 1 ? 'resposta' : 'respostas'}${item.origin === 'import' ? ' • Importada' : ''}`}
                   </p>
                 </div>
-                <span className="event-kind">{item.status === 'graded' ? `Corrigida${item.score !== null ? ` • Nota ${item.score}` : ''}` : 'Pendente'}</span>
+                <span className="event-kind">{item.status === 'graded' ? `Corrigida${item.score !== null ? ` • Nota ${scoreLabel(item.score)}` : ''}` : 'Pendente'}</span>
                 <button className="btn btn--ghost" type="button" onClick={() => openGrade(item)}>
                   {isStudent
                     ? (item.status === 'graded' ? 'Ver prova corrigida' : 'Ver envio')
@@ -282,7 +290,7 @@ function CorrectionModal({ selected, readOnly, isStudent, onClose, onChange, onG
       <div className="module-form">
         {isStudent && selected.submission.status === 'graded' && (
           <div className="correction-score-banner">
-            <strong>Nota: {selected.submission.score ?? selected.score}/10</strong>
+            <strong>Nota: {scoreLabel(selected.submission.score ?? selected.score)}/10</strong>
             {selected.submission.feedback || selected.feedback ? (
               <p>{selected.submission.feedback || selected.feedback}</p>
             ) : null}

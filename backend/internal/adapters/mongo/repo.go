@@ -160,6 +160,12 @@ func (r *Repo) EnsureIndexes(ctx context.Context) error {
 	}); err != nil {
 		return fmt.Errorf("mongo: índices de %s: %w", CollCalendarEvents, err)
 	}
+	// Visão do aluno: eventos das turmas (M3).
+	if _, err := r.events.Indexes().CreateOne(ctx, mongo.IndexModel{
+		Keys: bson.D{{Key: "tenant_id", Value: 1}, {Key: "class_id", Value: 1}, {Key: "starts_at", Value: 1}},
+	}); err != nil {
+		return fmt.Errorf("mongo: índices de %s: %w", CollCalendarEvents, err)
+	}
 	if _, err := r.attendance.Indexes().CreateOne(ctx, mongo.IndexModel{
 		Keys:    bson.D{{Key: "tenant_id", Value: 1}, {Key: "class_id", Value: 1}, {Key: "date", Value: -1}},
 		Options: options.Index().SetUnique(true),
@@ -262,10 +268,14 @@ func (r *Repo) Insert(ctx context.Context, p *lessonplan.Plan) error {
 
 // Update grava sob lock otimista na revisão — FR-18, plan.md D4.
 func (r *Repo) Update(ctx context.Context, p *lessonplan.Plan, expectedRevision int) error {
+	// ReplaceOne, não $set: o documento é o agregado inteiro e os campos de
+	// primeiro nível têm omitempty. Com $set, um campo que volta a vazio
+	// (awaiting_review=false, shares=[], trashed_at=nil) some do update e o
+	// Mongo mantinha o valor antigo — bug C2 do review E2E.
 	doc := toPlanDoc(p)
-	res, err := r.plans.UpdateOne(ctx,
+	res, err := r.plans.ReplaceOne(ctx,
 		bson.M{"_id": p.ID, "tenant_id": p.TenantID, "revision": expectedRevision},
-		bson.M{"$set": doc},
+		doc,
 	)
 	if err != nil {
 		return lessonplan.Internal("falha ao atualizar o plano", err)
@@ -427,6 +437,9 @@ func (r *Repo) listFilter(actor lessonplan.Actor, q lessonplan.Query) bson.M {
 	}
 	if q.Origin != "" {
 		and = append(and, bson.M{"origin": string(q.Origin)})
+	}
+	if q.AwaitingReview {
+		and = append(and, bson.M{"awaiting_review": true})
 	}
 	if q.FavoriteOnly {
 		and = append(and, bson.M{"favorite": true})

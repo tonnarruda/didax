@@ -101,7 +101,7 @@ func TestSummaryCapsEvolutionAndFiltersClass(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if filtered.AvgScore != 9 || len(filtered.ClassEvolution) != 1 {
+	if avgOf(filtered.AvgScore) != 9 || len(filtered.ClassEvolution) != 1 {
 		t.Fatalf("filtro cls_b = %+v", filtered)
 	}
 }
@@ -119,8 +119,26 @@ func TestSummaryAggregatesGradedSubmissions(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Summary() erro = %v", err)
 	}
-	if got.AvgScore != 7 || len(got.AtRiskStudents) != 1 || got.HardTopics[0] != "Frações" {
+	if avgOf(got.AvgScore) != 7 || len(got.AtRiskStudents) != 1 || got.HardTopics[0] != "Frações" {
 		t.Fatalf("Summary() = %#v", got)
+	}
+}
+
+func TestSummaryWithoutGradesHasNullAverage(t *testing.T) {
+	// B4: sem nenhuma nota, a média era 0 e a tela mostrava "0,0", como se
+	// todos tivessem tirado zero. Pendentes não contam como nota.
+	repo := &reportRepo{
+		submissions: []*correction.Submission{
+			{AssessmentID: "a1", StudentID: "s1", StudentName: "Ana", Status: correction.StatusPending, UpdatedAt: time.Now()},
+		},
+		assessments: []*assessment.Assessment{{ID: "a1", Title: "Frações"}},
+	}
+	got, err := New(repo, repo, repo).Summary(context.Background(), lessonplan.Actor{TenantID: "t", UserID: "u", Role: lessonplan.RoleProfessor}, "")
+	if err != nil {
+		t.Fatalf("Summary() erro = %v", err)
+	}
+	if got.AvgScore != nil {
+		t.Fatalf("AvgScore = %v, quer nulo sem nenhuma nota", *got.AvgScore)
 	}
 }
 
@@ -171,15 +189,23 @@ func TestCoordinatorSummarySeesTenantGradedSubmissions(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Summary(coord): %v", err)
 	}
-	if got.AvgScore != 7 {
-		t.Fatalf("AvgScore = %v, quer 7 (duas notas tenant-wide)", got.AvgScore)
+	if avgOf(got.AvgScore) != 7 {
+		t.Fatalf("AvgScore = %v, quer 7 (duas notas tenant-wide)", avgOf(got.AvgScore))
 	}
 
 	onlyAna, err := svc.Summary(ctx, ana, "")
 	if err != nil {
 		t.Fatalf("Summary(ana): %v", err)
 	}
-	if onlyAna.AvgScore != 8 {
-		t.Fatalf("AvgScore(ana) = %v, quer 8 (só próprias)", onlyAna.AvgScore)
+	if avgOf(onlyAna.AvgScore) != 8 {
+		t.Fatalf("AvgScore(ana) = %v, quer 8 (só próprias)", avgOf(onlyAna.AvgScore))
 	}
+}
+
+// avgOf lê a média, que é nula quando não há nota.
+func avgOf(v *float64) float64 {
+	if v == nil {
+		return -1
+	}
+	return *v
 }

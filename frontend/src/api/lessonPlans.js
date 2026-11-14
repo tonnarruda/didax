@@ -6,7 +6,7 @@
  * método: renomear uma rota mexe só aqui.
  */
 
-import { apiURL, identityHeaders, request } from './client.js'
+import { apiURL, authFetch, identityHeaders, request } from './client.js'
 
 const base = '/lesson-plans'
 
@@ -203,7 +203,7 @@ export function getHandoff(module, signal) {
  * navegação direta não os carregaria.
  */
 export async function exportPlan(id, format) {
-  const response = await fetch(
+  const response = await authFetch(
     `${apiURL(`${base}/${encodeURIComponent(id)}/export`)}?format=${format}`,
     { headers: identityHeaders(), credentials: 'include' }
   )
@@ -234,7 +234,7 @@ export async function exportPlan(id, format) {
  * (@media print). O professor escolhe "Salvar como PDF" no diálogo do sistema.
  */
 export async function printPlanPDF(id) {
-  const response = await fetch(
+  const response = await authFetch(
     `${apiURL(`${base}/${encodeURIComponent(id)}/export`)}?format=html`,
     { headers: identityHeaders(), credentials: 'include' }
   )

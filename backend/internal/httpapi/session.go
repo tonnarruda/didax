@@ -94,7 +94,7 @@ func (s *Server) logout(w http.ResponseWriter, r *http.Request) {
 		s.writeError(w, r, err)
 		return
 	}
-	clearRefreshCookie(w)
+	clearRefreshCookie(w, s.hsts)
 	w.WriteHeader(http.StatusNoContent)
 }
 
@@ -107,7 +107,7 @@ func (s *Server) me(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) writeSession(w http.ResponseWriter, sess *appidentity.Session) {
-	setRefreshCookie(w, sess.RefreshToken)
+	setRefreshCookie(w, sess.RefreshToken, s.hsts)
 	writeJSON(w, http.StatusOK, sessionResponse{
 		TokenType:   "Bearer",
 		AccessToken: sess.AccessToken,
@@ -133,23 +133,28 @@ func refreshFromRequest(r *http.Request) string {
 	return strings.TrimSpace(req.RefreshToken)
 }
 
-func setRefreshCookie(w http.ResponseWriter, token string) {
+// setRefreshCookie grava o refresh (7 dias). secure segue o HSTS, que só liga
+// em produção: lá o cookie não trafega por HTTP puro (B1); local, sem TLS,
+// continua funcionando.
+func setRefreshCookie(w http.ResponseWriter, token string, secure bool) {
 	http.SetCookie(w, &http.Cookie{
 		Name:     refreshCookieName,
 		Value:    token,
 		Path:     "/v1/auth",
 		HttpOnly: true,
+		Secure:   secure,
 		SameSite: http.SameSiteLaxMode,
 		MaxAge:   int(appidentity.RefreshTTLDefault.Seconds()),
 	})
 }
 
-func clearRefreshCookie(w http.ResponseWriter) {
+func clearRefreshCookie(w http.ResponseWriter, secure bool) {
 	http.SetCookie(w, &http.Cookie{
 		Name:     refreshCookieName,
 		Value:    "",
 		Path:     "/v1/auth",
 		HttpOnly: true,
+		Secure:   secure,
 		MaxAge:   -1,
 	})
 }

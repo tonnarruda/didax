@@ -408,12 +408,16 @@ func TestAssessmentPublishTwiceIsConflict(t *testing.T) {
 
 func TestCorrectionGradeInvalidScore(t *testing.T) {
 	a := newAPI(t)
-	asmRec := a.do(http.MethodPost, "/v1/assessments", assessmentPayload())
-	assessmentID := decode(t, asmRec)["id"].(string)
 	classRec := a.do(http.MethodPost, "/v1/classes", map[string]any{"name": "9º A"})
 	classID := decode(t, classRec)["id"].(string)
 	studentRec := a.do(http.MethodPost, "/v1/classes/"+classID+"/students", map[string]any{"name": "Maria"})
 	studentID := decode(t, studentRec)["students"].([]any)[0].(map[string]any)["id"].(string)
+	// A turma precisa estar na avaliação: o professor só lança submissão de
+	// aluno matriculado numa turma da própria prova (M1).
+	payload := assessmentPayload()
+	payload["class_ids"] = []string{classID}
+	asmRec := a.do(http.MethodPost, "/v1/assessments", payload)
+	assessmentID := decode(t, asmRec)["id"].(string)
 	corrRec := a.do(http.MethodPost, "/v1/corrections", map[string]any{
 		"assessment_id": assessmentID, "class_id": classID, "student_id": studentID, "student_name": "Maria",
 	})
