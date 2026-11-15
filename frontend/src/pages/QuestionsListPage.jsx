@@ -3,6 +3,7 @@ import { useNavigate } from 'react-router-dom'
 
 import * as questions from '../api/questions.js'
 import * as assessments from '../api/assessments.js'
+import { listClasses } from '../api/classes.js'
 import GenerateExamForm, {
   blankGenerateForm,
   canSubmitGenerate,
@@ -35,6 +36,8 @@ export default function QuestionsListPage() {
     (signal) => questions.list(filters, signal),
     { deps: [filters.q, filters.subject, filters.grade], immediate: tab === 'bank' },
   )
+  // Disciplina, série e turmas da prova vêm das turmas do professor.
+  const { data: classes, loading: classesLoading } = useAsync((signal) => listClasses(signal))
 
   const save = async (event) => {
     event.preventDefault()
@@ -151,6 +154,9 @@ export default function QuestionsListPage() {
           <GenerateExamForm
             form={generateForm}
             setForm={setGenerateForm}
+            classes={classes?.items ?? []}
+            classesLoading={classesLoading}
+            showClasses
             onSubmit={runGenerateAssessment}
           />
           <div className="gen-exam-page__actions">

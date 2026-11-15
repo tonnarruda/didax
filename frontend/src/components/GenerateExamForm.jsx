@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 
 import { searchBNCCSkills } from '../api/lessonPlans.js'
+import { examScope } from '../lib/teacherOptions.js'
 import { IconPlus, IconTrash } from './icons/Icons.jsx'
 import { Field, Spinner } from './ui.jsx'
 import './GenerateExamForm.css'
@@ -60,10 +61,35 @@ export default function GenerateExamForm({
   form,
   setForm,
   classes = [],
+  // true enquanto as turmas do professor carregam: disciplina e série travam.
+  classesLoading = false,
   showClasses = false,
   showRubric = false,
   onSubmit,
 }) {
+  // Disciplina, série e turmas vêm das turmas do professor (examScope).
+  const scope = useMemo(
+    () => examScope(classes, form, { subjects: SUBJECTS, grades: GRADES }),
+    [classes, form.subject, form.grade], // eslint-disable-line react-hooks/exhaustive-deps
+  )
+
+  // Mantém a seleção dentro do escopo: disciplina e série de uma turma do
+  // professor, e só turmas que batem com as duas.
+  useEffect(() => {
+    if (classesLoading || !scope.restricted) return
+    setForm((current) => {
+      const next = { ...current }
+      if (!scope.subjects.includes(next.subject)) next.subject = scope.subjects[0]
+      const again = examScope(classes, next, { subjects: SUBJECTS, grades: GRADES })
+      if (!again.grades.includes(next.grade)) next.grade = again.grades[0]
+      const allowed = new Set(examScope(classes, next, { subjects: SUBJECTS, grades: GRADES }).classes.map((c) => c.id))
+      const kept = (next.class_ids ?? []).filter((value) => allowed.has(value))
+      if (kept.length !== (next.class_ids ?? []).length) next.class_ids = kept
+      const changed = next.subject !== current.subject || next.grade !== current.grade || next.class_ids !== current.class_ids
+      return changed ? next : current
+    })
+  }, [scope, classesLoading]) // eslint-disable-line react-hooks/exhaustive-deps
+
   const [customCount, setCustomCount] = useState(String(form.count))
   const [bnccQuery, setBnccQuery] = useState('')
   const [bnccHits, setBnccHits] = useState([])
@@ -216,27 +242,29 @@ export default function GenerateExamForm({
   return (
     <form id={id} className="gen-exam" onSubmit={handleSubmit}>
       <div className="gen-exam__grid">
-        <Field label="Ano escolar" htmlFor={`${id}-grade`} required>
-          <select
-            id={`${id}-grade`}
-            className="module-select"
-            value={form.grade}
-            onChange={(e) => set({ grade: e.target.value })}
-            required
-          >
-            {GRADES.map((grade) => <option key={grade} value={grade}>{grade}</option>)}
-          </select>
-        </Field>
         <Field label="Disciplina" htmlFor={`${id}-subject`} required>
           <select
             id={`${id}-subject`}
             className="module-select"
             value={form.subject}
             onChange={(e) => set({ subject: e.target.value })}
+            disabled={classesLoading}
             required
           >
-            <option value="">Disciplina</option>
-            {SUBJECTS.map((subject) => <option key={subject} value={subject}>{subject}</option>)}
+            {!scope.restricted && <option value="">Disciplina</option>}
+            {scope.subjects.map((subject) => <option key={subject} value={subject}>{subject}</option>)}
+          </select>
+        </Field>
+        <Field label="Ano escolar" htmlFor={`${id}-grade`} required>
+          <select
+            id={`${id}-grade`}
+            className="module-select"
+            value={form.grade}
+            onChange={(e) => set({ grade: e.target.value })}
+            disabled={classesLoading}
+            required
+          >
+            {scope.grades.map((grade) => <option key={grade} value={grade}>{grade}</option>)}
           </select>
         </Field>
       </div>
@@ -395,7 +423,13 @@ export default function GenerateExamForm({
           {showClasses && (
             <Field label="Turmas">
               <div className="module-actions">
-                {classes.map((item) => (
+                {classesLoading && <span className="module-list__meta">Carregando suas turmas…</span>}
+                {!classesLoading && scope.classes.length === 0 && (
+                  <span className="module-list__meta">
+                    {scope.restricted ? 'Nenhuma turma sua nesta disciplina e série.' : 'Você ainda não tem turmas.'}
+                  </span>
+                )}
+                {scope.classes.map((item) => (
                   <label className="module-check" key={item.id}>
                     <input
                       type="checkbox"
