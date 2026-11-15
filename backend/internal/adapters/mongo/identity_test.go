@@ -41,3 +41,61 @@ func TestUserDirectoryAndSessions(t *testing.T) {
 		t.Fatalf("denylist = %v %v", ok, err)
 	}
 }
+
+func TestRevokeUserRefreshMongo(t *testing.T) {
+	repo := setup(t)
+	ctx := context.Background()
+	exp := t0.Add(24 * time.Hour)
+	for _, s := range []ports.RefreshSession{
+		{TokenHash: "h1", UserID: "usr_a", FamilyID: "f1", ExpiresAt: exp},
+		{TokenHash: "h2", UserID: "usr_a", FamilyID: "f2", ExpiresAt: exp},
+		{TokenHash: "h3", UserID: "usr_b", FamilyID: "f3", ExpiresAt: exp},
+	} {
+		if err := repo.InsertRefresh(ctx, s); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := repo.RevokeUserRefresh(ctx, "usr_a", t0); err != nil {
+		t.Fatal(err)
+	}
+	for hash, want := range map[string]bool{"h1": true, "h2": true, "h3": false} {
+		got, err := repo.FindRefresh(ctx, hash)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if (got.RevokedAt != nil) != want {
+			t.Errorf("%s revogado = %v, quer %v", hash, got.RevokedAt != nil, want)
+		}
+	}
+}
+
+func TestUserAccessCutoffMongo(t *testing.T) {
+	repo := setup(t)
+	ctx := context.Background()
+	cutoff := t0.Add(30*time.Second + 400*time.Millisecond)
+	if err := repo.RevokeUserAccess(ctx, "usr_a", cutoff, cutoff.Add(15*time.Minute)); err != nil {
+		t.Fatal(err)
+	}
+	cases := []struct {
+		name, jti, user string
+		iat             time.Time
+		want            bool
+	}{
+		{"emitido antes do corte", "j1", "usr_a", t0, true},
+		{"emitido no mesmo segundo (sessão nova)", "j2", "usr_a", t0.Add(30 * time.Second), false},
+		{"emitido depois", "j3", "usr_a", t0.Add(time.Minute), false},
+		{"outro usuário", "j4", "usr_b", t0, false},
+	}
+	for _, c := range cases {
+		got, err := repo.AccessRevokedFor(ctx, c.jti, c.user, c.iat)
+		if err != nil || got != c.want {
+			t.Errorf("%s = %v (%v), quer %v", c.name, got, err, c.want)
+		}
+	}
+	if err := repo.RevokeAccess(ctx, "j9", t0.Add(time.Hour)); err != nil {
+		t.Fatal(err)
+	}
+	if got, _ := repo.AccessRevokedFor(ctx, "j9", "usr_b", t0); !got {
+		t.Error("jti na denylist deveria continuar revogado")
+	}
+}

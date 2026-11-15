@@ -1,0 +1,80 @@
+// Package operator descreve a conta de operador Didax (backoffice, SPEC-016).
+// Operador não é usuário de escola: não tem tenant nem papel do app.
+package operator
+
+import (
+	"strings"
+	"time"
+	"unicode/utf8"
+
+	"github.com/tonnarruda/didax/backend/internal/domain/lessonplan"
+)
+
+// Status da conta.
+type Status string
+
+const (
+	StatusActive   Status = "active"
+	StatusDisabled Status = "disabled"
+)
+
+// Operator é uma pessoa da Didax com acesso ao backoffice.
+type Operator struct {
+	ID           string
+	Email        string
+	Name         string
+	PasswordHash string
+	Status       Status
+	CreatedAt    time.Time
+	LastLoginAt  *time.Time
+}
+
+// NormalizeEmail normaliza o e-mail do operador.
+func NormalizeEmail(e string) string { return strings.ToLower(strings.TrimSpace(e)) }
+
+// Validate verifica o cadastro.
+func (o Operator) Validate() error {
+	if strings.TrimSpace(o.ID) == "" {
+		return lessonplan.Invalid("operador inválido", lessonplan.FieldError{Field: "id", Reason: "required"})
+	}
+	if e := NormalizeEmail(o.Email); e == "" || !strings.Contains(e, "@") {
+		return lessonplan.Invalid("e-mail do operador inválido", lessonplan.FieldError{Field: "email", Reason: "invalid"})
+	}
+	name := strings.TrimSpace(o.Name)
+	if name == "" || utf8.RuneCountInString(name) > 120 {
+		return lessonplan.Invalid("nome do operador inválido", lessonplan.FieldError{Field: "name", Reason: "invalid"})
+	}
+	if o.Status != StatusActive && o.Status != StatusDisabled {
+		return lessonplan.Invalid("status do operador inválido", lessonplan.FieldError{Field: "status", Reason: "invalid"})
+	}
+	return nil
+}
+
+// Active indica se o operador pode entrar.
+func (o Operator) Active() bool { return o.Status == StatusActive }
+
+// AuditEntry é uma ação do operador, gravada sem alteração posterior.
+type AuditEntry struct {
+	ID            string
+	At            time.Time
+	OperatorID    string
+	OperatorEmail string
+	Action        string
+	SchoolID      string
+	Target        string
+	Detail        string
+}
+
+// Ações auditadas.
+const (
+	ActionLogin          = "login"
+	ActionSchoolCreate   = "escola.criar"
+	ActionSchoolUpdate   = "escola.editar"
+	ActionSchoolSuspend  = "escola.suspender"
+	ActionSchoolActivate = "escola.reativar"
+	ActionImport         = "importacao"
+	ActionInvite         = "convite.emitir"
+	ActionUserAdd        = "usuario.adicionar"
+	ActionUserDisable    = "usuario.desativar"
+	ActionUserEnable     = "usuario.reativar"
+)

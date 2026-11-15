@@ -86,6 +86,16 @@ func (s *Server) writeError(w http.ResponseWriter, r *http.Request, err error) {
 		return
 	}
 
+	// Senha certa, conta ou escola desativada: 403 com o motivo (US-04, SC-03).
+	if reason, ok := identity.AccessDeniedReason(err); ok {
+		msg := "Sua conta está desativada. Procure a escola."
+		if reason == identity.ReasonSchoolSuspended {
+			msg = "O acesso da sua escola está desativado no momento. Procure a escola."
+		}
+		writeJSON(w, http.StatusForbidden, errorBody{Error: errorPayload{Code: reason, Message: msg}})
+		return
+	}
+
 	var authErr *authError
 	if errors.As(err, &authErr) {
 		writeJSON(w, http.StatusUnauthorized, errorBody{Error: errorPayload{

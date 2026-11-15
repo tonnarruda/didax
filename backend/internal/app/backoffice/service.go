@@ -1,0 +1,198 @@
+// Package backoffice reúne as operações do operador Didax: escolas, importação
+// de usuários e turmas, convites e status de usuário (SPEC-015).
+//
+// Não é exposto pela API do app: o operador usa a CLI didax-admin. A futura
+// tela de backoffice deve chamar este mesmo serviço.
+package backoffice
+
+import (
+	"context"
+	"strings"
+	"time"
+
+	appidentity "github.com/tonnarruda/didax/backend/internal/app/identity"
+	domainid "github.com/tonnarruda/didax/backend/internal/domain/identity"
+	"github.com/tonnarruda/didax/backend/internal/domain/lessonplan"
+	"github.com/tonnarruda/didax/backend/internal/domain/operator"
+	"github.com/tonnarruda/didax/backend/internal/domain/school"
+	"github.com/tonnarruda/didax/backend/internal/pkg/sys"
+	"github.com/tonnarruda/didax/backend/internal/ports"
+)
+
+// Deps monta o serviço.
+type Deps struct {
+	Users    ports.UserDirectory
+	Schools  ports.SchoolRepository
+	Classes  ports.ClassRepository
+	Invites  ports.InviteStore
+	Identity *appidentity.Service
+	Clock    sys.Clock
+	IDs      sys.IDGen
+	// Backoffice com tela (SPEC-016). Opcionais para a CLI.
+	Operators ports.OperatorRepository
+	Audit     ports.AuditLog
+	Sessions  ports.SessionStore
+	Auth      *OperatorAuth
+	// Painel (BO-15). Opcionais: sem eles o painel mostra zero nessas métricas.
+	Usage    ports.AIUsageReader
+	Expiring ports.ExpiringInvites
+}
+
+// Service executa as operações do operador.
+type Service struct {
+	users     ports.UserDirectory
+	schools   ports.SchoolRepository
+	classes   ports.ClassRepository
+	invites   ports.InviteStore
+	identity  *appidentity.Service
+	clock     sys.Clock
+	ids       sys.IDGen
+	operators ports.OperatorRepository
+	audit     ports.AuditLog
+	sessions  ports.SessionStore
+	auth      *OperatorAuth
+	usage     ports.AIUsageReader
+	expiring  ports.ExpiringInvites
+}
+
+// New monta o serviço.
+func New(d Deps) *Service {
+	if d.Clock == nil {
+		d.Clock = sys.NewClock()
+	}
+	if d.IDs == nil {
+		d.IDs = sys.NewIDGen()
+	}
+	return &Service{
+		users: d.Users, schools: d.Schools, classes: d.Classes, invites: d.Invites,
+		identity: d.Identity, clock: d.Clock, ids: d.IDs,
+		operators: d.Operators, audit: d.Audit, sessions: d.Sessions, auth: d.Auth,
+		usage: d.Usage, expiring: d.Expiring,
+	}
+}
+
+// CreateSchool cadastra uma escola ativa com o cadastro completo (SC-01, BO-11).
+func (s *Service) CreateSchool(ctx context.Context, id string, p school.Profile) (*school.School, error) {
+	now := s.clock.Now()
+	sc, err := school.New(id, p.Name, now)
+	if err != nil {
+		return nil, err
+	}
+	if err := sc.ApplyProfile(p, now); err != nil {
+		return nil, err
+	}
+	if err := s.schools.InsertSchool(ctx, sc); err != nil {
+		return nil, err
+	}
+	return sc, s.record(ctx, operator.ActionSchoolCreate, sc.ID, sc.ID, sc.Name)
+}
+
+// UpdateSchoolProfile edita os dados cadastrais (BO-11). O ID não muda.
+func (s *Service) UpdateSchoolProfile(ctx context.Context, id string, p school.Profile) (*school.School, error) {
+	sc, err := s.schools.FindSchool(ctx, id)
+	if err != nil {
+		return nil, err
+	}
+	before := sc.Profile()
+	if err := sc.ApplyProfile(p, s.clock.Now()); err != nil {
+		return nil, err
+	}
+	if err := s.schools.UpdateSchool(ctx, sc); err != nil {
+		return nil, err
+	}
+	return sc, s.record(ctx, operator.ActionSchoolUpdate, sc.ID, sc.ID, changedFields(before, sc.Profile()))
+}
+
+// changedFields lista os campos alterados, sem os valores (o log não guarda dado pessoal do responsável).
+func changedFields(a, b school.Profile) string {
+	var out []string
+	add := func(label string, x, y string) {
+		if x != y {
+			out = append(out, label)
+		}
+	}
+	add("nome", a.Name, b.Name)
+	add("razão social", a.LegalName, b.LegalName)
+	add("CNPJ", a.CNPJ, b.CNPJ)
+	if a.Address != b.Address {
+		out = append(out, "endereço")
+	}
+	if a.Contact != b.Contact {
+		out = append(out, "responsável")
+	}
+	if len(out) == 0 {
+		return "sem alterações"
+	}
+	return strings.Join(out, ", ")
+}
+
+// ListSchools lista as escolas.
+func (s *Service) ListSchools(ctx context.Context) ([]*school.School, error) {
+	return s.schools.ListSchools(ctx)
+}
+
+// SetSchoolStatus suspende ou reativa a escola (SC-02, SC-03).
+func (s *Service) SetSchoolStatus(ctx context.Context, id string, status school.Status) (*school.School, error) {
+	sc, err := s.schools.FindSchool(ctx, id)
+	if err != nil {
+		return nil, err
+	}
+	if err := sc.SetStatus(status, s.clock.Now()); err != nil {
+		return nil, err
+	}
+	if err := s.schools.UpdateSchool(ctx, sc); err != nil {
+		return nil, err
+	}
+	action := operator.ActionSchoolActivate
+	if status == school.StatusSuspended {
+		action = operator.ActionSchoolSuspend
+	}
+	return sc, s.record(ctx, action, sc.ID, sc.ID, "")
+}
+
+// IssueInvite emite um convite novo para o usuário do login (CL-04).
+func (s *Service) IssueInvite(ctx context.Context, login string, ttl time.Duration) (*appidentity.IssuedInvite, error) {
+	u, err := s.identity.FindByLogin(ctx, login)
+	if err != nil {
+		return nil, err
+	}
+	return s.IssueInviteByID(ctx, u.ID, ttl)
+}
+
+// IssueInviteByID emite um convite novo para o usuário. O token nunca vai
+// para a auditoria.
+func (s *Service) IssueInviteByID(ctx context.Context, userID string, ttl time.Duration) (*appidentity.IssuedInvite, error) {
+	inv, err := s.identity.IssueInvite(ctx, userID, ttl)
+	if err != nil {
+		return nil, err
+	}
+	return inv, s.record(ctx, operator.ActionInvite, inv.User.TenantID, inv.User.Login(), "")
+}
+
+// SetUserStatus desativa ou reativa o usuário do login (US-06).
+func (s *Service) SetUserStatus(ctx context.Context, login string, status domainid.Status) (*domainid.User, error) {
+	u, err := s.identity.FindByLogin(ctx, login)
+	if err != nil {
+		return nil, err
+	}
+	return s.SetUserStatusByID(ctx, u.ID, status)
+}
+
+// SetUserStatusByID desativa ou reativa o usuário.
+func (s *Service) SetUserStatusByID(ctx context.Context, userID string, status domainid.Status) (*domainid.User, error) {
+	u, err := s.identity.SetUserStatus(ctx, userID, status)
+	if err != nil {
+		return nil, err
+	}
+	action := operator.ActionUserEnable
+	if status == domainid.StatusDisabled {
+		action = operator.ActionUserDisable
+	}
+	return u, s.record(ctx, action, u.TenantID, u.Login(), string(u.Status))
+}
+
+// parseRole aceita os papéis do app escritos em português (SPEC-015 §5).
+func parseRole(v string) (lessonplan.Role, bool) {
+	r := lessonplan.Role(slugPart(v, ""))
+	return r, r.Valid()
+}

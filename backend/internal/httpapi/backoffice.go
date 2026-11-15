@@ -1,0 +1,584 @@
+package httpapi
+
+import (
+	"context"
+	"errors"
+	"mime/multipart"
+	"net/http"
+	"net/url"
+	"strconv"
+	"strings"
+	"time"
+
+	"github.com/tonnarruda/didax/backend/internal/app/backoffice"
+	domainid "github.com/tonnarruda/didax/backend/internal/domain/identity"
+	"github.com/tonnarruda/didax/backend/internal/domain/lessonplan"
+	"github.com/tonnarruda/didax/backend/internal/domain/school"
+)
+
+// Rotas do backoffice (SPEC-016). Ficam fora do middleware do app: o token é
+// de operador, com audiência própria, e nenhum token de escola entra aqui.
+
+const (
+	maxImportBytes      = 10 << 20
+	operatorLoginRate   = 10
+	backofficeInviteTTL = domainid.InviteTTLDefault
+)
+
+type operatorCtxKey struct{}
+
+type operatorLoginRequest struct {
+	Email    string `json:"email"`
+	Password string `json:"password"`
+}
+
+type operatorResponse struct {
+	ID    string `json:"id"`
+	Email string `json:"email"`
+	Name  string `json:"name"`
+}
+
+type operatorSessionResponse struct {
+	AccessToken string           `json:"access_token"`
+	ExpiresAt   time.Time        `json:"expires_at"`
+	Operator    operatorResponse `json:"operator"`
+}
+
+type addressJSON struct {
+	CEP        string `json:"cep"`
+	Street     string `json:"street"`
+	Number     string `json:"number"`
+	Complement string `json:"complement"`
+	District   string `json:"district"`
+	City       string `json:"city"`
+	UF         string `json:"uf"`
+}
+
+type contactJSON struct {
+	Name  string `json:"name"`
+	Email string `json:"email"`
+	Phone string `json:"phone"`
+}
+
+type schoolResponse struct {
+	ID        string      `json:"id"`
+	Name      string      `json:"name"`
+	LegalName string      `json:"legal_name"`
+	CNPJ      string      `json:"cnpj"`
+	Address   addressJSON `json:"address"`
+	Contact   contactJSON `json:"contact"`
+	Status    string      `json:"status"`
+	CreatedAt time.Time   `json:"created_at"`
+	Users     int         `json:"users"`
+	Pending   int         `json:"pending"`
+	Active    int         `json:"active"`
+	Disabled  int         `json:"disabled"`
+	Students  int         `json:"students"`
+	Classes   int         `json:"classes"`
+}
+
+type schoolProfileRequest struct {
+	ID        string      `json:"id"`
+	Name      string      `json:"name"`
+	LegalName string      `json:"legal_name"`
+	CNPJ      string      `json:"cnpj"`
+	Address   addressJSON `json:"address"`
+	Contact   contactJSON `json:"contact"`
+}
+
+func (r schoolProfileRequest) profile() school.Profile {
+	a, c := r.Address, r.Contact
+	return school.Profile{
+		Name: r.Name, LegalName: r.LegalName, CNPJ: r.CNPJ,
+		Address: school.Address{CEP: a.CEP, Street: a.Street, Number: a.Number, Complement: a.Complement, District: a.District, City: a.City, UF: a.UF},
+		Contact: school.Contact{Name: c.Name, Email: c.Email, Phone: c.Phone},
+	}
+}
+
+type userViewResponse struct {
+	ID        string    `json:"id"`
+	Name      string    `json:"name"`
+	Role      string    `json:"role"`
+	Login     string    `json:"login"`
+	Email     string    `json:"email,omitempty"`
+	Username  string    `json:"username,omitempty"`
+	Status    string    `json:"status"`
+	Classes   []string  `json:"classes"`
+	CreatedAt time.Time `json:"created_at"`
+}
+
+type classViewResponse struct {
+	ID        string `json:"id"`
+	Name      string `json:"name"`
+	Grade     string `json:"grade,omitempty"`
+	Subject   string `json:"subject,omitempty"`
+	OwnerName string `json:"owner_name"`
+	Students  int    `json:"students"`
+}
+
+type inviteLinkResponse struct {
+	Login     string    `json:"login"`
+	Name      string    `json:"name"`
+	Link      string    `json:"link"`
+	ExpiresAt time.Time `json:"expires_at"`
+}
+
+type importRowError struct {
+	File    string `json:"file"`
+	Line    int    `json:"line"`
+	Message string `json:"message"`
+}
+
+type importUserResponse struct {
+	Line            int        `json:"line"`
+	Role            string     `json:"role"`
+	Name            string     `json:"name"`
+	Login           string     `json:"login"`
+	Outcome         string     `json:"outcome"`
+	InviteLink      string     `json:"invite_link,omitempty"`
+	InviteExpiresAt *time.Time `json:"invite_expires_at,omitempty"`
+}
+
+type importClassResponse struct {
+	Line    int    `json:"line"`
+	Code    string `json:"code"`
+	Name    string `json:"name"`
+	Outcome string `json:"outcome"`
+}
+
+type importResponse struct {
+	SchoolID    string                `json:"school_id"`
+	DryRun      bool                  `json:"dry_run"`
+	Errors      []importRowError      `json:"errors"`
+	Users       []importUserResponse  `json:"users"`
+	Classes     []importClassResponse `json:"classes"`
+	Enrollments int                   `json:"enrollments"`
+	Failure     string                `json:"failure,omitempty"`
+}
+
+type auditResponse struct {
+	At            time.Time `json:"at"`
+	OperatorEmail string    `json:"operator_email"`
+	Action        string    `json:"action"`
+	SchoolID      string    `json:"school_id,omitempty"`
+	Target        string    `json:"target,omitempty"`
+	Detail        string    `json:"detail,omitempty"`
+}
+
+// SetAppBaseURL define a URL pública do app usada nos links de convite.
+func (s *Server) SetAppBaseURL(raw string) *Server {
+	s.appBaseURL = strings.TrimRight(strings.TrimSpace(raw), "/")
+	return s
+}
+
+func (s *Server) registerBackoffice(mux *http.ServeMux) {
+	mux.HandleFunc("POST /v1/backoffice/auth/login", s.noStore(s.limitOperatorLogin(s.operatorLogin)))
+	mux.HandleFunc("POST /v1/backoffice/auth/logout", s.operatorOnly(s.operatorLogout))
+	mux.HandleFunc("GET /v1/backoffice/auth/me", s.operatorOnly(s.operatorMe))
+	mux.HandleFunc("GET /v1/backoffice/dashboard", s.operatorOnly(s.boDashboard))
+	mux.HandleFunc("GET /v1/backoffice/schools", s.operatorOnly(s.boListSchools))
+	mux.HandleFunc("POST /v1/backoffice/schools", s.operatorOnly(s.boCreateSchool))
+	mux.HandleFunc("GET /v1/backoffice/schools/{id}", s.operatorOnly(s.boGetSchool))
+	mux.HandleFunc("PATCH /v1/backoffice/schools/{id}", s.operatorOnly(s.boUpdateSchool))
+	mux.HandleFunc("POST /v1/backoffice/schools/{id}/suspend", s.operatorOnly(s.boSchoolStatus(school.StatusSuspended)))
+	mux.HandleFunc("POST /v1/backoffice/schools/{id}/activate", s.operatorOnly(s.boSchoolStatus(school.StatusActive)))
+	mux.HandleFunc("GET /v1/backoffice/schools/{id}/users", s.operatorOnly(s.boSchoolUsers))
+	mux.HandleFunc("POST /v1/backoffice/schools/{id}/users", s.operatorOnly(s.boAddUser))
+	mux.HandleFunc("GET /v1/backoffice/schools/{id}/classes", s.operatorOnly(s.boSchoolClasses))
+	mux.HandleFunc("POST /v1/backoffice/schools/{id}/import", s.operatorOnly(s.boImport))
+	mux.HandleFunc("POST /v1/backoffice/users/{id}/invite", s.operatorOnly(s.boInvite))
+	mux.HandleFunc("POST /v1/backoffice/users/{id}/disable", s.operatorOnly(s.boUserStatus(domainid.StatusDisabled)))
+	mux.HandleFunc("POST /v1/backoffice/users/{id}/enable", s.operatorOnly(s.boUserStatus(domainid.StatusActive)))
+	mux.HandleFunc("GET /v1/backoffice/audit", s.operatorOnly(s.boAudit))
+}
+
+// noStore impede cache de respostas com credenciais (tokens, links de convite).
+func (s *Server) noStore(h http.HandlerFunc) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Cache-Control", "no-store")
+		h(w, r)
+	}
+}
+
+func (s *Server) limitOperatorLogin(h http.HandlerFunc) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		if !s.operatorLoginLimiter.Allow("op\x00" + s.clientIP(r)) {
+			s.writeError(w, r, errRateLimited())
+			return
+		}
+		h(w, r)
+	}
+}
+
+type operatorSession struct {
+	ref backoffice.OperatorRef
+	jti string
+}
+
+// operatorOnly verifica o token de operador (BO-03) e põe o operador no
+// contexto, de onde a auditoria o lê (BO-06).
+func (s *Server) operatorOnly(h http.HandlerFunc) http.HandlerFunc {
+	return s.noStore(func(w http.ResponseWriter, r *http.Request) {
+		if s.backoffice == nil {
+			s.writeError(w, r, lessonplan.NotFound("backoffice desativado"))
+			return
+		}
+		token := bearerToken(r)
+		if token == "" {
+			s.writeError(w, r, errUnauthenticated("sessão de operador ausente"))
+			return
+		}
+		ref, jti, err := s.backoffice.VerifyOperator(r.Context(), token)
+		if err != nil {
+			s.writeError(w, r, errUnauthenticated("sessão de operador inválida"))
+			return
+		}
+		ctx := backoffice.WithOperator(r.Context(), ref)
+		ctx = context.WithValue(ctx, operatorCtxKey{}, operatorSession{ref: ref, jti: jti})
+		h(w, r.WithContext(ctx))
+	})
+}
+
+func operatorFrom(ctx context.Context) operatorSession {
+	sess, _ := ctx.Value(operatorCtxKey{}).(operatorSession)
+	return sess
+}
+
+func (s *Server) operatorLogin(w http.ResponseWriter, r *http.Request) {
+	if s.backoffice == nil {
+		s.writeError(w, r, lessonplan.NotFound("backoffice desativado"))
+		return
+	}
+	var req operatorLoginRequest
+	if err := decodeJSON(r, &req); err != nil {
+		s.writeError(w, r, err)
+		return
+	}
+	sess, err := s.backoffice.OperatorLogin(r.Context(), req.Email, req.Password)
+	if err != nil {
+		if backoffice.IsOperatorUnauthorized(err) {
+			s.writeError(w, r, errUnauthenticated("e-mail ou senha inválidos"))
+			return
+		}
+		s.writeError(w, r, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, operatorSessionResponse{
+		AccessToken: sess.Token, ExpiresAt: sess.ExpiresAt.UTC(),
+		Operator: operatorResponse{ID: sess.Operator.ID, Email: sess.Operator.Email, Name: sess.Operator.Name},
+	})
+}
+
+func (s *Server) operatorLogout(w http.ResponseWriter, r *http.Request) {
+	if err := s.backoffice.OperatorLogout(r.Context(), operatorFrom(r.Context()).jti); err != nil {
+		s.writeError(w, r, err)
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
+}
+
+func (s *Server) operatorMe(w http.ResponseWriter, r *http.Request) {
+	ref := operatorFrom(r.Context()).ref
+	writeJSON(w, http.StatusOK, operatorResponse{ID: ref.ID, Email: ref.Email, Name: ref.Name})
+}
+
+func toSchoolResponse(st backoffice.SchoolStats) schoolResponse {
+	sc := st.School
+	a, c := sc.Address, sc.Contact
+	return schoolResponse{
+		ID: sc.ID, Name: sc.Name, LegalName: sc.LegalName, CNPJ: sc.CNPJ,
+		Address: addressJSON{CEP: a.CEP, Street: a.Street, Number: a.Number, Complement: a.Complement, District: a.District, City: a.City, UF: a.UF},
+		Contact: contactJSON{Name: c.Name, Email: c.Email, Phone: c.Phone},
+		Status:  string(sc.Status), CreatedAt: sc.CreatedAt.UTC(),
+		Users: st.Users, Pending: st.Pending, Active: st.Active, Disabled: st.Disabled,
+		Students: st.Students, Classes: st.Classes,
+	}
+}
+
+func (s *Server) boListSchools(w http.ResponseWriter, r *http.Request) {
+	list, err := s.backoffice.ListSchoolStats(r.Context())
+	if err != nil {
+		s.writeError(w, r, err)
+		return
+	}
+	items := make([]schoolResponse, 0, len(list))
+	for _, st := range list {
+		items = append(items, toSchoolResponse(st))
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"items": items})
+}
+
+func (s *Server) boGetSchool(w http.ResponseWriter, r *http.Request) {
+	list, err := s.backoffice.ListSchoolStats(r.Context())
+	if err != nil {
+		s.writeError(w, r, err)
+		return
+	}
+	for _, st := range list {
+		if st.School.ID == r.PathValue("id") {
+			writeJSON(w, http.StatusOK, toSchoolResponse(st))
+			return
+		}
+	}
+	s.writeError(w, r, lessonplan.NotFound("escola não encontrada"))
+}
+
+func (s *Server) boCreateSchool(w http.ResponseWriter, r *http.Request) {
+	var req schoolProfileRequest
+	if err := decodeJSON(r, &req); err != nil {
+		s.writeError(w, r, err)
+		return
+	}
+	sc, err := s.backoffice.CreateSchool(r.Context(), req.ID, req.profile())
+	if err != nil {
+		s.writeError(w, r, err)
+		return
+	}
+	writeJSON(w, http.StatusCreated, toSchoolResponse(backoffice.SchoolStats{School: *sc}))
+}
+
+func (s *Server) boUpdateSchool(w http.ResponseWriter, r *http.Request) {
+	var req schoolProfileRequest
+	if err := decodeJSON(r, &req); err != nil {
+		s.writeError(w, r, err)
+		return
+	}
+	if _, err := s.backoffice.UpdateSchoolProfile(r.Context(), r.PathValue("id"), req.profile()); err != nil {
+		s.writeError(w, r, err)
+		return
+	}
+	s.boGetSchool(w, r)
+}
+
+func (s *Server) boSchoolStatus(status school.Status) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		sc, err := s.backoffice.SetSchoolStatus(r.Context(), r.PathValue("id"), status)
+		if err != nil {
+			s.writeError(w, r, err)
+			return
+		}
+		writeJSON(w, http.StatusOK, toSchoolResponse(backoffice.SchoolStats{School: *sc}))
+	}
+}
+
+func (s *Server) boSchoolUsers(w http.ResponseWriter, r *http.Request) {
+	list, err := s.backoffice.SchoolUsers(r.Context(), r.PathValue("id"))
+	if err != nil {
+		s.writeError(w, r, err)
+		return
+	}
+	items := make([]userViewResponse, 0, len(list))
+	for _, u := range list {
+		classes := u.ClassNames
+		if classes == nil {
+			classes = []string{}
+		}
+		items = append(items, userViewResponse{
+			ID: u.ID, Name: u.Name, Role: string(u.Role), Login: u.Login, Email: u.Email, Username: u.Username,
+			Status: string(u.Status), Classes: classes, CreatedAt: u.CreatedAt.UTC(),
+		})
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"items": items})
+}
+
+func (s *Server) boSchoolClasses(w http.ResponseWriter, r *http.Request) {
+	list, err := s.backoffice.SchoolClasses(r.Context(), r.PathValue("id"))
+	if err != nil {
+		s.writeError(w, r, err)
+		return
+	}
+	items := make([]classViewResponse, 0, len(list))
+	for _, c := range list {
+		items = append(items, classViewResponse{
+			ID: c.ID, Name: c.Name, Grade: c.Grade, Subject: c.Subject, OwnerName: c.OwnerName, Students: c.Students,
+		})
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"items": items})
+}
+
+// baseURL monta a base dos links: APP_BASE_URL, ou a origem do próprio backoffice.
+func (s *Server) baseURL(r *http.Request) (string, error) {
+	if s.appBaseURL != "" {
+		return s.appBaseURL, nil
+	}
+	origin := strings.TrimRight(r.Header.Get("Origin"), "/")
+	u, err := url.Parse(origin)
+	if origin == "" || err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" {
+		return "", lessonplan.Invalid("APP_BASE_URL não configurada e origem da requisição ausente")
+	}
+	return origin, nil
+}
+
+func inviteURL(base, token string) string { return base + "/convite#token=" + token }
+
+func (s *Server) boImport(w http.ResponseWriter, r *http.Request) {
+	base, err := s.baseURL(r)
+	if err != nil {
+		s.writeError(w, r, err)
+		return
+	}
+	r.Body = http.MaxBytesReader(w, r.Body, maxImportBytes)
+	if err := r.ParseMultipartForm(maxImportBytes); err != nil {
+		s.writeError(w, r, lessonplan.Invalid("envie os arquivos como multipart/form-data (até 10 MB)"))
+		return
+	}
+	in := backoffice.ImportInput{
+		SchoolID:       r.PathValue("id"),
+		DryRun:         formBool(r, "dry_run"),
+		ReissuePending: formBool(r, "reissue_pending"),
+		InviteTTL:      backofficeInviteTTL,
+	}
+	resp := importResponse{SchoolID: in.SchoolID, DryRun: in.DryRun, Errors: []importRowError{}, Users: []importUserResponse{}, Classes: []importClassResponse{}}
+	found := false
+	if f, ok, err := formFile(r, "classes"); err != nil {
+		s.writeError(w, r, err)
+		return
+	} else if ok {
+		found = true
+		rows, errs := backoffice.ParseClassesCSV(f)
+		_ = f.Close()
+		in.Classes = rows
+		resp.Errors = appendRowErrors(resp.Errors, errs)
+	}
+	if f, ok, err := formFile(r, "users"); err != nil {
+		s.writeError(w, r, err)
+		return
+	} else if ok {
+		found = true
+		rows, errs := backoffice.ParseUsersCSV(f)
+		_ = f.Close()
+		in.Users = rows
+		resp.Errors = appendRowErrors(resp.Errors, errs)
+	}
+	if !found {
+		s.writeError(w, r, lessonplan.Invalid("envie turmas.csv e/ou usuarios.csv"))
+		return
+	}
+	if len(resp.Errors) > 0 {
+		writeJSON(w, http.StatusOK, resp)
+		return
+	}
+	rep, err := s.backoffice.Import(r.Context(), in)
+	if rep == nil {
+		s.writeError(w, r, err)
+		return
+	}
+	if err != nil {
+		resp.Failure = err.Error()
+	}
+	resp.Errors = appendRowErrors(resp.Errors, rep.Errors)
+	resp.Enrollments = rep.Enrollments
+	for _, u := range rep.Users {
+		item := importUserResponse{Line: u.Line, Role: string(u.Role), Name: u.Name, Login: u.Login, Outcome: u.Outcome}
+		if u.InviteToken != "" {
+			exp := u.InviteExpiresAt.UTC()
+			item.InviteLink = inviteURL(base, u.InviteToken)
+			item.InviteExpiresAt = &exp
+		}
+		resp.Users = append(resp.Users, item)
+	}
+	for _, c := range rep.Classes {
+		resp.Classes = append(resp.Classes, importClassResponse{Line: c.Line, Code: c.Code, Name: c.Name, Outcome: c.Outcome})
+	}
+	writeJSON(w, http.StatusOK, resp)
+}
+
+func formBool(r *http.Request, key string) bool {
+	v, _ := strconv.ParseBool(r.FormValue(key))
+	return v
+}
+
+func formFile(r *http.Request, key string) (multipart.File, bool, error) {
+	f, _, err := r.FormFile(key)
+	if errors.Is(err, http.ErrMissingFile) {
+		return nil, false, nil
+	}
+	if err != nil {
+		return nil, false, lessonplan.Invalid("arquivo " + key + " ilegível")
+	}
+	return f, true, nil
+}
+
+func appendRowErrors(dst []importRowError, errs []backoffice.RowError) []importRowError {
+	for _, e := range errs {
+		dst = append(dst, importRowError{File: e.File, Line: e.Line, Message: e.Message})
+	}
+	return dst
+}
+
+func (s *Server) boInvite(w http.ResponseWriter, r *http.Request) {
+	base, err := s.baseURL(r)
+	if err != nil {
+		s.writeError(w, r, err)
+		return
+	}
+	inv, err := s.backoffice.IssueInviteByID(r.Context(), r.PathValue("id"), backofficeInviteTTL)
+	if err != nil {
+		s.writeError(w, r, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, inviteLinkResponse{
+		Login: inv.User.Login(), Name: inv.User.Name, Link: inviteURL(base, inv.Token), ExpiresAt: inv.ExpiresAt.UTC(),
+	})
+}
+
+func (s *Server) boUserStatus(status domainid.Status) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		u, err := s.backoffice.SetUserStatusByID(r.Context(), r.PathValue("id"), status)
+		if err != nil {
+			s.writeError(w, r, err)
+			return
+		}
+		writeJSON(w, http.StatusOK, map[string]string{"id": u.ID, "status": string(u.Status)})
+	}
+}
+
+func (s *Server) boAudit(w http.ResponseWriter, r *http.Request) {
+	limit, _ := strconv.Atoi(r.URL.Query().Get("limit"))
+	list, err := s.backoffice.ListAudit(r.Context(), r.URL.Query().Get("school_id"), limit)
+	if err != nil {
+		s.writeError(w, r, err)
+		return
+	}
+	items := make([]auditResponse, 0, len(list))
+	for _, e := range list {
+		items = append(items, auditResponse{
+			At: e.At.UTC(), OperatorEmail: e.OperatorEmail, Action: e.Action,
+			SchoolID: e.SchoolID, Target: e.Target, Detail: e.Detail,
+		})
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"items": items})
+}
+
+type addUserRequest struct {
+	Role     string   `json:"role"`
+	Name     string   `json:"name"`
+	Email    string   `json:"email"`
+	Username string   `json:"username"`
+	ClassIDs []string `json:"class_ids"`
+}
+
+// boAddUser cadastra uma pessoa e devolve o link de convite (BO-16).
+func (s *Server) boAddUser(w http.ResponseWriter, r *http.Request) {
+	base, err := s.baseURL(r)
+	if err != nil {
+		s.writeError(w, r, err)
+		return
+	}
+	var req addUserRequest
+	if err := decodeJSON(r, &req); err != nil {
+		s.writeError(w, r, err)
+		return
+	}
+	u, err := s.backoffice.AddUser(r.Context(), r.PathValue("id"), backoffice.AddUserInput{
+		Role: req.Role, Name: req.Name, Email: req.Email, Username: req.Username, Classes: req.ClassIDs,
+	})
+	if err != nil {
+		s.writeError(w, r, err)
+		return
+	}
+	exp := u.InviteExpiresAt.UTC()
+	writeJSON(w, http.StatusCreated, inviteLinkResponse{
+		Login: u.Login, Name: u.Name, Link: inviteURL(base, u.InviteToken), ExpiresAt: exp,
+	})
+}

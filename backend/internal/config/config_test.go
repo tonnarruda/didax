@@ -302,12 +302,13 @@ func TestDevAuthRejectedInProductionAndTunnel(t *testing.T) {
 		}
 	})
 
-	t.Run("senha demo padrão recusada em production", func(t *testing.T) {
+	t.Run("senha demo padrão recusada em production com seed religado", func(t *testing.T) {
 		for _, val := range []string{"", config.DefaultDemoPassword} {
 			base(t)
 			t.Setenv("AUTH_MODE", "jwt")
 			t.Setenv("JWT_PRIVATE_KEY", "-----BEGIN PRIVATE KEY-----\nM\n-----END PRIVATE KEY-----")
 			t.Setenv("ENV", "production")
+			t.Setenv("AUTH_SEED_DEMO", "true")
 			t.Setenv("AUTH_DEMO_PASSWORD", val)
 			err := mustLoadError(t)
 			if !strings.Contains(err.Error(), "AUTH_DEMO_PASSWORD") {
@@ -316,7 +317,23 @@ func TestDevAuthRejectedInProductionAndTunnel(t *testing.T) {
 		}
 	})
 
-	t.Run("senha demo padrão aceita fora de production", func(t *testing.T) {
+	t.Run("production sem seed demo não exige senha demo (SPEC-015 LG-05)", func(t *testing.T) {
+		base(t)
+		t.Setenv("AUTH_MODE", "jwt")
+		t.Setenv("JWT_PRIVATE_KEY", "-----BEGIN PRIVATE KEY-----\nM\n-----END PRIVATE KEY-----")
+		t.Setenv("ENV", "production")
+		t.Setenv("AUTH_SEED_DEMO", "")
+		t.Setenv("AUTH_DEMO_PASSWORD", "")
+		cfg, err := config.Load()
+		if err != nil {
+			t.Fatalf("production sem seed deveria subir: %v", err)
+		}
+		if cfg.SeedDemo {
+			t.Fatal("seed demo ligado em production por padrão")
+		}
+	})
+
+		t.Run("senha demo padrão aceita fora de production", func(t *testing.T) {
 		base(t)
 		t.Setenv("AUTH_MODE", "jwt")
 		t.Setenv("JWT_PRIVATE_KEY", "-----BEGIN PRIVATE KEY-----\nM\n-----END PRIVATE KEY-----")

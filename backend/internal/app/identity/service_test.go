@@ -321,6 +321,48 @@ func (m *memUsers) FindUserByID(_ context.Context, id string) (*domainid.User, e
 	return &cp, nil
 }
 
+func (m *memUsers) FindUserByUsername(_ context.Context, username string) (*domainid.User, error) {
+	for _, u := range m.byID {
+		if u.Username != "" && u.Username == domainid.NormalizeUsername(username) {
+			cp := u
+			return &cp, nil
+		}
+	}
+	return nil, lessonplan.NotFound("usuário não encontrado")
+}
+
+func (m *memUsers) ListUsersByTenant(_ context.Context, tenantID string) ([]*domainid.User, error) {
+	var out []*domainid.User
+	for _, u := range m.byID {
+		if u.TenantID == tenantID {
+			cp := u
+			out = append(out, &cp)
+		}
+	}
+	return out, nil
+}
+
+func (m *memUsers) TouchLastLogin(_ context.Context, id string, at time.Time) error {
+	u, ok := m.byID[id]
+	if !ok {
+		return lessonplan.NotFound("usuário não encontrado")
+	}
+	u.LastLoginAt = &at
+	m.byID[id] = u
+	return nil
+}
+
+func (m *memUsers) ActivateWithPassword(_ context.Context, id, hash string) error {
+	u, ok := m.byID[id]
+	if !ok || u.Status == domainid.StatusDisabled {
+		return lessonplan.NotFound("usuário não encontrado")
+	}
+	u.PasswordHash, u.Status = hash, domainid.StatusActive
+	m.byID[id] = u
+	m.byEmail[domainid.NormalizeEmail(u.Email)] = u
+	return nil
+}
+
 func (m *memUsers) CountUsers(_ context.Context) (int64, error) {
 	return int64(len(m.byID)), nil
 }
@@ -375,6 +417,33 @@ func (m *memSessions) RevokeRefreshFamily(_ context.Context, familyID string, at
 	return nil
 }
 
+func (m *memSessions) RevokeUserRefresh(_ context.Context, userID string, at time.Time) error {
+	for h, s := range m.refresh {
+		if s.UserID != userID {
+			continue
+		}
+		if s.RevokedAt == nil {
+			s.RevokedAt = &at
+		}
+		s.Rotated = false
+		m.refresh[h] = s
+	}
+	return nil
+}
+
+func (m *memSessions) RevokeUserAccess(_ context.Context, userID string, cutoff, _ time.Time) error {
+	m.denylist["usr:"+userID] = cutoff
+	return nil
+}
+
+func (m *memSessions) AccessRevokedFor(_ context.Context, jti, userID string, issuedAt time.Time) (bool, error) {
+	if _, ok := m.denylist[jti]; ok {
+		return true, nil
+	}
+	c, ok := m.denylist["usr:"+userID]
+	return ok && issuedAt.Before(c.Truncate(time.Second)), nil
+}
+
 func (m *memSessions) RevokeAccess(_ context.Context, jti string, until time.Time) error {
 	m.denylist[jti] = until
 	return nil
@@ -422,6 +491,28 @@ func TestRefreshConcurrentTabsWithinGraceKeepSession(t *testing.T) {
 		if _, err := svc.Refresh(context.Background(), sess.RefreshToken); err != nil {
 			t.Errorf("%s perdeu a sessão: %v", name, err)
 		}
+	}
+}
+
+func TestRefreshNoGraceAfterUserDisabled(t *testing.T) {
+	// A tolerância de M9 não pode reabrir a sessão de quem foi desativado pelo
+	// backoffice (BO-08) entre a rotação e a segunda aba.
+	svc, _, clock := newService(t)
+	mustCreate(t, svc, userAna())
+	ctx := context.Background()
+	first, err := svc.Login(ctx, identity.Credentials{Email: "ana@escola.didax", Password: "Didax!demo"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := svc.Refresh(ctx, first.RefreshToken); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := svc.SetUserStatus(ctx, first.User.ID, domainid.StatusDisabled); err != nil {
+		t.Fatal(err)
+	}
+	clock.T = clock.T.Add(2 * time.Second)
+	if _, err := svc.Refresh(ctx, first.RefreshToken); !identity.IsUnauthorized(err) {
+		t.Fatalf("conta desativada renovou dentro da tolerância: err=%v", err)
 	}
 }
 

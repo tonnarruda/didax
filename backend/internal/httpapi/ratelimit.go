@@ -67,6 +67,9 @@ func (l *aiLimiter) Allow(key string) bool {
 	cutoff := now.Add(-l.window)
 	l.mu.Lock()
 	defer l.mu.Unlock()
+	if len(l.hits) > maxLimiterKeys {
+		l.sweep(cutoff)
+	}
 	q := l.hits[key]
 	i := 0
 	for i < len(q) && q[i].Before(cutoff) {
@@ -79,4 +82,16 @@ func (l *aiLimiter) Allow(key string) bool {
 	}
 	l.hits[key] = append(q, now)
 	return true
+}
+
+// maxLimiterKeys dispara a limpeza de chaves sem chamadas na janela. Chave por
+// IP (rotas de convite) cresceria sem limite.
+const maxLimiterKeys = 10000
+
+func (l *aiLimiter) sweep(cutoff time.Time) {
+	for k, q := range l.hits {
+		if len(q) == 0 || q[len(q)-1].Before(cutoff) {
+			delete(l.hits, k)
+		}
+	}
 }
