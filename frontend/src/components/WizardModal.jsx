@@ -1,7 +1,9 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 
+import { listClasses } from '../api/classes.js'
 import { generatePlan, searchBNCCSkills } from '../api/lessonPlans.js'
+import { teacherOptions } from '../lib/teacherOptions.js'
 import { Banner, Spinner } from './ui.jsx'
 import Tuco from './Tuco.jsx'
 import {
@@ -206,6 +208,39 @@ export default function WizardModal() {
   const [genActive, setGenActive] = useState(false)
   const bnccRef = useRef(null)
   const genAbort = useRef(null)
+  // Séries e disciplinas das turmas do professor. null = carregando; os
+  // selects ficam travados até lá.
+  const [gradeOptions, setGradeOptions] = useState(null)
+  const [subjectOptions, setSubjectOptions] = useState(null)
+
+  useEffect(() => {
+    const ctrl = new AbortController()
+    listClasses(ctrl.signal)
+      .then((res) => {
+        setGradeOptions(teacherOptions(res?.items, 'grade', GRADES).options)
+        setSubjectOptions(teacherOptions(res?.items, 'subject', SUBJECTS).options)
+      })
+      .catch((err) => {
+        if (err?.name === 'AbortError') return
+        // Sem as turmas, não dá para restringir: segue com as listas completas.
+        setGradeOptions(GRADES)
+        setSubjectOptions(SUBJECTS)
+      })
+    return () => ctrl.abort()
+  }, [])
+
+  // Os valores padrão do formulário podem não ser de nenhuma turma do professor.
+  useEffect(() => {
+    if (gradeOptions?.length && !gradeOptions.includes(form.grade)) {
+      setForm((f) => ({ ...f, grade: gradeOptions[0] }))
+    }
+  }, [gradeOptions]) // eslint-disable-line react-hooks/exhaustive-deps
+
+  useEffect(() => {
+    if (subjectOptions?.length && !subjectOptions.includes(form.subject)) {
+      setForm((f) => ({ ...f, subject: subjectOptions[0], focuses: [] }))
+    }
+  }, [subjectOptions]) // eslint-disable-line react-hooks/exhaustive-deps
 
   const close = () => navigate('/planos')
   const set = (patch) => setForm((f) => ({ ...f, ...patch }))
@@ -279,9 +314,13 @@ export default function WizardModal() {
     const e = {}
     if (!form.theme.trim()) e.theme = 'Informe o assunto da aula.'
     if (!form.subject.trim()) e.subject = 'Escolha a disciplina.'
+    else if (!subjectOptions) e.subject = 'Carregando as disciplinas das suas turmas…'
+    else if (!subjectOptions.includes(form.subject)) e.subject = 'Escolha uma disciplina das suas turmas.'
     if (!form.grade.trim()) e.grade = 'Escolha o ano ou a série.'
+    else if (!gradeOptions) e.grade = 'Carregando as séries das suas turmas…'
+    else if (!gradeOptions.includes(form.grade)) e.grade = 'Escolha uma série das suas turmas.'
     return e
-  }, [form])
+  }, [form, gradeOptions, subjectOptions])
 
   const selectedCodes = useMemo(
     () => new Set(form.skills.map((s) => s.code)),
@@ -530,6 +569,8 @@ export default function WizardModal() {
             <BriefingStep
               form={form}
               set={set}
+              gradeOptions={gradeOptions}
+              subjectOptions={subjectOptions}
               showErrors={showErrors}
               errors={errors}
               resourceDraft={resourceDraft}
@@ -611,6 +652,8 @@ export default function WizardModal() {
 function BriefingStep({
   form,
   set,
+  gradeOptions,
+  subjectOptions,
   showErrors,
   errors,
   resourceDraft,
@@ -660,13 +703,17 @@ function BriefingStep({
               className="select"
               value={form.subject}
               onChange={(e) => set({ subject: e.target.value, focuses: [] })}
+              disabled={!subjectOptions}
             >
-              {SUBJECTS.map((s) => (
+              {(subjectOptions ?? [form.subject]).map((s) => (
                 <option key={s} value={s}>
                   {s}
                 </option>
               ))}
             </select>
+            {showErrors && errors.subject && (
+              <span className="ac-field__error">{errors.subject}</span>
+            )}
           </label>
           <label className="ac-field">
             <span className="ac-field__label">
@@ -676,13 +723,17 @@ function BriefingStep({
               className="select"
               value={form.grade}
               onChange={(e) => set({ grade: e.target.value })}
+              disabled={!gradeOptions}
             >
-              {GRADES.map((g) => (
+              {(gradeOptions ?? [form.grade]).map((g) => (
                 <option key={g} value={g}>
                   {g}
                 </option>
               ))}
             </select>
+            {showErrors && errors.grade && (
+              <span className="ac-field__error">{errors.grade}</span>
+            )}
           </label>
           <label className="ac-field">
             <span className="ac-field__label">Duração da aula</span>

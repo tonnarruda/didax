@@ -1,3 +1,4 @@
+import { importInBatches } from '../lib/scanBatches.js'
 import { ApiError, ErrorCode, apiURL, authFetch, identityHeaders, request } from './client.js'
 
 const base = '/corrections'
@@ -48,19 +49,18 @@ export const SCANS_PER_REQUEST = 10
 /**
  * Importa scans (foto/PDF) e corrige com IA, em lotes de SCANS_PER_REQUEST.
  * Mandar a turma toda numa requisição passava do timeout do servidor (M10).
- * Os índices de erro voltam relativos à lista original.
+ * Os índices de erro voltam relativos à lista original. Se um lote falha depois
+ * de outro ter importado, o progresso é mantido e os arquivos restantes voltam
+ * como erros (ver importInBatches).
  * @param {{ assessmentId: string, classId: string, files: { file: File, studentId: string, studentName: string }[] }} payload
  */
-export async function importScans(payload, signal) {
-  const items = []
-  const errors = []
-  for (let start = 0; start < payload.files.length; start += SCANS_PER_REQUEST) {
-    const batch = payload.files.slice(start, start + SCANS_PER_REQUEST)
-    const result = await importScanBatch({ ...payload, files: batch }, signal)
-    items.push(...result.items)
-    errors.push(...result.errors.map((e) => ({ ...e, index: (e.index ?? 0) + start })))
-  }
-  return { items, errors }
+export function importScans(payload, signal) {
+  return importInBatches(
+    payload.files,
+    (batch) => importScanBatch({ ...payload, files: batch }, signal),
+    SCANS_PER_REQUEST,
+    (row) => row.file.name,
+  )
 }
 
 async function importScanBatch(payload, signal) {

@@ -54,7 +54,7 @@ export default function AssessmentEditorPage() {
     (signal) => isNew ? Promise.resolve(null) : assessments.get(id, signal),
     { deps: [id], immediate: !isNew },
   )
-  const { data: classes } = useAsync((signal) => listClasses(signal))
+  const { data: classes, loading: classesLoading } = useAsync((signal) => listClasses(signal))
   const { data: term } = useAsync((signal) => getTerm(undefined, signal))
 
   useEffect(() => {
@@ -338,7 +338,7 @@ export default function AssessmentEditorPage() {
           </div>
         </section>
       </form>
-      {generating && <GenerateAssessmentModal form={generateForm} setForm={setGenerateForm} classes={classes?.items ?? []} busy={busy} onClose={() => !busy && setGenerating(false)} onSubmit={runGenerate} />}
+      {generating && <GenerateAssessmentModal form={generateForm} setForm={setGenerateForm} classes={classes?.items ?? []} classesLoading={classesLoading} busy={busy} onClose={() => !busy && setGenerating(false)} onSubmit={runGenerate} />}
       {exportOpen && !isNew && (
         <ExportExamModal
           assessment={form}
@@ -352,7 +352,7 @@ export default function AssessmentEditorPage() {
   )
 }
 
-function GenerateAssessmentModal({ form, setForm, classes, busy, onClose, onSubmit }) {
+function GenerateAssessmentModal({ form, setForm, classes, classesLoading, busy, onClose, onSubmit }) {
   return (
     <Modal
       wide
@@ -377,6 +377,7 @@ function GenerateAssessmentModal({ form, setForm, classes, busy, onClose, onSubm
         form={form}
         setForm={setForm}
         classes={classes}
+        classesLoading={classesLoading}
         showClasses
         showRubric
         onSubmit={onSubmit}
