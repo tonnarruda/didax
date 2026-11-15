@@ -263,6 +263,8 @@ function CorrectionModal({ selected, readOnly, isStudent, onClose, onChange, onG
     ? `${selected.assessment.title} — ${selected.submission.student_name}`
     : `Correção de ${selected.submission.student_name}`
   const showCorrectedReview = !isStudent || selected.submission.status === 'graded'
+  // A API decide quando "Corrigir pelo gabarito" não se aplica e manda o motivo.
+  const autoGradeBlocked = !readOnly && !isStudent ? selected.submission.auto_grade_block || null : null
 
   return (
     <Modal
@@ -276,7 +278,7 @@ function CorrectionModal({ selected, readOnly, isStudent, onClose, onChange, onG
           </button>
           {!readOnly && !isStudent && (
             <>
-              <button className="btn btn--ghost" type="button" disabled={selected.busy || selected.aiBusy || selected.assessmentLoading} onClick={onAutoGrade}>
+              <button className="btn btn--ghost" type="button" disabled={selected.busy || selected.aiBusy || selected.assessmentLoading || Boolean(autoGradeBlocked)} title={autoGradeBlocked ?? undefined} onClick={onAutoGrade}>
                 {selected.busy ? <Spinner /> : null} Corrigir pelo gabarito
               </button>
               <button className="btn btn--primary" type="submit" form="grade-form" disabled={selected.busy || selected.aiBusy || selected.score === ''}>
@@ -384,6 +386,7 @@ function CorrectionModal({ selected, readOnly, isStudent, onClose, onChange, onG
           </section>
         )}
 
+        {autoGradeBlocked && <Banner tone="info">{autoGradeBlocked}</Banner>}
         {selected.error && <Banner tone="error">{selected.error}</Banner>}
 
         {(selected.submission.status === 'graded' || (!readOnly && !isStudent)) && !isStudent && (

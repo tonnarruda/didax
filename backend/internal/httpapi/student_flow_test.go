@@ -255,6 +255,11 @@ func TestStudentCycleEnrollSubmitGradeSeeScore(t *testing.T) {
 		t.Fatalf("envio gravado na turma %v, quer %s", sub["class_id"], mine)
 	}
 
+	// Antes da primeira correção, o botão "Corrigir pelo gabarito" está liberado.
+	if got := f.call(prof, http.MethodGet, "/v1/corrections/"+subID, nil)["auto_grade_block"]; got != "" {
+		t.Fatalf("auto_grade_block antes da correção = %#v, quer \"\"", got)
+	}
+
 	// Correção pelo gabarito em prova mista: nota parcial, segue pendente.
 	auto := f.call(prof, http.MethodPost, "/v1/corrections/"+subID+"/auto-grade", nil)
 	if auto["status"] != "pending" || auto["score"].(float64) != 4 {
@@ -278,6 +283,27 @@ func TestStudentCycleEnrollSubmitGradeSeeScore(t *testing.T) {
 	exam = f.call(stuToken, http.MethodGet, "/v1/corrections/"+subID+"/exam", nil)
 	if exam["items"].([]any)[0].(map[string]any)["answer"] != "1822" {
 		t.Fatal("depois da correção a aluna deveria ver o gabarito")
+	}
+	if _, ok := seen["auto_grade_block"]; ok {
+		t.Fatal("auto_grade_block vazou para a aluna")
+	}
+
+	// REG-02: corrigida, a prova mista não pode ser corrigida pelo gabarito de
+	// novo. A API diz o motivo (o front desabilita o botão) e recusa o clique.
+	got := f.call(prof, http.MethodGet, "/v1/corrections/"+subID, nil)
+	if block, _ := got["auto_grade_block"].(string); block == "" {
+		t.Fatalf("auto_grade_block depois da correção = %#v, quer o motivo", got["auto_grade_block"])
+	}
+	list := f.call(prof, http.MethodGet, "/v1/corrections?assessment_id="+asmID, nil)
+	if block, _ := list["items"].([]any)[0].(map[string]any)["auto_grade_block"].(string); block == "" {
+		t.Fatal("auto_grade_block ausente na listagem")
+	}
+	if code := f.status(prof, http.MethodPost, "/v1/corrections/"+subID+"/auto-grade"); code != http.StatusConflict {
+		t.Fatalf("auto-grade em prova mista corrigida = %d, quer 409", code)
+	}
+	seen = f.call(stuToken, http.MethodGet, "/v1/corrections/"+subID, nil)
+	if seen["status"] != "graded" || seen["score"].(float64) != 8.5 {
+		t.Fatalf("auto-grade recusado alterou a submissão: status %v nota %v", seen["status"], seen["score"])
 	}
 }
 

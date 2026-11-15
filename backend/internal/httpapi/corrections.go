@@ -55,6 +55,27 @@ func submissionResponse(v *correction.Submission) map[string]any {
 		"updated_at": v.UpdatedAt.UTC().Format(timeRFC3339),
 	}
 }
+
+// submissionsResponse serializa submissões e, para quem corrige, anexa
+// auto_grade_block: por que "Corrigir pelo gabarito" não se aplica ("" =
+// pode). A regra fica no serviço; o frontend só exibe.
+func (s *Server) submissionsResponse(r *http.Request, subs []*correction.Submission) []map[string]any {
+	blocks := s.corrections.AutoGradeBlocks(r.Context(), actorFrom(r.Context()), subs)
+	out := make([]map[string]any, 0, len(subs))
+	for _, v := range subs {
+		item := submissionResponse(v)
+		if blocks != nil {
+			item["auto_grade_block"] = blocks[v.ID]
+		}
+		out = append(out, item)
+	}
+	return out
+}
+
+func (s *Server) submissionWithBlock(r *http.Request, v *correction.Submission) map[string]any {
+	return s.submissionsResponse(r, []*correction.Submission{v})[0]
+}
+
 func (s *Server) requireCorrections(w http.ResponseWriter, r *http.Request) bool {
 	if s.corrections == nil {
 		s.writeError(w, r, lessonplan.Internal("módulo de correções indisponível", nil))
@@ -87,11 +108,7 @@ func (s *Server) listCorrections(w http.ResponseWriter, r *http.Request) {
 		s.writeError(w, r, err)
 		return
 	}
-	items := make([]map[string]any, 0, len(v))
-	for _, x := range v {
-		items = append(items, submissionResponse(x))
-	}
-	writeJSON(w, http.StatusOK, map[string]any{"items": items})
+	writeJSON(w, http.StatusOK, map[string]any{"items": s.submissionsResponse(r, v)})
 }
 func (s *Server) getCorrection(w http.ResponseWriter, r *http.Request) {
 	if !s.requireCorrections(w, r) {
@@ -102,7 +119,7 @@ func (s *Server) getCorrection(w http.ResponseWriter, r *http.Request) {
 		s.writeError(w, r, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, submissionResponse(v))
+	writeJSON(w, http.StatusOK, s.submissionWithBlock(r, v))
 }
 
 func (s *Server) getCorrectionExam(w http.ResponseWriter, r *http.Request) {
@@ -131,7 +148,7 @@ func (s *Server) gradeCorrection(w http.ResponseWriter, r *http.Request) {
 		s.writeError(w, r, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, submissionResponse(v))
+	writeJSON(w, http.StatusOK, s.submissionWithBlock(r, v))
 }
 
 func (s *Server) autoGradeCorrection(w http.ResponseWriter, r *http.Request) {
@@ -143,7 +160,7 @@ func (s *Server) autoGradeCorrection(w http.ResponseWriter, r *http.Request) {
 		s.writeError(w, r, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, submissionResponse(v))
+	writeJSON(w, http.StatusOK, s.submissionWithBlock(r, v))
 }
 func (s *Server) suggestCorrectionFeedback(w http.ResponseWriter, r *http.Request) {
 	if !s.requireCorrections(w, r) {
@@ -231,10 +248,7 @@ func (s *Server) importCorrections(w http.ResponseWriter, r *http.Request) {
 		s.writeError(w, r, err)
 		return
 	}
-	items := make([]map[string]any, 0, len(result.Items))
-	for _, item := range result.Items {
-		items = append(items, submissionResponse(item))
-	}
+	items := s.submissionsResponse(r, result.Items)
 	errs := make([]map[string]any, 0, len(result.Errors))
 	for _, e := range result.Errors {
 		errs = append(errs, map[string]any{"index": e.Index, "filename": e.Filename, "message": e.Message})

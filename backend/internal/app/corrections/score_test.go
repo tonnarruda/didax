@@ -23,7 +23,7 @@ func TestGradeByAnswerKeyObjectiveOnlyIsFinal(t *testing.T) {
 		{ItemIndex: 0, Text: "3"},
 		{ItemIndex: 1, Text: "20 304 (correto)"},
 		{ItemIndex: 2, Text: "false"},
-	})
+	}, correction.StatusPending)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -44,7 +44,7 @@ func TestGradeByAnswerKeyMixedIsPartialOverWholeTest(t *testing.T) {
 	got, err := gradeByAnswerKey(items, []correction.Answer{
 		{ItemIndex: 0, Text: "1822"},
 		{ItemIndex: 1, Text: "qualquer texto"},
-	})
+	}, correction.StatusPending)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -66,9 +66,38 @@ func TestGradeByAnswerKeyRejectsOpenOnly(t *testing.T) {
 	items := []assessment.AssessmentItem{
 		{Prompt: "Discursiva", Type: question.TypeOpen, Points: 10},
 	}
-	_, err := gradeByAnswerKey(items, []correction.Answer{{ItemIndex: 0, Text: "x"}})
+	_, err := gradeByAnswerKey(items, []correction.Answer{{ItemIndex: 0, Text: "x"}}, correction.StatusPending)
 	if lessonplan.CodeOf(err) != lessonplan.CodeValidation {
 		t.Fatalf("err = %v, quer validation_failed", err)
+	}
+}
+
+func TestAutoGradeBlock(t *testing.T) {
+	t.Parallel()
+
+	mcq := assessment.AssessmentItem{Prompt: "O", Type: question.TypeMCQ, Answer: "a", Points: 5}
+	tf := assessment.AssessmentItem{Prompt: "V", Type: question.TypeTrueFalse, Answer: "true", Points: 5}
+	open := assessment.AssessmentItem{Prompt: "D", Type: question.TypeOpen, Points: 5}
+	cases := []struct {
+		name   string
+		items  []assessment.AssessmentItem
+		status correction.Status
+		want   lessonplan.Code // "" = liberado
+	}{
+		{"mista pendente: primeira correção, nota parcial", []assessment.AssessmentItem{mcq, open}, correction.StatusPending, ""},
+		{"mista corrigida (REG-02)", []assessment.AssessmentItem{mcq, tf, open}, correction.StatusGraded, lessonplan.CodeConflict},
+		{"só objetiva corrigida: pode refazer", []assessment.AssessmentItem{mcq, tf}, correction.StatusGraded, ""},
+		{"só discursiva", []assessment.AssessmentItem{open}, correction.StatusPending, lessonplan.CodeValidation},
+	}
+	for _, tc := range cases {
+		err := autoGradeBlock(tc.items, tc.status)
+		got := lessonplan.Code("")
+		if err != nil {
+			got = lessonplan.CodeOf(err)
+		}
+		if got != tc.want {
+			t.Errorf("%s: code=%q, quer %q (err=%v)", tc.name, got, tc.want, err)
+		}
 	}
 }
 

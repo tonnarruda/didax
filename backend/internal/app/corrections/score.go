@@ -18,21 +18,39 @@ type autoResult struct {
 	complete bool
 }
 
-// gradeByAnswerKey aplica o "corrigir pelo gabarito".
+// autoGradeBlock é a única fonte da regra de quando "Corrigir pelo gabarito"
+// se aplica. O AutoGrade recusa com este erro, e as respostas da API mandam a
+// mensagem dele ao frontend (auto_grade_block) para desabilitar o botão.
 //
 //   - Sem questão objetiva: recusa. Antes gravava nota 0 como final.
-//   - Só objetivas: nota final na escala 0–10 pelos pesos.
-//   - Mista: as objetivas somam sobre o total de pontos da prova inteira e a
-//     submissão fica pendente. Antes as objetivas eram esticadas até 10 e a
-//     nota saía como final, liberando o gabarito ao aluno (bug C3).
-func gradeByAnswerKey(items []assessment.AssessmentItem, answers []correction.Answer) (autoResult, error) {
-	keys := objectiveKeysFromAssessmentItems(items)
-	if len(keys) == 0 {
-		return autoResult{}, lessonplan.Invalid(
+//   - Mista já corrigida (REG-02): recusa. A nota parcial derrubaria a nota
+//     fechada e voltaria a submissão para pendente.
+func autoGradeBlock(items []assessment.AssessmentItem, status correction.Status) error {
+	objective := len(objectiveKeysFromAssessmentItems(items))
+	if objective == 0 {
+		return lessonplan.Invalid(
 			"a prova não tem questões objetivas: corrija manualmente",
 			lessonplan.FieldError{Field: "items", Reason: "no_objective"},
 		)
 	}
+	if objective < len(items) && status == correction.StatusGraded {
+		return lessonplan.Conflict("correção já concluída e a prova tem questões discursivas: ajuste a nota manualmente")
+	}
+	return nil
+}
+
+// gradeByAnswerKey aplica o "corrigir pelo gabarito" a uma submissão no status
+// informado, depois de checar autoGradeBlock.
+//
+//   - Só objetivas: nota final na escala 0–10 pelos pesos.
+//   - Mista: as objetivas somam sobre o total de pontos da prova inteira e a
+//     submissão fica pendente. Antes as objetivas eram esticadas até 10 e a
+//     nota saía como final, liberando o gabarito ao aluno (bug C3).
+func gradeByAnswerKey(items []assessment.AssessmentItem, answers []correction.Answer, status correction.Status) (autoResult, error) {
+	if err := autoGradeBlock(items, status); err != nil {
+		return autoResult{}, err
+	}
+	keys := objectiveKeysFromAssessmentItems(items)
 	if len(keys) == len(items) {
 		score, detail := correction.ScoreOutOfTen(keys, answers)
 		return autoResult{score: score, detail: detail, complete: true}, nil

@@ -427,6 +427,27 @@ func TestAutoGradeByAnswerKey(t *testing.T) {
 	if mine.Score == nil || *mine.Score != 7.5 {
 		t.Fatalf("depois da correção manual o aluno deveria ver 7.5: %+v", mine.Score)
 	}
+
+	// REG-02: "Corrigir pelo gabarito" de novo numa prova mista já concluída
+	// não pode derrubar a nota fechada para a parcial nem voltar a pendente.
+	if _, err := svc.AutoGrade(ctx, prof, sub.ID); lessonplan.CodeOf(err) != lessonplan.CodeConflict {
+		t.Fatalf("AutoGrade em submissão mista já corrigida: err=%v, quer conflict", err)
+	}
+	after, err := svc.Get(ctx, prof, sub.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if after.Status != correction.StatusGraded || after.Score == nil || *after.Score != 7.5 ||
+		after.Feedback != "Discursiva parcialmente correta." {
+		t.Fatalf("submissão alterada pelo AutoGrade recusado: %+v", after)
+	}
+	mine, err = svc.Get(ctx, stu, sub.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if mine.Score == nil || *mine.Score != 7.5 {
+		t.Fatalf("aluno deixou de ver a nota 7.5: %+v", mine.Score)
+	}
 }
 
 func TestAutoGradeRejectsOpenOnlyAssessment(t *testing.T) {
