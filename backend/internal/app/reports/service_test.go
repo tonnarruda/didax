@@ -213,3 +213,86 @@ func avgOf(v *float64) float64 {
 func (r *reportRepo) RelinkSubmissionsStudent(context.Context, string, string, string, string) error {
 	return nil
 }
+
+func TestSummaryContaAlunoUmaVezEOrdenaPorMedia(t *testing.T) {
+	sc := func(v float64) *float64 { return &v }
+	t0 := time.Date(2026, 11, 15, 10, 0, 0, 0, time.UTC)
+	sub := func(asm, stu, name string, v float64, min int) *correction.Submission {
+		return &correction.Submission{AssessmentID: asm, StudentID: stu, StudentName: name, Score: sc(v),
+			Status: correction.StatusGraded, UpdatedAt: t0.Add(time.Duration(min) * time.Minute)}
+	}
+	repo := &reportRepo{
+		submissions: []*correction.Submission{
+			// Bia foi mal nas duas: um aluno em risco, não dois.
+			sub("diag", "bia", "Bia", 4, 1), sub("simu", "bia", "Bia", 3, 2),
+			// Caio: 5 e 8 dão média 6,5, fora do risco apesar de uma nota baixa.
+			sub("diag", "caio", "Caio", 5, 3), sub("simu", "caio", "Caio", 8, 4),
+			// Duda: média 5,5, em risco mas menos que a Bia.
+			sub("diag", "duda", "Duda", 6, 5), sub("simu", "duda", "Duda", 5, 6),
+			sub("diag", "eva", "Eva", 10, 7), sub("simu", "eva", "Eva", 2, 8),
+			sub("mensal", "eva", "Eva", 9, 9),
+		},
+		assessments: []*assessment.Assessment{{ID: "diag", Title: "Diagnóstica"}, {ID: "simu", Title: "Simulado"}, {ID: "mensal", Title: "Mensal"}},
+	}
+	got, err := New(repo, repo, repo).Summary(context.Background(), lessonplan.Actor{TenantID: "t", UserID: "u", Role: lessonplan.RoleProfessor}, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var nomes []string
+	for _, a := range got.AtRiskStudents {
+		nomes = append(nomes, a.Name)
+	}
+	if len(nomes) != 2 || nomes[0] != "Bia" || nomes[1] != "Duda" {
+		t.Fatalf("em risco = %v, quer [Bia Duda] (cada aluno uma vez, pior primeiro)", nomes)
+	}
+	if got.AtRiskStudents[0].Score != 3.5 {
+		t.Fatalf("Score da Bia = %v, quer a média 3,5", got.AtRiskStudents[0].Score)
+	}
+	// Diagnóstica: média 6,25 → não é difícil, mesmo com notas 4 e 5.
+	// Simulado: média 4,5 → difícil. Mensal: 9 → não.
+	if len(got.HardTopics) != 1 || got.HardTopics[0] != "Simulado" {
+		t.Fatalf("difíceis = %v, quer [Simulado]", got.HardTopics)
+	}
+}
+
+func TestSummarySimuladoForaDaMediaMasNosConteudosDificeis(t *testing.T) {
+	sc := func(v float64) *float64 { return &v }
+	t0 := time.Date(2026, 11, 15, 10, 0, 0, 0, time.UTC)
+	sub := func(asm, stu string, v float64, min int) *correction.Submission {
+		return &correction.Submission{AssessmentID: asm, StudentID: stu, StudentName: stu, Score: sc(v),
+			Status: correction.StatusGraded, UpdatedAt: t0.Add(time.Duration(min) * time.Minute)}
+	}
+	pontua := true
+	repo := &reportRepo{
+		submissions: []*correction.Submission{
+			sub("prova", "bia", 8, 1), sub("simu", "bia", 2, 2),
+			sub("prova", "caio", 7, 3), sub("simu", "caio", 3, 4),
+			sub("simu_pontuado", "caio", 1, 5),
+		},
+		assessments: []*assessment.Assessment{
+			{ID: "prova", Title: "Prova", Kind: assessment.KindExam},
+			{ID: "simu", Title: "Simulado", Kind: assessment.KindMock},
+			{ID: "simu_pontuado", Title: "Simulado pontuado", Kind: assessment.KindMock, CountsForGrade: &pontua},
+		},
+	}
+	got, err := New(repo, repo, repo).Summary(context.Background(), lessonplan.Actor{TenantID: "t", UserID: "u", Role: lessonplan.RoleProfessor}, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	// Média só de prova (8, 7) e do simulado pontuado (1): 16/3.
+	if avg := avgOf(got.AvgScore); avg < 5.33 || avg > 5.34 {
+		t.Fatalf("média = %v, quer 5,33 (simulado comum fora)", avg)
+	}
+	if len(got.ClassEvolution) != 3 {
+		t.Fatalf("evolução = %d pontos, quer 3 (sem o simulado comum)", len(got.ClassEvolution))
+	}
+	// Bia: só a prova (8) conta → fora do risco, apesar do 2 no simulado.
+	// Caio: 7 e 1 → média 4 → em risco.
+	if len(got.AtRiskStudents) != 1 || got.AtRiskStudents[0].ID != "caio" {
+		t.Fatalf("em risco = %+v, quer só caio", got.AtRiskStudents)
+	}
+	// O simulado continua apontando conteúdo difícil.
+	if len(got.HardTopics) != 2 || got.HardTopics[0] != "Simulado pontuado" || got.HardTopics[1] != "Simulado" {
+		t.Fatalf("difíceis = %v", got.HardTopics)
+	}
+}

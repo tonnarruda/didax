@@ -1,14 +1,8 @@
 import { NavLink } from 'react-router-dom'
 
 import Logo from './Logo.jsx'
-import {
-  coordinator,
-  coordinatorMenu,
-  menu,
-  professor,
-  student,
-  studentMenu,
-} from '../data/mock.js'
+import ProfileAvatar from './ProfileAvatar.jsx'
+import { coordinatorMenu, menu, studentMenu } from '../data/mock.js'
 import { useAuth } from '../hooks/useAuth.jsx'
 import { useRole } from '../hooks/useRole.jsx'
 import './Sidebar.css'
@@ -20,8 +14,7 @@ export default function Sidebar() {
   const fluencyEnabled = import.meta.env.VITE_FLUENCY_ENABLED === 'true' || !import.meta.env.PROD
   const raw = isStudent ? studentMenu : isCoordinator ? coordinatorMenu : menu
   const items = fluencyEnabled ? raw : raw.filter((item) => item.id !== 'fluencia')
-  const profile = isStudent ? student : isCoordinator ? coordinator : professor
-  const displayName = user?.name || profile.nomeCompleto
+  const displayName = user?.name || ''
   const homeTo = isStudent ? '/aluno' : isCoordinator ? '/coordenador' : '/'
 
   return (
@@ -59,7 +52,7 @@ export default function Sidebar() {
 
       <div className="sidebar__footer">
         <div className="profile">
-          <img className="profile__avatar" src={profile.avatar} alt="" />
+          <ProfileAvatar name={displayName} userId={user?.id} editable={!isStudent} />
           <span className="profile__info">
             <span className="profile__name">{displayName}</span>
             <button type="button" className="profile__link" onClick={() => logout()}>

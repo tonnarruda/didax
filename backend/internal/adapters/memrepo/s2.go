@@ -198,5 +198,9 @@ func cloneAssessment(value *assessment.Assessment) *assessment.Assessment {
 		out.Items[i] = item
 		out.Items[i].Choices = append([]string(nil), item.Choices...)
 	}
+	if value.CountsForGrade != nil {
+		counts := *value.CountsForGrade
+		out.CountsForGrade = &counts
+	}
 	return &out
 }

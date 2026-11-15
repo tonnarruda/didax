@@ -74,7 +74,7 @@ func newAPIWithBNCC(t *testing.T, catalog *bncc.Catalog) *api {
 	clock := &sys.FixedClock{T: time.Date(2026, 5, 20, 14, 0, 0, 0, time.UTC)}
 	ids := &sys.SeqIDGen{}
 	calendarSvc := calendar.New(repo, clock, ids)
-	settingsSvc := appsettings.New(repo, clock)
+	settingsSvc := appsettings.New(repo, clock).WithAvatars(repo)
 	reportsSvc := reports.New(repo, repo, repo)
 	chatSvc := aichat.New(repo, calendarSvc, fake, clock, ids)
 	store, err := fluencykit.NewLocalStorage(filepath.Join(t.TempDir(), "fluency-audio"))

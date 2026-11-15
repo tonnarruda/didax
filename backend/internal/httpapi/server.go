@@ -232,6 +232,9 @@ func (s *Server) Handler() http.Handler {
 
 	authed.HandleFunc("GET /v1/me/settings", s.getSettings)
 	authed.HandleFunc("PATCH /v1/me/settings", s.updateSettings)
+	authed.HandleFunc("GET /v1/me/avatar", s.getAvatar)
+	authed.HandleFunc("PUT /v1/me/avatar", s.putAvatar)
+	authed.HandleFunc("DELETE /v1/me/avatar", s.deleteAvatar)
 
 	authed.HandleFunc("POST /v1/calendar/events", s.createCalendarEvent)
 	authed.HandleFunc("GET /v1/calendar/events", s.listCalendarEvents)

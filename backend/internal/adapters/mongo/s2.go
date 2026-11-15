@@ -54,6 +54,8 @@ type assessmentDoc struct {
 	IdempotencyKey string              `bson:"idempotency_key,omitempty"`
 	Rubric         string              `bson:"rubric"`
 	Items          []assessmentItemDoc `bson:"items"`
+	Kind           assessment.Kind     `bson:"kind,omitempty"`
+	CountsForGrade *bool               `bson:"counts_for_grade,omitempty"`
 	CreatedAt      time.Time           `bson:"created_at"`
 	UpdatedAt      time.Time           `bson:"updated_at"`
 }
@@ -279,7 +281,7 @@ func toAssessmentDoc(value *assessment.Assessment) assessmentDoc {
 		ID: value.ID, TenantID: value.TenantID, OwnerID: value.OwnerID, Title: value.Title,
 		Subject: value.Subject, Grade: value.Grade, ClassIDs: value.ClassIDs, Status: value.Status,
 		Origin: value.Origin, SourcePlanID: value.SourcePlanID, IdempotencyKey: value.IdempotencyKey,
-		Rubric: value.Rubric, Items: items,
+		Rubric: value.Rubric, Items: items, Kind: value.Kind, CountsForGrade: value.CountsForGrade,
 		CreatedAt: value.CreatedAt, UpdatedAt: value.UpdatedAt,
 	}
 }
@@ -297,7 +299,7 @@ func fromAssessmentDoc(doc assessmentDoc) *assessment.Assessment {
 		ID: doc.ID, TenantID: doc.TenantID, OwnerID: doc.OwnerID, Title: doc.Title,
 		Subject: doc.Subject, Grade: doc.Grade, ClassIDs: doc.ClassIDs, Status: doc.Status,
 		Origin: doc.Origin, SourcePlanID: doc.SourcePlanID, IdempotencyKey: doc.IdempotencyKey,
-		Rubric: doc.Rubric, Items: items,
+		Rubric: doc.Rubric, Items: items, Kind: doc.Kind, CountsForGrade: doc.CountsForGrade,
 		CreatedAt: doc.CreatedAt, UpdatedAt: doc.UpdatedAt,
 	}
 }

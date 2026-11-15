@@ -1,4 +1,6 @@
-import { acoesRapidas, professor } from '../data/mock.js'
+import { acoesRapidas } from '../data/mock.js'
+import { useAuth } from '../hooks/useAuth.jsx'
+import { greetingName } from '../lib/format.js'
 import './GreetingPanel.css'
 
 /** 6.3 Saudação — varia conforme o horário. */
@@ -9,10 +11,13 @@ function saudacao(hora = new Date().getHours()) {
 }
 
 export default function GreetingPanel({ onAction = () => {} }) {
+  const { user } = useAuth()
+  const nome = greetingName(user?.name)
+
   return (
     <section className="card greeting">
       <h1 className="greeting__title">
-        Olá, {professor.nome}! <span aria-hidden="true">👋</span>
+        {nome ? `Olá, ${nome}!` : 'Olá!'} <span aria-hidden="true">👋</span>
       </h1>
       <p className="greeting__subtitle">
         Pronto para transformar sua aula de hoje?

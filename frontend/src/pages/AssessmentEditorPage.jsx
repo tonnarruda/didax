@@ -17,9 +17,20 @@ import { PanelError, PanelLoading } from '../components/PanelState.jsx'
 import { Banner, Field, Modal, Spinner, StatusBadge } from '../components/ui.jsx'
 import { useAsync } from '../hooks/useAsync.js'
 import { useRole } from '../hooks/useRole.jsx'
+import { assessmentKinds, countsByDefault, countsForGrade } from '../lib/format.js'
 import './ModulePages.css'
 
-const blank = { title: '', subject: '', grade: '', class_ids: [], status: 'draft', items: [], rubric: '' }
+// counts_override: null segue o padrão do tipo; true/false é a escolha do professor.
+const blank = { title: '', subject: '', grade: '', class_ids: [], status: 'draft', items: [], rubric: '', kind: 'prova', counts_override: null }
+
+/** Resposta da API → estado do formulário. */
+function fromApi(value) {
+  return {
+    ...value,
+    kind: value.kind || 'prova',
+    counts_override: value.counts_for_grade_default === false ? Boolean(value.counts_for_grade) : null,
+  }
+}
 const blankItem = {
   prompt: '', type: 'open', choices: [], answer: '', points: 1, question_id: '',
   difficulty: 'medium', skill_codes: [],
@@ -45,7 +56,7 @@ export default function AssessmentEditorPage() {
   const { data: classes } = useAsync((signal) => listClasses(signal))
 
   useEffect(() => {
-    if (data) setForm(data)
+    if (data) setForm(fromApi(data))
   }, [data])
 
   useEffect(() => {
@@ -115,13 +126,14 @@ export default function AssessmentEditorPage() {
       const payload = {
         title: form.title, subject: form.subject, grade: form.grade,
         class_ids: form.class_ids, rubric: form.rubric,
+        kind: form.kind, counts_for_grade: form.counts_override,
         items: form.items.map((item) => ({ ...item, points: Number(item.points) })),
       }
       if (isNew) {
         const created = await assessments.create(payload)
         navigate(href(`/avaliacoes/${created.id}`), { replace: true })
       } else {
-        setForm(await assessments.update(id, payload))
+        setForm(fromApi(await assessments.update(id, payload)))
         setFeedback({ tone: 'success', text: 'Avaliação salva.' })
       }
     } catch (err) {
@@ -134,7 +146,7 @@ export default function AssessmentEditorPage() {
   const publish = async () => {
     setBusy(true)
     try {
-      setForm(await assessments.publish(id))
+      setForm(fromApi(await assessments.publish(id)))
       setFeedback({ tone: 'success', text: 'Avaliação publicada.' })
     } catch (err) {
       setFeedback({ tone: 'error', text: err.userMessage || err.message })
@@ -235,6 +247,23 @@ export default function AssessmentEditorPage() {
           <Field label="Disciplina" htmlFor="assessment-subject"><input id="assessment-subject" className="module-input" value={form.subject} onChange={(e) => setForm((value) => ({ ...value, subject: e.target.value }))} required readOnly={readOnly} disabled={readOnly} /></Field>
           <Field label="Série" htmlFor="assessment-grade"><input id="assessment-grade" className="module-input" value={form.grade} onChange={(e) => setForm((value) => ({ ...value, grade: e.target.value }))} required readOnly={readOnly} disabled={readOnly} /></Field>
           <Field label="Turmas"><div className="module-actions">{(classes?.items ?? []).map((item) => <label className="module-check" key={item.id}><input type="checkbox" checked={form.class_ids.includes(item.id)} onChange={() => toggleClass(item.id)} disabled={readOnly} />{item.name}</label>)}</div></Field>
+          <Field label="Tipo" htmlFor="assessment-kind">
+            <select id="assessment-kind" className="module-select" value={form.kind} disabled={readOnly}
+              onChange={(e) => setForm((value) => ({ ...value, kind: e.target.value, counts_override: null }))}>
+              {assessmentKinds.map((k) => <option key={k.value} value={k.value}>{k.label}</option>)}
+            </select>
+          </Field>
+          <Field label="Nota" hint={countsByDefault(form.kind) ? 'A nota entra na média do aluno.' : 'Simulado é treino: por padrão a nota não entra na média.'}>
+            <label className="module-check">
+              <input type="checkbox" checked={countsForGrade(form.kind, form.counts_override)} disabled={readOnly}
+                onChange={(e) => setForm((value) => ({
+                  ...value,
+                  // Igual ao padrão do tipo volta a "sem escolha", para seguir o tipo se ele mudar.
+                  counts_override: e.target.checked === countsByDefault(value.kind) ? null : e.target.checked,
+                }))} />
+              Conta para a média
+            </label>
+          </Field>
           <Field label="Rubrica" htmlFor="assessment-rubric" className="module-form__wide"><textarea id="assessment-rubric" className="module-textarea" rows="3" value={form.rubric} onChange={(e) => setForm((value) => ({ ...value, rubric: e.target.value }))} readOnly={readOnly} disabled={readOnly} /></Field>
         </section>
         <section className="card module-card">

@@ -123,7 +123,11 @@ func runWithContext(rootCtx context.Context) error {
 	if !ok {
 		return fmt.Errorf("repositório sem suporte a calendário")
 	}
-	settingsSvc := appsettings.New(settingsRepo, clock)
+	avatarRepo, ok := repo.(ports.AvatarRepository)
+	if !ok {
+		return fmt.Errorf("repositório sem suporte a foto de perfil")
+	}
+	settingsSvc := appsettings.New(settingsRepo, clock).WithAvatars(avatarRepo)
 	calendarSvc := calendar.New(calendarRepo, clock, ids)
 	questionRepo, ok := repo.(ports.QuestionRepository)
 	if !ok {

@@ -36,6 +36,7 @@ type Repo struct {
 	versions          map[string]*lessonplan.Version // chave: planID + ":" + número
 	classes           map[string]*classroom.Class    // chave: tenantID + "/" + classID
 	settings          map[string]*domainsettings.Settings
+	avatars           map[string]*domainsettings.Avatar
 	events            map[string]*calevent.Event
 	attendance        map[string]*attendance.AttendanceSession
 	questions         map[string]*question.Question
@@ -68,6 +69,7 @@ func New() *Repo {
 		versions:          map[string]*lessonplan.Version{},
 		classes:           map[string]*classroom.Class{},
 		settings:          map[string]*domainsettings.Settings{},
+		avatars:           map[string]*domainsettings.Avatar{},
 		events:            map[string]*calevent.Event{},
 		attendance:        map[string]*attendance.AttendanceSession{},
 		questions:         map[string]*question.Question{},
