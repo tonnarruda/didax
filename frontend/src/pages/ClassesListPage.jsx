@@ -6,7 +6,7 @@ import { useAsync } from '../hooks/useAsync.js'
 import { useRole } from '../hooks/useRole.jsx'
 import { PanelEmpty, PanelError, PanelLoading } from '../components/PanelState.jsx'
 import { Banner, Field, Modal, Spinner } from '../components/ui.jsx'
-import { IconClasses, IconPlus, IconTrash } from '../components/icons/Icons.jsx'
+import { IconChevronRight, IconClasses, IconPlus, IconTrash } from '../components/icons/Icons.jsx'
 import { groupStudentClasses } from '../lib/classGroups.js'
 import './ClassesPages.css'
 
@@ -48,7 +48,7 @@ export default function ClassesListPage() {
   }
 
   return (
-    <div className="page">
+    <div className={`page${isStudent ? " page--full" : ""}`}>
       <div className="page__main">
         <header className="page-head">
           <div>
@@ -99,27 +99,32 @@ export default function ClassesListPage() {
         )}
 
         {!loading && !error && items.length > 0 && isStudent && (
-          <ul className="classes-grid">
+          <ul className="student-classes">
             {groupStudentClasses(items).map((g) => (
-              <li key={g.key} className="card class-card class-card--group">
-                <div className="class-card__link">
-                  <span className="class-card__icon" aria-hidden="true">
+              <li key={g.key} className="card student-class">
+                <header className="student-class__head">
+                  <span className="class-card__icon student-class__icon" aria-hidden="true">
                     <IconClasses />
                   </span>
-                  <span className="class-card__body">
-                    <strong className="class-card__name">{g.name}</strong>
-                    <span className="class-card__meta">
-                      {g.subjects.length} {g.subjects.length === 1 ? 'disciplina' : 'disciplinas'}
-                    </span>
-                    <ul className="class-card__subjects">
-                      {g.subjects.map((s) => (
-                        <li key={s.id}>
-                          <Link to={href(`/turmas/${s.id}`)}>{s.subject}</Link>
-                        </li>
-                      ))}
-                    </ul>
-                  </span>
-                </div>
+                  <div>
+                    <h2 className="student-class__name">{g.name}</h2>
+                    <p className="student-class__meta">
+                      {[g.grade, `${g.subjects.length} ${g.subjects.length === 1 ? 'disciplina' : 'disciplinas'}`].filter(Boolean).join(' · ')}
+                    </p>
+                  </div>
+                </header>
+                <ul className="student-class__subjects">
+                  {g.subjects.map((s) => (
+                    <li key={s.id}>
+                      <Link to={href(`/turmas/${s.id}`)} className="student-class__subject">
+                        <span className="student-class__subject-name">{s.subject}</span>
+                        <span className="student-class__subject-go">
+                          Abrir <IconChevronRight aria-hidden="true" />
+                        </span>
+                      </Link>
+                    </li>
+                  ))}
+                </ul>
               </li>
             ))}
           </ul>
