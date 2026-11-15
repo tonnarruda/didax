@@ -23,6 +23,8 @@ type Service struct {
 	// submissions é opcional: quando presente, impede mudar a correção de uma
 	// prova que já recebeu envios (A7). Ligado em main.go via WithSubmissions.
 	submissions ports.CorrectionRepository
+	periods     PeriodResolver
+	lock        ChangeLock
 }
 
 // WithSubmissions liga a checagem de envios antes de alterar as questões.
@@ -74,6 +76,9 @@ func (s *Service) Create(ctx context.Context, actor lessonplan.Actor, in CreateI
 	if err != nil {
 		return nil, err
 	}
+	if err := s.assignPeriod(ctx, value); err != nil {
+		return nil, err
+	}
 	if err := s.repo.InsertAssessment(ctx, value); err != nil {
 		return nil, err
 	}
@@ -102,6 +107,7 @@ func (s *Service) Get(ctx context.Context, actor lessonplan.Actor, id string) (*
 	if value.OwnerID != actor.UserID && !lessonplan.CanViewTenant(actor) {
 		return nil, lessonplan.NotFound("avaliação não encontrada")
 	}
+	s.effectivePeriod(ctx, value)
 	return value, nil
 }
 
@@ -119,9 +125,16 @@ func (s *Service) List(ctx context.Context, actor lessonplan.Actor, filter ListF
 		if err != nil {
 			return nil, err
 		}
-		return stripAnswersAll(filterStudentAssessments(all, classIDs)), nil
+		out := stripAnswersAll(filterStudentAssessments(all, classIDs))
+		s.effectivePeriod(ctx, out...)
+		return out, nil
 	}
-	return s.repo.ListAssessments(ctx, actor.TenantID, lessonplan.ReadOwnerFilter(actor), filter)
+	out, err := s.repo.ListAssessments(ctx, actor.TenantID, lessonplan.ReadOwnerFilter(actor), filter)
+	if err != nil {
+		return nil, err
+	}
+	s.effectivePeriod(ctx, out...)
+	return out, nil
 }
 
 // Update altera uma avaliação do ator.
@@ -138,6 +151,18 @@ func (s *Service) Update(ctx context.Context, actor lessonplan.Actor, id string,
 	}
 	if in.Items != nil && assessment.ItemsChangeGrading(value.Items, *in.Items) {
 		if err := s.ensureNoSubmissions(ctx, value); err != nil {
+			return nil, err
+		}
+	}
+	if err := s.checkPeriodPatch(ctx, actor.TenantID, in.PeriodID); err != nil {
+		return nil, err
+	}
+	if touchesGrade(value, in, value.PeriodID) {
+		target := ""
+		if in.PeriodID != nil {
+			target = strings.TrimSpace(*in.PeriodID)
+		}
+		if err := s.checkChange(ctx, value, target); err != nil {
 			return nil, err
 		}
 	}
@@ -177,7 +202,11 @@ func (s *Service) Delete(ctx context.Context, actor lessonplan.Actor, id string)
 	if !lessonplan.CanCreate(actor) {
 		return lessonplan.Forbidden("apenas professores podem remover avaliações")
 	}
-	if _, err := s.Get(ctx, actor, id); err != nil {
+	value, err := s.Get(ctx, actor, id)
+	if err != nil {
+		return err
+	}
+	if err := s.checkChange(ctx, value, ""); err != nil {
 		return err
 	}
 	return s.repo.DeleteAssessment(ctx, actor.TenantID, id)
@@ -274,6 +303,9 @@ func (s *Service) Generate(ctx context.Context, actor lessonplan.Actor, in Gener
 	if err != nil {
 		return nil, lessonplan.AIInvalidOutput("avaliação inválida", err)
 	}
+	if err := s.assignPeriod(ctx, value); err != nil {
+		return nil, err
+	}
 	if err := s.repo.InsertAssessment(ctx, value); err != nil {
 		return nil, err
 	}
@@ -302,6 +334,9 @@ func (s *Service) CreateFromHandoff(ctx context.Context, actor lessonplan.Actor,
 	}
 	value, err := assessment.NewFromHandoff(s.ids.NewID("asm"), actor.TenantID, actor.UserID, seed, s.clock.Now())
 	if err != nil {
+		return nil, err
+	}
+	if err := s.assignPeriod(ctx, value); err != nil {
 		return nil, err
 	}
 	if err := s.repo.InsertAssessment(ctx, value); err != nil {

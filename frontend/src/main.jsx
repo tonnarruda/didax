@@ -20,6 +20,7 @@ import QuestionsListPage from './pages/QuestionsListPage.jsx'
 import AssessmentsListPage from './pages/AssessmentsListPage.jsx'
 import AssessmentEditorPage from './pages/AssessmentEditorPage.jsx'
 import StudentAssessmentPage from './pages/StudentAssessmentPage.jsx'
+import StudentReportCardPage from './pages/StudentReportCardPage.jsx'
 import MaterialsListPage from './pages/MaterialsListPage.jsx'
 import MaterialEditorPage from './pages/MaterialEditorPage.jsx'
 import CorrectionsPage from './pages/CorrectionsPage.jsx'
@@ -96,6 +97,7 @@ const studentRoutes = [
   { path: 'fluencia', element: <FluencyListPage /> },
   { path: 'fluencia/:id', element: <FluencyTaskPage /> },
   { path: 'correcoes', element: <CorrectionsPage /> },
+  { path: 'boletim', element: <StudentReportCardPage /> },
   { path: 'calendario', element: <CalendarPage /> },
   { path: 'configuracoes', element: <SettingsPage /> },
   { path: '*', element: <Navigate to="/aluno" replace /> },

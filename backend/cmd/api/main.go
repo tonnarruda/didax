@@ -25,6 +25,7 @@ import (
 	"github.com/tonnarruda/didax/backend/internal/app/classes"
 	"github.com/tonnarruda/didax/backend/internal/app/corrections"
 	appfluency "github.com/tonnarruda/didax/backend/internal/app/fluency"
+	"github.com/tonnarruda/didax/backend/internal/app/gradebook"
 	"github.com/tonnarruda/didax/backend/internal/app/home"
 	appidentity "github.com/tonnarruda/didax/backend/internal/app/identity"
 	"github.com/tonnarruda/didax/backend/internal/app/library"
@@ -34,6 +35,7 @@ import (
 	"github.com/tonnarruda/didax/backend/internal/app/questions"
 	"github.com/tonnarruda/didax/backend/internal/app/reports"
 	appsettings "github.com/tonnarruda/didax/backend/internal/app/settings"
+	"github.com/tonnarruda/didax/backend/internal/app/terms"
 	"github.com/tonnarruda/didax/backend/internal/config"
 	domainid "github.com/tonnarruda/didax/backend/internal/domain/identity"
 	"github.com/tonnarruda/didax/backend/internal/domain/lessonplan"
@@ -123,7 +125,11 @@ func runWithContext(rootCtx context.Context) error {
 	if !ok {
 		return fmt.Errorf("repositório sem suporte a calendário")
 	}
-	settingsSvc := appsettings.New(settingsRepo, clock)
+	avatarRepo, ok := repo.(ports.AvatarRepository)
+	if !ok {
+		return fmt.Errorf("repositório sem suporte a foto de perfil")
+	}
+	settingsSvc := appsettings.New(settingsRepo, clock).WithAvatars(avatarRepo)
 	calendarSvc := calendar.New(calendarRepo, clock, ids)
 	questionRepo, ok := repo.(ports.QuestionRepository)
 	if !ok {
@@ -151,6 +157,22 @@ func runWithContext(rootCtx context.Context) error {
 		return fmt.Errorf("storage de scans de correção: %w", err)
 	}
 	correctionsSvc := corrections.New(correctionRepo, contentAI, clock, ids, assessmentRepo, classRepo, scanStore)
+	termRepo, ok := repo.(ports.TermRepository)
+	if !ok {
+		return fmt.Errorf("repositório sem suporte a ano letivo")
+	}
+	termsSvc := terms.New(termRepo, assessmentRepo, clock)
+	// Toda avaliação nasce num período letivo (SPEC-017 BL-03).
+	assessmentsSvc.WithPeriods(termsSvc)
+	gradebookRepo, ok := repo.(ports.GradebookRepository)
+	if !ok {
+		return fmt.Errorf("repositório sem suporte a boletim")
+	}
+	gradebookSvc := gradebook.New(classesSvc, assessmentRepo, correctionRepo, termsSvc, gradebookRepo, clock)
+	// Período fechado congela nota, avaliação e chamada (SPEC-017 BL-07).
+	correctionsSvc.WithGradeLock(gradebookSvc)
+	assessmentsSvc.WithChangeLock(gradebookSvc)
+	classesSvc.WithAttendanceLock(gradebookSvc)
 	reportsSvc := reports.New(correctionRepo, assessmentRepo, classRepo)
 	librarySvc := library.New(repo, assessmentRepo, materialRepo)
 	chatRepo, ok := repo.(ports.AIChatRepository)
@@ -274,7 +296,7 @@ func runWithContext(rootCtx context.Context) error {
 		Materials: materialsSvc, Corrections: correctionsSvc, Fluency: fluencySvc,
 		Reports: reportsSvc, Library: librarySvc, AIChat: aichatSvc,
 		Home: homeSvc, Notifications: notificationsSvc, Identity: idsvc,
-		Backoffice: backofficeSvc,
+		Backoffice: backofficeSvc, Terms: termsSvc, Gradebook: gradebookSvc,
 	}, auth, log, bnccCatalog)
 	apiHandler.ConfigureSecurity(!prod, prod)
 	apiHandler.SetFluencyEnabled(cfg.FluencyEnabled)

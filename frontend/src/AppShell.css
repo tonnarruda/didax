@@ -192,3 +192,8 @@
     justify-content: center;
   }
 }
+
+/* Página sem a trilha lateral: o conteúdo usa a largura toda. */
+.page--full {
+  grid-template-columns: minmax(0, 1fr);
+}

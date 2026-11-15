@@ -29,7 +29,7 @@ export default function ClassAnalytics({ analytics, title = 'Análise das turmas
       id: 'risk',
       label: 'Alunos em risco',
       valor: String(atRisk.length),
-      rodape: atRisk[0] ? atRisk[0].name : 'Nenhum no momento',
+      rodape: atRisk.length ? 'Com nota abaixo de 6,0' : 'Nenhum no momento',
       tone: atRisk.length ? 'negative' : 'positive',
     },
     {

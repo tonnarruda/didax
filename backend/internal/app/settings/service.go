@@ -12,8 +12,9 @@ import (
 
 // Service gerencia preferências pessoais.
 type Service struct {
-	repo  ports.SettingsRepository
-	clock sys.Clock
+	repo    ports.SettingsRepository
+	avatars ports.AvatarRepository
+	clock   sys.Clock
 }
 
 // New monta o serviço de preferências.

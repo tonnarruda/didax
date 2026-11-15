@@ -15,11 +15,13 @@ import (
 
 // Service orquestra o cadastro de turmas.
 type Service struct {
-	repo       ports.ClassRepository
-	attendance ports.AttendanceRepository
-	clock      sys.Clock
-	ids        sys.IDGen
-	log        *slog.Logger
+	// attendanceLock recusa chamada em período fechado (SPEC-017 BL-07).
+	attendanceLock AttendanceLock
+	repo           ports.ClassRepository
+	attendance     ports.AttendanceRepository
+	clock          sys.Clock
+	ids            sys.IDGen
+	log            *slog.Logger
 	// users é opcional: com ele, matricular por e-mail usa o ID da conta do
 	// aluno, e a matrícula passa a valer no login dele (A1). Ligado em main.go.
 	users ports.UserDirectory
@@ -101,7 +103,7 @@ func (s *Service) List(ctx context.Context, actor lessonplan.Actor) ([]*classroo
 		out := make([]*classroom.Class, 0)
 		for _, c := range all {
 			if c.HasStudent(actor.UserID) {
-				out = append(out, c)
+				out = append(out, forViewer(actor, c))
 			}
 		}
 		return out, nil
@@ -115,7 +117,24 @@ func (s *Service) Get(ctx context.Context, actor lessonplan.Actor, id string) (*
 	if err != nil {
 		return nil, err
 	}
-	return c, nil
+	return forViewer(actor, c), nil
+}
+
+// forViewer esconde dos alunos os colegas de turma: o aluno é menor de
+// idade e não precisa ver nome nem e-mail de ninguém (LGPD art. 14). A
+// turma volta só com ele mesmo na lista.
+func forViewer(actor lessonplan.Actor, c *classroom.Class) *classroom.Class {
+	if !lessonplan.IsStudent(actor) || c == nil {
+		return c
+	}
+	cp := *c
+	cp.Students = nil
+	for _, st := range c.Students {
+		if st.ID == actor.UserID {
+			cp.Students = append(cp.Students, st)
+		}
+	}
+	return &cp
 }
 
 // UpdateInput atualiza metadados.
@@ -350,6 +369,11 @@ func (s *Service) UpsertAttendance(ctx context.Context, actor lessonplan.Actor, 
 	if s.attendance == nil {
 		return nil, lessonplan.Internal("repositório de frequência indisponível", nil)
 	}
+	if s.attendanceLock != nil {
+		if err := s.attendanceLock.CheckAttendance(ctx, actor.TenantID, c.ID, strings.TrimSpace(in.Date)); err != nil {
+			return nil, err
+		}
+	}
 	allowed := make(map[string]bool, len(c.Students))
 	for _, st := range c.Students {
 		allowed[st.ID] = true
@@ -392,7 +416,25 @@ func (s *Service) ListAttendance(ctx context.Context, actor lessonplan.Actor, cl
 	if s.attendance == nil {
 		return nil, lessonplan.Internal("repositório de frequência indisponível", nil)
 	}
-	return s.attendance.ListAttendance(ctx, actor.TenantID, classID)
+	sessions, err := s.attendance.ListAttendance(ctx, actor.TenantID, classID)
+	if err != nil || !lessonplan.IsStudent(actor) {
+		return sessions, err
+	}
+	// Aluno vê só a própria presença, nunca a dos colegas.
+	own := make([]*attendance.AttendanceSession, 0, len(sessions))
+	for _, sess := range sessions {
+		cp := *sess
+		cp.Marks = nil
+		for _, m := range sess.Marks {
+			if m.StudentID == actor.UserID {
+				cp.Marks = append(cp.Marks, m)
+			}
+		}
+		if len(cp.Marks) > 0 {
+			own = append(own, &cp)
+		}
+	}
+	return own, nil
 }
 
 func (s *Service) load(ctx context.Context, actor lessonplan.Actor, id string) (*classroom.Class, error) {
@@ -408,4 +450,15 @@ func (s *Service) load(ctx context.Context, actor lessonplan.Actor, id string) (
 		return nil, lessonplan.NotFound("turma não encontrada")
 	}
 	return c, nil
+}
+
+// AttendanceLock recusa chamada em período fechado (SPEC-017 BL-07).
+type AttendanceLock interface {
+	CheckAttendance(ctx context.Context, tenantID, classID, date string) error
+}
+
+// WithAttendanceLock liga a trava do fechamento de período.
+func (s *Service) WithAttendanceLock(l AttendanceLock) *Service {
+	s.attendanceLock = l
+	return s
 }

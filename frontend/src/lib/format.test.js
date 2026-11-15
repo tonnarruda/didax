@@ -3,7 +3,11 @@ import { describe, it } from 'node:test'
 
 import {
   completeness,
+  countsByDefault,
+  countsForGrade,
   durationLabel,
+  greetingName,
+  initials,
   originLabel,
   scoreLabel,
   statusLabel,
@@ -80,5 +84,44 @@ describe('scoreLabel', () => {
     assert.equal(scoreLabel(undefined), '—')
     assert.equal(scoreLabel(''), '—')
     assert.equal(scoreLabel('abc'), '—')
+  })
+})
+
+describe('greetingName', () => {
+  it('usa o primeiro nome e preserva o título do diretório', () => {
+    assert.equal(greetingName('Prof. Ana Silva'), 'Prof. Ana')
+    assert.equal(greetingName('Professora Márcia Souza'), 'Professora Márcia')
+    assert.equal(greetingName('  João   Pereira '), 'João')
+    assert.equal(greetingName('Márcia'), 'Márcia')
+  })
+
+  it('devolve vazio sem nome', () => {
+    assert.equal(greetingName(''), '')
+    assert.equal(greetingName(undefined), '')
+    assert.equal(greetingName(null), '')
+  })
+})
+
+describe('initials', () => {
+  it('pega primeira e última inicial, sem o título', () => {
+    assert.equal(initials('Prof. Ana Silva'), 'AS')
+    assert.equal(initials('Coord. Célia Mendes'), 'CM')
+    assert.equal(initials('márcia de souza'), 'MS')
+    assert.equal(initials('Márcia'), 'M')
+    assert.equal(initials(''), '')
+  })
+})
+
+describe('countsForGrade', () => {
+  it('simulado fica fora da média por padrão; os demais contam', () => {
+    assert.equal(countsByDefault('simulado'), false)
+    for (const kind of ['prova', 'trabalho', 'atividade', '', undefined]) assert.equal(countsByDefault(kind), true)
+  })
+
+  it('a escolha do professor vence o padrão do tipo', () => {
+    assert.equal(countsForGrade('simulado', null), false)
+    assert.equal(countsForGrade('simulado', true), true)
+    assert.equal(countsForGrade('prova', false), false)
+    assert.equal(countsForGrade('prova', undefined), true)
   })
 })

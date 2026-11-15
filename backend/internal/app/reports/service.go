@@ -11,7 +11,26 @@ import (
 	"github.com/tonnarruda/didax/backend/internal/ports"
 )
 
-// AtRiskStudent representa um aluno com nota abaixo de seis.
+// riskThreshold é a média abaixo da qual aluno e avaliação viram alerta.
+const riskThreshold = 6.0
+
+// mean acumula uma média simples.
+type mean struct {
+	name  string
+	sum   float64
+	count int
+}
+
+func (m *mean) add(v float64) { m.sum += v; m.count++ }
+
+func (m *mean) value() float64 {
+	if m.count == 0 {
+		return 0
+	}
+	return m.sum / float64(m.count)
+}
+
+// AtRiskStudent é um aluno com média abaixo de seis; Score é a média dele.
 type AtRiskStudent struct {
 	ID    string  `json:"id"`
 	Name  string  `json:"name"`
@@ -71,12 +90,24 @@ func (s *Service) Summary(ctx context.Context, actor lessonplan.Actor, classID s
 		return nil, err
 	}
 	titles := make(map[string]string, len(assessments))
+	// Fora da média: simulado (padrão) ou o que o professor desmarcou. Nota
+	// de avaliação desconhecida continua contando, como antes.
+	outOfGrade := map[string]bool{}
 	for _, item := range assessments {
 		titles[item.ID] = item.Title
+		if !item.CountsTowardGrade() {
+			outOfGrade[item.ID] = true
+		}
 	}
 	sort.Slice(submissions, func(i, j int) bool { return submissions[i].UpdatedAt.Before(submissions[j].UpdatedAt) })
 	result := &SummaryResult{AtRiskStudents: []AtRiskStudent{}, HardTopics: []string{}, ClassEvolution: []EvolutionPoint{}}
-	seenTopics := map[string]bool{}
+	// Aluno e avaliação entram uma vez, pela média. Antes cada prova abaixo de
+	// 6 era um "aluno em risco" (quem ia mal em duas contava dois) e qualquer
+	// nota baixa marcava a avaliação inteira como difícil.
+	students := map[string]*mean{}
+	studentOrder := []string{}
+	topics := map[string]*mean{}
+	topicOrder := []string{}
 	var sum float64
 	var count int
 	for _, item := range submissions {
@@ -84,16 +115,54 @@ func (s *Service) Summary(ctx context.Context, actor lessonplan.Actor, classID s
 			continue
 		}
 		score := *item.Score
+		// Conteúdo difícil olha todas as notas, simulado inclusive: mede onde
+		// a turma erra, não a nota final.
+		if title := titles[item.AssessmentID]; title != "" {
+			m, ok := topics[title]
+			if !ok {
+				m = &mean{name: title}
+				topics[title] = m
+				topicOrder = append(topicOrder, title)
+			}
+			m.add(score)
+		}
+		if outOfGrade[item.AssessmentID] {
+			continue
+		}
 		sum += score
 		count++
-		if score < 6 {
-			result.AtRiskStudents = append(result.AtRiskStudents, AtRiskStudent{ID: item.StudentID, Name: item.StudentName, Score: score})
-			if title := titles[item.AssessmentID]; title != "" && !seenTopics[title] {
-				result.HardTopics = append(result.HardTopics, title)
-				seenTopics[title] = true
+		if item.StudentID != "" {
+			m, ok := students[item.StudentID]
+			if !ok {
+				m = &mean{}
+				students[item.StudentID] = m
+				studentOrder = append(studentOrder, item.StudentID)
+			}
+			m.add(score)
+			if item.StudentName != "" {
+				m.name = item.StudentName
 			}
 		}
 		result.ClassEvolution = append(result.ClassEvolution, EvolutionPoint{Label: fmt.Sprintf("%d", count), Value: score})
+	}
+	for _, id := range studentOrder {
+		if m := students[id]; m.value() < riskThreshold {
+			result.AtRiskStudents = append(result.AtRiskStudents, AtRiskStudent{ID: id, Name: m.name, Score: m.value()})
+		}
+	}
+	// Pior primeiro: é por onde o professor começa.
+	sort.SliceStable(result.AtRiskStudents, func(i, j int) bool {
+		return result.AtRiskStudents[i].Score < result.AtRiskStudents[j].Score
+	})
+	hard := make([]*mean, 0, len(topicOrder))
+	for _, title := range topicOrder {
+		if m := topics[title]; m.value() < riskThreshold {
+			hard = append(hard, m)
+		}
+	}
+	sort.SliceStable(hard, func(i, j int) bool { return hard[i].value() < hard[j].value() })
+	for _, m := range hard {
+		result.HardTopics = append(result.HardTopics, m.name)
 	}
 	if count > 0 {
 		avg := sum / float64(count)

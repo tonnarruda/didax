@@ -28,6 +28,10 @@ type Repo struct {
 	versions          *mongo.Collection
 	classes           *mongo.Collection
 	settings          *mongo.Collection
+	avatars           *mongo.Collection
+	terms             *mongo.Collection
+	closures          *mongo.Collection
+	results           *mongo.Collection
 	events            *mongo.Collection
 	attendance        *mongo.Collection
 	questions         *mongo.Collection
@@ -56,6 +60,10 @@ func NewRepo(db *mongo.Database) *Repo {
 		versions:          db.Collection(CollVersions),
 		classes:           db.Collection(CollClasses),
 		settings:          db.Collection(CollSettings),
+		avatars:           db.Collection(CollAvatars),
+		terms:             db.Collection(CollSchoolTerms),
+		closures:          db.Collection(CollPeriodClosures),
+		results:           db.Collection(CollPeriodResults),
 		events:            db.Collection(CollCalendarEvents),
 		attendance:        db.Collection(CollAttendanceSessions),
 		questions:         db.Collection(CollQuestions),
@@ -164,6 +172,21 @@ func (r *Repo) EnsureIndexes(ctx context.Context) error {
 		Options: options.Index().SetUnique(true),
 	}); err != nil {
 		return fmt.Errorf("mongo: índices de %s: %w", CollSettings, err)
+	}
+	if _, err := r.avatars.Indexes().CreateOne(ctx, mongo.IndexModel{
+		Keys:    bson.D{{Key: "tenant_id", Value: 1}, {Key: "user_id", Value: 1}},
+		Options: options.Index().SetUnique(true),
+	}); err != nil {
+		return fmt.Errorf("mongo: índices de %s: %w", CollAvatars, err)
+	}
+	if _, err := r.terms.Indexes().CreateOne(ctx, mongo.IndexModel{
+		Keys:    bson.D{{Key: "tenant_id", Value: 1}, {Key: "year", Value: 1}},
+		Options: options.Index().SetUnique(true),
+	}); err != nil {
+		return fmt.Errorf("mongo: índices de %s: %w", CollSchoolTerms, err)
+	}
+	if err := r.ensureGradebookIndexes(ctx); err != nil {
+		return fmt.Errorf("mongo: índices do boletim: %w", err)
 	}
 	if _, err := r.events.Indexes().CreateOne(ctx, mongo.IndexModel{
 		Keys: bson.D{{Key: "tenant_id", Value: 1}, {Key: "owner_id", Value: 1}, {Key: "starts_at", Value: 1}},

@@ -21,6 +21,7 @@ import (
 	"github.com/tonnarruda/didax/backend/internal/app/classes"
 	"github.com/tonnarruda/didax/backend/internal/app/corrections"
 	"github.com/tonnarruda/didax/backend/internal/app/fluency"
+	"github.com/tonnarruda/didax/backend/internal/app/gradebook"
 	"github.com/tonnarruda/didax/backend/internal/app/home"
 	appidentity "github.com/tonnarruda/didax/backend/internal/app/identity"
 	"github.com/tonnarruda/didax/backend/internal/app/library"
@@ -30,6 +31,7 @@ import (
 	"github.com/tonnarruda/didax/backend/internal/app/questions"
 	"github.com/tonnarruda/didax/backend/internal/app/reports"
 	appsettings "github.com/tonnarruda/didax/backend/internal/app/settings"
+	"github.com/tonnarruda/didax/backend/internal/app/terms"
 	"github.com/tonnarruda/didax/backend/internal/domain/lessonplan"
 	"github.com/tonnarruda/didax/backend/internal/ports"
 )
@@ -39,6 +41,8 @@ type Server struct {
 	svc            *plans.Service
 	classes        *classes.Service
 	settings       *appsettings.Service
+	terms          *terms.Service
+	gradebook      *gradebook.Service
 	calendar       *calendar.Service
 	questions      *questions.Service
 	assessments    *assessments.Service
@@ -88,6 +92,8 @@ type Deps struct {
 	Notifications *notifications.Service
 	Identity      *appidentity.Service
 	Backoffice    *backoffice.Service
+	Terms         *terms.Service
+	Gradebook     *gradebook.Service
 }
 
 // NewServer monta o servidor. catalog pode ser nil (busca BNCC devolve lista vazia).
@@ -101,8 +107,8 @@ func NewServer(deps Deps, auth Authenticator, log *slog.Logger, catalog *bncc.Ca
 		materials: deps.Materials, corrections: deps.Corrections, fluency: deps.Fluency,
 		reports: deps.Reports, library: deps.Library, aichat: deps.AIChat,
 		home: deps.Home, notifications: deps.Notifications, identity: deps.Identity,
-		backoffice: deps.Backoffice,
-		auth:       auth, bncc: catalog, log: log,
+		backoffice: deps.Backoffice, terms: deps.Terms, gradebook: deps.Gradebook,
+		auth: auth, bncc: catalog, log: log,
 		exposeDocs:    true,
 		limiter:       newAILimiter(60, time.Minute),
 		schoolLimiter: newAILimiter(200, time.Hour),
@@ -232,6 +238,15 @@ func (s *Server) Handler() http.Handler {
 
 	authed.HandleFunc("GET /v1/me/settings", s.getSettings)
 	authed.HandleFunc("PATCH /v1/me/settings", s.updateSettings)
+	authed.HandleFunc("GET /v1/me/avatar", s.getAvatar)
+	authed.HandleFunc("PUT /v1/me/avatar", s.putAvatar)
+	authed.HandleFunc("DELETE /v1/me/avatar", s.deleteAvatar)
+	authed.HandleFunc("GET /v1/terms", s.getTerm)
+	authed.HandleFunc("PUT /v1/terms/{year}", s.putTerm)
+	authed.HandleFunc("GET /v1/classes/{id}/gradebook", s.classGradebook)
+	authed.HandleFunc("POST /v1/classes/{id}/gradebook/close", s.closeGradebook)
+	authed.HandleFunc("POST /v1/classes/{id}/gradebook/reopen", s.reopenGradebook)
+	authed.HandleFunc("GET /v1/aluno/boletim", s.studentReportCard)
 
 	authed.HandleFunc("POST /v1/calendar/events", s.createCalendarEvent)
 	authed.HandleFunc("GET /v1/calendar/events", s.listCalendarEvents)

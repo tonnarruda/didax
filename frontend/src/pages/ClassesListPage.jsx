@@ -6,12 +6,13 @@ import { useAsync } from '../hooks/useAsync.js'
 import { useRole } from '../hooks/useRole.jsx'
 import { PanelEmpty, PanelError, PanelLoading } from '../components/PanelState.jsx'
 import { Banner, Field, Modal, Spinner } from '../components/ui.jsx'
-import { IconClasses, IconPlus, IconTrash } from '../components/icons/Icons.jsx'
+import { IconChevronRight, IconClasses, IconPlus, IconTrash } from '../components/icons/Icons.jsx'
+import { groupStudentClasses } from '../lib/classGroups.js'
 import './ClassesPages.css'
 
 export default function ClassesListPage() {
   const navigate = useNavigate()
-  const { readOnly, href } = useRole()
+  const { readOnly, href, isStudent } = useRole()
   const { data, error, loading, reload } = useAsync((signal) => listClasses(signal))
   const [feedback, setFeedback] = useState(null)
   const [creating, setCreating] = useState(false)
@@ -47,13 +48,15 @@ export default function ClassesListPage() {
   }
 
   return (
-    <div className="page">
+    <div className={`page${isStudent ? " page--full" : ""}`}>
       <div className="page__main">
         <header className="page-head">
           <div>
-            <h1 className="page-head__title">Turmas</h1>
+            <h1 className="page-head__title">{isStudent ? (groupStudentClasses(items).length > 1 ? 'Minhas turmas' : 'Minha turma') : 'Turmas'}</h1>
             <p className="page-head__subtitle">
-              {readOnly ? 'Consulte as turmas da escola.' : 'Organize alunos e acompanhe cada turma.'}
+              {isStudent
+                ? 'Sua turma e as disciplinas que você cursa.'
+                : readOnly ? 'Consulte as turmas da escola.' : 'Organize alunos e acompanhe cada turma.'}
             </p>
           </div>
           {!readOnly && (
@@ -88,14 +91,46 @@ export default function ClassesListPage() {
         {!loading && !error && items.length === 0 && (
           <section className="card classes-empty">
             <PanelEmpty
-              message={readOnly ? 'Nenhuma turma na escola ainda.' : 'Você ainda não tem turmas. Crie a primeira para começar a adicionar alunos.'}
+              message={isStudent ? 'Você ainda não está em nenhuma turma.' : readOnly ? 'Nenhuma turma na escola ainda.' : 'Você ainda não tem turmas. Crie a primeira para começar a adicionar alunos.'}
               actionLabel={readOnly ? undefined : 'Criar turma'}
               onAction={readOnly ? undefined : () => setCreating(true)}
             />
           </section>
         )}
 
-        {!loading && !error && items.length > 0 && (
+        {!loading && !error && items.length > 0 && isStudent && (
+          <ul className="student-classes">
+            {groupStudentClasses(items).map((g) => (
+              <li key={g.key} className="card student-class">
+                <header className="student-class__head">
+                  <span className="class-card__icon student-class__icon" aria-hidden="true">
+                    <IconClasses />
+                  </span>
+                  <div>
+                    <h2 className="student-class__name">{g.name}</h2>
+                    <p className="student-class__meta">
+                      {[g.grade, `${g.subjects.length} ${g.subjects.length === 1 ? 'disciplina' : 'disciplinas'}`].filter(Boolean).join(' · ')}
+                    </p>
+                  </div>
+                </header>
+                <ul className="student-class__subjects">
+                  {g.subjects.map((s) => (
+                    <li key={s.id}>
+                      <Link to={href(`/turmas/${s.id}`)} className="student-class__subject">
+                        <span className="student-class__subject-name">{s.subject}</span>
+                        <span className="student-class__subject-go">
+                          Abrir <IconChevronRight aria-hidden="true" />
+                        </span>
+                      </Link>
+                    </li>
+                  ))}
+                </ul>
+              </li>
+            ))}
+          </ul>
+        )}
+
+        {!loading && !error && items.length > 0 && !isStudent && (
           <ul className="classes-grid">
             {items.map((c) => (
               <li key={c.id} className="card class-card">

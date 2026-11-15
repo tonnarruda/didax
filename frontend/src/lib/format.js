@@ -162,3 +162,52 @@ export function scoreLabel(value) {
   if (!Number.isFinite(n)) return '—'
   return n.toLocaleString('pt-BR', { minimumFractionDigits: 1, maximumFractionDigits: 1 })
 }
+
+/** Títulos que acompanham o nome no diretório ("Prof. Ana Silva"). */
+const TITULOS = /^(prof\.?|profa\.?|professor|professora|coord\.?|coordenador|coordenadora)$/i
+
+/**
+ * Nome curto para a saudação: o primeiro nome, mantendo o título se o
+ * diretório já o trouxer ("Prof. Ana Silva" → "Prof. Ana", "Márcia Souza" →
+ * "Márcia"). Vazio quando não há nome.
+ */
+export function greetingName(fullName = '') {
+  const partes = String(fullName ?? '').trim().split(/\s+/).filter(Boolean)
+  if (partes.length === 0) return ''
+  if (TITULOS.test(partes[0]) && partes.length > 1) return `${partes[0]} ${partes[1]}`
+  return partes[0]
+}
+
+/**
+ * Iniciais para o avatar sem foto, ignorando o título ("Prof. Ana Silva" →
+ * "AS", "Márcia" → "M").
+ */
+export function initials(fullName = '') {
+  const partes = String(fullName ?? '').trim().split(/\s+/).filter(Boolean)
+  const nomes = partes.length > 1 && TITULOS.test(partes[0]) ? partes.slice(1) : partes
+  if (nomes.length === 0) return ''
+  const primeira = nomes[0][0]
+  const ultima = nomes.length > 1 ? nomes[nomes.length - 1][0] : ''
+  return (primeira + ultima).toUpperCase()
+}
+
+/** Tipos de avaliação. Simulado é treino: fora da média, salvo escolha do professor. */
+export const assessmentKinds = [
+  { value: 'prova', label: 'Prova' },
+  { value: 'trabalho', label: 'Trabalho' },
+  { value: 'atividade', label: 'Atividade avaliativa' },
+  { value: 'simulado', label: 'Simulado' },
+]
+
+/** Padrão de "conta para a média" de cada tipo (espelha assessment.Kind no backend). */
+export function countsByDefault(kind) {
+  return (kind || 'prova') !== 'simulado'
+}
+
+/**
+ * Efeito final de "conta para a média": a escolha do professor (true/false)
+ * ou, sem escolha (null), o padrão do tipo.
+ */
+export function countsForGrade(kind, override) {
+  return override === null || override === undefined ? countsByDefault(kind) : override
+}

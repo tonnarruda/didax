@@ -1,0 +1,197 @@
+.gradebook__period .module-select {
+  min-width: 180px;
+}
+
+.gradebook__rules {
+  margin: 0 0 12px;
+  font-size: 13px;
+  color: var(--text-muted);
+  line-height: 1.5;
+}
+.gradebook__rules strong {
+  color: var(--text-strong);
+  font-weight: var(--w-semibold);
+}
+
+.gradebook__warn {
+  margin: 0 0 16px;
+  padding: 10px 14px;
+  border-radius: var(--r-sm);
+  background: var(--tile-amber-bg);
+  color: #8a5600;
+  font-size: 13px;
+}
+.gradebook__warn a {
+  color: inherit;
+  font-weight: var(--w-semibold);
+}
+
+/* Mesma tabela do backoffice (bo__table); abaixo de 720px vira cartões. */
+.gradebook__wrap {
+  border: 1px solid var(--border);
+  border-radius: var(--r-md);
+  overflow: hidden;
+}
+
+.gradebook__table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 14px;
+}
+.gradebook__table thead th {
+  padding: 10px 14px;
+  text-align: left;
+  font-size: 12px;
+  font-weight: var(--w-semibold);
+  color: var(--text-muted);
+  background: var(--surface-soft);
+  border-bottom: 1px solid var(--border);
+  white-space: nowrap;
+}
+.gradebook__table td,
+.gradebook__table tbody th {
+  padding: 10px 14px;
+  border-bottom: 1px solid var(--border-soft);
+  vertical-align: middle;
+  text-align: left;
+}
+.gradebook__table tbody tr:last-child td,
+.gradebook__table tbody tr:last-child th {
+  border-bottom: 0;
+}
+.gradebook__table .num {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.gradebook__name {
+  font-weight: var(--w-medium);
+  color: var(--text-strong);
+}
+.gradebook__neg {
+  color: var(--negative-strong);
+  font-weight: var(--w-semibold);
+}
+.gradebook__meta {
+  font-size: 12px;
+  font-weight: var(--w-regular);
+  color: var(--text-muted);
+}
+
+.gradebook__tag {
+  display: inline-flex;
+  padding: 3px 8px;
+  border-radius: 6px;
+  font-size: 12px;
+  font-weight: var(--w-semibold);
+  white-space: nowrap;
+}
+.gradebook__tag--negative {
+  background: #fdeaea;
+  color: #b91c1c;
+}
+.gradebook__tag--positive {
+  background: #e3f7ec;
+  color: #0f8a4d;
+}
+.gradebook__tag--neutral {
+  background: #f2f2f6;
+  color: var(--text-muted);
+}
+
+.gradebook__asms {
+  margin-top: 24px;
+}
+.gradebook__subtitle {
+  margin: 16px 0 8px;
+  font-size: 13px;
+  font-weight: var(--w-semibold);
+  color: var(--text-strong);
+}
+.gradebook__list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.gradebook__list li {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 10px;
+  font-size: 14px;
+}
+.gradebook__list a {
+  color: var(--didax-primary);
+  text-decoration: none;
+  font-weight: var(--w-medium);
+}
+.gradebook__empty {
+  margin: 0;
+  font-size: 13px;
+  color: var(--text-muted);
+}
+
+@media (max-width: 720px) {
+  .gradebook__wrap {
+    border: 0;
+    border-radius: 0;
+  }
+  .gradebook__table thead {
+    display: none;
+  }
+  .gradebook__table,
+  .gradebook__table tbody,
+  .gradebook__table tr {
+    display: block;
+    width: 100%;
+  }
+  .gradebook__table tr {
+    margin-bottom: 10px;
+    padding: 12px 14px;
+    border: 1px solid var(--border);
+    border-radius: var(--r-md);
+  }
+  .gradebook__table td,
+  .gradebook__table tbody th {
+    display: flex;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 4px 0;
+    border: 0;
+  }
+  .gradebook__table td::before {
+    content: attr(data-label);
+    font-size: 12px;
+    font-weight: var(--w-medium);
+    color: var(--text-muted);
+  }
+  .gradebook__table .num {
+    text-align: right;
+  }
+}
+
+.gradebook__status {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  margin: 0 0 12px;
+  padding: 12px 14px;
+  border-radius: var(--r-sm);
+  background: var(--surface-tuco);
+  font-size: 13.5px;
+  color: var(--text-strong);
+}
+.gradebook__status--closed {
+  background: #e3f7ec;
+}
+.gradebook__reason {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  font-size: 13px;
+  color: var(--text-muted);
+}

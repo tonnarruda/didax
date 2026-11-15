@@ -63,19 +63,28 @@ type Assessment struct {
 	IdempotencyKey string
 	Rubric         string
 	Items          []AssessmentItem
-	CreatedAt      time.Time
-	UpdatedAt      time.Time
+	Kind           Kind
+	// CountsForGrade é a escolha explícita do professor; nil segue o tipo.
+	CountsForGrade *bool
+	// PeriodID é o período letivo ("2026-2"). Vazio em registros antigos:
+	// vale o período da data de criação (SPEC-017 BL-03).
+	PeriodID  string
+	CreatedAt time.Time
+	UpdatedAt time.Time
 }
 
 // Input contém os dados editáveis de uma avaliação.
 type Input struct {
-	Title        string
-	Subject      string
-	Grade        string
-	ClassIDs     []string
-	SourcePlanID string
-	Rubric       string
-	Items        []AssessmentItem
+	Title          string
+	Subject        string
+	Grade          string
+	ClassIDs       []string
+	SourcePlanID   string
+	Rubric         string
+	Items          []AssessmentItem
+	Kind           Kind
+	CountsForGrade *bool
+	PeriodID       string
 }
 
 // Patch contém uma atualização parcial.
@@ -87,6 +96,12 @@ type Patch struct {
 	Rubric   *string
 	Items    *[]AssessmentItem
 	Status   *Status
+	Kind     *Kind
+	// CountsForGrade troca a escolha explícita. Para voltar ao padrão do
+	// tipo, use ResetCountsForGrade.
+	CountsForGrade      *bool
+	ResetCountsForGrade bool
+	PeriodID            *string
 }
 
 // HandoffSeed contém os dados recebidos de um plano de aula.
@@ -107,7 +122,11 @@ func New(id, tenantID, ownerID string, in Input, origin Origin, now time.Time) (
 	if err := validate(in, origin); err != nil {
 		return nil, err
 	}
+	if !in.Kind.Valid() {
+		return nil, invalidKind()
+	}
 	return &Assessment{
+		Kind: in.Kind, CountsForGrade: copyBool(in.CountsForGrade), PeriodID: in.PeriodID,
 		ID: id, TenantID: tenantID, OwnerID: ownerID, Title: in.Title, Subject: in.Subject,
 		Grade: in.Grade, ClassIDs: in.ClassIDs, Status: StatusDraft, Origin: origin,
 		SourcePlanID: in.SourcePlanID, Rubric: in.Rubric, Items: in.Items,
@@ -181,6 +200,20 @@ func (a *Assessment) Update(p Patch, now time.Time) error {
 	if err := validate(in, a.Origin); err != nil {
 		return err
 	}
+	kind := a.Kind
+	if p.Kind != nil {
+		kind = *p.Kind
+		if !kind.Valid() {
+			return invalidKind()
+		}
+	}
+	counts := a.CountsForGrade
+	if p.ResetCountsForGrade {
+		counts = nil
+	}
+	if p.CountsForGrade != nil {
+		counts = copyBool(p.CountsForGrade)
+	}
 	status := a.Status
 	if p.Status != nil {
 		status = *p.Status
@@ -190,7 +223,19 @@ func (a *Assessment) Update(p Patch, now time.Time) error {
 	}
 	a.Title, a.Subject, a.Grade, a.ClassIDs = in.Title, in.Subject, in.Grade, in.ClassIDs
 	a.Rubric, a.Items, a.Status, a.UpdatedAt = in.Rubric, in.Items, status, now
+	a.Kind, a.CountsForGrade = kind, counts
+	if p.PeriodID != nil {
+		a.PeriodID = *p.PeriodID
+	}
 	return nil
+}
+
+func copyBool(v *bool) *bool {
+	if v == nil {
+		return nil
+	}
+	b := *v
+	return &b
 }
 
 // Publish publica uma avaliação em rascunho.
