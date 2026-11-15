@@ -11,6 +11,7 @@ import { Banner, Field, Modal, Spinner } from '../components/ui.jsx'
 import { useAsync } from '../hooks/useAsync.js'
 import { useRole } from '../hooks/useRole.jsx'
 import { scoreLabel } from '../lib/format.js'
+import { distinctMessages } from '../lib/scanBatches.js'
 import './ModulePages.css'
 import './CorrectionsPage.css'
 
@@ -154,7 +155,7 @@ export default function CorrectionsPage() {
       } else if (ok && fail) {
         setFeedback({
           tone: 'info',
-          text: `${ok} importada(s); ${fail} com erro: ${result.errors.map((e) => e.message).join('; ')}`,
+          text: `${ok} importada(s); ${fail} com erro: ${distinctMessages(result.errors).join('; ')}`,
         })
       } else {
         setFeedback({
@@ -162,9 +163,10 @@ export default function CorrectionsPage() {
           text: result.errors?.[0]?.message || 'Nenhuma prova foi importada.',
         })
       }
-      await reload()
     } finally {
       setImportBusy(false)
+      // Mesmo com falha, o servidor pode ter gravado parte das provas.
+      reload()
     }
   }
 
