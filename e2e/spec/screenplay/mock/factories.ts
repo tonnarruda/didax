@@ -4,7 +4,9 @@ export type Role = 'professor' | 'coordenador' | 'aluno'
 
 export type User = {
   id: string
-  email: string
+  /** SPEC-015 US-01: e-mail ou usuário; pelo menos um dos dois. */
+  email?: string
+  username?: string
   name: string
   role: Role
   tenant_id: string

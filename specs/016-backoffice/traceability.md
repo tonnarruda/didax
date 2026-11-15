@@ -1,0 +1,21 @@
+# Rastreabilidade — SPEC-016
+
+| ID | Código | Testes |
+|---|---|---|
+| BO-01 | `domain/operator`; `app/backoffice/operators.go` CreateOperator, SetOperatorStatus; CLI `operator` | TestOperatorValidate; TestOperatorLoginVerifyLogout; mongo TestOperatorsAndAuditMongo |
+| BO-02 | `operators.go` OperatorLogin; `httpapi/backoffice.go` operatorLogin, limitOperatorLogin | TestOperatorLoginVerifyLogout; httpapi TestBackofficeRequiresOperatorToken, TestBackofficeLoginRateLimited; E2E "login inválido…" |
+| BO-03 | `operators.go` VerifyOperator; `httpapi/backoffice.go` operatorOnly | TestOperatorLoginVerifyLogout (expirado, revogado, desativado, token de escola); TestBackofficeRequiresOperatorToken (os dois sentidos); TestBackofficeOperatorJourney (logout) |
+| BO-04 | `views.go` ListSchoolStats; `SchoolsPage.jsx`, `SchoolPage.jsx`; `format.js` schoolStatusConfirm | TestSchoolViews; TestBackofficeOperatorJourney; `format.test.js` (ID, confirmação); E2E "lista de escolas tem Editar e Desativar…" (ícones, cancelar, desativar, editar), "desativar e reativar escola pelo topo…" |
+| BO-05 | `views.go` SchoolUsers, SchoolClasses; `SchoolPage.jsx` | TestSchoolViews; TestBackofficeOperatorJourney (sem senha na resposta); `format.test.js` filterUsers |
+| BO-06 | `operators.go` record; mutações em `service.go`/`import.go`; `AuditPage.jsx` | TestAuditRecordsOperatorActions (ordem, sem token, dry-run não audita), TestAuditDefaultsToCLI; mongo TestOperatorsAndAuditMongo; E2E "desativa usuário" (aba Auditoria) |
+| BO-07 | `httpapi/backoffice.go` boImport; `SchoolPage.jsx` ImportTab; `format.js` invitesCsv | TestBackofficeOperatorJourney (dry-run, erro, real), TestBackofficeImportNeedsFiles; `format.test.js`; E2E smoke e "validação com erro…" |
+| BO-08 | boInvite, boUserStatus; `SchoolPage.jsx` UsersTab | TestBackofficeOperatorJourney; E2E "gera link novo e desativa usuário" |
+| BO-09 | `noStore`; `baseURL` | TestBackofficeOperatorJourney (no-store); TestBackofficeInviteBaseFromOrigin |
+| BO-10 | `backoffice/api.js` | E2E "sessão expirada volta ao login" |
+| BO-11 | `domain/school/profile.go`; `service.go` CreateSchool, UpdateSchoolProfile; `httpapi/backoffice.go` boUpdateSchool; índice `cnpj_unique`; `SchoolForm.jsx`, `format.js` | school TestValidCNPJ, TestApplyProfile; httpapi TestBackofficeSchoolProfile; mongo TestSchoolProfileMongo; CLI TestSchoolCreateRequiresCompleteProfile; `format.test.js`; E2E "cadastro incompleto ou CNPJ inválido…", "edita os dados da escola", smoke (payload enviado) |
+| BO-12 | `BackofficeApp.jsx` (reusa `Sidebar.css`; anula o recolhimento do `AppShell.css` na gaveta) | E2E "menu lateral igual ao do app…", "no celular o menu vira gaveta…" |
+| BO-13 | `Confirm.jsx` (ConfirmProvider, Tip); `SchoolPage.jsx` FilePick | E2E "lista de escolas tem Editar e Desativar…" (cancelar por botão/Esc/clique fora, foco, sem `title`), "gera link novo e desativa usuário", "desativar e reativar escola pelo topo" — todos falham se surgir diálogo nativo; `format.test.js` (textos) |
+| BO-15 | `app/backoffice/dashboard.go`; `domain/usage`; `TouchLastLogin` (identity Login/Refresh); `RecordAIUsage` em `limitAI`; `ListUsableInvitesExpiring`; `httpapi/dashboard.go`; `DashboardPage.jsx`, `Charts.jsx` | backoffice TestDashboard, TestDashboardWithoutUsageSources; identity TestLoginAndRefreshTouchLastLogin; usage TestDayUsesBrasiliaTime; memrepo/mongo TestUsageAndExpiring* (contador com 20 goroutines); httpapi TestBackofficeDashboardEndpoint, TestAIRoutesRecordUsage; `format.test.js`; E2E "painel mostra indicadores, gráficos com dica e reemissão", "painel sem dados", contrato de chaves do DTO |
+| BO-16 | `app/backoffice/adduser.go` (+ `UserRow.ClassIDs` em `import.go`); `httpapi/backoffice.go` boAddUser; `AddUserForm.jsx` | backoffice TestAddUserCoordinator, TestAddUserStudentIntoTeacherClass, TestAddUserValidation; httpapi TestBackofficeAddUser; E2E "adiciona a diretora como coordenadora…", "aluno exige turma…"; ponta a ponta real: diretora cadastrada pela tela → convite → entrou em /coordenador |
+| BO-14 | `backoffice.css` (cartões, abas, gaveta) | E2E "no celular… nenhuma tela rola na horizontal" (6 telas a 375px); medição manual a 375/768/1024/1280/1920px |
+| Bundle separado | `main.jsx` lazy | verificação do build: `backoffice/schools` ausente de `index-*.js` |

@@ -41,3 +41,13 @@ export const CYCLE_BACKEND_ROUTES = [
   'POST /v1/materials/from-handoff',
   'GET /v1/handoffs/{module}',
 ] as const
+
+/** SPEC-015: rotas de convite e login que a tela usa. */
+export const ONBOARDING_BACKEND_ROUTES = [
+  'POST /v1/auth/invites/inspect',
+  'POST /v1/auth/invites/accept',
+  'POST /v1/auth/login',
+] as const
+
+/** Campos do preview de convite (InvitePreviewResponse em invites.go). */
+export const INVITE_PREVIEW_KEYS = ['name', 'login', 'school_name', 'expires_at'] as const

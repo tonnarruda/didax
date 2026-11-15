@@ -1,0 +1,322 @@
+/** Regras puras do backoffice (SPEC-016) — testáveis sem DOM. */
+
+export const ROLE_LABEL = {
+  administrador: 'Administrador',
+  coordenador: 'Coordenador',
+  professor: 'Professor',
+  aluno: 'Aluno',
+}
+
+export const USER_STATUS_LABEL = {
+  pending: 'Aguardando senha',
+  active: 'Ativo',
+  disabled: 'Desativado',
+}
+
+export const SCHOOL_STATUS_LABEL = { active: 'Ativa', suspended: 'Desativada' }
+
+export const ACTION_LABEL = {
+  login: 'Entrou no backoffice',
+  'escola.criar': 'Criou escola',
+  'escola.suspender': 'Desativou escola',
+  'escola.editar': 'Editou dados da escola',
+  'escola.reativar': 'Reativou escola',
+  importacao: 'Importou usuários e turmas',
+  'convite.emitir': 'Gerou convite',
+  'usuario.desativar': 'Desativou usuário',
+  'usuario.reativar': 'Reativou usuário',
+}
+
+/** ID de escola: "sch_" + minúsculas, números, _ ou - (SC-01). */
+export function validSchoolId(id = '') {
+  return /^sch_[a-z0-9_-]{1,44}$/.test(id)
+}
+
+/** Sugere um ID a partir do nome: "Colégio São José" → "sch_colegio-sao-jose". */
+export function suggestSchoolId(name = '') {
+  const slug = name
+    .normalize('NFD')
+    .replace(/[̀-ͯ]/g, '')
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-+|-+$/g, '')
+    .slice(0, 44)
+    .replace(/-+$/g, '')
+  return slug ? `sch_${slug}` : ''
+}
+
+/** Data e hora no fuso do navegador, formato curto brasileiro. */
+export function formatDateTime(iso) {
+  if (!iso) return ''
+  const d = new Date(iso)
+  if (Number.isNaN(d.getTime())) return ''
+  return d.toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' })
+}
+
+/**
+ * Filtra usuários da escola por texto (nome ou login), papel e status.
+ * @param {Array<{name:string, login:string, role:string, status:string}>} users
+ */
+export function filterUsers(users, { text = '', role = '', status = '' } = {}) {
+  const q = text.trim().toLowerCase()
+  return users.filter(
+    (u) =>
+      (!role || u.role === role) &&
+      (!status || u.status === status) &&
+      (!q || u.name.toLowerCase().includes(q) || u.login.toLowerCase().includes(q)),
+  )
+}
+
+function csvCell(value) {
+  const s = String(value ?? '')
+  return /[";\n\r]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s
+}
+
+/**
+ * CSV de convites igual ao da CLI (IM-13): ";" e BOM para o Excel em português.
+ * @param {Array<{line:number, role:string, name:string, login:string, outcome:string, invite_link?:string, invite_expires_at?:string}>} users
+ */
+export function invitesCsv(users) {
+  const header = ['linha', 'papel', 'nome', 'login', 'situacao', 'link_convite', 'expira_em']
+  const rows = users.map((u) => [
+    u.line,
+    u.role,
+    u.name,
+    u.login,
+    u.outcome,
+    u.invite_link ?? '',
+    u.invite_expires_at ? formatDateTime(u.invite_expires_at) : '',
+  ])
+  return '﻿' + [header, ...rows].map((r) => r.map(csvCell).join(';')).join('\r\n') + '\r\n'
+}
+
+/** Resumo de contagens de um relatório de importação. */
+export function summarizeImport(report) {
+  const count = (list, key) =>
+    list.reduce((acc, item) => ({ ...acc, [item[key]]: (acc[item[key]] ?? 0) + 1 }), {})
+  return {
+    users: count(report.users ?? [], 'outcome'),
+    classes: count(report.classes ?? [], 'outcome'),
+    invites: (report.users ?? []).filter((u) => u.invite_link).length,
+    enrollments: report.enrollments ?? 0,
+  }
+}
+
+// ---------------------------------------------------------------- cadastro --
+
+export const UFS = [
+  'AC', 'AL', 'AP', 'AM', 'BA', 'CE', 'DF', 'ES', 'GO', 'MA', 'MT', 'MS', 'MG', 'PA',
+  'PB', 'PR', 'PE', 'PI', 'RJ', 'RN', 'RS', 'RO', 'RR', 'SC', 'SP', 'SE', 'TO',
+]
+
+export const digits = (s = '') => String(s).replace(/\D/g, '')
+
+/** CNPJ com dígitos verificadores (mesma regra do backend, BO-11). */
+export function validCNPJ(value = '') {
+  const d = digits(value)
+  if (d.length !== 14 || /^(\d)\1{13}$/.test(d)) return false
+  const dv = (base, weights) => {
+    const sum = weights.reduce((acc, w, i) => acc + Number(base[i]) * w, 0)
+    const r = sum % 11
+    return r < 2 ? 0 : 11 - r
+  }
+  const d1 = dv(d, [5, 4, 3, 2, 9, 8, 7, 6, 5, 4, 3, 2])
+  const d2 = dv(d, [6, 5, 4, 3, 2, 9, 8, 7, 6, 5, 4, 3, 2])
+  return d1 === Number(d[12]) && d2 === Number(d[13])
+}
+
+/** Máscaras progressivas para os campos enquanto o operador digita. */
+export function maskCNPJ(value = '') {
+  const d = digits(value).slice(0, 14)
+  return d
+    .replace(/^(\d{2})(\d)/, '$1.$2')
+    .replace(/^(\d{2})\.(\d{3})(\d)/, '$1.$2.$3')
+    .replace(/\.(\d{3})(\d)/, '.$1/$2')
+    .replace(/(\d{4})(\d)/, '$1-$2')
+}
+
+export function maskCEP(value = '') {
+  return digits(value).slice(0, 8).replace(/^(\d{5})(\d)/, '$1-$2')
+}
+
+export function maskPhone(value = '') {
+  const d = digits(value).slice(0, 11)
+  if (d.length <= 2) return d.length ? `(${d}` : ''
+  const rest = d.slice(2)
+  const head = `(${d.slice(0, 2)}) `
+  if (rest.length <= 4) return head + rest
+  if (d.length === 11) return `${head}${rest.slice(0, 5)}-${rest.slice(5)}`
+  return `${head}${rest.slice(0, 4)}-${rest.slice(4)}`
+}
+
+/** Perfil vazio para o formulário. */
+export function emptyProfile() {
+  return {
+    id: '',
+    name: '',
+    legal_name: '',
+    cnpj: '',
+    address: { cep: '', street: '', number: '', complement: '', district: '', city: '', uf: '' },
+    contact: { name: '', email: '', phone: '' },
+  }
+}
+
+/** Converte a escola da API em valores de formulário (com máscaras). */
+export function profileFromSchool(s) {
+  return {
+    id: s.id,
+    name: s.name ?? '',
+    legal_name: s.legal_name ?? '',
+    cnpj: maskCNPJ(s.cnpj ?? ''),
+    address: { ...emptyProfile().address, ...s.address, cep: maskCEP(s.address?.cep ?? '') },
+    contact: { ...emptyProfile().contact, ...s.contact, phone: maskPhone(s.contact?.phone ?? '') },
+  }
+}
+
+/**
+ * Valida o cadastro no cliente (mesmas regras do backend). Devolve
+ * { campo: mensagem }; vazio quando ok. Campos: name, legal_name, cnpj, cep,
+ * street, number, district, city, uf, contact_name, contact_email, contact_phone.
+ */
+export function validateProfile(p, { requireId = false } = {}) {
+  const e = {}
+  const req = (key, value, label) => {
+    if (!String(value ?? '').trim()) e[key] = `Informe ${label}.`
+  }
+  if (requireId && !validSchoolId(p.id)) e.id = 'Use sch_ seguido de letras minúsculas, números, _ ou -.'
+  req('name', p.name, 'o nome')
+  req('legal_name', p.legal_name, 'a razão social')
+  if (!validCNPJ(p.cnpj)) e.cnpj = 'CNPJ inválido.'
+  if (digits(p.address.cep).length !== 8) e.cep = 'CEP com 8 dígitos.'
+  req('street', p.address.street, 'o logradouro')
+  req('number', p.address.number, 'o número')
+  req('district', p.address.district, 'o bairro')
+  req('city', p.address.city, 'a cidade')
+  if (!UFS.includes(p.address.uf)) e.uf = 'Escolha a UF.'
+  req('contact_name', p.contact.name, 'o nome do responsável')
+  if (!/^[^\s@,;]+@[^\s@,;]+$/.test(p.contact.email.trim())) e.contact_email = 'E-mail inválido.'
+  const phone = digits(p.contact.phone).length
+  if (phone !== 10 && phone !== 11) e.contact_phone = 'Telefone com DDD.'
+  return e
+}
+
+/** Corpo da API a partir do formulário (só dígitos onde o backend espera). */
+export function profilePayload(p) {
+  return {
+    id: p.id,
+    name: p.name.trim(),
+    legal_name: p.legal_name.trim(),
+    cnpj: digits(p.cnpj),
+    address: { ...p.address, cep: digits(p.address.cep) },
+    contact: { ...p.contact, email: p.contact.email.trim(), phone: digits(p.contact.phone) },
+  }
+}
+
+export const formatCNPJ = (v) => maskCNPJ(v)
+export const formatPhone = (v) => maskPhone(v)
+
+/**
+ * Confirmação ao desativar ou reativar a escola. Desativar bloqueia login e
+ * renovação de sessão de todos os usuários (SC-03); sessões abertas expiram em
+ * até 15 minutos (SC-05).
+ */
+export function schoolStatusConfirm(school) {
+  if (school.status !== 'active') {
+    return {
+      title: 'Reativar escola',
+      message: `${school.name} volta a ter acesso. Os usuários conseguem entrar de novo.`,
+      confirmLabel: 'Reativar',
+      tone: 'primary',
+    }
+  }
+  const n = school.users ?? 0
+  const impact =
+    n === 0 ? 'Ninguém da escola conseguirá entrar' : n === 1 ? '1 pessoa perde o acesso' : `${n} pessoas perdem o acesso`
+  return {
+    title: 'Desativar escola',
+    message: `${impact} a ${school.name} até você reativar. Sessões abertas expiram em até 15 minutos.`,
+    confirmLabel: 'Desativar',
+    tone: 'danger',
+  }
+}
+
+/** Confirmação ao gerar convite ou link de redefinição. */
+export function inviteConfirm(user) {
+  return user.status === 'active'
+    ? {
+        title: 'Gerar link de redefinição',
+        message: `${user.name} já tem senha. O link novo permite definir outra, e os links anteriores deixam de valer.`,
+        confirmLabel: 'Gerar link',
+        tone: 'primary',
+      }
+    : {
+        title: 'Gerar convite',
+        message: `Um link novo será criado para ${user.name}. Os links anteriores deixam de valer.`,
+        confirmLabel: 'Gerar convite',
+        tone: 'primary',
+      }
+}
+
+/** Confirmação ao desativar ou reativar um usuário. */
+export function userStatusConfirm(user) {
+  return user.status === 'disabled'
+    ? {
+        title: 'Reativar usuário',
+        message: `${user.name} volta a ter acesso. Se ainda não definiu a senha, gere um convite.`,
+        confirmLabel: 'Reativar',
+        tone: 'primary',
+      }
+    : {
+        title: 'Desativar usuário',
+        message: `${user.name} não consegue mais entrar, e os convites dessa pessoa deixam de valer.`,
+        confirmLabel: 'Desativar',
+        tone: 'danger',
+      }
+}
+
+// ------------------------------------------------------------------ painel --
+
+/** "75%" a partir de 0.75; sem casas decimais. */
+export function formatPercent(rate) {
+  return `${Math.round((rate ?? 0) * 100)}%`
+}
+
+/** "07/11" a partir de "2026-11-07". */
+export function dayLabel(day = '') {
+  const [, m, d] = day.split('-')
+  return d && m ? `${d}/${m}` : day
+}
+
+/** Número com separador brasileiro: 1.284. */
+export function formatCount(n) {
+  return Number(n ?? 0).toLocaleString('pt-BR')
+}
+
+/** Ticks "limpos" do eixo: 0 até um teto redondo >= max, em ~4 passos. */
+export function niceTicks(max) {
+  if (!max || max <= 0) return [0, 1]
+  const rough = max / 4
+  const pow = 10 ** Math.floor(Math.log10(rough))
+  const step = [1, 2, 5, 10].map((m) => m * pow).find((s) => s >= rough)
+  const top = Math.ceil(max / step) * step
+  const ticks = []
+  for (let v = 0; v <= top + step / 2; v += step) ticks.push(Math.round(v))
+  return ticks
+}
+
+/** "hoje", "ontem", "há 3 dias", "nunca". */
+export function relativeDays(iso, now = new Date()) {
+  if (!iso) return 'nunca'
+  const days = Math.floor((now.getTime() - new Date(iso).getTime()) / 86_400_000)
+  if (days <= 0) return 'hoje'
+  if (days === 1) return 'ontem'
+  return `há ${days} dias`
+}
+
+/** "vence hoje", "vence amanhã", "vence em 2 dias". */
+export function expiresIn(iso, now = new Date()) {
+  const hours = (new Date(iso).getTime() - now.getTime()) / 3_600_000
+  if (hours < 24) return 'vence hoje'
+  if (hours < 48) return 'vence amanhã'
+  return `vence em ${Math.floor(hours / 24)} dias`
+}

@@ -79,7 +79,10 @@ faltando algo obrigatório, o processo não sobe.
 | `JWT_PRIVATE_KEY_FILE` | — | PEM Ed25519; obrigatório em `jwt` (ou `JWT_PRIVATE_KEY`) |
 | `JWT_ISSUER` | `didax` | Claim `iss` |
 | `JWT_AUDIENCE` | `didax-api` | Claim `aud` |
-| `AUTH_DEMO_PASSWORD` | `Didax!demo` | Senha dos usuários de piloto. Com `ENV=production` a senha padrão é recusada no boot: defina uma própria |
+| `AUTH_DEMO_PASSWORD` | `Didax!demo` | Senha dos usuários de piloto. Com `ENV=production` e seed ligado, a senha padrão é recusada no boot |
+| `AUTH_SEED_DEMO` | `true` fora de produção | Grava escola e usuários demo com diretório vazio. Em `ENV=production` fica desligado, salvo `AUTH_SEED_DEMO=true` (SPEC-015 LG-05) |
+| `APP_BASE_URL` | — | URL pública do app, usada nos links de convite. Sem ela, o backoffice usa a origem da requisição |
+| `TRUSTED_PROXIES` | — | CIDRs cujo `X-Forwarded-For` identifica o cliente no limite por IP do convite. Vazio: o cabeçalho é ignorado |
 | `AI_PROVIDER` | `fake` | `claude` \| `fake` |
 | `ANTHROPIC_API_KEY` | — | Obrigatório em `claude` |
 | `AI_MODEL` | `claude-opus-5` | |
@@ -113,6 +116,31 @@ que `go test ./...` passe em máquina sem banco.
 > banco real: a máquina onde este módulo foi escrito não tinha `mongod` nem o
 > daemon do Docker ativo. Eles compilam e passam por `go vet`, mas rode
 > `make test-integration` antes de confiar no adaptador.
+
+---
+
+## Backoffice e onboarding de escolas
+
+Escolas, usuários e convites são cadastrados pela Didax, nunca pela escola
+([SPEC-015](../specs/015-onboarding-convite/spec.md),
+[SPEC-016](../specs/016-backoffice/spec.md)). Há dois caminhos, sobre o mesmo serviço:
+
+- **Tela:** `/backoffice` no front (login de operador, painel, escolas, importação CSV,
+  convites e auditoria). O token de operador tem audiência própria e não entra no app.
+- **CLI:** `didax-admin`, direto no Mongo, sem chave de IA nem JWT.
+
+O operador só nasce pela CLI; a senha é gerada e aparece uma única vez:
+
+```bash
+cd backend
+MONGO_URI='mongodb://didax:didax-dev@localhost:27017/?authSource=admin' \
+  go run ./cmd/didax-admin operator create --email voce@didax.com.br --name "Seu Nome"
+```
+
+Depois, entre em `http://127.0.0.1:5173/backoffice` com esse e-mail e senha.
+`go run ./cmd/didax-admin` sem argumentos lista os comandos (escolas, importação,
+convites, usuários e operadores). Quem recebe o convite define a senha em
+`/convite#token=…` e passa a entrar com e-mail **ou** usuário.
 
 ---
 

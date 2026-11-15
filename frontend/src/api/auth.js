@@ -1,11 +1,11 @@
 import { request } from './client.js'
 import { clearSession, setSession } from '../lib/session.js'
 
-/** Login no IdP interno. O refresh fica em cookie HttpOnly. */
-export async function login(email, password) {
+/** Login no IdP interno com e-mail ou usuário (SPEC-015 LG-01). O refresh fica em cookie HttpOnly. */
+export async function login(identifier, password) {
   const data = await request('/auth/login', {
     method: 'POST',
-    body: { email, password },
+    body: { login: identifier, password },
     auth: false,
   })
   setSession(data.access_token, data.user)
