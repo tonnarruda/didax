@@ -66,8 +66,11 @@ type Assessment struct {
 	Kind           Kind
 	// CountsForGrade é a escolha explícita do professor; nil segue o tipo.
 	CountsForGrade *bool
-	CreatedAt      time.Time
-	UpdatedAt      time.Time
+	// PeriodID é o período letivo ("2026-2"). Vazio em registros antigos:
+	// vale o período da data de criação (SPEC-017 BL-03).
+	PeriodID  string
+	CreatedAt time.Time
+	UpdatedAt time.Time
 }
 
 // Input contém os dados editáveis de uma avaliação.
@@ -81,6 +84,7 @@ type Input struct {
 	Items          []AssessmentItem
 	Kind           Kind
 	CountsForGrade *bool
+	PeriodID       string
 }
 
 // Patch contém uma atualização parcial.
@@ -97,6 +101,7 @@ type Patch struct {
 	// tipo, use ResetCountsForGrade.
 	CountsForGrade      *bool
 	ResetCountsForGrade bool
+	PeriodID            *string
 }
 
 // HandoffSeed contém os dados recebidos de um plano de aula.
@@ -121,7 +126,7 @@ func New(id, tenantID, ownerID string, in Input, origin Origin, now time.Time) (
 		return nil, invalidKind()
 	}
 	return &Assessment{
-		Kind: in.Kind, CountsForGrade: copyBool(in.CountsForGrade),
+		Kind: in.Kind, CountsForGrade: copyBool(in.CountsForGrade), PeriodID: in.PeriodID,
 		ID: id, TenantID: tenantID, OwnerID: ownerID, Title: in.Title, Subject: in.Subject,
 		Grade: in.Grade, ClassIDs: in.ClassIDs, Status: StatusDraft, Origin: origin,
 		SourcePlanID: in.SourcePlanID, Rubric: in.Rubric, Items: in.Items,
@@ -219,6 +224,9 @@ func (a *Assessment) Update(p Patch, now time.Time) error {
 	a.Title, a.Subject, a.Grade, a.ClassIDs = in.Title, in.Subject, in.Grade, in.ClassIDs
 	a.Rubric, a.Items, a.Status, a.UpdatedAt = in.Rubric, in.Items, status, now
 	a.Kind, a.CountsForGrade = kind, counts
+	if p.PeriodID != nil {
+		a.PeriodID = *p.PeriodID
+	}
 	return nil
 }
 

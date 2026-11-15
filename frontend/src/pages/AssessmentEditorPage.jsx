@@ -4,6 +4,7 @@ import { Link, Navigate, useNavigate, useParams, useSearchParams } from 'react-r
 import * as assessments from '../api/assessments.js'
 import { getHandoff } from '../api/lessonPlans.js'
 import { listClasses } from '../api/classes.js'
+import { getTerm } from '../api/terms.js'
 import GenerateExamForm, {
   blankGenerateForm,
   canSubmitGenerate,
@@ -21,7 +22,7 @@ import { assessmentKinds, countsByDefault, countsForGrade } from '../lib/format.
 import './ModulePages.css'
 
 // counts_override: null segue o padrão do tipo; true/false é a escolha do professor.
-const blank = { title: '', subject: '', grade: '', class_ids: [], status: 'draft', items: [], rubric: '', kind: 'prova', counts_override: null }
+const blank = { title: '', subject: '', grade: '', class_ids: [], status: 'draft', items: [], rubric: '', kind: 'prova', counts_override: null, period_id: '' }
 
 /** Resposta da API → estado do formulário. */
 function fromApi(value) {
@@ -54,6 +55,7 @@ export default function AssessmentEditorPage() {
     { deps: [id], immediate: !isNew },
   )
   const { data: classes } = useAsync((signal) => listClasses(signal))
+  const { data: term } = useAsync((signal) => getTerm(undefined, signal))
 
   useEffect(() => {
     if (data) setForm(fromApi(data))
@@ -127,6 +129,8 @@ export default function AssessmentEditorPage() {
         title: form.title, subject: form.subject, grade: form.grade,
         class_ids: form.class_ids, rubric: form.rubric,
         kind: form.kind, counts_for_grade: form.counts_override,
+        // Vazio na criação: o servidor usa o período de hoje.
+        ...(form.period_id ? { period_id: form.period_id } : {}),
         items: form.items.map((item) => ({ ...item, points: Number(item.points) })),
       }
       if (isNew) {
@@ -251,6 +255,18 @@ export default function AssessmentEditorPage() {
             <select id="assessment-kind" className="module-select" value={form.kind} disabled={readOnly}
               onChange={(e) => setForm((value) => ({ ...value, kind: e.target.value, counts_override: null }))}>
               {assessmentKinds.map((k) => <option key={k.value} value={k.value}>{k.label}</option>)}
+            </select>
+          </Field>
+          <Field label="Período" htmlFor="assessment-period" hint="Bimestre em que a nota entra no boletim.">
+            <select id="assessment-period" className="module-select" disabled={readOnly || !term?.periods}
+              value={form.period_id || term?.current_period_id || ''}
+              onChange={(e) => setForm((value) => ({ ...value, period_id: e.target.value }))}>
+              {form.period_id && term?.periods && !term.periods.some((p) => p.id === form.period_id) && (
+                <option value={form.period_id}>{form.period_id}</option>
+              )}
+              {(term?.periods ?? []).map((p) => (
+                <option key={p.id} value={p.id}>{p.name}{p.id === term.current_period_id ? ' (atual)' : ''}</option>
+              ))}
             </select>
           </Field>
           <Field label="Nota" hint={countsByDefault(form.kind) ? 'A nota entra na média do aluno.' : 'Simulado é treino: por padrão a nota não entra na média.'}>

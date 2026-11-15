@@ -5,11 +5,12 @@ import { PanelError, PanelLoading } from '../components/PanelState.jsx'
 import { Banner, Field, Spinner } from '../components/ui.jsx'
 import { useAsync } from '../hooks/useAsync.js'
 import { useRole } from '../hooks/useRole.jsx'
+import TermSettings from '../components/TermSettings.jsx'
 import './ModulePages.css'
 import './SettingsPage.css'
 
 export default function SettingsPage() {
-  const { readOnly } = useRole()
+  const { readOnly, isCoordinator } = useRole()
   const { data, error, loading, reload, setData } = useAsync((signal) => getSettings(signal))
   const [form, setForm] = useState(null)
   const [busy, setBusy] = useState(false)
@@ -113,6 +114,7 @@ export default function SettingsPage() {
           )}
         </form>
       )}
+      {isCoordinator && <TermSettings />}
     </div>
   )
 }

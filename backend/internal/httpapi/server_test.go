@@ -25,6 +25,7 @@ import (
 	"github.com/tonnarruda/didax/backend/internal/app/classes"
 	"github.com/tonnarruda/didax/backend/internal/app/corrections"
 	appfluency "github.com/tonnarruda/didax/backend/internal/app/fluency"
+	"github.com/tonnarruda/didax/backend/internal/app/gradebook"
 	"github.com/tonnarruda/didax/backend/internal/app/home"
 	"github.com/tonnarruda/didax/backend/internal/app/library"
 	"github.com/tonnarruda/didax/backend/internal/app/materials"
@@ -33,6 +34,7 @@ import (
 	"github.com/tonnarruda/didax/backend/internal/app/questions"
 	"github.com/tonnarruda/didax/backend/internal/app/reports"
 	appsettings "github.com/tonnarruda/didax/backend/internal/app/settings"
+	"github.com/tonnarruda/didax/backend/internal/app/terms"
 	"github.com/tonnarruda/didax/backend/internal/httpapi"
 	"github.com/tonnarruda/didax/backend/internal/pkg/edjwt"
 	"github.com/tonnarruda/didax/backend/internal/pkg/sys"
@@ -86,12 +88,16 @@ func newAPIWithBNCC(t *testing.T, catalog *bncc.Catalog) *api {
 		t.Fatalf("scan storage: %v", err)
 	}
 	fluencySvc := appfluency.New(repo, repo, store, fluencykit.FakeSTT{}, fluencykit.FakeAI{}, clock, ids)
+	termsSvc := terms.New(repo, repo, clock)
+	assessmentsSvc := assessments.New(repo, fake, clock, &sys.SeqIDGen{}, repo).WithSubmissions(repo).WithPeriods(termsSvc)
 	srv := httpapi.NewServer(httpapi.Deps{
 		Plans: svc, Classes: classesSvc,
 		Settings:      settingsSvc,
 		Calendar:      calendarSvc,
 		Questions:     questions.New(repo, fake, clock, &sys.SeqIDGen{}),
-		Assessments:   assessments.New(repo, fake, clock, &sys.SeqIDGen{}, repo).WithSubmissions(repo),
+		Assessments:   assessmentsSvc,
+		Terms:         termsSvc,
+		Gradebook:     gradebook.New(classesSvc, repo, repo, termsSvc),
 		Materials:     materials.New(repo, fake, clock, &sys.SeqIDGen{}),
 		Corrections:   corrections.New(repo, fake, clock, &sys.SeqIDGen{}, repo, repo, scanStore),
 		Fluency:       fluencySvc,

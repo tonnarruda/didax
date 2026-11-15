@@ -18,6 +18,7 @@ import { PanelEmpty, PanelError, PanelLoading } from '../components/PanelState.j
 import { Banner, Field, Modal, Spinner } from '../components/ui.jsx'
 import { IconChevronLeft, IconPencil, IconPlus, IconTrash } from '../components/icons/Icons.jsx'
 import { useRole } from '../hooks/useRole.jsx'
+import ClassGradebook from '../components/ClassGradebook.jsx'
 import './ClassesPages.css'
 import './ModulePages.css'
 import { scoreLabel } from '../lib/format.js'
@@ -28,6 +29,7 @@ const TABS = [
   { id: 'resources', label: 'Recursos' },
   { id: 'students', label: 'Alunos' },
   { id: 'grades', label: 'Notas' },
+  { id: 'boletim', label: 'Boletim', staffOnly: true },
   { id: 'ai', label: 'Uso de IA' },
   { id: 'attendance', label: 'Frequência' },
 ]
@@ -217,7 +219,7 @@ export default function ClassDetailPage() {
         </header>
 
         <nav className="class-tabs" aria-label="Seções da turma">
-          {TABS.map((t) => (
+          {TABS.filter((t) => !(t.staffOnly && isStudent)).map((t) => (
             <button
               key={t.id}
               type="button"
@@ -488,6 +490,8 @@ export default function ClassDetailPage() {
               )}
             </>
           )}
+
+          {tab === 'boletim' && !isStudent && <ClassGradebook classId={id} />}
 
           {tab === 'ai' && (
             <>

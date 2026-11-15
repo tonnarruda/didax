@@ -7,6 +7,7 @@ package memrepo
 
 import (
 	"context"
+	"github.com/tonnarruda/didax/backend/internal/domain/term"
 	"sort"
 	"strings"
 	"sync"
@@ -37,6 +38,7 @@ type Repo struct {
 	classes           map[string]*classroom.Class    // chave: tenantID + "/" + classID
 	settings          map[string]*domainsettings.Settings
 	avatars           map[string]*domainsettings.Avatar
+	terms             map[string]*term.Term
 	events            map[string]*calevent.Event
 	attendance        map[string]*attendance.AttendanceSession
 	questions         map[string]*question.Question
@@ -70,6 +72,7 @@ func New() *Repo {
 		classes:           map[string]*classroom.Class{},
 		settings:          map[string]*domainsettings.Settings{},
 		avatars:           map[string]*domainsettings.Avatar{},
+		terms:             map[string]*term.Term{},
 		events:            map[string]*calevent.Event{},
 		attendance:        map[string]*attendance.AttendanceSession{},
 		questions:         map[string]*question.Question{},

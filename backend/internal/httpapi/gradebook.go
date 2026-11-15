@@ -1,0 +1,113 @@
+package httpapi
+
+import (
+	"net/http"
+	"strconv"
+
+	"github.com/tonnarruda/didax/backend/internal/app/terms"
+	"github.com/tonnarruda/didax/backend/internal/domain/lessonplan"
+	"github.com/tonnarruda/didax/backend/internal/domain/term"
+)
+
+type periodJSON struct {
+	ID    string `json:"id"`
+	Name  string `json:"name"`
+	Start string `json:"start"`
+	End   string `json:"end"`
+}
+
+type termResponse struct {
+	Year          int          `json:"year"`
+	Periods       []periodJSON `json:"periods"`
+	MinGrade      float64      `json:"min_grade"`
+	MinAttendance float64      `json:"min_attendance"`
+	// Custom é falso quando a escola usa o padrão (4 bimestres).
+	Custom bool `json:"custom"`
+	// CurrentPeriodID é o período de hoje, quando o ano pedido é o atual.
+	CurrentPeriodID string `json:"current_period_id,omitempty"`
+}
+
+type termRequest struct {
+	Periods       []periodJSON `json:"periods"`
+	MinGrade      float64      `json:"min_grade"`
+	MinAttendance float64      `json:"min_attendance"`
+}
+
+func (s *Server) termResponse(t *term.Term) termResponse {
+	out := termResponse{Year: t.Year, MinGrade: t.MinGrade, MinAttendance: t.MinAttendance, Custom: t.Custom, Periods: []periodJSON{}}
+	for _, p := range t.Periods {
+		out.Periods = append(out.Periods, periodJSON{ID: p.ID, Name: p.Name, Start: p.Start, End: p.End})
+	}
+	if today := s.terms.Today(); today.Year() == t.Year {
+		out.CurrentPeriodID = t.PeriodAt(today).ID
+	}
+	return out
+}
+
+func (s *Server) requireTerms(w http.ResponseWriter, r *http.Request) bool {
+	if s.terms == nil {
+		s.writeError(w, r, lessonplan.Internal("módulo de ano letivo indisponível", nil))
+		return false
+	}
+	return true
+}
+
+func (s *Server) getTerm(w http.ResponseWriter, r *http.Request) {
+	if !s.requireTerms(w, r) {
+		return
+	}
+	year := 0
+	if v := r.URL.Query().Get("year"); v != "" {
+		n, err := strconv.Atoi(v)
+		if err != nil {
+			s.writeError(w, r, lessonplan.Invalid("ano inválido", lessonplan.FieldError{Field: "year", Reason: "invalid"}))
+			return
+		}
+		year = n
+	}
+	got, err := s.terms.Get(r.Context(), actorFrom(r.Context()), year)
+	if err != nil {
+		s.writeError(w, r, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, s.termResponse(got))
+}
+
+func (s *Server) putTerm(w http.ResponseWriter, r *http.Request) {
+	if !s.requireTerms(w, r) {
+		return
+	}
+	year, err := strconv.Atoi(r.PathValue("year"))
+	if err != nil {
+		s.writeError(w, r, lessonplan.Invalid("ano inválido", lessonplan.FieldError{Field: "year", Reason: "invalid"}))
+		return
+	}
+	var req termRequest
+	if err := decodeJSON(r, &req); err != nil {
+		s.writeError(w, r, err)
+		return
+	}
+	in := terms.UpdateInput{MinGrade: req.MinGrade, MinAttendance: req.MinAttendance}
+	for _, p := range req.Periods {
+		in.Periods = append(in.Periods, term.Period{Name: p.Name, Start: p.Start, End: p.End})
+	}
+	got, err := s.terms.Update(r.Context(), actorFrom(r.Context()), year, in)
+	if err != nil {
+		s.writeError(w, r, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, s.termResponse(got))
+}
+
+func (s *Server) classGradebook(w http.ResponseWriter, r *http.Request) {
+	if s.gradebook == nil {
+		s.writeError(w, r, lessonplan.Internal("módulo de boletim indisponível", nil))
+		return
+	}
+	got, err := s.gradebook.ClassPeriod(r.Context(), actorFrom(r.Context()), r.PathValue("id"), r.URL.Query().Get("period_id"))
+	if err != nil {
+		s.writeError(w, r, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, got)
+}

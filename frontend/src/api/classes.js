@@ -63,3 +63,8 @@ export function upsertAttendance(classId, { date, marks }, signal) {
 export function listAttendance(classId, signal) {
   return request(`${base}/${encodeURIComponent(classId)}/attendance`, { signal })
 }
+
+/** Boletim da turma no período (vazio = período atual). Professor e coordenação. */
+export function getGradebook(id, periodId, signal) {
+  return request(`${base}/${encodeURIComponent(id)}/gradebook`, { query: { period_id: periodId }, signal })
+}

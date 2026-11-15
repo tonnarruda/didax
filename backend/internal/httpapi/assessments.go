@@ -33,6 +33,8 @@ type assessmentRequest struct {
 	Kind     assessment.Kind         `json:"kind"`
 	// CountsForGrade ausente segue o padrão do tipo (simulado não conta).
 	CountsForGrade *bool `json:"counts_for_grade"`
+	// PeriodID ausente: período da data de hoje.
+	PeriodID string `json:"period_id"`
 }
 
 type assessmentPatchRequest struct {
@@ -47,6 +49,7 @@ type assessmentPatchRequest struct {
 	// CountsForGrade: true/false fixa a escolha; null volta ao padrão do tipo;
 	// ausente não mexe.
 	CountsForGrade optionalBool `json:"counts_for_grade"`
+	PeriodID       *string      `json:"period_id"`
 }
 
 // optionalBool distingue campo ausente de null no PATCH.
@@ -123,6 +126,7 @@ type assessmentResponse struct {
 	CountsForGrade bool `json:"counts_for_grade"`
 	// CountsForGradeDefault indica que segue o padrão do tipo, sem escolha explícita.
 	CountsForGradeDefault bool   `json:"counts_for_grade_default"`
+	PeriodID              string `json:"period_id"`
 	CreatedAt             string `json:"created_at"`
 	UpdatedAt             string `json:"updated_at"`
 }
@@ -153,8 +157,8 @@ func newAssessmentResponse(value *assessment.Assessment) assessmentResponse {
 		ClassIDs: emptyStrings(value.ClassIDs), Status: value.Status, Origin: value.Origin,
 		SourcePlanID: value.SourcePlanID, Rubric: value.Rubric, Items: items,
 		Kind: value.Kind.Effective(), CountsForGrade: value.CountsTowardGrade(),
-		CountsForGradeDefault: value.CountsForGrade == nil,
-		CreatedAt:             value.CreatedAt.UTC().Format(timeRFC3339), UpdatedAt: value.UpdatedAt.UTC().Format(timeRFC3339),
+		CountsForGradeDefault: value.CountsForGrade == nil, PeriodID: value.PeriodID,
+		CreatedAt: value.CreatedAt.UTC().Format(timeRFC3339), UpdatedAt: value.UpdatedAt.UTC().Format(timeRFC3339),
 	}
 }
 
@@ -171,7 +175,7 @@ func (s *Server) createAssessment(w http.ResponseWriter, r *http.Request) {
 	value, err := s.assessments.Create(r.Context(), actorFrom(r.Context()), assessments.CreateInput{
 		Title: req.Title, Subject: req.Subject, Grade: req.Grade, ClassIDs: req.ClassIDs,
 		Rubric: req.Rubric, Items: toAssessmentItems(req.Items),
-		Kind: req.Kind, CountsForGrade: req.CountsForGrade,
+		Kind: req.Kind, CountsForGrade: req.CountsForGrade, PeriodID: req.PeriodID,
 	})
 	if err != nil {
 		s.writeError(w, r, err)
@@ -233,6 +237,7 @@ func (s *Server) updateAssessment(w http.ResponseWriter, r *http.Request) {
 		Status: req.Status, Rubric: req.Rubric, Items: items, Kind: req.Kind,
 		CountsForGrade:      req.CountsForGrade.Value,
 		ResetCountsForGrade: req.CountsForGrade.Set && req.CountsForGrade.Value == nil,
+		PeriodID:            req.PeriodID,
 	})
 	if err != nil {
 		s.writeError(w, r, err)

@@ -6,7 +6,7 @@
   média" (`assessment.Kind`, `CountsForGrade`), já implementados.
 - **Escopo:** períodos da escola, período da avaliação, recuperação, fechamento,
   reabertura e a tela do aluno.
-- **Status:** Draft
+- **Status:** Em implementação — 1ª entrega pronta (BL-01, BL-02, BL-03, BL-04 sem "faltou", BL-06, BL-12 sem fechamento). 2ª entrega: BL-05, BL-07, BL-08, BL-09, BL-10, BL-11 (tela do aluno).
 
 ## 1. Princípios
 
@@ -25,7 +25,7 @@
 
 | ID | Requisito |
 |---|---|
-| **BL-01** | **Períodos da escola.** A coordenação define o ano letivo e seus períodos (padrão: 4 bimestres, com datas de início e fim sem sobreposição). Escola sem configuração usa o padrão do ano corrente, com bimestres iguais de fevereiro a novembro. Mudar datas de um período fechado é recusado. |
+| **BL-01** | **Períodos da escola.** A coordenação define o ano letivo e seus períodos (padrão: 4 bimestres, com datas de início e fim sem sobreposição). Escola sem configuração usa o padrão: 1º bimestre 01/02–15/04, 2º 16/04–30/06, 3º 01/07–30/09, 4º 01/10–20/12, contínuos para toda data cair num período (antes do 1º, vale o 1º; depois do último, o último). Até 6 períodos; o ID é ano + posição (`2026-2`). Reduzir o número de períodos quando já há avaliação num período que deixaria de existir é recusado (409). Mudar datas de um período fechado é recusado (2ª entrega). |
 | **BL-02** | **Média mínima e frequência mínima** por escola, editáveis pela coordenação. Padrão: média 6,0 e frequência 75% (LDB, art. 24, VI). |
 | **BL-03** | **Período da avaliação.** Toda avaliação ganha `period_id`. Na criação, o padrão é o período da data atual; o professor pode trocar. Avaliações anteriores a este requisito caem no período da data de criação. Trocar o período de uma avaliação é recusado se o período de origem ou de destino estiver fechado. |
 | **BL-04** | **Média do período** (por aluno, turma e período): média ponderada pelos pontos das avaliações que contam para a média, sobre as notas corrigidas. Envio pendente de correção bloqueia o fechamento (BL-07); prova sem envio do aluno conta como 0 só se o professor marcar "faltou sem justificativa" na correção, senão fica fora da média. |
