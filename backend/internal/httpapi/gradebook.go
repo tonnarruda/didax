@@ -111,3 +111,66 @@ func (s *Server) classGradebook(w http.ResponseWriter, r *http.Request) {
 	}
 	writeJSON(w, http.StatusOK, got)
 }
+
+type closeRequest struct {
+	PeriodID string `json:"period_id"`
+	Reason   string `json:"reason"`
+}
+
+func (s *Server) closeGradebook(w http.ResponseWriter, r *http.Request) {
+	if s.gradebook == nil {
+		s.writeError(w, r, lessonplan.Internal("módulo de boletim indisponível", nil))
+		return
+	}
+	var req closeRequest
+	if err := decodeJSON(r, &req); err != nil {
+		s.writeError(w, r, err)
+		return
+	}
+	got, err := s.gradebook.Close(r.Context(), actorFrom(r.Context()), r.PathValue("id"), req.PeriodID)
+	if err != nil {
+		s.writeError(w, r, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, got)
+}
+
+func (s *Server) reopenGradebook(w http.ResponseWriter, r *http.Request) {
+	if s.gradebook == nil {
+		s.writeError(w, r, lessonplan.Internal("módulo de boletim indisponível", nil))
+		return
+	}
+	var req closeRequest
+	if err := decodeJSON(r, &req); err != nil {
+		s.writeError(w, r, err)
+		return
+	}
+	got, err := s.gradebook.Reopen(r.Context(), actorFrom(r.Context()), r.PathValue("id"), req.PeriodID, req.Reason)
+	if err != nil {
+		s.writeError(w, r, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, got)
+}
+
+func (s *Server) studentReportCard(w http.ResponseWriter, r *http.Request) {
+	if s.gradebook == nil {
+		s.writeError(w, r, lessonplan.Internal("módulo de boletim indisponível", nil))
+		return
+	}
+	year := 0
+	if v := r.URL.Query().Get("year"); v != "" {
+		n, err := strconv.Atoi(v)
+		if err != nil {
+			s.writeError(w, r, lessonplan.Invalid("ano inválido", lessonplan.FieldError{Field: "year", Reason: "invalid"}))
+			return
+		}
+		year = n
+	}
+	got, err := s.gradebook.StudentReport(r.Context(), actorFrom(r.Context()), year)
+	if err != nil {
+		s.writeError(w, r, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, got)
+}

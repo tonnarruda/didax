@@ -68,3 +68,13 @@ export function listAttendance(classId, signal) {
 export function getGradebook(id, periodId, signal) {
   return request(`${base}/${encodeURIComponent(id)}/gradebook`, { query: { period_id: periodId }, signal })
 }
+
+/** Fecha o período da turma (professor). */
+export function closeGradebook(id, periodId) {
+  return request(`${base}/${encodeURIComponent(id)}/gradebook/close`, { method: 'POST', body: { period_id: periodId } })
+}
+
+/** Reabre o período da turma (coordenação), com motivo. */
+export function reopenGradebook(id, periodId, reason) {
+  return request(`${base}/${encodeURIComponent(id)}/gradebook/reopen`, { method: 'POST', body: { period_id: periodId, reason } })
+}

@@ -333,7 +333,7 @@ func TestDevAuthRejectedInProductionAndTunnel(t *testing.T) {
 		}
 	})
 
-		t.Run("senha demo padrão aceita fora de production", func(t *testing.T) {
+	t.Run("senha demo padrão aceita fora de production", func(t *testing.T) {
 		base(t)
 		t.Setenv("AUTH_MODE", "jwt")
 		t.Setenv("JWT_PRIVATE_KEY", "-----BEGIN PRIVATE KEY-----\nM\n-----END PRIVATE KEY-----")

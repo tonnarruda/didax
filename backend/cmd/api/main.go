@@ -164,7 +164,15 @@ func runWithContext(rootCtx context.Context) error {
 	termsSvc := terms.New(termRepo, assessmentRepo, clock)
 	// Toda avaliação nasce num período letivo (SPEC-017 BL-03).
 	assessmentsSvc.WithPeriods(termsSvc)
-	gradebookSvc := gradebook.New(classesSvc, assessmentRepo, correctionRepo, termsSvc)
+	gradebookRepo, ok := repo.(ports.GradebookRepository)
+	if !ok {
+		return fmt.Errorf("repositório sem suporte a boletim")
+	}
+	gradebookSvc := gradebook.New(classesSvc, assessmentRepo, correctionRepo, termsSvc, gradebookRepo, clock)
+	// Período fechado congela nota, avaliação e chamada (SPEC-017 BL-07).
+	correctionsSvc.WithGradeLock(gradebookSvc)
+	assessmentsSvc.WithChangeLock(gradebookSvc)
+	classesSvc.WithAttendanceLock(gradebookSvc)
 	reportsSvc := reports.New(correctionRepo, assessmentRepo, classRepo)
 	librarySvc := library.New(repo, assessmentRepo, materialRepo)
 	chatRepo, ok := repo.(ports.AIChatRepository)

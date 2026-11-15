@@ -68,3 +68,70 @@ func (s *Service) effectivePeriod(ctx context.Context, values ...*assessment.Ass
 		}
 	}
 }
+
+// ChangeLock recusa mudar o que pesa na média de avaliação de período
+// fechado (SPEC-017 BL-07).
+type ChangeLock interface {
+	CheckAssessmentChange(ctx context.Context, a *assessment.Assessment, targetPeriodID string) error
+}
+
+// WithChangeLock liga a trava do fechamento de período.
+func (s *Service) WithChangeLock(l ChangeLock) *Service {
+	s.lock = l
+	return s
+}
+
+// touchesGrade indica se o PATCH muda de fato algo que pesa na média. O
+// editor manda o formulário inteiro; corrigir o título não pode esbarrar
+// na trava.
+func touchesGrade(cur *assessment.Assessment, in assessment.Patch, effectivePeriod string) bool {
+	if in.Kind != nil && in.Kind.Effective() != cur.Kind.Effective() {
+		return true
+	}
+	if in.ResetCountsForGrade || in.CountsForGrade != nil {
+		next := cur.Kind.CountsByDefault()
+		if in.Kind != nil {
+			next = in.Kind.CountsByDefault()
+		}
+		if in.CountsForGrade != nil {
+			next = *in.CountsForGrade
+		}
+		if next != cur.CountsTowardGrade() {
+			return true
+		}
+	}
+	if in.PeriodID != nil && strings.TrimSpace(*in.PeriodID) != effectivePeriod {
+		return true
+	}
+	if in.Items != nil && assessment.ItemsChangeGrading(cur.Items, *in.Items) {
+		return true
+	}
+	if in.ClassIDs != nil && !sameSet(cur.ClassIDs, *in.ClassIDs) {
+		return true
+	}
+	return in.Status != nil && *in.Status != cur.Status
+}
+
+func sameSet(a, b []string) bool {
+	if len(a) != len(b) {
+		return false
+	}
+	seen := map[string]int{}
+	for _, v := range a {
+		seen[v]++
+	}
+	for _, v := range b {
+		seen[v]--
+		if seen[v] < 0 {
+			return false
+		}
+	}
+	return true
+}
+
+func (s *Service) checkChange(ctx context.Context, value *assessment.Assessment, target string) error {
+	if s.lock == nil || value.Status == assessment.StatusDraft {
+		return nil
+	}
+	return s.lock.CheckAssessmentChange(ctx, value, target)
+}

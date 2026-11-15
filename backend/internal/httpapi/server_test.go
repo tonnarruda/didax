@@ -90,6 +90,10 @@ func newAPIWithBNCC(t *testing.T, catalog *bncc.Catalog) *api {
 	fluencySvc := appfluency.New(repo, repo, store, fluencykit.FakeSTT{}, fluencykit.FakeAI{}, clock, ids)
 	termsSvc := terms.New(repo, repo, clock)
 	assessmentsSvc := assessments.New(repo, fake, clock, &sys.SeqIDGen{}, repo).WithSubmissions(repo).WithPeriods(termsSvc)
+	gradebookSvc := gradebook.New(classesSvc, repo, repo, termsSvc, repo, clock)
+	assessmentsSvc.WithChangeLock(gradebookSvc)
+	classesSvc.WithAttendanceLock(gradebookSvc)
+	correctionsSvc := corrections.New(repo, fake, clock, &sys.SeqIDGen{}, repo, repo, scanStore).WithGradeLock(gradebookSvc)
 	srv := httpapi.NewServer(httpapi.Deps{
 		Plans: svc, Classes: classesSvc,
 		Settings:      settingsSvc,
@@ -97,9 +101,9 @@ func newAPIWithBNCC(t *testing.T, catalog *bncc.Catalog) *api {
 		Questions:     questions.New(repo, fake, clock, &sys.SeqIDGen{}),
 		Assessments:   assessmentsSvc,
 		Terms:         termsSvc,
-		Gradebook:     gradebook.New(classesSvc, repo, repo, termsSvc),
+		Gradebook:     gradebookSvc,
 		Materials:     materials.New(repo, fake, clock, &sys.SeqIDGen{}),
-		Corrections:   corrections.New(repo, fake, clock, &sys.SeqIDGen{}, repo, repo, scanStore),
+		Corrections:   correctionsSvc,
 		Fluency:       fluencySvc,
 		Reports:       reportsSvc,
 		Library:       library.New(repo, repo, repo),

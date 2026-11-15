@@ -37,6 +37,18 @@ type StudentRow struct {
 	Sessions      int      `json:"sessions"`
 	BelowGrade    bool     `json:"below_grade"`
 	LowAttendance bool     `json:"low_attendance"`
+	// Items é a nota do aluno em cada avaliação do período (nula sem correção).
+	Items []StudentItem `json:"items"`
+}
+
+// StudentItem é a nota do aluno numa avaliação.
+type StudentItem struct {
+	AssessmentID string          `json:"assessment_id"`
+	Title        string          `json:"title"`
+	Kind         assessment.Kind `json:"kind"`
+	Counts       bool            `json:"counts_for_grade"`
+	Weight       float64         `json:"weight"`
+	Score        *float64        `json:"score"`
 }
 
 // Result é o boletim de uma turma em um período.
@@ -52,6 +64,8 @@ type Result struct {
 	// Pending é o total de envios ainda sem correção nas avaliações que contam.
 	Pending       int `json:"pending"`
 	SessionsTotal int `json:"sessions_total"`
+	// Closure é o estado de fechamento (preenchido pelo serviço).
+	Closure *ClosureInfo `json:"closure"`
 }
 
 // PeriodInfo identifica o período.
@@ -116,6 +130,7 @@ func Compute(in Input) Result {
 		n      int
 	}
 	grades := map[string]*acc{}
+	scores := map[string]map[string]float64{} // aluno → avaliação → nota
 	for _, sub := range in.Submissions {
 		ai, ok := info[sub.AssessmentID]
 		if !ok {
@@ -129,6 +144,10 @@ func Compute(in Input) Result {
 			continue
 		}
 		ai.Graded++
+		if scores[sub.StudentID] == nil {
+			scores[sub.StudentID] = map[string]float64{}
+		}
+		scores[sub.StudentID][sub.AssessmentID] = *sub.Score
 		if !ai.Counts {
 			continue
 		}
@@ -163,7 +182,14 @@ func Compute(in Input) Result {
 	}
 
 	for _, st := range in.Class.Students {
-		row := StudentRow{ID: st.ID, Name: st.Name}
+		row := StudentRow{ID: st.ID, Name: st.Name, Items: []StudentItem{}}
+		for _, a := range out.Assessments {
+			item := StudentItem{AssessmentID: a.ID, Title: a.Title, Kind: a.Kind, Counts: a.Counts, Weight: a.Weight}
+			if v, ok := scores[st.ID][a.ID]; ok {
+				item.Score = &v
+			}
+			row.Items = append(row.Items, item)
+		}
 		if g := grades[st.ID]; g != nil && g.w > 0 {
 			avg := round1(g.sum / g.w)
 			row.Average, row.Graded = &avg, g.n

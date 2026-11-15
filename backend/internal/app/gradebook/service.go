@@ -7,7 +7,9 @@ import (
 	"github.com/tonnarruda/didax/backend/internal/app/classes"
 	"github.com/tonnarruda/didax/backend/internal/app/terms"
 	"github.com/tonnarruda/didax/backend/internal/domain/assessment"
+	"github.com/tonnarruda/didax/backend/internal/domain/classroom"
 	"github.com/tonnarruda/didax/backend/internal/domain/lessonplan"
+	"github.com/tonnarruda/didax/backend/internal/pkg/sys"
 	"github.com/tonnarruda/didax/backend/internal/ports"
 )
 
@@ -17,11 +19,13 @@ type Service struct {
 	assessments ports.AssessmentRepository
 	corrections ports.CorrectionRepository
 	terms       *terms.Service
+	repo        ports.GradebookRepository
+	clock       sys.Clock
 }
 
 // New monta o serviço.
-func New(cls *classes.Service, asm ports.AssessmentRepository, corr ports.CorrectionRepository, t *terms.Service) *Service {
-	return &Service{classes: cls, assessments: asm, corrections: corr, terms: t}
+func New(cls *classes.Service, asm ports.AssessmentRepository, corr ports.CorrectionRepository, t *terms.Service, repo ports.GradebookRepository, clock sys.Clock) *Service {
+	return &Service{classes: cls, assessments: asm, corrections: corr, terms: t, repo: repo, clock: clock}
 }
 
 // ClassPeriod calcula o boletim da turma no período (vazio = período atual).
@@ -37,6 +41,19 @@ func (s *Service) ClassPeriod(ctx context.Context, actor lessonplan.Actor, class
 	if err != nil {
 		return nil, err
 	}
+	r, err := s.compute(ctx, actor, class, periodID)
+	if err != nil {
+		return nil, err
+	}
+	closure, err := s.closure(ctx, actor.TenantID, class.ID, r.Period.ID)
+	if err != nil {
+		return nil, err
+	}
+	r.Closure = newClosureInfo(closure)
+	return r, nil
+}
+
+func (s *Service) compute(ctx context.Context, actor lessonplan.Actor, class *classroom.Class, periodID string) (*Result, error) {
 	periodID = strings.TrimSpace(periodID)
 	if periodID == "" {
 		p, err := s.terms.PeriodAt(ctx, actor.TenantID, s.terms.Today())
@@ -49,7 +66,6 @@ func (s *Service) ClassPeriod(ctx context.Context, actor lessonplan.Actor, class
 	if err != nil {
 		return nil, err
 	}
-
 	all, err := s.assessments.ListAssessments(ctx, actor.TenantID, "", ports.AssessmentFilter{})
 	if err != nil {
 		return nil, err
@@ -59,13 +75,9 @@ func (s *Service) ClassPeriod(ctx context.Context, actor lessonplan.Actor, class
 		if a.Status == assessment.StatusDraft || a.Status == assessment.StatusTrashed || !contains(a.ClassIDs, class.ID) {
 			continue
 		}
-		pid := a.PeriodID
-		if pid == "" {
-			p, err := s.terms.PeriodAt(ctx, actor.TenantID, a.CreatedAt)
-			if err != nil {
-				return nil, err
-			}
-			pid = p.ID
+		pid, err := s.periodOf(ctx, a)
+		if err != nil {
+			return nil, err
 		}
 		if pid == period.ID {
 			inPeriod = append(inPeriod, a)
@@ -81,6 +93,18 @@ func (s *Service) ClassPeriod(ctx context.Context, actor lessonplan.Actor, class
 	}
 	r := Compute(Input{Class: class, Term: tm, Period: period, Assessments: inPeriod, Submissions: subs, Sessions: sessions})
 	return &r, nil
+}
+
+// periodOf é o período da avaliação; as antigas usam a data de criação.
+func (s *Service) periodOf(ctx context.Context, a *assessment.Assessment) (string, error) {
+	if a.PeriodID != "" {
+		return a.PeriodID, nil
+	}
+	p, err := s.terms.PeriodAt(ctx, a.TenantID, a.CreatedAt)
+	if err != nil {
+		return "", err
+	}
+	return p.ID, nil
 }
 
 func contains(values []string, v string) bool {

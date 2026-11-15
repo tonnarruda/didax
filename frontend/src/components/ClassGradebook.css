@@ -171,3 +171,27 @@
     text-align: right;
   }
 }
+
+.gradebook__status {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  margin: 0 0 12px;
+  padding: 12px 14px;
+  border-radius: var(--r-sm);
+  background: var(--surface-tuco);
+  font-size: 13.5px;
+  color: var(--text-strong);
+}
+.gradebook__status--closed {
+  background: #e3f7ec;
+}
+.gradebook__reason {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  font-size: 13px;
+  color: var(--text-muted);
+}

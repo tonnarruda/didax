@@ -22,6 +22,25 @@ type Service struct {
 	store       ports.BlobStorage
 	clock       sys.Clock
 	ids         sys.IDGen
+	lock        GradeLock
+}
+
+// GradeLock recusa corrigir nota de período fechado (SPEC-017 BL-07).
+type GradeLock interface {
+	CheckGrade(ctx context.Context, tenantID string, sub *correction.Submission) error
+}
+
+// WithGradeLock liga a trava do fechamento de período.
+func (s *Service) WithGradeLock(l GradeLock) *Service {
+	s.lock = l
+	return s
+}
+
+func (s *Service) checkLock(ctx context.Context, tenantID string, sub *correction.Submission) error {
+	if s.lock == nil {
+		return nil
+	}
+	return s.lock.CheckGrade(ctx, tenantID, sub)
 }
 
 // ListFilter é o filtro de listagem.
@@ -298,6 +317,9 @@ func (s *Service) Grade(ctx context.Context, actor lessonplan.Actor, id string, 
 	if err != nil {
 		return nil, err
 	}
+	if err := s.checkLock(ctx, actor.TenantID, value); err != nil {
+		return nil, err
+	}
 	if err := value.Grade(score, feedback, s.clock.Now()); err != nil {
 		return nil, err
 	}
@@ -321,6 +343,9 @@ func (s *Service) AutoGrade(ctx context.Context, actor lessonplan.Actor, id stri
 	}
 	value, err := s.Get(ctx, actor, id)
 	if err != nil {
+		return nil, err
+	}
+	if err := s.checkLock(ctx, actor.TenantID, value); err != nil {
 		return nil, err
 	}
 	asm, err := s.assessments.FindAssessmentByID(ctx, actor.TenantID, value.AssessmentID)

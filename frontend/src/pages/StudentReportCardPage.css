@@ -1,0 +1,50 @@
+.report__table th.num,
+.report__table td.num {
+  text-align: center;
+}
+.report__class {
+  display: block;
+  margin-top: 2px;
+}
+.report__open {
+  font-size: 12px;
+  color: var(--text-muted);
+  font-style: italic;
+}
+.report__cell {
+  padding: 2px 6px;
+  border: 0;
+  border-radius: 6px;
+  background: none;
+  font: inherit;
+  font-size: 15px;
+  font-weight: var(--w-semibold);
+  color: var(--text-strong);
+  cursor: pointer;
+  text-decoration: underline dotted;
+  text-underline-offset: 3px;
+}
+.report__cell:hover,
+.report__cell:focus-visible {
+  background: #f1effb;
+}
+.report__cell.gradebook__neg {
+  color: var(--negative-strong);
+}
+.report__freq {
+  display: block;
+  font-size: 11.5px;
+}
+.report__annual {
+  margin-right: 8px;
+  font-variant-numeric: tabular-nums;
+}
+@media (max-width: 720px) {
+  .report__table td.num {
+    text-align: right;
+  }
+  .report__table td.num > * {
+    display: inline;
+    margin-left: 6px;
+  }
+}

@@ -1,13 +1,14 @@
 import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 
-import { getGradebook } from '../api/classes.js'
+import { closeGradebook, getGradebook, reopenGradebook } from '../api/classes.js'
 import { getTerm } from '../api/terms.js'
 import { useAsync } from '../hooks/useAsync.js'
 import { useRole } from '../hooks/useRole.jsx'
 import { scoreLabel } from '../lib/format.js'
 import { byName, percentLabel, situation } from '../lib/gradebook.js'
 import { PanelEmpty, PanelError, PanelLoading } from './PanelState.jsx'
+import { Banner, Modal, Spinner } from './ui.jsx'
 import './ClassGradebook.css'
 
 const KIND_LABEL = { prova: 'Prova', trabalho: 'Trabalho', atividade: 'Atividade', simulado: 'Simulado' }
@@ -17,7 +18,11 @@ const KIND_LABEL = { prova: 'Prova', trabalho: 'Trabalho', atividade: 'Atividade
  * calculadas pelo servidor. Ainda sem fechamento (2ª entrega).
  */
 export default function ClassGradebook({ classId }) {
-  const { href } = useRole()
+  const { href, readOnly, isCoordinator } = useRole()
+  const [confirm, setConfirm] = useState(null) // 'close' | 'reopen'
+  const [reason, setReason] = useState('')
+  const [busy, setBusy] = useState(false)
+  const [feedback, setFeedback] = useState(null)
   const term = useAsync((signal) => getTerm(undefined, signal), { deps: [] })
   const [periodId, setPeriodId] = useState('')
 
@@ -30,7 +35,28 @@ export default function ClassGradebook({ classId }) {
     { deps: [classId, periodId] },
   )
 
+  async function act() {
+    setBusy(true)
+    setFeedback(null)
+    try {
+      const next = confirm === 'close'
+        ? await closeGradebook(classId, periodId)
+        : await reopenGradebook(classId, periodId, reason.trim())
+      book.setData(next)
+      setFeedback({ tone: 'success', text: confirm === 'close' ? 'Período fechado. Os alunos já veem a nota.' : 'Período reaberto. O professor pode lançar de novo.' })
+      setConfirm(null)
+      setReason('')
+    } catch (err) {
+      setFeedback({ tone: 'error', text: err.userMessage || err.message })
+      setConfirm(null)
+    } finally {
+      setBusy(false)
+    }
+  }
+
   const data = book.data
+  const closed = data?.closure?.status === 'closed'
+  const periodName = data?.period?.name ?? ''
   const students = data ? [...data.students].sort(byName) : []
   const counting = data ? data.assessments.filter((a) => a.counts_for_grade) : []
   const outside = data ? data.assessments.filter((a) => !a.counts_for_grade) : []
@@ -57,13 +83,44 @@ export default function ClassGradebook({ classId }) {
       {term.error && <PanelError error={term.error} onRetry={term.reload} />}
       {book.error && <PanelError error={book.error} onRetry={book.reload} />}
 
+      {feedback && <Banner tone={feedback.tone} onClose={() => setFeedback(null)}>{feedback.text}</Banner>}
+
       {data && !book.loading && (
         <>
+          <div className={`gradebook__status${closed ? ' gradebook__status--closed' : ''}`}>
+            <span>
+              {closed ? (
+                <>
+                  <strong>{periodName} fechado</strong>
+                  {data.closure.closed_by_name ? ` por ${data.closure.closed_by_name}` : ''}
+                  {data.closure.closed_at ? ` em ${new Date(data.closure.closed_at).toLocaleDateString('pt-BR')}` : ''}.
+                  {' '}Notas e chamada deste período não mudam mais; os alunos veem a média abaixo.
+                </>
+              ) : (
+                <>
+                  <strong>{periodName} em andamento.</strong> Os alunos só veem a nota depois que você fechar o período.
+                </>
+              )}
+              {data.closure?.reopens?.length > 0 && (
+                <span className="gradebook__meta"> Reaberto {data.closure.reopens.length}×; último motivo: “{data.closure.reopens[data.closure.reopens.length - 1].reason}”.</span>
+              )}
+            </span>
+            {!closed && !readOnly && (
+              <button type="button" className="btn btn--primary" onClick={() => setConfirm('close')} disabled={data.pending > 0}
+                title={data.pending > 0 ? 'Corrija os envios pendentes antes de fechar' : undefined}>
+                Fechar período
+              </button>
+            )}
+            {closed && isCoordinator && (
+              <button type="button" className="btn btn--ghost" onClick={() => setConfirm('reopen')}>Reabrir período</button>
+            )}
+          </div>
+
           <p className="gradebook__rules">
             Média mínima <strong>{scoreLabel(data.min_grade)}</strong> · frequência mínima{' '}
             <strong>{percentLabel(data.min_attendance)}</strong> · {data.sessions_total}{' '}
-            {data.sessions_total === 1 ? 'aula com chamada' : 'aulas com chamada'} no período.
-            Média em andamento: muda até o fechamento do período.
+            {data.sessions_total === 1 ? 'aula com chamada' : 'aulas com chamada'} no período.{' '}
+            {closed ? 'Valores do fechamento.' : 'Média em andamento: muda até o fechamento do período.'}
           </p>
 
           {data.pending > 0 && (
@@ -146,6 +203,34 @@ export default function ClassGradebook({ classId }) {
             )}
           </section>
         </>
+      )}
+
+      {confirm === 'close' && (
+        <Modal title={`Fechar ${periodName}?`} onClose={() => !busy && setConfirm(null)}
+          footer={(
+            <>
+              <button type="button" className="btn btn--ghost" onClick={() => setConfirm(null)} disabled={busy}>Cancelar</button>
+              <button type="button" className="btn btn--primary" onClick={act} disabled={busy}>{busy ? <Spinner /> : null} Fechar período</button>
+            </>
+          )}>
+          <p>A média e a frequência de cada aluno ficam gravadas e passam a aparecer no boletim deles.</p>
+          <p>Depois de fechar, nesta turma e neste período, não dá mais para corrigir notas, lançar chamada nem mudar tipo, período ou questões das avaliações. Só a coordenação reabre.</p>
+        </Modal>
+      )}
+      {confirm === 'reopen' && (
+        <Modal title={`Reabrir ${periodName}?`} onClose={() => !busy && setConfirm(null)}
+          footer={(
+            <>
+              <button type="button" className="btn btn--ghost" onClick={() => setConfirm(null)} disabled={busy}>Cancelar</button>
+              <button type="button" className="btn btn--primary" onClick={act} disabled={busy || reason.trim().length < 10}>{busy ? <Spinner /> : null} Reabrir</button>
+            </>
+          )}>
+          <p>Os alunos voltam a ver “em andamento” até o professor fechar de novo. O motivo fica registrado.</p>
+          <label className="gradebook__reason">
+            <span>Motivo (mínimo de 10 caracteres)</span>
+            <textarea className="module-textarea" rows="3" value={reason} onChange={(e) => setReason(e.target.value)} />
+          </label>
+        </Modal>
       )}
     </>
   )

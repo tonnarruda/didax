@@ -23,3 +23,13 @@ describe('percentLabel e byName', () => {
     assert.deepEqual(nomes, ['Ana', 'Bia', 'Óscar'])
   })
 })
+
+describe('annualLabel', () => {
+  it('só dá resultado com o ano fechado', async () => {
+    const { annualLabel } = await import('./gradebook.js')
+    assert.equal(annualLabel({ complete: false, situation: 'aprovado' }).label, 'Em andamento')
+    assert.equal(annualLabel({ complete: true, situation: 'aprovado' }).tone, 'positive')
+    assert.equal(annualLabel({ complete: true, situation: 'frequencia_insuficiente' }).label, 'Frequência insuficiente')
+    assert.equal(annualLabel(null).label, 'Em andamento')
+  })
+})

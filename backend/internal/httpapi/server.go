@@ -244,6 +244,9 @@ func (s *Server) Handler() http.Handler {
 	authed.HandleFunc("GET /v1/terms", s.getTerm)
 	authed.HandleFunc("PUT /v1/terms/{year}", s.putTerm)
 	authed.HandleFunc("GET /v1/classes/{id}/gradebook", s.classGradebook)
+	authed.HandleFunc("POST /v1/classes/{id}/gradebook/close", s.closeGradebook)
+	authed.HandleFunc("POST /v1/classes/{id}/gradebook/reopen", s.reopenGradebook)
+	authed.HandleFunc("GET /v1/aluno/boletim", s.studentReportCard)
 
 	authed.HandleFunc("POST /v1/calendar/events", s.createCalendarEvent)
 	authed.HandleFunc("GET /v1/calendar/events", s.listCalendarEvents)

@@ -24,6 +24,7 @@ type Service struct {
 	// prova que já recebeu envios (A7). Ligado em main.go via WithSubmissions.
 	submissions ports.CorrectionRepository
 	periods     PeriodResolver
+	lock        ChangeLock
 }
 
 // WithSubmissions liga a checagem de envios antes de alterar as questões.
@@ -156,6 +157,15 @@ func (s *Service) Update(ctx context.Context, actor lessonplan.Actor, id string,
 	if err := s.checkPeriodPatch(ctx, actor.TenantID, in.PeriodID); err != nil {
 		return nil, err
 	}
+	if touchesGrade(value, in, value.PeriodID) {
+		target := ""
+		if in.PeriodID != nil {
+			target = strings.TrimSpace(*in.PeriodID)
+		}
+		if err := s.checkChange(ctx, value, target); err != nil {
+			return nil, err
+		}
+	}
 	if err := value.Update(in, s.clock.Now()); err != nil {
 		return nil, err
 	}
@@ -192,7 +202,11 @@ func (s *Service) Delete(ctx context.Context, actor lessonplan.Actor, id string)
 	if !lessonplan.CanCreate(actor) {
 		return lessonplan.Forbidden("apenas professores podem remover avaliações")
 	}
-	if _, err := s.Get(ctx, actor, id); err != nil {
+	value, err := s.Get(ctx, actor, id)
+	if err != nil {
+		return err
+	}
+	if err := s.checkChange(ctx, value, ""); err != nil {
 		return err
 	}
 	return s.repo.DeleteAssessment(ctx, actor.TenantID, id)

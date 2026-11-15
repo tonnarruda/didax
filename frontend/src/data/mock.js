@@ -79,6 +79,7 @@ export const studentMenu = [
   { id: 'avaliacoes', to: '/aluno/avaliacoes', label: 'Avaliações', Icon: IconAssessment },
   { id: 'fluencia', to: '/aluno/fluencia', label: 'Fluência', Icon: IconBookText },
   { id: 'correcoes', to: '/aluno/correcoes', label: 'Minhas notas', Icon: IconCorrections },
+  { id: 'boletim', to: '/aluno/boletim', label: 'Boletim', Icon: IconReports },
   { id: 'calendario', to: '/aluno/calendario', label: 'Calendário', Icon: IconCalendar },
   { id: 'configuracoes', to: '/aluno/configuracoes', label: 'Configurações', Icon: IconSettings },
 ]

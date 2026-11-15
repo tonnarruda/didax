@@ -15,11 +15,13 @@ import (
 
 // Service orquestra o cadastro de turmas.
 type Service struct {
-	repo       ports.ClassRepository
-	attendance ports.AttendanceRepository
-	clock      sys.Clock
-	ids        sys.IDGen
-	log        *slog.Logger
+	// attendanceLock recusa chamada em período fechado (SPEC-017 BL-07).
+	attendanceLock AttendanceLock
+	repo           ports.ClassRepository
+	attendance     ports.AttendanceRepository
+	clock          sys.Clock
+	ids            sys.IDGen
+	log            *slog.Logger
 	// users é opcional: com ele, matricular por e-mail usa o ID da conta do
 	// aluno, e a matrícula passa a valer no login dele (A1). Ligado em main.go.
 	users ports.UserDirectory
@@ -350,6 +352,11 @@ func (s *Service) UpsertAttendance(ctx context.Context, actor lessonplan.Actor, 
 	if s.attendance == nil {
 		return nil, lessonplan.Internal("repositório de frequência indisponível", nil)
 	}
+	if s.attendanceLock != nil {
+		if err := s.attendanceLock.CheckAttendance(ctx, actor.TenantID, c.ID, strings.TrimSpace(in.Date)); err != nil {
+			return nil, err
+		}
+	}
 	allowed := make(map[string]bool, len(c.Students))
 	for _, st := range c.Students {
 		allowed[st.ID] = true
@@ -408,4 +415,15 @@ func (s *Service) load(ctx context.Context, actor lessonplan.Actor, id string) (
 		return nil, lessonplan.NotFound("turma não encontrada")
 	}
 	return c, nil
+}
+
+// AttendanceLock recusa chamada em período fechado (SPEC-017 BL-07).
+type AttendanceLock interface {
+	CheckAttendance(ctx context.Context, tenantID, classID, date string) error
+}
+
+// WithAttendanceLock liga a trava do fechamento de período.
+func (s *Service) WithAttendanceLock(l AttendanceLock) *Service {
+	s.attendanceLock = l
+	return s
 }

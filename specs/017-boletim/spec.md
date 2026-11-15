@@ -6,7 +6,7 @@
   média" (`assessment.Kind`, `CountsForGrade`), já implementados.
 - **Escopo:** períodos da escola, período da avaliação, recuperação, fechamento,
   reabertura e a tela do aluno.
-- **Status:** Em implementação — 1ª entrega pronta (BL-01, BL-02, BL-03, BL-04 sem "faltou", BL-06, BL-12 sem fechamento). 2ª entrega: BL-05, BL-07, BL-08, BL-09, BL-10, BL-11 (tela do aluno).
+- **Status:** Em implementação — pronto: BL-01, BL-02, BL-03, BL-04 (sem "faltou sem justificativa"), BL-06, BL-07, BL-08 (sem notificação ao professor), BL-09, BL-10, BL-11, BL-12. Falta: BL-05 (recuperação), "faltou" do BL-04 e a notificação do BL-08.
 
 ## 1. Princípios
 
