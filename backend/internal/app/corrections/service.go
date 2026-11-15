@@ -3,6 +3,7 @@ package corrections
 
 import (
 	"context"
+	"errors"
 	"strings"
 
 	"github.com/tonnarruda/didax/backend/internal/domain/assessment"
@@ -326,7 +327,7 @@ func (s *Service) AutoGrade(ctx context.Context, actor lessonplan.Actor, id stri
 	if err != nil {
 		return nil, err
 	}
-	result, err := gradeByAnswerKey(asm.Items, value.Answers)
+	result, err := gradeByAnswerKey(asm.Items, value.Answers, value.Status)
 	if err != nil {
 		return nil, err
 	}
@@ -342,6 +343,38 @@ func (s *Service) AutoGrade(ctx context.Context, actor lessonplan.Actor, id stri
 		return nil, err
 	}
 	return value, nil
+}
+
+// AutoGradeBlocks diz, por ID de submissão, por que "Corrigir pelo gabarito"
+// não se aplica a ela (texto vazio: pode corrigir). A regra é autoGradeBlock;
+// o frontend só exibe. Devolve nil para quem não corrige. Prova que não carrega
+// fica sem bloqueio: o AutoGrade decide no clique.
+func (s *Service) AutoGradeBlocks(ctx context.Context, actor lessonplan.Actor, subs []*correction.Submission) map[string]string {
+	if !lessonplan.CanCreate(actor) || s.assessments == nil {
+		return nil
+	}
+	items := map[string][]assessment.AssessmentItem{}
+	out := make(map[string]string, len(subs))
+	for _, sub := range subs {
+		asmItems, ok := items[sub.AssessmentID]
+		if !ok {
+			asm, err := s.assessments.FindAssessmentByID(ctx, actor.TenantID, sub.AssessmentID)
+			if err == nil {
+				asmItems = asm.Items
+			}
+			items[sub.AssessmentID] = asmItems
+		}
+		if asmItems == nil {
+			out[sub.ID] = ""
+			continue
+		}
+		out[sub.ID] = ""
+		var blocked *lessonplan.Error
+		if errors.As(autoGradeBlock(asmItems, sub.Status), &blocked) {
+			out[sub.ID] = blocked.Message
+		}
+	}
+	return out
 }
 
 // SuggestFeedback sugere feedback por IA sem alterar a submissão.
