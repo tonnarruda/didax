@@ -7,11 +7,12 @@ import { useRole } from '../hooks/useRole.jsx'
 import { PanelEmpty, PanelError, PanelLoading } from '../components/PanelState.jsx'
 import { Banner, Field, Modal, Spinner } from '../components/ui.jsx'
 import { IconClasses, IconPlus, IconTrash } from '../components/icons/Icons.jsx'
+import { groupStudentClasses } from '../lib/classGroups.js'
 import './ClassesPages.css'
 
 export default function ClassesListPage() {
   const navigate = useNavigate()
-  const { readOnly, href } = useRole()
+  const { readOnly, href, isStudent } = useRole()
   const { data, error, loading, reload } = useAsync((signal) => listClasses(signal))
   const [feedback, setFeedback] = useState(null)
   const [creating, setCreating] = useState(false)
@@ -51,9 +52,11 @@ export default function ClassesListPage() {
       <div className="page__main">
         <header className="page-head">
           <div>
-            <h1 className="page-head__title">Turmas</h1>
+            <h1 className="page-head__title">{isStudent ? (groupStudentClasses(items).length > 1 ? 'Minhas turmas' : 'Minha turma') : 'Turmas'}</h1>
             <p className="page-head__subtitle">
-              {readOnly ? 'Consulte as turmas da escola.' : 'Organize alunos e acompanhe cada turma.'}
+              {isStudent
+                ? 'Sua turma e as disciplinas que você cursa.'
+                : readOnly ? 'Consulte as turmas da escola.' : 'Organize alunos e acompanhe cada turma.'}
             </p>
           </div>
           {!readOnly && (
@@ -88,14 +91,41 @@ export default function ClassesListPage() {
         {!loading && !error && items.length === 0 && (
           <section className="card classes-empty">
             <PanelEmpty
-              message={readOnly ? 'Nenhuma turma na escola ainda.' : 'Você ainda não tem turmas. Crie a primeira para começar a adicionar alunos.'}
+              message={isStudent ? 'Você ainda não está em nenhuma turma.' : readOnly ? 'Nenhuma turma na escola ainda.' : 'Você ainda não tem turmas. Crie a primeira para começar a adicionar alunos.'}
               actionLabel={readOnly ? undefined : 'Criar turma'}
               onAction={readOnly ? undefined : () => setCreating(true)}
             />
           </section>
         )}
 
-        {!loading && !error && items.length > 0 && (
+        {!loading && !error && items.length > 0 && isStudent && (
+          <ul className="classes-grid">
+            {groupStudentClasses(items).map((g) => (
+              <li key={g.key} className="card class-card class-card--group">
+                <div className="class-card__link">
+                  <span className="class-card__icon" aria-hidden="true">
+                    <IconClasses />
+                  </span>
+                  <span className="class-card__body">
+                    <strong className="class-card__name">{g.name}</strong>
+                    <span className="class-card__meta">
+                      {g.subjects.length} {g.subjects.length === 1 ? 'disciplina' : 'disciplinas'}
+                    </span>
+                    <ul className="class-card__subjects">
+                      {g.subjects.map((s) => (
+                        <li key={s.id}>
+                          <Link to={href(`/turmas/${s.id}`)}>{s.subject}</Link>
+                        </li>
+                      ))}
+                    </ul>
+                  </span>
+                </div>
+              </li>
+            ))}
+          </ul>
+        )}
+
+        {!loading && !error && items.length > 0 && !isStudent && (
           <ul className="classes-grid">
             {items.map((c) => (
               <li key={c.id} className="card class-card">

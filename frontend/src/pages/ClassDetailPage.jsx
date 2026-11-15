@@ -19,6 +19,8 @@ import { Banner, Field, Modal, Spinner } from '../components/ui.jsx'
 import { IconChevronLeft, IconPencil, IconPlus, IconTrash } from '../components/icons/Icons.jsx'
 import { useRole } from '../hooks/useRole.jsx'
 import ClassGradebook from '../components/ClassGradebook.jsx'
+import { ownAttendance } from '../lib/classGroups.js'
+import { useAuth } from '../hooks/useAuth.jsx'
 import './ClassesPages.css'
 import './ModulePages.css'
 import { scoreLabel } from '../lib/format.js'
@@ -27,10 +29,10 @@ const TABS = [
   { id: 'overview', label: 'Visão Geral' },
   { id: 'activities', label: 'Atividades' },
   { id: 'resources', label: 'Recursos' },
-  { id: 'students', label: 'Alunos' },
+  { id: 'students', label: 'Alunos', staffOnly: true },
   { id: 'grades', label: 'Notas' },
   { id: 'boletim', label: 'Boletim', staffOnly: true },
-  { id: 'ai', label: 'Uso de IA' },
+  { id: 'ai', label: 'Uso de IA', staffOnly: true },
   { id: 'attendance', label: 'Frequência' },
 ]
 
@@ -38,8 +40,11 @@ export default function ClassDetailPage() {
   const { id } = useParams()
   const navigate = useNavigate()
   const [params, setParams] = useSearchParams()
-  const tab = params.get('tab') || 'overview'
+  const rawTab = params.get('tab') || 'overview'
   const { readOnly, href, isStudent } = useRole()
+  const { user } = useAuth()
+  // Aluno não abre aba de professor nem pela URL.
+  const tab = isStudent && TABS.find((t) => t.id === rawTab)?.staffOnly ? 'overview' : rawTab
 
   const { data: klass, error, loading, reload, setData } = useAsync(
     (signal) => getClass(id, signal),
@@ -248,20 +253,31 @@ export default function ClassDetailPage() {
                 <h2 className="class-panel__title">Visão Geral</h2>
               </header>
               <div className="class-overview">
-                <div className="class-overview__stat">
-                  <strong>{students.length}</strong>
-                  <span>{students.length === 1 ? 'aluno cadastrado' : 'alunos cadastrados'}</span>
-                </div>
+                {isStudent ? (
+                  <div className="class-overview__stat">
+                    <strong>{ownAttendance(attendance?.items, user?.id).percent ?? '—'}{ownAttendance(attendance?.items, user?.id).percent != null ? '%' : ''}</strong>
+                    <span>de frequência nesta disciplina</span>
+                  </div>
+                ) : (
+                  <div className="class-overview__stat">
+                    <strong>{students.length}</strong>
+                    <span>{students.length === 1 ? 'aluno cadastrado' : 'alunos cadastrados'}</span>
+                  </div>
+                )}
                 <div className="module-actions">
-                  <button type="button" className="btn btn--ghost" onClick={() => setTab('students')}>
-                    Ver alunos
-                  </button>
+                  {!isStudent && (
+                    <button type="button" className="btn btn--ghost" onClick={() => setTab('students')}>
+                      Ver alunos
+                    </button>
+                  )}
                   <Link className="btn btn--ghost" to={href('/avaliacoes')}>
                     Ver avaliações
                   </Link>
-                  <Link className="btn btn--ghost" to={href('/planos')}>
-                    Ver planos
-                  </Link>
+                  {!isStudent && (
+                    <Link className="btn btn--ghost" to={href('/planos')}>
+                      Ver planos
+                    </Link>
+                  )}
                 </div>
               </div>
             </>
@@ -328,7 +344,41 @@ export default function ClassDetailPage() {
             </>
           )}
 
-          {tab === 'attendance' && (
+          {tab === 'attendance' && isStudent && (
+            <>
+              <header className="class-panel__head">
+                <h2 className="class-panel__title">Minha frequência</h2>
+              </header>
+              {attendanceLoading && <PanelLoading rows={2} />}
+              {!attendanceLoading && attendanceError && <PanelError error={attendanceError} onRetry={reloadAttendance} />}
+              {!attendanceLoading && !attendanceError && (() => {
+                const resumo = ownAttendance(attendance?.items, user?.id)
+                const minhas = (attendance?.items ?? [])
+                  .map((session) => ({ id: session.id, date: session.date, mark: session.marks.find((m) => m.student_id === user?.id) }))
+                  .filter((x) => x.mark)
+                  .sort((a, b) => b.date.localeCompare(a.date))
+                return (
+                  <>
+                    <p className="class-panel__lead">
+                      {resumo.total === 0
+                        ? 'Nenhuma chamada registrada para você ainda.'
+                        : `Presente em ${resumo.present} de ${resumo.total} aulas (${String(resumo.percent).replace('.', ',')}%).`}
+                    </p>
+                    <ul className="attendance-history">
+                      {minhas.map((x) => (
+                        <li key={x.id}>
+                          <strong>{new Date(`${x.date}T12:00:00`).toLocaleDateString('pt-BR')}</strong>
+                          <span className={x.mark.present ? '' : 'attendance-history__absent'}>{x.mark.present ? 'Presente' : 'Falta'}</span>
+                        </li>
+                      ))}
+                    </ul>
+                  </>
+                )
+              })()}
+            </>
+          )}
+
+          {tab === 'attendance' && !isStudent && (
             <>
               <header className="class-panel__head">
                 <h2 className="class-panel__title">Frequência</h2>

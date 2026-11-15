@@ -103,7 +103,7 @@ func (s *Service) List(ctx context.Context, actor lessonplan.Actor) ([]*classroo
 		out := make([]*classroom.Class, 0)
 		for _, c := range all {
 			if c.HasStudent(actor.UserID) {
-				out = append(out, c)
+				out = append(out, forViewer(actor, c))
 			}
 		}
 		return out, nil
@@ -117,7 +117,24 @@ func (s *Service) Get(ctx context.Context, actor lessonplan.Actor, id string) (*
 	if err != nil {
 		return nil, err
 	}
-	return c, nil
+	return forViewer(actor, c), nil
+}
+
+// forViewer esconde dos alunos os colegas de turma: o aluno é menor de
+// idade e não precisa ver nome nem e-mail de ninguém (LGPD art. 14). A
+// turma volta só com ele mesmo na lista.
+func forViewer(actor lessonplan.Actor, c *classroom.Class) *classroom.Class {
+	if !lessonplan.IsStudent(actor) || c == nil {
+		return c
+	}
+	cp := *c
+	cp.Students = nil
+	for _, st := range c.Students {
+		if st.ID == actor.UserID {
+			cp.Students = append(cp.Students, st)
+		}
+	}
+	return &cp
 }
 
 // UpdateInput atualiza metadados.
@@ -399,7 +416,25 @@ func (s *Service) ListAttendance(ctx context.Context, actor lessonplan.Actor, cl
 	if s.attendance == nil {
 		return nil, lessonplan.Internal("repositório de frequência indisponível", nil)
 	}
-	return s.attendance.ListAttendance(ctx, actor.TenantID, classID)
+	sessions, err := s.attendance.ListAttendance(ctx, actor.TenantID, classID)
+	if err != nil || !lessonplan.IsStudent(actor) {
+		return sessions, err
+	}
+	// Aluno vê só a própria presença, nunca a dos colegas.
+	own := make([]*attendance.AttendanceSession, 0, len(sessions))
+	for _, sess := range sessions {
+		cp := *sess
+		cp.Marks = nil
+		for _, m := range sess.Marks {
+			if m.StudentID == actor.UserID {
+				cp.Marks = append(cp.Marks, m)
+			}
+		}
+		if len(cp.Marks) > 0 {
+			own = append(own, &cp)
+		}
+	}
+	return own, nil
 }
 
 func (s *Service) load(ctx context.Context, actor lessonplan.Actor, id string) (*classroom.Class, error) {
