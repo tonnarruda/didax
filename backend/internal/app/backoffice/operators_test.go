@@ -1,0 +1,259 @@
+package backoffice_test
+
+import (
+	"context"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/tonnarruda/didax/backend/internal/adapters/memrepo"
+	"github.com/tonnarruda/didax/backend/internal/app/backoffice"
+	appidentity "github.com/tonnarruda/didax/backend/internal/app/identity"
+	domainid "github.com/tonnarruda/didax/backend/internal/domain/identity"
+	"github.com/tonnarruda/didax/backend/internal/domain/lessonplan"
+	"github.com/tonnarruda/didax/backend/internal/domain/operator"
+	"github.com/tonnarruda/didax/backend/internal/domain/school"
+	"github.com/tonnarruda/didax/backend/internal/pkg/edjwt"
+	"github.com/tonnarruda/didax/backend/internal/pkg/sys"
+)
+
+type boEnv struct {
+	svc      *backoffice.Service
+	ids      *appidentity.Service
+	repo     *memrepo.Repo
+	clock    *sys.FixedClock
+	appToken func(t *testing.T) string
+}
+
+func newBOEnv(t *testing.T) boEnv {
+	t.Helper()
+	priv, pub, err := edjwt.GenerateKey()
+	if err != nil {
+		t.Fatal(err)
+	}
+	clock := &sys.FixedClock{T: time.Date(2026, 11, 10, 9, 0, 0, 0, time.UTC)}
+	repo := memrepo.New()
+	idgen := &sys.SeqIDGen{}
+	appSigner := appidentity.NewSigner(priv, "didax", "didax-api", 15*time.Minute, clock, idgen)
+	ids := appidentity.New(appidentity.Deps{
+		Users: repo, Sessions: repo, Invites: repo, Schools: repo, Signer: appSigner,
+		Hasher: appidentity.NewHasher(appidentity.MinCost), Clock: clock, IDs: idgen,
+	})
+	svc := backoffice.New(backoffice.Deps{
+		Users: repo, Schools: repo, Classes: repo, Invites: repo, Identity: ids, Clock: clock, IDs: idgen,
+		Operators: repo, Audit: repo, Sessions: repo,
+		Auth: &backoffice.OperatorAuth{
+			Signer: appidentity.NewSigner(priv, "didax", backoffice.OperatorAudience, backoffice.OperatorTokenTTL, clock, idgen),
+			Public: pub, Hasher: appidentity.NewHasher(appidentity.MinCost),
+		},
+	})
+	return boEnv{svc: svc, ids: ids, repo: repo, clock: clock, appToken: func(t *testing.T) string {
+		tok, _, _, err := appSigner.Issue("usr_x", "X", "coordenador", "sch_a", nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return tok
+	}}
+}
+
+// BO-01, BO-02, BO-03: criar operador, entrar, verificar, sair.
+func TestOperatorLoginVerifyLogout(t *testing.T) {
+	e := newBOEnv(t)
+	ctx := context.Background()
+	o, password, err := e.svc.CreateOperator(ctx, " Ops@Didax.com.br ", "Operadora")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if o.PasswordHash != "" || len(password) < 20 || o.Email != "ops@didax.com.br" {
+		t.Fatalf("operador = %+v, senha de %d chars", o, len(password))
+	}
+	if _, _, err := e.svc.CreateOperator(ctx, "ops@didax.com.br", "Outra"); lessonplan.CodeOf(err) != lessonplan.CodeConflict {
+		t.Fatalf("e-mail duplicado = %v", err)
+	}
+
+	if _, err := e.svc.OperatorLogin(ctx, "ops@didax.com.br", "errada"); !backoffice.IsOperatorUnauthorized(err) {
+		t.Fatalf("senha errada = %v", err)
+	}
+	if _, err := e.svc.OperatorLogin(ctx, "ninguem@didax.com.br", password); !backoffice.IsOperatorUnauthorized(err) {
+		t.Fatalf("e-mail desconhecido = %v", err)
+	}
+	sess, err := e.svc.OperatorLogin(ctx, "OPS@didax.com.br", password)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !sess.ExpiresAt.Equal(e.clock.Now().Add(30 * time.Minute)) {
+		t.Errorf("expira em %v", sess.ExpiresAt)
+	}
+	ref, jti, err := e.svc.VerifyOperator(ctx, sess.Token)
+	if err != nil || ref.Email != "ops@didax.com.br" || jti == "" {
+		t.Fatalf("verify = %+v %q %v", ref, jti, err)
+	}
+
+	// Token do app (escola) não vale no backoffice: audiência diferente.
+	if _, _, err := e.svc.VerifyOperator(ctx, e.appToken(t)); !backoffice.IsOperatorUnauthorized(err) {
+		t.Fatalf("token de escola aceito no backoffice: %v", err)
+	}
+	// Expirado.
+	e.clock.T = e.clock.T.Add(31 * time.Minute)
+	if _, _, err := e.svc.VerifyOperator(ctx, sess.Token); err == nil {
+		t.Fatal("token expirado aceito")
+	}
+	e.clock.T = e.clock.T.Add(-31 * time.Minute)
+
+	// Logout revoga.
+	if err := e.svc.OperatorLogout(ctx, jti); err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := e.svc.VerifyOperator(ctx, sess.Token); err == nil {
+		t.Fatal("token revogado aceito")
+	}
+
+	// Desativar corta o acesso na hora, mesmo com token válido.
+	sess2, _ := e.svc.OperatorLogin(ctx, "ops@didax.com.br", password)
+	if _, err := e.svc.SetOperatorStatus(ctx, "ops@didax.com.br", operator.StatusDisabled); err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := e.svc.VerifyOperator(ctx, sess2.Token); err == nil {
+		t.Fatal("operador desativado continua com acesso")
+	}
+	if _, err := e.svc.OperatorLogin(ctx, "ops@didax.com.br", password); err == nil {
+		t.Fatal("operador desativado entrou")
+	}
+}
+
+// BO-06: toda ação do operador fica na auditoria, sem token de convite.
+func TestAuditRecordsOperatorActions(t *testing.T) {
+	e := newBOEnv(t)
+	_, password, _ := e.svc.CreateOperator(context.Background(), "ops@didax.com.br", "Ops")
+	sess, err := e.svc.OperatorLogin(context.Background(), "ops@didax.com.br", password)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx := backoffice.WithOperator(context.Background(), sess.Operator)
+
+	if _, err := e.svc.CreateSchool(ctx, "sch_a", testProfile("Escola A", 1)); err != nil {
+		t.Fatal(err)
+	}
+	rep, err := e.svc.Import(ctx, parseInput(t, classesCSV, usersCSV))
+	if err != nil || rep.HasErrors() {
+		t.Fatalf("import: %v %v", err, rep.Errors)
+	}
+	dry := parseInput(t, classesCSV, usersCSV)
+	dry.DryRun = true
+	if _, err := e.svc.Import(ctx, dry); err != nil {
+		t.Fatal(err)
+	}
+	users, _ := e.svc.SchoolUsers(ctx, "sch_a")
+	inv, err := e.svc.IssueInviteByID(ctx, users[0].ID, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := e.svc.SetUserStatusByID(ctx, users[0].ID, domainid.StatusDisabled); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := e.svc.SetSchoolStatus(ctx, "sch_a", school.StatusSuspended); err != nil {
+		t.Fatal(err)
+	}
+
+	list, err := e.svc.ListAudit(ctx, "", 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var actions []string
+	for _, a := range list {
+		actions = append(actions, a.Action)
+		if a.OperatorEmail != "ops@didax.com.br" {
+			t.Errorf("ação %s sem operador: %+v", a.Action, a)
+		}
+		if strings.Contains(a.Detail+a.Target, inv.Token) {
+			t.Fatal("token de convite vazou para a auditoria")
+		}
+	}
+	want := []string{"escola.suspender", "usuario.desativar", "convite.emitir", "importacao", "escola.criar", "login"}
+	if strings.Join(actions, ",") != strings.Join(want, ",") {
+		t.Fatalf("auditoria = %v, quer %v (dry-run não audita)", actions, want)
+	}
+	bySchool, _ := e.svc.ListAudit(ctx, "sch_a", 0)
+	if len(bySchool) != 5 {
+		t.Fatalf("filtro por escola = %d", len(bySchool))
+	}
+	if list[3].Detail != "6 usuário(s), 2 turma(s), 4 matrícula(s)" {
+		t.Errorf("detalhe da importação = %q", list[3].Detail)
+	}
+}
+
+// A CLI aparece na auditoria quando não há operador no contexto.
+func TestAuditDefaultsToCLI(t *testing.T) {
+	e := newBOEnv(t)
+	if _, err := e.svc.CreateSchool(context.Background(), "sch_a", testProfile("A", 2)); err != nil {
+		t.Fatal(err)
+	}
+	list, _ := e.svc.ListAudit(context.Background(), "", 0)
+	if len(list) != 1 || list[0].OperatorEmail != "cli" {
+		t.Fatalf("auditoria = %+v", list)
+	}
+}
+
+// BO-04, BO-05: visões da escola.
+func TestSchoolViews(t *testing.T) {
+	e := newBOEnv(t)
+	ctx := context.Background()
+	_, _ = e.svc.CreateSchool(ctx, "sch_a", testProfile("Escola A", 3))
+	_, _ = e.svc.CreateSchool(ctx, "sch_b", testProfile("Escola B", 4))
+	rep, err := e.svc.Import(ctx, parseInput(t, classesCSV, usersCSV))
+	if err != nil || rep.HasErrors() {
+		t.Fatal(err, rep.Errors)
+	}
+	if err := e.ids.AcceptInvite(ctx, rep.Users[0].InviteToken, "senha-marcia"); err != nil {
+		t.Fatal(err)
+	}
+
+	stats, err := e.svc.ListSchoolStats(ctx)
+	if err != nil || len(stats) != 2 {
+		t.Fatalf("stats = %+v %v", stats, err)
+	}
+	a := stats[0]
+	if a.Users != 6 || a.Active != 1 || a.Pending != 5 || a.Students != 3 || a.Classes != 2 {
+		t.Fatalf("stats sch_a = %+v", a)
+	}
+	if stats[1].Users != 0 {
+		t.Fatalf("stats sch_b = %+v", stats[1])
+	}
+
+	users, err := e.svc.SchoolUsers(ctx, "sch_a")
+	if err != nil || len(users) != 6 {
+		t.Fatalf("users = %v", err)
+	}
+	if users[0].Role != lessonplan.RoleCoordinator || users[len(users)-1].Role != lessonplan.RoleStudent {
+		t.Errorf("ordem por papel = %s … %s", users[0].Role, users[len(users)-1].Role)
+	}
+	for _, u := range users {
+		if u.Name == "Bruno Melo" && strings.Join(u.ClassNames, "|") != "5º ano A|5º ano B" {
+			t.Errorf("turmas do Bruno = %v", u.ClassNames)
+		}
+	}
+	classes, err := e.svc.SchoolClasses(ctx, "sch_a")
+	if err != nil || len(classes) != 2 || classes[0].OwnerName != "Márcia Lima" || classes[0].Students != 2 {
+		t.Fatalf("classes = %+v %v", classes, err)
+	}
+	if _, err := e.svc.SchoolUsers(ctx, "sch_x"); lessonplan.CodeOf(err) != lessonplan.CodeNotFound {
+		t.Fatalf("escola inexistente = %v", err)
+	}
+	u, err := e.svc.UserByID(ctx, users[0].ID)
+	if err != nil || u.PasswordHash != "" {
+		t.Fatalf("UserByID = %+v %v", u, err)
+	}
+}
+
+func TestBackofficeNotConfigured(t *testing.T) {
+	svc := backoffice.New(backoffice.Deps{})
+	if _, err := svc.OperatorLogin(context.Background(), "a@b.c", "x"); lessonplan.CodeOf(err) != lessonplan.CodeInternal {
+		t.Fatalf("login sem config = %v", err)
+	}
+	if _, _, err := svc.CreateOperator(context.Background(), "a@b.c", "x"); lessonplan.CodeOf(err) != lessonplan.CodeInternal {
+		t.Fatalf("create sem config = %v", err)
+	}
+	if _, _, err := svc.VerifyOperator(context.Background(), "x"); err == nil {
+		t.Fatal("verify sem config aceitou")
+	}
+}

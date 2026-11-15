@@ -22,6 +22,11 @@ export type MockState = {
   handoff: { module: string; seed: HandoffSeed } | null
   coverage: Coverage
   coverageByBimester: Map<string, Coverage>
+  /** SPEC-015: convites pendentes (token → convite), contas ativadas e logins negados. */
+  invites: Map<string, { login: string; school_name: string; user: User; used: boolean }>
+  invitedAccounts: Map<string, { password: string; user: User }>
+  deniedLogins: Map<string, string>
+  acceptCalls: number
 }
 
 export function json(status: number, payload: unknown): JsonResult {
@@ -40,11 +45,47 @@ export function handleAuth(state: MockState, method: string, path: string, paylo
       user: state.session,
     })
   }
+  if (method === 'POST' && path === '/v1/auth/invites/inspect') {
+    const body = payload as { token?: string }
+    const invite = state.invites.get(body?.token ?? '')
+    if (!invite || invite.used) {
+      return json(404, { error: { code: 'not_found', message: 'convite inválido ou expirado' } })
+    }
+    return json(200, {
+      name: invite.user.name,
+      login: invite.login,
+      school_name: invite.school_name,
+      expires_at: '2026-11-24T09:00:00Z',
+    })
+  }
+  if (method === 'POST' && path === '/v1/auth/invites/accept') {
+    state.acceptCalls++
+    const body = payload as { token?: string; password?: string }
+    const invite = state.invites.get(body?.token ?? '')
+    if (!invite || invite.used) {
+      return json(404, { error: { code: 'not_found', message: 'convite inválido ou expirado' } })
+    }
+    // Mesma regra e status da API (US-07, IV-07): senha curta é 422 e o convite segue válido.
+    if ([...(body.password ?? '')].length < 8) {
+      return json(422, {
+        error: { code: 'validation_failed', message: 'a senha precisa ter pelo menos 8 caracteres' },
+      })
+    }
+    invite.used = true
+    state.invitedAccounts.set(invite.login.toLowerCase(), { password: body.password ?? '', user: invite.user })
+    return { status: 204, contentType: 'application/json', body: '' }
+  }
   if (method === 'POST' && path === '/v1/auth/login') {
-    const body = payload as { email?: string; password?: string }
-    const account = USERS[body.email ?? '']
+    // LG-01: `login` (e-mail ou usuário) tem precedência; `email` segue aceito.
+    const body = payload as { login?: string; email?: string; password?: string }
+    const identifier = (body.login ?? body.email ?? '').trim().toLowerCase()
+    const account = USERS[identifier] ?? state.invitedAccounts.get(identifier)
     if (!account || account.password !== body.password) {
       return json(401, { error: { code: 'unauthenticated', message: 'credenciais inválidas' } })
+    }
+    const denied = state.deniedLogins.get(identifier)
+    if (denied) {
+      return json(403, { error: { code: denied, message: 'acesso negado' } })
     }
     state.session = account.user
     return json(200, {

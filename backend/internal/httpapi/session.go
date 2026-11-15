@@ -12,7 +12,9 @@ import (
 
 const refreshCookieName = "didax_refresh"
 
+// loginRequest aceita login (e-mail ou usuário) e, por compatibilidade, email (LG-01).
 type loginRequest struct {
+	Login    string `json:"login"`
 	Email    string `json:"email"`
 	Password string `json:"password"`
 }
@@ -23,7 +25,8 @@ type refreshRequest struct {
 
 type sessionUserResponse struct {
 	ID       string   `json:"id"`
-	Email    string   `json:"email"`
+	Email    string   `json:"email,omitempty"`
+	Username string   `json:"username,omitempty"`
 	Name     string   `json:"name"`
 	Role     string   `json:"role"`
 	TenantID string   `json:"tenant_id"`
@@ -47,13 +50,18 @@ func (s *Server) login(w http.ResponseWriter, r *http.Request) {
 		s.writeError(w, r, err)
 		return
 	}
-	key := strings.ToLower(strings.TrimSpace(req.Email))
+	// Chave pelo mesmo identificador que o login usa (login tem precedência
+	// sobre email, LG-01): quem entra por usuário também tem limite (Fase 5).
+	key := strings.ToLower(strings.TrimSpace(req.Login))
+	if key == "" {
+		key = strings.ToLower(strings.TrimSpace(req.Email))
+	}
 	if s.loginLimiter.Exceeded(key) {
 		s.writeError(w, r, errLoginRateLimited())
 		return
 	}
 	sess, err := s.identity.Login(r.Context(), appidentity.Credentials{
-		Email: req.Email, Password: req.Password,
+		Login: req.Login, Email: req.Email, Password: req.Password,
 	})
 	if err != nil {
 		if key != "" {
@@ -113,7 +121,7 @@ func (s *Server) writeSession(w http.ResponseWriter, sess *appidentity.Session) 
 		AccessToken: sess.AccessToken,
 		ExpiresIn:   sess.ExpiresIn,
 		User: sessionUserResponse{
-			ID: sess.User.ID, Email: sess.User.Email, Name: sess.User.Name,
+			ID: sess.User.ID, Email: sess.User.Email, Username: sess.User.Username, Name: sess.User.Name,
 			Role: string(sess.User.Role), TenantID: sess.User.TenantID, ClassIDs: sess.User.ClassIDs,
 		},
 	})

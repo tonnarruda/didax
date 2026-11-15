@@ -39,6 +39,11 @@ type Repo struct {
 	users             *mongo.Collection
 	refresh           *mongo.Collection
 	accessDeny        *mongo.Collection
+	invites           *mongo.Collection
+	schools           *mongo.Collection
+	operators         *mongo.Collection
+	audit             *mongo.Collection
+	aiUsage           *mongo.Collection
 	aiThreads         *mongo.Collection
 	handoffs          *mongo.Collection
 	notificationReads *mongo.Collection
@@ -62,6 +67,11 @@ func NewRepo(db *mongo.Database) *Repo {
 		users:             db.Collection(CollUsers),
 		refresh:           db.Collection(CollRefreshSessions),
 		accessDeny:        db.Collection(CollAccessDenylist),
+		invites:           db.Collection(CollInvites),
+		schools:           db.Collection(CollSchools),
+		operators:         db.Collection(CollOperators),
+		audit:             db.Collection(CollAuditLog),
+		aiUsage:           db.Collection(CollAIUsage),
 		aiThreads:         db.Collection(CollAIChatThreads),
 		handoffs:          db.Collection(CollHandoffs),
 		notificationReads: db.Collection(CollNotificationReads),
@@ -216,13 +226,18 @@ func (r *Repo) EnsureIndexes(ctx context.Context) error {
 	}); err != nil {
 		return fmt.Errorf("mongo: índices de %s: %w", CollFluencyAttempts, err)
 	}
-	if _, err := r.users.Indexes().CreateMany(ctx, []mongo.IndexModel{
-		{Keys: bson.D{{Key: "email", Value: 1}}, Options: options.Index().SetUnique(true)},
-	}); err != nil {
-		return fmt.Errorf("mongo: índices de %s: %w", CollUsers, err)
+	if err := r.ensureIdentityIndexes(ctx); err != nil {
+		return err
+	}
+	if err := r.ensureBackofficeIndexes(ctx); err != nil {
+		return err
+	}
+	if err := r.ensureUsageIndexes(ctx); err != nil {
+		return err
 	}
 	if _, err := r.refresh.Indexes().CreateMany(ctx, []mongo.IndexModel{
 		{Keys: bson.D{{Key: "family_id", Value: 1}}},
+		{Keys: bson.D{{Key: "user_id", Value: 1}}},
 		{Keys: bson.D{{Key: "expires_at", Value: 1}}},
 	}); err != nil {
 		return fmt.Errorf("mongo: índices de %s: %w", CollRefreshSessions, err)

@@ -5,6 +5,7 @@ import (
 	"time"
 
 	"github.com/tonnarruda/didax/backend/internal/domain/identity"
+	"github.com/tonnarruda/didax/backend/internal/domain/school"
 )
 
 // UserDirectory persiste o diretório de usuários da escola.
@@ -13,7 +14,39 @@ type UserDirectory interface {
 	UpdateUser(ctx context.Context, u *identity.User) error
 	FindUserByEmail(ctx context.Context, email string) (*identity.User, error)
 	FindUserByID(ctx context.Context, id string) (*identity.User, error)
+	// FindUserByUsername busca pelo usuário normalizado (SPEC-015 LG-02).
+	FindUserByUsername(ctx context.Context, username string) (*identity.User, error)
+	// ListUsersByTenant devolve todos os usuários de uma escola.
+	ListUsersByTenant(ctx context.Context, tenantID string) ([]*identity.User, error)
 	CountUsers(ctx context.Context) (int64, error)
+	// TouchLastLogin grava o horário do último acesso, sem tocar no resto (BO-15).
+	TouchLastLogin(ctx context.Context, userID string, at time.Time) error
+	// ActivateWithPassword grava a senha e ativa o usuário numa única escrita,
+	// recusando quem está desativado (IV-07). Não toca nos outros campos.
+	ActivateWithPassword(ctx context.Context, userID, passwordHash string) error
+}
+
+// InviteStore persiste convites de uso único (SPEC-015 §4.4). Só o hash do token.
+type InviteStore interface {
+	InsertInvite(ctx context.Context, inv identity.Invite) error
+	FindInvite(ctx context.Context, tokenHash string) (*identity.Invite, error)
+	// ConsumeInvite marca o convite como usado se ainda for utilizável em at.
+	// Atômico: devolve NotFound quando outro consumo venceu a corrida (IV-03).
+	ConsumeInvite(ctx context.Context, tokenHash string, at time.Time) error
+	// RevokeUserInvites revoga os convites ainda não usados do usuário (IV-04).
+	RevokeUserInvites(ctx context.Context, userID string, at time.Time) error
+	// HasUsableInvite indica se o usuário tem convite utilizável em at (IM-12).
+	HasUsableInvite(ctx context.Context, userID string, at time.Time) (bool, error)
+}
+
+// SchoolRepository persiste as escolas (SPEC-015 §4.1).
+type SchoolRepository interface {
+	InsertSchool(ctx context.Context, s *school.School) error
+	UpdateSchool(ctx context.Context, s *school.School) error
+	FindSchool(ctx context.Context, id string) (*school.School, error)
+	// FindSchoolByCNPJ busca pelo CNPJ (só dígitos). CNPJ é único (BO-11).
+	FindSchoolByCNPJ(ctx context.Context, cnpj string) (*school.School, error)
+	ListSchools(ctx context.Context) ([]*school.School, error)
 }
 
 // RefreshSession é um refresh token persistido (só o hash).
@@ -38,6 +71,13 @@ type SessionStore interface {
 	// RevokeRefreshFamily revoga a família inteira (logout, roubo) e desmarca
 	// Rotated: depois disso nenhum token da família tem tolerância.
 	RevokeRefreshFamily(ctx context.Context, familyID string, at time.Time) error
+	// RevokeUserRefresh revoga todos os refresh do usuário (troca/redefinição de senha).
+	RevokeUserRefresh(ctx context.Context, userID string, at time.Time) error
 	RevokeAccess(ctx context.Context, jti string, until time.Time) error
 	AccessRevoked(ctx context.Context, jti string) (bool, error)
+	// RevokeUserAccess invalida todo access token do usuário emitido antes de
+	// cutoff (troca de senha, desativação). A marca expira em until.
+	RevokeUserAccess(ctx context.Context, userID string, cutoff, until time.Time) error
+	// AccessRevokedFor consulta jti e corte do usuário numa só leitura.
+	AccessRevokedFor(ctx context.Context, jti, userID string, issuedAt time.Time) (bool, error)
 }

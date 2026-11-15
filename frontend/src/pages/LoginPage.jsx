@@ -2,19 +2,25 @@ import { useState } from 'react'
 import { Navigate, useLocation, useNavigate } from 'react-router-dom'
 
 import { login } from '../api/auth.js'
-import { ErrorCode } from '../api/client.js'
 import Logo from '../components/Logo.jsx'
 import { useAuth } from '../hooks/useAuth.jsx'
 import { areaAllowedForRole, homePathForRole } from '../lib/session.js'
+import { loginErrorMessage } from '../lib/loginError.js'
 import '../components/ui.css'
 import './LoginPage.css'
+
+/** Credenciais de demonstração só no build de desenvolvimento (SPEC-015 LG-04). */
+const SHOW_DEMO = import.meta.env.DEV === true
 
 /** Tela de entrada. Papel e tenant vêm do diretório, não da URL. */
 export default function LoginPage() {
   const { user, ready, refreshUser } = useAuth()
   const navigate = useNavigate()
   const location = useLocation()
-  const [email, setEmail] = useState('ana@escola.didax')
+  const fromInvite = new URLSearchParams(location.search).get('convite') === 'ok'
+  const [email, setEmail] = useState(
+    () => location.state?.login ?? (SHOW_DEMO && !fromInvite ? 'ana@escola.didax' : ''),
+  )
   const [password, setPassword] = useState('')
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
@@ -37,11 +43,7 @@ export default function LoginPage() {
         : homePathForRole(data.user.role)
       navigate(dest, { replace: true })
     } catch (err) {
-      setError(
-        err.code === ErrorCode.rateLimited
-          ? 'Muitas tentativas com senha errada. Aguarde alguns minutos e tente de novo.'
-          : err.userMessage || 'Não foi possível entrar.',
-      )
+      setError(loginErrorMessage(err))
     } finally {
       setBusy(false)
     }
@@ -56,16 +58,24 @@ export default function LoginPage() {
           Use a conta da escola. O papel (professor, coordenador ou aluno) vem do
           diretório, não da barra de endereço.
         </p>
+        {fromInvite && (
+          <p className="login__notice" role="status">
+            Senha criada. Agora entre com seu login e a nova senha.
+          </p>
+        )}
         {error && (
           <p className="login__error" role="alert">
             {error}
           </p>
         )}
         <label className="login__field" htmlFor="login-email">
-          E-mail
+          E-mail ou usuário
           <input
             id="login-email"
-            type="email"
+            type="text"
+            autoCapitalize="none"
+            autoCorrect="off"
+            spellCheck={false}
             autoComplete="username"
             value={email}
             onChange={(e) => setEmail(e.target.value)}
@@ -88,7 +98,7 @@ export default function LoginPage() {
         </button>
         {/* Só no ambiente local: em produção a senha demo é outra e não pode
             aparecer na tela de quem abre o login. */}
-        {import.meta.env.DEV && (
+        {SHOW_DEMO && (
           <p className="login__hint">
             Piloto: ana@escola.didax, celia@escola.didax ou ana.beatriz@aluno.didax
             — senha <code>Didax!demo</code>.

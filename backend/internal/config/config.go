@@ -44,6 +44,14 @@ type Config struct {
 	JWTPrivateKeyPEM  string
 	JWTPrivateKeyFile string
 	DemoPassword      string
+	// SeedDemo grava usuários e escola de demonstração com diretório vazio.
+	// Desligado em produção, salvo AUTH_SEED_DEMO=true (SPEC-015 LG-05).
+	SeedDemo bool
+	// TrustedProxies são CIDRs cujo X-Forwarded-For identifica o cliente
+	// (limite por IP das rotas de convite, SPEC-015 IV-10).
+	TrustedProxies string
+	// AppBaseURL é a URL pública do app, usada nos links de convite.
+	AppBaseURL string
 
 	AIProvider      string
 	AnthropicAPIKey string
@@ -80,6 +88,9 @@ func Load() (Config, error) {
 		JWTPrivateKeyPEM:    env("JWT_PRIVATE_KEY", ""),
 		JWTPrivateKeyFile:   env("JWT_PRIVATE_KEY_FILE", ""),
 		DemoPassword:        env("AUTH_DEMO_PASSWORD", DefaultDemoPassword),
+		SeedDemo:            envBool("AUTH_SEED_DEMO", !IsProduction()),
+		TrustedProxies:      env("TRUSTED_PROXIES", ""),
+		AppBaseURL:          env("APP_BASE_URL", ""),
 		AIProvider:          env("AI_PROVIDER", AIClaude),
 		AnthropicAPIKey:     firstNonEmpty(env("ANTHROPIC_API_KEY", ""), env("CLAUDE_API_KEY", "")),
 		AIModel:             env("AI_MODEL", "claude-sonnet-5"),
@@ -114,10 +125,10 @@ func Load() (Config, error) {
 		if c.JWTAudience == "" {
 			problems = append(problems, "JWT_AUDIENCE não pode ser vazio")
 		}
-		// As contas demo são semeadas em todo boot com AUTH_DEMO_PASSWORD, e a
-		// senha padrão é pública (README, tela de login). Em produção, exige
-		// uma senha própria.
-		if IsProduction() && c.DemoPassword == DefaultDemoPassword {
+		// As contas demo são semeadas com AUTH_DEMO_PASSWORD, e a senha padrão
+		// é pública (README, tela de login). Em produção o seed fica desligado
+		// (LG-05); quem o religar com AUTH_SEED_DEMO=true precisa de senha própria.
+		if IsProduction() && c.SeedDemo && c.DemoPassword == DefaultDemoPassword {
 			problems = append(problems, "AUTH_DEMO_PASSWORD com a senha padrão é recusado em produção: defina uma senha própria")
 		}
 	case AuthDev:

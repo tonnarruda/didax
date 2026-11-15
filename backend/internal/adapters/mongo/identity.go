@@ -3,6 +3,8 @@ package mongo
 import (
 	"context"
 	"errors"
+	"fmt"
+	"strings"
 	"time"
 
 	"go.mongodb.org/mongo-driver/bson"
@@ -11,6 +13,7 @@ import (
 
 	"github.com/tonnarruda/didax/backend/internal/domain/identity"
 	"github.com/tonnarruda/didax/backend/internal/domain/lessonplan"
+	"github.com/tonnarruda/didax/backend/internal/domain/school"
 	"github.com/tonnarruda/didax/backend/internal/ports"
 )
 
@@ -18,17 +21,73 @@ const (
 	CollUsers           = "users"
 	CollRefreshSessions = "refresh_sessions"
 	CollAccessDenylist  = "access_denylist"
+	CollInvites         = "invites"
+	CollSchools         = "schools"
 )
 
+// Nomes dos índices de unicidade do diretório (SPEC-015 US-01). Parciais: só
+// indexam documentos em que o campo existe, então e-mail e usuário são opcionais.
+const (
+	idxUsersEmail    = "email_unique"
+	idxUsersUsername = "username_unique"
+	idxSchoolsCNPJ   = "cnpj_unique"
+	// idxUsersEmailLegacy é o índice único não parcial anterior à SPEC-015.
+	idxUsersEmailLegacy = "email_1"
+)
+
+// inviteRetention mantém o convite expirado por mais 30 dias antes do TTL apagar.
+const inviteRetention = 30 * 24 * time.Hour
+
 type userDoc struct {
-	ID           string    `bson:"_id"`
-	Email        string    `bson:"email"`
-	PasswordHash string    `bson:"password_hash"`
-	Name         string    `bson:"name"`
-	Role         string    `bson:"role"`
-	TenantID     string    `bson:"tenant_id"`
-	ClassIDs     []string  `bson:"class_ids,omitempty"`
-	CreatedAt    time.Time `bson:"created_at"`
+	ID           string     `bson:"_id"`
+	Email        string     `bson:"email,omitempty"`
+	Username     string     `bson:"username,omitempty"`
+	PasswordHash string     `bson:"password_hash,omitempty"`
+	Name         string     `bson:"name"`
+	Role         string     `bson:"role"`
+	TenantID     string     `bson:"tenant_id"`
+	ClassIDs     []string   `bson:"class_ids,omitempty"`
+	Status       string     `bson:"status,omitempty"`
+	CreatedAt    time.Time  `bson:"created_at"`
+	LastLoginAt  *time.Time `bson:"last_login_at,omitempty"`
+}
+
+type inviteDoc struct {
+	TokenHash string     `bson:"_id"`
+	UserID    string     `bson:"user_id"`
+	TenantID  string     `bson:"tenant_id"`
+	CreatedAt time.Time  `bson:"created_at"`
+	ExpiresAt time.Time  `bson:"expires_at"`
+	UsedAt    *time.Time `bson:"used_at,omitempty"`
+	RevokedAt *time.Time `bson:"revoked_at,omitempty"`
+}
+
+type addressDoc struct {
+	CEP        string `bson:"cep,omitempty"`
+	Street     string `bson:"street,omitempty"`
+	Number     string `bson:"number,omitempty"`
+	Complement string `bson:"complement,omitempty"`
+	District   string `bson:"district,omitempty"`
+	City       string `bson:"city,omitempty"`
+	UF         string `bson:"uf,omitempty"`
+}
+
+type contactDoc struct {
+	Name  string `bson:"name,omitempty"`
+	Email string `bson:"email,omitempty"`
+	Phone string `bson:"phone,omitempty"`
+}
+
+type schoolDoc struct {
+	ID        string     `bson:"_id"`
+	Name      string     `bson:"name"`
+	LegalName string     `bson:"legal_name,omitempty"`
+	CNPJ      string     `bson:"cnpj,omitempty"`
+	Address   addressDoc `bson:"address,omitempty"`
+	Contact   contactDoc `bson:"contact,omitempty"`
+	Status    string     `bson:"status"`
+	CreatedAt time.Time  `bson:"created_at"`
+	UpdatedAt time.Time  `bson:"updated_at"`
 }
 
 type refreshDoc struct {
@@ -43,22 +102,87 @@ type refreshDoc struct {
 type denyDoc struct {
 	JTI   string    `bson:"_id"`
 	Until time.Time `bson:"until"`
+	// Cutoff só existe na marca por usuário (_id "usr:<id>"): access emitido
+	// antes dele está revogado.
+	Cutoff *time.Time `bson:"cutoff,omitempty"`
 }
 
 func toUserDoc(u *identity.User) userDoc {
 	return userDoc{
-		ID: u.ID, Email: identity.NormalizeEmail(u.Email), PasswordHash: u.PasswordHash,
-		Name: u.Name, Role: string(u.Role), TenantID: u.TenantID, ClassIDs: u.ClassIDs,
-		CreatedAt: u.CreatedAt,
+		ID: u.ID, Email: identity.NormalizeEmail(u.Email), Username: identity.NormalizeUsername(u.Username),
+		PasswordHash: u.PasswordHash, Name: u.Name, Role: string(u.Role), TenantID: u.TenantID,
+		ClassIDs: u.ClassIDs, Status: string(u.Status), CreatedAt: u.CreatedAt, LastLoginAt: u.LastLoginAt,
 	}
 }
 
 func (d userDoc) toDomain() *identity.User {
 	return &identity.User{
-		ID: d.ID, Email: d.Email, PasswordHash: d.PasswordHash, Name: d.Name,
+		ID: d.ID, Email: d.Email, Username: d.Username, PasswordHash: d.PasswordHash, Name: d.Name,
 		Role: lessonplan.Role(d.Role), TenantID: d.TenantID, ClassIDs: d.ClassIDs,
-		CreatedAt: d.CreatedAt.UTC(),
+		Status: identity.Status(d.Status), CreatedAt: d.CreatedAt.UTC(), LastLoginAt: utcPtr(d.LastLoginAt),
 	}
+}
+
+// ensureIdentityIndexes cria os índices do diretório e migra o índice único de
+// e-mail não parcial (anterior à SPEC-015), que impediria usuários sem e-mail.
+func (r *Repo) ensureIdentityIndexes(ctx context.Context) error {
+	if err := r.dropLegacyEmailIndex(ctx); err != nil {
+		return fmt.Errorf("mongo: migrar índice de e-mail: %w", err)
+	}
+	if _, err := r.users.Indexes().CreateMany(ctx, []mongo.IndexModel{
+		{
+			Keys: bson.D{{Key: "email", Value: 1}},
+			Options: options.Index().SetName(idxUsersEmail).SetUnique(true).
+				SetPartialFilterExpression(bson.M{"email": bson.M{"$type": "string"}}),
+		},
+		{
+			Keys: bson.D{{Key: "username", Value: 1}},
+			Options: options.Index().SetName(idxUsersUsername).SetUnique(true).
+				SetPartialFilterExpression(bson.M{"username": bson.M{"$type": "string"}}),
+		},
+		{Keys: bson.D{{Key: "tenant_id", Value: 1}}},
+	}); err != nil {
+		return fmt.Errorf("mongo: índices de %s: %w", CollUsers, err)
+	}
+	if _, err := r.schools.Indexes().CreateOne(ctx, mongo.IndexModel{
+		Keys: bson.D{{Key: "cnpj", Value: 1}},
+		Options: options.Index().SetName(idxSchoolsCNPJ).SetUnique(true).
+			SetPartialFilterExpression(bson.M{"cnpj": bson.M{"$type": "string"}}),
+	}); err != nil {
+		return fmt.Errorf("mongo: índices de %s: %w", CollSchools, err)
+	}
+	if _, err := r.invites.Indexes().CreateMany(ctx, []mongo.IndexModel{
+		{Keys: bson.D{{Key: "user_id", Value: 1}}},
+		{
+			Keys:    bson.D{{Key: "expires_at", Value: 1}},
+			Options: options.Index().SetExpireAfterSeconds(int32(inviteRetention.Seconds())),
+		},
+	}); err != nil {
+		return fmt.Errorf("mongo: índices de %s: %w", CollInvites, err)
+	}
+	return nil
+}
+
+func (r *Repo) dropLegacyEmailIndex(ctx context.Context) error {
+	cur, err := r.users.Indexes().List(ctx)
+	if err != nil {
+		return err
+	}
+	defer cur.Close(ctx)
+	for cur.Next(ctx) {
+		var spec struct {
+			Name    string `bson:"name"`
+			Partial bson.M `bson:"partialFilterExpression"`
+		}
+		if err := cur.Decode(&spec); err != nil {
+			return err
+		}
+		if spec.Name == idxUsersEmailLegacy && spec.Partial == nil {
+			_, err := r.users.Indexes().DropOne(ctx, idxUsersEmailLegacy)
+			return err
+		}
+	}
+	return cur.Err()
 }
 
 // InsertUser grava um usuário no diretório.
@@ -73,6 +197,9 @@ func (r *Repo) InsertUser(ctx context.Context, u *identity.User) error {
 // UpdateUser substitui o registro.
 func (r *Repo) UpdateUser(ctx context.Context, u *identity.User) error {
 	res, err := r.users.ReplaceOne(ctx, bson.M{"_id": u.ID}, toUserDoc(u))
+	if mongo.IsDuplicateKeyError(err) {
+		return lessonplan.Conflict("usuário já existe")
+	}
 	if err != nil {
 		return err
 	}
@@ -84,8 +211,12 @@ func (r *Repo) UpdateUser(ctx context.Context, u *identity.User) error {
 
 // FindUserByEmail busca pelo e-mail normalizado.
 func (r *Repo) FindUserByEmail(ctx context.Context, email string) (*identity.User, error) {
+	e := identity.NormalizeEmail(email)
+	if e == "" {
+		return nil, lessonplan.NotFound("usuário não encontrado")
+	}
 	var d userDoc
-	err := r.users.FindOne(ctx, bson.M{"email": identity.NormalizeEmail(email)}).Decode(&d)
+	err := r.users.FindOne(ctx, bson.M{"email": e}).Decode(&d)
 	if errors.Is(err, mongo.ErrNoDocuments) {
 		return nil, lessonplan.NotFound("usuário não encontrado")
 	}
@@ -93,6 +224,41 @@ func (r *Repo) FindUserByEmail(ctx context.Context, email string) (*identity.Use
 		return nil, err
 	}
 	return d.toDomain(), nil
+}
+
+// FindUserByUsername busca pelo usuário normalizado.
+func (r *Repo) FindUserByUsername(ctx context.Context, username string) (*identity.User, error) {
+	n := identity.NormalizeUsername(username)
+	if n == "" {
+		return nil, lessonplan.NotFound("usuário não encontrado")
+	}
+	var d userDoc
+	err := r.users.FindOne(ctx, bson.M{"username": n}).Decode(&d)
+	if errors.Is(err, mongo.ErrNoDocuments) {
+		return nil, lessonplan.NotFound("usuário não encontrado")
+	}
+	if err != nil {
+		return nil, err
+	}
+	return d.toDomain(), nil
+}
+
+// ListUsersByTenant devolve os usuários da escola, ordenados por ID.
+func (r *Repo) ListUsersByTenant(ctx context.Context, tenantID string) ([]*identity.User, error) {
+	cur, err := r.users.Find(ctx, bson.M{"tenant_id": tenantID}, options.Find().SetSort(bson.D{{Key: "_id", Value: 1}}))
+	if err != nil {
+		return nil, err
+	}
+	defer cur.Close(ctx)
+	out := make([]*identity.User, 0)
+	for cur.Next(ctx) {
+		var d userDoc
+		if err := cur.Decode(&d); err != nil {
+			return nil, err
+		}
+		out = append(out, d.toDomain())
+	}
+	return out, cur.Err()
 }
 
 // FindUserByID busca pelo ID.
@@ -150,10 +316,47 @@ func (r *Repo) RevokeRefreshFamily(ctx context.Context, familyID string, at time
 	return err
 }
 
+// RevokeUserRefresh revoga todos os refresh do usuário e tira a tolerância de
+// rotação dos já rotacionados (M9). $min preserva a data de quem já estava
+// revogado e grava at em quem não estava.
+func (r *Repo) RevokeUserRefresh(ctx context.Context, userID string, at time.Time) error {
+	_, err := r.refresh.UpdateMany(ctx,
+		bson.M{"user_id": userID},
+		bson.M{"$min": bson.M{"revoked_at": at}, "$set": bson.M{"rotated": false}})
+	return err
+}
+
 // RevokeAccess coloca o jti na denylist.
 func (r *Repo) RevokeAccess(ctx context.Context, jti string, until time.Time) error {
 	_, err := r.accessDeny.UpdateOne(ctx, bson.M{"_id": jti}, bson.M{"$set": bson.M{"until": until}}, options.Update().SetUpsert(true))
 	return err
+}
+
+func userDenyKey(userID string) string { return "usr:" + userID }
+
+// RevokeUserAccess grava o corte do usuário; o TTL de "until" limpa sozinho.
+func (r *Repo) RevokeUserAccess(ctx context.Context, userID string, cutoff, until time.Time) error {
+	_, err := r.accessDeny.UpdateOne(ctx, bson.M{"_id": userDenyKey(userID)},
+		bson.M{"$set": bson.M{"until": until, "cutoff": cutoff}}, options.Update().SetUpsert(true))
+	return err
+}
+
+// AccessRevokedFor: jti na denylist ou token anterior ao corte do usuário.
+func (r *Repo) AccessRevokedFor(ctx context.Context, jti, userID string, issuedAt time.Time) (bool, error) {
+	cur, err := r.accessDeny.Find(ctx, bson.M{"_id": bson.M{"$in": []string{jti, userDenyKey(userID)}}})
+	if err != nil {
+		return false, err
+	}
+	var docs []denyDoc
+	if err := cur.All(ctx, &docs); err != nil {
+		return false, err
+	}
+	for _, d := range docs {
+		if d.JTI == jti || (d.Cutoff != nil && issuedAt.Before(d.Cutoff.Truncate(time.Second))) {
+			return true, nil
+		}
+	}
+	return false, nil
 }
 
 // AccessRevoked consulta a denylist.
@@ -166,4 +369,215 @@ func (r *Repo) AccessRevoked(ctx context.Context, jti string) (bool, error) {
 		return false, err
 	}
 	return true, nil
+}
+
+// ------------------------------------------------------------------ convites --
+
+// InsertInvite grava um convite (só o hash).
+func (r *Repo) InsertInvite(ctx context.Context, inv identity.Invite) error {
+	_, err := r.invites.InsertOne(ctx, inviteDoc{
+		TokenHash: inv.TokenHash, UserID: inv.UserID, TenantID: inv.TenantID,
+		CreatedAt: inv.CreatedAt, ExpiresAt: inv.ExpiresAt, UsedAt: inv.UsedAt, RevokedAt: inv.RevokedAt,
+	})
+	if mongo.IsDuplicateKeyError(err) {
+		return lessonplan.Conflict("convite já existe")
+	}
+	return err
+}
+
+// FindInvite busca o convite pelo hash.
+func (r *Repo) FindInvite(ctx context.Context, tokenHash string) (*identity.Invite, error) {
+	var d inviteDoc
+	err := r.invites.FindOne(ctx, bson.M{"_id": tokenHash}).Decode(&d)
+	if errors.Is(err, mongo.ErrNoDocuments) {
+		return nil, lessonplan.NotFound("convite não encontrado")
+	}
+	if err != nil {
+		return nil, err
+	}
+	return &identity.Invite{
+		TokenHash: d.TokenHash, UserID: d.UserID, TenantID: d.TenantID,
+		CreatedAt: d.CreatedAt.UTC(), ExpiresAt: d.ExpiresAt.UTC(), UsedAt: d.UsedAt, RevokedAt: d.RevokedAt,
+	}, nil
+}
+
+// ConsumeInvite marca como usado num único UpdateOne condicional (IV-03).
+func (r *Repo) ConsumeInvite(ctx context.Context, tokenHash string, at time.Time) error {
+	res, err := r.invites.UpdateOne(ctx, bson.M{
+		"_id":        tokenHash,
+		"used_at":    nil,
+		"revoked_at": nil,
+		"expires_at": bson.M{"$gt": at},
+	}, bson.M{"$set": bson.M{"used_at": at}})
+	if err != nil {
+		return err
+	}
+	if res.MatchedCount == 0 {
+		return lessonplan.NotFound("convite não encontrado")
+	}
+	return nil
+}
+
+// RevokeUserInvites revoga os convites não usados do usuário.
+func (r *Repo) RevokeUserInvites(ctx context.Context, userID string, at time.Time) error {
+	_, err := r.invites.UpdateMany(ctx, bson.M{
+		"user_id": userID, "used_at": nil, "revoked_at": nil,
+	}, bson.M{"$set": bson.M{"revoked_at": at}})
+	return err
+}
+
+// ------------------------------------------------------------------- escolas --
+
+func toSchoolDoc(s *school.School) schoolDoc {
+	a := s.Address
+	return schoolDoc{
+		ID: s.ID, Name: s.Name, LegalName: s.LegalName, CNPJ: s.CNPJ,
+		Address: addressDoc{CEP: a.CEP, Street: a.Street, Number: a.Number, Complement: a.Complement, District: a.District, City: a.City, UF: a.UF},
+		Contact: contactDoc{Name: s.Contact.Name, Email: s.Contact.Email, Phone: s.Contact.Phone},
+		Status:  string(s.Status), CreatedAt: s.CreatedAt, UpdatedAt: s.UpdatedAt,
+	}
+}
+
+func (d schoolDoc) toDomain() *school.School {
+	a := d.Address
+	return &school.School{
+		ID: d.ID, Name: d.Name, LegalName: d.LegalName, CNPJ: d.CNPJ,
+		Address: school.Address{CEP: a.CEP, Street: a.Street, Number: a.Number, Complement: a.Complement, District: a.District, City: a.City, UF: a.UF},
+		Contact: school.Contact{Name: d.Contact.Name, Email: d.Contact.Email, Phone: d.Contact.Phone},
+		Status:  school.Status(d.Status), CreatedAt: d.CreatedAt.UTC(), UpdatedAt: d.UpdatedAt.UTC(),
+	}
+}
+
+// FindSchoolByCNPJ busca pelo CNPJ.
+func (r *Repo) FindSchoolByCNPJ(ctx context.Context, cnpj string) (*school.School, error) {
+	if cnpj == "" {
+		return nil, lessonplan.NotFound("escola não encontrada")
+	}
+	var d schoolDoc
+	err := r.schools.FindOne(ctx, bson.M{"cnpj": cnpj}).Decode(&d)
+	if errors.Is(err, mongo.ErrNoDocuments) {
+		return nil, lessonplan.NotFound("escola não encontrada")
+	}
+	if err != nil {
+		return nil, err
+	}
+	return d.toDomain(), nil
+}
+
+// InsertSchool grava uma escola nova.
+func (r *Repo) InsertSchool(ctx context.Context, s *school.School) error {
+	_, err := r.schools.InsertOne(ctx, toSchoolDoc(s))
+	if mongo.IsDuplicateKeyError(err) {
+		if s.CNPJ != "" && strings.Contains(err.Error(), idxSchoolsCNPJ) {
+			return lessonplan.Conflict("já existe uma escola com este CNPJ")
+		}
+		return lessonplan.Conflict("escola já existe")
+	}
+	return err
+}
+
+// UpdateSchool substitui a escola.
+func (r *Repo) UpdateSchool(ctx context.Context, s *school.School) error {
+	res, err := r.schools.ReplaceOne(ctx, bson.M{"_id": s.ID}, toSchoolDoc(s))
+	if mongo.IsDuplicateKeyError(err) {
+		return lessonplan.Conflict("já existe uma escola com este CNPJ")
+	}
+	if err != nil {
+		return err
+	}
+	if res.MatchedCount == 0 {
+		return lessonplan.NotFound("escola não encontrada")
+	}
+	return nil
+}
+
+// FindSchool busca a escola pelo ID.
+func (r *Repo) FindSchool(ctx context.Context, id string) (*school.School, error) {
+	var d schoolDoc
+	err := r.schools.FindOne(ctx, bson.M{"_id": id}).Decode(&d)
+	if errors.Is(err, mongo.ErrNoDocuments) {
+		return nil, lessonplan.NotFound("escola não encontrada")
+	}
+	if err != nil {
+		return nil, err
+	}
+	return d.toDomain(), nil
+}
+
+// ListSchools devolve as escolas ordenadas por ID.
+func (r *Repo) ListSchools(ctx context.Context) ([]*school.School, error) {
+	cur, err := r.schools.Find(ctx, bson.M{}, options.Find().SetSort(bson.D{{Key: "_id", Value: 1}}))
+	if err != nil {
+		return nil, err
+	}
+	defer cur.Close(ctx)
+	out := make([]*school.School, 0)
+	for cur.Next(ctx) {
+		var d schoolDoc
+		if err := cur.Decode(&d); err != nil {
+			return nil, err
+		}
+		out = append(out, d.toDomain())
+	}
+	return out, cur.Err()
+}
+
+// ActivateWithPassword grava senha e status num UpdateOne condicional: não
+// sobrescreve outros campos e recusa usuário desativado (IV-07).
+func (r *Repo) ActivateWithPassword(ctx context.Context, userID, passwordHash string) error {
+	res, err := r.users.UpdateOne(ctx,
+		bson.M{"_id": userID, "status": bson.M{"$ne": string(identity.StatusDisabled)}},
+		bson.M{"$set": bson.M{"password_hash": passwordHash, "status": string(identity.StatusActive)}},
+	)
+	if err != nil {
+		return err
+	}
+	if res.MatchedCount == 0 {
+		return lessonplan.NotFound("usuário não encontrado")
+	}
+	return nil
+}
+
+// HasUsableInvite indica se o usuário tem convite utilizável em at.
+func (r *Repo) HasUsableInvite(ctx context.Context, userID string, at time.Time) (bool, error) {
+	n, err := r.invites.CountDocuments(ctx, bson.M{
+		"user_id": userID, "used_at": nil, "revoked_at": nil, "expires_at": bson.M{"$gt": at},
+	}, options.Count().SetLimit(1))
+	return n > 0, err
+}
+
+// TouchLastLogin grava o último acesso com $set: não sobrescreve o resto do cadastro.
+func (r *Repo) TouchLastLogin(ctx context.Context, userID string, at time.Time) error {
+	res, err := r.users.UpdateOne(ctx, bson.M{"_id": userID}, bson.M{"$set": bson.M{"last_login_at": at}})
+	if err != nil {
+		return err
+	}
+	if res.MatchedCount == 0 {
+		return lessonplan.NotFound("usuário não encontrado")
+	}
+	return nil
+}
+
+// ListUsableInvitesExpiring lista convites utilizáveis que vencem em [from, to).
+func (r *Repo) ListUsableInvitesExpiring(ctx context.Context, from, to time.Time) ([]identity.Invite, error) {
+	cur, err := r.invites.Find(ctx, bson.M{
+		"used_at": nil, "revoked_at": nil,
+		"expires_at": bson.M{"$gt": from, "$lt": to},
+	}, options.Find().SetSort(bson.D{{Key: "expires_at", Value: 1}}).SetLimit(500))
+	if err != nil {
+		return nil, err
+	}
+	defer cur.Close(ctx)
+	out := make([]identity.Invite, 0)
+	for cur.Next(ctx) {
+		var d inviteDoc
+		if err := cur.Decode(&d); err != nil {
+			return nil, err
+		}
+		out = append(out, identity.Invite{
+			TokenHash: d.TokenHash, UserID: d.UserID, TenantID: d.TenantID,
+			CreatedAt: d.CreatedAt.UTC(), ExpiresAt: d.ExpiresAt.UTC(),
+		})
+	}
+	return out, cur.Err()
 }

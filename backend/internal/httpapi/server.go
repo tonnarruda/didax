@@ -8,6 +8,7 @@ import (
 	"context"
 	"log/slog"
 	"net/http"
+	"net/netip"
 	"strconv"
 	"strings"
 	"time"
@@ -15,6 +16,7 @@ import (
 	"github.com/tonnarruda/didax/backend/internal/adapters/bncc"
 	"github.com/tonnarruda/didax/backend/internal/app/aichat"
 	"github.com/tonnarruda/didax/backend/internal/app/assessments"
+	"github.com/tonnarruda/didax/backend/internal/app/backoffice"
 	"github.com/tonnarruda/didax/backend/internal/app/calendar"
 	"github.com/tonnarruda/didax/backend/internal/app/classes"
 	"github.com/tonnarruda/didax/backend/internal/app/corrections"
@@ -29,6 +31,7 @@ import (
 	"github.com/tonnarruda/didax/backend/internal/app/reports"
 	appsettings "github.com/tonnarruda/didax/backend/internal/app/settings"
 	"github.com/tonnarruda/didax/backend/internal/domain/lessonplan"
+	"github.com/tonnarruda/didax/backend/internal/ports"
 )
 
 // Server atende as rotas do módulo.
@@ -48,6 +51,7 @@ type Server struct {
 	home           *home.Service
 	notifications  *notifications.Service
 	identity       *appidentity.Service
+	backoffice     *backoffice.Service
 	auth           Authenticator
 	bncc           *bncc.Catalog
 	log            *slog.Logger
@@ -57,7 +61,13 @@ type Server struct {
 	schoolLimiter  *aiLimiter
 	studentLimiter *aiLimiter
 	loginLimiter   *aiLimiter
-	fluencyEnabled bool
+	// SPEC-015/016: convites, backoffice e contador de IA por escola.
+	inviteLimiter        *aiLimiter
+	operatorLoginLimiter *aiLimiter
+	trustedProxies       []netip.Prefix
+	appBaseURL           string
+	aiUsage              ports.AIUsageRecorder
+	fluencyEnabled       bool
 }
 
 // Deps reúne os serviços expostos pelo servidor.
@@ -77,6 +87,7 @@ type Deps struct {
 	Home          *home.Service
 	Notifications *notifications.Service
 	Identity      *appidentity.Service
+	Backoffice    *backoffice.Service
 }
 
 // NewServer monta o servidor. catalog pode ser nil (busca BNCC devolve lista vazia).
@@ -90,7 +101,8 @@ func NewServer(deps Deps, auth Authenticator, log *slog.Logger, catalog *bncc.Ca
 		materials: deps.Materials, corrections: deps.Corrections, fluency: deps.Fluency,
 		reports: deps.Reports, library: deps.Library, aichat: deps.AIChat,
 		home: deps.Home, notifications: deps.Notifications, identity: deps.Identity,
-		auth: auth, bncc: catalog, log: log,
+		backoffice: deps.Backoffice,
+		auth:       auth, bncc: catalog, log: log,
 		exposeDocs:    true,
 		limiter:       newAILimiter(60, time.Minute),
 		schoolLimiter: newAILimiter(200, time.Hour),
@@ -98,8 +110,10 @@ func NewServer(deps Deps, auth Authenticator, log *slog.Logger, catalog *bncc.Ca
 		studentLimiter: newAILimiter(300, time.Hour),
 		// Falhas de login por e-mail: 10 em 15 min. Chaveado por conta, não por
 		// IP, para não bloquear a escola inteira atrás do mesmo NAT.
-		loginLimiter:   newAILimiter(10, 15*time.Minute),
-		fluencyEnabled: true,
+		loginLimiter:         newAILimiter(10, 15*time.Minute),
+		inviteLimiter:        newAILimiter(inviteRateMax, time.Minute),
+		operatorLoginLimiter: newAILimiter(operatorLoginRate, time.Minute),
+		fluencyEnabled:       true,
 	}
 }
 
@@ -119,6 +133,18 @@ func (s *Server) SetAIRateLimit(max int, window time.Duration) *Server {
 // SetAISchoolQuota substitui a cota compartilhada da escola (tenant).
 func (s *Server) SetAISchoolQuota(max int, window time.Duration) *Server {
 	s.schoolLimiter = newAILimiter(max, window)
+	return s
+}
+
+// SetInviteRateLimit substitui o limite por IP das rotas de convite (IV-10).
+func (s *Server) SetInviteRateLimit(max int, window time.Duration) *Server {
+	s.inviteLimiter = newAILimiter(max, window)
+	return s
+}
+
+// SetAIUsageRecorder liga o contador de chamadas de IA por escola (BO-15).
+func (s *Server) SetAIUsageRecorder(r ports.AIUsageRecorder) *Server {
+	s.aiUsage = r
 	return s
 }
 
@@ -147,6 +173,9 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("POST /v1/auth/login", s.login)
 	mux.HandleFunc("POST /v1/auth/refresh", s.refresh)
 	mux.HandleFunc("POST /v1/auth/logout", s.logout)
+	mux.HandleFunc("POST /v1/auth/invites/inspect", s.limitByIP(s.inspectInvite))
+	mux.HandleFunc("POST /v1/auth/invites/accept", s.limitByIP(s.acceptInvite))
+	s.registerBackoffice(mux)
 
 	authed := http.NewServeMux()
 
@@ -323,6 +352,13 @@ func (s *Server) debitAI(w http.ResponseWriter, r *http.Request, actor lessonpla
 		slog.String("tenant", actor.TenantID),
 		slog.String("route", r.URL.Path),
 	)
+	// Contador por escola e dia para o painel do backoffice (BO-15). Falha
+	// aqui não bloqueia a geração: é indicador, não cota.
+	if s.aiUsage != nil {
+		if err := s.aiUsage.RecordAIUsage(r.Context(), actor.TenantID, time.Now()); err != nil {
+			s.log.WarnContext(r.Context(), "ia: contador de uso falhou", slog.String("error", err.Error()))
+		}
+	}
 	return true
 }
 

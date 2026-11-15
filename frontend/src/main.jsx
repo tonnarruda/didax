@@ -1,10 +1,11 @@
-import React from 'react'
+import React, { lazy, Suspense } from 'react'
 import ReactDOM from 'react-dom/client'
 import { createBrowserRouter, Navigate, Outlet, RouterProvider } from 'react-router-dom'
 
 import AppShell from './AppShell.jsx'
 import RequireAuth from './components/RequireAuth.jsx'
 import LoginPage from './pages/LoginPage.jsx'
+import InviteAcceptPage from './pages/InviteAcceptPage.jsx'
 import HomePage from './pages/HomePage.jsx'
 import HomeCoordinatorPage from './pages/HomeCoordinatorPage.jsx'
 import HomeStudentPage from './pages/HomeStudentPage.jsx'
@@ -30,6 +31,9 @@ import LibraryPage from './pages/LibraryPage.jsx'
 import AIChatPage from './pages/AIChatPage.jsx'
 
 import { AuthProvider } from './hooks/useAuth.jsx'
+
+/** Backoffice Didax (SPEC-016): chunk separado, fora do bundle do app da escola. */
+const BackofficeApp = lazy(() => import('./backoffice/BackofficeApp.jsx'))
 import './styles/tokens.css'
 import './styles/global.css'
 
@@ -99,6 +103,15 @@ const studentRoutes = [
 
 const router = createBrowserRouter([
   { path: '/login', element: <LoginPage /> },
+  { path: '/convite', element: <InviteAcceptPage /> },
+  {
+    path: '/backoffice/*',
+    element: (
+      <Suspense fallback={<div className="auth-boot" />}>
+        <BackofficeApp />
+      </Suspense>
+    ),
+  },
   {
     path: '/',
     element: (

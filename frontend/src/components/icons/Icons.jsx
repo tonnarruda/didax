@@ -437,3 +437,26 @@ export const IconTrash = (p) => (
     <path d="M10.2 10.6v6M13.8 10.6v6" />
   </Svg>
 )
+
+/** Liga/desliga — desativar ou reativar (backoffice). */
+export const IconPower = (p) => (
+  <Svg {...p}>
+    <path d="M12 3v8" />
+    <path d="M6.6 6.6a8 8 0 1 0 10.8 0" />
+  </Svg>
+)
+
+/** Menu (hambúrguer) — abre a navegação em telas estreitas. */
+export const IconMenu = (p) => (
+  <Svg {...p}>
+    <path d="M4 7h16M4 12h16M4 17h16" />
+  </Svg>
+)
+
+/** Link — gerar convite ou link de redefinição (backoffice). */
+export const IconLink = (p) => (
+  <Svg {...p}>
+    <path d="M10 14a4 4 0 0 0 5.66 0l3-3a4 4 0 0 0-5.66-5.66l-1 1" />
+    <path d="M14 10a4 4 0 0 0-5.66 0l-3 3a4 4 0 0 0 5.66 5.66l1-1" />
+  </Svg>
+)

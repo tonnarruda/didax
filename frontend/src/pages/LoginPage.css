@@ -85,3 +85,35 @@
   min-height: 100vh;
   background: var(--surface-page);
 }
+
+/* SPEC-015: aviso após criar a senha (LG-03) e login exibido no convite (IV-11). */
+.login__notice {
+  padding: 10px 12px;
+  border-radius: var(--r-sm);
+  background: #e8f5ec;
+  color: #1e6b3a;
+  font-size: 13.5px;
+}
+
+.invite__login {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 12px;
+  border: 1px solid var(--border);
+  border-radius: var(--r-md);
+  background: var(--surface-page);
+  font-size: 13px;
+  color: var(--text-muted);
+}
+
+.invite__login code {
+  font-size: 16px;
+  font-weight: var(--w-bold);
+  color: var(--text-strong);
+  word-break: break-all;
+}
+
+.invite__login small {
+  font-size: 12px;
+}

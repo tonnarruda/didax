@@ -1,6 +1,6 @@
 import type { Page, Request } from '@playwright/test'
 
-import type { Coverage, HandoffSeed, Material, Notification, Plan } from './factories'
+import type { Coverage, HandoffSeed, Material, Notification, Plan, User } from './factories'
 import { USERS } from './factories'
 import { dispatchMock, type MockState } from './handlers'
 
@@ -18,6 +18,25 @@ export class DidaxApi {
     handoff: null,
     coverage: { covered: [], covered_count: 0, plan_count: 0 },
     coverageByBimester: new Map(),
+    invites: new Map(),
+    invitedAccounts: new Map(),
+    deniedLogins: new Map(),
+    acceptCalls: 0,
+  }
+
+  /** Convite pendente (SPEC-015). O token vai no fragmento da URL `/convite#token=…`. */
+  seedInvite(token: string, user: User, login: string, schoolName = 'Escola A'): void {
+    this.state.invites.set(token, { login, school_name: schoolName, user: { ...user }, used: false })
+  }
+
+  /** Conta com senha certa mas acesso negado (US-04, SC-03). */
+  denyLogin(login: string, code: 'account_disabled' | 'school_suspended'): void {
+    this.state.deniedLogins.set(login.toLowerCase(), code)
+  }
+
+  /** Chamadas de aceite recebidas — prova que a validação do cliente barrou o envio. */
+  get acceptCalls(): number {
+    return this.state.acceptCalls
   }
 
   seedPlan(plan: Plan): void {
