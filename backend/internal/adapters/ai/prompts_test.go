@@ -398,3 +398,28 @@ func TestItoa(t *testing.T) {
 		t.Fatalf("itoa(7) = %q", itoa(7))
 	}
 }
+
+// Todo arquivo em prompts/ precisa estar ligado a uma tarefa: arquivo novo sem
+// uso, ou renomeado sem atualizar o Go, falha aqui em vez de passar em silêncio.
+func TestEveryPromptFileIsWired(t *testing.T) {
+	t.Parallel()
+
+	wired := map[string]bool{
+		"isolamento.md": true, "plano-gerar.md": true, "plano-revisar.md": true,
+		"chat-tuco.md": true, "questoes.md": true, "correcao-scan.md": true,
+		"materiais.md": true, "feedback.md": true,
+	}
+	entries, err := promptFS.ReadDir("prompts")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, e := range entries {
+		if !wired[e.Name()] {
+			t.Errorf("prompts/%s não está ligado a nenhuma tarefa em prompts.go", e.Name())
+		}
+		delete(wired, e.Name())
+	}
+	for name := range wired {
+		t.Errorf("prompts/%s esperado e ausente", name)
+	}
+}
