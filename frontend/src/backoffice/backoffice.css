@@ -228,6 +228,82 @@ a.bo__strong {
   color: #b91c1c;
 }
 
+/* Lista de usuários: o login vai em linha secundária sob o nome, para a
+   coluna Turmas ter espaço; login longo (e-mail) é cortado com reticências
+   e aparece inteiro no title. */
+.bo__cell-name {
+  min-width: 220px;
+  max-width: 300px;
+}
+
+.bo__sublogin {
+  margin-top: 2px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  overflow-wrap: normal;
+}
+
+/* Turmas tem prioridade de espaço: abaixo disso as etiquetas empilham. */
+.bo__cell-classes {
+  min-width: 300px;
+}
+
+@media (max-width: 1100px) {
+  .bo__cell-name {
+    min-width: 180px;
+    max-width: 220px;
+  }
+
+  .bo__cell-classes {
+    min-width: 260px;
+  }
+}
+
+/* Turmas do usuário: uma linha por turma, disciplinas como etiquetas no
+   lilás do menu ativo. */
+.bo__classlist {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+/* Nome à esquerda e etiquetas num bloco próprio: se as etiquetas quebram
+   linha, a segunda linha alinha com a primeira etiqueta, não com o nome. */
+.bo__classgroup {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+}
+
+.bo__classname {
+  font-weight: var(--w-semibold);
+  color: var(--text-strong);
+  line-height: 20px;
+  white-space: nowrap;
+}
+
+.bo__chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
+.bo__chip {
+  display: inline-block;
+  padding: 1px 8px;
+  border-radius: var(--r-pill);
+  background: var(--didax-active-bg);
+  color: var(--didax-active);
+  font-size: 12px;
+  font-weight: var(--w-medium);
+  line-height: 18px;
+  white-space: nowrap;
+}
+
 .bo__filters {
   display: flex;
   flex-wrap: wrap;
@@ -657,6 +733,16 @@ a.bo__strong {
     text-align: left;
   }
 
+  .bo__table--cards .bo__classgroup,
+  .bo__table--cards .bo__chips {
+    justify-content: flex-end;
+  }
+
+  .bo__table--cards .bo__cell-name,
+  .bo__table--cards .bo__cell-classes {
+    min-width: 0;
+  }
+
   .bo__table--cards td[data-primary] {
     display: block;
     padding-bottom: 8px;
@@ -983,8 +1069,71 @@ a.bo__strong {
 
 .bo__tabbar {
   display: flex;
+  flex-wrap: wrap;
+  align-items: center;
   justify-content: flex-end;
+  gap: 12px;
   margin-bottom: 12px;
+}
+
+/* Abas de papel (Coordenação, Professores, Alunos): controle segmentado,
+   para não competir com as abas da escola logo acima. */
+.bo__segment {
+  display: inline-flex;
+  gap: 2px;
+  margin-right: auto;
+  padding: 3px;
+  border: 1px solid var(--border);
+  border-radius: var(--r-md);
+  background: var(--surface-soft);
+}
+
+.bo__segment-tab {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 12px;
+  border: 0;
+  border-radius: calc(var(--r-md) - 2px);
+  background: transparent;
+  color: var(--text-muted);
+  font: inherit;
+  font-size: 14px;
+  font-weight: var(--w-medium);
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.bo__segment-tab:hover {
+  color: var(--text-strong);
+}
+
+.bo__segment-tab.is-active {
+  background: var(--surface);
+  color: var(--text-strong);
+  box-shadow: 0 1px 2px rgb(16 23 56 / 0.08);
+}
+
+.bo__segment-tab:focus-visible {
+  outline: 2px solid var(--didax-active);
+  outline-offset: 1px;
+}
+
+.bo__segment-count {
+  min-width: 22px;
+  padding: 0 6px;
+  border-radius: var(--r-pill);
+  background: var(--border-soft);
+  color: var(--text-muted);
+  font-size: 12px;
+  line-height: 18px;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+
+.bo__segment-tab.is-active .bo__segment-count {
+  background: var(--didax-active-bg);
+  color: var(--didax-active);
 }
 
 .bo__adduser {
@@ -1016,5 +1165,28 @@ a.bo__strong {
 @media (max-width: 720px) {
   .bo__tabbar .btn {
     width: 100%;
+  }
+
+  .bo__segment {
+    width: 100%;
+    margin-right: 0;
+  }
+
+  .bo__segment {
+    box-sizing: border-box;
+  }
+
+  .bo__segment-tab {
+    flex: 1 1 0;
+    min-width: 0;
+    justify-content: center;
+    gap: 6px;
+    padding: 6px 4px;
+    font-size: 13px;
+  }
+
+  .bo__segment-count {
+    min-width: 0;
+    padding: 0 5px;
   }
 }

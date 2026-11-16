@@ -25,15 +25,24 @@ type SchoolStats struct {
 
 // UserView é um usuário na tela da escola. Nunca carrega o hash da senha.
 type UserView struct {
-	ID         string
-	Name       string
-	Role       lessonplan.Role
-	Login      string
-	Email      string
-	Username   string
-	Status     domainid.Status
-	ClassNames []string
-	CreatedAt  time.Time
+	ID        string
+	Name      string
+	Role      lessonplan.Role
+	Login     string
+	Email     string
+	Username  string
+	Status    domainid.Status
+	Classes   []UserClass
+	CreatedAt time.Time
+}
+
+// UserClass é uma turma do usuário. A disciplina vai à parte porque o nome
+// sozinho é ambíguo: a escola costuma ter uma turma por disciplina com o
+// mesmo nome ("6º ano A" de Português, de Matemática...).
+type UserClass struct {
+	ID      string
+	Name    string
+	Subject string
 }
 
 // ClassView é uma turma na tela da escola.
@@ -102,9 +111,9 @@ func (s *Service) SchoolUsers(ctx context.Context, schoolID string) ([]UserView,
 	if err != nil {
 		return nil, err
 	}
-	names := map[string]string{}
+	byID := make(map[string]UserClass, len(classes))
 	for _, c := range classes {
-		names[c.ID] = c.Name
+		byID[c.ID] = UserClass{ID: c.ID, Name: c.Name, Subject: c.Subject}
 	}
 	out := make([]UserView, 0, len(users))
 	for _, u := range users {
@@ -113,11 +122,16 @@ func (s *Service) SchoolUsers(ctx context.Context, schoolID string) ([]UserView,
 			Status: u.Status.Effective(), CreatedAt: u.CreatedAt,
 		}
 		for _, id := range u.ClassIDs {
-			if n, ok := names[id]; ok {
-				v.ClassNames = append(v.ClassNames, n)
+			if c, ok := byID[id]; ok {
+				v.Classes = append(v.Classes, c)
 			}
 		}
-		sort.Strings(v.ClassNames)
+		sort.Slice(v.Classes, func(i, j int) bool {
+			if v.Classes[i].Name != v.Classes[j].Name {
+				return v.Classes[i].Name < v.Classes[j].Name
+			}
+			return v.Classes[i].Subject < v.Classes[j].Subject
+		})
 		out = append(out, v)
 	}
 	order := map[lessonplan.Role]int{lessonplan.RoleAdmin: 0, lessonplan.RoleCoordinator: 1, lessonplan.RoleProfessor: 2, lessonplan.RoleStudent: 3}

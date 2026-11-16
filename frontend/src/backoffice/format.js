@@ -7,6 +7,27 @@ export const ROLE_LABEL = {
   aluno: 'Aluno',
 }
 
+/** Abas da lista de usuários. Administrador fica junto da coordenação. */
+export const ROLE_TABS = [
+  { key: 'coordenacao', label: 'Coordenação', roles: ['administrador', 'coordenador'] },
+  { key: 'professores', label: 'Professores', roles: ['professor'] },
+  { key: 'alunos', label: 'Alunos', roles: ['aluno'] },
+]
+
+/**
+ * Quantos usuários cada aba mostra com a busca e o status atuais, e qual aba
+ * abrir: a pedida (se existe) ou a primeira com alguém.
+ *
+ * @param {{ role: string }[]} users já filtrados por texto e status
+ * @param {string | null} wanted
+ */
+export function roleTabs(users, wanted) {
+  const tabs = ROLE_TABS.map((t) => ({ ...t, count: users.filter((u) => t.roles.includes(u.role)).length }))
+  const active =
+    tabs.find((t) => t.key === wanted) ?? tabs.find((t) => t.count > 0) ?? tabs[0]
+  return { tabs, active }
+}
+
 export const USER_STATUS_LABEL = {
   pending: 'Aguardando senha',
   active: 'Ativo',
@@ -319,4 +340,25 @@ export function expiresIn(iso, now = new Date()) {
   if (hours < 24) return 'vence hoje'
   if (hours < 48) return 'vence amanhã'
   return `vence em ${Math.floor(hours / 24)} dias`
+}
+
+/**
+ * Agrupa as turmas do usuário pelo nome, para a lista mostrar "6º ano A" uma
+ * vez com as disciplinas ao lado, em vez de repetir o nome por disciplina.
+ * Mantém a ordem de chegada (a API já ordena por nome e disciplina).
+ *
+ * @param {{ name: string, subject?: string }[] | null | undefined} classes
+ * @returns {{ name: string, subjects: string[] }[]}
+ */
+export function groupClasses(classes) {
+  const groups = new Map()
+  for (const c of classes ?? []) {
+    const name = String(c?.name ?? '').trim()
+    if (!name) continue
+    if (!groups.has(name)) groups.set(name, [])
+    const subject = String(c?.subject ?? '').trim()
+    const subjects = groups.get(name)
+    if (subject && !subjects.includes(subject)) subjects.push(subject)
+  }
+  return [...groups].map(([name, subjects]) => ({ name, subjects }))
 }

@@ -126,7 +126,7 @@ export default function AddUserForm({ school, onAdded, onCancel }) {
             {classes?.map((c) => (
               <label key={c.id} className="bo__check">
                 <input type="checkbox" checked={classIds.includes(c.id)} onChange={() => toggleClass(c.id)} />
-                {c.name}
+                {c.subject ? `${c.name} · ${c.subject}` : c.name}
               </label>
             ))}
           </fieldset>

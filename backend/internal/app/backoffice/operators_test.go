@@ -228,8 +228,15 @@ func TestSchoolViews(t *testing.T) {
 		t.Errorf("ordem por papel = %s … %s", users[0].Role, users[len(users)-1].Role)
 	}
 	for _, u := range users {
-		if u.Name == "Bruno Melo" && strings.Join(u.ClassNames, "|") != "5º ano A|5º ano B" {
-			t.Errorf("turmas do Bruno = %v", u.ClassNames)
+		if u.Name != "Bruno Melo" {
+			continue
+		}
+		var got []string
+		for _, c := range u.Classes {
+			got = append(got, c.Name+"/"+c.Subject)
+		}
+		if strings.Join(got, "|") != "5º ano A/Português|5º ano B/Matemática" {
+			t.Errorf("turmas do Bruno = %v", got)
 		}
 	}
 	classes, err := e.svc.SchoolClasses(ctx, "sch_a")

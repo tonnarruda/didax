@@ -228,7 +228,7 @@ func TestBackofficeOperatorJourney(t *testing.T) {
 		t.Fatalf("usuários = %v", users)
 	}
 	ana := users[1].(map[string]any)
-	if ana["login"] != "ana.souza.5a" || ana["status"] != "pending" || ana["classes"].([]any)[0] != "5º ano A" {
+	if ana["login"] != "ana.souza.5a" || ana["status"] != "pending" || ana["classes"].([]any)[0].(map[string]any)["name"] != "5º ano A" {
 		t.Fatalf("Ana = %v", ana)
 	}
 	if strings.Contains(rec.Body.String(), "password") {

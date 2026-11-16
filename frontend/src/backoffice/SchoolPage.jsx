@@ -1,4 +1,4 @@
-import { Link, NavLink, Navigate, Route, Routes, useParams } from 'react-router-dom'
+import { Link, NavLink, Navigate, Route, Routes, useParams, useSearchParams } from 'react-router-dom'
 import { useCallback, useEffect, useMemo, useState } from 'react'
 
 import { getSchool, importFiles, issueInvite, listClasses, listUsers, setSchoolStatus, setUserStatus, updateSchool } from './api.js'
@@ -12,6 +12,8 @@ import {
   filterUsers,
   formatCNPJ,
   formatPhone,
+  groupClasses,
+  roleTabs,
   invitesCsv,
   inviteConfirm,
   profileFromSchool,
@@ -164,7 +166,9 @@ function ProfileTab({ school, onSaved }) {
 function UsersTab({ school, schoolId, onChange }) {
   const [users, setUsers] = useState(null)
   const [error, setError] = useState('')
-  const [filters, setFilters] = useState({ text: '', role: '', status: '' })
+  const [filters, setFilters] = useState({ text: '', status: '' })
+  // A aba fica na URL (?papel=alunos) para dar para compartilhar o link.
+  const [params, setParams] = useSearchParams()
   const [invite, setInvite] = useState(null)
   const [busyId, setBusyId] = useState('')
   const [adding, setAdding] = useState(false)
@@ -177,7 +181,18 @@ function UsersTab({ school, schoolId, onChange }) {
   }, [schoolId])
   useEffect(load, [load])
 
-  const visible = useMemo(() => filterUsers(users ?? [], filters), [users, filters])
+  const filtered = useMemo(() => filterUsers(users ?? [], filters), [users, filters])
+  const { tabs, active } = roleTabs(filtered, params.get('papel'))
+  const visible = filtered.filter((u) => active.roles.includes(u.role))
+  // Papel só distingue alguém na coordenação (administrador × coordenador);
+  // coordenação não tem turma.
+  const showRole = active.roles.length > 1
+  const showClasses = active.key !== 'coordenacao'
+  const selectTab = (key) => {
+    const next = new URLSearchParams(params)
+    next.set('papel', key)
+    setParams(next, { replace: true })
+  }
 
   const generate = async (user) => {
     if (!(await confirm(inviteConfirm(user)))) return
@@ -210,13 +225,30 @@ function UsersTab({ school, schoolId, onChange }) {
 
   return (
     <div>
-      {!adding && (
-        <div className="bo__tabbar">
+      <div className="bo__tabbar">
+        {users?.length > 0 && (
+          <div className="bo__segment" role="tablist" aria-label="Papel">
+            {tabs.map((t) => (
+              <button
+                key={t.key}
+                type="button"
+                role="tab"
+                aria-selected={t.key === active.key}
+                className={`bo__segment-tab${t.key === active.key ? ' is-active' : ''}`}
+                onClick={() => selectTab(t.key)}
+              >
+                {t.label}
+                <span className="bo__segment-count">{t.count}</span>
+              </button>
+            ))}
+          </div>
+        )}
+        {!adding && (
           <button type="button" className="btn btn--primary" onClick={() => setAdding(true)}>
             Adicionar usuário
           </button>
-        </div>
-      )}
+        )}
+      </div>
       {adding && (
         <AddUserForm
           school={school}
@@ -245,19 +277,6 @@ function UsersTab({ school, schoolId, onChange }) {
         />
         <select
           className="select"
-          aria-label="Papel"
-          value={filters.role}
-          onChange={(e) => setFilters({ ...filters, role: e.target.value })}
-        >
-          <option value="">Todos os papéis</option>
-          {Object.entries(ROLE_LABEL).map(([k, v]) => (
-            <option key={k} value={k}>
-              {v}
-            </option>
-          ))}
-        </select>
-        <select
-          className="select"
           aria-label="Status"
           value={filters.status}
           onChange={(e) => setFilters({ ...filters, status: e.target.value })}
@@ -278,27 +297,34 @@ function UsersTab({ school, schoolId, onChange }) {
             <thead>
               <tr>
                 <th>Nome</th>
-                <th>Papel</th>
-                <th>Login</th>
+                {showRole && <th>Papel</th>}
                 <th>Status</th>
-                <th>Turmas</th>
+                {showClasses && <th>Turmas</th>}
                 <th aria-label="Ações" />
               </tr>
             </thead>
             <tbody>
               {visible.map((u) => (
                 <tr key={u.id}>
-                  <td data-primary className="bo__strong">
-                    {u.name}
+                  <td data-primary className="bo__cell-name">
+                    <div className="bo__strong">{u.name}</div>
+                    <div className="bo__mono bo__sublogin" title={u.login}>
+                      {u.login}
+                    </div>
                   </td>
-                  <td data-label="Papel">{ROLE_LABEL[u.role] ?? u.role}</td>
-                  <td data-label="Login" className="bo__mono">
-                    {u.login}
-                  </td>
+                  {showRole && (
+                    <td data-label="Papel" className="bo__nowrap">
+                      {ROLE_LABEL[u.role] ?? u.role}
+                    </td>
+                  )}
                   <td data-label="Status">
                     <StatusPill status={u.status} labels={USER_STATUS_LABEL} />
                   </td>
-                  <td data-label="Turmas">{u.classes.join(', ') || '—'}</td>
+                  {showClasses && (
+                    <td data-label="Turmas" className="bo__cell-classes">
+                      <ClassList classes={u.classes} />
+                    </td>
+                  )}
                   <td className="bo__actions">
                     {u.status !== 'disabled' && (
                       <Tip label={u.status === 'active' ? 'Redefinir senha' : 'Gerar convite'}>
@@ -330,7 +356,9 @@ function UsersTab({ school, schoolId, onChange }) {
               {visible.length === 0 && (
                 <tr>
                   <td colSpan={6} className="bo__muted">
-                    Nenhum usuário com esses filtros.
+                    {filters.text || filters.status
+                      ? 'Nenhum usuário com esses filtros nesta aba.'
+                      : `Nenhum usuário em ${active.label}.`}
                   </td>
                 </tr>
               )}
@@ -339,6 +367,30 @@ function UsersTab({ school, schoolId, onChange }) {
         </div>
       )}
     </div>
+  )
+}
+
+/** Turmas do usuário: o nome uma vez e as disciplinas como etiquetas. */
+function ClassList({ classes }) {
+  const groups = groupClasses(classes)
+  if (groups.length === 0) return <span className="bo__muted">—</span>
+  return (
+    <ul className="bo__classlist">
+      {groups.map((g) => (
+        <li key={g.name} className="bo__classgroup">
+          <span className="bo__classname">{g.name}</span>
+          {g.subjects.length > 0 && (
+            <span className="bo__chips">
+              {g.subjects.map((subject) => (
+                <span key={subject} className="bo__chip">
+                  {subject}
+                </span>
+              ))}
+            </span>
+          )}
+        </li>
+      ))}
+    </ul>
   )
 }
 

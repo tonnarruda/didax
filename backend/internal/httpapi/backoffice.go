@@ -96,15 +96,21 @@ func (r schoolProfileRequest) profile() school.Profile {
 }
 
 type userViewResponse struct {
-	ID        string    `json:"id"`
-	Name      string    `json:"name"`
-	Role      string    `json:"role"`
-	Login     string    `json:"login"`
-	Email     string    `json:"email,omitempty"`
-	Username  string    `json:"username,omitempty"`
-	Status    string    `json:"status"`
-	Classes   []string  `json:"classes"`
-	CreatedAt time.Time `json:"created_at"`
+	ID        string              `json:"id"`
+	Name      string              `json:"name"`
+	Role      string              `json:"role"`
+	Login     string              `json:"login"`
+	Email     string              `json:"email,omitempty"`
+	Username  string              `json:"username,omitempty"`
+	Status    string              `json:"status"`
+	Classes   []userClassResponse `json:"classes"`
+	CreatedAt time.Time           `json:"created_at"`
+}
+
+type userClassResponse struct {
+	ID      string `json:"id"`
+	Name    string `json:"name"`
+	Subject string `json:"subject,omitempty"`
 }
 
 type classViewResponse struct {
@@ -369,9 +375,9 @@ func (s *Server) boSchoolUsers(w http.ResponseWriter, r *http.Request) {
 	}
 	items := make([]userViewResponse, 0, len(list))
 	for _, u := range list {
-		classes := u.ClassNames
-		if classes == nil {
-			classes = []string{}
+		classes := make([]userClassResponse, 0, len(u.Classes))
+		for _, c := range u.Classes {
+			classes = append(classes, userClassResponse{ID: c.ID, Name: c.Name, Subject: c.Subject})
 		}
 		items = append(items, userViewResponse{
 			ID: u.ID, Name: u.Name, Role: string(u.Role), Login: u.Login, Email: u.Email, Username: u.Username,

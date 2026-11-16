@@ -55,7 +55,7 @@ start_vite() {
   fi
   cd "$ROOT/frontend"
   nohup env VITE_DEV_HOST=0.0.0.0 \
-    VITE_ALLOWED_HOSTS="localhost,127.0.0.1,.ngrok-free.app,.ngrok.io,.ngrok.app" \
+    VITE_ALLOWED_HOSTS="localhost,127.0.0.1,.ngrok-free.app,.ngrok-free.dev,.ngrok.io,.ngrok.app" \
     npm run dev -- --host 0.0.0.0 --port 5173 >"$DIR/vite.log" 2>&1 &
   echo $! >"$DIR/vite.pid"
   for _ in $(seq 1 60); do

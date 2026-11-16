@@ -10,6 +10,8 @@ import {
   niceTicks,
   relativeDays,
   filterUsers,
+  groupClasses,
+  roleTabs,
   invitesCsv,
   maskCEP,
   maskCNPJ,
@@ -165,4 +167,38 @@ test('painel: percentuais, dias e ticks', () => {
   assert.equal(expiresIn('2026-11-10T20:00:00Z', now), 'vence hoje')
   assert.equal(expiresIn('2026-11-11T20:00:00Z', now), 'vence amanhã')
   assert.equal(expiresIn('2026-11-13T16:00:00Z', now), 'vence em 3 dias')
+})
+
+test('groupClasses mostra o nome uma vez, com as disciplinas ao lado', () => {
+  const got = groupClasses([
+    { id: '1', name: '6º ano A', subject: 'Ciências' },
+    { id: '2', name: '6º ano A', subject: 'Português' },
+    { id: '3', name: '7º ano B', subject: 'Matemática' },
+  ])
+  assert.deepEqual(got, [
+    { name: '6º ano A', subjects: ['Ciências', 'Português'] },
+    { name: '7º ano B', subjects: ['Matemática'] },
+  ])
+})
+
+test('groupClasses aceita turma sem disciplina e lista vazia ou nula', () => {
+  assert.deepEqual(groupClasses([{ name: '5º ano A' }]), [{ name: '5º ano A', subjects: [] }])
+  assert.deepEqual(groupClasses([]), [])
+  assert.deepEqual(groupClasses(null), [])
+})
+
+test('roleTabs conta por aba e junta administrador com coordenação', () => {
+  const users = [
+    { role: 'administrador' }, { role: 'coordenador' },
+    { role: 'professor' }, { role: 'aluno' }, { role: 'aluno' },
+  ]
+  const { tabs, active } = roleTabs(users, 'alunos')
+  assert.deepEqual(tabs.map((t) => [t.key, t.count]), [['coordenacao', 2], ['professores', 1], ['alunos', 2]])
+  assert.equal(active.key, 'alunos')
+})
+
+test('roleTabs abre a primeira aba com alguém quando a pedida não existe', () => {
+  assert.equal(roleTabs([{ role: 'aluno' }], 'xpto').active.key, 'alunos')
+  assert.equal(roleTabs([{ role: 'aluno' }], null).active.key, 'alunos')
+  assert.equal(roleTabs([], null).active.key, 'coordenacao')
 })
