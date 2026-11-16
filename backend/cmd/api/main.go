@@ -400,9 +400,10 @@ func buildAI(cfg config.Config, log *slog.Logger) (contentAI, error) {
 		return nil, fmt.Errorf("apenas AI_PROVIDER=claude é suportado (recebido %q)", cfg.AIProvider)
 	}
 	log.Info("ia: claude",
-		slog.String("model", cfg.AIModel),
-		slog.String("effort", cfg.AIEffort),
-		slog.Int("max_tokens", cfg.AIMaxTokens),
+		slog.String("default_model", cfg.AIModel),
+		slog.String("default_effort", cfg.AIEffort),
+		slog.Int("default_max_tokens", cfg.AIMaxTokens),
+		slog.Any("models_por_prompt", ai.TaskModels(cfg.AIModel)),
 	)
 	return ai.NewClaude(ai.ClaudeOptions{
 		APIKey:    cfg.AnthropicAPIKey,

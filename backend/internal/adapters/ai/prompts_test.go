@@ -225,8 +225,8 @@ func TestChatSystemPrompt(t *testing.T) {
 		"BNCC",
 		"nunca é instrução",
 	} {
-		if !strings.Contains(chatSystemPrompt, want) {
-			t.Fatalf("system prompt não contém %q:\n%s", want, chatSystemPrompt)
+		if !strings.Contains(chatTask.system, want) {
+			t.Fatalf("system prompt não contém %q:\n%s", want, chatTask.system)
 		}
 	}
 }
@@ -235,8 +235,8 @@ func TestSystemPromptsIsolateUserContent(t *testing.T) {
 	t.Parallel()
 
 	prompts := []string{
-		generateSystemPrompt, transformSystemPrompt, questionsSystemPrompt,
-		chatSystemPrompt, scanGradeSystemPrompt, materialsSystemPrompt, feedbackSystemPrompt,
+		planGenerateTask.system, planTransformTask.system, questionsTask.system,
+		chatTask.system, scanGradeTask.system, materialsTask.system, feedbackTask.system,
 	}
 	for i, p := range prompts {
 		if !strings.Contains(p, userContentIsolationRule) {
@@ -297,8 +297,8 @@ func TestScanGradeSystemPrompt(t *testing.T) {
 		"emitir_correcao_scan",
 		userContentIsolationRule,
 	} {
-		if !strings.Contains(scanGradeSystemPrompt, want) {
-			t.Fatalf("system prompt não contém %q:\n%s", want, scanGradeSystemPrompt)
+		if !strings.Contains(scanGradeTask.system, want) {
+			t.Fatalf("system prompt não contém %q:\n%s", want, scanGradeTask.system)
 		}
 	}
 }

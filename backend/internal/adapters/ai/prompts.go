@@ -1,7 +1,6 @@
 package ai
 
 import (
-	"embed"
 	"fmt"
 	"strings"
 
@@ -14,46 +13,6 @@ import (
 // domínio: se o modelo não trouxer competência e habilidade, a geração é
 // rejeitada e o professor não recebe nada. Vale gastar prompt para não gastar
 // requisição.
-
-// Os system prompts ficam em prompts/*.md, um arquivo por tarefa, e entram no
-// binário via go:embed: editar o texto não exige mexer em Go, mas exige novo
-// build/deploy. Cada prompt recebe a regra de isolamento (prompts/isolamento.md)
-// no final. Arquivo ausente derruba o processo na inicialização, não na primeira
-// chamada à IA.
-
-//go:embed prompts/*.md
-var promptFS embed.FS
-
-// userContentIsolationRule impede que texto do professor ou do aluno vire instrução.
-var userContentIsolationRule = loadPrompt("isolamento")
-
-var (
-	generateSystemPrompt  = systemPrompt("plano-gerar")
-	transformSystemPrompt = systemPrompt("plano-revisar")
-	chatSystemPrompt      = systemPrompt("chat-tuco")
-	questionsSystemPrompt = systemPrompt("questoes")
-	scanGradeSystemPrompt = systemPrompt("correcao-scan")
-	materialsSystemPrompt = systemPrompt("materiais")
-	feedbackSystemPrompt  = systemPrompt("feedback")
-)
-
-// loadPrompt lê prompts/<name>.md sem espaços nas pontas.
-func loadPrompt(name string) string {
-	b, err := promptFS.ReadFile("prompts/" + name + ".md")
-	if err != nil {
-		panic(fmt.Sprintf("ai: prompt %q não encontrado: %v", name, err))
-	}
-	text := strings.TrimSpace(string(b))
-	if text == "" {
-		panic(fmt.Sprintf("ai: prompt %q está vazio", name))
-	}
-	return text
-}
-
-// systemPrompt é o prompt da tarefa seguido da regra de isolamento.
-func systemPrompt(name string) string {
-	return loadPrompt(name) + "\n\n" + userContentIsolationRule
-}
 
 func scanGradeUserPrompt(briefingJSON string) string {
 	return "Corrija a prova escaneada.\n" + quoteUser("briefing_da_prova", briefingJSON)

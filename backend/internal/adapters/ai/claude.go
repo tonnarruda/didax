@@ -23,7 +23,8 @@ import (
 // Claude implementa ports.PlanAI sobre a API da Anthropic.
 //
 // A saída estruturada usa **strict tool use**: uma ferramenta cujo input_schema é
-// o esquema do plano, com strict: true e tool_choice forçado. O tool_use.input
+// o esquema do plano, com strict: true e tool_choice forçado (ou auto, nos
+// modelos que rejeitam tool_choice forçado; ver rejectsForcedToolChoice). O tool_use.input
 // chega validado contra o esquema, o que dispensa extrair JSON de dentro de prosa
 // e tratar variações de formatação (plan.md D5).
 type Claude struct {
@@ -82,12 +83,27 @@ func NewClaude(opts ClaudeOptions) *Claude {
 
 const toolName = "emitir_plano_de_aula"
 
+// settingsFor aplica o cabeçalho do prompt sobre os valores globais.
+func (c *Claude) settingsFor(task taskPrompt) (anthropic.Model, anthropic.OutputConfigEffort, int64) {
+	model, effort, maxTokens := c.model, c.effort, c.maxTokens
+	if task.model != "" {
+		model = anthropic.Model(task.model)
+	}
+	if task.effort != "" {
+		effort = anthropic.OutputConfigEffort(task.effort)
+	}
+	if task.maxTokens > 0 {
+		maxTokens = int64(task.maxTokens)
+	}
+	return model, effort, maxTokens
+}
+
 // Generate produz um plano a partir do wizard — FR-02.
 func (c *Claude) Generate(ctx context.Context, in lessonplan.WizardInput) (lessonplan.Generated, error) {
 	ctx, cancel := context.WithTimeout(ctx, c.timeout)
 	defer cancel()
 
-	payload, err := c.call(ctx, generateSystemPrompt, generateUserPrompt(in))
+	payload, err := c.call(ctx, planGenerateTask, generateUserPrompt(in))
 	if err != nil {
 		return lessonplan.Generated{}, err
 	}
@@ -107,7 +123,7 @@ func (c *Claude) Transform(ctx context.Context, in lessonplan.TransformInput) (l
 	ctx, cancel := context.WithTimeout(ctx, c.timeout)
 	defer cancel()
 
-	payload, err := c.call(ctx, transformSystemPrompt, transformUserPrompt(in))
+	payload, err := c.call(ctx, planTransformTask, transformUserPrompt(in))
 	if err != nil {
 		return lessonplan.Transformed{}, err
 	}
@@ -123,15 +139,15 @@ func (c *Claude) Transform(ctx context.Context, in lessonplan.TransformInput) (l
 }
 
 // call faz a requisição e devolve o input bruto da chamada de ferramenta.
-func (c *Claude) call(ctx context.Context, system, user string) (json.RawMessage, error) {
-	return c.callTool(ctx, system, user, toolName, "Emite o plano de aula estruturado. Use sempre esta ferramenta.", planInputSchema())
+func (c *Claude) call(ctx context.Context, task taskPrompt, user string) (json.RawMessage, error) {
+	return c.callTool(ctx, task, user, toolName, "Emite o plano de aula estruturado. Use sempre esta ferramenta.", planInputSchema())
 }
 
-func (c *Claude) callTool(ctx context.Context, system, user, name, description string, schema anthropic.ToolInputSchemaParam) (json.RawMessage, error) {
-	return c.callToolBlocks(ctx, system, []anthropic.ContentBlockParamUnion{anthropic.NewTextBlock(user)}, name, description, schema)
+func (c *Claude) callTool(ctx context.Context, task taskPrompt, user, name, description string, schema anthropic.ToolInputSchemaParam) (json.RawMessage, error) {
+	return c.callToolBlocks(ctx, task, []anthropic.ContentBlockParamUnion{anthropic.NewTextBlock(user)}, name, description, schema)
 }
 
-func (c *Claude) callToolBlocks(ctx context.Context, system string, blocks []anthropic.ContentBlockParamUnion, name, description string, schema anthropic.ToolInputSchemaParam) (json.RawMessage, error) {
+func (c *Claude) callToolBlocks(ctx context.Context, task taskPrompt, blocks []anthropic.ContentBlockParamUnion, name, description string, schema anthropic.ToolInputSchemaParam) (json.RawMessage, error) {
 	tool := anthropic.ToolParam{
 		Name:        name,
 		Description: anthropic.String(description),
@@ -139,14 +155,20 @@ func (c *Claude) callToolBlocks(ctx context.Context, system string, blocks []ant
 		InputSchema: schema,
 	}
 
+	model, effort, maxTokens := c.settingsFor(task)
+	choice := anthropic.ToolChoiceUnionParam{OfTool: &anthropic.ToolChoiceToolParam{Name: name}}
+	if rejectsForcedToolChoice(string(model)) {
+		choice = anthropic.ToolChoiceUnionParam{OfAuto: &anthropic.ToolChoiceAutoParam{}}
+	}
+
 	stream := c.client.Messages.NewStreaming(ctx, anthropic.MessageNewParams{
-		Model:        c.model,
-		MaxTokens:    c.maxTokens,
-		System:       []anthropic.TextBlockParam{{Text: system}},
+		Model:        model,
+		MaxTokens:    maxTokens,
+		System:       []anthropic.TextBlockParam{{Text: task.system}},
 		Messages:     []anthropic.MessageParam{anthropic.NewUserMessage(blocks...)},
 		Tools:        []anthropic.ToolUnionParam{{OfTool: &tool}},
-		ToolChoice:   anthropic.ToolChoiceUnionParam{OfTool: &anthropic.ToolChoiceToolParam{Name: name}},
-		OutputConfig: anthropic.OutputConfigParam{Effort: c.effort},
+		ToolChoice:   choice,
+		OutputConfig: anthropic.OutputConfigParam{Effort: effort},
 	})
 
 	// O SDK Go não tem GetFinalMessage: acumulamos os eventos.
@@ -348,10 +370,9 @@ func (c *Claude) GenerateQuestions(ctx context.Context, in ports.QuestionGenerat
 	if err != nil {
 		return nil, lessonplan.AIInvalidOutput("briefing de questões inválido", err)
 	}
-	system := questionsSystemPrompt
 	payload, err := c.callTool(
 		ctx,
-		system,
+		questionsTask,
 		quoteUser("dados_do_professor", string(user)),
 		"emitir_questoes",
 		"Emite as questões estruturadas. Use sempre esta ferramenta.",
@@ -376,7 +397,7 @@ func (c *Claude) GenerateQuestions(ctx context.Context, in ports.QuestionGenerat
 		"- difficulty: easy, medium ou hard."
 	payload, err = c.callTool(
 		ctx,
-		system,
+		questionsTask,
 		retryUser,
 		"emitir_questoes",
 		"Emite as questões estruturadas. Use sempre esta ferramenta.",
@@ -448,7 +469,7 @@ func (c *Claude) GenerateMaterials(ctx context.Context, in ports.MaterialGenerat
 	}
 	payload, err := c.callTool(
 		ctx,
-		materialsSystemPrompt,
+		materialsTask,
 		quoteUser("dados_do_professor", string(user)),
 		"emitir_material",
 		"Emite o material didático estruturado. Use sempre esta ferramenta.",
@@ -485,7 +506,7 @@ func (c *Claude) SuggestFeedback(ctx context.Context, in ports.FeedbackInput) (s
 	}
 	payload, err := c.callTool(
 		ctx,
-		feedbackSystemPrompt,
+		feedbackTask,
 		quoteUser("dados_do_professor", string(user)),
 		"emitir_feedback",
 		"Emite a sugestão de feedback. Use sempre esta ferramenta.",
@@ -517,7 +538,7 @@ func (c *Claude) Chat(ctx context.Context, in ports.ChatInput) (string, error) {
 	}
 	payload, err := c.callTool(
 		ctx,
-		chatSystemPrompt,
+		chatTask,
 		quoteUser("mensagem_do_usuario", string(user)),
 		"emitir_chat_tuco",
 		"Emite a resposta do Tuco. Use sempre esta ferramenta.",
@@ -573,7 +594,7 @@ func (c *Claude) GradeFromScan(ctx context.Context, in ports.ScanGradeInput) (po
 	}
 
 	payload, err := c.callToolBlocks(
-		ctx, scanGradeSystemPrompt, blocks,
+		ctx, scanGradeTask, blocks,
 		"emitir_correcao_scan",
 		"Emite a correção estruturada do scan. Use sempre esta ferramenta.",
 		scanGradeInputSchema(),

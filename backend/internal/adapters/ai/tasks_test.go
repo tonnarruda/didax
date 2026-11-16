@@ -1,0 +1,140 @@
+package ai
+
+import (
+	"context"
+	"encoding/json"
+	"net/http"
+	"net/http/httptest"
+	"strings"
+	"testing"
+
+	"github.com/anthropics/anthropic-sdk-go"
+)
+
+func TestParseTaskHeader(t *testing.T) {
+	t.Parallel()
+
+	got, err := parseTask("x", "---\nmodel: claude-opus-5-5\neffort: HIGH\nmax_tokens: 16000\n---\n# Corpo\n\nTexto")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.model != "claude-opus-5-5" || got.effort != "high" || got.maxTokens != 16000 {
+		t.Fatalf("cabeçalho = %+v", got)
+	}
+	if !strings.HasPrefix(got.system, "# Corpo") || strings.Contains(got.system, "model:") {
+		t.Fatalf("cabeçalho vazou para o system prompt:\n%s", got.system)
+	}
+	if !strings.HasSuffix(got.system, userContentIsolationRule) {
+		t.Fatal("system prompt sem regra de isolamento")
+	}
+}
+
+func TestParseTaskWithoutHeaderUsesGlobals(t *testing.T) {
+	t.Parallel()
+
+	got, err := parseTask("x", "Só o texto")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.model != "" || got.effort != "" || got.maxTokens != 0 {
+		t.Fatalf("esperava campos vazios, veio %+v", got)
+	}
+}
+
+func TestParseTaskRejectsBadHeader(t *testing.T) {
+	t.Parallel()
+
+	for name, raw := range map[string]string{
+		"campo desconhecido": "---\nmodle: claude-sonnet-5\n---\ntexto",
+		"effort inválido":    "---\neffort: turbo\n---\ntexto",
+		"max_tokens baixo":   "---\nmax_tokens: 100\n---\ntexto",
+		"sem fechamento":     "---\nmodel: claude-sonnet-5\ntexto",
+		"corpo vazio":        "---\nmodel: claude-sonnet-5\n---\n",
+	} {
+		if _, err := parseTask("x", raw); err == nil {
+			t.Errorf("%s: esperava erro", name)
+		}
+	}
+}
+
+func TestEveryTaskFileDeclaresModel(t *testing.T) {
+	t.Parallel()
+
+	for _, task := range allTasks() {
+		if task.model == "" {
+			t.Errorf("prompts/%s.md sem model no cabeçalho", task.name)
+		}
+	}
+}
+
+func TestSettingsForAppliesHeaderOverGlobals(t *testing.T) {
+	t.Parallel()
+
+	c := NewClaude(ClaudeOptions{APIKey: "k", Model: "claude-sonnet-5", Effort: "medium", MaxTokens: 8192})
+	model, effort, maxTokens := c.settingsFor(taskPrompt{model: "claude-haiku-5-5", effort: "low", maxTokens: 2048})
+	if model != "claude-haiku-5-5" || effort != anthropic.OutputConfigEffortLow || maxTokens != 2048 {
+		t.Fatalf("cabeçalho não aplicado: %s %s %d", model, effort, maxTokens)
+	}
+	model, effort, maxTokens = c.settingsFor(taskPrompt{})
+	if model != "claude-sonnet-5" || effort != anthropic.OutputConfigEffortMedium || maxTokens != 8192 {
+		t.Fatalf("globais não aplicados: %s %s %d", model, effort, maxTokens)
+	}
+}
+
+func TestRejectsForcedToolChoice(t *testing.T) {
+	t.Parallel()
+
+	for model, want := range map[string]bool{
+		"claude-opus-5-5":   true,
+		"claude-sonnet-5-5": true,
+		"claude-fable-5-2":  true,
+		"claude-sonnet-5":   false,
+		"claude-opus-5":     false,
+		"claude-haiku-5-5":  false,
+	} {
+		if got := rejectsForcedToolChoice(model); got != want {
+			t.Errorf("%s: got %v, want %v", model, got, want)
+		}
+	}
+}
+
+func TestCallSendsTaskSettingsAndToolChoice(t *testing.T) {
+	t.Parallel()
+
+	for _, tc := range []struct {
+		model      string
+		wantChoice string
+	}{
+		{"claude-sonnet-5", "tool"},
+		{"claude-opus-5-5", "auto"},
+	} {
+		var body struct {
+			Model        string `json:"model"`
+			MaxTokens    int    `json:"max_tokens"`
+			OutputConfig struct {
+				Effort string `json:"effort"`
+			} `json:"output_config"`
+			ToolChoice struct {
+				Type string `json:"type"`
+			} `json:"tool_choice"`
+		}
+		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+				t.Errorf("corpo inválido: %v", err)
+			}
+			streamToolUse(w, "emitir_feedback", `{"feedback":"ok"}`, "tool_use")
+		}))
+		c := testClaude(t, srv.URL, 0)
+		task := taskPrompt{name: "x", system: "s", model: tc.model, effort: "high", maxTokens: 4096}
+		if _, err := c.callTool(context.Background(), task, "u", "emitir_feedback", "d", feedbackInputSchema()); err != nil {
+			t.Fatalf("%s: %v", tc.model, err)
+		}
+		srv.Close()
+		if body.Model != tc.model || body.MaxTokens != 4096 || body.OutputConfig.Effort != "high" {
+			t.Fatalf("%s: corpo = %+v", tc.model, body)
+		}
+		if body.ToolChoice.Type != tc.wantChoice {
+			t.Fatalf("%s: tool_choice = %q, want %q", tc.model, body.ToolChoice.Type, tc.wantChoice)
+		}
+	}
+}

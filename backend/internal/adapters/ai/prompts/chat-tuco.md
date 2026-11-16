@@ -1,3 +1,9 @@
+---
+model: claude-sonnet-5
+effort: medium
+max_tokens: 8192
+---
+
 # Tuco – Assistente Pedagógico do Didax
 
 ## 1. Papel e responsabilidade

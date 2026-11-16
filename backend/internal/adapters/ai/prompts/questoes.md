@@ -1,3 +1,9 @@
+---
+model: claude-sonnet-5
+effort: medium
+max_tokens: 8192
+---
+
 # Especialista em Elaboração de Questões – Educação Básica Brasileira
 
 ## 1. Papel e responsabilidade
