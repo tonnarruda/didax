@@ -3,10 +3,12 @@ import { useState } from 'react'
 
 import * as fluency from '../api/fluency.js'
 import { IconBookText, IconPlus, IconSearch } from '../components/icons/Icons.jsx'
+import Pagination from '../components/Pagination.jsx'
 import { PanelEmpty, PanelError, PanelLoading } from '../components/PanelState.jsx'
 import { Banner, StatusBadge } from '../components/ui.jsx'
 import FluencyScoreLegend from '../components/FluencyScoreLegend.jsx'
 import { useAsync } from '../hooks/useAsync.js'
+import { usePagination } from '../hooks/usePagination.js'
 import { useRole } from '../hooks/useRole.jsx'
 import { classListLabel } from '../lib/format.js'
 import './ModulePages.css'
@@ -26,6 +28,7 @@ export default function FluencyListPage() {
   )
 
   const items = data?.items ?? []
+  const pager = usePagination(items, [filters.status, filters.modality].join('|'))
   return (
     <div className="module-page fluency-list-page">
       <header className="page-head">
@@ -93,8 +96,9 @@ export default function FluencyListPage() {
         </section>
       )}
       {!loading && !error && items.length > 0 && (
+        <>
         <ul className="module-list">
-          {items.map((item) => (
+          {pager.items.map((item) => (
             <li className="module-list__item" key={item.id}>
               <IconBookText />
               <div className="module-list__body">
@@ -111,6 +115,8 @@ export default function FluencyListPage() {
             </li>
           ))}
         </ul>
+        <Pagination pager={pager} noun={['atividade', 'atividades']} label="Paginação das atividades de fluência" />
+        </>
       )}
       <footer className="card module-card fluency-list-page__footer">
         <FluencyScoreLegend />

@@ -3,6 +3,8 @@ import { useCallback, useEffect, useMemo, useState } from 'react'
 
 import { getSchool, importFiles, issueInvite, listClasses, listUsers, setSchoolStatus, setUserStatus, updateSchool } from './api.js'
 import { AuditTable } from './AuditPage.jsx'
+import Pagination from '../components/Pagination.jsx'
+import { usePagination } from '../hooks/usePagination.js'
 import { Tip, useConfirm } from './Confirm.jsx'
 import { IconLink, IconPower } from '../components/icons/Icons.jsx'
 import {
@@ -184,6 +186,7 @@ function UsersTab({ school, schoolId, onChange }) {
   const filtered = useMemo(() => filterUsers(users ?? [], filters), [users, filters])
   const { tabs, active } = roleTabs(filtered, params.get('papel'))
   const visible = filtered.filter((u) => active.roles.includes(u.role))
+  const pager = usePagination(visible, `${filters.text}|${filters.status}|${active.key}`)
   // Papel só distingue alguém na coordenação (administrador × coordenador);
   // coordenação não tem turma.
   const showRole = active.roles.length > 1
@@ -304,7 +307,7 @@ function UsersTab({ school, schoolId, onChange }) {
               </tr>
             </thead>
             <tbody>
-              {visible.map((u) => (
+              {pager.items.map((u) => (
                 <tr key={u.id}>
                   <td data-primary className="bo__cell-name">
                     <div className="bo__strong">{u.name}</div>
@@ -366,6 +369,7 @@ function UsersTab({ school, schoolId, onChange }) {
           </table>
         </div>
       )}
+      <Pagination pager={pager} noun={['usuário', 'usuários']} label="Paginação dos usuários" />
     </div>
   )
 }
@@ -397,6 +401,7 @@ function ClassList({ classes }) {
 function ClassesTab({ schoolId }) {
   const [classes, setClasses] = useState(null)
   const [error, setError] = useState('')
+  const pager = usePagination(classes ?? [])
   useEffect(() => {
     listClasses(schoolId)
       .then(setClasses)
@@ -411,34 +416,37 @@ function ClassesTab({ schoolId }) {
   if (classes === null) return <p className="bo__muted">Carregando…</p>
   if (classes.length === 0) return <p className="bo__empty">Nenhuma turma. Use a aba Importar.</p>
   return (
-    <div className="bo__tablewrap">
-      <table className="bo__table bo__table--cards" aria-label="Turmas">
-        <thead>
-          <tr>
-            <th>Turma</th>
-            <th>Série</th>
-            <th>Disciplina</th>
-            <th>Professor</th>
-            <th className="num">Alunos</th>
-          </tr>
-        </thead>
-        <tbody>
-          {classes.map((c) => (
-            <tr key={c.id}>
-              <td data-primary className="bo__strong">
-                {c.name}
-              </td>
-              <td data-label="Série">{c.grade || '—'}</td>
-              <td data-label="Disciplina">{c.subject || '—'}</td>
-              <td data-label="Professor">{c.owner_name}</td>
-              <td data-label="Alunos" className="num">
-                {c.students}
-              </td>
+    <>
+      <div className="bo__tablewrap">
+        <table className="bo__table bo__table--cards" aria-label="Turmas">
+          <thead>
+            <tr>
+              <th>Turma</th>
+              <th>Série</th>
+              <th>Disciplina</th>
+              <th>Professor</th>
+              <th className="num">Alunos</th>
             </tr>
-          ))}
-        </tbody>
-      </table>
-    </div>
+          </thead>
+          <tbody>
+            {pager.items.map((c) => (
+              <tr key={c.id}>
+                <td data-primary className="bo__strong">
+                  {c.name}
+                </td>
+                <td data-label="Série">{c.grade || '—'}</td>
+                <td data-label="Disciplina">{c.subject || '—'}</td>
+                <td data-label="Professor">{c.owner_name}</td>
+                <td data-label="Alunos" className="num">
+                  {c.students}
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+      <Pagination pager={pager} noun={['turma', 'turmas']} label="Paginação das turmas" />
+    </>
   )
 }
 

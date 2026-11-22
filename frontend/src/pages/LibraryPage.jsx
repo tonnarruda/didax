@@ -3,8 +3,10 @@ import { useState } from 'react'
 
 import { searchLibrary } from '../api/library.js'
 import { IconLibrary, IconSearch } from '../components/icons/Icons.jsx'
+import Pagination from '../components/Pagination.jsx'
 import { PanelEmpty, PanelError, PanelLoading } from '../components/PanelState.jsx'
 import { useAsync } from '../hooks/useAsync.js'
+import { usePagination } from '../hooks/usePagination.js'
 import { useRole } from '../hooks/useRole.jsx'
 import { contentHref, typeLabel } from '../lib/contentPath.js'
 import { shortDate } from '../lib/format.js'
@@ -16,7 +18,7 @@ export default function LibraryPage() {
   const [params, setParams] = useSearchParams()
   const [q, setQ] = useState(params.get('q') || '')
   const [type, setType] = useState(params.get('type') || '')
-  const filters = { q: params.get('q') || '', type: params.get('type') || '', subject: '', grade: '', limit: 50 }
+  const filters = { q: params.get('q') || '', type: params.get('type') || '', subject: '', grade: '', limit: 100 }
 
   const { data, error, loading, reload } = useAsync(
     (signal) => searchLibrary(filters, signal),
@@ -32,6 +34,7 @@ export default function LibraryPage() {
   }
 
   const items = data?.items ?? []
+  const pager = usePagination(items, [filters.q, filters.type].join('|'))
 
   return (
     <div className="module-page">
@@ -80,8 +83,9 @@ export default function LibraryPage() {
         </section>
       )}
       {!loading && !error && items.length > 0 && (
+        <>
         <ul className="module-list">
-          {items.map((item) => (
+          {pager.items.map((item) => (
             <li key={`${item.type}-${item.id}`} className="module-list__row">
               <button type="button" className="module-list__main" onClick={() => navigate(href(contentHref(item)))}>
                 <span className="module-list__icon" aria-hidden="true">
@@ -100,6 +104,8 @@ export default function LibraryPage() {
             </li>
           ))}
         </ul>
+        <Pagination pager={pager} noun={['conteúdo', 'conteúdos']} label="Paginação da biblioteca" />
+        </>
       )}
     </div>
   )

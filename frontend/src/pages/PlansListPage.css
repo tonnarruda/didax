@@ -324,6 +324,7 @@
 /* ------------------------------------------------------------ paginação ---- */
 
 .plans__foot {
+  flex-wrap: wrap;
   display: flex;
   align-items: center;
   justify-content: space-between;

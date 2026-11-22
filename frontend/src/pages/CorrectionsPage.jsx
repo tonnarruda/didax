@@ -4,11 +4,13 @@ import * as assessments from '../api/assessments.js'
 import { listClasses } from '../api/classes.js'
 import * as corrections from '../api/corrections.js'
 import ImportScansModal from '../components/ImportScansModal.jsx'
+import Pagination from '../components/Pagination.jsx'
 import QuestionCard from '../components/QuestionCard.jsx'
 import { IconAssessment, IconDownload, IconSearch, IconSparkles } from '../components/icons/Icons.jsx'
 import { PanelEmpty, PanelError, PanelLoading } from '../components/PanelState.jsx'
 import { Banner, Field, Modal, Spinner } from '../components/ui.jsx'
 import { useAsync } from '../hooks/useAsync.js'
+import { usePagination } from '../hooks/usePagination.js'
 import { useRole } from '../hooks/useRole.jsx'
 import { scoreLabel } from '../lib/format.js'
 import { distinctMessages } from '../lib/scanBatches.js'
@@ -171,6 +173,7 @@ export default function CorrectionsPage() {
   }
 
   const items = data?.items ?? []
+  const pager = usePagination(items, `${filters.assessment_id}|${filters.class_id}|${filters.status}`)
   return (
     <div className="module-page">
       <header className="page-head">
@@ -202,8 +205,9 @@ export default function CorrectionsPage() {
       {!loading && error && <section className="card module-card"><PanelError error={error} onRetry={reload} /></section>}
       {!loading && !error && items.length === 0 && <section className="card module-card"><PanelEmpty message="Nenhuma submissão encontrada." /></section>}
       {!loading && !error && items.length > 0 && (
+        <>
         <ul className="module-list">
-          {items.map((item) => {
+          {pager.items.map((item) => {
             const examTitle = labelAssessment(item.assessment_id)
             const className = labelClass(item.class_id)
             return (
@@ -231,6 +235,8 @@ export default function CorrectionsPage() {
             )
           })}
         </ul>
+        <Pagination pager={pager} noun={isStudent ? ['prova', 'provas'] : ['submissão', 'submissões']} label="Paginação das correções" />
+        </>
       )}
       {selected && (
         <CorrectionModal

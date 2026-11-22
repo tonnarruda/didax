@@ -10,11 +10,13 @@ import GenerateExamForm, {
   GenerateSubmitLabel,
   toGeneratePayload,
 } from '../components/GenerateExamForm.jsx'
+import Pagination from '../components/Pagination.jsx'
 import QuestionCard from '../components/QuestionCard.jsx'
 import { IconPlus, IconSearch, IconSparkles } from '../components/icons/Icons.jsx'
 import { PanelEmpty, PanelError, PanelLoading } from '../components/PanelState.jsx'
 import { Banner, Field, Modal, Spinner } from '../components/ui.jsx'
 import { useAsync } from '../hooks/useAsync.js'
+import { usePagination } from '../hooks/usePagination.js'
 import './ModulePages.css'
 
 const blankQuestion = {
@@ -111,6 +113,7 @@ export default function QuestionsListPage() {
   }
 
   const items = data?.items ?? []
+  const pager = usePagination(items, [filters.q, filters.subject, filters.grade].join('|'))
   return (
     <div className="module-page">
       <header className="page-head">
@@ -208,12 +211,13 @@ export default function QuestionsListPage() {
             </section>
           )}
           {!loading && !error && items.length > 0 && (
+            <>
             <div className="qcard-list">
-              {items.map((item, index) => (
+              {pager.items.map((item, index) => (
                 <QuestionCard
                   key={item.id}
                   question={item}
-                  index={index}
+                  index={pager.offset + index}
                   onEdit={() => setEditing({
                     ...item,
                     choices: [...(item.choices ?? [])],
@@ -224,6 +228,8 @@ export default function QuestionsListPage() {
                 />
               ))}
             </div>
+            <Pagination pager={pager} noun={['questão', 'questões']} label="Paginação do banco de questões" />
+            </>
           )}
         </>
       )}
