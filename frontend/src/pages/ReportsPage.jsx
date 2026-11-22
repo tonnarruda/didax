@@ -173,6 +173,30 @@ export default function ReportsPage() {
                 </ul>
               </>
             )}
+            {!coverage.loading && !coverage.error && (coverage.data?.planned ?? []).length > 0 && (
+              <div className="reports-planned" data-testid="coverage-planned">
+                <h3 className="reports-planned__title">Planejado no plano anual</h3>
+                <p className="reports-stat__foot">
+                  {coverage.data.planned_covered_count} de {coverage.data.planned_count} habilidade(s) previstas para o
+                  período já apareceram em aulas publicadas.
+                </p>
+                <ul className="module-list">
+                  {coverage.data.planned.map((skill) => (
+                    <li key={skill.code} className="module-list__row">
+                      <span>
+                        <strong>{skill.code}</strong>
+                        <span className="module-list__meta">
+                          {skill.description || 'Habilidade'} · {skill.period}
+                        </span>
+                      </span>
+                      <span className={`reports-planned__tag${skill.covered ? ' reports-planned__tag--ok' : ''}`}>
+                        {skill.covered ? 'Coberta' : 'Pendente'}
+                      </span>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            )}
           </section>
         </>
       )}

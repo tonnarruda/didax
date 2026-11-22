@@ -169,6 +169,7 @@ func runWithContext(rootCtx context.Context) error {
 		return fmt.Errorf("repositório sem suporte a ano letivo")
 	}
 	termsSvc := terms.New(termRepo, assessmentRepo, clock)
+	svc.SetTerms(termsSvc) // plano anual usa os períodos do calendário (FR-44)
 	// Toda avaliação nasce num período letivo (SPEC-017 BL-03).
 	assessmentsSvc.WithPeriods(termsSvc)
 	gradebookRepo, ok := repo.(ports.GradebookRepository)

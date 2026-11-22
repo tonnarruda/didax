@@ -1,5 +1,7 @@
 package lessonplan
 
+import "strings"
+
 // Generated é o plano produzido pela IA a partir do wizard — FR-02.
 type Generated struct {
 	Title   string
@@ -15,9 +17,19 @@ type Generated struct {
 func (g Generated) Validate() error {
 	var v validation
 	v.require(len(g.Content.Competencies) > 0, "competencies", "required_by_bncc")
-	v.require(len(g.Content.Skills) > 0, "skills", "required_by_bncc")
 	v.require(len(g.Content.Objectives) > 0, "objectives", "required")
-	v.require(len(g.Content.Stages) > 0, "stages", "required")
+	if a := g.Content.Annual; a != nil {
+		// Plano anual (FR-40): habilidades ficam nas unidades; todo período
+		// precisa de ao menos uma unidade.
+		v.require(len(a.Skills()) > 0 || len(g.Content.Skills) > 0, "skills", "required_by_bncc")
+		v.require(len(a.Periods) > 0, "annual.periods", "required")
+		for n, p := range a.Periods {
+			v.require(len(p.Units) > 0, indexed("annual.periods", n)+".units", "required")
+		}
+	} else {
+		v.require(len(g.Content.Skills) > 0, "skills", "required_by_bncc")
+		v.require(len(g.Content.Stages) > 0, "stages", "required")
+	}
 	if err := v.result("geração incompleta"); err != nil {
 		return err
 	}
@@ -90,6 +102,23 @@ func (p *Plan) BuildHandoff(action AIAction) (Handoff, error) {
 	for _, s := range p.Content.Stages {
 		outline = append(outline, s.Name)
 	}
+	skills := cloneRefs(p.Content.Skills)
+	syllabus := p.Content.Syllabus
+	if a := p.Content.Annual; a != nil {
+		// Plano anual (FR-43): a semente é o ano inteiro — habilidades de
+		// todas as unidades, roteiro "período · unidade" e os conteúdos.
+		var contents []string
+		for _, per := range a.Periods {
+			for _, u := range per.Units {
+				outline = append(outline, per.Name+" · "+u.Title)
+				contents = append(contents, u.Contents...)
+			}
+		}
+		skills = append(skills, a.Skills()...)
+		if syllabus == "" {
+			syllabus = strings.Join(contents, "; ")
+		}
+	}
 
 	return Handoff{
 		Module: action.HandoffModule(),
@@ -101,9 +130,9 @@ func (p *Plan) BuildHandoff(action AIAction) (Handoff, error) {
 			DurationMinutes: p.Info.DurationMinutes,
 			Objectives:      cloneStrings(p.Content.Objectives),
 			Competencies:    cloneRefs(p.Content.Competencies),
-			Skills:          cloneRefs(p.Content.Skills),
+			Skills:          skills,
 			Outline:         outline,
-			Syllabus:        p.Content.Syllabus,
+			Syllabus:        syllabus,
 		},
 	}, nil
 }

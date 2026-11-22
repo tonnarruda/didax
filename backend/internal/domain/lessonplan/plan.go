@@ -39,6 +39,9 @@ type Plan struct {
 	Favorite bool
 	Year     int
 
+	// Kind é aula (padrão) ou anual (FR-38). Não muda depois da criação.
+	Kind Kind
+
 	Info    Info
 	Content Content
 
@@ -95,6 +98,7 @@ func NewPlan(id string, actor Actor, origin Origin, info Info, content Content, 
 		Version:   0, // a primeira versão é gravada pelo caso de uso
 		Revision:  0,
 		Year:      now.Year(),
+		Kind:      kindOf(content),
 		Info:      info.Clone(),
 		Content:   content.Clone(),
 		CreatedAt: now,
@@ -242,6 +246,10 @@ type ContentPatch struct {
 	Activities   *[]Activity
 	Homework     *string
 	Notes        *string
+
+	// Annual substitui a divisão do ano inteira (o editor envia o plano anual
+	// completo a cada salvamento). Só vale para plano anual (FR-41).
+	Annual *Annual
 }
 
 // Patch é a atualização parcial do plano.
@@ -319,6 +327,13 @@ func (p *Plan) Apply(patch Patch, now time.Time) (versioned bool, err error) {
 		if cp.Notes != nil {
 			content.Notes = *cp.Notes
 		}
+		if cp.Annual != nil {
+			if p.Kind.OrLesson() != KindAnnual {
+				return false, Invalid("plano de aula não tem divisão anual",
+					FieldError{Field: "content.annual", Reason: "not_annual"})
+			}
+			content.Annual = cp.Annual.Clone()
+		}
 	}
 
 	if err := info.Validate(); err != nil {
@@ -373,6 +388,10 @@ func (p *Plan) ApplySnapshot(s Snapshot, now time.Time) {
 // ApplyContent substitui apenas o conteúdo, validando — usado pelas ações de IA
 // (FR-31, FR-32), que devolvem o conteúdo completo (plan.md D6).
 func (p *Plan) ApplyContent(c Content, now time.Time) error {
+	if kindOf(c) != p.Kind.OrLesson() {
+		return Invalid("a resposta mudou o tipo do plano",
+			FieldError{Field: "content.annual", Reason: "kind_mismatch"})
+	}
 	if err := c.Validate(); err != nil {
 		return err
 	}
@@ -446,6 +465,7 @@ func (p *Plan) Duplicate(newID string, actor Actor, now time.Time) *Plan {
 		Version:      0,
 		Revision:     0,
 		Year:         now.Year(),
+		Kind:         p.Kind,
 		Info:         p.Info.Clone(),
 		Content:      p.Content.Clone(),
 		CreatedAt:    now,
@@ -482,4 +502,12 @@ func (p *Plan) refreshSearchTerms() {
 
 func sameSnapshot(a, b Snapshot) bool {
 	return len(DiffSnapshots(a, b)) == 0
+}
+
+// kindOf deduz o tipo pelo conteúdo: com divisão anual, é plano anual.
+func kindOf(c Content) Kind {
+	if c.Annual != nil {
+		return KindAnnual
+	}
+	return KindLesson
 }

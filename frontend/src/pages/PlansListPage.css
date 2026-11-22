@@ -497,3 +497,15 @@
   color: var(--text-placeholder);
   font-size: 18px;
 }
+
+/* FR-46: selo "Anual" ao lado do título; o título continua cortando com reticências. */
+.plan-card__heading {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.plan-card__heading .plan-card__title {
+  min-width: 0;
+}

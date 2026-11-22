@@ -21,6 +21,7 @@ type Query struct {
 	Year         int
 	Statuses     []Status
 	Origin       Origin
+	Kind         Kind // FR-46: aula ou anual; vazio lista os dois
 	FavoriteOnly bool
 	SharedOnly   bool
 	// AwaitingReview restringe à fila de aprovação: rascunhos enviados para
@@ -64,6 +65,9 @@ func (q Query) Validate() error {
 	}
 	if q.Origin != "" && !q.Origin.Valid() {
 		v.add("origin", "invalid")
+	}
+	if q.Kind != "" && !q.Kind.Valid() {
+		v.add("kind", "invalid")
 	}
 	if q.Year != 0 && (q.Year < 1900 || q.Year > 2200) {
 		v.add("year", "out_of_range")

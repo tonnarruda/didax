@@ -137,6 +137,7 @@ func DiffSnapshots(from, to Snapshot) []Change {
 
 	out = append(out, diffStages(from.Content.Stages, to.Content.Stages)...)
 	out = append(out, diffActivities(from.Content.Activities, to.Content.Activities)...)
+	out = append(out, diffAnnual(from.Content.Annual, to.Content.Annual)...)
 
 	return out
 }

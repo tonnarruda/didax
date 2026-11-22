@@ -476,6 +476,13 @@ func (r *Repo) listFilter(actor lessonplan.Actor, q lessonplan.Query) bson.M {
 	if q.Origin != "" {
 		and = append(and, bson.M{"origin": string(q.Origin)})
 	}
+	switch q.Kind {
+	case lessonplan.KindAnnual:
+		and = append(and, bson.M{"kind": string(lessonplan.KindAnnual)})
+	case lessonplan.KindLesson:
+		// Planos anteriores ao FR-38 não têm o campo e são aulas.
+		and = append(and, bson.M{"kind": bson.M{"$ne": string(lessonplan.KindAnnual)}})
+	}
 	if q.AwaitingReview {
 		and = append(and, bson.M{"awaiting_review": true})
 	}

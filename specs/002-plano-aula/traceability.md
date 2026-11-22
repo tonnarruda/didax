@@ -48,6 +48,16 @@ Legenda: **✅** implementado e testado · **⚠️** implementado, teste não e
 | FR-34 | `service.go` `wrapAIError` | `TestAIFailureLeavesPlanIntact`, `TestGenerateAIUnavailableLeavesNoTrace`, `TestGenerateAIFailureIs503AndRetryable` | ✅ |
 | FR-35 | `ports/ports.go` · `adapters/analytics` | `TestAnalyticsEventCoverage` | ✅ |
 | FR-36 | `analytics.Track` sem retorno de erro | garantido por assinatura (não há caminho de falha a testar) | ✅ |
+| FR-38 | `domain/lessonplan/annual.go` `Kind` · `plan.go` `kindOf` · `adapters/mongo/doc.go` | `TestPlanKindAndAnnualPatch`, `TestAnnualPlanRoundTripAndKindFilter` (Mongo) | ✅ |
+| FR-39 | `domain/lessonplan/annual.go` `Annual` | `TestAnnualValidateAndHelpers`, `TestAnnualCloneIsDeep`, `TestAnnualDiffAndSearch` | ✅ |
+| FR-40 | `app/plans/service.go` `Generate`/`alignAnnual` · `adapters/ai/annual.go` · `prompts/plano-anual.md` | `TestGenerateAnnualUsesSchoolCalendar`, `TestClaudeGeneratesAnnualFromBook`, `TestGeneratedAnnualContract` | ✅ |
+| FR-41 | `httpapi/dto_annual.go` · `app/plans/export_annual.go` · `frontend/src/components/AnnualPlanEditor.jsx` | `TestAnnualPlanLifecycle`, `TestExportAnnualPlan`, E2E `plano_anual_livro.spec.ts` | ✅ |
+| FR-42 | `app/reports/coverage.go` `fillPlanned` | `TestCoveragePlannedVsCovered` | ✅ |
+| FR-43 | `domain/lessonplan/ai.go` `BuildHandoff` | `TestAnnualHandoffSeed`, `TestApplyAIOnAnnualPlan` | ✅ |
+| FR-44 | `app/plans/service.go` `termPeriods` | `TestGenerateAnnualUsesSchoolCalendar` | ✅ |
+| FR-45 | `httpapi/generate_multipart.go` · `adapters/ai/annual.go` `generateBlocks` | `TestGenerateFromBook`, `TestGenerateFromBookRejectsBadInput`, `TestGenerateFromBookDropsPDF`, `TestWizardKindsAndBookBase`, E2E | ✅ |
+| FR-46 | `adapters/mongo/repo.go` `listFilter` · `frontend/src/pages/PlansListPage.jsx` | `TestAnnualPlanLifecycle`, `TestAnnualPlanRoundTripAndKindFilter`, E2E | ✅ |
+| FR-47 | `domain/lessonplan/annual.go` `AllowedForAnnual` · `app/plans/ai.go` · `adapters/ai/annual.go` `transformAnnual` | `TestApplyAIOnAnnualPlan`, `TestClaudeTransformAnnualKeepsStructure` | ✅ |
 
 ---
 

@@ -124,6 +124,7 @@ type exportDoc struct {
 	Origin   string        `json:"origin"`
 	Version  int           `json:"version"`
 	Year     int           `json:"year"`
+	Kind     string        `json:"kind"`
 	Info     exportInfo    `json:"info"`
 	Content  exportContent `json:"content"`
 	Exported string        `json:"exported_at"`
@@ -167,6 +168,7 @@ type exportContent struct {
 	Activities   []exportActivity `json:"activities"`
 	Homework     string           `json:"homework"`
 	Notes        string           `json:"notes"`
+	Annual       *exportAnnual    `json:"annual,omitempty"`
 }
 
 type exportWizard struct {
@@ -192,6 +194,7 @@ func newExportDoc(p *lessonplan.Plan) exportDoc {
 		Origin:  string(p.Origin),
 		Version: p.Version,
 		Year:    p.Year,
+		Kind:    string(p.Kind.OrLesson()),
 		Info: exportInfo{
 			Title:           p.Info.Title,
 			Subject:         p.Info.Subject,
@@ -211,6 +214,7 @@ func newExportDoc(p *lessonplan.Plan) exportDoc {
 			Activities:   toActivities(p.Content.Activities),
 			Homework:     p.Content.Homework,
 			Notes:        p.Content.Notes,
+			Annual:       newExportAnnual(p.Content.Annual),
 		},
 		Exported: p.UpdatedAt.Format("2006-01-02T15:04:05Z07:00"),
 	}
@@ -292,6 +296,7 @@ func renderMarkdown(p *lessonplan.Plan) string {
 	mdRefs(&b, "Habilidades BNCC", c.Skills)
 	mdText(&b, "Conteúdo programático", c.Syllabus)
 	mdText(&b, "Metodologia", c.Methodology)
+	mdAnnual(&b, c.Annual)
 
 	if len(c.Stages) > 0 {
 		b.WriteString("## Desenvolvimento da aula\n\n")
@@ -405,6 +410,7 @@ func renderHTML(p *lessonplan.Plan) string {
 	htmlRefs(&b, "Habilidades BNCC", c.Skills)
 	htmlText(&b, "Conteúdo programático", c.Syllabus)
 	htmlText(&b, "Metodologia", c.Methodology)
+	htmlAnnual(&b, c.Annual)
 
 	if len(c.Stages) > 0 {
 		b.WriteString("<section>\n<h2>Desenvolvimento da aula</h2>\n")

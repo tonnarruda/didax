@@ -6,7 +6,7 @@
  * método: renomear uma rota mexe só aqui.
  */
 
-import { apiURL, authFetch, identityHeaders, request } from './client.js'
+import { ApiError, ErrorCode, apiURL, authFetch, identityHeaders, request } from './client.js'
 
 const base = '/lesson-plans'
 
@@ -24,6 +24,7 @@ export function listPlans(filters = {}, signal) {
     year,
     status,
     origin,
+    kind,
     favorite,
     shared,
     q,
@@ -40,6 +41,7 @@ export function listPlans(filters = {}, signal) {
       year,
       status,
       origin,
+      kind,
       favorite: favorite ? 'true' : undefined,
       shared: shared ? 'true' : undefined,
       q,
@@ -58,9 +60,48 @@ export function createPlan({ info, content }, signal) {
   return request(base, { method: 'POST', body: { info, content }, signal })
 }
 
-/** FR-02 — geração pelo wizard. */
-export function generatePlan(wizard, signal) {
-  return request(`${base}/generate`, { method: 'POST', body: wizard, signal })
+/**
+ * FR-02 — geração pelo wizard. Com o PDF do livro (FR-45), vai em multipart:
+ * o JSON de sempre na parte "payload" e o arquivo em "book_file".
+ */
+export async function generatePlan(wizard, signal, bookFile = null) {
+  if (!bookFile) return request(`${base}/generate`, { method: 'POST', body: wizard, signal })
+
+  const form = new FormData()
+  form.append('payload', JSON.stringify(wizard))
+  form.append('book_file', bookFile, bookFile.name)
+  const url = new URL(apiURL(`${base}/generate`), window.location.origin)
+  let response
+  try {
+    response = await authFetch(url, {
+      method: 'POST',
+      headers: { ...identityHeaders() },
+      credentials: 'include',
+      body: form,
+      signal,
+    })
+  } catch (cause) {
+    if (cause?.name === 'AbortError') throw cause
+    throw new ApiError({ code: ErrorCode.offline, message: 'falha de rede', retryable: true, status: 0 })
+  }
+  let body = null
+  try {
+    body = await response.json()
+  } catch {
+    body = null
+  }
+  if (!response.ok) {
+    const envelope = body?.error
+    throw new ApiError({
+      code: envelope?.code ?? ErrorCode.internal,
+      message: envelope?.message ?? `HTTP ${response.status}`,
+      retryable: envelope?.retryable ?? response.status >= 500,
+      details: envelope?.details ?? [],
+      status: response.status,
+      userMessage: envelope?.message ?? `HTTP ${response.status}`,
+    })
+  }
+  return body
 }
 
 /** Busca habilidades BNCC por código/palavra-chave, filtradas por disciplina e série. */

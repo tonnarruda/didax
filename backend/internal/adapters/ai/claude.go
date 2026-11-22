@@ -143,7 +143,24 @@ func (c *Claude) Generate(ctx context.Context, in lessonplan.WizardInput) (lesso
 	ctx, cancel := context.WithTimeout(ctx, c.timeout)
 	defer cancel()
 
-	payload, err := c.call(ctx, planGenerateTask, generateUserPrompt(in))
+	blocks := generateBlocks(in)
+	if in.IsAnnual() {
+		raw, err := c.callToolBlocks(ctx, planAnnualTask, blocks, annualToolName,
+			"Emite o plano anual estruturado. Use sempre esta ferramenta.", annualInputSchema())
+		if err != nil {
+			return lessonplan.Generated{}, err
+		}
+		gen, err := parseAnnual(raw)
+		if err == nil {
+			// A estrutura do ano é a pedida, não a que o modelo escolher.
+			gen.Content.Annual.PeriodKind = in.PeriodKind
+			gen.Content.Annual.LessonsPerWeek = in.LessonsPerWeek
+		}
+		return gen, err
+	}
+
+	payload, err := c.callToolBlocks(ctx, planGenerateTask, blocks, toolName,
+		"Emite o plano de aula estruturado. Use sempre esta ferramenta.", planInputSchema())
 	if err != nil {
 		return lessonplan.Generated{}, err
 	}
@@ -162,6 +179,10 @@ func (c *Claude) Generate(ctx context.Context, in lessonplan.WizardInput) (lesso
 func (c *Claude) Transform(ctx context.Context, in lessonplan.TransformInput) (lessonplan.Transformed, error) {
 	ctx, cancel := context.WithTimeout(ctx, c.timeout)
 	defer cancel()
+
+	if in.Content.Annual != nil {
+		return c.transformAnnual(ctx, in)
+	}
 
 	payload, err := c.call(ctx, planTransformTask, transformUserPrompt(in))
 	if err != nil {

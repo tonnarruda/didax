@@ -127,7 +127,48 @@ func (f *Fake) Generate(ctx context.Context, in lessonplan.WizardInput) (lessonp
 		content.Syllabus = in.KnowledgeObjects
 	}
 
-	return lessonplan.Generated{Title: in.Theme, Content: content}, nil
+	if in.FromBook() && in.BookTitle != "" {
+		content.Resources = append(content.Resources, "Livro: "+in.BookTitle)
+	}
+	if in.IsAnnual() {
+		return fakeAnnual(in, content), nil
+	}
+	title := in.Theme
+	if title == "" {
+		title = in.SuggestedTitle()
+	}
+	return lessonplan.Generated{Title: title, Content: content}, nil
+}
+
+// fakeAnnual devolve um plano anual determinístico: um período por período
+// pedido (do calendário, se veio), duas unidades cada.
+func fakeAnnual(in lessonplan.WizardInput, base lessonplan.Content) lessonplan.Generated {
+	periods := in.TermPeriods
+	if len(periods) == 0 {
+		for i := 1; i <= in.PeriodKind.Count(); i++ {
+			periods = append(periods, lessonplan.AnnualPeriod{Name: lessonplan.DefaultPeriodName(in.PeriodKind, i)})
+		}
+	}
+	a := &lessonplan.Annual{PeriodKind: in.PeriodKind, LessonsPerWeek: in.LessonsPerWeek}
+	for i, p := range periods {
+		ap := lessonplan.AnnualPeriod{Name: p.Name, Assessment: []string{"Avaliação escrita do período"}}
+		for j := 1; j <= 2; j++ {
+			ap.Units = append(ap.Units, lessonplan.AnnualUnit{
+				Title:    fmt.Sprintf("Unidade %d.%d de %s", i+1, j, in.Subject),
+				Contents: []string{fmt.Sprintf("Conteúdo %d.%d", i+1, j)},
+				Skills:   []lessonplan.BNCCRef{{Code: fmt.Sprintf("EF00XX%02d", i*2+j), Description: "Habilidade do período"}},
+				Lessons:  in.LessonsPerWeek * 4,
+			})
+		}
+		a.Periods = append(a.Periods, ap)
+	}
+	c := lessonplan.Content{
+		Objectives:   base.Objectives,
+		Competencies: base.Competencies,
+		Resources:    base.Resources,
+		Annual:       a,
+	}
+	return lessonplan.Generated{Title: in.SuggestedTitle(), Content: c}
 }
 
 // Transform aplica uma ação de IA de forma determinística — FR-31, FR-32.
@@ -140,6 +181,15 @@ func (f *Fake) Transform(ctx context.Context, in lessonplan.TransformInput) (les
 
 	out := in.Content.Clone()
 	marker := "[" + string(in.Action) + "] "
+	if out.Annual != nil {
+		// Plano anual: marca o título de cada unidade com a ação (FR-47).
+		for i := range out.Annual.Periods {
+			for j := range out.Annual.Periods[i].Units {
+				out.Annual.Periods[i].Units[j].Title = marker + out.Annual.Periods[i].Units[j].Title
+			}
+		}
+		return lessonplan.Transformed{Content: out, Summary: "Plano anual: " + string(in.Action)}, nil
+	}
 
 	switch in.Action {
 	case lessonplan.ActionGenerateRubric:

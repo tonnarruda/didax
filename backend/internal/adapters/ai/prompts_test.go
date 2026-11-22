@@ -405,7 +405,7 @@ func TestEveryPromptFileIsWired(t *testing.T) {
 	t.Parallel()
 
 	wired := map[string]bool{
-		"isolamento.md": true, "plano-gerar.md": true, "plano-revisar.md": true,
+		"isolamento.md": true, "plano-gerar.md": true, "plano-revisar.md": true, "plano-anual.md": true, "plano-anual-revisar.md": true,
 		"chat-tuco.md": true, "questoes.md": true, "correcao-scan.md": true,
 		"materiais.md": true, "feedback.md": true,
 	}

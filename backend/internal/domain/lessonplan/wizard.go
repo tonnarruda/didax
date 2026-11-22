@@ -20,7 +20,53 @@ type WizardInput struct {
 	Language           Language
 	Attachments        []Attachment
 	WebSearch          bool
+
+	// Kind é o tipo de plano a gerar: aula (padrão) ou anual (FR-38).
+	Kind Kind
+	// Base é de onde o plano parte: do zero (padrão) ou de um resumo de
+	// livro (FR-45). BookSummary é o texto colado; BookFileName é o nome do
+	// PDF opcional. O conteúdo do PDF vem em BookFile e nunca é gravado.
+	Base         Base
+	BookTitle    string
+	BookSummary  string
+	BookFileName string
+	BookFile     *BookFile
+
+	// Só no plano anual: divisão do ano e aulas por semana (FR-39). TermPeriods
+	// vem do calendário escolar da escola, quando cadastrado (FR-44): nomes e
+	// datas reais dos períodos. Não é enviado pelo cliente.
+	PeriodKind     PeriodKind
+	LessonsPerWeek int
+	TermPeriods    []AnnualPeriod
 }
+
+// Base é o ponto de partida da geração.
+type Base string
+
+const (
+	BaseScratch Base = "zero"
+	BaseBook    Base = "livro"
+)
+
+func (b Base) Valid() bool { return b == BaseScratch || b == BaseBook }
+
+// BookFile é o PDF do resumo do livro, usado só na chamada à IA.
+type BookFile struct {
+	ContentType string
+	Data        []byte
+}
+
+// Limites da base livro.
+const (
+	maxBookSummaryLen = 60_000 // ~40 páginas de texto: acima disso, envie o PDF
+	MaxBookFileBytes  = 12 << 20
+)
+
+// IsAnnual informa se o pedido é de plano anual.
+func (w WizardInput) IsAnnual() bool { return w.Kind == KindAnnual }
+
+// FromBook informa se o plano parte de um resumo de livro.
+func (w WizardInput) FromBook() bool { return w.Base == BaseBook }
 
 // Attachment é um arquivo referenciado como conteúdo extra do wizard.
 // Nesta iteração só metadados entram no prompt — não há upload.
@@ -37,7 +83,23 @@ func (w WizardInput) Normalize() WizardInput {
 	out.Theme = strings.TrimSpace(w.Theme)
 	out.KnowledgeObjects = strings.TrimSpace(w.KnowledgeObjects)
 	out.LearningObjectives = strings.TrimSpace(w.LearningObjectives)
-	if out.DurationMinutes == 0 {
+	out.Kind = w.Kind.OrLesson()
+	if out.Base == "" {
+		out.Base = BaseScratch
+	}
+	out.BookTitle = strings.TrimSpace(w.BookTitle)
+	out.BookSummary = strings.TrimSpace(w.BookSummary)
+	out.BookFileName = strings.TrimSpace(w.BookFileName)
+	if out.IsAnnual() {
+		// O plano anual não tem duração de aula: conta aulas previstas.
+		out.DurationMinutes = 0
+		if out.PeriodKind == "" {
+			out.PeriodKind = PeriodBimester
+		}
+		if out.LessonsPerWeek == 0 {
+			out.LessonsPerWeek = 2
+		}
+	} else if out.DurationMinutes == 0 {
 		out.DurationMinutes = 50
 	}
 	if out.Language == "" {
@@ -56,13 +118,37 @@ func (w WizardInput) Validate() error {
 	v.require(len([]rune(w.Subject)) <= maxTitleLen, "subject", "too_long")
 	v.require(w.Grade != "", "grade", "required")
 	v.require(len([]rune(w.Grade)) <= maxTitleLen, "grade", "too_long")
-	v.require(w.Theme != "", "theme", "required")
+	// O plano anual cobre o ano todo: o assunto vira foco opcional. Com base
+	// no livro, o assunto também é opcional (o livro diz do que se trata).
+	v.require(w.Theme != "" || w.IsAnnual() || w.FromBook(), "theme", "required")
 	v.require(len([]rune(w.Theme)) <= maxTitleLen, "theme", "too_long")
+	v.require(w.Kind.Valid(), "kind", "invalid")
+	v.require(w.Base.Valid(), "base", "invalid")
+	v.require(len([]rune(w.BookTitle)) <= maxTitleLen, "book_title", "too_long")
+	v.require(len([]rune(w.BookSummary)) <= maxBookSummaryLen, "book_summary", "too_long")
+	v.require(len([]rune(w.BookFileName)) <= maxTitleLen, "book_file", "too_long")
+	if w.FromBook() {
+		v.require(w.BookSummary != "" || w.BookFile != nil, "book_summary", "required")
+	} else {
+		v.require(w.BookSummary == "" && w.BookFile == nil, "book_summary", "requires_book_base")
+	}
+	if w.BookFile != nil {
+		v.require(len(w.BookFile.Data) > 0, "book_file", "empty")
+		v.require(len(w.BookFile.Data) <= MaxBookFileBytes, "book_file", "too_large")
+		v.require(w.BookFile.ContentType == "application/pdf", "book_file", "must_be_pdf")
+	}
 	v.require(len([]rune(w.KnowledgeObjects)) <= maxTextLen, "knowledge_objects", "too_long")
 	v.require(len([]rune(w.LearningObjectives)) <= maxTextLen, "learning_objectives", "too_long")
 
-	v.require(w.DurationMinutes > 0, "duration_minutes", "must_be_positive")
-	v.require(w.DurationMinutes <= maxDurationMinute, "duration_minutes", "too_large")
+	if w.IsAnnual() {
+		v.require(w.PeriodKind.Valid(), "period_kind", "invalid")
+		v.require(w.LessonsPerWeek >= 1, "lessons_per_week", "must_be_positive")
+		v.require(w.LessonsPerWeek <= maxLessonsPerWeek, "lessons_per_week", "too_large")
+	} else {
+		v.require(w.DurationMinutes > 0, "duration_minutes", "must_be_positive")
+		v.require(w.DurationMinutes <= maxDurationMinute, "duration_minutes", "too_large")
+		v.require(w.PeriodKind == "" && w.LessonsPerWeek == 0, "period_kind", "only_for_annual")
+	}
 	v.require(w.Methodology == "" || w.Methodology.Valid(), "methodology", "invalid")
 	v.require(w.Language.Valid(), "language", "invalid")
 
@@ -87,10 +173,22 @@ func (w WizardInput) Validate() error {
 
 // SuggestedTitle é o título do plano quando a IA não devolve um.
 func (w WizardInput) SuggestedTitle() string {
-	if w.Theme == "" {
-		return "Plano de aula"
+	switch {
+	case w.IsAnnual():
+		t := "Plano anual"
+		if w.Subject != "" {
+			t += " · " + w.Subject
+		}
+		if w.Grade != "" {
+			t += " · " + w.Grade
+		}
+		return t
+	case w.Theme != "":
+		return w.Theme
+	case w.BookTitle != "":
+		return w.BookTitle
 	}
-	return w.Theme
+	return "Plano de aula"
 }
 
 // AttachmentNames devolve os nomes dos anexos, para o prompt.

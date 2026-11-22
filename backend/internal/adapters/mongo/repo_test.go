@@ -756,3 +756,78 @@ func TestListAwaitingReviewFilter(t *testing.T) {
 		t.Fatalf("fila = %d itens; quer só lp_fila", len(page.Items))
 	}
 }
+
+// FR-38..FR-46: plano anual e base livro sobrevivem à ida e volta, inclusive
+// no snapshot de versão; o PDF do livro nunca é gravado; o filtro por tipo
+// trata plano antigo (sem o campo) como aula.
+func TestAnnualPlanRoundTripAndKindFilter(t *testing.T) {
+	repo := setup(t)
+	ctx := context.Background()
+
+	annual := newPlan("lp_anual", "usr_ana", "Plano anual de História")
+	annual.Kind = lessonplan.KindAnnual
+	annual.Content.Stages = nil
+	annual.Content.Annual = &lessonplan.Annual{
+		PeriodKind: lessonplan.PeriodTrimester, LessonsPerWeek: 3,
+		Periods: []lessonplan.AnnualPeriod{{
+			Name: "1º trimestre", Start: "2026-02-01", End: "2026-05-10", Assessment: []string{"Seminário"},
+			Units: []lessonplan.AnnualUnit{{
+				Title: "Brasil Colônia", Contents: []string{"Capitanias"}, Lessons: 18, Methodology: "Fontes primárias",
+				Skills: []lessonplan.BNCCRef{{Code: "EF07HI09", Description: "Colonização"}},
+			}},
+		}},
+	}
+	annual.WizardInput = &lessonplan.WizardInput{
+		Subject: "História", Grade: "7º ano", Kind: lessonplan.KindAnnual, Base: lessonplan.BaseBook,
+		BookTitle: "História Sempre", BookSummary: "Cap. 1 Colônia", BookFileName: "historia.pdf",
+		BookFile:   &lessonplan.BookFile{ContentType: "application/pdf", Data: []byte("%PDF-segredo")},
+		PeriodKind: lessonplan.PeriodTrimester, LessonsPerWeek: 3,
+	}
+	if err := repo.Insert(ctx, annual); err != nil {
+		t.Fatal(err)
+	}
+	old := newPlan("lp_antigo", "usr_ana", "Plano antigo") // Kind vazio, como antes do FR-38
+	if err := repo.Insert(ctx, old); err != nil {
+		t.Fatal(err)
+	}
+
+	got, err := repo.FindByID(ctx, tenant, "lp_anual")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.Kind != lessonplan.KindAnnual || got.Content.Annual == nil {
+		t.Fatalf("plano anual = %+v", got)
+	}
+	if d := lessonplan.DiffSnapshots(annual.Snapshot(), got.Snapshot()); len(d) != 0 {
+		t.Fatalf("ida e volta mudou o plano: %+v", d)
+	}
+	w := got.WizardInput
+	if w.Base != lessonplan.BaseBook || w.BookFileName != "historia.pdf" || w.BookSummary != "Cap. 1 Colônia" ||
+		w.PeriodKind != lessonplan.PeriodTrimester || w.LessonsPerWeek != 3 || w.Kind != lessonplan.KindAnnual {
+		t.Fatalf("wizard = %+v", w)
+	}
+	if w.BookFile != nil {
+		t.Fatal("o PDF do livro foi gravado")
+	}
+	if gotOld, _ := repo.FindByID(ctx, tenant, "lp_antigo"); gotOld.Kind != lessonplan.KindLesson {
+		t.Fatalf("plano antigo deveria ler como aula, veio %q", gotOld.Kind)
+	}
+
+	// Versão guarda a divisão anual.
+	v := lessonplan.NewVersion("lpv_a1", annual, 1, lessonplan.ReasonCreated, professor("usr_ana"), t0)
+	if err := repo.InsertVersion(ctx, v); err != nil {
+		t.Fatal(err)
+	}
+	gv, err := repo.FindVersion(ctx, tenant, "lp_anual", 1)
+	if err != nil || gv.Content.Annual == nil || gv.Content.Annual.Periods[0].Units[0].Lessons != 18 {
+		t.Fatalf("versão = %+v %v", gv, err)
+	}
+
+	ana := professor("usr_ana")
+	for kind, want := range map[lessonplan.Kind]string{lessonplan.KindAnnual: "lp_anual", lessonplan.KindLesson: "lp_antigo"} {
+		page, err := repo.List(ctx, ana, lessonplan.Query{Kind: kind}.Normalize())
+		if err != nil || len(page.Items) != 1 || page.Items[0].ID != want {
+			t.Fatalf("kind=%s = %+v %v", kind, page, err)
+		}
+	}
+}

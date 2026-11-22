@@ -66,6 +66,9 @@ type Content struct {
 	Activities   []Activity
 	Homework     string
 	Notes        string
+
+	// Annual é a divisão do ano do plano anual (FR-39); nil no plano de aula.
+	Annual *Annual
 }
 
 // ---------------------------------------------------------------- validação --
@@ -125,6 +128,10 @@ func (c Content) Validate() error {
 		v.require(len([]rune(a.Description)) <= maxTextLen, path+".description", "too_long")
 		v.require(a.DurationMinutes >= 0, path+".duration_minutes", "negative")
 		v.require(a.DurationMinutes <= maxDurationMinute, path+".duration_minutes", "too_large")
+	}
+
+	if c.Annual != nil {
+		c.Annual.Validate(&v)
 	}
 
 	return v.result("conteúdo do plano inválido")
@@ -200,6 +207,7 @@ func (c Content) Clone() Content {
 		Activities:   cloneActivities(c.Activities),
 		Homework:     c.Homework,
 		Notes:        c.Notes,
+		Annual:       c.Annual.Clone(),
 	}
 }
 
@@ -263,7 +271,11 @@ func SearchTerms(info Info, content Content, theme string) []string {
 	for _, o := range content.Objectives {
 		addTokens(o)
 	}
-	for _, refs := range [][]BNCCRef{content.Competencies, content.Skills} {
+	annualTexts, annualRefs := content.Annual.searchText()
+	for _, t := range annualTexts {
+		addTokens(t)
+	}
+	for _, refs := range [][]BNCCRef{content.Competencies, content.Skills, annualRefs} {
 		for _, r := range refs {
 			if code := strings.ToUpper(strings.TrimSpace(r.Code)); code != "" {
 				set[code] = struct{}{}

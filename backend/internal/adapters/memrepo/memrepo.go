@@ -264,6 +264,9 @@ func matchesQuery(p *lessonplan.Plan, actor lessonplan.Actor, q lessonplan.Query
 	if q.Origin != "" && p.Origin != q.Origin {
 		return false
 	}
+	if q.Kind != "" && p.Kind.OrLesson() != q.Kind {
+		return false
+	}
 	if q.FavoriteOnly && !p.Favorite {
 		return false
 	}

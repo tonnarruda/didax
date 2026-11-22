@@ -1299,3 +1299,125 @@
     display: none;
   }
 }
+
+/* FR-38/FR-45: tipo de plano e ponto de partida, no topo do briefing. */
+.ac-choice {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+  padding-bottom: 14px;
+  margin-bottom: 4px;
+  border-bottom: 1px solid var(--border-soft);
+}
+
+.ac-choice__group {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.ac-choice__opts {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.ac-choice__opt {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+  min-width: 0;
+  padding: 10px 12px;
+  border: 1px solid var(--border);
+  border-radius: var(--r-sm, 8px);
+  background: var(--surface, #fff);
+  color: var(--text-strong);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.ac-choice__opt:hover {
+  border-color: var(--didax-violet);
+}
+
+.ac-choice__opt--on {
+  border-color: var(--didax-primary);
+  background: var(--didax-active-bg);
+  box-shadow: inset 0 0 0 1px var(--didax-primary);
+}
+
+.ac-choice__opt:focus-visible {
+  outline: 2px solid var(--didax-violet);
+  outline-offset: 2px;
+}
+
+.ac-choice__name {
+  font-size: 13.5px;
+  font-weight: var(--w-semibold);
+}
+
+.ac-choice__hint {
+  font-size: 12px;
+  color: var(--text-muted);
+}
+
+.ac-field__hint {
+  font-size: 12px;
+  color: var(--text-muted);
+}
+
+.ac-field--narrow {
+  max-width: 220px;
+}
+
+.ac-book {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 14px;
+  border: 1px dashed var(--border);
+  border-radius: var(--r-sm, 8px);
+  background: var(--surface-soft, #fdfdfe);
+}
+
+.ac-book__file {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  opacity: 0;
+  pointer-events: none;
+}
+
+.ac-book__pick {
+  align-self: flex-start;
+}
+
+.ac-book__picked {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+
+.ac-book__name {
+  overflow: hidden;
+  font-size: 13.5px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+@media (max-width: 720px) {
+  .ac-choice,
+  .ac-choice__opts {
+    grid-template-columns: 1fr;
+  }
+  .ac-field--narrow {
+    max-width: none;
+  }
+}

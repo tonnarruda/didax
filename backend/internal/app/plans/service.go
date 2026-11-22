@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/tonnarruda/didax/backend/internal/domain/lessonplan"
+	"github.com/tonnarruda/didax/backend/internal/domain/term"
 	"github.com/tonnarruda/didax/backend/internal/pkg/sys"
 	"github.com/tonnarruda/didax/backend/internal/ports"
 )
@@ -26,7 +27,18 @@ type Service struct {
 	trashTTL time.Duration
 	log      *slog.Logger
 	handoffs ports.HandoffRepository
+	terms    TermSource
 }
+
+// TermSource é o calendário escolar (SPEC-017): nomes e datas dos períodos do
+// ano letivo, ou o padrão quando a escola não cadastrou (FR-44).
+type TermSource interface {
+	ForTenant(ctx context.Context, tenantID string, year int) (*term.Term, error)
+}
+
+// SetTerms liga o calendário escolar ao plano anual (FR-44). Sem ele, os
+// períodos levam nomes padrão e nenhuma data.
+func (s *Service) SetTerms(t TermSource) { s.terms = t }
 
 // Options configura o serviço.
 type Options struct {
@@ -109,11 +121,21 @@ func (s *Service) Generate(ctx context.Context, actor lessonplan.Actor, in lesso
 	if err := wizard.Validate(); err != nil {
 		return nil, err
 	}
+	now := s.clock.Now()
+	if wizard.IsAnnual() {
+		wizard.TermPeriods = s.termPeriods(ctx, actor.TenantID, now.Year(), wizard.PeriodKind)
+	}
 
 	gen, err := s.ai.Generate(ctx, wizard)
 	if err != nil {
 		// A falha da IA não deixa rastro: nenhum plano é criado (FR-34, TC-N01).
 		return nil, wrapAIError(err)
+	}
+	if wizard.IsAnnual() != (gen.Content.Annual != nil) {
+		return nil, lessonplan.AIInvalidOutput("a IA devolveu outro tipo de plano", nil)
+	}
+	if wizard.IsAnnual() {
+		alignAnnual(gen.Content.Annual, wizard)
 	}
 	if err := gen.Validate(); err != nil {
 		return nil, lessonplan.AIInvalidOutput(aiValidationMessage(err), err)
@@ -126,12 +148,16 @@ func (s *Service) Generate(ctx context.Context, actor lessonplan.Actor, in lesso
 		DurationMinutes: wizard.DurationMinutes,
 	}
 
-	now := s.clock.Now()
 	p, err := lessonplan.NewPlan(s.ids.NewUUID(), actor, lessonplan.OriginAI, info, gen.Content, now)
 	if err != nil {
 		return nil, err
 	}
-	p.WizardInput = &wizard
+	// O PDF do livro e os períodos do calendário servem só à geração: o
+	// arquivo não é guardado (FR-45), e os períodos já estão no plano.
+	stored := wizard
+	stored.BookFile = nil
+	stored.TermPeriods = nil
+	p.WizardInput = &stored
 	p.SearchTerms = lessonplan.SearchTerms(p.Info, p.Content, wizard.Theme)
 
 	if err := s.persistNew(ctx, p, lessonplan.ReasonCreated, actor); err != nil {
@@ -144,6 +170,8 @@ func (s *Service) Generate(ctx context.Context, actor lessonplan.Actor, in lesso
 		"grade":       wizard.Grade,
 		"theme":       wizard.Theme,
 		"methodology": string(wizard.Methodology),
+		"kind":        string(wizard.Kind),
+		"base":        string(wizard.Base),
 	})
 	return p, nil
 }
@@ -694,4 +722,47 @@ func firstNonEmpty(vals ...string) string {
 		}
 	}
 	return ""
+}
+
+// termPeriods devolve os períodos do calendário escolar quando a divisão da
+// escola bate com a escolhida (4 bimestres ou 3 trimestres). Se não bater, ou
+// sem calendário, o plano usa nomes padrão sem datas: melhor que forçar datas
+// de bimestre num plano por trimestre.
+func (s *Service) termPeriods(ctx context.Context, tenantID string, year int, kind lessonplan.PeriodKind) []lessonplan.AnnualPeriod {
+	out := make([]lessonplan.AnnualPeriod, kind.Count())
+	for i := range out {
+		out[i].Name = lessonplan.DefaultPeriodName(kind, i+1)
+	}
+	if s.terms == nil {
+		return out
+	}
+	t, err := s.terms.ForTenant(ctx, tenantID, year)
+	if err != nil || t == nil || len(t.Periods) != kind.Count() {
+		if err != nil && s.log != nil {
+			s.log.WarnContext(ctx, "plano anual: calendário escolar indisponível", slog.String("error", err.Error()))
+		}
+		return out
+	}
+	for i, p := range t.Periods {
+		out[i] = lessonplan.AnnualPeriod{Name: p.Name, Start: p.Start, End: p.End}
+	}
+	return out
+}
+
+// alignAnnual impõe ao plano gerado o que o professor escolheu e o que vem
+// do calendário: tipo de período, aulas por semana, nomes e datas. A IA
+// propõe o conteúdo; a estrutura do ano não é decisão dela.
+func alignAnnual(a *lessonplan.Annual, w lessonplan.WizardInput) {
+	a.PeriodKind = w.PeriodKind
+	a.LessonsPerWeek = w.LessonsPerWeek
+	if len(a.Periods) > len(w.TermPeriods) && len(w.TermPeriods) > 0 {
+		a.Periods = a.Periods[:len(w.TermPeriods)]
+	}
+	for i := range a.Periods {
+		if i < len(w.TermPeriods) {
+			a.Periods[i].Name = w.TermPeriods[i].Name
+			a.Periods[i].Start = w.TermPeriods[i].Start
+			a.Periods[i].End = w.TermPeriods[i].End
+		}
+	}
 }
