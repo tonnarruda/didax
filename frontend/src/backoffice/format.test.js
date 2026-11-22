@@ -2,6 +2,18 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 
 import {
+  aiFeatureLabel,
+  aiFeatureRows,
+  aiShare,
+  aiUserName,
+  costDelta,
+  costPerCall,
+  pieSlices,
+  schoolCostRows,
+  tokenTotals,
+  aiUserRows,
+  formatTokens,
+  formatUSD,
   dayLabel,
   emptyProfile,
   expiresIn,
@@ -201,4 +213,120 @@ test('roleTabs abre a primeira aba com alguém quando a pedida não existe', () 
   assert.equal(roleTabs([{ role: 'aluno' }], 'xpto').active.key, 'alunos')
   assert.equal(roleTabs([{ role: 'aluno' }], null).active.key, 'alunos')
   assert.equal(roleTabs([], null).active.key, 'coordenacao')
+})
+
+test('aiFeatureRows escolhe todas as escolas ou uma escola', () => {
+  const data = {
+    ai_by_feature: [{ feature: 'plano_gerar', count: 4, errors: 1, models: ['claude-sonnet-5'] }],
+    per_school: [
+      { id: 'sch_a', ai_by_feature: [{ feature: 'chat', count: 2, errors: 0, models: [] }] },
+      { id: 'sch_b' },
+    ],
+  }
+  assert.equal(aiFeatureRows(data)[0].count, 4)
+  assert.equal(aiFeatureRows(data, 'sch_a')[0].feature, 'chat')
+  assert.deepEqual(aiFeatureRows(data, 'sch_b'), [])
+  assert.deepEqual(aiFeatureRows(data, 'nao-existe'), [])
+  assert.deepEqual(aiFeatureRows(null), [])
+})
+
+test('aiFeatureLabel traduz e mantém chave desconhecida', () => {
+  assert.equal(aiFeatureLabel('correcao_scan'), 'Correção por scan')
+  assert.equal(aiFeatureLabel('nova_funcao'), 'nova_funcao')
+})
+
+test('aiShare não mostra 0% para uso pequeno', () => {
+  assert.equal(aiShare(6, 1241), '<1%')
+  assert.equal(aiShare(0, 1241), '0%')
+  assert.equal(aiShare(0, 0), '0%')
+  assert.equal(aiShare(10, 16), '63%')
+})
+
+test('formatUSD converte micro-dólares e não esconde centavo', () => {
+  assert.equal(formatUSD(12_340_000), 'US$ 12,34')
+  assert.equal(formatUSD(1_234_567_890), 'US$ 1.234,57')
+  assert.equal(formatUSD(0), 'US$ 0,00')
+  assert.equal(formatUSD(undefined), 'US$ 0,00')
+  assert.equal(formatUSD(26), '< US$ 0,01')
+  assert.equal(formatUSD(10_000), 'US$ 0,01')
+})
+
+test('formatTokens abrevia milhares e milhões', () => {
+  assert.equal(formatTokens(950), '950')
+  assert.equal(formatTokens(12_340), '12,3 mil')
+  assert.equal(formatTokens(1_250_000), '1,3 mi')
+})
+
+test('aiUserRows junta escolas e ordena pelo custo', () => {
+  const data = {
+    per_school: [
+      { id: 'sch_a', name: 'A', ai_users: [{ user_id: 'u1', name: 'Ana', count: 1, cost_micro_usd: 50 }] },
+      { id: 'sch_b', name: 'B', ai_users: [{ user_id: 'u2', name: 'Bia', count: 9, cost_micro_usd: 70 }, { user_id: 'u3', name: 'Caio', count: 9, cost_micro_usd: 50 }] },
+      { id: 'sch_c', name: 'C' },
+    ],
+  }
+  assert.deepEqual(aiUserRows(data).map((u) => u.name), ['Bia', 'Caio', 'Ana'])
+  assert.equal(aiUserRows(data)[0].school_name, 'B')
+  assert.deepEqual(aiUserRows(data, 'sch_a').map((u) => u.name), ['Ana'])
+  assert.deepEqual(aiUserRows(data, 'sch_c'), [])
+  assert.deepEqual(aiUserRows(null), [])
+})
+
+test('aiUserName não deixa linha sem nome', () => {
+  assert.equal(aiUserName({ user_id: 'u1', name: 'Ana' }), 'Ana')
+  assert.equal(aiUserName({ user_id: 'u1', name: '' }), 'Usuário removido')
+  assert.equal(aiUserName({ user_id: '', name: '' }), 'Sem usuário identificado')
+})
+
+test('costDelta compara semanas sem dividir por zero', () => {
+  assert.equal(costDelta(150, 100), '+50% vs 7 dias anteriores')
+  assert.equal(costDelta(50, 100), '−50% vs 7 dias anteriores')
+  assert.equal(costDelta(100, 100), 'igual aos 7 dias anteriores')
+  assert.equal(costDelta(100, 0), 'sem gasto nos 7 dias anteriores')
+  assert.equal(costDelta(0, 0), 'sem gasto nas duas semanas')
+})
+
+test('costPerCall e tokenTotals', () => {
+  assert.equal(costPerCall(389_000, 7), 55_571)
+  assert.equal(costPerCall(100, 0), 0)
+  assert.deepEqual(tokenTotals({ input: 10, output: 5, cache_read: 2, cache_write: 1 }), { input: 13, output: 5, total: 18 })
+  assert.deepEqual(tokenTotals(undefined), { input: 0, output: 0, total: 0 })
+})
+
+test('schoolCostRows ordena pelo gasto, calcula a fatia e ignora escola sem uso', () => {
+  const data = {
+    per_school: [
+      { id: 'a', name: 'Alfa', ai_30d: 5, cost_30d_micro_usd: 274_000, ai_tokens_30d: { input: 41_000, output: 21_000 } },
+      { id: 'b', name: 'Beta', ai_30d: 2, cost_30d_micro_usd: 115_000, ai_tokens_30d: { input: 15_000, output: 8_500 } },
+      { id: 'd', name: 'Demo', ai_30d: 0, cost_30d_micro_usd: 0 },
+    ],
+  }
+  const rows = schoolCostRows(data)
+  assert.deepEqual(rows.map((r) => r.id), ['a', 'b'])
+  assert.equal(Math.round(rows[0].share * 100), 70)
+  assert.equal(rows[0].tokens.total, 62_000)
+  assert.deepEqual(schoolCostRows(null), [])
+})
+
+test('pieSlices agrupa o excedente em "Outras" e a cor segue o nome, não a posição', () => {
+  const items = [
+    { id: 'z', name: 'Zeta', value: 50 },
+    { id: 'a', name: 'Alfa', value: 30 },
+    { id: 'm', name: 'Meio', value: 20 },
+  ]
+  const s = pieSlices(items)
+  assert.deepEqual(s.map((x) => [x.id, x.slot]), [['z', 3], ['a', 1], ['m', 2]])
+  assert.equal(Math.round(s[0].share * 100), 50)
+  // Alfa passa a ser a maior: continua com a cor 1.
+  assert.equal(pieSlices([items[1], items[0], items[2]]).find((x) => x.id === 'a').slot, 1)
+
+  const many = Array.from({ length: 8 }, (_, i) => ({ id: `s${i}`, name: `Escola ${i}`, value: 80 - i * 10 }))
+  const folded = pieSlices(many)
+  assert.equal(folded.length, 6)
+  assert.equal(folded[5].name, 'Outras (3)')
+  assert.equal(folded[5].value, 30 + 20 + 10)
+  assert.equal(folded[5].slot, 0)
+
+  assert.deepEqual(pieSlices([{ id: 'x', name: 'X', value: 0 }]), [])
+  assert.deepEqual(pieSlices(null), [])
 })

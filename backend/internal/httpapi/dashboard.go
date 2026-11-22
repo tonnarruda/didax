@@ -5,20 +5,94 @@ import (
 	"time"
 
 	"github.com/tonnarruda/didax/backend/internal/app/backoffice"
+	"github.com/tonnarruda/didax/backend/internal/domain/usage"
 )
 
 type dashboardSchoolResponse struct {
-	ID             string     `json:"id"`
-	Name           string     `json:"name"`
-	Status         string     `json:"status"`
-	Students       int        `json:"students"`
-	Active         int        `json:"active"`
-	Pending        int        `json:"pending"`
-	ActivationRate float64    `json:"activation_rate"`
-	Active7d       int        `json:"active_7d"`
-	LastAccess     *time.Time `json:"last_access,omitempty"`
-	AI7d           int        `json:"ai_7d"`
-	AI30d          int        `json:"ai_30d"`
+	ID             string              `json:"id"`
+	Name           string              `json:"name"`
+	Status         string              `json:"status"`
+	Students       int                 `json:"students"`
+	Active         int                 `json:"active"`
+	Pending        int                 `json:"pending"`
+	ActivationRate float64             `json:"activation_rate"`
+	Active7d       int                 `json:"active_7d"`
+	LastAccess     *time.Time          `json:"last_access,omitempty"`
+	AI7d           int                 `json:"ai_7d"`
+	AI30d          int                 `json:"ai_30d"`
+	AIByFeature    []aiFeatureResponse `json:"ai_by_feature"`
+	CostMicroUSD   int64               `json:"cost_30d_micro_usd"`
+	Unpriced30d    int                 `json:"unpriced_30d"`
+	Tokens30d      aiTokensResponse    `json:"ai_tokens_30d"`
+	Users          []aiUserResponse    `json:"ai_users"`
+}
+
+// aiTokensResponse são os tokens consumidos no período.
+type aiTokensResponse struct {
+	Input      int64 `json:"input"`
+	Output     int64 `json:"output"`
+	CacheRead  int64 `json:"cache_read"`
+	CacheWrite int64 `json:"cache_write"`
+}
+
+// aiUserResponse é o consumo de IA de um usuário da escola nos últimos 30 dias.
+type aiUserResponse struct {
+	UserID       string              `json:"user_id"`
+	Name         string              `json:"name"`
+	Role         string              `json:"role"`
+	Count        int                 `json:"count"`
+	Errors       int                 `json:"errors"`
+	Tokens       aiTokensResponse    `json:"tokens"`
+	CostMicroUSD int64               `json:"cost_micro_usd"`
+	Unpriced     int                 `json:"unpriced"`
+	ByFeature    []aiFeatureResponse `json:"by_feature"`
+}
+
+func toAITokens(t usage.Tokens) aiTokensResponse {
+	return aiTokensResponse{Input: t.Input, Output: t.Output, CacheRead: t.CacheRead, CacheWrite: t.CacheWrite}
+}
+
+func toAIUsers(in []backoffice.UserAIUsage) []aiUserResponse {
+	out := make([]aiUserResponse, 0, len(in))
+	for _, u := range in {
+		out = append(out, aiUserResponse{
+			UserID: u.UserID, Name: u.Name, Role: string(u.Role), Count: u.Count, Errors: u.Errors,
+			Tokens:       toAITokens(u.Tokens),
+			CostMicroUSD: u.CostMicroUSD, Unpriced: u.Unpriced, ByFeature: toAIFeatures(u.ByFeature),
+		})
+	}
+	return out
+}
+
+// aiModelResponse é o consumo de um modelo nos últimos 30 dias.
+type aiModelResponse struct {
+	Model        string           `json:"model"`
+	Count        int              `json:"count"`
+	Errors       int              `json:"errors"`
+	Tokens       aiTokensResponse `json:"tokens"`
+	CostMicroUSD int64            `json:"cost_micro_usd"`
+	Unpriced     int              `json:"unpriced"`
+}
+
+// aiFeatureResponse é o total de chamadas ao modelo de uma funcionalidade nos últimos 30 dias.
+type aiFeatureResponse struct {
+	Feature      string   `json:"feature"`
+	Count        int      `json:"count"`
+	Errors       int      `json:"errors"`
+	CostMicroUSD int64    `json:"cost_micro_usd"`
+	Models       []string `json:"models"`
+}
+
+func toAIFeatures(in []backoffice.AIFeatureUsage) []aiFeatureResponse {
+	out := make([]aiFeatureResponse, 0, len(in))
+	for _, f := range in {
+		models := f.Models
+		if models == nil {
+			models = []string{}
+		}
+		out = append(out, aiFeatureResponse{Feature: string(f.Feature), Count: f.Count, Errors: f.Errors, CostMicroUSD: f.CostMicroUSD, Models: models})
+	}
+	return out
 }
 
 type expiringInviteResponse struct {
@@ -32,8 +106,9 @@ type expiringInviteResponse struct {
 }
 
 type aiDayResponse struct {
-	Day   string `json:"day"`
-	Count int    `json:"count"`
+	Day          string `json:"day"`
+	Count        int    `json:"count"`
+	CostMicroUSD int64  `json:"cost_micro_usd"`
 }
 
 type dashboardResponse struct {
@@ -47,7 +122,13 @@ type dashboardResponse struct {
 	Active7d       int                       `json:"active_7d"`
 	AI7d           int                       `json:"ai_7d"`
 	AI30d          int                       `json:"ai_30d"`
+	CostMicroUSD   int64                     `json:"cost_30d_micro_usd"`
+	Cost7d         int64                     `json:"cost_7d_micro_usd"`
+	CostPrev7d     int64                     `json:"cost_prev_7d_micro_usd"`
+	Unpriced30d    int                       `json:"unpriced_30d"`
+	AIByModel      []aiModelResponse         `json:"ai_by_model"`
 	AIByDay        []aiDayResponse           `json:"ai_by_day"`
+	AIByFeature    []aiFeatureResponse       `json:"ai_by_feature"`
 	PerSchool      []dashboardSchoolResponse `json:"per_school"`
 	Expiring       []expiringInviteResponse  `json:"expiring_invites"`
 	LowActivation  []dashboardSchoolResponse `json:"low_activation"`
@@ -63,7 +144,9 @@ func toDashboardSchool(h backoffice.SchoolHealth) dashboardSchoolResponse {
 		ID: h.School.ID, Name: h.School.Name, Status: string(h.School.Status),
 		Students: h.Students, Active: h.Active, Pending: h.Pending,
 		ActivationRate: h.ActivationRate, Active7d: h.Active7d, LastAccess: last,
-		AI7d: h.AI7d, AI30d: h.AI30d,
+		AI7d: h.AI7d, AI30d: h.AI30d, AIByFeature: toAIFeatures(h.AIByFeature),
+		CostMicroUSD: h.Cost30d, Unpriced30d: h.Unpriced30d, Users: toAIUsers(h.Users30d),
+		Tokens30d: toAITokens(h.Tokens30d),
 	}
 }
 
@@ -78,11 +161,19 @@ func (s *Server) boDashboard(w http.ResponseWriter, r *http.Request) {
 		GeneratedAt: d.GeneratedAt.UTC(), Schools: d.Schools, ActiveSchools: d.ActiveSchools,
 		Users: d.Users, ActiveUsers: d.ActiveUsers, PendingUsers: d.PendingUsers,
 		ActivationRate: d.ActivationRate, Active7d: d.Active7d, AI7d: d.AI7d, AI30d: d.AI30d,
-		AIByDay: []aiDayResponse{}, PerSchool: []dashboardSchoolResponse{},
+		CostMicroUSD: d.Cost30d, Unpriced30d: d.Unpriced30d, Cost7d: d.Cost7d, CostPrev7d: d.CostPrev7d,
+		AIByModel: []aiModelResponse{},
+		AIByDay:   []aiDayResponse{}, AIByFeature: toAIFeatures(d.AIByFeature), PerSchool: []dashboardSchoolResponse{},
 		Expiring: []expiringInviteResponse{}, LowActivation: []dashboardSchoolResponse{},
 	}
 	for _, a := range d.AIByDay {
-		resp.AIByDay = append(resp.AIByDay, aiDayResponse{Day: a.Day, Count: a.Count})
+		resp.AIByDay = append(resp.AIByDay, aiDayResponse{Day: a.Day, Count: a.Count, CostMicroUSD: a.CostMicroUSD})
+	}
+	for _, m := range d.AIByModel {
+		resp.AIByModel = append(resp.AIByModel, aiModelResponse{
+			Model: m.Model, Count: m.Count, Errors: m.Errors, Tokens: toAITokens(m.Tokens),
+			CostMicroUSD: m.CostMicroUSD, Unpriced: m.Unpriced,
+		})
 	}
 	for _, h := range d.PerSchool {
 		resp.PerSchool = append(resp.PerSchool, toDashboardSchool(h))

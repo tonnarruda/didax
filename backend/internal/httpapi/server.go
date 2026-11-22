@@ -33,7 +33,7 @@ import (
 	appsettings "github.com/tonnarruda/didax/backend/internal/app/settings"
 	"github.com/tonnarruda/didax/backend/internal/app/terms"
 	"github.com/tonnarruda/didax/backend/internal/domain/lessonplan"
-	"github.com/tonnarruda/didax/backend/internal/ports"
+	"github.com/tonnarruda/didax/backend/internal/domain/usage"
 )
 
 // Server atende as rotas do módulo.
@@ -70,7 +70,6 @@ type Server struct {
 	operatorLoginLimiter *aiLimiter
 	trustedProxies       []netip.Prefix
 	appBaseURL           string
-	aiUsage              ports.AIUsageRecorder
 	fluencyEnabled       bool
 }
 
@@ -148,12 +147,6 @@ func (s *Server) SetInviteRateLimit(max int, window time.Duration) *Server {
 	return s
 }
 
-// SetAIUsageRecorder liga o contador de chamadas de IA por escola (BO-15).
-func (s *Server) SetAIUsageRecorder(r ports.AIUsageRecorder) *Server {
-	s.aiUsage = r
-	return s
-}
-
 // SetFluencyEnabled liga ou desliga as rotas de fluência (STT ainda é experimental).
 func (s *Server) SetFluencyEnabled(on bool) *Server {
 	s.fluencyEnabled = on
@@ -189,7 +182,7 @@ func (s *Server) Handler() http.Handler {
 	authed.HandleFunc("GET /v1/bncc/skills", s.searchBNCC)
 
 	authed.HandleFunc("POST /v1/lesson-plans", s.create)
-	authed.HandleFunc("POST /v1/lesson-plans/generate", s.limitAI(s.generate))
+	authed.HandleFunc("POST /v1/lesson-plans/generate", s.limitAI(usage.FeaturePlanGenerate, s.generate))
 	authed.HandleFunc("GET /v1/lesson-plans", s.list)
 	authed.HandleFunc("GET /v1/lesson-plans/{id}", s.get)
 	authed.HandleFunc("PATCH /v1/lesson-plans/{id}", s.update)
@@ -224,7 +217,7 @@ func (s *Server) Handler() http.Handler {
 	authed.HandleFunc("DELETE /v1/lesson-plans/{id}/shares/{shareId}", s.unshare)
 
 	authed.HandleFunc("GET /v1/lesson-plans/{id}/export", s.export)
-	authed.HandleFunc("POST /v1/lesson-plans/{id}/ai/{action}", s.limitAI(s.applyAI))
+	authed.HandleFunc("POST /v1/lesson-plans/{id}/ai/{action}", s.limitAI(usage.FeaturePlanTransform, s.applyAI))
 
 	authed.HandleFunc("POST /v1/classes", s.createClass)
 	authed.HandleFunc("GET /v1/classes", s.listClasses)
@@ -256,14 +249,14 @@ func (s *Server) Handler() http.Handler {
 
 	authed.HandleFunc("POST /v1/questions", s.createQuestion)
 	authed.HandleFunc("GET /v1/questions", s.listQuestions)
-	authed.HandleFunc("POST /v1/questions/generate", s.limitAI(s.generateQuestions))
+	authed.HandleFunc("POST /v1/questions/generate", s.limitAI(usage.FeatureQuestions, s.generateQuestions))
 	authed.HandleFunc("GET /v1/questions/{id}", s.getQuestion)
 	authed.HandleFunc("PATCH /v1/questions/{id}", s.updateQuestion)
 	authed.HandleFunc("DELETE /v1/questions/{id}", s.deleteQuestion)
 
 	authed.HandleFunc("POST /v1/assessments", s.createAssessment)
 	authed.HandleFunc("GET /v1/assessments", s.listAssessments)
-	authed.HandleFunc("POST /v1/assessments/generate", s.limitAI(s.generateAssessment))
+	authed.HandleFunc("POST /v1/assessments/generate", s.limitAI(usage.FeatureAssessment, s.generateAssessment))
 	authed.HandleFunc("POST /v1/assessments/from-handoff", s.createAssessmentFromHandoff)
 	authed.HandleFunc("GET /v1/assessments/{id}", s.getAssessment)
 	authed.HandleFunc("PATCH /v1/assessments/{id}", s.updateAssessment)
@@ -273,7 +266,7 @@ func (s *Server) Handler() http.Handler {
 
 	authed.HandleFunc("POST /v1/materials", s.createMaterial)
 	authed.HandleFunc("GET /v1/materials", s.listMaterials)
-	authed.HandleFunc("POST /v1/materials/generate", s.limitAI(s.generateMaterial))
+	authed.HandleFunc("POST /v1/materials/generate", s.limitAI(usage.FeatureMaterial, s.generateMaterial))
 	authed.HandleFunc("POST /v1/materials/from-handoff", s.materialFromHandoff)
 	authed.HandleFunc("GET /v1/materials/{id}", s.getMaterial)
 	authed.HandleFunc("PATCH /v1/materials/{id}", s.updateMaterial)
@@ -283,12 +276,12 @@ func (s *Server) Handler() http.Handler {
 
 	authed.HandleFunc("POST /v1/corrections", s.createCorrection)
 	authed.HandleFunc("GET /v1/corrections", s.listCorrections)
-	authed.HandleFunc("POST /v1/corrections/import", s.limitAI(s.importCorrections))
+	authed.HandleFunc("POST /v1/corrections/import", s.limitAI(usage.FeatureScanGrade, s.importCorrections))
 	authed.HandleFunc("GET /v1/corrections/{id}", s.getCorrection)
 	authed.HandleFunc("GET /v1/corrections/{id}/exam", s.getCorrectionExam)
 	authed.HandleFunc("POST /v1/corrections/{id}/grade", s.gradeCorrection)
 	authed.HandleFunc("POST /v1/corrections/{id}/auto-grade", s.autoGradeCorrection)
-	authed.HandleFunc("POST /v1/corrections/{id}/ai/feedback", s.limitAI(s.suggestCorrectionFeedback))
+	authed.HandleFunc("POST /v1/corrections/{id}/ai/feedback", s.limitAI(usage.FeatureFeedback, s.suggestCorrectionFeedback))
 	authed.HandleFunc("GET /v1/corrections/{id}/attachments/{idx}", s.getCorrectionAttachment)
 
 	authed.HandleFunc("POST /v1/fluency-tasks", s.createFluencyTask)
@@ -319,7 +312,7 @@ func (s *Server) Handler() http.Handler {
 	return s.recoverPanic(s.logRequests(s.securityHeaders(mux)))
 }
 
-func (s *Server) limitAI(h http.HandlerFunc) http.HandlerFunc {
+func (s *Server) limitAI(feature usage.Feature, h http.HandlerFunc) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		actor := actorFrom(r.Context())
 		// Papel antes da cota: aluno e coordenação não geram conteúdo, e a
@@ -332,8 +325,14 @@ func (s *Server) limitAI(h http.HandlerFunc) http.HandlerFunc {
 		if !s.debitAI(w, r, actor, s.schoolLimiter) {
 			return
 		}
-		h(w, r)
+		h(w, withAIOrigin(r, actor, feature))
 	}
+}
+
+// withAIOrigin marca escola, usuário e funcionalidade no contexto: o adaptador de IA
+// lê essa marca para contar cada chamada real ao modelo no painel (BO-15).
+func withAIOrigin(r *http.Request, actor lessonplan.Actor, feature usage.Feature) *http.Request {
+	return r.WithContext(usage.WithOrigin(r.Context(), usage.Origin{TenantID: actor.TenantID, UserID: actor.UserID, Feature: feature}))
 }
 
 // limitAIChat é a cota do chat do Tuco, aberto a todos os papéis. Alunos usam
@@ -348,7 +347,7 @@ func (s *Server) limitAIChat(h http.HandlerFunc) http.HandlerFunc {
 		if !s.debitAI(w, r, actor, pool) {
 			return
 		}
-		h(w, r)
+		h(w, withAIOrigin(r, actor, usage.FeatureChat))
 	}
 }
 
@@ -367,13 +366,8 @@ func (s *Server) debitAI(w http.ResponseWriter, r *http.Request, actor lessonpla
 		slog.String("tenant", actor.TenantID),
 		slog.String("route", r.URL.Path),
 	)
-	// Contador por escola e dia para o painel do backoffice (BO-15). Falha
-	// aqui não bloqueia a geração: é indicador, não cota.
-	if s.aiUsage != nil {
-		if err := s.aiUsage.RecordAIUsage(r.Context(), actor.TenantID, time.Now()); err != nil {
-			s.log.WarnContext(r.Context(), "ia: contador de uso falhou", slog.String("error", err.Error()))
-		}
-	}
+	// O contador do painel não fica aqui: ele conta chamadas reais ao modelo,
+	// no adaptador de IA, e não requisições (BO-15).
 	return true
 }
 

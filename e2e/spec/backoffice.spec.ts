@@ -340,13 +340,34 @@ describe('Backoffice', () => {
     api.seedSchool('sch_a', 'Escola A')
     api.seedSchool('sch_b', 'Escola B')
     api.seedUser({ id: 'usr_b2', name: 'Bruno Lima', role: 'professor', login: 'bruno@b.com', status: 'pending', classes: [], school: 'sch_b' })
-    const days = (api.dashboard.ai_by_day as { day: string; count: number }[]).map((d, i) => ({ ...d, count: i === 29 ? 12 : i === 20 ? 4 : 0 }))
+    const days = (api.dashboard.ai_by_day as { day: string; count: number }[]).map((d, i) => ({
+      ...d, count: i === 29 ? 12 : i === 20 ? 4 : 0, cost_micro_usd: i === 29 ? 1_000_000 : i === 20 ? 250_000 : 0,
+    }))
     api.dashboard = {
       ...api.dashboard,
       schools: 2, active_schools: 2, users: 8, active_users: 4, pending_users: 4,
       activation_rate: 0.5, active_7d: 3, ai_7d: 12, ai_30d: 16, ai_by_day: days,
+      cost_30d_micro_usd: 1_250_000, cost_7d_micro_usd: 1_000_000, cost_prev_7d_micro_usd: 0, unpriced_30d: 0,
+      ai_by_model: [
+        { model: 'claude-sonnet-5', count: 10, errors: 1, unpriced: 0, cost_micro_usd: 1_249_000, tokens: { input: 120_000, output: 98_500, cache_read: 0, cache_write: 0 } },
+        { model: 'claude-haiku-5-5', count: 6, errors: 0, unpriced: 0, cost_micro_usd: 1_000, tokens: { input: 950, output: 400, cache_read: 0, cache_write: 0 } },
+      ],
+      ai_by_feature: [
+        { feature: 'plano_gerar', count: 10, errors: 1, cost_micro_usd: 1_249_000, models: ['claude-sonnet-5'] },
+        { feature: 'chat', count: 6, errors: 0, cost_micro_usd: 1_000, models: ['claude-haiku-5-5'] },
+      ],
       per_school: [
-        { id: 'sch_a', name: 'Escola A', status: 'active', students: 3, active: 3, pending: 1, activation_rate: 0.75, active_7d: 2, last_access: new Date(Date.now() - 2 * 86_400_000).toISOString(), ai_7d: 12, ai_30d: 16 },
+        { id: 'sch_a', name: 'Escola A', status: 'active', students: 3, active: 3, pending: 1, activation_rate: 0.75, active_7d: 2, last_access: new Date(Date.now() - 2 * 86_400_000).toISOString(), ai_7d: 12, ai_30d: 16,
+          cost_30d_micro_usd: 1_250_000, unpriced_30d: 1, ai_tokens_30d: { input: 120_950, output: 98_900, cache_read: 0, cache_write: 0 },
+          ai_by_feature: [{ feature: 'chat', count: 6, errors: 0, cost_micro_usd: 1_000, models: ['claude-haiku-5-5'] }],
+          ai_users: [
+            { user_id: 'usr_a1', name: 'Ana Souza', role: 'professor', count: 10, errors: 1, unpriced: 0, cost_micro_usd: 1_249_000,
+              tokens: { input: 120_000, output: 98_500, cache_read: 0, cache_write: 0 },
+              by_feature: [{ feature: 'plano_gerar', count: 10, errors: 1, cost_micro_usd: 1_249_000, models: ['claude-sonnet-5'] }] },
+            { user_id: 'usr_a9', name: 'Caio Aluno', role: 'aluno', count: 6, errors: 0, unpriced: 1, cost_micro_usd: 1_000,
+              tokens: { input: 950, output: 400, cache_read: 0, cache_write: 0 },
+              by_feature: [{ feature: 'chat', count: 6, errors: 0, cost_micro_usd: 1_000, models: ['claude-haiku-5-5'] }] },
+          ] },
         { id: 'sch_b', name: 'Escola B', status: 'active', students: 3, active: 1, pending: 3, activation_rate: 0.25, active_7d: 1, ai_7d: 0, ai_30d: 0 },
       ],
       expiring_invites: [
@@ -367,6 +388,7 @@ describe('Backoffice', () => {
     await expect(page.getByTestId('kpi-pending')).toContainText('1 convite(s) vencem em 3 dias')
     await expect(page.getByTestId('kpi-active7')).toContainText('3')
     await expect(page.getByTestId('kpi-ai')).toContainText('16 em 30 dias')
+    await expect(page.getByTestId('kpi-ai-cost')).toContainText('US$ 1,25')
 
     // Colunas: só os dias com uso desenham barra; rótulo só no máximo; dica no foco.
     const chart = page.getByRole('group', { name: 'Chamadas de IA por dia nos últimos 30 dias' })
@@ -375,18 +397,101 @@ describe('Backoffice', () => {
     const lastDay = days[29].day.split('-')
     await chart.getByRole('img', { name: `${lastDay[2]}/${lastDay[1]}: 12 chamadas` }).focus()
     await expect(page.locator('.bo__chart-tip')).toContainText('12 chamadas')
-    await page.getByRole('button', { name: 'Ver tabela' }).click()
+    await page.getByRole('button', { name: 'Ver tabela', exact: true }).click()
     await expect(page.getByRole('table', { name: 'Chamadas de IA por dia' }).locator('tbody tr')).toHaveCount(30)
-    await page.getByRole('button', { name: 'Ver gráfico' }).click()
+    await page.getByRole('button', { name: 'Ver gráfico', exact: true }).click()
 
+    // Abas: a Visão geral abre por padrão e cada aba guarda seu nome na URL.
+    await expect(page.getByRole('tab', { name: 'Visão geral' })).toHaveAttribute('aria-selected', 'true')
+    await expect(page.getByTestId('ai-cost')).toHaveCount(0)
+    await page.getByRole('tab', { name: 'Uso de IA' }).click()
+    await expect(page).toHaveURL(/aba=uso/)
+    // Onde a IA foi usada: por funcionalidade, todas as escolas ou uma escola.
+    const where = page.getByRole('table', { name: 'Chamadas de IA por funcionalidade' })
+    await expect(where.locator('tbody tr')).toHaveCount(2)
+    await expect(where.locator('tbody tr').first()).toContainText('Gerar plano de aula')
+    await expect(where.locator('tbody tr').first()).toContainText('63%')
+    await expect(where.locator('tbody tr').first()).toContainText('claude-sonnet-5')
+    await expect(where.locator('tbody tr').first()).toContainText('US$ 1,25')
+    await expect(where.locator('tbody tr').nth(1)).toContainText('< US$ 0,01')
+    const schoolSelect = page.getByTestId('ai-by-feature').getByLabel('Escola')
+    await expect(schoolSelect.locator('option')).toHaveText(['Todas as escolas', 'Escola A'])
+    await schoolSelect.selectOption('sch_a')
+    await expect(where.locator('tbody tr')).toHaveCount(1)
+    await expect(where.locator('tbody tr')).toContainText('Chat do Tuco')
+    await expect(where.locator('tbody tr')).toContainText('100%')
+
+    await page.getByRole('tab', { name: 'Gasto de IA' }).click()
+    // Gasto de IA: indicadores, gráficos com tabela e gasto por modelo.
+    const cost = page.getByTestId('ai-cost')
+    await expect(cost.getByTestId('cost-30d')).toContainText('US$ 1,25')
+    await expect(cost.getByTestId('cost-7d')).toContainText('US$ 1,00')
+    await expect(cost.getByTestId('cost-7d')).toContainText('sem gasto nos 7 dias anteriores')
+    await expect(cost.getByTestId('cost-per-call')).toContainText('US$ 0,08')
+    await expect(cost.getByTestId('cost-top-school')).toContainText('Escola A')
+    await expect(cost.getByTestId('cost-top-school')).toContainText('100% do total')
+    await expect(cost.getByRole('group', { name: 'Gasto de IA por dia nos últimos 30 dias' }).locator('path.bo__bar')).toHaveCount(2)
+    const bySchool = cost.getByRole('group', { name: 'Gasto de IA por escola' })
+    await expect(bySchool.getByRole('img')).toHaveCount(1)
+    await expect(bySchool.getByRole('img').first()).toHaveAccessibleName(/Escola A: US\$ 1,25 · 100%/)
+    await bySchool.getByRole('img').first().hover()
+    await expect(bySchool.locator('.bo__chart-tip')).toContainText('121 mil tokens de entrada')
+    const byFeature = cost.getByRole('group', { name: 'Gasto de IA por funcionalidade' })
+    await expect(byFeature.getByRole('img').first()).toHaveAccessibleName(/Gerar plano de aula: US\$ 1,25/)
+    await expect(cost.getByRole('table', { name: 'Gasto de IA por modelo' }).locator('tbody tr').first()).toContainText('claude-sonnet-5')
+    const schoolView = cost.getByRole('group', { name: 'Visão do gasto por escola' })
+    await schoolView.getByRole('button', { name: 'Tabela' }).click()
+    await expect(cost.getByRole('table', { name: 'Gasto de IA por escola' })).toContainText('121 mil / 98,9 mil')
+    // Pizza: uma fatia por escola (aqui só uma, o anel inteiro), legenda com valor e %.
+    await schoolView.getByRole('button', { name: 'Pizza' }).click()
+    await expect(schoolView.getByRole('button', { name: 'Pizza' })).toHaveAttribute('aria-pressed', 'true')
+    const schoolPie = cost.getByRole('group', { name: 'Gasto de IA por escola (pizza)' })
+    await expect(schoolPie.getByRole('img')).toHaveCount(1)
+    await expect(schoolPie.getByRole('listitem')).toHaveText(['Escola AUS$ 1,25 · 100%'])
+    await schoolView.getByRole('button', { name: 'Barras' }).click()
+    const featureView = cost.getByRole('group', { name: 'Visão do gasto por funcionalidade' })
+    await featureView.getByRole('button', { name: 'Pizza' }).click()
+    const featurePie = cost.getByRole('group', { name: 'Gasto de IA por funcionalidade (pizza)' })
+    await expect(featurePie.getByRole('img')).toHaveCount(2)
+    await featurePie.getByRole('img').first().focus()
+    await expect(featurePie.locator('.bo__chart-tip')).toContainText('Gerar plano de aula')
+    await expect(featurePie.locator('.bo__donut-total')).toHaveText('100%')
+    const modelView = cost.getByRole('group', { name: 'Visão do gasto por modelo' })
+    await modelView.getByRole('button', { name: 'Pizza' }).click()
+    await expect(cost.getByRole('group', { name: 'Gasto de IA por modelo (pizza)' }).getByRole('listitem')).toHaveCount(2)
+    await cost.getByRole('button', { name: 'Ver tabela do gasto por dia' }).click()
+    await expect(cost.getByRole('table', { name: 'Gasto de IA por dia' }).locator('tbody tr').first()).toContainText('US$ 1,00')
+    await cost.getByRole('button', { name: 'Ver gráfico do gasto por dia' }).click()
+
+    await page.getByRole('tab', { name: 'Uso de IA' }).click()
+    // Gasto por pessoa: mais caro primeiro, com escola, tokens e onde mais gastou.
+    const people = page.getByRole('table', { name: 'Gasto de IA por pessoa' })
+    await expect(people.locator('tbody tr')).toHaveCount(2)
+    await expect(people.locator('tbody tr').first()).toContainText('Ana Souza')
+    await expect(people.locator('tbody tr').first()).toContainText('Escola A')
+    await expect(people.locator('tbody tr').first()).toContainText('120 mil / 98,5 mil')
+    await expect(people.locator('tbody tr').first()).toContainText('US$ 1,25')
+    await expect(people.locator('tbody tr').first()).toContainText('Gerar plano de aula')
+    await expect(people.locator('tbody tr').nth(1)).toContainText('Aluno')
+    await expect(people.locator('tbody tr').nth(1)).toContainText('+ 1 sem preço')
+    const peopleSelect = page.getByTestId('ai-by-user').getByLabel('Escola')
+    await expect(peopleSelect.locator('option')).toHaveText(['Todas as escolas', 'Escola A'])
+    await peopleSelect.selectOption('sch_a')
+    await expect(people.getByRole('columnheader', { name: 'Escola' })).toHaveCount(0)
+    await page.getByRole('tab', { name: 'Escolas' }).click()
+    await expect(page.getByRole('table', { name: 'Uso por escola' }).locator('tbody tr').first()).toContainText('US$ 1,25')
+
+    await page.getByRole('tab', { name: 'Visão geral' }).click()
     // Barras de ativação com valor na ponta e detalhe na dica.
     const rate = page.getByRole('group', { name: 'Ativação por escola' })
     await expect(rate.getByRole('img')).toHaveCount(2)
     await rate.getByRole('img', { name: /Escola B: 25%/ }).hover()
     await expect(rate.locator('.bo__chart-tip')).toHaveText('1 ativos de 4 · 3 aguardando senha')
 
-    await expect(page.getByRole('list', { name: 'Escolas com ativação baixa' })).toContainText('Escola B')
+    await page.getByRole('tab', { name: 'Escolas' }).click()
     await expect(page.getByRole('table', { name: 'Uso por escola' })).toContainText('há 2 dias')
+    await page.getByRole('tab', { name: 'Onboarding' }).click()
+    await expect(page.getByRole('list', { name: 'Escolas com ativação baixa' })).toContainText('Escola B')
 
     // Reemitir convite vencendo, pelo modal próprio.
     await page.getByRole('button', { name: 'Gerar convite novo para Bruno Lima' }).click()
@@ -401,8 +506,22 @@ describe('Backoffice', () => {
     await actor.attemptsTo(Backoffice.logsIn(OPERATOR.email, OPERATOR.password))
     await expect(page.getByText('Nenhuma chamada de IA nos últimos 30 dias.')).toBeVisible()
     await expect(page.getByText('Nenhuma escola com usuários importados.')).toBeVisible()
-    await expect(page.getByText('Nenhum convite pendente vence nos próximos 3 dias.')).toBeVisible()
     await expect(page.getByTestId('kpi-activation')).toContainText('0%')
+    await expect(page.getByTestId('kpi-ai-cost')).toContainText('US$ 0,00')
+    await page.getByRole('tab', { name: 'Uso de IA' }).click()
+    await expect(page.getByText('Sem uso de IA para detalhar por funcionalidade.')).toBeVisible()
+    await expect(page.getByText('Ninguém usou IA nos últimos 30 dias.')).toBeVisible()
+    await page.getByRole('tab', { name: 'Gasto de IA' }).click()
+    await expect(page.getByText('Sem gasto de IA nos últimos 30 dias.')).toBeVisible()
+    await expect(page.getByTestId('cost-7d')).toContainText('sem gasto nas duas semanas')
+    await page.getByRole('tab', { name: 'Onboarding' }).click()
+    await expect(page.getByText('Nenhum convite pendente vence nos próximos 3 dias.')).toBeVisible()
+    // Teclado: seta para a direita vai para a próxima aba (Escolas), Home volta à primeira.
+    await page.getByRole('tab', { name: 'Onboarding' }).press('ArrowRight')
+    await expect(page.getByRole('tab', { name: 'Escolas' })).toBeFocused()
+    await expect(page.getByRole('tab', { name: 'Escolas' })).toHaveAttribute('aria-selected', 'true')
+    await page.getByRole('tab', { name: 'Escolas' }).press('Home')
+    await expect(page.getByRole('tab', { name: 'Visão geral' })).toHaveAttribute('aria-selected', 'true')
   })
 
   it('operador adiciona a diretora como coordenadora com os dados do responsável @critical', async ({ actor, page }) => {

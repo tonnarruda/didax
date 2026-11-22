@@ -85,6 +85,13 @@ func runWithContext(rootCtx context.Context) error {
 	if err != nil {
 		return err
 	}
+	// Painel do backoffice: cada chamada real ao modelo, por escola,
+	// funcionalidade e modelo (BO-15).
+	if rec, ok := repo.(ports.AIUsageRecorder); ok {
+		if c, ok := contentAI.(*ai.Claude); ok {
+			c.SetUsageRecorder(rec, log)
+		}
+	}
 
 	bnccCatalog, err := loadBNCC(log)
 	if err != nil {
@@ -307,9 +314,6 @@ func runWithContext(rootCtx context.Context) error {
 	}
 	apiHandler.SetTrustedProxies(proxies)
 	apiHandler.SetAppBaseURL(cfg.AppBaseURL)
-	if rec, ok := repo.(ports.AIUsageRecorder); ok {
-		apiHandler.SetAIUsageRecorder(rec)
-	}
 
 	server := &http.Server{
 		Addr:    fmt.Sprintf(":%d", cfg.Port),

@@ -5,18 +5,41 @@ import (
 	"time"
 
 	"github.com/tonnarruda/didax/backend/internal/domain/identity"
+	"github.com/tonnarruda/didax/backend/internal/domain/usage"
 )
 
-// AIUsageDay é o total de chamadas de IA de uma escola num dia (BO-15).
+// AIUsageDay é o total de chamadas ao modelo de um usuário de uma escola num
+// dia, por funcionalidade e modelo (BO-15).
 type AIUsageDay struct {
-	TenantID string
-	Day      string // AAAA-MM-DD, horário de Brasília
-	Count    int
+	TenantID     string
+	UserID       string // vazio em chamada sem usuário marcado
+	Day          string // AAAA-MM-DD, horário de Brasília
+	Feature      usage.Feature
+	Model        string
+	Count        int // chamadas ao modelo, com ou sem sucesso
+	Errors       int // das quais falharam (timeout, recusa, limite, saída inválida)
+	Tokens       usage.Tokens
+	CostMicroUSD int64 // custo estimado pelo preço de lista, em 1e-6 US$
+	Unpriced     int   // chamadas de modelo fora da tabela de preços (custo não somado)
 }
 
-// AIUsageRecorder conta as chamadas às rotas de IA por escola e dia.
+// AICall é uma chamada real ao modelo de IA.
+type AICall struct {
+	TenantID     string
+	UserID       string
+	Feature      usage.Feature
+	Model        string
+	OK           bool
+	At           time.Time
+	Tokens       usage.Tokens
+	CostMicroUSD int64
+	Priced       bool // false quando o modelo não está na tabela de preços
+}
+
+// AIUsageRecorder soma chamadas, tokens e custo por escola, usuário, dia,
+// funcionalidade e modelo.
 type AIUsageRecorder interface {
-	RecordAIUsage(ctx context.Context, tenantID string, at time.Time) error
+	RecordAICall(ctx context.Context, call AICall) error
 }
 
 // AIUsageReader lê os totais a partir de um dia (inclusive).

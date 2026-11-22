@@ -11,6 +11,7 @@ import (
 	"github.com/tonnarruda/didax/backend/internal/domain/lessonplan"
 	"github.com/tonnarruda/didax/backend/internal/domain/operator"
 	"github.com/tonnarruda/didax/backend/internal/domain/school"
+	"github.com/tonnarruda/didax/backend/internal/domain/usage"
 	"github.com/tonnarruda/didax/backend/internal/ports"
 )
 
@@ -119,17 +120,27 @@ func TestUsageAndExpiringMongo(t *testing.T) {
 	var wg sync.WaitGroup
 	for i := 0; i < 20; i++ {
 		wg.Add(1)
-		go func() { defer wg.Done(); _ = repo.RecordAIUsage(ctx, tenant, t0) }()
+		go func(i int) {
+			defer wg.Done()
+			_ = repo.RecordAICall(ctx, ports.AICall{
+				TenantID: tenant, UserID: "usr_prof", Feature: usage.FeatureQuestions, Model: "claude-sonnet-5", OK: i%5 != 0, At: t0,
+				Tokens: usage.Tokens{Input: 10, Output: 5, CacheRead: 2, CacheWrite: 1}, CostMicroUSD: 3, Priced: true,
+			})
+		}(i)
 	}
 	wg.Wait()
-	_ = repo.RecordAIUsage(ctx, other, t0)
+	_ = repo.RecordAICall(ctx, ports.AICall{TenantID: other, UserID: "usr_aluno", Feature: usage.FeatureChat, Model: "modelo-novo", OK: true, At: t0})
 	got, err := repo.AIUsageSince(ctx, "2026-05-20")
 	if err != nil || len(got) != 2 {
 		t.Fatalf("AIUsageSince = %+v %v", got, err)
 	}
 	for _, g := range got {
-		if g.TenantID == tenant && g.Count != 20 {
-			t.Fatalf("contador perdeu incrementos: %d", g.Count)
+		if g.TenantID == tenant && (g.Count != 20 || g.Errors != 4 || g.Feature != usage.FeatureQuestions || g.UserID != "usr_prof" ||
+			g.Tokens != (usage.Tokens{Input: 200, Output: 100, CacheRead: 40, CacheWrite: 20}) || g.CostMicroUSD != 60 || g.Unpriced != 0) {
+			t.Fatalf("contador perdeu incrementos: %+v", g)
+		}
+		if g.TenantID == other && (g.Feature != usage.FeatureChat || g.Model != "modelo-novo" || g.UserID != "usr_aluno" || g.Unpriced != 1) {
+			t.Fatalf("outra escola = %+v", g)
 		}
 	}
 	used := t0

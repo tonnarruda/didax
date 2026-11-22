@@ -1020,6 +1020,234 @@ a.bo__strong {
   font-variant-numeric: tabular-nums;
 }
 
+/* Ranking: o valor na ponta é texto longo ("US$ 0,27 · 69%"), precisa de mais folga. */
+.bo__ratebars--rank .bo__ratebar-track {
+  margin-right: 116px;
+}
+
+.bo__ratebars--rank .bo__ratebar-value {
+  white-space: nowrap;
+}
+
+/* Rosca: paleta categórica validada (skill dataviz, posição 1 = cor da marca). */
+.bo__slice {
+  outline: none;
+  cursor: default;
+  transition: opacity 120ms;
+}
+.bo__slice--1 { fill: #5138cd; stroke: #5138cd; }
+.bo__slice--2 { fill: #eb6834; stroke: #eb6834; }
+.bo__slice--3 { fill: #1baf7a; stroke: #1baf7a; }
+.bo__slice--4 { fill: #eda100; stroke: #eda100; }
+.bo__slice--5 { fill: #e87ba4; stroke: #e87ba4; }
+.bo__slice--6 { fill: #2a78d6; stroke: #2a78d6; }
+.bo__slice--0 { fill: #9a9aa3; stroke: #9a9aa3; } /* Outras */
+path.bo__slice { stroke: none; }
+circle.bo__slice { fill: none; }
+.bo__donut-svg:has(.bo__slice--active) .bo__slice:not(.bo__slice--active) {
+  opacity: 0.45;
+}
+.bo__slice:focus-visible {
+  stroke: var(--didax-navy);
+  stroke-width: 2;
+}
+
+.bo__donut {
+  position: relative;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: center;
+  gap: 20px;
+  padding-top: 4px;
+}
+
+.bo__donut-svg {
+  display: block;
+  overflow: visible;
+}
+
+.bo__donut-total {
+  font-size: 15px;
+  font-weight: var(--w-semibold);
+  fill: var(--text-strong);
+  font-variant-numeric: tabular-nums;
+}
+
+.bo__donut-legend {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.bo__donut-legend li {
+  display: grid;
+  grid-template-columns: 10px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 8px;
+  padding: 4px 6px;
+  border-radius: var(--r-sm);
+  font-size: 13px;
+  color: var(--text-strong);
+}
+
+.bo__donut-row--active {
+  background: var(--didax-active-bg);
+}
+
+.bo__swatch {
+  width: 10px;
+  height: 10px;
+  border-radius: 3px;
+  background: currentColor;
+}
+.bo__swatch.bo__slice--1 { background: #5138cd; }
+.bo__swatch.bo__slice--2 { background: #eb6834; }
+.bo__swatch.bo__slice--3 { background: #1baf7a; }
+.bo__swatch.bo__slice--4 { background: #eda100; }
+.bo__swatch.bo__slice--5 { background: #e87ba4; }
+.bo__swatch.bo__slice--6 { background: #2a78d6; }
+.bo__swatch.bo__slice--0 { background: #9a9aa3; }
+
+.bo__donut-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.bo__donut-value {
+  font-weight: var(--w-semibold);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.bo__donut-tip {
+  left: 0;
+  top: calc(100% + 6px);
+  max-width: 100%;
+}
+
+/* Seletor Barras | Pizza | Tabela. */
+.bo__viewswitch {
+  display: inline-flex;
+  padding: 2px;
+  border: 1px solid var(--border);
+  border-radius: var(--r-sm);
+  background: var(--surface, #fff);
+}
+
+.bo__viewswitch-btn {
+  padding: 5px 10px;
+  border: 0;
+  border-radius: calc(var(--r-sm) - 2px);
+  background: transparent;
+  color: var(--text-muted);
+  font: inherit;
+  font-size: 12.5px;
+  cursor: pointer;
+}
+
+.bo__viewswitch-btn[aria-pressed='true'] {
+  background: var(--didax-active-bg);
+  color: var(--didax-primary);
+  font-weight: var(--w-semibold);
+}
+
+.bo__viewswitch-btn:focus-visible {
+  outline: 2px solid var(--didax-violet);
+  outline-offset: 1px;
+}
+
+/* Abas do painel. */
+.bo__tabs {
+  display: flex;
+  gap: 4px;
+  overflow-x: auto;
+  border-bottom: 1px solid var(--border);
+  scrollbar-width: none;
+}
+
+.bo__tab {
+  flex: 0 0 auto;
+  padding: 10px 14px;
+  border: 0;
+  border-bottom: 2px solid transparent;
+  margin-bottom: -1px;
+  background: transparent;
+  color: var(--text-muted);
+  font: inherit;
+  font-size: 14px;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.bo__tab:hover {
+  color: var(--text-strong);
+}
+
+.bo__tab[aria-selected='true'] {
+  border-bottom-color: var(--didax-primary);
+  color: var(--didax-primary);
+  font-weight: var(--w-semibold);
+}
+
+.bo__tab:focus-visible {
+  outline: 2px solid var(--didax-violet);
+  outline-offset: -2px;
+  border-radius: var(--r-sm) var(--r-sm) 0 0;
+}
+
+.bo__tabpanel {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+/* Bloco de gasto: subpainéis lado a lado dentro do card "Gasto de IA". */
+.bo__cost-grid {
+  margin-top: 8px;
+}
+
+.bo__cost-block {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+}
+
+.bo__panel-subtitle {
+  margin: 0;
+  font-size: 14px;
+  font-weight: var(--w-semibold);
+  color: var(--text-strong);
+}
+
+/* Bloco de gasto: indicadores pequenos dentro do card. */
+.bo__minikpis {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
+  gap: 12px;
+}
+
+.bo__minikpi {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+  padding: 12px 14px;
+  border: 1px solid var(--border-soft);
+  border-radius: var(--r-sm);
+}
+
+.bo__minikpi .bo__kpi-value {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 .bo__chart-tip--row {
   left: 0;
   top: calc(100% + 4px);
@@ -1050,7 +1278,33 @@ a.bo__strong {
   .bo__kpis {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
+  .bo__minikpis {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .bo__minikpi .bo__kpi-value {
+    font-size: 20px;
+  }
+  /* Rosca no celular: anel em cima, legenda embaixo. */
+  .bo__donut {
+    grid-template-columns: 1fr;
+    justify-items: center;
+  }
+  .bo__donut-legend {
+    width: 100%;
+  }
+  /* Ranking no celular: nome inteiro em cima, barra embaixo. */
+  .bo__ratebars--rank .bo__ratebar {
+    grid-template-columns: 1fr;
+    gap: 4px;
+  }
+  .bo__ratebars--rank .bo__ratebar-name {
+    white-space: normal;
+  }
   .bo__kpi--hero {
+    grid-column: 1 / -1;
+  }
+  /* Com o card de destaque na linha de cima, o último card sozinho ocupa a linha. */
+  .bo__kpi:last-child:nth-child(even) {
     grid-column: 1 / -1;
   }
   .bo__kpi-value {
@@ -1189,4 +1443,18 @@ a.bo__strong {
     min-width: 0;
     padding: 0 5px;
   }
+}
+
+/* Seletor de escola no cabeçalho de um painel (BO-15). */
+/* Valor com linha de apoio embaixo (ex.: "2" e "1 com erro"), alinhados à direita. */
+.bo__stack {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+}
+
+.bo__panel-select {
+  flex: 0 1 220px;
+  width: auto;
+  min-width: 0;
 }

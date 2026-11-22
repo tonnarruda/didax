@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"log/slog"
 	"strconv"
 	"strings"
 	"time"
@@ -17,6 +18,7 @@ import (
 	"github.com/tonnarruda/didax/backend/internal/domain/lessonplan"
 	"github.com/tonnarruda/didax/backend/internal/domain/material"
 	"github.com/tonnarruda/didax/backend/internal/domain/question"
+	"github.com/tonnarruda/didax/backend/internal/domain/usage"
 	"github.com/tonnarruda/didax/backend/internal/ports"
 )
 
@@ -33,6 +35,44 @@ type Claude struct {
 	timeout   time.Duration
 	effort    anthropic.OutputConfigEffort
 	maxTokens int64
+	usage     ports.AIUsageRecorder
+	log       *slog.Logger
+}
+
+// SetUsageRecorder liga a contagem de chamadas ao modelo por escola,
+// funcionalidade e modelo (painel do backoffice, BO-15).
+func (c *Claude) SetUsageRecorder(rec ports.AIUsageRecorder, log *slog.Logger) *Claude {
+	c.usage, c.log = rec, log
+	return c
+}
+
+// recordCall registra uma chamada ao modelo com os tokens consumidos e o custo
+// estimado. A escola, o usuário e a funcionalidade vêm do contexto marcado
+// pela rota HTTP. Falha aqui não derruba a geração: é medição, não cota.
+func (c *Claude) recordCall(ctx context.Context, model string, u anthropic.Usage, ok bool) {
+	if c.usage == nil {
+		return
+	}
+	origin, marked := usage.OriginFrom(ctx)
+	if !marked {
+		origin.Feature = usage.FeatureUnknown
+	}
+	tokens := usage.Tokens{
+		Input: u.InputTokens, Output: u.OutputTokens,
+		CacheRead: u.CacheReadInputTokens, CacheWrite: u.CacheCreationInputTokens,
+	}
+	cost, priced := usage.CostMicroUSD(model, tokens)
+	if !priced && c.log != nil {
+		c.log.WarnContext(ctx, "ia: modelo sem preço na tabela; custo não somado", slog.String("model", model))
+	}
+	call := ports.AICall{
+		TenantID: origin.TenantID, UserID: origin.UserID, Feature: origin.Feature, Model: model,
+		OK: ok, At: time.Now(), Tokens: tokens, CostMicroUSD: cost, Priced: priced,
+	}
+	// WithoutCancel: a chamada pode ter falhado justamente por tempo esgotado.
+	if err := c.usage.RecordAICall(context.WithoutCancel(ctx), call); err != nil && c.log != nil {
+		c.log.WarnContext(ctx, "ia: contador de uso falhou", slog.String("error", err.Error()))
+	}
 }
 
 // ClaudeOptions configura o adaptador.
@@ -147,7 +187,7 @@ func (c *Claude) callTool(ctx context.Context, task taskPrompt, user, name, desc
 	return c.callToolBlocks(ctx, task, []anthropic.ContentBlockParamUnion{anthropic.NewTextBlock(user)}, name, description, schema)
 }
 
-func (c *Claude) callToolBlocks(ctx context.Context, task taskPrompt, blocks []anthropic.ContentBlockParamUnion, name, description string, schema anthropic.ToolInputSchemaParam) (json.RawMessage, error) {
+func (c *Claude) callToolBlocks(ctx context.Context, task taskPrompt, blocks []anthropic.ContentBlockParamUnion, name, description string, schema anthropic.ToolInputSchemaParam) (out json.RawMessage, err error) {
 	tool := anthropic.ToolParam{
 		Name:        name,
 		Description: anthropic.String(description),
@@ -156,6 +196,10 @@ func (c *Claude) callToolBlocks(ctx context.Context, task taskPrompt, blocks []a
 	}
 
 	model, effort, maxTokens := c.settingsFor(task)
+	// msg é declarado antes do defer: uma chamada que falha no meio do stream
+	// já consumiu tokens (o message_start traz a entrada) e é cobrada.
+	var msg anthropic.Message
+	defer func() { c.recordCall(ctx, string(model), msg.Usage, err == nil) }()
 	choice := anthropic.ToolChoiceUnionParam{OfTool: &anthropic.ToolChoiceToolParam{Name: name}}
 	if rejectsForcedToolChoice(string(model)) {
 		choice = anthropic.ToolChoiceUnionParam{OfAuto: &anthropic.ToolChoiceAutoParam{}}
@@ -172,13 +216,12 @@ func (c *Claude) callToolBlocks(ctx context.Context, task taskPrompt, blocks []a
 	})
 
 	// O SDK Go não tem GetFinalMessage: acumulamos os eventos.
-	var msg anthropic.Message
 	for stream.Next() {
 		if err := msg.Accumulate(stream.Current()); err != nil {
 			return nil, lessonplan.AIUnavailable(fmt.Errorf("acumular stream: %w", err))
 		}
 	}
-	if err := stream.Err(); err != nil {
+	if err = stream.Err(); err != nil {
 		if errors.Is(err, context.DeadlineExceeded) || errors.Is(err, context.Canceled) {
 			return nil, lessonplan.AIUnavailable(fmt.Errorf("tempo esgotado: %w", err))
 		}
