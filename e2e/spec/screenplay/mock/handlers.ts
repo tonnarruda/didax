@@ -1,4 +1,5 @@
 import type { Request } from '@playwright/test'
+import { handlePlanGeneration, type GenerationCall } from './planGeneration'
 
 import type {
   Assessment,
@@ -27,6 +28,9 @@ export type MockState = {
   invitedAccounts: Map<string, { password: string; user: User }>
   deniedLogins: Map<string, string>
   acceptCalls: number
+  /** FR-38/FR-45: pedidos de geração e de PATCH recebidos pelo mock. */
+  generations: GenerationCall[]
+  patches: unknown[]
 }
 
 export function json(status: number, payload: unknown): JsonResult {
@@ -351,6 +355,7 @@ export function dispatchMock(state: MockState, request: Request): JsonResult {
     handleAuth(state, method, path, payload) ??
     handleNotificationsReports(state, method, path, url) ??
     handleHomes(state, method, path) ??
+    handlePlanGeneration(state, method, path, request) ??
     handlePlans(state, method, path, payload, url) ??
     handleHandoffContent(state, method, path, payload) ??
     json(404, { error: { code: 'not_found', message: `rota mock não implementada: ${method} ${path}` } })

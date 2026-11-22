@@ -42,6 +42,8 @@ import {
   IconSparkles,
 } from '../components/icons/Icons.jsx'
 import { durationLabel, relativeDate, timeAgo } from '../lib/format.js'
+import { ANNUAL_AI_ACTIONS, annualMeta } from '../lib/annual.js'
+import AnnualPlanEditor from '../components/AnnualPlanEditor.jsx'
 import './PlanEditorPage.css'
 
 /** Ações de IA do PRD §10. */
@@ -330,9 +332,16 @@ export default function PlanEditorPage() {
 
   const readOnly = roleReadOnly || loaded.status === 'archived' || loaded.status === 'trashed'
   const bncc = [...(draft.content.competencies ?? []), ...(draft.content.skills ?? [])]
-  const metaLine = [draft.info.subject, draft.info.grade, durationLabel(draft.info.duration_minutes)]
+  const isAnnual = loaded.kind === 'anual' && Boolean(draft.content.annual)
+  const metaLine = [
+    draft.info.subject,
+    draft.info.grade,
+    isAnnual ? annualMeta(draft.content.annual) : durationLabel(draft.info.duration_minutes),
+  ]
     .filter(Boolean)
     .join(' • ')
+  // FR-47: no plano anual ficam só as ações de reescrita e adaptação.
+  const railActions = isAnnual ? IE_AI_ACTIONS.filter((a) => ANNUAL_AI_ACTIONS.has(a.action)) : IE_AI_ACTIONS
 
   const suggest = (section) => {
     if (readOnly || conflict) return
@@ -559,6 +568,7 @@ export default function PlanEditorPage() {
             </div>
           </header>
 
+          {!isAnnual && (
           <nav className="ie-tabs" aria-label="Abas do plano">
             {IE_TABS.map((t) => (
               <button
@@ -571,9 +581,14 @@ export default function PlanEditorPage() {
               </button>
             ))}
           </nav>
+          )}
 
           <div className="ie-workspace">
             <div className="ie-canvas" ref={canvasRef}>
+              {isAnnual ? (
+                <AnnualPlanEditor draft={draft} patch={patch} readOnly={readOnly} />
+              ) : (
+              <>
               {(tab === 'overview' || tab === 'objectives') && (
                 <IeCard
                   id="objectives"
@@ -754,12 +769,14 @@ export default function PlanEditorPage() {
                   )}
                 </IeCard>
               )}
+              </>
+              )}
             </div>
 
             <aside className="ie-ai" aria-label="Ações com IA">
               <h2 className="ie-ai__title">Ações com IA</h2>
               <ul className="ie-ai__list">
-                {IE_AI_ACTIONS.map((item) => (
+                {railActions.map((item) => (
                   <li key={item.key}>
                     <button
                       type="button"

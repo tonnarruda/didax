@@ -52,6 +52,15 @@ func (s *Service) ApplyAI(ctx context.Context, actor lessonplan.Actor, id string
 	if section == "" {
 		section = lessonplan.SectionAll
 	}
+	if p.Kind.OrLesson() == lessonplan.KindAnnual {
+		// FR-47: no plano anual valem as ações de reescrita e adaptação, sobre
+		// o ano inteiro (as seções são da aula: etapas, tarefa de casa...).
+		if !in.Action.AllowedForAnnual() {
+			return AIResult{}, lessonplan.Invalid("essa ação de IA é para plano de aula, não para plano anual",
+				lessonplan.FieldError{Field: "action", Reason: "not_for_annual"})
+		}
+		section = lessonplan.SectionAll
+	}
 
 	req := lessonplan.TransformInput{
 		Action:      in.Action,

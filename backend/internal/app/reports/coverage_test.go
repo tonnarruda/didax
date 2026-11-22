@@ -74,3 +74,63 @@ func TestBimesterRange(t *testing.T) {
 		t.Fatal("bimester 0 deveria falhar")
 	}
 }
+
+// FR-42: planejado no plano anual x coberto em aula. O plano anual não conta
+// como aula dada; cada período cai em um bimestre só (pelo meio das datas ou,
+// sem datas, pela posição).
+func TestCoveragePlannedVsCovered(t *testing.T) {
+	repo := memrepo.New()
+	clock := &sys.FixedClock{T: time.Date(2026, 5, 20, 14, 0, 0, 0, time.UTC)}
+	plansSvc := plans.New(repo, &ai.Fake{}, analytics.NewRecorder(), clock, &sys.SeqIDGen{}, plans.Options{})
+	svc := New(repo, repo, repo)
+	ctx := context.Background()
+	ana := lessonplan.Actor{TenantID: "sch_a", UserID: "usr_ana", Role: lessonplan.RoleProfessor}
+	coord := lessonplan.Actor{TenantID: "sch_a", UserID: "usr_coord", Role: lessonplan.RoleCoordinator}
+	info := lessonplan.Info{Title: "Anual", Subject: "Matemática", Grade: "9º ano", ClassIDs: []string{"cls_9a"}}
+
+	annual, err := plansSvc.Create(ctx, ana, plans.CreateInput{Info: info, Content: lessonplan.Content{Annual: &lessonplan.Annual{
+		PeriodKind: lessonplan.PeriodBimester, LessonsPerWeek: 4,
+		Periods: []lessonplan.AnnualPeriod{
+			// Datas da escola: 02/02 a 17/04 — passa da borda do 1º bimestre do relatório, mas o meio é março.
+			{Name: "1º bimestre", Start: "2026-02-02", End: "2026-04-17", Units: []lessonplan.AnnualUnit{{Title: "U1",
+				Skills: []lessonplan.BNCCRef{{Code: "EF09MA01"}, {Code: "EF09MA02"}}}}},
+			{Name: "2º bimestre", Units: []lessonplan.AnnualUnit{{Title: "U2",
+				Skills: []lessonplan.BNCCRef{{Code: "EF09MA05", Description: "Frações"}, {Code: "EF09MA06"}}}}},
+		},
+	}}})
+	if err != nil || annual.Kind != lessonplan.KindAnnual {
+		t.Fatalf("plano anual: %v %v", annual, err)
+	}
+	lesson, err := plansSvc.Create(ctx, ana, plans.CreateInput{Info: lessonplan.Info{Title: "Aula", ClassIDs: []string{"cls_9a"}},
+		Content: lessonplan.Content{Skills: []lessonplan.BNCCRef{{Code: "EF09MA05"}}}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, id := range []string{annual.ID, lesson.ID} {
+		if _, err := plansSvc.Approve(ctx, coord, id); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	b2, err := svc.Coverage(ctx, coord, "cls_9a", 2026, 2)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if b2.PlanCount != 1 || b2.CoveredCount != 1 {
+		t.Fatalf("o anual contou como aula: %+v", b2)
+	}
+	if b2.PlannedCount != 2 || b2.PlannedCoveredCount != 1 || len(b2.AnnualPlanIDs) != 1 ||
+		b2.Planned[0].Code != "EF09MA05" || !b2.Planned[0].Covered || b2.Planned[1].Covered || b2.Planned[0].Period != "2º bimestre" {
+		t.Fatalf("planejado no 2º = %+v", b2.Planned)
+	}
+
+	b1, _ := svc.Coverage(ctx, coord, "cls_9a", 2026, 1)
+	if b1.PlannedCount != 2 || b1.Planned[0].Code != "EF09MA01" || b1.PlannedCoveredCount != 0 {
+		t.Fatalf("planejado no 1º = %+v", b1.Planned)
+	}
+	// O 1º bimestre da escola não vaza para o 3º nem o 2º se repete.
+	b3, _ := svc.Coverage(ctx, coord, "cls_9a", 2026, 3)
+	if b3.PlannedCount != 0 {
+		t.Fatalf("planejado no 3º = %+v", b3.Planned)
+	}
+}

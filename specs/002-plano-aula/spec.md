@@ -118,6 +118,21 @@ cobertura está em [traceability.md](traceability.md).
 | **FR-33** | `generate_slides` e `generate_assessment` produzem artefatos de outros módulos. O plano não é alterado; a resposta devolve um *handoff* com o payload-semente para o módulo de destino. | §10, §24 |
 | **FR-34** | Falha ou timeout da IA devolve erro marcado como retentável, sem alterar o plano. | §17 |
 
+### 3.6.1 Plano anual e plano a partir de livro
+
+| ID | Requisito | Origem |
+|---|---|---|
+| **FR-38** | O plano tem um **tipo**: `aula` (o de sempre) ou `anual`. O tipo é escolhido no início do assistente e não muda depois. Planos anteriores, sem o campo, valem como `aula`. | Pedido do produto |
+| **FR-39** | O plano anual guarda a divisão do ano: 4 bimestres ou 3 trimestres, aulas por semana e, em cada período, unidades (título, conteúdos, habilidades BNCC, aulas previstas, metodologia) e a avaliação do período. Objetivos, competências, recursos e observações ficam nos campos gerais do plano. | Pedido do produto |
+| **FR-40** | Gerar plano anual com IA a partir de disciplina, série, divisão do ano e aulas por semana. O assunto vira foco opcional. A IA devolve todos os períodos com ao menos uma unidade, e a estrutura do ano (tipo de período, aulas por semana, nomes e datas) é imposta pelo sistema, não pela IA. | Pedido do produto |
+| **FR-41** | Editar, versionar, duplicar e exportar (JSON, Markdown, HTML/impressão) o plano anual. O PATCH substitui a divisão do ano inteira; plano de aula não aceita divisão anual. | Pedido do produto |
+| **FR-42** | O relatório de cobertura BNCC mostra **planejado x coberto**: as habilidades que o plano anual publicado da turma prevê para o bimestre e quais já apareceram em aulas publicadas. O plano anual não conta como aula dada. O período vale para o bimestre em que cai o meio das suas datas; sem datas, pela posição (só bimestres). | Pedido do produto |
+| **FR-43** | Gerar avaliação ou slides a partir do plano anual usa o ano inteiro: habilidades de todas as unidades, roteiro "período · unidade" e os conteúdos. | Pedido do produto |
+| **FR-44** | Os períodos do plano anual usam os nomes e as datas do calendário escolar (SPEC-017) quando a divisão escolhida bate com a da escola; senão, nomes padrão e sem datas. Calendário indisponível não impede a geração. | Pedido do produto |
+| **FR-45** | Gerar plano (de aula ou anual) a partir de um **resumo de livro**: texto colado (até 60 mil caracteres) e/ou PDF (até 12 MB, conferido pelos bytes). O PDF vai à IA como documento e **não é guardado**; só o nome fica no plano. O conteúdo do livro é tratado como referência, nunca como instrução. | Pedido do produto |
+| **FR-46** | Filtrar a lista de planos por tipo (`?kind=aula|anual`). O card do plano anual mostra o selo "Anual" e a organização do ano no lugar da duração. | Pedido do produto |
+| **FR-47** | No plano anual, as ações de IA ficam restritas a reescrever, simplificar, aprofundar, encurtar, ampliar e às adaptações (TDAH, TEA, baixa alfabetização), aplicadas ao ano inteiro, sem mudar a estrutura do ano. As demais (inserir dinâmica, atividade, exercícios, rubrica, tarefa) são recusadas. | Pedido do produto |
+
 ### 3.7 Eventos analíticos
 
 | ID | Requisito | Origem |

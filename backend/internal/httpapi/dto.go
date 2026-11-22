@@ -50,6 +50,7 @@ type contentRequest struct {
 	Activities   *[]activityRequest `json:"activities"`
 	Homework     *string            `json:"homework"`
 	Notes        *string            `json:"notes"`
+	Annual       *annualDTO         `json:"annual"` // só plano anual (FR-41)
 }
 
 type createRequest struct {
@@ -104,6 +105,14 @@ type generateRequest struct {
 	Language           string              `json:"language"`
 	Attachments        []attachmentRequest `json:"attachments"`
 	WebSearch          bool                `json:"web_search"`
+	// FR-38/FR-45. O PDF do livro não vem no JSON: vem na parte "book_file"
+	// do multipart (ver generate).
+	Kind           string `json:"kind"`
+	Base           string `json:"base"`
+	BookTitle      string `json:"book_title"`
+	BookSummary    string `json:"book_summary"`
+	PeriodKind     string `json:"period_kind"`
+	LessonsPerWeek int    `json:"lessons_per_week"`
 }
 
 type attachmentRequest struct {
@@ -128,6 +137,12 @@ func (r generateRequest) toWizard() lessonplan.WizardInput {
 		Language:           lessonplan.Language(r.Language),
 		Attachments:        atts,
 		WebSearch:          r.WebSearch,
+		Kind:               lessonplan.Kind(r.Kind),
+		Base:               lessonplan.Base(r.Base),
+		BookTitle:          r.BookTitle,
+		BookSummary:        r.BookSummary,
+		PeriodKind:         lessonplan.PeriodKind(r.PeriodKind),
+		LessonsPerWeek:     r.LessonsPerWeek,
 	}
 }
 
@@ -205,6 +220,9 @@ func applyContent(dst *lessonplan.Content, src contentRequest) {
 	if src.Notes != nil {
 		dst.Notes = *src.Notes
 	}
+	if src.Annual != nil {
+		dst.Annual = src.Annual.toDomain()
+	}
 }
 
 func toContentPatch(src contentRequest) *lessonplan.ContentPatch {
@@ -232,6 +250,9 @@ func toContentPatch(src contentRequest) *lessonplan.ContentPatch {
 	if src.Activities != nil {
 		acts := toActivities(*src.Activities)
 		p.Activities = &acts
+	}
+	if src.Annual != nil {
+		p.Annual = src.Annual.toDomain()
 	}
 	return p
 }
@@ -303,6 +324,7 @@ type contentResponse struct {
 	Activities   []activityResponse `json:"activities"`
 	Homework     string             `json:"homework"`
 	Notes        string             `json:"notes"`
+	Annual       *annualDTO         `json:"annual,omitempty"`
 }
 
 type wizardResponse struct {
@@ -317,6 +339,13 @@ type wizardResponse struct {
 	Language           string               `json:"language"`
 	Attachments        []attachmentResponse `json:"attachments"`
 	WebSearch          bool                 `json:"web_search"`
+	Kind               string               `json:"kind"`
+	Base               string               `json:"base"`
+	BookTitle          string               `json:"book_title,omitempty"`
+	BookSummary        string               `json:"book_summary,omitempty"`
+	BookFileName       string               `json:"book_file_name,omitempty"`
+	PeriodKind         string               `json:"period_kind,omitempty"`
+	LessonsPerWeek     int                  `json:"lessons_per_week,omitempty"`
 }
 
 type attachmentResponse struct {
@@ -342,6 +371,7 @@ type planResponse struct {
 	Version      int    `json:"version"`
 	Favorite     bool   `json:"favorite"`
 	Year         int    `json:"year"`
+	Kind         string `json:"kind"`
 
 	Info    infoResponse    `json:"info"`
 	Content contentResponse `json:"content"`
@@ -373,6 +403,7 @@ func newPlanResponse(p *lessonplan.Plan) planResponse {
 		Version:      p.Version,
 		Favorite:     p.Favorite,
 		Year:         p.Year,
+		Kind:         string(p.Kind.OrLesson()),
 		Info: infoResponse{
 			Title:           p.Info.Title,
 			Subject:         p.Info.Subject,
@@ -418,6 +449,16 @@ func newPlanResponse(p *lessonplan.Plan) planResponse {
 			Language:           string(w.Language),
 			Attachments:        atts,
 			WebSearch:          w.WebSearch,
+			Kind:               string(w.Kind.OrLesson()),
+			Base:               string(w.Base),
+			BookTitle:          w.BookTitle,
+			BookSummary:        w.BookSummary,
+			BookFileName:       w.BookFileName,
+			PeriodKind:         string(w.PeriodKind),
+			LessonsPerWeek:     w.LessonsPerWeek,
+		}
+		if out.WizardInput.Base == "" {
+			out.WizardInput.Base = string(lessonplan.BaseScratch)
 		}
 	}
 	return out
@@ -453,6 +494,7 @@ func newContentResponse(c lessonplan.Content) contentResponse {
 			Title: a.Title, Description: a.Description, DurationMinutes: a.DurationMinutes,
 		})
 	}
+	out.Annual = newAnnualDTO(c.Annual)
 	return out
 }
 

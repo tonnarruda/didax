@@ -41,6 +41,7 @@ import {
   relativeDate,
   setClassNames,
 } from '../lib/format.js'
+import { annualCardFact, annualSkills } from '../lib/annual.js'
 import './PlansListPage.css'
 
 /**
@@ -114,10 +115,13 @@ export default function PlansListPage() {
       subject: subjects.length === 1 ? subjects[0] : undefined,
       grade: grades.length === 1 ? grades[0] : undefined,
       classId: classes.length === 1 ? classes[0] : undefined,
+      // O filtro Origem gravava ?origin= mas nunca chegava à API.
+      origin: params.get('origin') || undefined,
+      kind: params.get('kind') || undefined, // FR-46
       limit: PAGE_SIZE,
       cursor: cursor || undefined,
     }),
-    [q, activeTab, subjects, grades, classes, cursor]
+    [q, activeTab, subjects, grades, classes, cursor, params]
   )
 
   const key = params.toString()
@@ -321,6 +325,15 @@ export default function PlansListPage() {
               ]}
               onChange={(v) => update((p) => (v ? p.set('origin', v) : p.delete('origin')))}
             />
+            <FilterSelect
+              label="Tipo"
+              value={params.get('kind') ?? ''}
+              options={[
+                { value: 'aula', label: 'Plano de aula' },
+                { value: 'anual', label: 'Plano anual' },
+              ]}
+              onChange={(v) => update((p) => (v ? p.set('kind', v) : p.delete('kind')))}
+            />
 
             <button
               type="button"
@@ -434,7 +447,10 @@ export default function PlansListPage() {
                     <PlanIcon subject={plan.info.subject} />
 
                     <div className="plan-card__body">
-                      <span className="plan-card__title">{plan.info.title}</span>
+                      <span className="plan-card__heading">
+                        <span className="plan-card__title">{plan.info.title}</span>
+                        {plan.kind === 'anual' && <Chip tone="neutral">Anual</Chip>}
+                      </span>
                       <span className="plan-card__meta">
                         {[
                           plan.info.subject,
@@ -450,19 +466,22 @@ export default function PlansListPage() {
                           ))}
                       </span>
                       <span className="plan-card__bncc">
-                        {[...(plan.content.competencies ?? []), ...(plan.content.skills ?? [])]
-                          .slice(0, 2)
-                          .map((ref) => (
-                            <Chip key={ref.code}>{ref.code}</Chip>
-                          ))}
-                        {[...(plan.content.competencies ?? []), ...(plan.content.skills ?? [])]
-                          .length > 2 && (
-                          <Chip tone="neutral">
-                            +
-                            {[...(plan.content.competencies ?? []), ...(plan.content.skills ?? [])]
-                              .length - 2}
-                          </Chip>
-                        )}
+                        {(() => {
+                          // No plano anual as habilidades ficam nas unidades.
+                          const refs = [
+                            ...(plan.content.competencies ?? []),
+                            ...(plan.content.skills ?? []),
+                            ...annualSkills(plan.content.annual),
+                          ]
+                          return (
+                            <>
+                              {refs.slice(0, 2).map((ref) => (
+                                <Chip key={ref.code}>{ref.code}</Chip>
+                              ))}
+                              {refs.length > 2 && <Chip tone="neutral">+{refs.length - 2}</Chip>}
+                            </>
+                          )
+                        })()}
                       </span>
                     </div>
 
@@ -476,10 +495,17 @@ export default function PlansListPage() {
                       </span>
                       <span className="plan-card__fact">
                         <IconClock />
-                        <span>
-                          <em>Tempo</em>
-                          {durationLabel(plan.info.duration_minutes)}
-                        </span>
+                        {plan.kind === 'anual' ? (
+                          <span>
+                            <em>{annualCardFact(plan.content.annual).label}</em>
+                            {annualCardFact(plan.content.annual).value}
+                          </span>
+                        ) : (
+                          <span>
+                            <em>Tempo</em>
+                            {durationLabel(plan.info.duration_minutes)}
+                          </span>
+                        )}
                       </span>
                     </div>
                   </button>

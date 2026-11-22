@@ -21,7 +21,15 @@ import './WizardModal.css'
  *
  * Mantém o contrato FR-04 (subject, grade, theme, skills, knowledge_objects,
  * learning_objectives, duration, methodology, language, attachments, web_search).
+ *
+ * FR-38/FR-45: no topo do briefing o professor escolhe o tipo (plano de aula ou
+ * plano anual) e a base (do zero ou resumo de livro). "Plano de aula + Do zero"
+ * é exatamente o fluxo anterior. O plano anual pula o refinamento com o Tuco
+ * (as perguntas são de uma aula) e vai direto à geração.
  */
+
+/** Teto do PDF do livro: o mesmo da API (12 MB). */
+export const MAX_BOOK_BYTES = 12 * 1024 * 1024
 
 const STEPS = [
   { id: 'briefing', label: 'Briefing' },
@@ -165,6 +173,15 @@ const CONDUCT_OPTIONS = [
   },
 ]
 
+const GEN_STEPS_ANNUAL = [
+  'Lendo disciplina, série e calendário',
+  'Distribuindo o conteúdo pelos períodos',
+  'Selecionando habilidades da BNCC',
+  'Prevendo aulas por unidade',
+  'Definindo a avaliação de cada período',
+  'Finalizando plano anual',
+]
+
 const GEN_STEPS = [
   'Analisando tema e contexto',
   'Selecionando habilidades da BNCC',
@@ -190,6 +207,14 @@ const initialForm = {
   focuses: [],
   conducts: [],
   differential: '',
+  // FR-38/FR-45
+  kind: 'aula',
+  base: 'zero',
+  book_title: '',
+  book_summary: '',
+  book_file: null,
+  period_kind: 'bimestre',
+  lessons_per_week: 2,
 }
 
 export default function WizardModal() {
@@ -310,9 +335,27 @@ export default function WizardModal() {
     }
   }, [bnccQuery, form.subject, form.grade, step])
 
+  const annual = form.kind === 'anual'
+  const fromBook = form.base === 'livro'
+  const genSteps = annual ? GEN_STEPS_ANNUAL : GEN_STEPS
+  const steps = annual ? STEPS.filter((s) => s.id !== 'refine') : STEPS
+
   const errors = useMemo(() => {
     const e = {}
-    if (!form.theme.trim()) e.theme = 'Informe o assunto da aula.'
+    if (!form.theme.trim() && form.kind === 'aula' && form.base === 'zero') e.theme = 'Informe o assunto da aula.'
+    if (form.base === 'livro') {
+      if (!form.book_summary.trim() && !form.book_file) e.book = 'Cole o resumo do livro ou envie o PDF.'
+      if (form.book_summary.length > 60000) e.book = 'O resumo passa de 60 mil caracteres: envie o PDF.'
+      if (form.book_file) {
+        const isPdf = form.book_file.type === 'application/pdf' || /\.pdf$/i.test(form.book_file.name)
+        if (!isPdf) e.book_file = 'Envie um arquivo PDF.'
+        else if (form.book_file.size > MAX_BOOK_BYTES) e.book_file = 'O PDF passa de 12 MB.'
+      }
+    }
+    if (form.kind === 'anual') {
+      const n = Number(form.lessons_per_week)
+      if (!Number.isInteger(n) || n < 1 || n > 40) e.lessons_per_week = 'Entre 1 e 40 aulas por semana.'
+    }
     if (!form.subject.trim()) e.subject = 'Escolha a disciplina.'
     else if (!subjectOptions) e.subject = 'Carregando as disciplinas das suas turmas…'
     else if (!subjectOptions.includes(form.subject)) e.subject = 'Escolha uma disciplina das suas turmas.'
@@ -373,19 +416,30 @@ export default function WizardModal() {
       objectives = objectives ? `${objectives}\n${focusLine}` : focusLine
     }
 
-    return {
+    const payload = {
       subject: form.subject,
       grade: form.grade,
       theme: form.theme.trim(),
       knowledge_objects: parts.join('\n') || undefined,
       learning_objectives: objectives || undefined,
-      duration_minutes: form.duration_minutes,
+      duration_minutes: annual ? undefined : form.duration_minutes,
       methodology: form.conducts[0] || undefined,
       language: form.language,
       skills: form.skills,
       attachments: form.attachments,
       web_search: form.web_search,
+      kind: form.kind,
+      base: form.base,
     }
+    if (fromBook) {
+      payload.book_title = form.book_title.trim() || undefined
+      payload.book_summary = form.book_summary.trim() || undefined
+    }
+    if (annual) {
+      payload.period_kind = form.period_kind
+      payload.lessons_per_week = Number(form.lessons_per_week)
+    }
+    return payload
   }
 
   const goRefine = () => {
@@ -395,6 +449,10 @@ export default function WizardModal() {
     }
     setShowErrors(false)
     setError(null)
+    if (annual) {
+      startGeneration()
+      return
+    }
     setStep(1)
   }
 
@@ -420,7 +478,8 @@ export default function WizardModal() {
     let plan = null
     let genError = null
     let settled = false
-    const planPromise = generatePlan(buildWizardPayload(), ctrl.signal).then(
+    const bookFile = fromBook ? form.book_file : null
+    const planPromise = generatePlan(buildWizardPayload(), ctrl.signal, bookFile).then(
       (p) => {
         settled = true
         plan = p
@@ -437,12 +496,12 @@ export default function WizardModal() {
     const STEP_MS = 8500
 
     try {
-      for (let i = 0; i < GEN_STEPS.length; i++) {
+      for (let i = 0; i < genSteps.length; i++) {
         if (ctrl.signal.aborted) return
         setGenDone(i)
 
         if (settled) {
-          for (let j = i + 1; j < GEN_STEPS.length; j++) {
+          for (let j = i + 1; j < genSteps.length; j++) {
             await wait(160)
             if (ctrl.signal.aborted) return
             setGenDone(j)
@@ -450,7 +509,7 @@ export default function WizardModal() {
           break
         }
 
-        const isLast = i === GEN_STEPS.length - 1
+        const isLast = i === genSteps.length - 1
         if (isLast) {
           while (!settled && !ctrl.signal.aborted) {
             await wait(250)
@@ -469,7 +528,7 @@ export default function WizardModal() {
       if (!plan) await planPromise
       if (ctrl.signal.aborted) return
 
-      setGenDone(GEN_STEPS.length)
+      setGenDone(genSteps.length)
       await wait(320)
       navigate(`/planos/${plan.id}?novo=1`, { replace: true })
     } catch (err) {
@@ -481,11 +540,11 @@ export default function WizardModal() {
   }
 
   const progressPct =
-    genDone >= GEN_STEPS.length
+    genDone >= genSteps.length
       ? 100
       : Math.min(
           96,
-          Math.round(((genDone + (genActive ? 0.55 : 0)) / GEN_STEPS.length) * 100),
+          Math.round(((genDone + (genActive ? 0.55 : 0)) / genSteps.length) * 100),
         )
 
 
@@ -507,18 +566,18 @@ export default function WizardModal() {
             onClick={() => {
               if (genActive) {
                 cancelGeneration()
-                setStep(1)
+                setStep(annual ? 0 : 1)
                 return
               }
               if (step === 0) close()
-              else setStep((s) => Math.max(0, s - 1))
+              else setStep((s) => (annual ? 0 : Math.max(0, s - 1)))
             }}
             aria-label="Voltar"
           >
             <IconChevronLeft />
           </button>
           <h2 className="ac__title" id="ac-title">
-            Criação do Plano – Etapa {Math.min(step + 1, 3)} (
+            Criação do {annual ? 'Plano Anual' : 'Plano'} – Etapa {annual ? (step === 0 ? 1 : 2) : Math.min(step + 1, 3)} (
             {step === 0 && 'Briefing'}
             {step === 1 && 'Refinamento com o Tuco'}
             {step === 2 && 'Geração em tempo real'}
@@ -538,9 +597,13 @@ export default function WizardModal() {
         </header>
 
         <nav className="ac-stepper" aria-label="Etapas da criação">
-          {STEPS.map((s, i) => {
-            const done = i < step || (step === 2 && genDone >= GEN_STEPS.length && i === 2)
-            const on = i === step
+          {steps.map((s, i) => {
+            // No anual a etapa 1 (refinamento) não existe: o índice da tela
+            // (0, 2) vira posição no stepper (0, 1).
+            const pos = annual && step === 2 ? 1 : step
+            const genIdx = annual ? 1 : 2
+            const done = i < pos || (step === 2 && genDone >= genSteps.length && i === genIdx)
+            const on = i === pos
             return (
               <div
                 key={s.id}
@@ -600,7 +663,7 @@ export default function WizardModal() {
           )}
 
           {step === 2 && (
-            <GenerateStep done={genDone} pct={progressPct} waiting={genActive} />
+            <GenerateStep done={genDone} pct={progressPct} waiting={genActive} steps={genSteps} />
           )}
         </div>
 
@@ -612,7 +675,7 @@ export default function WizardModal() {
                   Salvar rascunho
                 </button>
                 <button type="button" className="btn btn--primary" onClick={goRefine}>
-                  Continuar com o Tuco
+                  {annual ? 'Gerar plano anual' : 'Continuar com o Tuco'}
                   <IconArrowRight />
                 </button>
               </>
@@ -633,8 +696,8 @@ export default function WizardModal() {
               </>
             ) : (
               <>
-                <button type="button" className="btn btn--ghost" onClick={() => setStep(1)}>
-                  Voltar ao refinamento
+                <button type="button" className="btn btn--ghost" onClick={() => setStep(annual ? 0 : 1)}>
+                  {annual ? 'Voltar ao briefing' : 'Voltar ao refinamento'}
                 </button>
                 <button type="button" className="btn btn--primary" onClick={startGeneration}>
                   Tentar novamente
@@ -670,24 +733,53 @@ function BriefingStep({
   toggleSkill,
   removeSkill,
 }) {
+  const annual = form.kind === 'anual'
+  const fromBook = form.base === 'livro'
+  const themeRequired = !annual && !fromBook
   return (
     <div className="ac-brief">
       <div className="ac-brief__main">
-        <h3 className="ac-brief__title">Conte-nos sobre sua aula</h3>
+        <div className="ac-choice" role="group" aria-label="Como criar o plano">
+          <ChoiceGroup
+            label="Tipo de plano"
+            value={form.kind}
+            onChange={(kind) => set({ kind })}
+            options={[
+              { value: 'aula', label: 'Plano de aula', hint: 'Uma aula, com etapas e atividades' },
+              { value: 'anual', label: 'Plano anual', hint: 'O ano dividido em bimestres ou trimestres' },
+            ]}
+          />
+          <ChoiceGroup
+            label="Ponto de partida"
+            value={form.base}
+            onChange={(base) => set({ base })}
+            options={[
+              { value: 'zero', label: 'Do zero', hint: 'A partir do tema e da BNCC' },
+              { value: 'livro', label: 'Resumo de livro', hint: 'A partir do resumo ou do PDF de um livro' },
+            ]}
+          />
+        </div>
+
+        <h3 className="ac-brief__title">{annual ? 'Conte-nos sobre o ano' : 'Conte-nos sobre sua aula'}</h3>
         <p className="ac-brief__sub">
-          Preencha as informações básicas para que o Tuco possa criar um plano incrível para você.
+          {annual
+            ? 'Preencha as informações básicas para que o Tuco distribua o conteúdo pelos períodos do ano.'
+            : 'Preencha as informações básicas para que o Tuco possa criar um plano incrível para você.'}
         </p>
+
+        {fromBook && <BookFields form={form} set={set} showErrors={showErrors} errors={errors} />}
 
         <label className="ac-field">
           <span className="ac-field__label">
-            Assunto / Tema <em>*</em>
+            {annual ? 'Foco do ano' : 'Assunto / Tema'}{' '}
+            {themeRequired ? <em>*</em> : <span className="ac-field__opt">opcional</span>}
           </span>
           <input
             className="input"
             value={form.theme}
             onChange={(e) => set({ theme: e.target.value })}
-            placeholder="Ex.: Frações Equivalentes"
-            autoFocus
+            placeholder={annual ? 'Ex.: Resolução de problemas com números racionais' : 'Ex.: Frações Equivalentes'}
+            autoFocus={!fromBook}
           />
           {showErrors && errors.theme && (
             <span className="ac-field__error">{errors.theme}</span>
@@ -735,21 +827,57 @@ function BriefingStep({
               <span className="ac-field__error">{errors.grade}</span>
             )}
           </label>
-          <label className="ac-field">
-            <span className="ac-field__label">Duração da aula</span>
-            <select
-              className="select"
-              value={form.duration_minutes}
-              onChange={(e) => set({ duration_minutes: Number(e.target.value) })}
-            >
-              {DURATIONS.map((d) => (
-                <option key={d.value} value={d.value}>
-                  {d.label}
-                </option>
-              ))}
-            </select>
-          </label>
+          {annual ? (
+            <label className="ac-field">
+              <span className="ac-field__label">Divisão do ano</span>
+              <select
+                className="select"
+                value={form.period_kind}
+                onChange={(e) => set({ period_kind: e.target.value })}
+              >
+                <option value="bimestre">4 bimestres</option>
+                <option value="trimestre">3 trimestres</option>
+              </select>
+            </label>
+          ) : (
+            <label className="ac-field">
+              <span className="ac-field__label">Duração da aula</span>
+              <select
+                className="select"
+                value={form.duration_minutes}
+                onChange={(e) => set({ duration_minutes: Number(e.target.value) })}
+              >
+                {DURATIONS.map((d) => (
+                  <option key={d.value} value={d.value}>
+                    {d.label}
+                  </option>
+                ))}
+              </select>
+            </label>
+          )}
         </div>
+
+        {annual && (
+          <label className="ac-field ac-field--narrow">
+            <span className="ac-field__label">
+              Aulas por semana <em>*</em>
+            </span>
+            <input
+              className="input"
+              type="number"
+              min={1}
+              max={40}
+              value={form.lessons_per_week}
+              onChange={(e) => set({ lessons_per_week: e.target.value === '' ? '' : Number(e.target.value) })}
+            />
+            <span className="ac-field__hint">
+              Os períodos seguem o calendário escolar quando a escola tiver cadastrado o ano letivo.
+            </span>
+            {showErrors && errors.lessons_per_week && (
+              <span className="ac-field__error">{errors.lessons_per_week}</span>
+            )}
+          </label>
+        )}
 
         <label className="ac-field">
           <span className="ac-field__label">Objetivos de aprendizagem</span>
@@ -757,7 +885,7 @@ function BriefingStep({
             className="textarea"
             value={form.learning_objectives}
             onChange={(e) => set({ learning_objectives: e.target.value })}
-            placeholder="O que o aluno deve ser capaz de fazer ao final da aula"
+            placeholder={annual ? 'O que o aluno deve ser capaz de fazer ao final do ano' : 'O que o aluno deve ser capaz de fazer ao final da aula'}
             rows={3}
           />
         </label>
@@ -1071,7 +1199,7 @@ function RefineStep({ form, set, chatInput, setChatInput, onSubmitDifferential }
   )
 }
 
-function GenerateStep({ done, pct, waiting }) {
+function GenerateStep({ done, pct, waiting, steps = GEN_STEPS }) {
   return (
     <div className="ac-gen">
       <div className="ac-gen__main">
@@ -1080,7 +1208,7 @@ function GenerateStep({ done, pct, waiting }) {
           O Tuco está criando cada parte do plano com base nas informações fornecidas.
         </p>
         <ul className="ac-gen__list">
-          {GEN_STEPS.map((label, i) => {
+          {steps.map((label, i) => {
             let state = 'pending'
             if (i < done) state = 'done'
             else if (i === done) state = 'active'
@@ -1100,7 +1228,7 @@ function GenerateStep({ done, pct, waiting }) {
           <div className="ac-gen__bar-fill" style={{ width: `${pct}%` }} />
         </div>
         <p className="ac-gen__pct">
-          {done >= GEN_STEPS.length ? '100% concluído' : `${pct}% concluído`}
+          {done >= steps.length ? '100% concluído' : `${pct}% concluído`}
         </p>
       </div>
       <aside className="ac-gen__tip">
@@ -1120,4 +1248,103 @@ function GenerateStep({ done, pct, waiting }) {
 
 function wait(ms) {
   return new Promise((resolve) => setTimeout(resolve, ms))
+}
+
+/** Grupo de opções em cartões (tipo de plano, ponto de partida). */
+function ChoiceGroup({ label, value, onChange, options }) {
+  return (
+    <fieldset className="ac-choice__group">
+      <legend className="ac-field__label">{label}</legend>
+      <div className="ac-choice__opts" role="radiogroup" aria-label={label}>
+        {options.map((o) => (
+          <button
+            key={o.value}
+            type="button"
+            role="radio"
+            aria-checked={value === o.value}
+            className={`ac-choice__opt${value === o.value ? ' ac-choice__opt--on' : ''}`}
+            onClick={() => onChange(o.value)}
+          >
+            <span className="ac-choice__name">{o.label}</span>
+            <span className="ac-choice__hint">{o.hint}</span>
+          </button>
+        ))}
+      </div>
+    </fieldset>
+  )
+}
+
+/** Campos da base livro (FR-45): título, resumo colado e PDF opcional. */
+function BookFields({ form, set, showErrors, errors }) {
+  const inputRef = useRef(null)
+  const file = form.book_file
+  const sizeLabel = file ? `${(file.size / (1024 * 1024)).toFixed(1).replace('.', ',')} MB` : ''
+  return (
+    <section className="ac-book" aria-label="Livro de referência">
+      <label className="ac-field">
+        <span className="ac-field__label">
+          Título do livro <span className="ac-field__opt">opcional</span>
+        </span>
+        <input
+          className="input"
+          value={form.book_title}
+          onChange={(e) => set({ book_title: e.target.value })}
+          placeholder="Ex.: Matemática Viva – 5º ano"
+          autoFocus
+        />
+      </label>
+      <label className="ac-field">
+        <span className="ac-field__label">
+          Resumo do livro <em>*</em>
+        </span>
+        <textarea
+          className="textarea"
+          value={form.book_summary}
+          onChange={(e) => set({ book_summary: e.target.value })}
+          placeholder="Cole aqui o resumo, o sumário ou os capítulos que a aula deve seguir"
+          rows={6}
+        />
+        <span className="ac-field__hint">
+          {form.book_summary.length.toLocaleString('pt-BR')} de 60.000 caracteres. Pode colar o texto, enviar o PDF ou os dois.
+        </span>
+      </label>
+      <div className="ac-field">
+        <span className="ac-field__label">
+          PDF do livro <span className="ac-field__opt">opcional · até 12 MB</span>
+        </span>
+        <input
+          ref={inputRef}
+          type="file"
+          accept="application/pdf,.pdf"
+          className="ac-book__file"
+          aria-label="PDF do livro"
+          onChange={(e) => set({ book_file: e.target.files?.[0] ?? null })}
+        />
+        {file ? (
+          <div className="ac-book__picked">
+            <span className="ac-book__name" title={file.name}>
+              {file.name}
+            </span>
+            <span className="ac-field__opt">{sizeLabel}</span>
+            <button
+              type="button"
+              className="btn btn--ghost btn--sm"
+              onClick={() => {
+                set({ book_file: null })
+                if (inputRef.current) inputRef.current.value = ''
+              }}
+            >
+              Remover
+            </button>
+          </div>
+        ) : (
+          <button type="button" className="btn btn--ghost btn--sm ac-book__pick" onClick={() => inputRef.current?.click()}>
+            Escolher PDF
+          </button>
+        )}
+        {showErrors && errors.book_file && <span className="ac-field__error">{errors.book_file}</span>}
+      </div>
+      {showErrors && errors.book && <span className="ac-field__error">{errors.book}</span>}
+    </section>
+  )
 }

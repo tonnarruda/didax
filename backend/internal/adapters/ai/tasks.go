@@ -51,6 +51,8 @@ var userContentIsolationRule = loadPrompt("isolamento")
 var (
 	planGenerateTask  = mustLoadTask("plano-gerar")
 	planTransformTask = mustLoadTask("plano-revisar")
+	planAnnualTask    = mustLoadTask("plano-anual")
+	planAnnualReview  = mustLoadTask("plano-anual-revisar")
 	chatTask          = mustLoadTask("chat-tuco")
 	questionsTask     = mustLoadTask("questoes")
 	scanGradeTask     = mustLoadTask("correcao-scan")
@@ -61,7 +63,7 @@ var (
 // allTasks lista as tarefas para log de inicialização e testes.
 func allTasks() []taskPrompt {
 	return []taskPrompt{
-		planGenerateTask, planTransformTask, chatTask, questionsTask,
+		planGenerateTask, planTransformTask, planAnnualTask, planAnnualReview, chatTask, questionsTask,
 		scanGradeTask, materialsTask, feedbackTask,
 	}
 }

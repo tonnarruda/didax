@@ -49,6 +49,30 @@ type contentDoc struct {
 	Activities   []activityDoc `bson:"activities,omitempty"`
 	Homework     string        `bson:"homework,omitempty"`
 	Notes        string        `bson:"notes,omitempty"`
+	Annual       *annualDoc    `bson:"annual,omitempty"`
+}
+
+// annualDoc é a divisão do ano do plano anual (FR-39).
+type annualDoc struct {
+	PeriodKind     string            `bson:"period_kind"`
+	LessonsPerWeek int               `bson:"lessons_per_week,omitempty"`
+	Periods        []annualPeriodDoc `bson:"periods,omitempty"`
+}
+
+type annualPeriodDoc struct {
+	Name       string          `bson:"name"`
+	Start      string          `bson:"start,omitempty"`
+	End        string          `bson:"end,omitempty"`
+	Units      []annualUnitDoc `bson:"units,omitempty"`
+	Assessment []string        `bson:"assessment,omitempty"`
+}
+
+type annualUnitDoc struct {
+	Title       string   `bson:"title"`
+	Contents    []string `bson:"contents,omitempty"`
+	Skills      []refDoc `bson:"skills,omitempty"`
+	Lessons     int      `bson:"lessons,omitempty"`
+	Methodology string   `bson:"methodology,omitempty"`
 }
 
 type wizardDoc struct {
@@ -63,6 +87,14 @@ type wizardDoc struct {
 	Language           string          `bson:"language,omitempty"`
 	Attachments        []attachmentDoc `bson:"attachments,omitempty"`
 	WebSearch          bool            `bson:"web_search,omitempty"`
+	// FR-38/FR-45. O PDF do livro nunca é gravado: só o nome do arquivo.
+	Kind           string `bson:"kind,omitempty"`
+	Base           string `bson:"base,omitempty"`
+	BookTitle      string `bson:"book_title,omitempty"`
+	BookSummary    string `bson:"book_summary,omitempty"`
+	BookFileName   string `bson:"book_file_name,omitempty"`
+	PeriodKind     string `bson:"period_kind,omitempty"`
+	LessonsPerWeek int    `bson:"lessons_per_week,omitempty"`
 }
 
 type attachmentDoc struct {
@@ -90,6 +122,8 @@ type planDoc struct {
 	Revision     int    `bson:"revision"`
 	Favorite     bool   `bson:"favorite"`
 	Year         int    `bson:"year"`
+	// Kind ausente nos planos anteriores ao FR-38: vale como aula.
+	Kind string `bson:"kind,omitempty"`
 
 	Info    infoDoc    `bson:"info"`
 	Content contentDoc `bson:"content"`
@@ -149,6 +183,7 @@ func toPlanDoc(p *lessonplan.Plan) planDoc {
 		Revision:         p.Revision,
 		Favorite:         p.Favorite,
 		Year:             p.Year,
+		Kind:             string(p.Kind),
 		Info:             toInfoDoc(p.Info),
 		Content:          toContentDoc(p.Content),
 		SearchTerms:      p.SearchTerms,
@@ -187,6 +222,13 @@ func toPlanDoc(p *lessonplan.Plan) planDoc {
 			Language:           string(w.Language),
 			Attachments:        atts,
 			WebSearch:          w.WebSearch,
+			Kind:               string(w.Kind),
+			Base:               string(w.Base),
+			BookTitle:          w.BookTitle,
+			BookSummary:        w.BookSummary,
+			BookFileName:       w.BookFileName,
+			PeriodKind:         string(w.PeriodKind),
+			LessonsPerWeek:     w.LessonsPerWeek,
 		}
 	}
 	for _, s := range p.Shares {
@@ -227,6 +269,21 @@ func toContentDoc(c lessonplan.Content) contentDoc {
 			Title: a.Title, Description: a.Description, DurationMinutes: a.DurationMinutes,
 		})
 	}
+	if a := c.Annual; a != nil {
+		ad := &annualDoc{PeriodKind: string(a.PeriodKind), LessonsPerWeek: a.LessonsPerWeek}
+		for _, p := range a.Periods {
+			pd := annualPeriodDoc{Name: p.Name, Start: p.Start, End: p.End, Assessment: p.Assessment}
+			for _, u := range p.Units {
+				ud := annualUnitDoc{Title: u.Title, Contents: u.Contents, Lessons: u.Lessons, Methodology: u.Methodology}
+				for _, r := range u.Skills {
+					ud.Skills = append(ud.Skills, refDoc{Code: r.Code, Description: r.Description})
+				}
+				pd.Units = append(pd.Units, ud)
+			}
+			ad.Periods = append(ad.Periods, pd)
+		}
+		d.Annual = ad
+	}
 	return d
 }
 
@@ -264,6 +321,7 @@ func (d planDoc) toDomain() *lessonplan.Plan {
 		Revision:         d.Revision,
 		Favorite:         d.Favorite,
 		Year:             d.Year,
+		Kind:             lessonplan.Kind(d.Kind).OrLesson(),
 		Info:             d.Info.toDomain(),
 		Content:          d.Content.toDomain(),
 		SearchTerms:      d.SearchTerms,
@@ -302,6 +360,16 @@ func (d planDoc) toDomain() *lessonplan.Plan {
 			Language:           lessonplan.Language(w.Language),
 			Attachments:        atts,
 			WebSearch:          w.WebSearch,
+			Kind:               lessonplan.Kind(w.Kind).OrLesson(),
+			Base:               lessonplan.Base(w.Base),
+			BookTitle:          w.BookTitle,
+			BookSummary:        w.BookSummary,
+			BookFileName:       w.BookFileName,
+			PeriodKind:         lessonplan.PeriodKind(w.PeriodKind),
+			LessonsPerWeek:     w.LessonsPerWeek,
+		}
+		if p.WizardInput.Base == "" {
+			p.WizardInput.Base = lessonplan.BaseScratch
 		}
 	}
 	for _, s := range d.Shares {
@@ -342,6 +410,21 @@ func (d contentDoc) toDomain() lessonplan.Content {
 		c.Activities = append(c.Activities, lessonplan.Activity{
 			Title: a.Title, Description: a.Description, DurationMinutes: a.DurationMinutes,
 		})
+	}
+	if ad := d.Annual; ad != nil {
+		a := &lessonplan.Annual{PeriodKind: lessonplan.PeriodKind(ad.PeriodKind), LessonsPerWeek: ad.LessonsPerWeek}
+		for _, pd := range ad.Periods {
+			p := lessonplan.AnnualPeriod{Name: pd.Name, Start: pd.Start, End: pd.End, Assessment: pd.Assessment}
+			for _, ud := range pd.Units {
+				u := lessonplan.AnnualUnit{Title: ud.Title, Contents: ud.Contents, Lessons: ud.Lessons, Methodology: ud.Methodology}
+				for _, r := range ud.Skills {
+					u.Skills = append(u.Skills, lessonplan.BNCCRef{Code: r.Code, Description: r.Description})
+				}
+				p.Units = append(p.Units, u)
+			}
+			a.Periods = append(a.Periods, p)
+		}
+		c.Annual = a
 	}
 	return c
 }

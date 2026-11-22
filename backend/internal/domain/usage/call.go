@@ -10,6 +10,7 @@ type Feature string
 const (
 	FeaturePlanGenerate  Feature = "plano_gerar"
 	FeaturePlanTransform Feature = "plano_revisar"
+	FeaturePlanAnnual    Feature = "plano_anual"
 	FeatureQuestions     Feature = "questoes"
 	FeatureAssessment    Feature = "prova"
 	FeatureMaterial      Feature = "material"

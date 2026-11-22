@@ -219,6 +219,7 @@ paths:
             type: array
             items: { $ref: '#/components/schemas/Status' }
         - { name: origin, in: query, schema: { $ref: '#/components/schemas/Origin' } }
+        - { name: kind, in: query, description: FR-46. Filtra por tipo de plano., schema: { type: string, enum: [aula, anual] } }
         - { name: favorite, in: query, description: '`true` filtra apenas favoritos.', schema: { type: string, enum: ['true'] } }
         - { name: shared, in: query, description: '`true` devolve só os compartilhados com o ator, excluindo os próprios.', schema: { type: string, enum: ['true'] } }
         - name: q
@@ -301,6 +302,17 @@ paths:
       requestBody:
         required: true
         content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [payload]
+              description: |
+                FR-45. Para mandar o PDF do livro: `payload` com o mesmo JSON de
+                GenerateRequest e `book_file` com o PDF (até 12 MB, conferido
+                pelos bytes). O PDF vai só para a IA; não é guardado.
+              properties:
+                payload: { type: string, description: GenerateRequest em JSON. }
+                book_file: { type: string, format: binary }
           application/json:
             schema: { $ref: '#/components/schemas/GenerateRequest' }
             examples:
@@ -1108,6 +1120,42 @@ components:
           items: { $ref: '#/components/schemas/Activity' }
         homework: { type: string, description: Opcional. }
         notes: { type: string, description: Campo livre do professor. }
+        annual:
+          allOf: [{ $ref: '#/components/schemas/Annual' }]
+          description: |
+            FR-39. Só no plano anual (`kind = anual`): a divisão do ano. No
+            plano de aula o campo não vem. O PATCH substitui a divisão inteira.
+
+    Annual:
+      type: object
+      description: Divisão do ano do plano anual (FR-39).
+      required: [period_kind, lessons_per_week, periods]
+      properties:
+        period_kind: { type: string, enum: [bimestre, trimestre] }
+        lessons_per_week: { type: integer, minimum: 0, maximum: 40 }
+        periods:
+          type: array
+          maxItems: 6
+          items:
+            type: object
+            required: [name, units, assessment]
+            properties:
+              name: { type: string, example: 1º bimestre }
+              start: { type: string, format: date, description: Do calendário escolar (FR-44), quando houver. }
+              end: { type: string, format: date }
+              assessment: { type: array, items: { type: string } }
+              units:
+                type: array
+                maxItems: 20
+                items:
+                  type: object
+                  required: [title, contents, skills, lessons, methodology]
+                  properties:
+                    title: { type: string, example: Frações }
+                    contents: { type: array, items: { type: string } }
+                    skills: { type: array, items: { $ref: '#/components/schemas/BNCCRef' } }
+                    lessons: { type: integer, minimum: 0, maximum: 400, description: Aulas previstas. }
+                    methodology: { type: string }
 
     WizardInput:
       type: object
@@ -1132,6 +1180,13 @@ components:
           type: array
           items: { $ref: '#/components/schemas/WizardAttachment' }
         web_search: { type: boolean, default: false }
+        kind: { type: string, enum: [aula, anual] }
+        base: { type: string, enum: [zero, livro] }
+        book_title: { type: string }
+        book_summary: { type: string }
+        book_file_name: { type: string, description: Nome do PDF enviado; o arquivo não é guardado. }
+        period_kind: { type: string, enum: [bimestre, trimestre] }
+        lessons_per_week: { type: integer }
 
     WizardAttachment:
       type: object
@@ -1172,6 +1227,10 @@ components:
           example: 3
         favorite: { type: boolean }
         year: { type: integer, description: Ano letivo., example: 2026 }
+        kind:
+          type: string
+          enum: [aula, anual]
+          description: FR-38. Plano de uma aula ou plano anual. Planos antigos vêm como `aula`.
         info: { $ref: '#/components/schemas/Info' }
         content: { $ref: '#/components/schemas/Content' }
         wizard_input: { $ref: '#/components/schemas/WizardInput' }
@@ -1448,8 +1507,18 @@ components:
     GenerateRequest:
       type: object
       additionalProperties: false
-      required: [subject, grade, theme]
+      required: [subject, grade]
+      description: |
+        `theme` é obrigatório no plano de aula do zero; no plano anual e na base
+        livro é opcional. Na base livro, `book_summary` ou o PDF (`book_file`,
+        no multipart) é obrigatório.
       properties:
+        kind: { type: string, enum: [aula, anual], default: aula, description: FR-38. }
+        base: { type: string, enum: [zero, livro], default: zero, description: FR-45. }
+        book_title: { type: string, maxLength: 200 }
+        book_summary: { type: string, maxLength: 60000, description: Resumo colado pelo professor. }
+        period_kind: { type: string, enum: [bimestre, trimestre], description: Só plano anual. Padrão bimestre. }
+        lessons_per_week: { type: integer, minimum: 1, maximum: 40, description: Só plano anual. Padrão 2. }
         subject: { type: string, example: Matemática }
         grade: { type: string, example: 9º ano }
         theme: { type: string, example: Frações }

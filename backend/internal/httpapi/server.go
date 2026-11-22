@@ -427,11 +427,29 @@ func (s *Server) create(w http.ResponseWriter, r *http.Request) {
 
 func (s *Server) generate(w http.ResponseWriter, r *http.Request) {
 	var req generateRequest
-	if err := decodeJSON(r, &req); err != nil {
+	var book *lessonplan.BookFile
+	var bookName string
+	if isMultipart(r) {
+		var err error
+		if book, bookName, err = readGenerateMultipart(w, r, &req); err != nil {
+			s.writeError(w, r, err)
+			return
+		}
+	} else if err := decodeJSON(r, &req); err != nil {
 		s.writeError(w, r, err)
 		return
 	}
-	p, err := s.svc.Generate(r.Context(), actorFrom(r.Context()), req.toWizard())
+	wiz := req.toWizard()
+	wiz.BookFile, wiz.BookFileName = book, bookName
+	ctx := r.Context()
+	if wiz.Kind == lessonplan.KindAnnual {
+		// O gasto do plano anual aparece separado no painel (BO-15).
+		if o, ok := usage.OriginFrom(ctx); ok {
+			o.Feature = usage.FeaturePlanAnnual
+			ctx = usage.WithOrigin(ctx, o)
+		}
+	}
+	p, err := s.svc.Generate(ctx, actorFrom(ctx), wiz)
 	if err != nil {
 		s.writeError(w, r, err)
 		return
@@ -509,6 +527,7 @@ func parseQuery(r *http.Request) (lessonplan.Query, error) {
 		Grade:        v.Get("grade"),
 		ClassID:      v.Get("class_id"),
 		Origin:       lessonplan.Origin(v.Get("origin")),
+		Kind:         lessonplan.Kind(v.Get("kind")),
 		Text:         v.Get("q"),
 		FavoriteOnly: v.Get("favorite") == "true",
 		SharedOnly:   v.Get("shared") == "true",

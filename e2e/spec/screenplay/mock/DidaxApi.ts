@@ -22,6 +22,18 @@ export class DidaxApi {
     invitedAccounts: new Map(),
     deniedLogins: new Map(),
     acceptCalls: 0,
+    generations: [],
+    patches: [],
+  }
+
+  /** Pedidos de geração recebidos (FR-38/FR-45). */
+  get generations() {
+    return this.state.generations
+  }
+
+  /** Corpos de PATCH recebidos do editor. */
+  get patches() {
+    return this.state.patches
   }
 
   /** Convite pendente (SPEC-015). O token vai no fragmento da URL `/convite#token=…`. */

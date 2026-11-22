@@ -367,6 +367,7 @@ export function groupClasses(classes) {
 export const AI_FEATURE_LABEL = {
   plano_gerar: 'Gerar plano de aula',
   plano_revisar: 'Revisar plano com IA',
+  plano_anual: 'Gerar plano anual',
   questoes: 'Banco de questões',
   prova: 'Gerar prova',
   material: 'Material didático',

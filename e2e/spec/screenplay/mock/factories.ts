@@ -39,7 +39,12 @@ export type Plan = {
     activities: unknown[]
     homework: string
     notes: string
+    /** FR-39: só no plano anual. */
+    annual?: unknown
   }
+  /** FR-38: ausente nos fixtures antigos (vale como aula). */
+  kind?: 'aula' | 'anual'
+  wizard_input?: Record<string, unknown>
   shares: unknown[]
   created_at: string
   updated_at: string

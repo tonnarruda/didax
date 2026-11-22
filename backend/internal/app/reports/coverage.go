@@ -26,6 +26,22 @@ type CoverageResult struct {
 	PlanCount    int            `json:"plan_count"`
 	CoveredCount int            `json:"covered_count"`
 	Covered      []CoveredSkill `json:"covered"`
+
+	// FR-42: planejado x coberto. As habilidades que o plano anual publicado
+	// da turma prevê para o período e se já apareceram em aula. O plano anual
+	// não entra em Covered: planejar não é dar aula.
+	Planned             []PlannedSkill `json:"planned"`
+	PlannedCount        int            `json:"planned_count"`
+	PlannedCoveredCount int            `json:"planned_covered_count"`
+	AnnualPlanIDs       []string       `json:"annual_plan_ids"`
+}
+
+// PlannedSkill é uma habilidade prevista no plano anual para o período.
+type PlannedSkill struct {
+	Code        string `json:"code"`
+	Description string `json:"description"`
+	Period      string `json:"period"`
+	Covered     bool   `json:"covered"`
 }
 
 // BimesterRange devolve o intervalo [from, to) do bimestre escolar.
@@ -58,7 +74,7 @@ func (s *Service) Coverage(ctx context.Context, actor lessonplan.Actor, classID 
 	}
 	result := &CoverageResult{
 		ClassID: classID, Year: year, Bimester: bimester, From: from, To: to,
-		Covered: []CoveredSkill{},
+		Covered: []CoveredSkill{}, Planned: []PlannedSkill{}, AnnualPlanIDs: []string{},
 	}
 	if s.plans == nil {
 		return result, nil
@@ -73,7 +89,12 @@ func (s *Service) Coverage(ctx context.Context, actor lessonplan.Actor, classID 
 	}
 	byCode := map[string]*CoveredSkill{}
 	planIDs := map[string]struct{}{}
+	var annuals []*lessonplan.Plan
 	for _, p := range page.Items {
+		if p.Kind.OrLesson() == lessonplan.KindAnnual {
+			annuals = append(annuals, p)
+			continue
+		}
 		if p.PublishedAt == nil || p.PublishedAt.Before(from) || !p.PublishedAt.Before(to) {
 			continue
 		}
@@ -102,5 +123,57 @@ func (s *Service) Coverage(ctx context.Context, actor lessonplan.Actor, classID 
 	result.Covered = covered
 	result.CoveredCount = len(covered)
 	result.PlanCount = len(planIDs)
+	fillPlanned(result, annuals, byCode, bimester, from, to)
 	return result, nil
+}
+
+// fillPlanned junta as habilidades previstas para o bimestre nos planos
+// anuais publicados do ano. O período do plano anual que vale é o que cruza
+// o bimestre pelas datas; sem datas, o n-ésimo bimestre de um plano por
+// bimestre. Plano por trimestre sem datas fica de fora: não dá para saber.
+func fillPlanned(r *CoverageResult, annuals []*lessonplan.Plan, covered map[string]*CoveredSkill, bimester int, from, to time.Time) {
+	seen := map[string]bool{}
+	for _, p := range annuals {
+		if p.Year != r.Year || p.Content.Annual == nil {
+			continue
+		}
+		used := false
+		for i, per := range p.Content.Annual.Periods {
+			if !periodMatches(p.Content.Annual.PeriodKind, i, per, bimester, from, to) {
+				continue
+			}
+			used = true
+			for _, sk := range per.PeriodSkills() {
+				if seen[sk.Code] {
+					continue
+				}
+				seen[sk.Code] = true
+				_, ok := covered[sk.Code]
+				r.Planned = append(r.Planned, PlannedSkill{Code: sk.Code, Description: sk.Description, Period: per.Name, Covered: ok})
+				if ok {
+					r.PlannedCoveredCount++
+				}
+			}
+		}
+		if used {
+			r.AnnualPlanIDs = append(r.AnnualPlanIDs, p.ID)
+		}
+	}
+	sort.Slice(r.Planned, func(i, j int) bool { return r.Planned[i].Code < r.Planned[j].Code })
+	r.PlannedCount = len(r.Planned)
+}
+
+func periodMatches(kind lessonplan.PeriodKind, idx int, p lessonplan.AnnualPeriod, bimester int, from, to time.Time) bool {
+	if p.Start != "" && p.End != "" {
+		start, err1 := time.Parse("2006-01-02", p.Start)
+		end, err2 := time.Parse("2006-01-02", p.End)
+		if err1 == nil && err2 == nil {
+			// O meio do período decide o bimestre: períodos da escola e
+			// bimestres do relatório não têm as mesmas bordas, e uma sobreposição
+			// de dias faria a mesma habilidade aparecer em dois bimestres.
+			mid := start.Add(end.Sub(start) / 2)
+			return !mid.Before(from) && mid.Before(to)
+		}
+	}
+	return kind == lessonplan.PeriodBimester && idx == bimester-1
 }
