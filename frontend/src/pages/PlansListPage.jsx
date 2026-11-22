@@ -15,6 +15,8 @@ import {
   unarchivePlan,
 } from '../api/lessonPlans.js'
 import { useAsync } from '../hooks/useAsync.js'
+import { usePageSize } from '../hooks/usePagination.js'
+import { PageSizeSelect } from '../components/Pagination.jsx'
 import { useAuth } from '../hooks/useAuth.jsx'
 import { useRole } from '../hooks/useRole.jsx'
 import { showApproveAction } from '../lib/rolePath.js'
@@ -72,7 +74,6 @@ const SUBJECTS = [
 
 const GRADES = ['6º ano', '7º ano', '8º ano', '9º ano', '1º ano EM', '2º ano EM', '3º ano EM']
 
-const PAGE_SIZE = 6
 
 export default function PlansListPage() {
   const navigate = useNavigate()
@@ -92,6 +93,7 @@ export default function PlansListPage() {
   const grades = params.getAll('grade')
   const classes = params.getAll('class_id')
   const cursor = params.get('cursor') ?? ''
+  const [pageSize, setPageSize] = usePageSize()
   const activeTab = TABS.find((t) => t.id === tab) ?? TABS[0]
   const { data: classesData } = useAsync((signal) => listClasses(signal))
   useEffect(() => {
@@ -118,13 +120,13 @@ export default function PlansListPage() {
       // O filtro Origem gravava ?origin= mas nunca chegava à API.
       origin: params.get('origin') || undefined,
       kind: params.get('kind') || undefined, // FR-46
-      limit: PAGE_SIZE,
+      limit: pageSize,
       cursor: cursor || undefined,
     }),
-    [q, activeTab, subjects, grades, classes, cursor, params]
+    [q, activeTab, subjects, grades, classes, cursor, params, pageSize]
   )
 
-  const key = params.toString()
+  const key = `${params.toString()}|${pageSize}`
   const { data, error, loading, reload } = useAsync(
     (signal) => listPlans(filters, signal),
     { deps: [key] }
@@ -553,6 +555,13 @@ export default function PlansListPage() {
                   Próxima
                 </button>
               </div>
+              <PageSizeSelect
+                value={pageSize}
+                onChange={(n) => {
+                  setPageSize(n)
+                  update((p) => p.delete('cursor')) // novo tamanho recomeça da primeira página
+                }}
+              />
             </footer>
           )}
         </section>

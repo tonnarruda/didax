@@ -219,7 +219,10 @@ export function handlePlans(state: MockState, method: string, path: string, payl
     const status = url.searchParams.get('status')
     let items = [...state.plans.values()]
     if (status) items = items.filter((plan) => plan.status === status)
-    return json(200, { items, total: items.length })
+    const total = items.length
+    // Primeira página só: o suficiente para conferir o limit que o front pede.
+    const limit = Number(url.searchParams.get('limit')) || total
+    return json(200, { items: items.slice(0, limit), total, next_cursor: total > limit ? 'mock-page-2' : '' })
   }
   return null
 }
@@ -263,6 +266,9 @@ export function handleHandoffContent(
     const value = state.assessments.get(assessmentMatch[1])
     if (!value) return json(404, { error: { code: 'not_found' } })
     return json(200, value)
+  }
+  if (method === 'GET' && path === '/v1/materials') {
+    return json(200, { items: [...state.materials.values()] })
   }
   if (method === 'POST' && path === '/v1/materials/from-handoff') {
     const body = payload as {

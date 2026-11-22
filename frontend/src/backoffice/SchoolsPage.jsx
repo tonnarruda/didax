@@ -2,6 +2,8 @@ import { useCallback, useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 
 import { IconPencil, IconPower } from '../components/icons/Icons.jsx'
+import Pagination from '../components/Pagination.jsx'
+import { usePagination } from '../hooks/usePagination.js'
 import { listSchools, setSchoolStatus } from './api.js'
 import { Tip, useConfirm } from './Confirm.jsx'
 import { SCHOOL_STATUS_LABEL, formatCNPJ, schoolStatusConfirm } from './format.js'
@@ -12,6 +14,7 @@ export default function SchoolsPage() {
   const [error, setError] = useState('')
   const [busyId, setBusyId] = useState('')
   const confirm = useConfirm()
+  const pager = usePagination(schools ?? [])
 
   const load = useCallback(() => {
     listSchools()
@@ -65,7 +68,7 @@ export default function SchoolsPage() {
               </tr>
             </thead>
             <tbody>
-              {schools.map((s) => (
+              {pager.items.map((s) => (
                 <tr key={s.id} className={s.status === 'active' ? undefined : 'bo__row--off'}>
                   <td data-primary>
                     <Link to={`/backoffice/escolas/${s.id}/usuarios`} className="bo__strong">
@@ -105,6 +108,7 @@ export default function SchoolsPage() {
           </table>
         </div>
       )}
+      <Pagination pager={pager} noun={['escola', 'escolas']} label="Paginação das escolas" />
     </section>
   )
 }

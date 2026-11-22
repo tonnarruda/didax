@@ -3,9 +3,11 @@ import { useState } from 'react'
 
 import * as assessments from '../api/assessments.js'
 import { IconAssessment, IconPlus, IconSearch, IconTrash } from '../components/icons/Icons.jsx'
+import Pagination from '../components/Pagination.jsx'
 import { PanelEmpty, PanelError, PanelLoading } from '../components/PanelState.jsx'
 import { Banner, StatusBadge } from '../components/ui.jsx'
 import { useAsync } from '../hooks/useAsync.js'
+import { usePagination } from '../hooks/usePagination.js'
 import { useRole } from '../hooks/useRole.jsx'
 import { classListLabel } from '../lib/format.js'
 import './ModulePages.css'
@@ -31,6 +33,7 @@ export default function AssessmentsListPage() {
   }
 
   const items = data?.items ?? []
+  const pager = usePagination(items, [filters.q, filters.subject, filters.grade, filters.status].join('|'))
   return (
     <div className="module-page">
       <header className="page-head">
@@ -69,8 +72,9 @@ export default function AssessmentsListPage() {
         </section>
       )}
       {!loading && !error && items.length > 0 && (
+        <>
         <ul className="module-list">
-          {items.map((item) => (
+          {pager.items.map((item) => (
             <li className="module-list__item" key={item.id}>
               <IconAssessment />
               <div className="module-list__body">
@@ -84,6 +88,8 @@ export default function AssessmentsListPage() {
             </li>
           ))}
         </ul>
+        <Pagination pager={pager} noun={['avaliação', 'avaliações']} label="Paginação das avaliações" />
+        </>
       )}
     </div>
   )

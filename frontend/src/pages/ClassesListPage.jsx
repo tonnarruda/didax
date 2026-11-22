@@ -3,7 +3,9 @@ import { Link, useNavigate } from 'react-router-dom'
 
 import { createClass, deleteClass, listClasses } from '../api/classes.js'
 import { useAsync } from '../hooks/useAsync.js'
+import { usePagination } from '../hooks/usePagination.js'
 import { useRole } from '../hooks/useRole.jsx'
+import Pagination from '../components/Pagination.jsx'
 import { PanelEmpty, PanelError, PanelLoading } from '../components/PanelState.jsx'
 import { Banner, Field, Modal, Spinner } from '../components/ui.jsx'
 import { IconChevronRight, IconClasses, IconPlus, IconTrash } from '../components/icons/Icons.jsx'
@@ -20,6 +22,7 @@ export default function ClassesListPage() {
   const [form, setForm] = useState({ name: '', grade: '', subject: '' })
 
   const items = data?.items ?? []
+  const pager = usePagination(items)
 
   const submitCreate = async (e) => {
     e.preventDefault()
@@ -131,8 +134,9 @@ export default function ClassesListPage() {
         )}
 
         {!loading && !error && items.length > 0 && !isStudent && (
+          <>
           <ul className="classes-grid">
-            {items.map((c) => (
+            {pager.items.map((c) => (
               <li key={c.id} className="card class-card">
                 <Link to={href(`/turmas/${c.id}`)} className="class-card__link">
                   <span className="class-card__icon" aria-hidden="true">
@@ -162,6 +166,8 @@ export default function ClassesListPage() {
               </li>
             ))}
           </ul>
+          <Pagination pager={pager} noun={['turma', 'turmas']} label="Paginação das turmas" />
+          </>
         )}
       </div>
 
