@@ -1,0 +1,42 @@
+package usage
+
+import "context"
+
+// Feature é a funcionalidade do produto que originou uma chamada de IA. É o
+// "onde" do painel do backoffice: a rota HTTP marca a funcionalidade no
+// contexto e o adaptador de IA registra cada chamada real ao modelo com ela.
+type Feature string
+
+const (
+	FeaturePlanGenerate  Feature = "plano_gerar"
+	FeaturePlanTransform Feature = "plano_revisar"
+	FeatureQuestions     Feature = "questoes"
+	FeatureAssessment    Feature = "prova"
+	FeatureMaterial      Feature = "material"
+	FeatureScanGrade     Feature = "correcao_scan"
+	FeatureFeedback      Feature = "feedback"
+	FeatureChat          Feature = "chat"
+	// FeatureUnknown marca chamada feita fora de uma rota marcada (não deveria
+	// acontecer; aparece no painel para ser investigada).
+	FeatureUnknown Feature = "desconhecida"
+)
+
+type callKey struct{}
+
+// Origin é quem e onde originou a chamada: escola, usuário e funcionalidade.
+type Origin struct {
+	TenantID string
+	UserID   string
+	Feature  Feature
+}
+
+// WithOrigin marca no contexto a escola, o usuário e a funcionalidade da requisição.
+func WithOrigin(ctx context.Context, o Origin) context.Context {
+	return context.WithValue(ctx, callKey{}, o)
+}
+
+// OriginFrom lê a marca de WithOrigin. ok é false fora de uma rota de IA.
+func OriginFrom(ctx context.Context) (Origin, bool) {
+	o, ok := ctx.Value(callKey{}).(Origin)
+	return o, ok
+}

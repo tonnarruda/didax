@@ -362,3 +362,150 @@ export function groupClasses(classes) {
   }
   return [...groups].map(([name, subjects]) => ({ name, subjects }))
 }
+
+/** Funcionalidade do produto que originou chamadas de IA (BO-15, "onde"). */
+export const AI_FEATURE_LABEL = {
+  plano_gerar: 'Gerar plano de aula',
+  plano_revisar: 'Revisar plano com IA',
+  questoes: 'Banco de questões',
+  prova: 'Gerar prova',
+  material: 'Material didático',
+  correcao_scan: 'Correção por scan',
+  feedback: 'Feedback de correção',
+  chat: 'Chat do Tuco',
+  desconhecida: 'Origem desconhecida',
+}
+
+export const aiFeatureLabel = (key) => AI_FEATURE_LABEL[key] ?? key
+
+/**
+ * Linhas do painel "Onde a IA foi usada": todas as escolas (schoolId vazio)
+ * ou uma escola. Sempre devolve lista, mesmo com dados ausentes.
+ */
+export function aiFeatureRows(data, schoolId = '') {
+  if (!data) return []
+  if (!schoolId) return data.ai_by_feature ?? []
+  return data.per_school?.find((s) => s.id === schoolId)?.ai_by_feature ?? []
+}
+
+/** Participação no total; fatias abaixo de 0,5% aparecem como "<1%", não "0%". */
+export function aiShare(count, total) {
+  if (!total || !count) return formatPercent(0)
+  const rate = count / total
+  return rate < 0.005 ? '<1%' : formatPercent(rate)
+}
+
+/**
+ * Custo estimado em dólar a partir de micro-dólares (1e-6 US$), como a API
+ * devolve: "US$ 12,34". Valores positivos abaixo de 1 centavo aparecem como
+ * "< US$ 0,01", não "US$ 0,00", para não esconder uso real.
+ */
+export function formatUSD(micro) {
+  const n = Number(micro ?? 0)
+  if (n > 0 && n < 10_000) return '< US$ 0,01'
+  return (n / 1e6).toLocaleString('pt-BR', { style: 'currency', currency: 'USD' }).replace(/\s/g, ' ')
+}
+
+/** Tokens em formato curto: 950, 12,3 mil, 1,2 mi. */
+export function formatTokens(n) {
+  const v = Number(n ?? 0)
+  if (v < 1000) return formatCount(v)
+  if (v < 1_000_000) return `${(v / 1000).toLocaleString('pt-BR', { maximumFractionDigits: 1 })} mil`
+  return `${(v / 1_000_000).toLocaleString('pt-BR', { maximumFractionDigits: 1 })} mi`
+}
+
+/**
+ * Linhas do painel "Gasto de IA por pessoa": de uma escola ou de todas
+ * (schoolId vazio), do mais caro para o mais barato. Cada linha leva o nome
+ * da escola para a visão geral.
+ */
+export function aiUserRows(data, schoolId = '') {
+  if (!data) return []
+  const schools = (data.per_school ?? []).filter((s) => !schoolId || s.id === schoolId)
+  const rows = schools.flatMap((s) =>
+    (s.ai_users ?? []).map((u) => ({ ...u, school_id: s.id, school_name: s.name })),
+  )
+  return rows.sort((a, b) => b.cost_micro_usd - a.cost_micro_usd || b.count - a.count)
+}
+
+/** Nome para exibir: usuário removido ou chamada sem usuário não somem da lista. */
+export function aiUserName(u) {
+  if (u.name) return u.name
+  return u.user_id ? 'Usuário removido' : 'Sem usuário identificado'
+}
+
+/**
+ * Variação do gasto de 7 dias contra os 7 anteriores, em texto. Sem base de
+ * comparação, diz isso em vez de mostrar "+∞%".
+ */
+export function costDelta(current, previous) {
+  const cur = Number(current ?? 0)
+  const prev = Number(previous ?? 0)
+  if (prev === 0) return cur === 0 ? 'sem gasto nas duas semanas' : 'sem gasto nos 7 dias anteriores'
+  const change = (cur - prev) / prev
+  if (Math.abs(change) < 0.005) return 'igual aos 7 dias anteriores'
+  const pct = Math.round(Math.abs(change) * 100)
+  return `${change > 0 ? '+' : '−'}${pct}% vs 7 dias anteriores`
+}
+
+/** Custo médio por chamada em micro-dólares; zero sem chamadas. */
+export function costPerCall(costMicro, calls) {
+  return calls > 0 ? Math.round(Number(costMicro ?? 0) / calls) : 0
+}
+
+/** Tokens de entrada totais (com leitura e escrita de cache) e de saída. */
+export function tokenTotals(t) {
+  const input = (t?.input ?? 0) + (t?.cache_read ?? 0) + (t?.cache_write ?? 0)
+  const output = t?.output ?? 0
+  return { input, output, total: input + output }
+}
+
+/**
+ * Escolas com uso de IA nos 30 dias, da que mais gastou para a que menos, com
+ * a fatia de cada uma no gasto total. Escola sem nenhuma chamada fica de fora.
+ */
+export function schoolCostRows(data) {
+  const schools = (data?.per_school ?? []).filter((s) => (s.ai_30d ?? 0) > 0 || (s.cost_30d_micro_usd ?? 0) > 0)
+  const total = schools.reduce((n, s) => n + (s.cost_30d_micro_usd ?? 0), 0)
+  return schools
+    .map((s) => ({
+      id: s.id,
+      name: s.name,
+      cost: s.cost_30d_micro_usd ?? 0,
+      calls: s.ai_30d ?? 0,
+      unpriced: s.unpriced_30d ?? 0,
+      tokens: tokenTotals(s.ai_tokens_30d),
+      share: total ? (s.cost_30d_micro_usd ?? 0) / total : 0,
+    }))
+    .sort((a, b) => b.cost - a.cost || b.calls - a.calls || a.name.localeCompare(b.name))
+}
+
+/** Cores categóricas da rosca, validadas para daltonismo (skill dataviz). "Outras" fica em cinza. */
+export const PIE_SLOTS = 6
+
+/**
+ * Fatias da rosca: as maiores até PIE_SLOTS e, se sobrar, uma fatia "Outras"
+ * com o resto (pizza com muitas fatias não se lê). Fatias de valor zero saem.
+ * A cor segue a entidade, não a posição: as nomeadas recebem a cor pela ordem
+ * alfabética do nome, então trocar de lugar no ranking não troca a cor.
+ *
+ * @param {{ id: string, name: string, value: number }[]} items já ordenados do maior para o menor
+ */
+export function pieSlices(items, max = PIE_SLOTS) {
+  const positive = (items ?? []).filter((it) => it.value > 0)
+  const named = positive.length > max ? positive.slice(0, max - 1) : positive
+  const rest = positive.slice(named.length)
+  const byName = [...named].sort((a, b) => a.name.localeCompare(b.name, 'pt-BR'))
+  const slices = named.map((it) => ({ ...it, slot: byName.indexOf(it) + 1 }))
+  if (rest.length) {
+    slices.push({
+      id: '__outras',
+      name: `Outras (${rest.length})`,
+      value: rest.reduce((n, it) => n + it.value, 0),
+      slot: 0,
+      others: rest,
+    })
+  }
+  const total = slices.reduce((n, s) => n + s.value, 0)
+  return slices.map((s) => ({ ...s, share: total ? s.value / total : 0 }))
+}

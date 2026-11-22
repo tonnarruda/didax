@@ -25,7 +25,7 @@ export const BACKOFFICE_ROUTES = [
 export const SCHOOL_KEYS = ['id', 'name', 'legal_name', 'cnpj', 'address', 'contact', 'status', 'users', 'pending', 'active', 'students', 'classes'] as const
 export const DASHBOARD_KEYS = [
   'generated_at', 'schools', 'active_schools', 'users', 'active_users', 'pending_users',
-  'activation_rate', 'active_7d', 'ai_7d', 'ai_30d', 'ai_by_day', 'per_school',
+  'activation_rate', 'active_7d', 'ai_7d', 'ai_30d', 'cost_30d_micro_usd', 'cost_7d_micro_usd', 'cost_prev_7d_micro_usd', 'unpriced_30d', 'ai_by_day', 'ai_by_model', 'ai_by_feature', 'per_school',
   'expiring_invites', 'low_activation',
 ] as const
 export const IMPORT_KEYS = ['school_id', 'dry_run', 'errors', 'users', 'classes', 'enrollments'] as const
@@ -331,12 +331,12 @@ export { OPERATOR }
 export function emptyDashboard(): Record<string, unknown> {
   const days = Array.from({ length: 30 }, (_, i) => {
     const d = new Date(Date.UTC(2026, 9, 12 + i))
-    return { day: d.toISOString().slice(0, 10), count: 0 }
+    return { day: d.toISOString().slice(0, 10), count: 0, cost_micro_usd: 0 }
   })
   return {
     generated_at: '2026-11-10T15:00:00Z',
     schools: 0, active_schools: 0, users: 0, active_users: 0, pending_users: 0,
-    activation_rate: 0, active_7d: 0, ai_7d: 0, ai_30d: 0,
-    ai_by_day: days, per_school: [], expiring_invites: [], low_activation: [],
+    activation_rate: 0, active_7d: 0, ai_7d: 0, ai_30d: 0, cost_30d_micro_usd: 0, cost_7d_micro_usd: 0, cost_prev_7d_micro_usd: 0, unpriced_30d: 0,
+    ai_by_model: [], ai_by_day: days, ai_by_feature: [], per_school: [], expiring_invites: [], low_activation: [],
   }
 }

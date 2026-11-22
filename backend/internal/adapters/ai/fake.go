@@ -15,6 +15,7 @@ import (
 	"github.com/tonnarruda/didax/backend/internal/domain/lessonplan"
 	"github.com/tonnarruda/didax/backend/internal/domain/material"
 	"github.com/tonnarruda/didax/backend/internal/domain/question"
+	"github.com/tonnarruda/didax/backend/internal/domain/usage"
 	"github.com/tonnarruda/didax/backend/internal/ports"
 )
 
@@ -37,6 +38,16 @@ type Fake struct {
 	// Contadores de chamada, para asserções em teste.
 	GenerateCalls  int
 	TransformCalls int
+
+	// Origins guarda "escola|funcionalidade" marcados no contexto pela rota
+	// HTTP, para testar que cada rota de IA diz de onde vem (BO-15).
+	Origins []string
+}
+
+func (f *Fake) seen(ctx context.Context) {
+	if o, ok := usage.OriginFrom(ctx); ok {
+		f.Origins = append(f.Origins, o.TenantID+"|"+string(o.Feature))
+	}
 }
 
 // ErrUnavailable é a falha genérica que o fake usa para simular a IA fora do ar.
@@ -45,6 +56,7 @@ var ErrUnavailable = errors.New("ai: provedor indisponível")
 // Generate produz um plano determinístico a partir do wizard — FR-02.
 func (f *Fake) Generate(ctx context.Context, in lessonplan.WizardInput) (lessonplan.Generated, error) {
 	f.GenerateCalls++
+	f.seen(ctx)
 	if err := f.wait(ctx); err != nil {
 		return lessonplan.Generated{}, err
 	}
@@ -121,6 +133,7 @@ func (f *Fake) Generate(ctx context.Context, in lessonplan.WizardInput) (lessonp
 // Transform aplica uma ação de IA de forma determinística — FR-31, FR-32.
 func (f *Fake) Transform(ctx context.Context, in lessonplan.TransformInput) (lessonplan.Transformed, error) {
 	f.TransformCalls++
+	f.seen(ctx)
 	if err := f.wait(ctx); err != nil {
 		return lessonplan.Transformed{}, err
 	}
@@ -257,6 +270,7 @@ func (f *Fake) GradeFromScan(ctx context.Context, in ports.ScanGradeInput) (port
 
 // Chat responde como o Tuco, o mesmo assistente dos planos.
 func (f *Fake) Chat(ctx context.Context, in ports.ChatInput) (string, error) {
+	f.seen(ctx)
 	if err := f.wait(ctx); err != nil {
 		return "", err
 	}

@@ -9,6 +9,8 @@ import (
 	"github.com/tonnarruda/didax/backend/internal/domain/identity"
 	"github.com/tonnarruda/didax/backend/internal/domain/lessonplan"
 	"github.com/tonnarruda/didax/backend/internal/domain/school"
+	"github.com/tonnarruda/didax/backend/internal/domain/usage"
+	"github.com/tonnarruda/didax/backend/internal/ports"
 )
 
 var day = time.Date(2026, 11, 10, 9, 0, 0, 0, time.UTC)
@@ -207,14 +209,27 @@ func TestUsageAndExpiringMemrepo(t *testing.T) {
 		t.Fatalf("inexistente = %v", err)
 	}
 
-	for i := 0; i < 3; i++ {
-		_ = r.RecordAIUsage(ctx, "sch_a", day)
+	call := func(tenant string, feature usage.Feature, at time.Time, ok bool) {
+		_ = r.RecordAICall(ctx, ports.AICall{TenantID: tenant, Feature: feature, Model: "claude-sonnet-5", OK: ok, At: at})
 	}
-	_ = r.RecordAIUsage(ctx, "sch_b", day)
-	_ = r.RecordAIUsage(ctx, "sch_a", day.AddDate(0, 0, -10))
+	for i := 0; i < 3; i++ {
+		call("sch_a", usage.FeaturePlanGenerate, day, i != 0)
+	}
+	call("sch_a", usage.FeatureChat, day, true)
+	call("sch_b", usage.FeaturePlanGenerate, day, true)
+	call("sch_a", usage.FeaturePlanGenerate, day.AddDate(0, 0, -10), true)
 	got, _ := r.AIUsageSince(ctx, "2026-11-01")
-	if len(got) != 2 || got[0].TenantID != "sch_a" || got[0].Count != 3 || got[1].Count != 1 {
+	if len(got) != 3 {
 		t.Fatalf("AIUsageSince = %+v", got)
+	}
+	if g := got[0]; g.TenantID != "sch_a" || g.Feature != usage.FeatureChat || g.Count != 1 {
+		t.Fatalf("chat de A = %+v", g)
+	}
+	if g := got[1]; g.Feature != usage.FeaturePlanGenerate || g.Count != 3 || g.Errors != 1 || g.Model != "claude-sonnet-5" {
+		t.Fatalf("plano de A = %+v", g)
+	}
+	if g := got[2]; g.TenantID != "sch_b" || g.Count != 1 || g.Errors != 0 {
+		t.Fatalf("plano de B = %+v", g)
 	}
 
 	used := day

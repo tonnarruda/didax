@@ -412,7 +412,7 @@ func TestBackofficeDashboardEndpoint(t *testing.T) {
 		t.Fatalf("painel = %d %s", rec.Code, rec.Body)
 	}
 	body := decodeMap(t, rec)
-	for _, key := range []string{"generated_at", "schools", "active_schools", "users", "activation_rate", "active_7d", "ai_7d", "ai_30d", "ai_by_day", "per_school", "expiring_invites", "low_activation"} {
+	for _, key := range []string{"generated_at", "schools", "active_schools", "users", "activation_rate", "active_7d", "ai_7d", "ai_30d", "ai_by_day", "ai_by_feature", "per_school", "expiring_invites", "low_activation"} {
 		if _, ok := body[key]; !ok {
 			t.Errorf("campo ausente: %s", key)
 		}
@@ -422,20 +422,23 @@ func TestBackofficeDashboardEndpoint(t *testing.T) {
 	}
 }
 
-// BO-15: cada chamada às rotas de IA soma no contador da escola.
-func TestAIRoutesRecordUsage(t *testing.T) {
+// BO-15: cada rota de IA marca no contexto a escola e a funcionalidade, que o
+// adaptador de IA usa para contar a chamada real ao modelo.
+func TestAIRoutesMarkOrigin(t *testing.T) {
 	a := newAPI(t)
-	repo := memrepo.New()
-	a.srv.SetAIUsageRecorder(repo)
 	body := map[string]any{"subject": "Matemática", "grade": "9º ano", "theme": "Frações"}
-	if rec := a.do(http.MethodPost, "/v1/lesson-plans/generate", body); rec.Code != http.StatusCreated {
+	rec := a.do(http.MethodPost, "/v1/lesson-plans/generate", body)
+	if rec.Code != http.StatusCreated {
 		t.Fatalf("generate = %d %s", rec.Code, rec.Body)
 	}
-	a.do(http.MethodPost, "/v1/lesson-plans/generate", body)
-	a.do(http.MethodGet, "/v1/lesson-plans", nil) // rota sem IA não conta
-	got, _ := repo.AIUsageSince(context.Background(), "2000-01-01")
-	if len(got) != 1 || got[0].Count != 2 {
-		t.Fatalf("contador = %+v", got)
+	id := decodeMap(t, rec)["id"].(string)
+	if rec := a.do(http.MethodPost, "/v1/lesson-plans/"+id+"/ai/simplify", map[string]any{"section": "stages", "expected_version": 1}); rec.Code != http.StatusOK {
+		t.Fatalf("revisar = %d %s", rec.Code, rec.Body)
+	}
+	a.do(http.MethodGet, "/v1/lesson-plans", nil) // rota sem IA não marca
+	want := []string{"sch_a|plano_gerar", "sch_a|plano_revisar"}
+	if strings.Join(a.fake.Origins, ",") != strings.Join(want, ",") {
+		t.Fatalf("origens = %v, want %v", a.fake.Origins, want)
 	}
 }
 

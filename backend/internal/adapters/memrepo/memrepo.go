@@ -57,7 +57,7 @@ type Repo struct {
 	schools           map[string]*school.School
 	operators         map[string]*operator.Operator
 	audit             []operator.AuditEntry
-	aiUsage           map[string]int // tenant + "\x00" + dia
+	aiUsage           map[aiUsageKey]aiUsageCount
 	refresh           map[string]ports.RefreshSession
 	refreshFamily     map[string][]string
 	accessDeny        map[string]time.Time
@@ -91,7 +91,7 @@ func New() *Repo {
 		invites:           map[string]identity.Invite{},
 		schools:           map[string]*school.School{},
 		operators:         map[string]*operator.Operator{},
-		aiUsage:           map[string]int{},
+		aiUsage:           map[aiUsageKey]aiUsageCount{},
 		refresh:           map[string]ports.RefreshSession{},
 		refreshFamily:     map[string][]string{},
 		accessDeny:        map[string]time.Time{},

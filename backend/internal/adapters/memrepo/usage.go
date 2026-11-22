@@ -3,37 +3,70 @@ package memrepo
 import (
 	"context"
 	"sort"
-	"strings"
-	"time"
 
 	"github.com/tonnarruda/didax/backend/internal/domain/usage"
 	"github.com/tonnarruda/didax/backend/internal/ports"
 )
 
-// RecordAIUsage soma uma chamada de IA da escola no dia (BO-15).
-func (r *Repo) RecordAIUsage(_ context.Context, tenantID string, at time.Time) error {
+type aiUsageKey struct {
+	tenantID, userID, day string
+	feature               usage.Feature
+	model                 string
+}
+
+type aiUsageCount struct {
+	count, errors, unpriced int
+	tokens                  usage.Tokens
+	cost                    int64
+}
+
+// RecordAICall soma uma chamada ao modelo, com tokens e custo (BO-15).
+func (r *Repo) RecordAICall(_ context.Context, call ports.AICall) error {
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	r.aiUsage[tenantID+"\x00"+usage.Day(at)]++
+	k := aiUsageKey{tenantID: call.TenantID, userID: call.UserID, day: usage.Day(call.At), feature: call.Feature, model: call.Model}
+	c := r.aiUsage[k]
+	c.count++
+	if !call.OK {
+		c.errors++
+	}
+	if !call.Priced {
+		c.unpriced++
+	}
+	c.tokens = c.tokens.Add(call.Tokens)
+	c.cost += call.CostMicroUSD
+	r.aiUsage[k] = c
 	return nil
 }
 
-// AIUsageSince devolve os totais por escola e dia a partir de fromDay.
+// AIUsageSince devolve os totais por escola, usuário, dia, funcionalidade e modelo a partir de fromDay.
 func (r *Repo) AIUsageSince(_ context.Context, fromDay string) ([]ports.AIUsageDay, error) {
 	r.mu.RLock()
 	defer r.mu.RUnlock()
 	out := make([]ports.AIUsageDay, 0)
-	for k, n := range r.aiUsage {
-		tenant, day, _ := strings.Cut(k, "\x00")
-		if day >= fromDay {
-			out = append(out, ports.AIUsageDay{TenantID: tenant, Day: day, Count: n})
+	for k, c := range r.aiUsage {
+		if k.day >= fromDay {
+			out = append(out, ports.AIUsageDay{
+				TenantID: k.tenantID, UserID: k.userID, Day: k.day, Feature: k.feature, Model: k.model,
+				Count: c.count, Errors: c.errors, Tokens: c.tokens, CostMicroUSD: c.cost, Unpriced: c.unpriced,
+			})
 		}
 	}
 	sort.Slice(out, func(i, j int) bool {
-		if out[i].Day != out[j].Day {
-			return out[i].Day < out[j].Day
+		a, b := out[i], out[j]
+		if a.Day != b.Day {
+			return a.Day < b.Day
 		}
-		return out[i].TenantID < out[j].TenantID
+		if a.TenantID != b.TenantID {
+			return a.TenantID < b.TenantID
+		}
+		if a.UserID != b.UserID {
+			return a.UserID < b.UserID
+		}
+		if a.Feature != b.Feature {
+			return a.Feature < b.Feature
+		}
+		return a.Model < b.Model
 	})
 	return out, nil
 }
