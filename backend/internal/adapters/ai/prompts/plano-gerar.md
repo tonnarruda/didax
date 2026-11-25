@@ -75,9 +75,9 @@ Cada etapa deve apresentar:
 
 - Nome claro e descritivo.
 - Duração em minutos.
-- Objetivo pedagógico da etapa.
-- Orientações sobre o que o professor deve fazer.
-- Orientações sobre o que os alunos devem fazer.
+- Objetivo pedagógico da etapa (Em Detalhes).
+- Orientações sobre o que o professor deve fazer (Em Detalhes).
+- Orientações sobre o que os alunos devem fazer (Em Detalhes).
 - Recursos necessários, quando aplicável.
 - Evidências de aprendizagem ou formas de acompanhamento, quando pertinente.
 
@@ -225,5 +225,6 @@ A saída deve ser realizada exclusivamente pela ferramenta `emitir_plano_de_aula
 - Não apresente versões alternativas fora da ferramenta.
 - Não emita um plano incompleto apenas para preencher os campos.
 - Respeite rigorosamente o formato e os parâmetros definidos pela ferramenta.
+- Detalhe o plano para ficar o mais completo possível
 
 **Prioridade máxima: produzir um plano pedagogicamente consistente, fiel à BNCC, com atividades concretas e pronto para ser utilizado pelo professor em sala de aula.**
