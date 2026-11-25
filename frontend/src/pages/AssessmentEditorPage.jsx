@@ -280,7 +280,7 @@ export default function AssessmentEditorPage() {
               Conta para a média
             </label>
           </Field>
-          <Field label="Rubrica" htmlFor="assessment-rubric" className="module-form__wide"><textarea id="assessment-rubric" className="module-textarea" rows="3" value={form.rubric} onChange={(e) => setForm((value) => ({ ...value, rubric: e.target.value }))} readOnly={readOnly} disabled={readOnly} /></Field>
+          <Field label="Rubrica" htmlFor="assessment-rubric" className="module-form__wide" hint="Critérios que você vai usar para corrigir, com o que vale cada nível. Fica salva com a avaliação para consulta."><textarea id="assessment-rubric" className="module-textarea" rows="3" placeholder="Ex.: Argumentação: insuficiente (0), parcial (1), completa (2)" value={form.rubric} onChange={(e) => setForm((value) => ({ ...value, rubric: e.target.value }))} readOnly={readOnly} disabled={readOnly} /></Field>
         </section>
         <section className="card module-card">
           <div className="class-panel__head">

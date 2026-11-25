@@ -443,11 +443,16 @@ export default function GenerateExamForm({
             </Field>
           )}
           {showRubric && (
-            <Field label="Rubrica" htmlFor={`${id}-rubric`}>
+            <Field
+              label="Rubrica"
+              htmlFor={`${id}-rubric`}
+              hint="Critérios que você vai usar para corrigir, com o que vale cada nível. Fica salva com a avaliação para consulta e não altera as questões geradas."
+            >
               <textarea
                 id={`${id}-rubric`}
                 className="module-textarea"
                 rows="3"
+                placeholder="Ex.: Argumentação: insuficiente (0), parcial (1), completa (2)"
                 value={form.rubric}
                 onChange={(e) => set({ rubric: e.target.value })}
               />
