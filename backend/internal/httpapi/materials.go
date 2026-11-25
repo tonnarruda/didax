@@ -8,6 +8,31 @@ import (
 	"github.com/tonnarruda/didax/backend/internal/domain/material"
 )
 
+type slideDTO struct {
+	Title   string   `json:"title"`
+	Bullets []string `json:"bullets"`
+	Notes   string   `json:"notes"`
+}
+
+func toSlides(in []slideDTO) []material.Slide {
+	if in == nil {
+		return nil
+	}
+	out := make([]material.Slide, 0, len(in))
+	for _, s := range in {
+		out = append(out, material.Slide{Title: s.Title, Bullets: s.Bullets, Notes: s.Notes})
+	}
+	return out
+}
+
+func slidesResponse(in []material.Slide) []slideDTO {
+	out := make([]slideDTO, 0, len(in))
+	for _, s := range in {
+		out = append(out, slideDTO{Title: s.Title, Bullets: emptyStrings(s.Bullets), Notes: s.Notes})
+	}
+	return out
+}
+
 type materialRequest struct {
 	Title    string        `json:"title"`
 	Type     material.Type `json:"type"`
@@ -16,6 +41,7 @@ type materialRequest struct {
 	ClassIDs []string      `json:"class_ids"`
 	Outline  []string      `json:"outline"`
 	Body     string        `json:"body"`
+	Slides   []slideDTO    `json:"slides"`
 }
 type materialPatchRequest struct {
 	Title    *string          `json:"title"`
@@ -26,7 +52,17 @@ type materialPatchRequest struct {
 	Status   *material.Status `json:"status"`
 	Outline  *[]string        `json:"outline"`
 	Body     *string          `json:"body"`
+	Slides   *[]slideDTO      `json:"slides"`
 }
+
+func (r materialPatchRequest) slides() *[]material.Slide {
+	if r.Slides == nil {
+		return nil
+	}
+	out := toSlides(*r.Slides)
+	return &out
+}
+
 type materialHandoffRequest struct {
 	SourcePlanID   string        `json:"source_plan_id"`
 	Title          string        `json:"title"`
@@ -40,10 +76,10 @@ type materialHandoffRequest struct {
 }
 
 func materialResponse(v *material.Material) map[string]any {
-	return map[string]any{"id": v.ID, "title": v.Title, "type": v.Type, "subject": v.Subject, "grade": v.Grade, "class_ids": emptyStrings(v.ClassIDs), "status": v.Status, "origin": v.Origin, "source_plan_id": v.SourcePlanID, "outline": emptyStrings(v.Outline), "body": v.Body, "created_at": v.CreatedAt.UTC().Format(timeRFC3339), "updated_at": v.UpdatedAt.UTC().Format(timeRFC3339)}
+	return map[string]any{"id": v.ID, "title": v.Title, "type": v.Type, "subject": v.Subject, "grade": v.Grade, "class_ids": emptyStrings(v.ClassIDs), "status": v.Status, "origin": v.Origin, "source_plan_id": v.SourcePlanID, "outline": emptyStrings(v.Outline), "body": v.Body, "slides": slidesResponse(v.Slides), "created_at": v.CreatedAt.UTC().Format(timeRFC3339), "updated_at": v.UpdatedAt.UTC().Format(timeRFC3339)}
 }
 func materialInput(r materialRequest) material.Input {
-	return material.Input{Title: r.Title, Type: r.Type, Subject: r.Subject, Grade: r.Grade, ClassIDs: r.ClassIDs, Outline: r.Outline, Body: r.Body}
+	return material.Input{Title: r.Title, Type: r.Type, Subject: r.Subject, Grade: r.Grade, ClassIDs: r.ClassIDs, Outline: r.Outline, Body: r.Body, Slides: toSlides(r.Slides)}
 }
 func (s *Server) requireMaterials(w http.ResponseWriter, r *http.Request) bool {
 	if s.materials == nil {
@@ -103,7 +139,7 @@ func (s *Server) updateMaterial(w http.ResponseWriter, r *http.Request) {
 		s.writeError(w, r, err)
 		return
 	}
-	v, err := s.materials.Update(r.Context(), actorFrom(r.Context()), r.PathValue("id"), material.Patch{Title: req.Title, Type: req.Type, Subject: req.Subject, Grade: req.Grade, ClassIDs: req.ClassIDs, Status: req.Status, Outline: req.Outline, Body: req.Body})
+	v, err := s.materials.Update(r.Context(), actorFrom(r.Context()), r.PathValue("id"), material.Patch{Title: req.Title, Type: req.Type, Subject: req.Subject, Grade: req.Grade, ClassIDs: req.ClassIDs, Status: req.Status, Outline: req.Outline, Body: req.Body, Slides: req.slides()})
 	if err != nil {
 		s.writeError(w, r, err)
 		return

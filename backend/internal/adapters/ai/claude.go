@@ -549,14 +549,29 @@ func (c *Claude) GenerateMaterials(ctx context.Context, in ports.MaterialGenerat
 		Grade   string        `json:"grade"`
 		Outline []string      `json:"outline"`
 		Body    string        `json:"body"`
+		Slides  []struct {
+			Title   string   `json:"title"`
+			Bullets []string `json:"bullets"`
+			Notes   string   `json:"notes"`
+		} `json:"slides"`
 	}
 	if err := json.Unmarshal(payload, &out); err != nil {
 		return material.Input{}, lessonplan.AIInvalidOutput("resposta de material inválida", err)
 	}
-	return material.Input{
+	result := material.Input{
 		Title: strings.TrimSpace(out.Title), Type: out.Type, Subject: strings.TrimSpace(out.Subject),
 		Grade: strings.TrimSpace(out.Grade), Outline: trimAll(out.Outline), Body: strings.TrimSpace(out.Body),
-	}, nil
+	}
+	// Só material de slides guarda a lista (MAT-S1); o body vem dela no domínio.
+	if out.Type == material.TypeSlides {
+		for _, s := range out.Slides {
+			result.Slides = append(result.Slides, material.Slide{Title: s.Title, Bullets: s.Bullets, Notes: s.Notes})
+		}
+		if len(result.Slides) == 0 {
+			return material.Input{}, lessonplan.AIInvalidOutput("material de slides sem slides", nil)
+		}
+	}
+	return result, nil
 }
 
 // SuggestFeedback produz uma sugestão estruturada de feedback.
@@ -754,8 +769,21 @@ func materialInputSchema() anthropic.ToolInputSchemaParam {
 			"grade":   map[string]any{"type": "string"},
 			"outline": map[string]any{"type": "array", "items": map[string]any{"type": "string"}},
 			"body":    map[string]any{"type": "string"},
+			"slides": map[string]any{
+				"type": "array",
+				"items": map[string]any{
+					"type": "object",
+					"properties": map[string]any{
+						"title":   map[string]any{"type": "string"},
+						"bullets": map[string]any{"type": "array", "items": map[string]any{"type": "string"}},
+						"notes":   map[string]any{"type": "string"},
+					},
+					"required":             []string{"title", "bullets", "notes"},
+					"additionalProperties": false,
+				},
+			},
 		},
-		Required:    []string{"title", "type", "subject", "grade", "outline", "body"},
+		Required:    []string{"title", "type", "subject", "grade", "outline", "body", "slides"},
 		ExtraFields: map[string]any{"additionalProperties": false},
 	}
 }

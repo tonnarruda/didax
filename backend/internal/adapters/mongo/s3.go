@@ -36,8 +36,14 @@ type materialDoc struct {
 	IdempotencyKey string          `bson:"idempotency_key,omitempty"`
 	Outline        []string        `bson:"outline"`
 	Body           string          `bson:"body"`
+	Slides         []slideDoc      `bson:"slides,omitempty"`
 	CreatedAt      time.Time       `bson:"created_at"`
 	UpdatedAt      time.Time       `bson:"updated_at"`
+}
+type slideDoc struct {
+	Title   string   `bson:"title"`
+	Bullets []string `bson:"bullets"`
+	Notes   string   `bson:"notes,omitempty"`
 }
 type submissionDoc struct {
 	ID           string                  `bson:"_id"`
@@ -220,17 +226,27 @@ func (r *Repo) ListSubmissions(ctx context.Context, tenantID, ownerID string, f 
 }
 
 func toMaterialDoc(v *material.Material) materialDoc {
+	var slides []slideDoc
+	for _, s := range v.Slides {
+		slides = append(slides, slideDoc{Title: s.Title, Bullets: s.Bullets, Notes: s.Notes})
+	}
 	return materialDoc{
-		v.ID, v.TenantID, v.OwnerID, v.Title, v.Type, v.Subject, v.Grade, v.ClassIDs,
-		v.Status, v.Origin, v.SourcePlanID, v.IdempotencyKey, v.Outline, v.Body, v.CreatedAt, v.UpdatedAt,
+		ID: v.ID, TenantID: v.TenantID, OwnerID: v.OwnerID, Title: v.Title, Type: v.Type,
+		Subject: v.Subject, Grade: v.Grade, ClassIDs: v.ClassIDs, Status: v.Status, Origin: v.Origin,
+		SourcePlanID: v.SourcePlanID, IdempotencyKey: v.IdempotencyKey, Outline: v.Outline, Body: v.Body,
+		Slides: slides, CreatedAt: v.CreatedAt, UpdatedAt: v.UpdatedAt,
 	}
 }
 func fromMaterialDoc(d materialDoc) *material.Material {
+	var slides []material.Slide
+	for _, s := range d.Slides {
+		slides = append(slides, material.Slide{Title: s.Title, Bullets: s.Bullets, Notes: s.Notes})
+	}
 	return &material.Material{
 		ID: d.ID, TenantID: d.TenantID, OwnerID: d.OwnerID, Title: d.Title, Type: d.Type,
 		Subject: d.Subject, Grade: d.Grade, ClassIDs: d.ClassIDs, Status: d.Status, Origin: d.Origin,
 		SourcePlanID: d.SourcePlanID, IdempotencyKey: d.IdempotencyKey, Outline: d.Outline, Body: d.Body,
-		CreatedAt: d.CreatedAt, UpdatedAt: d.UpdatedAt,
+		Slides: slides, CreatedAt: d.CreatedAt, UpdatedAt: d.UpdatedAt,
 	}
 }
 func toSubmissionDoc(v *correction.Submission) submissionDoc {

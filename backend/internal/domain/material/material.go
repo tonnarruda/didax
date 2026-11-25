@@ -35,6 +35,17 @@ const (
 	OriginDuplicate Origin = "duplicate"
 )
 
+// MaxSlides limita o tamanho de uma apresentação (MAT-S3).
+const MaxSlides = 60
+
+// Slide é uma página de apresentação. Notes é a fala do professor: não vai
+// para a projeção nem para a impressão.
+type Slide struct {
+	Title   string
+	Bullets []string
+	Notes   string
+}
+
 // Material representa um material didático.
 type Material struct {
 	ID, TenantID, OwnerID string
@@ -48,6 +59,7 @@ type Material struct {
 	IdempotencyKey        string
 	Outline               []string
 	Body                  string
+	Slides                []Slide
 	CreatedAt, UpdatedAt  time.Time
 }
 
@@ -56,6 +68,7 @@ type Input struct {
 	Title, Subject, Grade, SourcePlanID, Body, IdempotencyKey string
 	Type                                                      Type
 	ClassIDs, Outline                                         []string
+	Slides                                                    []Slide
 }
 
 // Patch contém uma atualização parcial.
@@ -63,7 +76,27 @@ type Patch struct {
 	Title, Subject, Grade, Body *string
 	Type                        *Type
 	ClassIDs, Outline           *[]string
+	Slides                      *[]Slide
 	Status                      *Status
+}
+
+// SlidesText escreve os slides como texto: título e tópicos, um slide por
+// bloco. É o body de um material com slides (MAT-S4).
+func SlidesText(slides []Slide) string {
+	blocks := make([]string, 0, len(slides))
+	for _, s := range slides {
+		lines := make([]string, 0, len(s.Bullets)+1)
+		if s.Title != "" {
+			lines = append(lines, s.Title)
+		}
+		for _, b := range s.Bullets {
+			lines = append(lines, "- "+b)
+		}
+		if len(lines) > 0 {
+			blocks = append(blocks, strings.Join(lines, "\n"))
+		}
+	}
+	return strings.Join(blocks, "\n\n")
 }
 
 // New cria um material validado.
@@ -75,12 +108,12 @@ func New(id, tenantID, ownerID string, in Input, origin Origin, now time.Time) (
 	return &Material{ID: id, TenantID: tenantID, OwnerID: ownerID, Title: in.Title, Type: in.Type,
 		Subject: in.Subject, Grade: in.Grade, ClassIDs: in.ClassIDs, Status: StatusDraft, Origin: origin,
 		SourcePlanID: in.SourcePlanID, IdempotencyKey: strings.TrimSpace(in.IdempotencyKey),
-		Outline: in.Outline, Body: in.Body, CreatedAt: now, UpdatedAt: now}, nil
+		Outline: in.Outline, Body: in.Body, Slides: in.Slides, CreatedAt: now, UpdatedAt: now}, nil
 }
 
 // Update valida e aplica uma atualização parcial.
 func (m *Material) Update(p Patch, now time.Time) error {
-	in := Input{Title: m.Title, Type: m.Type, Subject: m.Subject, Grade: m.Grade, ClassIDs: m.ClassIDs, SourcePlanID: m.SourcePlanID, Outline: m.Outline, Body: m.Body}
+	in := Input{Title: m.Title, Type: m.Type, Subject: m.Subject, Grade: m.Grade, ClassIDs: m.ClassIDs, SourcePlanID: m.SourcePlanID, Outline: m.Outline, Body: m.Body, Slides: m.Slides}
 	if p.Title != nil {
 		in.Title = *p.Title
 	}
@@ -102,6 +135,9 @@ func (m *Material) Update(p Patch, now time.Time) error {
 	if p.Body != nil {
 		in.Body = *p.Body
 	}
+	if p.Slides != nil {
+		in.Slides = *p.Slides
+	}
 	in = normalize(in)
 	if err := validate(in, m.Origin); err != nil {
 		return err
@@ -114,7 +150,7 @@ func (m *Material) Update(p Patch, now time.Time) error {
 		}
 	}
 	m.Title, m.Type, m.Subject, m.Grade, m.ClassIDs = in.Title, in.Type, in.Subject, in.Grade, in.ClassIDs
-	m.Outline, m.Body, m.Status, m.UpdatedAt = in.Outline, in.Body, status, now
+	m.Outline, m.Body, m.Slides, m.Status, m.UpdatedAt = in.Outline, in.Body, in.Slides, status, now
 	return nil
 }
 
@@ -131,7 +167,30 @@ func normalize(in Input) Input {
 	in.Title, in.Subject, in.Grade = strings.TrimSpace(in.Title), strings.TrimSpace(in.Subject), strings.TrimSpace(in.Grade)
 	in.SourcePlanID, in.Body = strings.TrimSpace(in.SourcePlanID), strings.TrimSpace(in.Body)
 	in.ClassIDs, in.Outline = clean(in.ClassIDs), clean(in.Outline)
+	in.Slides = cleanSlides(in.Slides)
+	if len(in.Slides) > 0 {
+		in.Body = SlidesText(in.Slides)
+	}
 	return in
+}
+
+// cleanSlides apara os textos e descarta slides vazios (MAT-S3).
+func cleanSlides(slides []Slide) []Slide {
+	if len(slides) == 0 {
+		return nil
+	}
+	out := make([]Slide, 0, len(slides))
+	for _, s := range slides {
+		s = Slide{Title: strings.TrimSpace(s.Title), Bullets: clean(s.Bullets), Notes: strings.TrimSpace(s.Notes)}
+		if s.Title == "" && len(s.Bullets) == 0 && s.Notes == "" {
+			continue
+		}
+		out = append(out, s)
+	}
+	if len(out) == 0 {
+		return nil
+	}
+	return out
 }
 
 func validate(in Input, origin Origin) error {
@@ -144,6 +203,9 @@ func validate(in Input, origin Origin) error {
 	}
 	if origin != OriginManual && origin != OriginAI && origin != OriginDuplicate {
 		fields = append(fields, lessonplan.FieldError{Field: "origin", Reason: "invalid"})
+	}
+	if len(in.Slides) > MaxSlides {
+		fields = append(fields, lessonplan.FieldError{Field: "slides", Reason: "too_many"})
 	}
 	if len(fields) > 0 {
 		return lessonplan.Invalid("material inválido", fields...)

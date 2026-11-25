@@ -287,11 +287,18 @@ func (f *Fake) GenerateMaterials(ctx context.Context, in ports.MaterialGeneratio
 	if kind == "" {
 		kind = material.TypeOther
 	}
-	return material.Input{
+	out := material.Input{
 		Title: in.Title, Type: kind, Subject: in.Subject, Grade: in.Grade,
 		Outline: append([]string(nil), in.Outline...),
 		Body:    fmt.Sprintf("Material gerado sobre %s.", in.Title),
-	}, nil
+	}
+	if kind == material.TypeSlides {
+		out.Slides = []material.Slide{{Title: in.Title, Bullets: []string{"O que vamos aprender hoje"}, Notes: "Apresente o tema."}}
+		for _, topic := range in.Outline {
+			out.Slides = append(out.Slides, material.Slide{Title: topic, Bullets: []string{"Ideia principal de " + topic, "Exemplo do dia a dia"}, Notes: "Pergunte à turma o que já sabe sobre " + topic + "."})
+		}
+	}
+	return out, nil
 }
 
 // SuggestFeedback produz uma sugestão determinística de feedback.

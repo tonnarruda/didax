@@ -1,17 +1,31 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { Link, Navigate, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 
 import * as materials from '../api/materials.js'
 import { getHandoff } from '../api/lessonPlans.js'
 import { listClasses } from '../api/classes.js'
-import { IconChevronLeft, IconDownload, IconSparkles } from '../components/icons/Icons.jsx'
+import { GRADES, SUBJECTS } from '../components/GenerateExamForm.jsx'
+import { IconChevronLeft, IconDownload, IconSlidesRecent, IconSparkles } from '../components/icons/Icons.jsx'
 import { PanelError, PanelLoading } from '../components/PanelState.jsx'
+import SlidePresenter from '../components/SlidePresenter.jsx'
+import SlidesEditor from '../components/SlidesEditor.jsx'
 import { Banner, Field, Spinner, StatusBadge } from '../components/ui.jsx'
 import { useAsync } from '../hooks/useAsync.js'
 import { useRole } from '../hooks/useRole.jsx'
+import { blankSlide, bodyToSlides, isEmptySlide } from '../lib/slides.js'
+import { teacherOptions } from '../lib/teacherOptions.js'
 import './ModulePages.css'
 
-const blank = { title: '', type: 'slides', subject: '', grade: '', class_ids: [], outline: [], body: '' }
+const blank = { title: '', type: 'slides', subject: '', grade: '', class_ids: [], outline: [], body: '', slides: [] }
+
+// Material já salvo pode ter disciplina ou série fora das turmas atuais do
+// professor: o valor gravado continua na lista para não ser trocado sem querer.
+const withCurrent = (options, value) => (value && !options.includes(value) ? [value, ...options] : options)
+
+const same = (a, b) => String(a ?? '').trim() === String(b ?? '').trim()
+
+// A série do material é a da turma escolhida.
+const pickClass = (item) => ({ class_ids: item ? [item.id] : [], grade: item ? String(item.grade ?? '').trim() : '' })
 
 export default function MaterialEditorPage() {
   const { id } = useParams()
@@ -22,15 +36,47 @@ export default function MaterialEditorPage() {
   const [form, setForm] = useState(isNew ? blank : null)
   const [busy, setBusy] = useState(false)
   const [feedback, setFeedback] = useState(null)
+  const [presenting, setPresenting] = useState(false)
   const { data, error, loading, reload } = useAsync(
     (signal) => isNew ? Promise.resolve(null) : materials.get(id, signal),
     { deps: [id], immediate: !isNew },
   )
-  const { data: classes } = useAsync((signal) => listClasses(signal))
+  const { data: classes, loading: classesLoading } = useAsync((signal) => listClasses(signal))
+  const classList = classes?.items
 
   useEffect(() => {
     if (data) setForm(data)
   }, [data])
+
+  // Disciplinas das turmas do professor. Sem turmas, nada é restringido e a
+  // série volta a ser escolhida direto.
+  const subjectScope = useMemo(() => teacherOptions(classList, 'subject', SUBJECTS), [classList])
+  const classesOf = (subject) => (classList ?? []).filter((c) => same(c.subject, subject))
+
+  // Material novo começa numa disciplina e numa turma do professor. Material
+  // salvo não é alterado só por ter sido aberto.
+  useEffect(() => {
+    if (!isNew || classesLoading || !subjectScope.restricted) return
+    setForm((current) => {
+      if (!current) return current
+      const subject = subjectScope.options.includes(current.subject) ? current.subject : subjectScope.options[0]
+      const options = classesOf(subject)
+      const kept = options.find((c) => c.id === current.class_ids[0])
+      if (subject === current.subject && kept) return current
+      return { ...current, subject, ...pickClass(kept ?? options[0]) }
+    })
+  }, [subjectScope, classesLoading, isNew]) // eslint-disable-line react-hooks/exhaustive-deps
+
+  const changeSubject = (subject) => setForm((current) => ({
+    ...current,
+    subject,
+    ...(subjectScope.restricted ? pickClass(classesOf(subject)[0]) : {}),
+  }))
+
+  const changeClass = (classID) => setForm((current) => ({
+    ...current,
+    ...pickClass((classList ?? []).find((c) => c.id === classID)),
+  }))
 
   useEffect(() => {
     if (!isNew || params.get('handoff') !== '1' || readOnly) return
@@ -100,6 +146,8 @@ export default function MaterialEditorPage() {
     class_ids: form.class_ids,
     outline: form.outline,
     body: form.body,
+    // Só material de slides tem slides; trocar o tipo os descarta.
+    slides: form.type === 'slides' ? form.slides ?? [] : [],
   })
 
   const save = async (event) => {
@@ -145,19 +193,27 @@ export default function MaterialEditorPage() {
     }
   }
 
-  const toggleClass = (classID) => setForm((current) => ({
-    ...current,
-    class_ids: current.class_ids.includes(classID)
-      ? current.class_ids.filter((value) => value !== classID)
-      : [...current.class_ids, classID],
-  }))
-
   if (readOnly && isNew) {
     return <Navigate to={href('/materiais')} replace />
   }
 
   if (!isNew && loading) return <section className="card module-card"><PanelLoading rows={6} /></section>
   if (!isNew && (error || !form)) return <section className="card module-card"><PanelError error={error} onRetry={reload} /></section>
+
+  const subjectOptions = withCurrent(subjectScope.options, form.subject)
+  const gradeOptions = withCurrent(GRADES, form.grade)
+  // Turmas da disciplina escolhida, mais a já gravada no material.
+  const classOptions = (classList ?? []).filter(
+    (item) => same(item.subject, form.subject) || item.id === form.class_ids[0],
+  )
+  const selectedClass = form.class_ids[0] ?? ''
+
+  const isSlides = form.type === 'slides'
+  const slides = form.slides ?? []
+  const canPresent = isSlides && slides.some((slide) => !isEmptySlide(slide))
+  // Material de slides antigo: só texto, sem a lista de slides (MAT-S7).
+  const legacySlides = isSlides && slides.length === 0 && Boolean(form.body?.trim())
+  const setSlides = (next) => setForm((value) => ({ ...value, slides: next }))
 
   return (
     <div className="module-page">
@@ -168,6 +224,7 @@ export default function MaterialEditorPage() {
         </div>
         <div className="module-actions">
           {!readOnly && isNew && <button className="btn btn--ghost" type="button" disabled={busy || !form.title.trim()} onClick={generate}><IconSparkles /> Gerar com IA</button>}
+          {canPresent && <button className="btn btn--ghost" type="button" onClick={() => setPresenting(true)}><IconSlidesRecent /> Apresentar</button>}
           {!isNew && <button className="btn btn--ghost" type="button" disabled={busy} onClick={() => runOutput(materials.print)}><IconDownload /> Imprimir</button>}
           {!isNew && <button className="btn btn--ghost" type="button" disabled={busy} onClick={() => runOutput(materials.exportHTML, 'Material exportado.')}><IconDownload /> Exportar HTML</button>}
           {!readOnly && <button className="btn btn--primary" type="submit" form="material-form" disabled={busy || !form.title.trim()}>{busy ? <Spinner /> : null} Salvar</button>}
@@ -178,15 +235,52 @@ export default function MaterialEditorPage() {
         <section className="card module-card module-form module-form--columns">
           <Field label="Título" htmlFor="material-title"><input id="material-title" className="module-input" value={form.title} onChange={(e) => setForm((value) => ({ ...value, title: e.target.value }))} required readOnly={readOnly} disabled={readOnly} /></Field>
           <Field label="Tipo" htmlFor="material-type"><select id="material-type" className="module-select" value={form.type} onChange={(e) => setForm((value) => ({ ...value, type: e.target.value }))} disabled={readOnly}><option value="slides">Slides</option><option value="worksheet">Folha de atividades</option><option value="other">Outro</option></select></Field>
-          <Field label="Disciplina" htmlFor="material-subject"><input id="material-subject" className="module-input" value={form.subject} onChange={(e) => setForm((value) => ({ ...value, subject: e.target.value }))} readOnly={readOnly} disabled={readOnly} /></Field>
-          <Field label="Série" htmlFor="material-grade"><input id="material-grade" className="module-input" value={form.grade} onChange={(e) => setForm((value) => ({ ...value, grade: e.target.value }))} readOnly={readOnly} disabled={readOnly} /></Field>
-          <Field label="Turmas"><div className="module-actions">{(classes?.items ?? []).map((item) => <label className="module-check" key={item.id}><input type="checkbox" checked={form.class_ids.includes(item.id)} onChange={() => toggleClass(item.id)} disabled={readOnly} />{item.name}</label>)}</div></Field>
+          <Field label="Disciplina" htmlFor="material-subject">
+            <select id="material-subject" className="module-select" value={form.subject} onChange={(e) => changeSubject(e.target.value)} disabled={readOnly || classesLoading}>
+              {(!subjectScope.restricted || !form.subject) && <option value="">Selecione</option>}
+              {subjectOptions.map((subject) => <option key={subject} value={subject}>{subject}</option>)}
+            </select>
+          </Field>
+          {subjectScope.restricted || classesLoading ? (
+            <Field
+              label="Turma"
+              htmlFor="material-class"
+              hint={form.class_ids.length > 1 ? `Este material está em ${form.class_ids.length} turmas. Escolher outra turma substitui todas.` : undefined}
+            >
+              <select id="material-class" className="module-select" value={selectedClass} onChange={(e) => changeClass(e.target.value)} disabled={readOnly || classesLoading}>
+                {!selectedClass && <option value="">{classesLoading ? 'Carregando turmas…' : classOptions.length ? 'Selecione' : 'Nenhuma turma sua nesta disciplina'}</option>}
+                {classOptions.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}
+              </select>
+            </Field>
+          ) : (
+            <Field label="Série" htmlFor="material-grade" hint="Você ainda não tem turmas. Escolha a série.">
+              <select id="material-grade" className="module-select" value={form.grade} onChange={(e) => setForm((value) => ({ ...value, grade: e.target.value }))} disabled={readOnly}>
+                <option value="">Selecione</option>
+                {gradeOptions.map((grade) => <option key={grade} value={grade}>{grade}</option>)}
+              </select>
+            </Field>
+          )}
         </section>
         <section className="card module-card module-form">
-          <Field label="Roteiro" hint="Um tópico por linha" htmlFor="material-outline"><textarea id="material-outline" className="module-textarea" rows="7" value={form.outline.join('\n')} onChange={(e) => setForm((value) => ({ ...value, outline: e.target.value.split('\n') }))} readOnly={readOnly} disabled={readOnly} /></Field>
-          <Field label="Conteúdo" htmlFor="material-body"><textarea id="material-body" className="module-textarea" rows="18" value={form.body} onChange={(e) => setForm((value) => ({ ...value, body: e.target.value }))} readOnly={readOnly} disabled={readOnly} /></Field>
+          <Field label="Roteiro" hint={isSlides ? 'Um tópico por linha. A IA monta os slides seguindo este roteiro.' : 'Um tópico por linha'} htmlFor="material-outline"><textarea id="material-outline" className="module-textarea" rows="7" value={form.outline.join('\n')} onChange={(e) => setForm((value) => ({ ...value, outline: e.target.value.split('\n') }))} readOnly={readOnly} disabled={readOnly} /></Field>
+          {!isSlides && <Field label="Conteúdo" htmlFor="material-body"><textarea id="material-body" className="module-textarea" rows="18" value={form.body} onChange={(e) => setForm((value) => ({ ...value, body: e.target.value }))} readOnly={readOnly} disabled={readOnly} /></Field>}
         </section>
+        {isSlides && (
+          <section className="card module-card module-form" aria-labelledby="material-slides-title">
+            <h2 id="material-slides-title" className="module-section-title">Slides</h2>
+            {legacySlides ? (
+              <>
+                <Banner tone="info">Este material foi criado antes dos slides e está só em texto. Converta para editar e apresentar como slides: cada bloco separado por linha em branco vira um slide.</Banner>
+                {!readOnly && <button className="btn btn--primary" type="button" style={{ justifySelf: 'start' }} onClick={() => setSlides(bodyToSlides(form.body))}>Converter em slides</button>}
+                <Field label="Conteúdo atual" htmlFor="material-body"><textarea id="material-body" className="module-textarea" rows="14" value={form.body} onChange={(e) => setForm((value) => ({ ...value, body: e.target.value }))} readOnly={readOnly} disabled={readOnly} /></Field>
+              </>
+            ) : (
+              <SlidesEditor slides={isNew && slides.length === 0 && !readOnly ? [blankSlide()] : slides} onChange={setSlides} readOnly={readOnly} />
+            )}
+          </section>
+        )}
       </form>
+      {presenting && <SlidePresenter title={form.title} slides={slides} onClose={() => setPresenting(false)} />}
     </div>
   )
 }

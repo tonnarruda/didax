@@ -26,14 +26,21 @@ O briefing chega em JSON dentro de `<dados_do_professor>`, com os campos:
 - Preserve o título, o tipo, o componente e o ano informados nos campos `title`, `type`, `subject` e `grade`.
 - Use o `Outline` do professor como roteiro. Mantenha a ordem dos tópicos e não descarte nenhum.
 - Se o `Outline` vier vazio, proponha um roteiro coerente com o título e devolva-o em `outline`.
-- Desenvolva cada tópico no campo `body`, na mesma ordem do `outline`.
+- Para `worksheet` e `other`, desenvolva cada tópico no campo `body`, na mesma ordem do `outline`, e devolva `slides` vazio.
+- Para `slides`, o conteúdo vai no campo `slides`. Deixe `body` vazio: ele é montado a partir dos slides.
 
 ## 4. Regras por tipo de material
 
 ### Slides (`slides`)
 
-- Um bloco por slide, com título curto e poucos tópicos.
-- Frases curtas; o detalhamento fica para a fala do professor.
+- Devolva a apresentação no campo `slides`, na ordem em que será projetada.
+- Comece com um slide de abertura (título do material e o que a turma vai aprender) e termine com um slide de síntese ou de pergunta para a turma.
+- Cada tópico do `outline` vira um ou mais slides, sem pular nenhum.
+- `title`: título curto do slide, até 8 palavras.
+- `bullets`: de 2 a 5 tópicos por slide, cada um com até 15 palavras. Frases curtas, sem parágrafos. Não repita o título nos tópicos.
+- `notes`: o que o professor fala ou pergunta naquele slide, em 2 a 4 frases. É aqui que vai o detalhamento e os exemplos.
+- Entre 6 e 15 slides no total, salvo se o roteiro pedir claramente mais.
+- Não use marcadores (`-`, `•`), numeração ou markdown dentro dos textos.
 
 ### Folha de atividades (`worksheet`)
 
@@ -55,7 +62,7 @@ O briefing chega em JSON dentro de `<dados_do_professor>`, com os campos:
 ## 6. Validação obrigatória antes da emissão
 
 1. Todos os tópicos do `Outline` foram desenvolvidos, na ordem?
-2. O formato do `body` corresponde ao `type`?
+2. Para `slides`, a apresentação está em `slides`, com título, tópicos curtos e notas em cada slide? Para os outros tipos, o conteúdo está em `body` e `slides` está vazio?
 3. A linguagem está adequada ao ano escolar?
 4. Nenhum dado, fonte ou citação foi inventado?
 

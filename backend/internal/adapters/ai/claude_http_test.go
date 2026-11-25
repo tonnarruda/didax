@@ -120,7 +120,10 @@ func materialToolInputJSON() string {
 		"subject": "História",
 		"grade":   "8º ano",
 		"outline": []string{"Intro"},
-		"body":    "Conteúdo do material",
+		"body":    "",
+		"slides": []map[string]any{
+			{"title": "Intro", "bullets": []string{"Contexto", "Causas"}, "notes": "Pergunte o que sabem."},
+		},
 	}
 	b, err := json.Marshal(payload)
 	if err != nil {
@@ -239,8 +242,30 @@ func TestClaudeHTTP_GenerateMaterialsSuccess(t *testing.T) {
 	if err != nil {
 		t.Fatalf("GenerateMaterials: %v", err)
 	}
-	if got.Type != material.TypeSlides || got.Body == "" {
+	// MAT-S1: slides chegam estruturados, com notas.
+	if got.Type != material.TypeSlides || len(got.Slides) != 1 || got.Slides[0].Title != "Intro" ||
+		len(got.Slides[0].Bullets) != 2 || got.Slides[0].Notes == "" {
 		t.Fatalf("got = %+v", got)
+	}
+}
+
+// MAT-S1: material de slides sem nenhum slide é saída inválida da IA.
+func TestClaudeHTTP_GenerateMaterialsSlidesVazios(t *testing.T) {
+	t.Parallel()
+
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		payload, _ := json.Marshal(map[string]any{
+			"title": "Apostila", "type": "slides", "subject": "História", "grade": "8º ano",
+			"outline": []string{"Intro"}, "body": "Só texto", "slides": []any{},
+		})
+		streamToolUse(w, "emitir_material", string(payload), "tool_use")
+	}))
+	t.Cleanup(srv.Close)
+
+	c := testClaude(t, srv.URL, 0)
+	_, err := c.GenerateMaterials(context.Background(), ports.MaterialGeneration{Title: "Apostila", Type: "slides"})
+	if lessonplan.CodeOf(err) != lessonplan.CodeAIInvalidOutput {
+		t.Fatalf("err = %v; quero ai_invalid_output", err)
 	}
 }
 

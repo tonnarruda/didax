@@ -218,3 +218,51 @@ func TestGenerateAIError(t *testing.T) {
 		t.Fatalf("Generate() = %v", err)
 	}
 }
+
+// MAT-S1 e MAT-S5: geração de slides devolve slides, e a exportação tem uma
+// página por slide, sem as notas do professor.
+func TestGenerateSlidesEExportaUmaPaginaPorSlide(t *testing.T) {
+	svc := materials.New(memrepo.New(), &ai.Fake{}, &sys.FixedClock{T: time.Now()}, &sys.SeqIDGen{})
+	actor := lessonplan.Actor{UserID: "usr_1", TenantID: "sch_1", Role: lessonplan.RoleProfessor}
+	generated, err := svc.Generate(context.Background(), actor, materials.GenerateInput{
+		Title: "Frações", Type: material.TypeSlides, Subject: "Matemática", Grade: "5º ano",
+		Outline: []string{"Conceito", "Exemplos"},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(generated.Slides) != 3 || generated.Body == "" {
+		t.Fatalf("slides = %+v, body = %q", generated.Slides, generated.Body)
+	}
+	exported, err := svc.ExportHTML(context.Background(), actor, generated.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	page := string(exported.Body)
+	if got := strings.Count(page, `<section class="slide">`); got != 3 {
+		t.Fatalf("seções = %d; quero 3", got)
+	}
+	if !strings.Contains(page, "size:A4 landscape") || !strings.Contains(page, "break-after:page") {
+		t.Fatal("exportação sem página paisagem por slide")
+	}
+	if strings.Contains(page, generated.Slides[0].Notes) {
+		t.Fatal("as notas do professor vazaram para a exportação")
+	}
+}
+
+// MAT-G1: material sem slides preserva as quebras de linha na exportação.
+func TestExportTextoPreservaQuebras(t *testing.T) {
+	svc := materials.New(memrepo.New(), &ai.Fake{}, &sys.FixedClock{T: time.Now()}, &sys.SeqIDGen{})
+	actor := lessonplan.Actor{UserID: "usr_1", TenantID: "sch_1", Role: lessonplan.RoleProfessor}
+	created, err := svc.Create(context.Background(), actor, material.Input{Title: "Lista", Type: material.TypeWorksheet, Body: "1. Primeira\n2. Segunda"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	exported, err := svc.ExportHTML(context.Background(), actor, created.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(exported.Body), "white-space:pre-wrap") || !strings.Contains(string(exported.Body), "1. Primeira\n2. Segunda") {
+		t.Fatalf("export = %s", exported.Body)
+	}
+}

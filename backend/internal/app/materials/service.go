@@ -212,10 +212,58 @@ func (s *Service) ExportHTML(ctx context.Context, actor lessonplan.Actor, id str
 	if err != nil {
 		return nil, err
 	}
+	var body string
+	if len(value.Slides) > 0 {
+		body = slidesHTML(value)
+	} else {
+		body = documentHTML(value)
+	}
+	return &Export{Filename: value.ID + ".html", ContentType: "text/html; charset=utf-8", Body: []byte(body)}, nil
+}
+
+// documentHTML preserva as quebras de linha do conteúdo (MAT-G1).
+func documentHTML(value *material.Material) string {
 	var outline strings.Builder
 	for _, item := range value.Outline {
 		outline.WriteString("<li>" + html.EscapeString(item) + "</li>")
 	}
-	body := fmt.Sprintf("<!doctype html><html><head><meta charset=\"utf-8\"><title>%s</title></head><body><h1>%s</h1><ul>%s</ul><div>%s</div></body></html>", html.EscapeString(value.Title), html.EscapeString(value.Title), outline.String(), html.EscapeString(value.Body))
-	return &Export{Filename: value.ID + ".html", ContentType: "text/html; charset=utf-8", Body: []byte(body)}, nil
+	title := html.EscapeString(value.Title)
+	return fmt.Sprintf(`<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><title>%s</title>`+
+		`<style>body{font-family:Manrope,-apple-system,"Segoe UI",Roboto,sans-serif;color:#2e3552;max-width:760px;margin:32px auto;padding:0 16px;line-height:1.6}`+
+		`h1{color:#101738}.body{white-space:pre-wrap}</style></head>`+
+		`<body><h1>%s</h1><ul>%s</ul><div class="body">%s</div></body></html>`,
+		title, title, outline.String(), html.EscapeString(value.Body))
+}
+
+// slidesHTML gera uma página paisagem por slide, sem as notas (MAT-S5).
+func slidesHTML(value *material.Material) string {
+	var deck strings.Builder
+	total := len(value.Slides)
+	for i, s := range value.Slides {
+		deck.WriteString(`<section class="slide">`)
+		if s.Title != "" {
+			deck.WriteString("<h2>" + html.EscapeString(s.Title) + "</h2>")
+		}
+		if len(s.Bullets) > 0 {
+			deck.WriteString("<ul>")
+			for _, b := range s.Bullets {
+				deck.WriteString("<li>" + html.EscapeString(b) + "</li>")
+			}
+			deck.WriteString("</ul>")
+		}
+		fmt.Fprintf(&deck, `<footer><span>%s</span><span>%d / %d</span></footer></section>`, html.EscapeString(value.Title), i+1, total)
+	}
+	return fmt.Sprintf(`<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><title>%s</title>`+
+		`<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Manrope:wght@500;700;800&display=swap"><style>`+
+		`@page{size:A4 landscape;margin:0}`+
+		`*{box-sizing:border-box}body{margin:0;background:#eceaf4;font-family:Manrope,-apple-system,"Segoe UI",Roboto,sans-serif;color:#2e3552;-webkit-print-color-adjust:exact;print-color-adjust:exact}`+
+		`.slide{position:relative;width:min(960px,100vw);aspect-ratio:16/9;margin:24px auto;background:#fff;border-top:10px solid #5138cd;padding:56px 72px 64px;display:flex;flex-direction:column;gap:28px;overflow:hidden}`+
+		`.slide h2{margin:0;color:#101738;font-size:40px;line-height:1.15}`+
+		`.slide ul{margin:0;padding-left:1.2em;display:grid;gap:14px;font-size:26px;line-height:1.35}`+
+		`.slide li::marker{color:#7560dd}`+
+		`.slide footer{position:absolute;left:72px;right:72px;bottom:24px;display:flex;justify-content:space-between;font-size:14px;color:#59617d}`+
+		`@media print{body{background:#fff}.slide{width:100vw;height:100vh;aspect-ratio:auto;margin:0;break-after:page;padding:72px 88px 80px;gap:40px}`+
+		`.slide h2{font-size:56px}.slide ul{font-size:34px;gap:22px}.slide footer{left:88px;right:88px;bottom:32px;font-size:16px}}`+
+		`</style></head><body>%s</body></html>`,
+		html.EscapeString(value.Title), deck.String())
 }

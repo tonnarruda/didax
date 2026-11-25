@@ -7,12 +7,12 @@ import { Field, Spinner } from './ui.jsx'
 import './GenerateExamForm.css'
 import './WizardModal.css'
 
-const SUBJECTS = [
+export const SUBJECTS = [
   'Matemática', 'Português', 'História', 'Ciências', 'Geografia',
   'Inglês', 'Arte', 'Educação Física', 'Biologia', 'Ensino Religioso',
 ]
 
-const GRADES = [
+export const GRADES = [
   '1º ano', '2º ano', '3º ano', '4º ano', '5º ano',
   '6º ano', '7º ano', '8º ano', '9º ano',
   '1º ano EM', '2º ano EM', '3º ano EM',
@@ -443,11 +443,16 @@ export default function GenerateExamForm({
             </Field>
           )}
           {showRubric && (
-            <Field label="Rubrica" htmlFor={`${id}-rubric`}>
+            <Field
+              label="Rubrica"
+              htmlFor={`${id}-rubric`}
+              hint="Critérios que você vai usar para corrigir, com o que vale cada nível. Fica salva com a avaliação para consulta e não altera as questões geradas."
+            >
               <textarea
                 id={`${id}-rubric`}
                 className="module-textarea"
                 rows="3"
+                placeholder="Ex.: Argumentação: insuficiente (0), parcial (1), completa (2)"
                 value={form.rubric}
                 onChange={(e) => set({ rubric: e.target.value })}
               />
