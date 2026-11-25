@@ -649,3 +649,38 @@ func TestSeedBNCCBatching(t *testing.T) {
 		t.Error("seed em lote deveria gravar documentos")
 	}
 }
+
+// MAT-S2: slides com notas voltam iguais do banco; material sem slides não
+// grava o campo.
+func TestMaterialSlidesRoundTrip(t *testing.T) {
+	repo := setup(t)
+	ctx := context.Background()
+
+	m := moduleMaterial(t, "mat_slides", "usr_ana")
+	m.Slides = []material.Slide{
+		{Title: "Abertura", Bullets: []string{"Tema", "Objetivo"}, Notes: "Pergunte o que sabem."},
+		{Title: "Síntese", Bullets: []string{"Resumo"}},
+	}
+	if err := repo.InsertMaterial(ctx, m); err != nil {
+		t.Fatal(err)
+	}
+	got, err := repo.FindMaterialByID(ctx, m.TenantID, m.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(got.Slides) != 2 || got.Slides[0].Notes != "Pergunte o que sabem." || len(got.Slides[0].Bullets) != 2 || got.Slides[1].Notes != "" {
+		t.Fatalf("slides = %+v", got.Slides)
+	}
+
+	plain := moduleMaterial(t, "mat_plain", "usr_ana")
+	if err := repo.InsertMaterial(ctx, plain); err != nil {
+		t.Fatal(err)
+	}
+	back, err := repo.FindMaterialByID(ctx, plain.TenantID, plain.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if back.Slides != nil {
+		t.Fatalf("material sem slides voltou com %+v", back.Slides)
+	}
+}

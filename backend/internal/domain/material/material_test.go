@@ -84,3 +84,47 @@ func TestUpdateRejectsInvalidStatus(t *testing.T) {
 		t.Fatalf("Update() = %v", err)
 	}
 }
+
+// MAT-S3 e MAT-S4: slide vazio é descartado e o body vem dos slides.
+func TestSlidesNormalizaEDerivaBody(t *testing.T) {
+	now := time.Date(2026, 11, 24, 12, 0, 0, 0, time.UTC)
+	value, err := material.New("mat_s", "sch_a", "usr_ana", material.Input{
+		Title: "Frações", Type: material.TypeSlides, Body: "texto antigo",
+		Slides: []material.Slide{
+			{Title: " Abertura ", Bullets: []string{" O que é fração ", " "}, Notes: " Pergunte "},
+			{Title: " ", Bullets: []string{""}, Notes: ""},
+			{Title: "Exemplos", Bullets: []string{"Pizza", "Barra de chocolate"}},
+		},
+	}, material.OriginManual, now)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(value.Slides) != 2 || value.Slides[0].Title != "Abertura" || len(value.Slides[0].Bullets) != 1 || value.Slides[0].Notes != "Pergunte" {
+		t.Fatalf("slides = %+v", value.Slides)
+	}
+	want := "Abertura\n- O que é fração\n\nExemplos\n- Pizza\n- Barra de chocolate"
+	if value.Body != want {
+		t.Fatalf("body = %q; quero %q", value.Body, want)
+	}
+
+	// MAT-S2: editar os slides refaz o body; a nota não entra no texto.
+	edited := []material.Slide{{Title: "Só um", Bullets: []string{"Tópico"}, Notes: "fala"}}
+	if err := value.Update(material.Patch{Slides: &edited}, now); err != nil {
+		t.Fatal(err)
+	}
+	if value.Body != "Só um\n- Tópico" || len(value.Slides) != 1 {
+		t.Fatalf("depois do patch: body = %q, slides = %+v", value.Body, value.Slides)
+	}
+}
+
+// MAT-S3: no máximo MaxSlides slides.
+func TestSlidesLimite(t *testing.T) {
+	slides := make([]material.Slide, material.MaxSlides+1)
+	for i := range slides {
+		slides[i] = material.Slide{Title: "s"}
+	}
+	_, err := material.New("mat_x", "sch_a", "usr_ana", material.Input{Title: "Muitos", Type: material.TypeSlides, Slides: slides}, material.OriginManual, time.Now())
+	if lessonplan.CodeOf(err) != lessonplan.CodeValidation {
+		t.Fatalf("err = %v; quero validação", err)
+	}
+}

@@ -7,12 +7,12 @@ import { Field, Spinner } from './ui.jsx'
 import './GenerateExamForm.css'
 import './WizardModal.css'
 
-const SUBJECTS = [
+export const SUBJECTS = [
   'Matemática', 'Português', 'História', 'Ciências', 'Geografia',
   'Inglês', 'Arte', 'Educação Física', 'Biologia', 'Ensino Religioso',
 ]
 
-const GRADES = [
+export const GRADES = [
   '1º ano', '2º ano', '3º ano', '4º ano', '5º ano',
   '6º ano', '7º ano', '8º ano', '9º ano',
   '1º ano EM', '2º ano EM', '3º ano EM',
