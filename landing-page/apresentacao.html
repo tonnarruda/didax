@@ -28,6 +28,7 @@
       .stage { width: 1280px; height: 720px; position: absolute; left: 50%; top: 50%; transform-origin: center center; transform: translate(-50%, -50%); }
       .slide { position: absolute; inset: 0; padding: 56px 64px; background: var(--surface); border-radius: 6px; overflow: hidden;
         opacity: 0; visibility: hidden; transition: opacity .35s ease, visibility .35s; display: flex; flex-direction: column; }
+      .slide > img { align-self: flex-start; width: auto; }
       .body { flex: 1; display: flex; flex-direction: column; justify-content: center; padding-bottom: 36px; }
       .body > :first-child { margin-top: 0 !important; }
       .slide.is-active { opacity: 1; visibility: visible; }
