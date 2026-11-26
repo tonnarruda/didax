@@ -335,7 +335,9 @@ describe('Backoffice', () => {
     // Tabela vira cartão: rótulo ao lado do valor, sem cabeçalho de tabela.
     await page.goto('/backoffice/escolas/sch_piloto/usuarios')
     await expect(page.locator('table[aria-label="Usuários"] thead')).toBeHidden()
-    await expect(page.locator('td[data-label="Login"]')).toContainText('familia.souza.com.muito.longo@exemplo.com.br')
+    // O login fica sob o nome, na mesma célula; o longo não pode empurrar a tela.
+    await expect(page.getByRole('row', { name: /Ana Souza/ })).toContainText('familia.souza.com.muito.longo@exemplo.com.br')
+    await noOverflow()
   })
 
   it('painel mostra indicadores, gráficos com dica e reemissão de convite @critical', async ({ actor, page }) => {
