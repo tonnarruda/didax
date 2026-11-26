@@ -140,7 +140,7 @@ func TestClaudeTransformAnnualKeepsStructure(t *testing.T) {
 	}}
 	out, err := c.Transform(context.Background(), lessonplan.TransformInput{
 		Action: lessonplan.ActionSimplify, Section: lessonplan.SectionAll, Instruction: "mais curto",
-		Info: lessonplan.Info{Title: "Anual", Subject: "Matemática", Grade: "5º ano"},
+		Info:    lessonplan.Info{Title: "Anual", Subject: "Matemática", Grade: "5º ano"},
 		Content: lessonplan.Content{Objectives: []string{"o"}, Annual: orig},
 	})
 	if err != nil {
