@@ -37,6 +37,7 @@ Regras obrigatórias:
 O trecho alterado deve seguir o mesmo padrão de qualidade de um plano novo:
 
 - Cada etapa deve descrever uma ação pedagógica concreta: o que o professor faz e o que os alunos fazem.
+- Preserve e atualize em cada etapa o `teacher_script` (falas e perguntas do professor, entre aspas), o `student_action` (o que os alunos fazem) e os `skills` (códigos BNCC da etapa, entre os do plano). Etapa nova também traz esses campos.
 - Objetivos devem usar verbos observáveis e adequados à faixa etária.
 - A avaliação deve permitir verificar os objetivos, com evidências observáveis de aprendizagem.
 

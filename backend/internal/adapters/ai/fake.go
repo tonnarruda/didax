@@ -38,6 +38,17 @@ type Fake struct {
 	// Contadores de chamada, para asserções em teste.
 	GenerateCalls  int
 	TransformCalls int
+	SequenceCalls  int
+	// LastGenerate é o último pedido de geração, para asserções em teste.
+	LastGenerate lessonplan.WizardInput
+	ClarifyCalls int
+
+	// NoQuestions faz Clarify devolver lista vazia (briefing completo).
+	NoQuestions bool
+
+	// ShortSequence devolve uma aula a menos que o pedido, para testar a
+	// validação da sequência.
+	ShortSequence bool
 
 	// Origins guarda "escola|funcionalidade" marcados no contexto pela rota
 	// HTTP, para testar que cada rota de IA diz de onde vem (BO-15).
@@ -56,9 +67,14 @@ var ErrUnavailable = errors.New("ai: provedor indisponível")
 // Generate produz um plano determinístico a partir do wizard — FR-02.
 func (f *Fake) Generate(ctx context.Context, in lessonplan.WizardInput) (lessonplan.Generated, error) {
 	f.GenerateCalls++
+	f.LastGenerate = in
 	f.seen(ctx)
 	if err := f.wait(ctx); err != nil {
 		return lessonplan.Generated{}, err
+	}
+	// Mesma ordem de seções que o modelo real emite (P2.4).
+	for _, section := range []string{"title", "objectives", "skills", "stages", "assessment", "notes"} {
+		lessonplan.ReportProgress(ctx, section)
 	}
 
 	content := lessonplan.Content{
@@ -77,6 +93,8 @@ func (f *Fake) Generate(ctx context.Context, in lessonplan.WizardInput) (lessonp
 				Name:            "Introdução",
 				DurationMinutes: pct(in.DurationMinutes, 20),
 				Description:     fmt.Sprintf("Levantamento do que a turma já sabe sobre %s.", in.Theme),
+				TeacherScript:   fmt.Sprintf("Pergunte: \"O que vocês já sabem sobre %s?\"", in.Theme),
+				StudentAction:   "Respondem oralmente e registram uma ideia no caderno.",
 			},
 			{
 				Name:            "Desenvolvimento",
@@ -335,6 +353,11 @@ func (f *Fake) Chat(ctx context.Context, in ports.ChatInput) (string, error) {
 	if n := len(in.Messages); n > 0 {
 		content = strings.ToLower(in.Messages[n-1].Content)
 	}
+	if in.PlanContext != "" {
+		// P3.4: prova, em teste, que o plano chegou junto.
+		first := strings.SplitN(in.PlanContext, "\n", 2)[0]
+		return "Sobre o plano aberto — " + first, nil
+	}
 	switch {
 	case strings.Contains(content, "turma"):
 		return "Posso ajudar a acompanhar suas turmas e estudantes.", nil
@@ -445,4 +468,47 @@ func pct(total, percent int) int {
 		return 1
 	}
 	return v
+}
+
+// Sequence devolve uma sequência determinística: uma aula por parte da
+// unidade, com as habilidades da unidade distribuídas em rodízio.
+func (f *Fake) Sequence(ctx context.Context, in lessonplan.SequenceInput) (lessonplan.SequenceOutline, error) {
+	f.SequenceCalls++
+	f.seen(ctx)
+	if err := f.wait(ctx); err != nil {
+		return lessonplan.SequenceOutline{}, err
+	}
+	n := in.Lessons
+	if f.ShortSequence && n > 0 {
+		n--
+	}
+	out := lessonplan.SequenceOutline{Lessons: make([]lessonplan.SequenceLesson, 0, n)}
+	for i := 0; i < n; i++ {
+		l := lessonplan.SequenceLesson{
+			Title:      fmt.Sprintf("%s — parte %d", in.UnitTitle, i+1),
+			Objectives: []string{fmt.Sprintf("Avançar em %s (etapa %d de %d).", in.UnitTitle, i+1, in.Lessons)},
+			Summary:    fmt.Sprintf("Aula %d da unidade %s.", i+1, in.UnitTitle),
+		}
+		if len(in.Skills) > 0 {
+			l.Skills = []lessonplan.BNCCRef{in.Skills[i%len(in.Skills)]}
+		}
+		out.Lessons = append(out.Lessons, l)
+	}
+	return out, nil
+}
+
+// Clarify devolve duas perguntas fixas sobre o tema, ou nenhuma.
+func (f *Fake) Clarify(ctx context.Context, in lessonplan.WizardInput) (lessonplan.ClarifyOutput, error) {
+	f.ClarifyCalls++
+	f.seen(ctx)
+	if err := f.wait(ctx); err != nil {
+		return lessonplan.ClarifyOutput{}, err
+	}
+	if f.NoQuestions {
+		return lessonplan.ClarifyOutput{Questions: []lessonplan.ClarifyQuestion{}}, nil
+	}
+	return lessonplan.ClarifyOutput{Questions: []lessonplan.ClarifyQuestion{
+		{Question: fmt.Sprintf("Qual recorte de %s?", in.Theme), Options: []string{"Introdução ao conceito", "Revisão", "Aprofundamento"}},
+		{Question: "A turma já viu o tema?", Options: []string{"Nunca viu", "Já viu, com dificuldade"}},
+	}}.Clean(), nil
 }

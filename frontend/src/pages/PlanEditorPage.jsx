@@ -19,8 +19,15 @@ import {
   unarchivePlan,
   unsharePlan,
   updatePlan,
+  completeLesson,
+  createAdaptation,
+  listAdaptations,
 } from '../api/lessonPlans.js'
+import { loadDismissed, planSuggestions, saveDismissed } from '../lib/planSuggestions.js'
 import { ErrorCode } from '../api/client.js'
+import { listClasses } from '../api/classes.js'
+import PlanLessons from '../components/PlanLessons.jsx'
+import SequenceDialog from '../components/SequenceDialog.jsx'
 import { useAsync } from '../hooks/useAsync.js'
 import { useRole } from '../hooks/useRole.jsx'
 import { showApproveAction } from '../lib/rolePath.js'
@@ -49,10 +56,10 @@ import './PlanEditorPage.css'
 /** Ações de IA do PRD §10. */
 const AI_ACTIONS = [
   { action: 'rewrite', label: 'Reescrever' },
-  { action: 'simplify', label: 'Simplificar' },
-  { action: 'lengthen', label: 'Expandir' },
-  { action: 'shorten', label: 'Reduzir tempo' },
-  { action: 'harden', label: 'Tornar mais difícil' },
+  { action: 'simplify', label: 'Simplificar linguagem' },
+  { action: 'lengthen', label: 'Ampliar a aula' },
+  { action: 'shorten', label: 'Encurtar a aula' },
+  { action: 'harden', label: 'Aumentar dificuldade' },
   { action: 'adapt_asd', label: 'Adaptar para TEA' },
   { action: 'adapt_adhd', label: 'Adaptar para TDAH' },
   { action: 'adapt_low_literacy', label: 'Adaptar para baixa alfabetização' },
@@ -67,17 +74,45 @@ const AI_ACTIONS = [
   { action: 'generate_slides', label: 'Gerar slides', handoff: true },
 ]
 
-/** Ações em destaque no rail do editor inteligente (mock). */
-const IE_AI_ACTIONS = [
-  { key: 'improve', action: 'rewrite', label: 'Melhorar texto' },
-  { key: 'summarize', action: 'simplify', label: 'Resumir' },
-  { key: 'expand', action: 'lengthen', label: 'Expandir' },
-  { key: 'fun', action: 'insert_dynamic', label: 'Tornar mais divertido' },
-  { key: 'inclusion', action: 'adapt_asd', label: 'Adaptar para inclusão' },
-  { key: 'harder', action: 'harden', label: 'Aumentar dificuldade' },
-  { key: 'easier', action: 'adapt_low_literacy', label: 'Diminuir dificuldade' },
-  { key: 'regen', action: 'rewrite', label: 'Gerar novamente', section: 'all' },
+/** P2.5: avisa os códigos que a IA citou e não existem na BNCC. */
+function bnccNote(removed) {
+  if (!removed?.length) return ''
+  return ` Retirei ${removed.length === 1 ? 'o código' : 'os códigos'} ${removed.join(', ')}: não ${
+    removed.length === 1 ? 'existe' : 'existem'
+  } na BNCC.`
+}
+
+/** Motivos de versão de IA que não são ações do rail (histórico). */
+const AI_HISTORY_LABELS = { complete: 'Plano completo gerado a partir do rascunho' }
+
+/**
+ * Rail de IA do editor: cada botão é uma ação do backend (enums.go, AIAction),
+ * com o rótulo dizendo o que ela faz de fato. O rótulo vem de AI_ACTIONS, que
+ * também nomeia as ações no histórico de versões.
+ */
+const IE_AI_GROUPS = [
+  { title: 'Ajustar', actions: ['rewrite', 'simplify', 'harden', 'shorten', 'lengthen'] },
+  { title: 'Adaptar', actions: ['adapt_asd', 'adapt_adhd', 'adapt_low_literacy'] },
+  {
+    title: 'Acrescentar',
+    actions: [
+      'insert_dynamic',
+      'insert_practical_activity',
+      'insert_group_activity',
+      'generate_exercises',
+      'generate_rubric',
+      'generate_materials_list',
+      'generate_homework',
+    ],
+  },
+  { title: 'Criar a partir do plano', actions: ['generate_slides', 'generate_assessment'] },
 ]
+
+const AI_BY_ACTION = Object.fromEntries(AI_ACTIONS.map((a) => [a.action, a]))
+
+/** Pedido livre ao rail: reescreve o plano seguindo a orientação do professor. */
+const ASK_ITEM = { key: 'ask', action: 'rewrite', label: 'Pedir à IA' }
+const MAX_INSTRUCTION = 2000
 
 const IE_TABS = [
   { id: 'overview', label: 'Visão Geral' },
@@ -113,8 +148,13 @@ export default function PlanEditorPage() {
   const [feedback, setFeedback] = useState(null)
   const [conflict, setConflict] = useState(false)
   const [aiBusy, setAiBusy] = useState(null)
+  const [instruction, setInstruction] = useState('')
+  const [classes, setClasses] = useState([])
   const [dialog, setDialog] = useState(null)
   const [tab, setTab] = useState('overview')
+  const [dismissed, setDismissed] = useState([])
+  const [adaptations, setAdaptations] = useState([])
+  const [source, setSource] = useState(null)
   const dirtyRef = useRef(false)
   const draftRef = useRef(null)
   const versionRef = useRef(0)
@@ -138,12 +178,35 @@ export default function PlanEditorPage() {
     if (params.get('novo') !== '1' || !loaded) return
     setFeedback({
       tone: 'success',
-      text: 'Plano gerado pela IA. Revise o conteúdo e ajuste o que precisar — tudo é editável.',
+      text:
+        'Plano gerado pela IA. Revise o conteúdo e ajuste o que precisar — tudo é editável.' +
+        bnccNote(location.state?.bnccRemoved),
     })
     const next = new URLSearchParams(params)
     next.delete('novo')
     setParams(next, { replace: true })
-  }, [params, loaded, setParams])
+  }, [params, loaded, setParams]) // eslint-disable-line react-hooks/exhaustive-deps
+
+  // P3.2: sugestões dispensadas ficam por plano, neste navegador.
+  useEffect(() => setDismissed(loadDismissed(id)), [id])
+
+  // P3.3: o original lista as versões adaptadas; a versão adaptada carrega o
+  // original (título no banner e comparação lado a lado).
+  const sourceId = loaded?.adaptation?.source_plan_id
+  useEffect(() => {
+    setAdaptations([])
+    setSource(null)
+    if (!loaded || loaded.kind === 'anual') return
+    const ctrl = new AbortController()
+    if (sourceId) {
+      getPlan(sourceId, ctrl.signal).then(setSource).catch(() => {})
+    } else {
+      listAdaptations(id, ctrl.signal)
+        .then((res) => setAdaptations(Array.isArray(res?.items) ? res.items : []))
+        .catch(() => {})
+    }
+    return () => ctrl.abort()
+  }, [id, sourceId, loaded?.kind]) // eslint-disable-line react-hooks/exhaustive-deps
 
   // Flash após duplicar (ou outras navegações com state.flash).
   useEffect(() => {
@@ -254,14 +317,24 @@ export default function PlanEditorPage() {
     return () => window.removeEventListener('beforeunload', onLeave)
   }, [])
 
-  const runAI = async (item, section = 'all') => {
+  // Turmas do professor, para vincular o plano (filtro e cobertura BNCC).
+  useEffect(() => {
+    const ctrl = new AbortController()
+    listClasses(ctrl.signal)
+      .then((res) => setClasses(Array.isArray(res?.items) ? res.items : []))
+      .catch(() => {})
+    return () => ctrl.abort()
+  }, [])
+
+  const runAI = async (item, section = 'all', extra = '') => {
     if (dirtyRef.current) await save()
-    setAiBusy(item.action)
+    setAiBusy(item.key ?? item.action)
     setFeedback(null)
     try {
       const result = await applyAI(id, {
         action: item.action,
         section,
+        instruction: extra.trim() || undefined,
         expectedVersion: versionRef.current,
       })
       if (result.handoff) {
@@ -275,7 +348,71 @@ export default function PlanEditorPage() {
       versionRef.current = result.plan.version
       setSavedAt(new Date())
       dirtyRef.current = false
-      setFeedback({ tone: 'success', text: result.summary })
+      if (item.key === ASK_ITEM.key) setInstruction('')
+      setFeedback({ tone: 'success', text: result.summary + bnccNote(result.plan.bncc_removed) })
+    } catch (err) {
+      if (err.code === ErrorCode.versionConflict) setConflict(true)
+      else setFeedback({ tone: 'error', text: err.userMessage })
+    } finally {
+      setAiBusy(null)
+    }
+  }
+
+  // P3.3: adaptar um plano de aula cria uma versão separada, ligada ao
+  // original, em vez de sobrescrever o plano. Se já existe, só abre.
+  const runAdapt = async (item) => {
+    if (dirtyRef.current) await save()
+    setAiBusy(item.key ?? item.action)
+    setFeedback(null)
+    try {
+      const existed = adaptations.some((a) => a.action === item.action)
+      const plan = await createAdaptation(id, item.action)
+      navigate(href(`/planos/${plan.id}`), {
+        state: {
+          flash: existed
+            ? 'Esta versão adaptada já existia: abri a que está salva.'
+            : 'Versão adaptada criada. O plano original continua igual.',
+        },
+      })
+    } catch (err) {
+      setFeedback({ tone: 'error', text: err.userMessage })
+    } finally {
+      setAiBusy(null)
+    }
+  }
+
+  const dismissSuggestion = (action) => {
+    const next = [...dismissed, action]
+    setDismissed(next)
+    saveDismissed(id, next)
+  }
+
+  // P1.2: gera o plano completo sobre o rascunho que veio da sequência.
+  const runComplete = async () => {
+    if (aiBusy) return
+    const hasStages = (draftRef.current?.content?.stages ?? []).length > 0
+    if (
+      hasStages &&
+      !window.confirm('Gerar de novo substitui o conteúdo atual do plano. A versão atual fica no histórico. Continuar?')
+    ) {
+      return
+    }
+    if (dirtyRef.current) await save()
+    setAiBusy('complete')
+    setFeedback(null)
+    try {
+      const p = await completeLesson(id, { expectedVersion: versionRef.current })
+      const next = { info: p.info, content: p.content }
+      setDraft(next)
+      draftRef.current = next
+      setVersion(p.version)
+      versionRef.current = p.version
+      setSavedAt(new Date())
+      dirtyRef.current = false
+      setFeedback({
+        tone: 'success',
+        text: 'Plano completo gerado. A versão anterior está no histórico.' + bnccNote(p.bncc_removed),
+      })
     } catch (err) {
       if (err.code === ErrorCode.versionConflict) setConflict(true)
       else setFeedback({ tone: 'error', text: err.userMessage })
@@ -341,7 +478,26 @@ export default function PlanEditorPage() {
     .filter(Boolean)
     .join(' • ')
   // FR-47: no plano anual ficam só as ações de reescrita e adaptação.
-  const railActions = isAnnual ? IE_AI_ACTIONS.filter((a) => ANNUAL_AI_ACTIONS.has(a.action)) : IE_AI_ACTIONS
+  const railGroups = IE_AI_GROUPS.map((g) => ({
+    title: g.title,
+    items: g.actions
+      .filter((a) => !isAnnual || ANNUAL_AI_ACTIONS.has(a))
+      .map((a) => ({ key: a, ...AI_BY_ACTION[a] })),
+  })).filter((g) => g.items.length > 0)
+  const aiDisabled = readOnly || Boolean(aiBusy) || conflict
+  const isAdaptation = Boolean(loaded.adaptation)
+  // Uma versão adaptada não é adaptada de novo: o servidor só adapta o original.
+  const visibleGroups = isAdaptation ? railGroups.filter((g) => g.title !== 'Adaptar') : railGroups
+  const runRail = (item) =>
+    !isAnnual && item.action.startsWith('adapt_') ? runAdapt(item) : runAI(item, 'all')
+  const suggestions = readOnly || isAnnual ? [] : planSuggestions(draft.content, dismissed)
+
+  const classIDs = draft.info.class_ids ?? []
+  const same = (a, b) => String(a ?? '').trim() === String(b ?? '').trim()
+  const classChoices = classes.filter(
+    (c) => (same(c.subject, draft.info.subject) && same(c.grade, draft.info.grade)) || classIDs.includes(c.id),
+  )
+  const className = (cid) => classes.find((c) => c.id === cid)?.name ?? cid
 
   const suggest = (section) => {
     if (readOnly || conflict) return
@@ -412,6 +568,35 @@ export default function PlanEditorPage() {
                 aria-label="Título do plano"
               />
               <p className="ie-head__meta">{metaLine || '—'}</p>
+              {readOnly || classIDs.length > 1 ? (
+                classIDs.length > 0 && (
+                  <p className="ie-head__class">Turma: {classIDs.map(className).join(', ')}</p>
+                )
+              ) : (
+                (classChoices.length > 0 || classIDs.length > 0) && (
+                  <label className="ie-head__class">
+                    <span>Turma</span>
+                    <select
+                      className="select"
+                      value={classIDs[0] ?? ''}
+                      onChange={(e) =>
+                        patch((d) => ((d.info.class_ids = e.target.value ? [e.target.value] : []), d))
+                      }
+                      title="O plano entra no filtro e no relatório de cobertura BNCC da turma. Depois de aprovado, os alunos da turma também o veem."
+                    >
+                      <option value="">Sem turma</option>
+                      {classChoices.map((c) => (
+                        <option key={c.id} value={c.id}>
+                          {c.name}
+                        </option>
+                      ))}
+                      {classIDs[0] && !classChoices.some((c) => c.id === classIDs[0]) && (
+                        <option value={classIDs[0]}>{className(classIDs[0])}</option>
+                      )}
+                    </select>
+                  </label>
+                )
+              )}
               <p className="ie-head__saved">
                 {saving ? (
                   <>
@@ -568,6 +753,27 @@ export default function PlanEditorPage() {
             </div>
           </header>
 
+          {loaded.sequence && !isAnnual && (
+            <div className="ie-sequence">
+              <span className="ie-sequence__text">
+                Aula {loaded.sequence.position} de {loaded.sequence.total} da unidade{' '}
+                <strong>“{loaded.sequence.unit_title}”</strong> ·{' '}
+                <Link to={href(`/planos/${loaded.sequence.annual_plan_id}`)}>ver plano anual</Link>
+              </span>
+              {!readOnly && (
+                <button
+                  type="button"
+                  className={`btn ${(draft.content.stages ?? []).length ? 'btn--ghost' : 'btn--ai'}`}
+                  disabled={Boolean(aiBusy) || conflict}
+                  onClick={runComplete}
+                >
+                  {aiBusy === 'complete' ? <Spinner /> : <IconSparkles />}
+                  {(draft.content.stages ?? []).length ? 'Gerar de novo' : 'Gerar plano completo com IA'}
+                </button>
+              )}
+            </div>
+          )}
+
           {!isAnnual && (
           <nav className="ie-tabs" aria-label="Abas do plano">
             {IE_TABS.map((t) => (
@@ -586,9 +792,88 @@ export default function PlanEditorPage() {
           <div className="ie-workspace">
             <div className="ie-canvas" ref={canvasRef}>
               {isAnnual ? (
-                <AnnualPlanEditor draft={draft} patch={patch} readOnly={readOnly} />
+                <AnnualPlanEditor
+                  draft={draft}
+                  patch={patch}
+                  readOnly={readOnly}
+                  onGenerateLessons={
+                    roleReadOnly || conflict ? undefined : (periodIndex, unitIndex) => setDialog({ type: 'sequence', periodIndex, unitIndex })
+                  }
+                />
               ) : (
               <>
+              {tab === 'overview' && isAdaptation && (
+                <div className="ie-adapt">
+                  <span className="ie-adapt__tag">Versão adaptada ({loaded.adaptation.label})</span>
+                  <span className="ie-adapt__text">
+                    de{' '}
+                    <Link to={href(`/planos/${loaded.adaptation.source_plan_id}`)}>
+                      {source?.info?.title || 'plano original'}
+                    </Link>
+                  </span>
+                  {source && (
+                    <button type="button" className="btn btn--ghost ie-adapt__btn" onClick={() => setDialog({ type: 'compare' })}>
+                      Comparar com o original
+                    </button>
+                  )}
+                </div>
+              )}
+              {tab === 'overview' && adaptations.length > 0 && (
+                <div className="ie-adapt">
+                  <span className="ie-adapt__text">Versões adaptadas:</span>
+                  {adaptations.map((a) => (
+                    <Link key={a.id} className="ie-adapt__chip" to={href(`/planos/${a.id}`)}>
+                      {a.label}
+                    </Link>
+                  ))}
+                </div>
+              )}
+              {tab === 'overview' && suggestions.length > 0 && (
+                <section className="ie-suggest" aria-label="Próximos passos sugeridos">
+                  <h2 className="ie-suggest__title">
+                    <IconSparkles /> Próximos passos sugeridos
+                  </h2>
+                  <ul className="ie-suggest__list">
+                    {suggestions.map((sg) => (
+                      <li key={sg.action} className="ie-suggest__item">
+                        <span className="ie-suggest__text">{sg.text}</span>
+                        <button
+                          type="button"
+                          className="btn btn--ai ie-suggest__go"
+                          disabled={aiDisabled}
+                          onClick={() => runAI({ key: sg.action, ...AI_BY_ACTION[sg.action] }, 'all')}
+                        >
+                          {aiBusy === sg.action ? <Spinner /> : null}
+                          {AI_BY_ACTION[sg.action].label}
+                        </button>
+                        <button
+                          type="button"
+                          className="ie-suggest__dismiss"
+                          aria-label={`Dispensar: ${AI_BY_ACTION[sg.action].label}`}
+                          onClick={() => dismissSuggestion(sg.action)}
+                        >
+                          ×
+                        </button>
+                      </li>
+                    ))}
+                  </ul>
+                </section>
+              )}
+              {tab === 'overview' && (
+                <PlanLessons
+                  planId={id}
+                  classes={classes}
+                  subject={draft.info.subject}
+                  grade={draft.info.grade}
+                  planClassIds={draft.info.class_ids ?? []}
+                  readOnly={readOnly || conflict}
+                  beforeChange={async () => {
+                    if (dirtyRef.current) await save()
+                  }}
+                  onLinkedClass={reload}
+                  onError={(err) => setFeedback({ tone: 'error', text: err.userMessage || err.message })}
+                />
+              )}
               {(tab === 'overview' || tab === 'objectives') && (
                 <IeCard
                   id="objectives"
@@ -659,6 +944,7 @@ export default function PlanEditorPage() {
                   )}
                   <StageEditor
                     stages={draft.content.stages ?? []}
+                    totalMinutes={draft.info.duration_minutes}
                     readOnly={readOnly}
                     onChange={(stages) => patch((d) => ((d.content.stages = stages), d))}
                   />
@@ -775,25 +1061,95 @@ export default function PlanEditorPage() {
 
             <aside className="ie-ai" aria-label="Ações com IA">
               <h2 className="ie-ai__title">Ações com IA</h2>
-              <ul className="ie-ai__list">
-                {railActions.map((item) => (
-                  <li key={item.key}>
-                    <button
-                      type="button"
-                      className="ie-ai__btn"
-                      disabled={readOnly || Boolean(aiBusy) || conflict}
-                      onClick={() => runAI(item, item.section || 'all')}
-                    >
-                      {aiBusy === item.action ? <Spinner /> : <IconSparkles />}
-                      {item.label}
-                    </button>
-                  </li>
-                ))}
-              </ul>
+              <form
+                className="ie-ai__ask"
+                onSubmit={(e) => {
+                  e.preventDefault()
+                  if (!instruction.trim() || aiDisabled) return
+                  runAI(ASK_ITEM, 'all', instruction)
+                }}
+              >
+                <label className="ie-ai__group-title" htmlFor="ie-ai-ask">
+                  Peça algo específico
+                </label>
+                <textarea
+                  id="ie-ai-ask"
+                  className="textarea"
+                  rows={3}
+                  maxLength={MAX_INSTRUCTION}
+                  value={instruction}
+                  disabled={aiDisabled}
+                  onChange={(e) => setInstruction(e.target.value)}
+                  placeholder="Ex.: troque o exemplo da pizza por um do cotidiano rural"
+                />
+                <button
+                  type="submit"
+                  className="btn btn--ai"
+                  disabled={aiDisabled || !instruction.trim()}
+                >
+                  {aiBusy === ASK_ITEM.key ? <Spinner /> : <IconSparkles />}
+                  {ASK_ITEM.label}
+                </button>
+              </form>
+              {visibleGroups.map((group) => (
+                <div key={group.title} className="ie-ai__group">
+                  <h3 className="ie-ai__group-title">{group.title}</h3>
+                  <ul className="ie-ai__list">
+                    {group.items.map((item) => (
+                      <li key={item.key}>
+                        <button
+                          type="button"
+                          className="ie-ai__btn"
+                          disabled={aiDisabled}
+                          onClick={() => runRail(item)}
+                        >
+                          {aiBusy === item.key ? <Spinner /> : <IconSparkles />}
+                          {item.label}
+                        </button>
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              ))}
+              {!isAnnual && (
+                <div className="ie-ai__group">
+                  <h3 className="ie-ai__group-title">Conversar</h3>
+                  <Link className="ie-ai__btn ie-ai__link" to={href(`/ia-didax?plano=${encodeURIComponent(id)}`)}>
+                    <IconSparkles />
+                    Conversar com o Tuco sobre este plano
+                  </Link>
+                </div>
+              )}
             </aside>
           </div>
         </div>
       </div>
+
+      {dialog?.type === 'sequence' && isAnnual && (
+        <SequenceDialog
+          annualId={id}
+          info={draft.info}
+          period={draft.content.annual.periods[dialog.periodIndex]}
+          periodIndex={dialog.periodIndex}
+          unit={draft.content.annual.periods[dialog.periodIndex].units[dialog.unitIndex]}
+          unitIndex={dialog.unitIndex}
+          classes={classes}
+          beforeGenerate={async () => {
+            // O servidor lê a unidade do plano salvo: salva antes o que foi editado.
+            if (dirtyRef.current) await save()
+          }}
+          onClose={() => setDialog(null)}
+        />
+      )}
+
+      {dialog?.type === 'compare' && source && (
+        <CompareDialog
+          original={source}
+          adapted={{ info: draft.info, content: draft.content }}
+          label={loaded.adaptation?.label}
+          onClose={() => setDialog(null)}
+        />
+      )}
 
       {dialog?.type === 'history' && (
         <HistoryDialog
@@ -942,14 +1298,22 @@ function SkillsEditor({ skills, onChange, readOnly }) {
 }
 
 /** Etapas do desenvolvimento da aula — nome, duração e descrição. */
-function StageEditor({ stages, onChange, readOnly }) {
+function StageEditor({ stages, onChange, readOnly, totalMinutes }) {
   const set = (index, patchStage) => {
     const next = stages.map((s, i) => (i === index ? { ...s, ...patchStage } : s))
     onChange(next)
   }
+  const sum = stages.reduce((n, s) => n + (Number(s.duration_minutes) || 0), 0)
+  const mismatch = totalMinutes > 0 && stages.length > 0 && sum !== totalMinutes
 
   return (
     <div className="stages">
+      {mismatch && (
+        <p className="stages__sum" role="status">
+          As etapas somam <strong>{sum} min</strong>, e a aula tem <strong>{totalMinutes} min</strong>.{' '}
+          {sum > totalMinutes ? `Sobram ${sum - totalMinutes} min.` : `Faltam ${totalMinutes - sum} min.`}
+        </p>
+      )}
       {stages.map((stage, index) => (
         <div className="stage" key={index}>
           <div className="stage__head">
@@ -989,9 +1353,46 @@ function StageEditor({ stages, onChange, readOnly }) {
             className="stage__text"
             value={stage.description}
             readOnly={readOnly}
-            placeholder="O que o professor e os alunos fazem nesta etapa"
+            placeholder="O que acontece nesta etapa"
             onChange={(e) => set(index, { description: e.target.value })}
           />
+          <label className="stage__field">
+            <span>Fala do professor</span>
+            <textarea
+              className="stage__text stage__text--script"
+              value={stage.teacher_script ?? ''}
+              readOnly={readOnly}
+              placeholder='Ex.: Pergunte: "Quem já dividiu uma pizza com alguém?"'
+              onChange={(e) => set(index, { teacher_script: e.target.value })}
+            />
+          </label>
+          <label className="stage__field">
+            <span>O que os alunos fazem</span>
+            <textarea
+              className="stage__text"
+              value={stage.student_action ?? ''}
+              readOnly={readOnly}
+              placeholder="Ex.: Em duplas, dobram a tira em 4 partes e pintam 2"
+              onChange={(e) => set(index, { student_action: e.target.value })}
+            />
+          </label>
+          <label className="stage__field stage__field--inline">
+            <span>BNCC da etapa</span>
+            <input
+              className="input"
+              value={(stage.skills ?? []).join(', ')}
+              readOnly={readOnly}
+              placeholder="Ex.: EF05MA03"
+              onChange={(e) =>
+                set(index, {
+                  skills: e.target.value
+                    .split(',')
+                    .map((c) => c.trim())
+                    .filter(Boolean),
+                })
+              }
+            />
+          </label>
         </div>
       ))}
 
@@ -999,7 +1400,9 @@ function StageEditor({ stages, onChange, readOnly }) {
         <button
           type="button"
           className="editable-list__add"
-          onClick={() => onChange([...stages, { name: '', duration_minutes: 0, description: '' }])}
+          onClick={() =>
+            onChange([...stages, { name: '', duration_minutes: 0, description: '', teacher_script: '', student_action: '', skills: [] }])
+          }
         >
           + Adicionar etapa
         </button>
@@ -1136,7 +1539,12 @@ function HistoryDialog({ planId, currentVersion, readOnly, onClose, onRestored }
                     Restaurar
                   </button>
                 )}
-                {v.number === currentVersion && <StatusBadge status="published" />}
+                {v.number === currentVersion && (
+                  <>
+                    <span className="history__current">Atual</span>
+                    {v.status && <StatusBadge status={v.status} />}
+                  </>
+                )}
               </div>
             </li>
           ))}
@@ -1404,7 +1812,7 @@ function reasonLabel(reason = '') {
   if (reason.startsWith('ai:')) {
     const action = reason.slice(3)
     const found = AI_ACTIONS.find((a) => a.action === action)
-    return `IA — ${found?.label ?? action}`
+    return `IA — ${found?.label ?? AI_HISTORY_LABELS[action] ?? action}`
   }
   return (
     {
@@ -1413,6 +1821,7 @@ function reasonLabel(reason = '') {
       published: 'Plano publicado',
       approved: 'Plano aprovado pelo coordenador',
       duplicated: 'Criado como cópia',
+      sequenced: 'Criado pela sequência da unidade do plano anual',
     }[reason] ?? reason
   )
 }
@@ -1427,4 +1836,44 @@ function stringify(value) {
   if (Array.isArray(value)) return value.map(stringify).join(' · ')
   if (typeof value === 'object') return JSON.stringify(value)
   return String(value)
+}
+
+/* ------------------------------------------------ comparação (P3.3) --- */
+
+function CompareColumn({ title, plan }) {
+  const c = plan.content ?? {}
+  return (
+    <div className="ie-compare__col">
+      <h3 className="ie-compare__head">{title}</h3>
+      <h4 className="ie-compare__sub">Objetivos</h4>
+      <ul className="ie-compare__list">
+        {(c.objectives ?? []).map((o, i) => (
+          <li key={i}>{o}</li>
+        ))}
+      </ul>
+      <h4 className="ie-compare__sub">Etapas</h4>
+      <ol className="ie-compare__list">
+        {(c.stages ?? []).map((st, i) => (
+          <li key={i}>
+            <strong>
+              {st.name} · {st.duration_minutes} min
+            </strong>
+            <p>{st.description}</p>
+            {st.student_action && <p className="ie-compare__muted">Alunos: {st.student_action}</p>}
+          </li>
+        ))}
+      </ol>
+    </div>
+  )
+}
+
+function CompareDialog({ original, adapted, label, onClose }) {
+  return (
+    <Modal onClose={onClose} title="Comparar com o original" wide>
+      <div className="ie-compare">
+        <CompareColumn title={`Original — ${original.info?.title ?? ''}`} plan={original} />
+        <CompareColumn title={`Adaptada (${label ?? ''})`} plan={adapted} />
+      </div>
+    </Modal>
+  )
 }

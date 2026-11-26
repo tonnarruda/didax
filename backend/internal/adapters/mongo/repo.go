@@ -199,6 +199,12 @@ func (r *Repo) EnsureIndexes(ctx context.Context) error {
 	}); err != nil {
 		return fmt.Errorf("mongo: índices de %s: %w", CollCalendarEvents, err)
 	}
+	// Aulas de um plano (P1.1).
+	if _, err := r.events.Indexes().CreateOne(ctx, mongo.IndexModel{
+		Keys: bson.D{{Key: "tenant_id", Value: 1}, {Key: "ref_type", Value: 1}, {Key: "ref_id", Value: 1}},
+	}); err != nil {
+		return fmt.Errorf("mongo: índices de %s: %w", CollCalendarEvents, err)
+	}
 	if _, err := r.attendance.Indexes().CreateOne(ctx, mongo.IndexModel{
 		Keys:    bson.D{{Key: "tenant_id", Value: 1}, {Key: "class_id", Value: 1}, {Key: "date", Value: -1}},
 		Options: options.Index().SetUnique(true),

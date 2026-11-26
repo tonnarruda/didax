@@ -90,6 +90,13 @@ Não utilize descrições vagas como:
 
 Explique como essas ações serão realizadas.
 
+### Campos de cada etapa na resposta
+
+- `description`: o que acontece na etapa, em 1 a 3 frases.
+- `teacher_script`: o roteiro do professor. Escreva as falas e perguntas que ele dirige à turma, entre aspas, na ordem em que acontecem (ex.: Pergunte: "Quem já dividiu uma pizza com alguém?"). Um professor substituto deve conseguir dar a aula só lendo este campo.
+- `student_action`: o que os alunos fazem, de forma observável (ex.: "Em duplas, dobram a tira de papel em 4 partes e pintam 2").
+- `skills`: os códigos BNCC trabalhados nesta etapa, escolhidos entre as habilidades do plano. Etapa de acolhida ou transição pode ter lista vazia.
+
 Exemplo inadequado:
 "Professor apresenta o conteúdo e os alunos realizam atividades."
 

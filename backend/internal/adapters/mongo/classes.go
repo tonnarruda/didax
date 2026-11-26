@@ -24,6 +24,8 @@ type classDoc struct {
 	Grade     string       `bson:"grade"`
 	Subject   string       `bson:"subject"`
 	Students  []studentDoc `bson:"students"`
+	Weekdays  []int        `bson:"weekdays,omitempty"`
+	StartTime string       `bson:"start_time,omitempty"`
 	CreatedAt time.Time    `bson:"created_at"`
 	UpdatedAt time.Time    `bson:"updated_at"`
 }
@@ -45,7 +47,8 @@ func toClassDoc(c *classroom.Class) classDoc {
 	return classDoc{
 		ID: c.ID, TenantID: c.TenantID, OwnerID: c.OwnerID,
 		Name: c.Name, Grade: c.Grade, Subject: c.Subject,
-		Students: students, CreatedAt: c.CreatedAt, UpdatedAt: c.UpdatedAt,
+		Students: students, Weekdays: c.Weekdays, StartTime: c.StartTime,
+		CreatedAt: c.CreatedAt, UpdatedAt: c.UpdatedAt,
 	}
 }
 
@@ -59,7 +62,8 @@ func fromClassDoc(d classDoc) *classroom.Class {
 	return &classroom.Class{
 		ID: d.ID, TenantID: d.TenantID, OwnerID: d.OwnerID,
 		Name: d.Name, Grade: d.Grade, Subject: d.Subject,
-		Students: students, CreatedAt: d.CreatedAt, UpdatedAt: d.UpdatedAt,
+		Students: students, Weekdays: d.Weekdays, StartTime: d.StartTime,
+		CreatedAt: d.CreatedAt, UpdatedAt: d.UpdatedAt,
 	}
 }
 

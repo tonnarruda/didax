@@ -26,9 +26,12 @@ type refDoc struct {
 }
 
 type stageDoc struct {
-	Name            string `bson:"name"`
-	DurationMinutes int    `bson:"duration_minutes,omitempty"`
-	Description     string `bson:"description,omitempty"`
+	Name            string   `bson:"name"`
+	DurationMinutes int      `bson:"duration_minutes,omitempty"`
+	Description     string   `bson:"description,omitempty"`
+	TeacherScript   string   `bson:"teacher_script,omitempty"`
+	StudentAction   string   `bson:"student_action,omitempty"`
+	Skills          []string `bson:"skills,omitempty"`
 }
 
 type activityDoc struct {
@@ -128,9 +131,11 @@ type planDoc struct {
 	Info    infoDoc    `bson:"info"`
 	Content contentDoc `bson:"content"`
 
-	WizardInput *wizardDoc `bson:"wizard_input,omitempty"`
-	Shares      []shareDoc `bson:"shares,omitempty"`
-	SearchTerms []string   `bson:"search_terms,omitempty"`
+	WizardInput *wizardDoc     `bson:"wizard_input,omitempty"`
+	Sequence    *sequenceDoc   `bson:"sequence,omitempty"`
+	Adaptation  *adaptationDoc `bson:"adaptation,omitempty"`
+	Shares      []shareDoc     `bson:"shares,omitempty"`
+	SearchTerms []string       `bson:"search_terms,omitempty"`
 
 	PreArchiveStatus string `bson:"pre_archive_status,omitempty"`
 	PreTrashStatus   string `bson:"pre_trash_status,omitempty"`
@@ -201,6 +206,15 @@ func toPlanDoc(p *lessonplan.Plan) planDoc {
 		ReviewedAt:       p.ReviewedAt,
 		AwaitingReview:   p.AwaitingReview,
 	}
+	if a := p.Adaptation; a != nil {
+		d.Adaptation = &adaptationDoc{SourcePlanID: a.SourcePlanID, Action: string(a.Action)}
+	}
+	if q := p.Sequence; q != nil {
+		d.Sequence = &sequenceDoc{
+			AnnualPlanID: q.AnnualPlanID, PeriodIndex: q.PeriodIndex, UnitIndex: q.UnitIndex,
+			UnitTitle: q.UnitTitle, Position: q.Position, Total: q.Total,
+		}
+	}
 	if w := p.WizardInput; w != nil {
 		skills := make([]refDoc, 0, len(w.Skills))
 		for _, s := range w.Skills {
@@ -262,6 +276,7 @@ func toContentDoc(c lessonplan.Content) contentDoc {
 	for _, s := range c.Stages {
 		d.Stages = append(d.Stages, stageDoc{
 			Name: s.Name, DurationMinutes: s.DurationMinutes, Description: s.Description,
+			TeacherScript: s.TeacherScript, StudentAction: s.StudentAction, Skills: s.Skills,
 		})
 	}
 	for _, a := range c.Activities {
@@ -339,6 +354,15 @@ func (d planDoc) toDomain() *lessonplan.Plan {
 		ReviewedAt:       d.ReviewedAt.UTC(),
 		AwaitingReview:   d.AwaitingReview,
 	}
+	if a := d.Adaptation; a != nil {
+		p.Adaptation = &lessonplan.AdaptationRef{SourcePlanID: a.SourcePlanID, Action: lessonplan.AIAction(a.Action)}
+	}
+	if q := d.Sequence; q != nil {
+		p.Sequence = &lessonplan.SequenceRef{
+			AnnualPlanID: q.AnnualPlanID, PeriodIndex: q.PeriodIndex, UnitIndex: q.UnitIndex,
+			UnitTitle: q.UnitTitle, Position: q.Position, Total: q.Total,
+		}
+	}
 	if w := d.WizardInput; w != nil {
 		skills := make([]lessonplan.BNCCRef, 0, len(w.Skills))
 		for _, s := range w.Skills {
@@ -404,6 +428,7 @@ func (d contentDoc) toDomain() lessonplan.Content {
 	for _, s := range d.Stages {
 		c.Stages = append(c.Stages, lessonplan.Stage{
 			Name: s.Name, DurationMinutes: s.DurationMinutes, Description: s.Description,
+			TeacherScript: s.TeacherScript, StudentAction: s.StudentAction, Skills: s.Skills,
 		})
 	}
 	for _, a := range d.Activities {
@@ -453,4 +478,18 @@ func utcPtr(t *time.Time) *time.Time {
 	}
 	u := t.UTC()
 	return &u
+}
+
+type sequenceDoc struct {
+	AnnualPlanID string `bson:"annual_plan_id"`
+	PeriodIndex  int    `bson:"period_index"`
+	UnitIndex    int    `bson:"unit_index"`
+	UnitTitle    string `bson:"unit_title,omitempty"`
+	Position     int    `bson:"position"`
+	Total        int    `bson:"total"`
+}
+
+type adaptationDoc struct {
+	SourcePlanID string `bson:"source_plan_id"`
+	Action       string `bson:"action"`
 }

@@ -45,3 +45,22 @@
   font-weight: var(--w-regular);
   color: var(--text-muted);
 }
+
+.event__link {
+  display: flex;
+  align-items: flex-start;
+  gap: 16px;
+  width: 100%;
+  padding: 0;
+  border: 0;
+  background: none;
+  font: inherit;
+  text-align: left;
+  color: inherit;
+  cursor: pointer;
+}
+
+.event__link:hover .event__title {
+  color: var(--didax-primary);
+  text-decoration: underline;
+}

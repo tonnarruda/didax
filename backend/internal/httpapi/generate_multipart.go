@@ -20,11 +20,19 @@ func isMultipart(r *http.Request) bool {
 	return strings.HasPrefix(strings.ToLower(r.Header.Get("Content-Type")), "multipart/form-data")
 }
 
-func readGenerateMultipart(w http.ResponseWriter, r *http.Request, req *generateRequest) (*lessonplan.BookFile, string, error) {
-	// Teto do corpo: o PDF mais o JSON e a moldura do multipart.
-	r.Body = http.MaxBytesReader(w, r.Body, lessonplan.MaxBookFileBytes+maxBodyBytes+(64<<10))
+// generateFiles são os arquivos do multipart: o PDF do livro (FR-45, plano
+// anual) e o material de referência do plano de aula (P2.3).
+type generateFiles struct {
+	Book, Ref         *lessonplan.BookFile
+	BookName, RefName string
+}
+
+func readGenerateMultipart(w http.ResponseWriter, r *http.Request, req *generateRequest) (generateFiles, error) {
+	var out generateFiles
+	// Teto do corpo: os dois arquivos mais o JSON e a moldura do multipart.
+	r.Body = http.MaxBytesReader(w, r.Body, 2*lessonplan.MaxBookFileBytes+maxBodyBytes+(64<<10))
 	if err := r.ParseMultipartForm(4 << 20); err != nil {
-		return nil, "", lessonplan.Invalid("envio inválido ou maior que 12 MB",
+		return out, lessonplan.Invalid("envio inválido ou maior que 12 MB",
 			lessonplan.FieldError{Field: "book_file", Reason: "too_large"})
 	}
 	defer func() { _ = r.MultipartForm.RemoveAll() }()
@@ -33,32 +41,48 @@ func readGenerateMultipart(w http.ResponseWriter, r *http.Request, req *generate
 	dec := json.NewDecoder(strings.NewReader(payload))
 	dec.DisallowUnknownFields()
 	if err := dec.Decode(req); err != nil {
-		return nil, "", lessonplan.Invalid("payload inválido: " + err.Error())
+		return out, lessonplan.Invalid("payload inválido: " + err.Error())
 	}
 
-	f, header, err := r.FormFile("book_file")
+	var err error
+	if out.Book, out.BookName, err = readPart(r, "book_file", "o PDF do livro", map[string]bool{"application/pdf": true}); err != nil {
+		return out, err
+	}
+	refTypes := map[string]bool{"application/pdf": true, "image/png": true, "image/jpeg": true, "image/webp": true}
+	if out.Ref, out.RefName, err = readPart(r, "reference_file", "o material de referência", refTypes); err != nil {
+		return out, err
+	}
+	return out, nil
+}
+
+// readPart lê um arquivo opcional do multipart e confere o tipo pelos bytes,
+// não pela extensão: um .pdf que não é PDF é recusado.
+func readPart(r *http.Request, field, what string, allowed map[string]bool) (*lessonplan.BookFile, string, error) {
+	f, header, err := r.FormFile(field)
 	if err == http.ErrMissingFile {
 		return nil, "", nil
 	}
 	if err != nil {
-		return nil, "", lessonplan.Invalid("arquivo do livro ilegível",
-			lessonplan.FieldError{Field: "book_file", Reason: "unreadable"})
+		return nil, "", lessonplan.Invalid(what+" está ilegível",
+			lessonplan.FieldError{Field: field, Reason: "unreadable"})
 	}
 	defer f.Close()
 	data, err := io.ReadAll(io.LimitReader(f, lessonplan.MaxBookFileBytes+1))
 	if err != nil {
-		return nil, "", lessonplan.Invalid("arquivo do livro ilegível",
-			lessonplan.FieldError{Field: "book_file", Reason: "unreadable"})
+		return nil, "", lessonplan.Invalid(what+" está ilegível",
+			lessonplan.FieldError{Field: field, Reason: "unreadable"})
 	}
 	if len(data) > lessonplan.MaxBookFileBytes {
-		return nil, "", lessonplan.Invalid("o PDF do livro passa de 12 MB",
-			lessonplan.FieldError{Field: "book_file", Reason: "too_large"})
+		return nil, "", lessonplan.Invalid(what+" passa de 12 MB",
+			lessonplan.FieldError{Field: field, Reason: "too_large"})
 	}
-	// Tipo pelos bytes, não pela extensão: um .pdf que não é PDF é recusado.
 	mime, ok := magic.ScanMIME(data, header.Header.Get("Content-Type"))
-	if !ok || mime != "application/pdf" || !bytes.HasPrefix(data, []byte("%PDF")) {
-		return nil, "", lessonplan.Invalid("o arquivo do livro precisa ser PDF",
-			lessonplan.FieldError{Field: "book_file", Reason: "must_be_pdf"})
+	if !ok || !allowed[mime] || (mime == "application/pdf" && !bytes.HasPrefix(data, []byte("%PDF"))) {
+		reason, msg := "must_be_pdf", what+" precisa ser PDF"
+		if len(allowed) > 1 {
+			reason, msg = "unsupported_type", what+" precisa ser PDF, PNG, JPEG ou WEBP"
+		}
+		return nil, "", lessonplan.Invalid(msg, lessonplan.FieldError{Field: field, Reason: reason})
 	}
-	return &lessonplan.BookFile{ContentType: "application/pdf", Data: data}, filepath.Base(header.Filename), nil
+	return &lessonplan.BookFile{ContentType: mime, Data: data}, filepath.Base(header.Filename), nil
 }

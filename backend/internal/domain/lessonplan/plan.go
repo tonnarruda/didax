@@ -49,6 +49,18 @@ type Plan struct {
 	// geração possa ser reproduzida ou auditada.
 	WizardInput *WizardInput
 
+	// BNCCRemoved são os códigos que a IA citou e não existem no catálogo
+	// (P2.5). Só informa a resposta da operação; não é gravado.
+	BNCCRemoved []string
+
+	// Adaptation liga a versão adaptada ao plano original (P3.3). Nil no
+	// original e nos planos comuns.
+	Adaptation *AdaptationRef
+
+	// Sequence liga a aula à unidade do plano anual de onde ela saiu (P1.2).
+	// Nil para planos criados avulsos. Não passa para cópias (Duplicate).
+	Sequence *SequenceRef
+
 	Shares      []Share
 	SearchTerms []string
 
@@ -510,4 +522,39 @@ func kindOf(c Content) Kind {
 		return KindAnnual
 	}
 	return KindLesson
+}
+
+// SequenceRef aponta para a unidade do plano anual que originou a aula.
+type SequenceRef struct {
+	AnnualPlanID string
+	PeriodIndex  int
+	UnitIndex    int
+	UnitTitle    string
+	// Position é a ordem da aula na sequência, de 1 a Total.
+	Position int
+	Total    int
+}
+
+// AdaptationRef aponta o plano original de uma versão adaptada (P3.3).
+type AdaptationRef struct {
+	SourcePlanID string
+	Action       AIAction
+}
+
+// AdaptationLabel é o público da adaptação, para título e tela.
+func AdaptationLabel(a AIAction) string {
+	switch a {
+	case ActionAdaptASD:
+		return "TEA"
+	case ActionAdaptADHD:
+		return "TDAH"
+	case ActionAdaptLowLiteracy:
+		return "baixa alfabetização"
+	}
+	return string(a)
+}
+
+// IsAdaptation diz se a ação de IA gera versão adaptada.
+func IsAdaptation(a AIAction) bool {
+	return a == ActionAdaptASD || a == ActionAdaptADHD || a == ActionAdaptLowLiteracy
 }

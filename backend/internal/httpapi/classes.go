@@ -16,9 +16,11 @@ type createClassRequest struct {
 }
 
 type updateClassRequest struct {
-	Name    *string `json:"name"`
-	Grade   *string `json:"grade"`
-	Subject *string `json:"subject"`
+	Name      *string `json:"name"`
+	Grade     *string `json:"grade"`
+	Subject   *string `json:"subject"`
+	Weekdays  *[]int  `json:"weekdays"`
+	StartTime *string `json:"start_time"`
 }
 
 type addStudentRequest struct {
@@ -63,6 +65,8 @@ type classResponse struct {
 	Grade     string            `json:"grade,omitempty"`
 	Subject   string            `json:"subject,omitempty"`
 	Students  []studentResponse `json:"students"`
+	Weekdays  []int             `json:"weekdays"`
+	StartTime string            `json:"start_time"`
 	CreatedAt string            `json:"created_at"`
 	UpdatedAt string            `json:"updated_at"`
 }
@@ -82,6 +86,8 @@ func newClassResponse(c *classroom.Class, hideEmail bool) classResponse {
 	return classResponse{
 		ID: c.ID, Name: c.Name, Grade: c.Grade, Subject: c.Subject,
 		Students:  students,
+		Weekdays:  nonNilInts(c.Weekdays),
+		StartTime: c.LessonStart(),
 		CreatedAt: c.CreatedAt.UTC().Format(timeRFC3339),
 		UpdatedAt: c.UpdatedAt.UTC().Format(timeRFC3339),
 	}
@@ -151,6 +157,7 @@ func (s *Server) updateClass(w http.ResponseWriter, r *http.Request) {
 	}
 	c, err := s.classes.Update(r.Context(), actorFrom(r.Context()), r.PathValue("id"), classes.UpdateInput{
 		Name: req.Name, Grade: req.Grade, Subject: req.Subject,
+		Weekdays: req.Weekdays, StartTime: req.StartTime,
 	})
 	if err != nil {
 		s.writeError(w, r, err)
@@ -260,4 +267,11 @@ func (s *Server) listAttendance(w http.ResponseWriter, r *http.Request) {
 		items = append(items, newAttendanceResponse(session))
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"items": items})
+}
+
+func nonNilInts(in []int) []int {
+	if in == nil {
+		return []int{}
+	}
+	return in
 }

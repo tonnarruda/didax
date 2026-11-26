@@ -28,6 +28,9 @@ type Service struct {
 	log      *slog.Logger
 	handoffs ports.HandoffRepository
 	terms    TermSource
+	calendar ports.CalendarRepository
+	classes  ports.ClassRepository
+	catalog  SkillCatalog
 }
 
 // TermSource é o calendário escolar (SPEC-017): nomes e datas dos períodos do
@@ -137,6 +140,8 @@ func (s *Service) Generate(ctx context.Context, actor lessonplan.Actor, in lesso
 	if wizard.IsAnnual() {
 		alignAnnual(gen.Content.Annual, wizard)
 	}
+	removed := s.checkBNCC(&gen.Content)
+	lessonplan.FitStageDurations(gen.Content.Stages, wizard.DurationMinutes)
 	if err := gen.Validate(); err != nil {
 		return nil, lessonplan.AIInvalidOutput(aiValidationMessage(err), err)
 	}
@@ -145,6 +150,7 @@ func (s *Service) Generate(ctx context.Context, actor lessonplan.Actor, in lesso
 		Title:           firstNonEmpty(gen.Title, wizard.SuggestedTitle()),
 		Subject:         wizard.Subject,
 		Grade:           wizard.Grade,
+		ClassIDs:        wizard.ClassIDs,
 		DurationMinutes: wizard.DurationMinutes,
 	}
 
@@ -156,6 +162,7 @@ func (s *Service) Generate(ctx context.Context, actor lessonplan.Actor, in lesso
 	// arquivo não é guardado (FR-45), e os períodos já estão no plano.
 	stored := wizard
 	stored.BookFile = nil
+	stored.RefFile = nil
 	stored.TermPeriods = nil
 	p.WizardInput = &stored
 	p.SearchTerms = lessonplan.SearchTerms(p.Info, p.Content, wizard.Theme)
@@ -163,6 +170,7 @@ func (s *Service) Generate(ctx context.Context, actor lessonplan.Actor, in lesso
 	if err := s.persistNew(ctx, p, lessonplan.ReasonCreated, actor); err != nil {
 		return nil, err
 	}
+	p.BNCCRemoved = removed // depois de gravar: só informa a resposta
 
 	s.track(ctx, ports.EventCreated, actor, p, map[string]any{"origin": string(p.Origin)})
 	s.track(ctx, ports.EventGeneratedAI, actor, p, map[string]any{
@@ -765,4 +773,27 @@ func alignAnnual(a *lessonplan.Annual, w lessonplan.WizardInput) {
 			a.Periods[i].End = w.TermPeriods[i].End
 		}
 	}
+}
+
+// Clarify devolve as perguntas que a IA faria antes de gerar o plano (P2.1).
+// Não cria nada; só o professor pode pedir.
+func (s *Service) Clarify(ctx context.Context, actor lessonplan.Actor, in lessonplan.WizardInput) (lessonplan.ClarifyOutput, error) {
+	if err := actor.Validate(); err != nil {
+		return lessonplan.ClarifyOutput{}, err
+	}
+	if !lessonplan.CanCreate(actor) {
+		return lessonplan.ClarifyOutput{}, lessonplan.Forbidden("apenas professores geram planos")
+	}
+	wizard := in.Normalize()
+	if err := wizard.Validate(); err != nil {
+		return lessonplan.ClarifyOutput{}, err
+	}
+	if wizard.IsAnnual() {
+		return lessonplan.ClarifyOutput{Questions: []lessonplan.ClarifyQuestion{}}, nil
+	}
+	out, err := s.ai.Clarify(ctx, wizard)
+	if err != nil {
+		return lessonplan.ClarifyOutput{}, wrapAIError(err)
+	}
+	return out.Clean(), nil
 }

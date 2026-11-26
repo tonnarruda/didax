@@ -309,6 +309,15 @@ func renderMarkdown(p *lessonplan.Plan) string {
 			if s.Description != "" {
 				fmt.Fprintf(&b, "%s\n\n", normalizeNewlines(s.Description))
 			}
+			if s.TeacherScript != "" {
+				fmt.Fprintf(&b, "**Professor:** %s\n\n", normalizeNewlines(s.TeacherScript))
+			}
+			if s.StudentAction != "" {
+				fmt.Fprintf(&b, "**Alunos:** %s\n\n", normalizeNewlines(s.StudentAction))
+			}
+			if len(s.Skills) > 0 {
+				fmt.Fprintf(&b, "**BNCC:** %s\n\n", strings.Join(s.Skills, ", "))
+			}
 		}
 	}
 
@@ -424,6 +433,15 @@ func renderHTML(p *lessonplan.Plan) string {
 			}
 			if s.Description != "" {
 				b.WriteString(htmlRichText(s.Description))
+			}
+			if s.TeacherScript != "" {
+				b.WriteString("<p><strong>Professor:</strong> " + htmlInlineBreaks(s.TeacherScript) + "</p>\n")
+			}
+			if s.StudentAction != "" {
+				b.WriteString("<p><strong>Alunos:</strong> " + htmlInlineBreaks(s.StudentAction) + "</p>\n")
+			}
+			if len(s.Skills) > 0 {
+				b.WriteString("<p><strong>BNCC:</strong> " + esc(strings.Join(s.Skills, ", ")) + "</p>\n")
 			}
 			b.WriteString("</article>\n")
 		}

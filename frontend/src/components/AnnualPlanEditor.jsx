@@ -1,7 +1,7 @@
 import { useState } from 'react'
 
 import { EditableList } from './ui.jsx'
-import { IconPlus, IconTrash } from './icons/Icons.jsx'
+import { IconPlus, IconSparkles, IconTrash } from './icons/Icons.jsx'
 import { annualTotals, periodLessons } from '../lib/annual.js'
 import './AnnualPlanEditor.css'
 
@@ -14,7 +14,7 @@ import './AnnualPlanEditor.css'
  * uma cópia do rascunho, e o salvamento automático envia `content.annual`
  * inteiro, como o backend espera.
  */
-export default function AnnualPlanEditor({ draft, patch, readOnly }) {
+export default function AnnualPlanEditor({ draft, patch, readOnly, onGenerateLessons }) {
   const annual = draft.content.annual
   const [periodIdx, setPeriodIdx] = useState(0)
   const idx = Math.min(periodIdx, Math.max(0, annual.periods.length - 1))
@@ -204,6 +204,14 @@ export default function AnnualPlanEditor({ draft, patch, readOnly }) {
                     onChange={(e) => editPeriod((p) => (p.units[ui].methodology = e.target.value))}
                   />
                 </label>
+
+                {onGenerateLessons && (
+                  <div className="ap-unit__actions">
+                    <button type="button" className="btn btn--ai" onClick={() => onGenerateLessons(idx, ui)}>
+                      <IconSparkles /> Gerar aulas desta unidade
+                    </button>
+                  </div>
+                )}
               </li>
             ))}
           </ol>

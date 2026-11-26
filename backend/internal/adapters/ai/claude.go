@@ -236,10 +236,18 @@ func (c *Claude) callToolBlocks(ctx context.Context, task taskPrompt, blocks []a
 		OutputConfig: anthropic.OutputConfigParam{Effort: effort},
 	})
 
-	// O SDK Go não tem GetFinalMessage: acumulamos os eventos.
+	// O SDK Go não tem GetFinalMessage: acumulamos os eventos. No caminho,
+	// cada seção nova do JSON da ferramenta vira um aviso de progresso (P2.4).
+	scan := keyScanner{onKey: func(key string) { lessonplan.ReportProgress(ctx, key) }}
 	for stream.Next() {
-		if err := msg.Accumulate(stream.Current()); err != nil {
+		ev := stream.Current()
+		if err := msg.Accumulate(ev); err != nil {
 			return nil, lessonplan.AIUnavailable(fmt.Errorf("acumular stream: %w", err))
+		}
+		if d, ok := ev.AsAny().(anthropic.ContentBlockDeltaEvent); ok {
+			if j, ok := d.Delta.AsAny().(anthropic.InputJSONDelta); ok {
+				scan.feed(j.PartialJSON)
+			}
 		}
 	}
 	if err = stream.Err(); err != nil {
@@ -301,9 +309,12 @@ func planInputSchema() anthropic.ToolInputSchemaParam {
 					"properties": map[string]any{
 						"name":             map[string]any{"type": "string"},
 						"duration_minutes": map[string]any{"type": "integer"},
-						"description":      map[string]any{"type": "string"},
+						"description":      map[string]any{"type": "string", "description": "O que acontece na etapa, em 1 a 3 frases"},
+						"teacher_script":   map[string]any{"type": "string", "description": "O que o professor diz ou pergunta, com as falas entre aspas"},
+						"student_action":   map[string]any{"type": "string", "description": "O que os alunos fazem nesta etapa"},
+						"skills":           map[string]any{"type": "array", "items": map[string]any{"type": "string"}, "description": "Códigos BNCC trabalhados nesta etapa, entre os do plano"},
 					},
-					"required":             []string{"name", "duration_minutes", "description"},
+					"required":             []string{"name", "duration_minutes", "description", "teacher_script", "student_action", "skills"},
 					"additionalProperties": false,
 				},
 			},
@@ -340,9 +351,12 @@ type toolRef struct {
 }
 
 type toolStage struct {
-	Name            string `json:"name"`
-	DurationMinutes int    `json:"duration_minutes"`
-	Description     string `json:"description"`
+	Name            string   `json:"name"`
+	DurationMinutes int      `json:"duration_minutes"`
+	Description     string   `json:"description"`
+	TeacherScript   string   `json:"teacher_script"`
+	StudentAction   string   `json:"student_action"`
+	Skills          []string `json:"skills"`
 }
 
 type toolActivity struct {
@@ -395,7 +409,10 @@ func (p toolPayload) toContent() lessonplan.Content {
 		if name := strings.TrimSpace(s.Name); name != "" {
 			c.Stages = append(c.Stages, lessonplan.Stage{
 				Name: name, DurationMinutes: s.DurationMinutes,
-				Description: strings.TrimSpace(s.Description),
+				Description:   strings.TrimSpace(s.Description),
+				TeacherScript: strings.TrimSpace(s.TeacherScript),
+				StudentAction: strings.TrimSpace(s.StudentAction),
+				Skills:        trimAll(s.Skills),
 			})
 		}
 	}
@@ -615,10 +632,15 @@ func (c *Claude) Chat(ctx context.Context, in ports.ChatInput) (string, error) {
 	if err != nil {
 		return "", lessonplan.AIInvalidOutput("histórico de conversa inválido", err)
 	}
+	prompt := quoteUser("mensagem_do_usuario", string(user))
+	if strings.TrimSpace(in.PlanContext) != "" {
+		// P3.4: o plano aberto vem antes da conversa, como material.
+		prompt = quoteUser("plano_aberto", in.PlanContext) + "\n\n" + prompt
+	}
 	payload, err := c.callTool(
 		ctx,
 		chatTask,
-		quoteUser("mensagem_do_usuario", string(user)),
+		prompt,
 		"emitir_chat_tuco",
 		"Emite a resposta do Tuco. Use sempre esta ferramenta.",
 		chatInputSchema(),

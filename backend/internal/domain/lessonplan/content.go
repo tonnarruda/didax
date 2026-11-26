@@ -44,6 +44,12 @@ type Stage struct {
 	Name            string
 	DurationMinutes int
 	Description     string
+	// P2.2: o roteiro da etapa. TeacherScript é o que o professor diz ou
+	// pergunta; StudentAction, o que os alunos fazem; Skills, os códigos BNCC
+	// trabalhados nesta etapa.
+	TeacherScript string
+	StudentAction string
+	Skills        []string
 }
 
 // Activity é uma atividade do plano — FR-11.
@@ -118,6 +124,12 @@ func (c Content) Validate() error {
 		v.require(len([]rune(s.Description)) <= maxTextLen, path+".description", "too_long")
 		v.require(s.DurationMinutes >= 0, path+".duration_minutes", "negative")
 		v.require(s.DurationMinutes <= maxDurationMinute, path+".duration_minutes", "too_large")
+		v.require(len([]rune(s.TeacherScript)) <= maxTextLen, path+".teacher_script", "too_long")
+		v.require(len([]rune(s.StudentAction)) <= maxTextLen, path+".student_action", "too_long")
+		v.require(len(s.Skills) <= maxBNCCRefs, path+".skills", "too_many")
+		for k, code := range s.Skills {
+			v.require(len([]rune(code)) <= maxBNCCCodeLen, indexed(path+".skills", k), "too_long")
+		}
 	}
 
 	v.require(len(c.Activities) <= maxActivities, "content.activities", "too_many")
@@ -235,6 +247,9 @@ func cloneStages(in []Stage) []Stage {
 	}
 	out := make([]Stage, len(in))
 	copy(out, in)
+	for i := range out {
+		out[i].Skills = cloneStrings(in[i].Skills)
+	}
 	return out
 }
 
@@ -319,4 +334,41 @@ func (c Content) TotalDuration() int {
 		total += s.DurationMinutes
 	}
 	return total
+}
+
+// FitStageDurations ajusta as durações das etapas para somarem exatamente o
+// total da aula (P2.2), mantendo a proporção entre elas. A diferença do
+// arredondamento vai para a etapa mais longa. Devolve se mudou algo. Sem
+// total, sem etapas ou com todas as etapas zeradas, não mexe.
+func FitStageDurations(stages []Stage, total int) bool {
+	if total <= 0 || len(stages) == 0 {
+		return false
+	}
+	sum := 0
+	for _, s := range stages {
+		if s.DurationMinutes > 0 {
+			sum += s.DurationMinutes
+		}
+	}
+	if sum == total || sum == 0 {
+		return false
+	}
+	assigned, longest := 0, 0
+	for i := range stages {
+		d := stages[i].DurationMinutes
+		if d < 0 {
+			d = 0
+		}
+		scaled := (d*total + sum/2) / sum
+		if d > 0 && scaled == 0 {
+			scaled = 1
+		}
+		stages[i].DurationMinutes = scaled
+		assigned += scaled
+		if scaled > stages[longest].DurationMinutes {
+			longest = i
+		}
+	}
+	stages[longest].DurationMinutes += total - assigned
+	return true
 }

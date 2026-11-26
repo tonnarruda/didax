@@ -138,6 +138,10 @@ func runWithContext(rootCtx context.Context) error {
 	}
 	settingsSvc := appsettings.New(settingsRepo, clock).WithAvatars(avatarRepo)
 	calendarSvc := calendar.New(calendarRepo, clock, ids)
+	svc.SetSchedule(calendarRepo, classRepo) // aulas agendadas do plano (P1.1)
+	if bnccCatalog != nil && bnccCatalog.Len() > 0 {
+		svc.SetCatalog(bnccCatalog) // códigos BNCC da IA conferidos no catálogo (P2.5)
+	}
 	questionRepo, ok := repo.(ports.QuestionRepository)
 	if !ok {
 		return fmt.Errorf("repositório sem suporte a questões")
@@ -181,13 +185,13 @@ func runWithContext(rootCtx context.Context) error {
 	correctionsSvc.WithGradeLock(gradebookSvc)
 	assessmentsSvc.WithChangeLock(gradebookSvc)
 	classesSvc.WithAttendanceLock(gradebookSvc)
-	reportsSvc := reports.New(correctionRepo, assessmentRepo, classRepo)
+	reportsSvc := reports.New(correctionRepo, assessmentRepo, classRepo).WithClock(clock.Now)
 	librarySvc := library.New(repo, assessmentRepo, materialRepo)
 	chatRepo, ok := repo.(ports.AIChatRepository)
 	if !ok {
 		return fmt.Errorf("repositório sem suporte a conversa de IA")
 	}
-	aichatSvc := aichat.New(chatRepo, calendarSvc, contentAI, clock, ids)
+	aichatSvc := aichat.New(chatRepo, calendarSvc, contentAI, clock, ids).WithPlans(svc) // P3.4
 	homeSvc := home.New(repo, assessmentRepo, materialRepo, classRepo, correctionRepo, calendarSvc, reportsSvc, aichatSvc, settingsSvc, clock)
 	// B6: as preferências de notificação do usuário passam a valer.
 	notificationsSvc := notifications.New(calendarSvc, correctionRepo, repo, clock).WithPreferences(settingsSvc)

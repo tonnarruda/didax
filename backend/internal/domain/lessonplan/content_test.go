@@ -59,3 +59,30 @@ func TestContentValidateStagesAndLists(t *testing.T) {
 		t.Fatal("BNCC code blank")
 	}
 }
+
+func TestFitStageDurations(t *testing.T) {
+	stages := []Stage{{Name: "A", DurationMinutes: 10}, {Name: "B", DurationMinutes: 30}, {Name: "C", DurationMinutes: 15}}
+	if !FitStageDurations(stages, 50) {
+		t.Fatal("55 min em aula de 50 deveria ser ajustado")
+	}
+	sum := 0
+	for _, s := range stages {
+		sum += s.DurationMinutes
+	}
+	if sum != 50 {
+		t.Fatalf("soma = %d, quer 50 (%v)", sum, stages)
+	}
+	if stages[1].DurationMinutes <= stages[0].DurationMinutes || stages[1].DurationMinutes <= stages[2].DurationMinutes {
+		t.Errorf("proporção perdida: %v", stages)
+	}
+
+	// Falsificação: soma certa, sem total ou etapas zeradas não mudam nada.
+	exact := []Stage{{DurationMinutes: 20}, {DurationMinutes: 30}}
+	zero := []Stage{{DurationMinutes: 0}, {DurationMinutes: 0}}
+	if FitStageDurations(exact, 50) || FitStageDurations(exact, 0) || FitStageDurations(zero, 50) {
+		t.Error("ajustou quando não devia")
+	}
+	if exact[0].DurationMinutes != 20 || zero[0].DurationMinutes != 0 {
+		t.Errorf("mexeu nas etapas: %v %v", exact, zero)
+	}
+}

@@ -37,7 +37,8 @@ type Query struct {
 
 // Catalog é um índice em memória sobre bncc.json.
 type Catalog struct {
-	items []Skill
+	items  []Skill
+	byCode map[string]Skill
 }
 
 // Load lê o JSON de habilidades do caminho informado.
@@ -50,7 +51,44 @@ func Load(path string) (*Catalog, error) {
 	if err := json.Unmarshal(raw, &items); err != nil {
 		return nil, err
 	}
-	return &Catalog{items: items}, nil
+	return New(items), nil
+}
+
+// New monta o catálogo a partir das habilidades (útil em teste).
+func New(items []Skill) *Catalog {
+	by := make(map[string]Skill, len(items))
+	for _, s := range items {
+		by[NormalizeCode(s.Code)] = s
+	}
+	return &Catalog{items: items, byCode: by}
+}
+
+// NormalizeCode deixa só letras e números, em maiúsculas: "(ef05ma03)" e
+// "EF05MA03 " viram "EF05MA03".
+func NormalizeCode(code string) string {
+	var b strings.Builder
+	for _, r := range code {
+		if unicode.IsLetter(r) || unicode.IsDigit(r) {
+			b.WriteRune(unicode.ToUpper(r))
+		}
+	}
+	return b.String()
+}
+
+// Lookup busca a habilidade pelo código, tolerando caixa e pontuação.
+func (c *Catalog) Lookup(code string) (Skill, bool) {
+	if c == nil {
+		return Skill{}, false
+	}
+	s, ok := c.byCode[NormalizeCode(code)]
+	return s, ok
+}
+
+// SkillDescription implementa a checagem de BNCC do serviço de planos: devolve
+// o código oficial e a descrição da habilidade, se ela existir.
+func (c *Catalog) SkillDescription(code string) (string, string, bool) {
+	s, ok := c.Lookup(code)
+	return s.Code, s.Description, ok
 }
 
 // Items devolve todas as habilidades (para seed no banco).

@@ -47,6 +47,8 @@ func TestMethodologyValidAndLabel(t *testing.T) {
 	assertValid(t, "Methodology", []validCase[Methodology]{
 		{"", true}, {MethodologyLecture, true}, {MethodologyFlippedClass, true},
 		{MethodologyProjectBased, true}, {MethodologyGamification, true}, {MethodologyBlendedLearning, true},
+		{MethodologyProblemBased, true}, {MethodologyHandsOn, true},
+		{MethodologyFiveE, true}, {MethodologyInquiry, true}, {MethodologyCaseStudy, true},
 		{"desconhecida", false},
 	})
 	assertLabels(t, "Methodology", []labelCase[Methodology]{
@@ -56,6 +58,8 @@ func TestMethodologyValidAndLabel(t *testing.T) {
 		{MethodologyProjectBased, "aprendizagem baseada em projetos"},
 		{MethodologyGamification, "gamificação"},
 		{MethodologyBlendedLearning, "ensino híbrido"},
+		{MethodologyProblemBased, "aprendizagem baseada em problemas"},
+		{MethodologyHandsOn, "atividade prática (mão na massa)"},
 		{"custom", "custom"},
 	})
 }
@@ -231,5 +235,18 @@ func assertLabels[T interface {
 		if got := c.value.Label(); got != c.label {
 			t.Fatalf("%s(%q).Label() = %q, want %q", name, c.value, got, c.label)
 		}
+	}
+}
+
+func TestMethodologyGuidanceCoversAll(t *testing.T) {
+	for _, m := range []Methodology{MethodologyLecture, MethodologyFlippedClass, MethodologyProjectBased,
+		MethodologyProblemBased, MethodologyHandsOn, MethodologyGamification, MethodologyBlendedLearning,
+		MethodologyFiveE, MethodologyInquiry, MethodologyCaseStudy} {
+		if m.Guidance() == "" {
+			t.Errorf("%s sem orientação para a IA", m)
+		}
+	}
+	if Methodology("").Guidance() != "" {
+		t.Error("metodologia vazia não deve orientar a IA")
 	}
 }

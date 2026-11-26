@@ -24,8 +24,8 @@ func TestGenerateUserPromptMinimal(t *testing.T) {
 		"Assunto: Frações",
 		"Carga horária: 50 minutos",
 		"Metodologia pedida: aula expositiva",
+		"Como ela molda a aula: exposição curta",
 		"Idioma do material: Português do Brasil",
-		"Busca na web: desabilitada",
 	} {
 		if !strings.Contains(got, want) {
 			t.Fatalf("prompt não contém %q:\n%s", want, got)
@@ -47,7 +47,7 @@ func TestGenerateUserPromptFull(t *testing.T) {
 			{Code: "EF06CI01", Description: "Classificar seres vivos"},
 			{Code: "EF06CI02"},
 		},
-		Attachments: []lessonplan.Attachment{{Name: "diagrama.png"}},
+		Attachments: []lessonplan.Attachment{{Name: "projetor"}},
 		WebSearch:   true,
 	})
 	for _, want := range []string{
@@ -57,11 +57,17 @@ func TestGenerateUserPromptFull(t *testing.T) {
 		"Idioma do material: Español",
 		"EF06CI01: Classificar seres vivos",
 		"  - EF06CI02",
-		"Anexos de apoio: diagrama.png",
-		"Busca na web: habilitada",
+		"Recursos disponíveis na escola: projetor",
 	} {
 		if !strings.Contains(got, want) {
 			t.Fatalf("prompt não contém %q:\n%s", want, got)
+		}
+	}
+	// Não há ferramenta de busca: o prompt não pode sugerir que houve pesquisa,
+	// nem tratar os recursos como arquivos anexados.
+	for _, banned := range []string{"Busca na web", "Anexos"} {
+		if strings.Contains(got, banned) {
+			t.Fatalf("prompt contém %q:\n%s", banned, got)
 		}
 	}
 }
@@ -406,7 +412,9 @@ func TestEveryPromptFileIsWired(t *testing.T) {
 
 	wired := map[string]bool{
 		"isolamento.md": true, "plano-gerar.md": true, "plano-revisar.md": true, "plano-anual.md": true, "plano-anual-revisar.md": true,
-		"chat-tuco.md": true, "questoes.md": true, "correcao-scan.md": true,
+		"sequencia-unidade.md": true,
+		"perguntas-plano.md":   true,
+		"chat-tuco.md":         true, "questoes.md": true, "correcao-scan.md": true,
 		"materiais.md": true, "feedback.md": true,
 	}
 	entries, err := promptFS.ReadDir("prompts")
@@ -421,5 +429,30 @@ func TestEveryPromptFileIsWired(t *testing.T) {
 	}
 	for name := range wired {
 		t.Errorf("prompts/%s esperado e ausente", name)
+	}
+}
+
+func TestGenerateBlocksWithReferenceFile(t *testing.T) {
+	t.Parallel()
+	base := lessonplan.WizardInput{Subject: "Matemática", Grade: "5º ano", Theme: "Frações", DurationMinutes: 50, Language: lessonplan.LanguagePTBR}
+
+	img := base
+	img.RefFile, img.RefFileName = &lessonplan.BookFile{ContentType: "image/png", Data: []byte("png")}, "lista.png"
+	blocks := generateBlocks(img)
+	if len(blocks) != 2 || blocks[1].OfImage == nil {
+		t.Fatalf("imagem: blocos = %d, 2º não é imagem", len(blocks))
+	}
+	if !strings.Contains(generateUserPrompt(img), "Material de referência anexado (lista.png)") {
+		t.Error("prompt não cita o material de referência")
+	}
+
+	pdf := base
+	pdf.RefFile = &lessonplan.BookFile{ContentType: "application/pdf", Data: []byte("%PDF")}
+	if b := generateBlocks(pdf); len(b) != 2 || b[1].OfDocument == nil {
+		t.Fatalf("PDF: 2º bloco não é documento")
+	}
+	// Falsificação: sem anexo, só o texto vai e o prompt não fala de anexo.
+	if b := generateBlocks(base); len(b) != 1 || strings.Contains(generateUserPrompt(base), "Material de referência") {
+		t.Fatal("sem anexo apareceu anexo")
 	}
 }

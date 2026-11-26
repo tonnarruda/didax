@@ -24,6 +24,7 @@ import { useAuth } from '../hooks/useAuth.jsx'
 import './ClassesPages.css'
 import './ModulePages.css'
 import { scoreLabel } from '../lib/format.js'
+import { WEEKDAYS, scheduleLabel } from '../lib/schedule.js'
 
 const TABS = [
   { id: 'overview', label: 'Visão Geral' },
@@ -75,7 +76,7 @@ export default function ClassDetailPage() {
   const [editing, setEditing] = useState(false)
   const [busy, setBusy] = useState(false)
   const [form, setForm] = useState({ name: '', email: '' })
-  const [classForm, setClassForm] = useState({ name: '', grade: '', subject: '' })
+  const [classForm, setClassForm] = useState({ name: '', grade: '', subject: '', weekdays: [], start_time: '07:30' })
   const [attendanceDate, setAttendanceDate] = useState(() => {
     const now = new Date()
     const local = new Date(now.getTime() - now.getTimezoneOffset() * 60000)
@@ -129,6 +130,10 @@ export default function ClassDetailPage() {
     e.preventDefault()
     setBusy(true)
     try {
+      if (classForm.start_time && !/^([01]\d|2[0-3]):[0-5]\d$/.test(classForm.start_time)) {
+        setFeedback({ tone: 'error', text: 'Horário inválido: use HH:MM.' })
+        return
+      }
       const updated = await updateClass(id, classForm)
       setData(updated)
       setEditing(false)
@@ -208,13 +213,24 @@ export default function ClassDetailPage() {
             <p className="class-detail__meta">
               {[klass.subject, klass.grade].filter(Boolean).join(' • ') || '—'}
             </p>
+            {!isStudent && (
+              <p className="class-detail__meta">
+                Aulas: {scheduleLabel(klass) ?? 'dias de aula não informados'}
+              </p>
+            )}
           </div>
           {!readOnly && (
             <button
               type="button"
               className="btn btn--ghost"
               onClick={() => {
-                setClassForm({ name: klass.name, grade: klass.grade ?? '', subject: klass.subject ?? '' })
+                setClassForm({
+                  name: klass.name,
+                  grade: klass.grade ?? '',
+                  subject: klass.subject ?? '',
+                  weekdays: klass.weekdays ?? [],
+                  start_time: klass.start_time || '07:30',
+                })
                 setEditing(true)
               }}
             >
@@ -591,6 +607,35 @@ export default function ClassDetailPage() {
             </Field>
             <Field label="Disciplina" htmlFor="edit-class-subject">
               <input id="edit-class-subject" className="input" value={classForm.subject} onChange={(e) => setClassForm((value) => ({ ...value, subject: e.target.value }))} />
+            </Field>
+            <Field label="Dias de aula" hint="Usados para agendar as aulas geradas do plano anual">
+              <div className="weekday-picker" role="group" aria-label="Dias de aula">
+                {WEEKDAYS.map((d) => {
+                  const on = classForm.weekdays.includes(d.value)
+                  return (
+                    <button
+                      key={d.value}
+                      type="button"
+                      className={`weekday-chip${on ? ' weekday-chip--on' : ''}`}
+                      aria-pressed={on}
+                      title={d.long}
+                      onClick={() =>
+                        setClassForm((value) => ({
+                          ...value,
+                          weekdays: on
+                            ? value.weekdays.filter((x) => x !== d.value)
+                            : [...value.weekdays, d.value].sort((a, b) => a - b),
+                        }))
+                      }
+                    >
+                      {d.short}
+                    </button>
+                  )
+                })}
+              </div>
+            </Field>
+            <Field label="Início da aula" htmlFor="edit-class-start">
+              <input id="edit-class-start" className="input" type="time" value={classForm.start_time} onChange={(e) => setClassForm((value) => ({ ...value, start_time: e.target.value }))} />
             </Field>
           </form>
         </Modal>

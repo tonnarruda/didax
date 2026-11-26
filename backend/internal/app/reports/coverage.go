@@ -5,6 +5,7 @@ import (
 	"sort"
 	"time"
 
+	"github.com/tonnarruda/didax/backend/internal/domain/calevent"
 	"github.com/tonnarruda/didax/backend/internal/domain/lessonplan"
 )
 
@@ -87,6 +88,11 @@ func (s *Service) Coverage(ctx context.Context, actor lessonplan.Actor, classID 
 	if err != nil {
 		return nil, err
 	}
+	lessons, err := s.lessonDates(ctx, actor.TenantID, classID, page.Items)
+	if err != nil {
+		return nil, err
+	}
+	now := s.now()
 	byCode := map[string]*CoveredSkill{}
 	planIDs := map[string]struct{}{}
 	var annuals []*lessonplan.Plan
@@ -95,7 +101,7 @@ func (s *Service) Coverage(ctx context.Context, actor lessonplan.Actor, classID 
 			annuals = append(annuals, p)
 			continue
 		}
-		if p.PublishedAt == nil || p.PublishedAt.Before(from) || !p.PublishedAt.Before(to) {
+		if !taughtIn(p, lessons[p.ID], from, to, now) {
 			continue
 		}
 		planIDs[p.ID] = struct{}{}
@@ -176,4 +182,45 @@ func periodMatches(kind lessonplan.PeriodKind, idx int, p lessonplan.AnnualPerio
 		}
 	}
 	return kind == lessonplan.PeriodBimester && idx == bimester-1
+}
+
+// lessonDates devolve, por plano, o início das aulas agendadas (P1.1). Com
+// turma no filtro, só as aulas daquela turma contam.
+func (s *Service) lessonDates(ctx context.Context, tenantID, classID string, items []*lessonplan.Plan) (map[string][]time.Time, error) {
+	out := map[string][]time.Time{}
+	if s.calendar == nil {
+		return out, nil
+	}
+	ids := make([]string, 0, len(items))
+	for _, p := range items {
+		if p.Kind.OrLesson() == lessonplan.KindLesson {
+			ids = append(ids, p.ID)
+		}
+	}
+	events, err := s.calendar.ListCalendarEventsByRef(ctx, tenantID, calevent.RefLessonPlan, ids)
+	if err != nil {
+		return nil, err
+	}
+	for _, ev := range events {
+		if classID != "" && ev.ClassID != classID {
+			continue
+		}
+		out[ev.RefID] = append(out[ev.RefID], ev.StartsAt)
+	}
+	return out, nil
+}
+
+// taughtIn diz se o plano conta como aula dada no intervalo. Com aula agendada,
+// vale a data da aula, desde que já tenha acontecido: agendar não é dar aula.
+// Sem aula agendada (planos de antes do P1.1), vale a data de publicação.
+func taughtIn(p *lessonplan.Plan, lessons []time.Time, from, to, now time.Time) bool {
+	if len(lessons) > 0 {
+		for _, at := range lessons {
+			if !at.Before(from) && at.Before(to) && !at.After(now) {
+				return true
+			}
+		}
+		return false
+	}
+	return p.PublishedAt != nil && !p.PublishedAt.Before(from) && p.PublishedAt.Before(to)
 }

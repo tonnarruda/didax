@@ -72,6 +72,12 @@ type PlanAI interface {
 
 	// Transform reescreve ou acrescenta conteúdo (FR-31, FR-32).
 	Transform(ctx context.Context, in lessonplan.TransformInput) (lessonplan.Transformed, error)
+
+	// Sequence monta o esboço das aulas de uma unidade do plano anual (P1.2).
+	Sequence(ctx context.Context, in lessonplan.SequenceInput) (lessonplan.SequenceOutline, error)
+
+	// Clarify devolve as perguntas que faltam no briefing (P2.1).
+	Clarify(ctx context.Context, in lessonplan.WizardInput) (lessonplan.ClarifyOutput, error)
 }
 
 // Nomes dos eventos analíticos — PRD §20, FR-35.

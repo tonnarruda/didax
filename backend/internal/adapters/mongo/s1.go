@@ -46,8 +46,17 @@ type eventDoc struct {
 	ClassID   string        `bson:"class_id,omitempty"`
 	RefType   string        `bson:"ref_type,omitempty"`
 	RefID     string        `bson:"ref_id,omitempty"`
+	Record    *recordDoc    `bson:"record,omitempty"`
 	CreatedAt time.Time     `bson:"created_at"`
 	UpdatedAt time.Time     `bson:"updated_at"`
+}
+
+type recordDoc struct {
+	Outcome    string    `bson:"outcome"`
+	Carryover  string    `bson:"carryover,omitempty"`
+	Notes      string    `bson:"notes,omitempty"`
+	RecordedBy string    `bson:"recorded_by"`
+	RecordedAt time.Time `bson:"recorded_at"`
 }
 
 type attendanceDoc struct {
@@ -143,6 +152,16 @@ func (r *Repo) ListClassCalendarEvents(ctx context.Context, tenantID string, cla
 	})
 }
 
+// ListCalendarEventsByRef lista os eventos que apontam para os registros dados.
+func (r *Repo) ListCalendarEventsByRef(ctx context.Context, tenantID, refType string, refIDs []string) ([]*calevent.Event, error) {
+	if len(refIDs) == 0 {
+		return []*calevent.Event{}, nil
+	}
+	return r.findEvents(ctx, bson.M{
+		"tenant_id": tenantID, "ref_type": refType, "ref_id": bson.M{"$in": refIDs},
+	})
+}
+
 func (r *Repo) findEvents(ctx context.Context, filter bson.M) ([]*calevent.Event, error) {
 	cur, err := r.events.Find(ctx, filter, options.Find().SetSort(bson.D{{Key: "starts_at", Value: 1}}))
 	if err != nil {
@@ -230,21 +249,29 @@ func (r *Repo) ListAttendance(ctx context.Context, tenantID, classID string) ([]
 }
 
 func toEventDoc(event *calevent.Event) eventDoc {
-	return eventDoc{
+	d := eventDoc{
 		ID: event.ID, TenantID: event.TenantID, OwnerID: event.OwnerID,
 		Title: event.Title, Kind: event.Kind, StartsAt: event.StartsAt, EndsAt: event.EndsAt,
 		ClassID: event.ClassID, RefType: event.RefType, RefID: event.RefID,
 		CreatedAt: event.CreatedAt, UpdatedAt: event.UpdatedAt,
 	}
+	if r := event.Record; r != nil {
+		d.Record = &recordDoc{Outcome: string(r.Outcome), Carryover: r.Carryover, Notes: r.Notes, RecordedBy: r.RecordedBy, RecordedAt: r.RecordedAt}
+	}
+	return d
 }
 
 func fromEventDoc(doc eventDoc) *calevent.Event {
-	return &calevent.Event{
+	ev := &calevent.Event{
 		ID: doc.ID, TenantID: doc.TenantID, OwnerID: doc.OwnerID,
 		Title: doc.Title, Kind: doc.Kind, StartsAt: doc.StartsAt, EndsAt: doc.EndsAt,
 		ClassID: doc.ClassID, RefType: doc.RefType, RefID: doc.RefID,
 		CreatedAt: doc.CreatedAt, UpdatedAt: doc.UpdatedAt,
 	}
+	if r := doc.Record; r != nil {
+		ev.Record = &calevent.LessonRecord{Outcome: calevent.Outcome(r.Outcome), Carryover: r.Carryover, Notes: r.Notes, RecordedBy: r.RecordedBy, RecordedAt: r.RecordedAt.UTC()}
+	}
+	return ev
 }
 
 func toAttendanceDoc(session *attendance.AttendanceSession) attendanceDoc {

@@ -1,7 +1,8 @@
 import { useState } from 'react'
-import { useNavigate } from 'react-router-dom'
+import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 
 import { listMessages, postMessage } from '../api/aichat.js'
+import { getPlan } from '../api/lessonPlans.js'
 import { PanelError, PanelLoading } from '../components/PanelState.jsx'
 import Tuco from '../components/Tuco.jsx'
 import { Banner, Spinner } from '../components/ui.jsx'
@@ -26,6 +27,15 @@ export default function AIChatPage() {
   // inexistente para ela e mostrava "id do plano deve ser um UUID" (B2).
   const actions = readOnly ? ACTIONS.filter((a) => a.id !== 'plano') : ACTIONS
   const { data, error, loading, reload, setData } = useAsync((signal) => listMessages(signal))
+  // P3.4: aberto a partir de um plano (?plano=<id>), o Tuco conversa sabendo dele.
+  const [params, setParams] = useSearchParams()
+  const planId = params.get('plano')
+  const { data: plan } = useAsync((signal) => (planId ? getPlan(planId, signal) : Promise.resolve(null)), { deps: [planId] })
+  const dropPlan = () => {
+    const next = new URLSearchParams(params)
+    next.delete('plano')
+    setParams(next, { replace: true })
+  }
   const [text, setText] = useState('')
   const [busy, setBusy] = useState(false)
   const [feedback, setFeedback] = useState(null)
@@ -37,7 +47,7 @@ export default function AIChatPage() {
     if (!content || busy) return
     setBusy(true)
     try {
-      const thread = await postMessage(content)
+      const thread = await postMessage(content, undefined, planId)
       setData(thread)
       setText('')
     } catch (err) {
@@ -66,6 +76,21 @@ export default function AIChatPage() {
           <Banner tone={feedback.tone} onClose={() => setFeedback(null)}>
             {feedback.text}
           </Banner>
+        )}
+
+        {planId && (
+          <div className="ai-chat__context" role="status">
+            <span>
+              Conversando sobre o plano{' '}
+              <Link to={href(`/planos/${planId}`)}>
+                <strong>{plan?.info?.title ?? '…'}</strong>
+              </Link>
+              . O Tuco lê os objetivos, as etapas e a BNCC dele.
+            </span>
+            <button type="button" className="ai-chat__context-drop" onClick={dropPlan}>
+              Conversar sem o plano
+            </button>
+          </div>
         )}
 
         <section className="card ai-chat__panel">

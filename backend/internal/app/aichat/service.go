@@ -25,6 +25,7 @@ type Service struct {
 	ai       ports.ChatAI
 	clock    sys.Clock
 	ids      sys.IDGen
+	plans    PlanSummarizer
 }
 
 // New monta o serviço de conversa. repo e ai podem ser nil só para a dica diária.
@@ -59,13 +60,45 @@ func (s *Service) ListMessages(ctx context.Context, actor lessonplan.Actor) (*do
 	return s.EnsureThread(ctx, actor)
 }
 
+// PlanSummarizer resume um plano para o Tuco (P3.4). É o serviço de planos,
+// que confere se o ator pode ver o plano.
+type PlanSummarizer interface {
+	PlanSummary(ctx context.Context, actor lessonplan.Actor, planID string) (string, error)
+}
+
+// WithPlans liga o contexto do plano aberto às conversas.
+func (s *Service) WithPlans(p PlanSummarizer) *Service {
+	s.plans = p
+	return s
+}
+
+// MessageOptions são extras de uma mensagem.
+type MessageOptions struct {
+	// PlanID é o plano aberto no editor; o Tuco responde sabendo dele.
+	PlanID string
+}
+
 // PostMessage inclui a mensagem do usuário e a resposta do mesmo provedor dos planos.
 func (s *Service) PostMessage(ctx context.Context, actor lessonplan.Actor, content string) (*domainchat.Thread, error) {
+	return s.PostMessageWith(ctx, actor, content, MessageOptions{})
+}
+
+// PostMessageWith é PostMessage com o plano aberto como contexto.
+func (s *Service) PostMessageWith(ctx context.Context, actor lessonplan.Actor, content string, opts MessageOptions) (*domainchat.Thread, error) {
 	if err := actor.Validate(); err != nil {
 		return nil, err
 	}
 	if s.ai == nil {
 		return nil, lessonplan.AIUnavailable(nil)
+	}
+	planContext := ""
+	if opts.PlanID != "" && s.plans != nil {
+		// Plano que o ator não vê responde como inexistente, sem vazar nada.
+		summary, err := s.plans.PlanSummary(ctx, actor, opts.PlanID)
+		if err != nil {
+			return nil, err
+		}
+		planContext = summary
 	}
 	thread, err := s.EnsureThread(ctx, actor)
 	if err != nil {
@@ -75,7 +108,7 @@ func (s *Service) PostMessage(ctx context.Context, actor lessonplan.Actor, conte
 	if err := thread.AddMessage(domainchat.RoleUser, content, now); err != nil {
 		return nil, err
 	}
-	reply, err := s.ai.Chat(ctx, ports.ChatInput{Messages: chatTurns(thread.Messages)})
+	reply, err := s.ai.Chat(ctx, ports.ChatInput{Messages: chatTurns(thread.Messages), PlanContext: planContext})
 	if err != nil {
 		return nil, lessonplan.PreserveAIError(err)
 	}

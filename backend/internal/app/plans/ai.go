@@ -78,6 +78,15 @@ func (s *Service) ApplyAI(ctx context.Context, actor lessonplan.Actor, id string
 		// O plano fica intacto quando a IA falha (FR-34, TC-N01).
 		return AIResult{}, wrapAIError(err)
 	}
+	removed := s.checkBNCC(&out.Content)
+	// O filtro não pode deixar sem BNCC um plano que tinha: melhor recusar a
+	// ação do que gravar o plano sem habilidades.
+	if len(removed) > 0 && len(p.Content.Skills) > 0 && len(out.Content.Skills) == 0 {
+		return AIResult{}, lessonplan.AIInvalidOutput("a IA não devolveu nenhuma habilidade BNCC válida", nil)
+	}
+	if p.Kind.OrLesson() == lessonplan.KindLesson {
+		lessonplan.FitStageDurations(out.Content.Stages, p.Info.DurationMinutes)
+	}
 	if err := out.Validate(); err != nil {
 		return AIResult{}, lessonplan.AIInvalidOutput(aiValidationMessage(err), err)
 	}
@@ -96,6 +105,7 @@ func (s *Service) ApplyAI(ctx context.Context, actor lessonplan.Actor, id string
 	})
 	s.track(ctx, ports.EventSaved, actor, p, map[string]any{"version": p.Version})
 
+	p.BNCCRemoved = removed
 	return AIResult{Plan: p, Summary: out.Summary}, nil
 }
 

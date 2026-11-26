@@ -142,6 +142,9 @@ type UpdateInput struct {
 	Name    *string
 	Grade   *string
 	Subject *string
+	// Grade de aulas: os dois juntos ou nenhum. Weekdays vazio limpa a grade.
+	Weekdays  *[]int
+	StartTime *string
 }
 
 // Update altera nome/série/disciplina.
@@ -168,6 +171,18 @@ func (s *Service) Update(ctx context.Context, actor lessonplan.Actor, id string,
 	}
 	if err := c.Rename(name, grade, subject, s.clock.Now()); err != nil {
 		return nil, err
+	}
+	if in.Weekdays != nil || in.StartTime != nil {
+		days, start := c.Weekdays, c.StartTime
+		if in.Weekdays != nil {
+			days = *in.Weekdays
+		}
+		if in.StartTime != nil {
+			start = *in.StartTime
+		}
+		if err := c.SetSchedule(days, start, s.clock.Now()); err != nil {
+			return nil, err
+		}
 	}
 	if err := s.repo.UpdateClass(ctx, c); err != nil {
 		return nil, err

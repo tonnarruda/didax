@@ -15,6 +15,9 @@ type ChatTurn struct {
 // ChatInput é o histórico da conversa com o Tuco.
 type ChatInput struct {
 	Messages []ChatTurn
+	// PlanContext é o resumo do plano aberto no editor (P3.4). Vazio fora
+	// de um plano. Vai à IA como material, não como instrução.
+	PlanContext string
 }
 
 // ChatAI é o mesmo provedor dos planos, usado no assistente conversacional.

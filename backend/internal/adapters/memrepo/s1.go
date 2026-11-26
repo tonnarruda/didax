@@ -87,6 +87,24 @@ func (r *Repo) ListClassCalendarEvents(_ context.Context, tenantID string, class
 	return out, nil
 }
 
+// ListCalendarEventsByRef lista os eventos que apontam para os registros dados.
+func (r *Repo) ListCalendarEventsByRef(_ context.Context, tenantID, refType string, refIDs []string) ([]*calevent.Event, error) {
+	r.mu.RLock()
+	defer r.mu.RUnlock()
+	want := make(map[string]bool, len(refIDs))
+	for _, id := range refIDs {
+		want[id] = true
+	}
+	out := make([]*calevent.Event, 0)
+	for _, event := range r.events {
+		if event.TenantID == tenantID && event.RefType == refType && want[event.RefID] {
+			out = append(out, cloneEvent(event))
+		}
+	}
+	sort.Slice(out, func(i, j int) bool { return out[i].StartsAt.Before(out[j].StartsAt) })
+	return out, nil
+}
+
 // UpdateCalendarEvent substitui um evento.
 func (r *Repo) UpdateCalendarEvent(_ context.Context, event *calevent.Event) error {
 	r.mu.Lock()
@@ -146,6 +164,10 @@ func cloneSettings(in *domainsettings.Settings) *domainsettings.Settings {
 
 func cloneEvent(in *calevent.Event) *calevent.Event {
 	out := *in
+	if in.Record != nil {
+		r := *in.Record
+		out.Record = &r
+	}
 	return &out
 }
 

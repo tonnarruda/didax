@@ -132,3 +132,36 @@ func TestAddStudentValidation(t *testing.T) {
 		t.Fatalf("e-mail inválido = %v", err)
 	}
 }
+
+func TestSetSchedule(t *testing.T) {
+	now := time.Date(2026, 7, 30, 12, 0, 0, 0, time.UTC)
+	c, _ := classroom.New("cls_1", "sch_a", "usr_ana", "9º A", "9º ano", "Matemática", now)
+	if c.LessonStart() != classroom.DefaultStartTime {
+		t.Fatalf("horário padrão = %q", c.LessonStart())
+	}
+	if err := c.SetSchedule([]int{3, 1, 3}, " 08:10 ", now); err != nil {
+		t.Fatal(err)
+	}
+	if len(c.Weekdays) != 2 || c.Weekdays[0] != 1 || c.Weekdays[1] != 3 || c.LessonStart() != "08:10" {
+		t.Fatalf("grade = %v %q, quer [1 3] 08:10", c.Weekdays, c.StartTime)
+	}
+	for name, tc := range map[string]struct {
+		days  []int
+		start string
+		field string
+	}{
+		"dia 7":      {[]int{7}, "", "weekdays"},
+		"dia -1":     {[]int{-1}, "", "weekdays"},
+		"hora 24:00": {[]int{1}, "24:00", "start_time"},
+		"hora 8h":    {[]int{1}, "8h", "start_time"},
+	} {
+		err := c.SetSchedule(tc.days, tc.start, now)
+		if lessonplan.CodeOf(err) != lessonplan.CodeValidation {
+			t.Errorf("%s: quer validation, veio %v", name, err)
+		}
+	}
+	// Falsificação: a grade inválida não sobrescreveu a válida.
+	if len(c.Weekdays) != 2 || c.StartTime != "08:10" {
+		t.Fatalf("grade mudou após erro: %v %q", c.Weekdays, c.StartTime)
+	}
+}

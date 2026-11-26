@@ -24,6 +24,15 @@ func generateBlocks(in lessonplan.WizardInput) []anthropic.ContentBlockParamUnio
 		encoded := base64.StdEncoding.EncodeToString(f.Data)
 		blocks = append(blocks, anthropic.NewDocumentBlock(anthropic.Base64PDFSourceParam{Data: encoded}))
 	}
+	// P2.3: material de referência do plano de aula.
+	if f := in.RefFile; f != nil && len(f.Data) > 0 {
+		encoded := base64.StdEncoding.EncodeToString(f.Data)
+		if f.ContentType == "application/pdf" {
+			blocks = append(blocks, anthropic.NewDocumentBlock(anthropic.Base64PDFSourceParam{Data: encoded}))
+		} else {
+			blocks = append(blocks, anthropic.NewImageBlockBase64(f.ContentType, encoded))
+		}
+	}
 	return blocks
 }
 
