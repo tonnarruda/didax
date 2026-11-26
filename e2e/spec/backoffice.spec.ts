@@ -112,6 +112,9 @@ describe('Backoffice', () => {
     expect(content).toContain('ana.souza.5a;criado;http://127.0.0.1:5173/convite#token=tok-ana.souza.5a')
 
     await page.getByRole('link', { name: 'Usuários' }).click()
+    // A lista separa por papel e abre na primeira aba com gente (Professores,
+    // aqui): a aluna importada fica na aba Alunos.
+    await page.getByRole('tablist', { name: 'Papel' }).getByRole('tab', { name: /^Alunos/ }).click()
     const ana = page.getByRole('row', { name: /Ana Souza/ })
     await expect(ana).toContainText('ana.souza.5a')
     await expect(ana).toContainText('Aguardando senha')
