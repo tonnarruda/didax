@@ -2,6 +2,7 @@
 package material
 
 import (
+	"fmt"
 	"strings"
 	"time"
 
@@ -38,11 +39,63 @@ const (
 // MaxSlides limita o tamanho de uma apresentação (MAT-S3).
 const MaxSlides = 60
 
+// MaxSlideItems limita os blocos de um slide de cards ou de comparação.
+const MaxSlideItems = 6
+
+// Layout define como um slide é desenhado. Vazio equivale a LayoutBullets,
+// que é o formato dos slides anteriores aos layouts.
+type Layout string
+
+const (
+	LayoutBullets Layout = "bullets" // título e tópicos
+	LayoutCover   Layout = "cover"   // capa: título grande e subtítulo (Bullets)
+	LayoutCards   Layout = "cards"   // blocos numerados com rótulo e texto (Items)
+	LayoutCompare Layout = "compare" // duas colunas lado a lado (Items)
+	LayoutQuote   Layout = "quote"   // citação (Quote) com autoria (Source)
+	LayoutQuiz    Layout = "quiz"    // pergunta (Title), alternativas (Bullets) e gabarito (Answer)
+)
+
+func (l Layout) valid() bool {
+	switch l {
+	case LayoutBullets, LayoutCover, LayoutCards, LayoutCompare, LayoutQuote, LayoutQuiz:
+		return true
+	}
+	return false
+}
+
+// Theme é o tema visual da apresentação. Vazio equivale a ThemeClassic.
+type Theme string
+
+const (
+	ThemeClassic Theme = "classico"
+	ThemeDark    Theme = "escuro"
+	ThemeSky     Theme = "ceu"
+	ThemeNature  Theme = "natureza"
+)
+
+func (t Theme) valid() bool {
+	return t == "" || t == ThemeClassic || t == ThemeDark || t == ThemeSky || t == ThemeNature
+}
+
+// SlideItem é um bloco de um slide de cards ou de comparação.
+type SlideItem struct {
+	Label string
+	Text  string
+}
+
 // Slide é uma página de apresentação. Notes é a fala do professor: não vai
-// para a projeção nem para a impressão.
+// para a projeção nem para a impressão. Kicker é o rótulo curto acima do
+// título. Answer é a alternativa correta do quiz, contada a partir de 1; 0 é
+// quiz sem gabarito.
 type Slide struct {
+	Layout  Layout
+	Kicker  string
 	Title   string
 	Bullets []string
+	Items   []SlideItem
+	Quote   string
+	Source  string
+	Answer  int
 	Notes   string
 }
 
@@ -60,6 +113,7 @@ type Material struct {
 	Outline               []string
 	Body                  string
 	Slides                []Slide
+	Theme                 Theme
 	CreatedAt, UpdatedAt  time.Time
 }
 
@@ -69,6 +123,7 @@ type Input struct {
 	Type                                                      Type
 	ClassIDs, Outline                                         []string
 	Slides                                                    []Slide
+	Theme                                                     Theme
 }
 
 // Patch contém uma atualização parcial.
@@ -77,6 +132,7 @@ type Patch struct {
 	Type                        *Type
 	ClassIDs, Outline           *[]string
 	Slides                      *[]Slide
+	Theme                       *Theme
 	Status                      *Status
 }
 
@@ -85,18 +141,38 @@ type Patch struct {
 func SlidesText(slides []Slide) string {
 	blocks := make([]string, 0, len(slides))
 	for _, s := range slides {
-		lines := make([]string, 0, len(s.Bullets)+1)
+		lines := make([]string, 0, len(s.Bullets)+len(s.Items)+2)
 		if s.Title != "" {
 			lines = append(lines, s.Title)
 		}
+		if s.Quote != "" {
+			quote := "\u201c" + s.Quote + "\u201d"
+			if s.Source != "" {
+				quote += " \u2014 " + s.Source
+			}
+			lines = append(lines, quote)
+		}
 		for _, b := range s.Bullets {
 			lines = append(lines, "- "+b)
+		}
+		for _, item := range s.Items {
+			lines = append(lines, "- "+itemText(item))
 		}
 		if len(lines) > 0 {
 			blocks = append(blocks, strings.Join(lines, "\n"))
 		}
 	}
 	return strings.Join(blocks, "\n\n")
+}
+
+func itemText(item SlideItem) string {
+	switch {
+	case item.Label == "":
+		return item.Text
+	case item.Text == "":
+		return item.Label
+	}
+	return item.Label + ": " + item.Text
 }
 
 // New cria um material validado.
@@ -108,12 +184,12 @@ func New(id, tenantID, ownerID string, in Input, origin Origin, now time.Time) (
 	return &Material{ID: id, TenantID: tenantID, OwnerID: ownerID, Title: in.Title, Type: in.Type,
 		Subject: in.Subject, Grade: in.Grade, ClassIDs: in.ClassIDs, Status: StatusDraft, Origin: origin,
 		SourcePlanID: in.SourcePlanID, IdempotencyKey: strings.TrimSpace(in.IdempotencyKey),
-		Outline: in.Outline, Body: in.Body, Slides: in.Slides, CreatedAt: now, UpdatedAt: now}, nil
+		Outline: in.Outline, Body: in.Body, Slides: in.Slides, Theme: in.Theme, CreatedAt: now, UpdatedAt: now}, nil
 }
 
 // Update valida e aplica uma atualização parcial.
 func (m *Material) Update(p Patch, now time.Time) error {
-	in := Input{Title: m.Title, Type: m.Type, Subject: m.Subject, Grade: m.Grade, ClassIDs: m.ClassIDs, SourcePlanID: m.SourcePlanID, Outline: m.Outline, Body: m.Body, Slides: m.Slides}
+	in := Input{Title: m.Title, Type: m.Type, Subject: m.Subject, Grade: m.Grade, ClassIDs: m.ClassIDs, SourcePlanID: m.SourcePlanID, Outline: m.Outline, Body: m.Body, Slides: m.Slides, Theme: m.Theme}
 	if p.Title != nil {
 		in.Title = *p.Title
 	}
@@ -138,6 +214,9 @@ func (m *Material) Update(p Patch, now time.Time) error {
 	if p.Slides != nil {
 		in.Slides = *p.Slides
 	}
+	if p.Theme != nil {
+		in.Theme = *p.Theme
+	}
 	in = normalize(in)
 	if err := validate(in, m.Origin); err != nil {
 		return err
@@ -150,7 +229,7 @@ func (m *Material) Update(p Patch, now time.Time) error {
 		}
 	}
 	m.Title, m.Type, m.Subject, m.Grade, m.ClassIDs = in.Title, in.Type, in.Subject, in.Grade, in.ClassIDs
-	m.Outline, m.Body, m.Slides, m.Status, m.UpdatedAt = in.Outline, in.Body, in.Slides, status, now
+	m.Outline, m.Body, m.Slides, m.Theme, m.Status, m.UpdatedAt = in.Outline, in.Body, in.Slides, in.Theme, status, now
 	return nil
 }
 
@@ -168,6 +247,10 @@ func normalize(in Input) Input {
 	in.SourcePlanID, in.Body = strings.TrimSpace(in.SourcePlanID), strings.TrimSpace(in.Body)
 	in.ClassIDs, in.Outline = clean(in.ClassIDs), clean(in.Outline)
 	in.Slides = cleanSlides(in.Slides)
+	in.Theme = Theme(strings.TrimSpace(string(in.Theme)))
+	if in.Theme == ThemeClassic {
+		in.Theme = ""
+	}
 	if len(in.Slides) > 0 {
 		in.Body = SlidesText(in.Slides)
 	}
@@ -181,14 +264,44 @@ func cleanSlides(slides []Slide) []Slide {
 	}
 	out := make([]Slide, 0, len(slides))
 	for _, s := range slides {
-		s = Slide{Title: strings.TrimSpace(s.Title), Bullets: clean(s.Bullets), Notes: strings.TrimSpace(s.Notes)}
-		if s.Title == "" && len(s.Bullets) == 0 && s.Notes == "" {
+		s = cleanSlide(s)
+		if s.Title == "" && len(s.Bullets) == 0 && len(s.Items) == 0 && s.Quote == "" && s.Notes == "" {
 			continue
 		}
 		out = append(out, s)
 	}
 	if len(out) == 0 {
 		return nil
+	}
+	return out
+}
+
+// cleanSlide apara os textos, descarta blocos vazios e campos que o layout
+// não usa, e zera o gabarito que não aponta para uma alternativa.
+func cleanSlide(s Slide) Slide {
+	out := Slide{
+		Layout: Layout(strings.TrimSpace(string(s.Layout))), Kicker: strings.TrimSpace(s.Kicker),
+		Title: strings.TrimSpace(s.Title), Bullets: clean(s.Bullets), Notes: strings.TrimSpace(s.Notes),
+	}
+	if out.Layout == "" {
+		out.Layout = LayoutBullets
+	}
+	switch out.Layout {
+	case LayoutCards, LayoutCompare:
+		for _, item := range s.Items {
+			item = SlideItem{Label: strings.TrimSpace(item.Label), Text: strings.TrimSpace(item.Text)}
+			if item.Label != "" || item.Text != "" {
+				out.Items = append(out.Items, item)
+			}
+		}
+		out.Bullets = nil
+	case LayoutQuote:
+		out.Quote, out.Source = strings.TrimSpace(s.Quote), strings.TrimSpace(s.Source)
+		out.Bullets = nil
+	case LayoutQuiz:
+		if s.Answer >= 1 && s.Answer <= len(out.Bullets) {
+			out.Answer = s.Answer
+		}
 	}
 	return out
 }
@@ -206,6 +319,17 @@ func validate(in Input, origin Origin) error {
 	}
 	if len(in.Slides) > MaxSlides {
 		fields = append(fields, lessonplan.FieldError{Field: "slides", Reason: "too_many"})
+	}
+	for i, s := range in.Slides {
+		if !s.Layout.valid() {
+			fields = append(fields, lessonplan.FieldError{Field: fmt.Sprintf("slides[%d].layout", i), Reason: "invalid"})
+		}
+		if len(s.Items) > MaxSlideItems {
+			fields = append(fields, lessonplan.FieldError{Field: fmt.Sprintf("slides[%d].items", i), Reason: "too_many"})
+		}
+	}
+	if !in.Theme.valid() {
+		fields = append(fields, lessonplan.FieldError{Field: "theme", Reason: "invalid"})
 	}
 	if len(fields) > 0 {
 		return lessonplan.Invalid("material inválido", fields...)
