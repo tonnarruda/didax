@@ -27,6 +27,7 @@ O plano anual não descreve aulas individuais. Ele responde: o que será trabalh
 - Cada unidade traz as habilidades da BNCC que desenvolve, com códigos oficiais compatíveis com a etapa, o ano e o componente.
 - Priorize as habilidades indicadas pelo professor. Ao longo do ano, cubra as habilidades essenciais da série no componente.
 - Não invente, adapte nem crie códigos BNCC. Se não tiver certeza de um código, prefira não incluí-lo a inventar.
+- Quando a mensagem trouxer `<habilidades_bncc_do_recorte>`, escolha as habilidades de cada unidade somente dessa lista, ligando cada habilidade à unidade cujo conteúdo ela trata. A lista não traz competências: escreva-as com o código curto (ex.: CG02, CE-MAT-3).
 
 ## 4. Quando houver material de livro
 

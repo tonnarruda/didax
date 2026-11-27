@@ -2,6 +2,7 @@ package aichat
 
 import (
 	"context"
+	"errors"
 	"strings"
 	"testing"
 	"time"
@@ -9,6 +10,7 @@ import (
 	"github.com/tonnarruda/didax/backend/internal/adapters/ai"
 	"github.com/tonnarruda/didax/backend/internal/adapters/memrepo"
 	"github.com/tonnarruda/didax/backend/internal/app/calendar"
+	domainchat "github.com/tonnarruda/didax/backend/internal/domain/aichat"
 	"github.com/tonnarruda/didax/backend/internal/domain/calevent"
 	"github.com/tonnarruda/didax/backend/internal/domain/lessonplan"
 	"github.com/tonnarruda/didax/backend/internal/pkg/sys"
@@ -138,5 +140,37 @@ func TestInvalidActorRejected(t *testing.T) {
 	bad := lessonplan.Actor{TenantID: "t", Role: lessonplan.RoleProfessor}
 	if _, err := service.PostMessage(context.Background(), bad, "oi"); lessonplan.CodeOf(err) != lessonplan.CodeValidation {
 		t.Fatalf("PostMessage() = %v", err)
+	}
+}
+
+// racyRepo simula a corrida da primeira visita: a busca não acha a conversa,
+// outra requisição cria no meio, e a gravação desta falha no índice único.
+type racyRepo struct {
+	finds   int
+	created *domainchat.Thread
+}
+
+func (r *racyRepo) FindAIChatThread(_ context.Context, tenantID, ownerID string) (*domainchat.Thread, error) {
+	r.finds++
+	if r.finds == 1 {
+		return nil, lessonplan.NotFound("conversa não encontrada")
+	}
+	return r.created, nil
+}
+
+func (r *racyRepo) UpsertAIChatThread(context.Context, *domainchat.Thread) error {
+	return lessonplan.Internal("falha ao gravar conversa", errors.New("E11000 duplicate key"))
+}
+
+func TestEnsureThreadSurvivesConcurrentCreate(t *testing.T) {
+	winner := domainchat.NewThread("thr_vencedora", "t", "u", time.Now())
+	repo := &racyRepo{created: winner}
+	svc := New(repo, nil, &ai.Fake{}, &sys.FixedClock{T: time.Now()}, &sys.SeqIDGen{})
+	got, err := svc.EnsureThread(context.Background(), lessonplan.Actor{TenantID: "t", UserID: "u", Role: lessonplan.RoleProfessor})
+	if err != nil {
+		t.Fatalf("EnsureThread com corrida = erro %v, quer a conversa já criada", err)
+	}
+	if got.ID != "thr_vencedora" {
+		t.Fatalf("conversa = %s, quer a criada pela outra requisição", got.ID)
 	}
 }

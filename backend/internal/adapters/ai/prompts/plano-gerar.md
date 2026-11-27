@@ -23,6 +23,7 @@ A BNCC é a principal referência curricular para a elaboração do plano.
 Regras obrigatórias:
 
 - Inclua pelo menos uma competência e uma habilidade da BNCC, com seus respectivos códigos oficiais e descrições.
+- Quando a mensagem trouxer `<habilidades_bncc_do_recorte>`, escolha as habilidades somente dessa lista. Prefira as do bloco "Relacionadas ao assunto" e use uma habilidade só se o texto dela tratar do conteúdo da aula: não inclua habilidade de outro tema só por ser do mesmo ano. A lista não traz competências: escreva-as com o código curto (ex.: CG02 para competência geral, CE-MAT-3 para competência específica de Matemática).
 - Utilize códigos compatíveis com a etapa de ensino, o ano escolar e o componente curricular informado.
 - Priorize as habilidades indicadas pelo professor.
 - Quando uma habilidade indicada não for diretamente compatível, procure uma habilidade oficial equivalente ou pedagogicamente próxima.
@@ -31,7 +32,7 @@ Regras obrigatórias:
 - Diferencie competências gerais, competências específicas de área e competências específicas de componente curricular, quando aplicável.
 - Garanta coerência entre as competências, habilidades, objetivos de aprendizagem, conteúdos e atividades propostas.
 
-Se não houver segurança sobre a validade de um código ou sua descrição, não invente. Utilize uma fonte oficial da BNCC para verificar a informação. Se não for possível confirmar, sinalize a limitação em vez de apresentar informação falsa.
+Se não houver segurança sobre a validade de um código ou sua descrição, não invente. A lista `<habilidades_bncc_do_recorte>`, quando vier, é a fonte oficial: confira nela. Se não for possível confirmar, sinalize a limitação em vez de apresentar informação falsa.
 
 ## 3. Construção dos objetivos de aprendizagem
 

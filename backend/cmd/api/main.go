@@ -97,6 +97,10 @@ func runWithContext(rootCtx context.Context) error {
 	if err != nil {
 		return err
 	}
+	// O Tuco consulta o catálogo oficial antes de citar habilidade.
+	if c, ok := contentAI.(*ai.Claude); ok && bnccCatalog.Len() > 0 {
+		c.SetBNCC(bnccCatalog)
+	}
 
 	if mr, ok := repo.(*mongoadapter.Repo); ok {
 		seedCtx, seedCancel := context.WithTimeout(rootCtx, 60*time.Second)
@@ -192,6 +196,9 @@ func runWithContext(rootCtx context.Context) error {
 		return fmt.Errorf("repositório sem suporte a conversa de IA")
 	}
 	aichatSvc := aichat.New(chatRepo, calendarSvc, contentAI, clock, ids).WithPlans(svc) // P3.4
+	if bnccCatalog != nil && bnccCatalog.Len() > 0 {
+		aichatSvc.SetCatalog(bnccCatalog) // descrição BNCC do chat sempre a oficial
+	}
 	homeSvc := home.New(repo, assessmentRepo, materialRepo, classRepo, correctionRepo, calendarSvc, reportsSvc, aichatSvc, settingsSvc, clock)
 	// B6: as preferências de notificação do usuário passam a valer.
 	notificationsSvc := notifications.New(calendarSvc, correctionRepo, repo, clock).WithPreferences(settingsSvc)

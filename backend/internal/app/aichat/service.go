@@ -26,6 +26,7 @@ type Service struct {
 	clock    sys.Clock
 	ids      sys.IDGen
 	plans    PlanSummarizer
+	catalog  SkillCatalog
 }
 
 // New monta o serviço de conversa. repo e ai podem ser nil só para a dica diária.
@@ -50,6 +51,12 @@ func (s *Service) EnsureThread(ctx context.Context, actor lessonplan.Actor) (*do
 	}
 	thread = domainchat.NewThread(s.ids.NewID("thr"), actor.TenantID, actor.UserID, s.clock.Now())
 	if err := s.repo.UpsertAIChatThread(ctx, thread); err != nil {
+		// Duas requisições simultâneas na primeira visita (a tela lê a conversa
+		// duas vezes) tentam criar a mesma conversa; o índice único
+		// (tenant_id, owner_id) recusa a segunda. A conversa existe: devolve ela.
+		if existing, findErr := s.repo.FindAIChatThread(ctx, actor.TenantID, actor.UserID); findErr == nil {
+			return existing, nil
+		}
 		return nil, err
 	}
 	return thread, nil
@@ -112,6 +119,8 @@ func (s *Service) PostMessageWith(ctx context.Context, actor lessonplan.Actor, c
 	if err != nil {
 		return nil, lessonplan.PreserveAIError(err)
 	}
+	// O professor só vê habilidade BNCC com o texto oficial do catálogo.
+	reply = groundSkills(reply, s.catalog)
 	if err := thread.AddMessage(domainchat.RoleAssistant, reply, now); err != nil {
 		return nil, err
 	}
