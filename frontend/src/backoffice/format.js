@@ -438,6 +438,49 @@ export function aiUserName(u) {
 }
 
 /**
+ * Nome curto de um modelo: "claude-haiku-5-5" vira "Haiku 5.5" e
+ * "claude-sonnet-5" vira "Sonnet 5". Formato desconhecido (com data,
+ * prefixo de nuvem) aparece como veio.
+ */
+export function aiModelLabel(id = '') {
+  const m = /^claude-([a-z]+)-(\d+)(?:-(\d))?$/.exec(id)
+  if (!m) return id
+  const name = m[1][0].toUpperCase() + m[1].slice(1)
+  return m[3] ? `${name} ${m[2]}.${m[3]}` : `${name} ${m[2]}`
+}
+
+/**
+ * Coluna "Onde usou" do "Gasto de IA por pessoa": a funcionalidade de maior
+ * gasto e quantas outras a pessoa usou.
+ */
+export function aiUserWhereSummary(u) {
+  const list = u?.by_feature ?? []
+  if (list.length === 0) return '—'
+  const first = aiFeatureLabel(list[0].feature)
+  return list.length > 1 ? `${first} e mais ${list.length - 1}` : first
+}
+
+/**
+ * Detalhe de uma pessoa: cada funcionalidade em que usou IA, na ordem que a
+ * API manda (maior gasto primeiro), com a parte do gasto da pessoa. Sem
+ * gasto conhecido (só modelos sem preço), a parte é pelas chamadas.
+ */
+export function aiUserFeatureRows(u) {
+  const list = u?.by_feature ?? []
+  const totalCost = list.reduce((sum, f) => sum + Number(f.cost_micro_usd ?? 0), 0)
+  const totalCount = list.reduce((sum, f) => sum + Number(f.count ?? 0), 0)
+  return list.map((f) => ({
+    feature: f.feature,
+    label: aiFeatureLabel(f.feature),
+    count: Number(f.count ?? 0),
+    errors: Number(f.errors ?? 0),
+    cost_micro_usd: Number(f.cost_micro_usd ?? 0),
+    share: totalCost > 0 ? aiShare(f.cost_micro_usd, totalCost) : aiShare(f.count, totalCount),
+    models: (f.models ?? []).map(aiModelLabel),
+  }))
+}
+
+/**
  * Variação do gasto de 7 dias contra os 7 anteriores, em texto. Sem base de
  * comparação, diz isso em vez de mostrar "+∞%".
  */

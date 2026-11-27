@@ -3,6 +3,9 @@ import { test } from 'node:test'
 
 import {
   aiFeatureLabel,
+  aiModelLabel,
+  aiUserFeatureRows,
+  aiUserWhereSummary,
   aiFeatureRows,
   aiShare,
   aiUserName,
@@ -329,4 +332,49 @@ test('pieSlices agrupa o excedente em "Outras" e a cor segue o nome, não a posi
 
   assert.deepEqual(pieSlices([{ id: 'x', name: 'X', value: 0 }]), [])
   assert.deepEqual(pieSlices(null), [])
+})
+
+// Gasto da Prof. Ana na rodada R2 do QA HAIKU-PROMPTS (micro-dólares reais).
+const anaR2 = {
+  by_feature: [
+    { feature: 'plano_gerar', count: 1, errors: 0, cost_micro_usd: 53608, models: ['claude-sonnet-5'] },
+    { feature: 'chat', count: 5, errors: 0, cost_micro_usd: 2359, models: ['claude-haiku-5-5'] },
+    { feature: 'feedback', count: 1, errors: 1, cost_micro_usd: 406, models: ['claude-haiku-5-5'] },
+    { feature: 'plano_perguntas', count: 1, errors: 0, cost_micro_usd: 161, models: ['claude-haiku-5-5', 'claude-sonnet-5'] },
+  ],
+}
+
+test('aiModelLabel encurta o id do modelo e mantém formatos desconhecidos', () => {
+  assert.equal(aiModelLabel('claude-haiku-5-5'), 'Haiku 5.5')
+  assert.equal(aiModelLabel('claude-sonnet-5'), 'Sonnet 5')
+  assert.equal(aiModelLabel('claude-opus-5-5'), 'Opus 5.5')
+  assert.equal(aiModelLabel('claude-haiku-4-5-20251001'), 'claude-haiku-4-5-20251001')
+  assert.equal(aiModelLabel('anthropic.claude-sonnet-5'), 'anthropic.claude-sonnet-5')
+})
+
+test('aiUserWhereSummary mostra a funcionalidade de maior gasto e quantas outras', () => {
+  assert.equal(aiUserWhereSummary(anaR2), 'Gerar plano de aula e mais 3')
+  assert.equal(aiUserWhereSummary({ by_feature: [anaR2.by_feature[1]] }), 'Chat do Tuco')
+  assert.equal(aiUserWhereSummary({ by_feature: [] }), '—')
+  assert.equal(aiUserWhereSummary({}), '—')
+})
+
+test('aiUserFeatureRows detalha cada funcionalidade com a parte do gasto da pessoa', () => {
+  const rows = aiUserFeatureRows(anaR2)
+  assert.deepEqual(
+    rows.map((r) => [r.label, r.count, r.errors, r.share, r.models.join(', ')]),
+    [
+      ['Gerar plano de aula', 1, 0, '95%', 'Sonnet 5'],
+      ['Chat do Tuco', 5, 0, '4%', 'Haiku 5.5'],
+      ['Feedback de correção', 1, 1, '1%', 'Haiku 5.5'],
+      ['Perguntas antes de gerar o plano', 1, 0, '<1%', 'Haiku 5.5, Sonnet 5'],
+    ],
+  )
+  // Só modelos sem preço: a parte vem das chamadas, não "0%" em tudo.
+  const unpriced = aiUserFeatureRows({ by_feature: [
+    { feature: 'chat', count: 3, cost_micro_usd: 0 },
+    { feature: 'feedback', count: 1, cost_micro_usd: 0 },
+  ] })
+  assert.deepEqual(unpriced.map((r) => r.share), ['75%', '25%'])
+  assert.deepEqual(aiUserFeatureRows({}), [])
 })

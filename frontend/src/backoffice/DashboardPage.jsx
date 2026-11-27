@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react'
+import { Fragment, useCallback, useEffect, useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 
 import { IconLink } from '../components/icons/Icons.jsx'
@@ -10,8 +10,10 @@ import {
   aiFeatureLabel,
   aiFeatureRows,
   aiShare,
+  aiUserFeatureRows,
   aiUserName,
   aiUserRows,
+  aiUserWhereSummary,
   costDelta,
   costPerCall,
   dayLabel,
@@ -492,8 +494,17 @@ function AIFeaturePanel({ data }) {
  */
 function AIUsersPanel({ data }) {
   const [schoolId, setSchoolId] = useState('')
+  const [open, setOpen] = useState(() => new Set())
   const rows = aiUserRows(data, schoolId)
   const schools = data.per_school.filter((s) => (s.ai_users ?? []).length > 0)
+  const columns = schoolId ? 6 : 7
+  const toggle = (key) =>
+    setOpen((prev) => {
+      const next = new Set(prev)
+      if (next.has(key)) next.delete(key)
+      else next.add(key)
+      return next
+    })
 
   return (
     <div className="bo__card bo__panel" data-testid="ai-by-user">
@@ -524,12 +535,21 @@ function AIUsersPanel({ data }) {
                 <th className="num">Chamadas</th>
                 <th className="num">Tokens (entrada / saída)</th>
                 <th className="num">Gasto estimado</th>
-                <th>Onde mais gastou</th>
+                <th>Onde usou</th>
+                <th>
+                  <span className="sr-only">Detalhe</span>
+                </th>
               </tr>
             </thead>
             <tbody>
-              {rows.map((u) => (
-                <tr key={`${u.school_id}|${u.user_id}`}>
+              {rows.map((u, i) => {
+                const key = `${u.school_id}|${u.user_id}`
+                const isOpen = open.has(key)
+                const detailId = `ai-user-detail-${i}`
+                const features = aiUserFeatureRows(u)
+                return (
+                <Fragment key={key}>
+                <tr className={isOpen ? 'bo__row--open' : undefined}>
                   <td data-primary>
                     <span className={u.name ? 'bo__strong' : 'bo__muted'}>{aiUserName(u)}</span>
                     {u.role && <div className="bo__muted">{ROLE_LABEL[u.role] ?? u.role}</div>}
@@ -551,9 +571,58 @@ function AIUsersPanel({ data }) {
                       {u.unpriced > 0 && <span className="bo__muted">+ {formatCount(u.unpriced)} sem preço</span>}
                     </span>
                   </td>
-                  <td data-label="Onde mais gastou">{u.by_feature?.length ? aiFeatureLabel(u.by_feature[0].feature) : '—'}</td>
+                  <td data-label="Onde usou">{aiUserWhereSummary(u)}</td>
+                  <td className="bo__actions">
+                    {features.length > 0 && (
+                      <button
+                        type="button"
+                        className="bo__linkbtn"
+                        aria-expanded={isOpen}
+                        aria-controls={detailId}
+                        onClick={() => toggle(key)}
+                      >
+                        {isOpen ? 'Ocultar' : 'Detalhar'}
+                        <span className="sr-only"> o uso de IA de {aiUserName(u)}</span>
+                      </button>
+                    )}
+                  </td>
                 </tr>
-              ))}
+                {isOpen && (
+                  <tr className="bo__ai-detail" id={detailId}>
+                    <td colSpan={columns}>
+                      <table className="bo__subtable" aria-label={`Onde ${aiUserName(u)} usou a IA`}>
+                        <thead>
+                          <tr>
+                            <th>Funcionalidade</th>
+                            <th className="num">Chamadas</th>
+                            <th className="num">Gasto estimado</th>
+                            <th className="num">% do gasto</th>
+                            <th>Modelos</th>
+                          </tr>
+                        </thead>
+                        <tbody>
+                          {features.map((f) => (
+                            <tr key={f.feature}>
+                              <td data-primary>{f.label}</td>
+                              <td data-label="Chamadas" className="num">
+                                <span className="bo__stack">
+                                  {formatCount(f.count)}
+                                  {f.errors > 0 && <span className="bo__muted">{formatCount(f.errors)} com erro</span>}
+                                </span>
+                              </td>
+                              <td data-label="Gasto estimado" className="num">{formatUSD(f.cost_micro_usd)}</td>
+                              <td data-label="% do gasto" className="num">{f.share}</td>
+                              <td data-label="Modelos" className="bo__muted">{f.models.join(', ') || '—'}</td>
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                    </td>
+                  </tr>
+                )}
+                </Fragment>
+                )
+              })}
             </tbody>
           </table>
         </div>

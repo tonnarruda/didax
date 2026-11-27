@@ -769,6 +769,16 @@ a.bo__strong {
     content: none;
   }
 
+  /* Mais específico que a regra de computador, que vem depois no arquivo. */
+  .bo__table.bo__table--cards .bo__ai-detail > td {
+    padding: 0 0 4px;
+    background: none;
+  }
+
+  .bo__table--cards .bo__subtable tr {
+    padding: 8px 12px;
+  }
+
   .bo__tablewrap {
     overflow-x: visible;
   }
@@ -1443,6 +1453,73 @@ circle.bo__slice { fill: none; }
     min-width: 0;
     padding: 0 5px;
   }
+}
+
+/* "Gasto de IA por pessoa": botão Detalhar e a subtabela de onde a pessoa usou IA. */
+.bo__linkbtn {
+  padding: 4px 2px;
+  border: 0;
+  background: none;
+  font: inherit;
+  font-size: 13px;
+  font-weight: var(--w-semibold);
+  color: var(--didax-link);
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.bo__linkbtn:hover {
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+.bo__linkbtn:focus-visible {
+  outline: 2px solid var(--didax-violet);
+  outline-offset: 2px;
+  border-radius: 4px;
+}
+
+.bo__row--open > td {
+  border-bottom-color: transparent;
+}
+
+.bo__table .bo__ai-detail > td {
+  padding: 0 14px 14px 30px;
+  background: var(--surface-page);
+}
+
+.bo__subtable {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 13px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--r-md, 8px);
+}
+
+.bo__subtable th {
+  padding: 8px 12px;
+  text-align: left;
+  font-size: 12px;
+  font-weight: var(--w-medium);
+  color: var(--text-muted);
+  border-bottom: 1px solid var(--border);
+  white-space: nowrap;
+}
+
+.bo__subtable td {
+  padding: 8px 12px;
+  border-bottom: 1px solid var(--border-soft);
+  vertical-align: middle;
+}
+
+.bo__subtable tr:last-child td {
+  border-bottom: 0;
+}
+
+.bo__subtable .num {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
 }
 
 /* Seletor de escola no cabeçalho de um painel (BO-15). */
