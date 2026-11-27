@@ -1,6 +1,7 @@
 package httpapi_test
 
 import (
+	"encoding/json"
 	"net/http"
 	"strings"
 	"testing"
@@ -154,5 +155,34 @@ func TestStudentCannotDrainSchoolAIQuota(t *testing.T) {
 		if rec := a.do(http.MethodPost, "/v1/lesson-plans/generate", body); rec.Code != http.StatusCreated {
 			t.Fatalf("professora, geração %d = %d; a cota foi consumida por aluno. corpo: %s", i+1, rec.Code, rec.Body)
 		}
+	}
+}
+
+// Handoff de slides gera com IA e consome a cota; handoff de folha não chama
+// a IA e não consome.
+func TestHandoffDeSlidesConsomeCotaDeIA(t *testing.T) {
+	a := newAPI(t)
+	a.srv.SetAIRateLimit(1, time.Minute)
+
+	worksheet := map[string]any{"source_plan_id": "p_1", "title": "Água", "type": "worksheet", "body": "texto", "idempotency_key": "k_ws"}
+	if rec := a.do(http.MethodPost, "/v1/materials/from-handoff", worksheet); rec.Code != http.StatusCreated {
+		t.Fatalf("handoff de folha = %d, corpo: %s", rec.Code, rec.Body)
+	}
+	slides := map[string]any{"source_plan_id": "p_1", "title": "Água", "type": "slides", "outline": []string{"Ciclo"}, "idempotency_key": "k_s1"}
+	first := a.do(http.MethodPost, "/v1/materials/from-handoff", slides)
+	if first.Code != http.StatusCreated {
+		t.Fatalf("1º handoff de slides = %d, corpo: %s", first.Code, first.Body)
+	}
+	var created struct {
+		Slides []struct {
+			Layout string `json:"layout"`
+		} `json:"slides"`
+	}
+	if err := json.Unmarshal(first.Body.Bytes(), &created); err != nil || len(created.Slides) == 0 || created.Slides[0].Layout != "cover" {
+		t.Fatalf("handoff de slides sem slides gerados: %v, %s", err, first.Body)
+	}
+	slides["idempotency_key"] = "k_s2"
+	if second := a.do(http.MethodPost, "/v1/materials/from-handoff", slides); second.Code != http.StatusTooManyRequests {
+		t.Fatalf("2º handoff de slides = %d, quer 429", second.Code)
 	}
 }
