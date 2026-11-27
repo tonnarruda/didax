@@ -287,9 +287,20 @@ paths:
     post:
       tags: [IA, Planos]
       summary: Gerar plano com IA a partir do wizard
+      parameters:
+        - name: stream
+          in: query
+          required: false
+          schema: { type: string, enum: ['1'] }
+          description: |
+            P2.4. Com `stream=1`, depois que a IA começa a responde em `text/event-stream`:
+            eventos `progress` (`{"section":"objectives"}`) a cada seção, e no fim `plan`
+            (o plano) ou `error` (o envelope de erro com `status`). Erros de validação, que
+            acontecem antes da IA, continuam como JSON com o status HTTP normal.
       description: |
         FR-02, FR-04. `subject`, `grade` e `theme` são obrigatórios; o resto
-        refina o resultado.
+        refina o resultado. Em multipart, `reference_file` (PDF, PNG, JPEG ou WEBP, até
+        12 MB) é o material de referência do plano de aula (P2.3); não é guardado.
 
         BR-03 — a IA sempre considera a BNCC: uma geração que não traga ao menos
         uma competência **e** uma habilidade é rejeitada com
@@ -739,6 +750,174 @@ paths:
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
 
+  /lesson-plans/clarify:
+    post:
+      tags: [IA]
+      summary: Perguntas antes de gerar o plano
+      description: |
+        P2.1. Recebe o mesmo corpo do generate e devolve de 0 a 3 perguntas de múltipla
+        escolha que deixariam o plano mais específico. Não cria nada. Plano anual: lista vazia.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/WizardInput' }
+      responses:
+        '200': { description: '`{"questions":[{"question","options":[...]}]}`' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '422': { $ref: '#/components/responses/ValidationFailed' }
+
+  /lesson-plans/{id}/lessons:
+    parameters: [{ $ref: '#/components/parameters/PlanId' }]
+    get:
+      tags: [Planos]
+      summary: Listar aulas agendadas do plano
+      description: P1.1. Cada aula é um evento do calendário do tipo `aula` com `ref_type=lesson_plan`.
+      responses:
+        '200': { description: Aulas em ordem de data }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '404': { $ref: '#/components/responses/NotFound' }
+    post:
+      tags: [Planos]
+      summary: Agendar aula do plano
+      description: |
+        P1.1. Cria o evento no calendário no dia dado, no horário da turma (ou `start_time`),
+        com a duração do plano. A turma precisa ser do professor e passa a constar no plano.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [class_id, date]
+              properties:
+                class_id: { type: string }
+                date: { type: string, format: date }
+                start_time: { type: string, example: '07:30' }
+      responses:
+        '201': { description: Aula criada }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '422': { $ref: '#/components/responses/ValidationFailed' }
+
+  /lesson-plans/{id}/lessons/{lessonId}:
+    parameters:
+      - $ref: '#/components/parameters/PlanId'
+      - { name: lessonId, in: path, required: true, schema: { type: string }, example: evt_a1b2c3d4 }
+    delete:
+      tags: [Planos]
+      summary: Remover aula agendada
+      responses:
+        '204': { description: Removida }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '404': { $ref: '#/components/responses/NotFound' }
+
+  /lesson-plans/{id}/lessons/{lessonId}/record:
+    parameters:
+      - $ref: '#/components/parameters/PlanId'
+      - { name: lessonId, in: path, required: true, schema: { type: string } }
+    put:
+      tags: [Planos]
+      summary: Registrar como foi a aula
+      description: |
+        P3.1. Só depois de a aula começar e só por quem edita o plano. O registro alimenta a
+        geração do plano completo da aula seguinte da sequência.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [outcome]
+              properties:
+                outcome: { type: string, enum: [completa, parcial, nao_dada] }
+                carryover: { type: string, description: O que ficou para a próxima aula }
+                notes: { type: string }
+      responses:
+        '200': { description: Aula com o registro }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '422': { $ref: '#/components/responses/ValidationFailed' }
+
+  /lesson-plans/{id}/adaptations:
+    parameters: [{ $ref: '#/components/parameters/PlanId' }]
+    get:
+      tags: [Planos]
+      summary: Listar versões adaptadas do plano
+      responses:
+        '200': { description: '`{"items":[{"id","title","action","label","version"}]}`' }
+        '404': { $ref: '#/components/responses/NotFound' }
+    post:
+      tags: [IA]
+      summary: Criar versão adaptada (TEA, TDAH, baixa alfabetização)
+      description: |
+        P3.3. Cria um plano novo ligado ao original (`adaptation`); o original não muda.
+        Se a mesma adaptação já existe, devolve 200 com ela, sem chamar a IA.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [action]
+              properties:
+                action: { type: string, enum: [adapt_asd, adapt_adhd, adapt_low_literacy] }
+      responses:
+        '201': { description: Versão criada }
+        '200': { description: Versão que já existia }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '422': { $ref: '#/components/responses/ValidationFailed' }
+
+  /lesson-plans/{id}/sequence:
+    parameters: [{ $ref: '#/components/parameters/PlanId' }]
+    post:
+      tags: [IA]
+      summary: Gerar as aulas de uma unidade do plano anual
+      description: |
+        P1.2. Uma chamada à IA monta o esboço das aulas da unidade; cada aula vira um plano de
+        aula em rascunho, vinculado à unidade (`sequence`), à turma e à data no calendário.
+        A quantidade de `dates` é a quantidade de aulas (máx. 30).
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [period_index, unit_index, class_id, dates]
+              properties:
+                period_index: { type: integer }
+                unit_index: { type: integer }
+                class_id: { type: string }
+                dates: { type: array, maxItems: 30, items: { type: string, format: date } }
+                duration_minutes: { type: integer, default: 50 }
+      responses:
+        '201': { description: Rascunhos (`plans`) e aulas (`lessons`) criados, em ordem de data }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '422': { $ref: '#/components/responses/ValidationFailed' }
+
+  /lesson-plans/{id}/complete:
+    parameters: [{ $ref: '#/components/parameters/PlanId' }]
+    post:
+      tags: [IA]
+      summary: Gerar o plano completo de um rascunho
+      description: P1.2. Usa título, objetivos, habilidades e o lugar na sequência como ponto de partida. Grava nova versão (`ai:complete`).
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [expected_version]
+              properties:
+                expected_version: { type: integer }
+      responses:
+        '200': { description: Plano completo }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+
   /lesson-plans/{id}/export:
     parameters: [{ $ref: '#/components/parameters/PlanId' }]
     get:
@@ -979,7 +1158,7 @@ components:
           example:
             error:
               code: ai_invalid_output
-              message: 'a IA devolveu um plano inválido: competencies (required_by_bncc)'
+              message: 'a IA devolveu um resultado inválido: competencies (required_by_bncc)'
               retryable: false
 
   schemas:
@@ -998,7 +1177,7 @@ components:
 
     Methodology:
       type: string
-      enum: [aula_expositiva, sala_invertida, abp, gamificacao, ensino_hibrido]
+      enum: [aula_expositiva, sala_invertida, abp, gamificacao, ensino_hibrido, aprendizagem_problemas, mao_na_massa, modelo_5e, investigacao, estudo_caso]
 
     ClassLevel:
       type: string
@@ -1179,7 +1358,10 @@ components:
         attachments:
           type: array
           items: { $ref: '#/components/schemas/WizardAttachment' }
-        web_search: { type: boolean, default: false }
+        web_search: { type: boolean, default: false, deprecated: true }
+        class_ids:
+          type: array
+          items: { type: string }
         kind: { type: string, enum: [aula, anual] }
         base: { type: string, enum: [zero, livro] }
         book_title: { type: string }
@@ -1541,12 +1723,18 @@ components:
           default: pt-BR
         attachments:
           type: array
-          description: Metadados de arquivos de apoio (sem upload nesta iteração).
+          description: 'Recursos disponíveis na escola (ex.: projetor). Só o nome; não há upload.'
           items: { $ref: '#/components/schemas/WizardAttachment' }
         web_search:
           type: boolean
           default: false
-          description: Flag no prompt; não ativa tool de busca real nesta iteração.
+          deprecated: true
+          description: Aceito por compatibilidade e ignorado; não há busca real ligada à geração.
+        class_ids:
+          type: array
+          maxItems: 50
+          description: Turmas a que o plano gerado fica vinculado (opcional).
+          items: { type: string }
 
     ShareRequest:
       type: object

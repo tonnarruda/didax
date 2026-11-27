@@ -66,8 +66,8 @@ describe('Plano anual e plano a partir de livro (FR-38..FR-47)', () => {
 
     // Ações de aula não aparecem no painel de IA do anual.
     const rail = page.getByRole('complementary', { name: 'Ações com IA' })
-    await expect(rail.getByRole('button', { name: 'Resumir' })).toBeVisible()
-    await expect(rail.getByRole('button', { name: 'Tornar mais divertido' })).toHaveCount(0)
+    await expect(rail.getByRole('button', { name: 'Simplificar linguagem' })).toBeVisible()
+    await expect(rail.getByRole('button', { name: 'Criar dinâmica' })).toHaveCount(0)
   })
 
   it('professor gera plano de aula a partir do resumo e do PDF do livro @critical', async ({ actor, page }) => {

@@ -53,6 +53,7 @@ func newHarness(t *testing.T) *harness {
 		Logger:   slog.New(slog.NewTextHandler(io.Discard, nil)),
 		Handoffs: repo,
 	})
+	svc.SetSchedule(repo, repo)
 
 	return &harness{
 		t: t, svc: svc, repo: repo, ai: fake, events: events, clock: clock,
@@ -223,6 +224,30 @@ func TestGenerateWithAI(t *testing.T) {
 	}
 }
 
+func TestGenerateLinksClasses(t *testing.T) {
+	// O plano gerado nasce vinculado às turmas escolhidas no wizard: é isso que
+	// o põe no filtro por turma e no relatório de cobertura BNCC.
+	h := newHarness(t)
+	w := wizard()
+	w.ClassIDs = []string{" cls_9a ", "cls_9b", "cls_9a"}
+	p, err := h.svc.Generate(h.ctx(), h.ana, w)
+	if err != nil {
+		t.Fatalf("Generate: %v", err)
+	}
+	if got := p.Info.ClassIDs; len(got) != 2 || got[0] != "cls_9a" || got[1] != "cls_9b" {
+		t.Fatalf("class_ids = %v, quer [cls_9a cls_9b]", got)
+	}
+
+	// Falsificação: sem turma no wizard, o plano não ganha turma nenhuma.
+	p2, err := h.svc.Generate(h.ctx(), h.ana, wizard())
+	if err != nil {
+		t.Fatalf("Generate sem turma: %v", err)
+	}
+	if len(p2.Info.ClassIDs) != 0 {
+		t.Fatalf("class_ids = %v, quer vazio", p2.Info.ClassIDs)
+	}
+}
+
 func TestGenerateValidatesWizard(t *testing.T) {
 	// FR-04 — disciplina, série e tema são obrigatórios.
 	h := newHarness(t)
@@ -231,6 +256,7 @@ func TestGenerateValidatesWizard(t *testing.T) {
 		"sem série":            {Subject: "Matemática", Theme: "Frações"},
 		"sem tema":             {Subject: "Matemática", Grade: "9º ano"},
 		"metodologia inválida": {Subject: "M", Grade: "9", Theme: "F", Methodology: "telepatia"},
+		"turma em branco":      {Subject: "M", Grade: "9", Theme: "F", ClassIDs: []string{"  "}},
 	} {
 		if _, err := h.svc.Generate(h.ctx(), h.ana, w); lessonplan.CodeOf(err) != lessonplan.CodeValidation {
 			t.Errorf("%s: quer validation_failed, veio %v", name, lessonplan.CodeOf(err))
@@ -1557,5 +1583,27 @@ func TestFavoriteIsOwnerOnly(t *testing.T) {
 	}
 	if _, err := h.svc.SetFavorite(h.ctx(), h.ana, p.ID, true); err != nil {
 		t.Fatalf("a dona deveria favoritar: %v", err)
+	}
+}
+
+func TestClarify(t *testing.T) {
+	h := newHarness(t)
+	out, err := h.svc.Clarify(h.ctx(), h.ana, wizard())
+	if err != nil || len(out.Questions) != 2 || h.ai.ClarifyCalls != 1 {
+		t.Fatalf("Clarify = %+v err=%v calls=%d", out, err, h.ai.ClarifyCalls)
+	}
+	// Plano anual não pergunta (e não gasta IA).
+	if out, err := h.svc.Clarify(h.ctx(), h.ana, annualWizard(lessonplan.PeriodBimester)); err != nil || len(out.Questions) != 0 || h.ai.ClarifyCalls != 1 {
+		t.Fatalf("anual: %+v err=%v calls=%d", out, err, h.ai.ClarifyCalls)
+	}
+	// Falsificação: coordenação não gera plano nem pergunta, e briefing inválido não chama a IA.
+	if _, err := h.svc.Clarify(h.ctx(), h.coord, wizard()); lessonplan.CodeOf(err) != lessonplan.CodeForbidden {
+		t.Errorf("coordenação: %v", err)
+	}
+	if _, err := h.svc.Clarify(h.ctx(), h.ana, lessonplan.WizardInput{Grade: "9º ano"}); lessonplan.CodeOf(err) != lessonplan.CodeValidation {
+		t.Errorf("sem disciplina: %v", err)
+	}
+	if h.ai.ClarifyCalls != 1 {
+		t.Errorf("recusas chamaram a IA: %d", h.ai.ClarifyCalls)
 	}
 }

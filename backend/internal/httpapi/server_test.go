@@ -68,6 +68,7 @@ func newAPIWithBNCC(t *testing.T, catalog *bncc.Catalog) *api {
 		&sys.SeqIDGen{},
 		plans.Options{Logger: slog.New(slog.NewTextHandler(io.Discard, nil)), Handoffs: repo},
 	)
+	svc.SetSchedule(repo, repo)
 	classesSvc := classes.New(repo,
 		&sys.FixedClock{T: time.Date(2026, 5, 20, 14, 0, 0, 0, time.UTC)},
 		&sys.SeqIDGen{},
@@ -78,7 +79,7 @@ func newAPIWithBNCC(t *testing.T, catalog *bncc.Catalog) *api {
 	calendarSvc := calendar.New(repo, clock, ids)
 	settingsSvc := appsettings.New(repo, clock).WithAvatars(repo)
 	reportsSvc := reports.New(repo, repo, repo)
-	chatSvc := aichat.New(repo, calendarSvc, fake, clock, ids)
+	chatSvc := aichat.New(repo, calendarSvc, fake, clock, ids).WithPlans(svc)
 	store, err := fluencykit.NewLocalStorage(filepath.Join(t.TempDir(), "fluency-audio"))
 	if err != nil {
 		t.Fatalf("fluency storage: %v", err)

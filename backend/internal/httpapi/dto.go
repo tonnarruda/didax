@@ -27,9 +27,12 @@ type refRequest struct {
 }
 
 type stageRequest struct {
-	Name            string `json:"name"`
-	DurationMinutes int    `json:"duration_minutes"`
-	Description     string `json:"description"`
+	Name            string   `json:"name"`
+	DurationMinutes int      `json:"duration_minutes"`
+	Description     string   `json:"description"`
+	TeacherScript   string   `json:"teacher_script"`
+	StudentAction   string   `json:"student_action"`
+	Skills          []string `json:"skills"`
 }
 
 type activityRequest struct {
@@ -105,6 +108,7 @@ type generateRequest struct {
 	Language           string              `json:"language"`
 	Attachments        []attachmentRequest `json:"attachments"`
 	WebSearch          bool                `json:"web_search"`
+	ClassIDs           []string            `json:"class_ids"`
 	// FR-38/FR-45. O PDF do livro não vem no JSON: vem na parte "book_file"
 	// do multipart (ver generate).
 	Kind           string `json:"kind"`
@@ -137,6 +141,7 @@ func (r generateRequest) toWizard() lessonplan.WizardInput {
 		Language:           lessonplan.Language(r.Language),
 		Attachments:        atts,
 		WebSearch:          r.WebSearch,
+		ClassIDs:           r.ClassIDs,
 		Kind:               lessonplan.Kind(r.Kind),
 		Base:               lessonplan.Base(r.Base),
 		BookTitle:          r.BookTitle,
@@ -270,6 +275,7 @@ func toStages(in []stageRequest) []lessonplan.Stage {
 	for _, s := range in {
 		out = append(out, lessonplan.Stage{
 			Name: s.Name, DurationMinutes: s.DurationMinutes, Description: s.Description,
+			TeacherScript: s.TeacherScript, StudentAction: s.StudentAction, Skills: s.Skills,
 		})
 	}
 	return out
@@ -301,9 +307,12 @@ type refResponse struct {
 }
 
 type stageResponse struct {
-	Name            string `json:"name"`
-	DurationMinutes int    `json:"duration_minutes"`
-	Description     string `json:"description"`
+	Name            string   `json:"name"`
+	DurationMinutes int      `json:"duration_minutes"`
+	Description     string   `json:"description"`
+	TeacherScript   string   `json:"teacher_script"`
+	StudentAction   string   `json:"student_action"`
+	Skills          []string `json:"skills"`
 }
 
 type activityResponse struct {
@@ -376,7 +385,12 @@ type planResponse struct {
 	Info    infoResponse    `json:"info"`
 	Content contentResponse `json:"content"`
 
-	WizardInput *wizardResponse `json:"wizard_input,omitempty"`
+	WizardInput *wizardResponse   `json:"wizard_input,omitempty"`
+	Sequence    *sequenceResponse `json:"sequence,omitempty"`
+	// Adaptation: versão adaptada de outro plano (P3.3).
+	Adaptation *adaptationResponse `json:"adaptation,omitempty"`
+	// BNCCRemoved: códigos que a IA citou e não existem na BNCC (P2.5).
+	BNCCRemoved []string        `json:"bncc_removed,omitempty"`
 	Shares      []shareResponse `json:"shares"`
 
 	CreatedAt   time.Time  `json:"created_at"`
@@ -427,6 +441,16 @@ func newPlanResponse(p *lessonplan.Plan) planResponse {
 	if !p.ReviewedAt.IsZero() {
 		t := p.ReviewedAt
 		out.ReviewedAt = &t
+	}
+	out.BNCCRemoved = p.BNCCRemoved
+	if a := p.Adaptation; a != nil {
+		out.Adaptation = &adaptationResponse{SourcePlanID: a.SourcePlanID, Action: string(a.Action), Label: lessonplan.AdaptationLabel(a.Action)}
+	}
+	if q := p.Sequence; q != nil {
+		out.Sequence = &sequenceResponse{
+			AnnualPlanID: q.AnnualPlanID, PeriodIndex: q.PeriodIndex, UnitIndex: q.UnitIndex,
+			UnitTitle: q.UnitTitle, Position: q.Position, Total: q.Total,
+		}
 	}
 	if w := p.WizardInput; w != nil {
 		skills := make([]refResponse, 0, len(w.Skills))
@@ -487,6 +511,7 @@ func newContentResponse(c lessonplan.Content) contentResponse {
 	for _, s := range c.Stages {
 		out.Stages = append(out.Stages, stageResponse{
 			Name: s.Name, DurationMinutes: s.DurationMinutes, Description: s.Description,
+			TeacherScript: s.TeacherScript, StudentAction: s.StudentAction, Skills: nonNil(s.Skills),
 		})
 	}
 	for _, a := range c.Activities {
@@ -648,4 +673,19 @@ func newHandoffResponse(h *lessonplan.Handoff) handoffResponse {
 			Syllabus:        h.Seed.Syllabus,
 		},
 	}
+}
+
+type sequenceResponse struct {
+	AnnualPlanID string `json:"annual_plan_id"`
+	PeriodIndex  int    `json:"period_index"`
+	UnitIndex    int    `json:"unit_index"`
+	UnitTitle    string `json:"unit_title,omitempty"`
+	Position     int    `json:"position"`
+	Total        int    `json:"total"`
+}
+
+type adaptationResponse struct {
+	SourcePlanID string `json:"source_plan_id"`
+	Action       string `json:"action"`
+	Label        string `json:"label"`
 }

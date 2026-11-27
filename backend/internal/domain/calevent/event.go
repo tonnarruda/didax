@@ -22,20 +22,29 @@ const (
 	KindMeeting Kind = "reuniao"
 )
 
+// RefLessonPlan é o RefType de uma aula ligada a um plano de aula (P1.1).
+const RefLessonPlan = "lesson_plan"
+
+// SchoolZone é o fuso das datas letivas (horário de Brasília, sem horário de
+// verão desde 2019).
+var SchoolZone = time.FixedZone("America/Sao_Paulo", -3*60*60)
+
 // Event representa um compromisso no calendário.
 type Event struct {
-	ID        string    `json:"id"`
-	TenantID  string    `json:"-"`
-	OwnerID   string    `json:"-"`
-	Title     string    `json:"title"`
-	Kind      Kind      `json:"kind"`
-	StartsAt  time.Time `json:"starts_at"`
-	EndsAt    time.Time `json:"ends_at"`
-	ClassID   string    `json:"class_id,omitempty"`
-	RefType   string    `json:"ref_type,omitempty"`
-	RefID     string    `json:"ref_id,omitempty"`
-	CreatedAt time.Time `json:"created_at"`
-	UpdatedAt time.Time `json:"updated_at"`
+	ID       string    `json:"id"`
+	TenantID string    `json:"-"`
+	OwnerID  string    `json:"-"`
+	Title    string    `json:"title"`
+	Kind     Kind      `json:"kind"`
+	StartsAt time.Time `json:"starts_at"`
+	EndsAt   time.Time `json:"ends_at"`
+	ClassID  string    `json:"class_id,omitempty"`
+	RefType  string    `json:"ref_type,omitempty"`
+	RefID    string    `json:"ref_id,omitempty"`
+	// Record é o registro pós-aula (P3.1); nil até o professor registrar.
+	Record    *LessonRecord `json:"record,omitempty"`
+	CreatedAt time.Time     `json:"created_at"`
+	UpdatedAt time.Time     `json:"updated_at"`
 }
 
 // Patch contém os campos alteráveis de um evento.

@@ -1,6 +1,9 @@
 package lessonplan
 
-import "time"
+import (
+	"strings"
+	"time"
+)
 
 // Motivos de versão. Aparecem no histórico para explicar cada snapshot.
 const (
@@ -11,6 +14,12 @@ const (
 	ReasonDuplicated = "duplicated"
 	reasonRestored   = "restored:"
 	reasonAI         = "ai:"
+	// ReasonAdapted marca a versão adaptada criada a partir de outro plano (P3.3).
+	ReasonAdapted = "adapted"
+	// ReasonSequenced marca o rascunho criado pela sequência da unidade (P1.2).
+	ReasonSequenced = "sequenced"
+	// ReasonCompleted marca o plano completo gerado sobre um rascunho (P1.2).
+	ReasonCompleted = reasonAI + "complete"
 )
 
 // ReasonRestored monta o motivo de uma restauração de versão — FR-16.
@@ -167,6 +176,15 @@ func diffStages(from, to []Stage) []Change {
 					Field:  path + ".description",
 					Before: a.Description, After: b.Description,
 				})
+			}
+			if a.TeacherScript != b.TeacherScript {
+				out = append(out, Change{Field: path + ".teacher_script", Before: a.TeacherScript, After: b.TeacherScript})
+			}
+			if a.StudentAction != b.StudentAction {
+				out = append(out, Change{Field: path + ".student_action", Before: a.StudentAction, After: b.StudentAction})
+			}
+			if strings.Join(a.Skills, ",") != strings.Join(b.Skills, ",") {
+				out = append(out, Change{Field: path + ".skills", Before: a.Skills, After: b.Skills})
 			}
 		}
 	}

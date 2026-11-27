@@ -1,0 +1,204 @@
+/* Aulas agendadas do plano (P1.1). Segue o padrão dos cards do editor
+   (.ie-card): cabeçalho 14px 16px 0, corpo 12px 16px 16px. */
+.plan-lessons {
+  padding-bottom: 16px;
+}
+
+.plan-lessons__empty,
+.plan-lessons__hint {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 12px 16px 0;
+  font-size: 13px;
+  color: var(--text-muted);
+}
+
+.plan-lessons__hint {
+  margin-top: 8px;
+  font-size: 12px;
+}
+
+.plan-lessons__list {
+  margin: 12px 16px 0;
+  padding: 0;
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.plan-lessons__item {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  align-items: center;
+  gap: 12px;
+  padding: 8px 10px;
+  border: 1px solid var(--border-soft);
+  border-radius: var(--r-md);
+  font-size: 13.5px;
+}
+
+.plan-lessons__when {
+  color: var(--text-strong);
+  font-weight: var(--w-medium);
+}
+
+.plan-lessons__class {
+  color: var(--text-muted);
+}
+
+.plan-lessons__remove {
+  display: inline-flex;
+  padding: 4px;
+  border: 0;
+  border-radius: var(--r-sm, 6px);
+  background: transparent;
+  color: var(--text-muted);
+  cursor: pointer;
+}
+
+.plan-lessons__remove svg {
+  width: 15px;
+  height: 15px;
+}
+
+.plan-lessons__remove:hover {
+  background: #fdecec;
+  color: #c62828;
+}
+
+.plan-lessons__form {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 10px;
+  margin: 14px 16px 0;
+}
+
+.plan-lessons__field {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 160px;
+  font-size: 12.5px;
+  color: var(--text-muted);
+}
+
+/* P3.1: registro pós-aula. */
+.plan-lessons__entry {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.lesson-record {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  padding: 0 10px;
+  font-size: 13px;
+  color: var(--text);
+}
+
+.lesson-record--form {
+  flex-direction: column;
+  align-items: stretch;
+  gap: 10px;
+  padding: 12px;
+  border: 1px solid var(--border-soft);
+  border-radius: var(--r-md);
+  background: #faf9fe;
+}
+
+.lesson-record__title {
+  font-size: 13px;
+  font-weight: var(--w-semibold);
+  color: var(--text-strong);
+}
+
+.lesson-record__outcomes {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.lesson-record__outcome {
+  padding: 6px 12px;
+  border: 1px solid var(--border);
+  border-radius: var(--r-pill);
+  background: var(--surface);
+  color: var(--text);
+  font: inherit;
+  font-size: 13px;
+  cursor: pointer;
+}
+
+.lesson-record__outcome.is-on {
+  border-color: var(--didax-violet);
+  background: #f3f1fa;
+  color: var(--didax-primary);
+  font-weight: var(--w-medium);
+}
+
+.lesson-record__field > span {
+  display: block;
+  font-size: 12px;
+  font-weight: var(--w-semibold);
+  color: var(--text-muted);
+}
+
+.lesson-record__field .stage__text {
+  display: block;
+  min-height: 52px;
+  margin-top: 4px;
+}
+
+.lesson-record__actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+.lesson-record__ask,
+.lesson-record__edit {
+  align-self: flex-start;
+  padding: 2px 10px;
+  border: 0;
+  background: transparent;
+  color: var(--didax-link);
+  font: inherit;
+  font-size: 13px;
+  text-align: left;
+  cursor: pointer;
+}
+
+.lesson-record__ask:hover,
+.lesson-record__edit:hover {
+  text-decoration: underline;
+}
+
+.lesson-record__badge {
+  padding: 2px 8px;
+  border-radius: var(--r-pill);
+  font-size: 12px;
+  font-weight: var(--w-semibold);
+}
+
+.lesson-record__badge--completa { background: #e3f7f4; color: #12705f; }
+.lesson-record__badge--parcial { background: #fef2de; color: #8a5a00; }
+.lesson-record__badge--nao_dada { background: #fdecec; color: #b01818; }
+
+.lesson-record__text {
+  flex: 1 1 200px;
+  min-width: 0;
+  color: var(--text-muted);
+}
+
+.lesson-record__none {
+  margin: 0;
+  padding: 0 10px;
+  font-size: 12.5px;
+  color: var(--text-placeholder);
+}

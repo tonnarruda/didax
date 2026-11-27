@@ -492,3 +492,28 @@
   color: var(--negative-strong);
   font-weight: var(--w-semibold);
 }
+
+.weekday-picker {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.weekday-chip {
+  min-width: 48px;
+  padding: 7px 10px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: var(--surface);
+  color: var(--text);
+  font: inherit;
+  font-size: 13px;
+  cursor: pointer;
+}
+
+.weekday-chip--on {
+  border-color: var(--didax-violet);
+  background: #f3f1fa;
+  color: var(--didax-primary);
+  font-weight: var(--w-medium);
+}

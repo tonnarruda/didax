@@ -1,6 +1,8 @@
 package classroom
 
 import (
+	"regexp"
+	"sort"
 	"strings"
 	"time"
 	"unicode/utf8"
@@ -23,15 +25,61 @@ type Student struct {
 
 // Class é uma turma do professor.
 type Class struct {
-	ID        string
-	TenantID  string
-	OwnerID   string
-	Name      string
-	Grade     string
-	Subject   string
-	Students  []Student
+	ID       string
+	TenantID string
+	OwnerID  string
+	Name     string
+	Grade    string
+	Subject  string
+	Students []Student
+	// Weekdays são os dias da semana com aula (0=domingo … 6=sábado), em
+	// ordem. Vazio: a turma ainda não informou a grade.
+	Weekdays []int
+	// StartTime é o horário de início da aula ("HH:MM"). Vazio: usa
+	// DefaultStartTime.
+	StartTime string
 	CreatedAt time.Time
 	UpdatedAt time.Time
+}
+
+// DefaultStartTime é o horário usado quando a turma não informou o dela.
+const DefaultStartTime = "07:30"
+
+var hhmm = regexp.MustCompile(`^([01]\d|2[0-3]):[0-5]\d$`)
+
+// SetSchedule define a grade da turma: dias da semana e horário de início.
+// Repetições são removidas e os dias ficam em ordem.
+func (c *Class) SetSchedule(weekdays []int, startTime string, now time.Time) error {
+	seen := map[int]bool{}
+	days := make([]int, 0, len(weekdays))
+	for _, d := range weekdays {
+		if d < 0 || d > 6 {
+			return lessonplan.Invalid("dia da semana inválido",
+				lessonplan.FieldError{Field: "weekdays", Reason: "invalid"})
+		}
+		if !seen[d] {
+			seen[d] = true
+			days = append(days, d)
+		}
+	}
+	sort.Ints(days)
+	startTime = strings.TrimSpace(startTime)
+	if startTime != "" && !hhmm.MatchString(startTime) {
+		return lessonplan.Invalid("horário inválido: use HH:MM",
+			lessonplan.FieldError{Field: "start_time", Reason: "invalid"})
+	}
+	c.Weekdays = days
+	c.StartTime = startTime
+	c.UpdatedAt = now
+	return nil
+}
+
+// LessonStart devolve o horário de início efetivo ("HH:MM").
+func (c *Class) LessonStart() string {
+	if c.StartTime == "" {
+		return DefaultStartTime
+	}
+	return c.StartTime
 }
 
 // New cria uma turma validando o nome.

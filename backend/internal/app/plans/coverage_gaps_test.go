@@ -686,3 +686,19 @@ func (invalidTransformAI) Transform(context.Context, lessonplan.TransformInput) 
 		Summary: "bad",
 	}, nil
 }
+
+func (invalidTransformAI) Sequence(context.Context, lessonplan.SequenceInput) (lessonplan.SequenceOutline, error) {
+	return lessonplan.SequenceOutline{}, nil
+}
+
+func (d *domainErrAI) Sequence(context.Context, lessonplan.SequenceInput) (lessonplan.SequenceOutline, error) {
+	return lessonplan.SequenceOutline{}, d.err
+}
+
+func (invalidTransformAI) Clarify(context.Context, lessonplan.WizardInput) (lessonplan.ClarifyOutput, error) {
+	return lessonplan.ClarifyOutput{}, nil
+}
+
+func (d *domainErrAI) Clarify(context.Context, lessonplan.WizardInput) (lessonplan.ClarifyOutput, error) {
+	return lessonplan.ClarifyOutput{}, d.err
+}

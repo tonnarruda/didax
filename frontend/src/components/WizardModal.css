@@ -1421,3 +1421,114 @@
     max-width: none;
   }
 }
+
+/* P2.6: metodologia com uma linha de explicação. */
+.ac-choice--method {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.ac-choice__hint {
+  font-size: 12px;
+  font-weight: var(--w-regular);
+  line-height: 1.35;
+  color: var(--text-muted);
+}
+
+/* P2.7: duração personalizada e "Preencher exemplo". */
+.ac-duration {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 6px;
+  font-size: 13px;
+  color: var(--text-muted);
+}
+
+.ac-duration .input {
+  width: 110px;
+}
+
+.ac-brief__titlebar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.ac-brief__titlebar .ac-brief__title {
+  margin-bottom: 0;
+}
+
+.ac-brief__example {
+  flex: 0 0 auto;
+}
+
+/* P2.1: perguntas do Tuco. */
+.ac-clarify__loading {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.ac-clarify__other {
+  width: 100%;
+  margin-top: 10px;
+}
+
+/* P2.3: material de referência. */
+.ac-ref {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 12px;
+  border: 1px solid var(--border-input);
+  border-radius: var(--r-md);
+  background: #fff;
+  font-size: 13.5px;
+}
+
+.ac-ref--pick {
+  position: relative;
+  border-style: dashed;
+  color: var(--didax-link);
+  cursor: pointer;
+}
+
+.ac-ref--pick input {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  opacity: 0;
+}
+
+.ac-ref--pick svg,
+.ac-ref__remove svg {
+  width: 16px;
+  height: 16px;
+}
+
+.ac-ref__name {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  color: var(--text-strong);
+}
+
+.ac-ref__size {
+  color: var(--text-muted);
+  font-size: 12px;
+}
+
+.ac-ref__remove {
+  display: inline-flex;
+  padding: 4px;
+  border: 0;
+  border-radius: var(--r-sm);
+  background: transparent;
+  color: var(--text-muted);
+  cursor: pointer;
+}

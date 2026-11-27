@@ -9,6 +9,7 @@ import (
 	"github.com/tonnarruda/didax/backend/internal/adapters/analytics"
 	"github.com/tonnarruda/didax/backend/internal/adapters/memrepo"
 	"github.com/tonnarruda/didax/backend/internal/app/plans"
+	"github.com/tonnarruda/didax/backend/internal/domain/calevent"
 	"github.com/tonnarruda/didax/backend/internal/domain/lessonplan"
 	"github.com/tonnarruda/didax/backend/internal/pkg/sys"
 )
@@ -132,5 +133,75 @@ func TestCoveragePlannedVsCovered(t *testing.T) {
 	b3, _ := svc.Coverage(ctx, coord, "cls_9a", 2026, 3)
 	if b3.PlannedCount != 0 {
 		t.Fatalf("planejado no 3º = %+v", b3.Planned)
+	}
+}
+
+// P1.3: com aula agendada, a cobertura vale pela data da aula já dada, não pela
+// publicação. Plano sem aula agendada continua pela publicação.
+func TestCoverageUsesLessonDates(t *testing.T) {
+	repo := memrepo.New()
+	clock := &sys.FixedClock{T: time.Date(2026, 5, 20, 14, 0, 0, 0, time.UTC)}
+	ids := &sys.SeqIDGen{}
+	plansSvc := plans.New(repo, &ai.Fake{}, analytics.NewRecorder(), clock, ids, plans.Options{})
+	now := time.Date(2026, 9, 15, 12, 0, 0, 0, time.UTC)
+	svc := New(repo, repo, repo).WithClock(func() time.Time { return now })
+	ctx := context.Background()
+	ana := lessonplan.Actor{TenantID: "sch_a", UserID: "usr_ana", Role: lessonplan.RoleProfessor}
+	coord := lessonplan.Actor{TenantID: "sch_a", UserID: "usr_coord", Role: lessonplan.RoleCoordinator}
+
+	publish := func(title, code string) *lessonplan.Plan {
+		t.Helper()
+		p, err := plansSvc.Create(ctx, ana, plans.CreateInput{
+			Info: lessonplan.Info{Title: title, Subject: "Matemática", Grade: "9º ano", ClassIDs: []string{"cls_9a"}, DurationMinutes: 50},
+			Content: lessonplan.Content{
+				Objectives: []string{"Obj"}, Skills: []lessonplan.BNCCRef{{Code: code, Description: title}},
+				Stages: []lessonplan.Stage{{Name: "A", DurationMinutes: 50, Description: "D"}},
+			},
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := plansSvc.Approve(ctx, coord, p.ID); err != nil {
+			t.Fatal(err)
+		}
+		return p
+	}
+	lesson := func(p *lessonplan.Plan, at time.Time) {
+		t.Helper()
+		ev, err := calevent.New("evt_"+p.ID, "sch_a", "usr_ana", p.Info.Title, calevent.KindClass,
+			at, at.Add(50*time.Minute), "cls_9a", calevent.RefLessonPlan, p.ID, clock.Now())
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := repo.InsertCalendarEvent(ctx, ev); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	given := publish("Dada em agosto", "EF09MA01")
+	lesson(given, time.Date(2026, 8, 20, 10, 0, 0, 0, time.UTC))
+	future := publish("Agendada para outubro", "EF09MA02")
+	lesson(future, time.Date(2026, 10, 10, 10, 0, 0, 0, time.UTC))
+	publish("Sem aula agendada", "EF09MA03")
+
+	codes := func(bim int) []string {
+		t.Helper()
+		got, err := svc.Coverage(ctx, coord, "cls_9a", 2026, bim)
+		if err != nil {
+			t.Fatal(err)
+		}
+		out := []string{}
+		for _, c := range got.Covered {
+			out = append(out, c.Code)
+		}
+		return out
+	}
+	// Publicados em maio (2º bimestre): só o plano sem aula conta por publicação.
+	if got := codes(2); len(got) != 1 || got[0] != "EF09MA03" {
+		t.Errorf("2º bimestre = %v, quer [EF09MA03]", got)
+	}
+	// 3º bimestre: a aula de agosto já foi dada; a de outubro ainda não.
+	if got := codes(3); len(got) != 1 || got[0] != "EF09MA01" {
+		t.Errorf("3º bimestre = %v, quer [EF09MA01] (outubro ainda não aconteceu)", got)
 	}
 }

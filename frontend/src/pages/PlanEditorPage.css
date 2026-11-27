@@ -769,6 +769,24 @@
   color: var(--text-muted);
 }
 
+.ie-head__class {
+  margin: 6px 0 0;
+  /* flex de bloco: o status "Salvo/Versão" logo abaixo fica na linha dele */
+  display: flex;
+  width: fit-content;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+  color: var(--text-muted);
+}
+
+.ie-head__class .select {
+  min-width: 180px;
+  padding-top: 4px;
+  padding-bottom: 4px;
+  font-size: 13px;
+}
+
 .ie-head__saved {
   margin: 6px 0 0;
   display: inline-flex;
@@ -923,6 +941,10 @@
   padding: 18px 14px 24px;
   border-left: 1px solid var(--border-soft);
   background: var(--surface);
+  /* Mesma altura máxima do canvas: com 17 ações o painel esticava o grid,
+     deixando espaço vazio sob o plano e duas barras de rolagem. */
+  max-height: calc(100vh - 220px);
+  overflow-y: auto;
 }
 
 .ie-ai__title {
@@ -931,6 +953,42 @@
   font-size: 14px;
   font-weight: var(--w-bold);
   color: var(--text-strong);
+}
+
+.ie-ai__ask {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 0 6px 14px;
+  margin-bottom: 6px;
+  border-bottom: 1px solid var(--border-soft);
+}
+
+.ie-ai__ask .textarea {
+  resize: vertical;
+  font-size: 13px;
+}
+
+.ie-ai__ask .btn {
+  align-self: flex-start;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.ie-ai__group + .ie-ai__group {
+  margin-top: 10px;
+}
+
+.ie-ai__group-title {
+  display: block;
+  margin: 8px 0 4px;
+  padding: 0 6px;
+  font-size: 11.5px;
+  font-weight: var(--w-bold);
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--text-muted);
 }
 
 .ie-ai__list {
@@ -1041,6 +1099,7 @@
     grid-column: 1 / -1;
     border-left: 0;
     border-top: 1px solid var(--border-soft);
+    max-height: none;
   }
 }
 
@@ -1053,5 +1112,238 @@
   }
   .ie-canvas {
     max-height: none;
+  }
+}
+
+/* P1.2: rascunho que veio da sequência da unidade do plano anual. */
+.ie-sequence {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px 16px;
+  margin: 12px 24px 0;
+  padding: 10px 14px;
+  border: 1px solid #e4dff7;
+  border-radius: var(--r-md);
+  background: #f7f5fd;
+  font-size: 13.5px;
+  color: var(--text);
+}
+
+.ie-sequence .btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+/* Marca a versão atual no histórico; o status ao lado é o real da versão. */
+.history__current {
+  font-size: 12px;
+  font-weight: var(--w-medium);
+  color: var(--text-muted);
+}
+
+/* P2.2: roteiro por etapa e aviso de soma das durações. textarea como bloco:
+   em linha, ele soma ~5px de linha de base e o espaço entre campos fica desigual. */
+.stage .stage__text {
+  display: block;
+}
+
+.stage__field {
+  display: block;
+  margin-top: 10px;
+}
+
+.stage__field > span {
+  display: block;
+  font-size: 12px;
+  font-weight: var(--w-semibold);
+  color: var(--text-muted);
+}
+
+.stage__field .stage__text {
+  margin-top: 4px;
+}
+
+.stage__field--inline .input {
+  width: 100%;
+  margin-top: 4px;
+  font-size: 13px;
+}
+
+.stage__text--script {
+  background: #faf9fe;
+}
+
+.stages__sum {
+  margin: 0 0 10px;
+  padding: 8px 12px;
+  border-radius: var(--r-sm);
+  background: #fff6e5;
+  color: #7a4b00;
+  font-size: 13px;
+}
+
+/* P3.2: próximos passos sugeridos. */
+.ie-suggest {
+  padding: 14px 16px;
+  border: 1px solid #e4def7;
+  border-radius: var(--r-lg);
+  background: #faf9fe;
+}
+
+.ie-suggest__title {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0 0 10px;
+  font-size: 14px;
+  font-weight: var(--w-semibold);
+  color: var(--text-strong);
+}
+
+.ie-suggest__title svg {
+  width: 15px;
+  height: 15px;
+  color: var(--didax-violet);
+}
+
+.ie-suggest__list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.ie-suggest__item {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  align-items: center;
+  gap: 10px;
+}
+
+.ie-suggest__text {
+  font-size: 13.5px;
+  color: var(--text);
+}
+
+.ie-suggest__go {
+  white-space: nowrap;
+}
+
+.ie-suggest__dismiss {
+  width: 28px;
+  height: 28px;
+  border: 0;
+  border-radius: var(--r-md);
+  background: transparent;
+  color: var(--text-muted);
+  font-size: 18px;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.ie-suggest__dismiss:hover {
+  background: #efedf6;
+}
+
+/* P3.3: versões adaptadas. */
+.ie-adapt {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 14px;
+  border: 1px solid var(--border-soft);
+  border-radius: var(--r-lg);
+  background: var(--surface);
+  font-size: 13.5px;
+}
+
+.ie-adapt__tag {
+  padding: 3px 10px;
+  border-radius: var(--r-pill);
+  background: #e3f7f4;
+  color: #12705f;
+  font-size: 12.5px;
+  font-weight: var(--w-semibold);
+}
+
+.ie-adapt__text {
+  color: var(--text-muted);
+}
+
+.ie-adapt__text a,
+.ie-adapt__chip {
+  color: var(--didax-link);
+}
+
+.ie-adapt__chip {
+  padding: 3px 10px;
+  border: 1px solid var(--border);
+  border-radius: var(--r-pill);
+  font-size: 12.5px;
+  text-decoration: none;
+}
+
+.ie-adapt__chip:hover {
+  border-color: var(--didax-violet);
+}
+
+.ie-adapt__btn {
+  margin-left: auto;
+}
+
+.ie-ai__link {
+  text-decoration: none;
+}
+
+/* Comparar original × adaptada. */
+.ie-compare {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 20px;
+  max-height: 65vh;
+  overflow-y: auto;
+}
+
+.ie-compare__head {
+  margin: 0 0 8px;
+  font-size: 14px;
+  font-weight: var(--w-semibold);
+  color: var(--text-strong);
+}
+
+.ie-compare__sub {
+  margin: 12px 0 6px;
+  font-size: 12px;
+  font-weight: var(--w-semibold);
+  color: var(--text-muted);
+  text-transform: uppercase;
+}
+
+.ie-compare__list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 0;
+  padding-left: 18px;
+  font-size: 13px;
+}
+
+.ie-compare__list p {
+  margin: 2px 0 0;
+}
+
+.ie-compare__muted {
+  color: var(--text-muted);
+}
+
+@media (max-width: 720px) {
+  .ie-compare {
+    grid-template-columns: 1fr;
   }
 }

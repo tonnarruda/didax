@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 
 import { listClasses } from '../api/classes.js'
-import { generatePlan, searchBNCCSkills } from '../api/lessonPlans.js'
+import { clarifyPlan, generatePlan, searchBNCCSkills } from '../api/lessonPlans.js'
 import { teacherOptions } from '../lib/teacherOptions.js'
 import { Banner, Spinner } from './ui.jsx'
 import Tuco from './Tuco.jsx'
@@ -20,7 +20,8 @@ import './WizardModal.css'
  * Criação assistida do plano — Briefing → Refinamento (Tuco) → Geração → Edição.
  *
  * Mantém o contrato FR-04 (subject, grade, theme, skills, knowledge_objects,
- * learning_objectives, duration, methodology, language, attachments, web_search).
+ * learning_objectives, duration, methodology, language, attachments, class_ids).
+ * Não há busca na web ligada à geração, por isso o wizard não oferece a opção.
  *
  * FR-38/FR-45: no topo do briefing o professor escolhe o tipo (plano de aula ou
  * plano anual) e a base (do zero ou resumo de livro). "Plano de aula + Do zero"
@@ -30,6 +31,7 @@ import './WizardModal.css'
 
 /** Teto do PDF do livro: o mesmo da API (12 MB). */
 export const MAX_BOOK_BYTES = 12 * 1024 * 1024
+const REF_TYPES = ['application/pdf', 'image/png', 'image/jpeg', 'image/webp']
 
 const STEPS = [
   { id: 'briefing', label: 'Briefing' },
@@ -66,8 +68,12 @@ const GRADES = [
   '3º ano EM',
 ]
 
+const MIN_DURATION = 10
+const MAX_DURATION = 300
+
 const DURATIONS = [
   { value: 30, label: '30 minutos' },
+  { value: 45, label: '45 minutos' },
   { value: 50, label: '50 minutos' },
   { value: 100, label: '100 minutos' },
   { value: 120, label: '120 minutos' },
@@ -154,43 +160,99 @@ function focusOptionsFor(subject) {
   return FOCUS_OPTIONS_BY_SUBJECT[subject] ?? DEFAULT_FOCUS_OPTIONS
 }
 
+/** Opção de resposta livre nas perguntas do Tuco (P2.1). */
+const OTHER = 'Outro'
+
+/** Metodologias do wizard (P2.6). O hint diz em uma linha como a aula fica. */
 const CONDUCT_OPTIONS = [
-  {
-    label: 'Aula expositiva dialogada',
-    methodology: 'aula_expositiva',
-  },
-  {
-    label: 'Aprendizagem baseada em problemas',
-    methodology: 'abp',
-  },
-  {
-    label: 'Sala de aula invertida',
-    methodology: 'sala_invertida',
-  },
-  {
-    label: 'Atividade prática / Mão na massa',
-    methodology: 'gamificacao',
-  },
+  { label: 'Aula expositiva dialogada', methodology: 'aula_expositiva', hint: 'Você explica em blocos curtos e conversa com a turma.' },
+  { label: 'Atividade prática / Mão na massa', methodology: 'mao_na_massa', hint: 'O conceito nasce da manipulação de material ou experimento.' },
+  { label: 'Aprendizagem baseada em problemas', methodology: 'aprendizagem_problemas', hint: 'A aula parte de um problema real que a turma tenta resolver.' },
+  { label: 'Aprendizagem por investigação', methodology: 'investigacao', hint: 'Uma pergunta guia hipóteses, evidências e conclusões.' },
+  { label: 'Modelo 5E', methodology: 'modelo_5e', hint: 'Engajar, Explorar, Explicar, Elaborar e Avaliar.' },
+  { label: 'Estudo de caso', methodology: 'estudo_caso', hint: 'A turma analisa um caso e decide com base nos conceitos.' },
+  { label: 'Sala de aula invertida', methodology: 'sala_invertida', hint: 'Conteúdo antes da aula; em sala, dúvidas e aplicação.' },
+  { label: 'Aprendizagem baseada em projetos', methodology: 'abp', hint: 'A aula avança um produto final concreto.' },
+  { label: 'Gamificação', methodology: 'gamificacao', hint: 'Desafios, regras e pontos organizam a participação.' },
+  { label: 'Ensino híbrido (rotação)', methodology: 'ensino_hibrido', hint: 'Estações alternando tecnologia e atividade presencial.' },
 ]
 
+/** "Preencher exemplo" (P2.7): um briefing completo para quem quer ver o resultado antes de escrever. */
+const EXAMPLES = {
+  Matemática: {
+    theme: 'Frações equivalentes',
+    learning_objectives: 'Reconhecer que frações diferentes podem representar a mesma quantidade e comparar frações usando material concreto.',
+    class_context: 'Turma participativa; parte dos alunos ainda confunde numerador e denominador.',
+  },
+  'Língua Portuguesa': {
+    theme: 'Elementos da narrativa',
+    learning_objectives: 'Identificar narrador, personagens, tempo, espaço e enredo em um conto curto.',
+    class_context: 'Alunos leem bem em voz alta, mas têm dificuldade em produzir resumos.',
+  },
+  Ciências: {
+    theme: 'Ciclo da água',
+    learning_objectives: 'Explicar as etapas do ciclo da água e relacioná-las a fenômenos do cotidiano.',
+    class_context: 'A escola tem pátio com plantas e uma pia disponível para experimentos simples.',
+  },
+  História: {
+    theme: 'Revolução Industrial',
+    learning_objectives: 'Relacionar as mudanças no trabalho durante a Revolução Industrial com o cotidiano atual.',
+    class_context: 'Turma gosta de debates; há alunos com TDAH que se beneficiam de atividades curtas.',
+  },
+  Geografia: {
+    theme: 'Leitura de mapas e escalas',
+    learning_objectives: 'Ler a escala de um mapa e calcular distâncias reais entre dois pontos.',
+    class_context: 'Sala com projetor; alunos têm acesso a mapas impressos do município.',
+  },
+}
+
+function exampleFor(subject) {
+  return (
+    EXAMPLES[subject] ?? {
+      theme: `Introdução a um tema central de ${subject}`,
+      learning_objectives: `Compreender e aplicar um conceito fundamental de ${subject} em situações do cotidiano.`,
+      class_context: 'Turma heterogênea; alguns alunos precisam de apoio visual.',
+    }
+  )
+}
+
+/*
+ * Etapas da geração (P2.4): seguem a ordem em que a IA escreve o JSON do
+ * plano, e cada seção que chega pelo stream ativa a etapa dela. Nada é
+ * simulado: a etapa só avança quando a IA de fato começou aquela parte.
+ */
 const GEN_STEPS_ANNUAL = [
   'Lendo disciplina, série e calendário',
-  'Distribuindo o conteúdo pelos períodos',
-  'Selecionando habilidades da BNCC',
-  'Prevendo aulas por unidade',
-  'Definindo a avaliação de cada período',
+  'Definindo objetivos do ano',
+  'Selecionando competências da BNCC',
+  'Distribuindo unidades e habilidades pelos períodos',
   'Finalizando plano anual',
 ]
+const SECTION_STEP_ANNUAL = { title: 0, summary: 0, objectives: 1, competencies: 2, periods: 3, resources: 4, notes: 4 }
 
 const GEN_STEPS = [
   'Analisando tema e contexto',
-  'Selecionando habilidades da BNCC',
   'Definindo objetivos de aprendizagem',
-  'Estruturando atividades',
-  'Criando avaliação',
-  'Adicionando adaptações',
+  'Selecionando habilidades da BNCC',
+  'Estruturando as etapas da aula',
+  'Criando avaliação e atividades',
   'Finalizando plano',
 ]
+const SECTION_STEP = {
+  title: 0,
+  summary: 0,
+  objectives: 1,
+  competencies: 2,
+  skills: 2,
+  syllabus: 3,
+  methodology: 3,
+  stages: 3,
+  resources: 4,
+  assessment: 4,
+  activities: 4,
+  homework: 4,
+  notes: 5,
+}
 
 const initialForm = {
   subject: 'Matemática',
@@ -200,10 +262,12 @@ const initialForm = {
   learning_objectives: '',
   class_context: '',
   duration_minutes: 50,
+  duration_custom: false,
   language: 'pt-BR',
   skills: [],
   attachments: [],
-  web_search: true,
+  class_id: '',
+  ref_file: null,
   focuses: [],
   conducts: [],
   differential: '',
@@ -229,6 +293,9 @@ export default function WizardModal() {
   const [bnccLoading, setBnccLoading] = useState(false)
   const [bnccOpen, setBnccOpen] = useState(false)
   const [chatInput, setChatInput] = useState('')
+  // P2.1: perguntas da IA (key = briefing que as gerou, para não pedir de novo).
+  const [clarify, setClarify] = useState({ key: null, loading: false, questions: null, failed: false })
+  const [answers, setAnswers] = useState({})
   const [genDone, setGenDone] = useState(0)
   const [genActive, setGenActive] = useState(false)
   const bnccRef = useRef(null)
@@ -237,11 +304,13 @@ export default function WizardModal() {
   // selects ficam travados até lá.
   const [gradeOptions, setGradeOptions] = useState(null)
   const [subjectOptions, setSubjectOptions] = useState(null)
+  const [classes, setClasses] = useState([])
 
   useEffect(() => {
     const ctrl = new AbortController()
     listClasses(ctrl.signal)
       .then((res) => {
+        setClasses(Array.isArray(res?.items) ? res.items : [])
         setGradeOptions(teacherOptions(res?.items, 'grade', GRADES).options)
         setSubjectOptions(teacherOptions(res?.items, 'subject', SUBJECTS).options)
       })
@@ -266,6 +335,19 @@ export default function WizardModal() {
       setForm((f) => ({ ...f, subject: subjectOptions[0], focuses: [] }))
     }
   }, [subjectOptions]) // eslint-disable-line react-hooks/exhaustive-deps
+
+  // Só as turmas da disciplina e série escolhidas: vincular a uma turma de
+  // outra série deixaria o plano no lugar errado do relatório de cobertura.
+  const classOptions = useMemo(() => {
+    const same = (a, b) => String(a ?? '').trim() === String(b ?? '').trim()
+    return classes.filter((c) => same(c.subject, form.subject) && same(c.grade, form.grade))
+  }, [classes, form.subject, form.grade])
+
+  useEffect(() => {
+    if (form.class_id && !classOptions.some((c) => c.id === form.class_id)) {
+      setForm((f) => ({ ...f, class_id: '' }))
+    }
+  }, [classOptions]) // eslint-disable-line react-hooks/exhaustive-deps
 
   const close = () => navigate('/planos')
   const set = (patch) => setForm((f) => ({ ...f, ...patch }))
@@ -352,6 +434,17 @@ export default function WizardModal() {
         else if (form.book_file.size > MAX_BOOK_BYTES) e.book_file = 'O PDF passa de 12 MB.'
       }
     }
+    if (form.ref_file && form.kind !== 'anual' && form.base !== 'livro') {
+      const okType = REF_TYPES.includes(form.ref_file.type) || /\.(pdf|png|jpe?g|webp)$/i.test(form.ref_file.name)
+      if (!okType) e.ref_file = 'Envie PDF, PNG, JPEG ou WEBP.'
+      else if (form.ref_file.size > MAX_BOOK_BYTES) e.ref_file = 'O arquivo passa de 12 MB.'
+    }
+    if (form.kind !== 'anual' && form.duration_custom) {
+      const d = Number(form.duration_minutes)
+      if (!Number.isInteger(d) || d < MIN_DURATION || d > MAX_DURATION) {
+        e.duration = `Informe de ${MIN_DURATION} a ${MAX_DURATION} minutos.`
+      }
+    }
     if (form.kind === 'anual') {
       const n = Number(form.lessons_per_week)
       if (!Number.isInteger(n) || n < 1 || n > 40) e.lessons_per_week = 'Entre 1 e 40 aulas por semana.'
@@ -403,6 +496,16 @@ export default function WizardModal() {
     if (form.differential.trim()) {
       parts.push(`Diferencial: ${form.differential.trim()}`)
     }
+    const answered = (clarify.questions ?? [])
+      .map((q, i) => {
+        const a = answers[i]
+        const value = a?.choice === OTHER ? a.other?.trim() : a?.choice
+        return value ? `- ${q.question} ${value}` : null
+      })
+      .filter(Boolean)
+    if (answered.length) {
+      parts.push(`Respostas do professor às perguntas do Tuco:\n${answered.join('\n')}`)
+    }
     if (form.conducts.length > 1) {
       const labels = CONDUCT_OPTIONS.filter((o) => form.conducts.includes(o.methodology)).map(
         (o) => o.label,
@@ -422,12 +525,12 @@ export default function WizardModal() {
       theme: form.theme.trim(),
       knowledge_objects: parts.join('\n') || undefined,
       learning_objectives: objectives || undefined,
-      duration_minutes: annual ? undefined : form.duration_minutes,
+      duration_minutes: annual ? undefined : Number(form.duration_minutes),
       methodology: form.conducts[0] || undefined,
       language: form.language,
       skills: form.skills,
       attachments: form.attachments,
-      web_search: form.web_search,
+      class_ids: form.class_id ? [form.class_id] : [],
       kind: form.kind,
       base: form.base,
     }
@@ -454,6 +557,19 @@ export default function WizardModal() {
       return
     }
     setStep(1)
+    loadQuestions()
+  }
+
+  // Pede as perguntas uma vez por briefing. Mudou o briefing, pergunta de novo.
+  const loadQuestions = () => {
+    const base = buildWizardPayload()
+    const key = JSON.stringify([base.subject, base.grade, base.theme, form.knowledge_objects, form.learning_objectives, form.class_context, base.skills, base.duration_minutes])
+    if (clarify.key === key && !clarify.failed) return
+    setAnswers({})
+    setClarify({ key, loading: true, questions: null, failed: false })
+    clarifyPlan({ ...base, knowledge_objects: form.knowledge_objects || undefined, learning_objectives: form.learning_objectives || undefined })
+      .then((res) => setClarify({ key, loading: false, questions: res?.questions ?? [], failed: false }))
+      .catch(() => setClarify({ key, loading: false, questions: null, failed: true }))
   }
 
   const submitDifferential = () => {
@@ -472,65 +588,23 @@ export default function WizardModal() {
     const ctrl = new AbortController()
     genAbort.current = ctrl
 
-    // Uma única chamada à IA gera o plano inteiro. A checklist acompanha a
-    // espera: cada item fica ativo por alguns segundos enquanto a IA trabalha,
-    // em vez de disparar tudo e travar só no último.
-    let plan = null
-    let genError = null
-    let settled = false
+    // A lista anda conforme a IA escreve cada seção (stream, P2.4); a etapa
+    // nunca volta, mesmo que uma seção chegue fora de ordem.
+    const map = annual ? SECTION_STEP_ANNUAL : SECTION_STEP
+    const onProgress = (section) => {
+      const idx = map[section]
+      if (idx !== undefined && !ctrl.signal.aborted) setGenDone((d) => Math.max(d, idx))
+    }
     const bookFile = fromBook ? form.book_file : null
-    const planPromise = generatePlan(buildWizardPayload(), ctrl.signal, bookFile).then(
-      (p) => {
-        settled = true
-        plan = p
-        return p
-      },
-      (err) => {
-        settled = true
-        genError = err
-        throw err
-      },
-    )
-
-    /** Tempo médio por etapa visual enquanto a IA ainda não respondeu. */
-    const STEP_MS = 8500
+    const refFile = !annual && !fromBook ? form.ref_file : null
 
     try {
-      for (let i = 0; i < genSteps.length; i++) {
-        if (ctrl.signal.aborted) return
-        setGenDone(i)
-
-        if (settled) {
-          for (let j = i + 1; j < genSteps.length; j++) {
-            await wait(160)
-            if (ctrl.signal.aborted) return
-            setGenDone(j)
-          }
-          break
-        }
-
-        const isLast = i === genSteps.length - 1
-        if (isLast) {
-          while (!settled && !ctrl.signal.aborted) {
-            await wait(250)
-          }
-          break
-        }
-
-        const started = Date.now()
-        while (!settled && !ctrl.signal.aborted && Date.now() - started < STEP_MS) {
-          await wait(200)
-        }
-      }
-
-      if (ctrl.signal.aborted) return
-      if (genError) throw genError
-      if (!plan) await planPromise
+      const plan = await generatePlan(buildWizardPayload(), ctrl.signal, { book: bookFile, reference: refFile }, onProgress)
       if (ctrl.signal.aborted) return
 
       setGenDone(genSteps.length)
       await wait(320)
-      navigate(`/planos/${plan.id}?novo=1`, { replace: true })
+      navigate(`/planos/${plan.id}?novo=1`, { replace: true, state: { bnccRemoved: plan.bncc_removed ?? [] } })
     } catch (err) {
       if (err?.name === 'AbortError') return
       setError(err)
@@ -539,13 +613,9 @@ export default function WizardModal() {
     }
   }
 
+  // A etapa ativa conta pela metade: começou, não terminou.
   const progressPct =
-    genDone >= genSteps.length
-      ? 100
-      : Math.min(
-          96,
-          Math.round(((genDone + (genActive ? 0.55 : 0)) / genSteps.length) * 100),
-        )
+    genDone >= genSteps.length ? 100 : Math.min(96, Math.round(((genDone + 0.5) / genSteps.length) * 100))
 
 
   return (
@@ -634,6 +704,8 @@ export default function WizardModal() {
               set={set}
               gradeOptions={gradeOptions}
               subjectOptions={subjectOptions}
+              classes={classes}
+              classOptions={classOptions}
               showErrors={showErrors}
               errors={errors}
               resourceDraft={resourceDraft}
@@ -656,6 +728,9 @@ export default function WizardModal() {
             <RefineStep
               form={form}
               set={set}
+              clarify={clarify}
+              answers={answers}
+              setAnswer={(i, patch) => setAnswers((a) => ({ ...a, [i]: { ...a[i], ...patch } }))}
               chatInput={chatInput}
               setChatInput={setChatInput}
               onSubmitDifferential={submitDifferential}
@@ -688,7 +763,12 @@ export default function WizardModal() {
                   type="button"
                   className="btn btn--primary"
                   onClick={startGeneration}
-                  disabled={form.focuses.length === 0 || form.conducts.length === 0}
+                  disabled={
+                    form.conducts.length === 0 ||
+                    clarify.loading ||
+                    // O foco fixo só existe no modo de reserva (a IA não perguntou).
+                    (clarify.failed && form.focuses.length === 0)
+                  }
                 >
                   Gerar plano
                   <IconArrowRight />
@@ -717,6 +797,8 @@ function BriefingStep({
   set,
   gradeOptions,
   subjectOptions,
+  classes,
+  classOptions,
   showErrors,
   errors,
   resourceDraft,
@@ -760,7 +842,18 @@ function BriefingStep({
           />
         </div>
 
-        <h3 className="ac-brief__title">{annual ? 'Conte-nos sobre o ano' : 'Conte-nos sobre sua aula'}</h3>
+        <div className="ac-brief__titlebar">
+          <h3 className="ac-brief__title">{annual ? 'Conte-nos sobre o ano' : 'Conte-nos sobre sua aula'}</h3>
+          {!annual && !fromBook && (
+            <button
+              type="button"
+              className="btn btn--ghost ac-brief__example"
+              onClick={() => set({ ...exampleFor(form.subject) })}
+            >
+              Preencher exemplo
+            </button>
+          )}
+        </div>
         <p className="ac-brief__sub">
           {annual
             ? 'Preencha as informações básicas para que o Tuco distribua o conteúdo pelos períodos do ano.'
@@ -844,18 +937,66 @@ function BriefingStep({
               <span className="ac-field__label">Duração da aula</span>
               <select
                 className="select"
-                value={form.duration_minutes}
-                onChange={(e) => set({ duration_minutes: Number(e.target.value) })}
+                value={form.duration_custom ? 'custom' : form.duration_minutes}
+                onChange={(e) =>
+                  e.target.value === 'custom'
+                    ? set({ duration_custom: true })
+                    : set({ duration_custom: false, duration_minutes: Number(e.target.value) })
+                }
               >
                 {DURATIONS.map((d) => (
                   <option key={d.value} value={d.value}>
                     {d.label}
                   </option>
                 ))}
+                <option value="custom">Outra…</option>
               </select>
+              {form.duration_custom && (
+                <span className="ac-duration">
+                  <input
+                    className="input"
+                    type="number"
+                    min={MIN_DURATION}
+                    max={MAX_DURATION}
+                    step={5}
+                    aria-label="Duração em minutos"
+                    value={form.duration_minutes}
+                    onChange={(e) => set({ duration_minutes: e.target.value === '' ? '' : Number(e.target.value) })}
+                  />
+                  <span>min</span>
+                </span>
+              )}
+              {showErrors && errors.duration && <span className="ac-field__error">{errors.duration}</span>}
             </label>
           )}
         </div>
+
+        {classes.length > 0 && (
+          <label className="ac-field">
+            <span className="ac-field__label">
+              Turma <span className="ac-field__opt">opcional</span>
+            </span>
+            <select
+              className="select"
+              value={form.class_id}
+              onChange={(e) => set({ class_id: e.target.value })}
+              disabled={classOptions.length === 0}
+            >
+              <option value="">
+                {classOptions.length === 0 ? `Nenhuma turma de ${form.subject} no ${form.grade}` : 'Sem turma'}
+              </option>
+              {classOptions.map((c) => (
+                <option key={c.id} value={c.id}>
+                  {c.name}
+                </option>
+              ))}
+            </select>
+            <span className="ac-field__hint">
+              O plano entra no filtro e no relatório de cobertura BNCC da turma. Depois de aprovado,
+              os alunos da turma também o veem.
+            </span>
+          </label>
+        )}
 
         {annual && (
           <label className="ac-field ac-field--narrow">
@@ -914,6 +1055,34 @@ function BriefingStep({
           />
         </label>
 
+        {!annual && !fromBook && (
+          <div className="ac-field">
+            <span className="ac-field__label">
+              Material de referência <span className="ac-field__opt">opcional</span>
+            </span>
+            {form.ref_file ? (
+              <div className="ac-ref">
+                <span className="ac-ref__name">{form.ref_file.name}</span>
+                <span className="ac-ref__size">{Math.max(1, Math.round(form.ref_file.size / 1024))} KB</span>
+                <button type="button" className="ac-ref__remove" onClick={() => set({ ref_file: null })} aria-label="Remover material de referência">
+                  <IconTrash />
+                </button>
+              </div>
+            ) : (
+              <label className="ac-ref ac-ref--pick">
+                <input
+                  type="file"
+                  accept=".pdf,.png,.jpg,.jpeg,.webp,application/pdf,image/png,image/jpeg,image/webp"
+                  onChange={(e) => set({ ref_file: e.target.files?.[0] ?? null })}
+                />
+                <IconPlus /> Anexar PDF ou imagem (lista de exercícios, página do livro…)
+              </label>
+            )}
+            <span className="ac-field__hint">A IA usa o arquivo como base do plano. Ele não fica guardado. Até 12 MB.</span>
+            {showErrors && errors.ref_file && <span className="ac-field__error">{errors.ref_file}</span>}
+          </div>
+        )}
+
         <div className="ac-field">
           <span className="ac-field__label">
             Recursos disponíveis <span className="ac-field__opt">opcional</span>
@@ -945,7 +1114,7 @@ function BriefingStep({
                   addResource()
                 }
               }}
-              placeholder="Adicionar recurso…"
+              placeholder="Ex.: projetor, tablets, laboratório"
             />
             <button type="button" className="ac-tags__add" onClick={addResource} aria-label="Adicionar">
               <IconPlus />
@@ -1060,20 +1229,6 @@ function BriefingStep({
               ))}
             </select>
           </label>
-          <div className="ac-field ac-field--toggle">
-            <span className="ac-field__label">Permitir pesquisa na web</span>
-            <button
-              type="button"
-              className="wz-toggle"
-              role="switch"
-              aria-checked={form.web_search}
-              onClick={() => set({ web_search: !form.web_search })}
-            >
-              <span className="wz-toggle__track">
-                <span className="wz-toggle__knob" />
-              </span>
-            </button>
-          </div>
         </div>
       </div>
 
@@ -1089,7 +1244,11 @@ function BriefingStep({
   )
 }
 
-function RefineStep({ form, set, chatInput, setChatInput, onSubmitDifferential }) {
+function RefineStep({ form, set, clarify, answers, setAnswer, chatInput, setChatInput, onSubmitDifferential }) {
+  // Com perguntas da IA (ou sem nenhuma), a metodologia aparece logo; no modo
+  // de reserva (a IA falhou), depois do foco, como antes.
+  const aiMode = !clarify.failed
+  const showMethods = aiMode ? !clarify.loading : form.focuses.length > 0
   const focusOptions = focusOptionsFor(form.subject)
 
   const toggleFocus = (opt) => {
@@ -1118,25 +1277,74 @@ function RefineStep({ form, set, chatInput, setChatInput, onSubmitDifferential }
           </div>
         </div>
 
-        <div className="ac-chat__block">
-          <p className="ac-chat__q">Qual será o foco principal desta aula?</p>
-          <p className="ac-chat__hint">Você pode selecionar mais de uma opção.</p>
-          <div className="ac-choices">
-            {focusOptions.map((opt) => (
-              <button
-                key={opt}
-                type="button"
-                className={`ac-choice${form.focuses.includes(opt) ? ' ac-choice--on' : ''}`}
-                aria-pressed={form.focuses.includes(opt)}
-                onClick={() => toggleFocus(opt)}
-              >
-                {opt}
-              </button>
-            ))}
+        {aiMode && clarify.loading && (
+          <div className="ac-chat__block">
+            <p className="ac-chat__hint ac-clarify__loading">
+              <Spinner /> Lendo seu pedido para ver se falta alguma informação…
+            </p>
           </div>
-        </div>
+        )}
 
-        {form.focuses.length > 0 && (
+        {aiMode && !clarify.loading && (clarify.questions ?? []).length === 0 && (
+          <div className="ac-chat__block">
+            <p className="ac-chat__hint">Seu pedido já está bem completo — nenhuma pergunta por aqui.</p>
+          </div>
+        )}
+
+        {aiMode &&
+          (clarify.questions ?? []).map((q, i) => {
+            const a = answers[i] ?? {}
+            return (
+              <div className="ac-chat__block" key={q.question}>
+                <p className="ac-chat__q">{q.question}</p>
+                <div className="ac-choices">
+                  {[...q.options, OTHER].map((opt) => (
+                    <button
+                      key={opt}
+                      type="button"
+                      className={`ac-choice${a.choice === opt ? ' ac-choice--on' : ''}`}
+                      aria-pressed={a.choice === opt}
+                      onClick={() => setAnswer(i, { choice: a.choice === opt ? '' : opt })}
+                    >
+                      {opt}
+                    </button>
+                  ))}
+                </div>
+                {a.choice === OTHER && (
+                  <input
+                    className="input ac-clarify__other"
+                    value={a.other ?? ''}
+                    onChange={(e) => setAnswer(i, { other: e.target.value })}
+                    placeholder="Escreva sua resposta"
+                    aria-label={`Outra resposta para: ${q.question}`}
+                    autoFocus
+                  />
+                )}
+              </div>
+            )
+          })}
+
+        {!aiMode && (
+          <div className="ac-chat__block">
+            <p className="ac-chat__q">Qual será o foco principal desta aula?</p>
+            <p className="ac-chat__hint">Você pode selecionar mais de uma opção.</p>
+            <div className="ac-choices">
+              {focusOptions.map((opt) => (
+                <button
+                  key={opt}
+                  type="button"
+                  className={`ac-choice${form.focuses.includes(opt) ? ' ac-choice--on' : ''}`}
+                  aria-pressed={form.focuses.includes(opt)}
+                  onClick={() => toggleFocus(opt)}
+                >
+                  {opt}
+                </button>
+              ))}
+            </div>
+          </div>
+        )}
+
+        {showMethods && (
           <div className="ac-chat__block">
             <p className="ac-chat__q">Perfeito! Como você prefere conduzir a aula?</p>
             <p className="ac-chat__hint">Você pode selecionar mais de uma opção.</p>
@@ -1145,13 +1353,14 @@ function RefineStep({ form, set, chatInput, setChatInput, onSubmitDifferential }
                 <button
                   key={opt.label}
                   type="button"
-                  className={`ac-choice${
+                  className={`ac-choice ac-choice--method${
                     form.conducts.includes(opt.methodology) ? ' ac-choice--on' : ''
                   }`}
                   aria-pressed={form.conducts.includes(opt.methodology)}
                   onClick={() => toggleConduct(opt.methodology)}
                 >
-                  {opt.label}
+                  <span className="ac-choice__label">{opt.label}</span>
+                  <span className="ac-choice__hint">{opt.hint}</span>
                 </button>
               ))}
             </div>
@@ -1235,7 +1444,7 @@ function GenerateStep({ done, pct, waiting, steps = GEN_STEPS }) {
         <Tuco className="ac-gen__mascot" />
         <div className="ac-gen__bubble">
           {waiting
-            ? 'A IA está montando o plano completo — a lista acompanha cada fase desse trabalho.'
+            ? 'A lista acompanha a IA em tempo real: cada etapa acende quando ela começa a escrever aquela parte do plano.'
             : 'Estou caprichando aqui! ✨ Seu plano vai ficar incrível.'}
         </div>
         <p className="ac-gen__eta">

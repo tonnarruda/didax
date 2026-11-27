@@ -53,6 +53,8 @@ var (
 	planTransformTask = mustLoadTask("plano-revisar")
 	planAnnualTask    = mustLoadTask("plano-anual")
 	planAnnualReview  = mustLoadTask("plano-anual-revisar")
+	planSequenceTask  = mustLoadTask("sequencia-unidade")
+	planClarifyTask   = mustLoadTask("perguntas-plano")
 	chatTask          = mustLoadTask("chat-tuco")
 	questionsTask     = mustLoadTask("questoes")
 	scanGradeTask     = mustLoadTask("correcao-scan")
@@ -63,7 +65,7 @@ var (
 // allTasks lista as tarefas para log de inicialização e testes.
 func allTasks() []taskPrompt {
 	return []taskPrompt{
-		planGenerateTask, planTransformTask, planAnnualTask, planAnnualReview, chatTask, questionsTask,
+		planGenerateTask, planTransformTask, planAnnualTask, planAnnualReview, planSequenceTask, planClarifyTask, chatTask, questionsTask,
 		scanGradeTask, materialsTask, feedbackTask,
 	}
 }

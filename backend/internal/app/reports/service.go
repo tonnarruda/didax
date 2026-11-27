@@ -5,6 +5,7 @@ import (
 	"context"
 	"fmt"
 	"sort"
+	"time"
 
 	"github.com/tonnarruda/didax/backend/internal/domain/correction"
 	"github.com/tonnarruda/didax/backend/internal/domain/lessonplan"
@@ -59,6 +60,9 @@ type Service struct {
 	assessments ports.AssessmentRepository
 	classes     ports.ClassRepository
 	plans       ports.Repository
+	// calendar e now datam a cobertura pelas aulas agendadas (P1.3).
+	calendar ports.CalendarRepository
+	now      func() time.Time
 }
 
 // New monta o serviço de relatórios.
@@ -67,6 +71,16 @@ func New(corrections ports.CorrectionRepository, assessments ports.AssessmentRep
 	if p, ok := corrections.(ports.Repository); ok {
 		s.plans = p
 	}
+	if c, ok := corrections.(ports.CalendarRepository); ok {
+		s.calendar = c
+	}
+	s.now = time.Now
+	return s
+}
+
+// WithClock fixa o "agora" usado para saber se uma aula já aconteceu.
+func (s *Service) WithClock(now func() time.Time) *Service {
+	s.now = now
 	return s
 }
 

@@ -359,6 +359,15 @@ func clonePlan(p *lessonplan.Plan) *lessonplan.Plan {
 		w.Attachments = append([]lessonplan.Attachment(nil), p.WizardInput.Attachments...)
 		out.WizardInput = &w
 	}
+	out.BNCCRemoved = nil // transitório, como no Mongo
+	if p.Adaptation != nil {
+		a := *p.Adaptation
+		out.Adaptation = &a
+	}
+	if p.Sequence != nil {
+		seq := *p.Sequence
+		out.Sequence = &seq
+	}
 	out.PublishedAt = copyTime(p.PublishedAt)
 	out.ArchivedAt = copyTime(p.ArchivedAt)
 	out.TrashedAt = copyTime(p.TrashedAt)

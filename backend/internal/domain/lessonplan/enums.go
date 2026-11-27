@@ -91,12 +91,22 @@ const (
 	MethodologyProjectBased    Methodology = "abp"
 	MethodologyGamification    Methodology = "gamificacao"
 	MethodologyBlendedLearning Methodology = "ensino_hibrido"
+	// MethodologyProblemBased é a aprendizagem baseada em problemas. "abp"
+	// continua sendo a de projetos: planos antigos já gravaram esse valor.
+	MethodologyProblemBased Methodology = "aprendizagem_problemas"
+	MethodologyHandsOn      Methodology = "mao_na_massa"
+	// P2.6
+	MethodologyFiveE     Methodology = "modelo_5e"
+	MethodologyInquiry   Methodology = "investigacao"
+	MethodologyCaseStudy Methodology = "estudo_caso"
 )
 
 func (m Methodology) Valid() bool {
 	switch m {
 	case "", MethodologyLecture, MethodologyFlippedClass, MethodologyProjectBased,
-		MethodologyGamification, MethodologyBlendedLearning:
+		MethodologyGamification, MethodologyBlendedLearning,
+		MethodologyProblemBased, MethodologyHandsOn,
+		MethodologyFiveE, MethodologyInquiry, MethodologyCaseStudy:
 		return true
 	}
 	return false
@@ -117,8 +127,46 @@ func (m Methodology) Label() string {
 		return "gamificação"
 	case MethodologyBlendedLearning:
 		return "ensino híbrido"
+	case MethodologyProblemBased:
+		return "aprendizagem baseada em problemas"
+	case MethodologyHandsOn:
+		return "atividade prática (mão na massa)"
+	case MethodologyFiveE:
+		return "modelo 5E"
+	case MethodologyInquiry:
+		return "aprendizagem por investigação"
+	case MethodologyCaseStudy:
+		return "estudo de caso"
 	}
 	return string(m)
+}
+
+// Guidance diz à IA como a metodologia molda as etapas da aula. Vazio quando
+// o nome já basta.
+func (m Methodology) Guidance() string {
+	switch m {
+	case MethodologyLecture:
+		return "exposição curta intercalada com perguntas à turma; o professor conduz, os alunos respondem e registram"
+	case MethodologyFlippedClass:
+		return "o contato inicial com o conteúdo é antes da aula (tarefa prévia); a aula é para resolver dúvidas e aplicar"
+	case MethodologyProjectBased:
+		return "um produto final concreto guia a aula; as etapas avançam o projeto e terminam com algo entregue ou apresentado"
+	case MethodologyProblemBased:
+		return "a aula começa por um problema real e aberto; os alunos investigam e propõem soluções antes da sistematização"
+	case MethodologyHandsOn:
+		return "a maior parte do tempo é manipulação de material concreto ou experimento; o conceito sai da prática"
+	case MethodologyGamification:
+		return "regras, desafios e pontuação organizam a participação; o jogo serve ao objetivo de aprendizagem"
+	case MethodologyBlendedLearning:
+		return "alterna momentos com tecnologia e momentos presenciais, como estações por rotação"
+	case MethodologyFiveE:
+		return "use exatamente cinco etapas, nesta ordem e com estes nomes: Engajar, Explorar, Explicar, Elaborar, Avaliar"
+	case MethodologyInquiry:
+		return "parte de uma pergunta investigável; os alunos levantam hipóteses, coletam evidências e concluem"
+	case MethodologyCaseStudy:
+		return "a turma analisa um caso real ou verossímil, discute perspectivas e aplica os conceitos para decidir"
+	}
+	return ""
 }
 
 // Language é o idioma do material gerado no wizard.

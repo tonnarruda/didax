@@ -587,3 +587,29 @@ func TestLinkStudentAccountKeepsClassWhenRelinkerFails(t *testing.T) {
 		t.Fatalf("relinker chamado com %v", calls)
 	}
 }
+
+func TestUpdateSchedule(t *testing.T) {
+	svc, ana := newSvc(t)
+	ctx := context.Background()
+	c, err := svc.Create(ctx, ana, classes.CreateInput{Name: "5º C", Grade: "5º ano", Subject: "Matemática"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	days, start := []int{2, 4}, "13:00"
+	if _, err := svc.Update(ctx, ana, c.ID, classes.UpdateInput{Weekdays: &days, StartTime: &start}); err != nil {
+		t.Fatal(err)
+	}
+	// Só o nome muda: a grade fica.
+	name := "5º C (tarde)"
+	got, err := svc.Update(ctx, ana, c.ID, classes.UpdateInput{Name: &name})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.Name != name || len(got.Weekdays) != 2 || got.Weekdays[0] != 2 || got.LessonStart() != "13:00" {
+		t.Fatalf("turma = %+v", got)
+	}
+	again, _ := svc.Get(ctx, ana, c.ID)
+	if len(again.Weekdays) != 2 || again.StartTime != "13:00" {
+		t.Fatalf("grade não persistiu: %v %q", again.Weekdays, again.StartTime)
+	}
+}

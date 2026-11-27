@@ -144,7 +144,7 @@ func TestGeneratedValidateRequiresBNCC(t *testing.T) {
 	// BR-03 — geração sem competência ou habilidade é inválida.
 	base := Content{
 		Objectives: []string{"objetivo"},
-		Stages:     []Stage{{Name: "Introdução"}},
+		Stages:     []Stage{{Name: "Introdução", Description: "Retomada do tema."}},
 	}
 
 	withBNCC := base.Clone()

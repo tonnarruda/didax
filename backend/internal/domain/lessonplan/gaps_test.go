@@ -9,7 +9,7 @@ import (
 
 func TestTransformedValidate(t *testing.T) {
 	valid := Transformed{Content: Content{
-		Stages: []Stage{{Name: "A", DurationMinutes: 10, Description: "x"}},
+		Stages: []Stage{{Name: "Abertura", DurationMinutes: 10, Description: "x"}},
 	}}
 	if err := valid.Validate(); err != nil {
 		t.Fatalf("valid: %v", err)

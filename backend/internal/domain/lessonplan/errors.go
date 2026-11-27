@@ -90,7 +90,7 @@ func AIUnavailable(cause error) *Error {
 func AIInvalidOutput(msg string, cause error) *Error {
 	return &Error{
 		Code:    CodeAIInvalidOutput,
-		Message: "a IA devolveu um plano inválido: " + msg,
+		Message: "a IA devolveu um resultado inválido: " + msg,
 		cause:   cause,
 	}
 }

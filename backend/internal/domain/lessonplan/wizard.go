@@ -19,7 +19,11 @@ type WizardInput struct {
 	Methodology        Methodology
 	Language           Language
 	Attachments        []Attachment
-	WebSearch          bool
+	// WebSearch é aceito por compatibilidade, mas não entra no prompt: não
+	// há ferramenta de busca ligada à geração.
+	WebSearch bool
+	// ClassIDs são as turmas a que o plano gerado fica vinculado (opcional).
+	ClassIDs []string
 
 	// Kind é o tipo de plano a gerar: aula (padrão) ou anual (FR-38).
 	Kind Kind
@@ -38,6 +42,11 @@ type WizardInput struct {
 	PeriodKind     PeriodKind
 	LessonsPerWeek int
 	TermPeriods    []AnnualPeriod
+
+	// P2.3: material de referência do plano de aula (PDF ou imagem). Vai só
+	// para a IA; nunca é gravado, como o PDF do livro.
+	RefFile     *BookFile
+	RefFileName string
 }
 
 // Base é o ponto de partida da geração.
@@ -107,6 +116,7 @@ func (w WizardInput) Normalize() WizardInput {
 	}
 	out.Skills = normalizeSkills(w.Skills)
 	out.Attachments = normalizeAttachments(w.Attachments)
+	out.ClassIDs = normalizeIDs(w.ClassIDs)
 	return out
 }
 
@@ -131,6 +141,16 @@ func (w WizardInput) Validate() error {
 		v.require(w.BookSummary != "" || w.BookFile != nil, "book_summary", "required")
 	} else {
 		v.require(w.BookSummary == "" && w.BookFile == nil, "book_summary", "requires_book_base")
+	}
+	if w.RefFile != nil {
+		v.require(!w.IsAnnual(), "reference_file", "only_for_lesson")
+		v.require(len(w.RefFile.Data) > 0, "reference_file", "empty")
+		v.require(len(w.RefFile.Data) <= MaxBookFileBytes, "reference_file", "too_large")
+		switch w.RefFile.ContentType {
+		case "application/pdf", "image/png", "image/jpeg", "image/webp":
+		default:
+			v.add("reference_file", "unsupported_type")
+		}
 	}
 	if w.BookFile != nil {
 		v.require(len(w.BookFile.Data) > 0, "book_file", "empty")
@@ -158,6 +178,11 @@ func (w WizardInput) Validate() error {
 		v.require(strings.TrimSpace(s.Code) != "", path+".code", "required")
 		v.require(len([]rune(s.Code)) <= maxBNCCCodeLen, path+".code", "too_long")
 		v.require(len([]rune(s.Description)) <= maxListItemLen, path+".description", "too_long")
+	}
+
+	v.require(len(w.ClassIDs) <= maxClassIDs, "class_ids", "too_many")
+	for n, id := range w.ClassIDs {
+		v.require(id != "", indexed("class_ids", n), "blank")
 	}
 
 	v.require(len(w.Attachments) <= maxListItems, "attachments", "too_many")
@@ -232,6 +257,27 @@ func normalizeAttachments(in []Attachment) []Attachment {
 			Name: strings.TrimSpace(a.Name),
 			URL:  strings.TrimSpace(a.URL),
 		})
+	}
+	return out
+}
+
+// normalizeIDs apara espaços e remove repetidos, mantendo a ordem. IDs em
+// branco ficam para a validação acusar.
+func normalizeIDs(in []string) []string {
+	if len(in) == 0 {
+		return nil
+	}
+	seen := make(map[string]struct{}, len(in))
+	out := make([]string, 0, len(in))
+	for _, id := range in {
+		id = strings.TrimSpace(id)
+		if id != "" {
+			if _, dup := seen[id]; dup {
+				continue
+			}
+			seen[id] = struct{}{}
+		}
+		out = append(out, id)
 	}
 	return out
 }

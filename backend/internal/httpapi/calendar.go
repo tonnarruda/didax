@@ -30,23 +30,25 @@ type calendarPatchRequest struct {
 }
 
 type calendarEventResponse struct {
-	ID        string        `json:"id"`
-	Title     string        `json:"title"`
-	Kind      calevent.Kind `json:"kind"`
-	StartsAt  string        `json:"starts_at"`
-	EndsAt    string        `json:"ends_at"`
-	ClassID   string        `json:"class_id,omitempty"`
-	RefType   string        `json:"ref_type,omitempty"`
-	RefID     string        `json:"ref_id,omitempty"`
-	CreatedAt string        `json:"created_at"`
-	UpdatedAt string        `json:"updated_at"`
+	ID       string        `json:"id"`
+	Title    string        `json:"title"`
+	Kind     calevent.Kind `json:"kind"`
+	StartsAt string        `json:"starts_at"`
+	EndsAt   string        `json:"ends_at"`
+	ClassID  string        `json:"class_id,omitempty"`
+	RefType  string        `json:"ref_type,omitempty"`
+	RefID    string        `json:"ref_id,omitempty"`
+	// Registro pós-aula (P3.1).
+	Record    *calevent.LessonRecord `json:"record,omitempty"`
+	CreatedAt string                 `json:"created_at"`
+	UpdatedAt string                 `json:"updated_at"`
 }
 
 func newCalendarEventResponse(event *calevent.Event) calendarEventResponse {
 	return calendarEventResponse{
 		ID: event.ID, Title: event.Title, Kind: event.Kind,
 		StartsAt: event.StartsAt.UTC().Format(time.RFC3339), EndsAt: event.EndsAt.UTC().Format(time.RFC3339),
-		ClassID: event.ClassID, RefType: event.RefType, RefID: event.RefID,
+		ClassID: event.ClassID, RefType: event.RefType, RefID: event.RefID, Record: event.Record,
 		CreatedAt: event.CreatedAt.UTC().Format(time.RFC3339), UpdatedAt: event.UpdatedAt.UTC().Format(time.RFC3339),
 	}
 }

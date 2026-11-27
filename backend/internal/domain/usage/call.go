@@ -11,6 +11,8 @@ const (
 	FeaturePlanGenerate  Feature = "plano_gerar"
 	FeaturePlanTransform Feature = "plano_revisar"
 	FeaturePlanAnnual    Feature = "plano_anual"
+	FeaturePlanSequence  Feature = "plano_sequencia"
+	FeaturePlanClarify   Feature = "plano_perguntas"
 	FeatureQuestions     Feature = "questoes"
 	FeatureAssessment    Feature = "prova"
 	FeatureMaterial      Feature = "material"

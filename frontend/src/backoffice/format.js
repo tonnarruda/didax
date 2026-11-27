@@ -368,6 +368,8 @@ export const AI_FEATURE_LABEL = {
   plano_gerar: 'Gerar plano de aula',
   plano_revisar: 'Revisar plano com IA',
   plano_anual: 'Gerar plano anual',
+  plano_sequencia: 'Gerar aulas da unidade',
+  plano_perguntas: 'Perguntas antes de gerar o plano',
   questoes: 'Banco de questões',
   prova: 'Gerar prova',
   material: 'Material didático',

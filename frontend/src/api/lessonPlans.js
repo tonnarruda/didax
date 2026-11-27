@@ -60,48 +60,99 @@ export function createPlan({ info, content }, signal) {
   return request(base, { method: 'POST', body: { info, content }, signal })
 }
 
-/**
- * FR-02 — geração pelo wizard. Com o PDF do livro (FR-45), vai em multipart:
- * o JSON de sempre na parte "payload" e o arquivo em "book_file".
- */
-export async function generatePlan(wizard, signal, bookFile = null) {
-  if (!bookFile) return request(`${base}/generate`, { method: 'POST', body: wizard, signal })
+/** P2.1: perguntas que a IA faria antes de gerar (de 0 a 3). */
+export function clarifyPlan(wizard, signal) {
+  return request(`${base}/clarify`, { method: 'POST', body: wizard, signal })
+}
 
-  const form = new FormData()
-  form.append('payload', JSON.stringify(wizard))
-  form.append('book_file', bookFile, bookFile.name)
+function apiErrorFrom(envelope, status) {
+  return new ApiError({
+    code: envelope?.code ?? ErrorCode.internal,
+    message: envelope?.message ?? `HTTP ${status}`,
+    retryable: envelope?.retryable ?? status >= 500,
+    details: envelope?.details ?? [],
+    status,
+    userMessage: envelope?.message ?? `HTTP ${status}`,
+  })
+}
+
+/** Lê o SSE do generate (P2.4): avisa cada seção e devolve o plano do fim. */
+async function readPlanStream(response, onProgress) {
+  const reader = response.body.getReader()
+  const decoder = new TextDecoder()
+  let buffer = ''
+  for (;;) {
+    const { value, done } = await reader.read()
+    if (done) break
+    buffer += decoder.decode(value, { stream: true })
+    let cut
+    while ((cut = buffer.indexOf('\n\n')) >= 0) {
+      const raw = buffer.slice(0, cut)
+      buffer = buffer.slice(cut + 2)
+      let name = 'message'
+      let data = ''
+      for (const line of raw.split('\n')) {
+        if (line.startsWith('event: ')) name = line.slice(7)
+        else if (line.startsWith('data: ')) data += line.slice(6)
+      }
+      const payload = data ? JSON.parse(data) : null
+      if (name === 'progress') onProgress?.(payload?.section)
+      else if (name === 'plan') return payload
+      else if (name === 'error') throw apiErrorFrom(payload?.error, payload?.status ?? 500)
+    }
+  }
+  throw new ApiError({ code: ErrorCode.offline, message: 'a conexão caiu antes do fim da geração', retryable: true, status: 0 })
+}
+
+/**
+ * FR-02 — gera o plano pelo wizard.
+ *
+ * Sem arquivo, o corpo é JSON; com arquivo, multipart: o PDF do livro vai em
+ * "book_file" (plano anual) e o material de referência em "reference_file"
+ * (plano de aula, P2.3). `files` aceita o File do livro direto, por
+ * compatibilidade, ou { book, reference }.
+ *
+ * Com `onProgress`, pede o stream (P2.4) e chama onProgress(seção) conforme
+ * a IA escreve cada parte do plano.
+ */
+export async function generatePlan(wizard, signal, files = null, onProgress = null) {
+  const { book = null, reference = null } = files instanceof File ? { book: files } : (files ?? {})
+  if (!book && !reference && !onProgress) {
+    return request(`${base}/generate`, { method: 'POST', body: wizard, signal })
+  }
+
+  let body
+  const headers = { ...identityHeaders() }
+  if (book || reference) {
+    body = new FormData()
+    body.append('payload', JSON.stringify(wizard))
+    if (book) body.append('book_file', book, book.name)
+    if (reference) body.append('reference_file', reference, reference.name)
+  } else {
+    body = JSON.stringify(wizard)
+    headers['Content-Type'] = 'application/json'
+  }
   const url = new URL(apiURL(`${base}/generate`), window.location.origin)
+  if (onProgress) url.searchParams.set('stream', '1')
+
   let response
   try {
-    response = await authFetch(url, {
-      method: 'POST',
-      headers: { ...identityHeaders() },
-      credentials: 'include',
-      body: form,
-      signal,
-    })
+    response = await authFetch(url, { method: 'POST', headers, credentials: 'include', body, signal })
   } catch (cause) {
     if (cause?.name === 'AbortError') throw cause
     throw new ApiError({ code: ErrorCode.offline, message: 'falha de rede', retryable: true, status: 0 })
   }
-  let body = null
+  if ((response.headers.get('Content-Type') ?? '').startsWith('text/event-stream')) {
+    return readPlanStream(response, onProgress)
+  }
+  let json = null
   try {
-    body = await response.json()
+    json = await response.json()
   } catch {
-    body = null
+    json = null
   }
-  if (!response.ok) {
-    const envelope = body?.error
-    throw new ApiError({
-      code: envelope?.code ?? ErrorCode.internal,
-      message: envelope?.message ?? `HTTP ${response.status}`,
-      retryable: envelope?.retryable ?? response.status >= 500,
-      details: envelope?.details ?? [],
-      status: response.status,
-      userMessage: envelope?.message ?? `HTTP ${response.status}`,
-    })
-  }
-  return body
+  if (!response.ok) throw apiErrorFrom(json?.error, response.status)
+  return json
 }
 
 /** Busca habilidades BNCC por código/palavra-chave, filtradas por disciplina e série. */
@@ -308,4 +359,72 @@ export async function printPlanPDF(id) {
   } else {
     win.addEventListener('load', () => setTimeout(trigger, 200), { once: true })
   }
+}
+
+/* ---------------------------------------------------- aulas (P1.1, P1.2) --- */
+
+/** Aulas agendadas do plano: eventos do calendário ligados a ele. */
+export function listLessons(id, signal) {
+  return request(`${base}/${encodeURIComponent(id)}/lessons`, { signal })
+}
+
+/** Agenda uma aula do plano numa turma e data (AAAA-MM-DD). */
+export function scheduleLesson(id, { classId, date, startTime }, signal) {
+  return request(`${base}/${encodeURIComponent(id)}/lessons`, {
+    method: 'POST',
+    body: { class_id: classId, date, start_time: startTime || undefined },
+    signal,
+  })
+}
+
+export function unscheduleLesson(id, lessonId, signal) {
+  return request(`${base}/${encodeURIComponent(id)}/lessons/${encodeURIComponent(lessonId)}`, {
+    method: 'DELETE',
+    signal,
+  })
+}
+
+/** Gera os rascunhos das aulas de uma unidade do plano anual. */
+export function generateSequence(annualId, { periodIndex, unitIndex, classId, dates, durationMinutes }, signal) {
+  return request(`${base}/${encodeURIComponent(annualId)}/sequence`, {
+    method: 'POST',
+    body: {
+      period_index: periodIndex,
+      unit_index: unitIndex,
+      class_id: classId,
+      dates,
+      duration_minutes: durationMinutes || undefined,
+    },
+    signal,
+  })
+}
+
+/** Gera o plano completo sobre um rascunho da sequência. */
+export function completeLesson(id, { expectedVersion }, signal) {
+  return request(`${base}/${encodeURIComponent(id)}/complete`, {
+    method: 'POST',
+    body: { expected_version: expectedVersion },
+    signal,
+  })
+}
+
+/* ------------------------------------------------- P3: registro e versões --- */
+
+/** Registra como foi a aula (P3.1): outcome = completa | parcial | nao_dada. */
+export function recordLesson(id, lessonId, { outcome, carryover, notes }, signal) {
+  return request(`${base}/${encodeURIComponent(id)}/lessons/${encodeURIComponent(lessonId)}/record`, {
+    method: 'PUT',
+    body: { outcome, carryover, notes },
+    signal,
+  })
+}
+
+/** Versões adaptadas do plano (P3.3). */
+export function listAdaptations(id, signal) {
+  return request(`${base}/${encodeURIComponent(id)}/adaptations`, { signal })
+}
+
+/** Cria (ou devolve, se já existe) a versão adaptada: adapt_asd | adapt_adhd | adapt_low_literacy. */
+export function createAdaptation(id, action, signal) {
+  return request(`${base}/${encodeURIComponent(id)}/adaptations`, { method: 'POST', body: { action }, signal })
 }

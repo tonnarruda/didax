@@ -102,7 +102,7 @@ func TestClaudeFlagsModelWithoutPrice(t *testing.T) {
 // precisa estar na tabela de preços: senão o painel subestima o gasto.
 func TestTaskModelsArePriced(t *testing.T) {
 	t.Parallel()
-	tasks := []taskPrompt{planGenerateTask, planTransformTask, planAnnualTask, planAnnualReview, chatTask, questionsTask, scanGradeTask, materialsTask, feedbackTask}
+	tasks := []taskPrompt{planGenerateTask, planTransformTask, planAnnualTask, planAnnualReview, planSequenceTask, planClarifyTask, chatTask, questionsTask, scanGradeTask, materialsTask, feedbackTask}
 	models := []string{"claude-sonnet-5"} // padrão de AI_MODEL em config.go
 	for _, task := range tasks {
 		if task.model != "" {

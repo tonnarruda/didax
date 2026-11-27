@@ -159,3 +159,49 @@ func hasField(err error, field string) bool {
 	}
 	return false
 }
+
+func TestWizardClassIDs(t *testing.T) {
+	w := WizardInput{Subject: "Matemática", Grade: "9º ano", Theme: "Frações",
+		ClassIDs: []string{" cls_a ", "cls_b", "cls_a"}}.Normalize()
+	if err := w.Validate(); err != nil {
+		t.Fatalf("turmas válidas: %v", err)
+	}
+	if len(w.ClassIDs) != 2 || w.ClassIDs[0] != "cls_a" || w.ClassIDs[1] != "cls_b" {
+		t.Fatalf("ClassIDs = %v, quer [cls_a cls_b]", w.ClassIDs)
+	}
+
+	blank := WizardInput{Subject: "M", Grade: "9", Theme: "F", ClassIDs: []string{"cls_a", " "}}.Normalize()
+	if err := blank.Validate(); !hasField(err, "class_ids[1]") {
+		t.Fatalf("turma em branco: erro = %v, quer class_ids[1]", err)
+	}
+
+	many := make([]string, maxClassIDs+1)
+	for i := range many {
+		many[i] = "cls_" + string(rune('a'+i%26)) + string(rune('a'+i/26))
+	}
+	tooMany := WizardInput{Subject: "M", Grade: "9", Theme: "F", ClassIDs: many}.Normalize()
+	if err := tooMany.Validate(); !hasField(err, "class_ids") {
+		t.Fatalf("turmas demais: erro = %v, quer class_ids", err)
+	}
+}
+
+func TestClarifyClean(t *testing.T) {
+	out := ClarifyOutput{Questions: []ClarifyQuestion{
+		{Question: "  Qual recorte? ", Options: []string{" A ", "a", "B", "", "C", "D", "E", "F"}},
+		{Question: "Só uma opção", Options: []string{"Única"}},
+		{Question: "", Options: []string{"X", "Y"}},
+		{Question: "Q3", Options: []string{"1", "2"}},
+		{Question: "Q4", Options: []string{"1", "2"}},
+		{Question: "Q5", Options: []string{"1", "2"}},
+	}}.Clean()
+	if len(out.Questions) != 3 {
+		t.Fatalf("perguntas = %d, quer 3 (limite)", len(out.Questions))
+	}
+	first := out.Questions[0]
+	if first.Question != "Qual recorte?" || len(first.Options) != 5 || first.Options[0] != "A" || first.Options[1] != "B" {
+		t.Errorf("1ª pergunta = %+v (quer aparada, sem repetida, até 5 opções)", first)
+	}
+	if out.Questions[1].Question != "Q3" {
+		t.Errorf("pergunta sem opções suficientes ou sem texto não foi descartada: %+v", out.Questions)
+	}
+}

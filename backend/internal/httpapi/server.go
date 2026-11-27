@@ -183,6 +183,7 @@ func (s *Server) Handler() http.Handler {
 
 	authed.HandleFunc("POST /v1/lesson-plans", s.create)
 	authed.HandleFunc("POST /v1/lesson-plans/generate", s.limitAI(usage.FeaturePlanGenerate, s.generate))
+	authed.HandleFunc("POST /v1/lesson-plans/clarify", s.limitAI(usage.FeaturePlanClarify, s.clarifyPlan))
 	authed.HandleFunc("GET /v1/lesson-plans", s.list)
 	authed.HandleFunc("GET /v1/lesson-plans/{id}", s.get)
 	authed.HandleFunc("PATCH /v1/lesson-plans/{id}", s.update)
@@ -215,6 +216,18 @@ func (s *Server) Handler() http.Handler {
 
 	authed.HandleFunc("POST /v1/lesson-plans/{id}/shares", s.share)
 	authed.HandleFunc("DELETE /v1/lesson-plans/{id}/shares/{shareId}", s.unshare)
+
+	// Aulas agendadas do plano (P1.1).
+	authed.HandleFunc("GET /v1/lesson-plans/{id}/lessons", s.listLessons)
+	authed.HandleFunc("POST /v1/lesson-plans/{id}/lessons", s.scheduleLesson)
+	authed.HandleFunc("DELETE /v1/lesson-plans/{id}/lessons/{lessonId}", s.unscheduleLesson)
+	authed.HandleFunc("PUT /v1/lesson-plans/{id}/lessons/{lessonId}/record", s.recordLesson)
+	// Versões adaptadas do plano (P3.3).
+	authed.HandleFunc("GET /v1/lesson-plans/{id}/adaptations", s.listAdaptations)
+	authed.HandleFunc("POST /v1/lesson-plans/{id}/adaptations", s.limitAI(usage.FeaturePlanTransform, s.createAdaptation))
+	// Aulas de uma unidade do plano anual e o plano completo de cada uma (P1.2).
+	authed.HandleFunc("POST /v1/lesson-plans/{id}/sequence", s.limitAI(usage.FeaturePlanSequence, s.generateSequence))
+	authed.HandleFunc("POST /v1/lesson-plans/{id}/complete", s.limitAI(usage.FeaturePlanGenerate, s.completeLesson))
 
 	authed.HandleFunc("GET /v1/lesson-plans/{id}/export", s.export)
 	authed.HandleFunc("POST /v1/lesson-plans/{id}/ai/{action}", s.limitAI(usage.FeaturePlanTransform, s.applyAI))
@@ -427,11 +440,10 @@ func (s *Server) create(w http.ResponseWriter, r *http.Request) {
 
 func (s *Server) generate(w http.ResponseWriter, r *http.Request) {
 	var req generateRequest
-	var book *lessonplan.BookFile
-	var bookName string
+	var files generateFiles
 	if isMultipart(r) {
 		var err error
-		if book, bookName, err = readGenerateMultipart(w, r, &req); err != nil {
+		if files, err = readGenerateMultipart(w, r, &req); err != nil {
 			s.writeError(w, r, err)
 			return
 		}
@@ -440,7 +452,8 @@ func (s *Server) generate(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	wiz := req.toWizard()
-	wiz.BookFile, wiz.BookFileName = book, bookName
+	wiz.BookFile, wiz.BookFileName = files.Book, files.BookName
+	wiz.RefFile, wiz.RefFileName = files.Ref, files.RefName
 	ctx := r.Context()
 	if wiz.Kind == lessonplan.KindAnnual {
 		// O gasto do plano anual aparece separado no painel (BO-15).
@@ -449,7 +462,22 @@ func (s *Server) generate(w http.ResponseWriter, r *http.Request) {
 			ctx = usage.WithOrigin(ctx, o)
 		}
 	}
+	var sse *sseWriter
+	if r.URL.Query().Get("stream") == "1" {
+		sse = newSSE(w)
+		ctx = lessonplan.WithProgress(ctx, func(section string) {
+			sse.event("progress", map[string]string{"section": section})
+		})
+	}
 	p, err := s.svc.Generate(ctx, actorFrom(ctx), wiz)
+	if sse != nil && sse.started {
+		if err != nil {
+			s.sseError(sse, r, err)
+			return
+		}
+		sse.event("plan", newPlanResponse(p))
+		return
+	}
 	if err != nil {
 		s.writeError(w, r, err)
 		return
@@ -1001,12 +1029,15 @@ func (s *Server) postAIChatMessage(w http.ResponseWriter, r *http.Request) {
 	}
 	var request struct {
 		Content string `json:"content"`
+		// PlanID: plano aberto no editor; o Tuco responde sabendo dele (P3.4).
+		PlanID string `json:"plan_id"`
 	}
 	if err := decodeJSON(r, &request); err != nil {
 		s.writeError(w, r, err)
 		return
 	}
-	thread, err := s.aichat.PostMessage(r.Context(), actorFrom(r.Context()), request.Content)
+	thread, err := s.aichat.PostMessageWith(r.Context(), actorFrom(r.Context()), request.Content,
+		aichat.MessageOptions{PlanID: request.PlanID})
 	if err != nil {
 		s.writeError(w, r, err)
 		return
@@ -1177,6 +1208,9 @@ func (r *statusRecorder) WriteHeader(status int) {
 	}
 	r.ResponseWriter.WriteHeader(status)
 }
+
+// Unwrap deixa http.ResponseController chegar ao writer real (Flush do SSE).
+func (r *statusRecorder) Unwrap() http.ResponseWriter { return r.ResponseWriter }
 
 func (r *statusRecorder) Write(b []byte) (int, error) {
 	r.written = true
