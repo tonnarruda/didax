@@ -2,6 +2,8 @@ package home
 
 import (
 	"context"
+	"fmt"
+	"strings"
 	"testing"
 	"time"
 
@@ -156,8 +158,8 @@ func TestGetStudentHomeToday(t *testing.T) {
 	if len(got.Today.Homework) != 1 || got.Today.Homework[0].Homework != "Exercícios 1 a 5" {
 		t.Fatalf("today.homework = %+v", got.Today.Homework)
 	}
-	if len(got.Today.Materials) != 1 || got.Today.Materials[0].ID != mat.ID {
-		t.Fatalf("today.materials = %+v", got.Today.Materials)
+	if len(got.Materials) != 1 || got.Materials[0].ID != mat.ID {
+		t.Fatalf("materials = %+v", got.Materials)
 	}
 	if len(got.Today.Assessments) != 1 || got.Today.Assessments[0].ID != asm.ID {
 		t.Fatalf("today.assessments = %+v", got.Today.Assessments)
@@ -250,8 +252,9 @@ func TestGetStudentHomeTodayExcludesOlderContent(t *testing.T) {
 	if len(got.Today.Homework) != 1 || got.Today.Homework[0].Homework != "De hoje" {
 		t.Fatalf("today.homework = %+v", got.Today.Homework)
 	}
-	if len(got.Today.Materials) != 0 {
-		t.Fatalf("today.materials = %+v, quer vazio", got.Today.Materials)
+	// Material publicado não depende do dia: o de ontem continua visível.
+	if len(got.Materials) != 1 || got.Materials[0].ID != mat.ID {
+		t.Fatalf("materials = %+v, quer o material publicado ontem", got.Materials)
 	}
 	if len(got.Today.Assessments) != 0 {
 		t.Fatalf("today.assessments = %+v, quer vazio", got.Today.Assessments)
@@ -298,5 +301,34 @@ func TestEventsToday(t *testing.T) {
 	}
 	if got := eventsToday(nil, now); len(got) != 0 {
 		t.Fatalf("eventsToday(nil) = %+v", got)
+	}
+}
+
+// Só materiais publicados das turmas do aluno, do mais recente ao mais
+// antigo, até MaxStudentMaterials.
+func TestFilterPublishedMaterialsForClasses(t *testing.T) {
+	base := time.Date(2026, 3, 1, 12, 0, 0, 0, time.UTC)
+	all := []*material.Material{
+		{ID: "rascunho", Status: material.StatusDraft, ClassIDs: []string{"c1"}, UpdatedAt: base},
+		{ID: "outra_turma", Status: material.StatusPublished, ClassIDs: []string{"c9"}, UpdatedAt: base},
+		{ID: "arquivado", Status: material.StatusArchived, ClassIDs: []string{"c1"}, UpdatedAt: base},
+	}
+	for i := 0; i < MaxStudentMaterials+2; i++ {
+		all = append(all, &material.Material{
+			ID: fmt.Sprintf("pub_%02d", i), Status: material.StatusPublished, ClassIDs: []string{"c1"},
+			UpdatedAt: base.AddDate(0, 0, -i*30),
+		})
+	}
+	got := filterPublishedMaterialsForClasses(all, []string{"c1"})
+	if len(got) != MaxStudentMaterials {
+		t.Fatalf("len = %d; quer %d", len(got), MaxStudentMaterials)
+	}
+	if got[0].ID != "pub_00" || got[len(got)-1].ID != fmt.Sprintf("pub_%02d", MaxStudentMaterials-1) {
+		t.Fatalf("ordem = %s ... %s", got[0].ID, got[len(got)-1].ID)
+	}
+	for _, card := range got {
+		if !strings.HasPrefix(card.ID, "pub_") {
+			t.Fatalf("material indevido: %s", card.ID)
+		}
 	}
 }

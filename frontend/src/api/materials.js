@@ -26,6 +26,10 @@ export function generate(input, signal) {
   return request(`${base}/generate`, { method: 'POST', body: input, signal })
 }
 
+export function publish(id, signal) {
+  return request(`${base}/${encodeURIComponent(id)}/publish`, { method: 'POST', signal })
+}
+
 export function fromHandoff(seed, signal) {
   return request(`${base}/from-handoff`, { method: 'POST', body: seed, signal })
 }

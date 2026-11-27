@@ -58,8 +58,11 @@ test.describe('Contrato ciclo pedagogico', () => {
     api.seedMaterial(publishedMaterial('Contrato Material'))
     const aluno = api.respond('GET', '/v1/aluno/home')
     expect(aluno.status).toBe(200)
-    const today = (aluno.json as { today: Record<string, unknown> }).today
-    hasKeys(today, CYCLE_TODAY_HOME_KEYS)
+    const home = aluno.json as { today: Record<string, unknown>; materials: Record<string, unknown>[] }
+    hasKeys(home.today, CYCLE_TODAY_HOME_KEYS)
+    // Material publicado fica em materials, fora de today: não depende do dia.
+    expect(home.today).not.toHaveProperty('materials')
+    expect(home.materials.map((item) => item.title)).toContain('Contrato Material')
   })
 
   test('bncc-coverage e handoff seed seguem o shape do mock', () => {

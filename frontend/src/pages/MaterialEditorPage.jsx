@@ -5,7 +5,7 @@ import * as materials from '../api/materials.js'
 import { getHandoff } from '../api/lessonPlans.js'
 import { listClasses } from '../api/classes.js'
 import { GRADES, SUBJECTS } from '../components/GenerateExamForm.jsx'
-import { IconChevronLeft, IconDownload, IconSlidesRecent, IconSparkles } from '../components/icons/Icons.jsx'
+import { IconChevronLeft, IconDownload, IconShare, IconSlidesRecent, IconSparkles } from '../components/icons/Icons.jsx'
 import { PanelError, PanelLoading } from '../components/PanelState.jsx'
 import SlidePresenter from '../components/SlidePresenter.jsx'
 import SlidesEditor from '../components/SlidesEditor.jsx'
@@ -210,6 +210,27 @@ export default function MaterialEditorPage() {
     }
   }
 
+  // Publica o que está na tela: salva antes, para não publicar uma versão
+  // anterior às edições ainda não salvas.
+  const publish = async () => {
+    setBusy(true)
+    try {
+      await materials.update(id, payload())
+      const published = await materials.publish(id)
+      setForm(published)
+      setFeedback({
+        tone: 'success',
+        text: published.class_ids?.length
+          ? 'Material publicado. Os alunos da turma já veem o material na área deles.'
+          : 'Material publicado, mas sem turma: nenhum aluno vai ver. Escolha uma turma e salve.',
+      })
+    } catch (err) {
+      setFeedback({ tone: 'error', text: err.userMessage || err.message })
+    } finally {
+      setBusy(false)
+    }
+  }
+
   const runOutput = async (action, successMessage) => {
     setBusy(true)
     try {
@@ -257,6 +278,7 @@ export default function MaterialEditorPage() {
           {canPresent && <button className="btn btn--ghost" type="button" onClick={() => setPresenting(true)}><IconSlidesRecent /> Apresentar</button>}
           {!isNew && <button className="btn btn--ghost" type="button" disabled={busy} onClick={() => runOutput(materials.print)}><IconDownload /> Imprimir</button>}
           {!isNew && <button className="btn btn--ghost" type="button" disabled={busy} onClick={() => runOutput(materials.exportHTML, 'Material exportado.')}><IconDownload /> Exportar HTML</button>}
+          {!readOnly && !isNew && form.status === 'draft' && <button className="btn btn--ghost" type="button" disabled={busy || !form.title.trim()} onClick={publish}><IconShare /> Publicar</button>}
           {!readOnly && <button className="btn btn--primary" type="submit" form="material-form" disabled={busy || !form.title.trim()}>{busy ? <Spinner /> : null} Salvar</button>}
         </div>
       </header>

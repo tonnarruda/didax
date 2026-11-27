@@ -679,3 +679,27 @@
   border-radius: 50%;
   background: var(--s-accent);
 }
+
+/* ------------------------------------------------- Leitura do aluno ---- */
+
+.student-deck {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 420px), 1fr));
+  gap: 16px;
+}
+
+.student-deck__item {
+  border-radius: var(--r-md);
+  overflow: hidden;
+  box-shadow: 0 0 0 1px var(--border);
+  min-width: 0;
+}
+
+.student-material__body {
+  white-space: pre-wrap;
+  line-height: 1.6;
+  color: var(--text);
+}

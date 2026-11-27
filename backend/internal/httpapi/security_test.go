@@ -186,3 +186,45 @@ func TestHandoffDeSlidesConsomeCotaDeIA(t *testing.T) {
 		t.Fatalf("2º handoff de slides = %d, quer 429", second.Code)
 	}
 }
+
+// Aluno abre pela API o material publicado da turma, sem notas nem gabarito,
+// e não consegue alterá-lo.
+func TestAlunoAbreMaterialPublicadoHTTP(t *testing.T) {
+	a := newAPI(t)
+	cls := decode(t, a.do(http.MethodPost, "/v1/classes", map[string]any{"name": "5º A", "subject": "Matemática", "grade": "5º ano"}))
+	classID := cls["id"].(string)
+	rec := a.do(http.MethodPost, "/v1/classes/"+classID+"/students", map[string]any{"name": "Maria Silva"})
+	if rec.Code != http.StatusCreated {
+		t.Fatalf("aluno = %d — %s", rec.Code, rec.Body)
+	}
+	studentID := decode(t, rec)["students"].([]any)[0].(map[string]any)["id"].(string)
+
+	rec = a.do(http.MethodPost, "/v1/materials", map[string]any{
+		"title": "Frações", "type": "slides", "class_ids": []string{classID},
+		"slides": []map[string]any{{"layout": "quiz", "title": "Quanto?", "bullets": []string{"1", "2"}, "answer": 2, "notes": "segredo do professor"}},
+	})
+	if rec.Code != http.StatusCreated {
+		t.Fatalf("material = %d — %s", rec.Code, rec.Body)
+	}
+	matID := decode(t, rec)["id"].(string)
+	student := map[string]string{
+		httpapi.HeaderUser: studentID, httpapi.HeaderName: "Maria Silva",
+		httpapi.HeaderRole: "aluno", httpapi.HeaderTenant: "sch_a",
+	}
+	if rec := a.doAs(http.MethodGet, "/v1/materials/"+matID, nil, student); rec.Code != http.StatusNotFound {
+		t.Fatalf("rascunho para o aluno = %d; quer 404", rec.Code)
+	}
+	if rec := a.do(http.MethodPost, "/v1/materials/"+matID+"/publish", nil); rec.Code != http.StatusOK {
+		t.Fatalf("publish = %d — %s", rec.Code, rec.Body)
+	}
+	rec = a.doAs(http.MethodGet, "/v1/materials/"+matID, nil, student)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("aluno abre = %d — %s", rec.Code, rec.Body)
+	}
+	if body := rec.Body.String(); strings.Contains(body, "segredo do professor") || strings.Contains(body, `"answer":2`) {
+		t.Fatalf("aluno recebeu nota ou gabarito: %s", body)
+	}
+	if rec := a.doAs(http.MethodPatch, "/v1/materials/"+matID, map[string]any{"title": "x"}, student); rec.Code != http.StatusForbidden {
+		t.Fatalf("aluno editou: %d", rec.Code)
+	}
+}

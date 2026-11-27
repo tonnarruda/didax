@@ -135,6 +135,15 @@ export function handleHomes(state: MockState, method: string, path: string): Jso
       recent_assessments: [],
       recent_grades: [],
       upcoming_events: [],
+      materials: [...state.materials.values()]
+        .filter((item) => item.status === 'published')
+        .map((item) => ({
+          id: item.id,
+          title: item.title,
+          subject: item.subject,
+          grade: item.grade,
+          updated_at: item.updated_at,
+        })),
       today: {
         plans: published.map((plan) => ({
           id: plan.id,
@@ -143,15 +152,6 @@ export function handleHomes(state: MockState, method: string, path: string): Jso
           grade: plan.info.grade,
           updated_at: plan.updated_at,
         })),
-        materials: [...state.materials.values()]
-          .filter((item) => item.status === 'published')
-          .map((item) => ({
-            id: item.id,
-            title: item.title,
-            subject: item.subject,
-            grade: item.grade,
-            updated_at: item.updated_at,
-          })),
         homework: published
           .filter((plan) => plan.content.homework)
           .map((plan) => ({

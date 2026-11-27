@@ -15,7 +15,7 @@ import * as correctionsApi from '../api/corrections.js'
 import { getSummary } from '../api/reports.js'
 import { useAsync } from '../hooks/useAsync.js'
 import { PanelEmpty, PanelError, PanelLoading } from '../components/PanelState.jsx'
-import { Banner, Field, Modal, Spinner } from '../components/ui.jsx'
+import { Banner, Field, Modal, Spinner, StatusBadge } from '../components/ui.jsx'
 import { IconChevronLeft, IconPencil, IconPlus, IconTrash } from '../components/icons/Icons.jsx'
 import { useRole } from '../hooks/useRole.jsx'
 import ClassGradebook from '../components/ClassGradebook.jsx'
@@ -25,6 +25,8 @@ import './ClassesPages.css'
 import './ModulePages.css'
 import { scoreLabel } from '../lib/format.js'
 import { WEEKDAYS, scheduleLabel } from '../lib/schedule.js'
+
+const MATERIAL_TYPE = { slides: 'Slides', worksheet: 'Folha de atividades', other: 'Outro' }
 
 const TABS = [
   { id: 'overview', label: 'Visão Geral' },
@@ -505,24 +507,30 @@ export default function ClassDetailPage() {
               {classMaterials.error && <PanelError error={classMaterials.error} onRetry={classMaterials.reload} />}
               {!classMaterials.loading && !classMaterials.error && linkedMaterials.length === 0 && (
                 <PanelEmpty
-                  message="Nenhum material vinculado a esta turma."
+                  message={isStudent ? 'Nenhum material publicado para esta turma ainda.' : 'Nenhum material vinculado a esta turma.'}
                   actionLabel={readOnly ? undefined : 'Criar material'}
                   onAction={readOnly ? undefined : () => navigate(href('/materiais'))}
                 />
               )}
               {!classMaterials.loading && linkedMaterials.length > 0 && (
-                <ul className="module-list">
-                  {linkedMaterials.map((item) => (
-                    <li key={item.id} className="module-list__row">
-                      <Link to={href(`/materiais/${item.id}`)} className="module-list__main">
-                        <span>
-                          <strong>{item.title}</strong>
-                          <span className="module-list__meta">{item.type}{item.subject ? ` • ${item.subject}` : ''}</span>
-                        </span>
-                      </Link>
-                    </li>
-                  ))}
-                </ul>
+                <>
+                  {!isStudent && (
+                    <p className="class-panel__hint">Os alunos da turma veem só os materiais publicados.</p>
+                  )}
+                  <ul className="module-list">
+                    {linkedMaterials.map((item) => (
+                      <li key={item.id} className="module-list__row">
+                        <Link to={href(`/materiais/${item.id}`)} className="module-list__main">
+                          <span>
+                            <strong>{item.title}</strong>
+                            <span className="module-list__meta">{MATERIAL_TYPE[item.type] ?? item.type}{item.subject ? ` • ${item.subject}` : ''}</span>
+                          </span>
+                        </Link>
+                        {!isStudent && <StatusBadge status={item.status} />}
+                      </li>
+                    ))}
+                  </ul>
+                </>
               )}
             </>
           )}

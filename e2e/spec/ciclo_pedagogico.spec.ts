@@ -212,7 +212,7 @@ describe('Ciclo pedagogico', () => {
     )
   })
 
-  it('aluno vê material publicado no que tem para hoje @critical', async ({ actor, page }) => {
+  it('aluno vê e abre material publicado em Materiais @critical', async ({ actor, page }) => {
     const api = new DidaxApi()
     api.seedSession('ana.beatriz@aluno.didax')
     api.seedMaterial(publishedMaterial('E2E Slides publicados'))
@@ -221,6 +221,7 @@ describe('Ciclo pedagogico', () => {
     await actor.attemptsTo(
       Authenticate.asStudentSeeded(),
       StudentToday.seesPublishedMaterial('E2E Slides publicados'),
+      StudentToday.opensPublishedMaterial('E2E Slides publicados', 'Revolução Francesa'),
     )
   })
 

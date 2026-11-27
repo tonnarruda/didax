@@ -259,3 +259,9 @@
   font-size: 13px;
   white-space: nowrap;
 }
+
+.class-panel__hint {
+  margin: 0 0 12px;
+  font-size: 13px;
+  color: var(--text-muted);
+}

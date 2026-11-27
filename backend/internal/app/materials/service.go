@@ -15,10 +15,11 @@ import (
 
 // Service gerencia materiais do professor.
 type Service struct {
-	repo  ports.MaterialRepository
-	ai    ports.MaterialAI
-	clock sys.Clock
-	ids   sys.IDGen
+	repo    ports.MaterialRepository
+	ai      ports.MaterialAI
+	clock   sys.Clock
+	ids     sys.IDGen
+	classes ports.ClassRepository
 }
 type ListFilter = ports.MaterialFilter
 
@@ -48,6 +49,14 @@ type Export struct {
 // New monta o serviço de materiais.
 func New(repo ports.MaterialRepository, ai ports.MaterialAI, clock sys.Clock, ids sys.IDGen) *Service {
 	return &Service{repo: repo, ai: ai, clock: clock, ids: ids}
+}
+
+// WithClasses liga as turmas ao serviço para o aluno ler os materiais
+// publicados nas turmas em que está matriculado. Sem turmas, aluno não lê
+// nenhum material.
+func (s *Service) WithClasses(classes ports.ClassRepository) *Service {
+	s.classes = classes
+	return s
 }
 
 // Create cria um material manual.
@@ -81,6 +90,16 @@ func (s *Service) Get(ctx context.Context, actor lessonplan.Actor, id string) (*
 	if err != nil {
 		return nil, err
 	}
+	if lessonplan.IsStudent(actor) {
+		classIDs, err := s.studentClassIDs(ctx, actor)
+		if err != nil {
+			return nil, err
+		}
+		if value.Status != material.StatusPublished || !overlaps(value.ClassIDs, classIDs) {
+			return nil, lessonplan.NotFound("material não encontrado")
+		}
+		return forStudent(value, classIDs), nil
+	}
 	if value.OwnerID != actor.UserID && !lessonplan.CanViewTenant(actor) {
 		return nil, lessonplan.NotFound("material não encontrado")
 	}
@@ -91,6 +110,26 @@ func (s *Service) Get(ctx context.Context, actor lessonplan.Actor, id string) (*
 func (s *Service) List(ctx context.Context, actor lessonplan.Actor, filter ListFilter) ([]*material.Material, error) {
 	if err := actor.Validate(); err != nil {
 		return nil, err
+	}
+	// Aluno vê os materiais publicados das turmas em que está matriculado,
+	// na mesma versão da leitura: sem notas nem gabarito.
+	if lessonplan.IsStudent(actor) {
+		classIDs, err := s.studentClassIDs(ctx, actor)
+		if err != nil {
+			return nil, err
+		}
+		filter.Status = material.StatusPublished
+		all, err := s.repo.ListMaterials(ctx, actor.TenantID, "", filter)
+		if err != nil {
+			return nil, err
+		}
+		out := make([]*material.Material, 0, len(all))
+		for _, item := range all {
+			if item.Status == material.StatusPublished && overlaps(item.ClassIDs, classIDs) {
+				out = append(out, forStudent(item, classIDs))
+			}
+		}
+		return out, nil
 	}
 	return s.repo.ListMaterials(ctx, actor.TenantID, lessonplan.ReadOwnerFilter(actor), filter)
 }
@@ -363,4 +402,58 @@ func slidesHTML(value *material.Material) string {
 		`.slide h2{font-size:52px}.slide ul,.quiz{font-size:32px;gap:20px}.slide footer{left:88px;right:88px;bottom:32px;font-size:16px}}`+
 		`</style></head><body>%s</body></html>`,
 		html.EscapeString(value.Title), vars, deck.String())
+}
+
+// studentClassIDs são as turmas em que o aluno está matriculado.
+func (s *Service) studentClassIDs(ctx context.Context, actor lessonplan.Actor) ([]string, error) {
+	if s.classes == nil {
+		return nil, nil
+	}
+	all, err := s.classes.ListClasses(ctx, actor.TenantID, "")
+	if err != nil {
+		return nil, err
+	}
+	ids := make([]string, 0)
+	for _, c := range all {
+		if c.HasStudent(actor.UserID) {
+			ids = append(ids, c.ID)
+		}
+	}
+	return ids, nil
+}
+
+func overlaps(a, b []string) bool {
+	set := make(map[string]struct{}, len(b))
+	for _, id := range b {
+		set[id] = struct{}{}
+	}
+	for _, id := range a {
+		if _, ok := set[id]; ok {
+			return true
+		}
+	}
+	return false
+}
+
+// forStudent devolve uma cópia sem o que é só do professor: as notas de fala
+// e o gabarito do quiz. Das turmas, ficam só as do aluno (a aba Recursos da
+// turma filtra por elas); o plano de origem não vai. A cópia evita alterar o
+// objeto que o repositório possa manter em memória.
+func forStudent(value *material.Material, studentClassIDs []string) *material.Material {
+	out := *value
+	out.SourcePlanID, out.IdempotencyKey, out.Outline = "", "", nil
+	out.ClassIDs = make([]string, 0, 1)
+	for _, id := range value.ClassIDs {
+		if overlaps([]string{id}, studentClassIDs) {
+			out.ClassIDs = append(out.ClassIDs, id)
+		}
+	}
+	out.Slides = make([]material.Slide, len(value.Slides))
+	for i, slide := range value.Slides {
+		slide.Notes, slide.Answer = "", 0
+		slide.Bullets = append([]string(nil), slide.Bullets...)
+		slide.Items = append([]material.SlideItem(nil), slide.Items...)
+		out.Slides[i] = slide
+	}
+	return &out
 }

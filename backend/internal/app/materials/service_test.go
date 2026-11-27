@@ -8,6 +8,7 @@ import (
 
 	"github.com/tonnarruda/didax/backend/internal/adapters/ai"
 	"github.com/tonnarruda/didax/backend/internal/adapters/memrepo"
+	"github.com/tonnarruda/didax/backend/internal/app/classes"
 	"github.com/tonnarruda/didax/backend/internal/app/materials"
 	"github.com/tonnarruda/didax/backend/internal/domain/lessonplan"
 	"github.com/tonnarruda/didax/backend/internal/domain/material"
@@ -379,5 +380,114 @@ func TestHandoffDeSlidesFalhaDaIA(t *testing.T) {
 	list, err := svc.List(context.Background(), actor, materials.ListFilter{})
 	if err != nil || len(list) != 0 {
 		t.Fatalf("material criado mesmo com falha: %v, %d", err, len(list))
+	}
+}
+
+// Aluno lê só material publicado de turma em que está matriculado, sem as
+// notas do professor e sem o gabarito; o material gravado não é alterado e
+// o aluno não consegue editar.
+func TestAlunoLeMaterialPublicadoDaTurma(t *testing.T) {
+	ctx := context.Background()
+	repo := memrepo.New()
+	clock := &sys.FixedClock{T: time.Date(2026, 7, 30, 12, 0, 0, 0, time.UTC)}
+	ids := &sys.SeqIDGen{}
+	svc := materials.New(repo, &ai.Fake{}, clock, ids).WithClasses(repo)
+	classesSvc := classes.New(repo, clock, ids, nil)
+	prof := lessonplan.Actor{UserID: "usr_ana", Role: lessonplan.RoleProfessor, TenantID: "sch_a"}
+
+	mine, err := classesSvc.Create(ctx, prof, classes.CreateInput{Name: "5º A"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	mine, err = classesSvc.AddStudent(ctx, prof, mine.ID, classes.AddStudentInput{Name: "Maria"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	other, err := classesSvc.Create(ctx, prof, classes.CreateInput{Name: "5º B"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	stu := lessonplan.Actor{UserID: mine.Students[0].ID, Role: lessonplan.RoleStudent, TenantID: "sch_a"}
+
+	slides := []material.Slide{
+		{Layout: material.LayoutBullets, Title: "Conceito", Bullets: []string{"a"}, Notes: "fala do professor"},
+		{Layout: material.LayoutQuiz, Title: "Quanto?", Bullets: []string{"1", "2"}, Answer: 2, Notes: "é 2"},
+	}
+	create := func(title string, classID string, publish bool) *material.Material {
+		t.Helper()
+		m, err := svc.Create(ctx, prof, material.Input{Title: title, Type: material.TypeSlides, ClassIDs: []string{classID}, Slides: slides})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if publish {
+			if m, err = svc.Publish(ctx, prof, m.ID); err != nil {
+				t.Fatal(err)
+			}
+		}
+		return m
+	}
+	visible := create("Publicado na minha turma", mine.ID, true)
+	draft := create("Rascunho na minha turma", mine.ID, false)
+	foreign := create("Publicado em outra turma", other.ID, true)
+
+	got, err := svc.Get(ctx, stu, visible.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, s := range got.Slides {
+		if s.Notes != "" || s.Answer != 0 {
+			t.Fatalf("aluno recebeu nota ou gabarito: %+v", s)
+		}
+	}
+	if len(got.Slides) != 2 || got.Slides[1].Layout != material.LayoutQuiz || len(got.Slides[1].Bullets) != 2 {
+		t.Fatalf("slides do aluno = %+v", got.Slides)
+	}
+	if got.SourcePlanID != "" {
+		t.Fatalf("aluno recebeu dados internos: %+v", got)
+	}
+	again, err := svc.Get(ctx, prof, visible.ID)
+	if err != nil || again.Slides[0].Notes != "fala do professor" || again.Slides[1].Answer != 2 {
+		t.Fatalf("leitura do aluno alterou o material gravado: %+v, %v", again.Slides, err)
+	}
+
+	for _, hidden := range []*material.Material{draft, foreign} {
+		if _, err := svc.Get(ctx, stu, hidden.ID); lessonplan.CodeOf(err) != lessonplan.CodeNotFound {
+			t.Fatalf("%s: err = %v; quero não encontrado", hidden.Title, err)
+		}
+	}
+	both, err := svc.Create(ctx, prof, material.Input{Title: "Nas duas turmas", Type: material.TypeSlides, ClassIDs: []string{mine.ID, other.ID}, Slides: slides})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := svc.Publish(ctx, prof, both.ID); err != nil {
+		t.Fatal(err)
+	}
+	gotBoth, err := svc.Get(ctx, stu, both.ID)
+	if err != nil || len(gotBoth.ClassIDs) != 1 || gotBoth.ClassIDs[0] != mine.ID {
+		t.Fatalf("turmas para o aluno = %v, %v; quero só a dele", gotBoth.ClassIDs, err)
+	}
+
+	// Lista do aluno (aba Recursos): só os publicados das turmas dele, sem
+	// notas nem gabarito.
+	list, err := svc.List(ctx, stu, materials.ListFilter{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	titles := map[string]bool{}
+	for _, item := range list {
+		titles[item.Title] = true
+		for _, slide := range item.Slides {
+			if slide.Notes != "" || slide.Answer != 0 {
+				t.Fatalf("lista do aluno com nota ou gabarito: %+v", slide)
+			}
+		}
+	}
+	if len(list) != 2 || !titles["Publicado na minha turma"] || !titles["Nas duas turmas"] {
+		t.Fatalf("lista do aluno = %v", titles)
+	}
+
+	title := "Editado pelo aluno"
+	if _, err := svc.Update(ctx, stu, visible.ID, material.Patch{Title: &title}); lessonplan.CodeOf(err) != lessonplan.CodeForbidden {
+		t.Fatalf("aluno editou: err = %v", err)
 	}
 }
