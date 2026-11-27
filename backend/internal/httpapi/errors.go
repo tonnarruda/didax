@@ -126,9 +126,17 @@ func (s *Server) writeError(w http.ResponseWriter, r *http.Request, err error) {
 		// 5xx merece log: é falha nossa, não do cliente. Sem a mensagem de
 		// domínio — ela pode carregar PII (nome de aluno, trecho de prova).
 		if status >= http.StatusInternalServerError {
-			s.log.ErrorContext(r.Context(), "falha ao atender requisição",
+			attrs := []any{
 				slog.String("code", string(domainErr.Code)),
-				slog.String("path", r.URL.Path))
+				slog.String("path", r.URL.Path),
+			}
+			// A saída inválida da IA leva o motivo: as mensagens desse código são
+			// fixas ou "campo (motivo)", sem texto do usuário, e sem elas não dá
+			// para saber o que o modelo errou.
+			if domainErr.Code == lessonplan.CodeAIInvalidOutput {
+				attrs = append(attrs, slog.String("detail", domainErr.Message))
+			}
+			s.log.ErrorContext(r.Context(), "falha ao atender requisição", attrs...)
 		}
 		writeJSON(w, status, errorBody{Error: errorPayload{
 			Code:      string(domainErr.Code),

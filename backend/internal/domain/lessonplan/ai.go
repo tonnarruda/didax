@@ -30,6 +30,7 @@ func (g Generated) Validate() error {
 		v.require(len(g.Content.Skills) > 0, "skills", "required_by_bncc")
 		v.require(len(g.Content.Stages) > 0, "stages", "required")
 	}
+	requireFilledStages(&v, g.Content.Stages)
 	if err := v.result("geração incompleta"); err != nil {
 		return err
 	}
@@ -64,7 +65,29 @@ type Transformed struct {
 
 // Validate verifica o resultado da transformação.
 func (t Transformed) Validate() error {
+	var v validation
+	requireFilledStages(&v, t.Content.Stages)
+	if err := v.result("revisão incompleta"); err != nil {
+		return err
+	}
 	return t.Content.Validate()
+}
+
+// requireFilledStages recusa etapa vazia vinda da IA: sem nome de verdade ou
+// sem nenhum texto (descrição, fala do professor, ação dos alunos). Um modelo
+// que erra o esquema devolve, por exemplo, {"name": "x"} com o roteiro em
+// atividades; gravar isso entregaria ao professor uma aula sem roteiro, o que
+// é pior que falhar. Só vale para saída da IA: o rascunho do professor pode
+// ter etapa ainda vazia.
+func requireFilledStages(v *validation, stages []Stage) {
+	for n, s := range stages {
+		path := indexed("stages", n)
+		v.require(len([]rune(strings.TrimSpace(s.Name))) >= 2, path+".name", "required")
+		hasText := strings.TrimSpace(s.Description) != "" ||
+			strings.TrimSpace(s.TeacherScript) != "" ||
+			strings.TrimSpace(s.StudentAction) != ""
+		v.require(hasText, path, "empty")
+	}
 }
 
 // Handoff é o payload-semente entregue a outro módulo — FR-33.

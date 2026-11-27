@@ -1158,7 +1158,7 @@ components:
           example:
             error:
               code: ai_invalid_output
-              message: 'a IA devolveu um plano inválido: competencies (required_by_bncc)'
+              message: 'a IA devolveu um resultado inválido: competencies (required_by_bncc)'
               retryable: false
 
   schemas:

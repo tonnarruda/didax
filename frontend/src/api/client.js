@@ -49,7 +49,7 @@ export class ApiError extends Error {
       case ErrorCode.aiUnavailable:
         return 'A IA está temporariamente indisponível. Tente novamente.'
       case ErrorCode.aiInvalidOutput:
-        return 'A IA não conseguiu montar um plano válido. Tente novamente.'
+        return 'A IA não conseguiu gerar um resultado válido. Tente novamente.'
       case ErrorCode.versionConflict:
         return 'Este plano foi alterado em outro lugar. Recarregue antes de continuar.'
       case ErrorCode.notFound:
