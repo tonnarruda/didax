@@ -112,6 +112,9 @@ describe('Backoffice', () => {
     expect(content).toContain('ana.souza.5a;criado;http://127.0.0.1:5173/convite#token=tok-ana.souza.5a')
 
     await page.getByRole('link', { name: 'Usuários' }).click()
+    // A lista separa por papel e abre na primeira aba com gente (Professores,
+    // aqui): a aluna importada fica na aba Alunos.
+    await page.getByRole('tablist', { name: 'Papel' }).getByRole('tab', { name: /^Alunos/ }).click()
     const ana = page.getByRole('row', { name: /Ana Souza/ })
     await expect(ana).toContainText('ana.souza.5a')
     await expect(ana).toContainText('Aguardando senha')
@@ -332,7 +335,9 @@ describe('Backoffice', () => {
     // Tabela vira cartão: rótulo ao lado do valor, sem cabeçalho de tabela.
     await page.goto('/backoffice/escolas/sch_piloto/usuarios')
     await expect(page.locator('table[aria-label="Usuários"] thead')).toBeHidden()
-    await expect(page.locator('td[data-label="Login"]')).toContainText('familia.souza.com.muito.longo@exemplo.com.br')
+    // O login fica sob o nome, na mesma célula; o longo não pode empurrar a tela.
+    await expect(page.getByRole('row', { name: /Ana Souza/ })).toContainText('familia.souza.com.muito.longo@exemplo.com.br')
+    await noOverflow()
   })
 
   it('painel mostra indicadores, gráficos com dica e reemissão de convite @critical', async ({ actor, page }) => {
