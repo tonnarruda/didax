@@ -694,7 +694,8 @@ func (c *Claude) Chat(ctx context.Context, in ports.ChatInput) (string, error) {
 	return out.Content, nil
 }
 
-// GradeFromScan extrai respostas de um scan (foto/PDF) e atribui nota 0–10.
+// GradeFromScan lê as respostas de um scan (foto/PDF) e pontua as questões
+// abertas. A nota é calculada pelo serviço (correction.ScoreScan).
 func (c *Claude) GradeFromScan(ctx context.Context, in ports.ScanGradeInput) (ports.ScanGradeResult, error) {
 	ctx, cancel := context.WithTimeout(ctx, c.timeout)
 	defer cancel()
@@ -742,8 +743,11 @@ func (c *Claude) GradeFromScan(ctx context.Context, in ports.ScanGradeInput) (po
 			ItemIndex int    `json:"item_index"`
 			Text      string `json:"text"`
 		} `json:"answers"`
-		Score    float64 `json:"score"`
-		Feedback string  `json:"feedback"`
+		OpenPoints []struct {
+			ItemIndex int     `json:"item_index"`
+			Points    float64 `json:"points"`
+		} `json:"open_points"`
+		Feedback string `json:"feedback"`
 	}
 	if err := json.Unmarshal(payload, &out); err != nil {
 		return ports.ScanGradeResult{}, lessonplan.AIInvalidOutput("resposta de correção por scan inválida", err)
@@ -752,14 +756,16 @@ func (c *Claude) GradeFromScan(ctx context.Context, in ports.ScanGradeInput) (po
 	for _, a := range out.Answers {
 		answers = append(answers, correction.Answer{ItemIndex: a.ItemIndex, Text: strings.TrimSpace(a.Text)})
 	}
-	if out.Score < 0 || out.Score > 10 {
-		return ports.ScanGradeResult{}, lessonplan.AIInvalidOutput("nota fora da escala 0–10", nil)
+	// Só os pontos das abertas vêm da IA; o serviço limita cada um ao peso
+	// da questão e calcula a nota (correction.ScoreScan).
+	open := make(map[int]float64, len(out.OpenPoints))
+	for _, p := range out.OpenPoints {
+		if p.Points < 0 {
+			return ports.ScanGradeResult{}, lessonplan.AIInvalidOutput("pontuação negativa em questão aberta", nil)
+		}
+		open[p.ItemIndex] = p.Points
 	}
-	feedback := strings.TrimSpace(out.Feedback)
-	if feedback == "" {
-		feedback = "Correção automática a partir do scan."
-	}
-	return ports.ScanGradeResult{Answers: answers, Score: out.Score, Feedback: feedback}, nil
+	return ports.ScanGradeResult{Answers: answers, OpenPoints: open, Feedback: strings.TrimSpace(out.Feedback)}, nil
 }
 
 func scanGradeInputSchema() anthropic.ToolInputSchemaParam {
@@ -777,10 +783,22 @@ func scanGradeInputSchema() anthropic.ToolInputSchemaParam {
 					"additionalProperties": false,
 				},
 			},
-			"score":    map[string]any{"type": "number"},
+			"open_points": map[string]any{
+				"type":        "array",
+				"description": "Um registro por questão discursiva (Type open), com os pontos obtidos entre 0 e Points. Não inclua questões objetivas.",
+				"items": map[string]any{
+					"type": "object",
+					"properties": map[string]any{
+						"item_index": map[string]any{"type": "integer"},
+						"points":     map[string]any{"type": "number"},
+					},
+					"required":             []string{"item_index", "points"},
+					"additionalProperties": false,
+				},
+			},
 			"feedback": map[string]any{"type": "string"},
 		},
-		Required:    []string{"answers", "score", "feedback"},
+		Required:    []string{"answers", "open_points", "feedback"},
 		ExtraFields: map[string]any{"additionalProperties": false},
 	}
 }

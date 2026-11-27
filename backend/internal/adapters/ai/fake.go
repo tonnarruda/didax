@@ -333,13 +333,17 @@ func (f *Fake) GradeFromScan(ctx context.Context, in ports.ScanGradeInput) (port
 		return ports.ScanGradeResult{}, err
 	}
 	answers := make([]correction.Answer, 0, len(in.Items))
+	open := map[int]float64{}
 	for i, item := range in.Items {
 		answers = append(answers, correction.Answer{ItemIndex: i, Text: item.Answer})
+		if item.Type == "open" {
+			open[i] = item.Points
+		}
 	}
 	return ports.ScanGradeResult{
-		Answers:  answers,
-		Score:    10,
-		Feedback: fmt.Sprintf("Correção automática do scan de %s (%s).", in.StudentName, in.Filename),
+		Answers:    answers,
+		OpenPoints: open,
+		Feedback:   fmt.Sprintf("Leitura simulada do scan de %s (%s).", in.StudentName, in.Filename),
 	}, nil
 }
 
