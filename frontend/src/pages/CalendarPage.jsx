@@ -125,7 +125,10 @@ export default function CalendarPage() {
           <button type="button" className="cal-icon-btn" aria-label={view === 'week' ? 'Próxima semana' : 'Próximo mês'} onClick={() => setAnchor((a) => shift(view, a, 1))}>
             <IconChevronRight />
           </button>
-          <h1 className="cal-toolbar__title">{titleFor(view, anchor)}</h1>
+          {/* O período é o título visível; o nome da página fica para leitor de
+              tela e para quem procura "onde estou" pelo título da página. */}
+          <h1 className="sr-only">Calendário</h1>
+          <h2 className="cal-toolbar__title">{titleFor(view, anchor)}</h2>
           {loading && <Spinner />}
         </div>
         <div className="cal-toolbar__actions">
