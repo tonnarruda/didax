@@ -24,6 +24,7 @@ import (
 	"github.com/tonnarruda/didax/backend/internal/app/calendar"
 	"github.com/tonnarruda/didax/backend/internal/app/classes"
 	"github.com/tonnarruda/didax/backend/internal/app/corrections"
+	appcredits "github.com/tonnarruda/didax/backend/internal/app/credits"
 	appfluency "github.com/tonnarruda/didax/backend/internal/app/fluency"
 	"github.com/tonnarruda/didax/backend/internal/app/gradebook"
 	"github.com/tonnarruda/didax/backend/internal/app/home"
@@ -166,7 +167,7 @@ func runWithContext(rootCtx context.Context) error {
 	}
 	// Prova com envio não pode mudar questão, gabarito nem pontos (A7).
 	assessmentsSvc.WithSubmissions(correctionRepo)
-	materialsSvc := materials.New(materialRepo, contentAI, clock, ids)
+	materialsSvc := materials.New(materialRepo, contentAI, clock, ids).WithClasses(classRepo)
 	scanStore, err := fluencykit.NewLocalStorage("data/correction-scans")
 	if err != nil {
 		return fmt.Errorf("storage de scans de correção: %w", err)
@@ -233,6 +234,19 @@ func runWithContext(rootCtx context.Context) error {
 	if !ok {
 		return fmt.Errorf("repositório sem suporte a escolas")
 	}
+	// Créditos de IA por escola (SPEC-018). Escola nova nasce em modo sombra:
+	// a rota debita e registra, mas só bloqueia no modo ativo.
+	creditStore, okStore := repo.(ports.CreditStore)
+	teacherDir, okTeachers := repo.(ports.TeacherDirectory)
+	if !okStore || !okTeachers {
+		return fmt.Errorf("repositório sem suporte a créditos de IA")
+	}
+	creditsSvc := appcredits.New(schoolRepo, teacherDir, creditStore, clock, ids, log).WithUsers(userDir)
+	// Teto mensal por professor definido pela coordenação (SPEC-018 CR-18).
+	if caps, ok := repo.(ports.TeacherCapStore); ok {
+		creditsSvc.WithTeacherCaps(caps)
+	}
+	notificationsSvc.WithCredits(creditsSvc)
 
 	var idsvc *appidentity.Service
 	var pub ed25519.PublicKey
@@ -275,6 +289,15 @@ func runWithContext(rootCtx context.Context) error {
 		} else {
 			log.Info("seed de demonstração desligado (AUTH_SEED_DEMO)")
 		}
+		// Usuário obrigatório: cadastros antigos ganham "nome.sobrenome". Falha
+		// aqui não derruba a API: quem ficou sem usuário segue entrando por e-mail.
+		bf, bfErr := idsvc.BackfillUsernames(rootCtx)
+		switch {
+		case bfErr != nil:
+			log.Error("backfill de usuários falhou", slog.Any("err", bfErr), slog.Int("preenchidos", bf.Filled))
+		case bf.Filled > 0 || len(bf.Skipped) > 0:
+			log.Info("backfill de usuários", slog.Int("preenchidos", bf.Filled), slog.Any("sem_usuario", bf.Skipped))
+		}
 	}
 
 	// Backoffice (SPEC-016): só com JWT, porque o token de operador é assinado
@@ -295,6 +318,7 @@ func runWithContext(rootCtx context.Context) error {
 			Identity: idsvc, Clock: clock, IDs: ids,
 			Operators: operators, Audit: auditLog, Sessions: sessionStore,
 			Usage: usageReader(repo), Expiring: expiringInvites(repo),
+			Credits: creditsSvc, Topups: anthropicTopups(repo),
 			Auth: &backoffice.OperatorAuth{
 				Signer: appidentity.NewSigner(priv, cfg.JWTIssuer, backoffice.OperatorAudience, backoffice.OperatorTokenTTL, clock, ids),
 				Public: pub,
@@ -316,6 +340,7 @@ func runWithContext(rootCtx context.Context) error {
 		Reports: reportsSvc, Library: librarySvc, AIChat: aichatSvc,
 		Home: homeSvc, Notifications: notificationsSvc, Identity: idsvc,
 		Backoffice: backofficeSvc, Terms: termsSvc, Gradebook: gradebookSvc,
+		Credits: creditsSvc,
 	}, auth, log, bnccCatalog)
 	apiHandler.ConfigureSecurity(!prod, prod)
 	apiHandler.SetFluencyEnabled(cfg.FluencyEnabled)
@@ -458,6 +483,14 @@ func expiringInvites(repo ports.Repository) ports.ExpiringInvites {
 }
 
 // seedDemoSchool cadastra a escola dos usuários de demonstração (sch_a).
+// anthropicTopups devolve o registro de aportes da Anthropic, se o repositório tiver (SPEC-018 CR-14).
+func anthropicTopups(repo any) ports.AnthropicTopups {
+	if t, ok := repo.(ports.AnthropicTopups); ok {
+		return t
+	}
+	return nil
+}
+
 func seedDemoSchool(ctx context.Context, schools ports.SchoolRepository, clock sys.Clock) error {
 	if _, err := schools.FindSchool(ctx, demoSchoolID); err == nil {
 		return nil

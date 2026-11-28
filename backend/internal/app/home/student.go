@@ -70,7 +70,6 @@ type StudentPlanCard struct {
 // StudentToday é o recorte “o que tenho para hoje”.
 type StudentToday struct {
 	Plans       []StudentPlanCard       `json:"plans"`
-	Materials   []StudentMaterialCard   `json:"materials"`
 	Homework    []StudentHomeworkCard   `json:"homework"`
 	Assessments []StudentAssessmentCard `json:"assessments"`
 	Events      []*calevent.Event       `json:"events"`
@@ -82,8 +81,15 @@ type StudentResult struct {
 	RecentAssessments []StudentAssessmentCard `json:"recent_assessments"`
 	RecentGrades      []StudentGradeCard      `json:"recent_grades"`
 	UpcomingEvents    []*calevent.Event       `json:"upcoming_events"`
-	Today             StudentToday            `json:"today"`
+	// Materials são os materiais publicados nas turmas do aluno, do mais
+	// recente ao mais antigo. Não dependem do dia: ficam até o professor
+	// arquivar ou voltar para rascunho.
+	Materials []StudentMaterialCard `json:"materials"`
+	Today     StudentToday          `json:"today"`
 }
+
+// MaxStudentMaterials limita a lista de materiais na home do aluno.
+const MaxStudentMaterials = 10
 
 // GetStudentHome agrega indicadores e recentes do aluno matriculado.
 func (s *Service) GetStudentHome(ctx context.Context, actor lessonplan.Actor) (*StudentResult, error) {
@@ -135,7 +141,7 @@ func (s *Service) GetStudentHome(ctx context.Context, actor lessonplan.Actor) (*
 	if err != nil {
 		return nil, err
 	}
-	todayMaterials := filterPublishedMaterialsForClasses(allMaterials, classIDs, now)
+	publishedMaterials := filterPublishedMaterialsForClasses(allMaterials, classIDs)
 
 	sort.Slice(published, func(i, j int) bool { return published[i].UpdatedAt.After(published[j].UpdatedAt) })
 	sort.Slice(graded, func(i, j int) bool { return graded[i].UpdatedAt.After(graded[j].UpdatedAt) })
@@ -180,9 +186,9 @@ func (s *Service) GetStudentHome(ctx context.Context, actor lessonplan.Actor) (*
 		RecentAssessments: recentAssessments,
 		RecentGrades:      recentGrades,
 		UpcomingEvents:    events,
+		Materials:         publishedMaterials,
 		Today: StudentToday{
 			Plans:       todayPlans,
-			Materials:   todayMaterials,
 			Homework:    homework,
 			Assessments: assessmentsToday(published, now),
 			Events:      eventsToday(events, now),
@@ -267,18 +273,19 @@ func studentPlansAndHomework(plans []*lessonplan.Plan, classIDs []string, now ti
 	return plansOut, homework
 }
 
-func filterPublishedMaterialsForClasses(all []*material.Material, classIDs []string, now time.Time) []StudentMaterialCard {
-	out := make([]StudentMaterialCard, 0)
+func filterPublishedMaterialsForClasses(all []*material.Material, classIDs []string) []StudentMaterialCard {
+	visible := make([]*material.Material, 0)
 	for _, item := range all {
-		if item.Status != material.StatusPublished {
-			continue
+		if item.Status == material.StatusPublished && intersectsIDs(item.ClassIDs, classIDs) {
+			visible = append(visible, item)
 		}
-		if !intersectsIDs(item.ClassIDs, classIDs) {
-			continue
-		}
-		if !sameSchoolDay(item.UpdatedAt, now) {
-			continue
-		}
+	}
+	sort.SliceStable(visible, func(i, j int) bool { return visible[i].UpdatedAt.After(visible[j].UpdatedAt) })
+	if len(visible) > MaxStudentMaterials {
+		visible = visible[:MaxStudentMaterials]
+	}
+	out := make([]StudentMaterialCard, 0, len(visible))
+	for _, item := range visible {
 		out = append(out, StudentMaterialCard{
 			ID: item.ID, Title: item.Title, Subject: item.Subject, Grade: item.Grade,
 			UpdatedAt: item.UpdatedAt.UTC().Format("2006-01-02T15:04:05Z"),

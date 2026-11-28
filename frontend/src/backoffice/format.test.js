@@ -62,9 +62,10 @@ test('suggestSchoolId tira acento e espaço', () => {
 test('filterUsers por texto, papel e status', () => {
   const users = [
     { name: 'Ana Souza', login: 'ana.souza.5a', role: 'aluno', status: 'pending' },
-    { name: 'Márcia', login: 'marcia@escola.com', role: 'professor', status: 'active' },
+    { name: 'Márcia', login: 'marcia@escola.com', username: 'marcia.lima', role: 'professor', status: 'active' },
   ]
   assert.equal(filterUsers(users, { text: 'ANA' }).length, 1)
+  assert.equal(filterUsers(users, { text: 'marcia.lima' })[0].name, 'Márcia')
   assert.equal(filterUsers(users, { text: 'escola.com' })[0].name, 'Márcia')
   assert.equal(filterUsers(users, { role: 'aluno', status: 'active' }).length, 0)
   assert.equal(filterUsers(users).length, 2)
@@ -73,9 +74,10 @@ test('filterUsers por texto, papel e status', () => {
 test('invitesCsv tem BOM, ";" e escapa campos', () => {
   const csv = invitesCsv([
     { line: 2, role: 'aluno', name: 'Ana; "Bia"', login: 'ana.5a', outcome: 'criado', invite_link: 'https://x/convite#token=t' },
-    { line: 3, role: 'professor', name: 'M', login: 'm@x.com', outcome: 'existente' },
+    { line: 3, role: 'professor', name: 'M', login: 'm@x.com', username: 'm.silva', outcome: 'existente' },
   ])
-  assert.ok(csv.startsWith('﻿linha;papel;nome;login;situacao;link_convite;expira_em\r\n'))
+  assert.ok(csv.startsWith('﻿linha;papel;nome;login;situacao;link_convite;expira_em;usuario\r\n'))
+  assert.ok(csv.includes('3;professor;M;m@x.com;existente;;;m.silva\r\n'))
   assert.ok(csv.includes('2;aluno;"Ana; ""Bia""";ana.5a;criado;https://x/convite#token=t;'))
   assert.ok(csv.includes('3;professor;M;m@x.com;existente;;'))
 })
@@ -377,4 +379,72 @@ test('aiUserFeatureRows detalha cada funcionalidade com a parte do gasto da pess
   ] })
   assert.deepEqual(unpriced.map((r) => r.share), ['75%', '25%'])
   assert.deepEqual(aiUserFeatureRows({}), [])
+})
+
+// SPEC-018: créditos de IA no backoffice.
+import {
+  creditsPercent,
+  creditsTone,
+  entryDescription,
+  formatCredits,
+  grantConfirm,
+  grantPayload,
+  modeConfirm,
+  parseUSD,
+  periodLabel,
+  signedCredits,
+} from './format.js'
+
+test('créditos: percentual e faixa da barra', () => {
+  assert.equal(creditsPercent(80, 100), 80)
+  assert.equal(creditsPercent(160, 100), 100) // excesso de uma ação não estoura a barra
+  assert.equal(creditsPercent(5, 0), null)
+  assert.equal(creditsTone(79), 'ok')
+  assert.equal(creditsTone(80), 'warn')
+  assert.equal(creditsTone(100), 'out')
+  assert.equal(creditsTone(null), 'ok')
+  assert.equal(formatCredits(1500), '1.500')
+})
+
+test('créditos: sinal das linhas do extrato', () => {
+  assert.equal(signedCredits({ kind: 'debit', credits: 8 }), -8)
+  assert.equal(signedCredits({ kind: 'overage', credits: 8 }), -8)
+  assert.equal(signedCredits({ kind: 'adjust', credits: 500 }), -500)
+  assert.equal(signedCredits({ kind: 'refund', credits: 8 }), 8)
+  assert.equal(signedCredits({ kind: 'grant', credits: 1500 }), 1500)
+})
+
+test('créditos: descrição da linha do extrato', () => {
+  assert.equal(entryDescription({ kind: 'debit', feature: 'plano_gerar', user_name: 'Prof. Ana' }), 'Gerar plano de aula · Prof. Ana')
+  assert.equal(entryDescription({ kind: 'grant', reason: 'pacote_vendido', note: 'NF 12' }), 'Pacote vendido · NF 12')
+  assert.equal(entryDescription({ kind: 'adjust', note: 'liberado em dobro' }), 'liberado em dobro')
+})
+
+test('créditos: formulário de liberação', () => {
+  assert.deepEqual(grantPayload({ pkg: 'M', reason: 'pacote_vendido', note: ' NF ' }).body, { package: 'M', reason: 'pacote_vendido', note: 'NF' })
+  assert.deepEqual(grantPayload({ credits: '1.200', reason: 'cortesia' }).body, { credits: 1200, reason: 'cortesia', note: '' })
+  assert.ok(grantPayload({ pkg: 'M', reason: '' }).error)
+  assert.ok(grantPayload({ credits: '0', reason: 'cortesia' }).error)
+  assert.ok(grantPayload({ credits: '100001', reason: 'cortesia' }).error)
+  assert.ok(grantPayload({ credits: '1,5', reason: 'cortesia' }).error)
+  const c = grantConfirm('Escola A', { package: 'G', reason: 'piloto' })
+  assert.match(c.message, /pacote G \(5\.000 créditos\)/)
+  assert.match(c.message, /12 meses/)
+})
+
+test('créditos: confirmação de modo e valor em dólar', () => {
+  assert.equal(modeConfirm('Escola A', 'ativo').tone, 'danger')
+  assert.notEqual(modeConfirm('Escola A', 'sombra').tone, 'danger')
+  assert.equal(parseUSD('25,50'), 25.5)
+  assert.equal(parseUSD('100'), 100)
+  assert.ok(Number.isNaN(parseUSD('1.000,00')))
+  assert.ok(Number.isNaN(parseUSD('abc')))
+  assert.equal(periodLabel('2026-11'), 'nov/2026')
+})
+
+test('créditos: data sem hora nem vírgula', async () => {
+  const { formatDate } = await import('./format.js')
+  assert.equal(formatDate('2027-11-28T19:25:00Z').includes(','), false)
+  assert.match(formatDate('2027-11-28T12:00:00Z'), /^28\/11\/2027$/)
+  assert.equal(formatDate(''), '')
 })

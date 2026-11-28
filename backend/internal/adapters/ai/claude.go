@@ -598,9 +598,18 @@ func (c *Claude) GenerateMaterials(ctx context.Context, in ports.MaterialGenerat
 		Outline []string      `json:"outline"`
 		Body    string        `json:"body"`
 		Slides  []struct {
-			Title   string   `json:"title"`
-			Bullets []string `json:"bullets"`
-			Notes   string   `json:"notes"`
+			Layout  material.Layout `json:"layout"`
+			Kicker  string          `json:"kicker"`
+			Title   string          `json:"title"`
+			Bullets []string        `json:"bullets"`
+			Items   []struct {
+				Label string `json:"label"`
+				Text  string `json:"text"`
+			} `json:"items"`
+			Quote  string `json:"quote"`
+			Source string `json:"source"`
+			Answer int    `json:"answer"`
+			Notes  string `json:"notes"`
 		} `json:"slides"`
 	}
 	if err := json.Unmarshal(payload, &out); err != nil {
@@ -613,7 +622,11 @@ func (c *Claude) GenerateMaterials(ctx context.Context, in ports.MaterialGenerat
 	// Só material de slides guarda a lista (MAT-S1); o body vem dela no domínio.
 	if out.Type == material.TypeSlides {
 		for _, s := range out.Slides {
-			result.Slides = append(result.Slides, material.Slide{Title: s.Title, Bullets: s.Bullets, Notes: s.Notes})
+			slide := material.Slide{Layout: s.Layout, Kicker: s.Kicker, Title: s.Title, Bullets: s.Bullets, Quote: s.Quote, Source: s.Source, Answer: s.Answer, Notes: s.Notes}
+			for _, item := range s.Items {
+				slide.Items = append(slide.Items, material.SlideItem{Label: item.Label, Text: item.Text})
+			}
+			result.Slides = append(result.Slides, slide)
 		}
 		if len(result.Slides) == 0 {
 			return material.Input{}, lessonplan.AIInvalidOutput("material de slides sem slides", nil)
@@ -848,11 +861,28 @@ func materialInputSchema() anthropic.ToolInputSchemaParam {
 				"items": map[string]any{
 					"type": "object",
 					"properties": map[string]any{
+						"layout":  map[string]any{"type": "string", "enum": []string{"cover", "bullets", "cards", "compare", "quote", "quiz"}},
+						"kicker":  map[string]any{"type": "string"},
 						"title":   map[string]any{"type": "string"},
 						"bullets": map[string]any{"type": "array", "items": map[string]any{"type": "string"}},
-						"notes":   map[string]any{"type": "string"},
+						"items": map[string]any{
+							"type": "array",
+							"items": map[string]any{
+								"type": "object",
+								"properties": map[string]any{
+									"label": map[string]any{"type": "string"},
+									"text":  map[string]any{"type": "string"},
+								},
+								"required":             []string{"label", "text"},
+								"additionalProperties": false,
+							},
+						},
+						"quote":  map[string]any{"type": "string"},
+						"source": map[string]any{"type": "string"},
+						"answer": map[string]any{"type": "integer"},
+						"notes":  map[string]any{"type": "string"},
 					},
-					"required":             []string{"title", "bullets", "notes"},
+					"required":             []string{"layout", "kicker", "title", "bullets", "items", "quote", "source", "answer", "notes"},
 					"additionalProperties": false,
 				},
 			},

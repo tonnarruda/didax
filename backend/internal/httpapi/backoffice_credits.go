@@ -1,0 +1,273 @@
+package httpapi
+
+import (
+	"math"
+	"net/http"
+	"strconv"
+	"time"
+
+	"github.com/tonnarruda/didax/backend/internal/app/backoffice"
+	appcredits "github.com/tonnarruda/didax/backend/internal/app/credits"
+	"github.com/tonnarruda/didax/backend/internal/domain/credits"
+	"github.com/tonnarruda/didax/backend/internal/domain/lessonplan"
+	"github.com/tonnarruda/didax/backend/internal/domain/school"
+	"github.com/tonnarruda/didax/backend/internal/ports"
+)
+
+// Rotas de créditos de IA do backoffice (SPEC-018 F3).
+
+func (s *Server) registerBackofficeCredits(mux *http.ServeMux) {
+	mux.HandleFunc("GET /v1/backoffice/credits", s.operatorOnly(s.boCreditsOverview))
+	mux.HandleFunc("GET /v1/backoffice/credits/calibration", s.operatorOnly(s.boCreditsCalibration))
+	mux.HandleFunc("POST /v1/backoffice/credits/topups", s.operatorOnly(s.boAddTopup))
+	mux.HandleFunc("GET /v1/backoffice/schools/{id}/credits", s.operatorOnly(s.boSchoolCredits))
+	mux.HandleFunc("PATCH /v1/backoffice/schools/{id}/credits", s.operatorOnly(s.boSetSchoolCredits))
+	mux.HandleFunc("POST /v1/backoffice/schools/{id}/credits/grants", s.operatorOnly(s.boGrantCredits))
+	mux.HandleFunc("POST /v1/backoffice/schools/{id}/credits/grants/{grantId}/adjust", s.operatorOnly(s.boAdjustCredits))
+}
+
+type boGrantJSON struct {
+	ID         string    `json:"id"`
+	Credits    int       `json:"credits"`
+	Remaining  int       `json:"remaining"`
+	Reason     string    `json:"reason"`
+	Note       string    `json:"note"`
+	OperatorID string    `json:"operator_id"`
+	CreatedAt  time.Time `json:"created_at"`
+	ExpiresAt  time.Time `json:"expires_at"`
+	Usable     bool      `json:"usable"`
+}
+
+func toBOGrant(g credits.Grant, now time.Time) boGrantJSON {
+	return boGrantJSON{
+		ID: g.ID, Credits: g.Credits, Remaining: g.Remaining, Reason: string(g.Reason), Note: g.Note,
+		OperatorID: g.OperatorID, CreatedAt: g.CreatedAt.UTC(), ExpiresAt: g.ExpiresAt.UTC(), Usable: g.Usable(now),
+	}
+}
+
+type boEntryJSON struct {
+	ID         string    `json:"id"`
+	At         time.Time `json:"at"`
+	Kind       string    `json:"kind"`
+	UserID     string    `json:"user_id"`
+	UserName   string    `json:"user_name"`
+	Feature    string    `json:"feature"`
+	Credits    int       `json:"credits"`
+	Source     string    `json:"source"`
+	Reason     string    `json:"reason"`
+	Note       string    `json:"note"`
+	OperatorID string    `json:"operator_id"`
+}
+
+type boBalanceJSON struct {
+	Period     string `json:"period"`
+	Mode       string `json:"mode"`
+	PerTeacher int    `json:"per_teacher"`
+	Teachers   int    `json:"teachers"`
+	Allowance  int    `json:"allowance"`
+	Used       int    `json:"used"`
+	Available  int    `json:"available"`
+	Blocked    bool   `json:"blocked"`
+}
+
+func toBOBalance(b appcredits.Balance) boBalanceJSON {
+	return boBalanceJSON{
+		Period: b.Period, Mode: string(b.Mode), PerTeacher: b.PerTeacher, Teachers: b.Teachers,
+		Allowance: b.Allowance, Used: b.Used, Available: b.Available, Blocked: b.Blocked,
+	}
+}
+
+func (s *Server) boSchoolCredits(w http.ResponseWriter, r *http.Request) {
+	sc, err := s.backoffice.SchoolCredits(r.Context(), r.PathValue("id"))
+	if err != nil {
+		s.writeError(w, r, err)
+		return
+	}
+	now := time.Now()
+	if s.credits != nil {
+		now = s.credits.Now()
+	}
+	names := map[string]string{}
+	byUser := make([]creditUserResponse, 0, len(sc.Usage.ByUser))
+	for _, u := range sc.Usage.ByUser {
+		names[u.UserID] = u.Name
+		byUser = append(byUser, creditUserResponse{UserID: u.UserID, Name: u.Name, Credits: u.Credits})
+	}
+	byFeature := make([]creditFeatureResponse, 0, len(sc.Usage.ByFeature))
+	for _, f := range sc.Usage.ByFeature {
+		byFeature = append(byFeature, creditFeatureResponse{Feature: string(f.Feature), Credits: f.Credits})
+	}
+	grants := make([]boGrantJSON, 0, len(sc.Grants))
+	for _, g := range sc.Grants {
+		grants = append(grants, toBOGrant(g, now))
+	}
+	entries := make([]boEntryJSON, 0, len(sc.Entries))
+	for _, e := range sc.Entries {
+		entries = append(entries, boEntryJSON{
+			ID: e.ID, At: e.At.UTC(), Kind: string(e.Kind), UserID: e.UserID, UserName: names[e.UserID],
+			Feature: string(e.Feature), Credits: e.Credits, Source: e.Source, Reason: string(e.Reason),
+			Note: e.Note, OperatorID: e.OperatorID,
+		})
+	}
+	writeJSON(w, http.StatusOK, map[string]any{
+		"balance": toBOBalance(sc.Usage.Balance), "by_user": byUser, "by_feature": byFeature,
+		"grants": grants, "entries": entries, "packages": credits.Packages,
+	})
+}
+
+type boSetCreditsRequest struct {
+	CreditsPerTeacher int    `json:"credits_per_teacher"`
+	CreditsMode       string `json:"credits_mode"`
+}
+
+func (s *Server) boSetSchoolCredits(w http.ResponseWriter, r *http.Request) {
+	var req boSetCreditsRequest
+	if err := decodeJSON(r, &req); err != nil {
+		s.writeError(w, r, err)
+		return
+	}
+	sc, err := s.backoffice.SetSchoolCredits(r.Context(), r.PathValue("id"), req.CreditsPerTeacher, school.CreditsMode(req.CreditsMode))
+	if err != nil {
+		s.writeError(w, r, err)
+		return
+	}
+	per, mode := sc.Credits()
+	writeJSON(w, http.StatusOK, map[string]any{"credits_per_teacher": per, "credits_mode": string(mode)})
+}
+
+type boGrantRequest struct {
+	Package string `json:"package"`
+	Credits int    `json:"credits"`
+	Reason  string `json:"reason"`
+	Note    string `json:"note"`
+}
+
+func (s *Server) boGrantCredits(w http.ResponseWriter, r *http.Request) {
+	var req boGrantRequest
+	if err := decodeJSON(r, &req); err != nil {
+		s.writeError(w, r, err)
+		return
+	}
+	g, err := s.backoffice.GrantCredits(r.Context(), r.PathValue("id"), req.Package, req.Credits, credits.Reason(req.Reason), req.Note)
+	if err != nil {
+		s.writeError(w, r, err)
+		return
+	}
+	writeJSON(w, http.StatusCreated, toBOGrant(g, g.CreatedAt))
+}
+
+type boAdjustRequest struct {
+	Credits int    `json:"credits"`
+	Note    string `json:"note"`
+}
+
+func (s *Server) boAdjustCredits(w http.ResponseWriter, r *http.Request) {
+	var req boAdjustRequest
+	if err := decodeJSON(r, &req); err != nil {
+		s.writeError(w, r, err)
+		return
+	}
+	g, err := s.backoffice.AdjustCredits(r.Context(), r.PathValue("id"), r.PathValue("grantId"), req.Credits, req.Note)
+	if err != nil {
+		s.writeError(w, r, err)
+		return
+	}
+	now := time.Now()
+	if s.credits != nil {
+		now = s.credits.Now()
+	}
+	writeJSON(w, http.StatusOK, toBOGrant(g, now))
+}
+
+type boTopupRequest struct {
+	AmountUSD float64 `json:"amount_usd"`
+	Note      string  `json:"note"`
+}
+
+type boTopupJSON struct {
+	ID             string    `json:"id"`
+	AmountMicroUSD int64     `json:"amount_micro_usd"`
+	At             time.Time `json:"at"`
+	Note           string    `json:"note"`
+	OperatorID     string    `json:"operator_id"`
+}
+
+func toBOTopup(t ports.AnthropicTopup) boTopupJSON {
+	return boTopupJSON{ID: t.ID, AmountMicroUSD: t.AmountMicroUSD, At: t.At.UTC(), Note: t.Note, OperatorID: t.OperatorID}
+}
+
+func (s *Server) boAddTopup(w http.ResponseWriter, r *http.Request) {
+	var req boTopupRequest
+	if err := decodeJSON(r, &req); err != nil {
+		s.writeError(w, r, err)
+		return
+	}
+	if math.IsNaN(req.AmountUSD) || math.IsInf(req.AmountUSD, 0) {
+		s.writeError(w, r, lessonplan.Invalid("valor do aporte inválido", lessonplan.FieldError{Field: "amount_usd", Reason: "invalid"}))
+		return
+	}
+	t, err := s.backoffice.AddTopup(r.Context(), int64(math.Round(req.AmountUSD*1e6)), req.Note)
+	if err != nil {
+		s.writeError(w, r, err)
+		return
+	}
+	writeJSON(w, http.StatusCreated, toBOTopup(t))
+}
+
+type boSchoolCreditLineJSON struct {
+	SchoolID   string        `json:"school_id"`
+	SchoolName string        `json:"school_name"`
+	Percent    int           `json:"percent"`
+	Balance    boBalanceJSON `json:"balance"`
+}
+
+func (s *Server) boCreditsOverview(w http.ResponseWriter, r *http.Request) {
+	o, err := s.backoffice.CreditsOverview(r.Context())
+	if err != nil {
+		s.writeError(w, r, err)
+		return
+	}
+	lines := func(in []backoffice.SchoolCreditLine) []boSchoolCreditLineJSON {
+		out := make([]boSchoolCreditLineJSON, 0, len(in))
+		for _, l := range in {
+			out = append(out, boSchoolCreditLineJSON{SchoolID: l.SchoolID, SchoolName: l.SchoolName, Percent: l.Percent, Balance: toBOBalance(l.Balance)})
+		}
+		return out
+	}
+	a := o.Anthropic
+	topups := make([]boTopupJSON, 0, len(a.Topups))
+	for _, t := range a.Topups {
+		topups = append(topups, toBOTopup(t))
+	}
+	writeJSON(w, http.StatusOK, map[string]any{
+		"period": o.Period, "schools": lines(o.Schools), "above_80": lines(o.Above80),
+		"anthropic": map[string]any{
+			"topups":                      topups,
+			"purchased_micro_usd":         a.PurchasedMicroUSD,
+			"spent_micro_usd":             a.SpentMicroUSD,
+			"available_micro_usd":         a.AvailableMicroUSD,
+			"committed_unspent_micro_usd": a.CommittedUnspentMicro,
+			"below_committed":             a.BelowCommitted,
+			"spent_since":                 a.SpentSince,
+			"micro_usd_per_credit":        credits.MicroUSDPerCredit,
+		},
+	})
+}
+
+func (s *Server) boCreditsCalibration(w http.ResponseWriter, r *http.Request) {
+	months, _ := strconv.Atoi(r.URL.Query().Get("months"))
+	rows, err := s.backoffice.Calibration(r.Context(), months)
+	if err != nil {
+		s.writeError(w, r, err)
+		return
+	}
+	out := make([]map[string]any, 0, len(rows))
+	for _, x := range rows {
+		out = append(out, map[string]any{
+			"period": x.Period, "feature": string(x.Feature), "credits": x.Credits, "calls": x.Calls,
+			"cost_micro_usd": x.CostMicroUSD, "micro_usd_per_credit": x.MicroUSDPerCred, "flag": x.Flag,
+			"weight": x.Weight, "weights_version": x.Version,
+		})
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"items": out, "reference_micro_usd_per_credit": credits.MicroUSDPerCredit})
+}

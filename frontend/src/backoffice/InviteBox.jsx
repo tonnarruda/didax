@@ -19,6 +19,11 @@ export default function InviteBox({ invite, onClose }) {
         <strong>
           Link de {invite.name} ({invite.login})
         </strong>
+        {invite.username && invite.username !== invite.login && (
+          <span className="bo__muted">
+            Usuário: <span className="bo__mono">{invite.username}</span>
+          </span>
+        )}
         <button type="button" className="btn btn--ghost" onClick={onClose}>
           Fechar
         </button>

@@ -127,7 +127,10 @@ func TestImportRerunIssuesMissingInvites(t *testing.T) {
 // gravada; usuario diferente do cadastrado é erro.
 func TestImportFillsMissingLoginOnExistingUser(t *testing.T) {
 	e := newEnv(t)
-	e.mustImport(t, parseInput(t, "", "papel;nome;email\nprofessor;Márcia;marcia@escola.com\n"))
+	// Cadastro legado, anterior ao usuário obrigatório: só e-mail.
+	if err := e.repo.InsertUser(context.Background(), &domainid.User{ID: "usr_m", Email: "marcia@escola.com", Name: "Márcia", Role: lessonplan.RoleProfessor, TenantID: "sch_a", Status: domainid.StatusPending}); err != nil {
+		t.Fatal(err)
+	}
 	e.mustImport(t, parseInput(t, "", "papel;nome;email;usuario\nprofessor;Márcia;marcia@escola.com;marcia.prof\n"))
 	u := e.user(t, "marcia.prof")
 	if u.Email != "marcia@escola.com" {

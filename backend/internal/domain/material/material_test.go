@@ -1,6 +1,9 @@
 package material_test
 
 import (
+	"errors"
+	"fmt"
+	"strings"
 	"testing"
 	"time"
 
@@ -126,5 +129,85 @@ func TestSlidesLimite(t *testing.T) {
 	_, err := material.New("mat_x", "sch_a", "usr_ana", material.Input{Title: "Muitos", Type: material.TypeSlides, Slides: slides}, material.OriginManual, time.Now())
 	if lessonplan.CodeOf(err) != lessonplan.CodeValidation {
 		t.Fatalf("err = %v; quero validação", err)
+	}
+}
+
+// Layouts: limpa campos que o layout não usa, mantém blocos preenchidos e
+// zera gabarito fora das alternativas.
+func TestSlidesLayoutsNormaliza(t *testing.T) {
+	now := time.Now()
+	value, err := material.New("mat_l", "sch_a", "usr_ana", material.Input{
+		Title: "Independência", Type: material.TypeSlides, Theme: material.ThemeDark,
+		Slides: []material.Slide{
+			{Title: "Sem layout", Bullets: []string{"tópico"}},
+			{Layout: material.LayoutCards, Title: "Etapas", Bullets: []string{"some"}, Items: []material.SlideItem{{Label: " 1808 ", Text: " Corte chega "}, {}, {Label: "1822", Text: "Independência"}}},
+			{Layout: material.LayoutQuote, Quote: " Uma frase ", Source: "Autor", Bullets: []string{"some"}},
+			{Layout: material.LayoutQuiz, Title: "Pergunta?", Bullets: []string{"A", "B"}, Answer: 3},
+			{Layout: material.LayoutQuiz, Title: "Outra?", Bullets: []string{"A", "B", "C"}, Answer: 2},
+		},
+	}, material.OriginManual, now)
+	if err != nil {
+		t.Fatal(err)
+	}
+	s := value.Slides
+	if s[0].Layout != material.LayoutBullets {
+		t.Fatalf("layout vazio = %q; quero bullets", s[0].Layout)
+	}
+	if len(s[1].Items) != 2 || s[1].Items[0].Label != "1808" || s[1].Items[0].Text != "Corte chega" || s[1].Bullets != nil {
+		t.Fatalf("cards = %+v", s[1])
+	}
+	if s[2].Quote != "Uma frase" || s[2].Source != "Autor" || s[2].Bullets != nil {
+		t.Fatalf("quote = %+v", s[2])
+	}
+	if s[3].Answer != 0 || s[4].Answer != 2 {
+		t.Fatalf("gabaritos = %d, %d; quero 0 e 2", s[3].Answer, s[4].Answer)
+	}
+	if value.Theme != material.ThemeDark {
+		t.Fatalf("tema = %q", value.Theme)
+	}
+	for _, want := range []string{"- 1808: Corte chega", "\u201cUma frase\u201d \u2014 Autor", "Outra?\n- A\n- B\n- C"} {
+		if !strings.Contains(value.Body, want) {
+			t.Fatalf("body sem %q:\n%s", want, value.Body)
+		}
+	}
+}
+
+func TestSlidesLayoutETemaInvalidos(t *testing.T) {
+	cases := map[string]material.Input{
+		"slides[0].layout": {Title: "X", Type: material.TypeSlides, Slides: []material.Slide{{Layout: "carrossel", Title: "a"}}},
+		"theme":            {Title: "X", Type: material.TypeSlides, Theme: "neon"},
+		"slides[0].items":  {Title: "X", Type: material.TypeSlides, Slides: []material.Slide{{Layout: material.LayoutCards, Items: make([]material.SlideItem, material.MaxSlideItems+1)}}},
+	}
+	for field, in := range cases {
+		if field == "slides[0].items" {
+			for i := range in.Slides[0].Items {
+				in.Slides[0].Items[i] = material.SlideItem{Label: "x"}
+			}
+		}
+		_, err := material.New("mat_x", "sch_a", "usr_ana", in, material.OriginManual, time.Now())
+		if lessonplan.CodeOf(err) != lessonplan.CodeValidation {
+			t.Fatalf("%s: err = %v; quero validação", field, err)
+		}
+		var e *lessonplan.Error
+		if !errors.As(err, &e) || !strings.Contains(fmt.Sprint(e.Fields), field) {
+			t.Fatalf("%s: err = %+v", field, err)
+		}
+	}
+}
+
+// Tema clássico é o padrão e é gravado vazio; o patch troca o tema.
+func TestTemaPatch(t *testing.T) {
+	now := time.Now()
+	value, _ := material.New("mat_t", "sch_a", "usr_ana", material.Input{Title: "X", Type: material.TypeSlides, Theme: material.ThemeClassic}, material.OriginManual, now)
+	if value.Theme != "" {
+		t.Fatalf("clássico gravado como %q", value.Theme)
+	}
+	sky := material.ThemeSky
+	if err := value.Update(material.Patch{Theme: &sky}, now); err != nil || value.Theme != material.ThemeSky {
+		t.Fatalf("patch: err = %v, tema = %q", err, value.Theme)
+	}
+	title := "Y"
+	if err := value.Update(material.Patch{Title: &title}, now); err != nil || value.Theme != material.ThemeSky {
+		t.Fatalf("patch sem tema apagou o tema: %q", value.Theme)
 	}
 }

@@ -1,0 +1,80 @@
+import assert from 'node:assert/strict'
+import { test } from 'node:test'
+
+import { creditsStatus, featureName, monthName, usagePercent, usageTone } from './aiCredits.js'
+
+test('créditos da escola: barra e faixas', () => {
+  assert.equal(usagePercent(80, 100), 80)
+  assert.equal(usagePercent(108, 100), 100)
+  assert.equal(usagePercent(1, 0), null)
+  assert.equal(usageTone(79), 'ok')
+  assert.equal(usageTone(80), 'warn')
+  assert.equal(usageTone(100), 'out')
+})
+
+test('créditos da escola: situação do saldo', () => {
+  assert.match(creditsStatus({ blocked: true, used: 300, allowance: 300, mode: 'ativo' }), /bloqueada/)
+  assert.match(creditsStatus({ blocked: false, used: 300, allowance: 300, mode: 'ativo', grants: [{ remaining: 1200 }] }), /créditos extras \(1\.200/)
+  // Sombra nunca diz que a IA parou.
+  const shadow = creditsStatus({ blocked: false, used: 300, allowance: 300, mode: 'sombra', grants: [] })
+  assert.match(shadow, /continua liberada/)
+  assert.doesNotMatch(shadow, /bloquead/)
+  assert.match(creditsStatus({ used: 85, allowance: 100, mode: 'ativo', grants: [] }), /85%/)
+  assert.match(creditsStatus({ used: 10, allowance: 100, mode: 'ativo', grants: [] }), /renova no dia 1/)
+  assert.equal(creditsStatus(null), '')
+})
+
+test('créditos da escola: nomes', () => {
+  assert.equal(featureName('plano_gerar'), 'Planos de aula')
+  assert.equal(featureName('xyz'), 'xyz')
+  assert.equal(monthName('2026-11'), 'novembro de 2026')
+})
+
+import { staffRole, teacherRows, usageDelta } from './aiCredits.js'
+
+test('créditos da escola: professores, filtro de quem não usou', () => {
+  const data = {
+    by_teacher: [
+      { user_id: 'a', credits: 13, prev_credits: 8 },
+      { user_id: 'b', credits: 0, prev_credits: 5 },
+      { user_id: 'c', credits: 0, prev_credits: 0 },
+      { user_id: 'd', credits: 0, prev_credits: 24, active: false },
+    ],
+  }
+  const all = teacherRows(data)
+  assert.equal(all.rows.length, 4)
+  assert.equal(all.total, 4)
+  assert.equal(all.unused, 2) // o desativado não conta como quem não usou
+  assert.deepEqual(teacherRows(data, 'sem-uso').rows.map((r) => r.user_id), ['b', 'c'])
+  assert.deepEqual(teacherRows(null), { rows: [], total: 0, unused: 0 })
+})
+
+test('créditos da escola: comparação com o mês anterior', () => {
+  assert.deepEqual(usageDelta(13, 8), { label: '+5', tone: 'up' })
+  assert.deepEqual(usageDelta(0, 5), { label: '−5', tone: 'down' })
+  assert.deepEqual(usageDelta(8, 8), { label: 'igual', tone: 'same' })
+  assert.deepEqual(usageDelta(8, 0), { label: 'novo', tone: 'up' })
+  assert.deepEqual(usageDelta(0, 0), { label: '', tone: 'none' })
+  assert.equal(usageDelta(1500, 100).label, '+1.400')
+})
+
+test('créditos da escola: papel da equipe', () => {
+  assert.equal(staffRole('coordenador'), 'Coordenação')
+  assert.equal(staffRole('administrador'), 'Administração')
+  assert.equal(staffRole(''), 'Usuário removido')
+})
+
+import { capLabel, parseCap } from './aiCredits.js'
+
+test('créditos da escola: teto do professor', () => {
+  assert.equal(capLabel({ cap: null }), 'sem limite')
+  assert.equal(capLabel({ cap: 100, cap_source: 'padrao' }), '100 · padrão')
+  assert.equal(capLabel({ cap: 1500, cap_source: 'individual' }), '1.500')
+  assert.deepEqual(parseCap('80'), { value: 80 })
+  assert.deepEqual(parseCap('1.200'), { value: 1200 })
+  assert.deepEqual(parseCap('0'), { value: 0 })
+  assert.ok(parseCap('').error)
+  assert.ok(parseCap('-3').error)
+  assert.ok(parseCap('2,5').error)
+  assert.ok(parseCap('100001').error)
+})

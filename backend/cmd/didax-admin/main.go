@@ -487,14 +487,14 @@ func writeInvites(f *os.File, base string, users []backoffice.UserResult) error 
 	}
 	w := csv.NewWriter(f)
 	w.Comma = ';'
-	_ = w.Write([]string{"linha", "papel", "nome", "login", "situacao", "link_convite", "expira_em"})
+	_ = w.Write([]string{"linha", "papel", "nome", "login", "situacao", "link_convite", "expira_em", "usuario"})
 	for _, u := range users {
 		link, exp := "", ""
 		if u.InviteToken != "" {
 			link = inviteLink(base, u.InviteToken)
 			exp = u.InviteExpiresAt.Local().Format("2006-01-02 15:04")
 		}
-		_ = w.Write([]string{fmt.Sprint(u.Line), string(u.Role), u.Name, u.Login, u.Outcome, link, exp})
+		_ = w.Write([]string{fmt.Sprint(u.Line), string(u.Role), u.Name, u.Login, u.Outcome, link, exp, u.Username})
 	}
 	w.Flush()
 	if err := w.Error(); err != nil {

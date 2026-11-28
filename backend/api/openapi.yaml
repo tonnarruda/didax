@@ -131,6 +131,69 @@ paths:
         '401': { $ref: '#/components/responses/Unauthenticated' }
 
 
+  /ai/credits:
+    get:
+      tags: [IA]
+      summary: Créditos de IA da escola
+      description: |
+        SPEC-018 CR-11. Saldo de créditos do mês corrente, nunca em dinheiro.
+        Coordenação e administração recebem o objeto completo; professor recebe
+        só `{"blocked", "available"}`; aluno recebe 403.
+      responses:
+        '200':
+          description: Saldo do mês
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AICredits' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+
+  /ai/credits/default-cap:
+    put:
+      tags: [IA]
+      summary: Teto padrão de créditos por professor
+      description: |
+        SPEC-018 CR-18. Só coordenação e administração. `cap: null` remove o teto
+        padrão. O saldo da escola continua único: o teto só limita quanto cada
+        professor gasta no mês, e bloqueia mesmo no modo sombra.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                cap: { type: integer, nullable: true, minimum: 0, maximum: 100000 }
+      responses:
+        '200': { description: '`{"default_cap": n | null}`' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '422': { $ref: '#/components/responses/ValidationFailed' }
+
+  /ai/credits/teachers/{userId}/cap:
+    put:
+      tags: [IA]
+      summary: Teto de créditos de um professor
+      description: |
+        SPEC-018 CR-18. Só coordenação e administração. `mode`: `padrao` (volta ao
+        teto padrão), `sem_limite` ou `valor` (usa `cap`). Só professor da escola.
+      parameters:
+        - { name: userId, in: path, required: true, schema: { type: string } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [mode]
+              properties:
+                mode: { type: string, enum: [padrao, sem_limite, valor] }
+                cap: { type: integer, minimum: 0, maximum: 100000 }
+      responses:
+        '200': { description: '`{"user_id", "cap", "cap_source", "used", "cap_reached"}`' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '422': { $ref: '#/components/responses/ValidationFailed' }
+
   /bncc/skills:
     get:
       tags: [Planos]
@@ -351,6 +414,7 @@ paths:
         '401': { $ref: '#/components/responses/Unauthenticated' }
         '403': { $ref: '#/components/responses/Forbidden' }
         '422': { $ref: '#/components/responses/ValidationFailed' }
+        '402': { $ref: '#/components/responses/AIQuotaExhausted' }
         '502': { $ref: '#/components/responses/AIInvalidOutput' }
         '503': { $ref: '#/components/responses/AIUnavailable' }
 
@@ -766,6 +830,7 @@ paths:
         '200': { description: '`{"questions":[{"question","options":[...]}]}`' }
         '401': { $ref: '#/components/responses/Unauthenticated' }
         '403': { $ref: '#/components/responses/Forbidden' }
+        '402': { $ref: '#/components/responses/AIQuotaExhausted' }
         '422': { $ref: '#/components/responses/ValidationFailed' }
 
   /lesson-plans/{id}/lessons:
@@ -1022,6 +1087,7 @@ paths:
         '404': { $ref: '#/components/responses/NotFound' }
         '409': { $ref: '#/components/responses/Conflict' }
         '422': { $ref: '#/components/responses/ValidationFailed' }
+        '402': { $ref: '#/components/responses/AIQuotaExhausted' }
         '502': { $ref: '#/components/responses/AIInvalidOutput' }
         '503': { $ref: '#/components/responses/AIUnavailable' }
 
@@ -1141,6 +1207,17 @@ components:
               message: informações gerais inválidas
               retryable: false
               details: [{ field: info.title, reason: required }]
+    AIQuotaExhausted:
+      description: |
+        SPEC-018 CR-08 e CR-18. `ai_quota_exhausted`: a escola está no modo ativo
+        e sem créditos para a ação. `ai_teacher_limit_reached`: o professor atingiu
+        o teto mensal definido pela coordenação (vale nos dois modos). Nada foi
+        enviado à IA.
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+          example:
+            error: { code: ai_quota_exhausted, message: A cota de IA da escola acabou este mês. Fale com a coordenação., retryable: false }
     AIUnavailable:
       description: IA falhou ou expirou. O plano fica intacto.
       content:
@@ -1162,6 +1239,78 @@ components:
               retryable: false
 
   schemas:
+    AICredits:
+      type: object
+      description: Saldo de créditos de IA da escola no mês (SPEC-018 CR-11).
+      properties:
+        period: { type: string, example: '2026-11' }
+        mode: { type: string, enum: [sombra, ativo] }
+        per_teacher: { type: integer }
+        teachers: { type: integer }
+        allowance: { type: integer }
+        used: { type: integer }
+        available: { type: integer }
+        blocked: { type: boolean }
+        grants:
+          type: array
+          items:
+            type: object
+            properties:
+              id: { type: string }
+              credits: { type: integer }
+              remaining: { type: integer }
+              expires_at: { type: string, format: date }
+        by_user:
+          type: array
+          items:
+            type: object
+            properties:
+              user_id: { type: string }
+              name: { type: string }
+              credits: { type: integer }
+        by_feature:
+          type: array
+          items:
+            type: object
+            properties:
+              feature: { type: string }
+              credits: { type: integer }
+        prev_period: { type: string, example: '2026-10' }
+        default_cap: { type: integer, nullable: true, description: 'Teto padrão por professor (CR-18)' }
+        teacher_blocked: { type: boolean, description: 'Só na resposta do professor: atingiu o próprio teto' }
+        my_cap: { type: integer, nullable: true, description: 'Só na resposta do professor' }
+        my_used: { type: integer, description: 'Só na resposta do professor' }
+        by_teacher:
+          type: array
+          description: Todos os professores ativos (inclusive sem uso) e os desativados que usaram no mês ou no anterior.
+          items:
+            type: object
+            properties:
+              user_id: { type: string }
+              name: { type: string }
+              active: { type: boolean }
+              credits: { type: integer }
+              prev_credits: { type: integer }
+              cap: { type: integer, nullable: true, description: 'Teto efetivo (CR-18); null = sem limite' }
+              cap_source: { type: string, enum: [padrao, individual, ''] }
+              cap_reached: { type: boolean }
+              by_feature:
+                type: array
+                items:
+                  type: object
+                  properties:
+                    feature: { type: string }
+                    credits: { type: integer }
+        staff:
+          type: array
+          description: Coordenação, administração e usuários removidos com uso no mês, fora da lista de professores.
+          items:
+            type: object
+            properties:
+              user_id: { type: string }
+              name: { type: string }
+              role: { type: string }
+              credits: { type: integer }
     Status:
       type: string
       enum: [draft, published, archived, trashed]

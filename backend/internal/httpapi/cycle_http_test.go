@@ -186,10 +186,16 @@ func TestStudentHomeTodayShapeAfterApproveHTTP(t *testing.T) {
 	}
 	body := decode(t, rec)
 	today, _ := body["today"].(map[string]any)
-	for _, key := range []string{"plans", "materials", "homework", "assessments", "events"} {
+	for _, key := range []string{"plans", "homework", "assessments", "events"} {
 		if _, ok := today[key]; !ok {
 			t.Fatalf("today sem %s: %v", key, today)
 		}
+	}
+	if _, ok := today["materials"]; ok {
+		t.Fatal("materials saiu de today: material publicado não depende do dia")
+	}
+	if _, ok := body["materials"].([]any); !ok {
+		t.Fatalf("home sem materials: %v", body["materials"])
 	}
 }
 

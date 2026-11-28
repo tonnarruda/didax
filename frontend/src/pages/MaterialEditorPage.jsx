@@ -1,22 +1,23 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { Link, Navigate, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 
 import * as materials from '../api/materials.js'
 import { getHandoff } from '../api/lessonPlans.js'
 import { listClasses } from '../api/classes.js'
 import { GRADES, SUBJECTS } from '../components/GenerateExamForm.jsx'
-import { IconChevronLeft, IconDownload, IconSlidesRecent, IconSparkles } from '../components/icons/Icons.jsx'
+import { IconChevronLeft, IconDownload, IconShare, IconSlidesRecent, IconSparkles } from '../components/icons/Icons.jsx'
 import { PanelError, PanelLoading } from '../components/PanelState.jsx'
 import SlidePresenter from '../components/SlidePresenter.jsx'
 import SlidesEditor from '../components/SlidesEditor.jsx'
 import { Banner, Field, Spinner, StatusBadge } from '../components/ui.jsx'
 import { useAsync } from '../hooks/useAsync.js'
 import { useRole } from '../hooks/useRole.jsx'
-import { blankSlide, bodyToSlides, isEmptySlide } from '../lib/slides.js'
+import { THEMES, blankSlide, bodyToSlides, isEmptySlide } from '../lib/slides.js'
 import { teacherOptions } from '../lib/teacherOptions.js'
 import './ModulePages.css'
+import { useAIBlocked } from '../hooks/useAICredits.jsx'
 
-const blank = { title: '', type: 'slides', subject: '', grade: '', class_ids: [], outline: [], body: '', slides: [] }
+const blank = { title: '', type: 'slides', subject: '', grade: '', class_ids: [], outline: [], body: '', slides: [], theme: 'classico' }
 
 // Material já salvo pode ter disciplina ou série fora das turmas atuais do
 // professor: o valor gravado continua na lista para não ser trocado sem querer.
@@ -28,10 +29,11 @@ const same = (a, b) => String(a ?? '').trim() === String(b ?? '').trim()
 const pickClass = (item) => ({ class_ids: item ? [item.id] : [], grade: item ? String(item.grade ?? '').trim() : '' })
 
 export default function MaterialEditorPage() {
+  const aiBlocked = useAIBlocked()
   const { id } = useParams()
   const isNew = id === 'novo'
   const navigate = useNavigate()
-  const [params] = useSearchParams()
+  const [params, setParams] = useSearchParams()
   const { readOnly, href } = useRole()
   const [form, setForm] = useState(isNew ? blank : null)
   const [busy, setBusy] = useState(false)
@@ -47,6 +49,18 @@ export default function MaterialEditorPage() {
   useEffect(() => {
     if (data) setForm(data)
   }, [data])
+
+  // "Apresentar" na lista de materiais abre o editor com ?apresentar=1. O
+  // parâmetro sai da URL para o voltar do navegador não reabrir a apresentação.
+  useEffect(() => {
+    if (!data || params.get('apresentar') !== '1') return
+    setParams((current) => {
+      const next = new URLSearchParams(current)
+      next.delete('apresentar')
+      return next
+    }, { replace: true })
+    if (data.type === 'slides' && (data.slides ?? []).some((slide) => !isEmptySlide(slide))) setPresenting(true)
+  }, [data]) // eslint-disable-line react-hooks/exhaustive-deps
 
   // Disciplinas das turmas do professor. Sem turmas, nada é restringido e a
   // série volta a ser escolhida direto.
@@ -78,10 +92,26 @@ export default function MaterialEditorPage() {
     ...pickClass((classList ?? []).find((c) => c.id === classID)),
   }))
 
+  // O handoff roda uma vez por montagem da página. Em dev o StrictMode repete
+  // o efeito: sem a trava, a 1ª execução criava o material e era descartada, e
+  // a 2ª, sem o rascunho, mostrava erro (e podia gerar com IA de novo).
+  const handoffStarted = useRef(false)
+  const mounted = useRef(true)
   useEffect(() => {
-    if (!isNew || params.get('handoff') !== '1' || readOnly) return
+    mounted.current = true
+    return () => {
+      mounted.current = false
+    }
+  }, [])
+
+  useEffect(() => {
+    if (!isNew) {
+      handoffStarted.current = false
+      return
+    }
+    if (params.get('handoff') !== '1' || readOnly || handoffStarted.current) return
+    handoffStarted.current = true
     const key = 'didax.material.handoff'
-    let cancelled = false
     const load = async () => {
       let seed
       const raw = sessionStorage.getItem(key)
@@ -104,7 +134,7 @@ export default function MaterialEditorPage() {
           return
         }
       }
-      if (cancelled || !seed) return
+      if (!mounted.current || !seed) return
       if (!seed.idempotency_key) seed.idempotency_key = crypto.randomUUID()
       const claim = JSON.stringify(seed)
       sessionStorage.removeItem(key)
@@ -120,22 +150,22 @@ export default function MaterialEditorPage() {
         idempotency_key: seed.idempotency_key,
       }
       setBusy(true)
+      if (payload.type === 'slides') setFeedback({ tone: 'info', text: 'Gerando os slides com IA a partir do plano. Isso leva alguns segundos.' })
       materials.fromHandoff(payload)
         .then((created) => {
-          if (!cancelled) navigate(href(`/materiais/${created.id}`), { replace: true })
+          if (!mounted.current) return
+          setFeedback(null)
+          navigate(href(`/materiais/${created.id}`), { replace: true })
         })
         .catch((err) => {
           sessionStorage.setItem(key, claim)
-          if (!cancelled) setFeedback({ tone: 'error', text: err.userMessage || err.message })
+          if (mounted.current) setFeedback({ tone: 'error', text: err.userMessage || err.message })
         })
         .finally(() => {
-          if (!cancelled) setBusy(false)
+          if (mounted.current) setBusy(false)
         })
     }
     load()
-    return () => {
-      cancelled = true
-    }
   }, [href, isNew, navigate, params, readOnly])
 
   const payload = () => ({
@@ -148,6 +178,7 @@ export default function MaterialEditorPage() {
     body: form.body,
     // Só material de slides tem slides; trocar o tipo os descarta.
     slides: form.type === 'slides' ? form.slides ?? [] : [],
+    theme: form.theme || 'classico',
   })
 
   const save = async (event) => {
@@ -174,6 +205,27 @@ export default function MaterialEditorPage() {
     try {
       const created = await materials.generate(payload())
       navigate(href(`/materiais/${created.id}`), { replace: true })
+    } catch (err) {
+      setFeedback({ tone: 'error', text: err.userMessage || err.message })
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  // Publica o que está na tela: salva antes, para não publicar uma versão
+  // anterior às edições ainda não salvas.
+  const publish = async () => {
+    setBusy(true)
+    try {
+      await materials.update(id, payload())
+      const published = await materials.publish(id)
+      setForm(published)
+      setFeedback({
+        tone: 'success',
+        text: published.class_ids?.length
+          ? 'Material publicado. Os alunos da turma já veem o material na área deles.'
+          : 'Material publicado, mas sem turma: nenhum aluno vai ver. Escolha uma turma e salve.',
+      })
     } catch (err) {
       setFeedback({ tone: 'error', text: err.userMessage || err.message })
     } finally {
@@ -214,6 +266,7 @@ export default function MaterialEditorPage() {
   // Material de slides antigo: só texto, sem a lista de slides (MAT-S7).
   const legacySlides = isSlides && slides.length === 0 && Boolean(form.body?.trim())
   const setSlides = (next) => setForm((value) => ({ ...value, slides: next }))
+  const theme = form.theme || 'classico'
 
   return (
     <div className="module-page">
@@ -223,10 +276,11 @@ export default function MaterialEditorPage() {
           <div><h1 className="page-head__title">{isNew ? 'Novo material' : form.title}</h1><p className="page-head__subtitle">{isNew ? 'Crie manualmente ou gere o conteúdo com IA.' : <StatusBadge status={form.status} />}</p></div>
         </div>
         <div className="module-actions">
-          {!readOnly && isNew && <button className="btn btn--ghost" type="button" disabled={busy || !form.title.trim()} onClick={generate}><IconSparkles /> Gerar com IA</button>}
+          {!readOnly && isNew && <button className="btn btn--ghost" type="button" disabled={busy || aiBlocked || !form.title.trim()} onClick={generate}><IconSparkles /> Gerar com IA</button>}
           {canPresent && <button className="btn btn--ghost" type="button" onClick={() => setPresenting(true)}><IconSlidesRecent /> Apresentar</button>}
           {!isNew && <button className="btn btn--ghost" type="button" disabled={busy} onClick={() => runOutput(materials.print)}><IconDownload /> Imprimir</button>}
           {!isNew && <button className="btn btn--ghost" type="button" disabled={busy} onClick={() => runOutput(materials.exportHTML, 'Material exportado.')}><IconDownload /> Exportar HTML</button>}
+          {!readOnly && !isNew && form.status === 'draft' && <button className="btn btn--ghost" type="button" disabled={busy || !form.title.trim()} onClick={publish}><IconShare /> Publicar</button>}
           {!readOnly && <button className="btn btn--primary" type="submit" form="material-form" disabled={busy || !form.title.trim()}>{busy ? <Spinner /> : null} Salvar</button>}
         </div>
       </header>
@@ -267,7 +321,41 @@ export default function MaterialEditorPage() {
         </section>
         {isSlides && (
           <section className="card module-card module-form" aria-labelledby="material-slides-title">
-            <h2 id="material-slides-title" className="module-section-title">Slides</h2>
+            <div className="slides-head">
+              <h2 id="material-slides-title" className="module-section-title">Slides</h2>
+              <div
+                className="theme-picker"
+                role="radiogroup"
+                aria-label="Tema da apresentação"
+                onKeyDown={(e) => {
+                  const step = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 }[e.key]
+                  if (!step || readOnly) return
+                  e.preventDefault()
+                  const current = THEMES.findIndex((item) => item.value === theme)
+                  const next = THEMES[(current + step + THEMES.length) % THEMES.length]
+                  setForm((value) => ({ ...value, theme: next.value }))
+                  e.currentTarget.querySelector(`[data-theme-value="${next.value}"]`)?.focus()
+                }}
+              >
+                <span className="theme-picker__label" aria-hidden="true">Tema</span>
+                {THEMES.map((item) => (
+                  <button
+                    key={item.value}
+                    type="button"
+                    role="radio"
+                    aria-checked={theme === item.value}
+                    tabIndex={theme === item.value ? 0 : -1}
+                    data-theme-value={item.value}
+                    className={`theme-picker__option slide-theme--${item.value}`}
+                    onClick={() => setForm((value) => ({ ...value, theme: item.value }))}
+                    disabled={readOnly}
+                  >
+                    <span className="theme-picker__swatch" aria-hidden="true"><span /></span>
+                    {item.label}
+                  </button>
+                ))}
+              </div>
+            </div>
             {legacySlides ? (
               <>
                 <Banner tone="info">Este material foi criado antes dos slides e está só em texto. Converta para editar e apresentar como slides: cada bloco separado por linha em branco vira um slide.</Banner>
@@ -275,12 +363,12 @@ export default function MaterialEditorPage() {
                 <Field label="Conteúdo atual" htmlFor="material-body"><textarea id="material-body" className="module-textarea" rows="14" value={form.body} onChange={(e) => setForm((value) => ({ ...value, body: e.target.value }))} readOnly={readOnly} disabled={readOnly} /></Field>
               </>
             ) : (
-              <SlidesEditor slides={isNew && slides.length === 0 && !readOnly ? [blankSlide()] : slides} onChange={setSlides} readOnly={readOnly} />
+              <SlidesEditor slides={isNew && slides.length === 0 && !readOnly ? [blankSlide()] : slides} onChange={setSlides} deckTitle={form.title} theme={theme} readOnly={readOnly} />
             )}
           </section>
         )}
       </form>
-      {presenting && <SlidePresenter title={form.title} slides={slides} onClose={() => setPresenting(false)} />}
+      {presenting && <SlidePresenter title={form.title} slides={slides} theme={theme} onClose={() => setPresenting(false)} />}
     </div>
   )
 }

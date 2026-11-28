@@ -37,9 +37,9 @@ export default function HomeStudentPage() {
   const assessments = data.recent_assessments ?? []
   const grades = data.recent_grades ?? []
   const events = data.upcoming_events ?? []
+  const materials = data.materials ?? []
   const today = data.today ?? {}
   const todayPlans = today.plans ?? []
-  const todayMaterials = today.materials ?? []
   const todayHomework = today.homework ?? []
   const todayAssessments = today.assessments ?? []
   const todayEvents = today.events ?? []
@@ -63,7 +63,7 @@ export default function HomeStudentPage() {
         <header className="panel-head">
           <h2 className="panel-head__title">O que tenho para hoje</h2>
         </header>
-        {todayPlans.length === 0 && todayMaterials.length === 0 && todayHomework.length === 0 && todayAssessments.length === 0 && todayEvents.length === 0 ? (
+        {todayPlans.length === 0 && todayHomework.length === 0 && todayAssessments.length === 0 && todayEvents.length === 0 ? (
           <p className="stu-panel__empty">Nada para hoje nas suas turmas.</p>
         ) : (
           <ul className="stu-list">
@@ -83,14 +83,6 @@ export default function HomeStudentPage() {
                 </span>
               </li>
             ))}
-            {todayMaterials.map((item) => (
-              <li key={`mat-${item.id}`}>
-                <span>
-                  <strong>{item.title || 'Material'}</strong>
-                  <span>Material · {[item.subject, item.grade].filter(Boolean).join(' · ')}</span>
-                </span>
-              </li>
-            ))}
             {todayAssessments.map((item) => (
               <li key={`asm-${item.id}`}>
                 <Link to={href(`/avaliacoes/${item.id}`)}>
@@ -105,6 +97,29 @@ export default function HomeStudentPage() {
                   <strong>{item.title || 'Evento'}</strong>
                   <span className="stu-list__meta">{item.starts_at ? shortDate(item.starts_at) : ''}</span>
                 </span>
+              </li>
+            ))}
+          </ul>
+        )}
+      </section>
+
+      <section className="card stu-panel">
+        <header className="panel-head">
+          <h2 className="panel-head__title">Materiais</h2>
+        </header>
+        {materials.length === 0 ? (
+          <p className="stu-panel__empty">Nenhum material publicado nas suas turmas.</p>
+        ) : (
+          <ul className="stu-list">
+            {materials.map((item) => (
+              <li key={`mat-${item.id}`}>
+                <Link to={href(`/materiais/${item.id}`)}>
+                  <strong>{item.title || 'Material'}</strong>
+                  <span>
+                    Material · {[item.subject, item.grade].filter(Boolean).join(' · ')}
+                    {item.updated_at ? ` · ${shortDate(item.updated_at)}` : ''}
+                  </span>
+                </Link>
               </li>
             ))}
           </ul>

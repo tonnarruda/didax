@@ -159,14 +159,17 @@ func TestImportCommand(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if strings.Join(rows[0], ";") != "linha;papel;nome;login;situacao;link_convite;expira_em" {
+	if strings.Join(rows[0], ";") != "linha;papel;nome;login;situacao;link_convite;expira_em;usuario" {
 		t.Fatalf("cabeçalho = %v", rows[0])
 	}
 	if len(rows) != 3 {
 		t.Fatalf("linhas = %d", len(rows))
 	}
+	if marcia := rows[1]; marcia[3] != "marcia@escola.com" || marcia[7] != "marcia" {
+		t.Fatalf("linha da Márcia = %v", marcia)
+	}
 	ana := rows[2]
-	if ana[3] != "ana.souza.5a" || ana[4] != "criado" {
+	if ana[3] != "ana.souza" || ana[4] != "criado" || ana[7] != "ana.souza" {
 		t.Fatalf("linha da Ana = %v", ana)
 	}
 	exp, err := time.ParseInLocation("2006-01-02 15:04", ana[6], time.Local)
@@ -182,7 +185,7 @@ func TestImportCommand(t *testing.T) {
 	}
 	// Reemitir pela CLI troca o link (IV-04).
 	token := strings.TrimPrefix(ana[5], prefix)
-	if code := h.run("invite", "--login", "ana.souza.5a", "--base-url", "https://app.didax.com.br"); code != exitOK {
+	if code := h.run("invite", "--login", "ana.souza", "--base-url", "https://app.didax.com.br"); code != exitOK {
 		t.Fatalf("invite = %d %s", code, h.stderr)
 	}
 	if !strings.Contains(h.stdout.String(), prefix) || strings.Contains(h.stdout.String(), token) {

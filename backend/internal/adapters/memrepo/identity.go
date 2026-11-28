@@ -423,3 +423,39 @@ func (r *Repo) ListUsableInvitesExpiring(_ context.Context, from, to time.Time) 
 	sort.Slice(out, func(i, j int) bool { return out[i].ExpiresAt.Before(out[j].ExpiresAt) })
 	return out, nil
 }
+
+// ListUsersWithoutUsername lista quem ainda não tem usuário.
+func (r *Repo) ListUsersWithoutUsername(_ context.Context) ([]*identity.User, error) {
+	r.mu.RLock()
+	defer r.mu.RUnlock()
+	out := make([]*identity.User, 0)
+	for _, u := range r.usersByID {
+		if identity.NormalizeUsername(u.Username) == "" {
+			out = append(out, cloneUser(u))
+		}
+	}
+	sort.Slice(out, func(i, j int) bool {
+		if !out[i].CreatedAt.Equal(out[j].CreatedAt) {
+			return out[i].CreatedAt.Before(out[j].CreatedAt)
+		}
+		return out[i].ID < out[j].ID
+	})
+	return out, nil
+}
+
+// SetUsernameIfMissing grava o usuário só se o cadastro ainda não tiver um.
+func (r *Repo) SetUsernameIfMissing(_ context.Context, userID, username string) error {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	u, ok := r.usersByID[userID]
+	if !ok || identity.NormalizeUsername(u.Username) != "" {
+		return nil
+	}
+	n := identity.NormalizeUsername(username)
+	if _, taken := r.usersByUsername[n]; taken {
+		return lessonplan.Conflict("usuário já existe")
+	}
+	u.Username = n
+	r.usersByUsername[n] = u
+	return nil
+}

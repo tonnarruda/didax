@@ -13,7 +13,7 @@ export const CYCLE_PENDING_APPROVAL_KEYS = [
   'updated_at',
 ] as const
 
-export const CYCLE_TODAY_HOME_KEYS = ['plans', 'materials', 'homework', 'assessments', 'events'] as const
+export const CYCLE_TODAY_HOME_KEYS = ['plans', 'homework', 'assessments', 'events'] as const
 
 export const CYCLE_BNCC_COVERAGE_KEYS = ['covered', 'covered_count', 'plan_count'] as const
 

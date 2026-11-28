@@ -56,3 +56,31 @@ func TestSetStatus(t *testing.T) {
 		t.Fatalf("reativar: %v %+v", err, s)
 	}
 }
+
+// SPEC-018 CR-03, D4: escola nova nasce em sombra com 100 por professor.
+func TestCreditsConfig(t *testing.T) {
+	s, err := school.New("sch_cred", "Escola", now)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if per, mode := s.Credits(); per != 100 || mode != school.CreditsShadow {
+		t.Fatalf("padrão = %d %s", per, mode)
+	}
+	for _, bad := range []school.School{
+		{ID: "sch_cred", Name: "E", Status: school.StatusActive, CreditsMode: school.CreditsActive, CreditsPerTeacher: -1},
+		{ID: "sch_cred", Name: "E", Status: school.StatusActive, CreditsMode: school.CreditsActive, CreditsPerTeacher: school.MaxCreditsPerTeacher + 1},
+		{ID: "sch_cred", Name: "E", Status: school.StatusActive, CreditsMode: "livre", CreditsPerTeacher: 100},
+	} {
+		if err := bad.Validate(); err == nil {
+			t.Errorf("Validate(%+v) deveria falhar", bad)
+		}
+	}
+	legacy := school.School{ID: "sch_cred", Name: "E", Status: school.StatusActive}
+	if per, mode := legacy.Credits(); per != 100 || mode != school.CreditsShadow {
+		t.Fatalf("registro antigo = %d %s", per, mode)
+	}
+	zero := school.School{CreditsMode: school.CreditsActive, CreditsPerTeacher: 0}
+	if per, _ := zero.Credits(); per != 0 {
+		t.Fatalf("0 por professor explícito virou %d", per)
+	}
+}

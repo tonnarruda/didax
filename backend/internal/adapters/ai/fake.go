@@ -311,9 +311,9 @@ func (f *Fake) GenerateMaterials(ctx context.Context, in ports.MaterialGeneratio
 		Body:    fmt.Sprintf("Material gerado sobre %s.", in.Title),
 	}
 	if kind == material.TypeSlides {
-		out.Slides = []material.Slide{{Title: in.Title, Bullets: []string{"O que vamos aprender hoje"}, Notes: "Apresente o tema."}}
+		out.Slides = []material.Slide{{Layout: material.LayoutCover, Kicker: in.Subject, Title: in.Title, Bullets: []string{"O que vamos aprender hoje"}, Notes: "Apresente o tema."}}
 		for _, topic := range in.Outline {
-			out.Slides = append(out.Slides, material.Slide{Title: topic, Bullets: []string{"Ideia principal de " + topic, "Exemplo do dia a dia"}, Notes: "Pergunte à turma o que já sabe sobre " + topic + "."})
+			out.Slides = append(out.Slides, material.Slide{Layout: material.LayoutBullets, Title: topic, Bullets: []string{"Ideia principal de " + topic, "Exemplo do dia a dia"}, Notes: "Pergunte à turma o que já sabe sobre " + topic + "."})
 		}
 	}
 	return out, nil

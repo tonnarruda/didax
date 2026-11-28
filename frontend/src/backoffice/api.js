@@ -121,3 +121,17 @@ export function importFiles(schoolId, { classes, users, dryRun, reissuePending }
   form.append('reissue_pending', reissuePending ? 'true' : 'false')
   return call(`/schools/${encodeURIComponent(schoolId)}/import`, { method: 'POST', form })
 }
+
+// Créditos de IA (SPEC-018 F3).
+export const getCredits = () => call('/credits')
+export const getCalibration = (months = 3) => call(`/credits/calibration?months=${encodeURIComponent(months)}`)
+/** Aporte na Anthropic, em dólar (CR-14). */
+export const addTopup = (body) => call('/credits/topups', { method: 'POST', body })
+export const getSchoolCredits = (id) => call(`/schools/${encodeURIComponent(id)}/credits`)
+/** body: { credits_per_teacher, credits_mode } (CR-03). */
+export const setSchoolCredits = (id, body) => call(`/schools/${encodeURIComponent(id)}/credits`, { method: 'PATCH', body })
+/** body: { package?, credits?, reason, note } (CR-10). */
+export const grantCredits = (id, body) => call(`/schools/${encodeURIComponent(id)}/credits/grants`, { method: 'POST', body })
+/** body: { credits, note } — tira créditos de um pacote (CR-10). */
+export const adjustGrant = (id, grantId, body) =>
+  call(`/schools/${encodeURIComponent(id)}/credits/grants/${encodeURIComponent(grantId)}/adjust`, { method: 'POST', body })

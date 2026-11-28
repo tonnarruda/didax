@@ -77,4 +77,9 @@ const (
 	ActionUserAdd        = "usuario.adicionar"
 	ActionUserDisable    = "usuario.desativar"
 	ActionUserEnable     = "usuario.reativar"
+	// Créditos de IA (SPEC-018).
+	ActionCreditsConfig  = "creditos.configurar"
+	ActionCreditsGrant   = "creditos.liberar"
+	ActionCreditsAdjust  = "creditos.ajustar"
+	ActionAnthropicTopup = "anthropic.aporte"
 )

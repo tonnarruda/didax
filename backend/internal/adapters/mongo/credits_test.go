@@ -1,0 +1,304 @@
+package mongo_test
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"sync"
+	"testing"
+	"time"
+
+	appcredits "github.com/tonnarruda/didax/backend/internal/app/credits"
+	"github.com/tonnarruda/didax/backend/internal/domain/credits"
+	"github.com/tonnarruda/didax/backend/internal/domain/identity"
+	"github.com/tonnarruda/didax/backend/internal/domain/lessonplan"
+	"github.com/tonnarruda/didax/backend/internal/domain/school"
+	"github.com/tonnarruda/didax/backend/internal/domain/usage"
+	"github.com/tonnarruda/didax/backend/internal/pkg/sys"
+	"github.com/tonnarruda/didax/backend/internal/ports"
+)
+
+// SPEC-018 CR-03: a configuração de créditos sobrevive ao Mongo; documento
+// antigo sem credits_mode recebe os padrões.
+func TestSchoolCreditsConfigMongo(t *testing.T) {
+	repo := setup(t)
+	ctx := context.Background()
+	sc, _ := school.New("sch_cfg", "Escola", t0)
+	sc.CreditsPerTeacher, sc.CreditsMode = 250, school.CreditsActive
+	if err := repo.InsertSchool(ctx, sc); err != nil {
+		t.Fatal(err)
+	}
+	got, err := repo.FindSchool(ctx, "sch_cfg")
+	if err != nil || got.CreditsPerTeacher != 250 || got.CreditsMode != school.CreditsActive {
+		t.Fatalf("escola = %+v %v", got, err)
+	}
+	legacy := &school.School{ID: "sch_old", Name: "Antiga", Status: school.StatusActive, CreatedAt: t0, UpdatedAt: t0}
+	if err := repo.InsertSchool(ctx, legacy); err != nil {
+		t.Fatal(err)
+	}
+	old, _ := repo.FindSchool(ctx, "sch_old")
+	if per, mode := old.Credits(); per != 100 || mode != school.CreditsShadow {
+		t.Fatalf("padrões = %d %s", per, mode)
+	}
+}
+
+// SPEC-018 CR-04: período idempotente, professores unidos, sem desconto.
+func TestCreditPeriodMongo(t *testing.T) {
+	repo := setup(t)
+	ctx := context.Background()
+	p, err := repo.SyncCreditPeriod(ctx, tenant, "2026-11", 100, []string{"u1", "u2"}, t0)
+	if err != nil || p.Allowance != 200 || p.Used != 0 || len(p.Teachers) != 2 {
+		t.Fatalf("criação = %+v %v", p, err)
+	}
+	// perTeacher só vale na criação; u1 saiu, u3 entrou.
+	p, err = repo.SyncCreditPeriod(ctx, tenant, "2026-11", 999, []string{"u2", "u3"}, t0.Add(time.Hour))
+	if err != nil || p.PerTeacher != 100 || p.Allowance != 300 || !p.CreatedAt.Equal(t0) {
+		t.Fatalf("sincronia = %+v %v", p, err)
+	}
+	// Franquia zero: sem professor, nenhum débito.
+	if _, err := repo.SyncCreditPeriod(ctx, other, "2026-11", 100, nil, t0); err != nil {
+		t.Fatal(err)
+	}
+	if ok, _ := repo.DebitAllowance(ctx, other, "2026-11", 1); ok {
+		t.Fatal("franquia zero aceitou débito")
+	}
+	if ok, err := repo.DebitAllowance(ctx, tenant, "2026-11", 8); !ok || err != nil {
+		t.Fatalf("débito = %v %v", ok, err)
+	}
+	if err := repo.CreditAllowance(ctx, tenant, "2026-11", 8); err != nil {
+		t.Fatal(err)
+	}
+	if err := repo.CreditAllowance(ctx, tenant, "2099-01", 8); lessonplan.CodeOf(err) != lessonplan.CodeNotFound {
+		t.Fatalf("período inexistente = %v", err)
+	}
+}
+
+// SPEC-018 CR-05: pacote por vencimento, débito só com saldo e validade.
+func TestCreditGrantsMongo(t *testing.T) {
+	repo := setup(t)
+	ctx := context.Background()
+	late, _ := credits.NewGrant("grt_late", tenant, 100, credits.ReasonSold, "M", "opr_1", t0)
+	early, _ := credits.NewGrant("grt_early", tenant, 3, credits.ReasonPilot, "", "", t0.Add(-time.Hour))
+	for _, g := range []credits.Grant{late, early} {
+		if err := repo.InsertCreditGrant(ctx, g); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := repo.InsertCreditGrant(ctx, late); lessonplan.CodeOf(err) != lessonplan.CodeConflict {
+		t.Fatalf("duplicado = %v", err)
+	}
+	list, err := repo.ListCreditGrants(ctx, tenant)
+	if err != nil || len(list) != 2 || list[0].ID != "grt_early" || list[1].Note != "M" || list[1].Reason != credits.ReasonSold {
+		t.Fatalf("lista = %+v %v", list, err)
+	}
+	if ok, _ := repo.DebitGrant(ctx, "grt_early", 4, t0); ok {
+		t.Fatal("débito acima do saldo")
+	}
+	if ok, _ := repo.DebitGrant(ctx, "grt_late", 5, late.ExpiresAt); ok {
+		t.Fatal("débito no instante do vencimento")
+	}
+	if ok, err := repo.DebitGrant(ctx, "grt_late", 5, t0); !ok || err != nil {
+		t.Fatalf("débito = %v %v", ok, err)
+	}
+	if err := repo.CreditGrant(ctx, "grt_late", 2); err != nil {
+		t.Fatal(err)
+	}
+	list, _ = repo.ListCreditGrants(ctx, tenant)
+	if list[1].Remaining != 97 {
+		t.Fatalf("saldo = %d", list[1].Remaining)
+	}
+}
+
+// SPEC-018 princípio 4: extrato com ID único e ordem decrescente.
+func TestCreditLedgerMongo(t *testing.T) {
+	repo := setup(t)
+	ctx := context.Background()
+	e1 := credits.Entry{ID: "k1", TenantID: tenant, UserID: "u1", Period: "2026-11", Kind: credits.KindDebit,
+		Feature: usage.FeaturePlanGenerate, Credits: 8, Source: credits.SourceAllowance, WeightsVersion: credits.WeightsVersion, At: t0}
+	e2 := e1
+	e2.ID, e2.Kind, e2.At = "k1:refund", credits.KindRefund, t0.Add(time.Minute)
+	for _, e := range []credits.Entry{e1, e2} {
+		if err := repo.InsertCreditEntry(ctx, e); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := repo.InsertCreditEntry(ctx, e1); !errors.Is(err, ports.ErrCreditEntryExists) {
+		t.Fatalf("duplicado = %v", err)
+	}
+	got, err := repo.FindCreditEntry(ctx, "k1")
+	if err != nil || *got != e1 {
+		t.Fatalf("busca = %+v %v", got, err)
+	}
+	if _, err := repo.FindCreditEntry(ctx, "nada"); lessonplan.CodeOf(err) != lessonplan.CodeNotFound {
+		t.Fatalf("inexistente = %v", err)
+	}
+	list, _ := repo.ListCreditEntries(ctx, tenant, 1)
+	if len(list) != 1 || list[0].ID != "k1:refund" {
+		t.Fatalf("extrato = %+v", list)
+	}
+}
+
+// SPEC-018 CR-04: só professor ativo (ou sem status, anterior à SPEC-015).
+func TestActiveTeacherIDsMongo(t *testing.T) {
+	repo := setup(t)
+	ctx := context.Background()
+	users := []*identity.User{
+		{ID: "u_ativo", Username: "a", Role: lessonplan.RoleProfessor, Status: identity.StatusActive},
+		{ID: "u_antigo", Username: "b", Role: lessonplan.RoleProfessor},
+		{ID: "u_pend", Username: "c", Role: lessonplan.RoleProfessor, Status: identity.StatusPending},
+		{ID: "u_off", Username: "d", Role: lessonplan.RoleProfessor, Status: identity.StatusDisabled},
+		{ID: "u_coord", Username: "e", Role: lessonplan.RoleCoordinator, Status: identity.StatusActive},
+	}
+	for _, u := range users {
+		u.Name, u.TenantID, u.CreatedAt = u.ID, tenant, t0
+		if err := repo.InsertUser(ctx, u); err != nil {
+			t.Fatal(err)
+		}
+	}
+	ids, err := repo.ActiveTeacherIDs(ctx, tenant)
+	if err != nil || fmt.Sprint(ids) != "[u_antigo u_ativo]" {
+		t.Fatalf("professores = %v %v", ids, err)
+	}
+}
+
+// SPEC-018 CR-06: 50 reservas simultâneas no Mongo real passam da franquia em
+// no máximo uma ação.
+func TestCreditsConcurrentReserveMongo(t *testing.T) {
+	repo := setup(t)
+	ctx := context.Background()
+	sc, _ := school.New(tenant, "Escola", t0)
+	sc.CreditsMode = school.CreditsActive
+	if err := repo.InsertSchool(ctx, sc); err != nil {
+		t.Fatal(err)
+	}
+	u := &identity.User{ID: "u_p1", Username: "p1", Name: "P1", Role: lessonplan.RoleProfessor, TenantID: tenant, Status: identity.StatusActive, CreatedAt: t0}
+	if err := repo.InsertUser(ctx, u); err != nil {
+		t.Fatal(err)
+	}
+	svc := appcredits.New(repo, repo, repo, &sys.FixedClock{T: t0}, sys.NewIDGen(), nil)
+	var wg sync.WaitGroup
+	var mu sync.Mutex
+	okCount := 0
+	for i := 0; i < 50; i++ {
+		wg.Add(1)
+		go func(i int) {
+			defer wg.Done()
+			_, err := svc.Reserve(ctx, appcredits.ReserveInput{TenantID: tenant, UserID: "u_p1", Feature: usage.FeaturePlanGenerate, Key: fmt.Sprintf("c%d", i)})
+			if err == nil {
+				mu.Lock()
+				okCount++
+				mu.Unlock()
+			} else if lessonplan.CodeOf(err) != lessonplan.CodeAIQuotaExhausted {
+				t.Errorf("erro inesperado: %v", err)
+			}
+		}(i)
+	}
+	wg.Wait()
+	b, err := svc.Balance(ctx, tenant)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if okCount != 13 || b.Used != 104 || !b.Blocked {
+		t.Fatalf("sucessos = %d, saldo = %+v", okCount, b)
+	}
+	entries, _ := svc.Entries(ctx, tenant, 100)
+	if len(entries) != 13 {
+		t.Fatalf("linhas no extrato = %d", len(entries))
+	}
+}
+
+// SPEC-018 CR-10, CR-14, CR-15: ajuste de pacote, extrato entre escolas e aportes.
+func TestCreditsBackofficeQueriesMongo(t *testing.T) {
+	repo := setup(t)
+	ctx := context.Background()
+	g, _ := credits.NewGrant("grt_a", tenant, 10, credits.ReasonSold, "", "", t0)
+	if err := repo.InsertCreditGrant(ctx, g); err != nil {
+		t.Fatal(err)
+	}
+	// Vencido também pode ser ajustado; nunca fica negativo.
+	if ok, _ := repo.AdjustCreditGrant(ctx, "grt_a", 11); ok {
+		t.Fatal("ajuste acima do saldo")
+	}
+	if ok, err := repo.AdjustCreditGrant(ctx, "grt_a", 10); !ok || err != nil {
+		t.Fatalf("ajuste = %v %v", ok, err)
+	}
+	for i, p := range []string{"2026-09", "2026-10", "2026-11"} {
+		e := credits.Entry{ID: fmt.Sprintf("e%d", i), TenantID: []string{tenant, other}[i%2], Period: p, Kind: credits.KindDebit, Credits: 1, At: t0.Add(time.Duration(i) * time.Hour)}
+		if err := repo.InsertCreditEntry(ctx, e); err != nil {
+			t.Fatal(err)
+		}
+	}
+	got, err := repo.ListCreditEntriesSince(ctx, "2026-10")
+	if err != nil || len(got) != 2 || got[0].Period != "2026-10" || got[1].TenantID != tenant {
+		t.Fatalf("desde 2026-10 = %+v %v", got, err)
+	}
+	for i, amount := range []int64{50_000_000, 20_000_000} {
+		top := ports.AnthropicTopup{ID: fmt.Sprintf("top_%d", i), AmountMicroUSD: amount, At: t0.Add(-time.Duration(i) * time.Hour), OperatorID: "opr_1"}
+		if err := repo.InsertAnthropicTopup(ctx, top); err != nil {
+			t.Fatal(err)
+		}
+	}
+	tops, err := repo.ListAnthropicTopups(ctx)
+	if err != nil || len(tops) != 2 || tops[0].ID != "top_1" || tops[1].AmountMicroUSD != 50_000_000 {
+		t.Fatalf("aportes = %+v %v", tops, err)
+	}
+}
+
+// SPEC-018 CR-18: tetos por professor e contador de uso no Mongo real.
+func TestTeacherCapsMongo(t *testing.T) {
+	repo := setup(t)
+	ctx := context.Background()
+	empty, err := repo.TeacherCaps(ctx, tenant)
+	if err != nil || empty.Default != nil || len(empty.Overrides) != 0 {
+		t.Fatalf("sem configuração = %+v %v", empty, err)
+	}
+	eight := 8
+	if err := repo.SetTeacherDefaultCap(ctx, tenant, &eight, "usr_coord", t0); err != nil {
+		t.Fatal(err)
+	}
+	_ = repo.SetTeacherCap(ctx, tenant, "u1", &credits.CapOverride{Value: 20}, "usr_coord", t0)
+	_ = repo.SetTeacherCap(ctx, tenant, "u2", &credits.CapOverride{Unlimited: true}, "usr_coord", t0)
+	_ = repo.SetTeacherCap(ctx, tenant, "u3", &credits.CapOverride{Value: 1}, "usr_coord", t0)
+	_ = repo.SetTeacherCap(ctx, tenant, "u3", nil, "usr_coord", t0) // volta ao padrão
+	c, _ := repo.TeacherCaps(ctx, tenant)
+	if *c.Default != 8 || c.Overrides["u1"].Value != 20 || !c.Overrides["u2"].Unlimited || len(c.Overrides) != 2 || c.UpdatedBy != "usr_coord" {
+		t.Fatalf("tetos = %+v", c)
+	}
+	if err := repo.SetTeacherDefaultCap(ctx, tenant, nil, "usr_coord", t0); err != nil {
+		t.Fatal(err)
+	}
+	if c, _ := repo.TeacherCaps(ctx, tenant); c.Default != nil || len(c.Overrides) != 2 {
+		t.Fatalf("sem padrão = %+v", c)
+	}
+
+	zero := 0
+	if ok, _ := repo.DebitUserPeriod(ctx, tenant, "2026-11", "u9", 5, &zero); ok {
+		t.Fatal("teto 0 aceitou débito")
+	}
+	// 30 débitos simultâneos de 8 com teto 40: param em 40.
+	cap := 40
+	var wg sync.WaitGroup
+	for i := 0; i < 30; i++ {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			if _, err := repo.DebitUserPeriod(ctx, tenant, "2026-11", "u1", 8, &cap); err != nil {
+				t.Errorf("débito: %v", err)
+			}
+		}()
+	}
+	wg.Wait()
+	if used, _ := repo.UserPeriodUsed(ctx, tenant, "2026-11", "u1"); used != 40 {
+		t.Fatalf("uso = %d", used)
+	}
+	_ = repo.CreditUserPeriod(ctx, tenant, "2026-11", "u1", 8)
+	if used, _ := repo.UserPeriodUsed(ctx, tenant, "2026-11", "u1"); used != 32 {
+		t.Fatalf("depois da devolução = %d", used)
+	}
+	if ok, _ := repo.DebitUserPeriod(ctx, tenant, "2026-11", "u2", 8, nil); !ok {
+		t.Fatal("sem teto recusou")
+	}
+	if used, _ := repo.UserPeriodUsed(ctx, tenant, "2026-12", "u1"); used != 0 {
+		t.Fatalf("mês novo = %d", used)
+	}
+}

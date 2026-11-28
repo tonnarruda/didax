@@ -40,10 +40,13 @@ type ImportInput struct {
 
 // UserResult é o resultado de uma linha de usuarios.csv.
 type UserResult struct {
-	Line            int
-	Role            lessonplan.Role
-	Name            string
-	Login           string
+	Line  int
+	Role  lessonplan.Role
+	Name  string
+	Login string
+	// Username é o usuário de acesso (obrigatório): para quem tem e-mail, Login
+	// mostra o e-mail e este campo diz o usuário gerado.
+	Username        string
 	Outcome         string
 	InviteToken     string
 	InviteExpiresAt time.Time
@@ -298,40 +301,23 @@ func (s *Service) planUsers(ctx context.Context, tenant string, rows []UserRow, 
 			addErr(FileUsers, row.Line, "aluno precisa de pelo menos uma turma")
 			continue
 		}
-		if p.email == "" && p.username == "" {
-			if role != lessonplan.RoleStudent {
-				addErr(FileUsers, row.Line, "%s precisa de email ou usuario", role)
-				continue
-			}
-			if len(row.Classes) == 0 {
-				addErr(FileUsers, row.Line, "aluno sem e-mail precisa de usuario")
-				continue
-			}
-			p.username = GenerateUsername(name, row.Classes[0])
-			p.generated = true
-			if !domainid.ValidUsername(p.username) {
-				addErr(FileUsers, row.Line, "não foi possível gerar um usuario a partir do nome: informe a coluna usuario")
-				continue
-			}
+		if p.email == "" && p.username == "" && role != lessonplan.RoleStudent {
+			addErr(FileUsers, row.Line, "%s precisa de email ou usuario", role)
+			continue
 		}
 
+		// Duplicidade no arquivo pelo que veio na linha; o usuário gerado é
+		// conferido na hora de escolher (homônimos ganham sufixo).
 		dup := false
 		for _, key := range loginKeys(p.email, p.username) {
 			if first, ok := seen[key]; ok {
-				if p.generated {
-					addErr(FileUsers, row.Line, "o usuario gerado %q repete o da linha %d (mesmo nome na mesma turma): informe a coluna usuario", p.username, first)
-				} else {
-					addErr(FileUsers, row.Line, "login repetido: já aparece na linha %d", first)
-				}
+				addErr(FileUsers, row.Line, "login repetido: já aparece na linha %d", first)
 				dup = true
 				break
 			}
 		}
 		if dup {
 			continue
-		}
-		for _, key := range loginKeys(p.email, p.username) {
-			seen[key] = row.Line
 		}
 
 		existing, err := s.findExisting(ctx, p.email, p.username)
@@ -347,9 +333,6 @@ func (s *Service) planUsers(ctx context.Context, tenant string, rows []UserRow, 
 			case existing.Role != role:
 				addErr(FileUsers, row.Line, "login %q já está cadastrado com o papel %s", p.login(), existing.Role)
 				continue
-			case p.generated && existing.Name != name:
-				addErr(FileUsers, row.Line, "o usuario gerado %q já pertence a outro aluno: informe a coluna usuario", p.username)
-				continue
 			}
 			if p.username != "" && existing.Username != "" && existing.Username != p.username {
 				addErr(FileUsers, row.Line, "login %q já está cadastrado com o usuario %q", p.login(), existing.Username)
@@ -359,6 +342,30 @@ func (s *Service) planUsers(ctx context.Context, tenant string, rows []UserRow, 
 				addErr(FileUsers, row.Line, "login %q já está cadastrado com o e-mail %q", p.login(), existing.Email)
 				continue
 			}
+		}
+
+		// Usuário é obrigatório e, sem a coluna usuario, sai do nome:
+		// "nome.sobrenome" (com sufixo se já estiver em uso).
+		if p.username == "" {
+			if existing != nil && existing.Username != "" {
+				p.username = existing.Username
+			} else {
+				generated, found, err := s.generateUsername(ctx, tenant, role, name, p.email == "", seen)
+				if err != nil {
+					addErr(FileUsers, row.Line, "não foi possível gerar um usuario a partir do nome: informe a coluna usuario")
+					continue
+				}
+				p.username, p.generated = generated, true
+				if existing == nil {
+					existing = found
+				}
+			}
+		}
+		for _, key := range loginKeys(p.email, p.username) {
+			seen[key] = row.Line
+		}
+
+		if existing != nil {
 			p.fillUsername = p.username != "" && existing.Username == ""
 			p.fillEmail = p.email != "" && existing.Email == ""
 			p.existing = existing
@@ -400,6 +407,36 @@ func (s *Service) findExisting(ctx context.Context, email, username string) (*do
 		return byEmail, nil
 	}
 	return byUsername, nil
+}
+
+// generateUsername escolhe o usuário "nome.sobrenome" livre, pulando o que já
+// está no arquivo (seen) ou no diretório. Sem e-mail (reuse), o usuário é a
+// própria identidade do aluno: um candidato que já pertence a um aluno de mesmo
+// nome nesta escola é ele mesmo, e reimportar não duplica (IM-05). Nesse caso
+// devolve o cadastro encontrado.
+func (s *Service) generateUsername(ctx context.Context, tenant string, role lessonplan.Role, name string, reuse bool, seen map[string]int) (string, *domainid.User, error) {
+	var found *domainid.User
+	username, err := domainid.PickUsername(name, func(c string) (bool, error) {
+		if _, inFile := seen[loginKey(c)]; inFile {
+			return true, nil
+		}
+		u, err := s.users.FindUserByUsername(ctx, c)
+		if lessonplan.CodeOf(err) == lessonplan.CodeNotFound {
+			return false, nil
+		}
+		if err != nil {
+			return false, err
+		}
+		if reuse && u.TenantID == tenant && u.Role == role && u.Name == name && u.Email == "" {
+			found = u
+			return false, nil
+		}
+		return true, nil
+	})
+	if err != nil {
+		return "", nil, err
+	}
+	return username, found, nil
 }
 
 // planClasses aplica IM-05 e IM-09 sem gravar nada.
@@ -471,7 +508,7 @@ func (s *Service) resolveOwner(ctx context.Context, tenant, login string, byLogi
 func (s *Service) apply(ctx context.Context, tenant string, in ImportInput, rep *ImportReport, users []*plannedUser, classes []*plannedClass, sim *simulation) error {
 	// 1. usuários novos, pendentes (US-05); existentes completam e-mail/usuário.
 	for _, p := range users {
-		res := UserResult{Line: p.row.Line, Role: p.role, Name: p.row.Name, Login: p.login(), Outcome: OutcomeExisting}
+		res := UserResult{Line: p.row.Line, Role: p.role, Name: p.row.Name, Login: p.login(), Username: p.username, Outcome: OutcomeExisting}
 		if p.existing == nil {
 			if _, err := s.identity.CreatePendingUser(ctx, domainid.User{
 				ID: p.id, Email: p.email, Username: p.username, Name: p.row.Name,
@@ -596,7 +633,7 @@ func fillDryRun(rep *ImportReport, users []*plannedUser, classes []*plannedClass
 		if p.existing != nil {
 			out = OutcomeExisting
 		}
-		rep.Users = append(rep.Users, UserResult{Line: p.row.Line, Role: p.role, Name: p.row.Name, Login: p.login(), Outcome: out})
+		rep.Users = append(rep.Users, UserResult{Line: p.row.Line, Role: p.role, Name: p.row.Name, Login: p.login(), Username: p.username, Outcome: out})
 	}
 	for _, pc := range classes {
 		out := "seria criada"

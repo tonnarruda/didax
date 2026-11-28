@@ -10,7 +10,7 @@ import { INVITE_PREVIEW_KEYS, ONBOARDING_BACKEND_ROUTES } from './screenplay/moc
 const TOKEN = 'tok_E2E_0123456789abcdefghijklmnopqrstuvwxyz'
 const student = {
   id: 'stu_convite_e2e',
-  username: 'ana.souza.5a',
+  username: 'ana.souza',
   name: 'Ana Souza',
   role: 'aluno' as const,
   tenant_id: 'sch_a',
@@ -19,12 +19,12 @@ const student = {
 describe('Onboarding convite', () => {
   it('aluno sem e-mail ativa a conta pelo convite e entra com o usuário gerado @smoke @critical', async ({ actor, page }) => {
     const api = new DidaxApi()
-    api.seedInvite(TOKEN, student, 'ana.souza.5a')
+    api.seedInvite(TOKEN, student, 'ana.souza')
     await api.install(page)
 
     await actor.attemptsTo(
-      Invite.opens(TOKEN, 'Ana Souza', 'ana.souza.5a'),
-      Invite.setsPassword('senha-da-ana', 'ana.souza.5a'),
+      Invite.opens(TOKEN, 'Ana Souza', 'ana.souza'),
+      Invite.setsPassword('senha-da-ana', 'ana.souza'),
       Invite.logsInWith('senha-da-ana'),
     )
     expect(page.url()).toContain('/aluno')
@@ -32,25 +32,25 @@ describe('Onboarding convite', () => {
 
   it('convite já usado, desconhecido ou sem token mostra a mensagem única @critical', async ({ actor, page }) => {
     const api = new DidaxApi()
-    api.seedInvite(TOKEN, student, 'ana.souza.5a')
+    api.seedInvite(TOKEN, student, 'ana.souza')
     await api.install(page)
 
     await actor.attemptsTo(Invite.seesInvalid('#token=nao-existe'), Invite.seesInvalid(''))
     // Uso único: depois de aceito, o mesmo link vira inválido.
     await actor.attemptsTo(
-      Invite.opens(TOKEN, 'Ana Souza', 'ana.souza.5a'),
-      Invite.setsPassword('senha-da-ana', 'ana.souza.5a'),
+      Invite.opens(TOKEN, 'Ana Souza', 'ana.souza'),
+      Invite.setsPassword('senha-da-ana', 'ana.souza'),
       Invite.seesInvalid(`#token=${TOKEN}`),
     )
   })
 
   it('senhas diferentes não chegam ao servidor @regression', async ({ actor, page }) => {
     const api = new DidaxApi()
-    api.seedInvite(TOKEN, student, 'ana.souza.5a')
+    api.seedInvite(TOKEN, student, 'ana.souza')
     await api.install(page)
 
     await actor.attemptsTo(
-      Invite.opens(TOKEN, 'Ana Souza', 'ana.souza.5a'),
+      Invite.opens(TOKEN, 'Ana Souza', 'ana.souza'),
       Invite.typesMismatchedPasswords('senha-da-ana', 'senha-da-bia'),
     )
     expect(api.acceptCalls).toBe(0)
@@ -58,12 +58,12 @@ describe('Onboarding convite', () => {
 
   it('token vai no fragmento e nunca na URL das chamadas @regression', async ({ actor, page }) => {
     const api = new DidaxApi()
-    api.seedInvite(TOKEN, student, 'ana.souza.5a')
+    api.seedInvite(TOKEN, student, 'ana.souza')
     await api.install(page)
     const urls: string[] = []
     page.on('request', (req) => urls.push(req.url()))
 
-    await actor.attemptsTo(Invite.opens(TOKEN, 'Ana Souza', 'ana.souza.5a'))
+    await actor.attemptsTo(Invite.opens(TOKEN, 'Ana Souza', 'ana.souza'))
     const apiCalls = urls.filter((u) => u.includes('/v1/'))
     expect(apiCalls.length).toBeGreaterThan(0)
     for (const u of apiCalls) {
@@ -112,7 +112,7 @@ test.describe('Contrato onboarding convite', () => {
 
   test('preview do mock segue o DTO do backend', () => {
     const api = new DidaxApi()
-    api.seedInvite(TOKEN, student, 'ana.souza.5a')
+    api.seedInvite(TOKEN, student, 'ana.souza')
     const res = api.respond('POST', '/v1/auth/invites/inspect', { token: TOKEN })
     expect(res.status).toBe(200)
     for (const key of INVITE_PREVIEW_KEYS) {

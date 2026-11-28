@@ -8,9 +8,14 @@ import { useRole } from '../hooks/useRole.jsx'
 import TermSettings from '../components/TermSettings.jsx'
 import './ModulePages.css'
 import './SettingsPage.css'
+import AICreditsCard from '../components/AICreditsCard.jsx'
+import { useAuth } from '../hooks/useAuth.jsx'
 
 export default function SettingsPage() {
   const { readOnly, isCoordinator } = useRole()
+  const { user } = useAuth()
+  // SPEC-018 CR-12: a coordenação e a administração acompanham os créditos de IA.
+  const canSeeCredits = isCoordinator || user?.role === 'administrador'
   const { data, error, loading, reload, setData } = useAsync((signal) => getSettings(signal))
   const [form, setForm] = useState(null)
   const [busy, setBusy] = useState(false)
@@ -114,6 +119,7 @@ export default function SettingsPage() {
           )}
         </form>
       )}
+      {canSeeCredits && <AICreditsCard />}
       {isCoordinator && <TermSettings />}
     </div>
   )

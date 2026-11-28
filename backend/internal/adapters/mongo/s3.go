@@ -37,14 +37,47 @@ type materialDoc struct {
 	Outline        []string        `bson:"outline"`
 	Body           string          `bson:"body"`
 	Slides         []slideDoc      `bson:"slides,omitempty"`
+	Theme          material.Theme  `bson:"theme,omitempty"`
 	CreatedAt      time.Time       `bson:"created_at"`
 	UpdatedAt      time.Time       `bson:"updated_at"`
 }
 type slideDoc struct {
-	Title   string   `bson:"title"`
-	Bullets []string `bson:"bullets"`
-	Notes   string   `bson:"notes,omitempty"`
+	Layout  material.Layout `bson:"layout,omitempty"`
+	Kicker  string          `bson:"kicker,omitempty"`
+	Title   string          `bson:"title"`
+	Bullets []string        `bson:"bullets"`
+	Items   []slideItemDoc  `bson:"items,omitempty"`
+	Quote   string          `bson:"quote,omitempty"`
+	Source  string          `bson:"source,omitempty"`
+	Answer  int             `bson:"answer,omitempty"`
+	Notes   string          `bson:"notes,omitempty"`
 }
+type slideItemDoc struct {
+	Label string `bson:"label,omitempty"`
+	Text  string `bson:"text,omitempty"`
+}
+
+func toSlideDoc(s material.Slide) slideDoc {
+	d := slideDoc{Layout: s.Layout, Kicker: s.Kicker, Title: s.Title, Bullets: s.Bullets, Quote: s.Quote, Source: s.Source, Answer: s.Answer, Notes: s.Notes}
+	for _, item := range s.Items {
+		d.Items = append(d.Items, slideItemDoc{Label: item.Label, Text: item.Text})
+	}
+	return d
+}
+
+// fromSlideDoc lê slides gravados antes dos layouts com layout vazio, que o
+// domínio trata como tópicos.
+func fromSlideDoc(d slideDoc) material.Slide {
+	s := material.Slide{Layout: d.Layout, Kicker: d.Kicker, Title: d.Title, Bullets: d.Bullets, Quote: d.Quote, Source: d.Source, Answer: d.Answer, Notes: d.Notes}
+	if s.Layout == "" {
+		s.Layout = material.LayoutBullets
+	}
+	for _, item := range d.Items {
+		s.Items = append(s.Items, material.SlideItem{Label: item.Label, Text: item.Text})
+	}
+	return s
+}
+
 type submissionDoc struct {
 	ID           string                  `bson:"_id"`
 	TenantID     string                  `bson:"tenant_id"`
@@ -228,25 +261,25 @@ func (r *Repo) ListSubmissions(ctx context.Context, tenantID, ownerID string, f 
 func toMaterialDoc(v *material.Material) materialDoc {
 	var slides []slideDoc
 	for _, s := range v.Slides {
-		slides = append(slides, slideDoc{Title: s.Title, Bullets: s.Bullets, Notes: s.Notes})
+		slides = append(slides, toSlideDoc(s))
 	}
 	return materialDoc{
 		ID: v.ID, TenantID: v.TenantID, OwnerID: v.OwnerID, Title: v.Title, Type: v.Type,
 		Subject: v.Subject, Grade: v.Grade, ClassIDs: v.ClassIDs, Status: v.Status, Origin: v.Origin,
 		SourcePlanID: v.SourcePlanID, IdempotencyKey: v.IdempotencyKey, Outline: v.Outline, Body: v.Body,
-		Slides: slides, CreatedAt: v.CreatedAt, UpdatedAt: v.UpdatedAt,
+		Slides: slides, Theme: v.Theme, CreatedAt: v.CreatedAt, UpdatedAt: v.UpdatedAt,
 	}
 }
 func fromMaterialDoc(d materialDoc) *material.Material {
 	var slides []material.Slide
 	for _, s := range d.Slides {
-		slides = append(slides, material.Slide{Title: s.Title, Bullets: s.Bullets, Notes: s.Notes})
+		slides = append(slides, fromSlideDoc(s))
 	}
 	return &material.Material{
 		ID: d.ID, TenantID: d.TenantID, OwnerID: d.OwnerID, Title: d.Title, Type: d.Type,
 		Subject: d.Subject, Grade: d.Grade, ClassIDs: d.ClassIDs, Status: d.Status, Origin: d.Origin,
 		SourcePlanID: d.SourcePlanID, IdempotencyKey: d.IdempotencyKey, Outline: d.Outline, Body: d.Body,
-		Slides: slides, CreatedAt: d.CreatedAt, UpdatedAt: d.UpdatedAt,
+		Slides: slides, Theme: d.Theme, CreatedAt: d.CreatedAt, UpdatedAt: d.UpdatedAt,
 	}
 }
 func toSubmissionDoc(v *correction.Submission) submissionDoc {

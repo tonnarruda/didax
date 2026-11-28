@@ -124,6 +124,7 @@ type classViewResponse struct {
 
 type inviteLinkResponse struct {
 	Login     string    `json:"login"`
+	Username  string    `json:"username,omitempty"`
 	Name      string    `json:"name"`
 	Link      string    `json:"link"`
 	ExpiresAt time.Time `json:"expires_at"`
@@ -140,6 +141,7 @@ type importUserResponse struct {
 	Role            string     `json:"role"`
 	Name            string     `json:"name"`
 	Login           string     `json:"login"`
+	Username        string     `json:"username,omitempty"`
 	Outcome         string     `json:"outcome"`
 	InviteLink      string     `json:"invite_link,omitempty"`
 	InviteExpiresAt *time.Time `json:"invite_expires_at,omitempty"`
@@ -196,6 +198,7 @@ func (s *Server) registerBackoffice(mux *http.ServeMux) {
 	mux.HandleFunc("POST /v1/backoffice/users/{id}/disable", s.operatorOnly(s.boUserStatus(domainid.StatusDisabled)))
 	mux.HandleFunc("POST /v1/backoffice/users/{id}/enable", s.operatorOnly(s.boUserStatus(domainid.StatusActive)))
 	mux.HandleFunc("GET /v1/backoffice/audit", s.operatorOnly(s.boAudit))
+	s.registerBackofficeCredits(mux)
 }
 
 // noStore impede cache de respostas com credenciais (tokens, links de convite).
@@ -475,7 +478,7 @@ func (s *Server) boImport(w http.ResponseWriter, r *http.Request) {
 	resp.Errors = appendRowErrors(resp.Errors, rep.Errors)
 	resp.Enrollments = rep.Enrollments
 	for _, u := range rep.Users {
-		item := importUserResponse{Line: u.Line, Role: string(u.Role), Name: u.Name, Login: u.Login, Outcome: u.Outcome}
+		item := importUserResponse{Line: u.Line, Role: string(u.Role), Name: u.Name, Login: u.Login, Username: u.Username, Outcome: u.Outcome}
 		if u.InviteToken != "" {
 			exp := u.InviteExpiresAt.UTC()
 			item.InviteLink = inviteURL(base, u.InviteToken)
@@ -524,7 +527,7 @@ func (s *Server) boInvite(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, http.StatusOK, inviteLinkResponse{
-		Login: inv.User.Login(), Name: inv.User.Name, Link: inviteURL(base, inv.Token), ExpiresAt: inv.ExpiresAt.UTC(),
+		Login: inv.User.Login(), Username: inv.User.Username, Name: inv.User.Name, Link: inviteURL(base, inv.Token), ExpiresAt: inv.ExpiresAt.UTC(),
 	})
 }
 
@@ -585,6 +588,6 @@ func (s *Server) boAddUser(w http.ResponseWriter, r *http.Request) {
 	}
 	exp := u.InviteExpiresAt.UTC()
 	writeJSON(w, http.StatusCreated, inviteLinkResponse{
-		Login: u.Login, Name: u.Name, Link: inviteURL(base, u.InviteToken), ExpiresAt: exp,
+		Login: u.Login, Username: u.Username, Name: u.Name, Link: inviteURL(base, u.InviteToken), ExpiresAt: exp,
 	})
 }

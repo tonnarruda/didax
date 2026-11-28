@@ -27,6 +27,9 @@ type MaterialRepository interface {
 type MaterialGeneration struct {
 	Title, Type, Subject, Grade string
 	Outline                     []string
+	// Context é o conteúdo do plano de aula de origem, quando o material vem
+	// de um handoff. Vazio na geração pela tela de materiais.
+	Context string `json:",omitempty"`
 }
 
 // MaterialAI gera conteúdo de materiais didáticos.

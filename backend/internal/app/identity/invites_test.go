@@ -469,3 +469,52 @@ func TestReissuedInviteRevokesOpenSessions(t *testing.T) {
 		t.Fatalf("login com a senha nova: %v", err)
 	}
 }
+
+// Usuário obrigatório: quem chega sem usuário ganha "nome.sobrenome" e entra
+// pelos dois; cadastros antigos são completados pelo backfill sem mudar quem
+// já tinha usuário.
+func TestUsernameRequiredAndBackfill(t *testing.T) {
+	f := newFixture(t)
+	ctx := context.Background()
+	if err := f.svc.CreateUser(ctx, domainid.User{
+		ID: "usr_ana", Email: "ana@escola.com", Name: "Prof. Ana Silva", Role: lessonplan.RoleProfessor, TenantID: "sch_a",
+	}, "senha-forte-1"); err != nil {
+		t.Fatal(err)
+	}
+	for _, login := range []string{"ana@escola.com", "ana.silva", "ANA.SILVA"} {
+		if _, err := f.svc.Login(ctx, identity.Credentials{Login: login, Password: "senha-forte-1"}); err != nil {
+			t.Fatalf("login %q: %v", login, err)
+		}
+	}
+
+	// Legados gravados direto no repositório, como antes do usuário obrigatório.
+	legacy := []domainid.User{
+		{ID: "usr_l1", Email: "outra.ana@escola.com", Name: "Ana Silva", Role: lessonplan.RoleProfessor, TenantID: "sch_a", Status: domainid.StatusActive},
+		{ID: "usr_l2", Email: "x@escola.com", Name: "X", Role: lessonplan.RoleCoordinator, TenantID: "sch_a", Status: domainid.StatusActive},
+		{ID: "usr_l3", Email: "sem.nome@escola.com", Name: "???", Role: lessonplan.RoleProfessor, TenantID: "sch_a", Status: domainid.StatusActive},
+		{ID: "stu_old", Username: "bia.5a", Name: "Bia Souza", Role: lessonplan.RoleStudent, TenantID: "sch_a", Status: domainid.StatusPending},
+	}
+	for i := range legacy {
+		if err := f.repo.InsertUser(ctx, &legacy[i]); err != nil {
+			t.Fatal(err)
+		}
+	}
+	res, err := f.svc.BackfillUsernames(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if res.Filled != 2 || len(res.Skipped) != 1 || res.Skipped[0] != "usr_l3" {
+		t.Fatalf("backfill = %+v", res)
+	}
+	want := map[string]string{"usr_l1": "ana.silva2", "usr_l2": "x01", "usr_l3": "", "stu_old": "bia.5a", "usr_ana": "ana.silva"}
+	for id, w := range want {
+		u, _ := f.repo.FindUserByID(ctx, id)
+		if u.Username != w {
+			t.Errorf("%s: usuário = %q, quer %q", id, u.Username, w)
+		}
+	}
+	// Idempotente.
+	if again, _ := f.svc.BackfillUsernames(ctx); again.Filled != 0 {
+		t.Fatalf("segunda rodada preencheu %d", again.Filled)
+	}
+}

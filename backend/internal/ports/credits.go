@@ -1,0 +1,92 @@
+package ports
+
+import (
+	"context"
+	"errors"
+	"time"
+
+	"github.com/tonnarruda/didax/backend/internal/domain/credits"
+)
+
+// ErrCreditEntryExists é devolvido por InsertCreditEntry quando a linha com o
+// mesmo ID (chave de idempotência) já está no extrato.
+var ErrCreditEntryExists = errors.New("ports: linha do extrato já existe")
+
+// CreditStore persiste franquias, pacotes e o extrato de créditos (SPEC-018).
+// Débitos são atômicos por documento, sem transação: o serviço desfaz o
+// débito quando a linha do extrato não pode ser gravada.
+type CreditStore interface {
+	// SyncCreditPeriod cria o período se não existir (gravando perTeacher) e
+	// une teacherIDs ao conjunto de professores do mês. Allowance passa a ser
+	// PerTeacher × |Teachers|. Professor que sai não é removido (CR-04).
+	SyncCreditPeriod(ctx context.Context, tenantID, period string, perTeacher int, teacherIDs []string, at time.Time) (credits.PeriodState, error)
+	// DebitAllowance soma amount a Used se Used < Allowance. ok é false sem
+	// saldo; o período precisa existir.
+	DebitAllowance(ctx context.Context, tenantID, period string, amount int) (ok bool, err error)
+	// CreditAllowance desconta amount de Used (devolução ou desfazer débito).
+	CreditAllowance(ctx context.Context, tenantID, period string, amount int) error
+
+	InsertCreditGrant(ctx context.Context, g credits.Grant) error
+	// ListCreditGrants devolve os pacotes da escola, o que vence primeiro antes.
+	ListCreditGrants(ctx context.Context, tenantID string) ([]credits.Grant, error)
+	// DebitGrant desconta amount do pacote se ele vale em now e tem saldo para
+	// a ação inteira. ok é false caso contrário.
+	DebitGrant(ctx context.Context, grantID string, amount int, now time.Time) (ok bool, err error)
+	// CreditGrant devolve amount ao pacote.
+	CreditGrant(ctx context.Context, grantID string, amount int) error
+	// AdjustCreditGrant tira amount do pacote se ele tiver esse saldo, vencido
+	// ou não (CR-10: o pacote nunca fica negativo).
+	AdjustCreditGrant(ctx context.Context, grantID string, amount int) (ok bool, err error)
+
+	// InsertCreditEntry grava uma linha no extrato. Devolve
+	// ErrCreditEntryExists se o ID já existir.
+	InsertCreditEntry(ctx context.Context, e credits.Entry) error
+	// FindCreditEntry busca a linha pelo ID; NotFound se não existir.
+	FindCreditEntry(ctx context.Context, id string) (*credits.Entry, error)
+	// ListCreditEntries devolve o extrato da escola, mais recente primeiro.
+	ListCreditEntries(ctx context.Context, tenantID string, limit int) ([]credits.Entry, error)
+	// ListCreditEntriesInPeriod devolve todas as linhas da escola num período.
+	ListCreditEntriesInPeriod(ctx context.Context, tenantID, period string) ([]credits.Entry, error)
+	// ListCreditEntriesSince devolve as linhas de todas as escolas a partir do
+	// período fromPeriod (inclusive), para o relatório de calibração (CR-15).
+	ListCreditEntriesSince(ctx context.Context, fromPeriod string) ([]credits.Entry, error)
+}
+
+// AnthropicTopup é um aporte de crédito pré-pago na Anthropic, informado à mão
+// pelo operador (CR-14).
+type AnthropicTopup struct {
+	ID             string
+	AmountMicroUSD int64
+	At             time.Time
+	Note           string
+	OperatorID     string
+}
+
+// AnthropicTopups persiste os aportes na Anthropic.
+type AnthropicTopups interface {
+	InsertAnthropicTopup(ctx context.Context, t AnthropicTopup) error
+	// ListAnthropicTopups devolve os aportes, o mais antigo primeiro.
+	ListAnthropicTopups(ctx context.Context) ([]AnthropicTopup, error)
+}
+
+// TeacherCapStore guarda os tetos por professor e o uso de cada um no mês (CR-18).
+type TeacherCapStore interface {
+	// TeacherCaps devolve os tetos da escola (vazio se nunca configurados).
+	TeacherCaps(ctx context.Context, tenantID string) (credits.TeacherCaps, error)
+	// SetTeacherDefaultCap grava o teto padrão (nil = sem teto padrão).
+	SetTeacherDefaultCap(ctx context.Context, tenantID string, cap *int, by string, at time.Time) error
+	// SetTeacherCap grava a exceção de um professor; nil volta ao padrão.
+	SetTeacherCap(ctx context.Context, tenantID, userID string, override *credits.CapOverride, by string, at time.Time) error
+	// DebitUserPeriod soma amount ao uso do professor no mês se cap for nil ou
+	// o uso ainda estiver abaixo de cap. ok é false quando o teto já foi atingido.
+	DebitUserPeriod(ctx context.Context, tenantID, period, userID string, amount int, cap *int) (ok bool, err error)
+	// CreditUserPeriod desconta amount do uso do professor no mês.
+	CreditUserPeriod(ctx context.Context, tenantID, period, userID string, amount int) error
+	// UserPeriodUsed devolve o uso do professor no mês.
+	UserPeriodUsed(ctx context.Context, tenantID, period, userID string) (int, error)
+}
+
+// TeacherDirectory lista os professores ativos de uma escola (CR-04).
+type TeacherDirectory interface {
+	ActiveTeacherIDs(ctx context.Context, tenantID string) ([]string, error)
+}

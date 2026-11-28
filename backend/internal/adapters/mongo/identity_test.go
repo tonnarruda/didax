@@ -99,3 +99,41 @@ func TestUserAccessCutoffMongo(t *testing.T) {
 		t.Error("jti na denylist deveria continuar revogado")
 	}
 }
+
+// Usuário obrigatório: o backfill acha quem não tem usuário e grava só o campo,
+// sem sobrescrever quem ganhou usuário no meio-tempo.
+func TestUsernameBackfillMongo(t *testing.T) {
+	repo := setup(t)
+	ctx := context.Background()
+	for _, u := range []*identity.User{
+		{ID: "usr_a", Email: "a@x.com", Name: "Ana Silva", Role: lessonplan.RoleProfessor, TenantID: "sch_a", CreatedAt: t0},
+		{ID: "usr_b", Email: "b@x.com", Username: "bia.souza", Name: "Bia Souza", Role: lessonplan.RoleProfessor, TenantID: "sch_a", CreatedAt: t0},
+		{ID: "usr_c", Email: "c@x.com", Name: "Caio", Role: lessonplan.RoleProfessor, TenantID: "sch_a", CreatedAt: t0},
+	} {
+		if err := repo.InsertUser(ctx, u); err != nil {
+			t.Fatal(err)
+		}
+	}
+	missing, err := repo.ListUsersWithoutUsername(ctx)
+	if err != nil || len(missing) != 2 || missing[0].ID != "usr_a" || missing[1].ID != "usr_c" {
+		t.Fatalf("sem usuário = %+v, %v", missing, err)
+	}
+	if err := repo.SetUsernameIfMissing(ctx, "usr_a", "Ana.Silva"); err != nil {
+		t.Fatal(err)
+	}
+	got, err := repo.FindUserByUsername(ctx, "ana.silva")
+	if err != nil || got.ID != "usr_a" || got.Email != "a@x.com" || got.Name != "Ana Silva" {
+		t.Fatalf("depois do $set = %+v, %v", got, err)
+	}
+	// Já tem usuário: não troca.
+	if err := repo.SetUsernameIfMissing(ctx, "usr_b", "outro"); err != nil {
+		t.Fatal(err)
+	}
+	if b, _ := repo.FindUserByID(ctx, "usr_b"); b.Username != "bia.souza" {
+		t.Fatalf("sobrescreveu usuário existente: %q", b.Username)
+	}
+	// Usuário de outra pessoa: Conflict (índice único).
+	if err := repo.SetUsernameIfMissing(ctx, "usr_c", "ana.silva"); lessonplan.CodeOf(err) != lessonplan.CodeConflict {
+		t.Fatalf("usuário repetido = %v", err)
+	}
+}
