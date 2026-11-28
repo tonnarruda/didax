@@ -59,7 +59,7 @@ export default function AICreditsCard() {
             <span style={{ width: `${percent ?? 0}%` }} />
           </div>
           <span className="ai-credits__sub">
-            {data.teachers} professor(es) × {formatCredits(data.per_teacher)} créditos
+            {data.allowance ? 'franquia mensal contratada pela escola' : 'escola sem franquia contratada'}
           </span>
         </div>
         <div>

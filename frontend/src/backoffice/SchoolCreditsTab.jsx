@@ -115,7 +115,7 @@ function BalanceCard({ balance, grants }) {
           </span>
           <CreditsMeter used={balance.used} allowance={balance.allowance} label="Uso da franquia do mês" />
           <span className="bo__kpi-sub">
-            {percent === null ? 'Sem franquia (nenhum professor ativo)' : `${percent}% · ${balance.teachers} professor(es) × ${formatCredits(balance.per_teacher)}`}
+            {percent === null ? 'Sem franquia: informe a franquia contratada em Configuração' : `${percent}% da franquia mensal contratada`}
           </span>
         </div>
         <div className="bo__kpi">
@@ -135,30 +135,26 @@ function BalanceCard({ balance, grants }) {
   )
 }
 
-/** Configuração da escola (CR-03): créditos por professor e modo. */
+/** Configuração da escola (CR-03): franquia mensal contratada e modo. */
 function ConfigCard({ school, balance, onDone, onError }) {
   const uid = useId()
   const confirm = useConfirm()
-  const [perTeacher, setPerTeacher] = useState(String(balance.per_teacher))
+  const [monthly, setMonthly] = useState(String(balance.allowance))
   const [mode, setMode] = useState(balance.mode)
   const [busy, setBusy] = useState(false)
 
   const submit = async (e) => {
     e.preventDefault()
-    const n = Number(perTeacher)
-    if (!Number.isInteger(n) || n < 0 || n > 10000) {
-      onError(new Error('Créditos por professor: de 0 a 10.000.'))
+    const n = Number(monthly)
+    if (monthly === '' || !Number.isInteger(n) || n < 0 || n > 1000000) {
+      onError(new Error('Franquia mensal: de 0 a 1.000.000 créditos.'))
       return
     }
     if (mode !== balance.mode && !(await confirm(modeConfirm(school.name, mode)))) return
     setBusy(true)
     try {
-      await setSchoolCredits(school.id, { credits_per_teacher: n, credits_mode: mode })
-      onDone(
-        n !== balance.per_teacher
-          ? 'Configuração salva. Créditos por professor passam a valer no próximo mês.'
-          : 'Configuração salva.',
-      )
+      await setSchoolCredits(school.id, { credits_monthly: n, credits_mode: mode })
+      onDone('Configuração salva. A franquia vale já para este mês.')
     } catch (err) {
       onError(err)
     } finally {
@@ -170,19 +166,19 @@ function ConfigCard({ school, balance, onDone, onError }) {
     <form className="bo__card bo__panel" onSubmit={submit}>
       <h2 className="bo__panel-title">Configuração</h2>
       <div className="field">
-        <label className="field__label" htmlFor={`${uid}-per`}>
-          Créditos por professor por mês
+        <label className="field__label" htmlFor={`${uid}-monthly`}>
+          Franquia mensal contratada (créditos)
         </label>
         <input
-          id={`${uid}-per`}
+          id={`${uid}-monthly`}
           className="input"
           inputMode="numeric"
-          value={perTeacher}
-          onChange={(e) => setPerTeacher(e.target.value.replace(/\D/g, ''))}
-          aria-describedby={`${uid}-per-hint`}
+          value={monthly}
+          onChange={(e) => setMonthly(e.target.value.replace(/\D/g, ''))}
+          aria-describedby={`${uid}-monthly-hint`}
         />
-        <span id={`${uid}-per-hint`} className="field__hint">
-          Mudança vale a partir do próximo mês.
+        <span id={`${uid}-monthly-hint`} className="field__hint">
+          Total da escola por mês. Vale já no mês corrente; o que já foi gasto continua contando. A coordenação reparte entre os professores.
         </span>
       </div>
       <fieldset className="bo__radios">

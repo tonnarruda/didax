@@ -72,15 +72,15 @@ func (s *Service) SchoolCredits(ctx context.Context, schoolID string) (*SchoolCr
 	return &SchoolCredits{Usage: u, Grants: grants, Entries: entries}, nil
 }
 
-// SetSchoolCredits muda créditos por professor e modo da escola (CR-03).
-// Créditos por professor só pesam no próximo mês (CR-04).
-func (s *Service) SetSchoolCredits(ctx context.Context, schoolID string, perTeacher int, mode school.CreditsMode) (*school.School, error) {
+// SetSchoolCredits muda a franquia mensal e o modo da escola (CR-03). É uma
+// escrita só, no documento da escola, e vale já no mês corrente (CR-04).
+func (s *Service) SetSchoolCredits(ctx context.Context, schoolID string, monthly int, mode school.CreditsMode) (*school.School, error) {
 	sc, err := s.schools.FindSchool(ctx, schoolID)
 	if err != nil {
 		return nil, err
 	}
-	oldPer, oldMode := sc.Credits()
-	sc.CreditsPerTeacher, sc.CreditsMode = perTeacher, mode
+	oldMonthly, oldMode := sc.Credits()
+	sc.CreditsMonthly, sc.CreditsMode = monthly, mode
 	if err := sc.Validate(); err != nil {
 		return nil, err
 	}
@@ -89,8 +89,8 @@ func (s *Service) SetSchoolCredits(ctx context.Context, schoolID string, perTeac
 		return nil, err
 	}
 	var changes []string
-	if oldPer != perTeacher {
-		changes = append(changes, fmt.Sprintf("créditos por professor %d → %d", oldPer, perTeacher))
+	if oldMonthly != monthly {
+		changes = append(changes, fmt.Sprintf("franquia mensal %d → %d", oldMonthly, monthly))
 	}
 	if oldMode != mode {
 		changes = append(changes, fmt.Sprintf("modo %s → %s", oldMode, mode))
