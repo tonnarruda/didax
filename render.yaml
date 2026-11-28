@@ -1,0 +1,45 @@
+# Blueprint do Render para a API do Didax.
+#
+# O front (Vercel) encaminha /v1/* para cá via rewrite em frontend/vercel.json,
+# então o navegador fala só com o domínio da Vercel: sem CORS, e o cookie de
+# refresh (SameSite=Lax, path /v1/auth) continua first-party.
+#
+# Variáveis com sync: false são pedidas no painel ao aplicar o Blueprint.
+
+services:
+  - type: web
+    name: didax-api
+    runtime: go
+    rootDir: backend
+    # free dorme após 15 min sem tráfego (primeira requisição leva ~1 min).
+    # ATENÇÃO: o disco é efêmero. Scans de correção (data/correction-scans) e
+    # áudios de fluência (data/fluency-audio) somem a cada deploy/reinício.
+    plan: free
+    region: oregon
+    buildCommand: go build -o bin/api ./cmd/api
+    startCommand: ./bin/api
+    healthCheckPath: /v1/healthz
+    autoDeploy: true
+    envVars:
+      - key: ENV
+        value: production
+      - key: LOG_LEVEL
+        value: info
+      - key: MONGO_URI
+        sync: false
+      - key: MONGO_DB
+        value: didax
+      - key: AUTH_MODE
+        value: jwt
+      # Conteúdo PEM da chave Ed25519 (openssl genpkey -algorithm Ed25519).
+      - key: JWT_PRIVATE_KEY
+        sync: false
+      - key: ANTHROPIC_API_KEY
+        sync: false
+      # 64 caracteres hex (openssl rand -hex 32). Sem ela, a chave dos blobs é
+      # gerada no disco efêmero e se perde a cada deploy.
+      - key: BLOB_ENCRYPTION_KEY
+        sync: false
+      # URL pública do front na Vercel, usada nos links de convite.
+      - key: APP_BASE_URL
+        sync: false
