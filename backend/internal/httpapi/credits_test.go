@@ -17,6 +17,7 @@ import (
 	"github.com/tonnarruda/didax/backend/internal/domain/identity"
 	"github.com/tonnarruda/didax/backend/internal/domain/lessonplan"
 	"github.com/tonnarruda/didax/backend/internal/domain/school"
+	"github.com/tonnarruda/didax/backend/internal/domain/usage"
 	"github.com/tonnarruda/didax/backend/internal/httpapi"
 	"github.com/tonnarruda/didax/backend/internal/pkg/sys"
 )
@@ -185,11 +186,12 @@ func TestStreamFailureRefundsCredits(t *testing.T) {
 }
 
 // CR-08: sem saldo no modo ativo, 402 e nenhuma chamada à IA; o resto do
-// produto segue funcionando.
+// produto segue funcionando. A coordenação (sem cota) esgota a franquia; a
+// professora ainda tem cota e recebe o erro da escola, não o próprio limite.
 func TestExhaustedQuotaReturns402WithoutCallingAI(t *testing.T) {
 	c := newCreditsAPI(t, 8, school.CreditsActive)
-	if rec := c.do(http.MethodPost, "/v1/lesson-plans/generate", planBody); rec.Code != http.StatusCreated {
-		t.Fatalf("primeira = %d", rec.Code)
+	if _, err := c.svc.Reserve(context.Background(), appcredits.ReserveInput{TenantID: "sch_a", UserID: "usr_coord", Feature: usage.FeaturePlanGenerate, Key: "coord-1"}); err != nil {
+		t.Fatalf("coordenação = %v", err)
 	}
 	calls := c.fake.GenerateCalls
 	rec := c.do(http.MethodPost, "/v1/lesson-plans/generate", planBody)
@@ -370,30 +372,46 @@ func hasID(xs []string, x string) bool {
 	return false
 }
 
-// CR-18: a coordenação define o teto de cada professor; o teto bloqueia com
-// código próprio, e só coordenação e administração podem mexer.
+// CR-18: a cota automática é franquia ÷ professores; a coordenação só define
+// um limite menor ou libera extra dos pacotes; o teto bloqueia com código
+// próprio, e só coordenação e administração podem mexer.
 func TestCoordinatorSetsTeacherCaps(t *testing.T) {
-	c := newCreditsAPI(t, 1000, school.CreditsShadow)
+	c := newCreditsAPI(t, 1000, school.CreditsShadow) // 1 professora: cota 1000
 	ana := map[string]string{httpapi.HeaderUser: "usr_ana", httpapi.HeaderName: "Ana", httpapi.HeaderRole: "professor", httpapi.HeaderTenant: "sch_a"}
 
 	for _, h := range []map[string]string{ana, crStudent} {
-		if rec := c.doAs(http.MethodPut, "/v1/ai/credits/default-cap", map[string]any{"cap": 8}, h); rec.Code != http.StatusForbidden {
-			t.Fatalf("%s definindo teto = %d", h[httpapi.HeaderRole], rec.Code)
+		if rec := c.doAs(http.MethodPut, "/v1/ai/credits/teachers/usr_ana/cap", map[string]any{"mode": "valor", "cap": 8}, h); rec.Code != http.StatusForbidden {
+			t.Fatalf("%s definindo limite = %d", h[httpapi.HeaderRole], rec.Code)
+		}
+		if rec := c.doAs(http.MethodPut, "/v1/ai/credits/teachers/usr_ana/extra", map[string]any{"credits": 8}, h); rec.Code != http.StatusForbidden {
+			t.Fatalf("%s liberando extra = %d", h[httpapi.HeaderRole], rec.Code)
 		}
 	}
-	if rec := c.doAs(http.MethodPut, "/v1/ai/credits/default-cap", map[string]any{"cap": -5}, crCoord); rec.Code != http.StatusUnprocessableEntity {
-		t.Fatalf("teto negativo = %d", rec.Code)
+	// O teto padrão manual saiu: a rota não existe mais.
+	if rec := c.doAs(http.MethodPut, "/v1/ai/credits/default-cap", map[string]any{"cap": 8}, crCoord); rec.Code == http.StatusOK {
+		t.Fatalf("teto padrão ainda aceito = %d", rec.Code)
 	}
-	if rec := c.doAs(http.MethodPut, "/v1/ai/credits/default-cap", map[string]any{"cap": 8}, crCoord); rec.Code != http.StatusOK {
-		t.Fatalf("teto padrão = %d %s", rec.Code, rec.Body)
+	coord := decode(t, c.doAs(http.MethodGet, "/v1/ai/credits", nil, crCoord))
+	row := coord["by_teacher"].([]any)[0].(map[string]any)
+	if coord["quota"] != 1000.0 || coord["active_teachers"] != 1.0 || row["cap"] != 1000.0 || row["cap_source"] != "automatico" {
+		t.Fatalf("cota automática = %v, linha %v", coord["quota"], row)
+	}
+	for _, bad := range []map[string]any{{"mode": "valor", "cap": 1001}, {"mode": "valor", "cap": -5}, {"mode": "sem_limite"}} {
+		if rec := c.doAs(http.MethodPut, "/v1/ai/credits/teachers/usr_ana/cap", bad, crCoord); rec.Code != http.StatusUnprocessableEntity {
+			t.Fatalf("limite inválido %v = %d", bad, rec.Code)
+		}
+	}
+	rec := c.doAs(http.MethodPut, "/v1/ai/credits/teachers/usr_ana/cap", map[string]any{"mode": "valor", "cap": 8}, crCoord)
+	if m := decode(t, rec); rec.Code != http.StatusOK || m["cap"] != 8.0 || m["cap_source"] != "individual" {
+		t.Fatalf("limite 8 = %d %s", rec.Code, rec.Body)
 	}
 	if rec := c.do(http.MethodPost, "/v1/lesson-plans/generate", planBody); rec.Code != http.StatusCreated {
 		t.Fatalf("primeiro plano = %d", rec.Code)
 	}
 	calls := c.fake.GenerateCalls
-	rec := c.do(http.MethodPost, "/v1/lesson-plans/generate", planBody)
+	rec = c.do(http.MethodPost, "/v1/lesson-plans/generate", planBody)
 	if rec.Code != http.StatusPaymentRequired {
-		t.Fatalf("no teto = %d %s", rec.Code, rec.Body)
+		t.Fatalf("no limite = %d %s", rec.Code, rec.Body)
 	}
 	if e := decode(t, rec)["error"].(map[string]any); e["code"] != "ai_teacher_limit_reached" || !strings.Contains(e["message"].(string), "seu limite mensal") {
 		t.Fatalf("erro = %v", e)
@@ -405,24 +423,33 @@ func TestCoordinatorSetsTeacherCaps(t *testing.T) {
 	if got["teacher_blocked"] != true || got["my_cap"] != 8.0 || got["my_used"] != 8.0 || got["blocked"] != false {
 		t.Fatalf("professora vê = %v", got)
 	}
-	coord := decode(t, c.doAs(http.MethodGet, "/v1/ai/credits", nil, crCoord))
-	row := coord["by_teacher"].([]any)[0].(map[string]any)
-	if coord["default_cap"] != 8.0 || row["cap"] != 8.0 || row["cap_source"] != "padrao" || row["cap_reached"] != true {
-		t.Fatalf("coordenação vê = default %v, linha %v", coord["default_cap"], row)
+	coord = decode(t, c.doAs(http.MethodGet, "/v1/ai/credits", nil, crCoord))
+	row = coord["by_teacher"].([]any)[0].(map[string]any)
+	if row["cap"] != 8.0 || row["cap_source"] != "individual" || row["cap_reached"] != true || row["extra"] != 0.0 {
+		t.Fatalf("coordenação vê = %v", row)
 	}
 
-	// Exceção: sem limite para a Ana. Coordenação não recebe teto; usuário de fora, 404.
-	if rec := c.doAs(http.MethodPut, "/v1/ai/credits/teachers/usr_coord/cap", map[string]any{"mode": "valor", "cap": 5}, crCoord); rec.Code != http.StatusUnprocessableEntity {
-		t.Fatalf("teto para coordenação = %d", rec.Code)
+	// Extra: precisa de pacote; sai do pacote e destrava a professora.
+	if rec := c.doAs(http.MethodPut, "/v1/ai/credits/teachers/usr_ana/extra", map[string]any{"credits": 8}, crCoord); rec.Code != http.StatusUnprocessableEntity {
+		t.Fatalf("extra sem pacote = %d", rec.Code)
 	}
-	if rec := c.doAs(http.MethodPut, "/v1/ai/credits/teachers/usr_fantasma/cap", map[string]any{"mode": "valor", "cap": 5}, crCoord); rec.Code != http.StatusNotFound {
-		t.Fatalf("usuário inexistente = %d", rec.Code)
+	if _, err := c.svc.Grant(context.Background(), appcredits.GrantInput{TenantID: "sch_a", Credits: 100, Reason: credits.ReasonSold}); err != nil {
+		t.Fatal(err)
 	}
-	rec = c.doAs(http.MethodPut, "/v1/ai/credits/teachers/usr_ana/cap", map[string]any{"mode": "sem_limite"}, crCoord)
-	if rec.Code != http.StatusOK || decode(t, rec)["cap"] != nil {
-		t.Fatalf("sem limite = %d %s", rec.Code, rec.Body)
+	rec = c.doAs(http.MethodPut, "/v1/ai/credits/teachers/usr_ana/extra", map[string]any{"credits": 8}, crCoord)
+	if m := decode(t, rec); rec.Code != http.StatusOK || m["extra"] != 8.0 || m["cap_reached"] != false {
+		t.Fatalf("extra 8 = %d %s", rec.Code, rec.Body)
+	}
+	if coord := decode(t, c.doAs(http.MethodGet, "/v1/ai/credits", nil, crCoord)); coord["packages_available"] != 100.0 {
+		t.Fatalf("pacotes disponíveis = %v", coord["packages_available"])
 	}
 	if rec := c.do(http.MethodPost, "/v1/lesson-plans/generate", planBody); rec.Code != http.StatusCreated {
-		t.Fatalf("depois da exceção = %d %s", rec.Code, rec.Body)
+		t.Fatalf("depois do extra = %d %s", rec.Code, rec.Body)
+	}
+	if b := c.balance(t); b.Used != 8 || b.Grants[0].Remaining != 92 {
+		t.Fatalf("extra saiu da franquia: usado %d, pacote %d", b.Used, b.Grants[0].Remaining)
+	}
+	if rec := c.doAs(http.MethodPut, "/v1/ai/credits/teachers/usr_fantasma/extra", map[string]any{"credits": 1}, crCoord); rec.Code != http.StatusNotFound {
+		t.Fatalf("extra para inexistente = %d", rec.Code)
 	}
 }

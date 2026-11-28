@@ -67,9 +67,11 @@ test('créditos da escola: papel da equipe', () => {
 import { capLabel, parseCap } from './aiCredits.js'
 
 test('créditos da escola: teto do professor', () => {
-  assert.equal(capLabel({ cap: null }), 'sem limite')
-  assert.equal(capLabel({ cap: 100, cap_source: 'padrao' }), '100 · padrão')
-  assert.equal(capLabel({ cap: 1500, cap_source: 'individual' }), '1.500')
+  assert.equal(capLabel({ cap: 50, cap_source: 'automatico', extra: 0 }), '50')
+  assert.equal(capLabel({ cap: 30, cap_source: 'individual', extra: 0 }), '30 · limite')
+  assert.equal(capLabel({ cap: 1500, cap_source: 'automatico', extra: 200 }), '1.500 + 200 extra')
+  assert.equal(capLabel({ cap: 30, cap_source: 'individual', extra: 5 }), '30 · limite + 5 extra')
+  assert.equal(capLabel({}), '—')
   assert.deepEqual(parseCap('80'), { value: 80 })
   assert.deepEqual(parseCap('1.200'), { value: 1200 })
   assert.deepEqual(parseCap('0'), { value: 0 })

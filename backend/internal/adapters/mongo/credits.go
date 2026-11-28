@@ -375,44 +375,56 @@ func (r *Repo) ActiveTeacherIDs(ctx context.Context, tenantID string) ([]string,
 
 var _ ports.TeacherCapStore = (*Repo)(nil)
 
-// unlimitedCap marca, no documento, a exceção "sem limite".
+// unlimitedCap marcava a antiga exceção "sem limite"; hoje é ignorada e o
+// professor volta à cota automática. default_cap (teto padrão manual) também.
 const unlimitedCap = -1
 
+type teacherExtraDoc struct {
+	Period  string `bson:"period"`
+	Credits int    `bson:"credits"`
+}
+
 type teacherCapsDoc struct {
-	ID         string         `bson:"_id"`
-	DefaultCap *int           `bson:"default_cap"`
-	Caps       map[string]int `bson:"caps"`
-	UpdatedBy  string         `bson:"updated_by,omitempty"`
-	UpdatedAt  time.Time      `bson:"updated_at"`
+	ID        string                     `bson:"_id"`
+	Caps      map[string]int             `bson:"caps"`
+	Extras    map[string]teacherExtraDoc `bson:"extras"`
+	UpdatedBy string                     `bson:"updated_by,omitempty"`
+	UpdatedAt time.Time                  `bson:"updated_at"`
 }
 
 // TeacherCaps devolve os tetos por professor da escola (CR-18).
 func (r *Repo) TeacherCaps(ctx context.Context, tenantID string) (credits.TeacherCaps, error) {
 	var d teacherCapsDoc
 	err := r.teacherCaps.FindOne(ctx, bson.M{"_id": tenantID}).Decode(&d)
-	out := credits.TeacherCaps{Overrides: map[string]credits.CapOverride{}}
+	out := credits.TeacherCaps{Overrides: map[string]credits.CapOverride{}, Extras: map[string]credits.Extra{}}
 	if errors.Is(err, mongo.ErrNoDocuments) {
 		return out, nil
 	}
 	if err != nil {
 		return out, err
 	}
-	out.Default, out.UpdatedBy, out.UpdatedAt = d.DefaultCap, d.UpdatedBy, d.UpdatedAt.UTC()
+	out.UpdatedBy, out.UpdatedAt = d.UpdatedBy, d.UpdatedAt.UTC()
 	for user, v := range d.Caps {
-		if v == unlimitedCap {
-			out.Overrides[user] = credits.CapOverride{Unlimited: true}
-		} else {
+		if v != unlimitedCap {
 			out.Overrides[user] = credits.CapOverride{Value: v}
 		}
+	}
+	for user, e := range d.Extras {
+		out.Extras[user] = credits.Extra{Period: e.Period, Credits: e.Credits}
 	}
 	return out, nil
 }
 
-// SetTeacherDefaultCap grava o teto padrão da escola.
-func (r *Repo) SetTeacherDefaultCap(ctx context.Context, tenantID string, cap *int, by string, at time.Time) error {
-	_, err := r.teacherCaps.UpdateOne(ctx, bson.M{"_id": tenantID},
-		bson.M{"$set": bson.M{"default_cap": cap, "updated_by": by, "updated_at": at}},
-		options.Update().SetUpsert(true))
+// SetTeacherExtra grava ou remove o crédito extra de um professor no mês.
+func (r *Repo) SetTeacherExtra(ctx context.Context, tenantID, userID string, extra *credits.Extra, by string, at time.Time) error {
+	field := "extras." + userID
+	update := bson.M{"$set": bson.M{"updated_by": by, "updated_at": at}}
+	if extra == nil {
+		update["$unset"] = bson.M{field: ""}
+	} else {
+		update["$set"].(bson.M)[field] = teacherExtraDoc{Period: extra.Period, Credits: extra.Credits}
+	}
+	_, err := r.teacherCaps.UpdateOne(ctx, bson.M{"_id": tenantID}, update, options.Update().SetUpsert(true))
 	return err
 }
 
@@ -423,11 +435,7 @@ func (r *Repo) SetTeacherCap(ctx context.Context, tenantID, userID string, overr
 	if override == nil {
 		update["$unset"] = bson.M{field: ""}
 	} else {
-		v := override.Value
-		if override.Unlimited {
-			v = unlimitedCap
-		}
-		update["$set"].(bson.M)[field] = v
+		update["$set"].(bson.M)[field] = override.Value
 	}
 	_, err := r.teacherCaps.UpdateOne(ctx, bson.M{"_id": tenantID}, update, options.Update().SetUpsert(true))
 	return err
@@ -440,22 +448,28 @@ func userPeriodID(tenantID, period, userID string) string {
 // DebitUserPeriod soma ao uso do professor com filtro used < cap (atômico).
 // Sem documento ainda, o upsert cria; com o teto já atingido, o upsert colide
 // com o _id existente e a chave duplicada vira "sem saldo".
-func (r *Repo) DebitUserPeriod(ctx context.Context, tenantID, period, userID string, amount int, cap *int) (bool, error) {
+func (r *Repo) DebitUserPeriod(ctx context.Context, tenantID, period, userID string, amount int, cap *int) (bool, int, error) {
 	id := userPeriodID(tenantID, period, userID)
 	if cap != nil && *cap <= 0 {
-		return false, nil
+		return false, 0, nil
 	}
 	filter := bson.M{"_id": id}
 	if cap != nil {
 		filter["used"] = bson.M{"$lt": *cap}
 	}
-	_, err := r.userPeriods.UpdateOne(ctx, filter,
-		bson.M{"$inc": bson.M{"used": amount}, "$setOnInsert": bson.M{"tenant_id": tenantID, "period": period, "user_id": userID}},
-		options.Update().SetUpsert(true))
-	if mongo.IsDuplicateKeyError(err) {
-		return false, nil
+	var d struct {
+		Used int `bson:"used"`
 	}
-	return err == nil, err
+	err := r.userPeriods.FindOneAndUpdate(ctx, filter,
+		bson.M{"$inc": bson.M{"used": amount}, "$setOnInsert": bson.M{"tenant_id": tenantID, "period": period, "user_id": userID}},
+		options.FindOneAndUpdate().SetUpsert(true).SetReturnDocument(options.After)).Decode(&d)
+	if mongo.IsDuplicateKeyError(err) {
+		return false, 0, nil
+	}
+	if err != nil {
+		return false, 0, err
+	}
+	return true, d.Used, nil
 }
 
 // CreditUserPeriod desconta do uso do professor.

@@ -450,124 +450,222 @@ func (h *harness) withCaps() *appcredits.Service {
 	return h.svc
 }
 
-func intp(v int) *int { return &v }
+func (h *harness) reserveAs(svc *appcredits.Service, user string, f usage.Feature, key string) (appcredits.Reservation, error) {
+	return svc.Reserve(context.Background(), appcredits.ReserveInput{TenantID: tenant, UserID: user, Feature: f, Key: key})
+}
 
-// CR-18: o teto do professor bloqueia mesmo com saldo na escola e mesmo em
-// modo sombra; passa do teto em no máximo uma ação, como a franquia.
-func TestTeacherCapBlocksEvenInShadow(t *testing.T) {
-	h := newHarness(t, 2, 2000, school.CreditsShadow)
+// CR-18: a cota automática é a franquia dividida igualmente entre os
+// professores ativos, arredondada para baixo; no modo ativo ela bloqueia,
+// passando em no máximo uma ação, como a franquia.
+func TestQuotaSplitsFranchiseRoundingDown(t *testing.T) {
+	h := newHarness(t, 3, 100, school.CreditsActive) // 100 ÷ 3 = 33
 	svc := h.withCaps()
 	ctx := context.Background()
-	if err := svc.SetTeacherCap(ctx, tenant, "usr_coord", "usr_p1", appcredits.CapModeValue, 10); err != nil {
+	u, err := svc.Usage(ctx, tenant)
+	if err != nil {
 		t.Fatal(err)
 	}
-	for i, wantErr := range []bool{false, false, true} { // 8, 16 (passa uma ação), bloqueia
-		_, err := svc.Reserve(ctx, appcredits.ReserveInput{TenantID: tenant, UserID: "usr_p1", Feature: usage.FeaturePlanGenerate, Key: fmt.Sprintf("p1-%d", i)})
+	if u.Quota != 33 || u.ActiveTeachers != 3 {
+		t.Fatalf("cota = %d, professores = %d", u.Quota, u.ActiveTeachers)
+	}
+	for _, tu := range u.ByTeacher {
+		if tu.Cap != 33 || tu.CapSource != credits.CapSourceAuto || tu.Extra != 0 {
+			t.Errorf("%s: teto %d %s extra %d", tu.UserID, tu.Cap, tu.CapSource, tu.Extra)
+		}
+	}
+	for i, wantErr := range []bool{false, false, false, false, false, true} { // 8…32, 40 (passa uma ação), bloqueia
+		_, err := h.reserveAs(svc, "usr_p1", usage.FeaturePlanGenerate, fmt.Sprintf("p1-%d", i))
 		if wantErr != (err != nil) || (wantErr && lessonplan.CodeOf(err) != lessonplan.CodeAITeacherLimit) {
 			t.Fatalf("reserva %d = %v", i, err)
 		}
 	}
-	// O bloqueio não consumiu a franquia: 16 usados, não 24.
-	if b := h.balance(t); b.Used != 16 {
-		t.Fatalf("franquia usada = %d", b.Used)
+	// Entrou um professor: a cota cai para 25 na hora.
+	h.addUser(t, "usr_novo", lessonplan.RoleProfessor, identity.StatusActive)
+	if u, _ := svc.Usage(ctx, tenant); u.Quota != 25 || u.ActiveTeachers != 4 {
+		t.Fatalf("cota com 4 professores = %d", u.Quota)
 	}
-	// p2 sem teto segue usando o mesmo saldo.
-	if _, err := svc.Reserve(ctx, appcredits.ReserveInput{TenantID: tenant, UserID: "usr_p2", Feature: usage.FeaturePlanGenerate, Key: "p2"}); err != nil {
+	// Escola sem franquia: cota zero bloqueia no modo ativo.
+	z := newHarness(t, 2, 0, school.CreditsActive)
+	if _, err := z.reserveAs(z.withCaps(), "usr_p1", usage.FeatureChat, "z"); lessonplan.CodeOf(err) != lessonplan.CodeAITeacherLimit {
+		t.Fatalf("cota zero = %v", err)
+	}
+}
+
+// CR-18: no modo sombra a cota automática só registra; o limite menor da
+// coordenação bloqueia nos dois modos.
+func TestQuotaShadowRecordsIndividualLimitBlocks(t *testing.T) {
+	h := newHarness(t, 2, 20, school.CreditsShadow) // cota 10
+	svc := h.withCaps()
+	ctx := context.Background()
+	for i := 0; i < 3; i++ { // 24 > cota, nada bloqueia
+		if _, err := h.reserveAs(svc, "usr_p1", usage.FeaturePlanGenerate, fmt.Sprintf("p1-%d", i)); err != nil {
+			t.Fatalf("sombra, cota automática, reserva %d = %v", i, err)
+		}
+	}
+	if err := svc.SetTeacherCap(ctx, tenant, "usr_coord", "usr_p2", appcredits.CapModeValue, 5); err != nil {
 		t.Fatal(err)
 	}
-	st, _ := svc.TeacherStatus(ctx, tenant, "usr_p1")
-	if st.Cap == nil || *st.Cap != 10 || st.Used != 16 || !st.Blocked || st.Source != "individual" {
-		t.Fatalf("situação = %+v", st)
+	if _, err := h.reserveAs(svc, "usr_p2", usage.FeaturePlanGenerate, "p2-a"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := h.reserveAs(svc, "usr_p2", usage.FeaturePlanGenerate, "p2-b"); lessonplan.CodeOf(err) != lessonplan.CodeAITeacherLimit {
+		t.Fatalf("limite menor na sombra = %v", err)
+	}
+	st, _ := svc.TeacherStatus(ctx, tenant, "usr_p2")
+	if st.Cap == nil || *st.Cap != 5 || st.Base != 5 || st.Source != credits.CapSourceIndividual || !st.Blocked {
+		t.Fatalf("situação p2 = %+v", st)
+	}
+	if st, _ := svc.TeacherStatus(ctx, tenant, "usr_p1"); st.Cap != nil || st.Base != 10 || st.Blocked {
+		t.Fatalf("situação p1 (sombra, automática) = %+v", st)
 	}
 }
 
 // CR-18: devolução desconta do uso do professor, que volta a ter teto livre.
 func TestTeacherCapRefundFreesRoom(t *testing.T) {
-	h := newHarness(t, 1, 1000, school.CreditsActive)
+	h := newHarness(t, 1, 8, school.CreditsActive) // cota 8
 	svc := h.withCaps()
 	ctx := context.Background()
-	_ = svc.SetTeacherDefaultCap(ctx, tenant, "usr_coord", intp(8))
-	res, err := svc.Reserve(ctx, appcredits.ReserveInput{TenantID: tenant, UserID: "usr_p1", Feature: usage.FeaturePlanGenerate, Key: "a"})
+	res, err := h.reserveAs(svc, "usr_p1", usage.FeaturePlanGenerate, "a")
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := svc.Reserve(ctx, appcredits.ReserveInput{TenantID: tenant, UserID: "usr_p1", Feature: usage.FeatureChat, Key: "b"}); lessonplan.CodeOf(err) != lessonplan.CodeAITeacherLimit {
-		t.Fatalf("no teto padrão = %v", err)
+	if _, err := h.reserveAs(svc, "usr_p1", usage.FeatureChat, "b"); lessonplan.CodeOf(err) != lessonplan.CodeAITeacherLimit {
+		t.Fatalf("na cota = %v", err)
 	}
 	if err := svc.Refund(ctx, res, res.Credits, ""); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := svc.Reserve(ctx, appcredits.ReserveInput{TenantID: tenant, UserID: "usr_p1", Feature: usage.FeatureChat, Key: "c"}); err != nil {
+	if _, err := h.reserveAs(svc, "usr_p1", usage.FeatureChat, "c"); err != nil {
 		t.Fatalf("depois da devolução = %v", err)
 	}
 }
 
-// CR-18: escola sem saldo no modo ativo desfaz o débito do professor.
+// CR-18: escola sem saldo no modo ativo desfaz o débito do professor. A
+// coordenação não tem cota e pode esgotar a franquia.
 func TestSchoolExhaustedUndoesTeacherUsage(t *testing.T) {
-	h := newHarness(t, 1, 8, school.CreditsActive)
-	svc := h.withCaps()
-	ctx := context.Background()
-	_ = svc.SetTeacherDefaultCap(ctx, tenant, "usr_coord", intp(100))
-	if _, err := svc.Reserve(ctx, appcredits.ReserveInput{TenantID: tenant, UserID: "usr_p1", Feature: usage.FeaturePlanGenerate, Key: "a"}); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := svc.Reserve(ctx, appcredits.ReserveInput{TenantID: tenant, UserID: "usr_p1", Feature: usage.FeaturePlanGenerate, Key: "b"}); lessonplan.CodeOf(err) != lessonplan.CodeAIQuotaExhausted {
-		t.Fatalf("escola sem saldo = %v", err)
-	}
-	if st, _ := svc.TeacherStatus(ctx, tenant, "usr_p1"); st.Used != 8 {
-		t.Fatalf("uso do professor = %d, quer 8 (o bloqueio da escola não conta)", st.Used)
-	}
-}
-
-// CR-18: padrão vale para quem não tem exceção; exceção "sem limite" ignora o
-// padrão; coordenação não tem teto; só professor da escola recebe teto.
-func TestTeacherCapRules(t *testing.T) {
-	h := newHarness(t, 2, 2000, school.CreditsActive)
+	h := newHarness(t, 2, 16, school.CreditsActive) // cota 8
 	h.addUser(t, "usr_coord", lessonplan.RoleCoordinator, identity.StatusActive)
 	svc := h.withCaps()
 	ctx := context.Background()
-	_ = svc.SetTeacherDefaultCap(ctx, tenant, "usr_coord", intp(0)) // padrão: ninguém usa
-	if err := svc.SetTeacherCap(ctx, tenant, "usr_coord", "usr_p2", appcredits.CapModeUnlimited, 0); err != nil {
+	for _, k := range []string{"c1", "c2"} {
+		if _, err := h.reserveAs(svc, "usr_coord", usage.FeaturePlanGenerate, k); err != nil {
+			t.Fatalf("coordenação = %v", err)
+		}
+	}
+	if _, err := h.reserveAs(svc, "usr_p1", usage.FeaturePlanGenerate, "p1"); lessonplan.CodeOf(err) != lessonplan.CodeAIQuotaExhausted {
+		t.Fatalf("escola sem saldo = %v", err)
+	}
+	if st, _ := svc.TeacherStatus(ctx, tenant, "usr_p1"); st.Used != 0 {
+		t.Fatalf("uso do professor = %d, quer 0 (o bloqueio da escola não conta)", st.Used)
+	}
+}
+
+// CR-18: o limite só pode ser menor que a cota; "automatico" volta à cota;
+// "sem limite" não existe mais; só professor da escola recebe teto.
+func TestTeacherCapRules(t *testing.T) {
+	h := newHarness(t, 2, 100, school.CreditsActive) // cota 50
+	h.addUser(t, "usr_coord", lessonplan.RoleCoordinator, identity.StatusActive)
+	svc := h.withCaps()
+	ctx := context.Background()
+	if err := svc.SetTeacherCap(ctx, tenant, "x", "usr_p1", appcredits.CapModeValue, 51); lessonplan.CodeOf(err) != lessonplan.CodeValidation {
+		t.Fatalf("limite acima da cota = %v", err)
+	}
+	if err := svc.SetTeacherCap(ctx, tenant, "x", "usr_p1", appcredits.CapModeValue, 50); err != nil {
+		t.Fatalf("limite igual à cota = %v", err)
+	}
+	if err := svc.SetTeacherCap(ctx, tenant, "x", "usr_p1", appcredits.CapModeValue, 0); err != nil {
 		t.Fatal(err)
 	}
-	try := func(user, key string) error {
-		_, err := svc.Reserve(ctx, appcredits.ReserveInput{TenantID: tenant, UserID: user, Feature: usage.FeatureChat, Key: key})
-		return err
+	if _, err := h.reserveAs(svc, "usr_p1", usage.FeatureChat, "1"); lessonplan.CodeOf(err) != lessonplan.CodeAITeacherLimit {
+		t.Fatalf("limite 0 = %v", err)
 	}
-	if err := try("usr_p1", "1"); lessonplan.CodeOf(err) != lessonplan.CodeAITeacherLimit {
-		t.Fatalf("teto padrão 0 = %v", err)
-	}
-	if err := try("usr_p2", "2"); err != nil {
-		t.Fatalf("exceção sem limite = %v", err)
-	}
-	if err := try("usr_coord", "3"); err != nil {
+	if _, err := h.reserveAs(svc, "usr_coord", usage.FeatureChat, "2"); err != nil {
 		t.Fatalf("coordenação não tem teto = %v", err)
 	}
-	if err := svc.SetTeacherCap(ctx, tenant, "x", "usr_coord", appcredits.CapModeValue, 5); lessonplan.CodeOf(err) != lessonplan.CodeValidation {
-		t.Fatalf("teto para coordenação = %v", err)
-	}
-	if err := svc.SetTeacherCap(ctx, tenant, "x", "usr_de_outra", appcredits.CapModeValue, 5); lessonplan.CodeOf(err) != lessonplan.CodeNotFound {
-		t.Fatalf("usuário inexistente = %v", err)
-	}
-	if err := svc.SetTeacherCap(ctx, tenant, "x", "usr_p1", appcredits.CapModeValue, -1); lessonplan.CodeOf(err) != lessonplan.CodeValidation {
-		t.Fatalf("teto negativo = %v", err)
-	}
-	if err := svc.SetTeacherCap(ctx, tenant, "x", "usr_p1", "talvez", 0); lessonplan.CodeOf(err) != lessonplan.CodeValidation {
-		t.Fatalf("modo inválido = %v", err)
-	}
-	// Voltar ao padrão remove a exceção.
-	_ = svc.SetTeacherCap(ctx, tenant, "x", "usr_p2", appcredits.CapModeDefault, 0)
-	if err := try("usr_p2", "4"); lessonplan.CodeOf(err) != lessonplan.CodeAITeacherLimit {
-		t.Fatalf("de volta ao padrão = %v", err)
-	}
-	u, _ := svc.Usage(ctx, tenant)
-	if u.DefaultCap == nil || *u.DefaultCap != 0 {
-		t.Fatalf("padrão = %v", u.DefaultCap)
-	}
-	for _, tu := range u.ByTeacher {
-		if tu.Cap == nil || *tu.Cap != 0 || tu.CapSource != "padrao" || (tu.UserID == "usr_p2" && !tu.CapReached) {
-			t.Errorf("%s: teto %v %s atingido=%v", tu.UserID, tu.Cap, tu.CapSource, tu.CapReached)
+	for _, c := range []struct {
+		user, mode string
+		value      int
+		want       lessonplan.Code
+	}{
+		{"usr_coord", appcredits.CapModeValue, 5, lessonplan.CodeValidation},
+		{"usr_de_outra", appcredits.CapModeValue, 5, lessonplan.CodeNotFound},
+		{"usr_p1", appcredits.CapModeValue, -1, lessonplan.CodeValidation},
+		{"usr_p1", "sem_limite", 0, lessonplan.CodeValidation},
+		{"usr_p1", "padrao", 0, lessonplan.CodeValidation},
+	} {
+		if err := svc.SetTeacherCap(ctx, tenant, "x", c.user, c.mode, c.value); lessonplan.CodeOf(err) != c.want {
+			t.Errorf("%s %s %d = %v", c.user, c.mode, c.value, err)
 		}
+	}
+	_ = svc.SetTeacherCap(ctx, tenant, "x", "usr_p1", appcredits.CapModeAuto, 0)
+	if _, err := h.reserveAs(svc, "usr_p1", usage.FeatureChat, "3"); err != nil {
+		t.Fatalf("de volta à cota = %v", err)
+	}
+	// Cota caiu abaixo do limite (entrou professor): vale a cota.
+	_ = svc.SetTeacherCap(ctx, tenant, "x", "usr_p2", appcredits.CapModeValue, 40)
+	h.addUser(t, "usr_p3", lessonplan.RoleProfessor, identity.StatusActive) // cota 33
+	u, _ := svc.Usage(ctx, tenant)
+	for _, tu := range u.ByTeacher {
+		if tu.UserID == "usr_p2" && (tu.Cap != 33 || tu.CapSource != credits.CapSourceAuto) {
+			t.Fatalf("limite 40 com cota 33 = %d %s", tu.Cap, tu.CapSource)
+		}
+	}
+}
+
+// CR-18: o extra liberado pela coordenação vale só no mês, é gasto só dos
+// pacotes (não come a cota dos outros) e não passa do saldo dos pacotes.
+func TestTeacherExtraUsesOnlyPackages(t *testing.T) {
+	h := newHarness(t, 2, 16, school.CreditsActive) // cota 8
+	svc := h.withCaps()
+	ctx := context.Background()
+	if err := svc.SetTeacherExtra(ctx, tenant, "x", "usr_p1", 1); lessonplan.CodeOf(err) != lessonplan.CodeValidation {
+		t.Fatalf("extra sem pacote = %v", err)
+	}
+	g := h.grant(t, 50)
+	if res, err := h.reserveAs(svc, "usr_p1", usage.FeaturePlanGenerate, "a"); err != nil || res.Source != credits.SourceAllowance {
+		t.Fatalf("dentro da cota = %+v %v", res, err)
+	}
+	if _, err := h.reserveAs(svc, "usr_p1", usage.FeaturePlanGenerate, "b"); lessonplan.CodeOf(err) != lessonplan.CodeAITeacherLimit {
+		t.Fatalf("sem extra = %v", err)
+	}
+	if err := svc.SetTeacherExtra(ctx, tenant, "x", "usr_p1", 16); err != nil {
+		t.Fatal(err)
+	}
+	// Ainda há 8 na franquia (cota do p2), mas o extra sai do pacote.
+	res, err := h.reserveAs(svc, "usr_p1", usage.FeaturePlanGenerate, "c")
+	if err != nil || res.Source != credits.GrantSource(g.ID) {
+		t.Fatalf("extra = %+v %v", res, err)
+	}
+	if res, err := h.reserveAs(svc, "usr_p2", usage.FeaturePlanGenerate, "d"); err != nil || res.Source != credits.SourceAllowance {
+		t.Fatalf("cota do p2 intacta = %+v %v", res, err)
+	}
+	if _, err := h.reserveAs(svc, "usr_p1", usage.FeaturePlanGenerate, "e"); err != nil {
+		t.Fatalf("segundo uso do extra = %v", err)
+	}
+	if _, err := h.reserveAs(svc, "usr_p1", usage.FeaturePlanGenerate, "f"); lessonplan.CodeOf(err) != lessonplan.CodeAITeacherLimit {
+		t.Fatalf("extra esgotado = %v", err)
+	}
+	// Devolver o extra volta ao pacote.
+	if err := svc.Refund(ctx, res, res.Credits, ""); err != nil {
+		t.Fatal(err)
+	}
+	grants, _ := h.repo.ListCreditGrants(ctx, tenant)
+	if grants[0].Remaining != 50-8 {
+		t.Fatalf("pacote depois da devolução = %d", grants[0].Remaining)
+	}
+	if err := svc.SetTeacherExtra(ctx, tenant, "x", "usr_p1", 43); lessonplan.CodeOf(err) != lessonplan.CodeValidation {
+		t.Fatalf("extra acima dos pacotes = %v", err)
+	}
+	if st, _ := svc.TeacherStatus(ctx, tenant, "usr_p1"); st.Base != 8 || st.Extra != 16 || *st.Cap != 24 {
+		t.Fatalf("situação = %+v", st)
+	}
+	// Mês seguinte: o extra não vale mais.
+	h.clock.T = time.Date(2026, 12, 2, 12, 0, 0, 0, time.UTC)
+	if st, _ := svc.TeacherStatus(ctx, tenant, "usr_p1"); st.Extra != 0 || *st.Cap != 8 {
+		t.Fatalf("dezembro = %+v", st)
+	}
+	if err := svc.SetTeacherExtra(ctx, tenant, "x", "usr_p1", 0); err != nil {
+		t.Fatalf("remover extra = %v", err)
 	}
 }
 
