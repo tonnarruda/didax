@@ -86,8 +86,12 @@ type schoolDoc struct {
 	Address   addressDoc `bson:"address,omitempty"`
 	Contact   contactDoc `bson:"contact,omitempty"`
 	Status    string     `bson:"status"`
-	CreatedAt time.Time  `bson:"created_at"`
-	UpdatedAt time.Time  `bson:"updated_at"`
+	// Créditos de IA (SPEC-018 CR-03). Documento antigo sem credits_mode
+	// recebe os padrões em School.Credits.
+	CreditsPerTeacher int       `bson:"credits_per_teacher"`
+	CreditsMode       string    `bson:"credits_mode,omitempty"`
+	CreatedAt         time.Time `bson:"created_at"`
+	UpdatedAt         time.Time `bson:"updated_at"`
 }
 
 type refreshDoc struct {
@@ -432,9 +436,11 @@ func toSchoolDoc(s *school.School) schoolDoc {
 	a := s.Address
 	return schoolDoc{
 		ID: s.ID, Name: s.Name, LegalName: s.LegalName, CNPJ: s.CNPJ,
-		Address: addressDoc{CEP: a.CEP, Street: a.Street, Number: a.Number, Complement: a.Complement, District: a.District, City: a.City, UF: a.UF},
-		Contact: contactDoc{Name: s.Contact.Name, Email: s.Contact.Email, Phone: s.Contact.Phone},
-		Status:  string(s.Status), CreatedAt: s.CreatedAt, UpdatedAt: s.UpdatedAt,
+		Address:           addressDoc{CEP: a.CEP, Street: a.Street, Number: a.Number, Complement: a.Complement, District: a.District, City: a.City, UF: a.UF},
+		Contact:           contactDoc{Name: s.Contact.Name, Email: s.Contact.Email, Phone: s.Contact.Phone},
+		Status:            string(s.Status),
+		CreditsPerTeacher: s.CreditsPerTeacher, CreditsMode: string(s.CreditsMode),
+		CreatedAt: s.CreatedAt, UpdatedAt: s.UpdatedAt,
 	}
 }
 
@@ -442,9 +448,11 @@ func (d schoolDoc) toDomain() *school.School {
 	a := d.Address
 	return &school.School{
 		ID: d.ID, Name: d.Name, LegalName: d.LegalName, CNPJ: d.CNPJ,
-		Address: school.Address{CEP: a.CEP, Street: a.Street, Number: a.Number, Complement: a.Complement, District: a.District, City: a.City, UF: a.UF},
-		Contact: school.Contact{Name: d.Contact.Name, Email: d.Contact.Email, Phone: d.Contact.Phone},
-		Status:  school.Status(d.Status), CreatedAt: d.CreatedAt.UTC(), UpdatedAt: d.UpdatedAt.UTC(),
+		Address:           school.Address{CEP: a.CEP, Street: a.Street, Number: a.Number, Complement: a.Complement, District: a.District, City: a.City, UF: a.UF},
+		Contact:           school.Contact{Name: d.Contact.Name, Email: d.Contact.Email, Phone: d.Contact.Phone},
+		Status:            school.Status(d.Status),
+		CreditsPerTeacher: d.CreditsPerTeacher, CreditsMode: school.CreditsMode(d.CreditsMode),
+		CreatedAt: d.CreatedAt.UTC(), UpdatedAt: d.UpdatedAt.UTC(),
 	}
 }
 

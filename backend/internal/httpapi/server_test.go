@@ -59,6 +59,13 @@ func newAPI(t *testing.T) *api {
 
 func newAPIWithBNCC(t *testing.T, catalog *bncc.Catalog) *api {
 	t.Helper()
+	return newAPIWithDeps(t, catalog, nil)
+}
+
+// newAPIWithDeps deixa o teste completar as dependências (ex.: créditos de IA)
+// com o mesmo repositório e relógio do servidor.
+func newAPIWithDeps(t *testing.T, catalog *bncc.Catalog, extra func(repo *memrepo.Repo, clock *sys.FixedClock, deps *httpapi.Deps)) *api {
+	t.Helper()
 	t.Setenv("BLOB_ENCRYPTION_KEY", "")
 	fake := &ai.Fake{}
 	repo := memrepo.New()
@@ -95,7 +102,7 @@ func newAPIWithBNCC(t *testing.T, catalog *bncc.Catalog) *api {
 	assessmentsSvc.WithChangeLock(gradebookSvc)
 	classesSvc.WithAttendanceLock(gradebookSvc)
 	correctionsSvc := corrections.New(repo, fake, clock, &sys.SeqIDGen{}, repo, repo, scanStore).WithGradeLock(gradebookSvc)
-	srv := httpapi.NewServer(httpapi.Deps{
+	deps := httpapi.Deps{
 		Plans: svc, Classes: classesSvc,
 		Settings:      settingsSvc,
 		Calendar:      calendarSvc,
@@ -111,7 +118,11 @@ func newAPIWithBNCC(t *testing.T, catalog *bncc.Catalog) *api {
 		AIChat:        chatSvc,
 		Home:          home.New(repo, repo, repo, repo, repo, calendarSvc, reportsSvc, chatSvc, settingsSvc, clock),
 		Notifications: notifications.New(calendarSvc, repo, repo, clock),
-	}, httpapi.NewDevAuth(), slog.New(slog.NewTextHandler(io.Discard, nil)), catalog)
+	}
+	if extra != nil {
+		extra(repo, clock, &deps)
+	}
+	srv := httpapi.NewServer(deps, httpapi.NewDevAuth(), slog.New(slog.NewTextHandler(io.Discard, nil)), catalog)
 	return &api{t: t, handler: srv.Handler(), fake: fake, srv: srv}
 }
 

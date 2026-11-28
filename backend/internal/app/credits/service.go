@@ -1,0 +1,754 @@
+// Package credits cobra a IA em créditos da escola (SPEC-018): reserva antes
+// da chamada, devolve na falha e libera pacotes extras.
+//
+// A ordem das escritas é o que dispensa transação: primeiro o $inc atômico na
+// origem (franquia ou pacote), depois a linha do extrato. Se a linha não pode
+// ser gravada, o débito é desfeito e a ação não segue (nunca há chamada à IA
+// sem extrato).
+package credits
+
+import (
+	"context"
+	"errors"
+	"log/slog"
+	"sort"
+	"strings"
+	"time"
+
+	"github.com/tonnarruda/didax/backend/internal/domain/credits"
+	"github.com/tonnarruda/didax/backend/internal/domain/identity"
+	"github.com/tonnarruda/didax/backend/internal/domain/lessonplan"
+	"github.com/tonnarruda/didax/backend/internal/domain/school"
+	"github.com/tonnarruda/didax/backend/internal/domain/usage"
+	"github.com/tonnarruda/didax/backend/internal/pkg/sys"
+	"github.com/tonnarruda/didax/backend/internal/ports"
+)
+
+// maxUnits limita as unidades de uma ação (arquivos da correção por foto).
+const maxUnits = 200
+
+// Service é o caso de uso dos créditos de IA.
+type Service struct {
+	schools  ports.SchoolRepository
+	teachers ports.TeacherDirectory
+	store    ports.CreditStore
+	clock    sys.Clock
+	ids      sys.IDGen
+	log      *slog.Logger
+	users    ports.UserDirectory   // opcional: nomes no consumo por usuário
+	caps     ports.TeacherCapStore // opcional: teto mensal por professor (CR-18)
+}
+
+// WithTeacherCaps liga o teto mensal por professor definido pela coordenação.
+// Precisa de WithUsers para saber quem é professor.
+func (s *Service) WithTeacherCaps(caps ports.TeacherCapStore) *Service {
+	s.caps = caps
+	return s
+}
+
+// New monta o serviço. log pode ser nil.
+func New(schools ports.SchoolRepository, teachers ports.TeacherDirectory, store ports.CreditStore, clock sys.Clock, ids sys.IDGen, log *slog.Logger) *Service {
+	if log == nil {
+		log = slog.New(slog.DiscardHandler)
+	}
+	return &Service{schools: schools, teachers: teachers, store: store, clock: clock, ids: ids, log: log}
+}
+
+// ReserveInput é uma ação de IA a cobrar.
+type ReserveInput struct {
+	TenantID string
+	UserID   string
+	Feature  usage.Feature
+	// Units multiplica o peso (arquivos da correção por foto). Zero vale 1.
+	Units int
+	// Key é a chave de idempotência da ação: a mesma chave nunca debita duas vezes.
+	Key string
+}
+
+// Reservation é o débito de uma ação, guardado para a devolução (CR-07).
+type Reservation struct {
+	Key      string
+	TenantID string
+	UserID   string
+	Period   string
+	Feature  usage.Feature
+	Credits  int
+	Source   string
+	// Overage indica escola em modo sombra sem saldo: nada foi descontado.
+	Overage bool
+	// UserCounted indica que o uso do usuário no mês também foi somado (CR-18).
+	UserCounted bool
+}
+
+// Reserve cobra a ação antes da chamada à IA (CR-06). Ordem: franquia do mês
+// (com qualquer saldo, a ação inteira sai dela); senão o pacote válido que
+// vence primeiro e cobre a ação inteira. Sem saldo: AIQuotaExhausted no modo
+// ativo; no modo sombra, linha "overage" e a ação segue.
+func (s *Service) Reserve(ctx context.Context, in ReserveInput) (Reservation, error) {
+	weight, ok := credits.Weight(in.Feature)
+	if !ok {
+		return Reservation{}, lessonplan.Internal("funcionalidade de IA sem peso de créditos: "+string(in.Feature), nil)
+	}
+	units := in.Units
+	if units == 0 {
+		units = 1
+	}
+	if units < 0 || units > maxUnits {
+		return Reservation{}, lessonplan.Invalid("quantidade inválida para cobrança de créditos",
+			lessonplan.FieldError{Field: "units", Reason: "out_of_range"})
+	}
+	if strings.TrimSpace(in.TenantID) == "" || strings.TrimSpace(in.Key) == "" {
+		return Reservation{}, lessonplan.Internal("reserva de créditos sem escola ou chave", nil)
+	}
+	if prev, err := s.store.FindCreditEntry(ctx, in.Key); err == nil {
+		return s.reservationFrom(*prev), nil
+	} else if lessonplan.CodeOf(err) != lessonplan.CodeNotFound {
+		return Reservation{}, err
+	}
+
+	sch, err := s.schools.FindSchool(ctx, in.TenantID)
+	if err != nil {
+		return Reservation{}, err
+	}
+	perTeacher, mode := sch.Credits()
+	now := s.clock.Now()
+	period, err := s.syncPeriod(ctx, in.TenantID, perTeacher)
+	if err != nil {
+		return Reservation{}, err
+	}
+	res := Reservation{
+		Key: in.Key, TenantID: in.TenantID, UserID: in.UserID, Period: period.Period,
+		Feature: in.Feature, Credits: weight * units,
+	}
+
+	// Teto do professor antes da franquia (CR-18): vale nos dois modos, porque
+	// é escolha da coordenação, não cobrança do Didax.
+	if s.caps != nil && in.UserID != "" {
+		cap, err := s.capFor(ctx, in.TenantID, in.UserID)
+		if err != nil {
+			return Reservation{}, err
+		}
+		ok, err := s.caps.DebitUserPeriod(ctx, in.TenantID, res.Period, in.UserID, res.Credits, cap)
+		if err != nil {
+			return Reservation{}, err
+		}
+		if !ok {
+			return Reservation{}, lessonplan.AITeacherLimitReached()
+		}
+		res.UserCounted = true
+	}
+
+	res.Source, err = s.debit(ctx, res)
+	if err != nil {
+		s.undo(ctx, res, res.Credits)
+		return Reservation{}, err
+	}
+	kind := credits.KindDebit
+	if res.Source == "" {
+		if mode == school.CreditsActive {
+			s.undo(ctx, res, res.Credits)
+			return Reservation{}, lessonplan.AIQuotaExhausted()
+		}
+		res.Source, res.Overage, kind = credits.SourceOverage, true, credits.KindOverage
+	}
+
+	entry := credits.Entry{
+		ID: res.Key, TenantID: res.TenantID, UserID: res.UserID, Period: res.Period, Kind: kind,
+		Feature: res.Feature, Credits: res.Credits, Source: res.Source,
+		WeightsVersion: credits.WeightsVersion, At: now,
+	}
+	if err := s.store.InsertCreditEntry(ctx, entry); err != nil {
+		// Sem linha no extrato, o débito não existe: desfaz e não segue.
+		s.undo(ctx, res, res.Credits)
+		if errors.Is(err, ports.ErrCreditEntryExists) {
+			prev, ferr := s.store.FindCreditEntry(ctx, res.Key)
+			if ferr != nil {
+				return Reservation{}, ferr
+			}
+			return s.reservationFrom(*prev), nil
+		}
+		return Reservation{}, lessonplan.AIUnavailable(err)
+	}
+	return res, nil
+}
+
+// debit tenta a franquia e depois os pacotes. Devolve a origem, ou "" sem saldo.
+func (s *Service) debit(ctx context.Context, res Reservation) (string, error) {
+	ok, err := s.store.DebitAllowance(ctx, res.TenantID, res.Period, res.Credits)
+	if err != nil {
+		return "", err
+	}
+	if ok {
+		return credits.SourceAllowance, nil
+	}
+	grants, err := s.store.ListCreditGrants(ctx, res.TenantID)
+	if err != nil {
+		return "", err
+	}
+	now := s.clock.Now()
+	for _, g := range grants {
+		if !g.Usable(now) || g.Remaining < res.Credits {
+			continue
+		}
+		ok, err := s.store.DebitGrant(ctx, g.ID, res.Credits, now)
+		if err != nil {
+			return "", err
+		}
+		if ok {
+			return credits.GrantSource(g.ID), nil
+		}
+	}
+	return "", nil
+}
+
+// undo devolve amount à origem da reserva e ao uso do professor. Falha aqui
+// fica no log: o extrato é a referência para conciliar.
+func (s *Service) undo(ctx context.Context, res Reservation, amount int) {
+	if res.UserCounted && s.caps != nil {
+		if err := s.caps.CreditUserPeriod(ctx, res.TenantID, res.Period, res.UserID, amount); err != nil {
+			s.log.ErrorContext(ctx, "créditos: devolução ao uso do professor falhou",
+				slog.String("tenant", res.TenantID), slog.String("key", res.Key), slog.String("error", err.Error()))
+		}
+	}
+	var err error
+	switch id := credits.GrantID(res.Source); {
+	case res.Source == credits.SourceAllowance:
+		err = s.store.CreditAllowance(ctx, res.TenantID, res.Period, amount)
+	case id != "":
+		err = s.store.CreditGrant(ctx, id, amount)
+	}
+	if err != nil {
+		s.log.ErrorContext(ctx, "créditos: devolução à origem falhou",
+			slog.String("tenant", res.TenantID), slog.String("key", res.Key),
+			slog.String("source", res.Source), slog.Int("credits", amount), slog.String("error", err.Error()))
+	}
+}
+
+// Refund devolve amount créditos da reserva (CR-07). tag separa devoluções
+// parciais da mesma ação (um arquivo da correção por foto); vazio devolve a
+// ação inteira. Idempotente: a mesma tag não devolve duas vezes.
+func (s *Service) Refund(ctx context.Context, res Reservation, amount int, tag string) error {
+	if amount < 1 || amount > res.Credits {
+		return lessonplan.Internal("devolução de créditos fora do valor reservado", nil)
+	}
+	id := res.Key + ":refund"
+	if tag != "" {
+		id += ":" + tag
+	}
+	entry := credits.Entry{
+		ID: id, TenantID: res.TenantID, UserID: res.UserID, Period: res.Period, Kind: credits.KindRefund,
+		Feature: res.Feature, Credits: amount, Source: res.Source,
+		WeightsVersion: credits.WeightsVersion, At: s.clock.Now(),
+	}
+	if err := s.store.InsertCreditEntry(ctx, entry); err != nil {
+		if errors.Is(err, ports.ErrCreditEntryExists) {
+			return nil
+		}
+		return err
+	}
+	s.undo(ctx, res, amount)
+	return nil
+}
+
+// GrantInput é uma liberação de créditos pelo operador (CR-10).
+type GrantInput struct {
+	TenantID   string
+	Credits    int
+	Reason     credits.Reason
+	Note       string
+	OperatorID string
+}
+
+// Grant libera um pacote de créditos para a escola, válido por 12 meses.
+func (s *Service) Grant(ctx context.Context, in GrantInput) (credits.Grant, error) {
+	if _, err := s.schools.FindSchool(ctx, in.TenantID); err != nil {
+		return credits.Grant{}, err
+	}
+	now := s.clock.Now()
+	g, err := credits.NewGrant(s.ids.NewID("grt"), in.TenantID, in.Credits, in.Reason, strings.TrimSpace(in.Note), in.OperatorID, now)
+	if err != nil {
+		return credits.Grant{}, err
+	}
+	if err := s.store.InsertCreditGrant(ctx, g); err != nil {
+		return credits.Grant{}, err
+	}
+	entry := credits.Entry{
+		ID: "grant:" + g.ID, TenantID: g.TenantID, Period: credits.Period(now), Kind: credits.KindGrant,
+		Credits: g.Credits, Source: credits.GrantSource(g.ID), Reason: g.Reason, Note: g.Note,
+		OperatorID: g.OperatorID, At: now,
+	}
+	if err := s.store.InsertCreditEntry(ctx, entry); err != nil && !errors.Is(err, ports.ErrCreditEntryExists) {
+		return credits.Grant{}, err
+	}
+	return g, nil
+}
+
+// Balance é o saldo de créditos da escola no mês corrente (base de CR-11).
+type Balance struct {
+	Period     string
+	Mode       school.CreditsMode
+	PerTeacher int
+	Teachers   int
+	Allowance  int
+	Used       int
+	// Grants são os pacotes ainda utilizáveis, o que vence primeiro antes.
+	Grants []credits.Grant
+	// Available = o que sobra da franquia + saldo dos pacotes utilizáveis.
+	Available int
+	// Blocked indica que a IA está bloqueada: modo ativo sem saldo.
+	Blocked bool
+}
+
+// Balance calcula o saldo do mês corrente.
+func (s *Service) Balance(ctx context.Context, tenantID string) (Balance, error) {
+	sch, err := s.schools.FindSchool(ctx, tenantID)
+	if err != nil {
+		return Balance{}, err
+	}
+	perTeacher, mode := sch.Credits()
+	p, err := s.syncPeriod(ctx, tenantID, perTeacher)
+	if err != nil {
+		return Balance{}, err
+	}
+	all, err := s.store.ListCreditGrants(ctx, tenantID)
+	if err != nil {
+		return Balance{}, err
+	}
+	now := s.clock.Now()
+	b := Balance{
+		Period: p.Period, Mode: mode, PerTeacher: p.PerTeacher, Teachers: len(p.Teachers),
+		Allowance: p.Allowance, Used: p.Used, Grants: []credits.Grant{}, Available: p.Remaining(),
+	}
+	for _, g := range all {
+		if g.Usable(now) {
+			b.Grants = append(b.Grants, g)
+			b.Available += g.Remaining
+		}
+	}
+	b.Blocked = mode == school.CreditsActive && b.Available == 0
+	return b, nil
+}
+
+// Entries devolve o extrato da escola, mais recente primeiro.
+func (s *Service) Entries(ctx context.Context, tenantID string, limit int) ([]credits.Entry, error) {
+	return s.store.ListCreditEntries(ctx, tenantID, limit)
+}
+
+// syncPeriod garante o período corrente e une os professores ativos de agora.
+// Contar a cada consulta dispensa ganchos na ativação de usuário: professor
+// novo entra na próxima cobrança; quem sai continua no conjunto do mês (CR-04).
+func (s *Service) syncPeriod(ctx context.Context, tenantID string, perTeacher int) (credits.PeriodState, error) {
+	ids, err := s.teachers.ActiveTeacherIDs(ctx, tenantID)
+	if err != nil {
+		return credits.PeriodState{}, err
+	}
+	now := s.clock.Now()
+	return s.store.SyncCreditPeriod(ctx, tenantID, credits.Period(now), perTeacher, ids, now)
+}
+
+func (s *Service) reservationFrom(e credits.Entry) Reservation {
+	return Reservation{
+		Key: e.ID, TenantID: e.TenantID, UserID: e.UserID, Period: e.Period, Feature: e.Feature,
+		Credits: e.Credits, Source: e.Source, Overage: e.Kind == credits.KindOverage,
+		// Com teto ligado, toda reserva com usuário soma o uso dele (CR-18).
+		UserCounted: s.caps != nil && e.UserID != "",
+	}
+}
+
+// capFor devolve o teto efetivo do usuário. Só professor tem teto: o uso da
+// coordenação no Tuco não é limitado pela coordenação.
+func (s *Service) capFor(ctx context.Context, tenantID, userID string) (*int, error) {
+	if s.users == nil {
+		return nil, nil
+	}
+	u, err := s.users.FindUserByID(ctx, userID)
+	if err != nil || u.TenantID != tenantID || u.Role != lessonplan.RoleProfessor {
+		return nil, nil
+	}
+	caps, err := s.caps.TeacherCaps(ctx, tenantID)
+	if err != nil {
+		return nil, err
+	}
+	cap, _ := caps.For(userID)
+	return cap, nil
+}
+
+// TeacherStatus é a situação do professor contra o próprio teto (CR-18).
+type TeacherStatus struct {
+	Cap     *int // nil = sem limite
+	Source  string
+	Used    int
+	Blocked bool
+}
+
+// TeacherStatus devolve o teto e o uso do mês do usuário.
+func (s *Service) TeacherStatus(ctx context.Context, tenantID, userID string) (TeacherStatus, error) {
+	if s.caps == nil {
+		return TeacherStatus{}, nil
+	}
+	period := credits.Period(s.clock.Now())
+	used, err := s.caps.UserPeriodUsed(ctx, tenantID, period, userID)
+	if err != nil {
+		return TeacherStatus{}, err
+	}
+	cap, err := s.capFor(ctx, tenantID, userID)
+	if err != nil {
+		return TeacherStatus{}, err
+	}
+	src := credits.CapSourceNone
+	if cap != nil {
+		caps, _ := s.caps.TeacherCaps(ctx, tenantID)
+		_, src = caps.For(userID)
+	}
+	return TeacherStatus{Cap: cap, Source: src, Used: used, Blocked: cap != nil && used >= *cap}, nil
+}
+
+// SetTeacherDefaultCap grava o teto padrão da escola (nil = sem teto padrão).
+func (s *Service) SetTeacherDefaultCap(ctx context.Context, tenantID, by string, cap *int) error {
+	if s.caps == nil {
+		return lessonplan.Internal("teto por professor não configurado", nil)
+	}
+	if cap != nil {
+		if err := credits.ValidCap(*cap); err != nil {
+			return err
+		}
+	}
+	return s.caps.SetTeacherDefaultCap(ctx, tenantID, cap, by, s.clock.Now())
+}
+
+// Modos do teto de um professor.
+const (
+	CapModeDefault   = "padrao"     // volta ao padrão da escola
+	CapModeUnlimited = "sem_limite" // sem teto, mesmo com padrão
+	CapModeValue     = "valor"      // teto próprio
+)
+
+// SetTeacherCap define o teto de um professor da escola.
+func (s *Service) SetTeacherCap(ctx context.Context, tenantID, by, userID, mode string, value int) error {
+	if s.caps == nil || s.users == nil {
+		return lessonplan.Internal("teto por professor não configurado", nil)
+	}
+	u, err := s.users.FindUserByID(ctx, userID)
+	if err != nil || u.TenantID != tenantID {
+		return lessonplan.NotFound("professor não encontrado")
+	}
+	if u.Role != lessonplan.RoleProfessor {
+		return lessonplan.Invalid("só professores têm teto de IA",
+			lessonplan.FieldError{Field: "user_id", Reason: "not_a_teacher"})
+	}
+	var override *credits.CapOverride
+	switch mode {
+	case CapModeDefault:
+	case CapModeUnlimited:
+		override = &credits.CapOverride{Unlimited: true}
+	case CapModeValue:
+		if err := credits.ValidCap(value); err != nil {
+			return err
+		}
+		override = &credits.CapOverride{Value: value}
+	default:
+		return lessonplan.Invalid("modo do teto inválido: use padrao, sem_limite ou valor",
+			lessonplan.FieldError{Field: "mode", Reason: "invalid"})
+	}
+	return s.caps.SetTeacherCap(ctx, tenantID, userID, override, by, s.clock.Now())
+}
+
+// UserUsage é o consumo líquido de um usuário no mês, em créditos.
+type UserUsage struct {
+	UserID  string
+	Name    string
+	Credits int
+}
+
+// FeatureUsage é o consumo líquido de uma funcionalidade no mês, em créditos.
+type FeatureUsage struct {
+	Feature usage.Feature
+	Credits int
+}
+
+// TeacherUsage é o consumo de um professor: mês corrente, mês anterior e o
+// detalhe por funcionalidade do mês corrente (CR-11).
+type TeacherUsage struct {
+	UserID      string
+	Name        string
+	Active      bool // professor ativo hoje; desativado aparece se usou no mês ou no anterior
+	Credits     int
+	PrevCredits int
+	ByFeature   []FeatureUsage
+	Cap         *int   // teto efetivo (CR-18); nil = sem limite
+	CapSource   string // padrao, individual ou vazio
+	CapReached  bool
+}
+
+// StaffUsage é o consumo de quem não é professor (coordenação, administração)
+// ou de usuário que não existe mais. Fica separado dos professores.
+type StaffUsage struct {
+	UserID  string
+	Name    string
+	Role    lessonplan.Role // vazio: usuário removido
+	Credits int
+}
+
+// MonthUsage é o saldo do mês mais o consumo por usuário e por funcionalidade (CR-11).
+type MonthUsage struct {
+	Balance
+	PrevPeriod string
+	ByUser     []UserUsage // todos os usuários com consumo, maior primeiro (backoffice)
+	ByFeature  []FeatureUsage
+	// ByTeacher traz todos os professores ativos, inclusive os que não usaram
+	// a IA, e os desativados que usaram no mês ou no anterior.
+	ByTeacher []TeacherUsage
+	// Staff traz coordenação, administração e usuários removidos com consumo no mês.
+	Staff []StaffUsage
+	// DefaultCap é o teto padrão por professor (CR-18); nil = sem teto padrão.
+	DefaultCap *int
+}
+
+// WithUsers liga a busca de nomes e papéis para o consumo por usuário.
+func (s *Service) WithUsers(users ports.UserDirectory) *Service {
+	s.users = users
+	return s
+}
+
+// netCredits é o efeito de uma linha no consumo: débitos e excedentes somam,
+// devoluções subtraem; liberação e ajuste de pacote não são consumo.
+func netCredits(e credits.Entry) (int, bool) {
+	switch e.Kind {
+	case credits.KindDebit, credits.KindOverage:
+		return e.Credits, true
+	case credits.KindRefund:
+		return -e.Credits, true
+	}
+	return 0, false
+}
+
+func sortFeatures(m map[usage.Feature]int) []FeatureUsage {
+	out := make([]FeatureUsage, 0, len(m))
+	for f, n := range m {
+		if n != 0 {
+			out = append(out, FeatureUsage{Feature: f, Credits: n})
+		}
+	}
+	sort.Slice(out, func(i, j int) bool {
+		if out[i].Credits != out[j].Credits {
+			return out[i].Credits > out[j].Credits
+		}
+		return out[i].Feature < out[j].Feature
+	})
+	return out
+}
+
+// Usage devolve o saldo e o consumo líquido do mês corrente, com o mês
+// anterior para comparação.
+func (s *Service) Usage(ctx context.Context, tenantID string) (MonthUsage, error) {
+	b, err := s.Balance(ctx, tenantID)
+	if err != nil {
+		return MonthUsage{}, err
+	}
+	prevPeriod := credits.PreviousPeriod(b.Period)
+	entries, err := s.store.ListCreditEntriesInPeriod(ctx, tenantID, b.Period)
+	if err != nil {
+		return MonthUsage{}, err
+	}
+	prevEntries, err := s.store.ListCreditEntriesInPeriod(ctx, tenantID, prevPeriod)
+	if err != nil {
+		return MonthUsage{}, err
+	}
+
+	byUser := map[string]int{}
+	prevByUser := map[string]int{}
+	byFeature := map[usage.Feature]int{}
+	userFeatures := map[string]map[usage.Feature]int{}
+	for _, e := range entries {
+		n, ok := netCredits(e)
+		if !ok {
+			continue
+		}
+		byUser[e.UserID] += n
+		byFeature[e.Feature] += n
+		if userFeatures[e.UserID] == nil {
+			userFeatures[e.UserID] = map[usage.Feature]int{}
+		}
+		userFeatures[e.UserID][e.Feature] += n
+	}
+	for _, e := range prevEntries {
+		if n, ok := netCredits(e); ok {
+			prevByUser[e.UserID] += n
+		}
+	}
+
+	type person struct {
+		name   string
+		role   lessonplan.Role
+		active bool
+	}
+	people := map[string]person{}
+	if s.users != nil {
+		if list, err := s.users.ListUsersByTenant(ctx, tenantID); err == nil {
+			for _, u := range list {
+				people[u.ID] = person{name: u.Name, role: u.Role, active: u.Status.Effective() == identity.StatusActive}
+			}
+		}
+	}
+
+	out := MonthUsage{Balance: b, PrevPeriod: prevPeriod, ByUser: []UserUsage{}, ByFeature: sortFeatures(byFeature),
+		ByTeacher: []TeacherUsage{}, Staff: []StaffUsage{}}
+	for id, n := range byUser {
+		if n != 0 {
+			out.ByUser = append(out.ByUser, UserUsage{UserID: id, Name: people[id].name, Credits: n})
+		}
+	}
+	sort.Slice(out.ByUser, func(i, j int) bool {
+		if out.ByUser[i].Credits != out.ByUser[j].Credits {
+			return out.ByUser[i].Credits > out.ByUser[j].Credits
+		}
+		return out.ByUser[i].UserID < out.ByUser[j].UserID
+	})
+
+	var caps credits.TeacherCaps
+	if s.caps != nil {
+		if caps, err = s.caps.TeacherCaps(ctx, tenantID); err != nil {
+			return MonthUsage{}, err
+		}
+		out.DefaultCap = caps.Default
+	}
+	for id, p := range people {
+		if p.role != lessonplan.RoleProfessor {
+			continue
+		}
+		if !p.active && byUser[id] == 0 && prevByUser[id] == 0 {
+			continue
+		}
+		tu := TeacherUsage{
+			UserID: id, Name: p.name, Active: p.active, Credits: byUser[id], PrevCredits: prevByUser[id],
+			ByFeature: sortFeatures(userFeatures[id]),
+		}
+		if s.caps != nil {
+			tu.Cap, tu.CapSource = caps.For(id)
+			tu.CapReached = tu.Cap != nil && tu.Credits >= *tu.Cap
+		}
+		out.ByTeacher = append(out.ByTeacher, tu)
+	}
+	sort.Slice(out.ByTeacher, func(i, j int) bool {
+		a, b := out.ByTeacher[i], out.ByTeacher[j]
+		if a.Credits != b.Credits {
+			return a.Credits > b.Credits
+		}
+		if a.Name != b.Name {
+			return a.Name < b.Name
+		}
+		return a.UserID < b.UserID
+	})
+
+	for id, n := range byUser {
+		p, known := people[id]
+		if n == 0 || (known && p.role == lessonplan.RoleProfessor) {
+			continue
+		}
+		out.Staff = append(out.Staff, StaffUsage{UserID: id, Name: p.name, Role: p.role, Credits: n})
+	}
+	sort.Slice(out.Staff, func(i, j int) bool {
+		if out.Staff[i].Credits != out.Staff[j].Credits {
+			return out.Staff[i].Credits > out.Staff[j].Credits
+		}
+		return out.Staff[i].UserID < out.Staff[j].UserID
+	})
+	return out, nil
+}
+
+// Threshold é o aviso de consumo da franquia do mês (CR-09).
+type Threshold int
+
+const (
+	ThresholdNone Threshold = 0
+	Threshold80   Threshold = 80
+	Threshold100  Threshold = 100
+)
+
+// Threshold indica se a franquia do mês passou de 80% ou chegou a 100%.
+// Franquia zero não avisa (não há o que esgotar).
+func (b Balance) Threshold() Threshold {
+	switch {
+	case b.Allowance <= 0:
+		return ThresholdNone
+	case b.Used >= b.Allowance:
+		return Threshold100
+	case b.Used*100 >= b.Allowance*80:
+		return Threshold80
+	}
+	return ThresholdNone
+}
+
+// AdjustInput tira créditos de um pacote liberado por engano (CR-10).
+type AdjustInput struct {
+	TenantID   string
+	GrantID    string
+	Credits    int
+	Note       string
+	OperatorID string
+}
+
+// Adjust tira créditos de um pacote da escola. A liberação não se desfaz: o
+// ajuste é outra linha do extrato, e o pacote nunca fica negativo.
+func (s *Service) Adjust(ctx context.Context, in AdjustInput) (credits.Grant, error) {
+	if in.Credits < 1 || in.Credits > credits.MaxGrant {
+		return credits.Grant{}, lessonplan.Invalid("quantidade de créditos deve ficar entre 1 e 100.000",
+			lessonplan.FieldError{Field: "credits", Reason: "out_of_range"})
+	}
+	note := strings.TrimSpace(in.Note)
+	if note == "" {
+		return credits.Grant{}, lessonplan.Invalid("informe o motivo do ajuste",
+			lessonplan.FieldError{Field: "note", Reason: "required"})
+	}
+	g, err := s.findGrant(ctx, in.TenantID, in.GrantID)
+	if err != nil {
+		return credits.Grant{}, err
+	}
+	ok, err := s.store.AdjustCreditGrant(ctx, g.ID, in.Credits)
+	if err != nil {
+		return credits.Grant{}, err
+	}
+	if !ok {
+		return credits.Grant{}, lessonplan.Invalid("o pacote não tem esse saldo para ajustar",
+			lessonplan.FieldError{Field: "credits", Reason: "exceeds_remaining"})
+	}
+	now := s.clock.Now()
+	entry := credits.Entry{
+		ID: s.ids.NewID("adj"), TenantID: g.TenantID, Period: credits.Period(now), Kind: credits.KindAdjust,
+		Credits: in.Credits, Source: credits.GrantSource(g.ID), Note: note, OperatorID: in.OperatorID, At: now,
+	}
+	if err := s.store.InsertCreditEntry(ctx, entry); err != nil {
+		if cerr := s.store.CreditGrant(ctx, g.ID, in.Credits); cerr != nil {
+			s.log.ErrorContext(ctx, "créditos: desfazer ajuste falhou", slog.String("grant", g.ID), slog.String("error", cerr.Error()))
+		}
+		return credits.Grant{}, err
+	}
+	g.Remaining -= in.Credits
+	return g, nil
+}
+
+func (s *Service) findGrant(ctx context.Context, tenantID, grantID string) (credits.Grant, error) {
+	list, err := s.store.ListCreditGrants(ctx, tenantID)
+	if err != nil {
+		return credits.Grant{}, err
+	}
+	for _, g := range list {
+		if g.ID == grantID {
+			return g, nil
+		}
+	}
+	return credits.Grant{}, lessonplan.NotFound("pacote não encontrado")
+}
+
+// Grants devolve todos os pacotes da escola, inclusive vencidos e zerados.
+func (s *Service) Grants(ctx context.Context, tenantID string) ([]credits.Grant, error) {
+	return s.store.ListCreditGrants(ctx, tenantID)
+}
+
+// EntriesSince devolve as linhas de todas as escolas a partir do período (CR-15).
+func (s *Service) EntriesSince(ctx context.Context, fromPeriod string) ([]credits.Entry, error) {
+	return s.store.ListCreditEntriesSince(ctx, fromPeriod)
+}
+
+// Now expõe o relógio do serviço (período corrente do backoffice).
+func (s *Service) Now() time.Time { return s.clock.Now() }

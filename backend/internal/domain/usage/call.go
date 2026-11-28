@@ -24,6 +24,17 @@ const (
 	FeatureUnknown Feature = "desconhecida"
 )
 
+// Features lista as funcionalidades de IA do produto, sem FeatureUnknown. Toda
+// funcionalidade nova entra aqui; o teste da tabela de créditos (SPEC-018 CR-01)
+// falha se alguma ficar sem peso.
+func Features() []Feature {
+	return []Feature{
+		FeaturePlanGenerate, FeaturePlanTransform, FeaturePlanAnnual, FeaturePlanSequence,
+		FeaturePlanClarify, FeatureQuestions, FeatureAssessment, FeatureMaterial,
+		FeatureScanGrade, FeatureFeedback, FeatureChat,
+	}
+}
+
 type callKey struct{}
 
 // Origin é quem e onde originou a chamada: escola, usuário e funcionalidade.

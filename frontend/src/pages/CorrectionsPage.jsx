@@ -16,6 +16,7 @@ import { scoreLabel } from '../lib/format.js'
 import { distinctMessages } from '../lib/scanBatches.js'
 import './ModulePages.css'
 import './CorrectionsPage.css'
+import { useAIBlocked } from '../hooks/useAICredits.jsx'
 
 function answerText(answer) {
   return (answer?.text ?? answer?.Text ?? '').trim()
@@ -42,6 +43,7 @@ function indexById(items = []) {
 }
 
 export default function CorrectionsPage() {
+  const aiBlocked = useAIBlocked()
   const { readOnly, isStudent } = useRole()
   const [filters, setFilters] = useState({ assessment_id: '', class_id: '', status: '' })
   const [selected, setSelected] = useState(null)
@@ -189,7 +191,7 @@ export default function CorrectionsPage() {
         </div>
         {!readOnly && !isStudent && (
           <div className="module-actions">
-            <button className="btn btn--primary" type="button" onClick={() => setImportOpen(true)}>
+            <button className="btn btn--primary" type="button" onClick={() => setImportOpen(true)} disabled={aiBlocked}>
               <IconDownload /> Importar provas
             </button>
           </div>
@@ -264,6 +266,7 @@ export default function CorrectionsPage() {
 }
 
 function CorrectionModal({ selected, readOnly, isStudent, onClose, onChange, onGrade, onSuggest, onAutoGrade }) {
+  const aiBlocked = useAIBlocked()
   const byIndex = answersByIndex(selected.submission.answers)
   const examItems = selected.assessment?.items ?? []
   const totalWeight = examItems.reduce((sum, item) => sum + (Number(item.points) || 0), 0)
@@ -426,7 +429,7 @@ function CorrectionModal({ selected, readOnly, isStudent, onClose, onChange, onG
               />
             </Field>
             {!readOnly && (
-              <button className="btn btn--ghost" type="button" disabled={selected.busy || selected.aiBusy} onClick={onSuggest}>
+              <button className="btn btn--ghost" type="button" disabled={selected.busy || selected.aiBusy || aiBlocked} onClick={onSuggest}>
                 {selected.aiBusy ? <Spinner /> : <IconSparkles />} Sugerir devolutiva com IA
               </button>
             )}

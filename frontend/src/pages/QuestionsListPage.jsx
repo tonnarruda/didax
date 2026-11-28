@@ -18,6 +18,7 @@ import { Banner, Field, Modal, Spinner } from '../components/ui.jsx'
 import { useAsync } from '../hooks/useAsync.js'
 import { usePagination } from '../hooks/usePagination.js'
 import './ModulePages.css'
+import { useAIBlocked } from '../hooks/useAICredits.jsx'
 
 const blankQuestion = {
   prompt: '', type: 'open', choices: [], answer: '', difficulty: 'medium',
@@ -27,6 +28,7 @@ const typeLabel = { mcq: 'Múltipla escolha', open: 'Aberta', true_false: 'Verda
 const difficultyLabel = { easy: 'Fácil', medium: 'Médio', hard: 'Difícil' }
 
 export default function QuestionsListPage() {
+  const aiBlocked = useAIBlocked()
   const navigate = useNavigate()
   const [tab, setTab] = useState('generate')
   const [filters, setFilters] = useState({ q: '', subject: '', grade: '' })
@@ -166,7 +168,7 @@ export default function QuestionsListPage() {
             <button
               className="btn btn--ghost"
               type="button"
-              disabled={busy || !canSubmitGenerate(generateForm)}
+              disabled={busy || aiBlocked || !canSubmitGenerate(generateForm)}
               onClick={runGenerateQuestions}
             >
               {busy ? <Spinner /> : null} Só gerar no banco
@@ -175,7 +177,7 @@ export default function QuestionsListPage() {
               className="btn btn--primary"
               type="submit"
               form="generate-exam"
-              disabled={busy || !canSubmitGenerate(generateForm)}
+              disabled={busy || aiBlocked || !canSubmitGenerate(generateForm)}
             >
               <GenerateSubmitLabel busy={busy} label="Gerar prova" />
             </button>

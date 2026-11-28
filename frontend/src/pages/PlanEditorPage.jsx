@@ -52,6 +52,7 @@ import { durationLabel, relativeDate, timeAgo } from '../lib/format.js'
 import { ANNUAL_AI_ACTIONS, annualMeta } from '../lib/annual.js'
 import AnnualPlanEditor from '../components/AnnualPlanEditor.jsx'
 import './PlanEditorPage.css'
+import { useAIBlocked } from '../hooks/useAICredits.jsx'
 
 /** Ações de IA do PRD §10. */
 const AI_ACTIONS = [
@@ -128,6 +129,7 @@ const IE_TABS = [
 const AUTOSAVE_MS = 1500
 
 export default function PlanEditorPage() {
+  const aiBlocked = useAIBlocked()
   const { id } = useParams()
   const navigate = useNavigate()
   const location = useLocation()
@@ -484,7 +486,7 @@ export default function PlanEditorPage() {
       .filter((a) => !isAnnual || ANNUAL_AI_ACTIONS.has(a))
       .map((a) => ({ key: a, ...AI_BY_ACTION[a] })),
   })).filter((g) => g.items.length > 0)
-  const aiDisabled = readOnly || Boolean(aiBusy) || conflict
+  const aiDisabled = readOnly || Boolean(aiBusy) || conflict || aiBlocked
   const isAdaptation = Boolean(loaded.adaptation)
   // Uma versão adaptada não é adaptada de novo: o servidor só adapta o original.
   const visibleGroups = isAdaptation ? railGroups.filter((g) => g.title !== 'Adaptar') : railGroups
@@ -764,7 +766,7 @@ export default function PlanEditorPage() {
                 <button
                   type="button"
                   className={`btn ${(draft.content.stages ?? []).length ? 'btn--ghost' : 'btn--ai'}`}
-                  disabled={Boolean(aiBusy) || conflict}
+                  disabled={Boolean(aiBusy) || conflict || aiBlocked}
                   onClick={runComplete}
                 >
                   {aiBusy === 'complete' ? <Spinner /> : <IconSparkles />}

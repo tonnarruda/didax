@@ -20,6 +20,7 @@ import { useAsync } from '../hooks/useAsync.js'
 import { useRole } from '../hooks/useRole.jsx'
 import { assessmentKinds, countsByDefault, countsForGrade } from '../lib/format.js'
 import './ModulePages.css'
+import { useAIBlocked } from '../hooks/useAICredits.jsx'
 
 // counts_override: null segue o padrão do tipo; true/false é a escolha do professor.
 const blank = { title: '', subject: '', grade: '', class_ids: [], status: 'draft', items: [], rubric: '', kind: 'prova', counts_override: null, period_id: '' }
@@ -353,6 +354,7 @@ export default function AssessmentEditorPage() {
 }
 
 function GenerateAssessmentModal({ form, setForm, classes, classesLoading, busy, onClose, onSubmit }) {
+  const aiBlocked = useAIBlocked()
   return (
     <Modal
       wide
@@ -365,7 +367,7 @@ function GenerateAssessmentModal({ form, setForm, classes, classesLoading, busy,
             className="btn btn--primary"
             type="submit"
             form="generate-assessment"
-            disabled={busy || !canSubmitGenerate(form)}
+            disabled={busy || aiBlocked || !canSubmitGenerate(form)}
           >
             <GenerateSubmitLabel busy={busy} label="Gerar" />
           </button>

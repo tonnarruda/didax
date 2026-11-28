@@ -16,6 +16,8 @@ const (
 	CodeVersionConflict         Code = "version_conflict"
 	CodeAIUnavailable           Code = "ai_unavailable"
 	CodeAIInvalidOutput         Code = "ai_invalid_output"
+	CodeAIQuotaExhausted        Code = "ai_quota_exhausted"
+	CodeAITeacherLimit          Code = "ai_teacher_limit_reached"
 	CodeUnsupportedExportFormat Code = "unsupported_export_format"
 	CodeInternal                Code = "internal"
 )
@@ -119,6 +121,18 @@ func UnsupportedExportFormat(format string) *Error {
 // Internal envolve uma falha não classificada (500, retentável).
 func Internal(msg string, cause error) *Error {
 	return &Error{Code: CodeInternal, Message: msg, Retryable: true, cause: cause}
+}
+
+// AIQuotaExhausted indica que a escola não tem créditos de IA para a ação
+// (402, SPEC-018 CR-08). Não é tentativa repetível: só volta com crédito novo.
+func AIQuotaExhausted() *Error {
+	return &Error{Code: CodeAIQuotaExhausted, Message: "A cota de IA da escola acabou este mês. Fale com a coordenação."}
+}
+
+// AITeacherLimitReached indica que o professor atingiu o teto mensal de IA
+// definido pela coordenação (402, SPEC-018 CR-18). A escola pode ter saldo.
+func AITeacherLimitReached() *Error {
+	return &Error{Code: CodeAITeacherLimit, Message: "Você atingiu o seu limite mensal de IA. Fale com a coordenação."}
 }
 
 // CodeOf extrai o código de um erro, devolvendo CodeInternal para erros que não

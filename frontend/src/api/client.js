@@ -27,8 +27,33 @@ export const ErrorCode = {
   unsupportedExport: 'unsupported_export_format',
   internal: 'internal',
   rateLimited: 'rate_limited',
+  /** A escola não tem créditos de IA para a ação (SPEC-018 CR-08, HTTP 402). */
+  aiQuotaExhausted: 'ai_quota_exhausted',
+  /** O professor atingiu o teto mensal definido pela coordenação (CR-18, HTTP 402). */
+  aiTeacherLimit: 'ai_teacher_limit_reached',
   /** Não vem do backend: falha de rede antes de haver resposta. */
   offline: 'offline',
+}
+
+/** Mensagem da cota esgotada, a mesma do servidor (SPEC-018 CR-08). */
+export const AI_QUOTA_MESSAGE = 'A cota de IA da escola acabou este mês. Fale com a coordenação.'
+
+/** Mensagem do teto do professor, a mesma do servidor (SPEC-018 CR-18). */
+export const AI_TEACHER_LIMIT_MESSAGE = 'Você atingiu o seu limite mensal de IA. Fale com a coordenação.'
+
+const quotaListeners = new Set()
+
+/**
+ * Avisa quando alguma chamada voltou com a cota de IA esgotada (402). O
+ * provider de créditos usa para desativar os botões de IA na hora, sem esperar
+ * a próxima consulta de saldo.
+ *
+ * @param {(code: string) => void} listener recebe o código: cota da escola ou teto do professor
+ * @returns {() => void} cancela a inscrição
+ */
+export function onAIQuotaExhausted(listener) {
+  quotaListeners.add(listener)
+  return () => quotaListeners.delete(listener)
 }
 
 export class ApiError extends Error {
@@ -39,6 +64,16 @@ export class ApiError extends Error {
     this.retryable = retryable
     this.details = details
     this.status = status
+    // Ponto único: request(), o SSE do plano e os uploads criam ApiError.
+    if (code === ErrorCode.aiQuotaExhausted || code === ErrorCode.aiTeacherLimit) {
+      quotaListeners.forEach((listener) => {
+        try {
+          listener(code)
+        } catch {
+          // um ouvinte com erro não impede os demais
+        }
+      })
+    }
   }
 
   /** Mensagem pronta para o professor — sem jargão de HTTP. */
@@ -62,6 +97,10 @@ export class ApiError extends Error {
         return 'Algo deu errado do nosso lado. Tente novamente em instantes.'
       case ErrorCode.rateLimited:
         return 'Muitas gerações com IA. Aguarde um instante e tente de novo.'
+      case ErrorCode.aiQuotaExhausted:
+        return AI_QUOTA_MESSAGE
+      case ErrorCode.aiTeacherLimit:
+        return AI_TEACHER_LIMIT_MESSAGE
       default:
         return this.message || 'Não foi possível completar a ação.'
     }

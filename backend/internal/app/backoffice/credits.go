@@ -1,0 +1,346 @@
+package backoffice
+
+import (
+	"context"
+	"fmt"
+	"math"
+	"sort"
+	"strings"
+	"time"
+
+	appcredits "github.com/tonnarruda/didax/backend/internal/app/credits"
+	"github.com/tonnarruda/didax/backend/internal/domain/credits"
+	"github.com/tonnarruda/didax/backend/internal/domain/lessonplan"
+	"github.com/tonnarruda/didax/backend/internal/domain/operator"
+	"github.com/tonnarruda/didax/backend/internal/domain/school"
+	"github.com/tonnarruda/didax/backend/internal/domain/usage"
+	"github.com/tonnarruda/didax/backend/internal/ports"
+)
+
+// Créditos de IA no backoffice (SPEC-018 CR-03, CR-10, CR-13, CR-14, CR-15).
+
+// Ações auditadas dos créditos de IA.
+const (
+	ActionCreditsConfig = operator.ActionCreditsConfig
+	ActionCreditsGrant  = operator.ActionCreditsGrant
+	ActionCreditsAdjust = operator.ActionCreditsAdjust
+	ActionTopup         = operator.ActionAnthropicTopup
+)
+
+// Limiar de "acima de 80%" e de calibração (CR-09, CR-15).
+const (
+	alertPercent        = 80
+	calibrationHighUSD  = credits.MicroUSDPerCredit     // acima: peso baixo, prejuízo
+	calibrationLowUSD   = credits.MicroUSDPerCredit / 2 // abaixo: peso alto, assento caro
+	maxCalibrationMonth = 12
+	maxTopupMicroUSD    = 100_000 * 1_000_000 // US$ 100 mil por aporte
+	maxNoteLen          = 300
+	schoolEntriesLimit  = 200
+)
+
+func (s *Service) needCredits() error {
+	if s.credits == nil {
+		return lessonplan.Internal("créditos de IA não configurados", nil)
+	}
+	return nil
+}
+
+// SchoolCredits é a aba "Créditos de IA" de uma escola (CR-13).
+type SchoolCredits struct {
+	Usage   appcredits.MonthUsage
+	Grants  []credits.Grant // todos, inclusive vencidos e zerados
+	Entries []credits.Entry // mais recentes primeiro
+}
+
+// SchoolCredits devolve configuração, saldo, pacotes e extrato da escola.
+func (s *Service) SchoolCredits(ctx context.Context, schoolID string) (*SchoolCredits, error) {
+	if err := s.needCredits(); err != nil {
+		return nil, err
+	}
+	u, err := s.credits.Usage(ctx, schoolID)
+	if err != nil {
+		return nil, err
+	}
+	grants, err := s.credits.Grants(ctx, schoolID)
+	if err != nil {
+		return nil, err
+	}
+	entries, err := s.credits.Entries(ctx, schoolID, schoolEntriesLimit)
+	if err != nil {
+		return nil, err
+	}
+	return &SchoolCredits{Usage: u, Grants: grants, Entries: entries}, nil
+}
+
+// SetSchoolCredits muda créditos por professor e modo da escola (CR-03).
+// Créditos por professor só pesam no próximo mês (CR-04).
+func (s *Service) SetSchoolCredits(ctx context.Context, schoolID string, perTeacher int, mode school.CreditsMode) (*school.School, error) {
+	sc, err := s.schools.FindSchool(ctx, schoolID)
+	if err != nil {
+		return nil, err
+	}
+	oldPer, oldMode := sc.Credits()
+	sc.CreditsPerTeacher, sc.CreditsMode = perTeacher, mode
+	if err := sc.Validate(); err != nil {
+		return nil, err
+	}
+	sc.UpdatedAt = s.clock.Now()
+	if err := s.schools.UpdateSchool(ctx, sc); err != nil {
+		return nil, err
+	}
+	var changes []string
+	if oldPer != perTeacher {
+		changes = append(changes, fmt.Sprintf("créditos por professor %d → %d", oldPer, perTeacher))
+	}
+	if oldMode != mode {
+		changes = append(changes, fmt.Sprintf("modo %s → %s", oldMode, mode))
+	}
+	if len(changes) == 0 {
+		return sc, nil
+	}
+	return sc, s.record(ctx, ActionCreditsConfig, sc.ID, sc.ID, strings.Join(changes, "; "))
+}
+
+// GrantCredits libera créditos para a escola (CR-10). pkg (P, M ou G) tem
+// precedência sobre amount.
+func (s *Service) GrantCredits(ctx context.Context, schoolID, pkg string, amount int, reason credits.Reason, note string) (credits.Grant, error) {
+	if err := s.needCredits(); err != nil {
+		return credits.Grant{}, err
+	}
+	if pkg = strings.ToUpper(strings.TrimSpace(pkg)); pkg != "" {
+		n, ok := credits.Packages[pkg]
+		if !ok {
+			return credits.Grant{}, lessonplan.Invalid("pacote inválido: use P, M ou G",
+				lessonplan.FieldError{Field: "package", Reason: "invalid"})
+		}
+		amount = n
+	}
+	if err := checkNote(note); err != nil {
+		return credits.Grant{}, err
+	}
+	op := OperatorFrom(ctx)
+	g, err := s.credits.Grant(ctx, appcredits.GrantInput{TenantID: schoolID, Credits: amount, Reason: reason, Note: note, OperatorID: op.ID})
+	if err != nil {
+		return credits.Grant{}, err
+	}
+	detail := fmt.Sprintf("%d créditos (%s)", g.Credits, g.Reason)
+	if pkg != "" {
+		detail = fmt.Sprintf("pacote %s: ", pkg) + detail
+	}
+	return g, s.record(ctx, ActionCreditsGrant, schoolID, g.ID, detail)
+}
+
+// AdjustCredits tira créditos de um pacote da escola, com motivo (CR-10).
+func (s *Service) AdjustCredits(ctx context.Context, schoolID, grantID string, amount int, note string) (credits.Grant, error) {
+	if err := s.needCredits(); err != nil {
+		return credits.Grant{}, err
+	}
+	if err := checkNote(note); err != nil {
+		return credits.Grant{}, err
+	}
+	g, err := s.credits.Adjust(ctx, appcredits.AdjustInput{TenantID: schoolID, GrantID: grantID, Credits: amount, Note: note, OperatorID: OperatorFrom(ctx).ID})
+	if err != nil {
+		return credits.Grant{}, err
+	}
+	return g, s.record(ctx, ActionCreditsAdjust, schoolID, g.ID, fmt.Sprintf("−%d créditos: %s", amount, strings.TrimSpace(note)))
+}
+
+func checkNote(note string) error {
+	if len([]rune(note)) > maxNoteLen {
+		return lessonplan.Invalid("observação muito longa (máx. 300 caracteres)",
+			lessonplan.FieldError{Field: "note", Reason: "too_long"})
+	}
+	return nil
+}
+
+// AddTopup registra um aporte na Anthropic (CR-14).
+func (s *Service) AddTopup(ctx context.Context, amountMicroUSD int64, note string) (ports.AnthropicTopup, error) {
+	if s.topups == nil {
+		return ports.AnthropicTopup{}, lessonplan.Internal("aportes da Anthropic não configurados", nil)
+	}
+	if amountMicroUSD < 1_000_000 || amountMicroUSD > maxTopupMicroUSD {
+		return ports.AnthropicTopup{}, lessonplan.Invalid("valor do aporte deve ficar entre US$ 1 e US$ 100.000",
+			lessonplan.FieldError{Field: "amount_usd", Reason: "out_of_range"})
+	}
+	if err := checkNote(note); err != nil {
+		return ports.AnthropicTopup{}, err
+	}
+	t := ports.AnthropicTopup{
+		ID: s.ids.NewID("top"), AmountMicroUSD: amountMicroUSD, At: s.clock.Now(),
+		Note: strings.TrimSpace(note), OperatorID: OperatorFrom(ctx).ID,
+	}
+	if err := s.topups.InsertAnthropicTopup(ctx, t); err != nil {
+		return ports.AnthropicTopup{}, err
+	}
+	return t, s.record(ctx, ActionTopup, "", t.ID, fmt.Sprintf("US$ %.2f", float64(amountMicroUSD)/1e6))
+}
+
+// SchoolCreditLine é uma escola na visão geral de créditos.
+type SchoolCreditLine struct {
+	SchoolID   string
+	SchoolName string
+	Balance    appcredits.Balance
+	// Percent é o uso da franquia do mês (0 com franquia zero).
+	Percent int
+}
+
+// AnthropicBalance é o saldo pré-pago na Anthropic contra o comprometido (CR-14).
+type AnthropicBalance struct {
+	Topups                []ports.AnthropicTopup
+	PurchasedMicroUSD     int64
+	SpentMicroUSD         int64 // custo real de ai_calls desde o primeiro aporte
+	AvailableMicroUSD     int64 // comprado − gasto
+	CommittedUnspentMicro int64 // (franquias restantes + pacotes válidos) × US$ 0,02
+	BelowCommitted        bool
+	SpentSince            string // dia (AAAA-MM-DD) do primeiro aporte; vazio sem aporte
+}
+
+// CreditsOverview é a página "Créditos de IA" do backoffice.
+type CreditsOverview struct {
+	Period    string
+	Schools   []SchoolCreditLine // maior uso primeiro
+	Above80   []SchoolCreditLine
+	Anthropic AnthropicBalance
+}
+
+// CreditsOverview calcula o saldo de cada escola e o da Anthropic.
+func (s *Service) CreditsOverview(ctx context.Context) (*CreditsOverview, error) {
+	if err := s.needCredits(); err != nil {
+		return nil, err
+	}
+	list, err := s.schools.ListSchools(ctx)
+	if err != nil {
+		return nil, err
+	}
+	out := &CreditsOverview{Period: credits.Period(s.clock.Now()), Schools: []SchoolCreditLine{}, Above80: []SchoolCreditLine{}}
+	var committedCredits int64
+	for _, sc := range list {
+		b, err := s.credits.Balance(ctx, sc.ID)
+		if err != nil {
+			return nil, err
+		}
+		line := SchoolCreditLine{SchoolID: sc.ID, SchoolName: sc.Name, Balance: b}
+		if b.Allowance > 0 {
+			line.Percent = int(math.Round(float64(b.Used) * 100 / float64(b.Allowance)))
+		}
+		out.Schools = append(out.Schools, line)
+		if b.Allowance > 0 && b.Used*100 >= b.Allowance*alertPercent {
+			out.Above80 = append(out.Above80, line)
+		}
+		committedCredits += int64(b.Available)
+	}
+	sort.SliceStable(out.Schools, func(i, j int) bool { return out.Schools[i].Percent > out.Schools[j].Percent })
+	sort.SliceStable(out.Above80, func(i, j int) bool { return out.Above80[i].Percent > out.Above80[j].Percent })
+
+	a := &out.Anthropic
+	a.Topups = []ports.AnthropicTopup{}
+	a.CommittedUnspentMicro = committedCredits * credits.MicroUSDPerCredit
+	if s.topups != nil {
+		if a.Topups, err = s.topups.ListAnthropicTopups(ctx); err != nil {
+			return nil, err
+		}
+	}
+	for _, t := range a.Topups {
+		a.PurchasedMicroUSD += t.AmountMicroUSD
+	}
+	if len(a.Topups) > 0 && s.usage != nil {
+		a.SpentSince = usage.Day(a.Topups[0].At)
+		days, err := s.usage.AIUsageSince(ctx, a.SpentSince)
+		if err != nil {
+			return nil, err
+		}
+		for _, d := range days {
+			a.SpentMicroUSD += d.CostMicroUSD
+		}
+	}
+	a.AvailableMicroUSD = a.PurchasedMicroUSD - a.SpentMicroUSD
+	a.BelowCommitted = a.AvailableMicroUSD < a.CommittedUnspentMicro
+	return out, nil
+}
+
+// CalibrationRow é uma funcionalidade num mês: créditos cobrados contra custo real (CR-15).
+type CalibrationRow struct {
+	Period          string
+	Feature         usage.Feature
+	Credits         int   // débitos e excedentes menos devoluções
+	Calls           int   // chamadas reais ao modelo
+	CostMicroUSD    int64 // custo real de ai_calls
+	MicroUSDPerCred int64 // custo efetivo de 1 crédito; 0 sem crédito cobrado
+	// Flag: "prejuizo" (crédito custa mais que US$ 0,02), "folga" (menos que
+	// US$ 0,01), "sem_cobranca" (custo sem crédito) ou vazio.
+	Flag    string
+	Weight  int // peso atual da tabela
+	Version string
+}
+
+// Calibration cruza o extrato com o custo real dos últimos months meses.
+func (s *Service) Calibration(ctx context.Context, months int) ([]CalibrationRow, error) {
+	if err := s.needCredits(); err != nil {
+		return nil, err
+	}
+	if months < 1 || months > maxCalibrationMonth {
+		months = 3
+	}
+	now := s.clock.Now()
+	first := time.Date(now.Year(), now.Month(), 1, 12, 0, 0, 0, time.UTC).AddDate(0, -(months - 1), 0)
+	fromPeriod := credits.Period(first)
+	entries, err := s.credits.EntriesSince(ctx, fromPeriod)
+	if err != nil {
+		return nil, err
+	}
+	type key struct {
+		period  string
+		feature usage.Feature
+	}
+	rows := map[key]*CalibrationRow{}
+	get := func(k key) *CalibrationRow {
+		r := rows[k]
+		if r == nil {
+			w, _ := credits.Weight(k.feature)
+			r = &CalibrationRow{Period: k.period, Feature: k.feature, Weight: w, Version: credits.WeightsVersion}
+			rows[k] = r
+		}
+		return r
+	}
+	for _, e := range entries {
+		switch e.Kind {
+		case credits.KindDebit, credits.KindOverage:
+			get(key{e.Period, e.Feature}).Credits += e.Credits
+		case credits.KindRefund:
+			get(key{e.Period, e.Feature}).Credits -= e.Credits
+		}
+	}
+	if s.usage != nil {
+		days, err := s.usage.AIUsageSince(ctx, fromPeriod+"-01")
+		if err != nil {
+			return nil, err
+		}
+		for _, d := range days {
+			r := get(key{d.Day[:7], d.Feature})
+			r.Calls += d.Count
+			r.CostMicroUSD += d.CostMicroUSD
+		}
+	}
+	out := make([]CalibrationRow, 0, len(rows))
+	for _, r := range rows {
+		switch {
+		case r.Credits > 0:
+			r.MicroUSDPerCred = r.CostMicroUSD / int64(r.Credits)
+			if r.MicroUSDPerCred > calibrationHighUSD {
+				r.Flag = "prejuizo"
+			} else if r.CostMicroUSD > 0 && r.MicroUSDPerCred < calibrationLowUSD {
+				r.Flag = "folga"
+			}
+		case r.CostMicroUSD > 0:
+			r.Flag = "sem_cobranca"
+		}
+		out = append(out, *r)
+	}
+	sort.Slice(out, func(i, j int) bool {
+		if out[i].Period != out[j].Period {
+			return out[i].Period > out[j].Period
+		}
+		return out[i].CostMicroUSD > out[j].CostMicroUSD
+	})
+	return out, nil
+}

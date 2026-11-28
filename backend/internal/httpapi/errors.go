@@ -73,12 +73,18 @@ func statusFor(code lessonplan.Code) int {
 		return http.StatusBadGateway
 	case lessonplan.CodeAIUnavailable:
 		return http.StatusServiceUnavailable
+	case lessonplan.CodeAIQuotaExhausted, lessonplan.CodeAITeacherLimit:
+		return http.StatusPaymentRequired
 	}
 	return http.StatusInternalServerError
 }
 
 // writeError traduz o erro para o envelope do contrato.
 func (s *Server) writeError(w http.ResponseWriter, r *http.Request, err error) {
+	// Rota de IA cobrada que termina em erro devolve o crédito: o professor
+	// não recebeu o que pediu (SPEC-018 CR-07). Vale também para o erro
+	// enviado pelo SSE, que passa por aqui.
+	s.refundCharge(r)
 	if identity.IsUnauthorized(err) {
 		writeJSON(w, http.StatusUnauthorized, errorBody{Error: errorPayload{
 			Code: codeUnauthenticated, Message: err.Error(),

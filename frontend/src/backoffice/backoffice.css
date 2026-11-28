@@ -1458,3 +1458,189 @@ circle.bo__slice { fill: none; }
   width: auto;
   min-width: 0;
 }
+
+/* ---------------------------------------------------- créditos de IA (SPEC-018) */
+
+.bo__credits {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.bo__credits .bo__card {
+  margin-bottom: 0;
+}
+
+.bo__credits-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px;
+}
+
+.bo__credits .bo__panel .field {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.bo__kpi-of {
+  font-size: 14px;
+  font-weight: var(--w-medium);
+  color: var(--text-muted);
+  letter-spacing: 0;
+}
+
+/* Barra de uso da franquia: verde até 79%, âmbar de 80% a 99%, vermelha em 100%. */
+.bo__meter {
+  position: relative;
+  width: 100%;
+  height: 8px;
+  border-radius: var(--r-pill);
+  background: var(--border-soft);
+  overflow: hidden;
+}
+
+.bo__meter-fill {
+  position: absolute;
+  inset: 0 auto 0 0;
+  border-radius: inherit;
+  background: var(--didax-primary);
+}
+
+.bo__meter--warn .bo__meter-fill {
+  background: var(--tile-amber-fg);
+}
+
+.bo__meter--out .bo__meter-fill {
+  background: #b91c1c;
+}
+
+.bo__cell-meter {
+  min-width: 160px;
+}
+
+.bo__cell-meter .bo__meter {
+  margin-bottom: 4px;
+}
+
+.bo__radios {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.bo__radios--inline {
+  flex-flow: row wrap;
+  gap: 8px 16px;
+}
+
+.bo__radios legend {
+  margin-bottom: 6px;
+}
+
+.bo__pos {
+  color: #1e6b3a;
+}
+
+.bo__neg {
+  color: var(--text-strong);
+}
+
+.bo__row--muted td {
+  color: var(--text-muted);
+}
+
+.bo__btn-sm {
+  padding: 4px 10px;
+  font-size: 12.5px;
+}
+
+.bo__pill--inline {
+  margin-left: 6px;
+}
+
+.bo__adjust,
+.bo__topup {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 12px;
+  padding-top: 12px;
+  border-top: 1px solid var(--border-soft);
+}
+
+.bo__adjust .field,
+.bo__topup .field {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 140px;
+}
+
+.bo__adjust-note,
+.bo__topup-note {
+  flex: 1 1 220px;
+}
+
+.bo__details summary {
+  cursor: pointer;
+  font-size: 13.5px;
+  font-weight: var(--w-medium);
+  color: var(--text-strong);
+}
+
+.bo__details table {
+  margin-top: 8px;
+}
+
+.bo__inline-field {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.bo__flag {
+  display: inline-block;
+  padding: 2px 8px;
+  border-radius: var(--r-pill);
+  font-size: 12px;
+  font-weight: var(--w-semibold);
+  white-space: nowrap;
+}
+
+.bo__flag--warn {
+  background: var(--tile-amber-bg);
+  color: #8a5a00;
+}
+
+.bo__flag--muted {
+  background: var(--border-soft);
+  color: var(--text-muted);
+}
+
+@media (max-width: 900px) {
+  .bo__credits-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@media (max-width: 720px) {
+  .bo__adjust,
+  .bo__topup {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  /* Em coluna, a base de 220px viraria altura vazia. */
+  .bo__adjust-note,
+  .bo__topup-note {
+    flex: 0 0 auto;
+  }
+
+  .bo__panel-head {
+    flex-wrap: wrap;
+  }
+}

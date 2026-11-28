@@ -198,6 +198,7 @@ func (s *Server) registerBackoffice(mux *http.ServeMux) {
 	mux.HandleFunc("POST /v1/backoffice/users/{id}/disable", s.operatorOnly(s.boUserStatus(domainid.StatusDisabled)))
 	mux.HandleFunc("POST /v1/backoffice/users/{id}/enable", s.operatorOnly(s.boUserStatus(domainid.StatusActive)))
 	mux.HandleFunc("GET /v1/backoffice/audit", s.operatorOnly(s.boAudit))
+	s.registerBackofficeCredits(mux)
 }
 
 // noStore impede cache de respostas com credenciais (tokens, links de convite).

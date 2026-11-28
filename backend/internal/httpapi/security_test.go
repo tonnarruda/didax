@@ -146,9 +146,14 @@ func TestStudentCannotDrainSchoolAIQuota(t *testing.T) {
 			t.Fatalf("aluno gerando plano = %d, quer 403", rec.Code)
 		}
 	}
-	// O chat do aluno usa outra cota: não consome a dos professores.
+	// Aluno não usa o Tuco (SPEC-018 CR-16): 403 sem consumir a cota.
 	for i := 0; i < 5; i++ {
-		a.doAs(http.MethodPost, "/v1/ai/threads/current/messages", map[string]any{"text": "oi"}, student)
+		if rec := a.doAs(http.MethodPost, "/v1/ai/threads/current/messages", map[string]any{"text": "oi"}, student); rec.Code != http.StatusForbidden {
+			t.Fatalf("aluno no chat = %d, quer 403", rec.Code)
+		}
+	}
+	if rec := a.doAs(http.MethodGet, "/v1/ai/threads/current/messages", nil, student); rec.Code != http.StatusForbidden {
+		t.Fatalf("aluno lendo o chat = %d, quer 403", rec.Code)
 	}
 
 	for i := 0; i < 3; i++ {

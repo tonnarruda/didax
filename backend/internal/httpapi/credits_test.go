@@ -1,0 +1,428 @@
+package httpapi_test
+
+import (
+	"bytes"
+	"context"
+	"errors"
+	"mime/multipart"
+	"net/http"
+	"net/http/httptest"
+	"strings"
+	"testing"
+
+	"github.com/tonnarruda/didax/backend/internal/adapters/memrepo"
+	appcredits "github.com/tonnarruda/didax/backend/internal/app/credits"
+	"github.com/tonnarruda/didax/backend/internal/app/notifications"
+	"github.com/tonnarruda/didax/backend/internal/domain/credits"
+	"github.com/tonnarruda/didax/backend/internal/domain/identity"
+	"github.com/tonnarruda/didax/backend/internal/domain/lessonplan"
+	"github.com/tonnarruda/didax/backend/internal/domain/school"
+	"github.com/tonnarruda/didax/backend/internal/httpapi"
+	"github.com/tonnarruda/didax/backend/internal/pkg/sys"
+)
+
+// SPEC-018 F2: cobrança nas rotas de IA.
+
+var (
+	crCoord = map[string]string{
+		httpapi.HeaderUser: "usr_coord", httpapi.HeaderName: "Coord", httpapi.HeaderRole: "coordenador", httpapi.HeaderTenant: "sch_a",
+	}
+	crStudent = map[string]string{
+		httpapi.HeaderUser: "stu_bia", httpapi.HeaderName: "Bia", httpapi.HeaderRole: "aluno", httpapi.HeaderTenant: "sch_a",
+	}
+	planBody = map[string]any{"subject": "Matemática", "grade": "9º ano", "theme": "Frações"}
+)
+
+type creditsAPI struct {
+	*api
+	repo *memrepo.Repo
+	svc  *appcredits.Service
+}
+
+// newCreditsAPI monta a escola sch_a com a professora usr_ana ativa e a
+// franquia dada (perTeacher × 1 professora).
+func newCreditsAPI(t *testing.T, perTeacher int, mode school.CreditsMode) *creditsAPI {
+	t.Helper()
+	c := &creditsAPI{}
+	c.api = newAPIWithDeps(t, nil, func(repo *memrepo.Repo, clock *sys.FixedClock, deps *httpapi.Deps) {
+		ctx := context.Background()
+		sc, err := school.New("sch_a", "Escola A", clock.Now())
+		if err != nil {
+			t.Fatal(err)
+		}
+		sc.CreditsPerTeacher, sc.CreditsMode = perTeacher, mode
+		if err := repo.InsertSchool(ctx, sc); err != nil {
+			t.Fatal(err)
+		}
+		for _, u := range []*identity.User{
+			{ID: "usr_ana", Username: "ana", Name: "Prof. Ana", Role: lessonplan.RoleProfessor, TenantID: "sch_a", Status: identity.StatusActive},
+			{ID: "usr_coord", Username: "coord", Name: "Coord", Role: lessonplan.RoleCoordinator, TenantID: "sch_a", Status: identity.StatusActive},
+		} {
+			u.CreatedAt = clock.Now()
+			if err := repo.InsertUser(ctx, u); err != nil {
+				t.Fatal(err)
+			}
+		}
+		c.repo = repo
+		c.svc = appcredits.New(repo, repo, repo, clock, &sys.SeqIDGen{}, nil).WithUsers(repo).WithTeacherCaps(repo)
+		deps.Credits = c.svc
+		deps.Notifications = notifications.New(deps.Calendar, repo, repo, clock).WithCredits(c.svc)
+	})
+	return c
+}
+
+func (c *creditsAPI) balance(t *testing.T) appcredits.Balance {
+	t.Helper()
+	b, err := c.svc.Balance(context.Background(), "sch_a")
+	if err != nil {
+		t.Fatal(err)
+	}
+	return b
+}
+
+func (c *creditsAPI) entries(t *testing.T) []credits.Entry {
+	t.Helper()
+	e, err := c.svc.Entries(context.Background(), "sch_a", 100)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return e
+}
+
+// CR-06, CR-11: gerar plano debita 8; a coordenação vê o consumo por
+// professora e por funcionalidade, em créditos.
+func TestGenerateDebitsCreditsAndCoordinatorSeesUsage(t *testing.T) {
+	c := newCreditsAPI(t, 100, school.CreditsActive)
+	if rec := c.do(http.MethodPost, "/v1/lesson-plans/generate", planBody); rec.Code != http.StatusCreated {
+		t.Fatalf("gerar = %d %s", rec.Code, rec.Body)
+	}
+	rec := c.doAs(http.MethodGet, "/v1/ai/credits", nil, crCoord)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("créditos = %d %s", rec.Code, rec.Body)
+	}
+	got := decode(t, rec)
+	if got["allowance"] != 100.0 || got["used"] != 8.0 || got["available"] != 92.0 || got["mode"] != "ativo" || got["blocked"] != false {
+		t.Fatalf("saldo = %v", got)
+	}
+	byUser := got["by_user"].([]any)
+	if len(byUser) != 1 || byUser[0].(map[string]any)["name"] != "Prof. Ana" || byUser[0].(map[string]any)["credits"] != 8.0 {
+		t.Fatalf("por usuário = %v", byUser)
+	}
+	byFeature := got["by_feature"].([]any)
+	if len(byFeature) != 1 || byFeature[0].(map[string]any)["feature"] != "plano_gerar" {
+		t.Fatalf("por funcionalidade = %v", byFeature)
+	}
+	teachers := got["by_teacher"].([]any)
+	if len(teachers) != 1 || got["prev_period"] != "2026-04" {
+		t.Fatalf("por professor = %v (mês anterior %v)", teachers, got["prev_period"])
+	}
+	ana := teachers[0].(map[string]any)
+	if ana["name"] != "Prof. Ana" || ana["credits"] != 8.0 || ana["prev_credits"] != 0.0 || ana["active"] != true ||
+		ana["by_feature"].([]any)[0].(map[string]any)["feature"] != "plano_gerar" {
+		t.Fatalf("Ana = %v", ana)
+	}
+	if staff := got["staff"].([]any); len(staff) != 0 {
+		t.Fatalf("coordenação sem uso apareceu: %v", staff)
+	}
+	// Nenhum valor em dinheiro na resposta (CR-11).
+	if body := rec.Body.String(); strings.Contains(body, "usd") || strings.Contains(body, "cost") {
+		t.Fatalf("resposta com dinheiro: %s", body)
+	}
+}
+
+// CR-01, D3: perguntas valem 1; plano anual tem peso e funcionalidade próprios.
+func TestClarifyAndAnnualUseTheirOwnWeights(t *testing.T) {
+	c := newCreditsAPI(t, 100, school.CreditsActive)
+	if rec := c.do(http.MethodPost, "/v1/lesson-plans/clarify", planBody); rec.Code != http.StatusOK {
+		t.Fatalf("perguntas = %d %s", rec.Code, rec.Body)
+	}
+	annual := map[string]any{"subject": "História", "grade": "7º ano", "kind": "anual", "period_kind": "bimestre", "lessons_per_week": 2}
+	if rec := c.do(http.MethodPost, "/v1/lesson-plans/generate", annual); rec.Code != http.StatusCreated {
+		t.Fatalf("anual = %d %s", rec.Code, rec.Body)
+	}
+	if b := c.balance(t); b.Used != 1+5 {
+		t.Fatalf("usado = %d, quer 6", b.Used)
+	}
+	feats := map[string]int{}
+	for _, e := range c.entries(t) {
+		feats[string(e.Feature)] += e.Credits
+	}
+	if feats["plano_perguntas"] != 1 || feats["plano_anual"] != 5 || feats["plano_gerar"] != 0 {
+		t.Fatalf("extrato por funcionalidade = %v", feats)
+	}
+}
+
+// CR-07, D2: falha da IA devolve o crédito.
+func TestAIFailureRefundsCredits(t *testing.T) {
+	c := newCreditsAPI(t, 100, school.CreditsActive)
+	c.fake.Err = errors.New("anthropic fora")
+	if rec := c.do(http.MethodPost, "/v1/lesson-plans/generate", planBody); rec.Code < 500 {
+		t.Fatalf("gerar com IA fora = %d", rec.Code)
+	}
+	if b := c.balance(t); b.Used != 0 {
+		t.Fatalf("usado = %d depois da falha", b.Used)
+	}
+	kinds := map[credits.Kind]int{}
+	for _, e := range c.entries(t) {
+		kinds[e.Kind] += e.Credits
+	}
+	if kinds[credits.KindDebit] != 8 || kinds[credits.KindRefund] != 8 {
+		t.Fatalf("extrato = %v", kinds)
+	}
+}
+
+// CR-07: no SSE o status já saiu 200; o erro vai pelo evento e devolve mesmo assim.
+func TestStreamFailureRefundsCredits(t *testing.T) {
+	c := newCreditsAPI(t, 100, school.CreditsActive)
+	c.fake.Err = errors.New("anthropic fora")
+	rec := c.do(http.MethodPost, "/v1/lesson-plans/generate?stream=1", planBody)
+	if !strings.Contains(rec.Body.String(), "event: error") && rec.Code < 400 {
+		t.Fatalf("stream sem erro: %d %s", rec.Code, rec.Body)
+	}
+	if b := c.balance(t); b.Used != 0 {
+		t.Fatalf("usado = %d depois da falha no stream", b.Used)
+	}
+}
+
+// CR-08: sem saldo no modo ativo, 402 e nenhuma chamada à IA; o resto do
+// produto segue funcionando.
+func TestExhaustedQuotaReturns402WithoutCallingAI(t *testing.T) {
+	c := newCreditsAPI(t, 8, school.CreditsActive)
+	if rec := c.do(http.MethodPost, "/v1/lesson-plans/generate", planBody); rec.Code != http.StatusCreated {
+		t.Fatalf("primeira = %d", rec.Code)
+	}
+	calls := c.fake.GenerateCalls
+	rec := c.do(http.MethodPost, "/v1/lesson-plans/generate", planBody)
+	if rec.Code != http.StatusPaymentRequired {
+		t.Fatalf("sem saldo = %d %s", rec.Code, rec.Body)
+	}
+	e := decode(t, rec)["error"].(map[string]any)
+	if e["code"] != "ai_quota_exhausted" || !strings.Contains(e["message"].(string), "Fale com a coordenação") {
+		t.Fatalf("erro = %v", e)
+	}
+	if c.fake.GenerateCalls != calls {
+		t.Fatal("chamou a IA sem saldo")
+	}
+	if rec := c.do(http.MethodGet, "/v1/lesson-plans", nil); rec.Code != http.StatusOK {
+		t.Fatalf("listar planos sem saldo = %d %s", rec.Code, rec.Body)
+	}
+	// Pacote liberado: a IA volta.
+	if _, err := c.svc.Grant(context.Background(), appcredits.GrantInput{TenantID: "sch_a", Credits: 500, Reason: credits.ReasonSold}); err != nil {
+		t.Fatal(err)
+	}
+	if rec := c.do(http.MethodPost, "/v1/lesson-plans/generate", planBody); rec.Code != http.StatusCreated {
+		t.Fatalf("com pacote = %d %s", rec.Code, rec.Body)
+	}
+}
+
+// Princípio 6: modo sombra nunca bloqueia; o excedente fica no extrato.
+func TestShadowModeDoesNotBlock(t *testing.T) {
+	c := newCreditsAPI(t, 0, school.CreditsShadow)
+	for i := 0; i < 2; i++ {
+		if rec := c.do(http.MethodPost, "/v1/lesson-plans/generate", planBody); rec.Code != http.StatusCreated {
+			t.Fatalf("sombra %d = %d %s", i, rec.Code, rec.Body)
+		}
+	}
+	over := 0
+	for _, e := range c.entries(t) {
+		if e.Kind == credits.KindOverage {
+			over += e.Credits
+		}
+	}
+	if over != 16 {
+		t.Fatalf("excedente = %d", over)
+	}
+}
+
+// CR-06, CR-07: correção por foto cobra 5 por arquivo e devolve o do arquivo que falhou.
+func TestScanImportChargesPerFileAndRefundsFailures(t *testing.T) {
+	c := newCreditsAPI(t, 100, school.CreditsActive)
+	classRec := c.do(http.MethodPost, "/v1/classes", map[string]any{"name": "9º A"})
+	classID := decode(t, classRec)["id"].(string)
+	studentRec := c.do(http.MethodPost, "/v1/classes/"+classID+"/students", map[string]any{"name": "Maria"})
+	studentID := decode(t, studentRec)["students"].([]any)[0].(map[string]any)["id"].(string)
+	asmRec := c.do(http.MethodPost, "/v1/assessments", map[string]any{
+		"title": "Prova", "subject": "História", "grade": "9º ano", "class_ids": []string{classID},
+		"items": []map[string]any{{"prompt": "2+2?", "type": "open", "answer": "4", "points": 1, "difficulty": "easy"}},
+	})
+	if asmRec.Code != http.StatusCreated {
+		t.Fatalf("prova = %d %s", asmRec.Code, asmRec.Body)
+	}
+	assessmentID := decode(t, asmRec)["id"].(string)
+
+	var buf bytes.Buffer
+	w := multipart.NewWriter(&buf)
+	_ = w.WriteField("assessment_id", assessmentID)
+	_ = w.WriteField("class_id", classID)
+	for _, sid := range []string{studentID, "stu_fora_1", "stu_fora_2"} {
+		_ = w.WriteField("student_ids", sid)
+		_ = w.WriteField("student_names", "X")
+		part, _ := w.CreateFormFile("files", "prova.jpg")
+		_, _ = part.Write([]byte{0xff, 0xd8, 0xff, 0xd9})
+	}
+	_ = w.Close()
+	req := httptest.NewRequest(http.MethodPost, "/v1/corrections/import", &buf)
+	req.Header.Set("Content-Type", w.FormDataContentType())
+	req.Header.Set(httpapi.HeaderUser, "usr_ana")
+	req.Header.Set(httpapi.HeaderName, "Prof. Ana")
+	req.Header.Set(httpapi.HeaderRole, "professor")
+	req.Header.Set(httpapi.HeaderTenant, "sch_a")
+	rec := httptest.NewRecorder()
+	c.handler.ServeHTTP(rec, req)
+	body := decode(t, rec)
+	if len(body["items"].([]any)) != 1 || len(body["errors"].([]any)) != 2 {
+		t.Fatalf("importação = %d %v", rec.Code, body)
+	}
+	if b := c.balance(t); b.Used != 5 {
+		t.Fatalf("usado = %d, quer 5 (15 reservados − 10 devolvidos)", b.Used)
+	}
+}
+
+// CR-11: professora vê só bloqueio e disponível; aluno não tem acesso.
+func TestCreditsEndpointByRole(t *testing.T) {
+	c := newCreditsAPI(t, 100, school.CreditsActive)
+	rec := c.do(http.MethodGet, "/v1/ai/credits", nil)
+	got := decode(t, rec)
+	if rec.Code != http.StatusOK || got["blocked"] != false || got["available"] != 100.0 || got["by_user"] != nil {
+		t.Fatalf("professora = %d %v", rec.Code, got)
+	}
+	if rec := c.doAs(http.MethodGet, "/v1/ai/credits", nil, crStudent); rec.Code != http.StatusForbidden {
+		t.Fatalf("aluno = %d", rec.Code)
+	}
+}
+
+// Papel antes da cobrança: coordenação não gera e não gasta crédito.
+func TestForbiddenRoleIsNotCharged(t *testing.T) {
+	c := newCreditsAPI(t, 100, school.CreditsActive)
+	if rec := c.doAs(http.MethodPost, "/v1/lesson-plans/generate", planBody, crCoord); rec.Code != http.StatusForbidden {
+		t.Fatalf("coordenação gerando = %d", rec.Code)
+	}
+	if rec := c.doAs(http.MethodPost, "/v1/ai/threads/current/messages", map[string]any{"content": "oi"}, crStudent); rec.Code != http.StatusForbidden {
+		t.Fatalf("aluno no chat = %d", rec.Code)
+	}
+	if len(c.entries(t)) != 0 {
+		t.Fatalf("extrato = %+v", c.entries(t))
+	}
+}
+
+// CR-06: mensagem ao Tuco vale 5; a coordenação também usa o chat.
+func TestChatChargesPerMessage(t *testing.T) {
+	c := newCreditsAPI(t, 100, school.CreditsActive)
+	if rec := c.doAs(http.MethodPost, "/v1/ai/threads/current/messages", map[string]any{"content": "oi"}, crCoord); rec.Code >= 300 {
+		t.Fatalf("chat coordenação = %d %s", rec.Code, rec.Body)
+	}
+	if b := c.balance(t); b.Used != 5 {
+		t.Fatalf("usado = %d", b.Used)
+	}
+	// O uso da coordenação fica fora da lista de professores (CR-11).
+	got := decode(t, c.doAs(http.MethodGet, "/v1/ai/credits", nil, crCoord))
+	staff := got["staff"].([]any)
+	if len(staff) != 1 || staff[0].(map[string]any)["role"] != "coordenador" || staff[0].(map[string]any)["credits"] != 5.0 {
+		t.Fatalf("coordenação = %v", staff)
+	}
+	for _, tr := range got["by_teacher"].([]any) {
+		if tr.(map[string]any)["user_id"] == "usr_coord" {
+			t.Fatal("coordenação na lista de professores")
+		}
+	}
+}
+
+// CR-09: 80% e 100% da franquia viram aviso para a coordenação, não para a professora.
+func TestQuotaAlertsForCoordination(t *testing.T) {
+	c := newCreditsAPI(t, 10, school.CreditsActive)
+	if rec := c.do(http.MethodPost, "/v1/lesson-plans/generate", planBody); rec.Code != http.StatusCreated { // 8 de 10
+		t.Fatalf("gerar = %d", rec.Code)
+	}
+	ids := func(h map[string]string) []string {
+		rec := c.doAs(http.MethodGet, "/v1/notifications", nil, h)
+		if rec.Code != http.StatusOK {
+			t.Fatalf("notificações = %d %s", rec.Code, rec.Body)
+		}
+		var out []string
+		for _, it := range decode(t, rec)["items"].([]any) {
+			out = append(out, it.(map[string]any)["id"].(string))
+		}
+		return out
+	}
+	if got := ids(crCoord); !hasID(got, "ai-credits-80-2026-05") {
+		t.Fatalf("coordenação em 80%% = %v", got)
+	}
+	if got := ids(map[string]string{httpapi.HeaderUser: "usr_ana", httpapi.HeaderName: "Ana", httpapi.HeaderRole: "professor", httpapi.HeaderTenant: "sch_a"}); hasID(got, "ai-credits-80-2026-05") {
+		t.Fatalf("professora recebeu aviso de cota: %v", got)
+	}
+	if rec := c.do(http.MethodPost, "/v1/lesson-plans/clarify", planBody); rec.Code != http.StatusOK { // 9 de 10
+		t.Fatalf("perguntas = %d", rec.Code)
+	}
+	if rec := c.do(http.MethodPost, "/v1/lesson-plans/clarify", planBody); rec.Code != http.StatusOK { // 10 de 10
+		t.Fatalf("perguntas = %d", rec.Code)
+	}
+	if got := ids(crCoord); !hasID(got, "ai-credits-100-2026-05") || hasID(got, "ai-credits-80-2026-05") {
+		t.Fatalf("coordenação em 100%% = %v", got)
+	}
+}
+
+func hasID(xs []string, x string) bool {
+	for _, v := range xs {
+		if v == x {
+			return true
+		}
+	}
+	return false
+}
+
+// CR-18: a coordenação define o teto de cada professor; o teto bloqueia com
+// código próprio, e só coordenação e administração podem mexer.
+func TestCoordinatorSetsTeacherCaps(t *testing.T) {
+	c := newCreditsAPI(t, 1000, school.CreditsShadow)
+	ana := map[string]string{httpapi.HeaderUser: "usr_ana", httpapi.HeaderName: "Ana", httpapi.HeaderRole: "professor", httpapi.HeaderTenant: "sch_a"}
+
+	for _, h := range []map[string]string{ana, crStudent} {
+		if rec := c.doAs(http.MethodPut, "/v1/ai/credits/default-cap", map[string]any{"cap": 8}, h); rec.Code != http.StatusForbidden {
+			t.Fatalf("%s definindo teto = %d", h[httpapi.HeaderRole], rec.Code)
+		}
+	}
+	if rec := c.doAs(http.MethodPut, "/v1/ai/credits/default-cap", map[string]any{"cap": -5}, crCoord); rec.Code != http.StatusUnprocessableEntity {
+		t.Fatalf("teto negativo = %d", rec.Code)
+	}
+	if rec := c.doAs(http.MethodPut, "/v1/ai/credits/default-cap", map[string]any{"cap": 8}, crCoord); rec.Code != http.StatusOK {
+		t.Fatalf("teto padrão = %d %s", rec.Code, rec.Body)
+	}
+	if rec := c.do(http.MethodPost, "/v1/lesson-plans/generate", planBody); rec.Code != http.StatusCreated {
+		t.Fatalf("primeiro plano = %d", rec.Code)
+	}
+	calls := c.fake.GenerateCalls
+	rec := c.do(http.MethodPost, "/v1/lesson-plans/generate", planBody)
+	if rec.Code != http.StatusPaymentRequired {
+		t.Fatalf("no teto = %d %s", rec.Code, rec.Body)
+	}
+	if e := decode(t, rec)["error"].(map[string]any); e["code"] != "ai_teacher_limit_reached" || !strings.Contains(e["message"].(string), "seu limite mensal") {
+		t.Fatalf("erro = %v", e)
+	}
+	if c.fake.GenerateCalls != calls {
+		t.Fatal("chamou a IA com o teto atingido")
+	}
+	got := decode(t, c.do(http.MethodGet, "/v1/ai/credits", nil))
+	if got["teacher_blocked"] != true || got["my_cap"] != 8.0 || got["my_used"] != 8.0 || got["blocked"] != false {
+		t.Fatalf("professora vê = %v", got)
+	}
+	coord := decode(t, c.doAs(http.MethodGet, "/v1/ai/credits", nil, crCoord))
+	row := coord["by_teacher"].([]any)[0].(map[string]any)
+	if coord["default_cap"] != 8.0 || row["cap"] != 8.0 || row["cap_source"] != "padrao" || row["cap_reached"] != true {
+		t.Fatalf("coordenação vê = default %v, linha %v", coord["default_cap"], row)
+	}
+
+	// Exceção: sem limite para a Ana. Coordenação não recebe teto; usuário de fora, 404.
+	if rec := c.doAs(http.MethodPut, "/v1/ai/credits/teachers/usr_coord/cap", map[string]any{"mode": "valor", "cap": 5}, crCoord); rec.Code != http.StatusUnprocessableEntity {
+		t.Fatalf("teto para coordenação = %d", rec.Code)
+	}
+	if rec := c.doAs(http.MethodPut, "/v1/ai/credits/teachers/usr_fantasma/cap", map[string]any{"mode": "valor", "cap": 5}, crCoord); rec.Code != http.StatusNotFound {
+		t.Fatalf("usuário inexistente = %d", rec.Code)
+	}
+	rec = c.doAs(http.MethodPut, "/v1/ai/credits/teachers/usr_ana/cap", map[string]any{"mode": "sem_limite"}, crCoord)
+	if rec.Code != http.StatusOK || decode(t, rec)["cap"] != nil {
+		t.Fatalf("sem limite = %d %s", rec.Code, rec.Body)
+	}
+	if rec := c.do(http.MethodPost, "/v1/lesson-plans/generate", planBody); rec.Code != http.StatusCreated {
+		t.Fatalf("depois da exceção = %d %s", rec.Code, rec.Body)
+	}
+}

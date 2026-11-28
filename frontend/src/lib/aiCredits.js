@@ -1,0 +1,113 @@
+/**
+ * Créditos de IA na tela da escola (SPEC-018 CR-12). Regras puras, sem DOM.
+ * A escola vê créditos, nunca dinheiro.
+ */
+
+export const AI_FEATURE_NAME = {
+  plano_gerar: 'Planos de aula',
+  plano_perguntas: 'Perguntas antes do plano',
+  plano_revisar: 'Revisões e adaptações',
+  plano_anual: 'Planos anuais',
+  plano_sequencia: 'Aulas da unidade',
+  prova: 'Avaliações',
+  questoes: 'Banco de questões',
+  material: 'Materiais e slides',
+  correcao_scan: 'Correção por foto',
+  feedback: 'Feedback de correção',
+  chat: 'Conversas com o Tuco',
+}
+
+export const featureName = (key) => AI_FEATURE_NAME[key] ?? key
+
+/** Uso da franquia em % (0–100) para a barra; null sem franquia. */
+export function usagePercent(used, allowance) {
+  if (!allowance || allowance <= 0) return null
+  return Math.max(0, Math.min(100, Math.round((Number(used ?? 0) * 100) / allowance)))
+}
+
+/** Faixa da barra: ok (<80), warn (80–99), out (100). */
+export function usageTone(percent) {
+  if (percent === null || percent === undefined) return 'ok'
+  if (percent >= 100) return 'out'
+  if (percent >= 80) return 'warn'
+  return 'ok'
+}
+
+export function formatCredits(n) {
+  return Number(n ?? 0).toLocaleString('pt-BR')
+}
+
+/** "2026-11" → "novembro de 2026". */
+export function monthName(period = '') {
+  const [y, m] = period.split('-').map(Number)
+  if (!y || !m) return period
+  const names = ['janeiro', 'fevereiro', 'março', 'abril', 'maio', 'junho', 'julho', 'agosto', 'setembro', 'outubro', 'novembro', 'dezembro']
+  return `${names[m - 1]} de ${y}`
+}
+
+/**
+ * Frase de situação do saldo para a coordenação. Sombra não bloqueia: o texto
+ * não pode dizer que a IA vai parar.
+ */
+export function creditsStatus(data) {
+  if (!data) return ''
+  const extra = (data.grants ?? []).reduce((sum, g) => sum + (g.remaining ?? 0), 0)
+  if (data.blocked) return 'A IA está bloqueada: a franquia do mês e os créditos extras acabaram. Fale com o Didax para liberar mais créditos.'
+  if (data.allowance > 0 && data.used >= data.allowance) {
+    if (extra > 0) return `A franquia do mês acabou. A escola está usando os créditos extras (${formatCredits(extra)} restantes).`
+    if (data.mode !== 'ativo') return 'A franquia do mês acabou. Por enquanto a IA continua liberada.'
+  }
+  const p = usagePercent(data.used, data.allowance)
+  if (p !== null && p >= 80) return `A escola já usou ${p}% da franquia deste mês.`
+  return 'A franquia renova no dia 1 de cada mês. O que sobra não passa para o mês seguinte.'
+}
+
+/** Papel de quem não é professor, na lista da coordenação. */
+export function staffRole(role) {
+  if (role === 'coordenador') return 'Coordenação'
+  if (role === 'administrador') return 'Administração'
+  return 'Usuário removido'
+}
+
+/**
+ * Professores para a tabela da coordenação (CR-11). filter: 'todos' ou
+ * 'sem-uso' (quem não usou a IA no mês). Devolve as linhas e as contagens
+ * para os botões do filtro.
+ */
+export function teacherRows(data, filter = 'todos') {
+  const all = data?.by_teacher ?? []
+  // 'Não usaram' é pergunta sobre quem está na escola: desativado fica de fora.
+  const unused = all.filter((t) => !t.credits && t.active !== false)
+  return {
+    rows: filter === 'sem-uso' ? unused : all,
+    total: all.length,
+    unused: unused.length,
+  }
+}
+
+/**
+ * Comparação com o mês anterior: "+5", "−3", "igual", "novo" (não usou no mês
+ * anterior) ou vazio quando nenhum dos dois meses teve uso.
+ */
+export function usageDelta(current = 0, previous = 0) {
+  if (!current && !previous) return { label: '', tone: 'none' }
+  if (!previous) return { label: 'novo', tone: 'up' }
+  const d = current - previous
+  if (d === 0) return { label: 'igual', tone: 'same' }
+  return d > 0 ? { label: `+${formatCredits(d)}`, tone: 'up' } : { label: `−${formatCredits(-d)}`, tone: 'down' }
+}
+
+/** Teto de um professor para a tabela (CR-18): "100 · padrão", "40", "sem limite". */
+export function capLabel(t) {
+  if (t?.cap === null || t?.cap === undefined) return 'sem limite'
+  return t.cap_source === 'padrao' ? `${formatCredits(t.cap)} · padrão` : formatCredits(t.cap)
+}
+
+/** Texto digitado → teto inteiro de 0 a 100.000, ou { error }. */
+export function parseCap(text = '') {
+  const t = String(text).trim().replace(/\./g, '')
+  if (!/^\d+$/.test(t)) return { error: 'Informe um número inteiro de créditos.' }
+  const n = Number(t)
+  if (n > 100000) return { error: 'O teto vai até 100.000 créditos.' }
+  return { value: n }
+}

@@ -10,6 +10,7 @@ import (
 	"strings"
 	"time"
 
+	appcredits "github.com/tonnarruda/didax/backend/internal/app/credits"
 	appidentity "github.com/tonnarruda/didax/backend/internal/app/identity"
 	domainid "github.com/tonnarruda/didax/backend/internal/domain/identity"
 	"github.com/tonnarruda/didax/backend/internal/domain/lessonplan"
@@ -36,6 +37,9 @@ type Deps struct {
 	// Painel (BO-15). Opcionais: sem eles o painel mostra zero nessas métricas.
 	Usage    ports.AIUsageReader
 	Expiring ports.ExpiringInvites
+	// Créditos de IA (SPEC-018). Opcionais: sem eles as rotas de créditos falham.
+	Credits *appcredits.Service
+	Topups  ports.AnthropicTopups
 }
 
 // Service executa as operações do operador.
@@ -53,6 +57,8 @@ type Service struct {
 	auth      *OperatorAuth
 	usage     ports.AIUsageReader
 	expiring  ports.ExpiringInvites
+	credits   *appcredits.Service
+	topups    ports.AnthropicTopups
 }
 
 // New monta o serviço.
@@ -68,6 +74,7 @@ func New(d Deps) *Service {
 		identity: d.Identity, clock: d.Clock, ids: d.IDs,
 		operators: d.Operators, audit: d.Audit, sessions: d.Sessions, auth: d.Auth,
 		usage: d.Usage, expiring: d.Expiring,
+		credits: d.Credits, topups: d.Topups,
 	}
 }
 
