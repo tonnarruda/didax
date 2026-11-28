@@ -15,6 +15,7 @@ import {
   IconTrash,
 } from './icons/Icons.jsx'
 import './WizardModal.css'
+import { useAIBlocked } from '../hooks/useAICredits.jsx'
 
 /**
  * Criação assistida do plano — Briefing → Refinamento (Tuco) → Geração → Edição.
@@ -282,6 +283,7 @@ const initialForm = {
 }
 
 export default function WizardModal() {
+  const aiBlocked = useAIBlocked()
   const navigate = useNavigate()
   const [step, setStep] = useState(0)
   const [form, setForm] = useState(initialForm)
@@ -580,6 +582,7 @@ export default function WizardModal() {
   }
 
   const startGeneration = async () => {
+    if (aiBlocked) return
     setStep(2)
     setGenActive(true)
     setGenDone(0)
@@ -749,7 +752,8 @@ export default function WizardModal() {
                 <button type="button" className="btn btn--ghost" onClick={close}>
                   Salvar rascunho
                 </button>
-                <button type="button" className="btn btn--primary" onClick={goRefine}>
+                {aiBlocked && <span className="ai-quota-hint">A cota de IA da escola acabou este mês.</span>}
+                <button type="button" className="btn btn--primary" onClick={goRefine} disabled={aiBlocked}>
                   {annual ? 'Gerar plano anual' : 'Continuar com o Tuco'}
                   <IconArrowRight />
                 </button>
@@ -764,6 +768,7 @@ export default function WizardModal() {
                   className="btn btn--primary"
                   onClick={startGeneration}
                   disabled={
+                    aiBlocked ||
                     form.conducts.length === 0 ||
                     clarify.loading ||
                     // O foco fixo só existe no modo de reserva (a IA não perguntou).
@@ -779,7 +784,7 @@ export default function WizardModal() {
                 <button type="button" className="btn btn--ghost" onClick={() => setStep(annual ? 0 : 1)}>
                   {annual ? 'Voltar ao briefing' : 'Voltar ao refinamento'}
                 </button>
-                <button type="button" className="btn btn--primary" onClick={startGeneration}>
+                <button type="button" className="btn btn--primary" onClick={startGeneration} disabled={aiBlocked}>
                   Tentar novamente
                   <IconArrowRight />
                 </button>

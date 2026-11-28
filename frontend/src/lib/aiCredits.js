@@ -1,0 +1,63 @@
+/**
+ * Créditos de IA na tela da escola (SPEC-018 CR-12). Regras puras, sem DOM.
+ * A escola vê créditos, nunca dinheiro.
+ */
+
+export const AI_FEATURE_NAME = {
+  plano_gerar: 'Planos de aula',
+  plano_perguntas: 'Perguntas antes do plano',
+  plano_revisar: 'Revisões e adaptações',
+  plano_anual: 'Planos anuais',
+  plano_sequencia: 'Aulas da unidade',
+  prova: 'Avaliações',
+  questoes: 'Banco de questões',
+  material: 'Materiais e slides',
+  correcao_scan: 'Correção por foto',
+  feedback: 'Feedback de correção',
+  chat: 'Conversas com o Tuco',
+}
+
+export const featureName = (key) => AI_FEATURE_NAME[key] ?? key
+
+/** Uso da franquia em % (0–100) para a barra; null sem franquia. */
+export function usagePercent(used, allowance) {
+  if (!allowance || allowance <= 0) return null
+  return Math.max(0, Math.min(100, Math.round((Number(used ?? 0) * 100) / allowance)))
+}
+
+/** Faixa da barra: ok (<80), warn (80–99), out (100). */
+export function usageTone(percent) {
+  if (percent === null || percent === undefined) return 'ok'
+  if (percent >= 100) return 'out'
+  if (percent >= 80) return 'warn'
+  return 'ok'
+}
+
+export function formatCredits(n) {
+  return Number(n ?? 0).toLocaleString('pt-BR')
+}
+
+/** "2026-11" → "novembro de 2026". */
+export function monthName(period = '') {
+  const [y, m] = period.split('-').map(Number)
+  if (!y || !m) return period
+  const names = ['janeiro', 'fevereiro', 'março', 'abril', 'maio', 'junho', 'julho', 'agosto', 'setembro', 'outubro', 'novembro', 'dezembro']
+  return `${names[m - 1]} de ${y}`
+}
+
+/**
+ * Frase de situação do saldo para a coordenação. Sombra não bloqueia: o texto
+ * não pode dizer que a IA vai parar.
+ */
+export function creditsStatus(data) {
+  if (!data) return ''
+  const extra = (data.grants ?? []).reduce((sum, g) => sum + (g.remaining ?? 0), 0)
+  if (data.blocked) return 'A IA está bloqueada: a franquia do mês e os créditos extras acabaram. Fale com o Didax para liberar mais créditos.'
+  if (data.allowance > 0 && data.used >= data.allowance) {
+    if (extra > 0) return `A franquia do mês acabou. A escola está usando os créditos extras (${formatCredits(extra)} restantes).`
+    if (data.mode !== 'ativo') return 'A franquia do mês acabou. Por enquanto a IA continua liberada.'
+  }
+  const p = usagePercent(data.used, data.allowance)
+  if (p !== null && p >= 80) return `A escola já usou ${p}% da franquia deste mês.`
+  return 'A franquia renova no dia 1 de cada mês. O que sobra não passa para o mês seguinte.'
+}

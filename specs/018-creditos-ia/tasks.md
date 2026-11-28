@@ -31,8 +31,11 @@
 - [x] Verificação no navegador (1366 e 375px): liberar, ajustar, aportar; sem rolagem horizontal
 
 ## F4 · App da escola
-- [ ] Cartão "Créditos de IA" em Configurações para coordenação (CR-12)
-- [ ] `client.js`: mapear 402 `ai_quota_exhausted`; botões de IA desativados com `blocked` (CR-12)
+- [x] Cartão "Créditos de IA" em Configurações para coordenação e administração (CR-12)
+- [x] `client.js`: 402 `ai_quota_exhausted` com mensagem própria e evento central no `ApiError` (CR-12)
+- [x] `AICreditsProvider` no `AppShell`: saldo ao entrar, a cada 5 min e ao voltar à aba; um 402 bloqueia na hora (CR-12)
+- [x] Aviso no topo do app quando bloqueado; botões de IA desativados: assistente de plano, editor do plano (trilho, sugestões, completar), sequência, Tuco, banco de questões, avaliação, material, correção por foto e feedback (CR-12)
+- [x] Verificação no navegador: professora bloqueada, coordenação vê o cartão, pacote liberado reabre, 402 inesperado bloqueia na hora, aluna sem aviso, 375px sem rolagem
 
 ## Testes obrigatórios
 - [x] 50 goroutines no limite da franquia: excesso ≤ 1 ação (memrepo e Mongo)
@@ -45,7 +48,8 @@
 - [x] Aluno: 403 no chat; coordenação: 403 nas rotas de geração (sem débito)
 - [x] 402 sem chamar a IA; pacote liberado reabre; resto do app segue funcionando
 - [x] Falha ao gravar o extrato → débito desfeito e erro `ai_unavailable` (503), no serviço
-- [ ] E2E: escola `ativo` com franquia 0 → mensagem de cota esgotada; operador libera pacote → geração volta a funcionar
+- [x] Ponta a ponta no navegador (script local, não versionado): escola `ativo` com franquia esgotada → aviso e botões travados; operador libera pacote → IA volta
+- [ ] E2E versionado em `e2e/` (Playwright) para o mesmo fluxo
 
 ## Antes de ligar alguma escola em `ativo`
 - [ ] Backup ou exportação periódica do extrato (Atlas M0 sem backup)

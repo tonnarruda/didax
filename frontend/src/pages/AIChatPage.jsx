@@ -9,6 +9,7 @@ import { Banner, Spinner } from '../components/ui.jsx'
 import { useAsync } from '../hooks/useAsync.js'
 import { useRole } from '../hooks/useRole.jsx'
 import './AIChatPage.css'
+import { useAIBlocked } from '../hooks/useAICredits.jsx'
 
 const ACTIONS = [
   { id: 'plano', label: 'Gerar plano', path: '/planos/novo' },
@@ -21,6 +22,7 @@ const ACTIONS = [
 ]
 
 export default function AIChatPage() {
+  const aiBlocked = useAIBlocked()
   const navigate = useNavigate()
   const { href, readOnly } = useRole()
   // Coordenação não cria plano: o atalho levava a uma rota
@@ -126,7 +128,7 @@ export default function AIChatPage() {
               placeholder="Escreva sua pergunta…"
               disabled={busy}
             />
-            <button type="submit" className="btn btn--primary" disabled={busy || !text.trim()}>
+            <button type="submit" className="btn btn--primary" disabled={busy || aiBlocked || !text.trim()}>
               {busy ? <Spinner /> : null}
               Enviar
             </button>

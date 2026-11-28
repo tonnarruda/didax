@@ -11,8 +11,9 @@
   relatório de calibração e fechamento do chat do Tuco para alunos.
 - **Status:** Em implementação — pronto: F1 (domínio, extrato, franquia, pacotes, serviço) e
   F2 (cobrança nas rotas, devolução, 402, chat fechado ao aluno, `GET /v1/ai/credits`, aviso
-  no sino) e F3 (backoffice: configuração, liberação, ajuste, extrato, aportes, calibração).
-  Falta: F4 (tela da escola). Decisões da F0 tomadas
+  no sino), F3 (backoffice: configuração, liberação, ajuste, extrato, aportes, calibração) e
+  F4 (cartão da coordenação, aviso e botões de IA travados no app). Falta: E2E versionado,
+  backup do extrato e os 30 dias de sombra antes de ligar o modo ativo. Decisões da F0 tomadas
   em 28/11/2026 (seção 6). Nenhuma escola em produção: não há migração de saldo.
 
 ## 1. Princípios
