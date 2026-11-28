@@ -13,6 +13,7 @@ import (
 	"log/slog"
 	"sort"
 	"strings"
+	"time"
 
 	"github.com/tonnarruda/didax/backend/internal/domain/credits"
 	"github.com/tonnarruda/didax/backend/internal/domain/lessonplan"
@@ -424,3 +425,77 @@ func (b Balance) Threshold() Threshold {
 	}
 	return ThresholdNone
 }
+
+// AdjustInput tira créditos de um pacote liberado por engano (CR-10).
+type AdjustInput struct {
+	TenantID   string
+	GrantID    string
+	Credits    int
+	Note       string
+	OperatorID string
+}
+
+// Adjust tira créditos de um pacote da escola. A liberação não se desfaz: o
+// ajuste é outra linha do extrato, e o pacote nunca fica negativo.
+func (s *Service) Adjust(ctx context.Context, in AdjustInput) (credits.Grant, error) {
+	if in.Credits < 1 || in.Credits > credits.MaxGrant {
+		return credits.Grant{}, lessonplan.Invalid("quantidade de créditos deve ficar entre 1 e 100.000",
+			lessonplan.FieldError{Field: "credits", Reason: "out_of_range"})
+	}
+	note := strings.TrimSpace(in.Note)
+	if note == "" {
+		return credits.Grant{}, lessonplan.Invalid("informe o motivo do ajuste",
+			lessonplan.FieldError{Field: "note", Reason: "required"})
+	}
+	g, err := s.findGrant(ctx, in.TenantID, in.GrantID)
+	if err != nil {
+		return credits.Grant{}, err
+	}
+	ok, err := s.store.AdjustCreditGrant(ctx, g.ID, in.Credits)
+	if err != nil {
+		return credits.Grant{}, err
+	}
+	if !ok {
+		return credits.Grant{}, lessonplan.Invalid("o pacote não tem esse saldo para ajustar",
+			lessonplan.FieldError{Field: "credits", Reason: "exceeds_remaining"})
+	}
+	now := s.clock.Now()
+	entry := credits.Entry{
+		ID: s.ids.NewID("adj"), TenantID: g.TenantID, Period: credits.Period(now), Kind: credits.KindAdjust,
+		Credits: in.Credits, Source: credits.GrantSource(g.ID), Note: note, OperatorID: in.OperatorID, At: now,
+	}
+	if err := s.store.InsertCreditEntry(ctx, entry); err != nil {
+		if cerr := s.store.CreditGrant(ctx, g.ID, in.Credits); cerr != nil {
+			s.log.ErrorContext(ctx, "créditos: desfazer ajuste falhou", slog.String("grant", g.ID), slog.String("error", cerr.Error()))
+		}
+		return credits.Grant{}, err
+	}
+	g.Remaining -= in.Credits
+	return g, nil
+}
+
+func (s *Service) findGrant(ctx context.Context, tenantID, grantID string) (credits.Grant, error) {
+	list, err := s.store.ListCreditGrants(ctx, tenantID)
+	if err != nil {
+		return credits.Grant{}, err
+	}
+	for _, g := range list {
+		if g.ID == grantID {
+			return g, nil
+		}
+	}
+	return credits.Grant{}, lessonplan.NotFound("pacote não encontrado")
+}
+
+// Grants devolve todos os pacotes da escola, inclusive vencidos e zerados.
+func (s *Service) Grants(ctx context.Context, tenantID string) ([]credits.Grant, error) {
+	return s.store.ListCreditGrants(ctx, tenantID)
+}
+
+// EntriesSince devolve as linhas de todas as escolas a partir do período (CR-15).
+func (s *Service) EntriesSince(ctx context.Context, fromPeriod string) ([]credits.Entry, error) {
+	return s.store.ListCreditEntriesSince(ctx, fromPeriod)
+}
+
+// Now expõe o relógio do serviço (período corrente do backoffice).
+func (s *Service) Now() time.Time { return s.clock.Now() }

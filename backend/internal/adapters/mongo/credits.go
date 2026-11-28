@@ -26,10 +26,21 @@ const (
 	CollCreditGrants = "ai_credit_grants"
 	// CollCreditLedger é o extrato, só inclusão; _id é a chave de idempotência.
 	CollCreditLedger = "ai_credit_ledger"
+	// CollAnthropicTopups guarda os aportes na Anthropic informados pelo operador.
+	CollAnthropicTopups = "anthropic_topups"
 )
 
 var _ ports.CreditStore = (*Repo)(nil)
 var _ ports.TeacherDirectory = (*Repo)(nil)
+var _ ports.AnthropicTopups = (*Repo)(nil)
+
+type topupDoc struct {
+	ID             string    `bson:"_id"`
+	AmountMicroUSD int64     `bson:"amount_micro_usd"`
+	At             time.Time `bson:"at"`
+	Note           string    `bson:"note,omitempty"`
+	OperatorID     string    `bson:"operator_id,omitempty"`
+}
 
 type creditPeriodDoc struct {
 	ID         string    `bson:"_id"`
@@ -210,6 +221,17 @@ func (r *Repo) CreditGrant(ctx context.Context, grantID string, amount int) erro
 	return nil
 }
 
+// AdjustCreditGrant tira créditos do pacote com filtro de saldo (atômico).
+func (r *Repo) AdjustCreditGrant(ctx context.Context, grantID string, amount int) (bool, error) {
+	res, err := r.creditGrants.UpdateOne(ctx,
+		bson.M{"_id": grantID, "remaining": bson.M{"$gte": amount}},
+		bson.M{"$inc": bson.M{"remaining": -amount}})
+	if err != nil {
+		return false, err
+	}
+	return res.MatchedCount == 1, nil
+}
+
 // InsertCreditEntry grava uma linha do extrato; ID repetido é recusado.
 func (r *Repo) InsertCreditEntry(ctx context.Context, e credits.Entry) error {
 	_, err := r.creditLedger.InsertOne(ctx, creditEntryDoc{
@@ -282,6 +304,49 @@ func (r *Repo) ListCreditEntriesInPeriod(ctx context.Context, tenantID, period s
 			return nil, err
 		}
 		out = append(out, d.toDomain())
+	}
+	return out, cur.Err()
+}
+
+// ListCreditEntriesSince devolve as linhas de todas as escolas a partir do período.
+func (r *Repo) ListCreditEntriesSince(ctx context.Context, fromPeriod string) ([]credits.Entry, error) {
+	cur, err := r.creditLedger.Find(ctx, bson.M{"period": bson.M{"$gte": fromPeriod}},
+		options.Find().SetSort(bson.D{{Key: "period", Value: 1}, {Key: "at", Value: 1}}))
+	if err != nil {
+		return nil, err
+	}
+	defer cur.Close(ctx)
+	out := make([]credits.Entry, 0)
+	for cur.Next(ctx) {
+		var d creditEntryDoc
+		if err := cur.Decode(&d); err != nil {
+			return nil, err
+		}
+		out = append(out, d.toDomain())
+	}
+	return out, cur.Err()
+}
+
+// InsertAnthropicTopup grava um aporte.
+func (r *Repo) InsertAnthropicTopup(ctx context.Context, t ports.AnthropicTopup) error {
+	_, err := r.topups.InsertOne(ctx, topupDoc{ID: t.ID, AmountMicroUSD: t.AmountMicroUSD, At: t.At, Note: t.Note, OperatorID: t.OperatorID})
+	return err
+}
+
+// ListAnthropicTopups devolve os aportes, o mais antigo primeiro.
+func (r *Repo) ListAnthropicTopups(ctx context.Context) ([]ports.AnthropicTopup, error) {
+	cur, err := r.topups.Find(ctx, bson.M{}, options.Find().SetSort(bson.D{{Key: "at", Value: 1}, {Key: "_id", Value: 1}}))
+	if err != nil {
+		return nil, err
+	}
+	defer cur.Close(ctx)
+	out := make([]ports.AnthropicTopup, 0)
+	for cur.Next(ctx) {
+		var d topupDoc
+		if err := cur.Decode(&d); err != nil {
+			return nil, err
+		}
+		out = append(out, ports.AnthropicTopup{ID: d.ID, AmountMicroUSD: d.AmountMicroUSD, At: d.At.UTC(), Note: d.Note, OperatorID: d.OperatorID})
 	}
 	return out, cur.Err()
 }

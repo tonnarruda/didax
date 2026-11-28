@@ -86,7 +86,12 @@ const (
 	KindRefund Kind = "refund"
 	// KindGrant é a liberação de um pacote (CR-10).
 	KindGrant Kind = "grant"
+	// KindAdjust tira créditos de um pacote liberado por engano (CR-10).
+	KindAdjust Kind = "adjust"
 )
+
+// Packages é o catálogo de pacotes extras (CR-05).
+var Packages = map[string]int{"P": 500, "M": 1500, "G": 5000}
 
 // Origens de um débito: a franquia do mês, um pacote ("grant:<id>") ou nenhuma.
 const (

@@ -307,6 +307,7 @@ func runWithContext(rootCtx context.Context) error {
 			Identity: idsvc, Clock: clock, IDs: ids,
 			Operators: operators, Audit: auditLog, Sessions: sessionStore,
 			Usage: usageReader(repo), Expiring: expiringInvites(repo),
+			Credits: creditsSvc, Topups: anthropicTopups(repo),
 			Auth: &backoffice.OperatorAuth{
 				Signer: appidentity.NewSigner(priv, cfg.JWTIssuer, backoffice.OperatorAudience, backoffice.OperatorTokenTTL, clock, ids),
 				Public: pub,
@@ -471,6 +472,14 @@ func expiringInvites(repo ports.Repository) ports.ExpiringInvites {
 }
 
 // seedDemoSchool cadastra a escola dos usuários de demonstração (sch_a).
+// anthropicTopups devolve o registro de aportes da Anthropic, se o repositório tiver (SPEC-018 CR-14).
+func anthropicTopups(repo any) ports.AnthropicTopups {
+	if t, ok := repo.(ports.AnthropicTopups); ok {
+		return t
+	}
+	return nil
+}
+
 func seedDemoSchool(ctx context.Context, schools ports.SchoolRepository, clock sys.Clock) error {
 	if _, err := schools.FindSchool(ctx, demoSchoolID); err == nil {
 		return nil

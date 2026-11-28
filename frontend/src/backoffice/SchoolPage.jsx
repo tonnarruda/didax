@@ -1,4 +1,4 @@
-import { Link, NavLink, Navigate, Route, Routes, useParams, useSearchParams } from 'react-router-dom'
+import { Link, NavLink, Navigate, Route, Routes, useLocation, useParams, useSearchParams } from 'react-router-dom'
 import { useCallback, useEffect, useMemo, useState } from 'react'
 
 import { getSchool, importFiles, issueInvite, listClasses, listUsers, setSchoolStatus, setUserStatus, updateSchool } from './api.js'
@@ -27,6 +27,7 @@ import { StatusPill } from './SchoolsPage.jsx'
 import InviteBox from './InviteBox.jsx'
 import AddUserForm from './AddUserForm.jsx'
 import SchoolForm from './SchoolForm.jsx'
+import SchoolCreditsTab from './SchoolCreditsTab.jsx'
 
 /** Detalhe da escola (BO-05): usuários, turmas, importação e auditoria. */
 export default function SchoolPage() {
@@ -36,6 +37,12 @@ export default function SchoolPage() {
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
   const confirm = useConfirm()
+  const { pathname } = useLocation()
+
+  // No celular as abas rolam na horizontal: a aba aberta precisa ficar à vista.
+  useEffect(() => {
+    document.querySelector('.bo__tabs a.active')?.scrollIntoView?.({ block: 'nearest', inline: 'nearest' })
+  }, [pathname, school])
 
   const load = useCallback(() => {
     getSchool(id)
@@ -114,6 +121,7 @@ export default function SchoolPage() {
         <NavLink to={`${base}/usuarios`}>Usuários</NavLink>
         <NavLink to={`${base}/turmas`}>Turmas</NavLink>
         <NavLink to={`${base}/importar`}>Importar</NavLink>
+        <NavLink to={`${base}/creditos`}>Créditos de IA</NavLink>
         <NavLink to={`${base}/dados`}>Dados da escola</NavLink>
         <NavLink to={`${base}/auditoria`}>Auditoria</NavLink>
       </nav>
@@ -122,6 +130,7 @@ export default function SchoolPage() {
         <Route path="usuarios" element={<UsersTab school={school} schoolId={id} onChange={load} />} />
         <Route path="turmas" element={<ClassesTab schoolId={id} />} />
         <Route path="importar" element={<ImportTab schoolId={id} onImported={load} />} />
+        <Route path="creditos" element={<SchoolCreditsTab school={school} />} />
         <Route path="dados" element={<ProfileTab school={school} onSaved={load} />} />
         <Route path="auditoria" element={<AuditTable schoolId={id} />} />
       </Routes>

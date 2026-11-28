@@ -206,3 +206,40 @@ func TestCreditsConcurrentReserveMongo(t *testing.T) {
 		t.Fatalf("linhas no extrato = %d", len(entries))
 	}
 }
+
+// SPEC-018 CR-10, CR-14, CR-15: ajuste de pacote, extrato entre escolas e aportes.
+func TestCreditsBackofficeQueriesMongo(t *testing.T) {
+	repo := setup(t)
+	ctx := context.Background()
+	g, _ := credits.NewGrant("grt_a", tenant, 10, credits.ReasonSold, "", "", t0)
+	if err := repo.InsertCreditGrant(ctx, g); err != nil {
+		t.Fatal(err)
+	}
+	// Vencido também pode ser ajustado; nunca fica negativo.
+	if ok, _ := repo.AdjustCreditGrant(ctx, "grt_a", 11); ok {
+		t.Fatal("ajuste acima do saldo")
+	}
+	if ok, err := repo.AdjustCreditGrant(ctx, "grt_a", 10); !ok || err != nil {
+		t.Fatalf("ajuste = %v %v", ok, err)
+	}
+	for i, p := range []string{"2026-09", "2026-10", "2026-11"} {
+		e := credits.Entry{ID: fmt.Sprintf("e%d", i), TenantID: []string{tenant, other}[i%2], Period: p, Kind: credits.KindDebit, Credits: 1, At: t0.Add(time.Duration(i) * time.Hour)}
+		if err := repo.InsertCreditEntry(ctx, e); err != nil {
+			t.Fatal(err)
+		}
+	}
+	got, err := repo.ListCreditEntriesSince(ctx, "2026-10")
+	if err != nil || len(got) != 2 || got[0].Period != "2026-10" || got[1].TenantID != tenant {
+		t.Fatalf("desde 2026-10 = %+v %v", got, err)
+	}
+	for i, amount := range []int64{50_000_000, 20_000_000} {
+		top := ports.AnthropicTopup{ID: fmt.Sprintf("top_%d", i), AmountMicroUSD: amount, At: t0.Add(-time.Duration(i) * time.Hour), OperatorID: "opr_1"}
+		if err := repo.InsertAnthropicTopup(ctx, top); err != nil {
+			t.Fatal(err)
+		}
+	}
+	tops, err := repo.ListAnthropicTopups(ctx)
+	if err != nil || len(tops) != 2 || tops[0].ID != "top_1" || tops[1].AmountMicroUSD != 50_000_000 {
+		t.Fatalf("aportes = %+v %v", tops, err)
+	}
+}

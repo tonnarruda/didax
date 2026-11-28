@@ -7,7 +7,7 @@
 - [x] `domain/school`: `CreditsPerTeacher`, `CreditsMode` com validação e padrão `sombra`/100; registro antigo recebe os padrões (CR-03)
 - [x] Portas `CreditStore` e `TeacherDirectory`
 - [x] memrepo e Mongo: `ai_credit_periods`, `ai_credit_grants`, `ai_credit_ledger`, índices (seção 3)
-- [ ] `anthropic_topups` — vai com a F3 (CR-14)
+- [x] `anthropic_topups` (CR-14)
 - [x] Franquia pelo conjunto de professores ativos do mês, unido a cada consulta (CR-04)
 - [x] `app/credits`: Reserve/Refund idempotentes, Grant, Balance, Entries; modo `sombra` registrando `overage`; débito desfeito se o extrato falha
 - [x] Erro `ai_quota_exhausted` → 402 no mapeamento HTTP (CR-08)
@@ -24,10 +24,11 @@
 - [x] `main.go`: serviço de créditos ligado às rotas e às notificações
 
 ## F3 · Backoffice
-- [ ] Config da escola, liberação, ajuste, extrato: rotas `/v1/backoffice/schools/{id}/credits*` com auditoria (CR-03, CR-10, CR-13)
-- [ ] Aba "Créditos de IA" em `SchoolPage.jsx` com `Confirm.jsx` (CR-13)
-- [ ] Aportes da Anthropic e card de saldo no painel; lista "acima de 80%" (CR-09, CR-14)
-- [ ] Relatório de calibração (CR-15)
+- [x] Config da escola, liberação (P/M/G ou livre), ajuste, extrato: rotas `/v1/backoffice/schools/{id}/credits*` com auditoria (CR-03, CR-10, CR-13)
+- [x] Aba "Créditos de IA" em `SchoolPage.jsx` com `Confirm.jsx` (CR-13)
+- [x] Página "Créditos de IA" no menu: saldo da Anthropic e aportes, uso por escola com destaque acima de 80% (CR-09, CR-14)
+- [x] Relatório de calibração por mês e funcionalidade (CR-15)
+- [x] Verificação no navegador (1366 e 375px): liberar, ajustar, aportar; sem rolagem horizontal
 
 ## F4 · App da escola
 - [ ] Cartão "Créditos de IA" em Configurações para coordenação (CR-12)

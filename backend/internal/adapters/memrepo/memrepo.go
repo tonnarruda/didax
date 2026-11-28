@@ -70,6 +70,7 @@ type Repo struct {
 	creditGrants      map[string]credits.Grant
 	creditEntries     map[string]credits.Entry
 	creditOrder       []string // IDs do extrato na ordem de gravação
+	topups            []ports.AnthropicTopup
 }
 
 // New cria um repositório vazio.

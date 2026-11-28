@@ -34,6 +34,9 @@ type CreditStore interface {
 	DebitGrant(ctx context.Context, grantID string, amount int, now time.Time) (ok bool, err error)
 	// CreditGrant devolve amount ao pacote.
 	CreditGrant(ctx context.Context, grantID string, amount int) error
+	// AdjustCreditGrant tira amount do pacote se ele tiver esse saldo, vencido
+	// ou não (CR-10: o pacote nunca fica negativo).
+	AdjustCreditGrant(ctx context.Context, grantID string, amount int) (ok bool, err error)
 
 	// InsertCreditEntry grava uma linha no extrato. Devolve
 	// ErrCreditEntryExists se o ID já existir.
@@ -44,6 +47,26 @@ type CreditStore interface {
 	ListCreditEntries(ctx context.Context, tenantID string, limit int) ([]credits.Entry, error)
 	// ListCreditEntriesInPeriod devolve todas as linhas da escola num período.
 	ListCreditEntriesInPeriod(ctx context.Context, tenantID, period string) ([]credits.Entry, error)
+	// ListCreditEntriesSince devolve as linhas de todas as escolas a partir do
+	// período fromPeriod (inclusive), para o relatório de calibração (CR-15).
+	ListCreditEntriesSince(ctx context.Context, fromPeriod string) ([]credits.Entry, error)
+}
+
+// AnthropicTopup é um aporte de crédito pré-pago na Anthropic, informado à mão
+// pelo operador (CR-14).
+type AnthropicTopup struct {
+	ID             string
+	AmountMicroUSD int64
+	At             time.Time
+	Note           string
+	OperatorID     string
+}
+
+// AnthropicTopups persiste os aportes na Anthropic.
+type AnthropicTopups interface {
+	InsertAnthropicTopup(ctx context.Context, t AnthropicTopup) error
+	// ListAnthropicTopups devolve os aportes, o mais antigo primeiro.
+	ListAnthropicTopups(ctx context.Context) ([]AnthropicTopup, error)
 }
 
 // TeacherDirectory lista os professores ativos de uma escola (CR-04).

@@ -13,6 +13,7 @@ import (
 
 var _ ports.CreditStore = (*Repo)(nil)
 var _ ports.TeacherDirectory = (*Repo)(nil)
+var _ ports.AnthropicTopups = (*Repo)(nil)
 
 func creditPeriodKey(tenantID, period string) string { return tenantID + "|" + period }
 
@@ -127,6 +128,19 @@ func (r *Repo) CreditGrant(_ context.Context, grantID string, amount int) error 
 	return nil
 }
 
+// AdjustCreditGrant tira créditos do pacote, sem deixá-lo negativo.
+func (r *Repo) AdjustCreditGrant(_ context.Context, grantID string, amount int) (bool, error) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	g, ok := r.creditGrants[grantID]
+	if !ok || g.Remaining < amount {
+		return false, nil
+	}
+	g.Remaining -= amount
+	r.creditGrants[grantID] = g
+	return true, nil
+}
+
 // InsertCreditEntry grava uma linha do extrato, recusando ID repetido.
 func (r *Repo) InsertCreditEntry(_ context.Context, e credits.Entry) error {
 	r.mu.Lock()
@@ -179,6 +193,36 @@ func (r *Repo) ListCreditEntriesInPeriod(_ context.Context, tenantID, period str
 			out = append(out, e)
 		}
 	}
+	return out, nil
+}
+
+// ListCreditEntriesSince devolve as linhas de todas as escolas a partir do período.
+func (r *Repo) ListCreditEntriesSince(_ context.Context, fromPeriod string) ([]credits.Entry, error) {
+	r.mu.RLock()
+	defer r.mu.RUnlock()
+	out := make([]credits.Entry, 0)
+	for _, id := range r.creditOrder {
+		if e := r.creditEntries[id]; e.Period >= fromPeriod {
+			out = append(out, e)
+		}
+	}
+	return out, nil
+}
+
+// InsertAnthropicTopup grava um aporte.
+func (r *Repo) InsertAnthropicTopup(_ context.Context, t ports.AnthropicTopup) error {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	r.topups = append(r.topups, t)
+	return nil
+}
+
+// ListAnthropicTopups devolve os aportes, o mais antigo primeiro.
+func (r *Repo) ListAnthropicTopups(_ context.Context) ([]ports.AnthropicTopup, error) {
+	r.mu.RLock()
+	defer r.mu.RUnlock()
+	out := append([]ports.AnthropicTopup(nil), r.topups...)
+	sort.SliceStable(out, func(i, j int) bool { return out[i].At.Before(out[j].At) })
 	return out, nil
 }
 

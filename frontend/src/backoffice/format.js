@@ -46,6 +46,11 @@ export const ACTION_LABEL = {
   'convite.emitir': 'Gerou convite',
   'usuario.desativar': 'Desativou usuário',
   'usuario.reativar': 'Reativou usuário',
+  'usuario.adicionar': 'Adicionou usuário',
+  'creditos.configurar': 'Configurou créditos de IA',
+  'creditos.liberar': 'Liberou créditos de IA',
+  'creditos.ajustar': 'Ajustou créditos de IA',
+  'anthropic.aporte': 'Registrou aporte na Anthropic',
 }
 
 /** ID de escola: "sch_" + minúsculas, números, _ ou - (SC-01). */
@@ -64,6 +69,14 @@ export function suggestSchoolId(name = '') {
     .slice(0, 44)
     .replace(/-+$/g, '')
   return slug ? `sch_${slug}` : ''
+}
+
+/** Só a data, formato curto brasileiro: "28/11/2027". */
+export function formatDate(iso) {
+  if (!iso) return ''
+  const d = new Date(iso)
+  if (Number.isNaN(d.getTime())) return ''
+  return d.toLocaleDateString('pt-BR')
 }
 
 /** Data e hora no fuso do navegador, formato curto brasileiro. */
@@ -512,4 +525,139 @@ export function pieSlices(items, max = PIE_SLOTS) {
   }
   const total = slices.reduce((n, s) => n + s.value, 0)
   return slices.map((s) => ({ ...s, share: total ? s.value / total : 0 }))
+}
+
+// ------------------------------------------------------------ créditos de IA --
+// SPEC-018. A escola vê créditos; o operador vê também o dólar (só no backoffice).
+
+export const CREDITS_MODE_LABEL = { sombra: 'Sombra (registra, não bloqueia)', ativo: 'Ativo (bloqueia sem saldo)' }
+export const CREDITS_MODE_SHORT = { sombra: 'Sombra', ativo: 'Ativo' }
+
+export const GRANT_REASON_LABEL = {
+  pacote_vendido: 'Pacote vendido',
+  cortesia: 'Cortesia',
+  piloto: 'Piloto',
+  compensacao: 'Compensação',
+}
+
+export const ENTRY_KIND_LABEL = {
+  debit: 'Uso',
+  overage: 'Uso sem saldo (sombra)',
+  refund: 'Devolução',
+  grant: 'Liberação',
+  adjust: 'Ajuste',
+}
+
+/** Pacotes do catálogo (CR-05), na ordem de exibição. */
+export const PACKAGES = [
+  { key: 'P', credits: 500 },
+  { key: 'M', credits: 1500 },
+  { key: 'G', credits: 5000 },
+]
+
+/** Número com separador de milhar: 1500 → "1.500". */
+export function formatCredits(n) {
+  return Number(n ?? 0).toLocaleString('pt-BR')
+}
+
+/** Uso da franquia em % inteiro, limitado a 0–100 para a barra; null sem franquia. */
+export function creditsPercent(used, allowance) {
+  if (!allowance || allowance <= 0) return null
+  return Math.max(0, Math.min(100, Math.round((Number(used ?? 0) * 100) / allowance)))
+}
+
+/** Faixa de cor da barra de uso: ok (<80), alerta (80–99), esgotado (100). */
+export function creditsTone(percent) {
+  if (percent === null || percent === undefined) return 'ok'
+  if (percent >= 100) return 'out'
+  if (percent >= 80) return 'warn'
+  return 'ok'
+}
+
+/**
+ * Créditos de uma linha do extrato com sinal, do ponto de vista do saldo da
+ * escola: uso e ajuste tiram, devolução e liberação põem. Excedente em sombra
+ * não mexe em saldo nenhum, mas aparece com sinal de uso.
+ */
+export function signedCredits(entry) {
+  const n = Number(entry?.credits ?? 0)
+  return ['debit', 'overage', 'adjust'].includes(entry?.kind) ? -n : n
+}
+
+/** Texto de uma linha do extrato: "Gerar plano de aula · Prof. Ana" ou o motivo. */
+export function entryDescription(entry) {
+  if (!entry) return ''
+  if (entry.kind === 'grant') {
+    const reason = GRANT_REASON_LABEL[entry.reason] ?? entry.reason
+    return entry.note ? `${reason} · ${entry.note}` : reason
+  }
+  if (entry.kind === 'adjust') return entry.note || 'Ajuste'
+  const who = entry.user_name || entry.user_id || ''
+  const what = aiFeatureLabel(entry.feature)
+  return who ? `${what} · ${who}` : what
+}
+
+/**
+ * Valida o formulário de liberação (CR-10). Pacote tem precedência sobre a
+ * quantidade livre. Devolve { body, error }.
+ */
+export function grantPayload({ pkg = '', credits = '', reason = '', note = '' }) {
+  if (!GRANT_REASON_LABEL[reason]) return { error: 'Escolha o motivo da liberação.' }
+  if (note.length > 300) return { error: 'Observação muito longa (máx. 300 caracteres).' }
+  if (pkg) {
+    if (!PACKAGES.some((p) => p.key === pkg)) return { error: 'Pacote inválido.' }
+    return { body: { package: pkg, reason, note: note.trim() } }
+  }
+  const n = Number(String(credits).replace(/\./g, ''))
+  if (!Number.isInteger(n) || n < 1 || n > 100000) return { error: 'Informe de 1 a 100.000 créditos.' }
+  return { body: { credits: n, reason, note: note.trim() } }
+}
+
+/** Confirmação da liberação: diz quanto, para quem e por quanto tempo. */
+export function grantConfirm(schoolName, body) {
+  const credits = body.package ? PACKAGES.find((p) => p.key === body.package)?.credits : body.credits
+  const what = body.package ? `o pacote ${body.package} (${formatCredits(credits)} créditos)` : `${formatCredits(credits)} créditos`
+  return {
+    title: 'Liberar créditos de IA?',
+    message: `${schoolName} recebe ${what}, motivo "${GRANT_REASON_LABEL[body.reason]}". Os créditos valem 12 meses e são usados depois da franquia do mês. A liberação não se desfaz: correção é um ajuste registrado.`,
+    confirmLabel: 'Liberar créditos',
+  }
+}
+
+/** Confirmação da mudança de modo: ligar o bloqueio é a que pesa. */
+export function modeConfirm(schoolName, mode) {
+  if (mode === 'ativo') {
+    return {
+      title: 'Ligar o bloqueio por créditos?',
+      message: `Quando o saldo de ${schoolName} acabar, os professores deixam de usar a IA até a virada do mês ou uma liberação de créditos.`,
+      confirmLabel: 'Ligar bloqueio',
+      tone: 'danger',
+    }
+  }
+  return {
+    title: 'Voltar para o modo sombra?',
+    message: `${schoolName} passa a usar a IA sem limite. O consumo continua no extrato.`,
+    confirmLabel: 'Voltar para sombra',
+  }
+}
+
+/** "25,50" ou "25.50" → 25.5; NaN se inválido. */
+export function parseUSD(text = '') {
+  const t = String(text).trim().replace(/\s/g, '')
+  if (!/^\d+([.,]\d{1,2})?$/.test(t)) return NaN
+  return Number(t.replace(',', '.'))
+}
+
+export const CALIBRATION_FLAG = {
+  prejuizo: { label: 'Peso baixo: prejuízo', tone: 'warn' },
+  folga: { label: 'Peso alto: folga', tone: 'muted' },
+  sem_cobranca: { label: 'Custo sem crédito', tone: 'warn' },
+}
+
+/** "2026-11" → "nov/2026". */
+export function periodLabel(period = '') {
+  const [y, m] = period.split('-').map(Number)
+  if (!y || !m) return period
+  const names = ['jan', 'fev', 'mar', 'abr', 'mai', 'jun', 'jul', 'ago', 'set', 'out', 'nov', 'dez']
+  return `${names[m - 1]}/${y}`
 }

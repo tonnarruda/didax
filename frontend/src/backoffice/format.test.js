@@ -332,3 +332,71 @@ test('pieSlices agrupa o excedente em "Outras" e a cor segue o nome, não a posi
   assert.deepEqual(pieSlices([{ id: 'x', name: 'X', value: 0 }]), [])
   assert.deepEqual(pieSlices(null), [])
 })
+
+// SPEC-018: créditos de IA no backoffice.
+import {
+  creditsPercent,
+  creditsTone,
+  entryDescription,
+  formatCredits,
+  grantConfirm,
+  grantPayload,
+  modeConfirm,
+  parseUSD,
+  periodLabel,
+  signedCredits,
+} from './format.js'
+
+test('créditos: percentual e faixa da barra', () => {
+  assert.equal(creditsPercent(80, 100), 80)
+  assert.equal(creditsPercent(160, 100), 100) // excesso de uma ação não estoura a barra
+  assert.equal(creditsPercent(5, 0), null)
+  assert.equal(creditsTone(79), 'ok')
+  assert.equal(creditsTone(80), 'warn')
+  assert.equal(creditsTone(100), 'out')
+  assert.equal(creditsTone(null), 'ok')
+  assert.equal(formatCredits(1500), '1.500')
+})
+
+test('créditos: sinal das linhas do extrato', () => {
+  assert.equal(signedCredits({ kind: 'debit', credits: 8 }), -8)
+  assert.equal(signedCredits({ kind: 'overage', credits: 8 }), -8)
+  assert.equal(signedCredits({ kind: 'adjust', credits: 500 }), -500)
+  assert.equal(signedCredits({ kind: 'refund', credits: 8 }), 8)
+  assert.equal(signedCredits({ kind: 'grant', credits: 1500 }), 1500)
+})
+
+test('créditos: descrição da linha do extrato', () => {
+  assert.equal(entryDescription({ kind: 'debit', feature: 'plano_gerar', user_name: 'Prof. Ana' }), 'Gerar plano de aula · Prof. Ana')
+  assert.equal(entryDescription({ kind: 'grant', reason: 'pacote_vendido', note: 'NF 12' }), 'Pacote vendido · NF 12')
+  assert.equal(entryDescription({ kind: 'adjust', note: 'liberado em dobro' }), 'liberado em dobro')
+})
+
+test('créditos: formulário de liberação', () => {
+  assert.deepEqual(grantPayload({ pkg: 'M', reason: 'pacote_vendido', note: ' NF ' }).body, { package: 'M', reason: 'pacote_vendido', note: 'NF' })
+  assert.deepEqual(grantPayload({ credits: '1.200', reason: 'cortesia' }).body, { credits: 1200, reason: 'cortesia', note: '' })
+  assert.ok(grantPayload({ pkg: 'M', reason: '' }).error)
+  assert.ok(grantPayload({ credits: '0', reason: 'cortesia' }).error)
+  assert.ok(grantPayload({ credits: '100001', reason: 'cortesia' }).error)
+  assert.ok(grantPayload({ credits: '1,5', reason: 'cortesia' }).error)
+  const c = grantConfirm('Escola A', { package: 'G', reason: 'piloto' })
+  assert.match(c.message, /pacote G \(5\.000 créditos\)/)
+  assert.match(c.message, /12 meses/)
+})
+
+test('créditos: confirmação de modo e valor em dólar', () => {
+  assert.equal(modeConfirm('Escola A', 'ativo').tone, 'danger')
+  assert.notEqual(modeConfirm('Escola A', 'sombra').tone, 'danger')
+  assert.equal(parseUSD('25,50'), 25.5)
+  assert.equal(parseUSD('100'), 100)
+  assert.ok(Number.isNaN(parseUSD('1.000,00')))
+  assert.ok(Number.isNaN(parseUSD('abc')))
+  assert.equal(periodLabel('2026-11'), 'nov/2026')
+})
+
+test('créditos: data sem hora nem vírgula', async () => {
+  const { formatDate } = await import('./format.js')
+  assert.equal(formatDate('2027-11-28T19:25:00Z').includes(','), false)
+  assert.match(formatDate('2027-11-28T12:00:00Z'), /^28\/11\/2027$/)
+  assert.equal(formatDate(''), '')
+})
