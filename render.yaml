@@ -5,6 +5,12 @@
 # refresh (SameSite=Lax, path /v1/auth) continua first-party.
 #
 # Variáveis com sync: false são pedidas no painel ao aplicar o Blueprint.
+#
+# Deploy só a partir da main: PR não gera ambiente de preview (o preview
+# usaria o mesmo MONGO_URI de produção).
+
+previews:
+  generation: "off"
 
 services:
   - type: web
@@ -19,6 +25,7 @@ services:
     buildCommand: go build -o bin/api ./cmd/api
     startCommand: ./bin/api
     healthCheckPath: /v1/healthz
+    # Deploy automático só no branch ligado ao serviço (main).
     autoDeploy: true
     envVars:
       - key: ENV
