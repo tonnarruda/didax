@@ -16,10 +16,9 @@ var ErrCreditEntryExists = errors.New("ports: linha do extrato já existe")
 // Débitos são atômicos por documento, sem transação: o serviço desfaz o
 // débito quando a linha do extrato não pode ser gravada.
 type CreditStore interface {
-	// SyncCreditPeriod cria o período se não existir (gravando perTeacher) e
-	// une teacherIDs ao conjunto de professores do mês. Allowance passa a ser
-	// PerTeacher × |Teachers|. Professor que sai não é removido (CR-04).
-	SyncCreditPeriod(ctx context.Context, tenantID, period string, perTeacher int, teacherIDs []string, at time.Time) (credits.PeriodState, error)
+	// SyncCreditPeriod cria o período se não existir e grava allowance (a
+	// franquia mensal atual da escola) num único update; Used é preservado.
+	SyncCreditPeriod(ctx context.Context, tenantID, period string, allowance int, at time.Time) (credits.PeriodState, error)
 	// DebitAllowance soma amount a Used se Used < Allowance. ok é false sem
 	// saldo; o período precisa existir.
 	DebitAllowance(ctx context.Context, tenantID, period string, amount int) (ok bool, err error)

@@ -31,15 +31,16 @@ type harness struct {
 	svc   *appcredits.Service
 }
 
-// newHarness monta uma escola com n professores ativos e a configuração dada.
-func newHarness(t *testing.T, teachers, perTeacher int, mode school.CreditsMode) *harness {
+// newHarness monta uma escola com n professores ativos, a franquia mensal e o
+// modo dados.
+func newHarness(t *testing.T, teachers, monthly int, mode school.CreditsMode) *harness {
 	t.Helper()
 	h := &harness{repo: memrepo.New(), clock: &sys.FixedClock{T: t0}}
 	sch, err := school.New(tenant, "Escola Alfa", t0)
 	if err != nil {
 		t.Fatal(err)
 	}
-	sch.CreditsPerTeacher, sch.CreditsMode = perTeacher, mode
+	sch.CreditsMonthly, sch.CreditsMode = monthly, mode
 	if err := h.repo.InsertSchool(context.Background(), sch); err != nil {
 		t.Fatal(err)
 	}
@@ -81,40 +82,51 @@ func (h *harness) grant(t *testing.T, n int) credits.Grant {
 	return g
 }
 
-// CR-04: franquia = créditos por professor × professores ativos; coordenação,
-// aluno, pendente e desativado não contam.
-func TestAllowanceCountsOnlyActiveTeachers(t *testing.T) {
-	h := newHarness(t, 3, 100, school.CreditsActive)
-	h.addUser(t, "usr_coord", lessonplan.RoleCoordinator, identity.StatusActive)
-	h.addUser(t, "usr_aluno", lessonplan.RoleStudent, identity.StatusActive)
-	h.addUser(t, "usr_pend", lessonplan.RoleProfessor, identity.StatusPending)
-	h.addUser(t, "usr_off", lessonplan.RoleProfessor, identity.StatusDisabled)
-	h.addUser(t, "usr_antigo", lessonplan.RoleProfessor, "") // anterior à SPEC-015: ativo
+// CR-04: a franquia é a contratada pela escola, não depende de quantos
+// professores estão ativos.
+func TestAllowanceIsSchoolMonthlyNotPerTeacher(t *testing.T) {
+	h := newHarness(t, 3, 500, school.CreditsActive)
+	h.addUser(t, "usr_novo", lessonplan.RoleProfessor, identity.StatusActive)
 	b := h.balance(t)
-	if b.Teachers != 4 || b.Allowance != 400 || b.Available != 400 || b.Blocked {
+	if b.Allowance != 500 || b.Available != 500 || b.Blocked {
 		t.Fatalf("saldo = %+v", b)
+	}
+	// Mês novo: a mesma franquia, uso zerado.
+	h.clock.T = time.Date(2026, 12, 1, 3, 0, 0, 0, time.UTC)
+	if b := h.balance(t); b.Period != "2026-12" || b.Allowance != 500 || b.Used != 0 {
+		t.Fatalf("dezembro = %+v", b)
 	}
 }
 
-// CR-04, D5: professor que entra soma na hora; quem sai não desconta no mês.
-func TestTeacherJoinAddsLeaveDoesNotSubtract(t *testing.T) {
-	h := newHarness(t, 2, 100, school.CreditsActive)
-	if b := h.balance(t); b.Allowance != 200 {
-		t.Fatalf("início = %d", b.Allowance)
-	}
-	h.addUser(t, "usr_novo", lessonplan.RoleProfessor, identity.StatusActive)
-	u, _ := h.repo.FindUserByID(context.Background(), "usr_p1")
-	u.Status = identity.StatusDisabled
-	if err := h.repo.UpdateUser(context.Background(), u); err != nil {
+// CR-04: mudar a franquia vale no mês corrente e preserva o que já foi gasto,
+// para cima e para baixo.
+func TestMonthlyChangeAppliesToCurrentPeriod(t *testing.T) {
+	h := newHarness(t, 1, 100, school.CreditsActive)
+	if _, err := h.reserve(t, usage.FeaturePlanGenerate, "k1"); err != nil {
 		t.Fatal(err)
 	}
-	if b := h.balance(t); b.Allowance != 300 || b.Teachers != 3 {
-		t.Fatalf("depois de entrar e sair = %+v", b)
+	setMonthly := func(n int) {
+		t.Helper()
+		sch, err := h.repo.FindSchool(context.Background(), tenant)
+		if err != nil {
+			t.Fatal(err)
+		}
+		sch.CreditsMonthly = n
+		if err := h.repo.UpdateSchool(context.Background(), sch); err != nil {
+			t.Fatal(err)
+		}
 	}
-	// Mês novo: só os ativos de agora.
-	h.clock.T = time.Date(2026, 12, 1, 3, 0, 0, 0, time.UTC)
-	if b := h.balance(t); b.Period != "2026-12" || b.Allowance != 200 || b.Used != 0 {
-		t.Fatalf("dezembro = %+v", b)
+	setMonthly(10)
+	if b := h.balance(t); b.Allowance != 10 || b.Used != 8 || b.Available != 2 {
+		t.Fatalf("depois de baixar para 10 = %+v", b)
+	}
+	setMonthly(5) // abaixo do gasto: sobra zero, sem saldo negativo
+	if b := h.balance(t); b.Allowance != 5 || b.Used != 8 || b.Available != 0 || !b.Blocked {
+		t.Fatalf("depois de baixar para 5 = %+v", b)
+	}
+	setMonthly(1000)
+	if b := h.balance(t); b.Allowance != 1000 || b.Used != 8 || b.Available != 992 {
+		t.Fatalf("depois de subir para 1000 = %+v", b)
 	}
 }
 
@@ -170,7 +182,7 @@ func TestAllowanceOverrunsByAtMostOneAction(t *testing.T) {
 
 // CR-05, CR-06: esgotada a franquia, o pacote que vence primeiro e cobre a ação inteira.
 func TestGrantsUsedAfterAllowanceByExpiry(t *testing.T) {
-	h := newHarness(t, 0, 100, school.CreditsActive) // franquia 0
+	h := newHarness(t, 0, 0, school.CreditsActive) // franquia 0
 	late := h.grant(t, 100)
 	h.clock.T = t0.Add(-24 * time.Hour) // liberado um dia antes: vence antes
 	early := h.grant(t, 3)
@@ -191,7 +203,7 @@ func TestGrantsUsedAfterAllowanceByExpiry(t *testing.T) {
 
 // CR-05: pacote vencido não conta no saldo e não é gasto.
 func TestExpiredGrantIgnored(t *testing.T) {
-	h := newHarness(t, 0, 100, school.CreditsActive)
+	h := newHarness(t, 0, 0, school.CreditsActive)
 	h.grant(t, 500)
 	h.clock.T = t0.AddDate(1, 0, 0) // exatamente 12 meses depois
 	if b := h.balance(t); b.Available != 0 || len(b.Grants) != 0 || !b.Blocked {
@@ -204,7 +216,7 @@ func TestExpiredGrantIgnored(t *testing.T) {
 
 // Princípio 6: modo sombra nunca bloqueia; a ação sem saldo vira "overage".
 func TestShadowModeNeverBlocks(t *testing.T) {
-	h := newHarness(t, 0, 100, school.CreditsShadow)
+	h := newHarness(t, 0, 0, school.CreditsShadow)
 	res, err := h.reserve(t, usage.FeaturePlanGenerate, "s1")
 	if err != nil || !res.Overage || res.Source != credits.SourceOverage {
 		t.Fatalf("reserva = %+v %v", res, err)
@@ -222,18 +234,19 @@ func TestShadowModeNeverBlocks(t *testing.T) {
 	}
 }
 
-// Escola gravada antes da SPEC-018 recebe os padrões: 100 por professor, sombra.
+// Escola gravada antes da SPEC-018, ou nunca configurada, não ganha franquia
+// do nada: zero, modo sombra.
 func TestLegacySchoolGetsDefaults(t *testing.T) {
 	h := newHarness(t, 2, 0, "")
 	b := h.balance(t)
-	if b.Mode != school.CreditsShadow || b.PerTeacher != 100 || b.Allowance != 200 {
+	if b.Mode != school.CreditsShadow || b.Allowance != 0 || b.Blocked {
 		t.Fatalf("saldo = %+v", b)
 	}
 }
 
 // CR-07: devolução volta à origem e é idempotente.
 func TestRefundReturnsToSourceOnce(t *testing.T) {
-	h := newHarness(t, 0, 100, school.CreditsActive)
+	h := newHarness(t, 0, 0, school.CreditsActive)
 	g := h.grant(t, 50)
 	res, err := h.reserve(t, usage.FeaturePlanGenerate, "f1")
 	if err != nil {
@@ -352,7 +365,7 @@ func TestGrantValidatesAndRecords(t *testing.T) {
 // CR-11: a coordenação vê todos os professores (inclusive quem não usou), o
 // mês anterior, o detalhe por funcionalidade de cada um e a coordenação à parte.
 func TestUsageByTeacher(t *testing.T) {
-	h := newHarness(t, 3, 1000, school.CreditsShadow) // usr_p1, usr_p2, usr_p3
+	h := newHarness(t, 3, 3000, school.CreditsShadow) // usr_p1, usr_p2, usr_p3
 	svc := appcredits.New(h.repo, h.repo, h.repo, h.clock, &sys.SeqIDGen{}, nil).WithUsers(h.repo)
 	h.addUser(t, "usr_coord", lessonplan.RoleCoordinator, identity.StatusActive)
 	h.addUser(t, "usr_saiu", lessonplan.RoleProfessor, identity.StatusActive)
@@ -442,7 +455,7 @@ func intp(v int) *int { return &v }
 // CR-18: o teto do professor bloqueia mesmo com saldo na escola e mesmo em
 // modo sombra; passa do teto em no máximo uma ação, como a franquia.
 func TestTeacherCapBlocksEvenInShadow(t *testing.T) {
-	h := newHarness(t, 2, 1000, school.CreditsShadow)
+	h := newHarness(t, 2, 2000, school.CreditsShadow)
 	svc := h.withCaps()
 	ctx := context.Background()
 	if err := svc.SetTeacherCap(ctx, tenant, "usr_coord", "usr_p1", appcredits.CapModeValue, 10); err != nil {
@@ -509,7 +522,7 @@ func TestSchoolExhaustedUndoesTeacherUsage(t *testing.T) {
 // CR-18: padrão vale para quem não tem exceção; exceção "sem limite" ignora o
 // padrão; coordenação não tem teto; só professor da escola recebe teto.
 func TestTeacherCapRules(t *testing.T) {
-	h := newHarness(t, 2, 1000, school.CreditsActive)
+	h := newHarness(t, 2, 2000, school.CreditsActive)
 	h.addUser(t, "usr_coord", lessonplan.RoleCoordinator, identity.StatusActive)
 	svc := h.withCaps()
 	ctx := context.Background()
@@ -560,7 +573,7 @@ func TestTeacherCapRules(t *testing.T) {
 
 // CR-18: 30 reservas simultâneas do mesmo professor passam do teto em no máximo uma ação.
 func TestTeacherCapConcurrent(t *testing.T) {
-	h := newHarness(t, 1, 10_000, school.CreditsActive)
+	h := newHarness(t, 1, 10000, school.CreditsActive)
 	svc := h.withCaps()
 	ctx := context.Background()
 	_ = svc.SetTeacherCap(ctx, tenant, "c", "usr_p1", appcredits.CapModeValue, 40)

@@ -154,17 +154,15 @@ type creditStaffResponse struct {
 }
 
 type creditsResponse struct {
-	Period     string                  `json:"period"`
-	Mode       string                  `json:"mode"`
-	PerTeacher int                     `json:"per_teacher"`
-	Teachers   int                     `json:"teachers"`
-	Allowance  int                     `json:"allowance"`
-	Used       int                     `json:"used"`
-	Available  int                     `json:"available"`
-	Blocked    bool                    `json:"blocked"`
-	Grants     []creditGrantResponse   `json:"grants"`
-	ByUser     []creditUserResponse    `json:"by_user"`
-	ByFeature  []creditFeatureResponse `json:"by_feature"`
+	Period    string                  `json:"period"`
+	Mode      string                  `json:"mode"`
+	Allowance int                     `json:"allowance"`
+	Used      int                     `json:"used"`
+	Available int                     `json:"available"`
+	Blocked   bool                    `json:"blocked"`
+	Grants    []creditGrantResponse   `json:"grants"`
+	ByUser    []creditUserResponse    `json:"by_user"`
+	ByFeature []creditFeatureResponse `json:"by_feature"`
 	// SPEC-018 CR-11: todos os professores (inclusive sem uso), com o mês
 	// anterior e o detalhe por funcionalidade; coordenação à parte.
 	PrevPeriod string                  `json:"prev_period"`
@@ -210,7 +208,7 @@ func (s *Server) getAICredits(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	out := creditsResponse{
-		Period: u.Period, Mode: string(u.Mode), PerTeacher: u.PerTeacher, Teachers: u.Teachers,
+		Period: u.Period, Mode: string(u.Mode),
 		Allowance: u.Allowance, Used: u.Used, Available: u.Available, Blocked: u.Blocked,
 		Grants: make([]creditGrantResponse, 0, len(u.Grants)),
 		ByUser: make([]creditUserResponse, 0, len(u.ByUser)), ByFeature: make([]creditFeatureResponse, 0, len(u.ByFeature)),

@@ -40,11 +40,9 @@ func (m CreditsMode) Valid() bool {
 	return m == CreditsShadow || m == CreditsActive
 }
 
-// Padrões da escola nova (SPEC-018 D4) e teto de créditos por professor.
-const (
-	DefaultCreditsPerTeacher = 100
-	MaxCreditsPerTeacher     = 10_000
-)
+// MaxCreditsMonthly é o teto da franquia mensal que o backoffice pode liberar.
+// Escola nova nasce com franquia zero: nada aparece sem o backoffice informar.
+const MaxCreditsMonthly = 1_000_000
 
 const maxNameLen = 120
 
@@ -59,11 +57,13 @@ type School struct {
 	Address   Address
 	Contact   Contact
 	Status    Status
-	// CreditsPerTeacher e CreditsMode configuram a franquia de IA (SPEC-018 CR-03).
-	CreditsPerTeacher int
-	CreditsMode       CreditsMode
-	CreatedAt         time.Time
-	UpdatedAt         time.Time
+	// CreditsMonthly é a franquia mensal contratada pela escola e liberada
+	// pelo backoffice; CreditsMode diz se ela bloqueia (SPEC-018 CR-03). A
+	// coordenação reparte a franquia entre os professores pelos tetos (CR-18).
+	CreditsMonthly int
+	CreditsMode    CreditsMode
+	CreatedAt      time.Time
+	UpdatedAt      time.Time
 }
 
 // ValidID confere o formato do ID da escola (SC-01).
@@ -74,13 +74,12 @@ func ValidID(id string) bool {
 // New cria uma escola ativa (SC-01).
 func New(id, name string, now time.Time) (*School, error) {
 	s := &School{
-		ID:                strings.TrimSpace(id),
-		Name:              strings.TrimSpace(name),
-		Status:            StatusActive,
-		CreditsPerTeacher: DefaultCreditsPerTeacher,
-		CreditsMode:       CreditsShadow,
-		CreatedAt:         now,
-		UpdatedAt:         now,
+		ID:          strings.TrimSpace(id),
+		Name:        strings.TrimSpace(name),
+		Status:      StatusActive,
+		CreditsMode: CreditsShadow,
+		CreatedAt:   now,
+		UpdatedAt:   now,
 	}
 	if err := s.Validate(); err != nil {
 		return nil, err
@@ -106,9 +105,9 @@ func (s School) Validate() error {
 		return lessonplan.Invalid("status da escola inválido",
 			lessonplan.FieldError{Field: "status", Reason: "invalid"})
 	}
-	if s.CreditsPerTeacher < 0 || s.CreditsPerTeacher > MaxCreditsPerTeacher {
-		return lessonplan.Invalid("créditos por professor devem ficar entre 0 e 10.000",
-			lessonplan.FieldError{Field: "credits_per_teacher", Reason: "out_of_range"})
+	if s.CreditsMonthly < 0 || s.CreditsMonthly > MaxCreditsMonthly {
+		return lessonplan.Invalid("a franquia mensal deve ficar entre 0 e 1.000.000 créditos",
+			lessonplan.FieldError{Field: "credits_monthly", Reason: "out_of_range"})
 	}
 	if !s.CreditsMode.Valid() {
 		return lessonplan.Invalid("modo de créditos inválido",
@@ -129,12 +128,12 @@ func (s *School) SetStatus(status Status, now time.Time) error {
 }
 
 // Credits devolve a configuração de créditos de IA. Escola gravada antes da
-// SPEC-018 (modo vazio) recebe os padrões: 100 por professor, modo sombra.
-func (s School) Credits() (perTeacher int, mode CreditsMode) {
+// SPEC-018 (modo vazio) recebe os padrões: franquia zero, modo sombra.
+func (s School) Credits() (monthly int, mode CreditsMode) {
 	if !s.CreditsMode.Valid() {
-		return DefaultCreditsPerTeacher, CreditsShadow
+		return 0, CreditsShadow
 	}
-	return s.CreditsPerTeacher, s.CreditsMode
+	return s.CreditsMonthly, s.CreditsMode
 }
 
 // Active indica se a escola permite acesso.

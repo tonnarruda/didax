@@ -40,8 +40,8 @@ type creditsAPI struct {
 }
 
 // newCreditsAPI monta a escola sch_a com a professora usr_ana ativa e a
-// franquia dada (perTeacher × 1 professora).
-func newCreditsAPI(t *testing.T, perTeacher int, mode school.CreditsMode) *creditsAPI {
+// franquia mensal dada.
+func newCreditsAPI(t *testing.T, monthly int, mode school.CreditsMode) *creditsAPI {
 	t.Helper()
 	c := &creditsAPI{}
 	c.api = newAPIWithDeps(t, nil, func(repo *memrepo.Repo, clock *sys.FixedClock, deps *httpapi.Deps) {
@@ -50,7 +50,7 @@ func newCreditsAPI(t *testing.T, perTeacher int, mode school.CreditsMode) *credi
 		if err != nil {
 			t.Fatal(err)
 		}
-		sc.CreditsPerTeacher, sc.CreditsMode = perTeacher, mode
+		sc.CreditsMonthly, sc.CreditsMode = monthly, mode
 		if err := repo.InsertSchool(ctx, sc); err != nil {
 			t.Fatal(err)
 		}

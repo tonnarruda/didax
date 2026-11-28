@@ -24,12 +24,12 @@ func TestSchoolCreditsConfigMongo(t *testing.T) {
 	repo := setup(t)
 	ctx := context.Background()
 	sc, _ := school.New("sch_cfg", "Escola", t0)
-	sc.CreditsPerTeacher, sc.CreditsMode = 250, school.CreditsActive
+	sc.CreditsMonthly, sc.CreditsMode = 2500, school.CreditsActive
 	if err := repo.InsertSchool(ctx, sc); err != nil {
 		t.Fatal(err)
 	}
 	got, err := repo.FindSchool(ctx, "sch_cfg")
-	if err != nil || got.CreditsPerTeacher != 250 || got.CreditsMode != school.CreditsActive {
+	if err != nil || got.CreditsMonthly != 2500 || got.CreditsMode != school.CreditsActive {
 		t.Fatalf("escola = %+v %v", got, err)
 	}
 	legacy := &school.School{ID: "sch_old", Name: "Antiga", Status: school.StatusActive, CreatedAt: t0, UpdatedAt: t0}
@@ -37,26 +37,33 @@ func TestSchoolCreditsConfigMongo(t *testing.T) {
 		t.Fatal(err)
 	}
 	old, _ := repo.FindSchool(ctx, "sch_old")
-	if per, mode := old.Credits(); per != 100 || mode != school.CreditsShadow {
-		t.Fatalf("padrões = %d %s", per, mode)
+	if monthly, mode := old.Credits(); monthly != 0 || mode != school.CreditsShadow {
+		t.Fatalf("padrões = %d %s", monthly, mode)
 	}
 }
 
-// SPEC-018 CR-04: período idempotente, professores unidos, sem desconto.
+// SPEC-018 CR-04: período idempotente; a franquia acompanha a escola no mês
+// corrente sem perder o que já foi gasto.
 func TestCreditPeriodMongo(t *testing.T) {
 	repo := setup(t)
 	ctx := context.Background()
-	p, err := repo.SyncCreditPeriod(ctx, tenant, "2026-11", 100, []string{"u1", "u2"}, t0)
-	if err != nil || p.Allowance != 200 || p.Used != 0 || len(p.Teachers) != 2 {
+	p, err := repo.SyncCreditPeriod(ctx, tenant, "2026-11", 200, t0)
+	if err != nil || p.Allowance != 200 || p.Used != 0 {
 		t.Fatalf("criação = %+v %v", p, err)
 	}
-	// perTeacher só vale na criação; u1 saiu, u3 entrou.
-	p, err = repo.SyncCreditPeriod(ctx, tenant, "2026-11", 999, []string{"u2", "u3"}, t0.Add(time.Hour))
-	if err != nil || p.PerTeacher != 100 || p.Allowance != 300 || !p.CreatedAt.Equal(t0) {
+	if ok, err := repo.DebitAllowance(ctx, tenant, "2026-11", 8); !ok || err != nil {
+		t.Fatalf("débito = %v %v", ok, err)
+	}
+	// Backoffice mudou a franquia no meio do mês: vale já, used preservado.
+	p, err = repo.SyncCreditPeriod(ctx, tenant, "2026-11", 10, t0.Add(time.Hour))
+	if err != nil || p.Allowance != 10 || p.Used != 8 || !p.CreatedAt.Equal(t0) {
 		t.Fatalf("sincronia = %+v %v", p, err)
 	}
-	// Franquia zero: sem professor, nenhum débito.
-	if _, err := repo.SyncCreditPeriod(ctx, other, "2026-11", 100, nil, t0); err != nil {
+	if err := repo.CreditAllowance(ctx, tenant, "2026-11", 8); err != nil {
+		t.Fatal(err)
+	}
+	// Franquia zero: nenhum débito.
+	if _, err := repo.SyncCreditPeriod(ctx, other, "2026-11", 0, t0); err != nil {
 		t.Fatal(err)
 	}
 	if ok, _ := repo.DebitAllowance(ctx, other, "2026-11", 1); ok {
@@ -167,7 +174,7 @@ func TestCreditsConcurrentReserveMongo(t *testing.T) {
 	repo := setup(t)
 	ctx := context.Background()
 	sc, _ := school.New(tenant, "Escola", t0)
-	sc.CreditsMode = school.CreditsActive
+	sc.CreditsMonthly, sc.CreditsMode = 100, school.CreditsActive
 	if err := repo.InsertSchool(ctx, sc); err != nil {
 		t.Fatal(err)
 	}

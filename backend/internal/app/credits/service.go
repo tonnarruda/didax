@@ -110,9 +110,9 @@ func (s *Service) Reserve(ctx context.Context, in ReserveInput) (Reservation, er
 	if err != nil {
 		return Reservation{}, err
 	}
-	perTeacher, mode := sch.Credits()
+	monthly, mode := sch.Credits()
 	now := s.clock.Now()
-	period, err := s.syncPeriod(ctx, in.TenantID, perTeacher)
+	period, err := s.syncPeriod(ctx, in.TenantID, monthly)
 	if err != nil {
 		return Reservation{}, err
 	}
@@ -285,12 +285,10 @@ func (s *Service) Grant(ctx context.Context, in GrantInput) (credits.Grant, erro
 
 // Balance é o saldo de créditos da escola no mês corrente (base de CR-11).
 type Balance struct {
-	Period     string
-	Mode       school.CreditsMode
-	PerTeacher int
-	Teachers   int
-	Allowance  int
-	Used       int
+	Period    string
+	Mode      school.CreditsMode
+	Allowance int // franquia mensal da escola
+	Used      int
 	// Grants são os pacotes ainda utilizáveis, o que vence primeiro antes.
 	Grants []credits.Grant
 	// Available = o que sobra da franquia + saldo dos pacotes utilizáveis.
@@ -305,8 +303,8 @@ func (s *Service) Balance(ctx context.Context, tenantID string) (Balance, error)
 	if err != nil {
 		return Balance{}, err
 	}
-	perTeacher, mode := sch.Credits()
-	p, err := s.syncPeriod(ctx, tenantID, perTeacher)
+	monthly, mode := sch.Credits()
+	p, err := s.syncPeriod(ctx, tenantID, monthly)
 	if err != nil {
 		return Balance{}, err
 	}
@@ -316,7 +314,7 @@ func (s *Service) Balance(ctx context.Context, tenantID string) (Balance, error)
 	}
 	now := s.clock.Now()
 	b := Balance{
-		Period: p.Period, Mode: mode, PerTeacher: p.PerTeacher, Teachers: len(p.Teachers),
+		Period: p.Period, Mode: mode,
 		Allowance: p.Allowance, Used: p.Used, Grants: []credits.Grant{}, Available: p.Remaining(),
 	}
 	for _, g := range all {
@@ -334,16 +332,12 @@ func (s *Service) Entries(ctx context.Context, tenantID string, limit int) ([]cr
 	return s.store.ListCreditEntries(ctx, tenantID, limit)
 }
 
-// syncPeriod garante o período corrente e une os professores ativos de agora.
-// Contar a cada consulta dispensa ganchos na ativação de usuário: professor
-// novo entra na próxima cobrança; quem sai continua no conjunto do mês (CR-04).
-func (s *Service) syncPeriod(ctx context.Context, tenantID string, perTeacher int) (credits.PeriodState, error) {
-	ids, err := s.teachers.ActiveTeacherIDs(ctx, tenantID)
-	if err != nil {
-		return credits.PeriodState{}, err
-	}
+// syncPeriod garante o período corrente com a franquia atual da escola. A
+// escola é a única fonte da franquia: salvar a configuração é uma escrita só
+// e vale no mês corrente, a partir da próxima consulta ou débito (CR-04).
+func (s *Service) syncPeriod(ctx context.Context, tenantID string, monthly int) (credits.PeriodState, error) {
 	now := s.clock.Now()
-	return s.store.SyncCreditPeriod(ctx, tenantID, credits.Period(now), perTeacher, ids, now)
+	return s.store.SyncCreditPeriod(ctx, tenantID, credits.Period(now), monthly, now)
 }
 
 func (s *Service) reservationFrom(e credits.Entry) Reservation {

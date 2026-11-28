@@ -1245,9 +1245,7 @@ components:
       properties:
         period: { type: string, example: '2026-11' }
         mode: { type: string, enum: [sombra, ativo] }
-        per_teacher: { type: integer }
-        teachers: { type: integer }
-        allowance: { type: integer }
+        allowance: { type: integer, description: 'Franquia mensal contratada pela escola (liberada no backoffice)' }
         used: { type: integer }
         available: { type: integer }
         blocked: { type: boolean }

@@ -94,23 +94,42 @@ func TestBackofficeCreditsJourney(t *testing.T) {
 		t.Fatalf("token de escola = %d", rec.Code)
 	}
 
-	// Escola nova: sombra, 100 por professor.
+	// Escola nova: sombra e sem franquia até o backoffice informar.
 	rec := doJSON(h.handler, http.MethodGet, "/v1/backoffice/schools/sch_cred/credits", nil, nil, auth)
 	bal := decodeMap(t, rec)["balance"].(map[string]any)
-	if rec.Code != http.StatusOK || bal["mode"] != "sombra" || bal["allowance"] != 100.0 || bal["teachers"] != 1.0 {
+	if rec.Code != http.StatusOK || bal["mode"] != "sombra" || bal["allowance"] != 0.0 {
 		t.Fatalf("créditos iniciais = %d %v", rec.Code, bal)
 	}
 
-	// CR-03: configuração; créditos por professor só valem no próximo mês.
-	rec = doJSON(h.handler, http.MethodPatch, "/v1/backoffice/schools/sch_cred/credits", map[string]any{"credits_per_teacher": 150, "credits_mode": "ativo"}, nil, auth)
-	if rec.Code != http.StatusOK || decodeMap(t, rec)["credits_mode"] != "ativo" {
+	// CR-03: franquia mensal contratada; vale já no mês corrente e sobrevive
+	// ao recarregar a aba (antes voltava para 100).
+	rec = doJSON(h.handler, http.MethodPatch, "/v1/backoffice/schools/sch_cred/credits", map[string]any{"credits_monthly": 10, "credits_mode": "ativo"}, nil, auth)
+	if m := decodeMap(t, rec); rec.Code != http.StatusOK || m["credits_mode"] != "ativo" || m["credits_monthly"] != 10.0 {
 		t.Fatalf("configurar = %d %s", rec.Code, rec.Body)
 	}
-	if rec := doJSON(h.handler, http.MethodPatch, "/v1/backoffice/schools/sch_cred/credits", map[string]any{"credits_per_teacher": 150, "credits_mode": "livre"}, nil, auth); rec.Code != http.StatusUnprocessableEntity {
-		t.Fatalf("modo inválido = %d", rec.Code)
+	rec = doJSON(h.handler, http.MethodGet, "/v1/backoffice/schools/sch_cred/credits", nil, nil, auth)
+	bal = decodeMap(t, rec)["balance"].(map[string]any)
+	if bal["allowance"] != 10.0 || bal["mode"] != "ativo" || bal["available"] != 10.0 {
+		t.Fatalf("recarregar depois de configurar = %v", bal)
 	}
-	if b, _ := h.credits.Balance(ctx, "sch_cred"); b.Allowance != 100 || b.Mode != "ativo" {
-		t.Fatalf("saldo depois de configurar = %+v", b)
+	for _, bad := range []map[string]any{
+		{"credits_monthly": 10, "credits_mode": "livre"},
+		{"credits_monthly": -1, "credits_mode": "ativo"},
+		{"credits_per_teacher": 150, "credits_mode": "ativo"}, // cliente antigo: não zera por omissão
+	} {
+		if rec := doJSON(h.handler, http.MethodPatch, "/v1/backoffice/schools/sch_cred/credits", bad, nil, auth); rec.Code != http.StatusUnprocessableEntity {
+			t.Fatalf("configuração inválida %v = %d", bad, rec.Code)
+		}
+	}
+	if b, _ := h.credits.Balance(ctx, "sch_cred"); b.Allowance != 10 || b.Mode != "ativo" {
+		t.Fatalf("saldo depois das recusas = %+v", b)
+	}
+	// Segunda mudança no mesmo mês também vale já (o resto da jornada usa 100).
+	if rec := doJSON(h.handler, http.MethodPatch, "/v1/backoffice/schools/sch_cred/credits", map[string]any{"credits_monthly": 100, "credits_mode": "ativo"}, nil, auth); rec.Code != http.StatusOK {
+		t.Fatalf("reconfigurar = %d %s", rec.Code, rec.Body)
+	}
+	if b, _ := h.credits.Balance(ctx, "sch_cred"); b.Allowance != 100 {
+		t.Fatalf("saldo depois de reconfigurar = %+v", b)
 	}
 
 	// CR-10: liberação por pacote, com validação.
@@ -210,7 +229,7 @@ func TestBackofficeCreditsJourney(t *testing.T) {
 	// Auditoria: configurar, liberar, ajustar e aporte.
 	rec = doJSON(h.handler, http.MethodGet, "/v1/backoffice/audit", nil, nil, auth)
 	audit := rec.Body.String()
-	for _, want := range []string{"creditos.configurar", "créditos por professor 100 → 150", "modo sombra → ativo", "creditos.liberar", "pacote M: 1500 créditos (pacote_vendido)", "creditos.ajustar", "−500 créditos: liberado em dobro", "anthropic.aporte", "US$ 25.00"} {
+	for _, want := range []string{"creditos.configurar", "franquia mensal 0 → 10", "modo sombra → ativo", "creditos.liberar", "pacote M: 1500 créditos (pacote_vendido)", "creditos.ajustar", "−500 créditos: liberado em dobro", "anthropic.aporte", "US$ 25.00"} {
 		if !strings.Contains(audit, want) {
 			t.Errorf("auditoria sem %q", want)
 		}

@@ -178,17 +178,15 @@ type Entry struct {
 	At             time.Time
 }
 
-// PeriodState é a franquia de uma escola num mês (CR-04). A franquia é
-// PerTeacher × professores que estiveram ativos no mês: entrar soma, sair não
-// desconta.
+// PeriodState é a franquia de uma escola num mês (CR-04). Allowance espelha a
+// franquia mensal da escola a cada sincronização: mudar a configuração vale no
+// mês corrente; Used é o que já foi gasto.
 type PeriodState struct {
-	TenantID   string
-	Period     string
-	PerTeacher int
-	Teachers   []string
-	Allowance  int
-	Used       int
-	CreatedAt  time.Time
+	TenantID  string
+	Period    string
+	Allowance int
+	Used      int
+	CreatedAt time.Time
 }
 
 // Remaining é o que sobra da franquia (nunca negativo: o débito pode passar

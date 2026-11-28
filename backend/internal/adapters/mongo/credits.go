@@ -20,7 +20,7 @@ import (
 // Coleções dos créditos de IA (SPEC-018 §3).
 const (
 	// CollCreditPeriods guarda a franquia de cada escola por mês:
-	// {_id: tenant|AAAA-MM, per_teacher, teachers, allowance, used}.
+	// {_id: tenant|AAAA-MM, allowance, used}.
 	CollCreditPeriods = "ai_credit_periods"
 	// CollCreditGrants guarda os pacotes de créditos extras.
 	CollCreditGrants = "ai_credit_grants"
@@ -48,14 +48,12 @@ type topupDoc struct {
 }
 
 type creditPeriodDoc struct {
-	ID         string    `bson:"_id"`
-	TenantID   string    `bson:"tenant_id"`
-	Period     string    `bson:"period"`
-	PerTeacher int       `bson:"per_teacher"`
-	Teachers   []string  `bson:"teachers"`
-	Allowance  int       `bson:"allowance"`
-	Used       int       `bson:"used"`
-	CreatedAt  time.Time `bson:"created_at"`
+	ID        string    `bson:"_id"`
+	TenantID  string    `bson:"tenant_id"`
+	Period    string    `bson:"period"`
+	Allowance int       `bson:"allowance"`
+	Used      int       `bson:"used"`
+	CreatedAt time.Time `bson:"created_at"`
 }
 
 type creditGrantDoc struct {
@@ -104,24 +102,19 @@ func (r *Repo) ensureCreditIndexes(ctx context.Context) error {
 
 func creditPeriodID(tenantID, period string) string { return tenantID + "|" + period }
 
-// SyncCreditPeriod cria o período (upsert) e une os professores num único
-// update com pipeline: allowance é recalculada no próprio banco (CR-04).
-func (r *Repo) SyncCreditPeriod(ctx context.Context, tenantID, period string, perTeacher int, teacherIDs []string, at time.Time) (credits.PeriodState, error) {
-	if teacherIDs == nil {
-		teacherIDs = []string{}
-	}
+// SyncCreditPeriod cria o período (upsert) e grava a franquia atual da escola
+// num único update: a configuração vale no mês corrente e used é preservado.
+func (r *Repo) SyncCreditPeriod(ctx context.Context, tenantID, period string, allowance int, at time.Time) (credits.PeriodState, error) {
 	update := mongo.Pipeline{
 		{{Key: "$set", Value: bson.M{
-			"tenant_id":   tenantID,
-			"period":      period,
-			"per_teacher": bson.M{"$ifNull": bson.A{"$per_teacher", perTeacher}},
-			"teachers":    bson.M{"$setUnion": bson.A{bson.M{"$ifNull": bson.A{"$teachers", bson.A{}}}, bson.M{"$literal": teacherIDs}}},
-			"used":        bson.M{"$ifNull": bson.A{"$used", 0}},
-			"created_at":  bson.M{"$ifNull": bson.A{"$created_at", at}},
+			"tenant_id":  tenantID,
+			"period":     period,
+			"allowance":  bson.M{"$literal": allowance},
+			"used":       bson.M{"$ifNull": bson.A{"$used", 0}},
+			"created_at": bson.M{"$ifNull": bson.A{"$created_at", at}},
 		}}},
-		{{Key: "$set", Value: bson.M{
-			"allowance": bson.M{"$multiply": bson.A{"$per_teacher", bson.M{"$size": "$teachers"}}},
-		}}},
+		// Campos do modelo antigo (franquia por professor) saem do documento.
+		{{Key: "$unset", Value: bson.A{"per_teacher", "teachers"}}},
 	}
 	opts := options.FindOneAndUpdate().SetUpsert(true).SetReturnDocument(options.After)
 	var d creditPeriodDoc
@@ -138,7 +131,7 @@ func (r *Repo) SyncCreditPeriod(ctx context.Context, tenantID, period string, pe
 		return credits.PeriodState{}, err
 	}
 	return credits.PeriodState{
-		TenantID: d.TenantID, Period: d.Period, PerTeacher: d.PerTeacher, Teachers: d.Teachers,
+		TenantID: d.TenantID, Period: d.Period,
 		Allowance: d.Allowance, Used: d.Used, CreatedAt: d.CreatedAt.UTC(),
 	}, nil
 }

@@ -17,34 +17,19 @@ var _ ports.AnthropicTopups = (*Repo)(nil)
 
 func creditPeriodKey(tenantID, period string) string { return tenantID + "|" + period }
 
-func clonePeriod(p *credits.PeriodState) credits.PeriodState {
-	cp := *p
-	cp.Teachers = append([]string(nil), p.Teachers...)
-	return cp
-}
+func clonePeriod(p *credits.PeriodState) credits.PeriodState { return *p }
 
-// SyncCreditPeriod cria o período e une os professores do mês (SPEC-018 CR-04).
-func (r *Repo) SyncCreditPeriod(_ context.Context, tenantID, period string, perTeacher int, teacherIDs []string, at time.Time) (credits.PeriodState, error) {
+// SyncCreditPeriod cria o período e grava a franquia atual da escola (CR-04).
+func (r *Repo) SyncCreditPeriod(_ context.Context, tenantID, period string, allowance int, at time.Time) (credits.PeriodState, error) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	k := creditPeriodKey(tenantID, period)
 	p, ok := r.creditPeriods[k]
 	if !ok {
-		p = &credits.PeriodState{TenantID: tenantID, Period: period, PerTeacher: perTeacher, CreatedAt: at}
+		p = &credits.PeriodState{TenantID: tenantID, Period: period, CreatedAt: at}
 		r.creditPeriods[k] = p
 	}
-	seen := make(map[string]bool, len(p.Teachers))
-	for _, id := range p.Teachers {
-		seen[id] = true
-	}
-	for _, id := range teacherIDs {
-		if !seen[id] {
-			seen[id] = true
-			p.Teachers = append(p.Teachers, id)
-		}
-	}
-	sort.Strings(p.Teachers)
-	p.Allowance = p.PerTeacher * len(p.Teachers)
+	p.Allowance = allowance
 	return clonePeriod(p), nil
 }
 

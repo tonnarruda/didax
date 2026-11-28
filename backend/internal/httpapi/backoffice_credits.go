@@ -60,19 +60,17 @@ type boEntryJSON struct {
 }
 
 type boBalanceJSON struct {
-	Period     string `json:"period"`
-	Mode       string `json:"mode"`
-	PerTeacher int    `json:"per_teacher"`
-	Teachers   int    `json:"teachers"`
-	Allowance  int    `json:"allowance"`
-	Used       int    `json:"used"`
-	Available  int    `json:"available"`
-	Blocked    bool   `json:"blocked"`
+	Period    string `json:"period"`
+	Mode      string `json:"mode"`
+	Allowance int    `json:"allowance"`
+	Used      int    `json:"used"`
+	Available int    `json:"available"`
+	Blocked   bool   `json:"blocked"`
 }
 
 func toBOBalance(b appcredits.Balance) boBalanceJSON {
 	return boBalanceJSON{
-		Period: b.Period, Mode: string(b.Mode), PerTeacher: b.PerTeacher, Teachers: b.Teachers,
+		Period: b.Period, Mode: string(b.Mode),
 		Allowance: b.Allowance, Used: b.Used, Available: b.Available, Blocked: b.Blocked,
 	}
 }
@@ -116,8 +114,8 @@ func (s *Server) boSchoolCredits(w http.ResponseWriter, r *http.Request) {
 }
 
 type boSetCreditsRequest struct {
-	CreditsPerTeacher int    `json:"credits_per_teacher"`
-	CreditsMode       string `json:"credits_mode"`
+	CreditsMonthly *int   `json:"credits_monthly"`
+	CreditsMode    string `json:"credits_mode"`
 }
 
 func (s *Server) boSetSchoolCredits(w http.ResponseWriter, r *http.Request) {
@@ -126,13 +124,20 @@ func (s *Server) boSetSchoolCredits(w http.ResponseWriter, r *http.Request) {
 		s.writeError(w, r, err)
 		return
 	}
-	sc, err := s.backoffice.SetSchoolCredits(r.Context(), r.PathValue("id"), req.CreditsPerTeacher, school.CreditsMode(req.CreditsMode))
+	// Sem o campo, recusa: um cliente antigo mandando credits_per_teacher não
+	// pode zerar a franquia da escola por omissão.
+	if req.CreditsMonthly == nil {
+		s.writeError(w, r, lessonplan.Invalid("informe a franquia mensal da escola",
+			lessonplan.FieldError{Field: "credits_monthly", Reason: "required"}))
+		return
+	}
+	sc, err := s.backoffice.SetSchoolCredits(r.Context(), r.PathValue("id"), *req.CreditsMonthly, school.CreditsMode(req.CreditsMode))
 	if err != nil {
 		s.writeError(w, r, err)
 		return
 	}
-	per, mode := sc.Credits()
-	writeJSON(w, http.StatusOK, map[string]any{"credits_per_teacher": per, "credits_mode": string(mode)})
+	monthly, mode := sc.Credits()
+	writeJSON(w, http.StatusOK, map[string]any{"credits_monthly": monthly, "credits_mode": string(mode)})
 }
 
 type boGrantRequest struct {
