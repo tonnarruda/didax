@@ -516,8 +516,8 @@ func TestFakeGradeFromScan(t *testing.T) {
 	if err != nil {
 		t.Fatalf("GradeFromScan: %v", err)
 	}
-	if got.Score != 10 || len(got.Answers) != 2 {
-		t.Fatalf("result = %+v", got)
+	if len(got.Answers) != 2 || len(got.OpenPoints) != 1 || got.OpenPoints[1] != 5 {
+		t.Fatalf("result = %+v (quer pontos só da aberta)", got)
 	}
 	if got.Answers[0].Text != "4" || got.Answers[1].ItemIndex != 1 {
 		t.Fatalf("answers = %+v", got.Answers)

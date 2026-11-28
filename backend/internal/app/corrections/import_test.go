@@ -186,7 +186,7 @@ func TestGetAttachment(t *testing.T) {
 type scanGradeStub struct {
 	inner    *ai.Fake
 	answers  []correction.Answer
-	score    float64
+	open     map[int]float64
 	feedback string
 	lastName string
 }
@@ -197,44 +197,57 @@ func (s *scanGradeStub) SuggestFeedback(ctx context.Context, in ports.FeedbackIn
 
 func (s *scanGradeStub) GradeFromScan(ctx context.Context, in ports.ScanGradeInput) (ports.ScanGradeResult, error) {
 	s.lastName = in.StudentName
-	return ports.ScanGradeResult{Answers: s.answers, Score: s.score, Feedback: s.feedback}, nil
+	return ports.ScanGradeResult{Answers: s.answers, OpenPoints: s.open, Feedback: s.feedback}, nil
 }
 
-func TestImportScansUsesAIScoreFromPrompt(t *testing.T) {
+// A IA lê as respostas; a nota das objetivas vem do gabarito, não da IA.
+// Antes a nota inteira era a da IA, que errava conta e julgamento (QA
+// HAIKU-PROMPTS R4). O resumo da correção automática vai junto da devolutiva.
+func TestImportScansScoresObjectivesByAnswerKey(t *testing.T) {
 	t.Setenv("BLOB_ENCRYPTION_KEY", "")
-	repo := memrepo.New()
-	store, err := fluencykit.NewLocalStorage(t.TempDir())
-	if err != nil {
-		t.Fatal(err)
+	cases := []struct {
+		read      string
+		wantScore float64
+		wantInSum string
+	}{
+		{"3", 0, "objetivas 0/1 certas pelo gabarito (erradas ou em branco: 1). Nota 0/10."},
+		{" 4 ", 10, "objetivas 1/1 certas pelo gabarito. Nota 10/10."},
 	}
-	stub := &scanGradeStub{
-		inner:    &ai.Fake{},
-		answers:  []correction.Answer{{ItemIndex: 0, Text: "3"}},
-		score:    7.5,
-		feedback: "feedback da ia conforme o prompt",
-	}
-	svc := corrections.New(repo, stub, &sys.FixedClock{T: time.Now()}, &sys.SeqIDGen{}, repo, repo, store)
-	actor := lessonplan.Actor{UserID: "usr_ana", TenantID: "sch_a", Role: lessonplan.RoleProfessor, Name: "Ana"}
-	asmID, classID, mariaID, _ := seedAssessmentClass(t, repo, actor)
+	for _, tc := range cases {
+		repo := memrepo.New()
+		store, err := fluencykit.NewLocalStorage(t.TempDir())
+		if err != nil {
+			t.Fatal(err)
+		}
+		stub := &scanGradeStub{
+			inner:    &ai.Fake{},
+			answers:  []correction.Answer{{ItemIndex: 0, Text: tc.read}},
+			feedback: "feedback da ia conforme o prompt",
+		}
+		svc := corrections.New(repo, stub, &sys.FixedClock{T: time.Now()}, &sys.SeqIDGen{}, repo, repo, store)
+		actor := lessonplan.Actor{UserID: "usr_ana", TenantID: "sch_a", Role: lessonplan.RoleProfessor, Name: "Ana"}
+		asmID, classID, mariaID, _ := seedAssessmentClass(t, repo, actor)
 
-	result, err := svc.ImportScans(context.Background(), actor, corrections.ImportInput{
-		AssessmentID: asmID, ClassID: classID,
-		Files: []corrections.ScanFile{{
-			StudentID: mariaID, StudentName: "Maria Silva", Filename: "m.jpg", ContentType: "image/jpeg", Bytes: []byte{0xff, 0xd8, 0xff},
-		}},
-	})
-	if err != nil || len(result.Items) != 1 {
-		t.Fatalf("import = %+v %v", result, err)
-	}
-	item := result.Items[0]
-	if item.Score == nil || *item.Score != 7.5 {
-		t.Fatalf("score = %+v, quer 7.5 da IA (prompt)", item.Score)
-	}
-	if item.Feedback != "feedback da ia conforme o prompt" {
-		t.Fatalf("feedback = %q", item.Feedback)
-	}
-	if stub.lastName != "Aluno" {
-		t.Fatalf("prompt recebeu nome %q, quer redação", stub.lastName)
+		result, err := svc.ImportScans(context.Background(), actor, corrections.ImportInput{
+			AssessmentID: asmID, ClassID: classID,
+			Files: []corrections.ScanFile{{
+				StudentID: mariaID, StudentName: "Maria Silva", Filename: "m.jpg", ContentType: "image/jpeg", Bytes: []byte{0xff, 0xd8, 0xff},
+			}},
+		})
+		if err != nil || len(result.Items) != 1 {
+			t.Fatalf("import = %+v %v", result, err)
+		}
+		item := result.Items[0]
+		if item.Score == nil || *item.Score != tc.wantScore {
+			t.Fatalf("lido %q: score = %+v, quer %v pelo gabarito", tc.read, item.Score, tc.wantScore)
+		}
+		if !strings.HasPrefix(item.Feedback, "feedback da ia conforme o prompt\n\n"+correction.AutoPrefix) ||
+			!strings.HasSuffix(item.Feedback, tc.wantInSum) {
+			t.Fatalf("lido %q: feedback = %q", tc.read, item.Feedback)
+		}
+		if stub.lastName != "Aluno" {
+			t.Fatalf("prompt recebeu nome %q, quer redação", stub.lastName)
+		}
 	}
 }
 

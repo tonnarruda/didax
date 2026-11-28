@@ -1,5 +1,5 @@
 ---
-model: claude-sonnet-5
+model: claude-haiku-5-5
 effort: low
 max_tokens: 1500
 ---

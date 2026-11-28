@@ -181,7 +181,20 @@ func (s *Service) importOneScan(
 		return nil, fmt.Errorf("falha na correção por IA: %w", err)
 	}
 
-	// Nota e devolutiva vêm do prompt (IA). O gabarito automático é outro fluxo.
+	// A IA lê as respostas e pontua as abertas; as objetivas são corrigidas
+	// aqui pelo gabarito e a nota é calculada no código (correction.ScoreScan).
+	keys := make([]correction.ItemKey, 0, len(asm.Items))
+	for i, item := range asm.Items {
+		keys = append(keys, correction.ItemKey{ItemIndex: i, Points: item.Points, Answer: item.Answer, Type: string(item.Type)})
+	}
+	score, summary := correction.ScoreScan(keys, graded.Answers, graded.OpenPoints)
+	feedback := strings.TrimSpace(graded.Feedback)
+	if feedback == "" {
+		feedback = summary
+	} else {
+		feedback += "\n\n" + summary
+	}
+
 	value, err := correction.New(s.ids.NewID("sub"), actor.TenantID, actor.UserID, correction.Input{
 		AssessmentID: assessmentID, ClassID: classID,
 		StudentID: file.StudentID, StudentName: file.StudentName,
@@ -193,7 +206,7 @@ func (s *Service) importOneScan(
 	if err != nil {
 		return nil, err
 	}
-	if err := value.Grade(graded.Score, graded.Feedback, s.clock.Now()); err != nil {
+	if err := value.Grade(score, feedback, s.clock.Now()); err != nil {
 		return nil, err
 	}
 	if err := s.repo.InsertSubmission(ctx, value); err != nil {

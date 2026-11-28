@@ -370,7 +370,10 @@ describe('Backoffice', () => {
           ai_users: [
             { user_id: 'usr_a1', name: 'Ana Souza', role: 'professor', count: 10, errors: 1, unpriced: 0, cost_micro_usd: 1_249_000,
               tokens: { input: 120_000, output: 98_500, cache_read: 0, cache_write: 0 },
-              by_feature: [{ feature: 'plano_gerar', count: 10, errors: 1, cost_micro_usd: 1_249_000, models: ['claude-sonnet-5'] }] },
+              by_feature: [
+                { feature: 'plano_gerar', count: 8, errors: 1, cost_micro_usd: 1_200_000, models: ['claude-sonnet-5'] },
+                { feature: 'chat', count: 2, errors: 0, cost_micro_usd: 49_000, models: ['claude-haiku-5-5'] },
+              ] },
             { user_id: 'usr_a9', name: 'Caio Aluno', role: 'aluno', count: 6, errors: 0, unpriced: 1, cost_micro_usd: 1_000,
               tokens: { input: 950, output: 400, cache_read: 0, cache_write: 0 },
               by_feature: [{ feature: 'chat', count: 6, errors: 0, cost_micro_usd: 1_000, models: ['claude-haiku-5-5'] }] },
@@ -481,6 +484,20 @@ describe('Backoffice', () => {
     await expect(people.locator('tbody tr').first()).toContainText('Gerar plano de aula')
     await expect(people.locator('tbody tr').nth(1)).toContainText('Aluno')
     await expect(people.locator('tbody tr').nth(1)).toContainText('+ 1 sem preço')
+    // Onde cada pessoa usou a IA: resumo na linha e detalhe por funcionalidade.
+    await expect(people.locator('tbody tr').first()).toContainText('Gerar plano de aula e mais 1')
+    const detailBtn = people.getByRole('button', { name: 'Detalhar o uso de IA de Ana Souza' })
+    await expect(detailBtn).toHaveAttribute('aria-expanded', 'false')
+    await detailBtn.click()
+    await expect(people.getByRole('button', { name: 'Ocultar o uso de IA de Ana Souza' })).toHaveAttribute('aria-expanded', 'true')
+    const anaDetail = page.getByRole('table', { name: 'Onde Ana Souza usou a IA' })
+    await expect(anaDetail.locator('tbody tr')).toHaveCount(2)
+    const planRow = anaDetail.locator('tbody tr').first()
+    for (const text of ['Gerar plano de aula', '8', '1 com erro', 'US$ 1,20', '96%', 'Sonnet 5']) await expect(planRow).toContainText(text)
+    const chatRow = anaDetail.locator('tbody tr').nth(1)
+    for (const text of ['Chat do Tuco', '2', 'US$ 0,05', '4%', 'Haiku 5.5']) await expect(chatRow).toContainText(text)
+    await people.getByRole('button', { name: 'Ocultar o uso de IA de Ana Souza' }).click()
+    await expect(anaDetail).toHaveCount(0)
     const peopleSelect = page.getByTestId('ai-by-user').getByLabel('Escola')
     await expect(peopleSelect.locator('option')).toHaveText(['Todas as escolas', 'Escola A'])
     await peopleSelect.selectOption('sch_a')

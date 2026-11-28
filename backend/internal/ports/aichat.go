@@ -20,6 +20,23 @@ type ChatInput struct {
 	PlanContext string
 }
 
+// BNCCSkill é uma habilidade do catálogo oficial devolvida pela consulta do chat.
+type BNCCSkill struct {
+	Code        string
+	Description string
+	Component   string // ex.: Matemática
+	Years       string // ex.: 5º ano
+}
+
+// BNCCSearcher consulta o catálogo oficial da BNCC. O Tuco usa a consulta
+// como ferramenta antes de citar habilidades, em vez de lembrar de memória.
+type BNCCSearcher interface {
+	// SearchSkills busca por palavra-chave ou código (term), com filtro
+	// opcional de disciplina e ano. term vazio com disciplina e ano lista as
+	// habilidades daquele recorte.
+	SearchSkills(term, subject, grade string, limit int) []BNCCSkill
+}
+
 // ChatAI é o mesmo provedor dos planos, usado no assistente conversacional.
 type ChatAI interface {
 	Chat(context.Context, ChatInput) (string, error)

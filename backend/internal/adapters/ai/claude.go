@@ -37,6 +37,7 @@ type Claude struct {
 	maxTokens int64
 	usage     ports.AIUsageRecorder
 	log       *slog.Logger
+	bncc      ports.BNCCSearcher // consulta do chat ao catálogo; nil desliga
 }
 
 // SetUsageRecorder liga a contagem de chamadas ao modelo por escola,
@@ -143,7 +144,7 @@ func (c *Claude) Generate(ctx context.Context, in lessonplan.WizardInput) (lesso
 	ctx, cancel := context.WithTimeout(ctx, c.timeout)
 	defer cancel()
 
-	blocks := generateBlocks(in)
+	blocks := c.withBNCCScope(in, generateBlocks(in))
 	if in.IsAnnual() {
 		raw, err := c.callToolBlocks(ctx, planAnnualTask, blocks, annualToolName,
 			"Emite o plano anual estruturado. Use sempre esta ferramenta.", annualInputSchema())
@@ -217,23 +218,59 @@ func (c *Claude) callToolBlocks(ctx context.Context, task taskPrompt, blocks []a
 	}
 
 	model, effort, maxTokens := c.settingsFor(task)
-	// msg é declarado antes do defer: uma chamada que falha no meio do stream
-	// já consumiu tokens (o message_start traz a entrada) e é cobrada.
-	var msg anthropic.Message
-	defer func() { c.recordCall(ctx, string(model), msg.Usage, err == nil) }()
-	choice := anthropic.ToolChoiceUnionParam{OfTool: &anthropic.ToolChoiceToolParam{Name: name}}
-	if rejectsForcedToolChoice(string(model)) {
-		choice = anthropic.ToolChoiceUnionParam{OfAuto: &anthropic.ToolChoiceAutoParam{}}
+	msg, err := c.streamTurn(ctx, turn{
+		model: model, effort: effort, maxTokens: maxTokens, system: task.system,
+		messages: []anthropic.MessageParam{anthropic.NewUserMessage(blocks...)},
+		tools:    []anthropic.ToolUnionParam{{OfTool: &tool}},
+		choice:   forcedChoice(model, name),
+	})
+	if err != nil {
+		return nil, err
 	}
 
+	for _, block := range msg.Content {
+		if tu, ok := block.AsAny().(anthropic.ToolUseBlock); ok && tu.Name == name {
+			return json.RawMessage(tu.JSON.Input.Raw()), nil
+		}
+	}
+	return nil, lessonplan.AIInvalidOutput("o modelo não emitiu a saída estruturada", nil)
+}
+
+// turn é uma requisição ao modelo: uma ida e volta da conversa.
+type turn struct {
+	model     anthropic.Model
+	effort    anthropic.OutputConfigEffort
+	maxTokens int64
+	system    string
+	messages  []anthropic.MessageParam
+	tools     []anthropic.ToolUnionParam
+	choice    anthropic.ToolChoiceUnionParam
+}
+
+// forcedChoice obriga a ferramenta name, ou deixa auto nos modelos que
+// rejeitam tool_choice forçado.
+func forcedChoice(model anthropic.Model, name string) anthropic.ToolChoiceUnionParam {
+	if rejectsForcedToolChoice(string(model)) {
+		return anthropic.ToolChoiceUnionParam{OfAuto: &anthropic.ToolChoiceAutoParam{}}
+	}
+	return anthropic.ToolChoiceUnionParam{OfTool: &anthropic.ToolChoiceToolParam{Name: name}}
+}
+
+// streamTurn faz uma requisição em streaming, registra o uso e devolve a
+// mensagem completa. Recusa e truncamento viram erro antes de o conteúdo ser lido.
+func (c *Claude) streamTurn(ctx context.Context, t turn) (msg anthropic.Message, err error) {
+	// msg é retorno nomeado antes do defer: uma chamada que falha no meio do
+	// stream já consumiu tokens (o message_start traz a entrada) e é cobrada.
+	defer func() { c.recordCall(ctx, string(t.model), msg.Usage, err == nil) }()
+
 	stream := c.client.Messages.NewStreaming(ctx, anthropic.MessageNewParams{
-		Model:        model,
-		MaxTokens:    maxTokens,
-		System:       []anthropic.TextBlockParam{{Text: task.system}},
-		Messages:     []anthropic.MessageParam{anthropic.NewUserMessage(blocks...)},
-		Tools:        []anthropic.ToolUnionParam{{OfTool: &tool}},
-		ToolChoice:   choice,
-		OutputConfig: anthropic.OutputConfigParam{Effort: effort},
+		Model:        t.model,
+		MaxTokens:    t.maxTokens,
+		System:       []anthropic.TextBlockParam{{Text: t.system}},
+		Messages:     t.messages,
+		Tools:        t.tools,
+		ToolChoice:   t.choice,
+		OutputConfig: anthropic.OutputConfigParam{Effort: t.effort},
 	})
 
 	// O SDK Go não tem GetFinalMessage: acumulamos os eventos. No caminho,
@@ -241,8 +278,8 @@ func (c *Claude) callToolBlocks(ctx context.Context, task taskPrompt, blocks []a
 	scan := keyScanner{onKey: func(key string) { lessonplan.ReportProgress(ctx, key) }}
 	for stream.Next() {
 		ev := stream.Current()
-		if err := msg.Accumulate(ev); err != nil {
-			return nil, lessonplan.AIUnavailable(fmt.Errorf("acumular stream: %w", err))
+		if aerr := msg.Accumulate(ev); aerr != nil {
+			return msg, lessonplan.AIUnavailable(fmt.Errorf("acumular stream: %w", aerr))
 		}
 		if d, ok := ev.AsAny().(anthropic.ContentBlockDeltaEvent); ok {
 			if j, ok := d.Delta.AsAny().(anthropic.InputJSONDelta); ok {
@@ -252,26 +289,20 @@ func (c *Claude) callToolBlocks(ctx context.Context, task taskPrompt, blocks []a
 	}
 	if err = stream.Err(); err != nil {
 		if errors.Is(err, context.DeadlineExceeded) || errors.Is(err, context.Canceled) {
-			return nil, lessonplan.AIUnavailable(fmt.Errorf("tempo esgotado: %w", err))
+			return msg, lessonplan.AIUnavailable(fmt.Errorf("tempo esgotado: %w", err))
 		}
-		return nil, lessonplan.AIUnavailable(err)
+		return msg, lessonplan.AIUnavailable(err)
 	}
 
 	// Uma recusa dos classificadores volta como HTTP 200 com stop_reason
 	// "refusal": é preciso checar antes de ler o conteúdo.
 	if msg.StopReason == anthropic.StopReasonRefusal {
-		return nil, lessonplan.AIInvalidOutput("a solicitação foi recusada pelo provedor", nil)
+		return msg, lessonplan.AIInvalidOutput("a solicitação foi recusada pelo provedor", nil)
 	}
 	if msg.StopReason == anthropic.StopReasonMaxTokens {
-		return nil, lessonplan.AIInvalidOutput("a resposta foi truncada por limite de tokens", nil)
+		return msg, lessonplan.AIInvalidOutput("a resposta foi truncada por limite de tokens", nil)
 	}
-
-	for _, block := range msg.Content {
-		if tu, ok := block.AsAny().(anthropic.ToolUseBlock); ok && tu.Name == name {
-			return json.RawMessage(tu.JSON.Input.Raw()), nil
-		}
-	}
-	return nil, lessonplan.AIInvalidOutput("o modelo não emitiu a saída estruturada", nil)
+	return msg, nil
 }
 
 // ------------------------------------------------------------------ esquema --
@@ -609,7 +640,7 @@ func (c *Claude) SuggestFeedback(ctx context.Context, in ports.FeedbackInput) (s
 	ctx, cancel := context.WithTimeout(ctx, c.timeout)
 	defer cancel()
 
-	user, err := json.Marshal(in)
+	user, err := json.Marshal(feedbackBriefing(in))
 	if err != nil {
 		return "", lessonplan.AIInvalidOutput("dados de feedback inválidos", err)
 	}
@@ -650,6 +681,9 @@ func (c *Claude) Chat(ctx context.Context, in ports.ChatInput) (string, error) {
 		// P3.4: o plano aberto vem antes da conversa, como material.
 		prompt = quoteUser("plano_aberto", in.PlanContext) + "\n\n" + prompt
 	}
+	if c.bncc != nil {
+		return c.chatWithLookup(ctx, prompt)
+	}
 	payload, err := c.callTool(
 		ctx,
 		chatTask,
@@ -673,7 +707,8 @@ func (c *Claude) Chat(ctx context.Context, in ports.ChatInput) (string, error) {
 	return out.Content, nil
 }
 
-// GradeFromScan extrai respostas de um scan (foto/PDF) e atribui nota 0–10.
+// GradeFromScan lê as respostas de um scan (foto/PDF) e pontua as questões
+// abertas. A nota é calculada pelo serviço (correction.ScoreScan).
 func (c *Claude) GradeFromScan(ctx context.Context, in ports.ScanGradeInput) (ports.ScanGradeResult, error) {
 	ctx, cancel := context.WithTimeout(ctx, c.timeout)
 	defer cancel()
@@ -721,8 +756,11 @@ func (c *Claude) GradeFromScan(ctx context.Context, in ports.ScanGradeInput) (po
 			ItemIndex int    `json:"item_index"`
 			Text      string `json:"text"`
 		} `json:"answers"`
-		Score    float64 `json:"score"`
-		Feedback string  `json:"feedback"`
+		OpenPoints []struct {
+			ItemIndex int     `json:"item_index"`
+			Points    float64 `json:"points"`
+		} `json:"open_points"`
+		Feedback string `json:"feedback"`
 	}
 	if err := json.Unmarshal(payload, &out); err != nil {
 		return ports.ScanGradeResult{}, lessonplan.AIInvalidOutput("resposta de correção por scan inválida", err)
@@ -731,14 +769,16 @@ func (c *Claude) GradeFromScan(ctx context.Context, in ports.ScanGradeInput) (po
 	for _, a := range out.Answers {
 		answers = append(answers, correction.Answer{ItemIndex: a.ItemIndex, Text: strings.TrimSpace(a.Text)})
 	}
-	if out.Score < 0 || out.Score > 10 {
-		return ports.ScanGradeResult{}, lessonplan.AIInvalidOutput("nota fora da escala 0–10", nil)
+	// Só os pontos das abertas vêm da IA; o serviço limita cada um ao peso
+	// da questão e calcula a nota (correction.ScoreScan).
+	open := make(map[int]float64, len(out.OpenPoints))
+	for _, p := range out.OpenPoints {
+		if p.Points < 0 {
+			return ports.ScanGradeResult{}, lessonplan.AIInvalidOutput("pontuação negativa em questão aberta", nil)
+		}
+		open[p.ItemIndex] = p.Points
 	}
-	feedback := strings.TrimSpace(out.Feedback)
-	if feedback == "" {
-		feedback = "Correção automática a partir do scan."
-	}
-	return ports.ScanGradeResult{Answers: answers, Score: out.Score, Feedback: feedback}, nil
+	return ports.ScanGradeResult{Answers: answers, OpenPoints: open, Feedback: strings.TrimSpace(out.Feedback)}, nil
 }
 
 func scanGradeInputSchema() anthropic.ToolInputSchemaParam {
@@ -756,10 +796,22 @@ func scanGradeInputSchema() anthropic.ToolInputSchemaParam {
 					"additionalProperties": false,
 				},
 			},
-			"score":    map[string]any{"type": "number"},
+			"open_points": map[string]any{
+				"type":        "array",
+				"description": "Um registro por questão discursiva (Type open), com os pontos obtidos entre 0 e Points. Não inclua questões objetivas.",
+				"items": map[string]any{
+					"type": "object",
+					"properties": map[string]any{
+						"item_index": map[string]any{"type": "integer"},
+						"points":     map[string]any{"type": "number"},
+					},
+					"required":             []string{"item_index", "points"},
+					"additionalProperties": false,
+				},
+			},
 			"feedback": map[string]any{"type": "string"},
 		},
-		Required:    []string{"answers", "score", "feedback"},
+		Required:    []string{"answers", "open_points", "feedback"},
 		ExtraFields: map[string]any{"additionalProperties": false},
 	}
 }

@@ -51,11 +51,13 @@ type ScanGradeInput struct {
 	Data        []byte
 }
 
-// ScanGradeResult é o resultado da correção por scan.
+// ScanGradeResult é o resultado da correção por scan. A IA não dá a nota:
+// ela lê as respostas e pontua só as questões abertas (OpenPoints, por
+// ItemIndex). A nota é calculada por correction.ScoreScan.
 type ScanGradeResult struct {
-	Answers  []correction.Answer
-	Score    float64
-	Feedback string
+	Answers    []correction.Answer
+	OpenPoints map[int]float64
+	Feedback   string
 }
 
 // CorrectionAI sugere feedback e corrige scans importados.
