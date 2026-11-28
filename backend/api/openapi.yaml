@@ -148,34 +148,15 @@ paths:
         '401': { $ref: '#/components/responses/Unauthenticated' }
         '403': { $ref: '#/components/responses/Forbidden' }
 
-  /ai/credits/default-cap:
-    put:
-      tags: [IA]
-      summary: Teto padrão de créditos por professor
-      description: |
-        SPEC-018 CR-18. Só coordenação e administração. `cap: null` remove o teto
-        padrão. O saldo da escola continua único: o teto só limita quanto cada
-        professor gasta no mês, e bloqueia mesmo no modo sombra.
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              type: object
-              properties:
-                cap: { type: integer, nullable: true, minimum: 0, maximum: 100000 }
-      responses:
-        '200': { description: '`{"default_cap": n | null}`' }
-        '403': { $ref: '#/components/responses/Forbidden' }
-        '422': { $ref: '#/components/responses/ValidationFailed' }
-
   /ai/credits/teachers/{userId}/cap:
     put:
       tags: [IA]
-      summary: Teto de créditos de um professor
+      summary: Limite de créditos de um professor
       description: |
-        SPEC-018 CR-18. Só coordenação e administração. `mode`: `padrao` (volta ao
-        teto padrão), `sem_limite` ou `valor` (usa `cap`). Só professor da escola.
+        SPEC-018 CR-18. Só coordenação e administração. Cada professor tem a cota
+        automática (franquia mensal ÷ professores ativos, arredondada para baixo).
+        `mode`: `automatico` (volta à cota) ou `valor` (limite menor, de 0 até a
+        cota, em `cap`). Só professor da escola.
       parameters:
         - { name: userId, in: path, required: true, schema: { type: string } }
       requestBody:
@@ -186,7 +167,7 @@ paths:
               type: object
               required: [mode]
               properties:
-                mode: { type: string, enum: [padrao, sem_limite, valor] }
+                mode: { type: string, enum: [automatico, valor] }
                 cap: { type: integer, minimum: 0, maximum: 100000 }
       responses:
         '200': { description: '`{"user_id", "cap", "cap_source", "used", "cap_reached"}`' }
@@ -194,6 +175,31 @@ paths:
         '404': { $ref: '#/components/responses/NotFound' }
         '422': { $ref: '#/components/responses/ValidationFailed' }
 
+
+  /ai/credits/teachers/{userId}/extra:
+    put:
+      tags: [IA]
+      summary: Crédito extra de um professor no mês
+      description: |
+        SPEC-018 CR-18. Só coordenação e administração. Libera `credits` além da
+        cota no mês corrente, gastos só dos pacotes extras da escola (nunca da
+        franquia). Até o saldo dos pacotes válidos; `0` remove.
+      parameters:
+        - { name: userId, in: path, required: true, schema: { type: string } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [credits]
+              properties:
+                credits: { type: integer, minimum: 0, maximum: 100000 }
+      responses:
+        '200': { description: '`{"user_id", "cap", "cap_source", "extra", "used", "cap_reached"}`' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '422': { $ref: '#/components/responses/ValidationFailed' }
   /bncc/skills:
     get:
       tags: [Planos]
@@ -1274,9 +1280,11 @@ components:
               feature: { type: string }
               credits: { type: integer }
         prev_period: { type: string, example: '2026-10' }
-        default_cap: { type: integer, nullable: true, description: 'Teto padrão por professor (CR-18)' }
+        quota: { type: integer, description: 'Cota automática por professor: franquia ÷ professores ativos, para baixo (CR-18)' }
+        active_teachers: { type: integer }
+        packages_available: { type: integer, description: 'Saldo dos pacotes válidos, de onde sai o extra' }
         teacher_blocked: { type: boolean, description: 'Só na resposta do professor: atingiu o próprio teto' }
-        my_cap: { type: integer, nullable: true, description: 'Só na resposta do professor' }
+        my_cap: { type: integer, nullable: true, description: 'Só na resposta do professor: teto que bloqueia (base + extra); null no modo sombra com cota automática' }
         my_used: { type: integer, description: 'Só na resposta do professor' }
         by_teacher:
           type: array
@@ -1289,8 +1297,9 @@ components:
               active: { type: boolean }
               credits: { type: integer }
               prev_credits: { type: integer }
-              cap: { type: integer, nullable: true, description: 'Teto efetivo (CR-18); null = sem limite' }
-              cap_source: { type: string, enum: [padrao, individual, ''] }
+              cap: { type: integer, description: 'Cota automática ou limite menor (CR-18)' }
+              cap_source: { type: string, enum: [automatico, individual] }
+              extra: { type: integer, description: 'Crédito extra do mês, gasto dos pacotes' }
               cap_reached: { type: boolean }
               by_feature:
                 type: array

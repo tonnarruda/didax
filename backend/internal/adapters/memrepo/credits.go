@@ -229,13 +229,13 @@ var _ ports.TeacherCapStore = (*Repo)(nil)
 
 func cloneCaps(c credits.TeacherCaps) credits.TeacherCaps {
 	out := c
-	if c.Default != nil {
-		v := *c.Default
-		out.Default = &v
-	}
 	out.Overrides = make(map[string]credits.CapOverride, len(c.Overrides))
 	for k, v := range c.Overrides {
 		out.Overrides[k] = v
+	}
+	out.Extras = make(map[string]credits.Extra, len(c.Extras))
+	for k, v := range c.Extras {
+		out.Extras[k] = v
 	}
 	return out
 }
@@ -247,15 +247,15 @@ func (r *Repo) TeacherCaps(_ context.Context, tenantID string) (credits.TeacherC
 	return cloneCaps(r.teacherCaps[tenantID]), nil
 }
 
-// SetTeacherDefaultCap grava o teto padrão da escola.
-func (r *Repo) SetTeacherDefaultCap(_ context.Context, tenantID string, cap *int, by string, at time.Time) error {
+// SetTeacherExtra grava ou remove o crédito extra de um professor no mês.
+func (r *Repo) SetTeacherExtra(_ context.Context, tenantID, userID string, extra *credits.Extra, by string, at time.Time) error {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	c := cloneCaps(r.teacherCaps[tenantID])
-	c.Default = nil
-	if cap != nil {
-		v := *cap
-		c.Default = &v
+	if extra == nil {
+		delete(c.Extras, userID)
+	} else {
+		c.Extras[userID] = *extra
 	}
 	c.UpdatedBy, c.UpdatedAt = by, at
 	r.teacherCaps[tenantID] = c
@@ -282,15 +282,15 @@ func userPeriodKey(tenantID, period, userID string) string {
 }
 
 // DebitUserPeriod soma ao uso do professor se ainda estiver abaixo do teto.
-func (r *Repo) DebitUserPeriod(_ context.Context, tenantID, period, userID string, amount int, cap *int) (bool, error) {
+func (r *Repo) DebitUserPeriod(_ context.Context, tenantID, period, userID string, amount int, cap *int) (bool, int, error) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	k := userPeriodKey(tenantID, period, userID)
 	if cap != nil && r.userPeriods[k] >= *cap {
-		return false, nil
+		return false, r.userPeriods[k], nil
 	}
 	r.userPeriods[k] += amount
-	return true, nil
+	return true, r.userPeriods[k], nil
 }
 
 // CreditUserPeriod desconta do uso do professor.

@@ -198,53 +198,75 @@ func (p PeriodState) Remaining() int {
 	return p.Allowance - p.Used
 }
 
-// MaxTeacherCap é o maior teto mensal por professor que a coordenação pode definir.
+// MaxTeacherCap é o maior valor de limite ou extra que a coordenação informa.
 const MaxTeacherCap = 100_000
 
-// CapOverride é o teto de um professor definido pela coordenação, no lugar do
-// padrão da escola (CR-18): um valor ou "sem limite".
-type CapOverride struct {
-	Unlimited bool
-	Value     int
+// Quota é a cota automática de cada professor: a franquia mensal da escola
+// dividida igualmente entre os professores ativos, arredondada para baixo
+// (CR-18). Sem professor ativo, a cota é zero.
+func Quota(monthly, teachers int) int {
+	if teachers <= 0 || monthly <= 0 {
+		return 0
+	}
+	return monthly / teachers
 }
 
-// TeacherCaps são os tetos mensais por professor de uma escola (CR-18). O
-// saldo continua único: o teto só limita quanto do saldo um professor gasta.
+// CapOverride é o limite que a coordenação definiu para um professor, sempre
+// menor ou igual à cota automática (CR-18).
+type CapOverride struct {
+	Value int
+}
+
+// Extra é o crédito extra que a coordenação liberou para um professor num
+// mês. Ele é gasto só dos pacotes da escola, depois da cota (CR-18).
+type Extra struct {
+	Period  string
+	Credits int
+}
+
+// TeacherCaps são os limites e extras por professor de uma escola (CR-18).
 type TeacherCaps struct {
-	// Default é o teto padrão da escola; nil = sem teto padrão.
-	Default   *int
 	Overrides map[string]CapOverride
+	Extras    map[string]Extra
 	UpdatedBy string
 	UpdatedAt time.Time
 }
 
-// Origem do teto efetivo de um professor.
+// Origem da parte base do teto de um professor.
 const (
-	CapSourceNone       = ""           // sem teto
-	CapSourceDefault    = "padrao"     // teto padrão da escola
-	CapSourceIndividual = "individual" // definido para o professor
+	CapSourceAuto       = "automatico" // cota automática (franquia ÷ professores)
+	CapSourceIndividual = "individual" // limite menor definido pela coordenação
 )
 
-// For devolve o teto efetivo do professor (nil = sem limite) e de onde ele vem.
-func (c TeacherCaps) For(userID string) (*int, string) {
-	if o, ok := c.Overrides[userID]; ok {
-		if o.Unlimited {
-			return nil, CapSourceIndividual
-		}
-		v := o.Value
-		return &v, CapSourceIndividual
-	}
-	if c.Default != nil {
-		v := *c.Default
-		return &v, CapSourceDefault
-	}
-	return nil, CapSourceNone
+// TeacherCap é o teto efetivo de um professor no mês.
+type TeacherCap struct {
+	// Base é o que o professor gasta da franquia: a cota ou o limite menor.
+	Base   int
+	Source string
+	// Extra é o que ele pode gastar dos pacotes além da base, neste mês.
+	Extra int
 }
 
-// ValidCap confere um teto definido pela coordenação.
+// Total é o teto do mês: base mais extra.
+func (t TeacherCap) Total() int { return t.Base + t.Extra }
+
+// For devolve o teto do professor no período, dada a cota automática. Um
+// limite maior que a cota (a cota caiu porque entrou professor) vale a cota.
+func (c TeacherCaps) For(userID string, quota int, period string) TeacherCap {
+	tc := TeacherCap{Base: quota, Source: CapSourceAuto}
+	if o, ok := c.Overrides[userID]; ok && o.Value < quota {
+		tc.Base, tc.Source = o.Value, CapSourceIndividual
+	}
+	if e, ok := c.Extras[userID]; ok && e.Period == period {
+		tc.Extra = e.Credits
+	}
+	return tc
+}
+
+// ValidCap confere um limite ou extra informado pela coordenação.
 func ValidCap(v int) error {
 	if v < 0 || v > MaxTeacherCap {
-		return lessonplan.Invalid("o teto deve ficar entre 0 e 100.000 créditos",
+		return lessonplan.Invalid("o valor deve ficar entre 0 e 100.000 créditos",
 			lessonplan.FieldError{Field: "cap", Reason: "out_of_range"})
 	}
 	return nil

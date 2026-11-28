@@ -159,6 +159,11 @@
   width: 110px;
 }
 
+.ai-teachers__quota {
+  margin: 0;
+  color: var(--text-strong);
+}
+
 .ai-teachers__default-hint {
   flex-basis: 100%;
 }
@@ -406,10 +411,17 @@
 
   /* Teto: rótulo à esquerda, valor e "Alterar" juntos à direita. */
   .ai-teachers__table td.ai-teachers__cap {
-    gap: 8px;
+    flex-wrap: wrap;
+    gap: 4px 8px;
   }
 
   .ai-teachers__table td.ai-teachers__cap span {
     margin: 0 0 0 auto;
+    text-align: right;
+  }
+
+  .ai-teachers__table td.ai-teachers__cap .ai-teachers__edit {
+    margin-left: auto;
+    white-space: nowrap;
   }
 }

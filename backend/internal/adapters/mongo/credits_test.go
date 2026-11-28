@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"os"
 	"sync"
 	"testing"
 	"time"
@@ -16,6 +17,9 @@ import (
 	"github.com/tonnarruda/didax/backend/internal/domain/usage"
 	"github.com/tonnarruda/didax/backend/internal/pkg/sys"
 	"github.com/tonnarruda/didax/backend/internal/ports"
+	"go.mongodb.org/mongo-driver/bson"
+
+	mongoadapter "github.com/tonnarruda/didax/backend/internal/adapters/mongo"
 )
 
 // SPEC-018 CR-03: a configuração de créditos sobrevive ao Mongo; documento
@@ -256,30 +260,33 @@ func TestTeacherCapsMongo(t *testing.T) {
 	repo := setup(t)
 	ctx := context.Background()
 	empty, err := repo.TeacherCaps(ctx, tenant)
-	if err != nil || empty.Default != nil || len(empty.Overrides) != 0 {
+	if err != nil || len(empty.Overrides) != 0 || len(empty.Extras) != 0 {
 		t.Fatalf("sem configuração = %+v %v", empty, err)
 	}
-	eight := 8
-	if err := repo.SetTeacherDefaultCap(ctx, tenant, &eight, "usr_coord", t0); err != nil {
-		t.Fatal(err)
-	}
 	_ = repo.SetTeacherCap(ctx, tenant, "u1", &credits.CapOverride{Value: 20}, "usr_coord", t0)
-	_ = repo.SetTeacherCap(ctx, tenant, "u2", &credits.CapOverride{Unlimited: true}, "usr_coord", t0)
 	_ = repo.SetTeacherCap(ctx, tenant, "u3", &credits.CapOverride{Value: 1}, "usr_coord", t0)
-	_ = repo.SetTeacherCap(ctx, tenant, "u3", nil, "usr_coord", t0) // volta ao padrão
-	c, _ := repo.TeacherCaps(ctx, tenant)
-	if *c.Default != 8 || c.Overrides["u1"].Value != 20 || !c.Overrides["u2"].Unlimited || len(c.Overrides) != 2 || c.UpdatedBy != "usr_coord" {
-		t.Fatalf("tetos = %+v", c)
-	}
-	if err := repo.SetTeacherDefaultCap(ctx, tenant, nil, "usr_coord", t0); err != nil {
+	_ = repo.SetTeacherCap(ctx, tenant, "u3", nil, "usr_coord", t0) // volta à cota
+	_ = repo.SetTeacherExtra(ctx, tenant, "u1", &credits.Extra{Period: "2026-11", Credits: 30}, "usr_coord", t0)
+	_ = repo.SetTeacherExtra(ctx, tenant, "u2", &credits.Extra{Period: "2026-11", Credits: 5}, "usr_coord", t0)
+	_ = repo.SetTeacherExtra(ctx, tenant, "u2", nil, "usr_coord", t0)
+	// Documento do modelo antigo: "sem limite" (-1) e default_cap são ignorados.
+	client, db, err := mongoadapter.Connect(ctx, os.Getenv("MONGO_URI"), "didax_test_"+t.Name())
+	if err != nil {
 		t.Fatal(err)
 	}
-	if c, _ := repo.TeacherCaps(ctx, tenant); c.Default != nil || len(c.Overrides) != 2 {
-		t.Fatalf("sem padrão = %+v", c)
+	defer client.Disconnect(ctx)
+	if _, err := db.Collection(mongoadapter.CollTeacherCaps).UpdateOne(ctx, bson.M{"_id": tenant},
+		bson.M{"$set": bson.M{"caps.u_old": -1, "default_cap": 8}}); err != nil {
+		t.Fatal(err)
+	}
+	c, _ := repo.TeacherCaps(ctx, tenant)
+	if c.Overrides["u1"].Value != 20 || len(c.Overrides) != 1 || c.UpdatedBy != "usr_coord" ||
+		c.Extras["u1"] != (credits.Extra{Period: "2026-11", Credits: 30}) || len(c.Extras) != 1 {
+		t.Fatalf("tetos = %+v", c)
 	}
 
 	zero := 0
-	if ok, _ := repo.DebitUserPeriod(ctx, tenant, "2026-11", "u9", 5, &zero); ok {
+	if ok, _, _ := repo.DebitUserPeriod(ctx, tenant, "2026-11", "u9", 5, &zero); ok {
 		t.Fatal("teto 0 aceitou débito")
 	}
 	// 30 débitos simultâneos de 8 com teto 40: param em 40.
@@ -289,7 +296,7 @@ func TestTeacherCapsMongo(t *testing.T) {
 		wg.Add(1)
 		go func() {
 			defer wg.Done()
-			if _, err := repo.DebitUserPeriod(ctx, tenant, "2026-11", "u1", 8, &cap); err != nil {
+			if _, _, err := repo.DebitUserPeriod(ctx, tenant, "2026-11", "u1", 8, &cap); err != nil {
 				t.Errorf("débito: %v", err)
 			}
 		}()
@@ -302,7 +309,7 @@ func TestTeacherCapsMongo(t *testing.T) {
 	if used, _ := repo.UserPeriodUsed(ctx, tenant, "2026-11", "u1"); used != 32 {
 		t.Fatalf("depois da devolução = %d", used)
 	}
-	if ok, _ := repo.DebitUserPeriod(ctx, tenant, "2026-11", "u2", 8, nil); !ok {
+	if ok, used, _ := repo.DebitUserPeriod(ctx, tenant, "2026-11", "u2", 8, nil); !ok || used != 8 {
 		t.Fatal("sem teto recusou")
 	}
 	if used, _ := repo.UserPeriodUsed(ctx, tenant, "2026-12", "u1"); used != 0 {
