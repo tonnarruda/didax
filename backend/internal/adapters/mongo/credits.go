@@ -79,6 +79,7 @@ func (r *Repo) ensureCreditIndexes(ctx context.Context) error {
 	if _, err := r.creditLedger.Indexes().CreateMany(ctx, []mongo.IndexModel{
 		{Keys: bson.D{{Key: "tenant_id", Value: 1}, {Key: "at", Value: -1}}},
 		{Keys: bson.D{{Key: "period", Value: 1}, {Key: "feature", Value: 1}}},
+		{Keys: bson.D{{Key: "tenant_id", Value: 1}, {Key: "period", Value: 1}}},
 	}); err != nil {
 		return fmt.Errorf("mongo: índices de %s: %w", CollCreditLedger, err)
 	}
@@ -251,6 +252,25 @@ func (r *Repo) ListCreditEntries(ctx context.Context, tenantID string, limit int
 		opts.SetLimit(int64(limit))
 	}
 	cur, err := r.creditLedger.Find(ctx, bson.M{"tenant_id": tenantID}, opts)
+	if err != nil {
+		return nil, err
+	}
+	defer cur.Close(ctx)
+	out := make([]credits.Entry, 0)
+	for cur.Next(ctx) {
+		var d creditEntryDoc
+		if err := cur.Decode(&d); err != nil {
+			return nil, err
+		}
+		out = append(out, d.toDomain())
+	}
+	return out, cur.Err()
+}
+
+// ListCreditEntriesInPeriod devolve as linhas da escola num período.
+func (r *Repo) ListCreditEntriesInPeriod(ctx context.Context, tenantID, period string) ([]credits.Entry, error) {
+	cur, err := r.creditLedger.Find(ctx, bson.M{"tenant_id": tenantID, "period": period},
+		options.Find().SetSort(bson.D{{Key: "at", Value: 1}, {Key: "_id", Value: 1}}))
 	if err != nil {
 		return nil, err
 	}

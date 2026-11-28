@@ -169,6 +169,19 @@ func (r *Repo) ListCreditEntries(_ context.Context, tenantID string, limit int) 
 	return out, nil
 }
 
+// ListCreditEntriesInPeriod devolve as linhas da escola num período, na ordem de gravação.
+func (r *Repo) ListCreditEntriesInPeriod(_ context.Context, tenantID, period string) ([]credits.Entry, error) {
+	r.mu.RLock()
+	defer r.mu.RUnlock()
+	out := make([]credits.Entry, 0)
+	for _, id := range r.creditOrder {
+		if e := r.creditEntries[id]; e.TenantID == tenantID && e.Period == period {
+			out = append(out, e)
+		}
+	}
+	return out, nil
+}
+
 // ActiveTeacherIDs lista os professores ativos da escola (CR-04).
 func (r *Repo) ActiveTeacherIDs(_ context.Context, tenantID string) ([]string, error) {
 	r.mu.RLock()

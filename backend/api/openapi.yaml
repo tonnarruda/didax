@@ -131,6 +131,23 @@ paths:
         '401': { $ref: '#/components/responses/Unauthenticated' }
 
 
+  /ai/credits:
+    get:
+      tags: [IA]
+      summary: Créditos de IA da escola
+      description: |
+        SPEC-018 CR-11. Saldo de créditos do mês corrente, nunca em dinheiro.
+        Coordenação e administração recebem o objeto completo; professor recebe
+        só `{"blocked", "available"}`; aluno recebe 403.
+      responses:
+        '200':
+          description: Saldo do mês
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AICredits' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+
   /bncc/skills:
     get:
       tags: [Planos]
@@ -351,6 +368,7 @@ paths:
         '401': { $ref: '#/components/responses/Unauthenticated' }
         '403': { $ref: '#/components/responses/Forbidden' }
         '422': { $ref: '#/components/responses/ValidationFailed' }
+        '402': { $ref: '#/components/responses/AIQuotaExhausted' }
         '502': { $ref: '#/components/responses/AIInvalidOutput' }
         '503': { $ref: '#/components/responses/AIUnavailable' }
 
@@ -766,6 +784,7 @@ paths:
         '200': { description: '`{"questions":[{"question","options":[...]}]}`' }
         '401': { $ref: '#/components/responses/Unauthenticated' }
         '403': { $ref: '#/components/responses/Forbidden' }
+        '402': { $ref: '#/components/responses/AIQuotaExhausted' }
         '422': { $ref: '#/components/responses/ValidationFailed' }
 
   /lesson-plans/{id}/lessons:
@@ -1022,6 +1041,7 @@ paths:
         '404': { $ref: '#/components/responses/NotFound' }
         '409': { $ref: '#/components/responses/Conflict' }
         '422': { $ref: '#/components/responses/ValidationFailed' }
+        '402': { $ref: '#/components/responses/AIQuotaExhausted' }
         '502': { $ref: '#/components/responses/AIInvalidOutput' }
         '503': { $ref: '#/components/responses/AIUnavailable' }
 
@@ -1141,6 +1161,15 @@ components:
               message: informações gerais inválidas
               retryable: false
               details: [{ field: info.title, reason: required }]
+    AIQuotaExhausted:
+      description: |
+        SPEC-018 CR-08. A escola está no modo ativo e sem créditos de IA para a
+        ação. Nada foi enviado à IA. Volta com a virada do mês ou um pacote extra.
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+          example:
+            error: { code: ai_quota_exhausted, message: A cota de IA da escola acabou este mês. Fale com a coordenação., retryable: false }
     AIUnavailable:
       description: IA falhou ou expirou. O plano fica intacto.
       content:
@@ -1162,6 +1191,42 @@ components:
               retryable: false
 
   schemas:
+    AICredits:
+      type: object
+      description: Saldo de créditos de IA da escola no mês (SPEC-018 CR-11).
+      properties:
+        period: { type: string, example: '2026-11' }
+        mode: { type: string, enum: [sombra, ativo] }
+        per_teacher: { type: integer }
+        teachers: { type: integer }
+        allowance: { type: integer }
+        used: { type: integer }
+        available: { type: integer }
+        blocked: { type: boolean }
+        grants:
+          type: array
+          items:
+            type: object
+            properties:
+              id: { type: string }
+              credits: { type: integer }
+              remaining: { type: integer }
+              expires_at: { type: string, format: date }
+        by_user:
+          type: array
+          items:
+            type: object
+            properties:
+              user_id: { type: string }
+              name: { type: string }
+              credits: { type: integer }
+        by_feature:
+          type: array
+          items:
+            type: object
+            properties:
+              feature: { type: string }
+              credits: { type: integer }
     Status:
       type: string
       enum: [draft, published, archived, trashed]

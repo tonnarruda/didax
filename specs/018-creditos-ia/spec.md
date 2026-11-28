@@ -9,8 +9,9 @@
 - **Escopo:** tabela de pesos, franquia mensal, pacotes, débito e devolução nas rotas
   de IA, bloqueio ao esgotar, aviso de 80%, liberação no backoffice, saldo da Anthropic,
   relatório de calibração e fechamento do chat do Tuco para alunos.
-- **Status:** Em implementação — pronto: F1 (domínio, extrato, franquia, pacotes, serviço
-  com reserva e devolução, sem ligação às rotas). Falta: F2 a F4. Decisões da F0 tomadas
+- **Status:** Em implementação — pronto: F1 (domínio, extrato, franquia, pacotes, serviço) e
+  F2 (cobrança nas rotas, devolução, 402, chat fechado ao aluno, `GET /v1/ai/credits`, aviso
+  no sino). Falta: F3 (backoffice) e F4 (tela da escola). Decisões da F0 tomadas
   em 28/11/2026 (seção 6). Nenhuma escola em produção: não há migração de saldo.
 
 ## 1. Princípios
@@ -39,9 +40,9 @@
 | **CR-04** | **Franquia do mês** = `credits_per_teacher` × professores ativos (papel `professor`, status ativo). O período guarda o conjunto de professores que estiveram ativos no mês; a cada consulta ou débito, os ativos de agora são unidos ao conjunto (sem ganchos na ativação de usuário). Professor ativado no meio do mês soma `credits_per_teacher` na próxima cobrança; desativado continua no conjunto e não reduz a franquia do mês corrente. O `credits_per_teacher` vale a partir da criação do período: mudar a configuração no meio do mês só pesa no mês seguinte. Usuário sem status (anterior à SPEC-015) conta como ativo. Coordenação, administração e alunos não contam. A franquia que sobra não passa para o mês seguinte. |
 | **CR-05** | **Pacotes (créditos extras):** liberados pelo operador, valem 12 meses a partir da liberação e só são gastos depois da franquia do mês, o que vence primeiro antes. Tamanhos de catálogo: P 500, M 1.500, G 5.000; o operador também pode informar quantidade livre. Pacote vencido deixa de contar no saldo e não é gasto. |
 | **CR-06** | **Débito na rota.** `limitAI`, `limitAIChat`, o handoff de slides e a importação de correções reservam o peso da ação **antes** de chamar a IA, depois da checagem de papel e do limite por usuário. Ordem de origem: franquia do mês; se a franquia tem algum saldo, a ação inteira sai dela, mesmo que ultrapasse em até uma ação (máx. 8 créditos de excesso, para não dividir a ação entre duas origens sem transação); senão, o pacote válido que vence primeiro com saldo para a ação inteira; senão, o próximo. Saldo total insuficiente → CR-08 (modo `ativo`) ou débito registrado como `excedente` (modo `sombra`). O débito é atômico: 50 requisições concorrentes não ultrapassam a franquia em mais de uma ação. |
-| **CR-07** | **Devolução.** A reserva viaja no contexto da requisição. Quando a resposta é um erro de IA (`writeError` ou `sseError` com código `ai_unavailable` ou `ai_invalid_output`, que cobrem timeout, recusa, limite do provedor e saída inválida; ver `lessonplan/errors.go`), a reserva é devolvida integralmente à mesma origem. Erro de validação antes da chamada também devolve. A devolução é idempotente (chave = chave do débito): repetir não devolve em dobro. Correção por foto: reserva `5 × arquivos` e devolve 5 por arquivo listado em `errors` da resposta. |
+| **CR-07** | **Devolução.** A reserva viaja no contexto da requisição. **Qualquer resposta de erro** numa requisição cobrada (`writeError`, e `sseError`, que passa por ele) devolve o que falta devolver da reserva, à mesma origem: erro de IA (`ai_unavailable`, `ai_invalid_output`), validação, conflito ou recurso não encontrado. Pelo princípio 3, o professor que não recebeu conteúdo não paga, seja qual for o motivo. A devolução é idempotente (chave derivada da chave do débito): repetir não devolve em dobro. Correção por foto: reserva `5 × arquivos` e devolve 5 por arquivo listado em `errors` da resposta. Pânico no handler (500 do `recoverPanic`) não devolve: o custo fica no extrato para conciliação. |
 | **CR-08** | **Bloqueio (modo `ativo`).** Sem saldo para a ação, a rota responde **402** com código `ai_quota_exhausted` e a mensagem "A cota de IA da escola acabou este mês. Fale com a coordenação." Nada é chamado na Anthropic. As demais rotas seguem normais. O limite por usuário (60/min) continua como proteção contra abuso; o limite por escola de 200/h vira disjuntor com teto configurável (`AI_SCHOOL_QUOTA`, padrão sobe para 1.000/h) para não bloquear a semana de provas com créditos sobrando. |
-| **CR-09** | **Aviso de 80%.** Quando o consumo do período atinge 80% da franquia, uma vez por período: notificação in-app (SPEC-014) para coordenação e administração da escola, e a escola entra na lista "acima de 80%" do painel do backoffice. Repete em 100% (franquia esgotada, mesmo com pacote) com texto próprio. |
+| **CR-09** | **Aviso de 80% e 100%.** Para coordenação e administração, o sino (SPEC-014) mostra um aviso sintetizado a partir do saldo: "80% da franquia usados" quando o consumo do mês chega a 80%, e "franquia do mês esgotada" quando chega a 100% (substitui o de 80%). O ID leva o período e o limite (`ai-credits-80-2026-11`), então cada aviso aparece uma vez por mês e marcar como lido vale até a virada. Professor e aluno não recebem. Franquia zero não avisa. A lista "acima de 80%" do backoffice vem na F3. |
 | **CR-10** | **Liberação no backoffice.** O operador libera créditos para uma escola informando pacote (P/M/G) ou quantidade (1–100.000), motivo (`pacote_vendido`, `cortesia`, `piloto`, `compensacao`) e observação opcional. Gera linha `grant` no extrato e entrada de auditoria `credits_grant` (escola, quantidade, motivo, quem, quando). Liberação não se desfaz: correção é uma nova linha `ajuste` negativa com motivo, também auditada, que nunca deixa o pacote negativo. |
 | **CR-11** | **Saldo da escola no app.** `GET /v1/ai/credits`: coordenação e administração recebem franquia, usado, disponível, pacotes (saldo e validade), modo e consumo do mês por professor e por funcionalidade, em créditos. Professor recebe só `blocked` (bool) e o disponível da escola. Aluno: 403. Nenhum valor em dinheiro na resposta. |
 | **CR-12** | **Tela da escola.** Coordenação vê o saldo do mês em Configurações (cartão "Créditos de IA": barra de uso, pacotes, consumo por professor). Com `blocked`, os botões de IA do app ficam desativados com a mensagem de CR-08, e o erro 402 vindo de uma ação em curso mostra a mesma mensagem, não o erro genérico. |
@@ -56,7 +57,7 @@
 | Coleção / campo | Conteúdo |
 |---|---|
 | `schools.credits_per_teacher`, `schools.credits_mode` | configuração da escola (CR-03) |
-| `ai_credit_periods` | `_id: tenant\|AAAA-MM`; `per_teacher`, `teachers` (conjunto do mês), `allowance` (= `per_teacher` × \|`teachers`\|, recalculada no próprio update), `used`, `alerted_80`, `alerted_100` (F2), `created_at` (CR-04, CR-09) |
+| `ai_credit_periods` | `_id: tenant\|AAAA-MM`; `per_teacher`, `teachers` (conjunto do mês), `allowance` (= `per_teacher` × \|`teachers`\|, recalculada no próprio update), `used`, `created_at` (CR-04) |
 | `ai_credit_grants` | `tenant_id`, `credits`, `remaining`, `expires_at`, `reason`, `note`, `operator_id`, `created_at`; índice `tenant_id + expires_at` (CR-05, CR-10) |
 | `ai_credit_ledger` | só inclusão. `_id` = chave de idempotência; `tenant_id`, `user_id`, `period`, `kind` (`debit`, `refund`, `grant`, `adjust`, `overage`), `feature`, `credits`, `source` (`allowance` \| `grant:<id>`), `weights_version`, `at`; índices `tenant_id + at` e `period + feature` (princípio 4) |
 | `anthropic_topups` | `amount_micro_usd`, `at`, `note`, `operator_id` (CR-14) |
@@ -72,8 +73,8 @@ desfeito e a rota responde 503 (nunca chama a IA sem extrato).
 1. Rota de IA → papel (`CanCreate`) → limite por usuário → `credits.Reserve(tenant, user, feature, n)`.
 2. Sem saldo e modo `ativo` → 402. Modo `sombra` → registra `overage` e segue.
 3. Reserva entra no contexto → handler → serviço → Anthropic (`ai_calls` registra o custo real).
-4. Erro de IA em `writeError`/`sseError` → `credits.Refund(reserva)`.
-5. Após o débito, se `used` cruzou 80% ou 100% e o aviso ainda não saiu → notificação (CR-09).
+4. Qualquer erro em `writeError`/`sseError` → `credits.Refund(reserva)`.
+5. O aviso de 80%/100% não é disparado no débito: o sino da coordenação o calcula a partir do saldo (CR-09).
 
 ## 5. Fora do escopo
 

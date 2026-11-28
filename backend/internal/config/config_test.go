@@ -32,8 +32,8 @@ func TestDefaults(t *testing.T) {
 	if !cfg.FluencyEnabled {
 		t.Error("fora de produção a fluência deve permanecer ligada")
 	}
-	if cfg.AISchoolQuota != 200 {
-		t.Errorf("AISchoolQuota = %d, quer 200", cfg.AISchoolQuota)
+	if cfg.AISchoolQuota != 1000 {
+		t.Errorf("AISchoolQuota = %d, quer 1000", cfg.AISchoolQuota)
 	}
 }
 

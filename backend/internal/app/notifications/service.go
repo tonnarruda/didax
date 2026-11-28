@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/tonnarruda/didax/backend/internal/app/calendar"
+	appcredits "github.com/tonnarruda/didax/backend/internal/app/credits"
 	appsettings "github.com/tonnarruda/didax/backend/internal/app/settings"
 	"github.com/tonnarruda/didax/backend/internal/domain/correction"
 	"github.com/tonnarruda/didax/backend/internal/domain/lessonplan"
@@ -33,6 +34,15 @@ type Service struct {
 	// prefs é opcional: com ele, as preferências "Notificar sobre eventos" e
 	// "Notificar sobre notas" passam a valer (B6). Ligado em main.go.
 	prefs *appsettings.Service
+	// credits é opcional: com ele, coordenação e administração recebem o aviso
+	// de consumo da franquia de IA (SPEC-018 CR-09).
+	credits *appcredits.Service
+}
+
+// WithCredits liga o aviso de 80% e 100% da franquia de créditos de IA.
+func (s *Service) WithCredits(c *appcredits.Service) *Service {
+	s.credits = c
+	return s
 }
 
 // WithPreferences liga as preferências de notificação do usuário.
@@ -119,6 +129,11 @@ func (s *Service) List(ctx context.Context, actor lessonplan.Actor) ([]Item, err
 			})
 		}
 	}
+	if item, ok, err := s.creditsAlert(ctx, actor); err != nil {
+		return nil, err
+	} else if ok {
+		items = append(items, item)
+	}
 	if s.reads != nil {
 		readIDs, err := s.reads.NotificationReadIDs(ctx, actor.TenantID, actor.UserID)
 		if err != nil {
@@ -129,6 +144,43 @@ func (s *Service) List(ctx context.Context, actor lessonplan.Actor) ([]Item, err
 		}
 	}
 	return items, nil
+}
+
+// creditsAlert sintetiza o aviso de consumo da franquia de IA para coordenação
+// e administração (CR-09). O ID leva o período e o limite: cada um aparece uma
+// vez por mês, e a leitura do de 80% não apaga o de 100%.
+func (s *Service) creditsAlert(ctx context.Context, actor lessonplan.Actor) (Item, bool, error) {
+	if s.credits == nil || (actor.Role != lessonplan.RoleCoordinator && actor.Role != lessonplan.RoleAdmin) {
+		return Item{}, false, nil
+	}
+	b, err := s.credits.Balance(ctx, actor.TenantID)
+	if err != nil {
+		return Item{}, false, err
+	}
+	now := s.clock.Now()
+	switch b.Threshold() {
+	case appcredits.Threshold80:
+		return Item{
+			ID:        "ai-credits-80-" + b.Period,
+			Title:     "Créditos de IA: 80% da franquia usados",
+			Body:      fmt.Sprintf("A escola já usou %d de %d créditos de IA deste mês.", b.Used, b.Allowance),
+			CreatedAt: now,
+		}, true, nil
+	case appcredits.Threshold100:
+		body := "A franquia de IA deste mês acabou."
+		if b.Blocked {
+			body += " Os professores não conseguem usar a IA até a virada do mês ou a liberação de créditos extras."
+		} else if len(b.Grants) > 0 {
+			body += fmt.Sprintf(" A escola está usando os créditos extras (%d disponíveis).", b.Available)
+		}
+		return Item{
+			ID:        "ai-credits-100-" + b.Period,
+			Title:     "Créditos de IA: franquia do mês esgotada",
+			Body:      body,
+			CreatedAt: now,
+		}, true, nil
+	}
+	return Item{}, false, nil
 }
 
 // MarkRead marca uma notificação sintetizada como lida.

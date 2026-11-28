@@ -20,6 +20,7 @@ import (
 	"github.com/tonnarruda/didax/backend/internal/app/calendar"
 	"github.com/tonnarruda/didax/backend/internal/app/classes"
 	"github.com/tonnarruda/didax/backend/internal/app/corrections"
+	appcredits "github.com/tonnarruda/didax/backend/internal/app/credits"
 	"github.com/tonnarruda/didax/backend/internal/app/fluency"
 	"github.com/tonnarruda/didax/backend/internal/app/gradebook"
 	"github.com/tonnarruda/didax/backend/internal/app/home"
@@ -38,33 +39,34 @@ import (
 
 // Server atende as rotas do módulo.
 type Server struct {
-	svc            *plans.Service
-	classes        *classes.Service
-	settings       *appsettings.Service
-	terms          *terms.Service
-	gradebook      *gradebook.Service
-	calendar       *calendar.Service
-	questions      *questions.Service
-	assessments    *assessments.Service
-	materials      *materials.Service
-	corrections    *corrections.Service
-	fluency        *fluency.Service
-	reports        *reports.Service
-	library        *library.Service
-	aichat         *aichat.Service
-	home           *home.Service
-	notifications  *notifications.Service
-	identity       *appidentity.Service
-	backoffice     *backoffice.Service
-	auth           Authenticator
-	bncc           *bncc.Catalog
-	log            *slog.Logger
-	exposeDocs     bool
-	hsts           bool
-	limiter        *aiLimiter
-	schoolLimiter  *aiLimiter
-	studentLimiter *aiLimiter
-	loginLimiter   *aiLimiter
+	svc           *plans.Service
+	classes       *classes.Service
+	settings      *appsettings.Service
+	terms         *terms.Service
+	gradebook     *gradebook.Service
+	calendar      *calendar.Service
+	questions     *questions.Service
+	assessments   *assessments.Service
+	materials     *materials.Service
+	corrections   *corrections.Service
+	fluency       *fluency.Service
+	reports       *reports.Service
+	library       *library.Service
+	aichat        *aichat.Service
+	home          *home.Service
+	notifications *notifications.Service
+	identity      *appidentity.Service
+	backoffice    *backoffice.Service
+	auth          Authenticator
+	bncc          *bncc.Catalog
+	log           *slog.Logger
+	exposeDocs    bool
+	hsts          bool
+	limiter       *aiLimiter
+	schoolLimiter *aiLimiter
+	loginLimiter  *aiLimiter
+	// credits cobra a IA em créditos da escola (SPEC-018). nil: sem cobrança.
+	credits *appcredits.Service
 	// SPEC-015/016: convites, backoffice e contador de IA por escola.
 	inviteLimiter        *aiLimiter
 	operatorLoginLimiter *aiLimiter
@@ -93,6 +95,8 @@ type Deps struct {
 	Backoffice    *backoffice.Service
 	Terms         *terms.Service
 	Gradebook     *gradebook.Service
+	// Credits é opcional: sem ele, as rotas de IA não cobram créditos.
+	Credits *appcredits.Service
 }
 
 // NewServer monta o servidor. catalog pode ser nil (busca BNCC devolve lista vazia).
@@ -107,12 +111,13 @@ func NewServer(deps Deps, auth Authenticator, log *slog.Logger, catalog *bncc.Ca
 		reports: deps.Reports, library: deps.Library, aichat: deps.AIChat,
 		home: deps.Home, notifications: deps.Notifications, identity: deps.Identity,
 		backoffice: deps.Backoffice, terms: deps.Terms, gradebook: deps.Gradebook,
-		auth: auth, bncc: catalog, log: log,
-		exposeDocs:    true,
-		limiter:       newAILimiter(60, time.Minute),
-		schoolLimiter: newAILimiter(200, time.Hour),
-		// Chat dos alunos: cota própria por escola, fora da dos professores.
-		studentLimiter: newAILimiter(300, time.Hour),
+		credits: deps.Credits,
+		auth:    auth, bncc: catalog, log: log,
+		exposeDocs: true,
+		limiter:    newAILimiter(60, time.Minute),
+		// Disjuntor por escola: a cota de verdade são os créditos (SPEC-018
+		// CR-08). Teto alto para não bloquear a semana de provas com saldo.
+		schoolLimiter: newAILimiter(1000, time.Hour),
 		// Falhas de login por e-mail: 10 em 15 min. Chaveado por conta, não por
 		// IP, para não bloquear a escola inteira atrás do mesmo NAT.
 		loginLimiter:         newAILimiter(10, 15*time.Minute),
@@ -182,7 +187,8 @@ func (s *Server) Handler() http.Handler {
 	authed.HandleFunc("GET /v1/bncc/skills", s.searchBNCC)
 
 	authed.HandleFunc("POST /v1/lesson-plans", s.create)
-	authed.HandleFunc("POST /v1/lesson-plans/generate", s.limitAI(usage.FeaturePlanGenerate, s.generate))
+	// generate cobra no handler: o plano anual só se revela no corpo (CR-01).
+	authed.HandleFunc("POST /v1/lesson-plans/generate", s.limitAIDeferred(usage.FeaturePlanGenerate, s.generate))
 	authed.HandleFunc("POST /v1/lesson-plans/clarify", s.limitAI(usage.FeaturePlanClarify, s.clarifyPlan))
 	authed.HandleFunc("GET /v1/lesson-plans", s.list)
 	authed.HandleFunc("GET /v1/lesson-plans/{id}", s.get)
@@ -289,7 +295,8 @@ func (s *Server) Handler() http.Handler {
 
 	authed.HandleFunc("POST /v1/corrections", s.createCorrection)
 	authed.HandleFunc("GET /v1/corrections", s.listCorrections)
-	authed.HandleFunc("POST /v1/corrections/import", s.limitAI(usage.FeatureScanGrade, s.importCorrections))
+	// Correção por foto cobra no handler: um peso por arquivo (CR-06).
+	authed.HandleFunc("POST /v1/corrections/import", s.limitAIDeferred(usage.FeatureScanGrade, s.importCorrections))
 	authed.HandleFunc("GET /v1/corrections/{id}", s.getCorrection)
 	authed.HandleFunc("GET /v1/corrections/{id}/exam", s.getCorrectionExam)
 	authed.HandleFunc("POST /v1/corrections/{id}/grade", s.gradeCorrection)
@@ -309,9 +316,10 @@ func (s *Server) Handler() http.Handler {
 	authed.HandleFunc("GET /v1/reports/summary", s.reportSummary)
 	authed.HandleFunc("GET /v1/reports/bncc-coverage", s.reportBNCCCoverage)
 	authed.HandleFunc("GET /v1/library", s.searchLibrary)
-	authed.HandleFunc("GET /v1/ai/threads/current/messages", s.listAIChatMessages)
+	authed.HandleFunc("GET /v1/ai/threads/current/messages", s.denyStudents(s.listAIChatMessages))
 	authed.HandleFunc("POST /v1/ai/threads/current/messages", s.limitAIChat(s.postAIChatMessage))
 	authed.HandleFunc("GET /v1/ai/tip", s.aiDailyTip)
+	authed.HandleFunc("GET /v1/ai/credits", s.getAICredits)
 	authed.HandleFunc("GET /v1/home", s.getHome)
 	authed.HandleFunc("GET /v1/handoffs/{module}", s.getHandoff)
 	authed.HandleFunc("GET /v1/coordenador/home", s.getCoordinatorHome)
@@ -325,7 +333,20 @@ func (s *Server) Handler() http.Handler {
 	return s.recoverPanic(s.logRequests(s.securityHeaders(mux)))
 }
 
+// limitAI protege uma rota de geração com IA: papel, limites de volume e a
+// cobrança da ação em créditos (SPEC-018 CR-06).
 func (s *Server) limitAI(feature usage.Feature, h http.HandlerFunc) http.HandlerFunc {
+	return s.limitAIWith(feature, true, h)
+}
+
+// limitAIDeferred é limitAI sem a cobrança: o handler cobra com chargeAI quando
+// souber a funcionalidade ou as unidades (plano anual, arquivos da correção).
+func (s *Server) limitAIDeferred(feature usage.Feature, h http.HandlerFunc) http.HandlerFunc {
+	return s.limitAIWith(feature, false, h)
+}
+
+func (s *Server) limitAIWith(feature usage.Feature, charge bool, h http.HandlerFunc) http.HandlerFunc {
+	mustWeight(feature)
 	return func(w http.ResponseWriter, r *http.Request) {
 		actor := actorFrom(r.Context())
 		// Papel antes da cota: aluno e coordenação não geram conteúdo, e a
@@ -338,7 +359,14 @@ func (s *Server) limitAI(feature usage.Feature, h http.HandlerFunc) http.Handler
 		if !s.debitAI(w, r, actor, s.schoolLimiter) {
 			return
 		}
-		h(w, withAIOrigin(r, actor, feature))
+		r = withAIOrigin(r, actor, feature)
+		if charge {
+			var ok bool
+			if r, ok = s.chargeAI(w, r, actor, feature, 1); !ok {
+				return
+			}
+		}
+		h(w, r)
 	}
 }
 
@@ -348,20 +376,34 @@ func withAIOrigin(r *http.Request, actor lessonplan.Actor, feature usage.Feature
 	return r.WithContext(usage.WithOrigin(r.Context(), usage.Origin{TenantID: actor.TenantID, UserID: actor.UserID, Feature: feature}))
 }
 
-// limitAIChat é a cota do chat do Tuco, aberto a todos os papéis. Alunos usam
-// uma cota própria por escola, separada da dos professores (A5, decisão D5).
-func (s *Server) limitAIChat(h http.HandlerFunc) http.HandlerFunc {
+// denyStudents fecha a rota para o papel aluno (SPEC-018 CR-16).
+func (s *Server) denyStudents(h http.HandlerFunc) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		actor := actorFrom(r.Context())
-		pool := s.schoolLimiter
-		if lessonplan.IsStudent(actor) {
-			pool = s.studentLimiter
-		}
-		if !s.debitAI(w, r, actor, pool) {
+		if lessonplan.IsStudent(actorFrom(r.Context())) {
+			s.writeError(w, r, lessonplan.Forbidden("o Tuco está disponível apenas para a escola"))
 			return
 		}
-		h(w, withAIOrigin(r, actor, usage.FeatureChat))
+		h(w, r)
 	}
+}
+
+// limitAIChat é a cota do chat do Tuco: professores, coordenação e
+// administração, na cota da escola e cobrando a mensagem em créditos. Aluno não
+// usa o chat (SPEC-018 CR-16, D1).
+func (s *Server) limitAIChat(h http.HandlerFunc) http.HandlerFunc {
+	mustWeight(usage.FeatureChat)
+	return s.denyStudents(func(w http.ResponseWriter, r *http.Request) {
+		actor := actorFrom(r.Context())
+		if !s.debitAI(w, r, actor, s.schoolLimiter) {
+			return
+		}
+		r = withAIOrigin(r, actor, usage.FeatureChat)
+		r, ok := s.chargeAI(w, r, actor, usage.FeatureChat, 1)
+		if !ok {
+			return
+		}
+		h(w, r)
+	})
 }
 
 // debitAI aplica a cota por usuário e a cota compartilhada indicada.
@@ -454,14 +496,22 @@ func (s *Server) generate(w http.ResponseWriter, r *http.Request) {
 	wiz := req.toWizard()
 	wiz.BookFile, wiz.BookFileName = files.Book, files.BookName
 	wiz.RefFile, wiz.RefFileName = files.Ref, files.RefName
-	ctx := r.Context()
+	feature := usage.FeaturePlanGenerate
 	if wiz.Kind == lessonplan.KindAnnual {
-		// O gasto do plano anual aparece separado no painel (BO-15).
-		if o, ok := usage.OriginFrom(ctx); ok {
-			o.Feature = usage.FeaturePlanAnnual
-			ctx = usage.WithOrigin(ctx, o)
+		// O gasto do plano anual aparece separado no painel (BO-15) e tem
+		// peso próprio de créditos (SPEC-018 CR-01).
+		feature = usage.FeaturePlanAnnual
+		if o, ok := usage.OriginFrom(r.Context()); ok {
+			o.Feature = feature
+			r = r.WithContext(usage.WithOrigin(r.Context(), o))
 		}
 	}
+	// Cobra antes do SSE: sem saldo, o 402 sai como JSON comum.
+	r, ok := s.chargeAI(w, r, actorFrom(r.Context()), feature, 1)
+	if !ok {
+		return
+	}
+	ctx := r.Context()
 	var sse *sseWriter
 	if r.URL.Query().Get("stream") == "1" {
 		sse = newSSE(w)

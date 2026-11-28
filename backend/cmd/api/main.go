@@ -24,6 +24,7 @@ import (
 	"github.com/tonnarruda/didax/backend/internal/app/calendar"
 	"github.com/tonnarruda/didax/backend/internal/app/classes"
 	"github.com/tonnarruda/didax/backend/internal/app/corrections"
+	appcredits "github.com/tonnarruda/didax/backend/internal/app/credits"
 	appfluency "github.com/tonnarruda/didax/backend/internal/app/fluency"
 	"github.com/tonnarruda/didax/backend/internal/app/gradebook"
 	"github.com/tonnarruda/didax/backend/internal/app/home"
@@ -226,6 +227,15 @@ func runWithContext(rootCtx context.Context) error {
 	if !ok {
 		return fmt.Errorf("repositório sem suporte a escolas")
 	}
+	// Créditos de IA por escola (SPEC-018). Escola nova nasce em modo sombra:
+	// a rota debita e registra, mas só bloqueia no modo ativo.
+	creditStore, okStore := repo.(ports.CreditStore)
+	teacherDir, okTeachers := repo.(ports.TeacherDirectory)
+	if !okStore || !okTeachers {
+		return fmt.Errorf("repositório sem suporte a créditos de IA")
+	}
+	creditsSvc := appcredits.New(schoolRepo, teacherDir, creditStore, clock, ids, log).WithUsers(userDir)
+	notificationsSvc.WithCredits(creditsSvc)
 
 	var idsvc *appidentity.Service
 	var pub ed25519.PublicKey
@@ -318,6 +328,7 @@ func runWithContext(rootCtx context.Context) error {
 		Reports: reportsSvc, Library: librarySvc, AIChat: aichatSvc,
 		Home: homeSvc, Notifications: notificationsSvc, Identity: idsvc,
 		Backoffice: backofficeSvc, Terms: termsSvc, Gradebook: gradebookSvc,
+		Credits: creditsSvc,
 	}, auth, log, bnccCatalog)
 	apiHandler.ConfigureSecurity(!prod, prod)
 	apiHandler.SetFluencyEnabled(cfg.FluencyEnabled)

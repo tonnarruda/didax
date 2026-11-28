@@ -10,6 +10,7 @@ import (
 	"github.com/tonnarruda/didax/backend/internal/app/corrections"
 	"github.com/tonnarruda/didax/backend/internal/domain/correction"
 	"github.com/tonnarruda/didax/backend/internal/domain/lessonplan"
+	"github.com/tonnarruda/didax/backend/internal/domain/usage"
 )
 
 type answerRequest struct {
@@ -212,6 +213,11 @@ func (s *Server) importCorrections(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
+	// Um peso de créditos por arquivo; arquivo que falha devolve o seu (CR-06, CR-07).
+	r, ok := s.chargeAI(w, r, actor, usage.FeatureScanGrade, len(files))
+	if !ok {
+		return
+	}
 	scans := make([]corrections.ScanFile, 0, len(files))
 	for i, header := range files {
 		f, err := header.Open()
@@ -252,6 +258,7 @@ func (s *Server) importCorrections(w http.ResponseWriter, r *http.Request) {
 	errs := make([]map[string]any, 0, len(result.Errors))
 	for _, e := range result.Errors {
 		errs = append(errs, map[string]any{"index": e.Index, "filename": e.Filename, "message": e.Message})
+		s.refundUnits(r, 1, strconv.Itoa(e.Index))
 	}
 	status := http.StatusCreated
 	if len(items) == 0 && len(errs) > 0 {

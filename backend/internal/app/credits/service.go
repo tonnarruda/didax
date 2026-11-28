@@ -11,6 +11,7 @@ import (
 	"context"
 	"errors"
 	"log/slog"
+	"sort"
 	"strings"
 
 	"github.com/tonnarruda/didax/backend/internal/domain/credits"
@@ -32,6 +33,7 @@ type Service struct {
 	clock    sys.Clock
 	ids      sys.IDGen
 	log      *slog.Logger
+	users    ports.UserDirectory // opcional: nomes no consumo por usuário
 }
 
 // New monta o serviço. log pode ser nil.
@@ -312,4 +314,113 @@ func reservationFrom(e credits.Entry) Reservation {
 		Key: e.ID, TenantID: e.TenantID, UserID: e.UserID, Period: e.Period, Feature: e.Feature,
 		Credits: e.Credits, Source: e.Source, Overage: e.Kind == credits.KindOverage,
 	}
+}
+
+// UserUsage é o consumo líquido de um usuário no mês, em créditos.
+type UserUsage struct {
+	UserID  string
+	Name    string
+	Credits int
+}
+
+// FeatureUsage é o consumo líquido de uma funcionalidade no mês, em créditos.
+type FeatureUsage struct {
+	Feature usage.Feature
+	Credits int
+}
+
+// MonthUsage é o saldo do mês mais o consumo por usuário e por funcionalidade (CR-11).
+type MonthUsage struct {
+	Balance
+	ByUser    []UserUsage
+	ByFeature []FeatureUsage
+}
+
+// WithUsers liga a busca de nomes para o consumo por usuário.
+func (s *Service) WithUsers(users ports.UserDirectory) *Service {
+	s.users = users
+	return s
+}
+
+// Usage devolve o saldo e o consumo líquido do mês corrente: débitos e
+// excedentes menos devoluções. Liberações de pacote não entram.
+func (s *Service) Usage(ctx context.Context, tenantID string) (MonthUsage, error) {
+	b, err := s.Balance(ctx, tenantID)
+	if err != nil {
+		return MonthUsage{}, err
+	}
+	entries, err := s.store.ListCreditEntriesInPeriod(ctx, tenantID, b.Period)
+	if err != nil {
+		return MonthUsage{}, err
+	}
+	byUser := map[string]int{}
+	byFeature := map[usage.Feature]int{}
+	for _, e := range entries {
+		var n int
+		switch e.Kind {
+		case credits.KindDebit, credits.KindOverage:
+			n = e.Credits
+		case credits.KindRefund:
+			n = -e.Credits
+		default:
+			continue
+		}
+		byUser[e.UserID] += n
+		byFeature[e.Feature] += n
+	}
+	names := map[string]string{}
+	if s.users != nil {
+		if list, err := s.users.ListUsersByTenant(ctx, tenantID); err == nil {
+			for _, u := range list {
+				names[u.ID] = u.Name
+			}
+		}
+	}
+	out := MonthUsage{Balance: b, ByUser: []UserUsage{}, ByFeature: []FeatureUsage{}}
+	for id, n := range byUser {
+		if n != 0 {
+			out.ByUser = append(out.ByUser, UserUsage{UserID: id, Name: names[id], Credits: n})
+		}
+	}
+	for f, n := range byFeature {
+		if n != 0 {
+			out.ByFeature = append(out.ByFeature, FeatureUsage{Feature: f, Credits: n})
+		}
+	}
+	sort.Slice(out.ByUser, func(i, j int) bool {
+		if out.ByUser[i].Credits != out.ByUser[j].Credits {
+			return out.ByUser[i].Credits > out.ByUser[j].Credits
+		}
+		return out.ByUser[i].UserID < out.ByUser[j].UserID
+	})
+	sort.Slice(out.ByFeature, func(i, j int) bool {
+		if out.ByFeature[i].Credits != out.ByFeature[j].Credits {
+			return out.ByFeature[i].Credits > out.ByFeature[j].Credits
+		}
+		return out.ByFeature[i].Feature < out.ByFeature[j].Feature
+	})
+	return out, nil
+}
+
+// Threshold é o aviso de consumo da franquia do mês (CR-09).
+type Threshold int
+
+const (
+	ThresholdNone Threshold = 0
+	Threshold80   Threshold = 80
+	Threshold100  Threshold = 100
+)
+
+// Threshold indica se a franquia do mês passou de 80% ou chegou a 100%.
+// Franquia zero não avisa (não há o que esgotar).
+func (b Balance) Threshold() Threshold {
+	switch {
+	case b.Allowance <= 0:
+		return ThresholdNone
+	case b.Used >= b.Allowance:
+		return Threshold100
+	case b.Used*100 >= b.Allowance*80:
+		return Threshold80
+	}
+	return ThresholdNone
 }

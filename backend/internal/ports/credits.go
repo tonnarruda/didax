@@ -42,6 +42,8 @@ type CreditStore interface {
 	FindCreditEntry(ctx context.Context, id string) (*credits.Entry, error)
 	// ListCreditEntries devolve o extrato da escola, mais recente primeiro.
 	ListCreditEntries(ctx context.Context, tenantID string, limit int) ([]credits.Entry, error)
+	// ListCreditEntriesInPeriod devolve todas as linhas da escola num período.
+	ListCreditEntriesInPeriod(ctx context.Context, tenantID, period string) ([]credits.Entry, error)
 }
 
 // TeacherDirectory lista os professores ativos de uma escola (CR-04).

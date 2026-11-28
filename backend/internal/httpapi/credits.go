@@ -1,0 +1,193 @@
+package httpapi
+
+import (
+	"context"
+	"crypto/rand"
+	"encoding/hex"
+	"fmt"
+	"log/slog"
+	"net/http"
+	"sync"
+
+	appcredits "github.com/tonnarruda/didax/backend/internal/app/credits"
+	"github.com/tonnarruda/didax/backend/internal/domain/credits"
+	"github.com/tonnarruda/didax/backend/internal/domain/lessonplan"
+	"github.com/tonnarruda/didax/backend/internal/domain/usage"
+)
+
+// SPEC-018: a rota de IA reserva os créditos da ação antes de chamar a IA e
+// guarda a reserva no contexto; qualquer resposta de erro na mesma requisição
+// devolve o crédito (princípio 3: sem conteúdo, sem cobrança).
+
+type chargeKey struct{}
+
+// aiCharge é a reserva de créditos de uma requisição.
+type aiCharge struct {
+	mu       sync.Mutex
+	res      appcredits.Reservation
+	refunded int // créditos já devolvidos
+}
+
+// mustWeight garante, ao montar o roteador, que a funcionalidade da rota tem
+// peso de créditos (CR-01): rota de IA sem peso derruba o servidor e qualquer
+// teste que monte o Handler, em vez de virar IA de graça.
+func mustWeight(f usage.Feature) {
+	if _, ok := credits.Weight(f); !ok {
+		panic(fmt.Sprintf("httpapi: funcionalidade de IA %q sem peso de créditos (SPEC-018 CR-01)", f))
+	}
+}
+
+func newChargeKey() string {
+	var b [12]byte
+	_, _ = rand.Read(b[:])
+	return "crd_" + hex.EncodeToString(b[:])
+}
+
+// chargeAI reserva os créditos da ação (CR-06). Sem serviço de créditos ligado
+// (testes antigos, desenvolvimento), segue sem cobrar. Sem saldo no modo ativo,
+// responde 402 e devolve ok=false.
+func (s *Server) chargeAI(w http.ResponseWriter, r *http.Request, actor lessonplan.Actor, feature usage.Feature, units int) (*http.Request, bool) {
+	if s.credits == nil {
+		return r, true
+	}
+	res, err := s.credits.Reserve(r.Context(), appcredits.ReserveInput{
+		TenantID: actor.TenantID, UserID: actor.UserID, Feature: feature, Units: units, Key: newChargeKey(),
+	})
+	if err != nil {
+		s.writeError(w, r, err)
+		return r, false
+	}
+	return r.WithContext(context.WithValue(r.Context(), chargeKey{}, &aiCharge{res: res})), true
+}
+
+// refundCharge devolve o que falta devolver da reserva da requisição. É
+// chamado por writeError: toda resposta de erro numa rota cobrada devolve.
+func (s *Server) refundCharge(r *http.Request) {
+	c, ok := r.Context().Value(chargeKey{}).(*aiCharge)
+	if !ok || s.credits == nil {
+		return
+	}
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	left := c.res.Credits - c.refunded
+	if left <= 0 {
+		return
+	}
+	// Tag "rest" separa este estorno dos parciais por arquivo (refundUnits).
+	tag := ""
+	if c.refunded > 0 {
+		tag = "rest"
+	}
+	// WithoutCancel: o erro pode ser justamente o cliente ter desistido.
+	if err := s.credits.Refund(context.WithoutCancel(r.Context()), c.res, left, tag); err != nil {
+		s.log.ErrorContext(r.Context(), "créditos: devolução falhou",
+			slog.String("tenant", c.res.TenantID), slog.String("key", c.res.Key), slog.String("error", err.Error()))
+		return
+	}
+	c.refunded = c.res.Credits
+}
+
+// refundUnits devolve o peso de units unidades da reserva (um arquivo da
+// correção por foto que falhou). tag identifica a unidade: repetir não devolve
+// em dobro.
+func (s *Server) refundUnits(r *http.Request, units int, tag string) {
+	c, ok := r.Context().Value(chargeKey{}).(*aiCharge)
+	if !ok || s.credits == nil || units < 1 {
+		return
+	}
+	weight, _ := credits.Weight(c.res.Feature)
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	amount := weight * units
+	if amount > c.res.Credits-c.refunded {
+		amount = c.res.Credits - c.refunded
+	}
+	if amount <= 0 {
+		return
+	}
+	if err := s.credits.Refund(context.WithoutCancel(r.Context()), c.res, amount, "unit:"+tag); err != nil {
+		s.log.ErrorContext(r.Context(), "créditos: devolução parcial falhou",
+			slog.String("tenant", c.res.TenantID), slog.String("key", c.res.Key), slog.String("error", err.Error()))
+		return
+	}
+	c.refunded += amount
+}
+
+// ------------------------------------------------------------- GET /ai/credits --
+
+type creditGrantResponse struct {
+	ID        string `json:"id"`
+	Credits   int    `json:"credits"`
+	Remaining int    `json:"remaining"`
+	ExpiresAt string `json:"expires_at"`
+}
+
+type creditUserResponse struct {
+	UserID  string `json:"user_id"`
+	Name    string `json:"name"`
+	Credits int    `json:"credits"`
+}
+
+type creditFeatureResponse struct {
+	Feature string `json:"feature"`
+	Credits int    `json:"credits"`
+}
+
+type creditsResponse struct {
+	Period     string                  `json:"period"`
+	Mode       string                  `json:"mode"`
+	PerTeacher int                     `json:"per_teacher"`
+	Teachers   int                     `json:"teachers"`
+	Allowance  int                     `json:"allowance"`
+	Used       int                     `json:"used"`
+	Available  int                     `json:"available"`
+	Blocked    bool                    `json:"blocked"`
+	Grants     []creditGrantResponse   `json:"grants"`
+	ByUser     []creditUserResponse    `json:"by_user"`
+	ByFeature  []creditFeatureResponse `json:"by_feature"`
+}
+
+// getAICredits é o saldo de créditos da escola (CR-11). Coordenação e
+// administração veem tudo; professor vê só se está bloqueado e o disponível;
+// aluno não tem acesso. Nenhum valor em dinheiro.
+func (s *Server) getAICredits(w http.ResponseWriter, r *http.Request) {
+	actor := actorFrom(r.Context())
+	if lessonplan.IsStudent(actor) {
+		s.writeError(w, r, lessonplan.Forbidden("créditos de IA disponíveis apenas para a escola"))
+		return
+	}
+	if s.credits == nil {
+		s.writeError(w, r, errFeatureDisabled("créditos de IA não configurados"))
+		return
+	}
+	if actor.Role == lessonplan.RoleProfessor {
+		b, err := s.credits.Balance(r.Context(), actor.TenantID)
+		if err != nil {
+			s.writeError(w, r, err)
+			return
+		}
+		writeJSON(w, http.StatusOK, map[string]any{"blocked": b.Blocked, "available": b.Available})
+		return
+	}
+	u, err := s.credits.Usage(r.Context(), actor.TenantID)
+	if err != nil {
+		s.writeError(w, r, err)
+		return
+	}
+	out := creditsResponse{
+		Period: u.Period, Mode: string(u.Mode), PerTeacher: u.PerTeacher, Teachers: u.Teachers,
+		Allowance: u.Allowance, Used: u.Used, Available: u.Available, Blocked: u.Blocked,
+		Grants: make([]creditGrantResponse, 0, len(u.Grants)),
+		ByUser: make([]creditUserResponse, 0, len(u.ByUser)), ByFeature: make([]creditFeatureResponse, 0, len(u.ByFeature)),
+	}
+	for _, g := range u.Grants {
+		out.Grants = append(out.Grants, creditGrantResponse{ID: g.ID, Credits: g.Credits, Remaining: g.Remaining, ExpiresAt: g.ExpiresAt.Format("2006-01-02")})
+	}
+	for _, x := range u.ByUser {
+		out.ByUser = append(out.ByUser, creditUserResponse{UserID: x.UserID, Name: x.Name, Credits: x.Credits})
+	}
+	for _, x := range u.ByFeature {
+		out.ByFeature = append(out.ByFeature, creditFeatureResponse{Feature: string(x.Feature), Credits: x.Credits})
+	}
+	writeJSON(w, http.StatusOK, out)
+}
