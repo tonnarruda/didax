@@ -1,5 +1,12 @@
 {
-  "ignoreCommand": "[ \"$VERCEL_ENV\" != \"production\" ]",
+  "git": {
+    "deploymentEnabled": {
+      "main": true,
+      "*": false,
+      "**": false
+    }
+  },
+  "ignoreCommand": "[ -n \"$VERCEL_ENV\" ] && [ \"$VERCEL_ENV\" != \"production\" ]",
   "cleanUrls": true,
   "headers": [
     {
