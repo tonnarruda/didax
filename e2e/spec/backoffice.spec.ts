@@ -131,7 +131,7 @@ describe('Backoffice', () => {
     await actor.attemptsTo(Backoffice.logsIn(OPERATOR.email, OPERATOR.password))
     const nav = page.getByRole('navigation', { name: 'Backoffice' })
     await expect(page.locator('aside.sidebar')).toBeVisible()
-    await expect(nav.getByRole('link')).toHaveText(['Painel', 'Escolas', 'Auditoria'])
+    await expect(nav.getByRole('link')).toHaveText(['Painel', 'Escolas', 'Créditos de IA', 'Auditoria'])
     await expect(nav.getByRole('link', { name: 'Painel' })).toHaveClass(/nav-item--active/)
     await nav.getByRole('link', { name: 'Escolas' }).click()
     await expect(nav.getByRole('link', { name: 'Nova escola' })).toHaveCount(0)
