@@ -20,6 +20,7 @@ import (
 	"github.com/tonnarruda/didax/backend/internal/domain/calevent"
 	"github.com/tonnarruda/didax/backend/internal/domain/classroom"
 	"github.com/tonnarruda/didax/backend/internal/domain/correction"
+	"github.com/tonnarruda/didax/backend/internal/domain/credits"
 	"github.com/tonnarruda/didax/backend/internal/domain/fluency"
 	"github.com/tonnarruda/didax/backend/internal/domain/identity"
 	"github.com/tonnarruda/didax/backend/internal/domain/lessonplan"
@@ -65,6 +66,10 @@ type Repo struct {
 	aiThreads         map[string]*aichat.Thread
 	handoffs          map[string]*lessonplan.Handoff
 	notificationReads map[string]bool
+	creditPeriods     map[string]*credits.PeriodState // chave: tenantID + "|" + período
+	creditGrants      map[string]credits.Grant
+	creditEntries     map[string]credits.Entry
+	creditOrder       []string // IDs do extrato na ordem de gravação
 }
 
 // New cria um repositório vazio.
@@ -92,6 +97,9 @@ func New() *Repo {
 		schools:           map[string]*school.School{},
 		operators:         map[string]*operator.Operator{},
 		aiUsage:           map[aiUsageKey]aiUsageCount{},
+		creditPeriods:     map[string]*credits.PeriodState{},
+		creditGrants:      map[string]credits.Grant{},
+		creditEntries:     map[string]credits.Entry{},
 		refresh:           map[string]ports.RefreshSession{},
 		refreshFamily:     map[string][]string{},
 		accessDeny:        map[string]time.Time{},

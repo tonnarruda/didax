@@ -51,6 +51,9 @@ type Repo struct {
 	aiThreads         *mongo.Collection
 	handoffs          *mongo.Collection
 	notificationReads *mongo.Collection
+	creditPeriods     *mongo.Collection
+	creditGrants      *mongo.Collection
+	creditLedger      *mongo.Collection
 }
 
 // NewRepo monta o repositório a partir de um banco já conectado.
@@ -83,6 +86,9 @@ func NewRepo(db *mongo.Database) *Repo {
 		aiThreads:         db.Collection(CollAIChatThreads),
 		handoffs:          db.Collection(CollHandoffs),
 		notificationReads: db.Collection(CollNotificationReads),
+		creditPeriods:     db.Collection(CollCreditPeriods),
+		creditGrants:      db.Collection(CollCreditGrants),
+		creditLedger:      db.Collection(CollCreditLedger),
 	}
 }
 
@@ -262,6 +268,9 @@ func (r *Repo) EnsureIndexes(ctx context.Context) error {
 		return err
 	}
 	if err := r.ensureUsageIndexes(ctx); err != nil {
+		return err
+	}
+	if err := r.ensureCreditIndexes(ctx); err != nil {
 		return err
 	}
 	if _, err := r.refresh.Indexes().CreateMany(ctx, []mongo.IndexModel{

@@ -1,0 +1,48 @@
+# TASKS — Créditos de IA por escola
+
+## F1 · Domínio e extrato (modo sombra)
+- [x] `domain/credits`: tabela de pesos + `WeightsVersion`, `Period(t)` em BRT, pacote, linha do extrato (CR-01, CR-02, CR-05)
+- [x] Teste de cobertura: toda funcionalidade de `usage.Features()` tem peso; `desconhecida` não tem (CR-01)
+- [ ] Teste de cobertura no nível das rotas (toda rota de IA marca uma funcionalidade de `usage.Features()`) — vai com a F2
+- [x] `domain/school`: `CreditsPerTeacher`, `CreditsMode` com validação e padrão `sombra`/100; registro antigo recebe os padrões (CR-03)
+- [x] Portas `CreditStore` e `TeacherDirectory`
+- [x] memrepo e Mongo: `ai_credit_periods`, `ai_credit_grants`, `ai_credit_ledger`, índices (seção 3)
+- [ ] `anthropic_topups` — vai com a F3 (CR-14)
+- [x] Franquia pelo conjunto de professores ativos do mês, unido a cada consulta (CR-04)
+- [x] `app/credits`: Reserve/Refund idempotentes, Grant, Balance, Entries; modo `sombra` registrando `overage`; débito desfeito se o extrato falha
+- [x] Erro `ai_quota_exhausted` → 402 no mapeamento HTTP (CR-08)
+
+## F2 · Rotas, bloqueio e devolução
+- [ ] `limitAI`, `limitAIChat`, handoff de slides: reserva depois de papel e limite por usuário; reserva no contexto (CR-06)
+- [ ] Importação de correções: reserva `5 × arquivos`, devolve por item de `errors` (CR-06, CR-07)
+- [ ] `writeError`/`sseError`: devolução em `ai_unavailable`/`ai_invalid_output` (CR-07)
+- [ ] Disjuntor por escola com teto 1.000/h (CR-08)
+- [ ] Chat fechado para aluno, remover `studentLimiter` (CR-16)
+- [ ] Aviso 80%/100% via notificações, uma vez por período (CR-09)
+- [ ] `GET /v1/ai/credits` por papel (CR-11) + `openapi.yaml`
+
+## F3 · Backoffice
+- [ ] Config da escola, liberação, ajuste, extrato: rotas `/v1/backoffice/schools/{id}/credits*` com auditoria (CR-03, CR-10, CR-13)
+- [ ] Aba "Créditos de IA" em `SchoolPage.jsx` com `Confirm.jsx` (CR-13)
+- [ ] Aportes da Anthropic e card de saldo no painel; lista "acima de 80%" (CR-09, CR-14)
+- [ ] Relatório de calibração (CR-15)
+
+## F4 · App da escola
+- [ ] Cartão "Créditos de IA" em Configurações para coordenação (CR-12)
+- [ ] `client.js`: mapear 402 `ai_quota_exhausted`; botões de IA desativados com `blocked` (CR-12)
+
+## Testes obrigatórios
+- [x] 50 goroutines no limite da franquia: excesso ≤ 1 ação (memrepo e Mongo)
+- [x] Virada de período às 03:00 UTC do dia 1
+- [x] Pacote vencido ignorado; ordem por vencimento
+- [x] Devolução repetida não devolve em dobro
+- [x] Correção: 10 arquivos, 3 falhas → 35 créditos líquidos (no serviço; a rota vem na F2)
+- [x] Modo `sombra` nunca bloqueia (no serviço; o 402 da rota vem na F2)
+- [ ] SSE: erro depois do 200 devolve o crédito
+- [ ] Aluno: 403 no chat; coordenação: 403 nas rotas de geração (sem débito)
+- [x] Falha ao gravar o extrato → débito desfeito e erro `ai_unavailable` (503), no serviço
+- [ ] E2E: escola `ativo` com franquia 0 → mensagem de cota esgotada; operador libera pacote → geração volta a funcionar
+
+## Antes de ligar alguma escola em `ativo`
+- [ ] Backup ou exportação periódica do extrato (Atlas M0 sem backup)
+- [ ] 30 dias de `sombra` e revisão dos pesos pelo relatório de calibração (nova `WeightsVersion` se mudar)

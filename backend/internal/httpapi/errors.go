@@ -73,6 +73,8 @@ func statusFor(code lessonplan.Code) int {
 		return http.StatusBadGateway
 	case lessonplan.CodeAIUnavailable:
 		return http.StatusServiceUnavailable
+	case lessonplan.CodeAIQuotaExhausted:
+		return http.StatusPaymentRequired
 	}
 	return http.StatusInternalServerError
 }
