@@ -239,3 +239,86 @@ func (r *Repo) ActiveTeacherIDs(_ context.Context, tenantID string) ([]string, e
 	sort.Strings(out)
 	return out, nil
 }
+
+var _ ports.TeacherCapStore = (*Repo)(nil)
+
+func cloneCaps(c credits.TeacherCaps) credits.TeacherCaps {
+	out := c
+	if c.Default != nil {
+		v := *c.Default
+		out.Default = &v
+	}
+	out.Overrides = make(map[string]credits.CapOverride, len(c.Overrides))
+	for k, v := range c.Overrides {
+		out.Overrides[k] = v
+	}
+	return out
+}
+
+// TeacherCaps devolve os tetos por professor da escola (CR-18).
+func (r *Repo) TeacherCaps(_ context.Context, tenantID string) (credits.TeacherCaps, error) {
+	r.mu.RLock()
+	defer r.mu.RUnlock()
+	return cloneCaps(r.teacherCaps[tenantID]), nil
+}
+
+// SetTeacherDefaultCap grava o teto padrão da escola.
+func (r *Repo) SetTeacherDefaultCap(_ context.Context, tenantID string, cap *int, by string, at time.Time) error {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	c := cloneCaps(r.teacherCaps[tenantID])
+	c.Default = nil
+	if cap != nil {
+		v := *cap
+		c.Default = &v
+	}
+	c.UpdatedBy, c.UpdatedAt = by, at
+	r.teacherCaps[tenantID] = c
+	return nil
+}
+
+// SetTeacherCap grava ou remove a exceção de um professor.
+func (r *Repo) SetTeacherCap(_ context.Context, tenantID, userID string, override *credits.CapOverride, by string, at time.Time) error {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	c := cloneCaps(r.teacherCaps[tenantID])
+	if override == nil {
+		delete(c.Overrides, userID)
+	} else {
+		c.Overrides[userID] = *override
+	}
+	c.UpdatedBy, c.UpdatedAt = by, at
+	r.teacherCaps[tenantID] = c
+	return nil
+}
+
+func userPeriodKey(tenantID, period, userID string) string {
+	return tenantID + "|" + period + "|" + userID
+}
+
+// DebitUserPeriod soma ao uso do professor se ainda estiver abaixo do teto.
+func (r *Repo) DebitUserPeriod(_ context.Context, tenantID, period, userID string, amount int, cap *int) (bool, error) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	k := userPeriodKey(tenantID, period, userID)
+	if cap != nil && r.userPeriods[k] >= *cap {
+		return false, nil
+	}
+	r.userPeriods[k] += amount
+	return true, nil
+}
+
+// CreditUserPeriod desconta do uso do professor.
+func (r *Repo) CreditUserPeriod(_ context.Context, tenantID, period, userID string, amount int) error {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	r.userPeriods[userPeriodKey(tenantID, period, userID)] -= amount
+	return nil
+}
+
+// UserPeriodUsed devolve o uso do professor no mês.
+func (r *Repo) UserPeriodUsed(_ context.Context, tenantID, period, userID string) (int, error) {
+	r.mu.RLock()
+	defer r.mu.RUnlock()
+	return r.userPeriods[userPeriodKey(tenantID, period, userID)], nil
+}

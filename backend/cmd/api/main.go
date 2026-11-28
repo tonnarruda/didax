@@ -235,6 +235,10 @@ func runWithContext(rootCtx context.Context) error {
 		return fmt.Errorf("repositório sem suporte a créditos de IA")
 	}
 	creditsSvc := appcredits.New(schoolRepo, teacherDir, creditStore, clock, ids, log).WithUsers(userDir)
+	// Teto mensal por professor definido pela coordenação (SPEC-018 CR-18).
+	if caps, ok := repo.(ports.TeacherCapStore); ok {
+		creditsSvc.WithTeacherCaps(caps)
+	}
 	notificationsSvc.WithCredits(creditsSvc)
 
 	var idsvc *appidentity.Service

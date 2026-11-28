@@ -63,3 +63,18 @@ test('créditos da escola: papel da equipe', () => {
   assert.equal(staffRole('administrador'), 'Administração')
   assert.equal(staffRole(''), 'Usuário removido')
 })
+
+import { capLabel, parseCap } from './aiCredits.js'
+
+test('créditos da escola: teto do professor', () => {
+  assert.equal(capLabel({ cap: null }), 'sem limite')
+  assert.equal(capLabel({ cap: 100, cap_source: 'padrao' }), '100 · padrão')
+  assert.equal(capLabel({ cap: 1500, cap_source: 'individual' }), '1.500')
+  assert.deepEqual(parseCap('80'), { value: 80 })
+  assert.deepEqual(parseCap('1.200'), { value: 1200 })
+  assert.deepEqual(parseCap('0'), { value: 0 })
+  assert.ok(parseCap('').error)
+  assert.ok(parseCap('-3').error)
+  assert.ok(parseCap('2,5').error)
+  assert.ok(parseCap('100001').error)
+})

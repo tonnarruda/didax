@@ -243,3 +243,62 @@ func TestCreditsBackofficeQueriesMongo(t *testing.T) {
 		t.Fatalf("aportes = %+v %v", tops, err)
 	}
 }
+
+// SPEC-018 CR-18: tetos por professor e contador de uso no Mongo real.
+func TestTeacherCapsMongo(t *testing.T) {
+	repo := setup(t)
+	ctx := context.Background()
+	empty, err := repo.TeacherCaps(ctx, tenant)
+	if err != nil || empty.Default != nil || len(empty.Overrides) != 0 {
+		t.Fatalf("sem configuração = %+v %v", empty, err)
+	}
+	eight := 8
+	if err := repo.SetTeacherDefaultCap(ctx, tenant, &eight, "usr_coord", t0); err != nil {
+		t.Fatal(err)
+	}
+	_ = repo.SetTeacherCap(ctx, tenant, "u1", &credits.CapOverride{Value: 20}, "usr_coord", t0)
+	_ = repo.SetTeacherCap(ctx, tenant, "u2", &credits.CapOverride{Unlimited: true}, "usr_coord", t0)
+	_ = repo.SetTeacherCap(ctx, tenant, "u3", &credits.CapOverride{Value: 1}, "usr_coord", t0)
+	_ = repo.SetTeacherCap(ctx, tenant, "u3", nil, "usr_coord", t0) // volta ao padrão
+	c, _ := repo.TeacherCaps(ctx, tenant)
+	if *c.Default != 8 || c.Overrides["u1"].Value != 20 || !c.Overrides["u2"].Unlimited || len(c.Overrides) != 2 || c.UpdatedBy != "usr_coord" {
+		t.Fatalf("tetos = %+v", c)
+	}
+	if err := repo.SetTeacherDefaultCap(ctx, tenant, nil, "usr_coord", t0); err != nil {
+		t.Fatal(err)
+	}
+	if c, _ := repo.TeacherCaps(ctx, tenant); c.Default != nil || len(c.Overrides) != 2 {
+		t.Fatalf("sem padrão = %+v", c)
+	}
+
+	zero := 0
+	if ok, _ := repo.DebitUserPeriod(ctx, tenant, "2026-11", "u9", 5, &zero); ok {
+		t.Fatal("teto 0 aceitou débito")
+	}
+	// 30 débitos simultâneos de 8 com teto 40: param em 40.
+	cap := 40
+	var wg sync.WaitGroup
+	for i := 0; i < 30; i++ {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			if _, err := repo.DebitUserPeriod(ctx, tenant, "2026-11", "u1", 8, &cap); err != nil {
+				t.Errorf("débito: %v", err)
+			}
+		}()
+	}
+	wg.Wait()
+	if used, _ := repo.UserPeriodUsed(ctx, tenant, "2026-11", "u1"); used != 40 {
+		t.Fatalf("uso = %d", used)
+	}
+	_ = repo.CreditUserPeriod(ctx, tenant, "2026-11", "u1", 8)
+	if used, _ := repo.UserPeriodUsed(ctx, tenant, "2026-11", "u1"); used != 32 {
+		t.Fatalf("depois da devolução = %d", used)
+	}
+	if ok, _ := repo.DebitUserPeriod(ctx, tenant, "2026-11", "u2", 8, nil); !ok {
+		t.Fatal("sem teto recusou")
+	}
+	if used, _ := repo.UserPeriodUsed(ctx, tenant, "2026-12", "u1"); used != 0 {
+		t.Fatalf("mês novo = %d", used)
+	}
+}

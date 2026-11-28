@@ -140,6 +140,10 @@ type creditTeacherResponse struct {
 	Credits     int                     `json:"credits"`
 	PrevCredits int                     `json:"prev_credits"`
 	ByFeature   []creditFeatureResponse `json:"by_feature"`
+	// Teto mensal (CR-18): null = sem limite; cap_source: padrao, individual ou "".
+	Cap        *int   `json:"cap"`
+	CapSource  string `json:"cap_source"`
+	CapReached bool   `json:"cap_reached"`
 }
 
 type creditStaffResponse struct {
@@ -166,6 +170,7 @@ type creditsResponse struct {
 	PrevPeriod string                  `json:"prev_period"`
 	ByTeacher  []creditTeacherResponse `json:"by_teacher"`
 	Staff      []creditStaffResponse   `json:"staff"`
+	DefaultCap *int                    `json:"default_cap"`
 }
 
 // getAICredits é o saldo de créditos da escola (CR-11). Coordenação e
@@ -187,7 +192,16 @@ func (s *Server) getAICredits(w http.ResponseWriter, r *http.Request) {
 			s.writeError(w, r, err)
 			return
 		}
-		writeJSON(w, http.StatusOK, map[string]any{"blocked": b.Blocked, "available": b.Available})
+		st, err := s.credits.TeacherStatus(r.Context(), actor.TenantID, actor.UserID)
+		if err != nil {
+			s.writeError(w, r, err)
+			return
+		}
+		// blocked: a escola sem saldo; teacher_blocked: o próprio teto (CR-18).
+		writeJSON(w, http.StatusOK, map[string]any{
+			"blocked": b.Blocked, "available": b.Available,
+			"teacher_blocked": st.Blocked, "my_cap": st.Cap, "my_used": st.Used,
+		})
 		return
 	}
 	u, err := s.credits.Usage(r.Context(), actor.TenantID)
@@ -219,11 +233,81 @@ func (s *Server) getAICredits(w http.ResponseWriter, r *http.Request) {
 		}
 		out.ByTeacher = append(out.ByTeacher, creditTeacherResponse{
 			UserID: t.UserID, Name: t.Name, Active: t.Active, Credits: t.Credits, PrevCredits: t.PrevCredits, ByFeature: feats,
+			Cap: t.Cap, CapSource: t.CapSource, CapReached: t.CapReached,
 		})
 	}
+	out.DefaultCap = u.DefaultCap
 	out.Staff = make([]creditStaffResponse, 0, len(u.Staff))
 	for _, x := range u.Staff {
 		out.Staff = append(out.Staff, creditStaffResponse{UserID: x.UserID, Name: x.Name, Role: string(x.Role), Credits: x.Credits})
 	}
 	writeJSON(w, http.StatusOK, out)
+}
+
+// --------------------------------------------- tetos por professor (CR-18) --
+
+// canManageCaps: só coordenação e administração definem tetos.
+func canManageCaps(actor lessonplan.Actor) bool {
+	return actor.Role == lessonplan.RoleCoordinator || actor.Role == lessonplan.RoleAdmin
+}
+
+type defaultCapRequest struct {
+	Cap *int `json:"cap"`
+}
+
+// putDefaultCap define o teto padrão por professor da escola (null = sem teto padrão).
+func (s *Server) putDefaultCap(w http.ResponseWriter, r *http.Request) {
+	actor := actorFrom(r.Context())
+	if !canManageCaps(actor) {
+		s.writeError(w, r, lessonplan.Forbidden("só a coordenação define os créditos dos professores"))
+		return
+	}
+	if s.credits == nil {
+		s.writeError(w, r, errFeatureDisabled("créditos de IA não configurados"))
+		return
+	}
+	var req defaultCapRequest
+	if err := decodeJSON(r, &req); err != nil {
+		s.writeError(w, r, err)
+		return
+	}
+	if err := s.credits.SetTeacherDefaultCap(r.Context(), actor.TenantID, actor.UserID, req.Cap); err != nil {
+		s.writeError(w, r, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"default_cap": req.Cap})
+}
+
+type teacherCapRequest struct {
+	Mode string `json:"mode"`
+	Cap  int    `json:"cap"`
+}
+
+// putTeacherCap define o teto de um professor: padrao, sem_limite ou valor.
+func (s *Server) putTeacherCap(w http.ResponseWriter, r *http.Request) {
+	actor := actorFrom(r.Context())
+	if !canManageCaps(actor) {
+		s.writeError(w, r, lessonplan.Forbidden("só a coordenação define os créditos dos professores"))
+		return
+	}
+	if s.credits == nil {
+		s.writeError(w, r, errFeatureDisabled("créditos de IA não configurados"))
+		return
+	}
+	var req teacherCapRequest
+	if err := decodeJSON(r, &req); err != nil {
+		s.writeError(w, r, err)
+		return
+	}
+	userID := r.PathValue("userId")
+	if err := s.credits.SetTeacherCap(r.Context(), actor.TenantID, actor.UserID, userID, req.Mode, req.Cap); err != nil {
+		s.writeError(w, r, err)
+		return
+	}
+	st, err := s.credits.TeacherStatus(r.Context(), actor.TenantID, userID)
+	if err != nil {
+		s.writeError(w, r, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"user_id": userID, "cap": st.Cap, "cap_source": st.Source, "used": st.Used, "cap_reached": st.Blocked})
 }

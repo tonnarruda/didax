@@ -110,6 +110,7 @@ func TestStatusForAllDomainCodes(t *testing.T) {
 		lessonplan.CodeAIInvalidOutput:         http.StatusBadGateway,
 		lessonplan.CodeAIUnavailable:           http.StatusServiceUnavailable,
 		lessonplan.CodeAIQuotaExhausted:        http.StatusPaymentRequired,
+		lessonplan.CodeAITeacherLimit:          http.StatusPaymentRequired,
 		lessonplan.CodeInternal:                http.StatusInternalServerError,
 	}
 	for code, want := range cases {

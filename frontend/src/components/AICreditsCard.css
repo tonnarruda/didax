@@ -140,6 +140,94 @@
 }
 
 /* Uso por professor (SPEC-018 CR-11). */
+
+.ai-teachers__default {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin: 4px 0 12px;
+  font-size: 13.5px;
+}
+
+.ai-teachers__default label {
+  font-weight: var(--w-semibold);
+  color: var(--text-strong);
+}
+
+.ai-teachers__default .module-input {
+  width: 110px;
+}
+
+.ai-teachers__default-hint {
+  flex-basis: 100%;
+}
+
+.ai-teachers__notice {
+  margin: 0 0 8px;
+  padding: 8px 12px;
+  border-radius: var(--r-sm, 8px);
+  font-size: 13px;
+}
+
+.ai-teachers__notice--ok {
+  background: #e8f5ec;
+  color: #1e6b3a;
+}
+
+.ai-teachers__notice--error {
+  background: #fdeaea;
+  color: #b91c1c;
+}
+
+.ai-teachers__cap span {
+  margin-right: 6px;
+}
+
+.ai-teachers__edit {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--didax-primary);
+  font: inherit;
+  font-size: 12.5px;
+  cursor: pointer;
+}
+
+.ai-teachers__edit:hover {
+  text-decoration: underline;
+}
+
+.ai-teachers__tag--cap {
+  background: #fdeaea;
+  color: #b91c1c;
+}
+
+.ai-teachers__capform fieldset {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 0 0 8px;
+  padding: 0;
+  border: 0;
+}
+
+.ai-teachers__capvalue {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+.ai-teachers__capvalue .module-input {
+  width: 100px;
+}
+
+.ai-teachers__capactions {
+  display: flex;
+  gap: 8px;
+  margin-top: 8px;
+}
 .ai-teachers__head {
   display: flex;
   flex-wrap: wrap;
@@ -314,5 +402,14 @@
 
   .ai-teachers__detail td {
     padding: 6px 0 4px 12px;
+  }
+
+  /* Teto: rótulo à esquerda, valor e "Alterar" juntos à direita. */
+  .ai-teachers__table td.ai-teachers__cap {
+    gap: 8px;
+  }
+
+  .ai-teachers__table td.ai-teachers__cap span {
+    margin: 0 0 0 auto;
   }
 }

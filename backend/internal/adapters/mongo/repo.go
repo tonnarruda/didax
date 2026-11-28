@@ -55,6 +55,8 @@ type Repo struct {
 	creditGrants      *mongo.Collection
 	creditLedger      *mongo.Collection
 	topups            *mongo.Collection
+	teacherCaps       *mongo.Collection
+	userPeriods       *mongo.Collection
 }
 
 // NewRepo monta o repositório a partir de um banco já conectado.
@@ -91,6 +93,8 @@ func NewRepo(db *mongo.Database) *Repo {
 		creditGrants:      db.Collection(CollCreditGrants),
 		creditLedger:      db.Collection(CollCreditLedger),
 		topups:            db.Collection(CollAnthropicTopups),
+		teacherCaps:       db.Collection(CollTeacherCaps),
+		userPeriods:       db.Collection(CollCreditUserPeriods),
 	}
 }
 

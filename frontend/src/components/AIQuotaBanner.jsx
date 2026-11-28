@@ -1,4 +1,4 @@
-import { AI_QUOTA_MESSAGE } from '../api/client.js'
+import { AI_QUOTA_MESSAGE, AI_TEACHER_LIMIT_MESSAGE } from '../api/client.js'
 import { useAICredits } from '../hooks/useAICredits.jsx'
 import { useAuth } from '../hooks/useAuth.jsx'
 
@@ -7,9 +7,20 @@ import { useAuth } from '../hooks/useAuth.jsx'
  * produto continua funcionando; só a IA para.
  */
 export default function AIQuotaBanner() {
-  const { blocked } = useAICredits()
+  const { blocked, reason, data } = useAICredits()
   const { user } = useAuth()
   if (!blocked) return null
+  if (reason === 'teacher') {
+    return (
+      <div className="ai-quota-banner" role="status">
+        <strong>{AI_TEACHER_LIMIT_MESSAGE}</strong>
+        <span>
+          {data?.my_cap != null ? ` O seu limite é de ${data.my_cap} créditos por mês e renova no dia 1.` : ' O limite renova no dia 1.'}
+          {' '}Você pode continuar editando e usando tudo o que não depende da IA.
+        </span>
+      </div>
+    )
+  }
   const school = user?.role === 'coordenador' || user?.role === 'administrador'
   return (
     <div className="ai-quota-banner" role="status">

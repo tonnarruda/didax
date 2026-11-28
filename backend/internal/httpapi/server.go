@@ -320,6 +320,8 @@ func (s *Server) Handler() http.Handler {
 	authed.HandleFunc("POST /v1/ai/threads/current/messages", s.limitAIChat(s.postAIChatMessage))
 	authed.HandleFunc("GET /v1/ai/tip", s.aiDailyTip)
 	authed.HandleFunc("GET /v1/ai/credits", s.getAICredits)
+	authed.HandleFunc("PUT /v1/ai/credits/default-cap", s.putDefaultCap)
+	authed.HandleFunc("PUT /v1/ai/credits/teachers/{userId}/cap", s.putTeacherCap)
 	authed.HandleFunc("GET /v1/home", s.getHome)
 	authed.HandleFunc("GET /v1/handoffs/{module}", s.getHandoff)
 	authed.HandleFunc("GET /v1/coordenador/home", s.getCoordinatorHome)

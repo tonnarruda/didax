@@ -1,6 +1,6 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react'
 
-import { onAIQuotaExhausted } from '../api/client.js'
+import { ErrorCode, onAIQuotaExhausted } from '../api/client.js'
 import { getCredits } from '../api/credits.js'
 import { useAuth } from './useAuth.jsx'
 
@@ -9,7 +9,7 @@ import { useAuth } from './useAuth.jsx'
  * 5 minutos e quando a aba volta ao foco; um 402 em qualquer chamada marca a IA
  * como bloqueada na hora. Aluno não consulta (não usa IA).
  */
-const AICreditsContext = createContext({ blocked: false, data: null, refresh: () => {} })
+const AICreditsContext = createContext({ blocked: false, reason: null, data: null, refresh: () => {} })
 
 const REFRESH_MS = 5 * 60 * 1000
 
@@ -17,7 +17,8 @@ export function AICreditsProvider({ children }) {
   const { user } = useAuth()
   const enabled = Boolean(user) && user.role !== 'aluno'
   const [data, setData] = useState(null)
-  const [blocked, setBlocked] = useState(false)
+  // reason: 'school' (franquia e pacotes esgotados) ou 'teacher' (teto do professor, CR-18).
+  const [reason, setReason] = useState(null)
   const ctrlRef = useRef(null)
 
   const refresh = useCallback(() => {
@@ -28,7 +29,7 @@ export function AICreditsProvider({ children }) {
     getCredits(ctrl.signal)
       .then((d) => {
         setData(d)
-        setBlocked(Boolean(d?.blocked))
+        setReason(d?.blocked ? 'school' : d?.teacher_blocked ? 'teacher' : null)
       })
       .catch(() => {
         // Sem saldo (rede, módulo desligado): não bloqueia por suposição. O
@@ -51,14 +52,17 @@ export function AICreditsProvider({ children }) {
 
   useEffect(
     () =>
-      onAIQuotaExhausted(() => {
-        setBlocked(true)
+      onAIQuotaExhausted((code) => {
+        setReason(code === ErrorCode.aiTeacherLimit ? 'teacher' : 'school')
         refresh()
       }),
     [refresh],
   )
 
-  const value = useMemo(() => ({ blocked: enabled && blocked, data, refresh }), [enabled, blocked, data, refresh])
+  const value = useMemo(
+    () => ({ blocked: enabled && Boolean(reason), reason: enabled ? reason : null, data, refresh }),
+    [enabled, reason, data, refresh],
+  )
   return <AICreditsContext.Provider value={value}>{children}</AICreditsContext.Provider>
 }
 

@@ -96,3 +96,18 @@ export function usageDelta(current = 0, previous = 0) {
   if (d === 0) return { label: 'igual', tone: 'same' }
   return d > 0 ? { label: `+${formatCredits(d)}`, tone: 'up' } : { label: `−${formatCredits(-d)}`, tone: 'down' }
 }
+
+/** Teto de um professor para a tabela (CR-18): "100 · padrão", "40", "sem limite". */
+export function capLabel(t) {
+  if (t?.cap === null || t?.cap === undefined) return 'sem limite'
+  return t.cap_source === 'padrao' ? `${formatCredits(t.cap)} · padrão` : formatCredits(t.cap)
+}
+
+/** Texto digitado → teto inteiro de 0 a 100.000, ou { error }. */
+export function parseCap(text = '') {
+  const t = String(text).trim().replace(/\./g, '')
+  if (!/^\d+$/.test(t)) return { error: 'Informe um número inteiro de créditos.' }
+  const n = Number(t)
+  if (n > 100000) return { error: 'O teto vai até 100.000 créditos.' }
+  return { value: n }
+}

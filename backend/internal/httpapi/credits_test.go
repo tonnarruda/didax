@@ -64,7 +64,7 @@ func newCreditsAPI(t *testing.T, perTeacher int, mode school.CreditsMode) *credi
 			}
 		}
 		c.repo = repo
-		c.svc = appcredits.New(repo, repo, repo, clock, &sys.SeqIDGen{}, nil).WithUsers(repo)
+		c.svc = appcredits.New(repo, repo, repo, clock, &sys.SeqIDGen{}, nil).WithUsers(repo).WithTeacherCaps(repo)
 		deps.Credits = c.svc
 		deps.Notifications = notifications.New(deps.Calendar, repo, repo, clock).WithCredits(c.svc)
 	})
@@ -368,4 +368,61 @@ func hasID(xs []string, x string) bool {
 		}
 	}
 	return false
+}
+
+// CR-18: a coordenação define o teto de cada professor; o teto bloqueia com
+// código próprio, e só coordenação e administração podem mexer.
+func TestCoordinatorSetsTeacherCaps(t *testing.T) {
+	c := newCreditsAPI(t, 1000, school.CreditsShadow)
+	ana := map[string]string{httpapi.HeaderUser: "usr_ana", httpapi.HeaderName: "Ana", httpapi.HeaderRole: "professor", httpapi.HeaderTenant: "sch_a"}
+
+	for _, h := range []map[string]string{ana, crStudent} {
+		if rec := c.doAs(http.MethodPut, "/v1/ai/credits/default-cap", map[string]any{"cap": 8}, h); rec.Code != http.StatusForbidden {
+			t.Fatalf("%s definindo teto = %d", h[httpapi.HeaderRole], rec.Code)
+		}
+	}
+	if rec := c.doAs(http.MethodPut, "/v1/ai/credits/default-cap", map[string]any{"cap": -5}, crCoord); rec.Code != http.StatusUnprocessableEntity {
+		t.Fatalf("teto negativo = %d", rec.Code)
+	}
+	if rec := c.doAs(http.MethodPut, "/v1/ai/credits/default-cap", map[string]any{"cap": 8}, crCoord); rec.Code != http.StatusOK {
+		t.Fatalf("teto padrão = %d %s", rec.Code, rec.Body)
+	}
+	if rec := c.do(http.MethodPost, "/v1/lesson-plans/generate", planBody); rec.Code != http.StatusCreated {
+		t.Fatalf("primeiro plano = %d", rec.Code)
+	}
+	calls := c.fake.GenerateCalls
+	rec := c.do(http.MethodPost, "/v1/lesson-plans/generate", planBody)
+	if rec.Code != http.StatusPaymentRequired {
+		t.Fatalf("no teto = %d %s", rec.Code, rec.Body)
+	}
+	if e := decode(t, rec)["error"].(map[string]any); e["code"] != "ai_teacher_limit_reached" || !strings.Contains(e["message"].(string), "seu limite mensal") {
+		t.Fatalf("erro = %v", e)
+	}
+	if c.fake.GenerateCalls != calls {
+		t.Fatal("chamou a IA com o teto atingido")
+	}
+	got := decode(t, c.do(http.MethodGet, "/v1/ai/credits", nil))
+	if got["teacher_blocked"] != true || got["my_cap"] != 8.0 || got["my_used"] != 8.0 || got["blocked"] != false {
+		t.Fatalf("professora vê = %v", got)
+	}
+	coord := decode(t, c.doAs(http.MethodGet, "/v1/ai/credits", nil, crCoord))
+	row := coord["by_teacher"].([]any)[0].(map[string]any)
+	if coord["default_cap"] != 8.0 || row["cap"] != 8.0 || row["cap_source"] != "padrao" || row["cap_reached"] != true {
+		t.Fatalf("coordenação vê = default %v, linha %v", coord["default_cap"], row)
+	}
+
+	// Exceção: sem limite para a Ana. Coordenação não recebe teto; usuário de fora, 404.
+	if rec := c.doAs(http.MethodPut, "/v1/ai/credits/teachers/usr_coord/cap", map[string]any{"mode": "valor", "cap": 5}, crCoord); rec.Code != http.StatusUnprocessableEntity {
+		t.Fatalf("teto para coordenação = %d", rec.Code)
+	}
+	if rec := c.doAs(http.MethodPut, "/v1/ai/credits/teachers/usr_fantasma/cap", map[string]any{"mode": "valor", "cap": 5}, crCoord); rec.Code != http.StatusNotFound {
+		t.Fatalf("usuário inexistente = %d", rec.Code)
+	}
+	rec = c.doAs(http.MethodPut, "/v1/ai/credits/teachers/usr_ana/cap", map[string]any{"mode": "sem_limite"}, crCoord)
+	if rec.Code != http.StatusOK || decode(t, rec)["cap"] != nil {
+		t.Fatalf("sem limite = %d %s", rec.Code, rec.Body)
+	}
+	if rec := c.do(http.MethodPost, "/v1/lesson-plans/generate", planBody); rec.Code != http.StatusCreated {
+		t.Fatalf("depois da exceção = %d %s", rec.Code, rec.Body)
+	}
 }

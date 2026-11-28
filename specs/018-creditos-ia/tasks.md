@@ -38,6 +38,14 @@
 - [x] Aviso no topo do app quando bloqueado; botões de IA desativados: assistente de plano, editor do plano (trilho, sugestões, completar), sequência, Tuco, banco de questões, avaliação, material, correção por foto e feedback (CR-12)
 - [x] Verificação no navegador: professora bloqueada, coordenação vê o cartão, pacote liberado reabre, 402 inesperado bloqueia na hora, aluna sem aviso, 375px sem rolagem
 
+## F5 · Teto por professor (CR-18)
+- [x] Domínio `TeacherCaps` (padrão + exceções), erro `ai_teacher_limit_reached` 402
+- [x] `TeacherCapStore` em memrepo e Mongo: `ai_teacher_caps`, `ai_credit_user_periods` com débito atômico
+- [x] Reserva: contador do professor antes da franquia; desfaz se a escola não tem saldo; devolução desconta dos dois
+- [x] `PUT /v1/ai/credits/default-cap` e `PUT /v1/ai/credits/teachers/{id}/cap` (só coordenação/administração)
+- [x] Tela: teto padrão e coluna "Teto mensal" editável; aviso e botões travados com mensagem própria para o professor
+- [x] Testes: teto em sombra, devolução, escola sem saldo, regras de padrão/exceção, concorrência (memrepo e Mongo), HTTP, navegador
+
 ## Testes obrigatórios
 - [x] 50 goroutines no limite da franquia: excesso ≤ 1 ação (memrepo e Mongo)
 - [x] Virada de período às 03:00 UTC do dia 1

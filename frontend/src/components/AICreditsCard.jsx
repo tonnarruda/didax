@@ -1,11 +1,15 @@
-import { Fragment, useEffect, useState } from 'react'
+import { Fragment, useEffect, useId, useState } from 'react'
+
+import { setDefaultCap, setTeacherCap } from '../api/credits.js'
 
 import { useAICredits } from '../hooks/useAICredits.jsx'
 import {
+  capLabel,
   creditsStatus,
   featureName,
   formatCredits,
   monthName,
+  parseCap,
   staffRole,
   teacherRows,
   usageDelta,
@@ -73,7 +77,7 @@ export default function AICreditsCard() {
         </div>
       </div>
 
-      <TeachersTable data={data} />
+      <TeachersTable data={data} onChanged={refresh} />
 
       <div className="ai-credits__lists">
         {data.by_feature?.length > 0 && (
@@ -117,9 +121,11 @@ export default function AICreditsCard() {
  * Uso por professor (CR-11): todos os professores, inclusive quem não usou a
  * IA, com o mês anterior e o detalhe por funcionalidade ao abrir a linha.
  */
-function TeachersTable({ data }) {
+function TeachersTable({ data, onChanged }) {
   const [filter, setFilter] = useState('todos')
   const [open, setOpen] = useState(null)
+  const [editing, setEditing] = useState(null)
+  const [notice, setNotice] = useState(null)
   const { rows, total, unused } = teacherRows(data, filter)
   if (!total) return null
   const prevLabel = monthName(data.prev_period).split(' de ')[0]
@@ -137,6 +143,19 @@ function TeachersTable({ data }) {
           </button>
         </div>
       </div>
+      <DefaultCapForm
+        value={data.default_cap}
+        onSaved={(msg) => {
+          setNotice({ tone: 'ok', text: msg })
+          onChanged()
+        }}
+        onError={(text) => setNotice({ tone: 'error', text })}
+      />
+      {notice && (
+        <p className={`ai-teachers__notice ai-teachers__notice--${notice.tone}`} role={notice.tone === 'error' ? 'alert' : 'status'}>
+          {notice.text}
+        </p>
+      )}
       {rows.length === 0 ? (
         <p className="ai-credits__muted">Todos os professores usaram a IA neste mês.</p>
       ) : (
@@ -152,6 +171,9 @@ function TeachersTable({ data }) {
               </th>
               <th scope="col" className="num">
                 Variação
+              </th>
+              <th scope="col" className="num">
+                Teto mensal
               </th>
             </tr>
           </thead>
@@ -179,6 +201,7 @@ function TeachersTable({ data }) {
                       )}
                       {!t.active && <span className="ai-teachers__tag">desativado</span>}
                       {!t.credits && t.active && <span className="ai-teachers__tag ai-teachers__tag--idle">não usou a IA</span>}
+                      {t.cap_reached && <span className="ai-teachers__tag ai-teachers__tag--cap">no teto</span>}
                     </th>
                     <td className="num" data-label="Este mês">
                       {formatCredits(t.credits)}
@@ -189,10 +212,41 @@ function TeachersTable({ data }) {
                     <td className={`num ai-teachers__delta--${delta.tone}`} data-label="Variação">
                       {delta.label || '—'}
                     </td>
+                    <td className="num ai-teachers__cap" data-label="Teto mensal">
+                      <span>{capLabel(t)}</span>
+                      {t.active && (
+                        <button
+                          type="button"
+                          className="ai-teachers__edit"
+                          aria-label={`Definir teto de ${t.name || 'professor'}`}
+                          aria-expanded={editing === t.user_id}
+                          onClick={() => setEditing(editing === t.user_id ? null : t.user_id)}
+                        >
+                          Alterar
+                        </button>
+                      )}
+                    </td>
                   </tr>
+                  {editing === t.user_id && (
+                    <tr className="ai-teachers__detail">
+                      <td colSpan={5}>
+                        <TeacherCapForm
+                          teacher={t}
+                          defaultCap={data.default_cap}
+                          onCancel={() => setEditing(null)}
+                          onSaved={(msg) => {
+                            setEditing(null)
+                            setNotice({ tone: 'ok', text: msg })
+                            onChanged()
+                          }}
+                          onError={(text) => setNotice({ tone: 'error', text })}
+                        />
+                      </td>
+                    </tr>
+                  )}
                   {expanded && (
                     <tr id={`ai-t-${t.user_id}`} className="ai-teachers__detail">
-                      <td colSpan={4}>
+                      <td colSpan={5}>
                         <ul>
                           {t.by_feature.map((f) => (
                             <li key={f.feature}>
@@ -211,5 +265,131 @@ function TeachersTable({ data }) {
         </table>
       )}
     </div>
+  )
+}
+
+/** Teto padrão por professor (CR-18): vale para quem não tem teto próprio. */
+function DefaultCapForm({ value, onSaved, onError }) {
+  const uid = useId()
+  const [text, setText] = useState(value == null ? '' : String(value))
+  const [busy, setBusy] = useState(false)
+  useEffect(() => setText(value == null ? '' : String(value)), [value])
+
+  const save = async (cap) => {
+    setBusy(true)
+    try {
+      await setDefaultCap(cap)
+      onSaved(cap == null ? 'Teto padrão removido: quem não tem teto próprio usa sem limite.' : `Teto padrão salvo: ${formatCredits(cap)} créditos por professor por mês.`)
+    } catch (err) {
+      onError(err.userMessage || err.message)
+    } finally {
+      setBusy(false)
+    }
+  }
+  const submit = (e) => {
+    e.preventDefault()
+    const { value: cap, error } = parseCap(text)
+    if (error) return onError(error)
+    save(cap)
+  }
+
+  return (
+    <form className="ai-teachers__default" onSubmit={submit}>
+      <label htmlFor={`${uid}-cap`}>Teto padrão por professor</label>
+      <input
+        id={`${uid}-cap`}
+        className="module-input"
+        inputMode="numeric"
+        placeholder="sem teto"
+        value={text}
+        onChange={(e) => setText(e.target.value.replace(/[^\d.]/g, ''))}
+        aria-describedby={`${uid}-hint`}
+      />
+      <span className="ai-credits__muted">créditos/mês</span>
+      <button type="submit" className="btn btn--primary" disabled={busy}>
+        Salvar
+      </button>
+      {value != null && (
+        <button type="button" className="btn btn--ghost" disabled={busy} onClick={() => save(null)}>
+          Remover teto padrão
+        </button>
+      )}
+      <span id={`${uid}-hint`} className="ai-credits__muted ai-teachers__default-hint">
+        O saldo da escola continua único: o teto só limita quanto cada professor gasta. Bloqueia ao atingir, mesmo no piloto.
+      </span>
+    </form>
+  )
+}
+
+/** Teto de um professor: padrão da escola, sem limite ou valor próprio. */
+function TeacherCapForm({ teacher, defaultCap, onCancel, onSaved, onError }) {
+  const uid = useId()
+  const initial = teacher.cap_source === 'individual' ? (teacher.cap == null ? 'sem_limite' : 'valor') : 'padrao'
+  const [mode, setMode] = useState(initial)
+  const [text, setText] = useState(teacher.cap_source === 'individual' && teacher.cap != null ? String(teacher.cap) : '')
+  const [busy, setBusy] = useState(false)
+  const name = teacher.name || 'o professor'
+
+  const submit = async (e) => {
+    e.preventDefault()
+    let cap = 0
+    if (mode === 'valor') {
+      const parsed = parseCap(text)
+      if (parsed.error) return onError(parsed.error)
+      cap = parsed.value
+    }
+    setBusy(true)
+    try {
+      await setTeacherCap(teacher.user_id, { mode, cap })
+      onSaved(
+        mode === 'valor'
+          ? `${name} agora tem teto de ${formatCredits(cap)} créditos por mês.`
+          : mode === 'sem_limite'
+            ? `${name} agora não tem limite de IA.`
+            : `${name} agora segue o teto padrão da escola.`,
+      )
+    } catch (err) {
+      onError(err.userMessage || err.message)
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  return (
+    <form className="ai-teachers__capform" onSubmit={submit} aria-label={`Teto de ${name}`}>
+      <fieldset>
+        <legend className="ai-credits__listtitle">Teto mensal de {name}</legend>
+        <label className="module-check">
+          <input type="radio" name={`${uid}-mode`} checked={mode === 'padrao'} onChange={() => setMode('padrao')} />
+          Usar o padrão da escola ({defaultCap == null ? 'sem teto' : `${formatCredits(defaultCap)} créditos`})
+        </label>
+        <label className="module-check">
+          <input type="radio" name={`${uid}-mode`} checked={mode === 'sem_limite'} onChange={() => setMode('sem_limite')} />
+          Sem limite
+        </label>
+        <label className="module-check ai-teachers__capvalue">
+          <input type="radio" name={`${uid}-mode`} checked={mode === 'valor'} onChange={() => setMode('valor')} />
+          Definir:
+          <input
+            className="module-input"
+            inputMode="numeric"
+            aria-label="Créditos por mês"
+            value={text}
+            onFocus={() => setMode('valor')}
+            onChange={(e) => setText(e.target.value.replace(/[^\d.]/g, ''))}
+          />
+          créditos/mês
+        </label>
+      </fieldset>
+      <p className="ai-credits__muted">Já usou {formatCredits(teacher.credits)} créditos este mês. Se o novo teto for menor, a IA dele para na hora.</p>
+      <div className="ai-teachers__capactions">
+        <button type="submit" className="btn btn--primary" disabled={busy}>
+          Salvar teto
+        </button>
+        <button type="button" className="btn btn--ghost" disabled={busy} onClick={onCancel}>
+          Cancelar
+        </button>
+      </div>
+    </form>
   )
 }

@@ -35,7 +35,15 @@ type Service struct {
 	clock    sys.Clock
 	ids      sys.IDGen
 	log      *slog.Logger
-	users    ports.UserDirectory // opcional: nomes no consumo por usuário
+	users    ports.UserDirectory   // opcional: nomes no consumo por usuário
+	caps     ports.TeacherCapStore // opcional: teto mensal por professor (CR-18)
+}
+
+// WithTeacherCaps liga o teto mensal por professor definido pela coordenação.
+// Precisa de WithUsers para saber quem é professor.
+func (s *Service) WithTeacherCaps(caps ports.TeacherCapStore) *Service {
+	s.caps = caps
+	return s
 }
 
 // New monta o serviço. log pode ser nil.
@@ -68,6 +76,8 @@ type Reservation struct {
 	Source   string
 	// Overage indica escola em modo sombra sem saldo: nada foi descontado.
 	Overage bool
+	// UserCounted indica que o uso do usuário no mês também foi somado (CR-18).
+	UserCounted bool
 }
 
 // Reserve cobra a ação antes da chamada à IA (CR-06). Ordem: franquia do mês
@@ -91,7 +101,7 @@ func (s *Service) Reserve(ctx context.Context, in ReserveInput) (Reservation, er
 		return Reservation{}, lessonplan.Internal("reserva de créditos sem escola ou chave", nil)
 	}
 	if prev, err := s.store.FindCreditEntry(ctx, in.Key); err == nil {
-		return reservationFrom(*prev), nil
+		return s.reservationFrom(*prev), nil
 	} else if lessonplan.CodeOf(err) != lessonplan.CodeNotFound {
 		return Reservation{}, err
 	}
@@ -111,13 +121,32 @@ func (s *Service) Reserve(ctx context.Context, in ReserveInput) (Reservation, er
 		Feature: in.Feature, Credits: weight * units,
 	}
 
+	// Teto do professor antes da franquia (CR-18): vale nos dois modos, porque
+	// é escolha da coordenação, não cobrança do Didax.
+	if s.caps != nil && in.UserID != "" {
+		cap, err := s.capFor(ctx, in.TenantID, in.UserID)
+		if err != nil {
+			return Reservation{}, err
+		}
+		ok, err := s.caps.DebitUserPeriod(ctx, in.TenantID, res.Period, in.UserID, res.Credits, cap)
+		if err != nil {
+			return Reservation{}, err
+		}
+		if !ok {
+			return Reservation{}, lessonplan.AITeacherLimitReached()
+		}
+		res.UserCounted = true
+	}
+
 	res.Source, err = s.debit(ctx, res)
 	if err != nil {
+		s.undo(ctx, res, res.Credits)
 		return Reservation{}, err
 	}
 	kind := credits.KindDebit
 	if res.Source == "" {
 		if mode == school.CreditsActive {
+			s.undo(ctx, res, res.Credits)
 			return Reservation{}, lessonplan.AIQuotaExhausted()
 		}
 		res.Source, res.Overage, kind = credits.SourceOverage, true, credits.KindOverage
@@ -136,7 +165,7 @@ func (s *Service) Reserve(ctx context.Context, in ReserveInput) (Reservation, er
 			if ferr != nil {
 				return Reservation{}, ferr
 			}
-			return reservationFrom(*prev), nil
+			return s.reservationFrom(*prev), nil
 		}
 		return Reservation{}, lessonplan.AIUnavailable(err)
 	}
@@ -172,9 +201,15 @@ func (s *Service) debit(ctx context.Context, res Reservation) (string, error) {
 	return "", nil
 }
 
-// undo devolve amount à origem da reserva. Falha aqui fica no log: o extrato
-// é a referência para conciliar.
+// undo devolve amount à origem da reserva e ao uso do professor. Falha aqui
+// fica no log: o extrato é a referência para conciliar.
 func (s *Service) undo(ctx context.Context, res Reservation, amount int) {
+	if res.UserCounted && s.caps != nil {
+		if err := s.caps.CreditUserPeriod(ctx, res.TenantID, res.Period, res.UserID, amount); err != nil {
+			s.log.ErrorContext(ctx, "créditos: devolução ao uso do professor falhou",
+				slog.String("tenant", res.TenantID), slog.String("key", res.Key), slog.String("error", err.Error()))
+		}
+	}
 	var err error
 	switch id := credits.GrantID(res.Source); {
 	case res.Source == credits.SourceAllowance:
@@ -311,11 +346,111 @@ func (s *Service) syncPeriod(ctx context.Context, tenantID string, perTeacher in
 	return s.store.SyncCreditPeriod(ctx, tenantID, credits.Period(now), perTeacher, ids, now)
 }
 
-func reservationFrom(e credits.Entry) Reservation {
+func (s *Service) reservationFrom(e credits.Entry) Reservation {
 	return Reservation{
 		Key: e.ID, TenantID: e.TenantID, UserID: e.UserID, Period: e.Period, Feature: e.Feature,
 		Credits: e.Credits, Source: e.Source, Overage: e.Kind == credits.KindOverage,
+		// Com teto ligado, toda reserva com usuário soma o uso dele (CR-18).
+		UserCounted: s.caps != nil && e.UserID != "",
 	}
+}
+
+// capFor devolve o teto efetivo do usuário. Só professor tem teto: o uso da
+// coordenação no Tuco não é limitado pela coordenação.
+func (s *Service) capFor(ctx context.Context, tenantID, userID string) (*int, error) {
+	if s.users == nil {
+		return nil, nil
+	}
+	u, err := s.users.FindUserByID(ctx, userID)
+	if err != nil || u.TenantID != tenantID || u.Role != lessonplan.RoleProfessor {
+		return nil, nil
+	}
+	caps, err := s.caps.TeacherCaps(ctx, tenantID)
+	if err != nil {
+		return nil, err
+	}
+	cap, _ := caps.For(userID)
+	return cap, nil
+}
+
+// TeacherStatus é a situação do professor contra o próprio teto (CR-18).
+type TeacherStatus struct {
+	Cap     *int // nil = sem limite
+	Source  string
+	Used    int
+	Blocked bool
+}
+
+// TeacherStatus devolve o teto e o uso do mês do usuário.
+func (s *Service) TeacherStatus(ctx context.Context, tenantID, userID string) (TeacherStatus, error) {
+	if s.caps == nil {
+		return TeacherStatus{}, nil
+	}
+	period := credits.Period(s.clock.Now())
+	used, err := s.caps.UserPeriodUsed(ctx, tenantID, period, userID)
+	if err != nil {
+		return TeacherStatus{}, err
+	}
+	cap, err := s.capFor(ctx, tenantID, userID)
+	if err != nil {
+		return TeacherStatus{}, err
+	}
+	src := credits.CapSourceNone
+	if cap != nil {
+		caps, _ := s.caps.TeacherCaps(ctx, tenantID)
+		_, src = caps.For(userID)
+	}
+	return TeacherStatus{Cap: cap, Source: src, Used: used, Blocked: cap != nil && used >= *cap}, nil
+}
+
+// SetTeacherDefaultCap grava o teto padrão da escola (nil = sem teto padrão).
+func (s *Service) SetTeacherDefaultCap(ctx context.Context, tenantID, by string, cap *int) error {
+	if s.caps == nil {
+		return lessonplan.Internal("teto por professor não configurado", nil)
+	}
+	if cap != nil {
+		if err := credits.ValidCap(*cap); err != nil {
+			return err
+		}
+	}
+	return s.caps.SetTeacherDefaultCap(ctx, tenantID, cap, by, s.clock.Now())
+}
+
+// Modos do teto de um professor.
+const (
+	CapModeDefault   = "padrao"     // volta ao padrão da escola
+	CapModeUnlimited = "sem_limite" // sem teto, mesmo com padrão
+	CapModeValue     = "valor"      // teto próprio
+)
+
+// SetTeacherCap define o teto de um professor da escola.
+func (s *Service) SetTeacherCap(ctx context.Context, tenantID, by, userID, mode string, value int) error {
+	if s.caps == nil || s.users == nil {
+		return lessonplan.Internal("teto por professor não configurado", nil)
+	}
+	u, err := s.users.FindUserByID(ctx, userID)
+	if err != nil || u.TenantID != tenantID {
+		return lessonplan.NotFound("professor não encontrado")
+	}
+	if u.Role != lessonplan.RoleProfessor {
+		return lessonplan.Invalid("só professores têm teto de IA",
+			lessonplan.FieldError{Field: "user_id", Reason: "not_a_teacher"})
+	}
+	var override *credits.CapOverride
+	switch mode {
+	case CapModeDefault:
+	case CapModeUnlimited:
+		override = &credits.CapOverride{Unlimited: true}
+	case CapModeValue:
+		if err := credits.ValidCap(value); err != nil {
+			return err
+		}
+		override = &credits.CapOverride{Value: value}
+	default:
+		return lessonplan.Invalid("modo do teto inválido: use padrao, sem_limite ou valor",
+			lessonplan.FieldError{Field: "mode", Reason: "invalid"})
+	}
+	return s.caps.SetTeacherCap(ctx, tenantID, userID, override, by, s.clock.Now())
 }
 
 // UserUsage é o consumo líquido de um usuário no mês, em créditos.
@@ -340,6 +475,9 @@ type TeacherUsage struct {
 	Credits     int
 	PrevCredits int
 	ByFeature   []FeatureUsage
+	Cap         *int   // teto efetivo (CR-18); nil = sem limite
+	CapSource   string // padrao, individual ou vazio
+	CapReached  bool
 }
 
 // StaffUsage é o consumo de quem não é professor (coordenação, administração)
@@ -362,6 +500,8 @@ type MonthUsage struct {
 	ByTeacher []TeacherUsage
 	// Staff traz coordenação, administração e usuários removidos com consumo no mês.
 	Staff []StaffUsage
+	// DefaultCap é o teto padrão por professor (CR-18); nil = sem teto padrão.
+	DefaultCap *int
 }
 
 // WithUsers liga a busca de nomes e papéis para o consumo por usuário.
@@ -465,6 +605,13 @@ func (s *Service) Usage(ctx context.Context, tenantID string) (MonthUsage, error
 		return out.ByUser[i].UserID < out.ByUser[j].UserID
 	})
 
+	var caps credits.TeacherCaps
+	if s.caps != nil {
+		if caps, err = s.caps.TeacherCaps(ctx, tenantID); err != nil {
+			return MonthUsage{}, err
+		}
+		out.DefaultCap = caps.Default
+	}
 	for id, p := range people {
 		if p.role != lessonplan.RoleProfessor {
 			continue
@@ -472,10 +619,15 @@ func (s *Service) Usage(ctx context.Context, tenantID string) (MonthUsage, error
 		if !p.active && byUser[id] == 0 && prevByUser[id] == 0 {
 			continue
 		}
-		out.ByTeacher = append(out.ByTeacher, TeacherUsage{
+		tu := TeacherUsage{
 			UserID: id, Name: p.name, Active: p.active, Credits: byUser[id], PrevCredits: prevByUser[id],
 			ByFeature: sortFeatures(userFeatures[id]),
-		})
+		}
+		if s.caps != nil {
+			tu.Cap, tu.CapSource = caps.For(id)
+			tu.CapReached = tu.Cap != nil && tu.Credits >= *tu.Cap
+		}
+		out.ByTeacher = append(out.ByTeacher, tu)
 	}
 	sort.Slice(out.ByTeacher, func(i, j int) bool {
 		a, b := out.ByTeacher[i], out.ByTeacher[j]

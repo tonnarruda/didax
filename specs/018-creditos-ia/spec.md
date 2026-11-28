@@ -53,6 +53,7 @@
 | **CR-15** | **Relatório de calibração** no backoffice: por funcionalidade e mês, créditos debitados (líquidos de devolução), custo real somado de `ai_calls` e **US$ efetivo por crédito**. Destaca em âmbar a funcionalidade cujo custo por crédito passa de US$ 0,02 (peso baixo, prejuízo) e em cinza a que fica abaixo de US$ 0,01 (peso alto, assento caro). É a base da revisão mensal dos pesos. |
 | **CR-16** | **Chat do Tuco fechado para aluno.** `POST /v1/ai/threads/current/messages` e `GET /v1/ai/threads/current/messages` respondem 403 para o papel `aluno`. O limitador próprio dos alunos (`studentLimiter`) sai. A dica diária (`GET /v1/ai/tip`) não chama a IA e segue como está. |
 | **CR-17** | **Apagar dados de crédito não é possível pela API.** Não há rota de exclusão de extrato, período ou pacote. |
+| **CR-18** | **Teto mensal por professor, definido pela coordenação.** Coordenação e administração definem um **teto padrão** por professor (ou nenhum) e, para cada professor, uma exceção: valor próprio (0–100.000) ou "sem limite"; sem exceção, vale o padrão. O saldo da escola continua único: o teto só limita quanto do saldo cada professor gasta no mês, e a soma dos tetos pode passar da franquia. O teto vale **nos dois modos** (sombra e ativo), porque é escolha da coordenação, não cobrança do Didax. Só professores têm teto; o uso da coordenação no Tuco não é limitado. A reserva soma o uso do professor no mês num contador atômico antes da franquia, com excesso de até uma ação, como a franquia (D6). Escola sem saldo desfaz o débito do professor, e devoluções descontam dos dois. Teto atingido: **402 `ai_teacher_limit_reached`**, "Você atingiu o seu limite mensal de IA. Fale com a coordenação.", sem chamar a IA. Rotas: `PUT /v1/ai/credits/default-cap` e `PUT /v1/ai/credits/teachers/{id}/cap` (modo `padrao`, `sem_limite` ou `valor`); professor e aluno recebem 403. A resposta da coordenação traz `default_cap` e, por professor, `cap`, `cap_source` e `cap_reached`; a do professor traz `teacher_blocked`, `my_cap` e `my_used`. Na tela, o teto padrão fica acima da tabela "Uso por professor", e cada linha tem a coluna "Teto mensal" com "Alterar". |
 
 ## 3. Dados novos
 
@@ -63,6 +64,8 @@
 | `ai_credit_grants` | `tenant_id`, `credits`, `remaining`, `expires_at`, `reason`, `note`, `operator_id`, `created_at`; índice `tenant_id + expires_at` (CR-05, CR-10) |
 | `ai_credit_ledger` | só inclusão. `_id` = chave de idempotência; `tenant_id`, `user_id`, `period`, `kind` (`debit`, `refund`, `grant`, `adjust`, `overage`), `feature`, `credits`, `source` (`allowance` \| `grant:<id>`), `weights_version`, `at`; índices `tenant_id + at` e `period + feature` (princípio 4) |
 | `anthropic_topups` | `amount_micro_usd`, `at`, `note`, `operator_id` (CR-14) |
+| `ai_teacher_caps` | `_id: tenant`; `default_cap` (null = sem teto padrão), `caps` {usuário: valor, -1 = sem limite}, `updated_by`, `updated_at` (CR-18) |
+| `ai_credit_user_periods` | `_id: tenant\|AAAA-MM\|usuário`; `used` (contador do teto, CR-18) |
 | `operator.Action*` | `credits_grant`, `credits_adjust`, `credits_config`, `anthropic_topup` |
 
 Débito atômico: `UpdateOne` condicional no período (`used < allowance`) com `$inc`;
@@ -99,6 +102,7 @@ desfeito e a rota responde 503 (nunca chama a IA sem extrato).
 | D4 | Sem migração: nenhuma escola em produção. Escola nova nasce em `sombra` com 100 créditos por professor. | O primeiro piloto mede o uso real antes de ligar o bloqueio. |
 | D5 | Professor = papel `professor` ativo; entra soma na hora, sai não desconta no mês. | Desconto no meio do mês puniria a escola por desativar um usuário. |
 | D6 | Excesso de até uma ação na franquia (CR-06). | Evita transação multi-documento; o custo máximo é 8 créditos (US$ 0,16) por escola por mês. |
+| D7 | Créditos por professor são teto, não cota reservada; há teto padrão da escola; o teto bloqueia também no modo sombra (CR-18, decidido em 28/11/2026). | Cota reservada repartiria o saldo único da proposta: o que um professor não usa ficaria parado enquanto outro é bloqueado. |
 
 ## 7. Riscos
 

@@ -69,6 +69,23 @@ type AnthropicTopups interface {
 	ListAnthropicTopups(ctx context.Context) ([]AnthropicTopup, error)
 }
 
+// TeacherCapStore guarda os tetos por professor e o uso de cada um no mês (CR-18).
+type TeacherCapStore interface {
+	// TeacherCaps devolve os tetos da escola (vazio se nunca configurados).
+	TeacherCaps(ctx context.Context, tenantID string) (credits.TeacherCaps, error)
+	// SetTeacherDefaultCap grava o teto padrão (nil = sem teto padrão).
+	SetTeacherDefaultCap(ctx context.Context, tenantID string, cap *int, by string, at time.Time) error
+	// SetTeacherCap grava a exceção de um professor; nil volta ao padrão.
+	SetTeacherCap(ctx context.Context, tenantID, userID string, override *credits.CapOverride, by string, at time.Time) error
+	// DebitUserPeriod soma amount ao uso do professor no mês se cap for nil ou
+	// o uso ainda estiver abaixo de cap. ok é false quando o teto já foi atingido.
+	DebitUserPeriod(ctx context.Context, tenantID, period, userID string, amount int, cap *int) (ok bool, err error)
+	// CreditUserPeriod desconta amount do uso do professor no mês.
+	CreditUserPeriod(ctx context.Context, tenantID, period, userID string, amount int) error
+	// UserPeriodUsed devolve o uso do professor no mês.
+	UserPeriodUsed(ctx context.Context, tenantID, period, userID string) (int, error)
+}
+
 // TeacherDirectory lista os professores ativos de uma escola (CR-04).
 type TeacherDirectory interface {
 	ActiveTeacherIDs(ctx context.Context, tenantID string) ([]string, error)

@@ -15,7 +15,7 @@ import {
   IconTrash,
 } from './icons/Icons.jsx'
 import './WizardModal.css'
-import { useAIBlocked } from '../hooks/useAICredits.jsx'
+import { useAICredits } from '../hooks/useAICredits.jsx'
 
 /**
  * Criação assistida do plano — Briefing → Refinamento (Tuco) → Geração → Edição.
@@ -283,7 +283,7 @@ const initialForm = {
 }
 
 export default function WizardModal() {
-  const aiBlocked = useAIBlocked()
+  const { blocked: aiBlocked, reason: aiReason } = useAICredits()
   const navigate = useNavigate()
   const [step, setStep] = useState(0)
   const [form, setForm] = useState(initialForm)
@@ -752,7 +752,7 @@ export default function WizardModal() {
                 <button type="button" className="btn btn--ghost" onClick={close}>
                   Salvar rascunho
                 </button>
-                {aiBlocked && <span className="ai-quota-hint">A cota de IA da escola acabou este mês.</span>}
+                {aiBlocked && <span className="ai-quota-hint">{aiReason === 'teacher' ? 'Você atingiu o seu limite mensal de IA.' : 'A cota de IA da escola acabou este mês.'}</span>}
                 <button type="button" className="btn btn--primary" onClick={goRefine} disabled={aiBlocked}>
                   {annual ? 'Gerar plano anual' : 'Continuar com o Tuco'}
                   <IconArrowRight />

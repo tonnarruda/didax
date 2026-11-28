@@ -199,3 +199,55 @@ func (p PeriodState) Remaining() int {
 	}
 	return p.Allowance - p.Used
 }
+
+// MaxTeacherCap é o maior teto mensal por professor que a coordenação pode definir.
+const MaxTeacherCap = 100_000
+
+// CapOverride é o teto de um professor definido pela coordenação, no lugar do
+// padrão da escola (CR-18): um valor ou "sem limite".
+type CapOverride struct {
+	Unlimited bool
+	Value     int
+}
+
+// TeacherCaps são os tetos mensais por professor de uma escola (CR-18). O
+// saldo continua único: o teto só limita quanto do saldo um professor gasta.
+type TeacherCaps struct {
+	// Default é o teto padrão da escola; nil = sem teto padrão.
+	Default   *int
+	Overrides map[string]CapOverride
+	UpdatedBy string
+	UpdatedAt time.Time
+}
+
+// Origem do teto efetivo de um professor.
+const (
+	CapSourceNone       = ""           // sem teto
+	CapSourceDefault    = "padrao"     // teto padrão da escola
+	CapSourceIndividual = "individual" // definido para o professor
+)
+
+// For devolve o teto efetivo do professor (nil = sem limite) e de onde ele vem.
+func (c TeacherCaps) For(userID string) (*int, string) {
+	if o, ok := c.Overrides[userID]; ok {
+		if o.Unlimited {
+			return nil, CapSourceIndividual
+		}
+		v := o.Value
+		return &v, CapSourceIndividual
+	}
+	if c.Default != nil {
+		v := *c.Default
+		return &v, CapSourceDefault
+	}
+	return nil, CapSourceNone
+}
+
+// ValidCap confere um teto definido pela coordenação.
+func ValidCap(v int) error {
+	if v < 0 || v > MaxTeacherCap {
+		return lessonplan.Invalid("o teto deve ficar entre 0 e 100.000 créditos",
+			lessonplan.FieldError{Field: "cap", Reason: "out_of_range"})
+	}
+	return nil
+}
