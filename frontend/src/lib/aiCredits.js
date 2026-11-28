@@ -97,10 +97,13 @@ export function usageDelta(current = 0, previous = 0) {
   return d > 0 ? { label: `+${formatCredits(d)}`, tone: 'up' } : { label: `−${formatCredits(-d)}`, tone: 'down' }
 }
 
-/** Teto de um professor para a tabela (CR-18): "100 · padrão", "40", "sem limite". */
+/** Teto de um professor para a tabela (CR-18): "50", "30 · limite", "50 + 20 extra". */
 export function capLabel(t) {
-  if (t?.cap === null || t?.cap === undefined) return 'sem limite'
-  return t.cap_source === 'padrao' ? `${formatCredits(t.cap)} · padrão` : formatCredits(t.cap)
+  if (t?.cap === null || t?.cap === undefined) return '—'
+  let label = formatCredits(t.cap)
+  if (t.cap_source === 'individual') label += ' · limite'
+  if (t.extra > 0) label += ` + ${formatCredits(t.extra)} extra`
+  return label
 }
 
 /** Texto digitado → teto inteiro de 0 a 100.000, ou { error }. */

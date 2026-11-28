@@ -1,6 +1,6 @@
 import { Fragment, useEffect, useId, useState } from 'react'
 
-import { setDefaultCap, setTeacherCap } from '../api/credits.js'
+import { setTeacherCap, setTeacherExtra } from '../api/credits.js'
 
 import { useAICredits } from '../hooks/useAICredits.jsx'
 import {
@@ -143,14 +143,7 @@ function TeachersTable({ data, onChanged }) {
           </button>
         </div>
       </div>
-      <DefaultCapForm
-        value={data.default_cap}
-        onSaved={(msg) => {
-          setNotice({ tone: 'ok', text: msg })
-          onChanged()
-        }}
-        onError={(text) => setNotice({ tone: 'error', text })}
-      />
+      <QuotaInfo data={data} />
       {notice && (
         <p className={`ai-teachers__notice ai-teachers__notice--${notice.tone}`} role={notice.tone === 'error' ? 'alert' : 'status'}>
           {notice.text}
@@ -232,7 +225,8 @@ function TeachersTable({ data, onChanged }) {
                       <td colSpan={5}>
                         <TeacherCapForm
                           teacher={t}
-                          defaultCap={data.default_cap}
+                          quota={data.quota}
+                          packagesAvailable={data.packages_available}
                           onCancel={() => setEditing(null)}
                           onSaved={(msg) => {
                             setEditing(null)
@@ -268,67 +262,37 @@ function TeachersTable({ data, onChanged }) {
   )
 }
 
-/** Teto padrão por professor (CR-18): vale para quem não tem teto próprio. */
-function DefaultCapForm({ value, onSaved, onError }) {
-  const uid = useId()
-  const [text, setText] = useState(value == null ? '' : String(value))
-  const [busy, setBusy] = useState(false)
-  useEffect(() => setText(value == null ? '' : String(value)), [value])
-
-  const save = async (cap) => {
-    setBusy(true)
-    try {
-      await setDefaultCap(cap)
-      onSaved(cap == null ? 'Teto padrão removido: quem não tem teto próprio usa sem limite.' : `Teto padrão salvo: ${formatCredits(cap)} créditos por professor por mês.`)
-    } catch (err) {
-      onError(err.userMessage || err.message)
-    } finally {
-      setBusy(false)
-    }
-  }
-  const submit = (e) => {
-    e.preventDefault()
-    const { value: cap, error } = parseCap(text)
-    if (error) return onError(error)
-    save(cap)
-  }
-
+/** Cota automática (CR-18): a franquia dividida igualmente entre os professores. */
+function QuotaInfo({ data }) {
+  const teachers = data.active_teachers ?? 0
   return (
-    <form className="ai-teachers__default" onSubmit={submit}>
-      <label htmlFor={`${uid}-cap`}>Teto padrão por professor</label>
-      <input
-        id={`${uid}-cap`}
-        className="module-input"
-        inputMode="numeric"
-        placeholder="sem teto"
-        value={text}
-        onChange={(e) => setText(e.target.value.replace(/[^\d.]/g, ''))}
-        aria-describedby={`${uid}-hint`}
-      />
-      <span className="ai-credits__muted">créditos/mês</span>
-      <button type="submit" className="btn btn--primary" disabled={busy}>
-        Salvar
-      </button>
-      {value != null && (
-        <button type="button" className="btn btn--ghost" disabled={busy} onClick={() => save(null)}>
-          Remover teto padrão
-        </button>
-      )}
-      <span id={`${uid}-hint`} className="ai-credits__muted ai-teachers__default-hint">
-        O saldo da escola continua único: o teto só limita quanto cada professor gasta. Bloqueia ao atingir, mesmo no piloto.
+    <div className="ai-teachers__default">
+      <p className="ai-teachers__quota">
+        <strong>Cota por professor: {formatCredits(data.quota ?? 0)} créditos/mês</strong>
+        <span className="ai-credits__muted">
+          {' '}
+          · franquia de {formatCredits(data.allowance)} ÷ {teachers} {teachers === 1 ? 'professor' : 'professores'}, arredondado para baixo
+        </span>
+      </p>
+      <span className="ai-credits__muted ai-teachers__default-hint">
+        A cota muda sozinha quando entra ou sai professor. Em “Alterar” você pode dar um limite menor ou liberar crédito extra, que sai dos
+        pacotes extras da escola.
+        {data.mode === 'sombra' && ' No piloto a cota só registra o uso; o limite menor bloqueia.'}
       </span>
-    </form>
+    </div>
   )
 }
 
-/** Teto de um professor: padrão da escola, sem limite ou valor próprio. */
-function TeacherCapForm({ teacher, defaultCap, onCancel, onSaved, onError }) {
+/** Teto de um professor: cota automática ou limite menor, mais crédito extra do mês. */
+function TeacherCapForm({ teacher, quota = 0, packagesAvailable = 0, onCancel, onSaved, onError }) {
   const uid = useId()
-  const initial = teacher.cap_source === 'individual' ? (teacher.cap == null ? 'sem_limite' : 'valor') : 'padrao'
-  const [mode, setMode] = useState(initial)
-  const [text, setText] = useState(teacher.cap_source === 'individual' && teacher.cap != null ? String(teacher.cap) : '')
+  const initialMode = teacher.cap_source === 'individual' ? 'valor' : 'automatico'
+  const [mode, setMode] = useState(initialMode)
+  const [text, setText] = useState(teacher.cap_source === 'individual' ? String(teacher.cap) : '')
+  const [extraText, setExtraText] = useState(teacher.extra ? String(teacher.extra) : '')
   const [busy, setBusy] = useState(false)
   const name = teacher.name || 'o professor'
+  const canExtra = packagesAvailable > 0 || teacher.extra > 0
 
   const submit = async (e) => {
     e.preventDefault()
@@ -336,18 +300,24 @@ function TeacherCapForm({ teacher, defaultCap, onCancel, onSaved, onError }) {
     if (mode === 'valor') {
       const parsed = parseCap(text)
       if (parsed.error) return onError(parsed.error)
+      if (parsed.value > quota) return onError(`O limite vai até a cota de ${formatCredits(quota)} créditos. Para dar mais, libere crédito extra.`)
       cap = parsed.value
     }
+    let extra = 0
+    if (extraText.trim() !== '') {
+      const parsed = parseCap(extraText)
+      if (parsed.error) return onError(parsed.error)
+      extra = parsed.value
+    }
+    const capChanged = mode !== initialMode || (mode === 'valor' && cap !== teacher.cap)
+    const extraChanged = extra !== (teacher.extra || 0)
+    if (!capChanged && !extraChanged) return onCancel()
     setBusy(true)
     try {
-      await setTeacherCap(teacher.user_id, { mode, cap })
-      onSaved(
-        mode === 'valor'
-          ? `${name} agora tem teto de ${formatCredits(cap)} créditos por mês.`
-          : mode === 'sem_limite'
-            ? `${name} agora não tem limite de IA.`
-            : `${name} agora segue o teto padrão da escola.`,
-      )
+      if (capChanged) await setTeacherCap(teacher.user_id, { mode, cap })
+      if (extraChanged) await setTeacherExtra(teacher.user_id, extra)
+      const base = mode === 'valor' ? `limite de ${formatCredits(cap)}` : `a cota de ${formatCredits(quota)}`
+      onSaved(`${name} agora tem ${base} créditos por mês${extra ? ` + ${formatCredits(extra)} de crédito extra neste mês` : ''}.`)
     } catch (err) {
       onError(err.userMessage || err.message)
     } finally {
@@ -360,26 +330,47 @@ function TeacherCapForm({ teacher, defaultCap, onCancel, onSaved, onError }) {
       <fieldset>
         <legend className="ai-credits__listtitle">Teto mensal de {name}</legend>
         <label className="module-check">
-          <input type="radio" name={`${uid}-mode`} checked={mode === 'padrao'} onChange={() => setMode('padrao')} />
-          Usar o padrão da escola ({defaultCap == null ? 'sem teto' : `${formatCredits(defaultCap)} créditos`})
-        </label>
-        <label className="module-check">
-          <input type="radio" name={`${uid}-mode`} checked={mode === 'sem_limite'} onChange={() => setMode('sem_limite')} />
-          Sem limite
+          <input type="radio" name={`${uid}-mode`} checked={mode === 'automatico'} onChange={() => setMode('automatico')} />
+          Cota automática ({formatCredits(quota)} créditos)
         </label>
         <label className="module-check ai-teachers__capvalue">
           <input type="radio" name={`${uid}-mode`} checked={mode === 'valor'} onChange={() => setMode('valor')} />
-          Definir:
+          Limite menor:
           <input
             className="module-input"
             inputMode="numeric"
-            aria-label="Créditos por mês"
+            aria-label="Limite em créditos por mês"
             value={text}
             onFocus={() => setMode('valor')}
             onChange={(e) => setText(e.target.value.replace(/[^\d.]/g, ''))}
           />
-          créditos/mês
+          créditos/mês (até {formatCredits(quota)})
         </label>
+      </fieldset>
+      <fieldset>
+        <legend className="ai-credits__listtitle">Crédito extra neste mês</legend>
+        {canExtra ? (
+          <>
+            <label className="module-check ai-teachers__capvalue">
+              Mais
+              <input
+                className="module-input"
+                inputMode="numeric"
+                aria-label="Crédito extra neste mês"
+                placeholder="0"
+                value={extraText}
+                onChange={(e) => setExtraText(e.target.value.replace(/[^\d.]/g, ''))}
+              />
+              créditos
+            </label>
+            <p className="ai-credits__muted">
+              Sai dos pacotes extras da escola ({formatCredits(packagesAvailable)} disponíveis), não da cota dos outros professores. Vale até o
+              fim do mês; deixe 0 para remover.
+            </p>
+          </>
+        ) : (
+          <p className="ai-credits__muted">A escola não tem pacote extra. Para liberar mais que a cota, peça um pacote ao Didax.</p>
+        )}
       </fieldset>
       <p className="ai-credits__muted">Já usou {formatCredits(teacher.credits)} créditos este mês. Se o novo teto for menor, a IA dele para na hora.</p>
       <div className="ai-teachers__capactions">

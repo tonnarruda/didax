@@ -140,9 +140,11 @@ type creditTeacherResponse struct {
 	Credits     int                     `json:"credits"`
 	PrevCredits int                     `json:"prev_credits"`
 	ByFeature   []creditFeatureResponse `json:"by_feature"`
-	// Teto mensal (CR-18): null = sem limite; cap_source: padrao, individual ou "".
-	Cap        *int   `json:"cap"`
+	// Teto mensal (CR-18): cap é a cota automática ou o limite menor
+	// (cap_source automatico ou individual); extra sai dos pacotes.
+	Cap        int    `json:"cap"`
 	CapSource  string `json:"cap_source"`
+	Extra      int    `json:"extra"`
 	CapReached bool   `json:"cap_reached"`
 }
 
@@ -168,7 +170,10 @@ type creditsResponse struct {
 	PrevPeriod string                  `json:"prev_period"`
 	ByTeacher  []creditTeacherResponse `json:"by_teacher"`
 	Staff      []creditStaffResponse   `json:"staff"`
-	DefaultCap *int                    `json:"default_cap"`
+	// Cota automática por professor = franquia ÷ professores ativos (CR-18).
+	Quota             int `json:"quota"`
+	ActiveTeachers    int `json:"active_teachers"`
+	PackagesAvailable int `json:"packages_available"`
 }
 
 // getAICredits é o saldo de créditos da escola (CR-11). Coordenação e
@@ -231,10 +236,10 @@ func (s *Server) getAICredits(w http.ResponseWriter, r *http.Request) {
 		}
 		out.ByTeacher = append(out.ByTeacher, creditTeacherResponse{
 			UserID: t.UserID, Name: t.Name, Active: t.Active, Credits: t.Credits, PrevCredits: t.PrevCredits, ByFeature: feats,
-			Cap: t.Cap, CapSource: t.CapSource, CapReached: t.CapReached,
+			Cap: t.Cap, CapSource: t.CapSource, Extra: t.Extra, CapReached: t.CapReached,
 		})
 	}
-	out.DefaultCap = u.DefaultCap
+	out.Quota, out.ActiveTeachers, out.PackagesAvailable = u.Quota, u.ActiveTeachers, u.PackagesAvailable
 	out.Staff = make([]creditStaffResponse, 0, len(u.Staff))
 	for _, x := range u.Staff {
 		out.Staff = append(out.Staff, creditStaffResponse{UserID: x.UserID, Name: x.Name, Role: string(x.Role), Credits: x.Credits})
@@ -249,39 +254,12 @@ func canManageCaps(actor lessonplan.Actor) bool {
 	return actor.Role == lessonplan.RoleCoordinator || actor.Role == lessonplan.RoleAdmin
 }
 
-type defaultCapRequest struct {
-	Cap *int `json:"cap"`
-}
-
-// putDefaultCap define o teto padrão por professor da escola (null = sem teto padrão).
-func (s *Server) putDefaultCap(w http.ResponseWriter, r *http.Request) {
-	actor := actorFrom(r.Context())
-	if !canManageCaps(actor) {
-		s.writeError(w, r, lessonplan.Forbidden("só a coordenação define os créditos dos professores"))
-		return
-	}
-	if s.credits == nil {
-		s.writeError(w, r, errFeatureDisabled("créditos de IA não configurados"))
-		return
-	}
-	var req defaultCapRequest
-	if err := decodeJSON(r, &req); err != nil {
-		s.writeError(w, r, err)
-		return
-	}
-	if err := s.credits.SetTeacherDefaultCap(r.Context(), actor.TenantID, actor.UserID, req.Cap); err != nil {
-		s.writeError(w, r, err)
-		return
-	}
-	writeJSON(w, http.StatusOK, map[string]any{"default_cap": req.Cap})
-}
-
 type teacherCapRequest struct {
 	Mode string `json:"mode"`
 	Cap  int    `json:"cap"`
 }
 
-// putTeacherCap define o teto de um professor: padrao, sem_limite ou valor.
+// putTeacherCap define o teto de um professor: automatico (cota) ou valor (limite menor).
 func (s *Server) putTeacherCap(w http.ResponseWriter, r *http.Request) {
 	actor := actorFrom(r.Context())
 	if !canManageCaps(actor) {
@@ -307,5 +285,44 @@ func (s *Server) putTeacherCap(w http.ResponseWriter, r *http.Request) {
 		s.writeError(w, r, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"user_id": userID, "cap": st.Cap, "cap_source": st.Source, "used": st.Used, "cap_reached": st.Blocked})
+	writeTeacherStatus(w, userID, st)
+}
+
+func writeTeacherStatus(w http.ResponseWriter, userID string, st appcredits.TeacherStatus) {
+	writeJSON(w, http.StatusOK, map[string]any{"user_id": userID, "cap": st.Base, "cap_source": st.Source,
+		"extra": st.Extra, "used": st.Used, "cap_reached": st.Blocked})
+}
+
+type teacherExtraRequest struct {
+	Credits int `json:"credits"`
+}
+
+// putTeacherExtra libera crédito extra do mês para um professor, gasto só dos
+// pacotes da escola (CR-18). credits 0 remove.
+func (s *Server) putTeacherExtra(w http.ResponseWriter, r *http.Request) {
+	actor := actorFrom(r.Context())
+	if !canManageCaps(actor) {
+		s.writeError(w, r, lessonplan.Forbidden("só a coordenação define os créditos dos professores"))
+		return
+	}
+	if s.credits == nil {
+		s.writeError(w, r, errFeatureDisabled("créditos de IA não configurados"))
+		return
+	}
+	var req teacherExtraRequest
+	if err := decodeJSON(r, &req); err != nil {
+		s.writeError(w, r, err)
+		return
+	}
+	userID := r.PathValue("userId")
+	if err := s.credits.SetTeacherExtra(r.Context(), actor.TenantID, actor.UserID, userID, req.Credits); err != nil {
+		s.writeError(w, r, err)
+		return
+	}
+	st, err := s.credits.TeacherStatus(r.Context(), actor.TenantID, userID)
+	if err != nil {
+		s.writeError(w, r, err)
+		return
+	}
+	writeTeacherStatus(w, userID, st)
 }

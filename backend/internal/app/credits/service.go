@@ -10,6 +10,7 @@ package credits
 import (
 	"context"
 	"errors"
+	"fmt"
 	"log/slog"
 	"sort"
 	"strings"
@@ -121,24 +122,30 @@ func (s *Service) Reserve(ctx context.Context, in ReserveInput) (Reservation, er
 		Feature: in.Feature, Credits: weight * units,
 	}
 
-	// Teto do professor antes da franquia (CR-18): vale nos dois modos, porque
-	// é escolha da coordenação, não cobrança do Didax.
+	// Teto do professor antes da franquia (CR-18): cota automática (ou limite
+	// menor) mais o extra do mês. O que passa da base sai só dos pacotes, para
+	// o extra de um professor não comer a cota dos outros.
+	packagesOnly := false
 	if s.caps != nil && in.UserID != "" {
-		cap, err := s.capFor(ctx, in.TenantID, in.UserID)
+		tc, err := s.teacherCap(ctx, in.TenantID, in.UserID, monthly, res.Period)
 		if err != nil {
 			return Reservation{}, err
 		}
-		ok, err := s.caps.DebitUserPeriod(ctx, in.TenantID, res.Period, in.UserID, res.Credits, cap)
-		if err != nil {
-			return Reservation{}, err
+		if tc != nil {
+			limit := enforcedLimit(*tc, mode)
+			ok, used, err := s.caps.DebitUserPeriod(ctx, in.TenantID, res.Period, in.UserID, res.Credits, limit)
+			if err != nil {
+				return Reservation{}, err
+			}
+			if !ok {
+				return Reservation{}, lessonplan.AITeacherLimitReached()
+			}
+			res.UserCounted = true
+			packagesOnly = limit != nil && used-res.Credits >= tc.Base
 		}
-		if !ok {
-			return Reservation{}, lessonplan.AITeacherLimitReached()
-		}
-		res.UserCounted = true
 	}
 
-	res.Source, err = s.debit(ctx, res)
+	res.Source, err = s.debit(ctx, res, packagesOnly)
 	if err != nil {
 		s.undo(ctx, res, res.Credits)
 		return Reservation{}, err
@@ -172,14 +179,17 @@ func (s *Service) Reserve(ctx context.Context, in ReserveInput) (Reservation, er
 	return res, nil
 }
 
-// debit tenta a franquia e depois os pacotes. Devolve a origem, ou "" sem saldo.
-func (s *Service) debit(ctx context.Context, res Reservation) (string, error) {
-	ok, err := s.store.DebitAllowance(ctx, res.TenantID, res.Period, res.Credits)
-	if err != nil {
-		return "", err
-	}
-	if ok {
-		return credits.SourceAllowance, nil
+// debit tenta a franquia e depois os pacotes; packagesOnly pula a franquia
+// (gasto do extra do professor). Devolve a origem, ou "" sem saldo.
+func (s *Service) debit(ctx context.Context, res Reservation, packagesOnly bool) (string, error) {
+	if !packagesOnly {
+		ok, err := s.store.DebitAllowance(ctx, res.TenantID, res.Period, res.Credits)
+		if err != nil {
+			return "", err
+		}
+		if ok {
+			return credits.SourceAllowance, nil
+		}
 	}
 	grants, err := s.store.ListCreditGrants(ctx, res.TenantID)
 	if err != nil {
@@ -349,9 +359,18 @@ func (s *Service) reservationFrom(e credits.Entry) Reservation {
 	}
 }
 
-// capFor devolve o teto efetivo do usuário. Só professor tem teto: o uso da
-// coordenação no Tuco não é limitado pela coordenação.
-func (s *Service) capFor(ctx context.Context, tenantID, userID string) (*int, error) {
+// quota calcula a cota automática da escola: franquia ÷ professores ativos.
+func (s *Service) quota(ctx context.Context, tenantID string, monthly int) (quota, teachers int, err error) {
+	ids, err := s.teachers.ActiveTeacherIDs(ctx, tenantID)
+	if err != nil {
+		return 0, 0, err
+	}
+	return credits.Quota(monthly, len(ids)), len(ids), nil
+}
+
+// teacherCap devolve o teto do professor no período, ou nil se o usuário não
+// é professor da escola (coordenação e administração não têm teto).
+func (s *Service) teacherCap(ctx context.Context, tenantID, userID string, monthly int, period string) (*credits.TeacherCap, error) {
 	if s.users == nil {
 		return nil, nil
 	}
@@ -359,18 +378,35 @@ func (s *Service) capFor(ctx context.Context, tenantID, userID string) (*int, er
 	if err != nil || u.TenantID != tenantID || u.Role != lessonplan.RoleProfessor {
 		return nil, nil
 	}
+	q, _, err := s.quota(ctx, tenantID, monthly)
+	if err != nil {
+		return nil, err
+	}
 	caps, err := s.caps.TeacherCaps(ctx, tenantID)
 	if err != nil {
 		return nil, err
 	}
-	cap, _ := caps.For(userID)
-	return cap, nil
+	tc := caps.For(userID, q, period)
+	return &tc, nil
+}
+
+// enforcedLimit é o teto que bloqueia. No modo ativo, sempre base + extra. No
+// modo sombra a cota automática só registra (ela vem da cobrança, que não
+// bloqueia); o limite menor da coordenação bloqueia nos dois modos.
+func enforcedLimit(tc credits.TeacherCap, mode school.CreditsMode) *int {
+	if mode != school.CreditsActive && tc.Source != credits.CapSourceIndividual {
+		return nil
+	}
+	t := tc.Total()
+	return &t
 }
 
 // TeacherStatus é a situação do professor contra o próprio teto (CR-18).
 type TeacherStatus struct {
-	Cap     *int // nil = sem limite
+	Cap     *int // teto que bloqueia (base + extra); nil = não bloqueia (sombra)
 	Source  string
+	Base    int // cota automática ou limite menor
+	Extra   int // crédito extra do mês, gasto dos pacotes
 	Used    int
 	Blocked bool
 }
@@ -385,40 +421,28 @@ func (s *Service) TeacherStatus(ctx context.Context, tenantID, userID string) (T
 	if err != nil {
 		return TeacherStatus{}, err
 	}
-	cap, err := s.capFor(ctx, tenantID, userID)
+	sch, err := s.schools.FindSchool(ctx, tenantID)
 	if err != nil {
 		return TeacherStatus{}, err
 	}
-	src := credits.CapSourceNone
-	if cap != nil {
-		caps, _ := s.caps.TeacherCaps(ctx, tenantID)
-		_, src = caps.For(userID)
+	monthly, mode := sch.Credits()
+	tc, err := s.teacherCap(ctx, tenantID, userID, monthly, period)
+	if err != nil || tc == nil {
+		return TeacherStatus{Used: used}, err
 	}
-	return TeacherStatus{Cap: cap, Source: src, Used: used, Blocked: cap != nil && used >= *cap}, nil
-}
-
-// SetTeacherDefaultCap grava o teto padrão da escola (nil = sem teto padrão).
-func (s *Service) SetTeacherDefaultCap(ctx context.Context, tenantID, by string, cap *int) error {
-	if s.caps == nil {
-		return lessonplan.Internal("teto por professor não configurado", nil)
-	}
-	if cap != nil {
-		if err := credits.ValidCap(*cap); err != nil {
-			return err
-		}
-	}
-	return s.caps.SetTeacherDefaultCap(ctx, tenantID, cap, by, s.clock.Now())
+	limit := enforcedLimit(*tc, mode)
+	return TeacherStatus{Cap: limit, Source: tc.Source, Base: tc.Base, Extra: tc.Extra, Used: used,
+		Blocked: limit != nil && used >= *limit}, nil
 }
 
 // Modos do teto de um professor.
 const (
-	CapModeDefault   = "padrao"     // volta ao padrão da escola
-	CapModeUnlimited = "sem_limite" // sem teto, mesmo com padrão
-	CapModeValue     = "valor"      // teto próprio
+	CapModeAuto  = "automatico" // volta à cota automática
+	CapModeValue = "valor"      // limite menor que a cota
 )
 
-// SetTeacherCap define o teto de um professor da escola.
-func (s *Service) SetTeacherCap(ctx context.Context, tenantID, by, userID, mode string, value int) error {
+// teacherOf confere que userID é professor da escola.
+func (s *Service) teacherOf(ctx context.Context, tenantID, userID string) error {
 	if s.caps == nil || s.users == nil {
 		return lessonplan.Internal("teto por professor não configurado", nil)
 	}
@@ -430,21 +454,77 @@ func (s *Service) SetTeacherCap(ctx context.Context, tenantID, by, userID, mode 
 		return lessonplan.Invalid("só professores têm teto de IA",
 			lessonplan.FieldError{Field: "user_id", Reason: "not_a_teacher"})
 	}
+	return nil
+}
+
+// SetTeacherCap define o teto de um professor: a cota automática ou um limite
+// menor que ela (CR-18).
+func (s *Service) SetTeacherCap(ctx context.Context, tenantID, by, userID, mode string, value int) error {
+	if err := s.teacherOf(ctx, tenantID, userID); err != nil {
+		return err
+	}
 	var override *credits.CapOverride
 	switch mode {
-	case CapModeDefault:
-	case CapModeUnlimited:
-		override = &credits.CapOverride{Unlimited: true}
+	case CapModeAuto:
 	case CapModeValue:
 		if err := credits.ValidCap(value); err != nil {
 			return err
 		}
+		sch, err := s.schools.FindSchool(ctx, tenantID)
+		if err != nil {
+			return err
+		}
+		monthly, _ := sch.Credits()
+		q, _, err := s.quota(ctx, tenantID, monthly)
+		if err != nil {
+			return err
+		}
+		if value > q {
+			return lessonplan.Invalid(fmt.Sprintf("o limite não pode passar da cota automática de %d créditos; para dar mais, libere crédito extra", q),
+				lessonplan.FieldError{Field: "cap", Reason: "above_quota"})
+		}
 		override = &credits.CapOverride{Value: value}
 	default:
-		return lessonplan.Invalid("modo do teto inválido: use padrao, sem_limite ou valor",
+		return lessonplan.Invalid("modo do teto inválido: use automatico ou valor",
 			lessonplan.FieldError{Field: "mode", Reason: "invalid"})
 	}
 	return s.caps.SetTeacherCap(ctx, tenantID, userID, override, by, s.clock.Now())
+}
+
+// SetTeacherExtra libera crédito extra para o professor no mês corrente, gasto
+// só dos pacotes da escola (CR-18). Zero remove. Não reserva o pacote: o
+// extra é teto, e o pacote pode acabar antes se outros também o usarem.
+func (s *Service) SetTeacherExtra(ctx context.Context, tenantID, by, userID string, amount int) error {
+	if err := s.teacherOf(ctx, tenantID, userID); err != nil {
+		return err
+	}
+	if err := credits.ValidCap(amount); err != nil {
+		return err
+	}
+	now := s.clock.Now()
+	if amount == 0 {
+		return s.caps.SetTeacherExtra(ctx, tenantID, userID, nil, by, now)
+	}
+	grants, err := s.store.ListCreditGrants(ctx, tenantID)
+	if err != nil {
+		return err
+	}
+	if avail := packagesAvailable(grants, now); amount > avail {
+		return lessonplan.Invalid(fmt.Sprintf("a escola tem %d créditos em pacotes extras; peça ao Didax um pacote para liberar mais", avail),
+			lessonplan.FieldError{Field: "credits", Reason: "above_packages"})
+	}
+	return s.caps.SetTeacherExtra(ctx, tenantID, userID, &credits.Extra{Period: credits.Period(now), Credits: amount}, by, now)
+}
+
+// packagesAvailable soma o saldo dos pacotes utilizáveis em now.
+func packagesAvailable(grants []credits.Grant, now time.Time) int {
+	n := 0
+	for _, g := range grants {
+		if g.Usable(now) {
+			n += g.Remaining
+		}
+	}
+	return n
 }
 
 // UserUsage é o consumo líquido de um usuário no mês, em créditos.
@@ -469,9 +549,10 @@ type TeacherUsage struct {
 	Credits     int
 	PrevCredits int
 	ByFeature   []FeatureUsage
-	Cap         *int   // teto efetivo (CR-18); nil = sem limite
-	CapSource   string // padrao, individual ou vazio
-	CapReached  bool
+	Cap         int    // base: cota automática ou limite menor (CR-18)
+	CapSource   string // automatico ou individual
+	Extra       int    // crédito extra do mês, gasto dos pacotes
+	CapReached  bool   // atingiu base + extra num teto que bloqueia
 }
 
 // StaffUsage é o consumo de quem não é professor (coordenação, administração)
@@ -494,8 +575,11 @@ type MonthUsage struct {
 	ByTeacher []TeacherUsage
 	// Staff traz coordenação, administração e usuários removidos com consumo no mês.
 	Staff []StaffUsage
-	// DefaultCap é o teto padrão por professor (CR-18); nil = sem teto padrão.
-	DefaultCap *int
+	// Quota é a cota automática por professor: franquia ÷ ActiveTeachers (CR-18).
+	Quota          int
+	ActiveTeachers int
+	// PackagesAvailable é o saldo dos pacotes válidos, de onde sai o extra.
+	PackagesAvailable int
 }
 
 // WithUsers liga a busca de nomes e papéis para o consumo por usuário.
@@ -604,8 +688,11 @@ func (s *Service) Usage(ctx context.Context, tenantID string) (MonthUsage, error
 		if caps, err = s.caps.TeacherCaps(ctx, tenantID); err != nil {
 			return MonthUsage{}, err
 		}
-		out.DefaultCap = caps.Default
 	}
+	if out.Quota, out.ActiveTeachers, err = s.quota(ctx, tenantID, b.Allowance); err != nil {
+		return MonthUsage{}, err
+	}
+	out.PackagesAvailable = packagesAvailable(b.Grants, s.clock.Now())
 	for id, p := range people {
 		if p.role != lessonplan.RoleProfessor {
 			continue
@@ -618,8 +705,10 @@ func (s *Service) Usage(ctx context.Context, tenantID string) (MonthUsage, error
 			ByFeature: sortFeatures(userFeatures[id]),
 		}
 		if s.caps != nil {
-			tu.Cap, tu.CapSource = caps.For(id)
-			tu.CapReached = tu.Cap != nil && tu.Credits >= *tu.Cap
+			tc := caps.For(id, out.Quota, b.Period)
+			tu.Cap, tu.CapSource, tu.Extra = tc.Base, tc.Source, tc.Extra
+			limit := enforcedLimit(tc, b.Mode)
+			tu.CapReached = limit != nil && tu.Credits >= *limit
 		}
 		out.ByTeacher = append(out.ByTeacher, tu)
 	}
