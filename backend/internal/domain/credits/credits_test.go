@@ -88,3 +88,11 @@ func TestPeriodRemainingNeverNegative(t *testing.T) {
 		t.Fatalf("Remaining = %d", p.Remaining())
 	}
 }
+
+func TestPreviousPeriod(t *testing.T) {
+	for in, want := range map[string]string{"2026-11": "2026-10", "2027-01": "2026-12", "x": ""} {
+		if got := credits.PreviousPeriod(in); got != want {
+			t.Errorf("PreviousPeriod(%s) = %q, quer %q", in, got, want)
+		}
+	}
+}

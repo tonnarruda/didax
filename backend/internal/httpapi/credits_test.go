@@ -112,6 +112,18 @@ func TestGenerateDebitsCreditsAndCoordinatorSeesUsage(t *testing.T) {
 	if len(byFeature) != 1 || byFeature[0].(map[string]any)["feature"] != "plano_gerar" {
 		t.Fatalf("por funcionalidade = %v", byFeature)
 	}
+	teachers := got["by_teacher"].([]any)
+	if len(teachers) != 1 || got["prev_period"] != "2026-04" {
+		t.Fatalf("por professor = %v (mês anterior %v)", teachers, got["prev_period"])
+	}
+	ana := teachers[0].(map[string]any)
+	if ana["name"] != "Prof. Ana" || ana["credits"] != 8.0 || ana["prev_credits"] != 0.0 || ana["active"] != true ||
+		ana["by_feature"].([]any)[0].(map[string]any)["feature"] != "plano_gerar" {
+		t.Fatalf("Ana = %v", ana)
+	}
+	if staff := got["staff"].([]any); len(staff) != 0 {
+		t.Fatalf("coordenação sem uso apareceu: %v", staff)
+	}
 	// Nenhum valor em dinheiro na resposta (CR-11).
 	if body := rec.Body.String(); strings.Contains(body, "usd") || strings.Contains(body, "cost") {
 		t.Fatalf("resposta com dinheiro: %s", body)
@@ -301,6 +313,17 @@ func TestChatChargesPerMessage(t *testing.T) {
 	}
 	if b := c.balance(t); b.Used != 5 {
 		t.Fatalf("usado = %d", b.Used)
+	}
+	// O uso da coordenação fica fora da lista de professores (CR-11).
+	got := decode(t, c.doAs(http.MethodGet, "/v1/ai/credits", nil, crCoord))
+	staff := got["staff"].([]any)
+	if len(staff) != 1 || staff[0].(map[string]any)["role"] != "coordenador" || staff[0].(map[string]any)["credits"] != 5.0 {
+		t.Fatalf("coordenação = %v", staff)
+	}
+	for _, tr := range got["by_teacher"].([]any) {
+		if tr.(map[string]any)["user_id"] == "usr_coord" {
+			t.Fatal("coordenação na lista de professores")
+		}
 	}
 }
 

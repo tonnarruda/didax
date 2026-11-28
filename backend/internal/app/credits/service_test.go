@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -345,5 +346,87 @@ func TestGrantValidatesAndRecords(t *testing.T) {
 	if len(entries) != 1 || entries[0].Kind != credits.KindGrant || entries[0].Credits != 1500 ||
 		entries[0].OperatorID != "opr_1" || entries[0].Source != credits.GrantSource(g.ID) {
 		t.Fatalf("extrato = %+v", entries)
+	}
+}
+
+// CR-11: a coordenação vê todos os professores (inclusive quem não usou), o
+// mês anterior, o detalhe por funcionalidade de cada um e a coordenação à parte.
+func TestUsageByTeacher(t *testing.T) {
+	h := newHarness(t, 3, 1000, school.CreditsShadow) // usr_p1, usr_p2, usr_p3
+	svc := appcredits.New(h.repo, h.repo, h.repo, h.clock, &sys.SeqIDGen{}, nil).WithUsers(h.repo)
+	h.addUser(t, "usr_coord", lessonplan.RoleCoordinator, identity.StatusActive)
+	h.addUser(t, "usr_saiu", lessonplan.RoleProfessor, identity.StatusActive)
+	ctx := context.Background()
+	reserve := func(user string, f usage.Feature, key string) appcredits.Reservation {
+		t.Helper()
+		r, err := svc.Reserve(ctx, appcredits.ReserveInput{TenantID: tenant, UserID: user, Feature: f, Key: key})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return r
+	}
+	// Outubro: p1 usa 8, quem saiu usa 5.
+	h.clock.T = time.Date(2026, 10, 15, 15, 0, 0, 0, time.UTC)
+	reserve("usr_p1", usage.FeaturePlanGenerate, "o1")
+	reserve("usr_saiu", usage.FeatureChat, "o2")
+	// Novembro: p1 usa plano + Tuco, p2 usa prova (com uma devolução), coordenação usa o Tuco.
+	h.clock.T = t0
+	reserve("usr_p1", usage.FeaturePlanGenerate, "n1")
+	reserve("usr_p1", usage.FeatureChat, "n2")
+	reserve("usr_p2", usage.FeatureAssessment, "n3")
+	failed := reserve("usr_p2", usage.FeatureAssessment, "n4")
+	if err := svc.Refund(ctx, failed, failed.Credits, ""); err != nil {
+		t.Fatal(err)
+	}
+	reserve("usr_coord", usage.FeatureChat, "n5")
+	// Quem usou em outubro foi desativado: continua na lista pelo mês anterior.
+	u, _ := h.repo.FindUserByID(ctx, "usr_saiu")
+	u.Status = identity.StatusDisabled
+	_ = h.repo.UpdateUser(ctx, u)
+
+	got, err := svc.Usage(ctx, tenant)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.Period != "2026-11" || got.PrevPeriod != "2026-10" {
+		t.Fatalf("períodos = %s / %s", got.Period, got.PrevPeriod)
+	}
+	type row struct {
+		cur, prev int
+		active    bool
+		feats     string
+	}
+	rows := map[string]row{}
+	for _, tu := range got.ByTeacher {
+		var fs []string
+		for _, f := range tu.ByFeature {
+			fs = append(fs, fmt.Sprintf("%s=%d", f.Feature, f.Credits))
+		}
+		rows[tu.UserID] = row{tu.Credits, tu.PrevCredits, tu.Active, strings.Join(fs, ",")}
+	}
+	want := map[string]row{
+		"usr_p1":   {13, 8, true, "plano_gerar=8,chat=5"},
+		"usr_p2":   {3, 0, true, "prova=3"},
+		"usr_p3":   {0, 0, true, ""}, // nunca usou: aparece mesmo assim
+		"usr_saiu": {0, 5, false, ""},
+	}
+	if len(rows) != len(want) {
+		t.Fatalf("professores = %+v", got.ByTeacher)
+	}
+	for id, w := range want {
+		if rows[id] != w {
+			t.Errorf("%s = %+v, quer %+v", id, rows[id], w)
+		}
+	}
+	if got.ByTeacher[0].UserID != "usr_p1" || got.ByTeacher[len(got.ByTeacher)-1].Credits != 0 {
+		t.Errorf("ordem: maior uso primeiro, zeros no fim: %+v", got.ByTeacher)
+	}
+	if len(got.Staff) != 1 || got.Staff[0].UserID != "usr_coord" || got.Staff[0].Credits != 5 || got.Staff[0].Role != lessonplan.RoleCoordinator {
+		t.Fatalf("coordenação = %+v", got.Staff)
+	}
+	for _, tu := range got.ByTeacher {
+		if tu.UserID == "usr_coord" {
+			t.Fatal("coordenação misturada com professores")
+		}
 	}
 }

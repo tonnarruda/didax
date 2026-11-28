@@ -48,6 +48,16 @@ func Period(t time.Time) string {
 	return t.In(brt).Format("2006-01")
 }
 
+// PreviousPeriod devolve o mês anterior a period (AAAA-MM). Período inválido
+// devolve vazio.
+func PreviousPeriod(period string) string {
+	t, err := time.Parse("2006-01", period)
+	if err != nil {
+		return ""
+	}
+	return t.AddDate(0, -1, 0).Format("2006-01")
+}
+
 // GrantValidity é a validade de um pacote a partir da liberação (CR-05).
 const GrantValidity = 12 // meses
 

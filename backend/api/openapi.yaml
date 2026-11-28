@@ -1227,6 +1227,35 @@ components:
             properties:
               feature: { type: string }
               credits: { type: integer }
+        prev_period: { type: string, example: '2026-10' }
+        by_teacher:
+          type: array
+          description: Todos os professores ativos (inclusive sem uso) e os desativados que usaram no mês ou no anterior.
+          items:
+            type: object
+            properties:
+              user_id: { type: string }
+              name: { type: string }
+              active: { type: boolean }
+              credits: { type: integer }
+              prev_credits: { type: integer }
+              by_feature:
+                type: array
+                items:
+                  type: object
+                  properties:
+                    feature: { type: string }
+                    credits: { type: integer }
+        staff:
+          type: array
+          description: Coordenação, administração e usuários removidos com uso no mês, fora da lista de professores.
+          items:
+            type: object
+            properties:
+              user_id: { type: string }
+              name: { type: string }
+              role: { type: string }
+              credits: { type: integer }
     Status:
       type: string
       enum: [draft, published, archived, trashed]

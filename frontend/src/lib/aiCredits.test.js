@@ -29,3 +29,37 @@ test('créditos da escola: nomes', () => {
   assert.equal(featureName('xyz'), 'xyz')
   assert.equal(monthName('2026-11'), 'novembro de 2026')
 })
+
+import { staffRole, teacherRows, usageDelta } from './aiCredits.js'
+
+test('créditos da escola: professores, filtro de quem não usou', () => {
+  const data = {
+    by_teacher: [
+      { user_id: 'a', credits: 13, prev_credits: 8 },
+      { user_id: 'b', credits: 0, prev_credits: 5 },
+      { user_id: 'c', credits: 0, prev_credits: 0 },
+      { user_id: 'd', credits: 0, prev_credits: 24, active: false },
+    ],
+  }
+  const all = teacherRows(data)
+  assert.equal(all.rows.length, 4)
+  assert.equal(all.total, 4)
+  assert.equal(all.unused, 2) // o desativado não conta como quem não usou
+  assert.deepEqual(teacherRows(data, 'sem-uso').rows.map((r) => r.user_id), ['b', 'c'])
+  assert.deepEqual(teacherRows(null), { rows: [], total: 0, unused: 0 })
+})
+
+test('créditos da escola: comparação com o mês anterior', () => {
+  assert.deepEqual(usageDelta(13, 8), { label: '+5', tone: 'up' })
+  assert.deepEqual(usageDelta(0, 5), { label: '−5', tone: 'down' })
+  assert.deepEqual(usageDelta(8, 8), { label: 'igual', tone: 'same' })
+  assert.deepEqual(usageDelta(8, 0), { label: 'novo', tone: 'up' })
+  assert.deepEqual(usageDelta(0, 0), { label: '', tone: 'none' })
+  assert.equal(usageDelta(1500, 100).label, '+1.400')
+})
+
+test('créditos da escola: papel da equipe', () => {
+  assert.equal(staffRole('coordenador'), 'Coordenação')
+  assert.equal(staffRole('administrador'), 'Administração')
+  assert.equal(staffRole(''), 'Usuário removido')
+})

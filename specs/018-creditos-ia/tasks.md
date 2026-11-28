@@ -32,6 +32,7 @@
 
 ## F4 · App da escola
 - [x] Cartão "Créditos de IA" em Configurações para coordenação e administração (CR-12)
+- [x] Uso por professor no cartão: todos os professores ativos (inclusive quem não usou), mês atual × anterior, detalhe por funcionalidade ao abrir a linha, filtro "Não usaram"; coordenação e administração em lista separada (CR-11)
 - [x] `client.js`: 402 `ai_quota_exhausted` com mensagem própria e evento central no `ApiError` (CR-12)
 - [x] `AICreditsProvider` no `AppShell`: saldo ao entrar, a cada 5 min e ao voltar à aba; um 402 bloqueia na hora (CR-12)
 - [x] Aviso no topo do app quando bloqueado; botões de IA desativados: assistente de plano, editor do plano (trilho, sugestões, completar), sequência, Tuco, banco de questões, avaliação, material, correção por foto e feedback (CR-12)

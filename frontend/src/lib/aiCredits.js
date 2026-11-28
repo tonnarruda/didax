@@ -61,3 +61,38 @@ export function creditsStatus(data) {
   if (p !== null && p >= 80) return `A escola já usou ${p}% da franquia deste mês.`
   return 'A franquia renova no dia 1 de cada mês. O que sobra não passa para o mês seguinte.'
 }
+
+/** Papel de quem não é professor, na lista da coordenação. */
+export function staffRole(role) {
+  if (role === 'coordenador') return 'Coordenação'
+  if (role === 'administrador') return 'Administração'
+  return 'Usuário removido'
+}
+
+/**
+ * Professores para a tabela da coordenação (CR-11). filter: 'todos' ou
+ * 'sem-uso' (quem não usou a IA no mês). Devolve as linhas e as contagens
+ * para os botões do filtro.
+ */
+export function teacherRows(data, filter = 'todos') {
+  const all = data?.by_teacher ?? []
+  // 'Não usaram' é pergunta sobre quem está na escola: desativado fica de fora.
+  const unused = all.filter((t) => !t.credits && t.active !== false)
+  return {
+    rows: filter === 'sem-uso' ? unused : all,
+    total: all.length,
+    unused: unused.length,
+  }
+}
+
+/**
+ * Comparação com o mês anterior: "+5", "−3", "igual", "novo" (não usou no mês
+ * anterior) ou vazio quando nenhum dos dois meses teve uso.
+ */
+export function usageDelta(current = 0, previous = 0) {
+  if (!current && !previous) return { label: '', tone: 'none' }
+  if (!previous) return { label: 'novo', tone: 'up' }
+  const d = current - previous
+  if (d === 0) return { label: 'igual', tone: 'same' }
+  return d > 0 ? { label: `+${formatCredits(d)}`, tone: 'up' } : { label: `−${formatCredits(-d)}`, tone: 'down' }
+}

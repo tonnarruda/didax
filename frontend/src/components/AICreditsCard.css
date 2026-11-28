@@ -133,9 +133,186 @@
   color: var(--text-muted);
 }
 
+.ai-credits__muted {
+  font-size: 12.5px;
+  font-weight: normal;
+  color: var(--text-muted);
+}
+
+/* Uso por professor (SPEC-018 CR-11). */
+.ai-teachers__head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 8px;
+}
+
+.ai-teachers__filter {
+  display: inline-flex;
+  gap: 4px;
+  padding: 3px;
+  border-radius: 999px;
+  background: var(--border-soft);
+}
+
+.ai-teachers__filter button {
+  padding: 4px 12px;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--text-muted);
+  font: inherit;
+  font-size: 13px;
+  cursor: pointer;
+}
+
+.ai-teachers__filter button[aria-pressed='true'] {
+  background: var(--surface);
+  color: var(--text-strong);
+  font-weight: var(--w-semibold);
+  box-shadow: 0 1px 2px rgb(0 0 0 / 6%);
+}
+
+.ai-teachers__table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 13.5px;
+}
+
+.ai-teachers__table th,
+.ai-teachers__table td {
+  padding: 8px 6px;
+  border-bottom: 1px solid var(--border-soft);
+  text-align: left;
+  font-weight: normal;
+}
+
+.ai-teachers__table thead th {
+  font-size: 12.5px;
+  color: var(--text-muted);
+}
+
+.ai-teachers__table .num {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.ai-teachers__toggle {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--text-strong);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.ai-teachers__toggle:hover {
+  text-decoration: underline;
+}
+
+.ai-teachers__name {
+  color: var(--text-strong);
+}
+
+.ai-teachers__tag {
+  display: inline-block;
+  margin-left: 6px;
+  padding: 1px 8px;
+  border-radius: 999px;
+  background: var(--border-soft);
+  color: var(--text-muted);
+  font-size: 11.5px;
+  white-space: nowrap;
+}
+
+.ai-teachers__tag--idle {
+  background: var(--tile-amber-bg);
+  color: #6b4500;
+}
+
+.ai-teachers__row--idle td {
+  color: var(--text-muted);
+}
+
+.ai-teachers__delta--up {
+  color: #1e6b3a;
+}
+
+.ai-teachers__delta--down {
+  color: #b91c1c;
+}
+
+.ai-teachers__delta--same,
+.ai-teachers__delta--none {
+  color: var(--text-muted);
+}
+
+.ai-teachers__detail td {
+  padding: 4px 6px 10px 22px;
+  background: var(--surface-soft);
+}
+
+.ai-teachers__detail ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.ai-teachers__detail li {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 3px 0;
+  font-size: 13px;
+}
+
 @media (max-width: 720px) {
   .ai-credits__numbers,
   .ai-credits__lists {
     grid-template-columns: minmax(0, 1fr);
+  }
+
+  /* No celular cada professor vira um bloco: nome em cima, números com rótulo. */
+  .ai-teachers__table thead {
+    display: none;
+  }
+
+  .ai-teachers__table,
+  .ai-teachers__table tbody,
+  .ai-teachers__table tr,
+  .ai-teachers__table th,
+  .ai-teachers__table td {
+    display: block;
+    width: 100%;
+  }
+
+  .ai-teachers__table tr {
+    padding: 8px 0;
+    border-bottom: 1px solid var(--border-soft);
+  }
+
+  .ai-teachers__table th,
+  .ai-teachers__table td {
+    padding: 2px 0;
+    border: 0;
+  }
+
+  .ai-teachers__table td.num {
+    display: flex;
+    justify-content: space-between;
+    text-align: right;
+  }
+
+  .ai-teachers__table td.num::before {
+    content: attr(data-label);
+    color: var(--text-muted);
+  }
+
+  .ai-teachers__detail td {
+    padding: 6px 0 4px 12px;
   }
 }

@@ -16,6 +16,7 @@ import (
 	"time"
 
 	"github.com/tonnarruda/didax/backend/internal/domain/credits"
+	"github.com/tonnarruda/didax/backend/internal/domain/identity"
 	"github.com/tonnarruda/didax/backend/internal/domain/lessonplan"
 	"github.com/tonnarruda/didax/backend/internal/domain/school"
 	"github.com/tonnarruda/didax/backend/internal/domain/usage"
@@ -330,62 +331,131 @@ type FeatureUsage struct {
 	Credits int
 }
 
+// TeacherUsage é o consumo de um professor: mês corrente, mês anterior e o
+// detalhe por funcionalidade do mês corrente (CR-11).
+type TeacherUsage struct {
+	UserID      string
+	Name        string
+	Active      bool // professor ativo hoje; desativado aparece se usou no mês ou no anterior
+	Credits     int
+	PrevCredits int
+	ByFeature   []FeatureUsage
+}
+
+// StaffUsage é o consumo de quem não é professor (coordenação, administração)
+// ou de usuário que não existe mais. Fica separado dos professores.
+type StaffUsage struct {
+	UserID  string
+	Name    string
+	Role    lessonplan.Role // vazio: usuário removido
+	Credits int
+}
+
 // MonthUsage é o saldo do mês mais o consumo por usuário e por funcionalidade (CR-11).
 type MonthUsage struct {
 	Balance
-	ByUser    []UserUsage
-	ByFeature []FeatureUsage
+	PrevPeriod string
+	ByUser     []UserUsage // todos os usuários com consumo, maior primeiro (backoffice)
+	ByFeature  []FeatureUsage
+	// ByTeacher traz todos os professores ativos, inclusive os que não usaram
+	// a IA, e os desativados que usaram no mês ou no anterior.
+	ByTeacher []TeacherUsage
+	// Staff traz coordenação, administração e usuários removidos com consumo no mês.
+	Staff []StaffUsage
 }
 
-// WithUsers liga a busca de nomes para o consumo por usuário.
+// WithUsers liga a busca de nomes e papéis para o consumo por usuário.
 func (s *Service) WithUsers(users ports.UserDirectory) *Service {
 	s.users = users
 	return s
 }
 
-// Usage devolve o saldo e o consumo líquido do mês corrente: débitos e
-// excedentes menos devoluções. Liberações de pacote não entram.
+// netCredits é o efeito de uma linha no consumo: débitos e excedentes somam,
+// devoluções subtraem; liberação e ajuste de pacote não são consumo.
+func netCredits(e credits.Entry) (int, bool) {
+	switch e.Kind {
+	case credits.KindDebit, credits.KindOverage:
+		return e.Credits, true
+	case credits.KindRefund:
+		return -e.Credits, true
+	}
+	return 0, false
+}
+
+func sortFeatures(m map[usage.Feature]int) []FeatureUsage {
+	out := make([]FeatureUsage, 0, len(m))
+	for f, n := range m {
+		if n != 0 {
+			out = append(out, FeatureUsage{Feature: f, Credits: n})
+		}
+	}
+	sort.Slice(out, func(i, j int) bool {
+		if out[i].Credits != out[j].Credits {
+			return out[i].Credits > out[j].Credits
+		}
+		return out[i].Feature < out[j].Feature
+	})
+	return out
+}
+
+// Usage devolve o saldo e o consumo líquido do mês corrente, com o mês
+// anterior para comparação.
 func (s *Service) Usage(ctx context.Context, tenantID string) (MonthUsage, error) {
 	b, err := s.Balance(ctx, tenantID)
 	if err != nil {
 		return MonthUsage{}, err
 	}
+	prevPeriod := credits.PreviousPeriod(b.Period)
 	entries, err := s.store.ListCreditEntriesInPeriod(ctx, tenantID, b.Period)
 	if err != nil {
 		return MonthUsage{}, err
 	}
+	prevEntries, err := s.store.ListCreditEntriesInPeriod(ctx, tenantID, prevPeriod)
+	if err != nil {
+		return MonthUsage{}, err
+	}
+
 	byUser := map[string]int{}
+	prevByUser := map[string]int{}
 	byFeature := map[usage.Feature]int{}
+	userFeatures := map[string]map[usage.Feature]int{}
 	for _, e := range entries {
-		var n int
-		switch e.Kind {
-		case credits.KindDebit, credits.KindOverage:
-			n = e.Credits
-		case credits.KindRefund:
-			n = -e.Credits
-		default:
+		n, ok := netCredits(e)
+		if !ok {
 			continue
 		}
 		byUser[e.UserID] += n
 		byFeature[e.Feature] += n
+		if userFeatures[e.UserID] == nil {
+			userFeatures[e.UserID] = map[usage.Feature]int{}
+		}
+		userFeatures[e.UserID][e.Feature] += n
 	}
-	names := map[string]string{}
+	for _, e := range prevEntries {
+		if n, ok := netCredits(e); ok {
+			prevByUser[e.UserID] += n
+		}
+	}
+
+	type person struct {
+		name   string
+		role   lessonplan.Role
+		active bool
+	}
+	people := map[string]person{}
 	if s.users != nil {
 		if list, err := s.users.ListUsersByTenant(ctx, tenantID); err == nil {
 			for _, u := range list {
-				names[u.ID] = u.Name
+				people[u.ID] = person{name: u.Name, role: u.Role, active: u.Status.Effective() == identity.StatusActive}
 			}
 		}
 	}
-	out := MonthUsage{Balance: b, ByUser: []UserUsage{}, ByFeature: []FeatureUsage{}}
+
+	out := MonthUsage{Balance: b, PrevPeriod: prevPeriod, ByUser: []UserUsage{}, ByFeature: sortFeatures(byFeature),
+		ByTeacher: []TeacherUsage{}, Staff: []StaffUsage{}}
 	for id, n := range byUser {
 		if n != 0 {
-			out.ByUser = append(out.ByUser, UserUsage{UserID: id, Name: names[id], Credits: n})
-		}
-	}
-	for f, n := range byFeature {
-		if n != 0 {
-			out.ByFeature = append(out.ByFeature, FeatureUsage{Feature: f, Credits: n})
+			out.ByUser = append(out.ByUser, UserUsage{UserID: id, Name: people[id].name, Credits: n})
 		}
 	}
 	sort.Slice(out.ByUser, func(i, j int) bool {
@@ -394,11 +464,42 @@ func (s *Service) Usage(ctx context.Context, tenantID string) (MonthUsage, error
 		}
 		return out.ByUser[i].UserID < out.ByUser[j].UserID
 	})
-	sort.Slice(out.ByFeature, func(i, j int) bool {
-		if out.ByFeature[i].Credits != out.ByFeature[j].Credits {
-			return out.ByFeature[i].Credits > out.ByFeature[j].Credits
+
+	for id, p := range people {
+		if p.role != lessonplan.RoleProfessor {
+			continue
 		}
-		return out.ByFeature[i].Feature < out.ByFeature[j].Feature
+		if !p.active && byUser[id] == 0 && prevByUser[id] == 0 {
+			continue
+		}
+		out.ByTeacher = append(out.ByTeacher, TeacherUsage{
+			UserID: id, Name: p.name, Active: p.active, Credits: byUser[id], PrevCredits: prevByUser[id],
+			ByFeature: sortFeatures(userFeatures[id]),
+		})
+	}
+	sort.Slice(out.ByTeacher, func(i, j int) bool {
+		a, b := out.ByTeacher[i], out.ByTeacher[j]
+		if a.Credits != b.Credits {
+			return a.Credits > b.Credits
+		}
+		if a.Name != b.Name {
+			return a.Name < b.Name
+		}
+		return a.UserID < b.UserID
+	})
+
+	for id, n := range byUser {
+		p, known := people[id]
+		if n == 0 || (known && p.role == lessonplan.RoleProfessor) {
+			continue
+		}
+		out.Staff = append(out.Staff, StaffUsage{UserID: id, Name: p.name, Role: p.role, Credits: n})
+	}
+	sort.Slice(out.Staff, func(i, j int) bool {
+		if out.Staff[i].Credits != out.Staff[j].Credits {
+			return out.Staff[i].Credits > out.Staff[j].Credits
+		}
+		return out.Staff[i].UserID < out.Staff[j].UserID
 	})
 	return out, nil
 }

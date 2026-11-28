@@ -133,6 +133,22 @@ type creditFeatureResponse struct {
 	Credits int    `json:"credits"`
 }
 
+type creditTeacherResponse struct {
+	UserID      string                  `json:"user_id"`
+	Name        string                  `json:"name"`
+	Active      bool                    `json:"active"`
+	Credits     int                     `json:"credits"`
+	PrevCredits int                     `json:"prev_credits"`
+	ByFeature   []creditFeatureResponse `json:"by_feature"`
+}
+
+type creditStaffResponse struct {
+	UserID  string `json:"user_id"`
+	Name    string `json:"name"`
+	Role    string `json:"role"`
+	Credits int    `json:"credits"`
+}
+
 type creditsResponse struct {
 	Period     string                  `json:"period"`
 	Mode       string                  `json:"mode"`
@@ -145,6 +161,11 @@ type creditsResponse struct {
 	Grants     []creditGrantResponse   `json:"grants"`
 	ByUser     []creditUserResponse    `json:"by_user"`
 	ByFeature  []creditFeatureResponse `json:"by_feature"`
+	// SPEC-018 CR-11: todos os professores (inclusive sem uso), com o mês
+	// anterior e o detalhe por funcionalidade; coordenação à parte.
+	PrevPeriod string                  `json:"prev_period"`
+	ByTeacher  []creditTeacherResponse `json:"by_teacher"`
+	Staff      []creditStaffResponse   `json:"staff"`
 }
 
 // getAICredits é o saldo de créditos da escola (CR-11). Coordenação e
@@ -188,6 +209,21 @@ func (s *Server) getAICredits(w http.ResponseWriter, r *http.Request) {
 	}
 	for _, x := range u.ByFeature {
 		out.ByFeature = append(out.ByFeature, creditFeatureResponse{Feature: string(x.Feature), Credits: x.Credits})
+	}
+	out.PrevPeriod = u.PrevPeriod
+	out.ByTeacher = make([]creditTeacherResponse, 0, len(u.ByTeacher))
+	for _, t := range u.ByTeacher {
+		feats := make([]creditFeatureResponse, 0, len(t.ByFeature))
+		for _, f := range t.ByFeature {
+			feats = append(feats, creditFeatureResponse{Feature: string(f.Feature), Credits: f.Credits})
+		}
+		out.ByTeacher = append(out.ByTeacher, creditTeacherResponse{
+			UserID: t.UserID, Name: t.Name, Active: t.Active, Credits: t.Credits, PrevCredits: t.PrevCredits, ByFeature: feats,
+		})
+	}
+	out.Staff = make([]creditStaffResponse, 0, len(u.Staff))
+	for _, x := range u.Staff {
+		out.Staff = append(out.Staff, creditStaffResponse{UserID: x.UserID, Name: x.Name, Role: string(x.Role), Credits: x.Credits})
 	}
 	writeJSON(w, http.StatusOK, out)
 }
