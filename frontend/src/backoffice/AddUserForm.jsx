@@ -12,7 +12,6 @@ export default function AddUserForm({ school, onAdded, onCancel }) {
   const [role, setRole] = useState('coordenador')
   const [name, setName] = useState('')
   const [email, setEmail] = useState('')
-  const [username, setUsername] = useState('')
   const [classIds, setClassIds] = useState([])
   const [classes, setClasses] = useState(null)
   const [error, setError] = useState('')
@@ -32,7 +31,7 @@ export default function AddUserForm({ school, onAdded, onCancel }) {
   const submit = async (event) => {
     event.preventDefault()
     if (!name.trim()) return setError('Informe o nome.')
-    if (!needsClass && !email.trim() && !username.trim()) return setError('Informe o e-mail (ou um usuário).')
+    if (!needsClass && !email.trim()) return setError('Informe o e-mail.')
     if (needsClass && classIds.length === 0) return setError('Escolha pelo menos uma turma para o aluno.')
     setBusy(true)
     setError('')
@@ -41,7 +40,6 @@ export default function AddUserForm({ school, onAdded, onCancel }) {
         role,
         name: name.trim(),
         email: email.trim(),
-        username: username.trim(),
         class_ids: classIds,
       })
       onAdded(invite)
@@ -95,28 +93,23 @@ export default function AddUserForm({ school, onAdded, onCancel }) {
           <label className="field__label" htmlFor={`${uid}-name`}>
             Nome
           </label>
-          <input id={`${uid}-name`} className="input" value={name} maxLength={120} onChange={(e) => setName(e.target.value)} />
+          <input
+            id={`${uid}-name`}
+            className="input"
+            value={name}
+            maxLength={120}
+            onChange={(e) => setName(e.target.value)}
+            aria-describedby={`${uid}-name-hint`}
+          />
+          <span id={`${uid}-name-hint`} className="field__hint">
+            O usuário de acesso é gerado como nome.sobrenome.
+          </span>
         </div>
         <div className="field">
           <label className="field__label" htmlFor={`${uid}-email`}>
             E-mail{needsClass ? ' (opcional)' : ''}
           </label>
           <input id={`${uid}-email`} className="input" type="email" value={email} onChange={(e) => setEmail(e.target.value)} />
-        </div>
-        <div className="field">
-          <label className="field__label" htmlFor={`${uid}-user`}>
-            Usuário (opcional)
-          </label>
-          <input
-            id={`${uid}-user`}
-            className="input bo__mono"
-            value={username}
-            onChange={(e) => setUsername(e.target.value.toLowerCase())}
-            aria-describedby={`${uid}-user-hint`}
-          />
-          <span id={`${uid}-user-hint`} className="field__hint">
-            {needsClass ? 'Sem e-mail nem usuário, o sistema gera um pelo nome e turma.' : 'Para quem não usa e-mail.'}
-          </span>
         </div>
         {(needsClass || role === 'professor') && (
           <fieldset className="bo__wide bo__classpick">

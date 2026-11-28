@@ -581,3 +581,36 @@ func (r *Repo) ListUsableInvitesExpiring(ctx context.Context, from, to time.Time
 	}
 	return out, cur.Err()
 }
+
+// ListUsersWithoutUsername lista quem ainda não tem usuário (cadastros
+// anteriores ao usuário obrigatório), para o backfill na subida.
+func (r *Repo) ListUsersWithoutUsername(ctx context.Context) ([]*identity.User, error) {
+	cur, err := r.users.Find(ctx, bson.M{"username": bson.M{"$in": bson.A{nil, ""}}},
+		options.Find().SetSort(bson.D{{Key: "created_at", Value: 1}, {Key: "_id", Value: 1}}))
+	if err != nil {
+		return nil, err
+	}
+	defer cur.Close(ctx)
+	out := make([]*identity.User, 0)
+	for cur.Next(ctx) {
+		var d userDoc
+		if err := cur.Decode(&d); err != nil {
+			return nil, err
+		}
+		out = append(out, d.toDomain())
+	}
+	return out, cur.Err()
+}
+
+// SetUsernameIfMissing grava o usuário com $set só se o cadastro ainda não
+// tiver um: não sobrescreve o resto nem um usuário gravado no meio-tempo.
+// Usuário já em uso por outra pessoa devolve Conflict.
+func (r *Repo) SetUsernameIfMissing(ctx context.Context, userID, username string) error {
+	_, err := r.users.UpdateOne(ctx,
+		bson.M{"_id": userID, "username": bson.M{"$in": bson.A{nil, ""}}},
+		bson.M{"$set": bson.M{"username": identity.NormalizeUsername(username)}})
+	if mongo.IsDuplicateKeyError(err) {
+		return lessonplan.Conflict("usuário já existe")
+	}
+	return err
+}

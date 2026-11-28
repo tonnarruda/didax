@@ -314,6 +314,11 @@ function UsersTab({ school, schoolId, onChange }) {
                     <div className="bo__mono bo__sublogin" title={u.login}>
                       {u.login}
                     </div>
+                    {u.username && u.username !== u.login && (
+                      <div className="bo__mono bo__sublogin" title={`Usuário: ${u.username}`}>
+                        {u.username}
+                      </div>
+                    )}
                   </td>
                   {showRole && (
                     <td data-label="Papel" className="bo__nowrap">

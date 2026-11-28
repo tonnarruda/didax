@@ -48,11 +48,11 @@ func TestAddUserStudentIntoTeacherClass(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if u.Login != "joao.pedro.6anob" {
+	if u.Login != "joao.pedro" {
 		t.Fatalf("usuário gerado = %q", u.Login)
 	}
 	got, _ := e.repo.FindClassByID(ctx, "sch_a", "cls_manual")
-	stu := e.user(t, "joao.pedro.6anob")
+	stu := e.user(t, "joao.pedro")
 	if !got.HasStudent(stu.ID) || !contains(stu.ClassIDs, "cls_manual") {
 		t.Fatalf("matrícula: turma=%+v aluno=%v", got.Students, stu.ClassIDs)
 	}
@@ -80,5 +80,36 @@ func TestAddUserValidation(t *testing.T) {
 	}
 	if users, _ := e.repo.ListUsersByTenant(ctx, "sch_a"); len(users) != 0 {
 		t.Fatalf("gravou %d usuários", len(users))
+	}
+}
+
+// Usuário obrigatório: pela tela, um aluno homônimo sem e-mail é pessoa nova
+// ("nome.sobrenome2"), não "já cadastrado".
+func TestAddUserHomonymStudentGetsSuffix(t *testing.T) {
+	e := newEnv(t)
+	ctx := context.Background()
+	c, _ := classroom.New("cls_manual", "sch_a", "usr_prof", "6º ano B", "6º ano", "", e.clock.Now())
+	if err := e.repo.InsertClass(ctx, c); err != nil {
+		t.Fatal(err)
+	}
+	in := backoffice.AddUserInput{Role: "aluno", Name: "João Pedro", Classes: []string{"cls_manual"}}
+	a, err := e.svc.AddUser(ctx, "sch_a", in)
+	if err != nil {
+		t.Fatal(err)
+	}
+	b, err := e.svc.AddUser(ctx, "sch_a", in)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if a.Login != "joao.pedro" || b.Login != "joao.pedro2" {
+		t.Fatalf("logins = %q, %q", a.Login, b.Login)
+	}
+	// Coordenadora com e-mail também ganha usuário e entra pelos dois.
+	d, err := e.svc.AddUser(ctx, "sch_a", backoffice.AddUserInput{Role: "coordenador", Name: "Ana Diretora", Email: "ana@escola.com.br"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if u := e.user(t, "ana.diretora"); d.Username != "ana.diretora" || u.Email != "ana@escola.com.br" {
+		t.Fatalf("usuário da coordenadora: %+v", u)
 	}
 }

@@ -129,7 +129,7 @@ func TestImportCreatesSchoolDirectory(t *testing.T) {
 		t.Errorf("matrículas = %d, quer 4", rep.Enrollments)
 	}
 
-	ana := e.user(t, "ana.souza.5a") // usuário gerado (IM-06)
+	ana := e.user(t, "ana.souza") // usuário gerado (IM-06)
 	bruno := e.user(t, "familia.melo@mail.com")
 	carla := e.user(t, "carla.d")
 	marcia := e.user(t, "marcia@escola.com")
@@ -187,14 +187,14 @@ func TestImportCreatesSchoolDirectory(t *testing.T) {
 	// O link funciona: aceitar o convite e entrar com o usuário gerado.
 	var anaToken string
 	for _, u := range rep.Users {
-		if u.Login == "ana.souza.5a" {
+		if u.Login == "ana.souza" {
 			anaToken = u.InviteToken
 		}
 	}
 	if err := e.ids.AcceptInvite(ctx, anaToken, "senha-da-ana"); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := e.ids.Login(ctx, appidentity.Credentials{Login: "ana.souza.5a", Password: "senha-da-ana"}); err != nil {
+	if _, err := e.ids.Login(ctx, appidentity.Credentials{Login: "ana.souza", Password: "senha-da-ana"}); err != nil {
 		t.Fatalf("login do aluno importado: %v", err)
 	}
 }
@@ -314,12 +314,6 @@ func TestImportValidationErrors(t *testing.T) {
 		{name: "e-mail inválido", users: "papel,nome,email\nprofessor,M,marcia.x.com\n", want: "e-mail inválido"},
 		{name: "usuário inválido", users: "papel,nome,usuario\nprofessor,M,ma\n", want: "usuario inválido"},
 		{name: "login repetido", users: "papel,nome,email\nprofessor,A,a@x.com\ncoordenador,B,A@X.com\n", want: "repetido: já aparece na linha 2"},
-		{
-			name:    "mesmo nome na mesma turma",
-			classes: "codigo,nome,professor\n5A,5A,m@x.com\n",
-			users:   "papel,nome,email,turmas\nprofessor,M,m@x.com,\naluno,Ana Souza,,5A\naluno,Ana Souza,,5A\n",
-			want:    "informe a coluna usuario",
-		},
 		{name: "turma inexistente", users: "papel,nome,turmas\naluno,Ana,9Z\n", want: `turma "9Z" não está`},
 		{name: "professor da turma inexistente", classes: "codigo,nome,professor\n5A,5A,ninguem@x.com\n", want: "não está em usuarios.csv nem cadastrado"},
 		{
@@ -349,17 +343,6 @@ func TestImportValidationErrors(t *testing.T) {
 				}
 			},
 			want: "papel professor",
-		},
-		{
-			name:    "usuário gerado já é de outro aluno",
-			classes: "codigo,nome,professor\n5A,5A,m@x.com\n",
-			users:   "papel,nome,email,turmas\nprofessor,M,m@x.com,\naluno,Ana Souza,,5A\n",
-			setup: func(t *testing.T, e env) {
-				if _, err := e.ids.CreatePendingUser(context.Background(), domainid.User{Username: "ana.souza.5a", Name: "Ana Souza Lima", Role: lessonplan.RoleStudent, TenantID: "sch_a"}); err != nil {
-					t.Fatal(err)
-				}
-			},
-			want: "já pertence a outro aluno",
 		},
 		{
 			name:  "e-mail e usuário de pessoas diferentes",
@@ -447,7 +430,7 @@ func TestImportInStagesUsesExistingRecords(t *testing.T) {
 		t.Fatalf("matrículas = %d", rep.Enrollments)
 	}
 	c, _ := e.repo.FindClassByID(ctx, "sch_a", backoffice.ClassID("sch_a", "5A"))
-	ana := e.user(t, "ana.souza.5a")
+	ana := e.user(t, "ana.souza")
 	if !c.HasStudent(ana.ID) || !contains(ana.ClassIDs, c.ID) {
 		t.Fatalf("matrícula em turma existente falhou: %+v / %v", c.Students, ana.ClassIDs)
 	}
@@ -516,5 +499,49 @@ func TestOperatorOperations(t *testing.T) {
 	}
 	if _, err := e.ids.InspectInvite(ctx, inv.Token); err == nil {
 		t.Fatal("desativar deveria revogar o convite")
+	}
+}
+
+// Usuário obrigatório: sem a coluna usuario, todo mundo ganha "nome.sobrenome";
+// homônimos (no arquivo ou no sistema) ganham sufixo e reimportar não duplica.
+func TestImportGeneratesNameSurnameUsername(t *testing.T) {
+	e := newEnv(t)
+	ctx := context.Background()
+	// Homônima em outra escola já ocupa "ana.souza": o usuário é global.
+	if _, err := e.ids.CreatePendingUser(ctx, domainid.User{Name: "Ana Souza", Role: lessonplan.RoleStudent, TenantID: "sch_b"}); err != nil {
+		t.Fatal(err)
+	}
+	const classes = "codigo,nome,professor\n5A,5A,marcia@escola.com\n"
+	const users = "papel,nome,email,turmas\nprofessor,Márcia da Silva Lima,marcia@escola.com,\ncoordenador,Prof. Célia,celia@escola.com,\naluno,Ana Beatriz Souza,,5A\naluno,Ana Souza,,5A\n"
+	rep := e.mustImport(t, parseInput(t, classes, users))
+	if len(rep.Users) != 4 {
+		t.Fatalf("usuários = %+v", rep.Users)
+	}
+	marcia := e.user(t, "marcia@escola.com")
+	if marcia.Username != "marcia.lima" {
+		t.Fatalf("professora com e-mail = %q, quer marcia.lima", marcia.Username)
+	}
+	if e.user(t, "marcia.lima").ID != marcia.ID {
+		t.Fatal("login pelo usuário não acha a professora")
+	}
+	if got := e.user(t, "celia@escola.com").Username; got != "celia" {
+		t.Fatalf("título abreviado = %q, quer celia", got)
+	}
+	// As duas alunas sem e-mail viram ana.souza2 e ana.souza3 (ana.souza é da outra escola).
+	first, second := e.user(t, "ana.souza2"), e.user(t, "ana.souza3")
+	if first.Name != "Ana Beatriz Souza" || second.Name != "Ana Souza" || first.TenantID != "sch_a" {
+		t.Fatalf("homônimas: %+v / %+v", first, second)
+	}
+
+	// Reimportar o mesmo arquivo reconhece todo mundo: nada novo.
+	again := e.mustImport(t, parseInput(t, classes, users))
+	for _, u := range again.Users {
+		if u.Outcome == backoffice.OutcomeCreated {
+			t.Fatalf("reimportar criou de novo: %+v", u)
+		}
+	}
+	all, _ := e.repo.ListUsersByTenant(ctx, "sch_a")
+	if len(all) != 4 {
+		t.Fatalf("escola tem %d usuários, quer 4", len(all))
 	}
 }

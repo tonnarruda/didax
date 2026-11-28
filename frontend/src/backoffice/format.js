@@ -84,7 +84,7 @@ export function filterUsers(users, { text = '', role = '', status = '' } = {}) {
     (u) =>
       (!role || u.role === role) &&
       (!status || u.status === status) &&
-      (!q || u.name.toLowerCase().includes(q) || u.login.toLowerCase().includes(q)),
+      (!q || u.name.toLowerCase().includes(q) || u.login.toLowerCase().includes(q) || (u.username ?? '').toLowerCase().includes(q)),
   )
 }
 
@@ -95,10 +95,10 @@ function csvCell(value) {
 
 /**
  * CSV de convites igual ao da CLI (IM-13): ";" e BOM para o Excel em português.
- * @param {Array<{line:number, role:string, name:string, login:string, outcome:string, invite_link?:string, invite_expires_at?:string}>} users
+ * @param {Array<{line:number, role:string, name:string, login:string, username?:string, outcome:string, invite_link?:string, invite_expires_at?:string}>} users
  */
 export function invitesCsv(users) {
-  const header = ['linha', 'papel', 'nome', 'login', 'situacao', 'link_convite', 'expira_em']
+  const header = ['linha', 'papel', 'nome', 'login', 'situacao', 'link_convite', 'expira_em', 'usuario']
   const rows = users.map((u) => [
     u.line,
     u.role,
@@ -107,6 +107,7 @@ export function invitesCsv(users) {
     u.outcome,
     u.invite_link ?? '',
     u.invite_expires_at ? formatDateTime(u.invite_expires_at) : '',
+    u.username ?? '',
   ])
   return '﻿' + [header, ...rows].map((r) => r.map(csvCell).join(';')).join('\r\n') + '\r\n'
 }

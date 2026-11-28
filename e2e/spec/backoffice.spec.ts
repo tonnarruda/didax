@@ -108,15 +108,17 @@ describe('Backoffice', () => {
     ])
     expect(download.suggestedFilename()).toBe('convites-sch_escola-piloto.csv')
     const content = readFileSync((await download.path())!, 'utf8')
-    expect(content.startsWith('﻿linha;papel;nome;login;situacao;link_convite;expira_em')).toBe(true)
-    expect(content).toContain('ana.souza.5a;criado;http://127.0.0.1:5173/convite#token=tok-ana.souza.5a')
+    expect(content.startsWith('﻿linha;papel;nome;login;situacao;link_convite;expira_em;usuario')).toBe(true)
+    expect(content).toContain('ana.souza;criado;http://127.0.0.1:5173/convite#token=tok-ana.souza;')
+    // Professora com e-mail também tem usuário gerado (nome.sobrenome).
+    expect(content).toMatch(/Márcia Lima;marcia@escola\.com;criado;[^\r\n]*;marcia\.lima\r\n/)
 
     await page.getByRole('link', { name: 'Usuários' }).click()
     // A lista separa por papel e abre na primeira aba com gente (Professores,
     // aqui): a aluna importada fica na aba Alunos.
     await page.getByRole('tablist', { name: 'Papel' }).getByRole('tab', { name: /^Alunos/ }).click()
     const ana = page.getByRole('row', { name: /Ana Souza/ })
-    await expect(ana).toContainText('ana.souza.5a')
+    await expect(ana).toContainText('ana.souza')
     await expect(ana).toContainText('Aguardando senha')
     await expect(page.locator('.bo__subtitle')).toContainText('1 aluno · 0 ativos · 2 aguardando senha · 1 turma')
   })
@@ -579,10 +581,23 @@ describe('Backoffice', () => {
     await expect(form.getByRole('alert')).toHaveText('Escolha pelo menos uma turma para o aluno.')
     expect(api.addUserCalls).toHaveLength(0)
     await form.getByLabel('5º ano A').check()
-    await form.getByLabel('Usuário (opcional)').fill('joana.lima')
+    // Não há mais campo de usuário: ele é sempre gerado como nome.sobrenome.
+    await expect(form.getByLabel('Usuário (opcional)')).toHaveCount(0)
     await form.getByRole('button', { name: 'Salvar e gerar convite' }).click()
     await expect(page.getByLabel('Link de convite')).toBeVisible()
-    expect(api.addUserCalls[0]).toMatchObject({ role: 'aluno', username: 'joana.lima', class_ids: ['cls_0'] })
+    await expect(page.getByText('Link de Joana Lima (joana.lima)')).toBeVisible()
+    expect(api.addUserCalls[0]).toMatchObject({ role: 'aluno', class_ids: ['cls_0'] })
+    expect(api.addUserCalls[0]).not.toHaveProperty('username')
+
+    // Coordenadora com e-mail: o convite mostra o usuário gerado ao lado do e-mail.
+    await page.getByRole('button', { name: 'Fechar' }).click()
+    await page.getByRole('button', { name: 'Adicionar usuário' }).click()
+    const form2 = page.getByRole('form', { name: 'Adicionar usuário' })
+    await form2.getByLabel('Nome', { exact: true }).fill('Célia da Costa Reis')
+    await form2.getByLabel('E-mail').fill('celia@escola.com')
+    await form2.getByRole('button', { name: 'Salvar e gerar convite' }).click()
+    await expect(page.getByText('Link de Célia da Costa Reis (celia@escola.com)')).toBeVisible()
+    await expect(page.getByRole('status').getByText('celia.reis', { exact: true })).toBeVisible()
   })
 
   it('login inválido mostra erro e o login vai sempre para o Painel @regression', async ({ actor, page }) => {

@@ -45,7 +45,22 @@ const EMPTY_PROFILE: Omit<Profile, 'name'> = {
   address: { cep: '', street: '', number: '', complement: '', district: '', city: '', uf: '' },
   contact: { name: '', email: '', phone: '' },
 }
-type User = { id: string; name: string; role: string; login: string; status: string; classes: string[]; school: string }
+type User = { id: string; name: string; role: string; login: string; username?: string; status: string; classes: string[]; school: string }
+
+const PARTICLES = new Set(['de', 'da', 'do', 'das', 'dos', 'e'])
+
+/** Espelho simplificado do backend: usuário "nome.sobrenome", sem acento nem partícula. */
+export function nameSurname(name: string): string {
+  const words = name
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase()
+    .split(/\s+/)
+    .map((w) => w.replace(/[^a-z0-9]/g, ''))
+    .filter(Boolean)
+  while (words.length > 1 && PARTICLES.has(words[words.length - 1])) words.pop()
+  return words.length > 1 ? `${words[0]}.${words[words.length - 1]}` : (words[0] ?? '')
+}
 
 const OPERATOR = { email: 'ops@didax.com.br', password: 'senha-operador', id: 'opr_1', name: 'Operadora Didax' }
 const TOKEN = 'mock-operator-token'
@@ -224,13 +239,19 @@ export class BackofficeApi {
         if (body.role === 'aluno' && !(body.class_ids ?? []).length) {
           return this.err(422, 'validation_failed', 'aluno precisa de pelo menos uma turma')
         }
-        const login = String(body.email || body.username || '').trim().toLowerCase()
-        if (!login) return this.err(422, 'validation_failed', `${body.role} precisa de email ou usuario`)
+        const email = String(body.email ?? '').trim().toLowerCase()
+        if (!email && body.role !== 'aluno') return this.err(422, 'validation_failed', `${body.role} precisa de email ou usuario`)
+        // Usuário obrigatório, gerado do nome; homônimo ganha sufixo.
+        const base = nameSurname(String(body.name))
+        let username = base
+        for (let i = 2; this.users.some((u) => u.username === username || u.login === username); i++) username = `${base}${i}`
+        const login = email || username
         if (this.users.some((u) => u.login === login)) return this.err(409, 'conflict', 'esta pessoa já está cadastrada')
-        this.users.push({ id: `usr_${login}`, name: body.name, role: body.role, login, status: 'pending', classes: [], school: school.id })
+        this.users.push({ id: `usr_${login}`, name: body.name, role: body.role, login, username, status: 'pending', classes: [], school: school.id })
         this.log('usuario.adicionar', school.id, login)
         return this.json(201, {
           login,
+          username,
           name: body.name,
           link: `http://127.0.0.1:5173/convite#token=novo-${login}`,
           expires_at: '2026-11-21T12:00:00Z',
@@ -292,20 +313,21 @@ export class BackofficeApi {
       .filter((l) => /^(professor|aluno|coordenador);/.test(l))
       .map((l) => l.split(';'))
     const users = rows.map((r, i) => {
-      const login = r[2] || r[3] || `${r[1].toLowerCase().replace(/\s+/g, '.')}.${(r[4] ?? '').toLowerCase()}`
-      return { line: i + 2, role: r[0], name: r[1], login, classes: r[4] ? r[4].split('|') : [] }
+      const username = r[3] || nameSurname(r[1])
+      const login = r[2] || username
+      return { line: i + 2, role: r[0], name: r[1], login, username, classes: r[4] ? r[4].split('|') : [] }
     })
     const enrollments = users.filter((u) => u.role === 'aluno').reduce((n, u) => n + u.classes.length, 0)
     if (dryRun) {
       return this.json(200, {
         ...base,
-        users: users.map((u) => ({ line: u.line, role: u.role, name: u.name, login: u.login, outcome: 'seria criado' })),
+        users: users.map((u) => ({ line: u.line, role: u.role, name: u.name, login: u.login, username: u.username, outcome: 'seria criado' })),
         classes: [{ line: 2, code: '5A', name: '5º ano A', outcome: 'seria criada' }],
         enrollments,
       })
     }
     for (const u of users) {
-      this.users.push({ id: `usr_${u.login}`, name: u.name, role: u.role, login: u.login, status: 'pending', classes: u.classes.map(() => '5º ano A'), school: school.id })
+      this.users.push({ id: `usr_${u.login}`, name: u.name, role: u.role, login: u.login, username: u.username, status: 'pending', classes: u.classes.map(() => '5º ano A'), school: school.id })
     }
     this.log('importacao', school.id, school.id, `${users.length} usuário(s)`)
     return this.json(200, {
@@ -315,6 +337,7 @@ export class BackofficeApi {
         role: u.role,
         name: u.name,
         login: u.login,
+        username: u.username,
         outcome: 'criado',
         invite_link: `http://127.0.0.1:5173/convite#token=tok-${u.login}`,
         invite_expires_at: '2026-11-21T12:00:00Z',

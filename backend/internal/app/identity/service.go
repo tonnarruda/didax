@@ -320,6 +320,9 @@ func (s *Service) endUserSessions(ctx context.Context, userID string) error {
 // CreateUser grava um usuário ativo no diretório com senha hasheada (US-05).
 func (s *Service) CreateUser(ctx context.Context, u domainid.User, password string) error {
 	normalizeUser(&u)
+	if err := s.ensureUsername(ctx, &u); err != nil {
+		return err
+	}
 	if u.Status == "" {
 		u.Status = domainid.StatusActive
 	}
@@ -351,6 +354,9 @@ func (s *Service) CreatePendingUser(ctx context.Context, u domainid.User) (*doma
 			prefix = "stu"
 		}
 		u.ID = s.ids.NewID(prefix)
+	}
+	if err := s.ensureUsername(ctx, &u); err != nil {
+		return nil, err
 	}
 	if err := u.Validate(); err != nil {
 		return nil, err
@@ -401,6 +407,87 @@ func (s *Service) SetUserStatus(ctx context.Context, userID string, status domai
 func normalizeUser(u *domainid.User) {
 	u.Email = domainid.NormalizeEmail(u.Email)
 	u.Username = domainid.NormalizeUsername(u.Username)
+}
+
+// ensureUsername preenche o usuário obrigatório "nome.sobrenome" de quem chega
+// sem um, escolhendo o primeiro livre no diretório.
+func (s *Service) ensureUsername(ctx context.Context, u *domainid.User) error {
+	if u.Username != "" {
+		return nil
+	}
+	name, err := domainid.PickUsername(u.Name, s.usernameTaken(ctx))
+	if err != nil {
+		return err
+	}
+	u.Username = name
+	return nil
+}
+
+func (s *Service) usernameTaken(ctx context.Context) func(string) (bool, error) {
+	return func(c string) (bool, error) {
+		_, err := s.users.FindUserByUsername(ctx, c)
+		if lessonplan.CodeOf(err) == lessonplan.CodeNotFound {
+			return false, nil
+		}
+		return err == nil, err
+	}
+}
+
+// usernameBackfiller é o diretório que sabe completar o usuário de cadastros
+// antigos. Mongo e memrepo implementam; fakes de teste não precisam.
+type usernameBackfiller interface {
+	ListUsersWithoutUsername(ctx context.Context) ([]*domainid.User, error)
+	SetUsernameIfMissing(ctx context.Context, userID, username string) error
+}
+
+// BackfillResult resume o backfill de usuários.
+type BackfillResult struct {
+	Filled  int
+	Skipped []string // IDs cujo nome não rende usuário: precisam de ajuste manual
+}
+
+// BackfillUsernames dá o usuário "nome.sobrenome" a quem foi cadastrado antes
+// dele ser obrigatório. Idempotente: quem já tem usuário não muda, então o
+// login de ninguém troca. Quem não rende usuário pelo nome é pulado (e segue
+// entrando pelo e-mail).
+func (s *Service) BackfillUsernames(ctx context.Context) (BackfillResult, error) {
+	var res BackfillResult
+	repo, ok := s.users.(usernameBackfiller)
+	if !ok {
+		return res, nil
+	}
+	users, err := repo.ListUsersWithoutUsername(ctx)
+	if err != nil {
+		return res, err
+	}
+	for _, u := range users {
+		filled := false
+		// Outra gravação pode tomar o candidato entre a escolha e o $set:
+		// tenta de novo algumas vezes antes de desistir.
+		for attempt := 0; attempt < 3 && !filled; attempt++ {
+			name, err := domainid.PickUsername(u.Name, s.usernameTaken(ctx))
+			if lessonplan.CodeOf(err) == lessonplan.CodeValidation {
+				break
+			}
+			if err != nil {
+				return res, err
+			}
+			err = repo.SetUsernameIfMissing(ctx, u.ID, name)
+			if lessonplan.CodeOf(err) == lessonplan.CodeConflict {
+				continue
+			}
+			if err != nil {
+				return res, err
+			}
+			filled = true
+		}
+		if filled {
+			res.Filled++
+		} else {
+			res.Skipped = append(res.Skipped, u.ID)
+		}
+	}
+	return res, nil
 }
 
 // UpsertUser atualiza o registro do diretório (papel, turmas, nome).

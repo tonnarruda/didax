@@ -4,6 +4,7 @@ import (
 	"context"
 	"strings"
 
+	domainid "github.com/tonnarruda/didax/backend/internal/domain/identity"
 	"github.com/tonnarruda/didax/backend/internal/domain/lessonplan"
 	"github.com/tonnarruda/didax/backend/internal/domain/operator"
 )
@@ -22,22 +23,30 @@ type AddUserInput struct {
 // mesmas regras da importação: é uma importação de uma linha.
 func (s *Service) AddUser(ctx context.Context, schoolID string, in AddUserInput) (*UserResult, error) {
 	// Turmas primeiro: o erro certo é "turma não encontrada", não um efeito colateral.
-	var first string
-	for i, id := range in.Classes {
-		c, err := s.classes.FindClassByID(ctx, schoolID, id)
-		if err != nil {
+	for _, id := range in.Classes {
+		if _, err := s.classes.FindClassByID(ctx, schoolID, id); err != nil {
 			if lessonplan.CodeOf(err) == lessonplan.CodeNotFound {
 				return nil, lessonplan.Invalid("turma não encontrada nesta escola", lessonplan.FieldError{Field: "class_ids", Reason: "invalid"})
 			}
 			return nil, err
 		}
-		if i == 0 {
-			first = c.Name
-		}
 	}
-	// Aluno sem e-mail nem usuário ganha usuário gerado pelo nome + turma.
-	if strings.TrimSpace(in.Email) == "" && strings.TrimSpace(in.Username) == "" && first != "" {
-		in.Username = GenerateUsername(in.Name, first)
+	// Aluno sem e-mail: o usuário é a identidade. Pela tela a intenção é sempre uma
+	// pessoa nova, então um homônimo ganha "nome.sobrenome2" em vez de virar
+	// "já cadastrado". Com e-mail, a importação gera o usuário (US-02).
+	role, _ := parseRole(in.Role)
+	if role == lessonplan.RoleStudent && strings.TrimSpace(in.Email) == "" && strings.TrimSpace(in.Username) == "" {
+		u, err := domainid.PickUsername(in.Name, func(c string) (bool, error) {
+			_, err := s.users.FindUserByUsername(ctx, c)
+			if lessonplan.CodeOf(err) == lessonplan.CodeNotFound {
+				return false, nil
+			}
+			return err == nil, err
+		})
+		if err != nil && lessonplan.CodeOf(err) != lessonplan.CodeValidation {
+			return nil, err
+		}
+		in.Username = u
 	}
 	rep, err := s.Import(ctx, ImportInput{
 		SchoolID:    schoolID,

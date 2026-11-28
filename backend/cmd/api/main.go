@@ -268,6 +268,15 @@ func runWithContext(rootCtx context.Context) error {
 		} else {
 			log.Info("seed de demonstração desligado (AUTH_SEED_DEMO)")
 		}
+		// Usuário obrigatório: cadastros antigos ganham "nome.sobrenome". Falha
+		// aqui não derruba a API: quem ficou sem usuário segue entrando por e-mail.
+		bf, bfErr := idsvc.BackfillUsernames(rootCtx)
+		switch {
+		case bfErr != nil:
+			log.Error("backfill de usuários falhou", slog.Any("err", bfErr), slog.Int("preenchidos", bf.Filled))
+		case bf.Filled > 0 || len(bf.Skipped) > 0:
+			log.Info("backfill de usuários", slog.Int("preenchidos", bf.Filled), slog.Any("sem_usuario", bf.Skipped))
+		}
 	}
 
 	// Backoffice (SPEC-016): só com JWT, porque o token de operador é assinado

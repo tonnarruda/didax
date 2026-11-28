@@ -59,9 +59,10 @@ test('suggestSchoolId tira acento e espaço', () => {
 test('filterUsers por texto, papel e status', () => {
   const users = [
     { name: 'Ana Souza', login: 'ana.souza.5a', role: 'aluno', status: 'pending' },
-    { name: 'Márcia', login: 'marcia@escola.com', role: 'professor', status: 'active' },
+    { name: 'Márcia', login: 'marcia@escola.com', username: 'marcia.lima', role: 'professor', status: 'active' },
   ]
   assert.equal(filterUsers(users, { text: 'ANA' }).length, 1)
+  assert.equal(filterUsers(users, { text: 'marcia.lima' })[0].name, 'Márcia')
   assert.equal(filterUsers(users, { text: 'escola.com' })[0].name, 'Márcia')
   assert.equal(filterUsers(users, { role: 'aluno', status: 'active' }).length, 0)
   assert.equal(filterUsers(users).length, 2)
@@ -70,9 +71,10 @@ test('filterUsers por texto, papel e status', () => {
 test('invitesCsv tem BOM, ";" e escapa campos', () => {
   const csv = invitesCsv([
     { line: 2, role: 'aluno', name: 'Ana; "Bia"', login: 'ana.5a', outcome: 'criado', invite_link: 'https://x/convite#token=t' },
-    { line: 3, role: 'professor', name: 'M', login: 'm@x.com', outcome: 'existente' },
+    { line: 3, role: 'professor', name: 'M', login: 'm@x.com', username: 'm.silva', outcome: 'existente' },
   ])
-  assert.ok(csv.startsWith('﻿linha;papel;nome;login;situacao;link_convite;expira_em\r\n'))
+  assert.ok(csv.startsWith('﻿linha;papel;nome;login;situacao;link_convite;expira_em;usuario\r\n'))
+  assert.ok(csv.includes('3;professor;M;m@x.com;existente;;;m.silva\r\n'))
   assert.ok(csv.includes('2;aluno;"Ana; ""Bia""";ana.5a;criado;https://x/convite#token=t;'))
   assert.ok(csv.includes('3;professor;M;m@x.com;existente;;'))
 })
