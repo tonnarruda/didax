@@ -8,6 +8,7 @@ import { IconSparkles } from './icons/Icons.jsx'
 import { Banner, Field, Modal, Spinner } from './ui.jsx'
 import './SequenceDialog.css'
 import { useAIBlocked } from '../hooks/useAICredits.jsx'
+import AICost from './AICost.jsx'
 
 const MAX_LESSONS = 30
 const same = (a, b) => String(a ?? '').trim() === String(b ?? '').trim()
@@ -104,6 +105,7 @@ export default function SequenceDialog({ annualId, info, period, periodIndex, un
           <button type="button" className="btn btn--ghost" disabled={busy} onClick={onClose}>
             Cancelar
           </button>
+          <AICost feature="plano_sequencia" />
           <button type="button" className="btn btn--ai" disabled={busy || aiBlocked || !dates.length} onClick={submit}>
             {busy ? <Spinner /> : <IconSparkles />}{' '}
             {dates.length ? `Gerar ${dates.length} ${dates.length === 1 ? 'aula' : 'aulas'}` : 'Gerar aulas'}

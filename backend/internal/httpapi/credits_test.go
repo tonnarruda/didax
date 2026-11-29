@@ -453,3 +453,45 @@ func TestCoordinatorSetsTeacherCaps(t *testing.T) {
 		t.Fatalf("extra para inexistente = %d", rec.Code)
 	}
 }
+
+// O professor vê quanto tem no mês, quanto resta e quanto custa cada ação; a
+// coordenação também recebe a tabela de custos.
+func TestTeacherSeesOwnBalanceAndCosts(t *testing.T) {
+	c := newCreditsAPI(t, 100, school.CreditsActive) // 1 professora: cota 100
+	got := decode(t, c.do(http.MethodGet, "/v1/ai/credits", nil))
+	costs, _ := got["credits_per_action"].(map[string]any)
+	if got["my_base"] != 100.0 || got["my_extra"] != 0.0 || got["my_used"] != 0.0 || got["my_remaining"] != 100.0 ||
+		got["my_source"] != "automatico" || got["mode"] != "ativo" {
+		t.Fatalf("saldo da professora = %v", got)
+	}
+	if costs["plano_gerar"] != 8.0 || costs["chat"] != 5.0 || costs["prova"] != 3.0 || costs["correcao_scan"] != 5.0 || len(costs) != 11 {
+		t.Fatalf("custos = %v", costs)
+	}
+	if _, ok := got["by_teacher"]; ok {
+		t.Fatal("professora recebeu o detalhe da coordenação")
+	}
+	if rec := c.do(http.MethodPost, "/v1/lesson-plans/generate", planBody); rec.Code != http.StatusCreated {
+		t.Fatalf("plano = %d", rec.Code)
+	}
+	if got := decode(t, c.do(http.MethodGet, "/v1/ai/credits", nil)); got["my_used"] != 8.0 || got["my_remaining"] != 92.0 {
+		t.Fatalf("depois de um plano = %v", got)
+	}
+	// Extra liberado entra no total; o restante nunca passa do saldo da escola.
+	if _, err := c.svc.Grant(context.Background(), appcredits.GrantInput{TenantID: "sch_a", Credits: 10, Reason: credits.ReasonSold}); err != nil {
+		t.Fatal(err)
+	}
+	if rec := c.doAs(http.MethodPut, "/v1/ai/credits/teachers/usr_ana/extra", map[string]any{"credits": 10}, crCoord); rec.Code != http.StatusOK {
+		t.Fatalf("extra = %d %s", rec.Code, rec.Body)
+	}
+	if got := decode(t, c.do(http.MethodGet, "/v1/ai/credits", nil)); got["my_extra"] != 10.0 || got["my_remaining"] != 102.0 {
+		t.Fatalf("com extra = %v", got)
+	}
+	if coord := decode(t, c.doAs(http.MethodGet, "/v1/ai/credits", nil, crCoord)); coord["credits_per_action"].(map[string]any)["plano_gerar"] != 8.0 {
+		t.Fatalf("custos da coordenação = %v", coord["credits_per_action"])
+	}
+	// Escola sem franquia: a professora vê zero.
+	z := newCreditsAPI(t, 0, school.CreditsShadow)
+	if got := decode(t, z.do(http.MethodGet, "/v1/ai/credits", nil)); got["my_base"] != 0.0 || got["my_remaining"] != 0.0 {
+		t.Fatalf("sem franquia = %v", got)
+	}
+}

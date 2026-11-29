@@ -80,3 +80,18 @@ test('créditos da escola: teto do professor', () => {
   assert.ok(parseCap('2,5').error)
   assert.ok(parseCap('100001').error)
 })
+
+import { actionCosts, costLabel, teacherBalance } from './aiCredits.js'
+
+test('créditos do professor: custo das ações e saldo do mês', () => {
+  assert.equal(costLabel(1), '1 crédito')
+  assert.equal(costLabel(8), '8 créditos')
+  assert.equal(costLabel(5, true), '5 créditos por arquivo')
+  const list = actionCosts({ plano_gerar: 8, correcao_scan: 5, desconhecida: 9 })
+  assert.deepEqual(list.map((a) => [a.feature, a.credits, Boolean(a.perFile)]), [['plano_gerar', 8, false], ['correcao_scan', 5, true]])
+  assert.deepEqual(actionCosts(undefined), [])
+  assert.equal(teacherBalance({ blocked: false }), null)
+  const b = teacherBalance({ my_base: 30, my_extra: 20, my_used: 10, my_remaining: 40, my_source: 'individual' })
+  assert.deepEqual([b.total, b.used, b.remaining, b.percent, b.source], [50, 10, 40, 20, 'individual'])
+  assert.equal(teacherBalance({ my_base: 0, my_extra: 0, my_used: 0, my_remaining: 0 }).percent, null)
+})

@@ -10,6 +10,7 @@ import { useAsync } from '../hooks/useAsync.js'
 import { useRole } from '../hooks/useRole.jsx'
 import './AIChatPage.css'
 import { useAIBlocked } from '../hooks/useAICredits.jsx'
+import AICost from '../components/AICost.jsx'
 
 const ACTIONS = [
   { id: 'plano', label: 'Gerar plano', path: '/planos/novo' },
@@ -128,6 +129,7 @@ export default function AIChatPage() {
               placeholder="Escreva sua pergunta…"
               disabled={busy}
             />
+            <AICost feature="chat" />
             <button type="submit" className="btn btn--primary" disabled={busy || aiBlocked || !text.trim()}>
               {busy ? <Spinner /> : null}
               Enviar

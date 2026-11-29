@@ -4,10 +4,13 @@ import {
   IconBell,
   IconPlus,
   IconSearch,
+  IconSparkles,
 } from './icons/Icons.jsx'
 import { listNotifications, markNotificationRead } from '../api/notifications.js'
 import { useAsync } from '../hooks/useAsync.js'
 import { useRole } from '../hooks/useRole.jsx'
+import { useAICredits } from '../hooks/useAICredits.jsx'
+import { costLabel, teacherBalance } from '../lib/aiCredits.js'
 import './Topbar.css'
 
 /**
@@ -17,6 +20,7 @@ export default function Topbar() {
   const navigate = useNavigate()
   const { pathname, search } = useLocation()
   const { readOnly, href } = useRole()
+  const credits = teacherBalance(useAICredits().data)
 
   const inPlans = pathname === '/planos' || pathname.startsWith('/planos/') ||
     pathname === '/coordenador/planos' || pathname.startsWith('/coordenador/planos/')
@@ -77,6 +81,17 @@ export default function Topbar() {
           >
             <IconPlus /> Novo plano
           </button>
+        )}
+
+        {credits && (
+          <span
+            className={`ai-chip${credits.total > 0 && credits.remaining <= credits.total * 0.2 ? ' ai-chip--low' : ''}`}
+            role="status"
+            title="Seus créditos de IA restantes neste mês. O detalhe e o custo de cada ação estão em Configurações."
+          >
+            <IconSparkles aria-hidden="true" />
+            <span className="ai-chip__label">IA ·</span> {costLabel(credits.remaining)}
+          </span>
         )}
 
         <div className="bell-wrap">

@@ -9,6 +9,7 @@ import TermSettings from '../components/TermSettings.jsx'
 import './ModulePages.css'
 import './SettingsPage.css'
 import AICreditsCard from '../components/AICreditsCard.jsx'
+import TeacherCreditsCard from '../components/TeacherCreditsCard.jsx'
 import { useAuth } from '../hooks/useAuth.jsx'
 
 export default function SettingsPage() {
@@ -120,6 +121,7 @@ export default function SettingsPage() {
         </form>
       )}
       {canSeeCredits && <AICreditsCard />}
+      {user?.role === 'professor' && <TeacherCreditsCard />}
       {isCoordinator && <TermSettings />}
     </div>
   )

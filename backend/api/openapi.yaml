@@ -1286,6 +1286,11 @@ components:
         teacher_blocked: { type: boolean, description: 'Só na resposta do professor: atingiu o próprio teto' }
         my_cap: { type: integer, nullable: true, description: 'Só na resposta do professor: teto que bloqueia (base + extra); null no modo sombra com cota automática' }
         my_used: { type: integer, description: 'Só na resposta do professor' }
+        my_base: { type: integer, description: 'Só na resposta do professor: cota automática ou limite menor' }
+        my_extra: { type: integer, description: 'Só na resposta do professor: crédito extra do mês' }
+        my_source: { type: string, enum: [automatico, individual], description: 'Só na resposta do professor' }
+        my_remaining: { type: integer, description: 'Só na resposta do professor: o que ainda pode gastar no mês (no modo ativo, limitado ao saldo da escola)' }
+        credits_per_action: { type: object, additionalProperties: { type: integer }, description: 'Custo de cada ação em créditos, por funcionalidade (plano_gerar, chat…)' }
         by_teacher:
           type: array
           description: Todos os professores ativos (inclusive sem uso) e os desativados que usaram no mês ou no anterior.

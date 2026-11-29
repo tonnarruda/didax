@@ -17,6 +17,7 @@ import { distinctMessages } from '../lib/scanBatches.js'
 import './ModulePages.css'
 import './CorrectionsPage.css'
 import { useAIBlocked } from '../hooks/useAICredits.jsx'
+import AICost from '../components/AICost.jsx'
 
 function answerText(answer) {
   return (answer?.text ?? answer?.Text ?? '').trim()
@@ -191,6 +192,7 @@ export default function CorrectionsPage() {
         </div>
         {!readOnly && !isStudent && (
           <div className="module-actions">
+            <AICost feature="correcao_scan" />
             <button className="btn btn--primary" type="button" onClick={() => setImportOpen(true)} disabled={aiBlocked}>
               <IconDownload /> Importar provas
             </button>
@@ -429,9 +431,12 @@ function CorrectionModal({ selected, readOnly, isStudent, onClose, onChange, onG
               />
             </Field>
             {!readOnly && (
-              <button className="btn btn--ghost" type="button" disabled={selected.busy || selected.aiBusy || aiBlocked} onClick={onSuggest}>
-                {selected.aiBusy ? <Spinner /> : <IconSparkles />} Sugerir devolutiva com IA
-              </button>
+              <div className="ai-cost-row">
+                <button className="btn btn--ghost" type="button" disabled={selected.busy || selected.aiBusy || aiBlocked} onClick={onSuggest}>
+                  {selected.aiBusy ? <Spinner /> : <IconSparkles />} Sugerir devolutiva com IA
+                </button>
+                <AICost feature="feedback" />
+              </div>
             )}
           </form>
         )}

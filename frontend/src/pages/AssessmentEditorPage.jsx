@@ -21,6 +21,7 @@ import { useRole } from '../hooks/useRole.jsx'
 import { assessmentKinds, countsByDefault, countsForGrade } from '../lib/format.js'
 import './ModulePages.css'
 import { useAIBlocked } from '../hooks/useAICredits.jsx'
+import AICost from '../components/AICost.jsx'
 
 // counts_override: null segue o padrão do tipo; true/false é a escolha do professor.
 const blank = { title: '', subject: '', grade: '', class_ids: [], status: 'draft', items: [], rubric: '', kind: 'prova', counts_override: null, period_id: '' }
@@ -363,6 +364,7 @@ function GenerateAssessmentModal({ form, setForm, classes, classesLoading, busy,
       footer={(
         <>
           <button className="btn btn--ghost" type="button" onClick={onClose}>Cancelar</button>
+          <AICost feature="prova" />
           <button
             className="btn btn--primary"
             type="submit"
