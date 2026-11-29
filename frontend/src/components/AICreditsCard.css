@@ -164,12 +164,45 @@
 }
 
 .ai-teachers__quota {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 10px;
   margin: 0;
   color: var(--text-strong);
 }
+.ai-teachers__quota-label {
+  font-size: 12px;
+  font-weight: var(--w-medium);
+  color: var(--text-muted);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
 
-.ai-teachers__default-hint {
+/* "Como funciona a cota": fechado por padrão. */
+.ai-teachers__how {
   flex-basis: 100%;
+  font-size: 13px;
+  color: var(--text-muted);
+}
+.ai-teachers__how summary {
+  width: fit-content;
+  color: var(--didax-primary);
+  cursor: pointer;
+}
+.ai-teachers__how summary:focus-visible {
+  outline: 2px solid var(--didax-primary);
+  outline-offset: 2px;
+  border-radius: 4px;
+}
+.ai-teachers__how ul {
+  margin: 8px 0 0;
+  padding: 10px 12px 10px 28px;
+  border-radius: var(--r-sm);
+  background: var(--surface-soft);
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
 }
 
 .ai-teachers__notice {
@@ -189,22 +222,119 @@
   color: #b91c1c;
 }
 
-.ai-teachers__cap span {
-  margin-right: 6px;
+/* Ajustar / Liberar: botão de verdade, numa coluna própria. */
+.ai-teachers__actions {
+  width: 1%;
+  text-align: right;
+  white-space: nowrap;
 }
-
 .ai-teachers__edit {
-  padding: 0;
-  border: 0;
-  background: none;
-  color: var(--didax-primary);
+  padding: 5px 12px;
+  border: 1px solid var(--border);
+  border-radius: var(--r-sm);
+  background: var(--surface);
+  color: var(--text-strong);
   font: inherit;
-  font-size: 12.5px;
+  font-size: 13px;
+  font-weight: var(--w-medium);
   cursor: pointer;
 }
-
 .ai-teachers__edit:hover {
-  text-decoration: underline;
+  border-color: var(--didax-primary);
+  color: var(--didax-primary);
+}
+.ai-teachers__edit:focus-visible {
+  outline: 2px solid var(--didax-primary);
+  outline-offset: 1px;
+}
+.ai-teachers__edit[aria-expanded='true'] {
+  border-color: var(--didax-primary);
+  background: var(--didax-active-bg);
+  color: var(--didax-primary);
+}
+.ai-teachers__edit--primary {
+  border-color: var(--didax-primary);
+  background: var(--didax-primary);
+  color: #fff;
+}
+.ai-teachers__edit--primary:hover {
+  background: var(--didax-primary-hover);
+  color: #fff;
+}
+
+.ai-teachers__tag--pending {
+  background: var(--tile-amber-bg);
+  color: #6b4500;
+}
+
+/* Uso do mês: "33 de 100", barra e de onde vem o teto. */
+.ai-teachers__usagecell {
+  width: 34%;
+  min-width: 200px;
+}
+.ai-usage {
+  display: grid;
+  grid-template-columns: auto minmax(60px, 1fr);
+  align-items: center;
+  gap: 2px 10px;
+}
+.ai-usage__nums {
+  font-variant-numeric: tabular-nums;
+  color: var(--text-muted);
+  white-space: nowrap;
+}
+.ai-usage__nums strong {
+  color: var(--text-strong);
+  font-weight: var(--w-semibold);
+}
+.ai-usage__bar {
+  display: block;
+  height: 6px;
+  border-radius: 999px;
+  background: var(--border-soft);
+  overflow: hidden;
+}
+.ai-usage__bar > span {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: var(--didax-primary);
+}
+.ai-usage--warn .ai-usage__bar > span {
+  background: #d97706;
+}
+.ai-usage--out .ai-usage__bar > span {
+  background: #dc2626;
+}
+.ai-usage__caption {
+  grid-column: 1 / -1;
+  font-size: 12px;
+  color: var(--text-muted);
+}
+.ai-usage__none {
+  font-size: 12.5px;
+  color: var(--text-muted);
+}
+
+.ai-teachers__prev {
+  color: var(--text);
+}
+.ai-teachers__delta {
+  display: block;
+  font-size: 11.5px;
+}
+.ai-teachers__chevron {
+  display: inline-block;
+  width: 14px;
+  color: var(--text-muted);
+}
+.ai-teachers__sr {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
 }
 
 .ai-teachers__tag--cap {
@@ -413,20 +543,23 @@
     padding: 6px 0 4px 12px;
   }
 
-  /* Teto: rótulo à esquerda, valor e "Alterar" juntos à direita. */
-  .ai-teachers__table td.ai-teachers__cap {
-    flex-wrap: wrap;
-    gap: 4px 8px;
+  /* Celular: uso com barra em largura cheia, botão embaixo. */
+  .ai-teachers__usagecell {
+    width: 100%;
+    min-width: 0;
+    padding: 6px 0 !important;
   }
-
-  .ai-teachers__table td.ai-teachers__cap span {
-    margin: 0 0 0 auto;
-    text-align: right;
+  .ai-teachers__prev .ai-teachers__delta {
+    display: inline;
+    margin-left: 6px;
   }
-
-  .ai-teachers__table td.ai-teachers__cap .ai-teachers__edit {
-    margin-left: auto;
-    white-space: nowrap;
+  .ai-teachers__table td.ai-teachers__actions {
+    width: 100%;
+    text-align: left;
+    padding-top: 6px;
+  }
+  .ai-teachers__edit {
+    width: 100%;
   }
 }
 
@@ -438,4 +571,60 @@
 }
 .ai-teachers > .ai-teachers__head .ai-credits__listtitle {
   font-size: 15px;
+}
+
+/* "Em que a escola usou": barra proporcional ao maior uso. */
+.ai-credits__unit {
+  margin-left: 4px;
+  font-size: 12px;
+  font-weight: normal;
+  color: var(--text-muted);
+}
+.ai-credits__lists .ai-credits__bars li {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 4px 12px;
+  border-bottom: 0;
+  padding: 5px 0;
+}
+.ai-credits__barvalue {
+  font-variant-numeric: tabular-nums;
+  color: var(--text-strong);
+}
+.ai-credits__bar {
+  grid-column: 1 / -1;
+  display: block;
+  height: 4px;
+  border-radius: 999px;
+  background: var(--border-soft);
+  overflow: hidden;
+}
+.ai-credits__bar > span {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: var(--tile-violet-fg, var(--didax-primary));
+  opacity: 0.7;
+}
+
+/* Variação do mês é informação, não juízo: usar mais não é bom nem ruim. */
+.ai-teachers__delta.ai-teachers__delta--up,
+.ai-teachers__delta.ai-teachers__delta--down {
+  color: var(--text-muted);
+}
+
+/* Detalhe "em que usou": lista curta, números perto dos nomes. */
+.ai-teachers__detail ul {
+  max-width: 360px;
+}
+
+@media (max-width: 720px) {
+  /* "Em outubro" à esquerda; valor e variação juntos à direita. */
+  .ai-teachers__table td.ai-teachers__prev {
+    justify-content: flex-start;
+    gap: 6px;
+  }
+  .ai-teachers__table td.ai-teachers__prev > span:first-of-type {
+    margin-left: auto;
+  }
 }

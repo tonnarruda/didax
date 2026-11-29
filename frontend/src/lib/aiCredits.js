@@ -121,6 +121,49 @@ export function quotaIfReleased(allowance = 0, teachers = 0) {
   return a > 0 ? Math.floor(a / n) : 0
 }
 
+/**
+ * Uso do professor no mês contra o teto dele, para uma célula só: "33 de 100",
+ * a barra e de onde vem o teto ("limite 50 + 50 extra"). Sem teto (aguardando
+ * liberação e sem extra), noQuota é true e não há barra.
+ */
+export function teacherUsage(t) {
+  const used = Number(t?.credits ?? 0)
+  const base = Number(t?.cap ?? 0)
+  const extra = Number(t?.extra ?? 0)
+  const total = base + extra
+  const pending = t?.cap_source === 'aguardando'
+  const parts = []
+  if (pending) parts.push('sem cota')
+  else parts.push(`${t?.cap_source === 'individual' ? 'limite' : 'cota'} ${formatCredits(base)}`)
+  if (extra > 0) parts.push(`${formatCredits(extra)} extra`)
+  const percent = total > 0 ? Math.min(100, Math.round((used / total) * 100)) : null
+  return {
+    used,
+    total,
+    percent,
+    tone: percent === null ? 'ok' : usageTone(percent),
+    caption: parts.join(' + '),
+    noQuota: total === 0,
+  }
+}
+
+/**
+ * Exemplos de custo para o rodapé, a partir da tabela do servidor (não do
+ * texto fixo): "gerar um plano de aula usa 8, uma avaliação 3, uma mensagem
+ * ao Tuco 5". Vazio se o servidor não mandar os custos.
+ */
+export function costExamples(costs) {
+  if (!costs) return ''
+  const examples = [
+    ['plano_gerar', 'gerar um plano de aula usa'],
+    ['prova', 'uma avaliação'],
+    ['chat', 'uma mensagem ao Tuco'],
+  ]
+    .filter(([f]) => Number.isFinite(costs[f]))
+    .map(([f, label]) => `${label} ${formatCredits(costs[f])}`)
+  return examples.join(', ')
+}
+
 /** Texto digitado → teto inteiro de 0 a 100.000, ou { error }. */
 export function parseCap(text = '') {
   const t = String(text).trim().replace(/\./g, '')

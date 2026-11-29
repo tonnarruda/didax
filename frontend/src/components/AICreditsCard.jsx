@@ -4,7 +4,7 @@ import { setTeacherCap, setTeacherExtra } from '../api/credits.js'
 
 import { useAICredits } from '../hooks/useAICredits.jsx'
 import {
-  capLabel,
+  costExamples,
   creditsStatus,
   featureName,
   formatCredits,
@@ -13,6 +13,7 @@ import {
   quotaIfReleased,
   staffRole,
   teacherRows,
+  teacherUsage,
   usageDelta,
   usagePercent,
   usageTone,
@@ -84,12 +85,17 @@ export default function AICreditsCard() {
       <div className="ai-credits__lists">
         {data.by_feature?.length > 0 && (
           <div>
-            <h3 className="ai-credits__listtitle">Em que a escola usou</h3>
-            <ul>
+            <h3 className="ai-credits__listtitle">
+              Em que a escola usou <span className="ai-credits__unit">créditos</span>
+            </h3>
+            <ul className="ai-credits__bars">
               {data.by_feature.map((f) => (
                 <li key={f.feature}>
                   <span>{featureName(f.feature)}</span>
-                  <span>{formatCredits(f.credits)}</span>
+                  <span className="ai-credits__barvalue">{formatCredits(f.credits)}</span>
+                  <span className="ai-credits__bar" aria-hidden="true">
+                    <span style={{ width: `${Math.max(2, Math.round((f.credits / data.by_feature[0].credits) * 100))}%` }} />
+                  </span>
                 </li>
               ))}
             </ul>
@@ -112,8 +118,8 @@ export default function AICreditsCard() {
         )}
       </div>
       <p className="ai-credits__hint">
-        Cada ação de IA consome créditos: gerar um plano de aula usa 8, uma avaliação 3, uma mensagem ao Tuco 5. Se a IA
-        falhar, o crédito volta.
+        Cada ação de IA consome créditos{costExamples(data.credits_per_action) ? `: ${costExamples(data.credits_per_action)}` : ''}. Se a
+        IA falhar, o crédito volta.
       </p>
     </section>
   )
@@ -158,25 +164,22 @@ function TeachersTable({ data, onChanged }) {
           <thead>
             <tr>
               <th scope="col">Professor</th>
-              <th scope="col" className="num">
-                Este mês
-              </th>
+              <th scope="col">Uso em {monthName(data.period).split(' de ')[0]}</th>
               <th scope="col" className="num">
                 Em {prevLabel}
               </th>
-              <th scope="col" className="num">
-                Variação
-              </th>
-              <th scope="col" className="num">
-                Teto mensal
+              <th scope="col">
+                <span className="ai-teachers__sr">Ajustar</span>
               </th>
             </tr>
           </thead>
           <tbody>
             {rows.map((t) => {
               const delta = usageDelta(t.credits, t.prev_credits)
+              const usage = teacherUsage(t)
               const expanded = open === t.user_id
               const canExpand = t.by_feature?.length > 0
+              const pending = t.active && t.cap_source === 'aguardando'
               return (
                 <Fragment key={t.user_id}>
                   <tr className={t.credits ? '' : 'ai-teachers__row--idle'}>
@@ -187,47 +190,66 @@ function TeachersTable({ data, onChanged }) {
                           className="ai-teachers__toggle"
                           aria-expanded={expanded}
                           aria-controls={`ai-t-${t.user_id}`}
+                          title="Ver em que usou"
                           onClick={() => setOpen(expanded ? null : t.user_id)}
                         >
-                          <span aria-hidden="true">{expanded ? '▾' : '▸'}</span> {t.name || 'Professor'}
+                          <span className="ai-teachers__chevron" aria-hidden="true">
+                            {expanded ? '▾' : '▸'}
+                          </span>
+                          {t.name || 'Professor'}
                         </button>
                       ) : (
                         <span className="ai-teachers__name">{t.name || 'Professor'}</span>
                       )}
                       {!t.active && <span className="ai-teachers__tag">desativado</span>}
-                      {!t.credits && t.active && <span className="ai-teachers__tag ai-teachers__tag--idle">não usou a IA</span>}
-                      {t.cap_reached && t.cap_source !== 'aguardando' && <span className="ai-teachers__tag ai-teachers__tag--cap">no teto</span>}
-                      {t.active && t.cap_source === 'aguardando' && (
-                        <span className="ai-teachers__tag ai-teachers__tag--cap">aguardando liberação</span>
-                      )}
+                      {pending && <span className="ai-teachers__tag ai-teachers__tag--pending">aguardando liberação</span>}
+                      {t.cap_reached && !pending && <span className="ai-teachers__tag ai-teachers__tag--cap">no teto</span>}
                     </th>
-                    <td className="num" data-label="Este mês">
-                      {formatCredits(t.credits)}
+                    <td data-label="Uso no mês" className="ai-teachers__usagecell">
+                      {usage.noQuota ? (
+                        <span className="ai-usage__none">
+                          {usage.used ? `${formatCredits(usage.used)} usados · ` : ''}sem cota até liberar
+                        </span>
+                      ) : (
+                        <div className={`ai-usage ai-usage--${usage.tone}`}>
+                          <span className="ai-usage__nums">
+                            <strong>{formatCredits(usage.used)}</strong> de {formatCredits(usage.total)}
+                          </span>
+                          <span
+                            className="ai-usage__bar"
+                            role="meter"
+                            aria-label={`Uso de ${t.name || 'professor'} no mês`}
+                            aria-valuemin={0}
+                            aria-valuemax={100}
+                            aria-valuenow={usage.percent ?? 0}
+                          >
+                            <span style={{ width: `${usage.percent ?? 0}%` }} />
+                          </span>
+                          <span className="ai-usage__caption">{usage.caption}</span>
+                        </div>
+                      )}
                     </td>
-                    <td className="num" data-label={`Em ${prevLabel}`}>
-                      {formatCredits(t.prev_credits)}
+                    <td className="num ai-teachers__prev" data-label={`Em ${prevLabel}`}>
+                      <span>{formatCredits(t.prev_credits)}</span>
+                      {delta.label && <span className={`ai-teachers__delta ai-teachers__delta--${delta.tone}`}>{delta.label}</span>}
                     </td>
-                    <td className={`num ai-teachers__delta--${delta.tone}`} data-label="Variação">
-                      {delta.label || '—'}
-                    </td>
-                    <td className="num ai-teachers__cap" data-label="Teto mensal">
-                      <span>{capLabel(t)}</span>
+                    <td className="ai-teachers__actions">
                       {t.active && (
                         <button
                           type="button"
-                          className="ai-teachers__edit"
-                          aria-label={`Definir teto de ${t.name || 'professor'}`}
+                          className={`ai-teachers__edit${pending ? ' ai-teachers__edit--primary' : ''}`}
+                          aria-label={`${pending ? 'Liberar' : 'Ajustar'} créditos de ${t.name || 'professor'}`}
                           aria-expanded={editing === t.user_id}
                           onClick={() => setEditing(editing === t.user_id ? null : t.user_id)}
                         >
-                          {t.cap_source === 'aguardando' ? 'Liberar' : 'Alterar'}
+                          {pending ? 'Liberar' : 'Ajustar'}
                         </button>
                       )}
                     </td>
                   </tr>
                   {editing === t.user_id && (
                     <tr className="ai-teachers__detail">
-                      <td colSpan={5}>
+                      <td colSpan={4}>
                         <TeacherCapForm
                           teacher={t}
                           quota={data.quota}
@@ -247,7 +269,7 @@ function TeachersTable({ data, onChanged }) {
                   )}
                   {expanded && (
                     <tr id={`ai-t-${t.user_id}`} className="ai-teachers__detail">
-                      <td colSpan={5}>
+                      <td colSpan={4}>
                         <ul>
                           {t.by_feature.map((f) => (
                             <li key={f.feature}>
@@ -269,24 +291,33 @@ function TeachersTable({ data, onChanged }) {
   )
 }
 
-/** Cota automática (CR-18): a franquia dividida igualmente entre os professores. */
+/**
+ * Cota automática (CR-18) numa linha; como funciona fica num "saiba mais"
+ * fechado, para não empurrar a tabela para baixo a cada visita.
+ */
 function QuotaInfo({ data }) {
   const teachers = data.active_teachers ?? 0
   return (
     <div className="ai-teachers__default">
       <p className="ai-teachers__quota">
-        <strong>Cota por professor: {formatCredits(data.quota ?? 0)} créditos/mês</strong>
+        <span className="ai-teachers__quota-label">Cota automática</span>
+        <strong>{formatCredits(data.quota ?? 0)} créditos por professor</strong>
         <span className="ai-credits__muted">
-          {' '}
-          · franquia de {formatCredits(data.allowance)} ÷ {teachers} {teachers === 1 ? 'professor' : 'professores'} na divisão, arredondado para
-          baixo
+          franquia de {formatCredits(data.allowance)} ÷ {teachers} {teachers === 1 ? 'professor' : 'professores'}
         </span>
       </p>
-      <span className="ai-credits__muted ai-teachers__default-hint">
-        Professor novo entra sem cota, para não reduzir a de quem já está. Em “Liberar”, inclua-o na divisão (a cota de todos é
-        recalculada) ou dê crédito extra dos pacotes. Em “Alterar”, defina um limite menor.
-        {data.mode === 'sombra' && ' No piloto a cota só registra o uso; o limite menor bloqueia.'}
-      </span>
+      <details className="ai-teachers__how">
+        <summary>Como funciona a cota</summary>
+        <ul>
+          <li>A franquia do mês é dividida igualmente entre os professores, arredondando para baixo.</li>
+          <li>
+            Professor novo entra <strong>sem cota</strong>, para não reduzir a de quem já está. Em “Liberar”, inclua-o na divisão (a cota
+            de todos é recalculada) ou dê crédito extra dos pacotes.
+          </li>
+          <li>Em “Ajustar”, defina um limite menor que a cota ou libere crédito extra para o mês.</li>
+          {data.mode === 'sombra' && <li>No piloto a cota só registra o uso; o limite menor bloqueia.</li>}
+        </ul>
+      </details>
     </div>
   )
 }

@@ -109,3 +109,27 @@ test('créditos do professor: custo das ações e saldo do mês', () => {
   assert.deepEqual([b.total, b.used, b.remaining, b.percent, b.source], [50, 10, 40, 20, 'individual'])
   assert.equal(teacherBalance({ my_base: 0, my_extra: 0, my_used: 0, my_remaining: 0 }).percent, null)
 })
+
+import { costExamples, teacherUsage } from './aiCredits.js'
+
+test('teacherUsage: uso e teto numa célula só', () => {
+  // Márcia: limite 50 + 50 extra, usou 33.
+  assert.deepEqual(teacherUsage({ credits: 33, cap: 50, cap_source: 'individual', extra: 50 }), {
+    used: 33, total: 100, percent: 33, tone: 'ok', caption: 'limite 50 + 50 extra', noQuota: false,
+  })
+  assert.equal(teacherUsage({ credits: 0, cap: 100, cap_source: 'automatico', extra: 0 }).caption, 'cota 100')
+  // Perto e no teto mudam o tom da barra.
+  assert.equal(teacherUsage({ credits: 85, cap: 100, cap_source: 'automatico' }).tone, 'warn')
+  assert.equal(teacherUsage({ credits: 104, cap: 100, cap_source: 'automatico' }).percent, 100)
+  // Aguardando liberação: sem cota e sem barra; com extra, a barra é do extra.
+  const pending = teacherUsage({ credits: 0, cap: 0, cap_source: 'aguardando', extra: 0 })
+  assert.equal(pending.noQuota, true)
+  assert.equal(pending.percent, null)
+  assert.equal(teacherUsage({ credits: 5, cap: 0, cap_source: 'aguardando', extra: 10 }).caption, 'sem cota + 10 extra')
+})
+
+test('costExamples: custos vêm do servidor', () => {
+  assert.equal(costExamples({ plano_gerar: 8, prova: 3, chat: 5 }), 'gerar um plano de aula usa 8, uma avaliação 3, uma mensagem ao Tuco 5')
+  assert.equal(costExamples({ plano_gerar: 9 }), 'gerar um plano de aula usa 9')
+  assert.equal(costExamples(null), '')
+})
