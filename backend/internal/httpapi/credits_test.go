@@ -495,3 +495,62 @@ func TestTeacherSeesOwnBalanceAndCosts(t *testing.T) {
 		t.Fatalf("sem franquia = %v", got)
 	}
 }
+
+// debitsOf soma os créditos debitados de uma funcionalidade no extrato.
+func (c *creditsAPI) debitsOf(t *testing.T, f usage.Feature) (n, total int) {
+	t.Helper()
+	for _, e := range c.entries(t) {
+		if e.Feature == f && e.Kind == credits.KindDebit {
+			n++
+			total += e.Credits
+		}
+	}
+	return n, total
+}
+
+// Produção, 2026-11-28: "Gerar slides" a partir do plano debitou 4 créditos de
+// plano_revisar sem chamar a IA, e o material gerado depois debitou mais 5. A
+// ação delegada só grava a semente do outro módulo: não cobra.
+func TestHandoffActionsDoNotCharge(t *testing.T) {
+	c := newCreditsAPI(t, 100, school.CreditsActive)
+	id := c.createPlan()["id"].(string)
+	for _, action := range []string{"generate_slides", "generate_assessment"} {
+		if rec := c.do(http.MethodPost, "/v1/lesson-plans/"+id+"/ai/"+action, nil); rec.Code != http.StatusAccepted {
+			t.Fatalf("%s = %d %s", action, rec.Code, rec.Body)
+		}
+	}
+	if n, total := c.debitsOf(t, usage.FeaturePlanTransform); n != 0 {
+		t.Fatalf("ação delegada debitou %d vezes (%d créditos), want 0", n, total)
+	}
+	if used := c.balance(t).Used; used != 0 {
+		t.Fatalf("franquia usada = %d, want 0", used)
+	}
+
+	// Falsificação: uma revisão de verdade continua cobrando o peso de plano_revisar.
+	if rec := c.do(http.MethodPost, "/v1/lesson-plans/"+id+"/ai/simplify", map[string]any{"section": "stages", "expected_version": 1}); rec.Code != http.StatusOK {
+		t.Fatalf("simplify = %d %s", rec.Code, rec.Body)
+	}
+	if n, total := c.debitsOf(t, usage.FeaturePlanTransform); n != 1 || total != 4 {
+		t.Fatalf("revisão: %d débitos, %d créditos; want 1 e 4", n, total)
+	}
+}
+
+// Pedir de novo uma adaptação que o professor já tem devolve a versão guardada,
+// sem IA: só a primeira cobra.
+func TestExistingAdaptationDoesNotCharge(t *testing.T) {
+	c := newCreditsAPI(t, 100, school.CreditsActive)
+	id := c.createPlan()["id"].(string)
+	body := map[string]any{"action": "adapt_asd"}
+	if rec := c.do(http.MethodPost, "/v1/lesson-plans/"+id+"/adaptations", body); rec.Code != http.StatusCreated {
+		t.Fatalf("primeira adaptação = %d %s", rec.Code, rec.Body)
+	}
+	if rec := c.do(http.MethodPost, "/v1/lesson-plans/"+id+"/adaptations", body); rec.Code != http.StatusOK {
+		t.Fatalf("adaptação existente = %d %s", rec.Code, rec.Body)
+	}
+	if n, total := c.debitsOf(t, usage.FeaturePlanTransform); n != 1 || total != 4 {
+		t.Fatalf("adaptação: %d débitos, %d créditos; want 1 e 4", n, total)
+	}
+	if used := c.balance(t).Used; used != 4 {
+		t.Fatalf("franquia usada = %d, want 4", used)
+	}
+}

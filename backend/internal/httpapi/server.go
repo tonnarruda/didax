@@ -230,13 +230,13 @@ func (s *Server) Handler() http.Handler {
 	authed.HandleFunc("PUT /v1/lesson-plans/{id}/lessons/{lessonId}/record", s.recordLesson)
 	// Versões adaptadas do plano (P3.3).
 	authed.HandleFunc("GET /v1/lesson-plans/{id}/adaptations", s.listAdaptations)
-	authed.HandleFunc("POST /v1/lesson-plans/{id}/adaptations", s.limitAI(usage.FeaturePlanTransform, s.createAdaptation))
+	authed.HandleFunc("POST /v1/lesson-plans/{id}/adaptations", s.limitAIDeferred(usage.FeaturePlanTransform, s.createAdaptation))
 	// Aulas de uma unidade do plano anual e o plano completo de cada uma (P1.2).
 	authed.HandleFunc("POST /v1/lesson-plans/{id}/sequence", s.limitAI(usage.FeaturePlanSequence, s.generateSequence))
 	authed.HandleFunc("POST /v1/lesson-plans/{id}/complete", s.limitAI(usage.FeaturePlanGenerate, s.completeLesson))
 
 	authed.HandleFunc("GET /v1/lesson-plans/{id}/export", s.export)
-	authed.HandleFunc("POST /v1/lesson-plans/{id}/ai/{action}", s.limitAI(usage.FeaturePlanTransform, s.applyAI))
+	authed.HandleFunc("POST /v1/lesson-plans/{id}/ai/{action}", s.limitAIDeferred(usage.FeaturePlanTransform, s.applyAI))
 
 	authed.HandleFunc("POST /v1/classes", s.createClass)
 	authed.HandleFunc("GET /v1/classes", s.listClasses)
@@ -953,8 +953,18 @@ func (s *Server) applyAI(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 
+	action := lessonplan.AIAction(r.PathValue("action"))
+	// Ação delegada (gerar slides ou avaliação a partir do plano) só grava a
+	// semente do outro módulo, sem IA: não cobra. O módulo de destino cobra
+	// quando gerar de fato.
+	if !action.IsHandoff() {
+		var ok bool
+		if r, ok = s.chargeAI(w, r, actorFrom(r.Context()), usage.FeaturePlanTransform, 1); !ok {
+			return
+		}
+	}
 	res, err := s.svc.ApplyAI(r.Context(), actorFrom(r.Context()), id, plans.AIInput{
-		Action:          lessonplan.AIAction(r.PathValue("action")),
+		Action:          action,
 		Section:         lessonplan.Section(req.Section),
 		Instruction:     req.Instruction,
 		ExpectedVersion: req.ExpectedVersion,
