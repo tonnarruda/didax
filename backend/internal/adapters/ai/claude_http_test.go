@@ -1,9 +1,12 @@
 package ai
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"fmt"
+	"io"
+	"log/slog"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -348,6 +351,55 @@ func TestClaudeHTTP_GenerateQuestionsRetry(t *testing.T) {
 	}
 	if calls.Load() != 2 {
 		t.Fatalf("calls = %d, want 2", calls.Load())
+	}
+}
+
+// Caso de produção (2026-11-29): o modelo devolveu menos questões nas duas
+// tentativas. A segunda resposta precisa ser conferida, o erro tem de sair
+// como ai_invalid_output e o log tem de dizer o que veio, sem o conteúdo.
+func TestClaudeHTTP_GenerateQuestionsRetryStillShort(t *testing.T) {
+	t.Parallel()
+
+	var calls atomic.Int32
+	var retryBody atomic.Value
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if calls.Add(1) == 2 {
+			b, _ := io.ReadAll(r.Body)
+			retryBody.Store(string(b))
+		}
+		// As duas tentativas trazem 1 questão aberta; o pedido é 3.
+		streamToolUse(w, "emitir_questoes", questionsToolInputJSON(), "tool_use")
+	}))
+	t.Cleanup(srv.Close)
+
+	var logs bytes.Buffer
+	c := testClaude(t, srv.URL, 0)
+	c.SetUsageRecorder(nil, slog.New(slog.NewJSONHandler(&logs, nil)))
+	_, err := c.GenerateQuestions(context.Background(), ports.QuestionGeneration{
+		Theme: "Frações", Subject: "Matemática", Grade: "5º ano", Count: 3,
+		Types: []ports.QuestionTypeCount{{Type: question.TypeMCQ, Count: 2}, {Type: question.TypeOpen, Count: 1}},
+	})
+	assertCode(t, err, lessonplan.CodeAIInvalidOutput)
+	if calls.Load() != 2 {
+		t.Fatalf("calls = %d, want 2", calls.Load())
+	}
+	body, _ := retryBody.Load().(string)
+	for _, want := range []string{"trouxe 1 itens", "exatamente 3 itens", "mcq=2 open=1"} {
+		if !strings.Contains(body, want) {
+			t.Fatalf("retentativa sem %q", want)
+		}
+	}
+	out := logs.String()
+	if strings.Count(out, "ia: questões fora do pedido") != 2 {
+		t.Fatalf("esperava 2 logs de questões fora do pedido, got:\n%s", out)
+	}
+	for _, want := range []string{`"pedidas":3`, `"recebidas":1`, `"tipos_pedidos":"mcq=2 open=1"`, `"tipos_recebidos":"open=1"`} {
+		if !strings.Contains(out, want) {
+			t.Fatalf("log sem %s:\n%s", want, out)
+		}
+	}
+	if strings.Contains(out, "Frações") || strings.Contains(out, "O que é uma fração") {
+		t.Fatalf("log vazou conteúdo do professor:\n%s", out)
 	}
 }
 

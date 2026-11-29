@@ -497,15 +497,19 @@ func (c *Claude) GenerateQuestions(ctx context.Context, in ports.QuestionGenerat
 	if err != nil {
 		return nil, err
 	}
-	if err := validateGeneratedQuestions(items, in.Count); err == nil {
+	verr := validateGeneratedQuestions(items, in.Count)
+	if verr == nil {
 		return items, nil
 	}
+	c.logQuestionsOff(ctx, 1, in, items, len(payload), verr)
 
-	// Uma nova tentativa costuma resolver formatos inválidos (letra vs texto, V/F em português).
+	// Uma nova tentativa costuma resolver formatos inválidos (letra vs texto, V/F
+	// em português). Ela diz o que veio errado: quantidade e distribuição.
 	retryUser := quoteUser("dados_do_professor", string(user)) + "\n\nCorrija a emissão anterior. Regras rígidas:\n" +
+		"- A emissão anterior trouxe " + itoa(len(items)) + " itens; devolva exatamente " + itoa(in.Count) + " itens, todos dentro de `items`.\n" +
+		typesRule(in.Types) +
 		"- true_false: answer deve ser exatamente \"true\" ou \"false\".\n" +
 		"- mcq: answer deve ser o texto EXATO de uma das choices (nunca só a letra A/B/C/D).\n" +
-		"- Devolva exatamente " + itoa(in.Count) + " itens.\n" +
 		"- difficulty: easy, medium ou hard."
 	payload, err = c.callTool(
 		ctx,
@@ -518,7 +522,66 @@ func (c *Claude) GenerateQuestions(ctx context.Context, in ports.QuestionGenerat
 	if err != nil {
 		return nil, err
 	}
-	return parseQuestionsPayload(payload, in)
+	items, err = parseQuestionsPayload(payload, in)
+	if err != nil {
+		return nil, err
+	}
+	// A segunda resposta também é conferida. Quantidade errada para aqui, com
+	// log; formato de item segue para o serviço, que saneia e valida cada um.
+	if verr := validateGeneratedQuestions(items, in.Count); verr != nil {
+		c.logQuestionsOff(ctx, 2, in, items, len(payload), verr)
+		if len(items) != in.Count {
+			return nil, verr
+		}
+	}
+	return items, nil
+}
+
+// typesRule repete a distribuição por tipo pedida, quando houver.
+func typesRule(types []ports.QuestionTypeCount) string {
+	if len(types) == 0 {
+		return ""
+	}
+	return "- Distribuição exigida por tipo: " + typesSummary(types) + ".\n"
+}
+
+// typesSummary resume a distribuição por tipo: "mcq=5 open=3 true_false=2".
+func typesSummary(types []ports.QuestionTypeCount) string {
+	parts := make([]string, 0, len(types))
+	for _, t := range types {
+		parts = append(parts, string(t.Type)+"="+itoa(t.Count))
+	}
+	return strings.Join(parts, " ")
+}
+
+// logQuestionsOff registra uma emissão de questões fora do pedido. Sem o
+// conteúdo (enunciados e tema são do professor): só quantidades, tipos e tamanho,
+// o bastante para saber se o modelo devolveu menos itens, outra distribuição
+// ou itens em formato inválido.
+func (c *Claude) logQuestionsOff(ctx context.Context, attempt int, in ports.QuestionGeneration, items []question.Input, payloadBytes int, verr error) {
+	if c.log == nil {
+		return
+	}
+	got := map[question.Type]int{}
+	for _, item := range items {
+		got[item.Type]++
+	}
+	gotTypes := make([]ports.QuestionTypeCount, 0, len(got))
+	for _, t := range []question.Type{question.TypeMCQ, question.TypeOpen, question.TypeTrueFalse} {
+		if got[t] > 0 {
+			gotTypes = append(gotTypes, ports.QuestionTypeCount{Type: t, Count: got[t]})
+		}
+	}
+	c.log.WarnContext(ctx, "ia: questões fora do pedido",
+		slog.Int("tentativa", attempt),
+		slog.Int("pedidas", in.Count),
+		slog.Int("recebidas", len(items)),
+		slog.String("tipos_pedidos", typesSummary(in.Types)),
+		slog.String("tipos_recebidos", typesSummary(gotTypes)),
+		slog.Int("bytes_resposta", payloadBytes),
+		slog.Int("tema_chars", len([]rune(in.Theme))),
+		slog.String("motivo", verr.Error()),
+	)
 }
 
 func parseQuestionsPayload(payload json.RawMessage, in ports.QuestionGeneration) ([]question.Input, error) {
