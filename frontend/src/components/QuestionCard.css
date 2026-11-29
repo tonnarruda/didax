@@ -56,6 +56,17 @@
   color: var(--text-muted, #64748b);
 }
 
+.qcard__details {
+  font-size: 0.82rem;
+  color: var(--text-muted, #64748b);
+}
+
+.qcard__details::before {
+  content: '•';
+  margin-right: 8px;
+  color: var(--text-placeholder, #94a3b8);
+}
+
 .qcard__points {
   display: inline-flex;
   align-items: center;

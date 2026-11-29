@@ -90,6 +90,9 @@ export default function QuestionCard({
   disabled = false,
   showPoints = false,
   studentTagLabel = 'resposta do aluno',
+  // Contexto extra no cabeçalho (ex.: disciplina, série, tipo), usado no banco
+  // de questões, onde a questão aparece fora de uma avaliação.
+  details = [],
 }) {
   const [gabaritoOpen, setGabaritoOpen] = useState(defaultGabaritoOpen)
   const difficulty = question.difficulty || 'medium'
@@ -116,6 +119,9 @@ export default function QuestionCard({
           )}
           {(showPoints || (!isTake && points > 0)) && (
             <span className="qcard__points">Peso {Number.isFinite(points) ? points : 1}</span>
+          )}
+          {details.filter(Boolean).length > 0 && (
+            <span className="qcard__details">{details.filter(Boolean).join(' • ')}</span>
           )}
         </div>
         {!isTake && (onEdit || onRemove) && (

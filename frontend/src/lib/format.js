@@ -96,9 +96,13 @@ export function classLabel(id) {
   return CLASS_NAMES.get(id) ?? id
 }
 
+/**
+ * Nomes das turmas separados por vírgula. ID sem nome conhecido fica de fora:
+ * o ID cru ("cls_3fdc…") não diz nada a quem lê. Sem nenhum nome, null.
+ */
 export function classListLabel(ids = []) {
-  if (!ids.length) return null
-  return ids.map(classLabel).join(', ')
+  const names = (ids ?? []).map((id) => CLASS_NAMES.get(id)).filter(Boolean)
+  return names.length ? names.join(', ') : null
 }
 
 export function setClassNames(items = []) {

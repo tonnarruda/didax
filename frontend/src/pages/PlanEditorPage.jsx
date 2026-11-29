@@ -54,6 +54,7 @@ import AnnualPlanEditor from '../components/AnnualPlanEditor.jsx'
 import './PlanEditorPage.css'
 import { useAIBlocked } from '../hooks/useAICredits.jsx'
 import AICost from '../components/AICost.jsx'
+import { useConfirm } from '../components/Confirm.jsx'
 
 /** Ações de IA do PRD §10. */
 const AI_ACTIONS = [
@@ -130,6 +131,7 @@ const IE_TABS = [
 const AUTOSAVE_MS = 1500
 
 export default function PlanEditorPage() {
+  const confirm = useConfirm()
   const aiBlocked = useAIBlocked()
   const { id } = useParams()
   const navigate = useNavigate()
@@ -396,7 +398,11 @@ export default function PlanEditorPage() {
     const hasStages = (draftRef.current?.content?.stages ?? []).length > 0
     if (
       hasStages &&
-      !window.confirm('Gerar de novo substitui o conteúdo atual do plano. A versão atual fica no histórico. Continuar?')
+      !(await confirm({
+        title: 'Gerar o plano de novo?',
+        message: 'O conteúdo atual do plano será substituído. A versão atual fica guardada no histórico.',
+        confirmLabel: 'Gerar de novo',
+      }))
     ) {
       return
     }

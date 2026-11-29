@@ -1,8 +1,6 @@
 import { useState } from 'react'
-import { useNavigate } from 'react-router-dom'
 
 import * as questions from '../api/questions.js'
-import * as assessments from '../api/assessments.js'
 import { listClasses } from '../api/classes.js'
 import GenerateExamForm, {
   blankGenerateForm,
@@ -20,6 +18,7 @@ import { usePagination } from '../hooks/usePagination.js'
 import './ModulePages.css'
 import { useAIBlocked } from '../hooks/useAICredits.jsx'
 import AICost from '../components/AICost.jsx'
+import { useConfirm } from '../components/Confirm.jsx'
 
 const blankQuestion = {
   prompt: '', type: 'open', choices: [], answer: '', difficulty: 'medium',
@@ -29,19 +28,21 @@ const typeLabel = { mcq: 'Múltipla escolha', open: 'Aberta', true_false: 'Verda
 const difficultyLabel = { easy: 'Fácil', medium: 'Médio', hard: 'Difícil' }
 
 export default function QuestionsListPage() {
-  const aiBlocked = useAIBlocked()
-  const navigate = useNavigate()
-  const [tab, setTab] = useState('generate')
+  const confirm = useConfirm()
   const [filters, setFilters] = useState({ q: '', subject: '', grade: '' })
+  // Tipo e dificuldade filtram no navegador: a API do banco só filtra por
+  // texto, disciplina e série, e a lista já vem inteira (paginação local).
+  const [localFilters, setLocalFilters] = useState({ type: '', difficulty: '' })
   const [editing, setEditing] = useState(null)
+  const [generating, setGenerating] = useState(false)
   const [generateForm, setGenerateForm] = useState(() => blankGenerateForm())
   const [busy, setBusy] = useState(false)
   const [feedback, setFeedback] = useState(null)
   const { data, error, loading, reload } = useAsync(
     (signal) => questions.list(filters, signal),
-    { deps: [filters.q, filters.subject, filters.grade], immediate: tab === 'bank' },
+    { deps: [filters.q, filters.subject, filters.grade] },
   )
-  // Disciplina, série e turmas da prova vêm das turmas do professor.
+  // Disciplina e série da geração vêm das turmas do professor.
   const { data: classes, loading: classesLoading } = useAsync((signal) => listClasses(signal))
 
   const save = async (event) => {
@@ -74,7 +75,13 @@ export default function QuestionsListPage() {
   }
 
   const remove = async (item) => {
-    if (!window.confirm('Excluir esta questão?')) return
+    const ok = await confirm({
+      title: 'Excluir questão?',
+      message: 'A questão sai do banco. As avaliações que já usam esta questão não mudam. Não dá para desfazer.',
+      confirmLabel: 'Excluir questão',
+      tone: 'danger',
+    })
+    if (!ok) return
     try {
       await questions.remove(item.id)
       await reload()
@@ -83,7 +90,7 @@ export default function QuestionsListPage() {
     }
   }
 
-  const runGenerateQuestions = async (event) => {
+  const runGenerate = async (event) => {
     event.preventDefault()
     const payload = toGeneratePayload(generateForm)
     delete payload.class_ids
@@ -91,8 +98,9 @@ export default function QuestionsListPage() {
     setBusy(true)
     try {
       const result = await questions.generate(payload)
-      setFeedback({ tone: 'success', text: `${result.items?.length ?? 0} questões geradas no banco.` })
-      setTab('bank')
+      const n = result.items?.length ?? 0
+      setGenerating(false)
+      setFeedback({ tone: 'success', text: `${n} ${n === 1 ? 'questão gerada e salva' : 'questões geradas e salvas'} no banco.` })
       await reload()
     } catch (err) {
       setFeedback({ tone: 'error', text: err.userMessage || err.message })
@@ -101,146 +109,148 @@ export default function QuestionsListPage() {
     }
   }
 
-  const runGenerateAssessment = async (event) => {
-    event.preventDefault()
-    const payload = toGeneratePayload(generateForm)
-    setBusy(true)
-    try {
-      const created = await assessments.generate(payload)
-      navigate(`/avaliacoes/${created.id}`, { replace: true })
-    } catch (err) {
-      setFeedback({ tone: 'error', text: err.userMessage || err.message })
-    } finally {
-      setBusy(false)
-    }
+  const all = data?.items ?? []
+  const items = all.filter((item) => (
+    (!localFilters.type || item.type === localFilters.type)
+    && (!localFilters.difficulty || item.difficulty === localFilters.difficulty)
+  ))
+  const filtering = Boolean(filters.q || filters.subject || filters.grade || localFilters.type || localFilters.difficulty)
+  const pager = usePagination(items, [filters.q, filters.subject, filters.grade, localFilters.type, localFilters.difficulty].join('|'))
+  const openNew = () => setEditing({ ...blankQuestion })
+  const clearFilters = () => {
+    setFilters({ q: '', subject: '', grade: '' })
+    setLocalFilters({ type: '', difficulty: '' })
   }
 
-  const items = data?.items ?? []
-  const pager = usePagination(items, [filters.q, filters.subject, filters.grade].join('|'))
   return (
     <div className="module-page">
       <header className="page-head">
         <div>
-          <h1 className="page-head__title">Prova</h1>
-          <p className="page-head__subtitle">Gere uma prova para avaliar seus alunos</p>
+          <h1 className="page-head__title">Banco de questões</h1>
+          <p className="page-head__subtitle">Suas questões salvas, prontas para reaproveitar nas avaliações.</p>
         </div>
-        {tab === 'bank' && (
-          <div className="module-actions">
-            <button className="btn btn--ghost" type="button" onClick={() => setTab('generate')}>
-              <IconSparkles /> Prova automática
-            </button>
-            <button className="btn btn--primary" type="button" onClick={() => setEditing({ ...blankQuestion })}>
-              <IconPlus /> Nova questão
-            </button>
-          </div>
-        )}
+        <div className="module-actions">
+          <button className="btn btn--ghost" type="button" onClick={() => setGenerating(true)}>
+            <IconSparkles /> Gerar questões com IA
+          </button>
+          <button className="btn btn--primary" type="button" onClick={openNew}>
+            <IconPlus /> Nova questão
+          </button>
+        </div>
       </header>
 
-      <nav className="gen-exam-page__tabs" aria-label="Seções de prova">
-        <button
-          type="button"
-          className={`gen-exam-page__tab${tab === 'generate' ? ' is-active' : ''}`}
-          onClick={() => setTab('generate')}
-        >
-          Prova automática
-        </button>
-        <button
-          type="button"
-          className={`gen-exam-page__tab${tab === 'bank' ? ' is-active' : ''}`}
-          onClick={() => setTab('bank')}
-        >
-          Banco de questões
-        </button>
-      </nav>
+      <div className="module-toolbar module-toolbar--dense">
+        <div className="plans__search">
+          <IconSearch className="plans__search-icon" />
+          <input
+            className="plans__search-input"
+            type="search"
+            placeholder="Buscar por enunciado"
+            aria-label="Buscar por enunciado"
+            value={filters.q}
+            onChange={(e) => setFilters((value) => ({ ...value, q: e.target.value }))}
+          />
+        </div>
+        <input className="module-input" placeholder="Disciplina" aria-label="Disciplina" value={filters.subject} onChange={(e) => setFilters((value) => ({ ...value, subject: e.target.value }))} />
+        <input className="module-input" placeholder="Série" aria-label="Série" value={filters.grade} onChange={(e) => setFilters((value) => ({ ...value, grade: e.target.value }))} />
+        <select className="module-select" aria-label="Tipo" value={localFilters.type} onChange={(e) => setLocalFilters((value) => ({ ...value, type: e.target.value }))}>
+          <option value="">Todos os tipos</option>
+          {Object.entries(typeLabel).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
+        </select>
+        <select className="module-select" aria-label="Dificuldade" value={localFilters.difficulty} onChange={(e) => setLocalFilters((value) => ({ ...value, difficulty: e.target.value }))}>
+          <option value="">Todas as dificuldades</option>
+          {Object.entries(difficultyLabel).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
+        </select>
+      </div>
 
       {feedback && <Banner tone={feedback.tone} onClose={() => setFeedback(null)}>{feedback.text}</Banner>}
 
-      {tab === 'generate' && (
-        <section className="card module-card gen-exam-page__panel">
-          <GenerateExamForm
-            form={generateForm}
-            setForm={setGenerateForm}
-            classes={classes?.items ?? []}
-            classesLoading={classesLoading}
-            showClasses
-            onSubmit={runGenerateAssessment}
-          />
-          <div className="gen-exam-page__actions">
-            <AICost feature="questoes" />
-            <button
-              className="btn btn--ghost"
-              type="button"
-              disabled={busy || aiBlocked || !canSubmitGenerate(generateForm)}
-              onClick={runGenerateQuestions}
-            >
-              {busy ? <Spinner /> : null} Só gerar no banco
-            </button>
-            <AICost feature="prova" />
-            <button
-              className="btn btn--primary"
-              type="submit"
-              form="generate-exam"
-              disabled={busy || aiBlocked || !canSubmitGenerate(generateForm)}
-            >
-              <GenerateSubmitLabel busy={busy} label="Gerar prova" />
-            </button>
-          </div>
+      {loading && <section className="card module-card"><PanelLoading rows={5} /></section>}
+      {!loading && error && <section className="card module-card"><PanelError error={error} onRetry={reload} /></section>}
+      {!loading && !error && items.length === 0 && (
+        <section className="card module-card">
+          {filtering ? (
+            <PanelEmpty message="Nenhuma questão com esses filtros." actionLabel="Limpar filtros" onAction={clearFilters} />
+          ) : (
+            <PanelEmpty
+              message="Seu banco ainda não tem questões. Gere com IA ou escreva a primeira."
+              actionLabel="Gerar questões com IA"
+              onAction={() => setGenerating(true)}
+            />
+          )}
         </section>
       )}
-
-      {tab === 'bank' && (
+      {!loading && !error && items.length > 0 && (
         <>
-          <div className="module-toolbar">
-            <div className="plans__search">
-              <IconSearch className="plans__search-icon" />
-              <input
-                className="plans__search-input"
-                type="search"
-                placeholder="Buscar por enunciado"
-                value={filters.q}
-                onChange={(e) => setFilters((value) => ({ ...value, q: e.target.value }))}
+          <div className="qcard-list">
+            {pager.items.map((item, index) => (
+              <QuestionCard
+                key={item.id}
+                question={item}
+                index={pager.offset + index}
+                details={[item.subject, item.grade, typeLabel[item.type]]}
+                onEdit={() => setEditing({
+                  ...item,
+                  choices: [...(item.choices ?? [])],
+                  skill_codes: [...(item.skill_codes ?? [])],
+                  tags: [...(item.tags ?? [])],
+                })}
+                onRemove={() => remove(item)}
               />
-            </div>
-            <input className="module-input" placeholder="Disciplina" value={filters.subject} onChange={(e) => setFilters((value) => ({ ...value, subject: e.target.value }))} />
-            <input className="module-input" placeholder="Série" value={filters.grade} onChange={(e) => setFilters((value) => ({ ...value, grade: e.target.value }))} />
+            ))}
           </div>
-          {loading && <section className="card module-card"><PanelLoading rows={5} /></section>}
-          {!loading && error && <section className="card module-card"><PanelError error={error} onRetry={reload} /></section>}
-          {!loading && !error && items.length === 0 && (
-            <section className="card module-card">
-              <PanelEmpty
-                message="Nenhuma questão encontrada."
-                actionLabel="Gerar com IA"
-                onAction={() => setTab('generate')}
-              />
-            </section>
-          )}
-          {!loading && !error && items.length > 0 && (
-            <>
-            <div className="qcard-list">
-              {pager.items.map((item, index) => (
-                <QuestionCard
-                  key={item.id}
-                  question={item}
-                  index={pager.offset + index}
-                  onEdit={() => setEditing({
-                    ...item,
-                    choices: [...(item.choices ?? [])],
-                    skill_codes: [...(item.skill_codes ?? [])],
-                    tags: [...(item.tags ?? [])],
-                  })}
-                  onRemove={() => remove(item)}
-                />
-              ))}
-            </div>
-            <Pagination pager={pager} noun={['questão', 'questões']} label="Paginação do banco de questões" />
-            </>
-          )}
+          <Pagination pager={pager} noun={['questão', 'questões']} label="Paginação do banco de questões" />
         </>
       )}
 
       {editing && <QuestionModal question={editing} onChange={setEditing} onClose={() => !busy && setEditing(null)} onSubmit={save} busy={busy} />}
+      {generating && (
+        <GenerateQuestionsModal
+          form={generateForm}
+          setForm={setGenerateForm}
+          classes={classes?.items ?? []}
+          classesLoading={classesLoading}
+          busy={busy}
+          onClose={() => !busy && setGenerating(false)}
+          onSubmit={runGenerate}
+        />
+      )}
     </div>
+  )
+}
+
+/** Gera questões direto no banco, sem montar avaliação: por isso sem turmas nem rubrica. */
+function GenerateQuestionsModal({ form, setForm, classes, classesLoading, busy, onClose, onSubmit }) {
+  const aiBlocked = useAIBlocked()
+  return (
+    <Modal
+      wide
+      title="Gerar questões com IA"
+      onClose={onClose}
+      footer={(
+        <>
+          <button className="btn btn--ghost" type="button" onClick={onClose}>Cancelar</button>
+          <AICost feature="questoes" />
+          <button
+            className="btn btn--primary"
+            type="submit"
+            form="generate-questions"
+            disabled={busy || aiBlocked || !canSubmitGenerate(form)}
+          >
+            <GenerateSubmitLabel busy={busy} label="Gerar questões" />
+          </button>
+        </>
+      )}
+    >
+      <GenerateExamForm
+        id="generate-questions"
+        form={form}
+        setForm={setForm}
+        classes={classes}
+        classesLoading={classesLoading}
+        onSubmit={onSubmit}
+      />
+    </Modal>
   )
 }
 

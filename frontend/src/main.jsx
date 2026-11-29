@@ -32,6 +32,7 @@ import ReportsPage from './pages/ReportsPage.jsx'
 import LibraryPage from './pages/LibraryPage.jsx'
 import AIChatPage from './pages/AIChatPage.jsx'
 
+import { ConfirmProvider } from './components/Confirm.jsx'
 import { AuthProvider } from './hooks/useAuth.jsx'
 
 /** Backoffice Didax (SPEC-016): chunk separado, fora do bundle do app da escola. */
@@ -143,7 +144,9 @@ const router = createBrowserRouter([
 ReactDOM.createRoot(document.getElementById('root')).render(
   <React.StrictMode>
     <AuthProvider>
-      <RouterProvider router={router} />
+      <ConfirmProvider>
+        <RouterProvider router={router} />
+      </ConfirmProvider>
     </AuthProvider>
   </React.StrictMode>
 )

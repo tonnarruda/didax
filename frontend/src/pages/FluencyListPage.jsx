@@ -10,7 +10,7 @@ import FluencyScoreLegend from '../components/FluencyScoreLegend.jsx'
 import { useAsync } from '../hooks/useAsync.js'
 import { usePagination } from '../hooks/usePagination.js'
 import { useRole } from '../hooks/useRole.jsx'
-import { classListLabel } from '../lib/format.js'
+import { useClassNames } from '../hooks/useClassNames.js'
 import './ModulePages.css'
 
 const modalityLabel = {
@@ -19,6 +19,7 @@ const modalityLabel = {
 }
 
 export default function FluencyListPage() {
+  const classListLabel = useClassNames()
   const navigate = useNavigate()
   const { readOnly, href, isStudent } = useRole()
   const [filters, setFilters] = useState({ status: '', modality: '' })

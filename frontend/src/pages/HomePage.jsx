@@ -20,7 +20,7 @@ export default function HomePage() {
 
   const onQuickAction = (id) => {
     if (id === 'criar-plano') navigate('/planos/novo')
-    else if (id === 'gerar-avaliacao') navigate('/avaliacoes')
+    else if (id === 'gerar-avaliacao') navigate('/avaliacoes/novo?gerar=1')
     else if (id === 'criar-slides') navigate('/materiais')
     else navigate('/biblioteca')
   }

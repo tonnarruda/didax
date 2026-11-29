@@ -2,17 +2,20 @@ import { Link, useNavigate } from 'react-router-dom'
 import { useState } from 'react'
 
 import * as assessments from '../api/assessments.js'
-import { IconAssessment, IconPlus, IconSearch, IconTrash } from '../components/icons/Icons.jsx'
+import { IconAssessment, IconPlus, IconSearch, IconSparkles, IconTrash } from '../components/icons/Icons.jsx'
 import Pagination from '../components/Pagination.jsx'
 import { PanelEmpty, PanelError, PanelLoading } from '../components/PanelState.jsx'
 import { Banner, StatusBadge } from '../components/ui.jsx'
 import { useAsync } from '../hooks/useAsync.js'
 import { usePagination } from '../hooks/usePagination.js'
+import { useClassNames } from '../hooks/useClassNames.js'
 import { useRole } from '../hooks/useRole.jsx'
-import { classListLabel } from '../lib/format.js'
+import { assessmentKinds } from '../lib/format.js'
 import './ModulePages.css'
+import { useConfirm } from '../components/Confirm.jsx'
 
 export default function AssessmentsListPage() {
+  const confirm = useConfirm()
   const navigate = useNavigate()
   const { readOnly, href, isStudent } = useRole()
   const [filters, setFilters] = useState({ q: '', subject: '', grade: '', status: '' })
@@ -22,8 +25,27 @@ export default function AssessmentsListPage() {
     { deps: [filters.q, filters.subject, filters.grade, filters.status] },
   )
 
+  const classListLabel = useClassNames()
+  const kindLabel = Object.fromEntries(assessmentKinds.map((k) => [k.value, k.label]))
+  const metaOf = (item) => {
+    const n = item.items?.length ?? 0
+    return [
+      kindLabel[item.kind] || 'Prova',
+      item.subject,
+      item.grade,
+      classListLabel(item.class_ids),
+      `${n} ${n === 1 ? 'questão' : 'questões'}`,
+    ].filter(Boolean).join(' • ')
+  }
+
   const remove = async (item) => {
-    if (!window.confirm(`Excluir a avaliação “${item.title}”?`)) return
+    const ok = await confirm({
+      title: 'Excluir avaliação?',
+      message: <>A avaliação <strong>“{item.title}”</strong> será excluída. Não dá para desfazer.</>,
+      confirmLabel: 'Excluir avaliação',
+      tone: 'danger',
+    })
+    if (!ok) return
     try {
       await assessments.remove(item.id)
       await reload()
@@ -48,9 +70,14 @@ export default function AssessmentsListPage() {
           </p>
         </div>
         {!readOnly && (
-          <button className="btn btn--primary" type="button" onClick={() => navigate(href('/avaliacoes/novo'))}>
-            <IconPlus /> Nova avaliação
-          </button>
+          <div className="module-actions">
+            <button className="btn btn--ghost" type="button" onClick={() => navigate(href('/avaliacoes/novo'))}>
+              <IconPlus /> Nova avaliação
+            </button>
+            <button className="btn btn--primary" type="button" onClick={() => navigate(href('/avaliacoes/novo?gerar=1'))}>
+              <IconSparkles /> Gerar com IA
+            </button>
+          </div>
         )}
       </header>
       <div className="module-toolbar">
@@ -66,8 +93,8 @@ export default function AssessmentsListPage() {
         <section className="card module-card">
           <PanelEmpty
             message="Nenhuma avaliação encontrada."
-            actionLabel={readOnly ? undefined : 'Criar avaliação'}
-            onAction={readOnly ? undefined : () => navigate(href('/avaliacoes/novo'))}
+            actionLabel={readOnly ? undefined : 'Gerar com IA'}
+            onAction={readOnly ? undefined : () => navigate(href('/avaliacoes/novo?gerar=1'))}
           />
         </section>
       )}
@@ -79,7 +106,7 @@ export default function AssessmentsListPage() {
               <IconAssessment />
               <div className="module-list__body">
                 <Link className="module-list__title" to={href(`/avaliacoes/${item.id}`)}>{item.title}</Link>
-                <p className="module-list__meta">{[item.subject, item.grade, classListLabel(item.class_ids)].filter(Boolean).join(' • ')} • {item.items.length} {item.items.length === 1 ? 'questão' : 'questões'}</p>
+                <p className="module-list__meta">{metaOf(item)}</p>
               </div>
               <StatusBadge status={item.status} />
               {!readOnly && (

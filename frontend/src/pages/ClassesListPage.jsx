@@ -11,8 +11,10 @@ import { Banner, Field, Modal, Spinner } from '../components/ui.jsx'
 import { IconChevronRight, IconClasses, IconPlus, IconTrash } from '../components/icons/Icons.jsx'
 import { groupStudentClasses } from '../lib/classGroups.js'
 import './ClassesPages.css'
+import { useConfirm } from '../components/Confirm.jsx'
 
 export default function ClassesListPage() {
+  const confirm = useConfirm()
   const navigate = useNavigate()
   const { readOnly, href, isStudent } = useRole()
   const { data, error, loading, reload } = useAsync((signal) => listClasses(signal))
@@ -40,7 +42,13 @@ export default function ClassesListPage() {
   }
 
   const remove = async (id, name) => {
-    if (!window.confirm(`Excluir a turma “${name}”?`)) return
+    const ok = await confirm({
+      title: 'Excluir turma?',
+      message: <>A turma <strong>“{name}”</strong> será excluída. Não dá para desfazer.</>,
+      confirmLabel: 'Excluir turma',
+      tone: 'danger',
+    })
+    if (!ok) return
     try {
       await deleteClass(id)
       setFeedback({ tone: 'success', text: 'Turma excluída.' })

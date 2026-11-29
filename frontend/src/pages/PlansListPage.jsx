@@ -38,12 +38,12 @@ import {
 import { PlanIcon } from '../components/PlanIcon.jsx'
 import { listClasses } from '../api/classes.js'
 import {
-  classListLabel,
   durationLabel,
   relativeDate,
   setClassNames,
 } from '../lib/format.js'
 import { annualCardFact, annualSkills } from '../lib/annual.js'
+import { useClassNames } from '../hooks/useClassNames.js'
 import './PlansListPage.css'
 
 /**
@@ -76,6 +76,7 @@ const GRADES = ['6º ano', '7º ano', '8º ano', '9º ano', '1º ano EM', '2º a
 
 
 export default function PlansListPage() {
+  const classListLabel = useClassNames()
   const navigate = useNavigate()
   const { readOnly, href, isCoordinator } = useRole()
   const { user } = useAuth()

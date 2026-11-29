@@ -499,17 +499,6 @@ a.bo__strong {
   cursor: default;
 }
 
-/* Confirmação própria (no lugar do confirm() do navegador). */
-.bo__confirm {
-  max-width: 440px;
-}
-
-.bo__confirm-msg {
-  font-size: 14px;
-  line-height: 1.55;
-  color: var(--text);
-}
-
 /* Dica própria (no lugar do title do navegador). */
 .bo__tip {
   position: relative;

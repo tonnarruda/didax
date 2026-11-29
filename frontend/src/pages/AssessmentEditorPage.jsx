@@ -11,8 +11,9 @@ import GenerateExamForm, {
   GenerateSubmitLabel,
   toGeneratePayload,
 } from '../components/GenerateExamForm.jsx'
+import QuestionBankPicker, { bankQuestionToItem } from '../components/QuestionBankPicker.jsx'
 import QuestionCard from '../components/QuestionCard.jsx'
-import { IconChevronLeft, IconDownload, IconPlus, IconSparkles, IconTrash } from '../components/icons/Icons.jsx'
+import { IconChevronLeft, IconDownload, IconPlus, IconQuestionBank, IconSparkles, IconTrash } from '../components/icons/Icons.jsx'
 import ExportExamModal from '../components/ExportExamModal.jsx'
 import { PanelError, PanelLoading } from '../components/PanelState.jsx'
 import { Banner, Field, Modal, Spinner, StatusBadge } from '../components/ui.jsx'
@@ -48,10 +49,12 @@ export default function AssessmentEditorPage() {
   const [form, setForm] = useState(isNew ? blank : null)
   const [busy, setBusy] = useState(false)
   const [feedback, setFeedback] = useState(null)
-  const [generating, setGenerating] = useState(false)
+  // ?gerar=1: a entrada foi "Gerar com IA" (lista ou Home), então o gerador já abre.
+  const [generating, setGenerating] = useState(() => isNew && params.get('gerar') === '1')
   const [generateForm, setGenerateForm] = useState(() => blankGenerateForm())
   const [editingIndex, setEditingIndex] = useState(null)
   const [exportOpen, setExportOpen] = useState(false)
+  const [pickingFromBank, setPickingFromBank] = useState(false)
   const { data, error, loading, reload } = useAsync(
     (signal) => isNew ? Promise.resolve(null) : assessments.get(id, signal),
     { deps: [id], immediate: !isNew },
@@ -288,16 +291,21 @@ export default function AssessmentEditorPage() {
           <div className="class-panel__head">
             <h2 className="module-section-title">Questões</h2>
             {!readOnly && (
-              <button
-                className="btn btn--ghost"
-                type="button"
-                onClick={() => {
-                  setForm((value) => ({ ...value, items: [...value.items, { ...blankItem }] }))
-                  setEditingIndex(form.items.length)
-                }}
-              >
-                <IconPlus /> Adicionar questão
-              </button>
+              <div className="module-actions">
+                <button className="btn btn--ghost" type="button" onClick={() => setPickingFromBank(true)}>
+                  <IconQuestionBank /> Adicionar do banco
+                </button>
+                <button
+                  className="btn btn--ghost"
+                  type="button"
+                  onClick={() => {
+                    setForm((value) => ({ ...value, items: [...value.items, { ...blankItem }] }))
+                    setEditingIndex(form.items.length)
+                  }}
+                >
+                  <IconPlus /> Escrever questão
+                </button>
+              </div>
             )}
           </div>
           {form.items.length > 0 && (
@@ -341,6 +349,20 @@ export default function AssessmentEditorPage() {
         </section>
       </form>
       {generating && <GenerateAssessmentModal form={generateForm} setForm={setGenerateForm} classes={classes?.items ?? []} classesLoading={classesLoading} busy={busy} onClose={() => !busy && setGenerating(false)} onSubmit={runGenerate} />}
+      {pickingFromBank && (
+        <QuestionBankPicker
+          subject={form.subject}
+          grade={form.grade}
+          usedIds={form.items.map((item) => item.question_id)}
+          onClose={() => setPickingFromBank(false)}
+          onAdd={(picked) => {
+            setForm((value) => ({ ...value, items: [...value.items, ...picked.map(bankQuestionToItem)] }))
+            setPickingFromBank(false)
+            const n = picked.length
+            setFeedback({ tone: 'success', text: `${n} ${n === 1 ? 'questão adicionada' : 'questões adicionadas'} do banco. Salve para manter.` })
+          }}
+        />
+      )}
       {exportOpen && !isNew && (
         <ExportExamModal
           assessment={form}
@@ -359,7 +381,7 @@ function GenerateAssessmentModal({ form, setForm, classes, classesLoading, busy,
   return (
     <Modal
       wide
-      title="Prova automática"
+      title="Gerar avaliação com IA"
       onClose={onClose}
       footer={(
         <>

@@ -5,6 +5,7 @@ import { isoDay } from '../lib/schedule.js'
 import { IconTrash } from './icons/Icons.jsx'
 import { Spinner } from './ui.jsx'
 import './PlanLessons.css'
+import { useConfirm } from './Confirm.jsx'
 
 function when(iso) {
   const d = new Date(iso)
@@ -21,6 +22,7 @@ function when(iso) {
  * (beforeChange) e recarrega depois (onLinkedClass).
  */
 export default function PlanLessons({ planId, classes: allClasses, subject, grade, planClassIds, readOnly, beforeChange, onLinkedClass, onError }) {
+  const confirm = useConfirm()
   // Só turmas da disciplina e série do plano (ou já vinculadas a ele), como o
   // seletor de turma do cabeçalho; sem nenhuma, todas.
   const same = (a, b) => String(a ?? '').trim() === String(b ?? '').trim()
@@ -69,7 +71,13 @@ export default function PlanLessons({ planId, classes: allClasses, subject, grad
   }
 
   const remove = async (ev) => {
-    if (!window.confirm(`Remover a aula de ${when(ev.starts_at)} do calendário?`)) return
+    const ok = await confirm({
+      title: 'Remover aula do calendário?',
+      message: <>A aula de <strong>{when(ev.starts_at)}</strong> sai do calendário. O plano continua igual.</>,
+      confirmLabel: 'Remover aula',
+      tone: 'danger',
+    })
+    if (!ok) return
     try {
       await unscheduleLesson(planId, ev.id)
       setItems((cur) => (cur ?? []).filter((x) => x.id !== ev.id))

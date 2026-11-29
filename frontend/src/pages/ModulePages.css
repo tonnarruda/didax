@@ -52,6 +52,18 @@
   min-width: 170px;
 }
 
+/* Muitos filtros numa linha só (banco de questões): campos mais estreitos. */
+.module-toolbar--dense .plans__search {
+  flex: 2 1 240px;
+}
+.module-toolbar--dense .module-input {
+  flex: 1 1 130px;
+}
+.module-toolbar--dense .module-select {
+  flex: 0 1 auto;
+  min-width: 150px;
+}
+
 .module-form {
   display: grid;
   gap: 14px;

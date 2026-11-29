@@ -25,6 +25,7 @@ import './ClassesPages.css'
 import './ModulePages.css'
 import { scoreLabel } from '../lib/format.js'
 import { WEEKDAYS, scheduleLabel } from '../lib/schedule.js'
+import { useConfirm } from '../components/Confirm.jsx'
 
 const MATERIAL_TYPE = { slides: 'Slides', worksheet: 'Folha de atividades', other: 'Outro' }
 
@@ -40,6 +41,7 @@ const TABS = [
 ]
 
 export default function ClassDetailPage() {
+  const confirm = useConfirm()
   const { id } = useParams()
   const navigate = useNavigate()
   const [params, setParams] = useSearchParams()
@@ -118,7 +120,13 @@ export default function ClassDetailPage() {
   }
 
   const remove = async (studentId, name) => {
-    if (!window.confirm(`Remover “${name}” desta turma?`)) return
+    const ok = await confirm({
+      title: 'Remover aluno da turma?',
+      message: <><strong>{name}</strong> sai da lista desta turma.</>,
+      confirmLabel: 'Remover aluno',
+      tone: 'danger',
+    })
+    if (!ok) return
     try {
       const updated = await removeStudent(id, studentId)
       setData(updated)

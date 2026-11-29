@@ -9,12 +9,15 @@ import { Banner, StatusBadge } from '../components/ui.jsx'
 import { useAsync } from '../hooks/useAsync.js'
 import { usePagination } from '../hooks/usePagination.js'
 import { useRole } from '../hooks/useRole.jsx'
-import { classListLabel } from '../lib/format.js'
+import { useClassNames } from '../hooks/useClassNames.js'
 import './ModulePages.css'
+import { useConfirm } from '../components/Confirm.jsx'
 
 const typeLabel = { slides: 'Slides', worksheet: 'Folha de atividades', other: 'Outro' }
 
 export default function MaterialsListPage() {
+  const confirm = useConfirm()
+  const classListLabel = useClassNames()
   const navigate = useNavigate()
   const { readOnly, href } = useRole()
   const [filters, setFilters] = useState({ q: '', subject: '', grade: '', type: '', status: '' })
@@ -25,7 +28,13 @@ export default function MaterialsListPage() {
   )
 
   const remove = async (item) => {
-    if (!window.confirm(`Excluir o material “${item.title}”?`)) return
+    const ok = await confirm({
+      title: 'Excluir material?',
+      message: <>O material <strong>“{item.title}”</strong> será excluído. Não dá para desfazer.</>,
+      confirmLabel: 'Excluir material',
+      tone: 'danger',
+    })
+    if (!ok) return
     try {
       await materials.remove(item.id)
       await reload()

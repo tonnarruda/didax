@@ -506,3 +506,19 @@ button.chip:hover {
 .btn--danger:hover:not(:disabled) {
   background: #b91c1c;
 }
+
+/* Confirmação própria (components/Confirm.jsx), no lugar do confirm() do navegador. */
+.confirm-dialog {
+  max-width: 440px;
+}
+
+.confirm-dialog__msg {
+  font-size: 14px;
+  line-height: 1.55;
+  color: var(--text);
+}
+
+.confirm-dialog__msg strong {
+  color: var(--text-strong);
+  font-weight: var(--w-semibold);
+}

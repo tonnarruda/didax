@@ -23,6 +23,7 @@ import {
 import { classLabel } from '../lib/format.js'
 import './ModulePages.css'
 import './CalendarPage.css'
+import { useConfirm } from '../components/Confirm.jsx'
 
 const kindLabel = { aula: 'Aula', avaliacao: 'Avaliação', entrega: 'Entrega', reuniao: 'Reunião' }
 const HOUR_PX = 48
@@ -38,6 +39,7 @@ function localInput(d) {
 const emptyForm = { title: '', kind: 'aula', starts_at: '', ends_at: '', class_id: '' }
 
 export default function CalendarPage() {
+  const confirm = useConfirm()
   const { readOnly, href } = useRole()
   const [view, setView] = useState('week')
   const [anchor, setAnchor] = useState(() => new Date())
@@ -97,7 +99,13 @@ export default function CalendarPage() {
 
   const remove = async (ev) => {
     if (readOnly) return
-    if (!window.confirm(`Excluir "${ev.title}"?`)) return
+    const ok = await confirm({
+      title: 'Excluir evento?',
+      message: <>O evento <strong>“{ev.title}”</strong> sai do calendário. Não dá para desfazer.</>,
+      confirmLabel: 'Excluir evento',
+      tone: 'danger',
+    })
+    if (!ok) return
     try {
       await deleteEvent(ev.id)
       setSelected(null)
