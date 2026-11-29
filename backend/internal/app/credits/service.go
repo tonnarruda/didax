@@ -359,13 +359,38 @@ func (s *Service) reservationFrom(e credits.Entry) Reservation {
 	}
 }
 
-// quota calcula a cota automática da escola: franquia ÷ professores ativos.
-func (s *Service) quota(ctx context.Context, tenantID string, monthly int) (quota, teachers int, err error) {
+// teacherCaps lê os tetos da escola. Na primeira leitura depois da regra de
+// divisão, grava os professores ativos de hoje como a turma que divide a
+// franquia: ninguém que já estava perde crédito, e quem entrar depois fica
+// fora até a coordenação liberar.
+func (s *Service) teacherCaps(ctx context.Context, tenantID string) (credits.TeacherCaps, []string, error) {
 	ids, err := s.teachers.ActiveTeacherIDs(ctx, tenantID)
 	if err != nil {
-		return 0, 0, err
+		return credits.TeacherCaps{}, nil, err
 	}
-	return credits.Quota(monthly, len(ids)), len(ids), nil
+	if s.caps == nil {
+		return credits.TeacherCaps{}, ids, nil
+	}
+	caps, err := s.caps.TeacherCaps(ctx, tenantID)
+	if err != nil || caps.MembersSet {
+		return caps, ids, err
+	}
+	if err := s.caps.InitTeacherMembers(ctx, tenantID, ids); err != nil {
+		return credits.TeacherCaps{}, nil, err
+	}
+	caps, err = s.caps.TeacherCaps(ctx, tenantID)
+	return caps, ids, err
+}
+
+// quota calcula a cota automática da escola: franquia ÷ professores ativos
+// que dividem a franquia.
+func (s *Service) quota(ctx context.Context, tenantID string, monthly int) (quota, teachers int, caps credits.TeacherCaps, err error) {
+	caps, ids, err := s.teacherCaps(ctx, tenantID)
+	if err != nil {
+		return 0, 0, caps, err
+	}
+	n := caps.SplitCount(ids)
+	return credits.Quota(monthly, n), n, caps, nil
 }
 
 // teacherCap devolve o teto do professor no período, ou nil se o usuário não
@@ -378,11 +403,7 @@ func (s *Service) teacherCap(ctx context.Context, tenantID, userID string, month
 	if err != nil || u.TenantID != tenantID || u.Role != lessonplan.RoleProfessor {
 		return nil, nil
 	}
-	q, _, err := s.quota(ctx, tenantID, monthly)
-	if err != nil {
-		return nil, err
-	}
-	caps, err := s.caps.TeacherCaps(ctx, tenantID)
+	q, _, caps, err := s.quota(ctx, tenantID, monthly)
 	if err != nil {
 		return nil, err
 	}
@@ -394,6 +415,7 @@ func (s *Service) teacherCap(ctx context.Context, tenantID, userID string, month
 // modo sombra a cota automática só registra (ela vem da cobrança, que não
 // bloqueia); o limite menor da coordenação bloqueia nos dois modos.
 func enforcedLimit(tc credits.TeacherCap, mode school.CreditsMode) *int {
+	// Fora da divisão, a base zero também é cobrança: no piloto só registra.
 	if mode != school.CreditsActive && tc.Source != credits.CapSourceIndividual {
 		return nil
 	}
@@ -437,8 +459,9 @@ func (s *Service) TeacherStatus(ctx context.Context, tenantID, userID string) (T
 
 // Modos do teto de um professor.
 const (
-	CapModeAuto  = "automatico" // volta à cota automática
-	CapModeValue = "valor"      // limite menor que a cota
+	CapModeAuto    = "automatico" // entra (ou volta) na divisão, com a cota automática
+	CapModeValue   = "valor"      // entra na divisão com um limite menor que a cota
+	CapModePending = "aguardando" // fora da divisão: cota zero, só crédito extra
 )
 
 // teacherOf confere que userID é professor da escola.
@@ -457,27 +480,41 @@ func (s *Service) teacherOf(ctx context.Context, tenantID, userID string) error 
 	return nil
 }
 
-// SetTeacherCap define o teto de um professor: a cota automática ou um limite
-// menor que ela (CR-18).
+// SetTeacherCap define o teto de um professor (CR-18). automatico e valor
+// põem o professor na divisão da franquia: é assim que a coordenação libera a
+// cota de quem entrou depois, sabendo que a cota de todos é redividida.
+// aguardando tira o professor da divisão.
 func (s *Service) SetTeacherCap(ctx context.Context, tenantID, by, userID, mode string, value int) error {
 	if err := s.teacherOf(ctx, tenantID, userID); err != nil {
 		return err
 	}
+	sch, err := s.schools.FindSchool(ctx, tenantID)
+	if err != nil {
+		return err
+	}
+	monthly, _ := sch.Credits()
+	// Também inicializa a lista de quem divide a franquia antes de mexer nela.
+	q, n, caps, err := s.quota(ctx, tenantID, monthly)
+	if err != nil {
+		return err
+	}
+	now := s.clock.Now()
 	var override *credits.CapOverride
 	switch mode {
+	case CapModePending:
+		if err := s.caps.SetTeacherCap(ctx, tenantID, userID, nil, by, now); err != nil {
+			return err
+		}
+		return s.caps.SetTeacherMember(ctx, tenantID, userID, false, by, now)
 	case CapModeAuto:
 	case CapModeValue:
 		if err := credits.ValidCap(value); err != nil {
 			return err
 		}
-		sch, err := s.schools.FindSchool(ctx, tenantID)
-		if err != nil {
-			return err
-		}
-		monthly, _ := sch.Credits()
-		q, _, err := s.quota(ctx, tenantID, monthly)
-		if err != nil {
-			return err
+		// Quem ainda não divide a franquia entra nela: a cota dele é a que
+		// fica depois de redividir.
+		if !caps.InSplit(userID) {
+			q = credits.Quota(monthly, n+1)
 		}
 		if value > q {
 			return lessonplan.Invalid(fmt.Sprintf("o limite não pode passar da cota automática de %d créditos; para dar mais, libere crédito extra", q),
@@ -485,10 +522,13 @@ func (s *Service) SetTeacherCap(ctx context.Context, tenantID, by, userID, mode 
 		}
 		override = &credits.CapOverride{Value: value}
 	default:
-		return lessonplan.Invalid("modo do teto inválido: use automatico ou valor",
+		return lessonplan.Invalid("modo do teto inválido: use automatico, valor ou aguardando",
 			lessonplan.FieldError{Field: "mode", Reason: "invalid"})
 	}
-	return s.caps.SetTeacherCap(ctx, tenantID, userID, override, by, s.clock.Now())
+	if err := s.caps.SetTeacherCap(ctx, tenantID, userID, override, by, now); err != nil {
+		return err
+	}
+	return s.caps.SetTeacherMember(ctx, tenantID, userID, true, by, now)
 }
 
 // SetTeacherExtra libera crédito extra para o professor no mês corrente, gasto
@@ -550,7 +590,7 @@ type TeacherUsage struct {
 	PrevCredits int
 	ByFeature   []FeatureUsage
 	Cap         int    // base: cota automática ou limite menor (CR-18)
-	CapSource   string // automatico ou individual
+	CapSource   string // automatico, individual ou aguardando
 	Extra       int    // crédito extra do mês, gasto dos pacotes
 	CapReached  bool   // atingiu base + extra num teto que bloqueia
 }
@@ -576,6 +616,7 @@ type MonthUsage struct {
 	// Staff traz coordenação, administração e usuários removidos com consumo no mês.
 	Staff []StaffUsage
 	// Quota é a cota automática por professor: franquia ÷ ActiveTeachers (CR-18).
+	// ActiveTeachers conta só os ativos que dividem a franquia.
 	Quota          int
 	ActiveTeachers int
 	// PackagesAvailable é o saldo dos pacotes válidos, de onde sai o extra.
@@ -684,12 +725,7 @@ func (s *Service) Usage(ctx context.Context, tenantID string) (MonthUsage, error
 	})
 
 	var caps credits.TeacherCaps
-	if s.caps != nil {
-		if caps, err = s.caps.TeacherCaps(ctx, tenantID); err != nil {
-			return MonthUsage{}, err
-		}
-	}
-	if out.Quota, out.ActiveTeachers, err = s.quota(ctx, tenantID, b.Allowance); err != nil {
+	if out.Quota, out.ActiveTeachers, caps, err = s.quota(ctx, tenantID, b.Allowance); err != nil {
 		return MonthUsage{}, err
 	}
 	out.PackagesAvailable = packagesAvailable(b.Grants, s.clock.Now())

@@ -316,3 +316,47 @@ func TestTeacherCapsMongo(t *testing.T) {
 		t.Fatalf("mês novo = %d", used)
 	}
 }
+
+// Professor novo não entra sozinho na divisão da franquia: a lista é gravada
+// uma vez (escola anterior à regra), não é sobrescrita depois, e a coordenação
+// põe ou tira professor; limites e extras convivem no mesmo documento.
+func TestTeacherMembersMongo(t *testing.T) {
+	repo := setup(t)
+	ctx := context.Background()
+	got, err := repo.TeacherCaps(ctx, tenant)
+	if err != nil || got.MembersSet {
+		t.Fatalf("sem documento = %+v %v", got, err)
+	}
+	if err := repo.SetTeacherCap(ctx, tenant, "u_a", &credits.CapOverride{Value: 7}, "x", t0); err != nil {
+		t.Fatal(err)
+	}
+	// Documento já existe sem a lista: grava.
+	if err := repo.InitTeacherMembers(ctx, tenant, []string{"u_a", "u_b"}); err != nil {
+		t.Fatal(err)
+	}
+	// Segunda inicialização não sobrescreve.
+	if err := repo.InitTeacherMembers(ctx, tenant, []string{"u_a", "u_b", "u_novo"}); err != nil {
+		t.Fatal(err)
+	}
+	got, _ = repo.TeacherCaps(ctx, tenant)
+	if !got.MembersSet || len(got.Members) != 2 || !got.InSplit("u_a") || got.InSplit("u_novo") || got.Overrides["u_a"].Value != 7 {
+		t.Fatalf("depois de inicializar = %+v", got)
+	}
+	if err := repo.SetTeacherMember(ctx, tenant, "u_novo", true, "x", t0); err != nil {
+		t.Fatal(err)
+	}
+	if err := repo.SetTeacherMember(ctx, tenant, "u_b", false, "x", t0); err != nil {
+		t.Fatal(err)
+	}
+	got, _ = repo.TeacherCaps(ctx, tenant)
+	if !got.InSplit("u_novo") || got.InSplit("u_b") || got.SplitCount([]string{"u_a", "u_b", "u_novo"}) != 2 {
+		t.Fatalf("depois de liberar/tirar = %+v", got.Members)
+	}
+	// Escola sem documento nenhum e sem professor: lista vazia, mas gravada.
+	if err := repo.InitTeacherMembers(ctx, "sch_vazia", nil); err != nil {
+		t.Fatal(err)
+	}
+	if got, _ := repo.TeacherCaps(ctx, "sch_vazia"); !got.MembersSet || len(got.Members) != 0 {
+		t.Fatalf("escola vazia = %+v", got)
+	}
+}

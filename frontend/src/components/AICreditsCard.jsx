@@ -10,6 +10,7 @@ import {
   formatCredits,
   monthName,
   parseCap,
+  quotaIfReleased,
   staffRole,
   teacherRows,
   usageDelta,
@@ -195,6 +196,9 @@ function TeachersTable({ data, onChanged }) {
                       {!t.active && <span className="ai-teachers__tag">desativado</span>}
                       {!t.credits && t.active && <span className="ai-teachers__tag ai-teachers__tag--idle">não usou a IA</span>}
                       {t.cap_reached && <span className="ai-teachers__tag ai-teachers__tag--cap">no teto</span>}
+                      {t.active && t.cap_source === 'aguardando' && (
+                        <span className="ai-teachers__tag ai-teachers__tag--cap">aguardando liberação</span>
+                      )}
                     </th>
                     <td className="num" data-label="Este mês">
                       {formatCredits(t.credits)}
@@ -215,7 +219,7 @@ function TeachersTable({ data, onChanged }) {
                           aria-expanded={editing === t.user_id}
                           onClick={() => setEditing(editing === t.user_id ? null : t.user_id)}
                         >
-                          Alterar
+                          {t.cap_source === 'aguardando' ? 'Liberar' : 'Alterar'}
                         </button>
                       )}
                     </td>
@@ -226,6 +230,8 @@ function TeachersTable({ data, onChanged }) {
                         <TeacherCapForm
                           teacher={t}
                           quota={data.quota}
+                          allowance={data.allowance}
+                          teachers={data.active_teachers}
                           packagesAvailable={data.packages_available}
                           onCancel={() => setEditing(null)}
                           onSaved={(msg) => {
@@ -271,12 +277,13 @@ function QuotaInfo({ data }) {
         <strong>Cota por professor: {formatCredits(data.quota ?? 0)} créditos/mês</strong>
         <span className="ai-credits__muted">
           {' '}
-          · franquia de {formatCredits(data.allowance)} ÷ {teachers} {teachers === 1 ? 'professor' : 'professores'}, arredondado para baixo
+          · franquia de {formatCredits(data.allowance)} ÷ {teachers} {teachers === 1 ? 'professor' : 'professores'} na divisão, arredondado para
+          baixo
         </span>
       </p>
       <span className="ai-credits__muted ai-teachers__default-hint">
-        A cota muda sozinha quando entra ou sai professor. Em “Alterar” você pode dar um limite menor ou liberar crédito extra, que sai dos
-        pacotes extras da escola.
+        Professor novo entra sem cota, para não reduzir a de quem já está: em “Liberar” você o põe na divisão (a cota de todos é recalculada)
+        ou dá só crédito extra, que sai dos pacotes extras da escola. Em “Alterar” você pode dar um limite menor.
         {data.mode === 'sombra' && ' No piloto a cota só registra o uso; o limite menor bloqueia.'}
       </span>
     </div>
@@ -284,9 +291,12 @@ function QuotaInfo({ data }) {
 }
 
 /** Teto de um professor: cota automática ou limite menor, mais crédito extra do mês. */
-function TeacherCapForm({ teacher, quota = 0, packagesAvailable = 0, onCancel, onSaved, onError }) {
+function TeacherCapForm({ teacher, quota = 0, allowance = 0, teachers = 0, packagesAvailable = 0, onCancel, onSaved, onError }) {
   const uid = useId()
-  const initialMode = teacher.cap_source === 'individual' ? 'valor' : 'automatico'
+  const pending = teacher.cap_source === 'aguardando'
+  const initialMode = pending ? 'aguardando' : teacher.cap_source === 'individual' ? 'valor' : 'automatico'
+  // Quem ainda não divide a franquia entra nela: a cota passa a ser a redividida.
+  const newQuota = pending ? quotaIfReleased(allowance, teachers) : quota
   const [mode, setMode] = useState(initialMode)
   const [text, setText] = useState(teacher.cap_source === 'individual' ? String(teacher.cap) : '')
   const [extraText, setExtraText] = useState(teacher.extra ? String(teacher.extra) : '')
@@ -300,7 +310,7 @@ function TeacherCapForm({ teacher, quota = 0, packagesAvailable = 0, onCancel, o
     if (mode === 'valor') {
       const parsed = parseCap(text)
       if (parsed.error) return onError(parsed.error)
-      if (parsed.value > quota) return onError(`O limite vai até a cota de ${formatCredits(quota)} créditos. Para dar mais, libere crédito extra.`)
+      if (parsed.value > newQuota) return onError(`O limite vai até a cota de ${formatCredits(newQuota)} créditos. Para dar mais, libere crédito extra.`)
       cap = parsed.value
     }
     let extra = 0
@@ -316,8 +326,12 @@ function TeacherCapForm({ teacher, quota = 0, packagesAvailable = 0, onCancel, o
     try {
       if (capChanged) await setTeacherCap(teacher.user_id, { mode, cap })
       if (extraChanged) await setTeacherExtra(teacher.user_id, extra)
-      const base = mode === 'valor' ? `limite de ${formatCredits(cap)}` : `a cota de ${formatCredits(quota)}`
-      onSaved(`${name} agora tem ${base} créditos por mês${extra ? ` + ${formatCredits(extra)} de crédito extra neste mês` : ''}.`)
+      if (mode === 'aguardando') {
+        onSaved(`${name} está fora da divisão da franquia${extra ? `, com ${formatCredits(extra)} de crédito extra neste mês` : ', sem cota'}.`)
+      } else {
+        const base = mode === 'valor' ? `limite de ${formatCredits(cap)}` : `a cota de ${formatCredits(newQuota)}`
+        onSaved(`${name} agora tem ${base} créditos por mês${extra ? ` + ${formatCredits(extra)} de crédito extra neste mês` : ''}.`)
+      }
     } catch (err) {
       onError(err.userMessage || err.message)
     } finally {
@@ -330,8 +344,12 @@ function TeacherCapForm({ teacher, quota = 0, packagesAvailable = 0, onCancel, o
       <fieldset>
         <legend className="ai-credits__listtitle">Teto mensal de {name}</legend>
         <label className="module-check">
+          <input type="radio" name={`${uid}-mode`} checked={mode === 'aguardando'} onChange={() => setMode('aguardando')} />
+          Fora da divisão da franquia (sem cota, só crédito extra)
+        </label>
+        <label className="module-check">
           <input type="radio" name={`${uid}-mode`} checked={mode === 'automatico'} onChange={() => setMode('automatico')} />
-          Cota automática ({formatCredits(quota)} créditos)
+          Cota automática ({formatCredits(newQuota)} créditos)
         </label>
         <label className="module-check ai-teachers__capvalue">
           <input type="radio" name={`${uid}-mode`} checked={mode === 'valor'} onChange={() => setMode('valor')} />
@@ -344,8 +362,19 @@ function TeacherCapForm({ teacher, quota = 0, packagesAvailable = 0, onCancel, o
             onFocus={() => setMode('valor')}
             onChange={(e) => setText(e.target.value.replace(/[^\d.]/g, ''))}
           />
-          créditos/mês (até {formatCredits(quota)})
+          créditos/mês (até {formatCredits(newQuota)})
         </label>
+        {pending && mode !== 'aguardando' && newQuota < quota && (
+          <p className="ai-credits__muted" role="note">
+            Ao liberar {name}, a franquia passa a ser dividida por {teachers + 1} e a cota de todos cai de {formatCredits(quota)} para{' '}
+            {formatCredits(newQuota)} créditos.
+          </p>
+        )}
+        {!pending && mode === 'aguardando' && (
+          <p className="ai-credits__muted" role="note">
+            {name} sai da divisão: fica sem cota, e a dos outros professores é recalculada para cima.
+          </p>
+        )}
       </fieldset>
       <fieldset>
         <legend className="ai-credits__listtitle">Crédito extra neste mês</legend>

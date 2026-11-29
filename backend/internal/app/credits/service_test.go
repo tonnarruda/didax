@@ -479,10 +479,10 @@ func TestQuotaSplitsFranchiseRoundingDown(t *testing.T) {
 			t.Fatalf("reserva %d = %v", i, err)
 		}
 	}
-	// Entrou um professor: a cota cai para 25 na hora.
+	// Entrou um professor: a cota dos que já estavam não muda.
 	h.addUser(t, "usr_novo", lessonplan.RoleProfessor, identity.StatusActive)
-	if u, _ := svc.Usage(ctx, tenant); u.Quota != 25 || u.ActiveTeachers != 4 {
-		t.Fatalf("cota com 4 professores = %d", u.Quota)
+	if u, _ := svc.Usage(ctx, tenant); u.Quota != 33 || u.ActiveTeachers != 3 {
+		t.Fatalf("cota depois do professor novo = %d, na divisão = %d", u.Quota, u.ActiveTeachers)
 	}
 	// Escola sem franquia: cota zero bloqueia no modo ativo.
 	z := newHarness(t, 2, 0, school.CreditsActive)
@@ -560,6 +560,72 @@ func TestSchoolExhaustedUndoesTeacherUsage(t *testing.T) {
 	}
 }
 
+// Professor criado depois não tira crédito de quem já divide a franquia: entra
+// com cota zero, gasta só o extra dos pacotes e só divide a franquia quando a
+// coordenação libera. "aguardando" tira de volta.
+func TestNewTeacherDoesNotChangeExistingQuota(t *testing.T) {
+	h := newHarness(t, 2, 100, school.CreditsActive) // cota 50
+	svc := h.withCaps()
+	ctx := context.Background()
+	if _, err := svc.Usage(ctx, tenant); err != nil { // primeira leitura grava quem divide
+		t.Fatal(err)
+	}
+	h.addUser(t, "usr_novo", lessonplan.RoleProfessor, identity.StatusActive)
+
+	u, err := svc.Usage(ctx, tenant)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if u.Quota != 50 || u.ActiveTeachers != 2 {
+		t.Fatalf("cota = %d, na divisão = %d", u.Quota, u.ActiveTeachers)
+	}
+	for _, tu := range u.ByTeacher {
+		want, src := 50, credits.CapSourceAuto
+		if tu.UserID == "usr_novo" {
+			want, src = 0, credits.CapSourcePending
+		}
+		if tu.Cap != want || tu.CapSource != src {
+			t.Errorf("%s: teto %d %s, quer %d %s", tu.UserID, tu.Cap, tu.CapSource, want, src)
+		}
+	}
+	if _, err := h.reserveAs(svc, "usr_novo", usage.FeatureChat, "n1"); lessonplan.CodeOf(err) != lessonplan.CodeAITeacherLimit {
+		t.Fatalf("professor novo sem liberação = %v", err)
+	}
+	// Extra dos pacotes funciona sem pôr o novo na divisão.
+	g := h.grant(t, 20)
+	if err := svc.SetTeacherExtra(ctx, tenant, "x", "usr_novo", 10); err != nil {
+		t.Fatal(err)
+	}
+	if res, err := h.reserveAs(svc, "usr_novo", usage.FeatureChat, "n2"); err != nil || res.Source != credits.GrantSource(g.ID) {
+		t.Fatalf("extra do novo = %+v %v", res, err)
+	}
+	if u, _ := svc.Usage(ctx, tenant); u.Quota != 50 {
+		t.Fatalf("extra mexeu na cota: %d", u.Quota)
+	}
+	// Limite para quem ainda não divide é validado contra a cota redividida (33).
+	if err := svc.SetTeacherCap(ctx, tenant, "x", "usr_novo", appcredits.CapModeValue, 34); lessonplan.CodeOf(err) != lessonplan.CodeValidation {
+		t.Fatalf("limite acima da cota redividida = %v", err)
+	}
+	// A coordenação libera: aí sim a franquia é redividida.
+	if err := svc.SetTeacherCap(ctx, tenant, "x", "usr_novo", appcredits.CapModeAuto, 0); err != nil {
+		t.Fatal(err)
+	}
+	if u, _ := svc.Usage(ctx, tenant); u.Quota != 33 || u.ActiveTeachers != 3 {
+		t.Fatalf("depois de liberar: cota %d, na divisão %d", u.Quota, u.ActiveTeachers)
+	}
+	// E pode voltar a deixá-lo aguardando.
+	if err := svc.SetTeacherCap(ctx, tenant, "x", "usr_novo", appcredits.CapModePending, 0); err != nil {
+		t.Fatal(err)
+	}
+	st, err := svc.TeacherStatus(ctx, tenant, "usr_novo")
+	if err != nil || st.Base != 0 || st.Source != credits.CapSourcePending {
+		t.Fatalf("de volta a aguardando = %+v %v", st, err)
+	}
+	if u, _ := svc.Usage(ctx, tenant); u.Quota != 50 {
+		t.Fatalf("cota depois de tirar o novo = %d", u.Quota)
+	}
+}
+
 // CR-18: o limite só pode ser menor que a cota; "automatico" volta à cota;
 // "sem limite" não existe mais; só professor da escola recebe teto.
 func TestTeacherCapRules(t *testing.T) {
@@ -601,9 +667,12 @@ func TestTeacherCapRules(t *testing.T) {
 	if _, err := h.reserveAs(svc, "usr_p1", usage.FeatureChat, "3"); err != nil {
 		t.Fatalf("de volta à cota = %v", err)
 	}
-	// Cota caiu abaixo do limite (entrou professor): vale a cota.
+	// Cota caiu abaixo do limite (a coordenação liberou o professor novo): vale a cota.
 	_ = svc.SetTeacherCap(ctx, tenant, "x", "usr_p2", appcredits.CapModeValue, 40)
-	h.addUser(t, "usr_p3", lessonplan.RoleProfessor, identity.StatusActive) // cota 33
+	h.addUser(t, "usr_p3", lessonplan.RoleProfessor, identity.StatusActive)
+	if err := svc.SetTeacherCap(ctx, tenant, "x", "usr_p3", appcredits.CapModeAuto, 0); err != nil { // cota 33
+		t.Fatal(err)
+	}
 	u, _ := svc.Usage(ctx, tenant)
 	for _, tu := range u.ByTeacher {
 		if tu.UserID == "usr_p2" && (tu.Cap != 33 || tu.CapSource != credits.CapSourceAuto) {

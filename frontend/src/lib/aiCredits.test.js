@@ -64,7 +64,7 @@ test('créditos da escola: papel da equipe', () => {
   assert.equal(staffRole(''), 'Usuário removido')
 })
 
-import { capLabel, parseCap } from './aiCredits.js'
+import { capLabel, parseCap, quotaIfReleased } from './aiCredits.js'
 
 test('créditos da escola: teto do professor', () => {
   assert.equal(capLabel({ cap: 50, cap_source: 'automatico', extra: 0 }), '50')
@@ -72,6 +72,12 @@ test('créditos da escola: teto do professor', () => {
   assert.equal(capLabel({ cap: 1500, cap_source: 'automatico', extra: 200 }), '1.500 + 200 extra')
   assert.equal(capLabel({ cap: 30, cap_source: 'individual', extra: 5 }), '30 · limite + 5 extra')
   assert.equal(capLabel({}), '—')
+  assert.equal(capLabel({ cap: 0, cap_source: 'aguardando', extra: 0 }), '0 · aguardando')
+  assert.equal(capLabel({ cap: 0, cap_source: 'aguardando', extra: 10 }), '0 · aguardando + 10 extra')
+  // Liberar um professor novo redivide a franquia: 100 ÷ (2 + 1) = 33.
+  assert.equal(quotaIfReleased(100, 2), 33)
+  assert.equal(quotaIfReleased(100, 0), 100)
+  assert.equal(quotaIfReleased(0, 3), 0)
   assert.deepEqual(parseCap('80'), { value: 80 })
   assert.deepEqual(parseCap('1.200'), { value: 1200 })
   assert.deepEqual(parseCap('0'), { value: 0 })

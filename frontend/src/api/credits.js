@@ -9,8 +9,10 @@ export function getCredits(signal) {
 }
 
 /**
- * Teto de um professor (CR-18): mode 'automatico' (cota = franquia ÷ professores)
- * ou 'valor' (limite menor que a cota, em cap). Só coordenação e administração.
+ * Teto de um professor (CR-18): mode 'automatico' (cota = franquia ÷ professores
+ * na divisão), 'valor' (limite menor que a cota, em cap) ou 'aguardando' (fora
+ * da divisão, só crédito extra). automatico e valor liberam o professor novo.
+ * Só coordenação e administração.
  */
 export function setTeacherCap(userId, { mode, cap = 0 }, signal) {
   return request(`/ai/credits/teachers/${encodeURIComponent(userId)}/cap`, { method: 'PUT', body: { mode, cap }, signal })

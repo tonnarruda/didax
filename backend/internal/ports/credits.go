@@ -74,6 +74,11 @@ type TeacherCapStore interface {
 	TeacherCaps(ctx context.Context, tenantID string) (credits.TeacherCaps, error)
 	// SetTeacherCap grava o limite menor de um professor; nil volta à cota automática.
 	SetTeacherCap(ctx context.Context, tenantID, userID string, override *credits.CapOverride, by string, at time.Time) error
+	// InitTeacherMembers grava quem divide a franquia, só se a lista ainda não
+	// existe (escola anterior à regra). Chamada concorrente não sobrescreve.
+	InitTeacherMembers(ctx context.Context, tenantID string, userIDs []string) error
+	// SetTeacherMember põe (in true) ou tira o professor da divisão da franquia.
+	SetTeacherMember(ctx context.Context, tenantID, userID string, in bool, by string, at time.Time) error
 	// SetTeacherExtra grava o crédito extra do professor no mês; nil remove.
 	SetTeacherExtra(ctx context.Context, tenantID, userID string, extra *credits.Extra, by string, at time.Time) error
 	// DebitUserPeriod soma amount ao uso do professor no mês se cap for nil ou

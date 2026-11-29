@@ -23,11 +23,13 @@ export default function TeacherCreditsCard() {
   const tone = usageTone(b.percent)
   const costs = actionCosts(data.credits_per_action)
 
-  const origin =
-    b.source === 'individual'
+  const pending = b.source === 'aguardando'
+  const origin = pending
+    ? `${formatCredits(b.extra)} de crédito extra liberado pela coordenação`
+    : b.source === 'individual'
       ? `${formatCredits(b.base)} do limite que a coordenação definiu para você`
       : `${formatCredits(b.base)} da sua parte da franquia da escola, dividida igualmente entre os professores`
-  const extra = b.extra > 0 ? ` + ${formatCredits(b.extra)} de crédito extra liberado pela coordenação` : ''
+  const extra = !pending && b.extra > 0 ? ` + ${formatCredits(b.extra)} de crédito extra liberado pela coordenação` : ''
 
   return (
     <section id="creditos-ia" className="card module-card ai-credits" aria-labelledby="teacher-credits-title">
@@ -39,7 +41,11 @@ export default function TeacherCreditsCard() {
       </header>
 
       {b.total === 0 ? (
-        <p className="ai-credits__status">A escola ainda não tem créditos de IA para você neste mês. Fale com a coordenação.</p>
+        <p className="ai-credits__status">
+          {pending
+            ? 'Seus créditos de IA ainda não foram liberados. Peça à coordenação para liberar a sua parte da franquia.'
+            : 'A escola ainda não tem créditos de IA para você neste mês. Fale com a coordenação.'}
+        </p>
       ) : (
         <p className={`ai-credits__status${data.teacher_blocked || data.blocked ? ' ai-credits__status--blocked' : ''}`}>
           {data.teacher_blocked

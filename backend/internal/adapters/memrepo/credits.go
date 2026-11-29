@@ -237,7 +237,47 @@ func cloneCaps(c credits.TeacherCaps) credits.TeacherCaps {
 	for k, v := range c.Extras {
 		out.Extras[k] = v
 	}
+	if c.MembersSet {
+		out.Members = make(map[string]bool, len(c.Members))
+		for k, v := range c.Members {
+			out.Members[k] = v
+		}
+	}
 	return out
+}
+
+// InitTeacherMembers grava quem divide a franquia, só se a lista não existe.
+func (r *Repo) InitTeacherMembers(_ context.Context, tenantID string, userIDs []string) error {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	c := cloneCaps(r.teacherCaps[tenantID])
+	if c.MembersSet {
+		return nil
+	}
+	c.MembersSet, c.Members = true, make(map[string]bool, len(userIDs))
+	for _, id := range userIDs {
+		c.Members[id] = true
+	}
+	r.teacherCaps[tenantID] = c
+	return nil
+}
+
+// SetTeacherMember põe ou tira o professor da divisão da franquia.
+func (r *Repo) SetTeacherMember(_ context.Context, tenantID, userID string, in bool, by string, at time.Time) error {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	c := cloneCaps(r.teacherCaps[tenantID])
+	if !c.MembersSet {
+		c.MembersSet, c.Members = true, map[string]bool{}
+	}
+	if in {
+		c.Members[userID] = true
+	} else {
+		delete(c.Members, userID)
+	}
+	c.UpdatedBy, c.UpdatedAt = by, at
+	r.teacherCaps[tenantID] = c
+	return nil
 }
 
 // TeacherCaps devolve os tetos por professor da escola (CR-18).

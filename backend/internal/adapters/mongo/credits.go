@@ -385,11 +385,13 @@ type teacherExtraDoc struct {
 }
 
 type teacherCapsDoc struct {
-	ID        string                     `bson:"_id"`
-	Caps      map[string]int             `bson:"caps"`
-	Extras    map[string]teacherExtraDoc `bson:"extras"`
-	UpdatedBy string                     `bson:"updated_by,omitempty"`
-	UpdatedAt time.Time                  `bson:"updated_at"`
+	ID     string                     `bson:"_id"`
+	Caps   map[string]int             `bson:"caps"`
+	Extras map[string]teacherExtraDoc `bson:"extras"`
+	// Members: professores que dividem a franquia; ausente = escola anterior à regra.
+	Members   *[]string `bson:"members,omitempty"`
+	UpdatedBy string    `bson:"updated_by,omitempty"`
+	UpdatedAt time.Time `bson:"updated_at"`
 }
 
 // TeacherCaps devolve os tetos por professor da escola (CR-18).
@@ -412,7 +414,43 @@ func (r *Repo) TeacherCaps(ctx context.Context, tenantID string) (credits.Teache
 	for user, e := range d.Extras {
 		out.Extras[user] = credits.Extra{Period: e.Period, Credits: e.Credits}
 	}
+	if d.Members != nil {
+		out.MembersSet = true
+		out.Members = make(map[string]bool, len(*d.Members))
+		for _, id := range *d.Members {
+			out.Members[id] = true
+		}
+	}
 	return out, nil
+}
+
+// InitTeacherMembers grava a lista de quem divide a franquia só se ela não
+// existe. Com o documento já criado e a lista gravada, o upsert colide com o
+// _id e a chave duplicada quer dizer "já inicializada".
+func (r *Repo) InitTeacherMembers(ctx context.Context, tenantID string, userIDs []string) error {
+	if userIDs == nil {
+		userIDs = []string{}
+	}
+	_, err := r.teacherCaps.UpdateOne(ctx,
+		bson.M{"_id": tenantID, "members": bson.M{"$exists": false}},
+		bson.M{"$set": bson.M{"members": userIDs}},
+		options.Update().SetUpsert(true))
+	if mongo.IsDuplicateKeyError(err) {
+		return nil
+	}
+	return err
+}
+
+// SetTeacherMember põe ou tira o professor da divisão da franquia.
+func (r *Repo) SetTeacherMember(ctx context.Context, tenantID, userID string, in bool, by string, at time.Time) error {
+	op := "$addToSet"
+	if !in {
+		op = "$pull"
+	}
+	_, err := r.teacherCaps.UpdateOne(ctx, bson.M{"_id": tenantID},
+		bson.M{op: bson.M{"members": userID}, "$set": bson.M{"updated_by": by, "updated_at": at}},
+		options.Update().SetUpsert(true))
+	return err
 }
 
 // SetTeacherExtra grava ou remove o crédito extra de um professor no mês.

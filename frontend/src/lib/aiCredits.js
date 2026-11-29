@@ -98,13 +98,27 @@ export function usageDelta(current = 0, previous = 0) {
   return d > 0 ? { label: `+${formatCredits(d)}`, tone: 'up' } : { label: `−${formatCredits(-d)}`, tone: 'down' }
 }
 
-/** Teto de um professor para a tabela (CR-18): "50", "30 · limite", "50 + 20 extra". */
+/**
+ * Teto de um professor para a tabela (CR-18): "50", "30 · limite",
+ * "50 + 20 extra", "0 · aguardando" (professor novo, fora da divisão).
+ */
 export function capLabel(t) {
   if (t?.cap === null || t?.cap === undefined) return '—'
   let label = formatCredits(t.cap)
   if (t.cap_source === 'individual') label += ' · limite'
+  if (t.cap_source === 'aguardando') label += ' · aguardando'
   if (t.extra > 0) label += ` + ${formatCredits(t.extra)} extra`
   return label
+}
+
+/**
+ * Cota de cada professor se a coordenação liberar mais um na divisão da
+ * franquia: franquia ÷ (professores na divisão + 1), arredondado para baixo.
+ */
+export function quotaIfReleased(allowance = 0, teachers = 0) {
+  const a = Number(allowance) || 0
+  const n = (Number(teachers) || 0) + 1
+  return a > 0 ? Math.floor(a / n) : 0
 }
 
 /** Texto digitado → teto inteiro de 0 a 100.000, ou { error }. */

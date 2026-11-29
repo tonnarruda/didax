@@ -216,8 +216,8 @@ func (p PeriodState) Remaining() int {
 const MaxTeacherCap = 100_000
 
 // Quota é a cota automática de cada professor: a franquia mensal da escola
-// dividida igualmente entre os professores ativos, arredondada para baixo
-// (CR-18). Sem professor ativo, a cota é zero.
+// dividida igualmente entre os professores ativos que estão na divisão,
+// arredondada para baixo (CR-18). Sem professor na divisão, a cota é zero.
 func Quota(monthly, teachers int) int {
 	if teachers <= 0 || monthly <= 0 {
 		return 0
@@ -242,14 +242,37 @@ type Extra struct {
 type TeacherCaps struct {
 	Overrides map[string]CapOverride
 	Extras    map[string]Extra
-	UpdatedBy string
-	UpdatedAt time.Time
+	// Members são os professores que dividem a franquia. Professor criado
+	// depois que a lista existe fica fora, com cota zero, até a coordenação
+	// liberar: entrar professor não tira crédito de quem já está na divisão.
+	// MembersSet false: lista ainda não gravada (escola anterior à regra).
+	Members    map[string]bool
+	MembersSet bool
+	UpdatedBy  string
+	UpdatedAt  time.Time
+}
+
+// InSplit diz se o professor divide a franquia.
+func (c TeacherCaps) InSplit(userID string) bool {
+	return !c.MembersSet || c.Members[userID]
+}
+
+// SplitCount conta os professores ativos que dividem a franquia.
+func (c TeacherCaps) SplitCount(activeIDs []string) int {
+	n := 0
+	for _, id := range activeIDs {
+		if c.InSplit(id) {
+			n++
+		}
+	}
+	return n
 }
 
 // Origem da parte base do teto de um professor.
 const (
 	CapSourceAuto       = "automatico" // cota automática (franquia ÷ professores)
 	CapSourceIndividual = "individual" // limite menor definido pela coordenação
+	CapSourcePending    = "aguardando" // professor novo: sem cota até a coordenação liberar
 )
 
 // TeacherCap é o teto efetivo de um professor no mês.
@@ -265,10 +288,13 @@ type TeacherCap struct {
 func (t TeacherCap) Total() int { return t.Base + t.Extra }
 
 // For devolve o teto do professor no período, dada a cota automática. Um
-// limite maior que a cota (a cota caiu porque entrou professor) vale a cota.
+// limite maior que a cota (a cota caiu porque saiu da franquia) vale a cota.
+// Professor fora da divisão tem base zero e só gasta o extra.
 func (c TeacherCaps) For(userID string, quota int, period string) TeacherCap {
 	tc := TeacherCap{Base: quota, Source: CapSourceAuto}
-	if o, ok := c.Overrides[userID]; ok && o.Value < quota {
+	if !c.InSplit(userID) {
+		tc = TeacherCap{Base: 0, Source: CapSourcePending}
+	} else if o, ok := c.Overrides[userID]; ok && o.Value < quota {
 		tc.Base, tc.Source = o.Value, CapSourceIndividual
 	}
 	if e, ok := c.Extras[userID]; ok && e.Period == period {
