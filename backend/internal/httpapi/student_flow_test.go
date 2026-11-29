@@ -390,3 +390,53 @@ func TestImportedSubmissionFollowsStudentAfterLink(t *testing.T) {
 		t.Fatalf("submissão do João = %+v, %v; quer student_id stu_joao", joao, err)
 	}
 }
+
+// A aluna vê o valor de cada questão na prova corrigida; o professor ajusta
+// a questão e a nota total é a soma (2026-11-29).
+func TestStudentSeesPointsPerQuestion(t *testing.T) {
+	f := newStudentFlow(t)
+	prof, _ := f.login("ana@escola.didax")
+	stuToken, _ := f.login("ana.beatriz@aluno.didax")
+	classID := f.call(prof, http.MethodPost, "/v1/classes", map[string]any{"name": "5º A"})["id"].(string)
+	f.call(prof, http.MethodPost, "/v1/classes/"+classID+"/students",
+		map[string]any{"name": "Ana Beatriz", "email": "ana.beatriz@aluno.didax"})
+	asmID := f.call(prof, http.MethodPost, "/v1/assessments", map[string]any{
+		"title": "Português", "subject": "Português", "grade": "5º ano", "class_ids": []string{classID},
+		"items": []map[string]any{
+			{"prompt": "Obedece é transitivo indireto?", "type": "true_false", "answer": "true", "points": 1},
+			{"prompt": "Classifique o verbo gostar.", "type": "open", "answer": "Transitivo indireto.", "points": 1},
+		},
+	})["id"].(string)
+	f.call(prof, http.MethodPost, "/v1/assessments/"+asmID+"/publish", nil)
+	subID := f.call(stuToken, http.MethodPost, "/v1/corrections", map[string]any{
+		"assessment_id": asmID, "class_id": classID,
+		"answers": []map[string]any{{"item_index": 0, "text": "Verdadeiro"}, {"item_index": 1, "text": "Transitivo"}},
+	})["id"].(string)
+
+	// Pendente: a aluna não recebe a divisão.
+	if got := f.call(stuToken, http.MethodGet, "/v1/corrections/"+subID, nil)["item_scores"].([]any); len(got) != 0 {
+		t.Fatalf("aluna viu item_scores com a correção pendente: %v", got)
+	}
+	// Discursiva sem pontos: 422.
+	if rec := doJSON(f.handler, http.MethodPost, "/v1/corrections/"+subID+"/grade",
+		map[string]any{"feedback": "x", "open_points": []map[string]any{}}, nil, prof); rec.Code != http.StatusUnprocessableEntity {
+		t.Fatalf("grade sem a discursiva = %d %s", rec.Code, rec.Body)
+	}
+	// Score digitado é ignorado: a nota é a soma (1 + 0,5 de 2 = 7,5).
+	graded := f.call(prof, http.MethodPost, "/v1/corrections/"+subID+"/grade", map[string]any{
+		"score": 10, "feedback": "Faltou justificar.", "open_points": []map[string]any{{"item_index": 1, "points": 0.5}},
+	})
+	if graded["status"] != "graded" || graded["score"].(float64) != 7.5 {
+		t.Fatalf("grade = status %v nota %v; quer graded 7,5", graded["status"], graded["score"])
+	}
+	seen := f.call(stuToken, http.MethodGet, "/v1/corrections/"+subID, nil)
+	items := seen["item_scores"].([]any)
+	if len(items) != 2 {
+		t.Fatalf("item_scores = %v", items)
+	}
+	q1, q2 := items[0].(map[string]any), items[1].(map[string]any)
+	if q1["points"].(float64) != 1 || q1["max"].(float64) != 1 || q1["source"] != "answer_key" ||
+		q2["points"].(float64) != 0.5 || q2["max"].(float64) != 1 || q2["source"] != "teacher" {
+		t.Fatalf("item_scores = %v / %v", q1, q2)
+	}
+}

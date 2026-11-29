@@ -1,6 +1,7 @@
 package corrections
 
 import (
+	"fmt"
 	"strings"
 
 	"github.com/tonnarruda/didax/backend/internal/domain/assessment"
@@ -90,26 +91,54 @@ func openPointsFor(items []assessment.AssessmentItem, sent []ports.OpenGradeItem
 	return out
 }
 
+// validateOpenPoints exige pontos para toda discursiva, entre 0 e o peso, e
+// recusa pontos para questão que não é discursiva (objetiva sai do gabarito).
+func validateOpenPoints(items []assessment.AssessmentItem, open map[int]float64) error {
+	var fields []lessonplan.FieldError
+	for i, item := range items {
+		if item.Type != question.TypeOpen {
+			continue
+		}
+		weight := item.Points
+		if weight <= 0 {
+			weight = 1
+		}
+		p, ok := open[i]
+		switch {
+		case !ok:
+			fields = append(fields, lessonplan.FieldError{Field: fmt.Sprintf("open_points[%d]", i), Reason: "required"})
+		case p < 0 || p > weight:
+			fields = append(fields, lessonplan.FieldError{Field: fmt.Sprintf("open_points[%d]", i), Reason: "between_0_and_max"})
+		}
+	}
+	for i := range open {
+		if i < 0 || i >= len(items) || items[i].Type != question.TypeOpen {
+			fields = append(fields, lessonplan.FieldError{Field: fmt.Sprintf("open_points[%d]", i), Reason: "not_open"})
+		}
+	}
+	if len(fields) > 0 {
+		return lessonplan.Invalid("dê os pontos de cada questão discursiva, entre 0 e o valor da questão", fields...)
+	}
+	return nil
+}
+
+// commentsFor guarda só os comentários das discursivas que foram para a IA.
+func commentsFor(sent []ports.OpenGradeItem, fromAI map[int]string) map[int]string {
+	out := map[int]string{}
+	for _, it := range sent {
+		if c := strings.TrimSpace(fromAI[it.ItemIndex]); c != "" {
+			out[it.ItemIndex] = c
+		}
+	}
+	return out
+}
+
 func allKeysFromAssessmentItems(items []assessment.AssessmentItem) []correction.ItemKey {
 	keys := make([]correction.ItemKey, 0, len(items))
 	for i, item := range items {
 		keys = append(keys, correction.ItemKey{ItemIndex: i, Points: item.Points, Answer: item.Answer, Type: string(item.Type)})
 	}
 	return keys
-}
-
-// singleParagraph junta o texto da IA num só parágrafo, para o resumo inteiro
-// ser trocado no próximo clique por mergeGradeFeedback (que separa por linha
-// em branco).
-func singleParagraph(text string) string {
-	lines := strings.Split(strings.TrimSpace(text), "\n")
-	kept := lines[:0]
-	for _, l := range lines {
-		if l = strings.TrimSpace(l); l != "" {
-			kept = append(kept, l)
-		}
-	}
-	return strings.Join(kept, "\n")
 }
 
 func objectiveKeysFromAssessmentItems(items []assessment.AssessmentItem) []correction.ItemKey {
@@ -131,6 +160,16 @@ func objectiveKeysFromAssessmentItems(items []assessment.AssessmentItem) []corre
 // mergeGradeFeedback combina a devolutiva do professor com o resumo da
 // correção automática. O resumo anterior é substituído, não acumulado: antes,
 // cada clique em "Corrigir pelo gabarito" anexava o mesmo texto de novo (B5).
+// hasAutoSummary diz se a devolutiva tem o parágrafo da correção automática.
+func hasAutoSummary(feedback string) bool {
+	for _, para := range strings.Split(feedback, "\n\n") {
+		if strings.HasPrefix(strings.TrimSpace(para), correction.AutoPrefix) {
+			return true
+		}
+	}
+	return false
+}
+
 func mergeGradeFeedback(existing, detail string) string {
 	kept := make([]string, 0, 2)
 	for _, para := range strings.Split(existing, "\n\n") {

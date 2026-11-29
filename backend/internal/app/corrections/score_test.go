@@ -53,11 +53,43 @@ func TestOpenPointsForDropsUnknownIndexAndZeroesBlank(t *testing.T) {
 	}
 }
 
-func TestSingleParagraph(t *testing.T) {
+func TestHasAutoSummary(t *testing.T) {
 	t.Parallel()
 
-	if got := singleParagraph("Questão 2: faltou a causa.\n\n\n  Questão 3: incompleta.  \n"); got != "Questão 2: faltou a causa.\nQuestão 3: incompleta." {
-		t.Fatalf("singleParagraph = %q", got)
+	if !hasAutoSummary("Muito bem!\n\nCorreção automática: objetivas 1/1. Nota 10/10.") {
+		t.Fatal("parágrafo automático não reconhecido")
+	}
+	if hasAutoSummary("Muito bem! A correção automática ajudou.") {
+		t.Fatal("texto livre do professor confundido com o resumo")
+	}
+}
+
+func TestValidateOpenPoints(t *testing.T) {
+	t.Parallel()
+
+	items := []assessment.AssessmentItem{
+		{Type: question.TypeTrueFalse, Answer: "true", Points: 1},
+		{Type: question.TypeOpen, Points: 2},
+		{Type: question.TypeOpen}, // peso 0 conta como 1
+	}
+	cases := []struct {
+		name string
+		open map[int]float64
+		ok   bool
+	}{
+		{"todas as discursivas dentro do peso", map[int]float64{1: 2, 2: 0.5}, true},
+		{"falta uma discursiva", map[int]float64{1: 2}, false},
+		{"acima do peso", map[int]float64{1: 2.5, 2: 0}, false},
+		{"negativo", map[int]float64{1: -0.1, 2: 0}, false},
+		{"peso 0 aceita até 1", map[int]float64{1: 0, 2: 1.5}, false},
+		{"pontos para objetiva", map[int]float64{0: 1, 1: 1, 2: 1}, false},
+		{"índice fora da prova", map[int]float64{1: 1, 2: 1, 9: 1}, false},
+	}
+	for _, tc := range cases {
+		err := validateOpenPoints(items, tc.open)
+		if (err == nil) != tc.ok {
+			t.Errorf("%s: err = %v, quer ok=%v", tc.name, err, tc.ok)
+		}
 	}
 }
 

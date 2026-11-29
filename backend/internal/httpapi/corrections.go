@@ -27,6 +27,14 @@ type submissionRequest struct {
 type gradeRequest struct {
 	Score    float64 `json:"score"`
 	Feedback string  `json:"feedback"`
+	// OpenPoints presente (mesmo vazio, em prova só objetiva): correção
+	// questão a questão, a nota é a soma e Score é ignorado. Ausente: nota
+	// total digitada, sem divisão por questão (cliente antigo).
+	OpenPoints *[]openPointRequest `json:"open_points"`
+}
+type openPointRequest struct {
+	ItemIndex int     `json:"item_index"`
+	Points    float64 `json:"points"`
 }
 
 func answers(values []answerRequest) []correction.Answer {
@@ -73,8 +81,21 @@ func (s *Server) submissionsResponse(r *http.Request, subs []*correction.Submiss
 	return out
 }
 
+// submissionWithBlock é a resposta de uma submissão aberta: além do bloqueio,
+// traz item_scores, a nota de cada questão (só na submissão aberta, não na
+// lista, porque a correção antiga precisa carregar a prova).
 func (s *Server) submissionWithBlock(r *http.Request, v *correction.Submission) map[string]any {
-	return s.submissionsResponse(r, []*correction.Submission{v})[0]
+	out := s.submissionsResponse(r, []*correction.Submission{v})[0]
+	views := s.corrections.ItemScores(r.Context(), actorFrom(r.Context()), v)
+	items := make([]map[string]any, 0, len(views))
+	for _, it := range views {
+		items = append(items, map[string]any{
+			"item_index": it.ItemIndex, "points": it.Points, "max": it.Max,
+			"comment": it.Comment, "source": it.Source,
+		})
+	}
+	out["item_scores"] = items
+	return out
 }
 
 func (s *Server) requireCorrections(w http.ResponseWriter, r *http.Request) bool {
@@ -144,7 +165,21 @@ func (s *Server) gradeCorrection(w http.ResponseWriter, r *http.Request) {
 		s.writeError(w, r, err)
 		return
 	}
-	v, err := s.corrections.Grade(r.Context(), actorFrom(r.Context()), r.PathValue("id"), req.Score, req.Feedback)
+	var v *correction.Submission
+	var err error
+	if req.OpenPoints != nil {
+		open := make(map[int]float64, len(*req.OpenPoints))
+		for _, p := range *req.OpenPoints {
+			if _, dup := open[p.ItemIndex]; dup {
+				s.writeError(w, r, lessonplan.Invalid("questão repetida em open_points", lessonplan.FieldError{Field: "open_points", Reason: "duplicate"}))
+				return
+			}
+			open[p.ItemIndex] = p.Points
+		}
+		v, err = s.corrections.GradeItems(r.Context(), actorFrom(r.Context()), r.PathValue("id"), open, req.Feedback)
+	} else {
+		v, err = s.corrections.Grade(r.Context(), actorFrom(r.Context()), r.PathValue("id"), req.Score, req.Feedback)
+	}
 	if err != nil {
 		s.writeError(w, r, err)
 		return

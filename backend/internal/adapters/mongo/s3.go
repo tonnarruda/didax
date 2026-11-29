@@ -92,8 +92,18 @@ type submissionDoc struct {
 	Status       correction.Status       `bson:"status"`
 	Origin       correction.Origin       `bson:"origin,omitempty"`
 	Attachments  []correction.Attachment `bson:"attachments,omitempty"`
+	ItemScores   []itemScoreDoc          `bson:"item_scores,omitempty"`
 	CreatedAt    time.Time               `bson:"created_at"`
 	UpdatedAt    time.Time               `bson:"updated_at"`
+}
+
+// itemScoreDoc é a nota de uma questão. Submissão antiga não tem o campo.
+type itemScoreDoc struct {
+	ItemIndex int     `bson:"item_index"`
+	Points    float64 `bson:"points"`
+	Max       float64 `bson:"max"`
+	Comment   string  `bson:"comment,omitempty"`
+	Source    string  `bson:"source"`
 }
 
 func (r *Repo) InsertMaterial(ctx context.Context, v *material.Material) error {
@@ -287,10 +297,14 @@ func toSubmissionDoc(v *correction.Submission) submissionDoc {
 	if origin == "" {
 		origin = correction.OriginOnline
 	}
+	var items []itemScoreDoc
+	for _, it := range v.ItemScores {
+		items = append(items, itemScoreDoc{it.ItemIndex, it.Points, it.Max, it.Comment, string(it.Source)})
+	}
 	return submissionDoc{
 		v.ID, v.TenantID, v.OwnerID, v.AssessmentID, v.ClassID, v.StudentID, v.StudentName,
 		v.Answers, v.Score, v.Feedback, v.Status, origin, append([]correction.Attachment(nil), v.Attachments...),
-		v.CreatedAt, v.UpdatedAt,
+		items, v.CreatedAt, v.UpdatedAt,
 	}
 }
 func fromSubmissionDoc(d submissionDoc) *correction.Submission {
@@ -306,8 +320,20 @@ func fromSubmissionDoc(d submissionDoc) *correction.Submission {
 		ID: d.ID, TenantID: d.TenantID, OwnerID: d.OwnerID, AssessmentID: d.AssessmentID,
 		ClassID: d.ClassID, StudentID: d.StudentID, StudentName: d.StudentName, Answers: d.Answers,
 		Score: d.Score, Feedback: d.Feedback, Status: d.Status, Origin: origin, Attachments: atts,
-		CreatedAt: d.CreatedAt, UpdatedAt: d.UpdatedAt,
+		ItemScores: fromItemScoreDocs(d.ItemScores),
+		CreatedAt:  d.CreatedAt, UpdatedAt: d.UpdatedAt,
 	}
+}
+
+func fromItemScoreDocs(docs []itemScoreDoc) []correction.ItemScore {
+	if len(docs) == 0 {
+		return nil
+	}
+	out := make([]correction.ItemScore, 0, len(docs))
+	for _, d := range docs {
+		out = append(out, correction.ItemScore{ItemIndex: d.ItemIndex, Points: d.Points, Max: d.Max, Comment: d.Comment, Source: correction.ScoreSource(d.Source)})
+	}
+	return out
 }
 
 // RelinkSubmissionsStudent troca oldID por newID nas submissões da turma.

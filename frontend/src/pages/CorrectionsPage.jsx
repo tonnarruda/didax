@@ -13,6 +13,7 @@ import { useAsync } from '../hooks/useAsync.js'
 import { usePagination } from '../hooks/usePagination.js'
 import { useRole } from '../hooks/useRole.jsx'
 import { scoreLabel } from '../lib/format.js'
+import { itemMax, legacyOpenTotal, openPointsFromScores, openPointsPayload, pointsLabel, previewScore, scoresByIndex, sourceLabel } from '../lib/itemScores.js'
 import { distinctMessages } from '../lib/scanBatches.js'
 import './ModulePages.css'
 import './CorrectionsPage.css'
@@ -75,13 +76,25 @@ export default function CorrectionsPage() {
       busy: false,
       aiBusy: false,
       error: null,
+      itemScores: [],
+      openPoints: {},
     })
     try {
-      const assessment = isStudent
-        ? await corrections.getExam(submission.id)
-        : await assessments.get(submission.assessment_id)
+      // A submissão aberta traz item_scores (nota de cada questão); a da
+      // lista não.
+      const [assessment, fresh] = await Promise.all([
+        isStudent ? corrections.getExam(submission.id) : assessments.get(submission.assessment_id),
+        corrections.get(submission.id),
+      ])
       setSelected((value) => (value && value.submission.id === submission.id
-        ? { ...value, assessment, assessmentLoading: false }
+        ? {
+          ...value,
+          assessment,
+          assessmentLoading: false,
+          submission: fresh,
+          itemScores: fresh.item_scores ?? [],
+          openPoints: openPointsFromScores(assessment?.items, fresh.item_scores),
+        }
         : value))
     } catch (err) {
       setSelected((value) => (value && value.submission.id === submission.id
@@ -97,12 +110,22 @@ export default function CorrectionsPage() {
   const grade = async (event) => {
     event.preventDefault()
     if (readOnly) return
+    const items = selected.assessment?.items ?? []
+    // Com a prova carregada, o professor dá os pontos de cada discursiva e a
+    // nota é a soma (o servidor recalcula). Sem a prova, nota total digitada.
+    let body = { score: Number(selected.score), feedback: selected.feedback }
+    if (items.length > 0) {
+      const preview = previewScore(items, selected.itemScores, selected.openPoints)
+      if (preview.missing.length) {
+        const list = preview.missing.map((i) => i + 1).join(', ')
+        setSelected((value) => ({ ...value, error: `Dê os pontos da(s) questão(ões) ${list}, entre 0 e o valor de cada uma.` }))
+        return
+      }
+      body = { feedback: selected.feedback, open_points: openPointsPayload(items, selected.openPoints) }
+    }
     setSelected((value) => ({ ...value, busy: true, error: null }))
     try {
-      await corrections.grade(selected.submission.id, {
-        score: Number(selected.score),
-        feedback: selected.feedback,
-      })
+      await corrections.grade(selected.submission.id, body)
       setSelected(null)
       setFeedback({ tone: 'success', text: 'Correção salva.' })
       await reload()
@@ -133,6 +156,8 @@ export default function CorrectionsPage() {
         submission: graded,
         score: graded.score ?? '',
         feedback: graded.feedback ?? '',
+        itemScores: graded.item_scores ?? [],
+        openPoints: openPointsFromScores(value.assessment?.items, graded.item_scores),
       }))
       // Pendente = prova com discursiva: a IA sugeriu os pontos e o professor
       // revisa antes de salvar.
@@ -269,6 +294,51 @@ export default function CorrectionsPage() {
   )
 }
 
+
+/** Valor de uma questão: campo para o professor (discursiva) ou texto. */
+function ItemScoreRow({ item, index, score, editable, value, invalid, disabled, onChange, isStudent, graded, answered }) {
+  const max = itemMax(item)
+  const points = score?.points
+  const id = `item-points-${index}`
+  const tone = points === null || points === undefined ? '' : points >= max ? ' is-full' : points <= 0 ? ' is-zero' : ' is-partial'
+  return (
+    <div className={`correction-item-score${editable ? '' : tone}`}>
+      {editable ? (
+        <label className="correction-item-score__edit" htmlFor={id}>
+          <span>Pontos da questão {index + 1}</span>
+          <span className="correction-item-score__field">
+          <input
+            id={id}
+            className={`module-input correction-item-score__input${invalid ? ' is-invalid' : ''}`}
+            type="number"
+            inputMode="decimal"
+            min="0"
+            max={max}
+            step="0.05"
+            value={value}
+            onChange={(e) => onChange(e.target.value)}
+            disabled={disabled}
+            aria-invalid={invalid || undefined}
+          />
+          <span>de {pointsLabel(max)}</span>
+          </span>
+          {(!answered || (score?.source === 'ai' && String(score.points) === String(value))) && (
+            <span className="correction-item-score__source">{sourceLabel(score, { answered, graded })}</span>
+          )}
+        </label>
+      ) : (
+        <p className="correction-item-score__value">
+          <strong>{points === null || points === undefined ? 'Sem nota individual' : `${pointsLabel(points)} de ${pointsLabel(max)} ${max === 1 ? 'ponto' : 'pontos'}`}</strong>
+          {points !== null && points !== undefined && sourceLabel(score, { isStudent, graded, answered }) && (
+            <span className="correction-item-score__source">{sourceLabel(score, { isStudent, graded, answered })}</span>
+          )}
+        </p>
+      )}
+      {score?.comment && <p className="correction-item-score__comment">{score.comment}</p>}
+    </div>
+  )
+}
+
 function CorrectionModal({ selected, readOnly, isStudent, onClose, onChange, onGrade, onSuggest, onAutoGrade }) {
   const aiBlocked = useAIBlocked()
   const byIndex = answersByIndex(selected.submission.answers)
@@ -282,6 +352,15 @@ function CorrectionModal({ selected, readOnly, isStudent, onClose, onChange, onG
   const autoGradeBlocked = !readOnly && !isStudent ? selected.submission.auto_grade_block || null : null
   // Discursiva respondida vai para a IA e cobra créditos; em branco, não.
   const autoGradeUsesAI = examItems.some((item, i) => item.type === 'open' && Boolean(byIndex[i]))
+  // Nota por questão (item_scores do servidor). O professor dá os pontos de
+  // cada discursiva e a nota é a soma; o aluno vê o valor de cada questão.
+  const hasItems = examItems.length > 0
+  const scoreIdx = scoresByIndex(selected.itemScores)
+  const editingPoints = hasItems && !readOnly && !isStudent
+  const preview = editingPoints ? previewScore(examItems, selected.itemScores, selected.openPoints) : null
+  const legacy = legacyOpenTotal(selected.submission.score, examItems, selected.itemScores)
+  const earnedTotal = (selected.itemScores ?? []).reduce((sum, it) => sum + (it.points ?? 0), 0)
+  const setOpenPoint = (index, value) => onChange({ openPoints: { ...selected.openPoints, [index]: value } })
 
   return (
     <Modal
@@ -305,7 +384,7 @@ function CorrectionModal({ selected, readOnly, isStudent, onClose, onChange, onG
               >
                 {selected.busy ? <Spinner /> : null} Corrigir pelo gabarito
               </button>
-              <button className="btn btn--primary" type="submit" form="grade-form" disabled={selected.busy || selected.aiBusy || selected.score === ''}>
+              <button className="btn btn--primary" type="submit" form="grade-form" disabled={selected.busy || selected.aiBusy || (!hasItems && selected.score === '')}>
                 {selected.busy ? <Spinner /> : null} Salvar correção
               </button>
             </>
@@ -317,6 +396,16 @@ function CorrectionModal({ selected, readOnly, isStudent, onClose, onChange, onG
         {isStudent && selected.submission.status === 'graded' && (
           <div className="correction-score-banner">
             <strong>Nota: {scoreLabel(selected.submission.score ?? selected.score)}/10</strong>
+            {hasItems && selected.itemScores?.length > 0 && !legacy && (
+              <p className="correction-score-banner__sum">
+                {pointsLabel(earnedTotal)} de {pointsLabel(examItems.reduce((sum, item) => sum + itemMax(item), 0))} pontos. Veja o valor de cada questão abaixo.
+              </p>
+            )}
+            {legacy && (
+              <p className="correction-score-banner__sum">
+                Discursivas: {pointsLabel(legacy.earned)} de {pointsLabel(legacy.max)} pontos no total. Esta correção é anterior à nota por questão.
+              </p>
+            )}
             {selected.submission.feedback || selected.feedback ? (
               <p>{selected.submission.feedback || selected.feedback}</p>
             ) : null}
@@ -389,6 +478,21 @@ function CorrectionModal({ selected, readOnly, isStudent, onClose, onChange, onG
                         <p>{studentAnswer || 'Sem resposta'}</p>
                       </div>
                     )}
+                    {showCorrectedReview && (
+                      <ItemScoreRow
+                        item={item}
+                        index={index}
+                        score={scoreIdx[index]}
+                        editable={editingPoints && item.type === 'open'}
+                        value={selected.openPoints?.[index] ?? ''}
+                        invalid={Boolean(preview?.missing.includes(index)) && (selected.openPoints?.[index] ?? '') !== ''}
+                        disabled={selected.busy || selected.aiBusy}
+                        onChange={(v) => setOpenPoint(index, v)}
+                        isStudent={isStudent}
+                        graded={selected.submission.status === 'graded'}
+                        answered={Boolean(studentAnswer)}
+                      />
+                    )}
                   </div>
                 )
               })}
@@ -415,6 +519,23 @@ function CorrectionModal({ selected, readOnly, isStudent, onClose, onChange, onG
 
         {(selected.submission.status === 'graded' || (!readOnly && !isStudent)) && !isStudent && (
           <form id="grade-form" className="module-form" onSubmit={onGrade}>
+            {hasItems ? (
+              <div className="correction-total" aria-live="polite">
+                <span className="correction-total__label">Nota (0–10)</span>
+                {readOnly || !preview ? (
+                  <strong>{scoreLabel(selected.submission.score)}</strong>
+                ) : preview.score === null ? (
+                  <span className="correction-total__pending">
+                    Dê os pontos da(s) questão(ões) {preview.missing.map((i) => i + 1).join(', ')} para calcular a nota.
+                  </span>
+                ) : (
+                  <>
+                    <strong>{scoreLabel(preview.score)}</strong>
+                    <span className="correction-total__sum">soma de {pointsLabel(preview.earned)} de {pointsLabel(preview.total)} pontos</span>
+                  </>
+                )}
+              </div>
+            ) : (
             <Field label="Nota (0–10)" htmlFor="correction-score">
               <input
                 id="correction-score"
@@ -430,6 +551,7 @@ function CorrectionModal({ selected, readOnly, isStudent, onClose, onChange, onG
                 disabled={readOnly}
               />
             </Field>
+            )}
             <Field label="Devolutiva" htmlFor="correction-feedback">
               <textarea
                 id="correction-feedback"
