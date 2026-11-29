@@ -114,3 +114,46 @@ export function parseCap(text = '') {
   if (n > 100000) return { error: 'O teto vai até 100.000 créditos.' }
   return { value: n }
 }
+
+/**
+ * Ações de IA na língua do professor, na ordem em que aparecem no app. A
+ * quantidade de créditos vem do servidor (credits_per_action); perFile marca a
+ * ação cobrada por arquivo.
+ */
+export const AI_ACTIONS = [
+  { feature: 'plano_perguntas', label: 'Perguntas do Tuco antes do plano' },
+  { feature: 'plano_gerar', label: 'Gerar um plano de aula' },
+  { feature: 'plano_revisar', label: 'Revisar ou adaptar um plano' },
+  { feature: 'plano_sequencia', label: 'Gerar as aulas de uma unidade' },
+  { feature: 'plano_anual', label: 'Gerar um plano anual' },
+  { feature: 'prova', label: 'Gerar uma avaliação' },
+  { feature: 'questoes', label: 'Gerar questões para o banco' },
+  { feature: 'material', label: 'Gerar um material ou slides' },
+  { feature: 'correcao_scan', label: 'Corrigir prova por foto', perFile: true },
+  { feature: 'feedback', label: 'Sugerir devolutiva de correção' },
+  { feature: 'chat', label: 'Mensagem ao Tuco' },
+]
+
+/** "1 crédito", "8 créditos", "5 créditos por arquivo". */
+export function costLabel(n, perFile = false) {
+  const v = Number(n ?? 0)
+  return `${formatCredits(v)} ${v === 1 ? 'crédito' : 'créditos'}${perFile ? ' por arquivo' : ''}`
+}
+
+/** Lista de custos para mostrar ao professor; ignora ação sem preço no servidor. */
+export function actionCosts(costs) {
+  if (!costs) return []
+  return AI_ACTIONS.filter((a) => Number.isFinite(costs[a.feature])).map((a) => ({ ...a, credits: costs[a.feature] }))
+}
+
+/**
+ * Saldo do professor no mês: total (cota ou limite + extra), usado, restante e
+ * % usado; null se a resposta não é a do professor.
+ */
+export function teacherBalance(data) {
+  if (!data || data.my_base === undefined) return null
+  const total = Number(data.my_base ?? 0) + Number(data.my_extra ?? 0)
+  const used = Number(data.my_used ?? 0)
+  const remaining = Number(data.my_remaining ?? Math.max(total - used, 0))
+  return { total, used, remaining, percent: usagePercent(used, total), base: data.my_base, extra: data.my_extra ?? 0, source: data.my_source }
+}

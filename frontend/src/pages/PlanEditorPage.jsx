@@ -53,6 +53,7 @@ import { ANNUAL_AI_ACTIONS, annualMeta } from '../lib/annual.js'
 import AnnualPlanEditor from '../components/AnnualPlanEditor.jsx'
 import './PlanEditorPage.css'
 import { useAIBlocked } from '../hooks/useAICredits.jsx'
+import AICost from '../components/AICost.jsx'
 
 /** Ações de IA do PRD §10. */
 const AI_ACTIONS = [
@@ -762,6 +763,7 @@ export default function PlanEditorPage() {
                 <strong>“{loaded.sequence.unit_title}”</strong> ·{' '}
                 <Link to={href(`/planos/${loaded.sequence.annual_plan_id}`)}>ver plano anual</Link>
               </span>
+              {!readOnly && <AICost feature="plano_gerar" />}
               {!readOnly && (
                 <button
                   type="button"

@@ -16,6 +16,7 @@ import {
 } from './icons/Icons.jsx'
 import './WizardModal.css'
 import { useAICredits } from '../hooks/useAICredits.jsx'
+import AICost from './AICost.jsx'
 
 /**
  * Criação assistida do plano — Briefing → Refinamento (Tuco) → Geração → Edição.
@@ -753,6 +754,7 @@ export default function WizardModal() {
                   Salvar rascunho
                 </button>
                 {aiBlocked && <span className="ai-quota-hint">{aiReason === 'teacher' ? 'Você atingiu o seu limite mensal de IA.' : 'A cota de IA da escola acabou este mês.'}</span>}
+                <AICost feature={annual ? 'plano_anual' : 'plano_perguntas'} className="ai-cost--push" />
                 <button type="button" className="btn btn--primary" onClick={goRefine} disabled={aiBlocked}>
                   {annual ? 'Gerar plano anual' : 'Continuar com o Tuco'}
                   <IconArrowRight />
@@ -763,6 +765,7 @@ export default function WizardModal() {
                 <button type="button" className="btn btn--ghost" onClick={() => setStep(0)}>
                   Voltar ao briefing
                 </button>
+                <AICost feature="plano_gerar" className="ai-cost--push" />
                 <button
                   type="button"
                   className="btn btn--primary"
@@ -784,6 +787,7 @@ export default function WizardModal() {
                 <button type="button" className="btn btn--ghost" onClick={() => setStep(annual ? 0 : 1)}>
                   {annual ? 'Voltar ao briefing' : 'Voltar ao refinamento'}
                 </button>
+                <AICost feature={annual ? 'plano_anual' : 'plano_gerar'} className="ai-cost--push" />
                 <button type="button" className="btn btn--primary" onClick={startGeneration} disabled={aiBlocked}>
                   Tentar novamente
                   <IconArrowRight />

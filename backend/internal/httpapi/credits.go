@@ -12,6 +12,7 @@ import (
 	appcredits "github.com/tonnarruda/didax/backend/internal/app/credits"
 	"github.com/tonnarruda/didax/backend/internal/domain/credits"
 	"github.com/tonnarruda/didax/backend/internal/domain/lessonplan"
+	"github.com/tonnarruda/didax/backend/internal/domain/school"
 	"github.com/tonnarruda/didax/backend/internal/domain/usage"
 )
 
@@ -170,6 +171,8 @@ type creditsResponse struct {
 	PrevPeriod string                  `json:"prev_period"`
 	ByTeacher  []creditTeacherResponse `json:"by_teacher"`
 	Staff      []creditStaffResponse   `json:"staff"`
+	// CreditsPerAction é quanto custa cada ação, em créditos, por funcionalidade.
+	CreditsPerAction map[string]int `json:"credits_per_action"`
 	// Cota automática por professor = franquia ÷ professores ativos (CR-18).
 	Quota             int `json:"quota"`
 	ActiveTeachers    int `json:"active_teachers"`
@@ -201,9 +204,18 @@ func (s *Server) getAICredits(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		// blocked: a escola sem saldo; teacher_blocked: o próprio teto (CR-18).
+		// my_base + my_extra é o que o professor tem no mês; my_remaining é o que
+		// ainda pode gastar (no modo ativo, nunca mais que o saldo da escola).
+		total := st.Base + st.Extra
+		remaining := max(total-st.Used, 0)
+		if b.Mode == school.CreditsActive {
+			remaining = min(remaining, b.Available)
+		}
 		writeJSON(w, http.StatusOK, map[string]any{
-			"blocked": b.Blocked, "available": b.Available,
+			"blocked": b.Blocked, "available": b.Available, "mode": string(b.Mode), "period": b.Period,
 			"teacher_blocked": st.Blocked, "my_cap": st.Cap, "my_used": st.Used,
+			"my_base": st.Base, "my_extra": st.Extra, "my_source": st.Source, "my_remaining": remaining,
+			"credits_per_action": creditsPerAction(),
 		})
 		return
 	}
@@ -213,7 +225,8 @@ func (s *Server) getAICredits(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	out := creditsResponse{
-		Period: u.Period, Mode: string(u.Mode),
+		CreditsPerAction: creditsPerAction(),
+		Period:           u.Period, Mode: string(u.Mode),
 		Allowance: u.Allowance, Used: u.Used, Available: u.Available, Blocked: u.Blocked,
 		Grants: make([]creditGrantResponse, 0, len(u.Grants)),
 		ByUser: make([]creditUserResponse, 0, len(u.ByUser)), ByFeature: make([]creditFeatureResponse, 0, len(u.ByFeature)),
@@ -325,4 +338,14 @@ func (s *Server) putTeacherExtra(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeTeacherStatus(w, userID, st)
+}
+
+// creditsPerAction é a tabela de pesos por funcionalidade, para a tela mostrar o
+// custo de cada ação sem duplicar os números no frontend.
+func creditsPerAction() map[string]int {
+	out := map[string]int{}
+	for f, w := range credits.Weights() {
+		out[string(f)] = w
+	}
+	return out
 }

@@ -16,6 +16,7 @@ import { THEMES, blankSlide, bodyToSlides, isEmptySlide } from '../lib/slides.js
 import { teacherOptions } from '../lib/teacherOptions.js'
 import './ModulePages.css'
 import { useAIBlocked } from '../hooks/useAICredits.jsx'
+import AICost from '../components/AICost.jsx'
 
 const blank = { title: '', type: 'slides', subject: '', grade: '', class_ids: [], outline: [], body: '', slides: [], theme: 'classico' }
 
@@ -276,6 +277,7 @@ export default function MaterialEditorPage() {
           <div><h1 className="page-head__title">{isNew ? 'Novo material' : form.title}</h1><p className="page-head__subtitle">{isNew ? 'Crie manualmente ou gere o conteúdo com IA.' : <StatusBadge status={form.status} />}</p></div>
         </div>
         <div className="module-actions">
+          {!readOnly && isNew && <AICost feature="material" />}
           {!readOnly && isNew && <button className="btn btn--ghost" type="button" disabled={busy || aiBlocked || !form.title.trim()} onClick={generate}><IconSparkles /> Gerar com IA</button>}
           {canPresent && <button className="btn btn--ghost" type="button" onClick={() => setPresenting(true)}><IconSlidesRecent /> Apresentar</button>}
           {!isNew && <button className="btn btn--ghost" type="button" disabled={busy} onClick={() => runOutput(materials.print)}><IconDownload /> Imprimir</button>}

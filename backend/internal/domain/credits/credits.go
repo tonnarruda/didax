@@ -33,6 +33,16 @@ var weights = map[usage.Feature]int{
 	usage.FeatureChat:          5, // por mensagem
 }
 
+// Weights devolve uma cópia da tabela de pesos, para mostrar ao usuário quanto
+// custa cada ação.
+func Weights() map[usage.Feature]int {
+	out := make(map[usage.Feature]int, len(weights))
+	for f, w := range weights {
+		out[f] = w
+	}
+	return out
+}
+
 // Weight devolve o peso da funcionalidade. ok é false para funcionalidade sem
 // peso (inclusive FeatureUnknown): é erro de programação, não cobrança zero.
 func Weight(f usage.Feature) (int, bool) {

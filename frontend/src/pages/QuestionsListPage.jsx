@@ -19,6 +19,7 @@ import { useAsync } from '../hooks/useAsync.js'
 import { usePagination } from '../hooks/usePagination.js'
 import './ModulePages.css'
 import { useAIBlocked } from '../hooks/useAICredits.jsx'
+import AICost from '../components/AICost.jsx'
 
 const blankQuestion = {
   prompt: '', type: 'open', choices: [], answer: '', difficulty: 'medium',
@@ -165,6 +166,7 @@ export default function QuestionsListPage() {
             onSubmit={runGenerateAssessment}
           />
           <div className="gen-exam-page__actions">
+            <AICost feature="questoes" />
             <button
               className="btn btn--ghost"
               type="button"
@@ -173,6 +175,7 @@ export default function QuestionsListPage() {
             >
               {busy ? <Spinner /> : null} Só gerar no banco
             </button>
+            <AICost feature="prova" />
             <button
               className="btn btn--primary"
               type="submit"
