@@ -429,3 +429,13 @@
     white-space: nowrap;
   }
 }
+
+/* Na aba de créditos, o uso por professor é uma seção própria do cartão. */
+.ai-teachers {
+  margin-top: 4px;
+  padding-top: 20px;
+  border-top: 1px solid var(--border-soft);
+}
+.ai-teachers > .ai-teachers__head .ai-credits__listtitle {
+  font-size: 15px;
+}

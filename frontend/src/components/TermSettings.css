@@ -1,55 +1,224 @@
+/* Ano letivo: dois grupos (aprovação e períodos) e uma ação no fim. */
+
 .term-settings {
-  margin-top: 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 0;
 }
+.term-settings > .banner {
+  margin-bottom: 16px;
+}
+
 .term-settings__head {
   display: flex;
   align-items: center;
   gap: 10px;
   flex-wrap: wrap;
+  padding-bottom: 16px;
+}
+.term-settings__title {
+  margin: 0;
+  color: var(--text-strong);
+  font-size: 16px;
+}
+
+.term-settings__group {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding: 20px 0;
+  border-top: 1px solid var(--border-soft);
+}
+.term-settings__grouphead {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px 24px;
+  flex-wrap: wrap;
+}
+.term-settings__subtitle {
+  margin: 0 0 2px;
+  font-size: 15px;
+  font-weight: var(--w-semibold);
+  color: var(--text-strong);
 }
 .term-settings__hint {
   margin: 0;
   font-size: 13px;
   color: var(--text-muted);
 }
+
 .term-settings__mins {
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 220px));
+  grid-template-columns: repeat(2, minmax(0, 200px));
   gap: 16px;
 }
+
 .term-settings__presets {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: 6px;
   flex-wrap: wrap;
   font-size: 13px;
   color: var(--text-muted);
+}
+.term-settings .btn--sm {
+  min-height: 32px;
+  padding: 5px 12px;
+  font-size: 13px;
+}
+
+/* Períodos: cabeçalho de colunas uma vez, linhas compactas. */
+.term-settings__table {
+  border: 1px solid var(--border);
+  border-radius: var(--r-md);
+  overflow: hidden;
 }
 .term-settings__periods {
   margin: 0;
   padding: 0;
   list-style: none;
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
 }
-.term-settings__period {
+.term-settings__row {
   display: grid;
-  grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr) minmax(0, 1fr) auto;
+  grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr) minmax(0, 1fr) 40px;
   gap: 12px;
-  align-items: end;
-  padding: 12px;
-  border: 1px solid var(--border);
-  border-radius: var(--r-md);
+  align-items: center;
+  padding: 10px 12px;
 }
+.term-settings__periods .term-settings__row + .term-settings__row {
+  border-top: 1px solid var(--border-soft);
+}
+.term-settings__row--head {
+  padding-top: 8px;
+  padding-bottom: 8px;
+  background: var(--surface-soft);
+  border-bottom: 1px solid var(--border);
+  font-size: 12px;
+  font-weight: var(--w-medium);
+  color: var(--text-muted);
+}
+.term-settings__cell {
+  min-width: 0;
+}
+/* No desktop o cabeçalho de colunas faz o papel do rótulo: o <label> fica só
+   para leitor de tela. No celular, sem colunas, ele aparece. */
+.term-settings__cell-label {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+}
+
+/* Parte do rótulo só para leitor de tela ("Início" + " de 1º bimestre"). */
+.term-settings__sr {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+}
+
+.term-settings__remove {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  width: 36px;
+  height: 36px;
+  border: 0;
+  border-radius: var(--r-sm);
+  background: none;
+  color: var(--text-muted);
+  font: inherit;
+  font-size: 20px;
+  line-height: 1;
+  cursor: pointer;
+}
+.term-settings__remove:hover:not(:disabled) {
+  background: var(--surface-soft);
+  color: var(--negative-strong);
+}
+.term-settings__remove:focus-visible {
+  outline: 2px solid var(--didax-primary);
+  outline-offset: 1px;
+}
+.term-settings__remove:disabled {
+  opacity: 0.35;
+  cursor: not-allowed;
+}
+.term-settings__remove-text {
+  display: none;
+  font-size: 13px;
+}
+
+.term-settings__add {
+  color: var(--didax-primary);
+}
+
 .term-settings__problem {
   margin: 0;
   font-size: 13px;
   color: var(--negative-strong);
 }
+
+.term-settings__actions {
+  display: flex;
+  justify-content: flex-end;
+  padding-top: 20px;
+  border-top: 1px solid var(--border-soft);
+}
+
 @media (max-width: 720px) {
-  .term-settings__mins,
-  .term-settings__period {
+  .term-settings__mins {
     grid-template-columns: minmax(0, 1fr);
+  }
+  .term-settings__presets {
+    width: 100%;
+  }
+  .term-settings__presets > span {
+    flex-basis: 100%;
+  }
+  .term-settings__presets .btn--sm {
+    flex: 1 1 0;
+    justify-content: center;
+  }
+  .term-settings__row--head {
+    display: none;
+  }
+  .term-settings__row {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 10px;
+    padding: 14px 12px;
+  }
+  .term-settings__cell-label {
+    position: static;
+    width: auto;
+    height: auto;
+    overflow: visible;
+    clip: auto;
+    white-space: normal;
+    display: block;
+    margin-bottom: 4px;
+    font-size: 12px;
+    font-weight: var(--w-medium);
+    color: var(--text-muted);
+  }
+  .term-settings__remove {
+    justify-self: start;
+    width: auto;
+    height: 32px;
+    padding: 0 8px;
+    font-size: 16px;
+  }
+  .term-settings__remove-text {
+    display: inline;
+  }
+  .term-settings__actions .btn {
+    width: 100%;
+    justify-content: center;
   }
 }

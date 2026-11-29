@@ -1,3 +1,132 @@
-.settings-form {
-  max-width: 680px;
+/* Configurações em abas: cada aba é um assunto (perfil, créditos, ano letivo). */
+
+.settings-tabs {
+  display: flex;
+  gap: 4px;
+  border-bottom: 1px solid var(--border);
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+.settings-tabs::-webkit-scrollbar {
+  display: none;
+}
+
+.settings-tabs__tab {
+  position: relative;
+  flex: 0 0 auto;
+  padding: 10px 14px 12px;
+  border: 0;
+  background: none;
+  color: var(--text-muted);
+  font: inherit;
+  font-size: 14px;
+  font-weight: var(--w-medium);
+  white-space: nowrap;
+  cursor: pointer;
+  border-radius: var(--r-sm) var(--r-sm) 0 0;
+}
+.settings-tabs__tab:hover {
+  color: var(--text-strong);
+  background: var(--surface-soft);
+}
+.settings-tabs__tab:focus-visible {
+  outline: 2px solid var(--didax-primary);
+  outline-offset: -2px;
+}
+.settings-tabs__tab--active {
+  color: var(--didax-primary);
+  font-weight: var(--w-semibold);
+}
+.settings-tabs__tab--active::after {
+  content: '';
+  position: absolute;
+  left: 10px;
+  right: 10px;
+  bottom: -1px;
+  height: 2px;
+  border-radius: 2px;
+  background: var(--didax-primary);
+}
+
+.settings-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+.settings-panel:focus-visible {
+  outline: none;
+}
+
+.settings-panel__intro {
+  margin: 0;
+  font-size: 14px;
+  color: var(--text-muted);
+}
+
+/* Perfil: grupos separados por linha, uma ação no fim. */
+.settings-card {
+  max-width: 720px;
+  display: flex;
+  flex-direction: column;
+  gap: 0;
+}
+.settings-card > .banner,
+.settings-card > [role='status'],
+.settings-card > [role='alert'] {
+  margin-bottom: 16px;
+}
+
+.settings-group {
+  margin: 0;
+  padding: 0 0 20px;
+  border: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-width: 0;
+}
+/* Linha entre grupos, qualquer que seja o elemento (section ou fieldset). */
+.settings-group + .settings-group {
+  padding-top: 20px;
+  border-top: 1px solid var(--border-soft);
+}
+
+.settings-group__title {
+  margin: 0;
+  padding: 0;
+  font-size: 15px;
+  font-weight: var(--w-semibold);
+  color: var(--text-strong);
+}
+fieldset.settings-group > legend.settings-group__title {
+  float: left;
+  width: 100%;
+  margin-bottom: 4px;
+}
+fieldset.settings-group > legend.settings-group__title + * {
+  clear: left;
+}
+
+.settings-group__narrow {
+  max-width: 320px;
+}
+
+.settings-actions {
+  display: flex;
+  justify-content: flex-end;
+  padding-top: 20px;
+  border-top: 1px solid var(--border-soft);
+}
+
+@media (max-width: 720px) {
+  .settings-tabs__tab {
+    padding: 10px 12px 12px;
+  }
+  .settings-group__narrow {
+    max-width: none;
+  }
+  .settings-actions .btn {
+    width: 100%;
+    justify-content: center;
+  }
 }

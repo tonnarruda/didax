@@ -36,8 +36,9 @@ export default function AICreditsCard() {
   return (
     <section className="card module-card ai-credits" aria-labelledby="ai-credits-title">
       <header className="ai-credits__head">
+        {/* A aba já se chama "Créditos de IA": o cartão é o resumo do mês. */}
         <h2 id="ai-credits-title" className="module-section-title">
-          Créditos de IA
+          Resumo do mês
         </h2>
         <span className="ai-credits__period">{monthName(data.period)}</span>
       </header>
@@ -282,8 +283,8 @@ function QuotaInfo({ data }) {
         </span>
       </p>
       <span className="ai-credits__muted ai-teachers__default-hint">
-        Professor novo entra sem cota, para não reduzir a de quem já está: em “Liberar” você o põe na divisão (a cota de todos é recalculada)
-        ou dá só crédito extra, que sai dos pacotes extras da escola. Em “Alterar” você pode dar um limite menor.
+        Professor novo entra sem cota, para não reduzir a de quem já está. Em “Liberar”, inclua-o na divisão (a cota de todos é
+        recalculada) ou dê crédito extra dos pacotes. Em “Alterar”, defina um limite menor.
         {data.mode === 'sombra' && ' No piloto a cota só registra o uso; o limite menor bloqueia.'}
       </span>
     </div>

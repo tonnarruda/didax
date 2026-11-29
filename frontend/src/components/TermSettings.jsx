@@ -55,64 +55,88 @@ export default function TermSettings() {
   }
 
   return (
-    <form className="card module-card module-form term-settings" onSubmit={save}>
+    <form className="card module-card term-settings" onSubmit={save} noValidate>
       <header className="term-settings__head">
-        <h2 className="module-section-title">Ano letivo {data.year}</h2>
+        <h2 className="term-settings__title">Ano letivo {data.year}</h2>
         {!data.custom && <span className="chip chip--neutral">Padrão do Didax</span>}
       </header>
-      <p className="term-settings__hint">
-        Os períodos organizam o boletim: cada avaliação entra no período escolhido pelo professor.
-      </p>
       {feedback && <Banner tone={feedback.tone} onClose={() => setFeedback(null)}>{feedback.text}</Banner>}
 
-      <div className="term-settings__mins">
-        <Field label="Média mínima" htmlFor="term-min-grade" hint="De 0 a 10.">
-          <input id="term-min-grade" className="module-input" inputMode="decimal" value={form.min_grade}
-            onChange={(e) => setForm((f) => ({ ...f, min_grade: e.target.value }))} required />
-        </Field>
-        <Field label="Frequência mínima (%)" htmlFor="term-min-att" hint="A LDB exige 75%.">
-          <input id="term-min-att" className="module-input" inputMode="decimal" value={form.min_attendance}
-            onChange={(e) => setForm((f) => ({ ...f, min_attendance: e.target.value }))} required />
-        </Field>
-      </div>
-
-      <div className="term-settings__presets">
-        <span>Começar de:</span>
-        <button type="button" className="btn btn--ghost" onClick={() => setForm((f) => ({ ...f, periods: presetPeriods('bimestre', data.year) }))}>4 bimestres</button>
-        <button type="button" className="btn btn--ghost" onClick={() => setForm((f) => ({ ...f, periods: presetPeriods('trimestre', data.year) }))}>3 trimestres</button>
-      </div>
-
-      <ol className="term-settings__periods">
-        {form.periods.map((p, i) => (
-          <li key={i} className="term-settings__period">
-            <Field label="Nome" htmlFor={`term-p${i}-name`}>
-              <input id={`term-p${i}-name`} className="module-input" value={p.name} onChange={(e) => setPeriod(i, { name: e.target.value })} required />
-            </Field>
-            <Field label="Início" htmlFor={`term-p${i}-start`}>
-              <input id={`term-p${i}-start`} type="date" className="module-input" value={p.start} onChange={(e) => setPeriod(i, { start: e.target.value })} required />
-            </Field>
-            <Field label="Fim" htmlFor={`term-p${i}-end`}>
-              <input id={`term-p${i}-end`} type="date" className="module-input" value={p.end} onChange={(e) => setPeriod(i, { end: e.target.value })} required />
-            </Field>
-            <button type="button" className="btn btn--ghost term-settings__remove" aria-label={`Remover ${p.name || 'período'}`}
-              disabled={form.periods.length === 1}
-              onClick={() => setForm((f) => ({ ...f, periods: f.periods.filter((_, idx) => idx !== i) }))}>
-              Remover
-            </button>
-          </li>
-        ))}
-      </ol>
-      {form.periods.length < MAX_PERIODS && (
+      <section className="term-settings__group" aria-labelledby="term-approval">
         <div>
-          <button type="button" className="btn btn--ghost"
-            onClick={() => setForm((f) => ({ ...f, periods: [...f.periods, { name: `${f.periods.length + 1}º período`, start: '', end: '' }] }))}>
-            Adicionar período
-          </button>
+          <h3 id="term-approval" className="term-settings__subtitle">Aprovação</h3>
+          <p className="term-settings__hint">O boletim marca quem ficou abaixo destes mínimos.</p>
         </div>
-      )}
+        <div className="term-settings__mins">
+          <Field label="Média mínima" htmlFor="term-min-grade" hint="De 0 a 10.">
+            <input id="term-min-grade" className="module-input" inputMode="decimal" value={form.min_grade}
+              onChange={(e) => setForm((f) => ({ ...f, min_grade: e.target.value }))} required />
+          </Field>
+          <Field label="Frequência mínima (%)" htmlFor="term-min-att" hint="A LDB exige 75%.">
+            <input id="term-min-att" className="module-input" inputMode="decimal" value={form.min_attendance}
+              onChange={(e) => setForm((f) => ({ ...f, min_attendance: e.target.value }))} required />
+          </Field>
+        </div>
+      </section>
 
-      {problem && <p className="term-settings__problem" role="alert">{problem}</p>}
-      <div>
+      <section className="term-settings__group" aria-labelledby="term-periods">
+        <div className="term-settings__grouphead">
+          <div>
+            <h3 id="term-periods" className="term-settings__subtitle">Períodos do boletim</h3>
+            <p className="term-settings__hint">Cada avaliação entra no período escolhido pelo professor.</p>
+          </div>
+          <div className="term-settings__presets" role="group" aria-label="Preencher com um modelo">
+            <span>Modelo:</span>
+            <button type="button" className="btn btn--ghost btn--sm" onClick={() => setForm((f) => ({ ...f, periods: presetPeriods('bimestre', data.year) }))}>4 bimestres</button>
+            <button type="button" className="btn btn--ghost btn--sm" onClick={() => setForm((f) => ({ ...f, periods: presetPeriods('trimestre', data.year) }))}>3 trimestres</button>
+          </div>
+        </div>
+
+        <div className="term-settings__table">
+          <div className="term-settings__row term-settings__row--head" aria-hidden="true">
+            <span>Período</span>
+            <span>Início</span>
+            <span>Fim</span>
+            <span />
+          </div>
+          <ol className="term-settings__periods">
+            {form.periods.map((p, i) => (
+              <li key={i} className="term-settings__row">
+                <div className="term-settings__cell">
+                  <label className="term-settings__cell-label" htmlFor={`term-p${i}-name`}>Nome<span className="term-settings__sr"> do {i + 1}º período</span></label>
+                  <input id={`term-p${i}-name`} className="module-input" value={p.name} onChange={(e) => setPeriod(i, { name: e.target.value })} required />
+                </div>
+                <div className="term-settings__cell">
+                  <label className="term-settings__cell-label" htmlFor={`term-p${i}-start`}>Início<span className="term-settings__sr"> de {p.name || `${i + 1}º período`}</span></label>
+                  <input id={`term-p${i}-start`} type="date" className="module-input" value={p.start} onChange={(e) => setPeriod(i, { start: e.target.value })} required />
+                </div>
+                <div className="term-settings__cell">
+                  <label className="term-settings__cell-label" htmlFor={`term-p${i}-end`}>Fim<span className="term-settings__sr"> de {p.name || `${i + 1}º período`}</span></label>
+                  <input id={`term-p${i}-end`} type="date" className="module-input" value={p.end} onChange={(e) => setPeriod(i, { end: e.target.value })} required />
+                </div>
+                <button type="button" className="term-settings__remove" aria-label={`Remover ${p.name || 'período'}`}
+                  title={form.periods.length === 1 ? 'O ano letivo precisa de pelo menos um período' : `Remover ${p.name || 'período'}`}
+                  disabled={form.periods.length === 1}
+                  onClick={() => setForm((f) => ({ ...f, periods: f.periods.filter((_, idx) => idx !== i) }))}>
+                  <span aria-hidden="true">×</span>
+                  <span className="term-settings__remove-text">Remover</span>
+                </button>
+              </li>
+            ))}
+          </ol>
+        </div>
+        {form.periods.length < MAX_PERIODS && (
+          <div>
+            <button type="button" className="btn btn--ghost btn--sm term-settings__add"
+              onClick={() => setForm((f) => ({ ...f, periods: [...f.periods, { name: `${f.periods.length + 1}º período`, start: '', end: '' }] }))}>
+              + Adicionar período
+            </button>
+          </div>
+        )}
+        {problem && <p className="term-settings__problem" role="alert">{problem}</p>}
+      </section>
+
+      <div className="term-settings__actions">
         <button type="submit" className="btn btn--primary" disabled={busy || Boolean(problem)}>
           {busy ? <Spinner /> : null} Salvar ano letivo
         </button>
