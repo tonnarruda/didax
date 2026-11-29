@@ -260,10 +260,11 @@ func TestStudentCycleEnrollSubmitGradeSeeScore(t *testing.T) {
 		t.Fatalf("auto_grade_block antes da correção = %#v, quer \"\"", got)
 	}
 
-	// Correção pelo gabarito em prova mista: nota parcial, segue pendente.
+	// Correção pelo gabarito em prova mista: objetiva (4) + metade da
+	// discursiva pela IA simulada (3) = 7, sugerida e ainda pendente.
 	auto := f.call(prof, http.MethodPost, "/v1/corrections/"+subID+"/auto-grade", nil)
-	if auto["status"] != "pending" || auto["score"].(float64) != 4 {
-		t.Fatalf("auto-grade = status %v nota %v; quer pendente com 4,0", auto["status"], auto["score"])
+	if auto["status"] != "pending" || auto["score"].(float64) != 7 {
+		t.Fatalf("auto-grade = status %v nota %v; quer pendente com 7,0", auto["status"], auto["score"])
 	}
 	seen := f.call(stuToken, http.MethodGet, "/v1/corrections/"+subID, nil)
 	if seen["score"] != nil {

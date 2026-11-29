@@ -464,7 +464,7 @@ func TestTeacherSeesOwnBalanceAndCosts(t *testing.T) {
 		got["my_source"] != "automatico" || got["mode"] != "ativo" {
 		t.Fatalf("saldo da professora = %v", got)
 	}
-	if costs["plano_gerar"] != 8.0 || costs["chat"] != 5.0 || costs["prova"] != 3.0 || costs["correcao_scan"] != 5.0 || len(costs) != 11 {
+	if costs["plano_gerar"] != 8.0 || costs["chat"] != 5.0 || costs["prova"] != 3.0 || costs["correcao_scan"] != 5.0 || costs["correcao_aberta"] != 3.0 || len(costs) != 12 {
 		t.Fatalf("custos = %v", costs)
 	}
 	if _, ok := got["by_teacher"]; ok {
@@ -552,5 +552,84 @@ func TestExistingAdaptationDoesNotCharge(t *testing.T) {
 	}
 	if used := c.balance(t).Used; used != 4 {
 		t.Fatalf("franquia usada = %d, want 4", used)
+	}
+}
+
+// "Corrigir pelo gabarito" cobra correcao_aberta (3) só quando a IA pontua
+// discursiva respondida. Em branco (ou prova só objetiva) não cobra, e sem
+// saldo esse caminho continua funcionando.
+func TestAutoGradeChargesOnlyWhenOpenAnswered(t *testing.T) {
+	c := newCreditsAPI(t, 3, school.CreditsActive)
+	classID := decode(t, c.do(http.MethodPost, "/v1/classes", map[string]any{"name": "9º A"}))["id"].(string)
+	var students []string
+	for _, name := range []string{"Maria", "João", "Bia"} {
+		rec := c.do(http.MethodPost, "/v1/classes/"+classID+"/students", map[string]any{"name": name})
+		list := decode(t, rec)["students"].([]any)
+		students = append(students, list[len(list)-1].(map[string]any)["id"].(string))
+	}
+	asmRec := c.do(http.MethodPost, "/v1/assessments", map[string]any{
+		"title": "Prova", "subject": "História", "grade": "9º ano", "class_ids": []string{classID},
+		"items": []map[string]any{
+			{"prompt": "Ano?", "type": "mcq", "choices": []string{"1822", "1889"}, "answer": "1822", "points": 4, "difficulty": "easy"},
+			{"prompt": "Explique o contexto.", "type": "open", "answer": "Crise do sistema colonial.", "points": 6, "difficulty": "easy"},
+		},
+	})
+	if asmRec.Code != http.StatusCreated {
+		t.Fatalf("prova = %d %s", asmRec.Code, asmRec.Body)
+	}
+	asmID := decode(t, asmRec)["id"].(string)
+	if rec := c.do(http.MethodPost, "/v1/assessments/"+asmID+"/publish", nil); rec.Code != http.StatusOK {
+		t.Fatalf("publicar = %d %s", rec.Code, rec.Body)
+	}
+	submit := func(studentID, open string) string {
+		rec := c.do(http.MethodPost, "/v1/corrections", map[string]any{
+			"assessment_id": asmID, "class_id": classID, "student_id": studentID, "student_name": "X",
+			"answers": []map[string]any{{"item_index": 0, "text": "1822"}, {"item_index": 1, "text": open}},
+		})
+		if rec.Code != http.StatusCreated {
+			t.Fatalf("submissão = %d %s", rec.Code, rec.Body)
+		}
+		return decode(t, rec)["id"].(string)
+	}
+	blank, answered, answered2 := submit(students[0], "  "), submit(students[1], "Crise do sistema colonial."), submit(students[2], "Outra coisa.")
+
+	if rec := c.do(http.MethodPost, "/v1/corrections/"+blank+"/auto-grade", nil); rec.Code != http.StatusOK {
+		t.Fatalf("auto-grade com discursiva em branco = %d %s", rec.Code, rec.Body)
+	}
+	if b := c.balance(t); b.Used != 0 {
+		t.Fatalf("usado = %d, quer 0 (discursiva em branco não chama a IA)", b.Used)
+	}
+
+	rec := c.do(http.MethodPost, "/v1/corrections/"+answered+"/auto-grade", nil)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("auto-grade com discursiva = %d %s", rec.Code, rec.Body)
+	}
+	if got := decode(t, rec); got["status"] != "pending" || got["score"].(float64) != 10 {
+		t.Fatalf("auto-grade = status %v nota %v; quer pendente com 10", got["status"], got["score"])
+	}
+	if b := c.balance(t); b.Used != 3 {
+		t.Fatalf("usado = %d, quer 3", b.Used)
+	}
+	var debit *credits.Entry
+	for _, e := range c.entries(t) {
+		if e.Kind == credits.KindDebit {
+			e := e
+			debit = &e
+		}
+	}
+	if debit == nil || debit.Feature != usage.FeatureOpenGrade || debit.Credits != 3 {
+		t.Fatalf("débito = %+v, quer correcao_aberta 3", debit)
+	}
+
+	// Sem saldo: 402 e a submissão não muda; o caminho sem IA segue livre.
+	rec = c.do(http.MethodPost, "/v1/corrections/"+answered2+"/auto-grade", nil)
+	if rec.Code != http.StatusPaymentRequired {
+		t.Fatalf("auto-grade sem saldo = %d %s", rec.Code, rec.Body)
+	}
+	if got := decode(t, c.do(http.MethodGet, "/v1/corrections/"+answered2, nil)); got["score"] != nil || got["status"] != "pending" {
+		t.Fatalf("submissão alterada sem saldo: status %v nota %v", got["status"], got["score"])
+	}
+	if rec := c.do(http.MethodPost, "/v1/corrections/"+blank+"/auto-grade", nil); rec.Code != http.StatusOK {
+		t.Fatalf("auto-grade sem IA, sem saldo = %d %s", rec.Code, rec.Body)
 	}
 }

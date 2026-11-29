@@ -58,6 +58,7 @@ var (
 	chatTask          = mustLoadTask("chat-tuco")
 	questionsTask     = mustLoadTask("questoes")
 	scanGradeTask     = mustLoadTask("correcao-scan")
+	openGradeTask     = mustLoadTask("correcao-aberta")
 	materialsTask     = mustLoadTask("materiais")
 	feedbackTask      = mustLoadTask("feedback")
 )
@@ -66,7 +67,7 @@ var (
 func allTasks() []taskPrompt {
 	return []taskPrompt{
 		planGenerateTask, planTransformTask, planAnnualTask, planAnnualReview, planSequenceTask, planClarifyTask, chatTask, questionsTask,
-		scanGradeTask, materialsTask, feedbackTask,
+		scanGradeTask, openGradeTask, materialsTask, feedbackTask,
 	}
 }
 

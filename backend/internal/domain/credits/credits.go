@@ -12,7 +12,7 @@ import (
 
 // WeightsVersion identifica a tabela de pesos em vigor. Mudou um peso, muda a
 // versão: cada débito grava a versão que usou (SPEC-018 princípio 1).
-const WeightsVersion = "2026-11-v1"
+const WeightsVersion = "2026-11-v2"
 
 // MicroUSDPerCredit é o custo de referência de 1 crédito: US$ 0,02.
 const MicroUSDPerCredit = 20_000
@@ -30,7 +30,11 @@ var weights = map[usage.Feature]int{
 	usage.FeatureQuestions:     5,
 	usage.FeatureFeedback:      5,
 	usage.FeatureScanGrade:     5, // por arquivo
-	usage.FeatureChat:          5, // por mensagem
+	// Discursivas de uma submissão online no "Corrigir pelo gabarito": só
+	// texto, sem imagem, por isso abaixo do scan. Prova só com objetivas ou
+	// com as discursivas em branco não chama a IA e não cobra (2026-11-v2).
+	usage.FeatureOpenGrade: 3,
+	usage.FeatureChat:      5, // por mensagem
 }
 
 // Weights devolve uma cópia da tabela de pesos, para mostrar ao usuário quanto

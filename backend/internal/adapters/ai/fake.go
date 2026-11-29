@@ -347,6 +347,24 @@ func (f *Fake) GradeFromScan(ctx context.Context, in ports.ScanGradeInput) (port
 	}, nil
 }
 
+// GradeOpenAnswers simula a correção das discursivas: resposta igual ao
+// gabarito (sem diferença de maiúsculas) vale o máximo, outra resposta vale
+// metade.
+func (f *Fake) GradeOpenAnswers(ctx context.Context, in ports.OpenGradeInput) (ports.OpenGradeResult, error) {
+	if err := f.wait(ctx); err != nil {
+		return ports.OpenGradeResult{}, err
+	}
+	open := make(map[int]float64, len(in.Items))
+	for _, item := range in.Items {
+		if strings.EqualFold(strings.TrimSpace(item.StudentAnswer), strings.TrimSpace(item.Answer)) {
+			open[item.ItemIndex] = item.Points
+		} else {
+			open[item.ItemIndex] = item.Points / 2
+		}
+	}
+	return ports.OpenGradeResult{OpenPoints: open, Feedback: "Correção simulada das discursivas."}, nil
+}
+
 // Chat responde como o Tuco, o mesmo assistente dos planos.
 func (f *Fake) Chat(ctx context.Context, in ports.ChatInput) (string, error) {
 	f.seen(ctx)

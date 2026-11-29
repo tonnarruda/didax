@@ -134,11 +134,13 @@ export default function CorrectionsPage() {
         score: graded.score ?? '',
         feedback: graded.feedback ?? '',
       }))
+      // Pendente = prova com discursiva: a IA sugeriu os pontos e o professor
+      // revisa antes de salvar.
       setFeedback(
         graded.status === 'pending'
           ? {
               tone: 'info',
-              text: `Objetivas corrigidas: nota parcial ${scoreLabel(graded.score)}/10. Corrija as discursivas e salve para concluir.`,
+              text: `Nota sugerida ${scoreLabel(graded.score)}/10: objetivas pelo gabarito e discursivas pela IA. Revise e salve para concluir.`,
             }
           : { tone: 'success', text: `Corrigido pelo gabarito: nota ${scoreLabel(graded.score)}/10.` },
       )
@@ -278,6 +280,8 @@ function CorrectionModal({ selected, readOnly, isStudent, onClose, onChange, onG
   const showCorrectedReview = !isStudent || selected.submission.status === 'graded'
   // A API decide quando "Corrigir pelo gabarito" não se aplica e manda o motivo.
   const autoGradeBlocked = !readOnly && !isStudent ? selected.submission.auto_grade_block || null : null
+  // Discursiva respondida vai para a IA e cobra créditos; em branco, não.
+  const autoGradeUsesAI = examItems.some((item, i) => item.type === 'open' && Boolean(byIndex[i]))
 
   return (
     <Modal
@@ -291,7 +295,14 @@ function CorrectionModal({ selected, readOnly, isStudent, onClose, onChange, onG
           </button>
           {!readOnly && !isStudent && (
             <>
-              <button className="btn btn--ghost" type="button" disabled={selected.busy || selected.aiBusy || selected.assessmentLoading || Boolean(autoGradeBlocked)} title={autoGradeBlocked ?? undefined} onClick={onAutoGrade}>
+              {autoGradeUsesAI && !autoGradeBlocked && <AICost feature="correcao_aberta" />}
+              <button
+                className="btn btn--ghost"
+                type="button"
+                disabled={selected.busy || selected.aiBusy || selected.assessmentLoading || Boolean(autoGradeBlocked) || (autoGradeUsesAI && aiBlocked)}
+                title={autoGradeBlocked ?? (autoGradeUsesAI ? 'Objetivas pelo gabarito; discursivas pontuadas pela IA comparando com o gabarito' : undefined)}
+                onClick={onAutoGrade}
+              >
                 {selected.busy ? <Spinner /> : null} Corrigir pelo gabarito
               </button>
               <button className="btn btn--primary" type="submit" form="grade-form" disabled={selected.busy || selected.aiBusy || selected.score === ''}>

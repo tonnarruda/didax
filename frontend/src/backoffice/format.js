@@ -388,6 +388,7 @@ export const AI_FEATURE_LABEL = {
   prova: 'Gerar prova',
   material: 'Material didático',
   correcao_scan: 'Correção por scan',
+  correcao_aberta: 'Correção de discursivas',
   feedback: 'Feedback de correção',
   chat: 'Chat do Tuco',
   desconhecida: 'Origem desconhecida',

@@ -844,6 +844,88 @@ func (c *Claude) GradeFromScan(ctx context.Context, in ports.ScanGradeInput) (po
 	return ports.ScanGradeResult{Answers: answers, OpenPoints: open, Feedback: strings.TrimSpace(out.Feedback)}, nil
 }
 
+// GradeOpenAnswers pontua as discursivas respondidas online. A nota é
+// calculada pelo serviço (correction.ScoreWithOpen).
+func (c *Claude) GradeOpenAnswers(ctx context.Context, in ports.OpenGradeInput) (ports.OpenGradeResult, error) {
+	ctx, cancel := context.WithTimeout(ctx, c.timeout)
+	defer cancel()
+
+	if len(in.Items) == 0 {
+		return ports.OpenGradeResult{OpenPoints: map[int]float64{}}, nil
+	}
+	type item struct {
+		ItemIndex     int     `json:"item_index"`
+		Prompt        string  `json:"prompt"`
+		Answer        string  `json:"answer"`
+		Points        float64 `json:"points"`
+		StudentAnswer string  `json:"student_answer"`
+	}
+	items := make([]item, 0, len(in.Items))
+	for _, it := range in.Items {
+		items = append(items, item{it.ItemIndex, it.Prompt, it.Answer, it.Points, it.StudentAnswer})
+	}
+	briefing, err := json.Marshal(struct {
+		Title   string `json:"title"`
+		Subject string `json:"subject"`
+		Grade   string `json:"grade"`
+		Items   []item `json:"items"`
+	}{in.Title, in.Subject, in.Grade, items})
+	if err != nil {
+		return ports.OpenGradeResult{}, lessonplan.AIInvalidOutput("briefing de discursivas inválido", err)
+	}
+	payload, err := c.callTool(
+		ctx, openGradeTask, openGradeUserPrompt(string(briefing)),
+		"emitir_correcao_aberta",
+		"Emite a pontuação das questões discursivas. Use sempre esta ferramenta.",
+		openGradeInputSchema(),
+	)
+	if err != nil {
+		return ports.OpenGradeResult{}, err
+	}
+	var out struct {
+		OpenPoints []struct {
+			ItemIndex int     `json:"item_index"`
+			Points    float64 `json:"points"`
+		} `json:"open_points"`
+		Feedback string `json:"feedback"`
+	}
+	if err := json.Unmarshal(payload, &out); err != nil {
+		return ports.OpenGradeResult{}, lessonplan.AIInvalidOutput("resposta de correção das discursivas inválida", err)
+	}
+	// O serviço só aceita índices que mandou e limita cada valor ao peso.
+	open := make(map[int]float64, len(out.OpenPoints))
+	for _, p := range out.OpenPoints {
+		if p.Points < 0 {
+			return ports.OpenGradeResult{}, lessonplan.AIInvalidOutput("pontuação negativa em questão discursiva", nil)
+		}
+		open[p.ItemIndex] = p.Points
+	}
+	return ports.OpenGradeResult{OpenPoints: open, Feedback: strings.TrimSpace(out.Feedback)}, nil
+}
+
+func openGradeInputSchema() anthropic.ToolInputSchemaParam {
+	return anthropic.ToolInputSchemaParam{
+		Properties: map[string]any{
+			"open_points": map[string]any{
+				"type":        "array",
+				"description": "Um registro por questão do briefing, com o item_index recebido e os pontos entre 0 e points.",
+				"items": map[string]any{
+					"type": "object",
+					"properties": map[string]any{
+						"item_index": map[string]any{"type": "integer"},
+						"points":     map[string]any{"type": "number"},
+					},
+					"required":             []string{"item_index", "points"},
+					"additionalProperties": false,
+				},
+			},
+			"feedback": map[string]any{"type": "string"},
+		},
+		Required:    []string{"open_points", "feedback"},
+		ExtraFields: map[string]any{"additionalProperties": false},
+	}
+}
+
 func scanGradeInputSchema() anthropic.ToolInputSchemaParam {
 	return anthropic.ToolInputSchemaParam{
 		Properties: map[string]any{

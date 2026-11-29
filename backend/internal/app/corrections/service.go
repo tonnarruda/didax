@@ -329,45 +329,92 @@ func (s *Service) Grade(ctx context.Context, actor lessonplan.Actor, id string, 
 	return value, nil
 }
 
-// AutoGrade corrige pelo gabarito apenas as questões objetivas (mcq / true_false),
-// na escala 0–10 conforme os pesos. Discursivas (open) ficam de fora.
+// AutoGrade corrige pelo gabarito, na escala 0–10 conforme os pesos.
+//
+//   - Só objetivas (mcq / true_false): nota final, sem IA.
+//   - Com discursiva: a IA compara o sentido de cada resposta com o gabarito e
+//     sugere os pontos (máximo se compatível, parcial se incompleta); a nota é
+//     calculada aqui e fica pré-preenchida, com a submissão pendente, para o
+//     professor revisar e salvar (decisão de 2026-11-29). Discursiva em branco
+//     vale 0 sem chamar a IA.
 func (s *Service) AutoGrade(ctx context.Context, actor lessonplan.Actor, id string) (*correction.Submission, error) {
-	if err := actor.Validate(); err != nil {
-		return nil, err
-	}
-	if !lessonplan.CanCreate(actor) {
-		return nil, lessonplan.Forbidden("apenas professores podem corrigir submissões")
-	}
-	if s.assessments == nil {
-		return nil, lessonplan.Internal("módulo de avaliações indisponível", nil)
-	}
-	value, err := s.Get(ctx, actor, id)
+	value, asm, err := s.loadForAutoGrade(ctx, actor, id)
 	if err != nil {
 		return nil, err
 	}
-	if err := s.checkLock(ctx, actor.TenantID, value); err != nil {
-		return nil, err
-	}
-	asm, err := s.assessments.FindAssessmentByID(ctx, actor.TenantID, value.AssessmentID)
-	if err != nil {
-		return nil, err
-	}
-	result, err := gradeByAnswerKey(asm.Items, value.Answers, value.Status)
-	if err != nil {
-		return nil, err
-	}
-	feedback := mergeGradeFeedback(value.Feedback, result.detail)
-	apply := value.Grade
-	if !result.complete {
-		apply = value.Prefill
-	}
-	if err := apply(result.score, feedback, s.clock.Now()); err != nil {
-		return nil, err
+	now := s.clock.Now()
+	if isObjectiveOnly(asm.Items) {
+		score, detail := correction.ScoreOutOfTen(objectiveKeysFromAssessmentItems(asm.Items), value.Answers)
+		if err := value.Grade(score, mergeGradeFeedback(value.Feedback, detail), now); err != nil {
+			return nil, err
+		}
+	} else {
+		sent := openItemsToGrade(asm.Items, value.Answers)
+		var fromAI map[int]float64
+		aiNote := ""
+		if len(sent) > 0 {
+			if s.ai == nil {
+				return nil, lessonplan.AIUnavailable(nil)
+			}
+			res, err := s.ai.GradeOpenAnswers(ctx, ports.OpenGradeInput{
+				Title: asm.Title, Subject: asm.Subject, Grade: asm.Grade, Items: sent,
+			})
+			if err != nil {
+				return nil, lessonplan.PreserveAIError(err)
+			}
+			fromAI, aiNote = res.OpenPoints, singleParagraph(res.Feedback)
+		}
+		score, detail := correction.ScoreWithOpen(allKeysFromAssessmentItems(asm.Items), value.Answers, openPointsFor(asm.Items, sent, fromAI))
+		if aiNote != "" {
+			detail += "\n" + aiNote
+		}
+		if err := value.Prefill(score, mergeGradeFeedback(value.Feedback, detail), now); err != nil {
+			return nil, err
+		}
 	}
 	if err := s.repo.UpdateSubmission(ctx, value); err != nil {
 		return nil, err
 	}
 	return value, nil
+}
+
+// AutoGradeNeedsAI diz se "Corrigir pelo gabarito" desta submissão vai chamar
+// a IA (há discursiva respondida). O handler usa antes de cobrar: prova só
+// objetiva, ou com as discursivas em branco, não cobra. Devolve o mesmo erro
+// que o AutoGrade daria (permissão, trava, bloqueio), sem cobrar.
+func (s *Service) AutoGradeNeedsAI(ctx context.Context, actor lessonplan.Actor, id string) (bool, error) {
+	value, asm, err := s.loadForAutoGrade(ctx, actor, id)
+	if err != nil {
+		return false, err
+	}
+	return !isObjectiveOnly(asm.Items) && len(openItemsToGrade(asm.Items, value.Answers)) > 0, nil
+}
+
+func (s *Service) loadForAutoGrade(ctx context.Context, actor lessonplan.Actor, id string) (*correction.Submission, *assessment.Assessment, error) {
+	if err := actor.Validate(); err != nil {
+		return nil, nil, err
+	}
+	if !lessonplan.CanCreate(actor) {
+		return nil, nil, lessonplan.Forbidden("apenas professores podem corrigir submissões")
+	}
+	if s.assessments == nil {
+		return nil, nil, lessonplan.Internal("módulo de avaliações indisponível", nil)
+	}
+	value, err := s.Get(ctx, actor, id)
+	if err != nil {
+		return nil, nil, err
+	}
+	if err := s.checkLock(ctx, actor.TenantID, value); err != nil {
+		return nil, nil, err
+	}
+	asm, err := s.assessments.FindAssessmentByID(ctx, actor.TenantID, value.AssessmentID)
+	if err != nil {
+		return nil, nil, err
+	}
+	if err := autoGradeBlock(asm.Items, value.Status); err != nil {
+		return nil, nil, err
+	}
+	return value, asm, nil
 }
 
 // AutoGradeBlocks diz, por ID de submissão, por que "Corrigir pelo gabarito"

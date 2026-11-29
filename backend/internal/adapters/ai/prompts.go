@@ -18,6 +18,10 @@ func scanGradeUserPrompt(briefingJSON string) string {
 	return "Corrija a prova escaneada.\n" + quoteUser("briefing_da_prova", briefingJSON)
 }
 
+func openGradeUserPrompt(briefingJSON string) string {
+	return "Pontue as questões discursivas.\n" + quoteUser("briefing_da_prova", briefingJSON)
+}
+
 func generateUserPrompt(in lessonplan.WizardInput) string {
 	var b strings.Builder
 

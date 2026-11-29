@@ -17,6 +17,7 @@ const (
 	FeatureAssessment    Feature = "prova"
 	FeatureMaterial      Feature = "material"
 	FeatureScanGrade     Feature = "correcao_scan"
+	FeatureOpenGrade     Feature = "correcao_aberta"
 	FeatureFeedback      Feature = "feedback"
 	FeatureChat          Feature = "chat"
 	// FeatureUnknown marca chamada feita fora de uma rota marcada (não deveria
@@ -31,7 +32,7 @@ func Features() []Feature {
 	return []Feature{
 		FeaturePlanGenerate, FeaturePlanTransform, FeaturePlanAnnual, FeaturePlanSequence,
 		FeaturePlanClarify, FeatureQuestions, FeatureAssessment, FeatureMaterial,
-		FeatureScanGrade, FeatureFeedback, FeatureChat,
+		FeatureScanGrade, FeatureOpenGrade, FeatureFeedback, FeatureChat,
 	}
 }
 

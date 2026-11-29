@@ -52,37 +52,6 @@ func ScoreOutOfTen(keys []ItemKey, answers []Answer) (float64, string) {
 // para trocar o resumo anterior em vez de acumular a cada clique.
 const AutoPrefix = "Correção automática"
 
-// ScorePartial corrige só as objetivas, mas divide pelo total de pontos da
-// prova inteira (allPoints): as discursivas entram como 0 até a correção
-// manual. Assim a nota parcial nunca passa do que o aluno pode ter, ao
-// contrário de ScoreOutOfTen, que normaliza as objetivas para 10.
-func ScorePartial(keys []ItemKey, answers []Answer, allPoints float64, openCount int) (float64, string) {
-	byIndex := make(map[int]string, len(answers))
-	for _, a := range answers {
-		byIndex[a.ItemIndex] = a.Text
-	}
-	var earned float64
-	correct := 0
-	for _, key := range keys {
-		weight := key.Points
-		if weight <= 0 {
-			weight = 1
-		}
-		if answersMatch(key.Type, key.Answer, byIndex[key.ItemIndex]) {
-			earned += weight
-			correct++
-		}
-	}
-	if allPoints <= 0 {
-		return 0, "pesos inválidos"
-	}
-	score := round1((earned / allPoints) * 10)
-	detail := fmt.Sprintf("%s parcial: %d/%d objetivas certas (%.1f de %.1f pontos da prova). "+
-		"Falta corrigir %d discursiva(s); a nota final sai na correção manual.",
-		AutoPrefix, correct, len(keys), earned, allPoints, openCount)
-	return score, detail
-}
-
 func answersMatch(kind, expected, got string) bool {
 	a := normalizeAnswer(kind, expected)
 	b := normalizeAnswer(kind, got)

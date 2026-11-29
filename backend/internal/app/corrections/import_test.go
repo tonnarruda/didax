@@ -195,6 +195,10 @@ func (s *scanGradeStub) SuggestFeedback(ctx context.Context, in ports.FeedbackIn
 	return s.inner.SuggestFeedback(ctx, in)
 }
 
+func (s *scanGradeStub) GradeOpenAnswers(ctx context.Context, in ports.OpenGradeInput) (ports.OpenGradeResult, error) {
+	return s.inner.GradeOpenAnswers(ctx, in)
+}
+
 func (s *scanGradeStub) GradeFromScan(ctx context.Context, in ports.ScanGradeInput) (ports.ScanGradeResult, error) {
 	s.lastName = in.StudentName
 	return ports.ScanGradeResult{Answers: s.answers, OpenPoints: s.open, Feedback: s.feedback}, nil

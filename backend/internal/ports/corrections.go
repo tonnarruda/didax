@@ -60,8 +60,37 @@ type ScanGradeResult struct {
 	Feedback   string
 }
 
-// CorrectionAI sugere feedback e corrige scans importados.
+// OpenGradeItem é uma questão discursiva respondida, enviada à IA no
+// "Corrigir pelo gabarito". ItemIndex é a posição da questão na prova.
+type OpenGradeItem struct {
+	ItemIndex     int
+	Prompt        string
+	Answer        string // gabarito / resposta esperada
+	Points        float64
+	StudentAnswer string
+}
+
+// OpenGradeInput contém as discursivas respondidas de uma submissão. Não leva
+// o nome do aluno.
+type OpenGradeInput struct {
+	Title   string
+	Subject string
+	Grade   string
+	Items   []OpenGradeItem
+}
+
+// OpenGradeResult é a pontuação sugerida pela IA. Como no scan, a IA não dá a
+// nota: dá os pontos de cada discursiva (OpenPoints, por ItemIndex) e o
+// serviço calcula a nota (correction.ScoreWithOpen).
+type OpenGradeResult struct {
+	OpenPoints map[int]float64
+	Feedback   string
+}
+
+// CorrectionAI sugere feedback, corrige scans importados e pontua as
+// discursivas de submissões online.
 type CorrectionAI interface {
 	SuggestFeedback(context.Context, FeedbackInput) (string, error)
 	GradeFromScan(context.Context, ScanGradeInput) (ScanGradeResult, error)
+	GradeOpenAnswers(context.Context, OpenGradeInput) (OpenGradeResult, error)
 }

@@ -414,7 +414,7 @@ func TestEveryPromptFileIsWired(t *testing.T) {
 		"isolamento.md": true, "plano-gerar.md": true, "plano-revisar.md": true, "plano-anual.md": true, "plano-anual-revisar.md": true,
 		"sequencia-unidade.md": true,
 		"perguntas-plano.md":   true,
-		"chat-tuco.md":         true, "questoes.md": true, "correcao-scan.md": true,
+		"chat-tuco.md":         true, "questoes.md": true, "correcao-scan.md": true, "correcao-aberta.md": true,
 		"materiais.md": true, "feedback.md": true,
 	}
 	entries, err := promptFS.ReadDir("prompts")

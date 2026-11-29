@@ -13,6 +13,7 @@ export const AI_FEATURE_NAME = {
   questoes: 'Banco de questões',
   material: 'Materiais e slides',
   correcao_scan: 'Correção por foto',
+  correcao_aberta: 'Correção de discursivas',
   feedback: 'Feedback de correção',
   chat: 'Conversas com o Tuco',
 }
@@ -130,6 +131,7 @@ export const AI_ACTIONS = [
   { feature: 'questoes', label: 'Gerar questões para o banco' },
   { feature: 'material', label: 'Gerar um material ou slides' },
   { feature: 'correcao_scan', label: 'Corrigir prova por foto', perFile: true },
+  { feature: 'correcao_aberta', label: 'Corrigir discursivas pelo gabarito' },
   { feature: 'feedback', label: 'Sugerir devolutiva de correção' },
   { feature: 'chat', label: 'Mensagem ao Tuco' },
 ]
