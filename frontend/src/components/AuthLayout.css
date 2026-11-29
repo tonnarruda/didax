@@ -1,0 +1,162 @@
+/* Telas de entrada: painel da marca + formulário. */
+
+.auth {
+  min-height: 100vh;
+  display: grid;
+  grid-template-columns: minmax(0, 1.05fr) minmax(0, 1fr);
+  background: var(--surface);
+}
+
+/* ---------------------------------------------------- painel da marca --- */
+
+.auth__brand {
+  position: relative;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  padding: 56px 56px 0;
+  color: #fff;
+  background:
+    radial-gradient(circle at 85% 12%, rgba(117, 96, 221, 0.55), transparent 45%),
+    radial-gradient(circle at 10% 95%, rgba(81, 56, 205, 0.6), transparent 50%),
+    linear-gradient(160deg, #1b1f4b 0%, #2a1f7a 55%, #4429b8 100%);
+}
+
+/* Grade de pontos discreta, só para dar textura ao fundo. */
+.auth__brand::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background-image: radial-gradient(rgba(255, 255, 255, 0.08) 1px, transparent 1px);
+  background-size: 22px 22px;
+  mask-image: linear-gradient(180deg, #000 0%, transparent 70%);
+  pointer-events: none;
+}
+
+.auth__brand-copy {
+  position: relative;
+  max-width: 440px;
+}
+
+.auth__eyebrow {
+  display: inline-block;
+  padding: 6px 12px;
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  border-radius: var(--r-pill);
+  background: rgba(255, 255, 255, 0.08);
+  font-size: 12.5px;
+  font-weight: var(--w-semibold);
+  letter-spacing: 0.01em;
+  color: #dcd6ff;
+}
+
+.auth__headline {
+  margin-top: 22px;
+  font-size: clamp(28px, 2.6vw, 38px);
+  line-height: 1.15;
+  font-weight: var(--w-bold);
+  letter-spacing: -0.025em;
+}
+
+.auth__features {
+  margin-top: 32px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.auth__features li {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  font-size: 15px;
+  font-weight: var(--w-medium);
+  color: #e6e2ff;
+}
+
+.auth__feature-icon {
+  width: 36px;
+  height: 36px;
+  flex: 0 0 36px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 10px;
+  background: rgba(255, 255, 255, 0.1);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  color: #fff;
+}
+
+.auth__feature-icon svg {
+  width: 19px;
+  height: 19px;
+}
+
+.auth__tuco {
+  position: relative;
+  align-self: flex-end;
+  width: min(300px, 62%);
+  height: auto;
+  margin-top: 24px;
+  margin-right: -8px;
+  /* O PNG tem um halo claro sob os pés: a base sai pela borda do painel. */
+  margin-bottom: -46px;
+  filter: drop-shadow(0 24px 40px rgba(10, 8, 40, 0.45));
+}
+
+/* ------------------------------------------------------------ formulário --- */
+
+.auth__main {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: 48px 24px 24px;
+}
+
+.auth__panel {
+  width: min(400px, 100%);
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  margin: auto 0;
+}
+
+.auth__panel .logo {
+  height: 34px;
+  width: auto;
+  align-self: flex-start;
+  margin-bottom: 20px;
+}
+
+.auth__panel .login__title {
+  font-size: 28px;
+  letter-spacing: -0.025em;
+}
+
+.auth__panel .login__lead {
+  margin-top: -8px;
+  margin-bottom: 8px;
+  font-size: 14.5px;
+}
+
+.auth__footer {
+  margin-top: 32px;
+  font-size: 12.5px;
+  color: var(--text-placeholder);
+}
+
+/* Tablet e celular: só o formulário, centralizado. */
+@media (max-width: 900px) {
+  .auth {
+    grid-template-columns: 1fr;
+  }
+  .auth__brand {
+    display: none;
+  }
+  .auth__main {
+    padding: 40px 16px 20px;
+    background: var(--surface-page);
+  }
+}

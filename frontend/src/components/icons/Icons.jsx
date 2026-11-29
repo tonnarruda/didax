@@ -14,7 +14,10 @@ const base = {
   strokeLinejoin: 'round',
 }
 
-const Svg = ({ children, ...rest }) => (
+// `solid` é do menu lateral (item ativo); só o IconHome tem versão cheia, os
+// demais ignoram a prop em vez de jogá-la no <svg>.
+// eslint-disable-next-line no-unused-vars
+const Svg = ({ children, solid, ...rest }) => (
   <svg {...base} {...rest}>
     {children}
   </svg>
@@ -38,36 +41,6 @@ export const IconAiDidax = (p) => (
     <path d="M9.6 4.6h4.8a5 5 0 0 1 5 5v4.8a5 5 0 0 1-5 5H9.6a5 5 0 0 1-5-5V9.6a5 5 0 0 1 5-5Z" />
     <circle cx="12" cy="12" r="2.4" />
     <path d="M12 4.6V2.6M12 21.4v2M4.6 12h-2M21.4 12h2M6.9 6.9 5.4 5.4M17.1 17.1l1.5 1.5M17.1 6.9l1.5-1.5M6.9 17.1 5.4 18.6" />
-  </Svg>
-)
-
-export const IconLessonPlan = (p) => (
-  <Svg {...p}>
-    <rect x="4.2" y="3.2" width="15.6" height="17.6" rx="3.2" />
-    <path d="M8.6 12.1l2 2 4.8-4.8" />
-  </Svg>
-)
-
-export const IconAssessment = (p) => (
-  <Svg {...p}>
-    <rect x="4.2" y="3.2" width="15.6" height="17.6" rx="3.2" />
-    <path d="M8.4 11.4l2.2 2.2 4.6-5" />
-    <path d="M9.6 3.2h4.8" />
-  </Svg>
-)
-
-export const IconQuestionBank = (p) => (
-  <Svg {...p}>
-    <rect x="4.2" y="3.2" width="15.6" height="17.6" rx="3.2" />
-    <path d="M9.6 8.2h4.8M9.6 8.2v3.4h3.6M9.6 11.6l4.4 4.2" />
-  </Svg>
-)
-
-export const IconMaterials = (p) => (
-  <Svg {...p}>
-    <rect x="4.2" y="3.2" width="15.6" height="17.6" rx="3.2" />
-    <path d="M10.1 9.4a1.95 1.95 0 1 1 2.8 1.8c-.6.3-.9.8-.9 1.5" />
-    <path d="M12 16.1h.01" />
   </Svg>
 )
 
@@ -158,6 +131,55 @@ export const IconBrain = (p) => (
   </Svg>
 )
 
+/* ------------------------------------------------- Tipos de conteúdo ---- */
+/* Um ícone por tipo; o mesmo desenho aparece na ação rápida, nos Recentes
+   e na Biblioteca, para o professor reconhecer o tipo sem ler o rótulo. */
+
+/** Caderno com espiral — plano de aula. */
+export const IconTypePlan = (p) => (
+  <Svg {...p}>
+    <rect x="5" y="3" width="14.4" height="18" rx="2.4" />
+    <path d="M8.8 3v18" />
+    <path d="M3.4 7.4h3M3.4 12h3M3.4 16.6h3" />
+    <path d="M12 8h4.4M12 11.6h4.4M12 15.2h2.6" />
+  </Svg>
+)
+
+/** Prancheta com checks — avaliação. */
+export const IconTypeAssessment = (p) => (
+  <Svg {...p}>
+    <path d="M8.6 4.4H7a2.4 2.4 0 0 0-2.4 2.4v11.8A2.4 2.4 0 0 0 7 21h10a2.4 2.4 0 0 0 2.4-2.4V6.8A2.4 2.4 0 0 0 17 4.4h-1.6" />
+    <rect x="8.6" y="2.8" width="6.8" height="3.2" rx="1.1" />
+    <path d="M8.2 11l1.2 1.2 2.1-2.1M8.2 16l1.2 1.2 2.1-2.1" />
+    <path d="M13.6 11.2h2.4M13.6 16.2h2.4" />
+  </Svg>
+)
+
+/** Quadro de apresentação — material (slides, folha de atividades). */
+export const IconTypeMaterial = (p) => (
+  <Svg {...p}>
+    <rect x="3" y="3.8" width="18" height="12.6" rx="2" />
+    <path d="M12 16.4v3.8M8.4 20.6h7.2" />
+    <path d="M8 12.8v-2M12 12.8V7.6M16 12.8V9.6" />
+  </Svg>
+)
+
+/** Balão com interrogação — questão do banco. */
+export const IconTypeQuestion = (p) => (
+  <Svg {...p}>
+    <path d="M6 3.8h12a2.4 2.4 0 0 1 2.4 2.4v8.6a2.4 2.4 0 0 1-2.4 2.4h-5.4L8 21v-3.8H6a2.4 2.4 0 0 1-2.4-2.4V6.2A2.4 2.4 0 0 1 6 3.8Z" />
+    <path d="M10.1 8.7a1.95 1.95 0 1 1 2.7 1.8c-.5.25-.8.7-.8 1.3" />
+    <path d="M12 14.4h.01" />
+  </Svg>
+)
+
+/* Nomes usados pelo menu lateral e pelas listas: apontam para o mesmo desenho
+   do tipo, para o menu não mostrar um ícone e a Home outro. */
+export const IconLessonPlan = IconTypePlan
+export const IconAssessment = IconTypeAssessment
+export const IconQuestionBank = IconTypeQuestion
+export const IconMaterials = IconTypeMaterial
+
 /* ------------------------------------------------ Conteúdos recentes ---- */
 
 export const IconDocRecent = (p) => (
@@ -244,6 +266,38 @@ export const IconChevronLeft = (p) => (
 export const IconArrowRight = (p) => (
   <Svg strokeWidth={2} {...p}>
     <path d="M4.5 12h15M13.5 6l6 6-6 6" />
+  </Svg>
+)
+
+/** Play — apresentar material em tela cheia. */
+export const IconPresent = (p) => (
+  <Svg {...p}>
+    <path d="M7.6 5.2v13.6a1.1 1.1 0 0 0 1.68.93l10.6-6.8a1.1 1.1 0 0 0 0-1.86L9.28 4.27A1.1 1.1 0 0 0 7.6 5.2Z" />
+  </Svg>
+)
+
+/** Olho — mostrar senha. */
+export const IconEye = (p) => (
+  <Svg {...p}>
+    <path d="M2.6 12s3.4-6.4 9.4-6.4 9.4 6.4 9.4 6.4-3.4 6.4-9.4 6.4S2.6 12 2.6 12Z" />
+    <circle cx="12" cy="12" r="2.8" />
+  </Svg>
+)
+
+/** Olho riscado — ocultar senha. */
+export const IconEyeOff = (p) => (
+  <Svg {...p}>
+    <path d="M10.2 5.8A9.6 9.6 0 0 1 12 5.6c6 0 9.4 6.4 9.4 6.4a16 16 0 0 1-2.4 3.2M6.5 7.6A15.6 15.6 0 0 0 2.6 12s3.4 6.4 9.4 6.4a9 9 0 0 0 4.4-1.1" />
+    <path d="M10 10a2.8 2.8 0 0 0 4 4" />
+    <path d="M3.4 3.4l17.2 17.2" />
+  </Svg>
+)
+
+/** Alerta — mensagem de erro. */
+export const IconAlert = (p) => (
+  <Svg {...p}>
+    <circle cx="12" cy="12" r="8.6" />
+    <path d="M12 7.8v4.8M12 16h.01" />
   </Svg>
 )
 

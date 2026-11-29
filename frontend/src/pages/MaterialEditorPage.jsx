@@ -5,7 +5,7 @@ import * as materials from '../api/materials.js'
 import { getHandoff } from '../api/lessonPlans.js'
 import { listClasses } from '../api/classes.js'
 import { GRADES, SUBJECTS } from '../components/GenerateExamForm.jsx'
-import { IconChevronLeft, IconDownload, IconShare, IconSlidesRecent, IconSparkles } from '../components/icons/Icons.jsx'
+import { IconChevronLeft, IconDownload, IconShare, IconPresent, IconSparkles } from '../components/icons/Icons.jsx'
 import { PanelError, PanelLoading } from '../components/PanelState.jsx'
 import SlidePresenter from '../components/SlidePresenter.jsx'
 import SlidesEditor from '../components/SlidesEditor.jsx'
@@ -279,7 +279,7 @@ export default function MaterialEditorPage() {
         <div className="module-actions">
           {!readOnly && isNew && <AICost feature="material" />}
           {!readOnly && isNew && <button className="btn btn--ghost" type="button" disabled={busy || aiBlocked || !form.title.trim()} onClick={generate}><IconSparkles /> Gerar com IA</button>}
-          {canPresent && <button className="btn btn--ghost" type="button" onClick={() => setPresenting(true)}><IconSlidesRecent /> Apresentar</button>}
+          {canPresent && <button className="btn btn--ghost" type="button" onClick={() => setPresenting(true)}><IconPresent /> Apresentar</button>}
           {!isNew && <button className="btn btn--ghost" type="button" disabled={busy} onClick={() => runOutput(materials.print)}><IconDownload /> Imprimir</button>}
           {!isNew && <button className="btn btn--ghost" type="button" disabled={busy} onClick={() => runOutput(materials.exportHTML, 'Material exportado.')}><IconDownload /> Exportar HTML</button>}
           {!readOnly && !isNew && form.status === 'draft' && <button className="btn btn--ghost" type="button" disabled={busy || !form.title.trim()} onClick={publish}><IconShare /> Publicar</button>}

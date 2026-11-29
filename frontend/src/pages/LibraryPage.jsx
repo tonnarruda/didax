@@ -2,12 +2,13 @@ import { useNavigate, useSearchParams } from 'react-router-dom'
 import { useState } from 'react'
 
 import { searchLibrary } from '../api/library.js'
-import { IconLibrary, IconSearch } from '../components/icons/Icons.jsx'
+import { IconSearch } from '../components/icons/Icons.jsx'
 import Pagination from '../components/Pagination.jsx'
 import { PanelEmpty, PanelError, PanelLoading } from '../components/PanelState.jsx'
 import { useAsync } from '../hooks/useAsync.js'
 import { usePagination } from '../hooks/usePagination.js'
 import { useRole } from '../hooks/useRole.jsx'
+import { ContentTypeIcon } from '../components/ContentTypeIcon.jsx'
 import { contentHref, typeLabel } from '../lib/contentPath.js'
 import { shortDate } from '../lib/format.js'
 import './ModulePages.css'
@@ -88,9 +89,7 @@ export default function LibraryPage() {
           {pager.items.map((item) => (
             <li key={`${item.type}-${item.id}`} className="module-list__row">
               <button type="button" className="module-list__main" onClick={() => navigate(href(contentHref(item)))}>
-                <span className="module-list__icon" aria-hidden="true">
-                  <IconLibrary />
-                </span>
+                <ContentTypeIcon type={item.type} size="sm" />
                 <span>
                   <strong>{item.title || 'Sem título'}</strong>
                   <span className="module-list__meta">

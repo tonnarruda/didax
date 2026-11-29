@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
 
 import * as materials from '../api/materials.js'
-import { IconChevronLeft, IconSlidesRecent } from '../components/icons/Icons.jsx'
+import { IconChevronLeft, IconPresent } from '../components/icons/Icons.jsx'
 import { PanelError, PanelLoading } from '../components/PanelState.jsx'
 import SlidePresenter from '../components/SlidePresenter.jsx'
 import SlideView from '../components/SlideView.jsx'
@@ -42,7 +42,7 @@ export default function StudentMaterialPage() {
         </div>
         {slides.length > 0 && (
           <div className="module-actions">
-            <button className="btn btn--primary" type="button" onClick={() => setPresenting(true)}><IconSlidesRecent /> Ver em tela cheia</button>
+            <button className="btn btn--primary" type="button" onClick={() => setPresenting(true)}><IconPresent /> Ver em tela cheia</button>
           </div>
         )}
       </header>

@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 
 import * as materials from '../api/materials.js'
-import { IconMaterials, IconPlus, IconSearch, IconSlidesRecent, IconTrash } from '../components/icons/Icons.jsx'
+import { IconMaterials, IconPlus, IconSearch, IconPresent, IconTrash } from '../components/icons/Icons.jsx'
 import Pagination from '../components/Pagination.jsx'
 import { PanelEmpty, PanelError, PanelLoading } from '../components/PanelState.jsx'
 import { Banner, StatusBadge } from '../components/ui.jsx'
@@ -83,7 +83,7 @@ export default function MaterialsListPage() {
               <StatusBadge status={item.status} />
               {item.type === 'slides' && (item.slides ?? []).length > 0 && (
                 <Link className="btn btn--ghost module-list__present" to={href(`/materiais/${item.id}?apresentar=1`)} aria-label={`Apresentar ${item.title}`}>
-                  <IconSlidesRecent /> Apresentar
+                  <IconPresent /> Apresentar
                 </Link>
               )}
               {!readOnly && (

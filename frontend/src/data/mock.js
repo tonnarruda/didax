@@ -1,6 +1,5 @@
 import {
   IconAssessment,
-  IconAssessmentAi,
   IconBrain,
   IconCalendar,
   IconClasses,
@@ -11,13 +10,14 @@ import {
   IconLibrary,
   IconMaterials,
   IconBookText,
-  IconPlanAi,
   IconProvaRecent,
   IconQuestionBank,
   IconReports,
   IconSettings,
-  IconSlidesAi,
   IconSlidesRecent,
+  IconTypeAssessment,
+  IconTypeMaterial,
+  IconTypePlan,
 } from '../components/icons/Icons.jsx'
 
 export const professor = {
@@ -89,19 +89,19 @@ export const acoesRapidas = [
   {
     id: 'criar-plano',
     label: ['Criar plano de aula', 'com IA'],
-    Icon: IconPlanAi,
+    Icon: IconTypePlan,
     tone: 'violet',
   },
   {
     id: 'gerar-avaliacao',
     label: ['Gerar avaliação', 'personalizada'],
-    Icon: IconAssessmentAi,
+    Icon: IconTypeAssessment,
     tone: 'teal',
   },
   {
     id: 'criar-slides',
     label: ['Criar slides', 'inteligentes'],
-    Icon: IconSlidesAi,
+    Icon: IconTypeMaterial,
     tone: 'amber',
   },
   {

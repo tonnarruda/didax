@@ -1,7 +1,7 @@
 import { useNavigate } from 'react-router-dom'
 
 import { PanelEmpty } from './PanelState.jsx'
-import { PlanIcon } from './PlanIcon.jsx'
+import { ContentTypeIcon } from './ContentTypeIcon.jsx'
 import { IconChevronRight } from './icons/Icons.jsx'
 import { useRole } from '../hooks/useRole.jsx'
 import { contentHref, typeLabel } from '../lib/contentPath.js'
@@ -41,7 +41,7 @@ export default function RecentContent({
                 className="recent"
                 onClick={() => navigate(href(contentHref(item)))}
               >
-                <PlanIcon subject={item.subject} />
+                <ContentTypeIcon type={item.type} />
                 <span className="recent__body">
                   <span className="recent__title">{item.title || 'Sem título'}</span>
                   <span className="recent__meta">
