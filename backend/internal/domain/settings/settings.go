@@ -16,8 +16,11 @@ var localePattern = regexp.MustCompile(`^[a-z]{2}-[A-Z]{2}$`)
 
 // Settings representa as preferências de um usuário em um tenant.
 type Settings struct {
-	UserID       string
-	TenantID     string
+	UserID   string
+	TenantID string
+	// DisplayName é o nome que o usuário escolheu para aparecer no app. Vazio
+	// quer dizer "o nome cadastrado no backoffice": não guardamos cópia dele,
+	// para que uma correção no cadastro chegue ao app.
 	DisplayName  string
 	Locale       string
 	QuickActions []string
@@ -68,7 +71,8 @@ func (s *Settings) Apply(p Patch, now time.Time) error {
 			actions[i] = action
 		}
 	}
-	if displayName == "" || utf8.RuneCountInString(displayName) > 120 {
+	// Só o nome enviado é validado: o guardado vazio é o padrão (o cadastro).
+	if p.DisplayName != nil && (displayName == "" || utf8.RuneCountInString(displayName) > 120) {
 		return lessonplan.Invalid("nome de exibição inválido",
 			lessonplan.FieldError{Field: "display_name", Reason: "invalid"})
 	}

@@ -195,7 +195,7 @@ function TeachersTable({ data, onChanged }) {
                       )}
                       {!t.active && <span className="ai-teachers__tag">desativado</span>}
                       {!t.credits && t.active && <span className="ai-teachers__tag ai-teachers__tag--idle">não usou a IA</span>}
-                      {t.cap_reached && <span className="ai-teachers__tag ai-teachers__tag--cap">no teto</span>}
+                      {t.cap_reached && t.cap_source !== 'aguardando' && <span className="ai-teachers__tag ai-teachers__tag--cap">no teto</span>}
                       {t.active && t.cap_source === 'aguardando' && (
                         <span className="ai-teachers__tag ai-teachers__tag--cap">aguardando liberação</span>
                       )}

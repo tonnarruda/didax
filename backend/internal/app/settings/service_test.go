@@ -7,6 +7,7 @@ import (
 
 	"github.com/tonnarruda/didax/backend/internal/adapters/memrepo"
 	appsettings "github.com/tonnarruda/didax/backend/internal/app/settings"
+	"github.com/tonnarruda/didax/backend/internal/domain/identity"
 	"github.com/tonnarruda/didax/backend/internal/domain/lessonplan"
 	"github.com/tonnarruda/didax/backend/internal/domain/settings"
 	"github.com/tonnarruda/didax/backend/internal/pkg/sys"
@@ -124,5 +125,67 @@ func TestAvatarRecusaAluno(t *testing.T) {
 	aluno := lessonplan.Actor{UserID: "stu_1", TenantID: "sch_1", Name: "Maria", Role: lessonplan.RoleStudent}
 	if _, err := svc.SetAvatar(context.Background(), aluno, []byte{0xFF, 0xD8, 0xFF}); lessonplan.CodeOf(err) != lessonplan.CodeForbidden {
 		t.Fatalf("aluno: quer Forbidden, veio %v", err)
+	}
+}
+
+// O nome de exibição padrão é o cadastrado no backoffice e acompanha uma
+// correção no cadastro; o usuário troca, nunca deixa em branco, e voltar ao
+// nome do cadastro volta a seguir o backoffice.
+func TestDisplayNameDefaultsToRegisteredName(t *testing.T) {
+	ctx := context.Background()
+	repo := memrepo.New()
+	u := &identity.User{ID: "usr_1", Username: "joao", Name: "Joao Sales", Role: lessonplan.RoleProfessor, TenantID: "sch_1", Status: identity.StatusActive}
+	if err := repo.InsertUser(ctx, u); err != nil {
+		t.Fatal(err)
+	}
+	svc := appsettings.New(repo, &sys.FixedClock{T: time.Date(2026, 7, 30, 12, 0, 0, 0, time.UTC)}).WithUsers(repo)
+	// A sessão pode trazer outro nome (o de exibição): o padrão vem do cadastro.
+	actor := lessonplan.Actor{UserID: "usr_1", TenantID: "sch_1", Name: "nome da sessão", Role: lessonplan.RoleProfessor}
+
+	got, err := svc.Get(ctx, actor)
+	if err != nil || got.DisplayName != "Joao Sales" {
+		t.Fatalf("padrão = %+v %v", got, err)
+	}
+	stored := func() string {
+		s, err := repo.GetSettings(ctx, "sch_1", "usr_1")
+		if err != nil {
+			t.Fatal(err)
+		}
+		return s.DisplayName
+	}
+	if stored() != "" {
+		t.Fatalf("guardou cópia do cadastro: %q", stored())
+	}
+	// Outra preferência não exige nome de exibição guardado.
+	locale := "en-US"
+	if _, err := svc.Update(ctx, actor, settings.Patch{Locale: &locale}); err != nil {
+		t.Fatalf("mudar idioma = %v", err)
+	}
+	// Correção no cadastro chega ao app.
+	u.Name = "João Sales"
+	if err := repo.UpdateUser(ctx, u); err != nil {
+		t.Fatal(err)
+	}
+	if got, _ := svc.Get(ctx, actor); got.DisplayName != "João Sales" {
+		t.Fatalf("depois da correção no cadastro = %q", got.DisplayName)
+	}
+	// O usuário escolhe outro nome.
+	john := "  John "
+	got, err = svc.Update(ctx, actor, settings.Patch{DisplayName: &john})
+	if err != nil || got.DisplayName != "John" || stored() != "John" {
+		t.Fatalf("escolher John = %+v %v (guardado %q)", got, err, stored())
+	}
+	// Em branco, nunca.
+	blank := " "
+	if _, err := svc.Update(ctx, actor, settings.Patch{DisplayName: &blank}); lessonplan.CodeOf(err) != lessonplan.CodeValidation {
+		t.Fatalf("em branco = %v", err)
+	}
+	if stored() != "John" {
+		t.Fatalf("em branco mexeu no nome: %q", stored())
+	}
+	// Voltar ao nome do cadastro volta a seguir o backoffice.
+	back := "João Sales"
+	if got, err := svc.Update(ctx, actor, settings.Patch{DisplayName: &back}); err != nil || got.DisplayName != "João Sales" || stored() != "" {
+		t.Fatalf("voltar ao cadastro = %+v %v (guardado %q)", got, err, stored())
 	}
 }

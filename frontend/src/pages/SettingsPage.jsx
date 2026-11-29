@@ -11,10 +11,11 @@ import './SettingsPage.css'
 import AICreditsCard from '../components/AICreditsCard.jsx'
 import TeacherCreditsCard from '../components/TeacherCreditsCard.jsx'
 import { useAuth } from '../hooks/useAuth.jsx'
+import { tryRefreshSession } from '../api/client.js'
 
 export default function SettingsPage() {
   const { readOnly, isCoordinator } = useRole()
-  const { user } = useAuth()
+  const { user, refreshUser } = useAuth()
   // SPEC-018 CR-12: a coordenação e a administração acompanham os créditos de IA.
   const canSeeCredits = isCoordinator || user?.role === 'administrador'
   const { data, error, loading, reload, setData } = useAsync((signal) => getSettings(signal))
@@ -41,6 +42,16 @@ export default function SettingsPage() {
       const updated = await updateSettings(form)
       setData(updated)
       setFeedback({ tone: 'success', text: 'Configurações salvas.' })
+      // A sessão leva o nome de exibição: renova para o novo nome aparecer
+      // já (barra lateral, saudação). Falhar aqui não desfaz o que foi salvo.
+      if ((updated?.display_name ?? '') !== (data?.display_name ?? '')) {
+        try {
+          await tryRefreshSession()
+          refreshUser()
+        } catch {
+          /* o nome novo aparece no próximo refresh da sessão */
+        }
+      }
     } catch (err) {
       setFeedback({ tone: 'error', text: err.userMessage || err.message })
     } finally {

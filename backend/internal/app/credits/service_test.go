@@ -15,6 +15,7 @@ import (
 	"github.com/tonnarruda/didax/backend/internal/domain/identity"
 	"github.com/tonnarruda/didax/backend/internal/domain/lessonplan"
 	"github.com/tonnarruda/didax/backend/internal/domain/school"
+	domainsettings "github.com/tonnarruda/didax/backend/internal/domain/settings"
 	"github.com/tonnarruda/didax/backend/internal/domain/usage"
 	"github.com/tonnarruda/didax/backend/internal/pkg/sys"
 	"github.com/tonnarruda/didax/backend/internal/ports"
@@ -756,5 +757,40 @@ func TestTeacherCapConcurrent(t *testing.T) {
 	st, _ := svc.TeacherStatus(ctx, tenant, "usr_p1")
 	if st.Used != 40 || h.balance(t).Used != 40 { // 5 × 8 = 40, a 6ª já encontra o teto
 		t.Fatalf("uso do professor = %d, franquia = %d", st.Used, h.balance(t).Used)
+	}
+}
+
+// A coordenação vê o nome de exibição que o professor escolheu nas
+// configurações; o backoffice do Didax continua vendo o nome do cadastro.
+func TestUsageShowsDisplayNameToSchoolOnly(t *testing.T) {
+	h := newHarness(t, 2, 100, school.CreditsActive)
+	svc := h.withCaps().WithDisplayNames(h.repo)
+	ctx := context.Background()
+	if err := h.repo.UpsertSettings(ctx, domainsettings.New("usr_p1", tenant, "John", t0)); err != nil {
+		t.Fatal(err)
+	}
+	if err := h.repo.UpsertSettings(ctx, domainsettings.New("usr_p2", tenant, "  ", t0)); err != nil {
+		t.Fatal(err)
+	}
+	names := func(u appcredits.MonthUsage) map[string]string {
+		out := map[string]string{}
+		for _, tu := range u.ByTeacher {
+			out[tu.UserID] = tu.Name
+		}
+		return out
+	}
+	school, err := svc.Usage(ctx, tenant)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := names(school); got["usr_p1"] != "John" || got["usr_p2"] != "usr_p2" {
+		t.Fatalf("escola vê %v", got)
+	}
+	ops, err := svc.UsageRegisteredNames(ctx, tenant)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := names(ops); got["usr_p1"] != "usr_p1" {
+		t.Fatalf("backoffice vê %v", got)
 	}
 }

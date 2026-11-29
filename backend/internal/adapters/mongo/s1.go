@@ -3,6 +3,7 @@ package mongo
 import (
 	"context"
 	"errors"
+	"strings"
 	"time"
 
 	"go.mongodb.org/mongo-driver/bson"
@@ -13,6 +14,7 @@ import (
 	"github.com/tonnarruda/didax/backend/internal/domain/calevent"
 	"github.com/tonnarruda/didax/backend/internal/domain/lessonplan"
 	domainsettings "github.com/tonnarruda/didax/backend/internal/domain/settings"
+	"github.com/tonnarruda/didax/backend/internal/ports"
 )
 
 const (
@@ -90,6 +92,84 @@ func (r *Repo) GetSettings(ctx context.Context, tenantID, userID string) (*domai
 		Locale: doc.Locale, QuickActions: doc.QuickActions, NotifyEvents: doc.NotifyEvents,
 		NotifyGrades: doc.NotifyGrades, UpdatedAt: doc.UpdatedAt,
 	}, nil
+}
+
+// DisplayName devolve o nome de exibição que o usuário escolheu, ou "" quando
+// ele segue o nome cadastrado no backoffice.
+func (r *Repo) DisplayName(ctx context.Context, tenantID, userID string) (string, error) {
+	var doc settingsDoc
+	err := r.settings.FindOne(ctx, bson.M{"tenant_id": tenantID, "user_id": userID},
+		options.FindOne().SetProjection(bson.M{"display_name": 1})).Decode(&doc)
+	if errors.Is(err, mongo.ErrNoDocuments) {
+		return "", nil
+	}
+	if err != nil {
+		return "", lessonplan.Internal("falha ao buscar nome de exibição", err)
+	}
+	return strings.TrimSpace(doc.DisplayName), nil
+}
+
+// DisplayNames devolve os nomes de exibição não vazios da escola, por usuário.
+func (r *Repo) DisplayNames(ctx context.Context, tenantID string) (map[string]string, error) {
+	cur, err := r.settings.Find(ctx, bson.M{"tenant_id": tenantID, "display_name": bson.M{"$nin": bson.A{"", nil}}},
+		options.Find().SetProjection(bson.M{"user_id": 1, "display_name": 1}))
+	if err != nil {
+		return nil, lessonplan.Internal("falha ao listar nomes de exibição", err)
+	}
+	defer cur.Close(ctx)
+	out := map[string]string{}
+	for cur.Next(ctx) {
+		var doc settingsDoc
+		if err := cur.Decode(&doc); err != nil {
+			return nil, lessonplan.Internal("falha ao ler nome de exibição", err)
+		}
+		if n := strings.TrimSpace(doc.DisplayName); n != "" {
+			out[doc.UserID] = n
+		}
+	}
+	return out, cur.Err()
+}
+
+var _ ports.DisplayNameDirectory = (*Repo)(nil)
+
+// ClearCopiedDisplayNames esvazia o nome de exibição que é só cópia do nome
+// cadastrado (configurações criadas antes do padrão seguir o cadastro).
+// Idempotente; devolve quantas configurações mudaram.
+func (r *Repo) ClearCopiedDisplayNames(ctx context.Context) (int, error) {
+	cur, err := r.settings.Find(ctx, bson.M{"display_name": bson.M{"$nin": bson.A{"", nil}}},
+		options.Find().SetProjection(bson.M{"user_id": 1, "tenant_id": 1, "display_name": 1}))
+	if err != nil {
+		return 0, err
+	}
+	defer cur.Close(ctx)
+	var docs []settingsDoc
+	if err := cur.All(ctx, &docs); err != nil {
+		return 0, err
+	}
+	n := 0
+	for _, d := range docs {
+		var u struct {
+			Name string `bson:"name"`
+		}
+		err := r.users.FindOne(ctx, bson.M{"_id": d.UserID}, options.FindOne().SetProjection(bson.M{"name": 1})).Decode(&u)
+		if errors.Is(err, mongo.ErrNoDocuments) {
+			continue
+		}
+		if err != nil {
+			return n, err
+		}
+		if strings.TrimSpace(u.Name) != strings.TrimSpace(d.DisplayName) {
+			continue
+		}
+		res, err := r.settings.UpdateOne(ctx,
+			bson.M{"tenant_id": d.TenantID, "user_id": d.UserID, "display_name": d.DisplayName},
+			bson.M{"$set": bson.M{"display_name": ""}})
+		if err != nil {
+			return n, err
+		}
+		n += int(res.ModifiedCount)
+	}
+	return n, nil
 }
 
 // UpsertSettings cria ou substitui as preferências.

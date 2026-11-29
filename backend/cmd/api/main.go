@@ -218,6 +218,8 @@ func runWithContext(rootCtx context.Context) error {
 	if !ok {
 		return fmt.Errorf("repositório sem suporte a diretório de usuários")
 	}
+	// O nome de exibição padrão é o cadastrado no backoffice.
+	settingsSvc.WithUsers(userDir)
 	// A1: matricular por e-mail usa o ID da conta do aluno. Quando o login
 	// vincula uma matrícula antiga, as submissões gravadas com o ID antigo
 	// seguem o aluno (REG-01 / FIX-1).
@@ -242,6 +244,11 @@ func runWithContext(rootCtx context.Context) error {
 		return fmt.Errorf("repositório sem suporte a créditos de IA")
 	}
 	creditsSvc := appcredits.New(schoolRepo, teacherDir, creditStore, clock, ids, log).WithUsers(userDir)
+	// Nome de exibição das configurações (o professor escolhe como aparece).
+	displayNames, _ := repo.(ports.DisplayNameDirectory)
+	if displayNames != nil {
+		creditsSvc.WithDisplayNames(displayNames)
+	}
 	// Teto mensal por professor definido pela coordenação (SPEC-018 CR-18).
 	if caps, ok := repo.(ports.TeacherCapStore); ok {
 		creditsSvc.WithTeacherCaps(caps)
@@ -266,6 +273,9 @@ func runWithContext(rootCtx context.Context) error {
 			Clock:    clock,
 			IDs:      ids,
 		})
+		if displayNames != nil {
+			idsvc.WithDisplayNames(displayNames)
+		}
 		// A1: no login do aluno, matrículas antigas (ID aleatório, mesmo
 		// e-mail) passam a usar o ID da conta.
 		idsvc.OnStudentSession(func(ctx context.Context, u *domainid.User) error {
@@ -417,6 +427,13 @@ func buildRepository(ctx context.Context, cfg config.Config, log *slog.Logger) (
 		return nil, nil, err
 	}
 	log.Info("mongodb conectado", slog.String("database", cfg.MongoDB))
+	// Configurações antigas guardavam uma cópia do nome cadastrado como nome
+	// de exibição; sem a cópia, o app segue o cadastro. Falha não impede o boot.
+	if n, err := repo.ClearCopiedDisplayNames(connectCtx); err != nil {
+		log.Warn("limpeza de nomes de exibição copiados falhou", slog.String("error", err.Error()))
+	} else if n > 0 {
+		log.Info("nomes de exibição copiados do cadastro limpos", slog.Int("total", n))
+	}
 
 	closeFn := func() {
 		closeCtx, closeCancel := context.WithTimeout(context.Background(), 10*time.Second)

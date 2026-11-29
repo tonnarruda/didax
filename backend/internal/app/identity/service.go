@@ -114,6 +114,27 @@ type Service struct {
 	ids        sys.IDGen
 	refreshTTL time.Duration
 	onStudent  func(ctx context.Context, u *domainid.User) error
+	display    ports.DisplayNameDirectory
+}
+
+// WithDisplayNames faz a sessão levar o nome de exibição que o usuário
+// escolheu nas configurações, em vez do nome do cadastro. É esse nome que o
+// app mostra para ele e grava como autor do que ele faz.
+func (s *Service) WithDisplayNames(d ports.DisplayNameDirectory) *Service {
+	s.display = d
+	return s
+}
+
+// shownName é o nome da sessão: o de exibição, se houver, senão o do cadastro.
+// Falha ao ler as configurações não impede o login: vale o nome do cadastro.
+func (s *Service) shownName(ctx context.Context, u *domainid.User) string {
+	if s.display == nil {
+		return u.Name
+	}
+	if n, err := s.display.DisplayName(ctx, u.TenantID, u.ID); err == nil && n != "" {
+		return n
+	}
+	return u.Name
 }
 
 // OnStudentSession registra uma ação a cada sessão emitida para aluno (login e
@@ -560,7 +581,8 @@ func (s *Service) issue(ctx context.Context, u *domainid.User, familyID string) 
 	if s.onStudent != nil && u.Role == lessonplan.RoleStudent {
 		_ = s.onStudent(ctx, u)
 	}
-	token, jti, _, err := s.signer.Issue(u.ID, u.Name, string(u.Role), u.TenantID, u.ClassIDs)
+	name := s.shownName(ctx, u)
+	token, jti, _, err := s.signer.Issue(u.ID, name, string(u.Role), u.TenantID, u.ClassIDs)
 	if err != nil {
 		return nil, err
 	}
@@ -582,8 +604,13 @@ func (s *Service) issue(ctx context.Context, u *domainid.User, familyID string) 
 		RefreshToken: raw,
 		AccessJTI:    jti,
 		ExpiresIn:    int64(s.signer.AccessTTL().Seconds()),
-		User:         u.Public(),
+		User:         withName(u.Public(), name),
 	}, nil
+}
+
+func withName(u domainid.User, name string) domainid.User {
+	u.Name = name
+	return u
 }
 
 func hashToken(raw string) string {

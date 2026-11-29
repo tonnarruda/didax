@@ -14,6 +14,7 @@ import (
 	"github.com/tonnarruda/didax/backend/internal/domain/identity"
 	"github.com/tonnarruda/didax/backend/internal/domain/lessonplan"
 	"github.com/tonnarruda/didax/backend/internal/domain/school"
+	domainsettings "github.com/tonnarruda/didax/backend/internal/domain/settings"
 	"github.com/tonnarruda/didax/backend/internal/domain/usage"
 	"github.com/tonnarruda/didax/backend/internal/pkg/sys"
 	"github.com/tonnarruda/didax/backend/internal/ports"
@@ -358,5 +359,72 @@ func TestTeacherMembersMongo(t *testing.T) {
 	}
 	if got, _ := repo.TeacherCaps(ctx, "sch_vazia"); !got.MembersSet || len(got.Members) != 0 {
 		t.Fatalf("escola vazia = %+v", got)
+	}
+}
+
+// Nome de exibição das configurações: vazio ou só espaços não conta, e cada
+// escola só vê os seus.
+func TestDisplayNamesMongo(t *testing.T) {
+	repo := setup(t)
+	ctx := context.Background()
+	for _, s := range []*domainsettings.Settings{
+		domainsettings.New("u_joao", tenant, "John", t0),
+		domainsettings.New("u_vazio", tenant, "x", t0),
+		domainsettings.New("u_outra", "sch_outra", "Outro", t0),
+	} {
+		if err := repo.UpsertSettings(ctx, s); err != nil {
+			t.Fatal(err)
+		}
+	}
+	blank := domainsettings.New("u_vazio", tenant, "x", t0)
+	blank.DisplayName = "   "
+	if err := repo.UpsertSettings(ctx, blank); err != nil {
+		t.Fatal(err)
+	}
+	if n, err := repo.DisplayName(ctx, tenant, "u_joao"); err != nil || n != "John" {
+		t.Fatalf("John = %q %v", n, err)
+	}
+	if n, err := repo.DisplayName(ctx, tenant, "u_sem_config"); err != nil || n != "" {
+		t.Fatalf("sem configuração = %q %v", n, err)
+	}
+	got, err := repo.DisplayNames(ctx, tenant)
+	if err != nil || len(got) != 1 || got["u_joao"] != "John" {
+		t.Fatalf("nomes da escola = %v %v", got, err)
+	}
+}
+
+// Configuração antiga com cópia do nome cadastrado é limpa (passa a seguir o
+// cadastro); nome escolhido pelo usuário fica. Rodar de novo não muda nada.
+func TestClearCopiedDisplayNamesMongo(t *testing.T) {
+	repo := setup(t)
+	ctx := context.Background()
+	for _, u := range []*identity.User{
+		{ID: "u_copia", Username: "a", Name: "Joao Sales"},
+		{ID: "u_escolheu", Username: "b", Name: "Maria Souza"},
+	} {
+		u.TenantID, u.Role, u.Status, u.CreatedAt = tenant, lessonplan.RoleProfessor, identity.StatusActive, t0
+		if err := repo.InsertUser(ctx, u); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, s := range []*domainsettings.Settings{
+		domainsettings.New("u_copia", tenant, "Joao Sales", t0),
+		domainsettings.New("u_escolheu", tenant, "Mari", t0),
+		domainsettings.New("u_sem_cadastro", tenant, "Fantasma", t0),
+	} {
+		if err := repo.UpsertSettings(ctx, s); err != nil {
+			t.Fatal(err)
+		}
+	}
+	n, err := repo.ClearCopiedDisplayNames(ctx)
+	if err != nil || n != 1 {
+		t.Fatalf("limpos = %d %v", n, err)
+	}
+	got, _ := repo.DisplayNames(ctx, tenant)
+	if _, ok := got["u_copia"]; ok || got["u_escolheu"] != "Mari" || got["u_sem_cadastro"] != "Fantasma" {
+		t.Fatalf("depois da limpeza = %v", got)
+	}
+	if n, err := repo.ClearCopiedDisplayNames(ctx); err != nil || n != 0 {
+		t.Fatalf("segunda rodada = %d %v", n, err)
 	}
 }

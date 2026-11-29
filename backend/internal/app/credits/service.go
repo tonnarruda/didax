@@ -36,8 +36,9 @@ type Service struct {
 	clock    sys.Clock
 	ids      sys.IDGen
 	log      *slog.Logger
-	users    ports.UserDirectory   // opcional: nomes no consumo por usuário
-	caps     ports.TeacherCapStore // opcional: teto mensal por professor (CR-18)
+	users    ports.UserDirectory        // opcional: nomes no consumo por usuário
+	caps     ports.TeacherCapStore      // opcional: teto mensal por professor (CR-18)
+	display  ports.DisplayNameDirectory // opcional: nome de exibição das configurações
 }
 
 // WithTeacherCaps liga o teto mensal por professor definido pela coordenação.
@@ -623,6 +624,13 @@ type MonthUsage struct {
 	PackagesAvailable int
 }
 
+// WithDisplayNames faz o consumo por usuário mostrar o nome de exibição que
+// cada um escolheu nas configurações, em vez do nome do cadastro.
+func (s *Service) WithDisplayNames(d ports.DisplayNameDirectory) *Service {
+	s.display = d
+	return s
+}
+
 // WithUsers liga a busca de nomes e papéis para o consumo por usuário.
 func (s *Service) WithUsers(users ports.UserDirectory) *Service {
 	s.users = users
@@ -659,7 +667,18 @@ func sortFeatures(m map[usage.Feature]int) []FeatureUsage {
 
 // Usage devolve o saldo e o consumo líquido do mês corrente, com o mês
 // anterior para comparação.
+// A escola vê o nome de exibição que cada um escolheu nas configurações.
 func (s *Service) Usage(ctx context.Context, tenantID string) (MonthUsage, error) {
+	return s.usage(ctx, tenantID, true)
+}
+
+// UsageRegisteredNames é o mesmo consumo com o nome do cadastro, para o
+// backoffice do Didax identificar a pessoa.
+func (s *Service) UsageRegisteredNames(ctx context.Context, tenantID string) (MonthUsage, error) {
+	return s.usage(ctx, tenantID, false)
+}
+
+func (s *Service) usage(ctx context.Context, tenantID string, shownNames bool) (MonthUsage, error) {
 	b, err := s.Balance(ctx, tenantID)
 	if err != nil {
 		return MonthUsage{}, err
@@ -704,8 +723,19 @@ func (s *Service) Usage(ctx context.Context, tenantID string) (MonthUsage, error
 	people := map[string]person{}
 	if s.users != nil {
 		if list, err := s.users.ListUsersByTenant(ctx, tenantID); err == nil {
+			shown := map[string]string{}
+			if s.display != nil && shownNames {
+				// Sem os nomes de exibição, vale o do cadastro: não derruba o extrato.
+				if m, err := s.display.DisplayNames(ctx, tenantID); err == nil {
+					shown = m
+				}
+			}
 			for _, u := range list {
-				people[u.ID] = person{name: u.Name, role: u.Role, active: u.Status.Effective() == identity.StatusActive}
+				name := u.Name
+				if n := shown[u.ID]; n != "" {
+					name = n
+				}
+				people[u.ID] = person{name: name, role: u.Role, active: u.Status.Effective() == identity.StatusActive}
 			}
 		}
 	}

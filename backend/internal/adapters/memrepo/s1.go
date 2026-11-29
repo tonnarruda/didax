@@ -3,6 +3,7 @@ package memrepo
 import (
 	"context"
 	"sort"
+	"strings"
 	"time"
 
 	"github.com/tonnarruda/didax/backend/internal/domain/attendance"
@@ -20,6 +21,30 @@ func (r *Repo) GetSettings(_ context.Context, tenantID, userID string) (*domains
 		return nil, lessonplan.NotFound("configurações não encontradas")
 	}
 	return cloneSettings(got), nil
+}
+
+// DisplayName devolve o nome de exibição que o usuário escolheu, ou "" quando
+// ele segue o nome cadastrado no backoffice.
+func (r *Repo) DisplayName(_ context.Context, tenantID, userID string) (string, error) {
+	r.mu.RLock()
+	defer r.mu.RUnlock()
+	if got, ok := r.settings[tenantID+"/"+userID]; ok {
+		return strings.TrimSpace(got.DisplayName), nil
+	}
+	return "", nil
+}
+
+// DisplayNames devolve os nomes de exibição não vazios da escola, por usuário.
+func (r *Repo) DisplayNames(_ context.Context, tenantID string) (map[string]string, error) {
+	r.mu.RLock()
+	defer r.mu.RUnlock()
+	out := map[string]string{}
+	for _, got := range r.settings {
+		if n := strings.TrimSpace(got.DisplayName); got.TenantID == tenantID && n != "" {
+			out[got.UserID] = n
+		}
+	}
+	return out, nil
 }
 
 // UpsertSettings cria ou substitui as preferências.

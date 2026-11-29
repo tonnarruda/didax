@@ -538,3 +538,51 @@ func TestRefreshNoGraceAfterLogout(t *testing.T) {
 		}
 	}
 }
+
+// fakeDisplayNames é o nome de exibição das configurações, por usuário.
+type fakeDisplayNames struct {
+	names map[string]string
+	err   error
+}
+
+func (f fakeDisplayNames) DisplayName(_ context.Context, _, userID string) (string, error) {
+	return f.names[userID], f.err
+}
+
+func (f fakeDisplayNames) DisplayNames(_ context.Context, _ string) (map[string]string, error) {
+	return f.names, f.err
+}
+
+// O nome que o usuário escolheu nas configurações vai na sessão (token e
+// usuário da resposta), no login e no refresh; sem configuração, ou com
+// falha ao lê-la, vale o nome do cadastro.
+func TestSessionUsesDisplayNameFromSettings(t *testing.T) {
+	svc, pub, clock := newService(t)
+	mustCreate(t, svc, userAna())
+	mustCreate(t, svc, userCoord())
+	svc.WithDisplayNames(fakeDisplayNames{names: map[string]string{"usr_ana": "John"}})
+	ctx := context.Background()
+
+	sess, err := svc.Login(ctx, identity.Credentials{Email: "ana@escola.didax", Password: "Didax!demo"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	claims, err := edjwt.Verify(pub, sess.AccessToken, edjwt.Expected{Issuer: "didax", Audience: "didax-api", Now: clock.Now()})
+	if err != nil || claims.Name != "John" || sess.User.Name != "John" {
+		t.Fatalf("login: token %q, usuário %q, err %v", claims.Name, sess.User.Name, err)
+	}
+	again, err := svc.Refresh(ctx, sess.RefreshToken)
+	if err != nil || again.User.Name != "John" {
+		t.Fatalf("refresh: %+v %v", again, err)
+	}
+	other, err := svc.Login(ctx, identity.Credentials{Email: "celia@escola.didax", Password: "Didax!demo"})
+	if err != nil || other.User.Name != "Coord. Célia" {
+		t.Fatalf("sem nome de exibição: %+v %v", other, err)
+	}
+
+	svc.WithDisplayNames(fakeDisplayNames{err: lessonplan.Internal("fora do ar", nil)})
+	fallback, err := svc.Login(ctx, identity.Credentials{Email: "ana@escola.didax", Password: "Didax!demo"})
+	if err != nil || fallback.User.Name != "Prof. Ana Silva" {
+		t.Fatalf("falha nas configurações: %+v %v", fallback, err)
+	}
+}

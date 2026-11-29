@@ -57,7 +57,7 @@ func (s *Service) SchoolCredits(ctx context.Context, schoolID string) (*SchoolCr
 	if err := s.needCredits(); err != nil {
 		return nil, err
 	}
-	u, err := s.credits.Usage(ctx, schoolID)
+	u, err := s.credits.UsageRegisteredNames(ctx, schoolID)
 	if err != nil {
 		return nil, err
 	}
