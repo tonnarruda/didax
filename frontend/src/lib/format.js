@@ -183,6 +183,18 @@ export function greetingName(fullName = '') {
 }
 
 /**
+ * Nome da saudação da sessão. Nome de exibição escolhido nas configurações
+ * aparece como a pessoa escreveu; sem escolha (igual ao do backoffice), vale o
+ * nome curto do cadastro.
+ */
+export function greetingFor(user) {
+  const shown = String(user?.display_name ?? '').trim()
+  const registered = String(user?.name ?? '').trim()
+  if (shown && shown !== registered) return shown
+  return greetingName(registered)
+}
+
+/**
  * Iniciais para o avatar sem foto, ignorando o título ("Prof. Ana Silva" →
  * "AS", "Márcia" → "M").
  */

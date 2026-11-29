@@ -1,6 +1,6 @@
 import { acoesRapidas } from '../data/mock.js'
 import { useAuth } from '../hooks/useAuth.jsx'
-import { greetingName } from '../lib/format.js'
+import { greetingFor } from '../lib/format.js'
 import './GreetingPanel.css'
 
 /** 6.3 Saudação — varia conforme o horário. */
@@ -21,7 +21,9 @@ export default function GreetingPanel({
   actions = acoesRapidas,
 }) {
   const { user } = useAuth()
-  const nome = greetingName(user?.name)
+  // Respeita o nome de exibição das configurações (o perfil, perto do "Sair",
+  // fica com o nome do backoffice).
+  const nome = greetingFor(user)
 
   return (
     <section className="card greeting">

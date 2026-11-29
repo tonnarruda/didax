@@ -568,21 +568,23 @@ func TestSessionUsesDisplayNameFromSettings(t *testing.T) {
 		t.Fatal(err)
 	}
 	claims, err := edjwt.Verify(pub, sess.AccessToken, edjwt.Expected{Issuer: "didax", Audience: "didax-api", Now: clock.Now()})
-	if err != nil || claims.Name != "John" || sess.User.Name != "John" {
-		t.Fatalf("login: token %q, usuário %q, err %v", claims.Name, sess.User.Name, err)
+	// O token e o nome de exibição levam o escolhido; o usuário mantém o
+	// nome cadastrado no backoffice (perfil, perto do "Sair").
+	if err != nil || claims.Name != "John" || sess.DisplayName != "John" || sess.User.Name != "Prof. Ana Silva" {
+		t.Fatalf("login: token %q, exibição %q, cadastro %q, err %v", claims.Name, sess.DisplayName, sess.User.Name, err)
 	}
 	again, err := svc.Refresh(ctx, sess.RefreshToken)
-	if err != nil || again.User.Name != "John" {
+	if err != nil || again.DisplayName != "John" || again.User.Name != "Prof. Ana Silva" {
 		t.Fatalf("refresh: %+v %v", again, err)
 	}
 	other, err := svc.Login(ctx, identity.Credentials{Email: "celia@escola.didax", Password: "Didax!demo"})
-	if err != nil || other.User.Name != "Coord. Célia" {
+	if err != nil || other.DisplayName != "Coord. Célia" || other.User.Name != "Coord. Célia" {
 		t.Fatalf("sem nome de exibição: %+v %v", other, err)
 	}
 
 	svc.WithDisplayNames(fakeDisplayNames{err: lessonplan.Internal("fora do ar", nil)})
 	fallback, err := svc.Login(ctx, identity.Credentials{Email: "ana@escola.didax", Password: "Didax!demo"})
-	if err != nil || fallback.User.Name != "Prof. Ana Silva" {
+	if err != nil || fallback.DisplayName != "Prof. Ana Silva" {
 		t.Fatalf("falha nas configurações: %+v %v", fallback, err)
 	}
 }

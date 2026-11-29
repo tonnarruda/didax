@@ -24,13 +24,15 @@ type refreshRequest struct {
 }
 
 type sessionUserResponse struct {
-	ID       string   `json:"id"`
-	Email    string   `json:"email,omitempty"`
-	Username string   `json:"username,omitempty"`
-	Name     string   `json:"name"`
-	Role     string   `json:"role"`
-	TenantID string   `json:"tenant_id"`
-	ClassIDs []string `json:"class_ids,omitempty"`
+	ID       string `json:"id"`
+	Email    string `json:"email,omitempty"`
+	Username string `json:"username,omitempty"`
+	Name     string `json:"name"`
+	// DisplayName é o nome escolhido nas configurações (ou o cadastrado).
+	DisplayName string   `json:"display_name,omitempty"`
+	Role        string   `json:"role"`
+	TenantID    string   `json:"tenant_id"`
+	ClassIDs    []string `json:"class_ids,omitempty"`
 }
 
 type sessionResponse struct {
@@ -122,7 +124,8 @@ func (s *Server) writeSession(w http.ResponseWriter, sess *appidentity.Session) 
 		ExpiresIn:   sess.ExpiresIn,
 		User: sessionUserResponse{
 			ID: sess.User.ID, Email: sess.User.Email, Username: sess.User.Username, Name: sess.User.Name,
-			Role: string(sess.User.Role), TenantID: sess.User.TenantID, ClassIDs: sess.User.ClassIDs,
+			DisplayName: sess.DisplayName,
+			Role:        string(sess.User.Role), TenantID: sess.User.TenantID, ClassIDs: sess.User.ClassIDs,
 		},
 	})
 }

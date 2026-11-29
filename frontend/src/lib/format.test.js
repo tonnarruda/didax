@@ -6,6 +6,7 @@ import {
   countsByDefault,
   countsForGrade,
   durationLabel,
+  greetingFor,
   greetingName,
   initials,
   originLabel,
@@ -99,6 +100,20 @@ describe('greetingName', () => {
     assert.equal(greetingName(''), '')
     assert.equal(greetingName(undefined), '')
     assert.equal(greetingName(null), '')
+  })
+})
+
+describe('greetingFor', () => {
+  it('usa o nome de exibição escolhido, como a pessoa escreveu', () => {
+    assert.equal(greetingFor({ name: 'Joao Sales', display_name: 'John' }), 'John')
+    assert.equal(greetingFor({ name: 'Joao Sales', display_name: 'Dr. John Smith' }), 'Dr. John Smith')
+  })
+
+  it('sem escolha, usa o nome curto do backoffice', () => {
+    assert.equal(greetingFor({ name: 'Prof. Ana Silva', display_name: 'Prof. Ana Silva' }), 'Prof. Ana')
+    assert.equal(greetingFor({ name: 'Joao Sales' }), 'Joao')
+    assert.equal(greetingFor({ name: 'Joao Sales', display_name: '  ' }), 'Joao')
+    assert.equal(greetingFor(null), '')
   })
 })
 

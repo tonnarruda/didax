@@ -43,7 +43,11 @@ type Session struct {
 	RefreshToken string
 	AccessJTI    string
 	ExpiresIn    int64
-	User         domainid.User
+	// User traz o nome cadastrado no backoffice (perfil, perto do "Sair").
+	User domainid.User
+	// DisplayName é o nome que o usuário escolheu nas configurações, ou o
+	// cadastrado se não escolheu. Vai no token: saudação e autoria usam este.
+	DisplayName string
 }
 
 // unauthorizedError é credencial inválida sem detalhe (não vaza se o e-mail existe).
@@ -604,13 +608,9 @@ func (s *Service) issue(ctx context.Context, u *domainid.User, familyID string) 
 		RefreshToken: raw,
 		AccessJTI:    jti,
 		ExpiresIn:    int64(s.signer.AccessTTL().Seconds()),
-		User:         withName(u.Public(), name),
+		User:         u.Public(),
+		DisplayName:  name,
 	}, nil
-}
-
-func withName(u domainid.User, name string) domainid.User {
-	u.Name = name
-	return u
 }
 
 func hashToken(raw string) string {
