@@ -343,32 +343,32 @@ func (s *Service) AutoGrade(ctx context.Context, actor lessonplan.Actor, id stri
 		return nil, err
 	}
 	now := s.clock.Now()
+	keys := allKeysFromAssessmentItems(asm.Items)
 	if isObjectiveOnly(asm.Items) {
-		score, detail := correction.ScoreOutOfTen(objectiveKeysFromAssessmentItems(asm.Items), value.Answers)
-		if err := value.Grade(score, mergeGradeFeedback(value.Feedback, detail), now); err != nil {
+		_, detail := correction.ScoreOutOfTen(objectiveKeysFromAssessmentItems(asm.Items), value.Answers)
+		items := correction.ScoreItems(keys, value.Answers, nil, nil, nil)
+		if err := value.GradeItems(items, mergeGradeFeedback(value.Feedback, detail), true, now); err != nil {
 			return nil, err
 		}
 	} else {
 		sent := openItemsToGrade(asm.Items, value.Answers)
-		var fromAI map[int]float64
-		aiNote := ""
+		var res ports.OpenGradeResult
 		if len(sent) > 0 {
 			if s.ai == nil {
 				return nil, lessonplan.AIUnavailable(nil)
 			}
-			res, err := s.ai.GradeOpenAnswers(ctx, ports.OpenGradeInput{
+			res, err = s.ai.GradeOpenAnswers(ctx, ports.OpenGradeInput{
 				Title: asm.Title, Subject: asm.Subject, Grade: asm.Grade, Items: sent,
 			})
 			if err != nil {
 				return nil, lessonplan.PreserveAIError(err)
 			}
-			fromAI, aiNote = res.OpenPoints, singleParagraph(res.Feedback)
 		}
-		score, detail := correction.ScoreWithOpen(allKeysFromAssessmentItems(asm.Items), value.Answers, openPointsFor(asm.Items, sent, fromAI))
-		if aiNote != "" {
-			detail += "\n" + aiNote
-		}
-		if err := value.Prefill(score, mergeGradeFeedback(value.Feedback, detail), now); err != nil {
+		open := openPointsFor(asm.Items, sent, res.OpenPoints)
+		comments := commentsFor(sent, res.Comments)
+		items := correction.ScoreItems(keys, value.Answers, open, comments, nil)
+		detail := correction.SummaryFromItems(items, false)
+		if err := value.GradeItems(items, mergeGradeFeedback(value.Feedback, detail), false, now); err != nil {
 			return nil, err
 		}
 	}
@@ -376,6 +376,118 @@ func (s *Service) AutoGrade(ctx context.Context, actor lessonplan.Actor, id stri
 		return nil, err
 	}
 	return value, nil
+}
+
+// GradeItems conclui a correção questão a questão: objetivas pelo gabarito e
+// discursivas com os pontos dados pelo professor (open, por índice da questão).
+// A nota total é a soma, nunca digitada (decisão de 2026-11-29: o professor
+// ajusta a questão, não o total, para o aluno ver uma divisão que bate com a
+// nota). Toda discursiva precisa de pontos entre 0 e o peso.
+func (s *Service) GradeItems(ctx context.Context, actor lessonplan.Actor, id string, open map[int]float64, feedback string) (*correction.Submission, error) {
+	if err := actor.Validate(); err != nil {
+		return nil, err
+	}
+	if !lessonplan.CanCreate(actor) {
+		return nil, lessonplan.Forbidden("apenas professores podem corrigir submissões")
+	}
+	if s.assessments == nil {
+		return nil, lessonplan.Internal("módulo de avaliações indisponível", nil)
+	}
+	value, err := s.Get(ctx, actor, id)
+	if err != nil {
+		return nil, err
+	}
+	if err := s.checkLock(ctx, actor.TenantID, value); err != nil {
+		return nil, err
+	}
+	asm, err := s.assessments.FindAssessmentByID(ctx, actor.TenantID, value.AssessmentID)
+	if err != nil {
+		return nil, err
+	}
+	if len(asm.Items) == 0 {
+		return nil, lessonplan.Invalid("a prova não tem questões", lessonplan.FieldError{Field: "items", Reason: "empty"})
+	}
+	if err := validateOpenPoints(asm.Items, open); err != nil {
+		return nil, err
+	}
+	// Comentário da IA só fica se o professor manteve os pontos dela; ponto
+	// alterado vira do professor e o comentário antigo sai (ficaria desatualizado).
+	prior := make(map[int]correction.ItemScore, len(value.ItemScores))
+	for _, it := range value.ItemScores {
+		prior[it.ItemIndex] = it
+	}
+	comments := map[int]string{}
+	sources := map[int]correction.ScoreSource{}
+	for i, p := range open {
+		if old, ok := prior[i]; ok && old.Source == correction.SourceAI && old.Points == p {
+			comments[i], sources[i] = old.Comment, correction.SourceAI
+			continue
+		}
+		sources[i] = correction.SourceTeacher
+	}
+	items := correction.ScoreItems(allKeysFromAssessmentItems(asm.Items), value.Answers, open, comments, sources)
+	// O resumo automático da devolutiva ("Correção automática: ... Nota X/10")
+	// é refeito com os pontos finais: sem isso o aluno via a nota sugerida e o
+	// comentário de uma questão que o professor já tinha ajustado. Se o
+	// professor apagou o resumo, ele não volta.
+	if hasAutoSummary(feedback) {
+		feedback = mergeGradeFeedback(feedback, correction.SummaryFromItems(items, true))
+	}
+	if err := value.GradeItems(items, feedback, true, s.clock.Now()); err != nil {
+		return nil, err
+	}
+	if err := s.repo.UpdateSubmission(ctx, value); err != nil {
+		return nil, err
+	}
+	return value, nil
+}
+
+// ItemScoreView é a nota de uma questão como a API mostra. Points nil: a
+// questão não tem nota individual (discursiva de correção antiga).
+type ItemScoreView struct {
+	ItemIndex int
+	Points    *float64
+	Max       float64
+	Comment   string
+	Source    correction.ScoreSource
+}
+
+// ItemScores devolve a nota de cada questão da submissão. Aluno só vê depois
+// de concluída. Correção antiga (sem divisão gravada): objetivas recalculadas
+// pelo gabarito e discursivas sem nota individual. Prova que não carrega
+// devolve nil (a tela mostra só a nota total).
+func (s *Service) ItemScores(ctx context.Context, actor lessonplan.Actor, sub *correction.Submission) []ItemScoreView {
+	if sub == nil || (lessonplan.IsStudent(actor) && sub.Status != correction.StatusGraded) {
+		return nil
+	}
+	if len(sub.ItemScores) > 0 {
+		out := make([]ItemScoreView, 0, len(sub.ItemScores))
+		for _, it := range sub.ItemScores {
+			p := it.Points
+			out = append(out, ItemScoreView{ItemIndex: it.ItemIndex, Points: &p, Max: it.Max, Comment: it.Comment, Source: it.Source})
+		}
+		return out
+	}
+	if s.assessments == nil {
+		return nil
+	}
+	asm, err := s.assessments.FindAssessmentByID(ctx, sub.TenantID, sub.AssessmentID)
+	if err != nil || len(asm.Items) == 0 {
+		return nil
+	}
+	scored := correction.ScoreItems(allKeysFromAssessmentItems(asm.Items), sub.Answers, nil, nil, nil)
+	out := make([]ItemScoreView, 0, len(scored))
+	for _, it := range scored {
+		v := ItemScoreView{ItemIndex: it.ItemIndex, Max: it.Max, Source: it.Source}
+		if it.Source == correction.SourceAnswerKey {
+			p := it.Points
+			v.Points = &p
+		} else {
+			v.Source = ""
+		}
+		out = append(out, v)
+	}
+	return out
 }
 
 // AutoGradeNeedsAI diz se "Corrigir pelo gabarito" desta submissão vai chamar

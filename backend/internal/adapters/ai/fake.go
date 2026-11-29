@@ -355,14 +355,16 @@ func (f *Fake) GradeOpenAnswers(ctx context.Context, in ports.OpenGradeInput) (p
 		return ports.OpenGradeResult{}, err
 	}
 	open := make(map[int]float64, len(in.Items))
+	comments := map[int]string{}
 	for _, item := range in.Items {
 		if strings.EqualFold(strings.TrimSpace(item.StudentAnswer), strings.TrimSpace(item.Answer)) {
 			open[item.ItemIndex] = item.Points
 		} else {
 			open[item.ItemIndex] = item.Points / 2
+			comments[item.ItemIndex] = "Resposta incompleta (correção simulada)."
 		}
 	}
-	return ports.OpenGradeResult{OpenPoints: open, Feedback: "Correção simulada das discursivas."}, nil
+	return ports.OpenGradeResult{OpenPoints: open, Comments: comments}, nil
 }
 
 // Chat responde como o Tuco, o mesmo assistente dos planos.

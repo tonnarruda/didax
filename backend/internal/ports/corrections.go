@@ -53,7 +53,7 @@ type ScanGradeInput struct {
 
 // ScanGradeResult é o resultado da correção por scan. A IA não dá a nota:
 // ela lê as respostas e pontua só as questões abertas (OpenPoints, por
-// ItemIndex). A nota é calculada por correction.ScoreScan.
+// ItemIndex). A nota é calculada por correction.ScoreItems.
 type ScanGradeResult struct {
 	Answers    []correction.Answer
 	OpenPoints map[int]float64
@@ -80,11 +80,12 @@ type OpenGradeInput struct {
 }
 
 // OpenGradeResult é a pontuação sugerida pela IA. Como no scan, a IA não dá a
-// nota: dá os pontos de cada discursiva (OpenPoints, por ItemIndex) e o
-// serviço calcula a nota (correction.ScoreWithOpen).
+// nota: dá os pontos de cada discursiva (OpenPoints, por ItemIndex) e um
+// comentário por questão abaixo do máximo (Comments). O serviço calcula a nota
+// e monta o "Questão N" (a IA numerava errado em texto livre).
 type OpenGradeResult struct {
 	OpenPoints map[int]float64
-	Feedback   string
+	Comments   map[int]string
 }
 
 // CorrectionAI sugere feedback, corrige scans importados e pontua as

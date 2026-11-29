@@ -50,7 +50,10 @@ type Submission struct {
 	Status                           Status
 	Origin                           Origin
 	Attachments                      []Attachment
-	CreatedAt, UpdatedAt             time.Time
+	// ItemScores é a nota de cada questão (vazia em correção antiga ou feita
+	// só pela nota total). O aluno só vê depois de concluída.
+	ItemScores           []ItemScore
+	CreatedAt, UpdatedAt time.Time
 }
 
 // Input contém os dados para criar uma submissão.
@@ -113,6 +116,9 @@ func (s *Submission) Grade(score float64, feedback string, now time.Time) error 
 		return lessonplan.Invalid("nota inválida", lessonplan.FieldError{Field: "score", Reason: "between_0_and_10"})
 	}
 	s.Score, s.Feedback, s.Status, s.UpdatedAt = &score, strings.TrimSpace(feedback), StatusGraded, now
+	// Nota total digitada não tem divisão por questão: a antiga deixaria de
+	// somar a nota. GradeItems grava a divisão depois de chamar Grade.
+	s.ItemScores = nil
 	return nil
 }
 
@@ -124,6 +130,7 @@ func (s *Submission) Prefill(score float64, feedback string, now time.Time) erro
 		return lessonplan.Invalid("nota inválida", lessonplan.FieldError{Field: "score", Reason: "between_0_and_10"})
 	}
 	s.Score, s.Feedback, s.Status, s.UpdatedAt = &score, strings.TrimSpace(feedback), StatusPending, now
+	s.ItemScores = nil
 	return nil
 }
 
@@ -134,6 +141,6 @@ func (s *Submission) HideUngraded() *Submission {
 		return s
 	}
 	cp := *s
-	cp.Score, cp.Feedback = nil, ""
+	cp.Score, cp.Feedback, cp.ItemScores = nil, "", nil
 	return &cp
 }

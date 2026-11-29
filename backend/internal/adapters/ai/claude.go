@@ -771,7 +771,7 @@ func (c *Claude) Chat(ctx context.Context, in ports.ChatInput) (string, error) {
 }
 
 // GradeFromScan lê as respostas de um scan (foto/PDF) e pontua as questões
-// abertas. A nota é calculada pelo serviço (correction.ScoreScan).
+// abertas. A nota é calculada pelo serviço (correction.ScoreItems).
 func (c *Claude) GradeFromScan(ctx context.Context, in ports.ScanGradeInput) (ports.ScanGradeResult, error) {
 	ctx, cancel := context.WithTimeout(ctx, c.timeout)
 	defer cancel()
@@ -833,7 +833,7 @@ func (c *Claude) GradeFromScan(ctx context.Context, in ports.ScanGradeInput) (po
 		answers = append(answers, correction.Answer{ItemIndex: a.ItemIndex, Text: strings.TrimSpace(a.Text)})
 	}
 	// Só os pontos das abertas vêm da IA; o serviço limita cada um ao peso
-	// da questão e calcula a nota (correction.ScoreScan).
+	// da questão e calcula a nota (correction.ScoreItems).
 	open := make(map[int]float64, len(out.OpenPoints))
 	for _, p := range out.OpenPoints {
 		if p.Points < 0 {
@@ -886,21 +886,25 @@ func (c *Claude) GradeOpenAnswers(ctx context.Context, in ports.OpenGradeInput) 
 		OpenPoints []struct {
 			ItemIndex int     `json:"item_index"`
 			Points    float64 `json:"points"`
+			Comment   string  `json:"comment"`
 		} `json:"open_points"`
-		Feedback string `json:"feedback"`
 	}
 	if err := json.Unmarshal(payload, &out); err != nil {
 		return ports.OpenGradeResult{}, lessonplan.AIInvalidOutput("resposta de correção das discursivas inválida", err)
 	}
 	// O serviço só aceita índices que mandou e limita cada valor ao peso.
 	open := make(map[int]float64, len(out.OpenPoints))
+	comments := make(map[int]string, len(out.OpenPoints))
 	for _, p := range out.OpenPoints {
 		if p.Points < 0 {
 			return ports.OpenGradeResult{}, lessonplan.AIInvalidOutput("pontuação negativa em questão discursiva", nil)
 		}
 		open[p.ItemIndex] = p.Points
+		if c := strings.Join(strings.Fields(p.Comment), " "); c != "" {
+			comments[p.ItemIndex] = c
+		}
 	}
-	return ports.OpenGradeResult{OpenPoints: open, Feedback: strings.TrimSpace(out.Feedback)}, nil
+	return ports.OpenGradeResult{OpenPoints: open, Comments: comments}, nil
 }
 
 func openGradeInputSchema() anthropic.ToolInputSchemaParam {
@@ -908,20 +912,20 @@ func openGradeInputSchema() anthropic.ToolInputSchemaParam {
 		Properties: map[string]any{
 			"open_points": map[string]any{
 				"type":        "array",
-				"description": "Um registro por questão do briefing, com o item_index recebido e os pontos entre 0 e points.",
+				"description": "Um registro por questão do briefing, com o item_index recebido, os pontos entre 0 e points e o comentário (vazio se a pontuação for a máxima).",
 				"items": map[string]any{
 					"type": "object",
 					"properties": map[string]any{
 						"item_index": map[string]any{"type": "integer"},
 						"points":     map[string]any{"type": "number"},
+						"comment":    map[string]any{"type": "string"},
 					},
-					"required":             []string{"item_index", "points"},
+					"required":             []string{"item_index", "points", "comment"},
 					"additionalProperties": false,
 				},
 			},
-			"feedback": map[string]any{"type": "string"},
 		},
-		Required:    []string{"open_points", "feedback"},
+		Required:    []string{"open_points"},
 		ExtraFields: map[string]any{"additionalProperties": false},
 	}
 }

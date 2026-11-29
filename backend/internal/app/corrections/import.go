@@ -182,12 +182,12 @@ func (s *Service) importOneScan(
 	}
 
 	// A IA lê as respostas e pontua as abertas; as objetivas são corrigidas
-	// aqui pelo gabarito e a nota é calculada no código (correction.ScoreScan).
-	keys := make([]correction.ItemKey, 0, len(asm.Items))
-	for i, item := range asm.Items {
-		keys = append(keys, correction.ItemKey{ItemIndex: i, Points: item.Points, Answer: item.Answer, Type: string(item.Type)})
-	}
-	score, summary := correction.ScoreScan(keys, graded.Answers, graded.OpenPoints)
+	// aqui pelo gabarito e a nota é a soma das questões (correction.ScoreItems),
+	// com uma casa decimal. Antes eram duas (7,25) e o campo de nota do
+	// professor (passo 0,1) recusava salvar.
+	keys := allKeysFromAssessmentItems(asm.Items)
+	_, summary := correction.ScoreWithOpen(keys, graded.Answers, graded.OpenPoints)
+	itemScores := correction.ScoreItems(keys, graded.Answers, graded.OpenPoints, nil, nil)
 	feedback := strings.TrimSpace(graded.Feedback)
 	if feedback == "" {
 		feedback = summary
@@ -206,7 +206,7 @@ func (s *Service) importOneScan(
 	if err != nil {
 		return nil, err
 	}
-	if err := value.Grade(score, feedback, s.clock.Now()); err != nil {
+	if err := value.GradeItems(itemScores, feedback, true, s.clock.Now()); err != nil {
 		return nil, err
 	}
 	if err := s.repo.InsertSubmission(ctx, value); err != nil {

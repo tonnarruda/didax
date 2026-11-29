@@ -457,11 +457,11 @@ func TestAutoGradeByAnswerKey(t *testing.T) {
 // configurado.
 type openGradeSpy struct {
 	*ai.Fake
-	calls  int
-	last   ports.OpenGradeInput
-	points map[int]float64
-	note   string
-	err    error
+	calls    int
+	last     ports.OpenGradeInput
+	points   map[int]float64
+	comments map[int]string
+	err      error
 }
 
 func (s *openGradeSpy) GradeOpenAnswers(_ context.Context, in ports.OpenGradeInput) (ports.OpenGradeResult, error) {
@@ -470,7 +470,7 @@ func (s *openGradeSpy) GradeOpenAnswers(_ context.Context, in ports.OpenGradeInp
 	if s.err != nil {
 		return ports.OpenGradeResult{}, s.err
 	}
-	return ports.OpenGradeResult{OpenPoints: s.points, Feedback: s.note}, nil
+	return ports.OpenGradeResult{OpenPoints: s.points, Comments: s.comments}, nil
 }
 
 // openGradeFixture monta uma prova publicada com items, uma turma com a
@@ -515,7 +515,7 @@ func TestAutoGradeOpenOnlyUsesAIAndStaysPending(t *testing.T) {
 	// Antes: prova só discursiva era recusada (C3). Agora a IA compara a
 	// resposta com o gabarito, a nota fica sugerida e a submissão, pendente.
 	ctx := context.Background()
-	spy := &openGradeSpy{Fake: &ai.Fake{}, points: map[int]float64{0: 6, 1: 2}, note: "Questão 2: citou só uma causa."}
+	spy := &openGradeSpy{Fake: &ai.Fake{}, points: map[int]float64{0: 6, 1: 2}, comments: map[int]string{1: "Citou só uma causa."}}
 	svc, prof, sub := openGradeFixture(t, spy,
 		[]assessment.AssessmentItem{
 			{Prompt: "O que é fotossíntese?", Type: "open", Answer: "Processo em que a planta produz glicose usando luz, água e CO2.", Points: 6},
@@ -540,7 +540,7 @@ func TestAutoGradeOpenOnlyUsesAIAndStaysPending(t *testing.T) {
 	if graded.Status != correction.StatusPending || graded.Score == nil || *graded.Score != 8 {
 		t.Fatalf("AutoGrade = status %v nota %v; quer pendente com 8 (6+2 de 10)", graded.Status, graded.Score)
 	}
-	for _, want := range []string{"discursivas 8/10 pontos sugeridos pela IA", "Nota 8/10", "Questão 2: citou só uma causa."} {
+	for _, want := range []string{"discursivas 8/10 pontos sugeridos pela IA", "Nota 8/10", "Questão 2: Citou só uma causa."} {
 		if !strings.Contains(graded.Feedback, want) {
 			t.Errorf("feedback sem %q: %q", want, graded.Feedback)
 		}
@@ -824,5 +824,156 @@ func TestStudentInSecondClassCanSubmit(t *testing.T) {
 		if sub.ClassID != second.ID {
 			t.Errorf("%s: submissão gravada na turma %s, quer %s", name, sub.ClassID, second.ID)
 		}
+	}
+}
+
+func TestGradeItemsTotalIsSumAndStudentSeesEachQuestion(t *testing.T) {
+	// Caso de prod (2026-11-29): a aluna via 7,4 sem saber de onde vinha.
+	ctx := context.Background()
+	spy := &openGradeSpy{Fake: &ai.Fake{}, points: map[int]float64{3: 0.5, 4: 0.2}, comments: map[int]string{3: "Faltou o objeto direto.", 4: "Não justificou."}}
+	items := []assessment.AssessmentItem{
+		{Prompt: "V1", Type: "true_false", Answer: "true", Points: 1},
+		{Prompt: "V2", Type: "true_false", Answer: "false", Points: 1},
+		{Prompt: "V3", Type: "true_false", Answer: "true", Points: 1},
+		{Prompt: "Reescreva", Type: "open", Answer: "Ela leu um livro.", Points: 1},
+		{Prompt: "Classifique", Type: "open", Answer: "Transitivo indireto, pede 'de'.", Points: 1},
+	}
+	svc, prof, sub := openGradeFixture(t, spy, items, []correction.Answer{
+		{ItemIndex: 0, Text: "Verdadeiro"}, {ItemIndex: 1, Text: "Falso"}, {ItemIndex: 2, Text: "Verdadeiro"},
+		{ItemIndex: 3, Text: "Ela leu"}, {ItemIndex: 4, Text: "Transitivo indireto"},
+	})
+	stu := lessonplan.Actor{UserID: sub.StudentID, TenantID: "sch_a", Role: lessonplan.RoleStudent, Name: "Maria"}
+
+	suggested, err := svc.AutoGrade(ctx, prof, sub.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if *suggested.Score != 7.4 || len(suggested.ItemScores) != 5 || suggested.ItemScores[4].Comment != "Não justificou." {
+		t.Fatalf("sugerida = nota %v, questões %+v", *suggested.Score, suggested.ItemScores)
+	}
+	if !strings.Contains(suggested.Feedback, "Questão 5: Não justificou.") {
+		t.Fatalf("feedback sem a Questão 5 numerada pelo código: %q", suggested.Feedback)
+	}
+	// Pendente: o aluno não vê a nota de cada questão.
+	mine, _ := svc.Get(ctx, stu, sub.ID)
+	if v := svc.ItemScores(ctx, stu, mine); v != nil {
+		t.Fatalf("aluno viu a divisão pendente: %+v", v)
+	}
+
+	// O professor mantém a 4 (0,5 da IA) e sobe a 5 para 0,6: total = soma.
+	graded, err := svc.GradeItems(ctx, prof, sub.ID, map[int]float64{3: 0.5, 4: 0.6}, "Bom trabalho.")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if graded.Status != correction.StatusGraded || *graded.Score != 8.2 {
+		t.Fatalf("concluída = status %v nota %v; quer graded 8,2 (4,1 de 5)", graded.Status, *graded.Score)
+	}
+	q4, q5 := graded.ItemScores[3], graded.ItemScores[4]
+	if q4.Source != correction.SourceAI || q4.Comment != "Faltou o objeto direto." || q5.Source != correction.SourceTeacher || q5.Comment != "" || q5.Points != 0.6 {
+		t.Fatalf("questões 4 e 5 = %+v / %+v", q4, q5)
+	}
+
+	mine, _ = svc.Get(ctx, stu, sub.ID)
+	view := svc.ItemScores(ctx, stu, mine)
+	if len(view) != 5 || *view[0].Points != 1 || view[0].Max != 1 || *view[4].Points != 0.6 || *mine.Score != 8.2 {
+		t.Fatalf("aluno vê = %+v (nota %v)", view, *mine.Score)
+	}
+	var sum float64
+	for _, v := range view {
+		sum += *v.Points
+	}
+	if sum != 4.1 {
+		t.Fatalf("soma das questões = %v, quer 4,1 (nota 8,2 = 4,1 de 5)", sum)
+	}
+
+	// Discursiva sem pontos ou acima do valor: recusa sem mudar nada.
+	if _, err := svc.GradeItems(ctx, prof, sub.ID, map[int]float64{3: 0.5}, ""); lessonplan.CodeOf(err) != lessonplan.CodeValidation {
+		t.Fatalf("faltando discursiva: err=%v", err)
+	}
+	if _, err := svc.GradeItems(ctx, prof, sub.ID, map[int]float64{3: 2, 4: 0}, ""); lessonplan.CodeOf(err) != lessonplan.CodeValidation {
+		t.Fatalf("acima do valor: err=%v", err)
+	}
+	after, _ := svc.Get(ctx, prof, sub.ID)
+	if *after.Score != 8.2 {
+		t.Fatalf("recusa alterou a nota: %v", *after.Score)
+	}
+}
+
+func TestItemScoresForLegacyCorrectionShowsOnlyObjectives(t *testing.T) {
+	// Correção antiga (nota total digitada): objetivas pelo gabarito, discursiva
+	// sem nota individual.
+	ctx := context.Background()
+	spy := &openGradeSpy{Fake: &ai.Fake{}}
+	svc, prof, sub := openGradeFixture(t, spy,
+		[]assessment.AssessmentItem{
+			{Prompt: "V1", Type: "true_false", Answer: "true", Points: 1},
+			{Prompt: "V2", Type: "true_false", Answer: "false", Points: 1},
+			{Prompt: "Explique", Type: "open", Answer: "x", Points: 2},
+		},
+		[]correction.Answer{{ItemIndex: 0, Text: "Verdadeiro"}, {ItemIndex: 1, Text: "Verdadeiro"}, {ItemIndex: 2, Text: "algo"}})
+	if _, err := svc.Grade(ctx, prof, sub.ID, 6, "ok"); err != nil {
+		t.Fatal(err)
+	}
+	stu := lessonplan.Actor{UserID: sub.StudentID, TenantID: "sch_a", Role: lessonplan.RoleStudent, Name: "Maria"}
+	mine, _ := svc.Get(ctx, stu, sub.ID)
+	view := svc.ItemScores(ctx, stu, mine)
+	if len(view) != 3 || *view[0].Points != 1 || *view[1].Points != 0 || view[2].Points != nil || view[2].Max != 2 {
+		t.Fatalf("visão da correção antiga = %+v", view)
+	}
+	if spy.calls != 0 {
+		t.Fatal("visão da correção antiga chamou a IA")
+	}
+}
+
+func TestGradeItemsRebuildsAutoSummaryFromFinalPoints(t *testing.T) {
+	// QA 2026-11-29: o professor subiu uma discursiva e salvou; a devolutiva
+	// seguia com "Nota 7,4/10" e o comentário da IA sobre a questão ajustada,
+	// e o aluno via isso ao lado da nota 8,2.
+	ctx := context.Background()
+	spy := &openGradeSpy{Fake: &ai.Fake{}, points: map[int]float64{3: 0.5, 4: 0.2}, comments: map[int]string{3: "Faltou o objeto direto.", 4: "Não justificou."}}
+	items := []assessment.AssessmentItem{
+		{Prompt: "V1", Type: "true_false", Answer: "true", Points: 1},
+		{Prompt: "V2", Type: "true_false", Answer: "false", Points: 1},
+		{Prompt: "V3", Type: "true_false", Answer: "true", Points: 1},
+		{Prompt: "Reescreva", Type: "open", Answer: "Ela leu um livro.", Points: 1},
+		{Prompt: "Classifique", Type: "open", Answer: "Transitivo indireto, pede 'de'.", Points: 1},
+	}
+	svc, prof, sub := openGradeFixture(t, spy, items, []correction.Answer{
+		{ItemIndex: 0, Text: "Verdadeiro"}, {ItemIndex: 1, Text: "Falso"}, {ItemIndex: 2, Text: "Verdadeiro"},
+		{ItemIndex: 3, Text: "Ela leu"}, {ItemIndex: 4, Text: "Transitivo indireto"},
+	})
+	suggested, err := svc.AutoGrade(ctx, prof, sub.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(suggested.Feedback, "pontos sugeridos pela IA. Nota 7,4/10.") {
+		t.Fatalf("sugestão = %q", suggested.Feedback)
+	}
+
+	// A tela manda de volta a devolutiva que mostrou (com o resumo da sugestão)
+	// mais o texto do professor.
+	graded, err := svc.GradeItems(ctx, prof, sub.ID, map[int]float64{3: 0.5, 4: 0.6}, "Bom trabalho.\n\n"+suggested.Feedback)
+	if err != nil {
+		t.Fatal(err)
+	}
+	fb := graded.Feedback
+	for _, want := range []string{"Bom trabalho.", "discursivas 1,1/2 pontos dados pelo professor", "Nota 8,2/10.", "Questão 4: Faltou o objeto direto."} {
+		if !strings.Contains(fb, want) {
+			t.Fatalf("devolutiva sem %q: %q", want, fb)
+		}
+	}
+	for _, stale := range []string{"7,4", "sugeridos pela IA", "Não justificou."} {
+		if strings.Contains(fb, stale) {
+			t.Fatalf("devolutiva ainda tem %q: %q", stale, fb)
+		}
+	}
+
+	// Professor apagou o resumo: ele não volta.
+	again, err := svc.GradeItems(ctx, prof, sub.ID, map[int]float64{3: 0.5, 4: 0.6}, "Só o meu texto.")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if again.Feedback != "Só o meu texto." {
+		t.Fatalf("resumo reapareceu: %q", again.Feedback)
 	}
 }

@@ -7,40 +7,10 @@ import (
 	"strings"
 )
 
-// ScoreScan calcula a nota (0–10) de uma prova importada por scan.
-//
-// A IA só lê as respostas e dá os pontos das questões abertas (openPoints,
-// por ItemIndex). As objetivas são corrigidas aqui, pelo gabarito, como no
-// "Corrigir pelo gabarito". Antes a nota inteira vinha da IA, que errava a
-// soma e contava resposta errada como certa mesmo lendo tudo certo (QA
-// HAIKU-PROMPTS R4: 4 de 10 notas fora do esperado, com leitura 100% certa).
-//
-// Pontos de aberta são limitados a [0, peso]. Aberta sem pontuação da IA
-// vale 0 e aparece no resumo, para o professor revisar.
-func ScoreScan(keys []ItemKey, answers []Answer, openPoints map[int]float64) (float64, string) {
-	if len(keys) == 0 {
-		return 0, "sem questões para corrigir"
-	}
-	t := tallyWithOpen(keys, answers, openPoints)
-	score := math.Round(t.earned/t.total*10*100) / 100
-
-	var b strings.Builder
-	t.writeObjectives(&b)
-	if t.openTotal > 0 {
-		fmt.Fprintf(&b, "; discursivas %s/%s pontos pela IA", formatPoints(t.openEarned), formatPoints(t.openTotal))
-		if len(t.unscored) > 0 {
-			fmt.Fprintf(&b, " (sem pontuação da IA, revise: %s)", strings.Join(t.unscored, ", "))
-		}
-	}
-	fmt.Fprintf(&b, ". Nota %s/10.", formatPoints(score))
-	return score, b.String()
-}
-
-// ScoreWithOpen calcula a nota (0–10) do "Corrigir pelo gabarito" numa prova
-// com discursiva: objetivas pelo gabarito e discursivas pelos pontos sugeridos
-// pela IA (openPoints). A conta é a de ScoreScan, mas a nota tem uma casa
-// decimal, como a do campo de nota do professor (step 0,1): com duas casas o
-// navegador recusava salvar a nota sugerida.
+// ScoreWithOpen calcula a nota (0–10) e o resumo de uma prova com objetivas
+// pelo gabarito e discursivas pelos pontos da IA (openPoints): "Corrigir pelo
+// gabarito" e importação por foto. A nota tem uma casa decimal, como a do campo
+// de nota do professor (step 0,1), e é a mesma de ScoreFromItems(ScoreItems).
 //
 // Discursiva em branco entra em openPoints com 0 pelo serviço, sem passar pela
 // IA. Discursiva ausente de openPoints vale 0 e aparece no resumo para revisão.
