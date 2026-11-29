@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 
 import { getSettings, updateSettings } from '../api/settings.js'
 import { PanelError, PanelLoading } from '../components/PanelState.jsx'
@@ -14,7 +14,9 @@ import { useAuth } from '../hooks/useAuth.jsx'
 import { tryRefreshSession } from '../api/client.js'
 
 export default function SettingsPage() {
-  const { readOnly, isCoordinator } = useRole()
+  // O "somente leitura" de coordenação e aluno vale para o conteúdo
+  // pedagógico, não para o próprio perfil: todos trocam o nome de exibição.
+  const { isCoordinator } = useRole()
   const { user, refreshUser } = useAuth()
   // SPEC-018 CR-12: a coordenação e a administração acompanham os créditos de IA.
   const canSeeCredits = isCoordinator || user?.role === 'administrador'
@@ -22,6 +24,9 @@ export default function SettingsPage() {
   const [form, setForm] = useState(null)
   const [busy, setBusy] = useState(false)
   const [feedback, setFeedback] = useState(null)
+  const nameRef = useRef(null)
+  // O nome de exibição nunca fica em branco: o padrão é o nome cadastrado.
+  const nameError = form && !form.display_name.trim() ? 'O nome de exibição não pode ficar em branco.' : null
 
   useEffect(() => {
     if (data) {
@@ -36,7 +41,10 @@ export default function SettingsPage() {
 
   const save = async (event) => {
     event.preventDefault()
-    if (readOnly) return
+    if (nameError) {
+      nameRef.current?.focus()
+      return
+    }
     setBusy(true)
     try {
       const updated = await updateSettings(form)
@@ -65,9 +73,7 @@ export default function SettingsPage() {
         <div>
           <h1 className="page-head__title">Configurações</h1>
           <p className="page-head__subtitle">
-            {readOnly
-              ? 'Consulte o perfil e as preferências (somente leitura).'
-              : 'Ajuste seu perfil e suas notificações.'}
+            Ajuste seu perfil e suas notificações.
           </p>
         </div>
       </header>
@@ -81,15 +87,14 @@ export default function SettingsPage() {
       {!loading && error && <section className="card module-card"><PanelError error={error} onRetry={reload} /></section>}
       {!loading && !error && form && (
         <form className="card module-card module-form settings-form" onSubmit={save}>
-          <Field label="Nome de exibição" htmlFor="display-name">
+          <Field label="Nome de exibição" htmlFor="display-name" error={nameError}>
             <input
               id="display-name"
+              ref={nameRef}
               className="module-input"
               value={form.display_name}
               onChange={(e) => setForm((value) => ({ ...value, display_name: e.target.value }))}
-              required
-              readOnly={readOnly}
-              disabled={readOnly}
+              aria-invalid={nameError ? 'true' : undefined}
             />
           </Field>
           <Field label="Idioma" htmlFor="locale">
@@ -98,7 +103,6 @@ export default function SettingsPage() {
               className="module-select"
               value={form.locale}
               onChange={(e) => setForm((value) => ({ ...value, locale: e.target.value }))}
-              disabled={readOnly}
             >
               <option value="pt-BR">Português (Brasil)</option>
               <option value="en-US">English (United States)</option>
@@ -109,7 +113,6 @@ export default function SettingsPage() {
               type="checkbox"
               checked={form.notify_events}
               onChange={(e) => setForm((value) => ({ ...value, notify_events: e.target.checked }))}
-              disabled={readOnly}
             />
             Notificar sobre eventos
           </label>
@@ -118,17 +121,14 @@ export default function SettingsPage() {
               type="checkbox"
               checked={form.notify_grades}
               onChange={(e) => setForm((value) => ({ ...value, notify_grades: e.target.checked }))}
-              disabled={readOnly}
             />
             Notificar sobre notas
           </label>
-          {!readOnly && (
-            <div>
-              <button type="submit" className="btn btn--primary" disabled={busy || !form.display_name.trim()}>
-                {busy ? <Spinner /> : null} Salvar
-              </button>
-            </div>
-          )}
+          <div>
+            <button type="submit" className="btn btn--primary" disabled={busy}>
+              {busy ? <Spinner /> : null} Salvar
+            </button>
+          </div>
         </form>
       )}
       {canSeeCredits && <AICreditsCard />}
