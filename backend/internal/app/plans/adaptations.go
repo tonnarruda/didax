@@ -30,14 +30,12 @@ func (s *Service) CreateAdaptation(ctx context.Context, actor lessonplan.Actor, 
 		return nil, false, lessonplan.Invalid("só um plano de aula original pode ser adaptado",
 			lessonplan.FieldError{Field: "plan", Reason: "not_adaptable"})
 	}
-	existing, err := s.Adaptations(ctx, actor, src.ID)
+	existing, err := s.ExistingAdaptation(ctx, actor, src.ID, action)
 	if err != nil {
 		return nil, false, err
 	}
-	for _, p := range existing {
-		if p.Adaptation.Action == action && p.OwnerID == actor.UserID {
-			return p, false, nil
-		}
+	if existing != nil {
+		return existing, false, nil
 	}
 
 	req := lessonplan.TransformInput{
@@ -74,6 +72,22 @@ func (s *Service) CreateAdaptation(ctx context.Context, actor lessonplan.Actor, 
 }
 
 // Adaptations lista as versões adaptadas do plano que o ator pode ver.
+// ExistingAdaptation devolve a versão adaptada que o ator já tem para a ação
+// no plano, ou nil. A rota HTTP usa antes de cobrar: devolver a versão
+// existente não chama a IA e não pode custar créditos.
+func (s *Service) ExistingAdaptation(ctx context.Context, actor lessonplan.Actor, planID string, action lessonplan.AIAction) (*lessonplan.Plan, error) {
+	existing, err := s.Adaptations(ctx, actor, planID)
+	if err != nil {
+		return nil, err
+	}
+	for _, p := range existing {
+		if p.Adaptation.Action == action && p.OwnerID == actor.UserID {
+			return p, nil
+		}
+	}
+	return nil, nil
+}
+
 func (s *Service) Adaptations(ctx context.Context, actor lessonplan.Actor, planID string) ([]*lessonplan.Plan, error) {
 	src, err := s.load(ctx, actor, planID, lessonplan.CapView)
 	if err != nil {
