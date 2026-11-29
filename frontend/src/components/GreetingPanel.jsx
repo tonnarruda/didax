@@ -10,7 +10,16 @@ function saudacao(hora = new Date().getHours()) {
   return 'Boa noite'
 }
 
-export default function GreetingPanel({ onAction = () => {} }) {
+/**
+ * Cartão de boas-vindas da home. O professor recebe as ações rápidas; o
+ * coordenador e o aluno passam actions={[]} e um subtitle do papel, e o cartão
+ * fica só com a saudação (a home deles já tem atalhos nos indicadores).
+ */
+export default function GreetingPanel({
+  onAction = () => {},
+  subtitle = 'Pronto para transformar sua aula de hoje?',
+  actions = acoesRapidas,
+}) {
   const { user } = useAuth()
   const nome = greetingName(user?.name)
 
@@ -19,14 +28,14 @@ export default function GreetingPanel({ onAction = () => {} }) {
       <h1 className="greeting__title">
         {nome ? `Olá, ${nome}!` : 'Olá!'} <span aria-hidden="true">👋</span>
       </h1>
-      <p className="greeting__subtitle">
-        Pronto para transformar sua aula de hoje?
-      </p>
+      <p className="greeting__subtitle">{subtitle}</p>
 
-      <h2 className="greeting__question">O que você deseja fazer hoje?</h2>
+      {actions.length > 0 && (
+        <>
+          <h2 className="greeting__question">O que você deseja fazer hoje?</h2>
 
-      <div className="quick-actions">
-        {acoesRapidas.map(({ id, label, Icon, tone }) => (
+          <div className="quick-actions">
+            {actions.map(({ id, label, Icon, tone }) => (
           <button
             key={id}
             type="button"
@@ -43,8 +52,10 @@ export default function GreetingPanel({ onAction = () => {} }) {
               ))}
             </span>
           </button>
-        ))}
-      </div>
+            ))}
+          </div>
+        </>
+      )}
 
       <span className="greeting__glow" aria-hidden="true" />
     </section>

@@ -4,6 +4,7 @@ import { Link } from 'react-router-dom'
 import { getCoordinatorHome } from '../api/coordinator.js'
 import { approvePlan, returnPlan } from '../api/lessonPlans.js'
 import ClassAnalytics from '../components/ClassAnalytics.jsx'
+import GreetingPanel from '../components/GreetingPanel.jsx'
 import RecentContent from '../components/RecentContent.jsx'
 import { PanelError, PanelLoading } from '../components/PanelState.jsx'
 import { Banner, Field, Modal } from '../components/ui.jsx'
@@ -63,12 +64,7 @@ export default function HomeCoordinatorPage() {
 
   return (
     <div className="home home--coordinator">
-      <header className="page-head">
-        <div>
-          <h1 className="page-head__title">Visão da escola</h1>
-          <p className="page-head__subtitle">Fila de aprovação, planos recentes e indicadores da escola.</p>
-        </div>
-      </header>
+      <GreetingPanel actions={[]} subtitle="Veja como está a sua escola hoje: fila de aprovação, planos recentes e indicadores." />
 
       <section className="coord-stats" aria-label="Indicadores">
         <Stat label="Planos" value={stats.plans ?? 0} to={href('/planos')} />

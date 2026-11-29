@@ -1,6 +1,7 @@
 import { Link } from 'react-router-dom'
 
 import { getStudentHome } from '../api/student.js'
+import GreetingPanel from '../components/GreetingPanel.jsx'
 import { PanelError, PanelLoading } from '../components/PanelState.jsx'
 import { useAsync } from '../hooks/useAsync.js'
 import { useRole } from '../hooks/useRole.jsx'
@@ -46,12 +47,7 @@ export default function HomeStudentPage() {
 
   return (
     <div className="home home--student">
-      <header className="page-head">
-        <div>
-          <h1 className="page-head__title">Minha área</h1>
-          <p className="page-head__subtitle">O que você tem para hoje, avaliações e notas.</p>
-        </div>
-      </header>
+      <GreetingPanel actions={[]} subtitle="Pronto para aprender hoje? Veja o que você tem para hoje, avaliações e notas." />
 
       <section className="stu-stats" aria-label="Indicadores">
         <Stat label="Turmas" value={stats.classes ?? 0} to={href('/turmas')} />
