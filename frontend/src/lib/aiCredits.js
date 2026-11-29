@@ -142,6 +142,18 @@ export function costLabel(n, perFile = false) {
   return `${formatCredits(v)} ${v === 1 ? 'crédito' : 'créditos'}${perFile ? ' por arquivo' : ''}`
 }
 
+/**
+ * Custo total de um fluxo cobrado em duas etapas (ex.: perguntas do Tuco agora,
+ * geração do plano depois), para o professor saber o preço inteiro antes de
+ * começar. now 0 (a primeira etapa não vai cobrar de novo) soma só a seguinte.
+ * Sem nenhum valor válido, ''.
+ */
+export function flowCostLabel(now, next) {
+  const parts = [now, next].filter((n) => Number.isFinite(n))
+  if (parts.length === 0) return ''
+  return costLabel(parts.reduce((a, b) => a + b, 0))
+}
+
 /** Lista de custos para mostrar ao professor; ignora ação sem preço no servidor. */
 export function actionCosts(costs) {
   if (!costs) return []

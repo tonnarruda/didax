@@ -564,10 +564,15 @@ export default function WizardModal() {
   }
 
   // Pede as perguntas uma vez por briefing. Mudou o briefing, pergunta de novo.
+  const clarifyKey = (base) =>
+    JSON.stringify([base.subject, base.grade, base.theme, form.knowledge_objects, form.learning_objectives, form.class_context, base.skills, base.duration_minutes])
+  // Mesmo briefing de perguntas já feitas: continuar não chama a IA nem cobra.
+  const questionsReused = (base) => clarify.key === clarifyKey(base) && !clarify.failed
+
   const loadQuestions = () => {
     const base = buildWizardPayload()
-    const key = JSON.stringify([base.subject, base.grade, base.theme, form.knowledge_objects, form.learning_objectives, form.class_context, base.skills, base.duration_minutes])
-    if (clarify.key === key && !clarify.failed) return
+    const key = clarifyKey(base)
+    if (questionsReused(base)) return
     setAnswers({})
     setClarify({ key, loading: true, questions: null, failed: false })
     clarifyPlan({ ...base, knowledge_objects: form.knowledge_objects || undefined, learning_objectives: form.learning_objectives || undefined })
@@ -754,7 +759,16 @@ export default function WizardModal() {
                   Salvar rascunho
                 </button>
                 {aiBlocked && <span className="ai-quota-hint">{aiReason === 'teacher' ? 'Você atingiu o seu limite mensal de IA.' : 'A cota de IA da escola acabou este mês.'}</span>}
-                <AICost feature={annual ? 'plano_anual' : 'plano_perguntas'} className="ai-cost--push" />
+                {annual ? (
+                  <AICost feature="plano_anual" className="ai-cost--push" />
+                ) : (
+                  <AICost
+                    feature="plano_perguntas"
+                    next="plano_gerar"
+                    charged={!questionsReused(buildWizardPayload())}
+                    className="ai-cost--push"
+                  />
+                )}
                 <button type="button" className="btn btn--primary" onClick={goRefine} disabled={aiBlocked}>
                   {annual ? 'Gerar plano anual' : 'Continuar com o Tuco'}
                   <IconArrowRight />

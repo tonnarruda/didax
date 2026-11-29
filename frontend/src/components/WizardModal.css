@@ -880,6 +880,24 @@
   height: 16px;
 }
 
+/* Celular: custo do fluxo numa linha própria, botões embaixo (sem estourar a largura). */
+@media (max-width: 620px) {
+  .ac__foot {
+    flex-wrap: wrap;
+  }
+  .ac__foot .ai-cost {
+    order: -1;
+    flex-basis: 100%;
+    justify-content: flex-end;
+    margin-left: 0;
+    white-space: normal;
+  }
+  .ac__foot .btn {
+    flex: 1 1 auto;
+    justify-content: center;
+  }
+}
+
 /* --- briefing --- */
 
 .ac-brief {

@@ -81,7 +81,15 @@ test('créditos da escola: teto do professor', () => {
   assert.ok(parseCap('100001').error)
 })
 
-import { actionCosts, costLabel, teacherBalance } from './aiCredits.js'
+import { actionCosts, costLabel, flowCostLabel, teacherBalance } from './aiCredits.js'
+
+test('flowCostLabel: plano de aula mostra o custo total do fluxo', () => {
+  assert.equal(flowCostLabel(1, 8), '9 créditos')
+  // Perguntas já feitas para este briefing: voltar e continuar não cobra de novo.
+  assert.equal(flowCostLabel(0, 8), '8 créditos')
+  assert.equal(flowCostLabel(1, undefined), '1 crédito')
+  assert.equal(flowCostLabel(undefined, undefined), '')
+})
 
 test('créditos do professor: custo das ações e saldo do mês', () => {
   assert.equal(costLabel(1), '1 crédito')
