@@ -17,7 +17,7 @@ func loadReal(t *testing.T) *Catalog {
 func codes(t *testing.T, c *Catalog, term, subject, grade string, limit int) []string {
 	t.Helper()
 	var out []string
-	for _, s := range c.SearchSkills(term, subject, grade, limit) {
+	for _, s := range c.SearchSkills(term, "", subject, grade, limit) {
 		out = append(out, s.Code)
 	}
 	return out
@@ -51,7 +51,7 @@ func TestSearchSkillsStemsPluralAndAccents(t *testing.T) {
 
 func TestSearchSkillsByCodeListAndHighSchool(t *testing.T) {
 	c := loadReal(t)
-	got := c.SearchSkills("ef05ma04", "", "", 15)
+	got := c.SearchSkills("ef05ma04", "", "", "", 15)
 	if len(got) != 1 || got[0].Code != "EF05MA04" || got[0].Description != "Identificar frações equivalentes." ||
 		got[0].Component != "Matemática" || got[0].Years != "5º ano" {
 		t.Fatalf("código = %+v", got)
@@ -60,7 +60,7 @@ func TestSearchSkillsByCodeListAndHighSchool(t *testing.T) {
 	if n := len(codes(t, c, "", "Matemática", "5º ano", 40)); n != 25 {
 		t.Fatalf("lista 5º ano Matemática = %d, quer 25", n)
 	}
-	em := c.SearchSkills("funções", "Matemática", "1º ano EM", 5)
+	em := c.SearchSkills("funções", "", "Matemática", "1º ano EM", 5)
 	if len(em) == 0 || !strings.HasPrefix(em[0].Code, "EM13MAT") || em[0].Component != "Matemática e suas Tecnologias" || em[0].Years != "Ensino Médio" {
 		t.Fatalf("ensino médio = %+v", em)
 	}
@@ -68,20 +68,20 @@ func TestSearchSkillsByCodeListAndHighSchool(t *testing.T) {
 
 func TestSearchSkillsNothingToSearch(t *testing.T) {
 	c := loadReal(t)
-	if got := c.SearchSkills("", "", "", 15); got != nil {
+	if got := c.SearchSkills("", "", "", "", 15); got != nil {
 		t.Fatalf("sem termo nem recorte devolveu %d itens", len(got))
 	}
-	if got := c.SearchSkills("xyzinexistente", "Matemática", "5º ano", 15); len(got) != 0 {
+	if got := c.SearchSkills("xyzinexistente", "", "Matemática", "5º ano", 15); len(got) != 0 {
 		t.Fatalf("termo sem correspondência devolveu %v", got)
 	}
 }
 
 func TestSearchSkillsUnknownSubjectReturnsNothing(t *testing.T) {
 	c := loadReal(t)
-	if got := c.SearchSkills("", "Robótica", "5º ano", 200); len(got) != 0 {
+	if got := c.SearchSkills("", "", "Robótica", "5º ano", 200); len(got) != 0 {
 		t.Fatalf("disciplina fora do catálogo devolveu %d habilidades (de outras disciplinas)", len(got))
 	}
-	if got := c.SearchSkills("frações", "Robótica", "", 15); len(got) != 0 {
+	if got := c.SearchSkills("frações", "", "Robótica", "", 15); len(got) != 0 {
 		t.Fatalf("disciplina fora do catálogo com termo devolveu %v", got)
 	}
 }

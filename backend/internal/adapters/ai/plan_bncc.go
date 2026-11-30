@@ -26,17 +26,18 @@ const (
 // wizard. ok = false quando não há catálogo ou o recorte não casa com nada
 // (disciplina ou série fora do catálogo): aí o plano segue como antes.
 func (c *Claude) bnccScopeBlock(in lessonplan.WizardInput) (anthropic.ContentBlockParamUnion, bool) {
-	if c.bncc == nil || strings.TrimSpace(in.Subject) == "" || strings.TrimSpace(in.Grade) == "" {
+	infantil := in.SchoolStage == lessonplan.SchoolStageInfantil
+	if c.bncc == nil || (!infantil && (strings.TrimSpace(in.Subject) == "" || strings.TrimSpace(in.Grade) == "")) {
 		return anthropic.ContentBlockParamUnion{}, false
 	}
-	all := c.bncc.SearchSkills("", in.Subject, in.Grade, scopeAllLimit)
+	all := c.bncc.SearchSkills("", string(in.SchoolStage), in.Subject, in.Grade, scopeAllLimit)
 	if len(all) == 0 {
 		return anthropic.ContentBlockParamUnion{}, false
 	}
 	var related []string
 	seen := map[string]bool{}
 	if theme := strings.TrimSpace(in.Theme); theme != "" {
-		for _, s := range c.bncc.SearchSkills(theme, in.Subject, in.Grade, scopeRelatedLimit) {
+		for _, s := range c.bncc.SearchSkills(theme, string(in.SchoolStage), in.Subject, in.Grade, scopeRelatedLimit) {
 			seen[s.Code] = true
 			related = append(related, fmt.Sprintf("- %s: %s", s.Code, s.Description))
 		}
@@ -50,14 +51,27 @@ func (c *Claude) bnccScopeBlock(in lessonplan.WizardInput) (anthropic.ContentBlo
 	}
 
 	var b strings.Builder
-	fmt.Fprintf(&b, "<habilidades_bncc_do_recorte>\nHabilidades oficiais da BNCC para %s, %s, do catálogo do Didax. Escolha as habilidades do plano somente desta lista.\n", in.Subject, in.Grade)
+	if in.SchoolStage == lessonplan.SchoolStageInfantil {
+		// Na Educação Infantil a BNCC não tem disciplina nem ano: são
+		// objetivos de aprendizagem e desenvolvimento por campo de experiência.
+		fmt.Fprintf(&b, "<habilidades_bncc_do_recorte>\nObjetivos de aprendizagem e desenvolvimento da BNCC para a Educação Infantil (%s), do catálogo do Didax. A BNCC da Educação Infantil se organiza por campos de experiência e grupos etários (EI01 bebês, EI02 crianças bem pequenas, EI03 crianças pequenas), não por disciplina. Prefira o grupo etário da turma e escolha os objetivos do plano somente desta lista; use o campo \"skills\" para eles.\n", in.Grade)
+		if g := lessonplan.InfantilAgeGroup(in.Grade); g != "" {
+			fmt.Fprintf(&b, "A turma é do grupo EI%s: os objetivos dele vêm primeiro na lista.\n", g)
+		}
+	} else {
+		fmt.Fprintf(&b, "<habilidades_bncc_do_recorte>\nHabilidades oficiais da BNCC para %s, %s, do catálogo do Didax. Escolha as habilidades do plano somente desta lista.\n", in.Subject, in.Grade)
+	}
 	if len(related) > 0 {
 		fmt.Fprintf(&b, "\nRelacionadas ao assunto %q (texto oficial):\n%s\n", strings.TrimSpace(in.Theme), strings.Join(related, "\n"))
 	} else if strings.TrimSpace(in.Theme) != "" {
 		fmt.Fprintf(&b, "\nNenhuma habilidade do recorte cita o assunto %q diretamente: escolha entre as demais a que tratar do conteúdo da aula.\n", strings.TrimSpace(in.Theme))
 	}
 	if len(others) > 0 {
-		fmt.Fprintf(&b, "\nDemais habilidades do ano e do componente (texto encurtado):\n%s\n", strings.Join(others, "\n"))
+		if infantil {
+			fmt.Fprintf(&b, "\nDemais objetivos da Educação Infantil (texto encurtado):\n%s\n", strings.Join(others, "\n"))
+		} else {
+			fmt.Fprintf(&b, "\nDemais habilidades do ano e do componente (texto encurtado):\n%s\n", strings.Join(others, "\n"))
+		}
 	}
 	// Sem esta linha o modelo passou a escrever as competências por extenso
 	// ("Competência Geral 2") em vez do código curto (QA HAIKU-PROMPTS R3).

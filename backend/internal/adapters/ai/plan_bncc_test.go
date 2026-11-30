@@ -90,3 +90,36 @@ func TestShorten(t *testing.T) {
 		t.Fatalf("shorten = %q", got)
 	}
 }
+
+// Prod: turma "Infantil 5" recebia na geração as habilidades do 5º ano do
+// Fundamental. Na Educação Infantil o recorte é toda a etapa, sem disciplina.
+func TestGenerateInfantilSendsOnlyInfantilObjectives(t *testing.T) {
+	cat, err := bncc.Load("../../../data/bncc.json")
+	if err != nil {
+		t.Fatalf("carregar bncc.json: %v", err)
+	}
+	srv, reqs := scriptedServer(t, func(w http.ResponseWriter) { streamToolUse(w, toolName, planToolInputJSON(), "tool_use") })
+	c := testClaude(t, srv.URL, 0).SetBNCC(cat)
+	in := lessonplan.WizardInput{Subject: "Matemática", Grade: "Infantil 5", Theme: "Cores", DurationMinutes: 50}.Normalize()
+	if _, err := c.Generate(context.Background(), in); err != nil {
+		t.Fatalf("Generate: %v", err)
+	}
+	var block struct {
+		Text string `json:"text"`
+	}
+	if err := json.Unmarshal((*reqs)[0].Messages[0].Content[1], &block); err != nil {
+		t.Fatalf("bloco 2: %v", err)
+	}
+	if !strings.Contains(block.Text, "Educação Infantil (Infantil 5)") {
+		t.Fatalf("bloco sem a etapa Infantil:\n%.400s", block.Text)
+	}
+	if strings.Contains(block.Text, "- EF") {
+		t.Fatalf("bloco do Infantil trouxe habilidade do Fundamental")
+	}
+	if !strings.Contains(block.Text, "A turma é do grupo EI03") {
+		t.Fatalf("bloco sem o grupo da turma")
+	}
+	if !strings.Contains(block.Text, "- EI03EO01:") || !strings.Contains(block.Text, "- EI01CG01:") {
+		t.Fatalf("bloco sem os objetivos do Infantil")
+	}
+}

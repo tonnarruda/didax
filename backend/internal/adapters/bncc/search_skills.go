@@ -12,7 +12,7 @@ import (
 // descrição), aqui o termo é quebrado em palavras e o resultado vem ordenado
 // pelo número de palavras encontradas: o modelo escreve "frações
 // equivalentes" e a descrição oficial diz "Identificar frações equivalentes".
-func (c *Catalog) SearchSkills(term, subject, grade string, limit int) []ports.BNCCSkill {
+func (c *Catalog) SearchSkills(term, stage, subject, grade string, limit int) []ports.BNCCSkill {
 	if c == nil {
 		return nil
 	}
@@ -26,14 +26,13 @@ func (c *Catalog) SearchSkills(term, subject, grade string, limit int) []ports.B
 		}
 	}
 
-	stage, year, gradeOK := parseGrade(strings.TrimSpace(grade))
 	subjectFolded := fold(strings.TrimSpace(subject))
-	comp := componentFor(subjectFolded, stage)
+	sc := resolveScope(stage, subjectFolded, strings.TrimSpace(grade))
 	words := searchWords(term)
-	if len(words) == 0 && subjectFolded == "" && !gradeOK {
+	if len(words) == 0 && subjectFolded == "" && !sc.gradeOK && sc.stage != "EI" {
 		return nil // sem termo nem recorte, a lista seria o catálogo inteiro
 	}
-	if subjectFolded != "" && comp == "" {
+	if sc.unknownSubject() {
 		// Disciplina fora do catálogo (ex.: Robótica): sem isso o filtro
 		// de disciplina sumiria e viriam habilidades de todas as disciplinas.
 		return nil
@@ -48,7 +47,7 @@ func (c *Catalog) SearchSkills(term, subject, grade string, limit int) []ports.B
 		if !strings.HasPrefix(s.Code, "E") { // só habilidades, não competências
 			continue
 		}
-		if !matchScope(s, stage, year, gradeOK, comp, subjectFolded) {
+		if !sc.match(s) {
 			continue
 		}
 		score := 1
@@ -66,7 +65,14 @@ func (c *Catalog) SearchSkills(term, subject, grade string, limit int) []ports.B
 		}
 		hits = append(hits, hit{s, score})
 	}
-	sort.SliceStable(hits, func(i, j int) bool { return hits[i].score > hits[j].score })
+	// Mais palavras encontradas primeiro; no empate, o grupo etário da série
+	// (Infantil 5 → EI03) antes dos outros grupos do Infantil.
+	sort.SliceStable(hits, func(i, j int) bool {
+		if hits[i].score != hits[j].score {
+			return hits[i].score > hits[j].score
+		}
+		return sc.group != "" && hits[i].skill.AgeGroup == sc.group && hits[j].skill.AgeGroup != sc.group
+	})
 	if len(hits) > limit {
 		hits = hits[:limit]
 	}

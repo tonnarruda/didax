@@ -9,8 +9,11 @@ import "strings"
 // objetivos de aprendizagem, duração, metodologia, idioma, anexos (metadados)
 // e flag de busca na web.
 type WizardInput struct {
-	Subject            string
-	Grade              string
+	Subject string
+	Grade   string
+	// SchoolStage é a etapa de ensino (Infantil, Fundamental, Médio). Vazia,
+	// é deduzida da série em Normalize.
+	SchoolStage        SchoolStage
 	Theme              string
 	Skills             []BNCCRef
 	KnowledgeObjects   string
@@ -89,6 +92,7 @@ func (w WizardInput) Normalize() WizardInput {
 	out := w
 	out.Subject = strings.TrimSpace(w.Subject)
 	out.Grade = strings.TrimSpace(w.Grade)
+	out.SchoolStage = SchoolStageOrInfer(SchoolStage(strings.ToUpper(strings.TrimSpace(string(w.SchoolStage)))), out.Grade)
 	out.Theme = strings.TrimSpace(w.Theme)
 	out.KnowledgeObjects = strings.TrimSpace(w.KnowledgeObjects)
 	out.LearningObjectives = strings.TrimSpace(w.LearningObjectives)
@@ -128,6 +132,7 @@ func (w WizardInput) Validate() error {
 	v.require(len([]rune(w.Subject)) <= maxTitleLen, "subject", "too_long")
 	v.require(w.Grade != "", "grade", "required")
 	v.require(len([]rune(w.Grade)) <= maxTitleLen, "grade", "too_long")
+	v.require(w.SchoolStage == "" || w.SchoolStage.Valid(), "school_stage", "invalid")
 	// O plano anual cobre o ano todo: o assunto vira foco opcional. Com base
 	// no livro, o assunto também é opcional (o livro diz do que se trata).
 	v.require(w.Theme != "" || w.IsAnnual() || w.FromBook(), "theme", "required")

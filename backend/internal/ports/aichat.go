@@ -32,9 +32,10 @@ type BNCCSkill struct {
 // como ferramenta antes de citar habilidades, em vez de lembrar de memória.
 type BNCCSearcher interface {
 	// SearchSkills busca por palavra-chave ou código (term), com filtro
-	// opcional de disciplina e ano. term vazio com disciplina e ano lista as
+	// opcional de disciplina e ano. stage (EI, EF, EM) fixa a etapa;
+	// vazio, a etapa sai da série. term vazio com disciplina e ano lista as
 	// habilidades daquele recorte.
-	SearchSkills(term, subject, grade string, limit int) []BNCCSkill
+	SearchSkills(term, stage, subject, grade string, limit int) []BNCCSkill
 }
 
 // ChatAI é o mesmo provedor dos planos, usado no assistente conversacional.

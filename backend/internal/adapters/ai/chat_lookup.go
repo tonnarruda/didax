@@ -145,7 +145,7 @@ func (c *Claude) runLookup(ctx context.Context, raw json.RawMessage) (string, bo
 	if strings.TrimSpace(in.Termo) == "" {
 		limit = listLimit
 	}
-	skills := c.bncc.SearchSkills(in.Termo, in.Disciplina, in.Ano, limit)
+	skills := c.bncc.SearchSkills(in.Termo, "", in.Disciplina, in.Ano, limit)
 	if c.log != nil {
 		codes := make([]string, 0, len(skills))
 		for _, s := range skills {

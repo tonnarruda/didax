@@ -22,7 +22,7 @@ type stubSearcher struct {
 	calls [][3]string
 }
 
-func (s *stubSearcher) SearchSkills(term, subject, grade string, limit int) []ports.BNCCSkill {
+func (s *stubSearcher) SearchSkills(term, stage, subject, grade string, limit int) []ports.BNCCSkill {
 	s.mu.Lock()
 	s.calls = append(s.calls, [3]string{term, subject, grade})
 	s.mu.Unlock()

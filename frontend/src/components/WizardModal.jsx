@@ -3,6 +3,7 @@ import { useNavigate } from 'react-router-dom'
 
 import { listClasses } from '../api/classes.js'
 import { clarifyPlan, generatePlan, searchBNCCSkills } from '../api/lessonPlans.js'
+import { ALL_GRADES, gradesForStage, stageOfGrade, stagesFor } from '../lib/schoolStage.js'
 import { teacherOptions } from '../lib/teacherOptions.js'
 import { Banner, Spinner } from './ui.jsx'
 import Tuco from './Tuco.jsx'
@@ -55,20 +56,8 @@ const SUBJECTS = [
   'Ensino Religioso',
 ]
 
-const GRADES = [
-  '1º ano',
-  '2º ano',
-  '3º ano',
-  '4º ano',
-  '5º ano',
-  '6º ano',
-  '7º ano',
-  '8º ano',
-  '9º ano',
-  '1º ano EM',
-  '2º ano EM',
-  '3º ano EM',
-]
+// Séries por etapa: Infantil, Fundamental e Médio (lib/schoolStage).
+const GRADES = ALL_GRADES
 
 const MIN_DURATION = 10
 const MAX_DURATION = 300
@@ -259,6 +248,7 @@ const SECTION_STEP = {
 const initialForm = {
   subject: 'Matemática',
   grade: '5º ano',
+  school_stage: 'EF',
   theme: '',
   knowledge_objects: '',
   learning_objectives: '',
@@ -329,7 +319,8 @@ export default function WizardModal() {
   // Os valores padrão do formulário podem não ser de nenhuma turma do professor.
   useEffect(() => {
     if (gradeOptions?.length && !gradeOptions.includes(form.grade)) {
-      setForm((f) => ({ ...f, grade: gradeOptions[0] }))
+      const grade = gradeOptions[0]
+      setForm((f) => ({ ...f, grade, school_stage: stageOfGrade(grade) || f.school_stage }))
     }
   }, [gradeOptions]) // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -402,9 +393,11 @@ export default function WizardModal() {
       setBnccLoading(true)
       try {
         const res = await searchBNCCSkills(q, {
+          stage: form.school_stage,
           subject: form.subject,
           grade: form.grade,
-          limit: 40,
+          // Infantil: a etapa inteira (93 objetivos), não só os primeiros.
+          limit: form.school_stage === 'EI' ? 100 : 40,
           signal: ctrl.signal,
         })
         setBnccHits(res.items ?? [])
@@ -418,7 +411,7 @@ export default function WizardModal() {
       clearTimeout(timer)
       ctrl.abort()
     }
-  }, [bnccQuery, form.subject, form.grade, step])
+  }, [bnccQuery, form.subject, form.grade, form.school_stage, step])
 
   const annual = form.kind === 'anual'
   const fromBook = form.base === 'livro'
@@ -525,6 +518,7 @@ export default function WizardModal() {
     const payload = {
       subject: form.subject,
       grade: form.grade,
+      school_stage: form.school_stage,
       theme: form.theme.trim(),
       knowledge_objects: parts.join('\n') || undefined,
       learning_objectives: objectives || undefined,
@@ -902,6 +896,23 @@ function BriefingStep({
           )}
         </label>
 
+        <ChoiceGroup
+          className="ac-stage"
+          label="Etapa de ensino"
+          value={form.school_stage}
+          onChange={(stage) => {
+            if (stage === form.school_stage) return
+            const grades = gradesForStage(stage, gradeOptions ?? GRADES)
+            // Habilidade de outra etapa não serve: a BNCC muda de código.
+            set({
+              school_stage: stage,
+              grade: grades.includes(form.grade) ? form.grade : grades[0] ?? '',
+              skills: form.skills.filter((sk) => sk.code.toUpperCase().startsWith(stage)),
+            })
+          }}
+          options={stagesFor(gradeOptions ?? GRADES)}
+        />
+
         <div className="ac-brief__row3">
           <label className="ac-field">
             <span className="ac-field__label">
@@ -933,7 +944,7 @@ function BriefingStep({
               onChange={(e) => set({ grade: e.target.value })}
               disabled={!gradeOptions}
             >
-              {(gradeOptions ?? [form.grade]).map((g) => (
+              {(gradeOptions ? gradesForStage(form.school_stage, gradeOptions) : [form.grade]).map((g) => (
                 <option key={g} value={g}>
                   {g}
                 </option>
@@ -1209,6 +1220,11 @@ function BriefingStep({
                 placeholder="Buscar por código ou palavra-chave…"
                 autoFocus
               />
+              {form.school_stage === 'EI' && (
+                <span className="wz-bncc__scope">
+                  Educação Infantil: todos os objetivos da etapa, começando pelo grupo etário da série.
+                </span>
+              )}
               {bnccLoading && <span className="wz-bncc__loading">Buscando…</span>}
               <ul className="wz-bncc__hits" role="listbox">
                 {bnccHits.length === 0 && !bnccLoading && (
@@ -1483,9 +1499,9 @@ function wait(ms) {
 }
 
 /** Grupo de opções em cartões (tipo de plano, ponto de partida). */
-function ChoiceGroup({ label, value, onChange, options }) {
+function ChoiceGroup({ label, value, onChange, options, className = '' }) {
   return (
-    <fieldset className="ac-choice__group">
+    <fieldset className={`ac-choice__group ${className}`.trim()}>
       <legend className="ac-field__label">{label}</legend>
       <div className="ac-choice__opts" role="radiogroup" aria-label={label}>
         {options.map((o) => (

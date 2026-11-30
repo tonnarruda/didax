@@ -99,6 +99,7 @@ func (r updateRequest) toInput() plans.UpdateInput {
 type generateRequest struct {
 	Subject            string              `json:"subject"`
 	Grade              string              `json:"grade"`
+	SchoolStage        string              `json:"school_stage"`
 	Theme              string              `json:"theme"`
 	Skills             []refRequest        `json:"skills"`
 	KnowledgeObjects   string              `json:"knowledge_objects"`
@@ -132,6 +133,7 @@ func (r generateRequest) toWizard() lessonplan.WizardInput {
 	return lessonplan.WizardInput{
 		Subject:            r.Subject,
 		Grade:              r.Grade,
+		SchoolStage:        lessonplan.SchoolStage(r.SchoolStage),
 		Theme:              r.Theme,
 		Skills:             toRefs(r.Skills),
 		KnowledgeObjects:   r.KnowledgeObjects,
@@ -339,6 +341,7 @@ type contentResponse struct {
 type wizardResponse struct {
 	Subject            string               `json:"subject"`
 	Grade              string               `json:"grade"`
+	SchoolStage        string               `json:"school_stage,omitempty"`
 	Theme              string               `json:"theme"`
 	Skills             []refResponse        `json:"skills"`
 	KnowledgeObjects   string               `json:"knowledge_objects,omitempty"`
@@ -464,6 +467,7 @@ func newPlanResponse(p *lessonplan.Plan) planResponse {
 		out.WizardInput = &wizardResponse{
 			Subject:            w.Subject,
 			Grade:              w.Grade,
+			SchoolStage:        string(w.SchoolStage),
 			Theme:              w.Theme,
 			Skills:             skills,
 			KnowledgeObjects:   w.KnowledgeObjects,

@@ -440,6 +440,12 @@ func (s *Server) searchBNCC(w http.ResponseWriter, r *http.Request) {
 	q := strings.TrimSpace(r.URL.Query().Get("q"))
 	subject := strings.TrimSpace(r.URL.Query().Get("subject"))
 	grade := strings.TrimSpace(r.URL.Query().Get("grade"))
+	stage := strings.ToUpper(strings.TrimSpace(r.URL.Query().Get("stage")))
+	if stage != "" && !lessonplan.SchoolStage(stage).Valid() {
+		s.writeError(w, r, lessonplan.Invalid("etapa inválida",
+			lessonplan.FieldError{Field: "stage", Reason: "invalid"}))
+		return
+	}
 	limit := 20
 	if raw := r.URL.Query().Get("limit"); raw != "" {
 		n, err := strconv.Atoi(raw)
@@ -451,7 +457,7 @@ func (s *Server) searchBNCC(w http.ResponseWriter, r *http.Request) {
 		limit = n
 	}
 	items := s.bncc.Search(bncc.Query{
-		Q: q, Subject: subject, Grade: grade, Limit: limit,
+		Q: q, Stage: stage, Subject: subject, Grade: grade, Limit: limit,
 	})
 	if items == nil {
 		items = []bncc.Skill{}

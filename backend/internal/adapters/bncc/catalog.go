@@ -5,9 +5,12 @@ package bncc
 import (
 	"encoding/json"
 	"os"
+	"sort"
 	"strconv"
 	"strings"
 	"unicode"
+
+	"github.com/tonnarruda/didax/backend/internal/domain/lessonplan"
 )
 
 // Skill é uma habilidade (ou competência) do catálogo BNCC.
@@ -29,7 +32,11 @@ type Skill struct {
 
 // Query filtra a busca do catálogo.
 type Query struct {
-	Q       string // código ou palavra-chave (opcional se Subject+Grade preenchidos)
+	Q string // código ou palavra-chave (opcional se Subject+Grade preenchidos)
+	// Stage é a etapa: EI, EF ou EM. Vazia, sai da série. Na Educação
+	// Infantil a busca traz todos os objetivos da etapa, sem filtrar por
+	// série nem disciplina: a BNCC do Infantil não tem nenhuma das duas.
+	Stage   string
 	Subject string // disciplina do wizard (ex.: Matemática)
 	Grade   string // série do wizard (ex.: 4º ano, 1º ano EM)
 	Limit   int
@@ -124,16 +131,14 @@ func (c *Catalog) Search(q Query) []Skill {
 	subject := fold(q.Subject)
 	grade := strings.TrimSpace(q.Grade)
 
-	stage, year, gradeOK := parseGrade(grade)
-	comp := componentFor(subject, stage)
-
-	if needle == "" && subject == "" && grade == "" {
+	if needle == "" && subject == "" && grade == "" && q.Stage == "" {
 		return nil
 	}
+	sc := resolveScope(q.Stage, subject, grade)
 
 	out := make([]Skill, 0, limit)
 	for _, s := range c.items {
-		if !matchScope(s, stage, year, gradeOK, comp, subject) {
+		if !sc.match(s) {
 			continue
 		}
 		if needle != "" {
@@ -142,11 +147,74 @@ func (c *Catalog) Search(q Query) []Skill {
 			}
 		}
 		out = append(out, s)
-		if len(out) >= limit {
+		// No Infantil, junta tudo antes de cortar: o grupo da série vem
+		// primeiro e pode estar no fim do catálogo.
+		if len(out) >= limit && sc.group == "" {
 			break
 		}
 	}
+	sc.firstGroup(out)
+	if len(out) > limit {
+		out = out[:limit]
+	}
 	return out
+}
+
+// scope é o recorte do catálogo pedido pela busca.
+type scope struct {
+	stage   string // EI, EF, EM ou vazio (sem etapa: só a disciplina filtra)
+	group   string // só no Infantil: grupo etário da série, que vem primeiro
+	year    int
+	gradeOK bool // série reconhecida (EF/EM com ano)
+	comp    string
+	subject string
+}
+
+// resolveScope monta o recorte. stage explícito vence a série; sem ele, a
+// etapa sai da série ("Infantil 5" é Educação Infantil, não 5º ano).
+func resolveScope(stage, subjectFolded, grade string) scope {
+	st := lessonplan.SchoolStageOrInfer(lessonplan.SchoolStage(strings.ToUpper(strings.TrimSpace(stage))), grade)
+	if st == lessonplan.SchoolStageInfantil {
+		return scope{stage: "EI", group: lessonplan.InfantilAgeGroup(grade)}
+	}
+	gStage, year, ok := parseGrade(grade)
+	switch st {
+	case lessonplan.SchoolStageFundamental, lessonplan.SchoolStageMedio:
+		gStage = string(st)
+		// Médio sem ano é a etapa inteira; Fundamental sem ano filtra só
+		// pela etapa (e pela disciplina, se houver).
+		ok = year > 0 || st == lessonplan.SchoolStageMedio
+	default:
+		if !ok {
+			gStage = ""
+		}
+	}
+	return scope{stage: gStage, year: year, gradeOK: ok, comp: componentFor(subjectFolded, gStage), subject: subjectFolded}
+}
+
+// unknownSubject diz que a disciplina pedida não existe no catálogo. Na
+// Educação Infantil a disciplina não conta.
+func (sc scope) unknownSubject() bool {
+	return sc.stage != "EI" && sc.subject != "" && sc.comp == ""
+}
+
+// firstGroup põe primeiro os objetivos do grupo etário da série (Infantil 5
+// → EI03), mantendo a ordem do catálogo dentro de cada parte. Os outros
+// grupos continuam na lista: a etapa inteira vale.
+func (sc scope) firstGroup(items []Skill) {
+	if sc.group == "" {
+		return
+	}
+	sort.SliceStable(items, func(i, j int) bool {
+		return items[i].AgeGroup == sc.group && items[j].AgeGroup != sc.group
+	})
+}
+
+func (sc scope) match(s Skill) bool {
+	if sc.stage != "" && s.Stage != sc.stage {
+		return false
+	}
+	return matchScope(s, sc.stage, sc.year, sc.gradeOK, sc.comp, sc.subject)
 }
 
 func matchScope(s Skill, stage string, year int, gradeOK bool, comp, subject string) bool {

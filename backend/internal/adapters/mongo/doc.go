@@ -81,6 +81,7 @@ type annualUnitDoc struct {
 type wizardDoc struct {
 	Subject            string          `bson:"subject"`
 	Grade              string          `bson:"grade"`
+	SchoolStage        string          `bson:"school_stage,omitempty"`
 	Theme              string          `bson:"theme"`
 	Skills             []refDoc        `bson:"skills,omitempty"`
 	KnowledgeObjects   string          `bson:"knowledge_objects,omitempty"`
@@ -227,6 +228,7 @@ func toPlanDoc(p *lessonplan.Plan) planDoc {
 		d.WizardInput = &wizardDoc{
 			Subject:            w.Subject,
 			Grade:              w.Grade,
+			SchoolStage:        string(w.SchoolStage),
 			Theme:              w.Theme,
 			Skills:             skills,
 			KnowledgeObjects:   w.KnowledgeObjects,
@@ -375,6 +377,7 @@ func (d planDoc) toDomain() *lessonplan.Plan {
 		p.WizardInput = &lessonplan.WizardInput{
 			Subject:            w.Subject,
 			Grade:              w.Grade,
+			SchoolStage:        lessonplan.SchoolStage(w.SchoolStage),
 			Theme:              w.Theme,
 			Skills:             skills,
 			KnowledgeObjects:   w.KnowledgeObjects,

@@ -155,11 +155,14 @@ export async function generatePlan(wizard, signal, files = null, onProgress = nu
   return json
 }
 
-/** Busca habilidades BNCC por código/palavra-chave, filtradas por disciplina e série. */
-export function searchBNCCSkills(q, { subject, grade, limit = 20, signal } = {}) {
+/**
+ * Busca habilidades BNCC por código/palavra-chave. stage (EI, EF, EM) fixa a
+ * etapa: no Infantil vem toda a etapa; Fundamental e Médio seguem a série.
+ */
+export function searchBNCCSkills(q, { stage, subject, grade, limit = 20, signal } = {}) {
   return request('/bncc/skills', {
     signal,
-    query: { q: q || undefined, subject, grade, limit },
+    query: { q: q || undefined, stage: stage || undefined, subject, grade, limit },
   })
 }
 

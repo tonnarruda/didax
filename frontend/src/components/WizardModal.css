@@ -616,6 +616,14 @@
   color: var(--text-muted);
 }
 
+/* Educação Infantil: a busca traz a etapa inteira; diz isso ao professor. */
+.wz-bncc__scope {
+  display: block;
+  padding: 6px 12px 0;
+  font-size: 12px;
+  color: var(--text-muted);
+}
+
 .wz-bncc__hits {
   list-style: none;
   margin: 0;
@@ -1549,4 +1557,14 @@
   background: transparent;
   color: var(--text-muted);
   cursor: pointer;
+}
+
+/* Etapa de ensino: três opções lado a lado, uma coluna no celular. */
+.ac-stage .ac-choice__opts {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+@media (max-width: 720px) {
+  .ac-stage .ac-choice__opts {
+    grid-template-columns: 1fr;
+  }
 }
