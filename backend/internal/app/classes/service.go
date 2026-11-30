@@ -25,6 +25,8 @@ type Service struct {
 	// users é opcional: com ele, matricular por e-mail usa o ID da conta do
 	// aluno, e a matrícula passa a valer no login dele (A1). Ligado em main.go.
 	users ports.UserDirectory
+	// accounts cria a conta e o convite do aluno adicionado (opcional).
+	accounts StudentAccounts
 	// relinkers recebem a troca de ID da matrícula (A1) para migrar o que
 	// outros módulos gravaram com o ID antigo. Ligados em main.go.
 	relinkers []StudentRelinker
@@ -210,54 +212,73 @@ type AddStudentInput struct {
 	Email string
 }
 
-// AddStudent inclui um aluno na turma.
+// AddStudent inclui um aluno na turma. Com contas de aluno ligadas, cria a
+// conta e o convite (ver Enroll); aqui o convite é descartado.
 func (s *Service) AddStudent(ctx context.Context, actor lessonplan.Actor, classID string, in AddStudentInput) (*classroom.Class, error) {
+	c, _, err := s.Enroll(ctx, actor, classID, in)
+	return c, err
+}
+
+// Enroll inclui um aluno na turma e, com contas de aluno ligadas, cria a
+// conta de acesso dele (pendente) e o convite para definir a senha. E-mail de
+// uma conta de aluno da escola reaproveita a conta: sem convite novo.
+func (s *Service) Enroll(ctx context.Context, actor lessonplan.Actor, classID string, in AddStudentInput) (*classroom.Class, *StudentInvite, error) {
 	if err := actor.Validate(); err != nil {
-		return nil, err
+		return nil, nil, err
 	}
-	if !lessonplan.CanCreate(actor) {
-		return nil, lessonplan.Forbidden("apenas professores podem adicionar alunos")
+	if !canEnroll(actor) {
+		return nil, nil, lessonplan.Forbidden("apenas professores e coordenação podem adicionar alunos")
 	}
 	c, err := s.load(ctx, actor, classID)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
-	id, err := s.studentID(ctx, actor.TenantID, in.Email)
+	id, existing, err := s.resolveStudent(ctx, actor.TenantID, in.Email)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	if c.HasStudent(id) {
-		return nil, lessonplan.Conflict("este aluno já está nesta turma")
+		return nil, nil, lessonplan.Conflict("este aluno já está nesta turma")
 	}
+	// Valida nome e e-mail antes de criar a conta: dado inválido não deixa
+	// conta órfã para trás.
 	if _, err := c.AddStudent(id, in.Name, in.Email, s.clock.Now()); err != nil {
-		return nil, err
+		return nil, nil, err
+	}
+	var inv *StudentInvite
+	if !existing && s.accounts != nil && s.users != nil {
+		st := c.Students[len(c.Students)-1]
+		if inv, err = s.createAccount(ctx, actor.TenantID, c.ID, id, st.Name, domainid.NormalizeEmail(st.Email)); err != nil {
+			return nil, nil, err
+		}
 	}
 	if err := s.repo.UpdateClass(ctx, c); err != nil {
-		return nil, err
+		return nil, nil, err
 	}
-	return c, nil
+	return c, inv, nil
 }
 
-// studentID decide o ID da matrícula. Se o e-mail é de uma conta de aluno da
-// mesma escola, usa o ID da conta: é por ele que o resto do sistema reconhece
-// a matrícula (Class.HasStudent). Antes, todo aluno recebia um ID aleatório e
-// a aluna que entrava com a própria conta não via turma nenhuma (A1).
-func (s *Service) studentID(ctx context.Context, tenantID, email string) (string, error) {
+// resolveStudent decide o ID da matrícula. Se o e-mail é de uma conta de
+// aluno da mesma escola, usa o ID da conta (existing = true): é por ele que o
+// resto do sistema reconhece a matrícula (Class.HasStudent). Antes, todo aluno
+// recebia um ID aleatório e a aluna que entrava com a própria conta não via
+// turma nenhuma (A1). Sem conta, o ID novo vira o ID da conta criada.
+func (s *Service) resolveStudent(ctx context.Context, tenantID, email string) (string, bool, error) {
 	email = domainid.NormalizeEmail(email)
 	if s.users == nil || email == "" {
-		return s.ids.NewID("stu"), nil
+		return s.ids.NewID("stu"), false, nil
 	}
 	u, err := s.users.FindUserByEmail(ctx, email)
 	if err != nil {
 		if lessonplan.CodeOf(err) == lessonplan.CodeNotFound {
-			return s.ids.NewID("stu"), nil
+			return s.ids.NewID("stu"), false, nil
 		}
-		return "", err
+		return "", false, err
 	}
 	if u.TenantID != tenantID || u.Role != lessonplan.RoleStudent {
-		return s.ids.NewID("stu"), nil
+		return s.ids.NewID("stu"), false, nil
 	}
-	return u.ID, nil
+	return u.ID, true, nil
 }
 
 // LinkStudentAccount repara matrículas feitas antes do vínculo por e-mail: a

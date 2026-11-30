@@ -245,6 +245,7 @@ func (s *Server) Handler() http.Handler {
 	authed.HandleFunc("DELETE /v1/classes/{id}", s.deleteClass)
 	authed.HandleFunc("POST /v1/classes/{id}/students", s.addStudent)
 	authed.HandleFunc("DELETE /v1/classes/{id}/students/{studentId}", s.removeStudent)
+	authed.HandleFunc("POST /v1/classes/{id}/students/{studentId}/access", s.studentAccess)
 	authed.HandleFunc("PUT /v1/classes/{id}/attendance", s.upsertAttendance)
 	authed.HandleFunc("GET /v1/classes/{id}/attendance", s.listAttendance)
 

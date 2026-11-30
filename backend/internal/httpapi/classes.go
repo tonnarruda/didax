@@ -1,7 +1,9 @@
 package httpapi
 
 import (
+	"log/slog"
 	"net/http"
+	"time"
 
 	"github.com/tonnarruda/didax/backend/internal/app/classes"
 	"github.com/tonnarruda/didax/backend/internal/domain/attendance"
@@ -53,9 +55,12 @@ type attendanceResponse struct {
 }
 
 type studentResponse struct {
-	ID        string `json:"id"`
-	Name      string `json:"name"`
-	Email     string `json:"email,omitempty"`
+	ID    string `json:"id"`
+	Name  string `json:"name"`
+	Email string `json:"email,omitempty"`
+	// Access é a situação da conta do aluno (none, pending, active, disabled).
+	// Só na leitura da turma por quem a gerencia.
+	Access    string `json:"access,omitempty"`
 	CreatedAt string `json:"created_at"`
 }
 
@@ -142,7 +147,75 @@ func (s *Server) getClass(w http.ResponseWriter, r *http.Request) {
 		s.writeError(w, r, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, newClassResponse(c, lessonplan.IsStudent(actorFrom(r.Context()))))
+	writeJSON(w, http.StatusOK, s.classWithAccess(r, c))
+}
+
+// classWithAccess monta a turma com a situação de acesso de cada aluno, para
+// professor e coordenação. Aluno recebe a turma sem e-mails nem acesso.
+func (s *Server) classWithAccess(r *http.Request, c *classroom.Class) classResponse {
+	actor := actorFrom(r.Context())
+	out := newClassResponse(c, lessonplan.IsStudent(actor))
+	if lessonplan.IsStudent(actor) {
+		return out
+	}
+	ids := make([]string, 0, len(c.Students))
+	for _, st := range c.Students {
+		ids = append(ids, st.ID)
+	}
+	access, err := s.classes.StudentsAccess(r.Context(), ids)
+	if err != nil {
+		s.log.WarnContext(r.Context(), "turma: situação de acesso dos alunos falhou", slog.String("error", err.Error()))
+		return out
+	}
+	for i := range out.Students {
+		out.Students[i].Access = access[out.Students[i].ID]
+	}
+	return out
+}
+
+// studentInviteResponse é o convite do aluno, para o professor copiar o link.
+type studentInviteResponse struct {
+	StudentID string    `json:"student_id"`
+	Name      string    `json:"name"`
+	Login     string    `json:"login"`
+	Username  string    `json:"username,omitempty"`
+	Link      string    `json:"link"`
+	ExpiresAt time.Time `json:"expires_at"`
+}
+
+func (s *Server) studentInvite(r *http.Request, inv *classes.StudentInvite) (*studentInviteResponse, error) {
+	if inv == nil {
+		return nil, nil
+	}
+	base, err := s.baseURL(r)
+	if err != nil {
+		return nil, err
+	}
+	return &studentInviteResponse{
+		StudentID: inv.StudentID, Name: inv.Name, Login: inv.Login, Username: inv.Username,
+		Link: inviteURL(base, inv.Token), ExpiresAt: inv.ExpiresAt.UTC(),
+	}, nil
+}
+
+// studentAccess cria a conta do aluno matriculado sem acesso, ou emite um
+// convite novo (vale como troca de senha para quem já entrou).
+func (s *Server) studentAccess(w http.ResponseWriter, r *http.Request) {
+	if s.classes == nil {
+		s.writeError(w, r, lessonplan.Internal("módulo de turmas indisponível", nil))
+		return
+	}
+	inv, err := s.classes.StudentAccess(r.Context(), actorFrom(r.Context()), r.PathValue("id"), r.PathValue("studentId"))
+	if err != nil {
+		s.writeError(w, r, err)
+		return
+	}
+	out, err := s.studentInvite(r, inv)
+	if err != nil {
+		s.writeError(w, r, err)
+		return
+	}
+	w.Header().Set("Cache-Control", "no-store")
+	writeJSON(w, http.StatusOK, out)
 }
 
 func (s *Server) updateClass(w http.ResponseWriter, r *http.Request) {
@@ -188,14 +261,25 @@ func (s *Server) addStudent(w http.ResponseWriter, r *http.Request) {
 		s.writeError(w, r, err)
 		return
 	}
-	c, err := s.classes.AddStudent(r.Context(), actorFrom(r.Context()), r.PathValue("id"), classes.AddStudentInput{
+	c, inv, err := s.classes.Enroll(r.Context(), actorFrom(r.Context()), r.PathValue("id"), classes.AddStudentInput{
 		Name: req.Name, Email: req.Email,
 	})
 	if err != nil {
 		s.writeError(w, r, err)
 		return
 	}
-	writeJSON(w, http.StatusCreated, newClassResponse(c, lessonplan.IsStudent(actorFrom(r.Context()))))
+	// A turma volta como sempre; com conta criada, o convite vem junto para o
+	// professor copiar o link (o token só existe nesta resposta).
+	invite, err := s.studentInvite(r, inv)
+	if err != nil {
+		s.writeError(w, r, err)
+		return
+	}
+	w.Header().Set("Cache-Control", "no-store")
+	writeJSON(w, http.StatusCreated, struct {
+		classResponse
+		Invite *studentInviteResponse `json:"invite,omitempty"`
+	}{s.classWithAccess(r, c), invite})
 }
 
 func (s *Server) removeStudent(w http.ResponseWriter, r *http.Request) {

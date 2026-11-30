@@ -276,6 +276,9 @@ func runWithContext(rootCtx context.Context) error {
 		if displayNames != nil {
 			idsvc.WithDisplayNames(displayNames)
 		}
+		// Aluno adicionado na turma pelo professor ou pela coordenação ganha
+		// conta pendente e convite, no padrão do backoffice.
+		classesSvc.WithStudentAccounts(classes.IdentityAccounts(idsvc))
 		// A1: no login do aluno, matrículas antigas (ID aleatório, mesmo
 		// e-mail) passam a usar o ID da conta.
 		idsvc.OnStudentSession(func(ctx context.Context, u *domainid.User) error {

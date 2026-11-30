@@ -45,6 +45,17 @@ export function addStudent(classId, { name, email }, signal) {
   })
 }
 
+/**
+ * Cria a conta do aluno que só tem matrícula, ou gera um link novo (também
+ * serve para redefinir a senha). Devolve o convite: { name, login, link, expires_at }.
+ */
+export function studentAccess(classId, studentId, signal) {
+  return request(
+    `${base}/${encodeURIComponent(classId)}/students/${encodeURIComponent(studentId)}/access`,
+    { method: 'POST', signal },
+  )
+}
+
 export function removeStudent(classId, studentId, signal) {
   return request(
     `${base}/${encodeURIComponent(classId)}/students/${encodeURIComponent(studentId)}`,

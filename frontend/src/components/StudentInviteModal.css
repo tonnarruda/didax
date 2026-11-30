@@ -1,0 +1,52 @@
+.invite {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.invite__lead,
+.invite__note {
+  margin: 0;
+  font-size: 14px;
+  line-height: 1.5;
+  color: var(--text-muted);
+}
+.invite__note {
+  font-size: 13px;
+}
+
+.invite__field {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.invite__label {
+  font-size: 12.5px;
+  font-weight: var(--w-semibold);
+  color: var(--text-muted);
+}
+
+.invite__row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+.invite__value {
+  flex: 1 1 auto;
+  min-width: 0;
+  padding: 8px 12px;
+  border-radius: var(--r-sm);
+  background: var(--surface-soft);
+  color: var(--text-strong);
+  font-size: 15px;
+  overflow-wrap: anywhere;
+}
+.invite__link {
+  flex: 1 1 auto;
+  min-width: 0;
+  font-size: 13px;
+}
+.invite__copy {
+  flex: 0 0 auto;
+}

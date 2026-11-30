@@ -200,10 +200,8 @@ func TestCoordinatorCannotMutateClass(t *testing.T) {
 	}{
 		{"Update", func() error { _, err := svc.Update(ctx, coord, c.ID, classes.UpdateInput{Name: &name}); return err }},
 		{"Delete", func() error { return svc.Delete(ctx, coord, c.ID) }},
-		{"AddStudent", func() error {
-			_, err := svc.AddStudent(ctx, coord, c.ID, classes.AddStudentInput{Name: "Aluno"})
-			return err
-		}},
+		// AddStudent saiu da lista: a coordenação matricula e cria a conta do
+		// aluno (pedido de 2026-11-30); ver TestEnroll* em accounts_test.go.
 		{"RemoveStudent", func() error { _, err := svc.RemoveStudent(ctx, coord, c.ID, "stu_x"); return err }},
 		{"UpsertAttendance", func() error {
 			_, err := svc.UpsertAttendance(ctx, coord, c.ID, classes.AttendanceInput{Date: "2026-07-30"})

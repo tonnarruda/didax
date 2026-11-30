@@ -517,3 +517,49 @@
   color: var(--didax-primary);
   font-weight: var(--w-medium);
 }
+
+/* Acesso do aluno: selo da situação e a ação (criar acesso, novo link). */
+.student-list__access-wrap {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.student-list__access {
+  flex: 0 0 auto;
+  padding: 3px 9px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: var(--w-semibold);
+  white-space: nowrap;
+}
+.student-list__access--warn {
+  background: #fef3c7;
+  color: #92400e;
+}
+.student-list__access--muted {
+  background: var(--surface-soft);
+  color: var(--text-muted);
+}
+.student-list__action {
+  flex: 0 0 auto;
+  min-height: 32px;
+  padding: 5px 12px;
+  font-size: 13px;
+  white-space: nowrap;
+}
+
+@media (max-width: 720px) {
+  .student-list__row {
+    flex-wrap: wrap;
+  }
+  .student-list__info {
+    flex-basis: calc(100% - 100px);
+  }
+  /* Selo e ação descem para a linha de baixo, alinhados ao nome. */
+  .student-list__access-wrap {
+    flex-basis: 100%;
+    flex-wrap: wrap;
+    padding-left: 48px;
+  }
+}

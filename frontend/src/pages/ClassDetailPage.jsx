@@ -6,6 +6,7 @@ import {
   getClass,
   listAttendance,
   removeStudent,
+  studentAccess,
   updateClass,
   upsertAttendance,
 } from '../api/classes.js'
@@ -19,6 +20,8 @@ import { Banner, Field, Modal, Spinner, StatusBadge } from '../components/ui.jsx
 import { IconChevronLeft, IconPencil, IconPlus, IconTrash } from '../components/icons/Icons.jsx'
 import { useRole } from '../hooks/useRole.jsx'
 import ClassGradebook from '../components/ClassGradebook.jsx'
+import StudentInviteModal from '../components/StudentInviteModal.jsx'
+import { accessInfo } from '../lib/studentAccess.js'
 import { ownAttendance } from '../lib/classGroups.js'
 import { useAuth } from '../hooks/useAuth.jsx'
 import './ClassesPages.css'
@@ -46,7 +49,12 @@ export default function ClassDetailPage() {
   const navigate = useNavigate()
   const [params, setParams] = useSearchParams()
   const rawTab = params.get('tab') || 'overview'
-  const { readOnly, href, isStudent } = useRole()
+  const { readOnly, href, isStudent, isCoordinator } = useRole()
+  // Matricular (e criar a conta do aluno) vale para o professor e também para a
+  // coordenação, que no resto da turma só lê.
+  const canEnroll = !readOnly || isCoordinator
+  const [invite, setInvite] = useState(null)
+  const [accessBusy, setAccessBusy] = useState(null)
   const { user } = useAuth()
   // Aluno não abre aba de professor nem pela URL.
   const tab = isStudent && TABS.find((t) => t.id === rawTab)?.staffOnly ? 'overview' : rawTab
@@ -107,15 +115,36 @@ export default function ClassDetailPage() {
     e.preventDefault()
     setBusy(true)
     try {
-      const updated = await addStudent(id, form)
+      const { invite: created, ...updated } = await addStudent(id, form)
       setData(updated)
       setAdding(false)
       setForm({ name: '', email: '' })
-      setFeedback({ tone: 'success', text: 'Aluno adicionado.' })
+      if (created) setInvite(created)
+      else setFeedback({ tone: 'success', text: 'Aluno adicionado. Ele já tinha acesso ao Didax.' })
     } catch (err) {
       setFeedback({ tone: 'error', text: err.userMessage || err.message })
     } finally {
       setBusy(false)
+    }
+  }
+
+  const giveAccess = async (student) => {
+    if (student.access === 'active') {
+      const ok = await confirm({
+        title: 'Redefinir a senha?',
+        message: <><strong>{student.name}</strong> recebe um link novo para criar outra senha. A senha atual continua valendo até o link ser usado.</>,
+        confirmLabel: 'Gerar link',
+      })
+      if (!ok) return
+    }
+    setAccessBusy(student.id)
+    try {
+      setInvite(await studentAccess(id, student.id))
+      reload()
+    } catch (err) {
+      setFeedback({ tone: 'error', text: err.userMessage || err.message })
+    } finally {
+      setAccessBusy(null)
     }
   }
 
@@ -313,7 +342,7 @@ export default function ClassDetailPage() {
             <>
               <header className="class-panel__head">
                 <h2 className="class-panel__title">Alunos</h2>
-                {!readOnly && (
+                {canEnroll && (
                   <button type="button" className="btn btn--primary" onClick={() => setAdding(true)}>
                     <IconPlus /> Adicionar alunos
                   </button>
@@ -325,12 +354,12 @@ export default function ClassDetailPage() {
                   <div className="class-empty__icon" aria-hidden="true">
                     🎓
                   </div>
-                  <h3 className="class-empty__title">{readOnly ? 'Nenhum aluno nesta turma' : 'Traga seus alunos para a turma'}</h3>
-                  {!readOnly && (
+                  <h3 className="class-empty__title">{canEnroll ? 'Traga seus alunos para a turma' : 'Nenhum aluno nesta turma'}</h3>
+                  {canEnroll && (
                     <>
                       <p className="class-empty__text">
-                        Adicione alunos manualmente para organizar a turma. Depois eles poderão
-                        receber recursos e avaliações.
+                        Cada aluno adicionado ganha o próprio acesso ao Didax: você recebe um link
+                        para mandar a ele ou ao responsável criar a senha.
                       </p>
                       <button
                         type="button"
@@ -353,6 +382,27 @@ export default function ClassDetailPage() {
                         <strong>{s.name}</strong>
                         {s.email && !isStudent ? <span>{s.email}</span> : null}
                       </span>
+                      {canEnroll && (() => {
+                        const info = accessInfo(s.access)
+                        if (!info.label && !info.action) return null
+                        return (
+                          <span className="student-list__access-wrap">
+                            {info.label && (
+                              <span className={`student-list__access student-list__access--${info.tone}`}>{info.label}</span>
+                            )}
+                            {info.action && (
+                              <button
+                                type="button"
+                                className="btn btn--ghost student-list__action"
+                                disabled={accessBusy === s.id}
+                                onClick={() => giveAccess(s)}
+                              >
+                                {accessBusy === s.id ? <Spinner /> : null} {info.action}
+                              </button>
+                            )}
+                          </span>
+                        )
+                      })()}
                       {!readOnly && (
                         <button
                           type="button"
@@ -657,7 +707,9 @@ export default function ClassDetailPage() {
         </Modal>
       )}
 
-      {!readOnly && adding && (
+      {invite && <StudentInviteModal invite={invite} onClose={() => setInvite(null)} />}
+
+      {canEnroll && adding && (
         <Modal
           title="Adicionar aluno"
           onClose={() => !busy && setAdding(false)}
@@ -695,7 +747,11 @@ export default function ClassDetailPage() {
                 autoFocus
               />
             </Field>
-            <Field label="E-mail" htmlFor="student-email" hint="Opcional">
+            <Field
+              label="E-mail"
+              htmlFor="student-email"
+              hint="Opcional. Com e-mail, ele entra pelo e-mail; sem, pelo usuário nome.sobrenome."
+            >
               <input
                 id="student-email"
                 className="input"

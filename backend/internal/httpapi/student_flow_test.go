@@ -461,7 +461,7 @@ func TestAssessmentGetReportsSubmissionCount(t *testing.T) {
 	}
 	f.call(stuToken, http.MethodPost, "/v1/corrections", map[string]any{
 		"assessment_id": asmID, "class_id": class,
-		"answers":       []map[string]any{{"item_index": 0, "text": "1822"}},
+		"answers": []map[string]any{{"item_index": 0, "text": "1822"}},
 	})
 	if got := f.call(prof, http.MethodGet, "/v1/assessments/"+asmID, nil)["submission_count"]; got != float64(1) {
 		t.Fatalf("com envio: submission_count = %#v, quer 1", got)
