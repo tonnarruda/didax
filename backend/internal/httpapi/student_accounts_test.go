@@ -199,3 +199,54 @@ func TestStudentAccessForEnrollmentWithoutAccount(t *testing.T) {
 		t.Fatalf("convite novo = %d %s", rec.Code, rec.Body)
 	}
 }
+
+// "Criar acesso para todos": só quem está sem conta ganha conta e link; quem
+// já tem conta não perde o link já enviado; um e-mail ocupado não trava os
+// demais.
+func TestStudentsAccessAllCreatesOnlyMissing(t *testing.T) {
+	f := newAccountsFlow(t)
+	prof, _ := f.login("ana@escola.didax")
+	class := f.call(prof, http.MethodPost, "/v1/classes", map[string]any{"name": "5º A"})["id"].(string)
+	withAccount := f.call(prof, http.MethodPost, "/v1/classes/"+class+"/students", map[string]any{"name": "Já Tem"})["invite"].(map[string]any)
+
+	c, err := f.repo.FindClassByID(t.Context(), "sch_a", class)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, st := range []struct{ id, name, email string }{
+		{"stu_a1", "Caio Reis", ""},
+		{"stu_a2", "Duda Melo", "duda@familia.com"},
+		{"stu_a3", "Célia Errada", "celia@escola.didax"}, // e-mail da coordenadora
+	} {
+		if _, err := c.AddStudent(st.id, st.name, st.email, time.Now()); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := f.repo.UpdateClass(t.Context(), c); err != nil {
+		t.Fatal(err)
+	}
+
+	res := f.call(prof, http.MethodPost, "/v1/classes/"+class+"/students/access", nil)
+	got := map[string]string{}
+	for _, it := range res["invites"].([]any) {
+		inv := it.(map[string]any)
+		got[inv["student_id"].(string)] = inv["login"].(string)
+	}
+	if len(got) != 2 || got["stu_a1"] != "caio.reis" || got["stu_a2"] != "duda@familia.com" {
+		t.Fatalf("convites = %v, quer só caio.reis e duda@familia.com", got)
+	}
+	fails := res["failures"].([]any)
+	if len(fails) != 1 || fails[0].(map[string]any)["student_id"] != "stu_a3" {
+		t.Fatalf("falhas = %v, quer só stu_a3", fails)
+	}
+	// O link de quem já tinha conta continua valendo.
+	if rec := doJSON(f.handler, http.MethodPost, "/v1/auth/invites/accept",
+		map[string]string{"token": inviteToken(t, withAccount), "password": "Senha!forte1"}, nil); rec.Code >= 300 {
+		t.Fatalf("link anterior perdeu a validade: %d %s", rec.Code, rec.Body)
+	}
+	// Repetir não cria nada de novo.
+	again := f.call(prof, http.MethodPost, "/v1/classes/"+class+"/students/access", nil)
+	if n := len(again["invites"].([]any)); n != 0 {
+		t.Fatalf("segunda vez criou %d convites", n)
+	}
+}

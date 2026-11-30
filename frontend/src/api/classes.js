@@ -56,6 +56,11 @@ export function studentAccess(classId, studentId, signal) {
   )
 }
 
+/** Cria a conta de todos os alunos da turma sem acesso: { invites, failures }. */
+export function studentsAccessAll(classId, signal) {
+  return request(`${base}/${encodeURIComponent(classId)}/students/access`, { method: 'POST', signal })
+}
+
 export function removeStudent(classId, studentId, signal) {
   return request(
     `${base}/${encodeURIComponent(classId)}/students/${encodeURIComponent(studentId)}`,

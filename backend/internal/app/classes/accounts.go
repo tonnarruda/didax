@@ -178,3 +178,49 @@ func (a identityAccounts) IssueInvite(ctx context.Context, userID string) (Stude
 		Token: inv.Token, ExpiresAt: inv.ExpiresAt,
 	}, nil
 }
+
+// AccessFailure é um aluno que ficou sem conta na criação em lote.
+type AccessFailure struct {
+	StudentID string
+	Name      string
+	Err       error
+}
+
+// StudentsAccessAll cria a conta de todos os alunos da turma que só têm
+// matrícula. Quem já tem conta fica como está: um link novo invalidaria o que
+// o professor talvez já tenha mandado. Um aluno que falha (e-mail de outra
+// conta) não impede os demais; a falha volta na lista.
+func (s *Service) StudentsAccessAll(ctx context.Context, actor lessonplan.Actor, classID string) ([]StudentInvite, []AccessFailure, error) {
+	if err := actor.Validate(); err != nil {
+		return nil, nil, err
+	}
+	if !canEnroll(actor) {
+		return nil, nil, lessonplan.Forbidden("apenas professores e coordenação dão acesso a alunos")
+	}
+	if s.accounts == nil || s.users == nil {
+		return nil, nil, lessonplan.Internal("contas de aluno indisponíveis", nil)
+	}
+	c, err := s.load(ctx, actor, classID)
+	if err != nil {
+		return nil, nil, err
+	}
+	invites := []StudentInvite{}
+	failures := []AccessFailure{}
+	for _, st := range c.Students {
+		if _, err := s.users.FindUserByID(ctx, st.ID); err == nil {
+			continue
+		} else if lessonplan.CodeOf(err) != lessonplan.CodeNotFound {
+			return nil, nil, err
+		}
+		inv, err := s.createAccount(ctx, actor.TenantID, c.ID, st.ID, st.Name, domainid.NormalizeEmail(st.Email))
+		if err != nil {
+			if lessonplan.CodeOf(err) == lessonplan.CodeValidation || lessonplan.CodeOf(err) == lessonplan.CodeConflict {
+				failures = append(failures, AccessFailure{StudentID: st.ID, Name: st.Name, Err: err})
+				continue
+			}
+			return nil, nil, err
+		}
+		invites = append(invites, *inv)
+	}
+	return invites, failures, nil
+}

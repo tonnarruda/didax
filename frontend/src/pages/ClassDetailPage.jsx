@@ -7,6 +7,7 @@ import {
   listAttendance,
   removeStudent,
   studentAccess,
+  studentsAccessAll,
   updateClass,
   upsertAttendance,
 } from '../api/classes.js'
@@ -21,6 +22,7 @@ import { IconChevronLeft, IconPencil, IconPlus, IconTrash } from '../components/
 import { useRole } from '../hooks/useRole.jsx'
 import ClassGradebook from '../components/ClassGradebook.jsx'
 import StudentInviteModal from '../components/StudentInviteModal.jsx'
+import BulkInviteModal from '../components/BulkInviteModal.jsx'
 import { accessInfo } from '../lib/studentAccess.js'
 import { ownAttendance } from '../lib/classGroups.js'
 import { useAuth } from '../hooks/useAuth.jsx'
@@ -55,6 +57,7 @@ export default function ClassDetailPage() {
   const canEnroll = !readOnly || isCoordinator
   const [invite, setInvite] = useState(null)
   const [accessBusy, setAccessBusy] = useState(null)
+  const [bulk, setBulk] = useState(null)
   const { user } = useAuth()
   // Aluno não abre aba de professor nem pela URL.
   const tab = isStudent && TABS.find((t) => t.id === rawTab)?.staffOnly ? 'overview' : rawTab
@@ -148,6 +151,24 @@ export default function ClassDetailPage() {
     }
   }
 
+  const giveAccessAll = async (count) => {
+    const ok = await confirm({
+      title: `Criar acesso para ${count === 1 ? '1 aluno' : `${count} alunos`}?`,
+      message: 'Cada aluno sem acesso ganha a conta e um link para criar a senha. Quem já tem acesso continua como está.',
+      confirmLabel: 'Criar acessos',
+    })
+    if (!ok) return
+    setAccessBusy('all')
+    try {
+      setBulk(await studentsAccessAll(id))
+      reload()
+    } catch (err) {
+      setFeedback({ tone: 'error', text: err.userMessage || err.message })
+    } finally {
+      setAccessBusy(null)
+    }
+  }
+
   const remove = async (studentId, name) => {
     const ok = await confirm({
       title: 'Remover aluno da turma?',
@@ -233,6 +254,7 @@ export default function ClassDetailPage() {
   }
 
   const students = klass.students ?? []
+  const withoutAccess = students.filter((s) => s.access === 'none').length
 
   return (
     <div className="page">
@@ -343,9 +365,21 @@ export default function ClassDetailPage() {
               <header className="class-panel__head">
                 <h2 className="class-panel__title">Alunos</h2>
                 {canEnroll && (
-                  <button type="button" className="btn btn--primary" onClick={() => setAdding(true)}>
-                    <IconPlus /> Adicionar alunos
-                  </button>
+                  <div className="module-actions">
+                    {withoutAccess > 0 && (
+                      <button
+                        type="button"
+                        className="btn btn--ghost"
+                        disabled={accessBusy === 'all'}
+                        onClick={() => giveAccessAll(withoutAccess)}
+                      >
+                        {accessBusy === 'all' ? <Spinner /> : null} Criar acesso para todos ({withoutAccess})
+                      </button>
+                    )}
+                    <button type="button" className="btn btn--primary" onClick={() => setAdding(true)}>
+                      <IconPlus /> Adicionar alunos
+                    </button>
+                  </div>
                 )}
               </header>
 
@@ -708,6 +742,7 @@ export default function ClassDetailPage() {
       )}
 
       {invite && <StudentInviteModal invite={invite} onClose={() => setInvite(null)} />}
+      {bulk && <BulkInviteModal result={bulk} className={klass?.name} onClose={() => setBulk(null)} />}
 
       {canEnroll && adding && (
         <Modal

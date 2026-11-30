@@ -36,3 +36,23 @@ export function inviteMessage(invite) {
     invite.link,
   ].join('\n')
 }
+
+/** Várias mensagens de convite, separadas por linha em branco. */
+export function invitesText(invites) {
+  return invites.map(inviteMessage).join('\n\n')
+}
+
+function csvCell(v) {
+  const s = String(v ?? '')
+  return /[;"\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s
+}
+
+/**
+ * Planilha dos convites (separador ";", o que o Excel em português abre
+ * direto): aluno, usuário, link e validade.
+ */
+export function invitesCSV(invites) {
+  const rows = [['Aluno', 'Usuário', 'Link para criar a senha', 'Vale até']]
+  for (const inv of invites) rows.push([inv.name, inv.login, inv.link, inviteUntil(inv.expires_at)])
+  return '﻿' + rows.map((r) => r.map(csvCell).join(';')).join('\r\n')
+}

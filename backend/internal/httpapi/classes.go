@@ -1,6 +1,7 @@
 package httpapi
 
 import (
+	"errors"
 	"log/slog"
 	"net/http"
 	"time"
@@ -213,6 +214,47 @@ func (s *Server) studentAccess(w http.ResponseWriter, r *http.Request) {
 	if err != nil {
 		s.writeError(w, r, err)
 		return
+	}
+	w.Header().Set("Cache-Control", "no-store")
+	writeJSON(w, http.StatusOK, out)
+}
+
+// studentsAccessAll cria a conta de todos os alunos sem acesso da turma e
+// devolve os convites (para copiar ou baixar) e quem ficou de fora.
+func (s *Server) studentsAccessAll(w http.ResponseWriter, r *http.Request) {
+	if s.classes == nil {
+		s.writeError(w, r, lessonplan.Internal("módulo de turmas indisponível", nil))
+		return
+	}
+	invites, failures, err := s.classes.StudentsAccessAll(r.Context(), actorFrom(r.Context()), r.PathValue("id"))
+	if err != nil {
+		s.writeError(w, r, err)
+		return
+	}
+	type failure struct {
+		StudentID string `json:"student_id"`
+		Name      string `json:"name"`
+		Message   string `json:"message"`
+	}
+	out := struct {
+		Invites  []studentInviteResponse `json:"invites"`
+		Failures []failure               `json:"failures"`
+	}{Invites: []studentInviteResponse{}, Failures: []failure{}}
+	for i := range invites {
+		inv, err := s.studentInvite(r, &invites[i])
+		if err != nil {
+			s.writeError(w, r, err)
+			return
+		}
+		out.Invites = append(out.Invites, *inv)
+	}
+	for _, f := range failures {
+		msg := f.Err.Error()
+		var e *lessonplan.Error
+		if errors.As(f.Err, &e) {
+			msg = e.Message
+		}
+		out.Failures = append(out.Failures, failure{StudentID: f.StudentID, Name: f.Name, Message: msg})
 	}
 	w.Header().Set("Cache-Control", "no-store")
 	writeJSON(w, http.StatusOK, out)
