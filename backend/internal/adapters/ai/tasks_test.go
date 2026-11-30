@@ -6,9 +6,13 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"strings"
+	"sync"
 	"testing"
 
 	"github.com/anthropics/anthropic-sdk-go"
+
+	"github.com/tonnarruda/didax/backend/internal/domain/lessonplan"
+	"github.com/tonnarruda/didax/backend/internal/ports"
 )
 
 func TestParseTaskHeader(t *testing.T) {
@@ -136,5 +140,62 @@ func TestCallSendsTaskSettingsAndToolChoice(t *testing.T) {
 		if body.ToolChoice.Type != tc.wantChoice {
 			t.Fatalf("%s: tool_choice = %q, want %q", tc.model, body.ToolChoice.Type, tc.wantChoice)
 		}
+	}
+}
+
+func TestParseTaskStrictFlag(t *testing.T) {
+	t.Parallel()
+	off, err := parseTask("x", "---\nmodel: claude-sonnet-5-5\nstrict: false\n---\nTexto")
+	if err != nil || !off.loose {
+		t.Fatalf("strict: false → loose = %v, err %v; quer true", off.loose, err)
+	}
+	on, err := parseTask("x", "---\nmodel: claude-sonnet-5-5\n---\nTexto")
+	if err != nil || on.loose {
+		t.Fatalf("sem strict → loose = %v, err %v; quer false (strict ligado)", on.loose, err)
+	}
+}
+
+// Prod 2026-11-30: com strict, a geração de questões e de prova devolvia um
+// item vazio. As questões vão sem strict; o plano continua com strict.
+func TestQuestionsToolGoesWithoutStrictPlanKeepsIt(t *testing.T) {
+	t.Parallel()
+	var mu sync.Mutex
+	strictByTool := map[string]bool{}
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		var body struct {
+			Tools []struct {
+				Name   string `json:"name"`
+				Strict *bool  `json:"strict"`
+			} `json:"tools"`
+		}
+		_ = json.NewDecoder(r.Body).Decode(&body)
+		mu.Lock()
+		for _, tl := range body.Tools {
+			strictByTool[tl.Name] = tl.Strict != nil && *tl.Strict
+		}
+		mu.Unlock()
+		if len(body.Tools) > 0 && body.Tools[0].Name == "emitir_questoes" {
+			streamToolUse(w, "emitir_questoes", questionsToolInputJSON(), "tool_use")
+			return
+		}
+		streamToolUse(w, toolName, planToolInputJSON(), "tool_use")
+	}))
+	t.Cleanup(srv.Close)
+	c := testClaude(t, srv.URL, 0)
+	if _, err := c.GenerateQuestions(context.Background(), ports.QuestionGeneration{
+		Theme: "Frações", Subject: "Matemática", Grade: "5º ano", Count: 1,
+	}); err != nil {
+		t.Fatalf("GenerateQuestions: %v", err)
+	}
+	if _, err := c.Generate(context.Background(), lessonplan.WizardInput{
+		Subject: "Matemática", Grade: "5º ano", Theme: "Frações", DurationMinutes: 50,
+	}); err != nil {
+		t.Fatalf("Generate: %v", err)
+	}
+	if strictByTool["emitir_questoes"] {
+		t.Fatal("emitir_questoes foi com strict")
+	}
+	if !strictByTool[toolName] {
+		t.Fatal("o plano perdeu o strict")
 	}
 }

@@ -37,12 +37,18 @@ type taskPrompt struct {
 	model     string // vazio: AI_MODEL
 	effort    string // vazio: AI_EFFORT
 	maxTokens int    // zero: AI_MAX_TOKENS
+	// loose desliga o strict da ferramenta. Nas questões, o strict fez o
+	// modelo devolver um item vazio (válido no esquema) em vez das questões
+	// pedidas; sem ele, a saída é conferida e saneada no código.
+	loose bool
 }
 
 type taskHeader struct {
 	Model     string `yaml:"model"`
 	Effort    string `yaml:"effort"`
 	MaxTokens int    `yaml:"max_tokens"`
+	// Strict false desliga o strict da ferramenta (padrão: ligado).
+	Strict *bool `yaml:"strict"`
 }
 
 // userContentIsolationRule impede que texto do professor ou do aluno vire instrução.
@@ -124,6 +130,7 @@ func parseTask(name, raw string) (taskPrompt, error) {
 		t.model = strings.TrimSpace(h.Model)
 		t.effort = strings.ToLower(strings.TrimSpace(h.Effort))
 		t.maxTokens = h.MaxTokens
+		t.loose = h.Strict != nil && !*h.Strict
 		body = after
 	}
 

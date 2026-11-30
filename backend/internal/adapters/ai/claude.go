@@ -213,7 +213,7 @@ func (c *Claude) callToolBlocks(ctx context.Context, task taskPrompt, blocks []a
 	tool := anthropic.ToolParam{
 		Name:        name,
 		Description: anthropic.String(description),
-		Strict:      anthropic.Bool(true),
+		Strict:      anthropic.Bool(!task.loose),
 		InputSchema: schema,
 	}
 
@@ -224,6 +224,18 @@ func (c *Claude) callToolBlocks(ctx context.Context, task taskPrompt, blocks []a
 		tools:    []anthropic.ToolUnionParam{{OfTool: &tool}},
 		choice:   forcedChoice(model, name),
 	})
+	if c.log != nil {
+		// Uma linha por chamada: qual modelo respondeu, como parou e quanto
+		// escreveu. Sem conteúdo do professor.
+		c.log.InfoContext(ctx, "ia: chamada",
+			slog.String("tarefa", task.name),
+			slog.String("model", string(model)),
+			slog.Bool("strict", !task.loose),
+			slog.String("stop_reason", string(msg.StopReason)),
+			slog.Int64("tokens_saida", msg.Usage.OutputTokens),
+			slog.Bool("ok", err == nil),
+		)
+	}
 	if err != nil {
 		return nil, err
 	}
