@@ -13,7 +13,8 @@ import GenerateExamForm, {
 } from '../components/GenerateExamForm.jsx'
 import QuestionBankPicker, { bankQuestionToItem } from '../components/QuestionBankPicker.jsx'
 import QuestionCard from '../components/QuestionCard.jsx'
-import { IconChevronLeft, IconDownload, IconPlus, IconQuestionBank, IconSparkles, IconTrash } from '../components/icons/Icons.jsx'
+import QuestionEditor from '../components/QuestionEditor.jsx'
+import { IconChevronLeft, IconDownload, IconPlus, IconQuestionBank, IconSparkles } from '../components/icons/Icons.jsx'
 import ExportExamModal from '../components/ExportExamModal.jsx'
 import { PanelError, PanelLoading } from '../components/PanelState.jsx'
 import { Banner, Field, Modal, Spinner, StatusBadge } from '../components/ui.jsx'
@@ -60,6 +61,10 @@ export default function AssessmentEditorPage() {
     { deps: [id], immediate: !isNew },
   )
   const { data: classes, loading: classesLoading } = useAsync((signal) => listClasses(signal))
+  // Com envio, o servidor recusa mudar o que afeta a correção (A7): a tela
+  // trava antes, em vez de deixar editar e recusar no Salvar.
+  const submissions = Number(data?.submission_count ?? 0)
+  const gradingLocked = submissions > 0
   const { data: term } = useAsync((signal) => getTerm(undefined, signal))
 
   useEffect(() => {
@@ -290,7 +295,7 @@ export default function AssessmentEditorPage() {
         <section className="card module-card">
           <div className="class-panel__head">
             <h2 className="module-section-title">Questões</h2>
-            {!readOnly && (
+            {!readOnly && !gradingLocked && (
               <div className="module-actions">
                 <button className="btn btn--ghost" type="button" onClick={() => setPickingFromBank(true)}>
                   <IconQuestionBank /> Adicionar do banco
@@ -308,6 +313,12 @@ export default function AssessmentEditorPage() {
               </div>
             )}
           </div>
+          {!readOnly && gradingLocked && (
+            <p className="module-list__meta" style={{ marginBottom: 8 }}>
+              {submissions === 1 ? '1 aluno já respondeu' : `${submissions} alunos já responderam`}: dá para corrigir
+              enunciado, dificuldade e BNCC, mas não incluir ou tirar questões, nem mudar alternativas, gabarito ou peso.
+            </p>
+          )}
           {form.items.length > 0 && (
             <p className="module-list__meta" style={{ marginBottom: 12 }}>
               Soma dos pesos: {form.items.reduce((sum, item) => sum + (Number(item.points) || 0), 0)}
@@ -318,22 +329,15 @@ export default function AssessmentEditorPage() {
             {form.items.length === 0 && <p className="module-list__meta">{readOnly ? 'Nenhuma questão nesta avaliação.' : 'Adicione ao menos uma questão para publicar.'}</p>}
             {form.items.map((item, index) => (
               !readOnly && (editingIndex === index || !item.prompt.trim()) ? (
-                <div className="assessment-item" key={index}>
-                  <div className="assessment-item__fields">
-                    <textarea className="module-textarea" rows="3" aria-label={`Enunciado da questão ${index + 1}`} placeholder="Enunciado" value={item.prompt} onChange={(e) => updateItem(index, { prompt: e.target.value })} required />
-                    <select className="module-select" aria-label={`Tipo da questão ${index + 1}`} value={item.type} onChange={(e) => updateItem(index, { type: e.target.value })}><option value="open">Aberta</option><option value="mcq">Múltipla escolha</option><option value="true_false">Verdadeiro ou falso</option></select>
-                    <select className="module-select" aria-label={`Dificuldade da questão ${index + 1}`} value={item.difficulty || 'medium'} onChange={(e) => updateItem(index, { difficulty: e.target.value })}><option value="easy">Fácil</option><option value="medium">Médio</option><option value="hard">Difícil</option></select>
-                    <label className="module-list__meta">
-                      Peso
-                      <input className="module-input" aria-label={`Peso da questão ${index + 1}`} type="number" min="0.1" step="0.1" value={item.points} onChange={(e) => updateItem(index, { points: e.target.value })} required />
-                    </label>
-                    {item.type === 'mcq' && <textarea className="module-textarea assessment-item__choices" rows="3" placeholder="Alternativas, uma por linha" value={(item.choices ?? []).join('\n')} onChange={(e) => updateItem(index, { choices: e.target.value.split('\n') })} />}
-                    <textarea className="module-textarea" rows="2" placeholder="Resposta esperada (gabarito)" value={item.answer} onChange={(e) => updateItem(index, { answer: e.target.value })} required />
-                    <input className="module-input" aria-label={`BNCC da questão ${index + 1}`} placeholder="Códigos BNCC, separados por vírgula" value={(item.skill_codes ?? []).join(', ')} onChange={(e) => updateItem(index, { skill_codes: e.target.value.split(',').map((value) => value.trim()).filter(Boolean) })} />
-                    <button className="btn btn--ghost" type="button" onClick={() => setEditingIndex(null)}>Concluir</button>
-                  </div>
-                  <button className="module-icon-button" type="button" aria-label={`Remover questão ${index + 1}`} onClick={() => { removeItem(index); setEditingIndex(null) }}><IconTrash /></button>
-                </div>
+                <QuestionEditor
+                  key={index}
+                  item={item}
+                  index={index}
+                  onChange={(next) => updateItem(index, next)}
+                  onDone={() => setEditingIndex(null)}
+                  onRemove={() => { removeItem(index); setEditingIndex(null) }}
+                  locked={gradingLocked}
+                />
               ) : (
                 <QuestionCard
                   key={index}
@@ -341,7 +345,7 @@ export default function AssessmentEditorPage() {
                   index={index}
                   showPoints
                   onEdit={readOnly ? undefined : () => setEditingIndex(index)}
-                  onRemove={readOnly ? undefined : () => removeItem(index)}
+                  onRemove={readOnly || gradingLocked ? undefined : () => removeItem(index)}
                 />
               )
             ))}

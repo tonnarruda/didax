@@ -440,3 +440,33 @@ func TestStudentSeesPointsPerQuestion(t *testing.T) {
 		t.Fatalf("item_scores = %v / %v", q1, q2)
 	}
 }
+
+// Edição no cartão: a tela trava o que muda a correção quando a prova já tem
+// envio. A leitura da prova diz quantos envios há (só para quem edita).
+func TestAssessmentGetReportsSubmissionCount(t *testing.T) {
+	f := newStudentFlow(t)
+	prof, _ := f.login("ana@escola.didax")
+	stuToken, _ := f.login("ana.beatriz@aluno.didax")
+	class := f.call(prof, http.MethodPost, "/v1/classes", map[string]any{"name": "9º B"})["id"].(string)
+	f.call(prof, http.MethodPost, "/v1/classes/"+class+"/students",
+		map[string]any{"name": "Ana Beatriz", "email": "ana.beatriz@aluno.didax"})
+	asmID := f.call(prof, http.MethodPost, "/v1/assessments", map[string]any{
+		"title": "Prova", "subject": "História", "grade": "9º ano", "class_ids": []string{class},
+		"items": []map[string]any{{"prompt": "Ano?", "type": "mcq", "choices": []string{"1822", "1889"}, "answer": "1822", "points": 1}},
+	})["id"].(string)
+	f.call(prof, http.MethodPost, "/v1/assessments/"+asmID+"/publish", nil)
+
+	if got := f.call(prof, http.MethodGet, "/v1/assessments/"+asmID, nil)["submission_count"]; got != float64(0) {
+		t.Fatalf("sem envio: submission_count = %#v, quer 0", got)
+	}
+	f.call(stuToken, http.MethodPost, "/v1/corrections", map[string]any{
+		"assessment_id": asmID, "class_id": class,
+		"answers":       []map[string]any{{"item_index": 0, "text": "1822"}},
+	})
+	if got := f.call(prof, http.MethodGet, "/v1/assessments/"+asmID, nil)["submission_count"]; got != float64(1) {
+		t.Fatalf("com envio: submission_count = %#v, quer 1", got)
+	}
+	if _, ok := f.call(stuToken, http.MethodGet, "/v1/assessments/"+asmID, nil)["submission_count"]; ok {
+		t.Fatal("submission_count vazou para a aluna")
+	}
+}

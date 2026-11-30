@@ -127,8 +127,11 @@ type assessmentResponse struct {
 	// CountsForGradeDefault indica que segue o padrão do tipo, sem escolha explícita.
 	CountsForGradeDefault bool   `json:"counts_for_grade_default"`
 	PeriodID              string `json:"period_id"`
-	CreatedAt             string `json:"created_at"`
-	UpdatedAt             string `json:"updated_at"`
+	// SubmissionCount é quantos envios a avaliação recebeu (só para quem a
+	// edita). Com envio, o que muda a correção fica travado na tela.
+	SubmissionCount *int   `json:"submission_count,omitempty"`
+	CreatedAt       string `json:"created_at"`
+	UpdatedAt       string `json:"updated_at"`
 }
 
 func toAssessmentItems(values []assessmentItemRequest) []assessment.AssessmentItem {
@@ -209,12 +212,22 @@ func (s *Server) getAssessment(w http.ResponseWriter, r *http.Request) {
 		s.writeError(w, r, lessonplan.Internal("módulo de avaliações indisponível", nil))
 		return
 	}
-	value, err := s.assessments.Get(r.Context(), actorFrom(r.Context()), r.PathValue("id"))
+	actor := actorFrom(r.Context())
+	value, err := s.assessments.Get(r.Context(), actor, r.PathValue("id"))
 	if err != nil {
 		s.writeError(w, r, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, newAssessmentResponse(value))
+	out := newAssessmentResponse(value)
+	if !lessonplan.IsStudent(actor) {
+		n, err := s.assessments.SubmissionCount(r.Context(), value)
+		if err != nil {
+			s.writeError(w, r, err)
+			return
+		}
+		out.SubmissionCount = &n
+	}
+	writeJSON(w, http.StatusOK, out)
 }
 
 func (s *Server) updateAssessment(w http.ResponseWriter, r *http.Request) {

@@ -175,6 +175,20 @@ func (s *Service) Update(ctx context.Context, actor lessonplan.Actor, id string,
 	return value, nil
 }
 
+// SubmissionCount devolve quantos envios a avaliação recebeu. Com envio, a
+// tela trava o que muda a correção (tipo, alternativas, gabarito, pontos e
+// número de questões), a mesma regra de Update. Sem o repositório, zero.
+func (s *Service) SubmissionCount(ctx context.Context, value *assessment.Assessment) (int, error) {
+	if s.submissions == nil || value == nil {
+		return 0, nil
+	}
+	subs, err := s.submissions.ListSubmissions(ctx, value.TenantID, "", ports.CorrectionFilter{AssessmentID: value.ID})
+	if err != nil {
+		return 0, err
+	}
+	return len(subs), nil
+}
+
 // ensureNoSubmissions recusa mudar a correção de uma prova que já tem envio:
 // as respostas são casadas por posição, e trocar questão, gabarito ou pontos
 // corrigiria o aluno contra uma prova que ele não respondeu (A7).
@@ -182,14 +196,14 @@ func (s *Service) ensureNoSubmissions(ctx context.Context, value *assessment.Ass
 	if s.submissions == nil {
 		return nil
 	}
-	subs, err := s.submissions.ListSubmissions(ctx, value.TenantID, "", ports.CorrectionFilter{AssessmentID: value.ID})
+	n, err := s.SubmissionCount(ctx, value)
 	if err != nil {
 		return err
 	}
-	if len(subs) > 0 {
+	if n > 0 {
 		return lessonplan.Conflict(fmt.Sprintf(
 			"a avaliação já recebeu %d envio(s): não dá para mudar questões, gabarito ou pontos. "+
-				"Para outra versão, crie uma nova avaliação", len(subs)))
+				"Para outra versão, crie uma nova avaliação", n))
 	}
 	return nil
 }
