@@ -9,6 +9,7 @@ import (
 	"github.com/tonnarruda/didax/backend/internal/adapters/memrepo"
 	"github.com/tonnarruda/didax/backend/internal/app/backoffice"
 	appidentity "github.com/tonnarruda/didax/backend/internal/app/identity"
+	"github.com/tonnarruda/didax/backend/internal/domain/classroom"
 	domainid "github.com/tonnarruda/didax/backend/internal/domain/identity"
 	"github.com/tonnarruda/didax/backend/internal/domain/lessonplan"
 	"github.com/tonnarruda/didax/backend/internal/domain/operator"
@@ -262,5 +263,69 @@ func TestBackofficeNotConfigured(t *testing.T) {
 	}
 	if _, _, err := svc.VerifyOperator(context.Background(), "x"); err == nil {
 		t.Fatal("verify sem config aceitou")
+	}
+}
+
+// classesOf devolve "nome da turma" de cada usuário, pelo nome do usuário.
+func classesOf(t *testing.T, e boEnv, schoolID string) map[string]string {
+	t.Helper()
+	users, err := e.svc.SchoolUsers(context.Background(), schoolID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	out := map[string]string{}
+	for _, u := range users {
+		names := make([]string, 0, len(u.Classes))
+		for _, c := range u.Classes {
+			names = append(names, c.Name)
+		}
+		out[u.Name] = strings.Join(names, "|")
+	}
+	return out
+}
+
+// O backoffice mostra as turmas como o app: as do professor são as de que ele
+// é dono; as do aluno, as em que está matriculado. O ClassIDs do usuário não
+// conta (turma criada no app não entra nele; turma passada adiante não sai).
+func TestSchoolUsersClassesFollowOwnerAndEnrollment(t *testing.T) {
+	e := newBOEnv(t)
+	ctx := context.Background()
+	_, _ = e.svc.CreateSchool(ctx, "sch_a", testProfile("Escola A", 3))
+	// Fernanda está listada com a turma 5B, mas o dono da 5B é o João.
+	users := usersCSV + "professor;Fernanda Sales;fernanda@escola.com;;5B\n"
+	rep, err := e.svc.Import(ctx, parseInput(t, classesCSV, users))
+	if err != nil || rep.HasErrors() {
+		t.Fatal(err, rep.Errors)
+	}
+	got := classesOf(t, e, "sch_a")
+	if got["Fernanda Sales"] != "" || got["João Pedro"] != "5º ano B" || got["Bruno Melo"] != "5º ano A|5º ano B" {
+		t.Fatalf("depois da importação = %v", got)
+	}
+
+	// Turma criada pela Márcia no app: só o dono é gravado.
+	var marcia string
+	all, _ := e.svc.SchoolUsers(ctx, "sch_a")
+	for _, u := range all {
+		if u.Name == "Márcia Lima" {
+			marcia = u.ID
+		}
+	}
+	own, _ := classroom.New("cls_app", "sch_a", marcia, "9º ano C", "9º ano", "Ciências", e.clock.Now())
+	if err := e.repo.InsertClass(ctx, own); err != nil {
+		t.Fatal(err)
+	}
+	if got := classesOf(t, e, "sch_a"); got["Márcia Lima"] != "5º ano A|9º ano C" {
+		t.Fatalf("turma criada no app = %v", got["Márcia Lima"])
+	}
+
+	// Reimportação passa a 5A para o João: sai da Márcia, entra no João.
+	moved := strings.Replace(classesCSV, "Português;marcia@escola.com", "Português;joao.prof", 1)
+	rep, err = e.svc.Import(ctx, parseInput(t, moved, ""))
+	if err != nil || rep.HasErrors() {
+		t.Fatal(err, rep.Errors)
+	}
+	got = classesOf(t, e, "sch_a")
+	if got["Márcia Lima"] != "9º ano C" || got["João Pedro"] != "5º ano A|5º ano B" {
+		t.Fatalf("depois de trocar o dono = %v", got)
 	}
 }

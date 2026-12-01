@@ -111,20 +111,31 @@ func (s *Service) SchoolUsers(ctx context.Context, schoolID string) ([]UserView,
 	if err != nil {
 		return nil, err
 	}
-	byID := make(map[string]UserClass, len(classes))
+	// As turmas de cada usuário saem das turmas, como no app: o professor vê
+	// as que são dele (OwnerID) e o aluno as em que está matriculado. O
+	// ClassIDs do usuário não serve: turma criada pelo professor no app não
+	// entra nele, turma passada a outro professor numa reimportação não sai
+	// dele, e professor listado em usuarios.csv ganha a turma só ali, sem ser
+	// dono. O backoffice mostrava turma que o professor não via, e escondia a
+	// que ele via.
+	byUser := map[string][]UserClass{}
 	for _, c := range classes {
-		byID[c.ID] = UserClass{ID: c.ID, Name: c.Name, Subject: c.Subject}
+		uc := UserClass{ID: c.ID, Name: c.Name, Subject: c.Subject}
+		if c.OwnerID != "" {
+			byUser[c.OwnerID] = append(byUser[c.OwnerID], uc)
+		}
+		for _, st := range c.Students {
+			if st.ID != "" && st.ID != c.OwnerID {
+				byUser[st.ID] = append(byUser[st.ID], uc)
+			}
+		}
 	}
 	out := make([]UserView, 0, len(users))
 	for _, u := range users {
 		v := UserView{
 			ID: u.ID, Name: u.Name, Role: u.Role, Login: u.Login(), Email: u.Email, Username: u.Username,
 			Status: u.Status.Effective(), CreatedAt: u.CreatedAt,
-		}
-		for _, id := range u.ClassIDs {
-			if c, ok := byID[id]; ok {
-				v.Classes = append(v.Classes, c)
-			}
+			Classes: byUser[u.ID],
 		}
 		sort.Slice(v.Classes, func(i, j int) bool {
 			if v.Classes[i].Name != v.Classes[j].Name {
