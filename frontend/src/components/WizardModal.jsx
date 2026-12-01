@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useId, useMemo, useRef, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 
 import { listClasses } from '../api/classes.js'
@@ -876,7 +876,6 @@ function BriefingStep({
       <div className="ac-brief__main">
         <div className="ac-choice" role="group" aria-label="Como criar o plano">
           <ChoiceGroup
-            className="ac-plan-type"
             label="Tipo de plano"
             value={form.scope}
             onChange={(scope) => set({ scope, kind: scope === 'aula' ? 'aula' : 'anual', period_number: 1 })}
@@ -1541,25 +1540,32 @@ function wait(ms) {
 
 /** Grupo de opções em cartões (tipo de plano, ponto de partida). */
 function ChoiceGroup({ label, value, onChange, options, className = '' }) {
+  const id = useId()
+  const current = options.find((o) => o.value === value)
   return (
-    <fieldset className={`ac-choice__group ${className}`.trim()}>
-      <legend className="ac-field__label">{label}</legend>
-      <div className="ac-choice__opts" role="radiogroup" aria-label={label}>
+    <div className={`ac-field ac-choice__group ${className}`.trim()}>
+      <label className="ac-field__label" htmlFor={id}>
+        {label}
+      </label>
+      <select
+        id={id}
+        className="select"
+        value={value}
+        onChange={(e) => onChange(e.target.value)}
+        aria-describedby={current?.hint ? `${id}-hint` : undefined}
+      >
         {options.map((o) => (
-          <button
-            key={o.value}
-            type="button"
-            role="radio"
-            aria-checked={value === o.value}
-            className={`ac-choice__opt${value === o.value ? ' ac-choice__opt--on' : ''}`}
-            onClick={() => onChange(o.value)}
-          >
-            <span className="ac-choice__name">{o.label}</span>
-            <span className="ac-choice__hint">{o.hint}</span>
-          </button>
+          <option key={o.value} value={o.value}>
+            {o.label}
+          </option>
         ))}
-      </div>
-    </fieldset>
+      </select>
+      {current?.hint && (
+        <span className="ac-field__hint" id={`${id}-hint`}>
+          {current.hint}
+        </span>
+      )}
+    </div>
   )
 }
 
