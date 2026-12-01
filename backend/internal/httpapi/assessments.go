@@ -281,16 +281,24 @@ func (s *Server) generateAssessment(w http.ResponseWriter, r *http.Request) {
 		s.writeError(w, r, err)
 		return
 	}
+	sse, r := itemStream(w, r, req.Count)
 	value, err := s.assessments.Generate(r.Context(), actorFrom(r.Context()), assessments.GenerateInput{
 		Theme: req.Theme, Subject: req.Subject, Grade: req.Grade, Count: req.Count,
 		SkillCodes: req.SkillCodes, ClassIDs: req.ClassIDs, Rubric: req.Rubric,
 		Difficulty: req.Difficulty, Difficulties: req.Difficulties, Types: mapQuestionTypes(req.Types),
 	})
+	var body any
+	if err == nil {
+		body = newAssessmentResponse(value)
+	}
+	if s.finishStream(sse, r, err, body) {
+		return
+	}
 	if err != nil {
 		s.writeError(w, r, err)
 		return
 	}
-	writeJSON(w, http.StatusCreated, newAssessmentResponse(value))
+	writeJSON(w, http.StatusCreated, body)
 }
 
 func (s *Server) createAssessmentFromHandoff(w http.ResponseWriter, r *http.Request) {

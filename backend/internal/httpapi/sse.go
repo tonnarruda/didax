@@ -6,6 +6,8 @@ import (
 	"fmt"
 	"net/http"
 	"sync"
+
+	"github.com/tonnarruda/didax/backend/internal/domain/lessonplan"
 )
 
 // Geração com progresso (P2.4): com ?stream=1, a rota responde em SSE. Os
@@ -63,4 +65,45 @@ func (s *Server) sseError(sse *sseWriter, r *http.Request, err error) {
 	}
 	body["status"] = cw.status
 	sse.event("error", body)
+}
+
+// itemStream liga o progresso por item (questões e provas) quando a rota vem
+// com ?stream=1. Cada questão escrita pela IA vira um evento "progress" com
+// {done, total, retry}; done nunca passa de total. Sem stream, devolve o
+// contexto como veio e sse nil.
+func itemStream(w http.ResponseWriter, r *http.Request, total int) (*sseWriter, *http.Request) {
+	if r.URL.Query().Get("stream") != "1" {
+		return nil, r
+	}
+	sse := newSSE(w)
+	var mu sync.Mutex
+	last := -1 // o primeiro aviso (done=0, "começou a escrever") também sai
+	ctx := lessonplan.WithItemProgress(r.Context(), func(p lessonplan.ItemProgress) {
+		mu.Lock()
+		defer mu.Unlock()
+		done := min(max(p.Done, 0), total)
+		if p.Retry {
+			done = 0
+		} else if done == last {
+			return // nada novo para mostrar
+		}
+		last = done
+		sse.event("progress", map[string]any{"done": done, "total": total, "retry": p.Retry})
+	})
+	return sse, r.WithContext(ctx)
+}
+
+// finishStream fecha uma rota com itemStream: se o stream já começou, o
+// resultado (ou o erro) sai como evento; senão devolve false e o handler
+// responde em JSON comum.
+func (s *Server) finishStream(sse *sseWriter, r *http.Request, err error, result any) bool {
+	if sse == nil || !sse.started {
+		return false
+	}
+	if err != nil {
+		s.sseError(sse, r, err)
+		return true
+	}
+	sse.event("result", result)
+	return true
 }

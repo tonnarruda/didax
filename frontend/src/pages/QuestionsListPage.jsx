@@ -5,7 +5,9 @@ import { listClasses } from '../api/classes.js'
 import GenerateExamForm, {
   blankGenerateForm,
   canSubmitGenerate,
+  GenerateProgress,
   GenerateSubmitLabel,
+  mergeProgress,
   toGeneratePayload,
 } from '../components/GenerateExamForm.jsx'
 import Pagination from '../components/Pagination.jsx'
@@ -37,6 +39,7 @@ export default function QuestionsListPage() {
   const [generating, setGenerating] = useState(false)
   const [generateForm, setGenerateForm] = useState(() => blankGenerateForm())
   const [busy, setBusy] = useState(false)
+  const [progress, setProgress] = useState(null)
   const [feedback, setFeedback] = useState(null)
   // Erro de ação feita dentro de um modal: aparece no próprio modal, porque o
   // banner da página fica atrás do overlay e ninguém lê.
@@ -101,8 +104,9 @@ export default function QuestionsListPage() {
     delete payload.rubric
     setBusy(true)
     setModalError(null)
+    setProgress(null)
     try {
-      const result = await questions.generate(payload)
+      const result = await questions.generate(payload, undefined, (p) => setProgress((prev) => mergeProgress(prev, p)))
       const n = result.items?.length ?? 0
       setGenerating(false)
       setFeedback({ tone: 'success', text: `${n} ${n === 1 ? 'questão gerada e salva' : 'questões geradas e salvas'} no banco.` })
@@ -111,6 +115,7 @@ export default function QuestionsListPage() {
       setModalError({ tone: 'error', text: err.userMessage || err.message })
     } finally {
       setBusy(false)
+      setProgress(null)
     }
   }
 
@@ -230,6 +235,7 @@ export default function QuestionsListPage() {
           classes={classes?.items ?? []}
           classesLoading={classesLoading}
           busy={busy}
+          progress={progress}
           onClose={() => {
             if (busy) return
             setGenerating(false)
@@ -245,7 +251,7 @@ export default function QuestionsListPage() {
 }
 
 /** Gera questões direto no banco, sem montar avaliação: por isso sem turmas nem rubrica. */
-function GenerateQuestionsModal({ form, setForm, classes, classesLoading, busy, onClose, onSubmit, error, onDismissError }) {
+function GenerateQuestionsModal({ form, setForm, classes, classesLoading, busy, progress, onClose, onSubmit, error, onDismissError }) {
   const aiBlocked = useAIBlocked()
   return (
     <Modal
@@ -268,14 +274,18 @@ function GenerateQuestionsModal({ form, setForm, classes, classesLoading, busy, 
       )}
     >
       <ModalFeedback feedback={error} onDismiss={onDismissError} />
-      <GenerateExamForm
-        id="generate-questions"
-        form={form}
-        setForm={setForm}
-        classes={classes}
-        classesLoading={classesLoading}
-        onSubmit={onSubmit}
-      />
+      {busy && <GenerateProgress progress={progress} total={form.count} />}
+      {/* Escondido, não desmontado: um erro devolve o formulário como estava. */}
+      <div hidden={busy}>
+        <GenerateExamForm
+          id="generate-questions"
+          form={form}
+          setForm={setForm}
+          classes={classes}
+          classesLoading={classesLoading}
+          onSubmit={onSubmit}
+        />
+      </div>
     </Modal>
   )
 }

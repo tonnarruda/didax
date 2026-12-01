@@ -7,6 +7,7 @@
  */
 
 import { ApiError, ErrorCode, apiURL, authFetch, identityHeaders, request } from './client.js'
+import { apiErrorFrom, readEventStream } from './stream.js'
 
 const base = '/lesson-plans'
 
@@ -65,45 +66,6 @@ export function clarifyPlan(wizard, signal) {
   return request(`${base}/clarify`, { method: 'POST', body: wizard, signal })
 }
 
-function apiErrorFrom(envelope, status) {
-  return new ApiError({
-    code: envelope?.code ?? ErrorCode.internal,
-    message: envelope?.message ?? `HTTP ${status}`,
-    retryable: envelope?.retryable ?? status >= 500,
-    details: envelope?.details ?? [],
-    status,
-    userMessage: envelope?.message ?? `HTTP ${status}`,
-  })
-}
-
-/** Lê o SSE do generate (P2.4): avisa cada seção e devolve o plano do fim. */
-async function readPlanStream(response, onProgress) {
-  const reader = response.body.getReader()
-  const decoder = new TextDecoder()
-  let buffer = ''
-  for (;;) {
-    const { value, done } = await reader.read()
-    if (done) break
-    buffer += decoder.decode(value, { stream: true })
-    let cut
-    while ((cut = buffer.indexOf('\n\n')) >= 0) {
-      const raw = buffer.slice(0, cut)
-      buffer = buffer.slice(cut + 2)
-      let name = 'message'
-      let data = ''
-      for (const line of raw.split('\n')) {
-        if (line.startsWith('event: ')) name = line.slice(7)
-        else if (line.startsWith('data: ')) data += line.slice(6)
-      }
-      const payload = data ? JSON.parse(data) : null
-      if (name === 'progress') onProgress?.(payload?.section)
-      else if (name === 'plan') return payload
-      else if (name === 'error') throw apiErrorFrom(payload?.error, payload?.status ?? 500)
-    }
-  }
-  throw new ApiError({ code: ErrorCode.offline, message: 'a conexão caiu antes do fim da geração', retryable: true, status: 0 })
-}
-
 /**
  * FR-02 — gera o plano pelo wizard.
  *
@@ -143,7 +105,7 @@ export async function generatePlan(wizard, signal, files = null, onProgress = nu
     throw new ApiError({ code: ErrorCode.offline, message: 'falha de rede', retryable: true, status: 0 })
   }
   if ((response.headers.get('Content-Type') ?? '').startsWith('text/event-stream')) {
-    return readPlanStream(response, onProgress)
+    return readEventStream(response, 'plan', (payload) => onProgress?.(payload?.section))
   }
   let json = null
   try {

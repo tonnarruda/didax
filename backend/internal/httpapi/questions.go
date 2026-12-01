@@ -170,20 +170,28 @@ func (s *Server) generateQuestions(w http.ResponseWriter, r *http.Request) {
 		s.writeError(w, r, err)
 		return
 	}
+	sse, r := itemStream(w, r, req.Count)
 	values, err := s.questions.Generate(r.Context(), actorFrom(r.Context()), questions.GenerateInput{
 		Theme: req.Theme, Subject: req.Subject, Grade: req.Grade, Count: req.Count, SkillCodes: req.SkillCodes,
 		Difficulty: req.Difficulty, Difficulties: req.Difficulties,
 		Types: mapQuestionTypes(req.Types),
 	})
+	var body map[string]any
+	if err == nil {
+		items := make([]questionResponse, 0, len(values))
+		for _, value := range values {
+			items = append(items, newQuestionResponse(value))
+		}
+		body = map[string]any{"items": items}
+	}
+	if s.finishStream(sse, r, err, body) {
+		return
+	}
 	if err != nil {
 		s.writeError(w, r, err)
 		return
 	}
-	items := make([]questionResponse, 0, len(values))
-	for _, value := range values {
-		items = append(items, newQuestionResponse(value))
-	}
-	writeJSON(w, http.StatusCreated, map[string]any{"items": items})
+	writeJSON(w, http.StatusCreated, body)
 }
 
 func emptyStrings(values []string) []string {

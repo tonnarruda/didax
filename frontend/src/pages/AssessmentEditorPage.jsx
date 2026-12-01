@@ -8,6 +8,8 @@ import { getTerm } from '../api/terms.js'
 import GenerateExamForm, {
   blankGenerateForm,
   canSubmitGenerate,
+  GenerateProgress,
+  mergeProgress,
   GenerateSubmitLabel,
   toGeneratePayload,
 } from '../components/GenerateExamForm.jsx'
@@ -55,6 +57,7 @@ export default function AssessmentEditorPage() {
   const [modalFeedback, setModalFeedback] = useState(null)
   // ?gerar=1: a entrada foi "Gerar com IA" (lista ou Home), então o gerador já abre.
   const [generating, setGenerating] = useState(() => isNew && params.get('gerar') === '1')
+  const [genProgress, setGenProgress] = useState(null)
   const [generateForm, setGenerateForm] = useState(() => blankGenerateForm())
   const [editingIndex, setEditingIndex] = useState(null)
   const [exportOpen, setExportOpen] = useState(false)
@@ -176,13 +179,19 @@ export default function AssessmentEditorPage() {
     event.preventDefault()
     setBusy(true)
     setModalFeedback(null)
+    setGenProgress(null)
     try {
-      const created = await assessments.generate(toGeneratePayload(generateForm))
+      const created = await assessments.generate(
+        toGeneratePayload(generateForm),
+        undefined,
+        (p) => setGenProgress((prev) => mergeProgress(prev, p)),
+      )
       navigate(href(`/avaliacoes/${created.id}`), { replace: true })
     } catch (err) {
       setModalFeedback({ tone: 'error', text: err.userMessage || err.message })
     } finally {
       setBusy(false)
+      setGenProgress(null)
     }
   }
 
@@ -365,6 +374,7 @@ export default function AssessmentEditorPage() {
           classes={classes?.items ?? []}
           classesLoading={classesLoading}
           busy={busy}
+          progress={genProgress}
           onClose={() => {
             if (busy) return
             setGenerating(false)
@@ -408,7 +418,7 @@ export default function AssessmentEditorPage() {
   )
 }
 
-function GenerateAssessmentModal({ form, setForm, classes, classesLoading, busy, onClose, onSubmit, feedback, onDismissFeedback }) {
+function GenerateAssessmentModal({ form, setForm, classes, classesLoading, busy, progress, onClose, onSubmit, feedback, onDismissFeedback }) {
   const aiBlocked = useAIBlocked()
   return (
     <Modal
@@ -431,16 +441,20 @@ function GenerateAssessmentModal({ form, setForm, classes, classesLoading, busy,
       )}
     >
       <ModalFeedback feedback={feedback} onDismiss={onDismissFeedback} />
-      <GenerateExamForm
-        id="generate-assessment"
-        form={form}
-        setForm={setForm}
-        classes={classes}
-        classesLoading={classesLoading}
-        showClasses
-        showRubric
-        onSubmit={onSubmit}
-      />
+      {busy && <GenerateProgress progress={progress} total={form.count} finishing="Montando a prova…" />}
+      {/* Escondido, não desmontado: um erro devolve o formulário como estava. */}
+      <div hidden={busy}>
+        <GenerateExamForm
+          id="generate-assessment"
+          form={form}
+          setForm={setForm}
+          classes={classes}
+          classesLoading={classesLoading}
+          showClasses
+          showRubric
+          onSubmit={onSubmit}
+        />
+      </div>
     </Modal>
   )
 }
