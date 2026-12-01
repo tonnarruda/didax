@@ -129,11 +129,13 @@ type Input struct {
 // Patch contém uma atualização parcial.
 type Patch struct {
 	Title, Subject, Grade, Body *string
-	Type                        *Type
-	ClassIDs, Outline           *[]string
-	Slides                      *[]Slide
-	Theme                       *Theme
-	Status                      *Status
+	// SourcePlanID associa o material a um plano de aula; vazio desfaz.
+	SourcePlanID      *string
+	Type              *Type
+	ClassIDs, Outline *[]string
+	Slides            *[]Slide
+	Theme             *Theme
+	Status            *Status
 }
 
 // SlidesText escreve os slides como texto: título e tópicos, um slide por
@@ -217,6 +219,9 @@ func (m *Material) Update(p Patch, now time.Time) error {
 	if p.Theme != nil {
 		in.Theme = *p.Theme
 	}
+	if p.SourcePlanID != nil {
+		in.SourcePlanID = *p.SourcePlanID
+	}
 	in = normalize(in)
 	if err := validate(in, m.Origin); err != nil {
 		return err
@@ -229,6 +234,7 @@ func (m *Material) Update(p Patch, now time.Time) error {
 		}
 	}
 	m.Title, m.Type, m.Subject, m.Grade, m.ClassIDs = in.Title, in.Type, in.Subject, in.Grade, in.ClassIDs
+	m.SourcePlanID = in.SourcePlanID
 	m.Outline, m.Body, m.Slides, m.Theme, m.Status, m.UpdatedAt = in.Outline, in.Body, in.Slides, in.Theme, status, now
 	return nil
 }

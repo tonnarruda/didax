@@ -23,17 +23,22 @@ const RULES = [
   {
     action: 'generate_slides',
     text: 'Montar os slides desta aula a partir do plano?',
-    missing: () => true,
+    // Os slides não ficam no plano: são materiais associados a ele. Enquanto a
+    // lista não chega (null), não sugere, para não oferecer o que já existe.
+    missing: (_c, materials) => Array.isArray(materials) && !materials.some((m) => m.type === 'slides'),
   },
 ]
 
 export const MAX_SUGGESTIONS = 2
 
-/** Sugestões para o conteúdo, sem as dispensadas. Vazio se o plano não tem etapas. */
-export function planSuggestions(content, dismissed = []) {
+/**
+ * Sugestões para o conteúdo, sem as dispensadas. Vazio se o plano não tem etapas.
+ * `materials` são os materiais associados ao plano; null enquanto carregam.
+ */
+export function planSuggestions(content, dismissed = [], materials = null) {
   if (!content || (content.stages ?? []).length === 0) return []
   const skip = new Set(dismissed)
-  return RULES.filter((r) => !skip.has(r.action) && r.missing(content))
+  return RULES.filter((r) => !skip.has(r.action) && r.missing(content, materials))
     .slice(0, MAX_SUGGESTIONS)
     .map(({ action, text }) => ({ action, text }))
 }

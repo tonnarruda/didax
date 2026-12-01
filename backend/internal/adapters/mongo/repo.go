@@ -243,6 +243,8 @@ func (r *Repo) EnsureIndexes(ctx context.Context) error {
 	}
 	if _, err := r.materials.Indexes().CreateMany(ctx, []mongo.IndexModel{
 		{Keys: bson.D{{Key: "tenant_id", Value: 1}, {Key: "owner_id", Value: 1}, {Key: "status", Value: 1}, {Key: "updated_at", Value: -1}}},
+		// Materiais de um plano de aula (editor do plano).
+		{Keys: bson.D{{Key: "tenant_id", Value: 1}, {Key: "source_plan_id", Value: 1}, {Key: "updated_at", Value: -1}}},
 		{
 			Keys: bson.D{{Key: "tenant_id", Value: 1}, {Key: "owner_id", Value: 1}, {Key: "idempotency_key", Value: 1}},
 			Options: options.Index().SetUnique(true).SetPartialFilterExpression(bson.M{

@@ -167,7 +167,7 @@ func runWithContext(rootCtx context.Context) error {
 	}
 	// Prova com envio não pode mudar questão, gabarito nem pontos (A7).
 	assessmentsSvc.WithSubmissions(correctionRepo)
-	materialsSvc := materials.New(materialRepo, contentAI, clock, ids).WithClasses(classRepo)
+	materialsSvc := materials.New(materialRepo, contentAI, clock, ids).WithClasses(classRepo).WithPlans(repo)
 	scanStore, err := fluencykit.NewLocalStorage("data/correction-scans")
 	if err != nil {
 		return fmt.Errorf("storage de scans de correção: %w", err)
