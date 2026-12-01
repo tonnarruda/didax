@@ -15,8 +15,8 @@ describe('Plano anual e plano a partir de livro (FR-38..FR-47)', () => {
     await page.goto('/planos/novo')
 
     const dialog = page.getByRole('dialog')
-    await expect(dialog.getByRole('radio', { name: /Plano de aula/ })).toHaveAttribute('aria-checked', 'true')
-    await expect(dialog.getByRole('radio', { name: /Do zero/ })).toHaveAttribute('aria-checked', 'true')
+    await expect(dialog.getByLabel('Tipo de plano')).toHaveValue('aula')
+    await expect(dialog.getByLabel('Ponto de partida')).toHaveValue('zero')
     await expect(dialog.getByLabel('Duração da aula')).toBeVisible()
     await expect(dialog.getByRole('region', { name: 'Livro de referência' })).toHaveCount(0)
 
@@ -26,34 +26,37 @@ describe('Plano anual e plano a partir de livro (FR-38..FR-47)', () => {
     expect(api.generations).toHaveLength(0)
   })
 
-  it('professor gera um plano anual por trimestre e edita uma unidade @critical', async ({ actor, page }) => {
+  it('professor gera o plano do ano e edita uma unidade @critical', async ({ actor, page }) => {
     const api = new DidaxApi()
     await api.install(page)
     await actor.attemptsTo(Authenticate.asProfessor())
     await page.goto('/planos/novo')
 
     const dialog = page.getByRole('dialog')
-    await dialog.getByRole('radio', { name: /Plano anual/ }).click()
+    await dialog.getByLabel('Tipo de plano').selectOption('ano')
     await expect(dialog.getByLabel('Duração da aula')).toHaveCount(0)
-    await dialog.getByLabel('Divisão do ano').selectOption('trimestre')
+    // Plano do ano segue a divisão do calendário da escola.
+    await expect(dialog.getByText('Calendário da escola')).toBeVisible()
     await dialog.getByRole('spinbutton', { name: /Aulas por semana/ }).fill('3')
     await expect(dialog.getByText('Foco do ano')).toBeVisible()
     // Sem assunto e sem refinamento: gera direto.
-    await dialog.getByRole('button', { name: 'Gerar plano anual' }).click()
+    await dialog.getByRole('button', { name: 'Gerar plano', exact: true }).click()
     await expect(page).toHaveURL(/\/planos\/[0-9a-f-]+/)
 
     const sent = api.generations[0]
     expect(sent.multipart).toBe(false)
-    expect(sent.payload).toMatchObject({ kind: 'anual', base: 'zero', period_kind: 'trimestre', lessons_per_week: 3 })
+    expect(sent.payload).toMatchObject({ kind: 'anual', base: 'zero', lessons_per_week: 3 })
+    expect(sent.payload.period_kind).toBeUndefined()
+    expect(sent.payload.period_number).toBeUndefined()
     expect(sent.payload.duration_minutes).toBeUndefined()
 
-    // Editor do anual: uma aba por período, totais e unidades editáveis.
+    // Editor do ano: uma aba por período, totais e unidades editáveis.
     const editor = page.getByTestId('annual-editor')
     await expect(editor).toBeVisible()
     await expect(page.getByRole('navigation', { name: 'Abas do plano' })).toHaveCount(0)
     const periods = editor.getByRole('tablist', { name: 'Períodos do ano' }).getByRole('tab')
-    await expect(periods).toHaveText([/1º trimestre/, /2º trimestre/, /3º trimestre/])
-    await expect(editor.getByTestId('annual-total-lessons')).toHaveText('54')
+    await expect(periods).toHaveText([/1º bimestre/, /2º bimestre/, /3º bimestre/, /4º bimestre/])
+    await expect(editor.getByTestId('annual-total-lessons')).toHaveText('72')
     await periods.nth(1).click()
     await editor.getByLabel('Título da unidade 1').fill('Frações e decimais')
     await editor.getByLabel('Aulas previstas da unidade 1').fill('12')
@@ -62,12 +65,30 @@ describe('Plano anual e plano a partir de livro (FR-38..FR-47)', () => {
     await expect.poll(() => api.patches.length, { timeout: 8000 }).toBeGreaterThan(0)
     const last = api.patches.at(-1) as { content: { annual: { periods: { units: { title: string; lessons: number }[] }[] } } }
     expect(last.content.annual.periods[1].units[0]).toMatchObject({ title: 'Frações e decimais', lessons: 12 })
-    await expect(editor.getByTestId('annual-total-lessons')).toHaveText('56')
+    await expect(editor.getByTestId('annual-total-lessons')).toHaveText('74')
 
     // Ações de aula não aparecem no painel de IA do anual.
     const rail = page.getByRole('complementary', { name: 'Ações com IA' })
     await expect(rail.getByRole('button', { name: 'Simplificar linguagem' })).toBeVisible()
     await expect(rail.getByRole('button', { name: 'Criar dinâmica' })).toHaveCount(0)
+  })
+
+  it('plano de um trimestre manda o tipo e qual trimestre @critical', async ({ actor, page }) => {
+    const api = new DidaxApi()
+    await api.install(page)
+    await actor.attemptsTo(Authenticate.asProfessor())
+    await page.goto('/planos/novo')
+
+    const dialog = page.getByRole('dialog')
+    await dialog.getByLabel('Tipo de plano').selectOption('trimestre')
+    await dialog.getByLabel('Qual trimestre').selectOption('2')
+    await expect(dialog.getByText('Foco do trimestre')).toBeVisible()
+    await dialog.getByRole('button', { name: 'Gerar plano', exact: true }).click()
+    await expect(page).toHaveURL(/\/planos\/[0-9a-f-]+/)
+
+    expect(api.generations[0].payload).toMatchObject({ kind: 'anual', period_kind: 'trimestre', period_number: 2 })
+    const periods = page.getByTestId('annual-editor').getByRole('tablist', { name: 'Períodos do ano' }).getByRole('tab')
+    await expect(periods).toHaveText([/2º trimestre/])
   })
 
   it('professor gera plano de aula a partir do resumo e do PDF do livro @critical', async ({ actor, page }) => {
@@ -77,7 +98,7 @@ describe('Plano anual e plano a partir de livro (FR-38..FR-47)', () => {
     await page.goto('/planos/novo')
 
     const dialog = page.getByRole('dialog')
-    await dialog.getByRole('radio', { name: /Resumo de livro/ }).click()
+    await dialog.getByLabel('Ponto de partida').selectOption('livro')
     const book = dialog.getByRole('region', { name: 'Livro de referência' })
     await expect(book).toBeVisible()
 
@@ -117,8 +138,8 @@ describe('Plano anual e plano a partir de livro (FR-38..FR-47)', () => {
     await actor.attemptsTo(Authenticate.asProfessor())
     await page.goto('/planos/novo')
     const dialog = page.getByRole('dialog')
-    await dialog.getByRole('radio', { name: /Plano anual/ }).click()
-    await dialog.getByRole('button', { name: 'Gerar plano anual' }).click()
+    await dialog.getByLabel('Tipo de plano').selectOption('ano')
+    await dialog.getByRole('button', { name: 'Gerar plano', exact: true }).click()
     await expect(page).toHaveURL(/\/planos\/[0-9a-f-]+/)
 
     await page.goto('/planos')
@@ -129,7 +150,7 @@ describe('Plano anual e plano a partir de livro (FR-38..FR-47)', () => {
 
     const listCall = page.waitForRequest((r) => r.url().includes('/v1/lesson-plans?') && r.url().includes('kind=anual'))
     await page.getByRole('button', { name: 'Tipo' }).click()
-    await page.locator('.filter__panel').getByText('Plano anual', { exact: true }).click()
+    await page.locator('.filter__panel').getByText('Bimestre, trimestre, semestre ou ano', { exact: true }).click()
     await listCall
   })
 })

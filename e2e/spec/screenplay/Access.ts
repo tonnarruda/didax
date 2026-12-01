@@ -2,8 +2,11 @@ import { Ensure, not } from '@serenity-js/assertions'
 import { Duration, Task, Wait } from '@serenity-js/core'
 import { By, isVisible, Navigate, PageElement } from '@serenity-js/web'
 
+// A home do aluno abre com o cartão de saudação; o subtítulo é só dela.
 const studentHome = () =>
-  PageElement.located(By.xpath("//h1[normalize-space()='Minha área']")).describedAs('Minha área')
+  PageElement.located(
+    By.xpath("//p[contains(@class,'greeting__subtitle')][contains(.,'Pronto para aprender hoje')]"),
+  ).describedAs('home do aluno')
 const professorHome = () =>
   PageElement.located(
     By.xpath("//h2[normalize-space()='O que você deseja fazer hoje?']"),

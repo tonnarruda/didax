@@ -12,7 +12,7 @@ import { json, type JsonResult, type MockState } from './handlers'
 
 export type GenerationCall = { payload: Record<string, unknown>; fileName: string | null; multipart: boolean }
 
-const PERIODS: Record<string, number> = { bimestre: 4, trimestre: 3 }
+const PERIODS: Record<string, number> = { bimestre: 4, trimestre: 3, semestre: 2 }
 
 /** Lê o pedido de geração: JSON puro, ou multipart com "payload" + "book_file". */
 function readGeneration(request: Request): GenerationCall {
@@ -32,7 +32,10 @@ function buildPlan(id: string, call: GenerationCall): Plan {
   const annual = p.kind === 'anual'
   const now = '2026-09-13T12:00:00Z'
   const periodKind = (p.period_kind as string) || 'bimestre'
-  const label = periodKind === 'trimestre' ? 'trimestre' : 'bimestre'
+  const label = PERIODS[periodKind] ? periodKind : 'bimestre'
+  // Plano de um período só (period_number > 0): como a API, devolve só esse período.
+  const periodNumber = Number(p.period_number) || 0
+  const positions = periodNumber > 0 ? [periodNumber] : Array.from({ length: PERIODS[periodKind] ?? 4 }, (_, i) => i + 1)
   const title = annual
     ? `Plano anual · ${p.subject} · ${p.grade}`
     : (p.theme as string) || (p.book_title as string) || 'Plano de aula'
@@ -61,12 +64,13 @@ function buildPlan(id: string, call: GenerationCall): Plan {
       ...(annual && {
         annual: {
           period_kind: periodKind,
+          ...(periodNumber > 0 && { period_number: periodNumber }),
           lessons_per_week: Number(p.lessons_per_week) || 2,
-          periods: Array.from({ length: PERIODS[periodKind] ?? 4 }, (_, i) => ({
-            name: `${i + 1}º ${label}`,
+          periods: positions.map((n) => ({
+            name: `${n}º ${label}`,
             units: [
-              { title: `Unidade ${i + 1}.1`, contents: ['Conteúdo A'], skills: [{ code: `EF05MA0${i + 1}`, description: '' }], lessons: 10, methodology: '' },
-              { title: `Unidade ${i + 1}.2`, contents: [], skills: [], lessons: 8, methodology: '' },
+              { title: `Unidade ${n}.1`, contents: ['Conteúdo A'], skills: [{ code: `EF05MA0${n}`, description: '' }], lessons: 10, methodology: '' },
+              { title: `Unidade ${n}.2`, contents: [], skills: [], lessons: 8, methodology: '' },
             ],
             assessment: ['Prova do período'],
           })),
