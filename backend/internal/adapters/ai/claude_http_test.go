@@ -10,6 +10,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -537,5 +538,85 @@ func wizardFixture() lessonplan.WizardInput {
 	return lessonplan.WizardInput{
 		Subject: "Matemática", Grade: "5º ano", Theme: "Frações",
 		DurationMinutes: 50, Language: lessonplan.LanguagePTBR,
+	}
+}
+
+// Sem eager_input_streaming a API segura "items" inteiro e o progresso por
+// questão pula de 0 a N. Só a ferramenta de questões liga o modo eager.
+func TestClaudeHTTP_EagerInputStreamingOnlyOnQuestions(t *testing.T) {
+	t.Parallel()
+
+	var mu sync.Mutex
+	eager := map[string]any{}
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		var body struct {
+			Tools []map[string]any `json:"tools"`
+		}
+		_ = json.NewDecoder(r.Body).Decode(&body)
+		name, _ := body.Tools[0]["name"].(string)
+		mu.Lock()
+		eager[name] = body.Tools[0]["eager_input_streaming"]
+		mu.Unlock()
+		if name == "emitir_questoes" {
+			streamToolUse(w, name, questionsToolInputJSON(), "tool_use")
+			return
+		}
+		streamToolUse(w, name, planToolInputJSON(), "tool_use")
+	}))
+	t.Cleanup(srv.Close)
+
+	c := testClaude(t, srv.URL, 0)
+	_, _ = c.GenerateQuestions(context.Background(), ports.QuestionGeneration{Theme: "Tema", Subject: "Mat", Grade: "5º", Count: 1})
+	_, _ = c.Generate(context.Background(), wizardFixture())
+
+	if eager["emitir_questoes"] != true {
+		t.Fatalf("questões: eager_input_streaming = %v, quer true", eager["emitir_questoes"])
+	}
+	if v, ok := eager[toolName]; !ok || v != nil {
+		t.Fatalf("plano: eager_input_streaming = %v (visto=%v), quer ausente", v, ok)
+	}
+}
+
+// Com o stream eager a API não valida o JSON: uma 1ª emissão quebrada vai
+// para a nova tentativa em vez de virar erro direto.
+func TestClaudeHTTP_GenerateQuestionsInvalidJSONRetries(t *testing.T) {
+	t.Parallel()
+
+	var calls atomic.Int32
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if calls.Add(1) == 1 {
+			streamToolUse(w, "emitir_questoes", `{"items":[{"prompt":"Q1","type":"open"`, "tool_use")
+			return
+		}
+		streamToolUse(w, "emitir_questoes", questionsToolInputJSON(), "tool_use")
+	}))
+	t.Cleanup(srv.Close)
+
+	c := testClaude(t, srv.URL, 0)
+	got, err := c.GenerateQuestions(context.Background(), ports.QuestionGeneration{Theme: "Tema", Subject: "Mat", Grade: "5º", Count: 1})
+	if err != nil {
+		t.Fatalf("GenerateQuestions: %v", err)
+	}
+	if len(got) != 1 || calls.Load() != 2 {
+		t.Fatalf("len = %d, chamadas = %d; quer 1 questão em 2 chamadas", len(got), calls.Load())
+	}
+}
+
+// Falsificação: recusa não é JSON malformado e não ganha nova tentativa.
+func TestClaudeHTTP_GenerateQuestionsRefusalDoesNotRetry(t *testing.T) {
+	t.Parallel()
+
+	var calls atomic.Int32
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		calls.Add(1)
+		streamToolUse(w, "emitir_questoes", `{"items":[]}`, "refusal")
+	}))
+	t.Cleanup(srv.Close)
+
+	c := testClaude(t, srv.URL, 0)
+	_, err := c.GenerateQuestions(context.Background(), ports.QuestionGeneration{Theme: "Tema", Subject: "Mat", Grade: "5º", Count: 1})
+	assertCode(t, err, lessonplan.CodeAIInvalidOutput)
+	if calls.Load() != 1 {
+		t.Fatalf("chamadas = %d, quer 1 (recusa não repete)", calls.Load())
 	}
 }

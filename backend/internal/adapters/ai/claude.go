@@ -216,6 +216,14 @@ func (c *Claude) callToolBlocks(ctx context.Context, task taskPrompt, blocks []a
 		Strict:      anthropic.Bool(!task.loose),
 		InputSchema: schema,
 	}
+	if name == questionsToolName {
+		// Sem isto a API segura o parâmetro "items" inteiro e manda todas as
+		// questões de uma vez no fim: o progresso por questão pularia de 0 a N.
+		// Com o stream eager a API não valida a entrada; parseQuestionsPayload
+		// (json.Unmarshal estrito), validateGeneratedQuestions e a checagem de
+		// max_tokens/recusa do streamTurn cobrem isso.
+		tool.EagerInputStreaming = anthropic.Bool(true)
+	}
 
 	model, effort, maxTokens := c.settingsFor(task)
 	msg, err := c.streamTurn(ctx, turn{
@@ -305,7 +313,10 @@ func (c *Claude) streamTurn(ctx context.Context, t turn) (msg anthropic.Message,
 	for stream.Next() {
 		ev := stream.Current()
 		if aerr := msg.Accumulate(ev); aerr != nil {
-			return msg, lessonplan.AIUnavailable(fmt.Errorf("acumular stream: %w", aerr))
+			// O SDK monta o JSON da ferramenta no content_block_stop. Com o
+			// stream eager (sem validação da API) um JSON quebrado falha aqui:
+			// é saída inválida do modelo, não indisponibilidade.
+			return msg, lessonplan.AIInvalidOutput("a IA emitiu dados malformados", fmt.Errorf("acumular stream: %w: %w", errMalformedToolJSON, aerr))
 		}
 		if d, ok := ev.AsAny().(anthropic.ContentBlockDeltaEvent); ok {
 			if j, ok := d.Delta.AsAny().(anthropic.InputJSONDelta); ok {
@@ -499,6 +510,13 @@ func trimAll(in []string) []string {
 	return out
 }
 
+// errMalformedToolJSON marca o JSON da ferramenta que o SDK não conseguiu
+// montar no fim do stream (só acontece com o stream eager).
+var errMalformedToolJSON = errors.New("json da ferramenta malformado")
+
+// questionsToolName é a ferramenta das questões, a única com stream eager.
+const questionsToolName = "emitir_questoes"
+
 // GenerateQuestions produz questões estruturadas a partir de um briefing.
 func (c *Claude) GenerateQuestions(ctx context.Context, in ports.QuestionGeneration) ([]question.Input, error) {
 	ctx, cancel := context.WithTimeout(ctx, c.timeout)
@@ -512,18 +530,24 @@ func (c *Claude) GenerateQuestions(ctx context.Context, in ports.QuestionGenerat
 		ctx,
 		questionsTask,
 		quoteUser("dados_do_professor", string(user)),
-		"emitir_questoes",
+		questionsToolName,
 		"Emite as questões estruturadas. Use sempre esta ferramenta.",
 		questionsInputSchema(),
 	)
-	if err != nil {
+	// JSON inválido na 1ª emissão (possível com o stream eager: o SDK falha
+	// ao montar o bloco, ou o Unmarshal falha) segue para a nova tentativa,
+	// como quantidade ou formato errado. Recusa, truncamento e rede param aqui.
+	var items []question.Input
+	verr := err
+	if err != nil && !errors.Is(err, errMalformedToolJSON) {
 		return nil, err
 	}
-	items, err := parseQuestionsPayload(payload, in)
-	if err != nil {
-		return nil, err
+	if err == nil {
+		items, verr = parseQuestionsPayload(payload, in)
 	}
-	verr := validateGeneratedQuestions(items, in.Count)
+	if verr == nil {
+		verr = validateGeneratedQuestions(items, in.Count)
+	}
 	if verr == nil {
 		return items, nil
 	}
@@ -542,7 +566,7 @@ func (c *Claude) GenerateQuestions(ctx context.Context, in ports.QuestionGenerat
 		ctx,
 		questionsTask,
 		retryUser,
-		"emitir_questoes",
+		questionsToolName,
 		"Emite as questões estruturadas. Use sempre esta ferramenta.",
 		questionsInputSchema(),
 	)
