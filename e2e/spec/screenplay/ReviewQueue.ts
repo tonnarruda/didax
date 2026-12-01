@@ -54,8 +54,11 @@ const planDevolutiva = () =>
   PageElement.located(
     By.xpath("//div[contains(@class,'banner--')][contains(.,'Devolutiva do coordenador')]"),
   ).describedAs('banner de devolutiva')
+// A home do coordenador abre com o cartão de saudação; o subtítulo é só dela.
 const schoolHeading = () =>
-  PageElement.located(By.css('.page-head__title')).describedAs('título da home')
+  PageElement.located(
+    By.xpath("//p[contains(@class,'greeting__subtitle')][contains(.,'Veja como está a sua escola hoje')]"),
+  ).describedAs('home do coordenador')
 
 export const ReviewQueue = {
   openHome: () =>
