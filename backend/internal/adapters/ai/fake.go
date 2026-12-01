@@ -273,6 +273,7 @@ func (f *Fake) GenerateQuestions(ctx context.Context, in ports.QuestionGeneratio
 		}
 	}
 	out := make([]question.Input, 0, len(plan))
+	lessonplan.ReportItems(ctx, 0)
 	for i, kind := range plan {
 		item := question.Input{
 			Prompt: fmt.Sprintf("Questão %d sobre %s.", i+1, in.Theme),
@@ -292,6 +293,8 @@ func (f *Fake) GenerateQuestions(ctx context.Context, in ports.QuestionGeneratio
 			item.Answer = "Resposta modelo"
 		}
 		out = append(out, item)
+		// Mesmo aviso por item que o modelo real emite no stream.
+		lessonplan.ReportItems(ctx, len(out))
 	}
 	return out, nil
 }

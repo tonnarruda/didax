@@ -340,7 +340,17 @@ func TestClaudeHTTP_GenerateQuestionsRetry(t *testing.T) {
 	t.Cleanup(srv.Close)
 
 	c := testClaude(t, srv.URL, 0)
-	got, err := c.GenerateQuestions(context.Background(), ports.QuestionGeneration{
+	// Progresso por questão: cada item fechado no stream avisa, e o recomeço
+	// avisa retry antes de a contagem voltar do zero.
+	var events []string
+	ctx := lessonplan.WithItemProgress(context.Background(), func(p lessonplan.ItemProgress) {
+		if p.Retry {
+			events = append(events, "retry")
+			return
+		}
+		events = append(events, itoa(p.Done))
+	})
+	got, err := c.GenerateQuestions(ctx, ports.QuestionGeneration{
 		Theme: "Tema", Subject: "Mat", Grade: "5º", Count: 2,
 	})
 	if err != nil {
@@ -351,6 +361,9 @@ func TestClaudeHTTP_GenerateQuestionsRetry(t *testing.T) {
 	}
 	if calls.Load() != 2 {
 		t.Fatalf("calls = %d, want 2", calls.Load())
+	}
+	if strings.Join(events, ",") != "0,1,retry,0,1,2" {
+		t.Fatalf("progresso = %v, quer 0,1,retry,0,1,2", events)
 	}
 }
 

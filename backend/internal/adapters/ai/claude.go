@@ -287,7 +287,21 @@ func (c *Claude) streamTurn(ctx context.Context, t turn) (msg anthropic.Message,
 
 	// O SDK Go não tem GetFinalMessage: acumulamos os eventos. No caminho,
 	// cada seção nova do JSON da ferramenta vira um aviso de progresso (P2.4).
-	scan := keyScanner{onKey: func(key string) { lessonplan.ReportProgress(ctx, key) }}
+	// Nas questões, a abertura de "items" avisa 0 (a 1ª questão está sendo
+	// escrita) e cada item fechado avisa o total até ali.
+	scan := keyScanner{
+		onKey: func(key string) {
+			lessonplan.ReportProgress(ctx, key)
+			if key == "items" {
+				lessonplan.ReportItems(ctx, 0)
+			}
+		},
+		onItem: func(key string, done int) {
+			if key == "items" {
+				lessonplan.ReportItems(ctx, done)
+			}
+		},
+	}
 	for stream.Next() {
 		ev := stream.Current()
 		if aerr := msg.Accumulate(ev); aerr != nil {
@@ -523,6 +537,7 @@ func (c *Claude) GenerateQuestions(ctx context.Context, in ports.QuestionGenerat
 		"- true_false: answer deve ser exatamente \"true\" ou \"false\".\n" +
 		"- mcq: answer deve ser o texto EXATO de uma das choices (nunca só a letra A/B/C/D).\n" +
 		"- difficulty: easy, medium ou hard."
+	lessonplan.ReportRetry(ctx)
 	payload, err = c.callTool(
 		ctx,
 		questionsTask,

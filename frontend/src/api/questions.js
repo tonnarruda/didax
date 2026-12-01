@@ -1,4 +1,5 @@
 import { request } from './client.js'
+import { postWithProgress } from './stream.js'
 
 const base = '/questions'
 
@@ -22,6 +23,11 @@ export function remove(id, signal) {
   return request(`${base}/${encodeURIComponent(id)}`, { method: 'DELETE', signal })
 }
 
-export function generate(input, signal) {
+/**
+ * Com `onProgress`, pede o stream e chama onProgress({ done, total, retry })
+ * a cada questão que a IA termina de escrever.
+ */
+export function generate(input, signal, onProgress = null) {
+  if (onProgress) return postWithProgress(`${base}/generate`, input, { signal, onProgress })
   return request(`${base}/generate`, { method: 'POST', body: input, signal })
 }

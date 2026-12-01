@@ -227,3 +227,29 @@
   color: #b45309;
   font-size: 0.88rem;
 }
+
+/* Progresso da geração (questões e provas) */
+.gen-progress {
+  display: grid;
+  gap: 10px;
+  padding: 24px 4px;
+}
+
+.gen-progress__label {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+  font-weight: 600;
+}
+
+.gen-progress__meta,
+.gen-progress__note {
+  margin: 0;
+  font-size: 13px;
+  color: var(--text-muted, #6b6880);
+}
+
+.gen-progress__note {
+  color: var(--didax-violet, #6b4fd8);
+}

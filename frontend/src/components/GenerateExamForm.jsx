@@ -539,3 +539,51 @@ export function canSubmitGenerate(form) {
 export function GenerateSubmitLabel({ busy, label = 'Gerar prova' }) {
   return busy ? <><Spinner /> Gerando…</> : label
 }
+
+/**
+ * Junta os avisos do stream ({ done, total, retry }) num estado só. `retried`
+ * fica marcado depois da primeira repetição, para o texto explicar por que a
+ * barra voltou.
+ */
+export function mergeProgress(previous, next) {
+  return {
+    done: next?.done ?? 0,
+    total: next?.total ?? previous?.total ?? 0,
+    retried: Boolean(previous?.retried || next?.retry),
+  }
+}
+
+/** Progresso da geração com IA: N de total questões escritas. */
+export function GenerateProgress({ progress, total, finishing = 'Revisando e salvando…' }) {
+  const all = progress?.total || total || 0
+  const done = Math.min(progress?.done ?? 0, all)
+  const pct = all ? Math.round((done / all) * 100) : 0
+  let label = 'Preparando o pedido para a IA…'
+  if (progress && all && done >= all) label = finishing
+  else if (progress && all) label = `Escrevendo questão ${done + 1} de ${all}`
+  return (
+    <div className="gen-progress" role="status" aria-live="polite">
+      <p className="gen-progress__label">
+        <Spinner /> {label}
+      </p>
+      <div
+        className="ac-gen__bar"
+        role="progressbar"
+        aria-label="Progresso da geração"
+        aria-valuemin={0}
+        aria-valuemax={all || 100}
+        aria-valuenow={done}
+      >
+        <div className="ac-gen__bar-fill" style={{ width: `${pct}%` }} />
+      </div>
+      <p className="gen-progress__meta">
+        {all ? `${done} de ${all} questões prontas (${pct}%)` : 'Isso costuma levar menos de 1 minuto.'}
+      </p>
+      {progress?.retried && (
+        <p className="gen-progress__note">
+          A IA está refazendo as questões para seguir exatamente o formato pedido.
+        </p>
+      )}
+    </div>
+  )
+}

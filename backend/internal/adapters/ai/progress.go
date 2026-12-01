@@ -4,6 +4,9 @@ package ai
 // cada chave de topo assim que ela aparece. Não valida o JSON: só acompanha
 // aspas, escapes e profundidade para saber quando uma string é chave do
 // objeto raiz.
+//
+// Com onItem, também conta os objetos fechados dentro de uma lista de topo
+// (ex.: cada questão de "items") e avisa a chave da lista e o total até ali.
 type keyScanner struct {
 	depth     int
 	inString  bool
@@ -12,6 +15,11 @@ type keyScanner struct {
 	capturing bool
 	key       []rune
 	onKey     func(string)
+
+	topKey   string         // última chave de topo vista
+	topArray bool           // o valor de topKey é uma lista
+	items    map[string]int // objetos fechados por lista de topo
+	onItem   func(key string, done int)
 }
 
 func (k *keyScanner) feed(chunk string) {
@@ -30,8 +38,10 @@ func (k *keyScanner) feed(chunk string) {
 				if k.capturing {
 					k.capturing = false
 					k.expectKey = false
+					k.topKey = string(k.key)
+					k.topArray = false
 					if k.onKey != nil {
-						k.onKey(string(k.key))
+						k.onKey(k.topKey)
 					}
 				}
 			default:
@@ -55,7 +65,20 @@ func (k *keyScanner) feed(chunk string) {
 			}
 		case '[':
 			k.depth++
-		case '}', ']':
+			if k.depth == 2 {
+				k.topArray = true
+			}
+		case '}':
+			k.depth--
+			// Profundidade 3 → 2: fechou um objeto direto dentro da lista de topo.
+			if k.depth == 2 && k.topArray && k.onItem != nil {
+				if k.items == nil {
+					k.items = map[string]int{}
+				}
+				k.items[k.topKey]++
+				k.onItem(k.topKey, k.items[k.topKey])
+			}
+		case ']':
 			k.depth--
 		case ',':
 			if k.depth == 1 {
