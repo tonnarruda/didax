@@ -424,6 +424,17 @@ export function formatUSD(micro) {
   return (n / 1e6).toLocaleString('pt-BR', { style: 'currency', currency: 'USD' }).replace(/\s/g, ' ')
 }
 
+const MONTHS = ['janeiro', 'fevereiro', 'março', 'abril', 'maio', 'junho', 'julho', 'agosto', 'setembro', 'outubro', 'novembro', 'dezembro']
+
+/**
+ * Rótulo do mês corrente a partir do month_start da API ("2026-12-01"), que já
+ * vem no horário de Brasília: "Gasto em dezembro". Sem data, "Gasto no mês".
+ */
+export function monthCostLabel(monthStart) {
+  const month = Number(String(monthStart ?? '').slice(5, 7))
+  return month >= 1 && month <= 12 ? `Gasto em ${MONTHS[month - 1]}` : 'Gasto no mês'
+}
+
 /** Tokens em formato curto: 950, 12,3 mil, 1,2 mi. */
 export function formatTokens(n) {
   const v = Number(n ?? 0)

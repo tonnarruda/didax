@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 
 import {
+  monthCostLabel,
   aiFeatureLabel,
   aiModelLabel,
   aiUserFeatureRows,
@@ -447,4 +448,11 @@ test('créditos: data sem hora nem vírgula', async () => {
   assert.equal(formatDate('2027-11-28T19:25:00Z').includes(','), false)
   assert.match(formatDate('2027-11-28T12:00:00Z'), /^28\/11\/2027$/)
   assert.equal(formatDate(''), '')
+})
+
+test('monthCostLabel nomeia o mês corrente pela data de início da API', () => {
+  assert.equal(monthCostLabel('2026-12-01'), 'Gasto em dezembro')
+  assert.equal(monthCostLabel('2027-03-01'), 'Gasto em março')
+  assert.equal(monthCostLabel(undefined), 'Gasto no mês')
+  assert.equal(monthCostLabel('lixo'), 'Gasto no mês')
 })

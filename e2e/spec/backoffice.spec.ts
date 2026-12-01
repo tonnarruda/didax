@@ -355,6 +355,7 @@ describe('Backoffice', () => {
       schools: 2, active_schools: 2, users: 8, active_users: 4, pending_users: 4,
       activation_rate: 0.5, active_7d: 3, ai_7d: 12, ai_30d: 16, ai_by_day: days,
       cost_30d_micro_usd: 1_250_000, cost_7d_micro_usd: 1_000_000, cost_prev_7d_micro_usd: 0, unpriced_30d: 0,
+      month_start: '2026-12-01', cost_month_micro_usd: 1_100_000, ai_month: 13,
       ai_by_model: [
         { model: 'claude-sonnet-5', count: 10, errors: 1, unpriced: 0, cost_micro_usd: 1_249_000, tokens: { input: 120_000, output: 98_500, cache_read: 0, cache_write: 0 } },
         { model: 'claude-haiku-5-5', count: 6, errors: 0, unpriced: 0, cost_micro_usd: 1_000, tokens: { input: 950, output: 400, cache_read: 0, cache_write: 0 } },
@@ -434,6 +435,9 @@ describe('Backoffice', () => {
     await page.getByRole('tab', { name: 'Gasto de IA' }).click()
     // Gasto de IA: indicadores, gráficos com tabela e gasto por modelo.
     const cost = page.getByTestId('ai-cost')
+    await expect(cost.getByTestId('cost-month')).toContainText('Gasto em dezembro')
+    await expect(cost.getByTestId('cost-month')).toContainText('US$ 1,10')
+    await expect(cost.getByTestId('cost-month')).toContainText('13 chamadas desde o dia 1')
     await expect(cost.getByTestId('cost-30d')).toContainText('US$ 1,25')
     await expect(cost.getByTestId('cost-7d')).toContainText('US$ 1,00')
     await expect(cost.getByTestId('cost-7d')).toContainText('sem gasto nos 7 dias anteriores')

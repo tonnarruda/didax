@@ -23,6 +23,7 @@ import {
   formatTokens,
   formatUSD,
   inviteConfirm,
+  monthCostLabel,
   relativeDays,
   schoolCostRows,
   tokenTotals,
@@ -632,8 +633,8 @@ function AIUsersPanel({ data }) {
 }
 
 /**
- * "Gasto de IA": quanto, onde e com quem o dinheiro de IA foi gasto nos
- * últimos 30 dias. Indicadores, gasto por dia, ranking de escolas e de
+ * "Gasto de IA": quanto, onde e com quem o dinheiro de IA foi gasto no mês
+ * corrente e nos últimos 30 dias. Indicadores, gasto por dia, ranking de escolas e de
  * funcionalidades e o gasto por modelo. Tudo estimado pelo preço de lista.
  */
 function AICostSection({ data }) {
@@ -685,12 +686,18 @@ function AICostSection({ data }) {
         </h2>
       </div>
       <p className="bo__muted">
-        Últimos 30 dias, todas as escolas. Estimado em dólar pelo preço de lista de cada modelo, sem impostos nem câmbio; chamadas que
+        Mês corrente (do dia 1 até hoje, horário de Brasília) e últimos 30 dias, todas as escolas. Estimado em dólar pelo preço de lista de cada modelo, sem impostos nem câmbio; chamadas que
         falharam também contam.
         {data.unpriced_30d > 0 && ` ${formatCount(data.unpriced_30d)} chamada(s) de modelo sem preço ficaram fora da soma.`}
       </p>
 
       <div className="bo__minikpis">
+        <MiniKpi
+          testid="cost-month"
+          label={monthCostLabel(data.month_start)}
+          value={formatUSD(data.cost_month_micro_usd)}
+          sub={`${formatCount(data.ai_month ?? 0)} chamadas desde o dia 1`}
+        />
         <MiniKpi testid="cost-30d" label="Gasto em 30 dias" value={formatUSD(total)} sub={`${formatCount(data.ai_30d)} chamadas`} />
         <MiniKpi
           testid="cost-7d"

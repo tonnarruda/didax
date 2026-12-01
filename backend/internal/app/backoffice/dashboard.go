@@ -166,13 +166,17 @@ type Dashboard struct {
 	Cost30d        int64 // custo estimado de IA em 30 dias, todas as escolas, em 1e-6 US$
 	Cost7d         int64 // últimos 7 dias (hoje incluso)
 	CostPrev7d     int64 // os 7 dias anteriores a esses, para comparar
-	Unpriced30d    int
-	AIByModel      []AIModelUsage   // últimos 30 dias, todas as escolas, mais caro primeiro
-	AIByDay        []AIDay          // últimos 30 dias, com zero nos dias sem uso
-	AIByFeature    []AIFeatureUsage // últimos 30 dias, todas as escolas
-	PerSchool      []SchoolHealth
-	Expiring       []ExpiringInvite
-	LowActivation  []SchoolHealth
+	// Mês corrente (horário de Brasília), do dia 1 até hoje.
+	MonthStart    string // AAAA-MM-01
+	CostMonth     int64
+	AIMonth       int
+	Unpriced30d   int
+	AIByModel     []AIModelUsage   // últimos 30 dias, todas as escolas, mais caro primeiro
+	AIByDay       []AIDay          // últimos 30 dias, com zero nos dias sem uso
+	AIByFeature   []AIFeatureUsage // últimos 30 dias, todas as escolas
+	PerSchool     []SchoolHealth
+	Expiring      []ExpiringInvite
+	LowActivation []SchoolHealth
 }
 
 func rate(active, pending int) float64 {
@@ -189,7 +193,7 @@ func (s *Service) Dashboard(ctx context.Context) (*Dashboard, error) {
 	if err != nil {
 		return nil, err
 	}
-	d := &Dashboard{GeneratedAt: now, Schools: len(stats)}
+	d := &Dashboard{GeneratedAt: now, Schools: len(stats), MonthStart: usage.Day(now)[:8] + "01"}
 
 	ai7 := map[string]int{}
 	ai30 := map[string]int{}
@@ -206,11 +210,25 @@ func (s *Service) Dashboard(ctx context.Context) (*Dashboard, error) {
 	if s.usage != nil {
 		from7 := usage.DaysBack(now, ActiveWindowDays-1)
 		fromPrev7 := usage.DaysBack(now, 2*ActiveWindowDays-1)
-		days, err := s.usage.AIUsageSince(ctx, usage.DaysBack(now, AIChartDays-1))
+		from30 := usage.DaysBack(now, AIChartDays-1)
+		// No dia 31 o mês começa antes da janela de 30 dias: busca desde o
+		// que vier primeiro, e o resto do painel continua só nos 30 dias.
+		since := from30
+		if d.MonthStart < since {
+			since = d.MonthStart
+		}
+		days, err := s.usage.AIUsageSince(ctx, since)
 		if err != nil {
 			return nil, err
 		}
 		for _, u := range days {
+			if u.Day >= d.MonthStart {
+				d.CostMonth += u.CostMicroUSD
+				d.AIMonth += u.Count
+			}
+			if u.Day < from30 {
+				continue
+			}
 			ai30[u.TenantID] += u.Count
 			byDay[u.Day] += u.Count
 			costByDay[u.Day] += u.CostMicroUSD
