@@ -5,6 +5,7 @@ import { createClass, deleteClass, listClasses } from '../api/classes.js'
 import { useAsync } from '../hooks/useAsync.js'
 import { usePagination } from '../hooks/usePagination.js'
 import { useRole } from '../hooks/useRole.jsx'
+import GradeSelect from '../components/GradeSelect.jsx'
 import Pagination from '../components/Pagination.jsx'
 import { PanelEmpty, PanelError, PanelLoading } from '../components/PanelState.jsx'
 import { Banner, Field, Modal, ModalFeedback, Spinner } from '../components/ui.jsx'
@@ -222,13 +223,7 @@ export default function ClassesListPage() {
               />
             </Field>
             <Field label="Série" htmlFor="class-grade" hint="Opcional">
-              <input
-                id="class-grade"
-                className="input"
-                value={form.grade}
-                onChange={(e) => setForm((f) => ({ ...f, grade: e.target.value }))}
-                placeholder="Ex.: 9º ano"
-              />
+              <GradeSelect id="class-grade" value={form.grade} onChange={(grade) => setForm((f) => ({ ...f, grade }))} />
             </Field>
             <Field label="Disciplina" htmlFor="class-subject" hint="Opcional">
               <input

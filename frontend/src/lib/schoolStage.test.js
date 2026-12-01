@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 
-import { gradesForStage, stageOfGrade, stagesFor } from './schoolStage.js'
+import { gradeGroups, gradesForStage, stageOfGrade, stagesFor } from './schoolStage.js'
 
 test('stageOfGrade: Infantil, Fundamental e Médio pelo nome da série', () => {
   for (const g of ['Infantil 5', 'Infantil V', 'Pré II', 'Maternal I', 'Berçário']) assert.equal(stageOfGrade(g), 'EI', g)
@@ -22,4 +22,13 @@ test('stagesFor: só as etapas das turmas do professor; sem pista, todas', () =>
   assert.deepEqual(stagesFor(['Infantil 5']).map((s) => s.value), ['EI'])
   assert.deepEqual(stagesFor(['Infantil 5', '3º ano']).map((s) => s.value), ['EI', 'EF'])
   assert.deepEqual(stagesFor(['Turma Azul']).map((s) => s.value), ['EI', 'EF', 'EM'])
+})
+
+test('gradeGroups: séries por etapa; série fora da lista continua como opção', () => {
+  const base = gradeGroups('')
+  assert.deepEqual(base.map((g) => g.label), ['Educação Infantil', 'Ensino Fundamental', 'Ensino Médio'])
+  assert.equal(base[1].grades.includes('9º ano'), true)
+  assert.equal(gradeGroups('5º ano').length, 3)
+  const legacy = gradeGroups(' Turma Azul ')
+  assert.deepEqual(legacy[0], { label: 'Série atual', grades: ['Turma Azul'] })
 })
