@@ -63,6 +63,8 @@ type materialRequest struct {
 	Body     string         `json:"body"`
 	Slides   []slideDTO     `json:"slides"`
 	Theme    material.Theme `json:"theme"`
+	// SourcePlanID associa o material novo a um plano de aula.
+	SourcePlanID string `json:"source_plan_id"`
 }
 type materialPatchRequest struct {
 	Title    *string          `json:"title"`
@@ -75,6 +77,8 @@ type materialPatchRequest struct {
 	Body     *string          `json:"body"`
 	Slides   *[]slideDTO      `json:"slides"`
 	Theme    *material.Theme  `json:"theme"`
+	// SourcePlanID associa o material a um plano de aula; "" desfaz.
+	SourcePlanID *string `json:"source_plan_id"`
 }
 
 func (r materialPatchRequest) slides() *[]material.Slide {
@@ -101,7 +105,7 @@ func materialResponse(v *material.Material) map[string]any {
 	return map[string]any{"id": v.ID, "title": v.Title, "type": v.Type, "subject": v.Subject, "grade": v.Grade, "class_ids": emptyStrings(v.ClassIDs), "status": v.Status, "origin": v.Origin, "source_plan_id": v.SourcePlanID, "outline": emptyStrings(v.Outline), "body": v.Body, "slides": slidesResponse(v.Slides), "theme": themeResponse(v.Theme), "created_at": v.CreatedAt.UTC().Format(timeRFC3339), "updated_at": v.UpdatedAt.UTC().Format(timeRFC3339)}
 }
 func materialInput(r materialRequest) material.Input {
-	return material.Input{Title: r.Title, Type: r.Type, Subject: r.Subject, Grade: r.Grade, ClassIDs: r.ClassIDs, Outline: r.Outline, Body: r.Body, Slides: toSlides(r.Slides), Theme: r.Theme}
+	return material.Input{Title: r.Title, Type: r.Type, Subject: r.Subject, Grade: r.Grade, ClassIDs: r.ClassIDs, Outline: r.Outline, Body: r.Body, Slides: toSlides(r.Slides), Theme: r.Theme, SourcePlanID: r.SourcePlanID}
 }
 
 // themeResponse devolve o tema com o padrão explícito, para o front não
@@ -139,7 +143,7 @@ func (s *Server) listMaterials(w http.ResponseWriter, r *http.Request) {
 	if !s.requireMaterials(w, r) {
 		return
 	}
-	v, err := s.materials.List(r.Context(), actorFrom(r.Context()), materials.ListFilter{Text: r.URL.Query().Get("q"), Subject: r.URL.Query().Get("subject"), Grade: r.URL.Query().Get("grade"), ClassID: r.URL.Query().Get("class_id"), Type: material.Type(r.URL.Query().Get("type")), Status: material.Status(r.URL.Query().Get("status"))})
+	v, err := s.materials.List(r.Context(), actorFrom(r.Context()), materials.ListFilter{Text: r.URL.Query().Get("q"), Subject: r.URL.Query().Get("subject"), Grade: r.URL.Query().Get("grade"), ClassID: r.URL.Query().Get("class_id"), SourcePlanID: r.URL.Query().Get("source_plan_id"), Type: material.Type(r.URL.Query().Get("type")), Status: material.Status(r.URL.Query().Get("status"))})
 	if err != nil {
 		s.writeError(w, r, err)
 		return
@@ -170,7 +174,7 @@ func (s *Server) updateMaterial(w http.ResponseWriter, r *http.Request) {
 		s.writeError(w, r, err)
 		return
 	}
-	v, err := s.materials.Update(r.Context(), actorFrom(r.Context()), r.PathValue("id"), material.Patch{Title: req.Title, Type: req.Type, Subject: req.Subject, Grade: req.Grade, ClassIDs: req.ClassIDs, Status: req.Status, Outline: req.Outline, Body: req.Body, Slides: req.slides(), Theme: req.Theme})
+	v, err := s.materials.Update(r.Context(), actorFrom(r.Context()), r.PathValue("id"), material.Patch{Title: req.Title, Type: req.Type, Subject: req.Subject, Grade: req.Grade, ClassIDs: req.ClassIDs, Status: req.Status, Outline: req.Outline, Body: req.Body, Slides: req.slides(), Theme: req.Theme, SourcePlanID: req.SourcePlanID})
 	if err != nil {
 		s.writeError(w, r, err)
 		return
@@ -207,7 +211,7 @@ func (s *Server) generateMaterial(w http.ResponseWriter, r *http.Request) {
 		s.writeError(w, r, err)
 		return
 	}
-	v, err := s.materials.Generate(r.Context(), actorFrom(r.Context()), materials.GenerateInput{Title: req.Title, Type: req.Type, Subject: req.Subject, Grade: req.Grade, ClassIDs: req.ClassIDs, Outline: req.Outline, Theme: req.Theme})
+	v, err := s.materials.Generate(r.Context(), actorFrom(r.Context()), materials.GenerateInput{Title: req.Title, Type: req.Type, Subject: req.Subject, Grade: req.Grade, ClassIDs: req.ClassIDs, Outline: req.Outline, Theme: req.Theme, SourcePlanID: req.SourcePlanID})
 	if err != nil {
 		s.writeError(w, r, err)
 		return

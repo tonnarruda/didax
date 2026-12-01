@@ -110,7 +110,7 @@ func newAPIWithDeps(t *testing.T, catalog *bncc.Catalog, extra func(repo *memrep
 		Assessments:   assessmentsSvc,
 		Terms:         termsSvc,
 		Gradebook:     gradebookSvc,
-		Materials:     materials.New(repo, fake, clock, &sys.SeqIDGen{}).WithClasses(repo),
+		Materials:     materials.New(repo, fake, clock, &sys.SeqIDGen{}).WithClasses(repo).WithPlans(repo),
 		Corrections:   correctionsSvc,
 		Fluency:       fluencySvc,
 		Reports:       reportsSvc,

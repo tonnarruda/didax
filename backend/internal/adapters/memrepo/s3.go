@@ -84,7 +84,7 @@ func (r *Repo) ListMaterials(_ context.Context, tenantID, ownerID string, filter
 		if ownerID != "" && v.OwnerID != ownerID {
 			continue
 		}
-		if filter.Type != "" && v.Type != filter.Type || filter.Status != "" && v.Status != filter.Status || filter.Subject != "" && !strings.EqualFold(v.Subject, filter.Subject) || filter.Grade != "" && !strings.EqualFold(v.Grade, filter.Grade) || filter.ClassID != "" && !has(v.ClassIDs, filter.ClassID) || filter.Text != "" && !strings.Contains(strings.ToLower(v.Title), strings.ToLower(filter.Text)) {
+		if filter.Type != "" && v.Type != filter.Type || filter.Status != "" && v.Status != filter.Status || filter.Subject != "" && !strings.EqualFold(v.Subject, filter.Subject) || filter.Grade != "" && !strings.EqualFold(v.Grade, filter.Grade) || filter.ClassID != "" && !has(v.ClassIDs, filter.ClassID) || filter.SourcePlanID != "" && v.SourcePlanID != filter.SourcePlanID || filter.Text != "" && !strings.Contains(strings.ToLower(v.Title), strings.ToLower(filter.Text)) {
 			continue
 		}
 		out = append(out, cloneMaterial(v))

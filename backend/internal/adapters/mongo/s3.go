@@ -182,6 +182,9 @@ func (r *Repo) ListMaterials(ctx context.Context, tenantID, ownerID string, f po
 	if f.ClassID != "" {
 		q["class_ids"] = f.ClassID
 	}
+	if f.SourcePlanID != "" {
+		q["source_plan_id"] = f.SourcePlanID
+	}
 	if f.Type != "" {
 		q["type"] = f.Type
 	}

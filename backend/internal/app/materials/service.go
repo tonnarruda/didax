@@ -20,6 +20,7 @@ type Service struct {
 	clock   sys.Clock
 	ids     sys.IDGen
 	classes ports.ClassRepository
+	plans   ports.Repository
 }
 type ListFilter = ports.MaterialFilter
 
@@ -30,6 +31,7 @@ type GenerateInput struct {
 	Subject, Grade    string
 	ClassIDs, Outline []string
 	Theme             material.Theme
+	SourcePlanID      string
 }
 
 // HandoffSeed contém os dados recebidos de um plano.
@@ -59,9 +61,56 @@ func (s *Service) WithClasses(classes ports.ClassRepository) *Service {
 	return s
 }
 
-// Create cria um material manual.
+// WithPlans liga os planos de aula ao serviço para conferir o plano a que o
+// professor associa um material. Sem planos, a associação é recusada.
+func (s *Service) WithPlans(plans ports.Repository) *Service {
+	s.plans = plans
+	return s
+}
+
+// checkPlan confere que o plano existe, é um plano de aula e é visível ao
+// ator. Plano de outro professor responde como inexistente (PM-06).
+func (s *Service) checkPlan(ctx context.Context, actor lessonplan.Actor, planID string) error {
+	notFound := lessonplan.Invalid("plano de aula não encontrado",
+		lessonplan.FieldError{Field: "source_plan_id", Reason: "not_found"})
+	if s.plans == nil {
+		return notFound
+	}
+	plan, err := s.plans.FindByID(ctx, actor.TenantID, planID)
+	if err != nil {
+		if lessonplan.CodeOf(err) == lessonplan.CodeNotFound {
+			return notFound
+		}
+		return err
+	}
+	if plan.Kind == lessonplan.KindAnnual || plan.Status == lessonplan.StatusTrashed || !plan.Can(actor, lessonplan.CapView) {
+		return notFound
+	}
+	return nil
+}
+
+// Create cria um material manual. Com SourcePlanID, nasce associado ao plano.
 func (s *Service) Create(ctx context.Context, actor lessonplan.Actor, in material.Input) (*material.Material, error) {
+	if err := s.checkNewPlanLink(ctx, actor, in.SourcePlanID); err != nil {
+		return nil, err
+	}
 	return s.create(ctx, actor, in, material.OriginManual)
+}
+
+// checkNewPlanLink confere o plano de um material novo. O handoff não passa
+// por aqui: o plano de origem vem do próprio servidor (FR-33).
+func (s *Service) checkNewPlanLink(ctx context.Context, actor lessonplan.Actor, planID string) error {
+	planID = strings.TrimSpace(planID)
+	if planID == "" {
+		return nil
+	}
+	if err := actor.Validate(); err != nil {
+		return err
+	}
+	if !lessonplan.CanCreate(actor) {
+		return lessonplan.Forbidden("apenas professores podem criar materiais")
+	}
+	return s.checkPlan(ctx, actor, planID)
 }
 
 func (s *Service) create(ctx context.Context, actor lessonplan.Actor, in material.Input, origin material.Origin) (*material.Material, error) {
@@ -146,6 +195,14 @@ func (s *Service) Update(ctx context.Context, actor lessonplan.Actor, id string,
 	if err != nil {
 		return nil, err
 	}
+	if patch.SourcePlanID != nil {
+		planID := strings.TrimSpace(*patch.SourcePlanID)
+		if planID != "" && planID != value.SourcePlanID {
+			if err := s.checkPlan(ctx, actor, planID); err != nil {
+				return nil, err
+			}
+		}
+	}
 	if err := value.Update(patch, s.clock.Now()); err != nil {
 		return nil, err
 	}
@@ -201,11 +258,15 @@ func (s *Service) Generate(ctx context.Context, actor lessonplan.Actor, in Gener
 	if s.ai == nil {
 		return nil, lessonplan.AIUnavailable(nil)
 	}
+	// Confere o plano antes de gastar a chamada de IA.
+	if err := s.checkNewPlanLink(ctx, actor, in.SourcePlanID); err != nil {
+		return nil, err
+	}
 	generated, err := s.ai.GenerateMaterials(ctx, ports.MaterialGeneration{Title: in.Title, Type: string(in.Type), Subject: in.Subject, Grade: in.Grade, Outline: in.Outline})
 	if err != nil {
 		return nil, lessonplan.PreserveAIError(err)
 	}
-	generated.ClassIDs, generated.Theme = in.ClassIDs, in.Theme
+	generated.ClassIDs, generated.Theme, generated.SourcePlanID = in.ClassIDs, in.Theme, in.SourcePlanID
 	return s.create(ctx, actor, generated, material.OriginAI)
 }
 

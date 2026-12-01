@@ -9,8 +9,10 @@ import (
 // MaterialFilter contém os filtros de materiais.
 type MaterialFilter struct {
 	Text, Subject, Grade, ClassID string
-	Status                        material.Status
-	Type                          material.Type
+	// SourcePlanID lista só os materiais associados a um plano de aula.
+	SourcePlanID string
+	Status       material.Status
+	Type         material.Type
 }
 
 // MaterialRepository persiste materiais.

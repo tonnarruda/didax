@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { Link, Navigate, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 
 import * as materials from '../api/materials.js'
-import { getHandoff } from '../api/lessonPlans.js'
+import { getHandoff, getPlan, listPlans } from '../api/lessonPlans.js'
 import { listClasses } from '../api/classes.js'
 import { GRADES, SUBJECTS } from '../components/GenerateExamForm.jsx'
 import { IconChevronLeft, IconDownload, IconShare, IconPresent, IconSparkles } from '../components/icons/Icons.jsx'
@@ -18,7 +18,13 @@ import './ModulePages.css'
 import { useAIBlocked } from '../hooks/useAICredits.jsx'
 import AICost from '../components/AICost.jsx'
 
-const blank = { title: '', type: 'slides', subject: '', grade: '', class_ids: [], outline: [], body: '', slides: [], theme: 'classico' }
+const blank = { title: '', type: 'slides', subject: '', grade: '', class_ids: [], outline: [], body: '', slides: [], theme: 'classico', source_plan_id: '' }
+
+// Rótulo do plano de aula no seletor: título e, se houver, disciplina e série.
+const planLabel = (plan) => {
+  const detail = [plan.info?.subject, plan.info?.grade].filter(Boolean).join(', ')
+  return detail ? `${plan.info?.title || 'Sem título'} (${detail})` : plan.info?.title || 'Sem título'
+}
 
 // Material já salvo pode ter disciplina ou série fora das turmas atuais do
 // professor: o valor gravado continua na lista para não ser trocado sem querer.
@@ -36,7 +42,8 @@ export default function MaterialEditorPage() {
   const navigate = useNavigate()
   const [params, setParams] = useSearchParams()
   const { readOnly, href } = useRole()
-  const [form, setForm] = useState(isNew ? blank : null)
+  // "+ Novo material" no plano de aula abre /materiais/novo?plano=<id>.
+  const [form, setForm] = useState(isNew ? { ...blank, source_plan_id: params.get('plano') ?? '' } : null)
   const [busy, setBusy] = useState(false)
   const [feedback, setFeedback] = useState(null)
   const [presenting, setPresenting] = useState(false)
@@ -46,6 +53,20 @@ export default function MaterialEditorPage() {
   )
   const { data: classes, loading: classesLoading } = useAsync((signal) => listClasses(signal))
   const classList = classes?.items
+  // Planos de aula para associar o material (os 100 mais recentes; o plano já
+  // associado entra mesmo fora dessa lista).
+  const { data: plansPage, loading: plansLoading } = useAsync((signal) => listPlans({ kind: 'aula', limit: 100 }, signal))
+  const linkedPlanID = form?.source_plan_id ?? ''
+  const [linkedPlan, setLinkedPlan] = useState(null)
+  useEffect(() => {
+    setLinkedPlan(null)
+    if (!linkedPlanID || plansLoading || (plansPage?.items ?? []).some((p) => p.id === linkedPlanID)) return
+    const ctrl = new AbortController()
+    getPlan(linkedPlanID, ctrl.signal)
+      .then(setLinkedPlan)
+      .catch(() => setLinkedPlan({ id: linkedPlanID, missing: true }))
+    return () => ctrl.abort()
+  }, [linkedPlanID, plansLoading, plansPage])
 
   useEffect(() => {
     if (data) setForm(data)
@@ -180,6 +201,7 @@ export default function MaterialEditorPage() {
     // Só material de slides tem slides; trocar o tipo os descarta.
     slides: form.type === 'slides' ? form.slides ?? [] : [],
     theme: form.theme || 'classico',
+    source_plan_id: form.source_plan_id ?? '',
   })
 
   const save = async (event) => {
@@ -260,6 +282,10 @@ export default function MaterialEditorPage() {
     (item) => same(item.subject, form.subject) || item.id === form.class_ids[0],
   )
   const selectedClass = form.class_ids[0] ?? ''
+  const planOptions = [
+    ...(linkedPlan ? [linkedPlan] : []),
+    ...(plansPage?.items ?? []),
+  ]
 
   const isSlides = form.type === 'slides'
   const slides = form.slides ?? []
@@ -316,6 +342,14 @@ export default function MaterialEditorPage() {
               </select>
             </Field>
           )}
+          <Field label="Plano de aula" htmlFor="material-plan" hint="O material aparece no plano escolhido. Um plano pode ter vários materiais.">
+            <select id="material-plan" className="module-select" value={form.source_plan_id ?? ''} onChange={(e) => setForm((value) => ({ ...value, source_plan_id: e.target.value }))} disabled={readOnly || plansLoading}>
+              <option value="">{plansLoading ? 'Carregando planos…' : 'Nenhum'}</option>
+              {planOptions.map((plan) => (
+                <option key={plan.id} value={plan.id}>{plan.missing ? 'Plano removido ou sem acesso' : planLabel(plan)}</option>
+              ))}
+            </select>
+          </Field>
         </section>
         <section className="card module-card module-form">
           <Field label="Roteiro" hint={isSlides ? 'Um tópico por linha. A IA monta os slides seguindo este roteiro.' : 'Um tópico por linha'} htmlFor="material-outline"><textarea id="material-outline" className="module-textarea" rows="7" value={form.outline.join('\n')} onChange={(e) => setForm((value) => ({ ...value, outline: e.target.value.split('\n') }))} readOnly={readOnly} disabled={readOnly} /></Field>

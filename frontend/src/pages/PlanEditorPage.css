@@ -1297,6 +1297,11 @@
   margin-left: auto;
 }
 
+/* Materiais associados ao plano de aula. */
+.ie-materials__new {
+  border-style: dashed;
+}
+
 .ie-ai__link {
   text-decoration: none;
 }

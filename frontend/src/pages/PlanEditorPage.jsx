@@ -24,6 +24,7 @@ import {
   listAdaptations,
 } from '../api/lessonPlans.js'
 import { loadDismissed, planSuggestions, saveDismissed } from '../lib/planSuggestions.js'
+import { list as listMaterials } from '../api/materials.js'
 import { ErrorCode } from '../api/client.js'
 import { listClasses } from '../api/classes.js'
 import PlanLessons from '../components/PlanLessons.jsx'
@@ -117,6 +118,9 @@ const AI_BY_ACTION = Object.fromEntries(AI_ACTIONS.map((a) => [a.action, a]))
 const ASK_ITEM = { key: 'ask', action: 'rewrite', label: 'Pedir à IA' }
 const MAX_INSTRUCTION = 2000
 
+/** Rótulo curto do tipo de material, na lista de materiais do plano. */
+const MATERIAL_TYPE_LABEL = { slides: 'Slides', worksheet: 'Folha de atividades', other: 'Material' }
+
 const IE_TABS = [
   { id: 'overview', label: 'Visão Geral' },
   { id: 'objectives', label: 'Objetivos' },
@@ -159,6 +163,8 @@ export default function PlanEditorPage() {
   const [tab, setTab] = useState('overview')
   const [dismissed, setDismissed] = useState([])
   const [adaptations, setAdaptations] = useState([])
+  // Materiais associados ao plano de aula; null enquanto carregam.
+  const [planMaterials, setPlanMaterials] = useState(null)
   const [source, setSource] = useState(null)
   const dirtyRef = useRef(false)
   const draftRef = useRef(null)
@@ -212,6 +218,18 @@ export default function PlanEditorPage() {
     }
     return () => ctrl.abort()
   }, [id, sourceId, loaded?.kind]) // eslint-disable-line react-hooks/exhaustive-deps
+
+  // Materiais associados a este plano de aula (slides gerados pelo plano e os
+  // que o professor associou em Materiais). Sem lista, não sugere slides.
+  useEffect(() => {
+    setPlanMaterials(null)
+    if (!loaded || loaded.kind === 'anual') return
+    const ctrl = new AbortController()
+    listMaterials({ source_plan_id: id }, ctrl.signal)
+      .then((res) => setPlanMaterials(Array.isArray(res?.items) ? res.items : []))
+      .catch(() => {})
+    return () => ctrl.abort()
+  }, [id, loaded?.kind]) // eslint-disable-line react-hooks/exhaustive-deps
 
   // Flash após duplicar (ou outras navegações com state.flash).
   useEffect(() => {
@@ -499,7 +517,7 @@ export default function PlanEditorPage() {
   const visibleGroups = isAdaptation ? railGroups.filter((g) => g.title !== 'Adaptar') : railGroups
   const runRail = (item) =>
     !isAnnual && item.action.startsWith('adapt_') ? runAdapt(item) : runAI(item, 'all')
-  const suggestions = readOnly || isAnnual ? [] : planSuggestions(draft.content, dismissed)
+  const suggestions = readOnly || isAnnual ? [] : planSuggestions(draft.content, dismissed, planMaterials)
 
   const classIDs = draft.info.class_ids ?? []
   const same = (a, b) => String(a ?? '').trim() === String(b ?? '').trim()
@@ -835,6 +853,22 @@ export default function PlanEditorPage() {
                       {a.label}
                     </Link>
                   ))}
+                </div>
+              )}
+              {tab === 'overview' && planMaterials && (planMaterials.length > 0 || !readOnly) && (
+                <div className="ie-adapt ie-materials" aria-label="Materiais desta aula">
+                  <span className="ie-adapt__text">Materiais desta aula:</span>
+                  {planMaterials.length === 0 && <span className="ie-adapt__text">nenhum ainda.</span>}
+                  {planMaterials.map((m) => (
+                    <Link key={m.id} className="ie-adapt__chip" to={href(`/materiais/${m.id}`)}>
+                      {MATERIAL_TYPE_LABEL[m.type] ?? 'Material'}: {m.title}
+                    </Link>
+                  ))}
+                  {!readOnly && (
+                    <Link className="ie-adapt__chip ie-materials__new" to={href(`/materiais/novo?plano=${encodeURIComponent(id)}`)}>
+                      + Novo material
+                    </Link>
+                  )}
                 </div>
               )}
               {tab === 'overview' && suggestions.length > 0 && (
