@@ -42,8 +42,13 @@ func buildAssessmentDOCX(value *assessment.Assessment, opts ExportOptions) *docx
 		d.Section(2, false)
 	}
 	for i, item := range value.Items {
-		for _, p := range docxQuestion(i, item, opts) {
+		paras, lines := docxQuestion(i, item, opts)
+		for _, p := range paras {
 			d.Para(p)
+		}
+		if lines > 0 {
+			d.AnswerLines(lines)
+			d.Para(docx.P{After: 6})
 		}
 	}
 
@@ -84,13 +89,15 @@ func docxHeader(value *assessment.Assessment, variant int) []docx.P {
 }
 
 // docxQuestion devolve os parágrafos de uma questão, presos uns aos outros
-// para a questão não se partir entre páginas ou colunas.
-func docxQuestion(i int, item assessment.AssessmentItem, opts ExportOptions) []docx.P {
+// para a questão não se partir entre páginas ou colunas, e quantas linhas de
+// resposta vêm depois (questão aberta).
+func docxQuestion(i int, item assessment.AssessmentItem, opts ExportOptions) ([]docx.P, int) {
 	prompt := []docx.Run{{Text: fmt.Sprintf("%d.\t", i+1), Bold: true, Color: docxNavy, Size: 10.5}, {Text: item.Prompt, Size: 10.5}}
 	if opts.IncludePoints {
 		prompt = append(prompt, docx.Run{Text: fmt.Sprintf("  (%g pts)", item.Points), Size: 8.5, Color: docxMuted})
 	}
 	ps := []docx.P{{Runs: prompt, Hanging: 7}}
+	lines := 0
 	if opts.IncludeSource && len(item.SkillCodes) > 0 {
 		ps = append(ps, docx.P{Runs: []docx.Run{{Text: "Fonte / BNCC: " + strings.Join(item.SkillCodes, ", "), Size: 8, Color: docxMuted}}, Indent: 7, Before: 1})
 	}
@@ -102,13 +109,13 @@ func docxQuestion(i int, item assessment.AssessmentItem, opts ExportOptions) []d
 	case question.TypeTrueFalse:
 		ps = append(ps, docx.P{Runs: []docx.Run{{Text: "(   ) Verdadeiro        (   ) Falso", Size: 10}}, Indent: 7, Before: 3})
 	default:
-		for k := 0; k < 3; k++ {
-			ps = append(ps, docx.P{AnswerLine: true})
-		}
+		lines = 3
 	}
 	for k := range ps {
-		ps[k].KeepNext = k < len(ps)-1
+		ps[k].KeepNext = k < len(ps)-1 || lines > 0
 	}
-	ps[len(ps)-1].After = 12
-	return ps
+	if lines == 0 {
+		ps[len(ps)-1].After = 12
+	}
+	return ps, lines
 }

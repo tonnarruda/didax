@@ -34,7 +34,6 @@ type P struct {
 	Align           string  // "left" (padrão), "center", "right"
 	KeepNext        bool    // não separa do próximo parágrafo
 	PageBreakBefore bool
-	AnswerLine      bool // linha pautada para resposta (borda inferior)
 }
 
 // Doc é um documento em construção.
@@ -54,10 +53,11 @@ func (d *Doc) Para(p P) { d.body.WriteString(paraXML(p)) }
 // Box acrescenta um quadro (tabela de uma célula) com fundo e borda.
 func (d *Doc) Box(paras []P, fill, border string) {
 	b := &d.body
-	b.WriteString(`<w:tbl><w:tblPr><w:tblW w:w="5000" w:type="pct"/>`)
-	fmt.Fprintf(b, `<w:tblBorders>%s</w:tblBorders>`, borders(border, "top", "left", "bottom", "right"))
+	w := d.colWidth()
+	fmt.Fprintf(b, `<w:tbl><w:tblPr><w:tblW w:w="%d" w:type="dxa"/>`, w)
+	fmt.Fprintf(b, `<w:tblBorders>%s</w:tblBorders><w:tblLayout w:type="fixed"/>`, borders(border, "top", "left", "bottom", "right"))
 	b.WriteString(`<w:tblCellMar><w:top w:w="120" w:type="dxa"/><w:left w:w="200" w:type="dxa"/><w:bottom w:w="120" w:type="dxa"/><w:right w:w="200" w:type="dxa"/></w:tblCellMar>`)
-	b.WriteString(`<w:tblLook w:val="0000"/></w:tblPr><w:tblGrid><w:gridCol w:w="9866"/></w:tblGrid><w:tr><w:tc><w:tcPr><w:tcW w:w="5000" w:type="pct"/>`)
+	fmt.Fprintf(b, `<w:tblLook w:val="0000"/></w:tblPr><w:tblGrid><w:gridCol w:w="%d"/></w:tblGrid><w:tr><w:tc><w:tcPr><w:tcW w:w="%d" w:type="dxa"/>`, w, w)
 	fmt.Fprintf(b, `<w:shd w:val="clear" w:color="auto" w:fill="%s"/></w:tcPr>`, fill)
 	for _, p := range paras {
 		b.WriteString(paraXML(p))
@@ -65,6 +65,19 @@ func (d *Doc) Box(paras []P, fill, border string) {
 	b.WriteString(`</w:tc></w:tr></w:tbl>`)
 	// Parágrafo vazio depois da tabela: o Word junta tabelas vizinhas.
 	d.Para(P{After: 6})
+}
+
+// AnswerLines acrescenta n linhas pautadas para resposta, feitas de
+// sublinhados cinza do tamanho da coluna. Não usa borda de parágrafo nem
+// tabela vazia: leitores mais simples (o do macOS/iOS, por exemplo) ignoram a
+// borda em parágrafo vazio e encolhem a célula vazia, e as linhas sumiam.
+func (d *Doc) AnswerLines(n int) {
+	// Sublinhado na Arial 10 pt tem 5,56 pt; uma folga evita quebrar a linha.
+	count := int(float64(d.colWidth())/20/5.56) - 2
+	line := strings.Repeat("_", count)
+	for i := 0; i < n; i++ {
+		d.Para(P{Runs: []Run{{Text: line, Size: 10, Color: "94A3B8"}}, Before: 8, KeepNext: i < n-1})
+	}
 }
 
 // Section fecha a seção atual e começa outra com n colunas, na mesma página
@@ -80,7 +93,16 @@ func (d *Doc) Section(cols int, newPage bool) {
 const (
 	pageW, pageH = 11906, 16838 // A4 em twips
 	margin       = 1020         // 18 mm
+	colGap       = 454          // 8 mm entre colunas
 )
+
+// colWidth é a largura útil da coluna atual em twips. Tabelas usam largura
+// fixa: o leitor do iOS e do macOS ignora largura em porcentagem e encolhe a
+// tabela até o conteúdo.
+func (d *Doc) colWidth() int {
+	usable := pageW - 2*margin
+	return (usable - (d.cols-1)*colGap) / d.cols
+}
 
 func (d *Doc) sectPr() string {
 	kind := "continuous"
@@ -89,7 +111,7 @@ func (d *Doc) sectPr() string {
 	}
 	return fmt.Sprintf(`<w:sectPr><w:footerReference w:type="default" r:id="rIdFooter"/><w:type w:val="%s"/>`+
 		`<w:pgSz w:w="%d" w:h="%d"/><w:pgMar w:top="%d" w:right="%d" w:bottom="%d" w:left="%d" w:header="567" w:footer="567" w:gutter="0"/>`+
-		`<w:cols w:num="%d" w:space="454"/></w:sectPr>`, kind, pageW, pageH, margin, margin, margin, margin, d.cols)
+		`<w:cols w:num="%d" w:space="%d"/></w:sectPr>`, kind, pageW, pageH, margin, margin, margin, margin, d.cols, colGap)
 }
 
 func mm(v float64) int { return int(v * 56.6929) } // mm → twips
@@ -112,19 +134,12 @@ func paraXML(p P) string {
 	if p.PageBreakBefore {
 		b.WriteString(`<w:pageBreakBefore/>`)
 	}
-	if p.AnswerLine {
-		b.WriteString(`<w:pBdr>` + borders("94A3B8", "bottom") + `</w:pBdr>`)
-	}
 	if p.Hanging > 0 {
 		// Parada de tab explícita no recuo: o número ("1.\t") alinha o texto
 		// mesmo nos programas que não criam a parada implícita do recuo.
 		fmt.Fprintf(&b, `<w:tabs><w:tab w:val="left" w:pos="%d"/></w:tabs>`, mm(p.Indent+p.Hanging))
 	}
-	line := ""
-	if p.AnswerLine {
-		line = ` w:line="440" w:lineRule="exact"`
-	}
-	fmt.Fprintf(&b, `<w:spacing w:before="%d" w:after="%d"%s/>`, int(p.Before*20), int(p.After*20), line)
+	fmt.Fprintf(&b, `<w:spacing w:before="%d" w:after="%d"/>`, int(p.Before*20), int(p.After*20))
 	if p.Indent > 0 || p.Hanging > 0 {
 		fmt.Fprintf(&b, `<w:ind w:left="%d" w:hanging="%d"/>`, mm(p.Indent+p.Hanging), mm(p.Hanging))
 	}
