@@ -43,24 +43,44 @@ type PeriodKind string
 const (
 	PeriodBimester  PeriodKind = "bimestre"
 	PeriodTrimester PeriodKind = "trimestre"
+	PeriodSemester  PeriodKind = "semestre"
 )
 
-func (p PeriodKind) Valid() bool { return p == PeriodBimester || p == PeriodTrimester }
+func (p PeriodKind) Valid() bool {
+	return p == PeriodBimester || p == PeriodTrimester || p == PeriodSemester
+}
 
-// Count é o número de períodos do ano: 4 bimestres ou 3 trimestres.
+// Count é o número de períodos do ano: 4 bimestres, 3 trimestres ou 2 semestres.
 func (p PeriodKind) Count() int {
-	if p == PeriodTrimester {
+	switch p {
+	case PeriodTrimester:
 		return 3
+	case PeriodSemester:
+		return 2
 	}
 	return 4
 }
 
 // Label é o nome do período no singular, para títulos ("1º bimestre").
 func (p PeriodKind) Label() string {
-	if p == PeriodTrimester {
+	switch p {
+	case PeriodTrimester:
 		return "trimestre"
+	case PeriodSemester:
+		return "semestre"
 	}
 	return "bimestre"
+}
+
+// PeriodKindForCount é a divisão com n períodos no ano; falso se nenhuma tem.
+// Serve para ler a divisão do calendário escolar.
+func PeriodKindForCount(n int) (PeriodKind, bool) {
+	for _, k := range []PeriodKind{PeriodBimester, PeriodTrimester, PeriodSemester} {
+		if k.Count() == n {
+			return k, true
+		}
+	}
+	return "", false
 }
 
 // Limites do plano anual.
@@ -76,10 +96,34 @@ const (
 var isoDate = regexp.MustCompile(`^\d{4}-\d{2}-\d{2}$`)
 
 // Annual é a divisão do ano: períodos com unidades e avaliação (FR-39).
+//
+// PeriodNumber diz o alcance do plano: 0 é o ano inteiro (um item em Periods
+// por período do ano); n é o plano de um período só, o n-ésimo (1-based), e
+// Periods tem esse único período ("plano do 2º bimestre").
 type Annual struct {
 	PeriodKind     PeriodKind
+	PeriodNumber   int
 	LessonsPerWeek int
 	Periods        []AnnualPeriod
+}
+
+// IsSinglePeriod informa se o plano cobre um período só, não o ano.
+func (a *Annual) IsSinglePeriod() bool { return a != nil && a.PeriodNumber > 0 }
+
+// PeriodPosition é a posição no ano (0-based) do i-ésimo item de Periods.
+func (a *Annual) PeriodPosition(i int) int {
+	if a.IsSinglePeriod() {
+		return a.PeriodNumber - 1 + i
+	}
+	return i
+}
+
+// ScopeLabel nomeia o alcance do plano: "Plano anual" ou "Plano do 2º bimestre".
+func (a *Annual) ScopeLabel() string {
+	if a.IsSinglePeriod() {
+		return "Plano do " + DefaultPeriodName(a.PeriodKind, a.PeriodNumber)
+	}
+	return "Plano anual"
 }
 
 // AnnualPeriod é um bimestre ou trimestre. Start e End (AAAA-MM-DD) vêm do
@@ -108,6 +152,9 @@ func (a Annual) Validate(v *validation) {
 	v.require(a.LessonsPerWeek >= 0, "content.annual.lessons_per_week", "negative")
 	v.require(a.LessonsPerWeek <= maxLessonsPerWeek, "content.annual.lessons_per_week", "too_large")
 	v.require(len(a.Periods) <= maxAnnualPeriods, "content.annual.periods", "too_many")
+	v.require(a.PeriodNumber >= 0 && (!a.PeriodKind.Valid() || a.PeriodNumber <= a.PeriodKind.Count()),
+		"content.annual.period_number", "out_of_range")
+	v.require(a.PeriodNumber == 0 || len(a.Periods) <= 1, "content.annual.periods", "single_period")
 	for n, p := range a.Periods {
 		path := indexed("content.annual.periods", n)
 		v.require(strings.TrimSpace(p.Name) != "", path+".name", "required")
@@ -140,7 +187,7 @@ func (a *Annual) Clone() *Annual {
 	if a == nil {
 		return nil
 	}
-	out := &Annual{PeriodKind: a.PeriodKind, LessonsPerWeek: a.LessonsPerWeek}
+	out := &Annual{PeriodKind: a.PeriodKind, PeriodNumber: a.PeriodNumber, LessonsPerWeek: a.LessonsPerWeek}
 	if a.Periods != nil {
 		out.Periods = make([]AnnualPeriod, len(a.Periods))
 		for i, p := range a.Periods {
@@ -235,6 +282,9 @@ func diffAnnual(from, to *Annual) []Change {
 	}
 	if from.PeriodKind != to.PeriodKind {
 		add("content.annual.period_kind", from.PeriodKind, to.PeriodKind)
+	}
+	if from.PeriodNumber != to.PeriodNumber {
+		add("content.annual.period_number", from.PeriodNumber, to.PeriodNumber)
 	}
 	if from.LessonsPerWeek != to.LessonsPerWeek {
 		add("content.annual.lessons_per_week", from.LessonsPerWeek, to.LessonsPerWeek)

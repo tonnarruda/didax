@@ -37,7 +37,7 @@ func TestAnnualValidateAndHelpers(t *testing.T) {
 	}
 
 	bad := sampleAnnual()
-	bad.PeriodKind = "semestre"
+	bad.PeriodKind = "quinzena"
 	bad.Periods[0].Name = " "
 	bad.Periods[0].Start, bad.Periods[0].End = "2026-05-01", "2026-04-01"
 	bad.Periods[1].Units[0].Title = ""
@@ -142,12 +142,13 @@ func TestWizardKindsAndBookBase(t *testing.T) {
 		t.Fatalf("aula sem assunto passou: %v", err)
 	}
 
-	// Anual: sem assunto, com padrões de período e aulas por semana.
+	// Anual: sem assunto, com padrão de aulas por semana. A divisão fica
+	// vazia: o serviço usa a do calendário da escola.
 	an := WizardInput{Subject: "Matemática", Grade: "5º ano", Kind: KindAnnual, DurationMinutes: 50}.Normalize()
 	if err := an.Validate(); err != nil {
 		t.Fatal(err)
 	}
-	if an.PeriodKind != PeriodBimester || an.LessonsPerWeek != 2 || an.DurationMinutes != 0 {
+	if an.PeriodKind != "" || an.LessonsPerWeek != 2 || an.DurationMinutes != 0 {
 		t.Fatalf("padrões do anual = %+v", an)
 	}
 	if an.SuggestedTitle() != "Plano anual · Matemática · 5º ano" {

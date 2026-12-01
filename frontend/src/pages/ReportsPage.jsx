@@ -175,7 +175,7 @@ export default function ReportsPage() {
             )}
             {!coverage.loading && !coverage.error && (coverage.data?.planned ?? []).length > 0 && (
               <div className="reports-planned" data-testid="coverage-planned">
-                <h3 className="reports-planned__title">Planejado no plano anual</h3>
+                <h3 className="reports-planned__title">Planejado nos planos do ano e de período</h3>
                 <p className="reports-stat__foot">
                   {coverage.data.planned_covered_count} de {coverage.data.planned_count} habilidade(s) previstas para o
                   período já apareceram em aulas publicadas.

@@ -58,6 +58,7 @@ type contentDoc struct {
 // annualDoc é a divisão do ano do plano anual (FR-39).
 type annualDoc struct {
 	PeriodKind     string            `bson:"period_kind"`
+	PeriodNumber   int               `bson:"period_number,omitempty"`
 	LessonsPerWeek int               `bson:"lessons_per_week,omitempty"`
 	Periods        []annualPeriodDoc `bson:"periods,omitempty"`
 }
@@ -98,6 +99,7 @@ type wizardDoc struct {
 	BookSummary    string `bson:"book_summary,omitempty"`
 	BookFileName   string `bson:"book_file_name,omitempty"`
 	PeriodKind     string `bson:"period_kind,omitempty"`
+	PeriodNumber   int    `bson:"period_number,omitempty"`
 	LessonsPerWeek int    `bson:"lessons_per_week,omitempty"`
 }
 
@@ -244,6 +246,7 @@ func toPlanDoc(p *lessonplan.Plan) planDoc {
 			BookSummary:        w.BookSummary,
 			BookFileName:       w.BookFileName,
 			PeriodKind:         string(w.PeriodKind),
+			PeriodNumber:       w.PeriodNumber,
 			LessonsPerWeek:     w.LessonsPerWeek,
 		}
 	}
@@ -287,7 +290,7 @@ func toContentDoc(c lessonplan.Content) contentDoc {
 		})
 	}
 	if a := c.Annual; a != nil {
-		ad := &annualDoc{PeriodKind: string(a.PeriodKind), LessonsPerWeek: a.LessonsPerWeek}
+		ad := &annualDoc{PeriodKind: string(a.PeriodKind), PeriodNumber: a.PeriodNumber, LessonsPerWeek: a.LessonsPerWeek}
 		for _, p := range a.Periods {
 			pd := annualPeriodDoc{Name: p.Name, Start: p.Start, End: p.End, Assessment: p.Assessment}
 			for _, u := range p.Units {
@@ -393,6 +396,7 @@ func (d planDoc) toDomain() *lessonplan.Plan {
 			BookSummary:        w.BookSummary,
 			BookFileName:       w.BookFileName,
 			PeriodKind:         lessonplan.PeriodKind(w.PeriodKind),
+			PeriodNumber:       w.PeriodNumber,
 			LessonsPerWeek:     w.LessonsPerWeek,
 		}
 		if p.WizardInput.Base == "" {
@@ -440,7 +444,7 @@ func (d contentDoc) toDomain() lessonplan.Content {
 		})
 	}
 	if ad := d.Annual; ad != nil {
-		a := &lessonplan.Annual{PeriodKind: lessonplan.PeriodKind(ad.PeriodKind), LessonsPerWeek: ad.LessonsPerWeek}
+		a := &lessonplan.Annual{PeriodKind: lessonplan.PeriodKind(ad.PeriodKind), PeriodNumber: ad.PeriodNumber, LessonsPerWeek: ad.LessonsPerWeek}
 		for _, pd := range ad.Periods {
 			p := lessonplan.AnnualPeriod{Name: pd.Name, Start: pd.Start, End: pd.End, Assessment: pd.Assessment}
 			for _, ud := range pd.Units {

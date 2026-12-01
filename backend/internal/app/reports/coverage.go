@@ -133,10 +133,11 @@ func (s *Service) Coverage(ctx context.Context, actor lessonplan.Actor, classID 
 	return result, nil
 }
 
-// fillPlanned junta as habilidades previstas para o bimestre nos planos
-// anuais publicados do ano. O período do plano anual que vale é o que cruza
-// o bimestre pelas datas; sem datas, o n-ésimo bimestre de um plano por
-// bimestre. Plano por trimestre sem datas fica de fora: não dá para saber.
+// fillPlanned junta as habilidades previstas para o bimestre nos planos com
+// períodos publicados do ano (do ano inteiro ou de um período só). O período
+// que vale é o que cruza o bimestre pelas datas; sem datas, pela posição no
+// ano (bimestre n; semestre n cobre os bimestres 2n-1 e 2n). Plano por
+// trimestre sem datas fica de fora: não dá para saber.
 func fillPlanned(r *CoverageResult, annuals []*lessonplan.Plan, covered map[string]*CoveredSkill, bimester int, from, to time.Time) {
 	seen := map[string]bool{}
 	for _, p := range annuals {
@@ -144,8 +145,9 @@ func fillPlanned(r *CoverageResult, annuals []*lessonplan.Plan, covered map[stri
 			continue
 		}
 		used := false
-		for i, per := range p.Content.Annual.Periods {
-			if !periodMatches(p.Content.Annual.PeriodKind, i, per, bimester, from, to) {
+		a := p.Content.Annual
+		for i, per := range a.Periods {
+			if !periodMatches(a.PeriodKind, a.PeriodPosition(i), per, bimester, from, to) {
 				continue
 			}
 			used = true
@@ -169,10 +171,18 @@ func fillPlanned(r *CoverageResult, annuals []*lessonplan.Plan, covered map[stri
 	r.PlannedCount = len(r.Planned)
 }
 
+// periodMatches diz se o período (na posição idx do ano, 0-based) vale para
+// o bimestre [from, to).
 func periodMatches(kind lessonplan.PeriodKind, idx int, p lessonplan.AnnualPeriod, bimester int, from, to time.Time) bool {
 	if p.Start != "" && p.End != "" {
 		start, err1 := time.Parse("2006-01-02", p.Start)
 		end, err2 := time.Parse("2006-01-02", p.End)
+		if err1 == nil && err2 == nil && kind == lessonplan.PeriodSemester {
+			// O semestre é maior que o bimestre: vale nos bimestres cujo meio
+			// cai dentro dele, para o 1º semestre contar no 1º e no 2º.
+			mid := from.Add(to.Sub(from) / 2)
+			return !mid.Before(start) && !mid.After(end.Add(24*time.Hour-time.Nanosecond))
+		}
 		if err1 == nil && err2 == nil {
 			// O meio do período decide o bimestre: períodos da escola e
 			// bimestres do relatório não têm as mesmas bordas, e uma sobreposição
@@ -181,7 +191,13 @@ func periodMatches(kind lessonplan.PeriodKind, idx int, p lessonplan.AnnualPerio
 			return !mid.Before(from) && mid.Before(to)
 		}
 	}
-	return kind == lessonplan.PeriodBimester && idx == bimester-1
+	switch kind {
+	case lessonplan.PeriodBimester:
+		return idx == bimester-1
+	case lessonplan.PeriodSemester:
+		return idx == (bimester-1)/2
+	}
+	return false
 }
 
 // lessonDates devolve, por plano, o início das aulas agendadas (P1.1). Com

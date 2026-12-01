@@ -155,6 +155,7 @@ func (c *Claude) Generate(ctx context.Context, in lessonplan.WizardInput) (lesso
 		if err == nil {
 			// A estrutura do ano é a pedida, não a que o modelo escolher.
 			gen.Content.Annual.PeriodKind = in.PeriodKind
+			gen.Content.Annual.PeriodNumber = in.PeriodNumber
 			gen.Content.Annual.LessonsPerWeek = in.LessonsPerWeek
 		}
 		return gen, err

@@ -21,12 +21,37 @@ export function annualTotals(annual) {
   return { lessons, units, skills: codes.size }
 }
 
+const PERIOD_KINDS = new Set(['bimestre', 'trimestre', 'semestre'])
+
+/** Tipo de período do plano: bimestre (padrão), trimestre ou semestre. */
+export function periodKind(annual) {
+  return PERIOD_KINDS.has(annual?.period_kind) ? annual.period_kind : 'bimestre'
+}
+
+/** Plano de um período só (period_number > 0), não do ano inteiro. */
+export function isSinglePeriod(annual) {
+  return Number(annual?.period_number) > 0
+}
+
+/** "4 bimestres" no plano do ano; "2º bimestre" no plano de um período. */
+export function periodsLabel(annual) {
+  const kind = periodKind(annual)
+  if (isSinglePeriod(annual)) return `${annual.period_number}º ${kind}`
+  const n = annual?.periods?.length ?? 0
+  return `${n} ${kind}${n === 1 ? '' : 's'}`
+}
+
+/** Selo do tipo de plano na lista: "Anual", "Bimestre", "Trimestre" ou "Semestre". */
+export function scopeChip(annual) {
+  if (!isSinglePeriod(annual)) return 'Anual'
+  const kind = periodKind(annual)
+  return kind[0].toUpperCase() + kind.slice(1)
+}
+
 /** Linha de metadados do plano anual no editor e na lista. */
 export function annualMeta(annual) {
   if (!annual) return ''
-  const n = annual.periods?.length ?? 0
-  const kind = annual.period_kind === 'trimestre' ? 'trimestre' : 'bimestre'
-  const parts = [`${n} ${kind}${n === 1 ? '' : 's'}`]
+  const parts = [periodsLabel(annual)]
   if (annual.lessons_per_week) parts.push(`${annual.lessons_per_week} aulas/semana`)
   const { lessons } = annualTotals(annual)
   if (lessons) parts.push(`${lessons} aulas previstas`)
@@ -72,8 +97,6 @@ export function annualSkills(annual) {
  */
 export function annualCardFact(annual) {
   if (!annual) return { label: 'Ano', value: '—' }
-  const n = annual.periods?.length ?? 0
-  const kind = annual.period_kind === 'trimestre' ? 'trimestre' : 'bimestre'
   const { lessons } = annualTotals(annual)
-  return { label: `${n} ${kind}${n === 1 ? '' : 's'}`, value: lessons === 1 ? '1 aula' : `${lessons} aulas` }
+  return { label: periodsLabel(annual), value: lessons === 1 ? '1 aula' : `${lessons} aulas` }
 }

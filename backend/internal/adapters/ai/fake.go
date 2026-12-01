@@ -162,12 +162,15 @@ func (f *Fake) Generate(ctx context.Context, in lessonplan.WizardInput) (lessonp
 // pedido (do calendário, se veio), duas unidades cada.
 func fakeAnnual(in lessonplan.WizardInput, base lessonplan.Content) lessonplan.Generated {
 	periods := in.TermPeriods
+	if len(periods) == 0 && in.IsSinglePeriod() {
+		periods = []lessonplan.AnnualPeriod{{Name: in.PeriodName()}}
+	}
 	if len(periods) == 0 {
 		for i := 1; i <= in.PeriodKind.Count(); i++ {
 			periods = append(periods, lessonplan.AnnualPeriod{Name: lessonplan.DefaultPeriodName(in.PeriodKind, i)})
 		}
 	}
-	a := &lessonplan.Annual{PeriodKind: in.PeriodKind, LessonsPerWeek: in.LessonsPerWeek}
+	a := &lessonplan.Annual{PeriodKind: in.PeriodKind, PeriodNumber: in.PeriodNumber, LessonsPerWeek: in.LessonsPerWeek}
 	for i, p := range periods {
 		ap := lessonplan.AnnualPeriod{Name: p.Name, Assessment: []string{"Avaliação escrita do período"}}
 		for j := 1; j <= 2; j++ {

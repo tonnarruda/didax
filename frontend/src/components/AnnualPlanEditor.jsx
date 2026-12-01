@@ -2,7 +2,7 @@ import { useState } from 'react'
 
 import { EditableList } from './ui.jsx'
 import { IconPlus, IconSparkles, IconTrash } from './icons/Icons.jsx'
-import { annualTotals, periodLessons } from '../lib/annual.js'
+import { annualTotals, isSinglePeriod, periodKind, periodLessons, periodsLabel } from '../lib/annual.js'
 import './AnnualPlanEditor.css'
 
 /**
@@ -31,14 +31,12 @@ export default function AnnualPlanEditor({ draft, patch, readOnly, onGenerateLes
     <div className="ap" data-testid="annual-editor">
       <section className="ie-card ap-card" aria-labelledby="ap-overview">
         <h2 className="ie-card__title" id="ap-overview">
-          Organização do ano
+          {isSinglePeriod(annual) ? `Organização do ${periodKind(annual)}` : 'Organização do ano'}
         </h2>
         <dl className="ap-stats">
           <div>
-            <dt>Períodos</dt>
-            <dd>
-              {annual.periods.length} {annual.period_kind === 'trimestre' ? 'trimestres' : 'bimestres'}
-            </dd>
+            <dt>{isSinglePeriod(annual) ? 'Período' : 'Períodos'}</dt>
+            <dd>{periodsLabel(annual)}</dd>
           </div>
           <div>
             <dt>Aulas por semana</dt>

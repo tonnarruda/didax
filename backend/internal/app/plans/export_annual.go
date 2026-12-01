@@ -13,6 +13,7 @@ import (
 
 type exportAnnual struct {
 	PeriodKind     string               `json:"period_kind"`
+	PeriodNumber   int                  `json:"period_number,omitempty"`
 	LessonsPerWeek int                  `json:"lessons_per_week"`
 	TotalLessons   int                  `json:"total_lessons"`
 	Periods        []exportAnnualPeriod `json:"periods"`
@@ -38,7 +39,7 @@ func newExportAnnual(a *lessonplan.Annual) *exportAnnual {
 	if a == nil {
 		return nil
 	}
-	out := &exportAnnual{PeriodKind: string(a.PeriodKind), LessonsPerWeek: a.LessonsPerWeek, TotalLessons: a.TotalLessons(), Periods: []exportAnnualPeriod{}}
+	out := &exportAnnual{PeriodKind: string(a.PeriodKind), PeriodNumber: a.PeriodNumber, LessonsPerWeek: a.LessonsPerWeek, TotalLessons: a.TotalLessons(), Periods: []exportAnnualPeriod{}}
 	for _, p := range a.Periods {
 		ep := exportAnnualPeriod{Name: p.Name, Start: p.Start, End: p.End, Units: []exportAnnualUnit{}, Assessment: orEmpty(p.Assessment)}
 		for _, u := range p.Units {
@@ -70,6 +71,9 @@ func annualSummary(a *lessonplan.Annual) string {
 	s := fmt.Sprintf("%d %s", len(a.Periods), a.PeriodKind.Label())
 	if len(a.Periods) != 1 {
 		s += "s"
+	}
+	if a.IsSinglePeriod() {
+		s = lessonplan.DefaultPeriodName(a.PeriodKind, a.PeriodNumber)
 	}
 	if a.LessonsPerWeek > 0 {
 		s += fmt.Sprintf(" · %d aulas por semana", a.LessonsPerWeek)
