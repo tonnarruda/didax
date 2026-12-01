@@ -203,6 +203,11 @@ func TestDashboardAICostPerUser(t *testing.T) {
 	if d.Cost7d != 60_000 || d.CostPrev7d != 2_000 {
 		t.Fatalf("7 dias = %d, anteriores = %d", d.Cost7d, d.CostPrev7d)
 	}
+	// Mês corrente (novembro, dia 1 a 10): hoje (53.000) + B no dia 7 (7.000); o
+	// de 31/10 (2.000) é do mês anterior. Chamadas: 5 de hoje + 1 do dia 7.
+	if d.MonthStart != "2026-11-01" || d.CostMonth != 60_000 || d.AIMonth != 6 {
+		t.Fatalf("mês = %s, custo = %d, chamadas = %d", d.MonthStart, d.CostMonth, d.AIMonth)
+	}
 	// Por modelo, mais caro primeiro: sonnet (50.000 + 7.000 + 2.000), haiku (3.000), sem preço (0, 1 chamada).
 	if len(d.AIByModel) != 3 || d.AIByModel[0].Model != "claude-sonnet-5" || d.AIByModel[0].CostMicroUSD != 59_000 ||
 		d.AIByModel[1].Model != "claude-haiku-5-5" || d.AIByModel[1].Count != 3 || d.AIByModel[2].Unpriced != 1 {
@@ -236,5 +241,39 @@ func TestDashboardAICostPerUser(t *testing.T) {
 	b := d.PerSchool[1]
 	if b.Cost30d != 9_000 || len(b.Users30d) != 1 || b.Users30d[0].Name != "" || b.Users30d[0].UserID != "usr_removido" {
 		t.Fatalf("escola B = %+v", b.Users30d)
+	}
+}
+
+// No dia 31 o mês começa antes da janela de 30 dias: o gasto do dia 1 entra
+// no mês sem entrar nos 30 dias, e o dia vira à meia-noite de Brasília.
+func TestDashboardAICostMonthBeyond30Days(t *testing.T) {
+	clock := &sys.FixedClock{T: time.Date(2026, 12, 31, 15, 0, 0, 0, time.UTC)}
+	repo := memrepo.New()
+	svc := backoffice.New(backoffice.Deps{
+		Users: repo, Schools: repo, Classes: repo, Invites: repo, Clock: clock, IDs: &sys.SeqIDGen{},
+		Usage: repo, Expiring: repo,
+	})
+	ctx := context.Background()
+	call := func(cost int64, at time.Time) {
+		_ = repo.RecordAICall(ctx, ports.AICall{TenantID: "sch_a", UserID: "usr_1", Feature: usage.FeatureChat,
+			Model: "claude-haiku-5-5", OK: true, At: at, CostMicroUSD: cost, Priced: true})
+	}
+	call(1_000, clock.T)                                        // 31/12: mês e 30 dias
+	call(20_000, time.Date(2026, 12, 1, 12, 0, 0, 0, time.UTC)) // 01/12: só mês (30 dias começam em 02/12)
+	call(300_000, time.Date(2026, 12, 1, 2, 0, 0, 0, time.UTC)) // 30/11 23h em Brasília: fora dos dois
+
+	d, err := svc.Dashboard(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if d.MonthStart != "2026-12-01" || d.CostMonth != 21_000 || d.AIMonth != 2 {
+		t.Fatalf("mês = %s, custo = %d, chamadas = %d", d.MonthStart, d.CostMonth, d.AIMonth)
+	}
+	var chart int64
+	for _, day := range d.AIByDay {
+		chart += day.CostMicroUSD
+	}
+	if chart != 1_000 || d.AIByDay[0].Day != "2026-12-02" {
+		t.Fatalf("gráfico de 30 dias = %d, primeiro dia = %s", chart, d.AIByDay[0].Day)
 	}
 }

@@ -125,6 +125,9 @@ type dashboardResponse struct {
 	CostMicroUSD   int64                     `json:"cost_30d_micro_usd"`
 	Cost7d         int64                     `json:"cost_7d_micro_usd"`
 	CostPrev7d     int64                     `json:"cost_prev_7d_micro_usd"`
+	MonthStart     string                    `json:"month_start"`
+	CostMonth      int64                     `json:"cost_month_micro_usd"`
+	AIMonth        int                       `json:"ai_month"`
 	Unpriced30d    int                       `json:"unpriced_30d"`
 	AIByModel      []aiModelResponse         `json:"ai_by_model"`
 	AIByDay        []aiDayResponse           `json:"ai_by_day"`
@@ -162,6 +165,7 @@ func (s *Server) boDashboard(w http.ResponseWriter, r *http.Request) {
 		Users: d.Users, ActiveUsers: d.ActiveUsers, PendingUsers: d.PendingUsers,
 		ActivationRate: d.ActivationRate, Active7d: d.Active7d, AI7d: d.AI7d, AI30d: d.AI30d,
 		CostMicroUSD: d.Cost30d, Unpriced30d: d.Unpriced30d, Cost7d: d.Cost7d, CostPrev7d: d.CostPrev7d,
+		MonthStart: d.MonthStart, CostMonth: d.CostMonth, AIMonth: d.AIMonth,
 		AIByModel: []aiModelResponse{},
 		AIByDay:   []aiDayResponse{}, AIByFeature: toAIFeatures(d.AIByFeature), PerSchool: []dashboardSchoolResponse{},
 		Expiring: []expiringInviteResponse{}, LowActivation: []dashboardSchoolResponse{},
