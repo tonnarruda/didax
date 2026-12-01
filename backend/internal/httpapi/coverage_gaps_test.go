@@ -327,9 +327,9 @@ func TestOnboardingAfterCreate(t *testing.T) {
 func TestExportInvalidFormat(t *testing.T) {
 	a := newAPI(t)
 	p := a.createPlan()
-	rec := a.do(http.MethodGet, "/v1/lesson-plans/"+p["id"].(string)+"/export?format=pdf", nil)
+	rec := a.do(http.MethodGet, "/v1/lesson-plans/"+p["id"].(string)+"/export?format=docx", nil)
 	if rec.Code != http.StatusUnprocessableEntity {
-		t.Fatalf("export pdf = %d, quer 422", rec.Code)
+		t.Fatalf("export docx = %d, quer 422", rec.Code)
 	}
 }
 

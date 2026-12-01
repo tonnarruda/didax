@@ -280,7 +280,7 @@ export default function MaterialEditorPage() {
           {!readOnly && isNew && <AICost feature="material" />}
           {!readOnly && isNew && <button className="btn btn--ghost" type="button" disabled={busy || aiBlocked || !form.title.trim()} onClick={generate}><IconSparkles /> Gerar com IA</button>}
           {canPresent && <button className="btn btn--ghost" type="button" onClick={() => setPresenting(true)}><IconPresent /> Apresentar</button>}
-          {!isNew && <button className="btn btn--ghost" type="button" disabled={busy} onClick={() => runOutput(materials.print)}><IconDownload /> Imprimir</button>}
+          {!isNew && <button className="btn btn--ghost" type="button" disabled={busy} onClick={() => runOutput(materials.downloadPDF, 'PDF baixado.')}><IconDownload /> Baixar PDF</button>}
           {!isNew && <button className="btn btn--ghost" type="button" disabled={busy} onClick={() => runOutput(materials.exportHTML, 'Material exportado.')}><IconDownload /> Exportar HTML</button>}
           {!readOnly && !isNew && form.status === 'draft' && <button className="btn btn--ghost" type="button" disabled={busy || !form.title.trim()} onClick={publish}><IconShare /> Publicar</button>}
           {!readOnly && <button className="btn btn--primary" type="submit" form="material-form" disabled={busy || !form.title.trim()}>{busy ? <Spinner /> : null} Salvar</button>}

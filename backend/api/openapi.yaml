@@ -997,18 +997,18 @@ paths:
       description: |
         FR-30. Devolve o arquivo com `Content-Disposition: attachment`.
 
-        PDF, Word e Google Docs estão **fora de escopo** nesta iteração — exigem
-        serviço de renderização e credenciais Google. Qualquer outro valor de
-        `format`, incluindo `pdf` e `docx`, devolve
-        `unsupported_export_format`. O HTML gerado (com CSS embutido e regras de
-        `@media print`) é a entrada natural desse renderizador quando existir.
+        `pdf` devolve um PDF montado no servidor (texto selecionável, fonte
+        Manrope embutida), para o professor baixar direto sem passar pela
+        impressão do navegador. Word e Google Docs seguem **fora de escopo**:
+        qualquer outro valor de `format`, incluindo `docx`, devolve
+        `unsupported_export_format`.
 
         Emite `lesson.exported`.
       parameters:
         - name: format
           in: query
           required: true
-          schema: { type: string, enum: [json, markdown, html] }
+          schema: { type: string, enum: [json, markdown, html, pdf] }
       responses:
         '200':
           description: Arquivo
@@ -1023,6 +1023,8 @@ paths:
               schema: { type: string }
             text/html:
               schema: { type: string }
+            application/pdf:
+              schema: { type: string, format: binary }
         '401': { $ref: '#/components/responses/Unauthenticated' }
         '404': { $ref: '#/components/responses/NotFound' }
         '409': { $ref: '#/components/responses/Conflict' }
@@ -1034,7 +1036,7 @@ paths:
               example:
                 error:
                   code: unsupported_export_format
-                  message: 'formato de exportação não suportado: pdf'
+                  message: 'formato de exportação não suportado: docx'
                   retryable: false
                   details: [{ field: format, reason: unsupported }]
 

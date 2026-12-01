@@ -212,7 +212,8 @@ export default function AssessmentEditorPage() {
     setBusy(true)
     setModalFeedback(null)
     try {
-      await assessments.printAssessmentPDF(id, options)
+      await assessments.exportAssessment(id, 'pdf', options)
+      setModalFeedback({ tone: 'success', text: 'Prova baixada em PDF.' })
     } catch (err) {
       setModalFeedback({ tone: 'error', text: err.userMessage || err.message })
     } finally {
