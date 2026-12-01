@@ -21,6 +21,7 @@ import { Banner, Field, Modal, ModalFeedback, Spinner, StatusBadge } from '../co
 import { IconChevronLeft, IconPencil, IconPlus, IconTrash } from '../components/icons/Icons.jsx'
 import { useRole } from '../hooks/useRole.jsx'
 import ClassGradebook from '../components/ClassGradebook.jsx'
+import GradeSelect from '../components/GradeSelect.jsx'
 import StudentInviteModal from '../components/StudentInviteModal.jsx'
 import BulkInviteModal from '../components/BulkInviteModal.jsx'
 import { accessInfo } from '../lib/studentAccess.js'
@@ -709,7 +710,7 @@ export default function ClassDetailPage() {
               <input id="edit-class-name" className="input" value={classForm.name} onChange={(e) => setClassForm((value) => ({ ...value, name: e.target.value }))} required />
             </Field>
             <Field label="Série" htmlFor="edit-class-grade">
-              <input id="edit-class-grade" className="input" value={classForm.grade} onChange={(e) => setClassForm((value) => ({ ...value, grade: e.target.value }))} />
+              <GradeSelect id="edit-class-grade" value={classForm.grade} onChange={(grade) => setClassForm((value) => ({ ...value, grade }))} />
             </Field>
             <Field label="Disciplina" htmlFor="edit-class-subject">
               <input id="edit-class-subject" className="input" value={classForm.subject} onChange={(e) => setClassForm((value) => ({ ...value, subject: e.target.value }))} />

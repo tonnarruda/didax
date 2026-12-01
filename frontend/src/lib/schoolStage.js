@@ -69,3 +69,17 @@ export function stagesFor(grades) {
   if (found.size === 0) return SCHOOL_STAGES
   return SCHOOL_STAGES.filter((s) => found.has(s.value))
 }
+
+/**
+ * Grupos do select de série da turma: uma etapa por grupo, com as séries
+ * padrão. Uma série salva fora da lista (turma antiga, digitada à mão)
+ * entra num grupo "Série atual" para não sumir nem ser apagada ao salvar.
+ * @param {string} [current]
+ * @returns {{ label: string, grades: string[] }[]}
+ */
+export function gradeGroups(current) {
+  const groups = SCHOOL_STAGES.map((s) => ({ label: s.label, grades: GRADES_BY_STAGE[s.value] }))
+  const value = String(current ?? '').trim()
+  if (value && !ALL_GRADES.includes(value)) groups.unshift({ label: 'Série atual', grades: [value] })
+  return groups
+}
