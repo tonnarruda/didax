@@ -32,26 +32,71 @@ export function Spinner({ label = 'Carregando' }) {
   return <span className="spinner" role="status" aria-label={label} />
 }
 
+/** Tempo padrão para mensagens de sucesso e erro sumirem sozinhas. */
+export const BANNER_AUTO_CLOSE_MS = 3000
+
 /**
- * Banner de feedback. Some sozinho quando é sucesso; erro fica até o professor
- * fechar, porque uma mensagem de erro que desaparece rouba a informação de quem
- * olhou a tela um segundo depois.
+ * Banner de feedback. Mensagens de sucesso e erro que podem ser fechadas
+ * (têm `onClose`) somem sozinhas em 3s. Passar o mouse ou focar no banner
+ * pausa a contagem, para quem ainda está lendo não perder a mensagem.
+ * Banners sem `onClose` descrevem o estado da tela e ficam fixos.
+ * `autoCloseMs={0}` desliga o fechamento automático.
  */
 export function Banner({ tone = 'info', children, onClose, autoCloseMs }) {
+  const delay = autoCloseMs ?? (tone === 'success' || tone === 'error' ? BANNER_AUTO_CLOSE_MS : 0)
+  const [paused, setPaused] = useState(false)
+
+  // As telas passam `onClose` como arrow inline; guardar em ref evita que cada
+  // re-render da página reinicie o timer e o banner nunca feche.
+  const onCloseRef = useRef(onClose)
   useEffect(() => {
-    if (!autoCloseMs || !onClose) return undefined
-    const id = setTimeout(onClose, autoCloseMs)
+    onCloseRef.current = onClose
+  })
+
+  // Texto novo reinicia a contagem.
+  const text = typeof children === 'string' ? children : null
+  const canClose = Boolean(onClose)
+
+  useEffect(() => {
+    if (!delay || !canClose || paused) return undefined
+    const id = setTimeout(() => onCloseRef.current?.(), delay)
     return () => clearTimeout(id)
-  }, [autoCloseMs, onClose])
+  }, [delay, canClose, paused, tone, text])
 
   return (
-    <div className={`banner banner--${tone}`} role={tone === 'error' ? 'alert' : 'status'}>
+    <div
+      className={`banner banner--${tone}`}
+      role={tone === 'error' ? 'alert' : 'status'}
+      onMouseEnter={() => setPaused(true)}
+      onMouseLeave={() => setPaused(false)}
+      onFocus={() => setPaused(true)}
+      onBlur={() => setPaused(false)}
+    >
       <span className="banner__text">{children}</span>
       {onClose && (
         <button type="button" className="banner__close" onClick={onClose} aria-label="Fechar">
           <IconClose />
         </button>
       )}
+    </div>
+  )
+}
+
+/**
+ * Resultado de uma ação disparada de dentro de um modal ({ tone, text }).
+ * Fica no topo do corpo do modal: o Banner da página ficaria atrás do overlay
+ * e ninguém leria. Ao aparecer, rola o corpo até o topo, porque o botão que
+ * dispara a ação fica no rodapé.
+ */
+export function ModalFeedback({ feedback, onDismiss }) {
+  const ref = useRef(null)
+  useEffect(() => {
+    if (feedback) ref.current?.closest('.modal__body')?.scrollTo?.({ top: 0 })
+  }, [feedback])
+  if (!feedback) return null
+  return (
+    <div ref={ref} className="modal-feedback">
+      <Banner tone={feedback.tone} onClose={onDismiss}>{feedback.text}</Banner>
     </div>
   )
 }

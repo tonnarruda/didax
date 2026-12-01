@@ -7,7 +7,7 @@ import { usePagination } from '../hooks/usePagination.js'
 import { useRole } from '../hooks/useRole.jsx'
 import Pagination from '../components/Pagination.jsx'
 import { PanelEmpty, PanelError, PanelLoading } from '../components/PanelState.jsx'
-import { Banner, Field, Modal, Spinner } from '../components/ui.jsx'
+import { Banner, Field, Modal, ModalFeedback, Spinner } from '../components/ui.jsx'
 import { IconChevronRight, IconClasses, IconPlus, IconTrash } from '../components/icons/Icons.jsx'
 import { groupStudentClasses } from '../lib/classGroups.js'
 import './ClassesPages.css'
@@ -19,6 +19,9 @@ export default function ClassesListPage() {
   const { readOnly, href, isStudent } = useRole()
   const { data, error, loading, reload } = useAsync((signal) => listClasses(signal))
   const [feedback, setFeedback] = useState(null)
+  // Erro de ação feita num modal: aparece no próprio modal, porque o banner
+  // da página fica atrás do overlay.
+  const [modalFeedback, setModalFeedback] = useState(null)
   const [creating, setCreating] = useState(false)
   const [busy, setBusy] = useState(false)
   const [form, setForm] = useState({ name: '', grade: '', subject: '' })
@@ -29,13 +32,14 @@ export default function ClassesListPage() {
   const submitCreate = async (e) => {
     e.preventDefault()
     setBusy(true)
+    setModalFeedback(null)
     try {
       const created = await createClass(form)
       setCreating(false)
       setForm({ name: '', grade: '', subject: '' })
       navigate(href(`/turmas/${created.id}`))
     } catch (err) {
-      setFeedback({ tone: 'error', text: err.userMessage || err.message })
+      setModalFeedback({ tone: 'error', text: err.userMessage || err.message })
     } finally {
       setBusy(false)
     }
@@ -71,7 +75,7 @@ export default function ClassesListPage() {
             </p>
           </div>
           {!readOnly && (
-            <button type="button" className="btn btn--primary" onClick={() => setCreating(true)}>
+            <button type="button" className="btn btn--primary" onClick={() => { setModalFeedback(null); setCreating(true) }}>
               <IconPlus /> Nova turma
             </button>
           )}
@@ -81,7 +85,6 @@ export default function ClassesListPage() {
           <Banner
             tone={feedback.tone}
             onClose={() => setFeedback(null)}
-            autoCloseMs={feedback.tone === 'success' ? 4000 : undefined}
           >
             {feedback.text}
           </Banner>
@@ -104,7 +107,7 @@ export default function ClassesListPage() {
             <PanelEmpty
               message={isStudent ? 'Você ainda não está em nenhuma turma.' : readOnly ? 'Nenhuma turma na escola ainda.' : 'Você ainda não tem turmas. Crie a primeira para começar a adicionar alunos.'}
               actionLabel={readOnly ? undefined : 'Criar turma'}
-              onAction={readOnly ? undefined : () => setCreating(true)}
+              onAction={readOnly ? undefined : () => { setModalFeedback(null); setCreating(true) }}
             />
           </section>
         )}
@@ -205,6 +208,7 @@ export default function ClassesListPage() {
             </>
           }
         >
+          <ModalFeedback feedback={modalFeedback} onDismiss={() => setModalFeedback(null)} />
           <form id="create-class-form" className="classes-form" onSubmit={submitCreate}>
             <Field label="Nome da turma" htmlFor="class-name">
               <input

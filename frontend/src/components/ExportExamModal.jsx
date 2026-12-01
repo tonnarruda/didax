@@ -1,7 +1,7 @@
 import { useState } from 'react'
 
 import { IconDownload, IconHistory, IconPlus, IconTrash } from './icons/Icons.jsx'
-import { Modal, Spinner } from './ui.jsx'
+import { Modal, ModalFeedback, Spinner } from './ui.jsx'
 import './ExportExamModal.css'
 
 const LAYOUTS = [
@@ -20,6 +20,8 @@ export default function ExportExamModal({
   onClose,
   onDownloadDocx,
   onDownloadPdf,
+  feedback = null,
+  onDismissFeedback,
 }) {
   const [includeHeader, setIncludeHeader] = useState(true)
   const [headerVariant, setHeaderVariant] = useState(0)
@@ -62,6 +64,7 @@ export default function ExportExamModal({
         </>
       )}
     >
+      <ModalFeedback feedback={feedback} onDismiss={onDismissFeedback} />
       <div className="export-exam">
         <section className="export-exam__section">
           <h3 className="export-exam__heading">Cabeçalho do documento</h3>

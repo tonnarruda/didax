@@ -5,7 +5,7 @@ import { createEvent, deleteEvent, listEvents } from '../api/calendar.js'
 import { listClasses } from '../api/classes.js'
 import { IconChevronLeft, IconChevronRight, IconPlus } from '../components/icons/Icons.jsx'
 import { PanelError } from '../components/PanelState.jsx'
-import { Banner, Field, Modal, Spinner } from '../components/ui.jsx'
+import { Banner, Field, Modal, ModalFeedback, Spinner } from '../components/ui.jsx'
 import { useAsync } from '../hooks/useAsync.js'
 import { useRole } from '../hooks/useRole.jsx'
 import {
@@ -47,6 +47,9 @@ export default function CalendarPage() {
   const [form, setForm] = useState(emptyForm)
   const [busy, setBusy] = useState(false)
   const [feedback, setFeedback] = useState(null)
+  // Erro de ação feita num modal (criar, excluir): aparece no próprio modal,
+  // porque o banner da página fica atrás do overlay.
+  const [modalFeedback, setModalFeedback] = useState(null)
   const [selected, setSelected] = useState(null)
   const [now, setNow] = useState(() => new Date())
 
@@ -65,6 +68,15 @@ export default function CalendarPage() {
     return () => clearInterval(t)
   }, [])
 
+  const selectEvent = (ev) => {
+    setModalFeedback(null)
+    setSelected(ev)
+  }
+  const closeCreate = () => {
+    setCreating(false)
+    setModalFeedback(null)
+  }
+
   const openCreate = (start) => {
     if (readOnly) return
     if (start) {
@@ -73,6 +85,7 @@ export default function CalendarPage() {
     } else {
       setForm(emptyForm)
     }
+    setModalFeedback(null)
     setCreating(true)
   }
 
@@ -80,6 +93,7 @@ export default function CalendarPage() {
     event.preventDefault()
     if (readOnly) return
     setBusy(true)
+    setModalFeedback(null)
     try {
       await createEvent({
         ...form,
@@ -91,7 +105,7 @@ export default function CalendarPage() {
       setFeedback({ tone: 'success', text: 'Evento criado.' })
       await reload()
     } catch (err) {
-      setFeedback({ tone: 'error', text: err.userMessage || err.message })
+      setModalFeedback({ tone: 'error', text: err.userMessage || err.message })
     } finally {
       setBusy(false)
     }
@@ -106,12 +120,13 @@ export default function CalendarPage() {
       tone: 'danger',
     })
     if (!ok) return
+    setModalFeedback(null)
     try {
       await deleteEvent(ev.id)
       setSelected(null)
       await reload()
     } catch (err) {
-      setFeedback({ tone: 'error', text: err.userMessage || err.message })
+      setModalFeedback({ tone: 'error', text: err.userMessage || err.message })
     }
   }
 
@@ -168,15 +183,15 @@ export default function CalendarPage() {
       {error ? (
         <section className="card module-card"><PanelError error={error} onRetry={reload} /></section>
       ) : view === 'week' ? (
-        <WeekView anchor={anchor} events={items} now={now} onSelect={setSelected} onSlot={readOnly ? null : openCreate} />
+        <WeekView anchor={anchor} events={items} now={now} onSelect={selectEvent} onSlot={readOnly ? null : openCreate} />
       ) : (
-        <MonthView anchor={anchor} events={items} onSelect={setSelected} onDay={goDay} />
+        <MonthView anchor={anchor} events={items} onSelect={selectEvent} onDay={goDay} />
       )}
 
       {selected && (
         <Modal
           title={selected.title}
-          onClose={() => setSelected(null)}
+          onClose={() => selectEvent(null)}
           footer={
             <>
               {!readOnly && (
@@ -192,6 +207,7 @@ export default function CalendarPage() {
             </>
           }
         >
+          <ModalFeedback feedback={modalFeedback} onDismiss={() => setModalFeedback(null)} />
           <dl className="cal-detail">
             <dt>Tipo</dt>
             <dd><span className={`cal-pill cal-kind--${selected.kind}`}>{kindLabel[selected.kind] ?? selected.kind}</span></dd>
@@ -213,9 +229,10 @@ export default function CalendarPage() {
       {!readOnly && creating && (
         <Modal
           title="Novo evento"
-          onClose={() => !busy && setCreating(false)}
-          footer={<><button className="btn btn--ghost" type="button" onClick={() => setCreating(false)}>Cancelar</button><button className="btn btn--primary" type="submit" form="event-form" disabled={busy || !form.title || !form.starts_at || !form.ends_at}>{busy ? <Spinner /> : null} Criar</button></>}
+          onClose={() => !busy && closeCreate()}
+          footer={<><button className="btn btn--ghost" type="button" onClick={closeCreate}>Cancelar</button><button className="btn btn--primary" type="submit" form="event-form" disabled={busy || !form.title || !form.starts_at || !form.ends_at}>{busy ? <Spinner /> : null} Criar</button></>}
         >
+          <ModalFeedback feedback={modalFeedback} onDismiss={() => setModalFeedback(null)} />
           <form id="event-form" className="module-form" onSubmit={submit}>
             <Field label="Título" htmlFor="event-title"><input id="event-title" className="module-input" value={form.title} onChange={(e) => setForm((value) => ({ ...value, title: e.target.value }))} required autoFocus /></Field>
             <Field label="Tipo" htmlFor="event-kind"><select id="event-kind" className="module-select" value={form.kind} onChange={(e) => setForm((value) => ({ ...value, kind: e.target.value }))}>{Object.entries(kindLabel).map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select></Field>

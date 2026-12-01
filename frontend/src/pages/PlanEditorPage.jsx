@@ -530,7 +530,6 @@ export default function PlanEditorPage() {
           <Banner
             tone={feedback.tone}
             onClose={() => setFeedback(null)}
-            autoCloseMs={feedback.tone === 'success' ? 6000 : undefined}
           >
             {feedback.text}
           </Banner>

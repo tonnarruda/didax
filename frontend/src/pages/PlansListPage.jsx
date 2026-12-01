@@ -264,7 +264,6 @@ export default function PlansListPage() {
           <Banner
             tone={feedback.tone}
             onClose={() => setFeedback(null)}
-            autoCloseMs={feedback.tone === 'success' ? 4000 : undefined}
           >
             {feedback.text}
           </Banner>

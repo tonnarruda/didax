@@ -12,7 +12,7 @@ import Pagination from '../components/Pagination.jsx'
 import QuestionCard from '../components/QuestionCard.jsx'
 import { IconPlus, IconSearch, IconSparkles } from '../components/icons/Icons.jsx'
 import { PanelEmpty, PanelError, PanelLoading } from '../components/PanelState.jsx'
-import { Banner, Field, Modal, Spinner } from '../components/ui.jsx'
+import { Banner, Field, Modal, ModalFeedback, Spinner } from '../components/ui.jsx'
 import { useAsync } from '../hooks/useAsync.js'
 import { usePagination } from '../hooks/usePagination.js'
 import './ModulePages.css'
@@ -38,6 +38,9 @@ export default function QuestionsListPage() {
   const [generateForm, setGenerateForm] = useState(() => blankGenerateForm())
   const [busy, setBusy] = useState(false)
   const [feedback, setFeedback] = useState(null)
+  // Erro de ação feita dentro de um modal: aparece no próprio modal, porque o
+  // banner da página fica atrás do overlay e ninguém lê.
+  const [modalError, setModalError] = useState(null)
   const { data, error, loading, reload } = useAsync(
     (signal) => questions.list(filters, signal),
     { deps: [filters.q, filters.subject, filters.grade] },
@@ -48,6 +51,7 @@ export default function QuestionsListPage() {
   const save = async (event) => {
     event.preventDefault()
     setBusy(true)
+    setModalError(null)
     try {
       // Só os campos que a API aceita: o item da listagem traz id e datas, e o
       // backend recusa campo desconhecido (DisallowUnknownFields) com 422.
@@ -68,7 +72,7 @@ export default function QuestionsListPage() {
       setFeedback({ tone: 'success', text: 'Questão salva.' })
       await reload()
     } catch (err) {
-      setFeedback({ tone: 'error', text: err.userMessage || err.message })
+      setModalError({ tone: 'error', text: err.userMessage || err.message })
     } finally {
       setBusy(false)
     }
@@ -96,6 +100,7 @@ export default function QuestionsListPage() {
     delete payload.class_ids
     delete payload.rubric
     setBusy(true)
+    setModalError(null)
     try {
       const result = await questions.generate(payload)
       const n = result.items?.length ?? 0
@@ -103,7 +108,7 @@ export default function QuestionsListPage() {
       setFeedback({ tone: 'success', text: `${n} ${n === 1 ? 'questão gerada e salva' : 'questões geradas e salvas'} no banco.` })
       await reload()
     } catch (err) {
-      setFeedback({ tone: 'error', text: err.userMessage || err.message })
+      setModalError({ tone: 'error', text: err.userMessage || err.message })
     } finally {
       setBusy(false)
     }
@@ -203,7 +208,21 @@ export default function QuestionsListPage() {
         </>
       )}
 
-      {editing && <QuestionModal question={editing} onChange={setEditing} onClose={() => !busy && setEditing(null)} onSubmit={save} busy={busy} />}
+      {editing && (
+        <QuestionModal
+          question={editing}
+          onChange={setEditing}
+          onClose={() => {
+            if (busy) return
+            setEditing(null)
+            setModalError(null)
+          }}
+          onSubmit={save}
+          busy={busy}
+          error={modalError}
+          onDismissError={() => setModalError(null)}
+        />
+      )}
       {generating && (
         <GenerateQuestionsModal
           form={generateForm}
@@ -211,8 +230,14 @@ export default function QuestionsListPage() {
           classes={classes?.items ?? []}
           classesLoading={classesLoading}
           busy={busy}
-          onClose={() => !busy && setGenerating(false)}
+          onClose={() => {
+            if (busy) return
+            setGenerating(false)
+            setModalError(null)
+          }}
           onSubmit={runGenerate}
+          error={modalError}
+          onDismissError={() => setModalError(null)}
         />
       )}
     </div>
@@ -220,7 +245,7 @@ export default function QuestionsListPage() {
 }
 
 /** Gera questões direto no banco, sem montar avaliação: por isso sem turmas nem rubrica. */
-function GenerateQuestionsModal({ form, setForm, classes, classesLoading, busy, onClose, onSubmit }) {
+function GenerateQuestionsModal({ form, setForm, classes, classesLoading, busy, onClose, onSubmit, error, onDismissError }) {
   const aiBlocked = useAIBlocked()
   return (
     <Modal
@@ -242,6 +267,7 @@ function GenerateQuestionsModal({ form, setForm, classes, classesLoading, busy, 
         </>
       )}
     >
+      <ModalFeedback feedback={error} onDismiss={onDismissError} />
       <GenerateExamForm
         id="generate-questions"
         form={form}
@@ -254,10 +280,11 @@ function GenerateQuestionsModal({ form, setForm, classes, classesLoading, busy, 
   )
 }
 
-function QuestionModal({ question, onChange, onClose, onSubmit, busy }) {
+function QuestionModal({ question, onChange, onClose, onSubmit, busy, error, onDismissError }) {
   const set = (key, value) => onChange((current) => ({ ...current, [key]: value }))
   return (
     <Modal wide title={question.id ? 'Editar questão' : 'Nova questão'} onClose={onClose} footer={<><button className="btn btn--ghost" type="button" onClick={onClose}>Cancelar</button><button className="btn btn--primary" type="submit" form="question-form" disabled={busy || !question.prompt.trim() || !question.answer.trim()}>{busy ? <Spinner /> : null} Salvar</button></>}>
+      <ModalFeedback feedback={error} onDismiss={onDismissError} />
       <form id="question-form" className="module-form module-form--columns question-editor" onSubmit={onSubmit}>
         <Field label="Enunciado" htmlFor="question-prompt"><textarea id="question-prompt" className="module-textarea" rows="4" value={question.prompt} onChange={(e) => set('prompt', e.target.value)} required /></Field>
         <Field label="Resposta" htmlFor="question-answer"><textarea id="question-answer" className="module-textarea" rows="4" value={question.answer} onChange={(e) => set('answer', e.target.value)} required /></Field>

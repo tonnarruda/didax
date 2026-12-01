@@ -17,7 +17,7 @@ import QuestionEditor from '../components/QuestionEditor.jsx'
 import { IconChevronLeft, IconDownload, IconPlus, IconQuestionBank, IconSparkles } from '../components/icons/Icons.jsx'
 import ExportExamModal from '../components/ExportExamModal.jsx'
 import { PanelError, PanelLoading } from '../components/PanelState.jsx'
-import { Banner, Field, Modal, Spinner, StatusBadge } from '../components/ui.jsx'
+import { Banner, Field, Modal, ModalFeedback, Spinner, StatusBadge } from '../components/ui.jsx'
 import { useAsync } from '../hooks/useAsync.js'
 import { useRole } from '../hooks/useRole.jsx'
 import { assessmentKinds, countsByDefault, countsForGrade } from '../lib/format.js'
@@ -50,6 +50,9 @@ export default function AssessmentEditorPage() {
   const [form, setForm] = useState(isNew ? blank : null)
   const [busy, setBusy] = useState(false)
   const [feedback, setFeedback] = useState(null)
+  // Resultado de ação feita dentro de um modal (gerar, exportar): aparece no
+  // próprio modal, porque o banner da página fica atrás do overlay.
+  const [modalFeedback, setModalFeedback] = useState(null)
   // ?gerar=1: a entrada foi "Gerar com IA" (lista ou Home), então o gerador já abre.
   const [generating, setGenerating] = useState(() => isNew && params.get('gerar') === '1')
   const [generateForm, setGenerateForm] = useState(() => blankGenerateForm())
@@ -172,11 +175,12 @@ export default function AssessmentEditorPage() {
   const runGenerate = async (event) => {
     event.preventDefault()
     setBusy(true)
+    setModalFeedback(null)
     try {
       const created = await assessments.generate(toGeneratePayload(generateForm))
       navigate(href(`/avaliacoes/${created.id}`), { replace: true })
     } catch (err) {
-      setFeedback({ tone: 'error', text: err.userMessage || err.message })
+      setModalFeedback({ tone: 'error', text: err.userMessage || err.message })
     } finally {
       setBusy(false)
     }
@@ -184,11 +188,12 @@ export default function AssessmentEditorPage() {
 
   const runExportDocx = async (options) => {
     setBusy(true)
+    setModalFeedback(null)
     try {
       await assessments.exportAssessment(id, 'docx', options)
-      setFeedback({ tone: 'success', text: 'Prova baixada em DOCX.' })
+      setModalFeedback({ tone: 'success', text: 'Prova baixada em DOCX.' })
     } catch (err) {
-      setFeedback({ tone: 'error', text: err.userMessage || err.message })
+      setModalFeedback({ tone: 'error', text: err.userMessage || err.message })
     } finally {
       setBusy(false)
     }
@@ -196,10 +201,11 @@ export default function AssessmentEditorPage() {
 
   const runExportPdf = async (options) => {
     setBusy(true)
+    setModalFeedback(null)
     try {
       await assessments.printAssessmentPDF(id, options)
     } catch (err) {
-      setFeedback({ tone: 'error', text: err.userMessage || err.message })
+      setModalFeedback({ tone: 'error', text: err.userMessage || err.message })
     } finally {
       setBusy(false)
     }
@@ -352,7 +358,23 @@ export default function AssessmentEditorPage() {
           </div>
         </section>
       </form>
-      {generating && <GenerateAssessmentModal form={generateForm} setForm={setGenerateForm} classes={classes?.items ?? []} classesLoading={classesLoading} busy={busy} onClose={() => !busy && setGenerating(false)} onSubmit={runGenerate} />}
+      {generating && (
+        <GenerateAssessmentModal
+          form={generateForm}
+          setForm={setGenerateForm}
+          classes={classes?.items ?? []}
+          classesLoading={classesLoading}
+          busy={busy}
+          onClose={() => {
+            if (busy) return
+            setGenerating(false)
+            setModalFeedback(null)
+          }}
+          onSubmit={runGenerate}
+          feedback={modalFeedback}
+          onDismissFeedback={() => setModalFeedback(null)}
+        />
+      )}
       {pickingFromBank && (
         <QuestionBankPicker
           subject={form.subject}
@@ -371,16 +393,22 @@ export default function AssessmentEditorPage() {
         <ExportExamModal
           assessment={form}
           busy={busy}
-          onClose={() => !busy && setExportOpen(false)}
+          onClose={() => {
+            if (busy) return
+            setExportOpen(false)
+            setModalFeedback(null)
+          }}
           onDownloadDocx={runExportDocx}
           onDownloadPdf={runExportPdf}
+          feedback={modalFeedback}
+          onDismissFeedback={() => setModalFeedback(null)}
         />
       )}
     </div>
   )
 }
 
-function GenerateAssessmentModal({ form, setForm, classes, classesLoading, busy, onClose, onSubmit }) {
+function GenerateAssessmentModal({ form, setForm, classes, classesLoading, busy, onClose, onSubmit, feedback, onDismissFeedback }) {
   const aiBlocked = useAIBlocked()
   return (
     <Modal
@@ -402,6 +430,7 @@ function GenerateAssessmentModal({ form, setForm, classes, classesLoading, busy,
         </>
       )}
     >
+      <ModalFeedback feedback={feedback} onDismiss={onDismissFeedback} />
       <GenerateExamForm
         id="generate-assessment"
         form={form}

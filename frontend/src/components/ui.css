@@ -112,6 +112,10 @@ button.chip:hover {
   color: inherit;
   opacity: 0.7;
 }
+/* Feedback dentro do corpo de um modal (ModalFeedback). */
+.modal-feedback {
+  margin-bottom: 16px;
+}
 .banner__close:hover {
   opacity: 1;
 }

@@ -17,7 +17,7 @@ import * as correctionsApi from '../api/corrections.js'
 import { getSummary } from '../api/reports.js'
 import { useAsync } from '../hooks/useAsync.js'
 import { PanelEmpty, PanelError, PanelLoading } from '../components/PanelState.jsx'
-import { Banner, Field, Modal, Spinner, StatusBadge } from '../components/ui.jsx'
+import { Banner, Field, Modal, ModalFeedback, Spinner, StatusBadge } from '../components/ui.jsx'
 import { IconChevronLeft, IconPencil, IconPlus, IconTrash } from '../components/icons/Icons.jsx'
 import { useRole } from '../hooks/useRole.jsx'
 import ClassGradebook from '../components/ClassGradebook.jsx'
@@ -87,6 +87,9 @@ export default function ClassDetailPage() {
   const graded = classGrades.data?.items ?? []
 
   const [feedback, setFeedback] = useState(null)
+  // Erro de ação feita num modal: aparece no próprio modal, porque o banner
+  // da página fica atrás do overlay.
+  const [modalFeedback, setModalFeedback] = useState(null)
   const [adding, setAdding] = useState(false)
   const [editing, setEditing] = useState(false)
   const [busy, setBusy] = useState(false)
@@ -117,6 +120,7 @@ export default function ClassDetailPage() {
   const submitStudent = async (e) => {
     e.preventDefault()
     setBusy(true)
+    setModalFeedback(null)
     try {
       const { invite: created, ...updated } = await addStudent(id, form)
       setData(updated)
@@ -125,7 +129,7 @@ export default function ClassDetailPage() {
       if (created) setInvite(created)
       else setFeedback({ tone: 'success', text: 'Aluno adicionado. Ele já tinha acesso ao Didax.' })
     } catch (err) {
-      setFeedback({ tone: 'error', text: err.userMessage || err.message })
+      setModalFeedback({ tone: 'error', text: err.userMessage || err.message })
     } finally {
       setBusy(false)
     }
@@ -189,9 +193,10 @@ export default function ClassDetailPage() {
   const submitClass = async (e) => {
     e.preventDefault()
     setBusy(true)
+    setModalFeedback(null)
     try {
       if (classForm.start_time && !/^([01]\d|2[0-3]):[0-5]\d$/.test(classForm.start_time)) {
-        setFeedback({ tone: 'error', text: 'Horário inválido: use HH:MM.' })
+        setModalFeedback({ tone: 'error', text: 'Horário inválido: use HH:MM.' })
         return
       }
       const updated = await updateClass(id, classForm)
@@ -199,7 +204,7 @@ export default function ClassDetailPage() {
       setEditing(false)
       setFeedback({ tone: 'success', text: 'Turma atualizada.' })
     } catch (err) {
-      setFeedback({ tone: 'error', text: err.userMessage || err.message })
+      setModalFeedback({ tone: 'error', text: err.userMessage || err.message })
     } finally {
       setBusy(false)
     }
@@ -292,6 +297,7 @@ export default function ClassDetailPage() {
                   weekdays: klass.weekdays ?? [],
                   start_time: klass.start_time || '07:30',
                 })
+                setModalFeedback(null)
                 setEditing(true)
               }}
             >
@@ -317,7 +323,6 @@ export default function ClassDetailPage() {
           <Banner
             tone={feedback.tone}
             onClose={() => setFeedback(null)}
-            autoCloseMs={feedback.tone === 'success' ? 4000 : undefined}
           >
             {feedback.text}
           </Banner>
@@ -376,7 +381,7 @@ export default function ClassDetailPage() {
                         {accessBusy === 'all' ? <Spinner /> : null} Criar acesso para todos ({withoutAccess})
                       </button>
                     )}
-                    <button type="button" className="btn btn--primary" onClick={() => setAdding(true)}>
+                    <button type="button" className="btn btn--primary" onClick={() => { setModalFeedback(null); setAdding(true) }}>
                       <IconPlus /> Adicionar alunos
                     </button>
                   </div>
@@ -398,7 +403,7 @@ export default function ClassDetailPage() {
                       <button
                         type="button"
                         className="btn btn--primary"
-                        onClick={() => setAdding(true)}
+                        onClick={() => { setModalFeedback(null); setAdding(true) }}
                       >
                         <IconPlus /> Adicionar alunos
                       </button>
@@ -698,6 +703,7 @@ export default function ClassDetailPage() {
             </>
           }
         >
+          <ModalFeedback feedback={modalFeedback} onDismiss={() => setModalFeedback(null)} />
           <form id="edit-class-form" className="classes-form" onSubmit={submitClass}>
             <Field label="Nome da turma" htmlFor="edit-class-name">
               <input id="edit-class-name" className="input" value={classForm.name} onChange={(e) => setClassForm((value) => ({ ...value, name: e.target.value }))} required />
@@ -770,6 +776,7 @@ export default function ClassDetailPage() {
             </>
           }
         >
+          <ModalFeedback feedback={modalFeedback} onDismiss={() => setModalFeedback(null)} />
           <form id="add-student-form" className="classes-form" onSubmit={submitStudent}>
             <Field label="Nome" htmlFor="student-name">
               <input
