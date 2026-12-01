@@ -272,19 +272,20 @@ func (r ClassResource) Label() string {
 
 // ExportFormat são os formatos de exportação suportados — FR-30.
 //
-// PDF, Word e Google Docs estão fora de escopo nesta iteração (spec.md §9):
-// exigem serviço de renderização. O HTML é a entrada desse renderizador.
+// O PDF é gerado no servidor (pacote pdfdoc), para o professor baixar o
+// arquivo direto. Word e Google Docs seguem fora de escopo (spec.md §9).
 type ExportFormat string
 
 const (
 	ExportJSON     ExportFormat = "json"
 	ExportMarkdown ExportFormat = "markdown"
 	ExportHTML     ExportFormat = "html"
+	ExportPDF      ExportFormat = "pdf"
 )
 
 func (f ExportFormat) Valid() bool {
 	switch f {
-	case ExportJSON, ExportMarkdown, ExportHTML:
+	case ExportJSON, ExportMarkdown, ExportHTML, ExportPDF:
 		return true
 	}
 	return false

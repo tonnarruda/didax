@@ -34,11 +34,11 @@ export function fromHandoff(seed, signal) {
   return request(`${base}/from-handoff`, { method: 'POST', body: seed, signal })
 }
 
-export async function exportHTML(id) {
-  const response = await request(`${base}/${encodeURIComponent(id)}/export`, { raw: true })
+async function download(id, format, fallback) {
+  const response = await request(`${base}/${encodeURIComponent(id)}/export`, { query: { format }, raw: true })
   const blob = await response.blob()
   const disposition = response.headers.get('Content-Disposition') ?? ''
-  const filename = disposition.match(/filename="([^"]+)"/)?.[1] ?? 'material.html'
+  const filename = disposition.match(/filename="([^"]+)"/)?.[1] ?? fallback
   const url = URL.createObjectURL(blob)
   const link = document.createElement('a')
   link.href = url
@@ -49,14 +49,11 @@ export async function exportHTML(id) {
   URL.revokeObjectURL(url)
 }
 
-export async function print(id) {
-  const response = await request(`${base}/${encodeURIComponent(id)}/export`, { raw: true })
-  const html = await response.text()
-  const win = window.open('', '_blank')
-  if (!win) throw new Error('Permita pop-ups neste site para imprimir o material.')
-  win.document.open()
-  win.document.write(html)
-  win.document.close()
-  win.focus()
-  win.addEventListener('load', () => win.print(), { once: true })
+export function exportHTML(id) {
+  return download(id, 'html', 'material.html')
+}
+
+/** Baixa o material em PDF, gerado no servidor (sem abrir a impressão). */
+export function downloadPDF(id) {
+  return download(id, 'pdf', 'material.pdf')
 }

@@ -255,7 +255,16 @@ func (s *Server) exportMaterial(w http.ResponseWriter, r *http.Request) {
 	if !s.requireMaterials(w, r) {
 		return
 	}
-	v, err := s.materials.ExportHTML(r.Context(), actorFrom(r.Context()), r.PathValue("id"))
+	export := s.materials.ExportHTML
+	switch r.URL.Query().Get("format") {
+	case "", "html":
+	case "pdf":
+		export = s.materials.ExportPDF
+	default:
+		s.writeError(w, r, lessonplan.UnsupportedExportFormat(r.URL.Query().Get("format")))
+		return
+	}
+	v, err := export(r.Context(), actorFrom(r.Context()), r.PathValue("id"))
 	if err != nil {
 		s.writeError(w, r, err)
 		return

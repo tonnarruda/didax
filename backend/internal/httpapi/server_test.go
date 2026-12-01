@@ -751,10 +751,10 @@ func TestExportRoutes(t *testing.T) {
 		}
 	}
 
-	// TC-N04 — pdf está fora de escopo.
-	rec := a.do(http.MethodGet, base+"?format=pdf", nil)
+	// TC-N04 — docx está fora de escopo.
+	rec := a.do(http.MethodGet, base+"?format=docx", nil)
 	if rec.Code != http.StatusUnprocessableEntity {
-		t.Fatalf("export pdf = %d, quer 422", rec.Code)
+		t.Fatalf("export docx = %d, quer 422", rec.Code)
 	}
 	if got := errorCode(t, rec); got != "unsupported_export_format" {
 		t.Errorf("code = %q", got)

@@ -131,8 +131,8 @@ func TestExportDOCXEFormatoInvalido(t *testing.T) {
 	}
 
 	if _, err := svc.Export(context.Background(), actor, created.ID, assessments.ExportOptions{
-		Format: "pdf",
+		Format: "odt",
 	}); lessonplan.CodeOf(err) != lessonplan.CodeUnsupportedExportFormat {
-		t.Fatalf("pdf = %v", err)
+		t.Fatalf("odt = %v", err)
 	}
 }

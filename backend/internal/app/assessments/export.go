@@ -16,6 +16,7 @@ import (
 const (
 	ExportHTML ExportFormat = "html"
 	ExportDOCX ExportFormat = "docx"
+	ExportPDF  ExportFormat = "pdf"
 )
 
 // Layouts disponíveis na modal de exportação.
@@ -47,7 +48,7 @@ type Export struct {
 	Body                  []byte
 }
 
-// Export gera a prova em HTML (ou .doc compatível com Word).
+// Export gera a prova em HTML, PDF ou .doc compatível com Word.
 func (s *Service) Export(ctx context.Context, actor lessonplan.Actor, id string, opts ExportOptions) (*Export, error) {
 	value, err := s.Get(ctx, actor, id)
 	if err != nil {
@@ -61,6 +62,13 @@ func (s *Service) Export(ctx context.Context, actor lessonplan.Actor, id string,
 	}
 	if opts.Layout != LayoutOneColumn && opts.Layout != LayoutTwoColumn {
 		return nil, lessonplan.Invalid("layout inválido", lessonplan.FieldError{Field: "layout", Reason: "invalid"})
+	}
+	if opts.Format == ExportPDF {
+		body, err := renderAssessmentPDF(value, opts)
+		if err != nil {
+			return nil, err
+		}
+		return &Export{Filename: slug(value.Title) + ".pdf", ContentType: "application/pdf", Body: body}, nil
 	}
 	body := renderAssessmentHTML(value, opts)
 	switch opts.Format {
@@ -184,7 +192,12 @@ func slug(title string) string {
 	var b strings.Builder
 	lastDash := false
 	for _, r := range strings.ToLower(strings.TrimSpace(title)) {
-		if unicode.IsLetter(r) || unicode.IsDigit(r) {
+		// O nome vai no Content-Disposition: só ASCII, senão o navegador lê
+		// os bytes como Latin-1 e o acento chega estragado ("fraÃ§Ãµes").
+		if base, ok := unaccent[r]; ok {
+			r = base
+		}
+		if r < unicode.MaxASCII && (unicode.IsLetter(r) || unicode.IsDigit(r)) {
 			b.WriteRune(r)
 			lastDash = false
 			continue
@@ -199,6 +212,12 @@ func slug(title string) string {
 		return "prova"
 	}
 	return out
+}
+
+var unaccent = map[rune]rune{
+	'á': 'a', 'à': 'a', 'â': 'a', 'ã': 'a', 'ä': 'a', 'é': 'e', 'ê': 'e', 'è': 'e', 'ë': 'e',
+	'í': 'i', 'ì': 'i', 'î': 'i', 'ï': 'i', 'ó': 'o', 'ô': 'o', 'õ': 'o', 'ò': 'o', 'ö': 'o',
+	'ú': 'u', 'ù': 'u', 'û': 'u', 'ü': 'u', 'ç': 'c', 'ñ': 'n',
 }
 
 const assessmentExportCSS = `

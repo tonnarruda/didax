@@ -116,7 +116,7 @@ func TestExportFormatValid(t *testing.T) {
 	t.Parallel()
 	assertValid(t, "ExportFormat", []validCase[ExportFormat]{
 		{ExportJSON, true}, {ExportMarkdown, true}, {ExportHTML, true},
-		{"pdf", false},
+		{ExportPDF, true}, {"docx", false},
 	})
 }
 

@@ -21,9 +21,8 @@ type Export struct {
 
 // Export serializa o plano — FR-30.
 //
-// PDF, Word e Google Docs estão fora de escopo (spec.md §9): exigem serviço de
-// renderização. O HTML aqui produzido é a entrada natural desse renderizador
-// quando ele existir, então nada precisará ser reescrito.
+// O PDF é montado no servidor (pdfdoc). Word e Google Docs seguem fora de
+// escopo (spec.md §9).
 func (s *Service) Export(ctx context.Context, actor lessonplan.Actor, id string, format lessonplan.ExportFormat) (*Export, error) {
 	if !format.Valid() {
 		return nil, lessonplan.UnsupportedExportFormat(string(format))
@@ -56,6 +55,12 @@ func (s *Service) Export(ctx context.Context, actor lessonplan.Actor, id string,
 			ContentType: "text/html; charset=utf-8",
 			Body:        []byte(renderHTML(p)),
 		}
+	case lessonplan.ExportPDF:
+		body, err := renderPDF(p)
+		if err != nil {
+			return nil, err
+		}
+		out = Export{Format: format, ContentType: "application/pdf", Body: body}
 	}
 	out.Filename = filename(p, format)
 
@@ -68,6 +73,7 @@ func filename(p *lessonplan.Plan, format lessonplan.ExportFormat) string {
 		lessonplan.ExportJSON:     "json",
 		lessonplan.ExportMarkdown: "md",
 		lessonplan.ExportHTML:     "html",
+		lessonplan.ExportPDF:      "pdf",
 	}[format]
 	return slug(p.Info.Title) + "." + ext
 }

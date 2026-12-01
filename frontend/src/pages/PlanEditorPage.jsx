@@ -10,7 +10,7 @@ import {
   exportPlan,
   getPlan,
   listVersions,
-  printPlanPDF,
+  downloadPlanPDF,
   restoreVersion,
   returnPlan,
   sharePlan,
@@ -675,16 +675,16 @@ export default function PlanEditorPage() {
                 onClick={async () => {
                   try {
                     if (dirtyRef.current) await save()
-                    await printPlanPDF(id)
+                    await downloadPlanPDF(id)
                   } catch (err) {
                     setFeedback({
                       tone: 'error',
-                      text: err.userMessage || err.message || 'Não foi possível imprimir o plano.',
+                      text: err.userMessage || err.message || 'Não foi possível baixar o PDF do plano.',
                     })
                   }
                 }}
               >
-                <IconDownload /> Imprimir PDF
+                <IconDownload /> Baixar PDF
               </button>
               <button
                 type="button"
@@ -704,18 +704,18 @@ export default function PlanEditorPage() {
                     onSelect: () => setDialog({ type: 'history' }),
                   },
                   {
-                    label: 'Imprimir PDF',
+                    label: 'Baixar PDF',
                     onSelect: async () => {
                       try {
                         if (dirtyRef.current) await save()
-                        await printPlanPDF(id)
+                        await downloadPlanPDF(id)
                       } catch (err) {
                         setFeedback({
                           tone: 'error',
                           text:
                             err.userMessage ||
                             err.message ||
-                            'Não foi possível imprimir o plano.',
+                            'Não foi possível baixar o PDF do plano.',
                         })
                       }
                     },

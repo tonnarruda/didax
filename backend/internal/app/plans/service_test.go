@@ -564,10 +564,10 @@ func TestExportFormats(t *testing.T) {
 }
 
 func TestExportUnsupportedFormat(t *testing.T) {
-	// TC-N04 — pdf e docx estão fora de escopo (spec.md §9).
+	// TC-N04 — docx e Google Docs estão fora de escopo (spec.md §9).
 	h := newHarness(t)
 	p := h.createPlan()
-	for _, format := range []lessonplan.ExportFormat{"pdf", "docx", "gdoc", ""} {
+	for _, format := range []lessonplan.ExportFormat{"docx", "gdoc", ""} {
 		_, err := h.svc.Export(h.ctx(), h.ana, p.ID, format)
 		if lessonplan.CodeOf(err) != lessonplan.CodeUnsupportedExportFormat {
 			t.Errorf("format %q: quer unsupported_export_format, veio %v", format, lessonplan.CodeOf(err))

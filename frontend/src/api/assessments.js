@@ -53,7 +53,7 @@ function exportQuery(format, options = {}) {
   return params.toString()
 }
 
-/** Baixa a prova (html ou docx/.doc). */
+/** Baixa a prova: html, docx (.doc) ou pdf (gerado no servidor, sem abrir a impressão). */
 export async function exportAssessment(id, format, options = {}) {
   const response = await authFetch(
     `${apiURL(`${base}/${encodeURIComponent(id)}/export`)}?${exportQuery(format, options)}`,
@@ -66,7 +66,7 @@ export async function exportAssessment(id, format, options = {}) {
 
   const disposition = response.headers.get('Content-Disposition') ?? ''
   const match = /filename="([^"]+)"/.exec(disposition)
-  const filename = match?.[1] ?? `prova.${format === 'docx' ? 'doc' : 'html'}`
+  const filename = match?.[1] ?? `prova.${{ docx: 'doc', pdf: 'pdf' }[format] ?? 'html'}`
 
   const blob = await response.blob()
   const url = URL.createObjectURL(blob)
@@ -79,41 +79,3 @@ export async function exportAssessment(id, format, options = {}) {
   URL.revokeObjectURL(url)
 }
 
-/**
- * Abre a prova em HTML e dispara a impressão do navegador (Salvar como PDF).
- */
-export async function printAssessmentPDF(id, options = {}) {
-  const response = await authFetch(
-    `${apiURL(`${base}/${encodeURIComponent(id)}/export`)}?${exportQuery('html', options)}`,
-    { headers: identityHeaders(), credentials: 'include' },
-  )
-  if (!response.ok) {
-    const payload = await response.json().catch(() => null)
-    throw new Error(payload?.error?.message ?? `HTTP ${response.status}`)
-  }
-
-  const html = await response.text()
-  const win = window.open('', '_blank')
-  if (!win) {
-    throw new Error('Permita pop-ups neste site para imprimir a prova em PDF.')
-  }
-
-  win.document.open()
-  win.document.write(html)
-  win.document.close()
-  win.focus()
-
-  const trigger = () => {
-    try {
-      win.print()
-    } catch {
-      /* janela fechada pelo usuário */
-    }
-  }
-
-  if (win.document.readyState === 'complete') {
-    setTimeout(trigger, 200)
-  } else {
-    win.addEventListener('load', () => setTimeout(trigger, 200), { once: true })
-  }
-}
