@@ -53,7 +53,7 @@ function exportQuery(format, options = {}) {
   return params.toString()
 }
 
-/** Baixa a prova: html, docx (.doc) ou pdf (gerado no servidor, sem abrir a impressão). */
+/** Baixa a prova: html, docx ou pdf (os dois últimos gerados no servidor). */
 export async function exportAssessment(id, format, options = {}) {
   const response = await authFetch(
     `${apiURL(`${base}/${encodeURIComponent(id)}/export`)}?${exportQuery(format, options)}`,
@@ -66,7 +66,7 @@ export async function exportAssessment(id, format, options = {}) {
 
   const disposition = response.headers.get('Content-Disposition') ?? ''
   const match = /filename="([^"]+)"/.exec(disposition)
-  const filename = match?.[1] ?? `prova.${{ docx: 'doc', pdf: 'pdf' }[format] ?? 'html'}`
+  const filename = match?.[1] ?? `prova.${{ docx: 'docx', pdf: 'pdf' }[format] ?? 'html'}`
 
   const blob = await response.blob()
   const url = URL.createObjectURL(blob)

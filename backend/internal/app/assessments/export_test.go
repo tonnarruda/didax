@@ -123,11 +123,12 @@ func TestExportDOCXEFormatoInvalido(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !strings.HasSuffix(doc.Filename, ".doc") {
-		t.Fatalf("Filename = %q", doc.Filename)
+	if !strings.HasSuffix(doc.Filename, ".docx") || !strings.Contains(doc.ContentType, "wordprocessingml") {
+		t.Fatalf("Filename = %q, ContentType = %q", doc.Filename, doc.ContentType)
 	}
-	if !strings.Contains(string(doc.Body), "layout-two-column") {
-		t.Fatal("layout two-column ausente")
+	// .docx de verdade é um zip (PK), não HTML renomeado.
+	if !strings.HasPrefix(string(doc.Body), "PK") {
+		t.Fatalf("DOCX não é zip: %.10q", doc.Body)
 	}
 
 	if _, err := svc.Export(context.Background(), actor, created.ID, assessments.ExportOptions{

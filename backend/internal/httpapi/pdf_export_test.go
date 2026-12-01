@@ -57,3 +57,26 @@ func TestPDFExportRoutes(t *testing.T) {
 		t.Fatalf("material sem format continua HTML: %d %q", rec.Code, rec.Header().Get("Content-Type"))
 	}
 }
+
+// O DOCX da prova é um .docx de verdade (zip OOXML), não HTML renomeado.
+func TestAssessmentDOCXRoute(t *testing.T) {
+	a := newAPI(t)
+	rec := a.do(http.MethodPost, "/v1/assessments", assessmentPayload())
+	if rec.Code != http.StatusCreated {
+		t.Fatalf("POST assessment = %d, corpo: %s", rec.Code, rec.Body)
+	}
+	id := decode(t, rec)["id"].(string)
+	rec = a.do(http.MethodGet, "/v1/assessments/"+id+"/export?format=docx&layout=two_column&include_answer_key=true", nil)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("GET docx = %d, corpo: %s", rec.Code, rec.Body)
+	}
+	if ct := rec.Header().Get("Content-Type"); ct != "application/vnd.openxmlformats-officedocument.wordprocessingml.document" {
+		t.Errorf("Content-Type = %q", ct)
+	}
+	if cd := rec.Header().Get("Content-Disposition"); !strings.HasSuffix(cd, `.docx"`) {
+		t.Errorf("Content-Disposition = %q", cd)
+	}
+	if !strings.HasPrefix(rec.Body.String(), "PK") {
+		t.Errorf("corpo não é zip: %.10q", rec.Body.String())
+	}
+}
