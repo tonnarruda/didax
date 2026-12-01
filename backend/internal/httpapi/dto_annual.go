@@ -7,6 +7,7 @@ import "github.com/tonnarruda/didax/backend/internal/domain/lessonplan"
 
 type annualDTO struct {
 	PeriodKind     string            `json:"period_kind"`
+	PeriodNumber   int               `json:"period_number"`
 	LessonsPerWeek int               `json:"lessons_per_week"`
 	Periods        []annualPeriodDTO `json:"periods"`
 }
@@ -28,7 +29,7 @@ type annualUnitDTO struct {
 }
 
 func (d annualDTO) toDomain() *lessonplan.Annual {
-	a := &lessonplan.Annual{PeriodKind: lessonplan.PeriodKind(d.PeriodKind), LessonsPerWeek: d.LessonsPerWeek}
+	a := &lessonplan.Annual{PeriodKind: lessonplan.PeriodKind(d.PeriodKind), PeriodNumber: d.PeriodNumber, LessonsPerWeek: d.LessonsPerWeek}
 	for _, p := range d.Periods {
 		ap := lessonplan.AnnualPeriod{Name: p.Name, Start: p.Start, End: p.End, Assessment: p.Assessment}
 		for _, u := range p.Units {
@@ -46,7 +47,7 @@ func newAnnualDTO(a *lessonplan.Annual) *annualDTO {
 	if a == nil {
 		return nil
 	}
-	out := &annualDTO{PeriodKind: string(a.PeriodKind), LessonsPerWeek: a.LessonsPerWeek, Periods: []annualPeriodDTO{}}
+	out := &annualDTO{PeriodKind: string(a.PeriodKind), PeriodNumber: a.PeriodNumber, LessonsPerWeek: a.LessonsPerWeek, Periods: []annualPeriodDTO{}}
 	for _, p := range a.Periods {
 		pd := annualPeriodDTO{Name: p.Name, Start: p.Start, End: p.End, Units: []annualUnitDTO{}, Assessment: nonNil(p.Assessment)}
 		for _, u := range p.Units {

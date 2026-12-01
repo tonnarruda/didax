@@ -205,3 +205,58 @@ func TestCoverageUsesLessonDates(t *testing.T) {
 		t.Errorf("3º bimestre = %v, quer [EF09MA01] (outubro ainda não aconteceu)", got)
 	}
 }
+
+// Plano de semestre vale nos dois bimestres que cobre (com ou sem datas); o
+// plano de um bimestre só vale no bimestre dele, não no 1º.
+func TestCoveragePlannedFromSemesterAndSinglePeriod(t *testing.T) {
+	repo := memrepo.New()
+	clock := &sys.FixedClock{T: time.Date(2026, 5, 20, 14, 0, 0, 0, time.UTC)}
+	plansSvc := plans.New(repo, &ai.Fake{}, analytics.NewRecorder(), clock, &sys.SeqIDGen{}, plans.Options{})
+	svc := New(repo, repo, repo)
+	ctx := context.Background()
+	ana := lessonplan.Actor{TenantID: "sch_a", UserID: "usr_ana", Role: lessonplan.RoleProfessor}
+	coord := lessonplan.Actor{TenantID: "sch_a", UserID: "usr_coord", Role: lessonplan.RoleCoordinator}
+	info := lessonplan.Info{Title: "Período", Subject: "Matemática", Grade: "9º ano", ClassIDs: []string{"cls_9a"}}
+	unit := func(code string) []lessonplan.AnnualUnit {
+		return []lessonplan.AnnualUnit{{Title: code, Skills: []lessonplan.BNCCRef{{Code: code}}}}
+	}
+	create := func(a *lessonplan.Annual) {
+		t.Helper()
+		p, err := plansSvc.Create(ctx, ana, plans.CreateInput{Info: info, Content: lessonplan.Content{Annual: a}})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := plansSvc.Approve(ctx, coord, p.ID); err != nil {
+			t.Fatal(err)
+		}
+	}
+	// 1º semestre com datas; 2º semestre sem datas (vale pela posição).
+	create(&lessonplan.Annual{PeriodKind: lessonplan.PeriodSemester, Periods: []lessonplan.AnnualPeriod{
+		{Name: "1º semestre", Start: "2026-02-02", End: "2026-07-10", Units: unit("EF09MA01")},
+		{Name: "2º semestre", Units: unit("EF09MA09")},
+	}})
+	// Plano só do 3º bimestre, sem datas.
+	create(&lessonplan.Annual{PeriodKind: lessonplan.PeriodBimester, PeriodNumber: 3, Periods: []lessonplan.AnnualPeriod{
+		{Name: "3º bimestre", Units: unit("EF09MA07")},
+	}})
+
+	want := map[int][]string{1: {"EF09MA01"}, 2: {"EF09MA01"}, 3: {"EF09MA07", "EF09MA09"}, 4: {"EF09MA09"}}
+	for b, codes := range want {
+		r, err := svc.Coverage(ctx, coord, "cls_9a", 2026, b)
+		if err != nil {
+			t.Fatal(err)
+		}
+		got := make([]string, 0, len(r.Planned))
+		for _, p := range r.Planned {
+			got = append(got, p.Code)
+		}
+		if len(got) != len(codes) {
+			t.Fatalf("bimestre %d: planejado = %v, esperado %v", b, got, codes)
+		}
+		for i := range codes {
+			if got[i] != codes[i] {
+				t.Fatalf("bimestre %d: planejado = %v, esperado %v", b, got, codes)
+			}
+		}
+	}
+}

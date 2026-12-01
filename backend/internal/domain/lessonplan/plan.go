@@ -344,7 +344,13 @@ func (p *Plan) Apply(patch Patch, now time.Time) (versioned bool, err error) {
 				return false, Invalid("plano de aula não tem divisão anual",
 					FieldError{Field: "content.annual", Reason: "not_annual"})
 			}
+			prev := content.Annual
 			content.Annual = cp.Annual.Clone()
+			// O alcance (ano inteiro ou um período) nasce na geração e não muda
+			// no editor: um cliente que não conhece o campo não o apaga.
+			if prev != nil {
+				content.Annual.PeriodNumber = prev.PeriodNumber
+			}
 		}
 	}
 

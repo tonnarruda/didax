@@ -42,7 +42,12 @@ type WizardInput struct {
 	// Só no plano anual: divisão do ano e aulas por semana (FR-39). TermPeriods
 	// vem do calendário escolar da escola, quando cadastrado (FR-44): nomes e
 	// datas reais dos períodos. Não é enviado pelo cliente.
+	//
+	// PeriodNumber 0 é o plano do ano inteiro; com PeriodKind vazio, a divisão
+	// é a do calendário da escola (resolvida no serviço). n > 0 é o plano de um
+	// período só: o n-ésimo bimestre, trimestre ou semestre.
 	PeriodKind     PeriodKind
+	PeriodNumber   int
 	LessonsPerWeek int
 	TermPeriods    []AnnualPeriod
 
@@ -74,8 +79,20 @@ const (
 	MaxBookFileBytes  = 12 << 20
 )
 
-// IsAnnual informa se o pedido é de plano anual.
+// IsAnnual informa se o pedido é de plano com períodos: o do ano inteiro ou
+// o de um período só.
 func (w WizardInput) IsAnnual() bool { return w.Kind == KindAnnual }
+
+// IsSinglePeriod informa se o pedido é do plano de um período só.
+func (w WizardInput) IsSinglePeriod() bool { return w.IsAnnual() && w.PeriodNumber > 0 }
+
+// PeriodName é o nome padrão do período pedido ("2º bimestre"); vazio no ano.
+func (w WizardInput) PeriodName() string {
+	if !w.IsSinglePeriod() {
+		return ""
+	}
+	return DefaultPeriodName(w.PeriodKind, w.PeriodNumber)
+}
 
 // FromBook informa se o plano parte de um resumo de livro.
 func (w WizardInput) FromBook() bool { return w.Base == BaseBook }
@@ -106,9 +123,6 @@ func (w WizardInput) Normalize() WizardInput {
 	if out.IsAnnual() {
 		// O plano anual não tem duração de aula: conta aulas previstas.
 		out.DurationMinutes = 0
-		if out.PeriodKind == "" {
-			out.PeriodKind = PeriodBimester
-		}
 		if out.LessonsPerWeek == 0 {
 			out.LessonsPerWeek = 2
 		}
@@ -166,13 +180,17 @@ func (w WizardInput) Validate() error {
 	v.require(len([]rune(w.LearningObjectives)) <= maxTextLen, "learning_objectives", "too_long")
 
 	if w.IsAnnual() {
-		v.require(w.PeriodKind.Valid(), "period_kind", "invalid")
+		// Ano inteiro sem divisão escolhida segue o calendário da escola; o
+		// plano de um período precisa dizer de que tipo é o período.
+		v.require(w.PeriodKind.Valid() || (w.PeriodKind == "" && w.PeriodNumber == 0), "period_kind", "invalid")
+		v.require(w.PeriodNumber >= 0, "period_number", "out_of_range")
+		v.require(!w.PeriodKind.Valid() || w.PeriodNumber <= w.PeriodKind.Count(), "period_number", "out_of_range")
 		v.require(w.LessonsPerWeek >= 1, "lessons_per_week", "must_be_positive")
 		v.require(w.LessonsPerWeek <= maxLessonsPerWeek, "lessons_per_week", "too_large")
 	} else {
 		v.require(w.DurationMinutes > 0, "duration_minutes", "must_be_positive")
 		v.require(w.DurationMinutes <= maxDurationMinute, "duration_minutes", "too_large")
-		v.require(w.PeriodKind == "" && w.LessonsPerWeek == 0, "period_kind", "only_for_annual")
+		v.require(w.PeriodKind == "" && w.PeriodNumber == 0 && w.LessonsPerWeek == 0, "period_kind", "only_for_annual")
 	}
 	v.require(w.Methodology == "" || w.Methodology.Valid(), "methodology", "invalid")
 	v.require(w.Language.Valid(), "language", "invalid")
@@ -206,6 +224,9 @@ func (w WizardInput) SuggestedTitle() string {
 	switch {
 	case w.IsAnnual():
 		t := "Plano anual"
+		if w.IsSinglePeriod() {
+			t = "Plano do " + w.PeriodName()
+		}
 		if w.Subject != "" {
 			t += " · " + w.Subject
 		}

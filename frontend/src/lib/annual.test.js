@@ -1,7 +1,18 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 
-import { ANNUAL_AI_ACTIONS, annualMeta, annualCardFact, annualSkills, annualTotals, periodLessons } from './annual.js'
+import {
+  ANNUAL_AI_ACTIONS,
+  annualMeta,
+  annualCardFact,
+  annualSkills,
+  annualTotals,
+  isSinglePeriod,
+  periodKind,
+  periodLessons,
+  periodsLabel,
+  scopeChip,
+} from './annual.js'
 
 const annual = {
   period_kind: 'bimestre',
@@ -38,4 +49,26 @@ test('annualCardFact cabe no card em duas linhas curtas', () => {
   assert.deepEqual(annualCardFact(annual), { label: '2 bimestres', value: '30 aulas' })
   assert.deepEqual(annualCardFact({ period_kind: 'trimestre', periods: [{ units: [{ lessons: 1 }] }] }), { label: '1 trimestre', value: '1 aula' })
   assert.deepEqual(annualCardFact(undefined), { label: 'Ano', value: '—' })
+})
+
+const single = (kind, n) => ({
+  period_kind: kind,
+  period_number: n,
+  lessons_per_week: 2,
+  periods: [{ name: `${n}º ${kind}`, units: [] }],
+})
+
+test('plano de um período só: nomeia o período', () => {
+  assert.equal(isSinglePeriod(single('semestre', 2)), true)
+  assert.equal(periodsLabel(single('semestre', 2)), '2º semestre')
+  assert.equal(scopeChip(single('trimestre', 1)), 'Trimestre')
+  assert.equal(annualCardFact(single('bimestre', 3)).label, '3º bimestre')
+})
+
+test('plano do ano: conta os períodos, inclusive semestre', () => {
+  const year = { period_kind: 'semestre', periods: [{ units: [] }, { units: [] }] }
+  assert.equal(isSinglePeriod(year), false)
+  assert.equal(periodsLabel(year), '2 semestres')
+  assert.equal(scopeChip(year), 'Anual')
+  assert.equal(periodKind({ period_kind: 'quinzena' }), 'bimestre')
 })

@@ -117,6 +117,7 @@ type generateRequest struct {
 	BookTitle      string `json:"book_title"`
 	BookSummary    string `json:"book_summary"`
 	PeriodKind     string `json:"period_kind"`
+	PeriodNumber   int    `json:"period_number"`
 	LessonsPerWeek int    `json:"lessons_per_week"`
 }
 
@@ -149,6 +150,7 @@ func (r generateRequest) toWizard() lessonplan.WizardInput {
 		BookTitle:          r.BookTitle,
 		BookSummary:        r.BookSummary,
 		PeriodKind:         lessonplan.PeriodKind(r.PeriodKind),
+		PeriodNumber:       r.PeriodNumber,
 		LessonsPerWeek:     r.LessonsPerWeek,
 	}
 }
@@ -357,6 +359,7 @@ type wizardResponse struct {
 	BookSummary        string               `json:"book_summary,omitempty"`
 	BookFileName       string               `json:"book_file_name,omitempty"`
 	PeriodKind         string               `json:"period_kind,omitempty"`
+	PeriodNumber       int                  `json:"period_number,omitempty"`
 	LessonsPerWeek     int                  `json:"lessons_per_week,omitempty"`
 }
 
@@ -483,6 +486,7 @@ func newPlanResponse(p *lessonplan.Plan) planResponse {
 			BookSummary:        w.BookSummary,
 			BookFileName:       w.BookFileName,
 			PeriodKind:         string(w.PeriodKind),
+			PeriodNumber:       w.PeriodNumber,
 			LessonsPerWeek:     w.LessonsPerWeek,
 		}
 		if out.WizardInput.Base == "" {

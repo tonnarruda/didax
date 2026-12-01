@@ -212,12 +212,42 @@ function exampleFor(subject) {
  * plano, e cada seção que chega pelo stream ativa a etapa dela. Nada é
  * simulado: a etapa só avança quando a IA de fato começou aquela parte.
  */
+// Tipos de plano na tela. Bimestre, trimestre e semestre são o plano de um
+// período só; ano é o ano inteiro, dividido pelo calendário da escola.
+const PLAN_SCOPES = [
+  { value: 'aula', label: 'Aula', hint: 'Etapas e atividades' },
+  { value: 'bimestre', label: 'Bimestre', hint: 'Unidades de um bimestre' },
+  { value: 'trimestre', label: 'Trimestre', hint: 'Unidades de um trimestre' },
+  { value: 'semestre', label: 'Semestre', hint: 'Unidades de um semestre' },
+  { value: 'ano', label: 'Ano', hint: 'O ano letivo inteiro' },
+]
+const PERIOD_COUNT = { bimestre: 4, trimestre: 3, semestre: 2 }
+const SCOPE_COPY = {
+  aula: {
+    title: 'Conte-nos sobre sua aula',
+    sub: 'Preencha as informações básicas para que o Tuco possa criar um plano incrível para você.',
+    theme: 'Assunto / Tema',
+  },
+  ano: {
+    title: 'Conte-nos sobre o ano',
+    sub: 'Preencha as informações básicas para que o Tuco distribua o conteúdo pelos períodos do ano.',
+    theme: 'Foco do ano',
+  },
+}
+for (const k of Object.keys(PERIOD_COUNT)) {
+  SCOPE_COPY[k] = {
+    title: `Conte-nos sobre o ${k}`,
+    sub: `Preencha as informações básicas para que o Tuco organize o ${k} em unidades.`,
+    theme: `Foco do ${k}`,
+  }
+}
+
 const GEN_STEPS_ANNUAL = [
   'Lendo disciplina, série e calendário',
-  'Definindo objetivos do ano',
+  'Definindo os objetivos',
   'Selecionando competências da BNCC',
-  'Distribuindo unidades e habilidades pelos períodos',
-  'Finalizando plano anual',
+  'Distribuindo unidades e habilidades',
+  'Finalizando o plano',
 ]
 const SECTION_STEP_ANNUAL = { title: 0, summary: 0, objectives: 1, competencies: 2, periods: 3, resources: 4, notes: 4 }
 
@@ -263,13 +293,15 @@ const initialForm = {
   focuses: [],
   conducts: [],
   differential: '',
-  // FR-38/FR-45
+  // FR-38/FR-45. scope é o tipo escolhido na tela (aula, bimestre, trimestre,
+  // semestre ou ano); kind é o que a API recebe: aula ou anual (com períodos).
+  scope: 'aula',
   kind: 'aula',
   base: 'zero',
   book_title: '',
   book_summary: '',
   book_file: null,
-  period_kind: 'bimestre',
+  period_number: 1,
   lessons_per_week: 2,
 }
 
@@ -536,7 +568,11 @@ export default function WizardModal() {
       payload.book_summary = form.book_summary.trim() || undefined
     }
     if (annual) {
-      payload.period_kind = form.period_kind
+      // Plano do ano: sem period_kind, a divisão é a do calendário da escola.
+      if (form.scope !== 'ano') {
+        payload.period_kind = form.scope
+        payload.period_number = Number(form.period_number)
+      }
       payload.lessons_per_week = Number(form.lessons_per_week)
     }
     return payload
@@ -650,7 +686,7 @@ export default function WizardModal() {
             <IconChevronLeft />
           </button>
           <h2 className="ac__title" id="ac-title">
-            Criação do {annual ? 'Plano Anual' : 'Plano'} – Etapa {annual ? (step === 0 ? 1 : 2) : Math.min(step + 1, 3)} (
+            Criação do {form.scope === 'ano' ? 'Plano Anual' : annual ? `Plano do ${form.scope[0].toUpperCase()}${form.scope.slice(1)}` : 'Plano'} – Etapa {annual ? (step === 0 ? 1 : 2) : Math.min(step + 1, 3)} (
             {step === 0 && 'Briefing'}
             {step === 1 && 'Refinamento com o Tuco'}
             {step === 2 && 'Geração em tempo real'}
@@ -764,7 +800,7 @@ export default function WizardModal() {
                   />
                 )}
                 <button type="button" className="btn btn--primary" onClick={goRefine} disabled={aiBlocked}>
-                  {annual ? 'Gerar plano anual' : 'Continuar com o Tuco'}
+                  {annual ? 'Gerar plano' : 'Continuar com o Tuco'}
                   <IconArrowRight />
                 </button>
               </>
@@ -840,13 +876,11 @@ function BriefingStep({
       <div className="ac-brief__main">
         <div className="ac-choice" role="group" aria-label="Como criar o plano">
           <ChoiceGroup
+            className="ac-plan-type"
             label="Tipo de plano"
-            value={form.kind}
-            onChange={(kind) => set({ kind })}
-            options={[
-              { value: 'aula', label: 'Plano de aula', hint: 'Uma aula, com etapas e atividades' },
-              { value: 'anual', label: 'Plano anual', hint: 'O ano dividido em bimestres ou trimestres' },
-            ]}
+            value={form.scope}
+            onChange={(scope) => set({ scope, kind: scope === 'aula' ? 'aula' : 'anual', period_number: 1 })}
+            options={PLAN_SCOPES}
           />
           <ChoiceGroup
             label="Ponto de partida"
@@ -860,7 +894,7 @@ function BriefingStep({
         </div>
 
         <div className="ac-brief__titlebar">
-          <h3 className="ac-brief__title">{annual ? 'Conte-nos sobre o ano' : 'Conte-nos sobre sua aula'}</h3>
+          <h3 className="ac-brief__title">{SCOPE_COPY[form.scope].title}</h3>
           {!annual && !fromBook && (
             <button
               type="button"
@@ -872,16 +906,14 @@ function BriefingStep({
           )}
         </div>
         <p className="ac-brief__sub">
-          {annual
-            ? 'Preencha as informações básicas para que o Tuco distribua o conteúdo pelos períodos do ano.'
-            : 'Preencha as informações básicas para que o Tuco possa criar um plano incrível para você.'}
+          {SCOPE_COPY[form.scope].sub}
         </p>
 
         {fromBook && <BookFields form={form} set={set} showErrors={showErrors} errors={errors} />}
 
         <label className="ac-field">
           <span className="ac-field__label">
-            {annual ? 'Foco do ano' : 'Assunto / Tema'}{' '}
+            {SCOPE_COPY[form.scope].theme}{' '}
             {themeRequired ? <em>*</em> : <span className="ac-field__opt">opcional</span>}
           </span>
           <input
@@ -954,16 +986,25 @@ function BriefingStep({
               <span className="ac-field__error">{errors.grade}</span>
             )}
           </label>
-          {annual ? (
-            <label className="ac-field">
+          {annual && form.scope === 'ano' ? (
+            <div className="ac-field">
               <span className="ac-field__label">Divisão do ano</span>
+              <span className="ac-field__static">Calendário da escola</span>
+              <span className="ac-field__hint">Bimestres ou trimestres, como a coordenação cadastrou.</span>
+            </div>
+          ) : annual ? (
+            <label className="ac-field">
+              <span className="ac-field__label">Qual {form.scope}</span>
               <select
                 className="select"
-                value={form.period_kind}
-                onChange={(e) => set({ period_kind: e.target.value })}
+                value={form.period_number}
+                onChange={(e) => set({ period_number: Number(e.target.value) })}
               >
-                <option value="bimestre">4 bimestres</option>
-                <option value="trimestre">3 trimestres</option>
+                {Array.from({ length: PERIOD_COUNT[form.scope] }, (_, i) => (
+                  <option key={i + 1} value={i + 1}>
+                    {i + 1}º {form.scope}
+                  </option>
+                ))}
               </select>
             </label>
           ) : (

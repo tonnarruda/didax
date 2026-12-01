@@ -126,7 +126,7 @@ func (s *Service) Generate(ctx context.Context, actor lessonplan.Actor, in lesso
 	}
 	now := s.clock.Now()
 	if wizard.IsAnnual() {
-		wizard.TermPeriods = s.termPeriods(ctx, actor.TenantID, now.Year(), wizard.PeriodKind)
+		wizard.PeriodKind, wizard.TermPeriods = s.termPeriods(ctx, actor.TenantID, now.Year(), wizard.PeriodKind, wizard.PeriodNumber)
 	}
 
 	gen, err := s.ai.Generate(ctx, wizard)
@@ -732,36 +732,88 @@ func firstNonEmpty(vals ...string) string {
 	return ""
 }
 
-// termPeriods devolve os períodos do calendário escolar quando a divisão da
-// escola bate com a escolhida (4 bimestres ou 3 trimestres). Se não bater, ou
-// sem calendário, o plano usa nomes padrão sem datas: melhor que forçar datas
-// de bimestre num plano por trimestre.
-func (s *Service) termPeriods(ctx context.Context, tenantID string, year int, kind lessonplan.PeriodKind) []lessonplan.AnnualPeriod {
-	out := make([]lessonplan.AnnualPeriod, kind.Count())
-	for i := range out {
-		out[i].Name = lessonplan.DefaultPeriodName(kind, i+1)
-	}
-	if s.terms == nil {
-		return out
-	}
-	t, err := s.terms.ForTenant(ctx, tenantID, year)
-	if err != nil || t == nil || len(t.Periods) != kind.Count() {
+// termPeriods resolve a divisão do plano e devolve os períodos que ele
+// cobre: todos, no plano do ano; só o n-ésimo, no plano de um período.
+//
+// Sem divisão escolhida (plano do ano), vale a do calendário da escola, e
+// bimestre se o calendário não tiver uma divisão conhecida. Os nomes e as
+// datas vêm do calendário quando ele bate com a divisão (4 bimestres ou 3
+// trimestres). Semestre não existe no calendário: sai dele, juntando metade
+// dos períodos (ver semesters). Se nada bater, ou sem calendário, o plano usa
+// nomes padrão sem datas: melhor que forçar datas de bimestre num plano por
+// trimestre.
+func (s *Service) termPeriods(ctx context.Context, tenantID string, year int, kind lessonplan.PeriodKind, number int) (lessonplan.PeriodKind, []lessonplan.AnnualPeriod) {
+	var cal []term.Period
+	if s.terms != nil {
+		t, err := s.terms.ForTenant(ctx, tenantID, year)
 		if err != nil && s.log != nil {
 			s.log.WarnContext(ctx, "plano anual: calendário escolar indisponível", slog.String("error", err.Error()))
 		}
-		return out
+		if err == nil && t != nil {
+			cal = t.Periods
+		}
 	}
-	for i, p := range t.Periods {
-		out[i] = lessonplan.AnnualPeriod{Name: p.Name, Start: p.Start, End: p.End}
+	if kind == "" {
+		kind = lessonplan.PeriodBimester
+		if k, ok := lessonplan.PeriodKindForCount(len(cal)); ok {
+			kind = k
+		}
 	}
-	return out
+
+	all := make([]lessonplan.AnnualPeriod, kind.Count())
+	for i := range all {
+		all[i].Name = lessonplan.DefaultPeriodName(kind, i+1)
+	}
+	switch {
+	case len(cal) == kind.Count():
+		for i, p := range cal {
+			all[i] = lessonplan.AnnualPeriod{Name: p.Name, Start: p.Start, End: p.End}
+		}
+	case kind == lessonplan.PeriodSemester:
+		for i, r := range semesters(cal) {
+			all[i].Start, all[i].End = r[0], r[1]
+		}
+	}
+	if number > 0 {
+		return kind, all[number-1 : number]
+	}
+	return kind, all
+}
+
+// semesters deriva os dois semestres do calendário da escola. Com número par
+// de períodos, cada semestre junta uma metade (1º e 2º bimestres; 3º e 4º),
+// respeitando as bordas da escola. Com número ímpar (trimestres), o ano letivo
+// é partido ao meio pelas datas. Calendário vazio ou com datas inválidas não
+// dá semestre: devolve nil e o plano fica sem datas.
+func semesters(cal []term.Period) [][2]string {
+	if len(cal) == 0 {
+		return nil
+	}
+	first, last := cal[0], cal[len(cal)-1]
+	if len(cal)%2 == 0 {
+		half := len(cal) / 2
+		return [][2]string{{first.Start, cal[half-1].End}, {cal[half].Start, last.End}}
+	}
+	const layout = "2006-01-02"
+	start, err1 := time.Parse(layout, first.Start)
+	end, err2 := time.Parse(layout, last.End)
+	if err1 != nil || err2 != nil || end.Before(start) {
+		return nil
+	}
+	days := int(end.Sub(start).Hours() / 24)
+	mid := start.AddDate(0, 0, days/2)
+	return [][2]string{
+		{first.Start, mid.Format(layout)},
+		{mid.AddDate(0, 0, 1).Format(layout), last.End},
+	}
 }
 
 // alignAnnual impõe ao plano gerado o que o professor escolheu e o que vem
-// do calendário: tipo de período, aulas por semana, nomes e datas. A IA
-// propõe o conteúdo; a estrutura do ano não é decisão dela.
+// do calendário: tipo de período, alcance, aulas por semana, nomes e datas.
+// A IA propõe o conteúdo; a estrutura do ano não é decisão dela.
 func alignAnnual(a *lessonplan.Annual, w lessonplan.WizardInput) {
 	a.PeriodKind = w.PeriodKind
+	a.PeriodNumber = w.PeriodNumber
 	a.LessonsPerWeek = w.LessonsPerWeek
 	if len(a.Periods) > len(w.TermPeriods) && len(w.TermPeriods) > 0 {
 		a.Periods = a.Periods[:len(w.TermPeriods)]

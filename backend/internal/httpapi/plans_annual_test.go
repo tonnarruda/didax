@@ -161,3 +161,44 @@ func TestGenerateFromBookRejectsBadInput(t *testing.T) {
 		t.Errorf("PDF de 12 MB+ = %d", rec.Code)
 	}
 }
+
+// Plano de um período só (2º semestre) e plano do ano sem divisão escolhida:
+// period_number vai e volta no JSON.
+func TestSinglePeriodAndYearPlanOverHTTP(t *testing.T) {
+	a := newAPI(t)
+	rec := a.do(http.MethodPost, "/v1/lesson-plans/generate", map[string]any{
+		"subject": "Matemática", "grade": "5º ano", "kind": "anual", "period_kind": "semestre", "period_number": 2, "lessons_per_week": 4,
+	})
+	if rec.Code != http.StatusCreated {
+		t.Fatalf("gerar 2º semestre = %d %s", rec.Code, rec.Body)
+	}
+	plan := decode(t, rec)
+	annual := plan["content"].(map[string]any)["annual"].(map[string]any)
+	periods := annual["periods"].([]any)
+	if annual["period_kind"] != "semestre" || annual["period_number"] != float64(2) || len(periods) != 1 ||
+		periods[0].(map[string]any)["name"] != "2º semestre" {
+		t.Fatalf("plano do semestre = %v", annual)
+	}
+	if w := plan["wizard_input"].(map[string]any); w["period_number"] != float64(2) {
+		t.Fatalf("wizard = %v", w)
+	}
+
+	rec = a.do(http.MethodPost, "/v1/lesson-plans/generate", map[string]any{
+		"subject": "Matemática", "grade": "5º ano", "kind": "anual", "lessons_per_week": 2,
+	})
+	if rec.Code != http.StatusCreated {
+		t.Fatalf("gerar ano = %d %s", rec.Code, rec.Body)
+	}
+	annual = decode(t, rec)["content"].(map[string]any)["annual"].(map[string]any)
+	if annual["period_kind"] == "" || annual["period_number"] != float64(0) {
+		t.Fatalf("plano do ano = %v", annual)
+	}
+
+	// Plano de aula não aceita período.
+	rec = a.do(http.MethodPost, "/v1/lesson-plans/generate", map[string]any{
+		"subject": "Matemática", "grade": "5º ano", "theme": "Frações", "period_number": 1,
+	})
+	if rec.Code != http.StatusUnprocessableEntity && rec.Code != http.StatusBadRequest {
+		t.Fatalf("aula com período = %d %s", rec.Code, rec.Body)
+	}
+}

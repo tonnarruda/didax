@@ -42,7 +42,7 @@ import {
   relativeDate,
   setClassNames,
 } from '../lib/format.js'
-import { annualCardFact, annualSkills } from '../lib/annual.js'
+import { annualCardFact, annualSkills, scopeChip } from '../lib/annual.js'
 import { useClassNames } from '../hooks/useClassNames.js'
 import './PlansListPage.css'
 
@@ -332,7 +332,7 @@ export default function PlansListPage() {
               value={params.get('kind') ?? ''}
               options={[
                 { value: 'aula', label: 'Plano de aula' },
-                { value: 'anual', label: 'Plano anual' },
+                { value: 'anual', label: 'Bimestre, trimestre, semestre ou ano' },
               ]}
               onChange={(v) => update((p) => (v ? p.set('kind', v) : p.delete('kind')))}
             />
@@ -451,7 +451,7 @@ export default function PlansListPage() {
                     <div className="plan-card__body">
                       <span className="plan-card__heading">
                         <span className="plan-card__title">{plan.info.title}</span>
-                        {plan.kind === 'anual' && <Chip tone="neutral">Anual</Chip>}
+                        {plan.kind === 'anual' && <Chip tone="neutral">{scopeChip(plan.content.annual)}</Chip>}
                       </span>
                       <span className="plan-card__meta">
                         {[

@@ -1393,6 +1393,24 @@
   color: var(--text-muted);
 }
 
+/* Tipo de plano: cinco opções (aula, bimestre, trimestre, semestre, ano) na
+   linha inteira; o ponto de partida vai para a linha de baixo. */
+.ac-choice .ac-plan-type {
+  grid-column: 1 / -1;
+}
+
+.ac-plan-type .ac-choice__opts {
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+}
+
+.ac-field__static {
+  display: flex;
+  align-items: center;
+  min-height: 38px;
+  font-size: 14px;
+  color: var(--text-strong);
+}
+
 .ac-field__hint {
   font-size: 12px;
   color: var(--text-muted);
@@ -1440,7 +1458,8 @@
 
 @media (max-width: 720px) {
   .ac-choice,
-  .ac-choice__opts {
+  .ac-choice__opts,
+  .ac-plan-type .ac-choice__opts {
     grid-template-columns: 1fr;
   }
   .ac-field--narrow {

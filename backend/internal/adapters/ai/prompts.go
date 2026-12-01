@@ -28,6 +28,8 @@ func generateUserPrompt(in lessonplan.WizardInput) string {
 	fmt.Fprintf(&b, "- Disciplina: %s\n", in.Subject)
 	fmt.Fprintf(&b, "- Ano/série: %s\n", in.Grade)
 	switch {
+	case in.Theme != "" && in.IsSinglePeriod():
+		fmt.Fprintf(&b, "- Foco do período: %s\n", in.Theme)
 	case in.Theme != "" && in.IsAnnual():
 		fmt.Fprintf(&b, "- Foco do ano: %s\n", in.Theme)
 	case in.Theme != "":
@@ -43,6 +45,9 @@ func generateUserPrompt(in lessonplan.WizardInput) string {
 	}
 	if in.IsAnnual() {
 		fmt.Fprintf(&b, "- Divisão do ano: %d %ss\n", in.PeriodKind.Count(), in.PeriodKind.Label())
+		if in.IsSinglePeriod() {
+			fmt.Fprintf(&b, "- Alcance: só o %s (plano de um período, não do ano)\n", in.PeriodName())
+		}
 		fmt.Fprintf(&b, "- Aulas por semana: %d\n", in.LessonsPerWeek)
 		if len(in.TermPeriods) > 0 {
 			b.WriteString("- Períodos (use exatamente estes):\n")
@@ -98,7 +103,9 @@ func generateUserPrompt(in lessonplan.WizardInput) string {
 	}
 
 	ask := "Monte um plano de aula com este contexto:"
-	if in.IsAnnual() {
+	if in.IsSinglePeriod() {
+		ask = "Monte o plano do " + in.PeriodName() + " com este contexto:"
+	} else if in.IsAnnual() {
 		ask = "Monte o plano anual com este contexto:"
 	}
 	out := ask + "\n\n" + quoteUser("briefing_do_professor", strings.TrimSpace(b.String()))
