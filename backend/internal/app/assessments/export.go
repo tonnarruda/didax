@@ -10,6 +10,7 @@ import (
 	"github.com/tonnarruda/didax/backend/internal/domain/assessment"
 	"github.com/tonnarruda/didax/backend/internal/domain/lessonplan"
 	"github.com/tonnarruda/didax/backend/internal/domain/question"
+	"github.com/tonnarruda/didax/backend/internal/pkg/docx"
 )
 
 // Formatos de exportação da prova.
@@ -48,7 +49,7 @@ type Export struct {
 	Body                  []byte
 }
 
-// Export gera a prova em HTML, PDF ou .doc compatível com Word.
+// Export gera a prova em HTML, PDF ou .docx.
 func (s *Service) Export(ctx context.Context, actor lessonplan.Actor, id string, opts ExportOptions) (*Export, error) {
 	value, err := s.Get(ctx, actor, id)
 	if err != nil {
@@ -79,12 +80,11 @@ func (s *Service) Export(ctx context.Context, actor lessonplan.Actor, id string,
 			Body:        []byte(body),
 		}, nil
 	case ExportDOCX:
-		// Word abre HTML com extensão .doc sem depender de biblioteca OOXML.
-		return &Export{
-			Filename:    slug(value.Title) + ".doc",
-			ContentType: "application/msword",
-			Body:        []byte(body),
-		}, nil
+		body, err := renderAssessmentDOCX(value, opts)
+		if err != nil {
+			return nil, err
+		}
+		return &Export{Filename: slug(value.Title) + ".docx", ContentType: docx.ContentType, Body: body}, nil
 	default:
 		return nil, lessonplan.UnsupportedExportFormat(string(opts.Format))
 	}
