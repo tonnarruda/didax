@@ -14,94 +14,196 @@
   overflow: hidden;
   display: flex;
   flex-direction: column;
-  justify-content: space-between;
   padding: 56px 56px 0;
   color: #fff;
   background:
-    radial-gradient(circle at 85% 12%, rgba(117, 96, 221, 0.55), transparent 45%),
-    radial-gradient(circle at 10% 95%, rgba(81, 56, 205, 0.6), transparent 50%),
-    linear-gradient(160deg, #1b1f4b 0%, #2a1f7a 55%, #4429b8 100%);
+    radial-gradient(circle at 80% 8%, rgba(132, 110, 238, 0.45), transparent 42%),
+    radial-gradient(circle at 15% 100%, rgba(90, 62, 214, 0.55), transparent 55%),
+    linear-gradient(165deg, #2a1f6e 0%, #3a2a9e 50%, #4b32c4 100%);
 }
 
-/* Grade de pontos discreta, só para dar textura ao fundo. */
+/* Anéis concêntricos no canto superior direito, só textura. */
 .auth__brand::before {
   content: '';
   position: absolute;
   inset: 0;
-  background-image: radial-gradient(rgba(255, 255, 255, 0.08) 1px, transparent 1px);
-  background-size: 22px 22px;
-  mask-image: linear-gradient(180deg, #000 0%, transparent 70%);
+  background: repeating-radial-gradient(
+    circle at 92% 6%,
+    transparent 0 62px,
+    rgba(255, 255, 255, 0.07) 63px 64px
+  );
+  mask-image: radial-gradient(circle at 92% 6%, #000 0%, transparent 62%);
   pointer-events: none;
 }
 
 .auth__brand-copy {
   position: relative;
-  max-width: 440px;
+  z-index: 1;
+  max-width: 540px;
 }
 
 .auth__eyebrow {
-  display: inline-block;
-  padding: 6px 12px;
-  border: 1px solid rgba(255, 255, 255, 0.18);
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 7px 13px;
+  border: 1px solid rgba(255, 255, 255, 0.2);
   border-radius: var(--r-pill);
-  background: rgba(255, 255, 255, 0.08);
+  background: rgba(255, 255, 255, 0.1);
   font-size: 12.5px;
   font-weight: var(--w-semibold);
   letter-spacing: 0.01em;
-  color: #dcd6ff;
+  color: #f1eeff;
+}
+
+.auth__eyebrow svg {
+  width: 14px;
+  height: 14px;
+  color: #ffd36b;
 }
 
 .auth__headline {
   margin-top: 22px;
-  font-size: clamp(28px, 2.6vw, 38px);
+  font-size: clamp(28px, 2.6vw, 36px);
   line-height: 1.15;
   font-weight: var(--w-bold);
   letter-spacing: -0.025em;
 }
 
-.auth__features {
+.auth__sub {
+  margin-top: 12px;
+  font-size: 15px;
+  color: #d9d3ff;
+}
+
+/* Cartão de vidro: prévia ilustrativa do produto + recursos. */
+.auth__glass {
   margin-top: 32px;
+  max-width: 360px;
+  padding: 14px;
+  border: 1px solid rgba(255, 255, 255, 0.2);
+  border-radius: 14px;
+  background: rgba(255, 255, 255, 0.08);
+  backdrop-filter: blur(6px);
+  box-shadow: 0 20px 50px -20px rgba(10, 8, 40, 0.5);
+}
+
+.auth__preview {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+  padding: 12px;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  border-radius: 10px;
+  background: rgba(255, 255, 255, 0.06);
+}
+
+.auth__preview-col {
   display: flex;
   flex-direction: column;
-  gap: 14px;
+  gap: 8px;
+}
+
+.auth__chip {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 8px 9px;
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  border-radius: 7px;
+  background: rgba(255, 255, 255, 0.1);
+  font-size: 10.5px;
+  font-weight: var(--w-semibold);
+  color: #f1eeff;
+}
+
+.auth__chip-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  white-space: nowrap;
+}
+
+.auth__chip-row svg {
+  flex: 0 0 auto;
+  color: #ece8ff;
+}
+
+.auth__progress {
+  height: 4px;
+  border-radius: 4px;
+  background: rgba(255, 255, 255, 0.18);
+  overflow: hidden;
+}
+
+.auth__progress span {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: #ece8ff;
+}
+
+.auth__chart {
+  justify-content: space-between;
+}
+
+.auth__bars {
+  flex: 1;
+  min-height: 46px;
+  display: flex;
+  align-items: flex-end;
+  gap: 4px;
+}
+
+.auth__bars span {
+  flex: 1;
+  border-radius: 2px 2px 0 0;
+  background: rgba(236, 232, 255, 0.75);
+}
+
+.auth__features {
+  margin-top: 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
 }
 
 .auth__features li {
   display: flex;
   align-items: center;
-  gap: 14px;
-  font-size: 15px;
+  gap: 12px;
+  font-size: 13px;
   font-weight: var(--w-medium);
-  color: #e6e2ff;
+  color: #f1eeff;
 }
 
 .auth__feature-icon {
-  width: 36px;
-  height: 36px;
-  flex: 0 0 36px;
+  width: 30px;
+  height: 30px;
+  flex: 0 0 30px;
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  border-radius: 10px;
+  border-radius: 8px;
   background: rgba(255, 255, 255, 0.1);
-  border: 1px solid rgba(255, 255, 255, 0.14);
+  border: 1px solid rgba(255, 255, 255, 0.18);
   color: #fff;
 }
 
 .auth__feature-icon svg {
-  width: 19px;
-  height: 19px;
+  width: 16px;
+  height: 16px;
 }
 
+/* Tuco sobreposto ao canto do cartão; o halo claro do PNG sai pela borda. */
 .auth__tuco {
-  position: relative;
-  align-self: flex-end;
-  width: min(300px, 62%);
+  position: absolute;
+  z-index: 2;
+  right: 4%;
+  bottom: -46px;
+  width: clamp(170px, 35%, 250px);
   height: auto;
-  margin-top: 24px;
-  margin-right: -8px;
-  /* O PNG tem um halo claro sob os pés: a base sai pela borda do painel. */
-  margin-bottom: -46px;
   filter: drop-shadow(0 24px 40px rgba(10, 8, 40, 0.45));
 }
 
@@ -143,8 +245,27 @@
 
 .auth__footer {
   margin-top: 32px;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 4px 0;
   font-size: 12.5px;
   color: var(--text-placeholder);
+}
+
+.auth__footer > * + *::before {
+  content: '•';
+  margin: 0 8px;
+}
+
+.auth__footer a {
+  color: inherit;
+  text-decoration: none;
+}
+
+.auth__footer a:hover {
+  color: var(--didax-primary);
+  text-decoration: underline;
 }
 
 /* Tablet e celular: só o formulário, centralizado. */
@@ -157,6 +278,6 @@
   }
   .auth__main {
     padding: 40px 16px 20px;
-    background: var(--surface-page);
+    background: var(--surface);
   }
 }

@@ -78,9 +78,9 @@
   width: 100%;
   height: 46px;
   padding: 0 14px;
-  border: 1px solid #dcd9e8;
+  border: 1px solid #e4e2ee;
   border-radius: var(--r-md);
-  background: var(--surface);
+  background: #f4f4f8;
   color: var(--text-strong);
   font-size: 14.5px;
   font-weight: var(--w-medium);
@@ -98,6 +98,7 @@
 
 .login__field input:focus {
   outline: none;
+  background: var(--surface);
   border-color: var(--didax-violet);
   box-shadow: 0 0 0 4px rgba(117, 96, 221, 0.16);
 }
@@ -186,11 +187,22 @@
 }
 
 .login__help {
-  font-size: 13px;
-  line-height: 1.5;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 10px 12px;
+  border-radius: var(--r-md);
+  background: #f4f4f8;
+  font-size: 12.5px;
+  line-height: 1.45;
   color: var(--text-muted);
-  text-align: center;
 }
+
+.login__help svg {
+  flex: 0 0 16px;
+}
+
 
 .auth-boot {
   min-height: 100vh;

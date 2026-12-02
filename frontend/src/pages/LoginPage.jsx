@@ -11,6 +11,15 @@ import { loginErrorMessage } from '../lib/loginError.js'
 import '../components/ui.css'
 import './LoginPage.css'
 
+function IconInfo() {
+  return (
+    <svg viewBox="0 0 20 20" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="1.6" aria-hidden="true">
+      <circle cx="10" cy="10" r="7.5" />
+      <path d="M10 9v4.5M10 6.5v.01" strokeLinecap="round" />
+    </svg>
+  )
+}
+
 /** Login de demonstração pré-preenchido só no build de desenvolvimento (SPEC-015 LG-04). */
 const SHOW_DEMO = import.meta.env.DEV === true
 
@@ -57,7 +66,7 @@ export default function LoginPage() {
     <AuthLayout>
       <form className="login__form" onSubmit={submit}>
         <h1 className="login__title">Entrar no Didax</h1>
-        <p className="login__lead">Use o login e a senha que a sua escola enviou.</p>
+        <p className="login__lead">Acesse com o e-mail ou usuário fornecido pela sua escola.</p>
         {fromInvite && (
           <p className="login__notice" role="status">
             Senha criada. Agora entre com seu login e a nova senha.
@@ -111,7 +120,8 @@ export default function LoginPage() {
           {busy ? 'Entrando…' : 'Entrar'}
         </button>
         <p className="login__help">
-          Esqueceu a senha ou não recebeu o acesso? Fale com a coordenação da sua escola.
+          <IconInfo />
+          <span>Não recebeu o acesso? Fale com a coordenação da sua escola.</span>
         </p>
       </form>
     </AuthLayout>
