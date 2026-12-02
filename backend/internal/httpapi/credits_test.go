@@ -278,8 +278,8 @@ func TestScanImportChargesPerFileAndRefundsFailures(t *testing.T) {
 	if len(body["items"].([]any)) != 1 || len(body["errors"].([]any)) != 2 {
 		t.Fatalf("importação = %d %v", rec.Code, body)
 	}
-	if b := c.balance(t); b.Used != 5 {
-		t.Fatalf("usado = %d, quer 5 (15 reservados − 10 devolvidos)", b.Used)
+	if b := c.balance(t); b.Used != 2 {
+		t.Fatalf("usado = %d, quer 2 (6 reservados − 4 devolvidos)", b.Used)
 	}
 }
 
@@ -467,7 +467,7 @@ func TestTeacherSeesOwnBalanceAndCosts(t *testing.T) {
 		got["my_source"] != "automatico" || got["mode"] != "ativo" {
 		t.Fatalf("saldo da professora = %v", got)
 	}
-	if costs["plano_gerar"] != 8.0 || costs["chat"] != 5.0 || costs["prova"] != 3.0 || costs["correcao_scan"] != 5.0 || costs["correcao_aberta"] != 3.0 || len(costs) != 12 {
+	if costs["plano_gerar"] != 8.0 || costs["chat"] != 5.0 || costs["prova"] != 3.0 || costs["correcao_scan"] != 2.0 || costs["correcao_aberta"] != 3.0 || len(costs) != 12 {
 		t.Fatalf("custos = %v", costs)
 	}
 	if _, ok := got["by_teacher"]; ok {

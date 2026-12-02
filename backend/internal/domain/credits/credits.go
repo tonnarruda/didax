@@ -12,7 +12,7 @@ import (
 
 // WeightsVersion identifica a tabela de pesos em vigor. Mudou um peso, muda a
 // versão: cada débito grava a versão que usou (SPEC-018 princípio 1).
-const WeightsVersion = "2026-11-v2"
+const WeightsVersion = "2026-12-v1"
 
 // MicroUSDPerCredit é o custo de referência de 1 crédito: US$ 0,02.
 const MicroUSDPerCredit = 20_000
@@ -29,7 +29,10 @@ var weights = map[usage.Feature]int{
 	usage.FeatureMaterial:      5,
 	usage.FeatureQuestions:     5,
 	usage.FeatureFeedback:      5,
-	usage.FeatureScanGrade:     5, // por arquivo
+	// Por arquivo. 2 desde 2026-12-v1 (era 5): no teste em produção uma prova
+	// de 3 páginas custou ~US$ 0,0015 no Haiku 5.5, e com 5 o professor não
+	// corrigia uma turma de 20 dentro da cota.
+	usage.FeatureScanGrade: 2,
 	// Discursivas de uma submissão online no "Corrigir pelo gabarito": só
 	// texto, sem imagem, por isso abaixo do scan. Prova só com objetivas ou
 	// com as discursivas em branco não chama a IA e não cobra (2026-11-v2).
