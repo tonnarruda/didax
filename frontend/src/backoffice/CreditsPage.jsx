@@ -1,8 +1,9 @@
 import { useCallback, useEffect, useId, useState } from 'react'
 import { Link } from 'react-router-dom'
 
+import { IconHistory, IconPlus, IconSparkles, IconTransfer } from '../components/icons/Icons.jsx'
+import { Modal } from '../components/ui.jsx'
 import { addBalanceCheck, addTopup, getCalibration, getCredits } from './api.js'
-import { useConfirm } from './Confirm.jsx'
 import { CreditsMeter } from './SchoolCreditsTab.jsx'
 import {
   CALIBRATION_FLAG,
@@ -15,13 +16,22 @@ import {
   periodLabel,
 } from './format.js'
 
+const CREDIT_TABS = [
+  { id: 'saldo', label: 'Saldo Anthropic', Icon: IconSparkles },
+  { id: 'lancamentos', label: 'Aportes e Conferências', Icon: IconTransfer },
+]
+
 /**
  * Créditos de IA no backoffice (SPEC-018 CR-09, CR-14, CR-15): saldo pré-pago
  * da Anthropic contra o comprometido, uso por escola e calibração dos pesos.
+ * Aportes e conferências do saldo abrem em modal a partir do topo.
  */
 export default function CreditsPage() {
   const [data, setData] = useState(null)
   const [error, setError] = useState('')
+  const [tab, setTab] = useState('saldo')
+  const [form, setForm] = useState(null) // 'check' | 'topup' | null
+  const [notice, setNotice] = useState('')
   const load = useCallback(() => {
     getCredits()
       .then(setData)
@@ -37,30 +47,104 @@ export default function CreditsPage() {
     )
   if (!data) return <p className="bo__muted">Carregando…</p>
 
+  const a = data.anthropic
   return (
     <section className="bo__credits">
       <div className="bo__titlebar">
         <div>
           <h1 className="bo__title">Créditos de IA</h1>
           <div className="bo__subtitle">
-            <span>Mês de {periodLabel(data.period)} · 1 crédito = {formatUSD(data.anthropic.micro_usd_per_credit)} de custo de referência</span>
+            <span>Mês de {periodLabel(data.period)} · 1 crédito = {formatUSD(a.micro_usd_per_credit)} de custo de referência</span>
           </div>
         </div>
       </div>
-      <AnthropicCard anthropic={data.anthropic} onSaved={load} />
-      <SchoolsCard schools={data.schools} above80={data.above_80} />
-      <CalibrationCard />
+
+      <div className="bo__credits-bar">
+        <CreditTabs active={tab} onChange={setTab} counts={{ lancamentos: a.topups.length }} />
+        <div className="bo__credits-actions">
+          <button type="button" className="btn btn--primary" onClick={() => setForm('topup')}>
+            <IconPlus /> Registrar aporte
+          </button>
+          <button type="button" className="btn btn--ghost" onClick={() => setForm('check')}>
+            <IconHistory /> Conferir saldo
+          </button>
+        </div>
+      </div>
+
+      {notice && (
+        <p className="bo__ok" role="status">
+          {notice}
+        </p>
+      )}
+
+      {tab === 'saldo' && (
+        <div className="bo__tabpanel" role="tabpanel" id="credits-panel-saldo" aria-labelledby="credits-tab-saldo">
+          <BalanceCard anthropic={a} onCheck={() => setForm('check')} />
+          <SchoolsCard schools={data.schools} above80={data.above_80} />
+          <CalibrationCard />
+        </div>
+      )}
+      {tab === 'lancamentos' && (
+        <div className="bo__tabpanel" role="tabpanel" id="credits-panel-lancamentos" aria-labelledby="credits-tab-lancamentos">
+          <EntriesCard topups={a.topups} />
+        </div>
+      )}
+
+      {form && (
+        <BalanceModal
+          kind={form}
+          onClose={() => setForm(null)}
+          onSaved={(msg) => {
+            setForm(null)
+            setNotice(msg)
+            load()
+          }}
+        />
+      )}
     </section>
   )
 }
 
-function AnthropicCard({ anthropic: a, onSaved }) {
+function CreditTabs({ active, onChange, counts }) {
+  const onKey = (e) => {
+    const i = CREDIT_TABS.findIndex((t) => t.id === active)
+    const next = { ArrowRight: i + 1, ArrowLeft: i - 1, Home: 0, End: CREDIT_TABS.length - 1 }[e.key]
+    if (next === undefined) return
+    e.preventDefault()
+    const t = CREDIT_TABS[(next + CREDIT_TABS.length) % CREDIT_TABS.length]
+    onChange(t.id)
+    document.getElementById(`credits-tab-${t.id}`)?.focus()
+  }
+  return (
+    <div className="bo__tabs bo__credits-tabs" role="tablist" aria-label="Seções de créditos de IA" onKeyDown={onKey}>
+      {CREDIT_TABS.map(({ id, label, Icon }) => (
+        <button
+          key={id}
+          id={`credits-tab-${id}`}
+          type="button"
+          role="tab"
+          aria-selected={active === id}
+          aria-controls={`credits-panel-${id}`}
+          tabIndex={active === id ? 0 : -1}
+          className="bo__tab"
+          onClick={() => onChange(id)}
+        >
+          <Icon />
+          {label}
+          {counts[id] > 0 && <span className="bo__tab-count">{counts[id]}</span>}
+        </button>
+      ))}
+    </div>
+  )
+}
+
+function BalanceCard({ anthropic: a, onCheck }) {
   const hasCheck = Boolean(a.check)
   const showBalance = hasCheck || a.topups.length > 0
   return (
     <div className="bo__card bo__panel">
       <div className="bo__panel-head">
-        <h2 className="bo__panel-title">Saldo na Anthropic</h2>
+        <h2 className="bo__panel-title">Visão geral do saldo</h2>
         {showBalance && (
           <span className={`bo__pill ${a.below_committed ? 'bo__pill--suspended' : 'bo__pill--active'}`}>
             {a.below_committed ? 'Abaixo do comprometido' : 'Cobre o comprometido'}
@@ -73,19 +157,22 @@ function AnthropicCard({ anthropic: a, onSaved }) {
         </p>
       )}
       {!showBalance && (
-        <p className="bo__muted">
-          Nenhum saldo registrado. A Anthropic não tem API de saldo: confira o saldo do Console aqui e registre cada compra de crédito.
-        </p>
+        <div className="bo__empty bo__empty--inline">
+          <p>Nenhum saldo registrado. A Anthropic não tem API de saldo: confira o saldo do Console e registre cada compra de crédito.</p>
+          <button type="button" className="btn btn--primary" onClick={onCheck}>
+            <IconHistory /> Conferir saldo
+          </button>
+        </div>
       )}
       {showBalance && !hasCheck && (
         <p className="bo__alert" role="alert">
-          Saldo ainda não conferido com o Console da Anthropic. Sem conferência, o disponível conta o gasto por dia e não inclui uso fora do Didax: confira abaixo para os
-          valores baterem.
+          Saldo ainda não conferido com o Console da Anthropic. Sem conferência, o disponível conta o gasto por dia e não inclui uso fora do Didax: use “Conferir saldo” para
+          os valores baterem.
         </p>
       )}
       {hasCheck && (
-        <div className="bo__kpis">
-          <Kpi label="Saldo conferido" value={formatUSD(a.check.amount_micro_usd)} sub={`no Console em ${formatDateTime(a.check.at)}`} />
+        <div className="bo__kpi-tiles">
+          <Kpi label="Saldo conferido" value={formatUSD(a.check.amount_micro_usd)} sub={`Console em ${formatDateTime(a.check.at)}`} />
           <Kpi
             label="Gasto desde a conferência"
             value={formatUSD(a.spent_micro_usd)}
@@ -100,7 +187,7 @@ function AnthropicCard({ anthropic: a, onSaved }) {
         </div>
       )}
       {showBalance && !hasCheck && (
-        <div className="bo__kpis">
+        <div className="bo__kpi-tiles">
           <Kpi label="Comprado" value={formatUSD(a.purchased_micro_usd)} sub={`${a.topups.length} aporte(s)`} />
           <Kpi label="Gasto medido" value={formatUSD(a.spent_micro_usd)} sub={`desde ${a.spent_since.split('-').reverse().join('/')}`} />
           <Kpi label="Disponível" value={formatUSD(a.available_micro_usd)} sub="comprado − gasto" />
@@ -112,24 +199,50 @@ function AnthropicCard({ anthropic: a, onSaved }) {
           {a.spent_unpriced} chamada(s) usaram modelo sem preço na tabela: o custo delas não está no gasto. Atualize a tabela de preços.
         </p>
       )}
-      <BalanceForm kind="check" onSaved={onSaved} />
-      <BalanceForm kind="topup" onSaved={onSaved} />
-      {a.topups.length > 0 && (
-        <details className="bo__details">
-          <summary>Aportes e conferências</summary>
-          <table className="bo__table" aria-label="Aportes e conferências na Anthropic">
+    </div>
+  )
+}
+
+function EntriesCard({ topups }) {
+  return (
+    <div className="bo__card bo__panel">
+      <div className="bo__panel-head">
+        <h2 className="bo__panel-title">Aportes e conferências</h2>
+        <span className="bo__muted">{topups.length} lançamento(s)</span>
+      </div>
+      {topups.length === 0 ? (
+        <p className="bo__empty bo__empty--inline">Nenhum aporte ou conferência registrado.</p>
+      ) : (
+        <div className="bo__tablewrap">
+          <table className="bo__table bo__table--cards" aria-label="Aportes e conferências na Anthropic">
+            <thead>
+              <tr>
+                <th>Data</th>
+                <th>Tipo</th>
+                <th>Observação</th>
+                <th className="num">Valor</th>
+              </tr>
+            </thead>
             <tbody>
-              {[...a.topups].reverse().map((t) => (
+              {[...topups].reverse().map((t) => (
                 <tr key={t.id}>
-                  <td>{formatDateTime(t.at)}</td>
-                  <td>{t.kind === 'conferencia' ? 'Conferência do saldo' : 'Aporte'}</td>
-                  <td>{t.note || '—'}</td>
-                  <td className="num">{formatUSD(t.amount_micro_usd)}</td>
+                  <td data-primary>{formatDateTime(t.at)}</td>
+                  <td data-label="Tipo">
+                    {t.kind === 'conferencia' ? (
+                      <span className="bo__flag bo__flag--info">Conferência do saldo</span>
+                    ) : (
+                      <span className="bo__flag bo__flag--ok">Aporte</span>
+                    )}
+                  </td>
+                  <td data-label="Observação">{t.note || <span className="bo__muted">—</span>}</td>
+                  <td data-label="Valor" className="num">
+                    {formatUSD(t.amount_micro_usd)}
+                  </td>
                 </tr>
               ))}
             </tbody>
           </table>
-        </details>
+        </div>
       )}
     </div>
   )
@@ -137,41 +250,37 @@ function AnthropicCard({ anthropic: a, onSaved }) {
 
 const BALANCE_FORMS = {
   check: {
+    title: 'Conferir saldo com o Console',
+    intro:
+      'Copie o saldo que aparece agora no Console da Anthropic (Billing). O disponível passa a partir dele, menos o gasto de cada chamada feita depois deste momento.',
     label: 'Saldo no Console agora (US$)',
     button: 'Conferir saldo',
     busy: 'Conferindo…',
-    aria: 'Conferir saldo com o Console da Anthropic',
     min: 0,
     invalid: 'Informe o saldo em dólar, de 0 a 100.000 (ex.: 10,09).',
-    title: 'Conferir saldo com o Console?',
-    message: (usd) =>
-      `O disponível passa a partir de US$ ${usd} agora, menos o gasto de cada chamada feita depois deste momento. Copie o valor do Console da Anthropic (Billing) neste instante.`,
     done: 'Saldo conferido.',
     send: (usd, note) => addBalanceCheck({ balance_usd: usd, note }),
   },
   topup: {
+    title: 'Registrar aporte na Anthropic',
+    intro: 'Registre cada compra de crédito feita no Console. O Didax não tem como verificar o valor: confira antes de salvar.',
     label: 'Valor do aporte (US$)',
     button: 'Registrar aporte',
     busy: 'Registrando…',
-    aria: 'Registrar aporte na Anthropic',
     min: 1,
     invalid: 'Informe o valor em dólar, de 1 a 100.000 (ex.: 50 ou 50,00).',
-    title: 'Registrar aporte na Anthropic?',
-    message: (usd) => `Registra US$ ${usd} como crédito comprado. Confira o valor no Console da Anthropic: o Didax não tem como verificar.`,
     done: 'Aporte registrado.',
     send: (usd, note) => addTopup({ amount_usd: usd, note }),
   },
 }
 
-function BalanceForm({ kind, onSaved }) {
+function BalanceModal({ kind, onClose, onSaved }) {
   const f = BALANCE_FORMS[kind]
   const uid = useId()
-  const confirm = useConfirm()
   const [amount, setAmount] = useState('')
   const [note, setNote] = useState('')
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
-  const [notice, setNotice] = useState('')
 
   const submit = async (e) => {
     e.preventDefault()
@@ -180,63 +289,68 @@ function BalanceForm({ kind, onSaved }) {
       setError(f.invalid)
       return
     }
-    const ok = await confirm({
-      title: f.title,
-      message: f.message(usd.toLocaleString('pt-BR', { minimumFractionDigits: 2 })),
-      confirmLabel: f.button,
-    })
-    if (!ok) return
     setBusy(true)
     try {
       await f.send(usd, note.trim())
-      setAmount('')
-      setNote('')
-      setError('')
-      setNotice(f.done)
-      onSaved()
+      onSaved(f.done)
     } catch (err) {
       setError(err.message)
-    } finally {
       setBusy(false)
     }
   }
 
   return (
-    <>
-      <form className="bo__topup" onSubmit={submit} aria-label={f.aria}>
+    <Modal
+      title={f.title}
+      onClose={onClose}
+      footer={
+        <>
+          <button type="button" className="btn btn--ghost" onClick={onClose} disabled={busy}>
+            Cancelar
+          </button>
+          <button type="submit" form={`${uid}-form`} className="btn btn--primary" disabled={busy}>
+            {busy ? f.busy : f.button}
+          </button>
+        </>
+      }
+    >
+      <form id={`${uid}-form`} className="bo__modal-form" onSubmit={submit} noValidate>
+        <p className="bo__muted">{f.intro}</p>
         <div className="field">
           <label className="field__label" htmlFor={`${uid}-usd`}>
             {f.label}
           </label>
-          <input id={`${uid}-usd`} className="input" inputMode="decimal" value={amount} onChange={(e) => setAmount(e.target.value)} placeholder="0,00" />
+          <input
+            id={`${uid}-usd`}
+            className="input"
+            inputMode="decimal"
+            autoFocus
+            value={amount}
+            onChange={(e) => setAmount(e.target.value)}
+            placeholder="0,00"
+            aria-invalid={Boolean(error)}
+            aria-describedby={error ? `${uid}-err` : undefined}
+          />
         </div>
-        <div className="field bo__topup-note">
+        <div className="field">
           <label className="field__label" htmlFor={`${uid}-note`}>
             Observação (opcional)
           </label>
           <input id={`${uid}-note`} className="input" maxLength={300} value={note} onChange={(e) => setNote(e.target.value)} />
         </div>
-        <button className={`btn ${kind === 'check' ? 'btn--primary' : 'btn--ghost'}`} type="submit" disabled={busy}>
-          {busy ? f.busy : f.button}
-        </button>
+        {error && (
+          <p className="bo__alert" role="alert" id={`${uid}-err`}>
+            {error}
+          </p>
+        )}
       </form>
-      {error && (
-        <p className="bo__alert" role="alert">
-          {error}
-        </p>
-      )}
-      {notice && (
-        <p className="bo__ok" role="status">
-          {notice}
-        </p>
-      )}
-    </>
+    </Modal>
   )
 }
 
 function Kpi({ label, value, sub }) {
   return (
-    <div className="bo__kpi">
+    <div className="bo__kpi bo__kpi--tile">
       <span className="bo__kpi-label">{label}</span>
       <span className="bo__kpi-value">{value}</span>
       {sub && <span className="bo__kpi-sub">{sub}</span>}
@@ -249,7 +363,9 @@ function SchoolsCard({ schools, above80 }) {
     <div className="bo__card bo__panel">
       <div className="bo__panel-head">
         <h2 className="bo__panel-title">Uso da franquia por escola</h2>
-        <span className="bo__muted">{above80.length ? `${above80.length} escola(s) acima de 80%` : 'Nenhuma escola acima de 80%'}</span>
+        <span className={`bo__pill ${above80.length ? 'bo__pill--pending' : 'bo__pill--neutral'}`}>
+          {above80.length ? `${above80.length} escola(s) acima de 80%` : 'Nenhuma escola acima de 80%'}
+        </span>
       </div>
       {schools.length === 0 ? (
         <p className="bo__empty bo__empty--inline">Nenhuma escola cadastrada.</p>
@@ -272,7 +388,9 @@ function SchoolsCard({ schools, above80 }) {
                     <Link to={`/backoffice/escolas/${encodeURIComponent(s.school_id)}/creditos`}>{s.school_name}</Link>
                   </td>
                   <td data-label="Modo">
-                    {CREDITS_MODE_SHORT[s.balance.mode] ?? s.balance.mode}
+                    <span className={`bo__pill ${s.balance.mode === 'ativo' ? 'bo__pill--active' : 'bo__pill--pending'}`}>
+                      {CREDITS_MODE_SHORT[s.balance.mode] ?? s.balance.mode}
+                    </span>
                     {s.balance.blocked && <span className="bo__pill bo__pill--suspended bo__pill--inline">Bloqueada</span>}
                   </td>
                   <td data-label="Uso" className="bo__cell-meter">
@@ -317,9 +435,9 @@ function CalibrationCard() {
           <span className="bo__muted">Período</span>
           <select className="select" value={months} onChange={(e) => setMonths(Number(e.target.value))}>
             <option value={1}>Mês atual</option>
-            <option value={3}>3 meses</option>
-            <option value={6}>6 meses</option>
-            <option value={12}>12 meses</option>
+            <option value={3}>Últimos 3 meses</option>
+            <option value={6}>Últimos 6 meses</option>
+            <option value={12}>Últimos 12 meses</option>
           </select>
         </label>
       </div>
@@ -370,7 +488,9 @@ function CalibrationCard() {
                     <td data-label="Por crédito" className="num">
                       {r.credits > 0 ? formatUSD(r.micro_usd_per_credit) : '—'}
                     </td>
-                    <td data-label="Leitura">{flag ? <span className={`bo__flag bo__flag--${flag.tone}`}>{flag.label}</span> : <span className="bo__muted">Dentro da faixa</span>}</td>
+                    <td data-label="Leitura">
+                      {flag ? <span className={`bo__flag bo__flag--${flag.tone}`}>{flag.label}</span> : <span className="bo__flag bo__flag--info">Dentro da faixa</span>}
+                    </td>
                   </tr>
                 )
               })}

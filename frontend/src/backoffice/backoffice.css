@@ -1687,6 +1687,124 @@ circle.bo__slice { fill: none; }
   color: var(--text-muted);
 }
 
+.bo__flag--danger {
+  background: #fdeaea;
+  color: #b91c1c;
+}
+
+.bo__flag--violet {
+  background: var(--tile-violet-bg);
+  color: #5b3fd1;
+}
+
+.bo__flag--info {
+  background: #e6f0fd;
+  color: #1d4f91;
+}
+
+.bo__flag--ok {
+  background: #e8f5ec;
+  color: #1e6b3a;
+}
+
+.bo__pill--neutral {
+  background: var(--border-soft);
+  color: var(--text-muted);
+}
+
+/* Créditos de IA: abas à esquerda e ações à direita, na mesma linha. */
+.bo__credits-bar {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 12px;
+  border-bottom: 1px solid var(--border);
+}
+
+.bo__credits-tabs {
+  border-bottom: 0;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+}
+
+.bo__credits-tabs .bo__tab {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.bo__credits-tabs .bo__tab svg {
+  width: 16px;
+  height: 16px;
+}
+
+.bo__tab-count {
+  min-width: 20px;
+  padding: 1px 6px;
+  border-radius: var(--r-pill);
+  background: var(--border-soft);
+  color: var(--text-muted);
+  font-size: 12px;
+  font-weight: var(--w-semibold);
+  text-align: center;
+}
+
+.bo__credits-actions {
+  display: flex;
+  gap: 8px;
+  padding-bottom: 2px;
+}
+
+/* KPIs do saldo em quadros com borda, como os cartões do painel. */
+.bo__kpi-tiles {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.bo__kpi--tile {
+  padding: 16px;
+  border: 1px solid var(--border);
+  border-radius: var(--r-md, 12px);
+  background: var(--surface);
+}
+
+.bo__kpi--tile .bo__kpi-label {
+  color: var(--text-strong);
+  font-weight: var(--w-semibold);
+}
+
+.bo__kpi--tile .bo__kpi-value {
+  font-size: 24px;
+}
+
+@media (max-width: 1100px) {
+  .bo__kpi-tiles {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 720px) {
+  .bo__credits-bar {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .bo__credits-actions {
+    order: -1;
+    padding-bottom: 8px;
+  }
+
+  .bo__credits-actions .btn {
+    flex: 1;
+  }
+
+  .bo__kpi-tiles {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
 @media (max-width: 900px) {
   .bo__credits-grid {
     grid-template-columns: minmax(0, 1fr);
@@ -1709,4 +1827,15 @@ circle.bo__slice { fill: none; }
   .bo__panel-head {
     flex-wrap: wrap;
   }
+}
+
+/* Formulário dentro de modal (aporte e conferência do saldo). */
+.bo__modal-form {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.bo__modal-form .bo__alert {
+  margin: 0;
 }

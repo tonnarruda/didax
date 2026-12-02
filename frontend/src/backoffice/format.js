@@ -705,8 +705,8 @@ export function parseUSD(text = '') {
 }
 
 export const CALIBRATION_FLAG = {
-  prejuizo: { label: 'Peso baixo: prejuízo', tone: 'warn' },
-  folga: { label: 'Peso alto: folga', tone: 'muted' },
+  prejuizo: { label: 'Peso baixo: prejuízo', tone: 'danger' },
+  folga: { label: 'Peso alto: folga', tone: 'violet' },
   sem_cobranca: { label: 'Custo sem crédito', tone: 'warn' },
 }
 
