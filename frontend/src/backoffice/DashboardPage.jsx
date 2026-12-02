@@ -1,7 +1,7 @@
 import { Fragment, useCallback, useEffect, useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 
-import { IconLink } from '../components/icons/Icons.jsx'
+import { IconClasses, IconClipboardCheck, IconHistory, IconLink, IconPlus, IconReports, IconSparkles, IconTrendUp } from '../components/icons/Icons.jsx'
 import { getDashboard, issueInvite } from './api.js'
 import { DailyColumns, Donut, RankBars, RateBars, ViewSwitch } from './Charts.jsx'
 import { Tip, useConfirm } from './Confirm.jsx'
@@ -29,6 +29,7 @@ import {
   tokenTotals,
 } from './format.js'
 import InviteBox from './InviteBox.jsx'
+import { PageBar, TabPanel, Tabs } from './Tabs.jsx'
 
 /**
  * Painel do operador (BO-15): onboarding (ativação, convites vencendo, escolas
@@ -41,15 +42,23 @@ export default function DashboardPage() {
   const [invite, setInvite] = useState(null)
   const [busyId, setBusyId] = useState('')
   const [showTable, setShowTable] = useState(false)
+  const [loadedAt, setLoadedAt] = useState(null)
+  const [refreshing, setRefreshing] = useState(false)
   const [params, setParams] = useSearchParams()
   const tab = DASH_TABS.some((t) => t.id === params.get('aba')) ? params.get('aba') : DASH_TABS[0].id
   const setTab = (id) => setParams(id === DASH_TABS[0].id ? {} : { aba: id }, { replace: true })
   const confirm = useConfirm()
 
   const load = useCallback(() => {
+    setRefreshing(true)
     getDashboard()
-      .then(setData)
+      .then((d) => {
+        setData(d)
+        setLoadedAt(new Date())
+        setError('')
+      })
       .catch((err) => setError(err.message))
+      .finally(() => setRefreshing(false))
   }, [])
   useEffect(load, [load])
 
@@ -86,7 +95,15 @@ export default function DashboardPage() {
   return (
     <section className="bo__dash">
       <div className="bo__titlebar">
-        <h1 className="bo__title">Painel</h1>
+        <div>
+          <h1 className="bo__title">Painel</h1>
+          <div className="bo__subtitle">
+            <span>
+              Onboarding e uso de IA de {formatCount(data.schools)} escola(s)
+              {loadedAt && ` · atualizado às ${loadedAt.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}`}
+            </span>
+          </div>
+        </div>
       </div>
       {error && (
         <p className="bo__alert" role="alert">
@@ -94,50 +111,71 @@ export default function DashboardPage() {
         </p>
       )}
 
-      <DashTabs active={tab} onChange={setTab} />
+      <PageBar
+        actions={
+          <>
+            <Link to="/backoffice/escolas/nova" className="btn btn--primary">
+              <IconPlus aria-hidden="true" /> Nova escola
+            </Link>
+            <button type="button" className="btn btn--ghost" onClick={load} disabled={refreshing}>
+              <IconHistory aria-hidden="true" /> {refreshing ? 'Atualizando…' : 'Atualizar'}
+            </button>
+          </>
+        }
+      >
+        <Tabs tabs={dashTabs(data)} active={tab} onChange={setTab} idPrefix="dash" label="Seções do painel" />
+      </PageBar>
 
       {tab === 'visao' && (
-        <TabPanel id="visao">
-          <div className="bo__kpis">
-            <div className="bo__card bo__kpi bo__kpi--hero" data-testid="kpi-activation">
-              <span className="bo__kpi-label">Taxa de ativação</span>
-              <span className="bo__kpi-hero">{formatPercent(data.activation_rate)}</span>
-              <span className="bo__kpi-sub">
-                {formatCount(data.active_users)} de {formatCount(data.active_users + data.pending_users)} contas com senha definida
+        <TabPanel idPrefix="dash" id="visao">
+          <div className="bo__card bo__panel">
+            <div className="bo__panel-head">
+              <h2 className="bo__panel-title">Visão geral</h2>
+              <span className={`bo__pill ${data.low_activation.length ? 'bo__pill--pending' : 'bo__pill--active'}`}>
+                {data.low_activation.length ? `${data.low_activation.length} escola(s) abaixo de 50%` : 'Ativação em dia'}
               </span>
             </div>
-            <Kpi
-              testid="kpi-schools"
-              label="Escolas ativas"
-              value={formatCount(data.active_schools)}
-              sub={`de ${formatCount(data.schools)} cadastradas`}
-            />
-            <Kpi
-              testid="kpi-pending"
-              label="Aguardando senha"
-              value={formatCount(data.pending_users)}
-              sub={`${data.expiring_invites.length} convite(s) vencem em 3 dias`}
-            />
-            <Kpi
-              testid="kpi-active7"
-              label="Acessaram nos últimos 7 dias"
-              value={formatCount(data.active_7d)}
-              sub="login ou sessão renovada"
-            />
-            <Kpi
-              testid="kpi-ai"
-              label="Chamadas de IA em 7 dias"
-              value={formatCount(data.ai_7d)}
-              sub={`${formatCount(data.ai_30d)} em 30 dias`}
-            />
-            <Kpi
-              testid="kpi-ai-cost"
-              label="Gasto estimado de IA (30 dias)"
-              value={formatUSD(data.cost_30d_micro_usd)}
-              sub={
-                data.unpriced_30d > 0 ? `${formatCount(data.unpriced_30d)} chamada(s) sem preço fora da soma` : 'preço de lista, em dólar'
-              }
-            />
+            <div className="bo__kpi-tiles bo__kpi-tiles--3">
+              <div className="bo__kpi bo__kpi--tile" data-testid="kpi-activation">
+                <span className="bo__kpi-label">Taxa de ativação</span>
+                <span className="bo__kpi-value">{formatPercent(data.activation_rate)}</span>
+                <span className="bo__kpi-sub">
+                  {formatCount(data.active_users)} de {formatCount(data.active_users + data.pending_users)} contas com senha definida
+                </span>
+              </div>
+              <Kpi
+                testid="kpi-schools"
+                label="Escolas ativas"
+                value={formatCount(data.active_schools)}
+                sub={`de ${formatCount(data.schools)} cadastradas`}
+              />
+              <Kpi
+                testid="kpi-pending"
+                label="Aguardando senha"
+                value={formatCount(data.pending_users)}
+                sub={`${data.expiring_invites.length} convite(s) vencem em 3 dias`}
+              />
+              <Kpi
+                testid="kpi-active7"
+                label="Acessaram nos últimos 7 dias"
+                value={formatCount(data.active_7d)}
+                sub="login ou sessão renovada"
+              />
+              <Kpi
+                testid="kpi-ai"
+                label="Chamadas de IA em 7 dias"
+                value={formatCount(data.ai_7d)}
+                sub={`${formatCount(data.ai_30d)} em 30 dias`}
+              />
+              <Kpi
+                testid="kpi-ai-cost"
+                label="Gasto estimado de IA (30 dias)"
+                value={formatUSD(data.cost_30d_micro_usd)}
+                sub={
+                  data.unpriced_30d > 0 ? `${formatCount(data.unpriced_30d)} chamada(s) sem preço fora da soma` : 'preço de lista, em dólar'
+                }
+              />
+            </div>
           </div>
 
           <div className="bo__dash-grid">
@@ -196,26 +234,29 @@ export default function DashboardPage() {
       )}
 
       {tab === 'gasto' && (
-        <TabPanel id="gasto">
+        <TabPanel idPrefix="dash" id="gasto">
           <AICostSection data={data} />
         </TabPanel>
       )}
 
       {tab === 'uso' && (
-        <TabPanel id="uso">
+        <TabPanel idPrefix="dash" id="uso">
           <AIFeaturePanel data={data} />
           <AIUsersPanel data={data} />
         </TabPanel>
       )}
 
       {tab === 'onboarding' && (
-        <TabPanel id="onboarding">
+        <TabPanel idPrefix="dash" id="onboarding">
           {invite && <InviteBox invite={invite} onClose={() => setInvite(null)} />}
 
           <div className="bo__dash-grid">
             <div className="bo__card bo__panel">
               <div className="bo__panel-head">
                 <h2 className="bo__panel-title">Convites vencendo em 3 dias</h2>
+                <span className={`bo__pill ${data.expiring_invites.length ? 'bo__pill--pending' : 'bo__pill--neutral'}`}>
+                  {data.expiring_invites.length ? `${data.expiring_invites.length} convite(s)` : 'Nenhum'}
+                </span>
               </div>
               {data.expiring_invites.length === 0 ? (
                 <p className="bo__empty bo__empty--inline">Nenhum convite pendente vence nos próximos 3 dias.</p>
@@ -265,6 +306,9 @@ export default function DashboardPage() {
             <div className="bo__card bo__panel">
               <div className="bo__panel-head">
                 <h2 className="bo__panel-title">Escolas com ativação abaixo de 50%</h2>
+                <span className={`bo__pill ${data.low_activation.length ? 'bo__pill--suspended' : 'bo__pill--neutral'}`}>
+                  {data.low_activation.length ? `${data.low_activation.length} escola(s)` : 'Nenhuma'}
+                </span>
               </div>
               {data.low_activation.length === 0 ? (
                 <p className="bo__empty bo__empty--inline">Nenhuma escola ativa abaixo de 50%.</p>
@@ -288,16 +332,20 @@ export default function DashboardPage() {
       )}
 
       {tab === 'escolas' && (
-        <TabPanel id="escolas">
+        <TabPanel idPrefix="dash" id="escolas">
           <div className="bo__card bo__panel">
             <div className="bo__panel-head">
               <h2 className="bo__panel-title">Uso por escola</h2>
+              <span className="bo__pill bo__pill--neutral">
+                {formatCount(data.active_schools)} ativa(s) de {formatCount(data.schools)}
+              </span>
             </div>
             <div className="bo__tablewrap">
               <table className="bo__table bo__table--cards" aria-label="Uso por escola">
                 <thead>
                   <tr>
                     <th>Escola</th>
+                    <th>Situação</th>
                     <th className="num">Ativação</th>
                     <th className="num">Acessaram (7 dias)</th>
                     <th>Último acesso</th>
@@ -313,7 +361,11 @@ export default function DashboardPage() {
                         <Link to={`/backoffice/escolas/${s.id}/usuarios`} className="bo__strong">
                           {s.name}
                         </Link>
-                        {s.status !== 'active' && <div className="bo__muted">Desativada</div>}
+                      </td>
+                      <td data-label="Situação">
+                        <span className={`bo__pill ${s.status === 'active' ? 'bo__pill--active' : 'bo__pill--suspended'}`}>
+                          {s.status === 'active' ? 'Ativa' : 'Desativada'}
+                        </span>
                       </td>
                       <td data-label="Ativação" className="num">
                         {s.active + s.pending > 0 ? formatPercent(s.activation_rate) : '—'}
@@ -345,65 +397,22 @@ export default function DashboardPage() {
 
 /** Abas do painel. A ativa fica na URL (?aba=), para link e recarga abrirem a mesma. */
 const DASH_TABS = [
-  { id: 'visao', label: 'Visão geral' },
-  { id: 'gasto', label: 'Gasto de IA' },
-  { id: 'uso', label: 'Uso de IA' },
-  { id: 'onboarding', label: 'Onboarding' },
-  { id: 'escolas', label: 'Escolas' },
+  { id: 'visao', label: 'Visão geral', Icon: IconReports },
+  { id: 'gasto', label: 'Gasto de IA', Icon: IconTrendUp },
+  { id: 'uso', label: 'Uso de IA', Icon: IconSparkles },
+  { id: 'onboarding', label: 'Onboarding', Icon: IconClipboardCheck },
+  { id: 'escolas', label: 'Escolas', Icon: IconClasses },
 ]
 
-/** Lista de abas acessível: setas esquerda/direita, Home e End trocam de aba. */
-function DashTabs({ active, onChange }) {
-  // No celular a barra rola: a aba ativa (ex.: aberta por ?aba=escolas) entra na tela.
-  useEffect(() => {
-    document.getElementById(`dash-tab-${active}`)?.scrollIntoView({ block: 'nearest', inline: 'nearest' })
-  }, [active])
-  const onKey = (e) => {
-    const i = DASH_TABS.findIndex((t) => t.id === active)
-    const next = {
-      ArrowRight: i + 1,
-      ArrowLeft: i - 1,
-      Home: 0,
-      End: DASH_TABS.length - 1,
-    }[e.key]
-    if (next === undefined) return
-    e.preventDefault()
-    const t = DASH_TABS[(next + DASH_TABS.length) % DASH_TABS.length]
-    onChange(t.id)
-    document.getElementById(`dash-tab-${t.id}`)?.focus()
-  }
-  return (
-    <div className="bo__tabs" role="tablist" aria-label="Seções do painel" onKeyDown={onKey}>
-      {DASH_TABS.map((t) => (
-        <button
-          key={t.id}
-          id={`dash-tab-${t.id}`}
-          type="button"
-          role="tab"
-          aria-selected={active === t.id}
-          aria-controls={`dash-panel-${t.id}`}
-          tabIndex={active === t.id ? 0 : -1}
-          className="bo__tab"
-          onClick={() => onChange(t.id)}
-        >
-          {t.label}
-        </button>
-      ))}
-    </div>
-  )
-}
-
-function TabPanel({ id, children }) {
-  return (
-    <div className="bo__tabpanel" role="tabpanel" id={`dash-panel-${id}`} aria-labelledby={`dash-tab-${id}`}>
-      {children}
-    </div>
-  )
+/** Abas com a contagem do que pede atenção (onboarding) ou do total (escolas). */
+function dashTabs(data) {
+  const counts = { onboarding: data.expiring_invites.length + data.low_activation.length, escolas: data.per_school.length }
+  return DASH_TABS.map((t) => ({ ...t, count: counts[t.id] }))
 }
 
 function Kpi({ label, value, sub, testid }) {
   return (
-    <div className="bo__card bo__kpi" data-testid={testid}>
+    <div className="bo__kpi bo__kpi--tile" data-testid={testid}>
       <span className="bo__kpi-label">{label}</span>
       <span className="bo__kpi-value">{value}</span>
       {sub && <span className="bo__kpi-sub">{sub}</span>}

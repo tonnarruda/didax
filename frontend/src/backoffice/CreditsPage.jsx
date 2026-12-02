@@ -4,6 +4,7 @@ import { Link } from 'react-router-dom'
 import { IconHistory, IconPlus, IconSparkles, IconTransfer } from '../components/icons/Icons.jsx'
 import { Modal } from '../components/ui.jsx'
 import { addBalanceCheck, addTopup, getCalibration, getCredits } from './api.js'
+import { PageBar, TabPanel, Tabs } from './Tabs.jsx'
 import { CreditsMeter } from './SchoolCreditsTab.jsx'
 import {
   CALIBRATION_FLAG,
@@ -59,17 +60,26 @@ export default function CreditsPage() {
         </div>
       </div>
 
-      <div className="bo__credits-bar">
-        <CreditTabs active={tab} onChange={setTab} counts={{ lancamentos: a.topups.length }} />
-        <div className="bo__credits-actions">
-          <button type="button" className="btn btn--primary" onClick={() => setForm('topup')}>
-            <IconPlus /> Registrar aporte
-          </button>
-          <button type="button" className="btn btn--ghost" onClick={() => setForm('check')}>
-            <IconHistory /> Conferir saldo
-          </button>
-        </div>
-      </div>
+      <PageBar
+        actions={
+          <>
+            <button type="button" className="btn btn--primary" onClick={() => setForm('topup')}>
+              <IconPlus /> Registrar aporte
+            </button>
+            <button type="button" className="btn btn--ghost" onClick={() => setForm('check')}>
+              <IconHistory /> Conferir saldo
+            </button>
+          </>
+        }
+      >
+        <Tabs
+          tabs={CREDIT_TABS.map((t) => (t.id === 'lancamentos' ? { ...t, count: a.topups.length } : t))}
+          active={tab}
+          onChange={setTab}
+          idPrefix="credits"
+          label="Seções de créditos de IA"
+        />
+      </PageBar>
 
       {notice && (
         <p className="bo__ok" role="status">
@@ -78,16 +88,16 @@ export default function CreditsPage() {
       )}
 
       {tab === 'saldo' && (
-        <div className="bo__tabpanel" role="tabpanel" id="credits-panel-saldo" aria-labelledby="credits-tab-saldo">
+        <TabPanel idPrefix="credits" id="saldo">
           <BalanceCard anthropic={a} onCheck={() => setForm('check')} />
           <SchoolsCard schools={data.schools} above80={data.above_80} />
           <CalibrationCard />
-        </div>
+        </TabPanel>
       )}
       {tab === 'lancamentos' && (
-        <div className="bo__tabpanel" role="tabpanel" id="credits-panel-lancamentos" aria-labelledby="credits-tab-lancamentos">
+        <TabPanel idPrefix="credits" id="lancamentos">
           <EntriesCard topups={a.topups} />
-        </div>
+        </TabPanel>
       )}
 
       {form && (
@@ -102,39 +112,6 @@ export default function CreditsPage() {
         />
       )}
     </section>
-  )
-}
-
-function CreditTabs({ active, onChange, counts }) {
-  const onKey = (e) => {
-    const i = CREDIT_TABS.findIndex((t) => t.id === active)
-    const next = { ArrowRight: i + 1, ArrowLeft: i - 1, Home: 0, End: CREDIT_TABS.length - 1 }[e.key]
-    if (next === undefined) return
-    e.preventDefault()
-    const t = CREDIT_TABS[(next + CREDIT_TABS.length) % CREDIT_TABS.length]
-    onChange(t.id)
-    document.getElementById(`credits-tab-${t.id}`)?.focus()
-  }
-  return (
-    <div className="bo__tabs bo__credits-tabs" role="tablist" aria-label="Seções de créditos de IA" onKeyDown={onKey}>
-      {CREDIT_TABS.map(({ id, label, Icon }) => (
-        <button
-          key={id}
-          id={`credits-tab-${id}`}
-          type="button"
-          role="tab"
-          aria-selected={active === id}
-          aria-controls={`credits-panel-${id}`}
-          tabIndex={active === id ? 0 : -1}
-          className="bo__tab"
-          onClick={() => onChange(id)}
-        >
-          <Icon />
-          {label}
-          {counts[id] > 0 && <span className="bo__tab-count">{counts[id]}</span>}
-        </button>
-      ))}
-    </div>
   )
 }
 
