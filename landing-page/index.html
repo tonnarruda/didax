@@ -6,7 +6,7 @@
     <title>Didax · Planejamento e avaliação com IA para escolas</title>
     <meta
       name="description"
-      content="Didax reúne plano de aula, avaliação, correção e acompanhamento da turma em um só lugar, com o Tuco, a IA alinhada à BNCC. Agende uma demonstração para a sua escola."
+      content="Didax reúne plano de aula, avaliação, correção e acompanhamento da turma em um só lugar, com o Tuco, a IA alinhada à BNCC. Fale com o nosso time e leve o Didax para a sua escola."
     />
     <meta property="og:title" content="Didax · Planejamento e avaliação com IA para escolas" />
     <meta
@@ -45,7 +45,7 @@
           <a href="#como-funciona">Como funciona</a>
           <a href="#faq">Dúvidas</a>
         </nav>
-        <a href="#contato" class="btn btn-primary btn-sm">Agendar demo</a>
+        <a href="#contato" class="btn btn-primary btn-sm">Fale com a gente</a>
       </div>
     </header>
 
@@ -63,7 +63,7 @@
             </p>
             <div class="hero-ctas">
               <a href="#contato" class="btn btn-primary"
-                >Agendar demo para minha escola</a
+                >Quero o Didax na minha escola</a
               >
               <a href="#como-funciona" class="btn btn-ghost">Ver como funciona</a>
             </div>
@@ -279,18 +279,25 @@
           <div class="contact-copy">
             <h2 class="section-title">Vamos conversar</h2>
             <p class="lead">
-              Agende uma demonstração de 30 minutos com o nosso time e veja o Didax funcionando com
-              as turmas da sua escola.
+              Deixe seu contato e o nosso time retorna para entender a sua escola e mostrar o Didax
+              funcionando com as suas turmas.
             </p>
           </div>
 
           <div class="form-card">
 
-            <form id="panel-demo" aria-label="Agendar demonstração" class="lead-form" data-kind="demo" novalidate>
+            <form id="panel-contato" aria-label="Fale com a gente" class="lead-form" data-kind="contato" novalidate>
               <div class="field-row">
-                <label>Nome<input name="nome" required autocomplete="name" /></label>
-                <label>Cargo
-                  <select name="cargo" required>
+                <label>Nome<input name="nome" required autocomplete="name" maxlength="120" /></label>
+                <label>Escola<input name="escola" required autocomplete="organization" maxlength="160" /></label>
+              </div>
+              <div class="field-row">
+                <label>E-mail<input name="email" type="email" required autocomplete="email" maxlength="160" pattern="[^\s@]+@[^\s@]+\.[^\s@]+" /></label>
+                <label>WhatsApp<input name="whatsapp" type="tel" required autocomplete="tel" placeholder="(11) 90000-0000" pattern="[0-9 \(\)+\-]{10,20}" /></label>
+              </div>
+              <div class="field-row">
+                <label><span>Cargo <span class="opt">(opcional)</span></span>
+                  <select name="cargo">
                     <option value="">Selecione</option>
                     <option>Direção</option>
                     <option>Coordenação pedagógica</option>
@@ -299,12 +306,8 @@
                     <option>Outro</option>
                   </select>
                 </label>
-              </div>
-              <label>Escola<input name="escola" required autocomplete="organization" /></label>
-              <div class="field-row">
-                <label>Cidade / UF<input name="cidade_uf" required placeholder="Ex.: Campinas / SP" /></label>
-                <label>Nº de alunos
-                  <select name="faixa_alunos" required>
+                <label><span>Nº de alunos <span class="opt">(opcional)</span></span>
+                  <select name="faixa_alunos">
                     <option value="">Selecione</option>
                     <option>Até 200</option>
                     <option>201 a 500</option>
@@ -313,17 +316,17 @@
                   </select>
                 </label>
               </div>
-              <div class="field-row">
-                <label>E-mail<input name="email" type="email" required autocomplete="email" pattern="[^\s@]+@[^\s@]+\.[^\s@]+" /></label>
-                <label>WhatsApp<input name="whatsapp" type="tel" required autocomplete="tel" placeholder="(11) 90000-0000" pattern="[0-9 \(\)+\-]{10,20}" /></label>
-              </div>
+              <label><span>Cidade / UF <span class="opt">(opcional)</span></span><input name="cidade_uf" maxlength="80" placeholder="Ex.: Campinas / SP" /></label>
+              <label><span>Mensagem <span class="opt">(opcional)</span></span>
+                <textarea name="mensagem" rows="3" maxlength="1000" placeholder="Conte o que a sua escola procura"></textarea>
+              </label>
               <input class="hp" name="site" tabindex="-1" autocomplete="off" aria-hidden="true" />
               <label class="consent">
                 <input type="checkbox" name="consentimento" required />
                 <span>Concordo em ser contatado pelo Didax sobre esta solicitação, conforme a
                   <a href="/politica-de-privacidade" target="_blank" rel="noopener">Política de Privacidade</a>.</span>
               </label>
-              <button class="btn btn-primary btn-block" type="submit">Agendar demonstração</button>
+              <button class="btn btn-primary btn-block" type="submit">Quero conversar</button>
               <p class="form-status" role="status" aria-live="polite"></p>
             </form>
           </div>
@@ -362,7 +365,7 @@
           <details>
             <summary>Quanto custa?</summary>
             <p>
-              O valor depende do tamanho da escola e é apresentado na demonstração.
+              O valor depende do tamanho da escola e é apresentado na conversa com o nosso time.
             </p>
           </details>
         </div>

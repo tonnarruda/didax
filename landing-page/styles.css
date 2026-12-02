@@ -472,7 +472,8 @@ details {
   color: var(--text-muted);
 }
 .lead-form input:not([type='checkbox']),
-.lead-form select {
+.lead-form select,
+.lead-form textarea {
   width: 100%;
   min-height: 46px;
   padding: 0 14px;
@@ -483,10 +484,16 @@ details {
   background: var(--surface);
 }
 .lead-form input:focus,
-.lead-form select:focus {
+.lead-form select:focus,
+.lead-form textarea:focus {
   outline: none;
   border-color: var(--violet);
   box-shadow: 0 0 0 3px var(--violet-bg);
+}
+.lead-form textarea {
+  min-height: 92px;
+  padding: 12px 14px;
+  resize: vertical;
 }
 .lead-form [aria-invalid='true'] {
   border-color: var(--error) !important;
