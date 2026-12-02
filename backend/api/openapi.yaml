@@ -1335,6 +1335,7 @@ components:
               prev_credits: { type: integer }
               cap: { type: integer, description: 'Cota automática ou limite menor (CR-18)' }
               cap_source: { type: string, enum: [automatico, individual] }
+              subjects: { type: array, items: { type: string }, description: 'Disciplinas das turmas do professor, sem repetição e em ordem' }
               moved: { type: integer, description: 'Saldo das transferências do mês: + recebeu, − enviou (CR-19)' }
               extra: { type: integer, description: 'Crédito extra do mês, gasto dos pacotes' }
               cap_reached: { type: boolean }

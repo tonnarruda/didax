@@ -75,15 +75,62 @@ export function staffRole(role) {
  * 'sem-uso' (quem não usou a IA no mês). Devolve as linhas e as contagens
  * para os botões do filtro.
  */
-export function teacherRows(data, filter = 'todos') {
+export function teacherRows(data, filter = 'todos', query = '') {
   const all = data?.by_teacher ?? []
   // 'Não usaram' é pergunta sobre quem está na escola: desativado fica de fora.
   const unused = all.filter((t) => !t.credits && t.active !== false)
+  const custom = all.filter(isCustomCap)
+  const byFilter = filter === 'sem-uso' ? unused : filter === 'customizadas' ? custom : all
+  const q = fold(query)
   return {
-    rows: filter === 'sem-uso' ? unused : all,
+    rows: q ? byFilter.filter((t) => fold(t.name).includes(q)) : byFilter,
     total: all.length,
     unused: unused.length,
+    custom: custom.length,
   }
+}
+
+/** Texto sem acento e em minúsculas, para a busca por nome. */
+function fold(text = '') {
+  return String(text ?? '')
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase()
+    .trim()
+}
+
+/**
+ * Professor com teto fora do padrão no mês: limite personalizado, fora da
+ * divisão, crédito extra ou transferência.
+ */
+export function isCustomCap(t) {
+  return (
+    t?.active !== false &&
+    ((t?.cap_source && t.cap_source !== 'automatico') || Number(t?.extra ?? 0) > 0 || Number(t?.moved ?? 0) !== 0)
+  )
+}
+
+/**
+ * Coluna "Teto / Limite": o teto base ("Cota padrão (83)", "Limite
+ * personalizado (50)", "Aguardando liberação") e os ajustes do mês
+ * ("+20 extra", "−5 transferidos", "+5 recebidos").
+ */
+export function capColumn(t) {
+  let label = `Cota padrão (${formatCredits(t?.cap ?? 0)})`
+  if (t?.cap_source === 'individual') label = `Limite personalizado (${formatCredits(t.cap)})`
+  if (t?.cap_source === 'aguardando') label = 'Aguardando liberação'
+  const notes = []
+  const moved = Number(t?.moved ?? 0)
+  if (moved > 0) notes.push(`+${formatCredits(moved)} recebidos`)
+  if (moved < 0) notes.push(`−${formatCredits(-moved)} transferidos`)
+  if (Number(t?.extra ?? 0) > 0) notes.push(`+${formatCredits(t.extra)} extra`)
+  return { label, notes }
+}
+
+/** Percentual com uma casa, em pt-BR: 3 de 83 → "3,6%". */
+export function percentLabel(used = 0, total = 0) {
+  if (!total) return ''
+  return `${(Math.round((used / total) * 1000) / 10).toLocaleString('pt-BR')}%`
 }
 
 /**
@@ -160,13 +207,6 @@ export function teacherUsage(t) {
 export function transferable(t) {
   const franchise = Math.max(Number(t?.cap ?? 0) + Number(t?.moved ?? 0), 0)
   return Math.max(franchise - Number(t?.credits ?? 0), 0)
-}
-
-/** Selo do teto na linha do professor: "Cota automática (83)", "Limite (50)". */
-export function capChip(t) {
-  if (t?.cap_source === 'aguardando') return 'Aguardando liberação'
-  if (t?.cap_source === 'individual') return `Limite (${formatCredits(t.cap)})`
-  return `Cota automática (${formatCredits(t?.cap ?? 0)})`
 }
 
 /**

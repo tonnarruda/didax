@@ -30,7 +30,7 @@ test('créditos da escola: nomes', () => {
   assert.equal(monthName('2026-11'), 'novembro de 2026')
 })
 
-import { staffRole, teacherRows, usageDelta } from './aiCredits.js'
+import { capColumn, isCustomCap, percentLabel, staffRole, teacherRows, usageDelta } from './aiCredits.js'
 
 test('créditos da escola: professores, filtro de quem não usou', () => {
   const data = {
@@ -46,7 +46,35 @@ test('créditos da escola: professores, filtro de quem não usou', () => {
   assert.equal(all.total, 4)
   assert.equal(all.unused, 2) // o desativado não conta como quem não usou
   assert.deepEqual(teacherRows(data, 'sem-uso').rows.map((r) => r.user_id), ['b', 'c'])
-  assert.deepEqual(teacherRows(null), { rows: [], total: 0, unused: 0 })
+  assert.deepEqual(teacherRows(null), { rows: [], total: 0, unused: 0, custom: 0 })
+})
+
+test('créditos da escola: busca e cotas customizadas', () => {
+  const data = {
+    by_teacher: [
+      { user_id: 'a', name: 'Márcia Lima', cap_source: 'individual', cap: 50 },
+      { user_id: 'b', name: 'Fabio James', cap_source: 'automatico', cap: 83, moved: 20 },
+      { user_id: 'c', name: 'Dani Flores', cap_source: 'automatico', cap: 83 },
+      { user_id: 'd', name: 'Tia Dani', cap_source: 'individual', cap: 10, active: false },
+    ],
+  }
+  assert.equal(teacherRows(data).custom, 2) // desativado não conta
+  assert.deepEqual(teacherRows(data, 'customizadas').rows.map((r) => r.user_id), ['a', 'b'])
+  assert.deepEqual(teacherRows(data, 'todos', 'marcia').rows.map((r) => r.user_id), ['a']) // sem acento
+  assert.deepEqual(teacherRows(data, 'todos', ' DANI ').rows.map((r) => r.user_id), ['c', 'd'])
+  assert.equal(isCustomCap({ cap_source: 'automatico', extra: 5 }), true)
+  assert.equal(isCustomCap({ cap_source: 'automatico' }), false)
+})
+
+test('créditos da escola: coluna do teto e percentual', () => {
+  assert.deepEqual(capColumn({ cap: 83, cap_source: 'automatico' }), { label: 'Cota padrão (83)', notes: [] })
+  assert.deepEqual(capColumn({ cap: 50, cap_source: 'individual', moved: -5, extra: 20 }), {
+    label: 'Limite personalizado (50)', notes: ['−5 transferidos', '+20 extra'],
+  })
+  assert.equal(capColumn({ cap: 0, cap_source: 'aguardando', moved: 10 }).notes[0], '+10 recebidos')
+  assert.equal(percentLabel(3, 83), '3,6%')
+  assert.equal(percentLabel(12, 500), '2,4%')
+  assert.equal(percentLabel(5, 0), '')
 })
 
 test('créditos da escola: comparação com o mês anterior', () => {
@@ -110,7 +138,7 @@ test('créditos do professor: custo das ações e saldo do mês', () => {
   assert.equal(teacherBalance({ my_base: 0, my_extra: 0, my_used: 0, my_remaining: 0 }).percent, null)
 })
 
-import { capChip, costExamples, teacherUsage, transferable } from './aiCredits.js'
+import { costExamples, teacherUsage, transferable } from './aiCredits.js'
 
 test('teacherUsage: uso e teto numa célula só', () => {
   // Márcia: limite 50 + 50 extra, usou 33.
@@ -148,12 +176,6 @@ test('transferable: só a franquia que sobrou, nunca o extra', () => {
   assert.equal(transferable({ credits: 30, cap: 100, moved: -20 }), 50)
   assert.equal(transferable({ credits: 110, cap: 100, moved: 0, extra: 50 }), 0)
   assert.equal(transferable({ credits: 0, cap: 0, moved: 15 }), 15)
-})
-
-test('capChip: selo do teto na linha', () => {
-  assert.equal(capChip({ cap: 83, cap_source: 'automatico' }), 'Cota automática (83)')
-  assert.equal(capChip({ cap: 50, cap_source: 'individual' }), 'Limite (50)')
-  assert.equal(capChip({ cap: 0, cap_source: 'aguardando' }), 'Aguardando liberação')
 })
 
 test('costExamples: custos vêm do servidor', () => {

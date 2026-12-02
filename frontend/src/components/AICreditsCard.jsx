@@ -4,13 +4,14 @@ import { setTeacherCap, setTeacherExtra, transferTeacherCredits } from '../api/c
 
 import { useAICredits } from '../hooks/useAICredits.jsx'
 import {
-  capChip,
+  capColumn,
   costExamples,
   creditsStatus,
   featureName,
   formatCredits,
   monthName,
   parseCap,
+  percentLabel,
   quotaIfReleased,
   staffRole,
   teacherRows,
@@ -20,6 +21,8 @@ import {
   usagePercent,
   usageTone,
 } from '../lib/aiCredits.js'
+import { initials } from '../lib/format.js'
+import { Modal, ModalFeedback } from './ui.jsx'
 import './AICreditsCard.css'
 
 /**
@@ -32,9 +35,6 @@ export default function AICreditsCard() {
 
   // Professor recebe só {blocked, available}; sem franquia no objeto, não há o que mostrar.
   if (!data || data.allowance === undefined) return null
-  const percent = usagePercent(data.used, data.allowance)
-  const tone = usageTone(percent)
-  const extra = (data.grants ?? []).reduce((sum, g) => sum + g.remaining, 0)
 
   return (
     <section className="card module-card ai-credits" aria-labelledby="ai-credits-title">
@@ -47,41 +47,7 @@ export default function AICreditsCard() {
       </header>
       <p className={`ai-credits__status${data.blocked ? ' ai-credits__status--blocked' : ''}`}>{creditsStatus(data)}</p>
 
-      <div className="ai-credits__numbers">
-        <div>
-          <span className="ai-credits__label">Franquia usada</span>
-          <span className="ai-credits__value">
-            {formatCredits(data.used)} <small>de {formatCredits(data.allowance)}</small>
-          </span>
-          <div
-            className={`ai-credits__meter ai-credits__meter--${tone}`}
-            role="meter"
-            aria-label="Uso da franquia do mês"
-            aria-valuemin={0}
-            aria-valuemax={100}
-            aria-valuenow={percent ?? 0}
-          >
-            <span style={{ width: `${percent ?? 0}%` }} />
-          </div>
-          <span className="ai-credits__sub">
-            {data.allowance ? 'franquia mensal contratada pela escola' : 'escola sem franquia contratada'}
-          </span>
-        </div>
-        <div>
-          <span className="ai-credits__label">Créditos extras</span>
-          <span className="ai-credits__value">{formatCredits(extra)}</span>
-          <span className="ai-credits__sub">
-            {data.grants?.length
-              ? `válidos até ${new Date(data.grants[0].expires_at + 'T12:00:00').toLocaleDateString('pt-BR')}`
-              : 'nenhum pacote ativo'}
-          </span>
-        </div>
-        <div>
-          <span className="ai-credits__label">Disponível agora</span>
-          <span className="ai-credits__value">{formatCredits(data.available)}</span>
-        </div>
-      </div>
-
+      <Kpis data={data} />
       <TeachersTable data={data} onChanged={refresh} />
 
       <div className="ai-credits__lists">
@@ -127,24 +93,92 @@ export default function AICreditsCard() {
   )
 }
 
+/** Três números do mês: cota por professor, consumo da franquia e quem não usou. */
+function Kpis({ data }) {
+  const teachers = data.active_teachers ?? 0
+  const percent = usagePercent(data.used, data.allowance)
+  const left = Math.max((data.allowance ?? 0) - (data.used ?? 0), 0)
+  const packages = data.packages_available ?? 0
+  const { unused } = teacherRows(data)
+  const month = monthName(data.period).split(' de ')[0]
+  const monthLabel = month.charAt(0).toUpperCase() + month.slice(1)
+
+  return (
+    <div className="ai-kpis">
+      <div className="ai-kpi">
+        <span className="ai-kpi__label">Cota automática</span>
+        <span className="ai-kpi__value">{formatCredits(data.quota ?? 0)} créditos / prof.</span>
+        <span className="ai-kpi__sub">
+          Franquia: {formatCredits(data.allowance)} créditos entre {teachers} {teachers === 1 ? 'professor' : 'professores'}
+        </span>
+      </div>
+      <div className="ai-kpi">
+        <span className="ai-kpi__label">Consumo total ({monthLabel})</span>
+        <span className="ai-kpi__value">
+          {formatCredits(data.used)} / {formatCredits(data.allowance)} créditos
+        </span>
+        <div
+          className={`ai-credits__meter ai-credits__meter--${usageTone(percent)}`}
+          role="meter"
+          aria-label="Uso da franquia do mês"
+          aria-valuemin={0}
+          aria-valuemax={100}
+          aria-valuenow={percent ?? 0}
+        >
+          <span style={{ width: `${percent ?? 0}%` }} />
+        </div>
+        <span className="ai-kpi__sub ai-kpi__split">
+          <span>{data.allowance ? `${percentLabel(data.used, data.allowance)} usado` : 'sem franquia contratada'}</span>
+          <span>{formatCredits(left)} disponíveis</span>
+        </span>
+        {packages > 0 && <span className="ai-kpi__sub">+ {formatCredits(packages)} em pacotes extras</span>}
+      </div>
+      <div className="ai-kpi">
+        <span className="ai-kpi__label">Professores sem uso</span>
+        <span className="ai-kpi__value">
+          {unused} {unused === 1 ? 'professor' : 'professores'}
+        </span>
+        <span className="ai-kpi__sub">Ainda não utilizaram IA este mês</span>
+      </div>
+    </div>
+  )
+}
+
 /**
- * Uso por professor (CR-11): todos os professores, inclusive quem não usou a
- * IA, com o mês anterior e o detalhe por funcionalidade ao abrir a linha.
+ * Uso por professor (CR-11): busca, filtros, os dois modais (transferir e
+ * configurar o teto de um professor) e a tabela, com o detalhe por
+ * funcionalidade ao abrir a linha.
  */
 function TeachersTable({ data, onChanged }) {
   const [filter, setFilter] = useState('todos')
+  const [query, setQuery] = useState('')
   const [open, setOpen] = useState(null)
-  const [editing, setEditing] = useState(null)
+  const [modal, setModal] = useState(null) // 'transferir' | 'regra'
   const [notice, setNotice] = useState(null)
-  const { rows, total, unused } = teacherRows(data, filter)
-  const activeTeachers = (data.by_teacher ?? []).filter((t) => t.active)
+  const { rows, total, unused, custom } = teacherRows(data, filter, query)
   if (!total) return null
-  const prevLabel = monthName(data.prev_period).split(' de ')[0]
+  const month = monthName(data.period).split(' de ')[0]
+  const prevMonth = monthName(data.prev_period).split(' de ')[0]
+  const activeTeachers = (data.by_teacher ?? []).filter((t) => t.active)
+  const done = (text) => {
+    setModal(null)
+    setNotice({ tone: 'ok', text })
+    onChanged()
+  }
 
   return (
     <div className="ai-teachers">
-      <div className="ai-teachers__head">
-        <h3 className="ai-credits__listtitle">Uso por professor</h3>
+      <div className="ai-teachers__toolbar">
+        <div className="ai-teachers__search">
+          <input
+            type="search"
+            className="module-input"
+            placeholder="Buscar professor…"
+            aria-label="Buscar professor"
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+          />
+        </div>
         <div className="ai-teachers__filter" role="group" aria-label="Filtrar professores">
           <button type="button" aria-pressed={filter === 'todos'} onClick={() => setFilter('todos')}>
             Todos ({total})
@@ -152,27 +186,60 @@ function TeachersTable({ data, onChanged }) {
           <button type="button" aria-pressed={filter === 'sem-uso'} onClick={() => setFilter('sem-uso')}>
             Não usaram ({unused})
           </button>
+          <button type="button" aria-pressed={filter === 'customizadas'} onClick={() => setFilter('customizadas')}>
+            Cotas customizadas ({custom})
+          </button>
+        </div>
+        <div className="ai-teachers__buttons">
+          {activeTeachers.length > 1 && (
+            <button type="button" className="btn btn--primary" onClick={() => setModal('transferir')}>
+              <span aria-hidden="true">⇄</span> Transferir Cotas entre Professores
+            </button>
+          )}
+          {activeTeachers.length > 0 && (
+            <button type="button" className="btn btn--ghost ai-teachers__rule" onClick={() => setModal('regra')}>
+              <span aria-hidden="true">⚙</span> Configurar Regra Geral
+            </button>
+          )}
         </div>
       </div>
-      <QuotaInfo data={data} />
+
+      <details className="ai-teachers__how">
+        <summary>Como funciona a cota</summary>
+        <ul>
+          <li>A franquia do mês é dividida igualmente entre os professores, arredondando para baixo.</li>
+          <li>
+            Professor novo entra <strong>sem cota</strong>, para não reduzir a de quem já está. Em “Configurar Regra Geral”, inclua-o na
+            divisão (a cota de todos é recalculada) ou dê crédito extra dos pacotes.
+          </li>
+          <li>Em “Configurar Regra Geral”, defina um limite menor que a cota ou libere crédito extra para o mês.</li>
+          <li>
+            Em “Transferir Cotas entre Professores”, passe a sobra da cota de um professor para outro. Vale só até o fim do mês e não muda
+            o limite de ninguém.
+          </li>
+          {data.mode === 'sombra' && <li>No piloto a cota só registra o uso; o limite menor bloqueia.</li>}
+        </ul>
+      </details>
+
       {notice && (
         <p className={`ai-teachers__notice ai-teachers__notice--${notice.tone}`} role={notice.tone === 'error' ? 'alert' : 'status'}>
           {notice.text}
         </p>
       )}
+
       {rows.length === 0 ? (
-        <p className="ai-credits__muted">Todos os professores usaram a IA neste mês.</p>
+        <p className="ai-credits__muted">
+          {query ? 'Nenhum professor com esse nome.' : filter === 'sem-uso' ? 'Todos os professores usaram a IA neste mês.' : 'Nenhum professor com cota customizada.'}
+        </p>
       ) : (
         <table className="ai-teachers__table">
           <thead>
             <tr>
               <th scope="col">Professor</th>
-              <th scope="col">Uso em {monthName(data.period).split(' de ')[0]}</th>
+              <th scope="col">Uso em {month}</th>
+              <th scope="col">Teto / Limite</th>
               <th scope="col" className="num">
-                Em {prevLabel}
-              </th>
-              <th scope="col">
-                <span className="ai-teachers__sr">Ajustar</span>
+                No mês anterior ({prevMonth})
               </th>
             </tr>
           </thead>
@@ -180,35 +247,46 @@ function TeachersTable({ data, onChanged }) {
             {rows.map((t) => {
               const delta = usageDelta(t.credits, t.prev_credits)
               const usage = teacherUsage(t)
+              const cap = capColumn(t)
               const expanded = open === t.user_id
               const canExpand = t.by_feature?.length > 0
               const pending = t.active && t.cap_source === 'aguardando'
+              const name = t.name || 'Professor'
               return (
                 <Fragment key={t.user_id}>
                   <tr className={t.credits ? '' : 'ai-teachers__row--idle'}>
                     <th scope="row" data-label="Professor">
-                      {canExpand ? (
-                        <button
-                          type="button"
-                          className="ai-teachers__toggle"
-                          aria-expanded={expanded}
-                          aria-controls={`ai-t-${t.user_id}`}
-                          title="Ver em que usou"
-                          onClick={() => setOpen(expanded ? null : t.user_id)}
-                        >
-                          <span className="ai-teachers__chevron" aria-hidden="true">
-                            {expanded ? '▾' : '▸'}
-                          </span>
-                          {t.name || 'Professor'}
-                        </button>
-                      ) : (
-                        <span className="ai-teachers__name">{t.name || 'Professor'}</span>
-                      )}
-                      {!t.active && <span className="ai-teachers__tag">desativado</span>}
-                      {pending && <span className="ai-teachers__tag ai-teachers__tag--pending">aguardando liberação</span>}
-                      {t.cap_reached && !pending && <span className="ai-teachers__tag ai-teachers__tag--cap">no teto</span>}
+                      <div className="ai-teachers__who">
+                        <span className="ai-teachers__avatar" aria-hidden="true">
+                          {initials(name) || '?'}
+                        </span>
+                        <div className="ai-teachers__whotext">
+                          <div>
+                            {canExpand ? (
+                              <button
+                                type="button"
+                                className="ai-teachers__toggle"
+                                aria-expanded={expanded}
+                                aria-controls={`ai-t-${t.user_id}`}
+                                title="Ver em que usou"
+                                onClick={() => setOpen(expanded ? null : t.user_id)}
+                              >
+                                {name}
+                                <span className="ai-teachers__chevron" aria-hidden="true">
+                                  {expanded ? '▾' : '▸'}
+                                </span>
+                              </button>
+                            ) : (
+                              <span className="ai-teachers__name">{name}</span>
+                            )}
+                            {!t.active && <span className="ai-teachers__tag">desativado</span>}
+                            {t.cap_reached && !pending && <span className="ai-teachers__tag ai-teachers__tag--cap">no teto</span>}
+                          </div>
+                          {t.subjects?.length > 0 && <span className="ai-teachers__subjects">{t.subjects.join(' · ')}</span>}
+                        </div>
+                      </div>
                     </th>
-                    <td data-label="Uso no mês" className="ai-teachers__usagecell">
+                    <td data-label={`Uso em ${month}`} className="ai-teachers__usagecell">
                       {usage.noQuota ? (
                         <span className="ai-usage__none">
                           {usage.used ? `${formatCredits(usage.used)} usados · ` : ''}sem cota até liberar
@@ -216,70 +294,32 @@ function TeachersTable({ data, onChanged }) {
                       ) : (
                         <div className={`ai-usage ai-usage--${usage.tone}`}>
                           <span className="ai-usage__nums">
-                            <strong>{formatCredits(usage.used)}</strong> de {formatCredits(usage.total)}
+                            <strong>{formatCredits(usage.used)}</strong> / {formatCredits(usage.total)} créditos usados (
+                            {percentLabel(usage.used, usage.total)})
                           </span>
                           <span
                             className="ai-usage__bar"
                             role="meter"
-                            aria-label={`Uso de ${t.name || 'professor'} no mês`}
+                            aria-label={`Uso de ${name} no mês`}
                             aria-valuemin={0}
                             aria-valuemax={100}
                             aria-valuenow={usage.percent ?? 0}
                           >
                             <span style={{ width: `${usage.percent ?? 0}%` }} />
                           </span>
-                          <span className="ai-usage__caption">{usage.caption}</span>
+                          <span className="ai-usage__caption">{formatCredits(Math.max(usage.total - usage.used, 0))} restantes</span>
                         </div>
                       )}
                     </td>
-                    <td className="num ai-teachers__prev" data-label={`Em ${prevLabel}`}>
-                      <span>{formatCredits(t.prev_credits)}</span>
+                    <td data-label="Teto / Limite" className="ai-teachers__capcell">
+                      <span className={pending ? 'ai-teachers__tag ai-teachers__tag--pending' : 'ai-teachers__caplabel'}>{cap.label}</span>
+                      {cap.notes.length > 0 && <span className="ai-teachers__capnotes">{cap.notes.join(' · ')}</span>}
+                    </td>
+                    <td className="num ai-teachers__prev" data-label={`Em ${prevMonth}`}>
+                      <span>{formatCredits(t.prev_credits)} créditos</span>
                       {delta.label && <span className={`ai-teachers__delta ai-teachers__delta--${delta.tone}`}>{delta.label}</span>}
                     </td>
-                    <td className="ai-teachers__actions">
-                      {t.active && (
-                        <div className="ai-teachers__actionrow">
-                          <span className={`ai-teachers__chip ai-teachers__chip--${t.cap_source || 'automatico'}`}>{capChip(t)}</span>
-                          <button
-                            type="button"
-                            className={`ai-teachers__edit${pending ? ' ai-teachers__edit--primary' : ''}`}
-                            aria-label={`${pending ? 'Liberar' : 'Ajustar'} cota de ${t.name || 'professor'}`}
-                            aria-expanded={editing === t.user_id}
-                            onClick={() => setEditing(editing === t.user_id ? null : t.user_id)}
-                          >
-                            {pending ? 'Liberar' : 'Ajustar Cota'}
-                          </button>
-                        </div>
-                      )}
-                    </td>
                   </tr>
-                  {editing === t.user_id && (
-                    <tr className="ai-teachers__detail">
-                      <td colSpan={4}>
-                        <TeacherCapForm
-                          teacher={t}
-                          teachers={activeTeachers}
-                          mode={data.mode}
-                          period={data.period}
-                          quota={data.quota}
-                          allowance={data.allowance}
-                          splitCount={data.active_teachers}
-                          packagesAvailable={data.packages_available}
-                          onCancel={() => setEditing(null)}
-                          onSaved={(msg) => {
-                            setEditing(null)
-                            setNotice({ tone: 'ok', text: msg })
-                            onChanged()
-                          }}
-                          onTransferred={(msg) => {
-                            setNotice({ tone: 'ok', text: msg })
-                            onChanged()
-                          }}
-                          onError={(text) => setNotice({ tone: 'error', text })}
-                        />
-                      </td>
-                    </tr>
-                  )}
                   {expanded && (
                     <tr id={`ai-t-${t.user_id}`} className="ai-teachers__detail">
                       <td colSpan={4}>
@@ -300,84 +340,204 @@ function TeachersTable({ data, onChanged }) {
           </tbody>
         </table>
       )}
+
+      {modal === 'transferir' && <TransferModal teachers={activeTeachers} data={data} onClose={() => setModal(null)} onDone={done} />}
+      {modal === 'regra' && <TeacherCapModal teachers={activeTeachers} data={data} onClose={() => setModal(null)} onDone={done} />}
     </div>
   )
 }
 
 /**
- * Cota automática (CR-18) numa linha; como funciona fica num "saiba mais"
- * fechado, para não empurrar a tabela para baixo a cada visita.
+ * Transferência de cota entre professores, só no mês (CR-19): de quem, para
+ * quem e quanto. Sai da cota que quem envia ainda não usou.
  */
-function QuotaInfo({ data }) {
-  const teachers = data.active_teachers ?? 0
-  return (
-    <div className="ai-teachers__default">
-      <p className="ai-teachers__quota">
-        <span className="ai-teachers__quota-label">Cota automática</span>
-        <strong>{formatCredits(data.quota ?? 0)} créditos por professor</strong>
-        <span className="ai-credits__muted">
-          franquia de {formatCredits(data.allowance)} ÷ {teachers} {teachers === 1 ? 'professor' : 'professores'}
-        </span>
-      </p>
-      <details className="ai-teachers__how">
-        <summary>Como funciona a cota</summary>
-        <ul>
-          <li>A franquia do mês é dividida igualmente entre os professores, arredondando para baixo.</li>
-          <li>
-            Professor novo entra <strong>sem cota</strong>, para não reduzir a de quem já está. Em “Liberar”, inclua-o na divisão (a cota
-            de todos é recalculada) ou dê crédito extra dos pacotes.
-          </li>
-          <li>Em “Ajustar Cota”, defina um limite menor que a cota ou libere crédito extra para o mês.</li>
-          <li>
-            Também em “Ajustar Cota”, transfira a sobra da cota de um professor para outro. Vale só até o fim do mês e não muda o limite
-            de ninguém.
-          </li>
-          {data.mode === 'sombra' && <li>No piloto a cota só registra o uso; o limite menor bloqueia.</li>}
-        </ul>
-      </details>
-    </div>
-  )
-}
-
-/**
- * Painel do professor: (A) teto mensal, (B) crédito extra do mês e (C)
- * transferência rápida de cota entre professores, só no mês (CR-18, CR-19).
- * A e B salvam juntos; C é uma ação à parte, confirmada no próprio botão.
- */
-function TeacherCapForm({
-  teacher,
-  teachers = [],
-  mode: schoolMode,
-  period,
-  quota = 0,
-  allowance = 0,
-  splitCount = 0,
-  packagesAvailable = 0,
-  onCancel,
-  onSaved,
-  onTransferred,
-  onError,
-}) {
+function TransferModal({ teachers, data, onClose, onDone }) {
   const uid = useId()
+  const [from, setFrom] = useState('')
+  const [to, setTo] = useState('')
+  const [amountText, setAmountText] = useState('')
+  const [busy, setBusy] = useState(false)
+  const [feedback, setFeedback] = useState(null)
+  const fromTeacher = teachers.find((x) => x.user_id === from)
+  const available = fromTeacher ? transferable(fromTeacher) : 0
+  const month = monthName(data.period).split(' de ')[0]
+  const fail = (text) => setFeedback({ tone: 'error', text })
+
+  const submit = async (e) => {
+    e.preventDefault()
+    if (!from) return fail('Escolha de qual professor sai a transferência.')
+    if (!to) return fail('Escolha para qual professor transferir.')
+    const parsed = parseCap(amountText)
+    if (parsed.error) return fail(parsed.error)
+    if (parsed.value < 1) return fail('Informe quantos créditos transferir.')
+    if (parsed.value > available) return fail(`${fromTeacher.name || 'O professor'} pode transferir até ${formatCredits(available)} créditos neste mês.`)
+    const toName = teachers.find((x) => x.user_id === to)?.name || 'o professor'
+    setBusy(true)
+    try {
+      await transferTeacherCredits({ from, to, credits: parsed.value })
+      onDone(`${formatCredits(parsed.value)} créditos de ${fromTeacher.name || 'professor'} foram para ${toName} até o fim de ${month}.`)
+    } catch (err) {
+      fail(err.userMessage || err.message)
+      setBusy(false)
+    }
+  }
+
+  return (
+    <Modal
+      title="Transferir cotas entre professores"
+      onClose={onClose}
+      footer={
+        <>
+          <button type="button" className="btn btn--ghost" disabled={busy} onClick={onClose}>
+            Cancelar
+          </button>
+          <button type="submit" form={`${uid}-form`} className="btn btn--primary" disabled={busy}>
+            Confirmar transferência
+          </button>
+        </>
+      }
+    >
+      <ModalFeedback feedback={feedback} onDismiss={() => setFeedback(null)} />
+      <form id={`${uid}-form`} className="ai-modal" onSubmit={submit}>
+        <p className="ai-panel__text">
+          Passe a sobra da cota de um professor para outro. Vale só até o fim de {month} e não muda o limite de ninguém.
+        </p>
+        <label className="ai-panel__field">
+          <span>De</span>
+          <select
+            className="module-input"
+            value={from}
+            onChange={(e) => {
+              setFrom(e.target.value)
+              if (e.target.value === to) setTo('')
+            }}
+          >
+            <option value="">Selecione professor</option>
+            {teachers.map((x) => (
+              <option key={x.user_id} value={x.user_id}>
+                {x.name || 'Professor'} (sobra {formatCredits(transferable(x))})
+              </option>
+            ))}
+          </select>
+        </label>
+        <label className="ai-panel__field">
+          <span>Para</span>
+          <select className="module-input" value={to} onChange={(e) => setTo(e.target.value)}>
+            <option value="">Selecione professor</option>
+            {teachers
+              .filter((x) => x.user_id !== from)
+              .map((x) => (
+                <option key={x.user_id} value={x.user_id}>
+                  {x.name || 'Professor'}
+                </option>
+              ))}
+          </select>
+        </label>
+        <label className="ai-panel__field">
+          <span>Quantidade</span>
+          <span className="ai-panel__amount">
+            <input
+              className="module-input"
+              inputMode="numeric"
+              aria-label="Créditos a transferir"
+              placeholder="0"
+              value={amountText}
+              onChange={(e) => setAmountText(e.target.value.replace(/[^\d.]/g, ''))}
+            />
+            <span className="ai-panel__unit">créditos</span>
+          </span>
+        </label>
+        {fromTeacher && (
+          <p className="ai-credits__muted">
+            {fromTeacher.name || 'O professor'} pode transferir até {formatCredits(available)} créditos (a cota que ainda não usou).
+            {data.mode === 'sombra' && ' No piloto a cota só registra o uso: a transferência só bloqueia quem tem limite personalizado.'}
+          </p>
+        )}
+      </form>
+    </Modal>
+  )
+}
+
+/**
+ * Teto de um professor escolhido no modal (CR-18): cota automática, fora da
+ * divisão ou limite personalizado, mais crédito extra do mês.
+ */
+function TeacherCapModal({ teachers, data, onClose, onDone }) {
+  const uid = useId()
+  const [userId, setUserId] = useState('')
+  const [feedback, setFeedback] = useState(null)
+  const [busy, setBusy] = useState(false)
+  const teacher = teachers.find((x) => x.user_id === userId)
+
+  return (
+    <Modal
+      title="Configurar regra geral"
+      wide
+      onClose={onClose}
+      footer={
+        <>
+          <button type="button" className="btn btn--ghost" disabled={busy} onClick={onClose}>
+            Cancelar
+          </button>
+          <button type="submit" form={`${uid}-form`} className="btn btn--primary" disabled={busy || !teacher}>
+            Salvar alterações
+          </button>
+        </>
+      }
+    >
+      <ModalFeedback feedback={feedback} onDismiss={() => setFeedback(null)} />
+      <div className="ai-modal">
+        <label className="ai-panel__field">
+          <span>Professor</span>
+          <select
+            className="module-input"
+            value={userId}
+            onChange={(e) => {
+              setUserId(e.target.value)
+              setFeedback(null)
+            }}
+          >
+            <option value="">Selecione professor</option>
+            {teachers.map((x) => (
+              <option key={x.user_id} value={x.user_id}>
+                {x.name || 'Professor'}
+              </option>
+            ))}
+          </select>
+        </label>
+        {teacher ? (
+          <TeacherCapForm
+            key={teacher.user_id}
+            formId={`${uid}-form`}
+            teacher={teacher}
+            data={data}
+            setBusy={setBusy}
+            onSaved={onDone}
+            onError={(text) => setFeedback({ tone: 'error', text })}
+          />
+        ) : (
+          <p className="ai-credits__muted">Escolha um professor para ajustar o teto mensal e o crédito extra.</p>
+        )}
+      </div>
+    </Modal>
+  )
+}
+
+/** Seções A (teto mensal) e B (crédito extra do mês) de um professor. */
+function TeacherCapForm({ formId, teacher, data, setBusy, onSaved, onError }) {
+  const uid = useId()
+  const quota = data.quota ?? 0
+  const packagesAvailable = data.packages_available ?? 0
   const pending = teacher.cap_source === 'aguardando'
   const initialMode = pending ? 'aguardando' : teacher.cap_source === 'individual' ? 'valor' : 'automatico'
   // Quem ainda não divide a franquia entra nela: a cota passa a ser a redividida.
-  const newQuota = pending ? quotaIfReleased(allowance, splitCount) : quota
+  const newQuota = pending ? quotaIfReleased(data.allowance, data.active_teachers) : quota
   const [mode, setMode] = useState(initialMode)
   const [text, setText] = useState(teacher.cap_source === 'individual' ? String(teacher.cap) : '')
   const [extraText, setExtraText] = useState(teacher.extra ? String(teacher.extra) : '')
   const [askPackage, setAskPackage] = useState(false)
-  const [busy, setBusy] = useState(false)
   const name = teacher.name || 'o professor'
   const canExtra = packagesAvailable > 0 || teacher.extra > 0
-
-  // Transferência (C): sai sempre do professor do painel; escolhe-se para quem e quanto.
-  const from = teacher.user_id
-  const [to, setTo] = useState('')
-  const [amountText, setAmountText] = useState('')
-  const fromTeacher = teacher
-  const available = transferable(fromTeacher)
-  const month = monthName(period).split(' de ')[0]
 
   const submit = async (e) => {
     e.preventDefault()
@@ -385,7 +545,9 @@ function TeacherCapForm({
     if (mode === 'valor') {
       const parsed = parseCap(text)
       if (parsed.error) return onError(parsed.error)
-      if (parsed.value > newQuota) return onError(`O limite vai até a cota de ${formatCredits(newQuota)} créditos. Para dar mais, libere crédito extra ou transfira de outro professor.`)
+      if (parsed.value > newQuota) {
+        return onError(`O limite vai até a cota de ${formatCredits(newQuota)} créditos. Para dar mais, libere crédito extra ou transfira de outro professor.`)
+      }
       cap = parsed.value
     }
     let extra = 0
@@ -396,7 +558,7 @@ function TeacherCapForm({
     }
     const capChanged = mode !== initialMode || (mode === 'valor' && cap !== teacher.cap)
     const extraChanged = extra !== (teacher.extra || 0)
-    if (!capChanged && !extraChanged) return onCancel()
+    if (!capChanged && !extraChanged) return onError('Nada mudou no teto de ' + name + '.')
     setBusy(true)
     try {
       if (capChanged) await setTeacherCap(teacher.user_id, { mode, cap })
@@ -409,34 +571,12 @@ function TeacherCapForm({
       }
     } catch (err) {
       onError(err.userMessage || err.message)
-    } finally {
-      setBusy(false)
-    }
-  }
-
-  const transfer = async () => {
-    if (!to) return onError('Escolha para qual professor transferir.')
-    const parsed = parseCap(amountText)
-    if (parsed.error) return onError(parsed.error)
-    if (parsed.value < 1) return onError('Informe quantos créditos transferir.')
-    if (parsed.value > available) {
-      return onError(`${fromTeacher.name || 'O professor'} pode transferir até ${formatCredits(available)} créditos neste mês.`)
-    }
-    const toName = teachers.find((x) => x.user_id === to)?.name || 'o professor'
-    setBusy(true)
-    try {
-      await transferTeacherCredits({ from, to, credits: parsed.value })
-      setAmountText('')
-      onTransferred(`${formatCredits(parsed.value)} créditos de ${fromTeacher.name || 'professor'} foram para ${toName} até o fim de ${month}.`)
-    } catch (err) {
-      onError(err.userMessage || err.message)
-    } finally {
       setBusy(false)
     }
   }
 
   return (
-    <form className="ai-panel" onSubmit={submit} aria-label={`Créditos de ${name}`}>
+    <form id={formId} className="ai-panel" onSubmit={submit} aria-label={`Créditos de ${name}`}>
       <div className="ai-panel__grid">
         <fieldset className="ai-panel__section">
           <legend className="ai-panel__title">
@@ -469,8 +609,8 @@ function TeacherCapForm({
           </label>
           {pending && mode !== 'aguardando' && newQuota < quota && (
             <p className="ai-credits__muted" role="note">
-              Ao liberar {name}, a franquia passa a ser dividida por {splitCount + 1} e a cota de todos cai de {formatCredits(quota)} para{' '}
-              {formatCredits(newQuota)} créditos.
+              Ao liberar {name}, a franquia passa a ser dividida por {(data.active_teachers ?? 0) + 1} e a cota de todos cai de{' '}
+              {formatCredits(quota)} para {formatCredits(newQuota)} créditos.
             </p>
           )}
           {!pending && mode === 'aguardando' && (
@@ -522,70 +662,7 @@ function TeacherCapForm({
           )}
         </fieldset>
       </div>
-
-      {teachers.length > 1 && (
-        <fieldset className="ai-panel__section ai-panel__section--wide">
-          <legend className="ai-panel__title">
-            <span className="ai-panel__step" aria-hidden="true">
-              C
-            </span>
-            Transferência Rápida de Cotas
-          </legend>
-          <div className="ai-panel__transfer">
-            <label className="ai-panel__field">
-              <span>Transferir para</span>
-              <select className="module-input" value={to} onChange={(e) => setTo(e.target.value)}>
-                <option value="">Selecione professor</option>
-                {teachers
-                  .filter((x) => x.user_id !== from)
-                  .map((x) => (
-                    <option key={x.user_id} value={x.user_id}>
-                      {x.name || 'Professor'}
-                    </option>
-                  ))}
-              </select>
-            </label>
-            <label className="ai-panel__field">
-              <span>Quantidade</span>
-              <span className="ai-panel__amount">
-                <input
-                  className="module-input"
-                  inputMode="numeric"
-                  aria-label="Créditos a transferir"
-                  placeholder="0"
-                  value={amountText}
-                  onChange={(e) => setAmountText(e.target.value.replace(/[^\d.]/g, ''))}
-                  onKeyDown={(e) => {
-                    if (e.key === 'Enter') {
-                      e.preventDefault()
-                      transfer()
-                    }
-                  }}
-                />
-                <span className="ai-panel__unit">créditos</span>
-              </span>
-            </label>
-            <button type="button" className="ai-teachers__edit ai-panel__confirm" disabled={busy} onClick={transfer}>
-              Confirmar Transferência
-            </button>
-          </div>
-          <p className="ai-credits__muted">
-            {fromTeacher.name || 'O professor'} pode transferir até {formatCredits(available)} créditos (a cota que ainda não usou). Vale só
-            até o fim de {month} e não muda o limite de ninguém.
-            {schoolMode === 'sombra' && ' No piloto a cota só registra o uso: a transferência só bloqueia quem tem limite personalizado.'}
-          </p>
-        </fieldset>
-      )}
-
       <p className="ai-credits__muted">Já usou {formatCredits(teacher.credits)} créditos este mês. Se o novo teto for menor, a IA dele para na hora.</p>
-      <div className="ai-teachers__capactions">
-        <button type="submit" className="btn btn--primary" disabled={busy}>
-          Salvar Alterações
-        </button>
-        <button type="button" className="btn btn--ghost" disabled={busy} onClick={onCancel}>
-          Cancelar
-        </button>
-      </div>
     </form>
   )
 }

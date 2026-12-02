@@ -4,15 +4,18 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"fmt"
 	"mime/multipart"
 	"net/http"
 	"net/http/httptest"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/tonnarruda/didax/backend/internal/adapters/memrepo"
 	appcredits "github.com/tonnarruda/didax/backend/internal/app/credits"
 	"github.com/tonnarruda/didax/backend/internal/app/notifications"
+	"github.com/tonnarruda/didax/backend/internal/domain/classroom"
 	"github.com/tonnarruda/didax/backend/internal/domain/credits"
 	"github.com/tonnarruda/didax/backend/internal/domain/identity"
 	"github.com/tonnarruda/didax/backend/internal/domain/lessonplan"
@@ -661,9 +664,23 @@ func TestCoordinatorTransfersTeacherCredits(t *testing.T) {
 	if from["cap"] != 100.0 || from["moved"] != -20.0 || to["moved"] != 20.0 {
 		t.Fatalf("resposta = %v", m)
 	}
+	// Disciplinas das turmas de cada professora, sem repetição e em ordem.
+	for i, subj := range []string{"Matemática", "Ciências", "Matemática"} {
+		cls, err := classroom.New(fmt.Sprintf("cls_%d", i), "sch_a", "usr_ana", fmt.Sprintf("Turma %d", i), "9º", subj, time.Now())
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := c.repo.InsertClass(context.Background(), cls); err != nil {
+			t.Fatal(err)
+		}
+	}
 	coord := decode(t, c.doAs(http.MethodGet, "/v1/ai/credits", nil, crCoord))
 	for _, r := range coord["by_teacher"].([]any) {
 		row := r.(map[string]any)
+		subjects := fmt.Sprint(row["subjects"])
+		if wantSubj := map[string]string{"usr_ana": "[Ciências Matemática]", "usr_bia": "[]"}[row["user_id"].(string)]; subjects != wantSubj {
+			t.Fatalf("disciplinas de %s = %s, quer %s", row["user_id"], subjects, wantSubj)
+		}
 		want := map[string]float64{"usr_ana": -20, "usr_bia": 20}[row["user_id"].(string)]
 		if row["moved"] != want || row["cap"] != 100.0 {
 			t.Fatalf("linha %v", row)

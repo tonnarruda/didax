@@ -262,30 +262,113 @@
   color: #fff;
 }
 
-/* Selo do teto + Ajustar Cota + Transferir Cotas, numa linha. */
-.ai-teachers__actionrow {
-  display: inline-flex;
-  flex-wrap: nowrap;
-  align-items: center;
-  justify-content: flex-end;
+/* Três números do mês, em blocos lado a lado. */
+.ai-kpis {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+  margin: 4px 0 20px;
+}
+.ai-kpi {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+  padding: 14px 16px;
+  border: 1px solid var(--border-soft);
+  border-radius: var(--r-md, 10px);
+  background: var(--surface);
+}
+.ai-kpi__label {
+  color: var(--text-muted);
+  font-size: 12.5px;
+}
+.ai-kpi__value {
+  color: var(--text-strong);
+  font-size: 19px;
+  font-weight: var(--w-semibold);
+  line-height: 1.25;
+}
+.ai-kpi__sub {
+  color: var(--text-muted);
+  font-size: 11.5px;
+}
+.ai-kpi__split {
+  display: flex;
+  justify-content: space-between;
   gap: 8px;
 }
-.ai-teachers__chip {
-  padding: 2px 10px;
-  border-radius: 999px;
+
+/* Busca, filtros e os dois botões que abrem modal. */
+.ai-teachers__toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px 12px;
+  margin-bottom: 10px;
+}
+.ai-teachers__search .module-input {
+  width: 220px;
+}
+.ai-teachers__buttons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-left: auto;
+}
+
+/* Professor: iniciais, nome e disciplinas. */
+.ai-teachers__who {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.ai-teachers__avatar {
+  display: inline-grid;
+  flex: none;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
   background: var(--didax-active-bg);
   color: var(--didax-primary);
   font-size: 12px;
-  font-weight: var(--w-medium);
+  font-weight: var(--w-semibold);
+}
+.ai-teachers__whotext {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+.ai-teachers__subjects {
+  color: var(--text-muted);
+  font-size: 12px;
+  font-weight: normal;
+}
+.ai-teachers__chevron {
+  margin-left: 4px;
+}
+.ai-teachers__capcell {
   white-space: nowrap;
 }
-.ai-teachers__chip--individual {
-  background: var(--border-soft);
+.ai-teachers__caplabel {
   color: var(--text-strong);
 }
-.ai-teachers__chip--aguardando {
-  background: var(--tile-amber-bg);
-  color: #6b4500;
+.ai-teachers__capnotes {
+  display: block;
+  color: var(--text-muted);
+  font-size: 12px;
+}
+
+/* Conteúdo dos modais de créditos. */
+.ai-modal {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+.ai-modal .ai-panel__field select {
+  width: 100%;
 }
 
 /* Painel do professor: A e B lado a lado, C em largura cheia. */
@@ -308,10 +391,6 @@
   margin: 0;
   padding: 0;
   border: 0;
-}
-.ai-panel__section--wide {
-  padding-top: 12px;
-  border-top: 1px solid var(--border-soft);
 }
 .ai-panel__title {
   display: flex;
@@ -345,12 +424,6 @@
   align-items: center;
   gap: 8px;
 }
-.ai-panel__transfer {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: flex-end;
-  gap: 8px 12px;
-}
 .ai-panel__field {
   display: flex;
   flex-direction: column;
@@ -374,9 +447,6 @@
 .ai-panel__unit {
   color: var(--text-muted);
   font-weight: normal;
-}
-.ai-panel__confirm {
-  min-height: 36px;
 }
 
 .ai-teachers__tag--pending {
@@ -679,16 +749,35 @@
   .ai-teachers__edit {
     width: 100%;
   }
-  .ai-teachers__actionrow {
+  .ai-kpis {
+    grid-template-columns: 1fr;
+  }
+  /* Celular: números do uso numa linha e a barra em largura cheia embaixo. */
+  .ai-usage {
+    grid-template-columns: 1fr;
+  }
+  .ai-usage__nums {
+    white-space: normal;
+  }
+  .ai-teachers__buttons .btn {
+    white-space: normal;
+  }
+  .ai-teachers__filter {
     display: flex;
-    justify-content: flex-start;
+    flex-wrap: wrap;
+    border-radius: var(--r-md);
+  }
+  .ai-teachers__filter button {
+    white-space: nowrap;
+  }
+  .ai-teachers__search,
+  .ai-teachers__search .module-input,
+  .ai-teachers__buttons,
+  .ai-teachers__buttons .btn {
+    width: 100%;
   }
   .ai-panel__grid {
     grid-template-columns: 1fr;
-  }
-  .ai-panel__transfer {
-    flex-direction: column;
-    align-items: stretch;
   }
   .ai-panel__field select,
   .ai-panel__amount .module-input {

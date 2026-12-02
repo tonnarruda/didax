@@ -7,6 +7,8 @@ import (
 	"fmt"
 	"log/slog"
 	"net/http"
+	"sort"
+	"strings"
 	"sync"
 
 	appcredits "github.com/tonnarruda/didax/backend/internal/app/credits"
@@ -141,6 +143,8 @@ type creditTeacherResponse struct {
 	Credits     int                     `json:"credits"`
 	PrevCredits int                     `json:"prev_credits"`
 	ByFeature   []creditFeatureResponse `json:"by_feature"`
+	// Subjects são as disciplinas das turmas do professor, para a linha da tabela.
+	Subjects []string `json:"subjects"`
 	// Teto mensal (CR-18): cap é a cota automática ou o limite menor
 	// (cap_source automatico ou individual); extra sai dos pacotes.
 	Cap       int    `json:"cap"`
@@ -243,6 +247,7 @@ func (s *Server) getAICredits(w http.ResponseWriter, r *http.Request) {
 		out.ByFeature = append(out.ByFeature, creditFeatureResponse{Feature: string(x.Feature), Credits: x.Credits})
 	}
 	out.PrevPeriod = u.PrevPeriod
+	subjects := s.teacherSubjects(r, actor)
 	out.ByTeacher = make([]creditTeacherResponse, 0, len(u.ByTeacher))
 	for _, t := range u.ByTeacher {
 		feats := make([]creditFeatureResponse, 0, len(t.ByFeature))
@@ -251,7 +256,8 @@ func (s *Server) getAICredits(w http.ResponseWriter, r *http.Request) {
 		}
 		out.ByTeacher = append(out.ByTeacher, creditTeacherResponse{
 			UserID: t.UserID, Name: t.Name, Active: t.Active, Credits: t.Credits, PrevCredits: t.PrevCredits, ByFeature: feats,
-			Cap: t.Cap, CapSource: t.CapSource, Moved: t.Moved, Extra: t.Extra, CapReached: t.CapReached,
+			Subjects: append([]string{}, subjects[t.UserID]...),
+			Cap:      t.Cap, CapSource: t.CapSource, Moved: t.Moved, Extra: t.Extra, CapReached: t.CapReached,
 		})
 	}
 	out.Quota, out.ActiveTeachers, out.PackagesAvailable = u.Quota, u.ActiveTeachers, u.PackagesAvailable
@@ -260,6 +266,39 @@ func (s *Server) getAICredits(w http.ResponseWriter, r *http.Request) {
 		out.Staff = append(out.Staff, creditStaffResponse{UserID: x.UserID, Name: x.Name, Role: string(x.Role), Credits: x.Credits})
 	}
 	writeJSON(w, http.StatusOK, out)
+}
+
+// teacherSubjects devolve as disciplinas das turmas de cada professor da
+// escola, sem repetição e em ordem. É enfeite da tabela: sem módulo de turmas
+// ou com erro, devolve vazio em vez de derrubar o saldo.
+func (s *Server) teacherSubjects(r *http.Request, actor lessonplan.Actor) map[string][]string {
+	out := map[string][]string{}
+	if s.classes == nil {
+		return out
+	}
+	list, err := s.classes.List(r.Context(), actor)
+	if err != nil {
+		s.log.WarnContext(r.Context(), "créditos: disciplinas dos professores indisponíveis", slog.String("error", err.Error()))
+		return out
+	}
+	seen := map[string]map[string]bool{}
+	for _, c := range list {
+		subj := strings.TrimSpace(c.Subject)
+		if subj == "" || c.OwnerID == "" {
+			continue
+		}
+		if seen[c.OwnerID] == nil {
+			seen[c.OwnerID] = map[string]bool{}
+		}
+		if !seen[c.OwnerID][subj] {
+			seen[c.OwnerID][subj] = true
+			out[c.OwnerID] = append(out[c.OwnerID], subj)
+		}
+	}
+	for id := range out {
+		sort.Strings(out[id])
+	}
+	return out
 }
 
 // --------------------------------------------- tetos por professor (CR-18) --
