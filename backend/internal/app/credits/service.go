@@ -613,6 +613,51 @@ func (s *Service) TransferTeacherCredits(ctx context.Context, tenantID, by, from
 	return nil
 }
 
+// TransferRecord é uma transferência no histórico, com os nomes de quem
+// enviou, de quem recebeu e de quem fez.
+type TransferRecord struct {
+	credits.Transfer
+	FromName, ToName, ByName string
+}
+
+// maxTransferHistory é quantas transferências o histórico mostra.
+const maxTransferHistory = 200
+
+// TransferHistory devolve as últimas transferências da escola, a mais
+// recente primeiro, com os nomes de exibição (CR-19).
+func (s *Service) TransferHistory(ctx context.Context, tenantID string) ([]TransferRecord, error) {
+	if s.caps == nil {
+		return nil, lessonplan.Internal("teto por professor não configurado", nil)
+	}
+	list, err := s.caps.TeacherTransfers(ctx, tenantID, maxTransferHistory)
+	if err != nil {
+		return nil, err
+	}
+	names := map[string]string{}
+	if s.users != nil {
+		if users, err := s.users.ListUsersByTenant(ctx, tenantID); err == nil {
+			for _, u := range users {
+				names[u.ID] = u.Name
+			}
+		}
+		if s.display != nil {
+			// Sem os nomes de exibição, vale o do cadastro: não derruba o histórico.
+			if m, err := s.display.DisplayNames(ctx, tenantID); err == nil {
+				for id, n := range m {
+					if n != "" {
+						names[id] = n
+					}
+				}
+			}
+		}
+	}
+	out := make([]TransferRecord, 0, len(list))
+	for _, t := range list {
+		out = append(out, TransferRecord{Transfer: t, FromName: names[t.From], ToName: names[t.To], ByName: names[t.By]})
+	}
+	return out, nil
+}
+
 // packagesAvailable soma o saldo dos pacotes utilizáveis em now.
 func packagesAvailable(grants []credits.Grant, now time.Time) int {
 	n := 0

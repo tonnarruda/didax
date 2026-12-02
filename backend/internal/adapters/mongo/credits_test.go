@@ -301,6 +301,13 @@ func TestTeacherCapsMongo(t *testing.T) {
 	if c.Moved("u1", "2026-11") != -14 || c.Moved("u2", "2026-11") != 14 || c.Moved("u1", "2026-12") != 0 {
 		t.Fatalf("transferências = %+v", c.Transfers)
 	}
+	hist, err := repo.TeacherTransfers(ctx, tenant, 1)
+	if err != nil || len(hist) != 1 || hist[0].Credits != 7 || hist[0].At.IsZero() {
+		t.Fatalf("última transferência = %+v %v", hist, err)
+	}
+	if empty, err := repo.TeacherTransfers(ctx, "sch_sem_doc", 5); err != nil || len(empty) != 0 {
+		t.Fatalf("escola sem documento = %+v %v", empty, err)
+	}
 	var raw struct {
 		Log []bson.M `bson:"transfer_log"`
 	}

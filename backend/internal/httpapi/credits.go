@@ -10,6 +10,7 @@ import (
 	"sort"
 	"strings"
 	"sync"
+	"time"
 
 	appcredits "github.com/tonnarruda/didax/backend/internal/app/credits"
 	"github.com/tonnarruda/didax/backend/internal/domain/credits"
@@ -419,6 +420,43 @@ func (s *Server) postTeacherTransfer(w http.ResponseWriter, r *http.Request) {
 			"moved": st.Moved, "extra": st.Extra, "used": st.Used, "cap_reached": st.Blocked}
 	}
 	writeJSON(w, http.StatusOK, out)
+}
+
+type transferRecordResponse struct {
+	Period   string    `json:"period"`
+	From     string    `json:"from"`
+	FromName string    `json:"from_name"`
+	To       string    `json:"to"`
+	ToName   string    `json:"to_name"`
+	Credits  int       `json:"credits"`
+	By       string    `json:"by"`
+	ByName   string    `json:"by_name"`
+	At       time.Time `json:"at"`
+}
+
+// getTeacherTransfers é o histórico de transferências da escola, a mais
+// recente primeiro (CR-19). Só coordenação e administração.
+func (s *Server) getTeacherTransfers(w http.ResponseWriter, r *http.Request) {
+	actor := actorFrom(r.Context())
+	if !canManageCaps(actor) {
+		s.writeError(w, r, lessonplan.Forbidden("só a coordenação vê o histórico de transferências"))
+		return
+	}
+	if s.credits == nil {
+		s.writeError(w, r, errFeatureDisabled("créditos de IA não configurados"))
+		return
+	}
+	list, err := s.credits.TransferHistory(r.Context(), actor.TenantID)
+	if err != nil {
+		s.writeError(w, r, err)
+		return
+	}
+	items := make([]transferRecordResponse, 0, len(list))
+	for _, t := range list {
+		items = append(items, transferRecordResponse{Period: t.Period, From: t.From, FromName: t.FromName, To: t.To, ToName: t.ToName,
+			Credits: t.Credits, By: t.By, ByName: t.ByName, At: t.At.UTC()})
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"items": items})
 }
 
 // creditsPerAction é a tabela de pesos por funcionalidade, para a tela mostrar o

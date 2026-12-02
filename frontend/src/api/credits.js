@@ -30,3 +30,8 @@ export function setTeacherExtra(userId, credits, signal) {
 export function transferTeacherCredits({ from, to, credits }, signal) {
   return request('/ai/credits/transfers', { method: 'POST', body: { from, to, credits }, signal })
 }
+
+/** Histórico de transferências da escola, a mais recente primeiro (CR-19). */
+export function getTeacherTransfers(signal) {
+  return request('/ai/credits/transfers', { signal })
+}

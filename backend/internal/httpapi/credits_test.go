@@ -693,4 +693,16 @@ func TestCoordinatorTransfersTeacherCredits(t *testing.T) {
 	if got["my_moved"] != -20.0 || got["my_remaining"] != 80.0 {
 		t.Fatalf("professora que enviou vê = %v", got)
 	}
+	// Histórico: só coordenação; a transferência com os nomes.
+	if rec := c.doAs(http.MethodGet, "/v1/ai/credits/transfers", nil, ana); rec.Code != http.StatusForbidden {
+		t.Fatalf("professora vendo histórico = %d", rec.Code)
+	}
+	rec = c.doAs(http.MethodGet, "/v1/ai/credits/transfers", nil, crCoord)
+	items, _ := decode(t, rec)["items"].([]any)
+	if rec.Code != http.StatusOK || len(items) != 1 {
+		t.Fatalf("histórico = %d %s", rec.Code, rec.Body)
+	}
+	if it := items[0].(map[string]any); it["from_name"] != "Prof. Ana" || it["to_name"] != "Prof. Bia" || it["credits"] != 20.0 || it["by"] != "usr_coord" {
+		t.Fatalf("registro = %v", it)
+	}
 }

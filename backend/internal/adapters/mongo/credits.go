@@ -501,6 +501,28 @@ func (r *Repo) TransferTeacherCredits(ctx context.Context, tenantID string, t cr
 	return res.MatchedCount == 1, nil
 }
 
+// TeacherTransfers devolve as últimas limit transferências do histórico do
+// documento da escola, a mais recente primeiro.
+func (r *Repo) TeacherTransfers(ctx context.Context, tenantID string, limit int) ([]credits.Transfer, error) {
+	var d struct {
+		Log []transferLogDoc `bson:"transfer_log"`
+	}
+	err := r.teacherCaps.FindOne(ctx, bson.M{"_id": tenantID},
+		options.FindOne().SetProjection(bson.M{"transfer_log": bson.M{"$slice": -limit}})).Decode(&d)
+	if errors.Is(err, mongo.ErrNoDocuments) {
+		return []credits.Transfer{}, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	out := make([]credits.Transfer, 0, len(d.Log))
+	for i := len(d.Log) - 1; i >= 0; i-- {
+		l := d.Log[i]
+		out = append(out, credits.Transfer{Period: l.Period, From: l.From, To: l.To, Credits: l.Credits, By: l.By, At: l.At.UTC()})
+	}
+	return out, nil
+}
+
 // SetTeacherCap grava ou remove a exceção de um professor.
 func (r *Repo) SetTeacherCap(ctx context.Context, tenantID, userID string, override *credits.CapOverride, by string, at time.Time) error {
 	field := "caps." + userID

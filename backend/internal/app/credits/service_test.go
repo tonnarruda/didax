@@ -853,6 +853,14 @@ func TestTeacherTransfer(t *testing.T) {
 			t.Fatalf("p2 no uso = %+v", tu)
 		}
 	}
+	// Histórico: só a transferência que passou, com os nomes.
+	hist, err := svc.TransferHistory(ctx, tenant)
+	if err != nil || len(hist) != 1 {
+		t.Fatalf("histórico = %+v %v", hist, err)
+	}
+	if r := hist[0]; r.From != "usr_p1" || r.To != "usr_p2" || r.Credits != 8 || r.FromName != "usr_p1" || r.ByName != "usr_coord" || r.Period != "2026-11" {
+		t.Fatalf("registro = %+v", r)
+	}
 	// Mês seguinte: a transferência não vale mais e o limite permanente não mudou.
 	h.clock.T = time.Date(2026, 12, 2, 12, 0, 0, 0, time.UTC)
 	for _, id := range []string{"usr_p1", "usr_p2"} {

@@ -328,8 +328,20 @@ func (r *Repo) TransferTeacherCredits(_ context.Context, tenantID string, t cred
 	m[t.To] += t.Credits
 	c.UpdatedBy, c.UpdatedAt = t.By, t.At
 	r.teacherCaps[tenantID] = c
-	r.transferLog = append(r.transferLog, t)
+	r.transferLog[tenantID] = append(r.transferLog[tenantID], t)
 	return true, nil
+}
+
+// TeacherTransfers devolve as últimas limit transferências, a mais recente primeiro.
+func (r *Repo) TeacherTransfers(_ context.Context, tenantID string, limit int) ([]credits.Transfer, error) {
+	r.mu.RLock()
+	defer r.mu.RUnlock()
+	log := r.transferLog[tenantID]
+	out := make([]credits.Transfer, 0, min(len(log), limit))
+	for i := len(log) - 1; i >= 0 && len(out) < limit; i-- {
+		out = append(out, log[i])
+	}
+	return out, nil
 }
 
 // SetTeacherCap grava ou remove a exceção de um professor.

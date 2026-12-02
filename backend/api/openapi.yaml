@@ -201,6 +201,16 @@ paths:
         '404': { $ref: '#/components/responses/NotFound' }
         '422': { $ref: '#/components/responses/ValidationFailed' }
   /ai/credits/transfers:
+    get:
+      tags: [IA]
+      summary: Histórico de transferências entre professores
+      description: |
+        SPEC-018 CR-19. Só coordenação e administração. As últimas 200
+        transferências da escola, a mais recente primeiro, com os nomes de
+        exibição de quem enviou, de quem recebeu e de quem fez.
+      responses:
+        '200': { description: '`{"items": [{"period", "from", "from_name", "to", "to_name", "credits", "by", "by_name", "at"}]}`' }
+        '403': { $ref: '#/components/responses/Forbidden' }
     post:
       tags: [IA]
       summary: Transferir créditos entre professores no mês
