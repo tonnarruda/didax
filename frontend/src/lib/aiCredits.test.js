@@ -110,7 +110,7 @@ test('créditos do professor: custo das ações e saldo do mês', () => {
   assert.equal(teacherBalance({ my_base: 0, my_extra: 0, my_used: 0, my_remaining: 0 }).percent, null)
 })
 
-import { costExamples, teacherUsage } from './aiCredits.js'
+import { capChip, costExamples, teacherUsage, transferable } from './aiCredits.js'
 
 test('teacherUsage: uso e teto numa célula só', () => {
   // Márcia: limite 50 + 50 extra, usou 33.
@@ -126,6 +126,34 @@ test('teacherUsage: uso e teto numa célula só', () => {
   assert.equal(pending.noQuota, true)
   assert.equal(pending.percent, null)
   assert.equal(teacherUsage({ credits: 5, cap: 0, cap_source: 'aguardando', extra: 10 }).caption, 'sem cota + 10 extra')
+})
+
+test('teacherUsage: transferências do mês entram no teto (CR-19)', () => {
+  // Enviou 20 de uma cota de 100: teto 80.
+  const sent = teacherUsage({ credits: 30, cap: 100, cap_source: 'automatico', moved: -20 })
+  assert.equal(sent.total, 80)
+  assert.equal(sent.caption, 'cota 100 − 20 transferidos')
+  // Recebeu 20, com extra: 120 + 10.
+  const got = teacherUsage({ credits: 0, cap: 100, cap_source: 'automatico', moved: 20, extra: 10 })
+  assert.equal(got.total, 130)
+  assert.equal(got.caption, 'cota 100 + 20 recebidos + 10 extra')
+  // Aguardando que recebeu transferência tem barra.
+  assert.equal(teacherUsage({ credits: 0, cap: 0, cap_source: 'aguardando', moved: 15 }).noQuota, false)
+  // A cota caiu depois de enviar: a franquia não fica negativa.
+  assert.equal(teacherUsage({ credits: 0, cap: 10, cap_source: 'automatico', moved: -20, extra: 5 }).total, 5)
+})
+
+test('transferable: só a franquia que sobrou, nunca o extra', () => {
+  assert.equal(transferable({ credits: 80, cap: 100, moved: 0, extra: 50 }), 20)
+  assert.equal(transferable({ credits: 30, cap: 100, moved: -20 }), 50)
+  assert.equal(transferable({ credits: 110, cap: 100, moved: 0, extra: 50 }), 0)
+  assert.equal(transferable({ credits: 0, cap: 0, moved: 15 }), 15)
+})
+
+test('capChip: selo do teto na linha', () => {
+  assert.equal(capChip({ cap: 83, cap_source: 'automatico' }), 'Cota automática (83)')
+  assert.equal(capChip({ cap: 50, cap_source: 'individual' }), 'Limite (50)')
+  assert.equal(capChip({ cap: 0, cap_source: 'aguardando' }), 'Aguardando liberação')
 })
 
 test('costExamples: custos vêm do servidor', () => {

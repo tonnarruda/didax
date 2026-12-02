@@ -72,7 +72,8 @@ type Repo struct {
 	creditOrder       []string // IDs do extrato na ordem de gravação
 	topups            []ports.AnthropicTopup
 	teacherCaps       map[string]credits.TeacherCaps // chave: tenantID
-	userPeriods       map[string]int                 // chave: tenant|período|usuário
+	transferLog       []credits.Transfer
+	userPeriods       map[string]int // chave: tenant|período|usuário
 }
 
 // New cria um repositório vazio.

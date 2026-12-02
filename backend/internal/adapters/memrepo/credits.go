@@ -237,6 +237,14 @@ func cloneCaps(c credits.TeacherCaps) credits.TeacherCaps {
 	for k, v := range c.Extras {
 		out.Extras[k] = v
 	}
+	out.Transfers = make(map[string]map[string]int, len(c.Transfers))
+	for period, m := range c.Transfers {
+		cp := make(map[string]int, len(m))
+		for k, v := range m {
+			cp[k] = v
+		}
+		out.Transfers[period] = cp
+	}
 	if c.MembersSet {
 		out.Members = make(map[string]bool, len(c.Members))
 		for k, v := range c.Members {
@@ -300,6 +308,28 @@ func (r *Repo) SetTeacherExtra(_ context.Context, tenantID, userID string, extra
 	c.UpdatedBy, c.UpdatedAt = by, at
 	r.teacherCaps[tenantID] = c
 	return nil
+}
+
+// TransferTeacherCredits move créditos do mês entre dois professores, se o
+// saldo de quem envia ainda for fromMoved.
+func (r *Repo) TransferTeacherCredits(_ context.Context, tenantID string, t credits.Transfer, fromMoved int) (bool, error) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	c := cloneCaps(r.teacherCaps[tenantID])
+	if c.Moved(t.From, t.Period) != fromMoved {
+		return false, nil
+	}
+	m := c.Transfers[t.Period]
+	if m == nil {
+		m = map[string]int{}
+		c.Transfers[t.Period] = m
+	}
+	m[t.From] -= t.Credits
+	m[t.To] += t.Credits
+	c.UpdatedBy, c.UpdatedAt = t.By, t.At
+	r.teacherCaps[tenantID] = c
+	r.transferLog = append(r.transferLog, t)
+	return true, nil
 }
 
 // SetTeacherCap grava ou remove a exceção de um professor.

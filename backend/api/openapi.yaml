@@ -200,6 +200,34 @@ paths:
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
         '422': { $ref: '#/components/responses/ValidationFailed' }
+  /ai/credits/transfers:
+    post:
+      tags: [IA]
+      summary: Transferir créditos entre professores no mês
+      description: |
+        SPEC-018 CR-19. Só coordenação e administração. Passa `credits` da cota
+        de `from` para `to`, só no mês corrente: baixa o teto de quem envia e
+        sobe o de quem recebe, sem mexer na franquia da escola nem no limite
+        permanente. Até o que `from` ainda não gastou da parte de franquia
+        (cota ou limite + transferências recebidas); o extra dos pacotes não se
+        transfere. Os dois precisam ser professores ativos da escola.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [from, to, credits]
+              properties:
+                from: { type: string }
+                to: { type: string }
+                credits: { type: integer, minimum: 1, maximum: 100000 }
+      responses:
+        '200': { description: '`{"from": {...}, "to": {...}}`, cada um `{"user_id", "cap", "cap_source", "moved", "extra", "used", "cap_reached"}`' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { description: 'Os créditos de quem envia mudaram durante a transferência; tente de novo' }
+        '422': { $ref: '#/components/responses/ValidationFailed' }
   /bncc/skills:
     get:
       tags: [Planos]
@@ -1290,6 +1318,7 @@ components:
         my_used: { type: integer, description: 'Só na resposta do professor' }
         my_base: { type: integer, description: 'Só na resposta do professor: cota automática ou limite menor' }
         my_extra: { type: integer, description: 'Só na resposta do professor: crédito extra do mês' }
+        my_moved: { type: integer, description: 'Só na resposta do professor: saldo das transferências do mês (+ recebeu, − enviou)' }
         my_source: { type: string, enum: [automatico, individual], description: 'Só na resposta do professor' }
         my_remaining: { type: integer, description: 'Só na resposta do professor: o que ainda pode gastar no mês (no modo ativo, limitado ao saldo da escola)' }
         credits_per_action: { type: object, additionalProperties: { type: integer }, description: 'Custo de cada ação em créditos, por funcionalidade (plano_gerar, chat…)' }
@@ -1306,6 +1335,7 @@ components:
               prev_credits: { type: integer }
               cap: { type: integer, description: 'Cota automática ou limite menor (CR-18)' }
               cap_source: { type: string, enum: [automatico, individual] }
+              moved: { type: integer, description: 'Saldo das transferências do mês: + recebeu, − enviou (CR-19)' }
               extra: { type: integer, description: 'Crédito extra do mês, gasto dos pacotes' }
               cap_reached: { type: boolean }
               by_feature:

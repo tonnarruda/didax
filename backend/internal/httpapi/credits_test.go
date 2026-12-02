@@ -633,3 +633,47 @@ func TestAutoGradeChargesOnlyWhenOpenAnswered(t *testing.T) {
 		t.Fatalf("auto-grade sem IA, sem saldo = %d %s", rec.Code, rec.Body)
 	}
 }
+
+// CR-19: a coordenação transfere a sobra da cota de uma professora para outra
+// no mês; professora e aluno não transferem.
+func TestCoordinatorTransfersTeacherCredits(t *testing.T) {
+	c := newCreditsAPI(t, 200, school.CreditsActive)
+	if err := c.repo.InsertUser(context.Background(), &identity.User{ID: "usr_bia", Username: "bia", Name: "Prof. Bia",
+		Role: lessonplan.RoleProfessor, TenantID: "sch_a", Status: identity.StatusActive}); err != nil {
+		t.Fatal(err)
+	}
+	ana := map[string]string{httpapi.HeaderUser: "usr_ana", httpapi.HeaderName: "Ana", httpapi.HeaderRole: "professor", httpapi.HeaderTenant: "sch_a"}
+	body := map[string]any{"from": "usr_ana", "to": "usr_bia", "credits": 20}
+	for _, h := range []map[string]string{ana, crStudent} {
+		if rec := c.doAs(http.MethodPost, "/v1/ai/credits/transfers", body, h); rec.Code != http.StatusForbidden {
+			t.Fatalf("%s transferindo = %d", h[httpapi.HeaderRole], rec.Code)
+		}
+	}
+	if rec := c.doAs(http.MethodPost, "/v1/ai/credits/transfers", map[string]any{"from": "usr_ana", "to": "usr_bia", "credits": 101}, crCoord); rec.Code != http.StatusUnprocessableEntity {
+		t.Fatalf("acima da cota = %d", rec.Code)
+	}
+	rec := c.doAs(http.MethodPost, "/v1/ai/credits/transfers", body, crCoord)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("transferência = %d %s", rec.Code, rec.Body)
+	}
+	m := decode(t, rec)
+	from, to := m["from"].(map[string]any), m["to"].(map[string]any)
+	if from["cap"] != 100.0 || from["moved"] != -20.0 || to["moved"] != 20.0 {
+		t.Fatalf("resposta = %v", m)
+	}
+	coord := decode(t, c.doAs(http.MethodGet, "/v1/ai/credits", nil, crCoord))
+	for _, r := range coord["by_teacher"].([]any) {
+		row := r.(map[string]any)
+		want := map[string]float64{"usr_ana": -20, "usr_bia": 20}[row["user_id"].(string)]
+		if row["moved"] != want || row["cap"] != 100.0 {
+			t.Fatalf("linha %v", row)
+		}
+	}
+	if b := c.balance(t); b.Allowance != 200 {
+		t.Fatalf("transferência mexeu na franquia: %d", b.Allowance)
+	}
+	got := decode(t, c.do(http.MethodGet, "/v1/ai/credits", nil))
+	if got["my_moved"] != -20.0 || got["my_remaining"] != 80.0 {
+		t.Fatalf("professora que enviou vê = %v", got)
+	}
+}

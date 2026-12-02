@@ -389,9 +389,11 @@ type teacherCapsDoc struct {
 	Caps   map[string]int             `bson:"caps"`
 	Extras map[string]teacherExtraDoc `bson:"extras"`
 	// Members: professores que dividem a franquia; ausente = escola anterior à regra.
-	Members   *[]string `bson:"members,omitempty"`
-	UpdatedBy string    `bson:"updated_by,omitempty"`
-	UpdatedAt time.Time `bson:"updated_at"`
+	Members *[]string `bson:"members,omitempty"`
+	// Transfers: período → professor → saldo das transferências do mês.
+	Transfers map[string]map[string]int `bson:"transfers,omitempty"`
+	UpdatedBy string                    `bson:"updated_by,omitempty"`
+	UpdatedAt time.Time                 `bson:"updated_at"`
 }
 
 // TeacherCaps devolve os tetos por professor da escola (CR-18).
@@ -414,6 +416,7 @@ func (r *Repo) TeacherCaps(ctx context.Context, tenantID string) (credits.Teache
 	for user, e := range d.Extras {
 		out.Extras[user] = credits.Extra{Period: e.Period, Credits: e.Credits}
 	}
+	out.Transfers = d.Transfers
 	if d.Members != nil {
 		out.MembersSet = true
 		out.Members = make(map[string]bool, len(*d.Members))
@@ -464,6 +467,38 @@ func (r *Repo) SetTeacherExtra(ctx context.Context, tenantID, userID string, ext
 	}
 	_, err := r.teacherCaps.UpdateOne(ctx, bson.M{"_id": tenantID}, update, options.Update().SetUpsert(true))
 	return err
+}
+
+// transferLogDoc é uma transferência no histórico do documento da escola.
+type transferLogDoc struct {
+	Period  string    `bson:"period"`
+	From    string    `bson:"from"`
+	To      string    `bson:"to"`
+	Credits int       `bson:"credits"`
+	By      string    `bson:"by"`
+	At      time.Time `bson:"at"`
+}
+
+// TransferTeacherCredits move créditos do mês entre dois professores num
+// único update, condicionado ao saldo de quem envia ainda ser fromMoved: duas
+// transferências simultâneas do mesmo professor não passam as duas.
+func (r *Repo) TransferTeacherCredits(ctx context.Context, tenantID string, t credits.Transfer, fromMoved int) (bool, error) {
+	fromField := "transfers." + t.Period + "." + t.From
+	toField := "transfers." + t.Period + "." + t.To
+	filter := bson.M{"_id": tenantID, fromField: fromMoved}
+	if fromMoved == 0 {
+		// Nunca transferiu: o campo não existe (null casa com ausente).
+		filter[fromField] = bson.M{"$in": bson.A{0, nil}}
+	}
+	res, err := r.teacherCaps.UpdateOne(ctx, filter, bson.M{
+		"$inc":  bson.M{fromField: -t.Credits, toField: t.Credits},
+		"$set":  bson.M{"updated_by": t.By, "updated_at": t.At},
+		"$push": bson.M{"transfer_log": transferLogDoc{Period: t.Period, From: t.From, To: t.To, Credits: t.Credits, By: t.By, At: t.At}},
+	})
+	if err != nil {
+		return false, err
+	}
+	return res.MatchedCount == 1, nil
 }
 
 // SetTeacherCap grava ou remove a exceção de um professor.

@@ -143,10 +143,12 @@ type creditTeacherResponse struct {
 	ByFeature   []creditFeatureResponse `json:"by_feature"`
 	// Teto mensal (CR-18): cap é a cota automática ou o limite menor
 	// (cap_source automatico ou individual); extra sai dos pacotes.
-	Cap        int    `json:"cap"`
-	CapSource  string `json:"cap_source"`
-	Extra      int    `json:"extra"`
-	CapReached bool   `json:"cap_reached"`
+	Cap       int    `json:"cap"`
+	CapSource string `json:"cap_source"`
+	// Moved é o saldo das transferências do mês: + recebeu, − enviou (CR-19).
+	Moved      int  `json:"moved"`
+	Extra      int  `json:"extra"`
+	CapReached bool `json:"cap_reached"`
 }
 
 type creditStaffResponse struct {
@@ -206,7 +208,7 @@ func (s *Server) getAICredits(w http.ResponseWriter, r *http.Request) {
 		// blocked: a escola sem saldo; teacher_blocked: o próprio teto (CR-18).
 		// my_base + my_extra é o que o professor tem no mês; my_remaining é o que
 		// ainda pode gastar (no modo ativo, nunca mais que o saldo da escola).
-		total := st.Base + st.Extra
+		total := max(st.Base+st.Moved, 0) + st.Extra
 		remaining := max(total-st.Used, 0)
 		if b.Mode == school.CreditsActive {
 			remaining = min(remaining, b.Available)
@@ -214,7 +216,7 @@ func (s *Server) getAICredits(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusOK, map[string]any{
 			"blocked": b.Blocked, "available": b.Available, "mode": string(b.Mode), "period": b.Period,
 			"teacher_blocked": st.Blocked, "my_cap": st.Cap, "my_used": st.Used,
-			"my_base": st.Base, "my_extra": st.Extra, "my_source": st.Source, "my_remaining": remaining,
+			"my_base": st.Base, "my_moved": st.Moved, "my_extra": st.Extra, "my_source": st.Source, "my_remaining": remaining,
 			"credits_per_action": creditsPerAction(),
 		})
 		return
@@ -249,7 +251,7 @@ func (s *Server) getAICredits(w http.ResponseWriter, r *http.Request) {
 		}
 		out.ByTeacher = append(out.ByTeacher, creditTeacherResponse{
 			UserID: t.UserID, Name: t.Name, Active: t.Active, Credits: t.Credits, PrevCredits: t.PrevCredits, ByFeature: feats,
-			Cap: t.Cap, CapSource: t.CapSource, Extra: t.Extra, CapReached: t.CapReached,
+			Cap: t.Cap, CapSource: t.CapSource, Moved: t.Moved, Extra: t.Extra, CapReached: t.CapReached,
 		})
 	}
 	out.Quota, out.ActiveTeachers, out.PackagesAvailable = u.Quota, u.ActiveTeachers, u.PackagesAvailable
@@ -303,7 +305,7 @@ func (s *Server) putTeacherCap(w http.ResponseWriter, r *http.Request) {
 
 func writeTeacherStatus(w http.ResponseWriter, userID string, st appcredits.TeacherStatus) {
 	writeJSON(w, http.StatusOK, map[string]any{"user_id": userID, "cap": st.Base, "cap_source": st.Source,
-		"extra": st.Extra, "used": st.Used, "cap_reached": st.Blocked})
+		"moved": st.Moved, "extra": st.Extra, "used": st.Used, "cap_reached": st.Blocked})
 }
 
 type teacherExtraRequest struct {
@@ -338,6 +340,46 @@ func (s *Server) putTeacherExtra(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeTeacherStatus(w, userID, st)
+}
+
+type teacherTransferRequest struct {
+	From    string `json:"from"`
+	To      string `json:"to"`
+	Credits int    `json:"credits"`
+}
+
+// postTeacherTransfer passa créditos da cota de um professor para outro, só
+// no mês corrente (CR-19). Devolve a situação dos dois depois da transferência.
+func (s *Server) postTeacherTransfer(w http.ResponseWriter, r *http.Request) {
+	actor := actorFrom(r.Context())
+	if !canManageCaps(actor) {
+		s.writeError(w, r, lessonplan.Forbidden("só a coordenação define os créditos dos professores"))
+		return
+	}
+	if s.credits == nil {
+		s.writeError(w, r, errFeatureDisabled("créditos de IA não configurados"))
+		return
+	}
+	var req teacherTransferRequest
+	if err := decodeJSON(r, &req); err != nil {
+		s.writeError(w, r, err)
+		return
+	}
+	if err := s.credits.TransferTeacherCredits(r.Context(), actor.TenantID, actor.UserID, req.From, req.To, req.Credits); err != nil {
+		s.writeError(w, r, err)
+		return
+	}
+	out := map[string]any{}
+	for key, id := range map[string]string{"from": req.From, "to": req.To} {
+		st, err := s.credits.TeacherStatus(r.Context(), actor.TenantID, id)
+		if err != nil {
+			s.writeError(w, r, err)
+			return
+		}
+		out[key] = map[string]any{"user_id": id, "cap": st.Base, "cap_source": st.Source,
+			"moved": st.Moved, "extra": st.Extra, "used": st.Used, "cap_reached": st.Blocked}
+	}
+	writeJSON(w, http.StatusOK, out)
 }
 
 // creditsPerAction é a tabela de pesos por funcionalidade, para a tela mostrar o

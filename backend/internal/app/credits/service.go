@@ -12,6 +12,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"slices"
 	"sort"
 	"strings"
 	"time"
@@ -142,7 +143,7 @@ func (s *Service) Reserve(ctx context.Context, in ReserveInput) (Reservation, er
 				return Reservation{}, lessonplan.AITeacherLimitReached()
 			}
 			res.UserCounted = true
-			packagesOnly = limit != nil && used-res.Credits >= tc.Base
+			packagesOnly = limit != nil && used-res.Credits >= tc.Franchise()
 		}
 	}
 
@@ -429,6 +430,7 @@ type TeacherStatus struct {
 	Cap     *int // teto que bloqueia (base + extra); nil = não bloqueia (sombra)
 	Source  string
 	Base    int // cota automática ou limite menor
+	Moved   int // saldo das transferências do mês (+ recebeu, − enviou)
 	Extra   int // crédito extra do mês, gasto dos pacotes
 	Used    int
 	Blocked bool
@@ -454,7 +456,7 @@ func (s *Service) TeacherStatus(ctx context.Context, tenantID, userID string) (T
 		return TeacherStatus{Used: used}, err
 	}
 	limit := enforcedLimit(*tc, mode)
-	return TeacherStatus{Cap: limit, Source: tc.Source, Base: tc.Base, Extra: tc.Extra, Used: used,
+	return TeacherStatus{Cap: limit, Source: tc.Source, Base: tc.Base, Moved: tc.Moved, Extra: tc.Extra, Used: used,
 		Blocked: limit != nil && used >= *limit}, nil
 }
 
@@ -557,6 +559,60 @@ func (s *Service) SetTeacherExtra(ctx context.Context, tenantID, by, userID stri
 	return s.caps.SetTeacherExtra(ctx, tenantID, userID, &credits.Extra{Period: credits.Period(now), Credits: amount}, by, now)
 }
 
+// TransferTeacherCredits passa amount créditos da cota de from para to, só
+// no mês corrente (CR-19). Sai da parte de franquia que from ainda não gastou:
+// o extra dos pacotes não se transfere. A franquia da escola não muda.
+func (s *Service) TransferTeacherCredits(ctx context.Context, tenantID, by, from, to string, amount int) error {
+	if from == to {
+		return lessonplan.Invalid("escolha professores diferentes para a transferência",
+			lessonplan.FieldError{Field: "to", Reason: "same_teacher"})
+	}
+	for _, id := range []string{from, to} {
+		if err := s.teacherOf(ctx, tenantID, id); err != nil {
+			return err
+		}
+	}
+	if amount < 1 || amount > credits.MaxTeacherCap {
+		return lessonplan.Invalid("a quantidade deve ficar entre 1 e 100.000 créditos",
+			lessonplan.FieldError{Field: "credits", Reason: "out_of_range"})
+	}
+	sch, err := s.schools.FindSchool(ctx, tenantID)
+	if err != nil {
+		return err
+	}
+	monthly, _ := sch.Credits()
+	caps, ids, err := s.teacherCaps(ctx, tenantID)
+	if err != nil {
+		return err
+	}
+	q := credits.Quota(monthly, caps.SplitCount(ids))
+	if !slices.Contains(ids, from) || !slices.Contains(ids, to) {
+		return lessonplan.Invalid("só professores ativos participam de transferência",
+			lessonplan.FieldError{Field: "user_id", Reason: "inactive"})
+	}
+	now := s.clock.Now()
+	period := credits.Period(now)
+	used, err := s.caps.UserPeriodUsed(ctx, tenantID, period, from)
+	if err != nil {
+		return err
+	}
+	tc := caps.For(from, q, period)
+	if free := max(tc.Franchise()-used, 0); amount > free {
+		return lessonplan.Invalid(fmt.Sprintf("o professor tem só %d créditos da cota sem uso neste mês", free),
+			lessonplan.FieldError{Field: "credits", Reason: "above_unused"})
+	}
+	ok, err := s.caps.TransferTeacherCredits(ctx, tenantID, credits.Transfer{
+		Period: period, From: from, To: to, Credits: amount, By: by, At: now,
+	}, tc.Moved)
+	if err != nil {
+		return err
+	}
+	if !ok {
+		return lessonplan.Conflict("os créditos desse professor mudaram enquanto você transferia; confira e tente de novo")
+	}
+	return nil
+}
+
 // packagesAvailable soma o saldo dos pacotes utilizáveis em now.
 func packagesAvailable(grants []credits.Grant, now time.Time) int {
 	n := 0
@@ -592,6 +648,7 @@ type TeacherUsage struct {
 	ByFeature   []FeatureUsage
 	Cap         int    // base: cota automática ou limite menor (CR-18)
 	CapSource   string // automatico, individual ou aguardando
+	Moved       int    // saldo das transferências do mês (+ recebeu, − enviou)
 	Extra       int    // crédito extra do mês, gasto dos pacotes
 	CapReached  bool   // atingiu base + extra num teto que bloqueia
 }
@@ -772,7 +829,7 @@ func (s *Service) usage(ctx context.Context, tenantID string, shownNames bool) (
 		}
 		if s.caps != nil {
 			tc := caps.For(id, out.Quota, b.Period)
-			tu.Cap, tu.CapSource, tu.Extra = tc.Base, tc.Source, tc.Extra
+			tu.Cap, tu.CapSource, tu.Moved, tu.Extra = tc.Base, tc.Source, tc.Moved, tc.Extra
 			limit := enforcedLimit(tc, b.Mode)
 			tu.CapReached = limit != nil && tu.Credits >= *limit
 		}

@@ -262,6 +262,127 @@
   color: #fff;
 }
 
+/* Selo do teto + Ajustar Cota + Transferir Cotas, numa linha. */
+.ai-teachers__actionrow {
+  display: inline-flex;
+  flex-wrap: nowrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+}
+.ai-teachers__chip {
+  padding: 2px 10px;
+  border-radius: 999px;
+  background: var(--didax-active-bg);
+  color: var(--didax-primary);
+  font-size: 12px;
+  font-weight: var(--w-medium);
+  white-space: nowrap;
+}
+.ai-teachers__chip--individual {
+  background: var(--border-soft);
+  color: var(--text-strong);
+}
+.ai-teachers__chip--aguardando {
+  background: var(--tile-amber-bg);
+  color: #6b4500;
+}
+
+/* Painel do professor: A e B lado a lado, C em largura cheia. */
+.ai-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 4px 0;
+}
+.ai-panel__grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px 32px;
+}
+.ai-panel__section {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+.ai-panel__section--wide {
+  padding-top: 12px;
+  border-top: 1px solid var(--border-soft);
+}
+.ai-panel__title {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 4px;
+  padding: 0;
+  color: var(--text-strong);
+  font-size: 13.5px;
+  font-weight: var(--w-semibold, 600);
+}
+.ai-panel__step {
+  display: inline-grid;
+  place-items: center;
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  background: var(--didax-primary);
+  color: #fff;
+  font-size: 11px;
+  font-weight: var(--w-semibold, 600);
+}
+.ai-panel__text {
+  margin: 0;
+  color: var(--text-muted);
+  font-size: 13px;
+}
+.ai-panel__inline {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+.ai-panel__transfer {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 8px 12px;
+}
+.ai-panel__field {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+  font-size: 12.5px;
+  font-weight: var(--w-medium);
+  color: var(--text-strong);
+}
+.ai-panel__field select {
+  min-width: 170px;
+}
+.ai-panel__arrow {
+  padding-bottom: 8px;
+  color: var(--text-muted);
+}
+.ai-panel__amount {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.ai-panel__amount .module-input {
+  width: 80px;
+}
+.ai-panel__unit {
+  color: var(--text-muted);
+  font-weight: normal;
+}
+.ai-panel__confirm {
+  min-height: 36px;
+}
+
 .ai-teachers__tag--pending {
   background: var(--tile-amber-bg);
   color: #6b4500;
@@ -364,6 +485,7 @@
 
 .ai-teachers__capactions {
   display: flex;
+  flex-wrap: wrap;
   gap: 8px;
   margin-top: 8px;
 }
@@ -560,6 +682,25 @@
   }
   .ai-teachers__edit {
     width: 100%;
+  }
+  .ai-teachers__actionrow {
+    display: flex;
+    justify-content: flex-start;
+  }
+  .ai-panel__grid {
+    grid-template-columns: 1fr;
+  }
+  .ai-panel__transfer {
+    flex-direction: column;
+    align-items: stretch;
+  }
+  .ai-panel__field select,
+  .ai-panel__amount .module-input {
+    width: 100%;
+    min-width: 0;
+  }
+  .ai-panel__arrow {
+    display: none;
   }
 }
 

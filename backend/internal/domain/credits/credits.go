@@ -248,8 +248,29 @@ type TeacherCaps struct {
 	// MembersSet false: lista ainda não gravada (escola anterior à regra).
 	Members    map[string]bool
 	MembersSet bool
-	UpdatedBy  string
-	UpdatedAt  time.Time
+	// Transfers é o saldo líquido das transferências entre professores, por
+	// período (AAAA-MM) e professor: positivo recebeu, negativo enviou. Vale
+	// só no mês em que foi feita; o limite permanente não muda.
+	Transfers map[string]map[string]int
+	UpdatedBy string
+	UpdatedAt time.Time
+}
+
+// Moved devolve o saldo das transferências do professor no período.
+func (c TeacherCaps) Moved(userID, period string) int {
+	return c.Transfers[period][userID]
+}
+
+// Transfer é a coordenação passando créditos da cota de um professor que não
+// vai usá-los para outro, no mês corrente. Não mexe na franquia da escola:
+// baixa o teto de quem envia e sobe o de quem recebe.
+type Transfer struct {
+	Period  string
+	From    string
+	To      string
+	Credits int
+	By      string
+	At      time.Time
 }
 
 // InSplit diz se o professor divide a franquia.
@@ -280,12 +301,19 @@ type TeacherCap struct {
 	// Base é o que o professor gasta da franquia: a cota ou o limite menor.
 	Base   int
 	Source string
+	// Moved é o saldo das transferências do mês: soma (recebeu) ou tira
+	// (enviou) da parte que sai da franquia.
+	Moved int
 	// Extra é o que ele pode gastar dos pacotes além da base, neste mês.
 	Extra int
 }
 
-// Total é o teto do mês: base mais extra.
-func (t TeacherCap) Total() int { return t.Base + t.Extra }
+// Franchise é o que o professor gasta da franquia no mês: base mais
+// transferências, nunca negativo (a cota pode cair depois de enviar).
+func (t TeacherCap) Franchise() int { return max(t.Base+t.Moved, 0) }
+
+// Total é o teto do mês: franquia (base + transferências) mais extra.
+func (t TeacherCap) Total() int { return t.Franchise() + t.Extra }
 
 // For devolve o teto do professor no período, dada a cota automática. Um
 // limite maior que a cota (a cota caiu porque saiu da franquia) vale a cota.
@@ -300,6 +328,7 @@ func (c TeacherCaps) For(userID string, quota int, period string) TeacherCap {
 	if e, ok := c.Extras[userID]; ok && e.Period == period {
 		tc.Extra = e.Credits
 	}
+	tc.Moved = c.Moved(userID, period)
 	return tc
 }
 

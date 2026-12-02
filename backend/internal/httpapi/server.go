@@ -324,6 +324,7 @@ func (s *Server) Handler() http.Handler {
 	authed.HandleFunc("GET /v1/ai/credits", s.getAICredits)
 	authed.HandleFunc("PUT /v1/ai/credits/teachers/{userId}/extra", s.putTeacherExtra)
 	authed.HandleFunc("PUT /v1/ai/credits/teachers/{userId}/cap", s.putTeacherCap)
+	authed.HandleFunc("POST /v1/ai/credits/transfers", s.postTeacherTransfer)
 	authed.HandleFunc("GET /v1/home", s.getHome)
 	authed.HandleFunc("GET /v1/handoffs/{module}", s.getHandoff)
 	authed.HandleFunc("GET /v1/coordenador/home", s.getCoordinatorHome)

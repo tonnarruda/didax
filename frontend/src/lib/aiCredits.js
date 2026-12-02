@@ -123,28 +123,50 @@ export function quotaIfReleased(allowance = 0, teachers = 0) {
 
 /**
  * Uso do professor no mês contra o teto dele, para uma célula só: "33 de 100",
- * a barra e de onde vem o teto ("limite 50 + 50 extra"). Sem teto (aguardando
- * liberação e sem extra), noQuota é true e não há barra.
+ * a barra e de onde vem o teto ("limite 50 + 50 extra", "cota 83 − 20
+ * transferidos"). moved é o saldo das transferências do mês (CR-19): soma ou
+ * tira da parte de franquia. Sem teto (aguardando liberação, sem extra nem
+ * transferência), noQuota é true e não há barra.
  */
 export function teacherUsage(t) {
   const used = Number(t?.credits ?? 0)
   const base = Number(t?.cap ?? 0)
+  const moved = Number(t?.moved ?? 0)
   const extra = Number(t?.extra ?? 0)
-  const total = base + extra
+  const total = Math.max(base + moved, 0) + extra
   const pending = t?.cap_source === 'aguardando'
   const parts = []
   if (pending) parts.push('sem cota')
   else parts.push(`${t?.cap_source === 'individual' ? 'limite' : 'cota'} ${formatCredits(base)}`)
-  if (extra > 0) parts.push(`${formatCredits(extra)} extra`)
+  let caption = parts.join('')
+  if (moved > 0) caption += ` + ${formatCredits(moved)} recebidos`
+  if (moved < 0) caption += ` − ${formatCredits(-moved)} transferidos`
+  if (extra > 0) caption += ` + ${formatCredits(extra)} extra`
   const percent = total > 0 ? Math.min(100, Math.round((used / total) * 100)) : null
   return {
     used,
     total,
     percent,
     tone: percent === null ? 'ok' : usageTone(percent),
-    caption: parts.join(' + '),
+    caption,
     noQuota: total === 0,
   }
+}
+
+/**
+ * Quanto o professor ainda pode transferir no mês: a parte de franquia (base
+ * + transferências) que não gastou. O extra dos pacotes não se transfere.
+ */
+export function transferable(t) {
+  const franchise = Math.max(Number(t?.cap ?? 0) + Number(t?.moved ?? 0), 0)
+  return Math.max(franchise - Number(t?.credits ?? 0), 0)
+}
+
+/** Selo do teto na linha do professor: "Cota automática (83)", "Limite (50)". */
+export function capChip(t) {
+  if (t?.cap_source === 'aguardando') return 'Aguardando liberação'
+  if (t?.cap_source === 'individual') return `Limite (${formatCredits(t.cap)})`
+  return `Cota automática (${formatCredits(t?.cap ?? 0)})`
 }
 
 /**
