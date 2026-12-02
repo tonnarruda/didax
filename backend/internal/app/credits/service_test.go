@@ -794,3 +794,102 @@ func TestUsageShowsDisplayNameToSchoolOnly(t *testing.T) {
 		t.Fatalf("backoffice vê %v", got)
 	}
 }
+
+// CR-19: a coordenação passa a sobra da cota de um professor para outro, só no
+// mês. Sai do que quem envia ainda não gastou; a franquia da escola não muda.
+func TestTeacherTransfer(t *testing.T) {
+	h := newHarness(t, 2, 32, school.CreditsActive) // cota 16
+	h.addUser(t, "usr_coord", lessonplan.RoleCoordinator, identity.StatusActive)
+	h.addUser(t, "usr_off", lessonplan.RoleProfessor, identity.StatusDisabled)
+	svc := h.withCaps()
+	ctx := context.Background()
+	if _, err := h.reserveAs(svc, "usr_p1", usage.FeaturePlanGenerate, "a"); err != nil { // p1 usou 8
+		t.Fatal(err)
+	}
+	for _, c := range []struct {
+		name, from, to string
+		amount         int
+		want           lessonplan.Code
+	}{
+		{"acima da sobra", "usr_p1", "usr_p2", 9, lessonplan.CodeValidation},
+		{"mesmo professor", "usr_p1", "usr_p1", 1, lessonplan.CodeValidation},
+		{"zero", "usr_p1", "usr_p2", 0, lessonplan.CodeValidation},
+		{"coordenação", "usr_coord", "usr_p2", 1, lessonplan.CodeValidation},
+		{"desativado recebe", "usr_p1", "usr_off", 1, lessonplan.CodeValidation},
+		{"de outra escola", "usr_p1", "usr_de_outra", 1, lessonplan.CodeNotFound},
+	} {
+		if err := svc.TransferTeacherCredits(ctx, tenant, "usr_coord", c.from, c.to, c.amount); lessonplan.CodeOf(err) != c.want {
+			t.Errorf("%s = %v, quer %s", c.name, err, c.want)
+		}
+	}
+	if err := svc.TransferTeacherCredits(ctx, tenant, "usr_coord", "usr_p1", "usr_p2", 8); err != nil {
+		t.Fatal(err)
+	}
+	if st, _ := svc.TeacherStatus(ctx, tenant, "usr_p1"); st.Base != 16 || st.Moved != -8 || *st.Cap != 8 || !st.Blocked {
+		t.Fatalf("quem enviou = %+v", st)
+	}
+	if _, err := h.reserveAs(svc, "usr_p1", usage.FeatureChat, "b"); lessonplan.CodeOf(err) != lessonplan.CodeAITeacherLimit {
+		t.Fatalf("quem enviou tudo ainda gasta = %v", err)
+	}
+	if err := svc.TransferTeacherCredits(ctx, tenant, "usr_coord", "usr_p1", "usr_p2", 1); lessonplan.CodeOf(err) != lessonplan.CodeValidation {
+		t.Fatalf("segunda transferência sem sobra = %v", err)
+	}
+	// Quem recebe gasta da franquia (não dos pacotes) até 16 + 8.
+	for i, key := range []string{"c", "d", "e"} {
+		res, err := h.reserveAs(svc, "usr_p2", usage.FeaturePlanGenerate, key)
+		if err != nil || res.Source != credits.SourceAllowance {
+			t.Fatalf("uso %d de quem recebeu = %+v %v", i+1, res, err)
+		}
+	}
+	if _, err := h.reserveAs(svc, "usr_p2", usage.FeatureChat, "f"); lessonplan.CodeOf(err) != lessonplan.CodeAITeacherLimit {
+		t.Fatalf("quem recebeu passou de 24 = %v", err)
+	}
+	if b := h.balance(t); b.Used != 32 {
+		t.Fatalf("franquia usada = %d, quer 32", b.Used)
+	}
+	u, _ := svc.Usage(ctx, tenant)
+	for _, tu := range u.ByTeacher {
+		if tu.UserID == "usr_p2" && (tu.Cap != 16 || tu.Moved != 8 || !tu.CapReached) {
+			t.Fatalf("p2 no uso = %+v", tu)
+		}
+	}
+	// Histórico: só a transferência que passou, com os nomes.
+	hist, err := svc.TransferHistory(ctx, tenant)
+	if err != nil || len(hist) != 1 {
+		t.Fatalf("histórico = %+v %v", hist, err)
+	}
+	if r := hist[0]; r.From != "usr_p1" || r.To != "usr_p2" || r.Credits != 8 || r.FromName != "usr_p1" || r.ByName != "usr_coord" || r.Period != "2026-11" {
+		t.Fatalf("registro = %+v", r)
+	}
+	// Mês seguinte: a transferência não vale mais e o limite permanente não mudou.
+	h.clock.T = time.Date(2026, 12, 2, 12, 0, 0, 0, time.UTC)
+	for _, id := range []string{"usr_p1", "usr_p2"} {
+		if st, _ := svc.TeacherStatus(ctx, tenant, id); st.Moved != 0 || *st.Cap != 16 || st.Source != credits.CapSourceAuto {
+			t.Fatalf("%s em dezembro = %+v", id, st)
+		}
+	}
+}
+
+// CR-19: transferências simultâneas do mesmo professor não passam da sobra.
+func TestTeacherTransferConcurrent(t *testing.T) {
+	h := newHarness(t, 2, 32, school.CreditsActive) // cota 16, nada usado
+	svc := h.withCaps()
+	ctx := context.Background()
+	var wg sync.WaitGroup
+	for i := 0; i < 10; i++ {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			_ = svc.TransferTeacherCredits(ctx, tenant, "c", "usr_p1", "usr_p2", 5)
+		}()
+	}
+	wg.Wait()
+	st, _ := svc.TeacherStatus(ctx, tenant, "usr_p1")
+	if st.Moved < -16 || st.Moved > 0 {
+		t.Fatalf("saldo de quem enviou = %d, não pode passar de −16", st.Moved)
+	}
+	st2, _ := svc.TeacherStatus(ctx, tenant, "usr_p2")
+	if st.Moved+st2.Moved != 0 {
+		t.Fatalf("transferência sem par: %d e %d", st.Moved, st2.Moved)
+	}
+}

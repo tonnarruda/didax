@@ -22,3 +22,16 @@ export function setTeacherCap(userId, { mode, cap = 0 }, signal) {
 export function setTeacherExtra(userId, credits, signal) {
   return request(`/ai/credits/teachers/${encodeURIComponent(userId)}/extra`, { method: 'PUT', body: { credits }, signal })
 }
+
+/**
+ * Transfere créditos da cota de um professor para outro, só no mês corrente
+ * (CR-19). Sai do que `from` ainda não gastou; a franquia da escola não muda.
+ */
+export function transferTeacherCredits({ from, to, credits }, signal) {
+  return request('/ai/credits/transfers', { method: 'POST', body: { from, to, credits }, signal })
+}
+
+/** Histórico de transferências da escola, a mais recente primeiro (CR-19). */
+export function getTeacherTransfers(signal) {
+  return request('/ai/credits/transfers', { signal })
+}

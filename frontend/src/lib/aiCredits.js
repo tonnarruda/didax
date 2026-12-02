@@ -75,15 +75,62 @@ export function staffRole(role) {
  * 'sem-uso' (quem não usou a IA no mês). Devolve as linhas e as contagens
  * para os botões do filtro.
  */
-export function teacherRows(data, filter = 'todos') {
+export function teacherRows(data, filter = 'todos', query = '') {
   const all = data?.by_teacher ?? []
   // 'Não usaram' é pergunta sobre quem está na escola: desativado fica de fora.
   const unused = all.filter((t) => !t.credits && t.active !== false)
+  const custom = all.filter(isCustomCap)
+  const byFilter = filter === 'sem-uso' ? unused : filter === 'customizadas' ? custom : all
+  const q = fold(query)
   return {
-    rows: filter === 'sem-uso' ? unused : all,
+    rows: q ? byFilter.filter((t) => fold(t.name).includes(q)) : byFilter,
     total: all.length,
     unused: unused.length,
+    custom: custom.length,
   }
+}
+
+/** Texto sem acento e em minúsculas, para a busca por nome. */
+function fold(text = '') {
+  return String(text ?? '')
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase()
+    .trim()
+}
+
+/**
+ * Professor com teto fora do padrão no mês: limite personalizado, fora da
+ * divisão, crédito extra ou transferência.
+ */
+export function isCustomCap(t) {
+  return (
+    t?.active !== false &&
+    ((t?.cap_source && t.cap_source !== 'automatico') || Number(t?.extra ?? 0) > 0 || Number(t?.moved ?? 0) !== 0)
+  )
+}
+
+/**
+ * Coluna "Teto / Limite": o teto base ("Cota padrão (83)", "Limite
+ * personalizado (50)", "Aguardando liberação") e os ajustes do mês
+ * ("+20 extra", "−5 transferidos", "+5 recebidos").
+ */
+export function capColumn(t) {
+  let label = `Cota padrão (${formatCredits(t?.cap ?? 0)})`
+  if (t?.cap_source === 'individual') label = `Limite personalizado (${formatCredits(t.cap)})`
+  if (t?.cap_source === 'aguardando') label = 'Aguardando liberação'
+  const notes = []
+  const moved = Number(t?.moved ?? 0)
+  if (moved > 0) notes.push(`+${formatCredits(moved)} recebidos`)
+  if (moved < 0) notes.push(`−${formatCredits(-moved)} transferidos`)
+  if (Number(t?.extra ?? 0) > 0) notes.push(`+${formatCredits(t.extra)} extra`)
+  return { label, notes }
+}
+
+/** Percentual com uma casa, em pt-BR: 3 de 83 → "3,6%". */
+export function percentLabel(used = 0, total = 0) {
+  if (!total) return ''
+  return `${(Math.round((used / total) * 1000) / 10).toLocaleString('pt-BR')}%`
 }
 
 /**
@@ -123,28 +170,43 @@ export function quotaIfReleased(allowance = 0, teachers = 0) {
 
 /**
  * Uso do professor no mês contra o teto dele, para uma célula só: "33 de 100",
- * a barra e de onde vem o teto ("limite 50 + 50 extra"). Sem teto (aguardando
- * liberação e sem extra), noQuota é true e não há barra.
+ * a barra e de onde vem o teto ("limite 50 + 50 extra", "cota 83 − 20
+ * transferidos"). moved é o saldo das transferências do mês (CR-19): soma ou
+ * tira da parte de franquia. Sem teto (aguardando liberação, sem extra nem
+ * transferência), noQuota é true e não há barra.
  */
 export function teacherUsage(t) {
   const used = Number(t?.credits ?? 0)
   const base = Number(t?.cap ?? 0)
+  const moved = Number(t?.moved ?? 0)
   const extra = Number(t?.extra ?? 0)
-  const total = base + extra
+  const total = Math.max(base + moved, 0) + extra
   const pending = t?.cap_source === 'aguardando'
   const parts = []
   if (pending) parts.push('sem cota')
   else parts.push(`${t?.cap_source === 'individual' ? 'limite' : 'cota'} ${formatCredits(base)}`)
-  if (extra > 0) parts.push(`${formatCredits(extra)} extra`)
+  let caption = parts.join('')
+  if (moved > 0) caption += ` + ${formatCredits(moved)} recebidos`
+  if (moved < 0) caption += ` − ${formatCredits(-moved)} transferidos`
+  if (extra > 0) caption += ` + ${formatCredits(extra)} extra`
   const percent = total > 0 ? Math.min(100, Math.round((used / total) * 100)) : null
   return {
     used,
     total,
     percent,
     tone: percent === null ? 'ok' : usageTone(percent),
-    caption: parts.join(' + '),
+    caption,
     noQuota: total === 0,
   }
+}
+
+/**
+ * Quanto o professor ainda pode transferir no mês: a parte de franquia (base
+ * + transferências) que não gastou. O extra dos pacotes não se transfere.
+ */
+export function transferable(t) {
+  const franchise = Math.max(Number(t?.cap ?? 0) + Number(t?.moved ?? 0), 0)
+  return Math.max(franchise - Number(t?.credits ?? 0), 0)
 }
 
 /**

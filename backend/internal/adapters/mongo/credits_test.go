@@ -286,6 +286,36 @@ func TestTeacherCapsMongo(t *testing.T) {
 		t.Fatalf("tetos = %+v", c)
 	}
 
+	// CR-19: transferência condicionada ao saldo lido de quem envia.
+	tr := credits.Transfer{Period: "2026-11", From: "u1", To: "u2", Credits: 7, By: "usr_coord", At: t0}
+	if ok, err := repo.TransferTeacherCredits(ctx, tenant, tr, 0); !ok || err != nil {
+		t.Fatalf("primeira transferência = %v %v", ok, err)
+	}
+	if ok, err := repo.TransferTeacherCredits(ctx, tenant, tr, 0); ok || err != nil {
+		t.Fatalf("transferência com saldo desatualizado = %v %v", ok, err)
+	}
+	if ok, _ := repo.TransferTeacherCredits(ctx, tenant, tr, -7); !ok {
+		t.Fatal("segunda transferência com saldo certo recusada")
+	}
+	c, _ = repo.TeacherCaps(ctx, tenant)
+	if c.Moved("u1", "2026-11") != -14 || c.Moved("u2", "2026-11") != 14 || c.Moved("u1", "2026-12") != 0 {
+		t.Fatalf("transferências = %+v", c.Transfers)
+	}
+	hist, err := repo.TeacherTransfers(ctx, tenant, 1)
+	if err != nil || len(hist) != 1 || hist[0].Credits != 7 || hist[0].At.IsZero() {
+		t.Fatalf("última transferência = %+v %v", hist, err)
+	}
+	if empty, err := repo.TeacherTransfers(ctx, "sch_sem_doc", 5); err != nil || len(empty) != 0 {
+		t.Fatalf("escola sem documento = %+v %v", empty, err)
+	}
+	var raw struct {
+		Log []bson.M `bson:"transfer_log"`
+	}
+	_ = db.Collection(mongoadapter.CollTeacherCaps).FindOne(ctx, bson.M{"_id": tenant}).Decode(&raw)
+	if len(raw.Log) != 2 || raw.Log[0]["by"] != "usr_coord" {
+		t.Fatalf("histórico = %v", raw.Log)
+	}
+
 	zero := 0
 	if ok, _, _ := repo.DebitUserPeriod(ctx, tenant, "2026-11", "u9", 5, &zero); ok {
 		t.Fatal("teto 0 aceitou débito")

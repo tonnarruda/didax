@@ -4,15 +4,18 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"fmt"
 	"mime/multipart"
 	"net/http"
 	"net/http/httptest"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/tonnarruda/didax/backend/internal/adapters/memrepo"
 	appcredits "github.com/tonnarruda/didax/backend/internal/app/credits"
 	"github.com/tonnarruda/didax/backend/internal/app/notifications"
+	"github.com/tonnarruda/didax/backend/internal/domain/classroom"
 	"github.com/tonnarruda/didax/backend/internal/domain/credits"
 	"github.com/tonnarruda/didax/backend/internal/domain/identity"
 	"github.com/tonnarruda/didax/backend/internal/domain/lessonplan"
@@ -631,5 +634,75 @@ func TestAutoGradeChargesOnlyWhenOpenAnswered(t *testing.T) {
 	}
 	if rec := c.do(http.MethodPost, "/v1/corrections/"+blank+"/auto-grade", nil); rec.Code != http.StatusOK {
 		t.Fatalf("auto-grade sem IA, sem saldo = %d %s", rec.Code, rec.Body)
+	}
+}
+
+// CR-19: a coordenação transfere a sobra da cota de uma professora para outra
+// no mês; professora e aluno não transferem.
+func TestCoordinatorTransfersTeacherCredits(t *testing.T) {
+	c := newCreditsAPI(t, 200, school.CreditsActive)
+	if err := c.repo.InsertUser(context.Background(), &identity.User{ID: "usr_bia", Username: "bia", Name: "Prof. Bia",
+		Role: lessonplan.RoleProfessor, TenantID: "sch_a", Status: identity.StatusActive}); err != nil {
+		t.Fatal(err)
+	}
+	ana := map[string]string{httpapi.HeaderUser: "usr_ana", httpapi.HeaderName: "Ana", httpapi.HeaderRole: "professor", httpapi.HeaderTenant: "sch_a"}
+	body := map[string]any{"from": "usr_ana", "to": "usr_bia", "credits": 20}
+	for _, h := range []map[string]string{ana, crStudent} {
+		if rec := c.doAs(http.MethodPost, "/v1/ai/credits/transfers", body, h); rec.Code != http.StatusForbidden {
+			t.Fatalf("%s transferindo = %d", h[httpapi.HeaderRole], rec.Code)
+		}
+	}
+	if rec := c.doAs(http.MethodPost, "/v1/ai/credits/transfers", map[string]any{"from": "usr_ana", "to": "usr_bia", "credits": 101}, crCoord); rec.Code != http.StatusUnprocessableEntity {
+		t.Fatalf("acima da cota = %d", rec.Code)
+	}
+	rec := c.doAs(http.MethodPost, "/v1/ai/credits/transfers", body, crCoord)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("transferência = %d %s", rec.Code, rec.Body)
+	}
+	m := decode(t, rec)
+	from, to := m["from"].(map[string]any), m["to"].(map[string]any)
+	if from["cap"] != 100.0 || from["moved"] != -20.0 || to["moved"] != 20.0 {
+		t.Fatalf("resposta = %v", m)
+	}
+	// Disciplinas das turmas de cada professora, sem repetição e em ordem.
+	for i, subj := range []string{"Matemática", "Ciências", "Matemática"} {
+		cls, err := classroom.New(fmt.Sprintf("cls_%d", i), "sch_a", "usr_ana", fmt.Sprintf("Turma %d", i), "9º", subj, time.Now())
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := c.repo.InsertClass(context.Background(), cls); err != nil {
+			t.Fatal(err)
+		}
+	}
+	coord := decode(t, c.doAs(http.MethodGet, "/v1/ai/credits", nil, crCoord))
+	for _, r := range coord["by_teacher"].([]any) {
+		row := r.(map[string]any)
+		subjects := fmt.Sprint(row["subjects"])
+		if wantSubj := map[string]string{"usr_ana": "[Ciências Matemática]", "usr_bia": "[]"}[row["user_id"].(string)]; subjects != wantSubj {
+			t.Fatalf("disciplinas de %s = %s, quer %s", row["user_id"], subjects, wantSubj)
+		}
+		want := map[string]float64{"usr_ana": -20, "usr_bia": 20}[row["user_id"].(string)]
+		if row["moved"] != want || row["cap"] != 100.0 {
+			t.Fatalf("linha %v", row)
+		}
+	}
+	if b := c.balance(t); b.Allowance != 200 {
+		t.Fatalf("transferência mexeu na franquia: %d", b.Allowance)
+	}
+	got := decode(t, c.do(http.MethodGet, "/v1/ai/credits", nil))
+	if got["my_moved"] != -20.0 || got["my_remaining"] != 80.0 {
+		t.Fatalf("professora que enviou vê = %v", got)
+	}
+	// Histórico: só coordenação; a transferência com os nomes.
+	if rec := c.doAs(http.MethodGet, "/v1/ai/credits/transfers", nil, ana); rec.Code != http.StatusForbidden {
+		t.Fatalf("professora vendo histórico = %d", rec.Code)
+	}
+	rec = c.doAs(http.MethodGet, "/v1/ai/credits/transfers", nil, crCoord)
+	items, _ := decode(t, rec)["items"].([]any)
+	if rec.Code != http.StatusOK || len(items) != 1 {
+		t.Fatalf("histórico = %d %s", rec.Code, rec.Body)
+	}
+	if it := items[0].(map[string]any); it["from_name"] != "Prof. Ana" || it["to_name"] != "Prof. Bia" || it["credits"] != 20.0 || it["by"] != "usr_coord" {
+		t.Fatalf("registro = %v", it)
 	}
 }

@@ -81,6 +81,14 @@ type TeacherCapStore interface {
 	SetTeacherMember(ctx context.Context, tenantID, userID string, in bool, by string, at time.Time) error
 	// SetTeacherExtra grava o crédito extra do professor no mês; nil remove.
 	SetTeacherExtra(ctx context.Context, tenantID, userID string, extra *credits.Extra, by string, at time.Time) error
+	// TransferTeacherCredits tira t.Credits do saldo de transferências de
+	// t.From e soma ao de t.To no período, e registra a transferência, num
+	// único update. Só aplica se o saldo de t.From ainda for fromMoved (quem
+	// leu e validou viu o mesmo estado); senão ok é false e nada muda.
+	TransferTeacherCredits(ctx context.Context, tenantID string, t credits.Transfer, fromMoved int) (ok bool, err error)
+	// TeacherTransfers devolve as últimas limit transferências da escola, a
+	// mais recente primeiro.
+	TeacherTransfers(ctx context.Context, tenantID string, limit int) ([]credits.Transfer, error)
 	// DebitUserPeriod soma amount ao uso do professor no mês se cap for nil ou
 	// o uso ainda estiver abaixo de cap, num único update. ok é false quando o
 	// teto já foi atingido; used é o uso do mês depois do débito.

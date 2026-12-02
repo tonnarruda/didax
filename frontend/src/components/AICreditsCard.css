@@ -262,6 +262,275 @@
   color: #fff;
 }
 
+/* Três números do mês, em blocos lado a lado. */
+.ai-kpis {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+  margin: 4px 0 20px;
+}
+.ai-kpi {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+  padding: 14px 16px;
+  border: 1px solid var(--border-soft);
+  border-radius: var(--r-md, 10px);
+  background: var(--surface);
+}
+.ai-kpi__label {
+  color: var(--text-muted);
+  font-size: 12.5px;
+}
+.ai-kpi__value {
+  color: var(--text-strong);
+  font-size: 19px;
+  font-weight: var(--w-semibold);
+  line-height: 1.25;
+}
+.ai-kpi__sub {
+  color: var(--text-muted);
+  font-size: 11.5px;
+}
+.ai-kpi__split {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+/* Abas: visão geral, transferir, tetos e histórico. */
+.ai-tabs__list {
+  display: flex;
+  gap: 4px;
+  margin-bottom: 16px;
+  border-bottom: 1px solid var(--border);
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+.ai-tabs__list::-webkit-scrollbar {
+  display: none;
+}
+.ai-tabs__tab {
+  position: relative;
+  display: inline-flex;
+  flex: 0 0 auto;
+  align-items: center;
+  gap: 6px;
+  padding: 10px 12px 12px;
+  border: 0;
+  border-radius: var(--r-sm) var(--r-sm) 0 0;
+  background: none;
+  color: var(--text-muted);
+  font: inherit;
+  font-size: 13.5px;
+  font-weight: var(--w-medium);
+  white-space: nowrap;
+  cursor: pointer;
+}
+.ai-tabs__tab:hover {
+  color: var(--text-strong);
+  background: var(--surface-soft);
+}
+.ai-tabs__tab:focus-visible {
+  outline: 2px solid var(--didax-primary);
+  outline-offset: -2px;
+}
+.ai-tabs__tab--active {
+  color: var(--didax-primary);
+  font-weight: var(--w-semibold);
+}
+.ai-tabs__tab--active::after {
+  content: '';
+  position: absolute;
+  right: 8px;
+  bottom: -1px;
+  left: 8px;
+  height: 2px;
+  border-radius: 2px;
+  background: var(--didax-primary);
+}
+.ai-tabs__count {
+  min-width: 20px;
+  padding: 0 6px;
+  border-radius: 999px;
+  background: var(--border-soft);
+  color: var(--text-strong);
+  font-size: 11.5px;
+  font-weight: var(--w-semibold);
+  line-height: 18px;
+  text-align: center;
+}
+.ai-tabs__tab--active .ai-tabs__count {
+  background: var(--didax-active-bg);
+  color: var(--didax-primary);
+}
+.ai-tabs__notice {
+  margin-bottom: 12px;
+}
+.ai-tabs__form {
+  width: 100%;
+}
+/* Na aba, De / Para / Quantidade numa linha; no modal ficam empilhados. */
+.ai-transfer__fields {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+.ai-tabs__form .ai-transfer__fields {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto;
+  align-items: end;
+  gap: 12px 16px;
+}
+.ai-tabs__form .ai-panel__field select {
+  width: 100%;
+}
+.ai-history td {
+  vertical-align: top;
+}
+
+/* Busca, filtros e os dois botões que abrem modal. */
+.ai-teachers__toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px 12px;
+  margin-bottom: 10px;
+}
+.ai-teachers__search .module-input {
+  width: 220px;
+}
+
+/* Professor: iniciais, nome e disciplinas. */
+.ai-teachers__who {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.ai-teachers__avatar {
+  display: inline-grid;
+  flex: none;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  background: var(--didax-active-bg);
+  color: var(--didax-primary);
+  font-size: 12px;
+  font-weight: var(--w-semibold);
+}
+.ai-teachers__whotext {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+.ai-teachers__subjects {
+  color: var(--text-muted);
+  font-size: 12px;
+  font-weight: normal;
+}
+.ai-teachers__chevron {
+  margin-left: 4px;
+}
+.ai-teachers__capcell {
+  white-space: nowrap;
+}
+.ai-teachers__caplabel {
+  color: var(--text-strong);
+}
+.ai-teachers__capnotes {
+  display: block;
+  color: var(--text-muted);
+  font-size: 12px;
+}
+
+/* Conteúdo dos modais de créditos. */
+.ai-modal {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+/* Painel do professor: A e B lado a lado, C em largura cheia. */
+.ai-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 4px 0;
+}
+.ai-panel__grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px 32px;
+}
+.ai-panel__section {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+.ai-panel__title {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 4px;
+  padding: 0;
+  color: var(--text-strong);
+  font-size: 13.5px;
+  font-weight: var(--w-semibold, 600);
+}
+.ai-panel__step {
+  display: inline-grid;
+  place-items: center;
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  background: var(--didax-primary);
+  color: #fff;
+  font-size: 11px;
+  font-weight: var(--w-semibold, 600);
+}
+.ai-panel__text {
+  margin: 0;
+  color: var(--text-muted);
+  font-size: 13px;
+}
+.ai-panel__inline {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+.ai-panel__field {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+  font-size: 12.5px;
+  font-weight: var(--w-medium);
+  color: var(--text-strong);
+}
+.ai-panel__field select {
+  min-width: 170px;
+}
+.ai-panel__amount {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.ai-panel__amount .module-input {
+  width: 80px;
+}
+.ai-panel__unit {
+  color: var(--text-muted);
+  font-weight: normal;
+}
+
 .ai-teachers__tag--pending {
   background: var(--tile-amber-bg);
   color: #6b4500;
@@ -364,6 +633,7 @@
 
 .ai-teachers__capactions {
   display: flex;
+  flex-wrap: wrap;
   gap: 8px;
   margin-top: 8px;
 }
@@ -561,6 +831,39 @@
   .ai-teachers__edit {
     width: 100%;
   }
+  .ai-kpis {
+    grid-template-columns: 1fr;
+  }
+  .ai-tabs__form .ai-transfer__fields {
+    grid-template-columns: 1fr;
+  }
+  /* Celular: números do uso numa linha e a barra em largura cheia embaixo. */
+  .ai-usage {
+    grid-template-columns: 1fr;
+  }
+  .ai-usage__nums {
+    white-space: normal;
+  }
+  .ai-teachers__filter {
+    display: flex;
+    flex-wrap: wrap;
+    border-radius: var(--r-md);
+  }
+  .ai-teachers__filter button {
+    white-space: nowrap;
+  }
+  .ai-teachers__search,
+  .ai-teachers__search .module-input {
+    width: 100%;
+  }
+  .ai-panel__grid {
+    grid-template-columns: 1fr;
+  }
+  .ai-panel__field select,
+  .ai-panel__amount .module-input {
+    width: 100%;
+    min-width: 0;
+  }
 }
 
 /* Na aba de créditos, o uso por professor é uma seção própria do cartão. */
@@ -627,4 +930,14 @@
   .ai-teachers__table td.ai-teachers__prev > span:first-of-type {
     margin-left: auto;
   }
+}
+
+/* Dentro das abas, a linha das abas já separa a seção: sem borda dupla. */
+.ai-tabs .ai-teachers {
+  margin-top: 0;
+  padding-top: 0;
+  border-top: 0;
+}
+.ai-tabs .ai-credits__lists {
+  margin-top: 24px;
 }

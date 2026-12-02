@@ -72,6 +72,7 @@ type Repo struct {
 	creditOrder       []string // IDs do extrato na ordem de gravação
 	topups            []ports.AnthropicTopup
 	teacherCaps       map[string]credits.TeacherCaps // chave: tenantID
+	transferLog       map[string][]credits.Transfer  // chave: tenantID
 	userPeriods       map[string]int                 // chave: tenant|período|usuário
 }
 
@@ -104,6 +105,7 @@ func New() *Repo {
 		creditGrants:      map[string]credits.Grant{},
 		creditEntries:     map[string]credits.Entry{},
 		teacherCaps:       map[string]credits.TeacherCaps{},
+		transferLog:       map[string][]credits.Transfer{},
 		userPeriods:       map[string]int{},
 		refresh:           map[string]ports.RefreshSession{},
 		refreshFamily:     map[string][]string{},

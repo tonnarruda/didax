@@ -406,6 +406,26 @@ export const IconViewList = (p) => (
   </Svg>
 )
 
+export const IconTransfer = (p) => (
+  <Svg strokeWidth={1.7} {...p}>
+    <path d="M4 8h14" />
+    <path d="M15 5l3 3-3 3" />
+    <path d="M20 16H6" />
+    <path d="M9 13l-3 3 3 3" />
+  </Svg>
+)
+
+export const IconSliders = (p) => (
+  <Svg strokeWidth={1.7} {...p}>
+    <path d="M4 7h9" />
+    <path d="M17 7h3" />
+    <circle cx="15" cy="7" r="2" />
+    <path d="M4 17h3" />
+    <path d="M11 17h9" />
+    <circle cx="9" cy="17" r="2" />
+  </Svg>
+)
+
 export const IconViewGrid = (p) => (
   <Svg strokeWidth={1.6} {...p}>
     <rect x="4" y="4" width="7" height="7" rx="1.6" />

@@ -7,7 +7,10 @@ import (
 	"fmt"
 	"log/slog"
 	"net/http"
+	"sort"
+	"strings"
 	"sync"
+	"time"
 
 	appcredits "github.com/tonnarruda/didax/backend/internal/app/credits"
 	"github.com/tonnarruda/didax/backend/internal/domain/credits"
@@ -141,12 +144,16 @@ type creditTeacherResponse struct {
 	Credits     int                     `json:"credits"`
 	PrevCredits int                     `json:"prev_credits"`
 	ByFeature   []creditFeatureResponse `json:"by_feature"`
+	// Subjects são as disciplinas das turmas do professor, para a linha da tabela.
+	Subjects []string `json:"subjects"`
 	// Teto mensal (CR-18): cap é a cota automática ou o limite menor
 	// (cap_source automatico ou individual); extra sai dos pacotes.
-	Cap        int    `json:"cap"`
-	CapSource  string `json:"cap_source"`
-	Extra      int    `json:"extra"`
-	CapReached bool   `json:"cap_reached"`
+	Cap       int    `json:"cap"`
+	CapSource string `json:"cap_source"`
+	// Moved é o saldo das transferências do mês: + recebeu, − enviou (CR-19).
+	Moved      int  `json:"moved"`
+	Extra      int  `json:"extra"`
+	CapReached bool `json:"cap_reached"`
 }
 
 type creditStaffResponse struct {
@@ -206,7 +213,7 @@ func (s *Server) getAICredits(w http.ResponseWriter, r *http.Request) {
 		// blocked: a escola sem saldo; teacher_blocked: o próprio teto (CR-18).
 		// my_base + my_extra é o que o professor tem no mês; my_remaining é o que
 		// ainda pode gastar (no modo ativo, nunca mais que o saldo da escola).
-		total := st.Base + st.Extra
+		total := max(st.Base+st.Moved, 0) + st.Extra
 		remaining := max(total-st.Used, 0)
 		if b.Mode == school.CreditsActive {
 			remaining = min(remaining, b.Available)
@@ -214,7 +221,7 @@ func (s *Server) getAICredits(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusOK, map[string]any{
 			"blocked": b.Blocked, "available": b.Available, "mode": string(b.Mode), "period": b.Period,
 			"teacher_blocked": st.Blocked, "my_cap": st.Cap, "my_used": st.Used,
-			"my_base": st.Base, "my_extra": st.Extra, "my_source": st.Source, "my_remaining": remaining,
+			"my_base": st.Base, "my_moved": st.Moved, "my_extra": st.Extra, "my_source": st.Source, "my_remaining": remaining,
 			"credits_per_action": creditsPerAction(),
 		})
 		return
@@ -241,6 +248,7 @@ func (s *Server) getAICredits(w http.ResponseWriter, r *http.Request) {
 		out.ByFeature = append(out.ByFeature, creditFeatureResponse{Feature: string(x.Feature), Credits: x.Credits})
 	}
 	out.PrevPeriod = u.PrevPeriod
+	subjects := s.teacherSubjects(r, actor)
 	out.ByTeacher = make([]creditTeacherResponse, 0, len(u.ByTeacher))
 	for _, t := range u.ByTeacher {
 		feats := make([]creditFeatureResponse, 0, len(t.ByFeature))
@@ -249,7 +257,8 @@ func (s *Server) getAICredits(w http.ResponseWriter, r *http.Request) {
 		}
 		out.ByTeacher = append(out.ByTeacher, creditTeacherResponse{
 			UserID: t.UserID, Name: t.Name, Active: t.Active, Credits: t.Credits, PrevCredits: t.PrevCredits, ByFeature: feats,
-			Cap: t.Cap, CapSource: t.CapSource, Extra: t.Extra, CapReached: t.CapReached,
+			Subjects: append([]string{}, subjects[t.UserID]...),
+			Cap:      t.Cap, CapSource: t.CapSource, Moved: t.Moved, Extra: t.Extra, CapReached: t.CapReached,
 		})
 	}
 	out.Quota, out.ActiveTeachers, out.PackagesAvailable = u.Quota, u.ActiveTeachers, u.PackagesAvailable
@@ -258,6 +267,39 @@ func (s *Server) getAICredits(w http.ResponseWriter, r *http.Request) {
 		out.Staff = append(out.Staff, creditStaffResponse{UserID: x.UserID, Name: x.Name, Role: string(x.Role), Credits: x.Credits})
 	}
 	writeJSON(w, http.StatusOK, out)
+}
+
+// teacherSubjects devolve as disciplinas das turmas de cada professor da
+// escola, sem repetição e em ordem. É enfeite da tabela: sem módulo de turmas
+// ou com erro, devolve vazio em vez de derrubar o saldo.
+func (s *Server) teacherSubjects(r *http.Request, actor lessonplan.Actor) map[string][]string {
+	out := map[string][]string{}
+	if s.classes == nil {
+		return out
+	}
+	list, err := s.classes.List(r.Context(), actor)
+	if err != nil {
+		s.log.WarnContext(r.Context(), "créditos: disciplinas dos professores indisponíveis", slog.String("error", err.Error()))
+		return out
+	}
+	seen := map[string]map[string]bool{}
+	for _, c := range list {
+		subj := strings.TrimSpace(c.Subject)
+		if subj == "" || c.OwnerID == "" {
+			continue
+		}
+		if seen[c.OwnerID] == nil {
+			seen[c.OwnerID] = map[string]bool{}
+		}
+		if !seen[c.OwnerID][subj] {
+			seen[c.OwnerID][subj] = true
+			out[c.OwnerID] = append(out[c.OwnerID], subj)
+		}
+	}
+	for id := range out {
+		sort.Strings(out[id])
+	}
+	return out
 }
 
 // --------------------------------------------- tetos por professor (CR-18) --
@@ -303,7 +345,7 @@ func (s *Server) putTeacherCap(w http.ResponseWriter, r *http.Request) {
 
 func writeTeacherStatus(w http.ResponseWriter, userID string, st appcredits.TeacherStatus) {
 	writeJSON(w, http.StatusOK, map[string]any{"user_id": userID, "cap": st.Base, "cap_source": st.Source,
-		"extra": st.Extra, "used": st.Used, "cap_reached": st.Blocked})
+		"moved": st.Moved, "extra": st.Extra, "used": st.Used, "cap_reached": st.Blocked})
 }
 
 type teacherExtraRequest struct {
@@ -338,6 +380,83 @@ func (s *Server) putTeacherExtra(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeTeacherStatus(w, userID, st)
+}
+
+type teacherTransferRequest struct {
+	From    string `json:"from"`
+	To      string `json:"to"`
+	Credits int    `json:"credits"`
+}
+
+// postTeacherTransfer passa créditos da cota de um professor para outro, só
+// no mês corrente (CR-19). Devolve a situação dos dois depois da transferência.
+func (s *Server) postTeacherTransfer(w http.ResponseWriter, r *http.Request) {
+	actor := actorFrom(r.Context())
+	if !canManageCaps(actor) {
+		s.writeError(w, r, lessonplan.Forbidden("só a coordenação define os créditos dos professores"))
+		return
+	}
+	if s.credits == nil {
+		s.writeError(w, r, errFeatureDisabled("créditos de IA não configurados"))
+		return
+	}
+	var req teacherTransferRequest
+	if err := decodeJSON(r, &req); err != nil {
+		s.writeError(w, r, err)
+		return
+	}
+	if err := s.credits.TransferTeacherCredits(r.Context(), actor.TenantID, actor.UserID, req.From, req.To, req.Credits); err != nil {
+		s.writeError(w, r, err)
+		return
+	}
+	out := map[string]any{}
+	for key, id := range map[string]string{"from": req.From, "to": req.To} {
+		st, err := s.credits.TeacherStatus(r.Context(), actor.TenantID, id)
+		if err != nil {
+			s.writeError(w, r, err)
+			return
+		}
+		out[key] = map[string]any{"user_id": id, "cap": st.Base, "cap_source": st.Source,
+			"moved": st.Moved, "extra": st.Extra, "used": st.Used, "cap_reached": st.Blocked}
+	}
+	writeJSON(w, http.StatusOK, out)
+}
+
+type transferRecordResponse struct {
+	Period   string    `json:"period"`
+	From     string    `json:"from"`
+	FromName string    `json:"from_name"`
+	To       string    `json:"to"`
+	ToName   string    `json:"to_name"`
+	Credits  int       `json:"credits"`
+	By       string    `json:"by"`
+	ByName   string    `json:"by_name"`
+	At       time.Time `json:"at"`
+}
+
+// getTeacherTransfers é o histórico de transferências da escola, a mais
+// recente primeiro (CR-19). Só coordenação e administração.
+func (s *Server) getTeacherTransfers(w http.ResponseWriter, r *http.Request) {
+	actor := actorFrom(r.Context())
+	if !canManageCaps(actor) {
+		s.writeError(w, r, lessonplan.Forbidden("só a coordenação vê o histórico de transferências"))
+		return
+	}
+	if s.credits == nil {
+		s.writeError(w, r, errFeatureDisabled("créditos de IA não configurados"))
+		return
+	}
+	list, err := s.credits.TransferHistory(r.Context(), actor.TenantID)
+	if err != nil {
+		s.writeError(w, r, err)
+		return
+	}
+	items := make([]transferRecordResponse, 0, len(list))
+	for _, t := range list {
+		items = append(items, transferRecordResponse{Period: t.Period, From: t.From, FromName: t.FromName, To: t.To, ToName: t.ToName,
+			Credits: t.Credits, By: t.By, ByName: t.ByName, At: t.At.UTC()})
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"items": items})
 }
 
 // creditsPerAction é a tabela de pesos por funcionalidade, para a tela mostrar o
