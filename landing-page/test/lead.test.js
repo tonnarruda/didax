@@ -15,7 +15,7 @@ let ipSeq = 0;
 function validBody(extra = {}) {
   return {
     tipo: 'contato', nome: 'Ana', escola: 'Escola Azul', email: 'ana@escola.com',
-    whatsapp: '(11) 90000-0000', mensagem: 'Oi', consentimento: true, ...extra,
+    whatsapp: '(11) 90000-0000', mensagem: 'Oi', ...extra,
   };
 }
 
@@ -73,7 +73,7 @@ test('grava na planilha com os campos do formulário', async () => {
   assert.equal(body.cidade_uf, 'Recife / PE');
   assert.equal(body.utm_source, 'instagram');
   assert.equal(body.tipo, 'contato');
-  assert.equal(body.consentimento, 'sim');
+  assert.equal(body.consentimento, undefined, 'não registra consentimento que não foi pedido');
   assert.ok(body.recebido_em);
 });
 
@@ -123,14 +123,21 @@ test('mensagem longa é cortada em 1000 caracteres', async () => {
   assert.equal(calls[0].body.mensagem.length, 1000);
 });
 
-test('recusa origem estranha, sem consentimento e WhatsApp inválido, sem chamar a planilha', async () => {
+test('sem caixa de consentimento: envio sem o campo é aceito', async () => {
+  stubFetch(sheetOK);
+  const res = makeRes();
+  await handler(makeReq(validBody()), res);
+  assert.equal(res.statusCode, 200);
+  // Cliente antigo (cache) ainda mandando o campo: não quebra e não é gravado.
+  await handler(makeReq(validBody({ consentimento: true })), makeRes());
+  assert.equal(calls[1].body.consentimento, undefined);
+});
+
+test('recusa origem estranha e WhatsApp inválido, sem chamar a planilha', async () => {
   stubFetch(sheetOK);
   const r1 = makeRes();
   await handler(makeReq(validBody(), { origin: 'https://evil.example' }), r1);
   assert.equal(r1.statusCode, 403);
-  const r2 = makeRes();
-  await handler(makeReq(validBody({ consentimento: false })), r2);
-  assert.equal(r2.statusCode, 422);
   const r3 = makeRes();
   await handler(makeReq(validBody({ whatsapp: '1234' })), r3);
   assert.equal(r3.statusCode, 422);

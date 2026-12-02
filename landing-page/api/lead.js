@@ -70,10 +70,10 @@ function buildLead(body, now = new Date()) {
   if (!PHONE_DIGITS_RE.test(lead.whatsapp.replace(/\D/g, ''))) {
     return { status: 422, error: { error: 'invalid_whatsapp' } };
   }
-  if (body.consentimento !== true) return { status: 422, error: { error: 'consent_required' } };
+  // Sem caixa de consentimento no formulário: a base legal é o pedido de
+  // contato do titular (LGPD art. 7º, V), informada na política.
 
   lead.tipo = KINDS.includes(body.tipo) ? body.tipo : 'contato';
-  lead.consentimento = 'sim';
   lead.recebido_em = now.toISOString();
   return { lead };
 }

@@ -321,11 +321,9 @@
                 <textarea name="mensagem" rows="3" maxlength="1000" placeholder="Conte o que a sua escola procura"></textarea>
               </label>
               <input class="hp" name="site" tabindex="-1" autocomplete="off" aria-hidden="true" />
-              <label class="consent">
-                <input type="checkbox" name="consentimento" required />
-                <span>Concordo em ser contatado pelo Didax sobre esta solicitação, conforme a
-                  <a href="/politica-de-privacidade" target="_blank" rel="noopener">Política de Privacidade</a>.</span>
-              </label>
+              <!-- Sem caixa de consentimento: a base legal é o pedido de contato do titular
+                   (LGPD art. 7º, V). Ao publicar a política, linkar aqui. -->
+              <p class="form-note">Usaremos seus dados apenas para responder a este contato.</p>
               <button class="btn btn-primary btn-block" type="submit">Quero conversar</button>
               <p class="form-status" role="status" aria-live="polite"></p>
             </form>
