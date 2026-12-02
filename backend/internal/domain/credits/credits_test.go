@@ -27,7 +27,7 @@ func TestWeightsMatchProposal(t *testing.T) {
 		usage.FeaturePlanClarify: 1, usage.FeaturePlanGenerate: 8, usage.FeaturePlanTransform: 4,
 		usage.FeaturePlanAnnual: 5, usage.FeaturePlanSequence: 5, usage.FeatureAssessment: 3,
 		usage.FeatureMaterial: 5, usage.FeatureQuestions: 5, usage.FeatureFeedback: 5,
-		usage.FeatureScanGrade: 5, usage.FeatureChat: 5,
+		usage.FeatureScanGrade: 2, usage.FeatureChat: 5,
 	}
 	for f, w := range want {
 		if got, _ := credits.Weight(f); got != w {

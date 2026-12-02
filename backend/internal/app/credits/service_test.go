@@ -267,21 +267,21 @@ func TestRefundReturnsToSourceOnce(t *testing.T) {
 	}
 }
 
-// CR-06, CR-07: correção de 10 arquivos com 3 falhas = 35 créditos líquidos.
+// CR-06, CR-07: correção de 10 arquivos com 3 falhas = 14 créditos líquidos.
 func TestScanGradeRefundsPerFailedFile(t *testing.T) {
 	h := newHarness(t, 1, 100, school.CreditsActive)
 	res, err := h.svc.Reserve(context.Background(), appcredits.ReserveInput{
 		TenantID: tenant, UserID: "usr_p1", Feature: usage.FeatureScanGrade, Units: 10, Key: "scan1",
 	})
-	if err != nil || res.Credits != 50 {
+	if err != nil || res.Credits != 20 {
 		t.Fatalf("reserva = %+v %v", res, err)
 	}
 	for _, idx := range []string{"2", "5", "7", "5"} { // o 5 repetido não devolve em dobro
-		if err := h.svc.Refund(context.Background(), res, 5, idx); err != nil {
+		if err := h.svc.Refund(context.Background(), res, 2, idx); err != nil {
 			t.Fatal(err)
 		}
 	}
-	if b := h.balance(t); b.Used != 35 {
+	if b := h.balance(t); b.Used != 14 {
 		t.Fatalf("usado = %d", b.Used)
 	}
 }
