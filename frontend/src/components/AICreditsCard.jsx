@@ -371,11 +371,11 @@ function TeacherCapForm({
   const name = teacher.name || 'o professor'
   const canExtra = packagesAvailable > 0 || teacher.extra > 0
 
-  // Transferência (C): de quem, para quem, quanto.
-  const [from, setFrom] = useState(teacher.user_id)
+  // Transferência (C): sai sempre do professor do painel; escolhe-se para quem e quanto.
+  const from = teacher.user_id
   const [to, setTo] = useState('')
   const [amountText, setAmountText] = useState('')
-  const fromTeacher = teachers.find((x) => x.user_id === from) ?? teacher
+  const fromTeacher = teacher
   const available = transferable(fromTeacher)
   const month = monthName(period).split(' de ')[0]
 
@@ -532,26 +532,6 @@ function TeacherCapForm({
             Transferência Rápida de Cotas
           </legend>
           <div className="ai-panel__transfer">
-            <label className="ai-panel__field">
-              <span>Transferir de</span>
-              <select
-                className="module-input"
-                value={from}
-                onChange={(e) => {
-                  setFrom(e.target.value)
-                  if (e.target.value === to) setTo('')
-                }}
-              >
-                {teachers.map((x) => (
-                  <option key={x.user_id} value={x.user_id}>
-                    {x.name || 'Professor'}
-                  </option>
-                ))}
-              </select>
-            </label>
-            <span className="ai-panel__arrow" aria-hidden="true">
-              →
-            </span>
             <label className="ai-panel__field">
               <span>Transferir para</span>
               <select className="module-input" value={to} onChange={(e) => setTo(e.target.value)}>

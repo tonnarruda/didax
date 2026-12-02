@@ -363,10 +363,6 @@
 .ai-panel__field select {
   min-width: 170px;
 }
-.ai-panel__arrow {
-  padding-bottom: 8px;
-  color: var(--text-muted);
-}
 .ai-panel__amount {
   display: inline-flex;
   align-items: center;
@@ -698,9 +694,6 @@
   .ai-panel__amount .module-input {
     width: 100%;
     min-width: 0;
-  }
-  .ai-panel__arrow {
-    display: none;
   }
 }
 
