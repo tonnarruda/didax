@@ -82,4 +82,5 @@ const (
 	ActionCreditsGrant   = "creditos.liberar"
 	ActionCreditsAdjust  = "creditos.ajustar"
 	ActionAnthropicTopup = "anthropic.aporte"
+	ActionAnthropicCheck = "anthropic.conferencia"
 )

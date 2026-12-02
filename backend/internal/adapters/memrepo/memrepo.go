@@ -59,6 +59,7 @@ type Repo struct {
 	operators         map[string]*operator.Operator
 	audit             []operator.AuditEntry
 	aiUsage           map[aiUsageKey]aiUsageCount
+	aiCallLog         []ports.AICall
 	refresh           map[string]ports.RefreshSession
 	refreshFamily     map[string][]string
 	accessDeny        map[string]time.Time

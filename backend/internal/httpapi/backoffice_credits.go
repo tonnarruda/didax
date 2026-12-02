@@ -20,6 +20,7 @@ func (s *Server) registerBackofficeCredits(mux *http.ServeMux) {
 	mux.HandleFunc("GET /v1/backoffice/credits", s.operatorOnly(s.boCreditsOverview))
 	mux.HandleFunc("GET /v1/backoffice/credits/calibration", s.operatorOnly(s.boCreditsCalibration))
 	mux.HandleFunc("POST /v1/backoffice/credits/topups", s.operatorOnly(s.boAddTopup))
+	mux.HandleFunc("POST /v1/backoffice/credits/balance-checks", s.operatorOnly(s.boAddBalanceCheck))
 	mux.HandleFunc("GET /v1/backoffice/schools/{id}/credits", s.operatorOnly(s.boSchoolCredits))
 	mux.HandleFunc("PATCH /v1/backoffice/schools/{id}/credits", s.operatorOnly(s.boSetSchoolCredits))
 	mux.HandleFunc("POST /v1/backoffice/schools/{id}/credits/grants", s.operatorOnly(s.boGrantCredits))
@@ -191,6 +192,7 @@ type boTopupRequest struct {
 
 type boTopupJSON struct {
 	ID             string    `json:"id"`
+	Kind           string    `json:"kind"` // "aporte" ou "conferencia"
 	AmountMicroUSD int64     `json:"amount_micro_usd"`
 	At             time.Time `json:"at"`
 	Note           string    `json:"note"`
@@ -198,7 +200,11 @@ type boTopupJSON struct {
 }
 
 func toBOTopup(t ports.AnthropicTopup) boTopupJSON {
-	return boTopupJSON{ID: t.ID, AmountMicroUSD: t.AmountMicroUSD, At: t.At.UTC(), Note: t.Note, OperatorID: t.OperatorID}
+	kind := "aporte"
+	if t.Kind == ports.TopupBalanceCheck {
+		kind = "conferencia"
+	}
+	return boTopupJSON{ID: t.ID, Kind: kind, AmountMicroUSD: t.AmountMicroUSD, At: t.At.UTC(), Note: t.Note, OperatorID: t.OperatorID}
 }
 
 func (s *Server) boAddTopup(w http.ResponseWriter, r *http.Request) {
@@ -212,6 +218,29 @@ func (s *Server) boAddTopup(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	t, err := s.backoffice.AddTopup(r.Context(), int64(math.Round(req.AmountUSD*1e6)), req.Note)
+	if err != nil {
+		s.writeError(w, r, err)
+		return
+	}
+	writeJSON(w, http.StatusCreated, toBOTopup(t))
+}
+
+type boBalanceCheckRequest struct {
+	BalanceUSD *float64 `json:"balance_usd"`
+	Note       string   `json:"note"`
+}
+
+func (s *Server) boAddBalanceCheck(w http.ResponseWriter, r *http.Request) {
+	var req boBalanceCheckRequest
+	if err := decodeJSON(r, &req); err != nil {
+		s.writeError(w, r, err)
+		return
+	}
+	if req.BalanceUSD == nil || math.IsNaN(*req.BalanceUSD) || math.IsInf(*req.BalanceUSD, 0) {
+		s.writeError(w, r, lessonplan.Invalid("saldo inválido", lessonplan.FieldError{Field: "balance_usd", Reason: "invalid"}))
+		return
+	}
+	t, err := s.backoffice.AddBalanceCheck(r.Context(), int64(math.Round(*req.BalanceUSD*1e6)), req.Note)
 	if err != nil {
 		s.writeError(w, r, err)
 		return
@@ -244,9 +273,18 @@ func (s *Server) boCreditsOverview(w http.ResponseWriter, r *http.Request) {
 	for _, t := range a.Topups {
 		topups = append(topups, toBOTopup(t))
 	}
+	var check any
+	if a.Check != nil {
+		check = toBOTopup(*a.Check)
+	}
 	writeJSON(w, http.StatusOK, map[string]any{
 		"period": o.Period, "schools": lines(o.Schools), "above_80": lines(o.Above80),
 		"anthropic": map[string]any{
+			"check":                       check,
+			"purchased_after_check":       a.PurchasedAfterCheck,
+			"spent_calls":                 a.SpentCalls,
+			"spent_partial":               a.SpentPartial,
+			"spent_unpriced":              a.SpentUnpriced,
 			"topups":                      topups,
 			"purchased_micro_usd":         a.PurchasedMicroUSD,
 			"spent_micro_usd":             a.SpentMicroUSD,

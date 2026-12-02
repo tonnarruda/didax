@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useId, useState } from 'react'
 import { Link } from 'react-router-dom'
 
-import { addTopup, getCalibration, getCredits } from './api.js'
+import { addBalanceCheck, addTopup, getCalibration, getCredits } from './api.js'
 import { useConfirm } from './Confirm.jsx'
 import { CreditsMeter } from './SchoolCreditsTab.jsx'
 import {
@@ -55,6 +55,116 @@ export default function CreditsPage() {
 }
 
 function AnthropicCard({ anthropic: a, onSaved }) {
+  const hasCheck = Boolean(a.check)
+  const showBalance = hasCheck || a.topups.length > 0
+  return (
+    <div className="bo__card bo__panel">
+      <div className="bo__panel-head">
+        <h2 className="bo__panel-title">Saldo na Anthropic</h2>
+        {showBalance && (
+          <span className={`bo__pill ${a.below_committed ? 'bo__pill--suspended' : 'bo__pill--active'}`}>
+            {a.below_committed ? 'Abaixo do comprometido' : 'Cobre o comprometido'}
+          </span>
+        )}
+      </div>
+      {a.below_committed && showBalance && (
+        <p className="bo__alert" role="alert">
+          O disponível na Anthropic não cobre o que as escolas ainda podem gastar este mês. Compre crédito antes que a IA pare para todas.
+        </p>
+      )}
+      {!showBalance && (
+        <p className="bo__muted">
+          Nenhum saldo registrado. A Anthropic não tem API de saldo: confira o saldo do Console aqui e registre cada compra de crédito.
+        </p>
+      )}
+      {showBalance && !hasCheck && (
+        <p className="bo__alert" role="alert">
+          Saldo ainda não conferido com o Console da Anthropic. Sem conferência, o disponível conta o gasto por dia e não inclui uso fora do Didax: confira abaixo para os
+          valores baterem.
+        </p>
+      )}
+      {hasCheck && (
+        <div className="bo__kpis">
+          <Kpi label="Saldo conferido" value={formatUSD(a.check.amount_micro_usd)} sub={`no Console em ${formatDateTime(a.check.at)}`} />
+          <Kpi
+            label="Gasto desde a conferência"
+            value={formatUSD(a.spent_micro_usd)}
+            sub={`${a.spent_calls} chamada(s)${a.spent_partial ? ` · ${a.spent_partial} interrompida(s), estimada(s)` : ''}`}
+          />
+          <Kpi
+            label="Disponível agora"
+            value={formatUSD(a.available_micro_usd)}
+            sub={a.purchased_after_check ? `conferido + ${formatUSD(a.purchased_after_check)} de aporte − gasto` : 'conferido − gasto'}
+          />
+          <Kpi label="Comprometido não gasto" value={formatUSD(a.committed_unspent_micro_usd)} sub="franquias restantes + pacotes válidos" />
+        </div>
+      )}
+      {showBalance && !hasCheck && (
+        <div className="bo__kpis">
+          <Kpi label="Comprado" value={formatUSD(a.purchased_micro_usd)} sub={`${a.topups.length} aporte(s)`} />
+          <Kpi label="Gasto medido" value={formatUSD(a.spent_micro_usd)} sub={`desde ${a.spent_since.split('-').reverse().join('/')}`} />
+          <Kpi label="Disponível" value={formatUSD(a.available_micro_usd)} sub="comprado − gasto" />
+          <Kpi label="Comprometido não gasto" value={formatUSD(a.committed_unspent_micro_usd)} sub="franquias restantes + pacotes válidos" />
+        </div>
+      )}
+      {hasCheck && a.spent_unpriced > 0 && (
+        <p className="bo__alert" role="alert">
+          {a.spent_unpriced} chamada(s) usaram modelo sem preço na tabela: o custo delas não está no gasto. Atualize a tabela de preços.
+        </p>
+      )}
+      <BalanceForm kind="check" onSaved={onSaved} />
+      <BalanceForm kind="topup" onSaved={onSaved} />
+      {a.topups.length > 0 && (
+        <details className="bo__details">
+          <summary>Aportes e conferências</summary>
+          <table className="bo__table" aria-label="Aportes e conferências na Anthropic">
+            <tbody>
+              {[...a.topups].reverse().map((t) => (
+                <tr key={t.id}>
+                  <td>{formatDateTime(t.at)}</td>
+                  <td>{t.kind === 'conferencia' ? 'Conferência do saldo' : 'Aporte'}</td>
+                  <td>{t.note || '—'}</td>
+                  <td className="num">{formatUSD(t.amount_micro_usd)}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </details>
+      )}
+    </div>
+  )
+}
+
+const BALANCE_FORMS = {
+  check: {
+    label: 'Saldo no Console agora (US$)',
+    button: 'Conferir saldo',
+    busy: 'Conferindo…',
+    aria: 'Conferir saldo com o Console da Anthropic',
+    min: 0,
+    invalid: 'Informe o saldo em dólar, de 0 a 100.000 (ex.: 10,09).',
+    title: 'Conferir saldo com o Console?',
+    message: (usd) =>
+      `O disponível passa a partir de US$ ${usd} agora, menos o gasto de cada chamada feita depois deste momento. Copie o valor do Console da Anthropic (Billing) neste instante.`,
+    done: 'Saldo conferido.',
+    send: (usd, note) => addBalanceCheck({ balance_usd: usd, note }),
+  },
+  topup: {
+    label: 'Valor do aporte (US$)',
+    button: 'Registrar aporte',
+    busy: 'Registrando…',
+    aria: 'Registrar aporte na Anthropic',
+    min: 1,
+    invalid: 'Informe o valor em dólar, de 1 a 100.000 (ex.: 50 ou 50,00).',
+    title: 'Registrar aporte na Anthropic?',
+    message: (usd) => `Registra US$ ${usd} como crédito comprado. Confira o valor no Console da Anthropic: o Didax não tem como verificar.`,
+    done: 'Aporte registrado.',
+    send: (usd, note) => addTopup({ amount_usd: usd, note }),
+  },
+}
+
+function BalanceForm({ kind, onSaved }) {
+  const f = BALANCE_FORMS[kind]
   const uid = useId()
   const confirm = useConfirm()
   const [amount, setAmount] = useState('')
@@ -66,23 +176,23 @@ function AnthropicCard({ anthropic: a, onSaved }) {
   const submit = async (e) => {
     e.preventDefault()
     const usd = parseUSD(amount)
-    if (!(usd >= 1 && usd <= 100000)) {
-      setError('Informe o valor em dólar, de 1 a 100.000 (ex.: 50 ou 50,00).')
+    if (!(usd >= f.min && usd <= 100000)) {
+      setError(f.invalid)
       return
     }
     const ok = await confirm({
-      title: 'Registrar aporte na Anthropic?',
-      message: `Registra US$ ${usd.toLocaleString('pt-BR', { minimumFractionDigits: 2 })} como crédito comprado. Confira o valor no console da Anthropic: o Didax não tem como verificar.`,
-      confirmLabel: 'Registrar aporte',
+      title: f.title,
+      message: f.message(usd.toLocaleString('pt-BR', { minimumFractionDigits: 2 })),
+      confirmLabel: f.button,
     })
     if (!ok) return
     setBusy(true)
     try {
-      await addTopup({ amount_usd: usd, note: note.trim() })
+      await f.send(usd, note.trim())
       setAmount('')
       setNote('')
       setError('')
-      setNotice('Aporte registrado.')
+      setNotice(f.done)
       onSaved()
     } catch (err) {
       setError(err.message)
@@ -92,36 +202,13 @@ function AnthropicCard({ anthropic: a, onSaved }) {
   }
 
   return (
-    <div className="bo__card bo__panel">
-      <div className="bo__panel-head">
-        <h2 className="bo__panel-title">Saldo na Anthropic</h2>
-        {a.topups.length > 0 && (
-          <span className={`bo__pill ${a.below_committed ? 'bo__pill--suspended' : 'bo__pill--active'}`}>
-            {a.below_committed ? 'Abaixo do comprometido' : 'Cobre o comprometido'}
-          </span>
-        )}
-      </div>
-      {a.below_committed && a.topups.length > 0 && (
-        <p className="bo__alert" role="alert">
-          O disponível na Anthropic não cobre o que as escolas ainda podem gastar este mês. Compre crédito antes que a IA pare para todas.
-        </p>
-      )}
-      {a.topups.length === 0 ? (
-        <p className="bo__muted">Nenhum aporte registrado. A Anthropic não tem API de saldo: registre aqui cada compra de crédito.</p>
-      ) : (
-        <div className="bo__kpis">
-          <Kpi label="Comprado" value={formatUSD(a.purchased_micro_usd)} sub={`${a.topups.length} aporte(s)`} />
-          <Kpi label="Gasto real" value={formatUSD(a.spent_micro_usd)} sub={`desde ${a.spent_since.split('-').reverse().join('/')}`} />
-          <Kpi label="Disponível" value={formatUSD(a.available_micro_usd)} sub="comprado − gasto" />
-          <Kpi label="Comprometido não gasto" value={formatUSD(a.committed_unspent_micro_usd)} sub="franquias restantes + pacotes válidos" />
-        </div>
-      )}
-      <form className="bo__topup" onSubmit={submit} aria-label="Registrar aporte na Anthropic">
+    <>
+      <form className="bo__topup" onSubmit={submit} aria-label={f.aria}>
         <div className="field">
           <label className="field__label" htmlFor={`${uid}-usd`}>
-            Valor do aporte (US$)
+            {f.label}
           </label>
-          <input id={`${uid}-usd`} className="input" inputMode="decimal" value={amount} onChange={(e) => setAmount(e.target.value)} placeholder="50,00" />
+          <input id={`${uid}-usd`} className="input" inputMode="decimal" value={amount} onChange={(e) => setAmount(e.target.value)} placeholder="0,00" />
         </div>
         <div className="field bo__topup-note">
           <label className="field__label" htmlFor={`${uid}-note`}>
@@ -129,8 +216,8 @@ function AnthropicCard({ anthropic: a, onSaved }) {
           </label>
           <input id={`${uid}-note`} className="input" maxLength={300} value={note} onChange={(e) => setNote(e.target.value)} />
         </div>
-        <button className="btn btn--primary" type="submit" disabled={busy}>
-          {busy ? 'Registrando…' : 'Registrar aporte'}
+        <button className={`btn ${kind === 'check' ? 'btn--primary' : 'btn--ghost'}`} type="submit" disabled={busy}>
+          {busy ? f.busy : f.button}
         </button>
       </form>
       {error && (
@@ -143,23 +230,7 @@ function AnthropicCard({ anthropic: a, onSaved }) {
           {notice}
         </p>
       )}
-      {a.topups.length > 0 && (
-        <details className="bo__details">
-          <summary>Aportes registrados</summary>
-          <table className="bo__table" aria-label="Aportes na Anthropic">
-            <tbody>
-              {[...a.topups].reverse().map((t) => (
-                <tr key={t.id}>
-                  <td>{formatDateTime(t.at)}</td>
-                  <td>{t.note || '—'}</td>
-                  <td className="num">{formatUSD(t.amount_micro_usd)}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </details>
-      )}
-    </div>
+    </>
   )
 }
 

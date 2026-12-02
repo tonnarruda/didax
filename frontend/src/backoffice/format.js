@@ -51,6 +51,7 @@ export const ACTION_LABEL = {
   'creditos.liberar': 'Liberou créditos de IA',
   'creditos.ajustar': 'Ajustou créditos de IA',
   'anthropic.aporte': 'Registrou aporte na Anthropic',
+  'anthropic.conferencia': 'Conferiu o saldo da Anthropic',
 }
 
 /** ID de escola: "sch_" + minúsculas, números, _ ou - (SC-01). */

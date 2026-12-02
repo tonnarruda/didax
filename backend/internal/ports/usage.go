@@ -34,6 +34,9 @@ type AICall struct {
 	Tokens       usage.Tokens
 	CostMicroUSD int64
 	Priced       bool // false quando o modelo não está na tabela de preços
+	// Partial marca a chamada interrompida no meio do stream: a API cobra a
+	// saída já gerada, mas não informou o total; os tokens de saída são estimados.
+	Partial bool
 }
 
 // AIUsageRecorder soma chamadas, tokens e custo por escola, usuário, dia,
@@ -45,6 +48,17 @@ type AIUsageRecorder interface {
 // AIUsageReader lê os totais a partir de um dia (inclusive).
 type AIUsageReader interface {
 	AIUsageSince(ctx context.Context, fromDay string) ([]AIUsageDay, error)
+	// AICostSince soma o custo das chamadas feitas a partir do instante since
+	// (inclusive), pela hora exata de cada chamada, não pelo dia.
+	AICostSince(ctx context.Context, since time.Time) (AICost, error)
+}
+
+// AICost é o gasto com o modelo a partir de um instante.
+type AICost struct {
+	Calls        int
+	CostMicroUSD int64
+	Partial      int // chamadas interrompidas, com saída estimada
+	Unpriced     int // chamadas de modelo fora da tabela (custo não somado)
 }
 
 // ExpiringInvites lista convites ainda utilizáveis que vencem no intervalo (BO-15).

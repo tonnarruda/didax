@@ -48,6 +48,7 @@ type Repo struct {
 	operators         *mongo.Collection
 	audit             *mongo.Collection
 	aiUsage           *mongo.Collection
+	aiCallLog         *mongo.Collection
 	aiThreads         *mongo.Collection
 	handoffs          *mongo.Collection
 	notificationReads *mongo.Collection
@@ -86,6 +87,7 @@ func NewRepo(db *mongo.Database) *Repo {
 		operators:         db.Collection(CollOperators),
 		audit:             db.Collection(CollAuditLog),
 		aiUsage:           db.Collection(CollAIUsage),
+		aiCallLog:         db.Collection(CollAICallLog),
 		aiThreads:         db.Collection(CollAIChatThreads),
 		handoffs:          db.Collection(CollHandoffs),
 		notificationReads: db.Collection(CollNotificationReads),

@@ -41,6 +41,7 @@ var _ ports.AnthropicTopups = (*Repo)(nil)
 
 type topupDoc struct {
 	ID             string    `bson:"_id"`
+	Kind           string    `bson:"kind,omitempty"` // vazio: aporte (registros anteriores à conferência)
 	AmountMicroUSD int64     `bson:"amount_micro_usd"`
 	At             time.Time `bson:"at"`
 	Note           string    `bson:"note,omitempty"`
@@ -327,7 +328,7 @@ func (r *Repo) ListCreditEntriesSince(ctx context.Context, fromPeriod string) ([
 
 // InsertAnthropicTopup grava um aporte.
 func (r *Repo) InsertAnthropicTopup(ctx context.Context, t ports.AnthropicTopup) error {
-	_, err := r.topups.InsertOne(ctx, topupDoc{ID: t.ID, AmountMicroUSD: t.AmountMicroUSD, At: t.At, Note: t.Note, OperatorID: t.OperatorID})
+	_, err := r.topups.InsertOne(ctx, topupDoc{ID: t.ID, Kind: t.Kind, AmountMicroUSD: t.AmountMicroUSD, At: t.At, Note: t.Note, OperatorID: t.OperatorID})
 	return err
 }
 
@@ -344,7 +345,7 @@ func (r *Repo) ListAnthropicTopups(ctx context.Context) ([]ports.AnthropicTopup,
 		if err := cur.Decode(&d); err != nil {
 			return nil, err
 		}
-		out = append(out, ports.AnthropicTopup{ID: d.ID, AmountMicroUSD: d.AmountMicroUSD, At: d.At.UTC(), Note: d.Note, OperatorID: d.OperatorID})
+		out = append(out, ports.AnthropicTopup{ID: d.ID, Kind: d.Kind, AmountMicroUSD: d.AmountMicroUSD, At: d.At.UTC(), Note: d.Note, OperatorID: d.OperatorID})
 	}
 	return out, cur.Err()
 }

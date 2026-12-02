@@ -127,6 +127,7 @@ export const getCredits = () => call('/credits')
 export const getCalibration = (months = 3) => call(`/credits/calibration?months=${encodeURIComponent(months)}`)
 /** Aporte na Anthropic, em dólar (CR-14). */
 export const addTopup = (body) => call('/credits/topups', { method: 'POST', body })
+export const addBalanceCheck = (body) => call('/credits/balance-checks', { method: 'POST', body })
 export const getSchoolCredits = (id) => call(`/schools/${encodeURIComponent(id)}/credits`)
 /** body: { credits_monthly, credits_mode } (CR-03). */
 export const setSchoolCredits = (id, body) => call(`/schools/${encodeURIComponent(id)}/credits`, { method: 'PATCH', body })

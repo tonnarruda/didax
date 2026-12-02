@@ -3,8 +3,10 @@ package mongo
 import (
 	"context"
 	"fmt"
+	"time"
 
 	"go.mongodb.org/mongo-driver/bson"
+	"go.mongodb.org/mongo-driver/bson/primitive"
 	"go.mongodb.org/mongo-driver/mongo"
 	"go.mongodb.org/mongo-driver/mongo/options"
 
@@ -17,6 +19,27 @@ import (
 // tokens, cost_micro_usd, unpriced}. Conta chamadas reais ao modelo. Substitui a coleção ai_usage, que contava requisições na rota e
 // não sabia de onde vinham; ela não é mais lida nem escrita.
 const CollAIUsage = "ai_calls"
+
+// CollAICallLog guarda uma linha por chamada ao modelo, com a hora exata:
+// {_id, at, tenant_id, user_id, feature, model, ok, partial, priced, cost_micro_usd}.
+// É o que permite descontar do saldo da Anthropic só o que foi gasto depois de
+// um instante (conferência do saldo), não desde o começo do dia.
+const CollAICallLog = "ai_call_log"
+
+type aiCallLogDoc struct {
+	ID           primitive.ObjectID `bson:"_id"`
+	At           time.Time          `bson:"at"`
+	TenantID     string             `bson:"tenant_id"`
+	UserID       string             `bson:"user_id,omitempty"`
+	Feature      string             `bson:"feature"`
+	Model        string             `bson:"model"`
+	OK           bool               `bson:"ok"`
+	Partial      bool               `bson:"partial,omitempty"`
+	Priced       bool               `bson:"priced"`
+	InputTokens  int64              `bson:"input_tokens"`
+	OutputTokens int64              `bson:"output_tokens"`
+	CostMicroUSD int64              `bson:"cost_micro_usd"`
+}
 
 type aiUsageDoc struct {
 	ID       string `bson:"_id"`
@@ -40,11 +63,23 @@ func (r *Repo) ensureUsageIndexes(ctx context.Context) error {
 	if _, err := r.aiUsage.Indexes().CreateOne(ctx, mongo.IndexModel{Keys: bson.D{{Key: "day", Value: 1}}}); err != nil {
 		return fmt.Errorf("mongo: índices de %s: %w", CollAIUsage, err)
 	}
+	if _, err := r.aiCallLog.Indexes().CreateOne(ctx, mongo.IndexModel{Keys: bson.D{{Key: "at", Value: 1}}}); err != nil {
+		return fmt.Errorf("mongo: índices de %s: %w", CollAICallLog, err)
+	}
 	return nil
 }
 
-// RecordAICall soma chamada, tokens e custo num upsert com $inc (atômico).
+// RecordAICall grava a chamada com a hora exata e soma chamada, tokens e
+// custo no total do dia num upsert com $inc (atômico).
 func (r *Repo) RecordAICall(ctx context.Context, call ports.AICall) error {
+	if _, err := r.aiCallLog.InsertOne(ctx, aiCallLogDoc{
+		ID: primitive.NewObjectID(), At: call.At.UTC(), TenantID: call.TenantID, UserID: call.UserID,
+		Feature: string(call.Feature), Model: call.Model, OK: call.OK, Partial: call.Partial, Priced: call.Priced,
+		InputTokens: call.Tokens.Input + call.Tokens.CacheRead + call.Tokens.CacheWrite, OutputTokens: call.Tokens.Output,
+		CostMicroUSD: call.CostMicroUSD,
+	}); err != nil {
+		return err
+	}
 	day := usage.Day(call.At)
 	inc := bson.M{
 		"count":              1,
@@ -96,4 +131,34 @@ func (r *Repo) AIUsageSince(ctx context.Context, fromDay string) ([]ports.AIUsag
 		})
 	}
 	return out, cur.Err()
+}
+
+// AICostSince soma o custo das chamadas a partir do instante since (inclusive).
+func (r *Repo) AICostSince(ctx context.Context, since time.Time) (ports.AICost, error) {
+	cur, err := r.aiCallLog.Aggregate(ctx, mongo.Pipeline{
+		{{Key: "$match", Value: bson.M{"at": bson.M{"$gte": since.UTC()}}}},
+		{{Key: "$group", Value: bson.M{
+			"_id":      nil,
+			"calls":    bson.M{"$sum": 1},
+			"cost":     bson.M{"$sum": "$cost_micro_usd"},
+			"partial":  bson.M{"$sum": bson.M{"$cond": bson.A{"$partial", 1, 0}}},
+			"unpriced": bson.M{"$sum": bson.M{"$cond": bson.A{"$priced", 0, 1}}},
+		}}},
+	})
+	if err != nil {
+		return ports.AICost{}, err
+	}
+	defer cur.Close(ctx)
+	var out struct {
+		Calls    int   `bson:"calls"`
+		Cost     int64 `bson:"cost"`
+		Partial  int   `bson:"partial"`
+		Unpriced int   `bson:"unpriced"`
+	}
+	if cur.Next(ctx) {
+		if err := cur.Decode(&out); err != nil {
+			return ports.AICost{}, err
+		}
+	}
+	return ports.AICost{Calls: out.Calls, CostMicroUSD: out.Cost, Partial: out.Partial, Unpriced: out.Unpriced}, cur.Err()
 }

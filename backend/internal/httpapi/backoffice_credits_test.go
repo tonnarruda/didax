@@ -235,3 +235,80 @@ func TestBackofficeCreditsJourney(t *testing.T) {
 		}
 	}
 }
+
+// O saldo da Anthropic parte da última conferência com o Console: saldo lido
+// + aportes depois dele − gasto das chamadas feitas depois dele, pela hora de
+// cada chamada (não pelo dia). Gasto anterior à conferência já está no saldo lido.
+func TestBackofficeAnthropicBalanceCheck(t *testing.T) {
+	h := newBOCreditsHarness(t)
+	auth := h.login(t)
+	ctx := context.Background()
+	call := func(cost int64) {
+		_ = h.repo.RecordAICall(ctx, ports.AICall{TenantID: "sch_cred", Feature: usage.FeaturePlanGenerate, Model: "claude-sonnet-5", OK: true, At: h.clock.Now(), CostMicroUSD: cost, Priced: true})
+	}
+	anthropic := func() map[string]any {
+		t.Helper()
+		rec := doJSON(h.handler, http.MethodGet, "/v1/backoffice/credits", nil, nil, auth)
+		if rec.Code != http.StatusOK {
+			t.Fatalf("créditos = %d %s", rec.Code, rec.Body)
+		}
+		return decodeMap(t, rec)["anthropic"].(map[string]any)
+	}
+
+	if rec := doJSON(h.handler, http.MethodPost, "/v1/backoffice/credits/topups", map[string]any{"amount_usd": 11}, nil, auth); rec.Code != http.StatusCreated {
+		t.Fatalf("aporte = %d %s", rec.Code, rec.Body)
+	}
+	// Gasto no mesmo dia, antes da conferência: já está no saldo do Console.
+	h.clock.Advance(20 * time.Minute)
+	call(500_000)
+
+	// Validação: saldo ausente ou negativo.
+	for _, body := range []map[string]any{{}, {"balance_usd": -1}} {
+		if rec := doJSON(h.handler, http.MethodPost, "/v1/backoffice/credits/balance-checks", body, nil, auth); rec.Code != http.StatusUnprocessableEntity {
+			t.Fatalf("conferência %v = %d", body, rec.Code)
+		}
+	}
+	h.clock.Advance(time.Minute)
+	rec := doJSON(h.handler, http.MethodPost, "/v1/backoffice/credits/balance-checks", map[string]any{"balance_usd": 10.09, "note": "Console"}, nil, auth)
+	if rec.Code != http.StatusCreated || decodeMap(t, rec)["kind"] != "conferencia" {
+		t.Fatalf("conferência = %d %s", rec.Code, rec.Body)
+	}
+	if a := anthropic(); a["available_micro_usd"] != 10.09e6 || a["spent_micro_usd"] != 0.0 {
+		t.Fatalf("logo após a conferência = %v", a)
+	}
+
+	// Duas chamadas depois da conferência e um aporte novo.
+	h.clock.Advance(time.Minute)
+	call(60_000)
+	call(40_000)
+	h.clock.Advance(time.Minute)
+	if rec := doJSON(h.handler, http.MethodPost, "/v1/backoffice/credits/topups", map[string]any{"amount_usd": 5}, nil, auth); rec.Code != http.StatusCreated {
+		t.Fatalf("aporte = %d", rec.Code)
+	}
+	a := anthropic()
+	// 10,09 + 5 − 0,10 = 14,99. Comprado continua somando só os aportes.
+	if a["available_micro_usd"] != 14.99e6 || a["spent_micro_usd"] != 100_000.0 || a["spent_calls"] != 2.0 ||
+		a["purchased_after_check"] != 5e6 || a["purchased_micro_usd"] != 16e6 {
+		t.Fatalf("saldo = %v", a)
+	}
+	if c := a["check"].(map[string]any); c["amount_micro_usd"] != 10.09e6 {
+		t.Fatalf("conferência = %v", c)
+	}
+	if kinds := a["topups"].([]any); len(kinds) != 3 || kinds[1].(map[string]any)["kind"] != "conferencia" || kinds[0].(map[string]any)["kind"] != "aporte" {
+		t.Fatalf("lançamentos = %v", kinds)
+	}
+
+	// Uma conferência nova substitui a anterior.
+	h.clock.Advance(time.Minute)
+	if rec := doJSON(h.handler, http.MethodPost, "/v1/backoffice/credits/balance-checks", map[string]any{"balance_usd": 14.5}, nil, auth); rec.Code != http.StatusCreated {
+		t.Fatalf("conferência = %d", rec.Code)
+	}
+	if a := anthropic(); a["available_micro_usd"] != 14.5e6 {
+		t.Fatalf("nova conferência = %v", a)
+	}
+
+	audit := doJSON(h.handler, http.MethodGet, "/v1/backoffice/audit", nil, nil, auth).Body.String()
+	if !strings.Contains(audit, "anthropic.conferencia") || !strings.Contains(audit, "saldo no Console US$ 10.09") {
+		t.Errorf("auditoria sem a conferência: %s", audit)
+	}
+}

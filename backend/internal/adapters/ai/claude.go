@@ -50,7 +50,7 @@ func (c *Claude) SetUsageRecorder(rec ports.AIUsageRecorder, log *slog.Logger) *
 // recordCall registra uma chamada ao modelo com os tokens consumidos e o custo
 // estimado. A escola, o usuário e a funcionalidade vêm do contexto marcado
 // pela rota HTTP. Falha aqui não derruba a geração: é medição, não cota.
-func (c *Claude) recordCall(ctx context.Context, model string, u anthropic.Usage, ok bool) {
+func (c *Claude) recordCall(ctx context.Context, model string, u anthropic.Usage, ok bool, cutBytes int) {
 	if c.usage == nil {
 		return
 	}
@@ -62,18 +62,35 @@ func (c *Claude) recordCall(ctx context.Context, model string, u anthropic.Usage
 		Input: u.InputTokens, Output: u.OutputTokens,
 		CacheRead: u.CacheReadInputTokens, CacheWrite: u.CacheCreationInputTokens,
 	}
+	// Stream cortado antes do message_delta final: a API cobra a saída já
+	// gerada, mas o uso que chegou só tem a do message_start. Estima pelo que
+	// foi recebido para o saldo não ficar abaixo do real.
+	partial := false
+	if est := estimateOutputTokens(cutBytes); est > tokens.Output {
+		tokens.Output, partial = est, true
+	}
 	cost, priced := usage.CostMicroUSD(model, tokens)
 	if !priced && c.log != nil {
 		c.log.WarnContext(ctx, "ia: modelo sem preço na tabela; custo não somado", slog.String("model", model))
 	}
 	call := ports.AICall{
 		TenantID: origin.TenantID, UserID: origin.UserID, Feature: origin.Feature, Model: model,
-		OK: ok, At: time.Now(), Tokens: tokens, CostMicroUSD: cost, Priced: priced,
+		OK: ok, At: time.Now(), Tokens: tokens, CostMicroUSD: cost, Priced: priced, Partial: partial,
 	}
 	// WithoutCancel: a chamada pode ter falhado justamente por tempo esgotado.
 	if err := c.usage.RecordAICall(context.WithoutCancel(ctx), call); err != nil && c.log != nil {
 		c.log.WarnContext(ctx, "ia: contador de uso falhou", slog.String("error", err.Error()))
 	}
+}
+
+// bytesPerOutputToken é a média conservadora de bytes por token de saída
+// (JSON em português, UTF-8). Menor que a média real: na dúvida, o saldo
+// estimado fica abaixo do real, nunca acima.
+const bytesPerOutputToken = 3
+
+// estimateOutputTokens converte os bytes recebidos no stream em tokens de saída.
+func estimateOutputTokens(streamedBytes int) int64 {
+	return int64((streamedBytes + bytesPerOutputToken - 1) / bytesPerOutputToken)
 }
 
 // ClaudeOptions configura o adaptador.
@@ -282,7 +299,17 @@ func forcedChoice(model anthropic.Model, name string) anthropic.ToolChoiceUnionP
 func (c *Claude) streamTurn(ctx context.Context, t turn) (msg anthropic.Message, err error) {
 	// msg é retorno nomeado antes do defer: uma chamada que falha no meio do
 	// stream já consumiu tokens (o message_start traz a entrada) e é cobrada.
-	defer func() { c.recordCall(ctx, string(t.model), msg.Usage, err == nil) }()
+	// streamed conta os bytes de conteúdo recebidos: se o stream cair antes do
+	// message_delta, é a base da estimativa da saída cobrada.
+	streamed := 0
+	defer func() {
+		// Com stop_reason o message_delta chegou e o uso é o final: nada a estimar.
+		cut := 0
+		if msg.StopReason == "" {
+			cut = streamed
+		}
+		c.recordCall(ctx, string(t.model), msg.Usage, err == nil, cut)
+	}()
 
 	stream := c.client.Messages.NewStreaming(ctx, anthropic.MessageNewParams{
 		Model:        t.model,
@@ -320,8 +347,14 @@ func (c *Claude) streamTurn(ctx context.Context, t turn) (msg anthropic.Message,
 			return msg, lessonplan.AIInvalidOutput("a IA emitiu dados malformados", fmt.Errorf("acumular stream: %w: %w", errMalformedToolJSON, aerr))
 		}
 		if d, ok := ev.AsAny().(anthropic.ContentBlockDeltaEvent); ok {
-			if j, ok := d.Delta.AsAny().(anthropic.InputJSONDelta); ok {
-				scan.feed(j.PartialJSON)
+			switch dd := d.Delta.AsAny().(type) {
+			case anthropic.InputJSONDelta:
+				streamed += len(dd.PartialJSON)
+				scan.feed(dd.PartialJSON)
+			case anthropic.TextDelta:
+				streamed += len(dd.Text)
+			case anthropic.ThinkingDelta:
+				streamed += len(dd.Thinking)
 			}
 		}
 	}

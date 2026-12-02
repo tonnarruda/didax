@@ -143,6 +143,17 @@ func TestUsageAndExpiringMongo(t *testing.T) {
 			t.Fatalf("outra escola = %+v", g)
 		}
 	}
+	// Saldo por instante: só as chamadas a partir de since, pela hora exata.
+	later := t0.Add(90 * time.Minute)
+	_ = repo.RecordAICall(ctx, ports.AICall{TenantID: tenant, Feature: usage.FeatureQuestions, Model: "claude-sonnet-5", OK: false, Partial: true, At: later, CostMicroUSD: 7, Priced: true})
+	cost, err := repo.AICostSince(ctx, t0.Add(time.Minute))
+	if err != nil || cost != (ports.AICost{Calls: 1, CostMicroUSD: 7, Partial: 1}) {
+		t.Fatalf("AICostSince depois = %+v %v", cost, err)
+	}
+	cost, err = repo.AICostSince(ctx, t0)
+	if err != nil || cost != (ports.AICost{Calls: 22, CostMicroUSD: 67, Partial: 1, Unpriced: 1}) {
+		t.Fatalf("AICostSince desde t0 = %+v %v", cost, err)
+	}
 	used := t0
 	_ = repo.InsertInvite(ctx, identity.Invite{TokenHash: "vence", UserID: "u1", TenantID: tenant, CreatedAt: t0, ExpiresAt: t0.Add(24 * time.Hour)})
 	_ = repo.InsertInvite(ctx, identity.Invite{TokenHash: "longe", UserID: "u1", TenantID: tenant, CreatedAt: t0, ExpiresAt: t0.Add(240 * time.Hour)})

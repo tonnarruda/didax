@@ -51,11 +51,21 @@ type CreditStore interface {
 	ListCreditEntriesSince(ctx context.Context, fromPeriod string) ([]credits.Entry, error)
 }
 
-// AnthropicTopup é um aporte de crédito pré-pago na Anthropic, informado à mão
-// pelo operador (CR-14).
+// Tipos de lançamento no saldo da Anthropic.
+const (
+	// TopupPurchase é crédito comprado: soma ao saldo.
+	TopupPurchase = ""
+	// TopupBalanceCheck é o saldo lido no Console da Anthropic num instante:
+	// substitui o saldo calculado a partir dali (a Anthropic não tem API de saldo).
+	TopupBalanceCheck = "conferencia"
+)
+
+// AnthropicTopup é um lançamento no saldo pré-pago da Anthropic, informado à
+// mão pelo operador (CR-14): um aporte ou uma conferência do saldo.
 type AnthropicTopup struct {
 	ID             string
-	AmountMicroUSD int64
+	Kind           string // TopupPurchase ou TopupBalanceCheck
+	AmountMicroUSD int64  // valor do aporte, ou saldo lido no Console
 	At             time.Time
 	Note           string
 	OperatorID     string

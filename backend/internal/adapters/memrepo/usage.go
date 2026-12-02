@@ -3,6 +3,7 @@ package memrepo
 import (
 	"context"
 	"sort"
+	"time"
 
 	"github.com/tonnarruda/didax/backend/internal/domain/usage"
 	"github.com/tonnarruda/didax/backend/internal/ports"
@@ -36,7 +37,29 @@ func (r *Repo) RecordAICall(_ context.Context, call ports.AICall) error {
 	c.tokens = c.tokens.Add(call.Tokens)
 	c.cost += call.CostMicroUSD
 	r.aiUsage[k] = c
+	r.aiCallLog = append(r.aiCallLog, call)
 	return nil
+}
+
+// AICostSince soma o custo das chamadas a partir do instante since (inclusive).
+func (r *Repo) AICostSince(_ context.Context, since time.Time) (ports.AICost, error) {
+	r.mu.RLock()
+	defer r.mu.RUnlock()
+	var out ports.AICost
+	for _, c := range r.aiCallLog {
+		if c.At.Before(since) {
+			continue
+		}
+		out.Calls++
+		out.CostMicroUSD += c.CostMicroUSD
+		if c.Partial {
+			out.Partial++
+		}
+		if !c.Priced {
+			out.Unpriced++
+		}
+	}
+	return out, nil
 }
 
 // AIUsageSince devolve os totais por escola, usuário, dia, funcionalidade e modelo a partir de fromDay.
