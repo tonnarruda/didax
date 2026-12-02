@@ -40,13 +40,11 @@
     if (firstInvalid) {
       firstInvalid.focus();
       var msg =
-        firstInvalid.type === 'checkbox'
-          ? 'Para continuar, aceite o contato.'
-          : firstInvalid.type === 'email' && firstInvalid.value
-            ? 'Confira o e-mail informado.'
-            : firstInvalid.type === 'tel' && firstInvalid.value
-              ? 'Confira o WhatsApp: use DDD e número, como (11) 90000-0000.'
-              : 'Preencha os campos destacados.';
+        firstInvalid.type === 'email' && firstInvalid.value
+          ? 'Confira o e-mail informado.'
+          : firstInvalid.type === 'tel' && firstInvalid.value
+            ? 'Confira o WhatsApp: use DDD e número, como (11) 90000-0000.'
+            : 'Preencha os campos destacados.';
       return msg;
     }
     return null;
@@ -88,7 +86,7 @@
 
       var payload = { tipo: form.getAttribute('data-kind') };
       data.forEach(function (value, key) {
-        if (key !== 'site') payload[key] = key === 'consentimento' ? true : String(value).trim();
+        if (key !== 'site') payload[key] = String(value).trim();
       });
       payload.pagina = window.location.href;
       payload.enviado_em = new Date().toISOString();
