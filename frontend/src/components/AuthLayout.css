@@ -13,8 +13,10 @@
   position: relative;
   overflow: hidden;
   display: flex;
-  flex-direction: column;
-  padding: 56px 56px 0;
+  align-items: flex-end;
+  justify-content: center;
+  /* O painel é o container: a composição escala com a largura e a altura dele. */
+  container-type: size;
   color: #fff;
   background:
     radial-gradient(circle at 80% 8%, rgba(132, 110, 238, 0.45), transparent 42%),
@@ -36,53 +38,74 @@
   pointer-events: none;
 }
 
-.auth__brand-copy {
+/*
+ * Composição nas proporções do mockup (painel de 584 × 658). --u é 1 px do
+ * mockup convertido para o painel real: cresce com o menor dos dois eixos,
+ * então título, cartão, gráfico e Tuco escalam juntos como uma imagem. A
+ * base fica colada embaixo (o Tuco sai pela borda); a sobra vai para cima
+ * ou para os lados.
+ */
+.auth__stage {
+  --u: min(calc(100cqi / 584), calc(100cqh / 658));
+  /* Sobra vertical quando o painel é mais alto que o mockup (telas 4:3). */
+  --extra: calc(100cqh - var(--u) * 658);
   position: relative;
+  flex: 0 0 auto;
+  width: calc(var(--u) * 584);
+  height: 100cqh;
+}
+
+.auth__brand-copy {
+  position: absolute;
   z-index: 1;
-  max-width: 540px;
+  left: calc(var(--u) * 60);
+  /* Texto na altura do mockup, perto do topo; numa tela mais alta, só o Tuco
+     acompanha a borda de baixo e a sobra fica entre o cartão e ele. */
+  top: calc(var(--u) * 111 + var(--extra) * 0.12);
+  width: calc(var(--u) * 470);
 }
 
 .auth__eyebrow {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
-  padding: 7px 13px;
+  gap: calc(var(--u) * 6);
+  padding: calc(var(--u) * 7) calc(var(--u) * 12);
   border: 1px solid rgba(255, 255, 255, 0.2);
   border-radius: var(--r-pill);
   background: rgba(255, 255, 255, 0.1);
-  font-size: 12.5px;
+  font-size: calc(var(--u) * 11.5);
   font-weight: var(--w-semibold);
   letter-spacing: 0.01em;
   color: #f1eeff;
 }
 
 .auth__eyebrow svg {
-  width: 14px;
-  height: 14px;
+  width: calc(var(--u) * 13);
+  height: calc(var(--u) * 13);
   color: #ffd36b;
 }
 
 .auth__headline {
-  margin-top: 22px;
-  font-size: clamp(28px, 2.6vw, 36px);
-  line-height: 1.15;
+  margin-top: calc(var(--u) * 20);
+  font-size: calc(var(--u) * 31);
+  line-height: 1.17;
   font-weight: var(--w-bold);
   letter-spacing: -0.025em;
 }
 
 .auth__sub {
-  margin-top: 12px;
-  font-size: 15px;
+  margin-top: calc(var(--u) * 10);
+  font-size: calc(var(--u) * 13.5);
   color: #d9d3ff;
 }
 
 /* Cartão de vidro: prévia ilustrativa do produto + recursos. */
 .auth__glass {
-  margin-top: 32px;
-  max-width: 360px;
-  padding: 14px;
+  margin-top: calc(var(--u) * 30);
+  width: calc(var(--u) * 335);
+  padding: calc(var(--u) * 14);
   border: 1px solid rgba(255, 255, 255, 0.2);
-  border-radius: 14px;
+  border-radius: calc(var(--u) * 14);
   background: rgba(255, 255, 255, 0.08);
   backdrop-filter: blur(6px);
   box-shadow: 0 20px 50px -20px rgba(10, 8, 40, 0.5);
@@ -91,28 +114,28 @@
 .auth__preview {
   display: grid;
   grid-template-columns: 1fr 1fr;
-  gap: 8px;
-  padding: 12px;
+  gap: calc(var(--u) * 8);
+  padding: calc(var(--u) * 12);
   border: 1px solid rgba(255, 255, 255, 0.14);
-  border-radius: 10px;
+  border-radius: calc(var(--u) * 10);
   background: rgba(255, 255, 255, 0.06);
 }
 
 .auth__preview-col {
   display: flex;
   flex-direction: column;
-  gap: 8px;
+  gap: calc(var(--u) * 8);
 }
 
 .auth__chip {
   display: flex;
   flex-direction: column;
-  gap: 8px;
-  padding: 8px 9px;
+  gap: calc(var(--u) * 8);
+  padding: calc(var(--u) * 8) calc(var(--u) * 9);
   border: 1px solid rgba(255, 255, 255, 0.18);
-  border-radius: 7px;
+  border-radius: calc(var(--u) * 7);
   background: rgba(255, 255, 255, 0.1);
-  font-size: 10.5px;
+  font-size: calc(var(--u) * 10);
   font-weight: var(--w-semibold);
   color: #f1eeff;
 }
@@ -121,18 +144,20 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 6px;
+  gap: calc(var(--u) * 6);
   white-space: nowrap;
 }
 
 .auth__chip-row svg {
   flex: 0 0 auto;
+  width: calc(var(--u) * 13);
+  height: calc(var(--u) * 13);
   color: #ece8ff;
 }
 
 .auth__progress {
-  height: 4px;
-  border-radius: 4px;
+  height: calc(var(--u) * 4);
+  border-radius: calc(var(--u) * 4);
   background: rgba(255, 255, 255, 0.18);
   overflow: hidden;
 }
@@ -150,59 +175,60 @@
 
 .auth__bars {
   flex: 1;
-  min-height: 46px;
+  min-height: calc(var(--u) * 44);
   display: flex;
   align-items: flex-end;
-  gap: 4px;
+  gap: calc(var(--u) * 4);
 }
 
 .auth__bars span {
   flex: 1;
-  border-radius: 2px 2px 0 0;
+  border-radius: calc(var(--u) * 2) calc(var(--u) * 2) 0 0;
   background: rgba(236, 232, 255, 0.75);
 }
 
 .auth__features {
-  margin-top: 14px;
+  margin-top: calc(var(--u) * 14);
   display: flex;
   flex-direction: column;
-  gap: 12px;
+  gap: calc(var(--u) * 11);
 }
 
 .auth__features li {
   display: flex;
   align-items: center;
-  gap: 12px;
-  font-size: 13px;
+  gap: calc(var(--u) * 11);
+  font-size: calc(var(--u) * 12.5);
   font-weight: var(--w-medium);
   color: #f1eeff;
+  white-space: nowrap;
 }
 
 .auth__feature-icon {
-  width: 30px;
-  height: 30px;
-  flex: 0 0 30px;
+  width: calc(var(--u) * 28);
+  height: calc(var(--u) * 28);
+  flex: 0 0 auto;
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  border-radius: 8px;
+  border-radius: calc(var(--u) * 7);
   background: rgba(255, 255, 255, 0.1);
   border: 1px solid rgba(255, 255, 255, 0.18);
   color: #fff;
 }
 
 .auth__feature-icon svg {
-  width: 16px;
-  height: 16px;
+  width: calc(var(--u) * 15);
+  height: calc(var(--u) * 15);
 }
 
-/* Tuco sobreposto ao canto do cartão; o halo claro do PNG sai pela borda. */
+/* Tuco sobreposto ao canto do cartão; o halo claro sob os pés sai pela borda. */
 .auth__tuco {
   position: absolute;
   z-index: 2;
-  right: 4%;
-  bottom: -46px;
-  width: clamp(170px, 35%, 250px);
+  left: calc(var(--u) * 342);
+  bottom: calc(var(--u) * -40);
+  width: calc(var(--u) * 212);
   height: auto;
   filter: drop-shadow(0 24px 40px rgba(10, 8, 40, 0.45));
 }
@@ -266,6 +292,21 @@
 .auth__footer a:hover {
   color: var(--didax-primary);
   text-decoration: underline;
+}
+
+/* Telas grandes: o formulário acompanha a escala do painel. */
+@media (min-width: 1800px) and (min-height: 950px) {
+  .auth__panel,
+  .auth__footer {
+    zoom: 1.2;
+  }
+}
+
+@media (min-width: 2300px) and (min-height: 1250px) {
+  .auth__panel,
+  .auth__footer {
+    zoom: 1.45;
+  }
 }
 
 /* Tablet e celular: só o formulário, centralizado. */

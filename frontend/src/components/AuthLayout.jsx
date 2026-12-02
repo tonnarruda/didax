@@ -37,57 +37,59 @@ export default function AuthLayout({ children }) {
   return (
     <div className="auth">
       <aside className="auth__brand" aria-hidden="true">
-        <div className="auth__brand-copy">
-          <span className="auth__eyebrow">
-            <IconSparkles />
-            Plataforma pedagógica com IA
-          </span>
-          <p className="auth__headline">
-            Menos tempo com papelada,
-            <br />
-            mais tempo com seus alunos.
-          </p>
-          <p className="auth__sub">Planeje, avalie e acompanhe turmas em um só lugar.</p>
+        <div className="auth__stage">
+          <div className="auth__brand-copy">
+            <span className="auth__eyebrow">
+              <IconSparkles />
+              Plataforma pedagógica com IA
+            </span>
+            <p className="auth__headline">
+              Menos tempo com papelada,
+              <br />
+              mais tempo com seus alunos.
+            </p>
+            <p className="auth__sub">Planeje, avalie e acompanhe turmas em um só lugar.</p>
 
-          <div className="auth__glass">
-            <div className="auth__preview">
-              <div className="auth__preview-col">
-                <div className="auth__chip">
-                  <span className="auth__chip-row">
-                    Plano BNCC • 94%
-                    <CheckBadge />
-                  </span>
-                  <span className="auth__progress">
-                    <span style={{ width: '94%' }} />
+            <div className="auth__glass">
+              <div className="auth__preview">
+                <div className="auth__preview-col">
+                  <div className="auth__chip">
+                    <span className="auth__chip-row">
+                      Plano BNCC • 94%
+                      <CheckBadge />
+                    </span>
+                    <span className="auth__progress">
+                      <span style={{ width: '94%' }} />
+                    </span>
+                  </div>
+                  <div className="auth__chip">
+                    <span className="auth__chip-row">Correção IA • Concluída</span>
+                  </div>
+                </div>
+                <div className="auth__chip auth__chart">
+                  <span className="auth__chip-row">Desempenho da Turma</span>
+                  <span className="auth__bars">
+                    {BARS.map((h, i) => (
+                      <span key={i} style={{ height: `${h}%` }} />
+                    ))}
                   </span>
                 </div>
-                <div className="auth__chip">
-                  <span className="auth__chip-row">Correção IA • Concluída</span>
-                </div>
               </div>
-              <div className="auth__chip auth__chart">
-                <span className="auth__chip-row">Desempenho da Turma</span>
-                <span className="auth__bars">
-                  {BARS.map((h, i) => (
-                    <span key={i} style={{ height: `${h}%` }} />
-                  ))}
-                </span>
-              </div>
+
+              <ul className="auth__features">
+                {FEATURES.map(({ Icon, text }) => (
+                  <li key={text}>
+                    <span className="auth__feature-icon">
+                      <Icon />
+                    </span>
+                    {text}
+                  </li>
+                ))}
+              </ul>
             </div>
-
-            <ul className="auth__features">
-              {FEATURES.map(({ Icon, text }) => (
-                <li key={text}>
-                  <span className="auth__feature-icon">
-                    <Icon />
-                  </span>
-                  {text}
-                </li>
-              ))}
-            </ul>
           </div>
+          <img className="auth__tuco" src={tucoPng} alt="" width={574} height={720} />
         </div>
-        <img className="auth__tuco" src={tucoPng} alt="" width={574} height={720} />
       </aside>
 
       <main className="auth__main">
