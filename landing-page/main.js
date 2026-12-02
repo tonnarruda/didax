@@ -28,7 +28,7 @@
 
   function validate(form) {
     var firstInvalid = null;
-    form.querySelectorAll('input, select').forEach(function (field) {
+    form.querySelectorAll('input, select, textarea').forEach(function (field) {
       if (field.classList.contains('hp')) return;
       // Campo só com espaços conta como vazio: antes passava no required e a
       // API recusava com uma mensagem que apontava para o e-mail (L4).
@@ -117,7 +117,7 @@
           form.reset();
           setStatus(
             form,
-            'Pronto! Vamos entrar em contato em até 1 dia útil para marcar a demonstração.',
+            'Recebemos seu contato! O nosso time vai falar com você em breve.',
             'ok'
           );
         })
