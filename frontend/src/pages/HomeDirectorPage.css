@@ -1,0 +1,64 @@
+/* Tela inicial da direção (F1-01). */
+.director-stat--warn {
+  color: var(--negative-strong, #b91c1c);
+}
+
+.director-stat__sub {
+  font-size: 12px;
+  color: var(--text-muted);
+}
+
+.director-table__wrap {
+  overflow-x: auto;
+}
+
+.director-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 14px;
+}
+
+.director-table th,
+.director-table td {
+  padding: 10px 12px;
+  text-align: left;
+  border-bottom: 1px solid var(--border-soft);
+}
+
+.director-table thead th {
+  font-size: 12.5px;
+  font-weight: var(--w-semibold);
+  color: var(--text-muted);
+}
+
+.director-table tbody th {
+  font-weight: var(--w-semibold);
+}
+
+.director-table tbody th a {
+  color: var(--text-strong);
+  text-decoration: none;
+}
+
+.director-table .num {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+.director-table__meta {
+  display: block;
+  font-size: 12px;
+  font-weight: var(--w-regular);
+  color: var(--text-muted);
+}
+
+.director-table__neg {
+  color: var(--negative-strong, #b91c1c);
+  font-weight: var(--w-semibold);
+}
+
+.director-note {
+  margin: 12px 0 0;
+  font-size: 12.5px;
+  color: var(--text-muted);
+}

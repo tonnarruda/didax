@@ -75,6 +75,8 @@ var contentRules = map[lessonplan.Role]map[Action]Scope{
 	lessonplan.RoleProfessor:   {View: Own, Manage: Own},
 	lessonplan.RoleCoordinator: {View: Tenant, Manage: None},
 	lessonplan.RoleAdmin:       {View: Tenant, Manage: Tenant},
+	// Direção (F1-01): lê a escola inteira (D3), não escreve nada.
+	lessonplan.RoleDirector: {View: Tenant, Manage: None},
 }
 
 // matrix é a fonte única das regras. Questão segue a mesma regra dos outros
@@ -93,11 +95,13 @@ var matrix = map[Resource]map[lessonplan.Role]map[Action]Scope{
 		lessonplan.RoleProfessor:   {View: Own, Manage: Own, Enroll: Own},
 		lessonplan.RoleCoordinator: {View: Tenant, Manage: None, Enroll: Tenant},
 		lessonplan.RoleAdmin:       {View: Tenant, Manage: Tenant, Enroll: Tenant},
+		lessonplan.RoleDirector:    {View: Tenant, Manage: None, Enroll: None},
 	},
 	Calendar: {
 		lessonplan.RoleProfessor:   {View: Own, Manage: Own},
 		lessonplan.RoleCoordinator: {View: Own, Manage: None},
 		lessonplan.RoleAdmin:       {View: Own, Manage: Own},
+		lessonplan.RoleDirector:    {View: Own, Manage: Own},
 	},
 	// Boletim: o professor da turma fecha o período; só coordenação e
 	// administração reabrem. Administração também fecha qualquer turma.
@@ -113,6 +117,7 @@ var matrix = map[Resource]map[lessonplan.Role]map[Action]Scope{
 	SchoolOverview: {
 		lessonplan.RoleCoordinator: {View: Tenant},
 		lessonplan.RoleAdmin:       {View: Tenant},
+		lessonplan.RoleDirector:    {View: Tenant},
 	},
 	AICredits: {
 		lessonplan.RoleCoordinator: {Manage: Tenant},
@@ -123,6 +128,7 @@ var matrix = map[Resource]map[lessonplan.Role]map[Action]Scope{
 	SchoolHistory: {
 		lessonplan.RoleCoordinator: {View: Own},
 		lessonplan.RoleAdmin:       {View: Tenant},
+		lessonplan.RoleDirector:    {View: Tenant},
 	},
 	// Gerar com IA é de quem cria conteúdo: a tentativa negada não pode
 	// consumir a cota da escola (A5).

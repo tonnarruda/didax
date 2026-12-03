@@ -77,6 +77,11 @@ func (p *Plan) Can(a Actor, c Capability) bool {
 		return false
 	}
 
+	// Direção só lê (F1-01): vê e exporta, não aprova nem compartilha.
+	if a.Role == RoleDirector {
+		return c == CapView || c == CapExport
+	}
+
 	if a.Role != RoleProfessor {
 		return false
 	}

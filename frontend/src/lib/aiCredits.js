@@ -67,6 +67,7 @@ export function creditsStatus(data) {
 export function staffRole(role) {
   if (role === 'coordenador') return 'Coordenação'
   if (role === 'administrador') return 'Administração'
+  if (role === 'diretor') return 'Direção'
   return 'Usuário removido'
 }
 

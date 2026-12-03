@@ -307,7 +307,7 @@ func TestImportValidationErrors(t *testing.T) {
 		setup   func(t *testing.T, e env)
 		want    string
 	}{
-		{name: "papel inválido", users: "papel,nome,email\ndiretor,X,x@x.com\n", want: "papel inválido"},
+		{name: "papel inválido", users: "papel,nome,email\nsecretario,X,x@x.com\n", want: "papel inválido"},
 		{name: "nome vazio", users: "papel,nome,email\nprofessor,,x@x.com\n", want: "nome é obrigatório"},
 		{name: "aluno sem turma", users: "papel,nome\naluno,Ana\n", want: "pelo menos uma turma"},
 		{name: "professor sem login", users: "papel,nome\nprofessor,Márcia\n", want: "precisa de email ou usuario"},

@@ -196,9 +196,28 @@ São riscos que já existem em produção, ou que bloqueiam as fases seguintes. 
 
 ### Estrutura acadêmica
 
-- [ ] **F1-01 · Papel Diretor** · M · depende de F0-05 e D3
+- [x] **F1-01 · Papel Diretor** · M · depende de F0-05 e D3
   - Hoje a interface manda cadastrar diretor como coordenador (`frontend/src/backoffice/AddUserForm.jsx:72`).
   - **Aceite:** o diretor tem login, menu próprio e só leitura dos indicadores da escola.
+  - **Papel novo `diretor`, separado do administrador** (PRD §3.1 × §3.2): o administrador gerencia, o diretor só consulta.
+    - Na matriz de acesso, ele lê a escola inteira (D3): conteúdos, turmas, visão da escola e histórico de alterações.
+    - Não escreve nada da escola. A agenda pessoal no calendário é a exceção, como para a administração.
+    - Planos: vê e exporta; não aprova nem compartilha.
+    - Também passou a valer na visibilidade de planos no Mongo, na foto de perfil e na ordem de usuários do backoffice.
+  - **Corrigido junto:** a F0-06 chamava o papel `administrador` de "Direção". Agora é "Administração", e o diretor é "Direção".
+  - **Área `/diretor`** com menu próprio: Início, Turmas, Avaliações, Planos de Aula, Relatórios, Calendário, Histórico e Configurações. Tudo só leitura; o login leva para lá.
+  - **Tela inicial própria (decisão de 2026-12-03: mínima agora, completa na F1-11):**
+    - Turmas em andamento (e encerradas), alunos nas turmas ativas, média geral, alunos em risco e as turmas ativas da que mais precisa de atenção.
+    - Com a data de atualização.
+    - Os números saem do mesmo resumo da tela de Relatórios, para a direção e os relatórios não divergirem. O teste confere que a média é a mesma.
+    - Evolução, série e disciplina ficam para a F1-11, sobre a F1-08.
+    - **Custo (ajustado a pedido, 2026-12-03):** uma leitura só de turmas, envios corrigidos e avaliações da escola, não importa quantas turmas (`reports.SchoolBreakdown`).
+      - A primeira versão relia tudo uma vez por turma: com 40 turmas, eram 41 leituras de cada.
+      - O cálculo por turma é a mesma função do resumo de Relatórios. O teste confere, com 40 turmas, 1 leitura de cada coleção e resultado idêntico ao de Relatórios em cada turma e na escola.
+  - **Backoffice:** o papel Diretor aparece no cadastro e na importação. A aba "Coordenação" virou "Gestão" (administrador, diretor e coordenador).
+  - **Testes:** matriz de acesso e HTTP (lê 10 rotas da escola; 10 escritas recusadas; tela inicial com números, ordem e mesma média de Relatórios; professor recebe 403). Testes de área e sessão no frontend.
+  - **Verificação no navegador (MCP):** 3 casos aprovados (tela inicial, turma só leitura, backoffice).
+    - **Corrigido no teste:** a saudação dizia "Olá, Dir.!", porque o título "Dir." não era reconhecido.
 - [ ] **F1-01b · Vínculo coordenador × turmas (ou segmento)** · M · depende de F0-05 e D3
   - Hoje o coordenador vê a escola inteira (`CanViewTenant`, `domain/lessonplan/permissions.go:52-53`).
   - **Solução:** o administrador atribui turmas, ou um segmento, a cada coordenador. Dashboards, relatórios e diagnósticos do coordenador passam a ser filtrados por esse vínculo.

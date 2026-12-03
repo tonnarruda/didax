@@ -259,7 +259,7 @@ func TestActorValidate(t *testing.T) {
 	for name, a := range map[string]Actor{
 		"sem user":   {Role: RoleProfessor, TenantID: "t"},
 		"sem tenant": {UserID: "u", Role: RoleProfessor},
-		"papel ruim": {UserID: "u", Role: "diretor", TenantID: "t"},
+		"papel ruim": {UserID: "u", Role: "secretario", TenantID: "t"},
 	} {
 		if err := a.Validate(); CodeOf(err) != CodeValidation {
 			t.Errorf("%s: quer validation_failed, veio %v", name, CodeOf(err))

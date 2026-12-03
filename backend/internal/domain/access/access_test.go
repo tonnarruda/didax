@@ -23,6 +23,8 @@ var contentTable = []rule{
 	{lessonplan.RoleCoordinator, Manage, None},
 	{lessonplan.RoleAdmin, View, Tenant},
 	{lessonplan.RoleAdmin, Manage, Tenant},
+	{lessonplan.RoleDirector, View, Tenant}, // F1-01: lê a escola, não escreve
+	{lessonplan.RoleDirector, Manage, None},
 	{lessonplan.RoleStudent, View, None}, // o aluno tem caminho próprio em cada serviço
 	{lessonplan.RoleStudent, Manage, None},
 }
@@ -35,14 +37,14 @@ func TestMatrix(t *testing.T) {
 			}
 		}
 	}
-	if ScopeOf("diretor", Assessment, View) != None || ScopeOf(lessonplan.RoleProfessor, "recurso-novo", View) != None {
+	if ScopeOf("secretario", Assessment, View) != None || ScopeOf(lessonplan.RoleProfessor, "recurso-novo", View) != None {
 		t.Error("combinação fora da matriz tem que ser None (fail-closed)")
 	}
 }
 
 // As regras que não são a de conteúdo, uma por linha.
 func TestMatrixOtherResources(t *testing.T) {
-	P, C, A, S := lessonplan.RoleProfessor, lessonplan.RoleCoordinator, lessonplan.RoleAdmin, lessonplan.RoleStudent
+	P, C, A, S, D := lessonplan.RoleProfessor, lessonplan.RoleCoordinator, lessonplan.RoleAdmin, lessonplan.RoleStudent, lessonplan.RoleDirector
 	cases := []struct {
 		res  Resource
 		role lessonplan.Role
@@ -64,6 +66,12 @@ func TestMatrixOtherResources(t *testing.T) {
 		{AICredits, P, Manage, None}, {AICredits, C, Manage, Tenant}, {AICredits, A, Manage, Tenant},
 		{AIGeneration, P, Manage, Own}, {AIGeneration, C, Manage, None}, {AIGeneration, A, Manage, Tenant},
 		{AIGeneration, S, Manage, None},
+		// Direção (F1-01): lê tudo da escola, não muda nada da escola.
+		{Class, D, View, Tenant}, {Class, D, Manage, None}, {Class, D, Enroll, None},
+		{Gradebook, D, Close, None}, {Gradebook, D, Reopen, None},
+		{Term, D, Manage, None}, {SchoolOverview, D, View, Tenant},
+		{AICredits, D, Manage, None}, {AIGeneration, D, Manage, None},
+		{SchoolHistory, D, View, Tenant},
 	}
 	for _, c := range cases {
 		if got := ScopeOf(c.role, c.res, c.act); got != c.want {

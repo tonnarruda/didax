@@ -4,6 +4,7 @@ package reports
 import (
 	"context"
 	"fmt"
+	"github.com/tonnarruda/didax/backend/internal/domain/classroom"
 	"sort"
 	"time"
 
@@ -89,49 +90,96 @@ func (s *Service) WithClock(now func() time.Time) *Service {
 
 // Summary consolida as correções avaliadas, opcionalmente por turma.
 func (s *Service) Summary(ctx context.Context, actor lessonplan.Actor, classID string) (*SummaryResult, error) {
+	d, err := s.load(ctx, actor, classID)
+	if err != nil {
+		return nil, err
+	}
+	submissions := d.submissions[:0:0]
+	for _, sub := range d.submissions {
+		// Turma encerrada ou arquivada sai dos indicadores (F1-03); pedida
+		// pelo nome (classID), continua: é consulta do histórico dela.
+		if classID == "" && d.inactive[sub.ClassID] {
+			continue
+		}
+		submissions = append(submissions, sub)
+	}
+	return summarize(submissions, d.titles, d.outOfGrade), nil
+}
+
+// SchoolBreakdown é o resumo da escola (só turmas ativas) e o de cada turma,
+// com uma leitura só do banco: a tela inicial da direção (F1-01) pedia um
+// Summary por turma e relia envios e avaliações da escola a cada uma. O
+// cálculo é o mesmo de Summary, então os números batem com Relatórios.
+func (s *Service) SchoolBreakdown(ctx context.Context, actor lessonplan.Actor) (*SummaryResult, map[string]*SummaryResult, []*classroom.Class, error) {
+	d, err := s.load(ctx, actor, "")
+	if err != nil {
+		return nil, nil, nil, err
+	}
+	active := d.submissions[:0:0]
+	byClass := map[string][]*correction.Submission{}
+	for _, sub := range d.submissions {
+		byClass[sub.ClassID] = append(byClass[sub.ClassID], sub)
+		if !d.inactive[sub.ClassID] {
+			active = append(active, sub)
+		}
+	}
+	perClass := make(map[string]*SummaryResult, len(d.classes))
+	for _, c := range d.classes {
+		perClass[c.ID] = summarize(byClass[c.ID], d.titles, d.outOfGrade)
+	}
+	return summarize(active, d.titles, d.outOfGrade), perClass, d.classes, nil
+}
+
+// summaryData é o que o resumo lê do banco.
+type summaryData struct {
+	classes     []*classroom.Class
+	inactive    map[string]bool
+	submissions []*correction.Submission
+	titles      map[string]string
+	outOfGrade  map[string]bool
+}
+
+func (s *Service) load(ctx context.Context, actor lessonplan.Actor, classID string) (*summaryData, error) {
 	if err := actor.Validate(); err != nil {
 		return nil, err
 	}
 	owner := access.ListOwner(actor, access.Correction)
-	// Turma encerrada ou arquivada sai dos indicadores (F1-03); pedida pelo
-	// nome (classID), continua: é consulta do histórico dela.
-	inactive := map[string]bool{}
+	d := &summaryData{inactive: map[string]bool{}, titles: map[string]string{}, outOfGrade: map[string]bool{}}
 	if s.classes != nil {
 		classes, err := s.classes.ListClasses(ctx, actor.TenantID, owner)
 		if err != nil {
 			return nil, err
 		}
+		d.classes = classes
 		for _, c := range classes {
 			if !c.IsActive() {
-				inactive[c.ID] = true
+				d.inactive[c.ID] = true
 			}
 		}
 	}
-	all, err := s.corrections.ListSubmissions(ctx, actor.TenantID, owner, ports.CorrectionFilter{ClassID: classID, Status: correction.StatusGraded})
+	subs, err := s.corrections.ListSubmissions(ctx, actor.TenantID, owner, ports.CorrectionFilter{ClassID: classID, Status: correction.StatusGraded})
 	if err != nil {
 		return nil, err
 	}
-	submissions := all[:0:0]
-	for _, sub := range all {
-		if classID == "" && inactive[sub.ClassID] {
-			continue
-		}
-		submissions = append(submissions, sub)
-	}
+	d.submissions = subs
 	assessments, err := s.assessments.ListAssessments(ctx, actor.TenantID, owner, ports.AssessmentFilter{})
 	if err != nil {
 		return nil, err
 	}
-	titles := make(map[string]string, len(assessments))
 	// Fora da média: simulado (padrão) ou o que o professor desmarcou. Nota
 	// de avaliação desconhecida continua contando, como antes.
-	outOfGrade := map[string]bool{}
 	for _, item := range assessments {
-		titles[item.ID] = item.Title
+		d.titles[item.ID] = item.Title
 		if !item.CountsTowardGrade() {
-			outOfGrade[item.ID] = true
+			d.outOfGrade[item.ID] = true
 		}
 	}
+	return d, nil
+}
+
+// summarize calcula o resumo de um conjunto de envios corrigidos.
+func summarize(all []*correction.Submission, titles map[string]string, outOfGrade map[string]bool) *SummaryResult {
+	submissions := append([]*correction.Submission(nil), all...)
 	sort.Slice(submissions, func(i, j int) bool { return submissions[i].UpdatedAt.Before(submissions[j].UpdatedAt) })
 	result := &SummaryResult{AtRiskStudents: []AtRiskStudent{}, HardTopics: []string{}, ClassEvolution: []EvolutionPoint{}}
 	// Aluno e avaliação entram uma vez, pela média. Antes cada prova abaixo de
@@ -204,5 +252,5 @@ func (s *Service) Summary(ctx context.Context, actor lessonplan.Actor, classID s
 	if len(result.ClassEvolution) > 10 {
 		result.ClassEvolution = result.ClassEvolution[len(result.ClassEvolution)-10:]
 	}
-	return result, nil
+	return result
 }

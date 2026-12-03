@@ -502,7 +502,7 @@ func (r *Repo) listFilter(actor lessonplan.Actor, q lessonplan.Query) bson.M {
 	// Visibilidade — PM-02 a PM-04. Espelha Plan.Can(actor, CapView), que é a
 	// regra que o memrepo aplica: as duas implementações precisam concordar.
 	switch actor.Role {
-	case lessonplan.RoleCoordinator, lessonplan.RoleAdmin:
+	case lessonplan.RoleCoordinator, lessonplan.RoleAdmin, lessonplan.RoleDirector:
 		// Enxergam todo o tenant: nenhuma cláusula extra.
 	case lessonplan.RoleProfessor:
 		and = append(and, bson.M{"$or": visibilityClauses(actor)})

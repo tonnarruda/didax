@@ -148,7 +148,7 @@ func (s *Service) SchoolUsers(ctx context.Context, schoolID string) ([]UserView,
 		})
 		out = append(out, v)
 	}
-	order := map[lessonplan.Role]int{lessonplan.RoleAdmin: 0, lessonplan.RoleCoordinator: 1, lessonplan.RoleProfessor: 2, lessonplan.RoleStudent: 3}
+	order := map[lessonplan.Role]int{lessonplan.RoleAdmin: 0, lessonplan.RoleDirector: 1, lessonplan.RoleCoordinator: 2, lessonplan.RoleProfessor: 3, lessonplan.RoleStudent: 4}
 	sort.SliceStable(out, func(i, j int) bool {
 		if order[out[i].Role] != order[out[j].Role] {
 			return order[out[i].Role] < order[out[j].Role]

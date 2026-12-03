@@ -8,6 +8,7 @@ import LoginPage from './pages/LoginPage.jsx'
 import InviteAcceptPage from './pages/InviteAcceptPage.jsx'
 import HomePage from './pages/HomePage.jsx'
 import HomeCoordinatorPage from './pages/HomeCoordinatorPage.jsx'
+import HomeDirectorPage from './pages/HomeDirectorPage.jsx'
 import HomeStudentPage from './pages/HomeStudentPage.jsx'
 import PlansListPage from './pages/PlansListPage.jsx'
 import WizardModal from './components/WizardModal.jsx'
@@ -93,6 +94,23 @@ const coordinatorRoutes = [
   { path: '*', element: <Navigate to="/coordenador" replace /> },
 ]
 
+// Direção (F1-01): as telas de consulta, sem criação. A tela inicial é a
+// própria da direção (mínima; o painel estratégico completo é a F1-11).
+const directorRoutes = [
+  { index: true, element: <HomeDirectorPage /> },
+  { path: 'turmas', element: <ClassesListPage /> },
+  { path: 'turmas/:id', element: <ClassDetailPage /> },
+  { path: 'avaliacoes', element: <AssessmentsListPage /> },
+  { path: 'avaliacoes/:id', element: <AssessmentEditorPage /> },
+  { path: 'planos', element: <PlansListPage /> },
+  { path: 'planos/:id', element: <PlanEditorPage /> },
+  { path: 'relatorios', element: <ReportsPage /> },
+  { path: 'calendario', element: <CalendarPage /> },
+  { path: 'historico', element: <HistoryPage /> },
+  { path: 'configuracoes', element: <SettingsPage /> },
+  { path: '*', element: <Navigate to="/diretor" replace /> },
+]
+
 const studentRoutes = [
   { index: true, element: <HomeStudentPage /> },
   { path: 'turmas', element: <ClassesListPage /> },
@@ -138,6 +156,11 @@ const router = createBrowserRouter([
         path: 'aluno',
         element: <AreaLayout />,
         children: studentRoutes,
+      },
+      {
+        path: 'diretor',
+        element: <AreaLayout />,
+        children: directorRoutes,
       },
       { path: '*', element: <Navigate to="/" replace /> },
     ],

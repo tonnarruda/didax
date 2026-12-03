@@ -36,7 +36,8 @@ export const HISTORY_ORIGIN = {
 export const HISTORY_ROLE = {
   professor: 'Professor(a)',
   coordenador: 'Coordenação',
-  administrador: 'Direção',
+  administrador: 'Administração',
+  diretor: 'Direção',
 }
 
 /** "8 → 9"; sem valor antes, só o novo; sem valor depois, "removido". */
