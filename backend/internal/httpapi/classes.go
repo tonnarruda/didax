@@ -226,6 +226,44 @@ func (s *Server) setClassStatus(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, s.classWithAccess(r, c))
 }
 
+// schoolCoordinators lista os coordenadores e as turmas de cada um (F1-01b).
+func (s *Server) schoolCoordinators(w http.ResponseWriter, r *http.Request) {
+	if s.classes == nil {
+		s.writeError(w, r, lessonplan.Internal("módulo de turmas indisponível", nil))
+		return
+	}
+	list, err := s.classes.SchoolCoordinators(r.Context(), actorFrom(r.Context()))
+	if err != nil {
+		s.writeError(w, r, err)
+		return
+	}
+	items := make([]map[string]any, 0, len(list))
+	for _, c := range list {
+		items = append(items, map[string]any{"id": c.ID, "name": c.Name, "class_ids": c.ClassIDs})
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"items": items})
+}
+
+// setCoordinatorClasses define as turmas de um coordenador, em lote (F1-01b).
+func (s *Server) setCoordinatorClasses(w http.ResponseWriter, r *http.Request) {
+	if s.classes == nil {
+		s.writeError(w, r, lessonplan.Internal("módulo de turmas indisponível", nil))
+		return
+	}
+	var req struct {
+		ClassIDs []string `json:"class_ids"`
+	}
+	if err := decodeJSON(r, &req); err != nil {
+		s.writeError(w, r, err)
+		return
+	}
+	if _, err := s.classes.SetCoordinatorClasses(r.Context(), actorFrom(r.Context()), r.PathValue("id"), req.ClassIDs); err != nil {
+		s.writeError(w, r, err)
+		return
+	}
+	s.schoolCoordinators(w, r)
+}
+
 // schoolTeachers lista os professores da escola (coordenação e administração).
 func (s *Server) schoolTeachers(w http.ResponseWriter, r *http.Request) {
 	if s.classes == nil {

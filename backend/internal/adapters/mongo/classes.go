@@ -22,17 +22,19 @@ type classDoc struct {
 	// OwnerID e Subject são o espelho do primeiro vínculo (F1-02): uma versão
 	// anterior da API, ainda no ar durante o deploy ou num rollback, lê e
 	// regrava a turma por eles. A fonte da verdade é Teachers.
-	OwnerID   string          `bson:"owner_id"`
-	Name      string          `bson:"name"`
-	Grade     string          `bson:"grade"`
-	Subject   string          `bson:"subject"`
-	Status    string          `bson:"status,omitempty"`
-	Teachers  []assignmentDoc `bson:"teachers"`
-	Students  []studentDoc    `bson:"students"`
-	Weekdays  []int           `bson:"weekdays,omitempty"`
-	StartTime string          `bson:"start_time,omitempty"`
-	CreatedAt time.Time       `bson:"created_at"`
-	UpdatedAt time.Time       `bson:"updated_at"`
+	OwnerID string `bson:"owner_id"`
+	Name    string `bson:"name"`
+	Grade   string `bson:"grade"`
+	Subject string `bson:"subject"`
+	Status  string `bson:"status,omitempty"`
+	// CoordinatorIDs são os coordenadores responsáveis (F1-01b).
+	CoordinatorIDs []string        `bson:"coordinator_ids,omitempty"`
+	Teachers       []assignmentDoc `bson:"teachers"`
+	Students       []studentDoc    `bson:"students"`
+	Weekdays       []int           `bson:"weekdays,omitempty"`
+	StartTime      string          `bson:"start_time,omitempty"`
+	CreatedAt      time.Time       `bson:"created_at"`
+	UpdatedAt      time.Time       `bson:"updated_at"`
 }
 
 type assignmentDoc struct {
@@ -60,7 +62,7 @@ func toClassDoc(c *classroom.Class) classDoc {
 	}
 	d := classDoc{
 		ID: c.ID, TenantID: c.TenantID,
-		Name: c.Name, Grade: c.Grade, Teachers: teachers, Status: string(c.Status),
+		Name: c.Name, Grade: c.Grade, Teachers: teachers, Status: string(c.Status), CoordinatorIDs: c.Coordinators,
 		Students: students, Weekdays: c.Weekdays, StartTime: c.StartTime,
 		CreatedAt: c.CreatedAt, UpdatedAt: c.UpdatedAt,
 	}
@@ -88,7 +90,7 @@ func fromClassDoc(d classDoc) *classroom.Class {
 	}
 	return &classroom.Class{
 		ID: d.ID, TenantID: d.TenantID,
-		Name: d.Name, Grade: d.Grade, Teachers: teachers, Status: classroom.Status(d.Status),
+		Name: d.Name, Grade: d.Grade, Teachers: teachers, Status: classroom.Status(d.Status), Coordinators: d.CoordinatorIDs,
 		Students: students, Weekdays: d.Weekdays, StartTime: d.StartTime,
 		CreatedAt: d.CreatedAt, UpdatedAt: d.UpdatedAt,
 	}

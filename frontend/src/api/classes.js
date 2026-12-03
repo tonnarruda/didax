@@ -122,3 +122,13 @@ export function replaceTeacher(classId, { teacherId, subject, newSubject }) {
 export function unassignTeacher(classId, subject) {
   return request(`${base}/${encodeURIComponent(classId)}/teachers`, { method: 'DELETE', query: { subject } })
 }
+
+/** Coordenadores e as turmas de cada um (administração, F1-01b). */
+export function listSchoolCoordinators(signal) {
+  return request('/school/coordinators', { signal })
+}
+
+/** Define as turmas de um coordenador, em lote (administração). */
+export function setCoordinatorClasses(coordinatorId, classIds) {
+  return request(`/school/coordinators/${encodeURIComponent(coordinatorId)}/classes`, { method: 'PUT', body: { class_ids: classIds } })
+}

@@ -260,6 +260,7 @@ func cloneClass(c *classroom.Class) *classroom.Class {
 	cp := *c
 	cp.Students = append([]classroom.Student(nil), c.Students...)
 	cp.Teachers = append([]classroom.Assignment(nil), c.Teachers...)
+	cp.Coordinators = append([]string(nil), c.Coordinators...)
 	return &cp
 }
 

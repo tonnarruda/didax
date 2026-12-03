@@ -9,6 +9,7 @@ export const HISTORY_ACTION = {
   'periodo.reabrir': 'Reabriu período',
   'calendario.alterar': 'Alterou o calendário',
   'turma.situacao': 'Mudou a situação da turma',
+  'coordenacao.turmas': 'Mudou as turmas de um coordenador',
 }
 
 export const HISTORY_GROUPS = [

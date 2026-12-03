@@ -4,6 +4,7 @@ import { Link, useNavigate } from 'react-router-dom'
 import { createClass, deleteClass, listClasses, listSchoolTeachers } from '../api/classes.js'
 import { useAuth } from '../hooks/useAuth.jsx'
 import { CLASS_STATUS_LABEL } from '../lib/classSubjects.js'
+import CoordinatorAssignments from '../components/CoordinatorAssignments.jsx'
 import { useAsync } from '../hooks/useAsync.js'
 import { usePagination } from '../hooks/usePagination.js'
 import { useRole } from '../hooks/useRole.jsx'
@@ -34,6 +35,8 @@ export default function ClassesListPage() {
   // que cria vira o professor dela.
   const { user } = useAuth()
   const isAdmin = user?.role === 'administrador'
+  // Turmas de cada coordenador (F1-01b): só a administração.
+  const [assigning, setAssigning] = useState(false)
   const teachers = useAsync((signal) => (isAdmin ? listSchoolTeachers(signal) : Promise.resolve({ items: [] })), { deps: [isAdmin] })
 
   const items = data?.items ?? []
@@ -90,6 +93,11 @@ export default function ClassesListPage() {
                 <input type="checkbox" checked={showArchived} onChange={(e) => setShowArchived(e.target.checked)} />
                 Mostrar arquivadas
               </label>
+            )}
+            {isAdmin && (
+              <button type="button" className="btn btn--ghost" onClick={() => setAssigning(true)}>
+                Coordenação das turmas
+              </button>
             )}
             {!readOnly && (
               <button type="button" className="btn btn--primary" onClick={() => { setModalFeedback(null); setCreating(true) }}>
@@ -204,6 +212,8 @@ export default function ClassesListPage() {
           </>
         )}
       </div>
+
+      {isAdmin && assigning && <CoordinatorAssignments onClose={() => setAssigning(false)} />}
 
       {!readOnly && creating && (
         <Modal

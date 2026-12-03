@@ -66,7 +66,9 @@ type Class struct {
 	Status Status
 	// Teachers são os vínculos professor × disciplina, sem disciplina repetida.
 	Teachers []Assignment
-	Students []Student
+	// Coordinators são os coordenadores responsáveis pela turma (F1-01b, D3).
+	Coordinators []string
+	Students     []Student
 	// Weekdays são os dias da semana com aula (0=domingo … 6=sábado), em
 	// ordem. Vazio: a turma ainda não informou a grade.
 	Weekdays []int
@@ -159,6 +161,11 @@ func (c *Class) HasTeacher(userID string) bool {
 		}
 	}
 	return false
+}
+
+// HasCoordinator diz se o usuário coordena a turma.
+func (c *Class) HasCoordinator(userID string) bool {
+	return c != nil && slices.Contains(c.Coordinators, userID)
 }
 
 // TeacherIDs são os professores da turma, sem repetição, na ordem dos vínculos.
@@ -381,7 +388,7 @@ func (c *Class) CanEnroll(actor lessonplan.Actor) bool {
 	if c == nil || c.TenantID != actor.TenantID {
 		return false
 	}
-	return access.ScopeOf(actor.Role, access.Class, access.Enroll) == access.Tenant || c.CanEdit(actor)
+	return (access.ScopeOf(actor.Role, access.Class, access.Enroll) == access.Tenant && actor.SeesClass(c.ID)) || c.CanEdit(actor)
 }
 
 // CanView indica se o ator pode ver a turma (professor dela, coordenador/admin ou aluno matriculado).
@@ -389,7 +396,9 @@ func (c *Class) CanView(actor lessonplan.Actor) bool {
 	if c == nil || c.TenantID != actor.TenantID {
 		return false
 	}
-	if access.AllowsFor(actor, access.Class, access.View, c.HasTeacher(actor.UserID)) {
+	// Coordenação com turmas atribuídas só vê as suas (F1-01b): as outras
+	// dão 404, como turma de outra escola.
+	if access.AllowsFor(actor, access.Class, access.View, c.HasTeacher(actor.UserID)) && actor.SeesClass(c.ID) {
 		return true
 	}
 	if lessonplan.IsStudent(actor) && c.HasStudent(actor.UserID) {

@@ -4,6 +4,7 @@ import (
 	"context"
 	"github.com/tonnarruda/didax/backend/internal/domain/audit"
 	"log/slog"
+	"slices"
 	"sort"
 	"strings"
 	"time"
@@ -130,7 +131,158 @@ func (s *Service) List(ctx context.Context, actor lessonplan.Actor) ([]*classroo
 		}
 		return out, nil
 	}
-	return s.repo.ListClasses(ctx, actor.TenantID, access.ListOwner(actor, access.Class))
+	list, err := s.repo.ListClasses(ctx, actor.TenantID, access.ListOwner(actor, access.Class))
+	if err != nil || actor.Scope == nil {
+		return list, err
+	}
+	// Coordenação com turmas atribuídas vê só as suas (F1-01b).
+	out := list[:0:0]
+	for _, c := range list {
+		if actor.SeesClass(c.ID) {
+			out = append(out, c)
+		}
+	}
+	return out, nil
+}
+
+// CoordinatorScope é o recorte de visão do coordenador (F1-01b): as turmas
+// atribuídas a ele e os professores delas. Sem nenhuma turma atribuída,
+// devolve nil: ele continua vendo a escola toda até a administração
+// configurar (ninguém perde acesso no dia do deploy).
+func (s *Service) CoordinatorScope(ctx context.Context, tenantID, userID string) (*lessonplan.ViewScope, error) {
+	all, err := s.repo.ListClasses(ctx, tenantID, "")
+	if err != nil {
+		return nil, err
+	}
+	scope := &lessonplan.ViewScope{Classes: map[string]bool{}, Teachers: map[string]bool{}}
+	for _, c := range all {
+		if !c.HasCoordinator(userID) {
+			continue
+		}
+		scope.Classes[c.ID] = true
+		for _, t := range c.TeacherIDs() {
+			scope.Teachers[t] = true
+		}
+	}
+	if len(scope.Classes) == 0 {
+		return nil, nil
+	}
+	return scope, nil
+}
+
+// SetCoordinatorClasses define, de uma vez, as turmas de um coordenador
+// (F1-01b): as listadas passam a ser dele e as outras deixam de ser. Só a
+// administração. Atribuição em lote: a tela marca, por exemplo, todas as
+// turmas do 6º ano.
+func (s *Service) SetCoordinatorClasses(ctx context.Context, actor lessonplan.Actor, coordinatorID string, classIDs []string) ([]*classroom.Class, error) {
+	if err := actor.Validate(); err != nil {
+		return nil, err
+	}
+	if access.ScopeOf(actor.Role, access.Class, access.Manage) != access.Tenant {
+		return nil, lessonplan.Forbidden("as turmas de cada coordenador são definidas pela administração da escola")
+	}
+	if err := s.ensureRole(ctx, actor.TenantID, coordinatorID, lessonplan.RoleCoordinator, "coordenador"); err != nil {
+		return nil, err
+	}
+	want := map[string]bool{}
+	for _, id := range classIDs {
+		want[strings.TrimSpace(id)] = true
+	}
+	all, err := s.repo.ListClasses(ctx, actor.TenantID, "")
+	if err != nil {
+		return nil, err
+	}
+	known := map[string]bool{}
+	var before, after []string
+	now := s.clock.Now()
+	for _, c := range all {
+		known[c.ID] = true
+		had, should := c.HasCoordinator(coordinatorID), want[c.ID]
+		if had {
+			before = append(before, c.Name)
+		}
+		if should {
+			after = append(after, c.Name)
+		}
+		if had == should {
+			continue
+		}
+		if should {
+			c.Coordinators = append(c.Coordinators, coordinatorID)
+		} else {
+			c.Coordinators = slices.DeleteFunc(c.Coordinators, func(id string) bool { return id == coordinatorID })
+		}
+		c.UpdatedAt = now
+		if err := s.repo.UpdateClass(ctx, c); err != nil {
+			return nil, err
+		}
+	}
+	for id := range want {
+		if !known[id] {
+			return nil, lessonplan.NotFound("turma não encontrada: " + id)
+		}
+	}
+	if s.audit != nil {
+		sort.Strings(before)
+		sort.Strings(after)
+		s.audit.Record(ctx, actor, audit.Entry{Action: audit.CoordinatorClasses, Target: "coordinator:" + coordinatorID,
+			TargetLabel: s.userName(ctx, coordinatorID), Changes: audit.Diff([]string{"Turmas"},
+				map[string]string{"Turmas": strings.Join(before, ", ")}, map[string]string{"Turmas": strings.Join(after, ", ")})})
+	}
+	return all, nil
+}
+
+// SchoolCoordinators lista os coordenadores ativos da escola e as turmas de
+// cada um (tela da administração).
+func (s *Service) SchoolCoordinators(ctx context.Context, actor lessonplan.Actor) ([]CoordinatorRef, error) {
+	if err := actor.Validate(); err != nil {
+		return nil, err
+	}
+	if access.ScopeOf(actor.Role, access.Class, access.Manage) != access.Tenant {
+		return nil, lessonplan.Forbidden("as turmas de cada coordenador são definidas pela administração da escola")
+	}
+	out := []CoordinatorRef{}
+	if s.users == nil {
+		return out, nil
+	}
+	users, err := s.users.ListUsersByTenant(ctx, actor.TenantID)
+	if err != nil {
+		return nil, err
+	}
+	classes, err := s.repo.ListClasses(ctx, actor.TenantID, "")
+	if err != nil {
+		return nil, err
+	}
+	for _, u := range users {
+		if u.Role != lessonplan.RoleCoordinator || u.Status.Effective() == domainid.StatusDisabled {
+			continue
+		}
+		ref := CoordinatorRef{ID: u.ID, Name: u.Name, ClassIDs: []string{}}
+		for _, c := range classes {
+			if c.HasCoordinator(u.ID) {
+				ref.ClassIDs = append(ref.ClassIDs, c.ID)
+			}
+		}
+		out = append(out, ref)
+	}
+	sort.Slice(out, func(i, j int) bool { return strings.ToLower(out[i].Name) < strings.ToLower(out[j].Name) })
+	return out, nil
+}
+
+// CoordinatorRef é um coordenador e as turmas dele.
+type CoordinatorRef struct {
+	ID       string
+	Name     string
+	ClassIDs []string
+}
+
+func (s *Service) userName(ctx context.Context, id string) string {
+	if s.users != nil {
+		if u, err := s.users.FindUserByID(ctx, id); err == nil {
+			return u.Name
+		}
+	}
+	return id
 }
 
 // Get devolve uma turma se o ator puder gerenciá-la.
@@ -338,22 +490,28 @@ func hasSubject(c *classroom.Class, subject string) bool {
 
 // ensureTeacher confere que o usuário é professor ativo da escola.
 func (s *Service) ensureTeacher(ctx context.Context, tenantID, userID string) error {
+	return s.ensureRole(ctx, tenantID, userID, lessonplan.RoleProfessor, "professor")
+}
+
+// ensureRole confere que o usuário existe, é da escola, tem o papel e está ativo.
+func (s *Service) ensureRole(ctx context.Context, tenantID, userID string, role lessonplan.Role, label string) error {
 	userID = strings.TrimSpace(userID)
+	field := map[lessonplan.Role]string{lessonplan.RoleProfessor: "teacher_id", lessonplan.RoleCoordinator: "coordinator_id"}[role]
 	if userID == "" {
-		return lessonplan.Invalid("informe o professor", lessonplan.FieldError{Field: "teacher_id", Reason: "required"})
+		return lessonplan.Invalid("informe o "+label, lessonplan.FieldError{Field: field, Reason: "required"})
 	}
 	if s.users == nil {
 		return nil
 	}
 	u, err := s.users.FindUserByID(ctx, userID)
-	if lessonplan.CodeOf(err) == lessonplan.CodeNotFound || (err == nil && (u.TenantID != tenantID || u.Role != lessonplan.RoleProfessor)) {
-		return lessonplan.Invalid("professor não encontrado nesta escola", lessonplan.FieldError{Field: "teacher_id", Reason: "not_a_teacher"})
+	if lessonplan.CodeOf(err) == lessonplan.CodeNotFound || (err == nil && (u.TenantID != tenantID || u.Role != role)) {
+		return lessonplan.Invalid(label+" não encontrado nesta escola", lessonplan.FieldError{Field: field, Reason: "not_a_" + string(role)})
 	}
 	if err != nil {
 		return err
 	}
 	if u.Status.Effective() == domainid.StatusDisabled {
-		return lessonplan.Invalid("professor desativado", lessonplan.FieldError{Field: "teacher_id", Reason: "disabled"})
+		return lessonplan.Invalid(label+" desativado", lessonplan.FieldError{Field: field, Reason: "disabled"})
 	}
 	return nil
 }

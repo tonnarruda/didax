@@ -150,8 +150,9 @@ func (s *Service) load(ctx context.Context, actor lessonplan.Actor, classID stri
 		if err != nil {
 			return nil, err
 		}
-		d.classes = classes
-		for _, c := range classes {
+		// Recorte da coordenação (F1-01b): as turmas dela.
+		d.classes = access.InScope(actor, classes, func(a lessonplan.Actor, c *classroom.Class) bool { return a.SeesClass(c.ID) })
+		for _, c := range d.classes {
 			if !c.IsActive() {
 				d.inactive[c.ID] = true
 			}
@@ -161,7 +162,7 @@ func (s *Service) load(ctx context.Context, actor lessonplan.Actor, classID stri
 	if err != nil {
 		return nil, err
 	}
-	d.submissions = subs
+	d.submissions = access.InScope(actor, subs, func(a lessonplan.Actor, v *correction.Submission) bool { return a.SeesClass(v.ClassID) })
 	assessments, err := s.assessments.ListAssessments(ctx, actor.TenantID, owner, ports.AssessmentFilter{})
 	if err != nil {
 		return nil, err

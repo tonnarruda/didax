@@ -245,7 +245,8 @@ func (s *Service) Get(ctx context.Context, actor lessonplan.Actor, id string) (*
 		}
 		return nil, lessonplan.NotFound("submissão não encontrada")
 	}
-	if !access.AllowsOn(actor, access.Correction, access.View, value.OwnerID) {
+	// Correção é da turma: além do dono, o recorte da coordenação pela turma (F1-01b).
+	if !access.AllowsOn(actor, access.Correction, access.View, value.OwnerID) || !actor.SeesClass(value.ClassID) {
 		return nil, lessonplan.NotFound("submissão não encontrada")
 	}
 	return value, nil
@@ -305,7 +306,12 @@ func (s *Service) List(ctx context.Context, actor lessonplan.Actor, filter ListF
 		}
 		return items, nil
 	}
-	return s.repo.ListSubmissions(ctx, actor.TenantID, access.ListOwner(actor, access.Correction), filter)
+	list, err := s.repo.ListSubmissions(ctx, actor.TenantID, access.ListOwner(actor, access.Correction), filter)
+	if err != nil {
+		return nil, err
+	}
+	// Correção é da turma: a coordenação vê as das turmas dela (F1-01b).
+	return access.InScope(actor, list, func(a lessonplan.Actor, v *correction.Submission) bool { return a.SeesClass(v.ClassID) }), nil
 }
 
 // Grade corrige uma submissão.

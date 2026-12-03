@@ -151,7 +151,12 @@ func Allows(actor lessonplan.Actor, r Resource, a Action) bool {
 }
 
 // AllowsOn diz se o ator faz a ação sobre um recurso específico, dado o dono.
+// Ver com alcance da escola respeita o recorte da coordenação (F1-01b): só o
+// conteúdo dos professores das turmas atribuídas a ela.
 func AllowsOn(actor lessonplan.Actor, r Resource, a Action, ownerID string) bool {
+	if a == View && ScopeOf(actor.Role, r, a) == Tenant && !actor.SeesOwner(ownerID) {
+		return false
+	}
 	return AllowsFor(actor, r, a, ownerID != "" && ownerID == actor.UserID)
 }
 
@@ -175,4 +180,20 @@ func ListOwner(actor lessonplan.Actor, r Resource) string {
 		return ""
 	}
 	return actor.UserID
+}
+
+// InScope filtra uma lista pelo recorte da coordenação (F1-01b): fica o que
+// key diz que o ator vê (dono, para conteúdo; turma, para correção). Sem
+// recorte, a lista volta inteira.
+func InScope[T any](actor lessonplan.Actor, items []T, sees func(lessonplan.Actor, T) bool) []T {
+	if actor.Scope == nil {
+		return items
+	}
+	out := items[:0:0]
+	for _, it := range items {
+		if sees(actor, it) {
+			out = append(out, it)
+		}
+	}
+	return out
 }

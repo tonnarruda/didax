@@ -1,6 +1,6 @@
 # Ordem de implementação
 
-Esta é a sequência das 50 tarefas de [tasks.md](tasks.md), criada em 2026-12-03. Ela respeita as dependências entre tarefas e as decisões D1 a D5.
+Esta é a sequência das 51 tarefas de [tasks.md](tasks.md), criada em 2026-12-03. Ela respeita as dependências entre tarefas e as decisões D1 a D5.
 
 **Tamanho:** P (até 2 dias) · M (3 a 5 dias) · G (1 a 2 semanas), para 1 dev.
 
@@ -102,12 +102,18 @@ Esta é a sequência das 50 tarefas de [tasks.md](tasks.md), criada em 2026-12-0
 | 47 | **F4-02** Portal dos responsáveis | G | F0-05, F4-03 | |
 | 48 | **F4-06** API pública e integrações | G | levantamento de demanda | Só começa depois de as escolas clientes pedirem. |
 
+## Onda 8: ano letivo
+
+| # | Task | Tam. | Depende de | Por que aqui |
+|---|---|---|---|---|
+| 49 | **F1-18** Ano letivo da turma e virada do ano | G | F1-02, F1-01b | Separada da F1-01b em 2026-12-03 (a turma não tem ano letivo hoje). O prazo real é a primeira virada de ano da escola piloto: precisa estar pronta antes de criar as turmas de 2027. |
+
 ## Contínuas (sem posição fixa)
 
 | # | Task | Como entra |
 |---|---|---|
-| 49 | **F0-09** Contrato da API e tipos gerados no frontend | Cada tarefa que mexe num módulo documenta as rotas dele no OpenAPI. |
-| 50 | **F0-10** Redução de duplicação | Cada tarefa que mexe num módulo troca o teste com `memrepo` por teste com Mongo real. Não existe tarefa só de refatoração. |
+| 50 | **F0-09** Contrato da API e tipos gerados no frontend | Cada tarefa que mexe num módulo documenta as rotas dele no OpenAPI. |
+| 51 | **F0-10** Redução de duplicação | Cada tarefa que mexe num módulo troca o teste com `memrepo` por teste com Mongo real. Não existe tarefa só de refatoração. |
 
 ---
 

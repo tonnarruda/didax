@@ -218,13 +218,34 @@ São riscos que já existem em produção, ou que bloqueiam as fases seguintes. 
   - **Testes:** matriz de acesso e HTTP (lê 10 rotas da escola; 10 escritas recusadas; tela inicial com números, ordem e mesma média de Relatórios; professor recebe 403). Testes de área e sessão no frontend.
   - **Verificação no navegador (MCP):** 3 casos aprovados (tela inicial, turma só leitura, backoffice).
     - **Corrigido no teste:** a saudação dizia "Olá, Dir.!", porque o título "Dir." não era reconhecido.
-- [ ] **F1-01b · Vínculo coordenador × turmas (ou segmento)** · M · depende de F0-05 e D3
+- [x] **F1-01b · Vínculo coordenador × turmas (ou segmento)** · M (saiu G) · depende de F0-05 e D3
   - Hoje o coordenador vê a escola inteira (`CanViewTenant`, `domain/lessonplan/permissions.go:52-53`).
   - **Solução:** o administrador atribui turmas, ou um segmento, a cada coordenador. Dashboards, relatórios e diagnósticos do coordenador passam a ser filtrados por esse vínculo.
   - **Migração:** coordenadores sem vínculo continuam vendo tudo até o administrador configurar. Assim ninguém perde acesso no dia do deploy.
   - **Atribuição em lote:** o administrador seleciona várias turmas (por exemplo, todas do 6º ano) e as atribui a um coordenador de uma vez.
   - **Virada do ano letivo:** ao criar as turmas do ano novo, o sistema oferece copiar as atribuições do ano anterior. Isso evita refazer o trabalho turma por turma todo ano.
   - **Aceite:** um coordenador com a turma A atribuída recebe 404 ao abrir a turma B.
+  - **Decisões (2026-12-03):**
+    - O coordenador vê o conteúdo (planos, avaliações, materiais, questões e fluência) **dos professores das turmas dele**, com ou sem turma marcada. A fila de aprovação de planos vira a dos professores dele.
+    - **A virada do ano letivo saiu desta tarefa** e virou a F1-18 (Onda 8): a turma não tem ano letivo no modelo.
+    - O "segmento" é a série: a atribuição em lote marca a série inteira.
+  - **Como ficou:**
+    - A turma guarda os coordenadores dela (`coordinator_ids`).
+    - Na autenticação, o coordenador com turma atribuída ganha um recorte (`Actor.Scope`: as turmas dele e os professores delas). Sem nenhuma turma atribuída, não há recorte e ele vê a escola toda (a migração pedida).
+    - O recorte vale em um ponto central e nas listas:
+      - `access.AllowsOn` (ver com alcance da escola) e `access.InScope` (filtro das listas);
+      - a visão da turma (`Class.CanView` e `CanEnroll`) e os planos (`Plan.Can` e a consulta do Mongo);
+      - as correções (pela turma), o resumo de relatórios, a tela inicial da coordenação e o histórico de alterações (o gancho `coordinatorClasses` da F0-06).
+    - A direção e a administração não têm recorte.
+    - **Atribuição:** só a administração (`GET /v1/school/coordinators`, `PUT /v1/school/coordinators/{id}/classes`). Ela define de uma vez as turmas do coordenador, que precisa ser coordenador ativo da escola. A mudança entra no histórico de alterações.
+    - **Tela:** "Coordenação das turmas" na lista de turmas da administração, com as turmas agrupadas por série e "marcar a série inteira". Sem turma marcada, o coordenador vê a escola inteira; a tela diz isso.
+  - **Testes:**
+    - HTTP: sem atribuição vê tudo; atribuição só pela administração, só para coordenador e só turma que existe; turma fora dá 404 (aceite); avaliações e correções de fora somem e dão 404; relatórios e tela inicial recortados; matrícula fora dá 404; direção sem recorte; tirar todas volta a ver tudo.
+    - Planos no Mongo e na memória com e sem recorte; funções de agrupar e marcar a série.
+    - Falsificação: sem o recorte na visão da turma, a turma fora deixa de dar 404.
+  - **Verificação no navegador (MCP):** 2 casos aprovados (a administração atribui o 8º ano inteiro; a coordenação vê só a 8º A, e a 7º A dá "não encontrado").
+    - **Corrigido no teste:** o aviso "agora vê 1 turma" sumia logo depois de salvar (o efeito que sincroniza a seleção também limpava o aviso).
+  - **Pendente pequeno:** com recorte, o subtítulo de Avaliações continua dizendo "avaliações da escola".
 - [x] **F1-02 · Turma com vários professores e várias disciplinas** · G
   - Novo vínculo `turma × disciplina × professor`, substituindo `OwnerID` e `Subject` únicos (`domain/classroom/class.go:30,33`).
   - Migração: os dados atuais viram um vínculo cada.
@@ -456,6 +477,19 @@ São riscos que já existem em produção, ou que bloqueiam as fases seguintes. 
 **Fim da Fase 1:** as perguntas da §15 respondidas com a coordenação e a direção piloto, e o checklist da §16 completo.
 
 ---
+
+- [ ] **F1-18 · Ano letivo da turma e virada do ano** · G · depende de F1-02 e F1-01b · **Onda 8**
+  - **Origem (2026-12-03):** separada da F1-01b. A "virada do ano letivo" exige que a turma tenha ano letivo, o que hoje não existe: a turma de 2026 e a de 2027 seriam a mesma.
+  - **Solução:**
+    - A turma ganha ano letivo. As turmas atuais migram para o ano em que foram criadas.
+    - A lista de turmas, os relatórios e os indicadores filtram pelo ano, com o ano atual como padrão.
+    - **Virada do ano:** a administração cria as turmas do ano novo a partir das do ano anterior (nome, série e disciplinas). O sistema oferece copiar os professores (F1-02) e os coordenadores (F1-01b) de cada turma.
+    - As turmas do ano anterior ficam encerradas (F1-03), sem perder boletim, chamada e histórico.
+  - **Impacto:** boletim e fechamento de período já são por ano letivo (`terms`); a turma passa a apontar para o ano dela. O boletim do aluno precisa considerar a turma do ano pedido.
+  - **Aceite:**
+    - Copiar as atribuições do ano anterior cria as turmas novas com os mesmos professores e coordenadores, em uma ação.
+    - As turmas do ano anterior continuam consultáveis.
+    - A turma de 2026 não aparece nos indicadores de 2027.
 
 ## Fase 2: Diagnóstico e recuperação (P0, o diferencial)
 

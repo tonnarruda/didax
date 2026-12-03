@@ -12,6 +12,26 @@ type Actor struct {
 	Role     Role
 	TenantID string
 	ClassIDs []string
+	// Scope recorta o que a coordenação vê (F1-01b, D3): as turmas
+	// atribuídas a ela e os professores dessas turmas. Nil: sem recorte (a
+	// escola toda), inclusive para o coordenador ainda sem turma atribuída.
+	Scope *ViewScope
+}
+
+// ViewScope é o recorte de visão de um coordenador com turmas atribuídas.
+type ViewScope struct {
+	Classes  map[string]bool
+	Teachers map[string]bool
+}
+
+// SeesClass diz se o recorte deixa ver a turma.
+func (a Actor) SeesClass(classID string) bool {
+	return a.Scope == nil || a.Scope.Classes[classID]
+}
+
+// SeesOwner diz se o recorte deixa ver o conteúdo deste professor.
+func (a Actor) SeesOwner(ownerID string) bool {
+	return a.Scope == nil || a.Scope.Teachers[ownerID]
 }
 
 // Validate verifica se o ator está completo.
@@ -64,6 +84,12 @@ func (p *Plan) Can(a Actor, c Capability) bool {
 			return false
 		}
 		return intersectsClassIDs(p.Info.ClassIDs, a.ClassIDs)
+	}
+
+	// Coordenação com turmas atribuídas vê os planos dos professores delas
+	// (F1-01b); o resto da escola fica de fora.
+	if a.Role == RoleCoordinator && !a.SeesOwner(p.OwnerID) {
+		return false
 	}
 
 	// Coordenador visualiza, aprova (publica), compartilha e exporta; não cria,

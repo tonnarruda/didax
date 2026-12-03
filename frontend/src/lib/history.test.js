@@ -10,7 +10,7 @@ test('changeText mostra antes → depois, só o novo, ou removido', () => {
 })
 
 test('toda ação do backend tem rótulo', () => {
-  for (const a of ['nota.lancar', 'nota.alterar', 'nota.sugerir', 'avaliacao.publicar', 'periodo.fechar', 'periodo.reabrir', 'calendario.alterar', 'turma.situacao']) {
+  for (const a of ['nota.lancar', 'nota.alterar', 'nota.sugerir', 'avaliacao.publicar', 'periodo.fechar', 'periodo.reabrir', 'calendario.alterar', 'turma.situacao', 'coordenacao.turmas']) {
     assert.ok(HISTORY_ACTION[a], a)
   }
 })

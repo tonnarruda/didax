@@ -503,7 +503,15 @@ func (r *Repo) listFilter(actor lessonplan.Actor, q lessonplan.Query) bson.M {
 	// regra que o memrepo aplica: as duas implementações precisam concordar.
 	switch actor.Role {
 	case lessonplan.RoleCoordinator, lessonplan.RoleAdmin, lessonplan.RoleDirector:
-		// Enxergam todo o tenant: nenhuma cláusula extra.
+		// Enxergam todo o tenant; a coordenação com turmas atribuídas, só os
+		// planos dos professores delas (F1-01b), como em Plan.Can.
+		if actor.Scope != nil {
+			owners := make([]string, 0, len(actor.Scope.Teachers))
+			for id := range actor.Scope.Teachers {
+				owners = append(owners, id)
+			}
+			and = append(and, bson.M{"owner_id": bson.M{"$in": owners}})
+		}
 	case lessonplan.RoleProfessor:
 		and = append(and, bson.M{"$or": visibilityClauses(actor)})
 	case lessonplan.RoleStudent:

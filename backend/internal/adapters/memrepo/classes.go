@@ -91,6 +91,7 @@ func cloneClass(c *classroom.Class) *classroom.Class {
 	}
 	cp := *c
 	cp.Teachers = append([]classroom.Assignment{}, c.Teachers...)
+	cp.Coordinators = append([]string(nil), c.Coordinators...)
 	if c.Students != nil {
 		cp.Students = append([]classroom.Student(nil), c.Students...)
 	} else {
