@@ -248,6 +248,8 @@ func (r *Repo) EnsureIndexes(ctx context.Context) error {
 	if _, err := r.assessments.Indexes().CreateMany(ctx, []mongo.IndexModel{
 		{Keys: bson.D{{Key: "tenant_id", Value: 1}, {Key: "owner_id", Value: 1}, {Key: "status", Value: 1}, {Key: "updated_at", Value: -1}}},
 		{Keys: bson.D{{Key: "tenant_id", Value: 1}, {Key: "subject", Value: 1}, {Key: "grade", Value: 1}}},
+		// Histórico de avaliações da turma (F1-05).
+		{Keys: bson.D{{Key: "tenant_id", Value: 1}, {Key: "class_ids", Value: 1}, {Key: "updated_at", Value: -1}}},
 		{
 			Keys: bson.D{{Key: "tenant_id", Value: 1}, {Key: "owner_id", Value: 1}, {Key: "idempotency_key", Value: 1}},
 			Options: options.Index().SetUnique(true).SetPartialFilterExpression(bson.M{

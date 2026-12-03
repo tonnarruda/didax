@@ -2,6 +2,7 @@ package memrepo
 
 import (
 	"context"
+	"slices"
 	"sort"
 	"strings"
 
@@ -165,6 +166,9 @@ func (r *Repo) ListAssessments(_ context.Context, tenantID, ownerID string, filt
 			continue
 		}
 		if filter.Text != "" && !strings.Contains(strings.ToLower(value.Title), strings.ToLower(filter.Text)) {
+			continue
+		}
+		if filter.ClassID != "" && !slices.Contains(value.ClassIDs, filter.ClassID) {
 			continue
 		}
 		out = append(out, cloneAssessment(value))

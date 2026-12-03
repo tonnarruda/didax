@@ -29,7 +29,9 @@ import { ownAttendance } from '../lib/classGroups.js'
 import { useAuth } from '../hooks/useAuth.jsx'
 import './ClassesPages.css'
 import './ModulePages.css'
-import { scoreLabel } from '../lib/format.js'
+import { assessmentKinds, scoreLabel } from '../lib/format.js'
+import { classAssessmentHistory } from '../lib/classHistory.js'
+import { getTerm } from '../api/terms.js'
 import { WEEKDAYS, scheduleLabel } from '../lib/schedule.js'
 import { useConfirm } from '../components/Confirm.jsx'
 
@@ -45,6 +47,11 @@ const TABS = [
   { id: 'ai', label: 'Uso de IA', staffOnly: true },
   { id: 'attendance', label: 'Frequência' },
 ]
+
+const kindLabel = (kind) => assessmentKinds.find((k) => k.value === kind)?.label ?? ''
+// Avaliação é feminino: o statusLabel comum diz "Publicado".
+const ASSESSMENT_STATUS = { draft: 'Rascunho', published: 'Publicada', archived: 'Arquivada', trashed: 'Na lixeira' }
+const plural = (n, one, many) => `${n} ${n === 1 ? one : many}`
 
 export default function ClassDetailPage() {
   const confirm = useConfirm()
@@ -74,17 +81,20 @@ export default function ClassDetailPage() {
     reload: reloadAttendance,
   } = useAsync((signal) => listAttendance(id, signal), { deps: [id] })
 
-  const classAssessments = useAsync((signal) => assessmentsApi.list({}, signal), { deps: [id] })
-  const classMaterials = useAsync((signal) => materialsApi.list({}, signal), { deps: [id] })
+  // Só as da turma, filtradas na API (F1-05): antes vinham as da escola toda,
+  // com questões e gabaritos, e o navegador descartava as outras turmas.
+  const classAssessments = useAsync((signal) => assessmentsApi.list({ class_id: id }, signal), { deps: [id] })
+  const classMaterials = useAsync((signal) => materialsApi.list({ class_id: id }, signal), { deps: [id] })
   const classGrades = useAsync((signal) => correctionsApi.list({ class_id: id }, signal), { deps: [id] })
   const classReport = useAsync((signal) => getSummary({ classId: id }, signal), { deps: [id] })
 
-  const linkedAssessments = (classAssessments.data?.items ?? []).filter((item) =>
-    (item.class_ids ?? []).includes(id),
+  const term = useAsync((signal) => getTerm('', signal), { deps: [] })
+  const assessmentHistory = classAssessmentHistory(
+    classAssessments.data?.items ?? [],
+    classGrades.data?.items ?? [],
+    term.data?.periods ?? [],
   )
-  const linkedMaterials = (classMaterials.data?.items ?? []).filter((item) =>
-    (item.class_ids ?? []).includes(id),
-  )
+  const linkedMaterials = classMaterials.data?.items ?? []
   const graded = classGrades.data?.items ?? []
 
   const [feedback, setFeedback] = useState(null)
@@ -567,21 +577,37 @@ export default function ClassDetailPage() {
               </header>
               {classAssessments.loading && <PanelLoading rows={3} />}
               {classAssessments.error && <PanelError error={classAssessments.error} onRetry={classAssessments.reload} />}
-              {!classAssessments.loading && !classAssessments.error && linkedAssessments.length === 0 && (
+              {!classAssessments.loading && !classAssessments.error && assessmentHistory.length === 0 && (
                 <PanelEmpty
                   message="Nenhuma avaliação vinculada a esta turma."
                   actionLabel={readOnly ? undefined : 'Criar avaliação'}
                   onAction={readOnly ? undefined : () => navigate(href('/avaliacoes'))}
                 />
               )}
-              {!classAssessments.loading && linkedAssessments.length > 0 && (
-                <ul className="module-list">
-                  {linkedAssessments.map((item) => (
+              {!classAssessments.loading && assessmentHistory.length > 0 && (
+                <ul className="module-list" data-testid="class-assessment-history">
+                  {assessmentHistory.map((item) => (
                     <li key={item.id} className="module-list__row">
                       <Link to={href(`/avaliacoes/${item.id}`)} className="module-list__main">
                         <span>
                           <strong>{item.title}</strong>
-                          <span className="module-list__meta">{item.status}{item.subject ? ` • ${item.subject}` : ''}</span>
+                          <span className="module-list__meta">
+                            {[kindLabel(item.kind), item.periodName, ASSESSMENT_STATUS[item.status] ?? item.status]
+                              .filter(Boolean)
+                              .join(' · ')}
+                            {item.countsForGrade === false && ' · não conta para a média'}
+                          </span>
+                          {/* Números da turma: o aluno só recebe os próprios envios, e a
+                              "média" dele seria a própria nota. */}
+                          {!isStudent && (
+                            <span className="module-list__meta module-list__meta--line">
+                              {item.submitted === 0
+                                ? 'Nenhuma entrega'
+                                : `${plural(item.submitted, 'entrega', 'entregas')} · ${plural(item.graded, 'corrigida', 'corrigidas')}` +
+                                  (item.pending > 0 ? ` · ${plural(item.pending, 'pendente', 'pendentes')}` : '') +
+                                  (item.average !== null ? ` · média ${scoreLabel(item.average)}` : '')}
+                            </span>
+                          )}
                         </span>
                       </Link>
                     </li>

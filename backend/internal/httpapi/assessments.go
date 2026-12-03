@@ -201,6 +201,7 @@ func (s *Server) listAssessments(w http.ResponseWriter, r *http.Request) {
 	values, err := s.assessments.List(r.Context(), actorFrom(r.Context()), assessments.ListFilter{
 		Text: r.URL.Query().Get("q"), Subject: r.URL.Query().Get("subject"),
 		Grade: r.URL.Query().Get("grade"), Status: assessment.Status(r.URL.Query().Get("status")),
+		ClassID: r.URL.Query().Get("class_id"),
 	})
 	if err != nil {
 		s.writeError(w, r, err)

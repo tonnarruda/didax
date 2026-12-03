@@ -82,3 +82,24 @@ func TestListQuestionsWholeTenant(t *testing.T) {
 		t.Fatalf("só da Ana: %+v, %v", mine, err)
 	}
 }
+
+// F1-05: o histórico da turma filtra no banco pelas turmas da avaliação.
+func TestListAssessmentsByClass(t *testing.T) {
+	repo := setup(t)
+	ctx := context.Background()
+	for id, classes := range map[string][]string{"asm_a": {"cls_a"}, "asm_ab": {"cls_a", "cls_b"}, "asm_b": {"cls_b"}} {
+		a := moduleAssessment(t, id, "usr_ana")
+		a.ClassIDs = classes
+		if err := repo.InsertAssessment(ctx, a); err != nil {
+			t.Fatal(err)
+		}
+	}
+	got, err := repo.ListAssessments(ctx, tenant, "", ports.AssessmentFilter{ClassID: "cls_a"})
+	ids := map[string]bool{}
+	for _, a := range got {
+		ids[a.ID] = true
+	}
+	if err != nil || len(got) != 2 || !ids["asm_a"] || !ids["asm_ab"] {
+		t.Fatalf("turma A = %v, %v", ids, err)
+	}
+}

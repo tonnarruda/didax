@@ -216,8 +216,15 @@ São riscos que já existem em produção, ou que bloqueiam as fases seguintes. 
   - Estados ativa, encerrada e arquivada. Turma encerrada fica fora dos indicadores do período corrente.
 - [ ] **F1-04 · Cadastro de turmas pelo administrador** · P
   - Hoje o administrador que cria uma turma vira o dono dela (`app/classes/service.go:77-80`). Depois de F1-02, o admin cria a turma e atribui os professores.
-- [ ] **F1-05 · Histórico de avaliações da turma** · P
-  - Corrigir a tela, que lista avaliações sem filtrar pela turma (`frontend/src/pages/ClassDetailPage.jsx:77`).
+- [x] **F1-05 · Histórico de avaliações da turma** · P
+  - **A premissa estava errada (2026-12-03).** A tela já filtrava pela turma desde o início, só que no navegador (`ClassDetailPage.jsx`, `linkedAssessments`). A afirmação "lista sem filtrar" veio da análise de lacunas.
+  - **O que foi corrigido de fato:**
+    - **Pedido filtrado na API.** Antes, a tela baixava as avaliações da escola toda, com questões e gabaritos, e descartava as das outras turmas no navegador. Isso pesava sobretudo para a coordenação e a direção. Agora a rota `GET /v1/assessments` aceita `class_id` (porta, Mongo com índice `tenant_id+class_ids+updated_at`, e memrepo). A tela também passa `class_id` para materiais, que já aceitavam.
+    - **Virou histórico** (`lib/classHistory.js`). Ordem do calendário (período mais recente primeiro), com tipo, período, situação em português e "não conta para a média". Para quem não é aluno, mostra também entregas, corrigidas, pendentes e média da turma nas corrigidas.
+    - O aluno não vê os números da turma: a lista de envios dele só tem os próprios, e a "média" seria a nota dele.
+  - **Testes:** HTTP (professor, coordenação, turma vazia e sem filtro), Mongo real, e a função do histórico (ordem, média sem a pendente, avaliação sem envio).
+  - **Verificação no navegador (MCP):** 3 casos aprovados (professora, coordenação com o pedido filtrado, e 768 px).
+    - **Corrigido no teste:** as duas linhas de informação saíam grudadas, e a situação aparecia no masculino ("Publicado").
 
 ### Indicadores e dashboards
 
