@@ -10,7 +10,7 @@ Fonte única das definições dos indicadores de dashboards e relatórios (PRD �
 ### O que conta
 
 - **Avaliação válida:**
-  - publicada (nem rascunho, nem arquivada, nem na lixeira);
+  - publicada ou arquivada (nem rascunho, nem na lixeira). Arquivar não apaga as notas, e o boletim também as conta;
   - de uma turma **ativa** (F1-03);
   - com período letivo conhecido.
 - **Nota válida:**

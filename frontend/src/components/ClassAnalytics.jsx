@@ -21,15 +21,15 @@ export default function ClassAnalytics({ analytics, title = 'Análise das turmas
       id: 'avg',
       label: 'Desempenho médio',
       valor: scoreLabel(analytics?.avg_score),
-      rodape: 'Média das correções',
+      rodape: 'Média dos alunos no ano letivo',
       serie: serie.length > 1 ? serie : null,
       tone: 'positive',
     },
     {
       id: 'risk',
-      label: 'Alunos em risco',
+      label: 'Alunos em atenção',
       valor: String(atRisk.length),
-      rodape: atRisk.length ? 'Com nota abaixo de 6,0' : 'Nenhum no momento',
+      rodape: atRisk.length ? `Média abaixo de ${scoreLabel(analytics?.min_grade ?? 6)}` : 'Nenhum no momento',
       tone: atRisk.length ? 'negative' : 'positive',
     },
     {

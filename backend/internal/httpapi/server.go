@@ -9,12 +9,14 @@ import (
 	"log/slog"
 	"net/http"
 	"net/netip"
+	"net/url"
 	"strconv"
 	"strings"
 	"time"
 
 	"github.com/tonnarruda/didax/backend/internal/adapters/bncc"
 	"github.com/tonnarruda/didax/backend/internal/app/aichat"
+	appanalytics "github.com/tonnarruda/didax/backend/internal/app/analytics"
 	"github.com/tonnarruda/didax/backend/internal/app/assessments"
 	appaudit "github.com/tonnarruda/didax/backend/internal/app/audit"
 	"github.com/tonnarruda/didax/backend/internal/app/backoffice"
@@ -348,6 +350,7 @@ func (s *Server) Handler() http.Handler {
 	authed.HandleFunc("GET /v1/fluency-attempts/{id}/audio", s.getFluencyAttemptAudio)
 
 	authed.HandleFunc("GET /v1/reports/summary", s.reportSummary)
+	authed.HandleFunc("GET /v1/analytics", s.getAnalytics)
 	authed.HandleFunc("GET /v1/reports/bncc-coverage", s.reportBNCCCoverage)
 	authed.HandleFunc("GET /v1/library", s.searchLibrary)
 	authed.HandleFunc("GET /v1/ai/threads/current/messages", s.denyStudents(s.listAIChatMessages))
@@ -1067,6 +1070,29 @@ func (s *Server) reportSummary(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, http.StatusOK, result)
+}
+
+// getAnalytics devolve os indicadores do recorte (F1-08): period vazio é o
+// período atual, "2026-2" um período, "2026" o ano todo.
+func (s *Server) getAnalytics(w http.ResponseWriter, r *http.Request) {
+	if s.reports == nil || s.reports.Analytics() == nil {
+		s.writeError(w, r, lessonplan.Internal("serviço de indicadores indisponível", nil))
+		return
+	}
+	q := r.URL.Query()
+	result, err := s.reports.Analytics().Compute(r.Context(), actorFrom(r.Context()), analyticsQuery(q))
+	if err != nil {
+		s.writeError(w, r, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, result)
+}
+
+func analyticsQuery(q url.Values) appanalytics.Query {
+	return appanalytics.Query{
+		Period: q.Get("period"), ClassID: q.Get("class_id"), Subject: q.Get("subject"), Grade: q.Get("grade"),
+		TeacherID: q.Get("teacher_id"), StudentID: q.Get("student_id"), AssessmentID: q.Get("assessment_id"),
+	}
 }
 
 // assessmentSkillResults devolve o resultado da avaliação por habilidade

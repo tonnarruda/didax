@@ -98,9 +98,9 @@ export default function ReportsPage() {
               <span className="reports-stat__foot">Notas lançadas nas correções</span>
             </section>
             <section className="card module-card reports-stat">
-              <span className="reports-stat__label">Alunos em risco</span>
+              <span className="reports-stat__label">Alunos em atenção</span>
               <strong className="reports-stat__value reports-stat__value--neg">{atRisk.length}</strong>
-              <span className="reports-stat__foot">Média abaixo de 6,0</span>
+              <span className="reports-stat__foot">Média abaixo de {scoreLabel(data?.min_grade ?? 6)}</span>
             </section>
             <section className="card module-card reports-stat">
               <span className="reports-stat__label">Evolução</span>
@@ -125,9 +125,9 @@ export default function ReportsPage() {
           </section>
 
           <section className="card module-card">
-            <h2 className="class-panel__title">Alunos em risco</h2>
+            <h2 className="class-panel__title">Alunos em atenção</h2>
             {atRisk.length === 0 ? (
-              <PanelEmpty message="Nenhum aluno em risco no momento." />
+              <PanelEmpty message="Nenhum aluno em atenção no momento." />
             ) : (
               <ul className="module-list">
                 {atRisk.map((s) => (

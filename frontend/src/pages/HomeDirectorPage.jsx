@@ -46,7 +46,7 @@ export default function HomeDirectorPage() {
         <Stat label="Turmas em andamento" value={data.active_classes} sub={data.ended_classes ? `${data.ended_classes} encerrada(s)` : null} to={href('/turmas')} />
         <Stat label="Alunos nas turmas ativas" value={data.students} />
         <Stat label="Média geral" value={data.avg_score == null ? '—' : scoreLabel(data.avg_score)} to={href('/relatorios')} />
-        <Stat label="Alunos em risco" value={data.at_risk} sub="média abaixo de 6,0" to={href('/relatorios')} tone={data.at_risk > 0 ? 'warn' : null} />
+        <Stat label="Alunos em atenção" value={data.at_risk} sub={`média abaixo de ${scoreLabel(data.min_grade ?? 6)}`} to={href('/relatorios')} tone={data.at_risk > 0 ? 'warn' : null} />
       </section>
 
       <section className="card coord-panel" aria-label="Turmas que precisam de atenção">
@@ -65,7 +65,7 @@ export default function HomeDirectorPage() {
                   <th scope="col">Disciplinas</th>
                   <th scope="col" className="num">Alunos</th>
                   <th scope="col" className="num">Média</th>
-                  <th scope="col" className="num">Em risco</th>
+                  <th scope="col" className="num">Em atenção</th>
                 </tr>
               </thead>
               <tbody>
@@ -80,7 +80,7 @@ export default function HomeDirectorPage() {
                     <td data-label="Média" className={`num${c.avg_score != null && c.avg_score < 6 ? ' director-table__neg' : ''}`}>
                       {c.avg_score == null ? '—' : scoreLabel(c.avg_score)}
                     </td>
-                    <td data-label="Em risco" className={`num${c.at_risk > 0 ? ' director-table__neg' : ''}`}>{c.at_risk}</td>
+                    <td data-label="Em atenção" className={`num${c.at_risk > 0 ? ' director-table__neg' : ''}`}>{c.at_risk}</td>
                   </tr>
                 ))}
               </tbody>
@@ -88,7 +88,7 @@ export default function HomeDirectorPage() {
           </div>
         )}
         <p className="director-note">
-          Média e alunos em risco calculados como na tela de Relatórios, só com turmas em andamento.
+          Média e alunos em atenção do ano letivo, só com turmas em andamento, calculados como na tela de Relatórios.
           Atualizado em {updatedFormat.format(new Date(data.updated_at))}.
         </p>
       </section>

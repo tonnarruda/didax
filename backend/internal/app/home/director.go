@@ -5,17 +5,17 @@ import (
 	"sort"
 	"strings"
 
+	"github.com/tonnarruda/didax/backend/internal/app/analytics"
 	"github.com/tonnarruda/didax/backend/internal/domain/access"
 	"github.com/tonnarruda/didax/backend/internal/domain/lessonplan"
 )
 
 // Tela inicial da direção (F1-01): visão da escola, só leitura. Mínima por
 // decisão de 2026-12-03: só números que o sistema já calcula de um jeito
-// único (o mesmo resumo da tela de Relatórios), para a direção, a
-// coordenação e os relatórios não mostrarem médias diferentes do mesmo dado.
-// O painel estratégico (evolução, série, disciplina) é a F1-11, sobre o
-// serviço único de indicadores (F1-08). Custo: uma leitura das turmas, dos
-// envios corrigidos e das avaliações da escola, não importa quantas turmas.
+// único (o serviço de indicadores, F1-08), para a direção, a coordenação e
+// os relatórios não mostrarem médias diferentes do mesmo dado. O painel
+// estratégico (evolução, série, disciplina) é a F1-11. Custo: uma leitura das
+// turmas, das avaliações e das notas da escola, não importa quantas turmas.
 
 // DirectorClassRow é uma turma ativa na comparação.
 type DirectorClassRow struct {
@@ -36,6 +36,7 @@ type DirectorResult struct {
 	Students      int                `json:"students"`
 	AvgScore      *float64           `json:"avg_score"`
 	AtRisk        int                `json:"at_risk"`
+	MinGrade      float64            `json:"min_grade"`
 	Classes       []DirectorClassRow `json:"classes"`
 }
 
@@ -50,17 +51,29 @@ func (s *Service) GetDirectorHome(ctx context.Context, actor lessonplan.Actor) (
 		return nil, lessonplan.Forbidden("a visão da escola é da direção, da administração e da coordenação")
 	}
 	out := &DirectorResult{UpdatedAt: s.clock.Now().UTC().Format("2006-01-02T15:04:05Z"), Classes: []DirectorClassRow{}}
-	// Uma leitura só do banco para a escola e todas as turmas (o mesmo
-	// cálculo da tela de Relatórios).
-	school, perClass, classes, err := s.reports.SchoolBreakdown(ctx, actor)
+	ana := s.reports.Analytics()
+	if ana == nil {
+		return nil, lessonplan.Internal("serviço de indicadores indisponível", nil)
+	}
+	// Os números saem do serviço único de indicadores (F1-08), no ano letivo
+	// atual: os mesmos de Relatórios e da coordenação.
+	ind, err := ana.Compute(ctx, actor, analytics.Query{WholeYear: true})
 	if err != nil {
 		return nil, err
 	}
-	out.AvgScore, out.AtRisk = school.AvgScore, len(school.AtRiskStudents)
+	out.AvgScore, out.AtRisk = ind.Overview.Average, ind.Overview.Attention
+	out.EndedClasses, out.MinGrade = ind.Overview.InactiveClasses, ind.MinGrade
+	perClass := map[string]analytics.Group{}
+	for _, g := range ind.ByClass {
+		perClass[g.Key] = g
+	}
+	classes, err := s.classes.ListClasses(ctx, actor.TenantID, "")
+	if err != nil {
+		return nil, err
+	}
 	students := map[string]bool{}
 	for _, c := range classes {
-		if !c.IsActive() {
-			out.EndedClasses++
+		if !c.IsActive() || !actor.SeesClass(c.ID) {
 			continue
 		}
 		out.ActiveClasses++
@@ -68,8 +81,8 @@ func (s *Service) GetDirectorHome(ctx context.Context, actor lessonplan.Actor) (
 			students[st.ID] = true
 		}
 		row := DirectorClassRow{ID: c.ID, Name: c.Name, Grade: c.Grade, Subjects: c.SubjectLabel(), Students: len(c.Students)}
-		if sum := perClass[c.ID]; sum != nil {
-			row.AvgScore, row.AtRisk = sum.AvgScore, len(sum.AtRiskStudents)
+		if g, ok := perClass[c.ID]; ok {
+			row.AvgScore, row.AtRisk = g.Average, g.Attention
 		}
 		out.Classes = append(out.Classes, row)
 	}

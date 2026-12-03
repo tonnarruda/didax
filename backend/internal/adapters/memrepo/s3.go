@@ -192,3 +192,27 @@ func (r *Repo) RelinkSubmissionsStudent(_ context.Context, tenantID, classID, ol
 	}
 	return nil
 }
+
+// ListScores devolve os envios das avaliações, só com os campos dos indicadores (F1-08).
+func (r *Repo) ListScores(_ context.Context, tenantID string, assessmentIDs []string) ([]ports.ScoreRow, error) {
+	want := map[string]bool{}
+	for _, id := range assessmentIDs {
+		want[id] = true
+	}
+	r.mu.RLock()
+	defer r.mu.RUnlock()
+	out := []ports.ScoreRow{}
+	for _, v := range r.submissions {
+		if v.TenantID != tenantID || !want[v.AssessmentID] {
+			continue
+		}
+		row := ports.ScoreRow{ID: v.ID, AssessmentID: v.AssessmentID, ClassID: v.ClassID, StudentID: v.StudentID, StudentName: v.StudentName, Status: v.Status}
+		if v.Score != nil {
+			s := *v.Score
+			row.Score = &s
+		}
+		out = append(out, row)
+	}
+	sort.Slice(out, func(i, j int) bool { return out[i].ID < out[j].ID })
+	return out, nil
+}

@@ -1,0 +1,39 @@
+package httpapi_test
+
+import (
+	"encoding/json"
+	"net/http"
+	"testing"
+
+	"github.com/tonnarruda/didax/backend/internal/httpapi"
+)
+
+// F1-08: GET /v1/analytics responde com o estado vazio explícito, recusa o
+// aluno e valida o período.
+func TestAnalyticsEndpoint(t *testing.T) {
+	a := newAPI(t)
+	rec := a.do(http.MethodGet, "/v1/analytics", nil)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("professor = %d: %s", rec.Code, rec.Body)
+	}
+	var body struct {
+		Empty     bool   `json:"empty"`
+		UpdatedAt string `json:"updated_at"`
+		Period    struct{ ID string }
+		Periods   []struct{ ID string }
+		MinGrade  float64 `json:"min_grade"`
+	}
+	if err := json.Unmarshal(rec.Body.Bytes(), &body); err != nil {
+		t.Fatal(err)
+	}
+	if !body.Empty || body.UpdatedAt == "" || body.Period.ID != "2026-2" || len(body.Periods) != 5 || body.MinGrade != 6 {
+		t.Fatalf("corpo = %+v", body)
+	}
+	if rec := a.do(http.MethodGet, "/v1/analytics?period=2026-9", nil); rec.Code != http.StatusUnprocessableEntity {
+		t.Fatalf("período inexistente = %d", rec.Code)
+	}
+	student := map[string]string{httpapi.HeaderUser: "usr_stu", httpapi.HeaderName: "Aluno", httpapi.HeaderRole: "aluno", httpapi.HeaderTenant: "sch_a"}
+	if rec := a.doAs(http.MethodGet, "/v1/analytics", nil, student); rec.Code != http.StatusForbidden {
+		t.Fatalf("aluno = %d", rec.Code)
+	}
+}

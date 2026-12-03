@@ -17,6 +17,7 @@ Cada decisão bloqueia as tarefas indicadas.
 
 - [x] **D1. Banco de dados para a parte analítica: Mongo** (2026-12-03).
   - **Consequência:** F1-08 e F2-01 usam coleções de fatos pré-calculadas, atualizadas quando uma correção muda, em vez de calcular tudo a cada consulta.
+  - **Revisto na F1-08 (2026-12-03):** a F1-08 calcula na hora, sem coleção de fatos. Medido no Mongo com 1.500 alunos e 60 mil envios: p95 de 0,2 s no período e no ano (meta: 3 s). A leitura é uma projeção só com nota, aluno, turma e avaliação, pelo índice `tenant_id + assessment_id`. A coleção de fatos volta à mesa se a medição passar de 1 s ou na F2-01 (diagnóstico por habilidade, que lê nota por questão).
 - [x] **D2. Critérios pedagógicos padrão: aprovados pelo produto** (2026-12-03). Todos podem ser ajustados por escola. Bloqueia F1-07 e F2-02.
   - **Aluno em atenção:** média abaixo de **6,0** no período.
   - **Evidência suficiente:** **3 ou mais questões em 2 ou mais avaliações** da habilidade. Abaixo disso, o resultado é "evidência insuficiente".
@@ -351,15 +352,28 @@ São riscos que já existem em produção, ou que bloqueiam as fases seguintes. 
     - Corte de "aluno em atenção" = média mínima do ano letivo.
     - "Avaliações" = prova e simulado; "Atividades" = trabalho e atividade avaliativa.
     - Os dashboards abrem no período atual.
-- [ ] **F1-07 · Critério configurável de "aluno em atenção"** · P · depende de D2
+- [x] **F1-07 · Critério configurável de "aluno em atenção"** · P · depende de D2
   - Substituir o `riskThreshold = 6.0` fixo (`app/reports/service.go:16`) por uma configuração da escola com histórico de alteração (via F0-06).
-- [ ] **F1-08 · Serviço de indicadores único** · G · depende de D1 e F1-06
+  - **Feito (2026-12-03):** o corte é a média mínima do ano letivo (decisão de produto), que a coordenação já ajusta em Configurações → Ano letivo, com histórico (F0-06). O `riskThreshold` saiu; o corte vem de `term.MinGrade` no serviço de indicadores.
+    - A tela de Ano letivo avisa que a média mínima também é o corte de "aluno em atenção".
+    - As telas trocaram "em risco" por "em atenção" e mostram o corte da escola, e não "6,0" fixo.
+- [x] **F1-08 · Serviço de indicadores único** · G · depende de D1 e F1-06
   - Um só módulo `app/analytics` calcula todos os indicadores, para que cada dashboard e relatório não refaça a própria conta.
   - Média ponderada pelos pontos, reaproveitando `app/gradebook/compute.go`. O relatório atual tira média simples (`app/reports/service.go:146`).
   - Filtros por período (bimestres de `domain/term`), turma, disciplina e série.
   - Cada resultado traz `atualizado_em` e a quantidade de avaliações e de alunos válidos, e devolve um estado vazio explícito.
   - Cada número permite chegar aos registros de origem.
   - **Meta (PRD §10.3):** p95 abaixo de 3 s no volume de uma escola de 1.500 alunos.
+  - **Feito (2026-12-03):** `app/analytics` implementa o catálogo (I-01 a I-10) e responde em `GET /v1/analytics`.
+    - **Recorte:** `period` (vazio = atual; `2026-2`; `2026` = ano todo), `class_id`, `subject`, `grade`, `teacher_id`, `student_id`, `assessment_id`. Os filtros de turma, avaliação e aluno são o caminho até os registros de origem.
+    - **Quem vê:** professor, as turmas e disciplinas dele; coordenação, as turmas atribuídas; direção e administração, a escola; aluno, nada (403).
+    - **Leitura:** uma projeção dos envios (`ports.ScoreReader`), sem respostas nem anexos; uma leitura de turmas, avaliações e notas por consulta.
+    - **Migração:** o resumo antigo (`reports.Summary`: Relatórios, aba Desempenho, telas iniciais) virou um recorte do ano letivo deste serviço, e a tela da direção lê dele direto. Não há mais duas contas.
+    - **Mudanças de número que a escola vai ver:**
+      - média ponderada pelos pontos e "média das médias dos alunos", no lugar da média simples das notas;
+      - nota de avaliação em rascunho, sem turma ou de turma que não existe deixa de contar;
+      - `GET /v1/reports/summary?class_id=` de turma que o ator não vê responde 404, e não um resumo vazio.
+    - **Desempenho:** p95 de 0,2 s com 1.500 alunos e 60 mil envios no Mongo (`adapters/mongo/analytics_perf_test.go`).
 - [ ] **F1-09 · Dashboard do professor** · M · depende de F1-08
   - Total de alunos, atividades, avaliações e avaliações corrigidas.
   - Média por turma.
