@@ -225,13 +225,15 @@ export default function MaterialEditorPage() {
   }
 
   const generate = async () => {
+    // Ocupado já na conferência: um segundo clique não dispara outra geração.
+    setBusy(true)
     // Sem crédito para a ação, não chama a IA.
     const short = await checkCredits([{ feature: 'material' }])
     if (short) {
       setFeedback({ tone: 'error', text: short })
+      setBusy(false)
       return
     }
-    setBusy(true)
     try {
       const created = await materials.generate(payload())
       navigate(href(`/materiais/${created.id}`), { replace: true })

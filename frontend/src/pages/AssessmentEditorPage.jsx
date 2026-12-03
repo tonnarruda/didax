@@ -179,13 +179,15 @@ export default function AssessmentEditorPage() {
   const runGenerate = async (event) => {
     event.preventDefault()
     setModalFeedback(null)
+    // Ocupado já na conferência: um segundo clique não dispara outra geração.
+    setBusy(true)
     // Sem crédito para a ação, não chama a IA.
     const short = await checkCredits([{ feature: 'prova' }])
     if (short) {
       setModalFeedback({ tone: 'error', text: short })
+      setBusy(false)
       return
     }
-    setBusy(true)
     setGenProgress(null)
     try {
       const created = await assessments.generate(

@@ -309,6 +309,19 @@ export default function WizardModal() {
   const { blocked: aiBlocked, reason: aiReason, checkCredits } = useAICredits()
   // Falta de crédito vista no clique: a IA nem é chamada.
   const [creditMsg, setCreditMsg] = useState('')
+  // Trava durante a conferência: um segundo clique não dispara outra cobrança.
+  const checkingRef = useRef(false)
+  const confirmCredits = async (steps) => {
+    if (checkingRef.current) return false
+    checkingRef.current = true
+    try {
+      const short = await checkCredits(steps)
+      setCreditMsg(short)
+      return !short
+    } finally {
+      checkingRef.current = false
+    }
+  }
   const navigate = useNavigate()
   const [step, setStep] = useState(0)
   const [form, setForm] = useState(initialForm)
@@ -594,9 +607,7 @@ export default function WizardModal() {
     // Confere o fluxo inteiro (perguntas + plano) antes da primeira cobrança:
     // com saldo só para as perguntas, o crédito seria gasto e o plano não sairia.
     const steps = questionsReused(buildWizardPayload()) ? [] : [{ feature: 'plano_perguntas' }]
-    const short = await checkCredits([...steps, { feature: 'plano_gerar' }])
-    setCreditMsg(short)
-    if (short) return
+    if (!(await confirmCredits([...steps, { feature: 'plano_gerar' }]))) return
     setStep(1)
     loadQuestions()
   }
@@ -626,10 +637,8 @@ export default function WizardModal() {
   }
 
   const startGeneration = async () => {
-    if (aiBlocked) return
-    const short = await checkCredits([{ feature: annual ? 'plano_anual' : 'plano_gerar' }])
-    setCreditMsg(short)
-    if (short) return
+    if (aiBlocked || genActive) return
+    if (!(await confirmCredits([{ feature: annual ? 'plano_anual' : 'plano_gerar' }]))) return
     setStep(2)
     setGenActive(true)
     setGenDone(0)

@@ -104,13 +104,15 @@ export default function QuestionsListPage() {
     delete payload.class_ids
     delete payload.rubric
     setModalError(null)
+    // Ocupado já na conferência: um segundo clique não dispara outra geração.
+    setBusy(true)
     // Sem crédito para a ação, não chama a IA.
     const short = await checkCredits([{ feature: 'questoes' }])
     if (short) {
       setModalError({ tone: 'error', text: short })
+      setBusy(false)
       return
     }
-    setBusy(true)
     setProgress(null)
     try {
       const result = await questions.generate(payload, undefined, (p) => setProgress((prev) => mergeProgress(prev, p)))

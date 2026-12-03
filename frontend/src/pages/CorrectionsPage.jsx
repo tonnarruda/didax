@@ -137,13 +137,13 @@ export default function CorrectionsPage() {
 
   const suggestFeedback = async () => {
     if (readOnly) return
+    setSelected((value) => ({ ...value, aiBusy: true, error: null }))
     // Sem crédito para a ação, não chama a IA.
     const short = await checkCredits([{ feature: 'feedback' }])
     if (short) {
-      setSelected((value) => ({ ...value, error: short }))
+      setSelected((value) => ({ ...value, aiBusy: false, error: short }))
       return
     }
-    setSelected((value) => ({ ...value, aiBusy: true, error: null }))
     try {
       const result = await corrections.suggestFeedback(selected.submission.id)
       setSelected((value) => ({ ...value, feedback: result.feedback, aiBusy: false }))
@@ -155,14 +155,14 @@ export default function CorrectionsPage() {
   // usesAI: a prova tem discursiva para a IA pontuar; só objetivas não cobram.
   const autoGrade = async (usesAI) => {
     if (readOnly) return
+    setSelected((value) => ({ ...value, busy: true, error: null }))
     if (usesAI === true) {
       const short = await checkCredits([{ feature: 'correcao_aberta' }])
       if (short) {
-        setSelected((value) => ({ ...value, error: short }))
+        setSelected((value) => ({ ...value, busy: false, error: short }))
         return
       }
     }
-    setSelected((value) => ({ ...value, busy: true, error: null }))
     try {
       const graded = await corrections.autoGrade(selected.submission.id)
       setSelected((value) => ({
@@ -193,9 +193,12 @@ export default function CorrectionsPage() {
   const runImport = async (payload) => {
     // Cobra por arquivo: confere o lote inteiro antes de mandar para a IA. O
     // modal mostra a mensagem do erro.
-    const short = await checkCredits([{ feature: 'correcao_scan', units: payload.files.length }])
-    if (short) throw new Error(short)
     setImportBusy(true)
+    const short = await checkCredits([{ feature: 'correcao_scan', units: payload.files.length }])
+    if (short) {
+      setImportBusy(false)
+      throw new Error(short)
+    }
     try {
       const result = await corrections.importScans(payload)
       const ok = result.items?.length ?? 0

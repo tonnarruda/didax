@@ -139,9 +139,12 @@ export default function PlanEditorPage() {
   const aiBlocked = useAIBlocked()
   const checkCredits = useCreditCheck()
   // Confere o saldo antes de chamar a IA; sem crédito, avisa e não chama.
+  // Fica ocupado durante a conferência: um segundo clique não dispara outra chamada.
   const creditsShort = async (feature) => {
+    setAiBusy('credits')
     const short = await checkCredits([{ feature }])
     if (short) setFeedback({ tone: 'error', text: short })
+    setAiBusy(null)
     return Boolean(short)
   }
   const { id } = useParams()
