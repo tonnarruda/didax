@@ -8,6 +8,7 @@
 
 import { isCoordinatorPath, isStudentPath } from '../lib/rolePath.js'
 import { authHeaders, clearSession, setSession } from '../lib/session.js'
+import { IDEMPOTENCY_HEADER, beginAttempt, trackStream } from './idempotency.js'
 
 export { isCoordinatorPath, isStudentPath }
 
@@ -197,6 +198,9 @@ export async function request(path, options = {}) {
 
   const headers = auth ? { ...authHeaders() } : {}
   if (body !== undefined) headers['Content-Type'] = 'application/json'
+  // Ação de IA: a mesma tentativa reenviada não gera nem cobra de novo.
+  const attempt = beginAttempt(method, url, body)
+  if (attempt) headers[IDEMPOTENCY_HEADER] = attempt.key
 
   const exec = () =>
     fetch(url, {
@@ -225,6 +229,7 @@ export async function request(path, options = {}) {
     if (ok) {
       const retryHeaders = { ...authHeaders() }
       if (body !== undefined) retryHeaders['Content-Type'] = 'application/json'
+      if (attempt) retryHeaders[IDEMPOTENCY_HEADER] = attempt.key
       try {
         response = await fetch(url, {
           method,
@@ -244,6 +249,8 @@ export async function request(path, options = {}) {
       }
     }
   }
+
+  if (response.ok) attempt?.settle()
 
   if (response.status === 204) return null
 
@@ -280,15 +287,23 @@ async function toApiError(response) {
  * @param {RequestInit} [init]
  */
 export async function authFetch(url, init = {}) {
+  // Ação de IA (upload, stream): a mesma tentativa reenviada não gera nem cobra de novo.
+  const attempt = beginAttempt(init.method, url, init.body)
+  const extra = attempt ? { [IDEMPOTENCY_HEADER]: attempt.key } : {}
   const run = () =>
     fetch(url, {
       ...init,
-      headers: { ...(init.headers ?? {}), ...authHeaders() },
+      headers: { ...(init.headers ?? {}), ...authHeaders(), ...extra },
       credentials: 'include',
     })
   let response = await run()
   if (response.status === 401 && (await rotateRefresh())) {
     response = await run()
+  }
+  if (attempt && response.ok) {
+    // Stream só conta como sucesso no evento final (readEventStream).
+    if ((response.headers.get('Content-Type') ?? '').startsWith('text/event-stream')) trackStream(response, attempt)
+    else attempt.settle()
   }
   return response
 }

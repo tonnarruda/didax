@@ -5,6 +5,7 @@
  */
 
 import { ApiError, ErrorCode, apiURL, authFetch, identityHeaders } from './client.js'
+import { settleStream } from './idempotency.js'
 
 export function apiErrorFrom(envelope, status) {
   return new ApiError({
@@ -41,7 +42,11 @@ export async function readEventStream(response, resultEvent, onProgress) {
       }
       const payload = data ? JSON.parse(data) : null
       if (name === 'progress') onProgress?.(payload)
-      else if (name === resultEvent) return payload
+      else if (name === resultEvent) {
+        // Chegou o resultado: a tentativa terminou e a chave pode ser descartada.
+        settleStream(response)
+        return payload
+      }
       else if (name === 'error') throw apiErrorFrom(payload?.error, payload?.status ?? 500)
     }
   }

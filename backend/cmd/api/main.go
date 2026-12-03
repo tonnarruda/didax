@@ -360,6 +360,10 @@ func runWithContext(rootCtx context.Context) error {
 		Credits: creditsSvc,
 	}, auth, log, bnccCatalog)
 	apiHandler.ConfigureSecurity(!prod, prod)
+	// Proteção contra geração duplicada nas rotas de IA (Idempotency-Key).
+	if st, ok := repo.(ports.IdempotencyStore); ok {
+		apiHandler.SetIdempotencyStore(st)
+	}
 	apiHandler.SetFluencyEnabled(cfg.FluencyEnabled)
 	apiHandler.SetAISchoolQuota(cfg.AISchoolQuota, cfg.AISchoolQuotaWindow)
 	proxies, err := httpapi.ParseTrustedProxies(cfg.TrustedProxies)

@@ -85,6 +85,7 @@ func (s *Server) writeError(w http.ResponseWriter, r *http.Request, err error) {
 	// não recebeu o que pediu (SPEC-018 CR-07). Vale também para o erro
 	// enviado pelo SSE, que passa por aqui.
 	s.refundCharge(r)
+	markIdempotentFailure(r)
 	if identity.IsUnauthorized(err) {
 		writeJSON(w, http.StatusUnauthorized, errorBody{Error: errorPayload{
 			Code: codeUnauthenticated, Message: err.Error(),

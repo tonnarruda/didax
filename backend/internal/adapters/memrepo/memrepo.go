@@ -34,7 +34,10 @@ import (
 
 // Repo é o repositório em memória. Seguro para uso concorrente.
 type Repo struct {
-	mu                sync.RWMutex
+	mu sync.RWMutex
+	// idem guarda as requisições de IA idempotentes, com trava própria.
+	idemMu            sync.Mutex
+	idem              map[string]*idemEntry
 	plans             map[string]*lessonplan.Plan    // chave: tenantID + "/" + planID
 	versions          map[string]*lessonplan.Version // chave: planID + ":" + número
 	classes           map[string]*classroom.Class    // chave: tenantID + "/" + classID

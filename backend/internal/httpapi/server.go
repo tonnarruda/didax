@@ -35,6 +35,7 @@ import (
 	"github.com/tonnarruda/didax/backend/internal/app/terms"
 	"github.com/tonnarruda/didax/backend/internal/domain/lessonplan"
 	"github.com/tonnarruda/didax/backend/internal/domain/usage"
+	"github.com/tonnarruda/didax/backend/internal/ports"
 )
 
 // Server atende as rotas do módulo.
@@ -67,6 +68,8 @@ type Server struct {
 	loginLimiter  *aiLimiter
 	// credits cobra a IA em créditos da escola (SPEC-018). nil: sem cobrança.
 	credits *appcredits.Service
+	// idem evita gerar e cobrar duas vezes a mesma tentativa de IA. nil: sem proteção.
+	idem ports.IdempotencyStore
 	// SPEC-015/016: convites, backoffice e contador de IA por escola.
 	inviteLimiter        *aiLimiter
 	operatorLoginLimiter *aiLimiter
@@ -362,17 +365,21 @@ func (s *Server) limitAIWith(feature usage.Feature, charge bool, h http.HandlerF
 			s.writeError(w, r, lessonplan.Forbidden("geração com IA disponível apenas para professores"))
 			return
 		}
-		if !s.debitAI(w, r, actor, s.schoolLimiter) {
-			return
-		}
-		r = withAIOrigin(r, actor, feature)
-		if charge {
-			var ok bool
-			if r, ok = s.chargeAI(w, r, actor, feature, 1); !ok {
+		// Repetição da mesma tentativa: antes da cota e da cobrança, para não
+		// gastar nada com ela.
+		s.idempotent(w, r, actor, func(w http.ResponseWriter, r *http.Request) {
+			if !s.debitAI(w, r, actor, s.schoolLimiter) {
 				return
 			}
-		}
-		h(w, r)
+			r = withAIOrigin(r, actor, feature)
+			if charge {
+				var ok bool
+				if r, ok = s.chargeAI(w, r, actor, feature, 1); !ok {
+					return
+				}
+			}
+			h(w, r)
+		})
 	}
 }
 
@@ -400,15 +407,17 @@ func (s *Server) limitAIChat(h http.HandlerFunc) http.HandlerFunc {
 	mustWeight(usage.FeatureChat)
 	return s.denyStudents(func(w http.ResponseWriter, r *http.Request) {
 		actor := actorFrom(r.Context())
-		if !s.debitAI(w, r, actor, s.schoolLimiter) {
-			return
-		}
-		r = withAIOrigin(r, actor, usage.FeatureChat)
-		r, ok := s.chargeAI(w, r, actor, usage.FeatureChat, 1)
-		if !ok {
-			return
-		}
-		h(w, r)
+		s.idempotent(w, r, actor, func(w http.ResponseWriter, r *http.Request) {
+			if !s.debitAI(w, r, actor, s.schoolLimiter) {
+				return
+			}
+			r = withAIOrigin(r, actor, usage.FeatureChat)
+			r, ok := s.chargeAI(w, r, actor, usage.FeatureChat, 1)
+			if !ok {
+				return
+			}
+			h(w, r)
+		})
 	})
 }
 
