@@ -1,0 +1,307 @@
+/* Painel de indicadores (F1-09 a F1-11). */
+.indicators {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  padding: 20px 22px;
+}
+
+/* Dentro de um painel que já é card (aba da turma): sem moldura própria. */
+.indicators--embedded {
+  padding: 0;
+}
+
+.indicators__head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.indicators__title {
+  margin: 0;
+  font-size: 1.05rem;
+  font-weight: var(--w-semibold, 600);
+}
+
+.indicators__meta,
+.indicators__hint,
+.indicators__none {
+  margin: 4px 0 0;
+  font-size: 12.5px;
+  color: var(--text-muted);
+}
+
+.indicators__none {
+  margin-top: 8px;
+}
+
+.indicators__tools {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+}
+
+.indicators__period {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+  color: var(--text-muted);
+}
+
+.indicators__period select {
+  min-width: 150px;
+  width: auto;
+}
+
+.indicators__body {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  transition: opacity 0.15s;
+}
+
+.indicators__body--loading {
+  opacity: 0.55;
+}
+
+.indicators__kpis {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(115px, 1fr));
+  gap: 12px;
+}
+
+.indicators__kpi {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 14px 16px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: var(--surface-soft);
+}
+
+.indicators__kpi-value {
+  font-size: 1.5rem;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.indicators__kpi-label {
+  font-size: 0.88rem;
+  color: var(--text-muted);
+}
+
+.indicators__kpi-sub {
+  font-size: 12px;
+  color: var(--text-muted);
+}
+
+.indicators__grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px;
+}
+
+.indicators__grid--teacher {
+  grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
+}
+
+@media (max-width: 1024px) {
+  .indicators__grid,
+  .indicators__grid--teacher {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+.indicators__block {
+  min-width: 0;
+  padding: 14px 16px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+}
+
+.indicators__block--wide {
+  grid-column: 1 / -1;
+}
+
+.indicators__block-title {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+  font-size: 0.95rem;
+  font-weight: var(--w-semibold, 600);
+}
+
+.indicators__count {
+  padding: 1px 8px;
+  border-radius: 999px;
+  background: var(--border-soft);
+  font-size: 12px;
+  color: var(--text-muted);
+}
+
+.indicators__table-wrap {
+  margin-top: 8px;
+  overflow-x: auto;
+}
+
+.indicators__table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 14px;
+}
+
+.indicators__table th,
+.indicators__table td {
+  padding: 8px 10px;
+  text-align: left;
+  border-bottom: 1px solid var(--border-soft);
+}
+
+.indicators__table thead th {
+  font-size: 12.5px;
+  font-weight: var(--w-semibold, 600);
+  color: var(--text-muted);
+  white-space: nowrap;
+}
+
+.indicators__table tbody th {
+  font-weight: var(--w-semibold, 600);
+}
+
+.indicators__table a,
+.indicators__list a {
+  color: var(--text-strong, inherit);
+}
+
+.indicators .num {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+.indicators__neg {
+  color: var(--negative-strong, #b01818);
+  font-weight: var(--w-semibold, 600);
+}
+
+.indicators__list {
+  margin: 8px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.indicators__list li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 8px 0;
+  border-bottom: 1px solid var(--border-soft);
+  font-size: 14px;
+}
+
+.indicators__list li > span:first-child {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.indicators__sub {
+  font-size: 12px;
+  color: var(--text-muted);
+}
+
+.indicators__bars {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 10px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.indicators__bars li {
+  display: grid;
+  grid-template-columns: 56px minmax(0, 1fr) 32px;
+  align-items: center;
+  gap: 10px;
+  font-size: 13px;
+}
+
+.indicators__bar-track {
+  height: 10px;
+  border-radius: 999px;
+  background: var(--border-soft);
+  overflow: hidden;
+}
+
+.indicators__bar {
+  display: block;
+  height: 100%;
+  border-radius: 999px;
+  background: var(--didax-primary, #5138cd);
+}
+
+.indicators__bar--neg {
+  background: var(--negative, #ef4444);
+}
+
+.indicators__evolution {
+  display: flex;
+  align-items: stretch;
+  gap: 16px;
+  margin-top: 12px;
+}
+
+.indicators__col {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  font-size: 13px;
+}
+
+.indicators__col-value {
+  font-weight: var(--w-semibold, 600);
+  font-variant-numeric: tabular-nums;
+}
+
+.indicators__col-track {
+  position: relative;
+  display: flex;
+  align-items: flex-end;
+  width: 100%;
+  max-width: 72px;
+  height: 120px;
+  border-radius: 8px;
+  background: var(--border-soft);
+}
+
+.indicators__col-bar {
+  display: block;
+  width: 100%;
+  border-radius: 8px;
+  background: var(--didax-primary, #5138cd);
+}
+
+.indicators__col-name {
+  color: var(--text-muted);
+  text-align: center;
+}
+
+.indicators__col--current .indicators__col-name {
+  color: var(--text-strong, inherit);
+  font-weight: var(--w-semibold, 600);
+}
+
+/* A coluna da evolução abaixo do corte fica vermelha (vem depois da regra da
+   barra, que é roxa). */
+.indicators__col-bar.indicators__bar--neg {
+  background: var(--negative, #ef4444);
+}

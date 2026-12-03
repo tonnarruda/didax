@@ -77,7 +77,7 @@ func TestDirectorReadsSchoolAndWritesNothing(t *testing.T) {
 }
 
 // F1-01: tela inicial da direção, com o mesmo cálculo da tela de Relatórios.
-func TestDirectorHome(t *testing.T) {
+func TestDirectorIndicators(t *testing.T) {
 	a := newAPI(t)
 	mk := func(name string, points float64) string {
 		id := decode(t, a.do(http.MethodPost, "/v1/classes", map[string]any{"name": name, "subject": "Ciências"}))["id"].(string)
@@ -93,25 +93,30 @@ func TestDirectorHome(t *testing.T) {
 	good, bad, ended := mk("6º A", 9), mk("6º B", 4), mk("6º C", 2)
 	a.do(http.MethodPut, "/v1/classes/"+ended+"/status", map[string]any{"status": "ended"})
 
-	rec := a.doAs(http.MethodGet, "/v1/diretor/home", nil, directorHeaders())
+	// F1-11: a tela da direção lê o serviço de indicadores (F1-08).
+	rec := a.doAs(http.MethodGet, "/v1/analytics", nil, directorHeaders())
 	if rec.Code != http.StatusOK {
-		t.Fatalf("tela inicial da direção = %d %s", rec.Code, rec.Body)
+		t.Fatalf("indicadores da direção = %d %s", rec.Code, rec.Body)
 	}
 	h := decode(t, rec)
-	if h["active_classes"].(float64) != 2 || h["ended_classes"].(float64) != 1 || h["students"].(float64) != 2 || h["at_risk"].(float64) != 1 || h["avg_score"].(float64) != 6.5 {
-		t.Fatalf("números da escola = %v", h)
+	o := h["overview"].(map[string]any)
+	if o["classes"].(float64) != 2 || o["inactive_classes"].(float64) != 1 || o["enrolled"].(float64) != 2 || o["attention"].(float64) != 1 || o["average"].(float64) != 6.5 {
+		t.Fatalf("números da escola = %v", o)
 	}
-	rows := h["classes"].([]any)
-	first, second := rows[0].(map[string]any), rows[1].(map[string]any)
-	if len(rows) != 2 || first["id"] != bad || first["at_risk"].(float64) != 1 || second["id"] != good || second["avg_score"].(float64) != 9 {
-		t.Fatalf("turmas (a que precisa de atenção primeiro, sem a encerrada) = %v", rows)
+	rows := h["by_class"].([]any)
+	if len(rows) != 2 {
+		t.Fatalf("turmas (sem a encerrada) = %v", rows)
 	}
-	// Mesmo número da tela de Relatórios.
+	for _, r := range rows {
+		g := r.(map[string]any)
+		if (g["key"] == bad && g["attention"].(float64) != 1) || (g["key"] == good && g["average"].(float64) != 9) || g["key"] == ended {
+			t.Fatalf("turma = %v", g)
+		}
+	}
+	// No ano todo, o mesmo número da tela de Relatórios.
+	year := decode(t, a.doAs(http.MethodGet, "/v1/analytics?period=2026", nil, directorHeaders()))["overview"].(map[string]any)
 	rep := decode(t, a.doAs(http.MethodGet, "/v1/reports/summary", nil, directorHeaders()))
-	if rep["avg_score"] != h["avg_score"] {
-		t.Fatalf("média da direção %v diferente da de Relatórios %v", h["avg_score"], rep["avg_score"])
-	}
-	if rec := a.do(http.MethodGet, "/v1/diretor/home", nil); rec.Code != http.StatusForbidden {
-		t.Fatalf("professor na tela da direção = %d, quer 403", rec.Code)
+	if rep["avg_score"] != year["average"] {
+		t.Fatalf("média da direção %v diferente da de Relatórios %v", year["average"], rep["avg_score"])
 	}
 }

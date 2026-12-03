@@ -7,6 +7,7 @@
  */
 
 import { isCoordinatorPath, isStudentPath } from '../lib/rolePath.js'
+import { forbiddenMessage } from '../lib/errorText.js'
 import { authHeaders, clearSession, setSession } from '../lib/session.js'
 import { IDEMPOTENCY_HEADER, beginAttempt, trackStream } from './idempotency.js'
 
@@ -96,7 +97,8 @@ export class ApiError extends Error {
       case ErrorCode.notFound:
         return 'Não encontramos o que você procurava. Ele pode ter sido removido ou você não tem acesso.'
       case ErrorCode.forbidden:
-        return 'Você não tem permissão para isso.'
+        // O servidor diz o motivo ("só a coordenação reabre um período fechado").
+        return forbiddenMessage(this.message)
       case ErrorCode.unauthenticated:
         return 'Sua sessão expirou. Entre novamente.'
       case ErrorCode.internal:

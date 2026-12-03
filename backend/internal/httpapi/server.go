@@ -9,12 +9,14 @@ import (
 	"log/slog"
 	"net/http"
 	"net/netip"
+	"net/url"
 	"strconv"
 	"strings"
 	"time"
 
 	"github.com/tonnarruda/didax/backend/internal/adapters/bncc"
 	"github.com/tonnarruda/didax/backend/internal/app/aichat"
+	appanalytics "github.com/tonnarruda/didax/backend/internal/app/analytics"
 	"github.com/tonnarruda/didax/backend/internal/app/assessments"
 	appaudit "github.com/tonnarruda/didax/backend/internal/app/audit"
 	"github.com/tonnarruda/didax/backend/internal/app/backoffice"
@@ -348,6 +350,9 @@ func (s *Server) Handler() http.Handler {
 	authed.HandleFunc("GET /v1/fluency-attempts/{id}/audio", s.getFluencyAttemptAudio)
 
 	authed.HandleFunc("GET /v1/reports/summary", s.reportSummary)
+	authed.HandleFunc("GET /v1/analytics", s.getAnalytics)
+	authed.HandleFunc("GET /v1/analytics/reports/{kind}", s.getAnalyticsReport)
+	authed.HandleFunc("GET /v1/analytics/reports/{kind}/pdf", s.getAnalyticsReportPDF)
 	authed.HandleFunc("GET /v1/reports/bncc-coverage", s.reportBNCCCoverage)
 	authed.HandleFunc("GET /v1/library", s.searchLibrary)
 	authed.HandleFunc("GET /v1/ai/threads/current/messages", s.denyStudents(s.listAIChatMessages))
@@ -361,7 +366,6 @@ func (s *Server) Handler() http.Handler {
 	authed.HandleFunc("GET /v1/home", s.getHome)
 	authed.HandleFunc("GET /v1/handoffs/{module}", s.getHandoff)
 	authed.HandleFunc("GET /v1/coordenador/home", s.getCoordinatorHome)
-	authed.HandleFunc("GET /v1/diretor/home", s.getDirectorHome)
 	authed.HandleFunc("GET /v1/aluno/home", s.getStudentHome)
 	authed.HandleFunc("GET /v1/notifications", s.listNotifications)
 	authed.HandleFunc("PATCH /v1/notifications/{id}/read", s.markNotificationRead)
@@ -1069,6 +1073,60 @@ func (s *Server) reportSummary(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, result)
 }
 
+// getAnalytics devolve os indicadores do recorte (F1-08): period vazio é o
+// período atual, "2026-2" um período, "2026" o ano todo.
+func (s *Server) getAnalytics(w http.ResponseWriter, r *http.Request) {
+	if s.reports == nil || s.reports.Analytics() == nil {
+		s.writeError(w, r, lessonplan.Internal("serviço de indicadores indisponível", nil))
+		return
+	}
+	q := r.URL.Query()
+	result, err := s.reports.Analytics().Compute(r.Context(), actorFrom(r.Context()), analyticsQuery(q))
+	if err != nil {
+		s.writeError(w, r, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, result)
+}
+
+// getAnalyticsReport devolve um dos seis relatórios (F1-12) já em tabela.
+func (s *Server) getAnalyticsReport(w http.ResponseWriter, r *http.Request) {
+	if s.reports == nil || s.reports.Analytics() == nil {
+		s.writeError(w, r, lessonplan.Internal("serviço de indicadores indisponível", nil))
+		return
+	}
+	result, err := s.reports.Analytics().Report(r.Context(), actorFrom(r.Context()), r.PathValue("kind"), analyticsQuery(r.URL.Query()))
+	if err != nil {
+		s.writeError(w, r, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, result)
+}
+
+// getAnalyticsReportPDF exporta o relatório em PDF (F1-13), da mesma tabela.
+func (s *Server) getAnalyticsReportPDF(w http.ResponseWriter, r *http.Request) {
+	if s.reports == nil || s.reports.Analytics() == nil {
+		s.writeError(w, r, lessonplan.Internal("serviço de indicadores indisponível", nil))
+		return
+	}
+	out, err := s.reports.Analytics().ReportPDF(r.Context(), actorFrom(r.Context()), r.PathValue("kind"), analyticsQuery(r.URL.Query()))
+	if err != nil {
+		s.writeError(w, r, err)
+		return
+	}
+	w.Header().Set("Content-Type", out.ContentType)
+	w.Header().Set("Content-Disposition", `attachment; filename="`+out.Filename+`"`)
+	w.WriteHeader(http.StatusOK)
+	_, _ = w.Write(out.Body)
+}
+
+func analyticsQuery(q url.Values) appanalytics.Query {
+	return appanalytics.Query{
+		Period: q.Get("period"), ClassID: q.Get("class_id"), Subject: q.Get("subject"), Grade: q.Get("grade"),
+		TeacherID: q.Get("teacher_id"), StudentID: q.Get("student_id"), AssessmentID: q.Get("assessment_id"),
+	}
+}
+
 // assessmentSkillResults devolve o resultado da avaliação por habilidade
 // BNCC (F1-14); class_id opcional restringe a uma turma.
 func (s *Server) assessmentSkillResults(w http.ResponseWriter, r *http.Request) {
@@ -1224,20 +1282,6 @@ func (s *Server) getCoordinatorHome(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	result, err := s.home.GetCoordinatorHome(r.Context(), actorFrom(r.Context()))
-	if err != nil {
-		s.writeError(w, r, err)
-		return
-	}
-	writeJSON(w, http.StatusOK, result)
-}
-
-// getDirectorHome é a tela inicial da direção (F1-01).
-func (s *Server) getDirectorHome(w http.ResponseWriter, r *http.Request) {
-	if s.home == nil {
-		s.writeError(w, r, lessonplan.Internal("módulo de início indisponível", nil))
-		return
-	}
-	result, err := s.home.GetDirectorHome(r.Context(), actorFrom(r.Context()))
 	if err != nil {
 		s.writeError(w, r, err)
 		return

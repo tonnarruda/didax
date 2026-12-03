@@ -188,20 +188,3 @@ func TestGetCoordinatorHomeAssessmentsListError(t *testing.T) {
 		t.Fatalf("err = %v", err)
 	}
 }
-
-func TestGetCoordinatorHomeWithoutClassesRepo(t *testing.T) {
-	repo := memrepo.New()
-	clock := &sys.FixedClock{T: time.Date(2026, 7, 30, 12, 0, 0, 0, time.UTC)}
-	ids := &sys.SeqIDGen{}
-	cal := calendar.New(repo, clock, ids)
-	svc := home.New(repo, repo, repo, nil, repo, cal, reports.New(repo, repo, repo),
-		aichat.New(repo, cal, &ai.Fake{}, clock, ids), appsettings.New(repo, clock), clock)
-	coord := lessonplan.Actor{TenantID: "sch_a", UserID: "c", Role: lessonplan.RoleCoordinator}
-	got, err := svc.GetCoordinatorHome(context.Background(), coord)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if got.Stats.Classes != 0 {
-		t.Fatalf("classes = %d, quer 0 sem repo", got.Stats.Classes)
-	}
-}

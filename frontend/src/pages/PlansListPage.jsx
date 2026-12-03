@@ -78,7 +78,7 @@ const GRADES = ['6º ano', '7º ano', '8º ano', '9º ano', '1º ano EM', '2º a
 export default function PlansListPage() {
   const classListLabel = useClassNames()
   const navigate = useNavigate()
-  const { readOnly, href, isCoordinator } = useRole()
+  const { readOnly, href, isCoordinator, scopeLabel } = useRole()
   const { user } = useAuth()
   // Só o autor favorita: o favorito é do plano, não de cada usuário (M8).
   const canStar = (plan) => !readOnly && plan.owner_id === user?.id
@@ -254,7 +254,7 @@ export default function PlansListPage() {
             <h1 className="page-head__title">Planos de Aula</h1>
             <p className="page-head__subtitle">
               {readOnly
-                ? 'Consulte os planos de aula da escola.'
+                ? `Consulte os planos de aula ${scopeLabel}.`
                 : 'Gerencie, consulte e organize seus planos de aula.'}
             </p>
           </div>

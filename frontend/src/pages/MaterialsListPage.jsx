@@ -19,7 +19,7 @@ export default function MaterialsListPage() {
   const confirm = useConfirm()
   const classListLabel = useClassNames()
   const navigate = useNavigate()
-  const { readOnly, href } = useRole()
+  const { readOnly, href, scopeLabel } = useRole()
   const [filters, setFilters] = useState({ q: '', subject: '', grade: '', type: '', status: '' })
   const [feedback, setFeedback] = useState(null)
   const { data, error, loading, reload } = useAsync(
@@ -51,7 +51,7 @@ export default function MaterialsListPage() {
         <div>
           <h1 className="page-head__title">Materiais</h1>
           <p className="page-head__subtitle">
-            {readOnly ? 'Consulte os materiais da escola.' : 'Crie e organize materiais didáticos.'}
+            {readOnly ? `Consulte os materiais ${scopeLabel}.` : 'Crie e organize materiais didáticos.'}
           </p>
         </div>
         {!readOnly && (

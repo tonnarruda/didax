@@ -65,7 +65,7 @@ export default function TermSettings() {
       <section className="term-settings__group" aria-labelledby="term-approval">
         <div>
           <h3 id="term-approval" className="term-settings__subtitle">Aprovação</h3>
-          <p className="term-settings__hint">O boletim marca quem ficou abaixo destes mínimos.</p>
+          <p className="term-settings__hint">O boletim marca quem ficou abaixo destes mínimos. A média mínima também é o corte de “aluno em atenção” nos painéis e relatórios.</p>
         </div>
         <div className="term-settings__mins">
           <Field label="Média mínima" htmlFor="term-min-grade" hint="De 0 a 10.">

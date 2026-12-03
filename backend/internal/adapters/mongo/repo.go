@@ -288,6 +288,10 @@ func (r *Repo) EnsureIndexes(ctx context.Context) error {
 	if _, err := r.submissions.Indexes().CreateOne(ctx, mongo.IndexModel{Keys: bson.D{{Key: "tenant_id", Value: 1}, {Key: "owner_id", Value: 1}, {Key: "assessment_id", Value: 1}, {Key: "status", Value: 1}}}); err != nil {
 		return fmt.Errorf("mongo: índices de %s: %w", CollSubmissions, err)
 	}
+	// Indicadores (F1-08): os envios das avaliações do recorte, de todos os professores.
+	if _, err := r.submissions.Indexes().CreateOne(ctx, mongo.IndexModel{Keys: bson.D{{Key: "tenant_id", Value: 1}, {Key: "assessment_id", Value: 1}}}); err != nil {
+		return fmt.Errorf("mongo: índices de %s: %w", CollSubmissions, err)
+	}
 	if _, err := r.fluencyTasks.Indexes().CreateMany(ctx, []mongo.IndexModel{
 		{Keys: bson.D{{Key: "tenant_id", Value: 1}, {Key: "owner_id", Value: 1}, {Key: "status", Value: 1}, {Key: "updated_at", Value: -1}}},
 		{Keys: bson.D{{Key: "tenant_id", Value: 1}, {Key: "class_ids", Value: 1}, {Key: "status", Value: 1}}},

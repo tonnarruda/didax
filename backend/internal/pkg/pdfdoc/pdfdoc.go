@@ -324,6 +324,8 @@ func (d *Doc) flowItem(it Item, w, offset float64, bar *Color) {
 			d.y += gap
 			d.pdf.Line(d.colX()+offset, d.y, d.colX()+offset+w, d.y)
 		}
+	case Table:
+		d.drawTable(v, w, offset)
 	case Para:
 		lines, lh := d.split(v, w)
 		d.y += v.Before
@@ -458,6 +460,8 @@ func (d *Doc) MeasureItems(items []Item, w float64) float64 {
 		case Para:
 			lines, lh := d.split(v, w)
 			h += v.Before + float64(len(lines))*lh
+		case Table:
+			h += v.height()
 		}
 	}
 	return h

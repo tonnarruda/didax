@@ -247,8 +247,9 @@ func TestAIChatEmptyContent(t *testing.T) {
 
 func TestReportSummaryWithClassFilter(t *testing.T) {
 	a := newAPI(t)
+	// Turma que o professor não tem: 404 desde a F1-08 (antes, resumo vazio).
 	rec := a.do(http.MethodGet, "/v1/reports/summary?class_id=cls_9a", nil)
-	if rec.Code != http.StatusOK {
+	if rec.Code != http.StatusNotFound {
 		t.Fatalf("reports = %d, corpo: %s", rec.Code, rec.Body)
 	}
 }

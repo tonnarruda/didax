@@ -17,6 +17,7 @@ Cada decisão bloqueia as tarefas indicadas.
 
 - [x] **D1. Banco de dados para a parte analítica: Mongo** (2026-12-03).
   - **Consequência:** F1-08 e F2-01 usam coleções de fatos pré-calculadas, atualizadas quando uma correção muda, em vez de calcular tudo a cada consulta.
+  - **Revisto na F1-08 (2026-12-03):** a F1-08 calcula na hora, sem coleção de fatos. Medido no Mongo com 1.500 alunos e 60 mil envios: p95 de 0,2 s no período e no ano (meta: 3 s). A leitura é uma projeção só com nota, aluno, turma e avaliação, pelo índice `tenant_id + assessment_id`. A coleção de fatos volta à mesa se a medição passar de 1 s ou na F2-01 (diagnóstico por habilidade, que lê nota por questão).
 - [x] **D2. Critérios pedagógicos padrão: aprovados pelo produto** (2026-12-03). Todos podem ser ajustados por escola. Bloqueia F1-07 e F2-02.
   - **Aluno em atenção:** média abaixo de **6,0** no período.
   - **Evidência suficiente:** **3 ou mais questões em 2 ou mais avaliações** da habilidade. Abaixo disso, o resultado é "evidência insuficiente".
@@ -342,42 +343,83 @@ São riscos que já existem em produção, ou que bloqueiam as fases seguintes. 
 
 ### Indicadores e dashboards
 
-- [ ] **F1-06 · Catálogo de indicadores** · P
+- [x] **F1-06 · Catálogo de indicadores** · P · **aprovado pelo produto (2026-12-03); a escola piloto valida o resultado**
   - Um documento `specs/019-evolucao-prd/indicadores.md` com nome, definição, fórmula, ponderação e o que conta como "válido" para cada indicador (PRD §6.2).
   - **Aprovado pela coordenação piloto antes de codar F1-08.**
-- [ ] **F1-07 · Critério configurável de "aluno em atenção"** · P · depende de D2
+  - **Aprovação (2026-12-03):** o produto definiu os indicadores com o olhar de direção escolar, no lugar da coordenação piloto, e pode alterá-los depois. Saíram da revisão: amostra mínima de 5 notas em conteúdos difíceis (I-09) e alunos sem nota no período (I-11, no cartão de alunos e no resumo dos relatórios).
+  - **Mudança de ordem (2026-12-03):** a F1-08 foi implementada antes da aprovação, por decisão de seguir a Onda 4 inteira. O catálogo e `app/analytics` mudam juntos se a escola piloto pedir ajuste.
+  - **Decisões de produto (2026-12-03):**
+    - Média do grupo = média das médias dos alunos.
+    - Corte de "aluno em atenção" = média mínima do ano letivo.
+    - "Avaliações" = prova e simulado; "Atividades" = trabalho e atividade avaliativa.
+    - Os dashboards abrem no período atual.
+- [x] **F1-07 · Critério configurável de "aluno em atenção"** · P · depende de D2
   - Substituir o `riskThreshold = 6.0` fixo (`app/reports/service.go:16`) por uma configuração da escola com histórico de alteração (via F0-06).
-- [ ] **F1-08 · Serviço de indicadores único** · G · depende de D1 e F1-06
+  - **Feito (2026-12-03):** o corte é a média mínima do ano letivo (decisão de produto), que a coordenação já ajusta em Configurações → Ano letivo, com histórico (F0-06). O `riskThreshold` saiu; o corte vem de `term.MinGrade` no serviço de indicadores.
+    - A tela de Ano letivo avisa que a média mínima também é o corte de "aluno em atenção".
+    - As telas trocaram "em risco" por "em atenção" e mostram o corte da escola, e não "6,0" fixo.
+- [x] **F1-08 · Serviço de indicadores único** · G · depende de D1 e F1-06
   - Um só módulo `app/analytics` calcula todos os indicadores, para que cada dashboard e relatório não refaça a própria conta.
   - Média ponderada pelos pontos, reaproveitando `app/gradebook/compute.go`. O relatório atual tira média simples (`app/reports/service.go:146`).
   - Filtros por período (bimestres de `domain/term`), turma, disciplina e série.
   - Cada resultado traz `atualizado_em` e a quantidade de avaliações e de alunos válidos, e devolve um estado vazio explícito.
   - Cada número permite chegar aos registros de origem.
   - **Meta (PRD §10.3):** p95 abaixo de 3 s no volume de uma escola de 1.500 alunos.
-- [ ] **F1-09 · Dashboard do professor** · M · depende de F1-08
+  - **Feito (2026-12-03):** `app/analytics` implementa o catálogo (I-01 a I-10) e responde em `GET /v1/analytics`.
+    - **Recorte:** `period` (vazio = atual; `2026-2`; `2026` = ano todo), `class_id`, `subject`, `grade`, `teacher_id`, `student_id`, `assessment_id`. Os filtros de turma, avaliação e aluno são o caminho até os registros de origem.
+    - **Quem vê:** professor, as turmas e disciplinas dele; coordenação, as turmas atribuídas; direção e administração, a escola; aluno, nada (403).
+    - **Leitura:** uma projeção dos envios (`ports.ScoreReader`), sem respostas nem anexos; uma leitura de turmas, avaliações e notas por consulta.
+    - **Migração:** o resumo antigo (`reports.Summary`: Relatórios, aba Desempenho, telas iniciais) virou um recorte do ano letivo deste serviço, e a tela da direção lê dele direto. Não há mais duas contas.
+    - **Mudanças de número que a escola vai ver:**
+      - média ponderada pelos pontos e "média das médias dos alunos", no lugar da média simples das notas;
+      - nota de avaliação em rascunho, sem turma ou de turma que não existe deixa de contar;
+      - `GET /v1/reports/summary?class_id=` de turma que o ator não vê responde 404, e não um resumo vazio.
+    - **Desempenho:** p95 de 0,2 s com 1.500 alunos e 60 mil envios no Mongo (`adapters/mongo/analytics_perf_test.go`).
+- [x] **F1-09 · Dashboard do professor** · M · depende de F1-08
   - Total de alunos, atividades, avaliações e avaliações corrigidas.
   - Média por turma.
   - Alunos em atenção.
-- [ ] **F1-10 · Dashboard do coordenador** · M · depende de F1-08
+  - **Feito (2026-12-03):** painel "Minhas turmas" na tela inicial do professor, só com as turmas e disciplinas dele: alunos, avaliações, atividades, corrigidas (pendentes e taxa), média, alunos em atenção; tabela por turma (a que mais precisa de atenção primeiro) e lista de alunos em atenção, com link para a turma.
+    - **Como:** um componente só (`components/IndicatorsDashboard.jsx`) lê `GET /v1/analytics`, abre no período atual e tem seletor para outro período ou o ano todo; `lib/indicators.js` escolhe o que cada papel vê (com testes). Sem nota no recorte, a tela diz "sem dados suficientes" em vez de zero.
+    - **Verificação no navegador pendente:** a troca de usuário no navegador precisa da senha de teste, cuja leitura foi bloqueada pela permissão do ambiente nesta sessão.
+- [x] **F1-10 · Dashboard do coordenador** · M · depende de F1-08
   - Contagens reais de turmas, professores e alunos. Hoje "professores" conta quem criou conteúdo (`app/home/coordinator.go:132`).
   - Desempenho por turma e por disciplina.
   - Distribuição de notas.
   - Alunos abaixo do critério.
-- [ ] **F1-11 · Dashboard do diretor** · M · depende de F1-01 e F1-08
+  - **Feito (2026-12-03):** painel "Desempenho da escola" na tela inicial da coordenação, no recorte dela (F1-01b): turmas, professores vinculados e alunos matriculados (I-10), média e atenção; por turma, por disciplina, distribuição das médias e alunos em atenção. Os cartões "Turmas" e "Professores ativos" (quem criou conteúdo) saíram da resposta de `/v1/coordenador/home`, que fica com planos, avaliações e materiais.
+    - **Como:** um componente só (`components/IndicatorsDashboard.jsx`) lê `GET /v1/analytics`, abre no período atual e tem seletor para outro período ou o ano todo; `lib/indicators.js` escolhe o que cada papel vê (com testes). Sem nota no recorte, a tela diz "sem dados suficientes" em vez de zero.
+    - **Verificação no navegador pendente:** a troca de usuário no navegador precisa da senha de teste, cuja leitura foi bloqueada pela permissão do ambiente nesta sessão.
+- [x] **F1-11 · Dashboard do diretor** · M · depende de F1-01 e F1-08
   - Visão geral da escola.
   - Evolução por bimestre.
   - Desempenho por série e por disciplina.
   - Comparação entre turmas.
+  - **Feito (2026-12-03):** a tela inicial da direção virou o painel "Visão da escola": turmas (e encerradas), alunos, professores, média, atenção e correção; evolução da média no ano por bimestre; por série; por disciplina; comparação entre turmas; conteúdos difíceis. O endpoint mínimo `/v1/diretor/home` da F1-01 saiu: a tela lê `/v1/analytics`.
+    - **Como:** um componente só (`components/IndicatorsDashboard.jsx`) lê `GET /v1/analytics`, abre no período atual e tem seletor para outro período ou o ano todo; `lib/indicators.js` escolhe o que cada papel vê (com testes). Sem nota no recorte, a tela diz "sem dados suficientes" em vez de zero.
+    - **Verificação no navegador pendente:** a troca de usuário no navegador precisa da senha de teste, cuja leitura foi bloqueada pela permissão do ambiente nesta sessão.
 
 ### Relatórios
 
-- [ ] **F1-12 · Seis relatórios do PRD §6.3** · G · depende de F1-08
+- [x] **F1-12 · Seis relatórios do PRD §6.3** · G · depende de F1-08
   - Os relatórios são por turma, por disciplina, por aluno (visão do professor), por avaliação, por professor e de evolução por período.
   - Todos usam o serviço de indicadores (sem consulta própria).
-- [ ] **F1-13 · Exportação de relatório em PDF** · M
+  - **Feito (2026-12-03):** `analytics.BuildReport` monta cada relatório como tabela (células já formatadas) a partir do `Result`; `GET /v1/analytics/reports/{kind}` (`turma`, `disciplina`, `aluno`, `avaliacao`, `professor`, `evolucao`), com os filtros de período, turma, disciplina, professor e aluno.
+    - **Tela:** Relatórios ganhou as seis abas, os filtros na URL e a tabela da API. A linha da turma abre a turma; a da avaliação abre a avaliação; a do aluno mostra as notas dele por avaliação. O relatório por avaliação lista o ID. A cobertura BNCC continua abaixo, com os filtros dela.
+    - O resumo antigo (`/v1/reports/summary`) fica só para a aba Desempenho da turma.
+- [x] **F1-13 · Exportação de relatório em PDF** · M
   - Reaproveitar `pkg/pdfdoc`.
   - O PDF é gerado a partir da mesma resposta da API que alimenta a tela.
   - **Aceite:** um teste compara os números da tela com os do PDF para os mesmos filtros.
+  - **Feito (2026-12-03):** `GET /v1/analytics/reports/{kind}/pdf` desenha o mesmo `Report` com o item novo `pdfdoc.Table` (cabeçalho repetido a cada página, linhas abaixo do corte em vermelho). Botão "Baixar PDF" em Relatórios, com os filtros da tela.
+    - **Aceite:** `TestReportPDFMatchesScreen` confere, para os seis relatórios, que cada célula da resposta da API aparece no PDF, na ordem; a falsificação (trocar uma média) faz o teste falhar.
+  - **Fechamento da Onda 4 (2026-12-03):**
+    - Rotas de indicadores documentadas no OpenAPI (`/analytics`, `/analytics/reports/{kind}` e `/pdf`).
+    - Turma ganhou a aba **Desempenho** (só equipe), com o mesmo painel filtrado pela turma. A página da turma não pede mais o resumo antigo: o aluno recebia 403 nele a cada visita desde a F1-08. O componente `ClassAnalytics` saiu; `/v1/reports/summary` fica só por compatibilidade.
+    - A recusa (403) mostra o motivo enviado pelo servidor, e não a mensagem genérica.
+    - A coordenação com turmas atribuídas vê "das suas turmas" nos subtítulos das listas, e não "da escola" (a sessão traz `scoped`).
+    - Os links não saem mais sublinhados por padrão (menu, títulos, botões); link solto no texto continua sublinhado.
+  - **Verificação no navegador das F1-09 a F1-13 pendente:** precisa entrar com usuários de teste, e a leitura da senha de teste foi bloqueada pela permissão do ambiente nesta sessão.
 
 ### BNCC
 

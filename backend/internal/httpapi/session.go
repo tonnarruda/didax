@@ -33,6 +33,9 @@ type sessionUserResponse struct {
 	Role        string   `json:"role"`
 	TenantID    string   `json:"tenant_id"`
 	ClassIDs    []string `json:"class_ids,omitempty"`
+	// Scoped diz que a coordenação tem turmas atribuídas (F1-01b): ela vê
+	// só elas, e não a escola toda.
+	Scoped bool `json:"scoped,omitempty"`
 }
 
 type sessionResponse struct {
@@ -72,7 +75,7 @@ func (s *Server) login(w http.ResponseWriter, r *http.Request) {
 		s.writeError(w, r, err)
 		return
 	}
-	s.writeSession(w, sess)
+	s.writeSession(w, r, sess)
 }
 
 func (s *Server) refresh(w http.ResponseWriter, r *http.Request) {
@@ -90,7 +93,7 @@ func (s *Server) refresh(w http.ResponseWriter, r *http.Request) {
 		s.writeError(w, r, err)
 		return
 	}
-	s.writeSession(w, sess)
+	s.writeSession(w, r, sess)
 }
 
 func (s *Server) logout(w http.ResponseWriter, r *http.Request) {
@@ -112,11 +115,22 @@ func (s *Server) me(w http.ResponseWriter, r *http.Request) {
 	actor := actorFrom(r.Context())
 	writeJSON(w, http.StatusOK, sessionUserResponse{
 		ID: actor.UserID, Name: actor.Name, Role: string(actor.Role),
-		TenantID: actor.TenantID, ClassIDs: actor.ClassIDs,
+		TenantID: actor.TenantID, ClassIDs: actor.ClassIDs, Scoped: actor.Scope != nil,
 	})
 }
 
-func (s *Server) writeSession(w http.ResponseWriter, sess *appidentity.Session) {
+// coordinatorScoped diz se a coordenação tem turmas atribuídas. Falha na
+// leitura vale "não": é só o texto da tela; o recorte de verdade é aplicado
+// a cada pedido.
+func (s *Server) coordinatorScoped(r *http.Request, role lessonplan.Role, tenantID, userID string) bool {
+	if role != lessonplan.RoleCoordinator || s.classes == nil {
+		return false
+	}
+	scope, err := s.classes.CoordinatorScope(r.Context(), tenantID, userID)
+	return err == nil && scope != nil
+}
+
+func (s *Server) writeSession(w http.ResponseWriter, r *http.Request, sess *appidentity.Session) {
 	setRefreshCookie(w, sess.RefreshToken, s.hsts)
 	writeJSON(w, http.StatusOK, sessionResponse{
 		TokenType:   "Bearer",
@@ -126,6 +140,7 @@ func (s *Server) writeSession(w http.ResponseWriter, sess *appidentity.Session) 
 			ID: sess.User.ID, Email: sess.User.Email, Username: sess.User.Username, Name: sess.User.Name,
 			DisplayName: sess.DisplayName,
 			Role:        string(sess.User.Role), TenantID: sess.User.TenantID, ClassIDs: sess.User.ClassIDs,
+			Scoped: s.coordinatorScoped(r, sess.User.Role, sess.User.TenantID, sess.User.ID),
 		},
 	})
 }

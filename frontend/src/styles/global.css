@@ -42,6 +42,23 @@ input {
   font: inherit;
 }
 
+/* Links: sem o sublinhado padrão do navegador, que aparecia no menu, nos
+   títulos e nos botões. O link solto no meio do texto (sem classe) continua
+   sublinhado; nas tabelas e listas, sublinha ao passar o mouse. */
+a {
+  text-decoration: none;
+}
+
+a:not([class]):hover,
+a:not([class]):focus-visible {
+  text-decoration: underline;
+}
+
+p a:not([class]) {
+  color: var(--didax-primary);
+  text-decoration: underline;
+}
+
 ul {
   margin: 0;
   padding: 0;

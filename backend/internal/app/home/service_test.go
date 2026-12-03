@@ -100,7 +100,7 @@ func TestGetCoordinatorHome(t *testing.T) {
 	classesSvc := classes.New(repo, clock, ids, slog.New(slog.NewTextHandler(io.Discard, nil)))
 	matSvc := materials.New(repo, &ai.Fake{}, clock, ids)
 	corrSvc := corrections.New(repo, &ai.Fake{}, clock, ids, nil, nil, nil)
-	service := New(repo, repo, repo, repo, repo, cal, reports.New(repo, repo, repo), aichat.New(repo, cal, &ai.Fake{}, clock, ids), appsettings.New(repo, clock), clock)
+	service := New(repo, repo, repo, repo, repo, cal, reports.New(repo, repo, repo).WithClock(clock.Now), aichat.New(repo, cal, &ai.Fake{}, clock, ids), appsettings.New(repo, clock), clock)
 
 	ana := lessonplan.Actor{TenantID: "sch_a", UserID: "usr_ana", Name: "Ana", Role: lessonplan.RoleProfessor}
 	bruno := lessonplan.Actor{TenantID: "sch_a", UserID: "usr_bruno", Name: "Bruno", Role: lessonplan.RoleProfessor}
@@ -118,21 +118,26 @@ func TestGetCoordinatorHome(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Create plan: %v", err)
 	}
+	cls, err := classesSvc.Create(ctx, ana, classes.CreateInput{Name: "9º A"})
+	if err != nil {
+		t.Fatalf("Create class: %v", err)
+	}
+	// Indicadores (F1-08): só avaliação publicada de uma turma conta.
 	assessmentDoc, err := assessSvc.Create(ctx, bruno, assessments.CreateInput{
-		Title: "Prova Bruno", Subject: "Matemática", Grade: "5º ano",
+		Title: "Prova Bruno", Subject: "Matemática", Grade: "5º ano", ClassIDs: []string{cls.ID},
 		Items: []assessment.AssessmentItem{{Prompt: "Explique.", Type: "open", Points: 1}},
 	})
 	if err != nil {
 		t.Fatalf("Create assessment: %v", err)
 	}
-	if _, err := classesSvc.Create(ctx, ana, classes.CreateInput{Name: "9º A"}); err != nil {
-		t.Fatalf("Create class: %v", err)
+	if _, err := assessSvc.Publish(ctx, bruno, assessmentDoc.ID); err != nil {
+		t.Fatalf("Publish: %v", err)
 	}
 	if _, err := matSvc.Create(ctx, ana, material.Input{Title: "Slides Ana", Type: material.TypeSlides}); err != nil {
 		t.Fatalf("Create material: %v", err)
 	}
 	sub, err := corrSvc.Create(ctx, bruno, correction.Input{
-		AssessmentID: assessmentDoc.ID, ClassID: "cls_1", StudentID: "s1", StudentName: "Aluno",
+		AssessmentID: assessmentDoc.ID, ClassID: cls.ID, StudentID: "s1", StudentName: "Aluno",
 	})
 	if err != nil {
 		t.Fatalf("Create submission: %v", err)
@@ -145,11 +150,8 @@ func TestGetCoordinatorHome(t *testing.T) {
 	if err != nil {
 		t.Fatalf("GetCoordinatorHome() = %v", err)
 	}
-	if got.Stats.Plans != 1 || got.Stats.Assessments != 1 || got.Stats.Classes != 1 || got.Stats.Materials != 1 {
-		t.Fatalf("stats = %+v, quer plans=1 assessments=1 classes=1 materials=1", got.Stats)
-	}
-	if got.Stats.Professors != 2 {
-		t.Fatalf("professors_active = %d, quer 2 (ana+bruno)", got.Stats.Professors)
+	if got.Stats.Plans != 1 || got.Stats.Assessments != 1 || got.Stats.Materials != 1 {
+		t.Fatalf("stats = %+v, quer plans=1 assessments=1 materials=1", got.Stats)
 	}
 	if len(got.RecentPlans) != 1 || got.RecentPlans[0].ID != plan.ID || got.RecentPlans[0].Title != "Plano Ana" {
 		t.Fatalf("recent_plans = %+v", got.RecentPlans)
@@ -162,9 +164,6 @@ func TestGetCoordinatorHome(t *testing.T) {
 	}
 	if got.RecentAssessments[0].OwnerID != bruno.UserID || got.RecentAssessments[0].Title != "Prova Bruno" {
 		t.Fatalf("recent assessment = %+v", got.RecentAssessments[0])
-	}
-	if got.Analytics == nil || avgOf(got.Analytics.AvgScore) != 8 {
-		t.Fatalf("analytics = %+v, quer AvgScore=8", got.Analytics)
 	}
 
 	if _, err := service.GetCoordinatorHome(ctx, admin); err != nil {
@@ -256,11 +255,6 @@ func TestGetCoordinatorHomePropagatesListErrors(t *testing.T) {
 	matFail := New(repo, repo, failMaterials{MaterialRepository: repo, err: boom}, repo, repo, cal, reports.New(repo, repo, repo), aichat.New(repo, cal, &ai.Fake{}, clock, ids), appsettings.New(repo, clock), clock)
 	if _, err := matFail.GetCoordinatorHome(ctx, coord); !errors.Is(err, boom) {
 		t.Fatalf("materials fail: err = %v", err)
-	}
-
-	clsFail := New(repo, repo, repo, failClasses{ClassRepository: repo, err: boom}, repo, cal, reports.New(repo, repo, repo), aichat.New(repo, cal, &ai.Fake{}, clock, ids), appsettings.New(repo, clock), clock)
-	if _, err := clsFail.GetCoordinatorHome(ctx, coord); !errors.Is(err, boom) {
-		t.Fatalf("classes fail: err = %v", err)
 	}
 }
 

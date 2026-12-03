@@ -86,7 +86,7 @@ func newAPIWithDeps(t *testing.T, catalog *bncc.Catalog, extra func(repo *memrep
 	ids := &sys.SeqIDGen{}
 	calendarSvc := calendar.New(repo, clock, ids)
 	settingsSvc := appsettings.New(repo, clock).WithAvatars(repo)
-	reportsSvc := reports.New(repo, repo, repo)
+	reportsSvc := reports.New(repo, repo, repo).WithClock(clock.Now)
 	chatSvc := aichat.New(repo, calendarSvc, fake, clock, ids).WithPlans(svc)
 	store, err := fluencykit.NewLocalStorage(filepath.Join(t.TempDir(), "fluency-audio"))
 	if err != nil {

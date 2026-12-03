@@ -19,6 +19,7 @@ import (
 	"github.com/tonnarruda/didax/backend/internal/adapters/fluencykit"
 	mongoadapter "github.com/tonnarruda/didax/backend/internal/adapters/mongo"
 	"github.com/tonnarruda/didax/backend/internal/app/aichat"
+	appanalytics "github.com/tonnarruda/didax/backend/internal/app/analytics"
 	"github.com/tonnarruda/didax/backend/internal/app/assessments"
 	appaudit "github.com/tonnarruda/didax/backend/internal/app/audit"
 	"github.com/tonnarruda/didax/backend/internal/app/backoffice"
@@ -231,6 +232,13 @@ func runWithContext(rootCtx context.Context) error {
 		classesSvc.WithAudit(historySvc)
 	}
 	reportsSvc := reports.New(correctionRepo, assessmentRepo, classRepo).WithClock(clock.Now)
+	// Serviço único de indicadores (F1-08): dashboards, relatórios e PDF.
+	scoreReader, ok := repo.(ports.ScoreReader)
+	if !ok {
+		return fmt.Errorf("repositório sem suporte a indicadores")
+	}
+	reportsSvc.WithAnalytics(appanalytics.New(classRepo, assessmentRepo, scoreReader, termsSvc).
+		WithClock(clock.Now).WithTeacherNames(classesSvc.TeacherNames))
 	if bnccCatalog != nil && bnccCatalog.Len() > 0 {
 		reportsSvc.WithCatalog(bnccCatalog) // descrição oficial no resultado por habilidade (F1-14)
 	}

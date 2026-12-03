@@ -222,5 +222,7 @@ func round1(v float64) float64 {
 	if v < 0 {
 		return -round1(-v)
 	}
-	return float64(int64(v*10+0.5)) / 10
+	// A folga absorve o erro do ponto flutuante: 6,45 vira 6,449999… e
+	// arredondava para 6,4.
+	return float64(int64(v*10+0.5+1e-6)) / 10
 }

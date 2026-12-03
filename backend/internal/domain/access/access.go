@@ -40,6 +40,10 @@ const (
 	AIGeneration Resource = "ai_generation"
 	// SchoolHistory é o histórico de alterações da escola (F0-06).
 	SchoolHistory Resource = "school_history"
+	// Analytics são os indicadores de dashboards e relatórios (F1-08): o
+	// professor vê as turmas e disciplinas dele; os outros, a escola (com o
+	// recorte da coordenação).
+	Analytics Resource = "analytics"
 )
 
 // Action é o que se faz com o recurso. Manage cobre criar, editar, apagar,
@@ -127,6 +131,12 @@ var matrix = map[Resource]map[lessonplan.Role]map[Action]Scope{
 	// suas turmas (D3). Own aqui é "turmas sob responsabilidade", não dono.
 	SchoolHistory: {
 		lessonplan.RoleCoordinator: {View: Own},
+		lessonplan.RoleAdmin:       {View: Tenant},
+		lessonplan.RoleDirector:    {View: Tenant},
+	},
+	Analytics: {
+		lessonplan.RoleProfessor:   {View: Own},
+		lessonplan.RoleCoordinator: {View: Tenant},
 		lessonplan.RoleAdmin:       {View: Tenant},
 		lessonplan.RoleDirector:    {View: Tenant},
 	},
