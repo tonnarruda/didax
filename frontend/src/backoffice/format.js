@@ -880,3 +880,23 @@ export function versionChanges(history, i) {
   if (!cur || !prev) return []
   return weightsDiff(prev.weights, cur.weights)
 }
+
+/** Tempo no ar: "3 d 4 h", "5 h 12 min", "8 min". */
+export function formatUptime(seconds) {
+  const s = Math.max(0, Math.floor(Number(seconds) || 0))
+  const d = Math.floor(s / 86400)
+  const h = Math.floor((s % 86400) / 3600)
+  const m = Math.floor((s % 3600) / 60)
+  if (d > 0) return `${d} d ${h} h`
+  if (h > 0) return `${h} h ${m} min`
+  return `${m} min`
+}
+
+/** Rótulo do código de falha da API. */
+export const FAILURE_LABEL = {
+  internal: 'Erro interno',
+  panic: 'Pânico (falha não tratada)',
+  ai_unavailable: 'IA indisponível',
+  ai_invalid_output: 'Resposta inválida da IA',
+  ai_timeout: 'IA demorou demais',
+}

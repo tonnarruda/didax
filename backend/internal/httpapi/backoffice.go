@@ -199,6 +199,7 @@ func (s *Server) registerBackoffice(mux *http.ServeMux) {
 	mux.HandleFunc("POST /v1/backoffice/users/{id}/enable", s.operatorOnly(s.boUserStatus(domainid.StatusActive)))
 	mux.HandleFunc("GET /v1/backoffice/audit", s.operatorOnly(s.boAudit))
 	s.registerBackofficeCredits(mux)
+	s.registerBackofficeOps(mux)
 }
 
 // noStore impede cache de respostas com credenciais (tokens, links de convite).
@@ -237,9 +238,17 @@ func (s *Server) operatorOnly(h http.HandlerFunc) http.HandlerFunc {
 			s.writeError(w, r, errUnauthenticated("sessão de operador ausente"))
 			return
 		}
-		ref, jti, err := s.backoffice.VerifyOperator(r.Context(), token)
-		if err != nil {
+		vctx, cancel := context.WithTimeout(r.Context(), sessionCheckTimeout)
+		ref, jti, err := s.backoffice.VerifyOperator(vctx, token)
+		cancel()
+		if backoffice.IsOperatorUnauthorized(err) {
 			s.writeError(w, r, errUnauthenticated("sessão de operador inválida"))
+			return
+		}
+		if err != nil {
+			// Banco fora: 503, sem deslogar o operador. A tela de saúde do
+			// sistema precisa funcionar justamente nessa hora.
+			s.writeError(w, r, errUnavailable("o banco de dados não respondeu; a API está no ar"))
 			return
 		}
 		ctx := backoffice.WithOperator(r.Context(), ref)

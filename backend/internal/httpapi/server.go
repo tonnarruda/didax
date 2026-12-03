@@ -28,6 +28,7 @@ import (
 	"github.com/tonnarruda/didax/backend/internal/app/library"
 	"github.com/tonnarruda/didax/backend/internal/app/materials"
 	"github.com/tonnarruda/didax/backend/internal/app/notifications"
+	appops "github.com/tonnarruda/didax/backend/internal/app/ops"
 	"github.com/tonnarruda/didax/backend/internal/app/plans"
 	"github.com/tonnarruda/didax/backend/internal/app/questions"
 	"github.com/tonnarruda/didax/backend/internal/app/reports"
@@ -36,6 +37,7 @@ import (
 	"github.com/tonnarruda/didax/backend/internal/domain/access"
 	"github.com/tonnarruda/didax/backend/internal/domain/lessonplan"
 	"github.com/tonnarruda/didax/backend/internal/domain/usage"
+	"github.com/tonnarruda/didax/backend/internal/pkg/reqid"
 	"github.com/tonnarruda/didax/backend/internal/ports"
 )
 
@@ -77,6 +79,9 @@ type Server struct {
 	trustedProxies       []netip.Prefix
 	appBaseURL           string
 	fluencyEnabled       bool
+	ops                  *appops.Service
+	opsRecorder          *appops.Recorder
+	ping                 func(ctx context.Context) error
 }
 
 // Deps reúne os serviços expostos pelo servidor.
@@ -101,6 +106,11 @@ type Deps struct {
 	Gradebook     *gradebook.Service
 	// Credits é opcional: sem ele, as rotas de IA não cobram créditos.
 	Credits *appcredits.Service
+	// Ops, OpsRecorder e Ping são a observabilidade do backoffice (F0-07);
+	// opcionais: sem eles, nada é gravado e o healthz não confere o banco.
+	Ops         *appops.Service
+	OpsRecorder *appops.Recorder
+	Ping        func(ctx context.Context) error
 }
 
 // NewServer monta o servidor. catalog pode ser nil (busca BNCC devolve lista vazia).
@@ -116,7 +126,8 @@ func NewServer(deps Deps, auth Authenticator, log *slog.Logger, catalog *bncc.Ca
 		home: deps.Home, notifications: deps.Notifications, identity: deps.Identity,
 		backoffice: deps.Backoffice, terms: deps.Terms, gradebook: deps.Gradebook,
 		credits: deps.Credits,
-		auth:    auth, bncc: catalog, log: log,
+		ops:     deps.Ops, opsRecorder: deps.OpsRecorder, ping: deps.Ping,
+		auth: auth, bncc: catalog, log: log,
 		exposeDocs: true,
 		limiter:    newAILimiter(60, time.Minute),
 		// Disjuntor por escola: a cota de verdade são os créditos (SPEC-018
@@ -341,7 +352,7 @@ func (s *Server) Handler() http.Handler {
 
 	mux.Handle("/", s.authenticate(authed))
 
-	return s.recoverPanic(s.logRequests(s.securityHeaders(mux)))
+	return s.requestID(s.recoverPanic(s.logRequests(s.securityHeaders(mux))))
 }
 
 // limitAI protege uma rota de geração com IA: papel, limites de volume e a
@@ -441,10 +452,6 @@ func (s *Server) debitAI(w http.ResponseWriter, r *http.Request, actor lessonpla
 	// O contador do painel não fica aqui: ele conta chamadas reais ao modelo,
 	// no adaptador de IA, e não requisições (BO-15).
 	return true
-}
-
-func (s *Server) health(w http.ResponseWriter, _ *http.Request) {
-	writeJSON(w, http.StatusOK, map[string]string{"status": "ok"})
 }
 
 func (s *Server) searchBNCC(w http.ResponseWriter, r *http.Request) {
@@ -1307,8 +1314,10 @@ func (s *Server) recoverPanic(next http.Handler) http.Handler {
 			if v := recover(); v != nil {
 				s.log.ErrorContext(r.Context(), "pânico no handler",
 					slog.String("path", r.URL.Path), slog.Any("panic", v))
+				s.recordFailure(r, http.StatusInternalServerError, "panic", panicMessage(v), nil, trimmedStack())
 				writeJSON(w, http.StatusInternalServerError, errorBody{Error: errorPayload{
 					Code: string(lessonplan.CodeInternal), Message: "erro interno", Retryable: true,
+					RequestID: reqid.FromContext(r.Context()),
 				}})
 			}
 		}()

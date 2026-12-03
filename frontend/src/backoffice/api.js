@@ -142,3 +142,13 @@ export const grantCredits = (id, body) => call(`/schools/${encodeURIComponent(id
 /** body: { credits, note } — tira créditos de um pacote (CR-10). */
 export const adjustGrant = (id, grantId, body) =>
   call(`/schools/${encodeURIComponent(id)}/credits/grants/${encodeURIComponent(grantId)}/adjust`, { method: 'POST', body })
+
+/** Saúde do sistema (F0-07): estado da API e do banco, falhas agrupadas. */
+export function getOpsSummary(hours = 24) {
+  return call(`/ops/summary?hours=${encodeURIComponent(hours)}`)
+}
+
+/** Ocorrências de uma causa de falha. */
+export function getOpsEvents(fingerprint, hours = 24) {
+  return call(`/ops/events?hours=${encodeURIComponent(hours)}&fingerprint=${encodeURIComponent(fingerprint)}`).then((r) => r.items)
+}

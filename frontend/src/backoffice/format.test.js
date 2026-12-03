@@ -42,6 +42,7 @@ import {
   validCNPJ,
   validSchoolId,
   validateProfile,
+  formatUptime,
 } from './format.js'
 
 test('validSchoolId segue SC-01', () => {
@@ -455,4 +456,12 @@ test('monthCostLabel nomeia o mês corrente pela data de início da API', () => 
   assert.equal(monthCostLabel('2027-03-01'), 'Gasto em março')
   assert.equal(monthCostLabel(undefined), 'Gasto no mês')
   assert.equal(monthCostLabel('lixo'), 'Gasto no mês')
+})
+
+test('formatUptime', () => {
+  assert.equal(formatUptime(0), '0 min')
+  assert.equal(formatUptime(8 * 60 + 5), '8 min')
+  assert.equal(formatUptime(5 * 3600 + 12 * 60), '5 h 12 min')
+  assert.equal(formatUptime(3 * 86400 + 4 * 3600 + 59), '3 d 4 h')
+  assert.equal(formatUptime(-5), '0 min')
 })

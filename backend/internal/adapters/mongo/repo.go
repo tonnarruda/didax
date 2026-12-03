@@ -52,6 +52,7 @@ type Repo struct {
 	aiThreads         *mongo.Collection
 	handoffs          *mongo.Collection
 	idempotent        *mongo.Collection
+	opsErrors         *mongo.Collection
 	notificationReads *mongo.Collection
 	creditPeriods     *mongo.Collection
 	creditGrants      *mongo.Collection
@@ -93,6 +94,7 @@ func NewRepo(db *mongo.Database) *Repo {
 		aiThreads:         db.Collection(CollAIChatThreads),
 		handoffs:          db.Collection(CollHandoffs),
 		idempotent:        db.Collection(CollIdempotentRequests),
+		opsErrors:         db.Collection(CollOpsErrorEvents),
 		notificationReads: db.Collection(CollNotificationReads),
 		creditPeriods:     db.Collection(CollCreditPeriods),
 		creditGrants:      db.Collection(CollCreditGrants),
@@ -292,6 +294,9 @@ func (r *Repo) EnsureIndexes(ctx context.Context) error {
 		return err
 	}
 	if err := r.ensureIdempotencyIndexes(ctx); err != nil {
+		return err
+	}
+	if err := r.ensureOpsIndexes(ctx); err != nil {
 		return err
 	}
 	if _, err := r.refresh.Indexes().CreateMany(ctx, []mongo.IndexModel{

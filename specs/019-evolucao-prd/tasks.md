@@ -108,10 +108,33 @@ São riscos que já existem em produção, ou que bloqueiam as fases seguintes. 
   - **Solução:** registrar quem fez, a escola, a operação, a data, o valor anterior e o novo, e a origem (PRD §10.5).
   - **Operações cobertas:** lançar e alterar nota, publicar avaliação, fechar período, alterar configuração da escola.
   - **Reaproveitar:** o modelo de `domain/operator`.
-- [ ] **F0-07 · Observabilidade** · P
-  - Monitorar erros com Sentry ou equivalente, no backend e no frontend.
-  - Propagar um request-id nos logs.
-  - Fazer o `healthz` verificar o Mongo.
+- [x] **F0-07 · Observabilidade** · M (era P; cresceu com a tela no backoffice)
+  - [x] **Decisão (2026-12-03): sem Sentry por enquanto**, por falta de recurso. A observabilidade fica no próprio backoffice.
+  - [x] **ID por requisição** (`pkg/reqid`):
+    - Vai no cabeçalho `X-Request-ID`, no corpo dos erros 5xx e em toda linha de log da requisição.
+    - Um ID de proxy só é aceito se for simples.
+  - [x] **Falhas 5xx e pânicos gravados** em `ops_error_events` (retenção de 30 dias), em segundo plano.
+    - Se o banco estiver lento ou fora, os eventos são descartados e contados, sem atrasar a requisição.
+    - Não guarda corpo nem parâmetros: só a rota, o código, a mensagem fixa do código, o tipo da causa, a escola, o papel e, nos pânicos, a pilha.
+  - [x] **`healthz` verifica o banco:** 503 quando ele não responde. O Render usa essa rota.
+  - [x] **Backoffice → "Saúde do sistema"** (`/backoffice/saude`):
+    - Estado agora: tempo da API no ar, resposta do banco, versão (commit) e registros perdidos.
+    - Falhas agrupadas por causa, em janelas de 1 h, 24 h ou 7 dias.
+    - Ocorrências de cada causa, com o código que o professor recebeu.
+  - [x] **Defeito antigo que a tela expôs, corrigido:**
+    - Com o banco fora do ar, a verificação de sessão respondia **401**. Isso deslogava o operador do backoffice e, no app, **todos os professores** numa instabilidade do banco.
+    - Agora essa falha devolve **503** (`service_unavailable`, que pode ser repetida) e a sessão continua.
+    - A verificação ganhou um prazo de 5 s; antes ficava presa por cerca de 45 s.
+  - [x] **Testes:** `reqid`, gravador (não bloqueia, conta descartes, grava a fila ao fechar), Mongo real (agrupamento), HTTP (ID, 5xx no backoffice, `healthz`) e sessão com banco fora (app e operador, 503 contra 401).
+    - Falsificação: voltar ao 401 faz os testes de sessão falharem.
+  - [x] **Verificação no navegador (MCP):** 5 casos, todos aprovados.
+    - A tela mostra as 2 falhas reais de IA provocadas, e cada uma traz o código que o professor recebeu.
+    - Testados a janela de tempo e a tela em 768 px.
+    - Com o banco pausado, a tela avisa em 5 s, sem deslogar o operador e sem mostrar dados velhos; ao voltar o banco, a tela se recupera.
+    - **Corrigido no teste:** o título estava desalinhado no cabeçalho, e a rota quebrava no meio da palavra em 768 px.
+  - [ ] **Parte 2:** volume e latência por rota, e captura dos erros do frontend.
+  - [ ] **Rodando local**, a versão aparece como "desconhecida", porque o `go run` não grava o commit. No Render, que usa `go build`, deve aparecer; isso não foi verificado.
+
 - [x] **F0-08 · Congelar o dado de avaliação** · M · **pré-requisito de toda a Fase 2** (PRD §14: "não iniciar diagnóstico sem qualidade dos dados")
   - [x] Cada `ItemScore` passou a guardar uma cópia de `QuestionID` e `SkillCodes` da questão, feita no momento da correção (`domain/correction/item_score.go`, `app/corrections/score.go`).
     - A cópia vale nos quatro caminhos de correção: pelo gabarito, questão a questão, por digitalização e por nota total.

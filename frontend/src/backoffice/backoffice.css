@@ -1978,3 +1978,68 @@ circle.bo__slice { fill: none; }
 .bo__calib-diff li { display: flex; justify-content: space-between; gap: 12px; }
 .bo__calib-monthly > summary { cursor: pointer; }
 .bo__calib-monthly[open] > summary { margin-bottom: 12px; }
+
+/* Saúde do sistema (F0-07) */
+.bo__mono {
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 12.5px;
+  word-break: break-all;
+}
+
+.bo__block {
+  display: block;
+  margin-top: 2px;
+}
+
+.bo__row-click {
+  cursor: pointer;
+}
+
+.bo__row-click:hover td,
+.bo__row-click:focus-visible td {
+  background: var(--surface-muted, #f7f7fb);
+}
+
+.bo__ops-detail > td {
+  background: var(--surface-muted, #f7f7fb);
+}
+
+.bo__ops-events {
+  display: grid;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.bo__ops-events > li {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 16px;
+  padding: 8px 10px;
+  border-radius: 8px;
+  background: var(--surface, #fff);
+  font-size: 13px;
+}
+
+.bo__ops-stack {
+  flex-basis: 100%;
+}
+
+.bo__ops-stack pre {
+  max-height: 260px;
+  overflow: auto;
+  margin: 6px 0 0;
+  padding: 8px;
+  border-radius: 6px;
+  background: #0f172a;
+  color: #e2e8f0;
+  font-size: 11.5px;
+  white-space: pre;
+}
+
+/* Rota: quebra só nas barras (<wbr>), não no meio da palavra. */
+.bo__route {
+  word-break: normal;
+  overflow-wrap: normal;
+}

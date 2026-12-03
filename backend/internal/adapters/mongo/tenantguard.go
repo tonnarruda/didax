@@ -43,6 +43,7 @@ var globalCollections = map[string]string{
 	CollAccessDenylist:  "tokens revogados, chave é o jti",
 	CollCreditWeights:   "pesos de crédito por funcionalidade, iguais para todas as escolas",
 	CollAuditLog:        "auditoria dos operadores da Didax, que atravessa escolas",
+	CollOpsErrorEvents:  "falhas da API para o backoffice (F0-07), de todas as escolas",
 	// Autenticação: login, convite e renovação de sessão acham o usuário por
 	// e-mail, token ou ID antes de saber de que escola ele é. Quem usa o
 	// usuário depois confere a escola (ex.: credits, classes/accounts).
