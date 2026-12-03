@@ -52,6 +52,7 @@ export const ACTION_LABEL = {
   'creditos.ajustar': 'Ajustou créditos de IA',
   'anthropic.aporte': 'Registrou aporte na Anthropic',
   'anthropic.conferencia': 'Conferiu o saldo da Anthropic',
+  'creditos.pesos': 'Mudou os pesos de créditos de IA',
 }
 
 /** ID de escola: "sch_" + minúsculas, números, _ ou - (SC-01). */
@@ -716,4 +717,160 @@ export function periodLabel(period = '') {
   if (!y || !m) return period
   const names = ['jan', 'fev', 'mar', 'abr', 'mai', 'jun', 'jul', 'ago', 'set', 'out', 'nov', 'dez']
   return `${names[m - 1]}/${y}`
+}
+
+// ------------------------------------------------------ consumo por escola --
+
+/**
+ * Dias até o saldo da Anthropic acabar no ritmo dos últimos 7 dias. null sem
+ * gasto no período (não dá para prever); 0 com saldo zerado ou negativo.
+ */
+export function runwayDays(availableMicro, spent7dMicro) {
+  const available = Number(availableMicro ?? 0)
+  const perDay = Number(spent7dMicro ?? 0) / 7
+  if (available <= 0) return 0
+  if (perDay <= 0) return null
+  return Math.floor(available / perDay)
+}
+
+/** Custo efetivo de 1 crédito: custo ÷ créditos; null sem crédito cobrado. */
+export function costPerCredit(costMicro, credits) {
+  const c = Number(credits ?? 0)
+  return c > 0 ? Math.round(Number(costMicro ?? 0) / c) : null
+}
+
+/** Filtra as linhas de consumo por nome (sem acento e caixa) e modo. */
+export function filterConsumption(rows, { text = '', mode = '' } = {}) {
+  const norm = (s) =>
+    String(s ?? '')
+      .normalize('NFD')
+      .replace(/[\u0300-\u036f]/g, '')
+      .toLowerCase()
+  const q = norm(text.trim())
+  return (rows ?? []).filter((r) => (!mode || r.mode === mode) && (!q || norm(r.school_name).includes(q)))
+}
+
+const usdPlain = (micro) => (Number(micro ?? 0) / 1e6).toFixed(4).replace('.', ',')
+
+/** CSV do consumo por escola: ";" e BOM para o Excel em português; dólar com 4 casas. */
+export function consumptionCsv(period, rows) {
+  const header = ['mes', 'escola', 'modo', 'franquia', 'usado_franquia', 'uso_franquia_pct', 'creditos_cobrados', 'de_pacotes', 'excedente', 'chamadas', 'custo_usd', 'usd_por_credito', 'leitura', 'maior_custo']
+  const body = (rows ?? []).map((r) => [
+    period,
+    r.school_name,
+    CREDITS_MODE_SHORT[r.mode] ?? r.mode,
+    r.allowance,
+    r.used,
+    r.allowance ? r.percent : '',
+    r.credits,
+    r.from_packages,
+    r.overage,
+    r.calls,
+    usdPlain(r.cost_micro_usd),
+    r.credits > 0 ? usdPlain(r.micro_usd_per_credit) : '',
+    CALIBRATION_FLAG[r.flag]?.label ?? '',
+    r.top_feature ? aiFeatureLabel(r.top_feature) : '',
+  ])
+  return '\ufeff' + [header, ...body].map((r) => r.map(csvCell).join(';')).join('\r\n') + '\r\n'
+}
+
+/** Custo de 1 crédito com 4 casas ("US$ 0,0200"): em centavos, 0,02004 e 0,02 se confundem. */
+export function formatUSDPerCredit(micro) {
+  const n = Number(micro ?? 0) / 1e6
+  return `US$ ${n.toLocaleString('pt-BR', { minimumFractionDigits: 4, maximumFractionDigits: 4 })}`
+}
+
+/** Diferença do custo real de 1 crédito para a referência: "+0,2%", "−56%", "0%". */
+export function vsReference(micro, reference) {
+  if (!reference) return ''
+  const pct = ((Number(micro ?? 0) - reference) * 100) / reference
+  const abs = Math.abs(pct)
+  const text = abs.toLocaleString('pt-BR', { maximumFractionDigits: abs < 10 ? 1 : 0 })
+  if (text === '0') return '0%'
+  return `${pct > 0 ? '+' : '−'}${text}%`
+}
+
+// ----------------------------------------------------- calibração de pesos --
+// SPEC-018 CR-21. Margem = quanto o crédito cobrado sobra sobre o custo real,
+// tomando US$ 0,02 como o valor de 1 crédito: 1 − custo por crédito ÷ 0,02.
+
+/** Peso válido: inteiro de 1 a max. */
+export function validWeight(value, max = 100) {
+  const n = Number(value)
+  return Number.isInteger(n) && n >= 1 && n <= max
+}
+
+/**
+ * Créditos que a funcionalidade teria cobrado no período com o peso w. Com
+ * crédito cobrado, escala pelo peso; sem crédito mas com chamadas (custo sem
+ * cobrança), supõe uma ação por chamada. Sem uso, 0.
+ */
+export function projectedCredits(f, w) {
+  if (f.credits > 0 && f.weight > 0) return (f.credits * w) / f.weight
+  if (f.calls > 0 && f.cost_micro_usd > 0) return f.calls * w
+  return 0
+}
+
+/** Margem (fração) de um custo sobre créditos; null sem crédito. */
+export function marginOf(costMicro, credits, reference) {
+  if (!(credits > 0)) return null
+  return 1 - costMicro / credits / reference
+}
+
+/** Margem em % com sinal: 0.3 → "+30%", -0.5 → "−50%". */
+export function formatMargin(m) {
+  if (m === null || m === undefined || !Number.isFinite(m)) return '—'
+  const pct = Math.round(m * 100)
+  if (pct === 0) return '0%'
+  return `${pct > 0 ? '+' : '−'}${Math.abs(pct)}%`
+}
+
+/**
+ * Resumo da calibração no período, com a projeção dos pesos editados.
+ * edits: { [feature]: peso } (só os que o operador mexeu; o resto fica igual).
+ */
+export function calibrationSummary(features, edits, reference) {
+  let cost = 0
+  let credits = 0
+  let calls = 0
+  let projected = 0
+  let projectedCost = 0
+  let alerts = 0
+  for (const f of features ?? []) {
+    cost += f.cost_micro_usd
+    credits += f.credits
+    calls += f.calls
+    if (f.flag === 'prejuizo' || f.flag === 'sem_cobranca') alerts += 1
+    const w = edits?.[f.feature] ?? f.weight
+    const p = projectedCredits(f, w)
+    if (p > 0) {
+      projected += p
+      projectedCost += f.cost_micro_usd
+    }
+  }
+  return {
+    cost,
+    credits,
+    calls,
+    alerts,
+    perCredit: credits > 0 ? Math.round(cost / credits) : null,
+    margin: marginOf(cost, credits, reference),
+    projectedMargin: marginOf(projectedCost, projected, reference),
+  }
+}
+
+/** Mudanças entre a tabela vigente e a editada, na ordem das funcionalidades. */
+export function weightsDiff(current, edits) {
+  return Object.keys(current ?? {})
+    .sort()
+    .filter((f) => edits?.[f] !== undefined && Number(edits[f]) !== current[f])
+    .map((f) => ({ feature: f, from: current[f], to: Number(edits[f]) }))
+}
+
+/** Diferenças de uma versão do histórico para a anterior (lista mais recente primeiro). */
+export function versionChanges(history, i) {
+  const cur = history?.[i]
+  const prev = history?.[i + 1]
+  if (!cur || !prev) return []
+  return weightsDiff(prev.weights, cur.weights)
 }

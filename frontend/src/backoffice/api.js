@@ -124,6 +124,12 @@ export function importFiles(schoolId, { classes, users, dryRun, reissuePending }
 
 // Créditos de IA (SPEC-018 F3).
 export const getCredits = () => call('/credits')
+/** Consumo por escola num mês (AAAA-MM; vazio = mês corrente). */
+export const getConsumption = (period = '') => call(`/credits/consumption${period ? `?period=${encodeURIComponent(period)}` : ''}`)
+/** Tabela de pesos em vigor e histórico de versões (CR-21). */
+export const getWeights = () => call('/credits/weights')
+/** Grava uma versão nova da tabela: { base_version, weights, note }. 409 se outra foi gravada antes. */
+export const saveWeights = (body) => call('/credits/weights', { method: 'POST', body })
 export const getCalibration = (months = 3) => call(`/credits/calibration?months=${encodeURIComponent(months)}`)
 /** Aporte na Anthropic, em dólar (CR-14). */
 export const addTopup = (body) => call('/credits/topups', { method: 'POST', body })

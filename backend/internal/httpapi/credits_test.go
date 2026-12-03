@@ -706,3 +706,38 @@ func TestCoordinatorTransfersTeacherCredits(t *testing.T) {
 		t.Fatalf("registro = %v", it)
 	}
 }
+
+// CR-21: peso salvo pelo backoffice vale na cobrança e na tela da professora;
+// o extrato guarda a versão de cada débito.
+func TestSavedWeightsChargeAndShowToTeacher(t *testing.T) {
+	c := newCreditsAPI(t, 100, school.CreditsActive)
+	c.svc.WithWeights(c.repo)
+	if rec := c.do(http.MethodPost, "/v1/lesson-plans/generate", planBody); rec.Code != http.StatusCreated {
+		t.Fatalf("gerar = %d %s", rec.Code, rec.Body)
+	}
+	next := credits.Weights()
+	next[usage.FeaturePlanGenerate] = 12
+	saved, err := c.svc.SaveWeights(context.Background(), appcredits.SaveWeightsInput{BaseVersion: credits.WeightsVersion, Weights: next, Note: "plano caro"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if rec := c.do(http.MethodPost, "/v1/lesson-plans/generate", planBody); rec.Code != http.StatusCreated {
+		t.Fatalf("gerar de novo = %d %s", rec.Code, rec.Body)
+	}
+	if b := c.balance(t); b.Used != 20 {
+		t.Fatalf("usado = %d, quer 8 + 12", b.Used)
+	}
+	versions := map[string]int{}
+	for _, e := range c.entries(t) {
+		if e.Kind == credits.KindDebit {
+			versions[e.WeightsVersion] += e.Credits
+		}
+	}
+	if versions[credits.WeightsVersion] != 8 || versions[saved.Version] != 12 {
+		t.Fatalf("débitos por versão = %v", versions)
+	}
+	costs := decode(t, c.do(http.MethodGet, "/v1/ai/credits", nil))["credits_per_action"].(map[string]any)
+	if costs["plano_gerar"] != 12.0 || costs["chat"] != 5.0 {
+		t.Fatalf("custos na tela da professora = %v", costs)
+	}
+}

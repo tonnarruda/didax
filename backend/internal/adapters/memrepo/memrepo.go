@@ -70,7 +70,8 @@ type Repo struct {
 	creditPeriods     map[string]*credits.PeriodState // chave: tenantID + "|" + período
 	creditGrants      map[string]credits.Grant
 	creditEntries     map[string]credits.Entry
-	creditOrder       []string // IDs do extrato na ordem de gravação
+	creditOrder       []string              // IDs do extrato na ordem de gravação
+	creditWeights     []credits.WeightTable // versões da tabela de pesos, a mais antiga primeiro
 	topups            []ports.AnthropicTopup
 	teacherCaps       map[string]credits.TeacherCaps // chave: tenantID
 	transferLog       map[string][]credits.Transfer  // chave: tenantID

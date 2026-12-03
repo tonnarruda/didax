@@ -11,6 +11,7 @@ import (
 	"github.com/tonnarruda/didax/backend/internal/domain/credits"
 	"github.com/tonnarruda/didax/backend/internal/domain/lessonplan"
 	"github.com/tonnarruda/didax/backend/internal/domain/school"
+	"github.com/tonnarruda/didax/backend/internal/domain/usage"
 	"github.com/tonnarruda/didax/backend/internal/ports"
 )
 
@@ -19,6 +20,9 @@ import (
 func (s *Server) registerBackofficeCredits(mux *http.ServeMux) {
 	mux.HandleFunc("GET /v1/backoffice/credits", s.operatorOnly(s.boCreditsOverview))
 	mux.HandleFunc("GET /v1/backoffice/credits/calibration", s.operatorOnly(s.boCreditsCalibration))
+	mux.HandleFunc("GET /v1/backoffice/credits/consumption", s.operatorOnly(s.boCreditsConsumption))
+	mux.HandleFunc("GET /v1/backoffice/credits/weights", s.operatorOnly(s.boCreditWeights))
+	mux.HandleFunc("POST /v1/backoffice/credits/weights", s.operatorOnly(s.boSaveCreditWeights))
 	mux.HandleFunc("POST /v1/backoffice/credits/topups", s.operatorOnly(s.boAddTopup))
 	mux.HandleFunc("POST /v1/backoffice/credits/balance-checks", s.operatorOnly(s.boAddBalanceCheck))
 	mux.HandleFunc("GET /v1/backoffice/schools/{id}/credits", s.operatorOnly(s.boSchoolCredits))
@@ -299,18 +303,112 @@ func (s *Server) boCreditsOverview(w http.ResponseWriter, r *http.Request) {
 
 func (s *Server) boCreditsCalibration(w http.ResponseWriter, r *http.Request) {
 	months, _ := strconv.Atoi(r.URL.Query().Get("months"))
-	rows, err := s.backoffice.Calibration(r.Context(), months)
+	rep, err := s.backoffice.Calibration(r.Context(), months)
 	if err != nil {
 		s.writeError(w, r, err)
 		return
 	}
-	out := make([]map[string]any, 0, len(rows))
-	for _, x := range rows {
+	features := make([]map[string]any, 0, len(rep.Features))
+	for _, x := range rep.Features {
+		features = append(features, map[string]any{
+			"feature": string(x.Feature), "weight": x.Weight, "credits": x.Credits, "calls": x.Calls,
+			"cost_micro_usd": x.CostMicroUSD, "micro_usd_per_credit": x.MicroUSDPerCred, "flag": x.Flag,
+			"suggested": x.Suggested, "basis": x.Basis,
+		})
+	}
+	out := make([]map[string]any, 0, len(rep.Rows))
+	for _, x := range rep.Rows {
 		out = append(out, map[string]any{
 			"period": x.Period, "feature": string(x.Feature), "credits": x.Credits, "calls": x.Calls,
 			"cost_micro_usd": x.CostMicroUSD, "micro_usd_per_credit": x.MicroUSDPerCred, "flag": x.Flag,
 			"weight": x.Weight, "weights_version": x.Version,
 		})
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"items": out, "reference_micro_usd_per_credit": credits.MicroUSDPerCredit})
+	writeJSON(w, http.StatusOK, map[string]any{
+		"items": out, "features": features, "weights": toBOWeights(rep.Table),
+		"reference_micro_usd_per_credit": credits.MicroUSDPerCredit, "max_weight": credits.MaxWeight,
+	})
+}
+
+func (s *Server) boCreditsConsumption(w http.ResponseWriter, r *http.Request) {
+	c, err := s.backoffice.CreditsConsumption(r.Context(), r.URL.Query().Get("period"))
+	if err != nil {
+		s.writeError(w, r, err)
+		return
+	}
+	schools := make([]map[string]any, 0, len(c.Schools))
+	for _, x := range c.Schools {
+		schools = append(schools, map[string]any{
+			"school_id": x.SchoolID, "school_name": x.SchoolName, "mode": string(x.Mode),
+			"allowance": x.Allowance, "used": x.Used, "percent": x.Percent,
+			"credits": x.Credits, "from_packages": x.FromPackages, "overage": x.Overage,
+			"calls": x.Calls, "cost_micro_usd": x.CostMicroUSD, "unpriced": x.Unpriced,
+			"micro_usd_per_credit": x.MicroUSDPerCred, "flag": x.Flag,
+			"top_feature": string(x.TopFeature), "top_cost_micro_usd": x.TopCost,
+		})
+	}
+	writeJSON(w, http.StatusOK, map[string]any{
+		"period": c.Period, "current": c.Current, "periods": c.Periods, "schools": schools,
+		"cost_micro_usd": c.CostMicroUSD, "credits": c.Credits, "calls": c.Calls, "unpriced": c.Unpriced,
+		"spent_7d_micro_usd":             c.Spent7dMicroUSD,
+		"reference_micro_usd_per_credit": credits.MicroUSDPerCredit,
+	})
+}
+
+type boWeightsJSON struct {
+	Version    string         `json:"version"`
+	Weights    map[string]int `json:"weights"`
+	At         *time.Time     `json:"at"`
+	OperatorID string         `json:"operator_id"`
+	Note       string         `json:"note"`
+	Default    bool           `json:"default"`
+}
+
+func toBOWeights(t credits.WeightTable) boWeightsJSON {
+	out := boWeightsJSON{Version: t.Version, Weights: map[string]int{}, OperatorID: t.OperatorID, Note: t.Note, Default: t.Default}
+	for f, w := range t.Weights {
+		out.Weights[string(f)] = w
+	}
+	if !t.At.IsZero() {
+		at := t.At.UTC()
+		out.At = &at
+	}
+	return out
+}
+
+func (s *Server) boCreditWeights(w http.ResponseWriter, r *http.Request) {
+	cur, hist, err := s.backoffice.CreditWeights(r.Context())
+	if err != nil {
+		s.writeError(w, r, err)
+		return
+	}
+	items := make([]boWeightsJSON, 0, len(hist))
+	for _, t := range hist {
+		items = append(items, toBOWeights(t))
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"current": toBOWeights(cur), "history": items, "max_weight": credits.MaxWeight})
+}
+
+type boSaveWeightsRequest struct {
+	BaseVersion string         `json:"base_version"`
+	Weights     map[string]int `json:"weights"`
+	Note        string         `json:"note"`
+}
+
+func (s *Server) boSaveCreditWeights(w http.ResponseWriter, r *http.Request) {
+	var req boSaveWeightsRequest
+	if err := decodeJSON(r, &req); err != nil {
+		s.writeError(w, r, err)
+		return
+	}
+	in := make(map[usage.Feature]int, len(req.Weights))
+	for f, n := range req.Weights {
+		in[usage.Feature(f)] = n
+	}
+	t, err := s.backoffice.SaveCreditWeights(r.Context(), req.BaseVersion, in, req.Note)
+	if err != nil {
+		s.writeError(w, r, err)
+		return
+	}
+	writeJSON(w, http.StatusCreated, toBOWeights(t))
 }

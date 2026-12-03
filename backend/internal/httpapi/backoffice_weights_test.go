@@ -1,0 +1,125 @@
+package httpapi_test
+
+import (
+	"context"
+	"net/http"
+	"strings"
+	"testing"
+
+	appcredits "github.com/tonnarruda/didax/backend/internal/app/credits"
+	"github.com/tonnarruda/didax/backend/internal/domain/credits"
+	domainid "github.com/tonnarruda/didax/backend/internal/domain/identity"
+	"github.com/tonnarruda/didax/backend/internal/domain/lessonplan"
+	"github.com/tonnarruda/didax/backend/internal/domain/usage"
+	"github.com/tonnarruda/didax/backend/internal/ports"
+)
+
+// CR-21: calibração com peso sugerido e gravação versionada da tabela de pesos.
+func TestBackofficeCreditWeights(t *testing.T) {
+	h := newBOCreditsHarness(t) // 20/11/2026
+	auth := h.login(t)
+	ctx := context.Background()
+	if rec := doJSON(h.handler, http.MethodPost, "/v1/backoffice/schools", schoolPayload("sch_w", "Escola W", 40), nil, auth); rec.Code != http.StatusCreated {
+		t.Fatalf("criar escola = %d %s", rec.Code, rec.Body)
+	}
+	if err := h.repo.InsertUser(ctx, &domainid.User{ID: "usr_w", Username: "w", Name: "Prof W", Role: lessonplan.RoleProfessor, TenantID: "sch_w", Status: domainid.StatusActive, CreatedAt: h.clock.Now()}); err != nil {
+		t.Fatal(err)
+	}
+	if rec := doJSON(h.handler, http.MethodPatch, "/v1/backoffice/schools/sch_w/credits", map[string]any{"credits_monthly": 100, "credits_mode": "ativo"}, nil, auth); rec.Code != http.StatusOK {
+		t.Fatalf("configurar = %d", rec.Code)
+	}
+	call := func(f usage.Feature, cost int64) {
+		_ = h.repo.RecordAICall(ctx, ports.AICall{TenantID: "sch_w", UserID: "usr_w", Feature: f, Model: "claude-sonnet-5", OK: true, At: h.clock.Now(), CostMicroUSD: cost, Priced: true})
+	}
+	// 5 provas (peso 3 = 15 créditos) custando US$ 0,45: US$ 0,03 por crédito.
+	for i := 0; i < 5; i++ {
+		if _, err := h.credits.Reserve(ctx, appcredits.ReserveInput{TenantID: "sch_w", UserID: "usr_w", Feature: usage.FeatureAssessment, Key: "p" + string(rune('a'+i))}); err != nil {
+			t.Fatal(err)
+		}
+		call(usage.FeatureAssessment, 90_000)
+	}
+	// Chat com custo e sem crédito cobrado: 2 chamadas, US$ 0,05.
+	call(usage.FeatureChat, 30_000)
+	call(usage.FeatureChat, 20_000)
+
+	feature := func(body map[string]any, f string) map[string]any {
+		t.Helper()
+		for _, it := range body["features"].([]any) {
+			if m := it.(map[string]any); m["feature"] == f {
+				return m
+			}
+		}
+		t.Fatalf("funcionalidade %s ausente: %v", f, body["features"])
+		return nil
+	}
+	cal := decodeMap(t, doJSON(h.handler, http.MethodGet, "/v1/backoffice/credits/calibration?months=1", nil, nil, auth))
+	if len(cal["features"].([]any)) != len(credits.Features()) || cal["weights"].(map[string]any)["version"] != credits.WeightsVersion {
+		t.Fatalf("calibração: todas as funcionalidades e a tabela do código = %v", cal)
+	}
+	// ⌈3 × 0,45 ÷ 15 ÷ 0,02⌉ = ⌈4,5⌉ = 5.
+	if p := feature(cal, "prova"); p["weight"] != 3.0 || p["credits"] != 15.0 || p["micro_usd_per_credit"] != 30_000.0 || p["flag"] != "prejuizo" || p["suggested"] != 5.0 || p["basis"] != "custo_por_credito" {
+		t.Fatalf("prova = %v", p)
+	}
+	// Sem crédito: ⌈0,05 ÷ 2 ÷ 0,02⌉ = 2, pelo custo por chamada.
+	if c := feature(cal, "chat"); c["flag"] != "sem_cobranca" || c["suggested"] != 2.0 || c["basis"] != "custo_por_chamada" {
+		t.Fatalf("chat = %v", c)
+	}
+	if a := feature(cal, "plano_anual"); a["suggested"] != 5.0 || a["basis"] != "sem_uso" || a["calls"] != 0.0 {
+		t.Fatalf("sem uso fica o peso atual = %v", a)
+	}
+
+	cur := decodeMap(t, doJSON(h.handler, http.MethodGet, "/v1/backoffice/credits/weights", nil, nil, auth))
+	if c := cur["current"].(map[string]any); c["default"] != true || c["version"] != credits.WeightsVersion || len(cur["history"].([]any)) != 1 {
+		t.Fatalf("pesos iniciais = %v", cur)
+	}
+
+	next := map[string]int{}
+	for f, w := range credits.Weights() {
+		next[string(f)] = w
+	}
+	next["prova"] = 5
+	post := func(body map[string]any) (int, map[string]any) {
+		rec := doJSON(h.handler, http.MethodPost, "/v1/backoffice/credits/weights", body, nil, auth)
+		if rec.Code == http.StatusCreated {
+			return rec.Code, decodeMap(t, rec)
+		}
+		return rec.Code, nil
+	}
+	incomplete := map[string]int{"prova": 5}
+	for name, tc := range map[string]struct {
+		body map[string]any
+		want int
+	}{
+		"sem motivo":   {map[string]any{"base_version": credits.WeightsVersion, "weights": next}, http.StatusUnprocessableEntity},
+		"incompleta":   {map[string]any{"base_version": credits.WeightsVersion, "weights": incomplete, "note": "x"}, http.StatusUnprocessableEntity},
+		"versão velha": {map[string]any{"base_version": "2026-10-v1", "weights": next, "note": "x"}, http.StatusConflict},
+	} {
+		if code, _ := post(tc.body); code != tc.want {
+			t.Errorf("%s = %d, quer %d", name, code, tc.want)
+		}
+	}
+	code, saved := post(map[string]any{"base_version": credits.WeightsVersion, "weights": next, "note": "prova custa US$ 0,03 por crédito"})
+	if code != http.StatusCreated || saved["version"] != "2026-11-v1" || saved["default"] != false || saved["weights"].(map[string]any)["prova"] != 5.0 {
+		t.Fatalf("salvar = %d %v", code, saved)
+	}
+	// Quem abriu a tela antes da gravação não sobrescreve.
+	if code, _ := post(map[string]any{"base_version": credits.WeightsVersion, "weights": next, "note": "x"}); code != http.StatusConflict {
+		t.Fatalf("segunda gravação sobre a versão velha = %d", code)
+	}
+	cal = decodeMap(t, doJSON(h.handler, http.MethodGet, "/v1/backoffice/credits/calibration?months=1", nil, nil, auth))
+	if p := feature(cal, "prova"); p["weight"] != 5.0 || cal["weights"].(map[string]any)["version"] != "2026-11-v1" {
+		t.Fatalf("calibração depois de salvar = %v", p)
+	}
+	audit := doJSON(h.handler, http.MethodGet, "/v1/backoffice/audit", nil, nil, auth).Body.String()
+	for _, want := range []string{"creditos.pesos", "versão 2026-12-v1 → 2026-11-v1", "prova 3 → 5", "prova custa US$ 0,03 por crédito"} {
+		if !strings.Contains(audit, want) {
+			t.Errorf("auditoria sem %q", want)
+		}
+	}
+	if rec := doJSON(h.handler, http.MethodGet, "/v1/backoffice/credits/weights", nil, nil, "Bearer "+h.appToken); rec.Code != http.StatusUnauthorized {
+		t.Fatalf("token de escola = %d", rec.Code)
+	}
+	if rec := doJSON(h.handler, http.MethodPost, "/v1/backoffice/credits/weights", map[string]any{"base_version": "2026-11-v1", "weights": next, "note": "x"}, nil, "Bearer "+h.appToken); rec.Code != http.StatusUnauthorized {
+		t.Fatalf("escola tentando salvar pesos = %d", rec.Code)
+	}
+}

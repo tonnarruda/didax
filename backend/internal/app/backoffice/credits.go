@@ -21,11 +21,12 @@ import (
 
 // Ações auditadas dos créditos de IA.
 const (
-	ActionCreditsConfig = operator.ActionCreditsConfig
-	ActionCreditsGrant  = operator.ActionCreditsGrant
-	ActionCreditsAdjust = operator.ActionCreditsAdjust
-	ActionTopup         = operator.ActionAnthropicTopup
-	ActionBalanceCheck  = operator.ActionAnthropicCheck
+	ActionCreditsConfig  = operator.ActionCreditsConfig
+	ActionCreditsGrant   = operator.ActionCreditsGrant
+	ActionCreditsAdjust  = operator.ActionCreditsAdjust
+	ActionTopup          = operator.ActionAnthropicTopup
+	ActionBalanceCheck   = operator.ActionAnthropicCheck
+	ActionCreditsWeights = operator.ActionCreditsWeights
 )
 
 // Limiar de "acima de 80%" e de calibração (CR-09, CR-15).
@@ -335,9 +336,57 @@ type CalibrationRow struct {
 	Version string
 }
 
+// FeatureCalibration é uma funcionalidade somada no período, com o peso
+// sugerido para o crédito custar a referência (CR-21).
+type FeatureCalibration struct {
+	Feature         usage.Feature
+	Weight          int // peso em vigor
+	Credits         int
+	Calls           int
+	CostMicroUSD    int64
+	MicroUSDPerCred int64
+	Flag            string
+	// Suggested é o menor peso inteiro com que o crédito não passa da
+	// referência: ⌈peso × custo por crédito ÷ US$ 0,02⌉, de 1 a MaxWeight.
+	// Supõe que o período inteiro foi cobrado com o peso de hoje.
+	Suggested int
+	// Basis diz de onde veio a sugestão: "custo_por_credito", "custo_por_chamada"
+	// (houve custo sem crédito cobrado) ou "sem_uso" (fica o peso atual).
+	Basis string
+}
+
+// CalibrationReport é a aba "Calibração de pesos".
+type CalibrationReport struct {
+	Rows     []CalibrationRow     // por mês e funcionalidade
+	Features []FeatureCalibration // somado no período, todas as funcionalidades cobradas
+	Table    credits.WeightTable  // tabela em vigor
+}
+
+// suggestWeight calcula o peso sugerido; ceil em inteiros, sem float.
+func suggestWeight(weight, creditsCharged, calls int, cost int64) (int, string) {
+	ref := int64(credits.MicroUSDPerCredit)
+	var n int64
+	basis := "sem_uso"
+	switch {
+	case creditsCharged > 0 && cost > 0:
+		den := int64(creditsCharged) * ref
+		n, basis = (int64(weight)*cost+den-1)/den, "custo_por_credito"
+	case calls > 0 && cost > 0:
+		den := int64(calls) * ref
+		n, basis = (cost+den-1)/den, "custo_por_chamada"
+	default:
+		return weight, basis
+	}
+	return int(min(max(n, 1), credits.MaxWeight)), basis
+}
+
 // Calibration cruza o extrato com o custo real dos últimos months meses.
-func (s *Service) Calibration(ctx context.Context, months int) ([]CalibrationRow, error) {
+func (s *Service) Calibration(ctx context.Context, months int) (*CalibrationReport, error) {
 	if err := s.needCredits(); err != nil {
+		return nil, err
+	}
+	table, err := s.credits.CurrentWeights(ctx)
+	if err != nil {
 		return nil, err
 	}
 	if months < 1 || months > maxCalibrationMonth {
@@ -358,8 +407,8 @@ func (s *Service) Calibration(ctx context.Context, months int) ([]CalibrationRow
 	get := func(k key) *CalibrationRow {
 		r := rows[k]
 		if r == nil {
-			w, _ := credits.Weight(k.feature)
-			r = &CalibrationRow{Period: k.period, Feature: k.feature, Weight: w, Version: credits.WeightsVersion}
+			w, _ := table.Weight(k.feature)
+			r = &CalibrationRow{Period: k.period, Feature: k.feature, Weight: w, Version: table.Version}
 			rows[k] = r
 		}
 		return r
@@ -384,25 +433,99 @@ func (s *Service) Calibration(ctx context.Context, months int) ([]CalibrationRow
 		}
 	}
 	out := make([]CalibrationRow, 0, len(rows))
-	for _, r := range rows {
-		switch {
-		case r.Credits > 0:
-			r.MicroUSDPerCred = r.CostMicroUSD / int64(r.Credits)
-			if r.MicroUSDPerCred > calibrationHighUSD {
-				r.Flag = "prejuizo"
-			} else if r.CostMicroUSD > 0 && r.MicroUSDPerCred < calibrationLowUSD {
-				r.Flag = "folga"
-			}
-		case r.CostMicroUSD > 0:
-			r.Flag = "sem_cobranca"
-		}
-		out = append(out, *r)
+	byFeature := map[usage.Feature]*FeatureCalibration{}
+	for _, f := range credits.Features() {
+		w, _ := table.Weight(f)
+		byFeature[f] = &FeatureCalibration{Feature: f, Weight: w}
 	}
+	for _, r := range rows {
+		r.MicroUSDPerCred, r.Flag = calibrationFlag(r.Credits, r.CostMicroUSD)
+		out = append(out, *r)
+		fc := byFeature[r.Feature]
+		if fc == nil { // custo de funcionalidade fora da tabela (ex.: desconhecida)
+			fc = &FeatureCalibration{Feature: r.Feature}
+			byFeature[r.Feature] = fc
+		}
+		fc.Credits += r.Credits
+		fc.Calls += r.Calls
+		fc.CostMicroUSD += r.CostMicroUSD
+	}
+	report := &CalibrationReport{Rows: out, Table: table, Features: make([]FeatureCalibration, 0, len(byFeature))}
+	for _, fc := range byFeature {
+		fc.MicroUSDPerCred, fc.Flag = calibrationFlag(fc.Credits, fc.CostMicroUSD)
+		if fc.Weight > 0 {
+			fc.Suggested, fc.Basis = suggestWeight(fc.Weight, fc.Credits, fc.Calls, fc.CostMicroUSD)
+		}
+		report.Features = append(report.Features, *fc)
+	}
+	sort.Slice(report.Features, func(i, j int) bool {
+		a, b := report.Features[i], report.Features[j]
+		if a.CostMicroUSD != b.CostMicroUSD {
+			return a.CostMicroUSD > b.CostMicroUSD
+		}
+		return a.Feature < b.Feature
+	})
 	sort.Slice(out, func(i, j int) bool {
 		if out[i].Period != out[j].Period {
 			return out[i].Period > out[j].Period
 		}
 		return out[i].CostMicroUSD > out[j].CostMicroUSD
 	})
-	return out, nil
+	report.Rows = out
+	return report, nil
+}
+
+// calibrationFlag devolve o custo de 1 crédito e a leitura (CR-15).
+func calibrationFlag(creditsCharged int, cost int64) (int64, string) {
+	switch {
+	case creditsCharged > 0:
+		per := cost / int64(creditsCharged)
+		if per > calibrationHighUSD {
+			return per, "prejuizo"
+		}
+		if cost > 0 && per < calibrationLowUSD {
+			return per, "folga"
+		}
+		return per, ""
+	case cost > 0:
+		return 0, "sem_cobranca"
+	}
+	return 0, ""
+}
+
+// CreditWeights devolve a tabela em vigor e o histórico de versões (CR-21).
+func (s *Service) CreditWeights(ctx context.Context) (credits.WeightTable, []credits.WeightTable, error) {
+	if err := s.needCredits(); err != nil {
+		return credits.WeightTable{}, nil, err
+	}
+	cur, err := s.credits.CurrentWeights(ctx)
+	if err != nil {
+		return credits.WeightTable{}, nil, err
+	}
+	hist, err := s.credits.WeightHistory(ctx)
+	return cur, hist, err
+}
+
+// SaveCreditWeights grava uma versão nova da tabela de pesos e audita o que
+// mudou. Vale para todas as escolas e para a tela do professor.
+func (s *Service) SaveCreditWeights(ctx context.Context, base string, weights map[usage.Feature]int, note string) (credits.WeightTable, error) {
+	if err := s.needCredits(); err != nil {
+		return credits.WeightTable{}, err
+	}
+	prev, err := s.credits.CurrentWeights(ctx)
+	if err != nil {
+		return credits.WeightTable{}, err
+	}
+	t, err := s.credits.SaveWeights(ctx, appcredits.SaveWeightsInput{BaseVersion: base, Weights: weights, Note: note, OperatorID: OperatorFrom(ctx).ID})
+	if err != nil {
+		return credits.WeightTable{}, err
+	}
+	var changes []string
+	for _, f := range credits.Features() {
+		if a, b := prev.Weights[f], t.Weights[f]; a != b {
+			changes = append(changes, fmt.Sprintf("%s %d → %d", f, a, b))
+		}
+	}
+	detail := fmt.Sprintf("versão %s → %s: %s (%s)", prev.Version, t.Version, strings.Join(changes, "; "), t.Note)
+	return t, s.record(ctx, ActionCreditsWeights, "", t.Version, detail)
 }

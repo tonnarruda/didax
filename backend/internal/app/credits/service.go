@@ -15,6 +15,7 @@ import (
 	"slices"
 	"sort"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/tonnarruda/didax/backend/internal/domain/credits"
@@ -40,6 +41,11 @@ type Service struct {
 	users    ports.UserDirectory        // opcional: nomes no consumo por usuário
 	caps     ports.TeacherCapStore      // opcional: teto mensal por professor (CR-18)
 	display  ports.DisplayNameDirectory // opcional: nome de exibição das configurações
+	weights  ports.CreditWeightsStore   // opcional: tabela de pesos editável (CR-21)
+
+	wmu     sync.Mutex
+	wcache  *credits.WeightTable
+	wloaded time.Time
 }
 
 // WithTeacherCaps liga o teto mensal por professor definido pela coordenação.
@@ -70,13 +76,19 @@ type ReserveInput struct {
 
 // Reservation é o débito de uma ação, guardado para a devolução (CR-07).
 type Reservation struct {
-	Key      string
-	TenantID string
-	UserID   string
-	Period   string
-	Feature  usage.Feature
-	Credits  int
-	Source   string
+	// UnitWeight é o peso de uma unidade na tabela que cobrou a ação: a
+	// devolução por arquivo usa ele, não a tabela de agora (CR-21). Zero numa
+	// reserva remontada do extrato (repetição da mesma chave).
+	UnitWeight int
+	// WeightsVersion é a versão da tabela que cobrou a ação.
+	WeightsVersion string
+	Key            string
+	TenantID       string
+	UserID         string
+	Period         string
+	Feature        usage.Feature
+	Credits        int
+	Source         string
 	// Overage indica escola em modo sombra sem saldo: nada foi descontado.
 	Overage bool
 	// UserCounted indica que o uso do usuário no mês também foi somado (CR-18).
@@ -88,7 +100,11 @@ type Reservation struct {
 // vence primeiro e cobre a ação inteira. Sem saldo: AIQuotaExhausted no modo
 // ativo; no modo sombra, linha "overage" e a ação segue.
 func (s *Service) Reserve(ctx context.Context, in ReserveInput) (Reservation, error) {
-	weight, ok := credits.Weight(in.Feature)
+	table, err := s.CurrentWeights(ctx)
+	if err != nil {
+		return Reservation{}, err
+	}
+	weight, ok := table.Weight(in.Feature)
 	if !ok {
 		return Reservation{}, lessonplan.Internal("funcionalidade de IA sem peso de créditos: "+string(in.Feature), nil)
 	}
@@ -104,7 +120,11 @@ func (s *Service) Reserve(ctx context.Context, in ReserveInput) (Reservation, er
 		return Reservation{}, lessonplan.Internal("reserva de créditos sem escola ou chave", nil)
 	}
 	if prev, err := s.store.FindCreditEntry(ctx, in.Key); err == nil {
-		return s.reservationFrom(*prev), nil
+		// Repetição da mesma ação: devolve a reserva original, com o peso
+		// por unidade da tabela que cobrou (não o de agora).
+		res := s.reservationFrom(*prev)
+		res.UnitWeight = prev.Credits / units
+		return res, nil
 	} else if lessonplan.CodeOf(err) != lessonplan.CodeNotFound {
 		return Reservation{}, err
 	}
@@ -122,6 +142,7 @@ func (s *Service) Reserve(ctx context.Context, in ReserveInput) (Reservation, er
 	res := Reservation{
 		Key: in.Key, TenantID: in.TenantID, UserID: in.UserID, Period: period.Period,
 		Feature: in.Feature, Credits: weight * units,
+		UnitWeight: weight, WeightsVersion: table.Version,
 	}
 
 	// Teto do professor antes da franquia (CR-18): cota automática (ou limite
@@ -164,7 +185,7 @@ func (s *Service) Reserve(ctx context.Context, in ReserveInput) (Reservation, er
 	entry := credits.Entry{
 		ID: res.Key, TenantID: res.TenantID, UserID: res.UserID, Period: res.Period, Kind: kind,
 		Feature: res.Feature, Credits: res.Credits, Source: res.Source,
-		WeightsVersion: credits.WeightsVersion, At: now,
+		WeightsVersion: res.WeightsVersion, At: now,
 	}
 	if err := s.store.InsertCreditEntry(ctx, entry); err != nil {
 		// Sem linha no extrato, o débito não existe: desfaz e não segue.
@@ -247,10 +268,14 @@ func (s *Service) Refund(ctx context.Context, res Reservation, amount int, tag s
 	if tag != "" {
 		id += ":" + tag
 	}
+	version := res.WeightsVersion
+	if version == "" {
+		version = credits.WeightsVersion // reserva anterior à versão no extrato
+	}
 	entry := credits.Entry{
 		ID: id, TenantID: res.TenantID, UserID: res.UserID, Period: res.Period, Kind: credits.KindRefund,
 		Feature: res.Feature, Credits: amount, Source: res.Source,
-		WeightsVersion: credits.WeightsVersion, At: s.clock.Now(),
+		WeightsVersion: version, At: s.clock.Now(),
 	}
 	if err := s.store.InsertCreditEntry(ctx, entry); err != nil {
 		if errors.Is(err, ports.ErrCreditEntryExists) {
@@ -356,6 +381,7 @@ func (s *Service) reservationFrom(e credits.Entry) Reservation {
 	return Reservation{
 		Key: e.ID, TenantID: e.TenantID, UserID: e.UserID, Period: e.Period, Feature: e.Feature,
 		Credits: e.Credits, Source: e.Source, Overage: e.Kind == credits.KindOverage,
+		WeightsVersion: e.WeightsVersion,
 		// Com teto ligado, toda reserva com usuário soma o uso dele (CR-18).
 		UserCounted: s.caps != nil && e.UserID != "",
 	}
@@ -999,6 +1025,11 @@ func (s *Service) Grants(ctx context.Context, tenantID string) ([]credits.Grant,
 // EntriesSince devolve as linhas de todas as escolas a partir do período (CR-15).
 func (s *Service) EntriesSince(ctx context.Context, fromPeriod string) ([]credits.Entry, error) {
 	return s.store.ListCreditEntriesSince(ctx, fromPeriod)
+}
+
+// Periods devolve a franquia e o uso de todas as escolas num mês.
+func (s *Service) Periods(ctx context.Context, period string) ([]credits.PeriodState, error) {
+	return s.store.ListCreditPeriods(ctx, period)
 }
 
 // Now expõe o relógio do serviço (período corrente do backoffice).

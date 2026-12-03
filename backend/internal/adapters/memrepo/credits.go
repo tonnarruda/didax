@@ -8,12 +8,14 @@ import (
 	"github.com/tonnarruda/didax/backend/internal/domain/credits"
 	"github.com/tonnarruda/didax/backend/internal/domain/identity"
 	"github.com/tonnarruda/didax/backend/internal/domain/lessonplan"
+	"github.com/tonnarruda/didax/backend/internal/domain/usage"
 	"github.com/tonnarruda/didax/backend/internal/ports"
 )
 
 var _ ports.CreditStore = (*Repo)(nil)
 var _ ports.TeacherDirectory = (*Repo)(nil)
 var _ ports.AnthropicTopups = (*Repo)(nil)
+var _ ports.CreditWeightsStore = (*Repo)(nil)
 
 func creditPeriodKey(tenantID, period string) string { return tenantID + "|" + period }
 
@@ -191,6 +193,20 @@ func (r *Repo) ListCreditEntriesSince(_ context.Context, fromPeriod string) ([]c
 			out = append(out, e)
 		}
 	}
+	return out, nil
+}
+
+// ListCreditPeriods devolve os períodos de todas as escolas num mês.
+func (r *Repo) ListCreditPeriods(_ context.Context, period string) ([]credits.PeriodState, error) {
+	r.mu.RLock()
+	defer r.mu.RUnlock()
+	out := make([]credits.PeriodState, 0)
+	for _, p := range r.creditPeriods {
+		if p.Period == period {
+			out = append(out, clonePeriod(p))
+		}
+	}
+	sort.Slice(out, func(i, j int) bool { return out[i].TenantID < out[j].TenantID })
 	return out, nil
 }
 
@@ -388,4 +404,48 @@ func (r *Repo) UserPeriodUsed(_ context.Context, tenantID, period, userID string
 	r.mu.RLock()
 	defer r.mu.RUnlock()
 	return r.userPeriods[userPeriodKey(tenantID, period, userID)], nil
+}
+
+func cloneWeights(t credits.WeightTable) credits.WeightTable {
+	m := make(map[usage.Feature]int, len(t.Weights))
+	for f, w := range t.Weights {
+		m[f] = w
+	}
+	t.Weights = m
+	return t
+}
+
+// LatestCreditWeights devolve a versão mais recente da tabela de pesos.
+func (r *Repo) LatestCreditWeights(_ context.Context) (*credits.WeightTable, error) {
+	r.mu.RLock()
+	defer r.mu.RUnlock()
+	if len(r.creditWeights) == 0 {
+		return nil, nil
+	}
+	t := cloneWeights(r.creditWeights[len(r.creditWeights)-1])
+	return &t, nil
+}
+
+// ListCreditWeights devolve as últimas limit versões, a mais recente primeiro.
+func (r *Repo) ListCreditWeights(_ context.Context, limit int) ([]credits.WeightTable, error) {
+	r.mu.RLock()
+	defer r.mu.RUnlock()
+	out := make([]credits.WeightTable, 0)
+	for i := len(r.creditWeights) - 1; i >= 0 && (limit <= 0 || len(out) < limit); i-- {
+		out = append(out, cloneWeights(r.creditWeights[i]))
+	}
+	return out, nil
+}
+
+// InsertCreditWeights grava uma versão nova da tabela de pesos.
+func (r *Repo) InsertCreditWeights(_ context.Context, t credits.WeightTable) error {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	for _, v := range r.creditWeights {
+		if v.Version == t.Version {
+			return ports.ErrCreditWeightsExists
+		}
+	}
+	r.creditWeights = append(r.creditWeights, cloneWeights(t))
+	return nil
 }

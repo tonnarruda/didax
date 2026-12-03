@@ -83,4 +83,5 @@ const (
 	ActionCreditsAdjust  = "creditos.ajustar"
 	ActionAnthropicTopup = "anthropic.aporte"
 	ActionAnthropicCheck = "anthropic.conferencia"
+	ActionCreditsWeights = "creditos.pesos"
 )
