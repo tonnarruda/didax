@@ -4,6 +4,7 @@ package terms
 import (
 	"context"
 	"fmt"
+	"github.com/tonnarruda/didax/backend/internal/domain/audit"
 	"time"
 
 	"github.com/tonnarruda/didax/backend/internal/domain/access"
@@ -18,6 +19,13 @@ type Service struct {
 	repo        ports.TermRepository
 	assessments ports.AssessmentRepository
 	clock       sys.Clock
+	audit       ports.AuditRecorder
+}
+
+// WithAudit liga o histórico de alterações da escola (F0-06).
+func (s *Service) WithAudit(a ports.AuditRecorder) *Service {
+	s.audit = a
+	return s
 }
 
 // New monta o serviço. assessments pode ser nil (sem a checagem de UpdateInput).
@@ -84,10 +92,21 @@ func (s *Service) Update(ctx context.Context, actor lessonplan.Actor, year int, 
 	if err := s.ensureNoOrphans(ctx, actor.TenantID, next); err != nil {
 		return nil, err
 	}
+	var prev *term.Term
+	if s.audit != nil {
+		var err error
+		if prev, err = s.ForTenant(ctx, actor.TenantID, year); err != nil {
+			return nil, err
+		}
+	}
 	if err := s.repo.UpsertTerm(ctx, next); err != nil {
 		return nil, err
 	}
 	next.Custom = true
+	if s.audit != nil {
+		s.audit.Record(ctx, actor, audit.Entry{Action: audit.TermChange, Target: fmt.Sprintf("term:%d", year),
+			TargetLabel: fmt.Sprintf("Ano letivo %d", year), Changes: termChanges(prev, next)})
+	}
 	return next, nil
 }
 
@@ -142,4 +161,27 @@ func (s *Service) Resolve(ctx context.Context, tenantID, periodID string) (*term
 		return nil, term.Period{}, notFound
 	}
 	return t, p, nil
+}
+
+// termChanges compara o calendário salvo com o novo: cada período e os
+// mínimos de média e frequência.
+func termChanges(prev, next *term.Term) []audit.Change {
+	fields, before, after := []string{}, map[string]string{}, map[string]string{}
+	n := max(len(prev.Periods), len(next.Periods))
+	for i := range n {
+		f := fmt.Sprintf("Período %d", i+1)
+		fields = append(fields, f)
+		if i < len(prev.Periods) {
+			p := prev.Periods[i]
+			before[f] = audit.PeriodLabel(p.Name, p.Start, p.End)
+		}
+		if i < len(next.Periods) {
+			p := next.Periods[i]
+			after[f] = audit.PeriodLabel(p.Name, p.Start, p.End)
+		}
+	}
+	fields = append(fields, "Média mínima", "Frequência mínima")
+	before["Média mínima"], after["Média mínima"] = audit.FormatScore(&prev.MinGrade), audit.FormatScore(&next.MinGrade)
+	before["Frequência mínima"], after["Frequência mínima"] = audit.FormatPercent(prev.MinAttendance), audit.FormatPercent(next.MinAttendance)
+	return audit.Diff(fields, before, after)
 }

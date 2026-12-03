@@ -15,7 +15,11 @@ export default function Sidebar() {
   const { isCoordinator, isStudent } = useRole()
   const { user, logout } = useAuth()
   const fluencyEnabled = import.meta.env.VITE_FLUENCY_ENABLED === 'true' || !import.meta.env.PROD
-  const raw = isStudent ? studentMenu : isCoordinator ? coordinatorMenu : menu
+  // Item com `roles` só aparece para esses papéis (ex.: Histórico, só a direção
+  // no menu do professor).
+  const raw = (isStudent ? studentMenu : isCoordinator ? coordinatorMenu : menu).filter(
+    (item) => !item.roles || item.roles.includes(user?.role),
+  )
   // Fluência é de Português: só aparece com turma da disciplina. Até as turmas
   // chegarem (ou se falharem), o item fica oculto.
   const [hasPortuguese, setHasPortuguese] = useState(false)

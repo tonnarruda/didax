@@ -1,0 +1,133 @@
+// Package audit grava e lê o histórico de alterações da escola (F0-06).
+package audit
+
+import (
+	"context"
+	"log/slog"
+	"time"
+
+	"github.com/tonnarruda/didax/backend/internal/domain/access"
+	"github.com/tonnarruda/didax/backend/internal/domain/audit"
+	"github.com/tonnarruda/didax/backend/internal/domain/lessonplan"
+	"github.com/tonnarruda/didax/backend/internal/pkg/reqid"
+	"github.com/tonnarruda/didax/backend/internal/pkg/sys"
+	"github.com/tonnarruda/didax/backend/internal/ports"
+)
+
+// Service grava e lê o histórico.
+type Service struct {
+	repo  ports.SchoolAuditLog
+	clock sys.Clock
+	ids   sys.IDGen
+	log   *slog.Logger
+}
+
+// New cria o serviço; log pode ser nil.
+func New(repo ports.SchoolAuditLog, clock sys.Clock, ids sys.IDGen, log *slog.Logger) *Service {
+	return &Service{repo: repo, clock: clock, ids: ids, log: log}
+}
+
+// Record grava a alteração com o ator, a hora e o código da requisição.
+// Uma alteração sem nenhum campo mudado (salvar a mesma nota) não é gravada.
+func (s *Service) Record(ctx context.Context, actor lessonplan.Actor, e audit.Entry) {
+	if s == nil {
+		return
+	}
+	if len(e.Changes) == 0 && e.Reason == "" && e.Action != audit.AssessmentPublic && e.Action != audit.PeriodClose {
+		return
+	}
+	e.ID = s.ids.NewID("hst")
+	e.TenantID = actor.TenantID
+	e.At = s.clock.Now()
+	e.ActorID, e.ActorName, e.ActorRole = actor.UserID, actor.Name, string(actor.Role)
+	if e.Origin == "" {
+		e.Origin = audit.OriginApp
+	}
+	e.RequestID = reqid.FromContext(ctx)
+	// Contexto próprio: a requisição pode ter sido cancelada logo depois da
+	// alteração (cliente fechou a aba), e o histórico ainda tem que entrar.
+	wctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
+	defer cancel()
+	if err := s.repo.AppendSchoolAudit(wctx, e); err != nil && s.log != nil {
+		s.log.ErrorContext(ctx, "auditoria da escola: falha ao gravar",
+			slog.String("action", e.Action), slog.String("target", e.Target), slog.String("error", err.Error()))
+	}
+}
+
+// Filter é o que a tela pede.
+type Filter struct {
+	// Group é o tipo de ação: nota, avaliacao, periodo ou calendario; vazio: todos.
+	Group   string
+	ClassID string
+	Days    int
+}
+
+var groups = map[string][]string{
+	"nota":       {audit.GradeSet, audit.GradeChange, audit.GradeSuggest},
+	"avaliacao":  {audit.AssessmentPublic},
+	"periodo":    {audit.PeriodClose, audit.PeriodReopen},
+	"calendario": {audit.TermChange},
+}
+
+// maxList limita uma leitura.
+const maxList = 300
+
+// List lê o histórico da escola do ator: direção vê tudo; coordenação, as
+// suas turmas (coordinatorClasses).
+func (s *Service) List(ctx context.Context, actor lessonplan.Actor, f Filter) ([]audit.Entry, error) {
+	if err := actor.Validate(); err != nil {
+		return nil, err
+	}
+	if !access.Allows(actor, access.SchoolHistory, access.View) {
+		return nil, lessonplan.Forbidden("o histórico de alterações é da direção e da coordenação")
+	}
+	q, err := s.filter(f)
+	if err != nil {
+		return nil, err
+	}
+	if access.ScopeOf(actor.Role, access.SchoolHistory, access.View) != access.Tenant {
+		q.ClassIDs = coordinatorClasses(actor)
+	}
+	return s.repo.ListSchoolAudit(ctx, actor.TenantID, q)
+}
+
+// ListForSchool é a leitura do suporte Didax (backoffice), sem restrição.
+func (s *Service) ListForSchool(ctx context.Context, schoolID string, f Filter) ([]audit.Entry, error) {
+	if schoolID == "" {
+		return nil, lessonplan.Invalid("informe a escola", lessonplan.FieldError{Field: "school_id", Reason: "required"})
+	}
+	q, err := s.filter(f)
+	if err != nil {
+		return nil, err
+	}
+	return s.repo.ListSchoolAudit(ctx, schoolID, q)
+}
+
+func (s *Service) filter(f Filter) (ports.SchoolAuditFilter, error) {
+	q := ports.SchoolAuditFilter{Limit: maxList}
+	if f.Group != "" {
+		actions, ok := groups[f.Group]
+		if !ok {
+			return q, lessonplan.Invalid("tipo de alteração inválido", lessonplan.FieldError{Field: "group", Reason: "unknown"})
+		}
+		q.Actions = actions
+	}
+	switch f.Days {
+	case 0:
+		f.Days = 30
+	case 7, 30, 90, 365:
+	default:
+		return q, lessonplan.Invalid("janela inválida", lessonplan.FieldError{Field: "days", Reason: "use_7_30_90_or_365"})
+	}
+	q.Since = s.clock.Now().Add(-time.Duration(f.Days) * 24 * time.Hour)
+	if f.ClassID != "" {
+		q.ClassIDs = []string{f.ClassID}
+	}
+	return q, nil
+}
+
+// coordinatorClasses são as turmas sob responsabilidade do coordenador (D3).
+// O vínculo ainda não existe (F1-01b): até lá devolve nil, a escola toda,
+// como em todos os outros módulos que a coordenação lê hoje. Quando o
+// vínculo entrar, basta devolver as turmas dele aqui.
+func coordinatorClasses(lessonplan.Actor) []string { return nil }

@@ -2,6 +2,7 @@ import {
   IconAssessment,
   IconBrain,
   IconCalendar,
+  IconHistory,
   IconClasses,
   IconCorrections,
   IconDocRecent,
@@ -56,6 +57,8 @@ export const menu = [
   { id: 'relatorios', to: '/relatorios', label: 'Relatórios', Icon: IconReports },
   { id: 'biblioteca', to: '/biblioteca', label: 'Biblioteca', Icon: IconLibrary },
   { id: 'calendario', to: '/calendario', label: 'Calendário', Icon: IconCalendar },
+  // Só a direção (administrador) vê no menu do professor (F0-06).
+  { id: 'historico', to: '/historico', label: 'Histórico', Icon: IconHistory, roles: ['administrador'] },
   { id: 'configuracoes', to: '/configuracoes', label: 'Configurações', Icon: IconSettings },
 ]
 
@@ -70,6 +73,7 @@ export const coordinatorMenu = [
   { id: 'relatorios', to: '/coordenador/relatorios', label: 'Relatórios', Icon: IconReports },
   { id: 'biblioteca', to: '/coordenador/biblioteca', label: 'Biblioteca', Icon: IconLibrary },
   { id: 'calendario', to: '/coordenador/calendario', label: 'Calendário', Icon: IconCalendar },
+  { id: 'historico', to: '/coordenador/historico', label: 'Histórico', Icon: IconHistory },
   { id: 'configuracoes', to: '/coordenador/configuracoes', label: 'Configurações', Icon: IconSettings },
 ]
 

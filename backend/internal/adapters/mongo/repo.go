@@ -54,6 +54,7 @@ type Repo struct {
 	idempotent        *mongo.Collection
 	opsErrors         *mongo.Collection
 	opsClientErrors   *mongo.Collection
+	schoolAudit       *mongo.Collection
 	notificationReads *mongo.Collection
 	creditPeriods     *mongo.Collection
 	creditGrants      *mongo.Collection
@@ -97,6 +98,7 @@ func NewRepo(db *mongo.Database) *Repo {
 		idempotent:        db.Collection(CollIdempotentRequests),
 		opsErrors:         db.Collection(CollOpsErrorEvents),
 		opsClientErrors:   db.Collection(CollOpsClientErrors),
+		schoolAudit:       db.Collection(CollSchoolAudit),
 		notificationReads: db.Collection(CollNotificationReads),
 		creditPeriods:     db.Collection(CollCreditPeriods),
 		creditGrants:      db.Collection(CollCreditGrants),
@@ -302,6 +304,9 @@ func (r *Repo) EnsureIndexes(ctx context.Context) error {
 		return err
 	}
 	if err := r.ensureClientErrorIndexes(ctx); err != nil {
+		return err
+	}
+	if err := r.ensureSchoolAuditIndexes(ctx); err != nil {
 		return err
 	}
 	if _, err := r.refresh.Indexes().CreateMany(ctx, []mongo.IndexModel{

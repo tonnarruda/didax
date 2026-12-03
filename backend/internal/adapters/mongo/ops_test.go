@@ -5,7 +5,9 @@ import (
 	"testing"
 	"time"
 
+	"github.com/tonnarruda/didax/backend/internal/domain/audit"
 	"github.com/tonnarruda/didax/backend/internal/domain/ops"
+	"github.com/tonnarruda/didax/backend/internal/ports"
 )
 
 // F0-07: eventos de erro gravados e agrupados por causa.
@@ -76,5 +78,40 @@ func TestOpsClientErrors(t *testing.T) {
 	// O total conta tudo mesmo com o limite cortando a lista.
 	if g, total, _ := repo.ClientErrorGroups(ctx, t0.Add(-time.Hour), 1); len(g) != 1 || total != 11 {
 		t.Fatalf("limite 1: %d grupos, total %d", len(g), total)
+	}
+}
+
+// F0-06: histórico da escola no Mongo, com o vigia de isolamento ligado
+// (setup reprova consulta sem tenant_id).
+func TestSchoolAuditLog(t *testing.T) {
+	repo := setup(t)
+	ctx := context.Background()
+	e := func(id, tenant, action string, at time.Time, classes ...string) audit.Entry {
+		return audit.Entry{ID: id, TenantID: tenant, At: at, ActorID: "usr_1", ActorName: "Prof. Ana", ActorRole: "professor", Action: action,
+			ClassIDs: classes, Target: "x:" + id, Origin: audit.OriginApp, Changes: []audit.Change{{Field: "Nota", Before: "7", After: "8"}}}
+	}
+	for _, x := range []audit.Entry{
+		e("h1", "sch_a", audit.GradeSet, t0, "cls_1"),
+		e("h2", "sch_a", audit.PeriodClose, t0.Add(time.Minute), "cls_2"),
+		e("h3", "sch_a", audit.TermChange, t0.Add(2*time.Minute)),
+		e("h4", "sch_b", audit.GradeSet, t0, "cls_9"),
+		e("h0", "sch_a", audit.GradeSet, t0.Add(-60*24*time.Hour), "cls_1"),
+	} {
+		if err := repo.AppendSchoolAudit(ctx, x); err != nil {
+			t.Fatal(err)
+		}
+	}
+	all, err := repo.ListSchoolAudit(ctx, "sch_a", ports.SchoolAuditFilter{Since: t0.Add(-time.Hour)})
+	if err != nil || len(all) != 3 || all[0].ID != "h3" || all[2].Changes[0].After != "8" || len(all[0].ClassIDs) != 0 {
+		t.Fatalf("escola A, mais recente primeiro: %+v, %v", all, err)
+	}
+	// Turma 1: as alterações dela e as da escola toda.
+	cls, _ := repo.ListSchoolAudit(ctx, "sch_a", ports.SchoolAuditFilter{Since: t0.Add(-time.Hour), ClassIDs: []string{"cls_1"}})
+	if len(cls) != 2 || cls[0].ID != "h3" || cls[1].ID != "h1" {
+		t.Fatalf("turma 1 = %+v", cls)
+	}
+	grades, _ := repo.ListSchoolAudit(ctx, "sch_a", ports.SchoolAuditFilter{Since: t0.Add(-time.Hour), Actions: []string{audit.GradeSet}})
+	if len(grades) != 1 || grades[0].ID != "h1" {
+		t.Fatalf("só notas = %+v", grades)
 	}
 }

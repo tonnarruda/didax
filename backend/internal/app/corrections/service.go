@@ -4,6 +4,7 @@ package corrections
 import (
 	"context"
 	"errors"
+	"github.com/tonnarruda/didax/backend/internal/domain/audit"
 	"strings"
 
 	"github.com/tonnarruda/didax/backend/internal/domain/access"
@@ -24,6 +25,7 @@ type Service struct {
 	clock       sys.Clock
 	ids         sys.IDGen
 	lock        GradeLock
+	audit       ports.AuditRecorder
 }
 
 // GradeLock recusa corrigir nota de período fechado (SPEC-017 BL-07).
@@ -327,12 +329,14 @@ func (s *Service) Grade(ctx context.Context, actor lessonplan.Actor, id string, 
 	if err := s.ensureTotalGradeAllowed(ctx, actor.TenantID, value); err != nil {
 		return nil, err
 	}
+	before := stateOf(value)
 	if err := value.Grade(score, feedback, s.clock.Now()); err != nil {
 		return nil, err
 	}
 	if err := s.repo.UpdateSubmission(ctx, value); err != nil {
 		return nil, err
 	}
+	s.recordGrade(ctx, actor, value, before, s.assessmentTitle(ctx, actor.TenantID, value.AssessmentID), audit.OriginApp)
 	return value, nil
 }
 
@@ -371,6 +375,8 @@ func (s *Service) AutoGrade(ctx context.Context, actor lessonplan.Actor, id stri
 		return nil, err
 	}
 	now := s.clock.Now()
+	before := stateOf(value)
+	origin := audit.OriginAnswerKey
 	keys := allKeysFromAssessmentItems(asm.Items)
 	if isObjectiveOnly(asm.Items) {
 		_, detail := correction.ScoreOutOfTen(objectiveKeysFromAssessmentItems(asm.Items), value.Answers)
@@ -392,6 +398,9 @@ func (s *Service) AutoGrade(ctx context.Context, actor lessonplan.Actor, id stri
 				return nil, lessonplan.PreserveAIError(err)
 			}
 		}
+		if len(sent) > 0 {
+			origin = audit.OriginAI
+		}
 		open := openPointsFor(asm.Items, sent, res.OpenPoints)
 		comments := commentsFor(sent, res.Comments)
 		items := correction.ScoreItems(keys, value.Answers, open, comments, nil)
@@ -403,6 +412,7 @@ func (s *Service) AutoGrade(ctx context.Context, actor lessonplan.Actor, id stri
 	if err := s.repo.UpdateSubmission(ctx, value); err != nil {
 		return nil, err
 	}
+	s.recordGrade(ctx, actor, value, before, asm.Title, origin)
 	return value, nil
 }
 
@@ -461,12 +471,14 @@ func (s *Service) GradeItems(ctx context.Context, actor lessonplan.Actor, id str
 	if hasAutoSummary(feedback) {
 		feedback = mergeGradeFeedback(feedback, correction.SummaryFromItems(items, true))
 	}
+	before := stateOf(value)
 	if err := value.GradeItems(items, feedback, true, s.clock.Now()); err != nil {
 		return nil, err
 	}
 	if err := s.repo.UpdateSubmission(ctx, value); err != nil {
 		return nil, err
 	}
+	s.recordGrade(ctx, actor, value, before, asm.Title, audit.OriginApp)
 	return value, nil
 }
 

@@ -7,6 +7,7 @@ package memrepo
 
 import (
 	"context"
+	"github.com/tonnarruda/didax/backend/internal/domain/audit"
 	"github.com/tonnarruda/didax/backend/internal/domain/gradebook"
 	"github.com/tonnarruda/didax/backend/internal/domain/term"
 	"sort"
@@ -35,6 +36,9 @@ import (
 // Repo é o repositório em memória. Seguro para uso concorrente.
 type Repo struct {
 	mu sync.RWMutex
+	// schoolAudit é o histórico de alterações da escola (F0-06).
+	schoolAuditMu sync.Mutex
+	schoolAudit   []audit.Entry
 	// idem guarda as requisições de IA idempotentes, com trava própria.
 	idemMu            sync.Mutex
 	idem              map[string]*idemEntry

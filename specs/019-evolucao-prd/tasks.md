@@ -104,10 +104,25 @@ São riscos que já existem em produção, ou que bloqueiam as fases seguintes. 
   - [x] Testes: tabela das regras não-conteúdo (`TestMatrixOtherResources`), `TestCanManage`, `TestFluencyPublishFollowsMatrix` e `TestGradebookCloseByAdmin`.
     - Falsificação: voltar cada uma das três regras para "só o dono" faz os testes correspondentes falharem.
 
-- [ ] **F0-06 · Auditoria para usuários da escola** · M
-  - **Solução:** registrar quem fez, a escola, a operação, a data, o valor anterior e o novo, e a origem (PRD §10.5).
-  - **Operações cobertas:** lançar e alterar nota, publicar avaliação, fechar período, alterar configuração da escola.
-  - **Reaproveitar:** o modelo de `domain/operator`.
+- [x] **F0-06 · Auditoria para usuários da escola** · G (era M; cresceu com a leitura em três lugares)
+  - **Solução:** registra quem fez, a escola, a operação, a data, o antes e o depois de cada campo, e a origem (PRD §10.5).
+    - Grava em `school_audit` (`domain/audit`, `app/audit`), só inclusão e sem prazo de retenção.
+    - A coleção tem `tenant_id`, e o vigia da F0-04 confere cada leitura.
+  - **Operações cobertas:**
+    - Nota pelos três caminhos que a mudam: nota total, questão a questão e correção automática. A ação distingue lançamento, alteração e sugestão da IA.
+    - A origem distingue tela, gabarito e IA.
+    - Publicação de avaliação, fechamento e reabertura de período (com o motivo) e calendário (cada período, média e frequência mínimas).
+    - A importação por foto não entra: ela cria o envio pendente, sem nota.
+  - **"Configuração da escola"** é o calendário. A distribuição de créditos de IA já tem extrato próprio.
+  - **Decisão (2026-12-03): quem lê.** A direção lê a escola toda no app, a coordenação as suas turmas (D3), e o suporte lê no backoffice (aba "Histórico da escola").
+    - **Limite:** o vínculo entre coordenador e turmas não existe (F1-01b). Até lá, a coordenação vê a escola toda, como em todos os módulos. O filtro por `class_ids` já está pronto (`coordinatorClasses` em `app/audit`).
+  - **Falha ao gravar:** vira log de erro e não devolve erro ao professor. Quando o histórico é gravado, a nota já foi salva; dizer "não salvou" levaria a salvar de novo.
+    - Não há transação entre a alteração e o histórico; uma queda no meio deixa a alteração sem linha.
+  - **Salvar sem mudança** (a mesma nota) não gera linha.
+  - **Testes:** HTTP com as 6 operações, filtros, papéis e outra escola; origem gabarito × IA; serviço (contexto cancelado, salvar igual, acesso); Mongo real com o vigia.
+    - Falsificação: sem o registro em `GradeItems`, o teste HTTP falha.
+  - **Verificação no navegador (MCP):** 6 casos, todos aprovados (direção, filtro, 768 px, coordenação, professor sem acesso e backoffice).
+    - **Corrigido no teste:** o título do dia saía com maiúscula em cada palavra, a turma se repetia no rótulo do fechamento, e a linha juntava o papel com a ação.
 - [x] **F0-07 · Observabilidade** · M (era P; cresceu com a tela no backoffice)
   - [x] **Decisão (2026-12-03): sem Sentry por enquanto**, por falta de recurso. A observabilidade fica no próprio backoffice.
   - [x] **ID por requisição** (`pkg/reqid`):

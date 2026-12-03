@@ -2065,3 +2065,9 @@ circle.bo__slice { fill: none; }
   word-break: normal;
   white-space: nowrap;
 }
+
+/* Histórico da escola (F0-06): uma mudança por linha dentro da célula. */
+.bo__history-changes {
+  min-width: 220px;
+  overflow-wrap: anywhere;
+}

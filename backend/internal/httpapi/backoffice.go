@@ -193,6 +193,7 @@ func (s *Server) registerBackoffice(mux *http.ServeMux) {
 	mux.HandleFunc("GET /v1/backoffice/schools/{id}/users", s.operatorOnly(s.boSchoolUsers))
 	mux.HandleFunc("POST /v1/backoffice/schools/{id}/users", s.operatorOnly(s.boAddUser))
 	mux.HandleFunc("GET /v1/backoffice/schools/{id}/classes", s.operatorOnly(s.boSchoolClasses))
+	mux.HandleFunc("GET /v1/backoffice/schools/{id}/history", s.operatorOnly(s.boSchoolHistory))
 	mux.HandleFunc("POST /v1/backoffice/schools/{id}/import", s.operatorOnly(s.boImport))
 	mux.HandleFunc("POST /v1/backoffice/users/{id}/invite", s.operatorOnly(s.boInvite))
 	mux.HandleFunc("POST /v1/backoffice/users/{id}/disable", s.operatorOnly(s.boUserStatus(domainid.StatusDisabled)))

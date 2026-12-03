@@ -38,6 +38,8 @@ const (
 	AICredits Resource = "ai_credits"
 	// AIGeneration é gerar conteúdo com IA (consome créditos da escola).
 	AIGeneration Resource = "ai_generation"
+	// SchoolHistory é o histórico de alterações da escola (F0-06).
+	SchoolHistory Resource = "school_history"
 )
 
 // Action é o que se faz com o recurso. Manage cobre criar, editar, apagar,
@@ -115,6 +117,12 @@ var matrix = map[Resource]map[lessonplan.Role]map[Action]Scope{
 	AICredits: {
 		lessonplan.RoleCoordinator: {Manage: Tenant},
 		lessonplan.RoleAdmin:       {Manage: Tenant},
+	},
+	// Histórico de alterações (F0-06): direção vê a escola; coordenação, as
+	// suas turmas (D3). Own aqui é "turmas sob responsabilidade", não dono.
+	SchoolHistory: {
+		lessonplan.RoleCoordinator: {View: Own},
+		lessonplan.RoleAdmin:       {View: Tenant},
 	},
 	// Gerar com IA é de quem cria conteúdo: a tentativa negada não pode
 	// consumir a cota da escola (A5).

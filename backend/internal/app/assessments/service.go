@@ -4,6 +4,7 @@ package assessments
 import (
 	"context"
 	"fmt"
+	"github.com/tonnarruda/didax/backend/internal/domain/audit"
 	"strings"
 
 	"github.com/tonnarruda/didax/backend/internal/domain/access"
@@ -27,6 +28,20 @@ type Service struct {
 	periods     PeriodResolver
 	lock        ChangeLock
 	catalog     ports.SkillCatalog
+	audit       ports.AuditRecorder
+}
+
+var assessmentStatusLabel = map[assessment.Status]string{
+	assessment.StatusDraft:     "rascunho",
+	assessment.StatusPublished: "publicada",
+	assessment.StatusArchived:  "arquivada",
+	assessment.StatusTrashed:   "na lixeira",
+}
+
+// WithAudit liga o histórico de alterações da escola (F0-06).
+func (s *Service) WithAudit(a ports.AuditRecorder) *Service {
+	s.audit = a
+	return s
 }
 
 // WithSubmissions liga a checagem de envios antes de alterar as questões.
@@ -284,11 +299,17 @@ func (s *Service) Publish(ctx context.Context, actor lessonplan.Actor, id string
 	if err != nil {
 		return nil, err
 	}
+	before := value.Status
 	if err := value.Publish(s.clock.Now()); err != nil {
 		return nil, err
 	}
 	if err := s.repo.UpdateAssessment(ctx, value); err != nil {
 		return nil, err
+	}
+	if s.audit != nil {
+		s.audit.Record(ctx, actor, audit.Entry{Action: audit.AssessmentPublic, ClassIDs: value.ClassIDs, Target: "assessment:" + value.ID,
+			TargetLabel: value.Title, Changes: audit.Diff([]string{"Situação"},
+				map[string]string{"Situação": assessmentStatusLabel[before]}, map[string]string{"Situação": assessmentStatusLabel[value.Status]})})
 	}
 	return value, nil
 }

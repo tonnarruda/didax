@@ -3,6 +3,7 @@ package gradebook
 import (
 	"context"
 	"fmt"
+	"github.com/tonnarruda/didax/backend/internal/domain/audit"
 	"strings"
 	"time"
 
@@ -107,6 +108,11 @@ func (s *Service) Close(ctx context.Context, actor lessonplan.Actor, classID, pe
 	if err := s.repo.UpsertClosure(ctx, c); err != nil {
 		return nil, err
 	}
+	if s.audit != nil {
+		s.audit.Record(ctx, actor, audit.Entry{Action: audit.PeriodClose, ClassIDs: []string{class.ID},
+			Target: "closure:" + class.ID + "/" + r.Period.ID, TargetLabel: class.Name + " · " + r.Period.Name,
+			Changes: []audit.Change{{Field: "Período", Before: "aberto", After: fmt.Sprintf("fechado (versão %d, %s)", c.Version, students(len(results)))}}})
+	}
 	r.Closure = newClosureInfo(c)
 	return r, nil
 }
@@ -132,6 +138,15 @@ func (s *Service) Reopen(ctx context.Context, actor lessonplan.Actor, classID, p
 	}
 	if err := s.repo.UpsertClosure(ctx, c); err != nil {
 		return nil, err
+	}
+	if s.audit != nil {
+		label := class.Name + " · " + c.PeriodID
+		if _, p, err := s.terms.Resolve(ctx, actor.TenantID, c.PeriodID); err == nil {
+			label = class.Name + " · " + p.Name
+		}
+		s.audit.Record(ctx, actor, audit.Entry{Action: audit.PeriodReopen, ClassIDs: []string{class.ID},
+			Target: "closure:" + class.ID + "/" + c.PeriodID, TargetLabel: label, Reason: strings.TrimSpace(reason),
+			Changes: []audit.Change{{Field: "Período", Before: "fechado", After: "reaberto"}}})
 	}
 	return s.ClassPeriod(ctx, actor, class.ID, c.PeriodID)
 }
@@ -203,4 +218,11 @@ func (s *Service) CheckAttendance(ctx context.Context, tenantID, classID, date s
 		return err
 	}
 	return s.ensureOpen(ctx, tenantID, classID, p.ID)
+}
+
+func students(n int) string {
+	if n == 1 {
+		return "1 aluno"
+	}
+	return fmt.Sprintf("%d alunos", n)
 }

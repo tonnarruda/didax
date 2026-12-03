@@ -29,6 +29,7 @@ import FluencyListPage from './pages/FluencyListPage.jsx'
 import FluencyTaskPage from './pages/FluencyTaskPage.jsx'
 import FluencyAttemptPage from './pages/FluencyAttemptPage.jsx'
 import ReportsPage from './pages/ReportsPage.jsx'
+import HistoryPage from './pages/HistoryPage.jsx'
 import LibraryPage from './pages/LibraryPage.jsx'
 import AIChatPage from './pages/AIChatPage.jsx'
 
@@ -68,6 +69,7 @@ const professorRoutes = [
   { path: 'relatorios', element: <ReportsPage /> },
   { path: 'biblioteca', element: <LibraryPage /> },
   { path: 'calendario', element: <CalendarPage /> },
+  { path: 'historico', element: <HistoryPage /> },
   { path: 'configuracoes', element: <SettingsPage /> },
 ]
 
@@ -86,6 +88,7 @@ const coordinatorRoutes = [
   { path: 'relatorios', element: <ReportsPage /> },
   { path: 'biblioteca', element: <LibraryPage /> },
   { path: 'calendario', element: <CalendarPage /> },
+  { path: 'historico', element: <HistoryPage /> },
   { path: 'configuracoes', element: <SettingsPage /> },
   { path: '*', element: <Navigate to="/coordenador" replace /> },
 ]

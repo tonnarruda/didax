@@ -16,6 +16,7 @@ import (
 	"github.com/tonnarruda/didax/backend/internal/adapters/bncc"
 	"github.com/tonnarruda/didax/backend/internal/app/aichat"
 	"github.com/tonnarruda/didax/backend/internal/app/assessments"
+	appaudit "github.com/tonnarruda/didax/backend/internal/app/audit"
 	"github.com/tonnarruda/didax/backend/internal/app/backoffice"
 	"github.com/tonnarruda/didax/backend/internal/app/calendar"
 	"github.com/tonnarruda/didax/backend/internal/app/classes"
@@ -80,6 +81,7 @@ type Server struct {
 	appBaseURL           string
 	fluencyEnabled       bool
 	ops                  *appops.Service
+	history              *appaudit.Service
 	opsRecorder          *appops.Recorder
 	ping                 func(ctx context.Context) error
 	// rootMux e authedMux dão o padrão da rota fora dos handlers (contagem
@@ -109,6 +111,8 @@ type Deps struct {
 	Gradebook     *gradebook.Service
 	// Credits é opcional: sem ele, as rotas de IA não cobram créditos.
 	Credits *appcredits.Service
+	// History é o histórico de alterações da escola (F0-06); opcional.
+	History *appaudit.Service
 	// Ops, OpsRecorder e Ping são a observabilidade do backoffice (F0-07);
 	// opcionais: sem eles, nada é gravado e o healthz não confere o banco.
 	Ops         *appops.Service
@@ -128,8 +132,8 @@ func NewServer(deps Deps, auth Authenticator, log *slog.Logger, catalog *bncc.Ca
 		reports: deps.Reports, library: deps.Library, aichat: deps.AIChat,
 		home: deps.Home, notifications: deps.Notifications, identity: deps.Identity,
 		backoffice: deps.Backoffice, terms: deps.Terms, gradebook: deps.Gradebook,
-		credits: deps.Credits,
-		ops:     deps.Ops, opsRecorder: deps.OpsRecorder, ping: deps.Ping,
+		credits: deps.Credits, history: deps.History,
+		ops: deps.Ops, opsRecorder: deps.OpsRecorder, ping: deps.Ping,
 		auth: auth, bncc: catalog, log: log,
 		exposeDocs: true,
 		limiter:    newAILimiter(60, time.Minute),
@@ -352,6 +356,7 @@ func (s *Server) Handler() http.Handler {
 	authed.HandleFunc("GET /v1/notifications", s.listNotifications)
 	authed.HandleFunc("PATCH /v1/notifications/{id}/read", s.markNotificationRead)
 	authed.HandleFunc("GET /v1/auth/me", s.me)
+	authed.HandleFunc("GET /v1/school-history", s.schoolHistory)
 
 	mux.Handle("/", s.authenticate(authed))
 	s.rootMux, s.authedMux = mux, authed

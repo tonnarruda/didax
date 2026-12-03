@@ -21,6 +21,13 @@ type Service struct {
 	terms       *terms.Service
 	repo        ports.GradebookRepository
 	clock       sys.Clock
+	audit       ports.AuditRecorder
+}
+
+// WithAudit liga o histórico de alterações da escola (F0-06).
+func (s *Service) WithAudit(a ports.AuditRecorder) *Service {
+	s.audit = a
+	return s
 }
 
 // New monta o serviço.

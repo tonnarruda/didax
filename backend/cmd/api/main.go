@@ -20,6 +20,7 @@ import (
 	mongoadapter "github.com/tonnarruda/didax/backend/internal/adapters/mongo"
 	"github.com/tonnarruda/didax/backend/internal/app/aichat"
 	"github.com/tonnarruda/didax/backend/internal/app/assessments"
+	appaudit "github.com/tonnarruda/didax/backend/internal/app/audit"
 	"github.com/tonnarruda/didax/backend/internal/app/backoffice"
 	"github.com/tonnarruda/didax/backend/internal/app/calendar"
 	"github.com/tonnarruda/didax/backend/internal/app/classes"
@@ -215,6 +216,16 @@ func runWithContext(rootCtx context.Context) error {
 	correctionsSvc.WithGradeLock(gradebookSvc)
 	assessmentsSvc.WithChangeLock(gradebookSvc)
 	classesSvc.WithAttendanceLock(gradebookSvc)
+	// Histórico de alterações da escola (F0-06): nota, publicação de
+	// avaliação, fechamento de período e calendário.
+	var historySvc *appaudit.Service
+	if al, ok := repo.(ports.SchoolAuditLog); ok {
+		historySvc = appaudit.New(al, clock, ids, log)
+		correctionsSvc.WithAudit(historySvc)
+		assessmentsSvc.WithAudit(historySvc)
+		termsSvc.WithAudit(historySvc)
+		gradebookSvc.WithAudit(historySvc)
+	}
 	reportsSvc := reports.New(correctionRepo, assessmentRepo, classRepo).WithClock(clock.Now)
 	if bnccCatalog != nil && bnccCatalog.Len() > 0 {
 		reportsSvc.WithCatalog(bnccCatalog) // descrição oficial no resultado por habilidade (F1-14)
@@ -385,8 +396,8 @@ func runWithContext(rootCtx context.Context) error {
 		Reports: reportsSvc, Library: librarySvc, AIChat: aichatSvc,
 		Home: homeSvc, Notifications: notificationsSvc, Identity: idsvc,
 		Backoffice: backofficeSvc, Terms: termsSvc, Gradebook: gradebookSvc,
-		Credits: creditsSvc,
-		Ops:     opsSvc, OpsRecorder: opsRecorder, Ping: ping,
+		Credits: creditsSvc, History: historySvc,
+		Ops: opsSvc, OpsRecorder: opsRecorder, Ping: ping,
 	}, auth, log, bnccCatalog)
 	apiHandler.ConfigureSecurity(!prod, prod)
 	// Proteção contra geração duplicada nas rotas de IA (Idempotency-Key).
