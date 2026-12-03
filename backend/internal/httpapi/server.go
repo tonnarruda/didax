@@ -364,7 +364,6 @@ func (s *Server) Handler() http.Handler {
 	authed.HandleFunc("GET /v1/home", s.getHome)
 	authed.HandleFunc("GET /v1/handoffs/{module}", s.getHandoff)
 	authed.HandleFunc("GET /v1/coordenador/home", s.getCoordinatorHome)
-	authed.HandleFunc("GET /v1/diretor/home", s.getDirectorHome)
 	authed.HandleFunc("GET /v1/aluno/home", s.getStudentHome)
 	authed.HandleFunc("GET /v1/notifications", s.listNotifications)
 	authed.HandleFunc("PATCH /v1/notifications/{id}/read", s.markNotificationRead)
@@ -1250,20 +1249,6 @@ func (s *Server) getCoordinatorHome(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	result, err := s.home.GetCoordinatorHome(r.Context(), actorFrom(r.Context()))
-	if err != nil {
-		s.writeError(w, r, err)
-		return
-	}
-	writeJSON(w, http.StatusOK, result)
-}
-
-// getDirectorHome é a tela inicial da direção (F1-01).
-func (s *Server) getDirectorHome(w http.ResponseWriter, r *http.Request) {
-	if s.home == nil {
-		s.writeError(w, r, lessonplan.Internal("módulo de início indisponível", nil))
-		return
-	}
-	result, err := s.home.GetDirectorHome(r.Context(), actorFrom(r.Context()))
 	if err != nil {
 		s.writeError(w, r, err)
 		return

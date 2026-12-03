@@ -55,7 +55,7 @@ func TestAnalyticsPerformance1500Students(t *testing.T) {
 						t.Fatal(err)
 					}
 					for s := range perClass {
-						score := float64((c+s+k)%11)
+						score := float64((c + s + k) % 11)
 						doc := bson.M{"_id": id + fmt.Sprintf("_%02d", s), "tenant_id": tenant, "owner_id": subj.owner, "assessment_id": id,
 							"class_id": cls.ID, "student_id": fmt.Sprintf("stu_%02d_%02d", c, s), "student_name": "Aluno",
 							"status": "graded", "score": score, "answers": bson.A{bson.M{"question_index": 0, "text": "resposta longa do aluno, como no dado real"}},

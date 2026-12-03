@@ -3,7 +3,7 @@ import { Link } from 'react-router-dom'
 
 import { getCoordinatorHome } from '../api/coordinator.js'
 import { approvePlan, returnPlan } from '../api/lessonPlans.js'
-import ClassAnalytics from '../components/ClassAnalytics.jsx'
+import IndicatorsDashboard from '../components/IndicatorsDashboard.jsx'
 import GreetingPanel from '../components/GreetingPanel.jsx'
 import RecentContent from '../components/RecentContent.jsx'
 import { PanelError, PanelLoading } from '../components/PanelState.jsx'
@@ -66,13 +66,14 @@ export default function HomeCoordinatorPage() {
     <div className="home home--coordinator">
       <GreetingPanel actions={[]} subtitle="Veja como está a sua escola hoje: fila de aprovação, planos recentes e indicadores." />
 
-      <section className="coord-stats" aria-label="Indicadores">
+      <section className="coord-stats" aria-label="Conteúdo da escola">
         <Stat label="Planos" value={stats.plans ?? 0} to={href('/planos')} />
         <Stat label="Avaliações" value={stats.assessments ?? 0} to={href('/avaliacoes')} />
-        <Stat label="Turmas" value={stats.classes ?? 0} to={href('/turmas')} />
         <Stat label="Materiais" value={stats.materials ?? 0} to={href('/materiais')} />
-        <Stat label="Professores ativos" value={stats.professors_active ?? 0} />
       </section>
+
+      {/* F1-10: contagens reais, por turma e disciplina, distribuição e atenção. */}
+      <IndicatorsDashboard variant="coordinator" title="Desempenho da escola" />
 
       <section className="card coord-panel" aria-label="Fila de aprovação">
         <header className="panel-head">
@@ -117,8 +118,6 @@ export default function HomeCoordinatorPage() {
           emptyMessage="Nenhuma avaliação na escola ainda."
         />
       </div>
-
-      <ClassAnalytics analytics={data.analytics} title="Análise da escola" />
 
       {review && (
         <Modal

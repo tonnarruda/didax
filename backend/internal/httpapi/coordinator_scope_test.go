@@ -110,8 +110,9 @@ func TestCoordinatorScope(t *testing.T) {
 	if len(risk) != 2 {
 		t.Fatalf("alunos em risco da coordenação = %d, quer 2 (sem o da 7º A)", len(risk))
 	}
-	if home := decode(t, a.doAs(http.MethodGet, "/v1/coordenador/home", nil, coord)); home["stats"].(map[string]any)["classes"].(float64) != 2 {
-		t.Fatalf("turmas na tela inicial da coordenação = %v", home["stats"])
+	// F1-10: as contagens da coordenação vêm dos indicadores, no recorte dela.
+	if ind := decode(t, a.doAs(http.MethodGet, "/v1/analytics", nil, coord)); ind["overview"].(map[string]any)["classes"].(float64) != 2 {
+		t.Fatalf("turmas no painel da coordenação = %v", ind["overview"])
 	}
 	if rec := a.doAs(http.MethodPost, "/v1/classes/"+a7.class+"/students", map[string]any{"name": "Novo"}, coord); rec.Code != http.StatusNotFound {
 		t.Fatalf("matricular na 7º A = %d, quer 404", rec.Code)

@@ -4,7 +4,7 @@ import { getHome } from '../api/home.js'
 import GreetingPanel from '../components/GreetingPanel.jsx'
 import UpcomingEvents from '../components/UpcomingEvents.jsx'
 import RecentContent from '../components/RecentContent.jsx'
-import ClassAnalytics from '../components/ClassAnalytics.jsx'
+import IndicatorsDashboard from '../components/IndicatorsDashboard.jsx'
 import TucoTipBanner from '../components/TucoTip.jsx'
 import { PanelError, PanelLoading } from '../components/PanelState.jsx'
 import { useAsync } from '../hooks/useAsync.js'
@@ -58,10 +58,10 @@ export default function HomePage() {
         <UpcomingEvents events={data?.upcoming_events ?? []} />
       </div>
 
-      <div className="home__row home__row--mid">
-        <RecentContent items={data?.recent ?? data?.continue_items ?? []} />
-        <ClassAnalytics analytics={data?.analytics} />
-      </div>
+      {/* F1-09: painel do professor, no período atual, com seletor. */}
+      <IndicatorsDashboard variant="teacher" title="Minhas turmas" />
+
+      <RecentContent items={data?.recent ?? data?.continue_items ?? []} />
 
       <TucoTipBanner tip={data?.tip} onCta={onTipCta} />
     </div>

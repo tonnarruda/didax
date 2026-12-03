@@ -150,11 +150,8 @@ func TestGetCoordinatorHome(t *testing.T) {
 	if err != nil {
 		t.Fatalf("GetCoordinatorHome() = %v", err)
 	}
-	if got.Stats.Plans != 1 || got.Stats.Assessments != 1 || got.Stats.Classes != 1 || got.Stats.Materials != 1 {
-		t.Fatalf("stats = %+v, quer plans=1 assessments=1 classes=1 materials=1", got.Stats)
-	}
-	if got.Stats.Professors != 2 {
-		t.Fatalf("professors_active = %d, quer 2 (ana+bruno)", got.Stats.Professors)
+	if got.Stats.Plans != 1 || got.Stats.Assessments != 1 || got.Stats.Materials != 1 {
+		t.Fatalf("stats = %+v, quer plans=1 assessments=1 materials=1", got.Stats)
 	}
 	if len(got.RecentPlans) != 1 || got.RecentPlans[0].ID != plan.ID || got.RecentPlans[0].Title != "Plano Ana" {
 		t.Fatalf("recent_plans = %+v", got.RecentPlans)
@@ -167,9 +164,6 @@ func TestGetCoordinatorHome(t *testing.T) {
 	}
 	if got.RecentAssessments[0].OwnerID != bruno.UserID || got.RecentAssessments[0].Title != "Prova Bruno" {
 		t.Fatalf("recent assessment = %+v", got.RecentAssessments[0])
-	}
-	if got.Analytics == nil || avgOf(got.Analytics.AvgScore) != 8 {
-		t.Fatalf("analytics = %+v, quer AvgScore=8", got.Analytics)
 	}
 
 	if _, err := service.GetCoordinatorHome(ctx, admin); err != nil {
@@ -261,11 +255,6 @@ func TestGetCoordinatorHomePropagatesListErrors(t *testing.T) {
 	matFail := New(repo, repo, failMaterials{MaterialRepository: repo, err: boom}, repo, repo, cal, reports.New(repo, repo, repo), aichat.New(repo, cal, &ai.Fake{}, clock, ids), appsettings.New(repo, clock), clock)
 	if _, err := matFail.GetCoordinatorHome(ctx, coord); !errors.Is(err, boom) {
 		t.Fatalf("materials fail: err = %v", err)
-	}
-
-	clsFail := New(repo, repo, repo, failClasses{ClassRepository: repo, err: boom}, repo, cal, reports.New(repo, repo, repo), aichat.New(repo, cal, &ai.Fake{}, clock, ids), appsettings.New(repo, clock), clock)
-	if _, err := clsFail.GetCoordinatorHome(ctx, coord); !errors.Is(err, boom) {
-		t.Fatalf("classes fail: err = %v", err)
 	}
 }
 

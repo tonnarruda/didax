@@ -22,12 +22,11 @@ import (
 
 // Result contém os dados consolidados da página inicial.
 type Result struct {
-	ContinueItems  []library.Item         `json:"continue_items"`
-	Recent         []library.Item         `json:"recent"`
-	UpcomingEvents []*calevent.Event      `json:"upcoming_events"`
-	Analytics      *reports.SummaryResult `json:"analytics"`
-	Tip            domainchat.Tip         `json:"tip"`
-	QuickActions   []string               `json:"quick_actions"`
+	ContinueItems  []library.Item    `json:"continue_items"`
+	Recent         []library.Item    `json:"recent"`
+	UpcomingEvents []*calevent.Event `json:"upcoming_events"`
+	Tip            domainchat.Tip    `json:"tip"`
+	QuickActions   []string          `json:"quick_actions"`
 }
 
 // Service é a fachada da página inicial.
@@ -67,10 +66,6 @@ func (s *Service) GetHome(ctx context.Context, actor lessonplan.Actor) (*Result,
 	if err != nil {
 		return nil, err
 	}
-	analytics, err := s.reports.Summary(ctx, actor, "")
-	if err != nil {
-		return nil, err
-	}
 	tip, err := s.aichat.DailyTip(ctx, actor)
 	if err != nil {
 		return nil, err
@@ -79,7 +74,7 @@ func (s *Service) GetHome(ctx context.Context, actor lessonplan.Actor) (*Result,
 	if err != nil {
 		return nil, err
 	}
-	return &Result{ContinueItems: drafts, Recent: recent, UpcomingEvents: events, Analytics: analytics, Tip: tip, QuickActions: append([]string{}, prefs.QuickActions...)}, nil
+	return &Result{ContinueItems: drafts, Recent: recent, UpcomingEvents: events, Tip: tip, QuickActions: append([]string{}, prefs.QuickActions...)}, nil
 }
 
 func (s *Service) mixed(ctx context.Context, actor lessonplan.Actor, draftsOnly bool) ([]library.Item, error) {

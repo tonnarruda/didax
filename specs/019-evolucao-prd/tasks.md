@@ -374,20 +374,29 @@ São riscos que já existem em produção, ou que bloqueiam as fases seguintes. 
       - nota de avaliação em rascunho, sem turma ou de turma que não existe deixa de contar;
       - `GET /v1/reports/summary?class_id=` de turma que o ator não vê responde 404, e não um resumo vazio.
     - **Desempenho:** p95 de 0,2 s com 1.500 alunos e 60 mil envios no Mongo (`adapters/mongo/analytics_perf_test.go`).
-- [ ] **F1-09 · Dashboard do professor** · M · depende de F1-08
+- [x] **F1-09 · Dashboard do professor** · M · depende de F1-08
   - Total de alunos, atividades, avaliações e avaliações corrigidas.
   - Média por turma.
   - Alunos em atenção.
-- [ ] **F1-10 · Dashboard do coordenador** · M · depende de F1-08
+  - **Feito (2026-12-03):** painel "Minhas turmas" na tela inicial do professor, só com as turmas e disciplinas dele: alunos, avaliações, atividades, corrigidas (pendentes e taxa), média, alunos em atenção; tabela por turma (a que mais precisa de atenção primeiro) e lista de alunos em atenção, com link para a turma.
+    - **Como:** um componente só (`components/IndicatorsDashboard.jsx`) lê `GET /v1/analytics`, abre no período atual e tem seletor para outro período ou o ano todo; `lib/indicators.js` escolhe o que cada papel vê (com testes). Sem nota no recorte, a tela diz "sem dados suficientes" em vez de zero.
+    - **Verificação no navegador pendente:** a troca de usuário no navegador precisa da senha de teste, cuja leitura foi bloqueada pela permissão do ambiente nesta sessão.
+- [x] **F1-10 · Dashboard do coordenador** · M · depende de F1-08
   - Contagens reais de turmas, professores e alunos. Hoje "professores" conta quem criou conteúdo (`app/home/coordinator.go:132`).
   - Desempenho por turma e por disciplina.
   - Distribuição de notas.
   - Alunos abaixo do critério.
-- [ ] **F1-11 · Dashboard do diretor** · M · depende de F1-01 e F1-08
+  - **Feito (2026-12-03):** painel "Desempenho da escola" na tela inicial da coordenação, no recorte dela (F1-01b): turmas, professores vinculados e alunos matriculados (I-10), média e atenção; por turma, por disciplina, distribuição das médias e alunos em atenção. Os cartões "Turmas" e "Professores ativos" (quem criou conteúdo) saíram da resposta de `/v1/coordenador/home`, que fica com planos, avaliações e materiais.
+    - **Como:** um componente só (`components/IndicatorsDashboard.jsx`) lê `GET /v1/analytics`, abre no período atual e tem seletor para outro período ou o ano todo; `lib/indicators.js` escolhe o que cada papel vê (com testes). Sem nota no recorte, a tela diz "sem dados suficientes" em vez de zero.
+    - **Verificação no navegador pendente:** a troca de usuário no navegador precisa da senha de teste, cuja leitura foi bloqueada pela permissão do ambiente nesta sessão.
+- [x] **F1-11 · Dashboard do diretor** · M · depende de F1-01 e F1-08
   - Visão geral da escola.
   - Evolução por bimestre.
   - Desempenho por série e por disciplina.
   - Comparação entre turmas.
+  - **Feito (2026-12-03):** a tela inicial da direção virou o painel "Visão da escola": turmas (e encerradas), alunos, professores, média, atenção e correção; evolução da média no ano por bimestre; por série; por disciplina; comparação entre turmas; conteúdos difíceis. O endpoint mínimo `/v1/diretor/home` da F1-01 saiu: a tela lê `/v1/analytics`.
+    - **Como:** um componente só (`components/IndicatorsDashboard.jsx`) lê `GET /v1/analytics`, abre no período atual e tem seletor para outro período ou o ano todo; `lib/indicators.js` escolhe o que cada papel vê (com testes). Sem nota no recorte, a tela diz "sem dados suficientes" em vez de zero.
+    - **Verificação no navegador pendente:** a troca de usuário no navegador precisa da senha de teste, cuja leitura foi bloqueada pela permissão do ambiente nesta sessão.
 
 ### Relatórios
 

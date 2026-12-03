@@ -3,7 +3,6 @@ package home
 import (
 	"context"
 
-	"github.com/tonnarruda/didax/backend/internal/app/reports"
 	"github.com/tonnarruda/didax/backend/internal/domain/access"
 	"github.com/tonnarruda/didax/backend/internal/domain/assessment"
 	"github.com/tonnarruda/didax/backend/internal/domain/lessonplan"
@@ -11,13 +10,13 @@ import (
 	"github.com/tonnarruda/didax/backend/internal/ports"
 )
 
-// CoordinatorStats contém contagens da escola.
+// CoordinatorStats contém contagens do conteúdo da escola. Turmas,
+// professores e alunos vêm do serviço de indicadores (F1-10), que conta os
+// vínculos das turmas, e não quem criou conteúdo.
 type CoordinatorStats struct {
 	Plans       int `json:"plans"`
 	Assessments int `json:"assessments"`
-	Classes     int `json:"classes"`
 	Materials   int `json:"materials"`
-	Professors  int `json:"professors_active"`
 }
 
 // CoordinatorPlanCard resume um plano recente da escola.
@@ -58,7 +57,6 @@ type CoordinatorResult struct {
 	RecentPlans       []CoordinatorPlanCard       `json:"recent_plans"`
 	RecentAssessments []CoordinatorAssessmentCard `json:"recent_assessments"`
 	PendingApprovals  []CoordinatorPendingPlan    `json:"pending_approvals"`
-	Analytics         *reports.SummaryResult      `json:"analytics"`
 }
 
 // awaitingReview lista toda a fila de aprovação, página a página.
@@ -118,29 +116,9 @@ func (s *Service) GetCoordinatorHome(ctx context.Context, actor lessonplan.Actor
 		return nil, err
 	}
 	materials = access.InScope(actor, materials, func(a lessonplan.Actor, v *material.Material) bool { return a.SeesOwner(v.OwnerID) })
-	var classesCount int
-	if s.classes != nil {
-		classes, err := s.classes.ListClasses(ctx, actor.TenantID, owner)
-		if err != nil {
-			return nil, err
-		}
-		// Só as turmas em andamento (F1-03) e, com recorte, as da coordenação (F1-01b).
-		for _, c := range classes {
-			if c.IsActive() && actor.SeesClass(c.ID) {
-				classesCount++
-			}
-		}
-	}
-	analytics, err := s.reports.Summary(ctx, actor, "")
-	if err != nil {
-		return nil, err
-	}
-
-	owners := map[string]struct{}{}
 	recentPlans := make([]CoordinatorPlanCard, 0, 5)
 	pending := make([]CoordinatorPendingPlan, 0)
 	for i, p := range page.Items {
-		owners[p.OwnerID] = struct{}{}
 		if i < 5 {
 			recentPlans = append(recentPlans, CoordinatorPlanCard{
 				ID: p.ID, Title: p.Info.Title, Subject: p.Info.Subject, Grade: p.Info.Grade,
@@ -161,7 +139,6 @@ func (s *Service) GetCoordinatorHome(ctx context.Context, actor lessonplan.Actor
 	}
 	recentAssessments := make([]CoordinatorAssessmentCard, 0, 5)
 	for i, a := range assessments {
-		owners[a.OwnerID] = struct{}{}
 		if i < 5 {
 			recentAssessments = append(recentAssessments, CoordinatorAssessmentCard{
 				ID: a.ID, Title: a.Title, Subject: a.Subject, Grade: a.Grade,
@@ -171,11 +148,8 @@ func (s *Service) GetCoordinatorHome(ctx context.Context, actor lessonplan.Actor
 	}
 
 	return &CoordinatorResult{
-		Stats: CoordinatorStats{
-			Plans: int(page.Total), Assessments: len(assessments), Classes: classesCount,
-			Materials: len(materials), Professors: len(owners),
-		},
+		Stats:       CoordinatorStats{Plans: int(page.Total), Assessments: len(assessments), Materials: len(materials)},
 		RecentPlans: recentPlans, RecentAssessments: recentAssessments,
-		PendingApprovals: pending, Analytics: analytics,
+		PendingApprovals: pending,
 	}, nil
 }
