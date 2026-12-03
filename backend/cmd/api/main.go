@@ -157,6 +157,11 @@ func runWithContext(rootCtx context.Context) error {
 	}
 	questionsSvc := questions.New(questionRepo, contentAI, clock, ids)
 	assessmentsSvc := assessments.New(assessmentRepo, contentAI, clock, ids, classRepo)
+	if bnccCatalog != nil && bnccCatalog.Len() > 0 {
+		// Códigos BNCC de questões e avaliações conferidos no catálogo (F1-15).
+		questionsSvc.SetCatalog(bnccCatalog)
+		assessmentsSvc.SetCatalog(bnccCatalog)
+	}
 	materialRepo, ok := repo.(ports.MaterialRepository)
 	if !ok {
 		return fmt.Errorf("repositório sem suporte a materiais")

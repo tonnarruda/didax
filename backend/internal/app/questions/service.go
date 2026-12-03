@@ -13,10 +13,18 @@ import (
 
 // Service gerencia questões do professor.
 type Service struct {
-	repo  ports.QuestionRepository
-	ai    ports.QuestionAI
-	clock sys.Clock
-	ids   sys.IDGen
+	repo    ports.QuestionRepository
+	ai      ports.QuestionAI
+	clock   sys.Clock
+	ids     sys.IDGen
+	catalog ports.SkillCatalog
+}
+
+// SetCatalog liga a checagem dos códigos BNCC no catálogo (F1-15). Sem
+// catálogo, nada é conferido.
+func (s *Service) SetCatalog(c ports.SkillCatalog) *Service {
+	s.catalog = c
+	return s
 }
 
 // CreateInput contém os dados para criar uma questão.
@@ -44,6 +52,11 @@ func (s *Service) Create(ctx context.Context, actor lessonplan.Actor, in CreateI
 	if !lessonplan.CanCreate(actor) {
 		return nil, lessonplan.Forbidden("apenas professores podem criar questões")
 	}
+	codes, err := ports.ValidateSkillCodes(s.catalog, in.SkillCodes, nil, "skill_codes")
+	if err != nil {
+		return nil, err
+	}
+	in.SkillCodes = codes
 	value, err := question.New(s.ids.NewID("qst"), actor.TenantID, actor.UserID, in, s.clock.Now())
 	if err != nil {
 		return nil, err
@@ -89,6 +102,13 @@ func (s *Service) Update(ctx context.Context, actor lessonplan.Actor, id string,
 	if err != nil {
 		return nil, err
 	}
+	if in.SkillCodes != nil {
+		codes, err := ports.ValidateSkillCodes(s.catalog, *in.SkillCodes, value.SkillCodes, "skill_codes")
+		if err != nil {
+			return nil, err
+		}
+		in.SkillCodes = &codes
+	}
 	if err := value.Update(in, s.clock.Now()); err != nil {
 		return nil, err
 	}
@@ -131,6 +151,11 @@ func (s *Service) Generate(ctx context.Context, actor lessonplan.Actor, in Gener
 	if err := normalizeGeneration(&in); err != nil {
 		return nil, err
 	}
+	codes, err := ports.ValidateSkillCodes(s.catalog, in.SkillCodes, nil, "skill_codes")
+	if err != nil {
+		return nil, err
+	}
+	in.SkillCodes = codes
 	if s.ai == nil {
 		return nil, lessonplan.AIUnavailable(nil)
 	}
@@ -145,6 +170,8 @@ func (s *Service) Generate(ctx context.Context, actor lessonplan.Actor, in Gener
 	defaults := question.Input{Subject: in.Subject, Grade: in.Grade, Difficulty: in.Difficulty}
 	for _, item := range generated {
 		item = question.SanitizeAI(item, defaults)
+		// Código que a IA inventou sai, como nos planos (P2.5).
+		item.SkillCodes, _ = ports.CheckSkillCodes(s.catalog, item.SkillCodes)
 		value, err := question.New(s.ids.NewID("qst"), actor.TenantID, actor.UserID, item, s.clock.Now())
 		if err != nil {
 			return nil, lessonplan.AIInvalidOutput("questão inválida", err)

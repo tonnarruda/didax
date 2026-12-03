@@ -25,6 +25,7 @@ type Service struct {
 	submissions ports.CorrectionRepository
 	periods     PeriodResolver
 	lock        ChangeLock
+	catalog     ports.SkillCatalog
 }
 
 // WithSubmissions liga a checagem de envios antes de alterar as questões.
@@ -64,6 +65,33 @@ func New(repo ports.AssessmentRepository, ai ports.QuestionAI, clock sys.Clock, 
 	return &Service{repo: repo, classes: classes, ai: ai, clock: clock, ids: ids}
 }
 
+// SetCatalog liga a checagem dos códigos BNCC das questões no catálogo
+// (F1-15). Sem catálogo, nada é conferido.
+func (s *Service) SetCatalog(c ports.SkillCatalog) *Service {
+	s.catalog = c
+	return s
+}
+
+// checkItemSkills confere os códigos BNCC de cada questão digitados pelo
+// professor. tolerated são os códigos que a avaliação já tinha: dado anterior
+// à checagem não bloqueia a edição de outra coisa. Devolve uma cópia, sem
+// alterar o slice de quem chamou.
+func (s *Service) checkItemSkills(items []assessment.AssessmentItem, tolerated []string) ([]assessment.AssessmentItem, error) {
+	if s.catalog == nil {
+		return items, nil
+	}
+	out := make([]assessment.AssessmentItem, len(items))
+	for i, item := range items {
+		codes, err := ports.ValidateSkillCodes(s.catalog, item.SkillCodes, tolerated, fmt.Sprintf("items.%d.skill_codes", i))
+		if err != nil {
+			return nil, err
+		}
+		item.SkillCodes = codes
+		out[i] = item
+	}
+	return out, nil
+}
+
 // Create cria uma avaliação manual.
 func (s *Service) Create(ctx context.Context, actor lessonplan.Actor, in CreateInput) (*assessment.Assessment, error) {
 	if err := actor.Validate(); err != nil {
@@ -72,6 +100,11 @@ func (s *Service) Create(ctx context.Context, actor lessonplan.Actor, in CreateI
 	if !lessonplan.CanCreate(actor) {
 		return nil, lessonplan.Forbidden("apenas professores podem criar avaliações")
 	}
+	items, err := s.checkItemSkills(in.Items, nil)
+	if err != nil {
+		return nil, err
+	}
+	in.Items = items
 	value, err := assessment.New(s.ids.NewID("asm"), actor.TenantID, actor.UserID, in, assessment.OriginManual, s.clock.Now())
 	if err != nil {
 		return nil, err
@@ -148,6 +181,17 @@ func (s *Service) Update(ctx context.Context, actor lessonplan.Actor, id string,
 	value, err := s.Get(ctx, actor, id)
 	if err != nil {
 		return nil, err
+	}
+	if in.Items != nil {
+		var stored []string
+		for _, item := range value.Items {
+			stored = append(stored, item.SkillCodes...)
+		}
+		items, err := s.checkItemSkills(*in.Items, stored)
+		if err != nil {
+			return nil, err
+		}
+		in.Items = &items
 	}
 	if in.Items != nil && assessment.ItemsChangeGrading(value.Items, *in.Items) {
 		if err := s.ensureNoSubmissions(ctx, value); err != nil {
@@ -291,6 +335,11 @@ func (s *Service) Generate(ctx context.Context, actor lessonplan.Actor, in Gener
 			return nil, lessonplan.Invalid("soma dos tipos diverge da quantidade")
 		}
 	}
+	codes, err := ports.ValidateSkillCodes(s.catalog, in.SkillCodes, nil, "skill_codes")
+	if err != nil {
+		return nil, err
+	}
+	gen.SkillCodes = codes
 	if s.ai == nil {
 		return nil, lessonplan.AIUnavailable(nil)
 	}
@@ -305,6 +354,8 @@ func (s *Service) Generate(ctx context.Context, actor lessonplan.Actor, in Gener
 	defaults := question.Input{Subject: in.Subject, Grade: in.Grade, Difficulty: primary}
 	for _, item := range generated {
 		item = question.SanitizeAI(item, defaults)
+		// Código que a IA inventou sai, como nos planos (P2.5).
+		item.SkillCodes, _ = ports.CheckSkillCodes(s.catalog, item.SkillCodes)
 		items = append(items, assessment.AssessmentItem{
 			Prompt: item.Prompt, Type: item.Type, Choices: item.Choices, Answer: item.Answer, Points: 1,
 			Difficulty: item.Difficulty, SkillCodes: item.SkillCodes,

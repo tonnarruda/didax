@@ -1,15 +1,15 @@
 package plans
 
-import "github.com/tonnarruda/didax/backend/internal/domain/lessonplan"
+import (
+	"github.com/tonnarruda/didax/backend/internal/domain/lessonplan"
+	"github.com/tonnarruda/didax/backend/internal/ports"
+)
 
 // Checagem de BNCC (P2.5): a IA às vezes cita código que não existe. Toda
 // saída de IA que vai virar plano passa por aqui antes de ser salva.
 
-// SkillCatalog é o catálogo oficial de habilidades (adapters/bncc).
-type SkillCatalog interface {
-	// SkillDescription devolve o código oficial e a descrição, se existir.
-	SkillDescription(code string) (official, description string, ok bool)
-}
+// SkillCatalog é o catálogo oficial de habilidades (contrato único em ports).
+type SkillCatalog = ports.SkillCatalog
 
 // SetCatalog liga a checagem de BNCC. Sem catálogo, nada é filtrado.
 func (s *Service) SetCatalog(c SkillCatalog) { s.catalog = c }
