@@ -342,9 +342,15 @@ São riscos que já existem em produção, ou que bloqueiam as fases seguintes. 
 
 ### Indicadores e dashboards
 
-- [ ] **F1-06 · Catálogo de indicadores** · P
+- [~] **F1-06 · Catálogo de indicadores** · P · **escrito; aguarda aprovação da escola piloto**
   - Um documento `specs/019-evolucao-prd/indicadores.md` com nome, definição, fórmula, ponderação e o que conta como "válido" para cada indicador (PRD §6.2).
   - **Aprovado pela coordenação piloto antes de codar F1-08.**
+  - **Mudança de ordem (2026-12-03):** a F1-08 foi implementada antes da aprovação, por decisão de seguir a Onda 4 inteira. O catálogo e `app/analytics` mudam juntos se a escola piloto pedir ajuste.
+  - **Decisões de produto (2026-12-03):**
+    - Média do grupo = média das médias dos alunos.
+    - Corte de "aluno em atenção" = média mínima do ano letivo.
+    - "Avaliações" = prova e simulado; "Atividades" = trabalho e atividade avaliativa.
+    - Os dashboards abrem no período atual.
 - [ ] **F1-07 · Critério configurável de "aluno em atenção"** · P · depende de D2
   - Substituir o `riskThreshold = 6.0` fixo (`app/reports/service.go:16`) por uma configuração da escola com histórico de alteração (via F0-06).
 - [ ] **F1-08 · Serviço de indicadores único** · G · depende de D1 e F1-06
