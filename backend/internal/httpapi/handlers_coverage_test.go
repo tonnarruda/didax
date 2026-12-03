@@ -239,7 +239,7 @@ func TestListHandlersWithQueryFilters(t *testing.T) {
 		t.Fatalf("export material = %d", rec.Code)
 	}
 
-	rec = a.do(http.MethodPost, "/v1/corrections/"+corrID+"/grade", map[string]any{"score": 7})
+	rec = a.do(http.MethodPost, "/v1/corrections/"+corrID+"/grade", map[string]any{"open_points": []map[string]any{{"item_index": 0, "points": 0.7}}})
 	if rec.Code != http.StatusOK {
 		t.Fatalf("grade = %d", rec.Code)
 	}

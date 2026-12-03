@@ -31,6 +31,12 @@ type ItemScore struct {
 	Max       float64
 	Comment   string
 	Source    ScoreSource
+	// QuestionID e SkillCodes são a cópia da questão da prova no momento da
+	// correção (F0-08). Editar as habilidades da prova depois não muda o
+	// histórico: o diagnóstico por habilidade lê daqui, não da prova atual.
+	// Vazios em correção anterior a essa cópia.
+	QuestionID string
+	SkillCodes []string
 }
 
 // ScoreItems pontua cada questão: objetivas pelo gabarito e discursivas pelos
@@ -48,7 +54,8 @@ func ScoreItems(keys []ItemKey, answers []Answer, open map[int]float64, comments
 		if weight <= 0 {
 			weight = 1
 		}
-		item := ItemScore{ItemIndex: key.ItemIndex, Max: weight}
+		item := ItemScore{ItemIndex: key.ItemIndex, Max: weight,
+			QuestionID: key.QuestionID, SkillCodes: cloneCodes(key.SkillCodes)}
 		if key.Type == "open" {
 			item.Points = math.Max(0, math.Min(weight, open[key.ItemIndex]))
 			item.Comment = comments[key.ItemIndex]
@@ -135,6 +142,15 @@ func SummaryFromItems(items []ItemScore, final bool) string {
 
 func round2(v float64) float64 { return math.Round(v*100) / 100 }
 
+// cloneCodes copia os códigos para que a submissão não compartilhe o slice da
+// prova (editar a prova não pode alterar a cópia). Vazio vira nil.
+func cloneCodes(in []string) []string {
+	if len(in) == 0 {
+		return nil
+	}
+	return append([]string(nil), in...)
+}
+
 // GradeItems registra a nota questão a questão; a nota total é a soma
 // (ScoreFromItems), nunca digitada. final=false deixa a submissão pendente
 // (nota sugerida para o professor revisar), como Prefill.
@@ -150,6 +166,6 @@ func (s *Submission) GradeItems(items []ItemScore, feedback string, final bool, 
 	if err := apply(score, feedback, now); err != nil {
 		return err
 	}
-	s.ItemScores = append([]ItemScore(nil), items...)
+	s.ItemScores, s.DetailVersion = append([]ItemScore(nil), items...), DetailWithSnapshot
 	return nil
 }

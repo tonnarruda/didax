@@ -320,6 +320,12 @@ func (s *Service) Grade(ctx context.Context, actor lessonplan.Actor, id string, 
 	if err := s.checkLock(ctx, actor.TenantID, value); err != nil {
 		return nil, err
 	}
+	if err := correction.ValidateScore(score); err != nil {
+		return nil, err
+	}
+	if err := s.ensureTotalGradeAllowed(ctx, actor.TenantID, value); err != nil {
+		return nil, err
+	}
 	if err := value.Grade(score, feedback, s.clock.Now()); err != nil {
 		return nil, err
 	}
@@ -327,6 +333,27 @@ func (s *Service) Grade(ctx context.Context, actor lessonplan.Actor, id string, 
 		return nil, err
 	}
 	return value, nil
+}
+
+// ensureTotalGradeAllowed recusa a nota total digitada quando a prova tem
+// questões: ela descartaria a nota por questão e a cópia das habilidades, que
+// o diagnóstico usa (F0-08, decisão de 2026-12-03). Prova sem questões, ou que
+// não existe mais, segue aceitando a nota total.
+func (s *Service) ensureTotalGradeAllowed(ctx context.Context, tenantID string, value *correction.Submission) error {
+	if s.assessments == nil {
+		return nil
+	}
+	asm, err := s.assessments.FindAssessmentByID(ctx, tenantID, value.AssessmentID)
+	if lessonplan.CodeOf(err) == lessonplan.CodeNotFound {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	if len(asm.Items) > 0 {
+		return lessonplan.Conflict("esta prova é corrigida questão a questão: dê os pontos de cada discursiva em vez da nota total")
+	}
+	return nil
 }
 
 // AutoGrade corrige pelo gabarito, na escala 0–10 conforme os pesos.

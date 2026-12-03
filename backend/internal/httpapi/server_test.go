@@ -1436,7 +1436,8 @@ func TestCorrectionRoutes(t *testing.T) {
 		t.Fatalf("GET correction = %d, corpo: %s", rec.Code, rec.Body)
 	}
 
-	rec = a.do(http.MethodPost, "/v1/corrections/"+id+"/grade", map[string]any{"score": 8.5, "feedback": "Bom trabalho"})
+	// assessmentPayload tem uma discursiva de 1 ponto: 0,85 = nota 8,5.
+	rec = a.do(http.MethodPost, "/v1/corrections/"+id+"/grade", map[string]any{"open_points": []map[string]any{{"item_index": 0, "points": 0.85}}, "feedback": "Bom trabalho"})
 	if rec.Code != http.StatusOK || decode(t, rec)["status"] != "graded" {
 		t.Fatalf("POST grade = %d, corpo: %s", rec.Code, rec.Body)
 	}

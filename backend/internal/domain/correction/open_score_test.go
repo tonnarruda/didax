@@ -1,6 +1,7 @@
 package correction
 
 import (
+	"reflect"
 	"strings"
 	"testing"
 	"time"
@@ -122,13 +123,13 @@ func TestScoreItemsSourcesCommentsAndScale(t *testing.T) {
 	items := ScoreItems(keys, read("Verdadeiro", "Verdadeiro", "a", "b"),
 		map[int]float64{2: 0.5, 3: 2}, map[int]string{2: "Faltou a causa."}, map[int]ScoreSource{3: SourceTeacher})
 	want := []ItemScore{
-		{0, 1, 1, "", SourceAnswerKey},
-		{1, 0, 1, "", SourceAnswerKey},
-		{2, 0.5, 1, "Faltou a causa.", SourceAI},
-		{3, 2, 2, "", SourceTeacher},
+		{ItemIndex: 0, Points: 1, Max: 1, Source: SourceAnswerKey},
+		{ItemIndex: 1, Points: 0, Max: 1, Source: SourceAnswerKey},
+		{ItemIndex: 2, Points: 0.5, Max: 1, Comment: "Faltou a causa.", Source: SourceAI},
+		{ItemIndex: 3, Points: 2, Max: 2, Source: SourceTeacher},
 	}
 	for i := range want {
-		if items[i] != want[i] {
+		if !reflect.DeepEqual(items[i], want[i]) {
 			t.Fatalf("questão %d = %+v, quer %+v", i, items[i], want[i])
 		}
 	}
@@ -139,7 +140,10 @@ func TestScoreItemsSourcesCommentsAndScale(t *testing.T) {
 
 func TestGradeItemsKeepsBreakdownAndManualGradeClearsIt(t *testing.T) {
 	s := &Submission{Status: StatusPending}
-	items := []ItemScore{{0, 1, 1, "", SourceAnswerKey}, {1, 0.7, 2, "", SourceAI}}
+	items := []ItemScore{
+		{ItemIndex: 0, Points: 1, Max: 1, Source: SourceAnswerKey},
+		{ItemIndex: 1, Points: 0.7, Max: 2, Source: SourceAI},
+	}
 	if err := s.GradeItems(items, "ok", false, time.Time{}); err != nil {
 		t.Fatal(err)
 	}

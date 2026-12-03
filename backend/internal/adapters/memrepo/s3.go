@@ -154,6 +154,11 @@ func cloneSubmission(v *correction.Submission) *correction.Submission {
 	out.Attachments = append([]correction.Attachment(nil), v.Attachments...)
 	if v.ItemScores != nil {
 		out.ItemScores = append([]correction.ItemScore(nil), v.ItemScores...)
+		for i := range out.ItemScores {
+			if out.ItemScores[i].SkillCodes != nil {
+				out.ItemScores[i].SkillCodes = append([]string(nil), out.ItemScores[i].SkillCodes...)
+			}
+		}
 	}
 	if out.Origin == "" {
 		out.Origin = correction.OriginOnline

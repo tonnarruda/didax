@@ -39,6 +39,12 @@ type Attachment struct {
 	StorageKey  string
 }
 
+// DetailWithSnapshot é a versão do detalhe por questão que traz a cópia da
+// questão e das habilidades da BNCC (F0-08). Correção anterior tem versão 0 e
+// fica fora do diagnóstico por habilidade (decisão de 2026-12-03: as antigas
+// não são preenchidas).
+const DetailWithSnapshot = 1
+
 // Submission representa uma atividade submetida para correção.
 type Submission struct {
 	ID, TenantID, OwnerID            string
@@ -52,7 +58,10 @@ type Submission struct {
 	Attachments                      []Attachment
 	// ItemScores é a nota de cada questão (vazia em correção antiga ou feita
 	// só pela nota total). O aluno só vê depois de concluída.
-	ItemScores           []ItemScore
+	ItemScores []ItemScore
+	// DetailVersion é a versão de ItemScores: 0 sem detalhe ou detalhe
+	// anterior à cópia das habilidades; DetailWithSnapshot com a cópia.
+	DetailVersion        int
 	CreatedAt, UpdatedAt time.Time
 }
 
@@ -110,15 +119,23 @@ func New(id, tenantID, ownerID string, in Input, now time.Time) (*Submission, er
 		Status: StatusPending, Origin: origin, Attachments: atts, CreatedAt: now, UpdatedAt: now}, nil
 }
 
-// Grade registra a nota e o feedback da submissão.
-func (s *Submission) Grade(score float64, feedback string, now time.Time) error {
+// ValidateScore recusa nota fora da escala 0–10.
+func ValidateScore(score float64) error {
 	if score < 0 || score > 10 {
 		return lessonplan.Invalid("nota inválida", lessonplan.FieldError{Field: "score", Reason: "between_0_and_10"})
+	}
+	return nil
+}
+
+// Grade registra a nota e o feedback da submissão.
+func (s *Submission) Grade(score float64, feedback string, now time.Time) error {
+	if err := ValidateScore(score); err != nil {
+		return err
 	}
 	s.Score, s.Feedback, s.Status, s.UpdatedAt = &score, strings.TrimSpace(feedback), StatusGraded, now
 	// Nota total digitada não tem divisão por questão: a antiga deixaria de
 	// somar a nota. GradeItems grava a divisão depois de chamar Grade.
-	s.ItemScores = nil
+	s.ItemScores, s.DetailVersion = nil, 0
 	return nil
 }
 
@@ -130,8 +147,15 @@ func (s *Submission) Prefill(score float64, feedback string, now time.Time) erro
 		return lessonplan.Invalid("nota inválida", lessonplan.FieldError{Field: "score", Reason: "between_0_and_10"})
 	}
 	s.Score, s.Feedback, s.Status, s.UpdatedAt = &score, strings.TrimSpace(feedback), StatusPending, now
-	s.ItemScores = nil
+	s.ItemScores, s.DetailVersion = nil, 0
 	return nil
+}
+
+// HasItemDetail diz se a correção concluída tem a nota de cada questão com a
+// cópia das habilidades. Correção só pela nota total, ou anterior à cópia
+// (F0-08), fica fora do resultado por habilidade.
+func (s *Submission) HasItemDetail() bool {
+	return s.Status == StatusGraded && len(s.ItemScores) > 0 && s.DetailVersion >= DetailWithSnapshot
 }
 
 // HideUngraded devolve uma cópia sem nota nem feedback enquanto a correção não

@@ -67,9 +67,10 @@ func TestGradebookHTTP(t *testing.T) {
 		t.Fatalf("período padrão da avaliação = %v, quer 2026-2 (hoje, no trimestre configurado)", got["period_id"])
 	}
 
+	// Prova com uma discursiva de 10 pontos: os pontos dela são a nota.
 	grade := func(asm, stu string, score float64) {
 		sub := decode(t, a.do(http.MethodPost, "/v1/corrections", map[string]any{"assessment_id": asm, "class_id": classID, "student_id": stu, "student_name": stu}))
-		if rec := a.do(http.MethodPost, "/v1/corrections/"+sub["id"].(string)+"/grade", map[string]any{"score": score, "feedback": "ok"}); rec.Code != http.StatusOK {
+		if rec := a.do(http.MethodPost, "/v1/corrections/"+sub["id"].(string)+"/grade", map[string]any{"open_points": []map[string]any{{"item_index": 0, "points": score}}, "feedback": "ok"}); rec.Code != http.StatusOK {
 			t.Fatalf("corrigir = %d, %s", rec.Code, rec.Body)
 		}
 	}

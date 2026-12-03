@@ -25,7 +25,7 @@ func TestFechamentoTravasEBoletimDoAluno(t *testing.T) {
 		return decode(t, a.do(http.MethodPost, "/v1/corrections", map[string]any{"assessment_id": asmID, "class_id": classID, "student_id": stu, "student_name": stu}))["id"].(string)
 	}
 	subAna, subBia := submit(ana), submit(bia)
-	a.do(http.MethodPost, "/v1/corrections/"+subAna+"/grade", map[string]any{"score": 8, "feedback": "ok"})
+	a.do(http.MethodPost, "/v1/corrections/"+subAna+"/grade", map[string]any{"open_points": []map[string]any{{"item_index": 0, "points": 8}}, "feedback": "ok"})
 	a.do(http.MethodPut, "/v1/classes/"+classID+"/attendance", map[string]any{"date": "2026-05-12",
 		"marks": []map[string]any{{"student_id": ana, "present": true}, {"student_id": bia, "present": true}}})
 
@@ -38,7 +38,7 @@ func TestFechamentoTravasEBoletimDoAluno(t *testing.T) {
 	if code := close(nil); code != http.StatusConflict {
 		t.Fatalf("fechar com correção pendente = %d, quer 409", code)
 	}
-	a.do(http.MethodPost, "/v1/corrections/"+subBia+"/grade", map[string]any{"score": 5, "feedback": "ok"})
+	a.do(http.MethodPost, "/v1/corrections/"+subBia+"/grade", map[string]any{"open_points": []map[string]any{{"item_index": 0, "points": 5}}, "feedback": "ok"})
 	if code := close(coordHeaders()); code != http.StatusForbidden {
 		t.Fatalf("coordenação fechando = %d, quer 403", code)
 	}
@@ -106,7 +106,7 @@ func TestFechamentoTravasEBoletimDoAluno(t *testing.T) {
 	if code := reopen(coordHeaders(), "Nota da Ana lançada errada"); code != http.StatusOK {
 		t.Fatalf("coordenação reabrindo = %d", code)
 	}
-	if rec := a.do(http.MethodPost, "/v1/corrections/"+subAna+"/grade", map[string]any{"score": 9, "feedback": "revisto"}); rec.Code != http.StatusOK {
+	if rec := a.do(http.MethodPost, "/v1/corrections/"+subAna+"/grade", map[string]any{"open_points": []map[string]any{{"item_index": 0, "points": 9}}, "feedback": "revisto"}); rec.Code != http.StatusOK {
 		t.Fatalf("corrigir depois de reabrir = %d", rec.Code)
 	}
 	// Reaberto: o aluno volta a ver "em andamento".
