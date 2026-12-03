@@ -306,6 +306,7 @@ func TestRunWithContextHealthz(t *testing.T) {
 	}
 	port := freePort(t)
 	t.Setenv("AUTH_MODE", config.AuthDev)
+	t.Setenv("ENV", "test")
 	t.Setenv("AI_PROVIDER", config.AIClaude)
 	t.Setenv("ANTHROPIC_API_KEY", "test-key")
 	t.Setenv("MONGO_URI", uri)

@@ -48,10 +48,16 @@ São riscos que já existem em produção, ou que bloqueiam as fases seguintes. 
   - **Aceite:** um arquivo enviado antes de um deploy continua legível depois dele.
 - [ ] **F0-02 · Backup e teste de restauração do Mongo** · P · depende de D4
   - **Aceite:** existe backup diário automático, e uma restauração foi testada e documentada.
-- [ ] **F0-03 · Modo dev bloqueado por padrão** · P
-  - **Problema:** hoje o modo dev (usuário e escola via cabeçalho) só é recusado quando `ENV=production`.
-  - **Solução:** inverter a regra: o modo dev passa a exigir `ENV=development` explícito (`config/config.go:134-137`).
-  - **Aceite:** com `ENV` ausente, o boot falha se `AUTH_MODE=dev`.
+- [x] **F0-03 · Modo dev bloqueado por padrão** · P
+  - [x] `AUTH_MODE=dev` só é aceito com `ENV` igual a `development`, `dev`, `local` ou `test`, sem diferenciar maiúsculas (`internal/config/config.go`, `denyDevAuthReason`).
+    - Com `ENV` ausente ou com outro valor (`staging`, `homolog`, `production`…), o boot falha com uma mensagem que diz como liberar.
+    - A trava do túnel (`NGROK*`) continua valendo.
+  - [x] Testes: os que usam o modo dev passaram a declarar `ENV=test`. Entraram casos de recusa (`ENV` ausente, `staging`, `homolog`) e de aceite (os quatro valores e `DEVELOPMENT`).
+    - Falsificação: com a regra antiga (só `production` recusa), os 3 casos novos de recusa falham.
+    - No binário real: sem `ENV` o boot é recusado com a mensagem; com `ENV=development` a configuração passa.
+  - [x] README do backend atualizado.
+  - Não afeta o CI, o e2e nem o `make run`: todos usam `AUTH_MODE=jwt`. Produção roda com `jwt` e `ENV=production` (`render.yaml`).
+
 - [ ] **F0-04 · Isolamento entre escolas garantido pela infraestrutura** · G
   - **Problema:** cada consulta aplica o `tenant_id` à mão.
   - **Solução:** criar um acesso a coleção com escopo, que lê o tenant do contexto e o injeta em todo filtro, insert e update. Migrar os repositórios aos poucos.
