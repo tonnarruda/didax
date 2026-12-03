@@ -2,8 +2,10 @@ package httpapi
 
 import (
 	"errors"
+	"github.com/tonnarruda/didax/backend/internal/domain/access"
 	"log/slog"
 	"net/http"
+	"strings"
 	"time"
 
 	"github.com/tonnarruda/didax/backend/internal/app/classes"
@@ -16,6 +18,15 @@ type createClassRequest struct {
 	Name    string `json:"name"`
 	Grade   string `json:"grade"`
 	Subject string `json:"subject"`
+	// TeacherID: a administração cria a turma já com o professor (F1-04).
+	TeacherID string `json:"teacher_id"`
+}
+
+type assignTeacherRequest struct {
+	TeacherID string `json:"teacher_id"`
+	Subject   string `json:"subject"`
+	// NewSubject renomeia a disciplina (só no PUT).
+	NewSubject string `json:"new_subject"`
 }
 
 type updateClassRequest struct {
@@ -39,6 +50,9 @@ type attendanceMarkRequest struct {
 type attendanceRequest struct {
 	Date  string                  `json:"date"`
 	Marks []attendanceMarkRequest `json:"marks"`
+	// Subject é a disciplina da chamada (F1-02); vazio vale a única do
+	// professor na turma, ou a única da turma.
+	Subject string `json:"subject"`
 }
 
 type attendanceMarkResponse struct {
@@ -49,6 +63,7 @@ type attendanceMarkResponse struct {
 type attendanceResponse struct {
 	ID        string                   `json:"id"`
 	ClassID   string                   `json:"class_id"`
+	Subject   string                   `json:"subject"`
 	Date      string                   `json:"date"`
 	Marks     []attendanceMarkResponse `json:"marks"`
 	CreatedAt string                   `json:"created_at"`
@@ -66,15 +81,41 @@ type studentResponse struct {
 }
 
 type classResponse struct {
-	ID        string            `json:"id"`
-	Name      string            `json:"name"`
-	Grade     string            `json:"grade,omitempty"`
-	Subject   string            `json:"subject,omitempty"`
+	ID    string `json:"id"`
+	Name  string `json:"name"`
+	Grade string `json:"grade,omitempty"`
+	// Subject junta as disciplinas ("Ciências, Geografia"), para as telas que
+	// ainda mostram uma linha só; Teachers é o vínculo de cada uma (F1-02).
+	Subject     string                    `json:"subject,omitempty"`
+	Subjects    []string                  `json:"subjects"`
+	Teachers    []classAssignmentResponse `json:"teachers"`
+	Permissions classPermissionsResponse  `json:"permissions"`
+	// Status é a situação: active, ended ou archived (F1-03).
+	Status    string            `json:"status"`
 	Students  []studentResponse `json:"students"`
 	Weekdays  []int             `json:"weekdays"`
 	StartTime string            `json:"start_time"`
 	CreatedAt string            `json:"created_at"`
 	UpdatedAt string            `json:"updated_at"`
+}
+
+type classAssignmentResponse struct {
+	TeacherID   string `json:"teacher_id"`
+	TeacherName string `json:"teacher_name"`
+	Subject     string `json:"subject"`
+}
+
+// classPermissionsResponse diz à tela o que o usuário pode fazer na turma
+// (F1-02): a regra é do servidor; o frontend só mostra ou esconde.
+type classPermissionsResponse struct {
+	// Edit: nome, série, horário, alunos e excluir.
+	Edit bool `json:"edit"`
+	// Enroll: matricular alunos.
+	Enroll bool `json:"enroll"`
+	// Teachers: vincular e trocar professores.
+	Teachers bool `json:"teachers"`
+	// Status: encerrar, arquivar e reabrir (F1-03).
+	Status bool `json:"status"`
 }
 
 func newClassResponse(c *classroom.Class, hideEmail bool) classResponse {
@@ -89,14 +130,156 @@ func newClassResponse(c *classroom.Class, hideEmail bool) classResponse {
 			CreatedAt: s.CreatedAt.UTC().Format(timeRFC3339),
 		})
 	}
+	teachers := make([]classAssignmentResponse, 0, len(c.Teachers))
+	for _, a := range c.Teachers {
+		teachers = append(teachers, classAssignmentResponse{TeacherID: a.TeacherID, Subject: a.Subject})
+	}
 	return classResponse{
-		ID: c.ID, Name: c.Name, Grade: c.Grade, Subject: c.Subject,
+		ID: c.ID, Name: c.Name, Grade: c.Grade, Subject: c.SubjectLabel(), Subjects: c.Subjects(), Teachers: teachers,
 		Students:  students,
 		Weekdays:  nonNilInts(c.Weekdays),
 		StartTime: c.LessonStart(),
 		CreatedAt: c.CreatedAt.UTC().Format(timeRFC3339),
 		UpdatedAt: c.UpdatedAt.UTC().Format(timeRFC3339),
 	}
+}
+
+// classOut é a turma para o ator: nomes dos professores e o que ele pode
+// fazer. names nil: busca os nomes desta turma.
+func (s *Server) classOut(r *http.Request, c *classroom.Class, names map[string]string) classResponse {
+	actor := actorFrom(r.Context())
+	out := newClassResponse(c, lessonplan.IsStudent(actor))
+	if names == nil {
+		names = s.classes.TeacherNames(r.Context(), c)
+	}
+	for i := range out.Teachers {
+		out.Teachers[i].TeacherName = names[out.Teachers[i].TeacherID]
+	}
+	// Turma encerrada ou arquivada: só a situação muda (F1-03).
+	active := c.IsActive()
+	out.Status = string(c.Status.Effective())
+	out.Permissions = classPermissionsResponse{Edit: active && c.CanEdit(actor), Enroll: active && c.CanEnroll(actor),
+		Teachers: active && access.ScopeOf(actor.Role, access.Class, access.Manage) == access.Tenant, Status: c.CanEdit(actor)}
+	return out
+}
+
+func (s *Server) assignTeacher(w http.ResponseWriter, r *http.Request) {
+	s.changeTeachers(w, r, func(req assignTeacherRequest) (*classroom.Class, error) {
+		return s.classes.AssignTeacher(r.Context(), actorFrom(r.Context()), r.PathValue("id"), classes.AssignInput{TeacherID: req.TeacherID, Subject: req.Subject})
+	})
+}
+
+func (s *Server) replaceTeacher(w http.ResponseWriter, r *http.Request) {
+	s.changeTeachers(w, r, func(req assignTeacherRequest) (*classroom.Class, error) {
+		return s.classes.ReplaceTeacher(r.Context(), actorFrom(r.Context()), r.PathValue("id"), classes.AssignInput{TeacherID: req.TeacherID, Subject: req.Subject, NewSubject: req.NewSubject})
+	})
+}
+
+func (s *Server) unassignTeacher(w http.ResponseWriter, r *http.Request) {
+	if s.classes == nil {
+		s.writeError(w, r, lessonplan.Internal("módulo de turmas indisponível", nil))
+		return
+	}
+	c, err := s.classes.UnassignSubject(r.Context(), actorFrom(r.Context()), r.PathValue("id"), r.URL.Query().Get("subject"))
+	if err != nil {
+		s.writeError(w, r, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, s.classWithAccess(r, c))
+}
+
+func (s *Server) changeTeachers(w http.ResponseWriter, r *http.Request, change func(assignTeacherRequest) (*classroom.Class, error)) {
+	if s.classes == nil {
+		s.writeError(w, r, lessonplan.Internal("módulo de turmas indisponível", nil))
+		return
+	}
+	var req assignTeacherRequest
+	if err := decodeJSON(r, &req); err != nil {
+		s.writeError(w, r, err)
+		return
+	}
+	c, err := change(req)
+	if err != nil {
+		s.writeError(w, r, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, s.classWithAccess(r, c))
+}
+
+func (s *Server) setClassStatus(w http.ResponseWriter, r *http.Request) {
+	if s.classes == nil {
+		s.writeError(w, r, lessonplan.Internal("módulo de turmas indisponível", nil))
+		return
+	}
+	var req struct {
+		Status string `json:"status"`
+	}
+	if err := decodeJSON(r, &req); err != nil {
+		s.writeError(w, r, err)
+		return
+	}
+	c, err := s.classes.SetStatus(r.Context(), actorFrom(r.Context()), r.PathValue("id"), classroom.Status(req.Status))
+	if err != nil {
+		s.writeError(w, r, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, s.classWithAccess(r, c))
+}
+
+// schoolCoordinators lista os coordenadores e as turmas de cada um (F1-01b).
+func (s *Server) schoolCoordinators(w http.ResponseWriter, r *http.Request) {
+	if s.classes == nil {
+		s.writeError(w, r, lessonplan.Internal("módulo de turmas indisponível", nil))
+		return
+	}
+	list, err := s.classes.SchoolCoordinators(r.Context(), actorFrom(r.Context()))
+	if err != nil {
+		s.writeError(w, r, err)
+		return
+	}
+	items := make([]map[string]any, 0, len(list))
+	for _, c := range list {
+		items = append(items, map[string]any{"id": c.ID, "name": c.Name, "class_ids": c.ClassIDs})
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"items": items})
+}
+
+// setCoordinatorClasses define as turmas de um coordenador, em lote (F1-01b).
+func (s *Server) setCoordinatorClasses(w http.ResponseWriter, r *http.Request) {
+	if s.classes == nil {
+		s.writeError(w, r, lessonplan.Internal("módulo de turmas indisponível", nil))
+		return
+	}
+	var req struct {
+		ClassIDs []string `json:"class_ids"`
+	}
+	if err := decodeJSON(r, &req); err != nil {
+		s.writeError(w, r, err)
+		return
+	}
+	if _, err := s.classes.SetCoordinatorClasses(r.Context(), actorFrom(r.Context()), r.PathValue("id"), req.ClassIDs); err != nil {
+		s.writeError(w, r, err)
+		return
+	}
+	s.schoolCoordinators(w, r)
+}
+
+// schoolTeachers lista os professores da escola (coordenação e administração).
+func (s *Server) schoolTeachers(w http.ResponseWriter, r *http.Request) {
+	if s.classes == nil {
+		s.writeError(w, r, lessonplan.Internal("módulo de turmas indisponível", nil))
+		return
+	}
+	list, err := s.classes.SchoolTeachers(r.Context(), actorFrom(r.Context()))
+	if err != nil {
+		s.writeError(w, r, err)
+		return
+	}
+	items := make([]map[string]string, 0, len(list))
+	for _, t := range list {
+		items = append(items, map[string]string{"id": t.ID, "name": t.Name})
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"items": items})
 }
 
 const timeRFC3339 = "2006-01-02T15:04:05Z07:00"
@@ -112,13 +295,13 @@ func (s *Server) createClass(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	c, err := s.classes.Create(r.Context(), actorFrom(r.Context()), classes.CreateInput{
-		Name: req.Name, Grade: req.Grade, Subject: req.Subject,
+		Name: req.Name, Grade: req.Grade, Subject: req.Subject, TeacherID: req.TeacherID,
 	})
 	if err != nil {
 		s.writeError(w, r, err)
 		return
 	}
-	writeJSON(w, http.StatusCreated, newClassResponse(c, lessonplan.IsStudent(actorFrom(r.Context()))))
+	writeJSON(w, http.StatusCreated, s.classOut(r, c, nil))
 }
 
 func (s *Server) listClasses(w http.ResponseWriter, r *http.Request) {
@@ -131,9 +314,19 @@ func (s *Server) listClasses(w http.ResponseWriter, r *http.Request) {
 		s.writeError(w, r, err)
 		return
 	}
-	out := make([]classResponse, 0, len(items))
+	// Arquivadas ficam fora da lista, a não ser com ?archived=1 (F1-03).
+	withArchived := r.URL.Query().Get("archived") == "1"
+	visible := items[:0:0]
 	for _, c := range items {
-		out = append(out, newClassResponse(c, lessonplan.IsStudent(actorFrom(r.Context()))))
+		if c.Status.Effective() == classroom.StatusArchived && !withArchived {
+			continue
+		}
+		visible = append(visible, c)
+	}
+	names := s.classes.TeacherNames(r.Context(), visible...)
+	out := make([]classResponse, 0, len(visible))
+	for _, c := range visible {
+		out = append(out, s.classOut(r, c, names))
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"items": out})
 }
@@ -155,7 +348,7 @@ func (s *Server) getClass(w http.ResponseWriter, r *http.Request) {
 // professor e coordenação. Aluno recebe a turma sem e-mails nem acesso.
 func (s *Server) classWithAccess(r *http.Request, c *classroom.Class) classResponse {
 	actor := actorFrom(r.Context())
-	out := newClassResponse(c, lessonplan.IsStudent(actor))
+	out := s.classOut(r, c, nil)
 	if lessonplan.IsStudent(actor) {
 		return out
 	}
@@ -278,7 +471,7 @@ func (s *Server) updateClass(w http.ResponseWriter, r *http.Request) {
 		s.writeError(w, r, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, newClassResponse(c, lessonplan.IsStudent(actorFrom(r.Context()))))
+	writeJSON(w, http.StatusOK, s.classOut(r, c, nil))
 }
 
 func (s *Server) deleteClass(w http.ResponseWriter, r *http.Request) {
@@ -339,7 +532,7 @@ func (s *Server) removeStudent(w http.ResponseWriter, r *http.Request) {
 		s.writeError(w, r, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, newClassResponse(c, lessonplan.IsStudent(actorFrom(r.Context()))))
+	writeJSON(w, http.StatusOK, s.classOut(r, c, nil))
 }
 
 func newAttendanceResponse(session *attendance.AttendanceSession) attendanceResponse {
@@ -348,7 +541,7 @@ func newAttendanceResponse(session *attendance.AttendanceSession) attendanceResp
 		marks = append(marks, attendanceMarkResponse{StudentID: mark.StudentID, Present: mark.Present})
 	}
 	return attendanceResponse{
-		ID: session.ID, ClassID: session.ClassID, Date: session.Date, Marks: marks,
+		ID: session.ID, ClassID: session.ClassID, Subject: session.Subject, Date: session.Date, Marks: marks,
 		CreatedAt: session.CreatedAt.UTC().Format(timeRFC3339),
 		UpdatedAt: session.UpdatedAt.UTC().Format(timeRFC3339),
 	}
@@ -369,7 +562,7 @@ func (s *Server) upsertAttendance(w http.ResponseWriter, r *http.Request) {
 		marks = append(marks, attendance.Mark{StudentID: mark.StudentID, Present: mark.Present})
 	}
 	session, err := s.classes.UpsertAttendance(r.Context(), actorFrom(r.Context()), r.PathValue("id"), classes.AttendanceInput{
-		Date: req.Date, Marks: marks,
+		Date: req.Date, Marks: marks, Subject: req.Subject,
 	})
 	if err != nil {
 		s.writeError(w, r, err)
@@ -388,8 +581,14 @@ func (s *Server) listAttendance(w http.ResponseWriter, r *http.Request) {
 		s.writeError(w, r, err)
 		return
 	}
+	// ?subject= filtra a chamada de uma disciplina (F1-02).
+	subject := strings.TrimSpace(r.URL.Query().Get("subject"))
+	_, filter := r.URL.Query()["subject"]
 	items := make([]attendanceResponse, 0, len(sessions))
 	for _, session := range sessions {
+		if filter && !strings.EqualFold(session.Subject, subject) {
+			continue
+		}
 		items = append(items, newAttendanceResponse(session))
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"items": items})

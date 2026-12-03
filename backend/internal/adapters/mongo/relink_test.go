@@ -35,7 +35,7 @@ func TestRelinkStudentParity(t *testing.T) {
 			ctx := context.Background()
 			upsert := func(id, classID, date string, marks ...attendance.Mark) {
 				t.Helper()
-				s, err := attendance.New(id, tenant, classID, "usr_ana", date, marks, t0)
+				s, err := attendance.New(id, tenant, classID, "", "usr_ana", date, marks, t0)
 				if err != nil {
 					t.Fatal(err)
 				}

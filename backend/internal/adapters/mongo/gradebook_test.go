@@ -11,7 +11,7 @@ import (
 func TestFechamentoEFoto(t *testing.T) {
 	repo := setup(t)
 	ctx := context.Background()
-	if _, err := repo.GetClosure(ctx, tenant, "cls", "2026-4"); lessonplan.CodeOf(err) != lessonplan.CodeNotFound {
+	if _, err := repo.GetClosure(ctx, tenant, "cls", "", "2026-4"); lessonplan.CodeOf(err) != lessonplan.CodeNotFound {
 		t.Fatalf("sem fechamento: %v", err)
 	}
 	c := &gradebook.Closure{TenantID: tenant, ClassID: "cls", PeriodID: "2026-4", Status: gradebook.StatusOpen}
@@ -27,7 +27,7 @@ func TestFechamentoEFoto(t *testing.T) {
 	if err := repo.UpsertClosure(ctx, c); err != nil {
 		t.Fatalf("regravar: %v", err)
 	}
-	got, err := repo.GetClosure(ctx, tenant, "cls", "2026-4")
+	got, err := repo.GetClosure(ctx, tenant, "cls", "", "2026-4")
 	if err != nil || got.IsClosed() || got.Version != 1 || len(got.Reopens) != 1 || got.Reopens[0].Reason != "Motivo suficiente" {
 		t.Fatalf("closure = %+v, %v", got, err)
 	}

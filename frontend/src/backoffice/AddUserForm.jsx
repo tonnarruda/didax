@@ -69,7 +69,7 @@ export default function AddUserForm({ school, onAdded, onCancel }) {
         )}
       </div>
       <p className="bo__muted">
-        Diretora ou coordenadora: use o papel Coordenador. O link de convite aparece ao salvar.
+        Diretor só consulta a escola; quem gerencia turmas e professores é o Administrador. O link de convite aparece ao salvar.
       </p>
       {error && (
         <p className="bo__alert" role="alert">
@@ -82,7 +82,7 @@ export default function AddUserForm({ school, onAdded, onCancel }) {
             Papel
           </label>
           <select id={`${uid}-role`} className="select" value={role} onChange={(e) => setRole(e.target.value)}>
-            {['coordenador', 'professor', 'administrador', 'aluno'].map((r) => (
+            {['coordenador', 'diretor', 'professor', 'administrador', 'aluno'].map((r) => (
               <option key={r} value={r}>
                 {ROLE_LABEL[r]}
               </option>

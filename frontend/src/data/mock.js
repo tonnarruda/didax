@@ -77,6 +77,18 @@ export const coordinatorMenu = [
   { id: 'configuracoes', to: '/coordenador/configuracoes', label: 'Configurações', Icon: IconSettings },
 ]
 
+// Direção (F1-01): só leitura da escola inteira, sem criação de conteúdo.
+export const directorMenu = [
+  { id: 'inicio', to: '/diretor', label: 'Início', Icon: IconHome },
+  { id: 'turmas', to: '/diretor/turmas', label: 'Turmas', Icon: IconClasses },
+  { id: 'avaliacoes', to: '/diretor/avaliacoes', label: 'Avaliações', Icon: IconAssessment },
+  { id: 'planos', to: '/diretor/planos', label: 'Planos de Aula', Icon: IconLessonPlan },
+  { id: 'relatorios', to: '/diretor/relatorios', label: 'Relatórios', Icon: IconReports },
+  { id: 'calendario', to: '/diretor/calendario', label: 'Calendário', Icon: IconCalendar },
+  { id: 'historico', to: '/diretor/historico', label: 'Histórico', Icon: IconHistory },
+  { id: 'configuracoes', to: '/diretor/configuracoes', label: 'Configurações', Icon: IconSettings },
+]
+
 export const studentMenu = [
   { id: 'inicio', to: '/aluno', label: 'Início', Icon: IconHome },
   { id: 'turmas', to: '/aluno/turmas', label: 'Minhas turmas', Icon: IconClasses },

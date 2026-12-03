@@ -65,6 +65,7 @@ type attendanceDoc struct {
 	ID        string    `bson:"_id"`
 	TenantID  string    `bson:"tenant_id"`
 	ClassID   string    `bson:"class_id"`
+	Subject   string    `bson:"subject"`
 	OwnerID   string    `bson:"owner_id"`
 	Date      string    `bson:"date"`
 	Marks     []markDoc `bson:"marks"`
@@ -291,10 +292,10 @@ func (r *Repo) DeleteCalendarEvent(ctx context.Context, tenantID, id string) err
 func (r *Repo) UpsertAttendance(ctx context.Context, session *attendance.AttendanceSession) error {
 	doc := toAttendanceDoc(session)
 	_, err := r.attendance.UpdateOne(ctx,
-		bson.M{"tenant_id": session.TenantID, "class_id": session.ClassID, "date": session.Date},
+		bson.M{"tenant_id": session.TenantID, "class_id": session.ClassID, "subject": session.Subject, "date": session.Date},
 		bson.M{
 			"$set": bson.M{
-				"tenant_id": doc.TenantID, "class_id": doc.ClassID, "owner_id": doc.OwnerID,
+				"tenant_id": doc.TenantID, "class_id": doc.ClassID, "subject": doc.Subject, "owner_id": doc.OwnerID,
 				"date": doc.Date, "marks": doc.Marks, "updated_at": doc.UpdatedAt,
 			},
 			"$setOnInsert": bson.M{"_id": doc.ID, "created_at": doc.CreatedAt},
@@ -361,7 +362,7 @@ func toAttendanceDoc(session *attendance.AttendanceSession) attendanceDoc {
 		marks = append(marks, markDoc{StudentID: mark.StudentID, Present: mark.Present})
 	}
 	return attendanceDoc{
-		ID: session.ID, TenantID: session.TenantID, ClassID: session.ClassID,
+		ID: session.ID, TenantID: session.TenantID, ClassID: session.ClassID, Subject: session.Subject,
 		OwnerID: session.OwnerID, Date: session.Date, Marks: marks,
 		CreatedAt: session.CreatedAt, UpdatedAt: session.UpdatedAt,
 	}
@@ -373,7 +374,7 @@ func fromAttendanceDoc(doc attendanceDoc) *attendance.AttendanceSession {
 		marks = append(marks, attendance.Mark{StudentID: mark.StudentID, Present: mark.Present})
 	}
 	return &attendance.AttendanceSession{
-		ID: doc.ID, TenantID: doc.TenantID, ClassID: doc.ClassID,
+		ID: doc.ID, TenantID: doc.TenantID, ClassID: doc.ClassID, Subject: doc.Subject,
 		OwnerID: doc.OwnerID, Date: doc.Date, Marks: marks,
 		CreatedAt: doc.CreatedAt, UpdatedAt: doc.UpdatedAt,
 	}

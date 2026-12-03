@@ -25,7 +25,7 @@ type Avatar struct {
 // e a foto não é necessária para o uso (minimização, LGPD art. 14).
 func CanSetAvatar(a lessonplan.Actor) bool {
 	return a.Role == lessonplan.RoleProfessor || a.Role == lessonplan.RoleCoordinator ||
-		a.Role == lessonplan.RoleAdmin
+		a.Role == lessonplan.RoleAdmin || a.Role == lessonplan.RoleDirector
 }
 
 // NewAvatar valida a imagem pelo conteúdo, não pelo cabeçalho que o cliente

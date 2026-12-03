@@ -104,7 +104,7 @@ func (s *Server) classGradebook(w http.ResponseWriter, r *http.Request) {
 		s.writeError(w, r, lessonplan.Internal("módulo de boletim indisponível", nil))
 		return
 	}
-	got, err := s.gradebook.ClassPeriod(r.Context(), actorFrom(r.Context()), r.PathValue("id"), r.URL.Query().Get("period_id"))
+	got, err := s.gradebook.ClassPeriod(r.Context(), actorFrom(r.Context()), r.PathValue("id"), r.URL.Query().Get("subject"), r.URL.Query().Get("period_id"))
 	if err != nil {
 		s.writeError(w, r, err)
 		return
@@ -115,6 +115,8 @@ func (s *Server) classGradebook(w http.ResponseWriter, r *http.Request) {
 type closeRequest struct {
 	PeriodID string `json:"period_id"`
 	Reason   string `json:"reason"`
+	// Subject é a disciplina que fecha ou reabre (F1-02).
+	Subject string `json:"subject"`
 }
 
 func (s *Server) closeGradebook(w http.ResponseWriter, r *http.Request) {
@@ -127,7 +129,7 @@ func (s *Server) closeGradebook(w http.ResponseWriter, r *http.Request) {
 		s.writeError(w, r, err)
 		return
 	}
-	got, err := s.gradebook.Close(r.Context(), actorFrom(r.Context()), r.PathValue("id"), req.PeriodID)
+	got, err := s.gradebook.Close(r.Context(), actorFrom(r.Context()), r.PathValue("id"), req.Subject, req.PeriodID)
 	if err != nil {
 		s.writeError(w, r, err)
 		return
@@ -145,7 +147,7 @@ func (s *Server) reopenGradebook(w http.ResponseWriter, r *http.Request) {
 		s.writeError(w, r, err)
 		return
 	}
-	got, err := s.gradebook.Reopen(r.Context(), actorFrom(r.Context()), r.PathValue("id"), req.PeriodID, req.Reason)
+	got, err := s.gradebook.Reopen(r.Context(), actorFrom(r.Context()), r.PathValue("id"), req.Subject, req.PeriodID, req.Reason)
 	if err != nil {
 		s.writeError(w, r, err)
 		return

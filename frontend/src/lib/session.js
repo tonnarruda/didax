@@ -40,6 +40,7 @@ export function getAccessToken() {
 export function homePathForRole(role) {
   if (role === 'coordenador') return '/coordenador'
   if (role === 'aluno') return '/aluno'
+  if (role === 'diretor') return '/diretor'
   return '/'
 }
 
@@ -51,5 +52,6 @@ export function areaAllowedForRole(role, pathname = '') {
   const area = areaFromPath(pathname)
   if (role === 'coordenador') return area === 'coordenador'
   if (role === 'aluno') return area === 'aluno'
+  if (role === 'diretor') return area === 'diretor'
   return area === 'professor'
 }

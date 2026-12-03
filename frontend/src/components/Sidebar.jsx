@@ -5,19 +5,19 @@ import { listClasses } from '../api/classes.js'
 import { hasPortugueseClass } from '../lib/fluencyAccess.js'
 import Logo from './Logo.jsx'
 import ProfileAvatar from './ProfileAvatar.jsx'
-import { coordinatorMenu, menu, studentMenu } from '../data/mock.js'
+import { coordinatorMenu, directorMenu, menu, studentMenu } from '../data/mock.js'
 import { useAuth } from '../hooks/useAuth.jsx'
 import { useRole } from '../hooks/useRole.jsx'
 import './Sidebar.css'
 
 /** Menu lateral — itens e perfil mudam por papel da sessão. */
 export default function Sidebar() {
-  const { isCoordinator, isStudent } = useRole()
+  const { isCoordinator, isStudent, isDirector, basePath } = useRole()
   const { user, logout } = useAuth()
   const fluencyEnabled = import.meta.env.VITE_FLUENCY_ENABLED === 'true' || !import.meta.env.PROD
   // Item com `roles` só aparece para esses papéis (ex.: Histórico, só a direção
   // no menu do professor).
-  const raw = (isStudent ? studentMenu : isCoordinator ? coordinatorMenu : menu).filter(
+  const raw = (isStudent ? studentMenu : isCoordinator ? coordinatorMenu : isDirector ? directorMenu : menu).filter(
     (item) => !item.roles || item.roles.includes(user?.role),
   )
   // Fluência é de Português: só aparece com turma da disciplina. Até as turmas
@@ -37,7 +37,7 @@ export default function Sidebar() {
   const showFluency = fluencyEnabled && hasPortuguese
   const items = showFluency ? raw : raw.filter((item) => item.id !== 'fluencia')
   const displayName = user?.name || ''
-  const homeTo = isStudent ? '/aluno' : isCoordinator ? '/coordenador' : '/'
+  const homeTo = basePath || '/'
 
   return (
     <aside className="sidebar">
@@ -53,7 +53,7 @@ export default function Sidebar() {
             <li key={id}>
               <NavLink
                 to={to}
-                end={to === '/' || to === '/coordenador' || to === '/aluno'}
+                end={to === '/' || to === '/coordenador' || to === '/aluno' || to === '/diretor'}
                 className={({ isActive }) =>
                   `nav-item${isActive ? ' nav-item--active' : ''}`
                 }

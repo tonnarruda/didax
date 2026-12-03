@@ -101,7 +101,7 @@ func newAPIWithDeps(t *testing.T, catalog *bncc.Catalog, extra func(repo *memrep
 	assessmentsSvc := assessments.New(repo, fake, clock, &sys.SeqIDGen{}, repo).WithSubmissions(repo).WithPeriods(termsSvc)
 	gradebookSvc := gradebook.New(classesSvc, repo, repo, termsSvc, repo, clock)
 	assessmentsSvc.WithChangeLock(gradebookSvc)
-	classesSvc.WithAttendanceLock(gradebookSvc)
+	classesSvc.WithAttendanceLock(gradebookSvc).WithSubjectRenamer(repo)
 	correctionsSvc := corrections.New(repo, fake, clock, &sys.SeqIDGen{}, repo, repo, scanStore).WithGradeLock(gradebookSvc)
 	// Histórico de alterações (F0-06) ligado em todos os testes HTTP.
 	historySvc := appaudit.New(repo, clock, &sys.SeqIDGen{}, nil)
@@ -109,6 +109,7 @@ func newAPIWithDeps(t *testing.T, catalog *bncc.Catalog, extra func(repo *memrep
 	assessmentsSvc.WithAudit(historySvc)
 	termsSvc.WithAudit(historySvc)
 	gradebookSvc.WithAudit(historySvc)
+	classesSvc.WithAudit(historySvc)
 	deps := httpapi.Deps{
 		Plans: svc, Classes: classesSvc,
 		Settings:      settingsSvc,
@@ -935,7 +936,7 @@ func TestJWTAuthRejectsBadTokens(t *testing.T) {
 		"partes faltando": "a.b",
 		"alg none":        "eyJhbGciOiJub25lIiwidHlwIjoiSldUIn0.e30.x",
 		"claims faltando": tok(edjwt.Claims{Sub: "u", Role: "professor", Tenant: "", Iss: "didax", Aud: "didax-api", JTI: "j", Iat: now.Unix(), Exp: now.Add(time.Hour).Unix()}),
-		"papel inválido":  tok(edjwt.Claims{Sub: "u", Role: "diretor", Tenant: "t", Iss: "didax", Aud: "didax-api", JTI: "j", Iat: now.Unix(), Exp: now.Add(time.Hour).Unix()}),
+		"papel inválido":  tok(edjwt.Claims{Sub: "u", Role: "secretario", Tenant: "t", Iss: "didax", Aud: "didax-api", JTI: "j", Iat: now.Unix(), Exp: now.Add(time.Hour).Unix()}),
 		"token expirado":  tok(edjwt.Claims{Sub: "u", Role: "professor", Tenant: "t", Iss: "didax", Aud: "didax-api", JTI: "j", Iat: now.Unix(), Exp: 1000}),
 		"nbf futuro":      tok(edjwt.Claims{Sub: "u", Role: "professor", Tenant: "t", Iss: "didax", Aud: "didax-api", JTI: "j", Iat: now.Unix(), Exp: now.Add(2 * time.Hour).Unix(), Nbf: now.Add(time.Hour).Unix()}),
 		"iss errado":      tok(edjwt.Claims{Sub: "u", Role: "professor", Tenant: "t", Iss: "outro", Aud: "didax-api", JTI: "j", Iat: now.Unix(), Exp: now.Add(time.Hour).Unix()}),

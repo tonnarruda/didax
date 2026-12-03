@@ -33,7 +33,7 @@ func (s *Service) Record(ctx context.Context, actor lessonplan.Actor, e audit.En
 	if s == nil {
 		return
 	}
-	if len(e.Changes) == 0 && e.Reason == "" && e.Action != audit.AssessmentPublic && e.Action != audit.PeriodClose {
+	if len(e.Changes) == 0 && e.Reason == "" && e.Action != audit.AssessmentPublic && e.Action != audit.PeriodClose && e.Action != audit.ClassStatus {
 		return
 	}
 	e.ID = s.ids.NewID("hst")
@@ -67,6 +67,7 @@ var groups = map[string][]string{
 	"avaliacao":  {audit.AssessmentPublic},
 	"periodo":    {audit.PeriodClose, audit.PeriodReopen},
 	"calendario": {audit.TermChange},
+	"turma":      {audit.ClassStatus, audit.CoordinatorClasses},
 }
 
 // maxList limita uma leitura.
@@ -126,8 +127,16 @@ func (s *Service) filter(f Filter) (ports.SchoolAuditFilter, error) {
 	return q, nil
 }
 
-// coordinatorClasses são as turmas sob responsabilidade do coordenador (D3).
-// O vínculo ainda não existe (F1-01b): até lá devolve nil, a escola toda,
-// como em todos os outros módulos que a coordenação lê hoje. Quando o
-// vínculo entrar, basta devolver as turmas dele aqui.
-func coordinatorClasses(lessonplan.Actor) []string { return nil }
+// coordinatorClasses são as turmas sob responsabilidade do coordenador (D3,
+// F1-01b): as do recorte calculado na autenticação. Sem recorte (nenhuma
+// turma atribuída ainda), nil: a escola toda.
+func coordinatorClasses(actor lessonplan.Actor) []string {
+	if actor.Scope == nil {
+		return nil
+	}
+	out := make([]string, 0, len(actor.Scope.Classes))
+	for id := range actor.Scope.Classes {
+		out = append(out, id)
+	}
+	return out
+}

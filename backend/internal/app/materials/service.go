@@ -181,7 +181,11 @@ func (s *Service) List(ctx context.Context, actor lessonplan.Actor, filter ListF
 		}
 		return out, nil
 	}
-	return s.repo.ListMaterials(ctx, actor.TenantID, access.ListOwner(actor, access.Material), filter)
+	list, err := s.repo.ListMaterials(ctx, actor.TenantID, access.ListOwner(actor, access.Material), filter)
+	if err != nil {
+		return nil, err
+	}
+	return access.InScope(actor, list, func(a lessonplan.Actor, v *material.Material) bool { return a.SeesOwner(v.OwnerID) }), nil
 }
 
 // Update altera um material.

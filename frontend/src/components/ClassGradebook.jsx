@@ -7,6 +7,7 @@ import { useAsync } from '../hooks/useAsync.js'
 import { useRole } from '../hooks/useRole.jsx'
 import { scoreLabel } from '../lib/format.js'
 import { byName, percentLabel, situation } from '../lib/gradebook.js'
+import { pickSubject, subjectLabel } from '../lib/classSubjects.js'
 import { PanelEmpty, PanelError, PanelLoading } from './PanelState.jsx'
 import { Banner, Modal, Spinner } from './ui.jsx'
 import './ClassGradebook.css'
@@ -17,7 +18,7 @@ const KIND_LABEL = { prova: 'Prova', trabalho: 'Trabalho', atividade: 'Atividade
  * Boletim da turma no período (SPEC-017 BL-12): média e frequência ao vivo,
  * calculadas pelo servidor. Ainda sem fechamento (2ª entrega).
  */
-export default function ClassGradebook({ classId }) {
+export default function ClassGradebook({ classId, subjects = [] }) {
   const { href, readOnly, isCoordinator } = useRole()
   const [confirm, setConfirm] = useState(null) // 'close' | 'reopen'
   const [reason, setReason] = useState('')
@@ -25,14 +26,17 @@ export default function ClassGradebook({ classId }) {
   const [feedback, setFeedback] = useState(null)
   const term = useAsync((signal) => getTerm(undefined, signal), { deps: [] })
   const [periodId, setPeriodId] = useState('')
+  // Boletim por disciplina (F1-02): fechamento e média de cada uma.
+  const [chosenSubject, setChosenSubject] = useState('')
+  const subject = pickSubject(subjects, chosenSubject)
 
   useEffect(() => {
     if (!periodId && term.data) setPeriodId(term.data.current_period_id || term.data.periods[0]?.id || '')
   }, [term.data, periodId])
 
   const book = useAsync(
-    (signal) => (periodId ? getGradebook(classId, periodId, signal) : Promise.resolve(null)),
-    { deps: [classId, periodId] },
+    (signal) => (periodId ? getGradebook(classId, periodId, subject, signal) : Promise.resolve(null)),
+    { deps: [classId, periodId, subject] },
   )
 
   async function act() {
@@ -40,8 +44,8 @@ export default function ClassGradebook({ classId }) {
     setFeedback(null)
     try {
       const next = confirm === 'close'
-        ? await closeGradebook(classId, periodId)
-        : await reopenGradebook(classId, periodId, reason.trim())
+        ? await closeGradebook(classId, periodId, subject)
+        : await reopenGradebook(classId, periodId, subject, reason.trim())
       book.setData(next)
       setFeedback({ tone: 'success', text: confirm === 'close' ? 'Período fechado. Os alunos já veem a nota.' : 'Período reaberto. O professor pode lançar de novo.' })
       setConfirm(null)
@@ -64,7 +68,15 @@ export default function ClassGradebook({ classId }) {
   return (
     <>
       <header className="class-panel__head">
-        <h2 className="class-panel__title">Boletim</h2>
+        <h2 className="class-panel__title">Boletim{book.data?.subject ? ` · ${book.data.subject}` : ''}</h2>
+        {subjects.length > 1 && (
+          <label className="gradebook__period">
+            <span className="sr-only">Disciplina</span>
+            <select className="module-select" aria-label="Disciplina do boletim" value={subject} onChange={(e) => setChosenSubject(e.target.value)}>
+              {subjects.map((sub) => <option key={sub} value={sub}>{subjectLabel(sub)}</option>)}
+            </select>
+          </label>
+        )}
         {term.data && (
           <label className="gradebook__period">
             <span className="sr-only">Período</span>
@@ -91,14 +103,14 @@ export default function ClassGradebook({ classId }) {
             <span>
               {closed ? (
                 <>
-                  <strong>{periodName} fechado</strong>
+                  <strong>{periodName} fechado{subjects.length > 1 ? ` em ${subjectLabel(subject)}` : ''}</strong>
                   {data.closure.closed_by_name ? ` por ${data.closure.closed_by_name}` : ''}
                   {data.closure.closed_at ? ` em ${new Date(data.closure.closed_at).toLocaleDateString('pt-BR')}` : ''}.
                   {' '}Notas e chamada deste período não mudam mais; os alunos veem a média abaixo.
                 </>
               ) : (
                 <>
-                  <strong>{periodName} em andamento.</strong> Os alunos só veem a nota depois que você fechar o período.
+                  <strong>{periodName} em andamento{subjects.length > 1 ? ` em ${subjectLabel(subject)}` : ''}.</strong> Os alunos só veem a nota depois que o período desta disciplina for fechado.
                 </>
               )}
               {data.closure?.reopens?.length > 0 && (
@@ -128,6 +140,14 @@ export default function ClassGradebook({ classId }) {
               {data.pending} {data.pending === 1 ? 'envio aguarda' : 'envios aguardam'} correção e ainda não{' '}
               {data.pending === 1 ? 'entra' : 'entram'} na média.{' '}
               <Link to={href('/correcoes')}>Ir para Correções</Link>
+            </p>
+          )}
+
+          {data.unassigned?.length > 0 && (
+            <p className="gradebook__warn" role="status" data-testid="gradebook-unassigned">
+              {data.unassigned.length === 1 ? 'Uma avaliação ficou' : `${data.unassigned.length} avaliações ficaram`} fora do boletim porque
+              a disciplina dela não é nenhuma desta turma: {data.unassigned.map((a) => `“${a.title}” (${a.subject || 'sem disciplina'})`).join(', ')}.
+              Ajuste a disciplina da avaliação para ela entrar.
             </p>
           )}
 
@@ -214,7 +234,7 @@ export default function ClassGradebook({ classId }) {
             </>
           )}>
           <p>A média e a frequência de cada aluno ficam gravadas e passam a aparecer no boletim deles.</p>
-          <p>Depois de fechar, nesta turma e neste período, não dá mais para corrigir notas, lançar chamada nem mudar tipo, período ou questões das avaliações. Só a coordenação reabre.</p>
+          <p>Depois de fechar, nesta disciplina, nesta turma e neste período, não dá mais para corrigir notas, lançar chamada nem mudar tipo, período ou questões das avaliações. As outras disciplinas da turma seguem abertas. Só a coordenação reabre.</p>
         </Modal>
       )}
       {confirm === 'reopen' && (

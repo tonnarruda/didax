@@ -109,3 +109,16 @@ describe('showApproveAction', () => {
     assert.equal(showApproveAction(false, 'published'), false)
   })
 })
+
+describe('área da direção (F1-01)', () => {
+  it('reconhece /diretor e monta os links com o prefixo', () => {
+    assert.equal(areaFromPath('/diretor'), 'diretor')
+    assert.equal(areaFromPath('/diretor/turmas/1'), 'diretor')
+    assert.equal(hrefForRole('diretor', '/turmas'), '/diretor/turmas')
+    assert.equal(hrefForRole('diretor', '/'), '/diretor')
+    const r = roleFromPath('/diretor/relatorios')
+    assert.equal(r.isDirector, true)
+    assert.equal(r.readOnly, true)
+    assert.equal(r.basePath, '/diretor')
+  })
+})

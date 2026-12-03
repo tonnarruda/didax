@@ -66,6 +66,18 @@ type Result struct {
 	SessionsTotal int `json:"sessions_total"`
 	// Closure é o estado de fechamento (preenchido pelo serviço).
 	Closure *ClosureInfo `json:"closure"`
+	// Subjects são as disciplinas que o ator pode escolher na tela (F1-02).
+	Subjects []string `json:"subjects"`
+	// Unassigned são as avaliações do período cuja disciplina não deu para
+	// saber (SubjectOf): ficam fora da média até o professor corrigir.
+	Unassigned []UnassignedAssessment `json:"unassigned"`
+}
+
+// UnassignedAssessment é uma avaliação sem disciplina reconhecida na turma.
+type UnassignedAssessment struct {
+	ID      string `json:"id"`
+	Title   string `json:"title"`
+	Subject string `json:"subject"`
 }
 
 // PeriodInfo identifica o período.
@@ -105,10 +117,10 @@ func Weight(a *assessment.Assessment) float64 {
 // avaliação sem envio do aluno fica fora (BL-04).
 func Compute(in Input) Result {
 	out := Result{
-		ClassID: in.Class.ID, ClassName: in.Class.Name, Subject: in.Class.Subject,
+		ClassID: in.Class.ID, ClassName: in.Class.Name, Subject: in.Class.SubjectLabel(),
 		Period:   PeriodInfo{ID: in.Period.ID, Name: in.Period.Name, Start: in.Period.Start, End: in.Period.End},
 		MinGrade: in.Term.MinGrade, MinAttendance: in.Term.MinAttendance,
-		Assessments: []AssessmentInfo{}, Students: []StudentRow{},
+		Assessments: []AssessmentInfo{}, Students: []StudentRow{}, Subjects: []string{}, Unassigned: []UnassignedAssessment{},
 	}
 	asms := append([]*assessment.Assessment(nil), in.Assessments...)
 	sort.SliceStable(asms, func(i, j int) bool { return asms[i].CreatedAt.Before(asms[j].CreatedAt) })

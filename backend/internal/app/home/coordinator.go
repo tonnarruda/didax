@@ -5,7 +5,9 @@ import (
 
 	"github.com/tonnarruda/didax/backend/internal/app/reports"
 	"github.com/tonnarruda/didax/backend/internal/domain/access"
+	"github.com/tonnarruda/didax/backend/internal/domain/assessment"
 	"github.com/tonnarruda/didax/backend/internal/domain/lessonplan"
+	"github.com/tonnarruda/didax/backend/internal/domain/material"
 	"github.com/tonnarruda/didax/backend/internal/ports"
 )
 
@@ -109,17 +111,25 @@ func (s *Service) GetCoordinatorHome(ctx context.Context, actor lessonplan.Actor
 	if err != nil {
 		return nil, err
 	}
+	// Recorte da coordenação (F1-01b): conteúdo dos professores das turmas dela.
+	assessments = access.InScope(actor, assessments, func(a lessonplan.Actor, v *assessment.Assessment) bool { return a.SeesOwner(v.OwnerID) })
 	materials, err := s.materials.ListMaterials(ctx, actor.TenantID, owner, ports.MaterialFilter{})
 	if err != nil {
 		return nil, err
 	}
+	materials = access.InScope(actor, materials, func(a lessonplan.Actor, v *material.Material) bool { return a.SeesOwner(v.OwnerID) })
 	var classesCount int
 	if s.classes != nil {
 		classes, err := s.classes.ListClasses(ctx, actor.TenantID, owner)
 		if err != nil {
 			return nil, err
 		}
-		classesCount = len(classes)
+		// Só as turmas em andamento (F1-03) e, com recorte, as da coordenação (F1-01b).
+		for _, c := range classes {
+			if c.IsActive() && actor.SeesClass(c.ID) {
+				classesCount++
+			}
+		}
 	}
 	analytics, err := s.reports.Summary(ctx, actor, "")
 	if err != nil {

@@ -53,3 +53,13 @@ describe('session', () => {
     assert.equal(areaAllowedForRole('professor', '/coordenador/planos'), false)
   })
 })
+
+describe('direção (F1-01)', () => {
+  it('entra em /diretor e só nele', () => {
+    assert.equal(homePathForRole('diretor'), '/diretor')
+    assert.equal(areaAllowedForRole('diretor', '/diretor/turmas'), true)
+    assert.equal(areaAllowedForRole('diretor', '/turmas'), false)
+    assert.equal(areaAllowedForRole('diretor', '/coordenador'), false)
+    assert.equal(areaAllowedForRole('professor', '/diretor'), false)
+  })
+})

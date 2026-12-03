@@ -158,7 +158,7 @@ func (r *Repo) DeleteCalendarEvent(_ context.Context, tenantID, id string) error
 func (r *Repo) UpsertAttendance(_ context.Context, session *attendance.AttendanceSession) error {
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	key := session.TenantID + "/" + session.ClassID + "/" + session.Date
+	key := session.TenantID + "/" + session.ClassID + "/" + session.Subject + "/" + session.Date
 	if current, ok := r.attendance[key]; ok {
 		session.ID = current.ID
 		session.CreatedAt = current.CreatedAt

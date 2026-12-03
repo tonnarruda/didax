@@ -89,7 +89,11 @@ func (s *Service) List(ctx context.Context, actor lessonplan.Actor, filter ListF
 	if err := actor.Validate(); err != nil {
 		return nil, err
 	}
-	return s.repo.ListQuestions(ctx, actor.TenantID, access.ListOwner(actor, access.Question), filter)
+	list, err := s.repo.ListQuestions(ctx, actor.TenantID, access.ListOwner(actor, access.Question), filter)
+	if err != nil {
+		return nil, err
+	}
+	return access.InScope(actor, list, func(a lessonplan.Actor, v *question.Question) bool { return a.SeesOwner(v.OwnerID) }), nil
 }
 
 // Update altera uma questão do ator.

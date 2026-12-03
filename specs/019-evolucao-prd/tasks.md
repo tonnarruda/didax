@@ -196,28 +196,149 @@ São riscos que já existem em produção, ou que bloqueiam as fases seguintes. 
 
 ### Estrutura acadêmica
 
-- [ ] **F1-01 · Papel Diretor** · M · depende de F0-05 e D3
+- [x] **F1-01 · Papel Diretor** · M · depende de F0-05 e D3
   - Hoje a interface manda cadastrar diretor como coordenador (`frontend/src/backoffice/AddUserForm.jsx:72`).
   - **Aceite:** o diretor tem login, menu próprio e só leitura dos indicadores da escola.
-- [ ] **F1-01b · Vínculo coordenador × turmas (ou segmento)** · M · depende de F0-05 e D3
+  - **Papel novo `diretor`, separado do administrador** (PRD §3.1 × §3.2): o administrador gerencia, o diretor só consulta.
+    - Na matriz de acesso, ele lê a escola inteira (D3): conteúdos, turmas, visão da escola e histórico de alterações.
+    - Não escreve nada da escola. A agenda pessoal no calendário é a exceção, como para a administração.
+    - Planos: vê e exporta; não aprova nem compartilha.
+    - Também passou a valer na visibilidade de planos no Mongo, na foto de perfil e na ordem de usuários do backoffice.
+  - **Corrigido junto:** a F0-06 chamava o papel `administrador` de "Direção". Agora é "Administração", e o diretor é "Direção".
+  - **Área `/diretor`** com menu próprio: Início, Turmas, Avaliações, Planos de Aula, Relatórios, Calendário, Histórico e Configurações. Tudo só leitura; o login leva para lá.
+  - **Tela inicial própria (decisão de 2026-12-03: mínima agora, completa na F1-11):**
+    - Turmas em andamento (e encerradas), alunos nas turmas ativas, média geral, alunos em risco e as turmas ativas da que mais precisa de atenção.
+    - Com a data de atualização.
+    - Os números saem do mesmo resumo da tela de Relatórios, para a direção e os relatórios não divergirem. O teste confere que a média é a mesma.
+    - Evolução, série e disciplina ficam para a F1-11, sobre a F1-08.
+    - **Custo (ajustado a pedido, 2026-12-03):** uma leitura só de turmas, envios corrigidos e avaliações da escola, não importa quantas turmas (`reports.SchoolBreakdown`).
+      - A primeira versão relia tudo uma vez por turma: com 40 turmas, eram 41 leituras de cada.
+      - O cálculo por turma é a mesma função do resumo de Relatórios. O teste confere, com 40 turmas, 1 leitura de cada coleção e resultado idêntico ao de Relatórios em cada turma e na escola.
+  - **Backoffice:** o papel Diretor aparece no cadastro e na importação. A aba "Coordenação" virou "Gestão" (administrador, diretor e coordenador).
+  - **Testes:** matriz de acesso e HTTP (lê 10 rotas da escola; 10 escritas recusadas; tela inicial com números, ordem e mesma média de Relatórios; professor recebe 403). Testes de área e sessão no frontend.
+  - **Verificação no navegador (MCP):** 3 casos aprovados (tela inicial, turma só leitura, backoffice).
+    - **Corrigido no teste:** a saudação dizia "Olá, Dir.!", porque o título "Dir." não era reconhecido.
+- [x] **F1-01b · Vínculo coordenador × turmas (ou segmento)** · M (saiu G) · depende de F0-05 e D3
   - Hoje o coordenador vê a escola inteira (`CanViewTenant`, `domain/lessonplan/permissions.go:52-53`).
   - **Solução:** o administrador atribui turmas, ou um segmento, a cada coordenador. Dashboards, relatórios e diagnósticos do coordenador passam a ser filtrados por esse vínculo.
   - **Migração:** coordenadores sem vínculo continuam vendo tudo até o administrador configurar. Assim ninguém perde acesso no dia do deploy.
   - **Atribuição em lote:** o administrador seleciona várias turmas (por exemplo, todas do 6º ano) e as atribui a um coordenador de uma vez.
   - **Virada do ano letivo:** ao criar as turmas do ano novo, o sistema oferece copiar as atribuições do ano anterior. Isso evita refazer o trabalho turma por turma todo ano.
   - **Aceite:** um coordenador com a turma A atribuída recebe 404 ao abrir a turma B.
-- [ ] **F1-02 · Turma com vários professores e várias disciplinas** · G
+  - **Decisões (2026-12-03):**
+    - O coordenador vê o conteúdo (planos, avaliações, materiais, questões e fluência) **dos professores das turmas dele**, com ou sem turma marcada. A fila de aprovação de planos vira a dos professores dele.
+    - **A virada do ano letivo saiu desta tarefa** e virou a F1-18 (Onda 8): a turma não tem ano letivo no modelo.
+    - O "segmento" é a série: a atribuição em lote marca a série inteira.
+  - **Como ficou:**
+    - A turma guarda os coordenadores dela (`coordinator_ids`).
+    - Na autenticação, o coordenador com turma atribuída ganha um recorte (`Actor.Scope`: as turmas dele e os professores delas). Sem nenhuma turma atribuída, não há recorte e ele vê a escola toda (a migração pedida).
+    - O recorte vale em um ponto central e nas listas:
+      - `access.AllowsOn` (ver com alcance da escola) e `access.InScope` (filtro das listas);
+      - a visão da turma (`Class.CanView` e `CanEnroll`) e os planos (`Plan.Can` e a consulta do Mongo);
+      - as correções (pela turma), o resumo de relatórios, a tela inicial da coordenação e o histórico de alterações (o gancho `coordinatorClasses` da F0-06).
+    - A direção e a administração não têm recorte.
+    - **Atribuição:** só a administração (`GET /v1/school/coordinators`, `PUT /v1/school/coordinators/{id}/classes`). Ela define de uma vez as turmas do coordenador, que precisa ser coordenador ativo da escola. A mudança entra no histórico de alterações.
+    - **Tela:** "Coordenação das turmas" na lista de turmas da administração, com as turmas agrupadas por série e "marcar a série inteira". Sem turma marcada, o coordenador vê a escola inteira; a tela diz isso.
+  - **Testes:**
+    - HTTP: sem atribuição vê tudo; atribuição só pela administração, só para coordenador e só turma que existe; turma fora dá 404 (aceite); avaliações e correções de fora somem e dão 404; relatórios e tela inicial recortados; matrícula fora dá 404; direção sem recorte; tirar todas volta a ver tudo.
+    - Planos no Mongo e na memória com e sem recorte; funções de agrupar e marcar a série.
+    - Falsificação: sem o recorte na visão da turma, a turma fora deixa de dar 404.
+  - **Verificação no navegador (MCP):** 2 casos aprovados (a administração atribui o 8º ano inteiro; a coordenação vê só a 8º A, e a 7º A dá "não encontrado").
+    - **Corrigido no teste:** o aviso "agora vê 1 turma" sumia logo depois de salvar (o efeito que sincroniza a seleção também limpava o aviso).
+  - **Pendente pequeno:** com recorte, o subtítulo de Avaliações continua dizendo "avaliações da escola".
+- [x] **F1-02 · Turma com vários professores e várias disciplinas** · G
   - Novo vínculo `turma × disciplina × professor`, substituindo `OwnerID` e `Subject` únicos (`domain/classroom/class.go:30,33`).
   - Migração: os dados atuais viram um vínculo cada.
   - O sistema impede vínculos duplicados.
   - O professor vê as turmas em que tem algum vínculo.
   - **Impacto:** toda verificação "dono da turma" passa a ser "tem vínculo".
-- [ ] **F1-03 · Situação da turma** · P
+  - **Decisões (2026-12-03), as recomendações aceitas:**
+    1. A chamada e o fechamento de período são **por disciplina**.
+    2. **Só a administração** edita a turma (nome, alunos, vínculos). O professor fica com a chamada e as notas da disciplina dele.
+    3. **Um professor por disciplina** na mesma turma. O mesmo professor pode dar mais de uma disciplina.
+  - **Divisão:** parte 1 (modelo e acesso), parte 2 (chamada, fechamento e boletim por disciplina) e parte 3 (só a administração edita, com as telas). A `onda-3` não vai para a main antes da parte 3.
+  - [x] **Parte 1 · Modelo e acesso:**
+    - `classroom.Class` trocou `OwnerID` e `Subject` por `Teachers []Assignment`.
+      - Disciplina repetida é conflito, sem diferenciar maiúscula nem espaço.
+      - Métodos novos: `Assign`, `SetTeacher`, `Unassign`, `RenameSubject`, `HasTeacher`, `SubjectsOf` e `SubjectLabel`.
+    - O acesso usa `access.AllowsFor(…, HasTeacher)`. Um professor sem vínculo recebe 404 na turma.
+    - A listagem do professor filtra pelas turmas em que ele tem algum vínculo, com índice `tenant_id+teachers.teacher_id+name`.
+    - **Migração na subida da API** (idempotente, `CrossTenant`): `owner_id` e `subject` viram o primeiro vínculo; turma sem dono ganha `teachers` vazio.
+    - **Proteção para deploy e rollback:**
+      - O documento continua gravando `owner_id` e `subject` como espelho do primeiro vínculo.
+      - Uma turma regravada sem `teachers` por uma versão anterior volta a ser lida pelo dono antigo.
+      - **Limite:** num rollback, o binário antigo regrava só o primeiro vínculo. Os demais se perdem na primeira edição da turma.
+    - **Importação do backoffice:** a linha do CSV cria ou troca o professor *daquela* disciplina, sem apagar as outras.
+    - **A API da turma** devolve `teachers` e `subjects`. O `subject` continua existindo, com as disciplinas juntas, para as telas antigas.
+    - "Editar disciplina" na tela antiga troca a disciplina de quem edita. Com mais de uma possível, é recusado (409), e a troca passa a ser pelos vínculos.
+    - Os créditos por disciplina e as telas de usuários e de turmas do backoffice passaram a ler os vínculos.
+    - **Trava achada no teste do navegador:** um professor excluía sozinho uma turma compartilhada, e com ela a chamada e as notas do colega. Agora só a administração exclui uma turma que tem outro professor (403).
+      - A lixeira ainda aparece para o professor, e o app mostra a mensagem padrão de 403. A parte 3 esconde a lixeira.
+    - **Ainda pendente da parte 2:**
+      - O boletim mostra as disciplinas juntas, e o fechamento continua sendo um só para a turma.
+      - A chamada é uma só por turma e dia: a do segundo professor no mesmo dia substitui a do primeiro.
+    - **Verificação no navegador (MCP):** 5 casos aprovados. A migração foi feita em turmas reais criadas antes da parte 1; o segundo professor faz a chamada; quem não tem vínculo recebe 404; o professor não exclui turma compartilhada; e o backoffice mostra os dois professores.
+  - [x] **Parte 2 · Chamada, fechamento e boletim por disciplina:**
+    - A chamada, o fechamento e a foto do boletim passaram a ter `subject`.
+      - Os índices únicos viraram turma + disciplina + data e turma + disciplina + período. Os antigos saem na subida.
+      - A migração dá a disciplina da turma aos registros antigos.
+    - **De qual disciplina é a avaliação** (`gradebook.SubjectOf`):
+      - Vale a do autor na turma (a que bate com o texto, ou a única dele).
+      - Se o autor não tem vínculo, vale o texto contra as disciplinas da turma.
+      - Se nada bater, a avaliação fica fora e o boletim mostra um aviso (`unassigned`).
+    - **Cada professor faz a chamada e fecha a sua disciplina.** As travas de nota, avaliação e chamada olham o fechamento daquela disciplina. A coordenação reabre uma disciplina.
+    - O boletim do aluno tem uma linha por disciplina.
+    - Renomear uma disciplina leva junto a chamada, o fechamento e a foto (`RenameClassSubject`).
+    - **Telas:**
+      - Seletor de disciplina na chamada e no boletim da turma: o professor vê as suas disciplinas; coordenação e direção, todas.
+      - O boletim mostra a disciplina no título.
+    - **Limite da migração:** chamada feita antes da parte 2 numa turma que já tinha dois professores vai para a primeira disciplina. Em produção isso não acontece, porque as três partes sobem juntas.
+  - [x] **Parte 3 · Quem edita** (decisão de 2026-12-03, **meio-termo**, no lugar de "só a administração"):
+    - O professor cria a turma e edita (nome, série, horário, alunos, excluir) só a turma em que é o único professor (`Class.CanEdit`).
+    - Turma compartilhada: só a administração edita. A coordenação continua matriculando (`CanEnroll`).
+    - Vincular, trocar e tirar professor, e renomear disciplina de turma compartilhada, é sempre da administração (`POST/PUT/DELETE /v1/classes/{id}/teachers`).
+      - O professor tem que ser ativo e da escola.
+    - A administração cria turma já indicando o professor (`teacher_id`), sem virar professora dela. **Isso cumpre a F1-04.**
+    - A API da turma devolve `permissions` (edit, enroll, teachers) e o nome de cada professor. `GET /v1/school/teachers` serve a lista para a tela.
+    - **Telas:** bloco "Professores e disciplinas" na Visão Geral da turma; "Editar turma", lixeira e "remover aluno" seguem `permissions`; o campo de professor aparece na criação de turma pela administração.
+  - **Testes:** domínio, Mongo real (migrações, índices, renomeação) e HTTP (dois professores, chamada e fechamento por disciplina, travas, boletim do aluno, avaliação sem disciplina, regras de edição e de vínculo).
+    - Falsificações: trava de nota sem a disciplina; matrícula em turma compartilhada sem a checagem.
+  - **Verificação no navegador (MCP):** 11 casos aprovados.
+    - **Corrigidos no teste:**
+      - a página da turma quebrava (as permissões liam a turma antes de carregá-la);
+      - o formulário de vincular saía empilhado;
+      - o boletim não dizia qual disciplina estava aberto.
+    - **Testes:** domínio (vínculos e acesso), Mongo real (migração, idempotência, fallback do dono antigo, espelho) e HTTP (segundo professor lista, abre e faz chamada; sem vínculo recebe 404).
+      - Falsificação: sem o fallback do dono antigo, o teste do Mongo falha.
+- [x] **F1-03 · Situação da turma** · P
   - Estados ativa, encerrada e arquivada. Turma encerrada fica fora dos indicadores do período corrente.
-- [ ] **F1-04 · Cadastro de turmas pelo administrador** · P
+  - **Regras (decididas na implementação, 2026-12-03):**
+    - Quem muda a situação é quem edita a turma: a administração, ou o professor da turma que é só dele (`PUT /v1/classes/{id}/status`).
+    - **Encerrada:** chamada, alunos, professores e dados ficam só para leitura (409). Notas e fechamento de período continuam, para correção atrasada e o último bimestre.
+    - **Arquivada:** as mesmas travas, e a turma some de `GET /v1/classes` (aparece com `?archived=1`, no filtro "Mostrar arquivadas"). Turma sem situação gravada vale ativa.
+  - **Indicadores que existem hoje:**
+    - O resumo de relatórios (alunos em risco, conteúdos difíceis, média e evolução) e a contagem de turmas da tela inicial da coordenação contam só turmas ativas.
+    - O relatório pedido para uma turma encerrada continua, como consulta histórica.
+    - O serviço único de indicadores (F1-08) herda a regra.
+  - **A mudança de situação entra no histórico de alterações (F0-06),** no grupo "Situação da turma".
+  - **Telas:**
+    - Selo e filtro na lista de turmas.
+    - "Encerrar turma" no cabeçalho da turma; aviso com "Reabrir", "Arquivar" e "Desarquivar".
+    - Chamada travada (a data continua escolhível, para consulta).
+  - **Testes:** HTTP (travas, nota liberada, indicadores com e sem a turma, lista, reabrir, situação inválida, histórico) e Mongo (ida e volta; turma antiga é ativa).
+    - Falsificação: sem o filtro, o aluno da turma encerrada volta para os alunos em risco.
+  - **Verificação no navegador (MCP):** 5 casos aprovados. Nos indicadores, com a 7º B ativa: 1 aluno em risco e média 7,1; encerrada: 0 alunos em risco e média 7,6 (a conta sem a 7º B).
+- [x] **F1-04 · Cadastro de turmas pelo administrador** · P · feito na F1-02 parte 3
   - Hoje o administrador que cria uma turma vira o dono dela (`app/classes/service.go:77-80`). Depois de F1-02, o admin cria a turma e atribui os professores.
-- [ ] **F1-05 · Histórico de avaliações da turma** · P
-  - Corrigir a tela, que lista avaliações sem filtrar pela turma (`frontend/src/pages/ClassDetailPage.jsx:77`).
+- [x] **F1-05 · Histórico de avaliações da turma** · P
+  - **A premissa estava errada (2026-12-03).** A tela já filtrava pela turma desde o início, só que no navegador (`ClassDetailPage.jsx`, `linkedAssessments`). A afirmação "lista sem filtrar" veio da análise de lacunas.
+  - **O que foi corrigido de fato:**
+    - **Pedido filtrado na API.** Antes, a tela baixava as avaliações da escola toda, com questões e gabaritos, e descartava as das outras turmas no navegador. Isso pesava sobretudo para a coordenação e a direção. Agora a rota `GET /v1/assessments` aceita `class_id` (porta, Mongo com índice `tenant_id+class_ids+updated_at`, e memrepo). A tela também passa `class_id` para materiais, que já aceitavam.
+    - **Virou histórico** (`lib/classHistory.js`). Ordem do calendário (período mais recente primeiro), com tipo, período, situação em português e "não conta para a média". Para quem não é aluno, mostra também entregas, corrigidas, pendentes e média da turma nas corrigidas.
+    - O aluno não vê os números da turma: a lista de envios dele só tem os próprios, e a "média" seria a nota dele.
+  - **Testes:** HTTP (professor, coordenação, turma vazia e sem filtro), Mongo real, e a função do histórico (ordem, média sem a pendente, avaliação sem envio).
+  - **Verificação no navegador (MCP):** 3 casos aprovados (professora, coordenação com o pedido filtrado, e 768 px).
+    - **Corrigido no teste:** as duas linhas de informação saíam grudadas, e a situação aparecia no masculino ("Publicado").
 
 ### Indicadores e dashboards
 
@@ -356,6 +477,19 @@ São riscos que já existem em produção, ou que bloqueiam as fases seguintes. 
 **Fim da Fase 1:** as perguntas da §15 respondidas com a coordenação e a direção piloto, e o checklist da §16 completo.
 
 ---
+
+- [ ] **F1-18 · Ano letivo da turma e virada do ano** · G · depende de F1-02 e F1-01b · **Onda 8**
+  - **Origem (2026-12-03):** separada da F1-01b. A "virada do ano letivo" exige que a turma tenha ano letivo, o que hoje não existe: a turma de 2026 e a de 2027 seriam a mesma.
+  - **Solução:**
+    - A turma ganha ano letivo. As turmas atuais migram para o ano em que foram criadas.
+    - A lista de turmas, os relatórios e os indicadores filtram pelo ano, com o ano atual como padrão.
+    - **Virada do ano:** a administração cria as turmas do ano novo a partir das do ano anterior (nome, série e disciplinas). O sistema oferece copiar os professores (F1-02) e os coordenadores (F1-01b) de cada turma.
+    - As turmas do ano anterior ficam encerradas (F1-03), sem perder boletim, chamada e histórico.
+  - **Impacto:** boletim e fechamento de período já são por ano letivo (`terms`); a turma passa a apontar para o ano dela. O boletim do aluno precisa considerar a turma do ano pedido.
+  - **Aceite:**
+    - Copiar as atribuições do ano anterior cria as turmas novas com os mesmos professores e coordenadores, em uma ação.
+    - As turmas do ano anterior continuam consultáveis.
+    - A turma de 2026 não aparece nos indicadores de 2027.
 
 ## Fase 2: Diagnóstico e recuperação (P0, o diferencial)
 

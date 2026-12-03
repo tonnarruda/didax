@@ -30,6 +30,7 @@ type reopenDoc struct {
 type closureDoc struct {
 	TenantID     string      `bson:"tenant_id"`
 	ClassID      string      `bson:"class_id"`
+	Subject      string      `bson:"subject"`
 	PeriodID     string      `bson:"period_id"`
 	Status       string      `bson:"status"`
 	ClosedBy     string      `bson:"closed_by,omitempty"`
@@ -52,6 +53,7 @@ type resultItemDoc struct {
 type resultDoc struct {
 	TenantID    string          `bson:"tenant_id"`
 	ClassID     string          `bson:"class_id"`
+	Subject     string          `bson:"subject"`
 	PeriodID    string          `bson:"period_id"`
 	StudentID   string          `bson:"student_id"`
 	StudentName string          `bson:"student_name"`
@@ -65,7 +67,7 @@ type resultDoc struct {
 }
 
 func (d closureDoc) toDomain() *gradebook.Closure {
-	c := &gradebook.Closure{TenantID: d.TenantID, ClassID: d.ClassID, PeriodID: d.PeriodID, Status: gradebook.Status(d.Status),
+	c := &gradebook.Closure{TenantID: d.TenantID, ClassID: d.ClassID, Subject: d.Subject, PeriodID: d.PeriodID, Status: gradebook.Status(d.Status),
 		ClosedBy: d.ClosedBy, ClosedByName: d.ClosedByName, ClosedAt: d.ClosedAt, Version: d.Version, UpdatedAt: d.UpdatedAt}
 	for _, r := range d.Reopens {
 		c.Reopens = append(c.Reopens, gradebook.Reopen{By: r.By, ByName: r.ByName, At: r.At, Reason: r.Reason})
@@ -74,8 +76,11 @@ func (d closureDoc) toDomain() *gradebook.Closure {
 }
 
 func (r *Repo) ensureGradebookIndexes(ctx context.Context) error {
+	// F1-02: o fechamento passou a ser por disciplina; o índice único antigo
+	// (turma + período) impediria fechar a segunda disciplina.
+	dropIndexIfExists(ctx, r.closures, "tenant_id_1_class_id_1_period_id_1")
 	if _, err := r.closures.Indexes().CreateOne(ctx, mongo.IndexModel{
-		Keys:    bson.D{{Key: "tenant_id", Value: 1}, {Key: "class_id", Value: 1}, {Key: "period_id", Value: 1}},
+		Keys:    bson.D{{Key: "tenant_id", Value: 1}, {Key: "class_id", Value: 1}, {Key: "subject", Value: 1}, {Key: "period_id", Value: 1}},
 		Options: options.Index().SetUnique(true),
 	}); err != nil {
 		return err
@@ -87,9 +92,9 @@ func (r *Repo) ensureGradebookIndexes(ctx context.Context) error {
 }
 
 // GetClosure busca o fechamento da turma no período.
-func (r *Repo) GetClosure(ctx context.Context, tenantID, classID, periodID string) (*gradebook.Closure, error) {
+func (r *Repo) GetClosure(ctx context.Context, tenantID, classID, subject, periodID string) (*gradebook.Closure, error) {
 	var doc closureDoc
-	err := r.closures.FindOne(ctx, bson.M{"tenant_id": tenantID, "class_id": classID, "period_id": periodID}).Decode(&doc)
+	err := r.closures.FindOne(ctx, bson.M{"tenant_id": tenantID, "class_id": classID, "subject": subject, "period_id": periodID}).Decode(&doc)
 	if errors.Is(err, mongo.ErrNoDocuments) {
 		return nil, lessonplan.NotFound("período sem fechamento")
 	}
@@ -101,12 +106,12 @@ func (r *Repo) GetClosure(ctx context.Context, tenantID, classID, periodID strin
 
 // UpsertClosure grava o fechamento.
 func (r *Repo) UpsertClosure(ctx context.Context, c *gradebook.Closure) error {
-	doc := closureDoc{TenantID: c.TenantID, ClassID: c.ClassID, PeriodID: c.PeriodID, Status: string(c.Status),
+	doc := closureDoc{TenantID: c.TenantID, ClassID: c.ClassID, Subject: c.Subject, PeriodID: c.PeriodID, Status: string(c.Status),
 		ClosedBy: c.ClosedBy, ClosedByName: c.ClosedByName, ClosedAt: c.ClosedAt, Version: c.Version, UpdatedAt: c.UpdatedAt}
 	for _, ro := range c.Reopens {
 		doc.Reopens = append(doc.Reopens, reopenDoc{By: ro.By, ByName: ro.ByName, At: ro.At, Reason: ro.Reason})
 	}
-	_, err := r.closures.ReplaceOne(ctx, bson.M{"tenant_id": c.TenantID, "class_id": c.ClassID, "period_id": c.PeriodID},
+	_, err := r.closures.ReplaceOne(ctx, bson.M{"tenant_id": c.TenantID, "class_id": c.ClassID, "subject": c.Subject, "period_id": c.PeriodID},
 		doc, options.Replace().SetUpsert(true))
 	if err != nil {
 		return lessonplan.Internal("falha ao gravar fechamento", err)
@@ -138,7 +143,7 @@ func (r *Repo) InsertResults(ctx context.Context, results []gradebook.StudentRes
 	}
 	docs := make([]any, 0, len(results))
 	for _, s := range results {
-		d := resultDoc{TenantID: s.TenantID, ClassID: s.ClassID, PeriodID: s.PeriodID, StudentID: s.StudentID, StudentName: s.StudentName,
+		d := resultDoc{TenantID: s.TenantID, ClassID: s.ClassID, Subject: s.Subject, PeriodID: s.PeriodID, StudentID: s.StudentID, StudentName: s.StudentName,
 			Average: s.Average, Attendance: s.Attendance, Present: s.Present, Sessions: s.Sessions, Version: s.Version, ClosedAt: s.ClosedAt,
 			Items: []resultItemDoc{}}
 		for _, it := range s.Items {
@@ -164,7 +169,7 @@ func (r *Repo) ListStudentResults(ctx context.Context, tenantID, studentID strin
 	}
 	out := make([]gradebook.StudentResult, 0, len(docs))
 	for _, d := range docs {
-		s := gradebook.StudentResult{TenantID: d.TenantID, ClassID: d.ClassID, PeriodID: d.PeriodID, StudentID: d.StudentID, StudentName: d.StudentName,
+		s := gradebook.StudentResult{TenantID: d.TenantID, ClassID: d.ClassID, Subject: d.Subject, PeriodID: d.PeriodID, StudentID: d.StudentID, StudentName: d.StudentName,
 			Average: d.Average, Attendance: d.Attendance, Present: d.Present, Sessions: d.Sessions, Version: d.Version, ClosedAt: d.ClosedAt}
 		for _, it := range d.Items {
 			s.Items = append(s.Items, gradebook.ResultItem{AssessmentID: it.AssessmentID, Title: it.Title, Kind: it.Kind, Counts: it.Counts, Weight: it.Weight, Score: it.Score})

@@ -15,13 +15,15 @@ import (
 
 // Ações registradas.
 const (
-	GradeSet         = "nota.lancar"  // primeira nota da submissão
-	GradeChange      = "nota.alterar" // nota que já existia mudou
-	GradeSuggest     = "nota.sugerir" // a IA sugeriu a nota; o professor ainda revisa
-	AssessmentPublic = "avaliacao.publicar"
-	PeriodClose      = "periodo.fechar"
-	PeriodReopen     = "periodo.reabrir"
-	TermChange       = "calendario.alterar"
+	GradeSet           = "nota.lancar"  // primeira nota da submissão
+	GradeChange        = "nota.alterar" // nota que já existia mudou
+	GradeSuggest       = "nota.sugerir" // a IA sugeriu a nota; o professor ainda revisa
+	AssessmentPublic   = "avaliacao.publicar"
+	PeriodClose        = "periodo.fechar"
+	PeriodReopen       = "periodo.reabrir"
+	TermChange         = "calendario.alterar"
+	ClassStatus        = "turma.situacao"     // turma encerrada, arquivada ou reaberta (F1-03)
+	CoordinatorClasses = "coordenacao.turmas" // turmas de um coordenador (F1-01b)
 )
 
 // Origem da alteração.

@@ -51,7 +51,7 @@ export default function StudentReportCardPage() {
                   {data.subjects.map((s) => {
                     const res = annualLabel(s.annual)
                     return (
-                      <tr key={s.class_id}>
+                      <tr key={`${s.class_id}|${s.subject}`}>
                         <th scope="row" className="gradebook__name">
                           {s.subject || s.class_name}
                           <span className="gradebook__meta report__class">{s.class_name}</span>

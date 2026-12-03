@@ -66,7 +66,7 @@ func TestAddUserValidation(t *testing.T) {
 		in   backoffice.AddUserInput
 		want string
 	}{
-		{backoffice.AddUserInput{Role: "diretor", Name: "X", Email: "x@x.com"}, "papel inválido"},
+		{backoffice.AddUserInput{Role: "secretario", Name: "X", Email: "x@x.com"}, "papel inválido"},
 		{backoffice.AddUserInput{Role: "coordenador", Name: "", Email: "x@x.com"}, "nome é obrigatório"},
 		{backoffice.AddUserInput{Role: "coordenador", Name: "X"}, "precisa de email ou usuario"},
 		{backoffice.AddUserInput{Role: "aluno", Name: "X"}, "pelo menos uma turma"},

@@ -234,6 +234,9 @@ func (r *Repo) ListAssessments(ctx context.Context, tenantID, ownerID string, fi
 	if filter.Text != "" {
 		query["title"] = bson.M{"$regex": regexQuote(filter.Text), "$options": "i"}
 	}
+	if filter.ClassID != "" {
+		query["class_ids"] = filter.ClassID
+	}
 	cur, err := r.assessments.Find(ctx, query, options.Find().SetSort(bson.D{{Key: "updated_at", Value: -1}}))
 	if err != nil {
 		return nil, lessonplan.Internal("falha ao listar avaliações", err)

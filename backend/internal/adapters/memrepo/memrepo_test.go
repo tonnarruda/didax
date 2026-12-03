@@ -973,7 +973,7 @@ func TestSettingsAndAttendanceExtended(t *testing.T) {
 		t.Error("mutação vazou no clone de settings")
 	}
 
-	session, err := attendance.New("att_1", tenant, "cls_1", "usr_1", "2026-07-30", nil, t0)
+	session, err := attendance.New("att_1", tenant, "cls_1", "", "usr_1", "2026-07-30", nil, t0)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -981,7 +981,7 @@ func TestSettingsAndAttendanceExtended(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	session2, err := attendance.New("att_2", tenant, "cls_1", "usr_1", "2026-07-29", []attendance.Mark{
+	session2, err := attendance.New("att_2", tenant, "cls_1", "", "usr_1", "2026-07-29", []attendance.Mark{
 		{StudentID: "stu_1", Present: true},
 	}, t0.Add(time.Hour))
 	if err != nil {
@@ -992,7 +992,7 @@ func TestSettingsAndAttendanceExtended(t *testing.T) {
 	}
 
 	// Upsert no mesmo dia preserva ID e CreatedAt.
-	replaced, err := attendance.New("att_new", tenant, "cls_1", "usr_1", "2026-07-30", []attendance.Mark{
+	replaced, err := attendance.New("att_new", tenant, "cls_1", "", "usr_1", "2026-07-30", []attendance.Mark{
 		{StudentID: "stu_1", Present: false},
 	}, t0.Add(2*time.Hour))
 	if err != nil {

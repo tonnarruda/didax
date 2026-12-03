@@ -189,6 +189,16 @@ func (s *Server) authenticate(next http.Handler) http.Handler {
 			}
 			actor.ClassIDs = enrolled
 		}
+		// Recorte da coordenação (F1-01b, D3): as turmas atribuídas a ela e os
+		// professores delas. Sem turma atribuída, a escola toda.
+		if actor.Role == lessonplan.RoleCoordinator && s.classes != nil {
+			scope, err := s.classes.CoordinatorScope(r.Context(), actor.TenantID, actor.UserID)
+			if err != nil {
+				s.writeError(w, r, err)
+				return
+			}
+			actor.Scope = scope
+		}
 		noteTenant(r.Context(), actor.TenantID)
 		ctx := context.WithValue(r.Context(), actorCtxKey{}, actor)
 		next.ServeHTTP(w, r.WithContext(ctx))

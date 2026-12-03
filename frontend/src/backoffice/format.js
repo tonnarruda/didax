@@ -2,14 +2,15 @@
 
 export const ROLE_LABEL = {
   administrador: 'Administrador',
+  diretor: 'Diretor',
   coordenador: 'Coordenador',
   professor: 'Professor',
   aluno: 'Aluno',
 }
 
-/** Abas da lista de usuários. Administrador fica junto da coordenação. */
+/** Abas da lista de usuários. Administração e direção ficam junto da coordenação (gestão). */
 export const ROLE_TABS = [
-  { key: 'coordenacao', label: 'Coordenação', roles: ['administrador', 'coordenador'] },
+  { key: 'coordenacao', label: 'Gestão', roles: ['administrador', 'diretor', 'coordenador'] },
   { key: 'professores', label: 'Professores', roles: ['professor'] },
   { key: 'alunos', label: 'Alunos', roles: ['aluno'] },
 ]

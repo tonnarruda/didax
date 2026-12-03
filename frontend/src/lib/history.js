@@ -8,6 +8,8 @@ export const HISTORY_ACTION = {
   'periodo.fechar': 'Fechou período',
   'periodo.reabrir': 'Reabriu período',
   'calendario.alterar': 'Alterou o calendário',
+  'turma.situacao': 'Mudou a situação da turma',
+  'coordenacao.turmas': 'Mudou as turmas de um coordenador',
 }
 
 export const HISTORY_GROUPS = [
@@ -16,6 +18,7 @@ export const HISTORY_GROUPS = [
   { value: 'avaliacao', label: 'Publicação de avaliação' },
   { value: 'periodo', label: 'Fechamento de período' },
   { value: 'calendario', label: 'Calendário' },
+  { value: 'turma', label: 'Situação da turma' },
 ]
 
 export const HISTORY_WINDOWS = [
@@ -34,7 +37,8 @@ export const HISTORY_ORIGIN = {
 export const HISTORY_ROLE = {
   professor: 'Professor(a)',
   coordenador: 'Coordenação',
-  administrador: 'Direção',
+  administrador: 'Administração',
+  diretor: 'Direção',
 }
 
 /** "8 → 9"; sem valor antes, só o novo; sem valor depois, "removido". */

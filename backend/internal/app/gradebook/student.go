@@ -7,6 +7,7 @@ import (
 
 	domain "github.com/tonnarruda/didax/backend/internal/domain/gradebook"
 	"github.com/tonnarruda/didax/backend/internal/domain/lessonplan"
+	"github.com/tonnarruda/didax/backend/internal/domain/term"
 )
 
 // Situações do resultado anual (BL-10). O sistema não reprova: aponta.
@@ -100,7 +101,7 @@ func (s *Service) StudentReport(ctx context.Context, actor lessonplan.Actor, yea
 	closed := map[string]*domain.Closure{}
 	for _, c := range closures {
 		if c.IsClosed() {
-			closed[c.ClassID+"/"+c.PeriodID] = c
+			closed[c.ClassID+"/"+c.Subject+"/"+c.PeriodID] = c
 		}
 	}
 	results, err := s.repo.ListStudentResults(ctx, actor.TenantID, actor.UserID)
@@ -109,7 +110,7 @@ func (s *Service) StudentReport(ctx context.Context, actor lessonplan.Actor, yea
 	}
 	snap := map[string]domain.StudentResult{}
 	for _, r := range results {
-		key := r.ClassID + "/" + r.PeriodID
+		key := r.ClassID + "/" + r.Subject + "/" + r.PeriodID
 		if c := closed[key]; c != nil && r.Version == c.Version {
 			snap[key] = r
 		}
@@ -119,40 +120,47 @@ func (s *Service) StudentReport(ctx context.Context, actor lessonplan.Actor, yea
 		if err != nil {
 			continue // turma removida no meio do caminho: fica fora
 		}
-		row := ReportSubject{ClassID: class.ID, ClassName: class.Name, Subject: class.Subject, Cells: []ReportCell{}}
-		allClosed := true
-		var avgSum float64
-		var avgN, present, sessions int
-		for _, p := range tm.Periods {
-			key := class.ID + "/" + p.ID
-			cell := ReportCell{PeriodID: p.ID, Status: domain.StatusOpen, Items: []ReportItem{}}
-			r, ok := snap[key]
-			if !ok {
-				allClosed = false
-				row.Cells = append(row.Cells, cell)
-				continue
-			}
-			cell.Status, cell.Average, cell.Attendance = domain.StatusClosed, r.Average, r.Attendance
-			cell.Present, cell.Sessions = r.Present, r.Sessions
-			cell.ClosedAt = r.ClosedAt.UTC().Format("2006-01-02T15:04:05Z07:00")
-			for _, it := range r.Items {
-				cell.Items = append(cell.Items, ReportItem{Title: it.Title, Kind: it.Kind, Counts: it.Counts, Weight: it.Weight, Score: it.Score})
-			}
-			if r.Average != nil {
-				avgSum += *r.Average
-				avgN++
-			}
-			present += r.Present
-			sessions += r.Sessions
-			row.Cells = append(row.Cells, cell)
+		// Uma linha por disciplina da turma (F1-02).
+		for _, t := range class.Teachers {
+			out.Subjects = append(out.Subjects, reportRow(class.ID, class.Name, t.Subject, tm.Periods, snap, tm.MinGrade, tm.MinAttendance))
 		}
-		row.Annual = annual(allClosed, avgSum, avgN, present, sessions, tm.MinGrade, tm.MinAttendance)
-		out.Subjects = append(out.Subjects, row)
 	}
 	sort.SliceStable(out.Subjects, func(i, j int) bool {
 		return strings.ToLower(out.Subjects[i].Subject) < strings.ToLower(out.Subjects[j].Subject)
 	})
 	return out, nil
+}
+
+// reportRow monta a linha de uma disciplina com as fotos dos fechamentos.
+func reportRow(classID, className, subject string, periods []term.Period, snap map[string]domain.StudentResult, minGrade, minAtt float64) ReportSubject {
+	row := ReportSubject{ClassID: classID, ClassName: className, Subject: subject, Cells: []ReportCell{}}
+	allClosed := true
+	var avgSum float64
+	var avgN, present, sessions int
+	for _, p := range periods {
+		cell := ReportCell{PeriodID: p.ID, Status: domain.StatusOpen, Items: []ReportItem{}}
+		r, ok := snap[classID+"/"+subject+"/"+p.ID]
+		if !ok {
+			allClosed = false
+			row.Cells = append(row.Cells, cell)
+			continue
+		}
+		cell.Status, cell.Average, cell.Attendance = domain.StatusClosed, r.Average, r.Attendance
+		cell.Present, cell.Sessions = r.Present, r.Sessions
+		cell.ClosedAt = r.ClosedAt.UTC().Format("2006-01-02T15:04:05Z07:00")
+		for _, it := range r.Items {
+			cell.Items = append(cell.Items, ReportItem{Title: it.Title, Kind: it.Kind, Counts: it.Counts, Weight: it.Weight, Score: it.Score})
+		}
+		if r.Average != nil {
+			avgSum += *r.Average
+			avgN++
+		}
+		present += r.Present
+		sessions += r.Sessions
+		row.Cells = append(row.Cells, cell)
+	}
+	row.Annual = annual(allClosed, avgSum, avgN, present, sessions, minGrade, minAtt)
+	return row
 }
 
 // annual calcula o resultado do ano: média simples das médias dos períodos

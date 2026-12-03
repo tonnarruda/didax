@@ -150,15 +150,15 @@ func TestImportCreatesSchoolDirectory(t *testing.T) {
 		t.Fatal(err)
 	}
 	c5B, _ := e.repo.FindClassByID(ctx, "sch_a", id5B)
-	if c5A.OwnerID != marcia.ID || c5B.OwnerID != joao.ID {
-		t.Errorf("donos: 5A=%s 5B=%s", c5A.OwnerID, c5B.OwnerID)
+	if !c5A.HasTeacher(marcia.ID) || !c5B.HasTeacher(joao.ID) || len(c5A.Teachers) != 1 || len(c5B.Teachers) != 1 {
+		t.Errorf("professores: 5A=%+v 5B=%+v", c5A.Teachers, c5B.Teachers)
 	}
 	for _, c := range rep.Classes {
 		if c.Outcome != backoffice.OutcomeClassNew {
 			t.Errorf("turma %s: %s", c.Code, c.Outcome)
 		}
 	}
-	if c5A.Name != "5º ano A" || c5A.Grade != "5º ano" || c5A.Subject != "Português" {
+	if c5A.Name != "5º ano A" || c5A.Grade != "5º ano" || c5A.SubjectLabel() != "Português" {
 		t.Errorf("5A = %+v", c5A)
 	}
 
@@ -307,7 +307,7 @@ func TestImportValidationErrors(t *testing.T) {
 		setup   func(t *testing.T, e env)
 		want    string
 	}{
-		{name: "papel inválido", users: "papel,nome,email\ndiretor,X,x@x.com\n", want: "papel inválido"},
+		{name: "papel inválido", users: "papel,nome,email\nsecretario,X,x@x.com\n", want: "papel inválido"},
 		{name: "nome vazio", users: "papel,nome,email\nprofessor,,x@x.com\n", want: "nome é obrigatório"},
 		{name: "aluno sem turma", users: "papel,nome\naluno,Ana\n", want: "pelo menos uma turma"},
 		{name: "professor sem login", users: "papel,nome\nprofessor,Márcia\n", want: "precisa de email ou usuario"},
@@ -449,7 +449,8 @@ func TestImportUpdatesExistingClass(t *testing.T) {
 	e.mustImport(t, parseInput(t, changed, ""))
 	c, _ := e.repo.FindClassByID(ctx, "sch_a", backoffice.ClassID("sch_a", "5A"))
 	joao := e.user(t, "joao.prof")
-	if c.Name != "5º ano A (manhã)" || c.OwnerID != joao.ID {
+	// A linha troca o professor de Português, sem criar um segundo vínculo (F1-02).
+	if c.Name != "5º ano A (manhã)" || c.TeacherOf("Português") != joao.ID || len(c.Teachers) != 1 {
 		t.Fatalf("turma = %+v", c)
 	}
 	if len(c.Students) != 2 {

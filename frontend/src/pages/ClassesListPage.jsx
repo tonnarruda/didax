@@ -1,7 +1,10 @@
 import { useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 
-import { createClass, deleteClass, listClasses } from '../api/classes.js'
+import { createClass, deleteClass, listClasses, listSchoolTeachers } from '../api/classes.js'
+import { useAuth } from '../hooks/useAuth.jsx'
+import { CLASS_STATUS_LABEL } from '../lib/classSubjects.js'
+import CoordinatorAssignments from '../components/CoordinatorAssignments.jsx'
 import { useAsync } from '../hooks/useAsync.js'
 import { usePagination } from '../hooks/usePagination.js'
 import { useRole } from '../hooks/useRole.jsx'
@@ -18,14 +21,23 @@ export default function ClassesListPage() {
   const confirm = useConfirm()
   const navigate = useNavigate()
   const { readOnly, href, isStudent } = useRole()
-  const { data, error, loading, reload } = useAsync((signal) => listClasses(signal))
+  // Arquivadas ficam fora até pedir (F1-03).
+  const [showArchived, setShowArchived] = useState(false)
+  const { data, error, loading, reload } = useAsync((signal) => listClasses(signal, { archived: showArchived }), { deps: [showArchived] })
   const [feedback, setFeedback] = useState(null)
   // Erro de ação feita num modal: aparece no próprio modal, porque o banner
   // da página fica atrás do overlay.
   const [modalFeedback, setModalFeedback] = useState(null)
   const [creating, setCreating] = useState(false)
   const [busy, setBusy] = useState(false)
-  const [form, setForm] = useState({ name: '', grade: '', subject: '' })
+  const [form, setForm] = useState({ name: '', grade: '', subject: '', teacherId: '' })
+  // A administração cria a turma e indica o professor (F1-04); o professor
+  // que cria vira o professor dela.
+  const { user } = useAuth()
+  const isAdmin = user?.role === 'administrador'
+  // Turmas de cada coordenador (F1-01b): só a administração.
+  const [assigning, setAssigning] = useState(false)
+  const teachers = useAsync((signal) => (isAdmin ? listSchoolTeachers(signal) : Promise.resolve({ items: [] })), { deps: [isAdmin] })
 
   const items = data?.items ?? []
   const pager = usePagination(items)
@@ -37,7 +49,7 @@ export default function ClassesListPage() {
     try {
       const created = await createClass(form)
       setCreating(false)
-      setForm({ name: '', grade: '', subject: '' })
+      setForm({ name: '', grade: '', subject: '', teacherId: '' })
       navigate(href(`/turmas/${created.id}`))
     } catch (err) {
       setModalFeedback({ tone: 'error', text: err.userMessage || err.message })
@@ -75,11 +87,24 @@ export default function ClassesListPage() {
                 : readOnly ? 'Consulte as turmas da escola.' : 'Organize alunos e acompanhe cada turma.'}
             </p>
           </div>
-          {!readOnly && (
-            <button type="button" className="btn btn--primary" onClick={() => { setModalFeedback(null); setCreating(true) }}>
-              <IconPlus /> Nova turma
-            </button>
-          )}
+          <div className="module-actions">
+            {!isStudent && (
+              <label className="module-check">
+                <input type="checkbox" checked={showArchived} onChange={(e) => setShowArchived(e.target.checked)} />
+                Mostrar arquivadas
+              </label>
+            )}
+            {isAdmin && (
+              <button type="button" className="btn btn--ghost" onClick={() => setAssigning(true)}>
+                Coordenação das turmas
+              </button>
+            )}
+            {!readOnly && (
+              <button type="button" className="btn btn--primary" onClick={() => { setModalFeedback(null); setCreating(true) }}>
+                <IconPlus /> Nova turma
+              </button>
+            )}
+          </div>
         </header>
 
         {feedback && (
@@ -155,7 +180,12 @@ export default function ClassesListPage() {
                     <IconClasses />
                   </span>
                   <span className="class-card__body">
-                    <strong className="class-card__name">{c.name}</strong>
+                    <strong className="class-card__name">
+                      {c.name}
+                      {c.status && c.status !== 'active' && (
+                        <span className={`badge badge--${c.status} class-card__status`}>{CLASS_STATUS_LABEL[c.status]}</span>
+                      )}
+                    </strong>
                     <span className="class-card__meta">
                       {[c.subject, c.grade].filter(Boolean).join(' • ') || 'Sem disciplina/série'}
                     </span>
@@ -165,7 +195,7 @@ export default function ClassesListPage() {
                     </span>
                   </span>
                 </Link>
-                {!readOnly && (
+                {!readOnly && c.permissions?.edit !== false && (
                   <button
                     type="button"
                     className="class-card__delete"
@@ -182,6 +212,8 @@ export default function ClassesListPage() {
           </>
         )}
       </div>
+
+      {isAdmin && assigning && <CoordinatorAssignments onClose={() => setAssigning(false)} />}
 
       {!readOnly && creating && (
         <Modal
@@ -234,6 +266,19 @@ export default function ClassesListPage() {
                 placeholder="Ex.: Matemática"
               />
             </Field>
+            {isAdmin && (
+              <Field label="Professor da disciplina" htmlFor="class-teacher" hint="Opcional: dá para vincular depois, na turma">
+                <select
+                  id="class-teacher"
+                  className="input"
+                  value={form.teacherId}
+                  onChange={(e) => setForm((f) => ({ ...f, teacherId: e.target.value }))}
+                >
+                  <option value="">Sem professor por enquanto</option>
+                  {(teachers.data?.items ?? []).map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}
+                </select>
+              </Field>
+            )}
           </form>
         </Modal>
       )}

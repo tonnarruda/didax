@@ -2,8 +2,12 @@ package classes
 
 import (
 	"context"
+	"github.com/tonnarruda/didax/backend/internal/domain/audit"
 	"log/slog"
+	"slices"
+	"sort"
 	"strings"
+	"time"
 
 	"github.com/tonnarruda/didax/backend/internal/domain/access"
 	"github.com/tonnarruda/didax/backend/internal/domain/attendance"
@@ -20,6 +24,8 @@ type Service struct {
 	attendanceLock AttendanceLock
 	repo           ports.ClassRepository
 	attendance     ports.AttendanceRepository
+	subjectRenamer ports.ClassSubjectRenamer
+	audit          ports.AuditRecorder
 	clock          sys.Clock
 	ids            sys.IDGen
 	log            *slog.Logger
@@ -65,9 +71,14 @@ type CreateInput struct {
 	Name    string
 	Grade   string
 	Subject string
+	// TeacherID é o professor da disciplina, quando quem cria é a
+	// administração (F1-04). Professor criando: é ele mesmo.
+	TeacherID string
 }
 
-// Create cria uma turma para o professor.
+// Create cria uma turma. O professor que cria vira o professor da disciplina;
+// a administração cria e indica o professor (ou deixa sem, para vincular depois).
+
 func (s *Service) Create(ctx context.Context, actor lessonplan.Actor, in CreateInput) (*classroom.Class, error) {
 	if err := actor.Validate(); err != nil {
 		return nil, err
@@ -75,10 +86,19 @@ func (s *Service) Create(ctx context.Context, actor lessonplan.Actor, in CreateI
 	if !access.Allows(actor, access.Class, access.Manage) {
 		return nil, lessonplan.Forbidden("apenas professores podem criar turmas")
 	}
+	teacherID := actor.UserID
+	if access.ScopeOf(actor.Role, access.Class, access.Manage) == access.Tenant {
+		teacherID = strings.TrimSpace(in.TeacherID)
+		if teacherID != "" {
+			if err := s.ensureTeacher(ctx, actor.TenantID, teacherID); err != nil {
+				return nil, err
+			}
+		}
+	}
 	c, err := classroom.New(
 		s.ids.NewID("cls"),
 		actor.TenantID,
-		actor.UserID,
+		teacherID,
 		in.Name,
 		in.Grade,
 		in.Subject,
@@ -111,7 +131,158 @@ func (s *Service) List(ctx context.Context, actor lessonplan.Actor) ([]*classroo
 		}
 		return out, nil
 	}
-	return s.repo.ListClasses(ctx, actor.TenantID, access.ListOwner(actor, access.Class))
+	list, err := s.repo.ListClasses(ctx, actor.TenantID, access.ListOwner(actor, access.Class))
+	if err != nil || actor.Scope == nil {
+		return list, err
+	}
+	// Coordenação com turmas atribuídas vê só as suas (F1-01b).
+	out := list[:0:0]
+	for _, c := range list {
+		if actor.SeesClass(c.ID) {
+			out = append(out, c)
+		}
+	}
+	return out, nil
+}
+
+// CoordinatorScope é o recorte de visão do coordenador (F1-01b): as turmas
+// atribuídas a ele e os professores delas. Sem nenhuma turma atribuída,
+// devolve nil: ele continua vendo a escola toda até a administração
+// configurar (ninguém perde acesso no dia do deploy).
+func (s *Service) CoordinatorScope(ctx context.Context, tenantID, userID string) (*lessonplan.ViewScope, error) {
+	all, err := s.repo.ListClasses(ctx, tenantID, "")
+	if err != nil {
+		return nil, err
+	}
+	scope := &lessonplan.ViewScope{Classes: map[string]bool{}, Teachers: map[string]bool{}}
+	for _, c := range all {
+		if !c.HasCoordinator(userID) {
+			continue
+		}
+		scope.Classes[c.ID] = true
+		for _, t := range c.TeacherIDs() {
+			scope.Teachers[t] = true
+		}
+	}
+	if len(scope.Classes) == 0 {
+		return nil, nil
+	}
+	return scope, nil
+}
+
+// SetCoordinatorClasses define, de uma vez, as turmas de um coordenador
+// (F1-01b): as listadas passam a ser dele e as outras deixam de ser. Só a
+// administração. Atribuição em lote: a tela marca, por exemplo, todas as
+// turmas do 6º ano.
+func (s *Service) SetCoordinatorClasses(ctx context.Context, actor lessonplan.Actor, coordinatorID string, classIDs []string) ([]*classroom.Class, error) {
+	if err := actor.Validate(); err != nil {
+		return nil, err
+	}
+	if access.ScopeOf(actor.Role, access.Class, access.Manage) != access.Tenant {
+		return nil, lessonplan.Forbidden("as turmas de cada coordenador são definidas pela administração da escola")
+	}
+	if err := s.ensureRole(ctx, actor.TenantID, coordinatorID, lessonplan.RoleCoordinator, "coordenador"); err != nil {
+		return nil, err
+	}
+	want := map[string]bool{}
+	for _, id := range classIDs {
+		want[strings.TrimSpace(id)] = true
+	}
+	all, err := s.repo.ListClasses(ctx, actor.TenantID, "")
+	if err != nil {
+		return nil, err
+	}
+	known := map[string]bool{}
+	var before, after []string
+	now := s.clock.Now()
+	for _, c := range all {
+		known[c.ID] = true
+		had, should := c.HasCoordinator(coordinatorID), want[c.ID]
+		if had {
+			before = append(before, c.Name)
+		}
+		if should {
+			after = append(after, c.Name)
+		}
+		if had == should {
+			continue
+		}
+		if should {
+			c.Coordinators = append(c.Coordinators, coordinatorID)
+		} else {
+			c.Coordinators = slices.DeleteFunc(c.Coordinators, func(id string) bool { return id == coordinatorID })
+		}
+		c.UpdatedAt = now
+		if err := s.repo.UpdateClass(ctx, c); err != nil {
+			return nil, err
+		}
+	}
+	for id := range want {
+		if !known[id] {
+			return nil, lessonplan.NotFound("turma não encontrada: " + id)
+		}
+	}
+	if s.audit != nil {
+		sort.Strings(before)
+		sort.Strings(after)
+		s.audit.Record(ctx, actor, audit.Entry{Action: audit.CoordinatorClasses, Target: "coordinator:" + coordinatorID,
+			TargetLabel: s.userName(ctx, coordinatorID), Changes: audit.Diff([]string{"Turmas"},
+				map[string]string{"Turmas": strings.Join(before, ", ")}, map[string]string{"Turmas": strings.Join(after, ", ")})})
+	}
+	return all, nil
+}
+
+// SchoolCoordinators lista os coordenadores ativos da escola e as turmas de
+// cada um (tela da administração).
+func (s *Service) SchoolCoordinators(ctx context.Context, actor lessonplan.Actor) ([]CoordinatorRef, error) {
+	if err := actor.Validate(); err != nil {
+		return nil, err
+	}
+	if access.ScopeOf(actor.Role, access.Class, access.Manage) != access.Tenant {
+		return nil, lessonplan.Forbidden("as turmas de cada coordenador são definidas pela administração da escola")
+	}
+	out := []CoordinatorRef{}
+	if s.users == nil {
+		return out, nil
+	}
+	users, err := s.users.ListUsersByTenant(ctx, actor.TenantID)
+	if err != nil {
+		return nil, err
+	}
+	classes, err := s.repo.ListClasses(ctx, actor.TenantID, "")
+	if err != nil {
+		return nil, err
+	}
+	for _, u := range users {
+		if u.Role != lessonplan.RoleCoordinator || u.Status.Effective() == domainid.StatusDisabled {
+			continue
+		}
+		ref := CoordinatorRef{ID: u.ID, Name: u.Name, ClassIDs: []string{}}
+		for _, c := range classes {
+			if c.HasCoordinator(u.ID) {
+				ref.ClassIDs = append(ref.ClassIDs, c.ID)
+			}
+		}
+		out = append(out, ref)
+	}
+	sort.Slice(out, func(i, j int) bool { return strings.ToLower(out[i].Name) < strings.ToLower(out[j].Name) })
+	return out, nil
+}
+
+// CoordinatorRef é um coordenador e as turmas dele.
+type CoordinatorRef struct {
+	ID       string
+	Name     string
+	ClassIDs []string
+}
+
+func (s *Service) userName(ctx context.Context, id string) string {
+	if s.users != nil {
+		if u, err := s.users.FindUserByID(ctx, id); err == nil {
+			return u.Name
+		}
+	}
+	return id
 }
 
 // Get devolve uma turma se o ator puder gerenciá-la.
@@ -162,18 +333,31 @@ func (s *Service) Update(ctx context.Context, actor lessonplan.Actor, id string,
 	if err != nil {
 		return nil, err
 	}
-	name, grade, subject := c.Name, c.Grade, c.Subject
+	if err := c.EnsureActive(); err != nil {
+		return nil, err
+	}
+	if !c.CanEdit(actor) {
+		return nil, errShared
+	}
+	name, grade := c.Name, c.Grade
 	if in.Name != nil {
 		name = *in.Name
 	}
 	if in.Grade != nil {
 		grade = *in.Grade
 	}
-	if in.Subject != nil {
-		subject = *in.Subject
-	}
-	if err := c.Rename(name, grade, subject, s.clock.Now()); err != nil {
+	if err := c.Rename(name, grade, s.clock.Now()); err != nil {
 		return nil, err
+	}
+	var renamedFrom, renamedTo string
+	if in.Subject != nil {
+		from, err := renameOwnSubject(c, actor, *in.Subject, s.clock.Now())
+		if err != nil {
+			return nil, err
+		}
+		if from != nil {
+			renamedFrom, renamedTo = *from, strings.TrimSpace(*in.Subject)
+		}
 	}
 	if in.Weekdays != nil || in.StartTime != nil {
 		days, start := c.Weekdays, c.StartTime
@@ -190,7 +374,243 @@ func (s *Service) Update(ctx context.Context, actor lessonplan.Actor, id string,
 	if err := s.repo.UpdateClass(ctx, c); err != nil {
 		return nil, err
 	}
+	// A chamada, o fechamento e a foto do boletim seguem a disciplina (F1-02).
+	if renamedFrom != "" && s.subjectRenamer != nil {
+		if err := s.subjectRenamer.RenameClassSubject(ctx, c.TenantID, c.ID, renamedFrom, renamedTo); err != nil {
+			return nil, err
+		}
+	}
 	return c, nil
+}
+
+// errShared é a recusa de editar turma compartilhada (F1-02).
+var errShared = lessonplan.Forbidden("a turma tem mais de um professor: nome, alunos e professores dela são com a administração da escola")
+
+// AssignInput é um vínculo professor × disciplina.
+type AssignInput struct {
+	TeacherID string
+	Subject   string
+	// NewSubject renomeia a disciplina (ReplaceTeacher), levando junto a
+	// chamada, o fechamento e as notas dela.
+	NewSubject string
+}
+
+// AssignTeacher vincula um professor a uma disciplina da turma (F1-02).
+// Só a administração.
+func (s *Service) AssignTeacher(ctx context.Context, actor lessonplan.Actor, classID string, in AssignInput) (*classroom.Class, error) {
+	return s.changeTeachers(ctx, actor, classID, func(c *classroom.Class) error {
+		if err := s.ensureTeacher(ctx, actor.TenantID, in.TeacherID); err != nil {
+			return err
+		}
+		return c.Assign(in.TeacherID, in.Subject, s.clock.Now())
+	})
+}
+
+// ReplaceTeacher troca o professor de uma disciplina, mantendo a chamada, o
+// fechamento e as notas dela (F1-02). Só a administração.
+func (s *Service) ReplaceTeacher(ctx context.Context, actor lessonplan.Actor, classID string, in AssignInput) (*classroom.Class, error) {
+	var from, to string
+	c, err := s.changeTeachers(ctx, actor, classID, func(c *classroom.Class) error {
+		if !hasSubject(c, in.Subject) {
+			return lessonplan.NotFound("disciplina não encontrada nesta turma")
+		}
+		if err := s.ensureTeacher(ctx, actor.TenantID, in.TeacherID); err != nil {
+			return err
+		}
+		if err := c.SetTeacher(in.TeacherID, in.Subject, s.clock.Now()); err != nil {
+			return err
+		}
+		newSubject := strings.TrimSpace(in.NewSubject)
+		if newSubject == "" {
+			return nil
+		}
+		for _, a := range c.Teachers {
+			if strings.EqualFold(strings.TrimSpace(a.Subject), strings.TrimSpace(in.Subject)) {
+				from = a.Subject
+			}
+		}
+		if from == newSubject {
+			from = ""
+			return nil
+		}
+		to = newSubject
+		return c.RenameSubject(from, newSubject, s.clock.Now())
+	})
+	if err != nil {
+		return nil, err
+	}
+	if to != "" && s.subjectRenamer != nil {
+		if err := s.subjectRenamer.RenameClassSubject(ctx, c.TenantID, c.ID, from, to); err != nil {
+			return nil, err
+		}
+	}
+	return c, nil
+}
+
+// UnassignSubject tira a disciplina da turma. A chamada e o fechamento dela
+// ficam guardados; voltam se a disciplina for vinculada de novo com o mesmo
+// nome. Só a administração.
+func (s *Service) UnassignSubject(ctx context.Context, actor lessonplan.Actor, classID, subject string) (*classroom.Class, error) {
+	return s.changeTeachers(ctx, actor, classID, func(c *classroom.Class) error {
+		return c.Unassign(subject, s.clock.Now())
+	})
+}
+
+func (s *Service) changeTeachers(ctx context.Context, actor lessonplan.Actor, classID string, change func(*classroom.Class) error) (*classroom.Class, error) {
+	if err := actor.Validate(); err != nil {
+		return nil, err
+	}
+	if access.ScopeOf(actor.Role, access.Class, access.Manage) != access.Tenant {
+		return nil, lessonplan.Forbidden("os professores da turma são definidos pela administração da escola")
+	}
+	c, err := s.load(ctx, actor, classID)
+	if err != nil {
+		return nil, err
+	}
+	if err := c.EnsureActive(); err != nil {
+		return nil, err
+	}
+	if err := change(c); err != nil {
+		return nil, err
+	}
+	if err := s.repo.UpdateClass(ctx, c); err != nil {
+		return nil, err
+	}
+	return c, nil
+}
+
+func hasSubject(c *classroom.Class, subject string) bool {
+	for _, a := range c.Teachers {
+		if strings.EqualFold(strings.TrimSpace(a.Subject), strings.TrimSpace(subject)) {
+			return true
+		}
+	}
+	return false
+}
+
+// ensureTeacher confere que o usuário é professor ativo da escola.
+func (s *Service) ensureTeacher(ctx context.Context, tenantID, userID string) error {
+	return s.ensureRole(ctx, tenantID, userID, lessonplan.RoleProfessor, "professor")
+}
+
+// ensureRole confere que o usuário existe, é da escola, tem o papel e está ativo.
+func (s *Service) ensureRole(ctx context.Context, tenantID, userID string, role lessonplan.Role, label string) error {
+	userID = strings.TrimSpace(userID)
+	field := map[lessonplan.Role]string{lessonplan.RoleProfessor: "teacher_id", lessonplan.RoleCoordinator: "coordinator_id"}[role]
+	if userID == "" {
+		return lessonplan.Invalid("informe o "+label, lessonplan.FieldError{Field: field, Reason: "required"})
+	}
+	if s.users == nil {
+		return nil
+	}
+	u, err := s.users.FindUserByID(ctx, userID)
+	if lessonplan.CodeOf(err) == lessonplan.CodeNotFound || (err == nil && (u.TenantID != tenantID || u.Role != role)) {
+		return lessonplan.Invalid(label+" não encontrado nesta escola", lessonplan.FieldError{Field: field, Reason: "not_a_" + string(role)})
+	}
+	if err != nil {
+		return err
+	}
+	if u.Status.Effective() == domainid.StatusDisabled {
+		return lessonplan.Invalid(label+" desativado", lessonplan.FieldError{Field: field, Reason: "disabled"})
+	}
+	return nil
+}
+
+// TeacherRef é um professor para a tela de vínculos.
+type TeacherRef struct {
+	ID   string
+	Name string
+}
+
+// SchoolTeachers lista os professores ativos da escola, para a administração
+// vincular. Coordenação também lê (vê quem dá cada disciplina).
+func (s *Service) SchoolTeachers(ctx context.Context, actor lessonplan.Actor) ([]TeacherRef, error) {
+	if err := actor.Validate(); err != nil {
+		return nil, err
+	}
+	if access.ScopeOf(actor.Role, access.Class, access.View) != access.Tenant {
+		return nil, lessonplan.Forbidden("a lista de professores é da coordenação e da administração")
+	}
+	out := []TeacherRef{}
+	if s.users == nil {
+		return out, nil
+	}
+	users, err := s.users.ListUsersByTenant(ctx, actor.TenantID)
+	if err != nil {
+		return nil, err
+	}
+	for _, u := range users {
+		if u.Role == lessonplan.RoleProfessor && u.Status.Effective() != domainid.StatusDisabled {
+			out = append(out, TeacherRef{ID: u.ID, Name: u.Name})
+		}
+	}
+	sort.Slice(out, func(i, j int) bool { return strings.ToLower(out[i].Name) < strings.ToLower(out[j].Name) })
+	return out, nil
+}
+
+// TeacherNames dá o nome de cada professor dos vínculos (tela da turma).
+func (s *Service) TeacherNames(ctx context.Context, classes ...*classroom.Class) map[string]string {
+	out := map[string]string{}
+	if s.users == nil {
+		return out
+	}
+	for _, c := range classes {
+		for _, id := range c.TeacherIDs() {
+			if _, seen := out[id]; seen {
+				continue
+			}
+			out[id] = ""
+			if u, err := s.users.FindUserByID(ctx, id); err == nil && u.TenantID == c.TenantID {
+				out[id] = u.Name
+			}
+		}
+	}
+	return out
+}
+
+// WithAudit liga o histórico de alterações da escola (F0-06).
+func (s *Service) WithAudit(a ports.AuditRecorder) *Service {
+	s.audit = a
+	return s
+}
+
+var statusLabel = map[classroom.Status]string{
+	classroom.StatusActive:   "ativa",
+	classroom.StatusEnded:    "encerrada",
+	classroom.StatusArchived: "arquivada",
+}
+
+// SetStatus encerra, arquiva ou reabre a turma (F1-03). Quem muda é quem
+// edita a turma: a administração, ou o professor da turma que é só dele.
+func (s *Service) SetStatus(ctx context.Context, actor lessonplan.Actor, classID string, status classroom.Status) (*classroom.Class, error) {
+	if err := actor.Validate(); err != nil {
+		return nil, err
+	}
+	c, err := s.load(ctx, actor, classID)
+	if err != nil {
+		return nil, err
+	}
+	if !c.CanEdit(actor) {
+		return nil, errShared
+	}
+	before := c.Status.Effective()
+	if err := c.SetStatus(status, s.clock.Now()); err != nil {
+		return nil, err
+	}
+	if err := s.repo.UpdateClass(ctx, c); err != nil {
+		return nil, err
+	}
+	if s.audit != nil {
+		s.audit.Record(ctx, actor, audit.Entry{Action: audit.ClassStatus, ClassIDs: []string{c.ID}, Target: "class:" + c.ID,
+			TargetLabel: c.Name, Changes: []audit.Change{{Field: "Situação", Before: statusLabel[before], After: statusLabel[status]}}})
+	}
+	return c, nil
+}
+
+// WithSubjectRenamer liga a renomeação do histórico da disciplina (F1-02).
+func (s *Service) WithSubjectRenamer(r ports.ClassSubjectRenamer) *Service {
+	s.subjectRenamer = r
+	return s
 }
 
 // Delete remove a turma.
@@ -201,8 +621,14 @@ func (s *Service) Delete(ctx context.Context, actor lessonplan.Actor, id string)
 	if !access.Allows(actor, access.Class, access.Manage) {
 		return lessonplan.Forbidden("apenas professores podem remover turmas")
 	}
-	if _, err := s.load(ctx, actor, id); err != nil {
+	c, err := s.load(ctx, actor, id)
+	if err != nil {
 		return err
+	}
+	// Turma com outro professor: só a administração exclui. Um professor não
+	// apaga a chamada e as notas da disciplina do colega (F1-02).
+	if !c.CanEdit(actor) {
+		return errShared
 	}
 	return s.repo.DeleteClass(ctx, actor.TenantID, id)
 }
@@ -233,6 +659,12 @@ func (s *Service) Enroll(ctx context.Context, actor lessonplan.Actor, classID st
 	c, err := s.load(ctx, actor, classID)
 	if err != nil {
 		return nil, nil, err
+	}
+	if err := c.EnsureActive(); err != nil {
+		return nil, nil, err
+	}
+	if !c.CanEnroll(actor) {
+		return nil, nil, errShared
 	}
 	id, existing, err := s.resolveStudent(ctx, actor.TenantID, in.Email)
 	if err != nil {
@@ -379,6 +811,12 @@ func (s *Service) RemoveStudent(ctx context.Context, actor lessonplan.Actor, cla
 	if err != nil {
 		return nil, err
 	}
+	if err := c.EnsureActive(); err != nil {
+		return nil, err
+	}
+	if !c.CanEdit(actor) {
+		return nil, errShared
+	}
 	if err := c.RemoveStudent(studentID, s.clock.Now()); err != nil {
 		return nil, err
 	}
@@ -392,6 +830,9 @@ func (s *Service) RemoveStudent(ctx context.Context, actor lessonplan.Actor, cla
 type AttendanceInput struct {
 	Date  string
 	Marks []attendance.Mark
+	// Subject é a disciplina da chamada; vazio vale a única do professor
+	// na turma, ou a única da turma (F1-02).
+	Subject string
 }
 
 // UpsertAttendance cria ou substitui a frequência da turma na data.
@@ -403,11 +844,23 @@ func (s *Service) UpsertAttendance(ctx context.Context, actor lessonplan.Actor, 
 	if err != nil {
 		return nil, err
 	}
+	if err := c.EnsureActive(); err != nil {
+		return nil, err
+	}
 	if s.attendance == nil {
 		return nil, lessonplan.Internal("repositório de frequência indisponível", nil)
 	}
+	subject, err := c.ResolveSubject(actor, in.Subject)
+	if err != nil {
+		return nil, err
+	}
+	// Cada professor faz a chamada da própria disciplina; a administração,
+	// de qualquer uma (F1-02).
+	if !access.AllowsFor(actor, access.Class, access.Manage, c.Teaches(actor.UserID, subject)) {
+		return nil, lessonplan.Forbidden("a chamada desta disciplina é do professor dela")
+	}
 	if s.attendanceLock != nil {
-		if err := s.attendanceLock.CheckAttendance(ctx, actor.TenantID, c.ID, strings.TrimSpace(in.Date)); err != nil {
+		if err := s.attendanceLock.CheckAttendance(ctx, actor.TenantID, c.ID, subject, strings.TrimSpace(in.Date)); err != nil {
 			return nil, err
 		}
 	}
@@ -422,7 +875,7 @@ func (s *Service) UpsertAttendance(ctx context.Context, actor lessonplan.Actor, 
 		}
 	}
 	session, err := attendance.New(
-		s.ids.NewID("att"), actor.TenantID, classID, actor.UserID,
+		s.ids.NewID("att"), actor.TenantID, classID, subject, actor.UserID,
 		in.Date, in.Marks, s.clock.Now(),
 	)
 	if err != nil {
@@ -433,7 +886,7 @@ func (s *Service) UpsertAttendance(ctx context.Context, actor lessonplan.Actor, 
 		return nil, err
 	}
 	for _, current := range existing {
-		if current.Date == session.Date {
+		if current.Date == session.Date && strings.EqualFold(current.Subject, session.Subject) {
 			session.ID = current.ID
 			session.CreatedAt = current.CreatedAt
 			break
@@ -491,11 +944,42 @@ func (s *Service) load(ctx context.Context, actor lessonplan.Actor, id string) (
 
 // AttendanceLock recusa chamada em período fechado (SPEC-017 BL-07).
 type AttendanceLock interface {
-	CheckAttendance(ctx context.Context, tenantID, classID, date string) error
+	CheckAttendance(ctx context.Context, tenantID, classID, subject, date string) error
+}
+
+// ClassByID lê a turma sem checar o ator: uso interno (travas do boletim,
+// que precisam das disciplinas da turma de uma correção ou avaliação).
+func (s *Service) ClassByID(ctx context.Context, tenantID, id string) (*classroom.Class, error) {
+	return s.repo.FindClassByID(ctx, tenantID, id)
 }
 
 // WithAttendanceLock liga a trava do fechamento de período.
 func (s *Service) WithAttendanceLock(l AttendanceLock) *Service {
 	s.attendanceLock = l
 	return s
+}
+
+// renameOwnSubject mantém o "editar disciplina" da tela antiga (uma
+// disciplina por turma): troca a disciplina do professor que edita, ou a única
+// da turma quando quem edita é a administração. Com mais de uma possível, a
+// troca é pelos vínculos (F1-02).
+func renameOwnSubject(c *classroom.Class, actor lessonplan.Actor, subject string, now time.Time) (*string, error) {
+	candidates := c.SubjectsOf(actor.UserID)
+	if len(candidates) == 0 {
+		candidates = []string{}
+		for _, a := range c.Teachers {
+			candidates = append(candidates, a.Subject)
+		}
+	}
+	switch len(candidates) {
+	case 0:
+		return nil, lessonplan.Conflict("a turma não tem professor: vincule um professor à disciplina")
+	case 1:
+		from := candidates[0]
+		if from == strings.TrimSpace(subject) {
+			return nil, nil
+		}
+		return &from, c.RenameSubject(from, subject, now)
+	}
+	return nil, lessonplan.Conflict("a turma tem mais de uma disciplina: altere pelos vínculos de professores")
 }

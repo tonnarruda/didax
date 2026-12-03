@@ -60,7 +60,7 @@ func TestUserValidate(t *testing.T) {
 	}
 
 	bad := ok
-	bad.Role = "diretor"
+	bad.Role = "secretario"
 	if err := bad.Validate(); err == nil {
 		t.Fatal("papel inválido deveria falhar")
 	}

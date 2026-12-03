@@ -85,7 +85,7 @@ func snapshotClasses(t *testing.T, e env) string {
 	list, _ := e.repo.ListClasses(context.Background(), "sch_a", "")
 	var b strings.Builder
 	for _, c := range list {
-		b.WriteString(c.ID + ":" + c.Name + ":" + c.OwnerID)
+		b.WriteString(c.ID + ":" + c.Name + ":" + strings.Join(c.TeacherIDs(), "+"))
 		for _, s := range c.Students {
 			b.WriteString("," + s.ID)
 		}

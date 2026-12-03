@@ -20,7 +20,7 @@ func TestSettingsAndAttendance(t *testing.T) {
 	if _, err := repo.GetSettings(context.Background(), "sch_1", "usr_1"); err != nil {
 		t.Fatal(err)
 	}
-	session, _ := attendance.New("att_1", "sch_1", "cls_1", "usr_1", "2026-07-30", nil, now)
+	session, _ := attendance.New("att_1", "sch_1", "cls_1", "", "usr_1", "2026-07-30", nil, now)
 	if err := repo.UpsertAttendance(context.Background(), session); err != nil {
 		t.Fatal(err)
 	}

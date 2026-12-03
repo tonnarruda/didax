@@ -42,12 +42,15 @@ const (
 	RoleProfessor   Role = "professor"
 	RoleCoordinator Role = "coordenador"
 	RoleAdmin       Role = "administrador"
-	RoleStudent     Role = "aluno"
+	// RoleDirector é a direção da escola (F1-01, PRD §3.2): visão estratégica,
+	// só leitura da escola inteira (D3). Quem gerencia é o administrador.
+	RoleDirector Role = "diretor"
+	RoleStudent  Role = "aluno"
 )
 
 func (r Role) Valid() bool {
 	switch r {
-	case RoleProfessor, RoleCoordinator, RoleAdmin, RoleStudent:
+	case RoleProfessor, RoleCoordinator, RoleAdmin, RoleDirector, RoleStudent:
 		return true
 	}
 	return false

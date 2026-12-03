@@ -183,6 +183,7 @@ func (s *Service) List(ctx context.Context, actor lessonplan.Actor, filter ListF
 	if err != nil {
 		return nil, err
 	}
+	out = access.InScope(actor, out, func(a lessonplan.Actor, v *assessment.Assessment) bool { return a.SeesOwner(v.OwnerID) })
 	s.effectivePeriod(ctx, out...)
 	return out, nil
 }

@@ -75,6 +75,8 @@ var contentRules = map[lessonplan.Role]map[Action]Scope{
 	lessonplan.RoleProfessor:   {View: Own, Manage: Own},
 	lessonplan.RoleCoordinator: {View: Tenant, Manage: None},
 	lessonplan.RoleAdmin:       {View: Tenant, Manage: Tenant},
+	// Direção (F1-01): lê a escola inteira (D3), não escreve nada.
+	lessonplan.RoleDirector: {View: Tenant, Manage: None},
 }
 
 // matrix é a fonte única das regras. Questão segue a mesma regra dos outros
@@ -93,11 +95,13 @@ var matrix = map[Resource]map[lessonplan.Role]map[Action]Scope{
 		lessonplan.RoleProfessor:   {View: Own, Manage: Own, Enroll: Own},
 		lessonplan.RoleCoordinator: {View: Tenant, Manage: None, Enroll: Tenant},
 		lessonplan.RoleAdmin:       {View: Tenant, Manage: Tenant, Enroll: Tenant},
+		lessonplan.RoleDirector:    {View: Tenant, Manage: None, Enroll: None},
 	},
 	Calendar: {
 		lessonplan.RoleProfessor:   {View: Own, Manage: Own},
 		lessonplan.RoleCoordinator: {View: Own, Manage: None},
 		lessonplan.RoleAdmin:       {View: Own, Manage: Own},
+		lessonplan.RoleDirector:    {View: Own, Manage: Own},
 	},
 	// Boletim: o professor da turma fecha o período; só coordenação e
 	// administração reabrem. Administração também fecha qualquer turma.
@@ -113,6 +117,7 @@ var matrix = map[Resource]map[lessonplan.Role]map[Action]Scope{
 	SchoolOverview: {
 		lessonplan.RoleCoordinator: {View: Tenant},
 		lessonplan.RoleAdmin:       {View: Tenant},
+		lessonplan.RoleDirector:    {View: Tenant},
 	},
 	AICredits: {
 		lessonplan.RoleCoordinator: {Manage: Tenant},
@@ -123,6 +128,7 @@ var matrix = map[Resource]map[lessonplan.Role]map[Action]Scope{
 	SchoolHistory: {
 		lessonplan.RoleCoordinator: {View: Own},
 		lessonplan.RoleAdmin:       {View: Tenant},
+		lessonplan.RoleDirector:    {View: Tenant},
 	},
 	// Gerar com IA é de quem cria conteúdo: a tentativa negada não pode
 	// consumir a cota da escola (A5).
@@ -145,12 +151,23 @@ func Allows(actor lessonplan.Actor, r Resource, a Action) bool {
 }
 
 // AllowsOn diz se o ator faz a ação sobre um recurso específico, dado o dono.
+// Ver com alcance da escola respeita o recorte da coordenação (F1-01b): só o
+// conteúdo dos professores das turmas atribuídas a ela.
 func AllowsOn(actor lessonplan.Actor, r Resource, a Action, ownerID string) bool {
+	if a == View && ScopeOf(actor.Role, r, a) == Tenant && !actor.SeesOwner(ownerID) {
+		return false
+	}
+	return AllowsFor(actor, r, a, ownerID != "" && ownerID == actor.UserID)
+}
+
+// AllowsFor é AllowsOn quando "ser dono" não é um campo só: a turma tem
+// vários professores (F1-02), e own diz se o ator é um deles.
+func AllowsFor(actor lessonplan.Actor, r Resource, a Action, own bool) bool {
 	switch ScopeOf(actor.Role, r, a) {
 	case Tenant:
 		return true
 	case Own:
-		return ownerID != "" && ownerID == actor.UserID
+		return own
 	}
 	return false
 }
@@ -163,4 +180,20 @@ func ListOwner(actor lessonplan.Actor, r Resource) string {
 		return ""
 	}
 	return actor.UserID
+}
+
+// InScope filtra uma lista pelo recorte da coordenação (F1-01b): fica o que
+// key diz que o ator vê (dono, para conteúdo; turma, para correção). Sem
+// recorte, a lista volta inteira.
+func InScope[T any](actor lessonplan.Actor, items []T, sees func(lessonplan.Actor, T) bool) []T {
+	if actor.Scope == nil {
+		return items
+	}
+	out := items[:0:0]
+	for _, it := range items {
+		if sees(actor, it) {
+			out = append(out, it)
+		}
+	}
+	return out
 }

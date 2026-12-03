@@ -9,6 +9,7 @@ import {
   studentAccess,
   studentsAccessAll,
   updateClass,
+  setClassStatus,
   upsertAttendance,
 } from '../api/classes.js'
 import * as assessmentsApi from '../api/assessments.js'
@@ -21,15 +22,19 @@ import { Banner, Field, Modal, ModalFeedback, Spinner, StatusBadge } from '../co
 import { IconChevronLeft, IconPencil, IconPlus, IconTrash } from '../components/icons/Icons.jsx'
 import { useRole } from '../hooks/useRole.jsx'
 import ClassGradebook from '../components/ClassGradebook.jsx'
+import ClassTeachers from '../components/ClassTeachers.jsx'
 import GradeSelect from '../components/GradeSelect.jsx'
 import StudentInviteModal from '../components/StudentInviteModal.jsx'
 import BulkInviteModal from '../components/BulkInviteModal.jsx'
 import { accessInfo } from '../lib/studentAccess.js'
 import { ownAttendance } from '../lib/classGroups.js'
+import { CLASS_STATUS_LABEL, pickSubject, subjectLabel, subjectOptions } from '../lib/classSubjects.js'
 import { useAuth } from '../hooks/useAuth.jsx'
 import './ClassesPages.css'
 import './ModulePages.css'
-import { scoreLabel } from '../lib/format.js'
+import { assessmentKinds, scoreLabel } from '../lib/format.js'
+import { classAssessmentHistory } from '../lib/classHistory.js'
+import { getTerm } from '../api/terms.js'
 import { WEEKDAYS, scheduleLabel } from '../lib/schedule.js'
 import { useConfirm } from '../components/Confirm.jsx'
 
@@ -46,6 +51,11 @@ const TABS = [
   { id: 'attendance', label: 'Frequência' },
 ]
 
+const kindLabel = (kind) => assessmentKinds.find((k) => k.value === kind)?.label ?? ''
+// Avaliação é feminino: o statusLabel comum diz "Publicado".
+const ASSESSMENT_STATUS = { draft: 'Rascunho', published: 'Publicada', archived: 'Arquivada', trashed: 'Na lixeira' }
+const plural = (n, one, many) => `${n} ${n === 1 ? one : many}`
+
 export default function ClassDetailPage() {
   const confirm = useConfirm()
   const { id } = useParams()
@@ -55,7 +65,6 @@ export default function ClassDetailPage() {
   const { readOnly, href, isStudent, isCoordinator } = useRole()
   // Matricular (e criar a conta do aluno) vale para o professor e também para a
   // coordenação, que no resto da turma só lê.
-  const canEnroll = !readOnly || isCoordinator
   const [invite, setInvite] = useState(null)
   const [accessBusy, setAccessBusy] = useState(null)
   const [bulk, setBulk] = useState(null)
@@ -67,6 +76,14 @@ export default function ClassDetailPage() {
     (signal) => getClass(id, signal),
     { deps: [id] },
   )
+  // A regra é do servidor (F1-02): professor edita a turma só se for o único
+  // professor dela; turma compartilhada, a administração. Sem a turma
+  // carregada, cai na regra antiga.
+  const canEnroll = klass?.permissions?.enroll ?? (!readOnly || isCoordinator)
+  const canEdit = klass?.permissions?.edit ?? !readOnly
+  const sharedClass = (klass?.teachers?.length ?? 0) > 1
+  // Turma encerrada ou arquivada: chamada só para consulta (F1-03).
+  const attendanceLocked = readOnly || (klass?.status ?? 'active') !== 'active'
   const {
     data: attendance,
     error: attendanceError,
@@ -74,17 +91,20 @@ export default function ClassDetailPage() {
     reload: reloadAttendance,
   } = useAsync((signal) => listAttendance(id, signal), { deps: [id] })
 
-  const classAssessments = useAsync((signal) => assessmentsApi.list({}, signal), { deps: [id] })
-  const classMaterials = useAsync((signal) => materialsApi.list({}, signal), { deps: [id] })
+  // Só as da turma, filtradas na API (F1-05): antes vinham as da escola toda,
+  // com questões e gabaritos, e o navegador descartava as outras turmas.
+  const classAssessments = useAsync((signal) => assessmentsApi.list({ class_id: id }, signal), { deps: [id] })
+  const classMaterials = useAsync((signal) => materialsApi.list({ class_id: id }, signal), { deps: [id] })
   const classGrades = useAsync((signal) => correctionsApi.list({ class_id: id }, signal), { deps: [id] })
   const classReport = useAsync((signal) => getSummary({ classId: id }, signal), { deps: [id] })
 
-  const linkedAssessments = (classAssessments.data?.items ?? []).filter((item) =>
-    (item.class_ids ?? []).includes(id),
+  const term = useAsync((signal) => getTerm('', signal), { deps: [] })
+  const assessmentHistory = classAssessmentHistory(
+    classAssessments.data?.items ?? [],
+    classGrades.data?.items ?? [],
+    term.data?.periods ?? [],
   )
-  const linkedMaterials = (classMaterials.data?.items ?? []).filter((item) =>
-    (item.class_ids ?? []).includes(id),
-  )
+  const linkedMaterials = classMaterials.data?.items ?? []
   const graded = classGrades.data?.items ?? []
 
   const [feedback, setFeedback] = useState(null)
@@ -102,15 +122,22 @@ export default function ClassDetailPage() {
     return local.toISOString().slice(0, 10)
   })
   const [marks, setMarks] = useState({})
+  // Chamada por disciplina (F1-02): o professor, a sua; a coordenação escolhe.
+  const subjects = subjectOptions(klass, user)
+  const [chosenSubject, setChosenSubject] = useState('')
+  const attSubject = pickSubject(subjects, chosenSubject)
+  const subjectSessions = (attendance?.items ?? []).filter((item) => (item.subject ?? '') === attSubject)
 
   useEffect(() => {
     if (!klass) return
-    const saved = attendance?.items?.find((item) => item.date === attendanceDate)
+    const saved = subjectSessions.find((item) => item.date === attendanceDate)
     setMarks(Object.fromEntries((klass.students ?? []).map((student) => [
       student.id,
       saved?.marks?.find((mark) => mark.student_id === student.id)?.present ?? true,
     ])))
-  }, [klass, attendance, attendanceDate])
+    // subjectSessions deriva de attendance e attSubject, que já estão aqui.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [klass, attendance, attendanceDate, attSubject])
 
   const setTab = (next) => {
     const p = new URLSearchParams(params)
@@ -200,7 +227,9 @@ export default function ClassDetailPage() {
         setModalFeedback({ tone: 'error', text: 'Horário inválido: use HH:MM.' })
         return
       }
-      const updated = await updateClass(id, classForm)
+      // Turma com várias disciplinas: a disciplina muda pelos vínculos, não aqui.
+      const { subject, ...rest } = classForm
+      const updated = await updateClass(id, sharedClass ? rest : { ...rest, subject })
       setData(updated)
       setEditing(false)
       setFeedback({ tone: 'success', text: 'Turma atualizada.' })
@@ -211,11 +240,34 @@ export default function ClassDetailPage() {
     }
   }
 
+  const STATUS_CONFIRM = {
+    ended: { title: 'Encerrar turma?', message: 'Chamada, alunos e professores ficam só para consulta, e a turma sai dos indicadores. Notas e fechamento de período continuam. Dá para reabrir depois.', confirmLabel: 'Encerrar turma' },
+    archived: { title: 'Arquivar turma?', message: 'A turma some da lista de turmas (aparece em "Mostrar arquivadas"). Continua só para consulta.', confirmLabel: 'Arquivar' },
+  }
+  const STATUS_DONE = { active: 'Turma reaberta.', ended: 'Turma encerrada.', archived: 'Turma arquivada.' }
+
+  const changeStatus = async (status) => {
+    const ask = STATUS_CONFIRM[status]
+    if (ask && (klass.status === 'active' || status === 'archived')) {
+      if (!(await confirm(ask))) return
+    }
+    setBusy(true)
+    try {
+      setData(await setClassStatus(id, status))
+      setFeedback({ tone: 'success', text: STATUS_DONE[status] })
+    } catch (err) {
+      setFeedback({ tone: 'error', text: err.userMessage || err.message })
+    } finally {
+      setBusy(false)
+    }
+  }
+
   const saveAttendance = async () => {
     setBusy(true)
     try {
       await upsertAttendance(id, {
         date: attendanceDate,
+        subject: attSubject,
         marks: (klass.students ?? []).map((student) => ({
           student_id: student.id,
           present: marks[student.id] ?? true,
@@ -286,7 +338,7 @@ export default function ClassDetailPage() {
               </p>
             )}
           </div>
-          {!readOnly && (
+          {canEdit && !isStudent && (
             <button
               type="button"
               className="btn btn--ghost"
@@ -305,7 +357,32 @@ export default function ClassDetailPage() {
               <IconPencil /> Editar turma
             </button>
           )}
+          {!isStudent && klass.permissions?.status && klass.status === 'active' && (
+            <button type="button" className="btn btn--ghost" disabled={busy} onClick={() => changeStatus('ended')}>
+              Encerrar turma
+            </button>
+          )}
         </header>
+
+        {!isStudent && klass.status && klass.status !== 'active' && (
+          <div className={`class-status class-status--${klass.status}`} role="status" data-testid="class-status">
+            <span>
+              <strong>Turma {CLASS_STATUS_LABEL[klass.status].toLowerCase()}.</strong>{' '}
+              Chamada, alunos e professores ficam só para consulta, e a turma não entra nos indicadores. Notas e fechamento de período continuam.
+            </span>
+            {klass.permissions?.status && (
+              <span className="class-status__actions">
+                <button type="button" className="btn btn--ghost" disabled={busy} onClick={() => changeStatus('active')}>Reabrir turma</button>
+                {klass.status === 'ended' && (
+                  <button type="button" className="btn btn--ghost" disabled={busy} onClick={() => changeStatus('archived')}>Arquivar</button>
+                )}
+                {klass.status === 'archived' && (
+                  <button type="button" className="btn btn--ghost" disabled={busy} onClick={() => changeStatus('ended')}>Desarquivar</button>
+                )}
+              </span>
+            )}
+          </div>
+        )}
 
         <nav className="class-tabs" aria-label="Seções da turma">
           {TABS.filter((t) => !(t.staffOnly && isStudent)).map((t) => (
@@ -365,6 +442,8 @@ export default function ClassDetailPage() {
               </div>
             </>
           )}
+
+          {tab === 'overview' && !isStudent && <ClassTeachers klass={klass} onChange={(next) => next && setData(next)} />}
 
           {tab === 'students' && (
             <>
@@ -443,7 +522,7 @@ export default function ClassDetailPage() {
                           </span>
                         )
                       })()}
-                      {!readOnly && (
+                      {canEdit && !isStudent && (
                         <button
                           type="button"
                           className="student-list__remove"
@@ -499,6 +578,18 @@ export default function ClassDetailPage() {
               <header className="class-panel__head">
                 <h2 className="class-panel__title">Frequência</h2>
                 <div className="module-actions">
+                  {subjects.length > 1 && (
+                    <select
+                      className="module-select"
+                      aria-label="Disciplina da chamada"
+                      value={attSubject}
+                      onChange={(e) => setChosenSubject(e.target.value)}
+                    >
+                      {subjects.map((sub) => (
+                        <option key={sub} value={sub}>{subjectLabel(sub)}</option>
+                      ))}
+                    </select>
+                  )}
                   <input
                     type="date"
                     className="module-input"
@@ -506,7 +597,7 @@ export default function ClassDetailPage() {
                     onChange={(e) => setAttendanceDate(e.target.value)}
                     disabled={readOnly}
                   />
-                  {!readOnly && (
+                  {!attendanceLocked && (
                     <button
                       type="button"
                       className="btn btn--primary"
@@ -532,7 +623,7 @@ export default function ClassDetailPage() {
                           type="checkbox"
                           checked={marks[student.id] ?? true}
                           onChange={(e) => setMarks((value) => ({ ...value, [student.id]: e.target.checked }))}
-                          disabled={readOnly}
+                          disabled={attendanceLocked}
                         />
                         Presente
                       </label>
@@ -545,11 +636,11 @@ export default function ClassDetailPage() {
               {!attendanceLoading && attendanceError && <PanelError error={attendanceError} onRetry={reloadAttendance} />}
               {!attendanceLoading && !attendanceError && (
                 <ul className="attendance-history">
-                  {(attendance?.items ?? []).map((session) => {
+                  {subjectSessions.map((session) => {
                     const present = session.marks.filter((mark) => mark.present).length
                     return <li key={session.id}><strong>{new Date(`${session.date}T12:00:00`).toLocaleDateString('pt-BR')}</strong><span>{present} de {session.marks.length} presentes</span></li>
                   })}
-                  {(attendance?.items ?? []).length === 0 && <li>Nenhuma chamada registrada.</li>}
+                  {subjectSessions.length === 0 && <li>Nenhuma chamada registrada{subjects.length > 1 ? ` em ${subjectLabel(attSubject)}` : ''}.</li>}
                 </ul>
               )}
             </>
@@ -567,21 +658,37 @@ export default function ClassDetailPage() {
               </header>
               {classAssessments.loading && <PanelLoading rows={3} />}
               {classAssessments.error && <PanelError error={classAssessments.error} onRetry={classAssessments.reload} />}
-              {!classAssessments.loading && !classAssessments.error && linkedAssessments.length === 0 && (
+              {!classAssessments.loading && !classAssessments.error && assessmentHistory.length === 0 && (
                 <PanelEmpty
                   message="Nenhuma avaliação vinculada a esta turma."
                   actionLabel={readOnly ? undefined : 'Criar avaliação'}
                   onAction={readOnly ? undefined : () => navigate(href('/avaliacoes'))}
                 />
               )}
-              {!classAssessments.loading && linkedAssessments.length > 0 && (
-                <ul className="module-list">
-                  {linkedAssessments.map((item) => (
+              {!classAssessments.loading && assessmentHistory.length > 0 && (
+                <ul className="module-list" data-testid="class-assessment-history">
+                  {assessmentHistory.map((item) => (
                     <li key={item.id} className="module-list__row">
                       <Link to={href(`/avaliacoes/${item.id}`)} className="module-list__main">
                         <span>
                           <strong>{item.title}</strong>
-                          <span className="module-list__meta">{item.status}{item.subject ? ` • ${item.subject}` : ''}</span>
+                          <span className="module-list__meta">
+                            {[kindLabel(item.kind), item.periodName, ASSESSMENT_STATUS[item.status] ?? item.status]
+                              .filter(Boolean)
+                              .join(' · ')}
+                            {item.countsForGrade === false && ' · não conta para a média'}
+                          </span>
+                          {/* Números da turma: o aluno só recebe os próprios envios, e a
+                              "média" dele seria a própria nota. */}
+                          {!isStudent && (
+                            <span className="module-list__meta module-list__meta--line">
+                              {item.submitted === 0
+                                ? 'Nenhuma entrega'
+                                : `${plural(item.submitted, 'entrega', 'entregas')} · ${plural(item.graded, 'corrigida', 'corrigidas')}` +
+                                  (item.pending > 0 ? ` · ${plural(item.pending, 'pendente', 'pendentes')}` : '') +
+                                  (item.average !== null ? ` · média ${scoreLabel(item.average)}` : '')}
+                            </span>
+                          )}
                         </span>
                       </Link>
                     </li>
@@ -663,7 +770,7 @@ export default function ClassDetailPage() {
             </>
           )}
 
-          {tab === 'boletim' && !isStudent && <ClassGradebook classId={id} />}
+          {tab === 'boletim' && !isStudent && <ClassGradebook classId={id} subjects={subjects} />}
 
           {tab === 'ai' && (
             <>
@@ -689,7 +796,7 @@ export default function ClassDetailPage() {
         </section>
       </div>
 
-      {!readOnly && editing && (
+      {canEdit && !isStudent && editing && (
         <Modal
           title="Editar turma"
           onClose={() => !busy && setEditing(false)}
@@ -712,9 +819,11 @@ export default function ClassDetailPage() {
             <Field label="Série" htmlFor="edit-class-grade">
               <GradeSelect id="edit-class-grade" value={classForm.grade} onChange={(grade) => setClassForm((value) => ({ ...value, grade }))} />
             </Field>
-            <Field label="Disciplina" htmlFor="edit-class-subject">
-              <input id="edit-class-subject" className="input" value={classForm.subject} onChange={(e) => setClassForm((value) => ({ ...value, subject: e.target.value }))} />
-            </Field>
+            {!sharedClass && (
+              <Field label="Disciplina" htmlFor="edit-class-subject">
+                <input id="edit-class-subject" className="input" value={classForm.subject} onChange={(e) => setClassForm((value) => ({ ...value, subject: e.target.value }))} />
+              </Field>
+            )}
             <Field label="Dias de aula" hint="Usados para agendar as aulas geradas do plano anual">
               <div className="weekday-picker" role="group" aria-label="Dias de aula">
                 {WEEKDAYS.map((d) => {

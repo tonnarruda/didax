@@ -204,11 +204,18 @@ func (s *Service) simulate(tenant string, users []*plannedUser, classes []*plann
 	for _, pc := range classes {
 		if pc.existing != nil {
 			c := cloneClass(pc.existing)
-			if err := c.Rename(pc.row.Name, pc.row.Grade, pc.row.Subject, now); err != nil {
+			if err := c.Rename(pc.row.Name, pc.row.Grade, now); err != nil {
 				addErr(FileClasses, pc.row.Line, "%s", errText(err))
 				continue
 			}
-			c.OwnerID = pc.ownerID
+			// A linha diz quem dá esta disciplina: cria o vínculo ou troca o
+			// professor dela, sem mexer nas outras disciplinas (F1-02).
+			if pc.ownerID != "" {
+				if err := c.SetTeacher(pc.ownerID, pc.row.Subject, now); err != nil {
+					addErr(FileClasses, pc.row.Line, "%s", errText(err))
+					continue
+				}
+			}
 			track(pc.id, c)
 			sim.changed[pc.id] = true
 			continue
@@ -252,6 +259,8 @@ func (s *Service) simulate(tenant string, users []*plannedUser, classes []*plann
 func cloneClass(c *classroom.Class) *classroom.Class {
 	cp := *c
 	cp.Students = append([]classroom.Student(nil), c.Students...)
+	cp.Teachers = append([]classroom.Assignment(nil), c.Teachers...)
+	cp.Coordinators = append([]string(nil), c.Coordinators...)
 	return &cp
 }
 

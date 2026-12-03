@@ -122,13 +122,13 @@ func TestCanView(t *testing.T) {
 func TestRename(t *testing.T) {
 	now := time.Date(2026, 7, 30, 12, 0, 0, 0, time.UTC)
 	c, _ := classroom.New("cls_1", "sch_a", "usr_ana", "Turma", "8º", "Geo", now)
-	if err := c.Rename("Nova Turma", "9º", "Mat", now.Add(time.Hour)); err != nil {
+	if err := c.Rename("Nova Turma", "9º", now.Add(time.Hour)); err != nil {
 		t.Fatal(err)
 	}
-	if c.Name != "Nova Turma" || c.Grade != "9º" || c.Subject != "Mat" {
+	if c.Name != "Nova Turma" || c.Grade != "9º" || c.SubjectLabel() != "Geo" {
 		t.Fatalf("Rename() = %+v", c)
 	}
-	if err := c.Rename("  ", "", "", now); lessonplan.CodeOf(err) != lessonplan.CodeValidation {
+	if err := c.Rename("  ", "", now); lessonplan.CodeOf(err) != lessonplan.CodeValidation {
 		t.Fatalf("Rename vazio = %v", err)
 	}
 }
@@ -174,5 +174,66 @@ func TestSetSchedule(t *testing.T) {
 	// Falsificação: a grade inválida não sobrescreveu a válida.
 	if len(c.Weekdays) != 2 || c.StartTime != "08:10" {
 		t.Fatalf("grade mudou após erro: %v %q", c.Weekdays, c.StartTime)
+	}
+}
+
+// F1-02: turma com vários professores, um por disciplina.
+func TestAssignments(t *testing.T) {
+	now := time.Date(2026, 12, 3, 12, 0, 0, 0, time.UTC)
+	c, err := classroom.New("cls_1", "sch_a", "usr_ana", "7º A", "7º ano", "Ciências", now)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := c.Assign("usr_beto", "Matemática", now); err != nil {
+		t.Fatal(err)
+	}
+	if err := c.Assign("usr_ana", "Geografia", now); err != nil {
+		t.Fatalf("o mesmo professor em outra disciplina: %v", err)
+	}
+	for _, dup := range []struct{ teacher, subject string }{
+		{"usr_caio", "ciências "},  // disciplina já tem professor (sem diferenciar maiúscula/espaço)
+		{"usr_beto", "Matemática"}, // vínculo repetido
+	} {
+		if err := c.Assign(dup.teacher, dup.subject, now); lessonplan.CodeOf(err) != lessonplan.CodeConflict {
+			t.Fatalf("duplicado %v = %v, quer conflito", dup, err)
+		}
+	}
+	if !c.HasTeacher("usr_beto") || c.HasTeacher("usr_caio") || c.SubjectLabel() != "Ciências, Matemática, Geografia" {
+		t.Fatalf("vínculos = %+v", c.Teachers)
+	}
+	if got := c.SubjectsOf("usr_ana"); len(got) != 2 || c.TeacherOf("matemática") != "usr_beto" {
+		t.Fatalf("disciplinas da Ana = %v", got)
+	}
+	if err := c.SetTeacher("usr_caio", "Matemática", now); err != nil || c.TeacherOf("Matemática") != "usr_caio" || c.HasTeacher("usr_beto") {
+		t.Fatalf("troca de professor: %v %+v", err, c.Teachers)
+	}
+	if err := c.RenameSubject("Geografia", "Ciências", now); lessonplan.CodeOf(err) != lessonplan.CodeConflict {
+		t.Fatalf("renomear para disciplina existente = %v", err)
+	}
+	if err := c.Unassign("Geografia", now); err != nil || len(c.Teachers) != 2 {
+		t.Fatalf("tirar disciplina: %v %+v", err, c.Teachers)
+	}
+	if err := c.Assign("", "Artes", now); lessonplan.CodeOf(err) != lessonplan.CodeValidation {
+		t.Fatalf("sem professor = %v", err)
+	}
+}
+
+// F1-02: "dono da turma" virou "tem vínculo".
+func TestAccessByAssignment(t *testing.T) {
+	now := time.Now()
+	c, _ := classroom.New("cls_1", "sch_a", "usr_ana", "7º A", "7º ano", "Ciências", now)
+	_ = c.Assign("usr_beto", "Matemática", now)
+	beto := lessonplan.Actor{UserID: "usr_beto", Role: lessonplan.RoleProfessor, TenantID: "sch_a", Name: "Beto"}
+	caio := lessonplan.Actor{UserID: "usr_caio", Role: lessonplan.RoleProfessor, TenantID: "sch_a", Name: "Caio"}
+	if !c.CanView(beto) || !c.CanManage(beto) {
+		t.Fatal("o segundo professor tem que ver e gerenciar a turma")
+	}
+	if c.CanView(caio) || c.CanManage(caio) {
+		t.Fatal("professor sem vínculo não vê a turma")
+	}
+	other := beto
+	other.TenantID = "sch_b"
+	if c.CanView(other) {
+		t.Fatal("outra escola não vê a turma")
 	}
 }

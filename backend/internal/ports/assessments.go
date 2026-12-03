@@ -12,6 +12,8 @@ type AssessmentFilter struct {
 	Subject string
 	Grade   string
 	Status  assessment.Status
+	// ClassID lista só as avaliações vinculadas à turma (F1-05).
+	ClassID string
 }
 
 // AssessmentRepository persiste avaliações.

@@ -168,7 +168,7 @@ export function scoreLabel(value) {
 }
 
 /** Títulos que acompanham o nome no diretório ("Prof. Ana Silva"). */
-const TITULOS = /^(prof\.?|profa\.?|professor|professora|coord\.?|coordenador|coordenadora)$/i
+const TITULOS = /^(prof\.?|profa\.?|professor|professora|coord\.?|coordenador|coordenadora|dir\.?|dira\.?|diretor|diretora)$/i
 
 /**
  * Nome curto para a saudação: o primeiro nome, mantendo o título se o

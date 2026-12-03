@@ -91,6 +91,7 @@ describe('scoreLabel', () => {
 describe('greetingName', () => {
   it('usa o primeiro nome e preserva o título do diretório', () => {
     assert.equal(greetingName('Prof. Ana Silva'), 'Prof. Ana')
+    assert.equal(greetingName('Dir. Helena Prado'), 'Dir. Helena') // F1-01
     assert.equal(greetingName('Professora Márcia Souza'), 'Professora Márcia')
     assert.equal(greetingName('  João   Pereira '), 'João')
     assert.equal(greetingName('Márcia'), 'Márcia')

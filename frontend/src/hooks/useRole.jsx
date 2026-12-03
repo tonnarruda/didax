@@ -12,13 +12,16 @@ export function useRole() {
   return useMemo(() => {
     const isCoordinator = role === 'coordenador'
     const isStudent = role === 'aluno'
-    const area = isStudent ? 'aluno' : isCoordinator ? 'coordenador' : 'professor'
+    // Direção (F1-01): área própria, só leitura da escola inteira.
+    const isDirector = role === 'diretor'
+    const area = isStudent ? 'aluno' : isCoordinator ? 'coordenador' : isDirector ? 'diretor' : 'professor'
     return {
       area,
       isCoordinator,
       isStudent,
-      readOnly: isCoordinator || isStudent,
-      basePath: isStudent ? '/aluno' : isCoordinator ? '/coordenador' : '',
+      isDirector,
+      readOnly: isCoordinator || isStudent || isDirector,
+      basePath: { coordenador: '/coordenador', aluno: '/aluno', diretor: '/diretor' }[area] ?? '',
       href: (path) => hrefForRole(area, path),
     }
   }, [role])

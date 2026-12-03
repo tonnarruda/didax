@@ -192,8 +192,15 @@ func (r *Repo) EnsureIndexes(ctx context.Context) error {
 			},
 		},
 	}
+	// Turmas do professor pelo vínculo (F1-02).
+	classIdx = append(classIdx, mongo.IndexModel{Keys: bson.D{
+		{Key: "tenant_id", Value: 1}, {Key: "teachers.teacher_id", Value: 1}, {Key: "name", Value: 1},
+	}})
 	if _, err := r.classes.Indexes().CreateMany(ctx, classIdx); err != nil {
 		return fmt.Errorf("mongo: índices de %s: %w", CollClasses, err)
+	}
+	if _, err := r.migrateClassTeachers(ctx); err != nil {
+		return fmt.Errorf("mongo: migração dos vínculos das turmas (F1-02): %w", err)
 	}
 	if _, err := r.settings.Indexes().CreateOne(ctx, mongo.IndexModel{
 		Keys:    bson.D{{Key: "tenant_id", Value: 1}, {Key: "user_id", Value: 1}},
@@ -216,6 +223,9 @@ func (r *Repo) EnsureIndexes(ctx context.Context) error {
 	if err := r.ensureGradebookIndexes(ctx); err != nil {
 		return fmt.Errorf("mongo: índices do boletim: %w", err)
 	}
+	if err := r.migrateRecordSubjects(ctx); err != nil {
+		return fmt.Errorf("mongo: migração da disciplina na chamada e no fechamento (F1-02): %w", err)
+	}
 	if _, err := r.events.Indexes().CreateOne(ctx, mongo.IndexModel{
 		Keys: bson.D{{Key: "tenant_id", Value: 1}, {Key: "owner_id", Value: 1}, {Key: "starts_at", Value: 1}},
 	}); err != nil {
@@ -233,8 +243,11 @@ func (r *Repo) EnsureIndexes(ctx context.Context) error {
 	}); err != nil {
 		return fmt.Errorf("mongo: índices de %s: %w", CollCalendarEvents, err)
 	}
+	// F1-02: chamada por disciplina; o índice único antigo (turma + data)
+	// impediria a chamada da segunda disciplina no mesmo dia.
+	dropIndexIfExists(ctx, r.attendance, "tenant_id_1_class_id_1_date_-1")
 	if _, err := r.attendance.Indexes().CreateOne(ctx, mongo.IndexModel{
-		Keys:    bson.D{{Key: "tenant_id", Value: 1}, {Key: "class_id", Value: 1}, {Key: "date", Value: -1}},
+		Keys:    bson.D{{Key: "tenant_id", Value: 1}, {Key: "class_id", Value: 1}, {Key: "subject", Value: 1}, {Key: "date", Value: -1}},
 		Options: options.Index().SetUnique(true),
 	}); err != nil {
 		return fmt.Errorf("mongo: índices de %s: %w", CollAttendanceSessions, err)
@@ -248,6 +261,8 @@ func (r *Repo) EnsureIndexes(ctx context.Context) error {
 	if _, err := r.assessments.Indexes().CreateMany(ctx, []mongo.IndexModel{
 		{Keys: bson.D{{Key: "tenant_id", Value: 1}, {Key: "owner_id", Value: 1}, {Key: "status", Value: 1}, {Key: "updated_at", Value: -1}}},
 		{Keys: bson.D{{Key: "tenant_id", Value: 1}, {Key: "subject", Value: 1}, {Key: "grade", Value: 1}}},
+		// Histórico de avaliações da turma (F1-05).
+		{Keys: bson.D{{Key: "tenant_id", Value: 1}, {Key: "class_ids", Value: 1}, {Key: "updated_at", Value: -1}}},
 		{
 			Keys: bson.D{{Key: "tenant_id", Value: 1}, {Key: "owner_id", Value: 1}, {Key: "idempotency_key", Value: 1}},
 			Options: options.Index().SetUnique(true).SetPartialFilterExpression(bson.M{
@@ -487,8 +502,16 @@ func (r *Repo) listFilter(actor lessonplan.Actor, q lessonplan.Query) bson.M {
 	// Visibilidade — PM-02 a PM-04. Espelha Plan.Can(actor, CapView), que é a
 	// regra que o memrepo aplica: as duas implementações precisam concordar.
 	switch actor.Role {
-	case lessonplan.RoleCoordinator, lessonplan.RoleAdmin:
-		// Enxergam todo o tenant: nenhuma cláusula extra.
+	case lessonplan.RoleCoordinator, lessonplan.RoleAdmin, lessonplan.RoleDirector:
+		// Enxergam todo o tenant; a coordenação com turmas atribuídas, só os
+		// planos dos professores delas (F1-01b), como em Plan.Can.
+		if actor.Scope != nil {
+			owners := make([]string, 0, len(actor.Scope.Teachers))
+			for id := range actor.Scope.Teachers {
+				owners = append(owners, id)
+			}
+			and = append(and, bson.M{"owner_id": bson.M{"$in": owners}})
+		}
 	case lessonplan.RoleProfessor:
 		and = append(and, bson.M{"$or": visibilityClauses(actor)})
 	case lessonplan.RoleStudent:

@@ -114,7 +114,11 @@ func (s *Service) List(ctx context.Context, actor lessonplan.Actor, filter ports
 		return out, nil
 	}
 	owner := access.ListOwner(actor, access.Fluency)
-	return s.repo.ListFluencyTasks(ctx, actor.TenantID, owner, filter)
+	list, err := s.repo.ListFluencyTasks(ctx, actor.TenantID, owner, filter)
+	if err != nil {
+		return nil, err
+	}
+	return access.InScope(actor, list, func(a lessonplan.Actor, v *domain.Task) bool { return a.SeesOwner(v.OwnerID) }), nil
 }
 
 // SubmitInput é o envio do aluno (sempre áudio).

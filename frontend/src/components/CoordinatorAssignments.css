@@ -1,0 +1,43 @@
+/* Turmas de cada coordenador (F1-01b). */
+.coord-assign {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.coord-assign__who {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  font-size: 13px;
+  font-weight: var(--w-semibold);
+  color: var(--text-strong);
+}
+
+.coord-assign__who .module-select {
+  max-width: 360px;
+}
+
+.coord-assign__hint {
+  margin: 0;
+  font-size: 13px;
+  color: var(--text-muted);
+}
+
+.coord-assign__group {
+  margin: 0;
+  padding: 10px 14px 12px;
+  border: 1px solid var(--border-soft);
+  border-radius: var(--r-lg);
+}
+
+.coord-assign__group legend {
+  padding: 0 6px;
+}
+
+.coord-assign__classes {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(140px, 1fr));
+  gap: 6px 16px;
+  margin-top: 6px;
+}
