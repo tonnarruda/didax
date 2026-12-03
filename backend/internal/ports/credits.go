@@ -12,6 +12,21 @@ import (
 // mesmo ID (chave de idempotência) já está no extrato.
 var ErrCreditEntryExists = errors.New("ports: linha do extrato já existe")
 
+// ErrCreditWeightsExists é devolvido por InsertCreditWeights quando a versão
+// já foi gravada (dois operadores salvando ao mesmo tempo).
+var ErrCreditWeightsExists = errors.New("ports: versão da tabela de pesos já existe")
+
+// CreditWeightsStore guarda as versões da tabela de pesos (SPEC-018 CR-21).
+// Só inclusão: uma versão gravada nunca muda.
+type CreditWeightsStore interface {
+	// LatestCreditWeights devolve a versão mais recente; nil sem nenhuma gravada.
+	LatestCreditWeights(ctx context.Context) (*credits.WeightTable, error)
+	// ListCreditWeights devolve as últimas limit versões, a mais recente primeiro.
+	ListCreditWeights(ctx context.Context, limit int) ([]credits.WeightTable, error)
+	// InsertCreditWeights grava uma versão; ErrCreditWeightsExists se ela já existir.
+	InsertCreditWeights(ctx context.Context, t credits.WeightTable) error
+}
+
 // CreditStore persiste franquias, pacotes e o extrato de créditos (SPEC-018).
 // Débitos são atômicos por documento, sem transação: o serviço desfaz o
 // débito quando a linha do extrato não pode ser gravada.
@@ -49,6 +64,9 @@ type CreditStore interface {
 	// ListCreditEntriesSince devolve as linhas de todas as escolas a partir do
 	// período fromPeriod (inclusive), para o relatório de calibração (CR-15).
 	ListCreditEntriesSince(ctx context.Context, fromPeriod string) ([]credits.Entry, error)
+	// ListCreditPeriods devolve a franquia e o uso de todas as escolas num mês
+	// (só as que já tiveram o período criado).
+	ListCreditPeriods(ctx context.Context, period string) ([]credits.PeriodState, error)
 }
 
 // Tipos de lançamento no saldo da Anthropic.

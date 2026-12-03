@@ -253,6 +253,10 @@ func runWithContext(rootCtx context.Context) error {
 	if caps, ok := repo.(ports.TeacherCapStore); ok {
 		creditsSvc.WithTeacherCaps(caps)
 	}
+	// Tabela de pesos editável pelo backoffice (CR-21); sem ela, a do código.
+	if weights, ok := repo.(ports.CreditWeightsStore); ok {
+		creditsSvc.WithWeights(weights)
+	}
 	notificationsSvc.WithCredits(creditsSvc)
 
 	var idsvc *appidentity.Service

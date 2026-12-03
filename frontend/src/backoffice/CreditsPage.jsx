@@ -1,36 +1,30 @@
 import { useCallback, useEffect, useId, useState } from 'react'
-import { Link } from 'react-router-dom'
 
-import { IconHistory, IconPlus, IconSparkles, IconTransfer } from '../components/icons/Icons.jsx'
+import { IconHistory, IconPlus, IconReports, IconSliders, IconSparkles, IconTransfer } from '../components/icons/Icons.jsx'
 import { Modal } from '../components/ui.jsx'
-import { addBalanceCheck, addTopup, getCalibration, getCredits } from './api.js'
+import { addBalanceCheck, addTopup, getCredits } from './api.js'
+import CalibrationTab from './CalibrationTab.jsx'
+import ConsumptionTab from './ConsumptionTab.jsx'
 import { PageBar, TabPanel, Tabs } from './Tabs.jsx'
-import { CreditsMeter } from './SchoolCreditsTab.jsx'
-import {
-  CALIBRATION_FLAG,
-  CREDITS_MODE_SHORT,
-  aiFeatureLabel,
-  formatCredits,
-  formatDateTime,
-  formatUSD,
-  parseUSD,
-  periodLabel,
-} from './format.js'
+import { formatDateTime, formatUSD, parseUSD, periodLabel } from './format.js'
 
 const CREDIT_TABS = [
+  { id: 'escolas', label: 'Consumo por Escola', Icon: IconReports },
   { id: 'saldo', label: 'Saldo Anthropic', Icon: IconSparkles },
   { id: 'lancamentos', label: 'Aportes e Conferências', Icon: IconTransfer },
+  { id: 'calibracao', label: 'Calibração de Pesos', Icon: IconSliders },
 ]
 
 /**
- * Créditos de IA no backoffice (SPEC-018 CR-09, CR-14, CR-15): saldo pré-pago
- * da Anthropic contra o comprometido, uso por escola e calibração dos pesos.
+ * Créditos de IA no backoffice (SPEC-018 CR-09, CR-14, CR-15): consumo e custo
+ * real por escola, saldo pré-pago da Anthropic contra o comprometido e
+ * calibração dos pesos.
  * Aportes e conferências do saldo abrem em modal a partir do topo.
  */
 export default function CreditsPage() {
   const [data, setData] = useState(null)
   const [error, setError] = useState('')
-  const [tab, setTab] = useState('saldo')
+  const [tab, setTab] = useState('escolas')
   const [form, setForm] = useState(null) // 'check' | 'topup' | null
   const [notice, setNotice] = useState('')
   const load = useCallback(() => {
@@ -87,16 +81,24 @@ export default function CreditsPage() {
         </p>
       )}
 
+      {tab === 'escolas' && (
+        <TabPanel idPrefix="credits" id="escolas">
+          <ConsumptionTab anthropic={a} />
+        </TabPanel>
+      )}
       {tab === 'saldo' && (
         <TabPanel idPrefix="credits" id="saldo">
           <BalanceCard anthropic={a} onCheck={() => setForm('check')} />
-          <SchoolsCard schools={data.schools} above80={data.above_80} />
-          <CalibrationCard />
         </TabPanel>
       )}
       {tab === 'lancamentos' && (
         <TabPanel idPrefix="credits" id="lancamentos">
           <EntriesCard topups={a.topups} />
+        </TabPanel>
+      )}
+      {tab === 'calibracao' && (
+        <TabPanel idPrefix="credits" id="calibracao">
+          <CalibrationTab />
         </TabPanel>
       )}
 
@@ -331,150 +333,6 @@ function Kpi({ label, value, sub }) {
       <span className="bo__kpi-label">{label}</span>
       <span className="bo__kpi-value">{value}</span>
       {sub && <span className="bo__kpi-sub">{sub}</span>}
-    </div>
-  )
-}
-
-function SchoolsCard({ schools, above80 }) {
-  return (
-    <div className="bo__card bo__panel">
-      <div className="bo__panel-head">
-        <h2 className="bo__panel-title">Uso da franquia por escola</h2>
-        <span className={`bo__pill ${above80.length ? 'bo__pill--pending' : 'bo__pill--neutral'}`}>
-          {above80.length ? `${above80.length} escola(s) acima de 80%` : 'Nenhuma escola acima de 80%'}
-        </span>
-      </div>
-      {schools.length === 0 ? (
-        <p className="bo__empty bo__empty--inline">Nenhuma escola cadastrada.</p>
-      ) : (
-        <div className="bo__tablewrap">
-          <table className="bo__table bo__table--cards" aria-label="Uso da franquia por escola">
-            <thead>
-              <tr>
-                <th>Escola</th>
-                <th>Modo</th>
-                <th>Uso</th>
-                <th className="num">Usado</th>
-                <th className="num">Disponível</th>
-              </tr>
-            </thead>
-            <tbody>
-              {schools.map((s) => (
-                <tr key={s.school_id}>
-                  <td data-primary className="bo__strong">
-                    <Link to={`/backoffice/escolas/${encodeURIComponent(s.school_id)}/creditos`}>{s.school_name}</Link>
-                  </td>
-                  <td data-label="Modo">
-                    <span className={`bo__pill ${s.balance.mode === 'ativo' ? 'bo__pill--active' : 'bo__pill--pending'}`}>
-                      {CREDITS_MODE_SHORT[s.balance.mode] ?? s.balance.mode}
-                    </span>
-                    {s.balance.blocked && <span className="bo__pill bo__pill--suspended bo__pill--inline">Bloqueada</span>}
-                  </td>
-                  <td data-label="Uso" className="bo__cell-meter">
-                    <CreditsMeter used={s.balance.used} allowance={s.balance.allowance} label={`Uso da franquia de ${s.school_name}`} />
-                    <span className="bo__muted">{s.balance.allowance ? `${s.percent}%` : 'sem franquia'}</span>
-                  </td>
-                  <td data-label="Usado" className="num">
-                    {formatCredits(s.balance.used)} / {formatCredits(s.balance.allowance)}
-                  </td>
-                  <td data-label="Disponível" className="num">
-                    {formatCredits(s.balance.available)}
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      )}
-    </div>
-  )
-}
-
-/** CR-15: custo real por crédito, por funcionalidade e mês. */
-function CalibrationCard() {
-  const [months, setMonths] = useState(3)
-  const [data, setData] = useState(null)
-  const [error, setError] = useState('')
-  useEffect(() => {
-    getCalibration(months)
-      .then((d) => {
-        setData(d)
-        setError('')
-      })
-      .catch((err) => setError(err.message))
-  }, [months])
-
-  return (
-    <div className="bo__card bo__panel">
-      <div className="bo__panel-head">
-        <h2 className="bo__panel-title">Calibração dos pesos</h2>
-        <label className="bo__inline-field">
-          <span className="bo__muted">Período</span>
-          <select className="select" value={months} onChange={(e) => setMonths(Number(e.target.value))}>
-            <option value={1}>Mês atual</option>
-            <option value={3}>Últimos 3 meses</option>
-            <option value={6}>Últimos 6 meses</option>
-            <option value={12}>Últimos 12 meses</option>
-          </select>
-        </label>
-      </div>
-      <p className="bo__muted">
-        Quanto 1 crédito custou de fato em cada funcionalidade. Acima de {formatUSD(data?.reference_micro_usd_per_credit ?? 20000)} o peso está
-        baixo (prejuízo); abaixo da metade disso, alto (encarece o assento).
-      </p>
-      {error && (
-        <p className="bo__alert" role="alert">
-          {error}
-        </p>
-      )}
-      {data && data.items.length === 0 && <p className="bo__empty bo__empty--inline">Sem uso de IA no período.</p>}
-      {data && data.items.length > 0 && (
-        <div className="bo__tablewrap">
-          <table className="bo__table bo__table--cards" aria-label="Calibração dos pesos">
-            <thead>
-              <tr>
-                <th>Mês</th>
-                <th>Funcionalidade</th>
-                <th className="num">Peso</th>
-                <th className="num">Créditos</th>
-                <th className="num">Chamadas</th>
-                <th className="num">Custo real</th>
-                <th className="num">Por crédito</th>
-                <th>Leitura</th>
-              </tr>
-            </thead>
-            <tbody>
-              {data.items.map((r) => {
-                const flag = CALIBRATION_FLAG[r.flag]
-                return (
-                  <tr key={`${r.period}-${r.feature}`}>
-                    <td data-label="Mês">{periodLabel(r.period)}</td>
-                    <td data-primary>{aiFeatureLabel(r.feature)}</td>
-                    <td data-label="Peso" className="num">
-                      {r.weight || '—'}
-                    </td>
-                    <td data-label="Créditos" className="num">
-                      {formatCredits(r.credits)}
-                    </td>
-                    <td data-label="Chamadas" className="num">
-                      {formatCredits(r.calls)}
-                    </td>
-                    <td data-label="Custo real" className="num">
-                      {formatUSD(r.cost_micro_usd)}
-                    </td>
-                    <td data-label="Por crédito" className="num">
-                      {r.credits > 0 ? formatUSD(r.micro_usd_per_credit) : '—'}
-                    </td>
-                    <td data-label="Leitura">
-                      {flag ? <span className={`bo__flag bo__flag--${flag.tone}`}>{flag.label}</span> : <span className="bo__flag bo__flag--info">Dentro da faixa</span>}
-                    </td>
-                  </tr>
-                )
-              })}
-            </tbody>
-          </table>
-        </div>
-      )}
     </div>
   )
 }

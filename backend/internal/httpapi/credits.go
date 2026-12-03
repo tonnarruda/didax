@@ -99,7 +99,16 @@ func (s *Server) refundUnits(r *http.Request, units int, tag string) {
 	if !ok || s.credits == nil || units < 1 {
 		return
 	}
-	weight, _ := credits.Weight(c.res.Feature)
+	// Peso da tabela que cobrou a ação: se o backoffice mudou o peso depois
+	// da reserva, a devolução continua igual ao que foi cobrado (CR-21).
+	// Sem o peso na reserva, usa o vigente; o teto abaixo impede devolver
+	// mais do que foi reservado.
+	weight := c.res.UnitWeight
+	if weight <= 0 {
+		if t, err := s.credits.CurrentWeights(r.Context()); err == nil {
+			weight, _ = t.Weight(c.res.Feature)
+		}
+	}
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	amount := weight * units
@@ -222,7 +231,7 @@ func (s *Server) getAICredits(w http.ResponseWriter, r *http.Request) {
 			"blocked": b.Blocked, "available": b.Available, "mode": string(b.Mode), "period": b.Period,
 			"teacher_blocked": st.Blocked, "my_cap": st.Cap, "my_used": st.Used,
 			"my_base": st.Base, "my_moved": st.Moved, "my_extra": st.Extra, "my_source": st.Source, "my_remaining": remaining,
-			"credits_per_action": creditsPerAction(),
+			"credits_per_action": s.creditsPerAction(r),
 		})
 		return
 	}
@@ -232,7 +241,7 @@ func (s *Server) getAICredits(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	out := creditsResponse{
-		CreditsPerAction: creditsPerAction(),
+		CreditsPerAction: s.creditsPerAction(r),
 		Period:           u.Period, Mode: string(u.Mode),
 		Allowance: u.Allowance, Used: u.Used, Available: u.Available, Blocked: u.Blocked,
 		Grants: make([]creditGrantResponse, 0, len(u.Grants)),
@@ -461,9 +470,19 @@ func (s *Server) getTeacherTransfers(w http.ResponseWriter, r *http.Request) {
 
 // creditsPerAction é a tabela de pesos por funcionalidade, para a tela mostrar o
 // custo de cada ação sem duplicar os números no frontend.
-func creditsPerAction() map[string]int {
+// Lê a tabela em vigor (CR-21); se a leitura falhar, mostra a do código em vez
+// de derrubar a tela de saldo.
+func (s *Server) creditsPerAction(r *http.Request) map[string]int {
+	table := credits.DefaultTable()
+	if s.credits != nil {
+		if t, err := s.credits.CurrentWeights(r.Context()); err == nil {
+			table = t
+		} else {
+			s.log.WarnContext(r.Context(), "créditos: tabela de pesos indisponível, mostrando a do código", slog.String("error", err.Error()))
+		}
+	}
 	out := map[string]int{}
-	for f, w := range credits.Weights() {
+	for f, w := range table.Weights {
 		out[string(f)] = w
 	}
 	return out

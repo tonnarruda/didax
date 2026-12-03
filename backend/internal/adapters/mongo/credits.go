@@ -33,11 +33,15 @@ const (
 	CollTeacherCaps = "ai_teacher_caps"
 	// CollCreditUserPeriods é o uso de cada professor no mês: {_id: tenant|AAAA-MM|usuário, used}.
 	CollCreditUserPeriods = "ai_credit_user_periods"
+	// CollCreditWeights guarda as versões da tabela de pesos (CR-21), só inclusão:
+	// {_id: versão, weights: {funcionalidade: peso}, at, operator_id, note}.
+	CollCreditWeights = "ai_credit_weights"
 )
 
 var _ ports.CreditStore = (*Repo)(nil)
 var _ ports.TeacherDirectory = (*Repo)(nil)
 var _ ports.AnthropicTopups = (*Repo)(nil)
+var _ ports.CreditWeightsStore = (*Repo)(nil)
 
 type topupDoc struct {
 	ID             string    `bson:"_id"`
@@ -97,6 +101,9 @@ func (r *Repo) ensureCreditIndexes(ctx context.Context) error {
 		{Keys: bson.D{{Key: "tenant_id", Value: 1}, {Key: "period", Value: 1}}},
 	}); err != nil {
 		return fmt.Errorf("mongo: índices de %s: %w", CollCreditLedger, err)
+	}
+	if _, err := r.creditWeights.Indexes().CreateOne(ctx, mongo.IndexModel{Keys: bson.D{{Key: "at", Value: -1}}}); err != nil {
+		return fmt.Errorf("mongo: índices de %s: %w", CollCreditWeights, err)
 	}
 	return nil
 }
@@ -322,6 +329,28 @@ func (r *Repo) ListCreditEntriesSince(ctx context.Context, fromPeriod string) ([
 			return nil, err
 		}
 		out = append(out, d.toDomain())
+	}
+	return out, cur.Err()
+}
+
+// ListCreditPeriods devolve os períodos de todas as escolas num mês. A coleção
+// tem um documento por escola e mês: a busca por period dispensa índice.
+func (r *Repo) ListCreditPeriods(ctx context.Context, period string) ([]credits.PeriodState, error) {
+	cur, err := r.creditPeriods.Find(ctx, bson.M{"period": period}, options.Find().SetSort(bson.D{{Key: "tenant_id", Value: 1}}))
+	if err != nil {
+		return nil, err
+	}
+	defer cur.Close(ctx)
+	out := make([]credits.PeriodState, 0)
+	for cur.Next(ctx) {
+		var d creditPeriodDoc
+		if err := cur.Decode(&d); err != nil {
+			return nil, err
+		}
+		out = append(out, credits.PeriodState{
+			TenantID: d.TenantID, Period: d.Period,
+			Allowance: d.Allowance, Used: d.Used, CreatedAt: d.CreatedAt.UTC(),
+		})
 	}
 	return out, cur.Err()
 }
@@ -585,4 +614,70 @@ func (r *Repo) UserPeriodUsed(ctx context.Context, tenantID, period, userID stri
 		return 0, nil
 	}
 	return d.Used, err
+}
+
+type creditWeightsDoc struct {
+	ID         string         `bson:"_id"`
+	Weights    map[string]int `bson:"weights"`
+	At         time.Time      `bson:"at"`
+	OperatorID string         `bson:"operator_id,omitempty"`
+	Note       string         `bson:"note,omitempty"`
+}
+
+func (d creditWeightsDoc) toDomain() credits.WeightTable {
+	m := make(map[usage.Feature]int, len(d.Weights))
+	for f, w := range d.Weights {
+		m[usage.Feature(f)] = w
+	}
+	return credits.WeightTable{Version: d.ID, Weights: m, At: d.At.UTC(), OperatorID: d.OperatorID, Note: d.Note}
+}
+
+// LatestCreditWeights devolve a versão mais recente da tabela de pesos.
+func (r *Repo) LatestCreditWeights(ctx context.Context) (*credits.WeightTable, error) {
+	var d creditWeightsDoc
+	err := r.creditWeights.FindOne(ctx, bson.M{}, options.FindOne().SetSort(bson.D{{Key: "at", Value: -1}, {Key: "_id", Value: -1}})).Decode(&d)
+	if errors.Is(err, mongo.ErrNoDocuments) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	t := d.toDomain()
+	return &t, nil
+}
+
+// ListCreditWeights devolve as últimas limit versões, a mais recente primeiro.
+func (r *Repo) ListCreditWeights(ctx context.Context, limit int) ([]credits.WeightTable, error) {
+	opts := options.Find().SetSort(bson.D{{Key: "at", Value: -1}, {Key: "_id", Value: -1}})
+	if limit > 0 {
+		opts.SetLimit(int64(limit))
+	}
+	cur, err := r.creditWeights.Find(ctx, bson.M{}, opts)
+	if err != nil {
+		return nil, err
+	}
+	defer cur.Close(ctx)
+	out := make([]credits.WeightTable, 0)
+	for cur.Next(ctx) {
+		var d creditWeightsDoc
+		if err := cur.Decode(&d); err != nil {
+			return nil, err
+		}
+		out = append(out, d.toDomain())
+	}
+	return out, cur.Err()
+}
+
+// InsertCreditWeights grava uma versão nova; a versão é o _id, então duas
+// gravações simultâneas da mesma versão não passam as duas.
+func (r *Repo) InsertCreditWeights(ctx context.Context, t credits.WeightTable) error {
+	m := make(map[string]int, len(t.Weights))
+	for f, w := range t.Weights {
+		m[string(f)] = w
+	}
+	_, err := r.creditWeights.InsertOne(ctx, creditWeightsDoc{ID: t.Version, Weights: m, At: t.At, OperatorID: t.OperatorID, Note: t.Note})
+	if mongo.IsDuplicateKeyError(err) {
+		return ports.ErrCreditWeightsExists
+	}
+	return err
 }

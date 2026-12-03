@@ -1111,6 +1111,76 @@ circle.bo__slice { fill: none; }
 .bo__swatch.bo__slice--6 { background: #2a78d6; }
 .bo__swatch.bo__slice--0 { background: #9a9aa3; }
 
+/* Barra empilhada do gasto por escola (Créditos de IA → Consumo por Escola).
+   Mesma paleta da rosca; 2px de branco entre segmentos. */
+.bo__distbar {
+  display: flex;
+  gap: 2px;
+  height: 12px;
+  overflow: hidden;
+  border-radius: var(--r-pill);
+  background: var(--border-soft);
+}
+.bo__distbar-seg { flex: 0 1 auto; min-width: 4px; }
+.bo__distbar-seg.bo__slice--1 { background: #5138cd; }
+.bo__distbar-seg.bo__slice--2 { background: #eb6834; }
+.bo__distbar-seg.bo__slice--3 { background: #1baf7a; }
+.bo__distbar-seg.bo__slice--4 { background: #eda100; }
+.bo__distbar-seg.bo__slice--5 { background: #e87ba4; }
+.bo__distbar-seg.bo__slice--6 { background: #2a78d6; }
+.bo__distbar-seg.bo__slice--0 { background: #9a9aa3; }
+
+.bo__dist {
+  display: grid;
+  gap: 16px;
+}
+.bo__dist-legend {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
+  gap: 12px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.bo__dist-item {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 2px 8px;
+  padding: 12px;
+  border: 1px solid var(--border);
+  border-radius: var(--r-md);
+}
+.bo__dist-name {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  overflow: hidden;
+  color: var(--text-muted);
+  font-size: 13px;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.bo__dist-name .bo__swatch { flex: none; }
+.bo__dist-item .bo__muted { grid-row: 1; grid-column: 2; font-size: 13px; }
+.bo__dist-value {
+  grid-column: 1 / -1;
+  color: var(--text-strong);
+  font-size: 18px;
+  font-weight: var(--w-semibold);
+  font-variant-numeric: tabular-nums;
+}
+
+/* Segunda linha pequena dentro de uma célula (pacotes, leitura, alerta). */
+.bo__cell-sub {
+  display: block;
+  margin-top: 2px;
+  color: var(--text-muted);
+  font-size: 12px;
+  font-weight: var(--w-medium);
+}
+.bo__cell-sub--warn { color: var(--tile-amber-fg); }
+.bo__consumption-note { margin: 0 0 12px; font-size: 13px; }
+
 .bo__donut-name {
   overflow: hidden;
   text-overflow: ellipsis;
@@ -1862,3 +1932,41 @@ circle.bo__slice { fill: none; }
 .bo__modal-form .bo__alert {
   margin: 0;
 }
+
+/* ------------------------------------------- calibração de pesos (CR-21) */
+.bo__panel-desc { margin: 4px 0 0; font-size: 13px; }
+.bo__calib-tilehead {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 8px;
+}
+.bo__weight-input {
+  width: 84px;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+.bo__weight-input[aria-invalid='true'] { border-color: #d64545; }
+.bo__row--edited > td { background: var(--didax-active-bg); }
+.bo__calib-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-top: 16px;
+}
+.bo__calib-buttons { display: flex; flex-wrap: wrap; gap: 8px; }
+.bo__warn--flush { margin-top: 0; }
+.bo__calib-diff {
+  display: grid;
+  gap: 6px;
+  margin: 0;
+  padding: 12px;
+  border: 1px solid var(--border);
+  border-radius: var(--r-md);
+  list-style: none;
+}
+.bo__calib-diff li { display: flex; justify-content: space-between; gap: 12px; }
+.bo__calib-monthly > summary { cursor: pointer; }
+.bo__calib-monthly[open] > summary { margin-bottom: 12px; }

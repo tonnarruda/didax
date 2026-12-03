@@ -45,7 +45,7 @@ func newBOCreditsHarness(t *testing.T) *boCreditsHarness {
 		Users: repo, Sessions: repo, Invites: repo, Schools: repo, Signer: appSigner,
 		Hasher: appidentity.NewHasher(appidentity.MinCost), Clock: clock, IDs: ids,
 	})
-	creditsSvc := appcredits.New(repo, repo, repo, clock, ids, nil).WithUsers(repo)
+	creditsSvc := appcredits.New(repo, repo, repo, clock, ids, nil).WithUsers(repo).WithWeights(repo)
 	svc := backoffice.New(backoffice.Deps{
 		Users: repo, Schools: repo, Classes: repo, Invites: repo, Identity: idsvc, Clock: clock, IDs: ids,
 		Operators: repo, Audit: repo, Sessions: repo, Usage: repo, Credits: creditsSvc, Topups: repo,
