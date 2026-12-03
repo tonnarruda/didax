@@ -64,11 +64,20 @@ São riscos que já existem em produção, ou que bloqueiam as fases seguintes. 
   - Corrigir as concessões de crédito buscadas só por `_id` (`adapters/mongo/credits.go:209,220,232`).
   - Escrever testes que tentam acessar dados de outra escola em **todos** os módulos: turmas, materiais, avaliações, correções, fluência, boletim e questões. Hoje só os planos de aula têm.
   - **Aceite:** um teste genérico percorre todos os repositórios e falha se algum acessar dados de outra escola.
-- [ ] **F0-05 · Matriz de permissões única** · M
-  - **Problema:** só os planos têm matriz completa (`domain/lessonplan/permissions.go`). Os outros módulos usam `CanCreate`, `CanViewTenant` e `ReadOwnerFilter` espalhados pelo código.
-  - **Solução:** extrair um pacote `domain/access` com papel × capacidade × recurso, e corrigir as questões, hoje visíveis só para o dono (`adapters/mongo/s2.go:113`).
-  - **Aceite:** um teste em tabela cobre papel × ação × módulo.
-  - **Pré-requisito** de F1-01 (diretor) e F4-02 (responsável).
+- [~] **F0-05 · Matriz de permissões única** · M
+  - [x] **Parte 1 (2026-12-03): `domain/access`**, uma matriz papel × recurso × ação → alcance (nenhum, os próprios, a escola).
+    - Uma combinação que não está na matriz é recusada (fail-closed).
+    - Um papel novo, como o diretor (F1-01), é uma coluna a mais.
+    - O aluno fica fora da matriz: cada serviço tem um caminho próprio para ele, por turma e por status.
+  - [x] **Migrados, com o mesmo comportamento:** avaliações, materiais, correções (incluindo a importação por digitalização) e o handoff de materiais na camada HTTP.
+    - `CanCreate` virou `access.Allows(…, Manage)`, "dono ou vê a escola" virou `access.AllowsOn(…, View, dono)` e `ReadOwnerFilter` virou `access.ListOwner`.
+  - [x] **Corrigido:** o banco de questões passa a seguir a regra dos outros conteúdos. Coordenação e administração veem as questões da escola, e a administração também gerencia.
+    - Os repositórios (Mongo e memrepo) filtravam sempre pelo dono. Com dono vazio, passam a listar a escola inteira, e só ela.
+    - A coordenação não tem tela de banco de questões; o efeito, por enquanto, é só na API.
+  - [x] Testes: tabela da matriz, `TestQuestionAccessFollowsContentRules` e `TestListQuestionsWholeTenant` (Mongo real).
+    - Falsificação: mudar uma célula da matriz derruba também os testes antigos dos serviços (11 com "coordenação gerencia", 5 com "professor vê a escola"). Isso prova que os serviços leem da matriz.
+  - [ ] **Parte 2:** turmas (`classroom.CanManage/CanView`), fluência, calendário, boletim (fechar e reabrir período), relatórios e home.
+
 - [ ] **F0-06 · Auditoria para usuários da escola** · M
   - **Solução:** registrar quem fez, a escola, a operação, a data, o valor anterior e o novo, e a origem (PRD §10.5).
   - **Operações cobertas:** lançar e alterar nota, publicar avaliação, fechar período, alterar configuração da escola.

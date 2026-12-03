@@ -5,6 +5,7 @@ import (
 	"context"
 	"strings"
 
+	"github.com/tonnarruda/didax/backend/internal/domain/access"
 	"github.com/tonnarruda/didax/backend/internal/domain/lessonplan"
 	"github.com/tonnarruda/didax/backend/internal/domain/question"
 	"github.com/tonnarruda/didax/backend/internal/pkg/sys"
@@ -49,7 +50,7 @@ func (s *Service) Create(ctx context.Context, actor lessonplan.Actor, in CreateI
 	if err := actor.Validate(); err != nil {
 		return nil, err
 	}
-	if !lessonplan.CanCreate(actor) {
+	if !access.Allows(actor, access.Question, access.Manage) {
 		return nil, lessonplan.Forbidden("apenas professores podem criar questões")
 	}
 	codes, err := ports.ValidateSkillCodes(s.catalog, in.SkillCodes, nil, "skill_codes")
@@ -77,7 +78,7 @@ func (s *Service) Get(ctx context.Context, actor lessonplan.Actor, id string) (*
 	if err != nil {
 		return nil, err
 	}
-	if value.OwnerID != actor.UserID {
+	if !access.AllowsOn(actor, access.Question, access.View, value.OwnerID) {
 		return nil, lessonplan.NotFound("questão não encontrada")
 	}
 	return value, nil
@@ -88,7 +89,7 @@ func (s *Service) List(ctx context.Context, actor lessonplan.Actor, filter ListF
 	if err := actor.Validate(); err != nil {
 		return nil, err
 	}
-	return s.repo.ListQuestions(ctx, actor.TenantID, actor.UserID, filter)
+	return s.repo.ListQuestions(ctx, actor.TenantID, access.ListOwner(actor, access.Question), filter)
 }
 
 // Update altera uma questão do ator.
@@ -96,7 +97,7 @@ func (s *Service) Update(ctx context.Context, actor lessonplan.Actor, id string,
 	if err := actor.Validate(); err != nil {
 		return nil, err
 	}
-	if !lessonplan.CanCreate(actor) {
+	if !access.Allows(actor, access.Question, access.Manage) {
 		return nil, lessonplan.Forbidden("apenas professores podem alterar questões")
 	}
 	value, err := s.Get(ctx, actor, id)
@@ -128,7 +129,7 @@ func (s *Service) Delete(ctx context.Context, actor lessonplan.Actor, id string)
 	if err := actor.Validate(); err != nil {
 		return err
 	}
-	if !lessonplan.CanCreate(actor) {
+	if !access.Allows(actor, access.Question, access.Manage) {
 		return lessonplan.Forbidden("apenas professores podem remover questões")
 	}
 	if _, err := s.Get(ctx, actor, id); err != nil {
@@ -142,7 +143,7 @@ func (s *Service) Generate(ctx context.Context, actor lessonplan.Actor, in Gener
 	if err := actor.Validate(); err != nil {
 		return nil, err
 	}
-	if !lessonplan.CanCreate(actor) {
+	if !access.Allows(actor, access.Question, access.Manage) {
 		return nil, lessonplan.Forbidden("apenas professores podem gerar questões")
 	}
 	if strings.TrimSpace(in.Theme) == "" || strings.TrimSpace(in.Subject) == "" ||

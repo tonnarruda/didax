@@ -7,6 +7,7 @@ import (
 	"html"
 	"strings"
 
+	"github.com/tonnarruda/didax/backend/internal/domain/access"
 	"github.com/tonnarruda/didax/backend/internal/domain/lessonplan"
 	"github.com/tonnarruda/didax/backend/internal/domain/material"
 	"github.com/tonnarruda/didax/backend/internal/pkg/sys"
@@ -107,7 +108,7 @@ func (s *Service) checkNewPlanLink(ctx context.Context, actor lessonplan.Actor, 
 	if err := actor.Validate(); err != nil {
 		return err
 	}
-	if !lessonplan.CanCreate(actor) {
+	if !access.Allows(actor, access.Material, access.Manage) {
 		return lessonplan.Forbidden("apenas professores podem criar materiais")
 	}
 	return s.checkPlan(ctx, actor, planID)
@@ -117,7 +118,7 @@ func (s *Service) create(ctx context.Context, actor lessonplan.Actor, in materia
 	if err := actor.Validate(); err != nil {
 		return nil, err
 	}
-	if !lessonplan.CanCreate(actor) {
+	if !access.Allows(actor, access.Material, access.Manage) {
 		return nil, lessonplan.Forbidden("apenas professores podem criar materiais")
 	}
 	value, err := material.New(s.ids.NewID("mat"), actor.TenantID, actor.UserID, in, origin, s.clock.Now())
@@ -149,7 +150,7 @@ func (s *Service) Get(ctx context.Context, actor lessonplan.Actor, id string) (*
 		}
 		return forStudent(value, classIDs), nil
 	}
-	if value.OwnerID != actor.UserID && !lessonplan.CanViewTenant(actor) {
+	if !access.AllowsOn(actor, access.Material, access.View, value.OwnerID) {
 		return nil, lessonplan.NotFound("material não encontrado")
 	}
 	return value, nil
@@ -180,7 +181,7 @@ func (s *Service) List(ctx context.Context, actor lessonplan.Actor, filter ListF
 		}
 		return out, nil
 	}
-	return s.repo.ListMaterials(ctx, actor.TenantID, lessonplan.ReadOwnerFilter(actor), filter)
+	return s.repo.ListMaterials(ctx, actor.TenantID, access.ListOwner(actor, access.Material), filter)
 }
 
 // Update altera um material.
@@ -188,7 +189,7 @@ func (s *Service) Update(ctx context.Context, actor lessonplan.Actor, id string,
 	if err := actor.Validate(); err != nil {
 		return nil, err
 	}
-	if !lessonplan.CanCreate(actor) {
+	if !access.Allows(actor, access.Material, access.Manage) {
 		return nil, lessonplan.Forbidden("apenas professores podem alterar materiais")
 	}
 	value, err := s.Get(ctx, actor, id)
@@ -217,7 +218,7 @@ func (s *Service) Delete(ctx context.Context, actor lessonplan.Actor, id string)
 	if err := actor.Validate(); err != nil {
 		return err
 	}
-	if !lessonplan.CanCreate(actor) {
+	if !access.Allows(actor, access.Material, access.Manage) {
 		return lessonplan.Forbidden("apenas professores podem remover materiais")
 	}
 	if _, err := s.Get(ctx, actor, id); err != nil {
@@ -231,7 +232,7 @@ func (s *Service) Publish(ctx context.Context, actor lessonplan.Actor, id string
 	if err := actor.Validate(); err != nil {
 		return nil, err
 	}
-	if !lessonplan.CanCreate(actor) {
+	if !access.Allows(actor, access.Material, access.Manage) {
 		return nil, lessonplan.Forbidden("apenas professores podem publicar materiais")
 	}
 	value, err := s.Get(ctx, actor, id)
@@ -252,7 +253,7 @@ func (s *Service) Generate(ctx context.Context, actor lessonplan.Actor, in Gener
 	if err := actor.Validate(); err != nil {
 		return nil, err
 	}
-	if !lessonplan.CanCreate(actor) {
+	if !access.Allows(actor, access.Material, access.Manage) {
 		return nil, lessonplan.Forbidden("apenas professores podem gerar materiais")
 	}
 	if s.ai == nil {
@@ -282,7 +283,7 @@ func (s *Service) CreateFromHandoff(ctx context.Context, actor lessonplan.Actor,
 	if err := actor.Validate(); err != nil {
 		return nil, err
 	}
-	if !lessonplan.CanCreate(actor) {
+	if !access.Allows(actor, access.Material, access.Manage) {
 		return nil, lessonplan.Forbidden("apenas professores podem criar materiais")
 	}
 	kind := seed.Type

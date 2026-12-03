@@ -52,7 +52,7 @@ func (r *Repo) ListQuestions(_ context.Context, tenantID, ownerID string, filter
 	defer r.mu.RUnlock()
 	out := make([]*question.Question, 0)
 	for _, value := range r.questions {
-		if value.TenantID != tenantID || value.OwnerID != ownerID {
+		if value.TenantID != tenantID || (ownerID != "" && value.OwnerID != ownerID) {
 			continue
 		}
 		if filter.Subject != "" && !strings.EqualFold(value.Subject, filter.Subject) {

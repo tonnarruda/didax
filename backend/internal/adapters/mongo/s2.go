@@ -115,7 +115,11 @@ func (r *Repo) FindQuestionByID(ctx context.Context, tenantID, id string) (*ques
 
 // ListQuestions lista questões com filtros.
 func (r *Repo) ListQuestions(ctx context.Context, tenantID, ownerID string, filter ports.QuestionFilter) ([]*question.Question, error) {
-	query := bson.M{"tenant_id": tenantID, "owner_id": ownerID}
+	// ownerID vazio lista a escola toda (coordenação e administração, F0-05).
+	query := bson.M{"tenant_id": tenantID}
+	if ownerID != "" {
+		query["owner_id"] = ownerID
+	}
 	if filter.Subject != "" {
 		query["subject"] = caseInsensitive(filter.Subject)
 	}

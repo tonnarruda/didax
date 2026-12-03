@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"strings"
 
+	"github.com/tonnarruda/didax/backend/internal/domain/access"
 	"github.com/tonnarruda/didax/backend/internal/domain/assessment"
 	"github.com/tonnarruda/didax/backend/internal/domain/lessonplan"
 	"github.com/tonnarruda/didax/backend/internal/domain/question"
@@ -98,7 +99,7 @@ func (s *Service) Create(ctx context.Context, actor lessonplan.Actor, in CreateI
 	if err := actor.Validate(); err != nil {
 		return nil, err
 	}
-	if !lessonplan.CanCreate(actor) {
+	if !access.Allows(actor, access.Assessment, access.Manage) {
 		return nil, lessonplan.Forbidden("apenas professores podem criar avaliações")
 	}
 	items, err := s.checkItemSkills(in.Items, nil)
@@ -138,7 +139,7 @@ func (s *Service) Get(ctx context.Context, actor lessonplan.Actor, id string) (*
 		}
 		return stripAnswers(value), nil
 	}
-	if value.OwnerID != actor.UserID && !lessonplan.CanViewTenant(actor) {
+	if !access.AllowsOn(actor, access.Assessment, access.View, value.OwnerID) {
 		return nil, lessonplan.NotFound("avaliação não encontrada")
 	}
 	s.effectivePeriod(ctx, value)
@@ -163,7 +164,7 @@ func (s *Service) List(ctx context.Context, actor lessonplan.Actor, filter ListF
 		s.effectivePeriod(ctx, out...)
 		return out, nil
 	}
-	out, err := s.repo.ListAssessments(ctx, actor.TenantID, lessonplan.ReadOwnerFilter(actor), filter)
+	out, err := s.repo.ListAssessments(ctx, actor.TenantID, access.ListOwner(actor, access.Assessment), filter)
 	if err != nil {
 		return nil, err
 	}
@@ -176,7 +177,7 @@ func (s *Service) Update(ctx context.Context, actor lessonplan.Actor, id string,
 	if err := actor.Validate(); err != nil {
 		return nil, err
 	}
-	if !lessonplan.CanCreate(actor) {
+	if !access.Allows(actor, access.Assessment, access.Manage) {
 		return nil, lessonplan.Forbidden("apenas professores podem alterar avaliações")
 	}
 	value, err := s.Get(ctx, actor, id)
@@ -258,7 +259,7 @@ func (s *Service) Delete(ctx context.Context, actor lessonplan.Actor, id string)
 	if err := actor.Validate(); err != nil {
 		return err
 	}
-	if !lessonplan.CanCreate(actor) {
+	if !access.Allows(actor, access.Assessment, access.Manage) {
 		return lessonplan.Forbidden("apenas professores podem remover avaliações")
 	}
 	value, err := s.Get(ctx, actor, id)
@@ -276,7 +277,7 @@ func (s *Service) Publish(ctx context.Context, actor lessonplan.Actor, id string
 	if err := actor.Validate(); err != nil {
 		return nil, err
 	}
-	if !lessonplan.CanCreate(actor) {
+	if !access.Allows(actor, access.Assessment, access.Manage) {
 		return nil, lessonplan.Forbidden("apenas professores podem publicar avaliações")
 	}
 	value, err := s.Get(ctx, actor, id)
@@ -297,7 +298,7 @@ func (s *Service) Generate(ctx context.Context, actor lessonplan.Actor, in Gener
 	if err := actor.Validate(); err != nil {
 		return nil, err
 	}
-	if !lessonplan.CanCreate(actor) {
+	if !access.Allows(actor, access.Assessment, access.Manage) {
 		return nil, lessonplan.Forbidden("apenas professores podem gerar avaliações")
 	}
 	if strings.TrimSpace(in.Theme) == "" || strings.TrimSpace(in.Subject) == "" ||
@@ -387,7 +388,7 @@ func (s *Service) CreateFromHandoff(ctx context.Context, actor lessonplan.Actor,
 	if err := actor.Validate(); err != nil {
 		return nil, err
 	}
-	if !lessonplan.CanCreate(actor) {
+	if !access.Allows(actor, access.Assessment, access.Manage) {
 		return nil, lessonplan.Forbidden("apenas professores podem criar avaliações")
 	}
 	key := strings.TrimSpace(seed.IdempotencyKey)

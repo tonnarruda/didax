@@ -6,6 +6,7 @@ import (
 	"path"
 	"strings"
 
+	"github.com/tonnarruda/didax/backend/internal/domain/access"
 	"github.com/tonnarruda/didax/backend/internal/domain/assessment"
 	"github.com/tonnarruda/didax/backend/internal/domain/correction"
 	"github.com/tonnarruda/didax/backend/internal/domain/lessonplan"
@@ -55,7 +56,7 @@ func (s *Service) ImportScans(ctx context.Context, actor lessonplan.Actor, in Im
 	if err := actor.Validate(); err != nil {
 		return out, err
 	}
-	if !lessonplan.CanCreate(actor) {
+	if !access.Allows(actor, access.Correction, access.Manage) {
 		return out, lessonplan.Forbidden("apenas professores podem importar provas")
 	}
 	if s.assessments == nil || s.classes == nil {
@@ -81,7 +82,7 @@ func (s *Service) ImportScans(ctx context.Context, actor lessonplan.Actor, in Im
 	if err != nil {
 		return out, err
 	}
-	if asm.OwnerID != actor.UserID && !lessonplan.CanViewTenant(actor) {
+	if !access.AllowsOn(actor, access.Assessment, access.View, asm.OwnerID) {
 		return out, lessonplan.NotFound("avaliação não encontrada")
 	}
 	if !containsID(asm.ClassIDs, in.ClassID) {
