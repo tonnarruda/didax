@@ -19,6 +19,8 @@ type questionRequest struct {
 	Grade      string              `json:"grade"`
 	SkillCodes []string            `json:"skill_codes"`
 	Tags       []string            `json:"tags"`
+	// Sugestões da IA ainda não aceitas (F1-17).
+	SuggestedSkillCodes []string `json:"suggested_skill_codes"`
 }
 
 type questionPatchRequest struct {
@@ -31,6 +33,8 @@ type questionPatchRequest struct {
 	Grade      *string              `json:"grade"`
 	SkillCodes *[]string            `json:"skill_codes"`
 	Tags       *[]string            `json:"tags"`
+	// Aceitar ou descartar sugestões da IA (F1-17).
+	SuggestedSkillCodes *[]string `json:"suggested_skill_codes"`
 }
 
 type generateQuestionsRequest struct {
@@ -57,9 +61,11 @@ type questionResponse struct {
 	Subject    string              `json:"subject"`
 	Grade      string              `json:"grade"`
 	SkillCodes []string            `json:"skill_codes"`
-	Tags       []string            `json:"tags"`
-	CreatedAt  string              `json:"created_at"`
-	UpdatedAt  string              `json:"updated_at"`
+	// SuggestedSkillCodes: sugestões da IA ainda não aceitas (F1-17).
+	SuggestedSkillCodes []string `json:"suggested_skill_codes"`
+	Tags                []string `json:"tags"`
+	CreatedAt           string   `json:"created_at"`
+	UpdatedAt           string   `json:"updated_at"`
 }
 
 func newQuestionResponse(value *question.Question) questionResponse {
@@ -67,7 +73,8 @@ func newQuestionResponse(value *question.Question) questionResponse {
 		ID: value.ID, Prompt: value.Prompt, Type: value.Type,
 		Choices: emptyStrings(value.Choices), Answer: value.Answer, Difficulty: value.Difficulty,
 		Subject: value.Subject, Grade: value.Grade, SkillCodes: emptyStrings(value.SkillCodes),
-		Tags: emptyStrings(value.Tags), CreatedAt: value.CreatedAt.UTC().Format(timeRFC3339),
+		SuggestedSkillCodes: emptyStrings(value.SuggestedSkillCodes),
+		Tags:                emptyStrings(value.Tags), CreatedAt: value.CreatedAt.UTC().Format(timeRFC3339),
 		UpdatedAt: value.UpdatedAt.UTC().Format(timeRFC3339),
 	}
 }
@@ -85,7 +92,7 @@ func (s *Server) createQuestion(w http.ResponseWriter, r *http.Request) {
 	value, err := s.questions.Create(r.Context(), actorFrom(r.Context()), questions.CreateInput{
 		Prompt: req.Prompt, Type: req.Type, Choices: req.Choices, Answer: req.Answer,
 		Difficulty: req.Difficulty, Subject: req.Subject, Grade: req.Grade,
-		SkillCodes: req.SkillCodes, Tags: req.Tags,
+		SkillCodes: req.SkillCodes, SuggestedSkillCodes: req.SuggestedSkillCodes, Tags: req.Tags,
 	})
 	if err != nil {
 		s.writeError(w, r, err)
@@ -99,8 +106,10 @@ func (s *Server) listQuestions(w http.ResponseWriter, r *http.Request) {
 		s.writeError(w, r, lessonplan.Internal("módulo de questões indisponível", nil))
 		return
 	}
+	q := r.URL.Query()
 	values, err := s.questions.List(r.Context(), actorFrom(r.Context()), questions.ListFilter{
-		Text: r.URL.Query().Get("q"), Subject: r.URL.Query().Get("subject"), Grade: r.URL.Query().Get("grade"),
+		Text: q.Get("q"), Subject: q.Get("subject"), Grade: q.Get("grade"),
+		MissingSkills: q.Get("missing_skills") == "1" || q.Get("missing_skills") == "true",
 	})
 	if err != nil {
 		s.writeError(w, r, err)
@@ -139,7 +148,7 @@ func (s *Server) updateQuestion(w http.ResponseWriter, r *http.Request) {
 	value, err := s.questions.Update(r.Context(), actorFrom(r.Context()), r.PathValue("id"), questions.UpdateInput{
 		Prompt: req.Prompt, Type: req.Type, Choices: req.Choices, Answer: req.Answer,
 		Difficulty: req.Difficulty, Subject: req.Subject, Grade: req.Grade,
-		SkillCodes: req.SkillCodes, Tags: req.Tags,
+		SkillCodes: req.SkillCodes, SuggestedSkillCodes: req.SuggestedSkillCodes, Tags: req.Tags,
 	})
 	if err != nil {
 		s.writeError(w, r, err)

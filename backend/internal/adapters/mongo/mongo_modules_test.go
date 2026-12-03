@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"os"
+	"reflect"
 	"testing"
 	"time"
 
@@ -428,6 +429,31 @@ func TestSubmissionsCRUD(t *testing.T) {
 	got, err := repo.FindSubmissionByID(ctx, tenant, "sub_1")
 	if err != nil || got.StudentName != "João" {
 		t.Fatalf("FindSubmissionByID: %+v, err=%v", got, err)
+	}
+
+	// F0-08: a cópia da questão e das habilidades sobrevive ao banco. Usa uma
+	// submissão própria para não mudar o status das que o resto do teste lista.
+	snapSub := moduleSubmission(t, "sub_snap", "usr_ana")
+	snapSub.StudentID = "stu_snap"
+	if err := repo.InsertSubmission(ctx, snapSub); err != nil {
+		t.Fatal(err)
+	}
+	snap := []correction.ItemScore{
+		{ItemIndex: 0, Points: 1, Max: 1, Source: correction.SourceAnswerKey, QuestionID: "q_1", SkillCodes: []string{"EF05MA03", "EF05MA04"}},
+		{ItemIndex: 1, Points: 0, Max: 2, Source: correction.SourceAnswerKey},
+	}
+	if err := snapSub.GradeItems(snap, "ok", true, t0); err != nil {
+		t.Fatal(err)
+	}
+	if err := repo.UpdateSubmission(ctx, snapSub); err != nil {
+		t.Fatal(err)
+	}
+	reread, err := repo.FindSubmissionByID(ctx, tenant, "sub_snap")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !reflect.DeepEqual(reread.ItemScores, snap) || !reread.HasItemDetail() {
+		t.Fatalf("ItemScores depois do banco = %+v, quer %+v", reread.ItemScores, snap)
 	}
 
 	s2 := moduleSubmission(t, "sub_2", "usr_bruno")

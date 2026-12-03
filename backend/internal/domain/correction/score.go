@@ -13,6 +13,10 @@ type ItemKey struct {
 	Points    float64
 	Answer    string
 	Type      string
+	// QuestionID e SkillCodes identificam a questão e as habilidades da BNCC
+	// no momento da correção. Não pontuam: são copiados para o ItemScore.
+	QuestionID string
+	SkillCodes []string
 }
 
 // ScoreOutOfTen calcula a nota na escala 0–10 a partir dos pesos e do gabarito.

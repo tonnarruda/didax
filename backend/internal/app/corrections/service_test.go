@@ -176,7 +176,7 @@ func TestStudentGetExamRevealsAnswersOnlyWhenGraded(t *testing.T) {
 		t.Fatalf("pendente não deve revelar gabarito: %+v", pendingExam.Items[0])
 	}
 
-	if _, err := svc.Grade(ctx, prof, sub.ID, 0, "Estude mais"); err != nil {
+	if _, err := svc.GradeItems(ctx, prof, sub.ID, map[int]float64{}, "Estude mais"); err != nil {
 		t.Fatal(err)
 	}
 	gradedExam, err := svc.GetExam(ctx, stu, sub.ID)
@@ -419,8 +419,8 @@ func TestAutoGradeByAnswerKey(t *testing.T) {
 		t.Fatal("aluno viu o gabarito com a correção pendente")
 	}
 
-	// O professor conclui à mão; aí o aluno vê a nota.
-	if _, err := svc.Grade(ctx, prof, sub.ID, 8, "Discursiva parcialmente correta."); err != nil {
+	// O professor conclui à mão (objetiva 5 + discursiva 3 = 8); aí o aluno vê a nota.
+	if _, err := svc.GradeItems(ctx, prof, sub.ID, map[int]float64{1: 3}, "Discursiva parcialmente correta."); err != nil {
 		t.Fatal(err)
 	}
 	mine, err = svc.Get(ctx, stu, sub.ID)
@@ -477,6 +477,12 @@ func (s *openGradeSpy) GradeOpenAnswers(_ context.Context, in ports.OpenGradeInp
 // aluna Maria e a submissão dela com answers.
 func openGradeFixture(t *testing.T, spy *openGradeSpy, items []assessment.AssessmentItem, answers []correction.Answer) (*corrections.Service, lessonplan.Actor, *correction.Submission) {
 	t.Helper()
+	svc, prof, sub, _ := openGradeFixtureRepo(t, spy, items, answers)
+	return svc, prof, sub
+}
+
+func openGradeFixtureRepo(t *testing.T, spy *openGradeSpy, items []assessment.AssessmentItem, answers []correction.Answer) (*corrections.Service, lessonplan.Actor, *correction.Submission, *memrepo.Repo) {
+	t.Helper()
 	ctx := context.Background()
 	repo := memrepo.New()
 	clock := &sys.FixedClock{T: time.Date(2026, 7, 30, 12, 0, 0, 0, time.UTC)}
@@ -508,7 +514,7 @@ func openGradeFixture(t *testing.T, spy *openGradeSpy, items []assessment.Assess
 	if err != nil {
 		t.Fatal(err)
 	}
-	return svc, prof, sub
+	return svc, prof, sub, repo
 }
 
 func TestAutoGradeOpenOnlyUsesAIAndStaysPending(t *testing.T) {
@@ -900,18 +906,22 @@ func TestGradeItemsTotalIsSumAndStudentSeesEachQuestion(t *testing.T) {
 }
 
 func TestItemScoresForLegacyCorrectionShowsOnlyObjectives(t *testing.T) {
-	// Correção antiga (nota total digitada): objetivas pelo gabarito, discursiva
-	// sem nota individual.
+	// Correção antiga (nota total digitada, antes de F0-08 recusar a nota
+	// total em prova com questões): objetivas pelo gabarito, discursiva sem
+	// nota individual. Gravada direto no repositório, como os dados antigos.
 	ctx := context.Background()
 	spy := &openGradeSpy{Fake: &ai.Fake{}}
-	svc, prof, sub := openGradeFixture(t, spy,
+	svc, _, sub, repo := openGradeFixtureRepo(t, spy,
 		[]assessment.AssessmentItem{
 			{Prompt: "V1", Type: "true_false", Answer: "true", Points: 1},
 			{Prompt: "V2", Type: "true_false", Answer: "false", Points: 1},
 			{Prompt: "Explique", Type: "open", Answer: "x", Points: 2},
 		},
 		[]correction.Answer{{ItemIndex: 0, Text: "Verdadeiro"}, {ItemIndex: 1, Text: "Verdadeiro"}, {ItemIndex: 2, Text: "algo"}})
-	if _, err := svc.Grade(ctx, prof, sub.ID, 6, "ok"); err != nil {
+	if err := sub.Grade(6, "ok", time.Date(2026, 7, 30, 12, 0, 0, 0, time.UTC)); err != nil {
+		t.Fatal(err)
+	}
+	if err := repo.UpdateSubmission(ctx, sub); err != nil {
 		t.Fatal(err)
 	}
 	stu := lessonplan.Actor{UserID: sub.StudentID, TenantID: "sch_a", Role: lessonplan.RoleStudent, Name: "Maria"}

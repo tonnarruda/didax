@@ -93,8 +93,10 @@ type submissionDoc struct {
 	Origin       correction.Origin       `bson:"origin,omitempty"`
 	Attachments  []correction.Attachment `bson:"attachments,omitempty"`
 	ItemScores   []itemScoreDoc          `bson:"item_scores,omitempty"`
-	CreatedAt    time.Time               `bson:"created_at"`
-	UpdatedAt    time.Time               `bson:"updated_at"`
+	// DetailVersion ausente (0) em correção anterior à cópia (F0-08).
+	DetailVersion int       `bson:"detail_version,omitempty"`
+	CreatedAt     time.Time `bson:"created_at"`
+	UpdatedAt     time.Time `bson:"updated_at"`
 }
 
 // itemScoreDoc é a nota de uma questão. Submissão antiga não tem o campo.
@@ -104,6 +106,10 @@ type itemScoreDoc struct {
 	Max       float64 `bson:"max"`
 	Comment   string  `bson:"comment,omitempty"`
 	Source    string  `bson:"source"`
+	// Cópia da questão no momento da correção (F0-08). Ausente em correção
+	// anterior a essa cópia.
+	QuestionID string   `bson:"question_id,omitempty"`
+	SkillCodes []string `bson:"skill_codes,omitempty"`
 }
 
 func (r *Repo) InsertMaterial(ctx context.Context, v *material.Material) error {
@@ -302,12 +308,13 @@ func toSubmissionDoc(v *correction.Submission) submissionDoc {
 	}
 	var items []itemScoreDoc
 	for _, it := range v.ItemScores {
-		items = append(items, itemScoreDoc{it.ItemIndex, it.Points, it.Max, it.Comment, string(it.Source)})
+		items = append(items, itemScoreDoc{it.ItemIndex, it.Points, it.Max, it.Comment, string(it.Source),
+			it.QuestionID, append([]string(nil), it.SkillCodes...)})
 	}
 	return submissionDoc{
 		v.ID, v.TenantID, v.OwnerID, v.AssessmentID, v.ClassID, v.StudentID, v.StudentName,
 		v.Answers, v.Score, v.Feedback, v.Status, origin, append([]correction.Attachment(nil), v.Attachments...),
-		items, v.CreatedAt, v.UpdatedAt,
+		items, v.DetailVersion, v.CreatedAt, v.UpdatedAt,
 	}
 }
 func fromSubmissionDoc(d submissionDoc) *correction.Submission {
@@ -323,8 +330,8 @@ func fromSubmissionDoc(d submissionDoc) *correction.Submission {
 		ID: d.ID, TenantID: d.TenantID, OwnerID: d.OwnerID, AssessmentID: d.AssessmentID,
 		ClassID: d.ClassID, StudentID: d.StudentID, StudentName: d.StudentName, Answers: d.Answers,
 		Score: d.Score, Feedback: d.Feedback, Status: d.Status, Origin: origin, Attachments: atts,
-		ItemScores: fromItemScoreDocs(d.ItemScores),
-		CreatedAt:  d.CreatedAt, UpdatedAt: d.UpdatedAt,
+		ItemScores: fromItemScoreDocs(d.ItemScores), DetailVersion: d.DetailVersion,
+		CreatedAt: d.CreatedAt, UpdatedAt: d.UpdatedAt,
 	}
 }
 
@@ -334,7 +341,12 @@ func fromItemScoreDocs(docs []itemScoreDoc) []correction.ItemScore {
 	}
 	out := make([]correction.ItemScore, 0, len(docs))
 	for _, d := range docs {
-		out = append(out, correction.ItemScore{ItemIndex: d.ItemIndex, Points: d.Points, Max: d.Max, Comment: d.Comment, Source: correction.ScoreSource(d.Source)})
+		var codes []string
+		if len(d.SkillCodes) > 0 {
+			codes = append([]string(nil), d.SkillCodes...)
+		}
+		out = append(out, correction.ItemScore{ItemIndex: d.ItemIndex, Points: d.Points, Max: d.Max, Comment: d.Comment,
+			Source: correction.ScoreSource(d.Source), QuestionID: d.QuestionID, SkillCodes: codes})
 	}
 	return out
 }

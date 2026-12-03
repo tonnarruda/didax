@@ -359,3 +359,8 @@ export function listAdaptations(id, signal) {
 export function createAdaptation(id, action, signal) {
   return request(`${base}/${encodeURIComponent(id)}/adaptations`, { method: 'POST', body: { action }, signal })
 }
+
+/** Descrição oficial dos códigos BNCC pedidos (no máximo 100 por chamada). */
+export function bnccSkillsByCodes(codes, signal) {
+  return request('/bncc/skills', { signal, query: { codes: codes.join(',') } })
+}

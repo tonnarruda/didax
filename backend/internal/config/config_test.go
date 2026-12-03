@@ -10,6 +10,7 @@ import (
 
 func TestDefaults(t *testing.T) {
 	t.Setenv("AUTH_MODE", "dev")
+	t.Setenv("ENV", "test")
 	t.Setenv("AI_PROVIDER", "claude")
 	t.Setenv("ANTHROPIC_API_KEY", "sk-ant-teste")
 
@@ -39,6 +40,7 @@ func TestDefaults(t *testing.T) {
 
 func TestEmptyMongoURIIsRejected(t *testing.T) {
 	t.Setenv("AUTH_MODE", "dev")
+	t.Setenv("ENV", "test")
 	t.Setenv("MONGO_URI", "")
 	t.Setenv("AI_PROVIDER", "claude")
 	t.Setenv("ANTHROPIC_API_KEY", "sk-ant-teste")
@@ -52,6 +54,7 @@ func TestEmptyMongoURIIsRejected(t *testing.T) {
 
 func TestFakeProviderIsRejected(t *testing.T) {
 	t.Setenv("AUTH_MODE", "dev")
+	t.Setenv("ENV", "test")
 	t.Setenv("AI_PROVIDER", "fake")
 	t.Setenv("ANTHROPIC_API_KEY", "sk-ant-teste")
 
@@ -85,6 +88,7 @@ func TestJWTModeRequiresPrivateKey(t *testing.T) {
 
 func TestClaudeProviderRequiresAPIKey(t *testing.T) {
 	t.Setenv("AUTH_MODE", "dev")
+	t.Setenv("ENV", "test")
 	t.Setenv("AI_PROVIDER", "claude")
 	t.Setenv("ANTHROPIC_API_KEY", "")
 	t.Setenv("CLAUDE_API_KEY", "")
@@ -113,6 +117,7 @@ func TestClaudeProviderRequiresAPIKey(t *testing.T) {
 
 func TestClaudeSpeedOverrides(t *testing.T) {
 	t.Setenv("AUTH_MODE", "dev")
+	t.Setenv("ENV", "test")
 	t.Setenv("AI_PROVIDER", "claude")
 	t.Setenv("ANTHROPIC_API_KEY", "sk-ant-teste")
 	t.Setenv("AI_MODEL", "claude-haiku-4-5")
@@ -136,6 +141,7 @@ func TestClaudeSpeedOverrides(t *testing.T) {
 
 func TestClaudeRejectsInvalidEffort(t *testing.T) {
 	t.Setenv("AUTH_MODE", "dev")
+	t.Setenv("ENV", "test")
 	t.Setenv("AI_PROVIDER", "claude")
 	t.Setenv("ANTHROPIC_API_KEY", "sk-ant-teste")
 	t.Setenv("AI_EFFORT", "turbo")
@@ -183,6 +189,7 @@ func TestConfigRejectsAIBoundsAndDurations(t *testing.T) {
 
 func TestClaudeAPIKeyAlias(t *testing.T) {
 	t.Setenv("AUTH_MODE", "dev")
+	t.Setenv("ENV", "test")
 	t.Setenv("AI_PROVIDER", "claude")
 	t.Setenv("ANTHROPIC_API_KEY", "")
 	t.Setenv("CLAUDE_API_KEY", "sk-ant-via-claude")
@@ -204,6 +211,7 @@ func TestLoadDotEnvDoesNotOverrideExisting(t *testing.T) {
 	}
 
 	t.Setenv("AUTH_MODE", "dev")
+	t.Setenv("ENV", "test")
 	t.Setenv("AI_PROVIDER", "claude")
 	t.Setenv("ANTHROPIC_API_KEY", "sk-already-set")
 	_ = os.Unsetenv("CLAUDE_API_KEY")
@@ -250,7 +258,7 @@ func TestDevAuthRejectedInProductionAndTunnel(t *testing.T) {
 		t.Setenv("AUTH_MODE", "dev")
 		t.Setenv("AI_PROVIDER", "claude")
 		t.Setenv("ANTHROPIC_API_KEY", "sk-ant-teste")
-		t.Setenv("ENV", "")
+		t.Setenv("ENV", "development")
 		t.Setenv("NGROK", "")
 		t.Setenv("NGROK_URL", "")
 		t.Setenv("NGROK_TUNNEL", "")
@@ -262,6 +270,10 @@ func TestDevAuthRejectedInProductionAndTunnel(t *testing.T) {
 		val  string
 		want string
 	}{
+		// F0-03: o modo dev precisa ser pedido; ENV ausente ou outro ambiente recusa.
+		{"ENV ausente", "ENV", "", "ENV ausente"},
+		{"ENV=staging", "ENV", "staging", "ENV=staging"},
+		{"ENV=homolog", "ENV", "homolog", "ENV=homolog"},
 		{"ENV=production", "ENV", "production", "ENV=production"},
 		{"ENV=prod", "ENV", "prod", "ENV=prod"},
 		{"ENV=PRODUCTION", "ENV", "PRODUCTION", "ENV=production"},
@@ -283,13 +295,15 @@ func TestDevAuthRejectedInProductionAndTunnel(t *testing.T) {
 		})
 	}
 
-	t.Run("local permitido", func(t *testing.T) {
-		base(t)
-		t.Setenv("ENV", "development")
-		if _, err := config.Load(); err != nil {
-			t.Fatalf("AUTH_MODE=dev local deveria subir: %v", err)
-		}
-	})
+	for _, env := range []string{"development", "dev", "local", "test", "DEVELOPMENT"} {
+		t.Run("permitido com ENV="+env, func(t *testing.T) {
+			base(t)
+			t.Setenv("ENV", env)
+			if _, err := config.Load(); err != nil {
+				t.Fatalf("AUTH_MODE=dev com ENV=%s deveria subir: %v", env, err)
+			}
+		})
+	}
 
 	t.Run("jwt em production", func(t *testing.T) {
 		base(t)
@@ -384,6 +398,7 @@ func TestIsProduction(t *testing.T) {
 
 func TestLogLevelParsing(t *testing.T) {
 	t.Setenv("AUTH_MODE", "dev")
+	t.Setenv("ENV", "test")
 	t.Setenv("AI_PROVIDER", "claude")
 	t.Setenv("ANTHROPIC_API_KEY", "sk-ant-teste")
 	for value, want := range map[string]string{

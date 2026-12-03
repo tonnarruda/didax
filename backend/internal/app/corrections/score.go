@@ -136,7 +136,8 @@ func commentsFor(sent []ports.OpenGradeItem, fromAI map[int]string) map[int]stri
 func allKeysFromAssessmentItems(items []assessment.AssessmentItem) []correction.ItemKey {
 	keys := make([]correction.ItemKey, 0, len(items))
 	for i, item := range items {
-		keys = append(keys, correction.ItemKey{ItemIndex: i, Points: item.Points, Answer: item.Answer, Type: string(item.Type)})
+		keys = append(keys, correction.ItemKey{ItemIndex: i, Points: item.Points, Answer: item.Answer, Type: string(item.Type),
+			QuestionID: item.QuestionID, SkillCodes: item.SkillCodes})
 	}
 	return keys
 }

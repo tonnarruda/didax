@@ -16,6 +16,9 @@ import GenerateExamForm, {
 import QuestionBankPicker, { bankQuestionToItem } from '../components/QuestionBankPicker.jsx'
 import QuestionCard from '../components/QuestionCard.jsx'
 import QuestionEditor from '../components/QuestionEditor.jsx'
+import SkillResultsPanel from '../components/SkillResultsPanel.jsx'
+import { acceptSuggestion, dismissSuggestion } from '../lib/questionEdit.js'
+import { missingSkillsNotice } from '../lib/skillCoverage.js'
 import { IconChevronLeft, IconDownload, IconPlus, IconQuestionBank, IconSparkles } from '../components/icons/Icons.jsx'
 import ExportExamModal from '../components/ExportExamModal.jsx'
 import { PanelError, PanelLoading } from '../components/PanelState.jsx'
@@ -354,6 +357,11 @@ export default function AssessmentEditorPage() {
               {' '}• A nota do aluno será convertida para escala 0–10
             </p>
           )}
+          {!readOnly && missingSkillsNotice(form.items) && (
+            <p className="module-list__meta module-list__meta--warn" style={{ marginBottom: 12 }}>
+              {missingSkillsNotice(form.items)}
+            </p>
+          )}
           <div className="qcard-list">
             {form.items.length === 0 && <p className="module-list__meta">{readOnly ? 'Nenhuma questão nesta avaliação.' : 'Adicione ao menos uma questão para publicar.'}</p>}
             {form.items.map((item, index) => (
@@ -373,6 +381,9 @@ export default function AssessmentEditorPage() {
                   question={item}
                   index={index}
                   showPoints
+                  flagMissingSkills={!readOnly}
+                  onAcceptSuggestion={readOnly ? undefined : (code) => updateItem(index, acceptSuggestion(item, code))}
+                  onDismissSuggestion={readOnly ? undefined : (code) => updateItem(index, dismissSuggestion(item, code))}
                   onEdit={readOnly ? undefined : () => setEditingIndex(index)}
                   onRemove={readOnly || gradingLocked ? undefined : () => removeItem(index)}
                 />
@@ -381,6 +392,12 @@ export default function AssessmentEditorPage() {
           </div>
         </section>
       </form>
+      {!isNew && submissions > 0 && (
+        <SkillResultsPanel
+          assessmentId={id}
+          classes={(classes?.items ?? []).filter((item) => form.class_ids.includes(item.id))}
+        />
+      )}
       {generating && (
         <GenerateAssessmentModal
           form={generateForm}

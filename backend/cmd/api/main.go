@@ -157,6 +157,11 @@ func runWithContext(rootCtx context.Context) error {
 	}
 	questionsSvc := questions.New(questionRepo, contentAI, clock, ids)
 	assessmentsSvc := assessments.New(assessmentRepo, contentAI, clock, ids, classRepo)
+	if bnccCatalog != nil && bnccCatalog.Len() > 0 {
+		// Códigos BNCC de questões e avaliações conferidos no catálogo (F1-15).
+		questionsSvc.SetCatalog(bnccCatalog)
+		assessmentsSvc.SetCatalog(bnccCatalog)
+	}
 	materialRepo, ok := repo.(ports.MaterialRepository)
 	if !ok {
 		return fmt.Errorf("repositório sem suporte a materiais")
@@ -191,6 +196,9 @@ func runWithContext(rootCtx context.Context) error {
 	assessmentsSvc.WithChangeLock(gradebookSvc)
 	classesSvc.WithAttendanceLock(gradebookSvc)
 	reportsSvc := reports.New(correctionRepo, assessmentRepo, classRepo).WithClock(clock.Now)
+	if bnccCatalog != nil && bnccCatalog.Len() > 0 {
+		reportsSvc.WithCatalog(bnccCatalog) // descrição oficial no resultado por habilidade (F1-14)
+	}
 	librarySvc := library.New(repo, assessmentRepo, materialRepo)
 	chatRepo, ok := repo.(ports.AIChatRepository)
 	if !ok {
@@ -484,20 +492,12 @@ func buildAI(cfg config.Config, log *slog.Logger) (contentAI, error) {
 }
 
 func loadBNCC(log *slog.Logger) (*bncc.Catalog, error) {
-	candidates := []string{
-		"data/bncc.json",
-		"backend/data/bncc.json",
+	cat, path, err := bncc.LoadFirst(bncc.DefaultPaths...)
+	if err != nil {
+		return nil, err
 	}
-	var last error
-	for _, path := range candidates {
-		cat, err := bncc.Load(path)
-		if err == nil {
-			log.Info("bncc carregada", slog.String("path", path))
-			return cat, nil
-		}
-		last = err
-	}
-	return nil, fmt.Errorf("carregar bncc.json: %w", last)
+	log.Info("bncc carregada", slog.String("path", path))
+	return cat, nil
 }
 
 func usageReader(repo ports.Repository) ports.AIUsageReader {

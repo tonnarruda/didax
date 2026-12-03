@@ -21,6 +21,7 @@ export function bankQuestionToItem(question) {
     question_id: question.id,
     difficulty: question.difficulty || 'medium',
     skill_codes: [...(question.skill_codes ?? [])],
+    suggested_skill_codes: [...(question.suggested_skill_codes ?? [])],
   }
 }
 

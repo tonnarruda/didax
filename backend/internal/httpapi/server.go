@@ -287,6 +287,7 @@ func (s *Server) Handler() http.Handler {
 	authed.HandleFunc("DELETE /v1/assessments/{id}", s.deleteAssessment)
 	authed.HandleFunc("POST /v1/assessments/{id}/publish", s.publishAssessment)
 	authed.HandleFunc("GET /v1/assessments/{id}/export", s.exportAssessment)
+	authed.HandleFunc("GET /v1/assessments/{id}/skill-results", s.assessmentSkillResults)
 
 	authed.HandleFunc("POST /v1/materials", s.createMaterial)
 	authed.HandleFunc("GET /v1/materials", s.listMaterials)
@@ -448,6 +449,29 @@ func (s *Server) health(w http.ResponseWriter, _ *http.Request) {
 func (s *Server) searchBNCC(w http.ResponseWriter, r *http.Request) {
 	if s.bncc == nil {
 		writeJSON(w, http.StatusOK, map[string]any{"items": []map[string]string{}})
+		return
+	}
+	// codes=EF05MA03,EF05MA04 devolve a descrição oficial dos códigos pedidos,
+	// para a tela mostrar o que cada habilidade significa ao passar o mouse.
+	// Código que não existe no catálogo não volta.
+	if raw := strings.TrimSpace(r.URL.Query().Get("codes")); raw != "" {
+		codes := strings.Split(raw, ",")
+		if len(codes) > 100 {
+			s.writeError(w, r, lessonplan.Invalid("no máximo 100 códigos",
+				lessonplan.FieldError{Field: "codes", Reason: "too_many"}))
+			return
+		}
+		out := make([]map[string]string, 0, len(codes))
+		seen := map[string]bool{}
+		for _, code := range codes {
+			skill, ok := s.bncc.Lookup(code)
+			if !ok || seen[skill.Code] {
+				continue
+			}
+			seen[skill.Code] = true
+			out = append(out, map[string]string{"code": skill.Code, "description": skill.Description})
+		}
+		writeJSON(w, http.StatusOK, map[string]any{"items": out})
 		return
 	}
 	q := strings.TrimSpace(r.URL.Query().Get("q"))
@@ -1011,6 +1035,21 @@ func (s *Server) reportSummary(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	result, err := s.reports.Summary(r.Context(), actorFrom(r.Context()), strings.TrimSpace(r.URL.Query().Get("class_id")))
+	if err != nil {
+		s.writeError(w, r, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, result)
+}
+
+// assessmentSkillResults devolve o resultado da avaliação por habilidade
+// BNCC (F1-14); class_id opcional restringe a uma turma.
+func (s *Server) assessmentSkillResults(w http.ResponseWriter, r *http.Request) {
+	if s.reports == nil {
+		s.writeError(w, r, lessonplan.Internal("módulo de relatórios indisponível", nil))
+		return
+	}
+	result, err := s.reports.AssessmentSkills(r.Context(), actorFrom(r.Context()), r.PathValue("id"), r.URL.Query().Get("class_id"))
 	if err != nil {
 		s.writeError(w, r, err)
 		return

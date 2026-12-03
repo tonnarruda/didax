@@ -45,9 +45,13 @@ type Question struct {
 	Subject    string
 	Grade      string
 	SkillCodes []string
-	Tags       []string
-	CreatedAt  time.Time
-	UpdatedAt  time.Time
+	// SuggestedSkillCodes são habilidades sugeridas pela IA que o professor
+	// ainda não aceitou (F1-17). Não entram em nenhum resultado por
+	// habilidade: só SkillCodes conta.
+	SuggestedSkillCodes []string
+	Tags                []string
+	CreatedAt           time.Time
+	UpdatedAt           time.Time
 }
 
 // Input contém os dados editáveis de uma questão.
@@ -60,7 +64,9 @@ type Input struct {
 	Subject    string
 	Grade      string
 	SkillCodes []string
-	Tags       []string
+	// SuggestedSkillCodes: sugestões da IA ainda não aceitas (F1-17).
+	SuggestedSkillCodes []string
+	Tags                []string
 }
 
 // Patch contém uma atualização parcial.
@@ -73,7 +79,10 @@ type Patch struct {
 	Subject    *string
 	Grade      *string
 	SkillCodes *[]string
-	Tags       *[]string
+	// SuggestedSkillCodes troca as sugestões pendentes: aceitar uma sugestão é
+	// tirá-la daqui e pô-la em SkillCodes; descartar é só tirá-la daqui.
+	SuggestedSkillCodes *[]string
+	Tags                *[]string
 }
 
 // New cria uma questão validada.
@@ -85,7 +94,8 @@ func New(id, tenantID, ownerID string, in Input, now time.Time) (*Question, erro
 	return &Question{
 		ID: id, TenantID: tenantID, OwnerID: ownerID, Prompt: in.Prompt, Type: in.Type,
 		Choices: in.Choices, Answer: in.Answer, Difficulty: in.Difficulty,
-		Subject: in.Subject, Grade: in.Grade, SkillCodes: in.SkillCodes, Tags: in.Tags,
+		Subject: in.Subject, Grade: in.Grade, SkillCodes: in.SkillCodes,
+		SuggestedSkillCodes: in.SuggestedSkillCodes, Tags: in.Tags,
 		CreatedAt: now, UpdatedAt: now,
 	}, nil
 }
@@ -95,7 +105,7 @@ func (q *Question) Update(p Patch, now time.Time) error {
 	in := Input{
 		Prompt: q.Prompt, Type: q.Type, Choices: q.Choices, Answer: q.Answer,
 		Difficulty: q.Difficulty, Subject: q.Subject, Grade: q.Grade,
-		SkillCodes: q.SkillCodes, Tags: q.Tags,
+		SkillCodes: q.SkillCodes, SuggestedSkillCodes: q.SuggestedSkillCodes, Tags: q.Tags,
 	}
 	if p.Prompt != nil {
 		in.Prompt = *p.Prompt
@@ -121,6 +131,9 @@ func (q *Question) Update(p Patch, now time.Time) error {
 	if p.SkillCodes != nil {
 		in.SkillCodes = *p.SkillCodes
 	}
+	if p.SuggestedSkillCodes != nil {
+		in.SuggestedSkillCodes = *p.SuggestedSkillCodes
+	}
 	if p.Tags != nil {
 		in.Tags = *p.Tags
 	}
@@ -130,7 +143,7 @@ func (q *Question) Update(p Patch, now time.Time) error {
 	}
 	q.Prompt, q.Type, q.Choices, q.Answer = in.Prompt, in.Type, in.Choices, in.Answer
 	q.Difficulty, q.Subject, q.Grade = in.Difficulty, in.Subject, in.Grade
-	q.SkillCodes, q.Tags, q.UpdatedAt = in.SkillCodes, in.Tags, now
+	q.SkillCodes, q.SuggestedSkillCodes, q.Tags, q.UpdatedAt = in.SkillCodes, in.SuggestedSkillCodes, in.Tags, now
 	return nil
 }
 
@@ -141,6 +154,7 @@ func normalize(in Input) Input {
 	in.Grade = strings.TrimSpace(in.Grade)
 	in.Choices = normalizeList(in.Choices)
 	in.SkillCodes = normalizeList(in.SkillCodes)
+	in.SuggestedSkillCodes = PendingSuggestions(normalizeList(in.SuggestedSkillCodes), in.SkillCodes)
 	in.Tags = normalizeList(in.Tags)
 	return in
 }
@@ -190,4 +204,40 @@ func contains(values []string, value string) bool {
 		}
 	}
 	return false
+}
+
+// PendingSuggestions tira das sugestões da IA as que já são habilidades
+// confirmadas e as repetidas (F1-17): aceitar uma sugestão a faz sumir
+// daqui mesmo que o cliente não a tenha tirado.
+func PendingSuggestions(suggested, confirmed []string) []string {
+	skip := make(map[string]bool, len(confirmed)+len(suggested))
+	for _, code := range confirmed {
+		skip[code] = true
+	}
+	out := make([]string, 0, len(suggested))
+	for _, code := range suggested {
+		if !skip[code] {
+			skip[code] = true
+			out = append(out, code)
+		}
+	}
+	return out
+}
+
+// SplitAISkills separa os códigos devolvidos pela IA (F1-17): os que o
+// professor pediu no briefing já são escolha dele e entram confirmados; os
+// demais ficam como sugestão até o professor aceitar.
+func SplitAISkills(fromAI, requested []string) (confirmed, suggested []string) {
+	asked := make(map[string]bool, len(requested))
+	for _, code := range requested {
+		asked[code] = true
+	}
+	for _, code := range fromAI {
+		if asked[code] {
+			confirmed = append(confirmed, code)
+		} else {
+			suggested = append(suggested, code)
+		}
+	}
+	return confirmed, suggested
 }

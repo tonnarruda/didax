@@ -1,0 +1,374 @@
+# TASKS: Evolução do DIDAX conforme o PRD
+
+Este arquivo deriva de [new_prd.md](../../new_prd.md) e do [mapa de lacunas](gap-analysis.md), ambos de 2026-12-03.
+Ele **evolui o sistema atual**. Não é uma reescrita: o backend já segue uma arquitetura em camadas (domínio, portas e adaptadores), e o PRD manda preservar o que existe.
+
+`[x]` concluído · `[~]` concluído, verificação pendente · `[ ]` não feito
+
+**Tamanho:** P (até 2 dias) · M (3 a 5 dias) · G (1 a 2 semanas). São estimativas para 1 dev e servem para ordenar o trabalho, não como prazo.
+
+**Prioridade para competir:** o diferencial do PRD (§17) é o ciclo avaliação → diagnóstico → recuperação → reavaliação. Os dados de base já estão no banco (nota por questão + habilidade por questão). Por isso **o resultado por habilidade (F1-14) foi antecipado** para a Fase 1. É a entrega mais barata que já mostra o diferencial numa demonstração para a escola.
+
+---
+
+## Decisões a tomar antes de codar
+
+Cada decisão bloqueia as tarefas indicadas.
+
+- [x] **D1. Banco de dados para a parte analítica: Mongo** (2026-12-03).
+  - **Consequência:** F1-08 e F2-01 usam coleções de fatos pré-calculadas, atualizadas quando uma correção muda, em vez de calcular tudo a cada consulta.
+- [x] **D2. Critérios pedagógicos padrão: aprovados pelo produto** (2026-12-03). Todos podem ser ajustados por escola. Bloqueia F1-07 e F2-02.
+  - **Aluno em atenção:** média abaixo de **6,0** no período.
+  - **Evidência suficiente:** **3 ou mais questões em 2 ou mais avaliações** da habilidade. Abaixo disso, o resultado é "evidência insuficiente".
+  - **Dificuldade identificada:** acerto abaixo de **50%**, com evidência suficiente.
+  - **Hipótese de dificuldade:** acerto abaixo de 50% sem evidência suficiente, ou acerto entre **50% e 70%**.
+  - **Pendente:** validação pedagógica com a coordenação da escola piloto antes de o diagnóstico (F2-02) ir para produção (PRD §15).
+  - Todos os valores podem ser ajustados por escola.
+- [x] **D3. Diretor vê a escola inteira; o coordenador vê só as turmas sob sua responsabilidade** (2026-12-03).
+  - **Consequência:** hoje o coordenador vê a escola toda (`CanViewTenant`), e não existe vínculo entre coordenador e turma. Esse vínculo é criado na nova tarefa F1-01b.
+  - **Granularidade: por turma** (2026-12-03).
+- [~] **D4. Plano do Atlas.** A migração para um plano pago já está no roadmap, ainda sem data (2026-12-03).
+  - **Por quê:** o M0, gratuito, não tem backup automático e tem limite de armazenamento.
+  - **Prazo proposto:** em vez de uma data, um gatilho: **migrar antes de a escola piloto lançar a primeira nota.**
+  - Bloqueia F0-02 e F3-04.
+- [~] **D5. Escola piloto: uma escola com cerca de 1.000 alunos** (2026-12-03), dentro do público do PRD.
+  - **Pendente:** quem na coordenação dessa escola valida D2 e F1-06.
+  - **Risco:** com uma escola só, a validação reflete o jeito dessa escola. Considerar uma segunda escola piloto antes de fechar a Fase 2.
+  - **Meta de desempenho:** usar 1.000 alunos como volume de referência nos testes de carga de F1-08.
+
+---
+
+## Fase 0: Fundação
+
+São riscos que já existem em produção, ou que bloqueiam as fases seguintes. Não estão no PRD.
+
+- [ ] **F0-01 · Guardar digitalizações e áudios em object storage** · M · **urgente**
+  - **Problema:** o disco do Render é efêmero, e as digitalizações de correção e os áudios de fluência somem a cada deploy (`render.yaml:21-22`).
+  - **Solução:** usar S3 ou R2 por trás de uma porta `BlobStore`, mantendo a criptografia que já existe (`BLOB_ENCRYPTION_KEY`).
+  - **Aceite:** um arquivo enviado antes de um deploy continua legível depois dele.
+- [ ] **F0-02 · Backup e teste de restauração do Mongo** · P · depende de D4
+  - **Aceite:** existe backup diário automático, e uma restauração foi testada e documentada.
+- [x] **F0-03 · Modo dev bloqueado por padrão** · P
+  - [x] `AUTH_MODE=dev` só é aceito com `ENV` igual a `development`, `dev`, `local` ou `test`, sem diferenciar maiúsculas (`internal/config/config.go`, `denyDevAuthReason`).
+    - Com `ENV` ausente ou com outro valor (`staging`, `homolog`, `production`…), o boot falha com uma mensagem que diz como liberar.
+    - A trava do túnel (`NGROK*`) continua valendo.
+  - [x] Testes: os que usam o modo dev passaram a declarar `ENV=test`. Entraram casos de recusa (`ENV` ausente, `staging`, `homolog`) e de aceite (os quatro valores e `DEVELOPMENT`).
+    - Falsificação: com a regra antiga (só `production` recusa), os 3 casos novos de recusa falham.
+    - No binário real: sem `ENV` o boot é recusado com a mensagem; com `ENV=development` a configuração passa.
+  - [x] README do backend atualizado.
+  - Não afeta o CI, o e2e nem o `make run`: todos usam `AUTH_MODE=jwt`. Produção roda com `jwt` e `ENV=production` (`render.yaml`).
+
+- [ ] **F0-04 · Isolamento entre escolas garantido pela infraestrutura** · G
+  - **Problema:** cada consulta aplica o `tenant_id` à mão.
+  - **Solução:** criar um acesso a coleção com escopo, que lê o tenant do contexto e o injeta em todo filtro, insert e update. Migrar os repositórios aos poucos.
+  - Corrigir as concessões de crédito buscadas só por `_id` (`adapters/mongo/credits.go:209,220,232`).
+  - Escrever testes que tentam acessar dados de outra escola em **todos** os módulos: turmas, materiais, avaliações, correções, fluência, boletim e questões. Hoje só os planos de aula têm.
+  - **Aceite:** um teste genérico percorre todos os repositórios e falha se algum acessar dados de outra escola.
+- [ ] **F0-05 · Matriz de permissões única** · M
+  - **Problema:** só os planos têm matriz completa (`domain/lessonplan/permissions.go`). Os outros módulos usam `CanCreate`, `CanViewTenant` e `ReadOwnerFilter` espalhados pelo código.
+  - **Solução:** extrair um pacote `domain/access` com papel × capacidade × recurso, e corrigir as questões, hoje visíveis só para o dono (`adapters/mongo/s2.go:113`).
+  - **Aceite:** um teste em tabela cobre papel × ação × módulo.
+  - **Pré-requisito** de F1-01 (diretor) e F4-02 (responsável).
+- [ ] **F0-06 · Auditoria para usuários da escola** · M
+  - **Solução:** registrar quem fez, a escola, a operação, a data, o valor anterior e o novo, e a origem (PRD §10.5).
+  - **Operações cobertas:** lançar e alterar nota, publicar avaliação, fechar período, alterar configuração da escola.
+  - **Reaproveitar:** o modelo de `domain/operator`.
+- [ ] **F0-07 · Observabilidade** · P
+  - Monitorar erros com Sentry ou equivalente, no backend e no frontend.
+  - Propagar um request-id nos logs.
+  - Fazer o `healthz` verificar o Mongo.
+- [x] **F0-08 · Congelar o dado de avaliação** · M · **pré-requisito de toda a Fase 2** (PRD §14: "não iniciar diagnóstico sem qualidade dos dados")
+  - [x] Cada `ItemScore` passou a guardar uma cópia de `QuestionID` e `SkillCodes` da questão, feita no momento da correção (`domain/correction/item_score.go`, `app/corrections/score.go`).
+    - A cópia vale nos quatro caminhos de correção: pelo gabarito, questão a questão, por digitalização e por nota total.
+    - No Mongo, os campos ficam em `item_scores.question_id` e `item_scores.skill_codes` (`adapters/mongo/s3.go`).
+  - [x] **Decisão de implementação:** a avaliação ganhou uma cópia das habilidades, em vez de bloqueio ou versionamento.
+    - Editar as habilidades da prova continua permitido, como já era (`ItemsChangeGrading`), e não altera mais o histórico.
+    - Corrigir a submissão de novo grava as habilidades vigentes naquele momento.
+  - [x] `Submission.HasItemDetail()` indica que a correção está concluída, tem a nota de cada questão e tem a cópia das habilidades (`DetailVersion >= DetailWithSnapshot`, gravado no Mongo como `detail_version`). O diagnóstico (F2-01) deve usar só essas submissões.
+  - [x] Testes: `app/corrections/snapshot_test.go` (cópia, edição posterior, slice independente, nota total sem detalhe) e um teste de ida e volta no Mongo em `adapters/mongo/mongo_modules_test.go`.
+    - Falsificação executada: sem a cópia, `TestGradingSnapshotsQuestionAndSkills` e `TestEditingSkillsAfterGradingKeepsHistory` falham. Com o slice compartilhado, `TestSnapshotDoesNotShareSliceWithAssessment` falha.
+  - [x] **Decisão (2026-12-03): as correções antigas não serão preenchidas.** Elas ficam com `detail_version` zerado e não entram no diagnóstico.
+  - [x] **Decisão (2026-12-03): a nota total passa a ser recusada em prova com questões**, com erro 409.
+    - Prova sem questões, ou que não existe mais, continua aceitando a nota total.
+    - Nota fora de 0 a 10 continua dando 422, verificado antes do 409.
+    - Implementado em `ensureTotalGradeAllowed` (`app/corrections/service.go`).
+    - Na tela, isso só acontece quando a prova falha ao carregar (`frontend/src/pages/CorrectionsPage.jsx:114-117`). O professor passa a ver o erro em vez de perder o detalhe.
+    - Oito testes que davam nota total em prova com questões passaram a dar os pontos questão a questão, com a mesma nota final. O teste de correção antiga grava o dado direto no repositório, como os dados reais.
+    - Falsificação: sem a recusa, `TestTotalGradeRefusedWhenAssessmentHasItems` falha. Sem a checagem de versão, `TestDetailWithoutSnapshotVersionIsExcluded` falha.
+- [ ] **F0-09 · Contrato da API e tipos gerados no frontend** · M · contínuo
+  - Completar o `openapi.yaml` (hoje cobre 37 de cerca de 135 caminhos) **módulo a módulo, à medida que cada um for tocado**.
+  - Gerar o cliente TypeScript a partir dele (openapi-typescript ou orval).
+  - Adotar TanStack Query nas telas novas.
+  - **Aceite:** no CI, um teste falha se houver rota registrada sem entrada no OpenAPI.
+- [ ] **F0-10 · Redução de duplicação (oportunista)** · contínuo
+  - Ao tocar um módulo, trocar o teste com `memrepo` por teste com Mongo real (o CI já sobe Mongo) e apagar o adaptador em memória correspondente.
+  - Dividir `httpapi/server.go` (1.299 linhas) em um arquivo de rotas por módulo.
+  - Unificar `formatCredits` e `initials` no frontend.
+  - **Regra:** não abrir tarefa só de refatoração. Refatorar dentro de uma tarefa de produto.
+
+---
+
+## Fase 1: Gestão e visibilidade (P0)
+
+### Estrutura acadêmica
+
+- [ ] **F1-01 · Papel Diretor** · M · depende de F0-05 e D3
+  - Hoje a interface manda cadastrar diretor como coordenador (`frontend/src/backoffice/AddUserForm.jsx:72`).
+  - **Aceite:** o diretor tem login, menu próprio e só leitura dos indicadores da escola.
+- [ ] **F1-01b · Vínculo coordenador × turmas (ou segmento)** · M · depende de F0-05 e D3
+  - Hoje o coordenador vê a escola inteira (`CanViewTenant`, `domain/lessonplan/permissions.go:52-53`).
+  - **Solução:** o administrador atribui turmas, ou um segmento, a cada coordenador. Dashboards, relatórios e diagnósticos do coordenador passam a ser filtrados por esse vínculo.
+  - **Migração:** coordenadores sem vínculo continuam vendo tudo até o administrador configurar. Assim ninguém perde acesso no dia do deploy.
+  - **Atribuição em lote:** o administrador seleciona várias turmas (por exemplo, todas do 6º ano) e as atribui a um coordenador de uma vez.
+  - **Virada do ano letivo:** ao criar as turmas do ano novo, o sistema oferece copiar as atribuições do ano anterior. Isso evita refazer o trabalho turma por turma todo ano.
+  - **Aceite:** um coordenador com a turma A atribuída recebe 404 ao abrir a turma B.
+- [ ] **F1-02 · Turma com vários professores e várias disciplinas** · G
+  - Novo vínculo `turma × disciplina × professor`, substituindo `OwnerID` e `Subject` únicos (`domain/classroom/class.go:30,33`).
+  - Migração: os dados atuais viram um vínculo cada.
+  - O sistema impede vínculos duplicados.
+  - O professor vê as turmas em que tem algum vínculo.
+  - **Impacto:** toda verificação "dono da turma" passa a ser "tem vínculo".
+- [ ] **F1-03 · Situação da turma** · P
+  - Estados ativa, encerrada e arquivada. Turma encerrada fica fora dos indicadores do período corrente.
+- [ ] **F1-04 · Cadastro de turmas pelo administrador** · P
+  - Hoje o administrador que cria uma turma vira o dono dela (`app/classes/service.go:77-80`). Depois de F1-02, o admin cria a turma e atribui os professores.
+- [ ] **F1-05 · Histórico de avaliações da turma** · P
+  - Corrigir a tela, que lista avaliações sem filtrar pela turma (`frontend/src/pages/ClassDetailPage.jsx:77`).
+
+### Indicadores e dashboards
+
+- [ ] **F1-06 · Catálogo de indicadores** · P
+  - Um documento `specs/019-evolucao-prd/indicadores.md` com nome, definição, fórmula, ponderação e o que conta como "válido" para cada indicador (PRD §6.2).
+  - **Aprovado pela coordenação piloto antes de codar F1-08.**
+- [ ] **F1-07 · Critério configurável de "aluno em atenção"** · P · depende de D2
+  - Substituir o `riskThreshold = 6.0` fixo (`app/reports/service.go:16`) por uma configuração da escola com histórico de alteração (via F0-06).
+- [ ] **F1-08 · Serviço de indicadores único** · G · depende de D1 e F1-06
+  - Um só módulo `app/analytics` calcula todos os indicadores, para que cada dashboard e relatório não refaça a própria conta.
+  - Média ponderada pelos pontos, reaproveitando `app/gradebook/compute.go`. O relatório atual tira média simples (`app/reports/service.go:146`).
+  - Filtros por período (bimestres de `domain/term`), turma, disciplina e série.
+  - Cada resultado traz `atualizado_em` e a quantidade de avaliações e de alunos válidos, e devolve um estado vazio explícito.
+  - Cada número permite chegar aos registros de origem.
+  - **Meta (PRD §10.3):** p95 abaixo de 3 s no volume de uma escola de 1.500 alunos.
+- [ ] **F1-09 · Dashboard do professor** · M · depende de F1-08
+  - Total de alunos, atividades, avaliações e avaliações corrigidas.
+  - Média por turma.
+  - Alunos em atenção.
+- [ ] **F1-10 · Dashboard do coordenador** · M · depende de F1-08
+  - Contagens reais de turmas, professores e alunos. Hoje "professores" conta quem criou conteúdo (`app/home/coordinator.go:132`).
+  - Desempenho por turma e por disciplina.
+  - Distribuição de notas.
+  - Alunos abaixo do critério.
+- [ ] **F1-11 · Dashboard do diretor** · M · depende de F1-01 e F1-08
+  - Visão geral da escola.
+  - Evolução por bimestre.
+  - Desempenho por série e por disciplina.
+  - Comparação entre turmas.
+
+### Relatórios
+
+- [ ] **F1-12 · Seis relatórios do PRD §6.3** · G · depende de F1-08
+  - Os relatórios são por turma, por disciplina, por aluno (visão do professor), por avaliação, por professor e de evolução por período.
+  - Todos usam o serviço de indicadores (sem consulta própria).
+- [ ] **F1-13 · Exportação de relatório em PDF** · M
+  - Reaproveitar `pkg/pdfdoc`.
+  - O PDF é gerado a partir da mesma resposta da API que alimenta a tela.
+  - **Aceite:** um teste compara os números da tela com os do PDF para os mesmos filtros.
+
+### BNCC
+
+- [x] **F1-14 · Resultado da avaliação por habilidade** · M · **antecipado da Fase 2**
+  - [x] **Domínio:** `correction.SummarizeSkills` (`domain/correction/skill_result.go`).
+    - Soma pontos e máximo por habilidade, só das correções com detalhe (`HasItemDetail`), usando a cópia das habilidades feita na correção (F0-08), nunca as habilidades atuais da prova.
+    - Questão ligada a 2 habilidades conta inteira em cada uma.
+    - Ordem: do pior para o melhor resultado.
+    - Também informa as correções pendentes, as correções sem detalhe e as questões sem habilidade.
+  - [x] **Serviço:** `reports.AssessmentSkills`, com a descrição oficial do catálogo.
+    - Aluno recebe 403. Professor vê as próprias avaliações; coordenação e administração veem as da escola.
+    - Filtro opcional por turma.
+  - [x] **API:** `GET /v1/assessments/{id}/skill-results?class_id=`.
+  - [x] **Tela:** painel "Resultado por habilidade" no editor da avaliação, quando há envios (`SkillResultsPanel.jsx`).
+    - Cada linha mostra código, descrição, questões, alunos, porcentagem e barra.
+    - Filtro de turma quando a avaliação é de mais de uma turma.
+    - Notas explicam o que ficou de fora (`lib/skillResults.js`).
+  - [x] Testes: domínio, serviço (cálculo, filtro de turma, histórico depois de editar a prova, acesso por papel e por escola), HTTP e `skillResults.test.js`.
+    - Falsificação: contar correção sem detalhe, deixar o aluno ver e deixar outro professor ver fazem os testes falharem.
+  - [x] **Verificação visual (2026-12-03)**, pelo navegador (Playwright MCP), com 2 turmas, 6 alunos, 5 correções concluídas e 1 pendente. Os esperados foram calculados no script, a partir das respostas.
+    - TC-01: o geral bate (EF05MA04 40%, EF05MA07 40%, EF05MA03 50%, EF05MA02 60%), com as notas corretas.
+    - TC-02: o filtro 5º B bate (0%, 25%, 37,5%, 50%) e envia `class_id`.
+    - TC-03: em 768 px, a descrição longa ocupa 70% da linha, sem sobrepor a porcentagem.
+    - TC-04: a coordenação vê o mesmo resultado, em modo leitura.
+    - **Corrigido durante o teste:** o seletor de turma ocupava toda a largura e quebrava o título em 2 linhas.
+  - [ ] O OpenAPI não documenta a rota (fica para a F0-09, junto com o módulo de avaliações).
+
+- [x] **F1-15 · Conferir os códigos da BNCC contra o catálogo** · P
+  - [x] **Contrato único:** `ports.SkillCatalog` (`internal/ports/bncc.go`). `plans` e `aichat` deixaram de repetir a interface e usam um alias para ela.
+  - [x] **Código digitado pelo professor:** código inexistente é recusado com 422, no campo `skill_codes` ou `items.N.skill_codes`, e a mensagem lista os códigos não encontrados.
+    - Vale para criar e editar questões, criar e editar avaliações, e para os códigos do pedido de geração.
+    - Os códigos aceitos voltam na grafia oficial e sem repetição.
+    - Implementado em `ports.ValidateSkillCodes`.
+  - [x] **Código que o registro já tinha:** é tolerado. Editar outra coisa numa questão ou avaliação antiga não fica bloqueado por um código que já estava gravado antes da checagem. Um código novo inválido continua sendo recusado.
+  - [x] **Código devolvido pela IA:** código inexistente é removido, como já acontecia nos planos (P2.5), via `ports.CheckSkillCodes`.
+  - [x] Ligado em `cmd/api/main.go`. Sem catálogo carregado, nada é conferido, como nos planos.
+  - [x] Testes: `internal/ports/bncc_test.go`, `internal/app/questions/bncc_test.go` e `internal/app/assessments/bncc_test.go`.
+    - Falsificação: sem a recusa, 7 testes falham. Sem a tolerância, 3 falham. Sem o filtro da IA, 2 falham.
+  - [x] **Saneamento dos dados existentes (opção 2, decidida em 2026-12-03):** comandos `didax-admin bncc audit` e `didax-admin bncc fix`.
+    - **audit:** lista, em todas as escolas, as questões do banco e as questões das avaliações com grafia fora do padrão ou com código fora do catálogo. Não altera nada.
+    - **fix:** corrige só a grafia (`ef05ma03` vira `EF05MA03`, sem repetição), sem mexer em `updated_at`.
+    - Código fora do catálogo **nunca é removido**: só aparece no relatório, para alguém decidir.
+    - Regra em `ports.FixSkillCodes`, varredura em `adapters/mongo/bncc_sanitize.go`. O carregamento do catálogo passou a ser um só, `bncc.LoadFirst`, usado pela API e pela CLI.
+    - Testes: `TestFixSkillCodesOnlyFixesSpelling`, `TestSanitizeSkillCodes` (Mongo real) e `TestBNCCAuditAndFix` (CLI).
+    - Falsificação: se o fix remover código fora do catálogo, ou se o audit gravar no banco, os testes falham.
+  - [x] **Rodado em produção em 2026-12-03:** `bncc audit` no banco `didax`, a pedido do produto.
+    - Foram lidos 40 questões e 10 avaliações com código de habilidade, de 1 escola, somando 170 códigos (40 em questões e 130 em questões de avaliações).
+    - Resultado: **0 com grafia a corrigir e 0 fora do catálogo.** Por isso o `bncc fix` não foi executado: não havia nada para ele alterar.
+    - Relatório salvo em `tmp/claude/F1-15/prod-audit-antes.txt`, fora do repositório.
+
+- [x] **F1-16 · Filtro "questões sem habilidade"** · P
+  - [x] **API:** `GET /v1/questions?missing_skills=1` (ou `true`) devolve só as questões sem habilidade BNCC.
+    - Campo `ports.QuestionFilter.MissingSkills`, no Mongo como `skill_codes.0` sem `$exists`, e também no memrepo.
+  - [x] **Banco de questões:** seletor "Habilidade BNCC" ("Com e sem" / "Sem habilidade BNCC"), que entra em "Limpar filtros" e na paginação.
+  - [x] **Editor de avaliação:** aviso "A questão N não tem habilidade BNCC e fica fora do resultado por habilidade" (`frontend/src/lib/skillCoverage.js`).
+  - [x] **Cartão da questão:** marca "Sem habilidade BNCC", opcional (`flagMissingSkills`). Fica ligada no banco e no editor; na correção e na prova do aluno, fica desligada.
+  - [x] Testes: serviço, Mongo real, HTTP e `skillCoverage.test.js`.
+    - Falsificação: com o filtro ignorado no Mongo, no memrepo e na API, os três testes falham.
+    - Frontend: 209 testes, lint sem aviso novo e build ok.
+  - [x] **Verificação visual (2026-12-03)**, pelo navegador (Playwright MCP), em ambiente local com dados de teste: 4 casos, todos aprovados.
+    - TC-01: o filtro deixa 3 de 7 questões, todas com a marca, e a API recebe `missing_skills=1`.
+    - TC-02: a barra quebra em 2 linhas em 1024 px e em 768 px, sem sobreposição e sem rolagem horizontal; o enunciado longo quebra dentro do cartão.
+    - TC-03: o editor mostra o aviso "2, 4, 6", com a mesma fonte e margem de "Soma dos pesos".
+    - TC-04: associar a habilidade à questão 2 atualiza o aviso para "4, 6".
+    - Casos e evidências ficam fora do repositório, em `tmp/claude/F1-16/`.
+    - **Não verificado na tela:** a marca desligada na correção e na prova do aluno. Isso exige uma submissão de aluno; está coberto pelo valor padrão de `flagMissingSkills`.
+  - [ ] O OpenAPI não documenta as rotas de questões. Isso fica para a F0-09 (módulo inteiro), não para uma rota isolada.
+
+- [x] **F1-17 · Sugestão de habilidade pela IA com revisão humana** · M
+  - [x] **Campo novo** `SuggestedSkillCodes` / `suggested_skill_codes`, na questão do banco e na questão da avaliação (domínio, Mongo, memrepo e API).
+    - Só `skill_codes` conta: na cópia feita na correção (F0-08), no resultado por habilidade (F1-14) e no filtro "sem habilidade" (F1-16).
+    - Uma questão só com sugestão conta como sem habilidade.
+  - [x] **Geração por IA** (questões e avaliação): o código devolvido pela IA vira sugestão (`question.SplitAISkills`).
+    - Exceção: o código que o professor pediu no briefing nasce confirmado, porque a escolha foi dele.
+    - O código inventado continua sendo descartado (F1-15).
+  - [x] **Aceitar e descartar:** aceitar move o código para `skill_codes`; descartar só o tira da lista de sugestões.
+    - Uma sugestão que já foi confirmada sai da lista mesmo que o cliente não a tire (`question.PendingSuggestions`).
+    - As sugestões passam pelo catálogo (código inexistente sai).
+    - O aluno não vê as sugestões.
+  - [x] **Tela:** o cartão mostra "Sugestão da IA" (chip tracejado) com Aceitar e Descartar.
+    - No banco, a ação salva na hora.
+    - No editor, a ação vale ao salvar a avaliação.
+    - O seletor de questões do banco copia as sugestões para a prova.
+  - [x] Testes: serviço (pedida × sugerida, aceitar, aceitar só com `skill_codes`, descartar), Mongo real, HTTP e `questionEdit.test.js`.
+    - Falsificação: se aceitar não tirar a sugestão, ou se a IA gravar o código como confirmado, os testes falham.
+    - Três testes antigos foram ajustados de propósito: eles conferiam que o código da IA era gravado como confirmado.
+  - [x] **Verificação visual (2026-12-03):** 4 casos, todos aprovados.
+    - Sugestão separada da habilidade, com a mesma altura do chip confirmado, e a questão conta como sem habilidade.
+    - Aceitar no banco persiste depois de recarregar a página.
+    - Descartar remove a sugestão sem confirmar.
+    - No editor, aceitar a sugestão do item 2 atualiza o aviso para "questão 3", e o servidor grava o item 2 com `[EF05MA04]` e sem sugestões.
+  - [ ] **Dados existentes:** o que a IA gravou antes desta mudança continua como confirmado.
+    - Em produção, as 40 questões e 10 avaliações com código vieram, provavelmente, de geração por IA. Isso não foi verificado.
+    - Rebaixar esses códigos para sugestão é uma decisão de produto.
+  - [ ] O OpenAPI não documenta os campos (F0-09).
+
+**Fim da Fase 1:** as perguntas da §15 respondidas com a coordenação e a direção piloto, e o checklist da §16 completo.
+
+---
+
+## Fase 2: Diagnóstico e recuperação (P0, o diferencial)
+
+- [ ] **F2-01 · Fato de desempenho por habilidade** · G · depende de D1, F0-08 e F1-17
+  - Um registro por aluno × avaliação × questão × habilidade, com pontos, máximo, peso, data e período.
+  - Recalculado quando uma correção muda.
+  - Submissões `sem_detalhe` e habilidades não confirmadas ficam de fora (PRD §7.1).
+- [ ] **F2-02 · Motor de diagnóstico** · G · depende de D2
+  - Usa as regras do PRD §7.1: número mínimo de evidências, ponderação, nível de confiança, e a distinção entre `hipótese`, `dificuldade identificada` e `evidência insuficiente`.
+  - As regras são funções puras do domínio, com testes em tabela.
+  - Cada diagnóstico guarda as evidências usadas.
+  - **Aceite:** um teste de falsificação garante que uma única resposta errada nunca vira "dificuldade identificada".
+- [ ] **F2-03 · Telas de diagnóstico** · G
+  - **Por turma:** habilidades abaixo do critério.
+  - **Por aluno:** histórico de cada habilidade.
+  - **Na escola:** turmas com a mesma dificuldade.
+  - Em todas, é possível chegar às avaliações e questões que contribuíram.
+- [ ] **F2-04 · Lista de alunos em atenção por habilidade** · M
+  - Agrupada por habilidade, com filtros por turma, disciplina e período.
+  - Cada aluno sinalizado mostra as evidências.
+- [ ] **F2-05 · Observação pedagógica sobre o aluno** · M
+  - Nova entidade, que é dado sensível de menor (LGPD).
+  - Só professores da turma e a coordenação acessam, e todo acesso é auditado (F0-06).
+- [ ] **F2-06 · Atividade direcionada a alunos ou grupos** · M
+  - Avaliações e materiais passam a aceitar uma lista de `StudentIDs` além de `ClassIDs` (`domain/assessment/assessment.go:59`).
+  - O aluno fora da lista não vê a atividade.
+- [ ] **F2-07 · Recuperação gerada a partir do diagnóstico** · M · depende de F2-02 e F2-06
+  - Reaproveitar `Assessments.Generate`, que já aceita habilidades, dificuldade e quantidade (`app/assessments/service.go:251`).
+  - A atividade gerada guarda `DiagnosisID` e nasce como rascunho, que o professor aprova.
+- [ ] **F2-08 · Entidade Intervenção** · M
+  - Junta o diagnóstico de origem, os alunos, as atividades, o responsável e a situação.
+  - O coordenador acompanha as intervenções.
+- [ ] **F2-09 · Reavaliação e comparação antes/depois** · G · depende de F2-08
+  - Compara cada habilidade antes e depois da intervenção, no nível do aluno e no da turma.
+  - **Regra:** uma melhora isolada não conta como domínio da habilidade.
+  - O resultado original é preservado.
+- [ ] **F2-10 · Indicadores de qualidade da IA** · M
+  - Taxa de aprovação, taxa de edição antes de publicar e taxa de uso efetivo do que foi gerado (PRD §11).
+  - O custo por funcionalidade já existe em `domain/usage`.
+
+**Fim da Fase 2:** professores e coordenação piloto validam que o diagnóstico faz sentido pedagogicamente (§15).
+
+---
+
+## Fase 3: Personalização institucional (P1)
+
+- [ ] **F3-01 · Fila de jobs assíncronos** · M
+  - **Problema:** hoje toda chamada de IA roda dentro da requisição HTTP.
+  - **Solução:** uma fila persistida no Mongo, com worker, nova tentativa e status consultável.
+  - **Pré-requisito** de F3-03 e útil para a geração pesada.
+- [ ] **F3-02 · Biblioteca de documentos da escola** · G · depende de F0-01
+  - Upload, categorias, vínculo com disciplina e etapa, controle de acesso, versão ao substituir e busca por nome e categoria.
+  - Não confundir com a "biblioteca" atual, que é busca de conteúdos: **renomear uma das duas**.
+- [ ] **F3-03 · Processamento de documentos** · G · depende de F3-01
+  - Extração de texto, divisão em trechos e embeddings, com status processado ou falhou.
+- [ ] **F3-04 · IA com documentos da escola (RAG)** · G · depende de D4 e F3-03
+  - **Busca vetorial:** restrita à escola e ao que o usuário pode ver.
+  - **Citações:** a resposta mostra as referências usadas e separa o que veio dos documentos do que foi gerado.
+  - **Sem informação:** quando os documentos não bastam, a resposta diz isso.
+  - **Aceite:** um teste de falsificação confirma que um documento da escola A nunca aparece numa resposta para a escola B.
+- [ ] **F3-05 · Compartilhamento e modelos para todo conteúdo** · G
+  - Extrair o compartilhamento e a duplicação dos planos (`domain/lessonplan/plan.go:426-500`) para um módulo genérico.
+  - Aplicar a materiais, avaliações e questões, com conteúdo público para a escola ou privado, e "salvar como modelo".
+- [ ] **F3-06 · Configurações institucionais da IA** · M
+  - Etapas, disciplinas, diretrizes, critérios de dificuldade, padrão de linguagem e regras de uso.
+  - Injetadas nos prompts, com histórico de alteração (F0-06).
+
+---
+
+## Fase 4: Comunicação e integrações (P2)
+
+- [ ] **F4-01 · Notificações persistidas e por e-mail** · G
+  - Notificações gravadas, com motivo e data e sem repetição.
+  - Novos alertas: dificuldade recorrente, intervenção concluída e turma abaixo do critério.
+  - Envio por e-mail e preferências por tipo de notificação.
+- [ ] **F4-02 · Portal dos responsáveis** · G · depende de F0-05 e F4-03
+  - Papel `responsável` com vínculo ao aluno, que a escola pode revogar.
+  - A escola escolhe o que fica visível.
+  - **Exige** uma revisão da LGPD sobre dados de menores antes de começar.
+- [ ] **F4-03 · Direitos do titular (LGPD)** · M
+  - Exportar e excluir os dados de um aluno.
+  - Registrar finalidade e base legal.
+  - **Considerar antecipar:** a lei já vale hoje, independentemente da fase.
+- [ ] **F4-04 · Comparativos temporais** · M · depende de F1-08
+  - Comparar bimestres, semestres e anos.
+  - Sinalizar quando os períodos comparados têm quantidades diferentes de avaliações.
+- [ ] **F4-05 · Inteligência de gestão** · G · depende de F2-02 e F4-04
+  - Tendências, habilidades críticas da escola, alertas de risco e relatório executivo.
+  - Toda recomendação mostra a evidência que a sustenta.
+- [ ] **F4-06 · API pública e integrações** · G
+  - **Só depois** de levantar a demanda das escolas clientes (PRD §9.4).
+  - Chaves de API, webhooks e importação idempotente.
+
+---
+
+## Ordem de implementação
+
+A sequência completa, com as dependências, está em [ordem-implementacao.md](ordem-implementacao.md).
+
+**Alerta de prazo:** a Fase 0 não está no PRD e consome parte dos 60 dias da Fase 1. Com 1 dev, a Fase 1 completa fica mais perto de 90 dias. Esta estimativa é um palpite e precisa ser revista quando a equipe e as escolas piloto estiverem definidas.

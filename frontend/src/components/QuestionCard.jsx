@@ -1,5 +1,8 @@
 import { useState } from 'react'
 
+import { useSkillDescriptions } from '../hooks/useSkillDescriptions.js'
+import { skillTitle } from '../lib/skillDescriptions.js'
+
 import { IconChevronDown, IconPencil, IconTrash } from './icons/Icons.jsx'
 import './QuestionCard.css'
 
@@ -93,16 +96,27 @@ export default function QuestionCard({
   // Contexto extra no cabeçalho (ex.: disciplina, série, tipo), usado no banco
   // de questões, onde a questão aparece fora de uma avaliação.
   details = [],
+  // Marca "Sem habilidade BNCC" (F1-16): no banco de questões e no editor de
+  // avaliação, onde o professor ainda pode associar. Fora disso, só ruído.
+  flagMissingSkills = false,
+  // Sugestões da IA (F1-17): aparecem só onde o professor pode aceitar ou
+  // descartar, ou seja, quando os dois callbacks vêm.
+  onAcceptSuggestion,
+  onDismissSuggestion,
 }) {
   const [gabaritoOpen, setGabaritoOpen] = useState(defaultGabaritoOpen)
   const difficulty = question.difficulty || 'medium'
   const skills = question.skill_codes ?? []
+  const suggestions = question.suggested_skill_codes ?? []
+  const canReview = Boolean(onAcceptSuggestion && onDismissSuggestion)
   const choices = (question.choices ?? []).filter((v) => String(v).trim() !== '')
   const showChoices = question.type === 'mcq' || question.type === 'true_false'
   const options = question.type === 'true_false' && choices.length === 0
     ? ['Verdadeiro', 'Falso']
     : choices
   const isTake = mode === 'take'
+  // Só o código não diz nada ao professor: o tooltip mostra a descrição oficial.
+  const descriptions = useSkillDescriptions([...skills, ...suggestions], !isTake)
   const hideGabarito = isTake
   const points = Number(question.points)
   const hasStudentValue = String(value ?? '').trim() !== ''
@@ -233,7 +247,24 @@ export default function QuestionCard({
       {skills.length > 0 && !isTake && (
         <footer className="qcard__skills">
           {skills.map((code) => (
-            <span className="qcard__skill" key={code}>{code}</span>
+            <span className="qcard__skill qcard__skill--described" key={code} title={skillTitle(code, descriptions)}>{code}</span>
+          ))}
+        </footer>
+      )}
+      {skills.length === 0 && !isTake && flagMissingSkills && (
+        <footer className="qcard__skills">
+          <span className="qcard__skill qcard__skill--missing">Sem habilidade BNCC</span>
+        </footer>
+      )}
+      {suggestions.length > 0 && !isTake && canReview && (
+        <footer className="qcard__suggestions" aria-label="Habilidades sugeridas pela IA">
+          <span className="qcard__suggestions-label">Sugestão da IA</span>
+          {suggestions.map((code) => (
+            <span className="qcard__suggestion" key={code}>
+              <span className="qcard__skill qcard__skill--suggested qcard__skill--described" title={skillTitle(code, descriptions)}>{code}</span>
+              <button type="button" className="qcard__suggestion-btn" onClick={() => onAcceptSuggestion(code)} aria-label={`Aceitar ${code}`}>Aceitar</button>
+              <button type="button" className="qcard__suggestion-btn qcard__suggestion-btn--ghost" onClick={() => onDismissSuggestion(code)} aria-label={`Descartar ${code}`}>Descartar</button>
+            </span>
           ))}
         </footer>
       )}

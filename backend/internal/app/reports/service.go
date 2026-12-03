@@ -63,6 +63,8 @@ type Service struct {
 	// calendar e now datam a cobertura pelas aulas agendadas (P1.3).
 	calendar ports.CalendarRepository
 	now      func() time.Time
+	// catalog dá a descrição oficial no resultado por habilidade (F1-14).
+	catalog ports.SkillCatalog
 }
 
 // New monta o serviço de relatórios.

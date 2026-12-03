@@ -189,11 +189,21 @@ func IsProduction() bool {
 	return env == "production" || env == "prod"
 }
 
-// denyDevAuthReason recusa DevAuth em produção ou túnel público.
+// devEnvs são os valores de ENV em que AUTH_MODE=dev é aceito (F0-03). O modo
+// dev entrega a identidade a quem mandar os cabeçalhos X-Didax-*, então
+// precisa ser pedido explicitamente: ENV ausente ou qualquer outro valor
+// (staging, homolog…) recusa o boot, em vez de só ENV=production recusar.
+var devEnvs = map[string]bool{"development": true, "dev": true, "local": true, "test": true}
+
+// denyDevAuthReason recusa DevAuth fora de um ambiente de desenvolvimento
+// declarado em ENV, ou com túnel público.
 func denyDevAuthReason() string {
-	if IsProduction() {
-		env := strings.ToLower(strings.TrimSpace(os.Getenv("ENV")))
-		return "ENV=" + env
+	env := strings.ToLower(strings.TrimSpace(os.Getenv("ENV")))
+	if env == "" {
+		return "ENV ausente (defina ENV=development para usar o modo dev localmente)"
+	}
+	if !devEnvs[env] {
+		return "ENV=" + env + " (o modo dev só vale com ENV=development, dev, local ou test)"
 	}
 	for _, key := range []string{"NGROK", "NGROK_URL", "NGROK_TUNNEL"} {
 		if strings.TrimSpace(os.Getenv(key)) != "" {

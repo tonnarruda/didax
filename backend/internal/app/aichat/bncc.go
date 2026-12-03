@@ -4,6 +4,8 @@ import (
 	"fmt"
 	"regexp"
 	"strings"
+
+	"github.com/tonnarruda/didax/backend/internal/ports"
 )
 
 // Checagem de BNCC do chat. O modelo erra a descrição de habilidades citadas
@@ -12,11 +14,8 @@ import (
 // por aqui antes de ser salva: o texto oficial do catálogo substitui o que o
 // modelo escreveu, e código que não existe é retirado.
 
-// SkillCatalog é o catálogo oficial de habilidades (adapters/bncc).
-type SkillCatalog interface {
-	// SkillDescription devolve o código oficial e a descrição, se existir.
-	SkillDescription(code string) (official, description string, ok bool)
-}
+// SkillCatalog é o catálogo oficial de habilidades (contrato único em ports).
+type SkillCatalog = ports.SkillCatalog
 
 // SetCatalog liga a checagem de BNCC nas respostas do chat. Sem catálogo, a
 // resposta do modelo passa sem checagem.

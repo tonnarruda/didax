@@ -66,6 +66,24 @@ export function removeSkill(item, code) {
   return { ...item, skill_codes: (item.skill_codes ?? []).filter((c) => c !== code) }
 }
 
+/**
+ * Aceita uma habilidade sugerida pela IA (F1-17): sai das sugestões e entra
+ * nas habilidades da questão, que são as que contam no resultado.
+ */
+export function acceptSuggestion(item, code) {
+  const current = item.skill_codes ?? []
+  return {
+    ...item,
+    skill_codes: current.includes(code) ? current : [...current, code],
+    suggested_skill_codes: (item.suggested_skill_codes ?? []).filter((c) => c !== code),
+  }
+}
+
+/** Descarta uma habilidade sugerida pela IA sem confirmá-la. */
+export function dismissSuggestion(item, code) {
+  return { ...item, suggested_skill_codes: (item.suggested_skill_codes ?? []).filter((c) => c !== code) }
+}
+
 /** O que falta para a questão ser aceita pelo servidor, em frases curtas. */
 export function itemProblems(item) {
   const out = []

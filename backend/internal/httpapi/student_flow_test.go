@@ -275,8 +275,8 @@ func TestStudentCycleEnrollSubmitGradeSeeScore(t *testing.T) {
 		t.Fatalf("aluna viu o gabarito com a correção pendente: %v", key)
 	}
 
-	// A professora conclui à mão: a aluna vê nota e gabarito.
-	f.call(prof, http.MethodPost, "/v1/corrections/"+subID+"/grade", map[string]any{"score": 8.5, "feedback": "Boa análise."})
+	// A professora conclui à mão (objetiva 4 + discursiva 4,5 = 8,5): a aluna vê nota e gabarito.
+	f.call(prof, http.MethodPost, "/v1/corrections/"+subID+"/grade", map[string]any{"open_points": []map[string]any{{"item_index": 1, "points": 4.5}}, "feedback": "Boa análise."})
 	seen = f.call(stuToken, http.MethodGet, "/v1/corrections/"+subID, nil)
 	if seen["status"] != "graded" || seen["score"].(float64) != 8.5 {
 		t.Fatalf("depois da correção a aluna vê status %v nota %v", seen["status"], seen["score"])

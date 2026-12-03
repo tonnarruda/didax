@@ -1,0 +1,65 @@
+.skill-results__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 12px;
+}
+
+.skill-results__head .class-panel__title {
+  margin: 0;
+  white-space: nowrap;
+}
+
+/* O module-select ocupa a largura toda nos formulários; aqui é um filtro ao
+   lado do título e não pode empurrá-lo para duas linhas. */
+.skill-results__head .module-select {
+  flex: 0 1 220px;
+  width: auto;
+  min-width: 0;
+}
+
+.skill-results__row {
+  justify-content: space-between;
+}
+
+.skill-results__skill {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.skill-results__score {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 6px;
+  flex: 0 0 140px;
+}
+
+.skill-results__percent {
+  color: var(--text-strong);
+  font-size: 15px;
+  font-weight: var(--w-semibold);
+}
+
+.skill-results__bar {
+  width: 100%;
+  height: 6px;
+  border-radius: 999px;
+  background: var(--border-soft);
+  overflow: hidden;
+}
+
+.skill-results__fill {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: var(--didax-primary);
+}
+
+.skill-results__notes {
+  margin: 12px 0 0;
+  padding: 0;
+  list-style: none;
+}

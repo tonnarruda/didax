@@ -31,8 +31,10 @@ make run-mongo
 ```
 
 > `make run` usa `AUTH_MODE=jwt`. `AUTH_MODE=dev` (cabeçalhos `X-Didax-*` sem
-> verificação) só sobe em ambiente local. Com `ENV=production` (ou `prod`)
-> ou túnel (`NGROK`, `NGROK_URL`, `NGROK_TUNNEL`) o boot recusa DevAuth.
+> verificação) só sobe com o ambiente de desenvolvimento declarado:
+> `ENV=development` (ou `dev`, `local`, `test`). Sem `ENV`, com qualquer outro
+> valor (`staging`, `production`…) ou com túnel (`NGROK`, `NGROK_URL`,
+> `NGROK_TUNNEL`), o boot recusa DevAuth (F0-03).
 
 ---
 
@@ -74,8 +76,8 @@ faltando algo obrigatório, o processo não sobe.
 | `PORT` | `8080` | |
 | `MONGO_URI` | `mongodb://localhost:27017` | Compose local: `didax:didax-dev@…/?authSource=admin` |
 | `MONGO_DB` | `didax` | |
-| `ENV` | — | `production`/`prod` recusa `AUTH_MODE=dev` |
-| `AUTH_MODE` | `jwt` | `jwt` \| `dev` (dev recusado em produção/túnel) |
+| `ENV` | — | `production`/`prod` liga as travas de produção. `AUTH_MODE=dev` exige `development`, `dev`, `local` ou `test` |
+| `AUTH_MODE` | `jwt` | `jwt` \| `dev` (dev só com `ENV` de desenvolvimento declarado e sem túnel) |
 | `JWT_PRIVATE_KEY_FILE` | — | PEM Ed25519; obrigatório em `jwt` (ou `JWT_PRIVATE_KEY`) |
 | `JWT_ISSUER` | `didax` | Claim `iss` |
 | `JWT_AUDIENCE` | `didax-api` | Claim `aud` |
