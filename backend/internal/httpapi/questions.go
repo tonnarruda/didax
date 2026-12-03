@@ -99,8 +99,10 @@ func (s *Server) listQuestions(w http.ResponseWriter, r *http.Request) {
 		s.writeError(w, r, lessonplan.Internal("módulo de questões indisponível", nil))
 		return
 	}
+	q := r.URL.Query()
 	values, err := s.questions.List(r.Context(), actorFrom(r.Context()), questions.ListFilter{
-		Text: r.URL.Query().Get("q"), Subject: r.URL.Query().Get("subject"), Grade: r.URL.Query().Get("grade"),
+		Text: q.Get("q"), Subject: q.Get("subject"), Grade: q.Get("grade"),
+		MissingSkills: q.Get("missing_skills") == "1" || q.Get("missing_skills") == "true",
 	})
 	if err != nil {
 		s.writeError(w, r, err)

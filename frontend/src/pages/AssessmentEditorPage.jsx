@@ -16,6 +16,7 @@ import GenerateExamForm, {
 import QuestionBankPicker, { bankQuestionToItem } from '../components/QuestionBankPicker.jsx'
 import QuestionCard from '../components/QuestionCard.jsx'
 import QuestionEditor from '../components/QuestionEditor.jsx'
+import { missingSkillsNotice } from '../lib/skillCoverage.js'
 import { IconChevronLeft, IconDownload, IconPlus, IconQuestionBank, IconSparkles } from '../components/icons/Icons.jsx'
 import ExportExamModal from '../components/ExportExamModal.jsx'
 import { PanelError, PanelLoading } from '../components/PanelState.jsx'
@@ -354,6 +355,11 @@ export default function AssessmentEditorPage() {
               {' '}• A nota do aluno será convertida para escala 0–10
             </p>
           )}
+          {!readOnly && missingSkillsNotice(form.items) && (
+            <p className="module-list__meta module-list__meta--warn" style={{ marginBottom: 12 }}>
+              {missingSkillsNotice(form.items)}
+            </p>
+          )}
           <div className="qcard-list">
             {form.items.length === 0 && <p className="module-list__meta">{readOnly ? 'Nenhuma questão nesta avaliação.' : 'Adicione ao menos uma questão para publicar.'}</p>}
             {form.items.map((item, index) => (
@@ -373,6 +379,7 @@ export default function AssessmentEditorPage() {
                   question={item}
                   index={index}
                   showPoints
+                  flagMissingSkills={!readOnly}
                   onEdit={readOnly ? undefined : () => setEditingIndex(index)}
                   onRemove={readOnly || gradingLocked ? undefined : () => removeItem(index)}
                 />

@@ -11,6 +11,9 @@ type QuestionFilter struct {
 	Text    string
 	Subject string
 	Grade   string
+	// MissingSkills deixa só as questões sem habilidade BNCC (F1-16): elas
+	// não entram no resultado por habilidade.
+	MissingSkills bool
 }
 
 // QuestionRepository persiste questões.

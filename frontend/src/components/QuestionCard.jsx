@@ -93,6 +93,9 @@ export default function QuestionCard({
   // Contexto extra no cabeçalho (ex.: disciplina, série, tipo), usado no banco
   // de questões, onde a questão aparece fora de uma avaliação.
   details = [],
+  // Marca "Sem habilidade BNCC" (F1-16): no banco de questões e no editor de
+  // avaliação, onde o professor ainda pode associar. Fora disso, só ruído.
+  flagMissingSkills = false,
 }) {
   const [gabaritoOpen, setGabaritoOpen] = useState(defaultGabaritoOpen)
   const difficulty = question.difficulty || 'medium'
@@ -235,6 +238,11 @@ export default function QuestionCard({
           {skills.map((code) => (
             <span className="qcard__skill" key={code}>{code}</span>
           ))}
+        </footer>
+      )}
+      {skills.length === 0 && !isTake && flagMissingSkills && (
+        <footer className="qcard__skills">
+          <span className="qcard__skill qcard__skill--missing">Sem habilidade BNCC</span>
         </footer>
       )}
     </article>

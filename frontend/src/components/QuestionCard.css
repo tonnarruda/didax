@@ -236,6 +236,11 @@
   font-weight: 600;
 }
 
+.qcard__skill--missing {
+  background: #fef3c7;
+  color: #92400e;
+}
+
 .qcard__input {
   position: absolute;
   opacity: 0;

@@ -121,6 +121,9 @@ func (r *Repo) ListQuestions(ctx context.Context, tenantID, ownerID string, filt
 	if filter.Text != "" {
 		query["prompt"] = bson.M{"$regex": regexQuote(filter.Text), "$options": "i"}
 	}
+	if filter.MissingSkills {
+		query["skill_codes.0"] = bson.M{"$exists": false}
+	}
 	cur, err := r.questions.Find(ctx, query, options.Find().SetSort(bson.D{{Key: "updated_at", Value: -1}}))
 	if err != nil {
 		return nil, lessonplan.Internal("falha ao listar questões", err)

@@ -93,3 +93,20 @@ func TestGenerateQuestionsDropsInventedCodes(t *testing.T) {
 		}
 	}
 }
+
+// F1-16: filtro "sem habilidade" no banco de questões.
+func TestListMissingSkills(t *testing.T) {
+	svc, _, actor := bnccFixture(t)
+	ctx := context.Background()
+	if _, err := svc.Create(ctx, actor, newQuestion("EF05MA03")); err != nil {
+		t.Fatal(err)
+	}
+	sem, err := svc.Create(ctx, actor, newQuestion())
+	if err != nil {
+		t.Fatal(err)
+	}
+	got, err := svc.List(ctx, actor, questions.ListFilter{MissingSkills: true})
+	if err != nil || len(got) != 1 || got[0].ID != sem.ID {
+		t.Fatalf("List(sem habilidade) = %+v, %v", got, err)
+	}
+}

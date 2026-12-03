@@ -129,6 +129,12 @@
   font-size: 12.5px;
 }
 
+/* Aviso que pede ação, ex.: questões sem habilidade BNCC (F1-16). Mesma cor
+   da marca "Sem habilidade BNCC" do QuestionCard. */
+.module-list__meta--warn {
+  color: #92400e;
+}
+
 .module-list__row {
   display: flex;
   align-items: center;

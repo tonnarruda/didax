@@ -64,6 +64,9 @@ func (r *Repo) ListQuestions(_ context.Context, tenantID, ownerID string, filter
 		if filter.Text != "" && !strings.Contains(strings.ToLower(value.Prompt), strings.ToLower(filter.Text)) {
 			continue
 		}
+		if filter.MissingSkills && len(value.SkillCodes) > 0 {
+			continue
+		}
 		out = append(out, cloneQuestion(value))
 	}
 	sort.Slice(out, func(i, j int) bool { return out[i].UpdatedAt.After(out[j].UpdatedAt) })

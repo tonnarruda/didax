@@ -32,7 +32,7 @@ const difficultyLabel = { easy: 'Fácil', medium: 'Médio', hard: 'Difícil' }
 export default function QuestionsListPage() {
   const confirm = useConfirm()
   const checkCredits = useCreditCheck()
-  const [filters, setFilters] = useState({ q: '', subject: '', grade: '' })
+  const [filters, setFilters] = useState({ q: '', subject: '', grade: '', missing_skills: '' })
   // Tipo e dificuldade filtram no navegador: a API do banco só filtra por
   // texto, disciplina e série, e a lista já vem inteira (paginação local).
   const [localFilters, setLocalFilters] = useState({ type: '', difficulty: '' })
@@ -47,7 +47,7 @@ export default function QuestionsListPage() {
   const [modalError, setModalError] = useState(null)
   const { data, error, loading, reload } = useAsync(
     (signal) => questions.list(filters, signal),
-    { deps: [filters.q, filters.subject, filters.grade] },
+    { deps: [filters.q, filters.subject, filters.grade, filters.missing_skills] },
   )
   // Disciplina e série da geração vêm das turmas do professor.
   const { data: classes, loading: classesLoading } = useAsync((signal) => listClasses(signal))
@@ -133,11 +133,11 @@ export default function QuestionsListPage() {
     (!localFilters.type || item.type === localFilters.type)
     && (!localFilters.difficulty || item.difficulty === localFilters.difficulty)
   ))
-  const filtering = Boolean(filters.q || filters.subject || filters.grade || localFilters.type || localFilters.difficulty)
-  const pager = usePagination(items, [filters.q, filters.subject, filters.grade, localFilters.type, localFilters.difficulty].join('|'))
+  const filtering = Boolean(filters.q || filters.subject || filters.grade || filters.missing_skills || localFilters.type || localFilters.difficulty)
+  const pager = usePagination(items, [filters.q, filters.subject, filters.grade, filters.missing_skills, localFilters.type, localFilters.difficulty].join('|'))
   const openNew = () => setEditing({ ...blankQuestion })
   const clearFilters = () => {
-    setFilters({ q: '', subject: '', grade: '' })
+    setFilters({ q: '', subject: '', grade: '', missing_skills: '' })
     setLocalFilters({ type: '', difficulty: '' })
   }
 
@@ -180,6 +180,10 @@ export default function QuestionsListPage() {
           <option value="">Todas as dificuldades</option>
           {Object.entries(difficultyLabel).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
         </select>
+        <select className="module-select" aria-label="Habilidade BNCC" value={filters.missing_skills} onChange={(e) => setFilters((value) => ({ ...value, missing_skills: e.target.value }))}>
+          <option value="">Com e sem habilidade BNCC</option>
+          <option value="1">Sem habilidade BNCC</option>
+        </select>
       </div>
 
       {feedback && <Banner tone={feedback.tone} onClose={() => setFeedback(null)}>{feedback.text}</Banner>}
@@ -208,6 +212,7 @@ export default function QuestionsListPage() {
                 question={item}
                 index={pager.offset + index}
                 details={[item.subject, item.grade, typeLabel[item.type]]}
+                flagMissingSkills
                 onEdit={() => setEditing({
                   ...item,
                   choices: [...(item.choices ?? [])],
