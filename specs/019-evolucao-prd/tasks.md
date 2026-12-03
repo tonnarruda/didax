@@ -64,7 +64,7 @@ São riscos que já existem em produção, ou que bloqueiam as fases seguintes. 
   - Corrigir as concessões de crédito buscadas só por `_id` (`adapters/mongo/credits.go:209,220,232`).
   - Escrever testes que tentam acessar dados de outra escola em **todos** os módulos: turmas, materiais, avaliações, correções, fluência, boletim e questões. Hoje só os planos de aula têm.
   - **Aceite:** um teste genérico percorre todos os repositórios e falha se algum acessar dados de outra escola.
-- [~] **F0-05 · Matriz de permissões única** · M
+- [x] **F0-05 · Matriz de permissões única** · M
   - [x] **Parte 1 (2026-12-03): `domain/access`**, uma matriz papel × recurso × ação → alcance (nenhum, os próprios, a escola).
     - Uma combinação que não está na matriz é recusada (fail-closed).
     - Um papel novo, como o diretor (F1-01), é uma coluna a mais.
@@ -76,7 +76,17 @@ São riscos que já existem em produção, ou que bloqueiam as fases seguintes. 
     - A coordenação não tem tela de banco de questões; o efeito, por enquanto, é só na API.
   - [x] Testes: tabela da matriz, `TestQuestionAccessFollowsContentRules` e `TestListQuestionsWholeTenant` (Mongo real).
     - Falsificação: mudar uma célula da matriz derruba também os testes antigos dos serviços (11 com "coordenação gerencia", 5 com "professor vê a escola"). Isso prova que os serviços leem da matriz.
-  - [ ] **Parte 2:** turmas (`classroom.CanManage/CanView`), fluência, calendário, boletim (fechar e reabrir período), relatórios e home.
+  - [x] **Parte 2 (2026-12-03):** a matriz passa a cobrir também plano (só quem cria; compartilhamento e aprovação continuam em `Plan.Can`), turma (ver, gerenciar, matricular), fluência, calendário (agenda pessoal), boletim (fechar e reabrir), ano letivo, visão da escola, créditos de IA e geração com IA.
+    - Migrados: classes (serviço, matrícula, `classroom.CanView/CanManage`), fluency, calendar, gradebook, terms, home, reports, notifications, a trava de IA (`limitAIWith`) e os tetos de crédito.
+    - `lessonplan.CanCreate`, `CanViewTenant` e `ReadOwnerFilter` foram removidos. Quem pode o quê fica só em `domain/access`.
+    - Checagens de papel sobre o dado (por exemplo, "só professor tem teto de IA", o papel do usuário importado) continuam onde estão: não são permissão de quem age.
+  - [x] **Mudanças de comportamento na parte 2**, todas da administração e alinhadas à decisão 1 de 2026-12-03 ("administração gerencia qualquer turma"):
+    - Agenda aulas de um plano em qualquer turma (`classroom.CanManage`, antes só o dono).
+    - Publica a tarefa de fluência de outro professor (antes só o dono).
+    - Fecha o período do boletim de qualquer turma (antes só o professor da turma).
+    - **Correção do levantamento:** editar, apagar, frequência e alunos da turma já eram permitidos à administração antes. A regra "só o dono" valia apenas para agendar aulas.
+  - [x] Testes: tabela das regras não-conteúdo (`TestMatrixOtherResources`), `TestCanManage`, `TestFluencyPublishFollowsMatrix` e `TestGradebookCloseByAdmin`.
+    - Falsificação: voltar cada uma das três regras para "só o dono" faz os testes correspondentes falharem.
 
 - [ ] **F0-06 · Auditoria para usuários da escola** · M
   - **Solução:** registrar quem fez, a escola, a operação, a data, o valor anterior e o novo, e a origem (PRD §10.5).

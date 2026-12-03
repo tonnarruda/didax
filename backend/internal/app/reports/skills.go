@@ -4,6 +4,7 @@ import (
 	"context"
 	"strings"
 
+	"github.com/tonnarruda/didax/backend/internal/domain/access"
 	"github.com/tonnarruda/didax/backend/internal/domain/correction"
 	"github.com/tonnarruda/didax/backend/internal/domain/lessonplan"
 	"github.com/tonnarruda/didax/backend/internal/ports"
@@ -53,7 +54,7 @@ func (s *Service) AssessmentSkills(ctx context.Context, actor lessonplan.Actor, 
 	if err != nil {
 		return nil, err
 	}
-	if asm.OwnerID != actor.UserID && !lessonplan.CanViewTenant(actor) {
+	if !access.AllowsOn(actor, access.Assessment, access.View, asm.OwnerID) {
 		return nil, lessonplan.NotFound("avaliação não encontrada")
 	}
 	classID = strings.TrimSpace(classID)

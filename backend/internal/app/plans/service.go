@@ -8,6 +8,7 @@ import (
 	"log/slog"
 	"time"
 
+	"github.com/tonnarruda/didax/backend/internal/domain/access"
 	"github.com/tonnarruda/didax/backend/internal/domain/lessonplan"
 	"github.com/tonnarruda/didax/backend/internal/domain/term"
 	"github.com/tonnarruda/didax/backend/internal/pkg/sys"
@@ -93,7 +94,7 @@ func (s *Service) Create(ctx context.Context, actor lessonplan.Actor, in CreateI
 	if err := actor.Validate(); err != nil {
 		return nil, err
 	}
-	if !lessonplan.CanCreate(actor) {
+	if !access.Allows(actor, access.Plan, access.Manage) {
 		return nil, lessonplan.Forbidden("apenas professores podem criar planos de aula")
 	}
 
@@ -116,7 +117,7 @@ func (s *Service) Generate(ctx context.Context, actor lessonplan.Actor, in lesso
 	if err := actor.Validate(); err != nil {
 		return nil, err
 	}
-	if !lessonplan.CanCreate(actor) {
+	if !access.Allows(actor, access.Plan, access.Manage) {
 		return nil, lessonplan.Forbidden("apenas professores podem criar planos de aula")
 	}
 
@@ -833,7 +834,7 @@ func (s *Service) Clarify(ctx context.Context, actor lessonplan.Actor, in lesson
 	if err := actor.Validate(); err != nil {
 		return lessonplan.ClarifyOutput{}, err
 	}
-	if !lessonplan.CanCreate(actor) {
+	if !access.Allows(actor, access.Plan, access.Manage) {
 		return lessonplan.ClarifyOutput{}, lessonplan.Forbidden("apenas professores geram planos")
 	}
 	wizard := in.Normalize()

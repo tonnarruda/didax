@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"strings"
 
+	"github.com/tonnarruda/didax/backend/internal/domain/access"
 	domain "github.com/tonnarruda/didax/backend/internal/domain/fluency"
 	"github.com/tonnarruda/didax/backend/internal/domain/lessonplan"
 	"github.com/tonnarruda/didax/backend/internal/pkg/sys"
@@ -44,7 +45,7 @@ func (s *Service) Create(ctx context.Context, actor lessonplan.Actor, in CreateI
 	if err := actor.Validate(); err != nil {
 		return nil, err
 	}
-	if !lessonplan.CanCreate(actor) {
+	if !access.Allows(actor, access.Fluency, access.Manage) {
 		return nil, lessonplan.Forbidden("apenas professores podem criar tarefas de fluência")
 	}
 	task, err := domain.New(s.ids.NewID("flu"), actor.TenantID, actor.UserID, in, s.clock.Now())
@@ -62,14 +63,14 @@ func (s *Service) Publish(ctx context.Context, actor lessonplan.Actor, id string
 	if err := actor.Validate(); err != nil {
 		return nil, err
 	}
-	if !lessonplan.CanCreate(actor) {
+	if !access.Allows(actor, access.Fluency, access.Manage) {
 		return nil, lessonplan.Forbidden("apenas professores podem publicar tarefas de fluência")
 	}
 	task, err := s.loadTask(ctx, actor, id)
 	if err != nil {
 		return nil, err
 	}
-	if task.OwnerID != actor.UserID {
+	if !access.AllowsOn(actor, access.Fluency, access.Manage, task.OwnerID) {
 		return nil, lessonplan.Forbidden("apenas o dono pode publicar")
 	}
 	if err := task.Publish(s.clock.Now()); err != nil {
@@ -112,7 +113,7 @@ func (s *Service) List(ctx context.Context, actor lessonplan.Actor, filter ports
 		}
 		return out, nil
 	}
-	owner := lessonplan.ReadOwnerFilter(actor)
+	owner := access.ListOwner(actor, access.Fluency)
 	return s.repo.ListFluencyTasks(ctx, actor.TenantID, owner, filter)
 }
 
@@ -249,12 +250,9 @@ func (s *Service) ListAttempts(ctx context.Context, actor lessonplan.Actor, filt
 	if err != nil {
 		return nil, err
 	}
-	if lessonplan.CanViewTenant(actor) {
-		return items, nil
-	}
 	out := make([]*domain.Attempt, 0)
 	for _, a := range items {
-		if a.OwnerID == actor.UserID {
+		if access.AllowsOn(actor, access.Fluency, access.View, a.OwnerID) {
 			out = append(out, a)
 		}
 	}
@@ -276,7 +274,7 @@ func (s *Service) GetAttempt(ctx context.Context, actor lessonplan.Actor, id str
 		}
 		return a, nil
 	}
-	if a.OwnerID != actor.UserID && !lessonplan.CanViewTenant(actor) {
+	if !access.AllowsOn(actor, access.Fluency, access.View, a.OwnerID) {
 		return nil, lessonplan.NotFound("tentativa não encontrada")
 	}
 	return a, nil
@@ -353,7 +351,7 @@ func (s *Service) loadTask(ctx context.Context, actor lessonplan.Actor, id strin
 		}
 		return task, nil
 	}
-	if task.OwnerID != actor.UserID && !lessonplan.CanViewTenant(actor) {
+	if !access.AllowsOn(actor, access.Fluency, access.View, task.OwnerID) {
 		return nil, lessonplan.NotFound("tarefa não encontrada")
 	}
 	return task, nil

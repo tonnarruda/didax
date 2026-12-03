@@ -5,6 +5,7 @@ import (
 	"context"
 	"time"
 
+	"github.com/tonnarruda/didax/backend/internal/domain/access"
 	"github.com/tonnarruda/didax/backend/internal/domain/calevent"
 	"github.com/tonnarruda/didax/backend/internal/domain/lessonplan"
 	"github.com/tonnarruda/didax/backend/internal/pkg/sys"
@@ -39,7 +40,7 @@ func (s *Service) Create(ctx context.Context, actor lessonplan.Actor, in CreateI
 	if err := actor.Validate(); err != nil {
 		return nil, err
 	}
-	if !lessonplan.CanCreate(actor) {
+	if !access.Allows(actor, access.Calendar, access.Manage) {
 		return nil, lessonplan.Forbidden("apenas professores podem criar eventos")
 	}
 	event, err := calevent.New(
@@ -71,7 +72,7 @@ func (s *Service) List(ctx context.Context, actor lessonplan.Actor, from, to tim
 	if lessonplan.IsStudent(actor) {
 		return s.repo.ListClassCalendarEvents(ctx, actor.TenantID, actor.ClassIDs, from, to)
 	}
-	return s.repo.ListCalendarEvents(ctx, actor.TenantID, actor.UserID, from, to)
+	return s.repo.ListCalendarEvents(ctx, actor.TenantID, access.ListOwner(actor, access.Calendar), from, to)
 }
 
 // Get devolve um evento pertencente ao ator.
@@ -83,7 +84,7 @@ func (s *Service) Get(ctx context.Context, actor lessonplan.Actor, id string) (*
 	if err != nil {
 		return nil, err
 	}
-	if event.OwnerID != actor.UserID {
+	if !access.AllowsOn(actor, access.Calendar, access.View, event.OwnerID) {
 		return nil, lessonplan.NotFound("evento não encontrado")
 	}
 	return event, nil
@@ -94,7 +95,7 @@ func (s *Service) Update(ctx context.Context, actor lessonplan.Actor, id string,
 	if err := actor.Validate(); err != nil {
 		return nil, err
 	}
-	if !lessonplan.CanCreate(actor) {
+	if !access.Allows(actor, access.Calendar, access.Manage) {
 		return nil, lessonplan.Forbidden("apenas professores podem alterar eventos")
 	}
 	event, err := s.Get(ctx, actor, id)
@@ -115,7 +116,7 @@ func (s *Service) Delete(ctx context.Context, actor lessonplan.Actor, id string)
 	if err := actor.Validate(); err != nil {
 		return err
 	}
-	if !lessonplan.CanCreate(actor) {
+	if !access.Allows(actor, access.Calendar, access.Manage) {
 		return lessonplan.Forbidden("apenas professores podem remover eventos")
 	}
 	if _, err := s.Get(ctx, actor, id); err != nil {

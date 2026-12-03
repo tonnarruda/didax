@@ -5,6 +5,7 @@ import (
 	"time"
 
 	appidentity "github.com/tonnarruda/didax/backend/internal/app/identity"
+	"github.com/tonnarruda/didax/backend/internal/domain/access"
 	domainid "github.com/tonnarruda/didax/backend/internal/domain/identity"
 	"github.com/tonnarruda/didax/backend/internal/domain/lessonplan"
 )
@@ -47,10 +48,10 @@ func (s *Service) WithStudentAccounts(a StudentAccounts) *Service {
 	return s
 }
 
-// canEnroll diz se o ator matricula alunos na turma: o professor dono (ou o
-// administrador) e a coordenação da escola.
+// canEnroll diz se o ator matricula alunos na turma: o professor dono, a
+// coordenação e a administração (matriz em domain/access).
 func canEnroll(actor lessonplan.Actor) bool {
-	return lessonplan.CanCreate(actor) || lessonplan.CanViewTenant(actor)
+	return access.Allows(actor, access.Class, access.Enroll)
 }
 
 // createAccount cria a conta pendente do aluno com o ID da matrícula e emite o

@@ -63,24 +63,6 @@ func TestStudentViewsPublishedPlanOfClass(t *testing.T) {
 	}
 }
 
-func TestCanCreate(t *testing.T) {
-	// PM-01 — criar exige professor ou administrador.
-	cases := []struct {
-		actor Actor
-		want  bool
-	}{
-		{professor("usr_ana"), true},
-		{admin("usr_root"), true},
-		{coordinator("usr_coord"), false},
-		{student("stu_1"), false},
-	}
-	for _, c := range cases {
-		if got := CanCreate(c.actor); got != c.want {
-			t.Errorf("CanCreate(%s) = %v, quer %v", c.actor.Role, got, c.want)
-		}
-	}
-}
-
 func TestOwnerHasEveryCapability(t *testing.T) {
 	p := planOwnedBy("usr_ana")
 	ana := professor("usr_ana")
@@ -224,35 +206,6 @@ func TestAdminHasFullAccess(t *testing.T) {
 		if !p.Can(root, c) {
 			t.Errorf("administrador deveria poder %s", c)
 		}
-	}
-}
-
-func TestCanViewTenant(t *testing.T) {
-	cases := []struct {
-		actor Actor
-		want  bool
-	}{
-		{professor("usr_ana"), false},
-		{coordinator("usr_coord"), true},
-		{admin("usr_root"), true},
-	}
-	for _, c := range cases {
-		if got := CanViewTenant(c.actor); got != c.want {
-			t.Errorf("CanViewTenant(%s) = %v, quer %v", c.actor.Role, got, c.want)
-		}
-	}
-}
-
-func TestReadOwnerFilter(t *testing.T) {
-	ana := professor("usr_ana")
-	if got := ReadOwnerFilter(ana); got != "usr_ana" {
-		t.Errorf("professor: ReadOwnerFilter = %q, quer usr_ana", got)
-	}
-	if got := ReadOwnerFilter(coordinator("usr_coord")); got != "" {
-		t.Errorf("coordenador: ReadOwnerFilter = %q, quer \"\"", got)
-	}
-	if got := ReadOwnerFilter(admin("usr_root")); got != "" {
-		t.Errorf("admin: ReadOwnerFilter = %q, quer \"\"", got)
 	}
 }
 

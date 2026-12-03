@@ -7,6 +7,7 @@ import (
 	"time"
 	"unicode/utf8"
 
+	"github.com/tonnarruda/didax/backend/internal/domain/access"
 	"github.com/tonnarruda/didax/backend/internal/domain/lessonplan"
 )
 
@@ -107,9 +108,10 @@ func New(id, tenantID, ownerID, name, grade, subject string, now time.Time) (*Cl
 	return c, nil
 }
 
-// CanManage indica se o ator pode alterar a turma (dono no mesmo tenant).
+// CanManage indica se o ator pode alterar a turma: o professor dono ou a
+// administração da escola (matriz em domain/access), no mesmo tenant.
 func (c *Class) CanManage(actor lessonplan.Actor) bool {
-	return c != nil && c.TenantID == actor.TenantID && c.OwnerID == actor.UserID
+	return c != nil && c.TenantID == actor.TenantID && access.AllowsOn(actor, access.Class, access.Manage, c.OwnerID)
 }
 
 // CanView indica se o ator pode ver a turma (dono, coordenador/admin ou aluno matriculado).
@@ -117,10 +119,7 @@ func (c *Class) CanView(actor lessonplan.Actor) bool {
 	if c == nil || c.TenantID != actor.TenantID {
 		return false
 	}
-	if lessonplan.CanViewTenant(actor) {
-		return true
-	}
-	if c.OwnerID == actor.UserID {
+	if access.AllowsOn(actor, access.Class, access.View, c.OwnerID) {
 		return true
 	}
 	if lessonplan.IsStudent(actor) && c.HasStudent(actor.UserID) {

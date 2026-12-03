@@ -33,6 +33,7 @@ import (
 	"github.com/tonnarruda/didax/backend/internal/app/reports"
 	appsettings "github.com/tonnarruda/didax/backend/internal/app/settings"
 	"github.com/tonnarruda/didax/backend/internal/app/terms"
+	"github.com/tonnarruda/didax/backend/internal/domain/access"
 	"github.com/tonnarruda/didax/backend/internal/domain/lessonplan"
 	"github.com/tonnarruda/didax/backend/internal/domain/usage"
 	"github.com/tonnarruda/didax/backend/internal/ports"
@@ -362,7 +363,7 @@ func (s *Server) limitAIWith(feature usage.Feature, charge bool, h http.HandlerF
 		// Papel antes da cota: aluno e coordenação não geram conteúdo, e a
 		// tentativa negada consumia a cota da escola. 200 chamadas negadas de
 		// um aluno bloqueavam os professores por até 1h (A5).
-		if !lessonplan.CanCreate(actor) {
+		if !access.Allows(actor, access.AIGeneration, access.Manage) {
 			s.writeError(w, r, lessonplan.Forbidden("geração com IA disponível apenas para professores"))
 			return
 		}

@@ -3,6 +3,7 @@ package plans
 import (
 	"context"
 
+	"github.com/tonnarruda/didax/backend/internal/domain/access"
 	"github.com/tonnarruda/didax/backend/internal/domain/lessonplan"
 	"github.com/tonnarruda/didax/backend/internal/ports"
 )
@@ -19,7 +20,7 @@ func (s *Service) CreateAdaptation(ctx context.Context, actor lessonplan.Actor, 
 		return nil, false, lessonplan.Invalid("adaptação desconhecida",
 			lessonplan.FieldError{Field: "action", Reason: "invalid"})
 	}
-	if !lessonplan.CanCreate(actor) {
+	if !access.Allows(actor, access.Plan, access.Manage) {
 		return nil, false, lessonplan.Forbidden("apenas professores criam versões adaptadas")
 	}
 	src, err := s.load(ctx, actor, planID, lessonplan.CapView)

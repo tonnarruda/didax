@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"time"
 
+	"github.com/tonnarruda/didax/backend/internal/domain/access"
 	"github.com/tonnarruda/didax/backend/internal/domain/lessonplan"
 	"github.com/tonnarruda/didax/backend/internal/domain/term"
 	"github.com/tonnarruda/didax/backend/internal/pkg/sys"
@@ -70,7 +71,7 @@ func (s *Service) Update(ctx context.Context, actor lessonplan.Actor, year int, 
 	if err := actor.Validate(); err != nil {
 		return nil, err
 	}
-	if !lessonplan.CanViewTenant(actor) {
+	if !access.Allows(actor, access.Term, access.Manage) {
 		return nil, lessonplan.Forbidden("só a coordenação configura o ano letivo")
 	}
 	next := &term.Term{

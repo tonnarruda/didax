@@ -4,6 +4,7 @@ import (
 	"context"
 
 	"github.com/tonnarruda/didax/backend/internal/app/reports"
+	"github.com/tonnarruda/didax/backend/internal/domain/access"
 	"github.com/tonnarruda/didax/backend/internal/domain/lessonplan"
 	"github.com/tonnarruda/didax/backend/internal/ports"
 )
@@ -87,11 +88,11 @@ func (s *Service) GetCoordinatorHome(ctx context.Context, actor lessonplan.Actor
 	if err := actor.Validate(); err != nil {
 		return nil, err
 	}
-	if !lessonplan.CanViewTenant(actor) {
+	if !access.Allows(actor, access.SchoolOverview, access.View) {
 		return nil, lessonplan.Forbidden("apenas coordenadores podem acessar esta visão")
 	}
 
-	owner := lessonplan.ReadOwnerFilter(actor)
+	owner := access.ListOwner(actor, access.SchoolOverview)
 	// Normalize esconde lixeira e arquivados de "recentes" e do total (M2).
 	page, err := s.plans.List(ctx, actor, lessonplan.Query{Limit: 50}.Normalize())
 	if err != nil {

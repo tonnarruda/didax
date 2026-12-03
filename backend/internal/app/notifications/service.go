@@ -9,6 +9,7 @@ import (
 	"github.com/tonnarruda/didax/backend/internal/app/calendar"
 	appcredits "github.com/tonnarruda/didax/backend/internal/app/credits"
 	appsettings "github.com/tonnarruda/didax/backend/internal/app/settings"
+	"github.com/tonnarruda/didax/backend/internal/domain/access"
 	"github.com/tonnarruda/didax/backend/internal/domain/correction"
 	"github.com/tonnarruda/didax/backend/internal/domain/lessonplan"
 	"github.com/tonnarruda/didax/backend/internal/pkg/sys"
@@ -150,7 +151,7 @@ func (s *Service) List(ctx context.Context, actor lessonplan.Actor) ([]Item, err
 // e administração (CR-09). O ID leva o período e o limite: cada um aparece uma
 // vez por mês, e a leitura do de 80% não apaga o de 100%.
 func (s *Service) creditsAlert(ctx context.Context, actor lessonplan.Actor) (Item, bool, error) {
-	if s.credits == nil || (actor.Role != lessonplan.RoleCoordinator && actor.Role != lessonplan.RoleAdmin) {
+	if s.credits == nil || !access.Allows(actor, access.AICredits, access.Manage) {
 		return Item{}, false, nil
 	}
 	b, err := s.credits.Balance(ctx, actor.TenantID)

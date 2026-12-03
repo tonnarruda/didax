@@ -28,7 +28,7 @@ var contentTable = []rule{
 }
 
 func TestMatrix(t *testing.T) {
-	for _, res := range []Resource{Assessment, Material, Question, Correction} {
+	for _, res := range []Resource{Assessment, Material, Question, Correction, Fluency, Plan} {
 		for _, r := range contentTable {
 			if got := ScopeOf(r.role, res, r.act); got != r.want {
 				t.Errorf("%s × %s × %s = %d, quer %d", r.role, res, r.act, got, r.want)
@@ -37,6 +37,38 @@ func TestMatrix(t *testing.T) {
 	}
 	if ScopeOf("diretor", Assessment, View) != None || ScopeOf(lessonplan.RoleProfessor, "recurso-novo", View) != None {
 		t.Error("combinação fora da matriz tem que ser None (fail-closed)")
+	}
+}
+
+// As regras que não são a de conteúdo, uma por linha.
+func TestMatrixOtherResources(t *testing.T) {
+	P, C, A, S := lessonplan.RoleProfessor, lessonplan.RoleCoordinator, lessonplan.RoleAdmin, lessonplan.RoleStudent
+	cases := []struct {
+		res  Resource
+		role lessonplan.Role
+		act  Action
+		want Scope
+	}{
+		{Class, P, View, Own}, {Class, P, Manage, Own}, {Class, P, Enroll, Own},
+		{Class, C, View, Tenant}, {Class, C, Manage, None}, {Class, C, Enroll, Tenant},
+		{Class, A, View, Tenant}, {Class, A, Manage, Tenant}, {Class, A, Enroll, Tenant},
+		{Class, S, View, None},
+		{Calendar, P, View, Own}, {Calendar, P, Manage, Own},
+		{Calendar, C, View, Own}, {Calendar, C, Manage, None},
+		{Calendar, A, View, Own}, {Calendar, A, Manage, Own},
+		{Gradebook, P, Close, Own}, {Gradebook, P, Reopen, None},
+		{Gradebook, C, Close, None}, {Gradebook, C, Reopen, Tenant},
+		{Gradebook, A, Close, Tenant}, {Gradebook, A, Reopen, Tenant},
+		{Term, P, Manage, None}, {Term, C, Manage, Tenant}, {Term, A, Manage, Tenant},
+		{SchoolOverview, P, View, None}, {SchoolOverview, C, View, Tenant}, {SchoolOverview, A, View, Tenant},
+		{AICredits, P, Manage, None}, {AICredits, C, Manage, Tenant}, {AICredits, A, Manage, Tenant},
+		{AIGeneration, P, Manage, Own}, {AIGeneration, C, Manage, None}, {AIGeneration, A, Manage, Tenant},
+		{AIGeneration, S, Manage, None},
+	}
+	for _, c := range cases {
+		if got := ScopeOf(c.role, c.res, c.act); got != c.want {
+			t.Errorf("%s × %s × %s = %d, quer %d", c.role, c.res, c.act, got, c.want)
+		}
 	}
 }
 

@@ -6,6 +6,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/tonnarruda/didax/backend/internal/domain/access"
 	"github.com/tonnarruda/didax/backend/internal/domain/assessment"
 	"github.com/tonnarruda/didax/backend/internal/domain/correction"
 	domain "github.com/tonnarruda/didax/backend/internal/domain/gradebook"
@@ -64,7 +65,7 @@ func (s *Service) Close(ctx context.Context, actor lessonplan.Actor, classID, pe
 	if err != nil {
 		return nil, err
 	}
-	if class.OwnerID != actor.UserID {
+	if !access.AllowsOn(actor, access.Gradebook, access.Close, class.OwnerID) {
 		return nil, lessonplan.Forbidden("só o professor da turma fecha o período")
 	}
 	if strings.TrimSpace(periodID) == "" {
@@ -115,7 +116,7 @@ func (s *Service) Reopen(ctx context.Context, actor lessonplan.Actor, classID, p
 	if err := actor.Validate(); err != nil {
 		return nil, err
 	}
-	if !lessonplan.CanViewTenant(actor) {
+	if !access.Allows(actor, access.Gradebook, access.Reopen) {
 		return nil, lessonplan.Forbidden("só a coordenação reabre um período fechado")
 	}
 	class, err := s.classes.Get(ctx, actor, classID)

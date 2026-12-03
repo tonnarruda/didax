@@ -19,6 +19,25 @@ const (
 	Material   Resource = "material"
 	Question   Resource = "question"
 	Correction Resource = "correction"
+	Fluency    Resource = "fluency"
+	// Plan é o plano de aula. Aqui fica quem cria; o que cada um faz com um
+	// plano específico (compartilhamento, aprovação da coordenação) continua
+	// em lessonplan.Plan.Can, que depende do próprio plano.
+	Plan Resource = "plan"
+	// Class é a turma. O dono é o professor da turma.
+	Class Resource = "class"
+	// Calendar é a agenda pessoal: cada um vê e mexe só nos próprios eventos.
+	Calendar Resource = "calendar"
+	// Gradebook é o boletim da turma; o dono é o professor da turma.
+	Gradebook Resource = "gradebook"
+	// Term é o ano letivo da escola (períodos, média e frequência mínimas).
+	Term Resource = "term"
+	// SchoolOverview é a visão consolidada da escola (home da coordenação).
+	SchoolOverview Resource = "school_overview"
+	// AICredits é a franquia de IA da escola e os tetos por professor.
+	AICredits Resource = "ai_credits"
+	// AIGeneration é gerar conteúdo com IA (consome créditos da escola).
+	AIGeneration Resource = "ai_generation"
 )
 
 // Action é o que se faz com o recurso. Manage cobre criar, editar, apagar,
@@ -28,6 +47,12 @@ type Action string
 const (
 	View   Action = "view"
 	Manage Action = "manage"
+	// Enroll é matricular alunos na turma (a coordenação matricula, mas não
+	// edita a turma).
+	Enroll Action = "enroll"
+	// Close e Reopen são fechar e reabrir um período do boletim.
+	Close  Action = "close"
+	Reopen Action = "reopen"
 )
 
 // Scope é até onde a permissão alcança dentro da escola. A escola em si
@@ -58,6 +83,45 @@ var matrix = map[Resource]map[lessonplan.Role]map[Action]Scope{
 	Material:   contentRules,
 	Question:   contentRules,
 	Correction: contentRules,
+	Fluency:    contentRules,
+	Plan:       contentRules,
+	// Turma: administração gerencia qualquer turma da escola (decisão de
+	// 2026-12-03); coordenação vê todas e matricula alunos, mas não edita.
+	Class: {
+		lessonplan.RoleProfessor:   {View: Own, Manage: Own, Enroll: Own},
+		lessonplan.RoleCoordinator: {View: Tenant, Manage: None, Enroll: Tenant},
+		lessonplan.RoleAdmin:       {View: Tenant, Manage: Tenant, Enroll: Tenant},
+	},
+	Calendar: {
+		lessonplan.RoleProfessor:   {View: Own, Manage: Own},
+		lessonplan.RoleCoordinator: {View: Own, Manage: None},
+		lessonplan.RoleAdmin:       {View: Own, Manage: Own},
+	},
+	// Boletim: o professor da turma fecha o período; só coordenação e
+	// administração reabrem. Administração também fecha qualquer turma.
+	Gradebook: {
+		lessonplan.RoleProfessor:   {Close: Own},
+		lessonplan.RoleCoordinator: {Reopen: Tenant},
+		lessonplan.RoleAdmin:       {Close: Tenant, Reopen: Tenant},
+	},
+	Term: {
+		lessonplan.RoleCoordinator: {Manage: Tenant},
+		lessonplan.RoleAdmin:       {Manage: Tenant},
+	},
+	SchoolOverview: {
+		lessonplan.RoleCoordinator: {View: Tenant},
+		lessonplan.RoleAdmin:       {View: Tenant},
+	},
+	AICredits: {
+		lessonplan.RoleCoordinator: {Manage: Tenant},
+		lessonplan.RoleAdmin:       {Manage: Tenant},
+	},
+	// Gerar com IA é de quem cria conteúdo: a tentativa negada não pode
+	// consumir a cota da escola (A5).
+	AIGeneration: {
+		lessonplan.RoleProfessor: {Manage: Own},
+		lessonplan.RoleAdmin:     {Manage: Tenant},
+	},
 }
 
 // ScopeOf devolve o alcance do papel na ação sobre o recurso. Combinação que
