@@ -270,11 +270,7 @@ export function costLabel(n, perFile = false) {
 export function flowCostLabel(now, next) {
   const parts = [now, next].filter((n) => Number.isFinite(n))
   if (parts.length === 0) return ''
-  const total = costLabel(parts.reduce((a, b) => a + b, 0))
-  // Com as duas etapas cobradas, mostra a conta: sem ela, o total parece o
-  // preço do plano e não bate com a tabela de custos.
-  if (now > 0 && next > 0) return `${total} (${formatCredits(now)} das perguntas + ${formatCredits(next)} do plano)`
-  return total
+  return costLabel(parts.reduce((a, b) => a + b, 0))
 }
 
 /** Lista de custos para mostrar ao professor; ignora ação sem preço no servidor. */

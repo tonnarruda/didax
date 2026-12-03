@@ -118,7 +118,7 @@ test('créditos da escola: teto do professor', () => {
 import { actionCosts, costLabel, flowCostLabel, teacherBalance } from './aiCredits.js'
 
 test('flowCostLabel: plano de aula mostra o custo total do fluxo', () => {
-  assert.equal(flowCostLabel(1, 7), '8 créditos (1 das perguntas + 7 do plano)')
+  assert.equal(flowCostLabel(1, 7), '8 créditos')
   // Perguntas já feitas para este briefing: voltar e continuar não cobra de novo.
   assert.equal(flowCostLabel(0, 8), '8 créditos')
   assert.equal(flowCostLabel(1, undefined), '1 crédito')
