@@ -21,11 +21,13 @@ import { Banner, Field, Modal, ModalFeedback, Spinner, StatusBadge } from '../co
 import { IconChevronLeft, IconPencil, IconPlus, IconTrash } from '../components/icons/Icons.jsx'
 import { useRole } from '../hooks/useRole.jsx'
 import ClassGradebook from '../components/ClassGradebook.jsx'
+import ClassTeachers from '../components/ClassTeachers.jsx'
 import GradeSelect from '../components/GradeSelect.jsx'
 import StudentInviteModal from '../components/StudentInviteModal.jsx'
 import BulkInviteModal from '../components/BulkInviteModal.jsx'
 import { accessInfo } from '../lib/studentAccess.js'
 import { ownAttendance } from '../lib/classGroups.js'
+import { pickSubject, subjectLabel, subjectOptions } from '../lib/classSubjects.js'
 import { useAuth } from '../hooks/useAuth.jsx'
 import './ClassesPages.css'
 import './ModulePages.css'
@@ -62,7 +64,6 @@ export default function ClassDetailPage() {
   const { readOnly, href, isStudent, isCoordinator } = useRole()
   // Matricular (e criar a conta do aluno) vale para o professor e também para a
   // coordenação, que no resto da turma só lê.
-  const canEnroll = !readOnly || isCoordinator
   const [invite, setInvite] = useState(null)
   const [accessBusy, setAccessBusy] = useState(null)
   const [bulk, setBulk] = useState(null)
@@ -74,6 +75,12 @@ export default function ClassDetailPage() {
     (signal) => getClass(id, signal),
     { deps: [id] },
   )
+  // A regra é do servidor (F1-02): professor edita a turma só se for o único
+  // professor dela; turma compartilhada, a administração. Sem a turma
+  // carregada, cai na regra antiga.
+  const canEnroll = klass?.permissions?.enroll ?? (!readOnly || isCoordinator)
+  const canEdit = klass?.permissions?.edit ?? !readOnly
+  const sharedClass = (klass?.teachers?.length ?? 0) > 1
   const {
     data: attendance,
     error: attendanceError,
@@ -112,15 +119,22 @@ export default function ClassDetailPage() {
     return local.toISOString().slice(0, 10)
   })
   const [marks, setMarks] = useState({})
+  // Chamada por disciplina (F1-02): o professor, a sua; a coordenação escolhe.
+  const subjects = subjectOptions(klass, user)
+  const [chosenSubject, setChosenSubject] = useState('')
+  const attSubject = pickSubject(subjects, chosenSubject)
+  const subjectSessions = (attendance?.items ?? []).filter((item) => (item.subject ?? '') === attSubject)
 
   useEffect(() => {
     if (!klass) return
-    const saved = attendance?.items?.find((item) => item.date === attendanceDate)
+    const saved = subjectSessions.find((item) => item.date === attendanceDate)
     setMarks(Object.fromEntries((klass.students ?? []).map((student) => [
       student.id,
       saved?.marks?.find((mark) => mark.student_id === student.id)?.present ?? true,
     ])))
-  }, [klass, attendance, attendanceDate])
+    // subjectSessions deriva de attendance e attSubject, que já estão aqui.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [klass, attendance, attendanceDate, attSubject])
 
   const setTab = (next) => {
     const p = new URLSearchParams(params)
@@ -210,7 +224,9 @@ export default function ClassDetailPage() {
         setModalFeedback({ tone: 'error', text: 'Horário inválido: use HH:MM.' })
         return
       }
-      const updated = await updateClass(id, classForm)
+      // Turma com várias disciplinas: a disciplina muda pelos vínculos, não aqui.
+      const { subject, ...rest } = classForm
+      const updated = await updateClass(id, sharedClass ? rest : { ...rest, subject })
       setData(updated)
       setEditing(false)
       setFeedback({ tone: 'success', text: 'Turma atualizada.' })
@@ -226,6 +242,7 @@ export default function ClassDetailPage() {
     try {
       await upsertAttendance(id, {
         date: attendanceDate,
+        subject: attSubject,
         marks: (klass.students ?? []).map((student) => ({
           student_id: student.id,
           present: marks[student.id] ?? true,
@@ -296,7 +313,7 @@ export default function ClassDetailPage() {
               </p>
             )}
           </div>
-          {!readOnly && (
+          {canEdit && !isStudent && (
             <button
               type="button"
               className="btn btn--ghost"
@@ -376,6 +393,8 @@ export default function ClassDetailPage() {
             </>
           )}
 
+          {tab === 'overview' && !isStudent && <ClassTeachers klass={klass} onChange={(next) => next && setData(next)} />}
+
           {tab === 'students' && (
             <>
               <header className="class-panel__head">
@@ -453,7 +472,7 @@ export default function ClassDetailPage() {
                           </span>
                         )
                       })()}
-                      {!readOnly && (
+                      {canEdit && !isStudent && (
                         <button
                           type="button"
                           className="student-list__remove"
@@ -509,6 +528,18 @@ export default function ClassDetailPage() {
               <header className="class-panel__head">
                 <h2 className="class-panel__title">Frequência</h2>
                 <div className="module-actions">
+                  {subjects.length > 1 && (
+                    <select
+                      className="module-select"
+                      aria-label="Disciplina da chamada"
+                      value={attSubject}
+                      onChange={(e) => setChosenSubject(e.target.value)}
+                    >
+                      {subjects.map((sub) => (
+                        <option key={sub} value={sub}>{subjectLabel(sub)}</option>
+                      ))}
+                    </select>
+                  )}
                   <input
                     type="date"
                     className="module-input"
@@ -555,11 +586,11 @@ export default function ClassDetailPage() {
               {!attendanceLoading && attendanceError && <PanelError error={attendanceError} onRetry={reloadAttendance} />}
               {!attendanceLoading && !attendanceError && (
                 <ul className="attendance-history">
-                  {(attendance?.items ?? []).map((session) => {
+                  {subjectSessions.map((session) => {
                     const present = session.marks.filter((mark) => mark.present).length
                     return <li key={session.id}><strong>{new Date(`${session.date}T12:00:00`).toLocaleDateString('pt-BR')}</strong><span>{present} de {session.marks.length} presentes</span></li>
                   })}
-                  {(attendance?.items ?? []).length === 0 && <li>Nenhuma chamada registrada.</li>}
+                  {subjectSessions.length === 0 && <li>Nenhuma chamada registrada{subjects.length > 1 ? ` em ${subjectLabel(attSubject)}` : ''}.</li>}
                 </ul>
               )}
             </>
@@ -689,7 +720,7 @@ export default function ClassDetailPage() {
             </>
           )}
 
-          {tab === 'boletim' && !isStudent && <ClassGradebook classId={id} />}
+          {tab === 'boletim' && !isStudent && <ClassGradebook classId={id} subjects={subjects} />}
 
           {tab === 'ai' && (
             <>
@@ -715,7 +746,7 @@ export default function ClassDetailPage() {
         </section>
       </div>
 
-      {!readOnly && editing && (
+      {canEdit && !isStudent && editing && (
         <Modal
           title="Editar turma"
           onClose={() => !busy && setEditing(false)}
@@ -738,9 +769,11 @@ export default function ClassDetailPage() {
             <Field label="Série" htmlFor="edit-class-grade">
               <GradeSelect id="edit-class-grade" value={classForm.grade} onChange={(grade) => setClassForm((value) => ({ ...value, grade }))} />
             </Field>
-            <Field label="Disciplina" htmlFor="edit-class-subject">
-              <input id="edit-class-subject" className="input" value={classForm.subject} onChange={(e) => setClassForm((value) => ({ ...value, subject: e.target.value }))} />
-            </Field>
+            {!sharedClass && (
+              <Field label="Disciplina" htmlFor="edit-class-subject">
+                <input id="edit-class-subject" className="input" value={classForm.subject} onChange={(e) => setClassForm((value) => ({ ...value, subject: e.target.value }))} />
+              </Field>
+            )}
             <Field label="Dias de aula" hint="Usados para agendar as aulas geradas do plano anual">
               <div className="weekday-picker" role="group" aria-label="Dias de aula">
                 {WEEKDAYS.map((d) => {

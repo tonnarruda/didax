@@ -39,7 +39,7 @@ func TestComputeMediaEFrequencia(t *testing.T) {
 	p, _ := tm.Period("2026-1")
 	t0 := time.Date(2026, 3, 1, 0, 0, 0, 0, time.UTC)
 	in := Input{
-		Class: &classroom.Class{ID: "c1", Name: "6º A", Subject: "Matemática", Students: []classroom.Student{
+		Class: &classroom.Class{ID: "c1", Name: "6º A", Teachers: []classroom.Assignment{{TeacherID: "prof", Subject: "Matemática"}}, Students: []classroom.Student{
 			{ID: "ana", Name: "Ana"}, {ID: "bia", Name: "Bia"}, {ID: "caio", Name: "Caio"}, {ID: "duda", Name: "Duda"},
 		}},
 		Term: tm, Period: p,

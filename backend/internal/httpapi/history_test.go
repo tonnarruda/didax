@@ -89,7 +89,7 @@ func TestSchoolHistory(t *testing.T) {
 	if c := changes(byAction["nota.alterar"][0]); c["Nota"] != [2]string{"8", "9"} || c["Questão 1"] != [2]string{"8", "9"} {
 		t.Fatalf("alteração = %v", c)
 	}
-	if r := byAction["periodo.reabrir"][0]; r["reason"] != "Nota da Ana lançada errada" || r["actor_role"] != "coordenador" || r["target_label"] != "6º A · 2º bimestre" {
+	if r := byAction["periodo.reabrir"][0]; r["reason"] != "Nota da Ana lançada errada" || r["actor_role"] != "coordenador" || r["target_label"] != "6º A · Geografia · 2º bimestre" {
 		t.Fatalf("reabertura = %v", r)
 	}
 	if c := changes(byAction["calendario.alterar"][0]); c["Média mínima"] != [2]string{"6", "7"} || len(byAction["calendario.alterar"][0]["class_ids"].([]any)) != 0 {

@@ -1,7 +1,8 @@
 import { useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 
-import { createClass, deleteClass, listClasses } from '../api/classes.js'
+import { createClass, deleteClass, listClasses, listSchoolTeachers } from '../api/classes.js'
+import { useAuth } from '../hooks/useAuth.jsx'
 import { useAsync } from '../hooks/useAsync.js'
 import { usePagination } from '../hooks/usePagination.js'
 import { useRole } from '../hooks/useRole.jsx'
@@ -25,7 +26,12 @@ export default function ClassesListPage() {
   const [modalFeedback, setModalFeedback] = useState(null)
   const [creating, setCreating] = useState(false)
   const [busy, setBusy] = useState(false)
-  const [form, setForm] = useState({ name: '', grade: '', subject: '' })
+  const [form, setForm] = useState({ name: '', grade: '', subject: '', teacherId: '' })
+  // A administração cria a turma e indica o professor (F1-04); o professor
+  // que cria vira o professor dela.
+  const { user } = useAuth()
+  const isAdmin = user?.role === 'administrador'
+  const teachers = useAsync((signal) => (isAdmin ? listSchoolTeachers(signal) : Promise.resolve({ items: [] })), { deps: [isAdmin] })
 
   const items = data?.items ?? []
   const pager = usePagination(items)
@@ -37,7 +43,7 @@ export default function ClassesListPage() {
     try {
       const created = await createClass(form)
       setCreating(false)
-      setForm({ name: '', grade: '', subject: '' })
+      setForm({ name: '', grade: '', subject: '', teacherId: '' })
       navigate(href(`/turmas/${created.id}`))
     } catch (err) {
       setModalFeedback({ tone: 'error', text: err.userMessage || err.message })
@@ -165,7 +171,7 @@ export default function ClassesListPage() {
                     </span>
                   </span>
                 </Link>
-                {!readOnly && (
+                {!readOnly && c.permissions?.edit !== false && (
                   <button
                     type="button"
                     className="class-card__delete"
@@ -234,6 +240,19 @@ export default function ClassesListPage() {
                 placeholder="Ex.: Matemática"
               />
             </Field>
+            {isAdmin && (
+              <Field label="Professor da disciplina" htmlFor="class-teacher" hint="Opcional: dá para vincular depois, na turma">
+                <select
+                  id="class-teacher"
+                  className="input"
+                  value={form.teacherId}
+                  onChange={(e) => setForm((f) => ({ ...f, teacherId: e.target.value }))}
+                >
+                  <option value="">Sem professor por enquanto</option>
+                  {(teachers.data?.items ?? []).map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}
+                </select>
+              </Field>
+            )}
           </form>
         </Modal>
       )}

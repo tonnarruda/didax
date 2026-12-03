@@ -294,16 +294,18 @@ func (s *Server) teacherSubjects(r *http.Request, actor lessonplan.Actor) map[st
 	}
 	seen := map[string]map[string]bool{}
 	for _, c := range list {
-		subj := strings.TrimSpace(c.Subject)
-		if subj == "" || c.OwnerID == "" {
-			continue
-		}
-		if seen[c.OwnerID] == nil {
-			seen[c.OwnerID] = map[string]bool{}
-		}
-		if !seen[c.OwnerID][subj] {
-			seen[c.OwnerID][subj] = true
-			out[c.OwnerID] = append(out[c.OwnerID], subj)
+		for _, a := range c.Teachers {
+			subj := strings.TrimSpace(a.Subject)
+			if subj == "" || a.TeacherID == "" {
+				continue
+			}
+			if seen[a.TeacherID] == nil {
+				seen[a.TeacherID] = map[string]bool{}
+			}
+			if !seen[a.TeacherID][subj] {
+				seen[a.TeacherID][subj] = true
+				out[a.TeacherID] = append(out[a.TeacherID], subj)
+			}
 		}
 	}
 	for id := range out {

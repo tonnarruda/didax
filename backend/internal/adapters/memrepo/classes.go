@@ -47,8 +47,9 @@ func (r *Repo) FindClassByID(_ context.Context, tenantID, id string) (*classroom
 	return cloneClass(c), nil
 }
 
-// ListClasses lista as turmas do professor no tenant (ownerID vazio = tenant inteiro).
-func (r *Repo) ListClasses(_ context.Context, tenantID, ownerID string) ([]*classroom.Class, error) {
+// ListClasses lista as turmas do professor no tenant (teacherID vazio = tenant
+// inteiro; senão, as turmas em que ele tem algum vínculo).
+func (r *Repo) ListClasses(_ context.Context, tenantID, teacherID string) ([]*classroom.Class, error) {
 	r.mu.RLock()
 	defer r.mu.RUnlock()
 	out := make([]*classroom.Class, 0)
@@ -56,7 +57,7 @@ func (r *Repo) ListClasses(_ context.Context, tenantID, ownerID string) ([]*clas
 		if c.TenantID != tenantID {
 			continue
 		}
-		if ownerID != "" && c.OwnerID != ownerID {
+		if teacherID != "" && !c.HasTeacher(teacherID) {
 			continue
 		}
 		out = append(out, cloneClass(c))
@@ -89,6 +90,7 @@ func cloneClass(c *classroom.Class) *classroom.Class {
 		return nil
 	}
 	cp := *c
+	cp.Teachers = append([]classroom.Assignment{}, c.Teachers...)
 	if c.Students != nil {
 		cp.Students = append([]classroom.Student(nil), c.Students...)
 	} else {

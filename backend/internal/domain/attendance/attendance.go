@@ -16,9 +16,12 @@ type Mark struct {
 
 // AttendanceSession representa a frequência de uma turma em uma data.
 type AttendanceSession struct {
-	ID        string
-	TenantID  string
-	ClassID   string
+	ID       string
+	TenantID string
+	ClassID  string
+	// Subject é a disciplina da chamada (F1-02): cada professor faz a chamada
+	// da sua disciplina, no mesmo dia, sem sobrescrever a do colega.
+	Subject   string
 	OwnerID   string
 	Date      string
 	Marks     []Mark
@@ -27,7 +30,7 @@ type AttendanceSession struct {
 }
 
 // New cria e valida uma sessão de frequência.
-func New(id, tenantID, classID, ownerID, date string, marks []Mark, now time.Time) (*AttendanceSession, error) {
+func New(id, tenantID, classID, subject, ownerID, date string, marks []Mark, now time.Time) (*AttendanceSession, error) {
 	date = strings.TrimSpace(date)
 	if parsed, err := time.Parse("2006-01-02", date); err != nil || parsed.Format("2006-01-02") != date {
 		return nil, lessonplan.Invalid("data inválida",
@@ -45,7 +48,7 @@ func New(id, tenantID, classID, ownerID, date string, marks []Mark, now time.Tim
 		clean[i] = mark
 	}
 	return &AttendanceSession{
-		ID: id, TenantID: tenantID, ClassID: classID, OwnerID: ownerID,
+		ID: id, TenantID: tenantID, ClassID: classID, Subject: strings.TrimSpace(subject), OwnerID: ownerID,
 		Date: date, Marks: clean, CreatedAt: now, UpdatedAt: now,
 	}, nil
 }

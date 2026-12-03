@@ -17,17 +17,26 @@ import (
 const CollClasses = "classes"
 
 type classDoc struct {
-	ID        string       `bson:"_id"`
-	TenantID  string       `bson:"tenant_id"`
-	OwnerID   string       `bson:"owner_id"`
-	Name      string       `bson:"name"`
-	Grade     string       `bson:"grade"`
-	Subject   string       `bson:"subject"`
-	Students  []studentDoc `bson:"students"`
-	Weekdays  []int        `bson:"weekdays,omitempty"`
-	StartTime string       `bson:"start_time,omitempty"`
-	CreatedAt time.Time    `bson:"created_at"`
-	UpdatedAt time.Time    `bson:"updated_at"`
+	ID       string `bson:"_id"`
+	TenantID string `bson:"tenant_id"`
+	// OwnerID e Subject são o espelho do primeiro vínculo (F1-02): uma versão
+	// anterior da API, ainda no ar durante o deploy ou num rollback, lê e
+	// regrava a turma por eles. A fonte da verdade é Teachers.
+	OwnerID   string          `bson:"owner_id"`
+	Name      string          `bson:"name"`
+	Grade     string          `bson:"grade"`
+	Subject   string          `bson:"subject"`
+	Teachers  []assignmentDoc `bson:"teachers"`
+	Students  []studentDoc    `bson:"students"`
+	Weekdays  []int           `bson:"weekdays,omitempty"`
+	StartTime string          `bson:"start_time,omitempty"`
+	CreatedAt time.Time       `bson:"created_at"`
+	UpdatedAt time.Time       `bson:"updated_at"`
+}
+
+type assignmentDoc struct {
+	TeacherID string `bson:"teacher_id"`
+	Subject   string `bson:"subject"`
 }
 
 type studentDoc struct {
@@ -44,12 +53,20 @@ func toClassDoc(c *classroom.Class) classDoc {
 			ID: s.ID, Name: s.Name, Email: s.Email, CreatedAt: s.CreatedAt,
 		})
 	}
-	return classDoc{
-		ID: c.ID, TenantID: c.TenantID, OwnerID: c.OwnerID,
-		Name: c.Name, Grade: c.Grade, Subject: c.Subject,
+	teachers := make([]assignmentDoc, 0, len(c.Teachers))
+	for _, a := range c.Teachers {
+		teachers = append(teachers, assignmentDoc{TeacherID: a.TeacherID, Subject: a.Subject})
+	}
+	d := classDoc{
+		ID: c.ID, TenantID: c.TenantID,
+		Name: c.Name, Grade: c.Grade, Teachers: teachers,
 		Students: students, Weekdays: c.Weekdays, StartTime: c.StartTime,
 		CreatedAt: c.CreatedAt, UpdatedAt: c.UpdatedAt,
 	}
+	if len(teachers) > 0 {
+		d.OwnerID, d.Subject = teachers[0].TeacherID, teachers[0].Subject
+	}
+	return d
 }
 
 func fromClassDoc(d classDoc) *classroom.Class {
@@ -59,12 +76,90 @@ func fromClassDoc(d classDoc) *classroom.Class {
 			ID: s.ID, Name: s.Name, Email: s.Email, CreatedAt: s.CreatedAt,
 		})
 	}
+	teachers := make([]classroom.Assignment, 0, len(d.Teachers))
+	for _, a := range d.Teachers {
+		teachers = append(teachers, classroom.Assignment{TeacherID: a.TeacherID, Subject: a.Subject})
+	}
+	// Documento sem teachers (anterior à F1-02, ou regravado por uma versão
+	// anterior da API): o dono e a disciplina antigos viram o vínculo.
+	if d.Teachers == nil && d.OwnerID != "" {
+		teachers = append(teachers, classroom.Assignment{TeacherID: d.OwnerID, Subject: d.Subject})
+	}
 	return &classroom.Class{
-		ID: d.ID, TenantID: d.TenantID, OwnerID: d.OwnerID,
-		Name: d.Name, Grade: d.Grade, Subject: d.Subject,
+		ID: d.ID, TenantID: d.TenantID,
+		Name: d.Name, Grade: d.Grade, Teachers: teachers,
 		Students: students, Weekdays: d.Weekdays, StartTime: d.StartTime,
 		CreatedAt: d.CreatedAt, UpdatedAt: d.UpdatedAt,
 	}
+}
+
+// legacyOwner acha a turma ainda sem teachers pelo dono antigo.
+func legacyOwner(teacherID string) bson.M {
+	return bson.M{"owner_id": teacherID, "teachers": bson.M{"$exists": false}}
+}
+
+// dropIndexIfExists derruba um índice que mudou de forma; não existir é ok.
+func dropIndexIfExists(ctx context.Context, coll *mongo.Collection, name string) {
+	_, _ = coll.Indexes().DropOne(ctx, name)
+}
+
+// migrateRecordSubjects dá a disciplina da turma à chamada, ao fechamento e à
+// foto do boletim gravados antes da F1-02 (sem o campo subject). Até ali,
+// toda turma tinha uma disciplina só: a do primeiro vínculo. Idempotente.
+func (r *Repo) migrateRecordSubjects(ctx context.Context) error {
+	ctx = CrossTenant(ctx, "migração F1-02: chamada e fechamento ganham a disciplina da turma, em todas as escolas")
+	for _, coll := range []*mongo.Collection{r.attendance, r.closures, r.results} {
+		missing := bson.M{"subject": bson.M{"$exists": false}}
+		classIDs, err := coll.Distinct(ctx, "class_id", missing)
+		if err != nil {
+			return err
+		}
+		for _, id := range classIDs {
+			classID, _ := id.(string)
+			var d classDoc
+			subject := ""
+			if err := r.classes.FindOne(ctx, bson.M{"_id": classID}).Decode(&d); err == nil && len(d.Teachers) > 0 {
+				subject = d.Teachers[0].Subject
+			} else if err == nil {
+				subject = d.Subject
+			}
+			if _, err := coll.UpdateMany(ctx, bson.M{"class_id": classID, "subject": bson.M{"$exists": false}},
+				bson.M{"$set": bson.M{"subject": subject}}); err != nil {
+				return err
+			}
+		}
+	}
+	return nil
+}
+
+// RenameClassSubject leva o histórico da disciplina para o nome novo.
+func (r *Repo) RenameClassSubject(ctx context.Context, tenantID, classID, from, to string) error {
+	for _, coll := range []*mongo.Collection{r.attendance, r.closures, r.results} {
+		if _, err := coll.UpdateMany(ctx, bson.M{"tenant_id": tenantID, "class_id": classID, "subject": from},
+			bson.M{"$set": bson.M{"subject": to}}); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// migrateClassTeachers converte as turmas anteriores à F1-02: o dono e a
+// disciplina viram o primeiro vínculo. Idempotente; roda na subida da API.
+func (r *Repo) migrateClassTeachers(ctx context.Context) (int64, error) {
+	ctx = CrossTenant(ctx, "migração F1-02: dono da turma vira vínculo, em todas as escolas")
+	withOwner, err := r.classes.UpdateMany(ctx,
+		bson.M{"teachers": bson.M{"$exists": false}, "owner_id": bson.M{"$nin": bson.A{"", nil}}},
+		mongo.Pipeline{{{Key: "$set", Value: bson.M{"teachers": bson.A{bson.M{
+			"teacher_id": "$owner_id", "subject": bson.M{"$ifNull": bson.A{"$subject", ""}},
+		}}}}}})
+	if err != nil {
+		return 0, err
+	}
+	if _, err := r.classes.UpdateMany(ctx, bson.M{"teachers": bson.M{"$exists": false}},
+		bson.M{"$set": bson.M{"teachers": bson.A{}}}); err != nil {
+		return 0, err
+	}
+	return withOwner.ModifiedCount, nil
 }
 
 // InsertClass grava uma turma nova.
@@ -101,11 +196,12 @@ func (r *Repo) FindClassByID(ctx context.Context, tenantID, id string) (*classro
 	return fromClassDoc(d), nil
 }
 
-// ListClasses lista as turmas (ownerID vazio = tenant inteiro).
-func (r *Repo) ListClasses(ctx context.Context, tenantID, ownerID string) ([]*classroom.Class, error) {
+// ListClasses lista as turmas (teacherID vazio = tenant inteiro; senão, as
+// turmas em que o professor tem algum vínculo).
+func (r *Repo) ListClasses(ctx context.Context, tenantID, teacherID string) ([]*classroom.Class, error) {
 	q := bson.M{"tenant_id": tenantID}
-	if ownerID != "" {
-		q["owner_id"] = ownerID
+	if teacherID != "" {
+		q["$or"] = bson.A{bson.M{"teachers.teacher_id": teacherID}, legacyOwner(teacherID)}
 	}
 	cur, err := r.classes.Find(ctx,
 		q,

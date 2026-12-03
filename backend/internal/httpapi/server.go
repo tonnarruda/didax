@@ -266,6 +266,11 @@ func (s *Server) Handler() http.Handler {
 	authed.HandleFunc("PATCH /v1/classes/{id}", s.updateClass)
 	authed.HandleFunc("DELETE /v1/classes/{id}", s.deleteClass)
 	authed.HandleFunc("POST /v1/classes/{id}/students", s.addStudent)
+	// Professores da turma (F1-02): só a administração vincula e troca.
+	authed.HandleFunc("POST /v1/classes/{id}/teachers", s.assignTeacher)
+	authed.HandleFunc("PUT /v1/classes/{id}/teachers", s.replaceTeacher)
+	authed.HandleFunc("DELETE /v1/classes/{id}/teachers", s.unassignTeacher)
+	authed.HandleFunc("GET /v1/school/teachers", s.schoolTeachers)
 	authed.HandleFunc("DELETE /v1/classes/{id}/students/{studentId}", s.removeStudent)
 	authed.HandleFunc("POST /v1/classes/{id}/students/{studentId}/access", s.studentAccess)
 	authed.HandleFunc("POST /v1/classes/{id}/students/access", s.studentsAccessAll)

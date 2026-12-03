@@ -216,6 +216,9 @@ func runWithContext(rootCtx context.Context) error {
 	correctionsSvc.WithGradeLock(gradebookSvc)
 	assessmentsSvc.WithChangeLock(gradebookSvc)
 	classesSvc.WithAttendanceLock(gradebookSvc)
+	if rn, ok := repo.(ports.ClassSubjectRenamer); ok {
+		classesSvc.WithSubjectRenamer(rn) // histórico segue a disciplina renomeada (F1-02)
+	}
 	// Histórico de alterações da escola (F0-06): nota, publicação de
 	// avaliação, fechamento de período e calendário.
 	var historySvc *appaudit.Service

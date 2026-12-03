@@ -167,7 +167,7 @@ func TestUpdateClass(t *testing.T) {
 	grade := "9º ano EF"
 	subject := "História"
 	updated, err := svc.Update(ctx, actor, c.ID, classes.UpdateInput{Name: &name, Grade: &grade, Subject: &subject})
-	if err != nil || updated.Name != name || updated.Grade != grade || updated.Subject != subject {
+	if err != nil || updated.Name != name || updated.Grade != grade || updated.SubjectLabel() != subject {
 		t.Fatalf("Update() = %+v, %v", updated, err)
 	}
 }
@@ -514,7 +514,7 @@ func TestLinkStudentAccountDropsOldMarkWhenNewExists(t *testing.T) {
 	if err := repo.InsertClass(ctx, c); err != nil {
 		t.Fatal(err)
 	}
-	session, err := attendance.New("att_1", "sch_a", "cls_x", "usr_ana", "2026-07-28", []attendance.Mark{
+	session, err := attendance.New("att_1", "sch_a", "cls_x", "", "usr_ana", "2026-07-28", []attendance.Mark{
 		{StudentID: "stu_maria", Present: false}, {StudentID: "usr_maria", Present: true},
 	}, clock.T)
 	if err != nil {

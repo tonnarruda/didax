@@ -42,20 +42,21 @@ func newClosureInfo(c *domain.Closure) *ClosureInfo {
 }
 
 // closure devolve o fechamento ou um aberto vazio.
-func (s *Service) closure(ctx context.Context, tenantID, classID, periodID string) (*domain.Closure, error) {
-	c, err := s.repo.GetClosure(ctx, tenantID, classID, periodID)
+func (s *Service) closure(ctx context.Context, tenantID, classID, subject, periodID string) (*domain.Closure, error) {
+	c, err := s.repo.GetClosure(ctx, tenantID, classID, subject, periodID)
 	if err == nil {
 		return c, nil
 	}
 	if lessonplan.CodeOf(err) != lessonplan.CodeNotFound {
 		return nil, err
 	}
-	return &domain.Closure{TenantID: tenantID, ClassID: classID, PeriodID: periodID, Status: domain.StatusOpen}, nil
+	return &domain.Closure{TenantID: tenantID, ClassID: classID, Subject: subject, PeriodID: periodID, Status: domain.StatusOpen}, nil
 }
 
-// Close fecha o período da turma: só o professor dono, sem correção
-// pendente. Grava a foto de cada aluno (BL-07).
-func (s *Service) Close(ctx context.Context, actor lessonplan.Actor, classID, periodID string) (*Result, error) {
+// Close fecha o período de uma disciplina da turma: só o professor dela (ou a
+// administração), sem correção pendente. Grava a foto de cada aluno (BL-07).
+// Cada disciplina fecha sozinha (F1-02).
+func (s *Service) Close(ctx context.Context, actor lessonplan.Actor, classID, subject, periodID string) (*Result, error) {
 	if err := actor.Validate(); err != nil {
 		return nil, err
 	}
@@ -66,13 +67,17 @@ func (s *Service) Close(ctx context.Context, actor lessonplan.Actor, classID, pe
 	if err != nil {
 		return nil, err
 	}
-	if !access.AllowsOn(actor, access.Gradebook, access.Close, class.OwnerID) {
-		return nil, lessonplan.Forbidden("só o professor da turma fecha o período")
+	subject, err = class.ResolveSubject(actor, subject)
+	if err != nil {
+		return nil, err
+	}
+	if !access.AllowsFor(actor, access.Gradebook, access.Close, class.Teaches(actor.UserID, subject)) {
+		return nil, lessonplan.Forbidden("só o professor da disciplina fecha o período")
 	}
 	if strings.TrimSpace(periodID) == "" {
 		return nil, lessonplan.Invalid("informe o período", lessonplan.FieldError{Field: "period_id", Reason: "required"})
 	}
-	r, err := s.compute(ctx, actor, class, periodID)
+	r, err := s.compute(ctx, actor, class, subject, periodID)
 	if err != nil {
 		return nil, err
 	}
@@ -80,7 +85,7 @@ func (s *Service) Close(ctx context.Context, actor lessonplan.Actor, classID, pe
 		return nil, lessonplan.Conflict(fmt.Sprintf(
 			"%d envio(s) ainda sem correção nas avaliações que contam para a média: corrija antes de fechar", r.Pending))
 	}
-	c, err := s.closure(ctx, actor.TenantID, class.ID, r.Period.ID)
+	c, err := s.closure(ctx, actor.TenantID, class.ID, subject, r.Period.ID)
 	if err != nil {
 		return nil, err
 	}
@@ -91,7 +96,7 @@ func (s *Service) Close(ctx context.Context, actor lessonplan.Actor, classID, pe
 	results := make([]domain.StudentResult, 0, len(r.Students))
 	for _, st := range r.Students {
 		res := domain.StudentResult{
-			TenantID: actor.TenantID, ClassID: class.ID, PeriodID: r.Period.ID, StudentID: st.ID, StudentName: st.Name,
+			TenantID: actor.TenantID, ClassID: class.ID, Subject: subject, PeriodID: r.Period.ID, StudentID: st.ID, StudentName: st.Name,
 			Average: st.Average, Attendance: st.Attendance, Present: st.Present, Sessions: st.Sessions,
 			Version: c.Version, ClosedAt: now,
 		}
@@ -110,15 +115,15 @@ func (s *Service) Close(ctx context.Context, actor lessonplan.Actor, classID, pe
 	}
 	if s.audit != nil {
 		s.audit.Record(ctx, actor, audit.Entry{Action: audit.PeriodClose, ClassIDs: []string{class.ID},
-			Target: "closure:" + class.ID + "/" + r.Period.ID, TargetLabel: class.Name + " · " + r.Period.Name,
+			Target: "closure:" + class.ID + "/" + subject + "/" + r.Period.ID, TargetLabel: closureLabel(class.Name, subject, r.Period.Name),
 			Changes: []audit.Change{{Field: "Período", Before: "aberto", After: fmt.Sprintf("fechado (versão %d, %s)", c.Version, students(len(results)))}}})
 	}
 	r.Closure = newClosureInfo(c)
 	return r, nil
 }
 
-// Reopen reabre o período: só coordenação, com motivo (BL-08).
-func (s *Service) Reopen(ctx context.Context, actor lessonplan.Actor, classID, periodID, reason string) (*Result, error) {
+// Reopen reabre o período de uma disciplina: só coordenação, com motivo (BL-08).
+func (s *Service) Reopen(ctx context.Context, actor lessonplan.Actor, classID, subject, periodID, reason string) (*Result, error) {
 	if err := actor.Validate(); err != nil {
 		return nil, err
 	}
@@ -129,7 +134,11 @@ func (s *Service) Reopen(ctx context.Context, actor lessonplan.Actor, classID, p
 	if err != nil {
 		return nil, err
 	}
-	c, err := s.closure(ctx, actor.TenantID, class.ID, strings.TrimSpace(periodID))
+	subject, err = class.ResolveSubject(actor, subject)
+	if err != nil {
+		return nil, err
+	}
+	c, err := s.closure(ctx, actor.TenantID, class.ID, subject, strings.TrimSpace(periodID))
 	if err != nil {
 		return nil, err
 	}
@@ -140,20 +149,21 @@ func (s *Service) Reopen(ctx context.Context, actor lessonplan.Actor, classID, p
 		return nil, err
 	}
 	if s.audit != nil {
-		label := class.Name + " · " + c.PeriodID
+		periodName := c.PeriodID
 		if _, p, err := s.terms.Resolve(ctx, actor.TenantID, c.PeriodID); err == nil {
-			label = class.Name + " · " + p.Name
+			periodName = p.Name
 		}
+		label := closureLabel(class.Name, subject, periodName)
 		s.audit.Record(ctx, actor, audit.Entry{Action: audit.PeriodReopen, ClassIDs: []string{class.ID},
-			Target: "closure:" + class.ID + "/" + c.PeriodID, TargetLabel: label, Reason: strings.TrimSpace(reason),
+			Target: "closure:" + class.ID + "/" + subject + "/" + c.PeriodID, TargetLabel: label, Reason: strings.TrimSpace(reason),
 			Changes: []audit.Change{{Field: "Período", Before: "fechado", After: "reaberto"}}})
 	}
-	return s.ClassPeriod(ctx, actor, class.ID, c.PeriodID)
+	return s.ClassPeriod(ctx, actor, class.ID, subject, c.PeriodID)
 }
 
 // ensureOpen recusa mexer em período fechado (BL-07).
-func (s *Service) ensureOpen(ctx context.Context, tenantID, classID, periodID string) error {
-	c, err := s.repo.GetClosure(ctx, tenantID, classID, periodID)
+func (s *Service) ensureOpen(ctx context.Context, tenantID, classID, subject, periodID string) error {
+	c, err := s.repo.GetClosure(ctx, tenantID, classID, subject, periodID)
 	if lessonplan.CodeOf(err) == lessonplan.CodeNotFound {
 		return nil
 	}
@@ -167,11 +177,16 @@ func (s *Service) ensureOpen(ctx context.Context, tenantID, classID, periodID st
 	if _, p, err := s.terms.Resolve(ctx, tenantID, periodID); err == nil {
 		name = p.Name
 	}
+	where := "desta turma"
+	if subject != "" {
+		where = "de " + subject + " nesta turma"
+	}
 	return lessonplan.Conflict(fmt.Sprintf(
-		"o %s desta turma está fechado: para alterar notas ou chamada, peça à coordenação para reabrir", name))
+		"o %s %s está fechado: para alterar notas ou chamada, peça à coordenação para reabrir", name, where))
 }
 
-// CheckGrade implementa a trava das correções.
+// CheckGrade implementa a trava das correções: vale o fechamento da
+// disciplina da avaliação na turma do envio (F1-02).
 func (s *Service) CheckGrade(ctx context.Context, tenantID string, sub *correction.Submission) error {
 	a, err := s.assessments.FindAssessmentByID(ctx, tenantID, sub.AssessmentID)
 	if err != nil {
@@ -180,26 +195,46 @@ func (s *Service) CheckGrade(ctx context.Context, tenantID string, sub *correcti
 		}
 		return err
 	}
-	pid, err := s.periodOf(ctx, a)
+	return s.ensureOpenFor(ctx, a, sub.ClassID, "")
+}
+
+// ensureOpenFor confere o fechamento da disciplina da avaliação na turma, no
+// período dela (ou em periodID, se dado). Avaliação sem disciplina
+// reconhecida (SubjectOf) não está em nenhum fechamento e não trava.
+func (s *Service) ensureOpenFor(ctx context.Context, a *assessment.Assessment, classID, periodID string) error {
+	class, err := s.classes.ClassByID(ctx, a.TenantID, classID)
+	if lessonplan.CodeOf(err) == lessonplan.CodeNotFound {
+		return nil
+	}
 	if err != nil {
 		return err
 	}
-	return s.ensureOpen(ctx, tenantID, sub.ClassID, pid)
+	subject, ok := SubjectOf(class, a)
+	if !ok {
+		return nil
+	}
+	if periodID == "" {
+		if periodID, err = s.periodOf(ctx, a); err != nil {
+			return err
+		}
+	}
+	return s.ensureOpen(ctx, a.TenantID, classID, subject, periodID)
 }
 
 // CheckAssessmentChange implementa a trava das avaliações: o período atual
-// e o de destino (troca de período) precisam estar abertos em todas as turmas.
+// e o de destino (troca de período) precisam estar abertos, na disciplina da
+// avaliação, em todas as turmas.
 func (s *Service) CheckAssessmentChange(ctx context.Context, a *assessment.Assessment, targetPeriodID string) error {
 	pid, err := s.periodOf(ctx, a)
 	if err != nil {
 		return err
 	}
 	for _, classID := range a.ClassIDs {
-		if err := s.ensureOpen(ctx, a.TenantID, classID, pid); err != nil {
+		if err := s.ensureOpenFor(ctx, a, classID, pid); err != nil {
 			return err
 		}
 		if targetPeriodID != "" && targetPeriodID != pid {
-			if err := s.ensureOpen(ctx, a.TenantID, classID, targetPeriodID); err != nil {
+			if err := s.ensureOpenFor(ctx, a, classID, targetPeriodID); err != nil {
 				return err
 			}
 		}
@@ -207,8 +242,8 @@ func (s *Service) CheckAssessmentChange(ctx context.Context, a *assessment.Asses
 	return nil
 }
 
-// CheckAttendance implementa a trava da chamada.
-func (s *Service) CheckAttendance(ctx context.Context, tenantID, classID, date string) error {
+// CheckAttendance implementa a trava da chamada da disciplina.
+func (s *Service) CheckAttendance(ctx context.Context, tenantID, classID, subject, date string) error {
 	at, err := time.ParseInLocation("2006-01-02", date, time.UTC)
 	if err != nil {
 		return nil // a validação da data é da chamada
@@ -217,7 +252,15 @@ func (s *Service) CheckAttendance(ctx context.Context, tenantID, classID, date s
 	if err != nil {
 		return err
 	}
-	return s.ensureOpen(ctx, tenantID, classID, p.ID)
+	return s.ensureOpen(ctx, tenantID, classID, subject, p.ID)
+}
+
+// closureLabel descreve o fechamento no histórico ("7º A · Matemática · 2º bimestre").
+func closureLabel(className, subject, period string) string {
+	if subject == "" {
+		return className + " · " + period
+	}
+	return className + " · " + subject + " · " + period
 }
 
 func students(n int) string {

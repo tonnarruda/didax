@@ -3,6 +3,7 @@ package backoffice
 import (
 	"context"
 	"sort"
+	"strings"
 	"time"
 
 	domainid "github.com/tonnarruda/didax/backend/internal/domain/identity"
@@ -118,14 +119,16 @@ func (s *Service) SchoolUsers(ctx context.Context, schoolID string) ([]UserView,
 	// dele, e professor listado em usuarios.csv ganha a turma só ali, sem ser
 	// dono. O backoffice mostrava turma que o professor não via, e escondia a
 	// que ele via.
+	// Com vários professores por turma (F1-02), o professor ganha uma linha
+	// por disciplina que dá; o aluno, uma por turma, com todas as disciplinas.
 	byUser := map[string][]UserClass{}
 	for _, c := range classes {
-		uc := UserClass{ID: c.ID, Name: c.Name, Subject: c.Subject}
-		if c.OwnerID != "" {
-			byUser[c.OwnerID] = append(byUser[c.OwnerID], uc)
+		for _, a := range c.Teachers {
+			byUser[a.TeacherID] = append(byUser[a.TeacherID], UserClass{ID: c.ID, Name: c.Name, Subject: a.Subject})
 		}
+		uc := UserClass{ID: c.ID, Name: c.Name, Subject: c.SubjectLabel()}
 		for _, st := range c.Students {
-			if st.ID != "" && st.ID != c.OwnerID {
+			if st.ID != "" && !c.HasTeacher(st.ID) {
 				byUser[st.ID] = append(byUser[st.ID], uc)
 			}
 		}
@@ -174,10 +177,18 @@ func (s *Service) SchoolClasses(ctx context.Context, schoolID string) ([]ClassVi
 	}
 	out := make([]ClassView, 0, len(classes))
 	for _, c := range classes {
-		out = append(out, ClassView{
-			ID: c.ID, Name: c.Name, Grade: c.Grade, Subject: c.Subject,
-			OwnerID: c.OwnerID, OwnerName: owners[c.OwnerID], Students: len(c.Students),
-		})
+		v := ClassView{ID: c.ID, Name: c.Name, Grade: c.Grade, Subject: c.SubjectLabel(), Students: len(c.Students)}
+		names := []string{}
+		for _, id := range c.TeacherIDs() {
+			if v.OwnerID == "" {
+				v.OwnerID = id
+			}
+			if n := owners[id]; n != "" {
+				names = append(names, n)
+			}
+		}
+		v.OwnerName = strings.Join(names, ", ")
+		out = append(out, v)
 	}
 	return out, nil
 }

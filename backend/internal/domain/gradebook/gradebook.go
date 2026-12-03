@@ -28,10 +28,12 @@ type Reopen struct {
 	Reason string
 }
 
-// Closure é o estado de fechamento de uma turma em um período.
+// Closure é o estado de fechamento de uma disciplina da turma em um período
+// (por disciplina desde a F1-02).
 type Closure struct {
 	TenantID     string
 	ClassID      string
+	Subject      string
 	PeriodID     string
 	Status       Status
 	ClosedBy     string
@@ -93,6 +95,7 @@ type ResultItem struct {
 type StudentResult struct {
 	TenantID    string
 	ClassID     string
+	Subject     string
 	PeriodID    string
 	StudentID   string
 	StudentName string

@@ -101,7 +101,7 @@ func newAPIWithDeps(t *testing.T, catalog *bncc.Catalog, extra func(repo *memrep
 	assessmentsSvc := assessments.New(repo, fake, clock, &sys.SeqIDGen{}, repo).WithSubmissions(repo).WithPeriods(termsSvc)
 	gradebookSvc := gradebook.New(classesSvc, repo, repo, termsSvc, repo, clock)
 	assessmentsSvc.WithChangeLock(gradebookSvc)
-	classesSvc.WithAttendanceLock(gradebookSvc)
+	classesSvc.WithAttendanceLock(gradebookSvc).WithSubjectRenamer(repo)
 	correctionsSvc := corrections.New(repo, fake, clock, &sys.SeqIDGen{}, repo, repo, scanStore).WithGradeLock(gradebookSvc)
 	// Histórico de alterações (F0-06) ligado em todos os testes HTTP.
 	historySvc := appaudit.New(repo, clock, &sys.SeqIDGen{}, nil)

@@ -206,15 +206,73 @@ São riscos que já existem em produção, ou que bloqueiam as fases seguintes. 
   - **Atribuição em lote:** o administrador seleciona várias turmas (por exemplo, todas do 6º ano) e as atribui a um coordenador de uma vez.
   - **Virada do ano letivo:** ao criar as turmas do ano novo, o sistema oferece copiar as atribuições do ano anterior. Isso evita refazer o trabalho turma por turma todo ano.
   - **Aceite:** um coordenador com a turma A atribuída recebe 404 ao abrir a turma B.
-- [ ] **F1-02 · Turma com vários professores e várias disciplinas** · G
+- [x] **F1-02 · Turma com vários professores e várias disciplinas** · G
   - Novo vínculo `turma × disciplina × professor`, substituindo `OwnerID` e `Subject` únicos (`domain/classroom/class.go:30,33`).
   - Migração: os dados atuais viram um vínculo cada.
   - O sistema impede vínculos duplicados.
   - O professor vê as turmas em que tem algum vínculo.
   - **Impacto:** toda verificação "dono da turma" passa a ser "tem vínculo".
+  - **Decisões (2026-12-03), as recomendações aceitas:**
+    1. A chamada e o fechamento de período são **por disciplina**.
+    2. **Só a administração** edita a turma (nome, alunos, vínculos). O professor fica com a chamada e as notas da disciplina dele.
+    3. **Um professor por disciplina** na mesma turma. O mesmo professor pode dar mais de uma disciplina.
+  - **Divisão:** parte 1 (modelo e acesso), parte 2 (chamada, fechamento e boletim por disciplina) e parte 3 (só a administração edita, com as telas). A `onda-3` não vai para a main antes da parte 3.
+  - [x] **Parte 1 · Modelo e acesso:**
+    - `classroom.Class` trocou `OwnerID` e `Subject` por `Teachers []Assignment`.
+      - Disciplina repetida é conflito, sem diferenciar maiúscula nem espaço.
+      - Métodos novos: `Assign`, `SetTeacher`, `Unassign`, `RenameSubject`, `HasTeacher`, `SubjectsOf` e `SubjectLabel`.
+    - O acesso usa `access.AllowsFor(…, HasTeacher)`. Um professor sem vínculo recebe 404 na turma.
+    - A listagem do professor filtra pelas turmas em que ele tem algum vínculo, com índice `tenant_id+teachers.teacher_id+name`.
+    - **Migração na subida da API** (idempotente, `CrossTenant`): `owner_id` e `subject` viram o primeiro vínculo; turma sem dono ganha `teachers` vazio.
+    - **Proteção para deploy e rollback:**
+      - O documento continua gravando `owner_id` e `subject` como espelho do primeiro vínculo.
+      - Uma turma regravada sem `teachers` por uma versão anterior volta a ser lida pelo dono antigo.
+      - **Limite:** num rollback, o binário antigo regrava só o primeiro vínculo. Os demais se perdem na primeira edição da turma.
+    - **Importação do backoffice:** a linha do CSV cria ou troca o professor *daquela* disciplina, sem apagar as outras.
+    - **A API da turma** devolve `teachers` e `subjects`. O `subject` continua existindo, com as disciplinas juntas, para as telas antigas.
+    - "Editar disciplina" na tela antiga troca a disciplina de quem edita. Com mais de uma possível, é recusado (409), e a troca passa a ser pelos vínculos.
+    - Os créditos por disciplina e as telas de usuários e de turmas do backoffice passaram a ler os vínculos.
+    - **Trava achada no teste do navegador:** um professor excluía sozinho uma turma compartilhada, e com ela a chamada e as notas do colega. Agora só a administração exclui uma turma que tem outro professor (403).
+      - A lixeira ainda aparece para o professor, e o app mostra a mensagem padrão de 403. A parte 3 esconde a lixeira.
+    - **Ainda pendente da parte 2:**
+      - O boletim mostra as disciplinas juntas, e o fechamento continua sendo um só para a turma.
+      - A chamada é uma só por turma e dia: a do segundo professor no mesmo dia substitui a do primeiro.
+    - **Verificação no navegador (MCP):** 5 casos aprovados. A migração foi feita em turmas reais criadas antes da parte 1; o segundo professor faz a chamada; quem não tem vínculo recebe 404; o professor não exclui turma compartilhada; e o backoffice mostra os dois professores.
+  - [x] **Parte 2 · Chamada, fechamento e boletim por disciplina:**
+    - A chamada, o fechamento e a foto do boletim passaram a ter `subject`.
+      - Os índices únicos viraram turma + disciplina + data e turma + disciplina + período. Os antigos saem na subida.
+      - A migração dá a disciplina da turma aos registros antigos.
+    - **De qual disciplina é a avaliação** (`gradebook.SubjectOf`):
+      - Vale a do autor na turma (a que bate com o texto, ou a única dele).
+      - Se o autor não tem vínculo, vale o texto contra as disciplinas da turma.
+      - Se nada bater, a avaliação fica fora e o boletim mostra um aviso (`unassigned`).
+    - **Cada professor faz a chamada e fecha a sua disciplina.** As travas de nota, avaliação e chamada olham o fechamento daquela disciplina. A coordenação reabre uma disciplina.
+    - O boletim do aluno tem uma linha por disciplina.
+    - Renomear uma disciplina leva junto a chamada, o fechamento e a foto (`RenameClassSubject`).
+    - **Telas:**
+      - Seletor de disciplina na chamada e no boletim da turma: o professor vê as suas disciplinas; coordenação e direção, todas.
+      - O boletim mostra a disciplina no título.
+    - **Limite da migração:** chamada feita antes da parte 2 numa turma que já tinha dois professores vai para a primeira disciplina. Em produção isso não acontece, porque as três partes sobem juntas.
+  - [x] **Parte 3 · Quem edita** (decisão de 2026-12-03, **meio-termo**, no lugar de "só a administração"):
+    - O professor cria a turma e edita (nome, série, horário, alunos, excluir) só a turma em que é o único professor (`Class.CanEdit`).
+    - Turma compartilhada: só a administração edita. A coordenação continua matriculando (`CanEnroll`).
+    - Vincular, trocar e tirar professor, e renomear disciplina de turma compartilhada, é sempre da administração (`POST/PUT/DELETE /v1/classes/{id}/teachers`).
+      - O professor tem que ser ativo e da escola.
+    - A administração cria turma já indicando o professor (`teacher_id`), sem virar professora dela. **Isso cumpre a F1-04.**
+    - A API da turma devolve `permissions` (edit, enroll, teachers) e o nome de cada professor. `GET /v1/school/teachers` serve a lista para a tela.
+    - **Telas:** bloco "Professores e disciplinas" na Visão Geral da turma; "Editar turma", lixeira e "remover aluno" seguem `permissions`; o campo de professor aparece na criação de turma pela administração.
+  - **Testes:** domínio, Mongo real (migrações, índices, renomeação) e HTTP (dois professores, chamada e fechamento por disciplina, travas, boletim do aluno, avaliação sem disciplina, regras de edição e de vínculo).
+    - Falsificações: trava de nota sem a disciplina; matrícula em turma compartilhada sem a checagem.
+  - **Verificação no navegador (MCP):** 11 casos aprovados.
+    - **Corrigidos no teste:**
+      - a página da turma quebrava (as permissões liam a turma antes de carregá-la);
+      - o formulário de vincular saía empilhado;
+      - o boletim não dizia qual disciplina estava aberto.
+    - **Testes:** domínio (vínculos e acesso), Mongo real (migração, idempotência, fallback do dono antigo, espelho) e HTTP (segundo professor lista, abre e faz chamada; sem vínculo recebe 404).
+      - Falsificação: sem o fallback do dono antigo, o teste do Mongo falha.
 - [ ] **F1-03 · Situação da turma** · P
   - Estados ativa, encerrada e arquivada. Turma encerrada fica fora dos indicadores do período corrente.
-- [ ] **F1-04 · Cadastro de turmas pelo administrador** · P
+- [x] **F1-04 · Cadastro de turmas pelo administrador** · P · feito na F1-02 parte 3
   - Hoje o administrador que cria uma turma vira o dono dela (`app/classes/service.go:77-80`). Depois de F1-02, o admin cria a turma e atribui os professores.
 - [x] **F1-05 · Histórico de avaliações da turma** · P
   - **A premissa estava errada (2026-12-03).** A tela já filtrava pela turma desde o início, só que no navegador (`ClassDetailPage.jsx`, `linkedAssessments`). A afirmação "lista sem filtrar" veio da análise de lacunas.

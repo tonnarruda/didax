@@ -146,11 +146,17 @@ func Allows(actor lessonplan.Actor, r Resource, a Action) bool {
 
 // AllowsOn diz se o ator faz a ação sobre um recurso específico, dado o dono.
 func AllowsOn(actor lessonplan.Actor, r Resource, a Action, ownerID string) bool {
+	return AllowsFor(actor, r, a, ownerID != "" && ownerID == actor.UserID)
+}
+
+// AllowsFor é AllowsOn quando "ser dono" não é um campo só: a turma tem
+// vários professores (F1-02), e own diz se o ator é um deles.
+func AllowsFor(actor lessonplan.Actor, r Resource, a Action, own bool) bool {
 	switch ScopeOf(actor.Role, r, a) {
 	case Tenant:
 		return true
 	case Own:
-		return ownerID != "" && ownerID == actor.UserID
+		return own
 	}
 	return false
 }

@@ -22,7 +22,7 @@ func TestNew(t *testing.T) {
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			_, err := attendance.New("att_1", "sch_1", "cls_1", "usr_1", tc.date, tc.marks, time.Now())
+			_, err := attendance.New("att_1", "sch_1", "cls_1", "", "usr_1", tc.date, tc.marks, time.Now())
 			if lessonplan.CodeOf(err) != tc.code && !(err == nil && tc.code == "") {
 				t.Fatalf("código = %q, erro = %v", lessonplan.CodeOf(err), err)
 			}
