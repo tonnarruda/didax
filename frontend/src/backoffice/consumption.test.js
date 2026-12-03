@@ -32,7 +32,7 @@ test('consumptionCsv: BOM, ";" e dólar com vírgula', () => {
   const csv = consumptionCsv('2026-11', [
     {
       school_name: 'Escola; A', mode: 'ativo', allowance: 100, used: 72, percent: 72, credits: 72, from_packages: 0, overage: 0,
-      calls: 11, cost_micro_usd: 630_000, micro_usd_per_credit: 8750, flag: 'folga', top_feature: 'plano_gerar', available: 28,
+      calls: 11, cost_micro_usd: 630_000, micro_usd_per_credit: 8750, flag: 'folga', top_feature: 'plano_gerar', available: 78, extra_credits: 60, extra_remaining: 50,
     },
     { school_name: 'B', mode: 'sombra', allowance: 0, used: 0, percent: 0, credits: 0, from_packages: 0, overage: 0, calls: 1, cost_micro_usd: 100_000, flag: 'sem_cobranca' },
   ], { reference: 20_000, current: true })
@@ -41,12 +41,13 @@ test('consumptionCsv: BOM, ";" e dólar com vírgula', () => {
   assert.ok(lines[1].startsWith('2026-11;"Escola; A";Ativo;100;72;72;72;0;0;11;'), lines[1])
   assert.match(lines[1], /;0,6300;0,0088;Peso alto: folga;/)
   // Sem franquia e sem crédito: % e US$/crédito vazios, não zero.
-  assert.equal(lines[2], '2026-11;B;Sombra;0;0;;0;0;0;1;0,1000;;Custo sem crédito;;;0;0,0000')
-  // Franquia a US$ 0,02 (100 → US$ 2,00) e o que a escola ainda pode gastar (28 → US$ 0,56).
-  assert.ok(lines[1].endsWith(';2,0000;28;0,5600'), lines[1])
+  assert.equal(lines[2], '2026-11;B;Sombra;0;0;;0;0;0;1;0,1000;;Custo sem crédito;;;0;0;0,0000;0;0,0000')
+  // Franquia a US$ 0,02 (100 → US$ 2,00), extras (60 concedidos, 50 restantes → US$ 1,20)
+  // e o que a escola ainda pode gastar (28 da franquia + 50 dos pacotes = 78 → US$ 1,56).
+  assert.ok(lines[1].endsWith(';2,0000;60;50;1,2000;78;1,5600'), lines[1])
   // Mês fechado: "pode gastar" fica vazio, não zero (o saldo é só do mês corrente).
   const closed = consumptionCsv('2026-10', [{ school_name: 'A', mode: 'ativo', allowance: 10, credits: 10, available: 28 }], { reference: 20_000 }).split('\r\n')
-  assert.ok(closed[1].endsWith(';0,2000;;'), closed[1])
+  assert.ok(closed[1].endsWith(';0,2000;;;;;'), closed[1])
 })
 
 test('formatUSDPerCredit e vsReference: 0,02004 não vira "0,02" sem sinal', () => {

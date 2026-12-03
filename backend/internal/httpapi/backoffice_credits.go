@@ -341,6 +341,7 @@ func (s *Server) boCreditsConsumption(w http.ResponseWriter, r *http.Request) {
 		schools = append(schools, map[string]any{
 			"school_id": x.SchoolID, "school_name": x.SchoolName, "mode": string(x.Mode),
 			"allowance": x.Allowance, "used": x.Used, "percent": x.Percent, "available": x.Available,
+			"extra_credits": x.ExtraCredits, "extra_remaining": x.ExtraRemaining,
 			"credits": x.Credits, "from_packages": x.FromPackages, "overage": x.Overage,
 			"calls": x.Calls, "cost_micro_usd": x.CostMicroUSD, "unpriced": x.Unpriced,
 			"micro_usd_per_credit": x.MicroUSDPerCred, "flag": x.Flag,

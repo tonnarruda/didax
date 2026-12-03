@@ -286,6 +286,16 @@ function ConsumptionTable({ rows, reference, current }) {
             <th className="num" title="Franquia mensal da escola a US$ 0,02 por crédito; não inclui pacotes">
               Franquia (US$)
             </th>
+            {current && (
+              <>
+                <th className="num" title="Pacotes válidos da escola (concedidos; embaixo, o que resta)">
+                  Extras (créditos)
+                </th>
+                <th className="num" title="Pacotes válidos a US$ 0,02 por crédito">
+                  Extras (US$)
+                </th>
+              </>
+            )}
             <th>Uso da franquia</th>
             {current && (
               <th className="num" title="Sobra da franquia + pacotes válidos, a US$ 0,02 por crédito">
@@ -322,6 +332,19 @@ function ConsumptionTable({ rows, reference, current }) {
                 <td data-label="Franquia (US$)" className="num">
                   {s.allowance > 0 ? formatUSD(s.allowance * reference) : <span className="bo__muted">—</span>}
                 </td>
+                {current && (
+                  <>
+                    <td data-label="Extras (créditos)" className="num">
+                      {s.extra_credits > 0 ? formatCredits(s.extra_credits) : <span className="bo__muted">—</span>}
+                      {s.extra_credits > 0 && s.extra_remaining !== s.extra_credits && (
+                        <span className="bo__cell-sub">{formatCredits(s.extra_remaining)} restante(s)</span>
+                      )}
+                    </td>
+                    <td data-label="Extras (US$)" className="num">
+                      {s.extra_credits > 0 ? formatUSD(s.extra_credits * reference) : <span className="bo__muted">—</span>}
+                    </td>
+                  </>
+                )}
                 <td data-label="Uso da franquia" className="bo__cell-meter">
                   <CreditsMeter used={s.used} allowance={s.allowance} label={`Uso da franquia de ${s.school_name}`} />
                   <span className="bo__muted">{s.allowance ? `${s.percent}%` : 'sem franquia'}</span>

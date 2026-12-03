@@ -29,6 +29,10 @@ type SchoolConsumption struct {
 	// franquia + pacotes válidos), a parte dela no comprometido do saldo da
 	// Anthropic. 0 em mês fechado.
 	Available int
+	// Créditos extras: pacotes válidos no mês corrente (0 em mês fechado).
+	// ExtraCredits é o total concedido; ExtraRemaining, o que ainda resta.
+	ExtraCredits   int
+	ExtraRemaining int
 	// Credits é o cobrado no mês de qualquer origem (franquia, pacotes e
 	// excedente do modo sombra), já descontadas as devoluções.
 	Credits      int
@@ -127,6 +131,10 @@ func (s *Service) CreditsConsumption(ctx context.Context, period string) (*Credi
 			}
 			l := lines[sc.ID]
 			l.Allowance, l.Used, l.Available = b.Allowance, b.Used, b.Available
+			for _, g := range b.Grants {
+				l.ExtraCredits += g.Credits
+				l.ExtraRemaining += g.Remaining
+			}
 		}
 	} else {
 		states, err := s.credits.Periods(ctx, period)
