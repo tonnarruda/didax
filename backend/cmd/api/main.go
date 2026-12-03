@@ -196,6 +196,9 @@ func runWithContext(rootCtx context.Context) error {
 	assessmentsSvc.WithChangeLock(gradebookSvc)
 	classesSvc.WithAttendanceLock(gradebookSvc)
 	reportsSvc := reports.New(correctionRepo, assessmentRepo, classRepo).WithClock(clock.Now)
+	if bnccCatalog != nil && bnccCatalog.Len() > 0 {
+		reportsSvc.WithCatalog(bnccCatalog) // descrição oficial no resultado por habilidade (F1-14)
+	}
 	librarySvc := library.New(repo, assessmentRepo, materialRepo)
 	chatRepo, ok := repo.(ports.AIChatRepository)
 	if !ok {

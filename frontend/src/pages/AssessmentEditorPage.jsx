@@ -16,6 +16,7 @@ import GenerateExamForm, {
 import QuestionBankPicker, { bankQuestionToItem } from '../components/QuestionBankPicker.jsx'
 import QuestionCard from '../components/QuestionCard.jsx'
 import QuestionEditor from '../components/QuestionEditor.jsx'
+import SkillResultsPanel from '../components/SkillResultsPanel.jsx'
 import { missingSkillsNotice } from '../lib/skillCoverage.js'
 import { IconChevronLeft, IconDownload, IconPlus, IconQuestionBank, IconSparkles } from '../components/icons/Icons.jsx'
 import ExportExamModal from '../components/ExportExamModal.jsx'
@@ -388,6 +389,12 @@ export default function AssessmentEditorPage() {
           </div>
         </section>
       </form>
+      {!isNew && submissions > 0 && (
+        <SkillResultsPanel
+          assessmentId={id}
+          classes={(classes?.items ?? []).filter((item) => form.class_ids.includes(item.id))}
+        />
+      )}
       {generating && (
         <GenerateAssessmentModal
           form={generateForm}

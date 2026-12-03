@@ -170,9 +170,30 @@ São riscos que já existem em produção, ou que bloqueiam as fases seguintes. 
 
 ### BNCC
 
-- [ ] **F1-14 · Resultado da avaliação por habilidade** · M · depende de F0-08 · **antecipado da Fase 2**
-  - Cruza `ItemScores` com os `SkillCodes` congelados.
-  - Mostra o percentual de acerto por habilidade, a quantidade de questões e de alunos, e as questões sem habilidade.
+- [x] **F1-14 · Resultado da avaliação por habilidade** · M · **antecipado da Fase 2**
+  - [x] **Domínio:** `correction.SummarizeSkills` (`domain/correction/skill_result.go`).
+    - Soma pontos e máximo por habilidade, só das correções com detalhe (`HasItemDetail`), usando a cópia das habilidades feita na correção (F0-08), nunca as habilidades atuais da prova.
+    - Questão ligada a 2 habilidades conta inteira em cada uma.
+    - Ordem: do pior para o melhor resultado.
+    - Também informa as correções pendentes, as correções sem detalhe e as questões sem habilidade.
+  - [x] **Serviço:** `reports.AssessmentSkills`, com a descrição oficial do catálogo.
+    - Aluno recebe 403. Professor vê as próprias avaliações; coordenação e administração veem as da escola.
+    - Filtro opcional por turma.
+  - [x] **API:** `GET /v1/assessments/{id}/skill-results?class_id=`.
+  - [x] **Tela:** painel "Resultado por habilidade" no editor da avaliação, quando há envios (`SkillResultsPanel.jsx`).
+    - Cada linha mostra código, descrição, questões, alunos, porcentagem e barra.
+    - Filtro de turma quando a avaliação é de mais de uma turma.
+    - Notas explicam o que ficou de fora (`lib/skillResults.js`).
+  - [x] Testes: domínio, serviço (cálculo, filtro de turma, histórico depois de editar a prova, acesso por papel e por escola), HTTP e `skillResults.test.js`.
+    - Falsificação: contar correção sem detalhe, deixar o aluno ver e deixar outro professor ver fazem os testes falharem.
+  - [x] **Verificação visual (2026-12-03)**, pelo navegador (Playwright MCP), com 2 turmas, 6 alunos, 5 correções concluídas e 1 pendente. Os esperados foram calculados no script, a partir das respostas.
+    - TC-01: o geral bate (EF05MA04 40%, EF05MA07 40%, EF05MA03 50%, EF05MA02 60%), com as notas corretas.
+    - TC-02: o filtro 5º B bate (0%, 25%, 37,5%, 50%) e envia `class_id`.
+    - TC-03: em 768 px, a descrição longa ocupa 70% da linha, sem sobrepor a porcentagem.
+    - TC-04: a coordenação vê o mesmo resultado, em modo leitura.
+    - **Corrigido durante o teste:** o seletor de turma ocupava toda a largura e quebrava o título em 2 linhas.
+  - [ ] O OpenAPI não documenta a rota (fica para a F0-09, junto com o módulo de avaliações).
+
 - [x] **F1-15 · Conferir os códigos da BNCC contra o catálogo** · P
   - [x] **Contrato único:** `ports.SkillCatalog` (`internal/ports/bncc.go`). `plans` e `aichat` deixaram de repetir a interface e usam um alias para ela.
   - [x] **Código digitado pelo professor:** código inexistente é recusado com 422, no campo `skill_codes` ou `items.N.skill_codes`, e a mensagem lista os códigos não encontrados.

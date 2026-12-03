@@ -79,3 +79,8 @@ export async function exportAssessment(id, format, options = {}) {
   URL.revokeObjectURL(url)
 }
 
+
+/** Resultado da avaliação por habilidade BNCC (F1-14); classId opcional. */
+export function skillResults(id, classId = '', signal) {
+  return request(`${base}/${encodeURIComponent(id)}/skill-results`, { query: { class_id: classId }, signal })
+}

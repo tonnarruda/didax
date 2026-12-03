@@ -287,6 +287,7 @@ func (s *Server) Handler() http.Handler {
 	authed.HandleFunc("DELETE /v1/assessments/{id}", s.deleteAssessment)
 	authed.HandleFunc("POST /v1/assessments/{id}/publish", s.publishAssessment)
 	authed.HandleFunc("GET /v1/assessments/{id}/export", s.exportAssessment)
+	authed.HandleFunc("GET /v1/assessments/{id}/skill-results", s.assessmentSkillResults)
 
 	authed.HandleFunc("POST /v1/materials", s.createMaterial)
 	authed.HandleFunc("GET /v1/materials", s.listMaterials)
@@ -1011,6 +1012,21 @@ func (s *Server) reportSummary(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	result, err := s.reports.Summary(r.Context(), actorFrom(r.Context()), strings.TrimSpace(r.URL.Query().Get("class_id")))
+	if err != nil {
+		s.writeError(w, r, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, result)
+}
+
+// assessmentSkillResults devolve o resultado da avaliação por habilidade
+// BNCC (F1-14); class_id opcional restringe a uma turma.
+func (s *Server) assessmentSkillResults(w http.ResponseWriter, r *http.Request) {
+	if s.reports == nil {
+		s.writeError(w, r, lessonplan.Internal("módulo de relatórios indisponível", nil))
+		return
+	}
+	result, err := s.reports.AssessmentSkills(r.Context(), actorFrom(r.Context()), r.PathValue("id"), r.URL.Query().Get("class_id"))
 	if err != nil {
 		s.writeError(w, r, err)
 		return
