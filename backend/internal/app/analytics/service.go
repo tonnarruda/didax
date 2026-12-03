@@ -57,6 +57,10 @@ func (s *Service) WithClock(now func() time.Time) *Service {
 	return s
 }
 
+// MinDifficultSample é o mínimo de notas para uma avaliação entrar em
+// conteúdos difíceis (I-09).
+const MinDifficultSample = 5
+
 // yearOnly é o valor de Query.Period para o ano todo: o ano com 4 dígitos.
 var yearOnly = regexp.MustCompile(`^\d{4}$`)
 
@@ -116,6 +120,9 @@ type Overview struct {
 	Teachers int `json:"teachers"`
 	// InactiveClasses são as turmas encerradas ou arquivadas que o ator vê.
 	InactiveClasses int `json:"inactive_classes"`
+	// WithoutGrade são os alunos matriculados no recorte sem nenhuma nota
+	// válida (I-11): ficam fora das médias e da atenção, e é aí que se perdem.
+	WithoutGrade int `json:"without_grade"`
 }
 
 // Band é uma faixa da distribuição (I-05).
@@ -444,7 +451,15 @@ func (s *Service) Compute(ctx context.Context, actor lessonplan.Actor, q Query) 
 		rate := round1(float64(res.Overview.Graded) * 100 / float64(total))
 		res.Overview.CorrectionRate = &rate
 	}
-	res.Overview.Classes, res.Overview.Enrolled, res.Overview.Teachers = counts(classes, q, scope, actor.UserID)
+	var enrolledIDs map[string]bool
+	res.Overview.Classes, enrolledIDs, res.Overview.Teachers = counts(classes, q, scope, actor.UserID)
+	res.Overview.Enrolled = len(enrolledIDs)
+	graded1, _ := perStudent(cut)
+	for id := range enrolledIDs {
+		if graded1[id] == nil {
+			res.Overview.WithoutGrade++
+		}
+	}
 	for _, c := range visible {
 		if !c.IsActive() {
 			res.Overview.InactiveClasses++
@@ -477,7 +492,8 @@ func (s *Service) Compute(ctx context.Context, actor lessonplan.Actor, q Query) 
 	res.ByAssessment = assessmentRows(cut, cutUnits, graded, pending)
 	res.Difficult = []AssessmentRow{}
 	for _, a := range res.ByAssessment {
-		if a.Average != nil && *a.Average < min {
+		// Amostra mínima: uma nota baixa sozinha não faz um conteúdo difícil.
+		if a.Average != nil && *a.Average < min && a.Students >= MinDifficultSample {
 			res.Difficult = append(res.Difficult, a)
 		}
 	}
@@ -721,7 +737,7 @@ func assessmentRows(facts []fact, units map[*unit]bool, graded, pending map[*uni
 }
 
 // counts são as contagens da I-10 no recorte.
-func counts(classes map[string]*classroom.Class, q Query, scope access.Scope, userID string) (int, int, int) {
+func counts(classes map[string]*classroom.Class, q Query, scope access.Scope, userID string) (int, map[string]bool, int) {
 	nClasses := 0
 	students := map[string]bool{}
 	teachers := map[string]bool{}
@@ -751,10 +767,12 @@ func counts(classes map[string]*classroom.Class, q Query, scope access.Scope, us
 		}
 		nClasses++
 		for _, st := range c.Students {
-			students[st.ID] = true
+			if q.StudentID == "" || st.ID == q.StudentID {
+				students[st.ID] = true
+			}
 		}
 	}
-	return nClasses, len(students), len(teachers)
+	return nClasses, students, len(teachers)
 }
 
 func enrolled(c *classroom.Class, studentID string) bool {

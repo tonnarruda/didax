@@ -1419,6 +1419,7 @@ components:
                 enrolled: { type: integer }
                 teachers: { type: integer }
                 inactive_classes: { type: integer }
+                without_grade: { type: integer, description: 'Alunos matriculados no recorte sem nenhuma nota válida (I-11).' }
         distribution:
           type: array
           items: { type: object, properties: { label: { type: string }, min: { type: number }, max: { type: number }, count: { type: integer } } }

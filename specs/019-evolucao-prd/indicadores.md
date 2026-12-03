@@ -2,8 +2,8 @@
 
 Fonte única das definições dos indicadores de dashboards e relatórios (PRD §6.2, tarefa F1-06). O código de `app/analytics` (F1-08) implementa exatamente o que está aqui. Mudar uma definição é mudar este documento e aquele módulo, juntos.
 
-> **Situação: aguardando aprovação da coordenação da escola piloto.**
-> As definições abaixo foram fechadas com o produto em 2026-12-03. Elas já estão implementadas, mas a escola piloto ainda precisa validá-las (PRD §15). Se a escola pedir mudança, ela entra aqui e em `app/analytics`, num lugar só.
+> **Situação: aprovado pelo produto em 2026-12-03, com o olhar de direção escolar.**
+> O produto definiu os indicadores no lugar da coordenação piloto, para fechar a Onda 4. Duas mudanças saíram dessa revisão: amostra mínima em "conteúdos difíceis" (I-09) e o indicador de alunos sem nota (I-11). A escola piloto ainda valida o resultado (PRD §15); se pedir mudança, ela entra aqui e em `app/analytics`, num lugar só.
 
 ## Regras que valem para todos os indicadores
 
@@ -52,7 +52,8 @@ Fonte única das definições dos indicadores de dashboards e relatórios (PRD �
 | I-06 | **Avaliações e atividades** | Volume de trabalho avaliado | Avaliações válidas no recorte. **Avaliações** = prova e simulado; **Atividades** = trabalho e atividade avaliativa (decisão de 2026-12-03). |
 | I-07 | **Correções** | Andamento da correção | Envios das avaliações válidas: **corrigidos** (com nota) e **pendentes** (sem nota final). Taxa de correção = corrigidos ÷ envios. |
 | I-08 | **Evolução por período** | Como a escola ou o grupo evolui no ano | Média do grupo (I-02) em cada período do ano letivo, com os mesmos filtros (exceto o período). Período sem nota válida aparece sem valor, e não como zero. |
-| I-09 | **Conteúdos difíceis** | Avaliações em que a turma vai mal | Avaliações válidas (simulado incluso) cuja média das notas fica abaixo do corte de I-03. Ordem: da pior para a melhor. |
+| I-09 | **Conteúdos difíceis** | Avaliações em que a turma vai mal | Avaliações válidas (simulado incluso) cuja média das notas fica abaixo do corte de I-03, **com pelo menos 5 notas corrigidas**. Com menos, uma ou duas notas baixas virariam alarme falso; a avaliação continua no relatório por avaliação. Ordem: da pior para a melhor. |
+| I-11 | **Alunos sem nota no período** | Quem está ficando de fora | Alunos matriculados nas turmas do recorte sem nenhuma nota válida que conte para a média. Eles não entram em I-02 nem em I-04; sem este número, o aluno sem avaliação nenhuma parece "fora de risco". |
 | I-10 | **Contagens da escola** | Tamanho do recorte | **Turmas** = turmas ativas. **Alunos** = alunos distintos matriculados nas turmas ativas. **Professores** = professores distintos vinculados às turmas ativas (F1-02), e não "quem criou conteúdo", como era antes. |
 
 ## Recortes (agrupamentos) disponíveis

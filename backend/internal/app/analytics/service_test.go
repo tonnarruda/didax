@@ -3,6 +3,7 @@ package analytics
 import (
 	"context"
 	"errors"
+	"fmt"
 	"testing"
 	"time"
 
@@ -210,9 +211,13 @@ func TestSchoolOverviewFollowsCatalog(t *testing.T) {
 	if g := group(t, r.ByGrade, "7º ano"); avg(g.Average) != 7.8 {
 		t.Fatalf("7º ano = %+v", g)
 	}
-	// Conteúdo difícil olha o simulado também.
-	if len(r.Difficult) != 1 || r.Difficult[0].ID != "A3" || avg(r.Difficult[0].Average) != 2.5 {
-		t.Fatalf("difíceis = %+v", r.Difficult)
+	// O simulado A3 tem média 2,5, mas só 2 notas: abaixo da amostra mínima
+	// (5), não vira conteúdo difícil. Ele continua na lista por avaliação.
+	if len(r.Difficult) != 0 {
+		t.Fatalf("difíceis = %+v, quer nenhum (amostra pequena)", r.Difficult)
+	}
+	if r.Overview.WithoutGrade != 0 {
+		t.Fatalf("sem nota = %d, quer 0", r.Overview.WithoutGrade)
 	}
 	if len(r.Evolution) != 4 || avg(r.Evolution[0].Average) != 10 || avg(r.Evolution[1].Average) != 7.8 || r.Evolution[2].Average != nil {
 		t.Fatalf("evolução = %+v", r.Evolution)
@@ -322,5 +327,41 @@ func TestRound1HalfUpDespiteFloatError(t *testing.T) {
 	}
 	if got := round1(6.25); got != 6.3 {
 		t.Fatalf("round1(6,25) = %v", got)
+	}
+}
+
+// I-09 com amostra mínima e I-11: alunos matriculados sem nenhuma nota.
+func TestDifficultNeedsSampleAndStudentsWithoutGrade(t *testing.T) {
+	f := newFixture(t)
+	ctx := context.Background()
+	c, _ := f.mem.FindClassByID(ctx, tenant, "cls_7b")
+	for i := range 5 {
+		c.Students = append(c.Students, classroom.Student{ID: fmt.Sprintf("n%d", i), Name: fmt.Sprintf("Novo %d", i)})
+	}
+	c.Students = append(c.Students, classroom.Student{ID: "semnota", Name: "Sem Nota"})
+	if err := f.mem.UpdateClass(ctx, c); err != nil {
+		t.Fatal(err)
+	}
+	a := &assessment.Assessment{ID: "A9", TenantID: tenant, OwnerID: "usr_ana", Title: "Avaliação A9", Subject: "Ciências",
+		ClassIDs: []string{"cls_7b"}, Status: assessment.StatusPublished, Kind: assessment.KindExam, PeriodID: "2026-2"}
+	if err := f.mem.InsertAssessment(ctx, a); err != nil {
+		t.Fatal(err)
+	}
+	for i := range 5 {
+		score := 4.0
+		if err := f.mem.InsertSubmission(ctx, &correction.Submission{ID: fmt.Sprintf("sub_A9_%d", i), TenantID: tenant, AssessmentID: "A9", ClassID: "cls_7b",
+			StudentID: fmt.Sprintf("n%d", i), Status: correction.StatusGraded, Score: &score}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	r := f.run(t, director, Query{})
+	if len(r.Difficult) != 1 || r.Difficult[0].ID != "A9" {
+		t.Fatalf("difíceis = %+v, quer A9 (5 notas, média 4)", r.Difficult)
+	}
+	if r.Overview.WithoutGrade != 1 || r.Overview.Enrolled != 10 {
+		t.Fatalf("sem nota = %d de %d, quer 1 de 10", r.Overview.WithoutGrade, r.Overview.Enrolled)
+	}
+	if one := f.run(t, director, Query{StudentID: "semnota"}); one.Overview.WithoutGrade != 1 || one.Overview.Enrolled != 1 {
+		t.Fatalf("filtro do aluno sem nota = %+v", one.Overview)
 	}
 }

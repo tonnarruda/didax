@@ -43,7 +43,13 @@ export function kpis(variant, data) {
     id: 'classes', label: 'Turmas em andamento', value: String(o.classes ?? 0),
     sub: o.inactive_classes ? `${o.inactive_classes} encerrada(s) ou arquivada(s)` : null,
   }
-  const students = { id: 'students', label: 'Alunos', value: String(o.enrolled ?? 0), sub: 'matriculados nas turmas' }
+  // I-11: quem não tem nota fica fora da média e da atenção; o cartão avisa.
+  const missing = o.without_grade ?? 0
+  const students = {
+    id: 'students', label: 'Alunos', value: String(o.enrolled ?? 0),
+    sub: missing > 0 ? `${missing} sem nota no período` : 'matriculados nas turmas',
+    tone: missing > 0 ? 'warn' : null,
+  }
   const teachers = { id: 'teachers', label: 'Professores', value: String(o.teachers ?? 0), sub: 'vinculados às turmas' }
   switch (variant) {
     case 'teacher':
@@ -57,7 +63,7 @@ export function kpis(variant, data) {
       return [classes, teachers, students, average, attention]
     case 'class':
       return [
-        { ...students, sub: 'matriculados na turma' },
+        missing > 0 ? students : { ...students, sub: 'matriculados na turma' },
         { id: 'exams', label: 'Avaliações', value: String(o.exams ?? 0), sub: 'provas e simulados' },
         { id: 'activities', label: 'Atividades', value: String(o.activities ?? 0), sub: 'trabalhos e atividades' },
         graded, average, attention,

@@ -83,3 +83,11 @@ test('aba Desempenho da turma: contagens da turma, sem tabela de turmas', () => 
   assert.equal(kpis('class', data)[0].sub, 'matriculados na turma')
   assert.deepEqual(sections('class'), ['subjects', 'attention', 'evolution', 'difficult'])
 })
+
+test('I-11: alunos sem nota aparecem no cartão de alunos', () => {
+  const withMissing = { ...data, overview: { ...data.overview, without_grade: 2 } }
+  const card = kpis('coordinator', withMissing).find((c) => c.id === 'students')
+  assert.equal(card.sub, '2 sem nota no período')
+  assert.equal(card.tone, 'warn')
+  assert.equal(kpis('class', data)[0].sub, 'matriculados na turma')
+})

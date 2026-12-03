@@ -46,11 +46,12 @@ func TestSummaryIsTheAnalyticsYear(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	// Bia: (4 + 7) / 2 = 5,5 no ano → em atenção; a prova do 1º bimestre é difícil.
+	// Bia: (4 + 7) / 2 = 5,5 no ano → em atenção. A prova do 1º bimestre tem
+	// uma nota só: abaixo da amostra mínima, não é conteúdo difícil (I-09).
 	if got.AvgScore == nil || *got.AvgScore != 5.5 || *want.Overview.Average != 5.5 {
 		t.Fatalf("média = %v, indicadores = %v; quer 5,5", got.AvgScore, want.Overview.Average)
 	}
-	if len(got.AtRiskStudents) != 1 || got.AtRiskStudents[0].Name != "Bia" || len(got.HardTopics) != 1 || got.HardTopics[0] != "Prova 2026-1" {
+	if len(got.AtRiskStudents) != 1 || got.AtRiskStudents[0].Name != "Bia" || len(got.HardTopics) != 0 {
 		t.Fatalf("resumo = %+v", got)
 	}
 	if len(got.ClassEvolution) != 2 || got.ClassEvolution[0].Label != "1º bimestre" || got.ClassEvolution[1].Value != 7 {

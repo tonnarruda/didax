@@ -343,9 +343,10 @@ São riscos que já existem em produção, ou que bloqueiam as fases seguintes. 
 
 ### Indicadores e dashboards
 
-- [~] **F1-06 · Catálogo de indicadores** · P · **escrito; aguarda aprovação da escola piloto**
+- [x] **F1-06 · Catálogo de indicadores** · P · **aprovado pelo produto (2026-12-03); a escola piloto valida o resultado**
   - Um documento `specs/019-evolucao-prd/indicadores.md` com nome, definição, fórmula, ponderação e o que conta como "válido" para cada indicador (PRD §6.2).
   - **Aprovado pela coordenação piloto antes de codar F1-08.**
+  - **Aprovação (2026-12-03):** o produto definiu os indicadores com o olhar de direção escolar, no lugar da coordenação piloto, e pode alterá-los depois. Saíram da revisão: amostra mínima de 5 notas em conteúdos difíceis (I-09) e alunos sem nota no período (I-11, no cartão de alunos e no resumo dos relatórios).
   - **Mudança de ordem (2026-12-03):** a F1-08 foi implementada antes da aprovação, por decisão de seguir a Onda 4 inteira. O catálogo e `app/analytics` mudam juntos se a escola piloto pedir ajuste.
   - **Decisões de produto (2026-12-03):**
     - Média do grupo = média das médias dos alunos.

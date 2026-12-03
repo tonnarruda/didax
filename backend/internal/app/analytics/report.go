@@ -109,7 +109,7 @@ func BuildReport(kind string, r *Result) *Report {
 	out.Summary = []SummaryItem{
 		{"Média", fmtScore(o.Average)}, {"Alunos com nota", strconv.Itoa(o.Students)},
 		{"Em atenção", strconv.Itoa(o.Attention)}, {"Avaliações", strconv.Itoa(o.Assessments)},
-		{"Correção", fmtRate(o.CorrectionRate)},
+		{"Correção", fmtRate(o.CorrectionRate)}, {"Sem nota", strconv.Itoa(o.WithoutGrade)},
 	}
 	below := func(v *float64) bool { return v != nil && *v < r.MinGrade }
 	groupCols := func(first string) []ReportColumn {
