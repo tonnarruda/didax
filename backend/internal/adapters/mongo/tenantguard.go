@@ -11,7 +11,7 @@ import (
 	"go.mongodb.org/mongo-driver/mongo/options"
 )
 
-// Vigia de isolamento entre escolas (F0-05/F0-04). O driver avisa cada
+// Vigia de isolamento entre escolas (F0-04). O driver avisa cada
 // comando antes de mandá-lo ao banco; o vigia confere que toda leitura,
 // escrita e remoção numa coleção com dados de escola filtra por tenant_id, e
 // que todo documento inserido nela traz tenant_id. Nos testes de integração a
