@@ -1,9 +1,9 @@
 import { useState } from 'react'
 
 import { useSkillDescriptions } from '../hooks/useSkillDescriptions.js'
-import { skillTitle } from '../lib/skillDescriptions.js'
 
 import { IconChevronDown, IconPencil, IconTrash } from './icons/Icons.jsx'
+import SkillChip from './SkillChip.jsx'
 import './QuestionCard.css'
 
 const DIFFICULTY_LABEL = {
@@ -247,7 +247,7 @@ export default function QuestionCard({
       {skills.length > 0 && !isTake && (
         <footer className="qcard__skills">
           {skills.map((code) => (
-            <span className="qcard__skill qcard__skill--described" key={code} title={skillTitle(code, descriptions)}>{code}</span>
+            <SkillChip key={code} code={code} description={descriptions[code]} />
           ))}
         </footer>
       )}
@@ -261,7 +261,7 @@ export default function QuestionCard({
           <span className="qcard__suggestions-label">Sugestão da IA</span>
           {suggestions.map((code) => (
             <span className="qcard__suggestion" key={code}>
-              <span className="qcard__skill qcard__skill--suggested qcard__skill--described" title={skillTitle(code, descriptions)}>{code}</span>
+              <SkillChip code={code} description={descriptions[code]} className="qcard__skill--suggested" />
               <button type="button" className="qcard__suggestion-btn" onClick={() => onAcceptSuggestion(code)} aria-label={`Aceitar ${code}`}>Aceitar</button>
               <button type="button" className="qcard__suggestion-btn qcard__suggestion-btn--ghost" onClick={() => onDismissSuggestion(code)} aria-label={`Descartar ${code}`}>Descartar</button>
             </span>

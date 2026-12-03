@@ -43,9 +43,3 @@ export function createSkillDescriber(fetcher, { batchSize = 100 } = {}) {
     return ready.then(read)
   }
 }
-
-/** Texto do tooltip: a descrição oficial, ou o código quando ela ainda não veio. */
-export function skillTitle(code, descriptions = {}) {
-  const description = descriptions[code]
-  return description ? `${code}: ${description}` : `Habilidade BNCC ${code}`
-}

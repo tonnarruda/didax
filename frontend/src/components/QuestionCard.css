@@ -236,9 +236,52 @@
   font-weight: 600;
 }
 
-/* Chip com código BNCC: o tooltip (title) traz a descrição oficial. */
-.qcard__skill--described {
+/* Chip com código BNCC e tooltip com a descrição oficial (SkillChip). Aparece
+   ao passar o mouse, ao focar com Tab e ao tocar (o chip recebe foco). */
+.skill-chip {
+  position: relative;
   cursor: help;
+}
+
+.skill-chip:focus-visible {
+  outline: 2px solid #0284c7;
+  outline-offset: 2px;
+}
+
+.skill-chip__tip {
+  position: absolute;
+  left: 0;
+  bottom: calc(100% + 8px);
+  z-index: 30;
+  width: max-content;
+  max-width: min(360px, 80vw);
+  padding: 8px 10px;
+  border-radius: 8px;
+  background: #0f172a;
+  color: #fff;
+  box-shadow: 0 6px 20px rgba(15, 23, 42, 0.25);
+  font-size: 0.8rem;
+  font-weight: 400;
+  line-height: 1.45;
+  text-align: left;
+  white-space: normal;
+  pointer-events: none;
+  opacity: 0;
+  visibility: hidden;
+  transition: opacity 0.12s ease;
+}
+
+.skill-chip__tip strong {
+  display: block;
+  margin-bottom: 2px;
+  font-weight: 700;
+}
+
+.skill-chip:hover .skill-chip__tip,
+.skill-chip:focus .skill-chip__tip,
+.skill-chip:focus-within .skill-chip__tip {
+  opacity: 1;
+  visibility: visible;
 }
 
 .qcard__skill--missing {

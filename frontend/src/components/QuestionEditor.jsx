@@ -1,11 +1,11 @@
 import { useEffect, useRef, useState } from 'react'
 
 import { useSkillDescriptions } from '../hooks/useSkillDescriptions.js'
-import { skillTitle } from '../lib/skillDescriptions.js'
 import {
   addChoice, addSkill, cleanItem, editChoice, itemProblems, markAnswer, removeChoice, removeSkill, setType, tfValue,
 } from '../lib/questionEdit.js'
 import { IconPlus, IconTrash } from './icons/Icons.jsx'
+import SkillChip from './SkillChip.jsx'
 import './QuestionCard.css'
 import './QuestionEditor.css'
 
@@ -236,10 +236,9 @@ export default function QuestionEditor({ item, index, onChange, onDone, onRemove
         <span className="qedit__label" id={`qedit-bncc-${index}`}>BNCC</span>
         <div className="qedit__skills">
           {(item.skill_codes ?? []).map((code) => (
-            <span className="qcard__skill qedit__skill qcard__skill--described" key={code} title={skillTitle(code, descriptions)}>
-              {code}
+            <SkillChip key={code} code={code} description={descriptions[code]} className="qedit__skill">
               <button type="button" aria-label={`Remover ${code}`} onClick={() => set(removeSkill(item, code))}>×</button>
-            </span>
+            </SkillChip>
           ))}
           <input
             className="qedit__input qedit__skill-input"

@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 
-import { createSkillDescriber, skillTitle } from './skillDescriptions.js'
+import { createSkillDescriber } from './skillDescriptions.js'
 
 const catalog = { EF05MA03: 'Identificar frações.', EF05MA04: 'Frações equivalentes.' }
 
@@ -30,9 +30,4 @@ test('respeita o limite de códigos por chamada', async () => {
 test('falha na API não quebra: o chip fica só com o código', async () => {
   const describe = createSkillDescriber(async () => { throw new Error('rede') })
   assert.deepEqual(await describe(['EF05MA03']), {})
-})
-
-test('texto do tooltip', () => {
-  assert.equal(skillTitle('EF05MA03', catalog), 'EF05MA03: Identificar frações.')
-  assert.equal(skillTitle('EF99XX99', catalog), 'Habilidade BNCC EF99XX99')
 })
