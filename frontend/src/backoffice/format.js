@@ -753,8 +753,8 @@ export function filterConsumption(rows, { text = '', mode = '' } = {}) {
 const usdPlain = (micro) => (Number(micro ?? 0) / 1e6).toFixed(4).replace('.', ',')
 
 /** CSV do consumo por escola: ";" e BOM para o Excel em português; dólar com 4 casas. */
-export function consumptionCsv(period, rows) {
-  const header = ['mes', 'escola', 'modo', 'franquia', 'usado_franquia', 'uso_franquia_pct', 'creditos_cobrados', 'de_pacotes', 'excedente', 'chamadas', 'custo_usd', 'usd_por_credito', 'leitura', 'maior_custo']
+export function consumptionCsv(period, rows, { reference = 0, current = false } = {}) {
+  const header = ['mes', 'escola', 'modo', 'franquia', 'usado_franquia', 'uso_franquia_pct', 'creditos_cobrados', 'de_pacotes', 'excedente', 'chamadas', 'custo_usd', 'usd_por_credito', 'leitura', 'maior_custo', 'valor_creditos_usd', 'pode_gastar_creditos', 'pode_gastar_usd']
   const body = (rows ?? []).map((r) => [
     period,
     r.school_name,
@@ -770,6 +770,9 @@ export function consumptionCsv(period, rows) {
     r.credits > 0 ? usdPlain(r.micro_usd_per_credit) : '',
     CALIBRATION_FLAG[r.flag]?.label ?? '',
     r.top_feature ? aiFeatureLabel(r.top_feature) : '',
+    usdPlain(r.credits * reference),
+    current ? (r.available ?? 0) : '',
+    current ? usdPlain((r.available ?? 0) * reference) : '',
   ])
   return '\ufeff' + [header, ...body].map((r) => r.map(csvCell).join(';')).join('\r\n') + '\r\n'
 }

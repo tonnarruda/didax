@@ -28,7 +28,7 @@ const DISTRIBUTION_SLOTS = 4
 /**
  * Consumo por escola: créditos cobrados no mês contra o custo real na
  * Anthropic, para acompanhar contrato, piloto e cortesia escola a escola.
- * O saldo da Anthropic vem da página (mesmo dado da aba "Saldo Anthropic").
+ * O saldo da Anthropic vem da página (GET de créditos), não do endpoint de consumo.
  */
 export default function ConsumptionTab({ anthropic }) {
   const uid = useId()
@@ -63,7 +63,7 @@ export default function ConsumptionTab({ anthropic }) {
   if (!data) return <p className="bo__muted">Carregando…</p>
 
   const exportCsv = () => {
-    const blob = new Blob([consumptionCsv(data.period, rows)], { type: 'text/csv;charset=utf-8' })
+    const blob = new Blob([consumptionCsv(data.period, rows, { reference: data.reference_micro_usd_per_credit, current: data.current })], { type: 'text/csv;charset=utf-8' })
     const url = URL.createObjectURL(blob)
     const a = document.createElement('a')
     a.href = url
@@ -131,7 +131,10 @@ export default function ConsumptionTab({ anthropic }) {
         {rows.length === 0 ? (
           <p className="bo__empty bo__empty--inline">{data.schools.length ? 'Nenhuma escola com esse filtro.' : 'Nenhuma escola cadastrada.'}</p>
         ) : (
-          <ConsumptionTable rows={rows} reference={data.reference_micro_usd_per_credit} />
+          <>
+            {data.current && <CommittedNote schools={data.schools} reference={data.reference_micro_usd_per_credit} anthropic={anthropic} />}
+            <ConsumptionTable rows={rows} reference={data.reference_micro_usd_per_credit} current={data.current} />
+          </>
         )}
         {nearLimit.length > 0 && (
           <p className="bo__warn" role="status">
@@ -177,11 +180,20 @@ function OverviewCard({ data, anthropic: a }) {
       <div className="bo__panel-head">
         <h2 className="bo__panel-title">Visão geral</h2>
         {hasBalance && (
-          <span className={`bo__pill ${a.below_committed ? 'bo__pill--suspended' : 'bo__pill--active'}`}>
-            {a.below_committed ? 'Abaixo do comprometido' : 'Cobre o comprometido'}
+          <span className="bo__panel-head-meta">
+            <span className="bo__muted">comprometido não gasto {formatUSD(a.committed_unspent_micro_usd)}</span>
+            <span className={`bo__pill ${a.below_committed ? 'bo__pill--suspended' : 'bo__pill--active'}`}>
+              {a.below_committed ? 'Abaixo do comprometido' : 'Cobre o comprometido'}
+            </span>
           </span>
         )}
       </div>
+      {hasBalance && a.below_committed && (
+        <p className="bo__alert" role="alert">
+          O disponível na Anthropic ({formatUSD(a.available_micro_usd)}) não cobre o que as escolas ainda podem gastar este mês (
+          {formatUSD(a.committed_unspent_micro_usd)}: franquias restantes + pacotes válidos). Compre crédito antes que a IA pare para todas.
+        </p>
+      )}
       <div className="bo__kpi-tiles">
         <Kpi
           label="Saldo disponível (Anthropic)"
@@ -247,7 +259,22 @@ function DistributionCard({ data }) {
   )
 }
 
-function ConsumptionTable({ rows, reference }) {
+/**
+ * Quanto do saldo da Anthropic as escolas ainda podem consumir no mês: o saldo
+ * é um só (pré-pago do Didax), a parte de cada escola é o "Pode gastar".
+ */
+function CommittedNote({ schools, reference, anthropic: a }) {
+  const credits = schools.reduce((sum, s) => sum + (s.available ?? 0), 0)
+  const hasBalance = Boolean(a.check) || a.topups.length > 0
+  return (
+    <p className="bo__muted bo__consumption-note">
+      As escolas ainda podem gastar {formatCredits(credits)} crédito(s) neste mês, {formatUSD(credits * reference)} a {formatUSD(reference)} por crédito
+      {hasBalance ? `, contra ${formatUSD(a.available_micro_usd)} disponíveis na Anthropic.` : '.'} O saldo da Anthropic é um só: a coluna “Pode gastar” é a parte de cada escola.
+    </p>
+  )
+}
+
+function ConsumptionTable({ rows, reference, current }) {
   return (
     <div className="bo__tablewrap">
       <table className="bo__table bo__table--cards" aria-label="Consumo por escola">
@@ -257,6 +284,11 @@ function ConsumptionTable({ rows, reference }) {
             <th>Modo</th>
             <th className="num">Créditos usados</th>
             <th>Uso da franquia</th>
+            {current && (
+              <th className="num" title="Sobra da franquia + pacotes válidos, a US$ 0,02 por crédito">
+                Pode gastar (US$)
+              </th>
+            )}
             <th className="num">Gasto (US$)</th>
             <th className="num" title={`Custo real de 1 crédito; referência ${formatUSD(reference)}`}>
               US$ por crédito
@@ -282,12 +314,19 @@ function ConsumptionTable({ rows, reference }) {
                 </td>
                 <td data-label="Créditos usados" className="num">
                   {formatCredits(s.used)} / {s.allowance ? formatCredits(s.allowance) : '—'}
+                  {s.credits > 0 && <span className="bo__cell-sub">{formatUSD(s.credits * reference)} em créditos</span>}
                   {extras.length > 0 && <span className="bo__cell-sub">{extras.join(' · ')}</span>}
                 </td>
                 <td data-label="Uso da franquia" className="bo__cell-meter">
                   <CreditsMeter used={s.used} allowance={s.allowance} label={`Uso da franquia de ${s.school_name}`} />
                   <span className="bo__muted">{s.allowance ? `${s.percent}%` : 'sem franquia'}</span>
                 </td>
+                {current && (
+                  <td data-label="Pode gastar (US$)" className="num">
+                    {s.available > 0 ? formatUSD(s.available * reference) : <span className="bo__muted">—</span>}
+                    {s.available > 0 && <span className="bo__cell-sub">{formatCredits(s.available)} crédito(s)</span>}
+                  </td>
+                )}
                 <td data-label="Gasto (US$)" className="num">
                   {s.cost_micro_usd > 0 ? formatUSD(s.cost_micro_usd) : <span className="bo__muted">—</span>}
                   {s.unpriced > 0 && <span className="bo__cell-sub bo__cell-sub--warn">{s.unpriced} sem preço</span>}

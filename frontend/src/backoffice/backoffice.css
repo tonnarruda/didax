@@ -1849,6 +1849,14 @@ circle.bo__slice { fill: none; }
   font-size: 24px;
 }
 
+.bo__panel-head-meta {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px 12px;
+}
+
 .bo__kpi-tiles--3 {
   grid-template-columns: repeat(3, minmax(0, 1fr));
 }

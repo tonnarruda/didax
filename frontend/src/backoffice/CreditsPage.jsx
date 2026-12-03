@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useId, useState } from 'react'
 
-import { IconHistory, IconPlus, IconReports, IconSliders, IconSparkles, IconTransfer } from '../components/icons/Icons.jsx'
+import { IconHistory, IconPlus, IconReports, IconSliders, IconTransfer } from '../components/icons/Icons.jsx'
 import { Modal } from '../components/ui.jsx'
 import { addBalanceCheck, addTopup, getCredits } from './api.js'
 import CalibrationTab from './CalibrationTab.jsx'
@@ -10,14 +10,13 @@ import { formatDateTime, formatUSD, parseUSD, periodLabel } from './format.js'
 
 const CREDIT_TABS = [
   { id: 'escolas', label: 'Consumo por Escola', Icon: IconReports },
-  { id: 'saldo', label: 'Saldo Anthropic', Icon: IconSparkles },
   { id: 'lancamentos', label: 'Aportes e Conferências', Icon: IconTransfer },
   { id: 'calibracao', label: 'Calibração de Pesos', Icon: IconSliders },
 ]
 
 /**
  * Créditos de IA no backoffice (SPEC-018 CR-09, CR-14, CR-15): consumo e custo
- * real por escola, saldo pré-pago da Anthropic contra o comprometido e
+ * real por escola (com o saldo pré-pago da Anthropic na visão geral) e
  * calibração dos pesos.
  * Aportes e conferências do saldo abrem em modal a partir do topo.
  */
@@ -86,11 +85,6 @@ export default function CreditsPage() {
           <ConsumptionTab anthropic={a} />
         </TabPanel>
       )}
-      {tab === 'saldo' && (
-        <TabPanel idPrefix="credits" id="saldo">
-          <BalanceCard anthropic={a} onCheck={() => setForm('check')} />
-        </TabPanel>
-      )}
       {tab === 'lancamentos' && (
         <TabPanel idPrefix="credits" id="lancamentos">
           <EntriesCard topups={a.topups} />
@@ -114,71 +108,6 @@ export default function CreditsPage() {
         />
       )}
     </section>
-  )
-}
-
-function BalanceCard({ anthropic: a, onCheck }) {
-  const hasCheck = Boolean(a.check)
-  const showBalance = hasCheck || a.topups.length > 0
-  return (
-    <div className="bo__card bo__panel">
-      <div className="bo__panel-head">
-        <h2 className="bo__panel-title">Visão geral do saldo</h2>
-        {showBalance && (
-          <span className={`bo__pill ${a.below_committed ? 'bo__pill--suspended' : 'bo__pill--active'}`}>
-            {a.below_committed ? 'Abaixo do comprometido' : 'Cobre o comprometido'}
-          </span>
-        )}
-      </div>
-      {a.below_committed && showBalance && (
-        <p className="bo__alert" role="alert">
-          O disponível na Anthropic não cobre o que as escolas ainda podem gastar este mês. Compre crédito antes que a IA pare para todas.
-        </p>
-      )}
-      {!showBalance && (
-        <div className="bo__empty bo__empty--inline">
-          <p>Nenhum saldo registrado. A Anthropic não tem API de saldo: confira o saldo do Console e registre cada compra de crédito.</p>
-          <button type="button" className="btn btn--primary" onClick={onCheck}>
-            <IconHistory /> Conferir saldo
-          </button>
-        </div>
-      )}
-      {showBalance && !hasCheck && (
-        <p className="bo__alert" role="alert">
-          Saldo ainda não conferido com o Console da Anthropic. Sem conferência, o disponível conta o gasto por dia e não inclui uso fora do Didax: use “Conferir saldo” para
-          os valores baterem.
-        </p>
-      )}
-      {hasCheck && (
-        <div className="bo__kpi-tiles">
-          <Kpi label="Saldo conferido" value={formatUSD(a.check.amount_micro_usd)} sub={`Console em ${formatDateTime(a.check.at)}`} />
-          <Kpi
-            label="Gasto desde a conferência"
-            value={formatUSD(a.spent_micro_usd)}
-            sub={`${a.spent_calls} chamada(s)${a.spent_partial ? ` · ${a.spent_partial} interrompida(s), estimada(s)` : ''}`}
-          />
-          <Kpi
-            label="Disponível agora"
-            value={formatUSD(a.available_micro_usd)}
-            sub={a.purchased_after_check ? `conferido + ${formatUSD(a.purchased_after_check)} de aporte − gasto` : 'conferido − gasto'}
-          />
-          <Kpi label="Comprometido não gasto" value={formatUSD(a.committed_unspent_micro_usd)} sub="franquias restantes + pacotes válidos" />
-        </div>
-      )}
-      {showBalance && !hasCheck && (
-        <div className="bo__kpi-tiles">
-          <Kpi label="Comprado" value={formatUSD(a.purchased_micro_usd)} sub={`${a.topups.length} aporte(s)`} />
-          <Kpi label="Gasto medido" value={formatUSD(a.spent_micro_usd)} sub={`desde ${a.spent_since.split('-').reverse().join('/')}`} />
-          <Kpi label="Disponível" value={formatUSD(a.available_micro_usd)} sub="comprado − gasto" />
-          <Kpi label="Comprometido não gasto" value={formatUSD(a.committed_unspent_micro_usd)} sub="franquias restantes + pacotes válidos" />
-        </div>
-      )}
-      {hasCheck && a.spent_unpriced > 0 && (
-        <p className="bo__alert" role="alert">
-          {a.spent_unpriced} chamada(s) usaram modelo sem preço na tabela: o custo delas não está no gasto. Atualize a tabela de preços.
-        </p>
-      )}
-    </div>
   )
 }
 
@@ -324,15 +253,5 @@ function BalanceModal({ kind, onClose, onSaved }) {
         )}
       </form>
     </Modal>
-  )
-}
-
-function Kpi({ label, value, sub }) {
-  return (
-    <div className="bo__kpi bo__kpi--tile">
-      <span className="bo__kpi-label">{label}</span>
-      <span className="bo__kpi-value">{value}</span>
-      {sub && <span className="bo__kpi-sub">{sub}</span>}
-    </div>
   )
 }

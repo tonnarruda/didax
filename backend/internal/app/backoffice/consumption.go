@@ -25,6 +25,10 @@ type SchoolConsumption struct {
 	Mode       school.CreditsMode
 	Allowance  int // franquia do mês (0: sem franquia ou período não criado)
 	Used       int // gasto da franquia
+	// Available é o que a escola ainda pode gastar no mês corrente (sobra da
+	// franquia + pacotes válidos), a parte dela no comprometido do saldo da
+	// Anthropic. 0 em mês fechado.
+	Available int
 	// Credits é o cobrado no mês de qualquer origem (franquia, pacotes e
 	// excedente do modo sombra), já descontadas as devoluções.
 	Credits      int
@@ -122,7 +126,7 @@ func (s *Service) CreditsConsumption(ctx context.Context, period string) (*Credi
 				return nil, err
 			}
 			l := lines[sc.ID]
-			l.Allowance, l.Used = b.Allowance, b.Used
+			l.Allowance, l.Used, l.Available = b.Allowance, b.Used, b.Available
 		}
 	} else {
 		states, err := s.credits.Periods(ctx, period)

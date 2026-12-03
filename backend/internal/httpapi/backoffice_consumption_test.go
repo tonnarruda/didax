@@ -88,7 +88,7 @@ func TestBackofficeCreditsConsumption(t *testing.T) {
 	}
 	// A: US$ 0,63 ÷ 72 = US$ 0,00875 por crédito (folga); maior custo em planos.
 	a := school(nov, "sch_a")
-	if a["allowance"] != 100.0 || a["used"] != 72.0 || a["percent"] != 72.0 || a["credits"] != 72.0 || a["cost_micro_usd"] != 630_000.0 ||
+	if a["allowance"] != 100.0 || a["used"] != 72.0 || a["percent"] != 72.0 || a["available"] != 28.0 || a["credits"] != 72.0 || a["cost_micro_usd"] != 630_000.0 ||
 		a["micro_usd_per_credit"] != 8750.0 || a["flag"] != "folga" || a["top_feature"] != "plano_gerar" || a["top_cost_micro_usd"] != 600_000.0 || a["mode"] != "ativo" {
 		t.Fatalf("escola A = %v", a)
 	}
@@ -113,7 +113,7 @@ func TestBackofficeCreditsConsumption(t *testing.T) {
 	// Novembro depois de virar o mês: franquia gravada naquele mês, sem o gasto
 	// de dezembro na escola; o ritmo de 7 dias continua sendo o de hoje.
 	nov = get("?period=2026-11", http.StatusOK)
-	if a := school(nov, "sch_a"); nov["current"] != false || a["allowance"] != 100.0 || a["used"] != 72.0 || a["cost_micro_usd"] != 630_000.0 || nov["spent_7d_micro_usd"] != 100_000.0 {
+	if a := school(nov, "sch_a"); nov["current"] != false || a["allowance"] != 100.0 || a["used"] != 72.0 || a["available"] != 0.0 || a["cost_micro_usd"] != 630_000.0 || nov["spent_7d_micro_usd"] != 100_000.0 {
 		t.Fatalf("novembro no histórico = %v / %v", nov, a)
 	}
 
