@@ -228,6 +228,7 @@ func runWithContext(rootCtx context.Context) error {
 		assessmentsSvc.WithAudit(historySvc)
 		termsSvc.WithAudit(historySvc)
 		gradebookSvc.WithAudit(historySvc)
+		classesSvc.WithAudit(historySvc)
 	}
 	reportsSvc := reports.New(correctionRepo, assessmentRepo, classRepo).WithClock(clock.Now)
 	if bnccCatalog != nil && bnccCatalog.Len() > 0 {

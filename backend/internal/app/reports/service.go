@@ -93,14 +93,30 @@ func (s *Service) Summary(ctx context.Context, actor lessonplan.Actor, classID s
 		return nil, err
 	}
 	owner := access.ListOwner(actor, access.Correction)
+	// Turma encerrada ou arquivada sai dos indicadores (F1-03); pedida pelo
+	// nome (classID), continua: é consulta do histórico dela.
+	inactive := map[string]bool{}
 	if s.classes != nil {
-		if _, err := s.classes.ListClasses(ctx, actor.TenantID, owner); err != nil {
+		classes, err := s.classes.ListClasses(ctx, actor.TenantID, owner)
+		if err != nil {
 			return nil, err
 		}
+		for _, c := range classes {
+			if !c.IsActive() {
+				inactive[c.ID] = true
+			}
+		}
 	}
-	submissions, err := s.corrections.ListSubmissions(ctx, actor.TenantID, owner, ports.CorrectionFilter{ClassID: classID, Status: correction.StatusGraded})
+	all, err := s.corrections.ListSubmissions(ctx, actor.TenantID, owner, ports.CorrectionFilter{ClassID: classID, Status: correction.StatusGraded})
 	if err != nil {
 		return nil, err
+	}
+	submissions := all[:0:0]
+	for _, sub := range all {
+		if classID == "" && inactive[sub.ClassID] {
+			continue
+		}
+		submissions = append(submissions, sub)
 	}
 	assessments, err := s.assessments.ListAssessments(ctx, actor.TenantID, owner, ports.AssessmentFilter{})
 	if err != nil {

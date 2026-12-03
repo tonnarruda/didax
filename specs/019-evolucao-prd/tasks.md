@@ -270,8 +270,24 @@ São riscos que já existem em produção, ou que bloqueiam as fases seguintes. 
       - o boletim não dizia qual disciplina estava aberto.
     - **Testes:** domínio (vínculos e acesso), Mongo real (migração, idempotência, fallback do dono antigo, espelho) e HTTP (segundo professor lista, abre e faz chamada; sem vínculo recebe 404).
       - Falsificação: sem o fallback do dono antigo, o teste do Mongo falha.
-- [ ] **F1-03 · Situação da turma** · P
+- [x] **F1-03 · Situação da turma** · P
   - Estados ativa, encerrada e arquivada. Turma encerrada fica fora dos indicadores do período corrente.
+  - **Regras (decididas na implementação, 2026-12-03):**
+    - Quem muda a situação é quem edita a turma: a administração, ou o professor da turma que é só dele (`PUT /v1/classes/{id}/status`).
+    - **Encerrada:** chamada, alunos, professores e dados ficam só para leitura (409). Notas e fechamento de período continuam, para correção atrasada e o último bimestre.
+    - **Arquivada:** as mesmas travas, e a turma some de `GET /v1/classes` (aparece com `?archived=1`, no filtro "Mostrar arquivadas"). Turma sem situação gravada vale ativa.
+  - **Indicadores que existem hoje:**
+    - O resumo de relatórios (alunos em risco, conteúdos difíceis, média e evolução) e a contagem de turmas da tela inicial da coordenação contam só turmas ativas.
+    - O relatório pedido para uma turma encerrada continua, como consulta histórica.
+    - O serviço único de indicadores (F1-08) herda a regra.
+  - **A mudança de situação entra no histórico de alterações (F0-06),** no grupo "Situação da turma".
+  - **Telas:**
+    - Selo e filtro na lista de turmas.
+    - "Encerrar turma" no cabeçalho da turma; aviso com "Reabrir", "Arquivar" e "Desarquivar".
+    - Chamada travada (a data continua escolhível, para consulta).
+  - **Testes:** HTTP (travas, nota liberada, indicadores com e sem a turma, lista, reabrir, situação inválida, histórico) e Mongo (ida e volta; turma antiga é ativa).
+    - Falsificação: sem o filtro, o aluno da turma encerrada volta para os alunos em risco.
+  - **Verificação no navegador (MCP):** 5 casos aprovados. Nos indicadores, com a 7º B ativa: 1 aluno em risco e média 7,1; encerrada: 0 alunos em risco e média 7,6 (a conta sem a 7º B).
 - [x] **F1-04 · Cadastro de turmas pelo administrador** · P · feito na F1-02 parte 3
   - Hoje o administrador que cria uma turma vira o dono dela (`app/classes/service.go:77-80`). Depois de F1-02, o admin cria a turma e atribui os professores.
 - [x] **F1-05 · Histórico de avaliações da turma** · P

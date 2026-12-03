@@ -20,3 +20,6 @@ export function pickSubject(options, chosen) {
 export function subjectLabel(subject) {
   return subject || 'Sem disciplina'
 }
+
+/** Situação da turma (F1-03). */
+export const CLASS_STATUS_LABEL = { active: 'Ativa', ended: 'Encerrada', archived: 'Arquivada' }

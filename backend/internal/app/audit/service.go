@@ -33,7 +33,7 @@ func (s *Service) Record(ctx context.Context, actor lessonplan.Actor, e audit.En
 	if s == nil {
 		return
 	}
-	if len(e.Changes) == 0 && e.Reason == "" && e.Action != audit.AssessmentPublic && e.Action != audit.PeriodClose {
+	if len(e.Changes) == 0 && e.Reason == "" && e.Action != audit.AssessmentPublic && e.Action != audit.PeriodClose && e.Action != audit.ClassStatus {
 		return
 	}
 	e.ID = s.ids.NewID("hst")
@@ -67,6 +67,7 @@ var groups = map[string][]string{
 	"avaliacao":  {audit.AssessmentPublic},
 	"periodo":    {audit.PeriodClose, audit.PeriodReopen},
 	"calendario": {audit.TermChange},
+	"turma":      {audit.ClassStatus},
 }
 
 // maxList limita uma leitura.

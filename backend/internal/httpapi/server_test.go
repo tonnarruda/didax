@@ -109,6 +109,7 @@ func newAPIWithDeps(t *testing.T, catalog *bncc.Catalog, extra func(repo *memrep
 	assessmentsSvc.WithAudit(historySvc)
 	termsSvc.WithAudit(historySvc)
 	gradebookSvc.WithAudit(historySvc)
+	classesSvc.WithAudit(historySvc)
 	deps := httpapi.Deps{
 		Plans: svc, Classes: classesSvc,
 		Settings:      settingsSvc,

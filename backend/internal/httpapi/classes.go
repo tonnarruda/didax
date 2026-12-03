@@ -90,11 +90,13 @@ type classResponse struct {
 	Subjects    []string                  `json:"subjects"`
 	Teachers    []classAssignmentResponse `json:"teachers"`
 	Permissions classPermissionsResponse  `json:"permissions"`
-	Students    []studentResponse         `json:"students"`
-	Weekdays    []int                     `json:"weekdays"`
-	StartTime   string                    `json:"start_time"`
-	CreatedAt   string                    `json:"created_at"`
-	UpdatedAt   string                    `json:"updated_at"`
+	// Status é a situação: active, ended ou archived (F1-03).
+	Status    string            `json:"status"`
+	Students  []studentResponse `json:"students"`
+	Weekdays  []int             `json:"weekdays"`
+	StartTime string            `json:"start_time"`
+	CreatedAt string            `json:"created_at"`
+	UpdatedAt string            `json:"updated_at"`
 }
 
 type classAssignmentResponse struct {
@@ -112,6 +114,8 @@ type classPermissionsResponse struct {
 	Enroll bool `json:"enroll"`
 	// Teachers: vincular e trocar professores.
 	Teachers bool `json:"teachers"`
+	// Status: encerrar, arquivar e reabrir (F1-03).
+	Status bool `json:"status"`
 }
 
 func newClassResponse(c *classroom.Class, hideEmail bool) classResponse {
@@ -151,8 +155,11 @@ func (s *Server) classOut(r *http.Request, c *classroom.Class, names map[string]
 	for i := range out.Teachers {
 		out.Teachers[i].TeacherName = names[out.Teachers[i].TeacherID]
 	}
-	out.Permissions = classPermissionsResponse{Edit: c.CanEdit(actor), Enroll: c.CanEnroll(actor),
-		Teachers: access.ScopeOf(actor.Role, access.Class, access.Manage) == access.Tenant}
+	// Turma encerrada ou arquivada: só a situação muda (F1-03).
+	active := c.IsActive()
+	out.Status = string(c.Status.Effective())
+	out.Permissions = classPermissionsResponse{Edit: active && c.CanEdit(actor), Enroll: active && c.CanEnroll(actor),
+		Teachers: active && access.ScopeOf(actor.Role, access.Class, access.Manage) == access.Tenant, Status: c.CanEdit(actor)}
 	return out
 }
 
@@ -192,6 +199,26 @@ func (s *Server) changeTeachers(w http.ResponseWriter, r *http.Request, change f
 		return
 	}
 	c, err := change(req)
+	if err != nil {
+		s.writeError(w, r, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, s.classWithAccess(r, c))
+}
+
+func (s *Server) setClassStatus(w http.ResponseWriter, r *http.Request) {
+	if s.classes == nil {
+		s.writeError(w, r, lessonplan.Internal("módulo de turmas indisponível", nil))
+		return
+	}
+	var req struct {
+		Status string `json:"status"`
+	}
+	if err := decodeJSON(r, &req); err != nil {
+		s.writeError(w, r, err)
+		return
+	}
+	c, err := s.classes.SetStatus(r.Context(), actorFrom(r.Context()), r.PathValue("id"), classroom.Status(req.Status))
 	if err != nil {
 		s.writeError(w, r, err)
 		return
@@ -249,9 +276,18 @@ func (s *Server) listClasses(w http.ResponseWriter, r *http.Request) {
 		s.writeError(w, r, err)
 		return
 	}
-	names := s.classes.TeacherNames(r.Context(), items...)
-	out := make([]classResponse, 0, len(items))
+	// Arquivadas ficam fora da lista, a não ser com ?archived=1 (F1-03).
+	withArchived := r.URL.Query().Get("archived") == "1"
+	visible := items[:0:0]
 	for _, c := range items {
+		if c.Status.Effective() == classroom.StatusArchived && !withArchived {
+			continue
+		}
+		visible = append(visible, c)
+	}
+	names := s.classes.TeacherNames(r.Context(), visible...)
+	out := make([]classResponse, 0, len(visible))
+	for _, c := range visible {
 		out = append(out, s.classOut(r, c, names))
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"items": out})

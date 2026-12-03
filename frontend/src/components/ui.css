@@ -21,6 +21,10 @@
   background: #f0f0f4;
   color: var(--text-muted);
 }
+.badge--ended {
+  background: var(--tile-amber-bg);
+  color: #8a5300;
+}
 .badge--trashed {
   background: #fdeaea;
   color: #b91c1c;

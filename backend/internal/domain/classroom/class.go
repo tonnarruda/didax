@@ -34,12 +34,36 @@ type Assignment struct {
 	Subject   string
 }
 
+// Status é a situação da turma (F1-03).
+type Status string
+
+const (
+	// StatusActive é a turma em andamento.
+	StatusActive Status = "active"
+	// StatusEnded é a turma encerrada: só leitura em chamada, alunos,
+	// professores e dados; nota e fechamento de período continuam (correção
+	// atrasada, último bimestre). Fora dos indicadores.
+	StatusEnded Status = "ended"
+	// StatusArchived é a encerrada que some das listas por padrão.
+	StatusArchived Status = "archived"
+)
+
+// Effective trata a situação vazia (turma anterior à F1-03) como ativa.
+func (s Status) Effective() Status {
+	if s == "" {
+		return StatusActive
+	}
+	return s
+}
+
 // Class é uma turma da escola, com os professores de cada disciplina.
 type Class struct {
 	ID       string
 	TenantID string
 	Name     string
 	Grade    string
+	// Status é a situação (F1-03); vazio vale ativa.
+	Status Status
 	// Teachers são os vínculos professor × disciplina, sem disciplina repetida.
 	Teachers []Assignment
 	Students []Student
@@ -110,6 +134,7 @@ func New(id, tenantID, teacherID, name, grade, subject string, now time.Time) (*
 		TenantID:  tenantID,
 		Name:      name,
 		Grade:     strings.TrimSpace(grade),
+		Status:    StatusActive,
 		Teachers:  []Assignment{},
 		Students:  []Student{},
 		CreatedAt: now,
@@ -303,6 +328,33 @@ func (c *Class) Teaches(userID, subject string) bool {
 // administração da escola (matriz em domain/access), no mesmo tenant.
 func (c *Class) CanManage(actor lessonplan.Actor) bool {
 	return c != nil && c.TenantID == actor.TenantID && access.AllowsFor(actor, access.Class, access.Manage, c.HasTeacher(actor.UserID))
+}
+
+// IsActive diz se a turma está em andamento.
+func (c *Class) IsActive() bool { return c != nil && c.Status.Effective() == StatusActive }
+
+// SetStatus muda a situação. Ativa ↔ encerrada ↔ arquivada; arquivar uma
+// turma ativa passa por encerrar (a mesma regra de leitura), então é aceito.
+func (c *Class) SetStatus(next Status, now time.Time) error {
+	switch next {
+	case StatusActive, StatusEnded, StatusArchived:
+	default:
+		return lessonplan.Invalid("situação inválida", lessonplan.FieldError{Field: "status", Reason: "use_active_ended_or_archived"})
+	}
+	if c.Status.Effective() == next {
+		return lessonplan.Conflict("a turma já está nessa situação")
+	}
+	c.Status = next
+	c.UpdatedAt = now
+	return nil
+}
+
+// EnsureActive recusa mudar uma turma encerrada ou arquivada.
+func (c *Class) EnsureActive() error {
+	if c.IsActive() {
+		return nil
+	}
+	return lessonplan.Conflict("a turma está encerrada: reabra a turma para alterar chamada, alunos ou professores")
 }
 
 // CanEdit diz se o ator altera a turma em si: nome, série, horário e alunos

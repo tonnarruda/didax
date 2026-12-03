@@ -22,6 +22,7 @@ const (
 	PeriodClose      = "periodo.fechar"
 	PeriodReopen     = "periodo.reabrir"
 	TermChange       = "calendario.alterar"
+	ClassStatus      = "turma.situacao" // turma encerrada, arquivada ou reaberta (F1-03)
 )
 
 // Origem da alteração.

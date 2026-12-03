@@ -81,6 +81,19 @@ func TestClassTeachersMigrationAndRoundTrip(t *testing.T) {
 			t.Fatalf("turmas de %s = %d, quer %d", teacher, len(list), want)
 		}
 	}
+	// F1-03: a situação sobrevive ao banco; turma antiga (sem status) é ativa.
+	if err := got.SetStatus(classroom.StatusEnded, now); err != nil {
+		t.Fatal(err)
+	}
+	if err := repo.UpdateClass(ctx, got); err != nil {
+		t.Fatal(err)
+	}
+	if again, _ := repo.FindClassByID(ctx, tenant, "cls_new"); again.IsActive() || again.Status != classroom.StatusEnded {
+		t.Fatalf("situação depois do banco = %q", again.Status)
+	}
+	if old, _ := repo.FindClassByID(ctx, tenant, "cls_old"); !old.IsActive() {
+		t.Fatal("turma anterior à F1-03 tem que ser ativa")
+	}
 	var mirror bson.M
 	_ = raw.Collection(mongoadapter.CollClasses).FindOne(ctx, bson.M{"_id": "cls_new"}).Decode(&mirror)
 	if mirror["owner_id"] != "usr_ana" || mirror["subject"] != "História" {

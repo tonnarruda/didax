@@ -6,8 +6,14 @@ import { request } from './client.js'
 
 const base = '/classes'
 
-export function listClasses(signal) {
-  return request(base, { signal })
+/** Turmas visíveis. Arquivadas só com { archived: true } (F1-03). */
+export function listClasses(signal, { archived = false } = {}) {
+  return request(base, { signal, query: archived ? { archived: 1 } : undefined })
+}
+
+/** Encerra, arquiva ou reabre a turma: status active | ended | archived (F1-03). */
+export function setClassStatus(id, status) {
+  return request(`${base}/${encodeURIComponent(id)}/status`, { method: 'PUT', body: { status } })
 }
 
 export function getClass(id, signal) {

@@ -3,6 +3,7 @@ import { Link, useNavigate } from 'react-router-dom'
 
 import { createClass, deleteClass, listClasses, listSchoolTeachers } from '../api/classes.js'
 import { useAuth } from '../hooks/useAuth.jsx'
+import { CLASS_STATUS_LABEL } from '../lib/classSubjects.js'
 import { useAsync } from '../hooks/useAsync.js'
 import { usePagination } from '../hooks/usePagination.js'
 import { useRole } from '../hooks/useRole.jsx'
@@ -19,7 +20,9 @@ export default function ClassesListPage() {
   const confirm = useConfirm()
   const navigate = useNavigate()
   const { readOnly, href, isStudent } = useRole()
-  const { data, error, loading, reload } = useAsync((signal) => listClasses(signal))
+  // Arquivadas ficam fora até pedir (F1-03).
+  const [showArchived, setShowArchived] = useState(false)
+  const { data, error, loading, reload } = useAsync((signal) => listClasses(signal, { archived: showArchived }), { deps: [showArchived] })
   const [feedback, setFeedback] = useState(null)
   // Erro de ação feita num modal: aparece no próprio modal, porque o banner
   // da página fica atrás do overlay.
@@ -81,11 +84,19 @@ export default function ClassesListPage() {
                 : readOnly ? 'Consulte as turmas da escola.' : 'Organize alunos e acompanhe cada turma.'}
             </p>
           </div>
-          {!readOnly && (
-            <button type="button" className="btn btn--primary" onClick={() => { setModalFeedback(null); setCreating(true) }}>
-              <IconPlus /> Nova turma
-            </button>
-          )}
+          <div className="module-actions">
+            {!isStudent && (
+              <label className="module-check">
+                <input type="checkbox" checked={showArchived} onChange={(e) => setShowArchived(e.target.checked)} />
+                Mostrar arquivadas
+              </label>
+            )}
+            {!readOnly && (
+              <button type="button" className="btn btn--primary" onClick={() => { setModalFeedback(null); setCreating(true) }}>
+                <IconPlus /> Nova turma
+              </button>
+            )}
+          </div>
         </header>
 
         {feedback && (
@@ -161,7 +172,12 @@ export default function ClassesListPage() {
                     <IconClasses />
                   </span>
                   <span className="class-card__body">
-                    <strong className="class-card__name">{c.name}</strong>
+                    <strong className="class-card__name">
+                      {c.name}
+                      {c.status && c.status !== 'active' && (
+                        <span className={`badge badge--${c.status} class-card__status`}>{CLASS_STATUS_LABEL[c.status]}</span>
+                      )}
+                    </strong>
                     <span className="class-card__meta">
                       {[c.subject, c.grade].filter(Boolean).join(' • ') || 'Sem disciplina/série'}
                     </span>

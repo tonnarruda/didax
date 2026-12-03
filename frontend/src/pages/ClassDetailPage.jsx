@@ -9,6 +9,7 @@ import {
   studentAccess,
   studentsAccessAll,
   updateClass,
+  setClassStatus,
   upsertAttendance,
 } from '../api/classes.js'
 import * as assessmentsApi from '../api/assessments.js'
@@ -27,7 +28,7 @@ import StudentInviteModal from '../components/StudentInviteModal.jsx'
 import BulkInviteModal from '../components/BulkInviteModal.jsx'
 import { accessInfo } from '../lib/studentAccess.js'
 import { ownAttendance } from '../lib/classGroups.js'
-import { pickSubject, subjectLabel, subjectOptions } from '../lib/classSubjects.js'
+import { CLASS_STATUS_LABEL, pickSubject, subjectLabel, subjectOptions } from '../lib/classSubjects.js'
 import { useAuth } from '../hooks/useAuth.jsx'
 import './ClassesPages.css'
 import './ModulePages.css'
@@ -81,6 +82,8 @@ export default function ClassDetailPage() {
   const canEnroll = klass?.permissions?.enroll ?? (!readOnly || isCoordinator)
   const canEdit = klass?.permissions?.edit ?? !readOnly
   const sharedClass = (klass?.teachers?.length ?? 0) > 1
+  // Turma encerrada ou arquivada: chamada só para consulta (F1-03).
+  const attendanceLocked = readOnly || (klass?.status ?? 'active') !== 'active'
   const {
     data: attendance,
     error: attendanceError,
@@ -237,6 +240,28 @@ export default function ClassDetailPage() {
     }
   }
 
+  const STATUS_CONFIRM = {
+    ended: { title: 'Encerrar turma?', message: 'Chamada, alunos e professores ficam só para consulta, e a turma sai dos indicadores. Notas e fechamento de período continuam. Dá para reabrir depois.', confirmLabel: 'Encerrar turma' },
+    archived: { title: 'Arquivar turma?', message: 'A turma some da lista de turmas (aparece em "Mostrar arquivadas"). Continua só para consulta.', confirmLabel: 'Arquivar' },
+  }
+  const STATUS_DONE = { active: 'Turma reaberta.', ended: 'Turma encerrada.', archived: 'Turma arquivada.' }
+
+  const changeStatus = async (status) => {
+    const ask = STATUS_CONFIRM[status]
+    if (ask && (klass.status === 'active' || status === 'archived')) {
+      if (!(await confirm(ask))) return
+    }
+    setBusy(true)
+    try {
+      setData(await setClassStatus(id, status))
+      setFeedback({ tone: 'success', text: STATUS_DONE[status] })
+    } catch (err) {
+      setFeedback({ tone: 'error', text: err.userMessage || err.message })
+    } finally {
+      setBusy(false)
+    }
+  }
+
   const saveAttendance = async () => {
     setBusy(true)
     try {
@@ -332,7 +357,32 @@ export default function ClassDetailPage() {
               <IconPencil /> Editar turma
             </button>
           )}
+          {!isStudent && klass.permissions?.status && klass.status === 'active' && (
+            <button type="button" className="btn btn--ghost" disabled={busy} onClick={() => changeStatus('ended')}>
+              Encerrar turma
+            </button>
+          )}
         </header>
+
+        {!isStudent && klass.status && klass.status !== 'active' && (
+          <div className={`class-status class-status--${klass.status}`} role="status" data-testid="class-status">
+            <span>
+              <strong>Turma {CLASS_STATUS_LABEL[klass.status].toLowerCase()}.</strong>{' '}
+              Chamada, alunos e professores ficam só para consulta, e a turma não entra nos indicadores. Notas e fechamento de período continuam.
+            </span>
+            {klass.permissions?.status && (
+              <span className="class-status__actions">
+                <button type="button" className="btn btn--ghost" disabled={busy} onClick={() => changeStatus('active')}>Reabrir turma</button>
+                {klass.status === 'ended' && (
+                  <button type="button" className="btn btn--ghost" disabled={busy} onClick={() => changeStatus('archived')}>Arquivar</button>
+                )}
+                {klass.status === 'archived' && (
+                  <button type="button" className="btn btn--ghost" disabled={busy} onClick={() => changeStatus('ended')}>Desarquivar</button>
+                )}
+              </span>
+            )}
+          </div>
+        )}
 
         <nav className="class-tabs" aria-label="Seções da turma">
           {TABS.filter((t) => !(t.staffOnly && isStudent)).map((t) => (
@@ -547,7 +597,7 @@ export default function ClassDetailPage() {
                     onChange={(e) => setAttendanceDate(e.target.value)}
                     disabled={readOnly}
                   />
-                  {!readOnly && (
+                  {!attendanceLocked && (
                     <button
                       type="button"
                       className="btn btn--primary"
@@ -573,7 +623,7 @@ export default function ClassDetailPage() {
                           type="checkbox"
                           checked={marks[student.id] ?? true}
                           onChange={(e) => setMarks((value) => ({ ...value, [student.id]: e.target.checked }))}
-                          disabled={readOnly}
+                          disabled={attendanceLocked}
                         />
                         Presente
                       </label>

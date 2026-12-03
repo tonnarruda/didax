@@ -8,6 +8,7 @@ export const HISTORY_ACTION = {
   'periodo.fechar': 'Fechou período',
   'periodo.reabrir': 'Reabriu período',
   'calendario.alterar': 'Alterou o calendário',
+  'turma.situacao': 'Mudou a situação da turma',
 }
 
 export const HISTORY_GROUPS = [
@@ -16,6 +17,7 @@ export const HISTORY_GROUPS = [
   { value: 'avaliacao', label: 'Publicação de avaliação' },
   { value: 'periodo', label: 'Fechamento de período' },
   { value: 'calendario', label: 'Calendário' },
+  { value: 'turma', label: 'Situação da turma' },
 ]
 
 export const HISTORY_WINDOWS = [

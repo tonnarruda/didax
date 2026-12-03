@@ -119,7 +119,12 @@ func (s *Service) GetCoordinatorHome(ctx context.Context, actor lessonplan.Actor
 		if err != nil {
 			return nil, err
 		}
-		classesCount = len(classes)
+		// Só as turmas em andamento (F1-03).
+		for _, c := range classes {
+			if c.IsActive() {
+				classesCount++
+			}
+		}
 	}
 	analytics, err := s.reports.Summary(ctx, actor, "")
 	if err != nil {

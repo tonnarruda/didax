@@ -2,6 +2,7 @@ package classes
 
 import (
 	"context"
+	"github.com/tonnarruda/didax/backend/internal/domain/audit"
 	"log/slog"
 	"sort"
 	"strings"
@@ -23,6 +24,7 @@ type Service struct {
 	repo           ports.ClassRepository
 	attendance     ports.AttendanceRepository
 	subjectRenamer ports.ClassSubjectRenamer
+	audit          ports.AuditRecorder
 	clock          sys.Clock
 	ids            sys.IDGen
 	log            *slog.Logger
@@ -179,6 +181,9 @@ func (s *Service) Update(ctx context.Context, actor lessonplan.Actor, id string,
 	if err != nil {
 		return nil, err
 	}
+	if err := c.EnsureActive(); err != nil {
+		return nil, err
+	}
 	if !c.CanEdit(actor) {
 		return nil, errShared
 	}
@@ -310,6 +315,9 @@ func (s *Service) changeTeachers(ctx context.Context, actor lessonplan.Actor, cl
 	if err != nil {
 		return nil, err
 	}
+	if err := c.EnsureActive(); err != nil {
+		return nil, err
+	}
 	if err := change(c); err != nil {
 		return nil, err
 	}
@@ -402,6 +410,45 @@ func (s *Service) TeacherNames(ctx context.Context, classes ...*classroom.Class)
 	return out
 }
 
+// WithAudit liga o histórico de alterações da escola (F0-06).
+func (s *Service) WithAudit(a ports.AuditRecorder) *Service {
+	s.audit = a
+	return s
+}
+
+var statusLabel = map[classroom.Status]string{
+	classroom.StatusActive:   "ativa",
+	classroom.StatusEnded:    "encerrada",
+	classroom.StatusArchived: "arquivada",
+}
+
+// SetStatus encerra, arquiva ou reabre a turma (F1-03). Quem muda é quem
+// edita a turma: a administração, ou o professor da turma que é só dele.
+func (s *Service) SetStatus(ctx context.Context, actor lessonplan.Actor, classID string, status classroom.Status) (*classroom.Class, error) {
+	if err := actor.Validate(); err != nil {
+		return nil, err
+	}
+	c, err := s.load(ctx, actor, classID)
+	if err != nil {
+		return nil, err
+	}
+	if !c.CanEdit(actor) {
+		return nil, errShared
+	}
+	before := c.Status.Effective()
+	if err := c.SetStatus(status, s.clock.Now()); err != nil {
+		return nil, err
+	}
+	if err := s.repo.UpdateClass(ctx, c); err != nil {
+		return nil, err
+	}
+	if s.audit != nil {
+		s.audit.Record(ctx, actor, audit.Entry{Action: audit.ClassStatus, ClassIDs: []string{c.ID}, Target: "class:" + c.ID,
+			TargetLabel: c.Name, Changes: []audit.Change{{Field: "Situação", Before: statusLabel[before], After: statusLabel[status]}}})
+	}
+	return c, nil
+}
+
 // WithSubjectRenamer liga a renomeação do histórico da disciplina (F1-02).
 func (s *Service) WithSubjectRenamer(r ports.ClassSubjectRenamer) *Service {
 	s.subjectRenamer = r
@@ -453,6 +500,9 @@ func (s *Service) Enroll(ctx context.Context, actor lessonplan.Actor, classID st
 	}
 	c, err := s.load(ctx, actor, classID)
 	if err != nil {
+		return nil, nil, err
+	}
+	if err := c.EnsureActive(); err != nil {
 		return nil, nil, err
 	}
 	if !c.CanEnroll(actor) {
@@ -603,6 +653,9 @@ func (s *Service) RemoveStudent(ctx context.Context, actor lessonplan.Actor, cla
 	if err != nil {
 		return nil, err
 	}
+	if err := c.EnsureActive(); err != nil {
+		return nil, err
+	}
 	if !c.CanEdit(actor) {
 		return nil, errShared
 	}
@@ -631,6 +684,9 @@ func (s *Service) UpsertAttendance(ctx context.Context, actor lessonplan.Actor, 
 	}
 	c, err := s.load(ctx, actor, classID)
 	if err != nil {
+		return nil, err
+	}
+	if err := c.EnsureActive(); err != nil {
 		return nil, err
 	}
 	if s.attendance == nil {
