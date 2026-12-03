@@ -120,7 +120,7 @@ func (s *Service) Reserve(ctx context.Context, in ReserveInput) (Reservation, er
 	if strings.TrimSpace(in.TenantID) == "" || strings.TrimSpace(in.Key) == "" {
 		return Reservation{}, lessonplan.Internal("reserva de créditos sem escola ou chave", nil)
 	}
-	if prev, err := s.store.FindCreditEntry(ctx, in.Key); err == nil {
+	if prev, err := s.store.FindCreditEntry(ctx, in.TenantID, in.Key); err == nil {
 		// Repetição da mesma ação: devolve a reserva original, com o peso
 		// por unidade da tabela que cobrou (não o de agora).
 		res := s.reservationFrom(*prev)
@@ -194,7 +194,7 @@ func (s *Service) Reserve(ctx context.Context, in ReserveInput) (Reservation, er
 		// Sem linha no extrato, o débito não existe: desfaz e não segue.
 		s.undo(ctx, res, res.Credits)
 		if errors.Is(err, ports.ErrCreditEntryExists) {
-			prev, ferr := s.store.FindCreditEntry(ctx, res.Key)
+			prev, ferr := s.store.FindCreditEntry(ctx, res.TenantID, res.Key)
 			if ferr != nil {
 				return Reservation{}, ferr
 			}
@@ -226,7 +226,7 @@ func (s *Service) debit(ctx context.Context, res Reservation, packagesOnly bool)
 		if !g.Usable(now) || g.Remaining < res.Credits {
 			continue
 		}
-		ok, err := s.store.DebitGrant(ctx, g.ID, res.Credits, now)
+		ok, err := s.store.DebitGrant(ctx, res.TenantID, g.ID, res.Credits, now)
 		if err != nil {
 			return "", err
 		}
@@ -287,7 +287,7 @@ func (s *Service) undo(ctx context.Context, res Reservation, amount int) {
 	case res.Source == credits.SourceAllowance:
 		err = s.store.CreditAllowance(ctx, res.TenantID, res.Period, amount)
 	case id != "":
-		err = s.store.CreditGrant(ctx, id, amount)
+		err = s.store.CreditGrant(ctx, res.TenantID, id, amount)
 	}
 	if err != nil {
 		s.log.ErrorContext(ctx, "créditos: devolução à origem falhou",
@@ -1020,7 +1020,7 @@ func (s *Service) Adjust(ctx context.Context, in AdjustInput) (credits.Grant, er
 	if err != nil {
 		return credits.Grant{}, err
 	}
-	ok, err := s.store.AdjustCreditGrant(ctx, g.ID, in.Credits)
+	ok, err := s.store.AdjustCreditGrant(ctx, g.TenantID, g.ID, in.Credits)
 	if err != nil {
 		return credits.Grant{}, err
 	}
@@ -1034,7 +1034,7 @@ func (s *Service) Adjust(ctx context.Context, in AdjustInput) (credits.Grant, er
 		Credits: in.Credits, Source: credits.GrantSource(g.ID), Note: note, OperatorID: in.OperatorID, At: now,
 	}
 	if err := s.store.InsertCreditEntry(ctx, entry); err != nil {
-		if cerr := s.store.CreditGrant(ctx, g.ID, in.Credits); cerr != nil {
+		if cerr := s.store.CreditGrant(ctx, g.TenantID, g.ID, in.Credits); cerr != nil {
 			s.log.ErrorContext(ctx, "créditos: desfazer ajuste falhou", slog.String("grant", g.ID), slog.String("error", cerr.Error()))
 		}
 		return credits.Grant{}, err

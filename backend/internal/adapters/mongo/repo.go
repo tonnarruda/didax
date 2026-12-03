@@ -52,6 +52,9 @@ type Repo struct {
 	aiThreads         *mongo.Collection
 	handoffs          *mongo.Collection
 	idempotent        *mongo.Collection
+	opsErrors         *mongo.Collection
+	opsClientErrors   *mongo.Collection
+	schoolAudit       *mongo.Collection
 	notificationReads *mongo.Collection
 	creditPeriods     *mongo.Collection
 	creditGrants      *mongo.Collection
@@ -93,6 +96,9 @@ func NewRepo(db *mongo.Database) *Repo {
 		aiThreads:         db.Collection(CollAIChatThreads),
 		handoffs:          db.Collection(CollHandoffs),
 		idempotent:        db.Collection(CollIdempotentRequests),
+		opsErrors:         db.Collection(CollOpsErrorEvents),
+		opsClientErrors:   db.Collection(CollOpsClientErrors),
+		schoolAudit:       db.Collection(CollSchoolAudit),
 		notificationReads: db.Collection(CollNotificationReads),
 		creditPeriods:     db.Collection(CollCreditPeriods),
 		creditGrants:      db.Collection(CollCreditGrants),
@@ -108,8 +114,12 @@ func NewRepo(db *mongo.Database) *Repo {
 //
 // Falhar aqui é melhor que subir a API e descobrir o problema na primeira
 // requisição do professor.
-func Connect(ctx context.Context, uri, dbName string) (*mongo.Client, *mongo.Database, error) {
-	client, err := mongo.Connect(ctx, options.Client().ApplyURI(uri))
+func Connect(ctx context.Context, uri, dbName string, opts ...ConnectOption) (*mongo.Client, *mongo.Database, error) {
+	clientOpts := options.Client().ApplyURI(uri)
+	for _, opt := range opts {
+		opt(clientOpts)
+	}
+	client, err := mongo.Connect(ctx, clientOpts)
 	if err != nil {
 		return nil, nil, fmt.Errorf("mongo: conectar: %w", err)
 	}
@@ -290,6 +300,15 @@ func (r *Repo) EnsureIndexes(ctx context.Context) error {
 	if err := r.ensureIdempotencyIndexes(ctx); err != nil {
 		return err
 	}
+	if err := r.ensureOpsIndexes(ctx); err != nil {
+		return err
+	}
+	if err := r.ensureClientErrorIndexes(ctx); err != nil {
+		return err
+	}
+	if err := r.ensureSchoolAuditIndexes(ctx); err != nil {
+		return err
+	}
 	if _, err := r.refresh.Indexes().CreateMany(ctx, []mongo.IndexModel{
 		{Keys: bson.D{{Key: "family_id", Value: 1}}},
 		{Keys: bson.D{{Key: "user_id", Value: 1}}},
@@ -403,6 +422,7 @@ func (r *Repo) CountOwned(ctx context.Context, tenantID, ownerID string) (int64,
 
 // FindPurgeable devolve os planos com prazo de lixeira expirado — FR-25.
 func (r *Repo) FindPurgeable(ctx context.Context, now time.Time, limit int) ([]*lessonplan.Plan, error) {
+	ctx = CrossTenant(ctx, "job de purga da lixeira, todas as escolas")
 	filter := bson.M{
 		"status":      string(lessonplan.StatusTrashed),
 		"purge_after": bson.M{"$lte": now},

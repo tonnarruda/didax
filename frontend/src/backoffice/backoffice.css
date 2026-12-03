@@ -1978,3 +1978,96 @@ circle.bo__slice { fill: none; }
 .bo__calib-diff li { display: flex; justify-content: space-between; gap: 12px; }
 .bo__calib-monthly > summary { cursor: pointer; }
 .bo__calib-monthly[open] > summary { margin-bottom: 12px; }
+
+/* Saúde do sistema (F0-07) */
+.bo__mono {
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 12.5px;
+  word-break: break-all;
+}
+
+.bo__block {
+  display: block;
+  margin-top: 2px;
+}
+
+.bo__row-click {
+  cursor: pointer;
+}
+
+.bo__row-click:hover td,
+.bo__row-click:focus-visible td {
+  background: var(--surface-muted, #f7f7fb);
+}
+
+.bo__ops-detail > td {
+  background: var(--surface-muted, #f7f7fb);
+}
+
+.bo__ops-events {
+  padding: 4px 0;
+}
+
+.bo__ops-events-title {
+  margin: 0 0 10px;
+  font-size: 14px;
+  font-weight: var(--w-semibold);
+}
+
+.bo__ops-events-title .bo__muted {
+  font-weight: 400;
+}
+
+/* Tabela das ocorrências dentro da linha aberta: fundo branco sobre o cinza. */
+.bo__ops-events-table {
+  background: var(--surface, #fff);
+  border-radius: 8px;
+}
+
+.bo__ops-stack {
+  flex-basis: 100%;
+}
+
+.bo__ops-stack pre {
+  max-height: 260px;
+  overflow: auto;
+  margin: 6px 0 0;
+  padding: 8px;
+  border-radius: 6px;
+  background: #0f172a;
+  color: #e2e8f0;
+  font-size: 11.5px;
+  white-space: pre;
+}
+
+/* Rota: quebra só nas barras (<wbr>), não no meio da palavra. */
+.bo__route {
+  word-break: normal;
+  overflow-wrap: normal;
+}
+
+/* Causa técnica completa (já mascarada no servidor), na própria coluna. */
+.bo__ops-cause-cell {
+  min-width: 280px;
+}
+
+.bo__ops-cause-text {
+  display: block;
+  padding: 8px 10px;
+  border-radius: 6px;
+  background: var(--surface-muted, #f7f7fb);
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+/* Código da requisição numa linha só: o suporte copia e procura por ele. */
+.bo__reqid {
+  word-break: normal;
+  white-space: nowrap;
+}
+
+/* Histórico da escola (F0-06): uma mudança por linha dentro da célula. */
+.bo__history-changes {
+  min-width: 220px;
+  overflow-wrap: anywhere;
+}

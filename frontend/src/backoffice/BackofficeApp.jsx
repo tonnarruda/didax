@@ -2,11 +2,12 @@ import { useEffect, useState } from 'react'
 import { Navigate, NavLink, Route, Routes, useLocation, useNavigate } from 'react-router-dom'
 
 import Logo from '../components/Logo.jsx'
-import { IconClasses, IconClose, IconHistory, IconMenu, IconReports, IconSparkles } from '../components/icons/Icons.jsx'
+import { IconAlert, IconClasses, IconClose, IconHistory, IconMenu, IconReports, IconSparkles } from '../components/icons/Icons.jsx'
 import { currentOperator, logout, onSessionChange } from './api.js'
 import AuditPage from './AuditPage.jsx'
 import CreditsPage from './CreditsPage.jsx'
 import DashboardPage from './DashboardPage.jsx'
+import HealthPage from './HealthPage.jsx'
 import { ConfirmProvider } from './Confirm.jsx'
 import LoginView from './LoginView.jsx'
 import NewSchoolPage from './NewSchoolPage.jsx'
@@ -22,6 +23,7 @@ const MENU = [
   { id: 'escolas', to: '/backoffice/escolas', label: 'Escolas', Icon: IconClasses, end: true },
   { id: 'creditos', to: '/backoffice/creditos', label: 'Créditos de IA', Icon: IconSparkles, end: true },
   { id: 'auditoria', to: '/backoffice/auditoria', label: 'Auditoria', Icon: IconHistory, end: true },
+  { id: 'saude', to: '/backoffice/saude', label: 'Saúde do sistema', Icon: IconAlert, end: true },
 ]
 
 /**
@@ -74,6 +76,7 @@ export default function BackofficeApp() {
             <Route path="escolas/:id/*" element={<SchoolPage />} />
             <Route path="creditos" element={<CreditsPage />} />
             <Route path="auditoria" element={<AuditPage />} />
+            <Route path="saude" element={<HealthPage />} />
             <Route path="*" element={<Navigate to="painel" replace />} />
           </Routes>
         </main>

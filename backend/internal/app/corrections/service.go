@@ -4,8 +4,10 @@ package corrections
 import (
 	"context"
 	"errors"
+	"github.com/tonnarruda/didax/backend/internal/domain/audit"
 	"strings"
 
+	"github.com/tonnarruda/didax/backend/internal/domain/access"
 	"github.com/tonnarruda/didax/backend/internal/domain/assessment"
 	"github.com/tonnarruda/didax/backend/internal/domain/correction"
 	"github.com/tonnarruda/didax/backend/internal/domain/lessonplan"
@@ -23,6 +25,7 @@ type Service struct {
 	clock       sys.Clock
 	ids         sys.IDGen
 	lock        GradeLock
+	audit       ports.AuditRecorder
 }
 
 // GradeLock recusa corrigir nota de período fechado (SPEC-017 BL-07).
@@ -60,7 +63,7 @@ func (s *Service) Create(ctx context.Context, actor lessonplan.Actor, in correct
 	if lessonplan.IsStudent(actor) {
 		return s.createStudentSubmission(ctx, actor, in)
 	}
-	if !lessonplan.CanCreate(actor) {
+	if !access.Allows(actor, access.Correction, access.Manage) {
 		return nil, lessonplan.Forbidden("apenas professores podem criar correções")
 	}
 	value, err := correction.New(s.ids.NewID("sub"), actor.TenantID, actor.UserID, in, s.clock.Now())
@@ -242,7 +245,7 @@ func (s *Service) Get(ctx context.Context, actor lessonplan.Actor, id string) (*
 		}
 		return nil, lessonplan.NotFound("submissão não encontrada")
 	}
-	if value.OwnerID != actor.UserID && !lessonplan.CanViewTenant(actor) {
+	if !access.AllowsOn(actor, access.Correction, access.View, value.OwnerID) {
 		return nil, lessonplan.NotFound("submissão não encontrada")
 	}
 	return value, nil
@@ -302,7 +305,7 @@ func (s *Service) List(ctx context.Context, actor lessonplan.Actor, filter ListF
 		}
 		return items, nil
 	}
-	return s.repo.ListSubmissions(ctx, actor.TenantID, lessonplan.ReadOwnerFilter(actor), filter)
+	return s.repo.ListSubmissions(ctx, actor.TenantID, access.ListOwner(actor, access.Correction), filter)
 }
 
 // Grade corrige uma submissão.
@@ -310,7 +313,7 @@ func (s *Service) Grade(ctx context.Context, actor lessonplan.Actor, id string, 
 	if err := actor.Validate(); err != nil {
 		return nil, err
 	}
-	if !lessonplan.CanCreate(actor) {
+	if !access.Allows(actor, access.Correction, access.Manage) {
 		return nil, lessonplan.Forbidden("apenas professores podem corrigir submissões")
 	}
 	value, err := s.Get(ctx, actor, id)
@@ -326,12 +329,14 @@ func (s *Service) Grade(ctx context.Context, actor lessonplan.Actor, id string, 
 	if err := s.ensureTotalGradeAllowed(ctx, actor.TenantID, value); err != nil {
 		return nil, err
 	}
+	before := stateOf(value)
 	if err := value.Grade(score, feedback, s.clock.Now()); err != nil {
 		return nil, err
 	}
 	if err := s.repo.UpdateSubmission(ctx, value); err != nil {
 		return nil, err
 	}
+	s.recordGrade(ctx, actor, value, before, s.assessmentTitle(ctx, actor.TenantID, value.AssessmentID), audit.OriginApp)
 	return value, nil
 }
 
@@ -370,6 +375,8 @@ func (s *Service) AutoGrade(ctx context.Context, actor lessonplan.Actor, id stri
 		return nil, err
 	}
 	now := s.clock.Now()
+	before := stateOf(value)
+	origin := audit.OriginAnswerKey
 	keys := allKeysFromAssessmentItems(asm.Items)
 	if isObjectiveOnly(asm.Items) {
 		_, detail := correction.ScoreOutOfTen(objectiveKeysFromAssessmentItems(asm.Items), value.Answers)
@@ -391,6 +398,9 @@ func (s *Service) AutoGrade(ctx context.Context, actor lessonplan.Actor, id stri
 				return nil, lessonplan.PreserveAIError(err)
 			}
 		}
+		if len(sent) > 0 {
+			origin = audit.OriginAI
+		}
 		open := openPointsFor(asm.Items, sent, res.OpenPoints)
 		comments := commentsFor(sent, res.Comments)
 		items := correction.ScoreItems(keys, value.Answers, open, comments, nil)
@@ -402,6 +412,7 @@ func (s *Service) AutoGrade(ctx context.Context, actor lessonplan.Actor, id stri
 	if err := s.repo.UpdateSubmission(ctx, value); err != nil {
 		return nil, err
 	}
+	s.recordGrade(ctx, actor, value, before, asm.Title, origin)
 	return value, nil
 }
 
@@ -414,7 +425,7 @@ func (s *Service) GradeItems(ctx context.Context, actor lessonplan.Actor, id str
 	if err := actor.Validate(); err != nil {
 		return nil, err
 	}
-	if !lessonplan.CanCreate(actor) {
+	if !access.Allows(actor, access.Correction, access.Manage) {
 		return nil, lessonplan.Forbidden("apenas professores podem corrigir submissões")
 	}
 	if s.assessments == nil {
@@ -460,12 +471,14 @@ func (s *Service) GradeItems(ctx context.Context, actor lessonplan.Actor, id str
 	if hasAutoSummary(feedback) {
 		feedback = mergeGradeFeedback(feedback, correction.SummaryFromItems(items, true))
 	}
+	before := stateOf(value)
 	if err := value.GradeItems(items, feedback, true, s.clock.Now()); err != nil {
 		return nil, err
 	}
 	if err := s.repo.UpdateSubmission(ctx, value); err != nil {
 		return nil, err
 	}
+	s.recordGrade(ctx, actor, value, before, asm.Title, audit.OriginApp)
 	return value, nil
 }
 
@@ -533,7 +546,7 @@ func (s *Service) loadForAutoGrade(ctx context.Context, actor lessonplan.Actor, 
 	if err := actor.Validate(); err != nil {
 		return nil, nil, err
 	}
-	if !lessonplan.CanCreate(actor) {
+	if !access.Allows(actor, access.Correction, access.Manage) {
 		return nil, nil, lessonplan.Forbidden("apenas professores podem corrigir submissões")
 	}
 	if s.assessments == nil {
@@ -561,7 +574,7 @@ func (s *Service) loadForAutoGrade(ctx context.Context, actor lessonplan.Actor, 
 // o frontend só exibe. Devolve nil para quem não corrige. Prova que não carrega
 // fica sem bloqueio: o AutoGrade decide no clique.
 func (s *Service) AutoGradeBlocks(ctx context.Context, actor lessonplan.Actor, subs []*correction.Submission) map[string]string {
-	if !lessonplan.CanCreate(actor) || s.assessments == nil {
+	if !access.Allows(actor, access.Correction, access.Manage) || s.assessments == nil {
 		return nil
 	}
 	items := map[string][]assessment.AssessmentItem{}
@@ -593,7 +606,7 @@ func (s *Service) SuggestFeedback(ctx context.Context, actor lessonplan.Actor, i
 	if err := actor.Validate(); err != nil {
 		return "", err
 	}
-	if !lessonplan.CanCreate(actor) {
+	if !access.Allows(actor, access.Correction, access.Manage) {
 		return "", lessonplan.Forbidden("apenas professores podem sugerir feedback")
 	}
 	value, err := s.Get(ctx, actor, id)

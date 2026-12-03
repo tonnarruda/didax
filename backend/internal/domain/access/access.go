@@ -1,0 +1,166 @@
+// Package access é a matriz única de permissões (F0-05): papel × recurso ×
+// ação → alcance. Antes, cada serviço combinava CanCreate, CanViewTenant e
+// ReadOwnerFilter do seu jeito e as regras divergiam (o banco de questões
+// ficava fora do alcance da coordenação, por exemplo). Um papel novo, como o
+// diretor (F1-01), é uma coluna a mais aqui.
+//
+// O aluno não está na matriz: o que ele vê (conteúdo publicado nas turmas em
+// que está matriculado, as próprias entregas) depende de turma e de status, e
+// cada serviço trata isso no seu caminho de aluno.
+package access
+
+import "github.com/tonnarruda/didax/backend/internal/domain/lessonplan"
+
+// Resource é um tipo de recurso sujeito a permissão.
+type Resource string
+
+const (
+	Assessment Resource = "assessment"
+	Material   Resource = "material"
+	Question   Resource = "question"
+	Correction Resource = "correction"
+	Fluency    Resource = "fluency"
+	// Plan é o plano de aula. Aqui fica quem cria; o que cada um faz com um
+	// plano específico (compartilhamento, aprovação da coordenação) continua
+	// em lessonplan.Plan.Can, que depende do próprio plano.
+	Plan Resource = "plan"
+	// Class é a turma. O dono é o professor da turma.
+	Class Resource = "class"
+	// Calendar é a agenda pessoal: cada um vê e mexe só nos próprios eventos.
+	Calendar Resource = "calendar"
+	// Gradebook é o boletim da turma; o dono é o professor da turma.
+	Gradebook Resource = "gradebook"
+	// Term é o ano letivo da escola (períodos, média e frequência mínimas).
+	Term Resource = "term"
+	// SchoolOverview é a visão consolidada da escola (home da coordenação).
+	SchoolOverview Resource = "school_overview"
+	// AICredits é a franquia de IA da escola e os tetos por professor.
+	AICredits Resource = "ai_credits"
+	// AIGeneration é gerar conteúdo com IA (consome créditos da escola).
+	AIGeneration Resource = "ai_generation"
+	// SchoolHistory é o histórico de alterações da escola (F0-06).
+	SchoolHistory Resource = "school_history"
+)
+
+// Action é o que se faz com o recurso. Manage cobre criar, editar, apagar,
+// publicar, gerar com IA e, na correção, corrigir.
+type Action string
+
+const (
+	View   Action = "view"
+	Manage Action = "manage"
+	// Enroll é matricular alunos na turma (a coordenação matricula, mas não
+	// edita a turma).
+	Enroll Action = "enroll"
+	// Close e Reopen são fechar e reabrir um período do boletim.
+	Close  Action = "close"
+	Reopen Action = "reopen"
+)
+
+// Scope é até onde a permissão alcança dentro da escola. A escola em si
+// (tenant) é sempre filtrada antes, no repositório.
+type Scope int
+
+const (
+	// None: o papel não faz a ação.
+	None Scope = iota
+	// Own: só nos recursos de que o ator é dono.
+	Own
+	// Tenant: em qualquer recurso da escola.
+	Tenant
+)
+
+// contentRules é a regra comum dos conteúdos do professor.
+var contentRules = map[lessonplan.Role]map[Action]Scope{
+	lessonplan.RoleProfessor:   {View: Own, Manage: Own},
+	lessonplan.RoleCoordinator: {View: Tenant, Manage: None},
+	lessonplan.RoleAdmin:       {View: Tenant, Manage: Tenant},
+}
+
+// matrix é a fonte única das regras. Questão segue a mesma regra dos outros
+// conteúdos desde F0-05 (antes, nem coordenação nem administração viam o
+// banco de questões dos professores).
+var matrix = map[Resource]map[lessonplan.Role]map[Action]Scope{
+	Assessment: contentRules,
+	Material:   contentRules,
+	Question:   contentRules,
+	Correction: contentRules,
+	Fluency:    contentRules,
+	Plan:       contentRules,
+	// Turma: administração gerencia qualquer turma da escola (decisão de
+	// 2026-12-03); coordenação vê todas e matricula alunos, mas não edita.
+	Class: {
+		lessonplan.RoleProfessor:   {View: Own, Manage: Own, Enroll: Own},
+		lessonplan.RoleCoordinator: {View: Tenant, Manage: None, Enroll: Tenant},
+		lessonplan.RoleAdmin:       {View: Tenant, Manage: Tenant, Enroll: Tenant},
+	},
+	Calendar: {
+		lessonplan.RoleProfessor:   {View: Own, Manage: Own},
+		lessonplan.RoleCoordinator: {View: Own, Manage: None},
+		lessonplan.RoleAdmin:       {View: Own, Manage: Own},
+	},
+	// Boletim: o professor da turma fecha o período; só coordenação e
+	// administração reabrem. Administração também fecha qualquer turma.
+	Gradebook: {
+		lessonplan.RoleProfessor:   {Close: Own},
+		lessonplan.RoleCoordinator: {Reopen: Tenant},
+		lessonplan.RoleAdmin:       {Close: Tenant, Reopen: Tenant},
+	},
+	Term: {
+		lessonplan.RoleCoordinator: {Manage: Tenant},
+		lessonplan.RoleAdmin:       {Manage: Tenant},
+	},
+	SchoolOverview: {
+		lessonplan.RoleCoordinator: {View: Tenant},
+		lessonplan.RoleAdmin:       {View: Tenant},
+	},
+	AICredits: {
+		lessonplan.RoleCoordinator: {Manage: Tenant},
+		lessonplan.RoleAdmin:       {Manage: Tenant},
+	},
+	// Histórico de alterações (F0-06): direção vê a escola; coordenação, as
+	// suas turmas (D3). Own aqui é "turmas sob responsabilidade", não dono.
+	SchoolHistory: {
+		lessonplan.RoleCoordinator: {View: Own},
+		lessonplan.RoleAdmin:       {View: Tenant},
+	},
+	// Gerar com IA é de quem cria conteúdo: a tentativa negada não pode
+	// consumir a cota da escola (A5).
+	AIGeneration: {
+		lessonplan.RoleProfessor: {Manage: Own},
+		lessonplan.RoleAdmin:     {Manage: Tenant},
+	},
+}
+
+// ScopeOf devolve o alcance do papel na ação sobre o recurso. Combinação que
+// não está na matriz é None (fail-closed).
+func ScopeOf(role lessonplan.Role, r Resource, a Action) Scope {
+	return matrix[r][role][a]
+}
+
+// Allows diz se o ator faz a ação em pelo menos algum recurso desse tipo (ex.:
+// pode criar avaliações).
+func Allows(actor lessonplan.Actor, r Resource, a Action) bool {
+	return ScopeOf(actor.Role, r, a) != None
+}
+
+// AllowsOn diz se o ator faz a ação sobre um recurso específico, dado o dono.
+func AllowsOn(actor lessonplan.Actor, r Resource, a Action, ownerID string) bool {
+	switch ScopeOf(actor.Role, r, a) {
+	case Tenant:
+		return true
+	case Own:
+		return ownerID != "" && ownerID == actor.UserID
+	}
+	return false
+}
+
+// ListOwner devolve o filtro de dono para listar o recurso: "" lista a escola
+// toda; senão, só os do ator. Sem permissão de ver, filtra pelo próprio ator
+// (lista vazia na prática), nunca pela escola toda.
+func ListOwner(actor lessonplan.Actor, r Resource) string {
+	if ScopeOf(actor.Role, r, View) == Tenant {
+		return ""
+	}
+	return actor.UserID
+}

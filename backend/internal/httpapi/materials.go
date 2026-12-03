@@ -4,6 +4,7 @@ import (
 	"net/http"
 
 	"github.com/tonnarruda/didax/backend/internal/app/materials"
+	"github.com/tonnarruda/didax/backend/internal/domain/access"
 	"github.com/tonnarruda/didax/backend/internal/domain/lessonplan"
 	"github.com/tonnarruda/didax/backend/internal/domain/material"
 	"github.com/tonnarruda/didax/backend/internal/domain/usage"
@@ -231,7 +232,7 @@ func (s *Server) materialFromHandoff(w http.ResponseWriter, r *http.Request) {
 	// de uso da geração na tela de materiais.
 	if s.materials.HandoffUsesAI(req.Type) {
 		actor := actorFrom(r.Context())
-		if !lessonplan.CanCreate(actor) {
+		if !access.Allows(actor, access.Material, access.Manage) {
 			s.writeError(w, r, lessonplan.Forbidden("apenas professores podem criar materiais"))
 			return
 		}

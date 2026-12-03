@@ -2,6 +2,7 @@ package mongo_test
 
 import (
 	"context"
+	"fmt"
 	"os"
 	"testing"
 	"time"
@@ -38,11 +39,20 @@ func setup(t *testing.T) *mongoadapter.Repo {
 	ctx := context.Background()
 	dbName := "didax_test_" + t.Name()
 
-	client, db, err := mongoadapter.Connect(ctx, uri, dbName)
+	// F0-04: todo comando numa coleção de escola precisa filtrar tenant_id.
+	guard := &mongoadapter.ViolationRecorder{}
+	client, db, err := mongoadapter.Connect(ctx, uri, dbName, mongoadapter.WithTenantGuard(guard.Record))
 	if err != nil {
 		t.Fatalf("Connect: %v", err)
 	}
 	t.Cleanup(func() {
+		for _, v := range guard.List() {
+			if os.Getenv("TENANT_GUARD_REPORT") != "" {
+				fmt.Fprintf(os.Stderr, "TENANT_GUARD %s %s\n", t.Name(), v)
+				continue
+			}
+			t.Errorf("isolamento entre escolas: %s", v)
+		}
 		if err := db.Drop(context.Background()); err != nil {
 			t.Errorf("drop do banco de teste: %v", err)
 		}

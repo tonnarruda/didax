@@ -10,6 +10,7 @@ import (
 	"github.com/tonnarruda/didax/backend/internal/app/library"
 	"github.com/tonnarruda/didax/backend/internal/app/reports"
 	appsettings "github.com/tonnarruda/didax/backend/internal/app/settings"
+	"github.com/tonnarruda/didax/backend/internal/domain/access"
 	domainchat "github.com/tonnarruda/didax/backend/internal/domain/aichat"
 	"github.com/tonnarruda/didax/backend/internal/domain/assessment"
 	"github.com/tonnarruda/didax/backend/internal/domain/calevent"
@@ -94,11 +95,11 @@ func (s *Service) mixed(ctx context.Context, actor lessonplan.Actor, draftsOnly 
 	if err != nil {
 		return nil, err
 	}
-	assessments, err := s.assessments.ListAssessments(ctx, actor.TenantID, lessonplan.ReadOwnerFilter(actor), assessmentFilter)
+	assessments, err := s.assessments.ListAssessments(ctx, actor.TenantID, access.ListOwner(actor, access.Assessment), assessmentFilter)
 	if err != nil {
 		return nil, err
 	}
-	materials, err := s.materials.ListMaterials(ctx, actor.TenantID, lessonplan.ReadOwnerFilter(actor), materialFilter)
+	materials, err := s.materials.ListMaterials(ctx, actor.TenantID, access.ListOwner(actor, access.Material), materialFilter)
 	if err != nil {
 		return nil, err
 	}

@@ -28,6 +28,7 @@ import InviteBox from './InviteBox.jsx'
 import AddUserForm from './AddUserForm.jsx'
 import SchoolForm from './SchoolForm.jsx'
 import SchoolCreditsTab from './SchoolCreditsTab.jsx'
+import SchoolHistoryTab from './SchoolHistoryTab.jsx'
 
 /** Detalhe da escola (BO-05): usuários, turmas, importação e auditoria. */
 export default function SchoolPage() {
@@ -123,6 +124,7 @@ export default function SchoolPage() {
         <NavLink to={`${base}/importar`}>Importar</NavLink>
         <NavLink to={`${base}/creditos`}>Créditos de IA</NavLink>
         <NavLink to={`${base}/dados`}>Dados da escola</NavLink>
+        <NavLink to={`${base}/historico`}>Histórico da escola</NavLink>
         <NavLink to={`${base}/auditoria`}>Auditoria</NavLink>
       </nav>
       <Routes>
@@ -132,6 +134,7 @@ export default function SchoolPage() {
         <Route path="importar" element={<ImportTab schoolId={id} onImported={load} />} />
         <Route path="creditos" element={<SchoolCreditsTab school={school} />} />
         <Route path="dados" element={<ProfileTab school={school} onSaved={load} />} />
+        <Route path="historico" element={<SchoolHistoryTab schoolId={id} />} />
         <Route path="auditoria" element={<AuditTable schoolId={id} />} />
       </Routes>
     </section>

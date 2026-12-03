@@ -66,6 +66,17 @@ func TestCanManage(t *testing.T) {
 	if c.CanManage(bruno) {
 		t.Error("outro professor não deveria gerenciar")
 	}
+	// F0-05, decisão de 2026-12-03: administração gerencia qualquer turma da
+	// escola; coordenação vê, mas não gerencia; outra escola, nunca.
+	if !c.CanManage(lessonplan.Actor{UserID: "usr_adm", TenantID: "sch_a", Role: lessonplan.RoleAdmin}) {
+		t.Error("administração deveria gerenciar turma de outro professor")
+	}
+	if c.CanManage(lessonplan.Actor{UserID: "usr_c", TenantID: "sch_a", Role: lessonplan.RoleCoordinator}) {
+		t.Error("coordenação não gerencia turma")
+	}
+	if c.CanManage(lessonplan.Actor{UserID: "usr_adm", TenantID: "sch_b", Role: lessonplan.RoleAdmin}) {
+		t.Error("administração de outra escola não gerencia")
+	}
 }
 
 func TestHasStudent(t *testing.T) {

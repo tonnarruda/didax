@@ -5,6 +5,7 @@ import (
 	"log/slog"
 	"strings"
 
+	"github.com/tonnarruda/didax/backend/internal/domain/access"
 	"github.com/tonnarruda/didax/backend/internal/domain/attendance"
 	"github.com/tonnarruda/didax/backend/internal/domain/classroom"
 	domainid "github.com/tonnarruda/didax/backend/internal/domain/identity"
@@ -71,7 +72,7 @@ func (s *Service) Create(ctx context.Context, actor lessonplan.Actor, in CreateI
 	if err := actor.Validate(); err != nil {
 		return nil, err
 	}
-	if !lessonplan.CanCreate(actor) {
+	if !access.Allows(actor, access.Class, access.Manage) {
 		return nil, lessonplan.Forbidden("apenas professores podem criar turmas")
 	}
 	c, err := classroom.New(
@@ -110,7 +111,7 @@ func (s *Service) List(ctx context.Context, actor lessonplan.Actor) ([]*classroo
 		}
 		return out, nil
 	}
-	return s.repo.ListClasses(ctx, actor.TenantID, lessonplan.ReadOwnerFilter(actor))
+	return s.repo.ListClasses(ctx, actor.TenantID, access.ListOwner(actor, access.Class))
 }
 
 // Get devolve uma turma se o ator puder gerenciá-la.
@@ -154,7 +155,7 @@ func (s *Service) Update(ctx context.Context, actor lessonplan.Actor, id string,
 	if err := actor.Validate(); err != nil {
 		return nil, err
 	}
-	if !lessonplan.CanCreate(actor) {
+	if !access.Allows(actor, access.Class, access.Manage) {
 		return nil, lessonplan.Forbidden("apenas professores podem alterar turmas")
 	}
 	c, err := s.load(ctx, actor, id)
@@ -197,7 +198,7 @@ func (s *Service) Delete(ctx context.Context, actor lessonplan.Actor, id string)
 	if err := actor.Validate(); err != nil {
 		return err
 	}
-	if !lessonplan.CanCreate(actor) {
+	if !access.Allows(actor, access.Class, access.Manage) {
 		return lessonplan.Forbidden("apenas professores podem remover turmas")
 	}
 	if _, err := s.load(ctx, actor, id); err != nil {
@@ -371,7 +372,7 @@ func (s *Service) RemoveStudent(ctx context.Context, actor lessonplan.Actor, cla
 	if err := actor.Validate(); err != nil {
 		return nil, err
 	}
-	if !lessonplan.CanCreate(actor) {
+	if !access.Allows(actor, access.Class, access.Manage) {
 		return nil, lessonplan.Forbidden("apenas professores podem remover alunos")
 	}
 	c, err := s.load(ctx, actor, classID)
@@ -395,7 +396,7 @@ type AttendanceInput struct {
 
 // UpsertAttendance cria ou substitui a frequência da turma na data.
 func (s *Service) UpsertAttendance(ctx context.Context, actor lessonplan.Actor, classID string, in AttendanceInput) (*attendance.AttendanceSession, error) {
-	if !lessonplan.CanCreate(actor) {
+	if !access.Allows(actor, access.Class, access.Manage) {
 		return nil, lessonplan.Forbidden("apenas professores podem registrar frequência")
 	}
 	c, err := s.load(ctx, actor, classID)

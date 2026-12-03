@@ -102,6 +102,13 @@ export const updateSchool = (id, body) => call(`/schools/${encodeURIComponent(id
 export const setSchoolStatus = (id, suspend) =>
   call(`/schools/${encodeURIComponent(id)}/${suspend ? 'suspend' : 'activate'}`, { method: 'POST' })
 export const listUsers = (id) => call(`/schools/${encodeURIComponent(id)}/users`).then((d) => d.items)
+/** Histórico de alterações dos usuários da escola (F0-06). */
+export const getSchoolHistory = (id, { group, days }) => {
+  const q = new URLSearchParams()
+  if (group) q.set('group', group)
+  if (days) q.set('days', String(days))
+  return call(`/schools/${encodeURIComponent(id)}/history?${q}`).then((d) => d.items)
+}
 export const listClasses = (id) => call(`/schools/${encodeURIComponent(id)}/classes`).then((d) => d.items)
 /** Cadastra uma pessoa na escola e devolve o link de convite (BO-16). */
 export const addUser = (schoolId, body) =>
@@ -142,3 +149,13 @@ export const grantCredits = (id, body) => call(`/schools/${encodeURIComponent(id
 /** body: { credits, note } — tira créditos de um pacote (CR-10). */
 export const adjustGrant = (id, grantId, body) =>
   call(`/schools/${encodeURIComponent(id)}/credits/grants/${encodeURIComponent(grantId)}/adjust`, { method: 'POST', body })
+
+/** Saúde do sistema (F0-07): estado da API e do banco, falhas agrupadas. */
+export function getOpsSummary(hours = 24) {
+  return call(`/ops/summary?hours=${encodeURIComponent(hours)}`)
+}
+
+/** Ocorrências de uma causa de falha. */
+export function getOpsEvents(fingerprint, hours = 24) {
+  return call(`/ops/events?hours=${encodeURIComponent(hours)}&fingerprint=${encodeURIComponent(fingerprint)}`).then((r) => r.items)
+}

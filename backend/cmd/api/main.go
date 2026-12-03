@@ -20,6 +20,7 @@ import (
 	mongoadapter "github.com/tonnarruda/didax/backend/internal/adapters/mongo"
 	"github.com/tonnarruda/didax/backend/internal/app/aichat"
 	"github.com/tonnarruda/didax/backend/internal/app/assessments"
+	appaudit "github.com/tonnarruda/didax/backend/internal/app/audit"
 	"github.com/tonnarruda/didax/backend/internal/app/backoffice"
 	"github.com/tonnarruda/didax/backend/internal/app/calendar"
 	"github.com/tonnarruda/didax/backend/internal/app/classes"
@@ -32,6 +33,7 @@ import (
 	"github.com/tonnarruda/didax/backend/internal/app/library"
 	"github.com/tonnarruda/didax/backend/internal/app/materials"
 	"github.com/tonnarruda/didax/backend/internal/app/notifications"
+	appops "github.com/tonnarruda/didax/backend/internal/app/ops"
 	"github.com/tonnarruda/didax/backend/internal/app/plans"
 	"github.com/tonnarruda/didax/backend/internal/app/questions"
 	"github.com/tonnarruda/didax/backend/internal/app/reports"
@@ -43,6 +45,7 @@ import (
 	"github.com/tonnarruda/didax/backend/internal/domain/school"
 	"github.com/tonnarruda/didax/backend/internal/httpapi"
 	"github.com/tonnarruda/didax/backend/internal/pkg/edjwt"
+	"github.com/tonnarruda/didax/backend/internal/pkg/reqid"
 	"github.com/tonnarruda/didax/backend/internal/pkg/sys"
 	"github.com/tonnarruda/didax/backend/internal/ports"
 )
@@ -70,7 +73,8 @@ func runWithContext(rootCtx context.Context) error {
 		return err
 	}
 
-	log := slog.New(slog.NewJSONHandler(os.Stdout, &slog.HandlerOptions{Level: cfg.LogLevel}))
+	// request_id em toda linha de log feita com o contexto da requisição (F0-07).
+	log := slog.New(reqid.NewLogHandler(slog.NewJSONHandler(os.Stdout, &slog.HandlerOptions{Level: cfg.LogLevel})))
 	slog.SetDefault(log)
 
 	clock := sys.NewClock()
@@ -81,6 +85,23 @@ func runWithContext(rootCtx context.Context) error {
 		return err
 	}
 	defer closeRepo()
+
+	// Observabilidade no backoffice, sem ferramenta externa (F0-07): falhas
+	// 5xx e pânicos gravados em segundo plano, saúde do banco no healthz.
+	var opsRecorder *appops.Recorder
+	var opsSvc *appops.Service
+	var ping func(context.Context) error
+	if store, ok := repo.(ports.OpsStore); ok {
+		opsRecorder = appops.NewRecorder(store, log)
+		defer opsRecorder.Close() // roda antes do closeRepo: grava a fila com o banco ainda aberto
+		if p, ok := repo.(interface{ Ping(context.Context) error }); ok {
+			ping = p.Ping
+		}
+		opsSvc = appops.NewService(store, opsRecorder, ping, clock.Now(), clock.Now)
+		if sl, ok := repo.(appops.SchoolLookup); ok {
+			opsSvc.WithSchools(sl) // nome da escola nas ocorrências
+		}
+	}
 
 	contentAI, err := buildAI(cfg, log)
 	if err != nil {
@@ -195,6 +216,16 @@ func runWithContext(rootCtx context.Context) error {
 	correctionsSvc.WithGradeLock(gradebookSvc)
 	assessmentsSvc.WithChangeLock(gradebookSvc)
 	classesSvc.WithAttendanceLock(gradebookSvc)
+	// Histórico de alterações da escola (F0-06): nota, publicação de
+	// avaliação, fechamento de período e calendário.
+	var historySvc *appaudit.Service
+	if al, ok := repo.(ports.SchoolAuditLog); ok {
+		historySvc = appaudit.New(al, clock, ids, log)
+		correctionsSvc.WithAudit(historySvc)
+		assessmentsSvc.WithAudit(historySvc)
+		termsSvc.WithAudit(historySvc)
+		gradebookSvc.WithAudit(historySvc)
+	}
 	reportsSvc := reports.New(correctionRepo, assessmentRepo, classRepo).WithClock(clock.Now)
 	if bnccCatalog != nil && bnccCatalog.Len() > 0 {
 		reportsSvc.WithCatalog(bnccCatalog) // descrição oficial no resultado por habilidade (F1-14)
@@ -365,7 +396,8 @@ func runWithContext(rootCtx context.Context) error {
 		Reports: reportsSvc, Library: librarySvc, AIChat: aichatSvc,
 		Home: homeSvc, Notifications: notificationsSvc, Identity: idsvc,
 		Backoffice: backofficeSvc, Terms: termsSvc, Gradebook: gradebookSvc,
-		Credits: creditsSvc,
+		Credits: creditsSvc, History: historySvc,
+		Ops: opsSvc, OpsRecorder: opsRecorder, Ping: ping,
 	}, auth, log, bnccCatalog)
 	apiHandler.ConfigureSecurity(!prod, prod)
 	// Proteção contra geração duplicada nas rotas de IA (Idempotency-Key).
@@ -435,7 +467,13 @@ func buildRepository(ctx context.Context, cfg config.Config, log *slog.Logger) (
 	connectCtx, cancel := context.WithTimeout(ctx, 15*time.Second)
 	defer cancel()
 
-	client, db, err := mongoadapter.Connect(connectCtx, cfg.MongoURI, cfg.MongoDB)
+	// F0-04: comando numa coleção de escola sem tenant_id vira log de erro. Os
+	// testes de integração reprovam a mesma violação antes do deploy.
+	guard := mongoadapter.WithTenantGuard(func(v mongoadapter.Violation) {
+		log.Error("isolamento entre escolas: comando sem tenant_id",
+			slog.String("collection", v.Collection), slog.String("command", v.Command), slog.String("detail", v.Detail))
+	})
+	client, db, err := mongoadapter.Connect(connectCtx, cfg.MongoURI, cfg.MongoDB, guard)
 	if err != nil {
 		return nil, nil, err
 	}

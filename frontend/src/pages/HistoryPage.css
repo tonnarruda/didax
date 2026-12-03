@@ -1,0 +1,120 @@
+/* Histórico de alterações (F0-06). */
+.history {
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+}
+
+.history__day-title {
+  margin: 0 0 8px;
+  font-size: 13px;
+  font-weight: var(--w-semibold);
+  color: var(--text-muted);
+}
+
+.history__list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  background: var(--surface);
+  border: 1px solid var(--border-soft);
+  border-radius: var(--r-lg);
+  box-shadow: var(--shadow-card);
+}
+
+.history__item {
+  display: grid;
+  grid-template-columns: 56px minmax(0, 1fr);
+  gap: 12px;
+  padding: 14px 16px;
+}
+
+.history__item + .history__item {
+  border-top: 1px solid var(--border-soft);
+}
+
+.history__time {
+  font-size: 13px;
+  color: var(--text-muted);
+  font-variant-numeric: tabular-nums;
+  padding-top: 1px;
+}
+
+.history__body {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.history__head,
+.history__target,
+.history__reason {
+  margin: 0;
+  font-size: 14px;
+  overflow-wrap: anywhere;
+}
+
+.history__action {
+  color: var(--text-strong);
+  font-weight: var(--w-semibold);
+}
+
+.history__muted {
+  color: var(--text-muted);
+}
+
+.history__target {
+  color: var(--text);
+}
+
+.history__changes {
+  margin: 4px 0 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.history__change {
+  display: inline-flex;
+  gap: 6px;
+  padding: 3px 8px;
+  border-radius: var(--r-sm);
+  background: var(--surface-soft);
+  font-size: 13px;
+  max-width: 100%;
+}
+
+.history__change dt {
+  color: var(--text-muted);
+}
+
+.history__change dd {
+  margin: 0;
+  color: var(--text-strong);
+  font-weight: var(--w-medium);
+  overflow-wrap: anywhere;
+}
+
+.history__reason {
+  color: var(--text);
+  font-style: italic;
+}
+
+.history__origin {
+  align-self: flex-start;
+  margin-top: 2px;
+  padding: 1px 8px;
+  border-radius: var(--r-pill);
+  background: var(--tile-violet-bg);
+  color: var(--tile-violet-fg);
+  font-size: 12px;
+  font-weight: var(--w-medium);
+}
+
+@media (max-width: 640px) {
+  .history__item {
+    grid-template-columns: 1fr;
+    gap: 4px;
+  }
+}

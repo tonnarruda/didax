@@ -58,3 +58,27 @@ func TestSuggestedSkillCodesRoundTrip(t *testing.T) {
 		t.Fatalf("avaliação: %+v, %v", ga.Items, err)
 	}
 }
+
+// F0-05: dono vazio lista a escola toda, e só ela.
+func TestListQuestionsWholeTenant(t *testing.T) {
+	repo := setup(t)
+	ctx := context.Background()
+	for _, q := range []struct{ id, owner string }{{"q_ana", "usr_ana"}, {"q_bia", "usr_bia"}} {
+		if err := repo.InsertQuestion(ctx, moduleQuestion(t, q.id, q.owner)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	outside := moduleQuestion(t, "q_outra", "usr_ana")
+	outside.TenantID = "sch_outra"
+	if err := repo.InsertQuestion(ctx, outside); err != nil {
+		t.Fatal(err)
+	}
+	all, err := repo.ListQuestions(ctx, tenant, "", ports.QuestionFilter{})
+	if err != nil || len(all) != 2 {
+		t.Fatalf("escola toda: %d, %v; quer 2 (sem a da outra escola)", len(all), err)
+	}
+	mine, err := repo.ListQuestions(ctx, tenant, "usr_ana", ports.QuestionFilter{})
+	if err != nil || len(mine) != 1 || mine[0].ID != "q_ana" {
+		t.Fatalf("só da Ana: %+v, %v", mine, err)
+	}
+}

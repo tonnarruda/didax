@@ -1,0 +1,99 @@
+// Package audit é o histórico de alterações feitas pelos usuários da escola
+// (F0-06, PRD §10.5): quem fez, em que escola, o quê, quando, o que mudou e
+// de onde veio. Só inclusão: nada é editado nem apagado depois.
+//
+// O operador da Didax tem o seu próprio registro (domain/operator); este é o
+// da escola, lido pela direção, pela coordenação e pelo suporte.
+package audit
+
+import (
+	"fmt"
+	"strconv"
+	"strings"
+	"time"
+)
+
+// Ações registradas.
+const (
+	GradeSet         = "nota.lancar"  // primeira nota da submissão
+	GradeChange      = "nota.alterar" // nota que já existia mudou
+	GradeSuggest     = "nota.sugerir" // a IA sugeriu a nota; o professor ainda revisa
+	AssessmentPublic = "avaliacao.publicar"
+	PeriodClose      = "periodo.fechar"
+	PeriodReopen     = "periodo.reabrir"
+	TermChange       = "calendario.alterar"
+)
+
+// Origem da alteração.
+const (
+	OriginApp       = "app"      // o usuário fez na tela
+	OriginAnswerKey = "gabarito" // correção automática pelo gabarito
+	OriginAI        = "ia"       // sugestão da IA
+)
+
+// Change é um campo que mudou. Antes vazio: o campo não tinha valor.
+type Change struct {
+	Field  string
+	Before string
+	After  string
+}
+
+// Entry é uma alteração registrada.
+type Entry struct {
+	ID        string
+	TenantID  string
+	At        time.Time
+	ActorID   string
+	ActorName string
+	ActorRole string
+	Action    string
+	// ClassIDs são as turmas envolvidas: a coordenação lê só as suas
+	// (F1-01b). Vazio: alteração da escola toda (ex.: calendário).
+	ClassIDs []string
+	// Target identifica o objeto ("submission:<id>"); TargetLabel o descreve
+	// para quem lê ("Prova de frações · Ana Souza").
+	Target      string
+	TargetLabel string
+	Changes     []Change
+	Reason      string
+	Origin      string
+	RequestID   string
+}
+
+// FormatScore escreve a nota como a escola lê: vírgula, até duas casas.
+func FormatScore(v *float64) string {
+	if v == nil {
+		return ""
+	}
+	s := strconv.FormatFloat(*v, 'f', 2, 64)
+	s = strings.TrimRight(strings.TrimRight(s, "0"), ".")
+	return strings.ReplaceAll(s, ".", ",")
+}
+
+// FormatPercent escreve a porcentagem ("75" → "75%").
+func FormatPercent(v float64) string {
+	return FormatScore(&v) + "%"
+}
+
+// Diff devolve os campos que mudaram, na ordem dada.
+func Diff(fields []string, before, after map[string]string) []Change {
+	var out []Change
+	for _, f := range fields {
+		if before[f] != after[f] {
+			out = append(out, Change{Field: f, Before: before[f], After: after[f]})
+		}
+	}
+	return out
+}
+
+// PeriodLabel descreve um período do calendário ("1º bimestre: 03/02 a 30/04").
+func PeriodLabel(name, start, end string) string {
+	return fmt.Sprintf("%s: %s a %s", name, shortDate(start), shortDate(end))
+}
+
+func shortDate(iso string) string {
+	if t, err := time.Parse("2006-01-02", iso); err == nil {
+		return t.Format("02/01/2006")
+	}
+	return iso
+}

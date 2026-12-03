@@ -7,6 +7,7 @@ import (
 	"sort"
 	"time"
 
+	"github.com/tonnarruda/didax/backend/internal/domain/access"
 	"github.com/tonnarruda/didax/backend/internal/domain/correction"
 	"github.com/tonnarruda/didax/backend/internal/domain/lessonplan"
 	"github.com/tonnarruda/didax/backend/internal/ports"
@@ -91,7 +92,7 @@ func (s *Service) Summary(ctx context.Context, actor lessonplan.Actor, classID s
 	if err := actor.Validate(); err != nil {
 		return nil, err
 	}
-	owner := lessonplan.ReadOwnerFilter(actor)
+	owner := access.ListOwner(actor, access.Correction)
 	if s.classes != nil {
 		if _, err := s.classes.ListClasses(ctx, actor.TenantID, owner); err != nil {
 			return nil, err

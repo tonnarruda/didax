@@ -44,6 +44,9 @@ type JWTAuth struct {
 }
 
 // NewJWTAuth cria o verificador EdDSA.
+// sessionCheckTimeout limita a consulta ao banco na verificação de sessão.
+const sessionCheckTimeout = 5 * time.Second
+
 func NewJWTAuth(pub ed25519.PublicKey, issuer, audience string, clock sys.Clock, revoked AccessDenylist) *JWTAuth {
 	if clock == nil {
 		clock = sys.NewClock()
@@ -68,13 +71,19 @@ func (a *JWTAuth) Actor(r *http.Request) (lessonplan.Actor, error) {
 	if a.revoked != nil {
 		var revoked bool
 		var revErr error
+		// Prazo curto: com o banco fora, a requisição falha em segundos em vez
+		// de esperar o tempo de seleção de servidor do driver (~30 s).
+		ctx, cancel := context.WithTimeout(r.Context(), sessionCheckTimeout)
+		defer cancel()
 		if full, ok := a.revoked.(userAccessDenylist); ok {
-			revoked, revErr = full.IsRevokedFor(r.Context(), claims.JTI, claims.Sub, time.Unix(claims.Iat, 0))
+			revoked, revErr = full.IsRevokedFor(ctx, claims.JTI, claims.Sub, time.Unix(claims.Iat, 0))
 		} else {
-			revoked, revErr = a.revoked.IsRevoked(r.Context(), claims.JTI)
+			revoked, revErr = a.revoked.IsRevoked(ctx, claims.JTI)
 		}
 		if revErr != nil {
-			return lessonplan.Actor{}, errUnauthenticated("sessão inválida")
+			// Falha do banco não é sessão inválida: 503, e o usuário continua
+			// logado (antes, 401 deslogava todo mundo numa instabilidade).
+			return lessonplan.Actor{}, errUnavailable("não foi possível verificar a sessão agora; tente de novo em instantes")
 		}
 		if revoked {
 			return lessonplan.Actor{}, errUnauthenticated("sessão encerrada")
@@ -180,6 +189,7 @@ func (s *Server) authenticate(next http.Handler) http.Handler {
 			}
 			actor.ClassIDs = enrolled
 		}
+		noteTenant(r.Context(), actor.TenantID)
 		ctx := context.WithValue(r.Context(), actorCtxKey{}, actor)
 		next.ServeHTTP(w, r.WithContext(ctx))
 	})

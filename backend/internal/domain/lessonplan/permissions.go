@@ -38,28 +38,10 @@ const (
 	CapExport    Capability = "export"
 )
 
-// CanCreate implementa PM-01: criar exige professor ou administrador.
-func CanCreate(a Actor) bool {
-	return a.Role == RoleProfessor || a.Role == RoleAdmin
-}
-
-// IsStudent indica se o ator é um aluno matriculado.
+// IsStudent indica se o ator é um aluno matriculado. Quem pode fazer o quê
+// (criar, ver a escola, listar) está na matriz de domain/access (F0-05).
 func IsStudent(a Actor) bool {
 	return a.Role == RoleStudent
-}
-
-// CanViewTenant indica se o ator lê recursos de toda a escola (coordenador/admin).
-func CanViewTenant(a Actor) bool {
-	return a.Role == RoleCoordinator || a.Role == RoleAdmin
-}
-
-// ReadOwnerFilter devolve o filtro de owner_id para listagens.
-// String vazia = tenant inteiro (coordenador/admin).
-func ReadOwnerFilter(a Actor) string {
-	if CanViewTenant(a) {
-		return ""
-	}
-	return a.UserID
 }
 
 // Can decide se o ator pode executar a capacidade sobre este plano.

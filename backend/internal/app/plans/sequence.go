@@ -7,6 +7,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/tonnarruda/didax/backend/internal/domain/access"
 	"github.com/tonnarruda/didax/backend/internal/domain/calevent"
 	"github.com/tonnarruda/didax/backend/internal/domain/lessonplan"
 	"github.com/tonnarruda/didax/backend/internal/ports"
@@ -41,7 +42,7 @@ func (s *Service) GenerateSequence(ctx context.Context, actor lessonplan.Actor, 
 	if err := s.scheduleReady(); err != nil {
 		return nil, err
 	}
-	if !lessonplan.CanCreate(actor) {
+	if !access.Allows(actor, access.Plan, access.Manage) {
 		return nil, lessonplan.Forbidden("apenas professores criam aulas")
 	}
 	annual, err := s.load(ctx, actor, annualID, lessonplan.CapView)

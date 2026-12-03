@@ -136,6 +136,7 @@ var _ ports.DisplayNameDirectory = (*Repo)(nil)
 // cadastrado (configurações criadas antes do padrão seguir o cadastro).
 // Idempotente; devolve quantas configurações mudaram.
 func (r *Repo) ClearCopiedDisplayNames(ctx context.Context) (int, error) {
+	ctx = CrossTenant(ctx, "migração de dados no boot, todas as escolas")
 	cur, err := r.settings.Find(ctx, bson.M{"display_name": bson.M{"$nin": bson.A{"", nil}}},
 		options.Find().SetProjection(bson.M{"user_id": 1, "tenant_id": 1, "display_name": 1}))
 	if err != nil {

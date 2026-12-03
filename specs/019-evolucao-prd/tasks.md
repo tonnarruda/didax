@@ -58,25 +58,109 @@ São riscos que já existem em produção, ou que bloqueiam as fases seguintes. 
   - [x] README do backend atualizado.
   - Não afeta o CI, o e2e nem o `make run`: todos usam `AUTH_MODE=jwt`. Produção roda com `jwt` e `ENV=production` (`render.yaml`).
 
-- [ ] **F0-04 · Isolamento entre escolas garantido pela infraestrutura** · G
-  - **Problema:** cada consulta aplica o `tenant_id` à mão.
-  - **Solução:** criar um acesso a coleção com escopo, que lê o tenant do contexto e o injeta em todo filtro, insert e update. Migrar os repositórios aos poucos.
-  - Corrigir as concessões de crédito buscadas só por `_id` (`adapters/mongo/credits.go:209,220,232`).
-  - Escrever testes que tentam acessar dados de outra escola em **todos** os módulos: turmas, materiais, avaliações, correções, fluência, boletim e questões. Hoje só os planos de aula têm.
-  - **Aceite:** um teste genérico percorre todos os repositórios e falha se algum acessar dados de outra escola.
-- [ ] **F0-05 · Matriz de permissões única** · M
-  - **Problema:** só os planos têm matriz completa (`domain/lessonplan/permissions.go`). Os outros módulos usam `CanCreate`, `CanViewTenant` e `ReadOwnerFilter` espalhados pelo código.
-  - **Solução:** extrair um pacote `domain/access` com papel × capacidade × recurso, e corrigir as questões, hoje visíveis só para o dono (`adapters/mongo/s2.go:113`).
-  - **Aceite:** um teste em tabela cobre papel × ação × módulo.
-  - **Pré-requisito** de F1-01 (diretor) e F4-02 (responsável).
-- [ ] **F0-06 · Auditoria para usuários da escola** · M
-  - **Solução:** registrar quem fez, a escola, a operação, a data, o valor anterior e o novo, e a origem (PRD §10.5).
-  - **Operações cobertas:** lançar e alterar nota, publicar avaliação, fechar período, alterar configuração da escola.
-  - **Reaproveitar:** o modelo de `domain/operator`.
-- [ ] **F0-07 · Observabilidade** · P
-  - Monitorar erros com Sentry ou equivalente, no backend e no frontend.
-  - Propagar um request-id nos logs.
-  - Fazer o `healthz` verificar o Mongo.
+- [x] **F0-04 · Isolamento entre escolas garantido pela infraestrutura** · G
+  - [x] **Mudança de abordagem (2026-12-03):** no lugar de embrulhar cada coleção e migrar os repositórios aos poucos, que deixaria buracos até a migração terminar, entrou **um vigia no driver do Mongo** (`adapters/mongo/tenantguard.go`).
+    - O vigia confere todo `find`, `update`, `delete`, `findAndModify`, `count`, `aggregate` e `insert` feito numa coleção de dados de escola, e exige `tenant_id` no filtro ou no documento.
+    - Cobre os 37 acessos de coleção de uma vez.
+    - **Testes de integração:** violação reprova o teste (`setup` dos testes Mongo).
+    - **Produção:** violação vira log de erro (`cmd/api`).
+  - [x] **Exceções declaradas, cada uma com o motivo no código:**
+    - Coleções globais: BNCC, escolas, operadores, recargas, denylist, pesos de crédito e auditoria do operador.
+    - Autenticação: `users`, `invites` e `refresh_sessions`, buscados por e-mail ou token antes de saber a escola.
+    - Chaves que já são ou embutem a escola: `idempotent_requests` e `ai_teacher_caps`.
+    - Chave composta que começa pela escola (`escola|…` ou `escola/…`): períodos de crédito, uso por professor, uso de IA, handoffs e avisos lidos. O vigia confere o formato do `_id`.
+    - Operações que atravessam escolas por desenho se declaram com `CrossTenant(ctx, motivo)`: purga da lixeira, saneamento da BNCC, migração de nomes, painéis do backoffice e conciliação de custo de IA.
+  - [x] **Furos corrigidos:** concessões de crédito (debitar, devolver, ajustar) e a busca de lançamento do extrato iam só pelo `_id`. Agora recebem a escola e filtram por ela (porta `CreditStore`, Mongo e memrepo).
+  - [x] **Teste genérico:** `TestRepositoriesIsolateTenants` grava turma, questão, avaliação, material, correção e evento na escola A e confere que a escola B não lê, não lista, não altera e não apaga nada.
+  - [x] **Falsificação:**
+    - Consulta sem `tenant_id`: o vigia reprova (`find em classes`, `update em materials`).
+    - Filtro de escola que não restringe (`$ne: ""`, `$exists`): o teste genérico reprova.
+    - Unidade do vigia: `TestCheckCommand` (12 casos).
+  - [x] **Erro meu, corrigido no caminho:** pus `tenant_id` no filtro de upserts com chave composta, e o Mongo deixou de repetir sozinho upserts simultâneos. Um contador de uso de IA perdeu incremento (19 em vez de 20), e o débito por professor diria "sem saldo" na corrida do primeiro uso do mês. Voltei esses filtros e ensinei o vigia a aceitar a chave composta.
+  - [ ] **Pendente:** ligar o vigia no `didax-admin`, que precisa marcar as operações de operador com `CrossTenant`.
+  - [ ] **Limite:** o vigia só confere o que os testes de integração exercitam. Um método de repositório sem teste escapa no CI, mas ainda gera log de erro em produção.
+
+- [x] **F0-05 · Matriz de permissões única** · M
+  - [x] **Parte 1 (2026-12-03): `domain/access`**, uma matriz papel × recurso × ação → alcance (nenhum, os próprios, a escola).
+    - Uma combinação que não está na matriz é recusada (fail-closed).
+    - Um papel novo, como o diretor (F1-01), é uma coluna a mais.
+    - O aluno fica fora da matriz: cada serviço tem um caminho próprio para ele, por turma e por status.
+  - [x] **Migrados, com o mesmo comportamento:** avaliações, materiais, correções (incluindo a importação por digitalização) e o handoff de materiais na camada HTTP.
+    - `CanCreate` virou `access.Allows(…, Manage)`, "dono ou vê a escola" virou `access.AllowsOn(…, View, dono)` e `ReadOwnerFilter` virou `access.ListOwner`.
+  - [x] **Corrigido:** o banco de questões passa a seguir a regra dos outros conteúdos. Coordenação e administração veem as questões da escola, e a administração também gerencia.
+    - Os repositórios (Mongo e memrepo) filtravam sempre pelo dono. Com dono vazio, passam a listar a escola inteira, e só ela.
+    - A coordenação não tem tela de banco de questões; o efeito, por enquanto, é só na API.
+  - [x] Testes: tabela da matriz, `TestQuestionAccessFollowsContentRules` e `TestListQuestionsWholeTenant` (Mongo real).
+    - Falsificação: mudar uma célula da matriz derruba também os testes antigos dos serviços (11 com "coordenação gerencia", 5 com "professor vê a escola"). Isso prova que os serviços leem da matriz.
+  - [x] **Parte 2 (2026-12-03):** a matriz passa a cobrir também plano (só quem cria; compartilhamento e aprovação continuam em `Plan.Can`), turma (ver, gerenciar, matricular), fluência, calendário (agenda pessoal), boletim (fechar e reabrir), ano letivo, visão da escola, créditos de IA e geração com IA.
+    - Migrados: classes (serviço, matrícula, `classroom.CanView/CanManage`), fluency, calendar, gradebook, terms, home, reports, notifications, a trava de IA (`limitAIWith`) e os tetos de crédito.
+    - `lessonplan.CanCreate`, `CanViewTenant` e `ReadOwnerFilter` foram removidos. Quem pode o quê fica só em `domain/access`.
+    - Checagens de papel sobre o dado (por exemplo, "só professor tem teto de IA", o papel do usuário importado) continuam onde estão: não são permissão de quem age.
+  - [x] **Mudanças de comportamento na parte 2**, todas da administração e alinhadas à decisão 1 de 2026-12-03 ("administração gerencia qualquer turma"):
+    - Agenda aulas de um plano em qualquer turma (`classroom.CanManage`, antes só o dono).
+    - Publica a tarefa de fluência de outro professor (antes só o dono).
+    - Fecha o período do boletim de qualquer turma (antes só o professor da turma).
+    - **Correção do levantamento:** editar, apagar, frequência e alunos da turma já eram permitidos à administração antes. A regra "só o dono" valia apenas para agendar aulas.
+  - [x] Testes: tabela das regras não-conteúdo (`TestMatrixOtherResources`), `TestCanManage`, `TestFluencyPublishFollowsMatrix` e `TestGradebookCloseByAdmin`.
+    - Falsificação: voltar cada uma das três regras para "só o dono" faz os testes correspondentes falharem.
+
+- [x] **F0-06 · Auditoria para usuários da escola** · G (era M; cresceu com a leitura em três lugares)
+  - **Solução:** registra quem fez, a escola, a operação, a data, o antes e o depois de cada campo, e a origem (PRD §10.5).
+    - Grava em `school_audit` (`domain/audit`, `app/audit`), só inclusão e sem prazo de retenção.
+    - A coleção tem `tenant_id`, e o vigia da F0-04 confere cada leitura.
+  - **Operações cobertas:**
+    - Nota pelos três caminhos que a mudam: nota total, questão a questão e correção automática. A ação distingue lançamento, alteração e sugestão da IA.
+    - A origem distingue tela, gabarito e IA.
+    - Publicação de avaliação, fechamento e reabertura de período (com o motivo) e calendário (cada período, média e frequência mínimas).
+    - A importação por foto não entra: ela cria o envio pendente, sem nota.
+  - **"Configuração da escola"** é o calendário. A distribuição de créditos de IA já tem extrato próprio.
+  - **Decisão (2026-12-03): quem lê.** A direção lê a escola toda no app, a coordenação as suas turmas (D3), e o suporte lê no backoffice (aba "Histórico da escola").
+    - **Limite:** o vínculo entre coordenador e turmas não existe (F1-01b). Até lá, a coordenação vê a escola toda, como em todos os módulos. O filtro por `class_ids` já está pronto (`coordinatorClasses` em `app/audit`).
+  - **Falha ao gravar:** vira log de erro e não devolve erro ao professor. Quando o histórico é gravado, a nota já foi salva; dizer "não salvou" levaria a salvar de novo.
+    - Não há transação entre a alteração e o histórico; uma queda no meio deixa a alteração sem linha.
+  - **Salvar sem mudança** (a mesma nota) não gera linha.
+  - **Testes:** HTTP com as 6 operações, filtros, papéis e outra escola; origem gabarito × IA; serviço (contexto cancelado, salvar igual, acesso); Mongo real com o vigia.
+    - Falsificação: sem o registro em `GradeItems`, o teste HTTP falha.
+  - **Verificação no navegador (MCP):** 6 casos, todos aprovados (direção, filtro, 768 px, coordenação, professor sem acesso e backoffice).
+    - **Corrigido no teste:** o título do dia saía com maiúscula em cada palavra, a turma se repetia no rótulo do fechamento, e a linha juntava o papel com a ação.
+- [x] **F0-07 · Observabilidade** · M (era P; cresceu com a tela no backoffice)
+  - [x] **Decisão (2026-12-03): sem Sentry por enquanto**, por falta de recurso. A observabilidade fica no próprio backoffice.
+  - [x] **ID por requisição** (`pkg/reqid`):
+    - Vai no cabeçalho `X-Request-ID`, no corpo dos erros 5xx e em toda linha de log da requisição.
+    - Um ID de proxy só é aceito se for simples.
+  - [x] **Falhas 5xx e pânicos gravados** em `ops_error_events` (retenção de 30 dias), em segundo plano.
+    - Se o banco estiver lento ou fora, os eventos são descartados e contados, sem atrasar a requisição.
+    - Não guarda corpo nem parâmetros: só a rota, o código, a mensagem fixa do código, o tipo da causa, a escola, o papel e, nos pânicos, a pilha.
+  - [x] **`healthz` verifica o banco:** 503 quando ele não responde. O Render usa essa rota.
+  - [x] **Backoffice → "Saúde do sistema"** (`/backoffice/saude`):
+    - Estado agora: tempo da API no ar, resposta do banco, versão (commit) e registros perdidos.
+    - Falhas agrupadas por causa, em janelas de 1 h, 24 h ou 7 dias.
+    - Ocorrências de cada causa, com o código que o professor recebeu.
+  - [x] **Defeito antigo que a tela expôs, corrigido:**
+    - Com o banco fora do ar, a verificação de sessão respondia **401**. Isso deslogava o operador do backoffice e, no app, **todos os professores** numa instabilidade do banco.
+    - Agora essa falha devolve **503** (`service_unavailable`, que pode ser repetida) e a sessão continua.
+    - A verificação ganhou um prazo de 5 s; antes ficava presa por cerca de 45 s.
+  - [x] **Testes:** `reqid`, gravador (não bloqueia, conta descartes, grava a fila ao fechar), Mongo real (agrupamento), HTTP (ID, 5xx no backoffice, `healthz`) e sessão com banco fora (app e operador, 503 contra 401).
+    - Falsificação: voltar ao 401 faz os testes de sessão falharem.
+  - [x] **Verificação no navegador (MCP):** 5 casos, todos aprovados.
+    - A tela mostra as 2 falhas reais de IA provocadas, e cada uma traz o código que o professor recebeu.
+    - Testados a janela de tempo e a tela em 768 px.
+    - Com o banco pausado, a tela avisa em 5 s, sem deslogar o operador e sem mostrar dados velhos; ao voltar o banco, a tela se recupera.
+    - **Corrigido no teste:** o título estava desalinhado no cabeçalho, e a rota quebrava no meio da palavra em 768 px.
+  - [x] **Ocorrências mais legíveis (pedido do usuário, 2026-12-03):**
+    - A tabela ganhou título e colunas nomeadas, e mostra o nome real da escola, buscado na leitura.
+    - A causa técnica aparece completa (`cause_detail`), com o tipo Go como texto secundário.
+    - Antes de gravar, a causa passa por `ops.ScrubDetail`: e-mail e sequência longa de dígitos (CPF, telefone) são mascarados, e o texto é cortado em 600 caracteres.
+  - [x] **Pedidos recusados (4xx), pedido do usuário (2026-12-03):**
+    - Os 4xx são só contados, sem virar ocorrência: um a um são uso normal (sessão vencida, validação), e listar cada um enterraria os 5xx.
+    - A contagem é feita em memória por minuto, rota, status e código, e gravada a cada 2 s em `ops_client_errors` (soma com `$inc`, retenção de 30 dias).
+    - A tela tem o painel "Pedidos recusados (4xx)", com motivo, quantidade, escolas e último pedido.
+    - Uma rota inexistente é agrupada como "(fora das rotas da API)", sem o caminho, que traria IDs e não tem limite de variedade.
+    - Corrigido junto: um pânico gravava o caminho cru da URL, porque o roteador é aninhado. Agora grava o padrão da rota.
+    - Testes: gravador (soma por minuto), Mongo real (soma entre gravações, total com limite) e HTTP (401, 404 com escola, 4xx fora dos 5xx). Falsificação: sem a contagem, o teste HTTP falha.
+  - [ ] **Parte 2:** volume e latência por rota, e captura dos erros do frontend.
+  - [ ] **Rodando local**, a versão aparece como "desconhecida", porque o `go run` não grava o commit. No Render, que usa `go build`, deve aparecer; isso não foi verificado.
+
 - [x] **F0-08 · Congelar o dado de avaliação** · M · **pré-requisito de toda a Fase 2** (PRD §14: "não iniciar diagnóstico sem qualidade dos dados")
   - [x] Cada `ItemScore` passou a guardar uma cópia de `QuestionID` e `SkillCodes` da questão, feita no momento da correção (`domain/correction/item_score.go`, `app/corrections/score.go`).
     - A cópia vale nos quatro caminhos de correção: pelo gabarito, questão a questão, por digitalização e por nota total.

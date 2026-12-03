@@ -16,6 +16,7 @@ import (
 	"github.com/tonnarruda/didax/backend/internal/adapters/bncc"
 	"github.com/tonnarruda/didax/backend/internal/app/aichat"
 	"github.com/tonnarruda/didax/backend/internal/app/assessments"
+	appaudit "github.com/tonnarruda/didax/backend/internal/app/audit"
 	"github.com/tonnarruda/didax/backend/internal/app/backoffice"
 	"github.com/tonnarruda/didax/backend/internal/app/calendar"
 	"github.com/tonnarruda/didax/backend/internal/app/classes"
@@ -28,13 +29,16 @@ import (
 	"github.com/tonnarruda/didax/backend/internal/app/library"
 	"github.com/tonnarruda/didax/backend/internal/app/materials"
 	"github.com/tonnarruda/didax/backend/internal/app/notifications"
+	appops "github.com/tonnarruda/didax/backend/internal/app/ops"
 	"github.com/tonnarruda/didax/backend/internal/app/plans"
 	"github.com/tonnarruda/didax/backend/internal/app/questions"
 	"github.com/tonnarruda/didax/backend/internal/app/reports"
 	appsettings "github.com/tonnarruda/didax/backend/internal/app/settings"
 	"github.com/tonnarruda/didax/backend/internal/app/terms"
+	"github.com/tonnarruda/didax/backend/internal/domain/access"
 	"github.com/tonnarruda/didax/backend/internal/domain/lessonplan"
 	"github.com/tonnarruda/didax/backend/internal/domain/usage"
+	"github.com/tonnarruda/didax/backend/internal/pkg/reqid"
 	"github.com/tonnarruda/didax/backend/internal/ports"
 )
 
@@ -76,6 +80,13 @@ type Server struct {
 	trustedProxies       []netip.Prefix
 	appBaseURL           string
 	fluencyEnabled       bool
+	ops                  *appops.Service
+	history              *appaudit.Service
+	opsRecorder          *appops.Recorder
+	ping                 func(ctx context.Context) error
+	// rootMux e authedMux dão o padrão da rota fora dos handlers (contagem
+	// de 4xx e pânico, F0-07).
+	rootMux, authedMux *http.ServeMux
 }
 
 // Deps reúne os serviços expostos pelo servidor.
@@ -100,6 +111,13 @@ type Deps struct {
 	Gradebook     *gradebook.Service
 	// Credits é opcional: sem ele, as rotas de IA não cobram créditos.
 	Credits *appcredits.Service
+	// History é o histórico de alterações da escola (F0-06); opcional.
+	History *appaudit.Service
+	// Ops, OpsRecorder e Ping são a observabilidade do backoffice (F0-07);
+	// opcionais: sem eles, nada é gravado e o healthz não confere o banco.
+	Ops         *appops.Service
+	OpsRecorder *appops.Recorder
+	Ping        func(ctx context.Context) error
 }
 
 // NewServer monta o servidor. catalog pode ser nil (busca BNCC devolve lista vazia).
@@ -114,8 +132,9 @@ func NewServer(deps Deps, auth Authenticator, log *slog.Logger, catalog *bncc.Ca
 		reports: deps.Reports, library: deps.Library, aichat: deps.AIChat,
 		home: deps.Home, notifications: deps.Notifications, identity: deps.Identity,
 		backoffice: deps.Backoffice, terms: deps.Terms, gradebook: deps.Gradebook,
-		credits: deps.Credits,
-		auth:    auth, bncc: catalog, log: log,
+		credits: deps.Credits, history: deps.History,
+		ops: deps.Ops, opsRecorder: deps.OpsRecorder, ping: deps.Ping,
+		auth: auth, bncc: catalog, log: log,
 		exposeDocs: true,
 		limiter:    newAILimiter(60, time.Minute),
 		// Disjuntor por escola: a cota de verdade são os créditos (SPEC-018
@@ -337,10 +356,12 @@ func (s *Server) Handler() http.Handler {
 	authed.HandleFunc("GET /v1/notifications", s.listNotifications)
 	authed.HandleFunc("PATCH /v1/notifications/{id}/read", s.markNotificationRead)
 	authed.HandleFunc("GET /v1/auth/me", s.me)
+	authed.HandleFunc("GET /v1/school-history", s.schoolHistory)
 
 	mux.Handle("/", s.authenticate(authed))
+	s.rootMux, s.authedMux = mux, authed
 
-	return s.recoverPanic(s.logRequests(s.securityHeaders(mux)))
+	return s.requestID(s.recoverPanic(s.logRequests(s.securityHeaders(mux))))
 }
 
 // limitAI protege uma rota de geração com IA: papel, limites de volume e a
@@ -362,7 +383,7 @@ func (s *Server) limitAIWith(feature usage.Feature, charge bool, h http.HandlerF
 		// Papel antes da cota: aluno e coordenação não geram conteúdo, e a
 		// tentativa negada consumia a cota da escola. 200 chamadas negadas de
 		// um aluno bloqueavam os professores por até 1h (A5).
-		if !lessonplan.CanCreate(actor) {
+		if !access.Allows(actor, access.AIGeneration, access.Manage) {
 			s.writeError(w, r, lessonplan.Forbidden("geração com IA disponível apenas para professores"))
 			return
 		}
@@ -440,10 +461,6 @@ func (s *Server) debitAI(w http.ResponseWriter, r *http.Request, actor lessonpla
 	// O contador do painel não fica aqui: ele conta chamadas reais ao modelo,
 	// no adaptador de IA, e não requisições (BO-15).
 	return true
-}
-
-func (s *Server) health(w http.ResponseWriter, _ *http.Request) {
-	writeJSON(w, http.StatusOK, map[string]string{"status": "ok"})
 }
 
 func (s *Server) searchBNCC(w http.ResponseWriter, r *http.Request) {
@@ -1289,7 +1306,12 @@ func (s *Server) logRequests(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		start := time.Now()
 		rec := &statusRecorder{ResponseWriter: w, status: http.StatusOK}
+		tr := &reqTrace{}
+		r = r.WithContext(context.WithValue(r.Context(), reqTraceKey{}, tr))
 		next.ServeHTTP(rec, r)
+		if rec.status >= 400 && rec.status < 500 {
+			s.countClientError(r, rec, tr)
+		}
 		s.log.InfoContext(r.Context(), "http",
 			slog.String("method", r.Method),
 			slog.String("path", r.URL.Path),
@@ -1306,8 +1328,10 @@ func (s *Server) recoverPanic(next http.Handler) http.Handler {
 			if v := recover(); v != nil {
 				s.log.ErrorContext(r.Context(), "pânico no handler",
 					slog.String("path", r.URL.Path), slog.Any("panic", v))
+				s.recordFailure(r, http.StatusInternalServerError, "panic", panicMessage(v), nil, trimmedStack())
 				writeJSON(w, http.StatusInternalServerError, errorBody{Error: errorPayload{
 					Code: string(lessonplan.CodeInternal), Message: "erro interno", Retryable: true,
+					RequestID: reqid.FromContext(r.Context()),
 				}})
 			}
 		}()
@@ -1319,6 +1343,9 @@ type statusRecorder struct {
 	http.ResponseWriter
 	status  int
 	written bool
+	// head guarda o começo do corpo das respostas 4xx, de onde sai o código
+	// do erro para a contagem do backoffice (F0-07).
+	head []byte
 }
 
 func (r *statusRecorder) WriteHeader(status int) {
@@ -1334,5 +1361,8 @@ func (r *statusRecorder) Unwrap() http.ResponseWriter { return r.ResponseWriter 
 
 func (r *statusRecorder) Write(b []byte) (int, error) {
 	r.written = true
+	if r.status >= 400 && r.status < 500 && len(r.head) < maxErrorHead {
+		r.head = append(r.head, b[:min(len(b), maxErrorHead-len(r.head))]...)
+	}
 	return r.ResponseWriter.Write(b)
 }

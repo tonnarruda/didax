@@ -3,6 +3,7 @@ package httpapi_test
 import (
 	"bytes"
 	"encoding/json"
+	appaudit "github.com/tonnarruda/didax/backend/internal/app/audit"
 	"io"
 	"log/slog"
 	"net/http"
@@ -102,6 +103,12 @@ func newAPIWithDeps(t *testing.T, catalog *bncc.Catalog, extra func(repo *memrep
 	assessmentsSvc.WithChangeLock(gradebookSvc)
 	classesSvc.WithAttendanceLock(gradebookSvc)
 	correctionsSvc := corrections.New(repo, fake, clock, &sys.SeqIDGen{}, repo, repo, scanStore).WithGradeLock(gradebookSvc)
+	// Histórico de alterações (F0-06) ligado em todos os testes HTTP.
+	historySvc := appaudit.New(repo, clock, &sys.SeqIDGen{}, nil)
+	correctionsSvc.WithAudit(historySvc)
+	assessmentsSvc.WithAudit(historySvc)
+	termsSvc.WithAudit(historySvc)
+	gradebookSvc.WithAudit(historySvc)
 	deps := httpapi.Deps{
 		Plans: svc, Classes: classesSvc,
 		Settings:      settingsSvc,
@@ -118,6 +125,7 @@ func newAPIWithDeps(t *testing.T, catalog *bncc.Catalog, extra func(repo *memrep
 		AIChat:        chatSvc,
 		Home:          home.New(repo, repo, repo, repo, repo, calendarSvc, reportsSvc, chatSvc, settingsSvc, clock),
 		Notifications: notifications.New(calendarSvc, repo, repo, clock),
+		History:       historySvc,
 	}
 	if extra != nil {
 		extra(repo, clock, &deps)

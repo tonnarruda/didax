@@ -151,12 +151,23 @@ func (s *Service) VerifyOperator(ctx context.Context, token string) (OperatorRef
 		return OperatorRef{}, "", errOperatorUnauthorized()
 	}
 	if s.sessions != nil {
-		if revoked, err := s.sessions.AccessRevoked(ctx, claims.JTI); err != nil || revoked {
+		revoked, err := s.sessions.AccessRevoked(ctx, claims.JTI)
+		if err != nil {
+			// Falha do banco não é credencial inválida (F0-07).
+			return OperatorRef{}, "", lessonplan.Internal("não foi possível verificar a sessão do operador", err)
+		}
+		if revoked {
 			return OperatorRef{}, "", errOperatorUnauthorized()
 		}
 	}
 	o, err := s.operators.FindOperatorByID(ctx, claims.Sub)
-	if err != nil || !o.Active() {
+	if lessonplan.CodeOf(err) == lessonplan.CodeNotFound {
+		return OperatorRef{}, "", errOperatorUnauthorized()
+	}
+	if err != nil {
+		return OperatorRef{}, "", lessonplan.Internal("não foi possível verificar o operador", err)
+	}
+	if !o.Active() {
 		return OperatorRef{}, "", errOperatorUnauthorized()
 	}
 	return OperatorRef{ID: o.ID, Email: o.Email, Name: o.Name}, claims.JTI, nil

@@ -29,6 +29,7 @@ import {
   tokenTotals,
 } from './format.js'
 import InviteBox from './InviteBox.jsx'
+import Kpi from './Kpi.jsx'
 import { PageBar, TabPanel, Tabs } from './Tabs.jsx'
 
 /**
@@ -408,16 +409,6 @@ const DASH_TABS = [
 function dashTabs(data) {
   const counts = { onboarding: data.expiring_invites.length + data.low_activation.length, escolas: data.per_school.length }
   return DASH_TABS.map((t) => ({ ...t, count: counts[t.id] }))
-}
-
-function Kpi({ label, value, sub, testid }) {
-  return (
-    <div className="bo__kpi bo__kpi--tile" data-testid={testid}>
-      <span className="bo__kpi-label">{label}</span>
-      <span className="bo__kpi-value">{value}</span>
-      {sub && <span className="bo__kpi-sub">{sub}</span>}
-    </div>
-  )
 }
 
 /**

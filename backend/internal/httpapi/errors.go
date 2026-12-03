@@ -10,6 +10,7 @@ import (
 
 	"github.com/tonnarruda/didax/backend/internal/app/identity"
 	"github.com/tonnarruda/didax/backend/internal/domain/lessonplan"
+	"github.com/tonnarruda/didax/backend/internal/pkg/reqid"
 )
 
 // errorBody é o envelope de erro do contrato — api.md § Erros.
@@ -22,6 +23,9 @@ type errorPayload struct {
 	Message   string                  `json:"message"`
 	Retryable bool                    `json:"retryable"`
 	Details   []lessonplan.FieldError `json:"details,omitempty"`
+	// RequestID vai nos erros 5xx: o professor cita, o suporte acha o caso no
+	// backoffice (F0-07).
+	RequestID string `json:"request_id,omitempty"`
 }
 
 // codeUnauthenticated e codeRateLimited são códigos de transporte, não de domínio.
@@ -57,6 +61,18 @@ type featureDisabledError struct{ message string }
 func (e *featureDisabledError) Error() string { return e.message }
 
 func errFeatureDisabled(msg string) error { return &featureDisabledError{message: msg} }
+
+// unavailableError é falha de infraestrutura (banco fora do ar) ao verificar
+// a sessão: 503, que o cliente pode repetir. Nunca 401: o 401 faz o app e o
+// backoffice encerrarem a sessão, e uma instabilidade do banco deslogaria
+// todo mundo (F0-07).
+type unavailableError struct{ message string }
+
+func (e *unavailableError) Error() string { return e.message }
+
+func errUnavailable(msg string) error { return &unavailableError{message: msg} }
+
+const codeServiceUnavailable = "service_unavailable"
 
 // statusFor mapeia o código de domínio para o status HTTP — spec.md §6.
 func statusFor(code lessonplan.Code) int {
@@ -119,6 +135,16 @@ func (s *Server) writeError(w http.ResponseWriter, r *http.Request, err error) {
 		return
 	}
 
+	var unavailErr *unavailableError
+	if errors.As(err, &unavailErr) {
+		s.log.ErrorContext(r.Context(), "serviço indisponível", slog.String("path", r.URL.Path), slog.String("detail", unavailErr.message))
+		writeJSON(w, http.StatusServiceUnavailable, errorBody{Error: errorPayload{
+			Code: codeServiceUnavailable, Message: unavailErr.message, Retryable: true,
+			RequestID: reqid.FromContext(r.Context()),
+		}})
+		return
+	}
+
 	var disabledErr *featureDisabledError
 	if errors.As(err, &disabledErr) {
 		writeJSON(w, http.StatusServiceUnavailable, errorBody{Error: errorPayload{
@@ -144,22 +170,29 @@ func (s *Server) writeError(w http.ResponseWriter, r *http.Request, err error) {
 				attrs = append(attrs, slog.String("detail", domainErr.Message))
 			}
 			s.log.ErrorContext(r.Context(), "falha ao atender requisição", attrs...)
+			s.recordFailure(r, status, string(domainErr.Code), domainErr.Message, errors.Unwrap(domainErr), "")
 		}
-		writeJSON(w, status, errorBody{Error: errorPayload{
+		payload := errorPayload{
 			Code:      string(domainErr.Code),
 			Message:   domainErr.Message,
 			Retryable: domainErr.Retryable,
 			Details:   domainErr.Fields,
-		}})
+		}
+		if status >= http.StatusInternalServerError {
+			payload.RequestID = reqid.FromContext(r.Context())
+		}
+		writeJSON(w, status, errorBody{Error: payload})
 		return
 	}
 
 	s.log.ErrorContext(r.Context(), "erro não classificado",
 		slog.String("path", r.URL.Path))
+	s.recordFailure(r, http.StatusInternalServerError, string(lessonplan.CodeInternal), "erro não classificado", err, "")
 	writeJSON(w, http.StatusInternalServerError, errorBody{Error: errorPayload{
 		Code:      string(lessonplan.CodeInternal),
 		Message:   "erro interno",
 		Retryable: true,
+		RequestID: reqid.FromContext(r.Context()),
 	}})
 }
 

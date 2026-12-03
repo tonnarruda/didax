@@ -13,6 +13,7 @@ import (
 	"time"
 
 	appcredits "github.com/tonnarruda/didax/backend/internal/app/credits"
+	"github.com/tonnarruda/didax/backend/internal/domain/access"
 	"github.com/tonnarruda/didax/backend/internal/domain/credits"
 	"github.com/tonnarruda/didax/backend/internal/domain/lessonplan"
 	"github.com/tonnarruda/didax/backend/internal/domain/school"
@@ -315,7 +316,7 @@ func (s *Server) teacherSubjects(r *http.Request, actor lessonplan.Actor) map[st
 
 // canManageCaps: só coordenação e administração definem tetos.
 func canManageCaps(actor lessonplan.Actor) bool {
-	return actor.Role == lessonplan.RoleCoordinator || actor.Role == lessonplan.RoleAdmin
+	return access.Allows(actor, access.AICredits, access.Manage)
 }
 
 type teacherCapRequest struct {
