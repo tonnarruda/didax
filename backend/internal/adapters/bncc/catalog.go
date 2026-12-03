@@ -4,6 +4,7 @@ package bncc
 
 import (
 	"encoding/json"
+	"fmt"
 	"os"
 	"sort"
 	"strconv"
@@ -59,6 +60,23 @@ func Load(path string) (*Catalog, error) {
 		return nil, err
 	}
 	return New(items), nil
+}
+
+// DefaultPaths são os caminhos de bncc.json a partir da raiz do backend ou do
+// repositório.
+var DefaultPaths = []string{"data/bncc.json", "backend/data/bncc.json"}
+
+// LoadFirst carrega o primeiro caminho que existir e devolve qual foi.
+func LoadFirst(paths ...string) (*Catalog, string, error) {
+	var last error
+	for _, path := range paths {
+		cat, err := Load(path)
+		if err == nil {
+			return cat, path, nil
+		}
+		last = err
+	}
+	return nil, "", fmt.Errorf("carregar bncc.json: %w", last)
 }
 
 // New monta o catálogo a partir das habilidades (útil em teste).

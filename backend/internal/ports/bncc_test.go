@@ -45,3 +45,10 @@ func TestValidateSkillCodesRejectsUnknownAndToleratesStored(t *testing.T) {
 		t.Fatalf("código novo inválido passou junto com o tolerado: %v", err)
 	}
 }
+
+func TestFixSkillCodesOnlyFixesSpelling(t *testing.T) {
+	fixed, unknown := ports.FixSkillCodes(testCatalog(), []string{"ef05ma03", "EF05MA03", "LEGADO01", "em13mat101"})
+	if !reflect.DeepEqual(fixed, []string{"EF05MA03", "LEGADO01", "EM13MAT101"}) || !reflect.DeepEqual(unknown, []string{"LEGADO01"}) {
+		t.Fatalf("fixed=%v unknown=%v: código fora do catálogo tem que ficar, só listado", fixed, unknown)
+	}
+}

@@ -75,3 +75,41 @@ func ValidateSkillCodes(cat SkillCatalog, codes, tolerated []string, field strin
 	}
 	return out, nil
 }
+
+// FixSkillCodes é a regra do saneamento dos dados gravados antes da checagem
+// (F1-15, opção 2 de 2026-12-03): só corrige a grafia. Código que o catálogo
+// reconhece vai para a forma oficial ("ef05ma03" vira "EF05MA03"); código que
+// não existe fica como está e volta em unknown, para alguém decidir. A ordem
+// é mantida e repetições saem.
+func FixSkillCodes(cat SkillCatalog, codes []string) (fixed, unknown []string) {
+	seen := map[string]bool{}
+	for _, code := range codes {
+		out := code
+		if cat != nil {
+			if found, _, ok := cat.SkillDescription(code); ok {
+				out = found
+			} else {
+				unknown = append(unknown, code)
+			}
+		}
+		if !seen[out] {
+			seen[out] = true
+			fixed = append(fixed, out)
+		}
+	}
+	return fixed, unknown
+}
+
+// SkillCodeFinding é um registro com códigos BNCC fora da grafia oficial ou
+// fora do catálogo. Item é a posição da questão na avaliação (-1 no banco de
+// questões). Changed diz se a grafia muda (Before != After).
+type SkillCodeFinding struct {
+	TenantID string
+	Kind     string // "question" ou "assessment"
+	ID       string
+	Item     int
+	Before   []string
+	After    []string
+	Unknown  []string
+	Changed  bool
+}

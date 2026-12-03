@@ -14,6 +14,7 @@ import (
 	"github.com/tonnarruda/didax/backend/internal/adapters/memrepo"
 	"github.com/tonnarruda/didax/backend/internal/app/backoffice"
 	"github.com/tonnarruda/didax/backend/internal/domain/school"
+	"github.com/tonnarruda/didax/backend/internal/ports"
 )
 
 type harness struct {
@@ -336,5 +337,48 @@ func TestSchoolCreateRequiresCompleteProfile(t *testing.T) {
 	outro := schoolArgs("sch_b", "Escola B", 1) // mesmo CNPJ
 	if code := h.run(outro...); code != exitError || !strings.Contains(h.stderr.String(), "CNPJ") {
 		t.Fatalf("CNPJ repetido = %d %s", code, h.stderr)
+	}
+}
+
+type fakeSanitizer struct {
+	applied bool
+}
+
+func (f *fakeSanitizer) SanitizeSkillCodes(_ context.Context, cat ports.SkillCatalog, apply bool) ([]ports.SkillCodeFinding, error) {
+	f.applied = apply
+	official, _, _ := cat.SkillDescription("ef05ma03")
+	return []ports.SkillCodeFinding{
+		{TenantID: "sch_a", Kind: "question", ID: "q_1", Item: -1, Before: []string{"ef05ma03"}, After: []string{official}, Changed: true},
+		{TenantID: "sch_a", Kind: "assessment", ID: "asm_1", Item: 1, Before: []string{"LEGADO01"}, After: []string{"LEGADO01"}, Unknown: []string{"LEGADO01"}},
+	}, nil
+}
+
+func TestBNCCAuditAndFix(t *testing.T) {
+	for _, tc := range []struct {
+		cmd   string
+		apply bool
+		want  string
+	}{
+		{"audit", false, "1 registro(s) com grafia a corrigir (rode bncc fix); 1 com código fora do catálogo"},
+		{"fix", true, "1 registro(s) com grafia corrigidos; 1 com código fora do catálogo"},
+	} {
+		var out, errOut bytes.Buffer
+		fake := &fakeSanitizer{}
+		c := cli{stdout: &out, stderr: &errOut, now: time.Now,
+			sanitizer: func(context.Context) (skillSanitizer, func(), error) { return fake, func() {}, nil }}
+		if code := c.run(context.Background(), []string{"bncc", tc.cmd, "--catalog", "../../data/bncc.json"}); code != exitOK {
+			t.Fatalf("bncc %s = %d, stderr %s", tc.cmd, code, errOut.String())
+		}
+		if fake.applied != tc.apply {
+			t.Fatalf("bncc %s aplicou=%v, quer %v", tc.cmd, fake.applied, tc.apply)
+		}
+		if !strings.Contains(out.String(), tc.want) || !strings.Contains(out.String(), "EF05MA03") {
+			t.Fatalf("saída de bncc %s:\n%s", tc.cmd, out.String())
+		}
+	}
+	var out, errOut bytes.Buffer
+	c := cli{stdout: &out, stderr: &errOut, now: time.Now}
+	if code := c.run(context.Background(), []string{"bncc", "apaga"}); code != exitUsage {
+		t.Fatalf("subcomando desconhecido = %d, quer %d", code, exitUsage)
 	}
 }

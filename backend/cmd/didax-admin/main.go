@@ -20,6 +20,7 @@ import (
 	"text/tabwriter"
 	"time"
 
+	"github.com/tonnarruda/didax/backend/internal/adapters/bncc"
 	mongoadapter "github.com/tonnarruda/didax/backend/internal/adapters/mongo"
 	"github.com/tonnarruda/didax/backend/internal/app/backoffice"
 	appidentity "github.com/tonnarruda/didax/backend/internal/app/identity"
@@ -58,6 +59,11 @@ Convites e usuários
   user disable --login <e-mail ou usuário>
   user enable  --login <e-mail ou usuário>
 
+Códigos BNCC gravados antes da checagem (F1-15)
+  bncc audit [--catalog data/bncc.json]   lista grafia a corrigir e códigos fora do catálogo; não altera nada
+  bncc fix   [--catalog data/bncc.json]   corrige só a grafia ("ef05ma03" vira "EF05MA03");
+                                          código fora do catálogo nunca é removido, só listado
+
 Operadores do backoffice (a senha é gerada e mostrada uma única vez)
   operator create  --email voce@didax.com.br --name "Seu Nome"
   operator disable --email voce@didax.com.br
@@ -72,13 +78,22 @@ type connector func(ctx context.Context) (*backoffice.Service, func(), error)
 type cli struct {
 	stdout, stderr io.Writer
 	connect        connector
+	sanitizer      sanitizerConnector
 	now            func() time.Time
 }
+
+// skillSanitizer é o que o comando bncc precisa do armazenamento.
+type skillSanitizer interface {
+	SanitizeSkillCodes(ctx context.Context, cat ports.SkillCatalog, apply bool) ([]ports.SkillCodeFinding, error)
+}
+
+// sanitizerConnector abre o armazenamento do comando bncc; os testes injetam um falso.
+type sanitizerConnector func(ctx context.Context) (skillSanitizer, func(), error)
 
 func main() {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
-	c := cli{stdout: os.Stdout, stderr: os.Stderr, connect: connectMongo, now: time.Now}
+	c := cli{stdout: os.Stdout, stderr: os.Stderr, connect: connectMongo, sanitizer: connectSanitizer, now: time.Now}
 	os.Exit(c.run(ctx, os.Args[1:]))
 }
 
@@ -156,6 +171,17 @@ func (c cli) dispatch(ctx context.Context, args []string) error {
 			return c.operatorStatus(ctx, args[2:], operator.StatusActive)
 		}
 		return usagef("subcomando de operator desconhecido: %q", args[1])
+	case "bncc":
+		if len(args) < 2 {
+			return usagef("bncc exige um subcomando (audit ou fix)")
+		}
+		switch args[1] {
+		case "audit":
+			return c.bnccSanitize(ctx, args[2:], false)
+		case "fix":
+			return c.bnccSanitize(ctx, args[2:], true)
+		}
+		return usagef("subcomando de bncc desconhecido: %q", args[1])
 	case "help", "-h", "--help":
 		fmt.Fprint(c.stdout, usage)
 		return nil
@@ -575,6 +601,18 @@ func inviteLink(base, token string) string {
 // -------------------------------------------------------------------- Mongo --
 
 func connectMongo(ctx context.Context) (*backoffice.Service, func(), error) {
+	repo, closeFn, err := openRepo(ctx)
+	if err != nil {
+		return nil, nil, err
+	}
+	return newService(repo), closeFn, nil
+}
+
+func connectSanitizer(ctx context.Context) (skillSanitizer, func(), error) {
+	return openRepo(ctx)
+}
+
+func openRepo(ctx context.Context) (*mongoadapter.Repo, func(), error) {
 	_ = config.LoadDotEnv(".env", "../.env")
 	uri := strings.TrimSpace(os.Getenv("MONGO_URI"))
 	if uri == "" {
@@ -596,7 +634,7 @@ func connectMongo(ctx context.Context) (*backoffice.Service, func(), error) {
 		return nil, nil, err
 	}
 	closeFn := func() { _ = client.Disconnect(context.Background()) }
-	return newService(repo), closeFn, nil
+	return repo, closeFn, nil
 }
 
 // repository é o que a CLI precisa do armazenamento (Mongo em produção,
@@ -623,4 +661,66 @@ func newService(repo repository) *backoffice.Service {
 		Operators: repo, Audit: repo, Sessions: repo,
 		Auth: &backoffice.OperatorAuth{Hasher: appidentity.NewHasher(0)},
 	})
+}
+
+// --------------------------------------------------------------------- bncc --
+
+// bnccSanitize lista (audit) ou corrige a grafia (fix) dos códigos BNCC
+// gravados antes da checagem de F1-15. Código fora do catálogo só é listado.
+func (c cli) bnccSanitize(ctx context.Context, args []string, apply bool) error {
+	name := "bncc audit"
+	if apply {
+		name = "bncc fix"
+	}
+	fs := newFlags(name)
+	path := fs.String("catalog", "", "caminho do bncc.json (padrão: data/bncc.json ou backend/data/bncc.json)")
+	if err := parse(fs, args); err != nil {
+		return err
+	}
+	paths := bncc.DefaultPaths
+	if *path != "" {
+		paths = []string{*path}
+	}
+	cat, _, err := bncc.LoadFirst(paths...)
+	if err != nil {
+		return err
+	}
+	if cat.Len() == 0 {
+		return errors.New("catálogo BNCC vazio: nada seria reconhecido")
+	}
+	store, closeFn, err := c.sanitizer(ctx)
+	if err != nil {
+		return err
+	}
+	defer closeFn()
+	findings, err := store.SanitizeSkillCodes(ctx, cat, apply)
+	if err != nil {
+		return err
+	}
+	tw := tabwriter.NewWriter(c.stdout, 0, 4, 2, ' ', 0)
+	fmt.Fprintln(tw, "ESCOLA\tTIPO\tID\tQUESTÃO\tANTES\tDEPOIS\tFORA DO CATÁLOGO")
+	var changed, unknown int
+	for _, f := range findings {
+		item := "-"
+		if f.Item >= 0 {
+			item = fmt.Sprint(f.Item + 1)
+		}
+		after := "-"
+		if f.Changed {
+			after = strings.Join(f.After, ", ")
+			changed++
+		}
+		if len(f.Unknown) > 0 {
+			unknown++
+		}
+		fmt.Fprintf(tw, "%s\t%s\t%s\t%s\t%s\t%s\t%s\n", f.TenantID, f.Kind, f.ID, item,
+			strings.Join(f.Before, ", "), after, strings.Join(f.Unknown, ", "))
+	}
+	_ = tw.Flush()
+	verb := "a corrigir (rode bncc fix)"
+	if apply {
+		verb = "corrigidos"
+	}
+	fmt.Fprintf(c.stdout, "\n%d registro(s) com grafia %s; %d com código fora do catálogo (não alterados: decidir à mão).\n", changed, verb, unknown)
+	return nil
 }

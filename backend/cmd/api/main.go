@@ -489,20 +489,12 @@ func buildAI(cfg config.Config, log *slog.Logger) (contentAI, error) {
 }
 
 func loadBNCC(log *slog.Logger) (*bncc.Catalog, error) {
-	candidates := []string{
-		"data/bncc.json",
-		"backend/data/bncc.json",
+	cat, path, err := bncc.LoadFirst(bncc.DefaultPaths...)
+	if err != nil {
+		return nil, err
 	}
-	var last error
-	for _, path := range candidates {
-		cat, err := bncc.Load(path)
-		if err == nil {
-			log.Info("bncc carregada", slog.String("path", path))
-			return cat, nil
-		}
-		last = err
-	}
-	return nil, fmt.Errorf("carregar bncc.json: %w", last)
+	log.Info("bncc carregada", slog.String("path", path))
+	return cat, nil
 }
 
 func usageReader(repo ports.Repository) ports.AIUsageReader {
