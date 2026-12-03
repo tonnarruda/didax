@@ -31,6 +31,11 @@ export const ErrorCode = {
   aiQuotaExhausted: 'ai_quota_exhausted',
   /** O professor atingiu o teto mensal definido pela coordenação (CR-18, HTTP 402). */
   aiTeacherLimit: 'ai_teacher_limit_reached',
+  /**
+   * Há saldo, mas menos do que a ação custa (HTTP 402). Não desliga os botões
+   * de IA: uma ação mais barata ainda pode caber no saldo.
+   */
+  aiCreditsInsufficient: 'ai_credits_insufficient',
   /** Não vem do backend: falha de rede antes de haver resposta. */
   offline: 'offline',
 }
@@ -101,6 +106,9 @@ export class ApiError extends Error {
         return AI_QUOTA_MESSAGE
       case ErrorCode.aiTeacherLimit:
         return AI_TEACHER_LIMIT_MESSAGE
+      case ErrorCode.aiCreditsInsufficient:
+        // O servidor manda o custo e o saldo: "Esta ação custa 8 créditos e você tem 1 crédito disponível."
+        return this.message || 'Seus créditos não cobrem o custo desta ação. Fale com a coordenação.'
       default:
         return this.message || 'Não foi possível completar a ação.'
     }

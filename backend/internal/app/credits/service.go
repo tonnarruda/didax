@@ -95,10 +95,11 @@ type Reservation struct {
 	UserCounted bool
 }
 
-// Reserve cobra a ação antes da chamada à IA (CR-06). Ordem: franquia do mês
-// (com qualquer saldo, a ação inteira sai dela); senão o pacote válido que
-// vence primeiro e cobre a ação inteira. Sem saldo: AIQuotaExhausted no modo
-// ativo; no modo sombra, linha "overage" e a ação segue.
+// Reserve cobra a ação antes da chamada à IA (CR-06). A ação só passa se uma
+// origem cobrir o custo inteiro: a franquia do mês; senão o pacote válido que
+// vence primeiro e cobre a ação. No modo ativo, sem saldo nenhum dá
+// AIQuotaExhausted e saldo menor que o custo dá AICreditsInsufficient; no modo
+// sombra, linha "overage" e a ação segue.
 func (s *Service) Reserve(ctx context.Context, in ReserveInput) (Reservation, error) {
 	table, err := s.CurrentWeights(ctx)
 	if err != nil {
@@ -161,10 +162,12 @@ func (s *Service) Reserve(ctx context.Context, in ReserveInput) (Reservation, er
 				return Reservation{}, err
 			}
 			if !ok {
-				return Reservation{}, lessonplan.AITeacherLimitReached()
+				return Reservation{}, s.teacherRefusal(ctx, in.TenantID, res.Period, in.UserID, *limit, res.Credits)
 			}
 			res.UserCounted = true
-			packagesOnly = limit != nil && used-res.Credits >= tc.Franchise()
+			// A parte da ação que passa da base sai dos pacotes; como a ação
+			// sai inteira de uma origem, basta passar da base para ir aos pacotes.
+			packagesOnly = limit != nil && used > tc.Franchise()
 		}
 	}
 
@@ -177,7 +180,7 @@ func (s *Service) Reserve(ctx context.Context, in ReserveInput) (Reservation, er
 	if res.Source == "" {
 		if mode == school.CreditsActive {
 			s.undo(ctx, res, res.Credits)
-			return Reservation{}, lessonplan.AIQuotaExhausted()
+			return Reservation{}, s.schoolRefusal(ctx, res, period.Remaining(), packagesOnly)
 		}
 		res.Source, res.Overage, kind = credits.SourceOverage, true, credits.KindOverage
 	}
@@ -232,6 +235,42 @@ func (s *Service) debit(ctx context.Context, res Reservation, packagesOnly bool)
 		}
 	}
 	return "", nil
+}
+
+// teacherRefusal explica por que o teto do professor recusou a ação: teto
+// atingido ou sobra menor que o custo.
+func (s *Service) teacherRefusal(ctx context.Context, tenantID, period, userID string, limit, cost int) error {
+	used, err := s.caps.UserPeriodUsed(ctx, tenantID, period, userID)
+	if err != nil {
+		return lessonplan.AITeacherLimitReached()
+	}
+	if left := limit - used; left > 0 {
+		return lessonplan.AICreditsInsufficient(left, cost)
+	}
+	return lessonplan.AITeacherLimitReached()
+}
+
+// schoolRefusal explica por que a escola recusou a ação. O disponível é o
+// maior valor que uma origem sozinha cobre (franquia ou um pacote), porque a
+// ação sai inteira de uma origem só.
+// allowanceLeft é a sobra da franquia lida antes do débito.
+func (s *Service) schoolRefusal(ctx context.Context, res Reservation, allowanceLeft int, packagesOnly bool) error {
+	best := 0
+	if !packagesOnly {
+		best = max(allowanceLeft, 0)
+	}
+	if grants, err := s.store.ListCreditGrants(ctx, res.TenantID); err == nil {
+		now := s.clock.Now()
+		for _, g := range grants {
+			if g.Usable(now) {
+				best = max(best, g.Remaining)
+			}
+		}
+	}
+	if best > 0 {
+		return lessonplan.AICreditsInsufficient(best, res.Credits)
+	}
+	return lessonplan.AIQuotaExhausted()
 }
 
 // undo devolve amount à origem da reserva e ao uso do professor. Falha aqui

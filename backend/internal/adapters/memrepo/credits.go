@@ -35,12 +35,12 @@ func (r *Repo) SyncCreditPeriod(_ context.Context, tenantID, period string, allo
 	return clonePeriod(p), nil
 }
 
-// DebitAllowance debita a franquia se ainda houver algum saldo (D6).
+// DebitAllowance debita a franquia se o saldo cobrir a ação inteira.
 func (r *Repo) DebitAllowance(_ context.Context, tenantID, period string, amount int) (bool, error) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	p, ok := r.creditPeriods[creditPeriodKey(tenantID, period)]
-	if !ok || p.Used >= p.Allowance {
+	if !ok || p.Used+amount > p.Allowance {
 		return false, nil
 	}
 	p.Used += amount
@@ -379,12 +379,12 @@ func userPeriodKey(tenantID, period, userID string) string {
 	return tenantID + "|" + period + "|" + userID
 }
 
-// DebitUserPeriod soma ao uso do professor se ainda estiver abaixo do teto.
+// DebitUserPeriod soma ao uso do professor se a ação couber no teto.
 func (r *Repo) DebitUserPeriod(_ context.Context, tenantID, period, userID string, amount int, cap *int) (bool, int, error) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	k := userPeriodKey(tenantID, period, userID)
-	if cap != nil && r.userPeriods[k] >= *cap {
+	if cap != nil && r.userPeriods[k]+amount > *cap {
 		return false, r.userPeriods[k], nil
 	}
 	r.userPeriods[k] += amount

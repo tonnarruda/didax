@@ -64,7 +64,14 @@ func TestCreditPeriodMongo(t *testing.T) {
 	if err != nil || p.Allowance != 10 || p.Used != 8 || !p.CreatedAt.Equal(t0) {
 		t.Fatalf("sincronia = %+v %v", p, err)
 	}
-	if err := repo.CreditAllowance(ctx, tenant, "2026-11", 8); err != nil {
+	// Sobram 2: débito de 3 não cabe inteiro e é recusado; de 2 cabe exato.
+	if ok, err := repo.DebitAllowance(ctx, tenant, "2026-11", 3); ok || err != nil {
+		t.Fatalf("débito maior que a sobra = %v %v", ok, err)
+	}
+	if ok, err := repo.DebitAllowance(ctx, tenant, "2026-11", 2); !ok || err != nil {
+		t.Fatalf("débito exato = %v %v", ok, err)
+	}
+	if err := repo.CreditAllowance(ctx, tenant, "2026-11", 10); err != nil {
 		t.Fatal(err)
 	}
 	// Franquia zero: nenhum débito.
@@ -200,7 +207,7 @@ func TestCreditsConcurrentReserveMongo(t *testing.T) {
 				mu.Lock()
 				okCount++
 				mu.Unlock()
-			} else if lessonplan.CodeOf(err) != lessonplan.CodeAIQuotaExhausted {
+			} else if lessonplan.CodeOf(err) != lessonplan.CodeAICreditsInsufficient {
 				t.Errorf("erro inesperado: %v", err)
 			}
 		}(i)
@@ -210,11 +217,11 @@ func TestCreditsConcurrentReserveMongo(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if okCount != 13 || b.Used != 104 || !b.Blocked {
+	if okCount != 12 || b.Used != 96 || b.Available != 4 || b.Blocked { // a 13ª não cabe nos 4 que sobram
 		t.Fatalf("sucessos = %d, saldo = %+v", okCount, b)
 	}
 	entries, _ := svc.Entries(ctx, tenant, 100)
-	if len(entries) != 13 {
+	if len(entries) != 12 {
 		t.Fatalf("linhas no extrato = %d", len(entries))
 	}
 }
@@ -320,8 +327,8 @@ func TestTeacherCapsMongo(t *testing.T) {
 	if ok, _, _ := repo.DebitUserPeriod(ctx, tenant, "2026-11", "u9", 5, &zero); ok {
 		t.Fatal("teto 0 aceitou débito")
 	}
-	// 30 débitos simultâneos de 8 com teto 40: param em 40.
-	cap := 40
+	// 30 débitos simultâneos de 8 com teto 44: param em 40 (o 6º não cabe nos 4).
+	cap := 44
 	var wg sync.WaitGroup
 	for i := 0; i < 30; i++ {
 		wg.Add(1)

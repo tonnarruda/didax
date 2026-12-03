@@ -206,8 +206,8 @@ type PeriodState struct {
 	CreatedAt time.Time
 }
 
-// Remaining é o que sobra da franquia (nunca negativo: o débito pode passar
-// da franquia em até uma ação, D6).
+// Remaining é o que sobra da franquia (nunca negativo: a franquia pode ser
+// reduzida no meio do mês abaixo do que já foi usado).
 func (p PeriodState) Remaining() int {
 	if p.Used >= p.Allowance {
 		return 0

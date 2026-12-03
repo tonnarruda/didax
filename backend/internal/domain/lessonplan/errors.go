@@ -18,6 +18,7 @@ const (
 	CodeAIInvalidOutput         Code = "ai_invalid_output"
 	CodeAIQuotaExhausted        Code = "ai_quota_exhausted"
 	CodeAITeacherLimit          Code = "ai_teacher_limit_reached"
+	CodeAICreditsInsufficient   Code = "ai_credits_insufficient"
 	CodeUnsupportedExportFormat Code = "unsupported_export_format"
 	CodeInternal                Code = "internal"
 )
@@ -133,6 +134,29 @@ func AIQuotaExhausted() *Error {
 // definido pela coordenação (402, SPEC-018 CR-18). A escola pode ter saldo.
 func AITeacherLimitReached() *Error {
 	return &Error{Code: CodeAITeacherLimit, Message: "Você atingiu o seu limite mensal de IA. Fale com a coordenação."}
+}
+
+// AICreditsInsufficient indica saldo que não cobre a ação inteira (402): há
+// crédito, mas menos do que a ação custa. available é o que dá para usar numa
+// ação só (franquia, um pacote ou o que sobra do teto do professor).
+func AICreditsInsufficient(available, cost int) *Error {
+	return &Error{Code: CodeAICreditsInsufficient, Message: fmt.Sprintf(
+		"Esta ação custa %s e você tem %s. Fale com a coordenação.",
+		creditsLabel(cost), availableLabel(available))}
+}
+
+func availableLabel(n int) string {
+	if n == 1 {
+		return "1 crédito disponível"
+	}
+	return fmt.Sprintf("%d créditos disponíveis", n)
+}
+
+func creditsLabel(n int) string {
+	if n == 1 {
+		return "1 crédito"
+	}
+	return fmt.Sprintf("%d créditos", n)
 }
 
 // CodeOf extrai o código de um erro, devolvendo CodeInternal para erros que não

@@ -144,10 +144,10 @@ func (r *Repo) SyncCreditPeriod(ctx context.Context, tenantID, period string, al
 	}, nil
 }
 
-// DebitAllowance soma amount a used com filtro used < allowance (atômico).
+// DebitAllowance soma amount a used com filtro used + amount <= allowance (atômico).
 func (r *Repo) DebitAllowance(ctx context.Context, tenantID, period string, amount int) (bool, error) {
 	res, err := r.creditPeriods.UpdateOne(ctx,
-		bson.M{"_id": creditPeriodID(tenantID, period), "$expr": bson.M{"$lt": bson.A{"$used", "$allowance"}}},
+		bson.M{"_id": creditPeriodID(tenantID, period), "$expr": bson.M{"$lte": bson.A{bson.M{"$add": bson.A{"$used", amount}}, "$allowance"}}},
 		bson.M{"$inc": bson.M{"used": amount}})
 	if err != nil {
 		return false, err
@@ -575,12 +575,12 @@ func userPeriodID(tenantID, period, userID string) string {
 // com o _id existente e a chave duplicada vira "sem saldo".
 func (r *Repo) DebitUserPeriod(ctx context.Context, tenantID, period, userID string, amount int, cap *int) (bool, int, error) {
 	id := userPeriodID(tenantID, period, userID)
-	if cap != nil && *cap <= 0 {
+	if cap != nil && *cap < amount {
 		return false, 0, nil
 	}
 	filter := bson.M{"_id": id}
 	if cap != nil {
-		filter["used"] = bson.M{"$lt": *cap}
+		filter["used"] = bson.M{"$lte": *cap - amount}
 	}
 	var d struct {
 		Used int `bson:"used"`

@@ -164,19 +164,44 @@ func TestReserveIsIdempotentByKey(t *testing.T) {
 	}
 }
 
-// D6: com algum saldo na franquia, a ação inteira sai dela (excesso de até uma ação).
-func TestAllowanceOverrunsByAtMostOneAction(t *testing.T) {
+// A ação só passa se o saldo cobrir o custo inteiro; saldo menor que o custo
+// recusa dizendo quanto há e quanto custa, e saldo zero é cota esgotada.
+func TestAllowanceMustCoverWholeAction(t *testing.T) {
 	h := newHarness(t, 1, 10, school.CreditsActive)
 	if _, err := h.reserve(t, usage.FeaturePlanGenerate, "a"); err != nil { // 8 de 10
 		t.Fatal(err)
 	}
-	if _, err := h.reserve(t, usage.FeaturePlanGenerate, "b"); err != nil { // 16 de 10
-		t.Fatal(err)
+	_, err := h.reserve(t, usage.FeaturePlanGenerate, "b") // custa 8, sobram 2
+	if lessonplan.CodeOf(err) != lessonplan.CodeAICreditsInsufficient ||
+		!strings.Contains(err.Error(), "custa 8 créditos e você tem 2 créditos disponíveis") {
+		t.Fatalf("segunda = %v", err)
 	}
-	if _, err := h.reserve(t, usage.FeaturePlanClarify, "c"); lessonplan.CodeOf(err) != lessonplan.CodeAIQuotaExhausted {
-		t.Fatalf("terceira = %v", err)
+	if b := h.balance(t); b.Used != 8 || b.Available != 2 || b.Blocked {
+		t.Fatalf("saldo depois da recusa = %+v", b)
 	}
-	if b := h.balance(t); b.Used != 16 || b.Available != 0 || !b.Blocked {
+	for _, k := range []string{"c", "d"} { // 1 crédito cada: cabem exatamente
+		if _, err := h.reserve(t, usage.FeaturePlanClarify, k); err != nil {
+			t.Fatalf("esclarecimento %s = %v", k, err)
+		}
+	}
+	if _, err := h.reserve(t, usage.FeaturePlanClarify, "e"); lessonplan.CodeOf(err) != lessonplan.CodeAIQuotaExhausted {
+		t.Fatalf("sem saldo = %v", err)
+	}
+	if b := h.balance(t); b.Used != 10 || b.Available != 0 || !b.Blocked {
+		t.Fatalf("saldo = %+v", b)
+	}
+}
+
+// Pacote com saldo menor que o custo também recusa com o valor do pacote.
+func TestGrantSmallerThanActionReportsInsufficient(t *testing.T) {
+	h := newHarness(t, 0, 0, school.CreditsActive)
+	h.grant(t, 1)
+	_, err := h.reserve(t, usage.FeaturePlanGenerate, "g")
+	if lessonplan.CodeOf(err) != lessonplan.CodeAICreditsInsufficient ||
+		!strings.Contains(err.Error(), "custa 8 créditos e você tem 1 crédito disponível") {
+		t.Fatalf("reserva = %v", err)
+	}
+	if b := h.balance(t); b.Available != 1 {
 		t.Fatalf("saldo = %+v", b)
 	}
 }
@@ -286,8 +311,8 @@ func TestScanGradeRefundsPerFailedFile(t *testing.T) {
 	}
 }
 
-// CR-06: 50 ações simultâneas não passam da franquia em mais de uma ação.
-func TestConcurrentReserveOverrunsAtMostOneAction(t *testing.T) {
+// CR-06: 50 ações simultâneas não passam da franquia.
+func TestConcurrentReserveNeverOverruns(t *testing.T) {
 	h := newHarness(t, 1, 100, school.CreditsActive)
 	var wg sync.WaitGroup
 	var mu sync.Mutex
@@ -303,14 +328,14 @@ func TestConcurrentReserveOverrunsAtMostOneAction(t *testing.T) {
 				mu.Lock()
 				okCount++
 				mu.Unlock()
-			} else if lessonplan.CodeOf(err) != lessonplan.CodeAIQuotaExhausted {
+			} else if lessonplan.CodeOf(err) != lessonplan.CodeAICreditsInsufficient {
 				t.Errorf("erro inesperado: %v", err)
 			}
 		}(i)
 	}
 	wg.Wait()
 	b := h.balance(t)
-	if okCount != 13 || b.Used != 104 { // 12×8 = 96 < 100 → a 13ª passa e para
+	if okCount != 12 || b.Used != 96 { // 12×8 = 96; a 13ª não cabe nos 4 que sobram
 		t.Fatalf("sucessos = %d, usado = %d", okCount, b.Used)
 	}
 }
@@ -456,8 +481,8 @@ func (h *harness) reserveAs(svc *appcredits.Service, user string, f usage.Featur
 }
 
 // CR-18: a cota automática é a franquia dividida igualmente entre os
-// professores ativos, arredondada para baixo; no modo ativo ela bloqueia,
-// passando em no máximo uma ação, como a franquia.
+// professores ativos, arredondada para baixo; no modo ativo ela bloqueia a
+// ação que não cabe inteira no que sobra.
 func TestQuotaSplitsFranchiseRoundingDown(t *testing.T) {
 	h := newHarness(t, 3, 100, school.CreditsActive) // 100 ÷ 3 = 33
 	svc := h.withCaps()
@@ -474,11 +499,17 @@ func TestQuotaSplitsFranchiseRoundingDown(t *testing.T) {
 			t.Errorf("%s: teto %d %s extra %d", tu.UserID, tu.Cap, tu.CapSource, tu.Extra)
 		}
 	}
-	for i, wantErr := range []bool{false, false, false, false, false, true} { // 8…32, 40 (passa uma ação), bloqueia
+	for i, wantErr := range []bool{false, false, false, false, true} { // 8…32; a 5ª não cabe no 1 que sobra
 		_, err := h.reserveAs(svc, "usr_p1", usage.FeaturePlanGenerate, fmt.Sprintf("p1-%d", i))
-		if wantErr != (err != nil) || (wantErr && lessonplan.CodeOf(err) != lessonplan.CodeAITeacherLimit) {
+		if wantErr != (err != nil) || (wantErr && lessonplan.CodeOf(err) != lessonplan.CodeAICreditsInsufficient) {
 			t.Fatalf("reserva %d = %v", i, err)
 		}
+	}
+	if _, err := h.reserveAs(svc, "usr_p1", usage.FeaturePlanClarify, "p1-clarify"); err != nil { // 33 de 33
+		t.Fatalf("esclarecimento que cabe = %v", err)
+	}
+	if _, err := h.reserveAs(svc, "usr_p1", usage.FeaturePlanClarify, "p1-full"); lessonplan.CodeOf(err) != lessonplan.CodeAITeacherLimit {
+		t.Fatalf("teto atingido = %v", err)
 	}
 	// Entrou um professor: a cota dos que já estavam não muda.
 	h.addUser(t, "usr_novo", lessonplan.RoleProfessor, identity.StatusActive)
@@ -506,7 +537,10 @@ func TestQuotaShadowRecordsIndividualLimitBlocks(t *testing.T) {
 	if err := svc.SetTeacherCap(ctx, tenant, "usr_coord", "usr_p2", appcredits.CapModeValue, 5); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := h.reserveAs(svc, "usr_p2", usage.FeaturePlanGenerate, "p2-a"); err != nil {
+	if _, err := h.reserveAs(svc, "usr_p2", usage.FeaturePlanGenerate, "p2-plan"); lessonplan.CodeOf(err) != lessonplan.CodeAICreditsInsufficient {
+		t.Fatalf("plano de 8 com limite 5 = %v", err)
+	}
+	if _, err := h.reserveAs(svc, "usr_p2", usage.FeatureMaterial, "p2-a"); err != nil { // 5 de 5
 		t.Fatal(err)
 	}
 	if _, err := h.reserveAs(svc, "usr_p2", usage.FeaturePlanGenerate, "p2-b"); lessonplan.CodeOf(err) != lessonplan.CodeAITeacherLimit {

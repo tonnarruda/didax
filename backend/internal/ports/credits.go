@@ -34,8 +34,8 @@ type CreditStore interface {
 	// SyncCreditPeriod cria o período se não existir e grava allowance (a
 	// franquia mensal atual da escola) num único update; Used é preservado.
 	SyncCreditPeriod(ctx context.Context, tenantID, period string, allowance int, at time.Time) (credits.PeriodState, error)
-	// DebitAllowance soma amount a Used se Used < Allowance. ok é false sem
-	// saldo; o período precisa existir.
+	// DebitAllowance soma amount a Used se Used + amount <= Allowance. ok é
+	// false quando o saldo não cobre a ação inteira; o período precisa existir.
 	DebitAllowance(ctx context.Context, tenantID, period string, amount int) (ok bool, err error)
 	// CreditAllowance desconta amount de Used (devolução ou desfazer débito).
 	CreditAllowance(ctx context.Context, tenantID, period string, amount int) error
@@ -118,8 +118,8 @@ type TeacherCapStore interface {
 	// mais recente primeiro.
 	TeacherTransfers(ctx context.Context, tenantID string, limit int) ([]credits.Transfer, error)
 	// DebitUserPeriod soma amount ao uso do professor no mês se cap for nil ou
-	// o uso ainda estiver abaixo de cap, num único update. ok é false quando o
-	// teto já foi atingido; used é o uso do mês depois do débito.
+	// a ação inteira couber em cap (uso + amount <= cap), num único update. ok
+	// é false quando não cabe; used é o uso do mês depois do débito.
 	DebitUserPeriod(ctx context.Context, tenantID, period, userID string, amount int, cap *int) (ok bool, used int, err error)
 	// CreditUserPeriod desconta amount do uso do professor no mês.
 	CreditUserPeriod(ctx context.Context, tenantID, period, userID string, amount int) error
