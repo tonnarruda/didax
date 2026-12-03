@@ -205,9 +205,9 @@ func (r *Repo) ListCreditGrants(ctx context.Context, tenantID string) ([]credits
 }
 
 // DebitGrant desconta do pacote com filtro de saldo e validade (atômico).
-func (r *Repo) DebitGrant(ctx context.Context, grantID string, amount int, now time.Time) (bool, error) {
+func (r *Repo) DebitGrant(ctx context.Context, tenantID, grantID string, amount int, now time.Time) (bool, error) {
 	res, err := r.creditGrants.UpdateOne(ctx,
-		bson.M{"_id": grantID, "remaining": bson.M{"$gte": amount}, "expires_at": bson.M{"$gt": now}},
+		bson.M{"_id": grantID, "tenant_id": tenantID, "remaining": bson.M{"$gte": amount}, "expires_at": bson.M{"$gt": now}},
 		bson.M{"$inc": bson.M{"remaining": -amount}})
 	if err != nil {
 		return false, err
@@ -216,8 +216,8 @@ func (r *Repo) DebitGrant(ctx context.Context, grantID string, amount int, now t
 }
 
 // CreditGrant devolve amount ao pacote.
-func (r *Repo) CreditGrant(ctx context.Context, grantID string, amount int) error {
-	res, err := r.creditGrants.UpdateOne(ctx, bson.M{"_id": grantID}, bson.M{"$inc": bson.M{"remaining": amount}})
+func (r *Repo) CreditGrant(ctx context.Context, tenantID, grantID string, amount int) error {
+	res, err := r.creditGrants.UpdateOne(ctx, bson.M{"_id": grantID, "tenant_id": tenantID}, bson.M{"$inc": bson.M{"remaining": amount}})
 	if err != nil {
 		return err
 	}
@@ -228,9 +228,9 @@ func (r *Repo) CreditGrant(ctx context.Context, grantID string, amount int) erro
 }
 
 // AdjustCreditGrant tira créditos do pacote com filtro de saldo (atômico).
-func (r *Repo) AdjustCreditGrant(ctx context.Context, grantID string, amount int) (bool, error) {
+func (r *Repo) AdjustCreditGrant(ctx context.Context, tenantID, grantID string, amount int) (bool, error) {
 	res, err := r.creditGrants.UpdateOne(ctx,
-		bson.M{"_id": grantID, "remaining": bson.M{"$gte": amount}},
+		bson.M{"_id": grantID, "tenant_id": tenantID, "remaining": bson.M{"$gte": amount}},
 		bson.M{"$inc": bson.M{"remaining": -amount}})
 	if err != nil {
 		return false, err
@@ -260,9 +260,9 @@ func (d creditEntryDoc) toDomain() credits.Entry {
 }
 
 // FindCreditEntry busca uma linha do extrato pelo ID.
-func (r *Repo) FindCreditEntry(ctx context.Context, id string) (*credits.Entry, error) {
+func (r *Repo) FindCreditEntry(ctx context.Context, tenantID, id string) (*credits.Entry, error) {
 	var d creditEntryDoc
-	err := r.creditLedger.FindOne(ctx, bson.M{"_id": id}).Decode(&d)
+	err := r.creditLedger.FindOne(ctx, bson.M{"_id": id, "tenant_id": tenantID}).Decode(&d)
 	if errors.Is(err, mongo.ErrNoDocuments) {
 		return nil, lessonplan.NotFound("linha do extrato não encontrada")
 	}
@@ -316,6 +316,7 @@ func (r *Repo) ListCreditEntriesInPeriod(ctx context.Context, tenantID, period s
 
 // ListCreditEntriesSince devolve as linhas de todas as escolas a partir do período.
 func (r *Repo) ListCreditEntriesSince(ctx context.Context, fromPeriod string) ([]credits.Entry, error) {
+	ctx = CrossTenant(ctx, "painel do backoffice: consumo de todas as escolas")
 	cur, err := r.creditLedger.Find(ctx, bson.M{"period": bson.M{"$gte": fromPeriod}},
 		options.Find().SetSort(bson.D{{Key: "period", Value: 1}, {Key: "at", Value: 1}}))
 	if err != nil {
@@ -336,6 +337,7 @@ func (r *Repo) ListCreditEntriesSince(ctx context.Context, fromPeriod string) ([
 // ListCreditPeriods devolve os períodos de todas as escolas num mês. A coleção
 // tem um documento por escola e mês: a busca por period dispensa índice.
 func (r *Repo) ListCreditPeriods(ctx context.Context, period string) ([]credits.PeriodState, error) {
+	ctx = CrossTenant(ctx, "painel do backoffice: saldo de todas as escolas")
 	cur, err := r.creditPeriods.Find(ctx, bson.M{"period": period}, options.Find().SetSort(bson.D{{Key: "tenant_id", Value: 1}}))
 	if err != nil {
 		return nil, err

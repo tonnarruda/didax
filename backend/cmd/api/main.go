@@ -435,7 +435,13 @@ func buildRepository(ctx context.Context, cfg config.Config, log *slog.Logger) (
 	connectCtx, cancel := context.WithTimeout(ctx, 15*time.Second)
 	defer cancel()
 
-	client, db, err := mongoadapter.Connect(connectCtx, cfg.MongoURI, cfg.MongoDB)
+	// F0-04: comando numa coleção de escola sem tenant_id vira log de erro. Os
+	// testes de integração reprovam a mesma violação antes do deploy.
+	guard := mongoadapter.WithTenantGuard(func(v mongoadapter.Violation) {
+		log.Error("isolamento entre escolas: comando sem tenant_id",
+			slog.String("collection", v.Collection), slog.String("command", v.Command), slog.String("detail", v.Detail))
+	})
+	client, db, err := mongoadapter.Connect(connectCtx, cfg.MongoURI, cfg.MongoDB, guard)
 	if err != nil {
 		return nil, nil, err
 	}

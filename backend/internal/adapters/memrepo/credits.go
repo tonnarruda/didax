@@ -90,11 +90,11 @@ func (r *Repo) ListCreditGrants(_ context.Context, tenantID string) ([]credits.G
 }
 
 // DebitGrant debita o pacote se ele cobre a ação inteira e ainda vale.
-func (r *Repo) DebitGrant(_ context.Context, grantID string, amount int, now time.Time) (bool, error) {
+func (r *Repo) DebitGrant(_ context.Context, tenantID, grantID string, amount int, now time.Time) (bool, error) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	g, ok := r.creditGrants[grantID]
-	if !ok || g.Remaining < amount || !now.Before(g.ExpiresAt) {
+	if !ok || g.TenantID != tenantID || g.Remaining < amount || !now.Before(g.ExpiresAt) {
 		return false, nil
 	}
 	g.Remaining -= amount
@@ -103,11 +103,11 @@ func (r *Repo) DebitGrant(_ context.Context, grantID string, amount int, now tim
 }
 
 // CreditGrant devolve créditos ao pacote.
-func (r *Repo) CreditGrant(_ context.Context, grantID string, amount int) error {
+func (r *Repo) CreditGrant(_ context.Context, tenantID, grantID string, amount int) error {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	g, ok := r.creditGrants[grantID]
-	if !ok {
+	if !ok || g.TenantID != tenantID {
 		return lessonplan.NotFound("pacote não encontrado")
 	}
 	g.Remaining += amount
@@ -116,11 +116,11 @@ func (r *Repo) CreditGrant(_ context.Context, grantID string, amount int) error 
 }
 
 // AdjustCreditGrant tira créditos do pacote, sem deixá-lo negativo.
-func (r *Repo) AdjustCreditGrant(_ context.Context, grantID string, amount int) (bool, error) {
+func (r *Repo) AdjustCreditGrant(_ context.Context, tenantID, grantID string, amount int) (bool, error) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	g, ok := r.creditGrants[grantID]
-	if !ok || g.Remaining < amount {
+	if !ok || g.TenantID != tenantID || g.Remaining < amount {
 		return false, nil
 	}
 	g.Remaining -= amount
@@ -141,11 +141,11 @@ func (r *Repo) InsertCreditEntry(_ context.Context, e credits.Entry) error {
 }
 
 // FindCreditEntry busca uma linha do extrato.
-func (r *Repo) FindCreditEntry(_ context.Context, id string) (*credits.Entry, error) {
+func (r *Repo) FindCreditEntry(_ context.Context, tenantID, id string) (*credits.Entry, error) {
 	r.mu.RLock()
 	defer r.mu.RUnlock()
 	e, ok := r.creditEntries[id]
-	if !ok {
+	if !ok || e.TenantID != tenantID {
 		return nil, lessonplan.NotFound("linha do extrato não encontrada")
 	}
 	return &e, nil

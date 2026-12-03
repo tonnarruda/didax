@@ -45,18 +45,18 @@ type CreditStore interface {
 	ListCreditGrants(ctx context.Context, tenantID string) ([]credits.Grant, error)
 	// DebitGrant desconta amount do pacote se ele vale em now e tem saldo para
 	// a ação inteira. ok é false caso contrário.
-	DebitGrant(ctx context.Context, grantID string, amount int, now time.Time) (ok bool, err error)
+	DebitGrant(ctx context.Context, tenantID, grantID string, amount int, now time.Time) (ok bool, err error)
 	// CreditGrant devolve amount ao pacote.
-	CreditGrant(ctx context.Context, grantID string, amount int) error
+	CreditGrant(ctx context.Context, tenantID, grantID string, amount int) error
 	// AdjustCreditGrant tira amount do pacote se ele tiver esse saldo, vencido
 	// ou não (CR-10: o pacote nunca fica negativo).
-	AdjustCreditGrant(ctx context.Context, grantID string, amount int) (ok bool, err error)
+	AdjustCreditGrant(ctx context.Context, tenantID, grantID string, amount int) (ok bool, err error)
 
 	// InsertCreditEntry grava uma linha no extrato. Devolve
 	// ErrCreditEntryExists se o ID já existir.
 	InsertCreditEntry(ctx context.Context, e credits.Entry) error
 	// FindCreditEntry busca a linha pelo ID; NotFound se não existir.
-	FindCreditEntry(ctx context.Context, id string) (*credits.Entry, error)
+	FindCreditEntry(ctx context.Context, tenantID, id string) (*credits.Entry, error)
 	// ListCreditEntries devolve o extrato da escola, mais recente primeiro.
 	ListCreditEntries(ctx context.Context, tenantID string, limit int) ([]credits.Entry, error)
 	// ListCreditEntriesInPeriod devolve todas as linhas da escola num período.

@@ -108,8 +108,12 @@ func NewRepo(db *mongo.Database) *Repo {
 //
 // Falhar aqui é melhor que subir a API e descobrir o problema na primeira
 // requisição do professor.
-func Connect(ctx context.Context, uri, dbName string) (*mongo.Client, *mongo.Database, error) {
-	client, err := mongo.Connect(ctx, options.Client().ApplyURI(uri))
+func Connect(ctx context.Context, uri, dbName string, opts ...ConnectOption) (*mongo.Client, *mongo.Database, error) {
+	clientOpts := options.Client().ApplyURI(uri)
+	for _, opt := range opts {
+		opt(clientOpts)
+	}
+	client, err := mongo.Connect(ctx, clientOpts)
 	if err != nil {
 		return nil, nil, fmt.Errorf("mongo: conectar: %w", err)
 	}
@@ -403,6 +407,7 @@ func (r *Repo) CountOwned(ctx context.Context, tenantID, ownerID string) (int64,
 
 // FindPurgeable devolve os planos com prazo de lixeira expirado — FR-25.
 func (r *Repo) FindPurgeable(ctx context.Context, now time.Time, limit int) ([]*lessonplan.Plan, error) {
+	ctx = CrossTenant(ctx, "job de purga da lixeira, todas as escolas")
 	filter := bson.M{
 		"status":      string(lessonplan.StatusTrashed),
 		"purge_after": bson.M{"$lte": now},

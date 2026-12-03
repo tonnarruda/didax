@@ -58,12 +58,28 @@ São riscos que já existem em produção, ou que bloqueiam as fases seguintes. 
   - [x] README do backend atualizado.
   - Não afeta o CI, o e2e nem o `make run`: todos usam `AUTH_MODE=jwt`. Produção roda com `jwt` e `ENV=production` (`render.yaml`).
 
-- [ ] **F0-04 · Isolamento entre escolas garantido pela infraestrutura** · G
-  - **Problema:** cada consulta aplica o `tenant_id` à mão.
-  - **Solução:** criar um acesso a coleção com escopo, que lê o tenant do contexto e o injeta em todo filtro, insert e update. Migrar os repositórios aos poucos.
-  - Corrigir as concessões de crédito buscadas só por `_id` (`adapters/mongo/credits.go:209,220,232`).
-  - Escrever testes que tentam acessar dados de outra escola em **todos** os módulos: turmas, materiais, avaliações, correções, fluência, boletim e questões. Hoje só os planos de aula têm.
-  - **Aceite:** um teste genérico percorre todos os repositórios e falha se algum acessar dados de outra escola.
+- [x] **F0-04 · Isolamento entre escolas garantido pela infraestrutura** · G
+  - [x] **Mudança de abordagem (2026-12-03):** no lugar de embrulhar cada coleção e migrar os repositórios aos poucos, que deixaria buracos até a migração terminar, entrou **um vigia no driver do Mongo** (`adapters/mongo/tenantguard.go`).
+    - O vigia confere todo `find`, `update`, `delete`, `findAndModify`, `count`, `aggregate` e `insert` feito numa coleção de dados de escola, e exige `tenant_id` no filtro ou no documento.
+    - Cobre os 37 acessos de coleção de uma vez.
+    - **Testes de integração:** violação reprova o teste (`setup` dos testes Mongo).
+    - **Produção:** violação vira log de erro (`cmd/api`).
+  - [x] **Exceções declaradas, cada uma com o motivo no código:**
+    - Coleções globais: BNCC, escolas, operadores, recargas, denylist, pesos de crédito e auditoria do operador.
+    - Autenticação: `users`, `invites` e `refresh_sessions`, buscados por e-mail ou token antes de saber a escola.
+    - Chaves que já são ou embutem a escola: `idempotent_requests` e `ai_teacher_caps`.
+    - Chave composta que começa pela escola (`escola|…` ou `escola/…`): períodos de crédito, uso por professor, uso de IA, handoffs e avisos lidos. O vigia confere o formato do `_id`.
+    - Operações que atravessam escolas por desenho se declaram com `CrossTenant(ctx, motivo)`: purga da lixeira, saneamento da BNCC, migração de nomes, painéis do backoffice e conciliação de custo de IA.
+  - [x] **Furos corrigidos:** concessões de crédito (debitar, devolver, ajustar) e a busca de lançamento do extrato iam só pelo `_id`. Agora recebem a escola e filtram por ela (porta `CreditStore`, Mongo e memrepo).
+  - [x] **Teste genérico:** `TestRepositoriesIsolateTenants` grava turma, questão, avaliação, material, correção e evento na escola A e confere que a escola B não lê, não lista, não altera e não apaga nada.
+  - [x] **Falsificação:**
+    - Consulta sem `tenant_id`: o vigia reprova (`find em classes`, `update em materials`).
+    - Filtro de escola que não restringe (`$ne: ""`, `$exists`): o teste genérico reprova.
+    - Unidade do vigia: `TestCheckCommand` (12 casos).
+  - [x] **Erro meu, corrigido no caminho:** pus `tenant_id` no filtro de upserts com chave composta, e o Mongo deixou de repetir sozinho upserts simultâneos. Um contador de uso de IA perdeu incremento (19 em vez de 20), e o débito por professor diria "sem saldo" na corrida do primeiro uso do mês. Voltei esses filtros e ensinei o vigia a aceitar a chave composta.
+  - [ ] **Pendente:** ligar o vigia no `didax-admin`, que precisa marcar as operações de operador com `CrossTenant`.
+  - [ ] **Limite:** o vigia só confere o que os testes de integração exercitam. Um método de repositório sem teste escapa no CI, mas ainda gera log de erro em produção.
+
 - [x] **F0-05 · Matriz de permissões única** · M
   - [x] **Parte 1 (2026-12-03): `domain/access`**, uma matriz papel × recurso × ação → alcance (nenhum, os próprios, a escola).
     - Uma combinação que não está na matriz é recusada (fail-closed).

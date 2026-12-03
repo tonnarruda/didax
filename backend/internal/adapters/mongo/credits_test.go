@@ -110,16 +110,23 @@ func TestCreditGrantsMongo(t *testing.T) {
 	if err != nil || len(list) != 2 || list[0].ID != "grt_early" || list[1].Note != "M" || list[1].Reason != credits.ReasonSold {
 		t.Fatalf("lista = %+v %v", list, err)
 	}
-	if ok, _ := repo.DebitGrant(ctx, "grt_early", 4, t0); ok {
+	if ok, _ := repo.DebitGrant(ctx, tenant, "grt_early", 4, t0); ok {
 		t.Fatal("débito acima do saldo")
 	}
-	if ok, _ := repo.DebitGrant(ctx, "grt_late", 5, late.ExpiresAt); ok {
+	if ok, _ := repo.DebitGrant(ctx, tenant, "grt_late", 5, late.ExpiresAt); ok {
 		t.Fatal("débito no instante do vencimento")
 	}
-	if ok, err := repo.DebitGrant(ctx, "grt_late", 5, t0); !ok || err != nil {
+	if ok, err := repo.DebitGrant(ctx, tenant, "grt_late", 5, t0); !ok || err != nil {
 		t.Fatalf("débito = %v %v", ok, err)
 	}
-	if err := repo.CreditGrant(ctx, "grt_late", 2); err != nil {
+	// F0-04: com o ID certo e a escola errada, o pacote não é achado.
+	if ok, _ := repo.DebitGrant(ctx, "sch_outra", "grt_late", 1, t0); ok {
+		t.Fatal("débito em pacote de outra escola")
+	}
+	if err := repo.CreditGrant(ctx, "sch_outra", "grt_late", 1); lessonplan.CodeOf(err) != lessonplan.CodeNotFound {
+		t.Fatalf("crédito em pacote de outra escola: err=%v, quer not_found", err)
+	}
+	if err := repo.CreditGrant(ctx, tenant, "grt_late", 2); err != nil {
 		t.Fatal(err)
 	}
 	list, _ = repo.ListCreditGrants(ctx, tenant)
@@ -144,11 +151,15 @@ func TestCreditLedgerMongo(t *testing.T) {
 	if err := repo.InsertCreditEntry(ctx, e1); !errors.Is(err, ports.ErrCreditEntryExists) {
 		t.Fatalf("duplicado = %v", err)
 	}
-	got, err := repo.FindCreditEntry(ctx, "k1")
+	// F0-04: a linha existe, mas pedida por outra escola não é achada.
+	if _, err := repo.FindCreditEntry(ctx, "sch_outra", "k1"); err == nil {
+		t.Fatal("linha do extrato de outra escola foi achada")
+	}
+	got, err := repo.FindCreditEntry(ctx, tenant, "k1")
 	if err != nil || *got != e1 {
 		t.Fatalf("busca = %+v %v", got, err)
 	}
-	if _, err := repo.FindCreditEntry(ctx, "nada"); lessonplan.CodeOf(err) != lessonplan.CodeNotFound {
+	if _, err := repo.FindCreditEntry(ctx, tenant, "nada"); lessonplan.CodeOf(err) != lessonplan.CodeNotFound {
 		t.Fatalf("inexistente = %v", err)
 	}
 	list, _ := repo.ListCreditEntries(ctx, tenant, 1)
@@ -235,10 +246,10 @@ func TestCreditsBackofficeQueriesMongo(t *testing.T) {
 		t.Fatal(err)
 	}
 	// Vencido também pode ser ajustado; nunca fica negativo.
-	if ok, _ := repo.AdjustCreditGrant(ctx, "grt_a", 11); ok {
+	if ok, _ := repo.AdjustCreditGrant(ctx, tenant, "grt_a", 11); ok {
 		t.Fatal("ajuste acima do saldo")
 	}
-	if ok, err := repo.AdjustCreditGrant(ctx, "grt_a", 10); !ok || err != nil {
+	if ok, err := repo.AdjustCreditGrant(ctx, tenant, "grt_a", 10); !ok || err != nil {
 		t.Fatalf("ajuste = %v %v", ok, err)
 	}
 	for i, p := range []string{"2026-09", "2026-10", "2026-11"} {

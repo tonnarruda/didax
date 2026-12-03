@@ -107,6 +107,7 @@ func (r *Repo) RecordAICall(ctx context.Context, call ports.AICall) error {
 
 // AIUsageSince devolve os totais por escola, usuário, dia, funcionalidade e modelo a partir de fromDay.
 func (r *Repo) AIUsageSince(ctx context.Context, fromDay string) ([]ports.AIUsageDay, error) {
+	ctx = CrossTenant(ctx, "painel do backoffice: uso de IA de todas as escolas")
 	cur, err := r.aiUsage.Find(ctx, bson.M{"day": bson.M{"$gte": fromDay}},
 		options.Find().SetSort(bson.D{
 			{Key: "day", Value: 1}, {Key: "tenant_id", Value: 1}, {Key: "user_id", Value: 1}, {Key: "feature", Value: 1}, {Key: "model", Value: 1},
@@ -135,6 +136,7 @@ func (r *Repo) AIUsageSince(ctx context.Context, fromDay string) ([]ports.AIUsag
 
 // AICostSince soma o custo das chamadas a partir do instante since (inclusive).
 func (r *Repo) AICostSince(ctx context.Context, since time.Time) (ports.AICost, error) {
+	ctx = CrossTenant(ctx, "conciliação do custo de IA da Didax, todas as escolas")
 	cur, err := r.aiCallLog.Aggregate(ctx, mongo.Pipeline{
 		{{Key: "$match", Value: bson.M{"at": bson.M{"$gte": since.UTC()}}}},
 		{{Key: "$group", Value: bson.M{

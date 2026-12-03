@@ -21,6 +21,7 @@ import (
 // É operação do operador (didax-admin), por isso atravessa escolas: cada
 // escrita continua filtrada por _id e tenant_id.
 func (r *Repo) SanitizeSkillCodes(ctx context.Context, cat ports.SkillCatalog, apply bool) ([]ports.SkillCodeFinding, error) {
+	ctx = CrossTenant(ctx, "saneamento BNCC do operador (didax-admin), todas as escolas")
 	var out []ports.SkillCodeFinding
 
 	type questionRow struct {
