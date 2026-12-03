@@ -122,6 +122,9 @@ export default function ReportsPage() {
   )
 }
 
+// Em destaque só o número que motivou o alerta, e não a linha inteira.
+const ALERT_COLUMNS = new Set(['Média', 'Situação'])
+
 function ReportTable({ report, href, onStudent, loading }) {
   return (
     <div className={loading ? 'reports-loading' : ''} aria-busy={loading}>
@@ -155,7 +158,7 @@ function ReportTable({ report, href, onStudent, loading }) {
                     const content = i === 0 ? <FirstCell row={row} cell={cell} href={href} onStudent={onStudent} /> : cell
                     return i === 0
                       ? <th key={col.label} scope="row">{content}</th>
-                      : <td key={col.label} data-label={col.label} className={col.numeric ? 'num' : ''}>{content}</td>
+                      : <td key={col.label} data-label={col.label} className={[col.numeric ? 'num' : '', row.alert && ALERT_COLUMNS.has(col.label) ? 'reports-table__neg' : ''].filter(Boolean).join(' ')}>{content}</td>
                   })}
                 </tr>
               ))}

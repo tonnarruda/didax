@@ -6,6 +6,11 @@
   padding: 20px 22px;
 }
 
+/* Dentro de um painel que já é card (aba da turma): sem moldura própria. */
+.indicators--embedded {
+  padding: 0;
+}
+
 .indicators__head {
   display: flex;
   flex-wrap: wrap;
@@ -64,7 +69,7 @@
 
 .indicators__kpis {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(115px, 1fr));
   gap: 12px;
 }
 
@@ -293,4 +298,10 @@
 .indicators__col--current .indicators__col-name {
   color: var(--text-strong, inherit);
   font-weight: var(--w-semibold, 600);
+}
+
+/* A coluna da evolução abaixo do corte fica vermelha (vem depois da regra da
+   barra, que é roxa). */
+.indicators__col-bar.indicators__bar--neg {
+  background: var(--negative, #ef4444);
 }

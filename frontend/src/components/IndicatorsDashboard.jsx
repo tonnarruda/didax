@@ -13,13 +13,13 @@ import './IndicatorsDashboard.css'
  * Lê GET /v1/analytics; abre no período atual, com seletor para outro
  * período ou o ano todo. As contas são do serviço único (F1-08).
  */
-export default function IndicatorsDashboard({ variant = 'teacher', title = 'Indicadores', classId = '' }) {
+export default function IndicatorsDashboard({ variant = 'teacher', title = 'Indicadores', classId = '', embedded = false }) {
   const { href } = useRole()
   const [period, setPeriod] = useState('')
   const { data, error, loading, reload } = useAsync((signal) => getAnalytics({ period, classId }, signal), { deps: [period, classId] })
 
   return (
-    <section className="card indicators" aria-label={title} data-testid={`indicators-${variant}`}>
+    <section className={embedded ? 'indicators indicators--embedded' : 'card indicators'} aria-label={title} data-testid={`indicators-${variant}`}>
       <header className="indicators__head">
         <div>
           <h2 className="indicators__title">{title}</h2>
@@ -106,7 +106,7 @@ function GroupTable({ title, first, groups, min, link, testid }) {
             <thead>
               <tr>
                 <th scope="col">{first}</th>
-                <th scope="col" className="num">Alunos</th>
+                <th scope="col" className="num">Com nota</th>
                 <th scope="col" className="num">Média</th>
                 <th scope="col" className="num">Em atenção</th>
               </tr>
@@ -115,7 +115,7 @@ function GroupTable({ title, first, groups, min, link, testid }) {
               {groups.map((g) => (
                 <tr key={g.key}>
                   <th scope="row">{link ? <Link to={link(g)}>{g.label}</Link> : g.label}</th>
-                  <td data-label="Alunos" className="num">{g.students}</td>
+                  <td data-label="Com nota" className="num">{g.students}</td>
                   <td data-label="Média" className={`num${g.average != null && g.average < min ? ' indicators__neg' : ''}`}>{score(g.average)}</td>
                   <td data-label="Em atenção" className={`num${g.attention > 0 ? ' indicators__neg' : ''}`}>{g.attention}</td>
                 </tr>

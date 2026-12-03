@@ -270,6 +270,10 @@ func TestTeacherSeesOnlyOwnSubjects(t *testing.T) {
 	if avg(r.Overview.Average) != 7.4 || r.Overview.Students != 3 {
 		t.Fatalf("Ana = %+v", r.Overview)
 	}
+	// Filtros: só os vínculos dela, e não Matemática do Beto na 7º A.
+	if len(r.Options.Subjects) != 1 || r.Options.Subjects[0] != "Ciências" || len(r.Options.Teachers) != 1 || r.Options.Teachers[0].ID != "usr_ana" {
+		t.Fatalf("opções da Ana = %+v", r.Options)
+	}
 }
 
 func TestCoordinatorScopeAndFilters(t *testing.T) {
@@ -363,5 +367,26 @@ func TestDifficultNeedsSampleAndStudentsWithoutGrade(t *testing.T) {
 	}
 	if one := f.run(t, director, Query{StudentID: "semnota"}); one.Overview.WithoutGrade != 1 || one.Overview.Enrolled != 1 {
 		t.Fatalf("filtro do aluno sem nota = %+v", one.Overview)
+	}
+}
+
+// Turma ativa sem avaliação nenhuma aparece no recorte por turma, sem média.
+func TestClassWithoutAssessmentsIsListed(t *testing.T) {
+	f := newFixture(t)
+	c, err := classroom.New("cls_9a", tenant, "usr_beto", "9º A", "9º ano", "História", time.Date(2026, 5, 20, 12, 0, 0, 0, time.UTC))
+	if err != nil {
+		t.Fatal(err)
+	}
+	c.Students = append(c.Students, classroom.Student{ID: "s9", Name: "Nove"})
+	if err := f.mem.InsertClass(context.Background(), c); err != nil {
+		t.Fatal(err)
+	}
+	r := f.run(t, director, Query{})
+	g := group(t, r.ByClass, "cls_9a")
+	if g.Average != nil || g.Students != 0 || len(r.ByClass) != 3 {
+		t.Fatalf("9º A = %+v (%d turmas)", g, len(r.ByClass))
+	}
+	if r.Overview.WithoutGrade != 1 {
+		t.Fatalf("sem nota = %d, quer 1 (o aluno do 9º A)", r.Overview.WithoutGrade)
 	}
 }

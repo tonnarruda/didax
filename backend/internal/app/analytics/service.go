@@ -411,7 +411,7 @@ func (s *Service) Compute(ctx context.Context, actor lessonplan.Actor, q Query) 
 	res := &Result{
 		UpdatedAt: s.now().UTC(), Year: year, Period: selected, MinGrade: tm.MinGrade,
 		Filters: Filters{ClassID: q.ClassID, Subject: q.Subject, Grade: q.Grade, TeacherID: q.TeacherID, StudentID: q.StudentID, AssessmentID: q.AssessmentID},
-		Options: options(visible, classes),
+		Options: options(visible, classes, scope, actor.UserID),
 	}
 	for _, p := range tm.Periods {
 		res.Periods = append(res.Periods, PeriodRef{ID: p.ID, Name: p.Name})
@@ -451,8 +451,8 @@ func (s *Service) Compute(ctx context.Context, actor lessonplan.Actor, q Query) 
 		rate := round1(float64(res.Overview.Graded) * 100 / float64(total))
 		res.Overview.CorrectionRate = &rate
 	}
-	var enrolledIDs map[string]bool
-	res.Overview.Classes, enrolledIDs, res.Overview.Teachers = counts(classes, q, scope, actor.UserID)
+	cutClasses, enrolledIDs, teachers := counts(classes, q, scope, actor.UserID)
+	res.Overview.Classes, res.Overview.Teachers = len(cutClasses), teachers
 	res.Overview.Enrolled = len(enrolledIDs)
 	graded1, _ := perStudent(cut)
 	for id := range enrolledIDs {
@@ -486,6 +486,18 @@ func (s *Service) Compute(ctx context.Context, actor lessonplan.Actor, q Query) 
 
 	// Recortes.
 	res.ByClass = groups(cut, cutUnits, graded, pending, min, func(u *unit) (string, string) { return u.c.ID, u.c.Name })
+	// Turma do recorte sem avaliação nenhuma também aparece, com "—": é a
+	// que mais precisa de atenção da coordenação.
+	listed := map[string]bool{}
+	for _, g := range res.ByClass {
+		listed[g.Key] = true
+	}
+	for _, c := range cutClasses {
+		if !listed[c.ID] {
+			res.ByClass = append(res.ByClass, Group{Key: c.ID, Label: c.Name})
+		}
+	}
+	sort.SliceStable(res.ByClass, func(i, j int) bool { return res.ByClass[i].Label < res.ByClass[j].Label })
 	res.BySubject = groups(cut, cutUnits, graded, pending, min, func(u *unit) (string, string) { return u.subject, u.subject })
 	res.ByGrade = groups(cut, cutUnits, graded, pending, min, func(u *unit) (string, string) { return u.c.Grade, u.c.Grade })
 	res.ByTeacher = groups(cut, cutUnits, graded, pending, min, func(u *unit) (string, string) { return u.teacher, u.teacher })
@@ -737,8 +749,8 @@ func assessmentRows(facts []fact, units map[*unit]bool, graded, pending map[*uni
 }
 
 // counts são as contagens da I-10 no recorte.
-func counts(classes map[string]*classroom.Class, q Query, scope access.Scope, userID string) (int, map[string]bool, int) {
-	nClasses := 0
+func counts(classes map[string]*classroom.Class, q Query, scope access.Scope, userID string) ([]*classroom.Class, map[string]bool, int) {
+	var inCut []*classroom.Class
 	students := map[string]bool{}
 	teachers := map[string]bool{}
 	for _, c := range classes {
@@ -765,14 +777,14 @@ func counts(classes map[string]*classroom.Class, q Query, scope access.Scope, us
 		if !hit && (q.Subject != "" || q.TeacherID != "" || scope == access.Own) {
 			continue
 		}
-		nClasses++
+		inCut = append(inCut, c)
 		for _, st := range c.Students {
 			if q.StudentID == "" || st.ID == q.StudentID {
 				students[st.ID] = true
 			}
 		}
 	}
-	return nClasses, students, len(teachers)
+	return inCut, students, len(teachers)
 }
 
 func enrolled(c *classroom.Class, studentID string) bool {
@@ -784,7 +796,9 @@ func enrolled(c *classroom.Class, studentID string) bool {
 	return false
 }
 
-func options(visible []*classroom.Class, active map[string]*classroom.Class) Options {
+// options são os valores dos filtros. O professor vê só os vínculos dele:
+// as outras disciplinas da turma dariam um relatório vazio.
+func options(visible []*classroom.Class, active map[string]*classroom.Class, scope access.Scope, userID string) Options {
 	o := Options{Classes: []Option{}, Subjects: []string{}, Grades: []string{}, Teachers: []Option{}}
 	subj, grades, teachers := map[string]bool{}, map[string]bool{}, map[string]bool{}
 	for _, c := range visible {
@@ -797,6 +811,9 @@ func options(visible []*classroom.Class, active map[string]*classroom.Class) Opt
 			o.Grades = append(o.Grades, c.Grade)
 		}
 		for _, t := range c.Teachers {
+			if scope == access.Own && t.TeacherID != userID {
+				continue
+			}
 			if !subj[t.Subject] {
 				subj[t.Subject] = true
 				o.Subjects = append(o.Subjects, t.Subject)

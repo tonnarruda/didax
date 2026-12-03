@@ -773,7 +773,7 @@ export default function ClassDetailPage() {
           {tab === 'boletim' && !isStudent && <ClassGradebook classId={id} subjects={subjects} />}
 
           {/* Indicadores da turma (F1-08): só a equipe; o aluno não vê indicadores. */}
-          {tab === 'desempenho' && !isStudent && <IndicatorsDashboard variant="class" classId={id} title="Desempenho da turma" />}
+          {tab === 'desempenho' && !isStudent && <IndicatorsDashboard variant="class" classId={id} title="Desempenho da turma" embedded />}
 
           {tab === 'ai' && (
             <>

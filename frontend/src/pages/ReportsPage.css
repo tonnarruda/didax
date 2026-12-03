@@ -198,7 +198,7 @@
   font-variant-numeric: tabular-nums;
 }
 
-.reports-table__alert td.num {
+.reports-table__neg {
   color: var(--negative-strong, #b01818);
   font-weight: var(--w-semibold);
 }

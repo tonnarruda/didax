@@ -113,7 +113,7 @@ func BuildReport(kind string, r *Result) *Report {
 	}
 	below := func(v *float64) bool { return v != nil && *v < r.MinGrade }
 	groupCols := func(first string) []ReportColumn {
-		return []ReportColumn{{Label: first, Weight: 3}, {Label: "Alunos", Numeric: true}, {Label: "Média", Numeric: true},
+		return []ReportColumn{{Label: first, Weight: 3}, {Label: "Com nota", Numeric: true}, {Label: "Média", Numeric: true},
 			{Label: "Em atenção", Numeric: true}, {Label: "Avaliações", Numeric: true}, {Label: "Corrigidas", Numeric: true}, {Label: "Pendentes", Numeric: true}}
 	}
 	groupRow := func(g Group, ref *Ref) ReportRow {
