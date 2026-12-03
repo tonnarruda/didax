@@ -1,5 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 
+import { useSkillDescriptions } from '../hooks/useSkillDescriptions.js'
+import { skillTitle } from '../lib/skillDescriptions.js'
 import {
   addChoice, addSkill, cleanItem, editChoice, itemProblems, markAnswer, removeChoice, removeSkill, setType, tfValue,
 } from '../lib/questionEdit.js'
@@ -22,6 +24,7 @@ const TYPES = [
 export default function QuestionEditor({ item, index, onChange, onDone, onRemove, locked = false }) {
   const [tried, setTried] = useState(false)
   const [skillDraft, setSkillDraft] = useState('')
+  const descriptions = useSkillDescriptions(item.skill_codes ?? [])
   const promptRef = useRef(null)
   // Como a questão estava ao abrir: voltar ao tipo original devolve as
   // alternativas e o gabarito, em vez de perdê-los na troca.
@@ -233,7 +236,7 @@ export default function QuestionEditor({ item, index, onChange, onDone, onRemove
         <span className="qedit__label" id={`qedit-bncc-${index}`}>BNCC</span>
         <div className="qedit__skills">
           {(item.skill_codes ?? []).map((code) => (
-            <span className="qcard__skill qedit__skill" key={code}>
+            <span className="qcard__skill qedit__skill qcard__skill--described" key={code} title={skillTitle(code, descriptions)}>
               {code}
               <button type="button" aria-label={`Remover ${code}`} onClick={() => set(removeSkill(item, code))}>×</button>
             </span>

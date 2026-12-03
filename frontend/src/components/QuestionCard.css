@@ -236,6 +236,11 @@
   font-weight: 600;
 }
 
+/* Chip com código BNCC: o tooltip (title) traz a descrição oficial. */
+.qcard__skill--described {
+  cursor: help;
+}
+
 .qcard__skill--missing {
   background: #fef3c7;
   color: #92400e;

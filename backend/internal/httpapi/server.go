@@ -451,6 +451,29 @@ func (s *Server) searchBNCC(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusOK, map[string]any{"items": []map[string]string{}})
 		return
 	}
+	// codes=EF05MA03,EF05MA04 devolve a descrição oficial dos códigos pedidos,
+	// para a tela mostrar o que cada habilidade significa ao passar o mouse.
+	// Código que não existe no catálogo não volta.
+	if raw := strings.TrimSpace(r.URL.Query().Get("codes")); raw != "" {
+		codes := strings.Split(raw, ",")
+		if len(codes) > 100 {
+			s.writeError(w, r, lessonplan.Invalid("no máximo 100 códigos",
+				lessonplan.FieldError{Field: "codes", Reason: "too_many"}))
+			return
+		}
+		out := make([]map[string]string, 0, len(codes))
+		seen := map[string]bool{}
+		for _, code := range codes {
+			skill, ok := s.bncc.Lookup(code)
+			if !ok || seen[skill.Code] {
+				continue
+			}
+			seen[skill.Code] = true
+			out = append(out, map[string]string{"code": skill.Code, "description": skill.Description})
+		}
+		writeJSON(w, http.StatusOK, map[string]any{"items": out})
+		return
+	}
 	q := strings.TrimSpace(r.URL.Query().Get("q"))
 	subject := strings.TrimSpace(r.URL.Query().Get("subject"))
 	grade := strings.TrimSpace(r.URL.Query().Get("grade"))

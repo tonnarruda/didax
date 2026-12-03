@@ -1,5 +1,8 @@
 import { useState } from 'react'
 
+import { useSkillDescriptions } from '../hooks/useSkillDescriptions.js'
+import { skillTitle } from '../lib/skillDescriptions.js'
+
 import { IconChevronDown, IconPencil, IconTrash } from './icons/Icons.jsx'
 import './QuestionCard.css'
 
@@ -112,6 +115,8 @@ export default function QuestionCard({
     ? ['Verdadeiro', 'Falso']
     : choices
   const isTake = mode === 'take'
+  // Só o código não diz nada ao professor: o tooltip mostra a descrição oficial.
+  const descriptions = useSkillDescriptions([...skills, ...suggestions], !isTake)
   const hideGabarito = isTake
   const points = Number(question.points)
   const hasStudentValue = String(value ?? '').trim() !== ''
@@ -242,7 +247,7 @@ export default function QuestionCard({
       {skills.length > 0 && !isTake && (
         <footer className="qcard__skills">
           {skills.map((code) => (
-            <span className="qcard__skill" key={code}>{code}</span>
+            <span className="qcard__skill qcard__skill--described" key={code} title={skillTitle(code, descriptions)}>{code}</span>
           ))}
         </footer>
       )}
@@ -256,7 +261,7 @@ export default function QuestionCard({
           <span className="qcard__suggestions-label">Sugestão da IA</span>
           {suggestions.map((code) => (
             <span className="qcard__suggestion" key={code}>
-              <span className="qcard__skill qcard__skill--suggested">{code}</span>
+              <span className="qcard__skill qcard__skill--suggested qcard__skill--described" title={skillTitle(code, descriptions)}>{code}</span>
               <button type="button" className="qcard__suggestion-btn" onClick={() => onAcceptSuggestion(code)} aria-label={`Aceitar ${code}`}>Aceitar</button>
               <button type="button" className="qcard__suggestion-btn qcard__suggestion-btn--ghost" onClick={() => onDismissSuggestion(code)} aria-label={`Descartar ${code}`}>Descartar</button>
             </span>
