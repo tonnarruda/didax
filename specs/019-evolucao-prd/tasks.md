@@ -235,9 +235,33 @@ São riscos que já existem em produção, ou que bloqueiam as fases seguintes. 
     - **Não verificado na tela:** a marca desligada na correção e na prova do aluno. Isso exige uma submissão de aluno; está coberto pelo valor padrão de `flagMissingSkills`.
   - [ ] O OpenAPI não documenta as rotas de questões. Isso fica para a F0-09 (módulo inteiro), não para uma rota isolada.
 
-- [ ] **F1-17 · Sugestão de habilidade pela IA com revisão humana** · M
-  - Hoje os códigos gerados pela IA vão direto para o banco de questões (`app/questions/service.go:146-153`).
-  - **Solução:** eles entram como `sugerida` e só viram `confirmada` depois que o professor aceita. O diagnóstico usa apenas as confirmadas.
+- [x] **F1-17 · Sugestão de habilidade pela IA com revisão humana** · M
+  - [x] **Campo novo** `SuggestedSkillCodes` / `suggested_skill_codes`, na questão do banco e na questão da avaliação (domínio, Mongo, memrepo e API).
+    - Só `skill_codes` conta: na cópia feita na correção (F0-08), no resultado por habilidade (F1-14) e no filtro "sem habilidade" (F1-16).
+    - Uma questão só com sugestão conta como sem habilidade.
+  - [x] **Geração por IA** (questões e avaliação): o código devolvido pela IA vira sugestão (`question.SplitAISkills`).
+    - Exceção: o código que o professor pediu no briefing nasce confirmado, porque a escolha foi dele.
+    - O código inventado continua sendo descartado (F1-15).
+  - [x] **Aceitar e descartar:** aceitar move o código para `skill_codes`; descartar só o tira da lista de sugestões.
+    - Uma sugestão que já foi confirmada sai da lista mesmo que o cliente não a tire (`question.PendingSuggestions`).
+    - As sugestões passam pelo catálogo (código inexistente sai).
+    - O aluno não vê as sugestões.
+  - [x] **Tela:** o cartão mostra "Sugestão da IA" (chip tracejado) com Aceitar e Descartar.
+    - No banco, a ação salva na hora.
+    - No editor, a ação vale ao salvar a avaliação.
+    - O seletor de questões do banco copia as sugestões para a prova.
+  - [x] Testes: serviço (pedida × sugerida, aceitar, aceitar só com `skill_codes`, descartar), Mongo real, HTTP e `questionEdit.test.js`.
+    - Falsificação: se aceitar não tirar a sugestão, ou se a IA gravar o código como confirmado, os testes falham.
+    - Três testes antigos foram ajustados de propósito: eles conferiam que o código da IA era gravado como confirmado.
+  - [x] **Verificação visual (2026-12-03):** 4 casos, todos aprovados.
+    - Sugestão separada da habilidade, com a mesma altura do chip confirmado, e a questão conta como sem habilidade.
+    - Aceitar no banco persiste depois de recarregar a página.
+    - Descartar remove a sugestão sem confirmar.
+    - No editor, aceitar a sugestão do item 2 atualiza o aviso para "questão 3", e o servidor grava o item 2 com `[EF05MA04]` e sem sugestões.
+  - [ ] **Dados existentes:** o que a IA gravou antes desta mudança continua como confirmado.
+    - Em produção, as 40 questões e 10 avaliações com código vieram, provavelmente, de geração por IA. Isso não foi verificado.
+    - Rebaixar esses códigos para sugestão é uma decisão de produto.
+  - [ ] O OpenAPI não documenta os campos (F0-09).
 
 **Fim da Fase 1:** as perguntas da §15 respondidas com a coordenação e a direção piloto, e o checklist da §16 completo.
 

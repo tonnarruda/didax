@@ -17,6 +17,7 @@ import QuestionBankPicker, { bankQuestionToItem } from '../components/QuestionBa
 import QuestionCard from '../components/QuestionCard.jsx'
 import QuestionEditor from '../components/QuestionEditor.jsx'
 import SkillResultsPanel from '../components/SkillResultsPanel.jsx'
+import { acceptSuggestion, dismissSuggestion } from '../lib/questionEdit.js'
 import { missingSkillsNotice } from '../lib/skillCoverage.js'
 import { IconChevronLeft, IconDownload, IconPlus, IconQuestionBank, IconSparkles } from '../components/icons/Icons.jsx'
 import ExportExamModal from '../components/ExportExamModal.jsx'
@@ -381,6 +382,8 @@ export default function AssessmentEditorPage() {
                   index={index}
                   showPoints
                   flagMissingSkills={!readOnly}
+                  onAcceptSuggestion={readOnly ? undefined : (code) => updateItem(index, acceptSuggestion(item, code))}
+                  onDismissSuggestion={readOnly ? undefined : (code) => updateItem(index, dismissSuggestion(item, code))}
                   onEdit={readOnly ? undefined : () => setEditingIndex(index)}
                   onRemove={readOnly || gradingLocked ? undefined : () => removeItem(index)}
                 />

@@ -87,6 +87,7 @@ func (s *Service) checkItemSkills(items []assessment.AssessmentItem, tolerated [
 			return nil, err
 		}
 		item.SkillCodes = codes
+		item.SuggestedSkillCodes, _ = ports.CheckSkillCodes(s.catalog, item.SuggestedSkillCodes)
 		out[i] = item
 	}
 	return out, nil
@@ -354,11 +355,13 @@ func (s *Service) Generate(ctx context.Context, actor lessonplan.Actor, in Gener
 	defaults := question.Input{Subject: in.Subject, Grade: in.Grade, Difficulty: primary}
 	for _, item := range generated {
 		item = question.SanitizeAI(item, defaults)
-		// Código que a IA inventou sai, como nos planos (P2.5).
-		item.SkillCodes, _ = ports.CheckSkillCodes(s.catalog, item.SkillCodes)
+		// Código que a IA inventou sai, como nos planos (P2.5). O resto vira
+		// sugestão, salvo o que o professor pediu no briefing (F1-17).
+		fromAI, _ := ports.CheckSkillCodes(s.catalog, item.SkillCodes)
+		confirmed, suggested := question.SplitAISkills(fromAI, gen.SkillCodes)
 		items = append(items, assessment.AssessmentItem{
 			Prompt: item.Prompt, Type: item.Type, Choices: item.Choices, Answer: item.Answer, Points: 1,
-			Difficulty: item.Difficulty, SkillCodes: item.SkillCodes,
+			Difficulty: item.Difficulty, SkillCodes: confirmed, SuggestedSkillCodes: suggested,
 		})
 	}
 	value, err := assessment.New(s.ids.NewID("asm"), actor.TenantID, actor.UserID, assessment.Input{
@@ -455,6 +458,7 @@ func stripAnswers(a *assessment.Assessment) *assessment.Assessment {
 		item.Answer = ""
 		item.Choices = append([]string(nil), item.Choices...)
 		item.SkillCodes = append([]string(nil), item.SkillCodes...)
+		item.SuggestedSkillCodes = nil // revisão interna do professor (F1-17)
 		out.Items[i] = item
 	}
 	return &out

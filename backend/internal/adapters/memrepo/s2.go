@@ -189,6 +189,7 @@ func cloneQuestion(value *question.Question) *question.Question {
 	out := *value
 	out.Choices = append([]string(nil), value.Choices...)
 	out.SkillCodes = append([]string(nil), value.SkillCodes...)
+	out.SuggestedSkillCodes = append([]string(nil), value.SuggestedSkillCodes...)
 	out.Tags = append([]string(nil), value.Tags...)
 	return &out
 }
@@ -200,6 +201,8 @@ func cloneAssessment(value *assessment.Assessment) *assessment.Assessment {
 	for i, item := range value.Items {
 		out.Items[i] = item
 		out.Items[i].Choices = append([]string(nil), item.Choices...)
+		out.Items[i].SkillCodes = append([]string(nil), item.SkillCodes...)
+		out.Items[i].SuggestedSkillCodes = append([]string(nil), item.SuggestedSkillCodes...)
 	}
 	if value.CountsForGrade != nil {
 		counts := *value.CountsForGrade

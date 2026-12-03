@@ -46,6 +46,9 @@ type AssessmentItem struct {
 	Points     float64
 	Difficulty question.Difficulty
 	SkillCodes []string
+	// SuggestedSkillCodes: sugestões da IA ainda não aceitas (F1-17). Não
+	// entram na correção nem no resultado por habilidade.
+	SuggestedSkillCodes []string
 }
 
 // Assessment representa uma avaliação.
@@ -270,6 +273,7 @@ func normalize(in Input) Input {
 		item.Answer = strings.TrimSpace(item.Answer)
 		item.Choices = cleanStrings(item.Choices)
 		item.SkillCodes = cleanStrings(item.SkillCodes)
+		item.SuggestedSkillCodes = question.PendingSuggestions(cleanStrings(item.SuggestedSkillCodes), item.SkillCodes)
 		items[i] = item
 	}
 	in.Items = items

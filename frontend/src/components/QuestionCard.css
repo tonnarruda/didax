@@ -241,6 +241,51 @@
   color: #92400e;
 }
 
+/* Sugestões da IA ainda não aceitas (F1-17): tracejado = ainda não conta. */
+.qcard__suggestions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.qcard__suggestions-label {
+  color: var(--text-muted, #475569);
+  font-size: 0.82rem;
+  font-weight: 600;
+}
+
+.qcard__suggestion {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.qcard__skill--suggested {
+  background: transparent;
+  border: 1px dashed #0284c7;
+  color: #075985;
+}
+
+.qcard__suggestion-btn {
+  min-height: 26px;
+  padding: 0 8px;
+  border: 1px solid #075985;
+  border-radius: 8px;
+  background: #075985;
+  color: #fff;
+  font: inherit;
+  font-size: 0.78rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.qcard__suggestion-btn--ghost {
+  border-color: var(--border-input, #cbd5e1);
+  background: transparent;
+  color: var(--text-muted, #475569);
+}
+
 .qcard__input {
   position: absolute;
   opacity: 0;

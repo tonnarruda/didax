@@ -123,8 +123,9 @@ func TestGeneratePreservaDificuldadeEBNCC(t *testing.T) {
 	if item.Difficulty != question.DifficultyMedium {
 		t.Fatalf("Difficulty = %q", item.Difficulty)
 	}
-	if len(item.SkillCodes) != 1 || item.SkillCodes[0] != "EF01MA08" {
-		t.Fatalf("SkillCodes = %#v", item.SkillCodes)
+	// F1-17: código que a IA trouxe e o professor não pediu fica como sugestão.
+	if len(item.SkillCodes) != 0 || len(item.SuggestedSkillCodes) != 1 || item.SuggestedSkillCodes[0] != "EF01MA08" {
+		t.Fatalf("SkillCodes = %#v, SuggestedSkillCodes = %#v", item.SkillCodes, item.SuggestedSkillCodes)
 	}
 }
 

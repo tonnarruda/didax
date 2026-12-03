@@ -1,6 +1,7 @@
 import { useState } from 'react'
 
 import * as questions from '../api/questions.js'
+import { acceptSuggestion, dismissSuggestion } from '../lib/questionEdit.js'
 import { listClasses } from '../api/classes.js'
 import GenerateExamForm, {
   blankGenerateForm,
@@ -136,6 +137,15 @@ export default function QuestionsListPage() {
   const filtering = Boolean(filters.q || filters.subject || filters.grade || filters.missing_skills || localFilters.type || localFilters.difficulty)
   const pager = usePagination(items, [filters.q, filters.subject, filters.grade, filters.missing_skills, localFilters.type, localFilters.difficulty].join('|'))
   const openNew = () => setEditing({ ...blankQuestion })
+  // Aceitar ou descartar uma sugestão da IA salva na hora (F1-17).
+  const reviewSuggestion = async (item, next) => {
+    try {
+      await questions.update(item.id, { skill_codes: next.skill_codes, suggested_skill_codes: next.suggested_skill_codes })
+      await reload()
+    } catch (err) {
+      setFeedback({ tone: 'error', text: err.userMessage || err.message })
+    }
+  }
   const clearFilters = () => {
     setFilters({ q: '', subject: '', grade: '', missing_skills: '' })
     setLocalFilters({ type: '', difficulty: '' })
@@ -213,6 +223,8 @@ export default function QuestionsListPage() {
                 index={pager.offset + index}
                 details={[item.subject, item.grade, typeLabel[item.type]]}
                 flagMissingSkills
+                onAcceptSuggestion={(code) => reviewSuggestion(item, acceptSuggestion(item, code))}
+                onDismissSuggestion={(code) => reviewSuggestion(item, dismissSuggestion(item, code))}
                 onEdit={() => setEditing({
                   ...item,
                   choices: [...(item.choices ?? [])],

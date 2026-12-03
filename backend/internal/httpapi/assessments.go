@@ -21,6 +21,8 @@ type assessmentItemRequest struct {
 	Points     float64             `json:"points"`
 	Difficulty question.Difficulty `json:"difficulty"`
 	SkillCodes []string            `json:"skill_codes"`
+	// Sugestões da IA ainda não aceitas (F1-17).
+	SuggestedSkillCodes []string `json:"suggested_skill_codes"`
 }
 
 type assessmentRequest struct {
@@ -108,6 +110,8 @@ type assessmentItemResponse struct {
 	Points     float64             `json:"points"`
 	Difficulty question.Difficulty `json:"difficulty,omitempty"`
 	SkillCodes []string            `json:"skill_codes"`
+	// SuggestedSkillCodes: sugestões da IA ainda não aceitas (F1-17).
+	SuggestedSkillCodes []string `json:"suggested_skill_codes"`
 }
 
 type assessmentResponse struct {
@@ -141,6 +145,7 @@ func toAssessmentItems(values []assessmentItemRequest) []assessment.AssessmentIt
 			QuestionID: value.QuestionID, Prompt: value.Prompt, Type: value.Type,
 			Choices: value.Choices, Answer: value.Answer, Points: value.Points,
 			Difficulty: value.Difficulty, SkillCodes: value.SkillCodes,
+			SuggestedSkillCodes: value.SuggestedSkillCodes,
 		})
 	}
 	return out
@@ -153,6 +158,7 @@ func newAssessmentResponse(value *assessment.Assessment) assessmentResponse {
 			QuestionID: item.QuestionID, Prompt: item.Prompt, Type: item.Type,
 			Choices: emptyStrings(item.Choices), Answer: item.Answer, Points: item.Points,
 			Difficulty: item.Difficulty, SkillCodes: emptyStrings(item.SkillCodes),
+			SuggestedSkillCodes: emptyStrings(item.SuggestedSkillCodes),
 		})
 	}
 	return assessmentResponse{

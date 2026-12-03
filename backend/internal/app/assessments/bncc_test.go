@@ -91,8 +91,9 @@ func TestGenerateAssessmentDropsInventedCodes(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, item := range got.Items {
-		if !reflect.DeepEqual(item.SkillCodes, []string{"EF05MA03"}) {
-			t.Fatalf("código inventado pela IA foi gravado: %v", item.SkillCodes)
+		// F1-17: o código real vira sugestão; o inventado some.
+		if len(item.SkillCodes) != 0 || !reflect.DeepEqual(item.SuggestedSkillCodes, []string{"EF05MA03"}) {
+			t.Fatalf("confirmadas %v, sugeridas %v: quer só EF05MA03 sugerida", item.SkillCodes, item.SuggestedSkillCodes)
 		}
 	}
 }

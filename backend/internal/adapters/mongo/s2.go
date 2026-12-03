@@ -35,9 +35,11 @@ type questionDoc struct {
 	Subject    string              `bson:"subject"`
 	Grade      string              `bson:"grade"`
 	SkillCodes []string            `bson:"skill_codes"`
-	Tags       []string            `bson:"tags"`
-	CreatedAt  time.Time           `bson:"created_at"`
-	UpdatedAt  time.Time           `bson:"updated_at"`
+	// Sugestões da IA ainda não aceitas (F1-17).
+	SuggestedSkillCodes []string  `bson:"suggested_skill_codes,omitempty"`
+	Tags                []string  `bson:"tags"`
+	CreatedAt           time.Time `bson:"created_at"`
+	UpdatedAt           time.Time `bson:"updated_at"`
 }
 
 type assessmentDoc struct {
@@ -70,6 +72,8 @@ type assessmentItemDoc struct {
 	Points     float64             `bson:"points"`
 	Difficulty question.Difficulty `bson:"difficulty,omitempty"`
 	SkillCodes []string            `bson:"skill_codes,omitempty"`
+	// Sugestões da IA ainda não aceitas (F1-17).
+	SuggestedSkillCodes []string `bson:"suggested_skill_codes,omitempty"`
 }
 
 // InsertQuestion grava uma questão.
@@ -259,7 +263,8 @@ func toQuestionDoc(value *question.Question) questionDoc {
 		ID: value.ID, TenantID: value.TenantID, OwnerID: value.OwnerID, Prompt: value.Prompt,
 		Type: value.Type, Choices: value.Choices, Answer: value.Answer, Difficulty: value.Difficulty,
 		Subject: value.Subject, Grade: value.Grade, SkillCodes: value.SkillCodes, Tags: value.Tags,
-		CreatedAt: value.CreatedAt, UpdatedAt: value.UpdatedAt,
+		SuggestedSkillCodes: value.SuggestedSkillCodes,
+		CreatedAt:           value.CreatedAt, UpdatedAt: value.UpdatedAt,
 	}
 }
 
@@ -268,7 +273,8 @@ func fromQuestionDoc(doc questionDoc) *question.Question {
 		ID: doc.ID, TenantID: doc.TenantID, OwnerID: doc.OwnerID, Prompt: doc.Prompt,
 		Type: doc.Type, Choices: doc.Choices, Answer: doc.Answer, Difficulty: doc.Difficulty,
 		Subject: doc.Subject, Grade: doc.Grade, SkillCodes: doc.SkillCodes, Tags: doc.Tags,
-		CreatedAt: doc.CreatedAt, UpdatedAt: doc.UpdatedAt,
+		SuggestedSkillCodes: doc.SuggestedSkillCodes,
+		CreatedAt:           doc.CreatedAt, UpdatedAt: doc.UpdatedAt,
 	}
 }
 
@@ -279,6 +285,7 @@ func toAssessmentDoc(value *assessment.Assessment) assessmentDoc {
 			QuestionID: item.QuestionID, Prompt: item.Prompt, Type: item.Type,
 			Choices: item.Choices, Answer: item.Answer, Points: item.Points,
 			Difficulty: item.Difficulty, SkillCodes: item.SkillCodes,
+			SuggestedSkillCodes: item.SuggestedSkillCodes,
 		})
 	}
 	return assessmentDoc{
@@ -297,6 +304,7 @@ func fromAssessmentDoc(doc assessmentDoc) *assessment.Assessment {
 			QuestionID: item.QuestionID, Prompt: item.Prompt, Type: item.Type,
 			Choices: item.Choices, Answer: item.Answer, Points: item.Points,
 			Difficulty: item.Difficulty, SkillCodes: item.SkillCodes,
+			SuggestedSkillCodes: item.SuggestedSkillCodes,
 		})
 	}
 	return &assessment.Assessment{

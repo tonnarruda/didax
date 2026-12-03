@@ -57,6 +57,7 @@ func (s *Service) Create(ctx context.Context, actor lessonplan.Actor, in CreateI
 		return nil, err
 	}
 	in.SkillCodes = codes
+	in.SuggestedSkillCodes, _ = ports.CheckSkillCodes(s.catalog, in.SuggestedSkillCodes)
 	value, err := question.New(s.ids.NewID("qst"), actor.TenantID, actor.UserID, in, s.clock.Now())
 	if err != nil {
 		return nil, err
@@ -108,6 +109,10 @@ func (s *Service) Update(ctx context.Context, actor lessonplan.Actor, id string,
 			return nil, err
 		}
 		in.SkillCodes = &codes
+	}
+	if in.SuggestedSkillCodes != nil {
+		suggested, _ := ports.CheckSkillCodes(s.catalog, *in.SuggestedSkillCodes)
+		in.SuggestedSkillCodes = &suggested
 	}
 	if err := value.Update(in, s.clock.Now()); err != nil {
 		return nil, err
@@ -170,8 +175,10 @@ func (s *Service) Generate(ctx context.Context, actor lessonplan.Actor, in Gener
 	defaults := question.Input{Subject: in.Subject, Grade: in.Grade, Difficulty: in.Difficulty}
 	for _, item := range generated {
 		item = question.SanitizeAI(item, defaults)
-		// Código que a IA inventou sai, como nos planos (P2.5).
-		item.SkillCodes, _ = ports.CheckSkillCodes(s.catalog, item.SkillCodes)
+		// Código que a IA inventou sai, como nos planos (P2.5). O resto vira
+		// sugestão, salvo o que o professor pediu no briefing (F1-17).
+		fromAI, _ := ports.CheckSkillCodes(s.catalog, item.SkillCodes)
+		item.SkillCodes, item.SuggestedSkillCodes = question.SplitAISkills(fromAI, in.SkillCodes)
 		value, err := question.New(s.ids.NewID("qst"), actor.TenantID, actor.UserID, item, s.clock.Now())
 		if err != nil {
 			return nil, lessonplan.AIInvalidOutput("questão inválida", err)

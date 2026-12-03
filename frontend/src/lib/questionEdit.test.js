@@ -2,7 +2,8 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 
 import {
-  addChoice, addSkill, cleanItem, editChoice, itemProblems, markAnswer, removeChoice, removeSkill, setType, tfValue,
+  acceptSuggestion, addChoice, addSkill, cleanItem, dismissSuggestion, editChoice, itemProblems, markAnswer, removeChoice,
+  removeSkill, setType, tfValue,
 } from './questionEdit.js'
 
 const mcq = { prompt: 'Quantas palmas?', type: 'mcq', choices: ['1', '2', '3'], answer: '2', points: 1, skill_codes: [] }
@@ -67,4 +68,12 @@ test('V/F: aceita o formato das provas antigas ("Verdadeiro"/"Falso")', () => {
   const old = { prompt: 'x', type: 'true_false', choices: ['Verdadeiro', 'Falso'], answer: 'Falso', points: 1 }
   assert.deepEqual(itemProblems(old), [])
   assert.deepEqual(cleanItem(old).choices, ['Verdadeiro', 'Falso'])
+})
+
+test('aceitar sugestão da IA move para as habilidades; descartar só tira (F1-17)', () => {
+  const item = { skill_codes: ['EF05MA02'], suggested_skill_codes: ['EF05MA03', 'EF05MA04'] }
+  assert.deepEqual(acceptSuggestion(item, 'EF05MA03'), { skill_codes: ['EF05MA02', 'EF05MA03'], suggested_skill_codes: ['EF05MA04'] })
+  assert.deepEqual(dismissSuggestion(item, 'EF05MA04'), { skill_codes: ['EF05MA02'], suggested_skill_codes: ['EF05MA03'] })
+  assert.deepEqual(acceptSuggestion({ skill_codes: ['X'], suggested_skill_codes: ['X'] }, 'X'), { skill_codes: ['X'], suggested_skill_codes: [] })
+  assert.equal(item.suggested_skill_codes.length, 2, 'não muta o item original')
 })
