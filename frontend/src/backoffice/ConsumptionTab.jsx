@@ -283,6 +283,9 @@ function ConsumptionTable({ rows, reference, current }) {
             <th>Escola</th>
             <th>Modo</th>
             <th className="num">Créditos usados</th>
+            <th className="num" title="Franquia mensal da escola a US$ 0,02 por crédito; não inclui pacotes">
+              Franquia (US$)
+            </th>
             <th>Uso da franquia</th>
             {current && (
               <th className="num" title="Sobra da franquia + pacotes válidos, a US$ 0,02 por crédito">
@@ -314,8 +317,10 @@ function ConsumptionTable({ rows, reference, current }) {
                 </td>
                 <td data-label="Créditos usados" className="num">
                   {formatCredits(s.used)} / {s.allowance ? formatCredits(s.allowance) : '—'}
-                  {s.credits > 0 && <span className="bo__cell-sub">{formatUSD(s.credits * reference)} em créditos</span>}
                   {extras.length > 0 && <span className="bo__cell-sub">{extras.join(' · ')}</span>}
+                </td>
+                <td data-label="Franquia (US$)" className="num">
+                  {s.allowance > 0 ? formatUSD(s.allowance * reference) : <span className="bo__muted">—</span>}
                 </td>
                 <td data-label="Uso da franquia" className="bo__cell-meter">
                   <CreditsMeter used={s.used} allowance={s.allowance} label={`Uso da franquia de ${s.school_name}`} />
