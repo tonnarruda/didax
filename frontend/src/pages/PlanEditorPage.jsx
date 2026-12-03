@@ -53,7 +53,7 @@ import { durationLabel, relativeDate, timeAgo } from '../lib/format.js'
 import { ANNUAL_AI_ACTIONS, annualMeta } from '../lib/annual.js'
 import AnnualPlanEditor from '../components/AnnualPlanEditor.jsx'
 import './PlanEditorPage.css'
-import { useAIBlocked } from '../hooks/useAICredits.jsx'
+import { useAIBlocked, useCreditCheck } from '../hooks/useAICredits.jsx'
 import AICost from '../components/AICost.jsx'
 import { useConfirm } from '../components/Confirm.jsx'
 
@@ -137,6 +137,13 @@ const AUTOSAVE_MS = 1500
 export default function PlanEditorPage() {
   const confirm = useConfirm()
   const aiBlocked = useAIBlocked()
+  const checkCredits = useCreditCheck()
+  // Confere o saldo antes de chamar a IA; sem crédito, avisa e não chama.
+  const creditsShort = async (feature) => {
+    const short = await checkCredits([{ feature }])
+    if (short) setFeedback({ tone: 'error', text: short })
+    return Boolean(short)
+  }
   const { id } = useParams()
   const navigate = useNavigate()
   const location = useLocation()
@@ -350,6 +357,9 @@ export default function PlanEditorPage() {
   }, [])
 
   const runAI = async (item, section = 'all', extra = '') => {
+    // Gerar slides ou avaliação a partir do plano só repassa: não cobra aqui.
+    const handoff = item.action === 'generate_slides' || item.action === 'generate_assessment'
+    if (!handoff && (await creditsShort('plano_revisar'))) return
     if (dirtyRef.current) await save()
     setAiBusy(item.key ?? item.action)
     setFeedback(null)
@@ -384,6 +394,8 @@ export default function PlanEditorPage() {
   // P3.3: adaptar um plano de aula cria uma versão separada, ligada ao
   // original, em vez de sobrescrever o plano. Se já existe, só abre.
   const runAdapt = async (item) => {
+    // Adaptação que já existe só abre, sem IA nem cobrança.
+    if (!adaptations.some((a) => a.action === item.action) && (await creditsShort('plano_revisar'))) return
     if (dirtyRef.current) await save()
     setAiBusy(item.key ?? item.action)
     setFeedback(null)
@@ -424,6 +436,7 @@ export default function PlanEditorPage() {
     ) {
       return
     }
+    if (await creditsShort('plano_gerar')) return
     if (dirtyRef.current) await save()
     setAiBusy('complete')
     setFeedback(null)

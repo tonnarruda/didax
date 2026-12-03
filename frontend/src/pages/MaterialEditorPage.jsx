@@ -15,7 +15,7 @@ import { useRole } from '../hooks/useRole.jsx'
 import { THEMES, blankSlide, bodyToSlides, isEmptySlide } from '../lib/slides.js'
 import { teacherOptions } from '../lib/teacherOptions.js'
 import './ModulePages.css'
-import { useAIBlocked } from '../hooks/useAICredits.jsx'
+import { useAIBlocked, useCreditCheck } from '../hooks/useAICredits.jsx'
 import AICost from '../components/AICost.jsx'
 
 const blank = { title: '', type: 'slides', subject: '', grade: '', class_ids: [], outline: [], body: '', slides: [], theme: 'classico', source_plan_id: '' }
@@ -37,6 +37,7 @@ const pickClass = (item) => ({ class_ids: item ? [item.id] : [], grade: item ? S
 
 export default function MaterialEditorPage() {
   const aiBlocked = useAIBlocked()
+  const checkCredits = useCreditCheck()
   const { id } = useParams()
   const isNew = id === 'novo'
   const navigate = useNavigate()
@@ -224,6 +225,12 @@ export default function MaterialEditorPage() {
   }
 
   const generate = async () => {
+    // Sem crédito para a ação, não chama a IA.
+    const short = await checkCredits([{ feature: 'material' }])
+    if (short) {
+      setFeedback({ tone: 'error', text: short })
+      return
+    }
     setBusy(true)
     try {
       const created = await materials.generate(payload())

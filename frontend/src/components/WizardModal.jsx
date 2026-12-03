@@ -306,7 +306,9 @@ const initialForm = {
 }
 
 export default function WizardModal() {
-  const { blocked: aiBlocked, reason: aiReason } = useAICredits()
+  const { blocked: aiBlocked, reason: aiReason, checkCredits } = useAICredits()
+  // Falta de crédito vista no clique: a IA nem é chamada.
+  const [creditMsg, setCreditMsg] = useState('')
   const navigate = useNavigate()
   const [step, setStep] = useState(0)
   const [form, setForm] = useState(initialForm)
@@ -578,7 +580,7 @@ export default function WizardModal() {
     return payload
   }
 
-  const goRefine = () => {
+  const goRefine = async () => {
     if (Object.keys(errors).length > 0) {
       setShowErrors(true)
       return
@@ -589,6 +591,12 @@ export default function WizardModal() {
       startGeneration()
       return
     }
+    // Confere o fluxo inteiro (perguntas + plano) antes da primeira cobrança:
+    // com saldo só para as perguntas, o crédito seria gasto e o plano não sairia.
+    const steps = questionsReused(buildWizardPayload()) ? [] : [{ feature: 'plano_perguntas' }]
+    const short = await checkCredits([...steps, { feature: 'plano_gerar' }])
+    setCreditMsg(short)
+    if (short) return
     setStep(1)
     loadQuestions()
   }
@@ -619,6 +627,9 @@ export default function WizardModal() {
 
   const startGeneration = async () => {
     if (aiBlocked) return
+    const short = await checkCredits([{ feature: annual ? 'plano_anual' : 'plano_gerar' }])
+    setCreditMsg(short)
+    if (short) return
     setStep(2)
     setGenActive(true)
     setGenDone(0)
@@ -789,6 +800,7 @@ export default function WizardModal() {
                   Salvar rascunho
                 </button>
                 {aiBlocked && <span className="ai-quota-hint">{aiReason === 'teacher' ? 'Você atingiu o seu limite mensal de IA.' : 'A cota de IA da escola acabou este mês.'}</span>}
+                {!aiBlocked && creditMsg && <span className="ai-quota-hint" role="alert">{creditMsg}</span>}
                 {annual ? (
                   <AICost feature="plano_anual" className="ai-cost--push" />
                 ) : (
@@ -806,9 +818,10 @@ export default function WizardModal() {
               </>
             ) : step === 1 ? (
               <>
-                <button type="button" className="btn btn--ghost" onClick={() => setStep(0)}>
+                <button type="button" className="btn btn--ghost" onClick={() => { setCreditMsg(''); setStep(0) }}>
                   Voltar ao briefing
                 </button>
+                {!aiBlocked && creditMsg && <span className="ai-quota-hint" role="alert">{creditMsg}</span>}
                 <AICost feature="plano_gerar" className="ai-cost--push" />
                 <button
                   type="button"
@@ -828,9 +841,10 @@ export default function WizardModal() {
               </>
             ) : (
               <>
-                <button type="button" className="btn btn--ghost" onClick={() => setStep(annual ? 0 : 1)}>
+                <button type="button" className="btn btn--ghost" onClick={() => { setCreditMsg(''); setStep(annual ? 0 : 1) }}>
                   {annual ? 'Voltar ao briefing' : 'Voltar ao refinamento'}
                 </button>
+                {!aiBlocked && creditMsg && <span className="ai-quota-hint" role="alert">{creditMsg}</span>}
                 <AICost feature={annual ? 'plano_anual' : 'plano_gerar'} className="ai-cost--push" />
                 <button type="button" className="btn btn--primary" onClick={startGeneration} disabled={aiBlocked}>
                   Tentar novamente

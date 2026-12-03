@@ -2,6 +2,7 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useRef, use
 
 import { ErrorCode, onAIQuotaExhausted } from '../api/client.js'
 import { getCredits } from '../api/credits.js'
+import { creditShortfall, flowCost } from '../lib/aiCredits.js'
 import { useAuth } from './useAuth.jsx'
 
 /**
@@ -9,7 +10,7 @@ import { useAuth } from './useAuth.jsx'
  * 5 minutos e quando a aba volta ao foco; um 402 em qualquer chamada marca a IA
  * como bloqueada na hora. Aluno não consulta (não usa IA).
  */
-const AICreditsContext = createContext({ blocked: false, reason: null, data: null, refresh: () => {} })
+const AICreditsContext = createContext({ blocked: false, reason: null, data: null, refresh: () => {}, checkCredits: async () => '' })
 
 const REFRESH_MS = 5 * 60 * 1000
 
@@ -20,6 +21,8 @@ export function AICreditsProvider({ children }) {
   // reason: 'school' (franquia e pacotes esgotados) ou 'teacher' (teto do professor, CR-18).
   const [reason, setReason] = useState(null)
   const ctrlRef = useRef(null)
+  const dataRef = useRef(null)
+  dataRef.current = data
 
   const refresh = useCallback(() => {
     if (!enabled) return
@@ -59,9 +62,31 @@ export function AICreditsProvider({ children }) {
     [refresh],
   )
 
+  /**
+   * Confere, no clique, se o saldo cobre a ação antes de chamar a IA. Busca o
+   * saldo na hora (o da tela pode ter até 5 minutos); sem rede, usa o último.
+   * steps: [{ feature, units }] do que a ação vai cobrar. Devolve a mensagem de
+   * falta de crédito, ou '' para seguir (o servidor continua decidindo).
+   */
+  const checkCredits = useCallback(
+    async (steps) => {
+      if (!enabled) return ''
+      let d = dataRef.current
+      try {
+        d = await getCredits()
+        setData(d)
+        setReason(d?.blocked ? 'school' : d?.teacher_blocked ? 'teacher' : null)
+      } catch {
+        // segue com o último saldo conhecido
+      }
+      return creditShortfall(d, flowCost(d?.credits_per_action, steps))
+    },
+    [enabled],
+  )
+
   const value = useMemo(
-    () => ({ blocked: enabled && Boolean(reason), reason: enabled ? reason : null, data, refresh }),
-    [enabled, reason, data, refresh],
+    () => ({ blocked: enabled && Boolean(reason), reason: enabled ? reason : null, data, refresh, checkCredits }),
+    [enabled, reason, data, refresh, checkCredits],
   )
   return <AICreditsContext.Provider value={value}>{children}</AICreditsContext.Provider>
 }
@@ -69,6 +94,11 @@ export function AICreditsProvider({ children }) {
 /** Saldo de créditos e bloqueio da IA. Fora do provider: nunca bloqueado. */
 export function useAICredits() {
   return useContext(AICreditsContext)
+}
+
+/** Atalho: a conferência de saldo antes de chamar a IA. */
+export function useCreditCheck() {
+  return useAICredits().checkCredits
 }
 
 /** Atalho: a IA está bloqueada para a escola. */

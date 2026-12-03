@@ -18,7 +18,7 @@ import { Banner, Field, Modal, ModalFeedback, Spinner } from '../components/ui.j
 import { useAsync } from '../hooks/useAsync.js'
 import { usePagination } from '../hooks/usePagination.js'
 import './ModulePages.css'
-import { useAIBlocked } from '../hooks/useAICredits.jsx'
+import { useAIBlocked, useCreditCheck } from '../hooks/useAICredits.jsx'
 import AICost from '../components/AICost.jsx'
 import { useConfirm } from '../components/Confirm.jsx'
 
@@ -31,6 +31,7 @@ const difficultyLabel = { easy: 'Fácil', medium: 'Médio', hard: 'Difícil' }
 
 export default function QuestionsListPage() {
   const confirm = useConfirm()
+  const checkCredits = useCreditCheck()
   const [filters, setFilters] = useState({ q: '', subject: '', grade: '' })
   // Tipo e dificuldade filtram no navegador: a API do banco só filtra por
   // texto, disciplina e série, e a lista já vem inteira (paginação local).
@@ -102,8 +103,14 @@ export default function QuestionsListPage() {
     const payload = toGeneratePayload(generateForm)
     delete payload.class_ids
     delete payload.rubric
-    setBusy(true)
     setModalError(null)
+    // Sem crédito para a ação, não chama a IA.
+    const short = await checkCredits([{ feature: 'questoes' }])
+    if (short) {
+      setModalError({ tone: 'error', text: short })
+      return
+    }
+    setBusy(true)
     setProgress(null)
     try {
       const result = await questions.generate(payload, undefined, (p) => setProgress((prev) => mergeProgress(prev, p)))

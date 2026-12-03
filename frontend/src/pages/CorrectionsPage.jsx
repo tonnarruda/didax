@@ -17,7 +17,7 @@ import { itemMax, legacyOpenTotal, openPointsFromScores, openPointsPayload, poin
 import { distinctMessages } from '../lib/scanBatches.js'
 import './ModulePages.css'
 import './CorrectionsPage.css'
-import { useAIBlocked } from '../hooks/useAICredits.jsx'
+import { useAIBlocked, useCreditCheck } from '../hooks/useAICredits.jsx'
 import AICost from '../components/AICost.jsx'
 
 function answerText(answer) {
@@ -46,6 +46,7 @@ function indexById(items = []) {
 
 export default function CorrectionsPage() {
   const aiBlocked = useAIBlocked()
+  const checkCredits = useCreditCheck()
   const { readOnly, isStudent } = useRole()
   const [filters, setFilters] = useState({ assessment_id: '', class_id: '', status: '' })
   const [selected, setSelected] = useState(null)
@@ -136,6 +137,12 @@ export default function CorrectionsPage() {
 
   const suggestFeedback = async () => {
     if (readOnly) return
+    // Sem crédito para a ação, não chama a IA.
+    const short = await checkCredits([{ feature: 'feedback' }])
+    if (short) {
+      setSelected((value) => ({ ...value, error: short }))
+      return
+    }
     setSelected((value) => ({ ...value, aiBusy: true, error: null }))
     try {
       const result = await corrections.suggestFeedback(selected.submission.id)
@@ -145,8 +152,16 @@ export default function CorrectionsPage() {
     }
   }
 
-  const autoGrade = async () => {
+  // usesAI: a prova tem discursiva para a IA pontuar; só objetivas não cobram.
+  const autoGrade = async (usesAI) => {
     if (readOnly) return
+    if (usesAI === true) {
+      const short = await checkCredits([{ feature: 'correcao_aberta' }])
+      if (short) {
+        setSelected((value) => ({ ...value, error: short }))
+        return
+      }
+    }
     setSelected((value) => ({ ...value, busy: true, error: null }))
     try {
       const graded = await corrections.autoGrade(selected.submission.id)
@@ -176,6 +191,10 @@ export default function CorrectionsPage() {
   }
 
   const runImport = async (payload) => {
+    // Cobra por arquivo: confere o lote inteiro antes de mandar para a IA. O
+    // modal mostra a mensagem do erro.
+    const short = await checkCredits([{ feature: 'correcao_scan', units: payload.files.length }])
+    if (short) throw new Error(short)
     setImportBusy(true)
     try {
       const result = await corrections.importScans(payload)
@@ -380,7 +399,7 @@ function CorrectionModal({ selected, readOnly, isStudent, onClose, onChange, onG
                 type="button"
                 disabled={selected.busy || selected.aiBusy || selected.assessmentLoading || Boolean(autoGradeBlocked) || (autoGradeUsesAI && aiBlocked)}
                 title={autoGradeBlocked ?? (autoGradeUsesAI ? 'Objetivas pelo gabarito; discursivas pontuadas pela IA comparando com o gabarito' : undefined)}
-                onClick={onAutoGrade}
+                onClick={() => onAutoGrade(autoGradeUsesAI)}
               >
                 {selected.busy ? <Spinner /> : null} Corrigir pelo gabarito
               </button>

@@ -24,7 +24,7 @@ import { useAsync } from '../hooks/useAsync.js'
 import { useRole } from '../hooks/useRole.jsx'
 import { assessmentKinds, countsByDefault, countsForGrade } from '../lib/format.js'
 import './ModulePages.css'
-import { useAIBlocked } from '../hooks/useAICredits.jsx'
+import { useAIBlocked, useCreditCheck } from '../hooks/useAICredits.jsx'
 import AICost from '../components/AICost.jsx'
 
 // counts_override: null segue o padrão do tipo; true/false é a escolha do professor.
@@ -44,6 +44,7 @@ const blankItem = {
 }
 
 export default function AssessmentEditorPage() {
+  const checkCredits = useCreditCheck()
   const { id } = useParams()
   const isNew = id === 'novo'
   const navigate = useNavigate()
@@ -177,8 +178,14 @@ export default function AssessmentEditorPage() {
 
   const runGenerate = async (event) => {
     event.preventDefault()
-    setBusy(true)
     setModalFeedback(null)
+    // Sem crédito para a ação, não chama a IA.
+    const short = await checkCredits([{ feature: 'prova' }])
+    if (short) {
+      setModalFeedback({ tone: 'error', text: short })
+      return
+    }
+    setBusy(true)
     setGenProgress(null)
     try {
       const created = await assessments.generate(

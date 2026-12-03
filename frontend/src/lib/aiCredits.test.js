@@ -115,7 +115,27 @@ test('créditos da escola: teto do professor', () => {
   assert.ok(parseCap('100001').error)
 })
 
-import { actionCosts, costLabel, flowCostLabel, teacherBalance } from './aiCredits.js'
+import { actionCosts, costLabel, creditShortfall, flowCost, flowCostLabel, teacherBalance } from './aiCredits.js'
+
+test('flowCost: soma as etapas cobradas, com unidades', () => {
+  const costs = { plano_perguntas: 1, plano_gerar: 7, correcao_scan: 2 }
+  assert.equal(flowCost(costs, [{ feature: 'plano_perguntas' }, { feature: 'plano_gerar' }]), 8)
+  assert.equal(flowCost(costs, [{ feature: 'correcao_scan', units: 5 }]), 10)
+  assert.ok(Number.isNaN(flowCost(costs, [{ feature: 'desconhecida' }])))
+  assert.ok(Number.isNaN(flowCost(undefined, [{ feature: 'plano_gerar' }])))
+})
+
+test('creditShortfall: fluxo que não cabe no saldo é recusado antes de cobrar', () => {
+  const teacher = { mode: 'ativo', my_remaining: 1, available: 500 }
+  assert.equal(creditShortfall(teacher, 8), 'Esta ação custa 8 créditos e você tem 1 crédito disponível. Fale com a coordenação.')
+  assert.equal(creditShortfall({ ...teacher, my_remaining: 3 }, 8), 'Esta ação custa 8 créditos e você tem 3 créditos disponíveis. Fale com a coordenação.')
+  assert.equal(creditShortfall({ ...teacher, my_remaining: 8 }, 8), '') // cabe exato
+  // Coordenação não tem teto: vale o saldo da escola.
+  assert.equal(creditShortfall({ mode: 'ativo', available: 2 }, 7), 'Esta ação custa 7 créditos e você tem 2 créditos disponíveis. Fale com a coordenação.')
+  assert.equal(creditShortfall({ ...teacher, mode: 'sombra' }, 8), '') // sombra não bloqueia
+  assert.equal(creditShortfall(null, 8), '') // saldo desconhecido: o servidor decide
+  assert.equal(creditShortfall(teacher, undefined), '')
+})
 
 test('flowCostLabel: plano de aula mostra o custo total do fluxo', () => {
   assert.equal(flowCostLabel(1, 7), '8 créditos')

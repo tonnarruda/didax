@@ -273,6 +273,31 @@ export function flowCostLabel(now, next) {
   return costLabel(parts.reduce((a, b) => a + b, 0))
 }
 
+/**
+ * Falta de crédito para um fluxo inteiro, antes da primeira cobrança: o
+ * assistente do plano cobra as perguntas e depois o plano, e o servidor vê cada
+ * cobrança sozinha. Sem a checagem, 1 crédito paga as perguntas e o plano bate
+ * no limite. Devolve a mensagem, ou '' quando cabe, no modo sombra (não
+ * bloqueia) ou sem saldo conhecido (o servidor decide).
+ */
+export function creditShortfall(data, cost) {
+  if (!data || data.mode !== 'ativo' || !Number.isFinite(cost) || cost <= 0) return ''
+  const left = Number.isFinite(data.my_remaining) ? data.my_remaining : data.available
+  if (!Number.isFinite(left) || left >= cost) return ''
+  const have = left === 1 ? '1 crédito disponível' : `${formatCredits(Math.max(left, 0))} créditos disponíveis`
+  return `Esta ação custa ${costLabel(cost)} e você tem ${have}. Fale com a coordenação.`
+}
+
+/**
+ * Custo total das etapas que uma ação vai cobrar, pela tabela do servidor.
+ * steps: [{ feature, units = 1 }]. NaN se faltar o preço de alguma etapa (aí
+ * não se bloqueia por suposição).
+ */
+export function flowCost(costs, steps = []) {
+  if (!costs) return NaN
+  return steps.reduce((sum, { feature, units = 1 }) => sum + (Number.isFinite(costs[feature]) ? costs[feature] * units : NaN), 0)
+}
+
 /** Lista de custos para mostrar ao professor; ignora ação sem preço no servidor. */
 export function actionCosts(costs) {
   if (!costs) return []
