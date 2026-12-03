@@ -19,7 +19,7 @@ export function percent(value) {
 }
 
 /** Variantes do painel: o que cada papel vê. */
-export const VARIANTS = ['teacher', 'coordinator', 'director']
+export const VARIANTS = ['teacher', 'coordinator', 'director', 'class']
 
 /**
  * Cartões do topo. Professor (F1-09): alunos, avaliações, atividades,
@@ -55,6 +55,13 @@ export function kpis(variant, data) {
       ]
     case 'coordinator':
       return [classes, teachers, students, average, attention]
+    case 'class':
+      return [
+        { ...students, sub: 'matriculados na turma' },
+        { id: 'exams', label: 'Avaliações', value: String(o.exams ?? 0), sub: 'provas e simulados' },
+        { id: 'activities', label: 'Atividades', value: String(o.activities ?? 0), sub: 'trabalhos e atividades' },
+        graded, average, attention,
+      ]
     default:
       return [classes, students, teachers, average, attention,
         { id: 'rate', label: 'Correção', value: percent(o.correction_rate), sub: `${o.graded ?? 0} corrigida(s), ${o.pending ?? 0} pendente(s)` }]
@@ -68,6 +75,8 @@ export function sections(variant) {
       return ['classes', 'attention']
     case 'coordinator':
       return ['classes', 'subjects', 'distribution', 'attention']
+    case 'class':
+      return ['subjects', 'attention', 'evolution', 'difficult']
     default:
       return ['evolution', 'grades', 'subjects', 'classes', 'difficult']
   }

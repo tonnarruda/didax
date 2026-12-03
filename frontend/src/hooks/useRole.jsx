@@ -14,6 +14,8 @@ export function useRole() {
     const isStudent = role === 'aluno'
     // Direção (F1-01): área própria, só leitura da escola inteira.
     const isDirector = role === 'diretor'
+    // Coordenação com turmas atribuídas (F1-01b) vê só elas.
+    const scoped = isCoordinator && Boolean(user?.scoped)
     const area = isStudent ? 'aluno' : isCoordinator ? 'coordenador' : isDirector ? 'diretor' : 'professor'
     return {
       area,
@@ -21,10 +23,13 @@ export function useRole() {
       isStudent,
       isDirector,
       readOnly: isCoordinator || isStudent || isDirector,
+      scoped,
+      /** "da escola" ou, com recorte, "das suas turmas" (subtítulos de lista). */
+      scopeLabel: scoped ? 'das suas turmas' : 'da escola',
       basePath: { coordenador: '/coordenador', aluno: '/aluno', diretor: '/diretor' }[area] ?? '',
       href: (path) => hrefForRole(area, path),
     }
-  }, [role])
+  }, [role, user?.scoped])
 }
 
 /** Mantido por compatibilidade. */

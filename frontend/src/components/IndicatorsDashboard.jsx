@@ -13,10 +13,10 @@ import './IndicatorsDashboard.css'
  * Lê GET /v1/analytics; abre no período atual, com seletor para outro
  * período ou o ano todo. As contas são do serviço único (F1-08).
  */
-export default function IndicatorsDashboard({ variant = 'teacher', title = 'Indicadores' }) {
+export default function IndicatorsDashboard({ variant = 'teacher', title = 'Indicadores', classId = '' }) {
   const { href } = useRole()
   const [period, setPeriod] = useState('')
-  const { data, error, loading, reload } = useAsync((signal) => getAnalytics({ period }, signal), { deps: [period] })
+  const { data, error, loading, reload } = useAsync((signal) => getAnalytics({ period, classId }, signal), { deps: [period, classId] })
 
   return (
     <section className="card indicators" aria-label={title} data-testid={`indicators-${variant}`}>
@@ -36,7 +36,7 @@ export default function IndicatorsDashboard({ variant = 'teacher', title = 'Indi
               {(data?.periods ?? []).map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
             </select>
           </label>
-          <Link className="panel-head__link" to={href('/relatorios')}>Ver relatórios</Link>
+          <Link className="panel-head__link" to={href(classId ? `/relatorios?turma=${encodeURIComponent(classId)}` : '/relatorios')}>Ver relatórios</Link>
         </div>
       </header>
 

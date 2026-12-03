@@ -412,6 +412,12 @@ São riscos que já existem em produção, ou que bloqueiam as fases seguintes. 
   - **Aceite:** um teste compara os números da tela com os do PDF para os mesmos filtros.
   - **Feito (2026-12-03):** `GET /v1/analytics/reports/{kind}/pdf` desenha o mesmo `Report` com o item novo `pdfdoc.Table` (cabeçalho repetido a cada página, linhas abaixo do corte em vermelho). Botão "Baixar PDF" em Relatórios, com os filtros da tela.
     - **Aceite:** `TestReportPDFMatchesScreen` confere, para os seis relatórios, que cada célula da resposta da API aparece no PDF, na ordem; a falsificação (trocar uma média) faz o teste falhar.
+  - **Fechamento da Onda 4 (2026-12-03):**
+    - Rotas de indicadores documentadas no OpenAPI (`/analytics`, `/analytics/reports/{kind}` e `/pdf`).
+    - Turma ganhou a aba **Desempenho** (só equipe), com o mesmo painel filtrado pela turma. A página da turma não pede mais o resumo antigo: o aluno recebia 403 nele a cada visita desde a F1-08. O componente `ClassAnalytics` saiu; `/v1/reports/summary` fica só por compatibilidade.
+    - A recusa (403) mostra o motivo enviado pelo servidor, e não a mensagem genérica.
+    - A coordenação com turmas atribuídas vê "das suas turmas" nos subtítulos das listas, e não "da escola" (a sessão traz `scoped`).
+    - Os links não saem mais sublinhados por padrão (menu, títulos, botões); link solto no texto continua sublinhado.
   - **Verificação no navegador das F1-09 a F1-13 pendente:** precisa entrar com usuários de teste, e a leitura da senha de teste foi bloqueada pela permissão do ambiente nesta sessão.
 
 ### BNCC

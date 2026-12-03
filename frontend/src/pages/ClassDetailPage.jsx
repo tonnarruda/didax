@@ -15,7 +15,7 @@ import {
 import * as assessmentsApi from '../api/assessments.js'
 import * as materialsApi from '../api/materials.js'
 import * as correctionsApi from '../api/corrections.js'
-import { getSummary } from '../api/reports.js'
+import IndicatorsDashboard from '../components/IndicatorsDashboard.jsx'
 import { useAsync } from '../hooks/useAsync.js'
 import { PanelEmpty, PanelError, PanelLoading } from '../components/PanelState.jsx'
 import { Banner, Field, Modal, ModalFeedback, Spinner, StatusBadge } from '../components/ui.jsx'
@@ -47,6 +47,7 @@ const TABS = [
   { id: 'students', label: 'Alunos', staffOnly: true },
   { id: 'grades', label: 'Notas' },
   { id: 'boletim', label: 'Boletim', staffOnly: true },
+  { id: 'desempenho', label: 'Desempenho', staffOnly: true },
   { id: 'ai', label: 'Uso de IA', staffOnly: true },
   { id: 'attendance', label: 'Frequência' },
 ]
@@ -96,7 +97,6 @@ export default function ClassDetailPage() {
   const classAssessments = useAsync((signal) => assessmentsApi.list({ class_id: id }, signal), { deps: [id] })
   const classMaterials = useAsync((signal) => materialsApi.list({ class_id: id }, signal), { deps: [id] })
   const classGrades = useAsync((signal) => correctionsApi.list({ class_id: id }, signal), { deps: [id] })
-  const classReport = useAsync((signal) => getSummary({ classId: id }, signal), { deps: [id] })
 
   const term = useAsync((signal) => getTerm('', signal), { deps: [] })
   const assessmentHistory = classAssessmentHistory(
@@ -772,25 +772,18 @@ export default function ClassDetailPage() {
 
           {tab === 'boletim' && !isStudent && <ClassGradebook classId={id} subjects={subjects} />}
 
+          {/* Indicadores da turma (F1-08): só a equipe; o aluno não vê indicadores. */}
+          {tab === 'desempenho' && !isStudent && <IndicatorsDashboard variant="class" classId={id} title="Desempenho da turma" />}
+
           {tab === 'ai' && (
             <>
               <header className="class-panel__head">
                 <h2 className="class-panel__title">Uso de IA</h2>
                 <Link className="btn btn--ghost" to={href('/relatorios')}>Ver relatórios</Link>
               </header>
-              {classReport.loading && <PanelLoading rows={2} />}
-              {classReport.error && <PanelError error={classReport.error} onRetry={classReport.reload} />}
-              {!classReport.loading && !classReport.error && (
-                <div className="class-overview">
-                  <div className="class-overview__stat">
-                    <strong>{scoreLabel(classReport.data?.avg_score)}</strong>
-                    <span>média atual da turma</span>
-                  </div>
-                  <p className="class-empty__text">
-                    Gerações de plano, avaliação e materiais aparecem nos módulos correspondentes.
-                  </p>
-                </div>
-              )}
+              <p className="class-empty__text">
+                Gerações de plano, avaliação e materiais aparecem nos módulos correspondentes. O desempenho da turma está na aba Desempenho.
+              </p>
             </>
           )}
         </section>

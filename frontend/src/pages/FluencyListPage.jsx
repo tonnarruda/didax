@@ -21,7 +21,7 @@ const modalityLabel = {
 export default function FluencyListPage() {
   const classListLabel = useClassNames()
   const navigate = useNavigate()
-  const { readOnly, href, isStudent } = useRole()
+  const { readOnly, href, isStudent, scopeLabel } = useRole()
   const [filters, setFilters] = useState({ status: '', modality: '' })
   const { data, error, loading, reload } = useAsync(
     (signal) => fluency.listTasks(filters, signal),
@@ -39,7 +39,7 @@ export default function FluencyListPage() {
             {isStudent
               ? 'Leia em voz alta e acompanhe seu nível de fluência.'
               : readOnly
-                ? 'Consulte as tarefas de fluência da escola.'
+                ? `Consulte as tarefas de fluência ${scopeLabel}.`
                 : 'Crie ditados ou textos curtos e acompanhe a leitura dos alunos.'}
           </p>
         </div>

@@ -77,3 +77,9 @@ test('evolução: período sem nota fica sem barra, não com zero', () => {
   assert.equal(cols[2].below, true)
   assert.equal(cols[2].current, true)
 })
+
+test('aba Desempenho da turma: contagens da turma, sem tabela de turmas', () => {
+  assert.deepEqual(kpis('class', data).map((c) => c.id), ['students', 'exams', 'activities', 'graded', 'average', 'attention'])
+  assert.equal(kpis('class', data)[0].sub, 'matriculados na turma')
+  assert.deepEqual(sections('class'), ['subjects', 'attention', 'evolution', 'difficult'])
+})

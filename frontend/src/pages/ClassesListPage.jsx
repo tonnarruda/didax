@@ -20,7 +20,7 @@ import { useConfirm } from '../components/Confirm.jsx'
 export default function ClassesListPage() {
   const confirm = useConfirm()
   const navigate = useNavigate()
-  const { readOnly, href, isStudent } = useRole()
+  const { readOnly, href, isStudent, scoped } = useRole()
   // Arquivadas ficam fora até pedir (F1-03).
   const [showArchived, setShowArchived] = useState(false)
   const { data, error, loading, reload } = useAsync((signal) => listClasses(signal, { archived: showArchived }), { deps: [showArchived] })
@@ -84,7 +84,7 @@ export default function ClassesListPage() {
             <p className="page-head__subtitle">
               {isStudent
                 ? 'Sua turma e as disciplinas que você cursa.'
-                : readOnly ? 'Consulte as turmas da escola.' : 'Organize alunos e acompanhe cada turma.'}
+                : readOnly ? (scoped ? 'Consulte as suas turmas.' : 'Consulte as turmas da escola.') : 'Organize alunos e acompanhe cada turma.'}
             </p>
           </div>
           <div className="module-actions">

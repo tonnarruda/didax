@@ -52,6 +52,10 @@ tags:
   - name: IA
     description: Geração e transformação de conteúdo por IA.
   - name: Exportação
+  - name: Indicadores
+    description: |
+      Serviço único de indicadores (F1-08), relatórios (F1-12) e PDF (F1-13).
+      Definições em `specs/019-evolucao-prd/indicadores.md`.
   - name: Sistema
 
 security:
@@ -238,6 +242,91 @@ paths:
         '404': { $ref: '#/components/responses/NotFound' }
         '409': { description: 'Os créditos de quem envia mudaram durante a transferência; tente de novo' }
         '422': { $ref: '#/components/responses/ValidationFailed' }
+  /analytics:
+    get:
+      tags: [Indicadores]
+      summary: Indicadores do recorte
+      description: |
+        F1-08. Calculados na hora (sem defasagem). O professor vê as turmas e
+        disciplinas dele; a coordenação, as turmas atribuídas (sem atribuição,
+        a escola); direção e administração, a escola; o aluno recebe 403.
+        `empty: true` quando nenhum aluno tem nota válida no recorte.
+      parameters:
+        - { name: period, in: query, schema: { type: string }, description: 'Vazio = período atual; `2026-2` = um período; `2026` = o ano todo.' }
+        - { name: class_id, in: query, schema: { type: string }, description: Turma. Turma encerrada ou arquivada só aparece pedida aqui. }
+        - { name: subject, in: query, schema: { type: string }, description: Disciplina da turma (F1-02), sem diferenciar maiúsculas. }
+        - { name: grade, in: query, schema: { type: string }, description: Série da turma. }
+        - { name: teacher_id, in: query, schema: { type: string }, description: Professor que dá a disciplina na turma. }
+        - { name: student_id, in: query, schema: { type: string }, description: Aluno (só as avaliações que ele recebeu). }
+        - { name: assessment_id, in: query, schema: { type: string } }
+      responses:
+        '200':
+          description: Indicadores
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Analytics' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '422': { $ref: '#/components/responses/ValidationFailed' }
+
+  /analytics/reports/{kind}:
+    get:
+      tags: [Indicadores]
+      summary: Relatório em tabela
+      description: |
+        F1-12. Um dos seis relatórios, montado só a partir dos indicadores, com
+        as células já formatadas. A tela e o PDF desenham a mesma tabela.
+      parameters:
+        - { name: period, in: query, schema: { type: string }, description: 'Vazio = período atual; `2026-2` = um período; `2026` = o ano todo.' }
+        - { name: class_id, in: query, schema: { type: string }, description: Turma. Turma encerrada ou arquivada só aparece pedida aqui. }
+        - { name: subject, in: query, schema: { type: string }, description: Disciplina da turma (F1-02), sem diferenciar maiúsculas. }
+        - { name: grade, in: query, schema: { type: string }, description: Série da turma. }
+        - { name: teacher_id, in: query, schema: { type: string }, description: Professor que dá a disciplina na turma. }
+        - { name: student_id, in: query, schema: { type: string }, description: Aluno (só as avaliações que ele recebeu). }
+        - { name: assessment_id, in: query, schema: { type: string } }
+        - name: kind
+          in: path
+          required: true
+          schema: { type: string, enum: [turma, disciplina, aluno, avaliacao, professor, evolucao] }
+      responses:
+        '200':
+          description: Relatório
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AnalyticsReport' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '422': { $ref: '#/components/responses/ValidationFailed' }
+
+  /analytics/reports/{kind}/pdf:
+    get:
+      tags: [Indicadores, Exportação]
+      summary: Relatório em PDF
+      description: F1-13. O mesmo relatório de `/analytics/reports/{kind}`, com os mesmos filtros, em PDF.
+      parameters:
+        - { name: period, in: query, schema: { type: string }, description: 'Vazio = período atual; `2026-2` = um período; `2026` = o ano todo.' }
+        - { name: class_id, in: query, schema: { type: string }, description: Turma. Turma encerrada ou arquivada só aparece pedida aqui. }
+        - { name: subject, in: query, schema: { type: string }, description: Disciplina da turma (F1-02), sem diferenciar maiúsculas. }
+        - { name: grade, in: query, schema: { type: string }, description: Série da turma. }
+        - { name: teacher_id, in: query, schema: { type: string }, description: Professor que dá a disciplina na turma. }
+        - { name: student_id, in: query, schema: { type: string }, description: Aluno (só as avaliações que ele recebeu). }
+        - { name: assessment_id, in: query, schema: { type: string } }
+        - name: kind
+          in: path
+          required: true
+          schema: { type: string, enum: [turma, disciplina, aluno, avaliacao, professor, evolucao] }
+      responses:
+        '200':
+          description: Arquivo PDF (`Content-Disposition` com o nome)
+          content:
+            application/pdf:
+              schema: { type: string, format: binary }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+
   /bncc/skills:
     get:
       tags: [Planos]
@@ -1285,6 +1374,89 @@ components:
               retryable: false
 
   schemas:
+    AnalyticsStats:
+      type: object
+      properties:
+        average: { type: number, nullable: true, description: 'Média do grupo (I-02): média das médias dos alunos; nula sem nota.' }
+        students: { type: integer, description: Alunos com nota válida. }
+        attention: { type: integer, description: 'Alunos abaixo da média mínima do ano letivo (I-04).' }
+        assessments: { type: integer }
+        graded: { type: integer }
+        pending: { type: integer }
+    AnalyticsGroup:
+      allOf:
+        - $ref: '#/components/schemas/AnalyticsStats'
+        - type: object
+          properties:
+            key: { type: string }
+            label: { type: string }
+    AnalyticsPeriod:
+      type: object
+      properties:
+        id: { type: string, example: '2026-2' }
+        name: { type: string, example: 2º bimestre }
+    Analytics:
+      type: object
+      description: Indicadores I-01 a I-10 do catálogo.
+      properties:
+        updated_at: { type: string, format: date-time }
+        year: { type: integer }
+        period: { $ref: '#/components/schemas/AnalyticsPeriod' }
+        periods: { type: array, items: { $ref: '#/components/schemas/AnalyticsPeriod' } }
+        min_grade: { type: number }
+        filters: { type: object }
+        options: { type: object, description: Turmas, disciplinas, séries e professores que o ator vê, para os filtros. }
+        empty: { type: boolean }
+        overview:
+          allOf:
+            - $ref: '#/components/schemas/AnalyticsStats'
+            - type: object
+              properties:
+                exams: { type: integer, description: Provas e simulados. }
+                activities: { type: integer, description: Trabalhos e atividades. }
+                correction_rate: { type: number, nullable: true }
+                classes: { type: integer }
+                enrolled: { type: integer }
+                teachers: { type: integer }
+                inactive_classes: { type: integer }
+        distribution:
+          type: array
+          items: { type: object, properties: { label: { type: string }, min: { type: number }, max: { type: number }, count: { type: integer } } }
+        by_class: { type: array, items: { $ref: '#/components/schemas/AnalyticsGroup' } }
+        by_subject: { type: array, items: { $ref: '#/components/schemas/AnalyticsGroup' } }
+        by_grade: { type: array, items: { $ref: '#/components/schemas/AnalyticsGroup' } }
+        by_teacher: { type: array, items: { $ref: '#/components/schemas/AnalyticsGroup' } }
+        by_assessment: { type: array, items: { type: object } }
+        students: { type: array, items: { type: object } }
+        attention: { type: array, items: { type: object } }
+        difficult: { type: array, items: { type: object } }
+        evolution:
+          type: array
+          items: { type: object, properties: { period_id: { type: string }, name: { type: string }, average: { type: number, nullable: true }, students: { type: integer }, attention: { type: integer } } }
+    AnalyticsReport:
+      type: object
+      properties:
+        kind: { type: string }
+        title: { type: string }
+        subtitle: { type: string }
+        updated_at: { type: string, format: date-time }
+        period: { $ref: '#/components/schemas/AnalyticsPeriod' }
+        periods: { type: array, items: { $ref: '#/components/schemas/AnalyticsPeriod' } }
+        min_grade: { type: number }
+        empty: { type: boolean }
+        student_name: { type: string }
+        summary: { type: array, items: { type: object, properties: { label: { type: string }, value: { type: string } } } }
+        columns: { type: array, items: { type: object, properties: { label: { type: string }, numeric: { type: boolean } } } }
+        rows:
+          type: array
+          items:
+            type: object
+            properties:
+              key: { type: string }
+              ref: { type: object, properties: { type: { type: string, enum: [class, assessment, student] }, id: { type: string } } }
+              cells: { type: array, items: { type: string } }
+              alert: { type: boolean }
+        note: { type: string }
     AICredits:
       type: object
       description: Saldo de créditos de IA da escola no mês (SPEC-018 CR-11).

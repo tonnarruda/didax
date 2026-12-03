@@ -110,6 +110,13 @@ func TestCoordinatorScope(t *testing.T) {
 	if len(risk) != 2 {
 		t.Fatalf("alunos em risco da coordenação = %d, quer 2 (sem o da 7º A)", len(risk))
 	}
+	// A sessão avisa a tela que há recorte ("das suas turmas", não "da escola").
+	if me := decode(t, a.doAs(http.MethodGet, "/v1/auth/me", nil, coord)); me["scoped"] != true {
+		t.Fatalf("auth/me da coordenação com turmas = %v, quer scoped", me)
+	}
+	if me := decode(t, a.do(http.MethodGet, "/v1/auth/me", nil)); me["scoped"] != nil {
+		t.Fatalf("auth/me do professor = %v, sem scoped", me)
+	}
 	// F1-10: as contagens da coordenação vêm dos indicadores, no recorte dela.
 	if ind := decode(t, a.doAs(http.MethodGet, "/v1/analytics", nil, coord)); ind["overview"].(map[string]any)["classes"].(float64) != 2 {
 		t.Fatalf("turmas no painel da coordenação = %v", ind["overview"])

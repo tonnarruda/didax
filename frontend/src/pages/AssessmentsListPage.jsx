@@ -17,7 +17,7 @@ import { useConfirm } from '../components/Confirm.jsx'
 export default function AssessmentsListPage() {
   const confirm = useConfirm()
   const navigate = useNavigate()
-  const { readOnly, href, isStudent } = useRole()
+  const { readOnly, href, isStudent, scopeLabel } = useRole()
   const [filters, setFilters] = useState({ q: '', subject: '', grade: '', status: '' })
   const [feedback, setFeedback] = useState(null)
   const { data, error, loading, reload } = useAsync(
@@ -65,7 +65,7 @@ export default function AssessmentsListPage() {
             {isStudent
               ? 'Faça suas provas e acompanhe o envio.'
               : readOnly
-                ? 'Consulte as avaliações da escola.'
+                ? `Consulte as avaliações ${scopeLabel}.`
                 : 'Crie, edite e publique avaliações.'}
           </p>
         </div>
