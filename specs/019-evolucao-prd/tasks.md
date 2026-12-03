@@ -400,13 +400,19 @@ São riscos que já existem em produção, ou que bloqueiam as fases seguintes. 
 
 ### Relatórios
 
-- [ ] **F1-12 · Seis relatórios do PRD §6.3** · G · depende de F1-08
+- [x] **F1-12 · Seis relatórios do PRD §6.3** · G · depende de F1-08
   - Os relatórios são por turma, por disciplina, por aluno (visão do professor), por avaliação, por professor e de evolução por período.
   - Todos usam o serviço de indicadores (sem consulta própria).
-- [ ] **F1-13 · Exportação de relatório em PDF** · M
+  - **Feito (2026-12-03):** `analytics.BuildReport` monta cada relatório como tabela (células já formatadas) a partir do `Result`; `GET /v1/analytics/reports/{kind}` (`turma`, `disciplina`, `aluno`, `avaliacao`, `professor`, `evolucao`), com os filtros de período, turma, disciplina, professor e aluno.
+    - **Tela:** Relatórios ganhou as seis abas, os filtros na URL e a tabela da API. A linha da turma abre a turma; a da avaliação abre a avaliação; a do aluno mostra as notas dele por avaliação. O relatório por avaliação lista o ID. A cobertura BNCC continua abaixo, com os filtros dela.
+    - O resumo antigo (`/v1/reports/summary`) fica só para a aba Desempenho da turma.
+- [x] **F1-13 · Exportação de relatório em PDF** · M
   - Reaproveitar `pkg/pdfdoc`.
   - O PDF é gerado a partir da mesma resposta da API que alimenta a tela.
   - **Aceite:** um teste compara os números da tela com os do PDF para os mesmos filtros.
+  - **Feito (2026-12-03):** `GET /v1/analytics/reports/{kind}/pdf` desenha o mesmo `Report` com o item novo `pdfdoc.Table` (cabeçalho repetido a cada página, linhas abaixo do corte em vermelho). Botão "Baixar PDF" em Relatórios, com os filtros da tela.
+    - **Aceite:** `TestReportPDFMatchesScreen` confere, para os seis relatórios, que cada célula da resposta da API aparece no PDF, na ordem; a falsificação (trocar uma média) faz o teste falhar.
+  - **Verificação no navegador das F1-09 a F1-13 pendente:** precisa entrar com usuários de teste, e a leitura da senha de teste foi bloqueada pela permissão do ambiente nesta sessão.
 
 ### BNCC
 

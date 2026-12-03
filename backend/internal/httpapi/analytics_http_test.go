@@ -1,6 +1,7 @@
 package httpapi_test
 
 import (
+	"bytes"
 	"encoding/json"
 	"net/http"
 	"testing"
@@ -35,5 +36,29 @@ func TestAnalyticsEndpoint(t *testing.T) {
 	student := map[string]string{httpapi.HeaderUser: "usr_stu", httpapi.HeaderName: "Aluno", httpapi.HeaderRole: "aluno", httpapi.HeaderTenant: "sch_a"}
 	if rec := a.doAs(http.MethodGet, "/v1/analytics", nil, student); rec.Code != http.StatusForbidden {
 		t.Fatalf("aluno = %d", rec.Code)
+	}
+}
+
+// F1-12/F1-13: relatório em tabela e o mesmo em PDF; tipo desconhecido é 404.
+func TestAnalyticsReportEndpoints(t *testing.T) {
+	a := newAPI(t)
+	rec := a.do(http.MethodGet, "/v1/analytics/reports/turma?period=2026", nil)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("relatório = %d: %s", rec.Code, rec.Body)
+	}
+	var rep struct {
+		Kind    string
+		Columns []struct{ Label string }
+		Empty   bool
+	}
+	if err := json.Unmarshal(rec.Body.Bytes(), &rep); err != nil || rep.Kind != "turma" || len(rep.Columns) != 7 || !rep.Empty {
+		t.Fatalf("relatório = %+v, %v", rep, err)
+	}
+	pdf := a.do(http.MethodGet, "/v1/analytics/reports/avaliacao/pdf", nil)
+	if pdf.Code != http.StatusOK || pdf.Header().Get("Content-Type") != "application/pdf" || !bytes.HasPrefix(pdf.Body.Bytes(), []byte("%PDF")) {
+		t.Fatalf("pdf = %d %s", pdf.Code, pdf.Header())
+	}
+	if rec := a.do(http.MethodGet, "/v1/analytics/reports/nada", nil); rec.Code != http.StatusNotFound {
+		t.Fatalf("tipo desconhecido = %d", rec.Code)
 	}
 }
