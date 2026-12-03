@@ -195,6 +195,10 @@ export default function AssessmentEditorPage() {
         undefined,
         (p) => setGenProgress((prev) => mergeProgress(prev, p)),
       )
+      // Fecha o gerador: a rota muda de /novo para /<id> sem desmontar a
+      // página, e o modal ficava aberto e preenchido por cima da avaliação
+      // criada. O professor achava que não tinha gerado e gerava de novo.
+      setGenerating(false)
       navigate(href(`/avaliacoes/${created.id}`), { replace: true })
     } catch (err) {
       setModalFeedback({ tone: 'error', text: err.userMessage || err.message })
