@@ -132,6 +132,17 @@ São riscos que já existem em produção, ou que bloqueiam as fases seguintes. 
     - Testados a janela de tempo e a tela em 768 px.
     - Com o banco pausado, a tela avisa em 5 s, sem deslogar o operador e sem mostrar dados velhos; ao voltar o banco, a tela se recupera.
     - **Corrigido no teste:** o título estava desalinhado no cabeçalho, e a rota quebrava no meio da palavra em 768 px.
+  - [x] **Ocorrências mais legíveis (pedido do usuário, 2026-12-03):**
+    - A tabela ganhou título e colunas nomeadas, e mostra o nome real da escola, buscado na leitura.
+    - A causa técnica aparece completa (`cause_detail`), com o tipo Go como texto secundário.
+    - Antes de gravar, a causa passa por `ops.ScrubDetail`: e-mail e sequência longa de dígitos (CPF, telefone) são mascarados, e o texto é cortado em 600 caracteres.
+  - [x] **Pedidos recusados (4xx), pedido do usuário (2026-12-03):**
+    - Os 4xx são só contados, sem virar ocorrência: um a um são uso normal (sessão vencida, validação), e listar cada um enterraria os 5xx.
+    - A contagem é feita em memória por minuto, rota, status e código, e gravada a cada 2 s em `ops_client_errors` (soma com `$inc`, retenção de 30 dias).
+    - A tela tem o painel "Pedidos recusados (4xx)", com motivo, quantidade, escolas e último pedido.
+    - Uma rota inexistente é agrupada como "(fora das rotas da API)", sem o caminho, que traria IDs e não tem limite de variedade.
+    - Corrigido junto: um pânico gravava o caminho cru da URL, porque o roteador é aninhado. Agora grava o padrão da rota.
+    - Testes: gravador (soma por minuto), Mongo real (soma entre gravações, total com limite) e HTTP (401, 404 com escola, 4xx fora dos 5xx). Falsificação: sem a contagem, o teste HTTP falha.
   - [ ] **Parte 2:** volume e latência por rota, e captura dos erros do frontend.
   - [ ] **Rodando local**, a versão aparece como "desconhecida", porque o `go run` não grava o commit. No Render, que usa `go build`, deve aparecer; isso não foi verificado.
 

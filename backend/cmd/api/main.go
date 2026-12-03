@@ -97,6 +97,9 @@ func runWithContext(rootCtx context.Context) error {
 			ping = p.Ping
 		}
 		opsSvc = appops.NewService(store, opsRecorder, ping, clock.Now(), clock.Now)
+		if sl, ok := repo.(appops.SchoolLookup); ok {
+			opsSvc.WithSchools(sl) // nome da escola nas ocorrências
+		}
 	}
 
 	contentAI, err := buildAI(cfg, log)

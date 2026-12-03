@@ -189,6 +189,7 @@ func (s *Server) authenticate(next http.Handler) http.Handler {
 			}
 			actor.ClassIDs = enrolled
 		}
+		noteTenant(r.Context(), actor.TenantID)
 		ctx := context.WithValue(r.Context(), actorCtxKey{}, actor)
 		next.ServeHTTP(w, r.WithContext(ctx))
 	})

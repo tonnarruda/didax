@@ -2,6 +2,7 @@ package httpapi
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"net/http"
@@ -39,10 +40,11 @@ func (s *Server) recordFailure(r *http.Request, status int, code, message string
 	}
 	e := ops.ErrorEvent{
 		At: time.Now().UTC(), RequestID: reqid.FromContext(r.Context()), Method: r.Method,
-		Route: routeOf(r), Status: status, Code: code, Message: message, Stack: stack,
+		Route: s.routeOf(r), Status: status, Code: code, Message: message, Stack: stack,
 	}
 	if cause != nil {
 		e.CauseType = causeType(cause)
+		e.CauseDetail = ops.ScrubDetail(cause.Error())
 	}
 	if a := actorFrom(r.Context()); a.TenantID != "" {
 		e.TenantID, e.Role = a.TenantID, string(a.Role)
@@ -50,13 +52,55 @@ func (s *Server) recordFailure(r *http.Request, status int, code, message string
 	s.opsRecorder.Record(e)
 }
 
+// reqTrace é o que a contagem de 4xx precisa saber de dentro da requisição:
+// a escola de quem pediu (o ator fica num contexto mais interno).
+type reqTrace struct{ tenant string }
+
+type reqTraceKey struct{}
+
+func noteTenant(ctx context.Context, tenant string) {
+	if tr, ok := ctx.Value(reqTraceKey{}).(*reqTrace); ok {
+		tr.tenant = tenant
+	}
+}
+
+// maxErrorHead é quanto do corpo de um 4xx basta para ler o código.
+const maxErrorHead = 2048
+
+// countClientError soma o 4xx na contagem do backoffice. Só rota, status,
+// código e escola: nada do corpo nem do caminho.
+func (s *Server) countClientError(r *http.Request, rec *statusRecorder, tr *reqTrace) {
+	if s.opsRecorder == nil {
+		return
+	}
+	route := s.routeOf(r)
+	var body struct {
+		Error struct {
+			Code string `json:"code"`
+		} `json:"error"`
+	}
+	_ = json.Unmarshal(rec.head, &body)
+	s.opsRecorder.CountClientError(ops.ClientError{At: time.Now().UTC(), Method: r.Method, Route: route,
+		Status: rec.status, Code: body.Error.Code, TenantID: tr.tenant})
+}
+
 // routeOf devolve o padrão da rota ("GET /v1/classes/{id}"), que agrupa as
-// falhas sem espalhar IDs. Fora do roteador, o caminho sem números longos.
-func routeOf(r *http.Request) string {
-	if r.Pattern != "" {
+// falhas sem espalhar IDs. Fora de um handler (middleware), pergunta aos
+// roteadores; sem rota, UnknownRoute, sem o caminho (que traz IDs e não tem
+// limite de variedade).
+func (s *Server) routeOf(r *http.Request) string {
+	if r.Pattern != "" && r.Pattern != "/" {
 		return r.Pattern
 	}
-	return r.Method + " " + r.URL.Path
+	for _, mux := range []*http.ServeMux{s.rootMux, s.authedMux} {
+		if mux == nil {
+			continue
+		}
+		if _, p := mux.Handler(r); p != "" && p != "/" {
+			return p
+		}
+	}
+	return ops.UnknownRoute
 }
 
 // causeType é o tipo Go da causa mais interna, sem a mensagem (que pode
@@ -156,7 +200,22 @@ func (s *Server) boOpsSummary(w http.ResponseWriter, r *http.Request) {
 		"database":     map[string]any{"ok": sum.DatabaseOK, "latency_ms": sum.DatabaseMs, "error": sum.DatabaseErr},
 		"window_hours": sum.WindowHours, "errors_total": sum.ErrorsTotal, "groups": groups,
 		"dropped_events": sum.DroppedSince,
+		"client_errors":  clientErrorsJSON(sum.ClientErrors), "client_errors_total": sum.ClientErrorsTotal,
 	})
+}
+
+// clientErrorsJSON devolve null quando o repositório não conta 4xx, para a
+// tela distinguir "nenhum 4xx" de "não contado".
+func clientErrorsJSON(groups []ops.ClientErrorGroup) any {
+	if groups == nil {
+		return nil
+	}
+	out := make([]map[string]any, 0, len(groups))
+	for _, g := range groups {
+		out = append(out, map[string]any{"method": g.Method, "route": g.Route, "status": g.Status, "code": g.Code,
+			"count": g.Count, "schools": g.Schools, "last_at": g.LastAt.Format(time.RFC3339)})
+	}
+	return out
 }
 
 func (s *Server) boOpsEvents(w http.ResponseWriter, r *http.Request) {
@@ -173,7 +232,7 @@ func (s *Server) boOpsEvents(w http.ResponseWriter, r *http.Request) {
 	for _, e := range events {
 		out = append(out, map[string]any{
 			"at": e.At.Format(time.RFC3339), "request_id": e.RequestID, "status": e.Status, "code": e.Code,
-			"message": e.Message, "cause_type": e.CauseType, "school_id": e.TenantID, "role": e.Role, "stack": e.Stack,
+			"message": e.Message, "cause_type": e.CauseType, "cause_detail": e.CauseDetail, "school_id": e.TenantID, "school_name": e.SchoolName, "role": e.Role, "stack": e.Stack,
 		})
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"items": out})

@@ -82,6 +82,9 @@ type Server struct {
 	ops                  *appops.Service
 	opsRecorder          *appops.Recorder
 	ping                 func(ctx context.Context) error
+	// rootMux e authedMux dão o padrão da rota fora dos handlers (contagem
+	// de 4xx e pânico, F0-07).
+	rootMux, authedMux *http.ServeMux
 }
 
 // Deps reúne os serviços expostos pelo servidor.
@@ -351,6 +354,7 @@ func (s *Server) Handler() http.Handler {
 	authed.HandleFunc("GET /v1/auth/me", s.me)
 
 	mux.Handle("/", s.authenticate(authed))
+	s.rootMux, s.authedMux = mux, authed
 
 	return s.requestID(s.recoverPanic(s.logRequests(s.securityHeaders(mux))))
 }
@@ -1297,7 +1301,12 @@ func (s *Server) logRequests(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		start := time.Now()
 		rec := &statusRecorder{ResponseWriter: w, status: http.StatusOK}
+		tr := &reqTrace{}
+		r = r.WithContext(context.WithValue(r.Context(), reqTraceKey{}, tr))
 		next.ServeHTTP(rec, r)
+		if rec.status >= 400 && rec.status < 500 {
+			s.countClientError(r, rec, tr)
+		}
 		s.log.InfoContext(r.Context(), "http",
 			slog.String("method", r.Method),
 			slog.String("path", r.URL.Path),
@@ -1329,6 +1338,9 @@ type statusRecorder struct {
 	http.ResponseWriter
 	status  int
 	written bool
+	// head guarda o começo do corpo das respostas 4xx, de onde sai o código
+	// do erro para a contagem do backoffice (F0-07).
+	head []byte
 }
 
 func (r *statusRecorder) WriteHeader(status int) {
@@ -1344,5 +1356,8 @@ func (r *statusRecorder) Unwrap() http.ResponseWriter { return r.ResponseWriter 
 
 func (r *statusRecorder) Write(b []byte) (int, error) {
 	r.written = true
+	if r.status >= 400 && r.status < 500 && len(r.head) < maxErrorHead {
+		r.head = append(r.head, b[:min(len(b), maxErrorHead-len(r.head))]...)
+	}
 	return r.ResponseWriter.Write(b)
 }

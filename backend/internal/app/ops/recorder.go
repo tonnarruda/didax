@@ -5,6 +5,7 @@ package ops
 import (
 	"context"
 	"log/slog"
+	"slices"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -25,11 +26,25 @@ type Recorder struct {
 	once    sync.Once
 	every   time.Duration
 	batch   int
+
+	// Contagem dos 4xx, somada em memória e gravada a cada every.
+	clients ports.ClientErrorStore
+	cmu     sync.Mutex
+	counts  map[string]*ops.ClientErrorBucket
 }
+
+// maxBuckets limita a contagem em memória entre duas gravações. As rotas são
+// os padrões do roteador (não os caminhos), então o normal fica bem abaixo.
+const maxBuckets = 2000
+
+// maxSchoolsPerBucket limita as escolas guardadas por balde.
+const maxSchoolsPerBucket = 50
 
 // NewRecorder liga o gravador; Close descarrega a fila.
 func NewRecorder(store ports.OpsStore, log *slog.Logger) *Recorder {
-	r := &Recorder{store: store, log: log, queue: make(chan ops.ErrorEvent, 256), done: make(chan struct{}), every: 2 * time.Second, batch: 50}
+	r := &Recorder{store: store, log: log, queue: make(chan ops.ErrorEvent, 256), done: make(chan struct{}), every: 2 * time.Second, batch: 50,
+		counts: map[string]*ops.ClientErrorBucket{}}
+	r.clients, _ = store.(ports.ClientErrorStore)
 	go r.loop()
 	return r
 }
@@ -43,6 +58,64 @@ func (r *Recorder) Record(e ops.ErrorEvent) {
 	case r.queue <- e:
 	default:
 		r.dropped.Add(1)
+	}
+}
+
+// CountClientError soma uma resposta 4xx sem bloquear nem tocar no banco.
+func (r *Recorder) CountClientError(e ops.ClientError) {
+	if r == nil || r.clients == nil {
+		return
+	}
+	b := ops.ClientErrorBucket{Minute: e.At.UTC().Truncate(time.Minute), Method: e.Method, Route: e.Route, Status: e.Status, Code: e.Code}
+	key := b.Key()
+	r.cmu.Lock()
+	defer r.cmu.Unlock()
+	cur := r.counts[key]
+	if cur == nil {
+		if len(r.counts) >= maxBuckets {
+			r.dropped.Add(1)
+			return
+		}
+		cur = &b
+		r.counts[key] = cur
+	}
+	cur.Count++
+	if e.At.After(cur.LastAt) {
+		cur.LastAt = e.At.UTC()
+	}
+	if e.TenantID != "" && len(cur.Schools) < maxSchoolsPerBucket && !slices.Contains(cur.Schools, e.TenantID) {
+		cur.Schools = append(cur.Schools, e.TenantID)
+	}
+}
+
+// flushCounts grava a contagem dos 4xx acumulada.
+func (r *Recorder) flushCounts() {
+	if r.clients == nil {
+		return
+	}
+	r.cmu.Lock()
+	if len(r.counts) == 0 {
+		r.cmu.Unlock()
+		return
+	}
+	pending := make([]ops.ClientErrorBucket, 0, len(r.counts))
+	for _, b := range r.counts {
+		pending = append(pending, *b)
+	}
+	r.counts = map[string]*ops.ClientErrorBucket{}
+	r.cmu.Unlock()
+
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	if err := r.clients.AddClientErrors(ctx, pending); err != nil {
+		lost := 0
+		for _, b := range pending {
+			lost += b.Count
+		}
+		r.dropped.Add(int64(lost))
+		if r.log != nil {
+			r.log.Error("observabilidade: falha ao gravar a contagem de 4xx", slog.Int("respostas", lost), slog.String("error", err.Error()))
+		}
 	}
 }
 
@@ -89,6 +162,7 @@ func (r *Recorder) loop() {
 		case e, ok := <-r.queue:
 			if !ok {
 				flush()
+				r.flushCounts()
 				return
 			}
 			pending = append(pending, e)
@@ -97,6 +171,7 @@ func (r *Recorder) loop() {
 			}
 		case <-tick.C:
 			flush()
+			r.flushCounts()
 		}
 	}
 }

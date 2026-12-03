@@ -2005,21 +2005,23 @@ circle.bo__slice { fill: none; }
 }
 
 .bo__ops-events {
-  display: grid;
-  gap: 8px;
-  margin: 0;
-  padding: 0;
-  list-style: none;
+  padding: 4px 0;
 }
 
-.bo__ops-events > li {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px 16px;
-  padding: 8px 10px;
-  border-radius: 8px;
+.bo__ops-events-title {
+  margin: 0 0 10px;
+  font-size: 14px;
+  font-weight: var(--w-semibold);
+}
+
+.bo__ops-events-title .bo__muted {
+  font-weight: 400;
+}
+
+/* Tabela das ocorrências dentro da linha aberta: fundo branco sobre o cinza. */
+.bo__ops-events-table {
   background: var(--surface, #fff);
-  font-size: 13px;
+  border-radius: 8px;
 }
 
 .bo__ops-stack {
@@ -2042,4 +2044,24 @@ circle.bo__slice { fill: none; }
 .bo__route {
   word-break: normal;
   overflow-wrap: normal;
+}
+
+/* Causa técnica completa (já mascarada no servidor), na própria coluna. */
+.bo__ops-cause-cell {
+  min-width: 280px;
+}
+
+.bo__ops-cause-text {
+  display: block;
+  padding: 8px 10px;
+  border-radius: 6px;
+  background: var(--surface-muted, #f7f7fb);
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+/* Código da requisição numa linha só: o suporte copia e procura por ele. */
+.bo__reqid {
+  word-break: normal;
+  white-space: nowrap;
 }

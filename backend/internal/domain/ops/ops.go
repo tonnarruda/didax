@@ -3,6 +3,7 @@
 package ops
 
 import (
+	"regexp"
 	"strconv"
 	"strings"
 	"time"
@@ -21,13 +22,18 @@ type ErrorEvent struct {
 	// Code é o código de domínio (internal, ai_unavailable…) ou "panic".
 	Code    string
 	Message string
-	// CauseType é o tipo Go da causa (ex.: mongo.CommandError), sem o texto,
-	// que pode trazer valores do documento.
+	// CauseType é o tipo Go da causa (ex.: mongo.CommandError).
 	CauseType string
-	TenantID  string
-	Role      string
+	// CauseDetail é a mensagem completa da causa, já mascarada (ScrubDetail):
+	// e-mail e sequência longa de dígitos não passam.
+	CauseDetail string
+	TenantID    string
+	Role        string
 	// Stack só nos pânicos, já cortado.
 	Stack string
+	// SchoolName é o nome da escola, preenchido na leitura para o backoffice
+	// (não é gravado: o nome pode mudar).
+	SchoolName string
 }
 
 // Fingerprint agrupa eventos da mesma causa: mesma rota, status, código e
@@ -49,4 +55,25 @@ type ErrorGroup struct {
 	FirstAt       time.Time
 	LastAt        time.Time
 	LastRequestID string
+}
+
+var (
+	emailRe  = regexp.MustCompile(`[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}`)
+	digitsRe = regexp.MustCompile(`\(?\d[\d.\-/() ]{8,}\d`)
+)
+
+// maxDetail limita a causa gravada.
+const maxDetail = 600
+
+// ScrubDetail prepara a mensagem da causa para o backoffice: mascara e-mail
+// (chave duplicada do Mongo mostra o valor do campo) e sequência longa de
+// dígitos (CPF, telefone), e corta em maxDetail caracteres.
+func ScrubDetail(s string) string {
+	s = emailRe.ReplaceAllString(s, "[e-mail]")
+	s = digitsRe.ReplaceAllString(s, "[número]")
+	s = strings.TrimSpace(s)
+	if r := []rune(s); len(r) > maxDetail {
+		s = string(r[:maxDetail]) + "…"
+	}
+	return s
 }

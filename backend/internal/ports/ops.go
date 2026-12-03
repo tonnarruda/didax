@@ -16,3 +16,13 @@ type OpsStore interface {
 	// ErrorEvents lista os eventos de uma causa, do mais recente.
 	ErrorEvents(ctx context.Context, fingerprint string, since time.Time, limit int) ([]ops.ErrorEvent, error)
 }
+
+// ClientErrorStore guarda a contagem das respostas 4xx (F0-07). É opcional:
+// o gravador e a tela só usam se o repositório implementar.
+type ClientErrorStore interface {
+	// AddClientErrors soma os baldes aos já gravados.
+	AddClientErrors(ctx context.Context, buckets []ops.ClientErrorBucket) error
+	// ClientErrorGroups soma os baldes desde since por rota, status e código,
+	// do mais frequente; total é a soma de todos, não só dos devolvidos.
+	ClientErrorGroups(ctx context.Context, since time.Time, limit int) (groups []ops.ClientErrorGroup, total int, err error)
+}

@@ -28,6 +28,7 @@ type errorEventDoc struct {
 	Code        string    `bson:"code"`
 	Message     string    `bson:"message,omitempty"`
 	CauseType   string    `bson:"cause_type,omitempty"`
+	CauseDetail string    `bson:"cause_detail,omitempty"`
 	TenantID    string    `bson:"school_id,omitempty"`
 	Role        string    `bson:"role,omitempty"`
 	Stack       string    `bson:"stack,omitempty"`
@@ -55,7 +56,7 @@ func (r *Repo) InsertErrorEvents(ctx context.Context, events []ops.ErrorEvent) e
 	for _, e := range events {
 		docs = append(docs, errorEventDoc{
 			At: e.At.UTC(), Fingerprint: e.Fingerprint(), RequestID: e.RequestID, Method: e.Method, Route: e.Route,
-			Status: e.Status, Code: e.Code, Message: e.Message, CauseType: e.CauseType, TenantID: e.TenantID,
+			Status: e.Status, Code: e.Code, Message: e.Message, CauseType: e.CauseType, CauseDetail: e.CauseDetail, TenantID: e.TenantID,
 			Role: e.Role, Stack: e.Stack,
 		})
 	}
@@ -132,7 +133,7 @@ func (r *Repo) ErrorEvents(ctx context.Context, fingerprint string, since time.T
 	out := make([]ops.ErrorEvent, 0, len(docs))
 	for _, d := range docs {
 		out = append(out, ops.ErrorEvent{At: d.At.UTC(), RequestID: d.RequestID, Method: d.Method, Route: d.Route, Status: d.Status,
-			Code: d.Code, Message: d.Message, CauseType: d.CauseType, TenantID: d.TenantID, Role: d.Role, Stack: d.Stack})
+			Code: d.Code, Message: d.Message, CauseType: d.CauseType, CauseDetail: d.CauseDetail, TenantID: d.TenantID, Role: d.Role, Stack: d.Stack})
 	}
 	return out, nil
 }

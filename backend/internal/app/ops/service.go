@@ -7,14 +7,21 @@ import (
 
 	"github.com/tonnarruda/didax/backend/internal/domain/lessonplan"
 	"github.com/tonnarruda/didax/backend/internal/domain/ops"
+	"github.com/tonnarruda/didax/backend/internal/domain/school"
 	"github.com/tonnarruda/didax/backend/internal/ports"
 )
 
 // Pinger confere se o banco responde.
 type Pinger func(ctx context.Context) error
 
+// SchoolLookup acha o cadastro da escola (o backoffice mostra o nome, não o ID).
+type SchoolLookup interface {
+	FindSchool(ctx context.Context, id string) (*school.School, error)
+}
+
 // Service monta a visão de saúde do backoffice.
 type Service struct {
+	schools   SchoolLookup
 	store     ports.OpsStore
 	recorder  *Recorder
 	ping      Pinger
@@ -25,6 +32,12 @@ type Service struct {
 // NewService cria o serviço; recorder e ping podem ser nil.
 func NewService(store ports.OpsStore, recorder *Recorder, ping Pinger, startedAt time.Time, now func() time.Time) *Service {
 	return &Service{store: store, recorder: recorder, ping: ping, startedAt: startedAt, now: now}
+}
+
+// WithSchools liga o nome das escolas nas ocorrências.
+func (s *Service) WithSchools(l SchoolLookup) *Service {
+	s.schools = l
+	return s
 }
 
 // Summary é o estado da API e os erros agrupados na janela.
@@ -39,6 +52,10 @@ type Summary struct {
 	ErrorsTotal  int
 	Groups       []ops.ErrorGroup
 	DroppedSince int64
+	// ClientErrors são os 4xx somados por rota, status e código; nil quando o
+	// repositório não conta 4xx.
+	ClientErrors      []ops.ClientErrorGroup
+	ClientErrorsTotal int
 }
 
 // Window aceita só as janelas da tela, para a consulta não varrer o banco.
@@ -78,6 +95,15 @@ func (s *Service) Summary(ctx context.Context, hours int) (*Summary, error) {
 		out.ErrorsTotal += g.Count
 	}
 	out.Groups = groups
+	if cs, ok := s.store.(ports.ClientErrorStore); ok {
+		out.ClientErrors, out.ClientErrorsTotal, err = cs.ClientErrorGroups(ctx, now.Add(-window), 50)
+		if err != nil {
+			return nil, err
+		}
+		if out.ClientErrors == nil {
+			out.ClientErrors = []ops.ClientErrorGroup{}
+		}
+	}
 	return out, nil
 }
 
@@ -90,7 +116,25 @@ func (s *Service) Events(ctx context.Context, fingerprint string, hours int) ([]
 	if fingerprint == "" {
 		return nil, lessonplan.Invalid("informe a causa", lessonplan.FieldError{Field: "fingerprint", Reason: "required"})
 	}
-	return s.store.ErrorEvents(ctx, fingerprint, s.now().Add(-window), 100)
+	events, err := s.store.ErrorEvents(ctx, fingerprint, s.now().Add(-window), 100)
+	if err != nil || s.schools == nil {
+		return events, err
+	}
+	names := map[string]string{}
+	for i, e := range events {
+		if e.TenantID == "" {
+			continue
+		}
+		name, seen := names[e.TenantID]
+		if !seen {
+			if sc, ferr := s.schools.FindSchool(ctx, e.TenantID); ferr == nil && sc != nil {
+				name = sc.Name
+			}
+			names[e.TenantID] = name
+		}
+		events[i].SchoolName = name
+	}
+	return events, nil
 }
 
 // version é o commit do build (Go grava quando compila dentro do git).

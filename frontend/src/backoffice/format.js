@@ -900,3 +900,31 @@ export const FAILURE_LABEL = {
   ai_invalid_output: 'Resposta inválida da IA',
   ai_timeout: 'IA demorou demais',
 }
+
+/** Motivo de um pedido recusado (4xx), pelo código do erro. */
+export const REFUSAL_LABEL = {
+  unauthenticated: 'Sem sessão ou sessão vencida',
+  forbidden: 'Sem permissão',
+  not_found: 'Não encontrado',
+  validation_failed: 'Dados inválidos',
+  conflict: 'Conflito',
+  version_conflict: 'Editado por outra pessoa',
+  rate_limited: 'Muitas tentativas',
+  ai_quota_exhausted: 'Cota de IA da escola esgotada',
+  ai_teacher_limit_reached: 'Limite de IA do professor',
+  ai_credits_insufficient: 'Créditos de IA insuficientes',
+  unsupported_export_format: 'Formato de exportação não aceito',
+  account_disabled: 'Conta desativada',
+  school_suspended: 'Escola desativada',
+}
+
+/** Status 4xx sem código no corpo (resposta do roteador). */
+export const STATUS_LABEL = {
+  400: 'Pedido malformado',
+  401: 'Sem sessão',
+  403: 'Sem permissão',
+  404: 'Não encontrado',
+  405: 'Método não aceito',
+  413: 'Envio grande demais',
+  429: 'Muitas tentativas',
+}
