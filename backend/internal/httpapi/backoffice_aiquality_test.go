@@ -38,7 +38,7 @@ func TestBackofficeAIQuality(t *testing.T) {
 	if rec := doJSON(h.handler, http.MethodGet, "/v1/backoffice/ai-quality?days=15", nil, nil, op); rec.Code != http.StatusUnprocessableEntity {
 		t.Fatalf("período inválido = %d", rec.Code)
 	}
-	if rec := doJSON(h.handler, http.MethodGet, "/v1/backoffice/ai-quality", nil, nil, "Bearer " + h.appToken); rec.Code != http.StatusUnauthorized && rec.Code != http.StatusForbidden {
+	if rec := doJSON(h.handler, http.MethodGet, "/v1/backoffice/ai-quality", nil, nil, "Bearer "+h.appToken); rec.Code != http.StatusUnauthorized && rec.Code != http.StatusForbidden {
 		t.Fatalf("token de escola = %d", rec.Code)
 	}
 	if rec := doJSON(h.handler, http.MethodGet, "/v1/backoffice/ai-quality", nil, nil); rec.Code != http.StatusUnauthorized {

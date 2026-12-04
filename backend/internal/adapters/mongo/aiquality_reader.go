@@ -82,4 +82,3 @@ func assessmentFeature(a *assessment.Assessment) usage.Feature {
 	}
 	return usage.FeatureAssessment
 }
-
