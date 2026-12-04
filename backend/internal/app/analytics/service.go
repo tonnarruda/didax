@@ -38,6 +38,9 @@ type Service struct {
 	now         func() time.Time
 	// names dá o nome dos professores das turmas (recorte por professor).
 	names func(ctx context.Context, classes ...*classroom.Class) map[string]string
+	// facts e catalog servem o diagnóstico por habilidade (F2-02).
+	facts   ports.SkillFactReader
+	catalog ports.SkillCatalog
 }
 
 // WithTeacherNames liga os nomes dos professores (classes.Service.TeacherNames).
@@ -242,130 +245,13 @@ func (s *Service) Compute(ctx context.Context, actor lessonplan.Actor, q Query) 
 	if err := actor.Validate(); err != nil {
 		return nil, err
 	}
-	scope := access.ScopeOf(actor.Role, access.Analytics, access.View)
-	if scope == access.None {
-		return nil, lessonplan.Forbidden("indicadores não estão disponíveis para este perfil")
-	}
 	q = q.trim()
-
-	// Ano e período pedidos.
-	today := s.terms.Today()
-	year := today.Year()
-	switch {
-	case q.Period == "":
-	case yearOnly.MatchString(q.Period):
-		year, _ = strconv.Atoi(q.Period)
-	default:
-		y, ok := term.YearOfPeriod(q.Period)
-		if !ok {
-			return nil, lessonplan.Invalid("período inválido")
-		}
-		year = y
-	}
-	tm, err := s.terms.ForTenant(ctx, actor.TenantID, year)
+	sc, err := s.resolve(ctx, actor, q)
 	if err != nil {
 		return nil, err
 	}
-	var selected PeriodRef
-	whole := false
-	switch {
-	case q.Period == "" && q.WholeYear:
-		whole = true
-		selected = PeriodRef{ID: strconv.Itoa(year), Name: "Ano todo"}
-	case q.Period == "":
-		p := tm.PeriodAt(today)
-		selected = PeriodRef{ID: p.ID, Name: p.Name}
-	case yearOnly.MatchString(q.Period):
-		whole = true
-		selected = PeriodRef{ID: q.Period, Name: "Ano todo"}
-	default:
-		p, ok := tm.Period(q.Period)
-		if !ok {
-			return nil, lessonplan.Invalid("período não existe no ano letivo")
-		}
-		selected = PeriodRef{ID: p.ID, Name: p.Name}
-	}
-
-	// Turmas visíveis: professor, as dele; coordenação, as atribuídas.
-	owner := ""
-	if scope == access.Own {
-		owner = actor.UserID
-	}
-	all, err := s.classes.ListClasses(ctx, actor.TenantID, owner)
-	if err != nil {
-		return nil, err
-	}
-	classes := map[string]*classroom.Class{}
-	var visible []*classroom.Class
-	for _, c := range all {
-		if scope == access.Own && len(c.SubjectsOf(actor.UserID)) == 0 {
-			continue
-		}
-		if !actor.SeesClass(c.ID) {
-			continue
-		}
-		visible = append(visible, c)
-		// Encerrada ou arquivada fica fora, a não ser pedida pelo nome (F1-03).
-		if !c.IsActive() && q.ClassID != c.ID {
-			continue
-		}
-		classes[c.ID] = c
-	}
-	if q.ClassID != "" && classes[q.ClassID] == nil {
-		return nil, lessonplan.NotFound("turma não encontrada")
-	}
-
-	// Avaliações válidas do ano, em pares avaliação × turma.
-	asms, err := s.assessments.ListAssessments(ctx, actor.TenantID, "", ports.AssessmentFilter{})
-	if err != nil {
-		return nil, err
-	}
-	periodOf := s.periodResolver(ctx, actor.TenantID, tm)
-	units := map[string]*unit{} // assessmentID|classID
-	ids := []string{}
-	for _, a := range asms {
-		// Arquivar não apaga notas: o boletim também conta (gradebook.compute).
-		if a.Status != assessment.StatusPublished && a.Status != assessment.StatusArchived {
-			continue
-		}
-		pid, err := periodOf(a)
-		if err != nil {
-			return nil, err
-		}
-		if y, ok := term.YearOfPeriod(pid); !ok || y != year {
-			continue
-		}
-		if _, ok := tm.Period(pid); !ok {
-			continue
-		}
-		used := false
-		for _, cid := range a.ClassIDs {
-			c := classes[cid]
-			if c == nil {
-				continue
-			}
-			subject, ok := gradebook.SubjectOf(c, a)
-			if !ok {
-				subject = ""
-			}
-			// O professor vê só as disciplinas dele na turma (F1-02).
-			if scope == access.Own && (subject == "" || !c.Teaches(actor.UserID, subject)) {
-				continue
-			}
-			u := &unit{a: a, c: c, subject: subject, period: pid, counts: a.CountsTowardGrade(), weight: gradebook.Weight(a)}
-			if subject != "" {
-				u.teacher = teacherOf(c, subject)
-			}
-			if !q.match(u) {
-				continue
-			}
-			units[a.ID+"|"+cid] = u
-			used = true
-		}
-		if used {
-			ids = append(ids, a.ID)
-		}
-	}
+	scope, year, tm, selected, whole := sc.scope, sc.year, sc.tm, sc.selected, sc.whole
+	visible, classes, units, ids := sc.visible, sc.classes, sc.units, sc.ids
 
 	rows, err := s.scores.ListScores(ctx, actor.TenantID, ids)
 	if err != nil {
@@ -527,6 +413,153 @@ func (s *Service) Compute(ctx context.Context, actor lessonplan.Actor, q Query) 
 	}
 	s.nameTeachers(ctx, res, visible)
 	return res, nil
+}
+
+// scoped é o recorte visível ao ator: o ano e o período pedidos, as turmas e
+// os pares avaliação × turma válidos. Indicadores (Compute) e diagnóstico por
+// habilidade (Diagnose) partem dele, para as regras de acesso serem as mesmas.
+type scoped struct {
+	scope    access.Scope
+	year     int
+	tm       *term.Term
+	selected PeriodRef
+	whole    bool
+	visible  []*classroom.Class
+	classes  map[string]*classroom.Class
+	// units são os pares avaliação × turma do ano inteiro (o período é
+	// filtrado depois), pela chave assessmentID|classID.
+	units map[string]*unit
+	ids   []string
+}
+
+// resolve monta o recorte. q já vem aparado (trim).
+func (s *Service) resolve(ctx context.Context, actor lessonplan.Actor, q Query) (*scoped, error) {
+	scope := access.ScopeOf(actor.Role, access.Analytics, access.View)
+	if scope == access.None {
+		return nil, lessonplan.Forbidden("indicadores não estão disponíveis para este perfil")
+	}
+
+	// Ano e período pedidos.
+	today := s.terms.Today()
+	year := today.Year()
+	switch {
+	case q.Period == "":
+	case yearOnly.MatchString(q.Period):
+		year, _ = strconv.Atoi(q.Period)
+	default:
+		y, ok := term.YearOfPeriod(q.Period)
+		if !ok {
+			return nil, lessonplan.Invalid("período inválido")
+		}
+		year = y
+	}
+	tm, err := s.terms.ForTenant(ctx, actor.TenantID, year)
+	if err != nil {
+		return nil, err
+	}
+	var selected PeriodRef
+	whole := false
+	switch {
+	case q.Period == "" && q.WholeYear:
+		whole = true
+		selected = PeriodRef{ID: strconv.Itoa(year), Name: "Ano todo"}
+	case q.Period == "":
+		p := tm.PeriodAt(today)
+		selected = PeriodRef{ID: p.ID, Name: p.Name}
+	case yearOnly.MatchString(q.Period):
+		whole = true
+		selected = PeriodRef{ID: q.Period, Name: "Ano todo"}
+	default:
+		p, ok := tm.Period(q.Period)
+		if !ok {
+			return nil, lessonplan.Invalid("período não existe no ano letivo")
+		}
+		selected = PeriodRef{ID: p.ID, Name: p.Name}
+	}
+
+	// Turmas visíveis: professor, as dele; coordenação, as atribuídas.
+	owner := ""
+	if scope == access.Own {
+		owner = actor.UserID
+	}
+	all, err := s.classes.ListClasses(ctx, actor.TenantID, owner)
+	if err != nil {
+		return nil, err
+	}
+	classes := map[string]*classroom.Class{}
+	var visible []*classroom.Class
+	for _, c := range all {
+		if scope == access.Own && len(c.SubjectsOf(actor.UserID)) == 0 {
+			continue
+		}
+		if !actor.SeesClass(c.ID) {
+			continue
+		}
+		visible = append(visible, c)
+		// Encerrada ou arquivada fica fora, a não ser pedida pelo nome (F1-03).
+		if !c.IsActive() && q.ClassID != c.ID {
+			continue
+		}
+		classes[c.ID] = c
+	}
+	if q.ClassID != "" && classes[q.ClassID] == nil {
+		return nil, lessonplan.NotFound("turma não encontrada")
+	}
+
+	// Avaliações válidas do ano, em pares avaliação × turma.
+	asms, err := s.assessments.ListAssessments(ctx, actor.TenantID, "", ports.AssessmentFilter{})
+	if err != nil {
+		return nil, err
+	}
+	periodOf := s.periodResolver(ctx, actor.TenantID, tm)
+	units := map[string]*unit{} // assessmentID|classID
+	ids := []string{}
+	for _, a := range asms {
+		// Arquivar não apaga notas: o boletim também conta (gradebook.compute).
+		if a.Status != assessment.StatusPublished && a.Status != assessment.StatusArchived {
+			continue
+		}
+		pid, err := periodOf(a)
+		if err != nil {
+			return nil, err
+		}
+		if y, ok := term.YearOfPeriod(pid); !ok || y != year {
+			continue
+		}
+		if _, ok := tm.Period(pid); !ok {
+			continue
+		}
+		used := false
+		for _, cid := range a.ClassIDs {
+			c := classes[cid]
+			if c == nil {
+				continue
+			}
+			subject, ok := gradebook.SubjectOf(c, a)
+			if !ok {
+				subject = ""
+			}
+			// O professor vê só as disciplinas dele na turma (F1-02).
+			if scope == access.Own && (subject == "" || !c.Teaches(actor.UserID, subject)) {
+				continue
+			}
+			u := &unit{a: a, c: c, subject: subject, period: pid, counts: a.CountsTowardGrade(), weight: gradebook.Weight(a)}
+			if subject != "" {
+				u.teacher = teacherOf(c, subject)
+			}
+			if !q.match(u) {
+				continue
+			}
+			units[a.ID+"|"+cid] = u
+			used = true
+		}
+		if used {
+			ids = append(ids, a.ID)
+		}
+	}
+
+	return &scoped{scope: scope, year: year, tm: tm, selected: selected, whole: whole,
+		visible: visible, classes: classes, units: units, ids: ids}, nil
 }
 
 // nameTeachers troca o ID pelo nome do professor nos rótulos.

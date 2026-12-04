@@ -327,6 +327,41 @@ paths:
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
 
+  /diagnosis:
+    get:
+      tags: [Indicadores]
+      summary: Diagnóstico por habilidade BNCC
+      description: |
+        F2-02 (PRD §7.1). Classifica cada habilidade do recorte a partir da nota
+        por questão das correções concluídas (F2-01). Mesmo acesso dos
+        indicadores: professor, as disciplinas dele nas turmas dele; coordenação,
+        as turmas atribuídas; direção e administração, a escola; aluno, 403.
+
+        Regras, com os critérios do ano letivo (`criteria`): abaixo de
+        `min_questions` questões em `min_assessments` avaliações o resultado é
+        `insufficient_evidence`, qualquer que seja o acerto (uma resposta errada
+        isolada nunca sinaliza). Com evidência suficiente, acerto abaixo de
+        `difficulty_below` é `difficulty`; abaixo de `hypothesis_below`,
+        `hypothesis`; daí para cima, `adequate`. A evidência conta questões e
+        avaliações distintas do recorte, não respostas. Simulados e avaliações
+        que não contam para a nota entram.
+      parameters:
+        - { name: period, in: query, schema: { type: string }, description: 'Vazio = o ano letivo atual inteiro; `2026-2` = um período; `2026` = um ano.' }
+        - { name: class_id, in: query, schema: { type: string }, description: Turma. Com turma (ou aluno), a resposta traz o diagnóstico de cada aluno. }
+        - { name: subject, in: query, schema: { type: string }, description: Disciplina da turma, sem diferenciar maiúsculas. }
+        - { name: student_id, in: query, schema: { type: string } }
+        - { name: skill, in: query, schema: { type: string }, description: Código BNCC. }
+      responses:
+        '200':
+          description: Diagnóstico
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Diagnosis' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '422': { $ref: '#/components/responses/ValidationFailed' }
+
   /bncc/skills:
     get:
       tags: [Planos]
@@ -1458,6 +1493,64 @@ components:
               cells: { type: array, items: { type: string } }
               alert: { type: boolean }
         note: { type: string }
+    DiagnosisCriteria:
+      type: object
+      description: Critérios do diagnóstico (D2), ajustáveis no ano letivo. Porcentagens de 0 a 100.
+      properties:
+        min_questions: { type: integer, description: 'Evidência suficiente: questões (mínimo 2).' }
+        min_assessments: { type: integer, description: 'Evidência suficiente: avaliações.' }
+        difficulty_below: { type: number }
+        hypothesis_below: { type: number }
+        high_questions: { type: integer, description: 'Confiança alta: questões.' }
+        high_assessments: { type: integer, description: 'Confiança alta: avaliações.' }
+    DiagnosisSkill:
+      type: object
+      properties:
+        skill_code: { type: string }
+        description: { type: string, description: Descrição oficial da BNCC, quando o catálogo conhece o código. }
+        points: { type: number }
+        max: { type: number }
+        percent: { type: number }
+        questions: { type: integer }
+        assessments: { type: integer }
+        students: { type: integer }
+        status: { type: string, enum: [difficulty, hypothesis, insufficient_evidence, adequate] }
+        confidence: { type: string, enum: [low, medium, high] }
+        evidence:
+          type: array
+          description: As questões usadas. Num grupo, pontos e máximo somam os alunos.
+          items:
+            type: object
+            properties:
+              assessment_id: { type: string }
+              question_id: { type: string }
+              item_index: { type: integer }
+              points: { type: number }
+              max: { type: number }
+              students: { type: integer }
+    Diagnosis:
+      type: object
+      description: 'Habilidades em ordem de gravidade: dificuldade, hipótese, evidência insuficiente, adequado; depois o menor acerto.'
+      properties:
+        updated_at: { type: string, format: date-time }
+        year: { type: integer }
+        period: { $ref: '#/components/schemas/AnalyticsPeriod' }
+        periods: { type: array, items: { $ref: '#/components/schemas/AnalyticsPeriod' } }
+        criteria: { $ref: '#/components/schemas/DiagnosisCriteria' }
+        skills: { type: array, items: { $ref: '#/components/schemas/DiagnosisSkill' } }
+        classes:
+          type: array
+          items: { type: object, properties: { class_id: { type: string }, class_name: { type: string }, skills: { type: array, items: { $ref: '#/components/schemas/DiagnosisSkill' } } } }
+        students:
+          type: array
+          description: Só com `class_id` ou `student_id`.
+          items: { type: object, properties: { student_id: { type: string }, class_id: { type: string }, class_name: { type: string }, skills: { type: array, items: { $ref: '#/components/schemas/DiagnosisSkill' } } } }
+        students_omitted: { type: boolean }
+        assessments:
+          type: array
+          items: { type: object, properties: { id: { type: string }, title: { type: string }, kind: { type: string }, subject: { type: string }, period_id: { type: string } } }
+        facts_considered: { type: integer }
+        skills_considered: { type: integer }
     AICredits:
       type: object
       description: Saldo de créditos de IA da escola no mês (SPEC-018 CR-11).

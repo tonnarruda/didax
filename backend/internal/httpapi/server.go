@@ -351,6 +351,7 @@ func (s *Server) Handler() http.Handler {
 
 	authed.HandleFunc("GET /v1/reports/summary", s.reportSummary)
 	authed.HandleFunc("GET /v1/analytics", s.getAnalytics)
+	authed.HandleFunc("GET /v1/diagnosis", s.getDiagnosis)
 	authed.HandleFunc("GET /v1/analytics/reports/{kind}", s.getAnalyticsReport)
 	authed.HandleFunc("GET /v1/analytics/reports/{kind}/pdf", s.getAnalyticsReportPDF)
 	authed.HandleFunc("GET /v1/reports/bncc-coverage", s.reportBNCCCoverage)
@@ -1118,6 +1119,25 @@ func (s *Server) getAnalyticsReportPDF(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Disposition", `attachment; filename="`+out.Filename+`"`)
 	w.WriteHeader(http.StatusOK)
 	_, _ = w.Write(out.Body)
+}
+
+// getDiagnosis devolve o diagnóstico por habilidade do recorte (F2-02):
+// period vazio é o ano letivo atual inteiro.
+func (s *Server) getDiagnosis(w http.ResponseWriter, r *http.Request) {
+	if s.reports == nil || s.reports.Analytics() == nil {
+		s.writeError(w, r, lessonplan.Internal("serviço de indicadores indisponível", nil))
+		return
+	}
+	q := r.URL.Query()
+	result, err := s.reports.Analytics().Diagnose(r.Context(), actorFrom(r.Context()), appanalytics.DiagnosisQuery{
+		Period: q.Get("period"), ClassID: q.Get("class_id"), Subject: q.Get("subject"),
+		StudentID: q.Get("student_id"), SkillCode: q.Get("skill"),
+	})
+	if err != nil {
+		s.writeError(w, r, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, result)
 }
 
 func analyticsQuery(q url.Values) appanalytics.Query {

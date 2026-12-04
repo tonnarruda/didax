@@ -237,10 +237,16 @@ func runWithContext(rootCtx context.Context) error {
 	if !ok {
 		return fmt.Errorf("repositório sem suporte a indicadores")
 	}
-	reportsSvc.WithAnalytics(appanalytics.New(classRepo, assessmentRepo, scoreReader, termsSvc).
-		WithClock(clock.Now).WithTeacherNames(classesSvc.TeacherNames))
+	analyticsSvc := appanalytics.New(classRepo, assessmentRepo, scoreReader, termsSvc).
+		WithClock(clock.Now).WithTeacherNames(classesSvc.TeacherNames)
+	// Diagnóstico por habilidade (F2-02), lido das correções (F2-01).
+	if fr, ok := repo.(ports.SkillFactReader); ok {
+		analyticsSvc.WithSkillFacts(fr)
+	}
+	reportsSvc.WithAnalytics(analyticsSvc)
 	if bnccCatalog != nil && bnccCatalog.Len() > 0 {
 		reportsSvc.WithCatalog(bnccCatalog) // descrição oficial no resultado por habilidade (F1-14)
+		analyticsSvc.WithCatalog(bnccCatalog)
 	}
 	librarySvc := library.New(repo, assessmentRepo, materialRepo)
 	chatRepo, ok := repo.(ports.AIChatRepository)

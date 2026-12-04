@@ -1,0 +1,324 @@
+package analytics
+
+import (
+	"context"
+	"fmt"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/tonnarruda/didax/backend/internal/adapters/memrepo"
+	"github.com/tonnarruda/didax/backend/internal/app/terms"
+	"github.com/tonnarruda/didax/backend/internal/domain/assessment"
+	"github.com/tonnarruda/didax/backend/internal/domain/classroom"
+	"github.com/tonnarruda/didax/backend/internal/domain/correction"
+	"github.com/tonnarruda/didax/backend/internal/domain/diagnosis"
+	"github.com/tonnarruda/didax/backend/internal/domain/lessonplan"
+	"github.com/tonnarruda/didax/backend/internal/domain/term"
+	"github.com/tonnarruda/didax/backend/internal/pkg/sys"
+)
+
+// Escola do diagnóstico (hoje: 20/05/2026, 2º bimestre):
+//
+//	7º A: Ana dá Ciências, Beto dá Matemática; alunos s1, s2.
+//	7º B: Ana, Ciências; aluno s3.
+//
+//	C1 (Ciências 7º A, 1º bim.): q0 CI01 peso 1, q1 CI01 peso 2
+//	C2 (Ciências 7º A, 2º bim.): q0 CI01 peso 1, q1 CI02 peso 1
+//	C3 (Ciências 7º B, 2º bim.): q0 CI01 peso 1
+//	M1 (Matemática 7º A, 2º bim.): q0 MA01
+//	C9 (Ciências 7º A, rascunho): fica fora
+//
+//	s1: C1 0/1 0/2; C2 0/1 1/1; M1 0/1   → CI01 0/4 (3 q, 2 aval.) dificuldade
+//	s2: C1 1/1 2/2; C2 1/1 0/1; M1 1/1   → CI01 4/4 adequado
+//	s3: C3 1/1                           → CI01 insuficiente
+//
+// Turma 7º A, CI01: 4/8 = 50% (3 q, 2 aval.) → hipótese.
+// Escola, CI01: 5/9 = 55,6% (4 q, 3 aval.) → hipótese, confiança média.
+func newDiagnosisFixture(t *testing.T, criteria diagnosis.Criteria) *Service {
+	t.Helper()
+	svc, _ := newDiagnosisFixtureRepo(t, criteria)
+	return svc
+}
+
+func newDiagnosisFixtureRepo(t *testing.T, criteria diagnosis.Criteria) (*Service, *memrepo.Repo) {
+	t.Helper()
+	ctx := context.Background()
+	mem := memrepo.New()
+	now := time.Date(2026, 5, 20, 12, 0, 0, 0, time.UTC)
+	tm := term.Default(tenant, 2026)
+	tm.Diagnosis = criteria
+	if err := mem.UpsertTerm(ctx, tm); err != nil {
+		t.Fatal(err)
+	}
+	class := func(id, name string, students []string, assign ...[2]string) {
+		c, err := classroom.New(id, tenant, assign[0][0], name, "7º ano", assign[0][1], now)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, a := range assign[1:] {
+			if err := c.Assign(a[0], a[1], now); err != nil {
+				t.Fatal(err)
+			}
+		}
+		for _, s := range students {
+			c.Students = append(c.Students, classroom.Student{ID: s, Name: "Aluno " + s})
+		}
+		if err := mem.InsertClass(ctx, c); err != nil {
+			t.Fatal(err)
+		}
+	}
+	class("cls_7a", "7º A", []string{"s1", "s2"}, [2]string{"usr_ana", "Ciências"}, [2]string{"usr_beto", "Matemática"})
+	class("cls_7b", "7º B", []string{"s3"}, [2]string{"usr_ana", "Ciências"})
+
+	type q struct {
+		code   string
+		weight float64
+	}
+	items := map[string][]q{}
+	asm := func(id, owner, subject, classID, period string, status assessment.Status, qs ...q) {
+		a := &assessment.Assessment{ID: id, TenantID: tenant, OwnerID: owner, Title: "Avaliação " + id, Subject: subject,
+			ClassIDs: []string{classID}, Status: status, Kind: assessment.KindExam, PeriodID: period, CreatedAt: now, UpdatedAt: now}
+		for _, it := range qs {
+			a.Items = append(a.Items, assessment.AssessmentItem{Prompt: "q", Points: it.weight, SkillCodes: []string{it.code}})
+		}
+		if err := mem.InsertAssessment(ctx, a); err != nil {
+			t.Fatal(err)
+		}
+		items[id] = qs
+	}
+	pub := assessment.StatusPublished
+	asm("C1", "usr_ana", "Ciências", "cls_7a", "2026-1", pub, q{"EF07CI01", 1}, q{"EF07CI01", 2})
+	asm("C2", "usr_ana", "Ciências", "cls_7a", "2026-2", pub, q{"EF07CI01", 1}, q{"EF07CI02", 1})
+	asm("C3", "usr_ana", "Ciências", "cls_7b", "2026-2", pub, q{"EF07CI01", 1})
+	asm("M1", "usr_beto", "Matemática", "cls_7a", "2026-2", pub, q{"EF07MA01", 1})
+	asm("C9", "usr_ana", "Ciências", "cls_7a", "2026-2", assessment.StatusDraft, q{"EF07CI01", 1})
+
+	grade := func(asmID, classID, student string, points ...float64) {
+		s := &correction.Submission{ID: "sub_" + asmID + "_" + student, TenantID: tenant, OwnerID: "x", AssessmentID: asmID,
+			ClassID: classID, StudentID: student, StudentName: "Aluno " + student, Status: correction.StatusPending, CreatedAt: now, UpdatedAt: now}
+		var scores []correction.ItemScore
+		for i, p := range points {
+			it := items[asmID][i]
+			scores = append(scores, correction.ItemScore{ItemIndex: i, Points: p, Max: it.weight,
+				QuestionID: fmt.Sprintf("q_%s_%d", asmID, i), SkillCodes: []string{it.code}})
+		}
+		if err := s.GradeItems(scores, "", true, now); err != nil {
+			t.Fatal(err)
+		}
+		if err := mem.InsertSubmission(ctx, s); err != nil {
+			t.Fatal(err)
+		}
+	}
+	grade("C1", "cls_7a", "s1", 0, 0)
+	grade("C2", "cls_7a", "s1", 0, 1)
+	grade("M1", "cls_7a", "s1", 0)
+	grade("C1", "cls_7a", "s2", 1, 2)
+	grade("C2", "cls_7a", "s2", 1, 0)
+	grade("M1", "cls_7a", "s2", 1)
+	grade("C3", "cls_7b", "s3", 1)
+	grade("C9", "cls_7a", "s1", 0) // rascunho
+
+	ts := terms.New(mem, mem, &sys.FixedClock{T: now})
+	return New(mem, mem, mem, ts).WithClock(func() time.Time { return now }).WithSkillFacts(mem), mem
+}
+
+// line resume uma habilidade: "EF07CI01 hypothesis medium 55.6% 4q/3a 3al".
+func line(r SkillDiagnosis) string {
+	return fmt.Sprintf("%s %s %s %.1f%% %dq/%da %dal", r.SkillCode, r.Status, r.Confidence, r.Percent, r.Questions, r.Assessments, r.Students)
+}
+
+func lines(rs []SkillDiagnosis) string {
+	out := make([]string, 0, len(rs))
+	for _, r := range rs {
+		out = append(out, line(r))
+	}
+	return strings.Join(out, " | ")
+}
+
+func diagnose(t *testing.T, svc *Service, actor lessonplan.Actor, q DiagnosisQuery) *DiagnosisResult {
+	t.Helper()
+	r, err := svc.Diagnose(context.Background(), actor, q)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return r
+}
+
+func TestDiagnoseSchoolWholeYear(t *testing.T) {
+	svc := newDiagnosisFixture(t, diagnosis.DefaultCriteria())
+	r := diagnose(t, svc, director, DiagnosisQuery{})
+	if r.Period.ID != "2026" || r.Criteria != diagnosis.DefaultCriteria() {
+		t.Fatalf("recorte padrão = %+v, critérios %+v", r.Period, r.Criteria)
+	}
+	if got, want := lines(r.Skills),
+		"EF07CI01 hypothesis medium 55.6% 4q/3a 3al | EF07CI02 insufficient_evidence low 50.0% 1q/1a 2al | EF07MA01 insufficient_evidence low 50.0% 1q/1a 2al"; got != want {
+		t.Fatalf("escola:\n %s\nquer\n %s", got, want)
+	}
+	if len(r.Classes) != 2 || r.Classes[0].ClassName != "7º A" || r.Classes[1].ClassName != "7º B" {
+		t.Fatalf("turmas = %+v", r.Classes)
+	}
+	if got := line(r.Classes[0].Skills[0]); got != "EF07CI01 hypothesis medium 50.0% 3q/2a 2al" {
+		t.Fatalf("7º A, CI01 = %s", got)
+	}
+	if !r.StudentsOmitted || len(r.Students) != 0 {
+		t.Fatalf("sem turma nem aluno, os alunos não vêm: %v %d", r.StudentsOmitted, len(r.Students))
+	}
+	// O rascunho não entra nem nas evidências nem nas avaliações citadas.
+	var ids []string
+	for _, a := range r.Assessments {
+		ids = append(ids, a.ID)
+	}
+	if strings.Join(ids, ",") != "C1,C2,C3,M1" {
+		t.Fatalf("avaliações citadas = %v", ids)
+	}
+	if !r.EvidenceOmitted || r.Skills[0].Evidence != nil {
+		t.Fatalf("sem habilidade pedida, as evidências não vêm: %+v", r.Skills[0].Evidence)
+	}
+	rk := diagnose(t, svc, director, DiagnosisQuery{SkillCode: "EF07CI01"})
+	if rk.EvidenceOmitted {
+		t.Fatal("com a habilidade pedida, as evidências vêm")
+	}
+	ev := rk.Skills[0].Evidence
+	if len(ev) != 4 || ev[0].AssessmentID != "C1" || ev[1].Max != 4 || ev[1].Students != 2 {
+		t.Fatalf("evidências de CI01 = %+v", ev)
+	}
+}
+
+func TestDiagnoseClassStudents(t *testing.T) {
+	svc := newDiagnosisFixture(t, diagnosis.DefaultCriteria())
+	r := diagnose(t, svc, ana, DiagnosisQuery{ClassID: "cls_7a"})
+	if r.StudentsOmitted || len(r.Students) != 2 {
+		t.Fatalf("alunos da turma = %+v", r.Students)
+	}
+	got := map[string]string{}
+	for _, s := range r.Students {
+		got[s.StudentID] = lines(s.Skills)
+	}
+	want := map[string]string{
+		"s1": "EF07CI01 difficulty medium 0.0% 3q/2a 1al | EF07CI02 insufficient_evidence low 100.0% 1q/1a 1al",
+		// Ordem de gravidade: insuficiente antes de adequado.
+		"s2": "EF07CI02 insufficient_evidence low 0.0% 1q/1a 1al | EF07CI01 adequate medium 100.0% 3q/2a 1al",
+	}
+	for id, w := range want {
+		if got[id] != w {
+			t.Errorf("%s:\n %s\nquer\n %s", id, got[id], w)
+		}
+	}
+	// A Ana não vê a Matemática do Beto na mesma turma.
+	for _, s := range r.Skills {
+		if s.SkillCode == "EF07MA01" {
+			t.Fatalf("professora de Ciências viu Matemática: %s", lines(r.Skills))
+		}
+	}
+	rb := diagnose(t, svc, beto, DiagnosisQuery{})
+	if got := lines(rb.Skills); got != "EF07MA01 insufficient_evidence low 50.0% 1q/1a 2al" {
+		t.Fatalf("Beto vê só Matemática: %s", got)
+	}
+}
+
+func TestDiagnosePeriodStudentAndSkillFilters(t *testing.T) {
+	svc := newDiagnosisFixture(t, diagnosis.DefaultCriteria())
+	// Só o 2º bimestre: a evidência de CI01 na 7º A cai para 1 questão.
+	r := diagnose(t, svc, director, DiagnosisQuery{Period: "2026-2", ClassID: "cls_7a"})
+	if got := line(r.Classes[0].Skills[0]); !strings.HasPrefix(got, "EF07CI01 insufficient_evidence low 50.0% 1q/1a") {
+		t.Fatalf("2º bimestre, 7º A = %s", got)
+	}
+	rs := diagnose(t, svc, director, DiagnosisQuery{StudentID: "s1"})
+	if len(rs.Students) != 1 || rs.Students[0].StudentID != "s1" || rs.FactsConsidered != 5 {
+		t.Fatalf("aluno s1 = %+v, fatos %d", rs.Students, rs.FactsConsidered)
+	}
+	rk := diagnose(t, svc, director, DiagnosisQuery{SkillCode: "EF07CI02"})
+	if got := lines(rk.Skills); got != "EF07CI02 insufficient_evidence low 50.0% 1q/1a 2al" {
+		t.Fatalf("filtro de habilidade = %s", got)
+	}
+}
+
+// Os critérios ajustados no ano letivo valem no diagnóstico.
+func TestDiagnoseUsesSchoolCriteria(t *testing.T) {
+	strict := diagnosis.Criteria{MinQuestions: 4, MinAssessments: 2, DifficultyBelow: 60, HypothesisBelow: 80, HighQuestions: 4, HighAssessments: 3}
+	svc := newDiagnosisFixture(t, strict)
+	r := diagnose(t, svc, director, DiagnosisQuery{})
+	if r.Criteria != strict {
+		t.Fatalf("critérios = %+v", r.Criteria)
+	}
+	// Escola: 4 q em 3 aval. → confiança alta; 55,6% < 60 → dificuldade.
+	if got := line(r.Skills[0]); got != "EF07CI01 difficulty high 55.6% 4q/3a 3al" {
+		t.Fatalf("escola com critérios da escola = %s", got)
+	}
+	// 7º A tem só 3 questões: abaixo do novo mínimo (4).
+	if got := line(r.Classes[0].Skills[0]); got != "EF07CI01 insufficient_evidence low 50.0% 3q/2a 2al" {
+		t.Fatalf("7º A com critérios da escola = %s", got)
+	}
+}
+
+func TestDiagnoseAccess(t *testing.T) {
+	svc := newDiagnosisFixture(t, diagnosis.DefaultCriteria())
+	student := lessonplan.Actor{UserID: "s1", Name: "Aluno", Role: lessonplan.RoleStudent, TenantID: tenant}
+	if _, err := svc.Diagnose(context.Background(), student, DiagnosisQuery{}); lessonplan.CodeOf(err) != lessonplan.CodeForbidden {
+		t.Fatalf("aluno: quer forbidden, veio %v", err)
+	}
+	// Coordenação com só a 7º B atribuída não vê a 7º A.
+	coord := lessonplan.Actor{UserID: "usr_coord", Name: "Coord.", Role: lessonplan.RoleCoordinator, TenantID: tenant,
+		Scope: &lessonplan.ViewScope{Classes: map[string]bool{"cls_7b": true}}}
+	r := diagnose(t, svc, coord, DiagnosisQuery{})
+	if len(r.Classes) != 1 || r.Classes[0].ClassID != "cls_7b" {
+		t.Fatalf("coordenação da 7º B viu %+v", r.Classes)
+	}
+	if _, err := svc.Diagnose(context.Background(), coord, DiagnosisQuery{ClassID: "cls_7a"}); lessonplan.CodeOf(err) != lessonplan.CodeNotFound {
+		t.Fatalf("coordenação pedindo a 7º A: quer not_found, veio %v", err)
+	}
+	// Outra escola não enxerga nada desta.
+	other := lessonplan.Actor{UserID: "usr_x", Name: "X", Role: lessonplan.RoleDirector, TenantID: "sch_outra"}
+	if r := diagnose(t, svc, other, DiagnosisQuery{}); len(r.Skills) != 0 {
+		t.Fatalf("outra escola viu %s", lines(r.Skills))
+	}
+}
+
+func TestDiagnoseWithoutFactsReader(t *testing.T) {
+	mem := memrepo.New()
+	svc := New(mem, mem, mem, terms.New(mem, mem, &sys.FixedClock{T: time.Now()}))
+	if _, err := svc.Diagnose(context.Background(), director, DiagnosisQuery{}); lessonplan.CodeOf(err) != lessonplan.CodeInternal {
+		t.Fatalf("sem leitor de fatos: quer internal, veio %v", err)
+	}
+}
+
+// Avaliação aplicada em duas turmas: quem vê só uma delas não recebe os
+// fatos da outra, embora a consulta seja pela avaliação.
+func TestDiagnoseSharedAssessmentKeepsClassScope(t *testing.T) {
+	svc, mem := newDiagnosisFixtureRepo(t, diagnosis.DefaultCriteria())
+	ctx := context.Background()
+	now := time.Date(2026, 5, 20, 12, 0, 0, 0, time.UTC)
+	a := &assessment.Assessment{ID: "C4", TenantID: tenant, OwnerID: "usr_ana", Title: "Avaliação C4", Subject: "Ciências",
+		ClassIDs: []string{"cls_7a", "cls_7b"}, Status: assessment.StatusPublished, Kind: assessment.KindExam, PeriodID: "2026-2",
+		Items: []assessment.AssessmentItem{{Prompt: "q", Points: 1, SkillCodes: []string{"EF07CI09"}}}, CreatedAt: now, UpdatedAt: now}
+	if err := mem.InsertAssessment(ctx, a); err != nil {
+		t.Fatal(err)
+	}
+	for _, st := range [][2]string{{"cls_7a", "s1"}, {"cls_7a", "s2"}, {"cls_7b", "s3"}} {
+		s := &correction.Submission{ID: "sub_C4_" + st[1], TenantID: tenant, OwnerID: "x", AssessmentID: "C4", ClassID: st[0],
+			StudentID: st[1], Status: correction.StatusPending, CreatedAt: now, UpdatedAt: now}
+		if err := s.GradeItems([]correction.ItemScore{{ItemIndex: 0, Points: 1, Max: 1, QuestionID: "q_C4", SkillCodes: []string{"EF07CI09"}}}, "", true, now); err != nil {
+			t.Fatal(err)
+		}
+		if err := mem.InsertSubmission(ctx, s); err != nil {
+			t.Fatal(err)
+		}
+	}
+	students := func(actor lessonplan.Actor) int {
+		t.Helper()
+		r := diagnose(t, svc, actor, DiagnosisQuery{SkillCode: "EF07CI09"})
+		if len(r.Skills) != 1 {
+			t.Fatalf("%s: habilidades %s", actor.UserID, lines(r.Skills))
+		}
+		return r.Skills[0].Students
+	}
+	if n := students(director); n != 3 {
+		t.Fatalf("direção: %d alunos, quer 3", n)
+	}
+	coord := lessonplan.Actor{UserID: "usr_coord", Name: "Coord.", Role: lessonplan.RoleCoordinator, TenantID: tenant,
+		Scope: &lessonplan.ViewScope{Classes: map[string]bool{"cls_7b": true}}}
+	if n := students(coord); n != 1 {
+		t.Fatalf("coordenação da 7º B: %d alunos, quer 1 (só s3)", n)
+	}
+}

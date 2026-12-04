@@ -24,6 +24,15 @@ Cada decisão bloqueia as tarefas indicadas.
   - **Evidência suficiente:** **3 ou mais questões em 2 ou mais avaliações** da habilidade. Abaixo disso, o resultado é "evidência insuficiente".
   - **Dificuldade identificada:** acerto abaixo de **50%**, com evidência suficiente.
   - **Hipótese de dificuldade:** acerto abaixo de 50% sem evidência suficiente, ou acerto entre **50% e 70%**.
+  - **Ajuste (2026-12-04), decidido pelo produto:** abaixo da evidência suficiente o resultado é **sempre** "evidência insuficiente", qualquer que seja o acerto.
+    - **Por quê:** a redação original dizia que acerto abaixo de 50% sem evidência suficiente era "hipótese", e ao mesmo tempo que sem evidência suficiente o resultado era "evidência insuficiente". Pela primeira leitura, uma única questão errada sinalizaria o aluno, o que o PRD §7.1 proíbe.
+    - "Hipótese" fica só para acerto entre 50% e 70% com evidência suficiente.
+  - **Nível de confiança (2026-12-04), decidido pelo produto:** baixa sem evidência suficiente; **alta** a partir de **6 questões em 3 avaliações**; média no meio. O 6/3 também entra na validação com a escola piloto.
+  - **Outras definições (2026-12-04):**
+    - acima de 70% é "adequado";
+    - o recorte padrão é o ano letivo inteiro;
+    - simulados e avaliações que não contam para a nota entram;
+    - na turma e na escola, a evidência conta questões e avaliações distintas do recorte, não respostas.
   - **Pendente:** validação pedagógica com a coordenação da escola piloto antes de o diagnóstico (F2-02) ir para produção (PRD §15).
   - Todos os valores podem ser ajustados por escola.
 - [x] **D3. Diretor vê a escola inteira; o coordenador vê só as turmas sob sua responsabilidade** (2026-12-03).
@@ -565,11 +574,46 @@ São riscos que já existem em produção, ou que bloqueiam as fases seguintes. 
     - carga (`skill_facts_perf_test.go`): contagem exata de fatos, p95 abaixo de 1 s e a existência dos três índices.
     - **Falsificação executada:** sem a questão na projeção, "fato igual ao da correção" falha. Sem recortar a habilidade pedida, "filtro por habilidade" falha. Sem o índice multichave, o teste de carga falha.
 
-- [ ] **F2-02 · Motor de diagnóstico** · G · depende de D2
-  - Usa as regras do PRD §7.1: número mínimo de evidências, ponderação, nível de confiança, e a distinção entre `hipótese`, `dificuldade identificada` e `evidência insuficiente`.
-  - As regras são funções puras do domínio, com testes em tabela.
-  - Cada diagnóstico guarda as evidências usadas.
-  - **Aceite:** um teste de falsificação garante que uma única resposta errada nunca vira "dificuldade identificada".
+- [~] **F2-02 · Motor de diagnóstico** · G · depende de D2 · **pronto; falta a validação pedagógica para ir a produção**
+  - [x] **Domínio:** pacote `domain/diagnosis`, com funções puras.
+    - `Criteria.Classify` aplica as regras da D2 com o ajuste de 2026-12-04.
+    - `Summarize` junta os fatos da F2-01 por habilidade. O acerto é ponderado pelo peso de cada questão, e a evidência conta questões e avaliações distintas do recorte.
+    - A ordem é de gravidade: dificuldade, hipótese, evidência insuficiente, adequado; depois o menor acerto.
+    - Cada resultado traz as evidências usadas: avaliação, questão, pontos, máximo e alunos.
+  - [x] **Critérios ajustáveis por escola, no ano letivo** (`term.Term.Diagnosis`).
+    - Ano letivo gravado antes da F2-02 lê o padrão.
+    - `PUT /v1/terms/{year}` aceita `diagnosis` opcional. Sem o campo, os critérios atuais ficam, porque a tela do ano letivo ainda não os envia.
+    - A validação recusa critério que deixaria uma resposta isolada sinalizar (mínimo de 2 questões).
+    - A alteração entra no histórico da escola (F0-06).
+    - **Sem tela para editar ainda:** a escola usa o padrão até a F2-03 ou uma tarefa própria.
+  - [x] **Serviço:** `analytics.Diagnose`, sobre o mesmo recorte de acesso dos indicadores.
+    - O recorte (`resolve`) foi extraído de `Compute`, que continua igual: os testes dos indicadores passam sem mudança.
+    - Professor vê as disciplinas dele nas turmas dele; coordenação, as turmas atribuídas; direção, a escola; aluno recebe 403.
+    - Avaliação aplicada em duas turmas: quem vê uma só não recebe os fatos da outra.
+  - [x] **API:** `GET /v1/diagnosis?period=&class_id=&subject=&student_id=&skill=`, documentada no OpenAPI.
+    - Devolve o recorte inteiro (`skills`), cada turma (`classes`) e, com turma ou aluno pedidos, cada aluno (`students`).
+    - **As evidências só vêm com `skill=`**, que é o detalhamento de uma habilidade. Com todas as habilidades, a resposta da escola passava de 5,5 MB.
+  - [x] **Medição** (escola de 1.020 alunos, 538.560 fatos, 240 habilidades; Mongo local):
+
+    | Recorte | Tempo (pior de 5) | Resposta | Com gzip |
+    |---|---|---|---|
+    | Escola, ano todo | 1,3 s | 1,7 MB | 48 KB |
+    | Escola, um bimestre | 0,3 s | 0,7 MB | 11 KB |
+    | Turma, ano todo, com alunos | 0,1 s | 1,2 MB | 30 KB |
+
+    - [ ] **A API não comprime as respostas.** Ligar gzip para JSON antes da tela da F2-03. Não verifiquei se o Render ou a Vercel comprimem no caminho.
+    - **Não medido no M0**, que é mais lento que o Mongo local. A escola inteira no ano é o caso a vigiar.
+  - [x] Testes:
+    - domínio: tabela de classificação com as fronteiras (50% e 70% exatos), ponderação, contagem de questões no grupo, ordem, peso zero e validação dos critérios;
+    - serviço: escola, turma com alunos, período, aluno, filtro de habilidade, critérios da escola, acesso (aluno, coordenação com uma turma, outra escola) e avaliação compartilhada entre turmas;
+    - critérios no ano letivo (Mongo e HTTP), rota HTTP e carga.
+    - **Aceite:** `TestSingleWrongAnswerNeverFlags` mostra que uma resposta errada isolada nunca sinaliza, com qualquer peso e com os critérios mais frouxos que a validação aceita.
+    - **Falsificação executada, cinco mutações, todas pegas:**
+      - sem exigir evidência, o aceite falha;
+      - sem o mínimo de avaliações, a tabela falha;
+      - sem o recorte avaliação × turma, o teste da avaliação compartilhada falha (esse teste foi criado porque a mutação passou na primeira rodada);
+      - ignorando os critérios da escola, o teste de critérios falha;
+      - salvar o ano sem critérios e perder os ajustados faz o teste HTTP falhar.
 - [ ] **F2-03 · Telas de diagnóstico** · G
   - **Por turma:** habilidades abaixo do critério.
   - **Por aluno:** histórico de cada habilidade.
