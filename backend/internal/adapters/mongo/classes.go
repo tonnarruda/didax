@@ -33,8 +33,13 @@ type classDoc struct {
 	Students       []studentDoc    `bson:"students"`
 	Weekdays       []int           `bson:"weekdays,omitempty"`
 	StartTime      string          `bson:"start_time,omitempty"`
-	CreatedAt      time.Time       `bson:"created_at"`
-	UpdatedAt      time.Time       `bson:"updated_at"`
+	// SchoolYear é o ano letivo (F1-18). Documento anterior não tem o campo:
+	// vale o ano de criação, e a próxima gravação já o escreve.
+	SchoolYear   int       `bson:"school_year,omitempty"`
+	PromotedFrom string    `bson:"promoted_from,omitempty"`
+	PromotedTo   string    `bson:"promoted_to,omitempty"`
+	CreatedAt    time.Time `bson:"created_at"`
+	UpdatedAt    time.Time `bson:"updated_at"`
 }
 
 type assignmentDoc struct {
@@ -64,6 +69,7 @@ func toClassDoc(c *classroom.Class) classDoc {
 		ID: c.ID, TenantID: c.TenantID,
 		Name: c.Name, Grade: c.Grade, Teachers: teachers, Status: string(c.Status), CoordinatorIDs: c.Coordinators,
 		Students: students, Weekdays: c.Weekdays, StartTime: c.StartTime,
+		SchoolYear: c.Year(), PromotedFrom: c.PromotedFrom, PromotedTo: c.PromotedTo,
 		CreatedAt: c.CreatedAt, UpdatedAt: c.UpdatedAt,
 	}
 	if len(teachers) > 0 {
@@ -92,6 +98,7 @@ func fromClassDoc(d classDoc) *classroom.Class {
 		ID: d.ID, TenantID: d.TenantID,
 		Name: d.Name, Grade: d.Grade, Teachers: teachers, Status: classroom.Status(d.Status), Coordinators: d.CoordinatorIDs,
 		Students: students, Weekdays: d.Weekdays, StartTime: d.StartTime,
+		SchoolYear: d.SchoolYear, PromotedFrom: d.PromotedFrom, PromotedTo: d.PromotedTo,
 		CreatedAt: d.CreatedAt, UpdatedAt: d.UpdatedAt,
 	}
 }
@@ -163,6 +170,24 @@ func (r *Repo) migrateClassTeachers(ctx context.Context) (int64, error) {
 		return 0, err
 	}
 	return withOwner.ModifiedCount, nil
+}
+
+// migrateClassYear grava o ano letivo nas turmas que não o têm (F1-18): o
+// ano em que foram criadas, no fuso da escola. As turmas de produção de
+// antes da F1-18 são todas de 2026. Idempotente; roda em toda subida da API,
+// e por isso também conserta a turma regravada sem o campo por uma versão
+// anterior (deploy em andamento ou rollback).
+func (r *Repo) migrateClassYear(ctx context.Context) (int64, error) {
+	ctx = CrossTenant(ctx, "migração F1-18: ano letivo da turma, em todas as escolas")
+	res, err := r.classes.UpdateMany(ctx,
+		bson.M{"school_year": bson.M{"$exists": false}},
+		mongo.Pipeline{{{Key: "$set", Value: bson.M{"school_year": bson.M{
+			"$year": bson.M{"date": "$created_at", "timezone": "America/Sao_Paulo"},
+		}}}}})
+	if err != nil {
+		return 0, err
+	}
+	return res.ModifiedCount, nil
 }
 
 // InsertClass grava uma turma nova.

@@ -96,7 +96,7 @@ export default function PlansListPage() {
   const cursor = params.get('cursor') ?? ''
   const [pageSize, setPageSize] = usePageSize()
   const activeTab = TABS.find((t) => t.id === tab) ?? TABS[0]
-  const { data: classesData } = useAsync((signal) => listClasses(signal))
+  const { data: classesData } = useAsync((signal) => listClasses(signal, { year: 'all' }))
   useEffect(() => {
     if (Array.isArray(classesData?.items)) setClassNames(classesData.items)
   }, [classesData])

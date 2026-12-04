@@ -495,9 +495,17 @@ func (s *Service) resolve(ctx context.Context, actor lessonplan.Actor, q Query) 
 		if !actor.SeesClass(c.ID) {
 			continue
 		}
+		// Só as turmas do ano pedido (F1-18): a turma de 2026 não entra nos
+		// indicadores de 2027, nem nos filtros da tela.
+		if c.Year() != year {
+			continue
+		}
 		visible = append(visible, c)
 		// Encerrada ou arquivada fica fora, a não ser pedida pelo nome (F1-03).
-		if !c.IsActive() && q.ClassID != c.ID {
+		// De ano que já passou, a encerrada conta: depois da virada todas
+		// estão encerradas, e o ano tem que continuar consultável.
+		pastEnded := year < today.Year() && c.Status.Effective() == classroom.StatusEnded
+		if !c.IsActive() && !pastEnded && q.ClassID != c.ID {
 			continue
 		}
 		classes[c.ID] = c

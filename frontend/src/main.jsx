@@ -15,6 +15,7 @@ import WizardModal from './components/WizardModal.jsx'
 import PlanEditorPage from './pages/PlanEditorPage.jsx'
 import ClassesListPage from './pages/ClassesListPage.jsx'
 import ClassDetailPage from './pages/ClassDetailPage.jsx'
+import RolloverPage from './pages/RolloverPage.jsx'
 import SettingsPage from './pages/SettingsPage.jsx'
 import CalendarPage from './pages/CalendarPage.jsx'
 import QuestionsListPage from './pages/QuestionsListPage.jsx'
@@ -59,6 +60,7 @@ const professorRoutes = [
   },
   { path: 'planos/:id', element: <PlanEditorPage /> },
   { path: 'turmas', element: <ClassesListPage /> },
+  { path: 'turmas/virada', element: <RolloverPage /> },
   { path: 'turmas/:id', element: <ClassDetailPage /> },
   { path: 'ia-didax', element: <AIChatPage /> },
   { path: 'avaliacoes', element: <AssessmentsListPage /> },

@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { Link, useNavigate } from 'react-router-dom'
+import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 
 import { createClass, deleteClass, listClasses, listSchoolTeachers } from '../api/classes.js'
 import { useAuth } from '../hooks/useAuth.jsx'
@@ -14,6 +14,7 @@ import { PanelEmpty, PanelError, PanelLoading } from '../components/PanelState.j
 import { Banner, Field, Modal, ModalFeedback, Spinner } from '../components/ui.jsx'
 import { IconChevronRight, IconClasses, IconPlus, IconTrash } from '../components/icons/Icons.jsx'
 import { groupStudentClasses } from '../lib/classGroups.js'
+import './ModulePages.css'
 import './ClassesPages.css'
 import { useConfirm } from '../components/Confirm.jsx'
 
@@ -23,14 +24,25 @@ export default function ClassesListPage() {
   const { readOnly, href, isStudent, scoped } = useRole()
   // Arquivadas ficam fora até pedir (F1-03).
   const [showArchived, setShowArchived] = useState(false)
-  const { data, error, loading, reload } = useAsync((signal) => listClasses(signal, { archived: showArchived }), { deps: [showArchived] })
+  // Ano letivo (F1-18): vazio é o atual, que o servidor escolhe.
+  const [params, setParams] = useSearchParams()
+  const year = params.get('ano') ?? ''
+  const setYear = (v) => {
+    const next = new URLSearchParams(params)
+    if (v) next.set('ano', v)
+    else next.delete('ano')
+    setParams(next, { replace: true })
+  }
+  const { data, error, loading, reload } = useAsync((signal) => listClasses(signal, { archived: showArchived, year }), { deps: [showArchived, year] })
+  const currentYear = data?.current_year
+  const years = data?.years ?? []
   const [feedback, setFeedback] = useState(null)
   // Erro de ação feita num modal: aparece no próprio modal, porque o banner
   // da página fica atrás do overlay.
   const [modalFeedback, setModalFeedback] = useState(null)
   const [creating, setCreating] = useState(false)
   const [busy, setBusy] = useState(false)
-  const [form, setForm] = useState({ name: '', grade: '', subject: '', teacherId: '' })
+  const [form, setForm] = useState({ name: '', grade: '', subject: '', teacherId: '', year: '' })
   // A administração cria a turma e indica o professor (F1-04); o professor
   // que cria vira o professor dela.
   const { user } = useAuth()
@@ -49,7 +61,7 @@ export default function ClassesListPage() {
     try {
       const created = await createClass(form)
       setCreating(false)
-      setForm({ name: '', grade: '', subject: '', teacherId: '' })
+      setForm({ name: '', grade: '', subject: '', teacherId: '', year: '' })
       navigate(href(`/turmas/${created.id}`))
     } catch (err) {
       setModalFeedback({ tone: 'error', text: err.userMessage || err.message })
@@ -88,16 +100,13 @@ export default function ClassesListPage() {
             </p>
           </div>
           <div className="module-actions">
-            {!isStudent && (
-              <label className="module-check">
-                <input type="checkbox" checked={showArchived} onChange={(e) => setShowArchived(e.target.checked)} />
-                Mostrar arquivadas
-              </label>
-            )}
             {isAdmin && (
               <button type="button" className="btn btn--ghost" onClick={() => setAssigning(true)}>
                 Coordenação das turmas
               </button>
+            )}
+            {isAdmin && (
+              <Link className="btn btn--ghost" to={href('/turmas/virada')}>Virada do ano</Link>
             )}
             {!readOnly && (
               <button type="button" className="btn btn--primary" onClick={() => { setModalFeedback(null); setCreating(true) }}>
@@ -106,6 +115,23 @@ export default function ClassesListPage() {
             )}
           </div>
         </header>
+
+        {!isStudent && (
+          <div className="module-toolbar classes-toolbar">
+            {years.length > 1 && (
+              <label className="classes-year">
+                <span>Ano letivo</span>
+                <select className="module-select" aria-label="Ano letivo" value={year || String(currentYear ?? '')} onChange={(e) => setYear(e.target.value === String(currentYear) ? '' : e.target.value)}>
+                  {years.map((y) => <option key={y} value={y}>{y}{y === currentYear ? ' (atual)' : ''}</option>)}
+                </select>
+              </label>
+            )}
+            <label className="module-check">
+              <input type="checkbox" checked={showArchived} onChange={(e) => setShowArchived(e.target.checked)} />
+              Mostrar arquivadas
+            </label>
+          </div>
+        )}
 
         {feedback && (
           <Banner
@@ -131,7 +157,9 @@ export default function ClassesListPage() {
         {!loading && !error && items.length === 0 && (
           <section className="card classes-empty">
             <PanelEmpty
-              message={isStudent ? 'Você ainda não está em nenhuma turma.' : readOnly ? 'Nenhuma turma na escola ainda.' : 'Você ainda não tem turmas. Crie a primeira para começar a adicionar alunos.'}
+              message={isStudent ? 'Você ainda não está em nenhuma turma.'
+                : year && Number(year) !== currentYear ? `Nenhuma turma em ${year}.`
+                  : readOnly ? 'Nenhuma turma na escola ainda.' : 'Você ainda não tem turmas. Crie a primeira para começar a adicionar alunos.'}
               actionLabel={readOnly ? undefined : 'Criar turma'}
               onAction={readOnly ? undefined : () => { setModalFeedback(null); setCreating(true) }}
             />
@@ -257,6 +285,19 @@ export default function ClassesListPage() {
             <Field label="Série" htmlFor="class-grade" hint="Opcional">
               <GradeSelect id="class-grade" value={form.grade} onChange={(grade) => setForm((f) => ({ ...f, grade }))} />
             </Field>
+            {currentYear && (
+              <Field label="Ano letivo" htmlFor="class-year" hint="Em dezembro já dá para montar as turmas do ano seguinte">
+                <select
+                  id="class-year"
+                  className="input"
+                  value={form.year || String(currentYear)}
+                  onChange={(e) => setForm((f) => ({ ...f, year: e.target.value }))}
+                >
+                  <option value={currentYear}>{currentYear}</option>
+                  <option value={currentYear + 1}>{currentYear + 1}</option>
+                </select>
+              </Field>
+            )}
             <Field label="Disciplina" htmlFor="class-subject" hint="Opcional">
               <input
                 id="class-subject"

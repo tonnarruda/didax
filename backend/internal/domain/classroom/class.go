@@ -93,8 +93,15 @@ type Class struct {
 	// StartTime é o horário de início da aula ("HH:MM"). Vazio: usa
 	// DefaultStartTime.
 	StartTime string
-	CreatedAt time.Time
-	UpdatedAt time.Time
+	// SchoolYear é o ano letivo (F1-18); 0 em turma gravada antes: vale o
+	// ano de criação (Year).
+	SchoolYear int
+	// PromotedFrom e PromotedTo ligam a turma à do ano anterior e à do ano
+	// seguinte, depois da virada.
+	PromotedFrom string
+	PromotedTo   string
+	CreatedAt    time.Time
+	UpdatedAt    time.Time
 }
 
 // DefaultStartTime é o horário usado quando a turma não informou o dela.
@@ -150,15 +157,18 @@ func New(id, tenantID, teacherID, name, grade, subject string, now time.Time) (*
 			lessonplan.FieldError{Field: "name", Reason: "too_long"})
 	}
 	c := &Class{
-		ID:        id,
-		TenantID:  tenantID,
-		Name:      name,
-		Grade:     strings.TrimSpace(grade),
-		Status:    StatusActive,
-		Teachers:  []Assignment{},
-		Students:  []Student{},
-		CreatedAt: now,
-		UpdatedAt: now,
+		ID:       id,
+		TenantID: tenantID,
+		Name:     name,
+		Grade:    strings.TrimSpace(grade),
+		Status:   StatusActive,
+		Teachers: []Assignment{},
+		Students: []Student{},
+		// Turma nova nasce com o ano letivo gravado; quem cria para o ano
+		// seguinte troca depois (F1-18).
+		SchoolYear: YearOf(now),
+		CreatedAt:  now,
+		UpdatedAt:  now,
 	}
 	if strings.TrimSpace(teacherID) != "" {
 		if err := c.Assign(teacherID, subject, now); err != nil {

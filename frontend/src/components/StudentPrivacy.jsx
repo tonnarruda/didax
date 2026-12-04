@@ -16,7 +16,7 @@ import './StudentPrivacy.css'
  */
 export default function StudentPrivacy() {
   const catalog = useAsync((signal) => getPrivacyCatalog(signal), { deps: [] })
-  const classes = useAsync((signal) => listClasses(signal, { archived: true }), { deps: [] })
+  const classes = useAsync((signal) => listClasses(signal, { archived: true, year: 'all' }), { deps: [] })
   const [classId, setClassId] = useState('')
   const [action, setAction] = useState(null) // { mode, student, className }
   const [feedback, setFeedback] = useState(null)

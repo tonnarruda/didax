@@ -83,7 +83,7 @@ var groups = map[string][]string{
 	"avaliacao":  {audit.AssessmentPublic},
 	"periodo":    {audit.PeriodClose, audit.PeriodReopen},
 	"calendario": {audit.TermChange},
-	"turma":      {audit.ClassStatus, audit.CoordinatorClasses},
+	"turma":      {audit.ClassStatus, audit.CoordinatorClasses, audit.ClassRollover},
 }
 
 // maxList limita uma leitura.

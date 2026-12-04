@@ -137,7 +137,7 @@ func (s *Service) Import(ctx context.Context, in ImportInput) (*ImportReport, er
 	}
 	for _, p := range users {
 		for _, code := range p.row.Classes {
-			id := ClassID(tenant, code)
+			id := ClassIDForYear(tenant, code, s.importYear())
 			if !inFile[id] && existingClasses[id] == nil {
 				addErr(FileUsers, p.row.Line, "turma %q não está em turmas.csv nem cadastrada na escola", code)
 				continue
@@ -487,7 +487,7 @@ func (s *Service) planClasses(ctx context.Context, tenant string, rows []ClassRo
 			addErr(FileClasses, row.Line, "%s", err)
 			continue
 		}
-		id := ClassID(tenant, code)
+		id := ClassIDForYear(tenant, code, s.importYear())
 		out = append(out, &plannedClass{row: row, id: id, ownerID: ownerID, existing: existing[id]})
 	}
 	return out
@@ -688,3 +688,7 @@ func appendUnique(list []string, v string) []string {
 	}
 	return append(list, v)
 }
+
+// importYear é o ano letivo das turmas da importação: o atual, no fuso da
+// escola (F1-18). A turma nova nasce com ele (classroom.New).
+func (s *Service) importYear() int { return classroom.YearOf(s.clock.Now()) }
