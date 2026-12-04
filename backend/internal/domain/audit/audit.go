@@ -24,6 +24,7 @@ const (
 	TermChange         = "calendario.alterar"
 	ClassStatus        = "turma.situacao"     // turma encerrada, arquivada ou reaberta (F1-03)
 	CoordinatorClasses = "coordenacao.turmas" // turmas de um coordenador (F1-01b)
+	ClassRollover      = "turma.virada"       // turma passada para o ano seguinte (F1-18)
 	// Direitos do titular (F4-03). O rótulo é o código anônimo depois da
 	// anonimização, nunca o nome.
 	PrivacyExport    = "lgpd.exportar"

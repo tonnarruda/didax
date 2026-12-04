@@ -530,7 +530,7 @@ São riscos que já existem em produção, ou que bloqueiam as fases seguintes. 
 
 ---
 
-- [ ] **F1-18 · Ano letivo da turma e virada do ano** · G · depende de F1-02 e F1-01b · **Onda 8**
+- [x] **F1-18 · Ano letivo da turma e virada do ano** · G · depende de F1-02 e F1-01b · **Onda 8**
   - **Origem (2026-12-03):** separada da F1-01b. A "virada do ano letivo" exige que a turma tenha ano letivo, o que hoje não existe: a turma de 2026 e a de 2027 seriam a mesma.
   - **Solução:**
     - A turma ganha ano letivo. As turmas atuais migram para o ano em que foram criadas.
@@ -542,6 +542,48 @@ São riscos que já existem em produção, ou que bloqueiam as fases seguintes. 
     - Copiar as atribuições do ano anterior cria as turmas novas com os mesmos professores e coordenadores, em uma ação.
     - As turmas do ano anterior continuam consultáveis.
     - A turma de 2026 não aparece nos indicadores de 2027.
+  - **Decisões (2026-12-04):**
+    - A virada **promove a turma**: cria a do ano seguinte e copia professores, coordenadores e alunos. O aluno anonimizado (F4-03) não vai.
+    - **Turmas antigas:** a migração grava em toda turma sem `school_year` o ano de criação, no fuso de São Paulo. Ela roda a cada subida da API (`migrateClassYear`), então também conserta a turma regravada sem o campo por uma versão anterior, num deploy ou rollback. **Pressuposto confirmado:** as turmas de produção foram todas criadas para 2026. A leitura cai no ano de criação se o campo faltar (`Class.Year`).
+    - **Sugestão de série:** segue a lista de séries do app.
+      - Infantil 5 vira 1º ano.
+      - O 9º ano vira "1º ano EM" e a turma "9º A" vira "1º EM A".
+      - O 9º ano e a 3ª série / 3º ano EM fecham etapa: começam desmarcados, com aviso.
+  - **Como ficou:**
+    - **Turma:**
+      - campos `school_year`, `promoted_from` e `promoted_to`;
+      - criar aceita o ano atual ou o próximo.
+    - **Lista de turmas:** filtra pelo ano atual por padrão; `?year=all` traz todos, e a resposta traz os anos que existem. As telas que acham turma pelo nome pedem todos os anos: planos, calendário, LGPD e o cache de nomes.
+    - **Virada (só a administração):**
+      - `GET`/`POST /v1/school/rollover`, na tela "Virada do ano" em Turmas;
+      - antes de gravar, confere o lote inteiro;
+      - não passa a mesma turma duas vezes;
+      - retoma a virada interrompida pelo elo `promoted_from`, sem duplicar;
+      - registra `turma.virada` no histórico.
+    - **Encerrar as turmas antigas** é um passo à parte (`end_old`), para não travar chamada e notas em dezembro.
+    - **Indicadores:** só as turmas do ano pedido. Em ano que já passou, a encerrada conta (o 9º ano que se forma e não é passado adiante não some do histórico).
+    - **Boletim do aluno:** a turma do ano pedido, com seletor de ano na tela.
+    - **Importação do backoffice:**
+      - o ID da turma passa a levar o ano (`ClassIDForYear`), então o mesmo código em 2027 é outra turma;
+      - 2026 mantém o ID antigo, para a reimportação cair nas mesmas turmas.
+  - **Testes:**
+    - domínio (ano, sugestões, etapas, ordem, promoção);
+    - migração e fuso no Mongo;
+    - serviço (retomada sem duplicar);
+    - HTTP (permissão, prévia, virada, segunda virada, lote misto, lista por ano, encerrar, boletim, histórico);
+    - indicadores (2026 fora de 2027 e 2026 consultável depois da virada);
+    - importação por ano.
+  - **Falsificação:** 13 mutações, todas pegas pelos testes no fim. A da conferência do lote inteiro sobreviveu na primeira rodada; o teste ganhou o caso do lote misto e passou a pegá-la.
+  - **Verificação no navegador (MCP):** 9 casos aprovados.
+    - **Corrigido durante o teste:**
+      - o cabeçalho de Turmas quebrava com o botão novo, e os filtros desceram para uma barra própria;
+      - a ordem da prévia era alfabética pela série;
+      - o link da turma nova estava no azul do navegador;
+      - o boletim não tinha como escolher o ano.
+  - **Limites conhecidos:**
+    - Encerrar as turmas antes de 31/12 as tira dos indicadores do ano corrente (regra da F1-03); por isso a tela orienta encerrar quando o ano terminar.
+    - A turma passada leva as disciplinas da antiga. Do Infantil para o 1º ano, a administração ajusta.
+    - A importação usa o ano atual; não dá para importar o ano seguinte em dezembro.
 
 ## Fase 2: Diagnóstico e recuperação (P0, o diferencial)
 

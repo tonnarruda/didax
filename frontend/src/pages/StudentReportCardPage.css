@@ -48,3 +48,18 @@
     margin-left: 6px;
   }
 }
+
+/* Ano do boletim (F1-18): rótulo e seleção numa linha, no canto do título. */
+.report__year {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+  color: var(--text-muted);
+  white-space: nowrap;
+}
+
+.report__year .module-select {
+  width: auto;
+  min-width: 110px;
+}

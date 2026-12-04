@@ -206,6 +206,9 @@ func (r *Repo) EnsureIndexes(ctx context.Context) error {
 	if _, err := r.migrateClassTeachers(ctx); err != nil {
 		return fmt.Errorf("mongo: migração dos vínculos das turmas (F1-02): %w", err)
 	}
+	if _, err := r.migrateClassYear(ctx); err != nil {
+		return fmt.Errorf("mongo: migração do ano letivo das turmas (F1-18): %w", err)
+	}
 	if _, err := r.settings.Indexes().CreateOne(ctx, mongo.IndexModel{
 		Keys:    bson.D{{Key: "tenant_id", Value: 1}, {Key: "user_id", Value: 1}},
 		Options: options.Index().SetUnique(true),

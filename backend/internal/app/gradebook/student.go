@@ -120,6 +120,11 @@ func (s *Service) StudentReport(ctx context.Context, actor lessonplan.Actor, yea
 		if err != nil {
 			continue // turma removida no meio do caminho: fica fora
 		}
+		// Só a turma do ano pedido (F1-18): depois da virada o aluno está na
+		// de 2026 e na de 2027, e cada boletim mostra a sua.
+		if class.Year() != tm.Year {
+			continue
+		}
 		// Uma linha por disciplina da turma (F1-02).
 		for _, t := range class.Teachers {
 			out.Subjects = append(out.Subjects, reportRow(class.ID, class.Name, t.Subject, tm.Periods, snap, tm.MinGrade, tm.MinAttendance))

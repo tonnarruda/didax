@@ -58,7 +58,7 @@ export default function CalendarPage() {
     (signal) => listEvents({ from: range.from.toISOString(), to: range.to.toISOString() }, signal),
     { deps: [range.from.getTime(), range.to.getTime()] },
   )
-  const { data: classes } = useAsync((signal) => listClasses(signal))
+  const { data: classes } = useAsync((signal) => listClasses(signal, { year: 'all' }))
   const items = useMemo(() => data?.items ?? [], [data])
   const className = (id) => (classes?.items ?? []).find((c) => c.id === id)?.name ?? classLabel(id)
 

@@ -74,6 +74,8 @@ type CreateInput struct {
 	// TeacherID é o professor da disciplina, quando quem cria é a
 	// administração (F1-04). Professor criando: é ele mesmo.
 	TeacherID string
+	// Year é o ano letivo (F1-18): o atual ou o próximo; 0 vale o atual.
+	Year int
 }
 
 // Create cria uma turma. O professor que cria vira o professor da disciplina;
@@ -106,6 +108,12 @@ func (s *Service) Create(ctx context.Context, actor lessonplan.Actor, in CreateI
 	)
 	if err != nil {
 		return nil, err
+	}
+	if in.Year != 0 {
+		if err := classroom.ValidYear(in.Year, s.CurrentYear()); err != nil {
+			return nil, err
+		}
+		c.SchoolYear = in.Year
 	}
 	if err := s.repo.InsertClass(ctx, c); err != nil {
 		return nil, err

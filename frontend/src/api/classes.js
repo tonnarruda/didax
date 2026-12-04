@@ -6,9 +6,39 @@ import { request } from './client.js'
 
 const base = '/classes'
 
-/** Turmas visíveis. Arquivadas só com { archived: true } (F1-03). */
-export function listClasses(signal, { archived = false } = {}) {
-  return request(base, { signal, query: archived ? { archived: 1 } : undefined })
+/**
+ * Turmas visíveis. Arquivadas só com { archived: true } (F1-03). Ano letivo
+ * (F1-18): sem year, o atual; year: 'all' traz todos (para achar o nome de
+ * turma antiga). A resposta traz years, os anos que existem.
+ */
+export function listClasses(signal, { archived = false, year } = {}) {
+  const query = {}
+  if (archived) query.archived = 1
+  if (year) query.year = year
+  return request(base, { signal, query: Object.keys(query).length ? query : undefined })
+}
+
+/** Prévia da virada do ano letivo (F1-18): as turmas de fromYear. */
+export function getRollover(fromYear, signal) {
+  return request('/school/rollover', { signal, query: { from_year: fromYear } })
+}
+
+/**
+ * Virada: cria as turmas do ano seguinte. classes: [{ class_id, name, grade }];
+ * endOld encerra as de fromYear já passadas.
+ */
+export function runRollover({ fromYear, classes = [], copyTeachers, copyCoordinators, copyStudents, endOld = false }) {
+  return request('/school/rollover', {
+    method: 'POST',
+    body: {
+      from_year: fromYear,
+      classes,
+      copy_teachers: copyTeachers,
+      copy_coordinators: copyCoordinators,
+      copy_students: copyStudents,
+      end_old: endOld,
+    },
+  })
 }
 
 /** Encerra, arquiva ou reabre a turma: status active | ended | archived (F1-03). */
@@ -20,10 +50,10 @@ export function getClass(id, signal) {
   return request(`${base}/${encodeURIComponent(id)}`, { signal })
 }
 
-export function createClass({ name, grade, subject, teacherId }, signal) {
+export function createClass({ name, grade, subject, teacherId, year }, signal) {
   return request(base, {
     method: 'POST',
-    body: { name, grade, subject, teacher_id: teacherId },
+    body: { name, grade, subject, teacher_id: teacherId, year: year ? Number(year) : undefined },
     signal,
   })
 }

@@ -5,6 +5,7 @@ import (
 	"github.com/tonnarruda/didax/backend/internal/domain/access"
 	"log/slog"
 	"net/http"
+	"strconv"
 	"strings"
 	"time"
 
@@ -20,6 +21,8 @@ type createClassRequest struct {
 	Subject string `json:"subject"`
 	// TeacherID: a administração cria a turma já com o professor (F1-04).
 	TeacherID string `json:"teacher_id"`
+	// Year é o ano letivo (F1-18): o atual ou o próximo; omitido vale o atual.
+	Year int `json:"year"`
 }
 
 type assignTeacherRequest struct {
@@ -98,12 +101,17 @@ type classResponse struct {
 	Teachers    []classAssignmentResponse `json:"teachers"`
 	Permissions classPermissionsResponse  `json:"permissions"`
 	// Status é a situação: active, ended ou archived (F1-03).
-	Status    string            `json:"status"`
-	Students  []studentResponse `json:"students"`
-	Weekdays  []int             `json:"weekdays"`
-	StartTime string            `json:"start_time"`
-	CreatedAt string            `json:"created_at"`
-	UpdatedAt string            `json:"updated_at"`
+	Status string `json:"status"`
+	// SchoolYear é o ano letivo (F1-18); PromotedFrom e PromotedTo ligam à
+	// turma do ano anterior e à do ano seguinte, depois da virada.
+	SchoolYear   int               `json:"school_year"`
+	PromotedFrom string            `json:"promoted_from,omitempty"`
+	PromotedTo   string            `json:"promoted_to,omitempty"`
+	Students     []studentResponse `json:"students"`
+	Weekdays     []int             `json:"weekdays"`
+	StartTime    string            `json:"start_time"`
+	CreatedAt    string            `json:"created_at"`
+	UpdatedAt    string            `json:"updated_at"`
 }
 
 type classAssignmentResponse struct {
@@ -143,7 +151,8 @@ func newClassResponse(c *classroom.Class, hideEmail bool) classResponse {
 	}
 	return classResponse{
 		ID: c.ID, Name: c.Name, Grade: c.Grade, Subject: c.SubjectLabel(), Subjects: c.Subjects(), MySubjects: c.Subjects(), Teachers: teachers,
-		Students:  students,
+		Students:   students,
+		SchoolYear: c.Year(), PromotedFrom: c.PromotedFrom, PromotedTo: c.PromotedTo,
 		Weekdays:  nonNilInts(c.Weekdays),
 		StartTime: c.LessonStart(),
 		CreatedAt: c.CreatedAt.UTC().Format(timeRFC3339),
@@ -314,7 +323,7 @@ func (s *Server) createClass(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	c, err := s.classes.Create(r.Context(), actorFrom(r.Context()), classes.CreateInput{
-		Name: req.Name, Grade: req.Grade, Subject: req.Subject, TeacherID: req.TeacherID,
+		Name: req.Name, Grade: req.Grade, Subject: req.Subject, TeacherID: req.TeacherID, Year: req.Year,
 	})
 	if err != nil {
 		s.writeError(w, r, err)
@@ -342,12 +351,20 @@ func (s *Server) listClasses(w http.ResponseWriter, r *http.Request) {
 		}
 		visible = append(visible, c)
 	}
+	// Ano letivo (F1-18): o atual por padrão; ?year=all traz todos.
+	current := s.classes.CurrentYear()
+	year, err := yearParam(r.URL.Query().Get("year"), current)
+	if err != nil {
+		s.writeError(w, r, err)
+		return
+	}
+	visible, years := classes.FilterYear(visible, year, current)
 	names := s.classes.TeacherNames(r.Context(), visible...)
 	out := make([]classResponse, 0, len(visible))
 	for _, c := range visible {
 		out = append(out, s.classOut(r, c, names))
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"items": out})
+	writeJSON(w, http.StatusOK, map[string]any{"items": out, "year": year, "years": years, "current_year": current})
 }
 
 func (s *Server) getClass(w http.ResponseWriter, r *http.Request) {
@@ -618,4 +635,20 @@ func nonNilInts(in []int) []int {
 		return []int{}
 	}
 	return in
+}
+
+// yearParam lê o ?year= da lista de turmas: vazio é o ano atual; "all", 0
+// (todos os anos); senão, o ano pedido.
+func yearParam(v string, current int) (int, error) {
+	switch v = strings.TrimSpace(v); v {
+	case "":
+		return current, nil
+	case "all":
+		return 0, nil
+	}
+	y, err := strconv.Atoi(v)
+	if err != nil || y < 2000 || y > 2100 {
+		return 0, lessonplan.Invalid("ano letivo inválido", lessonplan.FieldError{Field: "year", Reason: "invalid"})
+	}
+	return y, nil
 }

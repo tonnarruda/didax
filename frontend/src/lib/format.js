@@ -112,7 +112,8 @@ export function setClassNames(items = []) {
 }
 
 export async function loadClassesCache(signal) {
-  const result = await listClasses(signal)
+  // Nomes de todos os anos: plano e evento antigos apontam para turma de 2026.
+  const result = await listClasses(signal, { year: 'all' })
   setClassNames(result?.items)
   return result?.items ?? []
 }
