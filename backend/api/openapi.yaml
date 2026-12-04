@@ -464,6 +464,7 @@ paths:
                 period: { type: string, description: 'Recorte do diagnóstico; vazio = o ano letivo.' }
                 skill_codes: { type: array, minItems: 1, maxItems: 3, items: { type: string } }
                 student_ids: { type: array, items: { type: string }, description: 'Vazio = todos os sinalizados nas habilidades. Aluno fora da lista dá 422 `not_flagged`.' }
+                intervention_id: { type: string, description: 'F2-08. Liga a atividade a uma intervenção em andamento (alunos e habilidades dela, `not_in_intervention`). Vazio abre uma intervenção nova com a atividade.' }
                 count: { type: integer, minimum: 1, maximum: 20, default: 5 }
                 difficulties: { type: array, items: { type: string, enum: [easy, medium, hard] }, description: 'Vazio = fácil e média.' }
       responses:
@@ -541,6 +542,130 @@ paths:
         - { name: id, in: path, required: true, schema: { type: string } }
       responses:
         '204': { description: Apagada }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+
+  /interventions:
+    get:
+      tags: [Intervenções pedagógicas]
+      summary: Listar intervenções
+      description: |
+        F2-08. As intervenções das turmas que o ator acompanha: o professor,
+        as turmas em que dá aula; a coordenação, as do recorte; a direção, a
+        escola. `can_manage` diz se o ator conduz (editar, situação,
+        atividades). A lista não traz o andamento das atividades (só os IDs);
+        o detalhe traz.
+      parameters:
+        - { name: class_id, in: query, schema: { type: string } }
+        - { name: status, in: query, schema: { type: string, enum: [active, done, canceled] } }
+      responses:
+        '200': { description: '`{"items": [Intervention]}`' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '422': { $ref: '#/components/responses/ValidationFailed' }
+    post:
+      tags: [Intervenções pedagógicas]
+      summary: Registrar intervenção a partir do diagnóstico
+      description: |
+        F2-08. O servidor recalcula o diagnóstico da turma com o acesso do
+        ator e grava a foto (`baseline`). Só entram alunos em dificuldade ou
+        hipótese nas habilidades (`not_flagged`). Professor das turmas dele e
+        coordenação; o professor só se põe como responsável, a coordenação
+        escolhe um professor da turma. A recuperação gerada pela IA
+        (`/diagnosis/recovery`) também abre uma intervenção.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [class_id, skill_codes]
+              properties:
+                class_id: { type: string }
+                subject: { type: string }
+                period: { type: string }
+                skill_codes: { type: array, minItems: 1, maxItems: 3, items: { type: string } }
+                student_ids: { type: array, items: { type: string }, description: 'Vazio = todos os sinalizados.' }
+                title: { type: string, maxLength: 120 }
+                notes: { type: string, maxLength: 2000 }
+                responsible_id: { type: string }
+      responses:
+        '201': { description: A intervenção (como no detalhe) }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '422': { $ref: '#/components/responses/ValidationFailed' }
+
+  /interventions/{id}:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string } }
+    get:
+      tags: [Intervenções pedagógicas]
+      summary: Detalhe da intervenção
+      description: |
+        F2-08. Foto do diagnóstico, alunos (nome atual; anonimizado aparece
+        com o código), atividades com o andamento (`recipients`, `submitted`)
+        e anotações. Quem não vê a turma recebe 404.
+      responses:
+        '200': { description: '`{"id", "class_id", "class_name", "subject", "title", "skill_codes", "students", "baseline", "activities", "notes", "responsible_id", "responsible_name", "created_by", "status", "closed_at", "created_at", "updated_at", "can_manage"}`' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+    patch:
+      tags: [Intervenções pedagógicas]
+      summary: Alterar título, anotações ou situação
+      description: |
+        F2-08. Só quem conduz. Concluir (`done`) e cancelar (`canceled`) só a
+        partir de `active`; voltar a `active` reabre. O histórico da escola
+        registra cada passo, sem o texto das anotações.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                title: { type: string, maxLength: 120 }
+                notes: { type: string, maxLength: 2000 }
+                status: { type: string, enum: [active, done, canceled] }
+      responses:
+        '200': { description: A intervenção alterada }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '422': { $ref: '#/components/responses/ValidationFailed' }
+
+  /interventions/{id}/activities:
+    post:
+      tags: [Intervenções pedagógicas]
+      summary: Ligar uma avaliação da turma à intervenção
+      description: |
+        F2-08. Só quem conduz e com a intervenção em andamento. A avaliação
+        precisa ser da turma (`other_class`), do próprio professor (a
+        coordenação liga as do recorte), ter questão de alguma habilidade da
+        intervenção (`no_skill`) e não estar em outra intervenção (`taken`).
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { type: object, required: [assessment_id], properties: { assessment_id: { type: string } } }
+      responses:
+        '200': { description: A intervenção com a atividade }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '422': { $ref: '#/components/responses/ValidationFailed' }
+
+  /interventions/{id}/activities/{assessmentId}:
+    delete:
+      tags: [Intervenções pedagógicas]
+      summary: Desligar uma atividade
+      description: 'F2-08. A avaliação continua existindo. Só com a intervenção em andamento (`not_active`); concluída ou cancelada, a lista de atividades é o registro.'
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string } }
+        - { name: assessmentId, in: path, required: true, schema: { type: string } }
+      responses:
+        '200': { description: A intervenção sem a atividade }
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
 

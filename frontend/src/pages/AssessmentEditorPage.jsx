@@ -293,8 +293,13 @@ export default function AssessmentEditorPage() {
         )}
       </header>
       {feedback && <Banner tone={feedback.tone} onClose={() => setFeedback(null)}>{feedback.text}</Banner>}
+      {!form.recovery && form.intervention_id && (
+        <Banner tone="info">
+          Esta avaliação faz parte de uma <Link to={href(`/intervencoes/${form.intervention_id}`)}>intervenção pedagógica</Link>.
+        </Banner>
+      )}
       {form.recovery && (
-        <RecoveryOrigin recovery={form.recovery} classes={classes?.items} draft={form.status === 'draft'}
+        <RecoveryOrigin recovery={form.recovery} classes={classes?.items} draft={form.status === 'draft'} interventionId={form.intervention_id}
           counts={countsForGrade(form.kind, form.counts_override)} />
       )}
       <form id="assessment-form" className="module-form" onSubmit={readOnly ? (e) => e.preventDefault() : save}>

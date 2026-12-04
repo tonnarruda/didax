@@ -11,12 +11,14 @@ import (
 	"github.com/tonnarruda/didax/backend/internal/adapters/memrepo"
 	"github.com/tonnarruda/didax/backend/internal/app/analytics"
 	"github.com/tonnarruda/didax/backend/internal/app/assessments"
+	"github.com/tonnarruda/didax/backend/internal/app/interventions"
 	"github.com/tonnarruda/didax/backend/internal/app/recovery"
 	"github.com/tonnarruda/didax/backend/internal/app/terms"
 	"github.com/tonnarruda/didax/backend/internal/domain/assessment"
 	"github.com/tonnarruda/didax/backend/internal/domain/classroom"
 	"github.com/tonnarruda/didax/backend/internal/domain/correction"
 	"github.com/tonnarruda/didax/backend/internal/domain/diagnosis"
+	"github.com/tonnarruda/didax/backend/internal/domain/intervention"
 	"github.com/tonnarruda/didax/backend/internal/domain/lessonplan"
 	"github.com/tonnarruda/didax/backend/internal/domain/question"
 	"github.com/tonnarruda/didax/backend/internal/domain/term"
@@ -39,6 +41,7 @@ var (
 
 type fixture struct {
 	svc  *recovery.Service
+	itv  *interventions.Service
 	asm  *assessments.Service
 	mem  *memrepo.Repo
 	fake *countingAI
@@ -48,10 +51,12 @@ type fixture struct {
 type countingAI struct {
 	*ai.Fake
 	calls int
+	last  ports.QuestionGeneration
 }
 
 func (c *countingAI) GenerateQuestions(ctx context.Context, in ports.QuestionGeneration) ([]question.Input, error) {
 	c.calls++
+	c.last = in
 	return c.Fake.GenerateQuestions(ctx, in)
 }
 
@@ -125,7 +130,8 @@ func newFixture(t *testing.T) *fixture {
 	diag := analytics.New(mem, mem, mem, ts).WithClock(clock.Now).WithSkillFacts(mem)
 	fake := &countingAI{Fake: &ai.Fake{}}
 	asm := assessments.New(mem, fake, clock, &sys.SeqIDGen{}, mem).WithPeriods(ts)
-	return &fixture{svc: recovery.New(diag, asm, mem), asm: asm, mem: mem, fake: fake}
+	itv := interventions.New(mem, mem, mem, diag, clock, &sys.SeqIDGen{}).WithSubmissions(mem)
+	return &fixture{svc: recovery.New(itv, asm), itv: itv, asm: asm, mem: mem, fake: fake}
 }
 
 func TestRecoveryForFlaggedStudents(t *testing.T) {
@@ -255,6 +261,9 @@ func TestRecoveryRefusals(t *testing.T) {
 	if len(all) != 3 {
 		t.Fatalf("avaliações gravadas = %d, quer só as 3 provas", len(all))
 	}
+	if itvs, _ := f.mem.ListInterventions(ctx, tenant, ports.InterventionFilter{}); len(itvs) != 0 {
+		t.Fatalf("intervenções abertas nas recusas = %d", len(itvs))
+	}
 }
 
 func hasReason(err error, reason string) bool {
@@ -268,4 +277,88 @@ func hasReason(err error, reason string) bool {
 		}
 	}
 	return false
+}
+
+// F2-08: a recuperação abre a intervenção com a atividade; a segunda
+// atividade entra na mesma intervenção, só com alunos e habilidades dela.
+func TestRecoveryOpensAndFeedsAnIntervention(t *testing.T) {
+	f := newFixture(t)
+	ctx := context.Background()
+	first, err := f.svc.Generate(ctx, ana, recovery.Input{ClassID: "cls_7a", SkillCodes: []string{"EF07CI02"}, StudentIDs: []string{"s1", "s2"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if first.InterventionID == "" {
+		t.Fatal("a atividade não ficou ligada à intervenção")
+	}
+	d, err := f.itv.Get(ctx, ana, first.InterventionID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	it := d.Intervention
+	if it.Status != "active" || strings.Join(it.StudentIDs, ",") != "s1,s2" || strings.Join(it.ActivityIDs, ",") != first.ID ||
+		it.ResponsibleID != "usr_ana" || len(it.Baseline.Students) != 2 {
+		t.Fatalf("intervenção = %+v", it)
+	}
+	if len(d.Activities) != 1 || d.Activities[0].Title != "Recuperação · EF07CI02" || d.Activities[0].Recipients != 2 {
+		t.Fatalf("atividades = %+v", d.Activities)
+	}
+	// Segunda atividade, só para o s2, na mesma intervenção.
+	second, err := f.svc.Generate(ctx, ana, recovery.Input{InterventionID: it.ID, StudentIDs: []string{"s2"}, Count: 2})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if second.InterventionID != it.ID || strings.Join(second.StudentIDs, ",") != "s2" || len(second.Recovery.Students) != 1 {
+		t.Fatalf("segunda = %+v / %+v", second.StudentIDs, second.Recovery)
+	}
+	if d, _ := f.itv.Get(ctx, ana, it.ID); len(d.ActivityIDs) != 2 {
+		t.Fatalf("atividades depois da segunda = %v", d.ActivityIDs)
+	}
+	// Fora da intervenção: aluno (s3 não está nela) e habilidade.
+	if _, err := f.svc.Generate(ctx, ana, recovery.Input{InterventionID: it.ID, StudentIDs: []string{"s3"}}); !hasReason(err, "not_in_intervention") {
+		t.Fatalf("aluno fora da intervenção: %v", err)
+	}
+	if _, err := f.svc.Generate(ctx, ana, recovery.Input{InterventionID: it.ID, SkillCodes: []string{"EF07CI03"}}); !hasReason(err, "not_in_intervention") {
+		t.Fatalf("habilidade fora da intervenção: %v", err)
+	}
+	// O Beto dá aula na turma, mas não conduz a intervenção da Ana.
+	if _, err := f.svc.Generate(ctx, beto, recovery.Input{InterventionID: it.ID}); lessonplan.CodeOf(err) != lessonplan.CodeForbidden {
+		t.Fatalf("Beto na intervenção da Ana: %v", err)
+	}
+	// Concluída, não recebe atividade.
+	done := intervention.StatusDone
+	if _, err := f.itv.Update(ctx, ana, it.ID, interventions.Patch{Status: &done}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.svc.Generate(ctx, ana, recovery.Input{InterventionID: it.ID}); !hasReason(err, "not_active") {
+		t.Fatalf("intervenção concluída: %v", err)
+	}
+	if f.fake.calls != 2 {
+		t.Fatalf("chamadas à IA = %d, quer 2", f.fake.calls)
+	}
+}
+
+type catalog map[string]string
+
+func (c catalog) SkillDescription(code string) (string, string, bool) {
+	d, ok := c[code]
+	return code, d, ok
+}
+
+// Dentro da intervenção não há diagnóstico recalculado: a descrição da
+// habilidade vem do catálogo, para o pedido à IA não ir só com o código.
+func TestRecoveryInInterventionDescribesTheSkill(t *testing.T) {
+	f := newFixture(t)
+	ctx := context.Background()
+	f.svc.WithCatalog(catalog{"EF07CI02": "Diferenciar temperatura e calor"})
+	first, err := f.svc.Generate(ctx, ana, recovery.Input{ClassID: "cls_7a", SkillCodes: []string{"EF07CI02"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.svc.Generate(ctx, ana, recovery.Input{InterventionID: first.InterventionID}); err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(f.fake.last.Theme, "EF07CI02 (Diferenciar temperatura e calor)") {
+		t.Fatalf("tema = %q", f.fake.last.Theme)
+	}
 }

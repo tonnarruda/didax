@@ -21,8 +21,10 @@ type Export struct {
 	Fluency      []ExportReading     `json:"fluency"`
 	ReportCards  []ExportResult      `json:"report_cards"`
 	Observations []ExportObservation `json:"observations"`
-	Catalog      *CatalogResult      `json:"catalog"`
-	Notes        []string            `json:"notes"`
+	// Interventions: intervenções pedagógicas de que o aluno participa (F2-08).
+	Interventions []ExportIntervention `json:"interventions"`
+	Catalog       *CatalogResult       `json:"catalog"`
+	Notes         []string             `json:"notes"`
 }
 
 // ExportStudent é a identificação do aluno.
@@ -109,6 +111,29 @@ type ExportObservation struct {
 	UpdatedAt time.Time `json:"updated_at"`
 }
 
+// ExportIntervention é uma intervenção do aluno, só com a parte dele: a
+// situação dele no diagnóstico de origem. As anotações são do grupo (podem
+// citar colegas) e não vão no arquivo.
+type ExportIntervention struct {
+	ID          string                 `json:"id"`
+	ClassID     string                 `json:"class_id"`
+	Title       string                 `json:"title"`
+	SkillCodes  []string               `json:"skill_codes"`
+	Status      string                 `json:"status"`
+	Responsible string                 `json:"responsible"`
+	Diagnosis   []ExportDiagnosisEntry `json:"diagnosis"`
+	Activities  []string               `json:"activity_ids"`
+	CreatedAt   time.Time              `json:"created_at"`
+	ClosedAt    *time.Time             `json:"closed_at,omitempty"`
+}
+
+// ExportDiagnosisEntry é a situação do aluno numa habilidade, na foto.
+type ExportDiagnosisEntry struct {
+	SkillCode string  `json:"skill_code"`
+	Status    string  `json:"status"`
+	Percent   float64 `json:"percent"`
+}
+
 // ExportResult é uma foto do boletim.
 type ExportResult struct {
 	ClassID    string   `json:"class_id"`
@@ -122,10 +147,11 @@ type ExportResult struct {
 func buildExport(f *ports.StudentFootprint, titles map[string]string, tenantID string, now time.Time) *Export {
 	out := &Export{GeneratedAt: now.UTC(), SchoolID: tenantID, Catalog: catalog(),
 		Student: ExportStudent{ID: f.StudentID, Name: f.Name, Email: f.Email, Classes: []ExportClass{}},
-		Answers: []ExportAnswer{}, Attendance: []ExportPresence{}, Fluency: []ExportReading{}, ReportCards: []ExportResult{}, Observations: []ExportObservation{},
+		Answers: []ExportAnswer{}, Attendance: []ExportPresence{}, Fluency: []ExportReading{}, ReportCards: []ExportResult{}, Observations: []ExportObservation{}, Interventions: []ExportIntervention{},
 		Notes: []string{
 			"Arquivos de digitalização e de áudio não vão no arquivo: a lista indica quais existem, e a escola os entrega à parte se o titular pedir.",
 			"O desempenho por habilidade é calculado das notas por questão (item_scores) e não é guardado à parte.",
+			"Das intervenções pedagógicas vai só a parte do aluno; as anotações do professor são do grupo e não vão no arquivo.",
 		}}
 	if domain.IsAlias(f.Name) {
 		out.Notes = append(out.Notes, "Este aluno foi anonimizado: os dados pessoais foram apagados e o registro escolar ficou sob o código.")
@@ -162,6 +188,19 @@ func buildExport(f *ports.StudentFootprint, titles map[string]string, tenantID s
 	for _, r := range f.Results {
 		out.ReportCards = append(out.ReportCards, ExportResult{ClassID: r.ClassID, Subject: r.Subject, PeriodID: r.PeriodID,
 			Average: r.Average, Attendance: r.Attendance, Version: r.Version})
+	}
+	for _, it := range f.Interventions {
+		e := ExportIntervention{ID: it.ID, ClassID: it.ClassID, Title: it.Title, SkillCodes: it.SkillCodes, Status: string(it.Status),
+			Responsible: it.ResponsibleName, Diagnosis: []ExportDiagnosisEntry{}, Activities: append([]string{}, it.ActivityIDs...),
+			CreatedAt: it.CreatedAt, ClosedAt: it.ClosedAt}
+		if it.Baseline != nil {
+			for _, st := range it.Baseline.Students {
+				if st.StudentID == f.StudentID {
+					e.Diagnosis = append(e.Diagnosis, ExportDiagnosisEntry{SkillCode: st.SkillCode, Status: string(st.Status), Percent: st.Percent})
+				}
+			}
+		}
+		out.Interventions = append(out.Interventions, e)
 	}
 	for _, o := range f.Observations {
 		out.Observations = append(out.Observations, ExportObservation{ClassID: o.ClassID, Author: o.AuthorName, Text: o.Text,

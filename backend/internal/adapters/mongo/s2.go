@@ -63,9 +63,11 @@ type assessmentDoc struct {
 	CountsForGrade *bool               `bson:"counts_for_grade,omitempty"`
 	PeriodID       string              `bson:"period_id,omitempty"`
 	// Recovery: foto do diagnóstico da atividade de recuperação (F2-07).
-	Recovery  *recoveryDoc `bson:"recovery,omitempty"`
-	CreatedAt time.Time    `bson:"created_at"`
-	UpdatedAt time.Time    `bson:"updated_at"`
+	Recovery *recoveryDoc `bson:"recovery,omitempty"`
+	// InterventionID: intervenção da atividade (F2-08).
+	InterventionID string    `bson:"intervention_id,omitempty"`
+	CreatedAt      time.Time `bson:"created_at"`
+	UpdatedAt      time.Time `bson:"updated_at"`
 }
 
 type recoveryDoc struct {
@@ -358,7 +360,7 @@ func toAssessmentDoc(value *assessment.Assessment) assessmentDoc {
 		Subject: value.Subject, Grade: value.Grade, ClassIDs: value.ClassIDs, StudentIDs: value.StudentIDs, Status: value.Status,
 		Origin: value.Origin, SourcePlanID: value.SourcePlanID, IdempotencyKey: value.IdempotencyKey,
 		Rubric: value.Rubric, Items: items, Kind: value.Kind, CountsForGrade: value.CountsForGrade, PeriodID: value.PeriodID,
-		Recovery:  toRecoveryDoc(value.Recovery),
+		Recovery: toRecoveryDoc(value.Recovery), InterventionID: value.InterventionID,
 		CreatedAt: value.CreatedAt, UpdatedAt: value.UpdatedAt,
 	}
 }
@@ -378,7 +380,7 @@ func fromAssessmentDoc(doc assessmentDoc) *assessment.Assessment {
 		Subject: doc.Subject, Grade: doc.Grade, ClassIDs: doc.ClassIDs, StudentIDs: doc.StudentIDs, Status: doc.Status,
 		Origin: doc.Origin, SourcePlanID: doc.SourcePlanID, IdempotencyKey: doc.IdempotencyKey,
 		Rubric: doc.Rubric, Items: items, Kind: doc.Kind, CountsForGrade: doc.CountsForGrade, PeriodID: doc.PeriodID,
-		Recovery:  fromRecoveryDoc(doc.Recovery),
+		Recovery: fromRecoveryDoc(doc.Recovery), InterventionID: doc.InterventionID,
 		CreatedAt: doc.CreatedAt, UpdatedAt: doc.UpdatedAt,
 	}
 }

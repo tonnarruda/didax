@@ -31,6 +31,7 @@ import (
 	"github.com/tonnarruda/didax/backend/internal/app/gradebook"
 	"github.com/tonnarruda/didax/backend/internal/app/home"
 	appidentity "github.com/tonnarruda/didax/backend/internal/app/identity"
+	appinterventions "github.com/tonnarruda/didax/backend/internal/app/interventions"
 	"github.com/tonnarruda/didax/backend/internal/app/library"
 	"github.com/tonnarruda/didax/backend/internal/app/materials"
 	"github.com/tonnarruda/didax/backend/internal/app/notifications"
@@ -426,6 +427,20 @@ func runWithContext(rootCtx context.Context) error {
 			privacySvc.WithAudit(historySvc)
 		}
 	}
+	// Intervenção pedagógica (F2-08), que a recuperação (F2-07) abre.
+	var interventionsSvc *appinterventions.Service
+	var recoverySvc *apprecovery.Service
+	if ir, ok := repo.(ports.InterventionRepository); ok {
+		interventionsSvc = appinterventions.New(ir, classRepo, assessmentRepo, analyticsSvc, clock, ids).
+			WithSubmissions(correctionRepo).WithTeacherNames(classesSvc.TeacherNames)
+		if historySvc != nil {
+			interventionsSvc.WithAudit(historySvc)
+		}
+		recoverySvc = apprecovery.New(interventionsSvc, assessmentsSvc)
+		if bnccCatalog != nil && bnccCatalog.Len() > 0 {
+			recoverySvc.WithCatalog(bnccCatalog)
+		}
+	}
 	apiHandler := httpapi.NewServer(httpapi.Deps{
 		Plans: svc, Classes: classesSvc, Settings: settingsSvc, Calendar: calendarSvc,
 		Questions: questionsSvc, Assessments: assessmentsSvc,
@@ -434,8 +449,8 @@ func runWithContext(rootCtx context.Context) error {
 		Home: homeSvc, Notifications: notificationsSvc, Identity: idsvc,
 		Backoffice: backofficeSvc, Terms: termsSvc, Gradebook: gradebookSvc,
 		Credits: creditsSvc, History: historySvc, Privacy: privacySvc, Observations: observationsSvc,
-		Recovery: apprecovery.New(analyticsSvc, assessmentsSvc, classRepo),
-		Ops:      opsSvc, OpsRecorder: opsRecorder, Ping: ping,
+		Recovery: recoverySvc, Interventions: interventionsSvc,
+		Ops: opsSvc, OpsRecorder: opsRecorder, Ping: ping,
 	}, auth, log, bnccCatalog)
 	apiHandler.ConfigureSecurity(!prod, prod)
 	// Proteção contra geração duplicada nas rotas de IA (Idempotency-Key).

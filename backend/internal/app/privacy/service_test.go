@@ -3,6 +3,7 @@ package privacy
 import (
 	"context"
 	"errors"
+	"fmt"
 	"strings"
 	"testing"
 	"time"
@@ -10,6 +11,8 @@ import (
 	"github.com/tonnarruda/didax/backend/internal/domain/audit"
 	"github.com/tonnarruda/didax/backend/internal/domain/classroom"
 	"github.com/tonnarruda/didax/backend/internal/domain/correction"
+	"github.com/tonnarruda/didax/backend/internal/domain/diagnosis"
+	"github.com/tonnarruda/didax/backend/internal/domain/intervention"
 	"github.com/tonnarruda/didax/backend/internal/domain/lessonplan"
 	domain "github.com/tonnarruda/didax/backend/internal/domain/privacy"
 	"github.com/tonnarruda/didax/backend/internal/pkg/sys"
@@ -73,8 +76,18 @@ func fixture() (*Service, *fakeStore, *fakeBlobs, *fakeBlobs, *fakeAudit) {
 				Answers: []correction.Answer{{ItemIndex: 0, Text: "resposta"}}, Feedback: "Muito bem",
 				ItemScores:  []correction.ItemScore{{ItemIndex: 0, Points: 1, Max: 2, Comment: "ok", SkillCodes: []string{"EF07CI01"}}},
 				Attachments: []correction.Attachment{{Name: "prova.pdf", StorageKey: "scan/1"}}}},
-			Attendance: []ports.AttendanceMark{{ClassID: "cls_7a", Date: "2026-03-10", Present: true}}},
+			Attendance: []ports.AttendanceMark{{ClassID: "cls_7a", Date: "2026-03-10", Present: true}},
+			Interventions: []*intervention.Intervention{{ID: "itv_1", ClassID: "cls_7a", Title: "Reforço de calor", SkillCodes: []string{"EF07CI02"},
+				StudentIDs: []string{"stu_ana", "stu_bia"}, Notes: "Bia falta muito", ResponsibleName: "Prof. Rui", Status: intervention.StatusActive,
+				ActivityIDs: []string{"asm_r"},
+				Baseline: &diagnosis.Snapshot{Students: []diagnosis.SnapshotStudent{
+					{StudentID: "stu_ana", SkillCode: "EF07CI02", Status: diagnosis.StatusDifficulty, Percent: 25},
+					{StudentID: "stu_bia", SkillCode: "EF07CI02", Status: diagnosis.StatusHypothesis, Percent: 60},
+				}}}}},
 		tenant + "/stu_dup": {StudentID: "stu_dup", Name: "Caio Duplicado", Classes: []*classroom.Class{class}},
+		// Só participou de uma intervenção (F2-08): também é registro escolar.
+		tenant + "/stu_itv": {StudentID: "stu_itv", Name: "Iara Torres", Classes: []*classroom.Class{class},
+			Interventions: []*intervention.Intervention{{ID: "itv_9", ClassID: "cls_7a", StudentIDs: []string{"stu_itv"}}}},
 	}}
 	scans, audio, rec := &fakeBlobs{}, &fakeBlobs{fail: "audio/2"}, &fakeAudit{}
 	svc := New(store, nil, scans, audio, &sys.FixedClock{T: time.Date(2026, 12, 4, 12, 0, 0, 0, time.UTC)}).WithAudit(rec)
@@ -112,6 +125,15 @@ func TestExport(t *testing.T) {
 		got.Catalog == nil || !got.Catalog.LegalReviewPending || got.Account != nil {
 		t.Fatalf("exportação = %+v", got)
 	}
+	// Da intervenção vai só a parte da Ana: nem a situação da Bia, nem as
+	// anotações do grupo.
+	if len(got.Interventions) != 1 || len(got.Interventions[0].Diagnosis) != 1 || got.Interventions[0].Diagnosis[0].Percent != 25 ||
+		got.Interventions[0].Responsible != "Prof. Rui" || got.Interventions[0].Activities[0] != "asm_r" {
+		t.Fatalf("intervenções = %+v", got.Interventions)
+	}
+	if raw := fmt.Sprintf("%+v", got.Interventions); strings.Contains(raw, "Bia") || strings.Contains(raw, "stu_bia") {
+		t.Fatalf("dado de colega na exportação: %s", raw)
+	}
 	if len(rec.entries) != 1 || rec.entries[0].Action != audit.PrivacyExport || rec.entries[0].Target != "student:stu_ana" {
 		t.Fatalf("histórico = %+v", rec.entries)
 	}
@@ -146,7 +168,7 @@ func TestAnonymize(t *testing.T) {
 	if got.Report.FilesDeleted != 2 || strings.Join(scans.deleted, ",") != "scan/1" || strings.Join(audio.deleted, ",") != "audio/1" {
 		t.Fatalf("arquivos: relatório %d, scans %v, áudio %v", got.Report.FilesDeleted, scans.deleted, audio.deleted)
 	}
-	if strings.Join(got.Kept, ",") != "Identificação,Notas, frequência e boletim,Desempenho por habilidade,Histórico de alterações" {
+	if strings.Join(got.Kept, ",") != "Identificação,Intervenções pedagógicas,Notas, frequência e boletim,Desempenho por habilidade,Histórico de alterações" {
 		t.Fatalf("mantidos = %v", got.Kept)
 	}
 	// O histórico da anonimização leva o código, nunca o nome.
@@ -172,5 +194,15 @@ func TestDeleteOnlyWithoutHistory(t *testing.T) {
 	}
 	if e := rec.entries[len(rec.entries)-1]; e.Action != audit.PrivacyDelete || strings.Contains(e.TargetLabel, "Caio") {
 		t.Fatalf("histórico da exclusão = %+v", e)
+	}
+}
+
+// F2-08: aluno cuja única pegada é uma intervenção não é excluído por
+// inteiro (a intervenção ficaria com um aluno solto); é anonimizado.
+func TestInterventionCountsAsSchoolRecord(t *testing.T) {
+	svc, store, _, _, _ := fixture()
+	_, err := svc.Delete(context.Background(), admin, "stu_itv", "Iara Torres")
+	if lessonplan.CodeOf(err) != lessonplan.CodeConflict || len(store.deleted) != 0 {
+		t.Fatalf("exclusão de aluno com intervenção: %v, apagados %v", err, store.deleted)
 	}
 }

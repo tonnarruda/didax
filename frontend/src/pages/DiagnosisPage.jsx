@@ -6,6 +6,9 @@ import { getAttention, getDiagnosis } from '../api/diagnosis.js'
 import { PanelEmpty, PanelError, PanelLoading } from '../components/PanelState.jsx'
 import ObservationsPanel from '../components/ObservationsPanel.jsx'
 import RecoveryDialog from '../components/RecoveryDialog.jsx'
+import InterventionDialog from '../components/InterventionDialog.jsx'
+import { listInterventions } from '../api/interventions.js'
+import { activeForSkill } from '../lib/interventions.js'
 import { IconSparkles } from '../components/icons/Icons.jsx'
 import { Modal } from '../components/ui.jsx'
 import { useAsync } from '../hooks/useAsync.js'
@@ -34,7 +37,10 @@ export default function DiagnosisPage() {
   const canObserve = user?.role === 'professor' || user?.role === 'coordenador'
   // Recuperação (F2-07): só o professor gera atividade.
   const canRecover = user?.role === 'professor'
+  // Intervenção (F2-08): professor e coordenação registram; a direção acompanha.
+  const canRegister = canRecover || user?.role === 'coordenador'
   const [recoveryGroup, setRecoveryGroup] = useState(null)
+  const [registerGroup, setRegisterGroup] = useState(null)
   const [params, setParams] = useSearchParams()
   const view = isView(params.get('visao')) ? params.get('visao') : 'escola'
   const f = {
@@ -63,6 +69,12 @@ export default function DiagnosisPage() {
     studentId: view === 'aluno' ? f.studentId : '',
   }
   const attention = view === 'atencao'
+  // Intervenções em andamento da turma (F2-08): o aviso "Em intervenção" na
+  // habilidade e a opção de pôr a recuperação numa delas.
+  const activeItvs = useAsync(
+    (signal) => (attention && f.classId && canRegister ? listInterventions({ classId: f.classId, status: 'active' }, signal) : Promise.resolve(null)),
+    { deps: [attention, f.classId, canRegister] },
+  )
   // Evidências de um aluno na lista de atenção (turma e aluno da linha).
   const [rowEvidence, setRowEvidence] = useState(null)
   // A resposta guarda o recorte que pediu: durante a carga de outro recorte,
@@ -158,7 +170,10 @@ export default function DiagnosisPage() {
           <div className={loading ? 'reports-loading' : ''} aria-busy={loading}>
             {attention ? (
               <AttentionView data={data} onlyDifficulty={f.onlyDifficulty}
-                recovery={canRecover ? { classId: f.classId, onRecover: setRecoveryGroup } : null}
+                recovery={canRegister ? {
+                  classId: f.classId, interventions: activeItvs.data?.items ?? [], href,
+                  onRecover: canRecover ? setRecoveryGroup : null, onRegister: setRegisterGroup,
+                } : null}
                 onStudent={(st) => set({ visao: 'aluno', turma: st.class_id, aluno: st.student_id })}
                 onEvidence={(skill, st) => setRowEvidence({ skill, studentId: st.student_id, classId: st.class_id, name: st.student_name })} />
             ) : data.skills.length === 0 ? (
@@ -184,9 +199,17 @@ export default function DiagnosisPage() {
         <EvidenceModal query={{ ...query, skill: f.skill }} href={href} onClose={() => set({ habilidade: '' })} />
       )}
       {recoveryGroup && attention && klass && (
-        <RecoveryDialog group={recoveryGroup} candidates={recoveryCandidates(recoveryGroup, klass.id)} klass={klass}
+        <RecoveryDialog skillCodes={[recoveryGroup.skill_code]} description={recoveryGroup.description}
+          candidates={recoveryCandidates(recoveryGroup, klass.id)} klass={klass}
           subject={f.subject} subjects={klass.my_subjects ?? klass.subjects ?? []} period={data?.period?.id ?? f.period}
+          interventions={activeForSkill(activeItvs.data?.items, klass.id, recoveryGroup.skill_code).filter((it) => it.can_manage)}
           onClose={() => setRecoveryGroup(null)} />
+      )}
+      {registerGroup && attention && klass && (
+        <InterventionDialog skillCode={registerGroup.skill_code} description={registerGroup.description}
+          candidates={recoveryCandidates(registerGroup, klass.id)} klass={klass}
+          subject={f.subject} subjects={klass.my_subjects ?? klass.subjects ?? []} period={data?.period?.id ?? f.period}
+          teachers={klass.teachers ?? []} onClose={() => setRegisterGroup(null)} />
       )}
       {rowEvidence && attention && (
         <EvidenceModal query={{ period: f.period, subject: f.subject, classId: rowEvidence.classId, studentId: rowEvidence.studentId, skill: rowEvidence.skill }}
@@ -538,20 +561,36 @@ function AttentionGroup({ group, onlyDifficulty, recovery, onStudent, onEvidence
   )
 }
 
-// Recuperação da habilidade (F2-07): precisa de uma turma, porque a
-// atividade é de uma turma e direcionada aos alunos dela.
+// Recuperação (F2-07) e intervenção (F2-08) da habilidade: precisam de uma
+// turma, porque a atividade e a intervenção são de uma turma.
 function RecoveryAction({ group, recovery }) {
   if (!recovery.classId) {
-    return <p className="diag-recovery diag-sub" data-testid="diag-recovery-hint">Escolha a turma no filtro para gerar a recuperação desta habilidade.</p>
+    return <p className="diag-recovery diag-sub" data-testid="diag-recovery-hint">Escolha a turma no filtro para registrar intervenção ou gerar recuperação desta habilidade.</p>
   }
   const n = recoveryCandidates(group, recovery.classId).length
   if (n === 0) return null
+  const ongoing = activeForSkill(recovery.interventions, recovery.classId, group.skill_code)
+  const who = n === 1 ? '1 aluno' : `${n} alunos`
   return (
-    <div className="diag-recovery">
-      <button type="button" className="btn btn--ai" onClick={() => recovery.onRecover(group)} data-testid="diag-recovery-btn">
-        <IconSparkles /> Gerar recuperação para {n === 1 ? '1 aluno' : `${n} alunos`}
+    <div className="diag-recovery" data-testid="diag-recovery">
+      {recovery.onRecover && (
+        <button type="button" className="btn btn--ai" onClick={() => recovery.onRecover(group)} data-testid="diag-recovery-btn">
+          <IconSparkles /> Gerar recuperação para {who}
+        </button>
+      )}
+      <button type="button" className="btn btn--ghost" onClick={() => recovery.onRegister(group)} data-testid="diag-register-btn">
+        Registrar intervenção
       </button>
-      <span className="diag-sub diag-sub--flush">Rascunho, só para estes alunos, fora da média até você decidir.</span>
+      {ongoing.length > 0 ? (
+        <span className="diag-sub diag-sub--flush" data-testid="diag-ongoing">
+          Em intervenção:{' '}
+          {ongoing.map((it, i) => (
+            <span key={it.id}>{i > 0 && ', '}<Link to={recovery.href(`/intervencoes/${it.id}`)}>{it.title}</Link></span>
+          ))}
+        </span>
+      ) : (
+        recovery.onRecover && <span className="diag-sub diag-sub--flush">A recuperação nasce como rascunho, só para estes alunos, fora da média.</span>
+      )}
     </div>
   )
 }

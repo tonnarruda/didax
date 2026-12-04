@@ -28,6 +28,7 @@ import (
 	"github.com/tonnarruda/didax/backend/internal/app/gradebook"
 	"github.com/tonnarruda/didax/backend/internal/app/home"
 	appidentity "github.com/tonnarruda/didax/backend/internal/app/identity"
+	appinterventions "github.com/tonnarruda/didax/backend/internal/app/interventions"
 	"github.com/tonnarruda/didax/backend/internal/app/library"
 	"github.com/tonnarruda/didax/backend/internal/app/materials"
 	"github.com/tonnarruda/didax/backend/internal/app/notifications"
@@ -90,6 +91,7 @@ type Server struct {
 	privacy              *appprivacy.Service
 	observations         *appobservations.Service
 	recovery             *apprecovery.Service
+	interventions        *appinterventions.Service
 	opsRecorder          *appops.Recorder
 	ping                 func(ctx context.Context) error
 	// rootMux e authedMux dão o padrão da rota fora dos handlers (contagem
@@ -127,6 +129,8 @@ type Deps struct {
 	Observations *appobservations.Service
 	// Recovery gera a recuperação a partir do diagnóstico (F2-07); opcional.
 	Recovery *apprecovery.Service
+	// Interventions são as intervenções pedagógicas (F2-08); opcional.
+	Interventions *appinterventions.Service
 	// Ops, OpsRecorder e Ping são a observabilidade do backoffice (F0-07);
 	// opcionais: sem eles, nada é gravado e o healthz não confere o banco.
 	Ops         *appops.Service
@@ -146,7 +150,7 @@ func NewServer(deps Deps, auth Authenticator, log *slog.Logger, catalog *bncc.Ca
 		reports: deps.Reports, library: deps.Library, aichat: deps.AIChat,
 		home: deps.Home, notifications: deps.Notifications, identity: deps.Identity,
 		backoffice: deps.Backoffice, terms: deps.Terms, gradebook: deps.Gradebook,
-		credits: deps.Credits, history: deps.History, privacy: deps.Privacy, observations: deps.Observations, recovery: deps.Recovery,
+		credits: deps.Credits, history: deps.History, privacy: deps.Privacy, observations: deps.Observations, recovery: deps.Recovery, interventions: deps.Interventions,
 		ops: deps.Ops, opsRecorder: deps.OpsRecorder, ping: deps.Ping,
 		auth: auth, bncc: catalog, log: log,
 		exposeDocs: true,
@@ -366,6 +370,12 @@ func (s *Server) Handler() http.Handler {
 	authed.HandleFunc("GET /v1/diagnosis", s.getDiagnosis)
 	authed.HandleFunc("GET /v1/diagnosis/attention", s.getDiagnosisAttention)
 	authed.HandleFunc("POST /v1/diagnosis/recovery", s.limitAI(usage.FeatureRecovery, s.generateRecovery))
+	authed.HandleFunc("GET /v1/interventions", s.listInterventions)
+	authed.HandleFunc("POST /v1/interventions", s.createIntervention)
+	authed.HandleFunc("GET /v1/interventions/{id}", s.getIntervention)
+	authed.HandleFunc("PATCH /v1/interventions/{id}", s.updateIntervention)
+	authed.HandleFunc("POST /v1/interventions/{id}/activities", s.linkInterventionActivity)
+	authed.HandleFunc("DELETE /v1/interventions/{id}/activities/{assessmentId}", s.unlinkInterventionActivity)
 	authed.HandleFunc("GET /v1/classes/{id}/students/{studentId}/observations", s.listObservations)
 	authed.HandleFunc("POST /v1/classes/{id}/students/{studentId}/observations", s.createObservation)
 	authed.HandleFunc("PATCH /v1/observations/{id}", s.updateObservation)

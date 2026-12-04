@@ -7,6 +7,7 @@ import (
 	"github.com/tonnarruda/didax/backend/internal/domain/correction"
 	"github.com/tonnarruda/didax/backend/internal/domain/fluency"
 	"github.com/tonnarruda/didax/backend/internal/domain/identity"
+	"github.com/tonnarruda/didax/backend/internal/domain/intervention"
 	"github.com/tonnarruda/didax/backend/internal/domain/observation"
 )
 
@@ -25,12 +26,16 @@ type StudentFootprint struct {
 	// Observations são as observações pedagógicas (F2-05): dado pessoal,
 	// mas não registro da vida escolar (não contam em HasHistory).
 	Observations []*observation.Observation
+	// Interventions são as intervenções de que o aluno participa (F2-08):
+	// registro da vida escolar sob o código, não apagado na anonimização.
+	Interventions []*intervention.Intervention
 }
 
 // HasHistory diz se o aluno tem registro da vida escolar: correção, chamada,
-// fluência ou boletim. Com histórico, a exclusão vira anonimização.
+// fluência, boletim ou intervenção. Com histórico, a exclusão vira
+// anonimização.
 func (f *StudentFootprint) HasHistory() bool {
-	return len(f.Submissions) > 0 || len(f.Attendance) > 0 || len(f.Fluency) > 0 || len(f.Results) > 0
+	return len(f.Submissions) > 0 || len(f.Attendance) > 0 || len(f.Fluency) > 0 || len(f.Results) > 0 || len(f.Interventions) > 0
 }
 
 // AttendanceMark é a presença do aluno numa chamada.

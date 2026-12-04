@@ -77,9 +77,12 @@ type Assessment struct {
 	PeriodID string
 	// Recovery é a foto do diagnóstico que originou a atividade de
 	// recuperação (F2-07); nil nas demais. Não muda depois de criada.
-	Recovery  *Recovery
-	CreatedAt time.Time
-	UpdatedAt time.Time
+	Recovery *Recovery
+	// InterventionID é a intervenção pedagógica de que a atividade faz parte
+	// (F2-08); vazio na maioria. Uma atividade pertence a uma intervenção só.
+	InterventionID string
+	CreatedAt      time.Time
+	UpdatedAt      time.Time
 }
 
 // Input contém os dados editáveis de uma avaliação.
@@ -95,8 +98,10 @@ type Input struct {
 	Kind           Kind
 	CountsForGrade *bool
 	PeriodID       string
-	// Recovery só na criação (F2-07); o Patch não o altera.
-	Recovery *Recovery
+	// Recovery e InterventionID só na criação (F2-07, F2-08); o Patch não
+	// os altera.
+	Recovery       *Recovery
+	InterventionID string
 }
 
 // Patch contém uma atualização parcial.
@@ -144,7 +149,7 @@ func New(id, tenantID, ownerID string, in Input, origin Origin, now time.Time) (
 		Kind: in.Kind, CountsForGrade: copyBool(in.CountsForGrade), PeriodID: in.PeriodID,
 		ID: id, TenantID: tenantID, OwnerID: ownerID, Title: in.Title, Subject: in.Subject,
 		Grade: in.Grade, ClassIDs: in.ClassIDs, StudentIDs: in.StudentIDs, Status: StatusDraft, Origin: origin,
-		SourcePlanID: in.SourcePlanID, Rubric: in.Rubric, Items: in.Items, Recovery: in.Recovery.Clone(),
+		SourcePlanID: in.SourcePlanID, Rubric: in.Rubric, Items: in.Items, Recovery: in.Recovery.Clone(), InterventionID: in.InterventionID,
 		CreatedAt: now, UpdatedAt: now,
 	}, nil
 }

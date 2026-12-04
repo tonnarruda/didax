@@ -775,9 +775,57 @@ São riscos que já existem em produção, ou que bloqueiam as fases seguintes. 
       - o aviso do card de origem não seguia o estado da atividade.
   - [ ] **Decisão pendente (vem da F4-03):** o aluno anonimizado ("Aluno removido XXXX") aparece na lista de atenção e entra marcado como candidato à recuperação. Hoje o professor precisa desmarcá-lo.
   - [ ] **Não verificado:** a qualidade das questões da IA real para recuperação (o prompt pede retomar o conceito desde a base). Precisa de uma rodada com a IA real, autorizada.
-- [ ] **F2-08 · Entidade Intervenção** · M
-  - Junta o diagnóstico de origem, os alunos, as atividades, o responsável e a situação.
-  - O coordenador acompanha as intervenções.
+- [x] **F2-08 · Entidade Intervenção** · M
+  - [x] **Domínio** `domain/intervention`: turma, disciplina, habilidades (1 a 3), alunos, foto do diagnóstico de origem, atividades, anotações, responsável, quem registrou e a situação.
+    - As situações são em andamento, concluída e cancelada. Concluir e cancelar só a partir de "em andamento"; reabrir volta.
+    - A foto nunca muda. Concluir e cancelar não apagam nada.
+  - [x] **A foto do diagnóstico** passou a ser `diagnosis.Snapshot`; a `assessment.Recovery` da F2-07 virou apelido dela, sem mudar o JSON nem o banco.
+    - O servidor recalcula o diagnóstico com o acesso de quem pede (`interventions.Baseline`).
+    - Só entram alunos em dificuldade ou hipótese.
+  - [x] **Acesso:**
+    - o professor registra nas turmas dele e conduz as de que é responsável ou que registrou; os outros professores da turma acompanham;
+    - a coordenação acompanha e conduz no recorte, e escolhe o professor responsável;
+    - a direção acompanha;
+    - administração e aluno não entram;
+    - quem não vê a turma recebe 404.
+  - [x] **Atividades:**
+    - **pela recuperação (F2-07):** a recuperação gerada pelo diagnóstico abre uma intervenção nova com a atividade, ou entra numa intervenção em andamento, só com os alunos e as habilidades dela;
+    - **ligando uma avaliação:** a avaliação precisa ser da turma, do próprio professor e ter questão de alguma habilidade da intervenção, e não pode estar em outra intervenção;
+    - **o que a avaliação guarda:** o `intervention_id`, e o aluno não o recebe;
+    - **depois de concluída ou cancelada,** a lista de atividades não muda.
+  - [x] **Histórico da escola:** registrar, alterar, mudar a situação e mudar as atividades, sem o texto das anotações.
+  - [x] **LGPD (F4-03):**
+    - a intervenção entra na pegada do aluno e no catálogo ("Intervenções pedagógicas", mantida sob o código);
+    - a exportação leva só a parte do aluno, sem as anotações do grupo;
+    - participar de uma intervenção conta como registro escolar: o aluno é anonimizado, não excluído.
+  - [x] **API:**
+    - `GET` e `POST /v1/interventions`, `GET` e `PATCH /v1/interventions/{id}`;
+    - `POST /v1/interventions/{id}/activities` e `DELETE /v1/interventions/{id}/activities/{assessmentId}`;
+    - `intervention_id` em `/v1/diagnosis/recovery`;
+    - tudo documentado no OpenAPI.
+  - [x] **Telas:**
+    - menu **Intervenções** (professor, coordenação, direção), com lista e filtros de situação e turma;
+    - página da intervenção: diagnóstico de origem, atividades com o andamento ("2 de 3 enviaram"), gerar recuperação, ligar avaliação, anotações, concluir, cancelar e reabrir;
+    - no Diagnóstico, cada habilidade ganha **Registrar intervenção**, o aviso "Em intervenção" e, na recuperação, a escolha de entrar numa intervenção em andamento;
+    - o editor da avaliação mostra o link da intervenção.
+  - [x] Testes:
+    - domínio;
+    - serviço com diagnóstico real em memória: registro, quem vê e quem conduz por papel e recorte, responsável, atividades, histórico sem as anotações;
+    - recuperação dentro da intervenção;
+    - Mongo: ida e volta, filtros, outra escola, pegada LGPD;
+    - exportação LGPD;
+    - HTTP;
+    - frontend: `lib/interventions`.
+    - **Falsificação executada, 16 mutações, todas pegas.** Uma sobreviveu na primeira rodada ("intervenção não conta como histórico") e ganhou teste próprio.
+  - [x] **Verificação no navegador (04/12/2026), 6 casos mais a reexecução, todos PASS no fim.** A IA estava mockada, com 2 chamadas.
+    - **Corrigido no teste:**
+      - o pedido à IA dentro da intervenção ia sem a descrição da habilidade;
+      - o histórico mostrava o ID da atividade gerada;
+      - dava para desligar atividade de intervenção concluída;
+      - a lista de atividades estava desalinhada e repetia o "Rascunho".
+  - [ ] **Para a F2-09:** a reavaliação compara a foto (`baseline`) com o diagnóstico depois das atividades da intervenção.
+  - [ ] **Para a F4-01:** o alerta "intervenção concluída" pode sair do histórico (`intervencao.situacao`).
+  - [ ] **Decisão ainda pendente (F4-03):** o aluno anonimizado aparece entre os candidatos e vem marcado.
 - [ ] **F2-09 · Reavaliação e comparação antes/depois** · G · depende de F2-08
   - Compara cada habilidade antes e depois da intervenção, no nível do aluno e no da turma.
   - **Regra:** uma melhora isolada não conta como domínio da habilidade.

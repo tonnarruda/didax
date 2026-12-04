@@ -28,6 +28,7 @@ import (
 	appfluency "github.com/tonnarruda/didax/backend/internal/app/fluency"
 	"github.com/tonnarruda/didax/backend/internal/app/gradebook"
 	"github.com/tonnarruda/didax/backend/internal/app/home"
+	appinterventions "github.com/tonnarruda/didax/backend/internal/app/interventions"
 	"github.com/tonnarruda/didax/backend/internal/app/library"
 	"github.com/tonnarruda/didax/backend/internal/app/materials"
 	"github.com/tonnarruda/didax/backend/internal/app/notifications"
@@ -134,8 +135,11 @@ func newAPIWithDeps(t *testing.T, catalog *bncc.Catalog, extra func(repo *memrep
 		// operações sobre dados são testadas no Mongo (adapters/mongo).
 		Privacy:      appprivacy.New(nil, repo, nil, nil, clock),
 		Observations: appobservations.New(repo, repo, clock, &sys.SeqIDGen{}).WithAudit(historySvc),
-		Recovery:     apprecovery.New(reportsSvc.Analytics(), assessmentsSvc, repo),
 	}
+	itvSvc := appinterventions.New(repo, repo, repo, reportsSvc.Analytics(), clock, &sys.SeqIDGen{}).
+		WithSubmissions(repo).WithTeacherNames(classesSvc.TeacherNames).WithAudit(historySvc)
+	deps.Interventions = itvSvc
+	deps.Recovery = apprecovery.New(itvSvc, assessmentsSvc)
 	if extra != nil {
 		extra(repo, clock, &deps)
 	}

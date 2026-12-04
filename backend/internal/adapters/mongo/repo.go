@@ -39,6 +39,7 @@ type Repo struct {
 	materials         *mongo.Collection
 	submissions       *mongo.Collection
 	observations      *mongo.Collection
+	interventions     *mongo.Collection
 	fluencyTasks      *mongo.Collection
 	fluencyAttempts   *mongo.Collection
 	users             *mongo.Collection
@@ -84,6 +85,7 @@ func NewRepo(db *mongo.Database) *Repo {
 		materials:         db.Collection(CollMaterials),
 		submissions:       db.Collection(CollSubmissions),
 		observations:      db.Collection(CollObservations),
+		interventions:     db.Collection(CollInterventions),
 		fluencyTasks:      db.Collection(CollFluencyTasks),
 		fluencyAttempts:   db.Collection(CollFluencyAttempts),
 		users:             db.Collection(CollUsers),
@@ -296,6 +298,9 @@ func (r *Repo) EnsureIndexes(ctx context.Context) error {
 	}
 	if err := r.ensureObservationIndexes(ctx); err != nil {
 		return fmt.Errorf("mongo: índices de %s: %w", CollObservations, err)
+	}
+	if err := r.ensureInterventionIndexes(ctx); err != nil {
+		return fmt.Errorf("mongo: índices de %s: %w", CollInterventions, err)
 	}
 	if err := r.ensureSkillFactIndexes(ctx); err != nil {
 		return fmt.Errorf("mongo: índices de %s (desempenho por habilidade): %w", CollSubmissions, err)

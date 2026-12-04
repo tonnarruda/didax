@@ -109,6 +109,19 @@ func (r *Repo) StudentFootprint(ctx context.Context, tenantID, studentID string)
 		f.Observations = append(f.Observations, fromObservationDoc(d))
 	}
 
+	cur, err = r.interventions.Find(ctx, bson.M{"tenant_id": tenantID, "student_ids": studentID},
+		options.Find().SetSort(bson.D{{Key: "created_at", Value: 1}}))
+	if err != nil {
+		return fail("as intervenções", err)
+	}
+	var itvs []interventionDoc
+	if err := cur.All(ctx, &itvs); err != nil {
+		return fail("as intervenções", err)
+	}
+	for _, d := range itvs {
+		f.Interventions = append(f.Interventions, fromInterventionDoc(d))
+	}
+
 	cur, err = r.results.Find(ctx, bson.M{"tenant_id": tenantID, "student_id": studentID})
 	if err != nil {
 		return fail("o boletim", err)

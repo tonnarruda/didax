@@ -31,6 +31,8 @@ import FluencyTaskPage from './pages/FluencyTaskPage.jsx'
 import FluencyAttemptPage from './pages/FluencyAttemptPage.jsx'
 import ReportsPage from './pages/ReportsPage.jsx'
 import DiagnosisPage from './pages/DiagnosisPage.jsx'
+import InterventionsPage from './pages/InterventionsPage.jsx'
+import InterventionPage from './pages/InterventionPage.jsx'
 import HistoryPage from './pages/HistoryPage.jsx'
 import LibraryPage from './pages/LibraryPage.jsx'
 import AIChatPage from './pages/AIChatPage.jsx'
@@ -70,6 +72,8 @@ const professorRoutes = [
   { path: 'correcoes', element: <CorrectionsPage /> },
   { path: 'relatorios', element: <ReportsPage /> },
   { path: 'diagnostico', element: <DiagnosisPage /> },
+  { path: 'intervencoes', element: <InterventionsPage /> },
+  { path: 'intervencoes/:id', element: <InterventionPage /> },
   { path: 'biblioteca', element: <LibraryPage /> },
   { path: 'calendario', element: <CalendarPage /> },
   { path: 'historico', element: <HistoryPage /> },
@@ -90,6 +94,8 @@ const coordinatorRoutes = [
   { path: 'correcoes', element: <CorrectionsPage /> },
   { path: 'relatorios', element: <ReportsPage /> },
   { path: 'diagnostico', element: <DiagnosisPage /> },
+  { path: 'intervencoes', element: <InterventionsPage /> },
+  { path: 'intervencoes/:id', element: <InterventionPage /> },
   { path: 'biblioteca', element: <LibraryPage /> },
   { path: 'calendario', element: <CalendarPage /> },
   { path: 'historico', element: <HistoryPage /> },
@@ -109,6 +115,8 @@ const directorRoutes = [
   { path: 'planos/:id', element: <PlanEditorPage /> },
   { path: 'relatorios', element: <ReportsPage /> },
   { path: 'diagnostico', element: <DiagnosisPage /> },
+  { path: 'intervencoes', element: <InterventionsPage /> },
+  { path: 'intervencoes/:id', element: <InterventionPage /> },
   { path: 'calendario', element: <CalendarPage /> },
   { path: 'historico', element: <HistoryPage /> },
   { path: 'configuracoes', element: <SettingsPage /> },

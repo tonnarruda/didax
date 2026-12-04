@@ -81,6 +81,7 @@ type GenerateInput struct {
 	Kind           assessment.Kind
 	CountsForGrade *bool
 	Recovery       *assessment.Recovery
+	InterventionID string
 }
 
 // New monta o serviço de avaliações. classes pode ser nil quando alunos não são suportados.
@@ -443,7 +444,7 @@ func (s *Service) Generate(ctx context.Context, actor lessonplan.Actor, in Gener
 	}
 	value, err := assessment.New(s.ids.NewID("asm"), actor.TenantID, actor.UserID, assessment.Input{
 		Title: title, Subject: in.Subject, Grade: in.Grade, ClassIDs: in.ClassIDs, StudentIDs: in.StudentIDs,
-		Rubric: in.Rubric, Items: items, Kind: in.Kind, CountsForGrade: in.CountsForGrade, Recovery: in.Recovery,
+		Rubric: in.Rubric, Items: items, Kind: in.Kind, CountsForGrade: in.CountsForGrade, Recovery: in.Recovery, InterventionID: in.InterventionID,
 	}, assessment.OriginAI, s.clock.Now())
 	if err != nil {
 		return nil, lessonplan.AIInvalidOutput("avaliação inválida", err)
@@ -534,6 +535,7 @@ func stripAnswers(a *assessment.Assessment) *assessment.Assessment {
 	out.StudentIDs = nil
 	// A foto do diagnóstico traz a situação de outros alunos (F2-07).
 	out.Recovery = nil
+	out.InterventionID = ""
 	out.Items = make([]assessment.AssessmentItem, len(a.Items))
 	for i, item := range a.Items {
 		item.Answer = ""

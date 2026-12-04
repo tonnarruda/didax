@@ -14,8 +14,10 @@ import (
 	"github.com/tonnarruda/didax/backend/internal/domain/attendance"
 	"github.com/tonnarruda/didax/backend/internal/domain/classroom"
 	"github.com/tonnarruda/didax/backend/internal/domain/correction"
+	"github.com/tonnarruda/didax/backend/internal/domain/diagnosis"
 	"github.com/tonnarruda/didax/backend/internal/domain/fluency"
 	"github.com/tonnarruda/didax/backend/internal/domain/identity"
+	"github.com/tonnarruda/didax/backend/internal/domain/intervention"
 	"github.com/tonnarruda/didax/backend/internal/domain/lessonplan"
 	"github.com/tonnarruda/didax/backend/internal/domain/observation"
 	"github.com/tonnarruda/didax/backend/internal/domain/privacy"
@@ -73,6 +75,18 @@ func seedPrivacyStudent(t *testing.T, repo *mongoadapter.Repo) {
 			t.Fatal(err)
 		}
 	}
+	// Intervenção (F2-08) com a Ana e a Bia.
+	itv, err := intervention.New("itv_1", tenant, &diagnosis.Snapshot{ClassID: "cls_7a", Subject: "Ciências", SkillCodes: []string{"EF07LP01"},
+		Students: []diagnosis.SnapshotStudent{
+			{StudentID: "usr_ana_aluna", SkillCode: "EF07LP01", Status: diagnosis.StatusDifficulty, Percent: 20},
+			{StudentID: "stu_bia", SkillCode: "EF07LP01", Status: diagnosis.StatusHypothesis, Percent: 60},
+		}}, []string{"usr_ana_aluna", "stu_bia"}, "", "Grupo de leitura às terças", "usr_prof", "Prof. Rui", "usr_prof", t0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := repo.InsertIntervention(ctx, itv); err != nil {
+		t.Fatal(err)
+	}
 	sess, err := attendance.New("att_1", tenant, "cls_7a", "Ciências", "usr_prof", "2026-03-10",
 		[]attendance.Mark{{StudentID: "usr_ana_aluna", Present: false}, {StudentID: "stu_bia", Present: true}}, t0)
 	if err != nil {
@@ -113,7 +127,8 @@ func TestStudentFootprint(t *testing.T) {
 	}
 	if f.Name != "Ana Souza" || f.Email != "ana.souza@aluno.didax" || len(f.Classes) != 2 || f.Account == nil ||
 		len(f.Submissions) != 1 || len(f.Attendance) != 1 || f.Attendance[0].Present || len(f.Fluency) != 1 || len(f.Results) != 1 || !f.HasHistory() ||
-		len(f.Observations) != 1 || f.Observations[0].StudentID != "usr_ana_aluna" {
+		len(f.Observations) != 1 || f.Observations[0].StudentID != "usr_ana_aluna" ||
+		len(f.Interventions) != 1 || f.Interventions[0].ID != "itv_1" {
 		t.Fatalf("pegada = %+v", f)
 	}
 	if f.Submissions[0].StudentID != "usr_ana_aluna" || f.Fluency[0].StudentID != "usr_ana_aluna" {

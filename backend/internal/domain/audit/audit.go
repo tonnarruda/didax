@@ -35,6 +35,12 @@ const (
 	ObservationCreate = "observacao.registrar"
 	ObservationEdit   = "observacao.alterar"
 	ObservationDelete = "observacao.excluir"
+	// Intervenção pedagógica (F2-08). As anotações não vão para o histórico
+	// (podem citar a família ou a saúde do aluno); o título e a situação vão.
+	InterventionCreate   = "intervencao.registrar"
+	InterventionEdit     = "intervencao.alterar"
+	InterventionStatus   = "intervencao.situacao"
+	InterventionActivity = "intervencao.atividade"
 )
 
 // Origem da alteração.

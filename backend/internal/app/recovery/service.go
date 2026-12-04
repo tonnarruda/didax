@@ -1,16 +1,16 @@
 // Package recovery gera a atividade de recuperação a partir do diagnóstico
-// por habilidade (F2-07, PRD §7.3).
+// (F2-07, PRD §7.3) dentro de uma intervenção pedagógica (F2-08).
 //
 // Regras:
-//   - os alunos e as habilidades vêm do diagnóstico recalculado aqui, no
-//     servidor, com o acesso do professor; a lista que a tela mostrou não é
-//     confiável (pode estar velha ou adulterada);
-//   - só entra aluno em dificuldade ou em hipótese numa das habilidades pedidas;
+//   - os alunos e as habilidades vêm do diagnóstico recalculado no servidor,
+//     com o acesso do professor (interventions.Baseline); a lista que a tela
+//     mostrou não é confiável;
+//   - só entra aluno em dificuldade ou em hipótese numa das habilidades;
+//   - sem intervenção indicada, a geração abre uma intervenção nova com a
+//     atividade; com uma intervenção em andamento, a atividade entra nela, só
+//     com alunos e habilidades dela, e a foto é a da intervenção;
 //   - a atividade nasce como rascunho, tipo "atividade", direcionada aos
-//     alunos (F2-06) e sem contar para a média: o professor revisa, decide e
-//     publica;
-//   - a foto do diagnóstico fica na atividade (assessment.Recovery), para a
-//     reavaliação (F2-09) comparar com o resultado original.
+//     alunos (F2-06) e sem contar para a média: o professor revisa e publica.
 package recovery
 
 import (
@@ -18,25 +18,32 @@ import (
 	"sort"
 	"strings"
 
-	"github.com/tonnarruda/didax/backend/internal/app/analytics"
 	"github.com/tonnarruda/didax/backend/internal/app/assessments"
+	"github.com/tonnarruda/didax/backend/internal/app/interventions"
 	"github.com/tonnarruda/didax/backend/internal/domain/access"
 	"github.com/tonnarruda/didax/backend/internal/domain/assessment"
+	"github.com/tonnarruda/didax/backend/internal/domain/classroom"
+	"github.com/tonnarruda/didax/backend/internal/domain/diagnosis"
+	"github.com/tonnarruda/didax/backend/internal/domain/intervention"
 	"github.com/tonnarruda/didax/backend/internal/domain/lessonplan"
 	"github.com/tonnarruda/didax/backend/internal/domain/question"
 	"github.com/tonnarruda/didax/backend/internal/ports"
 )
 
-// Limites da geração: poucas habilidades por atividade, para ela ter foco.
+// Limites da geração.
 const (
-	MaxSkills    = 3
+	MaxSkills    = intervention.MaxSkills
 	DefaultCount = 5
 	MaxCount     = 20
 )
 
-// Diagnoser é a lista de alunos em atenção (analytics.Service).
-type Diagnoser interface {
-	Attention(ctx context.Context, actor lessonplan.Actor, q analytics.AttentionQuery) (*analytics.AttentionResult, error)
+// Interventions é o que a recuperação usa das intervenções.
+type Interventions interface {
+	Baseline(ctx context.Context, actor lessonplan.Actor, in interventions.BaselineInput) (*diagnosis.Snapshot, *classroom.Class, map[string]string, error)
+	NewID() string
+	Open(ctx context.Context, actor lessonplan.Actor, in interventions.OpenInput) (*intervention.Intervention, error)
+	ForActivity(ctx context.Context, actor lessonplan.Actor, id string) (*intervention.Intervention, *classroom.Class, error)
+	AttachGenerated(ctx context.Context, actor lessonplan.Actor, it *intervention.Intervention, activityID, title string) error
 }
 
 // Generator gera a avaliação com IA (assessments.Service).
@@ -46,47 +53,48 @@ type Generator interface {
 
 // Service gera recuperações.
 type Service struct {
-	diag    Diagnoser
+	itv     Interventions
 	gen     Generator
-	classes ports.ClassRepository
+	catalog ports.SkillCatalog
+}
+
+// WithCatalog liga a descrição oficial das habilidades: o pedido à IA leva a
+// descrição, não só o código, também quando a atividade nasce dentro de uma
+// intervenção (sem o diagnóstico recalculado, que traria a descrição).
+func (s *Service) WithCatalog(c ports.SkillCatalog) *Service {
+	s.catalog = c
+	return s
 }
 
 // New monta o serviço.
-func New(diag Diagnoser, gen Generator, classes ports.ClassRepository) *Service {
-	return &Service{diag: diag, gen: gen, classes: classes}
+func New(itv Interventions, gen Generator) *Service {
+	return &Service{itv: itv, gen: gen}
 }
 
 // Input é o pedido do professor.
 type Input struct {
-	ClassID string
-	// Subject vazio vale quando o professor dá uma disciplina só na turma.
-	Subject string
-	// Period é o recorte do diagnóstico; vazio é o ano letivo.
-	Period     string
+	// InterventionID liga a atividade a uma intervenção em andamento; vazio
+	// abre uma intervenção nova. Com ela, ClassID, Subject e Period vêm dela.
+	InterventionID string
+	ClassID        string
+	Subject        string
+	Period         string
+	// SkillCodes vazio só com intervenção (as dela).
 	SkillCodes []string
-	// StudentIDs vazio são todos os alunos sinalizados nas habilidades.
-	StudentIDs []string
-	// Count vazio é DefaultCount.
-	Count int
-	// Difficulties vazio começa mais fácil: fácil e média.
+	// StudentIDs vazio são todos os sinalizados (ou todos os da intervenção).
+	StudentIDs   []string
+	Count        int
 	Difficulties []question.Difficulty
 }
 
-// Generate gera a atividade de recuperação em rascunho.
+// Generate gera a atividade de recuperação em rascunho, dentro de uma
+// intervenção.
 func (s *Service) Generate(ctx context.Context, actor lessonplan.Actor, in Input) (*assessment.Assessment, error) {
 	if err := actor.Validate(); err != nil {
 		return nil, err
 	}
 	if !access.Allows(actor, access.Assessment, access.Manage) {
 		return nil, lessonplan.Forbidden("apenas professores geram atividades de recuperação")
-	}
-	in.ClassID = strings.TrimSpace(in.ClassID)
-	if in.ClassID == "" {
-		return nil, lessonplan.Invalid("escolha a turma", lessonplan.FieldError{Field: "class_id", Reason: "required"})
-	}
-	skills := normalizeCodes(in.SkillCodes)
-	if len(skills) == 0 || len(skills) > MaxSkills {
-		return nil, lessonplan.Invalid("escolha de 1 a 3 habilidades", lessonplan.FieldError{Field: "skill_codes", Reason: "invalid"})
 	}
 	if in.Count == 0 {
 		in.Count = DefaultCount
@@ -97,106 +105,105 @@ func (s *Service) Generate(ctx context.Context, actor lessonplan.Actor, in Input
 	if len(in.Difficulties) == 0 {
 		in.Difficulties = []question.Difficulty{question.DifficultyEasy, question.DifficultyMedium}
 	}
-	class, err := s.classes.FindClassByID(ctx, actor.TenantID, in.ClassID)
-	if err != nil {
-		return nil, err
-	}
-	subject, err := pickSubject(class.Subjects(), class.SubjectsOf(actor.UserID), strings.TrimSpace(in.Subject))
-	if err != nil {
-		return nil, err
+	if strings.TrimSpace(in.InterventionID) != "" {
+		return s.intoIntervention(ctx, actor, in)
 	}
 
-	// O diagnóstico de novo, com o acesso de quem pede: professor que não dá
-	// aula na turma não acha nada (e cai em "não encontrado" no recorte).
-	att, err := s.diag.Attention(ctx, actor, analytics.AttentionQuery{DiagnosisQuery: analytics.DiagnosisQuery{
-		Period: in.Period, ClassID: class.ID, Subject: subject,
-	}})
+	snap, class, desc, err := s.itv.Baseline(ctx, actor, interventions.BaselineInput{
+		ClassID: in.ClassID, Subject: in.Subject, Period: in.Period, SkillCodes: in.SkillCodes,
+	})
 	if err != nil {
 		return nil, err
 	}
-	flagged := map[string][]assessment.RecoveryStudent{}
+	flagged := map[string]bool{}
+	for _, id := range snap.StudentIDs() {
+		flagged[id] = true
+	}
+	chosen := uniqueStrings(in.StudentIDs)
+	if len(chosen) == 0 {
+		chosen = snap.StudentIDs()
+		sort.Strings(chosen)
+	}
+	for _, id := range chosen {
+		if !flagged[id] {
+			return nil, lessonplan.Invalid("aluno fora da lista de atenção destas habilidades",
+				lessonplan.FieldError{Field: "student_ids", Reason: "not_flagged"})
+		}
+	}
+	// A atividade é gravada já ligada à intervenção que vai ser aberta: se a
+	// IA falhar, nem a atividade nem a intervenção existem.
+	itvID := s.itv.NewID()
+	asm, err := s.generate(ctx, actor, class, snap.Only(chosen, snap.SkillCodes), chosen, desc, in, itvID)
+	if err != nil {
+		return nil, err
+	}
+	if _, err := s.itv.Open(ctx, actor, interventions.OpenInput{ID: itvID, Baseline: snap, Class: class,
+		StudentIDs: chosen, ActivityID: asm.ID}); err != nil {
+		return nil, err
+	}
+	return asm, nil
+}
+
+// intoIntervention gera a atividade para uma intervenção em andamento.
+func (s *Service) intoIntervention(ctx context.Context, actor lessonplan.Actor, in Input) (*assessment.Assessment, error) {
+	it, class, err := s.itv.ForActivity(ctx, actor, strings.TrimSpace(in.InterventionID))
+	if err != nil {
+		return nil, err
+	}
+	skills := normalizeCodes(in.SkillCodes)
+	if len(skills) == 0 {
+		skills = it.SkillCodes
+	}
+	for _, c := range skills {
+		if !it.HasSkill(c) {
+			return nil, lessonplan.Invalid("habilidade fora da intervenção", lessonplan.FieldError{Field: "skill_codes", Reason: "not_in_intervention"})
+		}
+	}
+	chosen := uniqueStrings(in.StudentIDs)
+	if len(chosen) == 0 {
+		chosen = append([]string(nil), it.StudentIDs...)
+	}
+	for _, id := range chosen {
+		if !it.HasStudent(id) {
+			return nil, lessonplan.Invalid("aluno fora da intervenção", lessonplan.FieldError{Field: "student_ids", Reason: "not_in_intervention"})
+		}
+	}
+	snap := it.Baseline.Only(chosen, skills)
+	asm, err := s.generate(ctx, actor, class, snap, chosen, nil, in, it.ID)
+	if err != nil {
+		return nil, err
+	}
+	if err := s.itv.AttachGenerated(ctx, actor, it, asm.ID, asm.Title); err != nil {
+		return nil, err
+	}
+	return asm, nil
+}
+
+func (s *Service) generate(ctx context.Context, actor lessonplan.Actor, class *classroom.Class, snap *diagnosis.Snapshot,
+	chosen []string, desc map[string]string, in Input, itvID string) (*assessment.Assessment, error) {
 	var described []string
-	for _, code := range skills {
-		var group *analytics.AttentionGroup
-		for i := range att.Groups {
-			if att.Groups[i].SkillCode == code {
-				group = &att.Groups[i]
-				break
+	for _, code := range snap.SkillCodes {
+		d := desc[code]
+		if d == "" && s.catalog != nil {
+			if _, cd, ok := s.catalog.SkillDescription(code); ok {
+				d = cd
 			}
 		}
-		count := 0
-		if group != nil {
-			for _, st := range group.Students {
-				if st.ClassID != class.ID {
-					continue
-				}
-				count++
-				flagged[st.StudentID] = append(flagged[st.StudentID], assessment.RecoveryStudent{
-					StudentID: st.StudentID, SkillCode: code, Status: st.Status, Confidence: st.Confidence,
-					Percent: st.Percent, Questions: st.Questions, Assessments: st.Assessments,
-				})
-			}
-		}
-		if count == 0 {
-			return nil, lessonplan.Invalid("nenhum aluno da turma em dificuldade ou hipótese em "+code,
-				lessonplan.FieldError{Field: "skill_codes", Reason: "not_flagged"})
-		}
-		if group.Description != "" {
-			described = append(described, code+" ("+group.Description+")")
+		if d != "" {
+			described = append(described, code+" ("+d+")")
 		} else {
 			described = append(described, code)
 		}
 	}
-
-	chosen := uniqueStrings(in.StudentIDs)
-	if len(chosen) == 0 {
-		for id := range flagged {
-			chosen = append(chosen, id)
-		}
-		sort.Strings(chosen)
-	}
-	var snapshot []assessment.RecoveryStudent
-	for _, id := range chosen {
-		rows, ok := flagged[id]
-		if !ok {
-			return nil, lessonplan.Invalid("aluno fora da lista de atenção destas habilidades",
-				lessonplan.FieldError{Field: "student_ids", Reason: "not_flagged"})
-		}
-		snapshot = append(snapshot, rows...)
-	}
-
 	counts := false
 	return s.gen.Generate(ctx, actor, assessments.GenerateInput{
 		Theme:   "Atividade de recuperação das habilidades " + strings.Join(described, "; ") + ". Retome o conceito desde a base, com questões graduais.",
-		Title:   "Recuperação · " + strings.Join(skills, ", "),
-		Subject: subject, Grade: class.Grade, Count: in.Count, SkillCodes: skills,
+		Title:   "Recuperação · " + strings.Join(snap.SkillCodes, ", "),
+		Subject: snap.Subject, Grade: class.Grade, Count: in.Count, SkillCodes: snap.SkillCodes,
 		ClassIDs: []string{class.ID}, StudentIDs: chosen, Difficulties: in.Difficulties,
 		Kind: assessment.KindActivity, CountsForGrade: &counts,
-		Recovery: &assessment.Recovery{
-			ClassID: class.ID, Subject: subject, Period: att.Period.ID, SkillCodes: skills,
-			Students: snapshot, Criteria: att.Criteria, DiagnosedAt: att.UpdatedAt,
-		},
+		Recovery: snap, InterventionID: itvID,
 	})
-}
-
-// pickSubject resolve a disciplina: a pedida, se a turma tem; vazia, a única
-// do professor na turma (ou a única da turma).
-func pickSubject(all, own []string, asked string) (string, error) {
-	if asked != "" {
-		for _, s := range all {
-			if s == asked {
-				return asked, nil
-			}
-		}
-		return "", lessonplan.Invalid("a turma não tem esta disciplina", lessonplan.FieldError{Field: "subject", Reason: "invalid"})
-	}
-	if len(own) == 1 {
-		return own[0], nil
-	}
-	if len(own) == 0 && len(all) == 1 {
-		return all[0], nil
-	}
-	return "", lessonplan.Invalid("escolha a disciplina", lessonplan.FieldError{Field: "subject", Reason: "required"})
 }
 
 func normalizeCodes(in []string) []string {

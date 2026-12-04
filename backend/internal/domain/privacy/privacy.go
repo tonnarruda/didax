@@ -45,7 +45,7 @@ type Category struct {
 }
 
 // CatalogVersion muda quando o catálogo muda; vai em toda exportação.
-const CatalogVersion = "2026-12-04"
+const CatalogVersion = "2026-12-04.2"
 
 // LegalReviewPending marca o catálogo como rascunho técnico.
 const LegalReviewPending = true
@@ -84,6 +84,11 @@ func Catalog() []Category {
 			LegalBase: "Execução do contrato (art. 7º, V)." + minors,
 			Retention: "Enquanto o aluno estiver na turma.",
 			OnErasure: FateErased},
+		{ID: "interventions", Name: "Intervenções pedagógicas", Data: "Participação em intervenções: habilidades trabalhadas, situação do aluno no diagnóstico que as motivou, atividades e anotações do professor sobre o grupo.",
+			Purpose:   "Planejar e acompanhar a recuperação das habilidades em dificuldade, e comparar o antes e o depois.",
+			LegalBase: "Execução do contrato (art. 7º, V)." + minors,
+			Retention: "Enquanto a escola mantiver o registro da vida escolar. As anotações ficam como o professor escreveu: revise-as se citarem o aluno pelo nome.",
+			OnErasure: FateAliased},
 		{ID: "school_record", Name: "Notas, frequência e boletim", Data: "Notas por avaliação e por questão, presenças, médias e boletins fechados.",
 			Purpose:   "Registrar a vida escolar e acompanhar a aprendizagem.",
 			LegalBase: "Cumprimento de obrigação legal da escola (art. 7º, II) e execução do contrato (art. 7º, V)." + minors,

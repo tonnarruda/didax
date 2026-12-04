@@ -52,6 +52,10 @@ const (
 	// professores da turma (Own: o serviço confere o vínculo) e a coordenação
 	// (com o recorte das turmas atribuídas). Direção e administração, não.
 	Observation Resource = "observation"
+	// Intervention é a intervenção pedagógica (F2-08): o professor registra
+	// nas turmas dele (Own: o serviço confere o vínculo) e conduz as que são
+	// dele; a coordenação acompanha e conduz no recorte; a direção acompanha.
+	Intervention Resource = "intervention"
 )
 
 // Action é o que se faz com o recurso. Manage cobre criar, editar, apagar,
@@ -154,6 +158,11 @@ var matrix = map[Resource]map[lessonplan.Role]map[Action]Scope{
 	Observation: {
 		lessonplan.RoleProfessor:   {View: Own, Manage: Own},
 		lessonplan.RoleCoordinator: {View: Tenant, Manage: Tenant},
+	},
+	Intervention: {
+		lessonplan.RoleProfessor:   {View: Own, Manage: Own},
+		lessonplan.RoleCoordinator: {View: Tenant, Manage: Tenant},
+		lessonplan.RoleDirector:    {View: Tenant},
 	},
 	// Gerar com IA é de quem cria conteúdo: a tentativa negada não pode
 	// consumir a cota da escola (A5).

@@ -17,6 +17,10 @@ export const HISTORY_ACTION = {
   'observacao.registrar': 'Registrou uma observação pedagógica',
   'observacao.alterar': 'Alterou uma observação pedagógica',
   'observacao.excluir': 'Apagou uma observação pedagógica',
+  'intervencao.registrar': 'Registrou uma intervenção pedagógica',
+  'intervencao.alterar': 'Alterou uma intervenção pedagógica',
+  'intervencao.situacao': 'Mudou a situação de uma intervenção',
+  'intervencao.atividade': 'Mudou as atividades de uma intervenção',
 }
 
 export const HISTORY_GROUPS = [

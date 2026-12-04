@@ -1,0 +1,150 @@
+/* Intervenções pedagógicas (F2-08). Lista e detalhe seguem o padrão das
+   outras telas de módulo (ModulePages.css); aqui só o que é próprio. */
+
+.itv-filter select {
+  min-width: 180px;
+}
+
+/* Situação: mesmo formato do selo de avaliação (.badge). */
+.itv-status {
+  display: inline-flex;
+  align-items: center;
+  padding: 5px 12px;
+  border-radius: var(--r-sm);
+  font-size: 12.5px;
+  font-weight: var(--w-semibold);
+  white-space: nowrap;
+}
+
+.itv-status--info {
+  background: #eef2ff;
+  color: #4338ca;
+}
+
+.itv-status--ok {
+  background: #e3f7ec;
+  color: #0f8a4d;
+}
+
+.itv-status--muted {
+  background: #f0f0f4;
+  color: var(--text-muted);
+}
+
+/* Detalhe */
+.itv-sections {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 16px;
+}
+
+.itv-sections > .itv-wide {
+  grid-column: 1 / -1;
+}
+
+@media (max-width: 900px) {
+  .itv-sections {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+.itv-card {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-width: 0;
+}
+
+.itv-card h2 {
+  margin: 0;
+}
+
+.itv-sub {
+  margin: 0;
+  font-size: 13px;
+  color: var(--text-muted);
+}
+
+.itv-rows {
+  display: flex;
+  flex-direction: column;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.itv-rows > li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 4px 12px;
+  padding: 10px 0;
+  border-top: 1px solid var(--border);
+  font-size: 13.5px;
+  overflow-wrap: anywhere;
+}
+
+.itv-rows > li:first-child {
+  border-top: 0;
+}
+
+.itv-rows__name {
+  font-weight: var(--w-semibold);
+  color: var(--text);
+}
+
+.itv-rows__detail {
+  color: var(--text-muted);
+}
+
+.itv-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.itv-notes textarea {
+  width: 100%;
+  min-height: 120px;
+}
+
+.itv-notes__text {
+  margin: 0;
+  font-size: 13.5px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.itv-link {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.itv-link .module-select {
+  flex: 1 1 240px;
+  min-width: 0;
+}
+
+/* Anotações: contador à esquerda, Salvar à direita (como no painel de
+   observações da F2-05). */
+.itv-notes .itv-actions {
+  justify-content: space-between;
+}
+
+/* Atividade: título e andamento empilhados à esquerda, Desligar à direita,
+   igual em todas as linhas. */
+.itv-rows > li.itv-act {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+}
+
+.itv-act__main {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
