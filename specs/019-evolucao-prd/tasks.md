@@ -18,6 +18,7 @@ Cada decisão bloqueia as tarefas indicadas.
 - [x] **D1. Banco de dados para a parte analítica: Mongo** (2026-12-03).
   - **Consequência:** F1-08 e F2-01 usam coleções de fatos pré-calculadas, atualizadas quando uma correção muda, em vez de calcular tudo a cada consulta.
   - **Revisto na F1-08 (2026-12-03):** a F1-08 calcula na hora, sem coleção de fatos. Medido no Mongo com 1.500 alunos e 60 mil envios: p95 de 0,2 s no período e no ano (meta: 3 s). A leitura é uma projeção só com nota, aluno, turma e avaliação, pelo índice `tenant_id + assessment_id`. A coleção de fatos volta à mesa se a medição passar de 1 s ou na F2-01 (diagnóstico por habilidade, que lê nota por questão).
+  - **F2-01 (2026-12-04):** o desempenho por habilidade também é calculado na hora, sem coleção de fatos. Medido: a coleção ocuparia cerca de 190 MB numa escola de 1.000 alunos e não lia mais rápido (ver F2-01).
 - [x] **D2. Critérios pedagógicos padrão: aprovados pelo produto** (2026-12-03). Todos podem ser ajustados por escola. Bloqueia F1-07 e F2-02.
   - **Aluno em atenção:** média abaixo de **6,0** no período.
   - **Evidência suficiente:** **3 ou mais questões em 2 ou mais avaliações** da habilidade. Abaixo disso, o resultado é "evidência insuficiente".
@@ -535,10 +536,35 @@ São riscos que já existem em produção, ou que bloqueiam as fases seguintes. 
 
 ## Fase 2: Diagnóstico e recuperação (P0, o diferencial)
 
-- [ ] **F2-01 · Fato de desempenho por habilidade** · G · depende de D1, F0-08 e F1-17
-  - Um registro por aluno × avaliação × questão × habilidade, com pontos, máximo, peso, data e período.
-  - Recalculado quando uma correção muda.
-  - Submissões `sem_detalhe` e habilidades não confirmadas ficam de fora (PRD §7.1).
+- [x] **F2-01 · Fato de desempenho por habilidade** · G · depende de D1, F0-08 e F1-17
+  - [x] **Domínio:** `correction.SkillFacts` (`domain/correction/skill_fact.go`), um fato por aluno × avaliação × questão × habilidade.
+    - Cada fato traz pontos, máximo (o peso da questão) e o momento da correção (`graded_at`).
+    - Só entra correção concluída com detalhe e cópia das habilidades (`HasItemDetail`, F0-08), e só `skill_codes` confirmados (a sugestão da IA fica fora, F1-17).
+    - Questão sem habilidade não gera fato; código repetido ou vazio na mesma questão gera um fato só.
+  - [x] **Decisão (2026-12-04): os fatos não são gravados.** Saem sempre das correções, na leitura (`ports.SkillFactReader.ListSkillFacts`, em `adapters/mongo/skill_facts.go`).
+    - **Medição que decidiu** (escola de 1.020 alunos, 12 disciplinas, 4 bimestres, prova de 8 questões e trabalho de 1; 97.920 correções, 538.560 fatos; Mongo local):
+
+      | | Coleção de fatos gravada | Leitura direta |
+      |---|---|---|
+      | Espaço novo | 159 MB de dados (14,5 MB em disco) + 33 MB de índices | 3 a 5 MB de índices |
+      | Turma, p95 | 56 ms | 25 a 31 ms |
+      | Aluno, p95 | 2 ms | 2 ms |
+      | Habilidade na escola, p95 | 9 ms | 27 ms |
+
+    - **Por quê:** a coleção era uma segunda cópia das notas por questão, que já estão na correção desde a F0-08. Ela exigiria sincronia a cada gravação e uma reconstrução para quando as duas divergissem. Lida da correção, a nota nunca fica desatualizada.
+    - **Período, disciplina e tipo não entram no fato.** São lidos da avaliação, como a F1-08 já faz: o período depende do calendário do ano letivo, que pode mudar depois da correção.
+    - **Consequência para a F2-02:** o motor lê as avaliações do recorte e junta com os fatos pelo `assessment_id`. As correções de avaliação apagada continuam no banco e saem nessa junção.
+    - **Não medido:** o M0 (compartilhado, mais lento que o local) e o diagnóstico da escola inteira de uma vez, que leria todas as correções. Se a F2-03 precisar desse recorte, a soma vai para o banco (agregação).
+  - [x] **Leitura:** uma consulta só, que traz das correções apenas a nota por questão, sem respostas, devolutiva nem comentários. Filtros por avaliação, turma, aluno e habilidade, que se combinam com E.
+    - Três índices novos nas correções: `tenant_id + class_id`, `tenant_id + student_id` e `tenant_id + item_scores.skill_codes` (multichave). O recorte por avaliação usa o índice da F1-08.
+    - O memrepo monta os fatos do mesmo jeito, a partir das correções guardadas.
+  - [x] Testes:
+    - domínio (`skill_fact_test.go`): o que entra, o que fica fora, e a soma dos fatos igual à da F1-14 para a mesma avaliação;
+    - Mongo e memrepo com o mesmo roteiro (`skill_facts_test.go`): pendente → sugestão da IA → corrigida → corrigida de novo → outra escola → aluno revinculado → reaberta;
+    - o fato lido do banco igual ao da correção inteira;
+    - carga (`skill_facts_perf_test.go`): contagem exata de fatos, p95 abaixo de 1 s e a existência dos três índices.
+    - **Falsificação executada:** sem a questão na projeção, "fato igual ao da correção" falha. Sem recortar a habilidade pedida, "filtro por habilidade" falha. Sem o índice multichave, o teste de carga falha.
+
 - [ ] **F2-02 · Motor de diagnóstico** · G · depende de D2
   - Usa as regras do PRD §7.1: número mínimo de evidências, ponderação, nível de confiança, e a distinção entre `hipótese`, `dificuldade identificada` e `evidência insuficiente`.
   - As regras são funções puras do domínio, com testes em tabela.

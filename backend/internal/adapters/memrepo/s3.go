@@ -2,6 +2,7 @@ package memrepo
 
 import (
 	"context"
+	"slices"
 	"sort"
 	"strings"
 
@@ -212,6 +213,30 @@ func (r *Repo) ListScores(_ context.Context, tenantID string, assessmentIDs []st
 			row.Score = &s
 		}
 		out = append(out, row)
+	}
+	sort.Slice(out, func(i, j int) bool { return out[i].ID < out[j].ID })
+	return out, nil
+}
+
+// ListSkillFacts calcula os fatos por habilidade (F2-01) na hora, a partir
+// das correções guardadas: aqui não há coleção derivada para manter.
+func (r *Repo) ListSkillFacts(_ context.Context, tenantID string, f ports.SkillFactFilter) ([]correction.SkillFact, error) {
+	r.mu.RLock()
+	defer r.mu.RUnlock()
+	in := func(values []string, v string) bool {
+		return len(values) == 0 || slices.Contains(values, v)
+	}
+	out := []correction.SkillFact{}
+	for _, s := range r.submissions {
+		if s.TenantID != tenantID {
+			continue
+		}
+		for _, fact := range correction.SkillFacts(s) {
+			if in(f.AssessmentIDs, fact.AssessmentID) && in(f.ClassIDs, fact.ClassID) &&
+				in(f.StudentIDs, fact.StudentID) && in(f.SkillCodes, fact.SkillCode) {
+				out = append(out, fact)
+			}
+		}
 	}
 	sort.Slice(out, func(i, j int) bool { return out[i].ID < out[j].ID })
 	return out, nil
