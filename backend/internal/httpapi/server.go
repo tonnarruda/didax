@@ -31,6 +31,7 @@ import (
 	"github.com/tonnarruda/didax/backend/internal/app/library"
 	"github.com/tonnarruda/didax/backend/internal/app/materials"
 	"github.com/tonnarruda/didax/backend/internal/app/notifications"
+	appobservations "github.com/tonnarruda/didax/backend/internal/app/observations"
 	appops "github.com/tonnarruda/didax/backend/internal/app/ops"
 	"github.com/tonnarruda/didax/backend/internal/app/plans"
 	appprivacy "github.com/tonnarruda/didax/backend/internal/app/privacy"
@@ -86,6 +87,7 @@ type Server struct {
 	ops                  *appops.Service
 	history              *appaudit.Service
 	privacy              *appprivacy.Service
+	observations         *appobservations.Service
 	opsRecorder          *appops.Recorder
 	ping                 func(ctx context.Context) error
 	// rootMux e authedMux dão o padrão da rota fora dos handlers (contagem
@@ -119,6 +121,8 @@ type Deps struct {
 	History *appaudit.Service
 	// Privacy atende os pedidos do titular sobre dados de alunos (F4-03); opcional.
 	Privacy *appprivacy.Service
+	// Observations são as observações pedagógicas sobre alunos (F2-05); opcional.
+	Observations *appobservations.Service
 	// Ops, OpsRecorder e Ping são a observabilidade do backoffice (F0-07);
 	// opcionais: sem eles, nada é gravado e o healthz não confere o banco.
 	Ops         *appops.Service
@@ -138,7 +142,7 @@ func NewServer(deps Deps, auth Authenticator, log *slog.Logger, catalog *bncc.Ca
 		reports: deps.Reports, library: deps.Library, aichat: deps.AIChat,
 		home: deps.Home, notifications: deps.Notifications, identity: deps.Identity,
 		backoffice: deps.Backoffice, terms: deps.Terms, gradebook: deps.Gradebook,
-		credits: deps.Credits, history: deps.History, privacy: deps.Privacy,
+		credits: deps.Credits, history: deps.History, privacy: deps.Privacy, observations: deps.Observations,
 		ops: deps.Ops, opsRecorder: deps.OpsRecorder, ping: deps.Ping,
 		auth: auth, bncc: catalog, log: log,
 		exposeDocs: true,
@@ -357,6 +361,10 @@ func (s *Server) Handler() http.Handler {
 	authed.HandleFunc("GET /v1/analytics", s.getAnalytics)
 	authed.HandleFunc("GET /v1/diagnosis", s.getDiagnosis)
 	authed.HandleFunc("GET /v1/diagnosis/attention", s.getDiagnosisAttention)
+	authed.HandleFunc("GET /v1/classes/{id}/students/{studentId}/observations", s.listObservations)
+	authed.HandleFunc("POST /v1/classes/{id}/students/{studentId}/observations", s.createObservation)
+	authed.HandleFunc("PATCH /v1/observations/{id}", s.updateObservation)
+	authed.HandleFunc("DELETE /v1/observations/{id}", s.deleteObservation)
 	authed.HandleFunc("GET /v1/privacy/catalog", s.privacyCatalog)
 	authed.HandleFunc("GET /v1/privacy/students/{id}/export", s.privacyExport)
 	authed.HandleFunc("POST /v1/privacy/students/{id}/anonymize", s.privacyAnonymize)

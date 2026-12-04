@@ -26,6 +26,7 @@ import (
 	"github.com/tonnarruda/didax/backend/internal/domain/identity"
 	"github.com/tonnarruda/didax/backend/internal/domain/lessonplan"
 	"github.com/tonnarruda/didax/backend/internal/domain/material"
+	"github.com/tonnarruda/didax/backend/internal/domain/observation"
 	"github.com/tonnarruda/didax/backend/internal/domain/operator"
 	"github.com/tonnarruda/didax/backend/internal/domain/question"
 	"github.com/tonnarruda/didax/backend/internal/domain/school"
@@ -56,6 +57,7 @@ type Repo struct {
 	assessments       map[string]*assessment.Assessment
 	materials         map[string]*material.Material
 	submissions       map[string]*correction.Submission
+	observations      map[string]*observation.Observation
 	fluencyTasks      map[string]*fluency.Task
 	fluencyAttempts   map[string]*fluency.Attempt
 	users             map[string]*identity.User
@@ -101,6 +103,7 @@ func New() *Repo {
 		assessments:       map[string]*assessment.Assessment{},
 		materials:         map[string]*material.Material{},
 		submissions:       map[string]*correction.Submission{},
+		observations:      map[string]*observation.Observation{},
 		fluencyTasks:      map[string]*fluency.Task{},
 		fluencyAttempts:   map[string]*fluency.Attempt{},
 		users:             map[string]*identity.User{},

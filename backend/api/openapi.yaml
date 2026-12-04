@@ -438,6 +438,70 @@ paths:
         '404': { $ref: '#/components/responses/NotFound' }
         '422': { $ref: '#/components/responses/ValidationFailed' }
 
+  /classes/{id}/students/{studentId}/observations:
+    get:
+      tags: [Observações pedagógicas]
+      summary: Observações sobre um aluno
+      description: |
+        F2-05 (PRD §7.2). Dado sensível de criança e adolescente: só os
+        professores da turma e a coordenação (com o recorte das turmas
+        atribuídas) acessam; direção, administração e aluno recebem 403. Toda
+        leitura entra no histórico da escola, sem o texto. Mais nova primeiro.
+        `Cache-Control: no-store`.
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string }, description: Turma. }
+        - { name: studentId, in: path, required: true, schema: { type: string } }
+      responses:
+        '200': { description: '`{"items": [{"id", "class_id", "student_id", "author_id", "author_name", "text", "skill_code", "created_at", "updated_at", "mine"}]}`' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+    post:
+      tags: [Observações pedagógicas]
+      summary: Registrar uma observação
+      description: F2-05. Texto de 1 a 2.000 caracteres; `skill_code` opcional (habilidade BNCC do diagnóstico). Entra no histórico, sem o texto.
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string } }
+        - { name: studentId, in: path, required: true, schema: { type: string } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { type: object, required: [text], properties: { text: { type: string, maxLength: 2000 }, skill_code: { type: string } } }
+      responses:
+        '201': { description: A observação criada }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '422': { $ref: '#/components/responses/ValidationFailed' }
+  /observations/{id}:
+    patch:
+      tags: [Observações pedagógicas]
+      summary: Alterar uma observação
+      description: F2-05. Só o autor, e enquanto ainda acessa a turma.
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { type: object, required: [text], properties: { text: { type: string, maxLength: 2000 }, skill_code: { type: string } } }
+      responses:
+        '200': { description: A observação alterada }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '422': { $ref: '#/components/responses/ValidationFailed' }
+    delete:
+      tags: [Observações pedagógicas]
+      summary: Apagar uma observação
+      description: F2-05. Só o autor.
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string } }
+      responses:
+        '204': { description: Apagada }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+
   /privacy/catalog:
     get:
       tags: [Dados de alunos (LGPD)]

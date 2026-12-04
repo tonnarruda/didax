@@ -17,6 +17,7 @@ import (
 	"github.com/tonnarruda/didax/backend/internal/domain/fluency"
 	"github.com/tonnarruda/didax/backend/internal/domain/identity"
 	"github.com/tonnarruda/didax/backend/internal/domain/lessonplan"
+	"github.com/tonnarruda/didax/backend/internal/domain/observation"
 	"github.com/tonnarruda/didax/backend/internal/domain/privacy"
 	"github.com/tonnarruda/didax/backend/internal/pkg/sys"
 )
@@ -62,6 +63,16 @@ func seedPrivacyStudent(t *testing.T, repo *mongoadapter.Repo) {
 			t.Fatal(err)
 		}
 	}
+	for _, st := range []string{"usr_ana_aluna", "stu_bia"} {
+		o, err := observation.New("obs_"+st, tenant, "cls_7a", st, lessonplan.Actor{UserID: "usr_prof", Name: "Prof. Rui", Role: lessonplan.RoleProfessor, TenantID: tenant},
+			"Precisa de apoio na leitura", "EF07LP01", t0)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := repo.InsertObservation(ctx, o); err != nil {
+			t.Fatal(err)
+		}
+	}
 	sess, err := attendance.New("att_1", tenant, "cls_7a", "Ciências", "usr_prof", "2026-03-10",
 		[]attendance.Mark{{StudentID: "usr_ana_aluna", Present: false}, {StudentID: "stu_bia", Present: true}}, t0)
 	if err != nil {
@@ -101,7 +112,8 @@ func TestStudentFootprint(t *testing.T) {
 		t.Fatal(err)
 	}
 	if f.Name != "Ana Souza" || f.Email != "ana.souza@aluno.didax" || len(f.Classes) != 2 || f.Account == nil ||
-		len(f.Submissions) != 1 || len(f.Attendance) != 1 || f.Attendance[0].Present || len(f.Fluency) != 1 || len(f.Results) != 1 || !f.HasHistory() {
+		len(f.Submissions) != 1 || len(f.Attendance) != 1 || f.Attendance[0].Present || len(f.Fluency) != 1 || len(f.Results) != 1 || !f.HasHistory() ||
+		len(f.Observations) != 1 || f.Observations[0].StudentID != "usr_ana_aluna" {
 		t.Fatalf("pegada = %+v", f)
 	}
 	if f.Submissions[0].StudentID != "usr_ana_aluna" || f.Fluency[0].StudentID != "usr_ana_aluna" {
@@ -123,7 +135,7 @@ func TestAnonymizeStudent(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if rep.Classes != 2 || rep.Submissions != 1 || rep.Fluency != 1 || rep.Results != 1 || rep.AuditEntries != 2 || rep.Account != 1 || rep.Sessions != 1 {
+	if rep.Classes != 2 || rep.Submissions != 1 || rep.Fluency != 1 || rep.Results != 1 || rep.AuditEntries != 2 || rep.Account != 1 || rep.Sessions != 1 || rep.Observations != 1 {
 		t.Fatalf("relatório = %+v", rep)
 	}
 	if strings.Join(rep.ScanFiles, ",") != "scan/usr_ana_aluna" || strings.Join(rep.AudioFiles, ",") != "audio/usr_ana_aluna" {
@@ -187,7 +199,10 @@ func TestAnonymizeStudent(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if bia.Name != "Bia Lima" || len(bia.Submissions[0].Answers) != 1 || bia.Submissions[0].Feedback == "" || bia.Fluency[0].AudioKey == "" || len(bia.Results) != 1 {
+	if len(f.Observations) != 0 {
+		t.Fatalf("observações depois de anonimizar = %+v", f.Observations)
+	}
+	if bia.Name != "Bia Lima" || len(bia.Observations) != 1 || len(bia.Submissions[0].Answers) != 1 || bia.Submissions[0].Feedback == "" || bia.Fluency[0].AudioKey == "" || len(bia.Results) != 1 {
 		t.Fatalf("Bia mudou: %+v", bia)
 	}
 	if err := raw.Collection(mongoadapter.CollSchoolAudit).FindOne(ctx, bson.M{"_id": "aud_2"}).Decode(&audit); err != nil || audit["target_label"] != "Prova 1 · Bia Lima" {

@@ -7,6 +7,7 @@ import (
 	"github.com/tonnarruda/didax/backend/internal/domain/correction"
 	"github.com/tonnarruda/didax/backend/internal/domain/fluency"
 	"github.com/tonnarruda/didax/backend/internal/domain/identity"
+	"github.com/tonnarruda/didax/backend/internal/domain/observation"
 )
 
 // StudentFootprint é tudo o que o Didax guarda de um aluno numa escola
@@ -21,6 +22,9 @@ type StudentFootprint struct {
 	Attendance  []AttendanceMark
 	Fluency     []*fluency.Attempt
 	Results     []PeriodResultRow
+	// Observations são as observações pedagógicas (F2-05): dado pessoal,
+	// mas não registro da vida escolar (não contam em HasHistory).
+	Observations []*observation.Observation
 }
 
 // HasHistory diz se o aluno tem registro da vida escolar: correção, chamada,
@@ -52,6 +56,7 @@ type ErasureReport struct {
 	Fluency      int `json:"fluency"`
 	Results      int `json:"results"`
 	AuditEntries int `json:"audit_entries"`
+	Observations int `json:"observations"`
 	// ScanFiles e AudioFiles são as chaves dos arquivos a apagar (estão em
 	// armazenamentos diferentes); FilesDeleted, quantos o serviço apagou.
 	ScanFiles    []string `json:"-"`

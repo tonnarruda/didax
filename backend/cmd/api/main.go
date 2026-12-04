@@ -34,6 +34,7 @@ import (
 	"github.com/tonnarruda/didax/backend/internal/app/library"
 	"github.com/tonnarruda/didax/backend/internal/app/materials"
 	"github.com/tonnarruda/didax/backend/internal/app/notifications"
+	appobservations "github.com/tonnarruda/didax/backend/internal/app/observations"
 	appops "github.com/tonnarruda/didax/backend/internal/app/ops"
 	"github.com/tonnarruda/didax/backend/internal/app/plans"
 	appprivacy "github.com/tonnarruda/didax/backend/internal/app/privacy"
@@ -408,6 +409,14 @@ func runWithContext(rootCtx context.Context) error {
 	}
 
 	prod := config.IsProduction()
+	// Observação pedagógica sobre o aluno (F2-05): dado sensível de menor.
+	var observationsSvc *appobservations.Service
+	if or, ok := repo.(ports.ObservationRepository); ok {
+		observationsSvc = appobservations.New(or, classRepo, clock, ids)
+		if historySvc != nil {
+			observationsSvc.WithAudit(historySvc)
+		}
+	}
 	// Direitos do titular sobre dados de alunos (F4-03).
 	var privacySvc *appprivacy.Service
 	if ps, ok := repo.(ports.PrivacyStore); ok {
@@ -423,7 +432,7 @@ func runWithContext(rootCtx context.Context) error {
 		Reports: reportsSvc, Library: librarySvc, AIChat: aichatSvc,
 		Home: homeSvc, Notifications: notificationsSvc, Identity: idsvc,
 		Backoffice: backofficeSvc, Terms: termsSvc, Gradebook: gradebookSvc,
-		Credits: creditsSvc, History: historySvc, Privacy: privacySvc,
+		Credits: creditsSvc, History: historySvc, Privacy: privacySvc, Observations: observationsSvc,
 		Ops: opsSvc, OpsRecorder: opsRecorder, Ping: ping,
 	}, auth, log, bnccCatalog)
 	apiHandler.ConfigureSecurity(!prod, prod)

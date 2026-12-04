@@ -4,8 +4,10 @@ import { Link, useSearchParams } from 'react-router-dom'
 import { listClasses } from '../api/classes.js'
 import { getAttention, getDiagnosis } from '../api/diagnosis.js'
 import { PanelEmpty, PanelError, PanelLoading } from '../components/PanelState.jsx'
+import ObservationsPanel from '../components/ObservationsPanel.jsx'
 import { Modal } from '../components/ui.jsx'
 import { useAsync } from '../hooks/useAsync.js'
+import { useAuth } from '../hooks/useAuth.jsx'
 import { useRole } from '../hooks/useRole.jsx'
 import {
   CONFIDENCE, VIEWS, attentionSummary, classSkillRows, recurrenceLabel, skillsPreview, criteriaNote, evidenceLabel, evidenceRows, historyRows, isView, pct, sharedDifficulties, statusCounts, statusInfo,
@@ -24,6 +26,9 @@ import './DiagnosisPage.css'
  */
 export default function DiagnosisPage() {
   const { href, isCoordinator, isDirector, scoped } = useRole()
+  const { user } = useAuth()
+  // Observações (F2-05): só professores da turma e coordenação.
+  const canObserve = user?.role === 'professor' || user?.role === 'coordenador'
   const [params, setParams] = useSearchParams()
   const view = isView(params.get('visao')) ? params.get('visao') : 'escola'
   const f = {
@@ -161,6 +166,12 @@ export default function DiagnosisPage() {
           </div>
         )}
       </section>
+
+      {view === 'aluno' && canObserve && f.classId && f.studentId && klass && (
+        <ObservationsPanel key={`${f.classId}|${f.studentId}`} classId={f.classId} studentId={f.studentId}
+          studentName={klass.students?.find((s) => s.id === f.studentId)?.name ?? 'Aluno'}
+          skills={(data?.students?.[0]?.skills ?? []).map((s) => s.skill_code)} />
+      )}
 
       {f.skill && ready && !attention && (
         <EvidenceModal query={{ ...query, skill: f.skill }} href={href} onClose={() => set({ habilidade: '' })} />

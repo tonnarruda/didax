@@ -661,9 +661,36 @@ São riscos que já existem em produção, ou que bloqueiam as fases seguintes. 
     - **Corrigido no teste:** faltava a seta indicando que o grupo abre.
   - [ ] **Não verificado:** os outros usos de `.sr-only` dentro de tabela com rolagem (por exemplo, o boletim da turma) podem ter o mesmo vazamento em tela estreita.
   - A observação pedagógica sobre o aluno (PRD §7.2) é a F2-05.
-- [ ] **F2-05 · Observação pedagógica sobre o aluno** · M
-  - Nova entidade, que é dado sensível de menor (LGPD).
-  - Só professores da turma e a coordenação acessam, e todo acesso é auditado (F0-06).
+- [x] **F2-05 · Observação pedagógica sobre o aluno** · M
+  - [x] **Entidade** `domain/observation`: texto de 1 a 2.000 caracteres, habilidade BNCC opcional, autor, turma e aluno.
+    - Coleção `student_observations`.
+  - [x] **Acesso** (`access.Observation`):
+    - os professores da turma (qualquer disciplina) e a coordenação, com o recorte das turmas atribuídas, leem e escrevem;
+    - só o autor edita ou apaga;
+    - direção, administração e aluno recebem 403;
+    - quem não tem vínculo com a turma recebe 404, para não saber que o aluno existe.
+  - [x] **Todo acesso é auditado:**
+    - ler, registrar, alterar e apagar entram no histórico da escola, mesmo sem campo alterado;
+    - o alvo é o aluno, e a anonimização troca o nome pelo código;
+    - **o texto nunca vai para o histórico.**
+  - [x] **LGPD (F4-03):** as observações entram na exportação e são **apagadas** na anonimização e na exclusão, porque não fazem parte do registro escolar obrigatório. Ganharam categoria própria no registro de finalidade e base legal.
+    - **Exceção deliberada:** a administração, que não vê o painel, recebe as observações na exportação, porque é ela quem atende o pedido do titular.
+  - [x] **API:**
+    - `GET` e `POST /v1/classes/{id}/students/{studentId}/observations` (com `Cache-Control: no-store`);
+    - `PATCH` e `DELETE /v1/observations/{id}`;
+    - documentadas no OpenAPI.
+  - [x] **Tela:** painel **Observações pedagógicas** na visão Aluno do Diagnóstico, só para professor e coordenação.
+    - Um aviso de privacidade orienta a não registrar dados de saúde, família ou religião sem necessidade pedagógica.
+    - Tem contador de caracteres, habilidade opcional e editar e apagar só nas observações próprias.
+  - [x] Testes:
+    - domínio;
+    - serviço com o gravador de histórico real (não um falso): professores da turma compartilham, outro professor não acessa, coordenação com recorte, papéis recusados, cada acesso no histórico sem o texto;
+    - Mongo: ida e volta, e a parte LGPD na anonimização;
+    - HTTP: ciclo completo e histórico.
+    - **Falsificação executada, cinco mutações, todas pegas:** qualquer professor acessa; edição sem conferir o autor; leitura fora do histórico; texto no histórico; anonimização que não apaga as observações.
+  - [x] **Verificação no navegador (04/12/2026), 7 casos.**
+    - **Corrigido no teste:** depois de gravar, o painel recarregava a lista, e cada gravação virava também uma linha "leu" no histórico.
+  - [ ] **Não verificado:** o volume do histórico em produção, porque cada abertura do painel grava uma linha. Se ficar barulhento, agrupar as leituras por pessoa, aluno e dia, sem perder o "quem leu".
 - [ ] **F2-06 · Atividade direcionada a alunos ou grupos** · M
   - Avaliações e materiais passam a aceitar uma lista de `StudentIDs` além de `ClassIDs` (`domain/assessment/assessment.go:59`).
   - O aluno fora da lista não vê a atividade.

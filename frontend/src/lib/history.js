@@ -13,6 +13,10 @@ export const HISTORY_ACTION = {
   'lgpd.exportar': 'Exportou os dados de um aluno (LGPD)',
   'lgpd.anonimizar': 'Anonimizou um aluno (LGPD)',
   'lgpd.excluir': 'Excluiu um aluno sem histórico (LGPD)',
+  'observacao.ler': 'Leu as observações pedagógicas de um aluno',
+  'observacao.registrar': 'Registrou uma observação pedagógica',
+  'observacao.alterar': 'Alterou uma observação pedagógica',
+  'observacao.excluir': 'Apagou uma observação pedagógica',
 }
 
 export const HISTORY_GROUPS = [

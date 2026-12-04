@@ -12,16 +12,17 @@ import (
 // máquina (LGPD art. 18, II acesso e V portabilidade), com o registro de
 // finalidade e base legal de cada categoria.
 type Export struct {
-	GeneratedAt time.Time        `json:"generated_at"`
-	SchoolID    string           `json:"school_id"`
-	Student     ExportStudent    `json:"student"`
-	Account     *ExportAccount   `json:"account"`
-	Answers     []ExportAnswer   `json:"submissions"`
-	Attendance  []ExportPresence `json:"attendance"`
-	Fluency     []ExportReading  `json:"fluency"`
-	ReportCards []ExportResult   `json:"report_cards"`
-	Catalog     *CatalogResult   `json:"catalog"`
-	Notes       []string         `json:"notes"`
+	GeneratedAt  time.Time           `json:"generated_at"`
+	SchoolID     string              `json:"school_id"`
+	Student      ExportStudent       `json:"student"`
+	Account      *ExportAccount      `json:"account"`
+	Answers      []ExportAnswer      `json:"submissions"`
+	Attendance   []ExportPresence    `json:"attendance"`
+	Fluency      []ExportReading     `json:"fluency"`
+	ReportCards  []ExportResult      `json:"report_cards"`
+	Observations []ExportObservation `json:"observations"`
+	Catalog      *CatalogResult      `json:"catalog"`
+	Notes        []string            `json:"notes"`
 }
 
 // ExportStudent é a identificação do aluno.
@@ -98,6 +99,16 @@ type ExportReading struct {
 	CreatedAt  time.Time `json:"created_at"`
 }
 
+// ExportObservation é uma observação pedagógica (F2-05).
+type ExportObservation struct {
+	ClassID   string    `json:"class_id"`
+	Author    string    `json:"author"`
+	Text      string    `json:"text"`
+	SkillCode string    `json:"skill_code,omitempty"`
+	CreatedAt time.Time `json:"created_at"`
+	UpdatedAt time.Time `json:"updated_at"`
+}
+
 // ExportResult é uma foto do boletim.
 type ExportResult struct {
 	ClassID    string   `json:"class_id"`
@@ -111,7 +122,7 @@ type ExportResult struct {
 func buildExport(f *ports.StudentFootprint, titles map[string]string, tenantID string, now time.Time) *Export {
 	out := &Export{GeneratedAt: now.UTC(), SchoolID: tenantID, Catalog: catalog(),
 		Student: ExportStudent{ID: f.StudentID, Name: f.Name, Email: f.Email, Classes: []ExportClass{}},
-		Answers: []ExportAnswer{}, Attendance: []ExportPresence{}, Fluency: []ExportReading{}, ReportCards: []ExportResult{},
+		Answers: []ExportAnswer{}, Attendance: []ExportPresence{}, Fluency: []ExportReading{}, ReportCards: []ExportResult{}, Observations: []ExportObservation{},
 		Notes: []string{
 			"Arquivos de digitalização e de áudio não vão no arquivo: a lista indica quais existem, e a escola os entrega à parte se o titular pedir.",
 			"O desempenho por habilidade é calculado das notas por questão (item_scores) e não é guardado à parte.",
@@ -151,6 +162,10 @@ func buildExport(f *ports.StudentFootprint, titles map[string]string, tenantID s
 	for _, r := range f.Results {
 		out.ReportCards = append(out.ReportCards, ExportResult{ClassID: r.ClassID, Subject: r.Subject, PeriodID: r.PeriodID,
 			Average: r.Average, Attendance: r.Attendance, Version: r.Version})
+	}
+	for _, o := range f.Observations {
+		out.Observations = append(out.Observations, ExportObservation{ClassID: o.ClassID, Author: o.AuthorName, Text: o.Text,
+			SkillCode: o.SkillCode, CreatedAt: o.CreatedAt, UpdatedAt: o.UpdatedAt})
 	}
 	sort.Slice(out.ReportCards, func(i, j int) bool {
 		a, b := out.ReportCards[i], out.ReportCards[j]

@@ -166,7 +166,7 @@ func (s *Service) Delete(ctx context.Context, actor lessonplan.Actor, studentID,
 	}
 	// O nome sai do histórico: o rótulo da exclusão é o código.
 	s.record(ctx, actor, audit.PrivacyDelete, f, domain.Alias(actor.TenantID, f.StudentID), changes(rep))
-	return &Result{Mode: "deleted", Report: rep, Erased: []string{"Identificação", "Conta de acesso"}}, nil
+	return &Result{Mode: "deleted", Report: rep, Erased: []string{"Identificação", "Conta de acesso", "Observações pedagógicas"}}, nil
 }
 
 // deleteFiles apaga digitalizações e áudios. Uma falha não desfaz a
@@ -195,6 +195,7 @@ func changes(rep ports.ErasureReport) []audit.Change {
 		{Field: "Correções", After: fmt.Sprint(rep.Submissions)},
 		{Field: "Leituras", After: fmt.Sprint(rep.Fluency)},
 		{Field: "Boletins", After: fmt.Sprint(rep.Results)},
+		{Field: "Observações", After: fmt.Sprint(rep.Observations)},
 		{Field: "Conta", After: fmt.Sprint(rep.Account)},
 		{Field: "Arquivos apagados", After: fmt.Sprint(rep.FilesDeleted)},
 	}

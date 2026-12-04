@@ -29,6 +29,12 @@ const (
 	PrivacyExport    = "lgpd.exportar"
 	PrivacyAnonymize = "lgpd.anonimizar"
 	PrivacyDelete    = "lgpd.excluir"
+	// Observação pedagógica (F2-05): dado sensível de menor, todo acesso
+	// entra no histórico, inclusive a leitura. O texto nunca vai para lá.
+	ObservationRead   = "observacao.ler"
+	ObservationCreate = "observacao.registrar"
+	ObservationEdit   = "observacao.alterar"
+	ObservationDelete = "observacao.excluir"
 )
 
 // Origem da alteração.

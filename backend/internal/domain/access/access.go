@@ -48,6 +48,10 @@ const (
 	// exportar, anonimizar e excluir. Só a administração da escola, que
 	// responde pela escola como controladora.
 	Privacy Resource = "privacy"
+	// Observation é a observação pedagógica sobre um aluno (F2-05): só os
+	// professores da turma (Own: o serviço confere o vínculo) e a coordenação
+	// (com o recorte das turmas atribuídas). Direção e administração, não.
+	Observation Resource = "observation"
 )
 
 // Action é o que se faz com o recurso. Manage cobre criar, editar, apagar,
@@ -146,6 +150,10 @@ var matrix = map[Resource]map[lessonplan.Role]map[Action]Scope{
 	},
 	Privacy: {
 		lessonplan.RoleAdmin: {Manage: Tenant},
+	},
+	Observation: {
+		lessonplan.RoleProfessor:   {View: Own, Manage: Own},
+		lessonplan.RoleCoordinator: {View: Tenant, Manage: Tenant},
 	},
 	// Gerar com IA é de quem cria conteúdo: a tentativa negada não pode
 	// consumir a cota da escola (A5).

@@ -96,6 +96,19 @@ func (r *Repo) StudentFootprint(ctx context.Context, tenantID, studentID string)
 		f.Fluency = append(f.Fluency, fromFluencyAttemptDoc(d))
 	}
 
+	cur, err = r.observations.Find(ctx, bson.M{"tenant_id": tenantID, "student_id": studentID},
+		options.Find().SetSort(bson.D{{Key: "created_at", Value: 1}}))
+	if err != nil {
+		return fail("as observações", err)
+	}
+	var obs []observationDoc
+	if err := cur.All(ctx, &obs); err != nil {
+		return fail("as observações", err)
+	}
+	for _, d := range obs {
+		f.Observations = append(f.Observations, fromObservationDoc(d))
+	}
+
 	cur, err = r.results.Find(ctx, bson.M{"tenant_id": tenantID, "student_id": studentID})
 	if err != nil {
 		return fail("o boletim", err)
@@ -182,6 +195,13 @@ func (r *Repo) AnonymizeStudent(ctx context.Context, tenantID, studentID, name, 
 	}
 	rep.Results = int(res.ModifiedCount)
 
+	// Observações pedagógicas (F2-05): dado sensível, não registro escolar.
+	del, err := r.observations.DeleteMany(ctx, bson.M{"tenant_id": tenantID, "student_id": studentID})
+	if err != nil {
+		return fail("as observações", err)
+	}
+	rep.Observations = int(del.DeletedCount)
+
 	// Histórico: o nome no rótulo das notas do aluno e das operações sobre ele.
 	if name = strings.TrimSpace(name); name != "" && name != alias {
 		targets := append(subTargets, "student:"+studentID)
@@ -219,6 +239,11 @@ func (r *Repo) DeleteStudent(ctx context.Context, tenantID, studentID string) (p
 		return rep, lessonplan.Internal("falha ao tirar o aluno das turmas", err)
 	}
 	rep.Classes = int(res.ModifiedCount)
+	del, err := r.observations.DeleteMany(ctx, bson.M{"tenant_id": tenantID, "student_id": studentID})
+	if err != nil {
+		return rep, lessonplan.Internal("falha ao apagar as observações do aluno", err)
+	}
+	rep.Observations = int(del.DeletedCount)
 	n, sessions, err := r.deleteStudentAccount(ctx, tenantID, studentID)
 	if err != nil {
 		return rep, err

@@ -37,6 +37,11 @@ var recordedWithoutChanges = map[string]bool{
 	audit.PeriodClose:      true,
 	audit.ClassStatus:      true,
 	audit.PrivacyExport:    true,
+	// F2-05: a observação pedagógica é auditada a cada acesso.
+	audit.ObservationRead:   true,
+	audit.ObservationCreate: true,
+	audit.ObservationEdit:   true,
+	audit.ObservationDelete: true,
 }
 
 func (s *Service) Record(ctx context.Context, actor lessonplan.Actor, e audit.Entry) {
