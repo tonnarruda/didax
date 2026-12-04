@@ -1,22 +1,23 @@
-import { useMemo } from 'react'
+import { useMemo, useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 
 import { listClasses } from '../api/classes.js'
-import { getDiagnosis } from '../api/diagnosis.js'
+import { getAttention, getDiagnosis } from '../api/diagnosis.js'
 import { PanelEmpty, PanelError, PanelLoading } from '../components/PanelState.jsx'
 import { Modal } from '../components/ui.jsx'
 import { useAsync } from '../hooks/useAsync.js'
 import { useRole } from '../hooks/useRole.jsx'
 import {
-  CONFIDENCE, VIEWS, classSkillRows, criteriaNote, evidenceLabel, evidenceRows, historyRows, isView, pct, sharedDifficulties, statusCounts, statusInfo,
+  CONFIDENCE, VIEWS, attentionSummary, classSkillRows, recurrenceLabel, skillsPreview, criteriaNote, evidenceLabel, evidenceRows, historyRows, isView, pct, sharedDifficulties, statusCounts, statusInfo,
 } from '../lib/diagnosis.js'
 import './ModulePages.css'
 import './ReportsPage.css'
 import './DiagnosisPage.css'
 
 /**
- * Diagnóstico por habilidade BNCC (F2-03, PRD §7.1). Três visões do mesmo
- * serviço (F2-02): a escola (turmas com a mesma dificuldade), a turma
+ * Diagnóstico por habilidade BNCC (F2-03, PRD §7.1). Visões do mesmo serviço
+ * (F2-02): a escola (turmas com a mesma dificuldade), os alunos em atenção
+ * por habilidade, atravessando as turmas (F2-04, PRD §7.2), a turma
  * (habilidades abaixo do critério e quem está nelas) e o aluno (histórico de
  * cada habilidade). Em todas, a habilidade abre as avaliações e questões que
  * deram o resultado.
@@ -28,6 +29,7 @@ export default function DiagnosisPage() {
   const f = {
     period: params.get('periodo') ?? '', classId: params.get('turma') ?? '', subject: params.get('disciplina') ?? '',
     studentId: params.get('aluno') ?? '', skill: params.get('habilidade') ?? '',
+    onlyDifficulty: params.get('mostrar') === 'dificuldade',
   }
   const set = (changes) => {
     const next = new URLSearchParams(params)
@@ -43,18 +45,25 @@ export default function DiagnosisPage() {
   const klass = classList.find((c) => c.id === f.classId)
 
   // O pedido só sai com o recorte completo da visão.
-  const ready = view === 'escola' || (view === 'turma' && f.classId) || (view === 'aluno' && f.classId && f.studentId)
+  const ready = view === 'escola' || view === 'atencao' || (view === 'turma' && f.classId) || (view === 'aluno' && f.classId && f.studentId)
   const query = {
     period: f.period, subject: f.subject,
     classId: view === 'escola' ? '' : f.classId,
     studentId: view === 'aluno' ? f.studentId : '',
   }
+  const attention = view === 'atencao'
+  // Evidências de um aluno na lista de atenção (turma e aluno da linha).
+  const [rowEvidence, setRowEvidence] = useState(null)
   // A resposta guarda o recorte que pediu: durante a carga de outro recorte,
   // a tela não pode mostrar os números do anterior com o rótulo do novo
   // (a turma 7º A com os números da escola).
-  const key = `${view}|${query.period}|${query.subject}|${query.classId}|${query.studentId}`
+  const key = `${view}|${query.period}|${query.subject}|${query.classId}|${query.studentId}|${attention && f.onlyDifficulty}`
   const result = useAsync(
-    (signal) => (ready ? getDiagnosis(query, signal).then((d) => ({ key, d })) : Promise.resolve(null)),
+    (signal) => {
+      if (!ready) return Promise.resolve(null)
+      const req = attention ? getAttention({ ...query, onlyDifficulty: f.onlyDifficulty }, signal) : getDiagnosis(query, signal)
+      return req.then((d) => ({ key, d }))
+    },
     { deps: [key, ready] },
   )
   const { error, loading, reload } = result
@@ -94,7 +103,7 @@ export default function DiagnosisPage() {
           <label className="reports-filter">
             <span>Turma</span>
             <select className="module-select" value={f.classId} onChange={(e) => set({ turma: e.target.value, aluno: '' })} disabled={classes.loading}>
-              <option value="">Escolha a turma</option>
+              <option value="">{attention ? 'Todas' : 'Escolha a turma'}</option>
               {classList.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
             </select>
           </label>
@@ -105,6 +114,15 @@ export default function DiagnosisPage() {
             <select className="module-select" value={f.studentId} onChange={(e) => set({ aluno: e.target.value })} disabled={!klass}>
               <option value="">Escolha o aluno</option>
               {(klass?.students ?? []).map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
+            </select>
+          </label>
+        )}
+        {attention && (
+          <label className="reports-filter">
+            <span>Mostrar</span>
+            <select className="module-select" value={f.onlyDifficulty ? 'dificuldade' : ''} onChange={(e) => set({ mostrar: e.target.value })}>
+              <option value="">Dificuldade e hipótese</option>
+              <option value="dificuldade">Só dificuldade identificada</option>
             </select>
           </label>
         )}
@@ -127,7 +145,11 @@ export default function DiagnosisPage() {
         {ready && error && <PanelError error={error} onRetry={reload} />}
         {ready && data && !error && (
           <div className={loading ? 'reports-loading' : ''} aria-busy={loading}>
-            {data.skills.length === 0 ? (
+            {attention ? (
+              <AttentionView data={data} onlyDifficulty={f.onlyDifficulty}
+                onStudent={(st) => set({ visao: 'aluno', turma: st.class_id, aluno: st.student_id })}
+                onEvidence={(skill, st) => setRowEvidence({ skill, studentId: st.student_id, classId: st.class_id, name: st.student_name })} />
+            ) : data.skills.length === 0 ? (
               <PanelEmpty message="Nenhuma correção com nota por questão e habilidade BNCC neste recorte. O diagnóstico aparece quando as avaliações com habilidades forem corrigidas." />
             ) : (
               <>
@@ -140,8 +162,12 @@ export default function DiagnosisPage() {
         )}
       </section>
 
-      {f.skill && ready && (
+      {f.skill && ready && !attention && (
         <EvidenceModal query={{ ...query, skill: f.skill }} href={href} onClose={() => set({ habilidade: '' })} />
+      )}
+      {rowEvidence && attention && (
+        <EvidenceModal query={{ period: f.period, subject: f.subject, classId: rowEvidence.classId, studentId: rowEvidence.studentId, skill: rowEvidence.skill }}
+          who={rowEvidence.name} href={href} onClose={() => setRowEvidence(null)} />
       )}
     </div>
   )
@@ -375,7 +401,120 @@ function StudentView({ data, onSkill }) {
   )
 }
 
-function EvidenceModal({ query, href, onClose }) {
+const RECURRENT_FIRST = 10
+
+function AttentionView({ data, onlyDifficulty, onStudent, onEvidence }) {
+  const [allRecurrent, setAllRecurrent] = useState(false)
+  const recurrent = allRecurrent ? data.students : data.students.slice(0, RECURRENT_FIRST)
+  if (data.students_considered === 0) {
+    return <PanelEmpty message="Nenhuma correção com nota por questão e habilidade BNCC neste recorte. A lista aparece quando as avaliações com habilidades forem corrigidas." />
+  }
+  return (
+    <>
+      <p className="diag-attention__summary" data-testid="diag-attention-summary">{attentionSummary(data)}</p>
+      {data.students.length > 0 && (
+        <>
+          <h2 className="class-panel__title diag-title">Dificuldades recorrentes</h2>
+          <p className="diag-sub">Os alunos com mais habilidades em dificuldade primeiro. Cada aluno é avaliado sozinho: uma resposta errada isolada não o coloca aqui.</p>
+          <div className="reports-table__wrap">
+            <table className="reports-table diag-table" data-testid="diag-recurrent">
+              <thead>
+                <tr>
+                  <th scope="col">Aluno</th>
+                  <th scope="col">Turma</th>
+                  <th scope="col" className="num">Em dificuldade</th>
+                  {!onlyDifficulty && <th scope="col" className="num">Em hipótese</th>}
+                  <th scope="col">Habilidades</th>
+                </tr>
+              </thead>
+              <tbody>
+                {recurrent.map((st) => {
+                  const { shown, more } = skillsPreview(st.skills, 4)
+                  return (
+                    <tr key={`${st.student_id}|${st.class_id}`}>
+                      <th scope="row"><button type="button" className="reports-link" onClick={() => onStudent(st)}>{st.student_name || 'Aluno sem nome'}</button></th>
+                      <td data-label="Turma">{st.class_name}</td>
+                      <td data-label="Em dificuldade" className={`num${st.difficulties > 0 ? ' diag-neg' : ''}`}>{st.difficulties}</td>
+                      {!onlyDifficulty && <td data-label="Em hipótese" className="num">{st.hypotheses}</td>}
+                      <td data-label="Habilidades"><span className="diag-codes">{shown.join(', ')}{more > 0 && ` +${more}`}</span></td>
+                    </tr>
+                  )
+                })}
+              </tbody>
+            </table>
+          </div>
+          {data.students.length > RECURRENT_FIRST && (
+            <button type="button" className="btn btn--ghost diag-more" onClick={() => setAllRecurrent((v) => !v)}>
+              {allRecurrent ? 'Mostrar só os primeiros' : `Mostrar todos os ${data.students.length} alunos`}
+            </button>
+          )}
+        </>
+      )}
+      <h2 className="class-panel__title diag-title">Por habilidade</h2>
+      {data.groups.length === 0 ? (
+        <PanelEmpty message="Nenhum aluno em dificuldade ou hipótese neste recorte." />
+      ) : (
+        <div className="diag-groups" data-testid="diag-attention-groups">
+          {data.groups.map((g) => <AttentionGroup key={g.skill_code} group={g} onlyDifficulty={onlyDifficulty} onStudent={onStudent} onEvidence={onEvidence} />)}
+        </div>
+      )}
+    </>
+  )
+}
+
+// A tabela de cada habilidade só é montada quando o grupo abre: na escola
+// inteira, todas abertas passariam de dezenas de milhares de linhas.
+function AttentionGroup({ group, onlyDifficulty, onStudent, onEvidence }) {
+  const [open, setOpen] = useState(false)
+  const counts = [`${group.difficulty} em dificuldade`]
+  if (!onlyDifficulty) counts.push(`${group.hypothesis} em hipótese`)
+  return (
+    <details className="diag-group" open={open} onToggle={(e) => setOpen(e.currentTarget.open)} data-skill={group.skill_code}>
+      <summary>
+        <span className="diag-skill">
+          <span className="diag-skill__code">{group.skill_code}</span>
+          {group.description && <span className="diag-skill__desc">{group.description}</span>}
+        </span>
+        <span className="diag-group__counts">{counts.join(' · ')}</span>
+      </summary>
+      {open && (
+        <div className="reports-table__wrap">
+          <table className="reports-table diag-table">
+            <thead>
+              <tr>
+                <th scope="col">Aluno</th>
+                <th scope="col">Turma</th>
+                <th scope="col">Situação</th>
+                <th scope="col">Evidência</th>
+                <th scope="col">Recorrência</th>
+                <th scope="col"><span className="sr-only">Evidências</span></th>
+              </tr>
+            </thead>
+            <tbody>
+              {group.students.map((st) => (
+                <tr key={`${st.student_id}|${st.class_id}`}>
+                  <th scope="row"><button type="button" className="reports-link" onClick={() => onStudent(st)}>{st.student_name || 'Aluno sem nome'}</button></th>
+                  <td data-label="Turma">{st.class_name}</td>
+                  <td data-label="Situação"><StatusPill skill={st} short /><span className="diag-sub">{pct(st.percent)}{SEP}confiança {CONFIDENCE[st.confidence] ?? '—'}</span></td>
+                  <td data-label="Evidência">{evidenceLabel(st)}</td>
+                  <td data-label="Recorrência"><span className="diag-sub diag-sub--flush diag-recurrence">{recurrenceLabel(st.difficulties, st.hypotheses)}</span></td>
+                  <td data-label="Evidências">
+                    <button type="button" className="btn btn--ghost diag-ev-btn" onClick={() => onEvidence(group.skill_code, st)}
+                      aria-label={`Ver as questões de ${st.student_name} em ${group.skill_code}`}>
+                      Ver questões
+                    </button>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+    </details>
+  )
+}
+
+function EvidenceModal({ query, who = '', href, onClose }) {
   const { data, error, loading, reload } = useAsync((signal) => getDiagnosis(query, signal), {
     deps: [query.period, query.subject, query.classId, query.studentId, query.skill],
   })
@@ -383,7 +522,7 @@ function EvidenceModal({ query, href, onClose }) {
   const rows = evidenceRows(skill, data?.assessments)
   const group = !query.studentId
   return (
-    <Modal title={`Evidências de ${query.skill}`} onClose={onClose} wide>
+    <Modal title={who ? `Evidências de ${query.skill} · ${who}` : `Evidências de ${query.skill}`} onClose={onClose} wide>
       {loading && !data && <PanelLoading rows={4} label="Buscando as questões" />}
       {error && <PanelError error={error} onRetry={reload} />}
       {data && !skill && <PanelEmpty message="Esta habilidade não tem correção neste recorte." />}

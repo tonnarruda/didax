@@ -134,4 +134,40 @@ func TestDiagnosisPerformancePilotSchool(t *testing.T) {
 			t.Fatalf("%s: pior caso %v, quer < 3 s (meta dos painéis, F1-08)", tc.name, worst)
 		}
 	}
+
+	// F2-04: a lista de alunos em atenção diagnostica cada aluno sozinho.
+	for _, tc := range []struct {
+		name string
+		q    analytics.AttentionQuery
+	}{
+		{"atenção, escola, ano todo", analytics.AttentionQuery{}},
+		{"atenção, escola, só dificuldade", analytics.AttentionQuery{OnlyDifficulty: true}},
+		{"atenção, turma", analytics.AttentionQuery{DiagnosisQuery: analytics.DiagnosisQuery{ClassID: "cls_07"}}},
+	} {
+		var took []time.Duration
+		var groups, flagged, size, zipped int
+		for range 5 {
+			start := time.Now()
+			r, err := svc.Attention(ctx, director, tc.q)
+			if err != nil {
+				t.Fatal(err)
+			}
+			took = append(took, time.Since(start))
+			groups, flagged = len(r.Groups), len(r.Students)
+			body, _ := json.Marshal(r)
+			size = len(body)
+			var buf bytes.Buffer
+			zw := gzip.NewWriter(&buf)
+			_, _ = zw.Write(body)
+			_ = zw.Close()
+			zipped = buf.Len()
+		}
+		sort.Slice(took, func(i, j int) bool { return took[i] < took[j] })
+		worst := took[len(took)-1]
+		t.Logf("%s: %d grupos, %d alunos sinalizados, resposta de %.1f MB (%.0f KB com gzip); mediana %v, pior %v", tc.name, groups, flagged,
+			float64(size)/1e6, float64(zipped)/1e3, took[len(took)/2].Round(time.Millisecond), worst.Round(time.Millisecond))
+		if worst > 3*time.Second {
+			t.Fatalf("%s: pior caso %v, quer < 3 s", tc.name, worst)
+		}
+	}
 }

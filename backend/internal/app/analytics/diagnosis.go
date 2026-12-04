@@ -112,68 +112,19 @@ type DiagnosisResult struct {
 // Avaliações de qualquer tipo entram, simulados e as que não contam para a
 // nota inclusos: medem aprendizagem.
 func (s *Service) Diagnose(ctx context.Context, actor lessonplan.Actor, q DiagnosisQuery) (*DiagnosisResult, error) {
-	if s.facts == nil {
-		return nil, lessonplan.Internal("diagnóstico indisponível", nil)
-	}
-	if err := actor.Validate(); err != nil {
-		return nil, err
-	}
-	q.Period, q.ClassID, q.Subject = strings.TrimSpace(q.Period), strings.TrimSpace(q.ClassID), strings.TrimSpace(q.Subject)
-	q.StudentID, q.SkillCode = strings.TrimSpace(q.StudentID), strings.TrimSpace(q.SkillCode)
-	sc, err := s.resolve(ctx, actor, Query{Period: q.Period, WholeYear: q.Period == "", ClassID: q.ClassID, Subject: q.Subject}.trim())
+	d, err := s.loadDiagnosis(ctx, actor, &q)
 	if err != nil {
 		return nil, err
 	}
-	criteria := sc.tm.Diagnosis.OrDefault()
-	res := &DiagnosisResult{UpdatedAt: s.now().UTC(), Year: sc.year, Period: sc.selected, Criteria: criteria,
+	sc, criteria, facts, periodOf, used := d.sc, d.criteria, d.facts, d.periodOf, d.used
+	res := &DiagnosisResult{UpdatedAt: s.now().UTC(), Year: sc.year, Period: sc.selected, Periods: d.periods, Criteria: criteria,
 		Skills: []SkillDiagnosis{}, Classes: []ClassDiagnosis{}, Students: []StudentDiagnosis{}, Assessments: []EvidenceAssessment{},
-		Options: options(sc.visible, sc.classes, sc.scope, actor.UserID)}
-	for _, p := range sc.tm.Periods {
-		res.Periods = append(res.Periods, PeriodRef{ID: p.ID, Name: p.Name})
-	}
-	res.Periods = append(res.Periods, PeriodRef{ID: strconv.Itoa(sc.year), Name: "Ano todo"})
-
-	inPeriod := func(u *unit) bool { return sc.whole || u.period == sc.selected.ID }
-	var ids []string
-	seen := map[string]bool{}
-	for _, u := range sc.units {
-		if inPeriod(u) && !seen[u.a.ID] {
-			seen[u.a.ID] = true
-			ids = append(ids, u.a.ID)
-		}
-	}
-	if len(ids) == 0 {
+		Options: d.options, FactsConsidered: len(facts)}
+	if len(facts) == 0 {
+		res.EvidenceOmitted = q.SkillCode == ""
+		res.StudentsOmitted = q.ClassID == "" && q.StudentID == ""
 		return res, nil
 	}
-	filter := ports.SkillFactFilter{AssessmentIDs: ids}
-	if q.ClassID != "" {
-		filter.ClassIDs = []string{q.ClassID}
-	}
-	if q.StudentID != "" {
-		filter.StudentIDs = []string{q.StudentID}
-	}
-	if q.SkillCode != "" {
-		filter.SkillCodes = []string{q.SkillCode}
-	}
-	all, err := s.facts.ListSkillFacts(ctx, actor.TenantID, filter)
-	if err != nil {
-		return nil, err
-	}
-	// Só o fato de um par avaliação × turma visível: o professor não vê a
-	// outra disciplina da mesma avaliação de turma compartilhada.
-	var facts []correction.SkillFact
-	periodOf := map[string]string{} // assessmentID|classID → período
-	used := map[*unit]bool{}
-	for _, f := range all {
-		u := sc.units[f.AssessmentID+"|"+f.ClassID]
-		if u == nil || !inPeriod(u) {
-			continue
-		}
-		facts = append(facts, f)
-		periodOf[f.AssessmentID+"|"+f.ClassID] = u.period
-		used[u] = true
-	}
-	res.FactsConsidered = len(facts)
 
 	res.EvidenceOmitted = q.SkillCode == ""
 	summarize := func(fs []correction.SkillFact) []SkillDiagnosis {
@@ -246,6 +197,81 @@ func (s *Service) Diagnose(ctx context.Context, actor lessonplan.Actor, q Diagno
 	return res, nil
 }
 
+// diagLoad é o recorte do diagnóstico já lido: as regras de acesso, os
+// critérios do ano letivo e os fatos visíveis ao ator.
+type diagLoad struct {
+	sc       *scoped
+	criteria diagnosis.Criteria
+	periods  []PeriodRef
+	options  Options
+	facts    []correction.SkillFact
+	// periodOf dá o período de cada par avaliação|turma dos fatos.
+	periodOf map[string]string
+	used     map[*unit]bool
+}
+
+// loadDiagnosis resolve o recorte (mesmas regras dos indicadores) e lê os
+// fatos dele. Só ficam os fatos de pares avaliação × turma visíveis: o
+// professor não vê a outra disciplina da mesma avaliação de turma
+// compartilhada. q é aparado no lugar.
+func (s *Service) loadDiagnosis(ctx context.Context, actor lessonplan.Actor, q *DiagnosisQuery) (*diagLoad, error) {
+	if s.facts == nil {
+		return nil, lessonplan.Internal("diagnóstico indisponível", nil)
+	}
+	if err := actor.Validate(); err != nil {
+		return nil, err
+	}
+	q.Period, q.ClassID, q.Subject = strings.TrimSpace(q.Period), strings.TrimSpace(q.ClassID), strings.TrimSpace(q.Subject)
+	q.StudentID, q.SkillCode = strings.TrimSpace(q.StudentID), strings.TrimSpace(q.SkillCode)
+	sc, err := s.resolve(ctx, actor, Query{Period: q.Period, WholeYear: q.Period == "", ClassID: q.ClassID, Subject: q.Subject}.trim())
+	if err != nil {
+		return nil, err
+	}
+	d := &diagLoad{sc: sc, criteria: sc.tm.Diagnosis.OrDefault(), options: options(sc.visible, sc.classes, sc.scope, actor.UserID),
+		periodOf: map[string]string{}, used: map[*unit]bool{}}
+	for _, p := range sc.tm.Periods {
+		d.periods = append(d.periods, PeriodRef{ID: p.ID, Name: p.Name})
+	}
+	d.periods = append(d.periods, PeriodRef{ID: strconv.Itoa(sc.year), Name: "Ano todo"})
+
+	inPeriod := func(u *unit) bool { return sc.whole || u.period == sc.selected.ID }
+	var ids []string
+	seen := map[string]bool{}
+	for _, u := range sc.units {
+		if inPeriod(u) && !seen[u.a.ID] {
+			seen[u.a.ID] = true
+			ids = append(ids, u.a.ID)
+		}
+	}
+	if len(ids) == 0 {
+		return d, nil
+	}
+	filter := ports.SkillFactFilter{AssessmentIDs: ids}
+	if q.ClassID != "" {
+		filter.ClassIDs = []string{q.ClassID}
+	}
+	if q.StudentID != "" {
+		filter.StudentIDs = []string{q.StudentID}
+	}
+	if q.SkillCode != "" {
+		filter.SkillCodes = []string{q.SkillCode}
+	}
+	all, err := s.facts.ListSkillFacts(ctx, actor.TenantID, filter)
+	if err != nil {
+		return nil, err
+	}
+	for _, f := range all {
+		u := sc.units[f.AssessmentID+"|"+f.ClassID]
+		if u == nil || !inPeriod(u) {
+			continue
+		}
+		d.facts = append(d.facts, f)
+		d.periodOf[f.AssessmentID+"|"+f.ClassID] = u.period
+		d.used[u] = true
+	}
+	return d, nil
+}
+
 // describe acrescenta a descrição oficial (e a grafia oficial do código).
 func (s *Service) describe(rs []diagnosis.Result) []SkillDiagnosis {
 	out := make([]SkillDiagnosis, 0, len(rs))
@@ -269,4 +295,175 @@ func studentName(c *classroom.Class, id string) string {
 		}
 	}
 	return ""
+}
+
+// AttentionQuery é o recorte da lista de alunos em atenção (F2-04). OnlyDifficulty
+// deixa de fora as hipóteses.
+type AttentionQuery struct {
+	DiagnosisQuery
+	OnlyDifficulty bool
+}
+
+// AttentionStudent é um aluno sinalizado numa habilidade.
+type AttentionStudent struct {
+	StudentID   string               `json:"student_id"`
+	StudentName string               `json:"student_name"`
+	ClassID     string               `json:"class_id"`
+	ClassName   string               `json:"class_name"`
+	Status      diagnosis.Status     `json:"status"`
+	Confidence  diagnosis.Confidence `json:"confidence"`
+	Percent     float64              `json:"percent"`
+	Questions   int                  `json:"questions"`
+	Assessments int                  `json:"assessments"`
+	// Difficulties e Hypotheses contam as habilidades do aluno no recorte em
+	// cada situação: a recorrência (PRD §7.2, "dificuldades recorrentes").
+	Difficulties int `json:"difficulties"`
+	Hypotheses   int `json:"hypotheses"`
+}
+
+// AttentionGroup são os alunos sinalizados numa habilidade.
+type AttentionGroup struct {
+	SkillCode   string             `json:"skill_code"`
+	Description string             `json:"description,omitempty"`
+	Difficulty  int                `json:"difficulty"`
+	Hypothesis  int                `json:"hypothesis"`
+	Students    []AttentionStudent `json:"students"`
+}
+
+// AttentionSummary é um aluno com a recorrência dele, para a lista de
+// dificuldades recorrentes.
+type AttentionSummary struct {
+	StudentID    string   `json:"student_id"`
+	StudentName  string   `json:"student_name"`
+	ClassID      string   `json:"class_id"`
+	ClassName    string   `json:"class_name"`
+	Difficulties int      `json:"difficulties"`
+	Hypotheses   int      `json:"hypotheses"`
+	Skills       []string `json:"skills"`
+}
+
+// AttentionResult é a lista de alunos em atenção por habilidade (F2-04).
+type AttentionResult struct {
+	UpdatedAt time.Time          `json:"updated_at"`
+	Year      int                `json:"year"`
+	Period    PeriodRef          `json:"period"`
+	Periods   []PeriodRef        `json:"periods"`
+	Criteria  diagnosis.Criteria `json:"criteria"`
+	Options   Options            `json:"options"`
+	// Groups vem da habilidade com mais alunos em dificuldade para a com menos.
+	Groups []AttentionGroup `json:"groups"`
+	// Students são os alunos sinalizados, do que tem mais habilidades em
+	// dificuldade para o que tem menos.
+	Students []AttentionSummary `json:"students"`
+	// StudentsConsidered são os alunos com alguma correção no recorte.
+	StudentsConsidered int `json:"students_considered"`
+}
+
+// Attention lista, por habilidade, os alunos em dificuldade e em hipótese no
+// recorte visível ao ator (mesmo acesso do diagnóstico). Cada aluno é
+// diagnosticado sozinho, com as regras da F2-02: uma resposta errada isolada
+// nunca o sinaliza. As evidências de um aluno vêm de Diagnose com student_id
+// e skill.
+func (s *Service) Attention(ctx context.Context, actor lessonplan.Actor, q AttentionQuery) (*AttentionResult, error) {
+	// A recorrência conta todas as habilidades do aluno: o filtro de
+	// habilidade só escolhe o grupo, depois.
+	skill := strings.TrimSpace(q.SkillCode)
+	q.SkillCode = ""
+	d, err := s.loadDiagnosis(ctx, actor, &q.DiagnosisQuery)
+	if err != nil {
+		return nil, err
+	}
+	res := &AttentionResult{UpdatedAt: s.now().UTC(), Year: d.sc.year, Period: d.sc.selected, Periods: d.periods,
+		Criteria: d.criteria, Options: d.options, Groups: []AttentionGroup{}, Students: []AttentionSummary{}}
+	type key struct{ student, class string }
+	byStudent := map[key][]correction.SkillFact{}
+	for _, f := range d.facts {
+		k := key{f.StudentID, f.ClassID}
+		byStudent[k] = append(byStudent[k], f)
+	}
+	res.StudentsConsidered = len(byStudent)
+	groups := map[string]*AttentionGroup{}
+	for k, fs := range byStudent {
+		c := d.sc.classes[k.class]
+		results := diagnosis.Summarize(fs, d.criteria)
+		sum := AttentionSummary{StudentID: k.student, StudentName: studentName(c, k.student), ClassID: k.class, ClassName: c.Name, Skills: []string{}}
+		for _, r := range results {
+			switch r.Status {
+			case diagnosis.StatusDifficulty:
+				sum.Difficulties++
+			case diagnosis.StatusHypothesis:
+				sum.Hypotheses++
+			}
+		}
+		for _, r := range results {
+			if r.Status != diagnosis.StatusDifficulty && (r.Status != diagnosis.StatusHypothesis || q.OnlyDifficulty) {
+				continue
+			}
+			if skill != "" && r.SkillCode != skill {
+				continue
+			}
+			sum.Skills = append(sum.Skills, r.SkillCode)
+			g := groups[r.SkillCode]
+			if g == nil {
+				g = &AttentionGroup{SkillCode: r.SkillCode}
+				groups[r.SkillCode] = g
+			}
+			if r.Status == diagnosis.StatusDifficulty {
+				g.Difficulty++
+			} else {
+				g.Hypothesis++
+			}
+			g.Students = append(g.Students, AttentionStudent{StudentID: k.student, StudentName: sum.StudentName, ClassID: k.class,
+				ClassName: c.Name, Status: r.Status, Confidence: r.Confidence, Percent: r.Percent, Questions: r.Questions,
+				Assessments: r.Assessments, Difficulties: sum.Difficulties, Hypotheses: sum.Hypotheses})
+		}
+		if len(sum.Skills) > 0 {
+			res.Students = append(res.Students, sum)
+		}
+	}
+	for _, g := range groups {
+		if s.catalog != nil {
+			if _, desc, ok := s.catalog.SkillDescription(g.SkillCode); ok {
+				g.Description = desc
+			}
+		}
+		sort.Slice(g.Students, func(i, j int) bool {
+			a, b := g.Students[i], g.Students[j]
+			if a.Status != b.Status {
+				return a.Status == diagnosis.StatusDifficulty
+			}
+			if a.Percent != b.Percent {
+				return a.Percent < b.Percent
+			}
+			if a.StudentName != b.StudentName {
+				return a.StudentName < b.StudentName
+			}
+			return a.StudentID < b.StudentID
+		})
+		res.Groups = append(res.Groups, *g)
+	}
+	sort.Slice(res.Groups, func(i, j int) bool {
+		a, b := res.Groups[i], res.Groups[j]
+		if a.Difficulty != b.Difficulty {
+			return a.Difficulty > b.Difficulty
+		}
+		if a.Hypothesis != b.Hypothesis {
+			return a.Hypothesis > b.Hypothesis
+		}
+		return a.SkillCode < b.SkillCode
+	})
+	sort.Slice(res.Students, func(i, j int) bool {
+		a, b := res.Students[i], res.Students[j]
+		if a.Difficulties != b.Difficulties {
+			return a.Difficulties > b.Difficulties
+		}
+		if a.Hypotheses != b.Hypotheses {
+			return a.Hypotheses > b.Hypotheses
+		}
+		if a.StudentName != b.StudentName {
+			return a.StudentName < b.StudentName
+		}
+		return a.ClassName < b.ClassName
+	})
+	return res, nil
 }

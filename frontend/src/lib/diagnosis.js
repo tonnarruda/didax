@@ -14,6 +14,7 @@ export const CONFIDENCE = { low: 'baixa', medium: 'média', high: 'alta' }
 
 export const VIEWS = [
   { id: 'escola', label: 'Escola' },
+  { id: 'atencao', label: 'Alunos em atenção' },
   { id: 'turma', label: 'Turma' },
   { id: 'aluno', label: 'Aluno' },
 ]
@@ -144,4 +145,30 @@ export function evidenceRows(skill, assessments = []) {
       students: e.students,
     }
   })
+}
+
+/**
+ * Recorrência do aluno (PRD §7.2): "em dificuldade em 3 habilidades e em
+ * hipótese em 1". Sem nada, vazio.
+ */
+export function recurrenceLabel(difficulties = 0, hypotheses = 0) {
+  const parts = []
+  if (difficulties > 0) parts.push(`em dificuldade em ${plural(difficulties, 'habilidade', 'habilidades')}`)
+  if (hypotheses > 0) parts.push(`em hipótese em ${plural(hypotheses, 'habilidade', 'habilidades')}`)
+  return parts.join(' e ')
+}
+
+/** Os primeiros n códigos e quantos ficaram de fora ("+3"). */
+export function skillsPreview(skills = [], n = 4) {
+  return { shown: skills.slice(0, n), more: Math.max(0, skills.length - n) }
+}
+
+/** Resumo da lista: "12 de 30 alunos com correção estão em atenção." */
+export function attentionSummary(data) {
+  if (!data) return ''
+  const flagged = data.students?.length ?? 0
+  const total = data.students_considered ?? 0
+  if (total === 0) return 'Nenhum aluno com correção neste recorte.'
+  if (flagged === 0) return `Nenhum dos ${plural(total, 'aluno', 'alunos')} com correção está em atenção neste recorte.`
+  return `${flagged} de ${plural(total, 'aluno', 'alunos')} com correção ${flagged === 1 ? 'está' : 'estão'} em atenção neste recorte.`
 }

@@ -352,6 +352,7 @@ func (s *Server) Handler() http.Handler {
 	authed.HandleFunc("GET /v1/reports/summary", s.reportSummary)
 	authed.HandleFunc("GET /v1/analytics", s.getAnalytics)
 	authed.HandleFunc("GET /v1/diagnosis", s.getDiagnosis)
+	authed.HandleFunc("GET /v1/diagnosis/attention", s.getDiagnosisAttention)
 	authed.HandleFunc("GET /v1/analytics/reports/{kind}", s.getAnalyticsReport)
 	authed.HandleFunc("GET /v1/analytics/reports/{kind}/pdf", s.getAnalyticsReportPDF)
 	authed.HandleFunc("GET /v1/reports/bncc-coverage", s.reportBNCCCoverage)
@@ -1132,6 +1133,30 @@ func (s *Server) getDiagnosis(w http.ResponseWriter, r *http.Request) {
 	result, err := s.reports.Analytics().Diagnose(r.Context(), actorFrom(r.Context()), appanalytics.DiagnosisQuery{
 		Period: q.Get("period"), ClassID: q.Get("class_id"), Subject: q.Get("subject"),
 		StudentID: q.Get("student_id"), SkillCode: q.Get("skill"),
+	})
+	if err != nil {
+		s.writeError(w, r, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, result)
+}
+
+// getDiagnosisAttention lista os alunos em atenção por habilidade (F2-04):
+// status=difficulty deixa as hipóteses de fora.
+func (s *Server) getDiagnosisAttention(w http.ResponseWriter, r *http.Request) {
+	if s.reports == nil || s.reports.Analytics() == nil {
+		s.writeError(w, r, lessonplan.Internal("serviço de indicadores indisponível", nil))
+		return
+	}
+	q := r.URL.Query()
+	status := q.Get("status")
+	if status != "" && status != "difficulty" {
+		s.writeError(w, r, lessonplan.Invalid("status inválido", lessonplan.FieldError{Field: "status", Reason: "enum"}))
+		return
+	}
+	result, err := s.reports.Analytics().Attention(r.Context(), actorFrom(r.Context()), appanalytics.AttentionQuery{
+		DiagnosisQuery: appanalytics.DiagnosisQuery{Period: q.Get("period"), ClassID: q.Get("class_id"), Subject: q.Get("subject"), SkillCode: q.Get("skill")},
+		OnlyDifficulty: status == "difficulty",
 	})
 	if err != nil {
 		s.writeError(w, r, err)

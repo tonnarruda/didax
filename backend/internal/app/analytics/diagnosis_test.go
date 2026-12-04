@@ -342,3 +342,136 @@ func TestDiagnoseSharedAssessmentKeepsClassScope(t *testing.T) {
 		t.Fatalf("coordenação da 7º B: %d alunos, quer 1 (só s3)", n)
 	}
 }
+
+// F2-04. Sobre a escola do diagnóstico, mais duas provas de Ciências da 7º A
+// no 2º bimestre com a EF07CI02:
+//
+//	C5: q0 CI02, q1 CI02   C6: q0 CI02   (todas peso 1)
+//	s1: C5 0 0, C6 0 → CI02 com C2 (1/1): 1/4 = 25% (4 q, 3 aval.) dificuldade
+//	s2: C5 1 1, C6 0 → CI02 com C2 (0/1): 2/4 = 50% → hipótese (50% exatos)
+//
+// s1 fica em dificuldade em CI01 (0%) e CI02 (25%): recorrência 2.
+func newAttentionFixture(t *testing.T) *Service {
+	t.Helper()
+	svc, mem := newDiagnosisFixtureRepo(t, diagnosis.DefaultCriteria())
+	ctx := context.Background()
+	now := time.Date(2026, 5, 20, 12, 0, 0, 0, time.UTC)
+	add := func(id string, n int, scores map[string][]float64) {
+		a := &assessment.Assessment{ID: id, TenantID: tenant, OwnerID: "usr_ana", Title: "Avaliação " + id, Subject: "Ciências",
+			ClassIDs: []string{"cls_7a"}, Status: assessment.StatusPublished, Kind: assessment.KindExam, PeriodID: "2026-2", CreatedAt: now, UpdatedAt: now}
+		for range n {
+			a.Items = append(a.Items, assessment.AssessmentItem{Prompt: "q", Points: 1, SkillCodes: []string{"EF07CI02"}})
+		}
+		if err := mem.InsertAssessment(ctx, a); err != nil {
+			t.Fatal(err)
+		}
+		for st, pts := range scores {
+			s := &correction.Submission{ID: "sub_" + id + "_" + st, TenantID: tenant, OwnerID: "x", AssessmentID: id, ClassID: "cls_7a",
+				StudentID: st, StudentName: "Aluno " + st, Status: correction.StatusPending, CreatedAt: now, UpdatedAt: now}
+			var items []correction.ItemScore
+			for i, p := range pts {
+				items = append(items, correction.ItemScore{ItemIndex: i, Points: p, Max: 1, QuestionID: fmt.Sprintf("q_%s_%d", id, i), SkillCodes: []string{"EF07CI02"}})
+			}
+			if err := s.GradeItems(items, "", true, now); err != nil {
+				t.Fatal(err)
+			}
+			if err := mem.InsertSubmission(ctx, s); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+	add("C5", 2, map[string][]float64{"s1": {0, 0}, "s2": {1, 1}})
+	add("C6", 1, map[string][]float64{"s1": {0}, "s2": {0}})
+	return svc
+}
+
+func attentionLines(r *AttentionResult) (groups, students string) {
+	var g, st []string
+	for _, x := range r.Groups {
+		var names []string
+		for _, s := range x.Students {
+			names = append(names, fmt.Sprintf("%s:%s:%.0f%%:%d/%d", s.StudentID, s.Status, s.Percent, s.Difficulties, s.Hypotheses))
+		}
+		g = append(g, fmt.Sprintf("%s(%d/%d)[%s]", x.SkillCode, x.Difficulty, x.Hypothesis, strings.Join(names, " ")))
+	}
+	for _, s := range r.Students {
+		st = append(st, fmt.Sprintf("%s %s %d/%d %s", s.StudentID, s.ClassName, s.Difficulties, s.Hypotheses, strings.Join(s.Skills, ",")))
+	}
+	return strings.Join(g, " | "), strings.Join(st, " | ")
+}
+
+func TestAttentionBySkill(t *testing.T) {
+	svc := newAttentionFixture(t)
+	r, err := svc.Attention(context.Background(), director, AttentionQuery{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	g, st := attentionLines(r)
+	// CI02 vem antes: as duas têm 1 em dificuldade, e CI02 tem 1 em hipótese.
+	if want := "EF07CI02(1/1)[s1:difficulty:25%:2/0 s2:hypothesis:50%:0/1] | EF07CI01(1/0)[s1:difficulty:0%:2/0]"; g != want {
+		t.Fatalf("grupos:\n %s\nquer\n %s", g, want)
+	}
+	// As habilidades do aluno vêm da pior para a melhor (CI01 0%, CI02 25%).
+	if want := "s1 7º A 2/0 EF07CI01,EF07CI02 | s2 7º A 0/1 EF07CI02"; st != want {
+		t.Fatalf("recorrência:\n %s\nquer\n %s", st, want)
+	}
+	if r.StudentsConsidered != 3 || r.Students[0].StudentName != "Aluno s1" {
+		t.Fatalf("alunos considerados %d, nome %q", r.StudentsConsidered, r.Students[0].StudentName)
+	}
+}
+
+func TestAttentionFilters(t *testing.T) {
+	svc := newAttentionFixture(t)
+	ctx := context.Background()
+	only, err := svc.Attention(ctx, director, AttentionQuery{OnlyDifficulty: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if g, st := attentionLines(only); g != "EF07CI01(1/0)[s1:difficulty:0%:2/0] | EF07CI02(1/0)[s1:difficulty:25%:2/0]" || st != "s1 7º A 2/0 EF07CI01,EF07CI02" {
+		t.Fatalf("só dificuldade:\n %s\n %s", g, st)
+	}
+	// O filtro de habilidade escolhe o grupo, mas a recorrência continua
+	// contando as duas habilidades em dificuldade do s1.
+	sk, err := svc.Attention(ctx, director, AttentionQuery{DiagnosisQuery: DiagnosisQuery{SkillCode: "EF07CI01"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if g, _ := attentionLines(sk); g != "EF07CI01(1/0)[s1:difficulty:0%:2/0]" {
+		t.Fatalf("filtro de habilidade: %s", g)
+	}
+	// 2º bimestre: CI02 do s1 fica 1/4 em C2, C5 e C6 (4 q, 3 aval.) e o CI01
+	// cai para 1 questão (insuficiente).
+	p2, err := svc.Attention(ctx, director, AttentionQuery{DiagnosisQuery: DiagnosisQuery{Period: "2026-2"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if g, _ := attentionLines(p2); g != "EF07CI02(1/1)[s1:difficulty:25%:1/0 s2:hypothesis:50%:0/1]" {
+		t.Fatalf("2º bimestre: %s", g)
+	}
+}
+
+func TestAttentionAccess(t *testing.T) {
+	svc := newAttentionFixture(t)
+	ctx := context.Background()
+	// Beto só vê Matemática, onde ninguém tem evidência suficiente.
+	rb, err := svc.Attention(ctx, beto, AttentionQuery{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(rb.Groups) != 0 || len(rb.Students) != 0 || rb.StudentsConsidered != 2 {
+		t.Fatalf("Beto: %+v", rb)
+	}
+	coord := lessonplan.Actor{UserID: "usr_coord", Name: "Coord.", Role: lessonplan.RoleCoordinator, TenantID: tenant,
+		Scope: &lessonplan.ViewScope{Classes: map[string]bool{"cls_7b": true}}}
+	rc, err := svc.Attention(ctx, coord, AttentionQuery{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(rc.Groups) != 0 || rc.StudentsConsidered != 1 {
+		t.Fatalf("coordenação da 7º B: %+v", rc)
+	}
+	student := lessonplan.Actor{UserID: "s1", Name: "Aluno", Role: lessonplan.RoleStudent, TenantID: tenant}
+	if _, err := svc.Attention(ctx, student, AttentionQuery{}); lessonplan.CodeOf(err) != lessonplan.CodeForbidden {
+		t.Fatalf("aluno: quer forbidden, veio %v", err)
+	}
+}

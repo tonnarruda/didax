@@ -362,6 +362,82 @@ paths:
         '404': { $ref: '#/components/responses/NotFound' }
         '422': { $ref: '#/components/responses/ValidationFailed' }
 
+  /diagnosis/attention:
+    get:
+      tags: [Indicadores]
+      summary: Alunos em atenção por habilidade
+      description: |
+        F2-04 (PRD §7.2). Alunos em dificuldade e em hipótese, agrupados por
+        habilidade, atravessando as turmas do recorte. Cada aluno é
+        diagnosticado sozinho, com as regras e os critérios de `/diagnosis`.
+        `difficulties` e `hypotheses` dão a recorrência: quantas habilidades do
+        aluno, no recorte, estão em cada situação (o filtro `skill` escolhe o
+        grupo, mas não reduz a recorrência). As evidências de um aluno vêm de
+        `/diagnosis?student_id=&skill=`. Mesmo acesso de `/diagnosis`.
+      parameters:
+        - { name: period, in: query, schema: { type: string }, description: 'Vazio = o ano letivo atual inteiro; `2026-2` = um período.' }
+        - { name: class_id, in: query, schema: { type: string } }
+        - { name: subject, in: query, schema: { type: string } }
+        - { name: skill, in: query, schema: { type: string } }
+        - { name: status, in: query, schema: { type: string, enum: [difficulty] }, description: '`difficulty` deixa as hipóteses de fora.' }
+      responses:
+        '200':
+          description: Alunos em atenção
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  updated_at: { type: string, format: date-time }
+                  year: { type: integer }
+                  period: { $ref: '#/components/schemas/AnalyticsPeriod' }
+                  periods: { type: array, items: { $ref: '#/components/schemas/AnalyticsPeriod' } }
+                  criteria: { $ref: '#/components/schemas/DiagnosisCriteria' }
+                  options: { type: object }
+                  students_considered: { type: integer }
+                  groups:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        skill_code: { type: string }
+                        description: { type: string }
+                        difficulty: { type: integer }
+                        hypothesis: { type: integer }
+                        students:
+                          type: array
+                          items:
+                            type: object
+                            properties:
+                              student_id: { type: string }
+                              student_name: { type: string }
+                              class_id: { type: string }
+                              class_name: { type: string }
+                              status: { type: string, enum: [difficulty, hypothesis] }
+                              confidence: { type: string, enum: [low, medium, high] }
+                              percent: { type: number }
+                              questions: { type: integer }
+                              assessments: { type: integer }
+                              difficulties: { type: integer }
+                              hypotheses: { type: integer }
+                  students:
+                    type: array
+                    description: Os alunos sinalizados, do que tem mais habilidades em dificuldade para o que tem menos.
+                    items:
+                      type: object
+                      properties:
+                        student_id: { type: string }
+                        student_name: { type: string }
+                        class_id: { type: string }
+                        class_name: { type: string }
+                        difficulties: { type: integer }
+                        hypotheses: { type: integer }
+                        skills: { type: array, items: { type: string } }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '422': { $ref: '#/components/responses/ValidationFailed' }
+
   /bncc/skills:
     get:
       tags: [Planos]

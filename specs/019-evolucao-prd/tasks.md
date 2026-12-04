@@ -634,9 +634,33 @@ São riscos que já existem em produção, ou que bloqueiam as fases seguintes. 
     - **Corrigido no teste:** durante a carga de um recorte novo, a tela mostrava os números do anterior com o rótulo novo (a turma 7º A com os números da escola). Agora ela só desenha a resposta do recorte pedido.
     - **Corrigido no teste:** o plural de "As outras 1 habilidades" e o "·" que começava linha em células estreitas.
   - [ ] **Tela para a escola editar os critérios do diagnóstico.** A API já aceita (`PUT /v1/terms/{year}` com `diagnosis`); falta a seção em Configurações → Ano letivo.
-- [ ] **F2-04 · Lista de alunos em atenção por habilidade** · M
-  - Agrupada por habilidade, com filtros por turma, disciplina e período.
-  - Cada aluno sinalizado mostra as evidências.
+- [x] **F2-04 · Lista de alunos em atenção por habilidade** · M
+  - [x] **Serviço:** `analytics.Attention`, com o mesmo recorte de acesso do diagnóstico.
+    - O carregador do diagnóstico foi extraído (`loadDiagnosis`) e é usado pelos dois.
+    - Cada aluno é diagnosticado sozinho, com as regras da F2-02: uma resposta errada isolada nunca o coloca na lista.
+    - Os grupos são por habilidade, atravessando as turmas, da habilidade com mais alunos em dificuldade para a com menos.
+    - **Recorrência** (PRD §7.2, "dificuldades recorrentes"): quantas habilidades do aluno estão em dificuldade e em hipótese no recorte. O filtro de habilidade escolhe o grupo, mas não reduz a recorrência.
+  - [x] **API:** `GET /v1/diagnosis/attention?period=&class_id=&subject=&skill=&status=difficulty`, documentada no OpenAPI. As evidências de um aluno vêm de `/v1/diagnosis?student_id=&skill=`.
+  - [x] **Tela:** aba **Alunos em atenção** no Diagnóstico, com filtros de período, turma, disciplina e "Mostrar" (dificuldade e hipótese, ou só dificuldade).
+    - **Resumo** ("12 de 30 alunos com correção estão em atenção").
+    - **Dificuldades recorrentes:** os 10 primeiros, com "mostrar todos".
+    - **Por habilidade:** grupos fechados que montam a tabela só ao abrir.
+    - Cada aluno tem "Ver questões", com as respostas dele, e o nome abre o histórico.
+  - [x] **Medição** (escola de 1.020 alunos, pior caso sintético com todos sinalizados):
+    - escola inteira em 1,2 s;
+    - 10,4 MB de JSON, ou 180 KB com gzip;
+    - turma em 0,08 s.
+    - A tela não monta todas as tabelas de uma vez.
+  - [x] Testes:
+    - serviço: grupos, ordem, recorrência, "só dificuldade", filtro de habilidade sem reduzir a recorrência, período, acesso;
+    - HTTP: status inválido dá 422, aluno dá 403;
+    - `diagnosis.test.js` e carga.
+  - [x] **Verificação no navegador (04/12/2026), 8 casos:** a API e a tela batem com o oráculo Python independente.
+    - **Corrigido no teste:** a 768 px, a tabela do grupo se espremia (a recorrência virava uma palavra por linha).
+    - **Corrigido no teste:** a página rolava na horizontal porque o `.sr-only` do cabeçalho se ancorava no documento.
+    - **Corrigido no teste:** faltava a seta indicando que o grupo abre.
+  - [ ] **Não verificado:** os outros usos de `.sr-only` dentro de tabela com rolagem (por exemplo, o boletim da turma) podem ter o mesmo vazamento em tela estreita.
+  - A observação pedagógica sobre o aluno (PRD §7.2) é a F2-05.
 - [ ] **F2-05 · Observação pedagógica sobre o aluno** · M
   - Nova entidade, que é dado sensível de menor (LGPD).
   - Só professores da turma e a coordenação acessam, e todo acesso é auditado (F0-06).

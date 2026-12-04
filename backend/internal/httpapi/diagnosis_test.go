@@ -32,3 +32,24 @@ func TestDiagnosisHTTP(t *testing.T) {
 		t.Fatalf("período inexistente = %d, quer 422", rec.Code)
 	}
 }
+
+func TestDiagnosisAttentionHTTP(t *testing.T) {
+	a := newAPI(t)
+	got := decode(t, a.do(http.MethodGet, "/v1/diagnosis/attention", nil))
+	for _, k := range []string{"groups", "students", "criteria", "period", "options", "students_considered"} {
+		if _, ok := got[k]; !ok {
+			t.Fatalf("resposta sem %q: %v", k, got)
+		}
+	}
+	if rec := a.do(http.MethodGet, "/v1/diagnosis/attention?status=difficulty", nil); rec.Code != http.StatusOK {
+		t.Fatalf("status=difficulty = %d", rec.Code)
+	}
+	if rec := a.do(http.MethodGet, "/v1/diagnosis/attention?status=hypothesis", nil); rec.Code != http.StatusUnprocessableEntity {
+		t.Fatalf("status inválido = %d, quer 422", rec.Code)
+	}
+	if rec := a.doAs(http.MethodGet, "/v1/diagnosis/attention", nil, map[string]string{
+		httpapi.HeaderUser: "stu_1", httpapi.HeaderName: "Aluno", httpapi.HeaderRole: "aluno", httpapi.HeaderTenant: "sch_a",
+	}); rec.Code != http.StatusForbidden {
+		t.Fatalf("aluno = %d, quer 403", rec.Code)
+	}
+}

@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 
 import {
-  classSkillRows, criteriaNote, evidenceLabel, evidenceRows, historyRows, isFlagged, pct, sharedDifficulties, statusCounts, statusInfo,
+  attentionSummary, classSkillRows, criteriaNote, recurrenceLabel, skillsPreview, evidenceLabel, evidenceRows, historyRows, isFlagged, pct, sharedDifficulties, statusCounts, statusInfo,
 } from './diagnosis.js'
 
 const sk = (code, status, percent, extra = {}) => ({ skill_code: code, status, percent, questions: 3, assessments: 2, ...extra })
@@ -90,4 +90,17 @@ test('evidências com o título da avaliação e a questão na posição da prov
   assert.equal(rows[1].question, 'Questão 3')
   assert.equal(rows[1].percent, null)
   assert.deepEqual(evidenceRows(null), [])
+})
+
+test('alunos em atenção: recorrência, prévia das habilidades e resumo', () => {
+  assert.equal(recurrenceLabel(3, 1), 'em dificuldade em 3 habilidades e em hipótese em 1 habilidade')
+  assert.equal(recurrenceLabel(0, 2), 'em hipótese em 2 habilidades')
+  assert.equal(recurrenceLabel(1, 0), 'em dificuldade em 1 habilidade')
+  assert.equal(recurrenceLabel(), '')
+  assert.deepEqual(skillsPreview(['A', 'B', 'C', 'D', 'E', 'F'], 4), { shown: ['A', 'B', 'C', 'D'], more: 2 })
+  assert.deepEqual(skillsPreview(['A']), { shown: ['A'], more: 0 })
+  assert.equal(attentionSummary({ students: [{}, {}], students_considered: 30 }), '2 de 30 alunos com correção estão em atenção neste recorte.')
+  assert.equal(attentionSummary({ students: [{}], students_considered: 1 }), '1 de 1 aluno com correção está em atenção neste recorte.')
+  assert.equal(attentionSummary({ students: [], students_considered: 5 }), 'Nenhum dos 5 alunos com correção está em atenção neste recorte.')
+  assert.equal(attentionSummary({ students: [], students_considered: 0 }), 'Nenhum aluno com correção neste recorte.')
 })
