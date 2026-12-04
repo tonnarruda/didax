@@ -43,13 +43,15 @@ type questionDoc struct {
 }
 
 type assessmentDoc struct {
-	ID             string              `bson:"_id"`
-	TenantID       string              `bson:"tenant_id"`
-	OwnerID        string              `bson:"owner_id"`
-	Title          string              `bson:"title"`
-	Subject        string              `bson:"subject"`
-	Grade          string              `bson:"grade"`
-	ClassIDs       []string            `bson:"class_ids"`
+	ID       string   `bson:"_id"`
+	TenantID string   `bson:"tenant_id"`
+	OwnerID  string   `bson:"owner_id"`
+	Title    string   `bson:"title"`
+	Subject  string   `bson:"subject"`
+	Grade    string   `bson:"grade"`
+	ClassIDs []string `bson:"class_ids"`
+	// StudentIDs: atividade direcionada (F2-06); ausente é a turma inteira.
+	StudentIDs     []string            `bson:"student_ids,omitempty"`
 	Status         assessment.Status   `bson:"status"`
 	Origin         assessment.Origin   `bson:"origin"`
 	SourcePlanID   string              `bson:"source_plan_id,omitempty"`
@@ -297,7 +299,7 @@ func toAssessmentDoc(value *assessment.Assessment) assessmentDoc {
 	}
 	return assessmentDoc{
 		ID: value.ID, TenantID: value.TenantID, OwnerID: value.OwnerID, Title: value.Title,
-		Subject: value.Subject, Grade: value.Grade, ClassIDs: value.ClassIDs, Status: value.Status,
+		Subject: value.Subject, Grade: value.Grade, ClassIDs: value.ClassIDs, StudentIDs: value.StudentIDs, Status: value.Status,
 		Origin: value.Origin, SourcePlanID: value.SourcePlanID, IdempotencyKey: value.IdempotencyKey,
 		Rubric: value.Rubric, Items: items, Kind: value.Kind, CountsForGrade: value.CountsForGrade, PeriodID: value.PeriodID,
 		CreatedAt: value.CreatedAt, UpdatedAt: value.UpdatedAt,
@@ -316,7 +318,7 @@ func fromAssessmentDoc(doc assessmentDoc) *assessment.Assessment {
 	}
 	return &assessment.Assessment{
 		ID: doc.ID, TenantID: doc.TenantID, OwnerID: doc.OwnerID, Title: doc.Title,
-		Subject: doc.Subject, Grade: doc.Grade, ClassIDs: doc.ClassIDs, Status: doc.Status,
+		Subject: doc.Subject, Grade: doc.Grade, ClassIDs: doc.ClassIDs, StudentIDs: doc.StudentIDs, Status: doc.Status,
 		Origin: doc.Origin, SourcePlanID: doc.SourcePlanID, IdempotencyKey: doc.IdempotencyKey,
 		Rubric: doc.Rubric, Items: items, Kind: doc.Kind, CountsForGrade: doc.CountsForGrade, PeriodID: doc.PeriodID,
 		CreatedAt: doc.CreatedAt, UpdatedAt: doc.UpdatedAt,

@@ -17,8 +17,9 @@ import { teacherOptions } from '../lib/teacherOptions.js'
 import './ModulePages.css'
 import { useAIBlocked, useCreditCheck } from '../hooks/useAICredits.jsx'
 import AICost from '../components/AICost.jsx'
+import TargetStudents from '../components/TargetStudents.jsx'
 
-const blank = { title: '', type: 'slides', subject: '', grade: '', class_ids: [], outline: [], body: '', slides: [], theme: 'classico', source_plan_id: '' }
+const blank = { title: '', type: 'slides', subject: '', grade: '', class_ids: [], student_ids: [], outline: [], body: '', slides: [], theme: 'classico', source_plan_id: '' }
 
 // Rótulo do plano de aula no seletor: título e, se houver, disciplina e série.
 const planLabel = (plan) => {
@@ -33,7 +34,8 @@ const withCurrent = (options, value) => (value && !options.includes(value) ? [va
 const same = (a, b) => String(a ?? '').trim() === String(b ?? '').trim()
 
 // A série do material é a da turma escolhida.
-const pickClass = (item) => ({ class_ids: item ? [item.id] : [], grade: item ? String(item.grade ?? '').trim() : '' })
+// Trocar a turma zera os alunos escolhidos (F2-06): eram da turma anterior.
+const pickClass = (item) => ({ class_ids: item ? [item.id] : [], student_ids: [], grade: item ? String(item.grade ?? '').trim() : '' })
 
 export default function MaterialEditorPage() {
   const aiBlocked = useAIBlocked()
@@ -197,6 +199,7 @@ export default function MaterialEditorPage() {
     subject: form.subject,
     grade: form.grade,
     class_ids: form.class_ids,
+    student_ids: form.student_ids ?? [],
     outline: form.outline,
     body: form.body,
     // Só material de slides tem slides; trocar o tipo os descarta.
@@ -350,6 +353,16 @@ export default function MaterialEditorPage() {
                 {gradeOptions.map((grade) => <option key={grade} value={grade}>{grade}</option>)}
               </select>
             </Field>
+          )}
+          {form.class_ids.length > 0 && (
+            <div className="target-field">
+              <Field label="Quem recebe">
+                <TargetStudents label="o material" disabled={readOnly}
+                  classes={(classList ?? []).filter((item) => form.class_ids.includes(item.id))}
+                  value={form.student_ids ?? []}
+                  onChange={(ids) => setForm((value) => ({ ...value, student_ids: ids }))} />
+              </Field>
+            </div>
           )}
           <Field label="Plano de aula" htmlFor="material-plan" hint="O material aparece no plano escolhido. Um plano pode ter vários materiais.">
             <select id="material-plan" className="module-select" value={form.source_plan_id ?? ''} onChange={(e) => setForm((value) => ({ ...value, source_plan_id: e.target.value }))} disabled={readOnly || plansLoading}>

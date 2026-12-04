@@ -146,6 +146,7 @@ func (r *Repo) ListSubmissions(_ context.Context, tenantID, ownerID string, filt
 func cloneMaterial(v *material.Material) *material.Material {
 	out := *v
 	out.ClassIDs = append([]string(nil), v.ClassIDs...)
+	out.StudentIDs = append([]string(nil), v.StudentIDs...)
 	out.Outline = append([]string(nil), v.Outline...)
 	return &out
 }

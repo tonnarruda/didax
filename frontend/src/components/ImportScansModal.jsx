@@ -37,7 +37,12 @@ export default function ImportScansModal({
     const ctrl = new AbortController()
     setStudentsLoading(true)
     getClass(classId, ctrl.signal)
-      .then((cls) => setStudents(cls.students ?? []))
+      .then((cls) => {
+        // Atividade direcionada (F2-06): só quem a recebeu tem prova a importar.
+        const targets = assessment?.student_ids ?? []
+        const all = cls.students ?? []
+        setStudents(targets.length ? all.filter((st) => targets.includes(st.id)) : all)
+      })
       .catch((err) => {
         if (err?.name === 'AbortError') return
         setStudents([])
@@ -45,7 +50,7 @@ export default function ImportScansModal({
       })
       .finally(() => setStudentsLoading(false))
     return () => ctrl.abort()
-  }, [classId])
+  }, [classId, assessment?.student_ids])
 
   const addFiles = (fileList) => {
     const next = [...rows]

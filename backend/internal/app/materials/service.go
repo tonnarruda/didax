@@ -125,6 +125,9 @@ func (s *Service) create(ctx context.Context, actor lessonplan.Actor, in materia
 	if err != nil {
 		return nil, err
 	}
+	if err := s.checkTargets(ctx, actor.TenantID, value.ClassIDs, value.StudentIDs); err != nil {
+		return nil, err
+	}
 	if err := s.repo.InsertMaterial(ctx, value); err != nil {
 		return nil, err
 	}
@@ -145,7 +148,8 @@ func (s *Service) Get(ctx context.Context, actor lessonplan.Actor, id string) (*
 		if err != nil {
 			return nil, err
 		}
-		if value.Status != material.StatusPublished || !overlaps(value.ClassIDs, classIDs) {
+		// Material direcionado (F2-06): quem não está na lista não o vê.
+		if value.Status != material.StatusPublished || !overlaps(value.ClassIDs, classIDs) || !value.VisibleTo(actor.UserID) {
 			return nil, lessonplan.NotFound("material não encontrado")
 		}
 		return forStudent(value, classIDs), nil
@@ -175,7 +179,7 @@ func (s *Service) List(ctx context.Context, actor lessonplan.Actor, filter ListF
 		}
 		out := make([]*material.Material, 0, len(all))
 		for _, item := range all {
-			if item.Status == material.StatusPublished && overlaps(item.ClassIDs, classIDs) {
+			if item.Status == material.StatusPublished && overlaps(item.ClassIDs, classIDs) && item.VisibleTo(actor.UserID) {
 				out = append(out, forStudent(item, classIDs))
 			}
 		}
@@ -211,10 +215,43 @@ func (s *Service) Update(ctx context.Context, actor lessonplan.Actor, id string,
 	if err := value.Update(patch, s.clock.Now()); err != nil {
 		return nil, err
 	}
+	if patch.StudentIDs != nil || patch.ClassIDs != nil {
+		if err := s.checkTargets(ctx, actor.TenantID, value.ClassIDs, value.StudentIDs); err != nil {
+			return nil, err
+		}
+	}
 	if err := s.repo.UpdateMaterial(ctx, value); err != nil {
 		return nil, err
 	}
 	return value, nil
+}
+
+// checkTargets confere que cada aluno do material direcionado (F2-06) está
+// matriculado em alguma das turmas escolhidas.
+func (s *Service) checkTargets(ctx context.Context, tenantID string, classIDs, studentIDs []string) error {
+	if len(studentIDs) == 0 || s.classes == nil {
+		return nil
+	}
+	enrolled := map[string]bool{}
+	for _, id := range classIDs {
+		c, err := s.classes.FindClassByID(ctx, tenantID, id)
+		if err != nil {
+			if lessonplan.CodeOf(err) == lessonplan.CodeNotFound {
+				continue
+			}
+			return err
+		}
+		for _, st := range c.Students {
+			enrolled[st.ID] = true
+		}
+	}
+	for _, id := range studentIDs {
+		if !enrolled[id] {
+			return lessonplan.Invalid("há aluno escolhido que não está na turma do material",
+				lessonplan.FieldError{Field: "student_ids", Reason: "not_enrolled"})
+		}
+	}
+	return nil
 }
 
 // Delete remove um material.
@@ -508,6 +545,8 @@ func overlaps(a, b []string) bool {
 func forStudent(value *material.Material, studentClassIDs []string) *material.Material {
 	out := *value
 	out.SourcePlanID, out.IdempotencyKey, out.Outline = "", "", nil
+	// O aluno não vê quem mais recebeu o material direcionado (F2-06).
+	out.StudentIDs = nil
 	out.ClassIDs = make([]string, 0, 1)
 	for _, id := range value.ClassIDs {
 		if overlaps([]string{id}, studentClassIDs) {

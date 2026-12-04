@@ -23,20 +23,23 @@ import { IconChevronLeft, IconDownload, IconPlus, IconQuestionBank, IconSparkles
 import ExportExamModal from '../components/ExportExamModal.jsx'
 import { PanelError, PanelLoading } from '../components/PanelState.jsx'
 import { Banner, Field, Modal, ModalFeedback, Spinner, StatusBadge } from '../components/ui.jsx'
+import TargetStudents from '../components/TargetStudents.jsx'
 import { useAsync } from '../hooks/useAsync.js'
 import { useRole } from '../hooks/useRole.jsx'
 import { assessmentKinds, countsByDefault, countsForGrade } from '../lib/format.js'
+import { pruneTargets } from '../lib/targeting.js'
 import './ModulePages.css'
 import { useAIBlocked, useCreditCheck } from '../hooks/useAICredits.jsx'
 import AICost from '../components/AICost.jsx'
 
 // counts_override: null segue o padrão do tipo; true/false é a escolha do professor.
-const blank = { title: '', subject: '', grade: '', class_ids: [], status: 'draft', items: [], rubric: '', kind: 'prova', counts_override: null, period_id: '' }
+const blank = { title: '', subject: '', grade: '', class_ids: [], student_ids: [], status: 'draft', items: [], rubric: '', kind: 'prova', counts_override: null, period_id: '' }
 
 /** Resposta da API → estado do formulário. */
 function fromApi(value) {
   return {
     ...value,
+    student_ids: value.student_ids ?? [],
     kind: value.kind || 'prova',
     counts_override: value.counts_for_grade_default === false ? Boolean(value.counts_for_grade) : null,
   }
@@ -147,7 +150,7 @@ export default function AssessmentEditorPage() {
     try {
       const payload = {
         title: form.title, subject: form.subject, grade: form.grade,
-        class_ids: form.class_ids, rubric: form.rubric,
+        class_ids: form.class_ids, student_ids: form.student_ids ?? [], rubric: form.rubric,
         kind: form.kind, counts_for_grade: form.counts_override,
         // Vazio na criação: o servidor usa o período de hoje.
         ...(form.period_id ? { period_id: form.period_id } : {}),
@@ -242,12 +245,14 @@ export default function AssessmentEditorPage() {
     items: current.items.map((item, itemIndex) => itemIndex === index ? { ...item, ...patch } : item),
   }))
   const removeItem = (index) => setForm((current) => ({ ...current, items: current.items.filter((_, itemIndex) => itemIndex !== index) }))
-  const toggleClass = (classID) => setForm((current) => ({
-    ...current,
-    class_ids: current.class_ids.includes(classID)
+  const toggleClass = (classID) => setForm((current) => {
+    const nextClasses = current.class_ids.includes(classID)
       ? current.class_ids.filter((value) => value !== classID)
-      : [...current.class_ids, classID],
-  }))
+      : [...current.class_ids, classID]
+    // Desmarcar a turma tira os alunos dela da atividade direcionada (F2-06).
+    const chosen = (classes?.items ?? []).filter((item) => nextClasses.includes(item.id))
+    return { ...current, class_ids: nextClasses, student_ids: pruneTargets(current.student_ids ?? [], chosen) }
+  })
 
   if (readOnly && isNew) {
     return <Navigate to={href('/avaliacoes')} replace />
@@ -293,6 +298,14 @@ export default function AssessmentEditorPage() {
           <Field label="Disciplina" htmlFor="assessment-subject"><input id="assessment-subject" className="module-input" value={form.subject} onChange={(e) => setForm((value) => ({ ...value, subject: e.target.value }))} required readOnly={readOnly} disabled={readOnly} /></Field>
           <Field label="Série" htmlFor="assessment-grade"><input id="assessment-grade" className="module-input" value={form.grade} onChange={(e) => setForm((value) => ({ ...value, grade: e.target.value }))} required readOnly={readOnly} disabled={readOnly} /></Field>
           <Field label="Turmas"><div className="module-actions">{(classes?.items ?? []).map((item) => <label className="module-check" key={item.id}><input type="checkbox" checked={form.class_ids.includes(item.id)} onChange={() => toggleClass(item.id)} disabled={readOnly} />{item.name}</label>)}</div></Field>
+          <div className="target-field">
+            <Field label="Quem recebe">
+              <TargetStudents label="a avaliação" disabled={readOnly}
+                classes={(classes?.items ?? []).filter((item) => form.class_ids.includes(item.id))}
+                value={form.student_ids ?? []}
+                onChange={(ids) => setForm((value) => ({ ...value, student_ids: ids }))} />
+            </Field>
+          </div>
           <Field label="Tipo" htmlFor="assessment-kind">
             <select id="assessment-kind" className="module-select" value={form.kind} disabled={readOnly}
               onChange={(e) => setForm((value) => ({ ...value, kind: e.target.value, counts_override: null }))}>

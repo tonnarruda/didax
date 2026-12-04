@@ -106,15 +106,18 @@ type Material struct {
 	Type                  Type
 	Subject, Grade        string
 	ClassIDs              []string
-	Status                Status
-	Origin                Origin
-	SourcePlanID          string
-	IdempotencyKey        string
-	Outline               []string
-	Body                  string
-	Slides                []Slide
-	Theme                 Theme
-	CreatedAt, UpdatedAt  time.Time
+	// StudentIDs direciona o material a alguns alunos (F2-06): vazio é a
+	// turma inteira.
+	StudentIDs           []string
+	Status               Status
+	Origin               Origin
+	SourcePlanID         string
+	IdempotencyKey       string
+	Outline              []string
+	Body                 string
+	Slides               []Slide
+	Theme                Theme
+	CreatedAt, UpdatedAt time.Time
 }
 
 // Input contém os dados editáveis de um material.
@@ -122,6 +125,7 @@ type Input struct {
 	Title, Subject, Grade, SourcePlanID, Body, IdempotencyKey string
 	Type                                                      Type
 	ClassIDs, Outline                                         []string
+	StudentIDs                                                []string
 	Slides                                                    []Slide
 	Theme                                                     Theme
 }
@@ -133,9 +137,11 @@ type Patch struct {
 	SourcePlanID      *string
 	Type              *Type
 	ClassIDs, Outline *[]string
-	Slides            *[]Slide
-	Theme             *Theme
-	Status            *Status
+	// StudentIDs troca os alunos do material direcionado; vazio volta a turma.
+	StudentIDs *[]string
+	Slides     *[]Slide
+	Theme      *Theme
+	Status     *Status
 }
 
 // SlidesText escreve os slides como texto: título e tópicos, um slide por
@@ -184,14 +190,14 @@ func New(id, tenantID, ownerID string, in Input, origin Origin, now time.Time) (
 		return nil, err
 	}
 	return &Material{ID: id, TenantID: tenantID, OwnerID: ownerID, Title: in.Title, Type: in.Type,
-		Subject: in.Subject, Grade: in.Grade, ClassIDs: in.ClassIDs, Status: StatusDraft, Origin: origin,
+		Subject: in.Subject, Grade: in.Grade, ClassIDs: in.ClassIDs, StudentIDs: in.StudentIDs, Status: StatusDraft, Origin: origin,
 		SourcePlanID: in.SourcePlanID, IdempotencyKey: strings.TrimSpace(in.IdempotencyKey),
 		Outline: in.Outline, Body: in.Body, Slides: in.Slides, Theme: in.Theme, CreatedAt: now, UpdatedAt: now}, nil
 }
 
 // Update valida e aplica uma atualização parcial.
 func (m *Material) Update(p Patch, now time.Time) error {
-	in := Input{Title: m.Title, Type: m.Type, Subject: m.Subject, Grade: m.Grade, ClassIDs: m.ClassIDs, SourcePlanID: m.SourcePlanID, Outline: m.Outline, Body: m.Body, Slides: m.Slides, Theme: m.Theme}
+	in := Input{Title: m.Title, Type: m.Type, Subject: m.Subject, Grade: m.Grade, ClassIDs: m.ClassIDs, StudentIDs: m.StudentIDs, SourcePlanID: m.SourcePlanID, Outline: m.Outline, Body: m.Body, Slides: m.Slides, Theme: m.Theme}
 	if p.Title != nil {
 		in.Title = *p.Title
 	}
@@ -206,6 +212,9 @@ func (m *Material) Update(p Patch, now time.Time) error {
 	}
 	if p.ClassIDs != nil {
 		in.ClassIDs = *p.ClassIDs
+	}
+	if p.StudentIDs != nil {
+		in.StudentIDs = *p.StudentIDs
 	}
 	if p.Outline != nil {
 		in.Outline = *p.Outline
@@ -233,7 +242,7 @@ func (m *Material) Update(p Patch, now time.Time) error {
 			return lessonplan.Invalid("status inválido", lessonplan.FieldError{Field: "status", Reason: "invalid"})
 		}
 	}
-	m.Title, m.Type, m.Subject, m.Grade, m.ClassIDs = in.Title, in.Type, in.Subject, in.Grade, in.ClassIDs
+	m.Title, m.Type, m.Subject, m.Grade, m.ClassIDs, m.StudentIDs = in.Title, in.Type, in.Subject, in.Grade, in.ClassIDs, in.StudentIDs
 	m.SourcePlanID = in.SourcePlanID
 	m.Outline, m.Body, m.Slides, m.Theme, m.Status, m.UpdatedAt = in.Outline, in.Body, in.Slides, in.Theme, status, now
 	return nil
@@ -252,6 +261,7 @@ func normalize(in Input) Input {
 	in.Title, in.Subject, in.Grade = strings.TrimSpace(in.Title), strings.TrimSpace(in.Subject), strings.TrimSpace(in.Grade)
 	in.SourcePlanID, in.Body = strings.TrimSpace(in.SourcePlanID), strings.TrimSpace(in.Body)
 	in.ClassIDs, in.Outline = clean(in.ClassIDs), clean(in.Outline)
+	in.StudentIDs = unique(clean(in.StudentIDs))
 	in.Slides = cleanSlides(in.Slides)
 	in.Theme = Theme(strings.TrimSpace(string(in.Theme)))
 	if in.Theme == ThemeClassic {
@@ -323,6 +333,9 @@ func validate(in Input, origin Origin) error {
 	if origin != OriginManual && origin != OriginAI && origin != OriginDuplicate {
 		fields = append(fields, lessonplan.FieldError{Field: "origin", Reason: "invalid"})
 	}
+	if len(in.StudentIDs) > 0 && len(in.ClassIDs) == 0 {
+		fields = append(fields, lessonplan.FieldError{Field: "student_ids", Reason: "requires_class"})
+	}
 	if len(in.Slides) > MaxSlides {
 		fields = append(fields, lessonplan.FieldError{Field: "slides", Reason: "too_many"})
 	}
@@ -349,6 +362,38 @@ func clean(values []string) []string {
 	for _, value := range values {
 		if value = strings.TrimSpace(value); value != "" {
 			out = append(out, value)
+		}
+	}
+	return out
+}
+
+// Targeted diz se o material é direcionado a alguns alunos (F2-06).
+func (m *Material) Targeted() bool { return m != nil && len(m.StudentIDs) > 0 }
+
+// VisibleTo diz se o aluno recebe o material: a turma inteira, ou ele está na
+// lista do material direcionado. A turma é conferida à parte.
+func (m *Material) VisibleTo(studentID string) bool {
+	if m == nil {
+		return false
+	}
+	if len(m.StudentIDs) == 0 {
+		return true
+	}
+	for _, id := range m.StudentIDs {
+		if id == studentID {
+			return true
+		}
+	}
+	return false
+}
+
+func unique(in []string) []string {
+	seen := make(map[string]bool, len(in))
+	out := in[:0]
+	for _, v := range in {
+		if !seen[v] {
+			seen[v] = true
+			out = append(out, v)
 		}
 	}
 	return out

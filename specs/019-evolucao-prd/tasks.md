@@ -691,9 +691,38 @@ São riscos que já existem em produção, ou que bloqueiam as fases seguintes. 
   - [x] **Verificação no navegador (04/12/2026), 7 casos.**
     - **Corrigido no teste:** depois de gravar, o painel recarregava a lista, e cada gravação virava também uma linha "leu" no histórico.
   - [ ] **Não verificado:** o volume do histórico em produção, porque cada abertura do painel grava uma linha. Se ficar barulhento, agrupar as leituras por pessoa, aluno e dia, sem perder o "quem leu".
-- [ ] **F2-06 · Atividade direcionada a alunos ou grupos** · M
-  - Avaliações e materiais passam a aceitar uma lista de `StudentIDs` além de `ClassIDs` (`domain/assessment/assessment.go:59`).
-  - O aluno fora da lista não vê a atividade.
+- [x] **F2-06 · Atividade direcionada a alunos ou grupos** · M
+  - [x] **Domínio:** avaliação e material ganham `StudentIDs`.
+    - Lista vazia é a turma inteira, o comportamento de antes, sem migração.
+    - `VisibleTo(aluno)` é a regra única.
+    - Aluno escolhido sem turma é recusado (`requires_class`).
+  - [x] **Quem fica de fora não vê nem age:**
+    - lista e detalhe do aluno (404 pelo link direto);
+    - início do aluno (o que tenho para hoje, avaliações recentes, materiais);
+    - envio do aluno (404);
+    - lançamento de nota pelo professor (422 `not_targeted`);
+    - importação de digitalização;
+    - boletim: a atividade some da linha de quem não recebeu, e a média dele não muda, porque o boletim já ignorava a falta de envio (BL-04).
+  - [x] **Validação:** todo aluno escolhido precisa estar matriculado numa das turmas da atividade (422 `not_enrolled`). Trocar a turma sem trocar os alunos também é recusado.
+  - [x] **Privacidade:** a resposta ao aluno não traz a lista de alunos.
+  - [x] **Nota:** mudar a lista de alunos conta como mudança de nota para a trava de bimestre fechado (`touchesGrade`).
+  - [x] **Tela:** campo **Quem recebe** ("Toda a turma" ou "Só alguns alunos", com checklist e contador) nos editores de avaliação e de material.
+    - As listas da professora mostram "para N alunos".
+    - Desmarcar a turma tira os alunos dela.
+    - A importação de digitalização só oferece quem recebeu.
+  - [x] Testes:
+    - domínio;
+    - serviço ponta a ponta em memória (`app/targeting`): avaliação, material, matrícula, boletim;
+    - Mongo: ida e volta;
+    - frontend: `lib/targeting`.
+    - **Falsificação executada, oito mutações, todas pegas:** lista do aluno, envio do aluno, lançamento do professor, material, boletim, início do aluno, conferência de matrícula, lista vazando na resposta ao aluno.
+  - [x] **Verificação no navegador (04/12/2026), 6 casos, todos PASS:** professora, dois alunos (um na lista, outro fora) e 768 px.
+  - [ ] **Fora do escopo, registrado:**
+    - As rotas de avaliação e material não estão no OpenAPI (pendência da F0-09). O campo `student_ids` também não está.
+    - O indicador "sem nota" de analytics (`WithoutGrade`) não foi alterado. Conferir se conta como pendente quem não recebeu a atividade.
+  - [ ] **Achados no teste, que já existiam antes da F2-06:**
+    - **Aluno anonimizado (F4-03) no seletor:** "Aluno removido XXXX" continua matriculado e aparece como destinatário possível, contando no "N de M alunos". Decidir na F4-03 se o anonimizado sai das listas de matrícula ativas.
+    - **Disciplina juntada no editor de material:** a API de turmas devolve `subject` como o rótulo juntado de todas as disciplinas (`classroom.SubjectLabel`). O editor de material oferece "Ciências, Matemática" como disciplina única para a Ana, e o aluno vê o material com essa disciplina. O editor deveria usar as disciplinas do próprio professor na turma (`teachers[].subject`).
 - [ ] **F2-07 · Recuperação gerada a partir do diagnóstico** · M · depende de F2-02 e F2-06
   - Reaproveitar `Assessments.Generate`, que já aceita habilidades, dificuldade e quantidade (`app/assessments/service.go:251`).
   - A atividade gerada guarda `DiagnosisID` e nasce como rascunho, que o professor aprova.

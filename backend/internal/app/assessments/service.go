@@ -126,6 +126,9 @@ func (s *Service) Create(ctx context.Context, actor lessonplan.Actor, in CreateI
 	if err != nil {
 		return nil, err
 	}
+	if err := s.checkTargets(ctx, actor.TenantID, value.ClassIDs, value.StudentIDs); err != nil {
+		return nil, err
+	}
 	if err := s.assignPeriod(ctx, value); err != nil {
 		return nil, err
 	}
@@ -149,7 +152,8 @@ func (s *Service) Get(ctx context.Context, actor lessonplan.Actor, id string) (*
 		if err != nil {
 			return nil, err
 		}
-		if value.Status != assessment.StatusPublished || !hasClassOverlap(value.ClassIDs, classIDs) {
+		// Atividade direcionada (F2-06): quem não está na lista não a vê.
+		if value.Status != assessment.StatusPublished || !hasClassOverlap(value.ClassIDs, classIDs) || !value.VisibleTo(actor.UserID) {
 			return nil, lessonplan.NotFound("avaliação não encontrada")
 		}
 		return stripAnswers(value), nil
@@ -175,7 +179,7 @@ func (s *Service) List(ctx context.Context, actor lessonplan.Actor, filter ListF
 		if err != nil {
 			return nil, err
 		}
-		out := stripAnswersAll(filterStudentAssessments(all, classIDs))
+		out := stripAnswersAll(filterStudentAssessments(all, classIDs, actor.UserID))
 		s.effectivePeriod(ctx, out...)
 		return out, nil
 	}
@@ -231,10 +235,44 @@ func (s *Service) Update(ctx context.Context, actor lessonplan.Actor, id string,
 	if err := value.Update(in, s.clock.Now()); err != nil {
 		return nil, err
 	}
+	if in.StudentIDs != nil || in.ClassIDs != nil {
+		if err := s.checkTargets(ctx, actor.TenantID, value.ClassIDs, value.StudentIDs); err != nil {
+			return nil, err
+		}
+	}
 	if err := s.repo.UpdateAssessment(ctx, value); err != nil {
 		return nil, err
 	}
 	return value, nil
+}
+
+// checkTargets confere que cada aluno da atividade direcionada (F2-06) está
+// matriculado em alguma das turmas escolhidas: trocar a turma sem trocar os
+// alunos não pode deixar a atividade para ninguém.
+func (s *Service) checkTargets(ctx context.Context, tenantID string, classIDs, studentIDs []string) error {
+	if len(studentIDs) == 0 || s.classes == nil {
+		return nil
+	}
+	enrolled := map[string]bool{}
+	for _, id := range classIDs {
+		c, err := s.classes.FindClassByID(ctx, tenantID, id)
+		if err != nil {
+			if lessonplan.CodeOf(err) == lessonplan.CodeNotFound {
+				continue
+			}
+			return err
+		}
+		for _, st := range c.Students {
+			enrolled[st.ID] = true
+		}
+	}
+	for _, id := range studentIDs {
+		if !enrolled[id] {
+			return lessonplan.Invalid("há aluno escolhido que não está em nenhuma das turmas da avaliação",
+				lessonplan.FieldError{Field: "student_ids", Reason: "not_enrolled"})
+		}
+	}
+	return nil
 }
 
 // SubmissionCount devolve quantos envios a avaliação recebeu. Com envio, a
@@ -459,10 +497,10 @@ func (s *Service) studentClassIDs(ctx context.Context, actor lessonplan.Actor) (
 	return ids, nil
 }
 
-func filterStudentAssessments(all []*assessment.Assessment, classIDs []string) []*assessment.Assessment {
+func filterStudentAssessments(all []*assessment.Assessment, classIDs []string, studentID string) []*assessment.Assessment {
 	out := make([]*assessment.Assessment, 0)
 	for _, item := range all {
-		if item.Status == assessment.StatusPublished && hasClassOverlap(item.ClassIDs, classIDs) {
+		if item.Status == assessment.StatusPublished && hasClassOverlap(item.ClassIDs, classIDs) && item.VisibleTo(studentID) {
 			out = append(out, item)
 		}
 	}
@@ -476,6 +514,8 @@ func stripAnswers(a *assessment.Assessment) *assessment.Assessment {
 	}
 	out := *a
 	out.ClassIDs = append([]string(nil), a.ClassIDs...)
+	// O aluno não vê quem mais recebeu a atividade direcionada (F2-06).
+	out.StudentIDs = nil
 	out.Items = make([]assessment.AssessmentItem, len(a.Items))
 	for i, item := range a.Items {
 		item.Answer = ""

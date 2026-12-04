@@ -1,3 +1,4 @@
+import { targetLabel } from '../lib/targeting.js'
 import { Link, useNavigate } from 'react-router-dom'
 import { useState } from 'react'
 
@@ -34,6 +35,8 @@ export default function AssessmentsListPage() {
       item.subject,
       item.grade,
       classListLabel(item.class_ids),
+      // Atividade direcionada (F2-06): o aluno recebe sempre a lista vazia.
+      item.student_ids?.length ? `para ${targetLabel(item.student_ids)}` : '',
       `${n} ${n === 1 ? 'questão' : 'questões'}`,
     ].filter(Boolean).join(' • ')
   }

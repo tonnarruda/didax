@@ -53,13 +53,16 @@ type AssessmentItem struct {
 
 // Assessment representa uma avaliação.
 type Assessment struct {
-	ID             string
-	TenantID       string
-	OwnerID        string
-	Title          string
-	Subject        string
-	Grade          string
-	ClassIDs       []string
+	ID       string
+	TenantID string
+	OwnerID  string
+	Title    string
+	Subject  string
+	Grade    string
+	ClassIDs []string
+	// StudentIDs direciona a avaliação a alguns alunos das turmas (F2-06):
+	// vazio é a turma inteira; com alunos, só eles a veem e a respondem.
+	StudentIDs     []string
 	Status         Status
 	Origin         Origin
 	SourcePlanID   string
@@ -82,6 +85,7 @@ type Input struct {
 	Subject        string
 	Grade          string
 	ClassIDs       []string
+	StudentIDs     []string
 	SourcePlanID   string
 	Rubric         string
 	Items          []AssessmentItem
@@ -96,10 +100,13 @@ type Patch struct {
 	Subject  *string
 	Grade    *string
 	ClassIDs *[]string
-	Rubric   *string
-	Items    *[]AssessmentItem
-	Status   *Status
-	Kind     *Kind
+	// StudentIDs troca os alunos da atividade direcionada; vazio volta a
+	// turma inteira.
+	StudentIDs *[]string
+	Rubric     *string
+	Items      *[]AssessmentItem
+	Status     *Status
+	Kind       *Kind
 	// CountsForGrade troca a escolha explícita. Para voltar ao padrão do
 	// tipo, use ResetCountsForGrade.
 	CountsForGrade      *bool
@@ -131,7 +138,7 @@ func New(id, tenantID, ownerID string, in Input, origin Origin, now time.Time) (
 	return &Assessment{
 		Kind: in.Kind, CountsForGrade: copyBool(in.CountsForGrade), PeriodID: in.PeriodID,
 		ID: id, TenantID: tenantID, OwnerID: ownerID, Title: in.Title, Subject: in.Subject,
-		Grade: in.Grade, ClassIDs: in.ClassIDs, Status: StatusDraft, Origin: origin,
+		Grade: in.Grade, ClassIDs: in.ClassIDs, StudentIDs: in.StudentIDs, Status: StatusDraft, Origin: origin,
 		SourcePlanID: in.SourcePlanID, Rubric: in.Rubric, Items: in.Items,
 		CreatedAt: now, UpdatedAt: now,
 	}, nil
@@ -178,7 +185,7 @@ func NewFromHandoff(id, tenantID, ownerID string, seed HandoffSeed, now time.Tim
 // Update valida e aplica uma atualização parcial.
 func (a *Assessment) Update(p Patch, now time.Time) error {
 	in := Input{
-		Title: a.Title, Subject: a.Subject, Grade: a.Grade, ClassIDs: a.ClassIDs,
+		Title: a.Title, Subject: a.Subject, Grade: a.Grade, ClassIDs: a.ClassIDs, StudentIDs: a.StudentIDs,
 		SourcePlanID: a.SourcePlanID, Rubric: a.Rubric, Items: a.Items,
 	}
 	if p.Title != nil {
@@ -192,6 +199,9 @@ func (a *Assessment) Update(p Patch, now time.Time) error {
 	}
 	if p.ClassIDs != nil {
 		in.ClassIDs = *p.ClassIDs
+	}
+	if p.StudentIDs != nil {
+		in.StudentIDs = *p.StudentIDs
 	}
 	if p.Rubric != nil {
 		in.Rubric = *p.Rubric
@@ -224,7 +234,7 @@ func (a *Assessment) Update(p Patch, now time.Time) error {
 			return lessonplan.Invalid("status inválido", lessonplan.FieldError{Field: "status", Reason: "invalid"})
 		}
 	}
-	a.Title, a.Subject, a.Grade, a.ClassIDs = in.Title, in.Subject, in.Grade, in.ClassIDs
+	a.Title, a.Subject, a.Grade, a.ClassIDs, a.StudentIDs = in.Title, in.Subject, in.Grade, in.ClassIDs, in.StudentIDs
 	a.Rubric, a.Items, a.Status, a.UpdatedAt = in.Rubric, in.Items, status, now
 	a.Kind, a.CountsForGrade = kind, counts
 	if p.PeriodID != nil {
@@ -266,6 +276,7 @@ func normalize(in Input) Input {
 	in.SourcePlanID = strings.TrimSpace(in.SourcePlanID)
 	in.Rubric = strings.TrimSpace(in.Rubric)
 	in.ClassIDs = cleanStrings(in.ClassIDs)
+	in.StudentIDs = uniqueStrings(cleanStrings(in.StudentIDs))
 	items := make([]AssessmentItem, len(in.Items))
 	for i, item := range in.Items {
 		item.QuestionID = strings.TrimSpace(item.QuestionID)
@@ -288,6 +299,11 @@ func validate(in Input, origin Origin) error {
 	if origin != OriginManual && origin != OriginAI && origin != OriginDuplicate {
 		fields = append(fields, lessonplan.FieldError{Field: "origin", Reason: "invalid"})
 	}
+	// Atividade direcionada (F2-06): os alunos são de alguma turma escolhida
+	// (o serviço confere a matrícula), então sem turma não há aluno.
+	if len(in.StudentIDs) > 0 && len(in.ClassIDs) == 0 {
+		fields = append(fields, lessonplan.FieldError{Field: "student_ids", Reason: "requires_class"})
+	}
 	for i, item := range in.Items {
 		prefix := fmt.Sprintf("items.%d.", i)
 		if item.Prompt == "" {
@@ -307,6 +323,27 @@ func validate(in Input, origin Origin) error {
 		return lessonplan.Invalid("avaliação inválida", fields...)
 	}
 	return nil
+}
+
+// Targeted diz se a avaliação é direcionada a alguns alunos (F2-06).
+func (a *Assessment) Targeted() bool { return a != nil && len(a.StudentIDs) > 0 }
+
+// VisibleTo diz se o aluno recebe a avaliação: a turma inteira, ou ele está
+// na lista da atividade direcionada. A turma é conferida à parte.
+func (a *Assessment) VisibleTo(studentID string) bool {
+	return a != nil && (len(a.StudentIDs) == 0 || contains(a.StudentIDs, studentID))
+}
+
+func uniqueStrings(in []string) []string {
+	seen := make(map[string]bool, len(in))
+	out := in[:0]
+	for _, v := range in {
+		if !seen[v] {
+			seen[v] = true
+			out = append(out, v)
+		}
+	}
+	return out
 }
 
 func cleanStrings(in []string) []string {

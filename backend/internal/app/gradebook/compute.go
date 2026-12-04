@@ -193,9 +193,19 @@ func Compute(in Input) Result {
 		}
 	}
 
+	byID := make(map[string]*assessment.Assessment, len(asms))
+	for _, a := range asms {
+		byID[a.ID] = a
+	}
 	for _, st := range in.Class.Students {
 		row := StudentRow{ID: st.ID, Name: st.Name, Items: []StudentItem{}}
 		for _, a := range out.Assessments {
+			// Atividade direcionada a outros alunos (F2-06) não aparece no
+			// boletim de quem não a recebeu: seria um "—" de algo que ele
+			// nunca teve. A média já ignorava (sem envio, BL-04).
+			if !byID[a.ID].VisibleTo(st.ID) {
+				continue
+			}
 			item := StudentItem{AssessmentID: a.ID, Title: a.Title, Kind: a.Kind, Counts: a.Counts, Weight: a.Weight}
 			if v, ok := scores[st.ID][a.ID]; ok {
 				item.Score = &v

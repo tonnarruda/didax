@@ -113,7 +113,7 @@ func (s *Service) GetStudentHome(ctx context.Context, actor lessonplan.Actor) (*
 	if err != nil {
 		return nil, err
 	}
-	published := filterPublishedForClasses(allAssessments, classIDs)
+	published := filterPublishedForClasses(allAssessments, classIDs, actor.UserID)
 
 	submissions, err := s.corrections.ListSubmissions(ctx, actor.TenantID, "", ports.CorrectionFilter{StudentID: actor.UserID})
 	if err != nil {
@@ -141,7 +141,7 @@ func (s *Service) GetStudentHome(ctx context.Context, actor lessonplan.Actor) (*
 	if err != nil {
 		return nil, err
 	}
-	publishedMaterials := filterPublishedMaterialsForClasses(allMaterials, classIDs)
+	publishedMaterials := filterPublishedMaterialsForClasses(allMaterials, classIDs, actor.UserID)
 
 	sort.Slice(published, func(i, j int) bool { return published[i].UpdatedAt.After(published[j].UpdatedAt) })
 	sort.Slice(graded, func(i, j int) bool { return graded[i].UpdatedAt.After(graded[j].UpdatedAt) })
@@ -213,7 +213,9 @@ func (s *Service) listEnrolledClasses(ctx context.Context, actor lessonplan.Acto
 	return out, nil
 }
 
-func filterPublishedForClasses(all []*assessment.Assessment, classIDs []string) []*assessment.Assessment {
+// filterPublishedForClasses são as avaliações publicadas das turmas do aluno,
+// sem as direcionadas a outros alunos (F2-06).
+func filterPublishedForClasses(all []*assessment.Assessment, classIDs []string, studentID string) []*assessment.Assessment {
 	if len(classIDs) == 0 {
 		return nil
 	}
@@ -223,7 +225,7 @@ func filterPublishedForClasses(all []*assessment.Assessment, classIDs []string) 
 	}
 	out := make([]*assessment.Assessment, 0)
 	for _, item := range all {
-		if item.Status != assessment.StatusPublished {
+		if item.Status != assessment.StatusPublished || !item.VisibleTo(studentID) {
 			continue
 		}
 		for _, cid := range item.ClassIDs {
@@ -273,10 +275,10 @@ func studentPlansAndHomework(plans []*lessonplan.Plan, classIDs []string, now ti
 	return plansOut, homework
 }
 
-func filterPublishedMaterialsForClasses(all []*material.Material, classIDs []string) []StudentMaterialCard {
+func filterPublishedMaterialsForClasses(all []*material.Material, classIDs []string, studentID string) []StudentMaterialCard {
 	visible := make([]*material.Material, 0)
 	for _, item := range all {
-		if item.Status == material.StatusPublished && intersectsIDs(item.ClassIDs, classIDs) {
+		if item.Status == material.StatusPublished && intersectsIDs(item.ClassIDs, classIDs) && item.VisibleTo(studentID) {
 			visible = append(visible, item)
 		}
 	}
