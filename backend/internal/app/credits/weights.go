@@ -53,6 +53,19 @@ func (s *Service) CurrentWeights(ctx context.Context) (credits.WeightTable, erro
 	t := credits.DefaultTable()
 	if latest != nil {
 		t = *latest
+		// Funcionalidade nova (criada depois da última gravação) herda o peso
+		// do código: sem isso, a tabela gravada em produção antes dela faria
+		// a cobrança falhar com "sem peso" (ex.: recuperacao, F2-07).
+		merged := make(map[usage.Feature]int, len(t.Weights))
+		for f, w := range t.Weights {
+			merged[f] = w
+		}
+		for f, w := range credits.Weights() {
+			if _, ok := merged[f]; !ok {
+				merged[f] = w
+			}
+		}
+		t.Weights = merged
 	}
 	s.wmu.Lock()
 	s.wcache, s.wloaded = &t, now
