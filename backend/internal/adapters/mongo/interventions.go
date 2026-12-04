@@ -26,6 +26,7 @@ type interventionDoc struct {
 	SkillCodes      []string            `bson:"skill_codes"`
 	StudentIDs      []string            `bson:"student_ids"`
 	Baseline        *recoveryDoc        `bson:"baseline"`
+	Final           *recoveryDoc        `bson:"final,omitempty"`
 	ActivityIDs     []string            `bson:"activity_ids"`
 	Notes           string              `bson:"notes,omitempty"`
 	ResponsibleID   string              `bson:"responsible_id"`
@@ -40,7 +41,7 @@ type interventionDoc struct {
 func toInterventionDoc(it *intervention.Intervention) interventionDoc {
 	return interventionDoc{
 		ID: it.ID, TenantID: it.TenantID, ClassID: it.ClassID, Subject: it.Subject, Title: it.Title,
-		SkillCodes: nonNil(it.SkillCodes), StudentIDs: nonNil(it.StudentIDs), Baseline: toRecoveryDoc(it.Baseline),
+		SkillCodes: nonNil(it.SkillCodes), StudentIDs: nonNil(it.StudentIDs), Baseline: toRecoveryDoc(it.Baseline), Final: toRecoveryDoc(it.Final),
 		ActivityIDs: nonNil(it.ActivityIDs), Notes: it.Notes, ResponsibleID: it.ResponsibleID, ResponsibleName: it.ResponsibleName,
 		CreatedBy: it.CreatedBy, Status: it.Status, ClosedAt: it.ClosedAt, CreatedAt: it.CreatedAt, UpdatedAt: it.UpdatedAt,
 	}
@@ -49,7 +50,7 @@ func toInterventionDoc(it *intervention.Intervention) interventionDoc {
 func fromInterventionDoc(d interventionDoc) *intervention.Intervention {
 	it := &intervention.Intervention{
 		ID: d.ID, TenantID: d.TenantID, ClassID: d.ClassID, Subject: d.Subject, Title: d.Title,
-		SkillCodes: d.SkillCodes, StudentIDs: d.StudentIDs, Baseline: fromRecoveryDoc(d.Baseline),
+		SkillCodes: d.SkillCodes, StudentIDs: d.StudentIDs, Baseline: fromRecoveryDoc(d.Baseline), Final: fromRecoveryDoc(d.Final),
 		ActivityIDs: d.ActivityIDs, Notes: d.Notes, ResponsibleID: d.ResponsibleID, ResponsibleName: d.ResponsibleName,
 		CreatedBy: d.CreatedBy, Status: d.Status, CreatedAt: d.CreatedAt.UTC(), UpdatedAt: d.UpdatedAt.UTC(),
 	}

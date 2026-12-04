@@ -606,8 +606,21 @@ paths:
         F2-08. Foto do diagnóstico, alunos (nome atual; anonimizado aparece
         com o código), atividades com o andamento (`recipients`, `submitted`)
         e anotações. Quem não vê a turma recebe 404.
+
+        F2-09, antes e depois (`comparison`): o antes é a foto de origem; o
+        depois são as notas das atividades da intervenção corrigidas depois
+        da abertura, com os critérios da foto. Por aluno e habilidade,
+        `outcome` é `reached` (evidência suficiente e adequado), `improving`,
+        `unchanged`, `worse`, `isolated_gain` (acerto adequado sem evidência
+        suficiente: melhora isolada, não conta), `insufficient` ou
+        `no_evidence`, com `missing_questions` e `missing_assessments`. Por
+        habilidade, as contagens e as médias dos alunos com evidência depois.
+        Concluída, a comparação vem congelada (`frozen`); senão, calculada
+        agora. Nas atividades, `evidence_after` e `evidence_before` contam os
+        alunos com nota depois e antes da abertura. Aluno anonimizado não
+        aparece.
       responses:
-        '200': { description: '`{"id", "class_id", "class_name", "subject", "title", "skill_codes", "students", "baseline", "activities", "notes", "responsible_id", "responsible_name", "created_by", "status", "closed_at", "created_at", "updated_at", "can_manage"}`' }
+        '200': { description: '`{"id", "class_id", "class_name", "subject", "title", "skill_codes", "students", "baseline", "activities", "notes", "responsible_id", "responsible_name", "created_by", "status", "closed_at", "created_at", "updated_at", "can_manage", "comparison", "frozen", "compared_at"}`' }
         '401': { $ref: '#/components/responses/Unauthenticated' }
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
@@ -616,8 +629,9 @@ paths:
       summary: Alterar título, anotações ou situação
       description: |
         F2-08. Só quem conduz. Concluir (`done`) e cancelar (`canceled`) só a
-        partir de `active`; voltar a `active` reabre. O histórico da escola
-        registra cada passo, sem o texto das anotações.
+        partir de `active`; voltar a `active` reabre. Concluir congela o
+        "depois" da comparação (F2-09); reabrir descongela. O histórico da
+        escola registra cada passo, sem o texto das anotações.
       requestBody:
         required: true
         content:

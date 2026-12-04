@@ -313,8 +313,11 @@ type AttentionStudent struct {
 	Status      diagnosis.Status     `json:"status"`
 	Confidence  diagnosis.Confidence `json:"confidence"`
 	Percent     float64              `json:"percent"`
-	Questions   int                  `json:"questions"`
-	Assessments int                  `json:"assessments"`
+	// Points e Max: os pontos do aluno na habilidade (a foto da F2-09).
+	Points      float64 `json:"points"`
+	Max         float64 `json:"max"`
+	Questions   int     `json:"questions"`
+	Assessments int     `json:"assessments"`
 	// Difficulties e Hypotheses contam as habilidades do aluno no recorte em
 	// cada situação: a recorrência (PRD §7.2, "dificuldades recorrentes").
 	Difficulties int `json:"difficulties"`
@@ -419,7 +422,7 @@ func (s *Service) Attention(ctx context.Context, actor lessonplan.Actor, q Atten
 				g.Hypothesis++
 			}
 			g.Students = append(g.Students, AttentionStudent{StudentID: k.student, StudentName: sum.StudentName, ClassID: k.class,
-				ClassName: c.Name, Status: r.Status, Confidence: r.Confidence, Percent: r.Percent, Questions: r.Questions,
+				ClassName: c.Name, Status: r.Status, Confidence: r.Confidence, Percent: r.Percent, Points: r.Points, Max: r.Max, Questions: r.Questions,
 				Assessments: r.Assessments, Difficulties: sum.Difficulties, Hypotheses: sum.Hypotheses})
 		}
 		if len(sum.Skills) > 0 {

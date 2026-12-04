@@ -826,10 +826,42 @@ São riscos que já existem em produção, ou que bloqueiam as fases seguintes. 
   - [ ] **Para a F2-09:** a reavaliação compara a foto (`baseline`) com o diagnóstico depois das atividades da intervenção.
   - [ ] **Para a F4-01:** o alerta "intervenção concluída" pode sair do histórico (`intervencao.situacao`).
   - [x] **Aluno anonimizado:** resolvido em 04/12/2026; some dos candidatos, dos alunos e da foto exibida. Ver a nota da F4-03.
-- [ ] **F2-09 · Reavaliação e comparação antes/depois** · G · depende de F2-08
-  - Compara cada habilidade antes e depois da intervenção, no nível do aluno e no da turma.
-  - **Regra:** uma melhora isolada não conta como domínio da habilidade.
-  - O resultado original é preservado.
+- [x] **F2-09 · Reavaliação e comparação antes/depois** · G · depende de F2-08
+  - [x] **Antes:** a foto de origem da intervenção (F2-08), que não muda.
+  - [x] **Depois:** as notas por habilidade das **atividades da intervenção** (a reavaliação é a atividade ligada), dos alunos e das habilidades dela, **corrigidas depois da abertura**. A prova que já estava no diagnóstico de origem, se ligada, não conta duas vezes: a tela avisa "Corrigida antes da intervenção: fica fora do depois".
+  - [x] **Régua:** os critérios da foto de origem, não os atuais da escola.
+  - [x] **Resultado por aluno e habilidade** (`diagnosis.Compare`):
+
+    | Resultado | Quando |
+    |---|---|
+    | Atingiu o critério | evidência suficiente e situação adequada |
+    | Melhorou, ainda em atenção | evidência suficiente e situação melhor |
+    | Sem mudança | evidência suficiente e a mesma situação |
+    | Piorou | evidência suficiente e situação pior |
+    | **Melhora isolada (ainda não conta)** | acerto adequado sem a evidência mínima (regra do PRD) |
+    | Pouca evidência depois | sem a evidência mínima e sem acerto adequado |
+    | Sem resultado depois | nenhuma nota depois |
+
+    Cada linha diz o que falta para contar ("Falta 1 avaliação para contar"). A regra vale nos dois sentidos: uma queda com uma atividade só também não vira "Piorou".
+  - [x] **Turma por habilidade:** "N de M atingiram o critério" e as médias antes e depois **dos mesmos alunos** (os com evidência depois), com o acerto exato (a foto guarda `points` e `max`).
+  - [x] **Preservado:** concluir congela o "depois" na intervenção (`final`); notas corrigidas mais tarde não mudam o registro. Reabrir descongela. A lista mostra "Resultado: N de M atingiram o critério".
+  - [x] **Aluno anonimizado** (decisão de 04/12/2026) não aparece na comparação.
+  - [x] **API e telas:**
+    - o detalhe da intervenção traz `comparison`, `frozen` e `compared_at`, e cada atividade traz `evidence_after` e `evidence_before`;
+    - tudo documentado no OpenAPI;
+    - a página da intervenção ganha o card **Antes e depois**.
+  - [x] Testes:
+    - domínio: todos os resultados, a régua da foto e a média exata;
+    - serviço de ponta a ponta com relógio: prova de origem fora, melhora isolada, atingiu, congelar, nota mudada depois, reabrir;
+    - Mongo (foto congelada) e HTTP;
+    - frontend: `lib/interventions`.
+    - **Falsificação, 11 mutações:** 10 pegas. Uma é equivalente: o filtro de habilidade em `after` é uma terceira defesa, depois do filtro da leitura das notas e do da comparação.
+  - [x] **Verificação no navegador (04/12/2026), 6 casos, todos PASS no fim**, com respostas dos alunos pela tela e notas pela API de correção.
+    - **Corrigido no teste:**
+      - a média arredondada duas vezes (83,4% em vez de 83,3%);
+      - o Resultado escondido a 768 px.
+  - [ ] **Limite conhecido:** a janela usa o momento da correção. Uma prova antiga recorrigida depois da abertura entra no "depois". Corrigir exigiria a data do envio no fato de habilidade.
+  - [ ] **Para a F4-01:** os alertas "intervenção concluída" e "evolução após recuperação" podem sair da conclusão (`intervencao.situacao`) e do resultado congelado.
 - [ ] **F2-10 · Indicadores de qualidade da IA** · M
   - Taxa de aprovação, taxa de edição antes de publicar e taxa de uso efetivo do que foi gerado (PRD §11).
   - O custo por funcionalidade já existe em `domain/usage`.

@@ -436,6 +436,10 @@ func runWithContext(rootCtx context.Context) error {
 		if historySvc != nil {
 			interventionsSvc.WithAudit(historySvc)
 		}
+		// Antes e depois (F2-09): as notas por habilidade das atividades.
+		if fr, ok := repo.(ports.SkillFactReader); ok {
+			interventionsSvc.WithFacts(fr)
+		}
 		recoverySvc = apprecovery.New(interventionsSvc, assessmentsSvc)
 		if bnccCatalog != nil && bnccCatalog.Len() > 0 {
 			recoverySvc.WithCatalog(bnccCatalog)

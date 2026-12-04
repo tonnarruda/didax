@@ -31,6 +31,10 @@ type interventionJSON struct {
 	CreatedAt       time.Time                      `json:"created_at"`
 	UpdatedAt       time.Time                      `json:"updated_at"`
 	CanManage       bool                           `json:"can_manage"`
+	// Antes e depois (F2-09).
+	Comparison *diagnosis.Comparison `json:"comparison,omitempty"`
+	Frozen     bool                  `json:"frozen"`
+	ComparedAt *time.Time            `json:"compared_at,omitempty"`
 }
 
 func toInterventionJSON(d *appinterventions.Detail) interventionJSON {
@@ -38,7 +42,8 @@ func toInterventionJSON(d *appinterventions.Detail) interventionJSON {
 	return interventionJSON{ID: it.ID, ClassID: it.ClassID, ClassName: d.ClassName, Subject: it.Subject, Title: it.Title,
 		SkillCodes: emptyStrings(it.SkillCodes), Students: d.Students, Baseline: d.Baseline, Activities: d.Activities,
 		Notes: it.Notes, ResponsibleID: it.ResponsibleID, ResponsibleName: it.ResponsibleName, CreatedBy: it.CreatedBy,
-		Status: it.Status, ClosedAt: it.ClosedAt, CreatedAt: it.CreatedAt, UpdatedAt: it.UpdatedAt, CanManage: d.CanManage}
+		Status: it.Status, ClosedAt: it.ClosedAt, CreatedAt: it.CreatedAt, UpdatedAt: it.UpdatedAt, CanManage: d.CanManage,
+		Comparison: d.Comparison, Frozen: d.Frozen, ComparedAt: d.ComparedAt}
 }
 
 type interventionCreateRequest struct {

@@ -43,3 +43,46 @@ test('rótulos de situação e datas', () => {
   assert.equal(interventionDates(it1), 'Aberta em 04/12/2026')
   assert.equal(interventionDates({ ...it1, status: 'done', closed_at: '2026-12-10T12:00:00Z' }), 'Aberta em 04/12/2026 · concluída em 10/12/2026')
 })
+
+import { activityEvidenceNote, comparisonRows, missingText, outcomeInfo, resultLine, skillSummaryText } from './interventions.js'
+
+const cmp = {
+  ...it1,
+  frozen: true,
+  comparison: {
+    changes: [
+      { student_id: 's1', skill_code: 'EF07CI02', outcome: 'isolated_gain', delta: 50, missing_questions: 0, missing_assessments: 1,
+        before: { status: 'hypothesis', percent: 50 }, after: { percent: 100, questions: 5, assessments: 1 } },
+      { student_id: 's2', skill_code: 'EF07CI02', outcome: 'no_evidence', missing_questions: 3, missing_assessments: 2,
+        before: { status: 'difficulty', percent: 12.5 } },
+    ],
+    skills: [{ skill_code: 'EF07CI02', students: 2, counts: { isolated_gain: 1, no_evidence: 1 }, compared: 1, before_avg: 50, after_avg: 100 }],
+  },
+}
+
+test('comparisonRows descreve antes, depois e o que falta', () => {
+  // O que pede atenção primeiro: sem resultado antes de melhora isolada.
+  assert.deepEqual(comparisonRows(cmp).map((r) => [r.name, r.before, r.after, r.afterEvidence, r.delta, r.outcome, r.missing]), [
+    ['Camila Duarte', 'Dificuldade, 12,5%', '—', '', '', 'no_evidence', 'Faltam 3 questões e 2 avaliações para contar'],
+    ['Bruno Carvalho', 'Hipótese, 50%', '100%', '5 questões em 1 avaliação', '+50 p.p.', 'isolated_gain', 'Falta 1 avaliação para contar'],
+  ])
+})
+
+test('melhora isolada é dita como "ainda não conta"', () => {
+  assert.equal(outcomeInfo('isolated_gain').label, 'Melhora isolada (ainda não conta)')
+  assert.equal(outcomeInfo('reached').label, 'Atingiu o critério')
+  assert.equal(missingText({ missing_questions: 0, missing_assessments: 0 }), '')
+})
+
+test('resumos da habilidade e da lista', () => {
+  assert.equal(skillSummaryText(cmp.comparison.skills[0]), '0 de 2 atingiram o critério · média do aluno com resultado depois: 50% → 100%')
+  assert.equal(skillSummaryText({ students: 3, counts: {}, compared: 0 }), '0 de 3 atingiram o critério · ninguém tem resultado depois ainda')
+  assert.equal(resultLine(cmp), 'Resultado: 0 de 2 atingiram o critério')
+  assert.equal(resultLine({ ...cmp, frozen: false }), '')
+})
+
+test('atividade corrigida antes da abertura fica fora do depois', () => {
+  assert.equal(activityEvidenceNote({ status: 'published', evidence_after: 0, evidence_before: 6 }), 'Corrigida antes da intervenção: fica fora do depois')
+  assert.equal(activityEvidenceNote({ status: 'published', evidence_after: 2, evidence_before: 0 }), '2 alunos com nota depois da abertura')
+  assert.equal(activityEvidenceNote({ status: 'draft', evidence_after: 0, evidence_before: 0 }), '')
+})

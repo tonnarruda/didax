@@ -63,7 +63,11 @@ type Intervention struct {
 	CreatedBy       string
 	Status          Status
 	// ClosedAt é quando foi concluída ou cancelada.
-	ClosedAt  *time.Time
+	ClosedAt *time.Time
+	// Final é a foto da evidência depois (F2-09), congelada ao concluir: o
+	// resultado registrado não muda se notas forem corrigidas depois.
+	// Reabrir descongela (nil); cancelar não congela.
+	Final     *diagnosis.Snapshot
 	CreatedAt time.Time
 	UpdatedAt time.Time
 }
@@ -141,12 +145,20 @@ func (it *Intervention) SetStatus(to Status, now time.Time) error {
 	it.Status = to
 	if to == StatusActive {
 		it.ClosedAt = nil
+		it.Final = nil
 	} else {
 		t := now
 		it.ClosedAt = &t
 	}
 	it.UpdatedAt = now
 	return nil
+}
+
+// Freeze grava a foto do depois ao concluir.
+func (it *Intervention) Freeze(final *diagnosis.Snapshot) {
+	if it.Status == StatusDone {
+		it.Final = final.Clone()
+	}
 }
 
 // IsActive diz se está em andamento.

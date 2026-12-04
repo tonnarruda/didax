@@ -47,6 +47,16 @@ func TestInterventionRoutes(t *testing.T) {
 	if got["class_name"] != "7º A" || got["can_manage"] != true || got["students"].([]any)[0].(map[string]any)["name"] != "Lucas" {
 		t.Fatalf("item = %v", got)
 	}
+	// F2-09: o detalhe traz o antes e depois; sem atividade, sem evidência depois.
+	det := decode(t, a.do(http.MethodGet, "/v1/interventions/itv_1", nil))
+	cmp, _ := det["comparison"].(map[string]any)
+	if cmp == nil || det["frozen"] != false {
+		t.Fatalf("detalhe sem comparação: %v", det)
+	}
+	ch := cmp["changes"].([]any)[0].(map[string]any)
+	if ch["outcome"] != "no_evidence" || ch["missing_questions"] != 3.0 || ch["before"].(map[string]any)["percent"] != 20.0 {
+		t.Fatalf("comparação = %v", ch)
+	}
 	if rec := a.do(http.MethodGet, "/v1/interventions?status=pausada", nil); rec.Code != http.StatusUnprocessableEntity {
 		t.Fatalf("situação inválida = %d", rec.Code)
 	}

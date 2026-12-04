@@ -88,6 +88,8 @@ type recoveryStudentDoc struct {
 	Percent     float64              `bson:"percent"`
 	Questions   int                  `bson:"questions"`
 	Assessments int                  `bson:"assessments"`
+	Points      float64              `bson:"points,omitempty"`
+	Max         float64              `bson:"max,omitempty"`
 }
 
 type recoveryCriteriaDoc struct {

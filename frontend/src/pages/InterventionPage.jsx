@@ -12,7 +12,9 @@ import { useAsync } from '../hooks/useAsync.js'
 import { useAuth } from '../hooks/useAuth.jsx'
 import { useRole } from '../hooks/useRole.jsx'
 import { CONFIDENCE } from '../lib/diagnosis.js'
-import { activityProgress, baselineRows, interventionDates, interventionStatus } from '../lib/interventions.js'
+import {
+  activityEvidenceNote, activityProgress, baselineRows, comparisonRows, interventionDates, interventionStatus, outcomeInfo, skillSummaryText,
+} from '../lib/interventions.js'
 import './ModulePages.css'
 import './InterventionsPage.css'
 
@@ -154,6 +156,7 @@ export default function InterventionPage() {
                       {!a.missing && <StatusBadge status={a.status} />}
                     </span>
                     <span className="itv-rows__detail">{activityProgress(a)}</span>
+                    {activityEvidenceNote(a) && <span className="itv-rows__detail itv-evidence">{activityEvidenceNote(a)}</span>}
                   </span>
                   <span className="itv-actions">
                     {manage && active && (
@@ -188,6 +191,8 @@ export default function InterventionPage() {
           )}
         </section>
 
+        <Comparison it={it} />
+
         <section className="card module-card itv-card itv-wide itv-notes" aria-label="Anotações">
           <h2 className="module-section-title">O que está sendo feito</h2>
           {manage ? (
@@ -213,5 +218,75 @@ export default function InterventionPage() {
           fixedIntervention={it} onClose={() => setRecovering(false)} />
       )}
     </div>
+  )
+}
+
+/**
+ * Antes e depois (F2-09, PRD §7.4). O antes é a foto de origem; o depois,
+ * as notas das atividades da intervenção corrigidas depois da abertura.
+ * Uma melhora isolada não conta: "Atingiu o critério" pede a evidência
+ * mínima dos critérios da escola.
+ */
+function Comparison({ it }) {
+  const cmp = it.comparison
+  if (!cmp) return null
+  const rows = comparisonRows(it)
+  // Uma habilidade só: a coluna repetiria o mesmo código em todas as linhas
+  // e empurraria o Resultado para fora da tela estreita.
+  const manySkills = new Set(rows.map((r) => r.skill)).size > 1
+  const crit = it.baseline?.criteria
+  const when = it.compared_at ? new Date(it.compared_at).toLocaleDateString('pt-BR') : ''
+  return (
+    <section className="card module-card itv-card itv-wide" aria-label="Antes e depois" data-testid="itv-comparison">
+      <h2 className="module-section-title">Antes e depois</h2>
+      <p className="itv-sub">
+        {it.frozen
+          ? `Resultado registrado na conclusão (${when}). Notas corrigidas depois não mudam este registro.`
+          : 'Calculado agora com as atividades da intervenção corrigidas depois da abertura.'}
+        {crit && ` Só conta como superada com pelo menos ${crit.min_questions} questões em ${crit.min_assessments} avaliações depois; uma melhora isolada não basta.`}
+      </p>
+      {cmp.skills.map((s) => (
+        <p key={s.skill_code} className="itv-summary" data-testid="itv-skill-summary">
+          <strong>{s.skill_code}</strong> · {skillSummaryText(s)}
+        </p>
+      ))}
+      {rows.length === 0 ? (
+        <PanelEmpty message="Nenhum aluno para comparar." />
+      ) : (
+        <div className="reports-table__wrap">
+          <table className="reports-table itv-table" data-testid="itv-comparison-table">
+            <thead>
+              <tr>
+                <th scope="col">Aluno</th>
+                {manySkills && <th scope="col">Habilidade</th>}
+                <th scope="col">Antes</th>
+                <th scope="col">Depois</th>
+                <th scope="col">Resultado</th>
+              </tr>
+            </thead>
+            <tbody>
+              {rows.map((r) => {
+                const o = outcomeInfo(r.outcome)
+                return (
+                  <tr key={r.key}>
+                    <th scope="row">{r.name}</th>
+                    {manySkills && <td data-label="Habilidade">{r.skill}</td>}
+                    <td data-label="Antes">{r.before}</td>
+                    <td data-label="Depois">
+                      {r.after}{r.delta && <span className="itv-rows__detail"> ({r.delta})</span>}
+                      {r.afterEvidence && <span className="itv-rows__detail itv-missing">{r.afterEvidence}</span>}
+                    </td>
+                    <td data-label="Resultado">
+                      <span className={`itv-status itv-status--${o.tone}`}>{o.label}</span>
+                      {r.missing && <span className="itv-rows__detail itv-missing">{r.missing}</span>}
+                    </td>
+                  </tr>
+                )
+              })}
+            </tbody>
+          </table>
+        </div>
+      )}
+    </section>
   )
 }

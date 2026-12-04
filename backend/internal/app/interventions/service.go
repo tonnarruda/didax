@@ -16,12 +16,14 @@ import (
 	"context"
 	"sort"
 	"strings"
+	"time"
 
 	"github.com/tonnarruda/didax/backend/internal/app/analytics"
 	"github.com/tonnarruda/didax/backend/internal/domain/access"
 	"github.com/tonnarruda/didax/backend/internal/domain/assessment"
 	"github.com/tonnarruda/didax/backend/internal/domain/audit"
 	"github.com/tonnarruda/didax/backend/internal/domain/classroom"
+	"github.com/tonnarruda/didax/backend/internal/domain/correction"
 	"github.com/tonnarruda/didax/backend/internal/domain/diagnosis"
 	"github.com/tonnarruda/didax/backend/internal/domain/intervention"
 	"github.com/tonnarruda/didax/backend/internal/domain/lessonplan"
@@ -43,6 +45,7 @@ type Service struct {
 	clock       sys.Clock
 	ids         sys.IDGen
 	submissions ports.CorrectionRepository
+	facts       ports.SkillFactReader
 	names       func(context.Context, ...*classroom.Class) map[string]string
 	audit       ports.AuditRecorder
 }
@@ -56,6 +59,13 @@ func New(repo ports.InterventionRepository, classes ports.ClassRepository, asses
 // WithSubmissions liga a contagem de envios das atividades.
 func (s *Service) WithSubmissions(r ports.CorrectionRepository) *Service {
 	s.submissions = r
+	return s
+}
+
+// WithFacts liga a leitura das notas por habilidade, de onde sai o "depois"
+// da comparação (F2-09). Sem ela, não há comparação.
+func (s *Service) WithFacts(r ports.SkillFactReader) *Service {
+	s.facts = r
 	return s
 }
 
@@ -128,7 +138,7 @@ func (s *Service) Baseline(ctx context.Context, actor lessonplan.Actor, in Basel
 				count++
 				snap.Students = append(snap.Students, diagnosis.SnapshotStudent{
 					StudentID: st.StudentID, SkillCode: code, Status: st.Status, Confidence: st.Confidence,
-					Percent: st.Percent, Questions: st.Questions, Assessments: st.Assessments,
+					Percent: st.Percent, Questions: st.Questions, Assessments: st.Assessments, Points: st.Points, Max: st.Max,
 				})
 			}
 		}
@@ -337,6 +347,15 @@ func (s *Service) Update(ctx context.Context, actor lessonplan.Actor, id string,
 		if err := it.SetStatus(*p.Status, now); err != nil {
 			return nil, err
 		}
+		// Concluir congela o "depois" (F2-09): o resultado registrado não
+		// muda se notas forem corrigidas mais tarde. Reabrir descongela.
+		if before != it.Status && it.Status == intervention.StatusDone {
+			final, _, err := s.after(ctx, actor, it, class, it.StudentIDs)
+			if err != nil {
+				return nil, err
+			}
+			it.Freeze(final)
+		}
 		if before != it.Status {
 			defer s.record(ctx, actor, audit.InterventionStatus, it, []audit.Change{{Field: "Situação", Before: StatusLabel(before), After: StatusLabel(it.Status)}})
 		}
@@ -529,6 +548,12 @@ type Detail struct {
 	// Students são os alunos com o nome atual (anonimizado vira o código).
 	Students   []StudentRef  `json:"students"`
 	Activities []ActivityRef `json:"activities"`
+	// Comparison é o antes e depois (F2-09). Concluída, vem da foto
+	// congelada (Frozen); senão, calculada agora.
+	Comparison *diagnosis.Comparison `json:"comparison,omitempty"`
+	Frozen     bool                  `json:"frozen"`
+	// ComparedAt é quando o "depois" foi calculado.
+	ComparedAt *time.Time `json:"compared_at,omitempty"`
 	// Baseline é a foto para a tela: sem os alunos anonimizados depois
 	// (F4-03). A foto gravada (Intervention.Baseline) não muda.
 	Baseline *diagnosis.Snapshot `json:"baseline"`
@@ -552,6 +577,11 @@ type ActivityRef struct {
 	Recipients int  `json:"recipients"`
 	Submitted  int  `json:"submitted"`
 	Missing    bool `json:"missing,omitempty"`
+	// EvidenceAfter e EvidenceBefore contam os alunos da intervenção com
+	// nota nesta atividade corrigida depois e antes da abertura: só o
+	// depois entra na comparação (F2-09).
+	EvidenceAfter  int `json:"evidence_after"`
+	EvidenceBefore int `json:"evidence_before"`
 }
 
 func (s *Service) detail(ctx context.Context, actor lessonplan.Actor, it *intervention.Intervention, c *classroom.Class, withActivities bool) *Detail {
@@ -580,6 +610,24 @@ func (s *Service) detail(ctx context.Context, actor lessonplan.Actor, it *interv
 	}
 	sort.SliceStable(d.Students, func(i, j int) bool { return d.Students[i].Name < d.Students[j].Name })
 	d.Baseline = it.Baseline.Only(visible, it.SkillCodes)
+	// Antes e depois (F2-09): congelado na conclusão, ou calculado agora (só
+	// no detalhe, que já lê as atividades).
+	var final *diagnosis.Snapshot
+	var evidence map[string][2]int
+	switch {
+	case it.Final != nil:
+		final, d.Frozen = it.Final.Only(visible, it.SkillCodes), true
+	case withActivities && s.facts != nil && c != nil:
+		if f, ev, err := s.after(ctx, actor, it, c, visible); err == nil {
+			final, evidence = f, ev
+		}
+	}
+	if final != nil {
+		cmp := diagnosis.Compare(d.Baseline, final)
+		d.Comparison = &cmp
+		t := final.DiagnosedAt
+		d.ComparedAt = &t
+	}
 	for _, aid := range it.ActivityIDs {
 		ref := ActivityRef{ID: aid}
 		if !withActivities {
@@ -602,9 +650,75 @@ func (s *Service) detail(ctx context.Context, actor lessonplan.Actor, it *interv
 				ref.Submitted = len(subs)
 			}
 		}
+		ref.EvidenceAfter, ref.EvidenceBefore = evidence[aid][0], evidence[aid][1]
 		d.Activities = append(d.Activities, ref)
 	}
 	return d
+}
+
+// after monta a foto do "depois" (F2-09): as notas por habilidade das
+// atividades da intervenção, só dos alunos pedidos e das habilidades dela, e
+// só as corrigidas depois da abertura. Atividade corrigida antes (a prova
+// que já estava no diagnóstico de origem) não conta duas vezes. A régua é a
+// da foto de origem. Devolve também, por atividade, quantos alunos têm nota
+// depois e antes da abertura.
+func (s *Service) after(ctx context.Context, actor lessonplan.Actor, it *intervention.Intervention, c *classroom.Class, students []string) (*diagnosis.Snapshot, map[string][2]int, error) {
+	snap := &diagnosis.Snapshot{ClassID: it.ClassID, Subject: it.Subject, SkillCodes: append([]string(nil), it.SkillCodes...),
+		Students: []diagnosis.SnapshotStudent{}, DiagnosedAt: s.clock.Now().UTC()}
+	if it.Baseline != nil {
+		snap.Period, snap.Criteria = it.Baseline.Period, it.Baseline.Criteria
+	}
+	evidence := map[string][2]int{}
+	if s.facts == nil || len(students) == 0 {
+		return snap, evidence, nil
+	}
+	ids := []string{}
+	for _, aid := range it.ActivityIDs {
+		asm, err := s.assessments.FindAssessmentByID(ctx, actor.TenantID, aid)
+		if err != nil || asm.Status == assessment.StatusTrashed {
+			continue
+		}
+		ids = append(ids, aid)
+	}
+	if len(ids) == 0 {
+		return snap, evidence, nil
+	}
+	facts, err := s.facts.ListSkillFacts(ctx, actor.TenantID, ports.SkillFactFilter{
+		AssessmentIDs: ids, ClassIDs: []string{c.ID}, StudentIDs: students, SkillCodes: it.SkillCodes,
+	})
+	if err != nil {
+		return nil, nil, err
+	}
+	byStudent := map[string][]correction.SkillFact{}
+	after, before := map[string]map[string]bool{}, map[string]map[string]bool{}
+	mark := func(m map[string]map[string]bool, a, st string) {
+		if m[a] == nil {
+			m[a] = map[string]bool{}
+		}
+		m[a][st] = true
+	}
+	for _, f := range facts {
+		if f.GradedAt.Before(it.CreatedAt) {
+			mark(before, f.AssessmentID, f.StudentID)
+			continue
+		}
+		mark(after, f.AssessmentID, f.StudentID)
+		byStudent[f.StudentID] = append(byStudent[f.StudentID], f)
+	}
+	for _, aid := range ids {
+		evidence[aid] = [2]int{len(after[aid]), len(before[aid])}
+	}
+	crit := snap.Criteria.OrDefault()
+	for _, st := range students {
+		for _, r := range diagnosis.Summarize(byStudent[st], crit) {
+			if !it.HasSkill(r.SkillCode) {
+				continue
+			}
+			snap.Students = append(snap.Students, diagnosis.SnapshotStudent{StudentID: st, SkillCode: r.SkillCode, Status: r.Status,
+				Confidence: r.Confidence, Percent: r.Percent, Questions: r.Questions, Assessments: r.Assessments, Points: r.Points, Max: r.Max})
+		}
+	}
+	return snap, evidence, nil
 }
 
 // StatusLabel é a situação na língua da escola (histórico).

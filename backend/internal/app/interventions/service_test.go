@@ -3,6 +3,7 @@ package interventions_test
 import (
 	"context"
 	"fmt"
+	"sort"
 	"strings"
 	"testing"
 	"time"
@@ -41,9 +42,10 @@ var (
 const secret = "Mãe relatou que o aluno não dorme bem"
 
 type fixture struct {
-	svc  *interventions.Service
-	mem  *memrepo.Repo
-	hist *appaudit.Service
+	svc   *interventions.Service
+	mem   *memrepo.Repo
+	hist  *appaudit.Service
+	clock *sys.FixedClock
 }
 
 // 7º A (Ana, Ciências; Beto, Matemática): s1..s4. Três provas de Ciências com
@@ -107,8 +109,8 @@ func newFixture(t *testing.T) *fixture {
 	names := func(context.Context, ...*classroom.Class) map[string]string {
 		return map[string]string{"usr_ana": "Prof. Ana", "usr_beto": "Prof. Beto"}
 	}
-	svc := interventions.New(mem, mem, mem, diag, clock, &sys.SeqIDGen{}).WithSubmissions(mem).WithTeacherNames(names).WithAudit(hist)
-	return &fixture{svc: svc, mem: mem, hist: hist}
+	svc := interventions.New(mem, mem, mem, diag, clock, &sys.SeqIDGen{}).WithSubmissions(mem).WithTeacherNames(names).WithAudit(hist).WithFacts(mem)
+	return &fixture{svc: svc, mem: mem, hist: hist, clock: clock}
 }
 
 func create(t *testing.T, f *fixture, who lessonplan.Actor, mod func(*interventions.CreateInput)) *intervention.Intervention {
@@ -409,5 +411,125 @@ func TestDetailHidesAnonymized(t *testing.T) {
 	}
 	if len(d.Intervention.Baseline.Students) != 2 || len(d.Intervention.StudentIDs) != 2 {
 		t.Fatal("a foto gravada mudou")
+	}
+}
+
+// gradedActivity grava uma atividade de EF07CI02 da Ana na 7º A, ligada à
+// intervenção, com as notas por aluno corrigidas no momento "at".
+func gradedActivity(t *testing.T, f *fixture, itvID, id string, at time.Time, scores map[string][]float64) {
+	t.Helper()
+	ctx := context.Background()
+	n := 0
+	for _, pts := range scores {
+		n = len(pts)
+	}
+	a := &assessment.Assessment{ID: id, TenantID: tenant, OwnerID: "usr_ana", Title: "Atividade " + id, Subject: "Ciências",
+		ClassIDs: []string{"cls_7a"}, StudentIDs: []string{"s1", "s2"}, Status: assessment.StatusPublished, Kind: assessment.KindActivity,
+		CreatedAt: at, UpdatedAt: at}
+	for range n {
+		a.Items = append(a.Items, assessment.AssessmentItem{Prompt: "q", Points: 1, SkillCodes: []string{"EF07CI02"}})
+	}
+	if err := f.mem.InsertAssessment(ctx, a); err != nil {
+		t.Fatal(err)
+	}
+	for st, pts := range scores {
+		sub := &correction.Submission{ID: "sub_" + id + "_" + st, TenantID: tenant, OwnerID: "usr_ana", AssessmentID: id, ClassID: "cls_7a",
+			StudentID: st, StudentName: "Aluno " + st, Status: correction.StatusPending, CreatedAt: at, UpdatedAt: at}
+		var items []correction.ItemScore
+		for i, p := range pts {
+			items = append(items, correction.ItemScore{ItemIndex: i, Points: p, Max: 1, QuestionID: fmt.Sprintf("q_%s_%d", id, i), SkillCodes: []string{"EF07CI02"}})
+		}
+		if err := sub.GradeItems(items, "", true, at); err != nil {
+			t.Fatal(err)
+		}
+		if err := f.mem.InsertSubmission(ctx, sub); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if _, err := f.svc.LinkActivity(ctx, ana, itvID, id); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func outcomes(d *interventions.Detail) string {
+	var out []string
+	for _, ch := range d.Comparison.Changes {
+		out = append(out, fmt.Sprintf("%s:%s", ch.StudentID, ch.Outcome))
+	}
+	sort.Strings(out)
+	return strings.Join(out, " ")
+}
+
+// F2-09: o depois só conta notas das atividades da intervenção corrigidas
+// depois da abertura; uma atividade só (melhora isolada) não fecha a
+// dificuldade; concluir congela o resultado.
+func TestBeforeAndAfter(t *testing.T) {
+	f := newFixture(t)
+	ctx := context.Background()
+	t0 := f.clock.T
+	f.clock.T = t0.Add(time.Hour)
+	it := create(t, f, ana, nil) // s1 0% dificuldade, s2 50% hipótese
+	// A prova de origem (corrigida antes) ligada não conta como depois.
+	if _, err := f.svc.LinkActivity(ctx, ana, it.ID, "asm_c1"); err != nil {
+		t.Fatal(err)
+	}
+	d, err := f.svc.Get(ctx, ana, it.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := outcomes(d); got != "s1:no_evidence s2:no_evidence" {
+		t.Fatalf("só com a prova de origem: %s", got)
+	}
+	if a := d.Activities[0]; a.EvidenceBefore != 2 || a.EvidenceAfter != 0 {
+		t.Fatalf("evidência da prova de origem = %+v", a)
+	}
+	// Uma atividade depois: s1 acerta tudo, mas é uma avaliação só.
+	gradedActivity(t, f, it.ID, "asm_r1", t0.Add(2*time.Hour), map[string][]float64{"s1": {1, 1}, "s2": {1, 0}})
+	d, _ = f.svc.Get(ctx, ana, it.ID)
+	if got := outcomes(d); got != "s1:isolated_gain s2:insufficient" {
+		t.Fatalf("depois de uma atividade: %s", got)
+	}
+	// Segunda atividade: agora há evidência suficiente (4 questões, 2 avaliações).
+	gradedActivity(t, f, it.ID, "asm_r2", t0.Add(3*time.Hour), map[string][]float64{"s1": {1, 1}, "s2": {1, 1}})
+	d, _ = f.svc.Get(ctx, ana, it.ID)
+	if got := outcomes(d); got != "s1:reached s2:reached" || d.Frozen {
+		t.Fatalf("depois de duas atividades: %s (congelada %v)", got, d.Frozen)
+	}
+	sk := d.Comparison.Skills[0]
+	if sk.Compared != 2 || *sk.BeforeAvg != 25 || *sk.AfterAvg != 87.5 {
+		t.Fatalf("turma = %+v antes %v depois %v", sk, *sk.BeforeAvg, *sk.AfterAvg)
+	}
+	// Concluir congela.
+	done := intervention.StatusDone
+	if _, err := f.svc.Update(ctx, ana, it.ID, interventions.Patch{Status: &done}); err != nil {
+		t.Fatal(err)
+	}
+	// Nota corrigida depois: a intervenção concluída não muda...
+	sub, _ := f.mem.FindSubmissionByID(ctx, tenant, "sub_asm_r2_s1")
+	f.clock.T = t0.Add(4 * time.Hour)
+	if err := sub.GradeItems([]correction.ItemScore{{ItemIndex: 0, Points: 0, Max: 1, QuestionID: "q_asm_r2_0", SkillCodes: []string{"EF07CI02"}},
+		{ItemIndex: 1, Points: 0, Max: 1, QuestionID: "q_asm_r2_1", SkillCodes: []string{"EF07CI02"}}}, "", true, f.clock.T); err != nil {
+		t.Fatal(err)
+	}
+	if err := f.mem.UpdateSubmission(ctx, sub); err != nil {
+		t.Fatal(err)
+	}
+	d, _ = f.svc.Get(ctx, ana, it.ID)
+	if got := outcomes(d); got != "s1:reached s2:reached" || !d.Frozen {
+		t.Fatalf("concluída depois da nova nota: %s (congelada %v)", got, d.Frozen)
+	}
+	// ...e na lista também (resumo congelado, sem ler as notas).
+	list, _ := f.svc.List(ctx, coord, interventions.Filter{})
+	if len(list) != 1 || list[0].Comparison == nil || list[0].Comparison.Skills[0].Counts["reached"] != 2 {
+		t.Fatalf("lista = %+v", list[0].Comparison)
+	}
+	// Reabrir descongela: a nota nova aparece (s1: 2/4 = 50%, hipótese).
+	active := intervention.StatusActive
+	if _, err := f.svc.Update(ctx, ana, it.ID, interventions.Patch{Status: &active}); err != nil {
+		t.Fatal(err)
+	}
+	d, _ = f.svc.Get(ctx, ana, it.ID)
+	if got := outcomes(d); got != "s1:improving s2:reached" || d.Frozen {
+		t.Fatalf("reaberta: %s", got)
 	}
 }

@@ -47,11 +47,15 @@ func TestInterventionRoundTripAndList(t *testing.T) {
 	if err := got.SetStatus(intervention.StatusDone, t0); err != nil {
 		t.Fatal(err)
 	}
+	final := &diagnosis.Snapshot{ClassID: "cls_7a", Subject: "Ciências", SkillCodes: []string{"EF07CI02"}, Criteria: diagnosis.DefaultCriteria(), DiagnosedAt: t0,
+		Students: []diagnosis.SnapshotStudent{{StudentID: "s1", SkillCode: "EF07CI02", Status: diagnosis.StatusAdequate, Percent: 80, Questions: 4, Assessments: 2}}}
+	got.Freeze(final)
 	if err := repo.UpdateIntervention(ctx, got); err != nil {
 		t.Fatal(err)
 	}
 	again, _ := repo.FindInterventionByID(ctx, tenant, "itv_a")
-	if again.Status != intervention.StatusDone || again.ClosedAt == nil || !again.ClosedAt.Equal(t0) || !reflect.DeepEqual(again.Baseline, snap) {
+	if again.Status != intervention.StatusDone || again.ClosedAt == nil || !again.ClosedAt.Equal(t0) || !reflect.DeepEqual(again.Baseline, snap) ||
+		!reflect.DeepEqual(again.Final, final) {
 		t.Fatalf("depois de concluir = %+v", again)
 	}
 	count := func(f ports.InterventionFilter) int {

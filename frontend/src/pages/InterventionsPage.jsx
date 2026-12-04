@@ -8,7 +8,7 @@ import { PanelEmpty, PanelError, PanelLoading } from '../components/PanelState.j
 import { useAsync } from '../hooks/useAsync.js'
 import { usePagination } from '../hooks/usePagination.js'
 import { useRole } from '../hooks/useRole.jsx'
-import { STATUS_FILTERS, interventionDates, interventionMeta, interventionStatus } from '../lib/interventions.js'
+import { STATUS_FILTERS, interventionDates, interventionMeta, interventionStatus, resultLine } from '../lib/interventions.js'
 import './ModulePages.css'
 import './InterventionsPage.css'
 
@@ -87,6 +87,7 @@ export default function InterventionsPage() {
                     <Link className="module-list__title" to={href(`/intervencoes/${it.id}`)}>{it.title}</Link>
                     <p className="module-list__meta">{interventionMeta(it)}</p>
                     <p className="module-list__meta">{interventionDates(it)}</p>
+                    {resultLine(it) && <p className="module-list__meta itv-result" data-testid="itv-result">{resultLine(it)}</p>}
                   </div>
                   <span className={`itv-status itv-status--${st.tone}`}>{st.label}</span>
                 </li>

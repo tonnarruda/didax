@@ -27,6 +27,19 @@ type SnapshotStudent struct {
 	Percent     float64    `json:"percent"`
 	Questions   int        `json:"questions"`
 	Assessments int        `json:"assessments"`
+	// Points e Max são os pontos do aluno na habilidade (F2-09): as médias
+	// da comparação usam o acerto exato, não o Percent já arredondado.
+	// Ausentes nas fotos anteriores à F2-09.
+	Points float64 `json:"points,omitempty"`
+	Max    float64 `json:"max,omitempty"`
+}
+
+// Exact é o acerto sem arredondar quando há pontos; senão, o Percent.
+func (s SnapshotStudent) Exact() float64 {
+	if s.Max > 0 {
+		return s.Points / s.Max * 100
+	}
+	return s.Percent
 }
 
 // Clone copia a foto, sem dividir as listas.

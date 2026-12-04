@@ -148,3 +148,44 @@
   gap: 4px;
   min-width: 0;
 }
+
+/* Antes e depois (F2-09). Os tons seguem o selo de situação do diagnóstico. */
+.itv-status--warn {
+  background: var(--tile-amber-bg);
+  color: #8a5300;
+}
+
+.itv-status--neg {
+  background: #fdeaea;
+  color: #b91c1c;
+}
+
+.itv-summary {
+  margin: 0;
+  font-size: 13.5px;
+  color: var(--text);
+}
+
+.itv-table td,
+.itv-table th {
+  vertical-align: top;
+}
+
+.itv-missing,
+.itv-evidence {
+  display: block;
+  margin-top: 4px;
+  font-size: 12px;
+}
+
+.itv-result {
+  font-weight: var(--w-semibold);
+  color: var(--text);
+}
+
+/* As células da comparação quebram linha (a tabela de relatórios não
+   quebra): em tela estreita, o Resultado e o que falta ficam visíveis. */
+.itv-table td,
+.itv-table th[scope='row'] {
+  white-space: normal;
+}
