@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 
+import { bySubject } from '../lib/classSubjects.js'
 import { searchBNCCSkills } from '../api/lessonPlans.js'
 import { examScope } from '../lib/teacherOptions.js'
 import { IconPlus, IconTrash } from './icons/Icons.jsx'
@@ -60,7 +61,7 @@ export default function GenerateExamForm({
   id = 'generate-exam',
   form,
   setForm,
-  classes = [],
+  classes: rawClasses = [],
   // true enquanto as turmas do professor carregam: disciplina e série travam.
   classesLoading = false,
   showClasses = false,
@@ -68,6 +69,9 @@ export default function GenerateExamForm({
   onSubmit,
 }) {
   // Disciplina, série e turmas vêm das turmas do professor (examScope).
+  // Uma linha por disciplina do usuário na turma (my_subjects), para a
+  // disciplina escolhida casar com a turma que tem outros professores.
+  const classes = useMemo(() => bySubject(rawClasses), [rawClasses])
   const scope = useMemo(
     () => examScope(classes, form, { subjects: SUBJECTS, grades: GRADES }),
     [classes, form.subject, form.grade], // eslint-disable-line react-hooks/exhaustive-deps

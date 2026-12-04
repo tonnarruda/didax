@@ -6,6 +6,7 @@ import { tryRefreshSession } from '../api/client.js'
 import AICreditsCard from '../components/AICreditsCard.jsx'
 import { PanelError, PanelLoading } from '../components/PanelState.jsx'
 import TeacherCreditsCard from '../components/TeacherCreditsCard.jsx'
+import StudentPrivacy from '../components/StudentPrivacy.jsx'
 import TermSettings from '../components/TermSettings.jsx'
 import { Banner, Field, Spinner } from '../components/ui.jsx'
 import { useAsync } from '../hooks/useAsync.js'
@@ -31,6 +32,13 @@ function settingsTabs({ isCoordinator, role }) {
     })
   } else if (role === 'professor') {
     tabs.push({ key: 'creditos', label: 'Créditos de IA', intro: 'Quanto você ainda pode usar da IA neste mês.' })
+  }
+  if (role === 'administrador') {
+    tabs.push({
+      key: 'dados-alunos',
+      label: 'Dados de alunos',
+      intro: 'Pedidos de acesso e de exclusão de dados de alunos (LGPD), e a finalidade de cada dado.',
+    })
   }
   if (isCoordinator) {
     tabs.push({
@@ -122,6 +130,7 @@ export default function SettingsPage() {
         {active.key === 'perfil' && <ProfileSettings />}
         {active.key === 'creditos' && (user?.role === 'professor' ? <TeacherCreditsCard /> : <AICreditsCard />)}
         {active.key === 'ano-letivo' && <TermSettings />}
+        {active.key === 'dados-alunos' && <StudentPrivacy />}
       </div>
     </div>
   )

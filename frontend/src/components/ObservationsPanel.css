@@ -1,0 +1,135 @@
+/* Observações pedagógicas (F2-05). */
+.obs {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.obs__privacy {
+  margin: 0;
+  padding: 10px 14px;
+  border-radius: 10px;
+  background: var(--surface-tuco, #f1effb);
+  font-size: 13px;
+  line-height: 1.5;
+  color: var(--text);
+}
+
+.obs__form,
+.obs__edit {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.obs__label {
+  font-size: 13px;
+  font-weight: var(--w-semibold);
+  color: var(--text-strong);
+}
+
+.obs__text {
+  width: 100%;
+  min-height: 72px;
+  resize: vertical;
+  font: inherit;
+  font-size: 14px;
+  line-height: 1.5;
+  box-sizing: border-box;
+}
+
+.obs__row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.obs .obs__skill {
+  width: 200px;
+  max-width: 100%;
+}
+
+.obs__count {
+  margin-left: auto;
+  font-size: 12px;
+  color: var(--text-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.obs__error {
+  margin: 0;
+  padding: 8px 12px;
+  border-radius: 8px;
+  background: #fde8e8;
+  color: #9f1515;
+  font-size: 13px;
+}
+
+.obs__empty {
+  margin: 0;
+  font-size: 13.5px;
+  color: var(--text-muted);
+}
+
+.obs__list {
+  display: flex;
+  flex-direction: column;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  border-top: 1px solid var(--border-soft);
+}
+
+.obs__item {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 12px 0;
+  border-bottom: 1px solid var(--border-soft);
+}
+
+.obs__meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+  color: var(--text-muted);
+}
+
+.obs__meta strong {
+  color: var(--text-strong);
+}
+
+.obs__chip {
+  padding: 1px 8px;
+  border-radius: 999px;
+  background: #ece8fc;
+  color: #4b3bb0;
+  font-size: 12px;
+  font-weight: var(--w-semibold);
+}
+
+.obs__body {
+  margin: 0;
+  font-size: 14px;
+  line-height: 1.55;
+  color: var(--text);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.obs__actions {
+  display: flex;
+  gap: 6px;
+}
+
+.obs__actions .btn {
+  padding: 4px 12px;
+  font-size: 13px;
+}
+
+.obs__danger {
+  color: #9f1515;
+}

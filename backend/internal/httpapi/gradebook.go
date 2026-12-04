@@ -5,6 +5,7 @@ import (
 	"strconv"
 
 	"github.com/tonnarruda/didax/backend/internal/app/terms"
+	"github.com/tonnarruda/didax/backend/internal/domain/diagnosis"
 	"github.com/tonnarruda/didax/backend/internal/domain/lessonplan"
 	"github.com/tonnarruda/didax/backend/internal/domain/term"
 )
@@ -21,6 +22,8 @@ type termResponse struct {
 	Periods       []periodJSON `json:"periods"`
 	MinGrade      float64      `json:"min_grade"`
 	MinAttendance float64      `json:"min_attendance"`
+	// Diagnosis são os critérios do diagnóstico por habilidade (F2-02).
+	Diagnosis diagnosis.Criteria `json:"diagnosis"`
 	// Custom é falso quando a escola usa o padrão (4 bimestres).
 	Custom bool `json:"custom"`
 	// CurrentPeriodID é o período de hoje, quando o ano pedido é o atual.
@@ -31,10 +34,12 @@ type termRequest struct {
 	Periods       []periodJSON `json:"periods"`
 	MinGrade      float64      `json:"min_grade"`
 	MinAttendance float64      `json:"min_attendance"`
+	// Diagnosis ausente mantém os critérios atuais.
+	Diagnosis *diagnosis.Criteria `json:"diagnosis,omitempty"`
 }
 
 func (s *Server) termResponse(t *term.Term) termResponse {
-	out := termResponse{Year: t.Year, MinGrade: t.MinGrade, MinAttendance: t.MinAttendance, Custom: t.Custom, Periods: []periodJSON{}}
+	out := termResponse{Year: t.Year, MinGrade: t.MinGrade, MinAttendance: t.MinAttendance, Diagnosis: t.Diagnosis.OrDefault(), Custom: t.Custom, Periods: []periodJSON{}}
 	for _, p := range t.Periods {
 		out.Periods = append(out.Periods, periodJSON{ID: p.ID, Name: p.Name, Start: p.Start, End: p.End})
 	}
@@ -87,7 +92,7 @@ func (s *Server) putTerm(w http.ResponseWriter, r *http.Request) {
 		s.writeError(w, r, err)
 		return
 	}
-	in := terms.UpdateInput{MinGrade: req.MinGrade, MinAttendance: req.MinAttendance}
+	in := terms.UpdateInput{MinGrade: req.MinGrade, MinAttendance: req.MinAttendance, Diagnosis: req.Diagnosis}
 	for _, p := range req.Periods {
 		in.Periods = append(in.Periods, term.Period{Name: p.Name, Start: p.Start, End: p.End})
 	}

@@ -1,3 +1,4 @@
+import { uniqueById } from '../lib/classSubjects.js'
 import { useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
 
@@ -27,7 +28,7 @@ export default function SequenceDialog({ annualId, info, period, periodIndex, un
     () => classes.filter((c) => same(c.subject, info.subject) && same(c.grade, info.grade)),
     [classes, info.subject, info.grade],
   )
-  const options = fitting.length ? fitting : classes
+  const options = uniqueById(fitting.length ? fitting : classes)
   const today = isoDay(new Date())
   const [classId, setClassId] = useState(options[0]?.id ?? '')
   const [count, setCount] = useState(Math.min(Math.max(unit.lessons || 1, 1), MAX_LESSONS))

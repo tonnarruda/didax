@@ -8,6 +8,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/tonnarruda/didax/backend/internal/domain/diagnosis"
 	"github.com/tonnarruda/didax/backend/internal/domain/lessonplan"
 )
 
@@ -40,6 +41,9 @@ type Term struct {
 	Periods       []Period
 	MinGrade      float64
 	MinAttendance float64
+	// Diagnosis são os critérios do diagnóstico por habilidade (F2-02, D2).
+	// Zerado (registro anterior) vale o padrão.
+	Diagnosis diagnosis.Criteria
 	// Custom indica que a coordenação salvou a configuração; falso é o padrão.
 	Custom    bool
 	UpdatedAt time.Time
@@ -60,7 +64,7 @@ func Default(tenantID string, year int) *Term {
 			{ID: PeriodID(year, 3), Name: "3º bimestre", Start: d(7, 1), End: d(9, 30)},
 			{ID: PeriodID(year, 4), Name: "4º bimestre", Start: d(10, 1), End: d(12, 20)},
 		},
-		MinGrade: DefaultMinGrade, MinAttendance: DefaultMinAttendance,
+		MinGrade: DefaultMinGrade, MinAttendance: DefaultMinAttendance, Diagnosis: diagnosis.DefaultCriteria(),
 	}
 }
 
@@ -107,6 +111,10 @@ func (t *Term) Validate() error {
 	}
 	if t.MinAttendance < 0 || t.MinAttendance > 100 {
 		return invalid("min_attendance", "range", "a frequência mínima vai de 0 a 100%")
+	}
+	t.Diagnosis = t.Diagnosis.OrDefault()
+	if err := t.Diagnosis.Validate(); err != nil {
+		return err
 	}
 	for i := range t.Periods {
 		p := &t.Periods[i]

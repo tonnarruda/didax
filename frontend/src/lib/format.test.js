@@ -5,6 +5,7 @@ import {
   completeness,
   countsByDefault,
   countsForGrade,
+  gradeHint,
   durationLabel,
   greetingFor,
   greetingName,
@@ -139,5 +140,15 @@ describe('countsForGrade', () => {
     assert.equal(countsForGrade('simulado', true), true)
     assert.equal(countsForGrade('prova', false), false)
     assert.equal(countsForGrade('prova', undefined), true)
+  })
+})
+
+describe('gradeHint', () => {
+  it('segue a escolha do professor, não só o tipo', () => {
+    assert.equal(gradeHint('prova', null), 'A nota entra na média do aluno.')
+    // Recuperação (F2-07): atividade marcada como fora da média.
+    assert.equal(gradeHint('atividade', false), 'A nota não entra na média do aluno.')
+    assert.equal(gradeHint('simulado', null), 'Simulado é treino: por padrão a nota não entra na média.')
+    assert.equal(gradeHint('simulado', true), 'A nota entra na média do aluno.')
   })
 })

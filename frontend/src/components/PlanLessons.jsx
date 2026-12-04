@@ -1,3 +1,4 @@
+import { uniqueById } from '../lib/classSubjects.js'
 import { useEffect, useState } from 'react'
 
 import { listLessons, recordLesson, scheduleLesson, unscheduleLesson } from '../api/lessonPlans.js'
@@ -29,7 +30,7 @@ export default function PlanLessons({ planId, classes: allClasses, subject, grad
   const fitting = allClasses.filter(
     (c) => (same(c.subject, subject) && same(c.grade, grade)) || planClassIds.includes(c.id),
   )
-  const classes = fitting.length ? fitting : allClasses
+  const classes = uniqueById(fitting.length ? fitting : allClasses)
   const [items, setItems] = useState(null)
   const [classId, setClassId] = useState('')
   const [date, setDate] = useState(() => isoDay(new Date()))

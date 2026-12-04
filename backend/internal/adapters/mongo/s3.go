@@ -22,14 +22,16 @@ const (
 )
 
 type materialDoc struct {
-	ID             string          `bson:"_id"`
-	TenantID       string          `bson:"tenant_id"`
-	OwnerID        string          `bson:"owner_id"`
-	Title          string          `bson:"title"`
-	Type           material.Type   `bson:"type"`
-	Subject        string          `bson:"subject"`
-	Grade          string          `bson:"grade"`
-	ClassIDs       []string        `bson:"class_ids"`
+	ID       string        `bson:"_id"`
+	TenantID string        `bson:"tenant_id"`
+	OwnerID  string        `bson:"owner_id"`
+	Title    string        `bson:"title"`
+	Type     material.Type `bson:"type"`
+	Subject  string        `bson:"subject"`
+	Grade    string        `bson:"grade"`
+	ClassIDs []string      `bson:"class_ids"`
+	// StudentIDs: material direcionado (F2-06); ausente é a turma inteira.
+	StudentIDs     []string        `bson:"student_ids,omitempty"`
 	Status         material.Status `bson:"status"`
 	Origin         material.Origin `bson:"origin"`
 	SourcePlanID   string          `bson:"source_plan_id,omitempty"`
@@ -38,6 +40,7 @@ type materialDoc struct {
 	Body           string          `bson:"body"`
 	Slides         []slideDoc      `bson:"slides,omitempty"`
 	Theme          material.Theme  `bson:"theme,omitempty"`
+	AITrack        *aiTrackDoc     `bson:"ai_track,omitempty"`
 	CreatedAt      time.Time       `bson:"created_at"`
 	UpdatedAt      time.Time       `bson:"updated_at"`
 }
@@ -284,9 +287,9 @@ func toMaterialDoc(v *material.Material) materialDoc {
 	}
 	return materialDoc{
 		ID: v.ID, TenantID: v.TenantID, OwnerID: v.OwnerID, Title: v.Title, Type: v.Type,
-		Subject: v.Subject, Grade: v.Grade, ClassIDs: v.ClassIDs, Status: v.Status, Origin: v.Origin,
+		Subject: v.Subject, Grade: v.Grade, ClassIDs: v.ClassIDs, StudentIDs: v.StudentIDs, Status: v.Status, Origin: v.Origin,
 		SourcePlanID: v.SourcePlanID, IdempotencyKey: v.IdempotencyKey, Outline: v.Outline, Body: v.Body,
-		Slides: slides, Theme: v.Theme, CreatedAt: v.CreatedAt, UpdatedAt: v.UpdatedAt,
+		Slides: slides, Theme: v.Theme, AITrack: toAITrackDoc(v.AITrack), CreatedAt: v.CreatedAt, UpdatedAt: v.UpdatedAt,
 	}
 }
 func fromMaterialDoc(d materialDoc) *material.Material {
@@ -296,9 +299,9 @@ func fromMaterialDoc(d materialDoc) *material.Material {
 	}
 	return &material.Material{
 		ID: d.ID, TenantID: d.TenantID, OwnerID: d.OwnerID, Title: d.Title, Type: d.Type,
-		Subject: d.Subject, Grade: d.Grade, ClassIDs: d.ClassIDs, Status: d.Status, Origin: d.Origin,
+		Subject: d.Subject, Grade: d.Grade, ClassIDs: d.ClassIDs, StudentIDs: d.StudentIDs, Status: d.Status, Origin: d.Origin,
 		SourcePlanID: d.SourcePlanID, IdempotencyKey: d.IdempotencyKey, Outline: d.Outline, Body: d.Body,
-		Slides: slides, Theme: d.Theme, CreatedAt: d.CreatedAt, UpdatedAt: d.UpdatedAt,
+		Slides: slides, Theme: d.Theme, AITrack: fromAITrackDoc(d.AITrack), CreatedAt: d.CreatedAt, UpdatedAt: d.UpdatedAt,
 	}
 }
 func toSubmissionDoc(v *correction.Submission) submissionDoc {

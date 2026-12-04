@@ -18,11 +18,21 @@ Cada decisão bloqueia as tarefas indicadas.
 - [x] **D1. Banco de dados para a parte analítica: Mongo** (2026-12-03).
   - **Consequência:** F1-08 e F2-01 usam coleções de fatos pré-calculadas, atualizadas quando uma correção muda, em vez de calcular tudo a cada consulta.
   - **Revisto na F1-08 (2026-12-03):** a F1-08 calcula na hora, sem coleção de fatos. Medido no Mongo com 1.500 alunos e 60 mil envios: p95 de 0,2 s no período e no ano (meta: 3 s). A leitura é uma projeção só com nota, aluno, turma e avaliação, pelo índice `tenant_id + assessment_id`. A coleção de fatos volta à mesa se a medição passar de 1 s ou na F2-01 (diagnóstico por habilidade, que lê nota por questão).
+  - **F2-01 (2026-12-04):** o desempenho por habilidade também é calculado na hora, sem coleção de fatos. Medido: a coleção ocuparia cerca de 190 MB numa escola de 1.000 alunos e não lia mais rápido (ver F2-01).
 - [x] **D2. Critérios pedagógicos padrão: aprovados pelo produto** (2026-12-03). Todos podem ser ajustados por escola. Bloqueia F1-07 e F2-02.
   - **Aluno em atenção:** média abaixo de **6,0** no período.
   - **Evidência suficiente:** **3 ou mais questões em 2 ou mais avaliações** da habilidade. Abaixo disso, o resultado é "evidência insuficiente".
   - **Dificuldade identificada:** acerto abaixo de **50%**, com evidência suficiente.
   - **Hipótese de dificuldade:** acerto abaixo de 50% sem evidência suficiente, ou acerto entre **50% e 70%**.
+  - **Ajuste (2026-12-04), decidido pelo produto:** abaixo da evidência suficiente o resultado é **sempre** "evidência insuficiente", qualquer que seja o acerto.
+    - **Por quê:** a redação original dizia que acerto abaixo de 50% sem evidência suficiente era "hipótese", e ao mesmo tempo que sem evidência suficiente o resultado era "evidência insuficiente". Pela primeira leitura, uma única questão errada sinalizaria o aluno, o que o PRD §7.1 proíbe.
+    - "Hipótese" fica só para acerto entre 50% e 70% com evidência suficiente.
+  - **Nível de confiança (2026-12-04), decidido pelo produto:** baixa sem evidência suficiente; **alta** a partir de **6 questões em 3 avaliações**; média no meio. O 6/3 também entra na validação com a escola piloto.
+  - **Outras definições (2026-12-04):**
+    - acima de 70% é "adequado";
+    - o recorte padrão é o ano letivo inteiro;
+    - simulados e avaliações que não contam para a nota entram;
+    - na turma e na escola, a evidência conta questões e avaliações distintas do recorte, não respostas.
   - **Pendente:** validação pedagógica com a coordenação da escola piloto antes de o diagnóstico (F2-02) ir para produção (PRD §15).
   - Todos os valores podem ser ajustados por escola.
 - [x] **D3. Diretor vê a escola inteira; o coordenador vê só as turmas sob sua responsabilidade** (2026-12-03).
@@ -535,42 +545,358 @@ São riscos que já existem em produção, ou que bloqueiam as fases seguintes. 
 
 ## Fase 2: Diagnóstico e recuperação (P0, o diferencial)
 
-- [ ] **F2-01 · Fato de desempenho por habilidade** · G · depende de D1, F0-08 e F1-17
-  - Um registro por aluno × avaliação × questão × habilidade, com pontos, máximo, peso, data e período.
-  - Recalculado quando uma correção muda.
-  - Submissões `sem_detalhe` e habilidades não confirmadas ficam de fora (PRD §7.1).
-- [ ] **F2-02 · Motor de diagnóstico** · G · depende de D2
-  - Usa as regras do PRD §7.1: número mínimo de evidências, ponderação, nível de confiança, e a distinção entre `hipótese`, `dificuldade identificada` e `evidência insuficiente`.
-  - As regras são funções puras do domínio, com testes em tabela.
-  - Cada diagnóstico guarda as evidências usadas.
-  - **Aceite:** um teste de falsificação garante que uma única resposta errada nunca vira "dificuldade identificada".
-- [ ] **F2-03 · Telas de diagnóstico** · G
-  - **Por turma:** habilidades abaixo do critério.
-  - **Por aluno:** histórico de cada habilidade.
-  - **Na escola:** turmas com a mesma dificuldade.
-  - Em todas, é possível chegar às avaliações e questões que contribuíram.
-- [ ] **F2-04 · Lista de alunos em atenção por habilidade** · M
-  - Agrupada por habilidade, com filtros por turma, disciplina e período.
-  - Cada aluno sinalizado mostra as evidências.
-- [ ] **F2-05 · Observação pedagógica sobre o aluno** · M
-  - Nova entidade, que é dado sensível de menor (LGPD).
-  - Só professores da turma e a coordenação acessam, e todo acesso é auditado (F0-06).
-- [ ] **F2-06 · Atividade direcionada a alunos ou grupos** · M
-  - Avaliações e materiais passam a aceitar uma lista de `StudentIDs` além de `ClassIDs` (`domain/assessment/assessment.go:59`).
-  - O aluno fora da lista não vê a atividade.
-- [ ] **F2-07 · Recuperação gerada a partir do diagnóstico** · M · depende de F2-02 e F2-06
-  - Reaproveitar `Assessments.Generate`, que já aceita habilidades, dificuldade e quantidade (`app/assessments/service.go:251`).
-  - A atividade gerada guarda `DiagnosisID` e nasce como rascunho, que o professor aprova.
-- [ ] **F2-08 · Entidade Intervenção** · M
-  - Junta o diagnóstico de origem, os alunos, as atividades, o responsável e a situação.
-  - O coordenador acompanha as intervenções.
-- [ ] **F2-09 · Reavaliação e comparação antes/depois** · G · depende de F2-08
-  - Compara cada habilidade antes e depois da intervenção, no nível do aluno e no da turma.
-  - **Regra:** uma melhora isolada não conta como domínio da habilidade.
-  - O resultado original é preservado.
-- [ ] **F2-10 · Indicadores de qualidade da IA** · M
-  - Taxa de aprovação, taxa de edição antes de publicar e taxa de uso efetivo do que foi gerado (PRD §11).
-  - O custo por funcionalidade já existe em `domain/usage`.
+- [x] **F2-01 · Fato de desempenho por habilidade** · G · depende de D1, F0-08 e F1-17
+  - [x] **Domínio:** `correction.SkillFacts` (`domain/correction/skill_fact.go`), um fato por aluno × avaliação × questão × habilidade.
+    - Cada fato traz pontos, máximo (o peso da questão) e o momento da correção (`graded_at`).
+    - Só entra correção concluída com detalhe e cópia das habilidades (`HasItemDetail`, F0-08), e só `skill_codes` confirmados (a sugestão da IA fica fora, F1-17).
+    - Questão sem habilidade não gera fato; código repetido ou vazio na mesma questão gera um fato só.
+  - [x] **Decisão (2026-12-04): os fatos não são gravados.** Saem sempre das correções, na leitura (`ports.SkillFactReader.ListSkillFacts`, em `adapters/mongo/skill_facts.go`).
+    - **Medição que decidiu** (escola de 1.020 alunos, 12 disciplinas, 4 bimestres, prova de 8 questões e trabalho de 1; 97.920 correções, 538.560 fatos; Mongo local):
+
+      | | Coleção de fatos gravada | Leitura direta |
+      |---|---|---|
+      | Espaço novo | 159 MB de dados (14,5 MB em disco) + 33 MB de índices | 3 a 5 MB de índices |
+      | Turma, p95 | 56 ms | 25 a 31 ms |
+      | Aluno, p95 | 2 ms | 2 ms |
+      | Habilidade na escola, p95 | 9 ms | 27 ms |
+
+    - **Por quê:** a coleção era uma segunda cópia das notas por questão, que já estão na correção desde a F0-08. Ela exigiria sincronia a cada gravação e uma reconstrução para quando as duas divergissem. Lida da correção, a nota nunca fica desatualizada.
+    - **Período, disciplina e tipo não entram no fato.** São lidos da avaliação, como a F1-08 já faz: o período depende do calendário do ano letivo, que pode mudar depois da correção.
+    - **Consequência para a F2-02:** o motor lê as avaliações do recorte e junta com os fatos pelo `assessment_id`. As correções de avaliação apagada continuam no banco e saem nessa junção.
+    - **Não medido:** o M0 (compartilhado, mais lento que o local) e o diagnóstico da escola inteira de uma vez, que leria todas as correções. Se a F2-03 precisar desse recorte, a soma vai para o banco (agregação).
+  - [x] **Leitura:** uma consulta só, que traz das correções apenas a nota por questão, sem respostas, devolutiva nem comentários. Filtros por avaliação, turma, aluno e habilidade, que se combinam com E.
+    - Três índices novos nas correções: `tenant_id + class_id`, `tenant_id + student_id` e `tenant_id + item_scores.skill_codes` (multichave). O recorte por avaliação usa o índice da F1-08.
+    - O memrepo monta os fatos do mesmo jeito, a partir das correções guardadas.
+  - [x] Testes:
+    - domínio (`skill_fact_test.go`): o que entra, o que fica fora, e a soma dos fatos igual à da F1-14 para a mesma avaliação;
+    - Mongo e memrepo com o mesmo roteiro (`skill_facts_test.go`): pendente → sugestão da IA → corrigida → corrigida de novo → outra escola → aluno revinculado → reaberta;
+    - o fato lido do banco igual ao da correção inteira;
+    - carga (`skill_facts_perf_test.go`): contagem exata de fatos, p95 abaixo de 1 s e a existência dos três índices.
+    - **Falsificação executada:** sem a questão na projeção, "fato igual ao da correção" falha. Sem recortar a habilidade pedida, "filtro por habilidade" falha. Sem o índice multichave, o teste de carga falha.
+
+- [~] **F2-02 · Motor de diagnóstico** · G · depende de D2 · **pronto; falta a validação pedagógica para ir a produção**
+  - [x] **Domínio:** pacote `domain/diagnosis`, com funções puras.
+    - `Criteria.Classify` aplica as regras da D2 com o ajuste de 2026-12-04.
+    - `Summarize` junta os fatos da F2-01 por habilidade. O acerto é ponderado pelo peso de cada questão, e a evidência conta questões e avaliações distintas do recorte.
+    - A ordem é de gravidade: dificuldade, hipótese, evidência insuficiente, adequado; depois o menor acerto.
+    - Cada resultado traz as evidências usadas: avaliação, questão, pontos, máximo e alunos.
+  - [x] **Critérios ajustáveis por escola, no ano letivo** (`term.Term.Diagnosis`).
+    - Ano letivo gravado antes da F2-02 lê o padrão.
+    - `PUT /v1/terms/{year}` aceita `diagnosis` opcional. Sem o campo, os critérios atuais ficam, porque a tela do ano letivo ainda não os envia.
+    - A validação recusa critério que deixaria uma resposta isolada sinalizar (mínimo de 2 questões).
+    - A alteração entra no histórico da escola (F0-06).
+    - **Sem tela para editar ainda:** a escola usa o padrão até a F2-03 ou uma tarefa própria.
+  - [x] **Serviço:** `analytics.Diagnose`, sobre o mesmo recorte de acesso dos indicadores.
+    - O recorte (`resolve`) foi extraído de `Compute`, que continua igual: os testes dos indicadores passam sem mudança.
+    - Professor vê as disciplinas dele nas turmas dele; coordenação, as turmas atribuídas; direção, a escola; aluno recebe 403.
+    - Avaliação aplicada em duas turmas: quem vê uma só não recebe os fatos da outra.
+  - [x] **API:** `GET /v1/diagnosis?period=&class_id=&subject=&student_id=&skill=`, documentada no OpenAPI.
+    - Devolve o recorte inteiro (`skills`), cada turma (`classes`) e, com turma ou aluno pedidos, cada aluno (`students`).
+    - **As evidências só vêm com `skill=`**, que é o detalhamento de uma habilidade. Com todas as habilidades, a resposta da escola passava de 5,5 MB.
+  - [x] **Medição** (escola de 1.020 alunos, 538.560 fatos, 240 habilidades; Mongo local):
+
+    | Recorte | Tempo (pior de 5) | Resposta | Com gzip |
+    |---|---|---|---|
+    | Escola, ano todo | 1,3 s | 1,7 MB | 48 KB |
+    | Escola, um bimestre | 0,3 s | 0,7 MB | 11 KB |
+    | Turma, ano todo, com alunos | 0,1 s | 1,2 MB | 30 KB |
+
+    - [x] **A API não comprimia as respostas.** Ligado na F2-03: gzip para JSON (`httpapi/compress.go`). Não verifiquei se o Render ou a Vercel também comprimem no caminho.
+    - **Não medido no M0**, que é mais lento que o Mongo local. A escola inteira no ano é o caso a vigiar.
+  - [x] Testes:
+    - domínio: tabela de classificação com as fronteiras (50% e 70% exatos), ponderação, contagem de questões no grupo, ordem, peso zero e validação dos critérios;
+    - serviço: escola, turma com alunos, período, aluno, filtro de habilidade, critérios da escola, acesso (aluno, coordenação com uma turma, outra escola) e avaliação compartilhada entre turmas;
+    - critérios no ano letivo (Mongo e HTTP), rota HTTP e carga.
+    - **Aceite:** `TestSingleWrongAnswerNeverFlags` mostra que uma resposta errada isolada nunca sinaliza, com qualquer peso e com os critérios mais frouxos que a validação aceita.
+    - **Falsificação executada, cinco mutações, todas pegas:**
+      - sem exigir evidência, o aceite falha;
+      - sem o mínimo de avaliações, a tabela falha;
+      - sem o recorte avaliação × turma, o teste da avaliação compartilhada falha (esse teste foi criado porque a mutação passou na primeira rodada);
+      - ignorando os critérios da escola, o teste de critérios falha;
+      - salvar o ano sem critérios e perder os ajustados faz o teste HTTP falhar.
+- [x] **F2-03 · Telas de diagnóstico** · G
+  - [x] **Página "Diagnóstico"** (`pages/DiagnosisPage.jsx`), no menu do professor, da coordenação e da direção, abaixo de Relatórios. Tem três visões, com filtros de período (padrão: ano todo) e disciplina.
+    - **Escola** ("Minhas turmas" para o professor): contagem por situação e a tabela **Turmas com a mesma dificuldade**.
+      - Cada habilidade sinalizada em alguma turma traz as turmas em dificuldade e em hipótese, com o acerto de cada uma.
+      - A ordem é: mais turmas em dificuldade, depois mais em hipótese, depois o menor acerto.
+      - Clicar na turma abre a visão Turma.
+    - **Turma:** **Habilidades abaixo do critério**, com a situação da turma e os alunos em dificuldade e em hipótese em cada habilidade. Entra também a habilidade em que a turma vai bem e algum aluno não. Clicar no aluno abre a visão Aluno.
+    - **Aluno:** **Histórico de cada habilidade**: o ano e cada bimestre. Um bimestre sozinho costuma ficar em "evidência insuficiente", e a tela diz isso.
+    - **Evidências:** em todas as visões, o código da habilidade abre um modal com as avaliações e questões que deram o resultado (pontos, acerto e alunos), com link para a avaliação.
+  - [x] Na aba **Desempenho** da turma, um atalho para o diagnóstico dela.
+  - [x] **API:** o diagnóstico passou a trazer as opções de filtro, o nome do aluno e, com `student_id`, o histórico período a período (`history`).
+  - [x] **Compressão:** gzip para respostas JSON de quem aceita (`httpapi/compress.go`). SSE, PDF e respostas vazias passam sem compressão.
+  - [x] Testes:
+    - `lib/diagnosis.test.js`: rótulos, turmas com a mesma dificuldade, alunos por habilidade, histórico e evidências;
+    - serviço: histórico, nome do aluno e opções;
+    - `compress_test.go`: JSON comprimido, `gzip;q=0` recusa, SSE com flush, PDF e 204 intactos.
+  - [x] **Verificação no navegador (04/12/2026, banco local com 3 turmas, 18 alunos e 120 correções), 11 casos:** os números da tela batem com um oráculo Python independente, que lê as correções cruas.
+    - **Corrigido no teste:** durante a carga de um recorte novo, a tela mostrava os números do anterior com o rótulo novo (a turma 7º A com os números da escola). Agora ela só desenha a resposta do recorte pedido.
+    - **Corrigido no teste:** o plural de "As outras 1 habilidades" e o "·" que começava linha em células estreitas.
+  - [ ] **Tela para a escola editar os critérios do diagnóstico.** A API já aceita (`PUT /v1/terms/{year}` com `diagnosis`); falta a seção em Configurações → Ano letivo.
+- [x] **F2-04 · Lista de alunos em atenção por habilidade** · M
+  - [x] **Serviço:** `analytics.Attention`, com o mesmo recorte de acesso do diagnóstico.
+    - O carregador do diagnóstico foi extraído (`loadDiagnosis`) e é usado pelos dois.
+    - Cada aluno é diagnosticado sozinho, com as regras da F2-02: uma resposta errada isolada nunca o coloca na lista.
+    - Os grupos são por habilidade, atravessando as turmas, da habilidade com mais alunos em dificuldade para a com menos.
+    - **Recorrência** (PRD §7.2, "dificuldades recorrentes"): quantas habilidades do aluno estão em dificuldade e em hipótese no recorte. O filtro de habilidade escolhe o grupo, mas não reduz a recorrência.
+  - [x] **API:** `GET /v1/diagnosis/attention?period=&class_id=&subject=&skill=&status=difficulty`, documentada no OpenAPI. As evidências de um aluno vêm de `/v1/diagnosis?student_id=&skill=`.
+  - [x] **Tela:** aba **Alunos em atenção** no Diagnóstico, com filtros de período, turma, disciplina e "Mostrar" (dificuldade e hipótese, ou só dificuldade).
+    - **Resumo** ("12 de 30 alunos com correção estão em atenção").
+    - **Dificuldades recorrentes:** os 10 primeiros, com "mostrar todos".
+    - **Por habilidade:** grupos fechados que montam a tabela só ao abrir.
+    - Cada aluno tem "Ver questões", com as respostas dele, e o nome abre o histórico.
+  - [x] **Medição** (escola de 1.020 alunos, pior caso sintético com todos sinalizados):
+    - escola inteira em 1,2 s;
+    - 10,4 MB de JSON, ou 180 KB com gzip;
+    - turma em 0,08 s.
+    - A tela não monta todas as tabelas de uma vez.
+  - [x] Testes:
+    - serviço: grupos, ordem, recorrência, "só dificuldade", filtro de habilidade sem reduzir a recorrência, período, acesso;
+    - HTTP: status inválido dá 422, aluno dá 403;
+    - `diagnosis.test.js` e carga.
+  - [x] **Verificação no navegador (04/12/2026), 8 casos:** a API e a tela batem com o oráculo Python independente.
+    - **Corrigido no teste:** a 768 px, a tabela do grupo se espremia (a recorrência virava uma palavra por linha).
+    - **Corrigido no teste:** a página rolava na horizontal porque o `.sr-only` do cabeçalho se ancorava no documento.
+    - **Corrigido no teste:** faltava a seta indicando que o grupo abre.
+  - [ ] **Não verificado:** os outros usos de `.sr-only` dentro de tabela com rolagem (por exemplo, o boletim da turma) podem ter o mesmo vazamento em tela estreita.
+  - A observação pedagógica sobre o aluno (PRD §7.2) é a F2-05.
+- [x] **F2-05 · Observação pedagógica sobre o aluno** · M
+  - [x] **Entidade** `domain/observation`: texto de 1 a 2.000 caracteres, habilidade BNCC opcional, autor, turma e aluno.
+    - Coleção `student_observations`.
+  - [x] **Acesso** (`access.Observation`):
+    - os professores da turma (qualquer disciplina) e a coordenação, com o recorte das turmas atribuídas, leem e escrevem;
+    - só o autor edita ou apaga;
+    - direção, administração e aluno recebem 403;
+    - quem não tem vínculo com a turma recebe 404, para não saber que o aluno existe.
+  - [x] **Todo acesso é auditado:**
+    - ler, registrar, alterar e apagar entram no histórico da escola, mesmo sem campo alterado;
+    - o alvo é o aluno, e a anonimização troca o nome pelo código;
+    - **o texto nunca vai para o histórico.**
+  - [x] **LGPD (F4-03):** as observações entram na exportação e são **apagadas** na anonimização e na exclusão, porque não fazem parte do registro escolar obrigatório. Ganharam categoria própria no registro de finalidade e base legal.
+    - **Exceção deliberada:** a administração, que não vê o painel, recebe as observações na exportação, porque é ela quem atende o pedido do titular.
+  - [x] **API:**
+    - `GET` e `POST /v1/classes/{id}/students/{studentId}/observations` (com `Cache-Control: no-store`);
+    - `PATCH` e `DELETE /v1/observations/{id}`;
+    - documentadas no OpenAPI.
+  - [x] **Tela:** painel **Observações pedagógicas** na visão Aluno do Diagnóstico, só para professor e coordenação.
+    - Um aviso de privacidade orienta a não registrar dados de saúde, família ou religião sem necessidade pedagógica.
+    - Tem contador de caracteres, habilidade opcional e editar e apagar só nas observações próprias.
+  - [x] Testes:
+    - domínio;
+    - serviço com o gravador de histórico real (não um falso): professores da turma compartilham, outro professor não acessa, coordenação com recorte, papéis recusados, cada acesso no histórico sem o texto;
+    - Mongo: ida e volta, e a parte LGPD na anonimização;
+    - HTTP: ciclo completo e histórico.
+    - **Falsificação executada, cinco mutações, todas pegas:** qualquer professor acessa; edição sem conferir o autor; leitura fora do histórico; texto no histórico; anonimização que não apaga as observações.
+  - [x] **Verificação no navegador (04/12/2026), 7 casos.**
+    - **Corrigido no teste:** depois de gravar, o painel recarregava a lista, e cada gravação virava também uma linha "leu" no histórico.
+  - [ ] **Não verificado:** o volume do histórico em produção, porque cada abertura do painel grava uma linha. Se ficar barulhento, agrupar as leituras por pessoa, aluno e dia, sem perder o "quem leu".
+- [x] **F2-06 · Atividade direcionada a alunos ou grupos** · M
+  - [x] **Domínio:** avaliação e material ganham `StudentIDs`.
+    - Lista vazia é a turma inteira, o comportamento de antes, sem migração.
+    - `VisibleTo(aluno)` é a regra única.
+    - Aluno escolhido sem turma é recusado (`requires_class`).
+  - [x] **Quem fica de fora não vê nem age:**
+    - lista e detalhe do aluno (404 pelo link direto);
+    - início do aluno (o que tenho para hoje, avaliações recentes, materiais);
+    - envio do aluno (404);
+    - lançamento de nota pelo professor (422 `not_targeted`);
+    - importação de digitalização;
+    - boletim: a atividade some da linha de quem não recebeu, e a média dele não muda, porque o boletim já ignorava a falta de envio (BL-04).
+  - [x] **Validação:** todo aluno escolhido precisa estar matriculado numa das turmas da atividade (422 `not_enrolled`). Trocar a turma sem trocar os alunos também é recusado.
+  - [x] **Privacidade:** a resposta ao aluno não traz a lista de alunos.
+  - [x] **Nota:** mudar a lista de alunos conta como mudança de nota para a trava de bimestre fechado (`touchesGrade`).
+  - [x] **Tela:** campo **Quem recebe** ("Toda a turma" ou "Só alguns alunos", com checklist e contador) nos editores de avaliação e de material.
+    - As listas da professora mostram "para N alunos".
+    - Desmarcar a turma tira os alunos dela.
+    - A importação de digitalização só oferece quem recebeu.
+  - [x] Testes:
+    - domínio;
+    - serviço ponta a ponta em memória (`app/targeting`): avaliação, material, matrícula, boletim;
+    - Mongo: ida e volta;
+    - frontend: `lib/targeting`.
+    - **Falsificação executada, oito mutações, todas pegas:** lista do aluno, envio do aluno, lançamento do professor, material, boletim, início do aluno, conferência de matrícula, lista vazando na resposta ao aluno.
+  - [x] **Verificação no navegador (04/12/2026), 6 casos, todos PASS:** professora, dois alunos (um na lista, outro fora) e 768 px.
+  - [ ] **Fora do escopo, registrado:**
+    - As rotas de avaliação e material não estão no OpenAPI (pendência da F0-09). O campo `student_ids` também não está.
+    - O indicador "sem nota" de analytics (`WithoutGrade`) não foi alterado. Conferir se conta como pendente quem não recebeu a atividade.
+  - [ ] **Achado no teste, que já existia antes da F2-06:**
+    - **Aluno anonimizado (F4-03) no seletor:** resolvido em 04/12/2026 (decisão: "esconde"). Ver a nota da F4-03.
+  - [x] **Disciplina juntada nas telas de criação (corrigido logo depois da F2-06).** A API de turmas devolvia `subject` como o rótulo juntado ("Ciências, Matemática"), e a professora de Ciências via essa string como disciplina única no editor de material.
+    - **Afetava:** toda turma com mais de um professor (desde a F1-02), nestas telas:
+      - editor de material;
+      - assistente de plano;
+      - editor de plano (turmas do plano, aulas, sequência);
+      - gerar prova ou questões com IA.
+    - **Correção:**
+      - a turma ganha `my_subjects`: as disciplinas do professor nela; para coordenação e direção, todas;
+      - as telas usam `bySubject`, uma linha por disciplina;
+      - o rótulo juntado continua na tela de Turmas.
+    - **Testes:** HTTP (Beto, Ana e administração) e `lib/classSubjects`, com falsificação nos dois.
+    - **Navegador:** a Ana vê só Ciências, e o Beto só Matemática, no material e no gerar prova.
+    - [ ] **Não verificado:** materiais e planos já gravados com a disciplina juntada. Contar em produção antes de decidir se corrige os dados.
+- [x] **F2-07 · Recuperação gerada a partir do diagnóstico** · M · depende de F2-02 e F2-06
+  - [x] **Origem: a foto do diagnóstico, em vez de `DiagnosisID`.** O diagnóstico não é gravado: é recalculado a cada leitura (F2-02), então não havia ID para guardar.
+    - A atividade guarda `assessment.Recovery`: turma, disciplina, período, habilidades, a situação de cada aluno (situação, confiança, acerto, questões e avaliações), os critérios da escola e a data.
+    - É o "resultado original" que a F2-09 vai comparar, e não muda se notas forem corrigidas ou os critérios mudarem depois.
+  - [x] **Serviço** `app/recovery`:
+    - recalcula a lista de atenção no servidor, com o acesso de quem pede;
+    - aceita só alunos em dificuldade ou hipótese nas habilidades pedidas (de 1 a 3);
+    - gera por `Assessments.Generate` (de 1 a 20 questões, começando em fácil e média).
+  - [x] **A atividade nasce:**
+    - como rascunho;
+    - do tipo `atividade`;
+    - direcionada aos alunos (F2-06);
+    - **fora da média**: a escolha de contar nota fica com o professor.
+  - [x] **Privacidade:** o aluno não recebe `recovery`, que traz a situação dos colegas.
+  - [x] **Custo:** funcionalidade de IA própria, `recuperacao` (3 créditos, como a prova), para a F2-10 medir à parte. Recusa por dado inválido não chama a IA e estorna o crédito.
+  - [x] **API:** `POST /v1/diagnosis/recovery`, com a mesma porta das rotas de IA (papel, cota, idempotência), documentada no OpenAPI.
+  - [x] **Tela:**
+    - na aba **Alunos em atenção**, com uma turma escolhida, cada habilidade aberta mostra **Gerar recuperação para N alunos**; sem turma, pede a turma;
+    - no diálogo, o professor escolhe os alunos (vêm todos marcados), a quantidade, o nível e, se der mais de uma disciplina na turma, a disciplina;
+    - o editor da atividade mostra um card de origem com o diagnóstico que a gerou.
+  - [x] **Corrigido junto (já existia):** o texto de ajuda de **Nota** seguia o tipo, não a caixa. Com "Conta para a média" desmarcado, ele dizia "A nota entra na média do aluno.".
+  - [x] Testes:
+    - serviço com memrepo, diagnóstico real e IA falsa: geração, escolha de alunos, foto, privacidade, 10 recusas sem chamar a IA;
+    - Mongo: a foto ida e volta, inclusive depois de editar;
+    - HTTP: papéis e 422;
+    - frontend: `lib/recovery`, `gradeHint` e idempotência da rota.
+    - **Falsificação executada, sete mutações, todas pegas:**
+      - aluno fora da lista aceito;
+      - habilidade sem sinalizado aceita;
+      - conta para a média;
+      - tipo prova;
+      - sem direcionamento;
+      - foto vazando para o aluno;
+      - foto não gravada.
+  - [x] **Verificação no navegador (04/12/2026), 6 casos, todos PASS no fim.** A IA estava mockada localmente, com uma chamada registrada e conferida.
+    - **Corrigido no teste:**
+      - o seletor de nível cortava o texto a 1440 px;
+      - o aviso do card de origem não seguia o estado da atividade.
+  - [x] **Aluno anonimizado:** resolvido em 04/12/2026; ele sai da lista de atenção e, com ela, da recuperação. Ver a nota da F4-03.
+  - [ ] **Não verificado:** a qualidade das questões da IA real para recuperação (o prompt pede retomar o conceito desde a base). Precisa de uma rodada com a IA real, autorizada.
+- [x] **F2-08 · Entidade Intervenção** · M
+  - [x] **Domínio** `domain/intervention`: turma, disciplina, habilidades (1 a 3), alunos, foto do diagnóstico de origem, atividades, anotações, responsável, quem registrou e a situação.
+    - As situações são em andamento, concluída e cancelada. Concluir e cancelar só a partir de "em andamento"; reabrir volta.
+    - A foto nunca muda. Concluir e cancelar não apagam nada.
+  - [x] **A foto do diagnóstico** passou a ser `diagnosis.Snapshot`; a `assessment.Recovery` da F2-07 virou apelido dela, sem mudar o JSON nem o banco.
+    - O servidor recalcula o diagnóstico com o acesso de quem pede (`interventions.Baseline`).
+    - Só entram alunos em dificuldade ou hipótese.
+  - [x] **Acesso:**
+    - o professor registra nas turmas dele e conduz as de que é responsável ou que registrou; os outros professores da turma acompanham;
+    - a coordenação acompanha e conduz no recorte, e escolhe o professor responsável;
+    - a direção acompanha;
+    - administração e aluno não entram;
+    - quem não vê a turma recebe 404.
+  - [x] **Atividades:**
+    - **pela recuperação (F2-07):** a recuperação gerada pelo diagnóstico abre uma intervenção nova com a atividade, ou entra numa intervenção em andamento, só com os alunos e as habilidades dela;
+    - **ligando uma avaliação:** a avaliação precisa ser da turma, do próprio professor e ter questão de alguma habilidade da intervenção, e não pode estar em outra intervenção;
+    - **o que a avaliação guarda:** o `intervention_id`, e o aluno não o recebe;
+    - **depois de concluída ou cancelada,** a lista de atividades não muda.
+  - [x] **Histórico da escola:** registrar, alterar, mudar a situação e mudar as atividades, sem o texto das anotações.
+  - [x] **LGPD (F4-03):**
+    - a intervenção entra na pegada do aluno e no catálogo ("Intervenções pedagógicas", mantida sob o código);
+    - a exportação leva só a parte do aluno, sem as anotações do grupo;
+    - participar de uma intervenção conta como registro escolar: o aluno é anonimizado, não excluído.
+  - [x] **API:**
+    - `GET` e `POST /v1/interventions`, `GET` e `PATCH /v1/interventions/{id}`;
+    - `POST /v1/interventions/{id}/activities` e `DELETE /v1/interventions/{id}/activities/{assessmentId}`;
+    - `intervention_id` em `/v1/diagnosis/recovery`;
+    - tudo documentado no OpenAPI.
+  - [x] **Telas:**
+    - menu **Intervenções** (professor, coordenação, direção), com lista e filtros de situação e turma;
+    - página da intervenção: diagnóstico de origem, atividades com o andamento ("2 de 3 enviaram"), gerar recuperação, ligar avaliação, anotações, concluir, cancelar e reabrir;
+    - no Diagnóstico, cada habilidade ganha **Registrar intervenção**, o aviso "Em intervenção" e, na recuperação, a escolha de entrar numa intervenção em andamento;
+    - o editor da avaliação mostra o link da intervenção.
+  - [x] Testes:
+    - domínio;
+    - serviço com diagnóstico real em memória: registro, quem vê e quem conduz por papel e recorte, responsável, atividades, histórico sem as anotações;
+    - recuperação dentro da intervenção;
+    - Mongo: ida e volta, filtros, outra escola, pegada LGPD;
+    - exportação LGPD;
+    - HTTP;
+    - frontend: `lib/interventions`.
+    - **Falsificação executada, 16 mutações, todas pegas.** Uma sobreviveu na primeira rodada ("intervenção não conta como histórico") e ganhou teste próprio.
+  - [x] **Verificação no navegador (04/12/2026), 6 casos mais a reexecução, todos PASS no fim.** A IA estava mockada, com 2 chamadas.
+    - **Corrigido no teste:**
+      - o pedido à IA dentro da intervenção ia sem a descrição da habilidade;
+      - o histórico mostrava o ID da atividade gerada;
+      - dava para desligar atividade de intervenção concluída;
+      - a lista de atividades estava desalinhada e repetia o "Rascunho".
+  - [ ] **Para a F2-09:** a reavaliação compara a foto (`baseline`) com o diagnóstico depois das atividades da intervenção.
+  - [ ] **Para a F4-01:** o alerta "intervenção concluída" pode sair do histórico (`intervencao.situacao`).
+  - [x] **Aluno anonimizado:** resolvido em 04/12/2026; some dos candidatos, dos alunos e da foto exibida. Ver a nota da F4-03.
+- [x] **F2-09 · Reavaliação e comparação antes/depois** · G · depende de F2-08
+  - [x] **Antes:** a foto de origem da intervenção (F2-08), que não muda.
+  - [x] **Depois:** as notas por habilidade das **atividades da intervenção** (a reavaliação é a atividade ligada), dos alunos e das habilidades dela, **corrigidas depois da abertura**. A prova que já estava no diagnóstico de origem, se ligada, não conta duas vezes: a tela avisa "Corrigida antes da intervenção: fica fora do depois".
+  - [x] **Régua:** os critérios da foto de origem, não os atuais da escola.
+  - [x] **Resultado por aluno e habilidade** (`diagnosis.Compare`):
+
+    | Resultado | Quando |
+    |---|---|
+    | Atingiu o critério | evidência suficiente e situação adequada |
+    | Melhorou, ainda em atenção | evidência suficiente e situação melhor |
+    | Sem mudança | evidência suficiente e a mesma situação |
+    | Piorou | evidência suficiente e situação pior |
+    | **Melhora isolada (ainda não conta)** | acerto adequado sem a evidência mínima (regra do PRD) |
+    | Pouca evidência depois | sem a evidência mínima e sem acerto adequado |
+    | Sem resultado depois | nenhuma nota depois |
+
+    Cada linha diz o que falta para contar ("Falta 1 avaliação para contar"). A regra vale nos dois sentidos: uma queda com uma atividade só também não vira "Piorou".
+  - [x] **Turma por habilidade:** "N de M atingiram o critério" e as médias antes e depois **dos mesmos alunos** (os com evidência depois), com o acerto exato (a foto guarda `points` e `max`).
+  - [x] **Preservado:** concluir congela o "depois" na intervenção (`final`); notas corrigidas mais tarde não mudam o registro. Reabrir descongela. A lista mostra "Resultado: N de M atingiram o critério".
+  - [x] **Aluno anonimizado** (decisão de 04/12/2026) não aparece na comparação.
+  - [x] **API e telas:**
+    - o detalhe da intervenção traz `comparison`, `frozen` e `compared_at`, e cada atividade traz `evidence_after` e `evidence_before`;
+    - tudo documentado no OpenAPI;
+    - a página da intervenção ganha o card **Antes e depois**.
+  - [x] Testes:
+    - domínio: todos os resultados, a régua da foto e a média exata;
+    - serviço de ponta a ponta com relógio: prova de origem fora, melhora isolada, atingiu, congelar, nota mudada depois, reabrir;
+    - Mongo (foto congelada) e HTTP;
+    - frontend: `lib/interventions`.
+    - **Falsificação, 11 mutações:** 10 pegas. Uma é equivalente: o filtro de habilidade em `after` é uma terceira defesa, depois do filtro da leitura das notas e do da comparação.
+  - [x] **Verificação no navegador (04/12/2026), 6 casos, todos PASS no fim**, com respostas dos alunos pela tela e notas pela API de correção.
+    - **Corrigido no teste:**
+      - a média arredondada duas vezes (83,4% em vez de 83,3%);
+      - o Resultado escondido a 768 px.
+  - [ ] **Limite conhecido:** a janela usa o momento da correção. Uma prova antiga recorrigida depois da abertura entra no "depois". Corrigir exigiria a data do envio no fato de habilidade.
+  - [ ] **Para a F4-01:** os alertas "intervenção concluída" e "evolução após recuperação" podem sair da conclusão (`intervencao.situacao`) e do resultado congelado.
+- [x] **F2-10 · Indicadores de qualidade da IA** · M
+  - [x] **Medição** (`domain/aiquality`):
+    - todo conteúdo criado com origem IA (avaliação, recuperação, material) nasce com um acompanhamento: a impressão de cada questão (ou slide; o texto, se não houver slides);
+    - na **primeira** publicação, conta as unidades mudadas, acrescentadas ou tiradas;
+    - mudar a ordem não conta;
+    - republicar não reescreve o registro;
+    - o texto não é guardado, só as impressões.
+  - [x] **Indicadores, por funcionalidade e no total**, do conteúdo gerado no período (7, 30 ou 90 dias):
+
+    | Indicador | O que mede |
+    |---|---|
+    | Aprovação | publicadas / geradas, com as pendentes e as da lixeira |
+    | Edição antes de publicar | publicadas com mudança / publicadas com registro, e a parte do conteúdo mudada sobre o maior entre o gerado e o publicado |
+    | Uso efetivo | avaliações publicadas com envio de aluno / avaliações geradas |
+    | Falha e custo médio por chamada | do registro de chamadas (BO-15) |
+
+  - [x] **Onde:** **Backoffice → Qualidade da IA** (`GET /v1/backoffice/ai-quality?days=`, só operador). São indicadores de produto, de todas as escolas.
+  - [x] Testes:
+    - domínio (diferença sem ordem, publicar uma vez só);
+    - avaliação de ponta a ponta: salvar sem mudar, com ida e volta em JSON, não conta como edição;
+    - cálculo com todos os casos (lixeira, rascunho com envio, sem registro, material de slides, recuperação);
+    - Mongo (ida e volta e leitura de todas as escolas);
+    - HTTP (operador, escola, sem token, período inválido);
+    - frontend (rótulos).
+    - **Falsificação, 13 mutações, todas pegas na rodada final.** Duas sobreviveram à primeira rodada e mostraram falhas: o rascunho com envio não estava testado, e a parte mudada passava de 100%.
+  - [x] **Verificação no navegador (04/12/2026), 5 casos, todos PASS no fim**, com o painel conferido contra um oráculo calculado do Mongo bruto.
+    - O caso crítico foi pela tela do editor: salvar sem mudar não virou "editada", e reescrever 1 de 3 questões contou 1.
+    - **Corrigido no teste:** a tabela quebrava os valores a 768 px, e a linha vazia mostrava ruído.
+  - [ ] **Fora do escopo, registrado:**
+    - planos de aula e banco de questões não têm "publicar";
+    - a taxa de erro apontada pelos professores precisa de um botão "reportar problema";
+    - o tempo médio de geração precisa medir a duração da chamada no adaptador de IA.
+
+    São os três indicadores do PRD §11 que faltam.
+  - [ ] **Limite conhecido:** o conteúdo gerado antes da F2-10 não tem registro de edição; o painel mostra quantas são ("sem registro").
 
 **Fim da Fase 2:** professores e coordenação piloto validam que o diagnóstico faz sentido pedagogicamente (§15).
 
@@ -611,10 +937,54 @@ São riscos que já existem em produção, ou que bloqueiam as fases seguintes. 
   - Papel `responsável` com vínculo ao aluno, que a escola pode revogar.
   - A escola escolhe o que fica visível.
   - **Exige** uma revisão da LGPD sobre dados de menores antes de começar.
-- [ ] **F4-03 · Direitos do titular (LGPD)** · M
-  - Exportar e excluir os dados de um aluno.
-  - Registrar finalidade e base legal.
-  - **Considerar antecipar:** a lei já vale hoje, independentemente da fase.
+- [x] **F4-03 · Direitos do titular (LGPD)** · M · **antecipada para a Onda 5**
+  - **Decisões (2026-12-04), tomadas pelo produto:**
+    - **Quem executa:** a administração da escola, pela tela. A escola é a controladora dos dados, e a Didax, a operadora.
+    - **Aluno com histórico** (correção, chamada, fluência ou boletim) é **anonimizado**, não excluído. A escola provavelmente precisa guardar o registro da vida escolar (LGPD art. 16, I), e apagar notas mudaria médias e boletins fechados.
+    - **Aluno sem histórico** (cadastro por engano) pode ser **excluído** por inteiro.
+    - **Não verificado:** se a cópia das notas no Didax tem a obrigação de guarda. O Didax provavelmente não é o sistema oficial de escrituração da escola. Se a revisão jurídica concluir que não tem, basta liberar a exclusão total para quem tem histórico.
+  - [x] **Registro de finalidade e base legal** (`domain/privacy.Catalog`), com 8 categorias. Cada uma tem dados, finalidade, base legal, retenção e o destino na anonimização (apagado ou mantido sob o código).
+    - [ ] **Rascunho técnico:** as bases legais precisam da revisão do jurídico ou do encarregado (DPO) da escola. A tela e a API marcam `legal_review_pending`.
+  - [x] **Exportação** (art. 18, II e V): arquivo JSON com identificação, conta (sem senha), correções com respostas e notas por questão, frequência, leituras, boletins e o catálogo. Digitalizações e áudios são só listados.
+  - [x] **Anonimização:** o nome vira um código estável ("Aluno removido 7F3A") em turmas, correções, fluência, boletins e histórico.
+    - Apaga e-mail, conta, sessões, convites, foto, preferências, respostas, devolutivas, comentários por questão, transcrições, digitalizações e áudios.
+    - Mantém notas, pontos e habilidades por questão, frequência e boletins, então o diagnóstico e as médias não mudam.
+    - É idempotente.
+  - [x] **Exclusão:** tira o aluno das turmas e apaga a conta. Com histórico, devolve 409 e sugere a anonimização.
+  - [x] **Segurança:**
+    - só a administração (`access.Privacy`);
+    - a confirmação exige digitar o nome do aluno, sem diferenciar maiúsculas nem acentos;
+    - as três operações entram no histórico da escola, e o rótulo da anonimização e da exclusão é o código, nunca o nome.
+  - [x] **API:**
+    - `GET /v1/privacy/catalog`;
+    - `GET /v1/privacy/students/{id}/export`;
+    - `POST /v1/privacy/students/{id}/anonymize`;
+    - `POST /v1/privacy/students/{id}/delete`;
+    - documentadas no OpenAPI.
+  - [x] **Tela:** **Configurações → Dados de alunos**, só para a administração. Escolhe-se a turma e o aluno, e há exportar, anonimizar (com o plano do que apaga e do que fica) e excluir cadastro, além do catálogo.
+  - [x] Testes:
+    - domínio: código, confirmação, catálogo completo;
+    - Mongo: a pegada do aluno, a anonimização sem deixar o nome em nenhuma das 6 coleções varridas, a outra aluna intacta, a idempotência, a exclusão sem histórico, e o serviço de ponta a ponta exportando depois de anonimizar;
+    - serviço: só a administração, confirmação, 409 com histórico, arquivos, rótulo do histórico;
+    - histórico: a exportação é registrada;
+    - HTTP: os outros papéis recebem 403.
+    - **Falsificação executada:** cinco mutações, todas pegas (rótulo do histórico, devolutiva, trava do histórico na exclusão, nome no rótulo da anonimização, exportação fora do histórico).
+  - [x] **Verificação no navegador (04/12/2026), 8 casos.**
+    - **Corrigido no teste:** a exportação não entrava no histórico, embora a tela dissesse que sim, porque o gravador descarta entradas sem campo alterado.
+    - **Corrigido no teste:** a base legal do catálogo não quebrava linha (tabela com mais de 2.000 px).
+    - **Corrigido no teste:** o `position: relative` do `.sr-only` foi para a regra comum das tabelas de relatório.
+  - [ ] **Fora do escopo:**
+    - a exclusão da escola inteira no fim do contrato (operador devolve ou elimina);
+    - a entrega dos arquivos de digitalização e áudio no pedido de acesso;
+    - o pedido feito pelo próprio aluno ou responsável. Hoje a família pede à escola, e a administração executa. O portal dos responsáveis é a F4-02.
+  - [x] **Anonimizado fora das listas de ação (decisão de 04/12/2026, "esconde").** O aluno anonimizado continua na turma e no registro escolar: notas, médias da turma, diagnóstico da turma, histórico e a foto gravada das intervenções. Ele sai do que pede ação:
+    - lista de alunos em atenção (e, por ela, recuperação e intervenção);
+    - seletor "Quem recebe" e o contador;
+    - alunos e foto exibidos na intervenção;
+    - comparação antes/depois (F2-09).
+    - **Como:** `classroom.Student.Anonymized()` (pelo código "Aluno removido"); a turma devolve `anonymized`.
+    - **Por que o servidor não recusa** direcionar atividade a ele: uma atividade antiga já direcionada a quem depois foi anonimizado ficaria impossível de editar.
+    - **Testes:** atenção, intervenção e HTTP, com falsificação nos três; `lib/targeting`; 2 casos no navegador.
 - [ ] **F4-04 · Comparativos temporais** · M · depende de F1-08
   - Comparar bimestres, semestres e anos.
   - Sinalizar quando os períodos comparados têm quantidades diferentes de avaliações.

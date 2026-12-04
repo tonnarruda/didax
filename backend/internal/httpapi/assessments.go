@@ -7,6 +7,7 @@ import (
 	"strings"
 
 	"github.com/tonnarruda/didax/backend/internal/app/assessments"
+	apprecovery "github.com/tonnarruda/didax/backend/internal/app/recovery"
 	"github.com/tonnarruda/didax/backend/internal/domain/assessment"
 	"github.com/tonnarruda/didax/backend/internal/domain/lessonplan"
 	"github.com/tonnarruda/didax/backend/internal/domain/question"
@@ -26,13 +27,15 @@ type assessmentItemRequest struct {
 }
 
 type assessmentRequest struct {
-	Title    string                  `json:"title"`
-	Subject  string                  `json:"subject"`
-	Grade    string                  `json:"grade"`
-	ClassIDs []string                `json:"class_ids"`
-	Rubric   string                  `json:"rubric"`
-	Items    []assessmentItemRequest `json:"items"`
-	Kind     assessment.Kind         `json:"kind"`
+	Title    string   `json:"title"`
+	Subject  string   `json:"subject"`
+	Grade    string   `json:"grade"`
+	ClassIDs []string `json:"class_ids"`
+	// StudentIDs direciona a avaliação a alguns alunos (F2-06).
+	StudentIDs []string                `json:"student_ids"`
+	Rubric     string                  `json:"rubric"`
+	Items      []assessmentItemRequest `json:"items"`
+	Kind       assessment.Kind         `json:"kind"`
 	// CountsForGrade ausente segue o padrão do tipo (simulado não conta).
 	CountsForGrade *bool `json:"counts_for_grade"`
 	// PeriodID ausente: período da data de hoje.
@@ -40,14 +43,15 @@ type assessmentRequest struct {
 }
 
 type assessmentPatchRequest struct {
-	Title    *string                  `json:"title"`
-	Subject  *string                  `json:"subject"`
-	Grade    *string                  `json:"grade"`
-	ClassIDs *[]string                `json:"class_ids"`
-	Status   *assessment.Status       `json:"status"`
-	Rubric   *string                  `json:"rubric"`
-	Items    *[]assessmentItemRequest `json:"items"`
-	Kind     *assessment.Kind         `json:"kind"`
+	Title      *string                  `json:"title"`
+	Subject    *string                  `json:"subject"`
+	Grade      *string                  `json:"grade"`
+	ClassIDs   *[]string                `json:"class_ids"`
+	StudentIDs *[]string                `json:"student_ids"`
+	Status     *assessment.Status       `json:"status"`
+	Rubric     *string                  `json:"rubric"`
+	Items      *[]assessmentItemRequest `json:"items"`
+	Kind       *assessment.Kind         `json:"kind"`
 	// CountsForGrade: true/false fixa a escolha; null volta ao padrão do tipo;
 	// ausente não mexe.
 	CountsForGrade optionalBool `json:"counts_for_grade"`
@@ -115,11 +119,13 @@ type assessmentItemResponse struct {
 }
 
 type assessmentResponse struct {
-	ID           string                   `json:"id"`
-	Title        string                   `json:"title"`
-	Subject      string                   `json:"subject"`
-	Grade        string                   `json:"grade"`
-	ClassIDs     []string                 `json:"class_ids"`
+	ID       string   `json:"id"`
+	Title    string   `json:"title"`
+	Subject  string   `json:"subject"`
+	Grade    string   `json:"grade"`
+	ClassIDs []string `json:"class_ids"`
+	// StudentIDs: vazio é a turma inteira; o aluno recebe sempre vazio.
+	StudentIDs   []string                 `json:"student_ids"`
 	Status       assessment.Status        `json:"status"`
 	Origin       assessment.Origin        `json:"origin"`
 	SourcePlanID string                   `json:"source_plan_id,omitempty"`
@@ -133,9 +139,13 @@ type assessmentResponse struct {
 	PeriodID              string `json:"period_id"`
 	// SubmissionCount é quantos envios a avaliação recebeu (só para quem a
 	// edita). Com envio, o que muda a correção fica travado na tela.
-	SubmissionCount *int   `json:"submission_count,omitempty"`
-	CreatedAt       string `json:"created_at"`
-	UpdatedAt       string `json:"updated_at"`
+	SubmissionCount *int `json:"submission_count,omitempty"`
+	// Recovery é a foto do diagnóstico da recuperação (F2-07); o aluno não recebe.
+	Recovery *assessment.Recovery `json:"recovery,omitempty"`
+	// InterventionID: intervenção pedagógica da atividade (F2-08).
+	InterventionID string `json:"intervention_id,omitempty"`
+	CreatedAt      string `json:"created_at"`
+	UpdatedAt      string `json:"updated_at"`
 }
 
 func toAssessmentItems(values []assessmentItemRequest) []assessment.AssessmentItem {
@@ -163,10 +173,10 @@ func newAssessmentResponse(value *assessment.Assessment) assessmentResponse {
 	}
 	return assessmentResponse{
 		ID: value.ID, Title: value.Title, Subject: value.Subject, Grade: value.Grade,
-		ClassIDs: emptyStrings(value.ClassIDs), Status: value.Status, Origin: value.Origin,
+		ClassIDs: emptyStrings(value.ClassIDs), StudentIDs: emptyStrings(value.StudentIDs), Status: value.Status, Origin: value.Origin,
 		SourcePlanID: value.SourcePlanID, Rubric: value.Rubric, Items: items,
 		Kind: value.Kind.Effective(), CountsForGrade: value.CountsTowardGrade(),
-		CountsForGradeDefault: value.CountsForGrade == nil, PeriodID: value.PeriodID,
+		CountsForGradeDefault: value.CountsForGrade == nil, PeriodID: value.PeriodID, Recovery: value.Recovery, InterventionID: value.InterventionID,
 		CreatedAt: value.CreatedAt.UTC().Format(timeRFC3339), UpdatedAt: value.UpdatedAt.UTC().Format(timeRFC3339),
 	}
 }
@@ -182,7 +192,7 @@ func (s *Server) createAssessment(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	value, err := s.assessments.Create(r.Context(), actorFrom(r.Context()), assessments.CreateInput{
-		Title: req.Title, Subject: req.Subject, Grade: req.Grade, ClassIDs: req.ClassIDs,
+		Title: req.Title, Subject: req.Subject, Grade: req.Grade, ClassIDs: req.ClassIDs, StudentIDs: req.StudentIDs,
 		Rubric: req.Rubric, Items: toAssessmentItems(req.Items),
 		Kind: req.Kind, CountsForGrade: req.CountsForGrade, PeriodID: req.PeriodID,
 	})
@@ -253,7 +263,7 @@ func (s *Server) updateAssessment(w http.ResponseWriter, r *http.Request) {
 		items = &converted
 	}
 	value, err := s.assessments.Update(r.Context(), actorFrom(r.Context()), r.PathValue("id"), assessments.UpdateInput{
-		Title: req.Title, Subject: req.Subject, Grade: req.Grade, ClassIDs: req.ClassIDs,
+		Title: req.Title, Subject: req.Subject, Grade: req.Grade, ClassIDs: req.ClassIDs, StudentIDs: req.StudentIDs,
 		Status: req.Status, Rubric: req.Rubric, Items: items, Kind: req.Kind,
 		CountsForGrade:      req.CountsForGrade.Value,
 		ResetCountsForGrade: req.CountsForGrade.Set && req.CountsForGrade.Value == nil,
@@ -397,4 +407,39 @@ func queryIntDefault(q map[string][]string, key string, fallback int) int {
 		return fallback
 	}
 	return n
+}
+
+type recoveryRequest struct {
+	InterventionID string                `json:"intervention_id"`
+	ClassID        string                `json:"class_id"`
+	Subject        string                `json:"subject"`
+	Period         string                `json:"period"`
+	SkillCodes     []string              `json:"skill_codes"`
+	StudentIDs     []string              `json:"student_ids"`
+	Count          int                   `json:"count"`
+	Difficulties   []question.Difficulty `json:"difficulties"`
+}
+
+// generateRecovery gera a atividade de recuperação a partir do diagnóstico
+// (F2-07): rascunho, direcionado aos alunos sinalizados.
+func (s *Server) generateRecovery(w http.ResponseWriter, r *http.Request) {
+	if s.recovery == nil {
+		s.writeError(w, r, lessonplan.Internal("recuperação indisponível", nil))
+		return
+	}
+	var req recoveryRequest
+	if err := decodeJSON(r, &req); err != nil {
+		s.writeError(w, r, err)
+		return
+	}
+	value, err := s.recovery.Generate(r.Context(), actorFrom(r.Context()), apprecovery.Input{
+		InterventionID: req.InterventionID,
+		ClassID:        req.ClassID, Subject: req.Subject, Period: req.Period, SkillCodes: req.SkillCodes,
+		StudentIDs: req.StudentIDs, Count: req.Count, Difficulties: req.Difficulties,
+	})
+	if err != nil {
+		s.writeError(w, r, err)
+		return
+	}
+	writeJSON(w, http.StatusCreated, newAssessmentResponse(value))
 }

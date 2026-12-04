@@ -72,6 +72,11 @@ func TestMatrixOtherResources(t *testing.T) {
 		{Term, D, Manage, None}, {SchoolOverview, D, View, Tenant},
 		{AICredits, D, Manage, None}, {AIGeneration, D, Manage, None},
 		{SchoolHistory, D, View, Tenant},
+		// Intervenção (F2-08): a coordenação acompanha e conduz; a direção acompanha.
+		{Intervention, P, View, Own}, {Intervention, P, Manage, Own},
+		{Intervention, C, View, Tenant}, {Intervention, C, Manage, Tenant},
+		{Intervention, D, View, Tenant}, {Intervention, D, Manage, None},
+		{Intervention, A, View, None}, {Intervention, S, View, None},
 	}
 	for _, c := range cases {
 		if got := ScopeOf(c.role, c.res, c.act); got != c.want {

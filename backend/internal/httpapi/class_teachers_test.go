@@ -3,6 +3,7 @@ package httpapi_test
 import (
 	"context"
 	"net/http"
+	"strings"
 	"testing"
 	"time"
 
@@ -40,6 +41,25 @@ func TestClassWithTwoTeachers(t *testing.T) {
 	got := decode(t, a.doAs(http.MethodGet, "/v1/classes/"+classID, nil, beto))
 	if got["subject"] != "Ciências, Matemática" || len(got["teachers"].([]any)) != 2 || len(got["subjects"].([]any)) != 2 {
 		t.Fatalf("turma = %v", got)
+	}
+	// my_subjects: cada professor escolhe só a sua disciplina ao criar plano,
+	// avaliação ou material; a administração, todas. Antes as telas usavam o
+	// rótulo juntado e a disciplina escolhida não casava com a turma.
+	mine := func(h map[string]string) string {
+		var out []string
+		for _, s := range decode(t, a.doAs(http.MethodGet, "/v1/classes", nil, h))["items"].([]any)[0].(map[string]any)["my_subjects"].([]any) {
+			out = append(out, s.(string))
+		}
+		return strings.Join(out, "|")
+	}
+	if got := mine(beto); got != "Matemática" {
+		t.Fatalf("my_subjects do Beto = %q", got)
+	}
+	if got := mine(anaHeaders()); got != "Ciências" {
+		t.Fatalf("my_subjects da Ana = %q", got)
+	}
+	if got := mine(adminHeaders()); got != "Ciências|Matemática" {
+		t.Fatalf("my_subjects da administração = %q", got)
 	}
 	lucas := got["students"].([]any)[0].(map[string]any)["id"].(string)
 	if rec := a.doAs(http.MethodPut, "/v1/classes/"+classID+"/attendance", map[string]any{"date": "2026-05-19",

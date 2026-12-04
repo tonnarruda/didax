@@ -1,3 +1,4 @@
+import { bySubject, uniqueById } from '../lib/classSubjects.js'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { Link, Navigate, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 
@@ -17,8 +18,9 @@ import { teacherOptions } from '../lib/teacherOptions.js'
 import './ModulePages.css'
 import { useAIBlocked, useCreditCheck } from '../hooks/useAICredits.jsx'
 import AICost from '../components/AICost.jsx'
+import TargetStudents from '../components/TargetStudents.jsx'
 
-const blank = { title: '', type: 'slides', subject: '', grade: '', class_ids: [], outline: [], body: '', slides: [], theme: 'classico', source_plan_id: '' }
+const blank = { title: '', type: 'slides', subject: '', grade: '', class_ids: [], student_ids: [], outline: [], body: '', slides: [], theme: 'classico', source_plan_id: '' }
 
 // Rótulo do plano de aula no seletor: título e, se houver, disciplina e série.
 const planLabel = (plan) => {
@@ -33,7 +35,8 @@ const withCurrent = (options, value) => (value && !options.includes(value) ? [va
 const same = (a, b) => String(a ?? '').trim() === String(b ?? '').trim()
 
 // A série do material é a da turma escolhida.
-const pickClass = (item) => ({ class_ids: item ? [item.id] : [], grade: item ? String(item.grade ?? '').trim() : '' })
+// Trocar a turma zera os alunos escolhidos (F2-06): eram da turma anterior.
+const pickClass = (item) => ({ class_ids: item ? [item.id] : [], student_ids: [], grade: item ? String(item.grade ?? '').trim() : '' })
 
 export default function MaterialEditorPage() {
   const aiBlocked = useAIBlocked()
@@ -53,7 +56,9 @@ export default function MaterialEditorPage() {
     { deps: [id], immediate: !isNew },
   )
   const { data: classes, loading: classesLoading } = useAsync((signal) => listClasses(signal))
-  const classList = classes?.items
+  // Uma linha por disciplina do usuário na turma: a disciplina escolhida
+  // casa com a turma mesmo quando ela tem outros professores.
+  const classList = useMemo(() => (classes?.items ? bySubject(classes.items) : undefined), [classes])
   // Planos de aula para associar o material (os 100 mais recentes; o plano já
   // associado entra mesmo fora dessa lista).
   const { data: plansPage, loading: plansLoading } = useAsync((signal) => listPlans({ kind: 'aula', limit: 100 }, signal))
@@ -197,6 +202,7 @@ export default function MaterialEditorPage() {
     subject: form.subject,
     grade: form.grade,
     class_ids: form.class_ids,
+    student_ids: form.student_ids ?? [],
     outline: form.outline,
     body: form.body,
     // Só material de slides tem slides; trocar o tipo os descarta.
@@ -287,9 +293,9 @@ export default function MaterialEditorPage() {
   const subjectOptions = withCurrent(subjectScope.options, form.subject)
   const gradeOptions = withCurrent(GRADES, form.grade)
   // Turmas da disciplina escolhida, mais a já gravada no material.
-  const classOptions = (classList ?? []).filter(
+  const classOptions = uniqueById((classList ?? []).filter(
     (item) => same(item.subject, form.subject) || item.id === form.class_ids[0],
-  )
+  ))
   const selectedClass = form.class_ids[0] ?? ''
   const planOptions = [
     ...(linkedPlan ? [linkedPlan] : []),
@@ -350,6 +356,16 @@ export default function MaterialEditorPage() {
                 {gradeOptions.map((grade) => <option key={grade} value={grade}>{grade}</option>)}
               </select>
             </Field>
+          )}
+          {form.class_ids.length > 0 && (
+            <div className="target-field">
+              <Field label="Quem recebe">
+                <TargetStudents label="o material" disabled={readOnly}
+                  classes={uniqueById((classList ?? []).filter((item) => form.class_ids.includes(item.id)))}
+                  value={form.student_ids ?? []}
+                  onChange={(ids) => setForm((value) => ({ ...value, student_ids: ids }))} />
+              </Field>
+            </div>
           )}
           <Field label="Plano de aula" htmlFor="material-plan" hint="O material aparece no plano escolhido. Um plano pode ter vários materiais.">
             <select id="material-plan" className="module-select" value={form.source_plan_id ?? ''} onChange={(e) => setForm((value) => ({ ...value, source_plan_id: e.target.value }))} disabled={readOnly || plansLoading}>

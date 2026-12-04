@@ -28,12 +28,16 @@ import (
 	"github.com/tonnarruda/didax/backend/internal/app/gradebook"
 	"github.com/tonnarruda/didax/backend/internal/app/home"
 	appidentity "github.com/tonnarruda/didax/backend/internal/app/identity"
+	appinterventions "github.com/tonnarruda/didax/backend/internal/app/interventions"
 	"github.com/tonnarruda/didax/backend/internal/app/library"
 	"github.com/tonnarruda/didax/backend/internal/app/materials"
 	"github.com/tonnarruda/didax/backend/internal/app/notifications"
+	appobservations "github.com/tonnarruda/didax/backend/internal/app/observations"
 	appops "github.com/tonnarruda/didax/backend/internal/app/ops"
 	"github.com/tonnarruda/didax/backend/internal/app/plans"
+	appprivacy "github.com/tonnarruda/didax/backend/internal/app/privacy"
 	"github.com/tonnarruda/didax/backend/internal/app/questions"
+	apprecovery "github.com/tonnarruda/didax/backend/internal/app/recovery"
 	"github.com/tonnarruda/didax/backend/internal/app/reports"
 	appsettings "github.com/tonnarruda/didax/backend/internal/app/settings"
 	"github.com/tonnarruda/didax/backend/internal/app/terms"
@@ -84,6 +88,10 @@ type Server struct {
 	fluencyEnabled       bool
 	ops                  *appops.Service
 	history              *appaudit.Service
+	privacy              *appprivacy.Service
+	observations         *appobservations.Service
+	recovery             *apprecovery.Service
+	interventions        *appinterventions.Service
 	opsRecorder          *appops.Recorder
 	ping                 func(ctx context.Context) error
 	// rootMux e authedMux dão o padrão da rota fora dos handlers (contagem
@@ -115,6 +123,14 @@ type Deps struct {
 	Credits *appcredits.Service
 	// History é o histórico de alterações da escola (F0-06); opcional.
 	History *appaudit.Service
+	// Privacy atende os pedidos do titular sobre dados de alunos (F4-03); opcional.
+	Privacy *appprivacy.Service
+	// Observations são as observações pedagógicas sobre alunos (F2-05); opcional.
+	Observations *appobservations.Service
+	// Recovery gera a recuperação a partir do diagnóstico (F2-07); opcional.
+	Recovery *apprecovery.Service
+	// Interventions são as intervenções pedagógicas (F2-08); opcional.
+	Interventions *appinterventions.Service
 	// Ops, OpsRecorder e Ping são a observabilidade do backoffice (F0-07);
 	// opcionais: sem eles, nada é gravado e o healthz não confere o banco.
 	Ops         *appops.Service
@@ -134,7 +150,7 @@ func NewServer(deps Deps, auth Authenticator, log *slog.Logger, catalog *bncc.Ca
 		reports: deps.Reports, library: deps.Library, aichat: deps.AIChat,
 		home: deps.Home, notifications: deps.Notifications, identity: deps.Identity,
 		backoffice: deps.Backoffice, terms: deps.Terms, gradebook: deps.Gradebook,
-		credits: deps.Credits, history: deps.History,
+		credits: deps.Credits, history: deps.History, privacy: deps.Privacy, observations: deps.Observations, recovery: deps.Recovery, interventions: deps.Interventions,
 		ops: deps.Ops, opsRecorder: deps.OpsRecorder, ping: deps.Ping,
 		auth: auth, bncc: catalog, log: log,
 		exposeDocs: true,
@@ -351,6 +367,23 @@ func (s *Server) Handler() http.Handler {
 
 	authed.HandleFunc("GET /v1/reports/summary", s.reportSummary)
 	authed.HandleFunc("GET /v1/analytics", s.getAnalytics)
+	authed.HandleFunc("GET /v1/diagnosis", s.getDiagnosis)
+	authed.HandleFunc("GET /v1/diagnosis/attention", s.getDiagnosisAttention)
+	authed.HandleFunc("POST /v1/diagnosis/recovery", s.limitAI(usage.FeatureRecovery, s.generateRecovery))
+	authed.HandleFunc("GET /v1/interventions", s.listInterventions)
+	authed.HandleFunc("POST /v1/interventions", s.createIntervention)
+	authed.HandleFunc("GET /v1/interventions/{id}", s.getIntervention)
+	authed.HandleFunc("PATCH /v1/interventions/{id}", s.updateIntervention)
+	authed.HandleFunc("POST /v1/interventions/{id}/activities", s.linkInterventionActivity)
+	authed.HandleFunc("DELETE /v1/interventions/{id}/activities/{assessmentId}", s.unlinkInterventionActivity)
+	authed.HandleFunc("GET /v1/classes/{id}/students/{studentId}/observations", s.listObservations)
+	authed.HandleFunc("POST /v1/classes/{id}/students/{studentId}/observations", s.createObservation)
+	authed.HandleFunc("PATCH /v1/observations/{id}", s.updateObservation)
+	authed.HandleFunc("DELETE /v1/observations/{id}", s.deleteObservation)
+	authed.HandleFunc("GET /v1/privacy/catalog", s.privacyCatalog)
+	authed.HandleFunc("GET /v1/privacy/students/{id}/export", s.privacyExport)
+	authed.HandleFunc("POST /v1/privacy/students/{id}/anonymize", s.privacyAnonymize)
+	authed.HandleFunc("POST /v1/privacy/students/{id}/delete", s.privacyDelete)
 	authed.HandleFunc("GET /v1/analytics/reports/{kind}", s.getAnalyticsReport)
 	authed.HandleFunc("GET /v1/analytics/reports/{kind}/pdf", s.getAnalyticsReportPDF)
 	authed.HandleFunc("GET /v1/reports/bncc-coverage", s.reportBNCCCoverage)
@@ -375,7 +408,7 @@ func (s *Server) Handler() http.Handler {
 	mux.Handle("/", s.authenticate(authed))
 	s.rootMux, s.authedMux = mux, authed
 
-	return s.requestID(s.recoverPanic(s.logRequests(s.securityHeaders(mux))))
+	return s.requestID(s.recoverPanic(s.logRequests(s.securityHeaders(compressJSON(mux)))))
 }
 
 // limitAI protege uma rota de geração com IA: papel, limites de volume e a
@@ -1118,6 +1151,49 @@ func (s *Server) getAnalyticsReportPDF(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Disposition", `attachment; filename="`+out.Filename+`"`)
 	w.WriteHeader(http.StatusOK)
 	_, _ = w.Write(out.Body)
+}
+
+// getDiagnosis devolve o diagnóstico por habilidade do recorte (F2-02):
+// period vazio é o ano letivo atual inteiro.
+func (s *Server) getDiagnosis(w http.ResponseWriter, r *http.Request) {
+	if s.reports == nil || s.reports.Analytics() == nil {
+		s.writeError(w, r, lessonplan.Internal("serviço de indicadores indisponível", nil))
+		return
+	}
+	q := r.URL.Query()
+	result, err := s.reports.Analytics().Diagnose(r.Context(), actorFrom(r.Context()), appanalytics.DiagnosisQuery{
+		Period: q.Get("period"), ClassID: q.Get("class_id"), Subject: q.Get("subject"),
+		StudentID: q.Get("student_id"), SkillCode: q.Get("skill"),
+	})
+	if err != nil {
+		s.writeError(w, r, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, result)
+}
+
+// getDiagnosisAttention lista os alunos em atenção por habilidade (F2-04):
+// status=difficulty deixa as hipóteses de fora.
+func (s *Server) getDiagnosisAttention(w http.ResponseWriter, r *http.Request) {
+	if s.reports == nil || s.reports.Analytics() == nil {
+		s.writeError(w, r, lessonplan.Internal("serviço de indicadores indisponível", nil))
+		return
+	}
+	q := r.URL.Query()
+	status := q.Get("status")
+	if status != "" && status != "difficulty" {
+		s.writeError(w, r, lessonplan.Invalid("status inválido", lessonplan.FieldError{Field: "status", Reason: "enum"}))
+		return
+	}
+	result, err := s.reports.Analytics().Attention(r.Context(), actorFrom(r.Context()), appanalytics.AttentionQuery{
+		DiagnosisQuery: appanalytics.DiagnosisQuery{Period: q.Get("period"), ClassID: q.Get("class_id"), Subject: q.Get("subject"), SkillCode: q.Get("skill")},
+		OnlyDifficulty: status == "difficulty",
+	})
+	if err != nil {
+		s.writeError(w, r, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, result)
 }
 
 func analyticsQuery(q url.Values) appanalytics.Query {

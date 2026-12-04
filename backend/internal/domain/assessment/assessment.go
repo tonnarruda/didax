@@ -3,6 +3,10 @@ package assessment
 
 import (
 	"fmt"
+	"github.com/tonnarruda/didax/backend/internal/domain/aiquality"
+	"github.com/tonnarruda/didax/backend/internal/domain/usage"
+	"sort"
+	"strconv"
 	"strings"
 	"time"
 
@@ -53,13 +57,16 @@ type AssessmentItem struct {
 
 // Assessment representa uma avaliação.
 type Assessment struct {
-	ID             string
-	TenantID       string
-	OwnerID        string
-	Title          string
-	Subject        string
-	Grade          string
-	ClassIDs       []string
+	ID       string
+	TenantID string
+	OwnerID  string
+	Title    string
+	Subject  string
+	Grade    string
+	ClassIDs []string
+	// StudentIDs direciona a avaliação a alguns alunos das turmas (F2-06):
+	// vazio é a turma inteira; com alunos, só eles a veem e a respondem.
+	StudentIDs     []string
 	Status         Status
 	Origin         Origin
 	SourcePlanID   string
@@ -71,7 +78,17 @@ type Assessment struct {
 	CountsForGrade *bool
 	// PeriodID é o período letivo ("2026-2"). Vazio em registros antigos:
 	// vale o período da data de criação (SPEC-017 BL-03).
-	PeriodID  string
+	PeriodID string
+	// Recovery é a foto do diagnóstico que originou a atividade de
+	// recuperação (F2-07); nil nas demais. Não muda depois de criada.
+	Recovery *Recovery
+	// InterventionID é a intervenção pedagógica de que a atividade faz parte
+	// (F2-08); vazio na maioria. Uma atividade pertence a uma intervenção só.
+	InterventionID string
+	// AITrack acompanha o conteúdo gerado pela IA (F2-10): impressões das
+	// questões geradas e o que mudou até a primeira publicação. nil quando
+	// não veio da IA (ou veio antes da F2-10).
+	AITrack   *aiquality.Track
 	CreatedAt time.Time
 	UpdatedAt time.Time
 }
@@ -82,12 +99,17 @@ type Input struct {
 	Subject        string
 	Grade          string
 	ClassIDs       []string
+	StudentIDs     []string
 	SourcePlanID   string
 	Rubric         string
 	Items          []AssessmentItem
 	Kind           Kind
 	CountsForGrade *bool
 	PeriodID       string
+	// Recovery e InterventionID só na criação (F2-07, F2-08); o Patch não
+	// os altera.
+	Recovery       *Recovery
+	InterventionID string
 }
 
 // Patch contém uma atualização parcial.
@@ -96,10 +118,13 @@ type Patch struct {
 	Subject  *string
 	Grade    *string
 	ClassIDs *[]string
-	Rubric   *string
-	Items    *[]AssessmentItem
-	Status   *Status
-	Kind     *Kind
+	// StudentIDs troca os alunos da atividade direcionada; vazio volta a
+	// turma inteira.
+	StudentIDs *[]string
+	Rubric     *string
+	Items      *[]AssessmentItem
+	Status     *Status
+	Kind       *Kind
 	// CountsForGrade troca a escolha explícita. Para voltar ao padrão do
 	// tipo, use ResetCountsForGrade.
 	CountsForGrade      *bool
@@ -128,11 +153,20 @@ func New(id, tenantID, ownerID string, in Input, origin Origin, now time.Time) (
 	if !in.Kind.Valid() {
 		return nil, invalidKind()
 	}
+	var track *aiquality.Track
+	if origin == OriginAI {
+		feature := usage.FeatureAssessment
+		if in.Recovery != nil {
+			feature = usage.FeatureRecovery
+		}
+		track = aiquality.New(string(feature), itemUnits(in.Items), now)
+	}
 	return &Assessment{
-		Kind: in.Kind, CountsForGrade: copyBool(in.CountsForGrade), PeriodID: in.PeriodID,
+		AITrack: track,
+		Kind:    in.Kind, CountsForGrade: copyBool(in.CountsForGrade), PeriodID: in.PeriodID,
 		ID: id, TenantID: tenantID, OwnerID: ownerID, Title: in.Title, Subject: in.Subject,
-		Grade: in.Grade, ClassIDs: in.ClassIDs, Status: StatusDraft, Origin: origin,
-		SourcePlanID: in.SourcePlanID, Rubric: in.Rubric, Items: in.Items,
+		Grade: in.Grade, ClassIDs: in.ClassIDs, StudentIDs: in.StudentIDs, Status: StatusDraft, Origin: origin,
+		SourcePlanID: in.SourcePlanID, Rubric: in.Rubric, Items: in.Items, Recovery: in.Recovery.Clone(), InterventionID: in.InterventionID,
 		CreatedAt: now, UpdatedAt: now,
 	}, nil
 }
@@ -178,7 +212,7 @@ func NewFromHandoff(id, tenantID, ownerID string, seed HandoffSeed, now time.Tim
 // Update valida e aplica uma atualização parcial.
 func (a *Assessment) Update(p Patch, now time.Time) error {
 	in := Input{
-		Title: a.Title, Subject: a.Subject, Grade: a.Grade, ClassIDs: a.ClassIDs,
+		Title: a.Title, Subject: a.Subject, Grade: a.Grade, ClassIDs: a.ClassIDs, StudentIDs: a.StudentIDs,
 		SourcePlanID: a.SourcePlanID, Rubric: a.Rubric, Items: a.Items,
 	}
 	if p.Title != nil {
@@ -192,6 +226,9 @@ func (a *Assessment) Update(p Patch, now time.Time) error {
 	}
 	if p.ClassIDs != nil {
 		in.ClassIDs = *p.ClassIDs
+	}
+	if p.StudentIDs != nil {
+		in.StudentIDs = *p.StudentIDs
 	}
 	if p.Rubric != nil {
 		in.Rubric = *p.Rubric
@@ -224,7 +261,7 @@ func (a *Assessment) Update(p Patch, now time.Time) error {
 			return lessonplan.Invalid("status inválido", lessonplan.FieldError{Field: "status", Reason: "invalid"})
 		}
 	}
-	a.Title, a.Subject, a.Grade, a.ClassIDs = in.Title, in.Subject, in.Grade, in.ClassIDs
+	a.Title, a.Subject, a.Grade, a.ClassIDs, a.StudentIDs = in.Title, in.Subject, in.Grade, in.ClassIDs, in.StudentIDs
 	a.Rubric, a.Items, a.Status, a.UpdatedAt = in.Rubric, in.Items, status, now
 	a.Kind, a.CountsForGrade = kind, counts
 	if p.PeriodID != nil {
@@ -251,7 +288,23 @@ func (a *Assessment) Publish(now time.Time) error {
 	}
 	a.Status = StatusPublished
 	a.UpdatedAt = now
+	// Primeira publicação do que a IA gerou: quanto o professor mudou (F2-10).
+	a.AITrack.Published(itemUnits(a.Items), now)
 	return nil
+}
+
+// itemUnits são as impressões das questões, para medir a edição antes de
+// publicar (F2-10). A sugestão de habilidade da IA não entra: aceitar ou não
+// a sugestão já aparece em SkillCodes.
+func itemUnits(items []AssessmentItem) []string {
+	out := make([]string, 0, len(items))
+	for _, it := range items {
+		skills := append([]string(nil), it.SkillCodes...)
+		sort.Strings(skills)
+		out = append(out, aiquality.Fingerprint(strings.TrimSpace(it.Prompt), string(it.Type), strings.Join(it.Choices, "\x1e"),
+			strings.TrimSpace(it.Answer), strconv.FormatFloat(it.Points, 'f', -1, 64), string(it.Difficulty), strings.Join(skills, ",")))
+	}
+	return out
 }
 
 // Valid informa se o status é suportado.
@@ -266,6 +319,7 @@ func normalize(in Input) Input {
 	in.SourcePlanID = strings.TrimSpace(in.SourcePlanID)
 	in.Rubric = strings.TrimSpace(in.Rubric)
 	in.ClassIDs = cleanStrings(in.ClassIDs)
+	in.StudentIDs = uniqueStrings(cleanStrings(in.StudentIDs))
 	items := make([]AssessmentItem, len(in.Items))
 	for i, item := range in.Items {
 		item.QuestionID = strings.TrimSpace(item.QuestionID)
@@ -288,6 +342,11 @@ func validate(in Input, origin Origin) error {
 	if origin != OriginManual && origin != OriginAI && origin != OriginDuplicate {
 		fields = append(fields, lessonplan.FieldError{Field: "origin", Reason: "invalid"})
 	}
+	// Atividade direcionada (F2-06): os alunos são de alguma turma escolhida
+	// (o serviço confere a matrícula), então sem turma não há aluno.
+	if len(in.StudentIDs) > 0 && len(in.ClassIDs) == 0 {
+		fields = append(fields, lessonplan.FieldError{Field: "student_ids", Reason: "requires_class"})
+	}
 	for i, item := range in.Items {
 		prefix := fmt.Sprintf("items.%d.", i)
 		if item.Prompt == "" {
@@ -307,6 +366,27 @@ func validate(in Input, origin Origin) error {
 		return lessonplan.Invalid("avaliação inválida", fields...)
 	}
 	return nil
+}
+
+// Targeted diz se a avaliação é direcionada a alguns alunos (F2-06).
+func (a *Assessment) Targeted() bool { return a != nil && len(a.StudentIDs) > 0 }
+
+// VisibleTo diz se o aluno recebe a avaliação: a turma inteira, ou ele está
+// na lista da atividade direcionada. A turma é conferida à parte.
+func (a *Assessment) VisibleTo(studentID string) bool {
+	return a != nil && (len(a.StudentIDs) == 0 || contains(a.StudentIDs, studentID))
+}
+
+func uniqueStrings(in []string) []string {
+	seen := make(map[string]bool, len(in))
+	out := in[:0]
+	for _, v := range in {
+		if !seen[v] {
+			seen[v] = true
+			out = append(out, v)
+		}
+	}
+	return out
 }
 
 func cleanStrings(in []string) []string {

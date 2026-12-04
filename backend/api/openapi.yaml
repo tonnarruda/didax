@@ -327,6 +327,444 @@ paths:
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
 
+  /diagnosis:
+    get:
+      tags: [Indicadores]
+      summary: Diagnóstico por habilidade BNCC
+      description: |
+        F2-02 (PRD §7.1). Classifica cada habilidade do recorte a partir da nota
+        por questão das correções concluídas (F2-01). Mesmo acesso dos
+        indicadores: professor, as disciplinas dele nas turmas dele; coordenação,
+        as turmas atribuídas; direção e administração, a escola; aluno, 403.
+
+        Regras, com os critérios do ano letivo (`criteria`): abaixo de
+        `min_questions` questões em `min_assessments` avaliações o resultado é
+        `insufficient_evidence`, qualquer que seja o acerto (uma resposta errada
+        isolada nunca sinaliza). Com evidência suficiente, acerto abaixo de
+        `difficulty_below` é `difficulty`; abaixo de `hypothesis_below`,
+        `hypothesis`; daí para cima, `adequate`. A evidência conta questões e
+        avaliações distintas do recorte, não respostas. Simulados e avaliações
+        que não contam para a nota entram.
+      parameters:
+        - { name: period, in: query, schema: { type: string }, description: 'Vazio = o ano letivo atual inteiro; `2026-2` = um período; `2026` = um ano.' }
+        - { name: class_id, in: query, schema: { type: string }, description: Turma. Com turma (ou aluno), a resposta traz o diagnóstico de cada aluno. }
+        - { name: subject, in: query, schema: { type: string }, description: Disciplina da turma, sem diferenciar maiúsculas. }
+        - { name: student_id, in: query, schema: { type: string } }
+        - { name: skill, in: query, schema: { type: string }, description: Código BNCC. }
+      responses:
+        '200':
+          description: Diagnóstico
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Diagnosis' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '422': { $ref: '#/components/responses/ValidationFailed' }
+
+  /diagnosis/attention:
+    get:
+      tags: [Indicadores]
+      summary: Alunos em atenção por habilidade
+      description: |
+        F2-04 (PRD §7.2). Alunos em dificuldade e em hipótese, agrupados por
+        habilidade, atravessando as turmas do recorte. Cada aluno é
+        diagnosticado sozinho, com as regras e os critérios de `/diagnosis`.
+        `difficulties` e `hypotheses` dão a recorrência: quantas habilidades do
+        aluno, no recorte, estão em cada situação (o filtro `skill` escolhe o
+        grupo, mas não reduz a recorrência). As evidências de um aluno vêm de
+        `/diagnosis?student_id=&skill=`. Mesmo acesso de `/diagnosis`.
+      parameters:
+        - { name: period, in: query, schema: { type: string }, description: 'Vazio = o ano letivo atual inteiro; `2026-2` = um período.' }
+        - { name: class_id, in: query, schema: { type: string } }
+        - { name: subject, in: query, schema: { type: string } }
+        - { name: skill, in: query, schema: { type: string } }
+        - { name: status, in: query, schema: { type: string, enum: [difficulty] }, description: '`difficulty` deixa as hipóteses de fora.' }
+      responses:
+        '200':
+          description: Alunos em atenção
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  updated_at: { type: string, format: date-time }
+                  year: { type: integer }
+                  period: { $ref: '#/components/schemas/AnalyticsPeriod' }
+                  periods: { type: array, items: { $ref: '#/components/schemas/AnalyticsPeriod' } }
+                  criteria: { $ref: '#/components/schemas/DiagnosisCriteria' }
+                  options: { type: object }
+                  students_considered: { type: integer }
+                  groups:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        skill_code: { type: string }
+                        description: { type: string }
+                        difficulty: { type: integer }
+                        hypothesis: { type: integer }
+                        students:
+                          type: array
+                          items:
+                            type: object
+                            properties:
+                              student_id: { type: string }
+                              student_name: { type: string }
+                              class_id: { type: string }
+                              class_name: { type: string }
+                              status: { type: string, enum: [difficulty, hypothesis] }
+                              confidence: { type: string, enum: [low, medium, high] }
+                              percent: { type: number }
+                              questions: { type: integer }
+                              assessments: { type: integer }
+                              difficulties: { type: integer }
+                              hypotheses: { type: integer }
+                  students:
+                    type: array
+                    description: Os alunos sinalizados, do que tem mais habilidades em dificuldade para o que tem menos.
+                    items:
+                      type: object
+                      properties:
+                        student_id: { type: string }
+                        student_name: { type: string }
+                        class_id: { type: string }
+                        class_name: { type: string }
+                        difficulties: { type: integer }
+                        hypotheses: { type: integer }
+                        skills: { type: array, items: { type: string } }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '422': { $ref: '#/components/responses/ValidationFailed' }
+
+  /diagnosis/recovery:
+    post:
+      tags: [Indicadores]
+      summary: Gerar recuperação a partir do diagnóstico
+      description: |
+        F2-07 (PRD §7.3). Gera com IA uma atividade de recuperação das
+        habilidades pedidas, só para alunos em dificuldade ou hipótese nelas.
+        O servidor recalcula o diagnóstico com o acesso de quem pede (o que a
+        tela mostrou não basta). A atividade nasce como rascunho, tipo
+        `atividade`, direcionada aos alunos (`student_ids`) e fora da média
+        (`counts_for_grade: false`); a foto do diagnóstico vai em `recovery`
+        (o aluno não a recebe). Só professor; rota de IA: cobra
+        `recuperacao` e aceita `Idempotency-Key`.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [class_id, skill_codes]
+              properties:
+                class_id: { type: string }
+                subject: { type: string, description: 'Vazio vale quando o professor dá uma disciplina só na turma.' }
+                period: { type: string, description: 'Recorte do diagnóstico; vazio = o ano letivo.' }
+                skill_codes: { type: array, minItems: 1, maxItems: 3, items: { type: string } }
+                student_ids: { type: array, items: { type: string }, description: 'Vazio = todos os sinalizados nas habilidades. Aluno fora da lista dá 422 `not_flagged`.' }
+                intervention_id: { type: string, description: 'F2-08. Liga a atividade a uma intervenção em andamento (alunos e habilidades dela, `not_in_intervention`). Vazio abre uma intervenção nova com a atividade.' }
+                count: { type: integer, minimum: 1, maximum: 20, default: 5 }
+                difficulties: { type: array, items: { type: string, enum: [easy, medium, hard] }, description: 'Vazio = fácil e média.' }
+      responses:
+        '201':
+          description: Atividade de recuperação gerada, em rascunho (avaliação com `recovery`)
+          content:
+            application/json:
+              schema: { type: object }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '402': { $ref: '#/components/responses/AIQuotaExhausted' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '422': { $ref: '#/components/responses/ValidationFailed' }
+        '502': { $ref: '#/components/responses/AIInvalidOutput' }
+        '503': { $ref: '#/components/responses/AIUnavailable' }
+
+  /classes/{id}/students/{studentId}/observations:
+    get:
+      tags: [Observações pedagógicas]
+      summary: Observações sobre um aluno
+      description: |
+        F2-05 (PRD §7.2). Dado sensível de criança e adolescente: só os
+        professores da turma e a coordenação (com o recorte das turmas
+        atribuídas) acessam; direção, administração e aluno recebem 403. Toda
+        leitura entra no histórico da escola, sem o texto. Mais nova primeiro.
+        `Cache-Control: no-store`.
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string }, description: Turma. }
+        - { name: studentId, in: path, required: true, schema: { type: string } }
+      responses:
+        '200': { description: '`{"items": [{"id", "class_id", "student_id", "author_id", "author_name", "text", "skill_code", "created_at", "updated_at", "mine"}]}`' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+    post:
+      tags: [Observações pedagógicas]
+      summary: Registrar uma observação
+      description: F2-05. Texto de 1 a 2.000 caracteres; `skill_code` opcional (habilidade BNCC do diagnóstico). Entra no histórico, sem o texto.
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string } }
+        - { name: studentId, in: path, required: true, schema: { type: string } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { type: object, required: [text], properties: { text: { type: string, maxLength: 2000 }, skill_code: { type: string } } }
+      responses:
+        '201': { description: A observação criada }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '422': { $ref: '#/components/responses/ValidationFailed' }
+  /observations/{id}:
+    patch:
+      tags: [Observações pedagógicas]
+      summary: Alterar uma observação
+      description: F2-05. Só o autor, e enquanto ainda acessa a turma.
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { type: object, required: [text], properties: { text: { type: string, maxLength: 2000 }, skill_code: { type: string } } }
+      responses:
+        '200': { description: A observação alterada }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '422': { $ref: '#/components/responses/ValidationFailed' }
+    delete:
+      tags: [Observações pedagógicas]
+      summary: Apagar uma observação
+      description: F2-05. Só o autor.
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string } }
+      responses:
+        '204': { description: Apagada }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+
+  /interventions:
+    get:
+      tags: [Intervenções pedagógicas]
+      summary: Listar intervenções
+      description: |
+        F2-08. As intervenções das turmas que o ator acompanha: o professor,
+        as turmas em que dá aula; a coordenação, as do recorte; a direção, a
+        escola. `can_manage` diz se o ator conduz (editar, situação,
+        atividades). A lista não traz o andamento das atividades (só os IDs);
+        o detalhe traz.
+      parameters:
+        - { name: class_id, in: query, schema: { type: string } }
+        - { name: status, in: query, schema: { type: string, enum: [active, done, canceled] } }
+      responses:
+        '200': { description: '`{"items": [Intervention]}`' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '422': { $ref: '#/components/responses/ValidationFailed' }
+    post:
+      tags: [Intervenções pedagógicas]
+      summary: Registrar intervenção a partir do diagnóstico
+      description: |
+        F2-08. O servidor recalcula o diagnóstico da turma com o acesso do
+        ator e grava a foto (`baseline`). Só entram alunos em dificuldade ou
+        hipótese nas habilidades (`not_flagged`). Professor das turmas dele e
+        coordenação; o professor só se põe como responsável, a coordenação
+        escolhe um professor da turma. A recuperação gerada pela IA
+        (`/diagnosis/recovery`) também abre uma intervenção.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [class_id, skill_codes]
+              properties:
+                class_id: { type: string }
+                subject: { type: string }
+                period: { type: string }
+                skill_codes: { type: array, minItems: 1, maxItems: 3, items: { type: string } }
+                student_ids: { type: array, items: { type: string }, description: 'Vazio = todos os sinalizados.' }
+                title: { type: string, maxLength: 120 }
+                notes: { type: string, maxLength: 2000 }
+                responsible_id: { type: string }
+      responses:
+        '201': { description: A intervenção (como no detalhe) }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '422': { $ref: '#/components/responses/ValidationFailed' }
+
+  /interventions/{id}:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string } }
+    get:
+      tags: [Intervenções pedagógicas]
+      summary: Detalhe da intervenção
+      description: |
+        F2-08. Foto do diagnóstico, alunos (nome atual; anonimizado aparece
+        com o código), atividades com o andamento (`recipients`, `submitted`)
+        e anotações. Quem não vê a turma recebe 404.
+
+        F2-09, antes e depois (`comparison`): o antes é a foto de origem; o
+        depois são as notas das atividades da intervenção corrigidas depois
+        da abertura, com os critérios da foto. Por aluno e habilidade,
+        `outcome` é `reached` (evidência suficiente e adequado), `improving`,
+        `unchanged`, `worse`, `isolated_gain` (acerto adequado sem evidência
+        suficiente: melhora isolada, não conta), `insufficient` ou
+        `no_evidence`, com `missing_questions` e `missing_assessments`. Por
+        habilidade, as contagens e as médias dos alunos com evidência depois.
+        Concluída, a comparação vem congelada (`frozen`); senão, calculada
+        agora. Nas atividades, `evidence_after` e `evidence_before` contam os
+        alunos com nota depois e antes da abertura. Aluno anonimizado não
+        aparece.
+      responses:
+        '200': { description: '`{"id", "class_id", "class_name", "subject", "title", "skill_codes", "students", "baseline", "activities", "notes", "responsible_id", "responsible_name", "created_by", "status", "closed_at", "created_at", "updated_at", "can_manage", "comparison", "frozen", "compared_at"}`' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+    patch:
+      tags: [Intervenções pedagógicas]
+      summary: Alterar título, anotações ou situação
+      description: |
+        F2-08. Só quem conduz. Concluir (`done`) e cancelar (`canceled`) só a
+        partir de `active`; voltar a `active` reabre. Concluir congela o
+        "depois" da comparação (F2-09); reabrir descongela. O histórico da
+        escola registra cada passo, sem o texto das anotações.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                title: { type: string, maxLength: 120 }
+                notes: { type: string, maxLength: 2000 }
+                status: { type: string, enum: [active, done, canceled] }
+      responses:
+        '200': { description: A intervenção alterada }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '422': { $ref: '#/components/responses/ValidationFailed' }
+
+  /interventions/{id}/activities:
+    post:
+      tags: [Intervenções pedagógicas]
+      summary: Ligar uma avaliação da turma à intervenção
+      description: |
+        F2-08. Só quem conduz e com a intervenção em andamento. A avaliação
+        precisa ser da turma (`other_class`), do próprio professor (a
+        coordenação liga as do recorte), ter questão de alguma habilidade da
+        intervenção (`no_skill`) e não estar em outra intervenção (`taken`).
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { type: object, required: [assessment_id], properties: { assessment_id: { type: string } } }
+      responses:
+        '200': { description: A intervenção com a atividade }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '422': { $ref: '#/components/responses/ValidationFailed' }
+
+  /interventions/{id}/activities/{assessmentId}:
+    delete:
+      tags: [Intervenções pedagógicas]
+      summary: Desligar uma atividade
+      description: 'F2-08. A avaliação continua existindo. Só com a intervenção em andamento (`not_active`); concluída ou cancelada, a lista de atividades é o registro.'
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string } }
+        - { name: assessmentId, in: path, required: true, schema: { type: string } }
+      responses:
+        '200': { description: A intervenção sem a atividade }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+
+  /privacy/catalog:
+    get:
+      tags: [Dados de alunos (LGPD)]
+      summary: Registro de finalidade e base legal
+      description: |
+        F4-03. Cada categoria de dado do aluno, com finalidade, base legal,
+        retenção e o que a anonimização faz com ela (`erased` ou `aliased`).
+        `legal_review_pending: true` enquanto o jurídico ou o encarregado (DPO)
+        da escola não revisar as bases legais. Só a administração da escola.
+      responses:
+        '200': { description: '`{"version", "legal_review_pending", "categories": [{"id", "name", "data", "purpose", "legal_base", "retention", "on_erasure"}]}`' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+  /privacy/students/{id}/export:
+    get:
+      tags: [Dados de alunos (LGPD)]
+      summary: Exportar os dados de um aluno
+      description: |
+        F4-03 (LGPD art. 18, II e V). Arquivo JSON com identificação, conta (sem
+        senha), correções com respostas e notas por questão, frequência,
+        leituras de fluência, boletins e o registro de finalidade e base legal.
+        Digitalizações e áudios só são listados. Registrado no histórico da
+        escola. Só a administração da escola.
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string } }
+      responses:
+        '200':
+          description: Arquivo JSON (`Content-Disposition` com o nome)
+          content:
+            application/json:
+              schema: { type: object }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+  /privacy/students/{id}/anonymize:
+    post:
+      tags: [Dados de alunos (LGPD)]
+      summary: Anonimizar um aluno
+      description: |
+        F4-03. Troca o nome pelo código anônimo ("Aluno removido 7F3A") onde ele
+        aparece (turmas, correções, fluência, boletins, histórico) e apaga
+        e-mail, conta, sessões, foto, respostas, devolutivas, comentários,
+        transcrições, digitalizações e áudios. Notas, frequência e boletins
+        ficam, sob o código. Idempotente. `confirm` é o nome do aluno como está
+        na turma (sem diferenciar maiúsculas nem acentos).
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { type: object, required: [confirm], properties: { confirm: { type: string } } }
+      responses:
+        '200': { description: '`{"mode": "anonymized", "alias", "report": {"classes", "account", "sessions", "submissions", "fluency", "results", "audit_entries", "files_deleted"}, "kept", "erased"}`' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '422': { $ref: '#/components/responses/ValidationFailed' }
+  /privacy/students/{id}/delete:
+    post:
+      tags: [Dados de alunos (LGPD)]
+      summary: Excluir um aluno sem histórico
+      description: |
+        F4-03. Tira o aluno das turmas e apaga a conta. Só para aluno sem
+        registro da vida escolar (nenhuma correção, chamada, leitura nem
+        boletim), como um cadastro feito por engano; com histórico, 409 e a
+        escola usa a anonimização.
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { type: object, required: [confirm], properties: { confirm: { type: string } } }
+      responses:
+        '200': { description: '`{"mode": "deleted", "report": {...}, "erased"}`' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '422': { $ref: '#/components/responses/ValidationFailed' }
+
   /bncc/skills:
     get:
       tags: [Planos]
@@ -1458,6 +1896,77 @@ components:
               cells: { type: array, items: { type: string } }
               alert: { type: boolean }
         note: { type: string }
+    DiagnosisCriteria:
+      type: object
+      description: Critérios do diagnóstico (D2), ajustáveis no ano letivo. Porcentagens de 0 a 100.
+      properties:
+        min_questions: { type: integer, description: 'Evidência suficiente: questões (mínimo 2).' }
+        min_assessments: { type: integer, description: 'Evidência suficiente: avaliações.' }
+        difficulty_below: { type: number }
+        hypothesis_below: { type: number }
+        high_questions: { type: integer, description: 'Confiança alta: questões.' }
+        high_assessments: { type: integer, description: 'Confiança alta: avaliações.' }
+    DiagnosisSkill:
+      type: object
+      properties:
+        skill_code: { type: string }
+        description: { type: string, description: Descrição oficial da BNCC, quando o catálogo conhece o código. }
+        points: { type: number }
+        max: { type: number }
+        percent: { type: number }
+        questions: { type: integer }
+        assessments: { type: integer }
+        students: { type: integer }
+        status: { type: string, enum: [difficulty, hypothesis, insufficient_evidence, adequate] }
+        confidence: { type: string, enum: [low, medium, high] }
+        evidence:
+          type: array
+          description: As questões usadas. Num grupo, pontos e máximo somam os alunos.
+          items:
+            type: object
+            properties:
+              assessment_id: { type: string }
+              question_id: { type: string }
+              item_index: { type: integer }
+              points: { type: number }
+              max: { type: number }
+              students: { type: integer }
+    Diagnosis:
+      type: object
+      description: 'Habilidades em ordem de gravidade: dificuldade, hipótese, evidência insuficiente, adequado; depois o menor acerto.'
+      properties:
+        updated_at: { type: string, format: date-time }
+        year: { type: integer }
+        period: { $ref: '#/components/schemas/AnalyticsPeriod' }
+        periods: { type: array, items: { $ref: '#/components/schemas/AnalyticsPeriod' } }
+        criteria: { $ref: '#/components/schemas/DiagnosisCriteria' }
+        skills: { type: array, items: { $ref: '#/components/schemas/DiagnosisSkill' } }
+        classes:
+          type: array
+          items: { type: object, properties: { class_id: { type: string }, class_name: { type: string }, skills: { type: array, items: { $ref: '#/components/schemas/DiagnosisSkill' } } } }
+        students:
+          type: array
+          description: Só com `class_id` ou `student_id`.
+          items:
+            type: object
+            properties:
+              student_id: { type: string }
+              student_name: { type: string }
+              class_id: { type: string }
+              class_name: { type: string }
+              skills: { type: array, items: { $ref: '#/components/schemas/DiagnosisSkill' } }
+              history:
+                type: array
+                description: Só com `student_id`. O mesmo diagnóstico, período a período.
+                items: { type: object, properties: { period: { $ref: '#/components/schemas/AnalyticsPeriod' }, skills: { type: array, items: { $ref: '#/components/schemas/DiagnosisSkill' } } } }
+        students_omitted: { type: boolean }
+        evidence_omitted: { type: boolean, description: 'As evidências só vêm com `skill`; sem ele, `evidence` fica ausente.' }
+        options: { type: object, description: Turmas e disciplinas que o ator vê, para os filtros. }
+        assessments:
+          type: array
+          items: { type: object, properties: { id: { type: string }, title: { type: string }, kind: { type: string }, subject: { type: string }, period_id: { type: string } } }
+        facts_considered: { type: integer }
+        skills_considered: { type: integer }
     AICredits:
       type: object
       description: Saldo de créditos de IA da escola no mês (SPEC-018 CR-11).

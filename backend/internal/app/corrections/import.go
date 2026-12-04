@@ -101,10 +101,12 @@ func (s *Service) ImportScans(ctx context.Context, actor lessonplan.Actor, in Im
 		})
 	}
 
+	// O aluno precisa ser da turma e ter recebido a atividade direcionada (F2-06).
+	receives := func(id string) bool { return class.HasStudent(id) && asm.VisibleTo(id) }
 	out.Items = make([]*correction.Submission, 0, len(in.Files))
 	out.Errors = make([]ImportError, 0)
 	for i, file := range in.Files {
-		sub, ferr := s.importOneScan(ctx, actor, in.AssessmentID, in.ClassID, class.HasStudent, file, asm, scanItems)
+		sub, ferr := s.importOneScan(ctx, actor, in.AssessmentID, in.ClassID, receives, file, asm, scanItems)
 		if ferr != nil {
 			out.Errors = append(out.Errors, ImportError{Index: i, Filename: file.Filename, Message: ferr.Error()})
 			continue
@@ -131,7 +133,7 @@ func (s *Service) importOneScan(
 		return nil, fmt.Errorf("aluno obrigatório")
 	}
 	if !hasStudent(file.StudentID) {
-		return nil, fmt.Errorf("aluno não pertence à turma")
+		return nil, fmt.Errorf("aluno não pertence à turma ou não recebeu esta atividade")
 	}
 	if len(file.Bytes) == 0 {
 		return nil, fmt.Errorf("arquivo vazio")

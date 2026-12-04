@@ -44,6 +44,18 @@ const (
 	// professor vê as turmas e disciplinas dele; os outros, a escola (com o
 	// recorte da coordenação).
 	Analytics Resource = "analytics"
+	// Privacy são os direitos do titular sobre os dados de um aluno (F4-03):
+	// exportar, anonimizar e excluir. Só a administração da escola, que
+	// responde pela escola como controladora.
+	Privacy Resource = "privacy"
+	// Observation é a observação pedagógica sobre um aluno (F2-05): só os
+	// professores da turma (Own: o serviço confere o vínculo) e a coordenação
+	// (com o recorte das turmas atribuídas). Direção e administração, não.
+	Observation Resource = "observation"
+	// Intervention é a intervenção pedagógica (F2-08): o professor registra
+	// nas turmas dele (Own: o serviço confere o vínculo) e conduz as que são
+	// dele; a coordenação acompanha e conduz no recorte; a direção acompanha.
+	Intervention Resource = "intervention"
 )
 
 // Action é o que se faz com o recurso. Manage cobre criar, editar, apagar,
@@ -138,6 +150,18 @@ var matrix = map[Resource]map[lessonplan.Role]map[Action]Scope{
 		lessonplan.RoleProfessor:   {View: Own},
 		lessonplan.RoleCoordinator: {View: Tenant},
 		lessonplan.RoleAdmin:       {View: Tenant},
+		lessonplan.RoleDirector:    {View: Tenant},
+	},
+	Privacy: {
+		lessonplan.RoleAdmin: {Manage: Tenant},
+	},
+	Observation: {
+		lessonplan.RoleProfessor:   {View: Own, Manage: Own},
+		lessonplan.RoleCoordinator: {View: Tenant, Manage: Tenant},
+	},
+	Intervention: {
+		lessonplan.RoleProfessor:   {View: Own, Manage: Own},
+		lessonplan.RoleCoordinator: {View: Tenant, Manage: Tenant},
 		lessonplan.RoleDirector:    {View: Tenant},
 	},
 	// Gerar com IA é de quem cria conteúdo: a tentativa negada não pode

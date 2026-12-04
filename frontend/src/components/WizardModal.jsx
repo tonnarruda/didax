@@ -1,3 +1,4 @@
+import { bySubject } from '../lib/classSubjects.js'
 import { useEffect, useId, useMemo, useRef, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 
@@ -350,9 +351,10 @@ export default function WizardModal() {
     const ctrl = new AbortController()
     listClasses(ctrl.signal)
       .then((res) => {
-        setClasses(Array.isArray(res?.items) ? res.items : [])
-        setGradeOptions(teacherOptions(res?.items, 'grade', GRADES).options)
-        setSubjectOptions(teacherOptions(res?.items, 'subject', SUBJECTS).options)
+        const rows = bySubject(Array.isArray(res?.items) ? res.items : [])
+        setClasses(rows)
+        setGradeOptions(teacherOptions(rows, 'grade', GRADES).options)
+        setSubjectOptions(teacherOptions(rows, 'subject', SUBJECTS).options)
       })
       .catch((err) => {
         if (err?.name === 'AbortError') return

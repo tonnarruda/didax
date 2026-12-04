@@ -71,9 +71,11 @@ type attendanceResponse struct {
 }
 
 type studentResponse struct {
-	ID    string `json:"id"`
-	Name  string `json:"name"`
-	Email string `json:"email,omitempty"`
+	ID   string `json:"id"`
+	Name string `json:"name"`
+	// Anonymized: anonimizado (F4-03); as telas o tiram das listas de ação.
+	Anonymized bool   `json:"anonymized,omitempty"`
+	Email      string `json:"email,omitempty"`
 	// Access é a situação da conta do aluno (none, pending, active, disabled).
 	// Só na leitura da turma por quem a gerencia.
 	Access    string `json:"access,omitempty"`
@@ -86,8 +88,13 @@ type classResponse struct {
 	Grade string `json:"grade,omitempty"`
 	// Subject junta as disciplinas ("Ciências, Geografia"), para as telas que
 	// ainda mostram uma linha só; Teachers é o vínculo de cada uma (F1-02).
-	Subject     string                    `json:"subject,omitempty"`
-	Subjects    []string                  `json:"subjects"`
+	Subject  string   `json:"subject,omitempty"`
+	Subjects []string `json:"subjects"`
+	// MySubjects são as disciplinas que o usuário escolhe ao criar plano,
+	// avaliação ou material nesta turma: o professor, as que ele dá;
+	// coordenação e direção, todas. Sem isso as telas comparavam a disciplina
+	// escolhida com o rótulo juntado e não achavam a turma.
+	MySubjects  []string                  `json:"my_subjects"`
 	Teachers    []classAssignmentResponse `json:"teachers"`
 	Permissions classPermissionsResponse  `json:"permissions"`
 	// Status é a situação: active, ended ou archived (F1-03).
@@ -126,7 +133,7 @@ func newClassResponse(c *classroom.Class, hideEmail bool) classResponse {
 			email = ""
 		}
 		students = append(students, studentResponse{
-			ID: s.ID, Name: s.Name, Email: email,
+			ID: s.ID, Name: s.Name, Email: email, Anonymized: s.Anonymized(),
 			CreatedAt: s.CreatedAt.UTC().Format(timeRFC3339),
 		})
 	}
@@ -135,7 +142,7 @@ func newClassResponse(c *classroom.Class, hideEmail bool) classResponse {
 		teachers = append(teachers, classAssignmentResponse{TeacherID: a.TeacherID, Subject: a.Subject})
 	}
 	return classResponse{
-		ID: c.ID, Name: c.Name, Grade: c.Grade, Subject: c.SubjectLabel(), Subjects: c.Subjects(), Teachers: teachers,
+		ID: c.ID, Name: c.Name, Grade: c.Grade, Subject: c.SubjectLabel(), Subjects: c.Subjects(), MySubjects: c.Subjects(), Teachers: teachers,
 		Students:  students,
 		Weekdays:  nonNilInts(c.Weekdays),
 		StartTime: c.LessonStart(),
@@ -158,9 +165,21 @@ func (s *Server) classOut(r *http.Request, c *classroom.Class, names map[string]
 	// Turma encerrada ou arquivada: só a situação muda (F1-03).
 	active := c.IsActive()
 	out.Status = string(c.Status.Effective())
+	out.MySubjects = mySubjects(c, actor)
 	out.Permissions = classPermissionsResponse{Edit: active && c.CanEdit(actor), Enroll: active && c.CanEnroll(actor),
 		Teachers: active && access.ScopeOf(actor.Role, access.Class, access.Manage) == access.Tenant, Status: c.CanEdit(actor)}
 	return out
+}
+
+// mySubjects: o professor vê as disciplinas que dá na turma; quem não dá
+// nenhuma (coordenação, direção, ou professor sem vínculo) vê todas.
+func mySubjects(c *classroom.Class, actor lessonplan.Actor) []string {
+	if actor.Role == lessonplan.RoleProfessor {
+		if own := c.SubjectsOf(actor.UserID); len(own) > 0 {
+			return own
+		}
+	}
+	return c.Subjects()
 }
 
 func (s *Server) assignTeacher(w http.ResponseWriter, r *http.Request) {

@@ -596,3 +596,9 @@
   flex-wrap: wrap;
   gap: 8px;
 }
+
+/* Atalho da aba Desempenho para o diagnóstico da turma (F2-03). */
+.class-diag-link {
+  margin: 14px 0 0;
+  font-size: 14px;
+}

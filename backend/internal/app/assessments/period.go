@@ -109,6 +109,10 @@ func touchesGrade(cur *assessment.Assessment, in assessment.Patch, effectivePeri
 	if in.ClassIDs != nil && !sameSet(cur.ClassIDs, *in.ClassIDs) {
 		return true
 	}
+	// Trocar os alunos da atividade direcionada (F2-06) muda quem tem nota.
+	if in.StudentIDs != nil && !sameSet(cur.StudentIDs, *in.StudentIDs) {
+		return true
+	}
 	return in.Status != nil && *in.Status != cur.Status
 }
 

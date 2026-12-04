@@ -227,3 +227,13 @@ export function countsByDefault(kind) {
 export function countsForGrade(kind, override) {
   return override === null || override === undefined ? countsByDefault(kind) : override
 }
+
+/**
+ * Texto de ajuda de "Nota": segue o efeito final, não só o tipo. Antes dizia
+ * "entra na média" com a caixa desmarcada (a recuperação da F2-07 nasce assim).
+ */
+export function gradeHint(kind, override) {
+  if (countsForGrade(kind, override)) return 'A nota entra na média do aluno.'
+  if (override === null || override === undefined) return 'Simulado é treino: por padrão a nota não entra na média.'
+  return 'A nota não entra na média do aluno.'
+}

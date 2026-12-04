@@ -31,12 +31,16 @@ import (
 	"github.com/tonnarruda/didax/backend/internal/app/gradebook"
 	"github.com/tonnarruda/didax/backend/internal/app/home"
 	appidentity "github.com/tonnarruda/didax/backend/internal/app/identity"
+	appinterventions "github.com/tonnarruda/didax/backend/internal/app/interventions"
 	"github.com/tonnarruda/didax/backend/internal/app/library"
 	"github.com/tonnarruda/didax/backend/internal/app/materials"
 	"github.com/tonnarruda/didax/backend/internal/app/notifications"
+	appobservations "github.com/tonnarruda/didax/backend/internal/app/observations"
 	appops "github.com/tonnarruda/didax/backend/internal/app/ops"
 	"github.com/tonnarruda/didax/backend/internal/app/plans"
+	appprivacy "github.com/tonnarruda/didax/backend/internal/app/privacy"
 	"github.com/tonnarruda/didax/backend/internal/app/questions"
+	apprecovery "github.com/tonnarruda/didax/backend/internal/app/recovery"
 	"github.com/tonnarruda/didax/backend/internal/app/reports"
 	appsettings "github.com/tonnarruda/didax/backend/internal/app/settings"
 	"github.com/tonnarruda/didax/backend/internal/app/terms"
@@ -237,10 +241,16 @@ func runWithContext(rootCtx context.Context) error {
 	if !ok {
 		return fmt.Errorf("repositório sem suporte a indicadores")
 	}
-	reportsSvc.WithAnalytics(appanalytics.New(classRepo, assessmentRepo, scoreReader, termsSvc).
-		WithClock(clock.Now).WithTeacherNames(classesSvc.TeacherNames))
+	analyticsSvc := appanalytics.New(classRepo, assessmentRepo, scoreReader, termsSvc).
+		WithClock(clock.Now).WithTeacherNames(classesSvc.TeacherNames)
+	// Diagnóstico por habilidade (F2-02), lido das correções (F2-01).
+	if fr, ok := repo.(ports.SkillFactReader); ok {
+		analyticsSvc.WithSkillFacts(fr)
+	}
+	reportsSvc.WithAnalytics(analyticsSvc)
 	if bnccCatalog != nil && bnccCatalog.Len() > 0 {
 		reportsSvc.WithCatalog(bnccCatalog) // descrição oficial no resultado por habilidade (F1-14)
+		analyticsSvc.WithCatalog(bnccCatalog)
 	}
 	librarySvc := library.New(repo, assessmentRepo, materialRepo)
 	chatRepo, ok := repo.(ports.AIChatRepository)
@@ -385,7 +395,7 @@ func runWithContext(rootCtx context.Context) error {
 			Users: userDir, Schools: schoolRepo, Classes: classRepo, Invites: inviteStore,
 			Identity: idsvc, Clock: clock, IDs: ids,
 			Operators: operators, Audit: auditLog, Sessions: sessionStore,
-			Usage: usageReader(repo), Expiring: expiringInvites(repo),
+			Usage: usageReader(repo), Expiring: expiringInvites(repo), AIContent: aiContentReader(repo),
 			Credits: creditsSvc, Topups: anthropicTopups(repo),
 			Auth: &backoffice.OperatorAuth{
 				Signer: appidentity.NewSigner(priv, cfg.JWTIssuer, backoffice.OperatorAudience, backoffice.OperatorTokenTTL, clock, ids),
@@ -401,6 +411,40 @@ func runWithContext(rootCtx context.Context) error {
 	}
 
 	prod := config.IsProduction()
+	// Observação pedagógica sobre o aluno (F2-05): dado sensível de menor.
+	var observationsSvc *appobservations.Service
+	if or, ok := repo.(ports.ObservationRepository); ok {
+		observationsSvc = appobservations.New(or, classRepo, clock, ids)
+		if historySvc != nil {
+			observationsSvc.WithAudit(historySvc)
+		}
+	}
+	// Direitos do titular sobre dados de alunos (F4-03).
+	var privacySvc *appprivacy.Service
+	if ps, ok := repo.(ports.PrivacyStore); ok {
+		privacySvc = appprivacy.New(ps, assessmentRepo, scanStore, audioStore, clock)
+		if historySvc != nil {
+			privacySvc.WithAudit(historySvc)
+		}
+	}
+	// Intervenção pedagógica (F2-08), que a recuperação (F2-07) abre.
+	var interventionsSvc *appinterventions.Service
+	var recoverySvc *apprecovery.Service
+	if ir, ok := repo.(ports.InterventionRepository); ok {
+		interventionsSvc = appinterventions.New(ir, classRepo, assessmentRepo, analyticsSvc, clock, ids).
+			WithSubmissions(correctionRepo).WithTeacherNames(classesSvc.TeacherNames)
+		if historySvc != nil {
+			interventionsSvc.WithAudit(historySvc)
+		}
+		// Antes e depois (F2-09): as notas por habilidade das atividades.
+		if fr, ok := repo.(ports.SkillFactReader); ok {
+			interventionsSvc.WithFacts(fr)
+		}
+		recoverySvc = apprecovery.New(interventionsSvc, assessmentsSvc)
+		if bnccCatalog != nil && bnccCatalog.Len() > 0 {
+			recoverySvc.WithCatalog(bnccCatalog)
+		}
+	}
 	apiHandler := httpapi.NewServer(httpapi.Deps{
 		Plans: svc, Classes: classesSvc, Settings: settingsSvc, Calendar: calendarSvc,
 		Questions: questionsSvc, Assessments: assessmentsSvc,
@@ -408,7 +452,8 @@ func runWithContext(rootCtx context.Context) error {
 		Reports: reportsSvc, Library: librarySvc, AIChat: aichatSvc,
 		Home: homeSvc, Notifications: notificationsSvc, Identity: idsvc,
 		Backoffice: backofficeSvc, Terms: termsSvc, Gradebook: gradebookSvc,
-		Credits: creditsSvc, History: historySvc,
+		Credits: creditsSvc, History: historySvc, Privacy: privacySvc, Observations: observationsSvc,
+		Recovery: recoverySvc, Interventions: interventionsSvc,
 		Ops: opsSvc, OpsRecorder: opsRecorder, Ping: ping,
 	}, auth, log, bnccCatalog)
 	apiHandler.ConfigureSecurity(!prod, prod)
@@ -548,6 +593,11 @@ func loadBNCC(log *slog.Logger) (*bncc.Catalog, error) {
 	}
 	log.Info("bncc carregada", slog.String("path", path))
 	return cat, nil
+}
+
+func aiContentReader(repo ports.Repository) ports.AIContentReader {
+	r, _ := repo.(ports.AIContentReader)
+	return r
 }
 
 func usageReader(repo ports.Repository) ports.AIUsageReader {

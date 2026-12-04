@@ -16,6 +16,7 @@ const AI_ROUTES = [
   /\/v1\/lesson-plans\/[^/]+\/(adaptations|sequence|complete)$/,
   /\/v1\/lesson-plans\/[^/]+\/ai\/[^/]+$/,
   /\/v1\/(questions|assessments|materials)\/generate$/,
+  /\/v1\/diagnosis\/recovery$/,
   /\/v1\/corrections\/import$/,
   /\/v1\/corrections\/[^/]+\/ai\/feedback$/,
   /\/v1\/ai\/threads\/current\/messages$/,

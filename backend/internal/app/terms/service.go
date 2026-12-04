@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/tonnarruda/didax/backend/internal/domain/access"
+	"github.com/tonnarruda/didax/backend/internal/domain/diagnosis"
 	"github.com/tonnarruda/didax/backend/internal/domain/lessonplan"
 	"github.com/tonnarruda/didax/backend/internal/domain/term"
 	"github.com/tonnarruda/didax/backend/internal/pkg/sys"
@@ -72,6 +73,9 @@ type UpdateInput struct {
 	Periods       []term.Period
 	MinGrade      float64
 	MinAttendance float64
+	// Diagnosis nil mantém os critérios atuais do diagnóstico (a tela do
+	// ano letivo não os envia).
+	Diagnosis *diagnosis.Criteria
 }
 
 // Update grava o ano letivo. Só coordenação (ou admin).
@@ -82,22 +86,22 @@ func (s *Service) Update(ctx context.Context, actor lessonplan.Actor, year int, 
 	if !access.Allows(actor, access.Term, access.Manage) {
 		return nil, lessonplan.Forbidden("só a coordenação configura o ano letivo")
 	}
+	prev, err := s.ForTenant(ctx, actor.TenantID, year)
+	if err != nil {
+		return nil, err
+	}
 	next := &term.Term{
 		TenantID: actor.TenantID, Year: year, Periods: append([]term.Period(nil), in.Periods...),
-		MinGrade: in.MinGrade, MinAttendance: in.MinAttendance, UpdatedAt: s.clock.Now(),
+		MinGrade: in.MinGrade, MinAttendance: in.MinAttendance, Diagnosis: prev.Diagnosis, UpdatedAt: s.clock.Now(),
+	}
+	if in.Diagnosis != nil {
+		next.Diagnosis = *in.Diagnosis
 	}
 	if err := next.Validate(); err != nil {
 		return nil, err
 	}
 	if err := s.ensureNoOrphans(ctx, actor.TenantID, next); err != nil {
 		return nil, err
-	}
-	var prev *term.Term
-	if s.audit != nil {
-		var err error
-		if prev, err = s.ForTenant(ctx, actor.TenantID, year); err != nil {
-			return nil, err
-		}
 	}
 	if err := s.repo.UpsertTerm(ctx, next); err != nil {
 		return nil, err
@@ -180,8 +184,16 @@ func termChanges(prev, next *term.Term) []audit.Change {
 			after[f] = audit.PeriodLabel(p.Name, p.Start, p.End)
 		}
 	}
-	fields = append(fields, "Média mínima", "Frequência mínima")
+	fields = append(fields, "Média mínima", "Frequência mínima", "Critérios do diagnóstico")
+	before["Critérios do diagnóstico"], after["Critérios do diagnóstico"] = criteriaLabel(prev.Diagnosis), criteriaLabel(next.Diagnosis)
 	before["Média mínima"], after["Média mínima"] = audit.FormatScore(&prev.MinGrade), audit.FormatScore(&next.MinGrade)
 	before["Frequência mínima"], after["Frequência mínima"] = audit.FormatPercent(prev.MinAttendance), audit.FormatPercent(next.MinAttendance)
 	return audit.Diff(fields, before, after)
+}
+
+// criteriaLabel resume os critérios do diagnóstico no histórico de alterações.
+func criteriaLabel(c diagnosis.Criteria) string {
+	c = c.OrDefault()
+	return fmt.Sprintf("evidência: %d questões em %d avaliações; dificuldade abaixo de %s; hipótese abaixo de %s; confiança alta: %d questões em %d avaliações",
+		c.MinQuestions, c.MinAssessments, audit.FormatPercent(c.DifficultyBelow), audit.FormatPercent(c.HypothesisBelow), c.HighQuestions, c.HighAssessments)
 }

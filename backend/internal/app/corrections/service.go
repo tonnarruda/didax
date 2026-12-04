@@ -115,6 +115,11 @@ func (s *Service) checkTeacherSubmission(ctx context.Context, actor lessonplan.A
 	if !class.HasStudent(strings.TrimSpace(in.StudentID)) {
 		return lessonplan.NotFound("aluno não encontrado nesta turma")
 	}
+	// Atividade direcionada (F2-06): só quem a recebeu tem nota nela.
+	if !asm.VisibleTo(strings.TrimSpace(in.StudentID)) {
+		return lessonplan.Invalid("este aluno não recebeu esta atividade",
+			lessonplan.FieldError{Field: "student_id", Reason: "not_targeted"})
+	}
 	return nil
 }
 
@@ -133,7 +138,7 @@ func (s *Service) createStudentSubmission(ctx context.Context, actor lessonplan.
 	if err != nil {
 		return nil, err
 	}
-	if asm.Status != assessment.StatusPublished || !hasClassOverlap(asm.ClassIDs, classIDs) {
+	if asm.Status != assessment.StatusPublished || !hasClassOverlap(asm.ClassIDs, classIDs) || !asm.VisibleTo(actor.UserID) {
 		return nil, lessonplan.NotFound("avaliação não encontrada")
 	}
 	// Turma ausente ou que não é do aluno: usa a que ele tem em comum com a

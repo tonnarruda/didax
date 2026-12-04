@@ -38,6 +38,8 @@ type Repo struct {
 	assessments       *mongo.Collection
 	materials         *mongo.Collection
 	submissions       *mongo.Collection
+	observations      *mongo.Collection
+	interventions     *mongo.Collection
 	fluencyTasks      *mongo.Collection
 	fluencyAttempts   *mongo.Collection
 	users             *mongo.Collection
@@ -82,6 +84,8 @@ func NewRepo(db *mongo.Database) *Repo {
 		assessments:       db.Collection(CollAssessments),
 		materials:         db.Collection(CollMaterials),
 		submissions:       db.Collection(CollSubmissions),
+		observations:      db.Collection(CollObservations),
+		interventions:     db.Collection(CollInterventions),
 		fluencyTasks:      db.Collection(CollFluencyTasks),
 		fluencyAttempts:   db.Collection(CollFluencyAttempts),
 		users:             db.Collection(CollUsers),
@@ -291,6 +295,15 @@ func (r *Repo) EnsureIndexes(ctx context.Context) error {
 	// Indicadores (F1-08): os envios das avaliações do recorte, de todos os professores.
 	if _, err := r.submissions.Indexes().CreateOne(ctx, mongo.IndexModel{Keys: bson.D{{Key: "tenant_id", Value: 1}, {Key: "assessment_id", Value: 1}}}); err != nil {
 		return fmt.Errorf("mongo: índices de %s: %w", CollSubmissions, err)
+	}
+	if err := r.ensureObservationIndexes(ctx); err != nil {
+		return fmt.Errorf("mongo: índices de %s: %w", CollObservations, err)
+	}
+	if err := r.ensureInterventionIndexes(ctx); err != nil {
+		return fmt.Errorf("mongo: índices de %s: %w", CollInterventions, err)
+	}
+	if err := r.ensureSkillFactIndexes(ctx); err != nil {
+		return fmt.Errorf("mongo: índices de %s (desempenho por habilidade): %w", CollSubmissions, err)
 	}
 	if _, err := r.fluencyTasks.Indexes().CreateMany(ctx, []mongo.IndexModel{
 		{Keys: bson.D{{Key: "tenant_id", Value: 1}, {Key: "owner_id", Value: 1}, {Key: "status", Value: 1}, {Key: "updated_at", Value: -1}}},

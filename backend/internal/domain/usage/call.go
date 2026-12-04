@@ -16,10 +16,12 @@ const (
 	FeatureQuestions     Feature = "questoes"
 	FeatureAssessment    Feature = "prova"
 	FeatureMaterial      Feature = "material"
-	FeatureScanGrade     Feature = "correcao_scan"
-	FeatureOpenGrade     Feature = "correcao_aberta"
-	FeatureFeedback      Feature = "feedback"
-	FeatureChat          Feature = "chat"
+	// FeatureRecovery: atividade de recuperação gerada do diagnóstico (F2-07).
+	FeatureRecovery  Feature = "recuperacao"
+	FeatureScanGrade Feature = "correcao_scan"
+	FeatureOpenGrade Feature = "correcao_aberta"
+	FeatureFeedback  Feature = "feedback"
+	FeatureChat      Feature = "chat"
 	// FeatureUnknown marca chamada feita fora de uma rota marcada (não deveria
 	// acontecer; aparece no painel para ser investigada).
 	FeatureUnknown Feature = "desconhecida"
@@ -31,7 +33,7 @@ const (
 func Features() []Feature {
 	return []Feature{
 		FeaturePlanGenerate, FeaturePlanTransform, FeaturePlanAnnual, FeaturePlanSequence,
-		FeaturePlanClarify, FeatureQuestions, FeatureAssessment, FeatureMaterial,
+		FeaturePlanClarify, FeatureQuestions, FeatureAssessment, FeatureMaterial, FeatureRecovery,
 		FeatureScanGrade, FeatureOpenGrade, FeatureFeedback, FeatureChat,
 	}
 }

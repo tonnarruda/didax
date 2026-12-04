@@ -68,6 +68,9 @@ func New(corrections ports.CorrectionRepository, assessments ports.AssessmentRep
 		if tr, ok := corrections.(ports.TermRepository); ok {
 			s.analytics = analytics.New(classes, assessments, sr, terms.New(tr, assessments, nowClock{s})).
 				WithClock(func() time.Time { return s.now() })
+			if fr, ok := corrections.(ports.SkillFactReader); ok {
+				s.analytics.WithSkillFacts(fr) // diagnóstico por habilidade (F2-02)
+			}
 		}
 	}
 	return s

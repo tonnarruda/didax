@@ -319,7 +319,7 @@ func TestFilterPublishedMaterialsForClasses(t *testing.T) {
 			UpdatedAt: base.AddDate(0, 0, -i*30),
 		})
 	}
-	got := filterPublishedMaterialsForClasses(all, []string{"c1"})
+	got := filterPublishedMaterialsForClasses(all, []string{"c1"}, "stu_1")
 	if len(got) != MaxStudentMaterials {
 		t.Fatalf("len = %d; quer %d", len(got), MaxStudentMaterials)
 	}

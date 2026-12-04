@@ -40,6 +40,8 @@ type Deps struct {
 	// Créditos de IA (SPEC-018). Opcionais: sem eles as rotas de créditos falham.
 	Credits *appcredits.Service
 	Topups  ports.AnthropicTopups
+	// Qualidade da IA (F2-10). Opcional: sem ele a rota falha.
+	AIContent ports.AIContentReader
 }
 
 // Service executa as operações do operador.
@@ -59,6 +61,7 @@ type Service struct {
 	expiring  ports.ExpiringInvites
 	credits   *appcredits.Service
 	topups    ports.AnthropicTopups
+	aiContent ports.AIContentReader
 }
 
 // New monta o serviço.
@@ -73,7 +76,7 @@ func New(d Deps) *Service {
 		users: d.Users, schools: d.Schools, classes: d.Classes, invites: d.Invites,
 		identity: d.Identity, clock: d.Clock, ids: d.IDs,
 		operators: d.Operators, audit: d.Audit, sessions: d.Sessions, auth: d.Auth,
-		usage: d.Usage, expiring: d.Expiring,
+		usage: d.Usage, expiring: d.Expiring, aiContent: d.AIContent,
 		credits: d.Credits, topups: d.Topups,
 	}
 }

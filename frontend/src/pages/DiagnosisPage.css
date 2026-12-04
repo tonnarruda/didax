@@ -1,0 +1,340 @@
+/* Diagnóstico por habilidade (F2-03). Usa a tabela e o resumo dos relatórios. */
+
+.diag-criteria {
+  margin: 0;
+  padding: 10px 14px;
+  border-radius: 10px;
+  background: var(--surface-tuco, #f1effb);
+  color: var(--text);
+  font-size: 13px;
+  line-height: 1.5;
+}
+
+.diag-title {
+  margin: 18px 0 8px;
+}
+
+.diag-counts {
+  grid-template-columns: repeat(4, minmax(120px, 1fr));
+}
+
+.diag-counts__foot {
+  grid-column: 1 / -1;
+  margin: 0;
+  font-size: 12.5px;
+  color: var(--text-muted);
+}
+
+.diag-neg {
+  color: var(--negative-strong, #b01818);
+}
+
+/* Habilidade: código (abre as evidências) e descrição oficial. */
+.diag-skill {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 220px;
+  max-width: 460px;
+}
+
+.diag-skill__code {
+  font-weight: var(--w-bold);
+}
+
+.diag-skill__desc {
+  font-size: 12.5px;
+  font-weight: var(--w-regular);
+  color: var(--text-muted);
+  line-height: 1.4;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+.diag-table td {
+  vertical-align: top;
+}
+
+.diag-sub {
+  display: block;
+  margin-top: 3px;
+  font-size: 12.5px;
+  color: var(--text-muted);
+  white-space: normal;
+}
+
+/* Situação: a cor reforça o texto, nunca o substitui. */
+.diag-pill {
+  display: inline-block;
+  padding: 2px 9px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: var(--w-semibold);
+  white-space: nowrap;
+}
+
+.diag-pill--neg {
+  background: #fde8e8;
+  color: #9f1515;
+}
+
+.diag-pill--warn {
+  background: #fef2de;
+  color: #8a5300;
+}
+
+.diag-pill--muted,
+.diag-pill--none {
+  background: #f0f0f4;
+  color: var(--text-muted);
+}
+
+.diag-pill--ok {
+  background: #e7f6ec;
+  color: #1f7a3f;
+}
+
+.diag-cell {
+  display: block;
+  margin-bottom: 3px;
+  font-variant-numeric: tabular-nums;
+}
+
+.diag-chips,
+.diag-names {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  white-space: normal;
+}
+
+.diag-names {
+  gap: 4px 10px;
+  max-width: 320px;
+}
+
+.diag-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 3px 10px;
+  border: 1px solid transparent;
+  border-radius: 999px;
+  font: inherit;
+  font-size: 12.5px;
+  font-weight: var(--w-semibold);
+  cursor: pointer;
+}
+
+.diag-chip span {
+  font-weight: var(--w-regular);
+  font-variant-numeric: tabular-nums;
+}
+
+.diag-chip--neg {
+  background: #fde8e8;
+  color: #9f1515;
+}
+
+.diag-chip--warn {
+  background: #fef2de;
+  color: #8a5300;
+}
+
+.diag-chip:hover {
+  border-color: currentColor;
+}
+
+.diag-all {
+  margin-top: 18px;
+}
+
+.diag-all > summary {
+  cursor: pointer;
+  font-size: 14px;
+  font-weight: var(--w-semibold);
+  color: var(--text-strong);
+  margin-bottom: 8px;
+}
+
+.diag-evidence {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.diag-evidence__desc {
+  margin: 0;
+  color: var(--text);
+  line-height: 1.5;
+}
+
+.diag-evidence__head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  margin: 0;
+  font-size: 13.5px;
+}
+
+@media (max-width: 768px) {
+  .diag-counts {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .diag-skill {
+    min-width: 180px;
+  }
+}
+
+/* Alunos em atenção (F2-04). */
+.diag-attention__summary {
+  margin: 0 0 4px;
+  font-size: 14px;
+  color: var(--text);
+}
+
+.diag-codes {
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+  white-space: normal;
+}
+
+.diag-more {
+  margin-top: 10px;
+}
+
+.diag-groups {
+  display: flex;
+  flex-direction: column;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+}
+
+.diag-group + .diag-group {
+  border-top: 1px solid var(--border-soft);
+}
+
+.diag-group > summary {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 12px 14px;
+  cursor: pointer;
+}
+
+.diag-group[open] > summary {
+  border-bottom: 1px solid var(--border-soft);
+}
+
+/* Com display: flex o navegador some com o triângulo do <summary>: a seta
+   mostra que o grupo abre. */
+.diag-group > summary {
+  list-style: none;
+}
+
+.diag-group > summary::-webkit-details-marker {
+  display: none;
+}
+
+.diag-group > summary::before {
+  content: '';
+  flex: 0 0 auto;
+  width: 7px;
+  height: 7px;
+  margin-top: 6px;
+  border-right: 2px solid var(--text-muted);
+  border-bottom: 2px solid var(--text-muted);
+  transform: rotate(-45deg);
+  transition: transform 0.15s ease;
+}
+
+.diag-group[open] > summary::before {
+  transform: rotate(45deg);
+}
+
+.diag-group > summary .diag-skill {
+  flex: 1 1 auto;
+}
+
+.diag-group__counts {
+  flex: 0 0 auto;
+  font-size: 13px;
+  font-weight: var(--w-semibold);
+  color: var(--text);
+  white-space: nowrap;
+}
+
+.diag-group .reports-table__wrap {
+  padding: 4px 14px 10px;
+}
+
+/* Em tela estreita a tabela rola dentro do grupo em vez de espremer as
+   colunas (a recorrência virava uma palavra por linha a 768 px). */
+.diag-group .reports-table {
+  min-width: 760px;
+}
+
+/* Item de flex encolhe até o pai: sem isso o <details> cresce até a largura
+   mínima da tabela e a página inteira passa a rolar na horizontal. */
+.diag-group {
+  min-width: 0;
+}
+
+.diag-group tbody th[scope='row'] {
+  min-width: 150px;
+}
+
+.diag-group td[data-label='Situação'] .diag-sub {
+  white-space: nowrap;
+}
+
+.diag-recurrence {
+  display: block;
+  min-width: 190px;
+  max-width: 260px;
+}
+
+.diag-sub--flush {
+  margin-top: 0;
+}
+
+.diag-ev-btn {
+  padding: 4px 10px;
+  font-size: 12.5px;
+}
+
+@media (max-width: 768px) {
+  /* Código e contagens em duas linhas, com a seta ao lado do código. */
+  .diag-group > summary {
+    flex-wrap: wrap;
+    justify-content: flex-start;
+    gap: 6px 12px;
+  }
+
+  .diag-group > summary .diag-skill {
+    flex: 1 1 calc(100% - 40px);
+  }
+
+  .diag-group__counts {
+    flex-basis: 100%;
+    padding-left: 19px;
+  }
+}
+
+/* Recuperação da habilidade (F2-07): acima da tabela do grupo aberto, com o
+   mesmo recuo horizontal da tabela. */
+.diag-recovery {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+  margin: 4px 0 12px;
+}

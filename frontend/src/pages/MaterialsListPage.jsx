@@ -1,3 +1,4 @@
+import { targetLabel } from '../lib/targeting.js'
 import { useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 
@@ -87,7 +88,7 @@ export default function MaterialsListPage() {
               <IconMaterials />
               <div className="module-list__body">
                 <Link className="module-list__title" to={href(`/materiais/${item.id}`)}>{item.title}</Link>
-                <p className="module-list__meta">{[typeLabel[item.type], item.subject, item.grade, classListLabel(item.class_ids)].filter(Boolean).join(' • ')}</p>
+                <p className="module-list__meta">{[typeLabel[item.type], item.subject, item.grade, classListLabel(item.class_ids), item.student_ids?.length ? `para ${targetLabel(item.student_ids)}` : ''].filter(Boolean).join(' • ')}</p>
               </div>
               <StatusBadge status={item.status} />
               {item.type === 'slides' && (item.slides ?? []).length > 0 && (

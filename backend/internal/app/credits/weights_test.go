@@ -123,3 +123,26 @@ func TestWeightTableCacheAcrossInstances(t *testing.T) {
 		t.Fatalf("depois do cache = %v", cur.Weights[usage.FeatureChat])
 	}
 }
+
+// Tabela gravada antes de uma funcionalidade existir (ex.: produção gravou
+// pesos antes da recuperação da F2-07): a funcionalidade nova herda o peso
+// do código, e os pesos gravados continuam valendo.
+func TestStoredTableInheritsNewFeatures(t *testing.T) {
+	ctx := context.Background()
+	h := newHarness(t, 1, 1000, school.CreditsActive)
+	h.svc.WithWeights(h.repo)
+	old := credits.Weights()
+	delete(old, usage.FeatureRecovery)
+	old[usage.FeatureChat] = 9
+	if err := h.repo.InsertCreditWeights(ctx, credits.WeightTable{Version: "2026-11-v9", Weights: old, At: time.Date(2026, 11, 30, 0, 0, 0, 0, time.UTC), Note: "antiga"}); err != nil {
+		t.Fatal(err)
+	}
+	cur, err := h.svc.CurrentWeights(ctx)
+	if err != nil || cur.Weights[usage.FeatureRecovery] != 3 || cur.Weights[usage.FeatureChat] != 9 || cur.Version != "2026-11-v9" {
+		t.Fatalf("tabela em vigor = %+v %v", cur, err)
+	}
+	res, err := h.reserve(t, usage.FeatureRecovery, "recuperacao")
+	if err != nil || res.Credits != 3 {
+		t.Fatalf("reserva da recuperação = %+v %v", res, err)
+	}
+}

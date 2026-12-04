@@ -150,6 +150,9 @@ export const grantCredits = (id, body) => call(`/schools/${encodeURIComponent(id
 export const adjustGrant = (id, grantId, body) =>
   call(`/schools/${encodeURIComponent(id)}/credits/grants/${encodeURIComponent(grantId)}/adjust`, { method: 'POST', body })
 
+/** Qualidade da IA (F2-10): aprovação, edição, uso, falha e custo. days: 7, 30 ou 90. */
+export const getAIQuality = (days = 30) => call(`/ai-quality?days=${encodeURIComponent(days)}`)
+
 /** Saúde do sistema (F0-07): estado da API e do banco, falhas agrupadas. */
 export function getOpsSummary(hours = 24) {
   return call(`/ops/summary?hours=${encodeURIComponent(hours)}`)
