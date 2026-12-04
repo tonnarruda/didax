@@ -1,3 +1,4 @@
+import { bySubject, uniqueById } from '../lib/classSubjects.js'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { Link, Navigate, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 
@@ -55,7 +56,9 @@ export default function MaterialEditorPage() {
     { deps: [id], immediate: !isNew },
   )
   const { data: classes, loading: classesLoading } = useAsync((signal) => listClasses(signal))
-  const classList = classes?.items
+  // Uma linha por disciplina do usuário na turma: a disciplina escolhida
+  // casa com a turma mesmo quando ela tem outros professores.
+  const classList = useMemo(() => (classes?.items ? bySubject(classes.items) : undefined), [classes])
   // Planos de aula para associar o material (os 100 mais recentes; o plano já
   // associado entra mesmo fora dessa lista).
   const { data: plansPage, loading: plansLoading } = useAsync((signal) => listPlans({ kind: 'aula', limit: 100 }, signal))
@@ -290,9 +293,9 @@ export default function MaterialEditorPage() {
   const subjectOptions = withCurrent(subjectScope.options, form.subject)
   const gradeOptions = withCurrent(GRADES, form.grade)
   // Turmas da disciplina escolhida, mais a já gravada no material.
-  const classOptions = (classList ?? []).filter(
+  const classOptions = uniqueById((classList ?? []).filter(
     (item) => same(item.subject, form.subject) || item.id === form.class_ids[0],
-  )
+  ))
   const selectedClass = form.class_ids[0] ?? ''
   const planOptions = [
     ...(linkedPlan ? [linkedPlan] : []),
@@ -358,7 +361,7 @@ export default function MaterialEditorPage() {
             <div className="target-field">
               <Field label="Quem recebe">
                 <TargetStudents label="o material" disabled={readOnly}
-                  classes={(classList ?? []).filter((item) => form.class_ids.includes(item.id))}
+                  classes={uniqueById((classList ?? []).filter((item) => form.class_ids.includes(item.id)))}
                   value={form.student_ids ?? []}
                   onChange={(ids) => setForm((value) => ({ ...value, student_ids: ids }))} />
               </Field>

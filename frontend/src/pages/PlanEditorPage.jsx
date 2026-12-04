@@ -1,3 +1,4 @@
+import { bySubject, uniqueById } from '../lib/classSubjects.js'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { Link, useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 
@@ -354,7 +355,7 @@ export default function PlanEditorPage() {
   useEffect(() => {
     const ctrl = new AbortController()
     listClasses(ctrl.signal)
-      .then((res) => setClasses(Array.isArray(res?.items) ? res.items : []))
+      .then((res) => setClasses(bySubject(Array.isArray(res?.items) ? res.items : [])))
       .catch(() => {})
     return () => ctrl.abort()
   }, [])
@@ -537,9 +538,9 @@ export default function PlanEditorPage() {
 
   const classIDs = draft.info.class_ids ?? []
   const same = (a, b) => String(a ?? '').trim() === String(b ?? '').trim()
-  const classChoices = classes.filter(
+  const classChoices = uniqueById(classes.filter(
     (c) => (same(c.subject, draft.info.subject) && same(c.grade, draft.info.grade)) || classIDs.includes(c.id),
-  )
+  ))
   const className = (cid) => classes.find((c) => c.id === cid)?.name ?? cid
 
   const suggest = (section) => {

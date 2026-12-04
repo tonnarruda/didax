@@ -720,9 +720,21 @@ São riscos que já existem em produção, ou que bloqueiam as fases seguintes. 
   - [ ] **Fora do escopo, registrado:**
     - As rotas de avaliação e material não estão no OpenAPI (pendência da F0-09). O campo `student_ids` também não está.
     - O indicador "sem nota" de analytics (`WithoutGrade`) não foi alterado. Conferir se conta como pendente quem não recebeu a atividade.
-  - [ ] **Achados no teste, que já existiam antes da F2-06:**
+  - [ ] **Achado no teste, que já existia antes da F2-06:**
     - **Aluno anonimizado (F4-03) no seletor:** "Aluno removido XXXX" continua matriculado e aparece como destinatário possível, contando no "N de M alunos". Decidir na F4-03 se o anonimizado sai das listas de matrícula ativas.
-    - **Disciplina juntada no editor de material:** a API de turmas devolve `subject` como o rótulo juntado de todas as disciplinas (`classroom.SubjectLabel`). O editor de material oferece "Ciências, Matemática" como disciplina única para a Ana, e o aluno vê o material com essa disciplina. O editor deveria usar as disciplinas do próprio professor na turma (`teachers[].subject`).
+  - [x] **Disciplina juntada nas telas de criação (corrigido logo depois da F2-06).** A API de turmas devolvia `subject` como o rótulo juntado ("Ciências, Matemática"), e a professora de Ciências via essa string como disciplina única no editor de material.
+    - **Afetava:** toda turma com mais de um professor (desde a F1-02), nestas telas:
+      - editor de material;
+      - assistente de plano;
+      - editor de plano (turmas do plano, aulas, sequência);
+      - gerar prova ou questões com IA.
+    - **Correção:**
+      - a turma ganha `my_subjects`: as disciplinas do professor nela; para coordenação e direção, todas;
+      - as telas usam `bySubject`, uma linha por disciplina;
+      - o rótulo juntado continua na tela de Turmas.
+    - **Testes:** HTTP (Beto, Ana e administração) e `lib/classSubjects`, com falsificação nos dois.
+    - **Navegador:** a Ana vê só Ciências, e o Beto só Matemática, no material e no gerar prova.
+    - [ ] **Não verificado:** materiais e planos já gravados com a disciplina juntada. Contar em produção antes de decidir se corrige os dados.
 - [ ] **F2-07 · Recuperação gerada a partir do diagnóstico** · M · depende de F2-02 e F2-06
   - Reaproveitar `Assessments.Generate`, que já aceita habilidades, dificuldade e quantidade (`app/assessments/service.go:251`).
   - A atividade gerada guarda `DiagnosisID` e nasce como rascunho, que o professor aprova.
