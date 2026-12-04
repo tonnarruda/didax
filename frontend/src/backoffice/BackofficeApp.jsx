@@ -2,9 +2,10 @@ import { useEffect, useState } from 'react'
 import { Navigate, NavLink, Route, Routes, useLocation, useNavigate } from 'react-router-dom'
 
 import Logo from '../components/Logo.jsx'
-import { IconAlert, IconClasses, IconClose, IconHistory, IconMenu, IconReports, IconSparkles } from '../components/icons/Icons.jsx'
+import { IconAlert, IconClasses, IconClose, IconHistory, IconMenu, IconReports, IconSparkles, IconTrendUp } from '../components/icons/Icons.jsx'
 import { currentOperator, logout, onSessionChange } from './api.js'
 import AuditPage from './AuditPage.jsx'
+import AIQualityPage from './AIQualityPage.jsx'
 import CreditsPage from './CreditsPage.jsx'
 import DashboardPage from './DashboardPage.jsx'
 import HealthPage from './HealthPage.jsx'
@@ -22,6 +23,7 @@ const MENU = [
   { id: 'painel', to: '/backoffice/painel', label: 'Painel', Icon: IconReports, end: true },
   { id: 'escolas', to: '/backoffice/escolas', label: 'Escolas', Icon: IconClasses, end: true },
   { id: 'creditos', to: '/backoffice/creditos', label: 'Créditos de IA', Icon: IconSparkles, end: true },
+  { id: 'qualidade-ia', to: '/backoffice/qualidade-ia', label: 'Qualidade da IA', Icon: IconTrendUp, end: true },
   { id: 'auditoria', to: '/backoffice/auditoria', label: 'Auditoria', Icon: IconHistory, end: true },
   { id: 'saude', to: '/backoffice/saude', label: 'Saúde do sistema', Icon: IconAlert, end: true },
 ]
@@ -75,6 +77,7 @@ export default function BackofficeApp() {
             <Route path="escolas/nova" element={<NewSchoolPage />} />
             <Route path="escolas/:id/*" element={<SchoolPage />} />
             <Route path="creditos" element={<CreditsPage />} />
+            <Route path="qualidade-ia" element={<AIQualityPage />} />
             <Route path="auditoria" element={<AuditPage />} />
             <Route path="saude" element={<HealthPage />} />
             <Route path="*" element={<Navigate to="painel" replace />} />

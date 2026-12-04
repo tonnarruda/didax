@@ -862,9 +862,41 @@ São riscos que já existem em produção, ou que bloqueiam as fases seguintes. 
       - o Resultado escondido a 768 px.
   - [ ] **Limite conhecido:** a janela usa o momento da correção. Uma prova antiga recorrigida depois da abertura entra no "depois". Corrigir exigiria a data do envio no fato de habilidade.
   - [ ] **Para a F4-01:** os alertas "intervenção concluída" e "evolução após recuperação" podem sair da conclusão (`intervencao.situacao`) e do resultado congelado.
-- [ ] **F2-10 · Indicadores de qualidade da IA** · M
-  - Taxa de aprovação, taxa de edição antes de publicar e taxa de uso efetivo do que foi gerado (PRD §11).
-  - O custo por funcionalidade já existe em `domain/usage`.
+- [x] **F2-10 · Indicadores de qualidade da IA** · M
+  - [x] **Medição** (`domain/aiquality`):
+    - todo conteúdo criado com origem IA (avaliação, recuperação, material) nasce com um acompanhamento: a impressão de cada questão (ou slide; o texto, se não houver slides);
+    - na **primeira** publicação, conta as unidades mudadas, acrescentadas ou tiradas;
+    - mudar a ordem não conta;
+    - republicar não reescreve o registro;
+    - o texto não é guardado, só as impressões.
+  - [x] **Indicadores, por funcionalidade e no total**, do conteúdo gerado no período (7, 30 ou 90 dias):
+
+    | Indicador | O que mede |
+    |---|---|
+    | Aprovação | publicadas / geradas, com as pendentes e as da lixeira |
+    | Edição antes de publicar | publicadas com mudança / publicadas com registro, e a parte do conteúdo mudada sobre o maior entre o gerado e o publicado |
+    | Uso efetivo | avaliações publicadas com envio de aluno / avaliações geradas |
+    | Falha e custo médio por chamada | do registro de chamadas (BO-15) |
+
+  - [x] **Onde:** **Backoffice → Qualidade da IA** (`GET /v1/backoffice/ai-quality?days=`, só operador). São indicadores de produto, de todas as escolas.
+  - [x] Testes:
+    - domínio (diferença sem ordem, publicar uma vez só);
+    - avaliação de ponta a ponta: salvar sem mudar, com ida e volta em JSON, não conta como edição;
+    - cálculo com todos os casos (lixeira, rascunho com envio, sem registro, material de slides, recuperação);
+    - Mongo (ida e volta e leitura de todas as escolas);
+    - HTTP (operador, escola, sem token, período inválido);
+    - frontend (rótulos).
+    - **Falsificação, 13 mutações, todas pegas na rodada final.** Duas sobreviveram à primeira rodada e mostraram falhas: o rascunho com envio não estava testado, e a parte mudada passava de 100%.
+  - [x] **Verificação no navegador (04/12/2026), 5 casos, todos PASS no fim**, com o painel conferido contra um oráculo calculado do Mongo bruto.
+    - O caso crítico foi pela tela do editor: salvar sem mudar não virou "editada", e reescrever 1 de 3 questões contou 1.
+    - **Corrigido no teste:** a tabela quebrava os valores a 768 px, e a linha vazia mostrava ruído.
+  - [ ] **Fora do escopo, registrado:**
+    - planos de aula e banco de questões não têm "publicar";
+    - a taxa de erro apontada pelos professores precisa de um botão "reportar problema";
+    - o tempo médio de geração precisa medir a duração da chamada no adaptador de IA.
+
+    São os três indicadores do PRD §11 que faltam.
+  - [ ] **Limite conhecido:** o conteúdo gerado antes da F2-10 não tem registro de edição; o painel mostra quantas são ("sem registro").
 
 **Fim da Fase 2:** professores e coordenação piloto validam que o diagnóstico faz sentido pedagogicamente (§15).
 

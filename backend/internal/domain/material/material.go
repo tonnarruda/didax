@@ -3,6 +3,9 @@ package material
 
 import (
 	"fmt"
+	"github.com/tonnarruda/didax/backend/internal/domain/aiquality"
+	"github.com/tonnarruda/didax/backend/internal/domain/usage"
+	"strconv"
 	"strings"
 	"time"
 
@@ -108,15 +111,17 @@ type Material struct {
 	ClassIDs              []string
 	// StudentIDs direciona o material a alguns alunos (F2-06): vazio é a
 	// turma inteira.
-	StudentIDs           []string
-	Status               Status
-	Origin               Origin
-	SourcePlanID         string
-	IdempotencyKey       string
-	Outline              []string
-	Body                 string
-	Slides               []Slide
-	Theme                Theme
+	StudentIDs     []string
+	Status         Status
+	Origin         Origin
+	SourcePlanID   string
+	IdempotencyKey string
+	Outline        []string
+	Body           string
+	Slides         []Slide
+	Theme          Theme
+	// AITrack acompanha o conteúdo gerado pela IA (F2-10).
+	AITrack              *aiquality.Track
 	CreatedAt, UpdatedAt time.Time
 }
 
@@ -189,7 +194,11 @@ func New(id, tenantID, ownerID string, in Input, origin Origin, now time.Time) (
 	if err := validate(in, origin); err != nil {
 		return nil, err
 	}
-	return &Material{ID: id, TenantID: tenantID, OwnerID: ownerID, Title: in.Title, Type: in.Type,
+	var track *aiquality.Track
+	if origin == OriginAI {
+		track = aiquality.New(string(usage.FeatureMaterial), contentUnits(in.Body, in.Slides), now)
+	}
+	return &Material{AITrack: track, ID: id, TenantID: tenantID, OwnerID: ownerID, Title: in.Title, Type: in.Type,
 		Subject: in.Subject, Grade: in.Grade, ClassIDs: in.ClassIDs, StudentIDs: in.StudentIDs, Status: StatusDraft, Origin: origin,
 		SourcePlanID: in.SourcePlanID, IdempotencyKey: strings.TrimSpace(in.IdempotencyKey),
 		Outline: in.Outline, Body: in.Body, Slides: in.Slides, Theme: in.Theme, CreatedAt: now, UpdatedAt: now}, nil
@@ -254,7 +263,28 @@ func (m *Material) Publish(now time.Time) error {
 		return lessonplan.Conflict("somente materiais em rascunho podem ser publicados")
 	}
 	m.Status, m.UpdatedAt = StatusPublished, now
+	// Primeira publicação do que a IA gerou: quanto o professor mudou (F2-10).
+	m.AITrack.Published(contentUnits(m.Body, m.Slides), now)
 	return nil
+}
+
+// contentUnits são as impressões do material para medir a edição (F2-10):
+// cada slide; sem slides (folha de atividades), o texto. Com slides o texto
+// é derivado deles e contaria a mesma edição duas vezes.
+func contentUnits(body string, slides []Slide) []string {
+	out := []string{}
+	if b := strings.TrimSpace(body); b != "" && len(slides) == 0 {
+		out = append(out, aiquality.Fingerprint("body", b))
+	}
+	for _, sl := range slides {
+		items := make([]string, 0, len(sl.Items))
+		for _, it := range sl.Items {
+			items = append(items, fmt.Sprintf("%+v", it))
+		}
+		out = append(out, aiquality.Fingerprint("slide", string(sl.Layout), sl.Kicker, sl.Title, strings.Join(sl.Bullets, "\x1e"),
+			strings.Join(items, "\x1e"), sl.Quote, sl.Source, strconv.Itoa(sl.Answer), sl.Notes))
+	}
+	return out
 }
 
 func normalize(in Input) Input {

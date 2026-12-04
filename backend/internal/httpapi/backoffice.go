@@ -184,6 +184,7 @@ func (s *Server) registerBackoffice(mux *http.ServeMux) {
 	mux.HandleFunc("POST /v1/backoffice/auth/logout", s.operatorOnly(s.operatorLogout))
 	mux.HandleFunc("GET /v1/backoffice/auth/me", s.operatorOnly(s.operatorMe))
 	mux.HandleFunc("GET /v1/backoffice/dashboard", s.operatorOnly(s.boDashboard))
+	mux.HandleFunc("GET /v1/backoffice/ai-quality", s.operatorOnly(s.boAIQuality))
 	mux.HandleFunc("GET /v1/backoffice/schools", s.operatorOnly(s.boListSchools))
 	mux.HandleFunc("POST /v1/backoffice/schools", s.operatorOnly(s.boCreateSchool))
 	mux.HandleFunc("GET /v1/backoffice/schools/{id}", s.operatorOnly(s.boGetSchool))

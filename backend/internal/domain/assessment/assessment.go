@@ -3,6 +3,10 @@ package assessment
 
 import (
 	"fmt"
+	"github.com/tonnarruda/didax/backend/internal/domain/aiquality"
+	"github.com/tonnarruda/didax/backend/internal/domain/usage"
+	"sort"
+	"strconv"
 	"strings"
 	"time"
 
@@ -81,8 +85,12 @@ type Assessment struct {
 	// InterventionID é a intervenção pedagógica de que a atividade faz parte
 	// (F2-08); vazio na maioria. Uma atividade pertence a uma intervenção só.
 	InterventionID string
-	CreatedAt      time.Time
-	UpdatedAt      time.Time
+	// AITrack acompanha o conteúdo gerado pela IA (F2-10): impressões das
+	// questões geradas e o que mudou até a primeira publicação. nil quando
+	// não veio da IA (ou veio antes da F2-10).
+	AITrack   *aiquality.Track
+	CreatedAt time.Time
+	UpdatedAt time.Time
 }
 
 // Input contém os dados editáveis de uma avaliação.
@@ -145,8 +153,17 @@ func New(id, tenantID, ownerID string, in Input, origin Origin, now time.Time) (
 	if !in.Kind.Valid() {
 		return nil, invalidKind()
 	}
+	var track *aiquality.Track
+	if origin == OriginAI {
+		feature := usage.FeatureAssessment
+		if in.Recovery != nil {
+			feature = usage.FeatureRecovery
+		}
+		track = aiquality.New(string(feature), itemUnits(in.Items), now)
+	}
 	return &Assessment{
-		Kind: in.Kind, CountsForGrade: copyBool(in.CountsForGrade), PeriodID: in.PeriodID,
+		AITrack: track,
+		Kind:    in.Kind, CountsForGrade: copyBool(in.CountsForGrade), PeriodID: in.PeriodID,
 		ID: id, TenantID: tenantID, OwnerID: ownerID, Title: in.Title, Subject: in.Subject,
 		Grade: in.Grade, ClassIDs: in.ClassIDs, StudentIDs: in.StudentIDs, Status: StatusDraft, Origin: origin,
 		SourcePlanID: in.SourcePlanID, Rubric: in.Rubric, Items: in.Items, Recovery: in.Recovery.Clone(), InterventionID: in.InterventionID,
@@ -271,7 +288,23 @@ func (a *Assessment) Publish(now time.Time) error {
 	}
 	a.Status = StatusPublished
 	a.UpdatedAt = now
+	// Primeira publicação do que a IA gerou: quanto o professor mudou (F2-10).
+	a.AITrack.Published(itemUnits(a.Items), now)
 	return nil
+}
+
+// itemUnits são as impressões das questões, para medir a edição antes de
+// publicar (F2-10). A sugestão de habilidade da IA não entra: aceitar ou não
+// a sugestão já aparece em SkillCodes.
+func itemUnits(items []AssessmentItem) []string {
+	out := make([]string, 0, len(items))
+	for _, it := range items {
+		skills := append([]string(nil), it.SkillCodes...)
+		sort.Strings(skills)
+		out = append(out, aiquality.Fingerprint(strings.TrimSpace(it.Prompt), string(it.Type), strings.Join(it.Choices, "\x1e"),
+			strings.TrimSpace(it.Answer), strconv.FormatFloat(it.Points, 'f', -1, 64), string(it.Difficulty), strings.Join(skills, ",")))
+	}
+	return out
 }
 
 // Valid informa se o status é suportado.

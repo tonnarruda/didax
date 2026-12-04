@@ -148,6 +148,7 @@ func cloneMaterial(v *material.Material) *material.Material {
 	out.ClassIDs = append([]string(nil), v.ClassIDs...)
 	out.StudentIDs = append([]string(nil), v.StudentIDs...)
 	out.Outline = append([]string(nil), v.Outline...)
+	out.AITrack = v.AITrack.Clone()
 	return &out
 }
 func cloneSubmission(v *correction.Submission) *correction.Submission {

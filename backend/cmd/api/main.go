@@ -395,7 +395,7 @@ func runWithContext(rootCtx context.Context) error {
 			Users: userDir, Schools: schoolRepo, Classes: classRepo, Invites: inviteStore,
 			Identity: idsvc, Clock: clock, IDs: ids,
 			Operators: operators, Audit: auditLog, Sessions: sessionStore,
-			Usage: usageReader(repo), Expiring: expiringInvites(repo),
+			Usage: usageReader(repo), Expiring: expiringInvites(repo), AIContent: aiContentReader(repo),
 			Credits: creditsSvc, Topups: anthropicTopups(repo),
 			Auth: &backoffice.OperatorAuth{
 				Signer: appidentity.NewSigner(priv, cfg.JWTIssuer, backoffice.OperatorAudience, backoffice.OperatorTokenTTL, clock, ids),
@@ -593,6 +593,11 @@ func loadBNCC(log *slog.Logger) (*bncc.Catalog, error) {
 	}
 	log.Info("bncc carregada", slog.String("path", path))
 	return cat, nil
+}
+
+func aiContentReader(repo ports.Repository) ports.AIContentReader {
+	r, _ := repo.(ports.AIContentReader)
+	return r
 }
 
 func usageReader(repo ports.Repository) ports.AIUsageReader {

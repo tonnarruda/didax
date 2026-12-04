@@ -930,3 +930,29 @@ export const STATUS_LABEL = {
   413: 'Envio grande demais',
   429: 'Muitas tentativas',
 }
+
+/**
+ * Qualidade da IA (F2-10): "60% · 3 de 5"; sem base, "—". rate vem de 0 a 1.
+ */
+export function rateOf(rate, n, d) {
+  if (rate === null || rate === undefined || !d) return '—'
+  return `${formatPercent(rate)} · ${formatCount(n)} de ${formatCount(d)}`
+}
+
+/** Linhas da tabela de qualidade da IA, já com os textos da tela. */
+export function aiQualityRows(data) {
+  return (data?.rows ?? []).map((r) => ({
+    feature: r.feature,
+    label: aiFeatureLabel(r.feature),
+    generated: formatCount(r.generated),
+    approval: rateOf(r.approval, r.published, r.generated),
+    states: r.generated > 0 ? `${formatCount(r.pending)} em rascunho · ${formatCount(r.discarded)} na lixeira` : '',
+    edit: rateOf(r.edit_rate, r.edited, r.tracked),
+    changed: r.changed_share === null || r.changed_share === undefined ? '' : `${formatPercent(r.changed_share)} do conteúdo mudado`,
+    untracked: r.untracked > 0 ? `${formatCount(r.untracked)} sem registro (gerado antes da medição)` : '',
+    // Uso efetivo: avaliações publicadas com envio de aluno; material não recebe envio.
+    use: r.use_rate === null || r.use_rate === undefined ? 'não se aplica' : rateOf(r.use_rate, r.used, r.use_base),
+    failure: rateOf(r.failure_rate, r.errors, r.calls),
+    cost: r.avg_cost_micro_usd === null || r.avg_cost_micro_usd === undefined ? '—' : formatUSD(r.avg_cost_micro_usd),
+  }))
+}

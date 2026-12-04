@@ -2071,3 +2071,79 @@ circle.bo__slice { fill: none; }
   min-width: 220px;
   overflow-wrap: anywhere;
 }
+
+/* Qualidade da IA (F2-10): detalhe sob o valor da célula, e a nota das
+   definições no pé do painel. */
+.bo__cell-sub {
+  display: block;
+  margin-top: 2px;
+  font-size: 12px;
+}
+
+.bo__footnote {
+  margin: 12px 0 0;
+  font-size: 12.5px;
+  line-height: 1.5;
+}
+
+/* Valor principal da célula inteiro: "60% · 3 de 5" não quebra no meio. */
+.bo__nowrap {
+  white-space: nowrap;
+}
+
+.bo__cell-stack {
+  display: block;
+}
+
+/* Tabela larga (qualidade da IA, 6 colunas): vira cartão já a partir de
+   900 px, com as mesmas regras de .bo__table--cards a 720 px. */
+@media (max-width: 900px) {
+  .bo__table--cards-md thead {
+    display: none;
+  }
+
+  .bo__table--cards-md,
+  .bo__table--cards-md tbody {
+    display: block;
+  }
+
+  .bo__table--cards-md tr {
+    display: block;
+    padding: 12px 14px;
+    border-bottom: 1px solid var(--border-soft);
+  }
+
+  .bo__table--cards-md tr:last-child {
+    border-bottom: 0;
+  }
+
+  .bo__table--cards-md td {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 4px 0;
+    border: 0;
+    text-align: right;
+  }
+
+  .bo__table--cards-md td::before {
+    content: attr(data-label);
+    flex: 0 0 auto;
+    font-size: 12px;
+    font-weight: var(--w-medium);
+    color: var(--text-muted);
+    text-align: left;
+  }
+
+  .bo__table--cards-md td[data-primary] {
+    display: block;
+    padding-bottom: 8px;
+    text-align: left;
+    font-size: 15px;
+  }
+
+  .bo__table--cards-md td[data-primary]::before {
+    content: none;
+  }
+}
