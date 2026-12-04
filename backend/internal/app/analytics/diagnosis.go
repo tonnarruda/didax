@@ -7,6 +7,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/tonnarruda/didax/backend/internal/domain/classroom"
 	"github.com/tonnarruda/didax/backend/internal/domain/correction"
 	"github.com/tonnarruda/didax/backend/internal/domain/diagnosis"
 	"github.com/tonnarruda/didax/backend/internal/domain/lessonplan"
@@ -52,10 +53,21 @@ type ClassDiagnosis struct {
 
 // StudentDiagnosis é o diagnóstico das habilidades de um aluno numa turma.
 type StudentDiagnosis struct {
-	StudentID string           `json:"student_id"`
-	ClassID   string           `json:"class_id"`
-	ClassName string           `json:"class_name"`
-	Skills    []SkillDiagnosis `json:"skills"`
+	StudentID   string           `json:"student_id"`
+	StudentName string           `json:"student_name"`
+	ClassID     string           `json:"class_id"`
+	ClassName   string           `json:"class_name"`
+	Skills      []SkillDiagnosis `json:"skills"`
+	// History é o mesmo diagnóstico período a período, só com o aluno pedido
+	// (student_id): o histórico de cada habilidade (F2-03). Cobre os períodos
+	// do recorte; com o ano todo, todos.
+	History []PeriodDiagnosis `json:"history,omitempty"`
+}
+
+// PeriodDiagnosis é o diagnóstico de um período.
+type PeriodDiagnosis struct {
+	Period PeriodRef        `json:"period"`
+	Skills []SkillDiagnosis `json:"skills"`
 }
 
 // EvidenceAssessment identifica as avaliações citadas nas evidências.
@@ -86,10 +98,12 @@ type DiagnosisResult struct {
 	// EvidenceOmitted é verdadeiro quando as evidências não vêm: elas só vêm
 	// com uma habilidade pedida (skill). Com todas as habilidades, a escola
 	// de 1.000 alunos passava de 5 MB por resposta.
-	EvidenceOmitted  bool                 `json:"evidence_omitted"`
-	Assessments      []EvidenceAssessment `json:"assessments"`
-	FactsConsidered  int                  `json:"facts_considered"`
-	SkillsConsidered int                  `json:"skills_considered"`
+	EvidenceOmitted bool                 `json:"evidence_omitted"`
+	Assessments     []EvidenceAssessment `json:"assessments"`
+	// Options são as turmas e disciplinas que o ator vê, para os filtros.
+	Options          Options `json:"options"`
+	FactsConsidered  int     `json:"facts_considered"`
+	SkillsConsidered int     `json:"skills_considered"`
 }
 
 // Diagnose classifica o desempenho por habilidade no recorte visível ao ator,
@@ -112,7 +126,8 @@ func (s *Service) Diagnose(ctx context.Context, actor lessonplan.Actor, q Diagno
 	}
 	criteria := sc.tm.Diagnosis.OrDefault()
 	res := &DiagnosisResult{UpdatedAt: s.now().UTC(), Year: sc.year, Period: sc.selected, Criteria: criteria,
-		Skills: []SkillDiagnosis{}, Classes: []ClassDiagnosis{}, Students: []StudentDiagnosis{}, Assessments: []EvidenceAssessment{}}
+		Skills: []SkillDiagnosis{}, Classes: []ClassDiagnosis{}, Students: []StudentDiagnosis{}, Assessments: []EvidenceAssessment{},
+		Options: options(sc.visible, sc.classes, sc.scope, actor.UserID)}
 	for _, p := range sc.tm.Periods {
 		res.Periods = append(res.Periods, PeriodRef{ID: p.ID, Name: p.Name})
 	}
@@ -147,6 +162,7 @@ func (s *Service) Diagnose(ctx context.Context, actor lessonplan.Actor, q Diagno
 	// Só o fato de um par avaliação × turma visível: o professor não vê a
 	// outra disciplina da mesma avaliação de turma compartilhada.
 	var facts []correction.SkillFact
+	periodOf := map[string]string{} // assessmentID|classID → período
 	used := map[*unit]bool{}
 	for _, f := range all {
 		u := sc.units[f.AssessmentID+"|"+f.ClassID]
@@ -154,6 +170,7 @@ func (s *Service) Diagnose(ctx context.Context, actor lessonplan.Actor, q Diagno
 			continue
 		}
 		facts = append(facts, f)
+		periodOf[f.AssessmentID+"|"+f.ClassID] = u.period
 		used[u] = true
 	}
 	res.FactsConsidered = len(facts)
@@ -191,8 +208,22 @@ func (s *Service) Diagnose(ctx context.Context, actor lessonplan.Actor, q Diagno
 			byStudent[k] = append(byStudent[k], f)
 		}
 		for k, fs := range byStudent {
-			res.Students = append(res.Students, StudentDiagnosis{StudentID: k.student, ClassID: k.class,
-				ClassName: sc.classes[k.class].Name, Skills: summarize(fs)})
+			c := sc.classes[k.class]
+			st := StudentDiagnosis{StudentID: k.student, StudentName: studentName(c, k.student), ClassID: k.class,
+				ClassName: c.Name, Skills: summarize(fs)}
+			if q.StudentID != "" {
+				byPeriod := map[string][]correction.SkillFact{}
+				for _, f := range fs {
+					pid := periodOf[f.AssessmentID+"|"+f.ClassID]
+					byPeriod[pid] = append(byPeriod[pid], f)
+				}
+				for _, p := range sc.tm.Periods {
+					if pf := byPeriod[p.ID]; len(pf) > 0 {
+						st.History = append(st.History, PeriodDiagnosis{Period: PeriodRef{ID: p.ID, Name: p.Name}, Skills: summarize(pf)})
+					}
+				}
+			}
+			res.Students = append(res.Students, st)
 		}
 		sort.Slice(res.Students, func(i, j int) bool {
 			if res.Students[i].ClassName != res.Students[j].ClassName {
@@ -228,4 +259,14 @@ func (s *Service) describe(rs []diagnosis.Result) []SkillDiagnosis {
 		out = append(out, d)
 	}
 	return out
+}
+
+// studentName é o nome do aluno na lista da turma (vazio se saiu da turma).
+func studentName(c *classroom.Class, id string) string {
+	for _, st := range c.Students {
+		if st.ID == id {
+			return st.Name
+		}
+	}
+	return ""
 }

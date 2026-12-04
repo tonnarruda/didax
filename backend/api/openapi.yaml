@@ -1544,8 +1544,21 @@ components:
         students:
           type: array
           description: Só com `class_id` ou `student_id`.
-          items: { type: object, properties: { student_id: { type: string }, class_id: { type: string }, class_name: { type: string }, skills: { type: array, items: { $ref: '#/components/schemas/DiagnosisSkill' } } } }
+          items:
+            type: object
+            properties:
+              student_id: { type: string }
+              student_name: { type: string }
+              class_id: { type: string }
+              class_name: { type: string }
+              skills: { type: array, items: { $ref: '#/components/schemas/DiagnosisSkill' } }
+              history:
+                type: array
+                description: Só com `student_id`. O mesmo diagnóstico, período a período.
+                items: { type: object, properties: { period: { $ref: '#/components/schemas/AnalyticsPeriod' }, skills: { type: array, items: { $ref: '#/components/schemas/DiagnosisSkill' } } } }
         students_omitted: { type: boolean }
+        evidence_omitted: { type: boolean, description: 'As evidências só vêm com `skill`; sem ele, `evidence` fica ausente.' }
+        options: { type: object, description: Turmas e disciplinas que o ator vê, para os filtros. }
         assessments:
           type: array
           items: { type: object, properties: { id: { type: string }, title: { type: string }, kind: { type: string }, subject: { type: string }, period_id: { type: string } } }

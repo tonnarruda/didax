@@ -773,7 +773,14 @@ export default function ClassDetailPage() {
           {tab === 'boletim' && !isStudent && <ClassGradebook classId={id} subjects={subjects} />}
 
           {/* Indicadores da turma (F1-08): só a equipe; o aluno não vê indicadores. */}
-          {tab === 'desempenho' && !isStudent && <IndicatorsDashboard variant="class" classId={id} title="Desempenho da turma" embedded />}
+          {tab === 'desempenho' && !isStudent && (
+            <>
+              <IndicatorsDashboard variant="class" classId={id} title="Desempenho da turma" embedded />
+              <p className="class-diag-link">
+                <Link to={href(`/diagnostico?visao=turma&turma=${encodeURIComponent(id)}`)}>Ver o diagnóstico por habilidade BNCC da turma</Link>
+              </p>
+            </>
+          )}
 
           {tab === 'ai' && (
             <>

@@ -601,7 +601,7 @@ São riscos que já existem em produção, ou que bloqueiam as fases seguintes. 
     | Escola, um bimestre | 0,3 s | 0,7 MB | 11 KB |
     | Turma, ano todo, com alunos | 0,1 s | 1,2 MB | 30 KB |
 
-    - [ ] **A API não comprime as respostas.** Ligar gzip para JSON antes da tela da F2-03. Não verifiquei se o Render ou a Vercel comprimem no caminho.
+    - [x] **A API não comprimia as respostas.** Ligado na F2-03: gzip para JSON (`httpapi/compress.go`). Não verifiquei se o Render ou a Vercel também comprimem no caminho.
     - **Não medido no M0**, que é mais lento que o Mongo local. A escola inteira no ano é o caso a vigiar.
   - [x] Testes:
     - domínio: tabela de classificação com as fronteiras (50% e 70% exatos), ponderação, contagem de questões no grupo, ordem, peso zero e validação dos critérios;
@@ -614,11 +614,26 @@ São riscos que já existem em produção, ou que bloqueiam as fases seguintes. 
       - sem o recorte avaliação × turma, o teste da avaliação compartilhada falha (esse teste foi criado porque a mutação passou na primeira rodada);
       - ignorando os critérios da escola, o teste de critérios falha;
       - salvar o ano sem critérios e perder os ajustados faz o teste HTTP falhar.
-- [ ] **F2-03 · Telas de diagnóstico** · G
-  - **Por turma:** habilidades abaixo do critério.
-  - **Por aluno:** histórico de cada habilidade.
-  - **Na escola:** turmas com a mesma dificuldade.
-  - Em todas, é possível chegar às avaliações e questões que contribuíram.
+- [x] **F2-03 · Telas de diagnóstico** · G
+  - [x] **Página "Diagnóstico"** (`pages/DiagnosisPage.jsx`), no menu do professor, da coordenação e da direção, abaixo de Relatórios. Tem três visões, com filtros de período (padrão: ano todo) e disciplina.
+    - **Escola** ("Minhas turmas" para o professor): contagem por situação e a tabela **Turmas com a mesma dificuldade**.
+      - Cada habilidade sinalizada em alguma turma traz as turmas em dificuldade e em hipótese, com o acerto de cada uma.
+      - A ordem é: mais turmas em dificuldade, depois mais em hipótese, depois o menor acerto.
+      - Clicar na turma abre a visão Turma.
+    - **Turma:** **Habilidades abaixo do critério**, com a situação da turma e os alunos em dificuldade e em hipótese em cada habilidade. Entra também a habilidade em que a turma vai bem e algum aluno não. Clicar no aluno abre a visão Aluno.
+    - **Aluno:** **Histórico de cada habilidade**: o ano e cada bimestre. Um bimestre sozinho costuma ficar em "evidência insuficiente", e a tela diz isso.
+    - **Evidências:** em todas as visões, o código da habilidade abre um modal com as avaliações e questões que deram o resultado (pontos, acerto e alunos), com link para a avaliação.
+  - [x] Na aba **Desempenho** da turma, um atalho para o diagnóstico dela.
+  - [x] **API:** o diagnóstico passou a trazer as opções de filtro, o nome do aluno e, com `student_id`, o histórico período a período (`history`).
+  - [x] **Compressão:** gzip para respostas JSON de quem aceita (`httpapi/compress.go`). SSE, PDF e respostas vazias passam sem compressão.
+  - [x] Testes:
+    - `lib/diagnosis.test.js`: rótulos, turmas com a mesma dificuldade, alunos por habilidade, histórico e evidências;
+    - serviço: histórico, nome do aluno e opções;
+    - `compress_test.go`: JSON comprimido, `gzip;q=0` recusa, SSE com flush, PDF e 204 intactos.
+  - [x] **Verificação no navegador (04/12/2026, banco local com 3 turmas, 18 alunos e 120 correções), 11 casos:** os números da tela batem com um oráculo Python independente, que lê as correções cruas.
+    - **Corrigido no teste:** durante a carga de um recorte novo, a tela mostrava os números do anterior com o rótulo novo (a turma 7º A com os números da escola). Agora ela só desenha a resposta do recorte pedido.
+    - **Corrigido no teste:** o plural de "As outras 1 habilidades" e o "·" que começava linha em células estreitas.
+  - [ ] **Tela para a escola editar os critérios do diagnóstico.** A API já aceita (`PUT /v1/terms/{year}` com `diagnosis`); falta a seção em Configurações → Ano letivo.
 - [ ] **F2-04 · Lista de alunos em atenção por habilidade** · M
   - Agrupada por habilidade, com filtros por turma, disciplina e período.
   - Cada aluno sinalizado mostra as evidências.

@@ -225,8 +225,28 @@ func TestDiagnosePeriodStudentAndSkillFilters(t *testing.T) {
 		t.Fatalf("2º bimestre, 7º A = %s", got)
 	}
 	rs := diagnose(t, svc, director, DiagnosisQuery{StudentID: "s1"})
-	if len(rs.Students) != 1 || rs.Students[0].StudentID != "s1" || rs.FactsConsidered != 5 {
+	if len(rs.Students) != 1 || rs.Students[0].StudentID != "s1" || rs.Students[0].StudentName != "Aluno s1" || rs.FactsConsidered != 5 {
 		t.Fatalf("aluno s1 = %+v, fatos %d", rs.Students, rs.FactsConsidered)
+	}
+	// Histórico: 1º bim. só C1 (CI01 0/3, 2 questões, 1 avaliação); 2º bim.
+	// C2 e M1. Período a período quase tudo é evidência insuficiente: o ano
+	// junta o que cada bimestre sozinho não tem.
+	h := rs.Students[0].History
+	if len(h) != 2 || h[0].Period.ID != "2026-1" || h[1].Period.ID != "2026-2" {
+		t.Fatalf("histórico = %+v", h)
+	}
+	if got := lines(h[0].Skills); got != "EF07CI01 insufficient_evidence low 0.0% 2q/1a 1al" {
+		t.Fatalf("1º bimestre = %s", got)
+	}
+	if got := lines(h[1].Skills); !strings.Contains(got, "EF07CI01 insufficient_evidence low 0.0% 1q/1a") || !strings.Contains(got, "EF07MA01") {
+		t.Fatalf("2º bimestre = %s", got)
+	}
+	// Com turma (sem aluno), não há histórico: seria um por aluno.
+	if rc := diagnose(t, svc, director, DiagnosisQuery{ClassID: "cls_7a"}); rc.Students[0].History != nil {
+		t.Fatal("histórico só com o aluno pedido")
+	}
+	if len(rs.Options.Classes) != 2 || len(rs.Options.Subjects) != 2 {
+		t.Fatalf("opções de filtro = %+v", rs.Options)
 	}
 	rk := diagnose(t, svc, director, DiagnosisQuery{SkillCode: "EF07CI02"})
 	if got := lines(rk.Skills); got != "EF07CI02 insufficient_evidence low 50.0% 1q/1a 2al" {

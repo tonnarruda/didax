@@ -376,7 +376,7 @@ func (s *Server) Handler() http.Handler {
 	mux.Handle("/", s.authenticate(authed))
 	s.rootMux, s.authedMux = mux, authed
 
-	return s.requestID(s.recoverPanic(s.logRequests(s.securityHeaders(mux))))
+	return s.requestID(s.recoverPanic(s.logRequests(s.securityHeaders(compressJSON(mux)))))
 }
 
 // limitAI protege uma rota de geração com IA: papel, limites de volume e a
