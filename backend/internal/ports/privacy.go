@@ -1,0 +1,73 @@
+package ports
+
+import (
+	"context"
+
+	"github.com/tonnarruda/didax/backend/internal/domain/classroom"
+	"github.com/tonnarruda/didax/backend/internal/domain/correction"
+	"github.com/tonnarruda/didax/backend/internal/domain/fluency"
+	"github.com/tonnarruda/didax/backend/internal/domain/identity"
+)
+
+// StudentFootprint é tudo o que o Didax guarda de um aluno numa escola
+// (F4-03): a base da exportação e da decisão entre anonimizar e excluir.
+type StudentFootprint struct {
+	StudentID string
+	// Name e Email vêm da lista da turma (ou da conta, se não houver turma).
+	Name, Email string
+	Classes     []*classroom.Class
+	Account     *identity.User
+	Submissions []*correction.Submission
+	Attendance  []AttendanceMark
+	Fluency     []*fluency.Attempt
+	Results     []PeriodResultRow
+}
+
+// HasHistory diz se o aluno tem registro da vida escolar: correção, chamada,
+// fluência ou boletim. Com histórico, a exclusão vira anonimização.
+func (f *StudentFootprint) HasHistory() bool {
+	return len(f.Submissions) > 0 || len(f.Attendance) > 0 || len(f.Fluency) > 0 || len(f.Results) > 0
+}
+
+// AttendanceMark é a presença do aluno numa chamada.
+type AttendanceMark struct {
+	ClassID, Subject, Date string
+	Present                bool
+}
+
+// PeriodResultRow é uma foto do boletim do aluno (uma disciplina num período).
+type PeriodResultRow struct {
+	ClassID, Subject, PeriodID string
+	Average, Attendance        *float64
+	Present, Sessions, Version int
+}
+
+// ErasureReport conta o que a anonimização ou a exclusão alterou, e traz os
+// arquivos (digitalizações e áudios) que o serviço ainda precisa apagar.
+type ErasureReport struct {
+	Classes      int `json:"classes"`
+	Account      int `json:"account"`
+	Sessions     int `json:"sessions"`
+	Submissions  int `json:"submissions"`
+	Fluency      int `json:"fluency"`
+	Results      int `json:"results"`
+	AuditEntries int `json:"audit_entries"`
+	// ScanFiles e AudioFiles são as chaves dos arquivos a apagar (estão em
+	// armazenamentos diferentes); FilesDeleted, quantos o serviço apagou.
+	ScanFiles    []string `json:"-"`
+	AudioFiles   []string `json:"-"`
+	FilesDeleted int      `json:"files_deleted"`
+}
+
+// PrivacyStore lê e apaga os dados de um aluno numa operação (F4-03).
+type PrivacyStore interface {
+	StudentFootprint(ctx context.Context, tenantID, studentID string) (*StudentFootprint, error)
+	// AnonymizeStudent troca o nome pelo código anônimo onde ele aparece
+	// (turma, correções, fluência, boletim, histórico), apaga e-mail,
+	// respostas, devolutivas, transcrições e a conta, e mantém notas,
+	// frequência e boletim. É idempotente.
+	AnonymizeStudent(ctx context.Context, tenantID, studentID, name, alias string) (ErasureReport, error)
+	// DeleteStudent tira o aluno das turmas e apaga a conta. Só para aluno
+	// sem histórico: o serviço confere antes.
+	DeleteStudent(ctx context.Context, tenantID, studentID string) (ErasureReport, error)
+}

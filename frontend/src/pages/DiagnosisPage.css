@@ -272,11 +272,7 @@
   white-space: nowrap;
 }
 
-/* position: relative ancora o rótulo .sr-only (absoluto) do cabeçalho dentro
-   do bloco que rola: sem isso ele se ancorava no documento, além da última
-   coluna, e a página inteira rolava na horizontal a 768 px. */
 .diag-group .reports-table__wrap {
-  position: relative;
   padding: 4px 14px 10px;
 }
 

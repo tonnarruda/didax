@@ -33,6 +33,7 @@ import (
 	"github.com/tonnarruda/didax/backend/internal/app/notifications"
 	appops "github.com/tonnarruda/didax/backend/internal/app/ops"
 	"github.com/tonnarruda/didax/backend/internal/app/plans"
+	appprivacy "github.com/tonnarruda/didax/backend/internal/app/privacy"
 	"github.com/tonnarruda/didax/backend/internal/app/questions"
 	"github.com/tonnarruda/didax/backend/internal/app/reports"
 	appsettings "github.com/tonnarruda/didax/backend/internal/app/settings"
@@ -84,6 +85,7 @@ type Server struct {
 	fluencyEnabled       bool
 	ops                  *appops.Service
 	history              *appaudit.Service
+	privacy              *appprivacy.Service
 	opsRecorder          *appops.Recorder
 	ping                 func(ctx context.Context) error
 	// rootMux e authedMux dão o padrão da rota fora dos handlers (contagem
@@ -115,6 +117,8 @@ type Deps struct {
 	Credits *appcredits.Service
 	// History é o histórico de alterações da escola (F0-06); opcional.
 	History *appaudit.Service
+	// Privacy atende os pedidos do titular sobre dados de alunos (F4-03); opcional.
+	Privacy *appprivacy.Service
 	// Ops, OpsRecorder e Ping são a observabilidade do backoffice (F0-07);
 	// opcionais: sem eles, nada é gravado e o healthz não confere o banco.
 	Ops         *appops.Service
@@ -134,7 +138,7 @@ func NewServer(deps Deps, auth Authenticator, log *slog.Logger, catalog *bncc.Ca
 		reports: deps.Reports, library: deps.Library, aichat: deps.AIChat,
 		home: deps.Home, notifications: deps.Notifications, identity: deps.Identity,
 		backoffice: deps.Backoffice, terms: deps.Terms, gradebook: deps.Gradebook,
-		credits: deps.Credits, history: deps.History,
+		credits: deps.Credits, history: deps.History, privacy: deps.Privacy,
 		ops: deps.Ops, opsRecorder: deps.OpsRecorder, ping: deps.Ping,
 		auth: auth, bncc: catalog, log: log,
 		exposeDocs: true,
@@ -353,6 +357,10 @@ func (s *Server) Handler() http.Handler {
 	authed.HandleFunc("GET /v1/analytics", s.getAnalytics)
 	authed.HandleFunc("GET /v1/diagnosis", s.getDiagnosis)
 	authed.HandleFunc("GET /v1/diagnosis/attention", s.getDiagnosisAttention)
+	authed.HandleFunc("GET /v1/privacy/catalog", s.privacyCatalog)
+	authed.HandleFunc("GET /v1/privacy/students/{id}/export", s.privacyExport)
+	authed.HandleFunc("POST /v1/privacy/students/{id}/anonymize", s.privacyAnonymize)
+	authed.HandleFunc("POST /v1/privacy/students/{id}/delete", s.privacyDelete)
 	authed.HandleFunc("GET /v1/analytics/reports/{kind}", s.getAnalyticsReport)
 	authed.HandleFunc("GET /v1/analytics/reports/{kind}/pdf", s.getAnalyticsReportPDF)
 	authed.HandleFunc("GET /v1/reports/bncc-coverage", s.reportBNCCCoverage)

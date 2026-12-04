@@ -720,10 +720,46 @@ São riscos que já existem em produção, ou que bloqueiam as fases seguintes. 
   - Papel `responsável` com vínculo ao aluno, que a escola pode revogar.
   - A escola escolhe o que fica visível.
   - **Exige** uma revisão da LGPD sobre dados de menores antes de começar.
-- [ ] **F4-03 · Direitos do titular (LGPD)** · M
-  - Exportar e excluir os dados de um aluno.
-  - Registrar finalidade e base legal.
-  - **Considerar antecipar:** a lei já vale hoje, independentemente da fase.
+- [x] **F4-03 · Direitos do titular (LGPD)** · M · **antecipada para a Onda 5**
+  - **Decisões (2026-12-04), tomadas pelo produto:**
+    - **Quem executa:** a administração da escola, pela tela. A escola é a controladora dos dados, e a Didax, a operadora.
+    - **Aluno com histórico** (correção, chamada, fluência ou boletim) é **anonimizado**, não excluído. A escola provavelmente precisa guardar o registro da vida escolar (LGPD art. 16, I), e apagar notas mudaria médias e boletins fechados.
+    - **Aluno sem histórico** (cadastro por engano) pode ser **excluído** por inteiro.
+    - **Não verificado:** se a cópia das notas no Didax tem a obrigação de guarda. O Didax provavelmente não é o sistema oficial de escrituração da escola. Se a revisão jurídica concluir que não tem, basta liberar a exclusão total para quem tem histórico.
+  - [x] **Registro de finalidade e base legal** (`domain/privacy.Catalog`), com 8 categorias. Cada uma tem dados, finalidade, base legal, retenção e o destino na anonimização (apagado ou mantido sob o código).
+    - [ ] **Rascunho técnico:** as bases legais precisam da revisão do jurídico ou do encarregado (DPO) da escola. A tela e a API marcam `legal_review_pending`.
+  - [x] **Exportação** (art. 18, II e V): arquivo JSON com identificação, conta (sem senha), correções com respostas e notas por questão, frequência, leituras, boletins e o catálogo. Digitalizações e áudios são só listados.
+  - [x] **Anonimização:** o nome vira um código estável ("Aluno removido 7F3A") em turmas, correções, fluência, boletins e histórico.
+    - Apaga e-mail, conta, sessões, convites, foto, preferências, respostas, devolutivas, comentários por questão, transcrições, digitalizações e áudios.
+    - Mantém notas, pontos e habilidades por questão, frequência e boletins, então o diagnóstico e as médias não mudam.
+    - É idempotente.
+  - [x] **Exclusão:** tira o aluno das turmas e apaga a conta. Com histórico, devolve 409 e sugere a anonimização.
+  - [x] **Segurança:**
+    - só a administração (`access.Privacy`);
+    - a confirmação exige digitar o nome do aluno, sem diferenciar maiúsculas nem acentos;
+    - as três operações entram no histórico da escola, e o rótulo da anonimização e da exclusão é o código, nunca o nome.
+  - [x] **API:**
+    - `GET /v1/privacy/catalog`;
+    - `GET /v1/privacy/students/{id}/export`;
+    - `POST /v1/privacy/students/{id}/anonymize`;
+    - `POST /v1/privacy/students/{id}/delete`;
+    - documentadas no OpenAPI.
+  - [x] **Tela:** **Configurações → Dados de alunos**, só para a administração. Escolhe-se a turma e o aluno, e há exportar, anonimizar (com o plano do que apaga e do que fica) e excluir cadastro, além do catálogo.
+  - [x] Testes:
+    - domínio: código, confirmação, catálogo completo;
+    - Mongo: a pegada do aluno, a anonimização sem deixar o nome em nenhuma das 6 coleções varridas, a outra aluna intacta, a idempotência, a exclusão sem histórico, e o serviço de ponta a ponta exportando depois de anonimizar;
+    - serviço: só a administração, confirmação, 409 com histórico, arquivos, rótulo do histórico;
+    - histórico: a exportação é registrada;
+    - HTTP: os outros papéis recebem 403.
+    - **Falsificação executada:** cinco mutações, todas pegas (rótulo do histórico, devolutiva, trava do histórico na exclusão, nome no rótulo da anonimização, exportação fora do histórico).
+  - [x] **Verificação no navegador (04/12/2026), 8 casos.**
+    - **Corrigido no teste:** a exportação não entrava no histórico, embora a tela dissesse que sim, porque o gravador descarta entradas sem campo alterado.
+    - **Corrigido no teste:** a base legal do catálogo não quebrava linha (tabela com mais de 2.000 px).
+    - **Corrigido no teste:** o `position: relative` do `.sr-only` foi para a regra comum das tabelas de relatório.
+  - [ ] **Fora do escopo:**
+    - a exclusão da escola inteira no fim do contrato (operador devolve ou elimina);
+    - a entrega dos arquivos de digitalização e áudio no pedido de acesso;
+    - o pedido feito pelo próprio aluno ou responsável. Hoje a família pede à escola, e a administração executa. O portal dos responsáveis é a F4-02.
 - [ ] **F4-04 · Comparativos temporais** · M · depende de F1-08
   - Comparar bimestres, semestres e anos.
   - Sinalizar quando os períodos comparados têm quantidades diferentes de avaliações.

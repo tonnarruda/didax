@@ -32,6 +32,7 @@ import (
 	"github.com/tonnarruda/didax/backend/internal/app/materials"
 	"github.com/tonnarruda/didax/backend/internal/app/notifications"
 	"github.com/tonnarruda/didax/backend/internal/app/plans"
+	appprivacy "github.com/tonnarruda/didax/backend/internal/app/privacy"
 	"github.com/tonnarruda/didax/backend/internal/app/questions"
 	"github.com/tonnarruda/didax/backend/internal/app/reports"
 	appsettings "github.com/tonnarruda/didax/backend/internal/app/settings"
@@ -127,6 +128,9 @@ func newAPIWithDeps(t *testing.T, catalog *bncc.Catalog, extra func(repo *memrep
 		Home:          home.New(repo, repo, repo, repo, repo, calendarSvc, reportsSvc, chatSvc, settingsSvc, clock),
 		Notifications: notifications.New(calendarSvc, repo, repo, clock),
 		History:       historySvc,
+		// Sem PrivacyStore no memrepo: o catálogo e a permissão respondem; as
+		// operações sobre dados são testadas no Mongo (adapters/mongo).
+		Privacy: appprivacy.New(nil, repo, nil, nil, clock),
 	}
 	if extra != nil {
 		extra(repo, clock, &deps)

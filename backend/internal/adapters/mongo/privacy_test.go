@@ -1,0 +1,265 @@
+package mongo_test
+
+import (
+	"context"
+	"encoding/json"
+	"os"
+	"strings"
+	"testing"
+
+	"go.mongodb.org/mongo-driver/bson"
+
+	mongoadapter "github.com/tonnarruda/didax/backend/internal/adapters/mongo"
+	appprivacy "github.com/tonnarruda/didax/backend/internal/app/privacy"
+	"github.com/tonnarruda/didax/backend/internal/domain/attendance"
+	"github.com/tonnarruda/didax/backend/internal/domain/classroom"
+	"github.com/tonnarruda/didax/backend/internal/domain/correction"
+	"github.com/tonnarruda/didax/backend/internal/domain/fluency"
+	"github.com/tonnarruda/didax/backend/internal/domain/identity"
+	"github.com/tonnarruda/didax/backend/internal/domain/lessonplan"
+	"github.com/tonnarruda/didax/backend/internal/domain/privacy"
+	"github.com/tonnarruda/didax/backend/internal/pkg/sys"
+)
+
+// F4-03. Ana Souza (usr_ana_aluna, com conta) está na 7º A e na 7º B; tem
+// correção com resposta, comentário, devolutiva e digitalização, leitura com
+// áudio, chamada, boletim e uma linha no histórico. Bia Lima, na mesma turma,
+// não pode ser tocada.
+func seedPrivacyStudent(t *testing.T, repo *mongoadapter.Repo) {
+	t.Helper()
+	ctx := context.Background()
+	for _, id := range []string{"cls_7a", "cls_7b"} {
+		c, err := classroom.New(id, tenant, "usr_prof", strings.ToUpper(id[4:]), "7º ano", "Ciências", t0)
+		if err != nil {
+			t.Fatal(err)
+		}
+		c.Students = []classroom.Student{{ID: "usr_ana_aluna", Name: "Ana Souza", Email: "ana.souza@aluno.didax"}, {ID: "stu_bia", Name: "Bia Lima"}}
+		if err := repo.InsertClass(ctx, c); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := repo.InsertUser(ctx, &identity.User{ID: "usr_ana_aluna", Email: "ana.souza@aluno.didax", Username: "ana.souza",
+		Name: "Ana Souza", Role: lessonplan.RoleStudent, TenantID: tenant, Status: identity.StatusActive, CreatedAt: t0}); err != nil {
+		t.Fatal(err)
+	}
+	for i, st := range []struct{ id, name string }{{"usr_ana_aluna", "Ana Souza"}, {"stu_bia", "Bia Lima"}} {
+		s, err := correction.New("sub_p"+string(rune('0'+i)), tenant, "usr_prof", correction.Input{AssessmentID: "asm_1", ClassID: "cls_7a",
+			StudentID: st.id, StudentName: st.name, Answers: []correction.Answer{{ItemIndex: 0, Text: "minha resposta"}},
+			Attachments: []correction.Attachment{{Name: "prova.pdf", ContentType: "application/pdf", StorageKey: "scan/" + st.id}}}, t0)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := s.GradeItems([]correction.ItemScore{{ItemIndex: 0, Points: 1, Max: 2, Comment: "faltou a unidade", QuestionID: "q1", SkillCodes: []string{"EF07CI01"}}},
+			"Bom trabalho, "+st.name, true, t0); err != nil {
+			t.Fatal(err)
+		}
+		if err := repo.InsertSubmission(ctx, s); err != nil {
+			t.Fatal(err)
+		}
+		if err := repo.InsertFluencyAttempt(ctx, &fluency.Attempt{ID: "flu_" + st.id, TenantID: tenant, TaskID: "task_1", ClassID: "cls_7a",
+			StudentID: st.id, StudentName: st.name, OwnerID: "usr_prof", AudioKey: "audio/" + st.id, Transcript: "era uma vez",
+			Feedback: "leu bem", Errors: []string{"pausa"}, Status: fluency.AttemptStatus("scored"), CreatedAt: t0, UpdatedAt: t0}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	sess, err := attendance.New("att_1", tenant, "cls_7a", "Ciências", "usr_prof", "2026-03-10",
+		[]attendance.Mark{{StudentID: "usr_ana_aluna", Present: false}, {StudentID: "stu_bia", Present: true}}, t0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := repo.UpsertAttendance(ctx, sess); err != nil {
+		t.Fatal(err)
+	}
+	_, raw, err := mongoadapter.Connect(ctx, os.Getenv("MONGO_URI"), "didax_test_"+t.Name())
+	if err != nil {
+		t.Fatal(err)
+	}
+	avg := 6.5
+	for _, doc := range []struct {
+		coll string
+		v    bson.M
+	}{
+		{mongoadapter.CollPeriodResults, bson.M{"tenant_id": tenant, "class_id": "cls_7a", "subject": "Ciências", "period_id": "2026-1", "student_id": "usr_ana_aluna", "student_name": "Ana Souza", "average": avg, "version": 1}},
+		{mongoadapter.CollPeriodResults, bson.M{"tenant_id": tenant, "class_id": "cls_7a", "subject": "Ciências", "period_id": "2026-1", "student_id": "stu_bia", "student_name": "Bia Lima", "average": 8.0, "version": 1}},
+		{mongoadapter.CollSchoolAudit, bson.M{"_id": "aud_1", "tenant_id": tenant, "action": "grade.change", "target": "submission:sub_p0", "target_label": "Prova 1 · Ana Souza", "at": t0}},
+		{mongoadapter.CollSchoolAudit, bson.M{"_id": "aud_2", "tenant_id": tenant, "action": "grade.change", "target": "submission:sub_p1", "target_label": "Prova 1 · Bia Lima", "at": t0}},
+		{mongoadapter.CollSchoolAudit, bson.M{"_id": "aud_3", "tenant_id": tenant, "action": "lgpd.exportar", "target": "student:usr_ana_aluna", "target_label": "Ana Souza", "at": t0}},
+		{mongoadapter.CollRefreshSessions, bson.M{"_id": "tok_1", "user_id": "usr_ana_aluna", "family_id": "f1"}},
+		{mongoadapter.CollAvatars, bson.M{"tenant_id": tenant, "user_id": "usr_ana_aluna", "content_type": "image/png"}},
+	} {
+		if _, err := raw.Collection(doc.coll).InsertOne(ctx, doc.v); err != nil {
+			t.Fatal(err)
+		}
+	}
+}
+
+func TestStudentFootprint(t *testing.T) {
+	repo := setup(t)
+	seedPrivacyStudent(t, repo)
+	f, err := repo.StudentFootprint(context.Background(), tenant, "usr_ana_aluna")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if f.Name != "Ana Souza" || f.Email != "ana.souza@aluno.didax" || len(f.Classes) != 2 || f.Account == nil ||
+		len(f.Submissions) != 1 || len(f.Attendance) != 1 || f.Attendance[0].Present || len(f.Fluency) != 1 || len(f.Results) != 1 || !f.HasHistory() {
+		t.Fatalf("pegada = %+v", f)
+	}
+	if f.Submissions[0].StudentID != "usr_ana_aluna" || f.Fluency[0].StudentID != "usr_ana_aluna" {
+		t.Fatal("dado de outro aluno na pegada")
+	}
+	// Outra escola não vê o aluno.
+	other, err := repo.StudentFootprint(context.Background(), "sch_outra", "usr_ana_aluna")
+	if err != nil || other.Name != "" || other.HasHistory() || other.Account != nil {
+		t.Fatalf("outra escola = %+v, %v", other, err)
+	}
+}
+
+func TestAnonymizeStudent(t *testing.T) {
+	repo := setup(t)
+	seedPrivacyStudent(t, repo)
+	ctx := context.Background()
+	alias := privacy.Alias(tenant, "usr_ana_aluna")
+	rep, err := repo.AnonymizeStudent(ctx, tenant, "usr_ana_aluna", "Ana Souza", alias)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if rep.Classes != 2 || rep.Submissions != 1 || rep.Fluency != 1 || rep.Results != 1 || rep.AuditEntries != 2 || rep.Account != 1 || rep.Sessions != 1 {
+		t.Fatalf("relatório = %+v", rep)
+	}
+	if strings.Join(rep.ScanFiles, ",") != "scan/usr_ana_aluna" || strings.Join(rep.AudioFiles, ",") != "audio/usr_ana_aluna" {
+		t.Fatalf("arquivos a apagar = %v %v", rep.ScanFiles, rep.AudioFiles)
+	}
+
+	_, raw, err := mongoadapter.Connect(ctx, os.Getenv("MONGO_URI"), "didax_test_"+t.Name())
+	if err != nil {
+		t.Fatal(err)
+	}
+	// Nenhum documento da escola guarda mais o nome ou o e-mail da Ana.
+	for _, coll := range []string{mongoadapter.CollClasses, mongoadapter.CollSubmissions, mongoadapter.CollFluencyAttempts,
+		mongoadapter.CollPeriodResults, mongoadapter.CollSchoolAudit, mongoadapter.CollUsers} {
+		cur, err := raw.Collection(coll).Find(ctx, bson.M{})
+		if err != nil {
+			t.Fatal(err)
+		}
+		var docs []bson.M
+		if err := cur.All(ctx, &docs); err != nil {
+			t.Fatal(err)
+		}
+		for _, d := range docs {
+			b, _ := bson.MarshalExtJSON(d, false, false)
+			if s := string(b); strings.Contains(s, "Ana Souza") || strings.Contains(s, "ana.souza") {
+				t.Errorf("%s ainda guarda a Ana: %s", coll, s)
+			}
+		}
+	}
+	f, err := repo.StudentFootprint(ctx, tenant, "usr_ana_aluna")
+	if err != nil {
+		t.Fatal(err)
+	}
+	sub := f.Submissions[0]
+	// O registro da vida escolar fica, sob o código: nota, pontos e habilidade.
+	if f.Name != alias || f.Email != "" || f.Account != nil || len(f.Results) != 1 || *f.Results[0].Average != 6.5 ||
+		len(f.Attendance) != 1 || sub.Score == nil || *sub.Score != 5 || sub.ItemScores[0].Points != 1 || sub.ItemScores[0].SkillCodes[0] != "EF07CI01" {
+		t.Fatalf("registro escolar depois de anonimizar = %+v / %+v", f, sub)
+	}
+	// O que não é registro escolar sai.
+	if len(sub.Answers) != 0 || sub.Feedback != "" || sub.ItemScores[0].Comment != "" || len(sub.Attachments) != 0 || sub.StudentName != alias {
+		t.Fatalf("correção depois de anonimizar = %+v", sub)
+	}
+	if fl := f.Fluency[0]; fl.Transcript != "" || fl.Feedback != "" || len(fl.Errors) != 0 || fl.AudioKey != "" || fl.StudentName != alias {
+		t.Fatalf("fluência depois de anonimizar = %+v", fl)
+	}
+	for coll, filter := range map[string]bson.M{
+		mongoadapter.CollRefreshSessions: {"user_id": "usr_ana_aluna"},
+		mongoadapter.CollAvatars:         {"tenant_id": tenant, "user_id": "usr_ana_aluna"},
+	} {
+		if n, _ := raw.Collection(coll).CountDocuments(ctx, filter); n != 0 {
+			t.Errorf("%s: %d documentos da conta apagada", coll, n)
+		}
+	}
+	var audit bson.M
+	if err := raw.Collection(mongoadapter.CollSchoolAudit).FindOne(ctx, bson.M{"_id": "aud_1"}).Decode(&audit); err != nil || audit["target_label"] != "Prova 1 · "+alias {
+		t.Fatalf("histórico = %v, %v", audit, err)
+	}
+
+	// A Bia não foi tocada.
+	bia, err := repo.StudentFootprint(ctx, tenant, "stu_bia")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if bia.Name != "Bia Lima" || len(bia.Submissions[0].Answers) != 1 || bia.Submissions[0].Feedback == "" || bia.Fluency[0].AudioKey == "" || len(bia.Results) != 1 {
+		t.Fatalf("Bia mudou: %+v", bia)
+	}
+	if err := raw.Collection(mongoadapter.CollSchoolAudit).FindOne(ctx, bson.M{"_id": "aud_2"}).Decode(&audit); err != nil || audit["target_label"] != "Prova 1 · Bia Lima" {
+		t.Fatalf("histórico da Bia = %v", audit)
+	}
+
+	// Rodar de novo não quebra nem acha arquivo.
+	again, err := repo.AnonymizeStudent(ctx, tenant, "usr_ana_aluna", alias, alias)
+	if err != nil || len(again.ScanFiles)+len(again.AudioFiles) != 0 || again.Account != 0 {
+		t.Fatalf("segunda anonimização = %+v, %v", again, err)
+	}
+}
+
+func TestDeleteStudentWithoutHistory(t *testing.T) {
+	repo := setup(t)
+	ctx := context.Background()
+	c, err := classroom.New("cls_9a", tenant, "usr_prof", "9º A", "9º ano", "Ciências", t0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	c.Students = []classroom.Student{{ID: "stu_dup", Name: "Caio Duplicado"}, {ID: "stu_ok", Name: "Caio Certo"}}
+	if err := repo.InsertClass(ctx, c); err != nil {
+		t.Fatal(err)
+	}
+	f, err := repo.StudentFootprint(ctx, tenant, "stu_dup")
+	if err != nil || f.HasHistory() || f.Name != "Caio Duplicado" {
+		t.Fatalf("pegada = %+v, %v", f, err)
+	}
+	rep, err := repo.DeleteStudent(ctx, tenant, "stu_dup")
+	if err != nil || rep.Classes != 1 || rep.Account != 0 {
+		t.Fatalf("exclusão = %+v, %v", rep, err)
+	}
+	got, err := repo.FindClassByID(ctx, tenant, "cls_9a")
+	if err != nil || len(got.Students) != 1 || got.Students[0].ID != "stu_ok" {
+		t.Fatalf("turma depois da exclusão = %+v, %v", got, err)
+	}
+}
+
+// Ponta a ponta: o serviço sobre o Mongo real. Antes de anonimizar, a
+// exportação traz o nome, a resposta e a devolutiva; depois, nada que
+// identifique a Ana, mas as notas continuam.
+func TestPrivacyServiceExportAfterAnonymize(t *testing.T) {
+	repo := setup(t)
+	seedPrivacyStudent(t, repo)
+	ctx := context.Background()
+	svc := appprivacy.New(repo, repo, nil, nil, &sys.FixedClock{T: t0})
+	admin := lessonplan.Actor{UserID: "usr_dir", Name: "Dir.", Role: lessonplan.RoleAdmin, TenantID: tenant}
+	before, err := svc.Export(ctx, admin, "usr_ana_aluna")
+	if err != nil {
+		t.Fatal(err)
+	}
+	b, _ := json.Marshal(before)
+	if !strings.Contains(string(b), "Ana Souza") || !strings.Contains(string(b), "minha resposta") || before.Account == nil {
+		t.Fatalf("exportação antes = %s", b)
+	}
+	if _, err := svc.Anonymize(ctx, admin, "usr_ana_aluna", "ana souza"); err != nil {
+		t.Fatal(err)
+	}
+	after, err := svc.Export(ctx, admin, "usr_ana_aluna")
+	if err != nil {
+		t.Fatal(err)
+	}
+	a, _ := json.Marshal(after)
+	for _, leak := range []string{"Ana Souza", "ana.souza", "minha resposta", "Bom trabalho", "faltou a unidade", "era uma vez", "prova.pdf"} {
+		if strings.Contains(string(a), leak) {
+			t.Errorf("a exportação depois da anonimização ainda traz %q", leak)
+		}
+	}
+	if after.Student.Name != privacy.Alias(tenant, "usr_ana_aluna") || len(after.Answers) != 1 || *after.Answers[0].Score != 5 || len(after.ReportCards) != 1 {
+		t.Fatalf("exportação depois = %s", a)
+	}
+	if _, err := svc.Delete(ctx, admin, "usr_ana_aluna", after.Student.Name); lessonplan.CodeOf(err) != lessonplan.CodeConflict {
+		t.Fatalf("excluir aluno com histórico: %v", err)
+	}
+}

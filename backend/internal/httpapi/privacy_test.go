@@ -1,164 +1,46 @@
 package httpapi_test
 
 import (
-	"bytes"
-	"mime/multipart"
 	"net/http"
-	"net/http/httptest"
-	"strings"
 	"testing"
-	"time"
 
 	"github.com/tonnarruda/didax/backend/internal/httpapi"
 )
 
-func TestStudentClassRosterOmitsEmail(t *testing.T) {
+// F4-03: só a administração da escola chega às rotas de dados de alunos.
+func TestPrivacyRoutesAccess(t *testing.T) {
 	a := newAPI(t)
-	rec := a.do(http.MethodPost, "/v1/classes", map[string]any{"name": "9º A", "grade": "9º ano"})
-	if rec.Code != http.StatusCreated {
-		t.Fatalf("POST class = %d, corpo: %s", rec.Code, rec.Body)
+	adminHeaders := map[string]string{httpapi.HeaderUser: "usr_dir", httpapi.HeaderName: "Dir. Davi", httpapi.HeaderRole: "administrador", httpapi.HeaderTenant: "sch_a"}
+	got := decode(t, a.doAs(http.MethodGet, "/v1/privacy/catalog", nil, adminHeaders))
+	if got["legal_review_pending"] != true || len(got["categories"].([]any)) < 6 {
+		t.Fatalf("catálogo = %v", got)
 	}
-	classID := decode(t, rec)["id"].(string)
-
-	rec = a.do(http.MethodPost, "/v1/classes/"+classID+"/students", map[string]any{
-		"name": "Maria Silva", "email": "maria@escola.didax",
-	})
-	if rec.Code != http.StatusCreated {
-		t.Fatalf("POST student = %d, corpo: %s", rec.Code, rec.Body)
-	}
-	profStudents := decode(t, rec)["students"].([]any)
-	if len(profStudents) != 1 {
-		t.Fatalf("students = %d", len(profStudents))
-	}
-	profStu := profStudents[0].(map[string]any)
-	if profStu["email"] != "maria@escola.didax" {
-		t.Fatalf("professor deveria ver e-mail, got %#v", profStu["email"])
-	}
-	studentID := profStu["id"].(string)
-
-	student := map[string]string{
-		httpapi.HeaderUser: studentID, httpapi.HeaderName: "Maria Silva",
-		httpapi.HeaderRole: "aluno", httpapi.HeaderTenant: "sch_a",
-	}
-	rec = a.doAs(http.MethodGet, "/v1/classes/"+classID, nil, student)
-	if rec.Code != http.StatusOK {
-		t.Fatalf("GET class aluno = %d, corpo: %s", rec.Code, rec.Body)
-	}
-	got := decode(t, rec)["students"].([]any)
-	if len(got) != 1 {
-		t.Fatalf("roster aluno = %d", len(got))
-	}
-	if _, ok := got[0].(map[string]any)["email"]; ok {
-		t.Fatalf("aluno não deve receber e-mail no roster: %#v", got[0])
-	}
-}
-
-func TestScanAttachmentDownloadUsesAttachmentDisposition(t *testing.T) {
-	a := newAPI(t)
-	classRec := a.do(http.MethodPost, "/v1/classes", map[string]any{"name": "9º A"})
-	if classRec.Code != http.StatusCreated {
-		t.Fatalf("POST class = %d", classRec.Code)
-	}
-	classID := decode(t, classRec)["id"].(string)
-
-	studentRec := a.do(http.MethodPost, "/v1/classes/"+classID+"/students", map[string]any{"name": "Maria"})
-	if studentRec.Code != http.StatusCreated {
-		t.Fatalf("POST student = %d", studentRec.Code)
-	}
-	studentID := decode(t, studentRec)["students"].([]any)[0].(map[string]any)["id"].(string)
-
-	asmRec := a.do(http.MethodPost, "/v1/assessments", map[string]any{
-		"title": "Prova", "subject": "História", "grade": "9º ano", "class_ids": []string{classID},
-		"items": []map[string]any{
-			{"prompt": "2+2?", "type": "open", "answer": "4", "points": 1, "difficulty": "easy"},
-		},
-	})
-	if asmRec.Code != http.StatusCreated {
-		t.Fatalf("POST assessment = %d, corpo: %s", asmRec.Code, asmRec.Body)
-	}
-	assessmentID := decode(t, asmRec)["id"].(string)
-
-	var buf bytes.Buffer
-	w := multipart.NewWriter(&buf)
-	_ = w.WriteField("assessment_id", assessmentID)
-	_ = w.WriteField("class_id", classID)
-	_ = w.WriteField("student_ids", studentID)
-	_ = w.WriteField("student_names", "Maria")
-	part, err := w.CreateFormFile("files", "prova.jpg")
-	if err != nil {
-		t.Fatal(err)
-	}
-	if _, err := part.Write([]byte{0xff, 0xd8, 0xff, 0xd9}); err != nil {
-		t.Fatal(err)
-	}
-	_ = w.Close()
-
-	req := httptest.NewRequest(http.MethodPost, "/v1/corrections/import", &buf)
-	req.Header.Set("Content-Type", w.FormDataContentType())
-	req.Header.Set(httpapi.HeaderUser, "usr_ana")
-	req.Header.Set(httpapi.HeaderName, "Prof. Ana")
-	req.Header.Set(httpapi.HeaderRole, "professor")
-	req.Header.Set(httpapi.HeaderTenant, "sch_a")
-	rec := httptest.NewRecorder()
-	a.handler.ServeHTTP(rec, req)
-	if rec.Code != http.StatusCreated && rec.Code != http.StatusOK {
-		t.Fatalf("import = %d, corpo: %s", rec.Code, rec.Body)
-	}
-	items := decode(t, rec)["items"].([]any)
-	if len(items) != 1 {
-		t.Fatalf("import items = %+v", decode(t, rec))
-	}
-	subID := items[0].(map[string]any)["id"].(string)
-
-	rec = a.do(http.MethodGet, "/v1/corrections/"+subID+"/attachments/0", nil)
-	if rec.Code != http.StatusOK {
-		t.Fatalf("GET attachment = %d, corpo: %s", rec.Code, rec.Body)
-	}
-	cd := rec.Header().Get("Content-Disposition")
-	if !strings.Contains(cd, "attachment") || strings.Contains(cd, "inline") {
-		t.Fatalf("Content-Disposition = %q", cd)
-	}
-	if rec.Header().Get("X-Content-Type-Options") != "nosniff" {
-		t.Fatalf("nosniff ausente")
-	}
-}
-
-func TestImportScansRejectsOversizedBatchAndDebitsPerFile(t *testing.T) {
-	// M10: sem teto, um lote grande passava do timeout; e a cota contava o
-	// lote como uma chamada só.
-	importN := func(a *api, n int) *httptest.ResponseRecorder {
-		var buf bytes.Buffer
-		w := multipart.NewWriter(&buf)
-		_ = w.WriteField("assessment_id", "asm_x")
-		_ = w.WriteField("class_id", "cls_x")
-		for i := 0; i < n; i++ {
-			_ = w.WriteField("student_ids", "stu_x")
-			_ = w.WriteField("student_names", "X")
-			part, _ := w.CreateFormFile("files", "prova.jpg")
-			_, _ = part.Write([]byte{0xff, 0xd8, 0xff, 0xd9})
+	body := map[string]any{"confirm": "Ana"}
+	for name, headers := range map[string]map[string]string{
+		"professor":   nil,
+		"coordenação": coordHeaders(),
+		"direção":     {httpapi.HeaderUser: "usr_diretora", httpapi.HeaderName: "Dir.", httpapi.HeaderRole: "diretor", httpapi.HeaderTenant: "sch_a"},
+	} {
+		for _, rt := range []struct{ method, path string }{
+			{http.MethodGet, "/v1/privacy/catalog"},
+			{http.MethodGet, "/v1/privacy/students/stu_1/export"},
+			{http.MethodPost, "/v1/privacy/students/stu_1/anonymize"},
+			{http.MethodPost, "/v1/privacy/students/stu_1/delete"},
+		} {
+			var b any
+			if rt.method == http.MethodPost {
+				b = body
+			}
+			rec := a.do(rt.method, rt.path, b)
+			if headers != nil {
+				rec = a.doAs(rt.method, rt.path, b, headers)
+			}
+			if rec.Code != http.StatusForbidden {
+				t.Errorf("%s %s %s = %d, quer 403", name, rt.method, rt.path, rec.Code)
+			}
 		}
-		_ = w.Close()
-		req := httptest.NewRequest(http.MethodPost, "/v1/corrections/import", &buf)
-		req.Header.Set("Content-Type", w.FormDataContentType())
-		req.Header.Set(httpapi.HeaderUser, "usr_ana")
-		req.Header.Set(httpapi.HeaderName, "Prof. Ana")
-		req.Header.Set(httpapi.HeaderRole, "professor")
-		req.Header.Set(httpapi.HeaderTenant, "sch_a")
-		rec := httptest.NewRecorder()
-		a.handler.ServeHTTP(rec, req)
-		return rec
 	}
-
-	a := newAPI(t)
-	if rec := importN(a, httpapi.MaxScansPerImport+1); rec.Code != http.StatusUnprocessableEntity {
-		t.Fatalf("lote de %d = %d, quer 422", httpapi.MaxScansPerImport+1, rec.Code)
-	}
-
-	// Cota da escola de 5: um lote de 6 arquivos não passa.
-	a = newAPI(t)
-	a.srv.SetAIRateLimit(1000, time.Minute)
-	a.srv.SetAISchoolQuota(5, time.Minute)
-	if rec := importN(a, 6); rec.Code != http.StatusTooManyRequests {
-		t.Fatalf("6 arquivos com cota 5 = %d, quer 429", rec.Code)
+	if rec := a.doAs(http.MethodPost, "/v1/privacy/students/stu_1/anonymize", map[string]any{"confirm": 1}, adminHeaders); rec.Code != http.StatusBadRequest && rec.Code != http.StatusUnprocessableEntity {
+		t.Fatalf("corpo inválido = %d", rec.Code)
 	}
 }

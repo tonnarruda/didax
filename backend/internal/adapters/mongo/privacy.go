@@ -1,0 +1,263 @@
+package mongo
+
+import (
+	"context"
+	"errors"
+	"sort"
+	"strings"
+
+	"go.mongodb.org/mongo-driver/bson"
+	"go.mongodb.org/mongo-driver/mongo"
+	"go.mongodb.org/mongo-driver/mongo/options"
+
+	"github.com/tonnarruda/didax/backend/internal/domain/lessonplan"
+	"github.com/tonnarruda/didax/backend/internal/ports"
+)
+
+// StudentFootprint lê tudo o que a escola guarda de um aluno (F4-03).
+func (r *Repo) StudentFootprint(ctx context.Context, tenantID, studentID string) (*ports.StudentFootprint, error) {
+	fail := func(what string, err error) (*ports.StudentFootprint, error) {
+		return nil, lessonplan.Internal("falha ao ler "+what+" do aluno", err)
+	}
+	f := &ports.StudentFootprint{StudentID: studentID}
+
+	cur, err := r.classes.Find(ctx, bson.M{"tenant_id": tenantID, "students.id": studentID})
+	if err != nil {
+		return fail("as turmas", err)
+	}
+	var classes []classDoc
+	if err := cur.All(ctx, &classes); err != nil {
+		return fail("as turmas", err)
+	}
+	for _, d := range classes {
+		c := fromClassDoc(d)
+		f.Classes = append(f.Classes, c)
+		for _, s := range c.Students {
+			if s.ID == studentID && f.Name == "" {
+				f.Name, f.Email = s.Name, s.Email
+			}
+		}
+	}
+
+	var u userDoc
+	err = r.users.FindOne(ctx, bson.M{"_id": studentID, "tenant_id": tenantID, "role": string(lessonplan.RoleStudent)}).Decode(&u)
+	switch {
+	case err == nil:
+		f.Account = u.toDomain()
+		if f.Name == "" {
+			f.Name = u.Name
+		}
+		if f.Email == "" {
+			f.Email = u.Email
+		}
+	case !errors.Is(err, mongo.ErrNoDocuments):
+		return fail("a conta", err)
+	}
+
+	cur, err = r.submissions.Find(ctx, bson.M{"tenant_id": tenantID, "student_id": studentID})
+	if err != nil {
+		return fail("as correções", err)
+	}
+	var subs []submissionDoc
+	if err := cur.All(ctx, &subs); err != nil {
+		return fail("as correções", err)
+	}
+	for _, d := range subs {
+		f.Submissions = append(f.Submissions, fromSubmissionDoc(d))
+	}
+	sort.Slice(f.Submissions, func(i, j int) bool { return f.Submissions[i].CreatedAt.Before(f.Submissions[j].CreatedAt) })
+
+	cur, err = r.attendance.Find(ctx, bson.M{"tenant_id": tenantID, "marks.student_id": studentID})
+	if err != nil {
+		return fail("a frequência", err)
+	}
+	var sessions []attendanceDoc
+	if err := cur.All(ctx, &sessions); err != nil {
+		return fail("a frequência", err)
+	}
+	for _, s := range sessions {
+		for _, m := range s.Marks {
+			if m.StudentID == studentID {
+				f.Attendance = append(f.Attendance, ports.AttendanceMark{ClassID: s.ClassID, Subject: s.Subject, Date: s.Date, Present: m.Present})
+			}
+		}
+	}
+	sort.Slice(f.Attendance, func(i, j int) bool { return f.Attendance[i].Date < f.Attendance[j].Date })
+
+	cur, err = r.fluencyAttempts.Find(ctx, bson.M{"tenant_id": tenantID, "student_id": studentID})
+	if err != nil {
+		return fail("a fluência", err)
+	}
+	var attempts []fluencyAttemptDoc
+	if err := cur.All(ctx, &attempts); err != nil {
+		return fail("a fluência", err)
+	}
+	for _, d := range attempts {
+		f.Fluency = append(f.Fluency, fromFluencyAttemptDoc(d))
+	}
+
+	cur, err = r.results.Find(ctx, bson.M{"tenant_id": tenantID, "student_id": studentID})
+	if err != nil {
+		return fail("o boletim", err)
+	}
+	var results []resultDoc
+	if err := cur.All(ctx, &results); err != nil {
+		return fail("o boletim", err)
+	}
+	for _, d := range results {
+		f.Results = append(f.Results, ports.PeriodResultRow{ClassID: d.ClassID, Subject: d.Subject, PeriodID: d.PeriodID,
+			Average: d.Average, Attendance: d.Attendance, Present: d.Present, Sessions: d.Sessions, Version: d.Version})
+	}
+	return f, nil
+}
+
+// AnonymizeStudent troca o nome pelo código e apaga o que não é registro da
+// vida escolar. As notas, a frequência e o boletim ficam, sob o código.
+func (r *Repo) AnonymizeStudent(ctx context.Context, tenantID, studentID, name, alias string) (ports.ErasureReport, error) {
+	var rep ports.ErasureReport
+	fail := func(what string, err error) (ports.ErasureReport, error) {
+		return rep, lessonplan.Internal("falha ao anonimizar "+what, err)
+	}
+
+	// Arquivos antes de apagar as referências: o serviço apaga depois.
+	cur, err := r.submissions.Find(ctx, bson.M{"tenant_id": tenantID, "student_id": studentID})
+	if err != nil {
+		return fail("as correções", err)
+	}
+	var subs []submissionDoc
+	if err := cur.All(ctx, &subs); err != nil {
+		return fail("as correções", err)
+	}
+	subTargets := make([]string, 0, len(subs))
+	for _, s := range subs {
+		subTargets = append(subTargets, "submission:"+s.ID)
+		for _, a := range s.Attachments {
+			if a.StorageKey != "" {
+				rep.ScanFiles = append(rep.ScanFiles, a.StorageKey)
+			}
+		}
+	}
+	cur, err = r.fluencyAttempts.Find(ctx, bson.M{"tenant_id": tenantID, "student_id": studentID, "audio_key": bson.M{"$gt": ""}})
+	if err != nil {
+		return fail("a fluência", err)
+	}
+	var attempts []fluencyAttemptDoc
+	if err := cur.All(ctx, &attempts); err != nil {
+		return fail("a fluência", err)
+	}
+	for _, a := range attempts {
+		rep.AudioFiles = append(rep.AudioFiles, a.AudioKey)
+	}
+
+	res, err := r.classes.UpdateMany(ctx, bson.M{"tenant_id": tenantID, "students.id": studentID},
+		bson.M{"$set": bson.M{"students.$[s].name": alias, "students.$[s].email": ""}},
+		optionsArrayFilter(bson.M{"s.id": studentID}))
+	if err != nil {
+		return fail("as turmas", err)
+	}
+	rep.Classes = int(res.ModifiedCount)
+
+	res, err = r.submissions.UpdateMany(ctx, bson.M{"tenant_id": tenantID, "student_id": studentID}, bson.A{
+		bson.M{"$set": bson.M{"student_name": alias, "answers": bson.A{}, "feedback": "", "attachments": bson.A{},
+			// Mantém pontos e habilidades por questão; apaga só o comentário.
+			"item_scores": bson.M{"$map": bson.M{"input": bson.M{"$ifNull": bson.A{"$item_scores", bson.A{}}}, "as": "it",
+				"in": bson.M{"$mergeObjects": bson.A{"$$it", bson.M{"comment": ""}}}}}}},
+	})
+	if err != nil {
+		return fail("as correções", err)
+	}
+	rep.Submissions = int(res.ModifiedCount)
+
+	res, err = r.fluencyAttempts.UpdateMany(ctx, bson.M{"tenant_id": tenantID, "student_id": studentID},
+		bson.M{"$set": bson.M{"student_name": alias, "transcript": "", "feedback": "", "errors": bson.A{}, "audio_key": ""}})
+	if err != nil {
+		return fail("a fluência", err)
+	}
+	rep.Fluency = int(res.ModifiedCount)
+
+	res, err = r.results.UpdateMany(ctx, bson.M{"tenant_id": tenantID, "student_id": studentID},
+		bson.M{"$set": bson.M{"student_name": alias}})
+	if err != nil {
+		return fail("o boletim", err)
+	}
+	rep.Results = int(res.ModifiedCount)
+
+	// Histórico: o nome no rótulo das notas do aluno e das operações sobre ele.
+	if name = strings.TrimSpace(name); name != "" && name != alias {
+		targets := append(subTargets, "student:"+studentID)
+		cur, err = r.schoolAudit.Find(ctx, bson.M{"tenant_id": tenantID, "target": bson.M{"$in": targets}, "target_label": bson.M{"$regex": regexQuote(name)}})
+		if err != nil {
+			return fail("o histórico", err)
+		}
+		var entries []schoolAuditDoc
+		if err := cur.All(ctx, &entries); err != nil {
+			return fail("o histórico", err)
+		}
+		for _, e := range entries {
+			if _, err := r.schoolAudit.UpdateOne(ctx, bson.M{"_id": e.ID, "tenant_id": tenantID},
+				bson.M{"$set": bson.M{"target_label": strings.ReplaceAll(e.TargetLabel, name, alias)}}); err != nil {
+				return fail("o histórico", err)
+			}
+			rep.AuditEntries++
+		}
+	}
+
+	n, sessions, err := r.deleteStudentAccount(ctx, tenantID, studentID)
+	if err != nil {
+		return rep, err
+	}
+	rep.Account, rep.Sessions = n, sessions
+	return rep, nil
+}
+
+// DeleteStudent tira o aluno das turmas e apaga a conta dele.
+func (r *Repo) DeleteStudent(ctx context.Context, tenantID, studentID string) (ports.ErasureReport, error) {
+	var rep ports.ErasureReport
+	res, err := r.classes.UpdateMany(ctx, bson.M{"tenant_id": tenantID, "students.id": studentID},
+		bson.M{"$pull": bson.M{"students": bson.M{"id": studentID}}})
+	if err != nil {
+		return rep, lessonplan.Internal("falha ao tirar o aluno das turmas", err)
+	}
+	rep.Classes = int(res.ModifiedCount)
+	n, sessions, err := r.deleteStudentAccount(ctx, tenantID, studentID)
+	if err != nil {
+		return rep, err
+	}
+	rep.Account, rep.Sessions = n, sessions
+	return rep, nil
+}
+
+// deleteStudentAccount apaga a conta de aluno (só papel aluno, da escola) e o
+// que pende dela: sessões, convites, foto, preferências e leituras de aviso.
+func (r *Repo) deleteStudentAccount(ctx context.Context, tenantID, studentID string) (account, sessions int, err error) {
+	res, err := r.users.DeleteOne(ctx, bson.M{"_id": studentID, "tenant_id": tenantID, "role": string(lessonplan.RoleStudent)})
+	if err != nil {
+		return 0, 0, lessonplan.Internal("falha ao apagar a conta do aluno", err)
+	}
+	if res.DeletedCount == 0 {
+		return 0, 0, nil
+	}
+	s, err := r.refresh.DeleteMany(ctx, bson.M{"user_id": studentID})
+	if err != nil {
+		return 1, 0, lessonplan.Internal("falha ao encerrar as sessões do aluno", err)
+	}
+	for _, del := range []struct {
+		coll   *mongo.Collection
+		filter bson.M
+	}{
+		{r.invites, bson.M{"user_id": studentID}},
+		{r.avatars, bson.M{"tenant_id": tenantID, "user_id": studentID}},
+		{r.settings, bson.M{"tenant_id": tenantID, "user_id": studentID}},
+		{r.notificationReads, bson.M{"tenant_id": tenantID, "owner_id": studentID}},
+	} {
+		if _, err := del.coll.DeleteMany(ctx, del.filter); err != nil {
+			return 1, int(s.DeletedCount), lessonplan.Internal("falha ao apagar dados da conta do aluno", err)
+		}
+	}
+	return 1, int(s.DeletedCount), nil
+}
+
+// optionsArrayFilter aplica o $[s] do update só ao elemento do aluno.
+func optionsArrayFilter(filter bson.M) *options.UpdateOptions {
+	return options.Update().SetArrayFilters(options.ArrayFilters{Filters: []any{filter}})
+}

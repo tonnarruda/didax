@@ -44,6 +44,10 @@ const (
 	// professor vê as turmas e disciplinas dele; os outros, a escola (com o
 	// recorte da coordenação).
 	Analytics Resource = "analytics"
+	// Privacy são os direitos do titular sobre os dados de um aluno (F4-03):
+	// exportar, anonimizar e excluir. Só a administração da escola, que
+	// responde pela escola como controladora.
+	Privacy Resource = "privacy"
 )
 
 // Action é o que se faz com o recurso. Manage cobre criar, editar, apagar,
@@ -139,6 +143,9 @@ var matrix = map[Resource]map[lessonplan.Role]map[Action]Scope{
 		lessonplan.RoleCoordinator: {View: Tenant},
 		lessonplan.RoleAdmin:       {View: Tenant},
 		lessonplan.RoleDirector:    {View: Tenant},
+	},
+	Privacy: {
+		lessonplan.RoleAdmin: {Manage: Tenant},
 	},
 	// Gerar com IA é de quem cria conteúdo: a tentativa negada não pode
 	// consumir a cota da escola (A5).

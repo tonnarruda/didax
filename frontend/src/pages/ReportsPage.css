@@ -164,7 +164,11 @@
   font-variant-numeric: tabular-nums;
 }
 
+/* position: relative ancora o .sr-only (absoluto) dos cabeçalhos dentro do
+   bloco que rola; sem isso ele se ancora no documento e, em tela estreita, a
+   página inteira rola na horizontal (achado na F2-04). */
 .reports-table__wrap {
+  position: relative;
   overflow-x: auto;
 }
 

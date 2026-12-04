@@ -29,11 +29,21 @@ func New(repo ports.SchoolAuditLog, clock sys.Clock, ids sys.IDGen, log *slog.Lo
 
 // Record grava a alteração com o ator, a hora e o código da requisição.
 // Uma alteração sem nenhum campo mudado (salvar a mesma nota) não é gravada.
+// recordedWithoutChanges são as ações que entram no histórico mesmo sem
+// campo alterado: o próprio ato é o registro (publicar, fechar, mudar a
+// situação da turma, exportar os dados de um aluno, F4-03).
+var recordedWithoutChanges = map[string]bool{
+	audit.AssessmentPublic: true,
+	audit.PeriodClose:      true,
+	audit.ClassStatus:      true,
+	audit.PrivacyExport:    true,
+}
+
 func (s *Service) Record(ctx context.Context, actor lessonplan.Actor, e audit.Entry) {
 	if s == nil {
 		return
 	}
-	if len(e.Changes) == 0 && e.Reason == "" && e.Action != audit.AssessmentPublic && e.Action != audit.PeriodClose && e.Action != audit.ClassStatus {
+	if len(e.Changes) == 0 && e.Reason == "" && !recordedWithoutChanges[e.Action] {
 		return
 	}
 	e.ID = s.ids.NewID("hst")

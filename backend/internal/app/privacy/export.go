@@ -1,0 +1,163 @@
+package privacy
+
+import (
+	"sort"
+	"time"
+
+	domain "github.com/tonnarruda/didax/backend/internal/domain/privacy"
+	"github.com/tonnarruda/didax/backend/internal/ports"
+)
+
+// Export são os dados de um aluno num formato estruturado e legível por
+// máquina (LGPD art. 18, II acesso e V portabilidade), com o registro de
+// finalidade e base legal de cada categoria.
+type Export struct {
+	GeneratedAt time.Time        `json:"generated_at"`
+	SchoolID    string           `json:"school_id"`
+	Student     ExportStudent    `json:"student"`
+	Account     *ExportAccount   `json:"account"`
+	Answers     []ExportAnswer   `json:"submissions"`
+	Attendance  []ExportPresence `json:"attendance"`
+	Fluency     []ExportReading  `json:"fluency"`
+	ReportCards []ExportResult   `json:"report_cards"`
+	Catalog     *CatalogResult   `json:"catalog"`
+	Notes       []string         `json:"notes"`
+}
+
+// ExportStudent é a identificação do aluno.
+type ExportStudent struct {
+	ID      string        `json:"id"`
+	Name    string        `json:"name"`
+	Email   string        `json:"email,omitempty"`
+	Classes []ExportClass `json:"classes"`
+}
+
+// ExportClass é uma turma do aluno.
+type ExportClass struct {
+	ID    string `json:"id"`
+	Name  string `json:"name"`
+	Grade string `json:"grade,omitempty"`
+}
+
+// ExportAccount é a conta de acesso (sem a senha, nem cifrada).
+type ExportAccount struct {
+	Email       string     `json:"email,omitempty"`
+	Username    string     `json:"username,omitempty"`
+	Status      string     `json:"status"`
+	CreatedAt   time.Time  `json:"created_at"`
+	LastLoginAt *time.Time `json:"last_login_at,omitempty"`
+}
+
+// ExportAnswer é uma correção do aluno.
+type ExportAnswer struct {
+	AssessmentID    string            `json:"assessment_id"`
+	AssessmentTitle string            `json:"assessment_title"`
+	ClassID         string            `json:"class_id"`
+	Status          string            `json:"status"`
+	Score           *float64          `json:"score"`
+	Answers         []ExportItem      `json:"answers"`
+	Items           []ExportItemScore `json:"item_scores"`
+	Feedback        string            `json:"feedback,omitempty"`
+	Attachments     []string          `json:"attachments"`
+	CreatedAt       time.Time         `json:"created_at"`
+	UpdatedAt       time.Time         `json:"updated_at"`
+}
+
+// ExportItem é a resposta de uma questão.
+type ExportItem struct {
+	Question int    `json:"question"`
+	Text     string `json:"text"`
+}
+
+// ExportItemScore é a nota de uma questão.
+type ExportItemScore struct {
+	Question int      `json:"question"`
+	Points   float64  `json:"points"`
+	Max      float64  `json:"max"`
+	Comment  string   `json:"comment,omitempty"`
+	Skills   []string `json:"skills,omitempty"`
+}
+
+// ExportPresence é uma chamada.
+type ExportPresence struct {
+	Date    string `json:"date"`
+	ClassID string `json:"class_id"`
+	Subject string `json:"subject,omitempty"`
+	Present bool   `json:"present"`
+}
+
+// ExportReading é uma leitura de fluência.
+type ExportReading struct {
+	TaskID     string    `json:"task_id"`
+	ClassID    string    `json:"class_id"`
+	Transcript string    `json:"transcript,omitempty"`
+	Level      string    `json:"level,omitempty"`
+	Score      *float64  `json:"score"`
+	Feedback   string    `json:"feedback,omitempty"`
+	HasAudio   bool      `json:"has_audio"`
+	CreatedAt  time.Time `json:"created_at"`
+}
+
+// ExportResult é uma foto do boletim.
+type ExportResult struct {
+	ClassID    string   `json:"class_id"`
+	Subject    string   `json:"subject"`
+	PeriodID   string   `json:"period_id"`
+	Average    *float64 `json:"average"`
+	Attendance *float64 `json:"attendance"`
+	Version    int      `json:"version"`
+}
+
+func buildExport(f *ports.StudentFootprint, titles map[string]string, tenantID string, now time.Time) *Export {
+	out := &Export{GeneratedAt: now.UTC(), SchoolID: tenantID, Catalog: catalog(),
+		Student: ExportStudent{ID: f.StudentID, Name: f.Name, Email: f.Email, Classes: []ExportClass{}},
+		Answers: []ExportAnswer{}, Attendance: []ExportPresence{}, Fluency: []ExportReading{}, ReportCards: []ExportResult{},
+		Notes: []string{
+			"Arquivos de digitalização e de áudio não vão no arquivo: a lista indica quais existem, e a escola os entrega à parte se o titular pedir.",
+			"O desempenho por habilidade é calculado das notas por questão (item_scores) e não é guardado à parte.",
+		}}
+	if domain.IsAlias(f.Name) {
+		out.Notes = append(out.Notes, "Este aluno foi anonimizado: os dados pessoais foram apagados e o registro escolar ficou sob o código.")
+	}
+	for _, c := range f.Classes {
+		out.Student.Classes = append(out.Student.Classes, ExportClass{ID: c.ID, Name: c.Name, Grade: c.Grade})
+	}
+	if a := f.Account; a != nil {
+		out.Account = &ExportAccount{Email: a.Email, Username: a.Username, Status: string(a.Status), CreatedAt: a.CreatedAt, LastLoginAt: a.LastLoginAt}
+	}
+	for _, s := range f.Submissions {
+		e := ExportAnswer{AssessmentID: s.AssessmentID, AssessmentTitle: titles[s.AssessmentID], ClassID: s.ClassID, Status: string(s.Status),
+			Score: s.Score, Feedback: s.Feedback, Answers: []ExportItem{}, Items: []ExportItemScore{}, Attachments: []string{},
+			CreatedAt: s.CreatedAt, UpdatedAt: s.UpdatedAt}
+		for _, a := range s.Answers {
+			e.Answers = append(e.Answers, ExportItem{Question: a.ItemIndex + 1, Text: a.Text})
+		}
+		for _, it := range s.ItemScores {
+			e.Items = append(e.Items, ExportItemScore{Question: it.ItemIndex + 1, Points: it.Points, Max: it.Max, Comment: it.Comment, Skills: it.SkillCodes})
+		}
+		for _, at := range s.Attachments {
+			e.Attachments = append(e.Attachments, at.Name)
+		}
+		out.Answers = append(out.Answers, e)
+	}
+	for _, m := range f.Attendance {
+		out.Attendance = append(out.Attendance, ExportPresence{Date: m.Date, ClassID: m.ClassID, Subject: m.Subject, Present: m.Present})
+	}
+	for _, a := range f.Fluency {
+		out.Fluency = append(out.Fluency, ExportReading{TaskID: a.TaskID, ClassID: a.ClassID, Transcript: a.Transcript, Level: a.LevelLabel,
+			Score: a.Score, Feedback: a.Feedback, HasAudio: a.AudioKey != "", CreatedAt: a.CreatedAt})
+	}
+	sort.Slice(out.Fluency, func(i, j int) bool { return out.Fluency[i].CreatedAt.Before(out.Fluency[j].CreatedAt) })
+	for _, r := range f.Results {
+		out.ReportCards = append(out.ReportCards, ExportResult{ClassID: r.ClassID, Subject: r.Subject, PeriodID: r.PeriodID,
+			Average: r.Average, Attendance: r.Attendance, Version: r.Version})
+	}
+	sort.Slice(out.ReportCards, func(i, j int) bool {
+		a, b := out.ReportCards[i], out.ReportCards[j]
+		if a.PeriodID != b.PeriodID {
+			return a.PeriodID < b.PeriodID
+		}
+		return a.Subject < b.Subject
+	})
+	return out
+}

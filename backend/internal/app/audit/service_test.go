@@ -61,3 +61,14 @@ func TestFormat(t *testing.T) {
 		t.Fatal("período")
 	}
 }
+
+// F4-03: exportar os dados de um aluno não altera nada, mas o ato é o
+// registro (a tela promete que a exportação fica no histórico).
+func TestPrivacyExportRecordedWithoutChanges(t *testing.T) {
+	s := New(memrepo.New(), &sys.FixedClock{T: time.Date(2026, 12, 4, 12, 0, 0, 0, time.UTC)}, &sys.SeqIDGen{}, nil)
+	s.Record(context.Background(), actor(lessonplan.RoleAdmin), audit.Entry{Action: audit.PrivacyExport, Target: "student:stu_1", TargetLabel: "Ana Souza"})
+	got, err := s.List(context.Background(), actor(lessonplan.RoleAdmin), Filter{})
+	if err != nil || len(got) != 1 || got[0].Action != audit.PrivacyExport {
+		t.Fatalf("histórico = %+v, %v", got, err)
+	}
+}

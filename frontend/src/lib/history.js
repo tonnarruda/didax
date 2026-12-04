@@ -10,6 +10,9 @@ export const HISTORY_ACTION = {
   'calendario.alterar': 'Alterou o calendário',
   'turma.situacao': 'Mudou a situação da turma',
   'coordenacao.turmas': 'Mudou as turmas de um coordenador',
+  'lgpd.exportar': 'Exportou os dados de um aluno (LGPD)',
+  'lgpd.anonimizar': 'Anonimizou um aluno (LGPD)',
+  'lgpd.excluir': 'Excluiu um aluno sem histórico (LGPD)',
 }
 
 export const HISTORY_GROUPS = [

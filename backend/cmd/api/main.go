@@ -36,6 +36,7 @@ import (
 	"github.com/tonnarruda/didax/backend/internal/app/notifications"
 	appops "github.com/tonnarruda/didax/backend/internal/app/ops"
 	"github.com/tonnarruda/didax/backend/internal/app/plans"
+	appprivacy "github.com/tonnarruda/didax/backend/internal/app/privacy"
 	"github.com/tonnarruda/didax/backend/internal/app/questions"
 	"github.com/tonnarruda/didax/backend/internal/app/reports"
 	appsettings "github.com/tonnarruda/didax/backend/internal/app/settings"
@@ -407,6 +408,14 @@ func runWithContext(rootCtx context.Context) error {
 	}
 
 	prod := config.IsProduction()
+	// Direitos do titular sobre dados de alunos (F4-03).
+	var privacySvc *appprivacy.Service
+	if ps, ok := repo.(ports.PrivacyStore); ok {
+		privacySvc = appprivacy.New(ps, assessmentRepo, scanStore, audioStore, clock)
+		if historySvc != nil {
+			privacySvc.WithAudit(historySvc)
+		}
+	}
 	apiHandler := httpapi.NewServer(httpapi.Deps{
 		Plans: svc, Classes: classesSvc, Settings: settingsSvc, Calendar: calendarSvc,
 		Questions: questionsSvc, Assessments: assessmentsSvc,
@@ -414,7 +423,7 @@ func runWithContext(rootCtx context.Context) error {
 		Reports: reportsSvc, Library: librarySvc, AIChat: aichatSvc,
 		Home: homeSvc, Notifications: notificationsSvc, Identity: idsvc,
 		Backoffice: backofficeSvc, Terms: termsSvc, Gradebook: gradebookSvc,
-		Credits: creditsSvc, History: historySvc,
+		Credits: creditsSvc, History: historySvc, Privacy: privacySvc,
 		Ops: opsSvc, OpsRecorder: opsRecorder, Ping: ping,
 	}, auth, log, bnccCatalog)
 	apiHandler.ConfigureSecurity(!prod, prod)

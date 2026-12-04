@@ -438,6 +438,88 @@ paths:
         '404': { $ref: '#/components/responses/NotFound' }
         '422': { $ref: '#/components/responses/ValidationFailed' }
 
+  /privacy/catalog:
+    get:
+      tags: [Dados de alunos (LGPD)]
+      summary: Registro de finalidade e base legal
+      description: |
+        F4-03. Cada categoria de dado do aluno, com finalidade, base legal,
+        retenção e o que a anonimização faz com ela (`erased` ou `aliased`).
+        `legal_review_pending: true` enquanto o jurídico ou o encarregado (DPO)
+        da escola não revisar as bases legais. Só a administração da escola.
+      responses:
+        '200': { description: '`{"version", "legal_review_pending", "categories": [{"id", "name", "data", "purpose", "legal_base", "retention", "on_erasure"}]}`' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+  /privacy/students/{id}/export:
+    get:
+      tags: [Dados de alunos (LGPD)]
+      summary: Exportar os dados de um aluno
+      description: |
+        F4-03 (LGPD art. 18, II e V). Arquivo JSON com identificação, conta (sem
+        senha), correções com respostas e notas por questão, frequência,
+        leituras de fluência, boletins e o registro de finalidade e base legal.
+        Digitalizações e áudios só são listados. Registrado no histórico da
+        escola. Só a administração da escola.
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string } }
+      responses:
+        '200':
+          description: Arquivo JSON (`Content-Disposition` com o nome)
+          content:
+            application/json:
+              schema: { type: object }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+  /privacy/students/{id}/anonymize:
+    post:
+      tags: [Dados de alunos (LGPD)]
+      summary: Anonimizar um aluno
+      description: |
+        F4-03. Troca o nome pelo código anônimo ("Aluno removido 7F3A") onde ele
+        aparece (turmas, correções, fluência, boletins, histórico) e apaga
+        e-mail, conta, sessões, foto, respostas, devolutivas, comentários,
+        transcrições, digitalizações e áudios. Notas, frequência e boletins
+        ficam, sob o código. Idempotente. `confirm` é o nome do aluno como está
+        na turma (sem diferenciar maiúsculas nem acentos).
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { type: object, required: [confirm], properties: { confirm: { type: string } } }
+      responses:
+        '200': { description: '`{"mode": "anonymized", "alias", "report": {"classes", "account", "sessions", "submissions", "fluency", "results", "audit_entries", "files_deleted"}, "kept", "erased"}`' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '422': { $ref: '#/components/responses/ValidationFailed' }
+  /privacy/students/{id}/delete:
+    post:
+      tags: [Dados de alunos (LGPD)]
+      summary: Excluir um aluno sem histórico
+      description: |
+        F4-03. Tira o aluno das turmas e apaga a conta. Só para aluno sem
+        registro da vida escolar (nenhuma correção, chamada, leitura nem
+        boletim), como um cadastro feito por engano; com histórico, 409 e a
+        escola usa a anonimização.
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { type: object, required: [confirm], properties: { confirm: { type: string } } }
+      responses:
+        '200': { description: '`{"mode": "deleted", "report": {...}, "erased"}`' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '422': { $ref: '#/components/responses/ValidationFailed' }
+
   /bncc/skills:
     get:
       tags: [Planos]
