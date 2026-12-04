@@ -49,7 +49,8 @@ export default function TargetStudents({ classes = [], value = [], onChange, dis
               </li>
             ))}
           </ul>
-          <p className="target__count">{value.length} de {students.length} alunos</p>
+          {/* Só os visíveis: o anonimizado (F4-03) fica fora da conta. */}
+          <p className="target__count">{value.filter((id) => students.some((st) => st.id === id)).length} de {students.length} alunos</p>
         </>
       )}
     </div>

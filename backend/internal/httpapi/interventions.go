@@ -36,7 +36,7 @@ type interventionJSON struct {
 func toInterventionJSON(d *appinterventions.Detail) interventionJSON {
 	it := d.Intervention
 	return interventionJSON{ID: it.ID, ClassID: it.ClassID, ClassName: d.ClassName, Subject: it.Subject, Title: it.Title,
-		SkillCodes: emptyStrings(it.SkillCodes), Students: d.Students, Baseline: it.Baseline, Activities: d.Activities,
+		SkillCodes: emptyStrings(it.SkillCodes), Students: d.Students, Baseline: d.Baseline, Activities: d.Activities,
 		Notes: it.Notes, ResponsibleID: it.ResponsibleID, ResponsibleName: it.ResponsibleName, CreatedBy: it.CreatedBy,
 		Status: it.Status, ClosedAt: it.ClosedAt, CreatedAt: it.CreatedAt, UpdatedAt: it.UpdatedAt, CanManage: d.CanManage}
 }

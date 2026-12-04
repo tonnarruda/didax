@@ -721,7 +721,7 @@ São riscos que já existem em produção, ou que bloqueiam as fases seguintes. 
     - As rotas de avaliação e material não estão no OpenAPI (pendência da F0-09). O campo `student_ids` também não está.
     - O indicador "sem nota" de analytics (`WithoutGrade`) não foi alterado. Conferir se conta como pendente quem não recebeu a atividade.
   - [ ] **Achado no teste, que já existia antes da F2-06:**
-    - **Aluno anonimizado (F4-03) no seletor:** "Aluno removido XXXX" continua matriculado e aparece como destinatário possível, contando no "N de M alunos". Decidir na F4-03 se o anonimizado sai das listas de matrícula ativas.
+    - **Aluno anonimizado (F4-03) no seletor:** resolvido em 04/12/2026 (decisão: "esconde"). Ver a nota da F4-03.
   - [x] **Disciplina juntada nas telas de criação (corrigido logo depois da F2-06).** A API de turmas devolvia `subject` como o rótulo juntado ("Ciências, Matemática"), e a professora de Ciências via essa string como disciplina única no editor de material.
     - **Afetava:** toda turma com mais de um professor (desde a F1-02), nestas telas:
       - editor de material;
@@ -773,7 +773,7 @@ São riscos que já existem em produção, ou que bloqueiam as fases seguintes. 
     - **Corrigido no teste:**
       - o seletor de nível cortava o texto a 1440 px;
       - o aviso do card de origem não seguia o estado da atividade.
-  - [ ] **Decisão pendente (vem da F4-03):** o aluno anonimizado ("Aluno removido XXXX") aparece na lista de atenção e entra marcado como candidato à recuperação. Hoje o professor precisa desmarcá-lo.
+  - [x] **Aluno anonimizado:** resolvido em 04/12/2026; ele sai da lista de atenção e, com ela, da recuperação. Ver a nota da F4-03.
   - [ ] **Não verificado:** a qualidade das questões da IA real para recuperação (o prompt pede retomar o conceito desde a base). Precisa de uma rodada com a IA real, autorizada.
 - [x] **F2-08 · Entidade Intervenção** · M
   - [x] **Domínio** `domain/intervention`: turma, disciplina, habilidades (1 a 3), alunos, foto do diagnóstico de origem, atividades, anotações, responsável, quem registrou e a situação.
@@ -825,7 +825,7 @@ São riscos que já existem em produção, ou que bloqueiam as fases seguintes. 
       - a lista de atividades estava desalinhada e repetia o "Rascunho".
   - [ ] **Para a F2-09:** a reavaliação compara a foto (`baseline`) com o diagnóstico depois das atividades da intervenção.
   - [ ] **Para a F4-01:** o alerta "intervenção concluída" pode sair do histórico (`intervencao.situacao`).
-  - [ ] **Decisão ainda pendente (F4-03):** o aluno anonimizado aparece entre os candidatos e vem marcado.
+  - [x] **Aluno anonimizado:** resolvido em 04/12/2026; some dos candidatos, dos alunos e da foto exibida. Ver a nota da F4-03.
 - [ ] **F2-09 · Reavaliação e comparação antes/depois** · G · depende de F2-08
   - Compara cada habilidade antes e depois da intervenção, no nível do aluno e no da turma.
   - **Regra:** uma melhora isolada não conta como domínio da habilidade.
@@ -913,6 +913,14 @@ São riscos que já existem em produção, ou que bloqueiam as fases seguintes. 
     - a exclusão da escola inteira no fim do contrato (operador devolve ou elimina);
     - a entrega dos arquivos de digitalização e áudio no pedido de acesso;
     - o pedido feito pelo próprio aluno ou responsável. Hoje a família pede à escola, e a administração executa. O portal dos responsáveis é a F4-02.
+  - [x] **Anonimizado fora das listas de ação (decisão de 04/12/2026, "esconde").** O aluno anonimizado continua na turma e no registro escolar: notas, médias da turma, diagnóstico da turma, histórico e a foto gravada das intervenções. Ele sai do que pede ação:
+    - lista de alunos em atenção (e, por ela, recuperação e intervenção);
+    - seletor "Quem recebe" e o contador;
+    - alunos e foto exibidos na intervenção;
+    - comparação antes/depois (F2-09).
+    - **Como:** `classroom.Student.Anonymized()` (pelo código "Aluno removido"); a turma devolve `anonymized`.
+    - **Por que o servidor não recusa** direcionar atividade a ele: uma atividade antiga já direcionada a quem depois foi anonimizado ficaria impossível de editar.
+    - **Testes:** atenção, intervenção e HTTP, com falsificação nos três; `lib/targeting`; 2 casos no navegador.
 - [ ] **F4-04 · Comparativos temporais** · M · depende de F1-08
   - Comparar bimestres, semestres e anos.
   - Sinalizar quando os períodos comparados têm quantidades diferentes de avaliações.

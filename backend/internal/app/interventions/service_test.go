@@ -384,3 +384,30 @@ func TestAttachGeneratedRecordsTitle(t *testing.T) {
 	}
 	t.Fatal("a atividade gerada não entrou no histórico")
 }
+
+// Decisão de 2026-12-04: anonimizado depois de entrar na intervenção some da
+// tela (alunos e foto exibida); a foto gravada não muda.
+func TestDetailHidesAnonymized(t *testing.T) {
+	f := newFixture(t)
+	ctx := context.Background()
+	it := create(t, f, ana, nil) // s1 e s2
+	c, _ := f.mem.FindClassByID(ctx, tenant, "cls_7a")
+	for i := range c.Students {
+		if c.Students[i].ID == "s1" {
+			c.Students[i].Name = "Aluno removido 7F3A"
+		}
+	}
+	if err := f.mem.UpdateClass(ctx, c); err != nil {
+		t.Fatal(err)
+	}
+	d, err := f.svc.Get(ctx, ana, it.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(d.Students) != 1 || d.Students[0].ID != "s2" || len(d.Baseline.Students) != 1 || d.Baseline.Students[0].StudentID != "s2" {
+		t.Fatalf("tela = alunos %+v, foto %+v", d.Students, d.Baseline.Students)
+	}
+	if len(d.Intervention.Baseline.Students) != 2 || len(d.Intervention.StudentIDs) != 2 {
+		t.Fatal("a foto gravada mudou")
+	}
+}

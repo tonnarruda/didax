@@ -3,13 +3,17 @@
  * das turmas. Lista vazia é a turma inteira.
  */
 
-/** Alunos das turmas escolhidas, sem repetir, com o nome da turma. */
+/**
+ * Alunos das turmas escolhidas, sem repetir, com o nome da turma. O aluno
+ * anonimizado (F4-03) não aparece: continua na turma, mas sai das listas de
+ * ação (decisão de 2026-12-04).
+ */
 export function studentsOf(classes = []) {
   const seen = new Set()
   const out = []
   for (const c of classes) {
     for (const s of c.students ?? []) {
-      if (seen.has(s.id)) continue
+      if (seen.has(s.id) || s.anonymized) continue
       seen.add(s.id)
       out.push({ id: s.id, name: s.name, className: c.name })
     }

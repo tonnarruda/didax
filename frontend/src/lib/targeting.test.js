@@ -26,3 +26,10 @@ test('rótulo e marcação', () => {
   assert.deepEqual(toggleTarget(['s1'], 's2'), ['s1', 's2'])
   assert.deepEqual(toggleTarget(['s1', 's2'], 's1'), ['s2'])
 })
+
+test('studentsOf esconde o aluno anonimizado', () => {
+  const classes = [{ id: 'c1', name: '7º A', students: [{ id: 's1', name: 'Lia' }, { id: 's2', name: 'Aluno removido 75E7', anonymized: true }] }]
+  assert.deepEqual(studentsOf(classes).map((s) => s.id), ['s1'])
+  // Direcionada a ele antes de anonimizar: sai quando a turma muda.
+  assert.deepEqual(pruneTargets(['s1', 's2'], classes), ['s1'])
+})

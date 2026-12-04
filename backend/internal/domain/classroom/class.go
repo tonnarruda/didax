@@ -1,6 +1,7 @@
 package classroom
 
 import (
+	"github.com/tonnarruda/didax/backend/internal/domain/privacy"
 	"regexp"
 	"slices"
 	"sort"
@@ -23,6 +24,23 @@ type Student struct {
 	Name      string
 	Email     string
 	CreatedAt time.Time
+}
+
+// Anonymized diz se o aluno foi anonimizado (F4-03): o nome virou o código
+// "Aluno removido XXXX". Ele continua na turma, no registro escolar (notas,
+// médias, histórico), mas sai das listas de ação: alunos em atenção,
+// destinatários de atividade, intervenção e comparação (decisão de
+// 2026-12-04).
+func (s Student) Anonymized() bool { return privacy.IsAlias(s.Name) }
+
+// IsAnonymized diz se o aluno da turma foi anonimizado.
+func (c *Class) IsAnonymized(studentID string) bool {
+	for _, s := range c.Students {
+		if s.ID == studentID {
+			return s.Anonymized()
+		}
+	}
+	return false
 }
 
 // Assignment é o vínculo de um professor com uma disciplina da turma

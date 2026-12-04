@@ -381,10 +381,15 @@ func (s *Service) Attention(ctx context.Context, actor lessonplan.Actor, q Atten
 		k := key{f.StudentID, f.ClassID}
 		byStudent[k] = append(byStudent[k], f)
 	}
-	res.StudentsConsidered = len(byStudent)
 	groups := map[string]*AttentionGroup{}
 	for k, fs := range byStudent {
 		c := d.sc.classes[k.class]
+		// Anonimizado (F4-03) não é aluno a acompanhar: sai da lista de
+		// atenção e, com ela, da recuperação e da intervenção.
+		if c != nil && c.IsAnonymized(k.student) {
+			continue
+		}
+		res.StudentsConsidered++
 		results := diagnosis.Summarize(fs, d.criteria)
 		sum := AttentionSummary{StudentID: k.student, StudentName: studentName(c, k.student), ClassID: k.class, ClassName: c.Name, Skills: []string{}}
 		for _, r := range results {

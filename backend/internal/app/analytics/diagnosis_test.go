@@ -475,3 +475,50 @@ func TestAttentionAccess(t *testing.T) {
 		t.Fatalf("aluno: quer forbidden, veio %v", err)
 	}
 }
+
+// Decisão de 2026-12-04: o aluno anonimizado (F4-03) sai da lista de
+// atenção (e, com ela, da recuperação e da intervenção).
+func TestAttentionHidesAnonymized(t *testing.T) {
+	svc, mem := newDiagnosisFixtureRepo(t, diagnosis.DefaultCriteria())
+	ctx := context.Background()
+	before, err := svc.Attention(ctx, director, AttentionQuery{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	c, err := mem.FindClassByID(ctx, tenant, "cls_7a")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for i := range c.Students {
+		if c.Students[i].ID == "s1" {
+			c.Students[i].Name = "Aluno removido 7F3A"
+		}
+	}
+	if err := mem.UpdateClass(ctx, c); err != nil {
+		t.Fatal(err)
+	}
+	after, err := svc.Attention(ctx, director, AttentionQuery{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, g := range after.Groups {
+		for _, st := range g.Students {
+			if st.StudentID == "s1" {
+				t.Fatalf("anonimizado na lista: %+v", st)
+			}
+		}
+	}
+	for _, st := range after.Students {
+		if st.StudentID == "s1" {
+			t.Fatal("anonimizado na recorrência")
+		}
+	}
+	if after.StudentsConsidered != before.StudentsConsidered-1 {
+		t.Fatalf("considerados %d → %d", before.StudentsConsidered, after.StudentsConsidered)
+	}
+	// O diagnóstico da turma (registro escolar) continua com as notas dele.
+	d, err := svc.Diagnose(ctx, director, DiagnosisQuery{ClassID: "cls_7a"})
+	if err != nil || d.FactsConsidered == 0 {
+		t.Fatalf("diagnóstico da turma = %+v, %v", d, err)
+	}
+}

@@ -529,6 +529,9 @@ type Detail struct {
 	// Students são os alunos com o nome atual (anonimizado vira o código).
 	Students   []StudentRef  `json:"students"`
 	Activities []ActivityRef `json:"activities"`
+	// Baseline é a foto para a tela: sem os alunos anonimizados depois
+	// (F4-03). A foto gravada (Intervention.Baseline) não muda.
+	Baseline *diagnosis.Snapshot `json:"baseline"`
 	// CanManage diz se o ator conduz (editar, situação, atividades).
 	CanManage bool `json:"can_manage"`
 }
@@ -563,7 +566,12 @@ func (s *Service) detail(ctx context.Context, actor lessonplan.Actor, it *interv
 			names[st.ID] = st.Name
 		}
 	}
+	visible := []string{}
 	for _, id := range it.StudentIDs {
+		if c != nil && c.IsAnonymized(id) {
+			continue
+		}
+		visible = append(visible, id)
 		n := names[id]
 		if n == "" {
 			n = "Aluno fora da turma"
@@ -571,6 +579,7 @@ func (s *Service) detail(ctx context.Context, actor lessonplan.Actor, it *interv
 		d.Students = append(d.Students, StudentRef{ID: id, Name: n})
 	}
 	sort.SliceStable(d.Students, func(i, j int) bool { return d.Students[i].Name < d.Students[j].Name })
+	d.Baseline = it.Baseline.Only(visible, it.SkillCodes)
 	for _, aid := range it.ActivityIDs {
 		ref := ActivityRef{ID: aid}
 		if !withActivities {

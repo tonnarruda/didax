@@ -71,9 +71,11 @@ type attendanceResponse struct {
 }
 
 type studentResponse struct {
-	ID    string `json:"id"`
-	Name  string `json:"name"`
-	Email string `json:"email,omitempty"`
+	ID   string `json:"id"`
+	Name string `json:"name"`
+	// Anonymized: anonimizado (F4-03); as telas o tiram das listas de ação.
+	Anonymized bool   `json:"anonymized,omitempty"`
+	Email      string `json:"email,omitempty"`
 	// Access é a situação da conta do aluno (none, pending, active, disabled).
 	// Só na leitura da turma por quem a gerencia.
 	Access    string `json:"access,omitempty"`
@@ -131,7 +133,7 @@ func newClassResponse(c *classroom.Class, hideEmail bool) classResponse {
 			email = ""
 		}
 		students = append(students, studentResponse{
-			ID: s.ID, Name: s.Name, Email: email,
+			ID: s.ID, Name: s.Name, Email: email, Anonymized: s.Anonymized(),
 			CreatedAt: s.CreatedAt.UTC().Format(timeRFC3339),
 		})
 	}
