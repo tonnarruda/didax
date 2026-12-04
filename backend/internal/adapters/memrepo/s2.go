@@ -202,6 +202,7 @@ func cloneAssessment(value *assessment.Assessment) *assessment.Assessment {
 	out := *value
 	out.ClassIDs = append([]string(nil), value.ClassIDs...)
 	out.StudentIDs = append([]string(nil), value.StudentIDs...)
+	out.Recovery = value.Recovery.Clone()
 	out.Items = make([]assessment.AssessmentItem, len(value.Items))
 	for i, item := range value.Items {
 		out.Items[i] = item

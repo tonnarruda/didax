@@ -11,6 +11,7 @@ import (
 	"go.mongodb.org/mongo-driver/mongo/options"
 
 	"github.com/tonnarruda/didax/backend/internal/domain/assessment"
+	"github.com/tonnarruda/didax/backend/internal/domain/diagnosis"
 	"github.com/tonnarruda/didax/backend/internal/domain/lessonplan"
 	"github.com/tonnarruda/didax/backend/internal/domain/question"
 	"github.com/tonnarruda/didax/backend/internal/ports"
@@ -61,8 +62,63 @@ type assessmentDoc struct {
 	Kind           assessment.Kind     `bson:"kind,omitempty"`
 	CountsForGrade *bool               `bson:"counts_for_grade,omitempty"`
 	PeriodID       string              `bson:"period_id,omitempty"`
-	CreatedAt      time.Time           `bson:"created_at"`
-	UpdatedAt      time.Time           `bson:"updated_at"`
+	// Recovery: foto do diagnóstico da atividade de recuperação (F2-07).
+	Recovery  *recoveryDoc `bson:"recovery,omitempty"`
+	CreatedAt time.Time    `bson:"created_at"`
+	UpdatedAt time.Time    `bson:"updated_at"`
+}
+
+type recoveryDoc struct {
+	ClassID     string               `bson:"class_id"`
+	Subject     string               `bson:"subject"`
+	Period      string               `bson:"period,omitempty"`
+	SkillCodes  []string             `bson:"skill_codes"`
+	Students    []recoveryStudentDoc `bson:"students"`
+	Criteria    recoveryCriteriaDoc  `bson:"criteria"`
+	DiagnosedAt time.Time            `bson:"diagnosed_at"`
+}
+
+type recoveryStudentDoc struct {
+	StudentID   string               `bson:"student_id"`
+	SkillCode   string               `bson:"skill_code"`
+	Status      diagnosis.Status     `bson:"status"`
+	Confidence  diagnosis.Confidence `bson:"confidence"`
+	Percent     float64              `bson:"percent"`
+	Questions   int                  `bson:"questions"`
+	Assessments int                  `bson:"assessments"`
+}
+
+type recoveryCriteriaDoc struct {
+	MinQuestions    int     `bson:"min_questions"`
+	MinAssessments  int     `bson:"min_assessments"`
+	DifficultyBelow float64 `bson:"difficulty_below"`
+	HypothesisBelow float64 `bson:"hypothesis_below"`
+	HighQuestions   int     `bson:"high_questions"`
+	HighAssessments int     `bson:"high_assessments"`
+}
+
+func toRecoveryDoc(r *assessment.Recovery) *recoveryDoc {
+	if r == nil {
+		return nil
+	}
+	students := make([]recoveryStudentDoc, 0, len(r.Students))
+	for _, st := range r.Students {
+		students = append(students, recoveryStudentDoc(st))
+	}
+	return &recoveryDoc{ClassID: r.ClassID, Subject: r.Subject, Period: r.Period, SkillCodes: r.SkillCodes,
+		Students: students, Criteria: recoveryCriteriaDoc(r.Criteria), DiagnosedAt: r.DiagnosedAt}
+}
+
+func fromRecoveryDoc(d *recoveryDoc) *assessment.Recovery {
+	if d == nil {
+		return nil
+	}
+	students := make([]assessment.RecoveryStudent, 0, len(d.Students))
+	for _, st := range d.Students {
+		students = append(students, assessment.RecoveryStudent(st))
+	}
+	return &assessment.Recovery{ClassID: d.ClassID, Subject: d.Subject, Period: d.Period, SkillCodes: d.SkillCodes,
+		Students: students, Criteria: diagnosis.Criteria(d.Criteria), DiagnosedAt: d.DiagnosedAt.UTC()}
 }
 
 type assessmentItemDoc struct {
@@ -302,6 +358,7 @@ func toAssessmentDoc(value *assessment.Assessment) assessmentDoc {
 		Subject: value.Subject, Grade: value.Grade, ClassIDs: value.ClassIDs, StudentIDs: value.StudentIDs, Status: value.Status,
 		Origin: value.Origin, SourcePlanID: value.SourcePlanID, IdempotencyKey: value.IdempotencyKey,
 		Rubric: value.Rubric, Items: items, Kind: value.Kind, CountsForGrade: value.CountsForGrade, PeriodID: value.PeriodID,
+		Recovery:  toRecoveryDoc(value.Recovery),
 		CreatedAt: value.CreatedAt, UpdatedAt: value.UpdatedAt,
 	}
 }
@@ -321,6 +378,7 @@ func fromAssessmentDoc(doc assessmentDoc) *assessment.Assessment {
 		Subject: doc.Subject, Grade: doc.Grade, ClassIDs: doc.ClassIDs, StudentIDs: doc.StudentIDs, Status: doc.Status,
 		Origin: doc.Origin, SourcePlanID: doc.SourcePlanID, IdempotencyKey: doc.IdempotencyKey,
 		Rubric: doc.Rubric, Items: items, Kind: doc.Kind, CountsForGrade: doc.CountsForGrade, PeriodID: doc.PeriodID,
+		Recovery:  fromRecoveryDoc(doc.Recovery),
 		CreatedAt: doc.CreatedAt, UpdatedAt: doc.UpdatedAt,
 	}
 }

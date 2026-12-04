@@ -5,6 +5,8 @@ import { listClasses } from '../api/classes.js'
 import { getAttention, getDiagnosis } from '../api/diagnosis.js'
 import { PanelEmpty, PanelError, PanelLoading } from '../components/PanelState.jsx'
 import ObservationsPanel from '../components/ObservationsPanel.jsx'
+import RecoveryDialog from '../components/RecoveryDialog.jsx'
+import { IconSparkles } from '../components/icons/Icons.jsx'
 import { Modal } from '../components/ui.jsx'
 import { useAsync } from '../hooks/useAsync.js'
 import { useAuth } from '../hooks/useAuth.jsx'
@@ -12,6 +14,7 @@ import { useRole } from '../hooks/useRole.jsx'
 import {
   CONFIDENCE, VIEWS, attentionSummary, classSkillRows, recurrenceLabel, skillsPreview, criteriaNote, evidenceLabel, evidenceRows, historyRows, isView, pct, sharedDifficulties, statusCounts, statusInfo,
 } from '../lib/diagnosis.js'
+import { recoveryCandidates } from '../lib/recovery.js'
 import './ModulePages.css'
 import './ReportsPage.css'
 import './DiagnosisPage.css'
@@ -29,6 +32,9 @@ export default function DiagnosisPage() {
   const { user } = useAuth()
   // Observações (F2-05): só professores da turma e coordenação.
   const canObserve = user?.role === 'professor' || user?.role === 'coordenador'
+  // Recuperação (F2-07): só o professor gera atividade.
+  const canRecover = user?.role === 'professor'
+  const [recoveryGroup, setRecoveryGroup] = useState(null)
   const [params, setParams] = useSearchParams()
   const view = isView(params.get('visao')) ? params.get('visao') : 'escola'
   const f = {
@@ -152,6 +158,7 @@ export default function DiagnosisPage() {
           <div className={loading ? 'reports-loading' : ''} aria-busy={loading}>
             {attention ? (
               <AttentionView data={data} onlyDifficulty={f.onlyDifficulty}
+                recovery={canRecover ? { classId: f.classId, onRecover: setRecoveryGroup } : null}
                 onStudent={(st) => set({ visao: 'aluno', turma: st.class_id, aluno: st.student_id })}
                 onEvidence={(skill, st) => setRowEvidence({ skill, studentId: st.student_id, classId: st.class_id, name: st.student_name })} />
             ) : data.skills.length === 0 ? (
@@ -175,6 +182,11 @@ export default function DiagnosisPage() {
 
       {f.skill && ready && !attention && (
         <EvidenceModal query={{ ...query, skill: f.skill }} href={href} onClose={() => set({ habilidade: '' })} />
+      )}
+      {recoveryGroup && attention && klass && (
+        <RecoveryDialog group={recoveryGroup} candidates={recoveryCandidates(recoveryGroup, klass.id)} klass={klass}
+          subject={f.subject} subjects={klass.my_subjects ?? klass.subjects ?? []} period={data?.period?.id ?? f.period}
+          onClose={() => setRecoveryGroup(null)} />
       )}
       {rowEvidence && attention && (
         <EvidenceModal query={{ period: f.period, subject: f.subject, classId: rowEvidence.classId, studentId: rowEvidence.studentId, skill: rowEvidence.skill }}
@@ -414,7 +426,7 @@ function StudentView({ data, onSkill }) {
 
 const RECURRENT_FIRST = 10
 
-function AttentionView({ data, onlyDifficulty, onStudent, onEvidence }) {
+function AttentionView({ data, onlyDifficulty, recovery, onStudent, onEvidence }) {
   const [allRecurrent, setAllRecurrent] = useState(false)
   const recurrent = allRecurrent ? data.students : data.students.slice(0, RECURRENT_FIRST)
   if (data.students_considered === 0) {
@@ -466,7 +478,7 @@ function AttentionView({ data, onlyDifficulty, onStudent, onEvidence }) {
         <PanelEmpty message="Nenhum aluno em dificuldade ou hipótese neste recorte." />
       ) : (
         <div className="diag-groups" data-testid="diag-attention-groups">
-          {data.groups.map((g) => <AttentionGroup key={g.skill_code} group={g} onlyDifficulty={onlyDifficulty} onStudent={onStudent} onEvidence={onEvidence} />)}
+          {data.groups.map((g) => <AttentionGroup key={g.skill_code} group={g} onlyDifficulty={onlyDifficulty} recovery={recovery} onStudent={onStudent} onEvidence={onEvidence} />)}
         </div>
       )}
     </>
@@ -475,7 +487,7 @@ function AttentionView({ data, onlyDifficulty, onStudent, onEvidence }) {
 
 // A tabela de cada habilidade só é montada quando o grupo abre: na escola
 // inteira, todas abertas passariam de dezenas de milhares de linhas.
-function AttentionGroup({ group, onlyDifficulty, onStudent, onEvidence }) {
+function AttentionGroup({ group, onlyDifficulty, recovery, onStudent, onEvidence }) {
   const [open, setOpen] = useState(false)
   const counts = [`${group.difficulty} em dificuldade`]
   if (!onlyDifficulty) counts.push(`${group.hypothesis} em hipótese`)
@@ -488,6 +500,7 @@ function AttentionGroup({ group, onlyDifficulty, onStudent, onEvidence }) {
         </span>
         <span className="diag-group__counts">{counts.join(' · ')}</span>
       </summary>
+      {open && recovery && <RecoveryAction group={group} recovery={recovery} />}
       {open && (
         <div className="reports-table__wrap">
           <table className="reports-table diag-table">
@@ -522,6 +535,24 @@ function AttentionGroup({ group, onlyDifficulty, onStudent, onEvidence }) {
         </div>
       )}
     </details>
+  )
+}
+
+// Recuperação da habilidade (F2-07): precisa de uma turma, porque a
+// atividade é de uma turma e direcionada aos alunos dela.
+function RecoveryAction({ group, recovery }) {
+  if (!recovery.classId) {
+    return <p className="diag-recovery diag-sub" data-testid="diag-recovery-hint">Escolha a turma no filtro para gerar a recuperação desta habilidade.</p>
+  }
+  const n = recoveryCandidates(group, recovery.classId).length
+  if (n === 0) return null
+  return (
+    <div className="diag-recovery">
+      <button type="button" className="btn btn--ai" onClick={() => recovery.onRecover(group)} data-testid="diag-recovery-btn">
+        <IconSparkles /> Gerar recuperação para {n === 1 ? '1 aluno' : `${n} alunos`}
+      </button>
+      <span className="diag-sub diag-sub--flush">Rascunho, só para estes alunos, fora da média até você decidir.</span>
+    </div>
   )
 }
 

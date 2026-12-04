@@ -390,6 +390,7 @@ export const AI_FEATURE_LABEL = {
   questoes: 'Banco de questões',
   prova: 'Gerar prova',
   material: 'Material didático',
+  recuperacao: 'Recuperação pelo diagnóstico',
   correcao_scan: 'Correção por scan',
   correcao_aberta: 'Correção de discursivas',
   feedback: 'Feedback de correção',

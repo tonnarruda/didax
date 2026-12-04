@@ -438,6 +438,48 @@ paths:
         '404': { $ref: '#/components/responses/NotFound' }
         '422': { $ref: '#/components/responses/ValidationFailed' }
 
+  /diagnosis/recovery:
+    post:
+      tags: [Indicadores]
+      summary: Gerar recuperação a partir do diagnóstico
+      description: |
+        F2-07 (PRD §7.3). Gera com IA uma atividade de recuperação das
+        habilidades pedidas, só para alunos em dificuldade ou hipótese nelas.
+        O servidor recalcula o diagnóstico com o acesso de quem pede (o que a
+        tela mostrou não basta). A atividade nasce como rascunho, tipo
+        `atividade`, direcionada aos alunos (`student_ids`) e fora da média
+        (`counts_for_grade: false`); a foto do diagnóstico vai em `recovery`
+        (o aluno não a recebe). Só professor; rota de IA: cobra
+        `recuperacao` e aceita `Idempotency-Key`.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [class_id, skill_codes]
+              properties:
+                class_id: { type: string }
+                subject: { type: string, description: 'Vazio vale quando o professor dá uma disciplina só na turma.' }
+                period: { type: string, description: 'Recorte do diagnóstico; vazio = o ano letivo.' }
+                skill_codes: { type: array, minItems: 1, maxItems: 3, items: { type: string } }
+                student_ids: { type: array, items: { type: string }, description: 'Vazio = todos os sinalizados nas habilidades. Aluno fora da lista dá 422 `not_flagged`.' }
+                count: { type: integer, minimum: 1, maximum: 20, default: 5 }
+                difficulties: { type: array, items: { type: string, enum: [easy, medium, hard] }, description: 'Vazio = fácil e média.' }
+      responses:
+        '201':
+          description: Atividade de recuperação gerada, em rascunho (avaliação com `recovery`)
+          content:
+            application/json:
+              schema: { type: object }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '402': { $ref: '#/components/responses/AIQuotaExhausted' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '422': { $ref: '#/components/responses/ValidationFailed' }
+        '502': { $ref: '#/components/responses/AIInvalidOutput' }
+        '503': { $ref: '#/components/responses/AIUnavailable' }
+
   /classes/{id}/students/{studentId}/observations:
     get:
       tags: [Observações pedagógicas]

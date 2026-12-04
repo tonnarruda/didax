@@ -39,6 +39,7 @@ import (
 	"github.com/tonnarruda/didax/backend/internal/app/plans"
 	appprivacy "github.com/tonnarruda/didax/backend/internal/app/privacy"
 	"github.com/tonnarruda/didax/backend/internal/app/questions"
+	apprecovery "github.com/tonnarruda/didax/backend/internal/app/recovery"
 	"github.com/tonnarruda/didax/backend/internal/app/reports"
 	appsettings "github.com/tonnarruda/didax/backend/internal/app/settings"
 	"github.com/tonnarruda/didax/backend/internal/app/terms"
@@ -433,7 +434,8 @@ func runWithContext(rootCtx context.Context) error {
 		Home: homeSvc, Notifications: notificationsSvc, Identity: idsvc,
 		Backoffice: backofficeSvc, Terms: termsSvc, Gradebook: gradebookSvc,
 		Credits: creditsSvc, History: historySvc, Privacy: privacySvc, Observations: observationsSvc,
-		Ops: opsSvc, OpsRecorder: opsRecorder, Ping: ping,
+		Recovery: apprecovery.New(analyticsSvc, assessmentsSvc, classRepo),
+		Ops:      opsSvc, OpsRecorder: opsRecorder, Ping: ping,
 	}, auth, log, bnccCatalog)
 	apiHandler.ConfigureSecurity(!prod, prod)
 	// Proteção contra geração duplicada nas rotas de IA (Idempotency-Key).

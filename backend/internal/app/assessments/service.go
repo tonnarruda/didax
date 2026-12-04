@@ -74,6 +74,13 @@ type GenerateInput struct {
 	Difficulty   question.Difficulty
 	Difficulties []question.Difficulty
 	Types        []ports.QuestionTypeCount
+	// Os campos abaixo vêm da recuperação gerada pelo diagnóstico (F2-07).
+	// Title, vazio, é o tema.
+	Title          string
+	StudentIDs     []string
+	Kind           assessment.Kind
+	CountsForGrade *bool
+	Recovery       *assessment.Recovery
 }
 
 // New monta o serviço de avaliações. classes pode ser nil quando alunos não são suportados.
@@ -402,6 +409,11 @@ func (s *Service) Generate(ctx context.Context, actor lessonplan.Actor, in Gener
 		return nil, err
 	}
 	gen.SkillCodes = codes
+	// Alunos direcionados conferidos antes de chamar a IA: erro de dado não
+	// gasta geração.
+	if err := s.checkTargets(ctx, actor.TenantID, in.ClassIDs, in.StudentIDs); err != nil {
+		return nil, err
+	}
 	if s.ai == nil {
 		return nil, lessonplan.AIUnavailable(nil)
 	}
@@ -425,9 +437,13 @@ func (s *Service) Generate(ctx context.Context, actor lessonplan.Actor, in Gener
 			Difficulty: item.Difficulty, SkillCodes: confirmed, SuggestedSkillCodes: suggested,
 		})
 	}
+	title := strings.TrimSpace(in.Title)
+	if title == "" {
+		title = in.Theme
+	}
 	value, err := assessment.New(s.ids.NewID("asm"), actor.TenantID, actor.UserID, assessment.Input{
-		Title: in.Theme, Subject: in.Subject, Grade: in.Grade, ClassIDs: in.ClassIDs,
-		Rubric: in.Rubric, Items: items,
+		Title: title, Subject: in.Subject, Grade: in.Grade, ClassIDs: in.ClassIDs, StudentIDs: in.StudentIDs,
+		Rubric: in.Rubric, Items: items, Kind: in.Kind, CountsForGrade: in.CountsForGrade, Recovery: in.Recovery,
 	}, assessment.OriginAI, s.clock.Now())
 	if err != nil {
 		return nil, lessonplan.AIInvalidOutput("avaliação inválida", err)
@@ -516,6 +532,8 @@ func stripAnswers(a *assessment.Assessment) *assessment.Assessment {
 	out.ClassIDs = append([]string(nil), a.ClassIDs...)
 	// O aluno não vê quem mais recebeu a atividade direcionada (F2-06).
 	out.StudentIDs = nil
+	// A foto do diagnóstico traz a situação de outros alunos (F2-07).
+	out.Recovery = nil
 	out.Items = make([]assessment.AssessmentItem, len(a.Items))
 	for i, item := range a.Items {
 		item.Answer = ""

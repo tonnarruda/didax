@@ -23,10 +23,11 @@ import { IconChevronLeft, IconDownload, IconPlus, IconQuestionBank, IconSparkles
 import ExportExamModal from '../components/ExportExamModal.jsx'
 import { PanelError, PanelLoading } from '../components/PanelState.jsx'
 import { Banner, Field, Modal, ModalFeedback, Spinner, StatusBadge } from '../components/ui.jsx'
+import RecoveryOrigin from '../components/RecoveryOrigin.jsx'
 import TargetStudents from '../components/TargetStudents.jsx'
 import { useAsync } from '../hooks/useAsync.js'
 import { useRole } from '../hooks/useRole.jsx'
-import { assessmentKinds, countsByDefault, countsForGrade } from '../lib/format.js'
+import { assessmentKinds, countsByDefault, countsForGrade, gradeHint } from '../lib/format.js'
 import { pruneTargets } from '../lib/targeting.js'
 import './ModulePages.css'
 import { useAIBlocked, useCreditCheck } from '../hooks/useAICredits.jsx'
@@ -292,6 +293,10 @@ export default function AssessmentEditorPage() {
         )}
       </header>
       {feedback && <Banner tone={feedback.tone} onClose={() => setFeedback(null)}>{feedback.text}</Banner>}
+      {form.recovery && (
+        <RecoveryOrigin recovery={form.recovery} classes={classes?.items} draft={form.status === 'draft'}
+          counts={countsForGrade(form.kind, form.counts_override)} />
+      )}
       <form id="assessment-form" className="module-form" onSubmit={readOnly ? (e) => e.preventDefault() : save}>
         <section className="card module-card module-form module-form--columns">
           <Field label="Título" htmlFor="assessment-title"><input id="assessment-title" className="module-input" value={form.title} onChange={(e) => setForm((value) => ({ ...value, title: e.target.value }))} required readOnly={readOnly} disabled={readOnly} /></Field>
@@ -324,7 +329,7 @@ export default function AssessmentEditorPage() {
               ))}
             </select>
           </Field>
-          <Field label="Nota" hint={countsByDefault(form.kind) ? 'A nota entra na média do aluno.' : 'Simulado é treino: por padrão a nota não entra na média.'}>
+          <Field label="Nota" hint={gradeHint(form.kind, form.counts_override)}>
             <label className="module-check">
               <input type="checkbox" checked={countsForGrade(form.kind, form.counts_override)} disabled={readOnly}
                 onChange={(e) => setForm((value) => ({

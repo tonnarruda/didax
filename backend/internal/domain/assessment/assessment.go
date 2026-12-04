@@ -74,7 +74,10 @@ type Assessment struct {
 	CountsForGrade *bool
 	// PeriodID é o período letivo ("2026-2"). Vazio em registros antigos:
 	// vale o período da data de criação (SPEC-017 BL-03).
-	PeriodID  string
+	PeriodID string
+	// Recovery é a foto do diagnóstico que originou a atividade de
+	// recuperação (F2-07); nil nas demais. Não muda depois de criada.
+	Recovery  *Recovery
 	CreatedAt time.Time
 	UpdatedAt time.Time
 }
@@ -92,6 +95,8 @@ type Input struct {
 	Kind           Kind
 	CountsForGrade *bool
 	PeriodID       string
+	// Recovery só na criação (F2-07); o Patch não o altera.
+	Recovery *Recovery
 }
 
 // Patch contém uma atualização parcial.
@@ -139,7 +144,7 @@ func New(id, tenantID, ownerID string, in Input, origin Origin, now time.Time) (
 		Kind: in.Kind, CountsForGrade: copyBool(in.CountsForGrade), PeriodID: in.PeriodID,
 		ID: id, TenantID: tenantID, OwnerID: ownerID, Title: in.Title, Subject: in.Subject,
 		Grade: in.Grade, ClassIDs: in.ClassIDs, StudentIDs: in.StudentIDs, Status: StatusDraft, Origin: origin,
-		SourcePlanID: in.SourcePlanID, Rubric: in.Rubric, Items: in.Items,
+		SourcePlanID: in.SourcePlanID, Rubric: in.Rubric, Items: in.Items, Recovery: in.Recovery.Clone(),
 		CreatedAt: now, UpdatedAt: now,
 	}, nil
 }

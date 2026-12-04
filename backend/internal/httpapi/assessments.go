@@ -7,6 +7,7 @@ import (
 	"strings"
 
 	"github.com/tonnarruda/didax/backend/internal/app/assessments"
+	apprecovery "github.com/tonnarruda/didax/backend/internal/app/recovery"
 	"github.com/tonnarruda/didax/backend/internal/domain/assessment"
 	"github.com/tonnarruda/didax/backend/internal/domain/lessonplan"
 	"github.com/tonnarruda/didax/backend/internal/domain/question"
@@ -138,9 +139,11 @@ type assessmentResponse struct {
 	PeriodID              string `json:"period_id"`
 	// SubmissionCount é quantos envios a avaliação recebeu (só para quem a
 	// edita). Com envio, o que muda a correção fica travado na tela.
-	SubmissionCount *int   `json:"submission_count,omitempty"`
-	CreatedAt       string `json:"created_at"`
-	UpdatedAt       string `json:"updated_at"`
+	SubmissionCount *int `json:"submission_count,omitempty"`
+	// Recovery é a foto do diagnóstico da recuperação (F2-07); o aluno não recebe.
+	Recovery  *assessment.Recovery `json:"recovery,omitempty"`
+	CreatedAt string               `json:"created_at"`
+	UpdatedAt string               `json:"updated_at"`
 }
 
 func toAssessmentItems(values []assessmentItemRequest) []assessment.AssessmentItem {
@@ -171,7 +174,7 @@ func newAssessmentResponse(value *assessment.Assessment) assessmentResponse {
 		ClassIDs: emptyStrings(value.ClassIDs), StudentIDs: emptyStrings(value.StudentIDs), Status: value.Status, Origin: value.Origin,
 		SourcePlanID: value.SourcePlanID, Rubric: value.Rubric, Items: items,
 		Kind: value.Kind.Effective(), CountsForGrade: value.CountsTowardGrade(),
-		CountsForGradeDefault: value.CountsForGrade == nil, PeriodID: value.PeriodID,
+		CountsForGradeDefault: value.CountsForGrade == nil, PeriodID: value.PeriodID, Recovery: value.Recovery,
 		CreatedAt: value.CreatedAt.UTC().Format(timeRFC3339), UpdatedAt: value.UpdatedAt.UTC().Format(timeRFC3339),
 	}
 }
@@ -402,4 +405,37 @@ func queryIntDefault(q map[string][]string, key string, fallback int) int {
 		return fallback
 	}
 	return n
+}
+
+type recoveryRequest struct {
+	ClassID      string                `json:"class_id"`
+	Subject      string                `json:"subject"`
+	Period       string                `json:"period"`
+	SkillCodes   []string              `json:"skill_codes"`
+	StudentIDs   []string              `json:"student_ids"`
+	Count        int                   `json:"count"`
+	Difficulties []question.Difficulty `json:"difficulties"`
+}
+
+// generateRecovery gera a atividade de recuperação a partir do diagnóstico
+// (F2-07): rascunho, direcionado aos alunos sinalizados.
+func (s *Server) generateRecovery(w http.ResponseWriter, r *http.Request) {
+	if s.recovery == nil {
+		s.writeError(w, r, lessonplan.Internal("recuperação indisponível", nil))
+		return
+	}
+	var req recoveryRequest
+	if err := decodeJSON(r, &req); err != nil {
+		s.writeError(w, r, err)
+		return
+	}
+	value, err := s.recovery.Generate(r.Context(), actorFrom(r.Context()), apprecovery.Input{
+		ClassID: req.ClassID, Subject: req.Subject, Period: req.Period, SkillCodes: req.SkillCodes,
+		StudentIDs: req.StudentIDs, Count: req.Count, Difficulties: req.Difficulties,
+	})
+	if err != nil {
+		s.writeError(w, r, err)
+		return
+	}
+	writeJSON(w, http.StatusCreated, newAssessmentResponse(value))
 }

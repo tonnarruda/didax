@@ -35,6 +35,7 @@ import (
 	"github.com/tonnarruda/didax/backend/internal/app/plans"
 	appprivacy "github.com/tonnarruda/didax/backend/internal/app/privacy"
 	"github.com/tonnarruda/didax/backend/internal/app/questions"
+	apprecovery "github.com/tonnarruda/didax/backend/internal/app/recovery"
 	"github.com/tonnarruda/didax/backend/internal/app/reports"
 	appsettings "github.com/tonnarruda/didax/backend/internal/app/settings"
 	"github.com/tonnarruda/didax/backend/internal/app/terms"
@@ -133,6 +134,7 @@ func newAPIWithDeps(t *testing.T, catalog *bncc.Catalog, extra func(repo *memrep
 		// operações sobre dados são testadas no Mongo (adapters/mongo).
 		Privacy:      appprivacy.New(nil, repo, nil, nil, clock),
 		Observations: appobservations.New(repo, repo, clock, &sys.SeqIDGen{}).WithAudit(historySvc),
+		Recovery:     apprecovery.New(reportsSvc.Analytics(), assessmentsSvc, repo),
 	}
 	if extra != nil {
 		extra(repo, clock, &deps)

@@ -27,3 +27,19 @@ export function getAttention({ period, classId, subject, skill, onlyDifficulty }
     },
   })
 }
+
+/**
+ * Gera a atividade de recuperação a partir do diagnóstico (F2-07): rascunho,
+ * direcionado aos alunos sinalizados. O servidor recalcula o diagnóstico;
+ * studentIds vazio são todos os sinalizados nas habilidades.
+ */
+export function generateRecovery({ classId, subject, period, skillCodes, studentIds, count, difficulties }, signal) {
+  return request('/diagnosis/recovery', {
+    method: 'POST',
+    signal,
+    body: {
+      class_id: classId, subject: subject || undefined, period: period || undefined,
+      skill_codes: skillCodes, student_ids: studentIds, count, difficulties,
+    },
+  })
+}

@@ -7,6 +7,8 @@ test('idempotência: só as rotas de IA levam chave', () => {
   assert.ok(isAIRoute('/v1/assessments/generate'))
   assert.ok(isAIRoute('/v1/lesson-plans/pln_1/ai/simplify'))
   assert.ok(isAIRoute('/v1/corrections/import'))
+  assert.ok(isAIRoute('/v1/diagnosis/recovery')) // recuperação (F2-07)
+  assert.ok(!isAIRoute('/v1/diagnosis/attention'))
   assert.ok(isAIRoute('/v1/ai/threads/current/messages'))
   assert.ok(!isAIRoute('/v1/assessments'))
   assert.ok(!isAIRoute('/v1/lesson-plans/pln_1'))

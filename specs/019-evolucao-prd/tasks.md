@@ -735,9 +735,46 @@ São riscos que já existem em produção, ou que bloqueiam as fases seguintes. 
     - **Testes:** HTTP (Beto, Ana e administração) e `lib/classSubjects`, com falsificação nos dois.
     - **Navegador:** a Ana vê só Ciências, e o Beto só Matemática, no material e no gerar prova.
     - [ ] **Não verificado:** materiais e planos já gravados com a disciplina juntada. Contar em produção antes de decidir se corrige os dados.
-- [ ] **F2-07 · Recuperação gerada a partir do diagnóstico** · M · depende de F2-02 e F2-06
-  - Reaproveitar `Assessments.Generate`, que já aceita habilidades, dificuldade e quantidade (`app/assessments/service.go:251`).
-  - A atividade gerada guarda `DiagnosisID` e nasce como rascunho, que o professor aprova.
+- [x] **F2-07 · Recuperação gerada a partir do diagnóstico** · M · depende de F2-02 e F2-06
+  - [x] **Origem: a foto do diagnóstico, em vez de `DiagnosisID`.** O diagnóstico não é gravado: é recalculado a cada leitura (F2-02), então não havia ID para guardar.
+    - A atividade guarda `assessment.Recovery`: turma, disciplina, período, habilidades, a situação de cada aluno (situação, confiança, acerto, questões e avaliações), os critérios da escola e a data.
+    - É o "resultado original" que a F2-09 vai comparar, e não muda se notas forem corrigidas ou os critérios mudarem depois.
+  - [x] **Serviço** `app/recovery`:
+    - recalcula a lista de atenção no servidor, com o acesso de quem pede;
+    - aceita só alunos em dificuldade ou hipótese nas habilidades pedidas (de 1 a 3);
+    - gera por `Assessments.Generate` (de 1 a 20 questões, começando em fácil e média).
+  - [x] **A atividade nasce:**
+    - como rascunho;
+    - do tipo `atividade`;
+    - direcionada aos alunos (F2-06);
+    - **fora da média**: a escolha de contar nota fica com o professor.
+  - [x] **Privacidade:** o aluno não recebe `recovery`, que traz a situação dos colegas.
+  - [x] **Custo:** funcionalidade de IA própria, `recuperacao` (3 créditos, como a prova), para a F2-10 medir à parte. Recusa por dado inválido não chama a IA e estorna o crédito.
+  - [x] **API:** `POST /v1/diagnosis/recovery`, com a mesma porta das rotas de IA (papel, cota, idempotência), documentada no OpenAPI.
+  - [x] **Tela:**
+    - na aba **Alunos em atenção**, com uma turma escolhida, cada habilidade aberta mostra **Gerar recuperação para N alunos**; sem turma, pede a turma;
+    - no diálogo, o professor escolhe os alunos (vêm todos marcados), a quantidade, o nível e, se der mais de uma disciplina na turma, a disciplina;
+    - o editor da atividade mostra um card de origem com o diagnóstico que a gerou.
+  - [x] **Corrigido junto (já existia):** o texto de ajuda de **Nota** seguia o tipo, não a caixa. Com "Conta para a média" desmarcado, ele dizia "A nota entra na média do aluno.".
+  - [x] Testes:
+    - serviço com memrepo, diagnóstico real e IA falsa: geração, escolha de alunos, foto, privacidade, 10 recusas sem chamar a IA;
+    - Mongo: a foto ida e volta, inclusive depois de editar;
+    - HTTP: papéis e 422;
+    - frontend: `lib/recovery`, `gradeHint` e idempotência da rota.
+    - **Falsificação executada, sete mutações, todas pegas:**
+      - aluno fora da lista aceito;
+      - habilidade sem sinalizado aceita;
+      - conta para a média;
+      - tipo prova;
+      - sem direcionamento;
+      - foto vazando para o aluno;
+      - foto não gravada.
+  - [x] **Verificação no navegador (04/12/2026), 6 casos, todos PASS no fim.** A IA estava mockada localmente, com uma chamada registrada e conferida.
+    - **Corrigido no teste:**
+      - o seletor de nível cortava o texto a 1440 px;
+      - o aviso do card de origem não seguia o estado da atividade.
+  - [ ] **Decisão pendente (vem da F4-03):** o aluno anonimizado ("Aluno removido XXXX") aparece na lista de atenção e entra marcado como candidato à recuperação. Hoje o professor precisa desmarcá-lo.
+  - [ ] **Não verificado:** a qualidade das questões da IA real para recuperação (o prompt pede retomar o conceito desde a base). Precisa de uma rodada com a IA real, autorizada.
 - [ ] **F2-08 · Entidade Intervenção** · M
   - Junta o diagnóstico de origem, os alunos, as atividades, o responsável e a situação.
   - O coordenador acompanha as intervenções.

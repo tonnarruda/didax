@@ -1,0 +1,115 @@
+/* Diálogo "Gerar recuperação" (F2-07). Espaçamento igual ao do diálogo
+   "Gerar aulas da unidade" (.seq-form: coluna com 14px entre blocos). */
+.recovery {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.recovery__desc,
+.recovery__lead {
+  margin: 0;
+  font-size: 13.5px;
+  color: var(--text);
+}
+
+.recovery__desc {
+  color: var(--text-muted);
+}
+
+.recovery__field {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.recovery__field legend,
+.recovery__label {
+  padding: 0;
+  margin-bottom: 6px;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text);
+}
+
+.recovery__students {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  max-height: 240px;
+  margin: 0;
+  padding: 10px 12px;
+  overflow-y: auto;
+  list-style: none;
+  border: 1px solid var(--border);
+  border-radius: var(--r-md);
+}
+
+.recovery__students .module-check span {
+  overflow-wrap: anywhere;
+}
+
+/* Questões é estreito (um número); Disciplina e Nível dividem o resto e
+   quebram linha em tela estreita. */
+.recovery__row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 14px;
+}
+
+.recovery__row > .recovery__field {
+  flex: 1 1 200px;
+}
+
+.recovery__row > .recovery__field--count {
+  flex: 0 0 110px;
+}
+
+.recovery__hint {
+  font-size: 12px;
+  color: var(--text-muted);
+}
+
+.recovery__row .module-select {
+  width: 100%;
+}
+
+.recovery__warn {
+  margin: 0;
+  font-size: 12px;
+  color: #7a4b00;
+}
+
+/* Origem no editor da atividade (F2-07): card do mesmo padrão dos outros
+   blocos do editor, com fundo de aviso. */
+.recovery-origin {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  background: #f5f3ff;
+  border-color: #ddd6fe;
+}
+
+.recovery-origin__title {
+  margin: 0;
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--text);
+}
+
+.recovery-origin__list {
+  margin: 0;
+  padding-left: 18px;
+  font-size: 13px;
+  color: var(--text);
+}
+
+.recovery-origin__note {
+  margin: 0;
+  font-size: 12.5px;
+  color: var(--text-muted);
+}
