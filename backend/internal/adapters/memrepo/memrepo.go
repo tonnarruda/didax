@@ -9,6 +9,7 @@ import (
 	"context"
 	"github.com/tonnarruda/didax/backend/internal/domain/audit"
 	"github.com/tonnarruda/didax/backend/internal/domain/gradebook"
+	"github.com/tonnarruda/didax/backend/internal/domain/notification"
 	"github.com/tonnarruda/didax/backend/internal/domain/term"
 	"sort"
 	"strings"
@@ -78,6 +79,7 @@ type Repo struct {
 	aiThreads         map[string]*aichat.Thread
 	handoffs          map[string]*lessonplan.Handoff
 	notificationReads map[string]bool
+	notifications     map[string]*notification.Notification
 	creditPeriods     map[string]*credits.PeriodState // chave: tenantID + "|" + período
 	creditGrants      map[string]credits.Grant
 	creditEntries     map[string]credits.Entry
@@ -128,6 +130,7 @@ func New() *Repo {
 		aiThreads:         map[string]*aichat.Thread{},
 		handoffs:          map[string]*lessonplan.Handoff{},
 		notificationReads: map[string]bool{},
+		notifications:     map[string]*notification.Notification{},
 	}
 }
 

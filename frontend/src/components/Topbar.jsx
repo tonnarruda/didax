@@ -7,6 +7,7 @@ import {
   IconSparkles,
 } from './icons/Icons.jsx'
 import { listNotifications, markNotificationRead } from '../api/notifications.js'
+import { notificationTarget, notificationWhen } from '../lib/notifications.js'
 import { useAsync } from '../hooks/useAsync.js'
 import { useRole } from '../hooks/useRole.jsx'
 import { useAICredits } from '../hooks/useAICredits.jsx'
@@ -122,12 +123,14 @@ export default function Topbar() {
                         markNotificationRead(n.id).then(() => notifs.reload()).catch(() => {})
                       }
                       setOpenNotifs(false)
-                      if (n.id.startsWith('event-')) navigate(href('/calendario'))
-                      else if (n.id.includes('correction')) navigate(href('/correcoes'))
+                      const target = notificationTarget(n)
+                      if (target) navigate(href(target))
                     }}
                   >
                     <strong>{n.title}</strong>
                     <span>{n.body}</span>
+                    {n.reason && <span className="notif-panel__reason">{n.reason}</span>}
+                    <time className="notif-panel__when" dateTime={n.created_at}>{notificationWhen(n.created_at)}</time>
                   </button>
                 ))}
             </div>

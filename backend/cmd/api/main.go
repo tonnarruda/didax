@@ -319,6 +319,10 @@ func runWithContext(rootCtx context.Context) error {
 		creditsSvc.WithWeights(weights)
 	}
 	notificationsSvc.WithCredits(creditsSvc)
+	// Notificações gravadas e alertas novos (F4-01).
+	if st, ok := repo.(ports.NotificationStore); ok {
+		notificationsSvc.WithStore(st).WithAlerts(analyticsSvc, userDir, classRepo, log)
+	}
 
 	var idsvc *appidentity.Service
 	var pub ed25519.PublicKey
@@ -440,6 +444,7 @@ func runWithContext(rootCtx context.Context) error {
 		if fr, ok := repo.(ports.SkillFactReader); ok {
 			interventionsSvc.WithFacts(fr)
 		}
+		interventionsSvc.WithNotifier(notificationsSvc)
 		recoverySvc = apprecovery.New(interventionsSvc, assessmentsSvc)
 		if bnccCatalog != nil && bnccCatalog.Len() > 0 {
 			recoverySvc.WithCatalog(bnccCatalog)

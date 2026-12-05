@@ -287,6 +287,7 @@ func (r *Repo) deleteStudentAccount(ctx context.Context, tenantID, studentID str
 		{r.avatars, bson.M{"tenant_id": tenantID, "user_id": studentID}},
 		{r.settings, bson.M{"tenant_id": tenantID, "user_id": studentID}},
 		{r.notificationReads, bson.M{"tenant_id": tenantID, "owner_id": studentID}},
+		{r.notifications, bson.M{"tenant_id": tenantID, "user_id": studentID}},
 	} {
 		if _, err := del.coll.DeleteMany(ctx, del.filter); err != nil {
 			return 1, int(s.DeletedCount), lessonplan.Internal("falha ao apagar dados da conta do aluno", err)

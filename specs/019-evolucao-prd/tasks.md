@@ -971,10 +971,36 @@ São riscos que já existem em produção, ou que bloqueiam as fases seguintes. 
 
 ## Fase 4: Comunicação e integrações (P2)
 
-- [ ] **F4-01 · Notificações persistidas e por e-mail** · G
+- [x] **F4-01 · Notificações persistidas** · G
   - Notificações gravadas, com motivo e data e sem repetição.
   - Novos alertas: dificuldade recorrente, intervenção concluída e turma abaixo do critério.
-  - Envio por e-mail e preferências por tipo de notificação.
+  - **Decisões (2026-12-05):**
+    - **Sem e-mail:** saiu do escopo.
+    - **Quando calcular:** os alertas que dependem dos indicadores rodam ao abrir o sino, no máximo uma vez por hora por pessoa.
+    - **Quem recebe:** o professor, das turmas e disciplinas dele, e a coordenação, no recorte dela. Direção e administração não recebem.
+    - **Dificuldade recorrente:** um aviso por turma, para o aluno em dificuldade em 2 ou mais habilidades (a recorrência da F2-04).
+  - **Como ficou:**
+    - **Coleção `notifications`:**
+      - a chave `escola/pessoa/aviso` impede repetição;
+      - cada aviso tem tipo, motivo, link e data;
+      - o "lido" continua em `notification_reads`;
+      - a exclusão de dados do aluno (F4-03) apaga os avisos dele.
+    - **Avisos que já existiam** (evento, correções pendentes, plano devolvido, créditos de IA): continuam sintetizados e agora são gravados. Passam a ter histórico e não somem quando a condição acaba.
+    - **Turma abaixo do critério:** média da turma no período atual abaixo da média mínima do ano letivo. Um aviso por turma e período.
+    - **Dificuldade recorrente:** usa o diagnóstico do ano todo. Aluno novo atualiza o aviso da turma e o devolve como não lido; aluno que sai só corrige o número.
+    - **Intervenção concluída:**
+      - gravada no momento da conclusão;
+      - vai para a coordenação da turma e para quem registrou, menos quem concluiu;
+      - turma sem coordenador: vai para a coordenação sem recorte. Quem tem recorte não recebe aviso de turma que não vê.
+    - **Concorrência:** o cálculo de cada pessoa é serializado (achado no teste: pedidos simultâneos deixavam o sino vazio).
+    - **Sino:** mostra o motivo e a data, leva ao link do aviso e comporta até 50 avisos.
+  - **Testes:**
+    - serviço (alertas, recorte, uma vez por hora, aviso que cresce, histórico, intervenção, pedidos simultâneos com `-race`);
+    - Mongo (chave única, ordem, lido);
+    - funções da tela.
+  - **Falsificação:** 11 mutações, todas pegas pelos testes.
+  - **Verificação no navegador (MCP):** 5 casos aprovados. Corrigido durante o teste: o sino vazio no primeiro acesso (corrida).
+  - **Limite:** os avisos gravados não são apagados (o sino mostra os 50 mais recentes).
 - [ ] **F4-02 · Portal dos responsáveis** · G · depende de F0-05 e F4-03
   - Papel `responsável` com vínculo ao aluno, que a escola pode revogar.
   - A escola escolhe o que fica visível.

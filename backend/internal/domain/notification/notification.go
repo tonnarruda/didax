@@ -1,0 +1,49 @@
+// Package notification é a notificação gravada (F4-01): um aviso para uma
+// pessoa, com o motivo, a data e o caminho até o que motivou. A chave
+// impede repetição: o mesmo aviso para a mesma pessoa é gravado uma vez.
+package notification
+
+import (
+	"strings"
+	"time"
+)
+
+// Kind é o tipo do aviso.
+type Kind string
+
+const (
+	KindEvent              Kind = "event"
+	KindPendingCorrections Kind = "pending_corrections"
+	KindPlanReturned       Kind = "plan_returned"
+	KindAICredits          Kind = "ai_credits"
+	// Alertas novos da F4-01.
+	KindClassBelow          Kind = "class_below"
+	KindRecurrentDifficulty Kind = "recurrent_difficulty"
+	KindInterventionDone    Kind = "intervention_done"
+)
+
+// Notification é um aviso gravado para uma pessoa.
+type Notification struct {
+	TenantID string
+	UserID   string
+	// Key identifica o aviso para a pessoa: o mesmo Key não se repete.
+	Key   string
+	Kind  Kind
+	Title string
+	Body  string
+	// Reason diz por que a pessoa recebeu o aviso.
+	Reason string
+	// Link é o caminho da tela, sem o prefixo do papel (a tela aplica).
+	Link string
+	// Count é o número que pode crescer (alunos com dificuldade
+	// recorrente): crescer atualiza o aviso e o devolve como não lido.
+	Count     int
+	CreatedAt time.Time
+	UpdatedAt time.Time
+}
+
+// Valid confere o mínimo para gravar.
+func (n *Notification) Valid() bool {
+	return strings.TrimSpace(n.TenantID) != "" && strings.TrimSpace(n.UserID) != "" &&
+		strings.TrimSpace(n.Key) != "" && strings.TrimSpace(n.Title) != ""
+}
