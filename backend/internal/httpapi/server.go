@@ -1202,6 +1202,7 @@ func analyticsQuery(q url.Values) appanalytics.Query {
 	return appanalytics.Query{
 		Period: q.Get("period"), ClassID: q.Get("class_id"), Subject: q.Get("subject"), Grade: q.Get("grade"),
 		TeacherID: q.Get("teacher_id"), StudentID: q.Get("student_id"), AssessmentID: q.Get("assessment_id"),
+		Compare: q.Get("compare"),
 	}
 }
 

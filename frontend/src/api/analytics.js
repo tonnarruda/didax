@@ -14,10 +14,12 @@ export function getAnalytics({ period, classId, subject, grade, teacherId, stude
   })
 }
 
-function reportQuery({ period, classId, subject, teacherId, studentId } = {}) {
+function reportQuery({ period, compare, classId, subject, teacherId, studentId } = {}) {
   return {
     period: period || undefined, class_id: classId || undefined, subject: subject || undefined,
     teacher_id: teacherId || undefined, student_id: studentId || undefined,
+    // Comparativo (F4-04): o segundo período.
+    compare: compare || undefined,
   }
 }
 

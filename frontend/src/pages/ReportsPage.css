@@ -244,3 +244,66 @@
   display: flex;
   gap: 8px;
 }
+
+/* Comparativo (F4-04): nove colunas com o nome do período no cabeçalho.
+   O cabeçalho quebra linha para a tabela caber; os números, não. */
+.reports-table--compare thead th {
+  white-space: normal;
+  vertical-align: bottom;
+  min-width: 72px;
+}
+
+/* Comparativo a até 900 px: nove colunas não cabem, e as de avaliações (as
+   que motivam o destaque) ficavam escondidas, só rolando o bloco. Cada linha
+   vira um cartão, com o rótulo da coluna em cada número (o mesmo padrão do
+   boletim, ClassGradebook.css). */
+@media (max-width: 900px) {
+  .reports-table--compare thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip: rect(0 0 0 0);
+  }
+  .reports-table--compare,
+  .reports-table--compare tbody,
+  .reports-table--compare tr {
+    display: block;
+    width: 100%;
+  }
+  .reports-table--compare tr {
+    margin-bottom: 10px;
+    padding: 10px 14px;
+    border: 1px solid var(--border);
+    border-radius: var(--r-md);
+  }
+  .reports-table--compare tbody th {
+    display: block;
+    padding: 0 0 6px;
+    border: 0;
+    color: var(--text-muted);
+    font-size: 12.5px;
+  }
+  .reports-table--compare td {
+    display: flex;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 4px 0;
+    border: 0;
+    white-space: normal;
+  }
+  .reports-table--compare td::before {
+    content: attr(data-label);
+    font-size: 12px;
+    font-weight: var(--w-medium);
+    color: var(--text-muted);
+    text-align: left;
+  }
+  .reports-table--compare td[data-label='Grupo'] {
+    font-weight: var(--w-semibold);
+    color: var(--text);
+  }
+  .reports-table--compare td[data-label='Grupo']::before {
+    content: none;
+  }
+}

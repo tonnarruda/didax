@@ -6,7 +6,7 @@ import { getBNCCCoverage } from '../api/reports.js'
 import { PanelEmpty, PanelError, PanelLoading } from '../components/PanelState.jsx'
 import { useAsync } from '../hooks/useAsync.js'
 import { useRole } from '../hooks/useRole.jsx'
-import { REPORTS, filtersFor, isReport, refTarget } from '../lib/reports.js'
+import { REPORTS, compareAfterPeriodChange, filtersFor, isReport, refTarget } from '../lib/reports.js'
 import './ModulePages.css'
 import './ReportsPage.css'
 
@@ -22,7 +22,9 @@ export default function ReportsPage() {
   const f = {
     period: params.get('periodo') ?? '', classId: params.get('turma') ?? '', subject: params.get('disciplina') ?? '',
     teacherId: params.get('professor') ?? '', studentId: params.get('aluno') ?? '',
+    compare: params.get('comparar') ?? '',
   }
+  const comparing = kind === 'comparativo'
   const set = (changes) => {
     const next = new URLSearchParams(params)
     for (const [k, v] of Object.entries(changes)) {
@@ -33,8 +35,11 @@ export default function ReportsPage() {
   }
   const query = filtersFor(kind, f)
   const { data, error, loading, reload } = useAsync((signal) => getReport(kind, query, signal), {
-    deps: [kind, query.period, f.classId, f.subject, f.teacherId, f.studentId],
+    deps: [kind, query.period, query.compare, f.classId, f.subject, f.teacherId, f.studentId],
   })
+  // Entre anos as turmas são outras (F1-18): sem filtro de turma.
+  // A API omite same_year quando é falso: ausente também é entre anos.
+  const crossYear = comparing && Boolean(data) && !data.same_year
   const [pdf, setPdf] = useState({ busy: false, error: null })
   const onPdf = async () => {
     setPdf({ busy: true, error: null })
@@ -70,14 +75,24 @@ export default function ReportsPage() {
         <label className="reports-filter">
           <span>Período</span>
           <select className="module-select" value={kind === 'evolucao' ? '' : (f.period || data?.period?.id || '')}
-            onChange={(e) => set({ periodo: e.target.value })} disabled={!data || kind === 'evolucao'}>
+            onChange={(e) => set({ periodo: e.target.value, ...(comparing ? { comparar: compareAfterPeriodChange(e.target.value, f.compare) } : {}) })}
+            disabled={!data || kind === 'evolucao'}>
             {kind === 'evolucao' && <option value="">Ano letivo inteiro</option>}
             {kind !== 'evolucao' && (data?.periods ?? []).map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
           </select>
         </label>
-        <label className="reports-filter">
+        {comparing && (
+          <label className="reports-filter">
+            <span>Comparar com</span>
+            <select className="module-select" aria-label="Comparar com" value={f.compare || data?.compare?.id || ''}
+              onChange={(e) => set({ comparar: e.target.value })} disabled={!data}>
+              {(data?.compare_options ?? []).map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
+            </select>
+          </label>
+        )}
+        <label className="reports-filter" title={crossYear ? 'Entre anos letivos as turmas são outras: compare por série ou disciplina.' : undefined}>
           <span>Turma</span>
-          <select className="module-select" value={f.classId} onChange={(e) => set({ turma: e.target.value })} disabled={!data}>
+          <select className="module-select" value={crossYear ? '' : f.classId} onChange={(e) => set({ turma: e.target.value })} disabled={!data || crossYear}>
             <option value="">Todas</option>
             {(data?.options?.classes ?? []).map((c) => <option key={c.id} value={c.id}>{c.label}</option>)}
           </select>
@@ -144,7 +159,7 @@ function ReportTable({ report, href, onStudent, loading }) {
         <PanelEmpty message={report.empty ? 'Sem dados suficientes neste recorte: nenhum aluno tem nota corrigida.' : 'Nada neste recorte.'} />
       ) : (
         <div className="reports-table__wrap">
-          <table className="reports-table">
+          <table className={`reports-table${report.kind === 'comparativo' ? ' reports-table--compare' : ''}`}>
             <thead>
               <tr>
                 {report.columns.map((c) => <th key={c.label} scope="col" className={c.numeric ? 'num' : ''}>{c.label}</th>)}
@@ -158,7 +173,7 @@ function ReportTable({ report, href, onStudent, loading }) {
                     const content = i === 0 ? <FirstCell row={row} cell={cell} href={href} onStudent={onStudent} /> : cell
                     return i === 0
                       ? <th key={col.label} scope="row">{content}</th>
-                      : <td key={col.label} data-label={col.label} className={[col.numeric ? 'num' : '', row.alert && ALERT_COLUMNS.has(col.label) ? 'reports-table__neg' : ''].filter(Boolean).join(' ')}>{content}</td>
+                      : <td key={col.label} data-label={col.label} className={[col.numeric ? 'num' : '', row.alert && (col.alert || ALERT_COLUMNS.has(col.label)) ? 'reports-table__neg' : ''].filter(Boolean).join(' ')}>{content}</td>
                   })}
                 </tr>
               ))}

@@ -79,6 +79,9 @@ type Query struct {
 	TeacherID    string
 	StudentID    string
 	AssessmentID string
+	// Compare é o segundo período do comparativo (F4-04): outro período ou
+	// outro ano ("2026-1", "2025"). Só o relatório comparativo usa.
+	Compare string
 }
 
 // PeriodRef identifica um período ou o ano todo.
@@ -600,6 +603,7 @@ func (q Query) trim() Query {
 	q.TeacherID = strings.TrimSpace(q.TeacherID)
 	q.StudentID = strings.TrimSpace(q.StudentID)
 	q.AssessmentID = strings.TrimSpace(q.AssessmentID)
+	q.Compare = strings.TrimSpace(q.Compare)
 	return q
 }
 

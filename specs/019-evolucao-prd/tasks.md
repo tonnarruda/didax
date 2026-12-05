@@ -1027,9 +1027,35 @@ São riscos que já existem em produção, ou que bloqueiam as fases seguintes. 
     - **Como:** `classroom.Student.Anonymized()` (pelo código "Aluno removido"); a turma devolve `anonymized`.
     - **Por que o servidor não recusa** direcionar atividade a ele: uma atividade antiga já direcionada a quem depois foi anonimizado ficaria impossível de editar.
     - **Testes:** atenção, intervenção e HTTP, com falsificação nos três; `lib/targeting`; 2 casos no navegador.
-- [ ] **F4-04 · Comparativos temporais** · M · depende de F1-08
+- [x] **F4-04 · Comparativos temporais** · M · depende de F1-08
   - Comparar bimestres, semestres e anos.
   - Sinalizar quando os períodos comparados têm quantidades diferentes de avaliações.
+  - **Decisões (2026-12-05):**
+    - **Sem semestre.** O ano letivo tem de 1 a 6 períodos configuráveis, e com trimestres não há semestre que faça sentido. Compara-se período com período, ou ano com ano.
+    - **Entre anos, a comparação é por escola, série e disciplina.** Depois da virada (F1-18) as turmas são outras. Linha e filtro de turma valem só no mesmo ano; entre anos, o filtro de turma é ignorado, com aviso na nota.
+  - **Como ficou:**
+    - **Relatório "Comparativo"** em Relatórios (`GET /v1/analytics/reports/comparativo?period=A&compare=B`). São dois recortes do serviço único de indicadores, com os mesmos filtros.
+    - **Período B padrão:** o período anterior (o 1º do ano compara com o último do ano anterior), ou o ano anterior.
+    - **Validação:** a API recusa misturar período com ano e A igual a B.
+    - **Linhas:** escola, série, disciplina e, no mesmo ano, turma. Cada uma traz a média, os alunos em atenção e as avaliações dos dois lados, mais a diferença (o mais novo menos o mais antigo). Linha sem avaliação nos dois lados sai.
+    - **Aviso:** a linha com quantidades diferentes de avaliações fica em destaque nas colunas de avaliações, e a nota abre com o aviso. A nota também avisa quando o corte de "em atenção" mudou entre os anos.
+    - **PDF:** sai da mesma tabela. A tabela do PDF passou a quebrar o cabeçalho em até 3 linhas (`pdfdoc`), para o período não sumir do rótulo.
+    - **Tela:** filtro "Comparar com"; turma desabilitada entre anos; cabeçalhos que quebram linha; cartões até 900 px.
+  - **Testes:**
+    - comparativo por período, por ano e com recusas;
+    - turma entre anos ignorada;
+    - linhas vazias;
+    - cabeçalhos do PDF inteiros;
+    - HTTP (`?compare=`, 422 e PDF);
+    - `TestReportPDFMatchesScreen`, que agora inclui o comparativo;
+    - funções da tela.
+  - **Falsificação:** 11 mutações, todas pegas pelos testes.
+  - **Verificação no navegador (MCP):** 5 casos aprovados. Corrigido durante o teste:
+    - a tabela estourava a 1440 px;
+    - aparecia uma linha vazia;
+    - a turma ficava habilitada entre anos, porque `same_year` falso é omitido no JSON;
+    - o PDF cortava o cabeçalho;
+    - a 768 px, as avaliações ficavam escondidas.
 - [ ] **F4-05 · Inteligência de gestão** · G · depende de F2-02 e F4-04
   - Tendências, habilidades críticas da escola, alertas de risco e relatório executivo.
   - Toda recomendação mostra a evidência que a sustenta.

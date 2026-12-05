@@ -61,4 +61,22 @@ func TestAnalyticsReportEndpoints(t *testing.T) {
 	if rec := a.do(http.MethodGet, "/v1/analytics/reports/nada", nil); rec.Code != http.StatusNotFound {
 		t.Fatalf("tipo desconhecido = %d", rec.Code)
 	}
+
+	// F4-04: o comparativo lê o segundo período de ?compare=, e recusa
+	// período com ano.
+	cmp := a.do(http.MethodGet, "/v1/analytics/reports/comparativo?period=2026-2&compare=2026-1", nil)
+	var c struct {
+		Kind     string
+		Compare  struct{ ID string }
+		SameYear bool `json:"same_year"`
+	}
+	if err := json.Unmarshal(cmp.Body.Bytes(), &c); err != nil || cmp.Code != http.StatusOK || c.Kind != "comparativo" || c.Compare.ID != "2026-1" || !c.SameYear {
+		t.Fatalf("comparativo = %d %+v %v", cmp.Code, c, err)
+	}
+	if rec := a.do(http.MethodGet, "/v1/analytics/reports/comparativo?period=2026-2&compare=2025", nil); rec.Code != http.StatusUnprocessableEntity {
+		t.Fatalf("período com ano = %d", rec.Code)
+	}
+	if pdf := a.do(http.MethodGet, "/v1/analytics/reports/comparativo/pdf?period=2026&compare=2025", nil); pdf.Code != http.StatusOK || !bytes.HasPrefix(pdf.Body.Bytes(), []byte("%PDF")) {
+		t.Fatalf("pdf do comparativo = %d", pdf.Code)
+	}
 }

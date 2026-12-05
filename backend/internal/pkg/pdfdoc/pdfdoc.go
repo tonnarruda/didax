@@ -461,7 +461,7 @@ func (d *Doc) MeasureItems(items []Item, w float64) float64 {
 			lines, lh := d.split(v, w)
 			h += v.Before + float64(len(lines))*lh
 		case Table:
-			h += v.height()
+			h += d.tableHeight(v, w)
 		}
 	}
 	return h

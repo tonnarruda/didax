@@ -10,6 +10,7 @@ export const REPORTS = [
   { id: 'avaliacao', label: 'Por avaliação', hint: 'Cada avaliação que entrou na conta, com o ID.' },
   { id: 'professor', label: 'Por professor', hint: 'Desempenho das turmas e disciplinas de cada professor.' },
   { id: 'evolucao', label: 'Evolução', hint: 'Média por período, no ano letivo inteiro.' },
+  { id: 'comparativo', label: 'Comparativo', hint: 'Dois períodos, ou dois anos, lado a lado.' },
 ]
 
 export function isReport(id) {
@@ -28,9 +29,23 @@ export function refTarget(ref) {
   return null
 }
 
-/** Filtros que valem para o relatório (a evolução ignora o período). */
+/**
+ * Filtros que valem para o relatório: a evolução ignora o período; só o
+ * comparativo (F4-04) leva o segundo período.
+ */
 export function filtersFor(kind, f) {
   const out = { classId: f.classId, subject: f.subject, teacherId: f.teacherId, studentId: f.studentId }
   if (kind !== 'evolucao') out.period = f.period
+  if (kind === 'comparativo') out.compare = f.compare
   return out
+}
+
+/**
+ * Trocar o período A do comparativo pode deixar o B de outro tipo (período
+ * contra ano) ou igual ao A: aí o B volta ao padrão do servidor.
+ */
+export function compareAfterPeriodChange(nextPeriod, compare) {
+  if (!compare) return ''
+  const isYear = (v) => /^\d{4}$/.test(v)
+  return isYear(nextPeriod) === isYear(compare) && nextPeriod !== compare ? compare : ''
 }
