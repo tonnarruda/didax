@@ -247,6 +247,9 @@ func runWithContext(rootCtx context.Context) error {
 	if fr, ok := repo.(ports.SkillFactReader); ok {
 		analyticsSvc.WithSkillFacts(fr)
 	}
+	if historySvc != nil {
+		analyticsSvc.WithAudit(historySvc) // relatório executivo no histórico (F4-05)
+	}
 	reportsSvc.WithAnalytics(analyticsSvc)
 	if bnccCatalog != nil && bnccCatalog.Len() > 0 {
 		reportsSvc.WithCatalog(bnccCatalog) // descrição oficial no resultado por habilidade (F1-14)

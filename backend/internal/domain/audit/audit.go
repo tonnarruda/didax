@@ -42,6 +42,8 @@ const (
 	InterventionEdit     = "intervencao.alterar"
 	InterventionStatus   = "intervencao.situacao"
 	InterventionActivity = "intervencao.atividade"
+	// Relatório executivo da gestão (F4-05): quem gerou, de qual período.
+	ExecutiveReport = "gestao.relatorio_executivo"
 )
 
 // Origem da alteração.

@@ -388,6 +388,8 @@ func (s *Server) Handler() http.Handler {
 	authed.HandleFunc("POST /v1/privacy/students/{id}/delete", s.privacyDelete)
 	authed.HandleFunc("GET /v1/analytics/reports/{kind}", s.getAnalyticsReport)
 	authed.HandleFunc("GET /v1/analytics/reports/{kind}/pdf", s.getAnalyticsReportPDF)
+	authed.HandleFunc("GET /v1/analytics/management", s.getManagement)
+	authed.HandleFunc("GET /v1/analytics/management/pdf", s.getManagementPDF)
 	authed.HandleFunc("GET /v1/reports/bncc-coverage", s.reportBNCCCoverage)
 	authed.HandleFunc("GET /v1/library", s.searchLibrary)
 	authed.HandleFunc("GET /v1/ai/threads/current/messages", s.denyStudents(s.listAIChatMessages))
@@ -1145,6 +1147,37 @@ func (s *Server) getAnalyticsReportPDF(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	out, err := s.reports.Analytics().ReportPDF(r.Context(), actorFrom(r.Context()), r.PathValue("kind"), analyticsQuery(r.URL.Query()))
+	if err != nil {
+		s.writeError(w, r, err)
+		return
+	}
+	w.Header().Set("Content-Type", out.ContentType)
+	w.Header().Set("Content-Disposition", `attachment; filename="`+out.Filename+`"`)
+	w.WriteHeader(http.StatusOK)
+	_, _ = w.Write(out.Body)
+}
+
+// getManagement devolve a inteligência de gestão (F4-05) do período.
+func (s *Server) getManagement(w http.ResponseWriter, r *http.Request) {
+	if s.reports == nil || s.reports.Analytics() == nil {
+		s.writeError(w, r, lessonplan.Internal("serviço de indicadores indisponível", nil))
+		return
+	}
+	result, err := s.reports.Analytics().Management(r.Context(), actorFrom(r.Context()), r.URL.Query().Get("period"))
+	if err != nil {
+		s.writeError(w, r, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, result)
+}
+
+// getManagementPDF exporta o relatório executivo (F4-05).
+func (s *Server) getManagementPDF(w http.ResponseWriter, r *http.Request) {
+	if s.reports == nil || s.reports.Analytics() == nil {
+		s.writeError(w, r, lessonplan.Internal("serviço de indicadores indisponível", nil))
+		return
+	}
+	out, err := s.reports.Analytics().ExecutivePDF(r.Context(), actorFrom(r.Context()), r.URL.Query().Get("period"))
 	if err != nil {
 		s.writeError(w, r, err)
 		return

@@ -80,3 +80,37 @@ func TestAnalyticsReportEndpoints(t *testing.T) {
 		t.Fatalf("pdf do comparativo = %d", pdf.Code)
 	}
 }
+
+// F4-05: a inteligência de gestão é da gestão. Professor e aluno recebem
+// 403; o ano todo é 422; o relatório executivo sai em PDF.
+func TestManagementEndpoints(t *testing.T) {
+	a := newAPI(t)
+	if rec := a.do(http.MethodGet, "/v1/analytics/management", nil); rec.Code != http.StatusForbidden {
+		t.Fatalf("professor = %d", rec.Code)
+	}
+	student := map[string]string{httpapi.HeaderUser: "usr_stu", httpapi.HeaderName: "Aluno", httpapi.HeaderRole: "aluno", httpapi.HeaderTenant: "sch_a"}
+	if rec := a.doAs(http.MethodGet, "/v1/analytics/management/pdf", nil, student); rec.Code != http.StatusForbidden {
+		t.Fatalf("aluno = %d", rec.Code)
+	}
+	dir := map[string]string{httpapi.HeaderUser: "usr_dir", httpapi.HeaderName: "Direção", httpapi.HeaderRole: "diretor", httpapi.HeaderTenant: "sch_a"}
+	rec := a.doAs(http.MethodGet, "/v1/analytics/management", nil, dir)
+	var body struct {
+		Period   struct{ ID string }
+		Previous struct{ ID string }
+		Note     string
+		Trends   []json.RawMessage
+		Risks    []json.RawMessage
+	}
+	if err := json.Unmarshal(rec.Body.Bytes(), &body); err != nil || rec.Code != http.StatusOK || body.Period.ID != "2026-2" || body.Previous.ID != "2026-1" ||
+		body.Note == "" || body.Trends == nil || body.Risks == nil {
+		t.Fatalf("direção = %d %+v %v", rec.Code, body, err)
+	}
+	if rec := a.doAs(http.MethodGet, "/v1/analytics/management?period=2026", nil, dir); rec.Code != http.StatusUnprocessableEntity {
+		t.Fatalf("ano todo = %d", rec.Code)
+	}
+	pdf := a.doAs(http.MethodGet, "/v1/analytics/management/pdf", nil, dir)
+	if pdf.Code != http.StatusOK || pdf.Header().Get("Content-Type") != "application/pdf" || !bytes.HasPrefix(pdf.Body.Bytes(), []byte("%PDF")) ||
+		pdf.Header().Get("Content-Disposition") != `attachment; filename="relatorio-executivo-2026-2.pdf"` {
+		t.Fatalf("pdf = %d %s", pdf.Code, pdf.Header())
+	}
+}

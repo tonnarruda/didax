@@ -14,3 +14,14 @@ test('toda ação do backend tem rótulo', () => {
     assert.ok(HISTORY_ACTION[a], a)
   }
 })
+
+// Toda ação gravada pelo backend tem texto na tela (achado na F4-05: o
+// relatório executivo e a virada do ano apareciam como a chave técnica).
+test('toda ação do backend tem rótulo', async () => {
+  const { readFile } = await import('node:fs/promises')
+  const src = await readFile(new URL('../../../backend/internal/domain/audit/audit.go', import.meta.url), 'utf8')
+  const block = src.slice(src.indexOf('// Ações registradas.'), src.indexOf('// Origem da alteração.'))
+  const actions = [...block.matchAll(/=\s*"([a-z_]+\.[a-z_]+)"/g)].map((m) => m[1])
+  assert.ok(actions.length >= 20, `ações lidas: ${actions.length}`)
+  for (const a of actions) assert.ok(HISTORY_ACTION[a], `sem rótulo: ${a}`)
+})

@@ -56,6 +56,11 @@ const (
 	// nas turmas dele (Own: o serviço confere o vínculo) e conduz as que são
 	// dele; a coordenação acompanha e conduz no recorte; a direção acompanha.
 	Intervention Resource = "intervention"
+	// Management é a inteligência de gestão (F4-05): tendências, habilidades
+	// críticas, alertas de risco e relatório executivo. É da gestão:
+	// coordenação (no recorte), direção e administração. O professor tem os
+	// indicadores das turmas dele, não a visão da escola.
+	Management Resource = "management"
 )
 
 // Action é o que se faz com o recurso. Manage cobre criar, editar, apagar,
@@ -162,6 +167,11 @@ var matrix = map[Resource]map[lessonplan.Role]map[Action]Scope{
 	Intervention: {
 		lessonplan.RoleProfessor:   {View: Own, Manage: Own},
 		lessonplan.RoleCoordinator: {View: Tenant, Manage: Tenant},
+		lessonplan.RoleDirector:    {View: Tenant},
+	},
+	Management: {
+		lessonplan.RoleCoordinator: {View: Tenant},
+		lessonplan.RoleAdmin:       {View: Tenant},
 		lessonplan.RoleDirector:    {View: Tenant},
 	},
 	// Gerar com IA é de quem cria conteúdo: a tentativa negada não pode

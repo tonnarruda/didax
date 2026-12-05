@@ -1082,9 +1082,38 @@ São riscos que já existem em produção, ou que bloqueiam as fases seguintes. 
     - a turma ficava habilitada entre anos, porque `same_year` falso é omitido no JSON;
     - o PDF cortava o cabeçalho;
     - a 768 px, as avaliações ficavam escondidas.
-- [ ] **F4-05 · Inteligência de gestão** · G · depende de F2-02 e F4-04
+- [x] **F4-05 · Inteligência de gestão** · G · depende de F2-02 e F4-04
   - Tendências, habilidades críticas da escola, alertas de risco e relatório executivo.
   - Toda recomendação mostra a evidência que a sustenta.
+  - **Decisões (2026-12-05):**
+    - **Sem IA:** tudo sai de regras sobre os indicadores (F1-08) e o diagnóstico (F2-02), para não apresentar hipótese como fato (PRD §9.5).
+    - **Quem vê:** coordenação (no recorte), direção e administração. O professor fica de fora, porque já tem os indicadores das turmas dele (recurso `management` na matriz).
+    - **Cortes:** pendentes de validação pedagógica, como os da D2.
+      - tendência: 0,5 ponto;
+      - alerta de queda: 1,0 ponto;
+      - alerta de atenção: 30% dos alunos com nota;
+      - amostra pequena: menos de 5 alunos;
+      - dificuldade recorrente: 2 ou mais habilidades.
+  - **Como ficou:**
+    - **Tela Gestão** (`/gestao`, `/coordenador/gestao`, `/diretor/gestao`; `GET /v1/analytics/management?period=`):
+      - **resumo:** o período contra o anterior;
+      - **alertas de risco por turma:** abaixo da média mínima, queda, atenção e recorrente. Cada um traz a evidência, o cuidado de leitura (amostra pequena, avaliações diferentes), a sugestão, "a decisão é da equipe da escola" e o link para os registros (relatório da turma, comparativo, atenção do diagnóstico);
+      - **habilidades críticas** (dificuldade identificada) e **hipóteses** em seções separadas, a hipótese rotulada como tal, com a evidência e o link para as questões no diagnóstico;
+      - **tendências:** escola, série, disciplina e turma.
+    - **Relatório executivo** (`GET /v1/analytics/management/pdf`): a mesma resposta em seções. Gerar entra no histórico da escola (`gestao.relatorio_executivo`).
+    - **PDF:** a tabela do `pdfdoc` ganhou a quebra de linha nas células (`Wrap`), porque a evidência cortada perdia o número.
+    - **Histórico:** rótulos para o relatório executivo e para a virada do ano (`turma.virada`, que aparecia como chave), com um teste que falha se uma ação do backend ficar sem texto.
+  - **Testes:**
+    - serviço: tendências, fronteiras, habilidades, alertas, recorte e acesso, PDF igual à resposta e histórico;
+    - HTTP: 403, 422 e PDF;
+    - funções da tela;
+    - rótulos do histórico.
+  - **Falsificação:** 16 mutações, todas pegas. A do corte de "alta" sobreviveu na primeira rodada e ganhou um teste de fronteira.
+  - **Verificação no navegador (MCP):** 5 casos aprovados. Corrigido durante o teste:
+    - o layout das tabelas a 1440 px e a 768 px;
+    - o PDF divergindo da tela nas turmas da hipótese;
+    - a chave técnica no histórico.
+  - **Limite:** a tendência compara só com o período anterior do mesmo ano; entre anos, use o comparativo (F4-04).
 - [ ] **F4-06 · API pública e integrações** · G
   - **Só depois** de levantar a demanda das escolas clientes (PRD §9.4).
   - Chaves de API, webhooks e importação idempotente.

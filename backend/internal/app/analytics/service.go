@@ -41,6 +41,8 @@ type Service struct {
 	// facts e catalog servem o diagnóstico por habilidade (F2-02).
 	facts   ports.SkillFactReader
 	catalog ports.SkillCatalog
+	// audit registra o relatório executivo (F4-05).
+	audit ports.AuditRecorder
 }
 
 // WithTeacherNames liga os nomes dos professores (classes.Service.TeacherNames).
@@ -254,26 +256,11 @@ func (s *Service) Compute(ctx context.Context, actor lessonplan.Actor, q Query) 
 		return nil, err
 	}
 	scope, year, tm, selected, whole := sc.scope, sc.year, sc.tm, sc.selected, sc.whole
-	visible, classes, units, ids := sc.visible, sc.classes, sc.units, sc.ids
+	visible, classes, units := sc.visible, sc.classes, sc.units
 
-	rows, err := s.scores.ListScores(ctx, actor.TenantID, ids)
+	facts, graded, pending, rows, err := s.collect(ctx, actor.TenantID, sc, q.StudentID)
 	if err != nil {
 		return nil, err
-	}
-	var facts []fact
-	pending := map[*unit]int{}
-	graded := map[*unit]int{}
-	for _, r := range rows {
-		u := units[r.AssessmentID+"|"+r.ClassID]
-		if u == nil || (q.StudentID != "" && r.StudentID != q.StudentID) {
-			continue
-		}
-		if r.Status != correction.StatusGraded || r.Score == nil {
-			pending[u]++
-			continue
-		}
-		graded[u]++
-		facts = append(facts, fact{u: u, student: r.StudentID, name: r.StudentName, score: *r.Score})
 	}
 	if q.StudentID != "" {
 		// Relatório do aluno: só as avaliações que ele recebeu.
@@ -416,6 +403,31 @@ func (s *Service) Compute(ctx context.Context, actor lessonplan.Actor, q Query) 
 	}
 	s.nameTeachers(ctx, res, visible)
 	return res, nil
+}
+
+// collect lê as notas do recorte: as válidas viram fatos; as não
+// corrigidas contam como pendentes. studentID filtra um aluno ("" todos).
+func (s *Service) collect(ctx context.Context, tenantID string, sc *scoped, studentID string) ([]fact, map[*unit]int, map[*unit]int, []ports.ScoreRow, error) {
+	rows, err := s.scores.ListScores(ctx, tenantID, sc.ids)
+	if err != nil {
+		return nil, nil, nil, nil, err
+	}
+	var facts []fact
+	pending := map[*unit]int{}
+	graded := map[*unit]int{}
+	for _, r := range rows {
+		u := sc.units[r.AssessmentID+"|"+r.ClassID]
+		if u == nil || (studentID != "" && r.StudentID != studentID) {
+			continue
+		}
+		if r.Status != correction.StatusGraded || r.Score == nil {
+			pending[u]++
+			continue
+		}
+		graded[u]++
+		facts = append(facts, fact{u: u, student: r.StudentID, name: r.StudentName, score: *r.Score})
+	}
+	return facts, graded, pending, rows, nil
 }
 
 // scoped é o recorte visível ao ator: o ano e o período pedidos, as turmas e

@@ -43,3 +43,24 @@ export async function downloadReportPDF(kind, filters) {
   link.remove()
   URL.revokeObjectURL(url)
 }
+
+/** Inteligência de gestão (F4-05): tendências, habilidades críticas e alertas do período. */
+export function getManagement(period, signal) {
+  return request('/analytics/management', { signal, query: { period: period || undefined } })
+}
+
+/** Baixa o relatório executivo (F4-05). Gerar entra no histórico da escola. */
+export async function downloadExecutivePDF(period) {
+  const response = await request('/analytics/management/pdf', { query: { period: period || undefined }, raw: true })
+  const blob = await response.blob()
+  const disposition = response.headers.get('Content-Disposition') ?? ''
+  const filename = disposition.match(/filename="([^"]+)"/)?.[1] ?? 'relatorio-executivo.pdf'
+  const url = URL.createObjectURL(blob)
+  const link = document.createElement('a')
+  link.href = url
+  link.download = filename
+  document.body.appendChild(link)
+  link.click()
+  link.remove()
+  URL.revokeObjectURL(url)
+}

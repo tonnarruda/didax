@@ -12,6 +12,10 @@ type Table struct {
 	// Alert marca linhas em destaque (ex.: abaixo do corte), na cor de alerta.
 	Alert []bool
 	Size  float64 // pontos; 0 = 9
+	// Wrap quebra o texto das células em linhas, em vez de cortar com
+	// reticências (relatório executivo, F4-05: a evidência e a sugestão são
+	// frases, e cortadas perdiam o número que sustenta o alerta).
+	Wrap bool
 }
 
 // TableColumn é uma coluna: Weight é a parte da largura (0 = 1); Right
@@ -108,7 +112,57 @@ func (t Table) headerH(lines [][]string) float64 {
 }
 
 func (d *Doc) tableHeight(t Table, w float64) float64 {
-	return t.headerH(d.headerLines(t, t.widths(w))) + float64(len(t.Rows))*t.rowH()
+	ws := t.widths(w)
+	h := t.headerH(d.headerLines(t, ws))
+	for _, row := range t.Rows {
+		h += d.rowHeight(t, ws, row)
+	}
+	return h
+}
+
+// wrapLines quebra o texto em palavras para caber na largura da célula. Uma
+// palavra sozinha maior que a célula fica numa linha (e é cortada no cell).
+func (d *Doc) wrapLines(text string, w float64) []string {
+	pad := 1.5
+	var lines []string
+	cur := ""
+	for _, wd := range strings.Fields(text) {
+		try := wd
+		if cur != "" {
+			try = cur + " " + wd
+		}
+		if cur != "" && d.pdf.GetStringWidth(try) > w-2*pad {
+			lines = append(lines, cur)
+			cur = wd
+			continue
+		}
+		cur = try
+	}
+	if cur != "" || len(lines) == 0 {
+		lines = append(lines, cur)
+	}
+	return lines
+}
+
+// rowHeight é a altura da linha: uma linha de texto, ou a célula que mais
+// quebrou, quando a tabela quebra texto.
+func (d *Doc) rowHeight(t Table, ws []float64, row []string) float64 {
+	if !t.Wrap {
+		return t.rowH()
+	}
+	d.setFont(Regular, t.size())
+	n := 1
+	for i := range t.Columns {
+		if i < len(row) {
+			if l := len(d.wrapLines(row[i], ws[i])); l > n {
+				n = l
+			}
+		}
+	}
+	if n == 1 {
+		return t.rowH()
+	}
+	return float64(n)*t.headerLineH() + (t.rowH() - t.headerLineH())
 }
 
 func (d *Doc) drawTable(t Table, w, offset float64) {
@@ -140,7 +194,8 @@ func (d *Doc) drawTable(t Table, w, offset float64) {
 	d.ensure(hh + rh)
 	header()
 	for r, row := range t.Rows {
-		if d.y+rh > d.bottom {
+		h := d.rowHeight(t, ws, row)
+		if d.y+h > d.bottom {
 			d.next()
 			header()
 		}
@@ -156,13 +211,22 @@ func (d *Doc) drawTable(t Table, w, offset float64) {
 			if i < len(row) {
 				text = row[i]
 			}
-			d.cell(x, d.y, ws[i], rh, text, t.Columns[i].Right)
+			if t.Wrap && h > rh {
+				// Texto em cima, linha a linha.
+				lh := t.headerLineH()
+				top := d.y + (rh-lh)/2
+				for j, line := range d.wrapLines(text, ws[i]) {
+					d.cell(x, top+float64(j)*lh, ws[i], lh, line, t.Columns[i].Right)
+				}
+			} else {
+				d.cell(x, d.y, ws[i], rh, text, t.Columns[i].Right)
+			}
 			x += ws[i]
 		}
 		d.pdf.SetDrawColor(Line.R, Line.G, Line.B)
 		d.pdf.SetLineWidth(0.2)
-		d.pdf.Line(d.colX()+offset, d.y+rh, d.colX()+offset+w, d.y+rh)
-		d.y += rh
+		d.pdf.Line(d.colX()+offset, d.y+h, d.colX()+offset+w, d.y+h)
+		d.y += h
 	}
 }
 
