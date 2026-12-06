@@ -54,21 +54,17 @@ export default function GuardianPortalPage() {
             <PanelEmpty message="Nenhum aluno vinculado à sua conta. Se você é responsável por um aluno, fale com a escola." />
           </section>
         )}
+        {data && student && students.length > 1 && (
+          <Tabs tabs={students.map((s) => ({ id: s.student_id, label: s.student_name }))} active={student.student_id} onChange={setStudentId}
+            idPrefix="gp-aluno" label="Alunos" className="gp__students" />
+        )}
         {data && student && (
-          <>
+          <StudentPanel many={students.length > 1} studentId={student.student_id}>
             <header className="page-head">
               <div>
                 <h1 className="page-head__title">{student.student_name}</h1>
                 <p className="page-head__subtitle">{student.class_name} · você aparece como {student.relationship_label.toLowerCase()}</p>
               </div>
-              {students.length > 1 && (
-                <label className="reports-filter">
-                  <span>Aluno</span>
-                  <select className="module-select" aria-label="Aluno" value={student.student_id} onChange={(e) => setStudentId(e.target.value)}>
-                    {students.map((s) => <option key={s.student_id} value={s.student_id}>{s.student_name}</option>)}
-                  </select>
-                </label>
-              )}
             </header>
             <p className="gp__notice" data-testid="gp-notice">
               Aqui aparece o boletim, as atividades e as notas do aluno, como ele mesmo vê. Dúvidas sobre esses dados ou pedidos sobre eles: fale com a escola.
@@ -81,11 +77,21 @@ export default function GuardianPortalPage() {
               {current.key === 'activities' && <ActivitiesSection key={student.student_id} studentId={student.student_id} />}
               {current.key === 'grades' && <GradesSection key={student.student_id} studentId={student.student_id} />}
             </TabPanel>
-          </>
+          </StudentPanel>
         )}
       </main>
     </div>
   )
+}
+
+/**
+ * Com dois ou mais alunos vinculados, cada aluno é uma aba no topo da página
+ * e tudo abaixo (nome, seções, bimestres) é o painel dela. Com um aluno só,
+ * não há aba nem painel.
+ */
+function StudentPanel({ many, studentId, children }) {
+  if (!many) return children
+  return <TabPanel idPrefix="gp-aluno" id={studentId} className="gp__student-panel">{children}</TabPanel>
 }
 
 function ReportCardSection({ studentId }) {
