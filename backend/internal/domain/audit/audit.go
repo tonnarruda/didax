@@ -42,6 +42,13 @@ const (
 	InterventionEdit     = "intervencao.alterar"
 	InterventionStatus   = "intervencao.situacao"
 	InterventionActivity = "intervencao.atividade"
+	// Relatório executivo da gestão (F4-05): quem gerou, de qual período.
+	ExecutiveReport = "gestao.relatorio_executivo"
+	// Portal dos responsáveis (F4-02): o que a escola libera e cada vínculo
+	// criado ou revogado.
+	GuardianPortal = "responsavel.portal"
+	GuardianLink   = "responsavel.vincular"
+	GuardianRevoke = "responsavel.revogar"
 )
 
 // Origem da alteração.

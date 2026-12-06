@@ -28,12 +28,15 @@ export function erasurePlan(catalog) {
 
 const plural = (n, one, many) => `${n} ${n === 1 ? one : many}`
 
+// Vínculos com responsáveis (F4-02) apagados junto: só aparece quando havia.
+const guardians = (r) => (r.guardian_links ? `; ${plural(r.guardian_links, 'vínculo com responsável apagado', 'vínculos com responsáveis apagados')}` : '')
+
 /** Resumo do que a operação fez, para a mensagem de sucesso. */
 export function erasureSummary(result) {
   if (!result) return ''
   const r = result.report ?? {}
   if (result.mode === 'deleted') {
-    return `Cadastro excluído: o aluno saiu de ${plural(r.classes ?? 0, 'turma', 'turmas')}${r.account ? ' e a conta de acesso foi apagada' : ''}.`
+    return `Cadastro excluído: o aluno saiu de ${plural(r.classes ?? 0, 'turma', 'turmas')}${r.account ? ' e a conta de acesso foi apagada' : ''}${guardians(r)}.`
   }
   const parts = [
     plural(r.submissions ?? 0, 'correção', 'correções'),
@@ -41,5 +44,5 @@ export function erasureSummary(result) {
     plural(r.results ?? 0, 'boletim', 'boletins'),
     plural(r.files_deleted ?? 0, 'arquivo apagado', 'arquivos apagados'),
   ]
-  return `Aluno anonimizado como “${result.alias}”: ${parts.join(', ')}${r.account ? '; conta de acesso apagada' : ''}.`
+  return `Aluno anonimizado como “${result.alias}”: ${parts.join(', ')}${r.account ? '; conta de acesso apagada' : ''}${guardians(r)}.`
 }

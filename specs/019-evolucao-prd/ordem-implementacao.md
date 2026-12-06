@@ -97,7 +97,7 @@ Esta é a sequência das 51 tarefas de [tasks.md](tasks.md), criada em 2026-12-0
 | # | Task | Tam. | Depende de | Por que aqui |
 |---|---|---|---|---|
 | 44 | **F4-04** Comparativos temporais | M | F1-08 | Pode ser antecipada, porque só depende da Fase 1. |
-| 45 | **F4-01** Notificações persistidas e por e-mail | G | F2-02 | Os alertas novos (dificuldade recorrente, intervenção concluída) vêm do diagnóstico. |
+| 45 | **F4-01** Notificações persistidas | G | F2-02 | Os alertas novos (dificuldade recorrente, intervenção concluída) vêm do diagnóstico. |
 | 46 | **F4-05** Inteligência de gestão | G | F2-02, F4-04 | |
 | 47 | **F4-02** Portal dos responsáveis | G | F0-05, F4-03 | |
 | 48 | **F4-06** API pública e integrações | G | levantamento de demanda | Só começa depois de as escolas clientes pedirem. |

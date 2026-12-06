@@ -29,6 +29,7 @@ import (
 	appcredits "github.com/tonnarruda/didax/backend/internal/app/credits"
 	appfluency "github.com/tonnarruda/didax/backend/internal/app/fluency"
 	"github.com/tonnarruda/didax/backend/internal/app/gradebook"
+	appguardians "github.com/tonnarruda/didax/backend/internal/app/guardians"
 	"github.com/tonnarruda/didax/backend/internal/app/home"
 	appidentity "github.com/tonnarruda/didax/backend/internal/app/identity"
 	appinterventions "github.com/tonnarruda/didax/backend/internal/app/interventions"
@@ -247,6 +248,9 @@ func runWithContext(rootCtx context.Context) error {
 	if fr, ok := repo.(ports.SkillFactReader); ok {
 		analyticsSvc.WithSkillFacts(fr)
 	}
+	if historySvc != nil {
+		analyticsSvc.WithAudit(historySvc) // relatório executivo no histórico (F4-05)
+	}
 	reportsSvc.WithAnalytics(analyticsSvc)
 	if bnccCatalog != nil && bnccCatalog.Len() > 0 {
 		reportsSvc.WithCatalog(bnccCatalog) // descrição oficial no resultado por habilidade (F1-14)
@@ -319,6 +323,10 @@ func runWithContext(rootCtx context.Context) error {
 		creditsSvc.WithWeights(weights)
 	}
 	notificationsSvc.WithCredits(creditsSvc)
+	// Notificações gravadas e alertas novos (F4-01).
+	if st, ok := repo.(ports.NotificationStore); ok {
+		notificationsSvc.WithStore(st).WithAlerts(analyticsSvc, userDir, classRepo, log)
+	}
 
 	var idsvc *appidentity.Service
 	var pub ed25519.PublicKey
@@ -440,9 +448,20 @@ func runWithContext(rootCtx context.Context) error {
 		if fr, ok := repo.(ports.SkillFactReader); ok {
 			interventionsSvc.WithFacts(fr)
 		}
+		interventionsSvc.WithNotifier(notificationsSvc)
 		recoverySvc = apprecovery.New(interventionsSvc, assessmentsSvc)
 		if bnccCatalog != nil && bnccCatalog.Len() > 0 {
 			recoverySvc.WithCatalog(bnccCatalog)
+		}
+	}
+	// Portal dos responsáveis (F4-02): vínculos e o que a escola libera.
+	var guardiansSvc *appguardians.Service
+	if gr, ok := repo.(ports.GuardianRepository); ok && idsvc != nil {
+		guardiansSvc = appguardians.New(gr, classRepo, userDir, idsvc, clock, ids).
+			WithReaders(gradebookSvc, assessmentsSvc, correctionsSvc).
+			WithTerms(termsSvc)
+		if historySvc != nil {
+			guardiansSvc.WithAudit(historySvc)
 		}
 	}
 	apiHandler := httpapi.NewServer(httpapi.Deps{
@@ -453,7 +472,7 @@ func runWithContext(rootCtx context.Context) error {
 		Home: homeSvc, Notifications: notificationsSvc, Identity: idsvc,
 		Backoffice: backofficeSvc, Terms: termsSvc, Gradebook: gradebookSvc,
 		Credits: creditsSvc, History: historySvc, Privacy: privacySvc, Observations: observationsSvc,
-		Recovery: recoverySvc, Interventions: interventionsSvc,
+		Recovery: recoverySvc, Interventions: interventionsSvc, Guardians: guardiansSvc,
 		Ops: opsSvc, OpsRecorder: opsRecorder, Ping: ping,
 	}, auth, log, bnccCatalog)
 	apiHandler.ConfigureSecurity(!prod, prod)

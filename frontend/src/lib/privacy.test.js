@@ -26,3 +26,9 @@ test('resumo do resultado', () => {
   assert.equal(erasureSummary({ mode: 'deleted', report: { classes: 1, account: 0 } }), 'Cadastro excluído: o aluno saiu de 1 turma.')
   assert.equal(erasureSummary(null), '')
 })
+
+test('vínculos com responsáveis apagados entram no resumo (F4-02)', () => {
+  assert.match(erasureSummary({ mode: 'anonymized', alias: 'Aluno removido 1A2B', report: { guardian_links: 2 } }), /; 2 vínculos com responsáveis apagados\.$/)
+  assert.match(erasureSummary({ mode: 'deleted', report: { classes: 1, guardian_links: 1 } }), /; 1 vínculo com responsável apagado\.$/)
+  assert.doesNotMatch(erasureSummary({ mode: 'deleted', report: { classes: 1 } }), /responsáve/)
+})

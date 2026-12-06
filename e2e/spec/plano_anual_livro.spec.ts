@@ -53,7 +53,7 @@ describe('Plano anual e plano a partir de livro (FR-38..FR-47)', () => {
     // Editor do ano: uma aba por período, totais e unidades editáveis.
     const editor = page.getByTestId('annual-editor')
     await expect(editor).toBeVisible()
-    await expect(page.getByRole('navigation', { name: 'Abas do plano' })).toHaveCount(0)
+    await expect(page.getByRole('tablist', { name: 'Abas do plano' })).toHaveCount(0)
     const periods = editor.getByRole('tablist', { name: 'Períodos do ano' }).getByRole('tab')
     await expect(periods).toHaveText([/1º bimestre/, /2º bimestre/, /3º bimestre/, /4º bimestre/])
     await expect(editor.getByTestId('annual-total-lessons')).toHaveText('72')

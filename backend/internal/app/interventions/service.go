@@ -14,6 +14,7 @@ package interventions
 
 import (
 	"context"
+	"log/slog"
 	"sort"
 	"strings"
 	"time"
@@ -48,6 +49,7 @@ type Service struct {
 	facts       ports.SkillFactReader
 	names       func(context.Context, ...*classroom.Class) map[string]string
 	audit       ports.AuditRecorder
+	notifier    DoneNotifier
 }
 
 // New monta o serviço.
@@ -76,6 +78,18 @@ func (s *Service) WithTeacherNames(f func(context.Context, ...*classroom.Class) 
 }
 
 // WithAudit liga o histórico de alterações da escola (F0-06).
+// DoneNotifier recebe a intervenção concluída (F4-01: aviso para a
+// coordenação e para quem registrou).
+type DoneNotifier interface {
+	InterventionDone(ctx context.Context, actor lessonplan.Actor, it *intervention.Intervention, class *classroom.Class) error
+}
+
+// WithNotifier liga o aviso de intervenção concluída.
+func (s *Service) WithNotifier(n DoneNotifier) *Service {
+	s.notifier = n
+	return s
+}
+
 func (s *Service) WithAudit(a ports.AuditRecorder) *Service {
 	s.audit = a
 	return s
@@ -342,11 +356,13 @@ func (s *Service) Update(ctx context.Context, actor lessonplan.Actor, id string,
 		}
 		defer s.record(ctx, actor, audit.InterventionEdit, it, ch)
 	}
+	becameDone := false
 	if p.Status != nil {
 		before := it.Status
 		if err := it.SetStatus(*p.Status, now); err != nil {
 			return nil, err
 		}
+		becameDone = before != it.Status && it.Status == intervention.StatusDone
 		// Concluir congela o "depois" (F2-09): o resultado registrado não
 		// muda se notas forem corrigidas mais tarde. Reabrir descongela.
 		if before != it.Status && it.Status == intervention.StatusDone {
@@ -362,6 +378,13 @@ func (s *Service) Update(ctx context.Context, actor lessonplan.Actor, id string,
 	}
 	if err := s.repo.UpdateIntervention(ctx, it); err != nil {
 		return nil, err
+	}
+	if becameDone && s.notifier != nil {
+		// O aviso não desfaz a conclusão: se falhar, a intervenção segue
+		// concluída e a falha vai para o log.
+		if err := s.notifier.InterventionDone(ctx, actor, it, class); err != nil {
+			slog.Default().WarnContext(ctx, "intervenção: aviso de conclusão falhou", slog.String("error", err.Error()))
+		}
 	}
 	return s.detail(ctx, actor, it, class, true), nil
 }

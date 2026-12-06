@@ -803,35 +803,9 @@
   gap: 8px;
 }
 
+/* Abas do plano (components/Tabs.jsx): só o recuo do card. */
 .ie-tabs {
-  display: flex;
-  gap: 4px;
   padding: 0 20px;
-  border-bottom: 1px solid var(--border-soft);
-  overflow-x: auto;
-}
-
-.ie-tabs__item {
-  flex: 0 0 auto;
-  padding: 12px 14px;
-  border: 0;
-  border-bottom: 2px solid transparent;
-  background: transparent;
-  color: var(--text-muted);
-  font: inherit;
-  font-size: 13.5px;
-  font-weight: var(--w-medium);
-  white-space: nowrap;
-}
-
-.ie-tabs__item:hover {
-  color: var(--text-strong);
-}
-
-.ie-tabs__item--on {
-  color: var(--didax-primary);
-  font-weight: var(--w-semibold);
-  border-bottom-color: var(--didax-violet);
 }
 
 .ie-workspace {

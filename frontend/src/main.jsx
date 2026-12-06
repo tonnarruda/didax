@@ -32,6 +32,8 @@ import FluencyTaskPage from './pages/FluencyTaskPage.jsx'
 import FluencyAttemptPage from './pages/FluencyAttemptPage.jsx'
 import ReportsPage from './pages/ReportsPage.jsx'
 import DiagnosisPage from './pages/DiagnosisPage.jsx'
+import ManagementPage from './pages/ManagementPage.jsx'
+import GuardianPortalPage from './pages/GuardianPortalPage.jsx'
 import InterventionsPage from './pages/InterventionsPage.jsx'
 import InterventionPage from './pages/InterventionPage.jsx'
 import HistoryPage from './pages/HistoryPage.jsx'
@@ -74,6 +76,7 @@ const professorRoutes = [
   { path: 'correcoes', element: <CorrectionsPage /> },
   { path: 'relatorios', element: <ReportsPage /> },
   { path: 'diagnostico', element: <DiagnosisPage /> },
+  { path: 'gestao', element: <ManagementPage /> },
   { path: 'intervencoes', element: <InterventionsPage /> },
   { path: 'intervencoes/:id', element: <InterventionPage /> },
   { path: 'biblioteca', element: <LibraryPage /> },
@@ -96,6 +99,7 @@ const coordinatorRoutes = [
   { path: 'correcoes', element: <CorrectionsPage /> },
   { path: 'relatorios', element: <ReportsPage /> },
   { path: 'diagnostico', element: <DiagnosisPage /> },
+  { path: 'gestao', element: <ManagementPage /> },
   { path: 'intervencoes', element: <InterventionsPage /> },
   { path: 'intervencoes/:id', element: <InterventionPage /> },
   { path: 'biblioteca', element: <LibraryPage /> },
@@ -117,6 +121,7 @@ const directorRoutes = [
   { path: 'planos/:id', element: <PlanEditorPage /> },
   { path: 'relatorios', element: <ReportsPage /> },
   { path: 'diagnostico', element: <DiagnosisPage /> },
+  { path: 'gestao', element: <ManagementPage /> },
   { path: 'intervencoes', element: <InterventionsPage /> },
   { path: 'intervencoes/:id', element: <InterventionPage /> },
   { path: 'calendario', element: <CalendarPage /> },
@@ -150,6 +155,16 @@ const router = createBrowserRouter([
       <Suspense fallback={<div className="auth-boot" />}>
         <BackofficeApp />
       </Suspense>
+    ),
+  },
+  // Portal dos responsáveis (F4-02): fora da casca da escola, que carrega
+  // turmas, créditos e notificações (o token do responsável não alcança).
+  {
+    path: '/responsavel/*',
+    element: (
+      <RequireAuth>
+        <GuardianPortalPage />
+      </RequireAuth>
     ),
   },
   {

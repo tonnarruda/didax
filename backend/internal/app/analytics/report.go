@@ -23,14 +23,16 @@ const (
 	ReportAssessment = "avaliacao"
 	ReportTeacher    = "professor"
 	ReportEvolution  = "evolucao"
+	ReportCompare    = "comparativo"
 )
 
 // ReportKinds são os relatórios, na ordem da tela.
-var ReportKinds = []string{ReportClass, ReportSubject, ReportStudent, ReportAssessment, ReportTeacher, ReportEvolution}
+var ReportKinds = []string{ReportClass, ReportSubject, ReportStudent, ReportAssessment, ReportTeacher, ReportEvolution, ReportCompare}
 
 var reportTitles = map[string]string{
 	ReportClass: "Relatório por turma", ReportSubject: "Relatório por disciplina", ReportStudent: "Relatório por aluno",
 	ReportAssessment: "Relatório por avaliação", ReportTeacher: "Relatório por professor", ReportEvolution: "Evolução por período",
+	ReportCompare: "Comparativo entre períodos",
 }
 
 // ReportColumn é uma coluna da tabela.
@@ -38,6 +40,9 @@ type ReportColumn struct {
 	Label   string  `json:"label"`
 	Numeric bool    `json:"numeric"`
 	Weight  float64 `json:"-"`
+	// Alert: a célula desta coluna fica em destaque nas linhas em alerta
+	// (comparativo: as quantidades de avaliações que diferem).
+	Alert bool `json:"alert,omitempty"`
 }
 
 // ReportRow é uma linha: as células já formatadas (pt-BR, uma casa) e, se
@@ -79,12 +84,20 @@ type Report struct {
 	Note      string         `json:"note"`
 	// StudentName é o nome do aluno filtrado (relatório de um aluno).
 	StudentName string `json:"student_name,omitempty"`
+	// Comparativo (F4-04): o segundo período (B), as opções para ele e se
+	// os dois são do mesmo ano (entre anos, sem filtro nem linha de turma).
+	Compare        *PeriodRef  `json:"compare,omitempty"`
+	CompareOptions []PeriodRef `json:"compare_options,omitempty"`
+	SameYear       bool        `json:"same_year,omitempty"`
 }
 
 // Report calcula o relatório pedido.
 func (s *Service) Report(ctx context.Context, actor lessonplan.Actor, kind string, q Query) (*Report, error) {
 	if reportTitles[kind] == "" {
 		return nil, lessonplan.NotFound("relatório não encontrado")
+	}
+	if kind == ReportCompare {
+		return s.compareReport(ctx, actor, q)
 	}
 	r, err := s.Compute(ctx, actor, q)
 	if err != nil {
@@ -182,7 +195,14 @@ func BuildReport(kind string, r *Result) *Report {
 }
 
 func subtitle(r *Result) string {
-	parts := []string{r.Period.Name}
+	return r.Period.Name + " · " + subtitleFilters(r) + "atualizado em " + fmtTime(r.UpdatedAt)
+}
+
+func fmtTime(t time.Time) string { return t.In(terms.Location).Format("02/01/2006 15:04") }
+
+// subtitleFilters são os filtros do recorte, cada um seguido de " · ".
+func subtitleFilters(r *Result) string {
+	parts := []string{}
 	add := func(label, id string, opts []Option) {
 		if id == "" {
 			return
@@ -212,7 +232,10 @@ func subtitle(r *Result) string {
 		}
 		parts = append(parts, "Aluno "+name)
 	}
-	return strings.Join(parts, " · ") + " · atualizado em " + r.UpdatedAt.In(terms.Location).Format("02/01/2006 15:04")
+	if len(parts) == 0 {
+		return ""
+	}
+	return strings.Join(parts, " · ") + " · "
 }
 
 var kindLabels = map[string]string{"prova": "Prova", "simulado": "Simulado", "trabalho": "Trabalho", "atividade": "Atividade"}

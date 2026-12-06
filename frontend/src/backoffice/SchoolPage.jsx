@@ -4,6 +4,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react'
 import { getSchool, importFiles, issueInvite, listClasses, listUsers, setSchoolStatus, setUserStatus, updateSchool } from './api.js'
 import { AuditTable } from './AuditPage.jsx'
 import Pagination from '../components/Pagination.jsx'
+import { Tabs } from '../components/Tabs.jsx'
 import { usePagination } from '../hooks/usePagination.js'
 import { Tip, useConfirm } from './Confirm.jsx'
 import { IconLink, IconPower } from '../components/icons/Icons.jsx'
@@ -42,7 +43,7 @@ export default function SchoolPage() {
 
   // No celular as abas rolam na horizontal: a aba aberta precisa ficar à vista.
   useEffect(() => {
-    document.querySelector('.bo__tabs a.active')?.scrollIntoView?.({ block: 'nearest', inline: 'nearest' })
+    document.querySelector('.bo__sectiontabs [aria-current="page"]')?.scrollIntoView?.({ block: 'nearest', inline: 'nearest' })
   }, [pathname, school])
 
   const load = useCallback(() => {
@@ -117,15 +118,15 @@ export default function SchoolPage() {
           Escola desativada: ninguém dela consegue entrar no Didax até ser reativada.
         </p>
       )}
-      <nav className="bo__tabs" aria-label="Seções da escola">
+      <nav className="tabs bo__sectiontabs" aria-label="Seções da escola">
         {/* Caminhos absolutos: links relativos dentro de rota com * se acumulam na URL. */}
-        <NavLink to={`${base}/usuarios`}>Usuários</NavLink>
-        <NavLink to={`${base}/turmas`}>Turmas</NavLink>
-        <NavLink to={`${base}/importar`}>Importar</NavLink>
-        <NavLink to={`${base}/creditos`}>Créditos de IA</NavLink>
-        <NavLink to={`${base}/dados`}>Dados da escola</NavLink>
-        <NavLink to={`${base}/historico`}>Histórico da escola</NavLink>
-        <NavLink to={`${base}/auditoria`}>Auditoria</NavLink>
+        <NavLink className="tabs__tab" to={`${base}/usuarios`}>Usuários</NavLink>
+        <NavLink className="tabs__tab" to={`${base}/turmas`}>Turmas</NavLink>
+        <NavLink className="tabs__tab" to={`${base}/importar`}>Importar</NavLink>
+        <NavLink className="tabs__tab" to={`${base}/creditos`}>Créditos de IA</NavLink>
+        <NavLink className="tabs__tab" to={`${base}/dados`}>Dados da escola</NavLink>
+        <NavLink className="tabs__tab" to={`${base}/historico`}>Histórico da escola</NavLink>
+        <NavLink className="tabs__tab" to={`${base}/auditoria`}>Auditoria</NavLink>
       </nav>
       <Routes>
         <Route index element={<Navigate to="usuarios" replace />} />
@@ -242,21 +243,8 @@ function UsersTab({ school, schoolId, onChange }) {
     <div>
       <div className="bo__tabbar">
         {users?.length > 0 && (
-          <div className="bo__segment" role="tablist" aria-label="Papel">
-            {tabs.map((t) => (
-              <button
-                key={t.key}
-                type="button"
-                role="tab"
-                aria-selected={t.key === active.key}
-                className={`bo__segment-tab${t.key === active.key ? ' is-active' : ''}`}
-                onClick={() => selectTab(t.key)}
-              >
-                {t.label}
-                <span className="bo__segment-count">{t.count}</span>
-              </button>
-            ))}
-          </div>
+          <Tabs tabs={tabs.map((t) => ({ id: t.key, label: t.label, count: t.count }))} active={active.key} onChange={selectTab}
+            idPrefix="papel" label="Papel" panels={false} className="bo__roletabs" />
         )}
         {!adding && (
           <button type="button" className="btn btn--primary" onClick={() => setAdding(true)}>

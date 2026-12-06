@@ -288,7 +288,7 @@ paths:
         - name: kind
           in: path
           required: true
-          schema: { type: string, enum: [turma, disciplina, aluno, avaliacao, professor, evolucao] }
+          schema: { type: string, enum: [turma, disciplina, aluno, avaliacao, professor, evolucao, comparativo] }
       responses:
         '200':
           description: Relatório
@@ -316,7 +316,7 @@ paths:
         - name: kind
           in: path
           required: true
-          schema: { type: string, enum: [turma, disciplina, aluno, avaliacao, professor, evolucao] }
+          schema: { type: string, enum: [turma, disciplina, aluno, avaliacao, professor, evolucao, comparativo] }
       responses:
         '200':
           description: Arquivo PDF (`Content-Disposition` com o nome)
@@ -324,6 +324,170 @@ paths:
             application/pdf:
               schema: { type: string, format: binary }
         '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+
+  /analytics/management:
+    get:
+      tags: [Indicadores]
+      summary: Inteligência de gestão
+      description: |
+        F4-05. Tendências (período contra o anterior, por escola, série,
+        disciplina e turma), habilidades críticas e hipóteses do ano (F2-02),
+        e alertas de risco pedagógico por turma. Cada item traz a evidência
+        numérica e o link para os registros de origem. Regras, sem IA.
+        Coordenação (no recorte), direção e administração; professor e aluno
+        recebem 403.
+      parameters:
+        - { name: period, in: query, schema: { type: string }, description: 'Vazio = período atual; `2026-2` = um período. O ano todo (`2026`) é recusado com 422.' }
+      responses:
+        '200':
+          description: Tendências, habilidades críticas, hipóteses e alertas
+          content:
+            application/json:
+              schema: { type: object }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '422': { $ref: '#/components/responses/ValidationFailed' }
+
+  /analytics/management/pdf:
+    get:
+      tags: [Indicadores, Exportação]
+      summary: Relatório executivo em PDF
+      description: F4-05. O mesmo conteúdo de `/analytics/management`, em seções. Gerar entra no histórico da escola (`gestao.relatorio_executivo`).
+      parameters:
+        - { name: period, in: query, schema: { type: string } }
+      responses:
+        '200':
+          description: Arquivo PDF (`Content-Disposition` com o nome)
+          content:
+            application/pdf:
+              schema: { type: string, format: binary }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '422': { $ref: '#/components/responses/ValidationFailed' }
+
+  /school/guardians:
+    get:
+      tags: [Responsáveis]
+      summary: Portal dos responsáveis (administração)
+      description: F4-02. O que a escola libera no portal e os vínculos responsável → aluno. Só a administração.
+      responses:
+        '200': { description: Configuração e vínculos, content: { application/json: { schema: { type: object } } } }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+  /school/guardians/settings:
+    put:
+      tags: [Responsáveis]
+      summary: Liga o portal e escolhe as seções
+      description: 'F4-02. Tudo começa desligado. Seções: report_card (boletim dos períodos fechados), activities (atividades publicadas), grades (notas das correções concluídas). Entra no histórico (`responsavel.portal`).'
+      requestBody:
+        required: true
+        content: { application/json: { schema: { type: object, properties: { enabled: { type: boolean }, report_card: { type: boolean }, activities: { type: boolean }, grades: { type: boolean } } } } }
+      responses:
+        '200': { description: Configuração gravada, content: { application/json: { schema: { type: object } } } }
+        '403': { $ref: '#/components/responses/Forbidden' }
+  /school/guardians/links:
+    post:
+      tags: [Responsáveis]
+      summary: Vincula um responsável a um aluno
+      description: 'F4-02. E-mail novo cria a conta pendente do responsável e devolve o convite (o token só existe nesta resposta, `Cache-Control: no-store`). E-mail de outro papel ou de outra escola é recusado com 422.'
+      requestBody:
+        required: true
+        content: { application/json: { schema: { type: object, required: [guardian_email, class_id, student_id, relationship], properties: { guardian_name: { type: string }, guardian_email: { type: string }, class_id: { type: string }, student_id: { type: string }, relationship: { type: string, enum: [mae, pai, responsavel, outro] } } } } }
+      responses:
+        '201': { description: Vínculo e, se a conta não foi ativada, o convite, content: { application/json: { schema: { type: object } } } }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '422': { $ref: '#/components/responses/ValidationFailed' }
+  /school/guardians/links/{id}/revoke:
+    post:
+      tags: [Responsáveis]
+      summary: Revoga o vínculo
+      description: F4-02. Vale na próxima requisição do responsável. Entra no histórico (`responsavel.revogar`).
+      parameters: [{ name: id, in: path, required: true, schema: { type: string } }]
+      responses:
+        '200': { description: Vínculo revogado, content: { application/json: { schema: { type: object } } } }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+  /school/guardians/links/{id}/invite:
+    post:
+      tags: [Responsáveis]
+      summary: Novo convite para o responsável que ainda não ativou
+      parameters: [{ name: id, in: path, required: true, schema: { type: string } }]
+      responses:
+        '200': { description: Convite, content: { application/json: { schema: { type: object } } } }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '409': { $ref: '#/components/responses/Conflict' }
+  /guardian/portal:
+    get:
+      tags: [Responsáveis]
+      summary: Alunos vinculados e seções liberadas (responsável)
+      description: 'F4-02. O token de responsável só alcança `/v1/guardian/*`, `GET /v1/auth/me` e `GET /v1/me/avatar`; as outras rotas respondem 403.'
+      responses:
+        '200': { description: Portal, content: { application/json: { schema: { type: object } } } }
+        '403': { $ref: '#/components/responses/Forbidden' }
+  /guardian/students/{id}/report-card:
+    get:
+      tags: [Responsáveis]
+      summary: Boletim do aluno vinculado
+      description: F4-02. O mesmo boletim que o aluno vê (só períodos fechados). Aluno sem vínculo ativo é 404; seção desligada é 403.
+      parameters: [{ name: id, in: path, required: true, schema: { type: string } }, { name: year, in: query, schema: { type: integer } }]
+      responses:
+        '200': { description: Boletim, content: { application/json: { schema: { type: object } } } }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+  /guardian/students/{id}/activities:
+    get:
+      tags: [Responsáveis]
+      summary: Atividades publicadas para o aluno vinculado
+      description: F4-02. Título, tipo, disciplina, turma, período e se o aluno entregou. Sem enunciado nem gabarito.
+      parameters: [{ name: id, in: path, required: true, schema: { type: string } }]
+      responses:
+        '200': { description: Atividades, content: { application/json: { schema: { type: object } } } }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+  /guardian/students/{id}/grades:
+    get:
+      tags: [Responsáveis]
+      summary: Notas das correções concluídas do aluno vinculado
+      description: |
+        F4-02. Avaliação, disciplina, nota, data e período. Sem devolutiva, respostas nem pontos por questão.
+        As notas vêm separadas por período (as abas do portal): `periods` traz todos os períodos do ano
+        letivo atual, com ou sem nota, e os de anos anteriores que tenham nota (com o ano no nome);
+        `current` é o período de hoje. Avaliação sem período gravado vale o da data de criação, como no boletim.
+      parameters: [{ name: id, in: path, required: true, schema: { type: string } }]
+      responses:
+        '200':
+          description: Notas por período
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  current: { type: string, example: '2026-4' }
+                  periods:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        id: { type: string, example: '2026-2' }
+                        name: { type: string, example: '2º bimestre' }
+                        count: { type: integer }
+                  items:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        assessment_id: { type: string }
+                        title: { type: string }
+                        subject: { type: string }
+                        class_name: { type: string }
+                        period_id: { type: string }
+                        score: { type: string, example: '8,0' }
+                        graded_at: { type: string, format: date-time }
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
 

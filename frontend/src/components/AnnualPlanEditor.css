@@ -43,47 +43,6 @@
   width: 84px;
 }
 
-.ap-periods {
-  display: flex;
-  gap: 6px;
-  overflow-x: auto;
-  padding-bottom: 2px;
-}
-
-.ap-periods__tab {
-  display: flex;
-  flex: 0 0 auto;
-  flex-direction: column;
-  align-items: flex-start;
-  gap: 2px;
-  padding: 8px 14px;
-  border: 1px solid var(--border);
-  border-radius: var(--r-sm, 8px);
-  background: var(--surface);
-  color: var(--text-strong);
-  font: inherit;
-  font-size: 13.5px;
-  cursor: pointer;
-}
-
-.ap-periods__tab--on {
-  border-color: var(--didax-primary);
-  background: var(--didax-active-bg);
-  color: var(--didax-primary);
-  font-weight: var(--w-semibold);
-}
-
-.ap-periods__tab:focus-visible {
-  outline: 2px solid var(--didax-violet);
-  outline-offset: 2px;
-}
-
-.ap-periods__sub {
-  font-size: 12px;
-  font-weight: var(--w-regular);
-  color: var(--text-muted);
-}
-
 .ap-period-head {
   display: flex;
   flex-wrap: wrap;

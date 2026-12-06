@@ -26,6 +26,7 @@ import (
 	appcredits "github.com/tonnarruda/didax/backend/internal/app/credits"
 	"github.com/tonnarruda/didax/backend/internal/app/fluency"
 	"github.com/tonnarruda/didax/backend/internal/app/gradebook"
+	appguardians "github.com/tonnarruda/didax/backend/internal/app/guardians"
 	"github.com/tonnarruda/didax/backend/internal/app/home"
 	appidentity "github.com/tonnarruda/didax/backend/internal/app/identity"
 	appinterventions "github.com/tonnarruda/didax/backend/internal/app/interventions"
@@ -89,6 +90,7 @@ type Server struct {
 	ops                  *appops.Service
 	history              *appaudit.Service
 	privacy              *appprivacy.Service
+	guardians            *appguardians.Service
 	observations         *appobservations.Service
 	recovery             *apprecovery.Service
 	interventions        *appinterventions.Service
@@ -125,6 +127,8 @@ type Deps struct {
 	History *appaudit.Service
 	// Privacy atende os pedidos do titular sobre dados de alunos (F4-03); opcional.
 	Privacy *appprivacy.Service
+	// Guardians é o portal dos responsáveis (F4-02).
+	Guardians *appguardians.Service
 	// Observations são as observações pedagógicas sobre alunos (F2-05); opcional.
 	Observations *appobservations.Service
 	// Recovery gera a recuperação a partir do diagnóstico (F2-07); opcional.
@@ -150,7 +154,7 @@ func NewServer(deps Deps, auth Authenticator, log *slog.Logger, catalog *bncc.Ca
 		reports: deps.Reports, library: deps.Library, aichat: deps.AIChat,
 		home: deps.Home, notifications: deps.Notifications, identity: deps.Identity,
 		backoffice: deps.Backoffice, terms: deps.Terms, gradebook: deps.Gradebook,
-		credits: deps.Credits, history: deps.History, privacy: deps.Privacy, observations: deps.Observations, recovery: deps.Recovery, interventions: deps.Interventions,
+		credits: deps.Credits, history: deps.History, privacy: deps.Privacy, guardians: deps.Guardians, observations: deps.Observations, recovery: deps.Recovery, interventions: deps.Interventions,
 		ops: deps.Ops, opsRecorder: deps.OpsRecorder, ping: deps.Ping,
 		auth: auth, bncc: catalog, log: log,
 		exposeDocs: true,
@@ -386,8 +390,22 @@ func (s *Server) Handler() http.Handler {
 	authed.HandleFunc("GET /v1/privacy/students/{id}/export", s.privacyExport)
 	authed.HandleFunc("POST /v1/privacy/students/{id}/anonymize", s.privacyAnonymize)
 	authed.HandleFunc("POST /v1/privacy/students/{id}/delete", s.privacyDelete)
+	// Portal dos responsáveis (F4-02): a administração configura em
+	// /v1/school/guardians; o responsável lê em /v1/guardian/ (o único
+	// prefixo que o token dele alcança, ver guardianGate).
+	authed.HandleFunc("GET /v1/school/guardians", s.guardiansAdmin)
+	authed.HandleFunc("PUT /v1/school/guardians/settings", s.guardiansSaveSettings)
+	authed.HandleFunc("POST /v1/school/guardians/links", s.guardiansCreateLink)
+	authed.HandleFunc("POST /v1/school/guardians/links/{id}/revoke", s.guardiansRevokeLink)
+	authed.HandleFunc("POST /v1/school/guardians/links/{id}/invite", s.guardiansReissueInvite)
+	authed.HandleFunc("GET /v1/guardian/portal", s.guardianPortal)
+	authed.HandleFunc("GET /v1/guardian/students/{id}/report-card", s.guardianReportCard)
+	authed.HandleFunc("GET /v1/guardian/students/{id}/activities", s.guardianActivities)
+	authed.HandleFunc("GET /v1/guardian/students/{id}/grades", s.guardianGrades)
 	authed.HandleFunc("GET /v1/analytics/reports/{kind}", s.getAnalyticsReport)
 	authed.HandleFunc("GET /v1/analytics/reports/{kind}/pdf", s.getAnalyticsReportPDF)
+	authed.HandleFunc("GET /v1/analytics/management", s.getManagement)
+	authed.HandleFunc("GET /v1/analytics/management/pdf", s.getManagementPDF)
 	authed.HandleFunc("GET /v1/reports/bncc-coverage", s.reportBNCCCoverage)
 	authed.HandleFunc("GET /v1/library", s.searchLibrary)
 	authed.HandleFunc("GET /v1/ai/threads/current/messages", s.denyStudents(s.listAIChatMessages))
@@ -407,7 +425,7 @@ func (s *Server) Handler() http.Handler {
 	authed.HandleFunc("GET /v1/auth/me", s.me)
 	authed.HandleFunc("GET /v1/school-history", s.schoolHistory)
 
-	mux.Handle("/", s.authenticate(authed))
+	mux.Handle("/", s.authenticate(s.guardianGate(authed)))
 	s.rootMux, s.authedMux = mux, authed
 
 	return s.requestID(s.recoverPanic(s.logRequests(s.securityHeaders(compressJSON(mux)))))
@@ -1155,6 +1173,37 @@ func (s *Server) getAnalyticsReportPDF(w http.ResponseWriter, r *http.Request) {
 	_, _ = w.Write(out.Body)
 }
 
+// getManagement devolve a inteligência de gestão (F4-05) do período.
+func (s *Server) getManagement(w http.ResponseWriter, r *http.Request) {
+	if s.reports == nil || s.reports.Analytics() == nil {
+		s.writeError(w, r, lessonplan.Internal("serviço de indicadores indisponível", nil))
+		return
+	}
+	result, err := s.reports.Analytics().Management(r.Context(), actorFrom(r.Context()), r.URL.Query().Get("period"))
+	if err != nil {
+		s.writeError(w, r, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, result)
+}
+
+// getManagementPDF exporta o relatório executivo (F4-05).
+func (s *Server) getManagementPDF(w http.ResponseWriter, r *http.Request) {
+	if s.reports == nil || s.reports.Analytics() == nil {
+		s.writeError(w, r, lessonplan.Internal("serviço de indicadores indisponível", nil))
+		return
+	}
+	out, err := s.reports.Analytics().ExecutivePDF(r.Context(), actorFrom(r.Context()), r.URL.Query().Get("period"))
+	if err != nil {
+		s.writeError(w, r, err)
+		return
+	}
+	w.Header().Set("Content-Type", out.ContentType)
+	w.Header().Set("Content-Disposition", `attachment; filename="`+out.Filename+`"`)
+	w.WriteHeader(http.StatusOK)
+	_, _ = w.Write(out.Body)
+}
+
 // getDiagnosis devolve o diagnóstico por habilidade do recorte (F2-02):
 // period vazio é o ano letivo atual inteiro.
 func (s *Server) getDiagnosis(w http.ResponseWriter, r *http.Request) {
@@ -1202,6 +1251,7 @@ func analyticsQuery(q url.Values) appanalytics.Query {
 	return appanalytics.Query{
 		Period: q.Get("period"), ClassID: q.Get("class_id"), Subject: q.Get("subject"), Grade: q.Get("grade"),
 		TeacherID: q.Get("teacher_id"), StudentID: q.Get("student_id"), AssessmentID: q.Get("assessment_id"),
+		Compare: q.Get("compare"),
 	}
 }
 

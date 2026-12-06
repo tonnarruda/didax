@@ -4,23 +4,32 @@ package notifications
 import (
 	"context"
 	"fmt"
+	"log/slog"
+	"sync"
 	"time"
 
+	"github.com/tonnarruda/didax/backend/internal/app/analytics"
 	"github.com/tonnarruda/didax/backend/internal/app/calendar"
 	appcredits "github.com/tonnarruda/didax/backend/internal/app/credits"
 	appsettings "github.com/tonnarruda/didax/backend/internal/app/settings"
 	"github.com/tonnarruda/didax/backend/internal/domain/access"
 	"github.com/tonnarruda/didax/backend/internal/domain/correction"
 	"github.com/tonnarruda/didax/backend/internal/domain/lessonplan"
+	"github.com/tonnarruda/didax/backend/internal/domain/notification"
 	"github.com/tonnarruda/didax/backend/internal/pkg/sys"
 	"github.com/tonnarruda/didax/backend/internal/ports"
 )
 
-// Item representa uma notificação sintetizada.
+// Item é uma notificação na tela. ID é a chave do aviso (F4-01): o mesmo
+// aviso não se repete para a pessoa.
 type Item struct {
-	ID        string    `json:"id"`
-	Title     string    `json:"title"`
-	Body      string    `json:"body"`
+	ID    string            `json:"id"`
+	Kind  notification.Kind `json:"kind,omitempty"`
+	Title string            `json:"title"`
+	Body  string            `json:"body"`
+	// Reason diz por que a pessoa recebeu; Link, para onde o aviso leva.
+	Reason    string    `json:"reason,omitempty"`
+	Link      string    `json:"link,omitempty"`
 	CreatedAt time.Time `json:"created_at"`
 	Read      bool      `json:"read"`
 }
@@ -38,6 +47,41 @@ type Service struct {
 	// credits é opcional: com ele, coordenação e administração recebem o aviso
 	// de consumo da franquia de IA (SPEC-018 CR-09).
 	credits *appcredits.Service
+	// store grava as notificações (F4-01). Sem ele, o sino sintetiza na hora,
+	// como antes.
+	store ports.NotificationStore
+	// analytics e users ligam os alertas novos (F4-01).
+	analytics *analytics.Service
+	users     ports.UserDirectory
+	classes   ports.ClassRepository
+	log       *slog.Logger
+	// alertsAt é a última vez que os alertas calculados rodaram para cada
+	// pessoa: no máximo uma vez por hora (decisão de 2026-12-05).
+	mu       sync.Mutex
+	alertsAt map[string]time.Time
+	// running serializa o cálculo de cada pessoa: um segundo pedido
+	// simultâneo (duas abas, ou a tela pedindo duas vezes) espera o
+	// primeiro gravar, em vez de listar antes dos alertas existirem.
+	running map[string]*sync.Mutex
+}
+
+// AlertsEvery é o intervalo mínimo entre dois cálculos dos alertas de uma pessoa.
+const AlertsEvery = time.Hour
+
+// listLimit é quantos avisos o sino mostra.
+const listLimit = 50
+
+// WithStore liga a gravação das notificações (F4-01).
+func (s *Service) WithStore(st ports.NotificationStore) *Service {
+	s.store = st
+	return s
+}
+
+// WithAlerts liga os alertas calculados (turma abaixo do critério e
+// dificuldade recorrente) e o aviso de intervenção concluída.
+func (s *Service) WithAlerts(a *analytics.Service, users ports.UserDirectory, classes ports.ClassRepository, log *slog.Logger) *Service {
+	s.analytics, s.users, s.classes, s.log = a, users, classes, log
+	return s
 }
 
 // WithCredits liga o aviso de 80% e 100% da franquia de créditos de IA.
@@ -54,18 +98,107 @@ func (s *Service) WithPreferences(prefs *appsettings.Service) *Service {
 
 // New monta o serviço de notificações.
 func New(calendar *calendar.Service, corrections ports.CorrectionRepository, plans ports.Repository, clock sys.Clock) *Service {
-	s := &Service{calendar: calendar, corrections: corrections, plans: plans, clock: clock}
+	s := &Service{calendar: calendar, corrections: corrections, plans: plans, clock: clock,
+		alertsAt: map[string]time.Time{}, running: map[string]*sync.Mutex{}}
 	if r, ok := corrections.(ports.NotificationRepository); ok {
 		s.reads = r
 	}
 	return s
 }
 
-// List sintetiza eventos das próximas 48 horas, correções pendentes e devolutivas.
+// List devolve os avisos da pessoa. Os de hoje (eventos das próximas 48
+// horas, correções pendentes, devolutivas e créditos) são sintetizados e
+// gravados sem repetir; os alertas calculados rodam no máximo uma vez por
+// hora; a lista vem do que está gravado (F4-01), com o histórico.
 func (s *Service) List(ctx context.Context, actor lessonplan.Actor) ([]Item, error) {
 	if err := actor.Validate(); err != nil {
 		return nil, err
 	}
+	items, err := s.synthesize(ctx, actor)
+	if err != nil {
+		return nil, err
+	}
+	if s.store == nil {
+		return s.withReads(ctx, actor, items)
+	}
+	now := s.clock.Now()
+	for _, it := range items {
+		at := it.CreatedAt
+		if at.IsZero() {
+			at = now
+		}
+		if _, err := s.store.AddNotification(ctx, &notification.Notification{TenantID: actor.TenantID, UserID: actor.UserID,
+			Key: it.ID, Kind: it.Kind, Title: it.Title, Body: it.Body, Reason: it.Reason, Link: it.Link, CreatedAt: at, UpdatedAt: now}); err != nil {
+			return nil, err
+		}
+	}
+	if s.analytics != nil {
+		lock := s.personLock(actor)
+		lock.Lock()
+		if s.alertsDue(actor, now) {
+			if err := s.computeAlerts(ctx, actor); err != nil && s.log != nil {
+				// O sino continua: o alerta calculado entra no próximo cálculo.
+				s.log.WarnContext(ctx, "notificações: alertas calculados falharam", slog.String("error", err.Error()))
+			}
+		}
+		lock.Unlock()
+	}
+	saved, err := s.store.ListNotifications(ctx, actor.TenantID, actor.UserID, listLimit)
+	if err != nil {
+		return nil, err
+	}
+	out := make([]Item, 0, len(saved))
+	for _, n := range saved {
+		out = append(out, Item{ID: n.Key, Kind: n.Kind, Title: n.Title, Body: n.Body, Reason: n.Reason, Link: n.Link, CreatedAt: n.CreatedAt})
+	}
+	return s.withReads(ctx, actor, out)
+}
+
+func (s *Service) withReads(ctx context.Context, actor lessonplan.Actor, items []Item) ([]Item, error) {
+	if s.reads == nil {
+		return items, nil
+	}
+	readIDs, err := s.reads.NotificationReadIDs(ctx, actor.TenantID, actor.UserID)
+	if err != nil {
+		return nil, err
+	}
+	for i := range items {
+		items[i].Read = readIDs[items[i].ID]
+	}
+	return items, nil
+}
+
+func (s *Service) personLock(actor lessonplan.Actor) *sync.Mutex {
+	k := actor.TenantID + "|" + actor.UserID
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	l := s.running[k]
+	if l == nil {
+		l = &sync.Mutex{}
+		s.running[k] = l
+	}
+	return l
+}
+
+// alertsDue diz se os alertas calculados da pessoa devem rodar agora, e
+// marca o horário.
+func (s *Service) alertsDue(actor lessonplan.Actor, now time.Time) bool {
+	if s.analytics == nil {
+		return false
+	}
+	k := actor.TenantID + "|" + actor.UserID
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if last, ok := s.alertsAt[k]; ok && now.Sub(last) < AlertsEvery {
+		return false
+	}
+	s.alertsAt[k] = now
+	return true
+}
+
+// synthesize monta os avisos de hoje: eventos das próximas 48 horas,
+// correções pendentes, devolutivas e créditos de IA.
+func (s *Service) synthesize(ctx context.Context, actor lessonplan.Actor) ([]Item, error) {
 	now := s.clock.Now()
 	items := make([]Item, 0)
 	notifyEvents, notifyGrades := true, true
@@ -82,7 +215,8 @@ func (s *Service) List(ctx context.Context, actor lessonplan.Actor) ([]Item, err
 			return nil, err
 		}
 		for _, event := range events {
-			items = append(items, Item{ID: "event-" + event.ID, Title: event.Title, Body: "Evento próximo no calendário.", CreatedAt: event.StartsAt, Read: false})
+			items = append(items, Item{ID: "event-" + event.ID, Kind: notification.KindEvent, Title: event.Title, Body: "Evento próximo no calendário.",
+				Reason: "O evento é nas próximas 48 horas.", Link: "/calendario", CreatedAt: event.StartsAt})
 		}
 	}
 	pending, err := s.corrections.ListSubmissions(ctx, actor.TenantID, actor.UserID, ports.CorrectionFilter{Status: correction.StatusPending})
@@ -101,6 +235,9 @@ func (s *Service) List(ctx context.Context, actor lessonplan.Actor) ([]Item, err
 		}
 		items = append(items, Item{
 			ID:        fmt.Sprintf("pending-corrections-%d", latest.UnixNano()),
+			Kind:      notification.KindPendingCorrections,
+			Reason:    "Alunos enviaram atividades suas que ainda não têm nota.",
+			Link:      "/correcoes",
 			Title:     "Correções pendentes",
 			Body:      fmt.Sprintf("%d atividade(s) aguardando correção.", len(pending)),
 			CreatedAt: latest, Read: false,
@@ -123,6 +260,9 @@ func (s *Service) List(ctx context.Context, actor lessonplan.Actor) ([]Item, err
 				// Uma devolutiva nova do mesmo plano tem outro ID e chega como
 				// não lida (M5).
 				ID:        fmt.Sprintf("plan-returned-%s-%d", p.ID, p.ReviewedAt.UnixNano()),
+				Kind:      notification.KindPlanReturned,
+				Reason:    "A coordenação devolveu o seu plano com um comentário.",
+				Link:      "/planos/" + p.ID,
 				Title:     "Plano devolvido para revisão",
 				Body:      p.ReviewComment,
 				CreatedAt: p.ReviewedAt,
@@ -133,16 +273,9 @@ func (s *Service) List(ctx context.Context, actor lessonplan.Actor) ([]Item, err
 	if item, ok, err := s.creditsAlert(ctx, actor); err != nil {
 		return nil, err
 	} else if ok {
+		item.Kind = notification.KindAICredits
+		item.Reason = "Você acompanha o consumo de IA da escola."
 		items = append(items, item)
-	}
-	if s.reads != nil {
-		readIDs, err := s.reads.NotificationReadIDs(ctx, actor.TenantID, actor.UserID)
-		if err != nil {
-			return nil, err
-		}
-		for i := range items {
-			items[i].Read = readIDs[items[i].ID]
-		}
 	}
 	return items, nil
 }

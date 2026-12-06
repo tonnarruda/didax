@@ -41,6 +41,7 @@ export function homePathForRole(role) {
   if (role === 'coordenador') return '/coordenador'
   if (role === 'aluno') return '/aluno'
   if (role === 'diretor') return '/diretor'
+  if (role === 'responsavel') return '/responsavel'
   return '/'
 }
 
@@ -53,5 +54,7 @@ export function areaAllowedForRole(role, pathname = '') {
   if (role === 'coordenador') return area === 'coordenador'
   if (role === 'aluno') return area === 'aluno'
   if (role === 'diretor') return area === 'diretor'
+  // Responsável (F4-02): só o portal. Os outros papéis não entram nele.
+  if (role === 'responsavel') return area === 'responsavel'
   return area === 'professor'
 }

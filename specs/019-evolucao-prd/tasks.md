@@ -971,14 +971,80 @@ São riscos que já existem em produção, ou que bloqueiam as fases seguintes. 
 
 ## Fase 4: Comunicação e integrações (P2)
 
-- [ ] **F4-01 · Notificações persistidas e por e-mail** · G
+- [x] **F4-01 · Notificações persistidas** · G
   - Notificações gravadas, com motivo e data e sem repetição.
   - Novos alertas: dificuldade recorrente, intervenção concluída e turma abaixo do critério.
-  - Envio por e-mail e preferências por tipo de notificação.
-- [ ] **F4-02 · Portal dos responsáveis** · G · depende de F0-05 e F4-03
+  - **Decisões (2026-12-05):**
+    - **Sem e-mail:** saiu do escopo.
+    - **Quando calcular:** os alertas que dependem dos indicadores rodam ao abrir o sino, no máximo uma vez por hora por pessoa.
+    - **Quem recebe:** o professor, das turmas e disciplinas dele, e a coordenação, no recorte dela. Direção e administração não recebem.
+    - **Dificuldade recorrente:** um aviso por turma, para o aluno em dificuldade em 2 ou mais habilidades (a recorrência da F2-04).
+  - **Como ficou:**
+    - **Coleção `notifications`:**
+      - a chave `escola/pessoa/aviso` impede repetição;
+      - cada aviso tem tipo, motivo, link e data;
+      - o "lido" continua em `notification_reads`;
+      - a exclusão de dados do aluno (F4-03) apaga os avisos dele.
+    - **Avisos que já existiam** (evento, correções pendentes, plano devolvido, créditos de IA): continuam sintetizados e agora são gravados. Passam a ter histórico e não somem quando a condição acaba.
+    - **Turma abaixo do critério:** média da turma no período atual abaixo da média mínima do ano letivo. Um aviso por turma e período.
+    - **Dificuldade recorrente:** usa o diagnóstico do ano todo. Aluno novo atualiza o aviso da turma e o devolve como não lido; aluno que sai só corrige o número.
+    - **Intervenção concluída:**
+      - gravada no momento da conclusão;
+      - vai para a coordenação da turma e para quem registrou, menos quem concluiu;
+      - turma sem coordenador: vai para a coordenação sem recorte. Quem tem recorte não recebe aviso de turma que não vê.
+    - **Concorrência:** o cálculo de cada pessoa é serializado (achado no teste: pedidos simultâneos deixavam o sino vazio).
+    - **Sino:** mostra o motivo e a data, leva ao link do aviso e comporta até 50 avisos.
+  - **Testes:**
+    - serviço (alertas, recorte, uma vez por hora, aviso que cresce, histórico, intervenção, pedidos simultâneos com `-race`);
+    - Mongo (chave única, ordem, lido);
+    - funções da tela.
+  - **Falsificação:** 11 mutações, todas pegas pelos testes.
+  - **Verificação no navegador (MCP):** 5 casos aprovados. Corrigido durante o teste: o sino vazio no primeiro acesso (corrida).
+  - **Limite:** os avisos gravados não são apagados (o sino mostra os 50 mais recentes).
+- [x] **F4-02 · Portal dos responsáveis** · G · depende de F0-05 e F4-03
   - Papel `responsável` com vínculo ao aluno, que a escola pode revogar.
   - A escola escolhe o que fica visível.
   - **Exige** uma revisão da LGPD sobre dados de menores antes de começar.
+    - [x] Feita como **rascunho técnico** em [lgpd-portal-responsaveis.md](lgpd-portal-responsaveis.md) (05/12/2026), com papéis, base legal provável, riscos R1 a R8 e minimização.
+    - [ ] **Pendente:** a revisão jurídica ou do encarregado (DPO). Os pontos em aberto estão no fim do documento. Por isso o portal vem **desligado por padrão**.
+  - **Decisões (2026-12-05):**
+    - Só a administração configura e vincula, como os direitos do titular (F4-03).
+    - O mesmo e-mail não acumula papéis.
+    - Notificações e comunicação institucional ficam fora desta versão.
+  - **Como ficou:**
+    - **Papel `responsavel`:**
+      - fora da matriz de permissões;
+      - uma lista branca no servidor HTTP: o token só alcança `/v1/guardian/*`, `GET /v1/auth/me` e o avatar, e todo o resto dá 403;
+      - um teste varre todas as rotas autenticadas.
+    - **Vínculos** (`guardian_links`):
+      - criados pela administração em **Configurações → Portal dos responsáveis**, escolhendo turma e aluno;
+      - e-mail novo cria a conta pendente e o convite (`/convite#token=`);
+      - a revogação vale na próxima requisição;
+      - o revogado fica registrado, e vincular de novo é outro vínculo.
+    - **O que a escola libera** (`guardian_settings`): o portal e três seções independentes, todas desligadas por padrão:
+      - **boletim:** só os períodos fechados;
+      - **atividades:** publicadas para o aluno, sem enunciado nem gabarito, com a situação da entrega;
+      - **notas:** das correções concluídas, sem devolutiva.
+    - **Leitura pelo caminho do aluno:** depois de conferir portal, seção e vínculo ativo, o serviço monta o ator do aluno e lê pelos mesmos serviços. O responsável nunca vê mais do que o aluno. Aluno sem vínculo é 404, sem dizer se existe.
+    - **Nunca vão para o portal:** observações, diagnóstico, intervenções, alertas de gestão, respostas e devolutivas.
+    - **LGPD (F4-03):**
+      - anonimizar e excluir o aluno apagam os vínculos dele, inclusive do aluno só com matrícula;
+      - nova categoria "Vínculos com responsáveis" no registro de finalidade.
+    - **Histórico:** ligar ou desligar seções (com o antes e o depois), vincular e revogar.
+    - **Tela do responsável** (`/responsavel`):
+      - casca própria, sem o menu, a busca e o sino da escola;
+      - seletor de aluno e abas das seções liberadas;
+      - o boletim é o mesmo componente do aluno (`ReportCardTable`).
+  - **Testes:**
+    - serviço: administração, contas, portal desligado, seções, só alunos vinculados, revogação, aluno anonimizado e convite;
+    - HTTP: varredura de todas as rotas e o fluxo do portal;
+    - Mongo: escola, revogação e configuração padrão, e a anonimização e a exclusão apagando os vínculos;
+    - funções da tela, rota por papel e resumo da anonimização.
+  - **Falsificação:** 21 mutações, todas pegas.
+  - **Verificação no navegador (MCP):** 5 casos aprovados. Corrigido durante o teste:
+    - o link do convite com `?token=` não abria e exporia o token em logs;
+    - o segundo vínculo de uma conta pendente revogava o convite já enviado (achado ao escrever o caso).
+  - **Limites:** as leituras do responsável não entram no histórico.
 - [x] **F4-03 · Direitos do titular (LGPD)** · M · **antecipada para a Onda 5**
   - **Decisões (2026-12-04), tomadas pelo produto:**
     - **Quem executa:** a administração da escola, pela tela. A escola é a controladora dos dados, e a Didax, a operadora.
@@ -1018,7 +1084,7 @@ São riscos que já existem em produção, ou que bloqueiam as fases seguintes. 
   - [ ] **Fora do escopo:**
     - a exclusão da escola inteira no fim do contrato (operador devolve ou elimina);
     - a entrega dos arquivos de digitalização e áudio no pedido de acesso;
-    - o pedido feito pelo próprio aluno ou responsável. Hoje a família pede à escola, e a administração executa. O portal dos responsáveis é a F4-02.
+    - o pedido feito pelo próprio aluno ou responsável. Hoje a família pede à escola, e a administração executa. O portal dos responsáveis (F4-02) mostra o que a escola libera, mas não recebe pedidos de direitos do titular.
   - [x] **Anonimizado fora das listas de ação (decisão de 04/12/2026, "esconde").** O aluno anonimizado continua na turma e no registro escolar: notas, médias da turma, diagnóstico da turma, histórico e a foto gravada das intervenções. Ele sai do que pede ação:
     - lista de alunos em atenção (e, por ela, recuperação e intervenção);
     - seletor "Quem recebe" e o contador;
@@ -1027,12 +1093,67 @@ São riscos que já existem em produção, ou que bloqueiam as fases seguintes. 
     - **Como:** `classroom.Student.Anonymized()` (pelo código "Aluno removido"); a turma devolve `anonymized`.
     - **Por que o servidor não recusa** direcionar atividade a ele: uma atividade antiga já direcionada a quem depois foi anonimizado ficaria impossível de editar.
     - **Testes:** atenção, intervenção e HTTP, com falsificação nos três; `lib/targeting`; 2 casos no navegador.
-- [ ] **F4-04 · Comparativos temporais** · M · depende de F1-08
+- [x] **F4-04 · Comparativos temporais** · M · depende de F1-08
   - Comparar bimestres, semestres e anos.
   - Sinalizar quando os períodos comparados têm quantidades diferentes de avaliações.
-- [ ] **F4-05 · Inteligência de gestão** · G · depende de F2-02 e F4-04
+  - **Decisões (2026-12-05):**
+    - **Sem semestre.** O ano letivo tem de 1 a 6 períodos configuráveis, e com trimestres não há semestre que faça sentido. Compara-se período com período, ou ano com ano.
+    - **Entre anos, a comparação é por escola, série e disciplina.** Depois da virada (F1-18) as turmas são outras. Linha e filtro de turma valem só no mesmo ano; entre anos, o filtro de turma é ignorado, com aviso na nota.
+  - **Como ficou:**
+    - **Relatório "Comparativo"** em Relatórios (`GET /v1/analytics/reports/comparativo?period=A&compare=B`). São dois recortes do serviço único de indicadores, com os mesmos filtros.
+    - **Período B padrão:** o período anterior (o 1º do ano compara com o último do ano anterior), ou o ano anterior.
+    - **Validação:** a API recusa misturar período com ano e A igual a B.
+    - **Linhas:** escola, série, disciplina e, no mesmo ano, turma. Cada uma traz a média, os alunos em atenção e as avaliações dos dois lados, mais a diferença (o mais novo menos o mais antigo). Linha sem avaliação nos dois lados sai.
+    - **Aviso:** a linha com quantidades diferentes de avaliações fica em destaque nas colunas de avaliações, e a nota abre com o aviso. A nota também avisa quando o corte de "em atenção" mudou entre os anos.
+    - **PDF:** sai da mesma tabela. A tabela do PDF passou a quebrar o cabeçalho em até 3 linhas (`pdfdoc`), para o período não sumir do rótulo.
+    - **Tela:** filtro "Comparar com"; turma desabilitada entre anos; cabeçalhos que quebram linha; cartões até 900 px.
+  - **Testes:**
+    - comparativo por período, por ano e com recusas;
+    - turma entre anos ignorada;
+    - linhas vazias;
+    - cabeçalhos do PDF inteiros;
+    - HTTP (`?compare=`, 422 e PDF);
+    - `TestReportPDFMatchesScreen`, que agora inclui o comparativo;
+    - funções da tela.
+  - **Falsificação:** 11 mutações, todas pegas pelos testes.
+  - **Verificação no navegador (MCP):** 5 casos aprovados. Corrigido durante o teste:
+    - a tabela estourava a 1440 px;
+    - aparecia uma linha vazia;
+    - a turma ficava habilitada entre anos, porque `same_year` falso é omitido no JSON;
+    - o PDF cortava o cabeçalho;
+    - a 768 px, as avaliações ficavam escondidas.
+- [x] **F4-05 · Inteligência de gestão** · G · depende de F2-02 e F4-04
   - Tendências, habilidades críticas da escola, alertas de risco e relatório executivo.
   - Toda recomendação mostra a evidência que a sustenta.
+  - **Decisões (2026-12-05):**
+    - **Sem IA:** tudo sai de regras sobre os indicadores (F1-08) e o diagnóstico (F2-02), para não apresentar hipótese como fato (PRD §9.5).
+    - **Quem vê:** coordenação (no recorte), direção e administração. O professor fica de fora, porque já tem os indicadores das turmas dele (recurso `management` na matriz).
+    - **Cortes:** pendentes de validação pedagógica, como os da D2.
+      - tendência: 0,5 ponto;
+      - alerta de queda: 1,0 ponto;
+      - alerta de atenção: 30% dos alunos com nota;
+      - amostra pequena: menos de 5 alunos;
+      - dificuldade recorrente: 2 ou mais habilidades.
+  - **Como ficou:**
+    - **Tela Gestão** (`/gestao`, `/coordenador/gestao`, `/diretor/gestao`; `GET /v1/analytics/management?period=`):
+      - **resumo:** o período contra o anterior;
+      - **alertas de risco por turma:** abaixo da média mínima, queda, atenção e recorrente. Cada um traz a evidência, o cuidado de leitura (amostra pequena, avaliações diferentes), a sugestão, "a decisão é da equipe da escola" e o link para os registros (relatório da turma, comparativo, atenção do diagnóstico);
+      - **habilidades críticas** (dificuldade identificada) e **hipóteses** em seções separadas, a hipótese rotulada como tal, com a evidência e o link para as questões no diagnóstico;
+      - **tendências:** escola, série, disciplina e turma.
+    - **Relatório executivo** (`GET /v1/analytics/management/pdf`): a mesma resposta em seções. Gerar entra no histórico da escola (`gestao.relatorio_executivo`).
+    - **PDF:** a tabela do `pdfdoc` ganhou a quebra de linha nas células (`Wrap`), porque a evidência cortada perdia o número.
+    - **Histórico:** rótulos para o relatório executivo e para a virada do ano (`turma.virada`, que aparecia como chave), com um teste que falha se uma ação do backend ficar sem texto.
+  - **Testes:**
+    - serviço: tendências, fronteiras, habilidades, alertas, recorte e acesso, PDF igual à resposta e histórico;
+    - HTTP: 403, 422 e PDF;
+    - funções da tela;
+    - rótulos do histórico.
+  - **Falsificação:** 16 mutações, todas pegas. A do corte de "alta" sobreviveu na primeira rodada e ganhou um teste de fronteira.
+  - **Verificação no navegador (MCP):** 5 casos aprovados. Corrigido durante o teste:
+    - o layout das tabelas a 1440 px e a 768 px;
+    - o PDF divergindo da tela nas turmas da hipótese;
+    - a chave técnica no histórico.
+  - **Limite:** a tendência compara só com o período anterior do mesmo ano; entre anos, use o comparativo (F4-04).
 - [ ] **F4-06 · API pública e integrações** · G
   - **Só depois** de levantar a demanda das escolas clientes (PRD §9.4).
   - Chaves de API, webhooks e importação idempotente.

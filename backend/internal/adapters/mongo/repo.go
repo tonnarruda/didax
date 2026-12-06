@@ -58,6 +58,9 @@ type Repo struct {
 	opsClientErrors   *mongo.Collection
 	schoolAudit       *mongo.Collection
 	notificationReads *mongo.Collection
+	notifications     *mongo.Collection
+	guardianLinks     *mongo.Collection
+	guardianSettings  *mongo.Collection
 	creditPeriods     *mongo.Collection
 	creditGrants      *mongo.Collection
 	creditLedger      *mongo.Collection
@@ -104,6 +107,9 @@ func NewRepo(db *mongo.Database) *Repo {
 		opsClientErrors:   db.Collection(CollOpsClientErrors),
 		schoolAudit:       db.Collection(CollSchoolAudit),
 		notificationReads: db.Collection(CollNotificationReads),
+		notifications:     db.Collection(CollNotifications),
+		guardianLinks:     db.Collection(CollGuardianLinks),
+		guardianSettings:  db.Collection(CollGuardianSettings),
 		creditPeriods:     db.Collection(CollCreditPeriods),
 		creditGrants:      db.Collection(CollCreditGrants),
 		creditLedger:      db.Collection(CollCreditLedger),
@@ -373,6 +379,19 @@ func (r *Repo) EnsureIndexes(ctx context.Context) error {
 		Keys: bson.D{{Key: "tenant_id", Value: 1}, {Key: "owner_id", Value: 1}},
 	}); err != nil {
 		return fmt.Errorf("mongo: índices de %s: %w", CollNotificationReads, err)
+	}
+	if _, err := r.notifications.Indexes().CreateOne(ctx, mongo.IndexModel{
+		Keys: bson.D{{Key: "tenant_id", Value: 1}, {Key: "user_id", Value: 1}, {Key: "created_at", Value: -1}},
+	}); err != nil {
+		return fmt.Errorf("mongo: índices de %s: %w", CollNotifications, err)
+	}
+	// Portal dos responsáveis (F4-02): o responsável lê pelos vínculos dele;
+	// a escola, pelos do aluno.
+	if _, err := r.guardianLinks.Indexes().CreateMany(ctx, []mongo.IndexModel{
+		{Keys: bson.D{{Key: "tenant_id", Value: 1}, {Key: "guardian_id", Value: 1}}},
+		{Keys: bson.D{{Key: "tenant_id", Value: 1}, {Key: "student_id", Value: 1}}},
+	}); err != nil {
+		return fmt.Errorf("mongo: índices de %s: %w", CollGuardianLinks, err)
 	}
 	return nil
 }

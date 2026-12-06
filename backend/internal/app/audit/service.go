@@ -43,6 +43,8 @@ var recordedWithoutChanges = map[string]bool{
 	audit.ObservationEdit:    true,
 	audit.ObservationDelete:  true,
 	audit.InterventionCreate: true,
+	// F4-05: gerar o relatório executivo é o próprio registro.
+	audit.ExecutiveReport: true,
 }
 
 func (s *Service) Record(ctx context.Context, actor lessonplan.Actor, e audit.Entry) {

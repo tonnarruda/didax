@@ -23,6 +23,7 @@ import {
 } from '../lib/aiCredits.js'
 import { initials } from '../lib/format.js'
 import { IconHistory, IconSliders, IconTransfer, IconViewGrid } from './icons/Icons.jsx'
+import { Tabs } from './Tabs.jsx'
 import { Banner } from './ui.jsx'
 import './AICreditsCard.css'
 
@@ -69,7 +70,6 @@ function CreditsTabs({ data, onChanged }) {
   const [tab, setTab] = useState('visao')
   const [notice, setNotice] = useState(null)
   const [round, setRound] = useState(0) // remonta os formulários das abas depois de salvar
-  const tabRefs = useRef({})
   const panelRef = useRef(null)
   // Altura mínima do painel ao trocar de aba: sem ela, ir da visão geral (alta)
   // para uma aba curta encolhe a página e o navegador puxa a rolagem para cima.
@@ -84,52 +84,16 @@ function CreditsTabs({ data, onChanged }) {
     onChanged()
   }
   const fail = (text) => setNotice({ tone: 'error', text })
-  const select = (key, focus = false) => {
+  const select = (key) => {
     if (key !== tab && panelRef.current) setMinHeight(panelRef.current.offsetHeight)
     setTab(key)
     setNotice(null)
-    if (focus) tabRefs.current[key]?.focus()
-  }
-  const onKey = (e) => {
-    const i = TABS.findIndex((t) => t.key === tab)
-    const moves = {
-      ArrowRight: i + 1,
-      ArrowLeft: i - 1,
-      Home: 0,
-      End: TABS.length - 1,
-    }
-    if (!(e.key in moves)) return
-    e.preventDefault()
-    select(TABS[(moves[e.key] + TABS.length) % TABS.length].key, true)
   }
 
   return (
     <div className="ai-tabs">
-      <div className="ai-tabs__list" role="tablist" aria-label="Gestão de créditos" onKeyDown={onKey}>
-        {TABS.map(({ key, label, Icon }) => {
-          const selected = key === tab
-          return (
-            <button
-              key={key}
-              ref={(el) => {
-                tabRefs.current[key] = el
-              }}
-              type="button"
-              role="tab"
-              id={`${uid}-tab-${key}`}
-              aria-controls={`${uid}-panel-${key}`}
-              aria-selected={selected}
-              tabIndex={selected ? 0 : -1}
-              className={`ai-tabs__tab${selected ? ' ai-tabs__tab--active' : ''}`}
-              onClick={() => select(key)}
-            >
-              <Icon width={16} height={16} aria-hidden="true" />
-              {label}
-              {counts[key] !== undefined && <span className="ai-tabs__count">{counts[key]}</span>}
-            </button>
-          )
-        })}
-      </div>
+      <Tabs tabs={TABS.map(({ key, label, Icon }) => ({ id: key, label, Icon, count: counts[key] }))} active={tab} onChange={select}
+        idPrefix={uid} label="Gestão de créditos" className="ai-tabs__list" />
 
       <div
         ref={panelRef}

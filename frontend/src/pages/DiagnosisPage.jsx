@@ -18,6 +18,7 @@ import {
   CONFIDENCE, VIEWS, attentionSummary, classSkillRows, recurrenceLabel, skillsPreview, criteriaNote, evidenceLabel, evidenceRows, historyRows, isView, pct, sharedDifficulties, statusCounts, statusInfo,
 } from '../lib/diagnosis.js'
 import { recoveryCandidates } from '../lib/recovery.js'
+import { Tabs } from '../components/Tabs.jsx'
 import './ModulePages.css'
 import './ReportsPage.css'
 import './DiagnosisPage.css'
@@ -104,15 +105,8 @@ export default function DiagnosisPage() {
         </div>
       </header>
 
-      <nav className="reports-tabs" role="tablist" aria-label="Visões do diagnóstico">
-        {VIEWS.map((v) => (
-          <button key={v.id} type="button" role="tab" aria-selected={view === v.id}
-            className={`reports-tab${view === v.id ? ' reports-tab--active' : ''}`}
-            onClick={() => set({ visao: v.id, habilidade: '' })}>
-            {v.id === 'escola' ? whole : v.label}
-          </button>
-        ))}
-      </nav>
+      <Tabs tabs={VIEWS.map((v) => ({ id: v.id, label: v.id === 'escola' ? whole : v.label }))} active={view} idPrefix="visao" label="Visões do diagnóstico" panels={false}
+        onChange={(id) => set({ visao: id, habilidade: '' })} />
 
       <div className="module-toolbar reports-filters">
         <label className="reports-filter">
