@@ -55,6 +55,18 @@
   text-align: right;
 }
 
+/* Abas de alunos (dois ou mais vinculados): o nível de cima da página. */
+.gp__students {
+  margin-bottom: 20px;
+}
+
+/* O painel do aluno mantém o ritmo da página (.module-page): 16px entre blocos. */
+.gp__student-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
 .gp__periods {
   margin-bottom: 12px;
 }
