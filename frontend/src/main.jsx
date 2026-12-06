@@ -33,6 +33,7 @@ import FluencyAttemptPage from './pages/FluencyAttemptPage.jsx'
 import ReportsPage from './pages/ReportsPage.jsx'
 import DiagnosisPage from './pages/DiagnosisPage.jsx'
 import ManagementPage from './pages/ManagementPage.jsx'
+import GuardianPortalPage from './pages/GuardianPortalPage.jsx'
 import InterventionsPage from './pages/InterventionsPage.jsx'
 import InterventionPage from './pages/InterventionPage.jsx'
 import HistoryPage from './pages/HistoryPage.jsx'
@@ -154,6 +155,16 @@ const router = createBrowserRouter([
       <Suspense fallback={<div className="auth-boot" />}>
         <BackofficeApp />
       </Suspense>
+    ),
+  },
+  // Portal dos responsáveis (F4-02): fora da casca da escola, que carrega
+  // turmas, créditos e notificações (o token do responsável não alcança).
+  {
+    path: '/responsavel/*',
+    element: (
+      <RequireAuth>
+        <GuardianPortalPage />
+      </RequireAuth>
     ),
   },
   {

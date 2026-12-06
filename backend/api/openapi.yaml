@@ -367,6 +367,99 @@ paths:
         '403': { $ref: '#/components/responses/Forbidden' }
         '422': { $ref: '#/components/responses/ValidationFailed' }
 
+  /school/guardians:
+    get:
+      tags: [Responsáveis]
+      summary: Portal dos responsáveis (administração)
+      description: F4-02. O que a escola libera no portal e os vínculos responsável → aluno. Só a administração.
+      responses:
+        '200': { description: Configuração e vínculos, content: { application/json: { schema: { type: object } } } }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+  /school/guardians/settings:
+    put:
+      tags: [Responsáveis]
+      summary: Liga o portal e escolhe as seções
+      description: 'F4-02. Tudo começa desligado. Seções: report_card (boletim dos períodos fechados), activities (atividades publicadas), grades (notas das correções concluídas). Entra no histórico (`responsavel.portal`).'
+      requestBody:
+        required: true
+        content: { application/json: { schema: { type: object, properties: { enabled: { type: boolean }, report_card: { type: boolean }, activities: { type: boolean }, grades: { type: boolean } } } } }
+      responses:
+        '200': { description: Configuração gravada, content: { application/json: { schema: { type: object } } } }
+        '403': { $ref: '#/components/responses/Forbidden' }
+  /school/guardians/links:
+    post:
+      tags: [Responsáveis]
+      summary: Vincula um responsável a um aluno
+      description: 'F4-02. E-mail novo cria a conta pendente do responsável e devolve o convite (o token só existe nesta resposta, `Cache-Control: no-store`). E-mail de outro papel ou de outra escola é recusado com 422.'
+      requestBody:
+        required: true
+        content: { application/json: { schema: { type: object, required: [guardian_email, class_id, student_id, relationship], properties: { guardian_name: { type: string }, guardian_email: { type: string }, class_id: { type: string }, student_id: { type: string }, relationship: { type: string, enum: [mae, pai, responsavel, outro] } } } } }
+      responses:
+        '201': { description: Vínculo e, se a conta não foi ativada, o convite, content: { application/json: { schema: { type: object } } } }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '422': { $ref: '#/components/responses/ValidationFailed' }
+  /school/guardians/links/{id}/revoke:
+    post:
+      tags: [Responsáveis]
+      summary: Revoga o vínculo
+      description: F4-02. Vale na próxima requisição do responsável. Entra no histórico (`responsavel.revogar`).
+      parameters: [{ name: id, in: path, required: true, schema: { type: string } }]
+      responses:
+        '200': { description: Vínculo revogado, content: { application/json: { schema: { type: object } } } }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+  /school/guardians/links/{id}/invite:
+    post:
+      tags: [Responsáveis]
+      summary: Novo convite para o responsável que ainda não ativou
+      parameters: [{ name: id, in: path, required: true, schema: { type: string } }]
+      responses:
+        '200': { description: Convite, content: { application/json: { schema: { type: object } } } }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '409': { $ref: '#/components/responses/Conflict' }
+  /guardian/portal:
+    get:
+      tags: [Responsáveis]
+      summary: Alunos vinculados e seções liberadas (responsável)
+      description: 'F4-02. O token de responsável só alcança `/v1/guardian/*`, `GET /v1/auth/me` e `GET /v1/me/avatar`; as outras rotas respondem 403.'
+      responses:
+        '200': { description: Portal, content: { application/json: { schema: { type: object } } } }
+        '403': { $ref: '#/components/responses/Forbidden' }
+  /guardian/students/{id}/report-card:
+    get:
+      tags: [Responsáveis]
+      summary: Boletim do aluno vinculado
+      description: F4-02. O mesmo boletim que o aluno vê (só períodos fechados). Aluno sem vínculo ativo é 404; seção desligada é 403.
+      parameters: [{ name: id, in: path, required: true, schema: { type: string } }, { name: year, in: query, schema: { type: integer } }]
+      responses:
+        '200': { description: Boletim, content: { application/json: { schema: { type: object } } } }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+  /guardian/students/{id}/activities:
+    get:
+      tags: [Responsáveis]
+      summary: Atividades publicadas para o aluno vinculado
+      description: F4-02. Título, tipo, disciplina, turma, período e se o aluno entregou. Sem enunciado nem gabarito.
+      parameters: [{ name: id, in: path, required: true, schema: { type: string } }]
+      responses:
+        '200': { description: Atividades, content: { application/json: { schema: { type: object } } } }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+  /guardian/students/{id}/grades:
+    get:
+      tags: [Responsáveis]
+      summary: Notas das correções concluídas do aluno vinculado
+      description: F4-02. Avaliação, disciplina, nota e data. Sem devolutiva, respostas nem pontos por questão.
+      parameters: [{ name: id, in: path, required: true, schema: { type: string } }]
+      responses:
+        '200': { description: Notas, content: { application/json: { schema: { type: object } } } }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+
   /diagnosis:
     get:
       tags: [Indicadores]

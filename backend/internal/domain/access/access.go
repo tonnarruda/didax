@@ -61,6 +61,10 @@ const (
 	// coordenação (no recorte), direção e administração. O professor tem os
 	// indicadores das turmas dele, não a visão da escola.
 	Management Resource = "management"
+	// Guardians é o portal dos responsáveis (F4-02): ligar o portal, escolher
+	// o que ele mostra e vincular responsáveis a alunos. Só a administração,
+	// que responde pela escola como controladora (como Privacy).
+	Guardians Resource = "guardians"
 )
 
 // Action é o que se faz com o recurso. Manage cobre criar, editar, apagar,
@@ -168,6 +172,9 @@ var matrix = map[Resource]map[lessonplan.Role]map[Action]Scope{
 		lessonplan.RoleProfessor:   {View: Own, Manage: Own},
 		lessonplan.RoleCoordinator: {View: Tenant, Manage: Tenant},
 		lessonplan.RoleDirector:    {View: Tenant},
+	},
+	Guardians: {
+		lessonplan.RoleAdmin: {Manage: Tenant},
 	},
 	Management: {
 		lessonplan.RoleCoordinator: {View: Tenant},

@@ -63,3 +63,16 @@ describe('direção (F1-01)', () => {
     assert.equal(areaAllowedForRole('professor', '/diretor'), false)
   })
 })
+
+describe('responsável (F4-02)', () => {
+  it('entra só no portal, e ninguém mais entra nele', () => {
+    assert.equal(homePathForRole('responsavel'), '/responsavel')
+    assert.equal(areaAllowedForRole('responsavel', '/responsavel'), true)
+    for (const path of ['/', '/planos', '/turmas', '/relatorios', '/coordenador', '/aluno/boletim', '/diretor', '/gestao', '/configuracoes']) {
+      assert.equal(areaAllowedForRole('responsavel', path), false, path)
+    }
+    for (const role of ['professor', 'coordenador', 'aluno', 'diretor', 'administrador']) {
+      assert.equal(areaAllowedForRole(role, '/responsavel'), false, role)
+    }
+  })
+})

@@ -1,0 +1,193 @@
+import { useState } from 'react'
+import { useNavigate } from 'react-router-dom'
+
+import { getGuardianActivities, getGuardianGrades, getGuardianPortal, getGuardianReportCard } from '../api/guardians.js'
+import Logo from '../components/Logo.jsx'
+import { PanelEmpty, PanelError, PanelLoading } from '../components/PanelState.jsx'
+import ReportCardTable from '../components/ReportCardTable.jsx'
+import { useAsync } from '../hooks/useAsync.js'
+import { useAuth } from '../hooks/useAuth.jsx'
+import { activityStatus, kindLabel, visibleSections } from '../lib/guardians.js'
+import './ModulePages.css'
+import './ReportsPage.css'
+import './DiagnosisPage.css'
+import './GuardianPortalPage.css'
+
+/**
+ * Portal dos responsáveis (F4-02): casca própria, sem o menu, a busca e o
+ * sino da escola (o token do responsável só alcança o portal). Mostra os
+ * alunos vinculados e as seções que a escola liberou.
+ */
+export default function GuardianPortalPage() {
+  const { user, logout } = useAuth()
+  const navigate = useNavigate()
+  const portal = useAsync((signal) => getGuardianPortal(signal), { deps: [] })
+  const [studentId, setStudentId] = useState('')
+  const [section, setSection] = useState('')
+
+  const data = portal.data
+  const students = data?.students ?? []
+  const student = students.find((s) => s.student_id === studentId) ?? students[0] ?? null
+  const sections = visibleSections(data?.sections)
+  const current = sections.find((s) => s.key === section) ?? sections[0] ?? null
+
+  const onLogout = async () => {
+    await logout()
+    navigate('/login', { replace: true })
+  }
+
+  return (
+    <div className="gp">
+      <header className="gp__bar">
+        <Logo />
+        <span className="gp__title">Portal dos responsáveis</span>
+        <span className="gp__user">{user?.name}</span>
+        <button type="button" className="btn btn--ghost gp__logout" onClick={onLogout}>Sair</button>
+      </header>
+      <main className="gp__main module-page">
+        {portal.loading && !data && <section className="card module-card"><PanelLoading rows={4} /></section>}
+        {portal.error && <section className="card module-card"><PanelError error={portal.error} onRetry={portal.reload} /></section>}
+        {data && !data.enabled && (
+          <section className="card module-card" data-testid="gp-off">
+            <PanelEmpty message="A escola ainda não liberou o portal dos responsáveis. Quando liberar, os dados aparecem aqui." />
+          </section>
+        )}
+        {data && data.enabled && students.length === 0 && (
+          <section className="card module-card" data-testid="gp-none">
+            <PanelEmpty message="Nenhum aluno vinculado à sua conta. Se você é responsável por um aluno, fale com a escola." />
+          </section>
+        )}
+        {data && data.enabled && student && (
+          <>
+            <header className="page-head">
+              <div>
+                <h1 className="page-head__title">{student.student_name}</h1>
+                <p className="page-head__subtitle">{student.class_name} · você aparece como {student.relationship_label.toLowerCase()}</p>
+              </div>
+              {students.length > 1 && (
+                <label className="reports-filter">
+                  <span>Aluno</span>
+                  <select className="module-select" aria-label="Aluno" value={student.student_id} onChange={(e) => setStudentId(e.target.value)}>
+                    {students.map((s) => <option key={s.student_id} value={s.student_id}>{s.student_name}</option>)}
+                  </select>
+                </label>
+              )}
+            </header>
+            <p className="gp__notice" data-testid="gp-notice">
+              Aqui aparece o que a escola liberou sobre o aluno, como ele mesmo vê. Dúvidas sobre esses dados ou pedidos sobre eles: fale com a escola.
+            </p>
+            {sections.length === 0 ? (
+              <section className="card module-card"><PanelEmpty message="A escola ainda não liberou nenhuma seção do portal." /></section>
+            ) : (
+              <>
+                {sections.length > 1 && (
+                  <nav className="reports-tabs" role="tablist" aria-label="Seções">
+                    {sections.map((s) => (
+                      <button key={s.key} type="button" role="tab" aria-selected={current.key === s.key}
+                        className={`reports-tab${current.key === s.key ? ' reports-tab--active' : ''}`} onClick={() => setSection(s.key)}>
+                        {s.label}
+                      </button>
+                    ))}
+                  </nav>
+                )}
+                {current.key === 'report_card' && <ReportCardSection key={student.student_id} studentId={student.student_id} />}
+                {current.key === 'activities' && <ActivitiesSection key={student.student_id} studentId={student.student_id} />}
+                {current.key === 'grades' && <GradesSection key={student.student_id} studentId={student.student_id} />}
+              </>
+            )}
+          </>
+        )}
+      </main>
+    </div>
+  )
+}
+
+function ReportCardSection({ studentId }) {
+  const { data, error, loading, reload } = useAsync((signal) => getGuardianReportCard(studentId, undefined, signal), { deps: [studentId] })
+  return (
+    <section className="card module-card" aria-label="Boletim" data-testid="gp-report-card">
+      <h2 className="module-section-title">Boletim {data?.year ?? ''}</h2>
+      <p className="gp__hint">A nota aparece quando o professor fecha o período. Antes disso, o período fica “em andamento”.</p>
+      {loading && !data && <PanelLoading rows={3} />}
+      {error && <PanelError error={error} onRetry={reload} />}
+      {data && data.subjects.length === 0 && <PanelEmpty message="O aluno ainda não está em nenhuma turma deste ano." />}
+      {data && data.subjects.length > 0 && <ReportCardTable data={data} />}
+    </section>
+  )
+}
+
+function ActivitiesSection({ studentId }) {
+  const { data, error, loading, reload } = useAsync((signal) => getGuardianActivities(studentId, signal), { deps: [studentId] })
+  const items = data?.items ?? []
+  return (
+    <section className="card module-card" aria-label="Atividades" data-testid="gp-activities">
+      <h2 className="module-section-title">Atividades</h2>
+      {loading && !data && <PanelLoading rows={3} />}
+      {error && <PanelError error={error} onRetry={reload} />}
+      {data && items.length === 0 && <PanelEmpty message="Nenhuma atividade publicada para o aluno." />}
+      {items.length > 0 && (
+        <div className="reports-table__wrap">
+          <table className="reports-table gp__table">
+            <thead>
+              <tr>
+                <th scope="col">Atividade</th>
+                <th scope="col">Disciplina</th>
+                <th scope="col">Situação</th>
+              </tr>
+            </thead>
+            <tbody>
+              {items.map((a) => {
+                const st = activityStatus(a.status)
+                return (
+                  <tr key={a.id}>
+                    <td data-label="Atividade">{a.title}<span className="gp__sub">{kindLabel(a.kind)} · {a.class_name}</span></td>
+                    <td data-label="Disciplina">{a.subject || '—'}</td>
+                    <td data-label="Situação"><span className={`diag-pill diag-pill--${st.tone}`}>{st.label}</span></td>
+                  </tr>
+                )
+              })}
+            </tbody>
+          </table>
+        </div>
+      )}
+    </section>
+  )
+}
+
+function GradesSection({ studentId }) {
+  const { data, error, loading, reload } = useAsync((signal) => getGuardianGrades(studentId, signal), { deps: [studentId] })
+  const items = data?.items ?? []
+  return (
+    <section className="card module-card" aria-label="Notas" data-testid="gp-grades">
+      <h2 className="module-section-title">Notas</h2>
+      <p className="gp__hint">Só as correções concluídas pelo professor.</p>
+      {loading && !data && <PanelLoading rows={3} />}
+      {error && <PanelError error={error} onRetry={reload} />}
+      {data && items.length === 0 && <PanelEmpty message="Nenhuma correção concluída ainda." />}
+      {items.length > 0 && (
+        <div className="reports-table__wrap">
+          <table className="reports-table gp__table">
+            <thead>
+              <tr>
+                <th scope="col">Avaliação</th>
+                <th scope="col">Disciplina</th>
+                <th scope="col" className="num">Nota</th>
+                <th scope="col">Corrigida em</th>
+              </tr>
+            </thead>
+            <tbody>
+              {items.map((g) => (
+                <tr key={g.assessment_id}>
+                  <td data-label="Avaliação">{g.title}<span className="gp__sub">{g.class_name}</span></td>
+                  <td data-label="Disciplina">{g.subject || '—'}</td>
+                  <td data-label="Nota" className="num"><strong>{g.score}</strong></td>
+                  <td data-label="Corrigida em">{new Date(g.graded_at).toLocaleDateString('pt-BR')}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+    </section>
+  )
+}

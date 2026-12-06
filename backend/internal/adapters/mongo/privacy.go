@@ -235,6 +235,9 @@ func (r *Repo) AnonymizeStudent(ctx context.Context, tenantID, studentID, name, 
 		}
 	}
 
+	if rep.GuardianLinks, err = r.deleteGuardianLinks(ctx, tenantID, studentID); err != nil {
+		return rep, err
+	}
 	n, sessions, err := r.deleteStudentAccount(ctx, tenantID, studentID)
 	if err != nil {
 		return rep, err
@@ -257,12 +260,26 @@ func (r *Repo) DeleteStudent(ctx context.Context, tenantID, studentID string) (p
 		return rep, lessonplan.Internal("falha ao apagar as observações do aluno", err)
 	}
 	rep.Observations = int(del.DeletedCount)
+	if rep.GuardianLinks, err = r.deleteGuardianLinks(ctx, tenantID, studentID); err != nil {
+		return rep, err
+	}
 	n, sessions, err := r.deleteStudentAccount(ctx, tenantID, studentID)
 	if err != nil {
 		return rep, err
 	}
 	rep.Account, rep.Sessions = n, sessions
 	return rep, nil
+}
+
+// deleteGuardianLinks apaga os vínculos do aluno com responsáveis (F4-02):
+// depois da anonimização ou da exclusão, nenhum responsável lê mais nada dele.
+// Vem antes da conta, porque o aluno só com matrícula não tem conta.
+func (r *Repo) deleteGuardianLinks(ctx context.Context, tenantID, studentID string) (int, error) {
+	res, err := r.guardianLinks.DeleteMany(ctx, bson.M{"tenant_id": tenantID, "student_id": studentID})
+	if err != nil {
+		return 0, lessonplan.Internal("falha ao apagar os vínculos com responsáveis", err)
+	}
+	return int(res.DeletedCount), nil
 }
 
 // deleteStudentAccount apaga a conta de aluno (só papel aluno, da escola) e o

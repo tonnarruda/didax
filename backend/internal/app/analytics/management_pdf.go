@@ -6,7 +6,7 @@ import (
 	"strconv"
 	"strings"
 
-		"github.com/tonnarruda/didax/backend/internal/domain/lessonplan"
+	"github.com/tonnarruda/didax/backend/internal/domain/lessonplan"
 	"github.com/tonnarruda/didax/backend/internal/pkg/pdfdoc"
 )
 

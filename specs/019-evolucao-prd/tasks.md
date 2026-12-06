@@ -1001,10 +1001,50 @@ São riscos que já existem em produção, ou que bloqueiam as fases seguintes. 
   - **Falsificação:** 11 mutações, todas pegas pelos testes.
   - **Verificação no navegador (MCP):** 5 casos aprovados. Corrigido durante o teste: o sino vazio no primeiro acesso (corrida).
   - **Limite:** os avisos gravados não são apagados (o sino mostra os 50 mais recentes).
-- [ ] **F4-02 · Portal dos responsáveis** · G · depende de F0-05 e F4-03
+- [x] **F4-02 · Portal dos responsáveis** · G · depende de F0-05 e F4-03
   - Papel `responsável` com vínculo ao aluno, que a escola pode revogar.
   - A escola escolhe o que fica visível.
   - **Exige** uma revisão da LGPD sobre dados de menores antes de começar.
+    - [x] Feita como **rascunho técnico** em [lgpd-portal-responsaveis.md](lgpd-portal-responsaveis.md) (05/12/2026), com papéis, base legal provável, riscos R1 a R8 e minimização.
+    - [ ] **Pendente:** a revisão jurídica ou do encarregado (DPO). Os pontos em aberto estão no fim do documento. Por isso o portal vem **desligado por padrão**.
+  - **Decisões (2026-12-05):**
+    - Só a administração configura e vincula, como os direitos do titular (F4-03).
+    - O mesmo e-mail não acumula papéis.
+    - Notificações e comunicação institucional ficam fora desta versão.
+  - **Como ficou:**
+    - **Papel `responsavel`:**
+      - fora da matriz de permissões;
+      - uma lista branca no servidor HTTP: o token só alcança `/v1/guardian/*`, `GET /v1/auth/me` e o avatar, e todo o resto dá 403;
+      - um teste varre todas as rotas autenticadas.
+    - **Vínculos** (`guardian_links`):
+      - criados pela administração em **Configurações → Portal dos responsáveis**, escolhendo turma e aluno;
+      - e-mail novo cria a conta pendente e o convite (`/convite#token=`);
+      - a revogação vale na próxima requisição;
+      - o revogado fica registrado, e vincular de novo é outro vínculo.
+    - **O que a escola libera** (`guardian_settings`): o portal e três seções independentes, todas desligadas por padrão:
+      - **boletim:** só os períodos fechados;
+      - **atividades:** publicadas para o aluno, sem enunciado nem gabarito, com a situação da entrega;
+      - **notas:** das correções concluídas, sem devolutiva.
+    - **Leitura pelo caminho do aluno:** depois de conferir portal, seção e vínculo ativo, o serviço monta o ator do aluno e lê pelos mesmos serviços. O responsável nunca vê mais do que o aluno. Aluno sem vínculo é 404, sem dizer se existe.
+    - **Nunca vão para o portal:** observações, diagnóstico, intervenções, alertas de gestão, respostas e devolutivas.
+    - **LGPD (F4-03):**
+      - anonimizar e excluir o aluno apagam os vínculos dele, inclusive do aluno só com matrícula;
+      - nova categoria "Vínculos com responsáveis" no registro de finalidade.
+    - **Histórico:** ligar ou desligar seções (com o antes e o depois), vincular e revogar.
+    - **Tela do responsável** (`/responsavel`):
+      - casca própria, sem o menu, a busca e o sino da escola;
+      - seletor de aluno e abas das seções liberadas;
+      - o boletim é o mesmo componente do aluno (`ReportCardTable`).
+  - **Testes:**
+    - serviço: administração, contas, portal desligado, seções, só alunos vinculados, revogação, aluno anonimizado e convite;
+    - HTTP: varredura de todas as rotas e o fluxo do portal;
+    - Mongo: escola, revogação e configuração padrão, e a anonimização e a exclusão apagando os vínculos;
+    - funções da tela, rota por papel e resumo da anonimização.
+  - **Falsificação:** 21 mutações, todas pegas.
+  - **Verificação no navegador (MCP):** 5 casos aprovados. Corrigido durante o teste:
+    - o link do convite com `?token=` não abria e exporia o token em logs;
+    - o segundo vínculo de uma conta pendente revogava o convite já enviado (achado ao escrever o caso).
+  - **Limites:** as leituras do responsável não entram no histórico.
 - [x] **F4-03 · Direitos do titular (LGPD)** · M · **antecipada para a Onda 5**
   - **Decisões (2026-12-04), tomadas pelo produto:**
     - **Quem executa:** a administração da escola, pela tela. A escola é a controladora dos dados, e a Didax, a operadora.
@@ -1044,7 +1084,7 @@ São riscos que já existem em produção, ou que bloqueiam as fases seguintes. 
   - [ ] **Fora do escopo:**
     - a exclusão da escola inteira no fim do contrato (operador devolve ou elimina);
     - a entrega dos arquivos de digitalização e áudio no pedido de acesso;
-    - o pedido feito pelo próprio aluno ou responsável. Hoje a família pede à escola, e a administração executa. O portal dos responsáveis é a F4-02.
+    - o pedido feito pelo próprio aluno ou responsável. Hoje a família pede à escola, e a administração executa. O portal dos responsáveis (F4-02) mostra o que a escola libera, mas não recebe pedidos de direitos do titular.
   - [x] **Anonimizado fora das listas de ação (decisão de 04/12/2026, "esconde").** O aluno anonimizado continua na turma e no registro escolar: notas, médias da turma, diagnóstico da turma, histórico e a foto gravada das intervenções. Ele sai do que pede ação:
     - lista de alunos em atenção (e, por ela, recuperação e intervenção);
     - seletor "Quem recebe" e o contador;

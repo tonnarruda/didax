@@ -7,6 +7,7 @@ import AICreditsCard from '../components/AICreditsCard.jsx'
 import { PanelError, PanelLoading } from '../components/PanelState.jsx'
 import TeacherCreditsCard from '../components/TeacherCreditsCard.jsx'
 import StudentPrivacy from '../components/StudentPrivacy.jsx'
+import GuardianPortalSettings from '../components/GuardianPortalSettings.jsx'
 import TermSettings from '../components/TermSettings.jsx'
 import { Banner, Field, Spinner } from '../components/ui.jsx'
 import { useAsync } from '../hooks/useAsync.js'
@@ -38,6 +39,11 @@ function settingsTabs({ isCoordinator, role }) {
       key: 'dados-alunos',
       label: 'Dados de alunos',
       intro: 'Pedidos de acesso e de exclusão de dados de alunos (LGPD), e a finalidade de cada dado.',
+    })
+    tabs.push({
+      key: 'responsaveis',
+      label: 'Portal dos responsáveis',
+      intro: 'O que os responsáveis veem sobre os alunos e quem é responsável por quem.',
     })
   }
   if (isCoordinator) {
@@ -131,6 +137,7 @@ export default function SettingsPage() {
         {active.key === 'creditos' && (user?.role === 'professor' ? <TeacherCreditsCard /> : <AICreditsCard />)}
         {active.key === 'ano-letivo' && <TermSettings />}
         {active.key === 'dados-alunos' && <StudentPrivacy />}
+        {active.key === 'responsaveis' && <GuardianPortalSettings />}
       </div>
     </div>
   )

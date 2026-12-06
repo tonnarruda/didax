@@ -15,6 +15,11 @@ export function isStudentPath(pathname = '') {
   return pathname === '/aluno' || pathname.startsWith('/aluno/')
 }
 
+/** Indica se a URL atual é do portal dos responsáveis (F4-02). */
+export function isGuardianPath(pathname = '') {
+  return pathname === '/responsavel' || pathname.startsWith('/responsavel/')
+}
+
 /**
  * Área derivada do pathname.
  * @param {string} pathname
@@ -22,6 +27,7 @@ export function isStudentPath(pathname = '') {
  */
 export function areaFromPath(pathname = '') {
   if (isStudentPath(pathname)) return 'aluno'
+  if (isGuardianPath(pathname)) return 'responsavel'
   if (isCoordinatorPath(pathname)) return 'coordenador'
   if (isDirectorPath(pathname)) return 'diretor'
   return 'professor'

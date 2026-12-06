@@ -29,6 +29,7 @@ import (
 	appcredits "github.com/tonnarruda/didax/backend/internal/app/credits"
 	appfluency "github.com/tonnarruda/didax/backend/internal/app/fluency"
 	"github.com/tonnarruda/didax/backend/internal/app/gradebook"
+	appguardians "github.com/tonnarruda/didax/backend/internal/app/guardians"
 	"github.com/tonnarruda/didax/backend/internal/app/home"
 	appidentity "github.com/tonnarruda/didax/backend/internal/app/identity"
 	appinterventions "github.com/tonnarruda/didax/backend/internal/app/interventions"
@@ -453,6 +454,15 @@ func runWithContext(rootCtx context.Context) error {
 			recoverySvc.WithCatalog(bnccCatalog)
 		}
 	}
+	// Portal dos responsáveis (F4-02): vínculos e o que a escola libera.
+	var guardiansSvc *appguardians.Service
+	if gr, ok := repo.(ports.GuardianRepository); ok && idsvc != nil {
+		guardiansSvc = appguardians.New(gr, classRepo, userDir, idsvc, clock, ids).
+			WithReaders(gradebookSvc, assessmentsSvc, correctionsSvc)
+		if historySvc != nil {
+			guardiansSvc.WithAudit(historySvc)
+		}
+	}
 	apiHandler := httpapi.NewServer(httpapi.Deps{
 		Plans: svc, Classes: classesSvc, Settings: settingsSvc, Calendar: calendarSvc,
 		Questions: questionsSvc, Assessments: assessmentsSvc,
@@ -461,7 +471,7 @@ func runWithContext(rootCtx context.Context) error {
 		Home: homeSvc, Notifications: notificationsSvc, Identity: idsvc,
 		Backoffice: backofficeSvc, Terms: termsSvc, Gradebook: gradebookSvc,
 		Credits: creditsSvc, History: historySvc, Privacy: privacySvc, Observations: observationsSvc,
-		Recovery: recoverySvc, Interventions: interventionsSvc,
+		Recovery: recoverySvc, Interventions: interventionsSvc, Guardians: guardiansSvc,
 		Ops: opsSvc, OpsRecorder: opsRecorder, Ping: ping,
 	}, auth, log, bnccCatalog)
 	apiHandler.ConfigureSecurity(!prod, prod)

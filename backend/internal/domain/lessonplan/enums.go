@@ -46,11 +46,14 @@ const (
 	// só leitura da escola inteira (D3). Quem gerencia é o administrador.
 	RoleDirector Role = "diretor"
 	RoleStudent  Role = "aluno"
+	// RoleGuardian é o responsável pelo aluno (F4-02). Fora da matriz de
+	// permissões: só alcança o portal (lista branca no servidor HTTP).
+	RoleGuardian Role = "responsavel"
 )
 
 func (r Role) Valid() bool {
 	switch r {
-	case RoleProfessor, RoleCoordinator, RoleAdmin, RoleDirector, RoleStudent:
+	case RoleProfessor, RoleCoordinator, RoleAdmin, RoleDirector, RoleStudent, RoleGuardian:
 		return true
 	}
 	return false

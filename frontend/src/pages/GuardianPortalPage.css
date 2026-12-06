@@ -1,0 +1,77 @@
+/* Portal dos responsáveis (F4-02). */
+.gp {
+  min-height: 100vh;
+  background: var(--surface-page);
+}
+
+.gp__bar {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  padding: 12px 24px;
+  background: var(--surface);
+  border-bottom: 1px solid var(--border-soft);
+}
+
+.gp__bar .logo {
+  height: 32px;
+  width: auto;
+}
+
+.gp__title {
+  flex: 1;
+  color: var(--text-strong);
+  font-weight: var(--w-semibold);
+  font-size: 15px;
+}
+
+.gp__user {
+  color: var(--text-muted);
+  font-size: 13.5px;
+}
+
+.gp__main {
+  max-width: 1080px;
+  margin: 0 auto;
+  padding: 24px;
+}
+
+.gp__notice,
+.gp__hint {
+  margin: 0 0 12px;
+  color: var(--text-muted);
+  font-size: 13px;
+  line-height: 1.45;
+}
+
+.gp__sub {
+  display: block;
+  margin-top: 2px;
+  color: var(--text-muted);
+  font-size: 12px;
+}
+
+.gp__table .num {
+  text-align: right;
+}
+
+@media (max-width: 700px) {
+  .gp__bar {
+    flex-wrap: wrap;
+    padding: 10px 16px;
+    gap: 8px 12px;
+  }
+
+  .gp__title {
+    order: 3;
+    flex-basis: 100%;
+  }
+
+  .gp__user {
+    margin-left: auto;
+  }
+
+  .gp__main {
+    padding: 16px;
+  }
+}

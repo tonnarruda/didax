@@ -23,6 +23,9 @@ export const HISTORY_ACTION = {
   'intervencao.situacao': 'Mudou a situação de uma intervenção',
   'intervencao.atividade': 'Mudou as atividades de uma intervenção',
   'gestao.relatorio_executivo': 'Gerou o relatório executivo',
+  'responsavel.portal': 'Mudou o que o portal dos responsáveis mostra',
+  'responsavel.vincular': 'Vinculou um responsável a um aluno',
+  'responsavel.revogar': 'Revogou o vínculo de um responsável',
 }
 
 export const HISTORY_GROUPS = [
