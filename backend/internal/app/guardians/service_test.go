@@ -3,6 +3,7 @@ package guardians
 import (
 	"context"
 	"errors"
+	"fmt"
 	"strings"
 	"testing"
 	"time"
@@ -18,6 +19,7 @@ import (
 	"github.com/tonnarruda/didax/backend/internal/domain/correction"
 	domainid "github.com/tonnarruda/didax/backend/internal/domain/identity"
 	"github.com/tonnarruda/didax/backend/internal/domain/lessonplan"
+	"github.com/tonnarruda/didax/backend/internal/domain/term"
 	"github.com/tonnarruda/didax/backend/internal/pkg/sys"
 )
 
@@ -344,11 +346,11 @@ func TestActivitiesAndGradesAreTheStudentsMinimal(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(grades) != 1 || grades[0].Score != "8,0" || grades[0].Title != "Avaliação A1" {
+	if len(grades.Items) != 1 || grades.Items[0].Score != "8,0" || grades.Items[0].Title != "Avaliação A1" || grades.Items[0].PeriodID != "2026-4" {
 		t.Fatalf("notas da Bia: %+v", grades)
 	}
 	// Envio sem nota não aparece como nota.
-	if g, _ := f.svc.Grades(ctx, caio, "s2"); len(g) != 0 {
+	if g, _ := f.svc.Grades(ctx, caio, "s2"); len(g.Items) != 0 {
 		t.Fatalf("nota pendente do Caio: %+v", g)
 	}
 }
@@ -411,5 +413,87 @@ func TestReissueInviteOnlyWhilePending(t *testing.T) {
 	r2 := f.link(t, "ativo@x.br", "", "cls_7a", "s1")
 	if _, err := f.svc.ReissueInvite(ctx, admin, r2.Link.ID); code(err) != lessonplan.CodeConflict {
 		t.Fatalf("ativo: %v", err)
+	}
+}
+
+// fakeTerms é o ano letivo da escola com um nome próprio no 1º período de
+// 2026, para provar que o nome da aba vem da configuração da escola.
+type fakeTerms struct{ years []int }
+
+func (f *fakeTerms) ForTenant(_ context.Context, tenantID string, year int) (*term.Term, error) {
+	f.years = append(f.years, year)
+	t := term.Default(tenantID, year)
+	if year == 2026 {
+		t.Periods[0].Name = "1º bim (escola)"
+	}
+	return t, nil
+}
+
+func TestGradesAreSplitByPeriod(t *testing.T) {
+	f := newFixture(t)
+	ctx := context.Background()
+	terms := &fakeTerms{}
+	f.svc.WithTerms(terms)
+	f.enable(t, all)
+	bia := guardianActor(f.link(t, "mae.bia@x.br", "Mãe da Bia", "cls_7a", "s1").Link.GuardianID)
+
+	at := func(y int, m time.Month, d int) time.Time { return time.Date(y, m, d, 15, 0, 0, 0, time.UTC) }
+	add := func(id, period string, created time.Time, score float64) {
+		a := &assessment.Assessment{ID: id, TenantID: tenant, OwnerID: "usr_ana", Title: "Avaliação " + id, Subject: "Ciências",
+			ClassIDs: []string{"cls_7a"}, Status: assessment.StatusPublished, Kind: assessment.KindExam, PeriodID: period, CreatedAt: created, UpdatedAt: created}
+		if err := f.mem.InsertAssessment(ctx, a); err != nil {
+			t.Fatal(err)
+		}
+		sub := &correction.Submission{ID: "sub_" + id, TenantID: tenant, OwnerID: "usr_ana", AssessmentID: id, ClassID: "cls_7a",
+			StudentID: "s1", StudentName: "Bia", Status: correction.StatusGraded, Score: &score, CreatedAt: created, UpdatedAt: created}
+		if err := f.mem.InsertSubmission(ctx, sub); err != nil {
+			t.Fatal(err)
+		}
+	}
+	add("P2", "2026-2", at(2026, 5, 10), 7)
+	add("P2b", "2026-2", at(2026, 6, 1), 6.5)
+	// Antiga, sem período gravado: vale a data de criação (10/03 → 1º bimestre).
+	add("OLD", "", at(2026, 3, 10), 9)
+	// De outro ano: entra como aba própria, com o ano no nome.
+	add("Y25", "2025-3", at(2025, 8, 20), 5)
+
+	g, err := f.svc.Grades(ctx, bia, "s1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if g.Current != "2026-4" {
+		t.Fatalf("período atual = %q, quero 2026-4 (05/12/2026)", g.Current)
+	}
+	got := []string{}
+	for _, p := range g.Periods {
+		got = append(got, fmt.Sprintf("%s|%s|%d", p.ID, p.Name, p.Count))
+	}
+	want := []string{"2025-3|3º bimestre de 2025|1", "2026-1|1º bim (escola)|1", "2026-2|2º bimestre|2", "2026-3|3º bimestre|0", "2026-4|4º bimestre|1"}
+	if strings.Join(got, ";") != strings.Join(want, ";") {
+		t.Fatalf("abas:\n got %v\nwant %v", got, want)
+	}
+	period := map[string]string{}
+	for _, it := range g.Items {
+		period[it.AssessmentID] = it.PeriodID
+	}
+	if period["OLD"] != "2026-1" || period["P2"] != "2026-2" || period["P2b"] != "2026-2" || period["Y25"] != "2025-3" || period["A1"] != "2026-4" {
+		t.Fatalf("período de cada nota: %v", period)
+	}
+	// O ano letivo é lido uma vez por ano consultado.
+	if len(terms.years) != 2 {
+		t.Fatalf("anos lidos: %v", terms.years)
+	}
+}
+
+func TestGradesWithoutTermsUseDefaultBimesters(t *testing.T) {
+	f := newFixture(t)
+	f.enable(t, all)
+	bia := guardianActor(f.link(t, "mae.bia@x.br", "Mãe da Bia", "cls_7a", "s1").Link.GuardianID)
+	g, err := f.svc.Grades(context.Background(), bia, "s1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(g.Periods) != 4 || g.Periods[0].Name != "1º bimestre" || g.Periods[3].Count != 1 || g.Periods[0].Count != 0 {
+		t.Fatalf("abas padrão: %+v", g.Periods)
 	}
 }

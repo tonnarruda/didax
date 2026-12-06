@@ -458,7 +458,8 @@ func runWithContext(rootCtx context.Context) error {
 	var guardiansSvc *appguardians.Service
 	if gr, ok := repo.(ports.GuardianRepository); ok && idsvc != nil {
 		guardiansSvc = appguardians.New(gr, classRepo, userDir, idsvc, clock, ids).
-			WithReaders(gradebookSvc, assessmentsSvc, correctionsSvc)
+			WithReaders(gradebookSvc, assessmentsSvc, correctionsSvc).
+			WithTerms(termsSvc)
 		if historySvc != nil {
 			guardiansSvc.WithAudit(historySvc)
 		}

@@ -169,36 +169,9 @@
   flex: 1 1 auto;
 }
 
+/* Seções da turma (components/Tabs.jsx): só o espaço em volta. */
 .class-tabs {
-  display: flex;
-  gap: 4px;
   margin: 12px 0 16px;
-  padding: 0 2px;
-  border-bottom: 1px solid var(--border-soft);
-  overflow-x: auto;
-}
-
-.class-tabs__item {
-  flex: 0 0 auto;
-  padding: 12px 14px;
-  border: 0;
-  border-bottom: 2px solid transparent;
-  background: transparent;
-  color: var(--text-muted);
-  font: inherit;
-  font-size: 13.5px;
-  font-weight: var(--w-medium);
-  white-space: nowrap;
-}
-
-.class-tabs__item:hover {
-  color: var(--text-strong);
-}
-
-.class-tabs__item--on {
-  color: var(--didax-primary);
-  font-weight: var(--w-semibold);
-  border-bottom-color: var(--didax-violet);
 }
 
 .class-panel {

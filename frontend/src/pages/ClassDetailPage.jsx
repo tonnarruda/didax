@@ -37,6 +37,7 @@ import { classAssessmentHistory } from '../lib/classHistory.js'
 import { getTerm } from '../api/terms.js'
 import { WEEKDAYS, scheduleLabel } from '../lib/schedule.js'
 import { useConfirm } from '../components/Confirm.jsx'
+import { Tabs } from '../components/Tabs.jsx'
 
 const MATERIAL_TYPE = { slides: 'Slides', worksheet: 'Folha de atividades', other: 'Outro' }
 
@@ -384,18 +385,8 @@ export default function ClassDetailPage() {
           </div>
         )}
 
-        <nav className="class-tabs" aria-label="Seções da turma">
-          {TABS.filter((t) => !(t.staffOnly && isStudent)).map((t) => (
-            <button
-              key={t.id}
-              type="button"
-              className={`class-tabs__item${tab === t.id ? ' class-tabs__item--on' : ''}`}
-              onClick={() => setTab(t.id)}
-            >
-              {t.label}
-            </button>
-          ))}
-        </nav>
+        <Tabs tabs={TABS.filter((t) => !(t.staffOnly && isStudent)).map((t) => ({ id: t.id, label: t.label }))} active={tab} onChange={setTab}
+          idPrefix="turma" label="Seções da turma" panels={false} className="class-tabs" />
 
         {feedback && (
           <Banner

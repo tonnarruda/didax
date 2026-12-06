@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 
 import { parseInviteToken } from './invite.js'
-import { accessLabel, activityStatus, inviteURL, kindLabel, linkErrors, linksSummary, NEVER_SHOWN, visibleSections } from './guardians.js'
+import { accessLabel, activityStatus, defaultGradePeriod, gradesIn, inviteURL, kindLabel, linkErrors, linksSummary, NEVER_SHOWN, visibleSections } from './guardians.js'
 
 test('rótulos', () => {
   assert.equal(accessLabel('pending'), 'Convite pendente')
@@ -32,4 +32,27 @@ test('formulário de vínculo', () => {
   assert.deepEqual(Object.keys(linkErrors({})).sort(), ['class_id', 'guardian_email', 'relationship', 'student_id'])
   assert.equal(linkErrors({ class_id: 'c', student_id: 's', guardian_email: 'sem-arroba', relationship: 'mae' }).guardian_email, 'E-mail inválido.')
   assert.deepEqual(linkErrors({ class_id: 'c', student_id: 's', guardian_email: ' mae@x.com.br ', relationship: 'mae' }), {})
+})
+
+test('aba de notas que abre primeiro', () => {
+  const p = (id, count) => ({ id, name: id, count })
+  // Bimestre de hoje com nota: abre nele.
+  assert.equal(defaultGradePeriod({ current: '2026-3', periods: [p('2026-1', 2), p('2026-2', 1), p('2026-3', 1), p('2026-4', 0)] }), '2026-3')
+  // Bimestre de hoje ainda sem nota: abre no anterior mais recente com nota, não no 1º.
+  assert.equal(defaultGradePeriod({ current: '2026-3', periods: [p('2026-1', 2), p('2026-2', 1), p('2026-3', 0), p('2026-4', 0)] }), '2026-2')
+  // Pula o anterior vazio, mas nunca abre no futuro.
+  assert.equal(defaultGradePeriod({ current: '2026-3', periods: [p('2026-1', 2), p('2026-2', 0), p('2026-3', 0), p('2026-4', 3)] }), '2026-1')
+  // Nenhuma nota: o de hoje.
+  assert.equal(defaultGradePeriod({ current: '2026-2', periods: [p('2026-1', 0), p('2026-2', 0)] }), '2026-2')
+  // Ano anterior com nota e o atual vazio: abre no do ano anterior.
+  assert.equal(defaultGradePeriod({ current: '2026-1', periods: [p('2025-4', 1), p('2026-1', 0), p('2026-2', 0)] }), '2025-4')
+  assert.equal(defaultGradePeriod({ periods: [] }), '')
+  assert.equal(defaultGradePeriod(undefined), '')
+})
+
+test('notas de um período', () => {
+  const view = { items: [{ assessment_id: 'a', period_id: '2026-2' }, { assessment_id: 'b', period_id: '2026-1' }, { assessment_id: 'c', period_id: '2026-2' }] }
+  assert.deepEqual(gradesIn(view, '2026-2').map((g) => g.assessment_id), ['a', 'c'])
+  assert.deepEqual(gradesIn(view, '2026-4'), [])
+  assert.deepEqual(gradesIn(undefined, '2026-1'), [])
 })

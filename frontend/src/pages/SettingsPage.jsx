@@ -13,6 +13,7 @@ import { Banner, Field, Spinner } from '../components/ui.jsx'
 import { useAsync } from '../hooks/useAsync.js'
 import { useAuth } from '../hooks/useAuth.jsx'
 import { useRole } from '../hooks/useRole.jsx'
+import { Tabs } from '../components/Tabs.jsx'
 import './ModulePages.css'
 import './SettingsPage.css'
 
@@ -67,26 +68,13 @@ export default function SettingsPage() {
   // O selo de créditos do topo ainda leva a #creditos-ia: abre a aba certa.
   const wanted = params.get('aba') || (hash === '#creditos-ia' ? 'creditos' : null)
   const active = tabs.find((t) => t.key === wanted) ?? tabs[0]
-  const tabRefs = useRef({})
-
-  const select = (key, focus = false) => {
+  const select = (key) => {
     setParams((p) => {
       const next = new URLSearchParams(p)
       if (key === tabs[0].key) next.delete('aba')
       else next.set('aba', key)
       return next
     })
-    if (focus) tabRefs.current[key]?.focus()
-  }
-
-  // Setas, Home e End movem entre as abas (padrão WAI-ARIA de abas).
-  const onTabKey = (event) => {
-    const i = tabs.findIndex((t) => t.key === active.key)
-    const moves = { ArrowRight: i + 1, ArrowLeft: i - 1, Home: 0, End: tabs.length - 1 }
-    if (!(event.key in moves)) return
-    event.preventDefault()
-    const next = tabs[(moves[event.key] + tabs.length) % tabs.length]
-    select(next.key, true)
   }
 
   return (
@@ -101,29 +89,7 @@ export default function SettingsPage() {
       </header>
 
       {tabs.length > 1 && (
-        <div className="settings-tabs" role="tablist" aria-label="Seções das configurações" onKeyDown={onTabKey}>
-          {tabs.map((t) => {
-            const selected = t.key === active.key
-            return (
-              <button
-                key={t.key}
-                ref={(el) => {
-                  tabRefs.current[t.key] = el
-                }}
-                type="button"
-                role="tab"
-                id={`settings-tab-${t.key}`}
-                aria-controls={`settings-panel-${t.key}`}
-                aria-selected={selected}
-                tabIndex={selected ? 0 : -1}
-                className={`settings-tabs__tab${selected ? ' settings-tabs__tab--active' : ''}`}
-                onClick={() => select(t.key)}
-              >
-                {t.label}
-              </button>
-            )
-          })}
-        </div>
+        <Tabs tabs={tabs.map((t) => ({ id: t.key, label: t.label }))} active={active.key} onChange={select} idPrefix="settings" label="Seções das configurações" />
       )}
 
       <div

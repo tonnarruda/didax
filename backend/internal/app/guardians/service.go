@@ -22,6 +22,7 @@ import (
 
 	"github.com/tonnarruda/didax/backend/internal/app/gradebook"
 	appidentity "github.com/tonnarruda/didax/backend/internal/app/identity"
+	appterms "github.com/tonnarruda/didax/backend/internal/app/terms"
 	"github.com/tonnarruda/didax/backend/internal/domain/access"
 	"github.com/tonnarruda/didax/backend/internal/domain/assessment"
 	"github.com/tonnarruda/didax/backend/internal/domain/audit"
@@ -30,6 +31,7 @@ import (
 	"github.com/tonnarruda/didax/backend/internal/domain/guardian"
 	domainid "github.com/tonnarruda/didax/backend/internal/domain/identity"
 	"github.com/tonnarruda/didax/backend/internal/domain/lessonplan"
+	"github.com/tonnarruda/didax/backend/internal/domain/term"
 	"github.com/tonnarruda/didax/backend/internal/pkg/sys"
 	"github.com/tonnarruda/didax/backend/internal/ports"
 )
@@ -61,6 +63,11 @@ type Submissions interface {
 	List(ctx context.Context, actor lessonplan.Actor, filter ports.CorrectionFilter) ([]*correction.Submission, error)
 }
 
+// Terms é o ano letivo da escola: os períodos (bimestres) que separam as notas.
+type Terms interface {
+	ForTenant(ctx context.Context, tenantID string, year int) (*term.Term, error)
+}
+
 // Service é o portal dos responsáveis.
 type Service struct {
 	repo        ports.GuardianRepository
@@ -70,6 +77,7 @@ type Service struct {
 	reports     ReportCards
 	assessments Assessments
 	submissions Submissions
+	terms       Terms
 	audit       ports.AuditRecorder
 	clock       sys.Clock
 	ids         sys.IDGen
@@ -83,6 +91,12 @@ func New(repo ports.GuardianRepository, classes ports.ClassRepository, users Use
 // WithReaders liga o que o portal mostra.
 func (s *Service) WithReaders(r ReportCards, a Assessments, sub Submissions) *Service {
 	s.reports, s.assessments, s.submissions = r, a, sub
+	return s
+}
+
+// WithTerms liga o ano letivo da escola. Sem ele, valem os 4 bimestres padrão.
+func (s *Service) WithTerms(t Terms) *Service {
+	s.terms = t
 	return s
 }
 
@@ -649,12 +663,32 @@ type Grade struct {
 	Title        string    `json:"title"`
 	Subject      string    `json:"subject"`
 	ClassName    string    `json:"class_name"`
+	PeriodID     string    `json:"period_id"`
 	Score        string    `json:"score"`
 	GradedAt     time.Time `json:"graded_at"`
 }
 
-// Grades lista as notas das correções concluídas do aluno.
-func (s *Service) Grades(ctx context.Context, actor lessonplan.Actor, studentID string) ([]Grade, error) {
+// GradePeriod é uma aba da seção de notas: um período letivo e quantas
+// notas caem nele.
+type GradePeriod struct {
+	ID    string `json:"id"`
+	Name  string `json:"name"`
+	Count int    `json:"count"`
+}
+
+// Grades é a seção de notas separada por período: os períodos do ano letivo
+// atual (com ou sem nota), os de anos anteriores que tenham nota, e o período
+// de hoje.
+type Grades struct {
+	Periods []GradePeriod `json:"periods"`
+	Current string        `json:"current"`
+	Items   []Grade       `json:"items"`
+}
+
+// Grades lista as notas das correções concluídas do aluno, cada uma no seu
+// período: o gravado na avaliação ou, nas antigas, o da data de criação (o
+// mesmo critério do boletim).
+func (s *Service) Grades(ctx context.Context, actor lessonplan.Actor, studentID string) (*Grades, error) {
 	sa, _, err := s.studentActor(ctx, actor, studentID, guardian.SectionGrades)
 	if err != nil {
 		return nil, err
@@ -678,24 +712,98 @@ func (s *Service) Grades(ctx context.Context, actor lessonplan.Actor, studentID 
 	if err != nil {
 		return nil, err
 	}
-	out := []Grade{}
+	today := s.clock.Now().In(appterms.Location)
+	termOf := s.termCache(ctx, actor.TenantID)
+	current, err := termOf(today.Year())
+	if err != nil {
+		return nil, err
+	}
+	out := &Grades{Current: current.PeriodAt(today).ID, Items: []Grade{}}
+	count := map[string]int{}
 	for _, sub := range subs {
 		a := byID[sub.AssessmentID]
 		// Só a correção concluída de uma avaliação que o aluno vê.
 		if sub.Status != correction.StatusGraded || sub.Score == nil || a == nil {
 			continue
 		}
-		g := Grade{AssessmentID: a.ID, Title: a.Title, Subject: a.Subject, Score: fmtScore(*sub.Score), GradedAt: sub.UpdatedAt}
+		pid := a.PeriodID
+		if pid == "" {
+			at := a.CreatedAt.In(appterms.Location)
+			t, err := termOf(at.Year())
+			if err != nil {
+				return nil, err
+			}
+			pid = t.PeriodAt(at).ID
+		}
+		g := Grade{AssessmentID: a.ID, Title: a.Title, Subject: a.Subject, PeriodID: pid, Score: fmtScore(*sub.Score), GradedAt: sub.UpdatedAt}
 		if c := classes[sub.ClassID]; c != nil {
 			g.ClassName = c.Name
 			if subj, ok := gradebook.SubjectOf(c, a); ok {
 				g.Subject = subj
 			}
 		}
-		out = append(out, g)
+		count[pid]++
+		out.Items = append(out.Items, g)
 	}
-	sort.SliceStable(out, func(i, j int) bool { return out[i].GradedAt.After(out[j].GradedAt) })
+	sort.SliceStable(out.Items, func(i, j int) bool { return out.Items[i].GradedAt.After(out.Items[j].GradedAt) })
+
+	// Abas: todos os períodos do ano atual; de outros anos, só os com nota.
+	seen := map[string]bool{}
+	for _, p := range current.Periods {
+		out.Periods = append(out.Periods, GradePeriod{ID: p.ID, Name: p.Name, Count: count[p.ID]})
+		seen[p.ID] = true
+	}
+	for pid, n := range count {
+		if seen[pid] {
+			continue
+		}
+		name := pid
+		if year, ok := term.YearOfPeriod(pid); ok {
+			if t, err := termOf(year); err == nil {
+				if p, ok := t.Period(pid); ok {
+					name = p.Name
+				}
+			}
+			name = fmt.Sprintf("%s de %d", name, year)
+		}
+		out.Periods = append(out.Periods, GradePeriod{ID: pid, Name: name, Count: n})
+	}
+	sort.SliceStable(out.Periods, func(i, j int) bool { return periodBefore(out.Periods[i].ID, out.Periods[j].ID) })
 	return out, nil
+}
+
+// termCache lê o ano letivo da escola uma vez por ano consultado.
+func (s *Service) termCache(ctx context.Context, tenantID string) func(year int) (*term.Term, error) {
+	cache := map[int]*term.Term{}
+	return func(year int) (*term.Term, error) {
+		if t := cache[year]; t != nil {
+			return t, nil
+		}
+		t := term.Default(tenantID, year)
+		if s.terms != nil {
+			var err error
+			if t, err = s.terms.ForTenant(ctx, tenantID, year); err != nil {
+				return nil, err
+			}
+		}
+		cache[year] = t
+		return t, nil
+	}
+}
+
+// periodBefore ordena IDs "AAAA-N" por ano e posição (2026-10 não existe:
+// são no máximo 6 períodos, mas a conta é numérica de qualquer forma).
+func periodBefore(a, b string) bool {
+	var ya, na, yb, nb int
+	_, errA := fmt.Sscanf(a, "%d-%d", &ya, &na)
+	_, errB := fmt.Sscanf(b, "%d-%d", &yb, &nb)
+	if errA != nil || errB != nil {
+		return a < b
+	}
+	if ya != yb {
+		return ya < yb
+	}
+	return na < nb
 }
 
 func fmtScore(v float64) string {

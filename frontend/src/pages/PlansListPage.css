@@ -84,50 +84,17 @@
 
 /* ------------------------------------------------------------------ abas ---- */
 
+/* Abas por situação (components/Tabs.jsx) e, à direita, a ação da aba; a linha de baixo é da fileira. */
 .plans__tabs-row {
   display: flex;
-  align-items: center;
+  align-items: flex-end;
   justify-content: space-between;
   gap: 14px;
-  padding-bottom: 10px;
-  border-bottom: 1px solid var(--border-soft);
+  border-bottom: 1px solid var(--border);
 }
 
-.plans__tabs {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 4px;
-}
-
-.plans__tab {
-  display: inline-flex;
-  align-items: center;
-  gap: 7px;
-  padding: 7px 12px;
-  border-radius: var(--r-sm);
-  color: var(--text-muted);
-  font-size: 13px;
-  font-weight: var(--w-medium);
-  white-space: nowrap;
-}
-
-.plans__tab:hover {
-  background: #f7f6fc;
-  color: var(--text-strong);
-}
-
-.plans__tab--active {
-  background: var(--didax-active-bg);
-  color: var(--didax-active);
-  font-weight: var(--w-semibold);
-}
-
-.plans__tab-count {
-  padding: 1px 7px;
-  border-radius: var(--r-pill);
-  background: rgba(255, 255, 255, 0.75);
-  font-size: 11.5px;
-  font-weight: var(--w-bold);
+.plans__tabs-row > :last-child:not(.tabs) {
+  margin-bottom: 6px;
 }
 
 .plans__view {

@@ -55,6 +55,74 @@
   text-align: right;
 }
 
+.gp__periods {
+  margin-bottom: 12px;
+}
+
+/*
+ * Celular: as tabelas do portal (atividades e notas) viram cartões, como na
+ * Gestão (F4-05). Achado na QA: a 375 px a coluna "Corrigida em" ficava
+ * escondida atrás de uma rolagem dentro do card.
+ */
+@media (max-width: 600px) {
+  .gp__table thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip: rect(0 0 0 0);
+  }
+
+  .gp__table,
+  .gp__table tbody,
+  .gp__table tr,
+  .gp__table td {
+    display: block;
+    width: 100%;
+  }
+
+  .gp__table tr {
+    padding: 10px 0;
+    border-bottom: 1px solid var(--border-soft);
+  }
+
+  .gp__table td,
+  .gp__table td + td {
+    display: flex;
+    justify-content: space-between;
+    align-items: baseline;
+    gap: 12px;
+    padding: 3px 0;
+    border: 0;
+    text-align: right;
+  }
+
+  .gp__table td::before {
+    content: attr(data-label);
+    flex: 0 0 auto;
+    color: var(--text-muted);
+    font-size: 12px;
+    text-align: left;
+  }
+
+  /* A 1ª célula é o título do cartão: sem rótulo, à esquerda. */
+  .gp__table td:first-child {
+    display: block;
+    padding-bottom: 6px;
+    color: var(--text-strong);
+    font-weight: var(--w-semibold);
+    text-align: left;
+  }
+
+  .gp__table td:first-child::before {
+    content: none;
+  }
+
+  .gp__table td:first-child .gp__sub {
+    font-weight: normal;
+  }
+}
+
 @media (max-width: 700px) {
   .gp__bar {
     flex-wrap: wrap;

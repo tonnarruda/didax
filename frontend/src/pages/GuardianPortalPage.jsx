@@ -5,9 +5,10 @@ import { getGuardianActivities, getGuardianGrades, getGuardianPortal, getGuardia
 import Logo from '../components/Logo.jsx'
 import { PanelEmpty, PanelError, PanelLoading } from '../components/PanelState.jsx'
 import ReportCardTable from '../components/ReportCardTable.jsx'
+import { TabPanel, Tabs } from '../components/Tabs.jsx'
 import { useAsync } from '../hooks/useAsync.js'
 import { useAuth } from '../hooks/useAuth.jsx'
-import { activityStatus, kindLabel, visibleSections } from '../lib/guardians.js'
+import { activityStatus, defaultGradePeriod, gradesIn, kindLabel, visibleSections } from '../lib/guardians.js'
 import './ModulePages.css'
 import './ReportsPage.css'
 import './DiagnosisPage.css'
@@ -81,18 +82,13 @@ export default function GuardianPortalPage() {
             ) : (
               <>
                 {sections.length > 1 && (
-                  <nav className="reports-tabs" role="tablist" aria-label="Seções">
-                    {sections.map((s) => (
-                      <button key={s.key} type="button" role="tab" aria-selected={current.key === s.key}
-                        className={`reports-tab${current.key === s.key ? ' reports-tab--active' : ''}`} onClick={() => setSection(s.key)}>
-                        {s.label}
-                      </button>
-                    ))}
-                  </nav>
+                  <Tabs tabs={sections.map((s) => ({ id: s.key, label: s.label }))} active={current.key} onChange={setSection} idPrefix="gp-sec" label="Seções" />
                 )}
-                {current.key === 'report_card' && <ReportCardSection key={student.student_id} studentId={student.student_id} />}
-                {current.key === 'activities' && <ActivitiesSection key={student.student_id} studentId={student.student_id} />}
-                {current.key === 'grades' && <GradesSection key={student.student_id} studentId={student.student_id} />}
+                <TabPanel idPrefix="gp-sec" id={current.key}>
+                  {current.key === 'report_card' && <ReportCardSection key={student.student_id} studentId={student.student_id} />}
+                  {current.key === 'activities' && <ActivitiesSection key={student.student_id} studentId={student.student_id} />}
+                  {current.key === 'grades' && <GradesSection key={student.student_id} studentId={student.student_id} />}
+                </TabPanel>
               </>
             )}
           </>
@@ -156,37 +152,52 @@ function ActivitiesSection({ studentId }) {
 
 function GradesSection({ studentId }) {
   const { data, error, loading, reload } = useAsync((signal) => getGuardianGrades(studentId, signal), { deps: [studentId] })
-  const items = data?.items ?? []
+  const [picked, setPicked] = useState('')
+  const periods = data?.periods ?? []
+  const total = data?.items?.length ?? 0
+  const period = periods.find((p) => p.id === picked) ?? periods.find((p) => p.id === defaultGradePeriod(data)) ?? null
+  const items = period ? gradesIn(data, period.id) : []
   return (
     <section className="card module-card" aria-label="Notas" data-testid="gp-grades">
       <h2 className="module-section-title">Notas</h2>
-      <p className="gp__hint">Só as correções concluídas pelo professor.</p>
+      <p className="gp__hint">Só as correções concluídas pelo professor, separadas por período do ano letivo.</p>
       {loading && !data && <PanelLoading rows={3} />}
       {error && <PanelError error={error} onRetry={reload} />}
-      {data && items.length === 0 && <PanelEmpty message="Nenhuma correção concluída ainda." />}
-      {items.length > 0 && (
-        <div className="reports-table__wrap">
-          <table className="reports-table gp__table">
-            <thead>
-              <tr>
-                <th scope="col">Avaliação</th>
-                <th scope="col">Disciplina</th>
-                <th scope="col" className="num">Nota</th>
-                <th scope="col">Corrigida em</th>
-              </tr>
-            </thead>
-            <tbody>
-              {items.map((g) => (
-                <tr key={g.assessment_id}>
-                  <td data-label="Avaliação">{g.title}<span className="gp__sub">{g.class_name}</span></td>
-                  <td data-label="Disciplina">{g.subject || '—'}</td>
-                  <td data-label="Nota" className="num"><strong>{g.score}</strong></td>
-                  <td data-label="Corrigida em">{new Date(g.graded_at).toLocaleDateString('pt-BR')}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
+      {data && total === 0 && <PanelEmpty message="Nenhuma correção concluída ainda." />}
+      {data && total > 0 && period && (
+        <>
+          <div className="gp__periods" data-testid="gp-grade-periods">
+            <Tabs tabs={periods.map((p) => ({ id: p.id, label: p.name, count: p.count }))} active={period.id} onChange={setPicked} idPrefix="gp-per" label="Períodos" />
+          </div>
+          <TabPanel idPrefix="gp-per" id={period.id}>
+            {items.length === 0 ? (
+              <PanelEmpty message={`Nenhuma nota no ${period.name.toLowerCase()} ainda.`} />
+            ) : (
+              <div className="reports-table__wrap">
+                <table className="reports-table gp__table">
+                  <thead>
+                    <tr>
+                      <th scope="col">Avaliação</th>
+                      <th scope="col">Disciplina</th>
+                      <th scope="col" className="num">Nota</th>
+                      <th scope="col">Corrigida em</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {items.map((g) => (
+                      <tr key={g.assessment_id}>
+                        <td data-label="Avaliação">{g.title}<span className="gp__sub">{g.class_name}</span></td>
+                        <td data-label="Disciplina">{g.subject || '—'}</td>
+                        <td data-label="Nota" className="num"><strong>{g.score}</strong></td>
+                        <td data-label="Corrigida em">{new Date(g.graded_at).toLocaleDateString('pt-BR')}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </TabPanel>
+        </>
       )}
     </section>
   )

@@ -44,6 +44,7 @@ import {
 } from '../lib/format.js'
 import { annualCardFact, annualSkills, scopeChip } from '../lib/annual.js'
 import { useClassNames } from '../hooks/useClassNames.js'
+import { Tabs } from '../components/Tabs.jsx'
 import './PlansListPage.css'
 
 /**
@@ -351,24 +352,18 @@ export default function PlansListPage() {
 
           {/* ------------------------------------------------------ abas --- */}
           <div className="plans__tabs-row">
-            <nav className="plans__tabs" aria-label="Filtrar por situação">
-              {TABS.map((t) => (
-                <button
-                  key={t.id}
-                  type="button"
-                  className={`plans__tab${t.id === tab ? ' plans__tab--active' : ''}`}
-                  onClick={() => update((p) => {
-                    if (t.id === 'todos') p.delete('tab')
-                    else p.set('tab', t.id)
-                  })}
-                >
-                  {t.label}
-                  {t.id === tab && data?.total !== undefined && (
-                    <span className="plans__tab-count">{data.total}</span>
-                  )}
-                </button>
-              ))}
-            </nav>
+            <Tabs
+              tabs={TABS.map((t) => ({ id: t.id, label: t.label, count: t.id === tab ? data?.total : undefined }))}
+              active={tab}
+              onChange={(id) => update((p) => {
+                if (id === 'todos') p.delete('tab')
+                else p.set('tab', id)
+              })}
+              idPrefix="situacao"
+              label="Filtrar por situação"
+              panels={false}
+              className="tabs--flush"
+            />
 
             {tab === 'lixeira' && visible.length > 0 && (
               <button

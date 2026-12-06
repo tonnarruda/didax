@@ -57,6 +57,7 @@ import './PlanEditorPage.css'
 import { useAIBlocked, useCreditCheck } from '../hooks/useAICredits.jsx'
 import AICost from '../components/AICost.jsx'
 import { useConfirm } from '../components/Confirm.jsx'
+import { Tabs } from '../components/Tabs.jsx'
 
 /** Ações de IA do PRD §10. */
 const AI_ACTIONS = [
@@ -819,18 +820,7 @@ export default function PlanEditorPage() {
           )}
 
           {!isAnnual && (
-          <nav className="ie-tabs" aria-label="Abas do plano">
-            {IE_TABS.map((t) => (
-              <button
-                key={t.id}
-                type="button"
-                className={`ie-tabs__item${tab === t.id ? ' ie-tabs__item--on' : ''}`}
-                onClick={() => setTab(t.id)}
-              >
-                {t.label}
-              </button>
-            ))}
-          </nav>
+          <Tabs tabs={IE_TABS.map((t) => ({ id: t.id, label: t.label }))} active={tab} onChange={setTab} idPrefix="ie" label="Abas do plano" panels={false} className="ie-tabs" />
           )}
 
           <div className="ie-workspace">

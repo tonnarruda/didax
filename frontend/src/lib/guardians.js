@@ -72,3 +72,23 @@ export function linkErrors(form) {
   if (!form.relationship) e.relationship = 'Escolha o parentesco.'
   return e
 }
+
+/**
+ * Aba de notas que abre primeiro: o período de hoje, se já tem nota; senão o
+ * mais recente antes dele que tenha nota (no começo do bimestre o responsável
+ * vê o que acabou de fechar, não uma aba vazia); sem nota nenhuma, o de hoje.
+ */
+export function defaultGradePeriod(view) {
+  const periods = view?.periods ?? []
+  if (periods.length === 0) return ''
+  const idx = periods.findIndex((p) => p.id === view.current)
+  const upTo = idx >= 0 ? periods.slice(0, idx + 1) : periods
+  const withGrades = upTo.filter((p) => p.count > 0)
+  if (withGrades.length) return withGrades[withGrades.length - 1].id
+  return idx >= 0 ? periods[idx].id : periods[periods.length - 1].id
+}
+
+/** As notas de um período, na ordem em que vieram (mais recentes primeiro). */
+export function gradesIn(view, periodId) {
+  return (view?.items ?? []).filter((g) => g.period_id === periodId)
+}

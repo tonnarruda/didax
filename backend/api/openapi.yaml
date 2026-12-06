@@ -453,10 +453,41 @@ paths:
     get:
       tags: [Responsáveis]
       summary: Notas das correções concluídas do aluno vinculado
-      description: F4-02. Avaliação, disciplina, nota e data. Sem devolutiva, respostas nem pontos por questão.
+      description: |
+        F4-02. Avaliação, disciplina, nota, data e período. Sem devolutiva, respostas nem pontos por questão.
+        As notas vêm separadas por período (as abas do portal): `periods` traz todos os períodos do ano
+        letivo atual, com ou sem nota, e os de anos anteriores que tenham nota (com o ano no nome);
+        `current` é o período de hoje. Avaliação sem período gravado vale o da data de criação, como no boletim.
       parameters: [{ name: id, in: path, required: true, schema: { type: string } }]
       responses:
-        '200': { description: Notas, content: { application/json: { schema: { type: object } } } }
+        '200':
+          description: Notas por período
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  current: { type: string, example: '2026-4' }
+                  periods:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        id: { type: string, example: '2026-2' }
+                        name: { type: string, example: '2º bimestre' }
+                        count: { type: integer }
+                  items:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        assessment_id: { type: string }
+                        title: { type: string }
+                        subject: { type: string }
+                        class_name: { type: string }
+                        period_id: { type: string }
+                        score: { type: string, example: '8,0' }
+                        graded_at: { type: string, format: date-time }
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
 

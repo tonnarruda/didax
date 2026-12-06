@@ -62,31 +62,6 @@
   color: #1f7a3f;
 }
 
-/* Seis relatórios (F1-12). */
-.reports-tabs {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 4px;
-  border-bottom: 1px solid var(--border);
-}
-
-.reports-tab {
-  padding: 8px 14px;
-  border: 0;
-  border-bottom: 2px solid transparent;
-  background: none;
-  color: var(--text-muted);
-  font: inherit;
-  font-size: 14px;
-  cursor: pointer;
-}
-
-.reports-tab--active {
-  border-bottom-color: var(--didax-primary, #5138cd);
-  color: var(--text-strong);
-  font-weight: var(--w-semibold);
-}
-
 .reports-filters {
   flex-wrap: wrap;
   align-items: flex-end;

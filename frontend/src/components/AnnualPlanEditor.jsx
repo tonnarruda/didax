@@ -1,5 +1,6 @@
 import { useState } from 'react'
 
+import { Tabs } from './Tabs.jsx'
 import { EditableList } from './ui.jsx'
 import { IconPlus, IconSparkles, IconTrash } from './icons/Icons.jsx'
 import { annualTotals, isSinglePeriod, periodKind, periodLessons, periodsLabel } from '../lib/annual.js'
@@ -96,24 +97,11 @@ export default function AnnualPlanEditor({ draft, patch, readOnly, onGenerateLes
         )}
       </section>
 
-      <nav className="ap-periods" role="tablist" aria-label="Períodos do ano">
-        {annual.periods.map((p, i) => (
-          <button
-            key={i}
-            type="button"
-            role="tab"
-            aria-selected={i === idx}
-            className={`ap-periods__tab${i === idx ? ' ap-periods__tab--on' : ''}`}
-            onClick={() => setPeriodIdx(i)}
-          >
-            <span>{p.name}</span>
-            <span className="ap-periods__sub">{lessonsLabel(periodLessons(p))}</span>
-          </button>
-        ))}
-      </nav>
+      <Tabs tabs={annual.periods.map((p, i) => ({ id: String(i), label: p.name, count: periodLessons(p) }))} active={String(idx)}
+        onChange={(id) => setPeriodIdx(Number(id))} idPrefix="ap-period" label="Períodos do ano" />
 
       {period && (
-        <section className="ie-card ap-card" role="tabpanel" aria-label={period.name} data-testid="annual-period">
+        <section className="ie-card ap-card" role="tabpanel" id={`ap-period-panel-${idx}`} aria-labelledby={`ap-period-tab-${idx}`} data-testid="annual-period">
           <header className="ap-period-head">
             <h2 className="ie-card__title">{period.name}</h2>
             {period.start && period.end && (
@@ -335,10 +323,6 @@ function clampInt(raw, min, max) {
   const n = Math.round(Number(raw))
   if (!Number.isFinite(n)) return min
   return Math.max(min, Math.min(max, n))
-}
-
-function lessonsLabel(n) {
-  return n === 1 ? '1 aula' : `${n} aulas`
 }
 
 function brDate(iso) {

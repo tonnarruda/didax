@@ -7,6 +7,7 @@ import { PanelEmpty, PanelError, PanelLoading } from '../components/PanelState.j
 import { useAsync } from '../hooks/useAsync.js'
 import { useRole } from '../hooks/useRole.jsx'
 import { REPORTS, compareAfterPeriodChange, filtersFor, isReport, refTarget } from '../lib/reports.js'
+import { Tabs } from '../components/Tabs.jsx'
 import './ModulePages.css'
 import './ReportsPage.css'
 
@@ -61,15 +62,8 @@ export default function ReportsPage() {
         </div>
       </header>
 
-      <nav className="reports-tabs" role="tablist" aria-label="Relatórios">
-        {REPORTS.map((r) => (
-          <button key={r.id} type="button" role="tab" aria-selected={kind === r.id}
-            className={`reports-tab${kind === r.id ? ' reports-tab--active' : ''}`}
-            onClick={() => set({ relatorio: r.id, ...(r.id !== 'avaliacao' ? { aluno: '' } : {}) })}>
-            {r.label}
-          </button>
-        ))}
-      </nav>
+      <Tabs tabs={REPORTS.map((r) => ({ id: r.id, label: r.label }))} active={kind} idPrefix="relatorio" label="Relatórios" panels={false}
+        onChange={(id) => set({ relatorio: id, ...(id !== 'avaliacao' ? { aluno: '' } : {}) })} />
 
       <div className="module-toolbar reports-filters">
         <label className="reports-filter">

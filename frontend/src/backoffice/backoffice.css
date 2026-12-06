@@ -55,26 +55,6 @@
   padding: 28px 28px 48px;
 }
 
-.bo__tabs::-webkit-scrollbar {
-  display: none;
-}
-
-.bo__tabs a {
-  flex: 0 0 auto;
-  white-space: nowrap;
-  padding: 8px 12px;
-  border-radius: var(--r-md);
-  color: var(--text-muted);
-  font-size: 14px;
-  font-weight: var(--w-medium);
-  text-decoration: none;
-}
-
-.bo__tabs a.active {
-  background: var(--didax-active-bg);
-  color: var(--didax-active);
-}
-
 .bo__titlebar {
   display: flex;
   flex-wrap: wrap;
@@ -101,14 +81,10 @@
   color: var(--text-muted);
 }
 
-.bo__tabs {
-  display: flex;
-  gap: 4px;
-  overflow-x: auto;
-  scrollbar-width: none;
+
+/* Seções da escola: links de rota no visual das abas do Didax (components/Tabs.css). */
+.bo__sectiontabs {
   margin-bottom: 16px;
-  border-bottom: 1px solid var(--border);
-  padding-bottom: 8px;
 }
 
 .bo__card {
@@ -1230,45 +1206,6 @@ circle.bo__slice { fill: none; }
   outline-offset: 1px;
 }
 
-/* Abas do painel. */
-.bo__tabs {
-  display: flex;
-  gap: 4px;
-  overflow-x: auto;
-  border-bottom: 1px solid var(--border);
-  scrollbar-width: none;
-}
-
-.bo__tab {
-  flex: 0 0 auto;
-  padding: 10px 14px;
-  border: 0;
-  border-bottom: 2px solid transparent;
-  margin-bottom: -1px;
-  background: transparent;
-  color: var(--text-muted);
-  font: inherit;
-  font-size: 14px;
-  cursor: pointer;
-  white-space: nowrap;
-}
-
-.bo__tab:hover {
-  color: var(--text-strong);
-}
-
-.bo__tab[aria-selected='true'] {
-  border-bottom-color: var(--didax-primary);
-  color: var(--didax-primary);
-  font-weight: var(--w-semibold);
-}
-
-.bo__tab:focus-visible {
-  outline: 2px solid var(--didax-violet);
-  outline-offset: -2px;
-  border-radius: var(--r-sm) var(--r-sm) 0 0;
-}
-
 .bo__tabpanel {
   display: flex;
   flex-direction: column;
@@ -1399,64 +1336,11 @@ circle.bo__slice { fill: none; }
   margin-bottom: 12px;
 }
 
-/* Abas de papel (Coordenação, Professores, Alunos): controle segmentado,
-   para não competir com as abas da escola logo acima. */
-.bo__segment {
-  display: inline-flex;
-  gap: 2px;
-  margin-right: auto;
-  padding: 3px;
-  border: 1px solid var(--border);
-  border-radius: var(--r-md);
-  background: var(--surface-soft);
-}
-
-.bo__segment-tab {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  padding: 6px 12px;
-  border: 0;
-  border-radius: calc(var(--r-md) - 2px);
-  background: transparent;
-  color: var(--text-muted);
-  font: inherit;
-  font-size: 14px;
-  font-weight: var(--w-medium);
-  white-space: nowrap;
-  cursor: pointer;
-}
-
-.bo__segment-tab:hover {
-  color: var(--text-strong);
-}
-
-.bo__segment-tab.is-active {
-  background: var(--surface);
-  color: var(--text-strong);
-  box-shadow: 0 1px 2px rgb(16 23 56 / 0.08);
-}
-
-.bo__segment-tab:focus-visible {
-  outline: 2px solid var(--didax-active);
-  outline-offset: 1px;
-}
-
-.bo__segment-count {
-  min-width: 22px;
-  padding: 0 6px;
-  border-radius: var(--r-pill);
-  background: var(--border-soft);
-  color: var(--text-muted);
-  font-size: 12px;
-  line-height: 18px;
-  text-align: center;
-  font-variant-numeric: tabular-nums;
-}
-
-.bo__segment-tab.is-active .bo__segment-count {
-  background: var(--didax-active-bg);
-  color: var(--didax-active);
+/* Abas de papel (Coordenação, Professores, Alunos): as abas do Didax, ocupando
+   a linha ao lado do botão de adicionar. */
+.bo__roletabs {
+  flex: 1 1 auto;
+  min-width: 0;
 }
 
 .bo__adduser {
@@ -1488,29 +1372,6 @@ circle.bo__slice { fill: none; }
 @media (max-width: 720px) {
   .bo__tabbar .btn {
     width: 100%;
-  }
-
-  .bo__segment {
-    width: 100%;
-    margin-right: 0;
-  }
-
-  .bo__segment {
-    box-sizing: border-box;
-  }
-
-  .bo__segment-tab {
-    flex: 1 1 0;
-    min-width: 0;
-    justify-content: center;
-    gap: 6px;
-    padding: 6px 4px;
-    font-size: 13px;
-  }
-
-  .bo__segment-count {
-    min-width: 0;
-    padding: 0 5px;
   }
 }
 
@@ -1789,35 +1650,6 @@ circle.bo__slice { fill: none; }
   justify-content: space-between;
   gap: 12px;
   border-bottom: 1px solid var(--border);
-}
-
-.bo__pagetabs {
-  border-bottom: 0;
-  min-width: 0;
-  margin: 0;
-  padding: 0;
-}
-
-.bo__pagetabs .bo__tab {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-}
-
-.bo__pagetabs .bo__tab svg {
-  width: 16px;
-  height: 16px;
-}
-
-.bo__tab-count {
-  min-width: 20px;
-  padding: 1px 6px;
-  border-radius: var(--r-pill);
-  background: var(--border-soft);
-  color: var(--text-muted);
-  font-size: 12px;
-  font-weight: var(--w-semibold);
-  text-align: center;
 }
 
 .bo__pagebar-actions {
