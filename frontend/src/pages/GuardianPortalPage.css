@@ -65,13 +65,45 @@
 }
 
 .gp__group-title {
-  display: flex;
-  align-items: baseline;
-  gap: 10px;
   margin: 0 0 6px;
-  color: var(--text-strong);
   font-size: 15px;
+}
+
+/* O título inteiro é o botão de recolher: alvo grande, sem cara de botão. */
+.gp__group-toggle {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  padding: 4px 0;
+  border: 0;
+  background: none;
+  color: var(--text-strong);
+  font: inherit;
   font-weight: var(--w-semibold);
+  text-align: left;
+  cursor: pointer;
+}
+
+.gp__group-toggle:hover {
+  color: var(--didax-primary);
+}
+
+.gp__group-toggle:focus-visible {
+  outline: 2px solid var(--didax-violet);
+  outline-offset: 2px;
+  border-radius: var(--r-sm);
+}
+
+.gp__chevron {
+  flex: 0 0 auto;
+  margin-right: -2px;
+  color: var(--text-muted);
+  transition: transform 0.15s ease;
+}
+
+.gp__chevron--open {
+  transform: rotate(90deg);
 }
 
 .gp__group-count {
