@@ -66,23 +66,3 @@ func (r *Repo) ListGuardianLinks(_ context.Context, tenantID string, f ports.Gua
 	})
 	return out, nil
 }
-
-// GuardianSettings devolve o que a escola libera; nunca salvo é desligado.
-func (r *Repo) GuardianSettings(_ context.Context, tenantID string) (*guardian.Settings, error) {
-	r.mu.RLock()
-	defer r.mu.RUnlock()
-	if s, ok := r.guardianSettings[tenantID]; ok {
-		cp := *s
-		return &cp, nil
-	}
-	return guardian.Default(tenantID), nil
-}
-
-// SaveGuardianSettings grava o que a escola libera.
-func (r *Repo) SaveGuardianSettings(_ context.Context, s *guardian.Settings) error {
-	r.mu.Lock()
-	defer r.mu.Unlock()
-	cp := *s
-	r.guardianSettings[s.TenantID] = &cp
-	return nil
-}

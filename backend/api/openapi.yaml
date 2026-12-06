@@ -370,28 +370,17 @@ paths:
   /school/guardians:
     get:
       tags: [Responsáveis]
-      summary: Portal dos responsáveis (administração)
-      description: F4-02. O que a escola libera no portal e os vínculos responsável → aluno. Só a administração.
+      summary: Vínculos do portal dos responsáveis (gestão da escola)
+      description: 'F4-02. Os vínculos responsável → aluno; o portal não tem chave de liga e desliga. Administração e direção veem a escola toda; a coordenação, só os vínculos das turmas atribuídas a ela.'
       responses:
         '200': { description: Configuração e vínculos, content: { application/json: { schema: { type: object } } } }
         '401': { $ref: '#/components/responses/Unauthenticated' }
-        '403': { $ref: '#/components/responses/Forbidden' }
-  /school/guardians/settings:
-    put:
-      tags: [Responsáveis]
-      summary: Liga o portal e escolhe as seções
-      description: 'F4-02. Tudo começa desligado. Seções: report_card (boletim dos períodos fechados), activities (atividades publicadas), grades (notas das correções concluídas). Entra no histórico (`responsavel.portal`).'
-      requestBody:
-        required: true
-        content: { application/json: { schema: { type: object, properties: { enabled: { type: boolean }, report_card: { type: boolean }, activities: { type: boolean }, grades: { type: boolean } } } } }
-      responses:
-        '200': { description: Configuração gravada, content: { application/json: { schema: { type: object } } } }
         '403': { $ref: '#/components/responses/Forbidden' }
   /school/guardians/links:
     post:
       tags: [Responsáveis]
       summary: Vincula um responsável a um aluno
-      description: 'F4-02. E-mail novo cria a conta pendente do responsável e devolve o convite (o token só existe nesta resposta, `Cache-Control: no-store`). E-mail de outro papel ou de outra escola é recusado com 422.'
+      description: 'F4-02. Administração, direção e coordenação; a coordenação só nas turmas atribuídas (fora delas, 404). E-mail novo cria a conta pendente do responsável e devolve o convite (o token só existe nesta resposta, `Cache-Control: no-store`). E-mail de outro papel ou de outra escola é recusado com 422.'
       requestBody:
         required: true
         content: { application/json: { schema: { type: object, required: [guardian_email, class_id, student_id, relationship], properties: { guardian_name: { type: string }, guardian_email: { type: string }, class_id: { type: string }, student_id: { type: string }, relationship: { type: string, enum: [mae, pai, responsavel, outro] } } } } }
@@ -424,7 +413,7 @@ paths:
   /guardian/portal:
     get:
       tags: [Responsáveis]
-      summary: Alunos vinculados e seções liberadas (responsável)
+      summary: Alunos vinculados e as seções do portal (responsável)
       description: 'F4-02. O token de responsável só alcança `/v1/guardian/*`, `GET /v1/auth/me` e `GET /v1/me/avatar`; as outras rotas respondem 403.'
       responses:
         '200': { description: Portal, content: { application/json: { schema: { type: object } } } }
@@ -433,7 +422,7 @@ paths:
     get:
       tags: [Responsáveis]
       summary: Boletim do aluno vinculado
-      description: F4-02. O mesmo boletim que o aluno vê (só períodos fechados). Aluno sem vínculo ativo é 404; seção desligada é 403.
+      description: F4-02. O mesmo boletim que o aluno vê (só períodos fechados). Aluno sem vínculo ativo é 404.
       parameters: [{ name: id, in: path, required: true, schema: { type: string } }, { name: year, in: query, schema: { type: integer } }]
       responses:
         '200': { description: Boletim, content: { application/json: { schema: { type: object } } } }

@@ -1,9 +1,9 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useMemo, useState } from 'react'
 
 import { listClasses } from '../api/classes.js'
-import { createGuardianLink, getGuardiansAdmin, reissueGuardianInvite, revokeGuardianLink, saveGuardianSettings } from '../api/guardians.js'
+import { createGuardianLink, getGuardiansAdmin, reissueGuardianInvite, revokeGuardianLink } from '../api/guardians.js'
 import { useAsync } from '../hooks/useAsync.js'
-import { NEVER_SHOWN, RELATIONSHIPS, SECTIONS, accessLabel, inviteURL, linkErrors, linksSummary } from '../lib/guardians.js'
+import { NEVER_SHOWN, RELATIONSHIPS, accessLabel, inviteURL, linkErrors, linksSummary } from '../lib/guardians.js'
 import { useConfirm } from './Confirm.jsx'
 import { PanelEmpty, PanelError, PanelLoading } from './PanelState.jsx'
 import { Banner, Field } from './ui.jsx'
@@ -13,24 +13,20 @@ import './GuardianPortalSettings.css'
 const EMPTY = { class_id: '', student_id: '', guardian_name: '', guardian_email: '', relationship: '' }
 
 /**
- * Portal dos responsáveis (F4-02), só para a administração: ligar o portal e
- * escolher as seções, vincular responsáveis a alunos e revogar vínculos.
- * Tudo começa desligado (revisão LGPD).
+ * Portal dos responsáveis (F4-02): administração, direção e coordenação (nas
+ * turmas dela) liberam pai, mãe ou responsável para um aluno, geram o
+ * convite e revogam. O portal não tem chave de liga e desliga: o vínculo é
+ * o controle (decisão de produto de 06/12/2026).
  */
 export default function GuardianPortalSettings() {
   const admin = useAsync((signal) => getGuardiansAdmin(signal), { deps: [] })
   const classes = useAsync((signal) => listClasses(signal), { deps: [] })
   const confirm = useConfirm()
-  const [settings, setSettings] = useState(null)
   const [form, setForm] = useState(EMPTY)
   const [errors, setErrors] = useState({})
   const [feedback, setFeedback] = useState(null)
   const [invite, setInvite] = useState(null) // { name, url }
   const [busy, setBusy] = useState('')
-
-  useEffect(() => {
-    if (admin.data && !settings) setSettings(admin.data.settings)
-  }, [admin.data, settings])
 
   const classList = classes.data?.items ?? []
   const klass = classList.find((c) => c.id === form.class_id) ?? null
@@ -39,24 +35,6 @@ export default function GuardianPortalSettings() {
     [klass],
   )
   const links = admin.data?.links ?? []
-  const saved = admin.data?.settings
-  const dirty = settings && saved && SECTIONS.concat({ key: 'enabled' }).some((s) => settings[s.key] !== saved[s.key])
-
-  const onSave = async () => {
-    setBusy('settings')
-    setFeedback(null)
-    try {
-      const out = await saveGuardianSettings(settings)
-      setSettings(out)
-      admin.reload()
-      setFeedback({ tone: 'success', text: out.enabled ? 'Portal salvo. Os responsáveis vinculados já veem as seções liberadas.' : 'Portal desligado. Nenhum responsável vê dados de alunos.' })
-    } catch (err) {
-      setFeedback({ tone: 'error', text: err?.userMessage || err?.message || 'Não foi possível salvar.' })
-    } finally {
-      setBusy('')
-    }
-  }
-
   const onLink = async (event) => {
     event.preventDefault()
     const e = linkErrors(form)
@@ -117,7 +95,7 @@ export default function GuardianPortalSettings() {
 
   if (admin.loading && !admin.data) return <section className="card module-card settings-card"><PanelLoading rows={4} /></section>
   if (admin.error) return <section className="card module-card settings-card"><PanelError error={admin.error} onRetry={admin.reload} /></section>
-  if (!settings) return null
+  if (!admin.data) return null
 
   return (
     <div className="privacy guardians">
@@ -136,39 +114,12 @@ export default function GuardianPortalSettings() {
         </section>
       )}
 
-      <section className="settings-group" aria-labelledby="guardians-settings" data-testid="guardian-settings">
-        <h2 className="settings-group__title" id="guardians-settings">O que o portal mostra</h2>
-        <p className="privacy__hint">
-          O portal vem desligado. Ligado, cada responsável vê só os alunos vinculados a ele, e só as seções marcadas.
-          {' '}{NEVER_SHOWN}
-        </p>
-        <label className="guardians__switch">
-          <input type="checkbox" checked={settings.enabled} onChange={(e) => setSettings({ ...settings, enabled: e.target.checked })} />
-          <span><strong>Portal dos responsáveis ligado</strong></span>
-        </label>
-        <fieldset className="guardians__sections" disabled={!settings.enabled}>
-          <legend className="sr-only">Seções liberadas</legend>
-          {SECTIONS.map((s) => (
-            <label key={s.key} className="guardians__section">
-              <input type="checkbox" checked={settings[s.key]} onChange={(e) => setSettings({ ...settings, [s.key]: e.target.checked })} />
-              <span>
-                <strong>{s.label}</strong>
-                <span className="guardians__section-hint">{s.hint}</span>
-              </span>
-            </label>
-          ))}
-        </fieldset>
-        <div className="guardians__actions">
-          <button type="button" className="btn btn--primary" onClick={onSave} disabled={!dirty || busy === 'settings'}>
-            {busy === 'settings' ? 'Salvando…' : 'Salvar'}
-          </button>
-        </div>
-      </section>
-
       <section className="settings-group" aria-labelledby="guardians-new">
         <h2 className="settings-group__title" id="guardians-new">Vincular responsável</h2>
         <p className="privacy__hint">
-          Confira a turma e o aluno antes de vincular: o responsável passa a ver os dados dele. E-mail novo cria a conta do responsável e gera o convite.
+          Confira a turma e o aluno antes de vincular: com o convite aceito, o responsável já vê o boletim, as atividades e as notas do aluno, como o próprio aluno vê.
+          {' '}{NEVER_SHOWN}
+          {' '}E-mail novo cria a conta do responsável e gera o convite.
           {' '}O e-mail de um professor ou de alguém da equipe não serve: o responsável precisa de um e-mail próprio.
         </p>
         <form className="guardians__form" onSubmit={onLink} noValidate data-testid="guardian-form">

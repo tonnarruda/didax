@@ -59,23 +59,6 @@ func (s *Server) guardiansAdmin(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, out)
 }
 
-func (s *Server) guardiansSaveSettings(w http.ResponseWriter, r *http.Request) {
-	if !s.requireGuardians(w, r) {
-		return
-	}
-	var in appguardians.SettingsInput
-	if err := decodeJSON(r, &in); err != nil {
-		s.writeError(w, r, err)
-		return
-	}
-	out, err := s.guardians.SaveSettings(r.Context(), actorFrom(r.Context()), in)
-	if err != nil {
-		s.writeError(w, r, err)
-		return
-	}
-	writeJSON(w, http.StatusOK, out)
-}
-
 func (s *Server) guardiansCreateLink(w http.ResponseWriter, r *http.Request) {
 	if !s.requireGuardians(w, r) {
 		return

@@ -41,6 +41,10 @@ function settingsTabs({ isCoordinator, role }) {
       label: 'Dados de alunos',
       intro: 'Pedidos de acesso e de exclusão de dados de alunos (LGPD), e a finalidade de cada dado.',
     })
+  }
+  // Liberar pai e mãe é da administração, da direção e da coordenação (esta,
+  // nas turmas dela); ligar o portal, só de administração e direção.
+  if (['administrador', 'diretor', 'coordenador'].includes(role)) {
     tabs.push({
       key: 'responsaveis',
       label: 'Portal dos responsáveis',

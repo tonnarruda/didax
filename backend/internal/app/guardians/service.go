@@ -1,9 +1,11 @@
-// Package guardians é o portal dos responsáveis (F4-02, PRD §9.1): a
-// administração liga o portal, escolhe o que ele mostra e vincula cada
-// responsável a um aluno; o responsável vê só os alunos vinculados.
+// Package guardians é o portal dos responsáveis (F4-02, PRD §9.1): a gestão
+// da escola (administração, direção e coordenação, esta nas turmas dela)
+// vincula cada responsável a um aluno e gera o convite; o responsável vê só
+// os alunos vinculados.
 //
-// Regras da revisão de LGPD (specs/019-evolucao-prd/lgpd-portal-responsaveis.md):
-//   - tudo começa desligado, e cada seção é ligada à parte;
+// Regras (specs/019-evolucao-prd/lgpd-portal-responsaveis.md):
+//   - o portal não tem chave de liga e desliga nem seções a escolher
+//     (decisão de produto de 06/12/2026): o controle é o vínculo;
 //   - o vínculo é conferido a cada requisição: revogado deixa de valer na hora;
 //   - o responsável lê pelo mesmo caminho do aluno (o mesmo serviço, com um
 //     ator de aluno montado depois da conferência), então nunca vê mais do
@@ -108,16 +110,6 @@ func (s *Service) WithAudit(a ports.AuditRecorder) *Service {
 
 // ------------------------------------------------------------ administração --
 
-// SettingsView é o que a escola libera, com os nomes das seções.
-type SettingsView struct {
-	Enabled    bool `json:"enabled"`
-	ReportCard bool `json:"report_card"`
-	Activities bool `json:"activities"`
-	Grades     bool `json:"grades"`
-	// UpdatedAt é nulo enquanto a escola nunca salvou (portal no padrão).
-	UpdatedAt *time.Time `json:"updated_at,omitempty"`
-}
-
 // LinkView é um vínculo na tela da administração.
 type LinkView struct {
 	ID             string     `json:"id"`
@@ -138,36 +130,33 @@ type LinkView struct {
 
 // AdminView é a tela de configuração do portal.
 type AdminView struct {
-	Settings SettingsView `json:"settings"`
-	Links    []LinkView   `json:"links"`
+	Links []LinkView `json:"links"`
 }
 
+// requireAdmin confere quem cuida dos vínculos: administração, direção e
+// coordenação (esta, no recorte das turmas, conferido em cada vínculo).
 func (s *Service) requireAdmin(actor lessonplan.Actor) error {
 	if err := actor.Validate(); err != nil {
 		return err
 	}
 	if !access.Allows(actor, access.Guardians, access.Manage) {
-		return lessonplan.Forbidden("o portal dos responsáveis é configurado pela administração da escola")
+		return lessonplan.Forbidden("os responsáveis são liberados pela administração, direção ou coordenação da escola")
 	}
 	return nil
 }
 
-func settingsView(st *guardian.Settings) SettingsView {
-	v := SettingsView{Enabled: st.Enabled, ReportCard: st.ReportCard, Activities: st.Activities, Grades: st.Grades}
-	if !st.UpdatedAt.IsZero() {
-		at := st.UpdatedAt
-		v.UpdatedAt = &at
+// linkInScope esconde da coordenação o vínculo de turma fora do recorte: o
+// mesmo "não encontrado" de um vínculo que não existe.
+func linkInScope(actor lessonplan.Actor, l *guardian.Link) error {
+	if !actor.SeesClass(l.ClassID) {
+		return lessonplan.NotFound("vínculo não encontrado")
 	}
-	return v
+	return nil
 }
 
 // Admin devolve a configuração e os vínculos da escola.
 func (s *Service) Admin(ctx context.Context, actor lessonplan.Actor) (*AdminView, error) {
 	if err := s.requireAdmin(actor); err != nil {
-		return nil, err
-	}
-	st, err := s.repo.GuardianSettings(ctx, actor.TenantID)
-	if err != nil {
 		return nil, err
 	}
 	links, err := s.repo.ListGuardianLinks(ctx, actor.TenantID, ports.GuardianLinkFilter{})
@@ -178,8 +167,8 @@ func (s *Service) Admin(ctx context.Context, actor lessonplan.Actor) (*AdminView
 	if err != nil {
 		return nil, err
 	}
-	out := &AdminView{Settings: settingsView(st), Links: []LinkView{}}
-	for _, l := range links {
+	out := &AdminView{Links: []LinkView{}}
+	for _, l := range access.InScope(actor, links, func(a lessonplan.Actor, l *guardian.Link) bool { return a.SeesClass(l.ClassID) }) {
 		out.Links = append(out.Links, s.linkView(ctx, l, classes))
 	}
 	// Ativos primeiro; dentro de cada grupo, pelo nome do aluno.
@@ -231,52 +220,6 @@ func (s *Service) linkView(ctx context.Context, l *guardian.Link, classes map[st
 	return v
 }
 
-// SettingsInput é o que a tela manda.
-type SettingsInput struct {
-	Enabled    bool `json:"enabled"`
-	ReportCard bool `json:"report_card"`
-	Activities bool `json:"activities"`
-	Grades     bool `json:"grades"`
-}
-
-// SaveSettings grava o que a escola libera. Entra no histórico com o antes e
-// o depois de cada chave que mudou.
-func (s *Service) SaveSettings(ctx context.Context, actor lessonplan.Actor, in SettingsInput) (*SettingsView, error) {
-	if err := s.requireAdmin(actor); err != nil {
-		return nil, err
-	}
-	old, err := s.repo.GuardianSettings(ctx, actor.TenantID)
-	if err != nil {
-		return nil, err
-	}
-	st := &guardian.Settings{TenantID: actor.TenantID, Enabled: in.Enabled, ReportCard: in.ReportCard, Activities: in.Activities,
-		Grades: in.Grades, UpdatedBy: actor.UserID, UpdatedAt: s.clock.Now()}
-	if err := s.repo.SaveGuardianSettings(ctx, st); err != nil {
-		return nil, err
-	}
-	onOff := func(b bool) string {
-		if b {
-			return "liberado"
-		}
-		return "desligado"
-	}
-	var ch []audit.Change
-	for _, c := range []struct {
-		name     string
-		old, new bool
-	}{
-		{"Portal", old.Enabled, st.Enabled}, {"Boletim", old.ReportCard, st.ReportCard},
-		{"Atividades", old.Activities, st.Activities}, {"Notas", old.Grades, st.Grades},
-	} {
-		if c.old != c.new {
-			ch = append(ch, audit.Change{Field: c.name, Before: onOff(c.old), After: onOff(c.new)})
-		}
-	}
-	s.record(ctx, actor, audit.Entry{Action: audit.GuardianPortal, Target: "school:" + actor.TenantID, TargetLabel: "Portal dos responsáveis", Changes: ch})
-	v := settingsView(st)
-	return &v, nil
-}
-
 // LinkInput cria um vínculo; o responsável é achado ou criado pelo e-mail.
 type LinkInput struct {
 	GuardianName  string `json:"guardian_name"`
@@ -314,7 +257,7 @@ func (s *Service) CreateLink(ctx context.Context, actor lessonplan.Actor, in Lin
 		return nil, lessonplan.Invalid("informe o e-mail do responsável", lessonplan.FieldError{Field: "guardian_email", Reason: "required"})
 	}
 	c, err := s.classes.FindClassByID(ctx, actor.TenantID, strings.TrimSpace(in.ClassID))
-	if err != nil {
+	if err != nil || !actor.SeesClass(c.ID) {
 		return nil, lessonplan.NotFound("turma não encontrada")
 	}
 	studentID := strings.TrimSpace(in.StudentID)
@@ -396,6 +339,9 @@ func (s *Service) RevokeLink(ctx context.Context, actor lessonplan.Actor, id str
 	if err != nil {
 		return nil, err
 	}
+	if err := linkInScope(actor, l); err != nil {
+		return nil, err
+	}
 	if err := l.Revoke(actor.UserID, s.clock.Now()); err != nil {
 		return nil, err
 	}
@@ -420,6 +366,9 @@ func (s *Service) ReissueInvite(ctx context.Context, actor lessonplan.Actor, lin
 	}
 	l, err := s.repo.FindGuardianLink(ctx, actor.TenantID, linkID)
 	if err != nil {
+		return nil, err
+	}
+	if err := linkInScope(actor, l); err != nil {
 		return nil, err
 	}
 	if !l.Active() {
@@ -457,7 +406,6 @@ type PortalStudent struct {
 
 // PortalView é a tela inicial do responsável.
 type PortalView struct {
-	Enabled  bool            `json:"enabled"`
 	Sections []string        `json:"sections"`
 	Students []PortalStudent `json:"students"`
 }
@@ -506,25 +454,12 @@ func (s *Service) activeStudents(ctx context.Context, actor lessonplan.Actor) ([
 	return out, classOf, nil
 }
 
-// Portal devolve os alunos vinculados e as seções liberadas. Com o portal
-// desligado, nenhum aluno aparece.
+// Portal devolve os alunos vinculados e as seções do portal (todas).
 func (s *Service) Portal(ctx context.Context, actor lessonplan.Actor) (*PortalView, error) {
 	if err := s.requireGuardian(actor); err != nil {
 		return nil, err
 	}
-	st, err := s.repo.GuardianSettings(ctx, actor.TenantID)
-	if err != nil {
-		return nil, err
-	}
-	out := &PortalView{Enabled: st.Enabled, Sections: []string{}, Students: []PortalStudent{}}
-	if !st.Enabled {
-		return out, nil
-	}
-	for _, sec := range []string{guardian.SectionReportCard, guardian.SectionActivities, guardian.SectionGrades} {
-		if st.Section(sec) {
-			out.Sections = append(out.Sections, sec)
-		}
-	}
+	out := &PortalView{Sections: []string{guardian.SectionReportCard, guardian.SectionActivities, guardian.SectionGrades}, Students: []PortalStudent{}}
 	students, _, err := s.activeStudents(ctx, actor)
 	if err != nil {
 		return nil, err
@@ -533,19 +468,12 @@ func (s *Service) Portal(ctx context.Context, actor lessonplan.Actor) (*PortalVi
 	return out, nil
 }
 
-// studentActor confere portal, seção e vínculo, e devolve o ator do aluno
+// studentActor confere o vínculo e devolve o ator do aluno
 // para ler pelo caminho dele. Aluno sem vínculo ativo é "não encontrado":
 // não diz se o aluno existe.
-func (s *Service) studentActor(ctx context.Context, actor lessonplan.Actor, studentID, section string) (lessonplan.Actor, *classroom.Class, error) {
+func (s *Service) studentActor(ctx context.Context, actor lessonplan.Actor, studentID string) (lessonplan.Actor, *classroom.Class, error) {
 	if err := s.requireGuardian(actor); err != nil {
 		return lessonplan.Actor{}, nil, err
-	}
-	st, err := s.repo.GuardianSettings(ctx, actor.TenantID)
-	if err != nil {
-		return lessonplan.Actor{}, nil, err
-	}
-	if !st.Section(section) {
-		return lessonplan.Actor{}, nil, lessonplan.Forbidden("a escola não liberou esta parte do portal")
 	}
 	students, classOf, err := s.activeStudents(ctx, actor)
 	if err != nil {
@@ -580,7 +508,7 @@ func (s *Service) enrolledClassIDs(ctx context.Context, tenantID, studentID stri
 
 // ReportCard é o boletim do aluno: o mesmo que ele vê.
 func (s *Service) ReportCard(ctx context.Context, actor lessonplan.Actor, studentID string, year int) (*gradebook.ReportCard, error) {
-	sa, _, err := s.studentActor(ctx, actor, studentID, guardian.SectionReportCard)
+	sa, _, err := s.studentActor(ctx, actor, studentID)
 	if err != nil {
 		return nil, err
 	}
@@ -604,7 +532,7 @@ type Activity struct {
 
 // Activities lista o que foi publicado para o aluno e se ele entregou.
 func (s *Service) Activities(ctx context.Context, actor lessonplan.Actor, studentID string) ([]Activity, error) {
-	sa, _, err := s.studentActor(ctx, actor, studentID, guardian.SectionActivities)
+	sa, _, err := s.studentActor(ctx, actor, studentID)
 	if err != nil {
 		return nil, err
 	}
@@ -689,7 +617,7 @@ type Grades struct {
 // período: o gravado na avaliação ou, nas antigas, o da data de criação (o
 // mesmo critério do boletim).
 func (s *Service) Grades(ctx context.Context, actor lessonplan.Actor, studentID string) (*Grades, error) {
-	sa, _, err := s.studentActor(ctx, actor, studentID, guardian.SectionGrades)
+	sa, _, err := s.studentActor(ctx, actor, studentID)
 	if err != nil {
 		return nil, err
 	}

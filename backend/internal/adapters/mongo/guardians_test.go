@@ -54,20 +54,6 @@ func TestGuardianStore(t *testing.T) {
 		t.Fatalf("revogado = %+v", got)
 	}
 
-	st, err := repo.GuardianSettings(ctx, tenant)
-	if err != nil || st.Enabled || st.ReportCard || st.Activities || st.Grades {
-		t.Fatalf("padrão = %+v %v", st, err)
-	}
-	if err := repo.SaveGuardianSettings(ctx, &guardian.Settings{TenantID: tenant, Enabled: true, Grades: true, UpdatedBy: "usr_adm", UpdatedAt: t0}); err != nil {
-		t.Fatal(err)
-	}
-	st, _ = repo.GuardianSettings(ctx, tenant)
-	if !st.Enabled || !st.Grades || st.ReportCard || st.UpdatedBy != "usr_adm" {
-		t.Fatalf("gravado = %+v", st)
-	}
-	if other, _ := repo.GuardianSettings(ctx, "sch_outra"); other.Enabled {
-		t.Fatal("a configuração vazou para outra escola")
-	}
 }
 
 // LGPD (F4-03 × F4-02): anonimizar e excluir o aluno apagam os vínculos dele,
