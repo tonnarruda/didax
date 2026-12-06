@@ -394,7 +394,6 @@ func (s *Server) Handler() http.Handler {
 	// /v1/school/guardians; o responsável lê em /v1/guardian/ (o único
 	// prefixo que o token dele alcança, ver guardianGate).
 	authed.HandleFunc("GET /v1/school/guardians", s.guardiansAdmin)
-	authed.HandleFunc("PUT /v1/school/guardians/settings", s.guardiansSaveSettings)
 	authed.HandleFunc("POST /v1/school/guardians/links", s.guardiansCreateLink)
 	authed.HandleFunc("POST /v1/school/guardians/links/{id}/revoke", s.guardiansRevokeLink)
 	authed.HandleFunc("POST /v1/school/guardians/links/{id}/invite", s.guardiansReissueInvite)

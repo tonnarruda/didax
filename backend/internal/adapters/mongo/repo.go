@@ -60,7 +60,6 @@ type Repo struct {
 	notificationReads *mongo.Collection
 	notifications     *mongo.Collection
 	guardianLinks     *mongo.Collection
-	guardianSettings  *mongo.Collection
 	creditPeriods     *mongo.Collection
 	creditGrants      *mongo.Collection
 	creditLedger      *mongo.Collection
@@ -109,7 +108,6 @@ func NewRepo(db *mongo.Database) *Repo {
 		notificationReads: db.Collection(CollNotificationReads),
 		notifications:     db.Collection(CollNotifications),
 		guardianLinks:     db.Collection(CollGuardianLinks),
-		guardianSettings:  db.Collection(CollGuardianSettings),
 		creditPeriods:     db.Collection(CollCreditPeriods),
 		creditGrants:      db.Collection(CollCreditGrants),
 		creditLedger:      db.Collection(CollCreditLedger),

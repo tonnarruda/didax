@@ -48,17 +48,12 @@ export default function GuardianPortalPage() {
       <main className="gp__main module-page">
         {portal.loading && !data && <section className="card module-card"><PanelLoading rows={4} /></section>}
         {portal.error && <section className="card module-card"><PanelError error={portal.error} onRetry={portal.reload} /></section>}
-        {data && !data.enabled && (
-          <section className="card module-card" data-testid="gp-off">
-            <PanelEmpty message="A escola ainda não liberou o portal dos responsáveis. Quando liberar, os dados aparecem aqui." />
-          </section>
-        )}
-        {data && data.enabled && students.length === 0 && (
+        {data && students.length === 0 && (
           <section className="card module-card" data-testid="gp-none">
             <PanelEmpty message="Nenhum aluno vinculado à sua conta. Se você é responsável por um aluno, fale com a escola." />
           </section>
         )}
-        {data && data.enabled && student && (
+        {data && student && (
           <>
             <header className="page-head">
               <div>
@@ -75,22 +70,16 @@ export default function GuardianPortalPage() {
               )}
             </header>
             <p className="gp__notice" data-testid="gp-notice">
-              Aqui aparece o que a escola liberou sobre o aluno, como ele mesmo vê. Dúvidas sobre esses dados ou pedidos sobre eles: fale com a escola.
+              Aqui aparece o boletim, as atividades e as notas do aluno, como ele mesmo vê. Dúvidas sobre esses dados ou pedidos sobre eles: fale com a escola.
             </p>
-            {sections.length === 0 ? (
-              <section className="card module-card"><PanelEmpty message="A escola ainda não liberou nenhuma seção do portal." /></section>
-            ) : (
-              <>
-                {sections.length > 1 && (
-                  <Tabs tabs={sections.map((s) => ({ id: s.key, label: s.label }))} active={current.key} onChange={setSection} idPrefix="gp-sec" label="Seções" />
-                )}
-                <TabPanel idPrefix="gp-sec" id={current.key}>
-                  {current.key === 'report_card' && <ReportCardSection key={student.student_id} studentId={student.student_id} />}
-                  {current.key === 'activities' && <ActivitiesSection key={student.student_id} studentId={student.student_id} />}
-                  {current.key === 'grades' && <GradesSection key={student.student_id} studentId={student.student_id} />}
-                </TabPanel>
-              </>
+            {sections.length > 1 && (
+              <Tabs tabs={sections.map((s) => ({ id: s.key, label: s.label }))} active={current.key} onChange={setSection} idPrefix="gp-sec" label="Seções" />
             )}
+            <TabPanel idPrefix="gp-sec" id={current.key}>
+              {current.key === 'report_card' && <ReportCardSection key={student.student_id} studentId={student.student_id} />}
+              {current.key === 'activities' && <ActivitiesSection key={student.student_id} studentId={student.student_id} />}
+              {current.key === 'grades' && <GradesSection key={student.student_id} studentId={student.student_id} />}
+            </TabPanel>
           </>
         )}
       </main>

@@ -15,10 +15,7 @@ import (
 )
 
 // Portal dos responsáveis (F4-02).
-const (
-	CollGuardianLinks    = "guardian_links"
-	CollGuardianSettings = "guardian_settings"
-)
+const CollGuardianLinks = "guardian_links"
 
 type guardianLinkDoc struct {
 	ID           string          `bson:"_id"`
@@ -32,17 +29,6 @@ type guardianLinkDoc struct {
 	CreatedAt    time.Time       `bson:"created_at"`
 	RevokedBy    string          `bson:"revoked_by,omitempty"`
 	RevokedAt    *time.Time      `bson:"revoked_at,omitempty"`
-}
-
-type guardianSettingsDoc struct {
-	ID         string    `bson:"_id"`
-	TenantID   string    `bson:"tenant_id"`
-	Enabled    bool      `bson:"enabled"`
-	ReportCard bool      `bson:"report_card"`
-	Activities bool      `bson:"activities"`
-	Grades     bool      `bson:"grades"`
-	UpdatedBy  string    `bson:"updated_by"`
-	UpdatedAt  time.Time `bson:"updated_at"`
 }
 
 func toGuardianLinkDoc(l *guardian.Link) guardianLinkDoc {
@@ -117,28 +103,4 @@ func (r *Repo) ListGuardianLinks(ctx context.Context, tenantID string, f ports.G
 		return nil, lessonplan.Internal("falha ao listar vínculos", err)
 	}
 	return out, nil
-}
-
-// GuardianSettings devolve o que a escola libera; nunca salvo é o padrão (desligado).
-func (r *Repo) GuardianSettings(ctx context.Context, tenantID string) (*guardian.Settings, error) {
-	var d guardianSettingsDoc
-	err := r.guardianSettings.FindOne(ctx, bson.M{"_id": tenantID, "tenant_id": tenantID}).Decode(&d)
-	if errors.Is(err, mongo.ErrNoDocuments) {
-		return guardian.Default(tenantID), nil
-	}
-	if err != nil {
-		return nil, lessonplan.Internal("falha ao ler o portal dos responsáveis", err)
-	}
-	return &guardian.Settings{TenantID: d.TenantID, Enabled: d.Enabled, ReportCard: d.ReportCard, Activities: d.Activities,
-		Grades: d.Grades, UpdatedBy: d.UpdatedBy, UpdatedAt: d.UpdatedAt}, nil
-}
-
-// SaveGuardianSettings grava o que a escola libera.
-func (r *Repo) SaveGuardianSettings(ctx context.Context, s *guardian.Settings) error {
-	d := guardianSettingsDoc{ID: s.TenantID, TenantID: s.TenantID, Enabled: s.Enabled, ReportCard: s.ReportCard,
-		Activities: s.Activities, Grades: s.Grades, UpdatedBy: s.UpdatedBy, UpdatedAt: s.UpdatedAt}
-	if _, err := r.guardianSettings.ReplaceOne(ctx, bson.M{"_id": s.TenantID, "tenant_id": s.TenantID}, d, options.Replace().SetUpsert(true)); err != nil {
-		return lessonplan.Internal("falha ao gravar o portal dos responsáveis", err)
-	}
-	return nil
 }

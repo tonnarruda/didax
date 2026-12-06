@@ -127,16 +127,16 @@ func TestGuardianPortalEndpoints(t *testing.T) {
 	if created.Invite.Token == "" || created.Link.Status != "active" {
 		t.Fatalf("vínculo: %s", rec.Body)
 	}
-	// Portal desligado: sem alunos; seção recusada.
+	// Sem chave de liga e desliga: com o vínculo, o portal já mostra o aluno
+	// e as três seções.
 	rec = a.doAs(http.MethodGet, "/v1/guardian/portal", nil, guardianH)
-	if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), `"enabled":false`) || !strings.Contains(rec.Body.String(), `"students":[]`) {
-		t.Fatalf("portal desligado: %d %s", rec.Code, rec.Body)
+	if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), `"sections":["report_card","activities","grades"]`) ||
+		!strings.Contains(rec.Body.String(), `"student_id":"s1"`) || strings.Contains(rec.Body.String(), `"enabled"`) {
+		t.Fatalf("portal com vínculo: %d %s", rec.Code, rec.Body)
 	}
-	if rec := a.doAs(http.MethodGet, "/v1/guardian/students/s1/grades", nil, guardianH); rec.Code != http.StatusForbidden {
-		t.Fatalf("notas desligadas = %d", rec.Code)
-	}
-	if rec := a.doAs(http.MethodPut, "/v1/school/guardians/settings", map[string]any{"enabled": true, "report_card": true, "activities": true, "grades": true}, adminH); rec.Code != http.StatusOK {
-		t.Fatalf("ligar = %d %s", rec.Code, rec.Body)
+	// A rota de configuração não existe mais.
+	if rec := a.doAs(http.MethodPut, "/v1/school/guardians/settings", map[string]any{"enabled": false}, adminH); rec.Code != http.StatusNotFound && rec.Code != http.StatusMethodNotAllowed {
+		t.Fatalf("configuração do portal = %d", rec.Code)
 	}
 	for _, p := range []string{"/v1/guardian/students/s1/grades", "/v1/guardian/students/s1/activities", "/v1/guardian/students/s1/report-card?year=2026"} {
 		if rec := a.doAs(http.MethodGet, p, nil, guardianH); rec.Code != http.StatusOK {

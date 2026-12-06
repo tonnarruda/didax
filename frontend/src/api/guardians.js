@@ -5,10 +5,6 @@ export function getGuardiansAdmin(signal) {
   return request('/school/guardians', { signal })
 }
 
-export function saveGuardianSettings(settings) {
-  return request('/school/guardians/settings', { method: 'PUT', body: settings })
-}
-
 export function createGuardianLink(input) {
   return request('/school/guardians/links', { method: 'POST', body: input })
 }

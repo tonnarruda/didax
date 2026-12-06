@@ -82,7 +82,6 @@ type Repo struct {
 	notificationReads map[string]bool
 	notifications     map[string]*notification.Notification
 	guardianLinks     map[string]*guardian.Link
-	guardianSettings  map[string]*guardian.Settings
 	creditPeriods     map[string]*credits.PeriodState // chave: tenantID + "|" + período
 	creditGrants      map[string]credits.Grant
 	creditEntries     map[string]credits.Entry
@@ -135,7 +134,6 @@ func New() *Repo {
 		notificationReads: map[string]bool{},
 		notifications:     map[string]*notification.Notification{},
 		guardianLinks:     map[string]*guardian.Link{},
-		guardianSettings:  map[string]*guardian.Settings{},
 	}
 }
 

@@ -168,32 +168,79 @@ func guardianActor(id string) lessonplan.Actor {
 	return lessonplan.Actor{UserID: id, Name: "Resp", Role: lessonplan.RoleGuardian, TenantID: tenant}
 }
 
-func (f *fixture) enable(t *testing.T, in SettingsInput) {
-	t.Helper()
-	if _, err := f.svc.SaveSettings(context.Background(), admin, in); err != nil {
-		t.Fatal(err)
+var director = lessonplan.Actor{UserID: "usr_dir", Name: "Diretora", Role: lessonplan.RoleDirector, TenantID: tenant}
+
+// coordOf é a coordenação com o recorte das turmas atribuídas.
+func coordOf(classes ...string) lessonplan.Actor {
+	sc := &lessonplan.ViewScope{Classes: map[string]bool{}, Teachers: map[string]bool{}}
+	for _, c := range classes {
+		sc.Classes[c] = true
 	}
+	a := coord
+	a.Scope = sc
+	return a
 }
 
-var all = SettingsInput{Enabled: true, ReportCard: true, Activities: true, Grades: true}
-
-func TestOnlyAdminManages(t *testing.T) {
+func TestWhoManagesGuardians(t *testing.T) {
 	f := newFixture(t)
 	ctx := context.Background()
-	for _, a := range []lessonplan.Actor{prof, coord, guardianActor("usr_gativo")} {
+	link := func(a lessonplan.Actor, email, class, student string) error {
+		_, err := f.svc.CreateLink(ctx, a, LinkInput{GuardianEmail: email, GuardianName: "Resp " + student, ClassID: class, StudentID: student, Relationship: "pai"})
+		return err
+	}
+	// Professor e responsável: nada.
+	for _, a := range []lessonplan.Actor{prof, guardianActor("usr_gativo")} {
 		if _, err := f.svc.Admin(ctx, a); code(err) != lessonplan.CodeForbidden {
-			t.Fatalf("%s vê a configuração: %v", a.Role, err)
+			t.Fatalf("%s vê os vínculos: %v", a.Role, err)
 		}
-		if _, err := f.svc.CreateLink(ctx, a, LinkInput{GuardianEmail: "x@x.br", GuardianName: "X", ClassID: "cls_7a", StudentID: "s1", Relationship: "pai"}); code(err) != lessonplan.CodeForbidden {
+		if err := link(a, "x@x.br", "cls_7a", "s1"); code(err) != lessonplan.CodeForbidden {
 			t.Fatalf("%s cria vínculo: %v", a.Role, err)
 		}
-		if _, err := f.svc.SaveSettings(ctx, a, all); code(err) != lessonplan.CodeForbidden {
-			t.Fatalf("%s liga o portal: %v", a.Role, err)
+	}
+	// Direção: libera pai e mãe na escola toda.
+	if err := link(director, "pai.bia@x.br", "cls_7a", "s1"); err != nil {
+		t.Fatalf("direção vincula: %v", err)
+	}
+	if v, err := f.svc.Admin(ctx, director); err != nil || len(v.Links) != 1 {
+		t.Fatalf("direção: %+v %v", v, err)
+	}
+	// Coordenação sem recorte: vincula na escola toda.
+	if err := link(coord, "mae.caio@x.br", "cls_7a", "s2"); err != nil {
+		t.Fatalf("coordenação vincula: %v", err)
+	}
+	// Coordenação com recorte (só a 8º A): só os vínculos e alunos dela.
+	c8 := coordOf("cls_8a")
+	if err := link(c8, "mae.davi@x.br", "cls_8a", "s3"); err != nil {
+		t.Fatalf("coordenação vincula na turma dela: %v", err)
+	}
+	if err := link(c8, "tio.bia@x.br", "cls_7a", "s1"); code(err) != lessonplan.CodeNotFound {
+		t.Fatalf("coordenação vincula fora do recorte: %v", err)
+	}
+	v, err := f.svc.Admin(ctx, c8)
+	if err != nil || len(v.Links) != 1 || v.Links[0].StudentName != "Davi" {
+		t.Fatalf("coordenação com recorte vê: %+v %v", v, err)
+	}
+	all7, _ := f.svc.Admin(ctx, admin)
+	var out7 string
+	for _, l := range all7.Links {
+		if l.ClassID == "cls_7a" {
+			out7 = l.ID
 		}
 	}
-	// O staff também não entra no portal.
-	if _, err := f.svc.Portal(ctx, admin); code(err) != lessonplan.CodeForbidden {
-		t.Fatalf("administração no portal: %v", err)
+	if _, err := f.svc.RevokeLink(ctx, c8, out7); code(err) != lessonplan.CodeNotFound {
+		t.Fatalf("coordenação revoga fora do recorte: %v", err)
+	}
+	if _, err := f.svc.ReissueInvite(ctx, c8, out7); code(err) != lessonplan.CodeNotFound {
+		t.Fatalf("coordenação reenvia convite fora do recorte: %v", err)
+	}
+	if _, err := f.svc.RevokeLink(ctx, c8, v.Links[0].ID); err != nil {
+		t.Fatalf("coordenação revoga na turma dela: %v", err)
+	}
+	// A gestão também não entra no portal.
+	for _, a := range []lessonplan.Actor{admin, director, coord} {
+		if _, err := f.svc.Portal(ctx, a); code(err) != lessonplan.CodeForbidden {
+			t.Fatalf("%s no portal: %v", a.Role, err)
+		}
 	}
 }
 
@@ -246,49 +293,38 @@ func TestCreateLinkAccounts(t *testing.T) {
 	}
 }
 
-func TestPortalOffByDefaultAndSections(t *testing.T) {
+// Sem chave de liga e desliga (decisão de produto de 06/12/2026): com o
+// vínculo, o portal já mostra o aluno e as três seções.
+func TestPortalOnWithTheLink(t *testing.T) {
 	f := newFixture(t)
 	ctx := context.Background()
-	r := f.link(t, "mae.bia@x.br", "Mãe da Bia", "cls_7a", "s1")
-	g := guardianActor(r.Link.GuardianID)
-	// Nunca configurado: desligado, sem aluno nenhum.
+	g := guardianActor("usr_gativo")
+	// Antes do vínculo: nenhum aluno, e o aluno é "não encontrado".
 	p, err := f.svc.Portal(ctx, g)
-	if err != nil || p.Enabled || len(p.Students) != 0 {
-		t.Fatalf("padrão: %+v %v", p, err)
+	if err != nil || len(p.Students) != 0 {
+		t.Fatalf("sem vínculo: %+v %v", p, err)
 	}
-	if _, err := f.svc.Grades(ctx, g, "s1"); code(err) != lessonplan.CodeForbidden {
-		t.Fatalf("notas com o portal desligado: %v", err)
+	if _, err := f.svc.ReportCard(ctx, g, "s1", 2026); code(err) != lessonplan.CodeNotFound {
+		t.Fatalf("boletim sem vínculo: %v", err)
 	}
-	// Só o boletim liberado.
-	f.enable(t, SettingsInput{Enabled: true, ReportCard: true})
+	r := f.link(t, "ativo@x.br", "", "cls_7a", "s1")
+	g = guardianActor(r.Link.GuardianID)
 	p, _ = f.svc.Portal(ctx, g)
-	if !p.Enabled || strings.Join(p.Sections, ",") != "report_card" || len(p.Students) != 1 || p.Students[0].StudentName != "Bia" {
-		t.Fatalf("boletim liberado: %+v", p)
+	if strings.Join(p.Sections, ",") != "report_card,activities,grades" || len(p.Students) != 1 || p.Students[0].StudentName != "Bia" {
+		t.Fatalf("com vínculo: %+v", p)
 	}
-	if _, err := f.svc.Activities(ctx, g, "s1"); code(err) != lessonplan.CodeForbidden {
-		t.Fatalf("atividades sem liberar: %v", err)
-	}
-	if _, err := f.svc.ReportCard(ctx, g, "s1", 2026); err != nil {
-		t.Fatal(err)
+	for name, read := range map[string]func() error{
+		"boletim":    func() error { _, err := f.svc.ReportCard(ctx, g, "s1", 2026); return err },
+		"atividades": func() error { _, err := f.svc.Activities(ctx, g, "s1"); return err },
+		"notas":      func() error { _, err := f.svc.Grades(ctx, g, "s1"); return err },
+	} {
+		if err := read(); err != nil {
+			t.Fatalf("%s com vínculo: %v", name, err)
+		}
 	}
 	// O boletim é lido como o próprio aluno, nunca como o responsável.
 	if got := f.reports.got; got.UserID != "s1" || got.Role != lessonplan.RoleStudent || got.TenantID != tenant || strings.Join(got.ClassIDs, ",") != "cls_7a" {
 		t.Fatalf("ator do boletim: %+v", got)
-	}
-	// Portal desligado de novo esconde tudo, mesmo com as seções marcadas.
-	f.enable(t, SettingsInput{Enabled: false, ReportCard: true, Activities: true, Grades: true})
-	if _, err := f.svc.ReportCard(ctx, g, "s1", 2026); code(err) != lessonplan.CodeForbidden {
-		t.Fatalf("portal desligado: %v", err)
-	}
-	// Histórico das configurações, com o antes e o depois.
-	var portal []audit.Entry
-	for _, e := range f.audit.entries {
-		if e.Action == audit.GuardianPortal {
-			portal = append(portal, e)
-		}
-	}
-	if len(portal) != 2 || portal[0].Changes[0].Field != "Portal" || portal[0].Changes[0].After != "liberado" || portal[1].Changes[0].After != "desligado" {
-		t.Fatalf("histórico do portal: %+v", portal)
 	}
 }
 
@@ -297,7 +333,6 @@ func TestOnlyLinkedStudents(t *testing.T) {
 	ctx := context.Background()
 	r := f.link(t, "mae.bia@x.br", "Mãe da Bia", "cls_7a", "s1")
 	g := guardianActor(r.Link.GuardianID)
-	f.enable(t, all)
 	// Caio (mesma turma) e Davi (outra turma): não encontrados, sem dizer se existem.
 	for _, sid := range []string{"s2", "s3", "nao_existe"} {
 		if _, err := f.svc.Grades(ctx, g, sid); code(err) != lessonplan.CodeNotFound {
@@ -317,7 +352,6 @@ func TestOnlyLinkedStudents(t *testing.T) {
 func TestActivitiesAndGradesAreTheStudentsMinimal(t *testing.T) {
 	f := newFixture(t)
 	ctx := context.Background()
-	f.enable(t, all)
 	bia := guardianActor(f.link(t, "mae.bia@x.br", "Mãe da Bia", "cls_7a", "s1").Link.GuardianID)
 	caio := guardianActor(f.link(t, "pai.caio@x.br", "Pai do Caio", "cls_7a", "s2").Link.GuardianID)
 
@@ -358,7 +392,6 @@ func TestActivitiesAndGradesAreTheStudentsMinimal(t *testing.T) {
 func TestRevokeIsImmediate(t *testing.T) {
 	f := newFixture(t)
 	ctx := context.Background()
-	f.enable(t, all)
 	r := f.link(t, "mae.bia@x.br", "Mãe da Bia", "cls_7a", "s1")
 	g := guardianActor(r.Link.GuardianID)
 	if _, err := f.svc.Grades(ctx, g, "s1"); err != nil {
@@ -391,7 +424,6 @@ func TestRevokeIsImmediate(t *testing.T) {
 func TestStudentLeavingClassOrAnonymizedLosesAccess(t *testing.T) {
 	f := newFixture(t)
 	ctx := context.Background()
-	f.enable(t, all)
 	g := guardianActor(f.link(t, "mae.bia@x.br", "Mãe da Bia", "cls_7a", "s1").Link.GuardianID)
 	c, _ := f.mem.FindClassByID(ctx, tenant, "cls_7a")
 	c.Students[0].Name = "Aluno removido 7F3A" // anonimizada (F4-03)
@@ -434,7 +466,6 @@ func TestGradesAreSplitByPeriod(t *testing.T) {
 	ctx := context.Background()
 	terms := &fakeTerms{}
 	f.svc.WithTerms(terms)
-	f.enable(t, all)
 	bia := guardianActor(f.link(t, "mae.bia@x.br", "Mãe da Bia", "cls_7a", "s1").Link.GuardianID)
 
 	at := func(y int, m time.Month, d int) time.Time { return time.Date(y, m, d, 15, 0, 0, 0, time.UTC) }
@@ -487,7 +518,6 @@ func TestGradesAreSplitByPeriod(t *testing.T) {
 
 func TestGradesWithoutTermsUseDefaultBimesters(t *testing.T) {
 	f := newFixture(t)
-	f.enable(t, all)
 	bia := guardianActor(f.link(t, "mae.bia@x.br", "Mãe da Bia", "cls_7a", "s1").Link.GuardianID)
 	g, err := f.svc.Grades(context.Background(), bia, "s1")
 	if err != nil {

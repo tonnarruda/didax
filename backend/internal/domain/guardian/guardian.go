@@ -70,38 +70,9 @@ func (l *Link) Revoke(by string, now time.Time) error {
 	return nil
 }
 
-// Settings é o que a escola libera no portal. Tudo começa desligado: nenhum
-// dado de aluno sai para um responsável sem a escola decidir (revisão LGPD).
-type Settings struct {
-	TenantID   string
-	Enabled    bool
-	ReportCard bool
-	Activities bool
-	Grades     bool
-	UpdatedBy  string
-	UpdatedAt  time.Time
-}
-
-// Default é o portal desligado.
-func Default(tenantID string) *Settings { return &Settings{TenantID: tenantID} }
-
-// Section diz se a seção está liberada (o portal ligado e a seção ligada).
-func (s *Settings) Section(name string) bool {
-	if s == nil || !s.Enabled {
-		return false
-	}
-	switch name {
-	case SectionReportCard:
-		return s.ReportCard
-	case SectionActivities:
-		return s.Activities
-	case SectionGrades:
-		return s.Grades
-	}
-	return false
-}
-
-// Seções do portal.
+// Seções do portal: todas liberadas para o responsável vinculado (decisão de
+// produto de 06/12/2026: o portal não tem chave de liga e desliga; o controle
+// é o vínculo, criado pela gestão da escola).
 const (
 	SectionReportCard = "report_card"
 	SectionActivities = "activities"

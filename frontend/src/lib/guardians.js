@@ -8,9 +8,9 @@ export const RELATIONSHIPS = [
 ]
 
 export const SECTIONS = [
-  { key: 'report_card', label: 'Boletim', hint: 'Média e frequência dos períodos fechados, e o resultado do ano.' },
-  { key: 'activities', label: 'Atividades', hint: 'Avaliações e atividades publicadas para o aluno e se ele entregou. Sem enunciado nem gabarito.' },
-  { key: 'grades', label: 'Notas', hint: 'Nota das correções concluídas. Sem devolutiva, respostas ou pontos por questão.' },
+  { key: 'report_card', label: 'Boletim' },
+  { key: 'activities', label: 'Atividades' },
+  { key: 'grades', label: 'Notas' },
 ]
 
 /** O que nunca vai para o portal, qualquer que seja a configuração (revisão LGPD, R3). */

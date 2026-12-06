@@ -1,6 +1,8 @@
 # Revisão de LGPD: portal dos responsáveis (F4-02)
 
-> **Rascunho técnico (05/12/2026), pendente de revisão jurídica ou do encarregado (DPO) da escola.** Feito pela engenharia para cumprir o pré-requisito da F4-02 ("exige uma revisão da LGPD sobre dados de menores antes de começar"). Não é parecer jurídico. As decisões abaixo foram tomadas para que o portal possa existir **desligado por padrão**: nenhum dado de aluno sai para um responsável até a escola ligar o portal e criar o vínculo.
+> **Rascunho técnico (05/12/2026), pendente de revisão jurídica ou do encarregado (DPO) da escola.** Feito pela engenharia para cumprir o pré-requisito da F4-02 ("exige uma revisão da LGPD sobre dados de menores antes de começar"). Não é parecer jurídico. Na versão de 05/12/2026 o portal vinha **desligado por padrão**, com cada seção ligada à parte.
+>
+> **Decisão de produto de 06/12/2026:** o portal não tem chave de liga e desliga nem seções a escolher. O único controle é o vínculo: nenhum dado de aluno sai para um responsável até a gestão da escola criar o vínculo e o responsável aceitar o convite. A engenharia registrou o risco no R4, e a decisão continua pendente da revisão jurídica.
 
 ## Papéis
 
@@ -20,10 +22,10 @@
 
 | # | Risco | Gravidade | Mitigação no produto |
 |---|---|---|---|
-| R1 | **Vínculo errado:** um adulto vê os dados de um aluno que não é dele | Alta | Só a administração da escola cria o vínculo, escolhendo turma e aluno. O vínculo é conferido a cada requisição, e responsável sem vínculo ativo não lê nada. Cada criação e revogação entra no histórico. |
+| R1 | **Vínculo errado:** um adulto vê os dados de um aluno que não é dele | Alta | Só a gestão da escola cria o vínculo, escolhendo turma e aluno: administração e direção na escola toda, coordenação só nas turmas atribuídas a ela. Ligar o portal e escolher as seções é só de administração e direção. O vínculo é conferido a cada requisição, e responsável sem vínculo ativo não lê nada. Cada criação e revogação entra no histórico. |
 | R2 | **Vínculo que deveria acabar e continua:** guarda alterada, medida protetiva ou fim do contrato | Alta | A revogação vale na próxima requisição, sem esperar o token expirar. O responsável sem nenhum vínculo ativo vê só "nenhum aluno vinculado". |
 | R3 | **Exposição de dado sensível ou de hipótese** | Alta | **Nunca** vão para o portal: observações pedagógicas (F2-05), diagnóstico por habilidade (F2-02), intervenções (F2-08), alertas de gestão (F4-05), respostas e devolutivas das correções. Hipótese pedagógica não é fato sobre a criança (PRD §9.5). |
-| R4 | **Mostrar mais do que a escola quis** | Média | O portal vem desligado, e cada seção (boletim, atividades, notas) é ligada à parte. A mudança entra no histórico com o antes e o depois. |
+| R4 | **Mostrar mais do que a escola quis** | Média | **Não mitigado no produto desde 06/12/2026.** Sem a chave de liga e desliga, o portal mostra boletim, atividades e notas assim que o vínculo existe. A escola não tem como liberar só parte, nem desligar a escola toda: o caminho é não criar o vínculo ou revogá-lo. O que fica: só a gestão cria o vínculo (R1), cada vínculo entra no histórico, e a revogação vale na hora (R2). |
 | R5 | **O responsável vê mais que o próprio aluno** | Média | O portal lê pelo mesmo caminho do aluno: só o que foi publicado para ele, só os períodos fechados do boletim e só as correções concluídas. |
 | R6 | **Escalada de acesso pelo papel novo** | Alta | O token de responsável só alcança as rotas do portal e de sessão. Todas as outras respondem 403, com uma lista branca no servidor e um teste que varre todas as rotas. |
 | R7 | **Aluno anonimizado ou excluído (F4-03)** | Média | A anonimização e a exclusão apagam os vínculos do aluno. |
@@ -31,7 +33,7 @@
 
 ## Minimização: o que o portal mostra
 
-| Seção | Liga como | Conteúdo | Fica de fora |
+| Seção | Chave na API | Conteúdo | Fica de fora |
 |---|---|---|---|
 | Boletim | `report_card` | Média e frequência por disciplina e período **fechado**, e o resultado do ano | Período aberto, notas de cada avaliação |
 | Atividades | `activities` | Avaliações e atividades publicadas para o aluno: título, tipo, disciplina, turma, prazo e se o aluno entregou | Enunciado, gabarito, respostas |
@@ -50,3 +52,4 @@
 2. Validar a lista do que nunca vai para o portal (R3).
 3. Definir o prazo de guarda do vínculo revogado. Hoje ele fica registrado como revogado, para a auditoria.
 4. Validar o texto de aviso ao responsável no primeiro acesso.
+5. Validar a decisão de 06/12/2026 de tirar a chave de liga e desliga do portal (R4): o vínculo passa a ser o único controle.
