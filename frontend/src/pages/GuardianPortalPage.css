@@ -59,6 +59,45 @@
   margin-bottom: 12px;
 }
 
+/* Atividades e notas agrupadas por disciplina. */
+.gp__group + .gp__group {
+  margin-top: 20px;
+}
+
+.gp__group-title {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  margin: 0 0 6px;
+  color: var(--text-strong);
+  font-size: 15px;
+  font-weight: var(--w-semibold);
+}
+
+.gp__group-count {
+  color: var(--text-muted);
+  font-size: 12.5px;
+  font-weight: normal;
+}
+
+/* Colunas de largura fixa: as tabelas de cada disciplina ficam alinhadas. */
+.gp__table--grades,
+.gp__table--activities {
+  table-layout: fixed;
+}
+
+.gp__c-score {
+  width: 96px;
+}
+
+.gp__c-date {
+  width: 160px;
+}
+
+.gp__c-status {
+  width: 260px;
+}
+
 /*
  * Celular: as tabelas do portal (atividades e notas) viram cartões, como na
  * Gestão (F4-05). Achado na QA: a 375 px a coluna "Corrigida em" ficava

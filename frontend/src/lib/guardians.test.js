@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 
 import { parseInviteToken } from './invite.js'
-import { accessLabel, activityStatus, defaultGradePeriod, gradesIn, inviteURL, kindLabel, linkErrors, linksSummary, NEVER_SHOWN, visibleSections } from './guardians.js'
+import { accessLabel, activityStatus, defaultGradePeriod, gradesIn, groupBySubject, NO_SUBJECT, inviteURL, kindLabel, linkErrors, linksSummary, NEVER_SHOWN, visibleSections } from './guardians.js'
 
 test('rótulos', () => {
   assert.equal(accessLabel('pending'), 'Convite pendente')
@@ -55,4 +55,20 @@ test('notas de um período', () => {
   assert.deepEqual(gradesIn(view, '2026-2').map((g) => g.assessment_id), ['a', 'c'])
   assert.deepEqual(gradesIn(view, '2026-4'), [])
   assert.deepEqual(gradesIn(undefined, '2026-1'), [])
+})
+
+test('agrupa por disciplina', () => {
+  const items = [
+    { id: 1, subject: 'Matemática' }, { id: 2, subject: 'Ciências' }, { id: 3, subject: '' },
+    { id: 4, subject: 'Matemática' }, { id: 5, subject: 'Ética' }, { id: 6 }, { id: 7, subject: ' Ciências ' },
+  ]
+  const g = groupBySubject(items)
+  // Alfabética em pt-BR (Ética entre Ciências e Matemática), "Sem disciplina" no fim.
+  assert.deepEqual(g.map((x) => x.subject), ['Ciências', 'Ética', 'Matemática', NO_SUBJECT])
+  // Dentro do grupo, a ordem de chegada; espaço em volta não cria grupo novo.
+  assert.deepEqual(g[0].items.map((x) => x.id), [2, 7])
+  assert.deepEqual(g[2].items.map((x) => x.id), [1, 4])
+  assert.deepEqual(g[3].items.map((x) => x.id), [3, 6])
+  assert.deepEqual(groupBySubject([]), [])
+  assert.deepEqual(groupBySubject(), [])
 })
