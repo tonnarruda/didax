@@ -8,7 +8,7 @@ import ReportCardTable from '../components/ReportCardTable.jsx'
 import { TabPanel, Tabs } from '../components/Tabs.jsx'
 import { useAsync } from '../hooks/useAsync.js'
 import { useAuth } from '../hooks/useAuth.jsx'
-import { activityStatus, defaultGradePeriod, gradesIn, kindLabel, visibleSections } from '../lib/guardians.js'
+import { activityStatus, defaultGradePeriod, gradesIn, groupBySubject, kindLabel, visibleSections } from '../lib/guardians.js'
 import './ModulePages.css'
 import './ReportsPage.css'
 import './DiagnosisPage.css'
@@ -110,31 +110,30 @@ function ActivitiesSection({ studentId }) {
       {loading && !data && <PanelLoading rows={3} />}
       {error && <PanelError error={error} onRetry={reload} />}
       {data && items.length === 0 && <PanelEmpty message="Nenhuma atividade publicada para o aluno." />}
-      {items.length > 0 && (
-        <div className="reports-table__wrap">
-          <table className="reports-table gp__table">
+      {items.length > 0 && groupBySubject(items).map((g) => (
+        <SubjectGroup key={g.subject} subject={g.subject} count={g.items.length} one="atividade" many="atividades" testid="gp-activities-group">
+          <table className="reports-table gp__table gp__table--activities">
+            <colgroup><col className="gp__c-title" /><col className="gp__c-status" /></colgroup>
             <thead>
               <tr>
                 <th scope="col">Atividade</th>
-                <th scope="col">Disciplina</th>
                 <th scope="col">Situação</th>
               </tr>
             </thead>
             <tbody>
-              {items.map((a) => {
+              {g.items.map((a) => {
                 const st = activityStatus(a.status)
                 return (
                   <tr key={a.id}>
                     <td data-label="Atividade">{a.title}<span className="gp__sub">{kindLabel(a.kind)} · {a.class_name}</span></td>
-                    <td data-label="Disciplina">{a.subject || '—'}</td>
                     <td data-label="Situação"><span className={`diag-pill diag-pill--${st.tone}`}>{st.label}</span></td>
                   </tr>
                 )
               })}
             </tbody>
           </table>
-        </div>
-      )}
+        </SubjectGroup>
+      ))}
     </section>
   )
 }
@@ -162,32 +161,51 @@ function GradesSection({ studentId }) {
             {items.length === 0 ? (
               <PanelEmpty message={`Nenhuma nota no ${period.name.toLowerCase()} ainda.`} />
             ) : (
-              <div className="reports-table__wrap">
-                <table className="reports-table gp__table">
-                  <thead>
-                    <tr>
-                      <th scope="col">Avaliação</th>
-                      <th scope="col">Disciplina</th>
-                      <th scope="col" className="num">Nota</th>
-                      <th scope="col">Corrigida em</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {items.map((g) => (
-                      <tr key={g.assessment_id}>
-                        <td data-label="Avaliação">{g.title}<span className="gp__sub">{g.class_name}</span></td>
-                        <td data-label="Disciplina">{g.subject || '—'}</td>
-                        <td data-label="Nota" className="num"><strong>{g.score}</strong></td>
-                        <td data-label="Corrigida em">{new Date(g.graded_at).toLocaleDateString('pt-BR')}</td>
+              groupBySubject(items).map((grp) => (
+                <SubjectGroup key={grp.subject} subject={grp.subject} count={grp.items.length} one="nota" many="notas" testid="gp-grades-group">
+                  <table className="reports-table gp__table gp__table--grades">
+                    <colgroup><col className="gp__c-title" /><col className="gp__c-score" /><col className="gp__c-date" /></colgroup>
+                    <thead>
+                      <tr>
+                        <th scope="col">Avaliação</th>
+                        <th scope="col" className="num">Nota</th>
+                        <th scope="col">Corrigida em</th>
                       </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
+                    </thead>
+                    <tbody>
+                      {grp.items.map((g) => (
+                        <tr key={g.assessment_id}>
+                          <td data-label="Avaliação">{g.title}<span className="gp__sub">{g.class_name}</span></td>
+                          <td data-label="Nota" className="num"><strong>{g.score}</strong></td>
+                          <td data-label="Corrigida em">{new Date(g.graded_at).toLocaleDateString('pt-BR')}</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </SubjectGroup>
+              ))
             )}
           </TabPanel>
         </>
       )}
+    </section>
+  )
+}
+
+/**
+ * Um bloco por disciplina nas abas de atividades e notas: o nome da matéria e
+ * quantos itens ela tem. Sem média: a média da disciplina é a do boletim
+ * (com pesos e só o que conta para a nota), e uma conta simples aqui
+ * mostraria outro número para a mesma matéria.
+ */
+function SubjectGroup({ subject, count, one, many, testid, children }) {
+  return (
+    <section className="gp__group" aria-label={subject} data-testid={testid}>
+      <h3 className="gp__group-title">
+        {subject}
+        <span className="gp__group-count">{count} {count === 1 ? one : many}</span>
+      </h3>
+      <div className="reports-table__wrap">{children}</div>
     </section>
   )
 }

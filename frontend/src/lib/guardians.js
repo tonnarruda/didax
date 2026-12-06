@@ -92,3 +92,23 @@ export function defaultGradePeriod(view) {
 export function gradesIn(view, periodId) {
   return (view?.items ?? []).filter((g) => g.period_id === periodId)
 }
+
+/** Nome do grupo para item sem disciplina: fica por último. */
+export const NO_SUBJECT = 'Sem disciplina'
+
+/**
+ * Agrupa atividades ou notas por disciplina, para o responsável ler matéria
+ * por matéria: grupos em ordem alfabética (pt-BR), "Sem disciplina" no fim,
+ * e dentro de cada grupo a ordem em que os itens vieram.
+ */
+export function groupBySubject(items = []) {
+  const groups = new Map()
+  for (const it of items) {
+    const name = (it.subject ?? '').trim() || NO_SUBJECT
+    if (!groups.has(name)) groups.set(name, [])
+    groups.get(name).push(it)
+  }
+  return [...groups.entries()]
+    .map(([subject, list]) => ({ subject, items: list }))
+    .sort((a, b) => (a.subject === NO_SUBJECT) - (b.subject === NO_SUBJECT) || a.subject.localeCompare(b.subject, 'pt-BR'))
+}
