@@ -1,7 +1,8 @@
-import { useState } from 'react'
+import { useId, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 
 import { getGuardianActivities, getGuardianGrades, getGuardianPortal, getGuardianReportCard } from '../api/guardians.js'
+import { IconChevronRight } from '../components/icons/Icons.jsx'
 import Logo from '../components/Logo.jsx'
 import { PanelEmpty, PanelError, PanelLoading } from '../components/PanelState.jsx'
 import ReportCardTable from '../components/ReportCardTable.jsx'
@@ -194,18 +195,24 @@ function GradesSection({ studentId }) {
 
 /**
  * Um bloco por disciplina nas abas de atividades e notas: o nome da matéria e
- * quantos itens ela tem. Sem média: a média da disciplina é a do boletim
- * (com pesos e só o que conta para a nota), e uma conta simples aqui
- * mostraria outro número para a mesma matéria.
+ * quantos itens ela tem, e o título recolhe ou mostra a tabela. Começa
+ * aberto. Sem média: a média da disciplina é a do boletim (com pesos e só o
+ * que conta para a nota), e uma conta simples aqui mostraria outro número
+ * para a mesma matéria.
  */
 function SubjectGroup({ subject, count, one, many, testid, children }) {
+  const [open, setOpen] = useState(true)
+  const id = useId()
   return (
     <section className="gp__group" aria-label={subject} data-testid={testid}>
       <h3 className="gp__group-title">
-        {subject}
-        <span className="gp__group-count">{count} {count === 1 ? one : many}</span>
+        <button type="button" className="gp__group-toggle" aria-expanded={open} aria-controls={id} onClick={() => setOpen((v) => !v)}>
+          <IconChevronRight className={`gp__chevron${open ? ' gp__chevron--open' : ''}`} width={16} height={16} aria-hidden="true" />
+          {subject}
+          <span className="gp__group-count">{count} {count === 1 ? one : many}</span>
+        </button>
       </h3>
-      <div className="reports-table__wrap">{children}</div>
+      <div id={id} className="reports-table__wrap" hidden={!open}>{children}</div>
     </section>
   )
 }
