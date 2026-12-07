@@ -72,7 +72,7 @@ func (r *Repo) ListSkillFacts(ctx context.Context, tenantID string, f ports.Skil
 	in("class_id", f.ClassIDs)
 	in("student_id", f.StudentIDs)
 	in("item_scores.skill_codes", f.SkillCodes)
-	cur, err := r.submissions.Find(ctx, q, options.Find().SetProjection(skillFactProjection).SetBatchSize(2000))
+	cur, err := r.submissions.Find(ctx, q, options.Find().SetProjection(skillFactProjection).SetBatchSize(bulkReadBatch))
 	if err != nil {
 		return nil, lessonplan.Internal("falha ao ler o desempenho por habilidade", err)
 	}

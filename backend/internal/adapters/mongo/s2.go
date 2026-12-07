@@ -308,7 +308,7 @@ func (r *Repo) ListAssessments(ctx context.Context, tenantID, ownerID string, fi
 		if filter.Status == "" {
 			query["status"] = bson.M{"$in": []assessment.Status{assessment.StatusPublished, assessment.StatusArchived}}
 		}
-		opts.SetProjection(analyticsAssessmentProjection)
+		opts.SetProjection(analyticsAssessmentProjection).SetBatchSize(bulkReadBatch)
 	}
 	cur, err := r.assessments.Find(ctx, query, opts)
 	if err != nil {

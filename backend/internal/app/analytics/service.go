@@ -21,6 +21,8 @@ import (
 	"github.com/tonnarruda/didax/backend/internal/domain/lessonplan"
 	"github.com/tonnarruda/didax/backend/internal/domain/term"
 	"github.com/tonnarruda/didax/backend/internal/ports"
+
+	"golang.org/x/sync/errgroup"
 )
 
 // Terms é o que o serviço usa do ano letivo.
@@ -258,7 +260,21 @@ func (s *Service) Compute(ctx context.Context, actor lessonplan.Actor, q Query) 
 	scope, year, tm, selected, whole := sc.scope, sc.year, sc.tm, sc.selected, sc.whole
 	visible, classes, units := sc.visible, sc.classes, sc.units
 
+	// Os nomes dos professores só dependem das turmas: buscam junto com as
+	// notas, em vez de depois delas.
+	var names map[string]string
+	namesDone := make(chan struct{})
+	go func() {
+		defer close(namesDone)
+		if s.names != nil {
+			names = s.names(ctx, visible...)
+			if names == nil {
+				names = map[string]string{}
+			}
+		}
+	}()
 	facts, graded, pending, rows, err := s.collect(ctx, actor.TenantID, sc, q.StudentID)
+	<-namesDone
 	if err != nil {
 		return nil, err
 	}
@@ -401,7 +417,7 @@ func (s *Service) Compute(ctx context.Context, actor lessonplan.Actor, q Query) 
 		pt.Average, pt.Students, pt.Attention = st.Average, st.Students, st.Attention
 		res.Evolution = append(res.Evolution, pt)
 	}
-	s.nameTeachers(ctx, res, visible)
+	nameTeachers(res, names)
 	return res, nil
 }
 
@@ -468,8 +484,31 @@ func (s *Service) resolve(ctx context.Context, actor lessonplan.Actor, q Query) 
 		}
 		year = y
 	}
-	tm, err := s.terms.ForTenant(ctx, actor.TenantID, year)
-	if err != nil {
+	// Ano letivo, turmas e avaliações não dependem um do outro: saem juntos.
+	// Com o banco longe da API (~180 ms por ida), em sequência eram 3 esperas.
+	owner := ""
+	if scope == access.Own {
+		owner = actor.UserID
+	}
+	var (
+		tm   *term.Term
+		all  []*classroom.Class
+		asms []*assessment.Assessment
+	)
+	g, gctx := errgroup.WithContext(ctx)
+	g.Go(func() (err error) {
+		tm, err = s.terms.ForTenant(gctx, actor.TenantID, year)
+		return err
+	})
+	g.Go(func() (err error) {
+		all, err = s.classes.ListClasses(gctx, actor.TenantID, owner)
+		return err
+	})
+	g.Go(func() (err error) {
+		asms, err = s.assessments.ListAssessments(gctx, actor.TenantID, "", ports.AssessmentFilter{ForAnalytics: true})
+		return err
+	})
+	if err := g.Wait(); err != nil {
 		return nil, err
 	}
 	var selected PeriodRef
@@ -493,14 +532,6 @@ func (s *Service) resolve(ctx context.Context, actor lessonplan.Actor, q Query) 
 	}
 
 	// Turmas visíveis: professor, as dele; coordenação, as atribuídas.
-	owner := ""
-	if scope == access.Own {
-		owner = actor.UserID
-	}
-	all, err := s.classes.ListClasses(ctx, actor.TenantID, owner)
-	if err != nil {
-		return nil, err
-	}
 	classes := map[string]*classroom.Class{}
 	var visible []*classroom.Class
 	for _, c := range all {
@@ -530,10 +561,6 @@ func (s *Service) resolve(ctx context.Context, actor lessonplan.Actor, q Query) 
 	}
 
 	// Avaliações válidas do ano, em pares avaliação × turma.
-	asms, err := s.assessments.ListAssessments(ctx, actor.TenantID, "", ports.AssessmentFilter{ForAnalytics: true})
-	if err != nil {
-		return nil, err
-	}
 	periodOf := s.periodResolver(ctx, actor.TenantID, tm)
 	units := map[string]*unit{} // assessmentID|classID
 	ids := []string{}
@@ -585,12 +612,12 @@ func (s *Service) resolve(ctx context.Context, actor lessonplan.Actor, q Query) 
 		visible: visible, classes: classes, units: units, ids: ids}, nil
 }
 
-// nameTeachers troca o ID pelo nome do professor nos rótulos.
-func (s *Service) nameTeachers(ctx context.Context, res *Result, visible []*classroom.Class) {
-	if s.names == nil {
+// nameTeachers troca o ID pelo nome do professor nos rótulos. names nil
+// (serviço sem diretório de nomes) deixa os rótulos como estão.
+func nameTeachers(res *Result, names map[string]string) {
+	if names == nil {
 		return
 	}
-	names := s.names(ctx, visible...)
 	label := func(id string) string {
 		if n := names[id]; n != "" {
 			return n

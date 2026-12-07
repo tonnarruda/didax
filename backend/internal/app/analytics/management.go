@@ -14,6 +14,8 @@ import (
 	"github.com/tonnarruda/didax/backend/internal/domain/diagnosis"
 	"github.com/tonnarruda/didax/backend/internal/domain/lessonplan"
 	"github.com/tonnarruda/didax/backend/internal/ports"
+
+	"golang.org/x/sync/errgroup"
 )
 
 // Inteligência de gestão (F4-05, PRD §9.5). Tudo aqui é regra sobre os
@@ -212,8 +214,34 @@ func (s *Service) Management(ctx context.Context, actor lessonplan.Actor, period
 	if err != nil {
 		return nil, err
 	}
-	facts, graded, pending, _, err := s.collect(ctx, actor.TenantID, sc, "")
-	if err != nil {
+	// Notas do período e fatos de habilidade do ano são duas leituras grandes
+	// de correções que não dependem uma da outra: saem juntas.
+	//
+	// Diagnóstico e atenção usam o mesmo recorte (ano todo, sem filtro de
+	// habilidade): uma carga só. O recorte do período já lido serve: turmas e
+	// pares avaliação × turma cobrem o ano inteiro (o período só filtra
+	// depois). Muda só a seleção, que passa a ser o ano todo. Os dois só leem
+	// o recorte, então podem rodar ao mesmo tempo.
+	dq := DiagnosisQuery{Period: strconv.Itoa(sc.year)}
+	var load *diagLoad
+	g, gctx := errgroup.WithContext(ctx)
+	if s.facts != nil {
+		g.Go(func() (err error) {
+			year := *sc
+			year.whole, year.selected = true, PeriodRef{ID: dq.Period, Name: "Ano todo"}
+			load, err = s.loadDiagnosisIn(gctx, actor, &year, dq)
+			return err
+		})
+	}
+	var (
+		facts           []fact
+		graded, pending map[*unit]int
+	)
+	g.Go(func() (err error) {
+		facts, graded, pending, _, err = s.collect(gctx, actor.TenantID, sc, "")
+		return err
+	})
+	if err := g.Wait(); err != nil {
 		return nil, err
 	}
 	min := sc.tm.MinGrade
@@ -341,23 +369,10 @@ func (s *Service) Management(ctx context.Context, actor lessonplan.Actor, period
 
 	// Habilidades críticas: o diagnóstico do ano todo (a evidência de uma
 	// habilidade se junta ao longo do ano, F2-02), no mesmo recorte.
-	if s.facts != nil {
-		// Diagnóstico e atenção usam o mesmo recorte (ano todo, sem filtro de
-		// habilidade): uma carga só. Antes cada um lia turmas, avaliações e
-		// correções de novo, e com o banco longe da API isso dobrava o tempo.
-		// O recorte do período já lido serve: turmas e pares avaliação ×
-		// turma cobrem o ano inteiro (o período só filtra depois). Muda só a
-		// seleção, que passa a ser o ano todo.
-		q := DiagnosisQuery{Period: strconv.Itoa(sc.year)}
-		year := *sc
-		year.whole, year.selected = true, PeriodRef{ID: q.Period, Name: "Ano todo"}
-		load, err := s.loadDiagnosisIn(ctx, actor, &year, q)
-		if err != nil {
-			return nil, err
-		}
-		d := s.diagnoseFrom(load, q)
+	if load != nil {
+		d := s.diagnoseFrom(load, dq)
 		res.Criteria = d.Criteria
-		att := s.attentionFrom(load, AttentionQuery{DiagnosisQuery: q, OnlyDifficulty: true}, "")
+		att := s.attentionFrom(load, AttentionQuery{DiagnosisQuery: dq, OnlyDifficulty: true}, "")
 		inDifficulty := map[string]int{}
 		for _, g := range att.Groups {
 			inDifficulty[g.SkillCode] = g.Difficulty
