@@ -14,6 +14,13 @@ type AssessmentFilter struct {
 	Status  assessment.Status
 	// ClassID lista só as avaliações vinculadas à turma (F1-05).
 	ClassID string
+	// ForAnalytics pede só o que os indicadores e o diagnóstico usam: as
+	// publicadas e arquivadas, sem enunciado, alternativas, gabarito,
+	// rubrica, trilha de IA e recuperação (os pontos das questões ficam).
+	// A lista volta mais leve, não serve para mostrar ou editar avaliação.
+	// Repositório que ignorar o campo devolve a lista completa, o que também
+	// está certo: os indicadores filtram o status de novo.
+	ForAnalytics bool
 }
 
 // AssessmentRepository persiste avaliações.

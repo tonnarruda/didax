@@ -45,6 +45,7 @@ import (
 	"github.com/tonnarruda/didax/backend/internal/domain/access"
 	"github.com/tonnarruda/didax/backend/internal/domain/lessonplan"
 	"github.com/tonnarruda/didax/backend/internal/domain/usage"
+	"github.com/tonnarruda/didax/backend/internal/pkg/dbstats"
 	"github.com/tonnarruda/didax/backend/internal/pkg/reqid"
 	"github.com/tonnarruda/didax/backend/internal/ports"
 )
@@ -427,7 +428,7 @@ func (s *Server) Handler() http.Handler {
 	mux.Handle("/", s.authenticate(s.guardianGate(authed)))
 	s.rootMux, s.authedMux = mux, authed
 
-	return s.requestID(s.recoverPanic(s.logRequests(s.securityHeaders(compressJSON(mux)))))
+	return s.requestID(s.recoverPanic(serverTiming(s.logRequests(s.securityHeaders(compressJSON(mux))))))
 }
 
 // limitAI protege uma rota de geração com IA: papel, limites de volume e a
@@ -1507,11 +1508,15 @@ func (s *Server) logRequests(next http.Handler) http.Handler {
 		if rec.status >= 400 && rec.status < 500 {
 			s.countClientError(r, rec, tr)
 		}
+		cmds, dbDur, dbBytes := dbstats.From(r.Context()).Totals()
 		s.log.InfoContext(r.Context(), "http",
 			slog.String("method", r.Method),
 			slog.String("path", r.URL.Path),
 			slog.Int("status", rec.status),
-			slog.Duration("duration", time.Since(start)))
+			slog.Duration("duration", time.Since(start)),
+			// Idas ao banco da requisição: com o Atlas longe da API, é o que
+			// mais pesa no tempo de resposta.
+			slog.Int("db_cmds", cmds), slog.Duration("db_duration", dbDur), slog.Int64("db_kb", dbBytes/1024))
 	})
 }
 

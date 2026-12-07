@@ -530,7 +530,7 @@ func (s *Service) resolve(ctx context.Context, actor lessonplan.Actor, q Query) 
 	}
 
 	// Avaliações válidas do ano, em pares avaliação × turma.
-	asms, err := s.assessments.ListAssessments(ctx, actor.TenantID, "", ports.AssessmentFilter{})
+	asms, err := s.assessments.ListAssessments(ctx, actor.TenantID, "", ports.AssessmentFilter{ForAnalytics: true})
 	if err != nil {
 		return nil, err
 	}
