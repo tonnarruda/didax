@@ -16,6 +16,7 @@ import { useAuth } from '../hooks/useAuth.jsx'
 import { useRole } from '../hooks/useRole.jsx'
 import {
   CONFIDENCE, VIEWS, attentionSummary, classSkillRows, recurrenceLabel, skillsPreview, criteriaNote, evidenceLabel, evidenceRows, historyRows, isView, pct, sharedDifficulties, statusCounts, statusInfo,
+  activeSubject, subjectTabs,
 } from '../lib/diagnosis.js'
 import { recoveryCandidates } from '../lib/recovery.js'
 import { Tabs } from '../components/Tabs.jsx'
@@ -62,10 +63,17 @@ export default function DiagnosisPage() {
   const classList = classes.data?.items ?? []
   const klass = classList.find((c) => c.id === f.classId)
 
+  // Uma aba por disciplina, sem "Todas": as da turma escolhida ou, na
+  // escola, as de todas as turmas do usuário. A aba aberta é a da URL ou a
+  // primeira. Sem disciplina conhecida o pedido não sai.
+  const subjects = subjectTabs(classList, view === 'escola' ? '' : f.classId)
+  const subject = activeSubject(subjects, f.subject)
+
   // O pedido só sai com o recorte completo da visão.
-  const ready = view === 'escola' || view === 'atencao' || (view === 'turma' && f.classId) || (view === 'aluno' && f.classId && f.studentId)
+  const framed = view === 'escola' || view === 'atencao' || (view === 'turma' && f.classId) || (view === 'aluno' && f.classId && f.studentId)
+  const ready = Boolean(framed && subject)
   const query = {
-    period: f.period, subject: f.subject,
+    period: f.period, subject,
     classId: view === 'escola' ? '' : f.classId,
     studentId: view === 'aluno' ? f.studentId : '',
   }
@@ -143,20 +151,23 @@ export default function DiagnosisPage() {
             </select>
           </label>
         )}
-        <label className="reports-filter">
-          <span>Disciplina</span>
-          <select className="module-select" value={f.subject} onChange={(e) => set({ disciplina: e.target.value })} disabled={!last}>
-            <option value="">Todas</option>
-            {(last?.options?.subjects ?? []).map((s) => <option key={s} value={s}>{s}</option>)}
-          </select>
-        </label>
       </div>
 
       {last?.criteria && <p className="diag-criteria" data-testid="diag-criteria">{criteriaNote(last.criteria)}</p>}
 
       <section className="card module-card" aria-label="Diagnóstico" data-testid={`diagnosis-${view}`}>
-        {!ready && (
+        {framed && subjects.length > 0 && (
+          <Tabs tabs={subjects.map((s, i) => ({ id: String(i), label: s }))} active={String(subjects.indexOf(subject))}
+            idPrefix="disciplina" label="Disciplinas" panels={false} className="diag-subject-tabs"
+            onChange={(i) => set({ disciplina: subjects[Number(i)], habilidade: '' })} />
+        )}
+        {!framed && (
           <PanelEmpty message={view === 'turma' ? 'Escolha uma turma para ver o diagnóstico dela.' : 'Escolha a turma e o aluno para ver o histórico dele.'} />
+        )}
+        {framed && classes.loading && <PanelLoading rows={6} label="Carregando as disciplinas" />}
+        {framed && !classes.loading && classes.error && <PanelError error={classes.error} onRetry={classes.reload} />}
+        {framed && !classes.loading && !classes.error && subjects.length === 0 && (
+          <PanelEmpty message={f.classId ? 'Esta turma não tem disciplina vinculada a você.' : 'Nenhuma disciplina vinculada às suas turmas.'} />
         )}
         {ready && !data && !error && <PanelLoading rows={6} label="Calculando o diagnóstico" />}
         {ready && error && <PanelError error={error} onRetry={reload} />}
@@ -195,18 +206,18 @@ export default function DiagnosisPage() {
       {recoveryGroup && attention && klass && (
         <RecoveryDialog skillCodes={[recoveryGroup.skill_code]} description={recoveryGroup.description}
           candidates={recoveryCandidates(recoveryGroup, klass.id)} klass={klass}
-          subject={f.subject} subjects={klass.my_subjects ?? klass.subjects ?? []} period={data?.period?.id ?? f.period}
+          subject={subject} subjects={klass.my_subjects ?? klass.subjects ?? []} period={data?.period?.id ?? f.period}
           interventions={activeForSkill(activeItvs.data?.items, klass.id, recoveryGroup.skill_code).filter((it) => it.can_manage)}
           onClose={() => setRecoveryGroup(null)} />
       )}
       {registerGroup && attention && klass && (
         <InterventionDialog skillCode={registerGroup.skill_code} description={registerGroup.description}
           candidates={recoveryCandidates(registerGroup, klass.id)} klass={klass}
-          subject={f.subject} subjects={klass.my_subjects ?? klass.subjects ?? []} period={data?.period?.id ?? f.period}
+          subject={subject} subjects={klass.my_subjects ?? klass.subjects ?? []} period={data?.period?.id ?? f.period}
           teachers={klass.teachers ?? []} onClose={() => setRegisterGroup(null)} />
       )}
       {rowEvidence && attention && (
-        <EvidenceModal query={{ period: f.period, subject: f.subject, classId: rowEvidence.classId, studentId: rowEvidence.studentId, skill: rowEvidence.skill }}
+        <EvidenceModal query={{ period: f.period, subject, classId: rowEvidence.classId, studentId: rowEvidence.studentId, skill: rowEvidence.skill }}
           who={rowEvidence.name} href={href} onClose={() => setRowEvidence(null)} />
       )}
     </div>
