@@ -13,6 +13,11 @@
   F4 (front: aba Quizzes, editor, configuração, telão, celular, relatório, impressão). Falta: F5
   (E2E versionado, os modos Times e Sobrevivência e o aluno com conta verificados no
   navegador, carga de 200 jogadores). Os prompts ainda não foram rodados contra o modelo real.
+- **Decisão de produto (07/12/2026, durante a F5):** a tela "Como vai ser a partida?" oferece só
+  **Clássico** e **Times**, e sem turma vinculada. Sem pontos (QZ-32), Sobrevivência (QZ-33) e a
+  turma (QZ-20, QZ-22) continuam no backend e testados, mas não se abrem mais pela tela. Sem turma,
+  "Aceitar jogadores sem conta" desligado aceita qualquer aluno da escola com conta.
+  Também na F5: no "Novo quiz", Disciplina e Ano/série são listas com as turmas da professora.
 - **Decisões do produto (07/12/2026):** escopo = paridade completa com a referência; entrada
   por QR Code; tempo real por SSE com estado no Mongo (sem WebSocket: o rewrite da Vercel não
   repassa upgrade).

@@ -84,3 +84,9 @@ test('QZ-27: leitor de SSE junta pedaços', () => {
   const events = feed('"lobby"}\n\nevent: ping\ndata: {}\n\n')
   assert.deepEqual(events, [{ event: 'snapshot', data: { state: 'lobby' } }, { event: 'ping', data: {} }])
 })
+
+test('decisão de 07/12/2026: a tela de partida oferece só Clássico e Times', async () => {
+  const { SETUP_MODES, modeLabel } = await import('./quiz.js')
+  assert.deepEqual(SETUP_MODES.map((m) => m.value), ['classic', 'teams'])
+  assert.equal(modeLabel('survival'), 'Sobrevivência', 'partida antiga ainda tem rótulo')
+})

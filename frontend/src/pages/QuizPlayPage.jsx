@@ -1,7 +1,6 @@
 import { useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
 
-import { listClasses } from '../api/classes.js'
 import * as quizzes from '../api/quizzes.js'
 import { IconChevronLeft, IconPresent } from '../components/icons/Icons.jsx'
 import { PanelError, PanelLoading } from '../components/PanelState.jsx'
@@ -9,7 +8,7 @@ import { Banner } from '../components/ui.jsx'
 import { useAsync } from '../hooks/useAsync.js'
 import { useDocumentTitle } from '../hooks/useDocumentTitle.js'
 import { useRole } from '../hooks/useRole.jsx'
-import { MODES } from '../lib/quiz.js'
+import { SETUP_MODES } from '../lib/quiz.js'
 import '../components/quiz/Quiz.css'
 
 /** Configurar a partida e abrir a sala (SPEC-020 QZ-20, QZ-30 a QZ-33). */
@@ -17,11 +16,9 @@ export default function QuizPlayPage() {
   const { id } = useParams()
   const { href } = useRole()
   const { data: quiz, error, loading, reload } = useAsync((signal) => quizzes.get(id, signal), { deps: [id] })
-  const { data: classesData } = useAsync((signal) => listClasses(signal))
   const [mode, setMode] = useState('classic')
   const [teams, setTeams] = useState(2)
-  const [classId, setClassId] = useState('')
-  const [anonymous, setAnonymous] = useState(null) // null = padrão do servidor
+  const [anonOn, setAnonOn] = useState(true)
   const [busy, setBusy] = useState(false)
   const [fail, setFail] = useState('')
   useDocumentTitle(quiz ? `Jogar · ${quiz.title}` : 'Jogar')
@@ -29,17 +26,13 @@ export default function QuizPlayPage() {
   if (loading) return <section className="card module-card"><PanelLoading rows={4} /></section>
   if (error) return <section className="card module-card"><PanelError error={error} onRetry={reload} /></section>
 
-  // A lista do professor já vem só com as turmas dele; o servidor confere de
-  // novo ao abrir a sala (QZ-20).
-  const myClasses = (classesData?.items ?? []).filter((c) => (c.status || 'active') === 'active')
-  const anonOn = anonymous ?? !classId
-
   const open = async () => {
     setBusy(true)
     setFail('')
     try {
       const view = await quizzes.openSession(id, {
-        mode, class_id: classId, allow_anonymous: anonOn, ...(mode === 'teams' ? { teams } : {}),
+        // Sem turma vinculada (decisão de 07/12/2026): a sala vale para a escola.
+        mode, allow_anonymous: anonOn, ...(mode === 'teams' ? { teams } : {}),
       })
       // O telão abre fora da casca do app: tela cheia para o projetor.
       window.location.assign(`/telao/${view.session_id}`)
@@ -62,7 +55,7 @@ export default function QuizPlayPage() {
       {fail && <Banner tone="error" onClose={() => setFail('')}>{fail}</Banner>}
       <div className="quiz-setup__grid">
         <div className="quiz-setup__modes" role="radiogroup" aria-label="Modo da partida">
-          {MODES.map((m) => (
+          {SETUP_MODES.map((m) => (
             <button key={m.value} type="button" role="radio" aria-checked={mode === m.value} className={`quiz-mode${mode === m.value ? ' is-on' : ''}`} onClick={() => setMode(m.value)}>
               <strong>{m.label}</strong>
               <span>{m.description}</span>
@@ -80,17 +73,11 @@ export default function QuizPlayPage() {
               </div>
             </fieldset>
           )}
-          <label className="field__label" htmlFor="setup-class">Turma</label>
-          <select id="setup-class" className="select" value={classId} onChange={(e) => { setClassId(e.target.value); setAnonymous(null) }}>
-            <option value="">Não vincular a uma turma</option>
-            {myClasses.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
-          </select>
-          <p className="field__hint">Com turma, só os alunos dela entram com a conta, e o resultado fica guardado por aluno.</p>
           <label className="quiz-switch">
-            <input type="checkbox" checked={anonOn} onChange={(e) => setAnonymous(e.target.checked)} />
+            <input type="checkbox" checked={anonOn} onChange={(e) => setAnonOn(e.target.checked)} />
             <span>
               <strong>Aceitar jogadores sem conta</strong>
-              <small>Ligado, qualquer um com o código entra com um apelido. Desligado, só alunos com conta.</small>
+              <small>Ligado, qualquer um com o código entra com um apelido. Desligado, só alunos da escola, com a conta do Didax.</small>
             </span>
           </label>
           <button type="button" className="btn btn--primary quiz-setup__open" disabled={busy || !quiz.ready} onClick={open}>

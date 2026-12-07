@@ -38,6 +38,13 @@ export const MODES = [
   { value: 'survival', label: 'Sobrevivência', description: 'Errou, sai e passa a assistir. Rodada curta para revisar o conteúdo.' },
 ]
 
+/**
+ * Modos oferecidos na tela "Como vai ser a partida?" (decisão de produto de
+ * 07/12/2026): só Clássico e Times. Sem pontos e Sobrevivência seguem no
+ * backend e nos rótulos (partidas antigas), mas não se abrem mais pela tela.
+ */
+export const SETUP_MODES = MODES.filter((m) => m.value === 'classic' || m.value === 'teams')
+
 export const modeLabel = (mode) => MODES.find((m) => m.value === mode)?.label ?? mode
 
 /**
