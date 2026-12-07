@@ -36,7 +36,7 @@ describe('Quiz ao vivo', () => {
     expect((await download).suggestedFilename()).toBe('e2e-planetas.pdf')
   })
 
-  it('a tela de partida oferece só Clássico e Times e abre o telão com código e QR Code @critical', async ({ actor, page }) => {
+  it('Jogar no editor abre o telão com código e QR Code, e Espaço começa a partida @critical', async ({ actor, page }) => {
     const api = new DidaxApi()
     api.seedSession('ana@escola.didax')
     api.seedQuiz(readyQuiz())
@@ -44,8 +44,13 @@ describe('Quiz ao vivo', () => {
 
     await actor.attemptsTo(
       Authenticate.asProfessorSeeded(),
-      LiveQuiz.opensRoomFromSetup('quz_e2e'),
+      LiveQuiz.opensRoomFromEditor('quz_e2e'),
     )
+    // Um aluno entra (pela API do mock) e o professor começa pelo teclado.
+    api.respond('POST', '/v1/live/join', { code: '482913', nickname: 'Lia' })
+    await expect(page.getByText('Lia', { exact: true })).toBeVisible({ timeout: 15_000 })
+    await page.keyboard.press('Space')
+    await expect(page.getByRole('heading', { name: 'Qual é o maior planeta?' })).toBeVisible()
   })
 
   it('aluno sem conta entra pelo link do QR Code e chega à sala @smoke @critical', async ({ actor, page }) => {

@@ -23,6 +23,7 @@ export default function QuizzesPanel() {
   const [trashed, setTrashed] = useState(false)
   const [creating, setCreating] = useState(false)
   const [feedback, setFeedback] = useState(null)
+  const [opening, setOpening] = useState('')
   const { data, error, loading, reload } = useAsync(
     (signal) => quizzes.list({ q, trashed: trashed ? 1 : undefined }, signal),
     { deps: [q, trashed] },
@@ -55,6 +56,17 @@ export default function QuizzesPanel() {
   const duplicate = async (item) => {
     const cp = await act(() => quizzes.duplicate(item.id))
     if (cp) navigate(href(`/quizzes/${cp.id}`))
+  }
+
+  // Um clique abre a sala no telão (sem tela de configuração).
+  const play = async (item) => {
+    setOpening(item.id)
+    try {
+      await quizzes.playQuiz(item.id)
+    } catch (err) {
+      setFeedback({ tone: 'error', text: err.userMessage || err.message })
+      setOpening('')
+    }
   }
 
   const meta = (item) => [
@@ -102,8 +114,8 @@ export default function QuizzesPanel() {
                 </div>
                 {!item.ready && !trashed && <span className="quiz-badge quiz-badge--warn">Rascunho</span>}
                 {!readOnly && !trashed && item.ready && (
-                  <button className="btn btn--ghost btn--sm" type="button" onClick={() => navigate(href(`/quizzes/${item.id}/jogar`))}>
-                    <IconPresent /> Jogar
+                  <button className="btn btn--ghost btn--sm" type="button" disabled={Boolean(opening)} onClick={() => play(item)}>
+                    <IconPresent /> {opening === item.id ? 'Abrindo…' : 'Jogar'}
                   </button>
                 )}
                 {!readOnly && !trashed && (

@@ -85,6 +85,15 @@ export function blobToDataURL(blob) {
 
 /** Abre a sala (QZ-20); devolve a visão do telão. */
 export const openSession = (quizId, options) => request(`${one(quizId)}/sessions`, { method: 'POST', body: options })
+/**
+ * Abre a sala no modo Clássico, aceitando quem não tem conta, e vai para o
+ * telão. Desde 07/12/2026 o quiz é só Clássico e não há tela de configuração:
+ * a opção de aceitar jogadores sem conta fica no lobby do telão.
+ */
+export async function playQuiz(quizId) {
+  const view = await openSession(quizId, { mode: 'classic', allow_anonymous: true })
+  window.location.assign(`/telao/${view.session_id}`)
+}
 export const sessions = (quizId, signal) => request(`${one(quizId)}/sessions`, { signal })
 export const hostView = (sessionId, signal) => request(`/live/sessions/${encodeURIComponent(sessionId)}/host`, { signal })
 export const command = (sessionId, action, extra = {}) =>

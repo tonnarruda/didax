@@ -4,7 +4,7 @@ import assert from 'node:assert/strict'
 import {
   addChoice, applyTimeToAll, blankQuestion, changeType, cleanCode, clockOffset, createSSEParser,
   distributionPercents, duplicateQuestion, formatCode, markCorrect, moveQuestion, problemText,
-  problemsByQuestion, reconnectDelay, removeChoice, removeQuestion, secondsLeft, toPayload, typeChangeLosesText,
+  problemsByQuestion, modeLabel, reconnectDelay, removeChoice, removeQuestion, secondsLeft, toPayload, typeChangeLosesText,
 } from './quiz.js'
 
 test('QZ-02: tipos e alternativas', () => {
@@ -85,8 +85,7 @@ test('QZ-27: leitor de SSE junta pedaços', () => {
   assert.deepEqual(events, [{ event: 'snapshot', data: { state: 'lobby' } }, { event: 'ping', data: {} }])
 })
 
-test('decisão de 07/12/2026: a tela de partida oferece só Clássico e Times', async () => {
-  const { SETUP_MODES, modeLabel } = await import('./quiz.js')
-  assert.deepEqual(SETUP_MODES.map((m) => m.value), ['classic', 'teams'])
-  assert.equal(modeLabel('survival'), 'Sobrevivência', 'partida antiga ainda tem rótulo')
+test('rótulo dos modos segue valendo para partidas antigas', () => {
+  assert.equal(modeLabel('classic'), 'Clássico')
+  assert.equal(modeLabel('survival'), 'Sobrevivência')
 })

@@ -40,7 +40,6 @@ import HistoryPage from './pages/HistoryPage.jsx'
 import LibraryPage from './pages/LibraryPage.jsx'
 import AIChatPage from './pages/AIChatPage.jsx'
 import QuizEditorPage from './pages/QuizEditorPage.jsx'
-import QuizPlayPage from './pages/QuizPlayPage.jsx'
 import LiveReportPage from './pages/LiveReportPage.jsx'
 import LiveHostPage from './pages/LiveHostPage.jsx'
 import PlayPage from './pages/PlayPage.jsx'
@@ -74,7 +73,6 @@ const professorRoutes = [
   { path: 'avaliacoes/:id', element: <AssessmentEditorPage /> },
   // Quiz ao vivo (SPEC-020): editor, configuração da partida e relatório.
   { path: 'quizzes/:id', element: <QuizEditorPage /> },
-  { path: 'quizzes/:id/jogar', element: <QuizPlayPage /> },
   { path: 'quizzes/:id/partidas/:sessionId', element: <LiveReportPage /> },
   { path: 'banco-de-questoes', element: <QuestionsListPage /> },
   { path: 'materiais', element: <MaterialsListPage /> },

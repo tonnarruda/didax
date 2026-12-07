@@ -62,6 +62,30 @@ export default function LiveHostPage() {
     }
   }
 
+  // Ação principal da tela: o que o professor faria a seguir. Vale para o
+  // botão grande e para o teclado/passador de slides.
+  const primary = () => {
+    if (!view) return null
+    if (view.state === 'lobby') return (view.players?.length ?? 0) > 0 ? 'start' : null
+    if (view.state === 'question') return 'reveal'
+    if (view.state === 'reveal' || view.state === 'leaderboard') return 'next'
+    return null
+  }
+
+  // Espaço, Enter, → e PageDown (o que o passador de slides manda) avançam.
+  useEffect(() => {
+    const onKey = (e) => {
+      if (![' ', 'Enter', 'ArrowRight', 'PageDown'].includes(e.key)) return
+      if (e.target.closest?.('input, select, textarea, button, a, [role="alertdialog"]')) return
+      const action = primary()
+      if (!action || busy) return
+      e.preventDefault()
+      run(action)
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  })
+
   const end = async () => {
     const ok = await confirm({ title: 'Encerrar a partida?', message: 'A partida vai direto para o pódio.', confirmLabel: 'Encerrar', tone: 'danger' })
     if (ok) run('end')
@@ -87,6 +111,7 @@ export default function LiveHostPage() {
         <span className="qstage__meta">{modeLabel(view.mode)}{view.state !== 'lobby' && view.state !== 'finished' ? ` · Código ${formatCode(view.code)}` : ''}</span>
         {status === 'reconnecting' && <span className="qstage__offline" role="status">Reconectando…</span>}
         <span className="qstage__spacer" />
+        {primary() && <span className="qstage__hint">Espaço ou → avança</span>}
         <button type="button" className="btn btn--ghost" onClick={fullscreen}>Tela cheia</button>
         {view.state !== 'podium' && view.state !== 'finished' && <button type="button" className="btn btn--ghost" onClick={end} disabled={busy}>Encerrar</button>}
       </header>
@@ -106,18 +131,14 @@ export default function LiveHostPage() {
           <footer className="qstage__foot"><button type="button" className="btn btn--primary btn--lg" onClick={() => run('reveal')} disabled={busy}>Revelar agora</button></footer>
         </section>
       )}
-      {view.state === 'reveal' && view.question && (
+      {/* A revelação já traz o top 5: um clique leva à próxima pergunta.
+          'leaderboard' só aparece em partida aberta antes dessa mudança. */}
+      {(view.state === 'reveal' || view.state === 'leaderboard') && view.question && (
         <section className="qstage__question">
           <div className="qstage__qhead"><span>Pergunta {view.question.index + 1} de {view.question.total}</span><span className="qstage__answers">{view.answered} de {view.active} responderam</span></div>
           <h1 className="qstage__prompt">{view.question.prompt}</h1>
           <Choices question={view.question} reveal={view.reveal} />
-          <footer className="qstage__foot"><button type="button" className="btn btn--primary btn--lg" onClick={() => run('next')} disabled={busy}>{scored ? 'Ver placar' : nextLabel(view)}</button></footer>
-        </section>
-      )}
-      {view.state === 'leaderboard' && (
-        <section className="qstage__board">
-          <h1 className="qstage__big">Placar</h1>
-          {view.mode === 'teams' ? <TeamBoard teams={view.teams} /> : <Board rows={view.leaderboard} survival={view.mode === 'survival'} />}
+          {scored && view.leaderboard?.length > 0 && <TopFive rows={view.leaderboard} />}
           <footer className="qstage__foot"><button type="button" className="btn btn--primary btn--lg" onClick={() => run('next')} disabled={busy}>{nextLabel(view)}</button></footer>
         </section>
       )}
@@ -128,7 +149,6 @@ export default function LiveHostPage() {
           {!scored && <p className="qstage__sub">Modo sem pontos: veja o acerto de cada pergunta no relatório.</p>}
           <footer className="qstage__foot">
             <a className="btn btn--primary btn--lg" href={reportHref}>Ver relatório</a>
-            {view.state === 'podium' && <button type="button" className="btn btn--ghost btn--lg" onClick={() => run('close')} disabled={busy}>Fechar a sala</button>}
           </footer>
         </section>
       )}
@@ -151,6 +171,10 @@ function Lobby({ view, busy, run }) {
         <p className="qstage__sub">Entre pelo celular em <strong>{url.replace(/^https?:\/\//, '').replace(/\/jogar\/\d+$/, '/jogar')}</strong></p>
         <p className="qstage__code" aria-label={`Código ${view.code.split('').join(' ')}`}>{formatCode(view.code)}</p>
         <QRCode value={url} size={260} label={`QR Code para entrar na sala ${view.code}`} />
+        <label className="qstage__switch">
+          <input type="checkbox" checked={view.allow_anonymous} disabled={busy} onChange={(e) => run('anonymous', { allow_anonymous: e.target.checked })} />
+          <span>Aceitar jogadores sem conta</span>
+        </label>
         {!view.allow_anonymous && <p className="qstage__sub">Só alunos com conta do Didax.</p>}
       </div>
       <div className="qstage__players">
@@ -202,14 +226,14 @@ function Choices({ question, reveal }) {
   )
 }
 
-function Board({ rows = [], survival }) {
+function TopFive({ rows = [] }) {
   return (
-    <ol className="qstage__ranking">
-      {rows.map((r) => (
-        <li key={r.player_id} className={r.status === 'eliminated' ? 'is-out' : ''}>
+    <ol className="qstage__top" aria-label="Placar: os cinco primeiros">
+      {rows.slice(0, 5).map((r) => (
+        <li key={r.player_id}>
           <span className="qstage__pos">{ordinal(r.position)}</span>
           <span className="qstage__who">{r.nickname}</span>
-          <span className="qstage__pts">{survival && r.status === 'eliminated' ? 'saiu' : `${r.score} pts`}</span>
+          <span className="qstage__pts">{r.score}</span>
         </li>
       ))}
     </ol>

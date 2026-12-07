@@ -269,15 +269,10 @@ func (s *Session) RevealDue(now time.Time, active, answered int) bool {
 // seguem ativos (Sobrevivência).
 func (s *Session) Next(now time.Time, survivors int) error {
 	switch s.State {
-	case StateReveal:
-		if s.Scored() {
-			s.State = StateLeaderboard
-			s.LastCommandAt = now
-			s.Version++
-			return nil
-		}
-		return s.advance(now, survivors)
-	case StateLeaderboard:
+	// Desde 07/12/2026 a revelação já mostra o placar (top 5): um clique só
+	// leva à próxima pergunta. StateLeaderboard segue aceito para partidas
+	// abertas antes da mudança.
+	case StateReveal, StateLeaderboard:
 		return s.advance(now, survivors)
 	case StateQuestion:
 		return lessonplan.Conflict("revele a resposta antes de avançar")
@@ -312,6 +307,17 @@ func (s *Session) toPodium(now time.Time) {
 	s.FinishedAt = &now
 	s.LastCommandAt = now
 	s.Version++
+}
+
+// SetAnonymous liga ou desliga a entrada sem conta, só no lobby: o professor
+// decide no telão, antes de começar (QZ-20, 07/12/2026).
+func (s *Session) SetAnonymous(on bool, now time.Time) error {
+	if s.State != StateLobby {
+		return lessonplan.Conflict("só dá para mudar quem entra antes de começar")
+	}
+	s.AllowAnonymous = on
+	s.Touch(now)
+	return nil
 }
 
 // Close fecha o pódio (QZ-24).

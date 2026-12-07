@@ -225,8 +225,7 @@ func TestClassicGame(t *testing.T) {
 	if pv.State != live.StateReveal || pv.WasCorrect == nil || !*pv.WasCorrect || pv.Score != 950 || pv.Position != 1 {
 		t.Fatalf("celular da Ana na revelação: %+v", pv)
 	}
-	f.run(t, s, applive.ActionNext) // placar
-	f.run(t, s, applive.ActionNext) // pergunta 2
+	f.run(t, s, applive.ActionNext) // pergunta 2 (a revelação já mostrou o placar)
 	// Prazo: 10 s + 1 s de tolerância.
 	f.clock.Advance(11*time.Second + time.Millisecond)
 	if _, err := f.svc.Answer(f.ctx, applive.AnswerInput{SessionID: s.ID, Token: b.Token, Question: 1, Choice: 0}); code(err) != lessonplan.CodeConflict {
@@ -239,7 +238,6 @@ func TestClassicGame(t *testing.T) {
 	if hv.State != live.StateReveal || hv.Reveal.Correct != 0 {
 		t.Fatalf("prazo vencido deveria revelar: %+v", hv)
 	}
-	f.run(t, s, applive.ActionNext)
 	f.run(t, s, applive.ActionNext)
 	hv, _ = f.svc.HostView(f.ctx, ana, s.ID)
 	if hv.State != live.StatePodium || hv.Leaderboard[0].Nickname != "Ana" {
@@ -345,7 +343,6 @@ func TestPlayerImage(t *testing.T) {
 	}
 	f.run(t, s, applive.ActionReveal)
 	f.run(t, s, applive.ActionNext)
-	f.run(t, s, applive.ActionNext)
 	got, err := f.svc.PlayerImage(f.ctx, s.ID, a.Token, "qim_1")
 	if err != nil || !bytes.Equal(got.Data, png) {
 		t.Fatalf("imagem na pergunta 2: %v", err)
@@ -390,5 +387,23 @@ func TestConcurrentAnswers(t *testing.T) {
 		if pv.Score != 1000 {
 			t.Fatalf("%s pontuou %d (esperado 1000, uma vez)", pv.Nickname, pv.Score)
 		}
+	}
+}
+
+// 07/12/2026: o professor muda no lobby se a sala aceita jogador sem conta.
+func TestSetAnonymousInLobby(t *testing.T) {
+	f := setup(t)
+	s := f.open(t, live.Options{Mode: live.ModeClassic})
+	if _, err := f.svc.Run(f.ctx, ana, s.ID, applive.Command{Action: applive.ActionAnonymous, Allow: false}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.svc.Join(f.ctx, applive.JoinInput{Code: s.Code, Nickname: "Anon"}); code(err) != lessonplan.CodeForbidden {
+		t.Fatalf("anônimo depois de desligar: %v", err)
+	}
+	_, _ = f.svc.Run(f.ctx, ana, s.ID, applive.Command{Action: applive.ActionAnonymous, Allow: true})
+	f.join(t, s, "Anon", nil)
+	f.run(t, s, applive.ActionStart)
+	if _, err := f.svc.Run(f.ctx, ana, s.ID, applive.Command{Action: applive.ActionAnonymous, Allow: false}); code(err) != lessonplan.CodeConflict {
+		t.Fatalf("mudar depois de começar: %v", err)
 	}
 }

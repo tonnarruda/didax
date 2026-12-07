@@ -18,6 +18,15 @@
   turma (QZ-20, QZ-22) continuam no backend e testados, mas não se abrem mais pela tela. Sem turma,
   "Aceitar jogadores sem conta" desligado aceita qualquer aluno da escola com conta.
   Também na F5: no "Novo quiz", Disciplina e Ano/série são listas com as turmas da professora.
+- **Só Clássico e menos cliques (07/12/2026):** o quiz é só o modo **Clássico**. Não há mais tela
+  "Como vai ser a partida?": **Jogar** (na lista ou no editor) abre a sala direto no telão,
+  aceitando jogadores sem conta, e o professor liga ou desliga isso no lobby (comando
+  `anonymous`, só antes de começar). A revelação já mostra o top 5, então um clique em
+  **Próxima pergunta** avança (antes eram "Ver placar" e depois "Próxima"). Espaço, Enter, → e
+  PageDown fazem a ação principal do telão (passador de slides). O pódio não tem mais "Fechar a
+  sala": a sala já libera o código ao chegar nele. Quiz de 10 perguntas: de ~24 cliques para 12
+  (ou 1 clique e o resto no passador). Times, Sem pontos, Sobrevivência e o estado `leaderboard`
+  seguem aceitos no backend (partidas antigas e testes), sem caminho pela tela.
 - **Lugar no menu (07/12/2026):** o quiz mora em **Materiais**, aba **Quiz**. A direção não tem
   Materiais no menu, então não vê a lista (os links diretos do quiz e do relatório seguem valendo).
 - **Nome na tela (07/12/2026):** **Quiz**, em todo lugar (aba, títulos, modal "Novo quiz", créditos,

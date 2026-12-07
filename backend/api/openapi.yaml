@@ -2079,9 +2079,10 @@ paths:
               type: object
               required: [action]
               properties:
-                action: { type: string, enum: [start, reveal, next, end, close, kick, move] }
+                action: { type: string, enum: [start, reveal, next, end, close, kick, move, anonymous] }
                 player_id: { type: string, description: kick e move }
                 team: { type: integer, description: move (só no lobby, modo teams) }
+                allow_anonymous: { type: boolean, description: 'anonymous (só no lobby): aceitar jogador sem conta' }
       responses:
         '200': { description: Visão do telão depois do comando }
         '404': { $ref: '#/components/responses/NotFound' }
