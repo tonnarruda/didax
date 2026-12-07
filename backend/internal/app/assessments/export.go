@@ -254,3 +254,8 @@ body { font-family: "Manrope", -apple-system, BlinkMacSystemFont, "Segoe UI", Ro
   .exam__header { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
 }
 `
+
+// FileSlug é o nome de arquivo em ASCII de um título ("Frações 6º" →
+// "fracoes-6"), o mesmo das exportações da prova. Usado também pelo PDF do
+// quiz ao vivo (SPEC-020 QZ-09).
+func FileSlug(title string) string { return slug(title) }

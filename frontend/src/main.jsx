@@ -39,6 +39,11 @@ import InterventionPage from './pages/InterventionPage.jsx'
 import HistoryPage from './pages/HistoryPage.jsx'
 import LibraryPage from './pages/LibraryPage.jsx'
 import AIChatPage from './pages/AIChatPage.jsx'
+import QuizEditorPage from './pages/QuizEditorPage.jsx'
+import QuizPlayPage from './pages/QuizPlayPage.jsx'
+import LiveReportPage from './pages/LiveReportPage.jsx'
+import LiveHostPage from './pages/LiveHostPage.jsx'
+import PlayPage from './pages/PlayPage.jsx'
 
 import { ConfirmProvider } from './components/Confirm.jsx'
 import { AuthProvider } from './hooks/useAuth.jsx'
@@ -67,6 +72,10 @@ const professorRoutes = [
   { path: 'ia-didax', element: <AIChatPage /> },
   { path: 'avaliacoes', element: <AssessmentsListPage /> },
   { path: 'avaliacoes/:id', element: <AssessmentEditorPage /> },
+  // Quiz ao vivo (SPEC-020): editor, configuração da partida e relatório.
+  { path: 'quizzes/:id', element: <QuizEditorPage /> },
+  { path: 'quizzes/:id/jogar', element: <QuizPlayPage /> },
+  { path: 'quizzes/:id/partidas/:sessionId', element: <LiveReportPage /> },
   { path: 'banco-de-questoes', element: <QuestionsListPage /> },
   { path: 'materiais', element: <MaterialsListPage /> },
   { path: 'materiais/:id', element: <MaterialEditorPage /> },
@@ -94,6 +103,8 @@ const coordinatorRoutes = [
   { path: 'turmas/:id', element: <ClassDetailPage /> },
   { path: 'avaliacoes', element: <AssessmentsListPage /> },
   { path: 'avaliacoes/:id', element: <AssessmentEditorPage /> },
+  { path: 'quizzes/:id', element: <QuizEditorPage /> },
+  { path: 'quizzes/:id/partidas/:sessionId', element: <LiveReportPage /> },
   { path: 'materiais', element: <MaterialsListPage /> },
   { path: 'materiais/:id', element: <MaterialEditorPage /> },
   { path: 'correcoes', element: <CorrectionsPage /> },
@@ -117,6 +128,8 @@ const directorRoutes = [
   { path: 'turmas/:id', element: <ClassDetailPage /> },
   { path: 'avaliacoes', element: <AssessmentsListPage /> },
   { path: 'avaliacoes/:id', element: <AssessmentEditorPage /> },
+  { path: 'quizzes/:id', element: <QuizEditorPage /> },
+  { path: 'quizzes/:id/partidas/:sessionId', element: <LiveReportPage /> },
   { path: 'planos', element: <PlansListPage /> },
   { path: 'planos/:id', element: <PlanEditorPage /> },
   { path: 'relatorios', element: <ReportsPage /> },
@@ -149,6 +162,11 @@ const studentRoutes = [
 const router = createBrowserRouter([
   { path: '/login', element: <LoginPage /> },
   { path: '/convite', element: <InviteAcceptPage /> },
+  // Quiz ao vivo (SPEC-020). /jogar é pública (o QR Code do telão abre aqui);
+  // o telão fica fora da casca do app: tela inteira para o projetor.
+  { path: '/jogar', element: <PlayPage /> },
+  { path: '/jogar/:code', element: <PlayPage /> },
+  { path: '/telao/:sessionId', element: <RequireAuth><LiveHostPage /></RequireAuth> },
   {
     path: '/backoffice/*',
     element: (

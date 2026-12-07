@@ -22,6 +22,10 @@ const (
 	FeatureOpenGrade Feature = "correcao_aberta"
 	FeatureFeedback  Feature = "feedback"
 	FeatureChat      Feature = "chat"
+	// FeatureQuiz é gerar um quiz ao vivo; FeatureQuizEdit, pedir uma mudança
+	// no quiz à IA (SPEC-020 QZ-06, QZ-07).
+	FeatureQuiz     Feature = "quiz"
+	FeatureQuizEdit Feature = "quiz_editar"
 	// FeatureUnknown marca chamada feita fora de uma rota marcada (não deveria
 	// acontecer; aparece no painel para ser investigada).
 	FeatureUnknown Feature = "desconhecida"
@@ -35,6 +39,7 @@ func Features() []Feature {
 		FeaturePlanGenerate, FeaturePlanTransform, FeaturePlanAnnual, FeaturePlanSequence,
 		FeaturePlanClarify, FeatureQuestions, FeatureAssessment, FeatureMaterial, FeatureRecovery,
 		FeatureScanGrade, FeatureOpenGrade, FeatureFeedback, FeatureChat,
+		FeatureQuiz, FeatureQuizEdit,
 	}
 }
 

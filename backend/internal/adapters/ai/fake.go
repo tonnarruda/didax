@@ -15,6 +15,7 @@ import (
 	"github.com/tonnarruda/didax/backend/internal/domain/lessonplan"
 	"github.com/tonnarruda/didax/backend/internal/domain/material"
 	"github.com/tonnarruda/didax/backend/internal/domain/question"
+	"github.com/tonnarruda/didax/backend/internal/domain/quiz"
 	"github.com/tonnarruda/didax/backend/internal/domain/usage"
 	"github.com/tonnarruda/didax/backend/internal/ports"
 )
@@ -541,4 +542,37 @@ func (f *Fake) Clarify(ctx context.Context, in lessonplan.WizardInput) (lessonpl
 		{Question: fmt.Sprintf("Qual recorte de %s?", in.Theme), Options: []string{"Introdução ao conceito", "Revisão", "Aprofundamento"}},
 		{Question: "A turma já viu o tema?", Options: []string{"Nunca viu", "Já viu, com dificuldade"}},
 	}}.Clean(), nil
+}
+
+// GenerateQuiz produz um quiz determinístico (SPEC-020 QZ-06): a correta gira
+// de posição a cada pergunta, como o prompt pede ao modelo real.
+func (f *Fake) GenerateQuiz(ctx context.Context, in ports.QuizGeneration) (ports.QuizDraft, error) {
+	if err := f.wait(ctx); err != nil {
+		return ports.QuizDraft{}, err
+	}
+	out := ports.QuizDraft{Title: "Quiz: " + in.Theme, Questions: make([]quiz.Question, 0, in.Count)}
+	lessonplan.ReportItems(ctx, 0)
+	for i := 0; i < in.Count; i++ {
+		out.Questions = append(out.Questions, quiz.Question{
+			Type: quiz.TypeQuiz, Prompt: fmt.Sprintf("Pergunta %d sobre %s?", i+1, in.Theme),
+			Choices: []string{"Alternativa A", "Alternativa B", "Alternativa C", "Alternativa D"},
+			Correct: i % 4, TimeLimit: quiz.DefaultTimeLimit,
+		})
+		lessonplan.ReportItems(ctx, len(out.Questions))
+	}
+	return out, nil
+}
+
+// EditQuiz devolve o quiz com uma pergunta a mais, que cita o pedido: o
+// suficiente para o teste ver que a mudança chegou e o resto voltou igual.
+func (f *Fake) EditQuiz(ctx context.Context, in ports.QuizEdit) (ports.QuizDraft, error) {
+	if err := f.wait(ctx); err != nil {
+		return ports.QuizDraft{}, err
+	}
+	questions := append([]quiz.Question(nil), in.Questions...)
+	questions = append(questions, quiz.Question{
+		Type: quiz.TypeTrueFalse, Prompt: "Pedido aplicado: " + in.Instruction,
+		Choices: []string{"Verdadeiro", "Falso"}, Correct: 0, TimeLimit: quiz.DefaultTimeLimit,
+	})
+	return ports.QuizDraft{Title: in.Title, Questions: questions}, nil
 }

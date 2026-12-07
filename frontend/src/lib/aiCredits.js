@@ -17,6 +17,8 @@ export const AI_FEATURE_NAME = {
   correcao_aberta: 'Correção de discursivas',
   feedback: 'Feedback de correção',
   chat: 'Conversas com o Tuco',
+  quiz: 'Quiz',
+  quiz_editar: 'Mudanças em quiz pela IA',
 }
 
 export const featureName = (key) => AI_FEATURE_NAME[key] ?? key
@@ -256,6 +258,8 @@ export const AI_ACTIONS = [
   { feature: 'correcao_aberta', label: 'Corrigir discursivas pelo gabarito' },
   { feature: 'feedback', label: 'Sugerir devolutiva de correção' },
   { feature: 'chat', label: 'Mensagem ao Tuco' },
+  { feature: 'quiz', label: 'Gerar um quiz' },
+  { feature: 'quiz_editar', label: 'Pedir uma mudança no quiz à IA' },
 ]
 
 /** "1 crédito", "8 créditos", "5 créditos por arquivo". */

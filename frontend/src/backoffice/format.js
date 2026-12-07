@@ -395,6 +395,8 @@ export const AI_FEATURE_LABEL = {
   correcao_aberta: 'Correção de discursivas',
   feedback: 'Feedback de correção',
   chat: 'Chat do Tuco',
+  quiz: 'Gerar quiz',
+  quiz_editar: 'Editar quiz com IA',
   desconhecida: 'Origem desconhecida',
 }
 

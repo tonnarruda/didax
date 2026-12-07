@@ -467,7 +467,7 @@ func TestTeacherSeesOwnBalanceAndCosts(t *testing.T) {
 		got["my_source"] != "automatico" || got["mode"] != "ativo" {
 		t.Fatalf("saldo da professora = %v", got)
 	}
-	if costs["plano_gerar"] != 8.0 || costs["chat"] != 5.0 || costs["prova"] != 3.0 || costs["correcao_scan"] != 2.0 || costs["correcao_aberta"] != 3.0 || costs["recuperacao"] != 3.0 || len(costs) != 13 {
+	if costs["plano_gerar"] != 8.0 || costs["chat"] != 5.0 || costs["prova"] != 3.0 || costs["correcao_scan"] != 2.0 || costs["correcao_aberta"] != 3.0 || costs["recuperacao"] != 3.0 || costs["quiz"] != 5.0 || costs["quiz_editar"] != 3.0 || len(costs) != 15 {
 		t.Fatalf("custos = %v", costs)
 	}
 	if _, ok := got["by_teacher"]; ok {
@@ -739,5 +739,42 @@ func TestSavedWeightsChargeAndShowToTeacher(t *testing.T) {
 	costs := decode(t, c.do(http.MethodGet, "/v1/ai/credits", nil))["credits_per_action"].(map[string]any)
 	if costs["plano_gerar"] != 12.0 || costs["chat"] != 5.0 {
 		t.Fatalf("custos na tela da professora = %v", costs)
+	}
+}
+
+// SPEC-020 QZ-06, QZ-07 × CR-01/CR-07: gerar quiz custa 5, pedir mudança 3;
+// briefing inválido e falha da IA devolvem o crédito.
+func TestQuizAIChargesAndRefunds(t *testing.T) {
+	c := newCreditsAPI(t, 100, school.CreditsActive)
+	rec := c.do(http.MethodPost, "/v1/quizzes/generate", map[string]any{"theme": "Frações", "grade": "5º ano", "count": 5})
+	if rec.Code != http.StatusCreated {
+		t.Fatalf("gerar quiz = %d %s", rec.Code, rec.Body)
+	}
+	id := decode(t, rec)["id"].(string)
+	if rec := c.do(http.MethodPost, "/v1/quizzes/"+id+"/ai-edit", map[string]any{"instruction": "Mais difícil"}); rec.Code != http.StatusOK {
+		t.Fatalf("editar com IA = %d %s", rec.Code, rec.Body)
+	}
+	if b := c.balance(t); b.Used != 5+3 {
+		t.Fatalf("usado = %d, quer 8", b.Used)
+	}
+	// Briefing sem tema: 422 e o crédito volta.
+	if rec := c.do(http.MethodPost, "/v1/quizzes/generate", map[string]any{"grade": "5º ano"}); rec.Code != http.StatusUnprocessableEntity {
+		t.Fatalf("sem tema = %d", rec.Code)
+	}
+	c.fake.Err = errors.New("anthropic fora")
+	if rec := c.do(http.MethodPost, "/v1/quizzes/generate", map[string]any{"theme": "x", "grade": "5º ano"}); rec.Code < 500 {
+		t.Fatalf("IA fora = %d", rec.Code)
+	}
+	if b := c.balance(t); b.Used != 8 {
+		t.Fatalf("usado = %d depois das falhas, quer 8", b.Used)
+	}
+	feats := map[string]int{}
+	for _, e := range c.entries(t) {
+		if e.Kind == credits.KindDebit {
+			feats[string(e.Feature)] += e.Credits
+		}
+	}
+	if feats["quiz"] != 15 || feats["quiz_editar"] != 3 {
+		t.Fatalf("débitos por funcionalidade = %v", feats)
 	}
 }

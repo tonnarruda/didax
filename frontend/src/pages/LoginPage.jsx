@@ -38,9 +38,21 @@ export default function LoginPage() {
   const [busy, setBusy] = useState(false)
   const [showPassword, setShowPassword] = useState(false)
 
+  // Para onde ir depois do login: a página de origem, se o papel pode estar
+  // nela; senão a home do papel. Os dois caminhos usam a mesma regra: o
+  // refreshUser() re-renderiza esta tela já com o usuário, e o ramo abaixo
+  // mandava para a home antes de o navigate(dest) valer (o aluno vindo do QR
+  // Code do quiz caía em /aluno em vez de voltar para /jogar).
+  const destFor = (role) => {
+    const from = location.state?.from
+    return from && areaAllowedForRole(role, from.pathname)
+      ? `${from.pathname}${from.search ?? ''}`
+      : homePathForRole(role)
+  }
+
   if (!ready) return null
   if (user) {
-    return <Navigate to={homePathForRole(user.role)} replace />
+    return <Navigate to={destFor(user.role)} replace />
   }
 
   const submit = async (event) => {
@@ -50,11 +62,7 @@ export default function LoginPage() {
     try {
       const data = await login(email, password)
       refreshUser()
-      const from = location.state?.from
-      const dest = from && areaAllowedForRole(data.user.role, from.pathname)
-        ? `${from.pathname}${from.search ?? ''}`
-        : homePathForRole(data.user.role)
-      navigate(dest, { replace: true })
+      navigate(destFor(data.user.role), { replace: true })
     } catch (err) {
       setError(loginErrorMessage(err))
     } finally {

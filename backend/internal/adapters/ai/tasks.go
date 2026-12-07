@@ -67,13 +67,15 @@ var (
 	openGradeTask     = mustLoadTask("correcao-aberta")
 	materialsTask     = mustLoadTask("materiais")
 	feedbackTask      = mustLoadTask("feedback")
+	quizTask          = mustLoadTask("quiz")
+	quizEditTask      = mustLoadTask("quiz-editar")
 )
 
 // allTasks lista as tarefas para log de inicialização e testes.
 func allTasks() []taskPrompt {
 	return []taskPrompt{
 		planGenerateTask, planTransformTask, planAnnualTask, planAnnualReview, planSequenceTask, planClarifyTask, chatTask, questionsTask,
-		scanGradeTask, openGradeTask, materialsTask, feedbackTask,
+		scanGradeTask, openGradeTask, materialsTask, feedbackTask, quizTask, quizEditTask,
 	}
 }
 

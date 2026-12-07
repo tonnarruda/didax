@@ -614,3 +614,9 @@ func contentHasMarker(c lessonplan.Content, section lessonplan.Section, marker s
 			len(c.Objectives) > 0 && hasPrefix(c.Objectives[0])
 	}
 }
+
+// Compila só se o Claude e o Fake implementam a porta da IA do quiz.
+var (
+	_ ports.QuizAI = (*Claude)(nil)
+	_ ports.QuizAI = (*Fake)(nil)
+)
