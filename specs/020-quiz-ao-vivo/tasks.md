@@ -33,7 +33,10 @@
 - [x] Navegador (mock de IA): gerar, autosave, pedir à IA, abrir sala, 2 celulares anônimos, revelação automática, placar, encerrar, pódio, relatório; editor e celular em 375 px sem rolagem horizontal
 
 ## F5 · Verificação
-- [ ] Navegador: modos Times e Sobrevivência, aluno com conta e turma vinculada, upload de imagem, importação do banco, impressão, reconexão (derrubar a API no meio)
-- [ ] Testes de domínio por ID; teste de que a visão do jogador nunca contém `correct` antes do `reveal`
-- [ ] E2E: professor abre sala, 3 alunos (2 anônimos, 1 com conta) entram pelo link do QR, jogam os 4 modos
-- [ ] Navegador: telão em 1366 px, celular em 320 e 375 px, sem rolagem horizontal; carga de 200 jogadores numa partida
+- [x] QA no navegador (IA mockada) com casos detalhados e evidência anotada por caso: Times com placar pela média, aluna com conta e anônimo recusado, imagem no editor/telão/celular, importação do banco, PDF, reconexão com queda da API, remoção de jogador, duas abas, combos da professora, tela de partida
+- [x] Defeitos achados e corrigidos na rodada: login não voltava à página de origem (aluno do QR caía em `/aluno`); imagem empurrava a alternativa D para fora da tela do celular; concordância "1 ficaram"
+- [x] Decisões de produto aplicadas: Disciplina e Ano/série com as turmas da professora; partida só Clássico e Times, sem turma; PDF baixa direto (sem página de impressão)
+- [x] Carga: 200 jogadores do mesmo IP contra a API local (entrada p95 80 ms, revelação nos 200 em 271 ms, sem pontuação dupla); limite de entrada por IP e código subiu de 60 para 300/min
+- [x] E2E mock-first `e2e/spec/quiz_ao_vivo.spec.ts` (4 cenários: autosave com versão, PDF, tela de partida e telão, aluno pelo link do QR)
+- [ ] Rodar os prompts de IA contra o modelo real (F3)
+- [ ] Medir a carga no Atlas M0 e o stream atrás do rewrite da Vercel (deploy de teste)

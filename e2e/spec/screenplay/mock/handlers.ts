@@ -1,4 +1,6 @@
 import type { Request } from '@playwright/test'
+
+import { handleLiveQuiz, type LiveState } from './quizHandlers'
 import { handlePlanGeneration, type GenerationCall } from './planGeneration'
 
 import type {
@@ -12,7 +14,7 @@ import type {
 } from './factories'
 import { USERS, newId } from './factories'
 
-export type JsonResult = { status: number; contentType?: string; body?: string }
+export type JsonResult = { status: number; contentType?: string; body?: string; headers?: Record<string, string> }
 
 export type MockState = {
   plans: Map<string, Plan>
@@ -31,6 +33,8 @@ export type MockState = {
   /** FR-38/FR-45: pedidos de geração e de PATCH recebidos pelo mock. */
   generations: GenerationCall[]
   patches: unknown[]
+  /** SPEC-020: quiz ao vivo (quizHandlers.ts). */
+  live: LiveState
 }
 
 export function json(status: number, payload: unknown): JsonResult {
@@ -364,6 +368,7 @@ export function dispatchMock(state: MockState, request: Request): JsonResult {
     handlePlanGeneration(state, method, path, request) ??
     handlePlans(state, method, path, payload, url) ??
     handleHandoffContent(state, method, path, payload) ??
+    handleLiveQuiz(state.live, method, path, payload, request) ??
     json(404, { error: { code: 'not_found', message: `rota mock não implementada: ${method} ${path}` } })
   )
 }

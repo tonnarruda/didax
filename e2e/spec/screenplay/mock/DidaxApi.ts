@@ -3,6 +3,9 @@ import type { Page, Request } from '@playwright/test'
 import type { Coverage, HandoffSeed, Material, Notification, Plan, User } from './factories'
 import { USERS } from './factories'
 import { dispatchMock, type MockState } from './handlers'
+import { newLiveState, type Quiz } from './quizHandlers'
+
+export { readyQuiz } from './quizHandlers'
 
 export { draftPlan, publishedMaterial } from './factories'
 export { CYCLE_BACKEND_ROUTES } from './contractFields'
@@ -24,6 +27,17 @@ export class DidaxApi {
     acceptCalls: 0,
     generations: [],
     patches: [],
+    live: newLiveState(),
+  }
+
+  /** SPEC-020: quiz pronto para jogar. */
+  seedQuiz(quiz: Quiz): void {
+    this.state.live.quizzes.set(quiz.id, structuredClone(quiz))
+  }
+
+  /** SPEC-020: corpos de PATCH recebidos pelo editor do quiz. */
+  get quizPatches() {
+    return this.state.live.quizPatches
   }
 
   /** Pedidos de geração recebidos (FR-38/FR-45). */
@@ -127,6 +141,7 @@ export class DidaxApi {
         await route.fulfill({
           status: result.status,
           contentType: result.contentType ?? 'application/json',
+          headers: result.headers,
           body: result.body ?? '',
         })
       } catch {
