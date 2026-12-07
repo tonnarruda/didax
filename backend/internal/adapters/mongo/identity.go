@@ -279,6 +279,29 @@ func (r *Repo) FindUserByID(ctx context.Context, id string) (*identity.User, err
 	return d.toDomain(), nil
 }
 
+// FindUsersByIDs busca vários usuários da escola numa consulta só. IDs que
+// não existem ou são de outra escola ficam de fora. Existe para trocar
+// laços de FindUserByID: com o banco longe da API, cada ida custa ~180 ms.
+func (r *Repo) FindUsersByIDs(ctx context.Context, tenantID string, ids []string) ([]*identity.User, error) {
+	if len(ids) == 0 {
+		return nil, nil
+	}
+	cur, err := r.users.Find(ctx, bson.M{"_id": bson.M{"$in": ids}, "tenant_id": tenantID})
+	if err != nil {
+		return nil, err
+	}
+	defer cur.Close(ctx)
+	out := make([]*identity.User, 0, len(ids))
+	for cur.Next(ctx) {
+		var d userDoc
+		if err := cur.Decode(&d); err != nil {
+			return nil, err
+		}
+		out = append(out, d.toDomain())
+	}
+	return out, cur.Err()
+}
+
 // CountUsers conta o diretório.
 func (r *Repo) CountUsers(ctx context.Context) (int64, error) {
 	return r.users.CountDocuments(ctx, bson.M{})

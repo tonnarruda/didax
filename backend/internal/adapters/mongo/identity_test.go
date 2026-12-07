@@ -42,6 +42,36 @@ func TestUserDirectoryAndSessions(t *testing.T) {
 	}
 }
 
+// A busca em lote traz só os IDs pedidos e só da escola informada.
+func TestFindUsersByIDsMongo(t *testing.T) {
+	repo := setup(t)
+	ctx := context.Background()
+	for _, u := range []*identity.User{
+		{ID: "usr_ana", Email: "ana@a.didax", Name: "Ana", Role: lessonplan.RoleProfessor, TenantID: "sch_a", PasswordHash: "x", CreatedAt: t0},
+		{ID: "usr_bia", Email: "bia@a.didax", Name: "Bia", Role: lessonplan.RoleProfessor, TenantID: "sch_a", PasswordHash: "x", CreatedAt: t0},
+		{ID: "usr_caio", Email: "caio@a.didax", Name: "Caio", Role: lessonplan.RoleProfessor, TenantID: "sch_a", PasswordHash: "x", CreatedAt: t0},
+		{ID: "usr_out", Email: "out@b.didax", Name: "Outra", Role: lessonplan.RoleProfessor, TenantID: "sch_b", PasswordHash: "x", CreatedAt: t0},
+	} {
+		if err := repo.InsertUser(ctx, u); err != nil {
+			t.Fatal(err)
+		}
+	}
+	got, err := repo.FindUsersByIDs(ctx, "sch_a", []string{"usr_ana", "usr_caio", "usr_out", "usr_sumiu"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	names := map[string]string{}
+	for _, u := range got {
+		names[u.ID] = u.Name
+	}
+	if len(names) != 2 || names["usr_ana"] != "Ana" || names["usr_caio"] != "Caio" {
+		t.Fatalf("FindUsersByIDs = %v; quero só Ana e Caio", names)
+	}
+	if none, err := repo.FindUsersByIDs(ctx, "sch_a", nil); err != nil || len(none) != 0 {
+		t.Fatalf("lista vazia = %v, %v", none, err)
+	}
+}
+
 func TestRevokeUserRefreshMongo(t *testing.T) {
 	repo := setup(t)
 	ctx := context.Background()
