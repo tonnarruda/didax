@@ -12,6 +12,7 @@ import (
 	"net/url"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/tonnarruda/didax/backend/internal/adapters/bncc"
@@ -31,6 +32,7 @@ import (
 	appidentity "github.com/tonnarruda/didax/backend/internal/app/identity"
 	appinterventions "github.com/tonnarruda/didax/backend/internal/app/interventions"
 	"github.com/tonnarruda/didax/backend/internal/app/library"
+	applive "github.com/tonnarruda/didax/backend/internal/app/live"
 	"github.com/tonnarruda/didax/backend/internal/app/materials"
 	"github.com/tonnarruda/didax/backend/internal/app/notifications"
 	appobservations "github.com/tonnarruda/didax/backend/internal/app/observations"
@@ -65,6 +67,7 @@ type Server struct {
 	corrections   *corrections.Service
 	fluency       *fluency.Service
 	quizzes       *quizzes.Service
+	live          *applive.Service
 	reports       *reports.Service
 	library       *library.Service
 	aichat        *aichat.Service
@@ -85,7 +88,13 @@ type Server struct {
 	// idem evita gerar e cobrar duas vezes a mesma tentativa de IA. nil: sem proteção.
 	idem ports.IdempotencyStore
 	// SPEC-015/016: convites, backoffice e contador de IA por escola.
-	inviteLimiter        *aiLimiter
+	inviteLimiter *aiLimiter
+	// joinLimiter e joinMissLimiter limitam a entrada no quiz ao vivo (QZ-22).
+	joinLimiter     *aiLimiter
+	joinMissLimiter *aiLimiter
+	// streamsDone fecha os streams do quiz ao vivo no desligamento.
+	streamsDone          chan struct{}
+	streamsOnce          sync.Once
 	operatorLoginLimiter *aiLimiter
 	trustedProxies       []netip.Prefix
 	appBaseURL           string
@@ -116,7 +125,9 @@ type Deps struct {
 	Corrections *corrections.Service
 	Fluency     *fluency.Service
 	// Quizzes é o quiz ao vivo enquanto documento (SPEC-020); opcional.
-	Quizzes       *quizzes.Service
+	Quizzes *quizzes.Service
+	// Live é a partida do quiz ao vivo (SPEC-020); opcional.
+	Live          *applive.Service
 	Reports       *reports.Service
 	Library       *library.Service
 	AIChat        *aichat.Service
@@ -155,7 +166,7 @@ func NewServer(deps Deps, auth Authenticator, log *slog.Logger, catalog *bncc.Ca
 	return &Server{
 		svc: deps.Plans, classes: deps.Classes, settings: deps.Settings,
 		calendar: deps.Calendar, questions: deps.Questions, assessments: deps.Assessments,
-		materials: deps.Materials, corrections: deps.Corrections, fluency: deps.Fluency, quizzes: deps.Quizzes,
+		materials: deps.Materials, corrections: deps.Corrections, fluency: deps.Fluency, quizzes: deps.Quizzes, live: deps.Live,
 		reports: deps.Reports, library: deps.Library, aichat: deps.AIChat,
 		home: deps.Home, notifications: deps.Notifications, identity: deps.Identity,
 		backoffice: deps.Backoffice, terms: deps.Terms, gradebook: deps.Gradebook,
@@ -171,6 +182,9 @@ func NewServer(deps Deps, auth Authenticator, log *slog.Logger, catalog *bncc.Ca
 		// IP, para não bloquear a escola inteira atrás do mesmo NAT.
 		loginLimiter:         newAILimiter(10, 15*time.Minute),
 		inviteLimiter:        newAILimiter(inviteRateMax, time.Minute),
+		joinLimiter:          newAILimiter(liveJoinPerCode, time.Minute),
+		joinMissLimiter:      newAILimiter(liveJoinMisses, time.Minute),
+		streamsDone:          make(chan struct{}),
 		operatorLoginLimiter: newAILimiter(operatorLoginRate, time.Minute),
 		fluencyEnabled:       true,
 	}
@@ -228,6 +242,14 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("POST /v1/auth/logout", s.logout)
 	mux.HandleFunc("POST /v1/auth/invites/inspect", s.limitByIP(s.inspectInvite))
 	mux.HandleFunc("POST /v1/auth/invites/accept", s.limitByIP(s.acceptInvite))
+	// Quiz ao vivo, lado do jogador (SPEC-020 QZ-22, QZ-25, QZ-27): fora da
+	// autenticação obrigatória. A entrada aceita credencial opcional; as
+	// demais, o token do jogador. O stream atende também o telão (Bearer).
+	mux.HandleFunc("POST /v1/live/join", s.joinLive)
+	mux.HandleFunc("GET /v1/live/sessions/{id}/me", s.getLiveMe)
+	mux.HandleFunc("POST /v1/live/sessions/{id}/answers", s.answerLive)
+	mux.HandleFunc("GET /v1/live/sessions/{id}/images/{imageId}", s.getLiveImage)
+	mux.HandleFunc("GET /v1/live/sessions/{id}/stream", s.liveStream)
 	s.registerBackoffice(mux)
 
 	authed := http.NewServeMux()
@@ -346,6 +368,14 @@ func (s *Server) Handler() http.Handler {
 	authed.HandleFunc("POST /v1/quizzes/{id}/import-questions", s.importQuizQuestions)
 	authed.HandleFunc("POST /v1/quiz-images", s.uploadQuizImage)
 	authed.HandleFunc("GET /v1/quiz-images/{id}", s.getQuizImage)
+
+	// Partida do quiz ao vivo, lado do professor (SPEC-020 QZ-20 a QZ-40).
+	authed.HandleFunc("POST /v1/quizzes/{id}/sessions", s.openLiveSession)
+	authed.HandleFunc("GET /v1/quizzes/{id}/sessions", s.listLiveSessions)
+	authed.HandleFunc("GET /v1/live/sessions/{id}/host", s.getLiveHost)
+	authed.HandleFunc("POST /v1/live/sessions/{id}/commands", s.runLiveCommand)
+	authed.HandleFunc("GET /v1/live/sessions/{id}/report", s.getLiveReport)
+	authed.HandleFunc("GET /v1/live/sessions/{id}/report.csv", s.getLiveReportCSV)
 
 	authed.HandleFunc("POST /v1/assessments", s.createAssessment)
 	authed.HandleFunc("GET /v1/assessments", s.listAssessments)

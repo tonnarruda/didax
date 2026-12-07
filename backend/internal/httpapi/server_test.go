@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"encoding/json"
 	appaudit "github.com/tonnarruda/didax/backend/internal/app/audit"
+	applive "github.com/tonnarruda/didax/backend/internal/app/live"
 	appquizzes "github.com/tonnarruda/didax/backend/internal/app/quizzes"
 	"io"
 	"log/slog"
@@ -137,6 +138,7 @@ func newAPIWithDeps(t *testing.T, catalog *bncc.Catalog, extra func(repo *memrep
 		Privacy:      appprivacy.New(nil, repo, nil, nil, clock),
 		Observations: appobservations.New(repo, repo, clock, &sys.SeqIDGen{}).WithAudit(historySvc),
 		Quizzes:      appquizzes.New(repo, repo, clock, &sys.SeqIDGen{}),
+		Live:         applive.New(repo, repo, repo, clock, &sys.SeqIDGen{}, applive.NewBroker()),
 	}
 	itvSvc := appinterventions.New(repo, repo, repo, reportsSvc.Analytics(), clock, &sys.SeqIDGen{}).
 		WithSubmissions(repo).WithTeacherNames(classesSvc.TeacherNames).WithAudit(historySvc).WithFacts(repo)

@@ -173,36 +173,46 @@ type actorCtxKey struct{}
 // há credencial válida.
 func (s *Server) authenticate(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		actor, err := s.auth.Actor(r)
+		actor, err := s.resolveActor(r)
 		if err != nil {
 			s.writeError(w, r, err)
 			return
 		}
-		// As turmas do aluno vêm da matrícula atual, não do token: o token
-		// carregava as turmas do diretório estático, e plano e home divergiam
-		// (plano aparecia na home e dava 404 ao abrir). Fonte única (A1).
-		if lessonplan.IsStudent(actor) && s.classes != nil {
-			enrolled, err := s.classes.EnrolledClassIDs(r.Context(), actor.TenantID, actor.UserID)
-			if err != nil {
-				s.writeError(w, r, err)
-				return
-			}
-			actor.ClassIDs = enrolled
-		}
-		// Recorte da coordenação (F1-01b, D3): as turmas atribuídas a ela e os
-		// professores delas. Sem turma atribuída, a escola toda.
-		if actor.Role == lessonplan.RoleCoordinator && s.classes != nil {
-			scope, err := s.classes.CoordinatorScope(r.Context(), actor.TenantID, actor.UserID)
-			if err != nil {
-				s.writeError(w, r, err)
-				return
-			}
-			actor.Scope = scope
-		}
-		noteTenant(r.Context(), actor.TenantID)
 		ctx := context.WithValue(r.Context(), actorCtxKey{}, actor)
 		next.ServeHTTP(w, r.WithContext(ctx))
 	})
+}
+
+// resolveActor autentica a requisição e completa o ator com as turmas do
+// aluno e o recorte da coordenação. É o que authenticate faz antes de chamar
+// a rota; as rotas públicas com credencial opcional (quiz ao vivo) o chamam
+// direto.
+func (s *Server) resolveActor(r *http.Request) (lessonplan.Actor, error) {
+	actor, err := s.auth.Actor(r)
+	if err != nil {
+		return lessonplan.Actor{}, err
+	}
+	// As turmas do aluno vêm da matrícula atual, não do token: o token
+	// carregava as turmas do diretório estático, e plano e home divergiam
+	// (plano aparecia na home e dava 404 ao abrir). Fonte única (A1).
+	if lessonplan.IsStudent(actor) && s.classes != nil {
+		enrolled, err := s.classes.EnrolledClassIDs(r.Context(), actor.TenantID, actor.UserID)
+		if err != nil {
+			return lessonplan.Actor{}, err
+		}
+		actor.ClassIDs = enrolled
+	}
+	// Recorte da coordenação (F1-01b, D3): as turmas atribuídas a ela e os
+	// professores delas. Sem turma atribuída, a escola toda.
+	if actor.Role == lessonplan.RoleCoordinator && s.classes != nil {
+		scope, err := s.classes.CoordinatorScope(r.Context(), actor.TenantID, actor.UserID)
+		if err != nil {
+			return lessonplan.Actor{}, err
+		}
+		actor.Scope = scope
+	}
+	noteTenant(r.Context(), actor.TenantID)
+	return actor, nil
 }
 
 // actorFrom recupera o ator do contexto. Só é chamado depois de authenticate.

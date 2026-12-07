@@ -1955,6 +1955,184 @@ paths:
         '200': { description: A imagem, content: { image/*: { schema: { type: string, format: binary } } } }
         '404': { $ref: '#/components/responses/NotFound' }
 
+  /quizzes/{id}/sessions:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string } }
+    post:
+      tags: [Quiz ao vivo]
+      summary: Abrir sala (SPEC-020 QZ-20)
+      description: |
+        Só o dono, com o quiz pronto (`ready`). Se o quiz já tem sala aberta,
+        devolve a existente. Resposta = visão do telão (`code` de 6 dígitos).
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [mode]
+              properties:
+                mode: { type: string, enum: [classic, teams, no_points, survival] }
+                teams: { type: integer, minimum: 2, maximum: 6, description: Só no modo teams; padrão 2. }
+                class_id: { type: string, description: Turma do professor; com turma, só alunos dela entram com conta. }
+                allow_anonymous: { type: boolean, description: Padrão ligado sem turma e desligado com turma. }
+      responses:
+        '201': { description: Visão do telão }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '422': { $ref: '#/components/responses/ValidationFailed' }
+    get:
+      tags: [Quiz ao vivo]
+      summary: Partidas do quiz (QZ-40)
+      responses:
+        '200': { description: '`{"items": [{"id", "quiz_id", "code", "mode", "state", "class_id", "question_count", "created_at", "finished_at"}]}`' }
+        '404': { $ref: '#/components/responses/NotFound' }
+  /live/sessions/{id}/host:
+    get:
+      tags: [Quiz ao vivo]
+      summary: Visão do telão (QZ-27)
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string } }
+      responses:
+        '200': { description: Visão do telão }
+        '404': { $ref: '#/components/responses/NotFound' }
+  /live/sessions/{id}/commands:
+    post:
+      tags: [Quiz ao vivo]
+      summary: Comando do professor (QZ-23, QZ-24, QZ-31)
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [action]
+              properties:
+                action: { type: string, enum: [start, reveal, next, end, close, kick, move] }
+                player_id: { type: string, description: kick e move }
+                team: { type: integer, description: move (só no lobby, modo teams) }
+      responses:
+        '200': { description: Visão do telão depois do comando }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '422': { $ref: '#/components/responses/ValidationFailed' }
+  /live/sessions/{id}/report:
+    get:
+      tags: [Quiz ao vivo]
+      summary: Relatório da partida (QZ-40)
+      description: Só depois do pódio. Por pergunta (distribuição, acerto) e por jogador (pontos, acertos, tempo médio).
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string } }
+      responses:
+        '200': { description: Relatório }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+  /live/sessions/{id}/report.csv:
+    get:
+      tags: [Quiz ao vivo]
+      summary: Relatório em CSV (QZ-40)
+      description: Separador `;`, UTF-8 com BOM.
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string } }
+      responses:
+        '200': { description: CSV, content: { text/csv: { schema: { type: string } } } }
+  /live/join:
+    post:
+      tags: [Quiz ao vivo]
+      summary: Entrar na sala (QZ-22) — público
+      description: |
+        Sem autenticação obrigatória. Com Bearer de aluno da escola da sala, o
+        jogador fica ligado à conta (apelido padrão = primeiro nome); sem, entra
+        como anônimo se a sala aceita. Resposta
+        `{"session_id", "player_id", "nickname", "token", "student"}`: o `token`
+        vai no cabeçalho `X-Didax-Player` das rotas do jogador e não abre
+        nenhuma outra rota. Limites: por IP e código (`LIVE_JOIN_PER_MINUTE`,
+        60/min) e código errado por IP (`LIVE_JOIN_MISSES_PER_MINUTE`, 20/min) → 429.
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [code]
+              properties:
+                code: { type: string, example: '482913' }
+                nickname: { type: string, minLength: 2, maxLength: 20 }
+      responses:
+        '201': { description: Jogador e token }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '422': { $ref: '#/components/responses/ValidationFailed' }
+  /live/sessions/{id}/me:
+    get:
+      tags: [Quiz ao vivo]
+      summary: Visão do celular (QZ-27) — token de jogador
+      description: Nunca traz a correta antes da revelação.
+      security: []
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string } }
+        - { name: X-Didax-Player, in: header, required: true, schema: { type: string } }
+      responses:
+        '200': { description: Visão do jogador }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+  /live/sessions/{id}/answers:
+    post:
+      tags: [Quiz ao vivo]
+      summary: Responder (QZ-25) — token de jogador
+      description: |
+        Uma resposta por pergunta; repetir devolve a primeira. Depois do prazo
+        + 1 s: 409. A correção não volta aqui: sai na revelação.
+      security: []
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string } }
+        - { name: X-Didax-Player, in: header, required: true, schema: { type: string } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [question, choice]
+              properties: { question: { type: integer }, choice: { type: integer } }
+      responses:
+        '200': { description: '`{"question", "choice", "answered": true}`' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '422': { $ref: '#/components/responses/ValidationFailed' }
+  /live/sessions/{id}/images/{imageId}:
+    get:
+      tags: [Quiz ao vivo]
+      summary: Imagem da pergunta aberta (QZ-04) — token de jogador
+      security: []
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string } }
+        - { name: imageId, in: path, required: true, schema: { type: string } }
+        - { name: X-Didax-Player, in: header, required: true, schema: { type: string } }
+      responses:
+        '200': { description: A imagem }
+        '404': { $ref: '#/components/responses/NotFound' }
+  /live/sessions/{id}/stream:
+    get:
+      tags: [Quiz ao vivo]
+      summary: Stream da partida (QZ-27) — SSE
+      description: |
+        Telão (Bearer do dono) ou celular (`X-Didax-Player`). Evento `snapshot`
+        com a visão inteira sempre que ela muda; `ping` a cada 15 s. Releitura
+        a cada 5 s (telão) ou 15 s (celular). Partida encerrada: manda a visão
+        final e fecha. Use `fetch` com cabeçalho, não `EventSource`.
+      security: []
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string } }
+        - { name: X-Didax-Player, in: header, schema: { type: string } }
+      responses:
+        '200': { description: text/event-stream }
+        '404': { $ref: '#/components/responses/NotFound' }
+
 components:
   securitySchemes:
     bearerAuth:

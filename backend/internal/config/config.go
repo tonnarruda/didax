@@ -62,7 +62,11 @@ type Config struct {
 
 	AISchoolQuota       int
 	AISchoolQuotaWindow time.Duration
-	FluencyEnabled      bool
+	// Limites de entrada do quiz ao vivo por minuto (SPEC-020 QZ-22): por IP
+	// e código, e de código errado por IP.
+	LiveJoinPerMinute       int
+	LiveJoinMissesPerMinute int
+	FluencyEnabled          bool
 
 	TrashTTL      time.Duration
 	PurgeInterval time.Duration
@@ -79,30 +83,32 @@ func Load() (Config, error) {
 		Port: envInt("PORT", 8080),
 		// MONGO_URI usa envAllowEmpty: definir a variável vazia é uma escolha
 		// ("suba sem banco"), diferente de não definir ("use o padrão").
-		MongoURI:            envAllowEmpty("MONGO_URI", "mongodb://localhost:27017"),
-		MongoDB:             env("MONGO_DB", "didax"),
-		AuthMode:            env("AUTH_MODE", AuthJWT),
-		JWTSecret:           env("JWT_SECRET", ""),
-		JWTIssuer:           env("JWT_ISSUER", "didax"),
-		JWTAudience:         env("JWT_AUDIENCE", "didax-api"),
-		JWTPrivateKeyPEM:    env("JWT_PRIVATE_KEY", ""),
-		JWTPrivateKeyFile:   env("JWT_PRIVATE_KEY_FILE", ""),
-		DemoPassword:        env("AUTH_DEMO_PASSWORD", DefaultDemoPassword),
-		SeedDemo:            envBool("AUTH_SEED_DEMO", !IsProduction()),
-		TrustedProxies:      env("TRUSTED_PROXIES", ""),
-		AppBaseURL:          env("APP_BASE_URL", ""),
-		AIProvider:          env("AI_PROVIDER", AIClaude),
-		AnthropicAPIKey:     firstNonEmpty(env("ANTHROPIC_API_KEY", ""), env("CLAUDE_API_KEY", "")),
-		AIModel:             env("AI_MODEL", "claude-sonnet-5"),
-		AIEffort:            strings.ToLower(env("AI_EFFORT", "medium")),
-		AIMaxTokens:         envInt("AI_MAX_TOKENS", 8192),
-		AITimeout:           envDuration("AI_TIMEOUT", 120*time.Second),
-		AISchoolQuota:       envInt("AI_SCHOOL_QUOTA", 1000),
-		AISchoolQuotaWindow: envDuration("AI_SCHOOL_QUOTA_WINDOW", time.Hour),
-		FluencyEnabled:      envBool("FLUENCY_ENABLED", !IsProduction()),
-		TrashTTL:            envDuration("TRASH_TTL", 30*24*time.Hour),
-		PurgeInterval:       envDuration("PURGE_INTERVAL", time.Hour),
-		LogLevel:            envLogLevel("LOG_LEVEL", slog.LevelInfo),
+		MongoURI:                envAllowEmpty("MONGO_URI", "mongodb://localhost:27017"),
+		MongoDB:                 env("MONGO_DB", "didax"),
+		AuthMode:                env("AUTH_MODE", AuthJWT),
+		JWTSecret:               env("JWT_SECRET", ""),
+		JWTIssuer:               env("JWT_ISSUER", "didax"),
+		JWTAudience:             env("JWT_AUDIENCE", "didax-api"),
+		JWTPrivateKeyPEM:        env("JWT_PRIVATE_KEY", ""),
+		JWTPrivateKeyFile:       env("JWT_PRIVATE_KEY_FILE", ""),
+		DemoPassword:            env("AUTH_DEMO_PASSWORD", DefaultDemoPassword),
+		SeedDemo:                envBool("AUTH_SEED_DEMO", !IsProduction()),
+		TrustedProxies:          env("TRUSTED_PROXIES", ""),
+		AppBaseURL:              env("APP_BASE_URL", ""),
+		AIProvider:              env("AI_PROVIDER", AIClaude),
+		AnthropicAPIKey:         firstNonEmpty(env("ANTHROPIC_API_KEY", ""), env("CLAUDE_API_KEY", "")),
+		AIModel:                 env("AI_MODEL", "claude-sonnet-5"),
+		AIEffort:                strings.ToLower(env("AI_EFFORT", "medium")),
+		AIMaxTokens:             envInt("AI_MAX_TOKENS", 8192),
+		AITimeout:               envDuration("AI_TIMEOUT", 120*time.Second),
+		AISchoolQuota:           envInt("AI_SCHOOL_QUOTA", 1000),
+		AISchoolQuotaWindow:     envDuration("AI_SCHOOL_QUOTA_WINDOW", time.Hour),
+		LiveJoinPerMinute:       envInt("LIVE_JOIN_PER_MINUTE", 60),
+		LiveJoinMissesPerMinute: envInt("LIVE_JOIN_MISSES_PER_MINUTE", 20),
+		FluencyEnabled:          envBool("FLUENCY_ENABLED", !IsProduction()),
+		TrashTTL:                envDuration("TRASH_TTL", 30*24*time.Hour),
+		PurgeInterval:           envDuration("PURGE_INTERVAL", time.Hour),
+		LogLevel:                envLogLevel("LOG_LEVEL", slog.LevelInfo),
 	}
 
 	var problems []string
@@ -172,6 +178,9 @@ func Load() (Config, error) {
 	}
 	if c.AISchoolQuota < 1 {
 		problems = append(problems, "AI_SCHOOL_QUOTA precisa ser pelo menos 1")
+	}
+	if c.LiveJoinPerMinute < 1 || c.LiveJoinMissesPerMinute < 1 {
+		problems = append(problems, "LIVE_JOIN_PER_MINUTE e LIVE_JOIN_MISSES_PER_MINUTE precisam ser pelo menos 1")
 	}
 	if c.AISchoolQuotaWindow <= 0 {
 		problems = append(problems, "AI_SCHOOL_QUOTA_WINDOW precisa ser positivo")

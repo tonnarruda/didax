@@ -8,12 +8,13 @@
 - [x] Rotas `/v1/quizzes*` e `/v1/quiz-images*` + `openapi.yaml`; ligado no `main.go`
 
 ## F2 · Partida — backend
-- [ ] `domain/live`: máquina de estados (QZ-24), pontuação e sequência (QZ-26), modos (QZ-30–33), visões telão/jogador sem gabarito (princípio 2)
-- [ ] Porta `LiveRepository`; memrepo e Mongo (`live_sessions`, `live_players`, `live_answers`), índice único parcial do código
-- [ ] `app/live`: abrir sala, entrar (conta ou anônimo, token com hash), responder idempotente, comandos, fechamento por prazo ou todos responderam, expiração (QZ-28)
-- [ ] Broker em processo + fallback de 5 s; rota SSE com `ping` (QZ-27)
-- [ ] `POST /v1/live/join` público com `limitByIP` (QZ-22); `X-Didax-Player` aceito só nas rotas `/v1/live/*`
-- [ ] Relatório e CSV (QZ-40); retenção dos anônimos (QZ-42)
+- [x] `domain/live`: máquina de estados (QZ-24), pontuação e sequência (QZ-26), modos (QZ-30–33), visões telão/jogador sem gabarito (princípio 2)
+- [x] Porta `LiveRepository`; memrepo e Mongo (`live_sessions`, `live_players`, `live_answers`), índice único parcial do código (`active: true`); busca por código e por ID declaradas `CrossTenant`
+- [x] `app/live`: abrir sala, entrar (conta ou anônimo, token com hash), responder idempotente, comandos, fechamento por prazo (timer) ou todos responderam, expiração (QZ-28), revelação uma vez só (QZ-24a)
+- [x] Broker em processo com aviso separado telão/celular, retrato compartilhado com cache de 300 ms; SSE com `ping`, releitura 5 s/15 s, `WriteTimeout` desligado no stream, streams fechados no desligamento (QZ-27)
+- [x] `POST /v1/live/join` público, credencial opcional, limites por IP+código e código errado por IP (`LIVE_JOIN_PER_MINUTE`, `LIVE_JOIN_MISSES_PER_MINUTE`); `X-Didax-Player` aceito só nas rotas do jogador
+- [x] Relatório e CSV com `;`, BOM e apelido neutralizado contra fórmula (QZ-40); retenção dos anônimos em job periódico (QZ-42)
+- [x] `openapi.yaml`; testes de domínio, serviço (inclui 50 respostas concorrentes com `-race`), HTTP (inclui SSE ponta a ponta) e Mongo
 
 ## F3 · IA
 - [ ] `usage.FeatureQuiz` (5) e `usage.FeatureQuizEdit` (3) na tabela de créditos (CR-01)

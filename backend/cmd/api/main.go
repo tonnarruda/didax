@@ -34,6 +34,7 @@ import (
 	appidentity "github.com/tonnarruda/didax/backend/internal/app/identity"
 	appinterventions "github.com/tonnarruda/didax/backend/internal/app/interventions"
 	"github.com/tonnarruda/didax/backend/internal/app/library"
+	applive "github.com/tonnarruda/didax/backend/internal/app/live"
 	"github.com/tonnarruda/didax/backend/internal/app/materials"
 	"github.com/tonnarruda/didax/backend/internal/app/notifications"
 	appobservations "github.com/tonnarruda/didax/backend/internal/app/observations"
@@ -198,6 +199,15 @@ func runWithContext(rootCtx context.Context) error {
 	if bnccCatalog != nil && bnccCatalog.Len() > 0 {
 		quizzesSvc.SetCatalog(bnccCatalog)
 	}
+	liveRepo, ok := repo.(ports.LiveRepository)
+	if !ok {
+		return fmt.Errorf("repositório sem suporte a quiz ao vivo")
+	}
+	// Cada pergunta fecha sozinha no prazo (QZ-24); o stream do telão cobre
+	// o timer perdido num reinício.
+	liveSvc := applive.New(liveRepo, quizRepo, classRepo, clock, ids, applive.NewBroker()).
+		WithLogger(log).
+		WithScheduler(func(d time.Duration, f func()) { time.AfterFunc(d, f) })
 	materialRepo, ok := repo.(ports.MaterialRepository)
 	if !ok {
 		return fmt.Errorf("repositório sem suporte a materiais")
@@ -477,7 +487,7 @@ func runWithContext(rootCtx context.Context) error {
 		Plans: svc, Classes: classesSvc, Settings: settingsSvc, Calendar: calendarSvc,
 		Questions: questionsSvc, Assessments: assessmentsSvc,
 		Materials: materialsSvc, Corrections: correctionsSvc, Fluency: fluencySvc,
-		Quizzes: quizzesSvc,
+		Quizzes: quizzesSvc, Live: liveSvc,
 		Reports: reportsSvc, Library: librarySvc, AIChat: aichatSvc,
 		Home: homeSvc, Notifications: notificationsSvc, Identity: idsvc,
 		Backoffice: backofficeSvc, Terms: termsSvc, Gradebook: gradebookSvc,
@@ -492,6 +502,7 @@ func runWithContext(rootCtx context.Context) error {
 	}
 	apiHandler.SetFluencyEnabled(cfg.FluencyEnabled)
 	apiHandler.SetAISchoolQuota(cfg.AISchoolQuota, cfg.AISchoolQuotaWindow)
+	apiHandler.SetLiveJoinRateLimit(cfg.LiveJoinPerMinute, cfg.LiveJoinMissesPerMinute)
 	proxies, err := httpapi.ParseTrustedProxies(cfg.TrustedProxies)
 	if err != nil {
 		return fmt.Errorf("TRUSTED_PROXIES: %w", err)
@@ -513,6 +524,7 @@ func runWithContext(rootCtx context.Context) error {
 
 	go runPurgeJob(rootCtx, svc, cfg.PurgeInterval, log)
 	go runBlobPurgeJob(rootCtx, audioStore, scanStore, fluencySvc, correctionsSvc, cfg.PurgeInterval, log)
+	go runLivePurgeJob(rootCtx, liveSvc, cfg.PurgeInterval, log)
 
 	errCh := make(chan error, 1)
 	go func() {
@@ -537,6 +549,9 @@ func runWithContext(rootCtx context.Context) error {
 	// não espera para sempre por uma geração de IA travada.
 	shutdownCtx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
+	// Streams do quiz ao vivo não terminam sozinhos: sem fechá-los, o
+	// Shutdown esperaria os 30 s inteiros. O cliente reconecta na nova versão.
+	apiHandler.CloseLiveStreams()
 	if err := server.Shutdown(shutdownCtx); err != nil {
 		return fmt.Errorf("shutdown: %w", err)
 	}
@@ -714,6 +729,30 @@ func runPurgeJob(ctx context.Context, svc *plans.Service, interval time.Duration
 			}
 			if n > 0 {
 				log.Info("planos purgados da lixeira", slog.Int("count", n))
+			}
+		}
+	}
+}
+
+// runLivePurgeJob aplica a retenção dos jogadores anônimos do quiz ao vivo
+// (SPEC-020 QZ-42).
+func runLivePurgeJob(ctx context.Context, svc *applive.Service, interval time.Duration, log *slog.Logger) {
+	ticker := time.NewTicker(interval)
+	defer ticker.Stop()
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-ticker.C:
+			runCtx, cancel := context.WithTimeout(ctx, interval)
+			n, err := svc.PurgeAnonymous(runCtx)
+			cancel()
+			if err != nil {
+				log.Error("retenção do quiz ao vivo falhou", slog.String("error", err.Error()))
+				continue
+			}
+			if n > 0 {
+				log.Info("jogadores anônimos do quiz ao vivo anonimizados", slog.Int("count", n))
 			}
 		}
 	}
