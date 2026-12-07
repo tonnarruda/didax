@@ -301,7 +301,16 @@ func (r *Repo) ListAssessments(ctx context.Context, tenantID, ownerID string, fi
 	if filter.ClassID != "" {
 		query["class_ids"] = filter.ClassID
 	}
-	cur, err := r.assessments.Find(ctx, query, options.Find().SetSort(bson.D{{Key: "updated_at", Value: -1}}))
+	opts := options.Find().SetSort(bson.D{{Key: "updated_at", Value: -1}})
+	if filter.ForAnalytics {
+		// Com o Atlas longe da API, o volume pesa: o texto das questões é o
+		// grosso do documento e os indicadores nunca o leem.
+		if filter.Status == "" {
+			query["status"] = bson.M{"$in": []assessment.Status{assessment.StatusPublished, assessment.StatusArchived}}
+		}
+		opts.SetProjection(analyticsAssessmentProjection)
+	}
+	cur, err := r.assessments.Find(ctx, query, opts)
 	if err != nil {
 		return nil, lessonplan.Internal("falha ao listar avaliações", err)
 	}
@@ -315,6 +324,14 @@ func (r *Repo) ListAssessments(ctx context.Context, tenantID, ownerID string, fi
 		out = append(out, fromAssessmentDoc(doc))
 	}
 	return out, cur.Err()
+}
+
+// analyticsAssessmentProjection tira da avaliação o que os indicadores não
+// usam. É exclusão, não inclusão: campo novo continua vindo até alguém
+// decidir que ele também sobra.
+var analyticsAssessmentProjection = bson.M{
+	"items.prompt": 0, "items.choices": 0, "items.answer": 0, "items.suggested_skill_codes": 0,
+	"rubric": 0, "ai_track": 0, "recovery": 0,
 }
 
 // DeleteAssessment remove uma avaliação.

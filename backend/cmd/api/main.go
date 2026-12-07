@@ -549,7 +549,7 @@ func buildRepository(ctx context.Context, cfg config.Config, log *slog.Logger) (
 		log.Error("isolamento entre escolas: comando sem tenant_id",
 			slog.String("collection", v.Collection), slog.String("command", v.Command), slog.String("detail", v.Detail))
 	})
-	client, db, err := mongoadapter.Connect(connectCtx, cfg.MongoURI, cfg.MongoDB, guard, mongoadapter.WithRemoteTuning(10))
+	client, db, err := mongoadapter.Connect(connectCtx, cfg.MongoURI, cfg.MongoDB, guard, mongoadapter.WithRemoteTuning(10), mongoadapter.WithDBStats())
 	if err != nil {
 		return nil, nil, err
 	}
