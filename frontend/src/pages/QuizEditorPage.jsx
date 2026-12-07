@@ -260,7 +260,7 @@ function Editor({ initial, onReload }) {
   return (
     <div className="quiz-editor">
       <header className="quiz-editor__bar">
-        <Link className="btn btn--ghost btn--icon" to={href('/avaliacoes?aba=quizzes')} aria-label="Voltar para os quizzes"><IconChevronLeft /></Link>
+        <Link className="btn btn--ghost btn--icon" to={href('/materiais?aba=quiz')} aria-label="Voltar para os quizzes"><IconChevronLeft /></Link>
         <input
           className="quiz-editor__title"
           aria-label="Título do quiz"

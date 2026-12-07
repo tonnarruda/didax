@@ -1,6 +1,6 @@
 import { targetLabel } from '../lib/targeting.js'
 import { useState } from 'react'
-import { Link, useNavigate } from 'react-router-dom'
+import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 
 import * as materials from '../api/materials.js'
 import { IconMaterials, IconPlus, IconSearch, IconPresent, IconTrash } from '../components/icons/Icons.jsx'
@@ -11,12 +11,57 @@ import { useAsync } from '../hooks/useAsync.js'
 import { usePagination } from '../hooks/usePagination.js'
 import { useRole } from '../hooks/useRole.jsx'
 import { useClassNames } from '../hooks/useClassNames.js'
+import { TabPanel, Tabs } from '../components/Tabs.jsx'
+import QuizzesPanel from '../components/quiz/QuizzesPanel.jsx'
 import './ModulePages.css'
 import { useConfirm } from '../components/Confirm.jsx'
 
 const typeLabel = { slides: 'Slides', worksheet: 'Folha de atividades', other: 'Outro' }
 
+/**
+ * Materiais, com duas abas: os materiais e o Quiz (SPEC-020 QZ-10, decisão de
+ * 07/12/2026: o quiz mora em Materiais). A aba fica na URL (?aba=quiz) para o
+ * "voltar" do editor do quiz cair nela.
+ */
 export default function MaterialsListPage() {
+  const [params, setParams] = useSearchParams()
+  const tab = params.get('aba') === 'quiz' ? 'quiz' : 'materiais'
+  const change = (id) => setParams(id === 'quiz' ? { aba: 'quiz' } : {}, { replace: true })
+  return (
+    <>
+      <Tabs
+        idPrefix="materials"
+        label="Materiais e quiz"
+        active={tab}
+        onChange={change}
+        tabs={[{ id: 'materiais', label: 'Materiais' }, { id: 'quiz', label: 'Quiz' }]}
+        className="assessments-tabs"
+      />
+      <TabPanel idPrefix="materials" id={tab}>
+        {tab === 'quiz' ? <QuizPage /> : <MaterialsList />}
+      </TabPanel>
+    </>
+  )
+}
+
+function QuizPage() {
+  const { readOnly, scopeLabel } = useRole()
+  return (
+    <div className="module-page">
+      <header className="page-head">
+        <div>
+          <h1 className="page-head__title">Quiz</h1>
+          <p className="page-head__subtitle">
+            {readOnly ? `Consulte os quizzes ${scopeLabel}.` : 'Monte o quiz, projete na sala e a turma responde pelo celular.'}
+          </p>
+        </div>
+      </header>
+      <QuizzesPanel />
+    </div>
+  )
+}
+
+function MaterialsList() {
   const confirm = useConfirm()
   const classListLabel = useClassNames()
   const navigate = useNavigate()
