@@ -17,7 +17,7 @@ import '../components/quiz/Quiz.css'
 export default function PlayPage() {
   const { code: codeParam } = useParams()
   const code = cleanCode(codeParam ?? '')
-  useDocumentTitle('Quiz ao vivo')
+  useDocumentTitle('Quiz')
   const [seat, setSeat] = useState(() => (code ? live.loadSeat(code) : null))
 
   return (

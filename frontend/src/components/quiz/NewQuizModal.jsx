@@ -132,7 +132,7 @@ export default function NewQuizModal({ onClose }) {
   )
 
   return (
-    <Modal title="Novo quiz ao vivo" onClose={busy ? () => {} : onClose} footer={footer} wide>
+    <Modal title="Novo quiz" onClose={busy ? () => {} : onClose} footer={footer} wide>
       <div className="quiz-new__modes" role="radiogroup" aria-label="Como criar o quiz">
         <button type="button" role="radio" aria-checked={mode === 'ai'} className={`quiz-new__mode${mode === 'ai' ? ' is-on' : ''}`} onClick={() => setMode('ai')} disabled={busy}>
           <IconSparkles />

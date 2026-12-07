@@ -49,7 +49,7 @@ func (s *Server) CloseLiveStreams() {
 
 func (s *Server) liveReady(w http.ResponseWriter, r *http.Request) bool {
 	if s.live == nil {
-		s.writeError(w, r, lessonplan.Internal("quiz ao vivo indisponível", nil))
+		s.writeError(w, r, lessonplan.Internal("quiz indisponível", nil))
 		return false
 	}
 	return true

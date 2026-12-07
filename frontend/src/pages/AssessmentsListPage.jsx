@@ -35,7 +35,7 @@ export default function AssessmentsListPage() {
         label="Avaliações e quizzes"
         active={tab}
         onChange={change}
-        tabs={[{ id: 'avaliacoes', label: 'Avaliações' }, { id: 'quizzes', label: 'Quizzes ao vivo' }]}
+        tabs={[{ id: 'avaliacoes', label: 'Avaliações' }, { id: 'quizzes', label: 'Quiz' }]}
         className="assessments-tabs"
       />
       <TabPanel idPrefix="assessments" id={tab}>

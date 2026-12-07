@@ -69,7 +69,7 @@ export default function QuizzesPanel() {
       <div className="module-toolbar">
         <div className="plans__search"><IconSearch className="plans__search-icon" /><input className="plans__search-input" type="search" placeholder="Buscar quizzes" value={q} onChange={(e) => setQ(e.target.value)} /></div>
         <select className="module-select" value={trashed ? 'trash' : ''} onChange={(e) => setTrashed(e.target.value === 'trash')} aria-label="Mostrar">
-          <option value="">Quizzes ativos</option>
+          <option value="">Ativos</option>
           <option value="trash">Lixeira</option>
         </select>
         {!readOnly && (

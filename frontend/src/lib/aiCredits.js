@@ -258,7 +258,7 @@ export const AI_ACTIONS = [
   { feature: 'correcao_aberta', label: 'Corrigir discursivas pelo gabarito' },
   { feature: 'feedback', label: 'Sugerir devolutiva de correção' },
   { feature: 'chat', label: 'Mensagem ao Tuco' },
-  { feature: 'quiz', label: 'Gerar um quiz ao vivo' },
+  { feature: 'quiz', label: 'Gerar um quiz' },
   { feature: 'quiz_editar', label: 'Pedir uma mudança no quiz à IA' },
 ]
 

@@ -18,6 +18,8 @@
   turma (QZ-20, QZ-22) continuam no backend e testados, mas não se abrem mais pela tela. Sem turma,
   "Aceitar jogadores sem conta" desligado aceita qualquer aluno da escola com conta.
   Também na F5: no "Novo quiz", Disciplina e Ano/série são listas com as turmas da professora.
+- **Nome na tela (07/12/2026):** **Quiz**, em todo lugar (aba, títulos, modal "Novo quiz", créditos,
+  backoffice). Nada de "Quizzes ao vivo" ou "quiz ao vivo" nas telas.
 - **Decisões do produto (07/12/2026):** escopo = paridade completa com a referência; entrada
   por QR Code; tempo real por SSE com estado no Mongo (sem WebSocket: o rewrite da Vercel não
   repassa upgrade).

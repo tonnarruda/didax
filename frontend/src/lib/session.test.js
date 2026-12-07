@@ -77,7 +77,7 @@ describe('responsável (F4-02)', () => {
   })
 })
 
-describe('SPEC-020 quiz ao vivo', () => {
+describe('SPEC-020 quiz', () => {
   it('a tela pública do jogador vale para qualquer papel', () => {
     for (const role of ['aluno', 'professor', 'coordenador', 'diretor']) {
       assert.equal(areaAllowedForRole(role, '/jogar/482913'), true)
