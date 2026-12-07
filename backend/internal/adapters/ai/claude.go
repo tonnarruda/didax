@@ -234,7 +234,7 @@ func (c *Claude) callToolBlocks(ctx context.Context, task taskPrompt, blocks []a
 		Strict:      anthropic.Bool(!task.loose),
 		InputSchema: schema,
 	}
-	if name == questionsToolName {
+	if name == questionsToolName || name == quizToolName {
 		// Sem isto a API segura o parâmetro "items" inteiro e manda todas as
 		// questões de uma vez no fim: o progresso por questão pularia de 0 a N.
 		// Com o stream eager a API não valida a entrada; parseQuestionsPayload

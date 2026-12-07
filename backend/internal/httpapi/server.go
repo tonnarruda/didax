@@ -359,6 +359,8 @@ func (s *Server) Handler() http.Handler {
 
 	// Quiz ao vivo: o documento (SPEC-020 QZ-01 a QZ-05, QZ-10).
 	authed.HandleFunc("POST /v1/quizzes", s.createQuiz)
+	authed.HandleFunc("POST /v1/quizzes/generate", s.limitAI(usage.FeatureQuiz, s.generateQuiz))
+	authed.HandleFunc("POST /v1/quizzes/{id}/ai-edit", s.limitAI(usage.FeatureQuizEdit, s.aiEditQuiz))
 	authed.HandleFunc("GET /v1/quizzes", s.listQuizzes)
 	authed.HandleFunc("GET /v1/quizzes/{id}", s.getQuiz)
 	authed.HandleFunc("PATCH /v1/quizzes/{id}", s.updateQuiz)

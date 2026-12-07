@@ -17,8 +17,10 @@
 - [x] `openapi.yaml`; testes de domínio, serviço (inclui 50 respostas concorrentes com `-race`), HTTP (inclui SSE ponta a ponta) e Mongo
 
 ## F3 · IA
-- [ ] `usage.FeatureQuiz` (5) e `usage.FeatureQuizEdit` (3) na tabela de créditos (CR-01)
-- [ ] Porta e adaptadores (Claude e mock) de geração e edição (QZ-06, QZ-07); SSE de progresso
+- [x] `usage.FeatureQuiz` (5) e `usage.FeatureQuizEdit` (3) na tabela de créditos (CR-01); tabela gravada no banco herda os pesos novos; nomes no app e no backoffice
+- [x] Porta `QuizAI`; prompts `quiz.md` e `quiz-editar.md`; Claude com stream eager, PDF/imagem de apoio e nova tentativa; `Fake` determinístico (QZ-06, QZ-07)
+- [x] `POST /v1/quizzes/generate` (JSON ou multipart, `?stream=1`) e `POST /v1/quizzes/{id}/ai-edit` (proposta sem gravar); cobrança e devolução testadas
+- [ ] Rodar os dois prompts contra o modelo real (amostra de 5 temas × 3 anos) e revisar a qualidade das perguntas
 
 ## F4 · Front
 - [ ] API (`api/quizzes.js`, `api/live.js`) e cliente de stream com cabeçalho do jogador

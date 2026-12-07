@@ -1844,6 +1844,65 @@ paths:
         '200': { description: '`{"items": [QuizSummary]}` (o quiz sem `questions` e `problems`)' }
         '401': { $ref: '#/components/responses/Unauthenticated' }
         '403': { $ref: '#/components/responses/Forbidden' }
+  /quizzes/generate:
+    post:
+      tags: [Quiz ao vivo]
+      summary: Gerar quiz com IA (SPEC-020 QZ-06) — 5 créditos
+      description: |
+        JSON, ou multipart com o JSON na parte `payload` e o arquivo de apoio
+        opcional (PDF ou imagem, até 12 MB) em `reference_file`. Grava e devolve
+        o quiz pronto para jogar. Com `?stream=1`, responde em SSE: `progress`
+        `{done, total, retry}` por pergunta e `result` com o quiz. Erro de
+        qualquer tipo devolve o crédito (CR-07).
+      parameters:
+        - { name: stream, in: query, schema: { type: string, enum: ['1'] } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [theme, grade]
+              properties:
+                theme: { type: string, maxLength: 200 }
+                grade: { type: string }
+                subject: { type: string }
+                difficulty: { type: string, enum: [easy, medium, hard], default: medium }
+                count: { type: integer, enum: [5, 8, 10, 15, 20], default: 10 }
+                context: { type: string, maxLength: 1000 }
+                language: { type: string, enum: [pt-BR, en, es], default: pt-BR }
+      responses:
+        '201': { description: Quiz, content: { application/json: { schema: { $ref: '#/components/schemas/Quiz' } } } }
+        '402': { $ref: '#/components/responses/AIQuotaExhausted' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '422': { $ref: '#/components/responses/ValidationFailed' }
+        '502': { $ref: '#/components/responses/AIInvalidOutput' }
+        '503': { $ref: '#/components/responses/AIUnavailable' }
+  /quizzes/{id}/ai-edit:
+    post:
+      tags: [Quiz ao vivo]
+      summary: Pedir uma mudança à IA (QZ-07) — 3 créditos
+      description: |
+        Devolve `{"proposal": Quiz, "base_version"}` **sem gravar**. Para
+        aplicar, o editor manda `PATCH /quizzes/{id}` com as perguntas da
+        proposta e `expected_version` = `base_version`.
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [instruction]
+              properties: { instruction: { type: string, maxLength: 500 } }
+      responses:
+        '200': { description: Proposta }
+        '402': { $ref: '#/components/responses/AIQuotaExhausted' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '422': { $ref: '#/components/responses/ValidationFailed' }
+        '502': { $ref: '#/components/responses/AIInvalidOutput' }
+        '503': { $ref: '#/components/responses/AIUnavailable' }
   /quizzes/{id}:
     parameters:
       - { name: id, in: path, required: true, schema: { type: string } }

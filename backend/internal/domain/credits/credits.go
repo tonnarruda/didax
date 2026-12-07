@@ -30,7 +30,11 @@ var weights = map[usage.Feature]int{
 	// Recuperação (F2-07): uma avaliação gerada, mesmo custo.
 	usage.FeatureRecovery:  3,
 	usage.FeatureQuestions: 5,
-	usage.FeatureFeedback:  5,
+	// Quiz ao vivo (SPEC-020): gerar custa como gerar questões; pedir uma
+	// mudança reescreve um quiz já pronto, mais curto.
+	usage.FeatureQuiz:     5,
+	usage.FeatureQuizEdit: 3,
+	usage.FeatureFeedback: 5,
 	// Por arquivo. 2 desde 2026-12-v1 (era 5): no teste em produção uma prova
 	// de 3 páginas custou ~US$ 0,0015 no Haiku 5.5, e com 5 o professor não
 	// corrigia uma turma de 20 dentro da cota.

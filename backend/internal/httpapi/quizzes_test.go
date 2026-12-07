@@ -2,8 +2,10 @@ package httpapi_test
 
 import (
 	"bytes"
+	"mime/multipart"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 
 	"github.com/tonnarruda/didax/backend/internal/httpapi"
@@ -128,5 +130,77 @@ func TestQuizImageHTTP(t *testing.T) {
 	}
 	if rec := a.doAs(http.MethodGet, "/v1/quiz-images/"+imgID, nil, asBia); rec.Code != http.StatusNotFound {
 		t.Fatalf("Bia lendo: %d", rec.Code)
+	}
+}
+
+// SPEC-020 QZ-06 pela API: gera e grava; com ?stream=1 o progresso chega por
+// pergunta e o resultado é o quiz.
+func TestQuizGenerateHTTP(t *testing.T) {
+	a := newAPI(t)
+	rec := a.do(http.MethodPost, "/v1/quizzes/generate", map[string]any{"theme": "Frações", "grade": "5º ano", "count": 5})
+	if rec.Code != http.StatusCreated {
+		t.Fatalf("gerar: %d %s", rec.Code, rec.Body.String())
+	}
+	body := decode(t, rec)
+	if body["ready"] != true || body["question_count"].(float64) != 5 {
+		t.Fatalf("quiz gerado: %v", body)
+	}
+	rec = a.do(http.MethodPost, "/v1/quizzes/generate?stream=1", map[string]any{"theme": "Frações", "grade": "5º ano", "count": 5})
+	out := rec.Body.String()
+	if !strings.Contains(out, "event: progress") || !strings.Contains(out, `"done":5,"retry":false,"total":5`) || !strings.Contains(out, "event: result") {
+		t.Fatalf("stream: %s", out)
+	}
+	if rec := a.do(http.MethodPost, "/v1/quizzes/generate", map[string]any{"grade": "5º ano"}); rec.Code != http.StatusUnprocessableEntity {
+		t.Fatalf("sem tema: %d", rec.Code)
+	}
+}
+
+// QZ-06: briefing em multipart com PDF de apoio; arquivo que não é PDF de
+// verdade é recusado.
+func TestQuizGenerateMultipartHTTP(t *testing.T) {
+	a := newAPI(t)
+	send := func(file []byte) *httptest.ResponseRecorder {
+		var buf bytes.Buffer
+		mw := multipart.NewWriter(&buf)
+		_ = mw.WriteField("payload", `{"theme":"Planetas","grade":"6º ano","count":5}`)
+		fw, _ := mw.CreateFormFile("reference_file", "apostila.pdf")
+		_, _ = fw.Write(file)
+		_ = mw.Close()
+		req := httptest.NewRequest(http.MethodPost, "/v1/quizzes/generate", &buf)
+		req.Header.Set("Content-Type", mw.FormDataContentType())
+		for k, v := range map[string]string{
+			httpapi.HeaderUser: "usr_ana", httpapi.HeaderName: "Prof. Ana",
+			httpapi.HeaderRole: "professor", httpapi.HeaderTenant: "sch_a",
+		} {
+			req.Header.Set(k, v)
+		}
+		rec := httptest.NewRecorder()
+		a.handler.ServeHTTP(rec, req)
+		return rec
+	}
+	if rec := send([]byte("%PDF-1.4\n% apostila de teste\n")); rec.Code != http.StatusCreated {
+		t.Fatalf("com PDF: %d %s", rec.Code, rec.Body.String())
+	}
+	if rec := send([]byte("isto não é um PDF")); rec.Code != http.StatusUnprocessableEntity {
+		t.Fatalf("arquivo falso: %d %s", rec.Code, rec.Body.String())
+	}
+}
+
+// QZ-07 pela API: a proposta volta com base_version e não é gravada.
+func TestQuizAIEditHTTP(t *testing.T) {
+	a := newAPI(t)
+	id := readyQuizID(t, a)
+	rec := a.do(http.MethodPost, "/v1/quizzes/"+id+"/ai-edit", map[string]any{"instruction": "Deixe mais difícil"})
+	if rec.Code != http.StatusOK {
+		t.Fatalf("ai-edit: %d %s", rec.Code, rec.Body.String())
+	}
+	body := decode(t, rec)
+	proposal := body["proposal"].(map[string]any)
+	if body["base_version"].(float64) != 1 || len(proposal["questions"].([]any)) != 3 {
+		t.Fatalf("proposta: %v", body)
+	}
+	saved := decode(t, a.do(http.MethodGet, "/v1/quizzes/"+id, nil))
+	if len(saved["questions"].([]any)) != 2 {
+		t.Fatal("a proposta foi gravada sem confirmação")
 	}
 }

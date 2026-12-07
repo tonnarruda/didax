@@ -22,6 +22,7 @@ type Service struct {
 	clock     sys.Clock
 	ids       sys.IDGen
 	catalog   ports.SkillCatalog
+	ai        ports.QuizAI
 }
 
 // New monta o serviço.

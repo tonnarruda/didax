@@ -196,6 +196,13 @@ func runWithContext(rootCtx context.Context) error {
 		return fmt.Errorf("repositório sem suporte a quizzes")
 	}
 	quizzesSvc := quizzes.New(quizRepo, questionRepo, clock, ids)
+	// Geração e edição do quiz (SPEC-020 QZ-06, QZ-07). Provedor sem suporte
+	// derruba a subida, em vez de deixar o botão "Gerar com IA" falhando.
+	quizAI, ok := contentAI.(ports.QuizAI)
+	if !ok {
+		return fmt.Errorf("provedor de IA sem suporte a quiz")
+	}
+	quizzesSvc.WithAI(quizAI)
 	if bnccCatalog != nil && bnccCatalog.Len() > 0 {
 		quizzesSvc.SetCatalog(bnccCatalog)
 	}
