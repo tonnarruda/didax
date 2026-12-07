@@ -172,3 +172,29 @@ export function attentionSummary(data) {
   if (flagged === 0) return `Nenhum dos ${plural(total, 'aluno', 'alunos')} com correção está em atenção neste recorte.`
   return `${flagged} de ${plural(total, 'aluno', 'alunos')} com correção ${flagged === 1 ? 'está' : 'estão'} em atenção neste recorte.`
 }
+
+/**
+ * Disciplinas das abas do diagnóstico, em ordem alfabética: as da turma
+ * escolhida ou, sem turma, as de todas as turmas do usuário. Usa my_subjects
+ * (o professor, as que dá; coordenação e direção, todas), a mesma regra das
+ * opções do servidor: as abas saem sem esperar a primeira resposta, que
+ * custaria um pedido a mais só para descobri-las. Repetidas por maiúscula ou
+ * espaço contam uma vez.
+ */
+export function subjectTabs(classes = [], classId = '') {
+  const pool = classId ? classes.filter((c) => c.id === classId) : classes
+  const seen = new Map()
+  for (const c of pool) {
+    for (const raw of c.my_subjects ?? c.subjects ?? []) {
+      const s = (raw ?? '').trim()
+      if (s && !seen.has(s.toLocaleLowerCase('pt-BR'))) seen.set(s.toLocaleLowerCase('pt-BR'), s)
+    }
+  }
+  return [...seen.values()].sort((a, b) => a.localeCompare(b, 'pt-BR'))
+}
+
+/** A disciplina da aba aberta: a pedida, se existir; senão, a primeira. */
+export function activeSubject(tabs = [], wanted = '') {
+  const hit = tabs.find((s) => s.toLocaleLowerCase('pt-BR') === (wanted ?? '').trim().toLocaleLowerCase('pt-BR'))
+  return hit ?? tabs[0] ?? ''
+}

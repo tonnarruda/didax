@@ -104,3 +104,26 @@ test('alunos em atenção: recorrência, prévia das habilidades e resumo', () =
   assert.equal(attentionSummary({ students: [], students_considered: 5 }), 'Nenhum dos 5 alunos com correção está em atenção neste recorte.')
   assert.equal(attentionSummary({ students: [], students_considered: 0 }), 'Nenhum aluno com correção neste recorte.')
 })
+
+test('abas de disciplina do diagnóstico', async () => {
+  const { subjectTabs, activeSubject } = await import('./diagnosis.js')
+  const classes = [
+    { id: 'c1', my_subjects: ['Português', 'Matemática'], subjects: ['Português', 'Matemática', 'História'] },
+    { id: 'c2', my_subjects: [' matemática ', 'Ciências'] },
+    { id: 'c3', subjects: ['Geografia'] },
+    { id: 'c4', my_subjects: [] },
+  ]
+  // Sem turma: todas as turmas, my_subjects antes de subjects, sem repetir.
+  assert.deepEqual(subjectTabs(classes), ['Ciências', 'Geografia', 'Matemática', 'Português'])
+  // Com turma: só as dela.
+  assert.deepEqual(subjectTabs(classes, 'c2'), ['Ciências', 'matemática'])
+  assert.deepEqual(subjectTabs(classes, 'c4'), [])
+  assert.deepEqual(subjectTabs(classes, 'sumiu'), [])
+  assert.deepEqual(subjectTabs(), [])
+
+  const tabs = ['Ciências', 'Matemática']
+  assert.equal(activeSubject(tabs, 'matemática'), 'Matemática')
+  assert.equal(activeSubject(tabs, 'Artes'), 'Ciências')
+  assert.equal(activeSubject(tabs, ''), 'Ciências')
+  assert.equal(activeSubject([], 'Artes'), '')
+})

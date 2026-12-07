@@ -338,3 +338,9 @@
   gap: 8px 12px;
   margin: 4px 0 12px;
 }
+
+/* Abas de disciplina no topo do cartão: o mesmo respiro do cartão (20px)
+   entre a linha das abas e os números. */
+.diag-subject-tabs {
+  margin-bottom: 20px;
+}
