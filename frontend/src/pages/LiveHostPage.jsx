@@ -73,7 +73,7 @@ export default function LiveHostPage() {
   }
 
   if (fatal) {
-    return <main className="qstage qstage--center"><p className="qstage__big">Partida não encontrada.</p><a className="btn btn--primary" href="/avaliacoes?aba=quizzes">Voltar aos quizzes</a></main>
+    return <main className="qstage qstage--center"><p className="qstage__big">Partida não encontrada.</p><a className="btn btn--primary" href="/materiais?aba=quiz">Voltar ao Quiz</a></main>
   }
   if (!view) return <main className="qstage qstage--center"><p className="qstage__big" role="status">Abrindo o telão…</p></main>
 

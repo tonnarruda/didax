@@ -18,6 +18,8 @@
   turma (QZ-20, QZ-22) continuam no backend e testados, mas não se abrem mais pela tela. Sem turma,
   "Aceitar jogadores sem conta" desligado aceita qualquer aluno da escola com conta.
   Também na F5: no "Novo quiz", Disciplina e Ano/série são listas com as turmas da professora.
+- **Lugar no menu (07/12/2026):** o quiz mora em **Materiais**, aba **Quiz**. A direção não tem
+  Materiais no menu, então não vê a lista (os links diretos do quiz e do relatório seguem valendo).
 - **Nome na tela (07/12/2026):** **Quiz**, em todo lugar (aba, títulos, modal "Novo quiz", créditos,
   backoffice). Nada de "Quizzes ao vivo" ou "quiz ao vivo" nas telas.
 - **Decisões do produto (07/12/2026):** escopo = paridade completa com a referência; entrada
@@ -53,7 +55,7 @@
 | **QZ-07** | **Editar com IA:** caixa "peça uma mudança" no editor, com sugestões prontas (mais perguntas sobre o tema, deixar mais difícil, transformar a última em verdadeiro ou falso). A IA devolve o quiz inteiro como **proposta, sem gravar** (`proposal` + `base_version`); o editor mostra o antes/depois e grava com `PATCH` ao confirmar. A IA não cria ID nem imagem: ID desconhecido vira pergunta nova, imagem que o quiz não tinha sai. Tempo fora da lista vira 20 s. Funcionalidade `quiz_editar`, peso **3**. |
 | **QZ-08** | **Visão do aluno:** pré-visualização no editor, com a tela do celular para a pergunta selecionada, sem abrir partida. |
 | **QZ-09** | **Baixar PDF:** o botão **Baixar PDF** do editor baixa o arquivo direto (`GET /v1/quizzes/{id}/export.pdf`), no padrão dos PDFs do Didax e com o mesmo gerador da prova (`pdfdoc`): título, disciplina e ano, linha de nome e data, perguntas com as alternativas A), B)…, a enquete marcada como tal e, em página nova, o gabarito. Decidido em 07/12/2026, durante a F5, no lugar da página de impressão da F4. DOCX fora do escopo. |
-| **QZ-10** | **Lista "Meus quizzes"** no módulo de Avaliações (aba nova), com busca por título, data da última partida e ações abrir, duplicar, jogar, excluir (lixeira, mesmo padrão das demais listas). |
+| **QZ-10** | **Lista de quizzes** no módulo de **Materiais**, aba **Quiz** (`/materiais?aba=quiz`; decisão de 07/12/2026 — na F4 ficava em Avaliações), com busca por título, data da última partida e ações abrir, duplicar, jogar, excluir (lixeira, mesmo padrão das demais listas). |
 
 ### Partida
 

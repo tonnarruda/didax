@@ -1,5 +1,5 @@
 import { targetLabel } from '../lib/targeting.js'
-import { Link, useNavigate, useSearchParams } from 'react-router-dom'
+import { Link, useNavigate } from 'react-router-dom'
 import { useState } from 'react'
 
 import * as assessments from '../api/assessments.js'
@@ -12,57 +12,10 @@ import { usePagination } from '../hooks/usePagination.js'
 import { useClassNames } from '../hooks/useClassNames.js'
 import { useRole } from '../hooks/useRole.jsx'
 import { assessmentKinds } from '../lib/format.js'
-import { TabPanel, Tabs } from '../components/Tabs.jsx'
-import QuizzesPanel from '../components/quiz/QuizzesPanel.jsx'
 import './ModulePages.css'
 import { useConfirm } from '../components/Confirm.jsx'
 
-/**
- * Avaliações. Para quem não é aluno, a página tem duas abas: as avaliações e
- * os quizzes ao vivo (SPEC-020 QZ-10). A aba fica na URL (?aba=quizzes) para
- * o "voltar" do editor do quiz cair nela.
- */
 export default function AssessmentsListPage() {
-  const { isStudent } = useRole()
-  const [params, setParams] = useSearchParams()
-  if (isStudent) return <AssessmentsList />
-  const tab = params.get('aba') === 'quizzes' ? 'quizzes' : 'avaliacoes'
-  const change = (id) => setParams(id === 'quizzes' ? { aba: 'quizzes' } : {}, { replace: true })
-  return (
-    <>
-      <Tabs
-        idPrefix="assessments"
-        label="Avaliações e quizzes"
-        active={tab}
-        onChange={change}
-        tabs={[{ id: 'avaliacoes', label: 'Avaliações' }, { id: 'quizzes', label: 'Quiz' }]}
-        className="assessments-tabs"
-      />
-      <TabPanel idPrefix="assessments" id={tab}>
-        {tab === 'quizzes' ? <QuizzesPage /> : <AssessmentsList />}
-      </TabPanel>
-    </>
-  )
-}
-
-function QuizzesPage() {
-  const { readOnly, scopeLabel } = useRole()
-  return (
-    <div className="module-page">
-      <header className="page-head">
-        <div>
-          <h1 className="page-head__title">Quiz</h1>
-          <p className="page-head__subtitle">
-            {readOnly ? `Consulte os quizzes ${scopeLabel}.` : 'Monte o quiz, projete na sala e a turma responde pelo celular.'}
-          </p>
-        </div>
-      </header>
-      <QuizzesPanel />
-    </div>
-  )
-}
-
-function AssessmentsList() {
   const confirm = useConfirm()
   const navigate = useNavigate()
   const { readOnly, href, isStudent, scopeLabel } = useRole()
