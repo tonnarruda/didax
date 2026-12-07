@@ -4,6 +4,7 @@ import { expect } from '@playwright/test'
 import { Authenticate } from './screenplay/Authenticate'
 import { LiveQuiz } from './screenplay/LiveQuiz'
 import { DidaxApi, readyQuiz } from './screenplay/mock/DidaxApi'
+import { publishedMaterial } from './screenplay/mock/factories'
 
 // SPEC-020. O tempo real (SSE, revelação, pontuação) é coberto pelos testes Go
 // (backend/internal/httpapi/live_test.go, app/live); aqui ficam as telas.
@@ -51,6 +52,29 @@ describe('Quiz ao vivo', () => {
     await expect(page.getByText('Lia', { exact: true })).toBeVisible({ timeout: 15_000 })
     await page.keyboard.press('Space')
     await expect(page.getByRole('heading', { name: 'Qual é o maior planeta?' })).toBeVisible()
+  })
+
+  it('o quiz aparece na lista de Materiais, com Jogar, e o filtro de tipo isola os quizzes @regression', async ({ actor, page }) => {
+    const api = new DidaxApi()
+    api.seedSession('ana@escola.didax')
+    api.seedMaterial(publishedMaterial('Slides do Sistema Solar'))
+    api.seedQuiz(readyQuiz())
+    await api.install(page)
+
+    await actor.attemptsTo(Authenticate.asProfessorSeeded())
+    await page.goto('/materiais')
+    const rows = page.locator('.module-list__item')
+    await expect(rows).toHaveCount(2)
+    const quizRow = rows.filter({ hasText: 'E2E Planetas' })
+    await expect(quizRow).toContainText('Quiz • Ciências • 6º ano')
+    await expect(quizRow.getByRole('button', { name: 'Jogar E2E Planetas' })).toBeVisible()
+
+    await page.locator('select.module-select').first().selectOption('quiz')
+    await expect(rows).toHaveCount(1)
+    await expect(rows.first()).toContainText('E2E Planetas')
+
+    await quizRow.getByRole('link', { name: 'E2E Planetas' }).click()
+    await expect(page).toHaveURL(/\/quizzes\/quz_e2e$/)
   })
 
   it('aluno sem conta entra pelo link do QR Code e chega à sala @smoke @critical', async ({ actor, page }) => {

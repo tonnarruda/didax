@@ -29,6 +29,10 @@
   seguem aceitos no backend (partidas antigas e testes), sem caminho pela tela.
 - **Lugar no menu (07/12/2026):** o quiz mora em **Materiais**, aba **Quiz**. A direção não tem
   Materiais no menu, então não vê a lista (os links diretos do quiz e do relatório seguem valendo).
+- **Quiz na lista de Materiais (07/12/2026):** os quizzes aparecem também na aba **Materiais**, junto
+  com os outros materiais e ordenados pela última alteração, com o tipo "Quiz", Jogar e lixeira. O filtro
+  de tipo ganha "Quiz"; quiz incompleto conta como Rascunho; Publicado e Arquivado não trazem quiz. A aba
+  **Quiz** continua (busca, lixeira e restauração).
 - **Nome na tela (07/12/2026):** **Quiz**, em todo lugar (aba, títulos, modal "Novo quiz", créditos,
   backoffice). Nada de "Quizzes ao vivo" ou "quiz ao vivo" nas telas.
 - **Decisões do produto (07/12/2026):** escopo = paridade completa com a referência; entrada
