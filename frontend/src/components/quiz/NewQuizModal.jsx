@@ -1,11 +1,15 @@
-import { useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 
+import { listClasses } from '../../api/classes.js'
 import * as quizzes from '../../api/quizzes.js'
+import { useAsync } from '../../hooks/useAsync.js'
+import { bySubject } from '../../lib/classSubjects.js'
+import { examScope } from '../../lib/teacherOptions.js'
+import { GRADES, SUBJECTS } from '../GenerateExamForm.jsx'
 import { useAIBlocked, useCreditCheck } from '../../hooks/useAICredits.jsx'
 import { useRole } from '../../hooks/useRole.jsx'
 import AICost from '../AICost.jsx'
-import GradeSelect from '../GradeSelect.jsx'
 import { IconPencil, IconSparkles } from '../icons/Icons.jsx'
 import { Banner, Field, Modal } from '../ui.jsx'
 
@@ -39,6 +43,25 @@ export default function NewQuizModal({ onClose }) {
   const [progress, setProgress] = useState(null)
   const [error, setError] = useState('')
   const set = (key) => (value) => setForm((f) => ({ ...f, [key]: value }))
+
+  // Disciplina e ano/série vêm das turmas da professora, com a mesma regra da
+  // geração de avaliação (examScope). Sem turma, as listas completas.
+  const { data: classesData, loading: classesLoading } = useAsync((signal) => listClasses(signal))
+  const classes = useMemo(() => bySubject(classesData?.items ?? []), [classesData])
+  const scope = useMemo(
+    () => examScope(classes, form, { subjects: SUBJECTS, grades: GRADES }),
+    [classes, form.subject, form.grade], // eslint-disable-line react-hooks/exhaustive-deps
+  )
+  useEffect(() => {
+    if (classesLoading || !scope.restricted) return
+    setForm((cur) => {
+      const next = { ...cur }
+      if (!scope.subjects.includes(next.subject)) next.subject = scope.subjects[0] ?? ''
+      const again = examScope(classes, next, { subjects: SUBJECTS, grades: GRADES })
+      if (!again.grades.includes(next.grade)) next.grade = again.grades[0] ?? ''
+      return next.subject === cur.subject && next.grade === cur.grade ? cur : next
+    })
+  }, [scope, classesLoading, classes])
 
   const fromScratch = async () => {
     setBusy(true)
@@ -137,11 +160,17 @@ export default function NewQuizModal({ onClose }) {
             <input id="qz-theme" className="input" maxLength={200} value={form.theme} onChange={(e) => set('theme')(e.target.value)} disabled={busy} required />
           </Field>
           <div className="quiz-new__row">
-            <Field label="Ano/série" htmlFor="qz-grade">
-              <GradeSelect id="qz-grade" value={form.grade} onChange={set('grade')} />
+            <Field label="Disciplina" htmlFor="qz-subject" hint={scope.restricted ? 'Das suas turmas' : 'Opcional'}>
+              <select id="qz-subject" className="select" value={form.subject} onChange={(e) => set('subject')(e.target.value)} disabled={busy || classesLoading}>
+                {!scope.restricted && <option value="">Sem disciplina</option>}
+                {scope.subjects.map((subject) => <option key={subject} value={subject}>{subject}</option>)}
+              </select>
             </Field>
-            <Field label="Disciplina" htmlFor="qz-subject" hint="Opcional">
-              <input id="qz-subject" className="input" value={form.subject} onChange={(e) => set('subject')(e.target.value)} disabled={busy} />
+            <Field label="Ano/série" htmlFor="qz-grade" hint={scope.restricted ? 'Das suas turmas' : undefined}>
+              <select id="qz-grade" className="select" value={form.grade} onChange={(e) => set('grade')(e.target.value)} disabled={busy || classesLoading} required>
+                {!scope.restricted && <option value="">Escolha o ano/série</option>}
+                {scope.grades.map((grade) => <option key={grade} value={grade}>{grade}</option>)}
+              </select>
             </Field>
           </div>
           <fieldset className="quiz-new__fieldset">

@@ -196,7 +196,7 @@ function Editor({ initial, onReload }) {
       setFeedback({
         tone: res.skipped.length ? 'info' : 'success',
         text: `${added} ${added === 1 ? 'pergunta importada' : 'perguntas importadas'}.` +
-          (skipped.length ? ` ${skipped.length} ficaram de fora (${[...new Set(skipped)].join(', ')}).` : ''),
+          (skipped.length ? ` ${skipped.length} ${skipped.length === 1 ? 'ficou' : 'ficaram'} de fora (${[...new Set(skipped)].join(', ')}).` : ''),
       })
     } catch (err) {
       setFeedback({ tone: 'error', text: err.userMessage || err.message })
