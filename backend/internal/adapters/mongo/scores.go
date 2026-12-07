@@ -10,6 +10,14 @@ import (
 	"github.com/tonnarruda/didax/backend/internal/ports"
 )
 
+// bulkReadBatch é o lote das leituras grandes dos indicadores (correções e
+// avaliações da escola inteira). Cada lote é uma ida ao banco, ~180 ms com o
+// Atlas longe da API: com lote de 2.000, 8 MB de correções viravam 6 idas em
+// sequência. O servidor corta o lote em 16 MB de qualquer jeito, então um
+// número alto só quer dizer "o quanto couber". Sem batchSize, o primeiro
+// lote do find seria de 101 documentos.
+const bulkReadBatch = 100_000
+
 // ListScores lê os envios das avaliações, só com os campos dos indicadores
 // (F1-08). Usa o índice tenant_id+assessment_id.
 func (r *Repo) ListScores(ctx context.Context, tenantID string, assessmentIDs []string) ([]ports.ScoreRow, error) {
@@ -19,7 +27,7 @@ func (r *Repo) ListScores(ctx context.Context, tenantID string, assessmentIDs []
 	cur, err := r.submissions.Find(ctx,
 		bson.M{"tenant_id": tenantID, "assessment_id": bson.M{"$in": assessmentIDs}},
 		options.Find().SetProjection(bson.M{"_id": 1, "assessment_id": 1, "class_id": 1, "student_id": 1, "student_name": 1, "status": 1, "score": 1}).
-			SetBatchSize(2000))
+			SetBatchSize(bulkReadBatch))
 	if err != nil {
 		return nil, err
 	}
