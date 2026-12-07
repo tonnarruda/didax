@@ -216,9 +216,10 @@ func (s *Server) getLiveHost(w http.ResponseWriter, r *http.Request) {
 }
 
 type liveCommandRequest struct {
-	Action   applive.Action `json:"action"`
-	PlayerID string         `json:"player_id"`
-	Team     int            `json:"team"`
+	Action         applive.Action `json:"action"`
+	PlayerID       string         `json:"player_id"`
+	Team           int            `json:"team"`
+	AllowAnonymous bool           `json:"allow_anonymous"`
 }
 
 func (s *Server) runLiveCommand(w http.ResponseWriter, r *http.Request) {
@@ -232,7 +233,7 @@ func (s *Server) runLiveCommand(w http.ResponseWriter, r *http.Request) {
 	}
 	actor := actorFrom(r.Context())
 	sess, err := s.live.Run(r.Context(), actor, r.PathValue("id"), applive.Command{
-		Action: req.Action, PlayerID: req.PlayerID, Team: req.Team,
+		Action: req.Action, PlayerID: req.PlayerID, Team: req.Team, Allow: req.AllowAnonymous,
 	})
 	if err != nil {
 		s.writeError(w, r, err)

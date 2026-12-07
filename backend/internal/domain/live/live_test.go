@@ -139,19 +139,17 @@ func TestClassicCycle(t *testing.T) {
 	if ps[0].Score != 900 || ps[1].Score != 0 || r.Distribution[1] != 1 || r.Distribution[0] != 1 {
 		t.Fatalf("rodada 1: ana %d bia %d dist %v", ps[0].Score, ps[1].Score, r.Distribution)
 	}
-	if err := s.Next(t0, 2); err != nil || s.State != live.StateLeaderboard {
-		t.Fatalf("revelação → placar: %v %s", err, s.State)
+	// Um clique só: a revelação já mostra o placar e "Próxima" abre a pergunta 2.
+	if v := s.Host(ps, r.Answers, t0); len(v.Leaderboard) != 2 {
+		t.Fatalf("a revelação deveria trazer o placar: %+v", v.Leaderboard)
 	}
-	_ = s.Next(t0, 2)
-	if s.State != live.StateQuestion || s.Current != 1 {
-		t.Fatalf("placar → pergunta 2: %s %d", s.State, s.Current)
+	if err := s.Next(t0, 2); err != nil || s.State != live.StateQuestion || s.Current != 1 {
+		t.Fatalf("revelação → pergunta 2: %v %s %d", err, s.State, s.Current)
 	}
-	// Última pergunta (enquete) e pódio.
+	// Últimas perguntas e pódio.
 	_, _ = s.Reveal(t0, ps, nil)
 	_ = s.Next(t0, 2)
-	_ = s.Next(t0, 2)
 	_, _ = s.Reveal(t0, ps, nil)
-	_ = s.Next(t0, 2)
 	_ = s.Next(t0, 2)
 	if s.State != live.StatePodium || s.Open() || s.FinishedAt == nil {
 		t.Fatalf("depois da última: %s", s.State)
@@ -184,7 +182,6 @@ func TestStreakAndTiebreak(t *testing.T) {
 		if i == 3 && r.Answers[0].Points != 1100 {
 			t.Fatalf("3º acerto seguido (enquete no meio) = %d, quer 1100", r.Answers[0].Points)
 		}
-		_ = s.Next(t0, 1)
 		_ = s.Next(t0, 1)
 	}
 	if ps[0].Score != 3100 || ps[0].Streak != 3 {
@@ -221,7 +218,6 @@ func TestSurvival(t *testing.T) {
 	if ps[0].Status != live.PlayerActive || ps[1].Status != live.PlayerEliminated || ps[2].EliminatedAt != 1 {
 		t.Fatalf("eliminação: %+v %+v %+v", ps[0], ps[1], ps[2])
 	}
-	_ = s.Next(t0, 1)
 	if err := s.Next(t0, 1); err != nil || s.State != live.StatePodium {
 		t.Fatalf("sobrou 1, deveria ir ao pódio: %v %s", err, s.State)
 	}

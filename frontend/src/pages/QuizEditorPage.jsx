@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { Link, useNavigate, useParams } from 'react-router-dom'
+import { Link, useParams } from 'react-router-dom'
 
 import * as quizzes from '../api/quizzes.js'
 import { ErrorCode } from '../api/client.js'
@@ -61,7 +61,6 @@ export default function QuizEditorPage() {
 }
 
 function Editor({ initial, onReload }) {
-  const navigate = useNavigate()
   const confirm = useConfirm()
   const { readOnly, href } = useRole()
   const aiBlocked = useAIBlocked()
@@ -249,9 +248,21 @@ function Editor({ initial, onReload }) {
     }
   }
 
+  const [opening, setOpening] = useState(false)
+  // Um clique: salva o que está na tela e abre a sala direto no telão.
   const play = async () => {
+    setOpening(true)
     const saved = await flush()
-    if (saved?.ready) navigate(href(`/quizzes/${initial.id}/jogar`))
+    if (!saved?.ready) {
+      setOpening(false)
+      return
+    }
+    try {
+      await quizzes.playQuiz(initial.id)
+    } catch (err) {
+      setFeedback({ tone: 'error', text: err.userMessage || err.message })
+      setOpening(false)
+    }
   }
 
   const ready = server.ready && save.status === 'saved'
@@ -279,8 +290,8 @@ function Editor({ initial, onReload }) {
             <button type="button" className="btn btn--ghost" aria-pressed={aiOpen} onClick={() => setAiOpen((v) => !v)}><IconSparkles /> Pedir à IA</button>
           )}
           {!readOnly && (
-            <button type="button" className="btn btn--primary" onClick={play} disabled={!server.ready} title={playHint}>
-              <IconPresent /> Jogar
+            <button type="button" className="btn btn--primary" onClick={play} disabled={!server.ready || opening} title={playHint}>
+              <IconPresent /> {opening ? 'Abrindo a sala…' : 'Jogar'}
             </button>
           )}
         </div>

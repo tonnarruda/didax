@@ -1,11 +1,10 @@
 import { Ensure, equals, includes } from '@serenity-js/assertions'
 import { Duration, Task, Wait } from '@serenity-js/core'
-import { By, Click, Enter, isVisible, Navigate, PageElement, PageElements, Text } from '@serenity-js/web'
+import { By, Click, Enter, isVisible, Navigate, PageElement, Text } from '@serenity-js/web'
 
 // Quiz ao vivo (SPEC-020). Seletores: id → role/aria-label → texto da tela.
 const prompt = () => PageElement.located(By.css('textarea[aria-label="Enunciado"]')).describedAs('enunciado')
 const saved = () => PageElement.located(By.xpath("//span[contains(@class,'quiz-save') and normalize-space()='Salvo']")).describedAs('Salvo')
-const modeTitles = () => PageElements.located(By.css('[role="radiogroup"][aria-label="Modo da partida"] [role="radio"] strong')).describedAs('títulos dos cartões de modo')
 const button = (name: string) => PageElement.located(By.xpath(`//button[normalize-space()='${name}']`)).describedAs(`botão ${name}`)
 const stageCode = () => PageElement.located(By.xpath("//p[contains(@aria-label,'Código')]")).describedAs('código no telão')
 const qr = () => PageElement.located(By.css('img[alt^="QR Code para entrar na sala"]')).describedAs('QR Code')
@@ -22,14 +21,13 @@ export const LiveQuiz = {
       Wait.upTo(Duration.ofSeconds(10)).until(saved(), isVisible()),
     ),
 
-  opensRoomFromSetup: (quizId: string) =>
+  // Desde 07/12/2026: "Jogar" abre a sala direto, sem tela de configuração.
+  opensRoomFromEditor: (quizId: string) =>
     Task.where(
-      `#actor abre a sala do quiz ${quizId}`,
-      Navigate.to(`/quizzes/${quizId}/jogar`),
-      Wait.upTo(Duration.ofSeconds(10)).until(button('Abrir a sala'), isVisible()),
-      // Decisão de 07/12/2026: só Clássico e Times na tela.
-      Ensure.that(Text.ofAll(modeTitles()), equals(['Clássico', 'Times'])),
-      Click.on(button('Abrir a sala')),
+      `#actor abre a sala do quiz ${quizId} pelo editor`,
+      Navigate.to(`/quizzes/${quizId}`),
+      Wait.upTo(Duration.ofSeconds(10)).until(button('Jogar'), isVisible()),
+      Click.on(button('Jogar')),
       Wait.upTo(Duration.ofSeconds(10)).until(stageCode(), isVisible()),
       Ensure.that(Text.of(stageCode()), equals('482 913')),
       Wait.until(qr(), isVisible()),

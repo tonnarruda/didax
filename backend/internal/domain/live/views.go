@@ -176,7 +176,7 @@ func (s *Session) Host(players []*Player, answers []Answer, now time.Time) HostV
 	}
 	if s.Scored() {
 		switch s.State {
-		case StateLeaderboard:
+		case StateReveal, StateLeaderboard:
 			v.Leaderboard = standings(Rank(s.Mode, players), TopLeaderboard)
 		case StatePodium, StateFinished:
 			v.Leaderboard = standings(Rank(s.Mode, players), 0)

@@ -379,6 +379,8 @@ const (
 	ActionClose  Action = "close"
 	ActionKick   Action = "kick"
 	ActionMove   Action = "move"
+	// ActionAnonymous liga ou desliga a entrada sem conta no lobby.
+	ActionAnonymous Action = "anonymous"
 )
 
 // Command é o comando com seus parâmetros.
@@ -386,6 +388,8 @@ type Command struct {
 	Action   Action
 	PlayerID string
 	Team     int
+	// Allow é o valor de ActionAnonymous.
+	Allow bool
 }
 
 // Host carrega a partida que o ator comanda (só o dono).
@@ -475,6 +479,11 @@ func (s *Service) apply(ctx context.Context, sess *domain.Session, cmd Command) 
 		return s.repo.UpdateSession(ctx, sess, prev)
 	case ActionKick, ActionMove:
 		return s.changePlayer(ctx, sess, cmd, now)
+	case ActionAnonymous:
+		if err := sess.SetAnonymous(cmd.Allow, now); err != nil {
+			return err
+		}
+		return s.repo.UpdateSession(ctx, sess, prev)
 	default:
 		return lessonplan.Invalid("comando inválido", lessonplan.FieldError{Field: "action", Reason: "invalid"})
 	}
