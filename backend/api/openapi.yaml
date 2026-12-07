@@ -1817,6 +1817,144 @@ paths:
         '502': { $ref: '#/components/responses/AIInvalidOutput' }
         '503': { $ref: '#/components/responses/AIUnavailable' }
 
+  /quizzes:
+    post:
+      tags: [Quiz ao vivo]
+      summary: Criar quiz (SPEC-020 QZ-03)
+      description: |
+        Corpo opcional. Sem perguntas, nasce com título "Meu quiz" e uma
+        pergunta-modelo. O rascunho aceita texto vazio; `ready` e `problems`
+        dizem o que falta para abrir sala.
+      requestBody:
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/QuizInput' }
+      responses:
+        '201': { description: Quiz, content: { application/json: { schema: { $ref: '#/components/schemas/Quiz' } } } }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '422': { $ref: '#/components/responses/ValidationFailed' }
+    get:
+      tags: [Quiz ao vivo]
+      summary: Listar quizzes (QZ-10)
+      parameters:
+        - { name: q, in: query, schema: { type: string }, description: Busca no título }
+        - { name: trashed, in: query, schema: { type: string, enum: ['1', 'true'] }, description: Só a lixeira }
+      responses:
+        '200': { description: '`{"items": [QuizSummary]}` (o quiz sem `questions` e `problems`)' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+  /quizzes/{id}:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string } }
+    get:
+      tags: [Quiz ao vivo]
+      summary: Ler quiz (QZ-01)
+      description: Dono, coordenação, direção e administração. Aluno recebe 404 (o documento tem gabarito).
+      responses:
+        '200': { description: Quiz, content: { application/json: { schema: { $ref: '#/components/schemas/Quiz' } } } }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '404': { $ref: '#/components/responses/NotFound' }
+    patch:
+      tags: [Quiz ao vivo]
+      summary: Salvar edição do editor (QZ-03)
+      description: |
+        `questions`, quando vem, substitui a lista inteira. `expected_version`
+        é obrigatório: se outra aba gravou depois, 409 `version_conflict`.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              allOf:
+                - $ref: '#/components/schemas/QuizInput'
+                - type: object
+                  required: [expected_version]
+                  properties: { expected_version: { type: integer } }
+      responses:
+        '200': { description: Quiz, content: { application/json: { schema: { $ref: '#/components/schemas/Quiz' } } } }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '422': { $ref: '#/components/responses/ValidationFailed' }
+    delete:
+      tags: [Quiz ao vivo]
+      summary: Mover para a lixeira (QZ-10)
+      responses:
+        '200': { description: Quiz, content: { application/json: { schema: { $ref: '#/components/schemas/Quiz' } } } }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+  /quizzes/{id}/restore:
+    post:
+      tags: [Quiz ao vivo]
+      summary: Tirar da lixeira (QZ-10)
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string } }
+      responses:
+        '200': { description: Quiz, content: { application/json: { schema: { $ref: '#/components/schemas/Quiz' } } } }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+  /quizzes/{id}/duplicate:
+    post:
+      tags: [Quiz ao vivo]
+      summary: Duplicar para o próprio professor (QZ-10)
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string } }
+      responses:
+        '201': { description: Quiz, content: { application/json: { schema: { $ref: '#/components/schemas/Quiz' } } } }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+  /quizzes/{id}/import-questions:
+    post:
+      tags: [Quiz ao vivo]
+      summary: Importar do banco de questões (QZ-05)
+      description: |
+        Múltipla escolha vira `quiz` (até 4 alternativas), verdadeiro ou falso
+        vira `true_false`, aberta fica de fora. Resposta
+        `{"quiz": Quiz, "skipped": [{"question_id", "reason": "open_question" | "too_many_choices" | "answer_not_in_choices"}]}`.
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [expected_version, question_ids]
+              properties:
+                expected_version: { type: integer }
+                question_ids: { type: array, items: { type: string } }
+      responses:
+        '200': { description: Quiz e o que ficou de fora }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '422': { $ref: '#/components/responses/ValidationFailed' }
+  /quiz-images:
+    post:
+      tags: [Quiz ao vivo]
+      summary: Enviar imagem de pergunta (QZ-04)
+      description: Corpo = imagem crua (JPEG, PNG ou WebP, até 1 MB), conferida pelos bytes. Resposta `{"id", "content_type"}`.
+      requestBody:
+        required: true
+        content:
+          image/*:
+            schema: { type: string, format: binary }
+      responses:
+        '201': { description: Imagem gravada }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '422': { $ref: '#/components/responses/ValidationFailed' }
+  /quiz-images/{id}:
+    get:
+      tags: [Quiz ao vivo]
+      summary: Ler imagem de pergunta (QZ-04)
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string } }
+      responses:
+        '200': { description: A imagem, content: { image/*: { schema: { type: string, format: binary } } } }
+        '404': { $ref: '#/components/responses/NotFound' }
+
 components:
   securitySchemes:
     bearerAuth:
@@ -1965,6 +2103,47 @@ components:
               retryable: false
 
   schemas:
+    QuizQuestion:
+      type: object
+      required: [type, prompt, choices, time_limit]
+      properties:
+        id: { type: string, description: Vazio na pergunta nova; o servidor gera. }
+        type: { type: string, enum: [quiz, true_false, poll] }
+        prompt: { type: string, maxLength: 300 }
+        choices: { type: array, minItems: 2, maxItems: 4, items: { type: string, maxLength: 120 }, description: Em true_false o servidor impõe Verdadeiro e Falso. }
+        correct: { type: integer, nullable: true, description: Posição da correta; null em enquete ou quando ainda não marcada. }
+        time_limit: { type: integer, enum: [5, 10, 20, 30, 60, 90] }
+        image_id: { type: string }
+        skill_codes: { type: array, items: { type: string } }
+    QuizInput:
+      type: object
+      properties:
+        title: { type: string, maxLength: 120 }
+        subject: { type: string }
+        grade: { type: string }
+        questions: { type: array, maxItems: 50, items: { $ref: '#/components/schemas/QuizQuestion' } }
+    Quiz:
+      type: object
+      properties:
+        id: { type: string }
+        owner_id: { type: string }
+        title: { type: string }
+        subject: { type: string }
+        grade: { type: string }
+        version: { type: integer }
+        question_count: { type: integer }
+        ready: { type: boolean, description: Pronto para abrir sala. }
+        trashed: { type: boolean }
+        questions: { type: array, items: { $ref: '#/components/schemas/QuizQuestion' } }
+        problems:
+          type: array
+          description: O que impede abrir sala. `question` = -1 é o quiz inteiro.
+          items:
+            type: object
+            properties: { question: { type: integer }, field: { type: string }, reason: { type: string } }
+        created_at: { type: string, format: date-time }
+        updated_at: { type: string, format: date-time }
+        deleted_at: { type: string, format: date-time }
     AnalyticsStats:
       type: object
       properties:

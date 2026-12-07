@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"encoding/json"
 	appaudit "github.com/tonnarruda/didax/backend/internal/app/audit"
+	appquizzes "github.com/tonnarruda/didax/backend/internal/app/quizzes"
 	"io"
 	"log/slog"
 	"net/http"
@@ -135,6 +136,7 @@ func newAPIWithDeps(t *testing.T, catalog *bncc.Catalog, extra func(repo *memrep
 		// operações sobre dados são testadas no Mongo (adapters/mongo).
 		Privacy:      appprivacy.New(nil, repo, nil, nil, clock),
 		Observations: appobservations.New(repo, repo, clock, &sys.SeqIDGen{}).WithAudit(historySvc),
+		Quizzes:      appquizzes.New(repo, repo, clock, &sys.SeqIDGen{}),
 	}
 	itvSvc := appinterventions.New(repo, repo, repo, reportsSvc.Analytics(), clock, &sys.SeqIDGen{}).
 		WithSubmissions(repo).WithTeacherNames(classesSvc.TeacherNames).WithAudit(historySvc).WithFacts(repo)

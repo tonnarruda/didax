@@ -41,6 +41,7 @@ import (
 	"github.com/tonnarruda/didax/backend/internal/app/plans"
 	appprivacy "github.com/tonnarruda/didax/backend/internal/app/privacy"
 	"github.com/tonnarruda/didax/backend/internal/app/questions"
+	"github.com/tonnarruda/didax/backend/internal/app/quizzes"
 	apprecovery "github.com/tonnarruda/didax/backend/internal/app/recovery"
 	"github.com/tonnarruda/didax/backend/internal/app/reports"
 	appsettings "github.com/tonnarruda/didax/backend/internal/app/settings"
@@ -188,6 +189,14 @@ func runWithContext(rootCtx context.Context) error {
 		// Códigos BNCC de questões e avaliações conferidos no catálogo (F1-15).
 		questionsSvc.SetCatalog(bnccCatalog)
 		assessmentsSvc.SetCatalog(bnccCatalog)
+	}
+	quizRepo, ok := repo.(ports.QuizRepository)
+	if !ok {
+		return fmt.Errorf("repositório sem suporte a quizzes")
+	}
+	quizzesSvc := quizzes.New(quizRepo, questionRepo, clock, ids)
+	if bnccCatalog != nil && bnccCatalog.Len() > 0 {
+		quizzesSvc.SetCatalog(bnccCatalog)
 	}
 	materialRepo, ok := repo.(ports.MaterialRepository)
 	if !ok {
@@ -468,6 +477,7 @@ func runWithContext(rootCtx context.Context) error {
 		Plans: svc, Classes: classesSvc, Settings: settingsSvc, Calendar: calendarSvc,
 		Questions: questionsSvc, Assessments: assessmentsSvc,
 		Materials: materialsSvc, Corrections: correctionsSvc, Fluency: fluencySvc,
+		Quizzes: quizzesSvc,
 		Reports: reportsSvc, Library: librarySvc, AIChat: aichatSvc,
 		Home: homeSvc, Notifications: notificationsSvc, Identity: idsvc,
 		Backoffice: backofficeSvc, Terms: termsSvc, Gradebook: gradebookSvc,

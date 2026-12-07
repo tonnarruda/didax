@@ -38,6 +38,7 @@ import (
 	"github.com/tonnarruda/didax/backend/internal/app/plans"
 	appprivacy "github.com/tonnarruda/didax/backend/internal/app/privacy"
 	"github.com/tonnarruda/didax/backend/internal/app/questions"
+	"github.com/tonnarruda/didax/backend/internal/app/quizzes"
 	apprecovery "github.com/tonnarruda/didax/backend/internal/app/recovery"
 	"github.com/tonnarruda/didax/backend/internal/app/reports"
 	appsettings "github.com/tonnarruda/didax/backend/internal/app/settings"
@@ -63,6 +64,7 @@ type Server struct {
 	materials     *materials.Service
 	corrections   *corrections.Service
 	fluency       *fluency.Service
+	quizzes       *quizzes.Service
 	reports       *reports.Service
 	library       *library.Service
 	aichat        *aichat.Service
@@ -104,15 +106,17 @@ type Server struct {
 
 // Deps reúne os serviços expostos pelo servidor.
 type Deps struct {
-	Plans         *plans.Service
-	Classes       *classes.Service
-	Settings      *appsettings.Service
-	Calendar      *calendar.Service
-	Questions     *questions.Service
-	Assessments   *assessments.Service
-	Materials     *materials.Service
-	Corrections   *corrections.Service
-	Fluency       *fluency.Service
+	Plans       *plans.Service
+	Classes     *classes.Service
+	Settings    *appsettings.Service
+	Calendar    *calendar.Service
+	Questions   *questions.Service
+	Assessments *assessments.Service
+	Materials   *materials.Service
+	Corrections *corrections.Service
+	Fluency     *fluency.Service
+	// Quizzes é o quiz ao vivo enquanto documento (SPEC-020); opcional.
+	Quizzes       *quizzes.Service
 	Reports       *reports.Service
 	Library       *library.Service
 	AIChat        *aichat.Service
@@ -151,7 +155,7 @@ func NewServer(deps Deps, auth Authenticator, log *slog.Logger, catalog *bncc.Ca
 	return &Server{
 		svc: deps.Plans, classes: deps.Classes, settings: deps.Settings,
 		calendar: deps.Calendar, questions: deps.Questions, assessments: deps.Assessments,
-		materials: deps.Materials, corrections: deps.Corrections, fluency: deps.Fluency,
+		materials: deps.Materials, corrections: deps.Corrections, fluency: deps.Fluency, quizzes: deps.Quizzes,
 		reports: deps.Reports, library: deps.Library, aichat: deps.AIChat,
 		home: deps.Home, notifications: deps.Notifications, identity: deps.Identity,
 		backoffice: deps.Backoffice, terms: deps.Terms, gradebook: deps.Gradebook,
@@ -330,6 +334,18 @@ func (s *Server) Handler() http.Handler {
 	authed.HandleFunc("GET /v1/questions/{id}", s.getQuestion)
 	authed.HandleFunc("PATCH /v1/questions/{id}", s.updateQuestion)
 	authed.HandleFunc("DELETE /v1/questions/{id}", s.deleteQuestion)
+
+	// Quiz ao vivo: o documento (SPEC-020 QZ-01 a QZ-05, QZ-10).
+	authed.HandleFunc("POST /v1/quizzes", s.createQuiz)
+	authed.HandleFunc("GET /v1/quizzes", s.listQuizzes)
+	authed.HandleFunc("GET /v1/quizzes/{id}", s.getQuiz)
+	authed.HandleFunc("PATCH /v1/quizzes/{id}", s.updateQuiz)
+	authed.HandleFunc("DELETE /v1/quizzes/{id}", s.trashQuiz)
+	authed.HandleFunc("POST /v1/quizzes/{id}/restore", s.restoreQuiz)
+	authed.HandleFunc("POST /v1/quizzes/{id}/duplicate", s.duplicateQuiz)
+	authed.HandleFunc("POST /v1/quizzes/{id}/import-questions", s.importQuizQuestions)
+	authed.HandleFunc("POST /v1/quiz-images", s.uploadQuizImage)
+	authed.HandleFunc("GET /v1/quiz-images/{id}", s.getQuizImage)
 
 	authed.HandleFunc("POST /v1/assessments", s.createAssessment)
 	authed.HandleFunc("GET /v1/assessments", s.listAssessments)

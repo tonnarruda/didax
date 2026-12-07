@@ -64,6 +64,7 @@ type Repo struct {
 	interventions     map[string]*intervention.Intervention
 	fluencyTasks      map[string]*fluency.Task
 	fluencyAttempts   map[string]*fluency.Attempt
+	quizzes           *quizMem
 	users             map[string]*identity.User
 	usersByID         map[string]*identity.User
 	usersByUsername   map[string]*identity.User
@@ -113,6 +114,7 @@ func New() *Repo {
 		interventions:     map[string]*intervention.Intervention{},
 		fluencyTasks:      map[string]*fluency.Task{},
 		fluencyAttempts:   map[string]*fluency.Attempt{},
+		quizzes:           newQuizMem(),
 		users:             map[string]*identity.User{},
 		usersByID:         map[string]*identity.User{},
 		usersByUsername:   map[string]*identity.User{},

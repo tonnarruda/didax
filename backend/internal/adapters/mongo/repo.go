@@ -42,6 +42,8 @@ type Repo struct {
 	interventions     *mongo.Collection
 	fluencyTasks      *mongo.Collection
 	fluencyAttempts   *mongo.Collection
+	quizzes           *mongo.Collection
+	quizImages        *mongo.Collection
 	users             *mongo.Collection
 	refresh           *mongo.Collection
 	accessDeny        *mongo.Collection
@@ -90,6 +92,8 @@ func NewRepo(db *mongo.Database) *Repo {
 		interventions:     db.Collection(CollInterventions),
 		fluencyTasks:      db.Collection(CollFluencyTasks),
 		fluencyAttempts:   db.Collection(CollFluencyAttempts),
+		quizzes:           db.Collection(CollQuizzes),
+		quizImages:        db.Collection(CollQuizImages),
 		users:             db.Collection(CollUsers),
 		refresh:           db.Collection(CollRefreshSessions),
 		accessDeny:        db.Collection(CollAccessDenylist),
@@ -323,6 +327,9 @@ func (r *Repo) EnsureIndexes(ctx context.Context) error {
 		{Keys: bson.D{{Key: "tenant_id", Value: 1}, {Key: "owner_id", Value: 1}, {Key: "updated_at", Value: -1}}},
 	}); err != nil {
 		return fmt.Errorf("mongo: índices de %s: %w", CollFluencyAttempts, err)
+	}
+	if err := r.ensureQuizIndexes(ctx); err != nil {
+		return err
 	}
 	if err := r.ensureIdentityIndexes(ctx); err != nil {
 		return err

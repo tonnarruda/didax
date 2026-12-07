@@ -20,6 +20,8 @@ const (
 	Question   Resource = "question"
 	Correction Resource = "correction"
 	Fluency    Resource = "fluency"
+	// Quiz é o quiz ao vivo (SPEC-020): conteúdo do professor como os outros.
+	Quiz Resource = "quiz"
 	// Plan é o plano de aula. Aqui fica quem cria; o que cada um faz com um
 	// plano específico (compartilhamento, aprovação da coordenação) continua
 	// em lessonplan.Plan.Can, que depende do próprio plano.
@@ -114,6 +116,7 @@ var matrix = map[Resource]map[lessonplan.Role]map[Action]Scope{
 	Question:   contentRules,
 	Correction: contentRules,
 	Fluency:    contentRules,
+	Quiz:       contentRules,
 	Plan:       contentRules,
 	// Turma: administração gerencia qualquer turma da escola (decisão de
 	// 2026-12-03); coordenação vê todas e matricula alunos, mas não edita.
