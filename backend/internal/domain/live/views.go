@@ -54,6 +54,7 @@ type PlayerRow struct {
 // HostView é a visão do telão do professor.
 type HostView struct {
 	SessionID      string
+	QuizID         string
 	Code           string
 	Title          string
 	Mode           Mode
@@ -148,7 +149,7 @@ func standings(ranked []*Player, limit int) []Standing {
 // Host monta a visão do telão. answers são as respostas da pergunta em curso.
 func (s *Session) Host(players []*Player, answers []Answer, now time.Time) HostView {
 	v := HostView{
-		SessionID: s.ID, Code: s.Code, Title: s.Title, Mode: s.Mode, State: s.State,
+		SessionID: s.ID, QuizID: s.QuizID, Code: s.Code, Title: s.Title, Mode: s.Mode, State: s.State,
 		Version: s.Version, AllowAnonymous: s.AllowAnonymous, ClassID: s.ClassID,
 		Question: s.publicQuestion(), Reveal: s.reveal(answers), ServerTime: now,
 		Players: make([]PlayerRow, 0, len(players)), Leaderboard: []Standing{},

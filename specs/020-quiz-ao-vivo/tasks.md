@@ -23,15 +23,17 @@
 - [ ] Rodar os dois prompts contra o modelo real (amostra de 5 temas × 3 anos) e revisar a qualidade das perguntas
 
 ## F4 · Front
-- [ ] API (`api/quizzes.js`, `api/live.js`) e cliente de stream com cabeçalho do jogador
-- [ ] Aba Quizzes em Avaliações + "Novo quiz" (QZ-10, QZ-06)
-- [ ] Editor com autosave, visão do aluno, exportar, painel de IA (QZ-03, QZ-07, QZ-08, QZ-09)
-- [ ] Configurar partida (QZ-20, QZ-30–33)
-- [ ] Telão: lobby com QR, pergunta, revelação, placar, pódio (QZ-21, QZ-24)
-- [ ] Celular do aluno, rota pública `/jogar/{código}` (QZ-22, QZ-25)
-- [ ] Relatório e histórico (QZ-40)
+- [x] API (`api/quizzes.js`, `api/live.js`) e stream com reconexão (1 s, 2 s, 4 s… até 10 s) e cabeçalho do jogador; rotas de IA na lista de idempotência
+- [x] Aba Quizzes em Avaliações + "Novo quiz" com IA (progresso por pergunta, arquivo de apoio, custo) ou do zero (QZ-10, QZ-06)
+- [x] Editor: autosave com versão (409 → "alterado em outra aba"), lista, alternativas, tipos, tempo, imagem, banco de questões, visão do aluno, partidas, imprimir, painel "Pedir à IA" com antes/depois (QZ-03 a QZ-09)
+- [x] Configurar partida (QZ-20, QZ-30–33)
+- [x] Telão `/telao/{id}`: lobby com código e QR, remover/mover jogador, pergunta com contador, revelação com distribuição, placar, pódio (QZ-21, QZ-23, QZ-24)
+- [x] Celular `/jogar/{código}` (público): apelido ou conta de aluno, pergunta, resultado da rodada, pódio; login volta ao `/jogar` (QZ-22, QZ-25)
+- [x] Relatório com CSV e histórico de partidas (QZ-40)
+- [x] Navegador (mock de IA): gerar, autosave, pedir à IA, abrir sala, 2 celulares anônimos, revelação automática, placar, encerrar, pódio, relatório; editor e celular em 375 px sem rolagem horizontal
 
 ## F5 · Verificação
+- [ ] Navegador: modos Times e Sobrevivência, aluno com conta e turma vinculada, upload de imagem, importação do banco, impressão, reconexão (derrubar a API no meio)
 - [ ] Testes de domínio por ID; teste de que a visão do jogador nunca contém `correct` antes do `reveal`
 - [ ] E2E: professor abre sala, 3 alunos (2 anônimos, 1 com conta) entram pelo link do QR, jogam os 4 modos
 - [ ] Navegador: telão em 1366 px, celular em 320 e 375 px, sem rolagem horizontal; carga de 200 jogadores numa partida

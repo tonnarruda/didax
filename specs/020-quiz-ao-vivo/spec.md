@@ -9,10 +9,10 @@
 - **Escopo:** quiz (documento editável), geração por IA, edição por IA, partida ao vivo com
   quatro modos, entrada por QR/código com ou sem conta, placar, pódio, relatório da partida e
   exportação.
-- **Status:** Em implementação — pronto: F1 (quiz enquanto documento), F2 (partida: domínio,
-  memrepo, Mongo, serviço, rotas, stream SSE, relatório, retenção) e F3 (geração e edição por
-  IA, créditos). Falta: F4 (front), F5 (verificação ponta a ponta e carga). Os prompts ainda
-  não foram rodados contra o modelo real.
+- **Status:** Em implementação — pronto: F1 (quiz enquanto documento), F2 (partida), F3 (IA) e
+  F4 (front: aba Quizzes, editor, configuração, telão, celular, relatório, impressão). Falta: F5
+  (E2E versionado, os modos Times e Sobrevivência e o aluno com conta verificados no
+  navegador, carga de 200 jogadores). Os prompts ainda não foram rodados contra o modelo real.
 - **Decisões do produto (07/12/2026):** escopo = paridade completa com a referência; entrada
   por QR Code; tempo real por SSE com estado no Mongo (sem WebSocket: o rewrite da Vercel não
   repassa upgrade).
@@ -45,7 +45,7 @@
 | **QZ-06** | **Gerar com IA:** tema (obrigatório, até 200), ano/série (obrigatório), dificuldade (fácil, médio, difícil; padrão médio), quantidade (5, 8, 10, 15, 20; padrão 10), contexto (opcional, até 1.000), idioma (padrão pt-BR), arquivos de apoio (opcional; mesmos formatos e limite da geração de avaliação). Gera perguntas `quiz` com 4 alternativas e `skill_codes` (conferidos no catálogo; o que a IA inventar sai), e **grava** o quiz, que volta pronto para jogar (pergunta incompleta = `ai_invalid_output`). A correta vem como posição; saída fora do formato tem uma nova tentativa que diz o que veio errado. Funcionalidade `quiz` com peso **5** créditos (CR-01); devolução pela regra CR-07. Progresso por SSE (`?stream=1`), como a geração de avaliação. **Busca na web: fora do escopo** (o provedor atual não está ligado a busca; ver seção 6). |
 | **QZ-07** | **Editar com IA:** caixa "peça uma mudança" no editor, com sugestões prontas (mais perguntas sobre o tema, deixar mais difícil, transformar a última em verdadeiro ou falso). A IA devolve o quiz inteiro como **proposta, sem gravar** (`proposal` + `base_version`); o editor mostra o antes/depois e grava com `PATCH` ao confirmar. A IA não cria ID nem imagem: ID desconhecido vira pergunta nova, imagem que o quiz não tinha sai. Tempo fora da lista vira 20 s. Funcionalidade `quiz_editar`, peso **3**. |
 | **QZ-08** | **Visão do aluno:** pré-visualização no editor, com a tela do celular para a pergunta selecionada, sem abrir partida. |
-| **QZ-09** | **Exportar:** PDF e DOCX com as perguntas e, em página separada, o gabarito. Reaproveita os exportadores de avaliação. |
+| **QZ-09** | **Imprimir:** página de impressão (`/imprimir/quiz/{id}`, fora da casca do app) com as perguntas e, em página separada, o gabarito; o PDF sai pelo "Salvar como PDF" do navegador. **DOCX fora do escopo** (decidido na F4: os exportadores de avaliação pedem o modelo de prova, que o quiz não tem). |
 | **QZ-10** | **Lista "Meus quizzes"** no módulo de Avaliações (aba nova), com busca por título, data da última partida e ações abrir, duplicar, jogar, excluir (lixeira, mesmo padrão das demais listas). |
 
 ### Partida
@@ -130,7 +130,14 @@ o stream do jogador usa `fetch` com cabeçalho, como `stream.js`, e não `EventS
    posição → pódio. Funciona em 320 px.
 
 Acessibilidade: alternativa identificada por letra e forma além da cor; contador com
-`aria-live` educado; contraste AA no telão.
+`aria-live` educado (fala a cada 5 s e nos 3 finais); telão com fundo escuro e texto branco
+(projetor desbota tela clara). Paleta das alternativas própria do Didax (violeta, verde-água,
+âmbar, rosa; triângulo, círculo, quadrado, estrela), não a da referência.
+
+Detalhes da F4: o ID da pergunta nova nasce no cliente (`qq_c…`), para o salvamento automático
+não trocar o ID de uma pergunta em voo; imagens viram `data:` URL (a CSP do app aceita `data:`,
+não `blob:`); o token do jogador fica no `sessionStorage` da aba (recarregar volta à partida);
+o QR Code é gerado no navegador pela biblioteca `qrcode` (MIT).
 
 ## 6. Fora do escopo (decidido)
 

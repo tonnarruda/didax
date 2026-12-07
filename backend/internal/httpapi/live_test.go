@@ -46,7 +46,7 @@ func TestLiveGameHTTP(t *testing.T) {
 	}
 	host := decode(t, rec)
 	sessionID, code := host["session_id"].(string), host["code"].(string)
-	if len(code) != 6 || host["state"] != "lobby" {
+	if len(code) != 6 || host["state"] != "lobby" || host["quiz_id"] != quizID {
 		t.Fatalf("sala: %v", host)
 	}
 

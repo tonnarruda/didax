@@ -119,7 +119,7 @@ func hostViewJSON(v live.HostView) map[string]any {
 		})
 	}
 	return map[string]any{
-		"session_id": v.SessionID, "code": v.Code, "title": v.Title, "mode": v.Mode,
+		"session_id": v.SessionID, "quiz_id": v.QuizID, "code": v.Code, "title": v.Title, "mode": v.Mode,
 		"state": v.State, "version": v.Version, "allow_anonymous": v.AllowAnonymous,
 		"class_id": v.ClassID, "teams": teamsJSON(v.Teams), "players": players,
 		"question": publicQuestionJSON(v.Question), "answered": v.Answered, "active": v.Active,
