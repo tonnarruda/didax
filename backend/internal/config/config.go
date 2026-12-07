@@ -103,7 +103,7 @@ func Load() (Config, error) {
 		AITimeout:               envDuration("AI_TIMEOUT", 120*time.Second),
 		AISchoolQuota:           envInt("AI_SCHOOL_QUOTA", 1000),
 		AISchoolQuotaWindow:     envDuration("AI_SCHOOL_QUOTA_WINDOW", time.Hour),
-		LiveJoinPerMinute:       envInt("LIVE_JOIN_PER_MINUTE", 60),
+		LiveJoinPerMinute:       envInt("LIVE_JOIN_PER_MINUTE", 300),
 		LiveJoinMissesPerMinute: envInt("LIVE_JOIN_MISSES_PER_MINUTE", 20),
 		FluencyEnabled:          envBool("FLUENCY_ENABLED", !IsProduction()),
 		TrashTTL:                envDuration("TRASH_TTL", 30*24*time.Hour),

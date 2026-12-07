@@ -27,7 +27,7 @@ import (
 // Padrões de QZ-22: por IP e código (a turma inteira atrás do mesmo NAT) e
 // código errado por IP (contra varredura dos 10⁶ códigos).
 const (
-	liveJoinPerCode = 60
+	liveJoinPerCode = 300
 	liveJoinMisses  = 20
 )
 
