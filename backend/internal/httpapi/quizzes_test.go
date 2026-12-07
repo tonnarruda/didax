@@ -204,3 +204,25 @@ func TestQuizAIEditHTTP(t *testing.T) {
 		t.Fatal("a proposta foi gravada sem confirmação")
 	}
 }
+
+// QZ-09: o quiz baixa direto em PDF, como a prova; o nome vem em ASCII.
+func TestQuizExportPDFHTTP(t *testing.T) {
+	a := newAPI(t)
+	id := decode(t, a.do(http.MethodPost, "/v1/quizzes", map[string]any{
+		"title": "Frações 6º",
+		"questions": []map[string]any{
+			{"type": "quiz", "prompt": "1/2 + 1/2?", "choices": []string{"1", "2"}, "correct": 0, "time_limit": 20},
+			{"type": "poll", "prompt": "Gostou?", "choices": []string{"Sim", "Não"}, "time_limit": 10},
+		},
+	}))["id"].(string)
+	rec := a.do(http.MethodGet, "/v1/quizzes/"+id+"/export.pdf", nil)
+	if rec.Code != http.StatusOK || rec.Header().Get("Content-Type") != "application/pdf" || !bytes.HasPrefix(rec.Body.Bytes(), []byte("%PDF")) {
+		t.Fatalf("pdf: %d %q", rec.Code, rec.Header().Get("Content-Type"))
+	}
+	if got := rec.Header().Get("Content-Disposition"); got != `attachment; filename="fracoes-6.pdf"` {
+		t.Fatalf("Content-Disposition = %q", got)
+	}
+	if rec := a.doAs(http.MethodGet, "/v1/quizzes/"+id+"/export.pdf", nil, asBia); rec.Code != http.StatusNotFound {
+		t.Fatalf("Bia baixando: %d", rec.Code)
+	}
+}

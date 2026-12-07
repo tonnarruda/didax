@@ -308,3 +308,19 @@ func (s *Server) getQuizImage(w http.ResponseWriter, r *http.Request) {
 	w.WriteHeader(http.StatusOK)
 	_, _ = w.Write(img.Data)
 }
+
+// exportQuizPDF baixa o quiz em PDF (QZ-09): download direto, como a prova.
+func (s *Server) exportQuizPDF(w http.ResponseWriter, r *http.Request) {
+	if !s.quizzesReady(w, r) {
+		return
+	}
+	out, err := s.quizzes.ExportPDF(r.Context(), actorFrom(r.Context()), r.PathValue("id"))
+	if err != nil {
+		s.writeError(w, r, err)
+		return
+	}
+	w.Header().Set("Content-Type", out.ContentType)
+	w.Header().Set("Content-Disposition", attachmentDisposition(out.Filename))
+	w.WriteHeader(http.StatusOK)
+	_, _ = w.Write(out.Body)
+}

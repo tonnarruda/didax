@@ -51,7 +51,7 @@ function QuizzesPage() {
     <div className="module-page">
       <header className="page-head">
         <div>
-          <h1 className="page-head__title">Quizzes ao vivo</h1>
+          <h1 className="page-head__title">Quiz</h1>
           <p className="page-head__subtitle">
             {readOnly ? `Consulte os quizzes ${scopeLabel}.` : 'Monte o quiz, projete na sala e a turma responde pelo celular.'}
           </p>

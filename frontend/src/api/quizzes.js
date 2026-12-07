@@ -92,10 +92,15 @@ export const command = (sessionId, action, extra = {}) =>
 export const report = (sessionId, signal) => request(`/live/sessions/${encodeURIComponent(sessionId)}/report`, { signal })
 
 /** Baixa o relatório em CSV (QZ-40). */
-export async function downloadReportCSV(sessionId) {
-  const response = await request(`/live/sessions/${encodeURIComponent(sessionId)}/report.csv`, { raw: true })
+export const downloadReportCSV = (sessionId) => download(`/live/sessions/${encodeURIComponent(sessionId)}/report.csv`, 'quiz.csv')
+
+/** Baixa o quiz em PDF, direto, como a prova (QZ-09). */
+export const downloadPDF = (id) => download(`${one(id)}/export.pdf`, 'quiz.pdf')
+
+async function download(path, fallback) {
+  const response = await request(path, { raw: true })
   const blob = await response.blob()
-  const filename = (response.headers.get('Content-Disposition') ?? '').match(/filename="([^"]+)"/)?.[1] ?? 'quiz.csv'
+  const filename = (response.headers.get('Content-Disposition') ?? '').match(/filename="([^"]+)"/)?.[1] ?? fallback
   const url = URL.createObjectURL(blob)
   const link = document.createElement('a')
   link.href = url

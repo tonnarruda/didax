@@ -234,6 +234,21 @@ function Editor({ initial, onReload }) {
     }
   }
 
+  const [pdfBusy, setPdfBusy] = useState(false)
+  // PDF baixa direto, no padrão do Didax (QZ-09); salva antes para o PDF sair
+  // com o que está na tela.
+  const downloadPDF = async () => {
+    setPdfBusy(true)
+    try {
+      if (!readOnly) await flush()
+      await quizzes.downloadPDF(initial.id)
+    } catch (err) {
+      setFeedback({ tone: 'error', text: err.userMessage || err.message })
+    } finally {
+      setPdfBusy(false)
+    }
+  }
+
   const play = async () => {
     const saved = await flush()
     if (saved?.ready) navigate(href(`/quizzes/${initial.id}/jogar`))
@@ -259,7 +274,7 @@ function Editor({ initial, onReload }) {
           {!readOnly && <button type="button" className="btn btn--ghost" onClick={() => setDialog({ kind: 'bank' })}><IconQuestionBank /> Banco de questões</button>}
           <button type="button" className="btn btn--ghost" onClick={() => setDialog({ kind: 'preview' })}><IconEye /> Visão do aluno</button>
           <button type="button" className="btn btn--ghost" onClick={() => setDialog({ kind: 'history' })}><IconHistory /> Partidas</button>
-          <a className="btn btn--ghost" href={`/imprimir/quiz/${initial.id}`} target="_blank" rel="noreferrer"><IconDownload /> Imprimir</a>
+          <button type="button" className="btn btn--ghost" onClick={downloadPDF} disabled={pdfBusy}><IconDownload /> {pdfBusy ? 'Gerando PDF…' : 'Baixar PDF'}</button>
           {!readOnly && (
             <button type="button" className="btn btn--ghost" aria-pressed={aiOpen} onClick={() => setAiOpen((v) => !v)}><IconSparkles /> Pedir à IA</button>
           )}

@@ -17,7 +17,7 @@ export const AI_FEATURE_NAME = {
   correcao_aberta: 'Correção de discursivas',
   feedback: 'Feedback de correção',
   chat: 'Conversas com o Tuco',
-  quiz: 'Quizzes ao vivo',
+  quiz: 'Quiz',
   quiz_editar: 'Mudanças em quiz pela IA',
 }
 

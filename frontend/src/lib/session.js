@@ -53,8 +53,6 @@ export function areaAllowedForRole(role, pathname = '') {
   // Quiz ao vivo (SPEC-020): a tela do jogador é pública e serve a qualquer
   // papel; o login de quem veio do QR Code volta para ela.
   if (pathname === '/jogar' || pathname.startsWith('/jogar/')) return true
-  // Impressão do quiz: qualquer papel que leia o quiz (o servidor confere).
-  if (pathname.startsWith('/imprimir/') && role !== 'aluno' && role !== 'responsavel') return true
   const area = areaFromPath(pathname)
   if (role === 'coordenador') return area === 'coordenador'
   if (role === 'aluno') return area === 'aluno'

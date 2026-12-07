@@ -367,6 +367,7 @@ func (s *Server) Handler() http.Handler {
 	authed.HandleFunc("DELETE /v1/quizzes/{id}", s.trashQuiz)
 	authed.HandleFunc("POST /v1/quizzes/{id}/restore", s.restoreQuiz)
 	authed.HandleFunc("POST /v1/quizzes/{id}/duplicate", s.duplicateQuiz)
+	authed.HandleFunc("GET /v1/quizzes/{id}/export.pdf", s.exportQuizPDF)
 	authed.HandleFunc("POST /v1/quizzes/{id}/import-questions", s.importQuizQuestions)
 	authed.HandleFunc("POST /v1/quiz-images", s.uploadQuizImage)
 	authed.HandleFunc("GET /v1/quiz-images/{id}", s.getQuizImage)

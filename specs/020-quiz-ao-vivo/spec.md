@@ -50,7 +50,7 @@
 | **QZ-06** | **Gerar com IA:** tema (obrigatório, até 200), ano/série (obrigatório), dificuldade (fácil, médio, difícil; padrão médio), quantidade (5, 8, 10, 15, 20; padrão 10), contexto (opcional, até 1.000), idioma (padrão pt-BR), arquivos de apoio (opcional; mesmos formatos e limite da geração de avaliação). Gera perguntas `quiz` com 4 alternativas e `skill_codes` (conferidos no catálogo; o que a IA inventar sai), e **grava** o quiz, que volta pronto para jogar (pergunta incompleta = `ai_invalid_output`). A correta vem como posição; saída fora do formato tem uma nova tentativa que diz o que veio errado. Funcionalidade `quiz` com peso **5** créditos (CR-01); devolução pela regra CR-07. Progresso por SSE (`?stream=1`), como a geração de avaliação. **Busca na web: fora do escopo** (o provedor atual não está ligado a busca; ver seção 6). |
 | **QZ-07** | **Editar com IA:** caixa "peça uma mudança" no editor, com sugestões prontas (mais perguntas sobre o tema, deixar mais difícil, transformar a última em verdadeiro ou falso). A IA devolve o quiz inteiro como **proposta, sem gravar** (`proposal` + `base_version`); o editor mostra o antes/depois e grava com `PATCH` ao confirmar. A IA não cria ID nem imagem: ID desconhecido vira pergunta nova, imagem que o quiz não tinha sai. Tempo fora da lista vira 20 s. Funcionalidade `quiz_editar`, peso **3**. |
 | **QZ-08** | **Visão do aluno:** pré-visualização no editor, com a tela do celular para a pergunta selecionada, sem abrir partida. |
-| **QZ-09** | **Imprimir:** página de impressão (`/imprimir/quiz/{id}`, fora da casca do app) com as perguntas e, em página separada, o gabarito; o PDF sai pelo "Salvar como PDF" do navegador. **DOCX fora do escopo** (decidido na F4: os exportadores de avaliação pedem o modelo de prova, que o quiz não tem). |
+| **QZ-09** | **Baixar PDF:** o botão **Baixar PDF** do editor baixa o arquivo direto (`GET /v1/quizzes/{id}/export.pdf`), no padrão dos PDFs do Didax e com o mesmo gerador da prova (`pdfdoc`): título, disciplina e ano, linha de nome e data, perguntas com as alternativas A), B)…, a enquete marcada como tal e, em página nova, o gabarito. Decidido em 07/12/2026, durante a F5, no lugar da página de impressão da F4. DOCX fora do escopo. |
 | **QZ-10** | **Lista "Meus quizzes"** no módulo de Avaliações (aba nova), com busca por título, data da última partida e ações abrir, duplicar, jogar, excluir (lixeira, mesmo padrão das demais listas). |
 
 ### Partida
@@ -104,7 +104,7 @@
 | `POST /v1/quizzes/{id}/ai-edit` | dono | QZ-07; `limitAI(quiz_editar)`; não grava |
 | `POST /v1/quizzes/{id}/import-questions` | dono | QZ-05 |
 | `POST /v1/quiz-images` · `GET /v1/quiz-images/{id}` | dono / jogador | QZ-04 |
-| `GET /v1/quizzes/{id}/export?format=pdf\|docx` | dono | QZ-09 |
+| `GET /v1/quizzes/{id}/export.pdf` | quem lê o quiz | QZ-09; download direto |
 | `POST /v1/quizzes/{id}/sessions` | dono | QZ-20 |
 | `POST /v1/live/sessions/{id}/commands` | dono | `start`, `next`, `reveal`, `end`, `kick`, `move` (QZ-23, QZ-24, QZ-31) |
 | `GET /v1/live/sessions/{id}/stream` | dono ou jogador | QZ-27 |

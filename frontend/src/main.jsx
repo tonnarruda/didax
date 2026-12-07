@@ -43,7 +43,6 @@ import QuizEditorPage from './pages/QuizEditorPage.jsx'
 import QuizPlayPage from './pages/QuizPlayPage.jsx'
 import LiveReportPage from './pages/LiveReportPage.jsx'
 import LiveHostPage from './pages/LiveHostPage.jsx'
-import QuizPrintPage from './pages/QuizPrintPage.jsx'
 import PlayPage from './pages/PlayPage.jsx'
 
 import { ConfirmProvider } from './components/Confirm.jsx'
@@ -164,11 +163,10 @@ const router = createBrowserRouter([
   { path: '/login', element: <LoginPage /> },
   { path: '/convite', element: <InviteAcceptPage /> },
   // Quiz ao vivo (SPEC-020). /jogar é pública (o QR Code do telão abre aqui);
-  // o telão e a impressão ficam fora da casca do app: tela inteira e PDF limpo.
+  // o telão fica fora da casca do app: tela inteira para o projetor.
   { path: '/jogar', element: <PlayPage /> },
   { path: '/jogar/:code', element: <PlayPage /> },
   { path: '/telao/:sessionId', element: <RequireAuth><LiveHostPage /></RequireAuth> },
-  { path: '/imprimir/quiz/:id', element: <RequireAuth><QuizPrintPage /></RequireAuth> },
   {
     path: '/backoffice/*',
     element: (

@@ -1945,6 +1945,16 @@ paths:
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
         '409': { $ref: '#/components/responses/Conflict' }
+  /quizzes/{id}/export.pdf:
+    get:
+      tags: [Quiz ao vivo]
+      summary: Baixar o quiz em PDF (QZ-09)
+      description: Download direto (Content-Disposition attachment), com as perguntas e o gabarito em página nova. Mesmo gerador da prova.
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string } }
+      responses:
+        '200': { description: PDF, content: { application/pdf: { schema: { type: string, format: binary } } } }
+        '404': { $ref: '#/components/responses/NotFound' }
   /quizzes/{id}/restore:
     post:
       tags: [Quiz ao vivo]
