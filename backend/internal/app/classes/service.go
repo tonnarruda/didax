@@ -562,6 +562,9 @@ func (s *Service) TeacherNames(ctx context.Context, classes ...*classroom.Class)
 	if s.users == nil {
 		return out
 	}
+	if batch, ok := s.users.(usersByIDs); ok {
+		return teacherNamesBatch(ctx, batch, classes)
+	}
 	for _, c := range classes {
 		for _, id := range c.TeacherIDs() {
 			if _, seen := out[id]; seen {
@@ -571,6 +574,40 @@ func (s *Service) TeacherNames(ctx context.Context, classes ...*classroom.Class)
 			if u, err := s.users.FindUserByID(ctx, id); err == nil && u.TenantID == c.TenantID {
 				out[id] = u.Name
 			}
+		}
+	}
+	return out
+}
+
+// usersByIDs é a busca em lote que o repositório Mongo oferece. Fica fora de
+// ports.UserDirectory para os diretórios em memória dos testes seguirem
+// valendo pelo laço de FindUserByID.
+type usersByIDs interface {
+	FindUsersByIDs(ctx context.Context, tenantID string, ids []string) ([]*domainid.User, error)
+}
+
+// teacherNamesBatch faz o mesmo que o laço de TeacherNames com uma consulta
+// por escola, em vez de uma por professor. Quem não for achado na escola da
+// turma fica com nome vazio, como antes.
+func teacherNamesBatch(ctx context.Context, batch usersByIDs, classes []*classroom.Class) map[string]string {
+	out := map[string]string{}
+	byTenant := map[string][]string{}
+	for _, c := range classes {
+		for _, id := range c.TeacherIDs() {
+			if _, seen := out[id]; seen {
+				continue
+			}
+			out[id] = ""
+			byTenant[c.TenantID] = append(byTenant[c.TenantID], id)
+		}
+	}
+	for tenantID, ids := range byTenant {
+		users, err := batch.FindUsersByIDs(ctx, tenantID, ids)
+		if err != nil {
+			continue
+		}
+		for _, u := range users {
+			out[u.ID] = u.Name
 		}
 	}
 	return out

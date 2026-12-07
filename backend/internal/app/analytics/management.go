@@ -342,15 +342,22 @@ func (s *Service) Management(ctx context.Context, actor lessonplan.Actor, period
 	// Habilidades críticas: o diagnóstico do ano todo (a evidência de uma
 	// habilidade se junta ao longo do ano, F2-02), no mesmo recorte.
 	if s.facts != nil {
-		d, err := s.Diagnose(ctx, actor, DiagnosisQuery{Period: strconv.Itoa(sc.year)})
+		// Diagnóstico e atenção usam o mesmo recorte (ano todo, sem filtro de
+		// habilidade): uma carga só. Antes cada um lia turmas, avaliações e
+		// correções de novo, e com o banco longe da API isso dobrava o tempo.
+		// O recorte do período já lido serve: turmas e pares avaliação ×
+		// turma cobrem o ano inteiro (o período só filtra depois). Muda só a
+		// seleção, que passa a ser o ano todo.
+		q := DiagnosisQuery{Period: strconv.Itoa(sc.year)}
+		year := *sc
+		year.whole, year.selected = true, PeriodRef{ID: q.Period, Name: "Ano todo"}
+		load, err := s.loadDiagnosisIn(ctx, actor, &year, q)
 		if err != nil {
 			return nil, err
 		}
+		d := s.diagnoseFrom(load, q)
 		res.Criteria = d.Criteria
-		att, err := s.Attention(ctx, actor, AttentionQuery{DiagnosisQuery: DiagnosisQuery{Period: strconv.Itoa(sc.year)}, OnlyDifficulty: true})
-		if err != nil {
-			return nil, err
-		}
+		att := s.attentionFrom(load, AttentionQuery{DiagnosisQuery: q, OnlyDifficulty: true}, "")
 		inDifficulty := map[string]int{}
 		for _, g := range att.Groups {
 			inDifficulty[g.SkillCode] = g.Difficulty

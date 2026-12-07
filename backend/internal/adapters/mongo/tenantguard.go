@@ -103,6 +103,23 @@ func keyedByTenant(coll string, filter bson.RawValue) bool {
 // ConnectOption ajusta a conexão.
 type ConnectOption func(*options.ClientOptions)
 
+// WithRemoteTuning ajusta o cliente para um banco longe da API (em produção,
+// API em Oregon e Atlas em São Paulo, ~180 ms por ida):
+//   - minPool conexões ficam abertas e aquecidas pelo driver. Abrir uma
+//     conexão nova custa TCP + TLS + autenticação, umas 4 a 5 idas (~0,8 s),
+//     e uma tela que dispara várias chamadas juntas pagava isso em cada uma.
+//   - compressão zstd/snappy no fio: listas grandes (turmas com alunos,
+//     avaliações, correções) atravessam o enlace lento menores. O servidor
+//     escolhe a primeira que também suporta; sem nenhuma, segue sem.
+//
+// Só a API usa: os testes abrem um cliente por teste e não precisam disso.
+func WithRemoteTuning(minPool uint64) ConnectOption {
+	return func(o *options.ClientOptions) {
+		o.SetMinPoolSize(minPool)
+		o.SetCompressors([]string{"zstd", "snappy"})
+	}
+}
+
 // WithTenantGuard liga o vigia; onViolation recebe cada violação.
 func WithTenantGuard(onViolation func(Violation)) ConnectOption {
 	return func(o *options.ClientOptions) {

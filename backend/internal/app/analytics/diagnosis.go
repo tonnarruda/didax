@@ -116,6 +116,13 @@ func (s *Service) Diagnose(ctx context.Context, actor lessonplan.Actor, q Diagno
 	if err != nil {
 		return nil, err
 	}
+	return s.diagnoseFrom(d, q), nil
+}
+
+// diagnoseFrom calcula o diagnóstico de um recorte já lido. Separado da
+// carga para a gestão ler uma vez só e calcular diagnóstico e atenção.
+// q é a consulta já aparada por loadDiagnosis.
+func (s *Service) diagnoseFrom(d *diagLoad, q DiagnosisQuery) *DiagnosisResult {
 	sc, criteria, facts, periodOf, used := d.sc, d.criteria, d.facts, d.periodOf, d.used
 	res := &DiagnosisResult{UpdatedAt: s.now().UTC(), Year: sc.year, Period: sc.selected, Periods: d.periods, Criteria: criteria,
 		Skills: []SkillDiagnosis{}, Classes: []ClassDiagnosis{}, Students: []StudentDiagnosis{}, Assessments: []EvidenceAssessment{},
@@ -123,7 +130,7 @@ func (s *Service) Diagnose(ctx context.Context, actor lessonplan.Actor, q Diagno
 	if len(facts) == 0 {
 		res.EvidenceOmitted = q.SkillCode == ""
 		res.StudentsOmitted = q.ClassID == "" && q.StudentID == ""
-		return res, nil
+		return res
 	}
 
 	res.EvidenceOmitted = q.SkillCode == ""
@@ -194,7 +201,7 @@ func (s *Service) Diagnose(ctx context.Context, actor lessonplan.Actor, q Diagno
 			Kind: string(u.a.Kind.Effective()), Subject: u.subject, PeriodID: u.period})
 	}
 	sort.Slice(res.Assessments, func(i, j int) bool { return res.Assessments[i].ID < res.Assessments[j].ID })
-	return res, nil
+	return res
 }
 
 // diagLoad é o recorte do diagnóstico já lido: as regras de acesso, os
@@ -227,6 +234,12 @@ func (s *Service) loadDiagnosis(ctx context.Context, actor lessonplan.Actor, q *
 	if err != nil {
 		return nil, err
 	}
+	return s.loadDiagnosisIn(ctx, actor, sc, *q)
+}
+
+// loadDiagnosisIn lê os fatos de um recorte já resolvido. q já vem aparada
+// e precisa ser a mesma consulta que gerou sc.
+func (s *Service) loadDiagnosisIn(ctx context.Context, actor lessonplan.Actor, sc *scoped, q DiagnosisQuery) (*diagLoad, error) {
 	d := &diagLoad{sc: sc, criteria: sc.tm.Diagnosis.OrDefault(), options: options(sc.visible, sc.classes, sc.scope, actor.UserID),
 		periodOf: map[string]string{}, used: map[*unit]bool{}}
 	for _, p := range sc.tm.Periods {
@@ -376,6 +389,12 @@ func (s *Service) Attention(ctx context.Context, actor lessonplan.Actor, q Atten
 	if err != nil {
 		return nil, err
 	}
+	return s.attentionFrom(d, q, skill), nil
+}
+
+// attentionFrom monta a lista de atenção de um recorte já lido. skill é o
+// filtro de habilidade que Attention tira da consulta antes da carga.
+func (s *Service) attentionFrom(d *diagLoad, q AttentionQuery, skill string) *AttentionResult {
 	res := &AttentionResult{UpdatedAt: s.now().UTC(), Year: d.sc.year, Period: d.sc.selected, Periods: d.periods,
 		Criteria: d.criteria, Options: d.options, Groups: []AttentionGroup{}, Students: []AttentionSummary{}}
 	type key struct{ student, class string }
@@ -473,5 +492,5 @@ func (s *Service) Attention(ctx context.Context, actor lessonplan.Actor, q Atten
 		}
 		return a.ClassName < b.ClassName
 	})
-	return res, nil
+	return res
 }
