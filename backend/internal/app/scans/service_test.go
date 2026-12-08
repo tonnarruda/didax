@@ -323,7 +323,8 @@ func TestRejections(t *testing.T) {
 	}
 }
 
-// SC-11: PDF de scanner com várias páginas fora de ordem e uma página sem imagem.
+// SC-11: PDF de scanner com várias páginas fora de ordem e uma capa sem folha
+// (renderizada pelo PDFium, cai em "QR não encontrado").
 func TestPDFPagesAreIndependent(t *testing.T) {
 	e := newEnv(t, objectiveItems())
 	all := e.sheets(t)
@@ -348,7 +349,7 @@ func TestPDFPagesAreIndependent(t *testing.T) {
 	}
 	e.drain(t)
 	v, _ = e.svc.Batch(context.Background(), e.actor, v.Batch.ID)
-	if len(v.Pages) != 3 || v.Counts[scan.StatusCommitted] != 2 || v.Pages[2].Reason != scan.ReasonNoImage {
+	if len(v.Pages) != 3 || v.Counts[scan.StatusCommitted] != 2 || v.Pages[2].Reason != scan.ReasonInvalidQR {
 		for _, p := range v.Pages {
 			t.Logf("pág %d: %s %s %s", p.PageNumber, p.Status, p.Reason, p.LastError)
 		}

@@ -51,7 +51,7 @@
 | ID | Requisito |
 |---|---|
 | **SC-10** | **Lote:** `POST /v1/assessments/{id}/scan-batches` abre um lote; cada foto (JPEG, PNG) ou PDF vai numa requisição própria, `POST /v1/scan-batches/{id}/files` (multipart, campo `file`), para o envio grande não passar inteiro pelo proxy da Vercel e a tela mostrar o progresso por arquivo. Foto até 15 MB; PDF até 40 MB e 80 páginas; lote até 300 páginas. HEIC é recusado com orientação ("no iPhone, Ajustes > Câmera > Formatos > Mais compatível"). Só o dono da avaliação. |
-| **SC-11** | **Páginas:** cada foto é uma página; cada página do PDF vira uma página (extrai a imagem que o scanner embute; página sem imagem, como um PDF gerado no computador, vira `failed` com o motivo). A ordem das páginas não importa. |
+| **SC-11** | **Páginas:** cada foto é uma página; cada página do PDF vira uma página, renderizada pelo PDFium a 175 DPI com anotações e campos de formulário. Isso cobre o PDF do scanner e o PDF vetorial preenchido num editor (decisão de 08/12/2026, depois de um "Prova Respondida.pdf" em produção ficar sem aluno identificado). Se a renderização falhar, vale a imagem que o scanner embutiu na página. A ordem das páginas não importa. |
 | **SC-12** | **Fila:** a página nasce `queued` com o arquivo original no armazenamento. Um worker na API pega uma página por vez (lease de 5 min; página presa em `processing` volta à fila; 3 tentativas), lê e grava o resultado. O envio responde na hora (202) e a tela acompanha o lote. |
 | **SC-13** | **Identificação:** lê o QR, valida versão e token, confere que a folha é desta avaliação e desta escola e que o aluno ainda está na turma e recebe a avaliação. Falhas: `invalid_qr` (não achou ou não reconheceu), `wrong_assessment`, `student_removed`. |
 | **SC-14** | **Alinhamento:** acha as 4 marcas de canto, decide a orientação pela posição do QR (foto de cabeça para baixo ou deitada é aceita) e corrige perspectiva por homografia. Sem as 4 marcas: `no_markers`. |
@@ -116,8 +116,6 @@ filtra por `tenant_id`.
   avaliação; sem demanda de escola registrada.
 - **HEIC:** sem decodificador em Go puro; o iPhone envia JPEG quando a foto é escolhida pelo
   navegador, e a mensagem de erro orienta o caso restante.
-- **PDF vetorial (sem imagem):** rasterizar PDF exige biblioteca nativa (MuPDF); fica de fora
-  enquanto os PDFs vierem de scanner ou de app de digitalização.
 - **Painel de métricas do backoffice (PRD 11):** as contagens por lote e os logs estruturados
   cobrem o início; o painel fica para depois.
 - **Python, OpenCV, Redis/Asynq:** ver decisões no topo.
@@ -139,8 +137,10 @@ filtra por `tenant_id`.
 - **Worker na API:** o Render free dorme após 15 min sem tráfego; página na fila só anda com a
   API acordada (o envio a acorda). Reinício no meio da leitura: o lease de 5 min devolve a
   página à fila.
-- **PDF de scanner com compressão JBIG2/CCITT:** o extrator pode não decodificar; a página vira
-  `failed` com o motivo.
+- **Renderizador de PDF em WebAssembly:** o PDFium (BSD/Apache; o MuPDF, alternativa comum, é
+  AGPL e obrigaria a abrir o código do Didax) roda via `go-pdfium` + `wazero`, em Go puro, sem
+  acesso ao disco. Uma instância só, criada no primeiro uso. Medido: 76 ms por página, 30
+  folhas em 2,3 s, cerca de 124 MB no processo. Com `-race` (CI), cerca de 10× mais lento.
 - **Chave das folhas perdida ou trocada:** as folhas impressas param de ser reconhecidas (o
   hash não bate). Ela fica no banco (`app_secrets`): apagar o documento, restaurar um banco
   sem ele ou definir `SHEET_TOKEN_KEY` com outro valor invalida as folhas impressas. Quem lê o
