@@ -39,6 +39,17 @@ func Read(im *Image, tpl Template, qrCenter Point) (*Result, error) {
 	mask := darkMask(g)
 	labels, blobs := components(g, mask)
 	cands := markerCandidates(g, labels, blobs)
+	// Peças do QR não são marca: com marca de 4 mm, o quadradinho de um padrão
+	// de busca (3,3 mm), colado à marca superior esquerda, passava por ela.
+	if im.qr != nil {
+		kept := cands[:0]
+		for _, c := range cands {
+			if dist(c.center(), im.qr.center) > im.qr.radius {
+				kept = append(kept, c)
+			}
+		}
+		cands = kept
+	}
 	quads := markerQuads(cands, tpl)
 	if len(quads) == 0 {
 		return nil, ErrNoMarkers
@@ -77,19 +88,24 @@ func Read(im *Image, tpl Template, qrCenter Point) (*Result, error) {
 				continue
 			}
 			// Cada marca precisa ter o tamanho que a homografia prevê para
-			// ela naquele canto.
-			sizeOK := true
+			// ela naquele canto. O desvio também entra na escolha: com marca
+			// de 4 mm, um traço do cabeçalho (2/3 do tamanho) no lugar de uma
+			// marca longe do QR mudava o erro do QR em menos de 0,001.
+			sizeOK, sizeErr := true, 0.0
 			for i := 0; i < 4; i++ {
 				want := tpl.MarkerSize * pxPerMM(h, tpl.Markers[i])
-				if r := math.Sqrt(float64(blobs[i].area)) / want; r < 0.55 || r > 1.8 {
+				r := math.Sqrt(float64(blobs[i].area)) / want
+				if r < 0.55 || r > 1.8 {
 					sizeOK = false
 				}
+				sizeErr = math.Max(sizeErr, math.Abs(math.Log(r)))
 			}
 			if !sizeOK {
 				continue
 			}
-			e := dist(h.apply(tpl.QRCenter), qrCenter) / short
-			if e < 0.12 && e < bestErr {
+			qrErr := dist(h.apply(tpl.QRCenter), qrCenter) / short
+			e := qrErr + 0.05*sizeErr
+			if qrErr < 0.12 && e < bestErr {
 				best, bestQ, bestErr, found = h, q, e, true
 			}
 		}

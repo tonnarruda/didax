@@ -127,7 +127,9 @@ func components(g *image.Gray, mask []bool) ([]int32, []blob) {
 func markerCandidates(g *image.Gray, labels []int32, blobs []blob) []blob {
 	w, h := g.Rect.Dx(), g.Rect.Dy()
 	longest := float64(maxInt(w, h))
-	minSide := longest * 0.008
+	// Marca de 4 mm numa foto em que a folha ocupa só ~60% do quadro fica com
+	// ~0,5% do lado maior.
+	minSide := longest * 0.004
 	maxSide := longest * 0.08
 	var out []blob
 	for _, b := range blobs {
@@ -157,6 +159,28 @@ func markerCandidates(g *image.Gray, labels []int32, blobs []blob) []blob {
 		if tot == 0 || float64(in)/float64(tot) < 0.85 {
 			continue
 		}
+		// Quadrado, não bolha: área ÷ (maior distância do centro)² vale 2 num
+		// quadrado (girado ou não) e π num círculo. Com marca de 4 mm, a bolha
+		// pintada (4,4 mm) tem quase a mesma área da marca. Medido em fotos
+		// sintéticas (08/12/2026): marcas 1,97–2,22 nítidas e até 2,82 com
+		// desfoque forte (cantos arredondados); bolhas pintadas a partir de 2,89.
+		ctr := b.center()
+		maxD2 := 0.0
+		for y := b.minY; y <= b.maxY; y++ {
+			for x := b.minX; x <= b.maxX; x++ {
+				if labels[y*w+x] != b.label {
+					continue
+				}
+				dx, dy := float64(x)-ctr.X, float64(y)-ctr.Y
+				if d := dx*dx + dy*dy; d > maxD2 {
+					maxD2 = d
+				}
+			}
+		}
+		// Abaixo de 1,7 é traço alongado (linha, letra), não quadrado.
+		if r := float64(b.area) / maxD2; maxD2 == 0 || r < 1.7 || r > 2.85 {
+			continue
+		}
 		_ = h
 		out = append(out, b)
 	}
@@ -177,10 +201,30 @@ func markerCandidates(g *image.Gray, labels []int32, blobs []blob) []blob {
 		}
 		out = kept
 	}
-	sort.Slice(out, func(i, j int) bool { return out[i].area > out[j].area })
-	if len(out) > 12 {
-		out = out[:12]
+	// As marcas ficam nos cantos: tudo o que é impresso (QR, bolhas) está
+	// dentro do retângulo delas. Fica o que é mais extremo em cada uma das 4
+	// diagonais, não o maior: com marca de 4 mm, as bolhas pintadas têm o
+	// mesmo tamanho e forma parecida e lotavam a lista.
+	if len(out) > 24 {
+		keep := map[int32]bool{}
+		for _, d := range [4][2]float64{{1, 1}, {-1, 1}, {-1, -1}, {1, -1}} {
+			sort.SliceStable(out, func(i, j int) bool {
+				a, b := out[i].center(), out[j].center()
+				return d[0]*a.X+d[1]*a.Y > d[0]*b.X+d[1]*b.Y
+			})
+			for k := 0; k < 6 && k < len(out); k++ {
+				keep[out[k].label] = true
+			}
+		}
+		kept := out[:0]
+		for _, b := range out {
+			if keep[b.label] {
+				kept = append(kept, b)
+			}
+		}
+		out = kept
 	}
+	sort.Slice(out, func(i, j int) bool { return out[i].area > out[j].area })
 	return out
 }
 

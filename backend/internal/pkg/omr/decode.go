@@ -19,6 +19,14 @@ const MaxSide = 2000
 // Image é a foto ou página em tons de cinza, já reduzida.
 type Image struct {
 	Gray *image.Gray
+	// qr é a região do QR achado por FindQR: as peças dele (os quadradinhos
+	// dos padrões de busca) não podem passar por marca de canto.
+	qr *qrRegion
+}
+
+type qrRegion struct {
+	center Point
+	radius float64
 }
 
 // Bounds devolve largura e altura em pixels.
@@ -137,8 +145,10 @@ func (im *Image) FindQR() (string, Point, error) {
 	g := im.Gray
 	scale := 1.0
 	for attempt := 0; attempt < 3; attempt++ {
-		if text, c, ok := decodeQR(g); ok {
-			return text, Point{c.X * scale, c.Y * scale}, nil
+		if text, c, r, ok := decodeQR(g); ok {
+			center := Point{c.X * scale, c.Y * scale}
+			im.qr = &qrRegion{center: center, radius: r * scale}
+			return text, center, nil
 		}
 		w, h := g.Rect.Dx(), g.Rect.Dy()
 		longest := w
@@ -155,24 +165,28 @@ func (im *Image) FindQR() (string, Point, error) {
 	return "", Point{}, ErrNoQR
 }
 
-func decodeQR(g *image.Gray) (string, Point, bool) {
+// decodeQR devolve o texto, o centro e o raio que cobre o QR inteiro.
+func decodeQR(g *image.Gray) (string, Point, float64, bool) {
 	bmp, err := gozxing.NewBinaryBitmap(gozxing.NewHybridBinarizer(gozxing.NewLuminanceSourceFromImage(g)))
 	if err != nil {
-		return "", Point{}, false
+		return "", Point{}, 0, false
 	}
 	hints := map[gozxing.DecodeHintType]interface{}{gozxing.DecodeHintType_TRY_HARDER: true}
 	res, err := qrcode.NewQRCodeReader().Decode(bmp, hints)
 	if err != nil || res == nil || res.GetText() == "" {
-		return "", Point{}, false
+		return "", Point{}, 0, false
 	}
 	pts := res.GetResultPoints()
 	if len(pts) < 3 {
-		return "", Point{}, false
+		return "", Point{}, 0, false
 	}
 	// Pontos: inferior esquerdo, superior esquerdo, superior direito (centros
-	// dos padrões de busca). O centro do QR é o meio da diagonal.
+	// dos padrões de busca). O centro do QR é o meio da diagonal. O centro do
+	// padrão fica a ~0,51 do lado do centro do QR e o canto a ~0,71: 1,45 vez
+	// essa distância cobre o QR com folga.
 	c := Point{(pts[0].GetX() + pts[2].GetX()) / 2, (pts[0].GetY() + pts[2].GetY()) / 2}
-	return res.GetText(), c, true
+	r := 1.45 * dist(c, Point{pts[1].GetX(), pts[1].GetY()})
+	return res.GetText(), c, r, true
 }
 
 func maxInt(a, b int) int {
