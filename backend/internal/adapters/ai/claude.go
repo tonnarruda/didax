@@ -13,6 +13,7 @@ import (
 
 	"github.com/anthropics/anthropic-sdk-go"
 	"github.com/anthropics/anthropic-sdk-go/option"
+	"golang.org/x/sync/errgroup"
 
 	"github.com/tonnarruda/didax/backend/internal/domain/correction"
 	"github.com/tonnarruda/didax/backend/internal/domain/lessonplan"
@@ -338,13 +339,24 @@ func (c *Claude) streamTurn(ctx context.Context, t turn) (msg anthropic.Message,
 			}
 		},
 	}
+	// accErr guarda a falha do SDK ao montar o JSON da ferramenta. Com o
+	// stream eager (sem validação da API) um JSON quebrado falha no
+	// content_block_stop ou no message_stop. O stream segue até o fim para o
+	// stop_reason chegar: JSON cortado por max_tokens é truncamento (repetir
+	// o mesmo pedido corta de novo), não JSON malformado.
+	var accErr error
 	for stream.Next() {
 		ev := stream.Current()
+		if accErr != nil {
+			// Depois da falha só o message_delta importa: stop_reason e uso final.
+			if _, ok := ev.AsAny().(anthropic.MessageDeltaEvent); ok {
+				_ = msg.Accumulate(ev)
+			}
+			continue
+		}
 		if aerr := msg.Accumulate(ev); aerr != nil {
-			// O SDK monta o JSON da ferramenta no content_block_stop. Com o
-			// stream eager (sem validação da API) um JSON quebrado falha aqui:
-			// é saída inválida do modelo, não indisponibilidade.
-			return msg, lessonplan.AIInvalidOutput("a IA emitiu dados malformados", fmt.Errorf("acumular stream: %w: %w", errMalformedToolJSON, aerr))
+			accErr = aerr
+			continue
 		}
 		if d, ok := ev.AsAny().(anthropic.ContentBlockDeltaEvent); ok {
 			switch dd := d.Delta.AsAny().(type) {
@@ -371,7 +383,11 @@ func (c *Claude) streamTurn(ctx context.Context, t turn) (msg anthropic.Message,
 		return msg, lessonplan.AIInvalidOutput("a solicitação foi recusada pelo provedor", nil)
 	}
 	if msg.StopReason == anthropic.StopReasonMaxTokens {
-		return msg, lessonplan.AIInvalidOutput("a resposta foi truncada por limite de tokens", nil)
+		return msg, lessonplan.AIInvalidOutput("a resposta foi truncada por limite de tokens", errTruncated)
+	}
+	if accErr != nil {
+		// Saída inválida do modelo, não indisponibilidade.
+		return msg, lessonplan.AIInvalidOutput("a IA emitiu dados malformados", fmt.Errorf("acumular stream: %w: %w", errMalformedToolJSON, accErr))
 	}
 	return msg, nil
 }
@@ -548,14 +564,133 @@ func trimAll(in []string) []string {
 // montar no fim do stream (só acontece com o stream eager).
 var errMalformedToolJSON = errors.New("json da ferramenta malformado")
 
+// errTruncated marca a resposta cortada por max_tokens. Não ganha nova
+// tentativa: o mesmo pedido seria cortado de novo.
+var errTruncated = errors.New("stop_reason max_tokens")
+
 // questionsToolName é a ferramenta das questões, a única com stream eager.
 const questionsToolName = "emitir_questoes"
 
+// questionsBatchSize é o máximo de questões por chamada à IA. Um pedido
+// maior vira lotes em paralelo: 50 questões numa chamada só passam dos 8192
+// tokens de saída do prompt (truncamento visto em produção em 2026-12-08) e
+// dos 120 s de AI_TIMEOUT. Dez cabem com folga nos dois, já com a nova
+// tentativa do lote.
+const questionsBatchSize = 10
+
 // GenerateQuestions produz questões estruturadas a partir de um briefing.
+// Até questionsBatchSize vai numa chamada; acima disso, em lotes paralelos
+// que dividem a quantidade e a distribuição por tipo.
 func (c *Claude) GenerateQuestions(ctx context.Context, in ports.QuestionGeneration) ([]question.Input, error) {
 	ctx, cancel := context.WithTimeout(ctx, c.timeout)
 	defer cancel()
 
+	batches := splitQuestionBatches(in, questionsBatchSize)
+	if len(batches) == 1 {
+		return c.generateQuestionsBatch(ctx, in, "")
+	}
+	results := make([][]question.Input, len(batches))
+	g, gctx := errgroup.WithContext(ctx)
+	ctxs := lessonplan.SplitItemProgress(gctx, len(batches))
+	for i, batch := range batches {
+		g.Go(func() error {
+			// O contexto de cada lote herda o cancelamento do errgroup: o
+			// primeiro lote que falha derruba os outros, sem gastar mais.
+			items, err := c.generateQuestionsBatch(ctxs[i], batch, batchNote(i, len(batches), in.Count))
+			results[i] = items
+			return err
+		})
+	}
+	if err := g.Wait(); err != nil {
+		return nil, err
+	}
+	out := make([]question.Input, 0, in.Count)
+	for _, items := range results {
+		out = append(out, items...)
+	}
+	return out, nil
+}
+
+// batchNote orienta um lote a não repetir os outros, gerados em paralelo com
+// o mesmo briefing: cada lote fica com uma faixa do tema.
+func batchNote(i, n, total int) string {
+	return "\n\nEste pedido é o lote " + itoa(i+1) + " de " + itoa(n) + " de um pedido de " + itoa(total) +
+		" questões; os outros lotes são gerados em paralelo com o mesmo briefing. Para não repetir questões, " +
+		"divida o tema em " + itoa(n) + " partes, da mais básica à mais avançada, e faça as questões deste lote " +
+		"sobre a parte " + itoa(i+1) + ", com contextos e números próprios."
+}
+
+// splitQuestionBatches divide o briefing em lotes de até size questões, com
+// tamanhos próximos (23 → 8, 8, 7). A distribuição por tipo é intercalada
+// antes do corte, para cada lote levar a mesma proporção de tipos do pedido.
+func splitQuestionBatches(in ports.QuestionGeneration, size int) []ports.QuestionGeneration {
+	if in.Count <= size {
+		return []ports.QuestionGeneration{in}
+	}
+	n := (in.Count + size - 1) / size
+	seq := interleaveTypes(in.Types, in.Count)
+	out := make([]ports.QuestionGeneration, 0, n)
+	start := 0
+	for i := range n {
+		end := start + in.Count/n
+		if i < in.Count%n {
+			end++
+		}
+		batch := in
+		batch.Count = end - start
+		batch.Types = nil
+		if seq != nil {
+			counts := map[question.Type]int{}
+			for _, t := range seq[start:end] {
+				counts[t]++
+			}
+			for _, t := range in.Types {
+				if counts[t.Type] > 0 {
+					batch.Types = append(batch.Types, ports.QuestionTypeCount{Type: t.Type, Count: counts[t.Type]})
+					counts[t.Type] = 0
+				}
+			}
+		}
+		out = append(out, batch)
+		start = end
+	}
+	return out
+}
+
+// interleaveTypes espalha os tipos pedidos numa sequência de total posições,
+// cada tipo na sua proporção ao longo da sequência (mcq=40 open=10 vira um
+// open a cada cinco). Sem distribuição (ou soma diferente de total) devolve nil.
+func interleaveTypes(types []ports.QuestionTypeCount, total int) []question.Type {
+	sum := 0
+	for _, t := range types {
+		sum += t.Count
+	}
+	if len(types) == 0 || sum != total {
+		return nil
+	}
+	used := make([]int, len(types))
+	seq := make([]question.Type, 0, total)
+	for k := range total {
+		best, bestGap := -1, 0.0
+		for j, t := range types {
+			if used[j] >= t.Count {
+				continue
+			}
+			gap := float64((k+1)*t.Count)/float64(total) - float64(used[j])
+			if best < 0 || gap > bestGap {
+				best, bestGap = j, gap
+			}
+		}
+		used[best]++
+		seq = append(seq, types[best].Type)
+	}
+	return seq
+}
+
+// generateQuestionsBatch faz uma chamada de questões, com uma nova tentativa
+// para saída fora do pedido. note vai ao fim da mensagem do professor nas duas
+// tentativas (orientação do lote; vazio numa chamada única).
+func (c *Claude) generateQuestionsBatch(ctx context.Context, in ports.QuestionGeneration, note string) ([]question.Input, error) {
 	user, err := json.Marshal(in)
 	if err != nil {
 		return nil, lessonplan.AIInvalidOutput("briefing de questões inválido", err)
@@ -563,7 +698,7 @@ func (c *Claude) GenerateQuestions(ctx context.Context, in ports.QuestionGenerat
 	payload, err := c.callTool(
 		ctx,
 		questionsTask,
-		quoteUser("dados_do_professor", string(user)),
+		quoteUser("dados_do_professor", string(user))+note,
 		questionsToolName,
 		"Emite as questões estruturadas. Use sempre esta ferramenta.",
 		questionsInputSchema(),
@@ -589,7 +724,7 @@ func (c *Claude) GenerateQuestions(ctx context.Context, in ports.QuestionGenerat
 
 	// Uma nova tentativa costuma resolver formatos inválidos (letra vs texto, V/F
 	// em português). Ela diz o que veio errado: quantidade e distribuição.
-	retryUser := quoteUser("dados_do_professor", string(user)) + "\n\nCorrija a emissão anterior. Regras rígidas:\n" +
+	retryUser := quoteUser("dados_do_professor", string(user)) + note + "\n\nCorrija a emissão anterior. Regras rígidas:\n" +
 		"- A emissão anterior trouxe " + itoa(len(items)) + " itens; devolva exatamente " + itoa(in.Count) + " itens, todos dentro de `items`.\n" +
 		typesRule(in.Types) +
 		"- true_false: answer deve ser exatamente \"true\" ou \"false\".\n" +
