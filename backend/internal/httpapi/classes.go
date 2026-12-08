@@ -413,18 +413,17 @@ type studentInviteResponse struct {
 	ExpiresAt time.Time `json:"expires_at"`
 }
 
-func (s *Server) studentInvite(r *http.Request, inv *classes.StudentInvite) (*studentInviteResponse, error) {
+// studentInvite monta a resposta do convite. base vem de baseURL, resolvida
+// antes de gravar: sem ela o handler gravava o aluno, a conta e o convite e só
+// depois respondia 422, e a nova tentativa matriculava o aluno de novo.
+func studentInvite(base string, inv *classes.StudentInvite) *studentInviteResponse {
 	if inv == nil {
-		return nil, nil
-	}
-	base, err := s.baseURL(r)
-	if err != nil {
-		return nil, err
+		return nil
 	}
 	return &studentInviteResponse{
 		StudentID: inv.StudentID, Name: inv.Name, Login: inv.Login, Username: inv.Username,
 		Link: inviteURL(base, inv.Token), ExpiresAt: inv.ExpiresAt.UTC(),
-	}, nil
+	}
 }
 
 // studentAccess cria a conta do aluno matriculado sem acesso, ou emite um
@@ -434,16 +433,17 @@ func (s *Server) studentAccess(w http.ResponseWriter, r *http.Request) {
 		s.writeError(w, r, lessonplan.Internal("módulo de turmas indisponível", nil))
 		return
 	}
+	base, err := s.baseURL(r)
+	if err != nil {
+		s.writeError(w, r, err)
+		return
+	}
 	inv, err := s.classes.StudentAccess(r.Context(), actorFrom(r.Context()), r.PathValue("id"), r.PathValue("studentId"))
 	if err != nil {
 		s.writeError(w, r, err)
 		return
 	}
-	out, err := s.studentInvite(r, inv)
-	if err != nil {
-		s.writeError(w, r, err)
-		return
-	}
+	out := studentInvite(base, inv)
 	w.Header().Set("Cache-Control", "no-store")
 	writeJSON(w, http.StatusOK, out)
 }
@@ -453,6 +453,11 @@ func (s *Server) studentAccess(w http.ResponseWriter, r *http.Request) {
 func (s *Server) studentsAccessAll(w http.ResponseWriter, r *http.Request) {
 	if s.classes == nil {
 		s.writeError(w, r, lessonplan.Internal("módulo de turmas indisponível", nil))
+		return
+	}
+	base, err := s.baseURL(r)
+	if err != nil {
+		s.writeError(w, r, err)
 		return
 	}
 	invites, failures, err := s.classes.StudentsAccessAll(r.Context(), actorFrom(r.Context()), r.PathValue("id"))
@@ -470,12 +475,7 @@ func (s *Server) studentsAccessAll(w http.ResponseWriter, r *http.Request) {
 		Failures []failure               `json:"failures"`
 	}{Invites: []studentInviteResponse{}, Failures: []failure{}}
 	for i := range invites {
-		inv, err := s.studentInvite(r, &invites[i])
-		if err != nil {
-			s.writeError(w, r, err)
-			return
-		}
-		out.Invites = append(out.Invites, *inv)
+		out.Invites = append(out.Invites, *studentInvite(base, &invites[i]))
 	}
 	for _, f := range failures {
 		msg := f.Err.Error()
@@ -532,6 +532,17 @@ func (s *Server) addStudent(w http.ResponseWriter, r *http.Request) {
 		s.writeError(w, r, err)
 		return
 	}
+	// A base do link do convite antes de gravar: falhar depois deixava o
+	// aluno matriculado com 422, e a nova tentativa o matriculava de novo.
+	// Sem contas de aluno não há convite, e a base não é exigida.
+	var base string
+	if s.classes.IssuesInvites() {
+		var err error
+		if base, err = s.baseURL(r); err != nil {
+			s.writeError(w, r, err)
+			return
+		}
+	}
 	c, inv, err := s.classes.Enroll(r.Context(), actorFrom(r.Context()), r.PathValue("id"), classes.AddStudentInput{
 		Name: req.Name, Email: req.Email,
 	})
@@ -541,11 +552,7 @@ func (s *Server) addStudent(w http.ResponseWriter, r *http.Request) {
 	}
 	// A turma volta como sempre; com conta criada, o convite vem junto para o
 	// professor copiar o link (o token só existe nesta resposta).
-	invite, err := s.studentInvite(r, inv)
-	if err != nil {
-		s.writeError(w, r, err)
-		return
-	}
+	invite := studentInvite(base, inv)
 	w.Header().Set("Cache-Control", "no-store")
 	writeJSON(w, http.StatusCreated, struct {
 		classResponse

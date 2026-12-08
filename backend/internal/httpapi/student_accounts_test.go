@@ -5,6 +5,7 @@ import (
 	"io"
 	"log/slog"
 	"net/http"
+	"net/http/httptest"
 	"strings"
 	"testing"
 	"time"
@@ -25,6 +26,13 @@ import (
 type accountsFlow struct{ studentFlow }
 
 func newAccountsFlow(t *testing.T) *accountsFlow {
+	t.Helper()
+	return newAccountsFlowWithBase(t, "https://app.didax.com.br")
+}
+
+// newAccountsFlowWithBase monta o fluxo com APP_BASE_URL (vazia: o link do
+// convite sai da origem da requisição).
+func newAccountsFlowWithBase(t *testing.T, base string) *accountsFlow {
 	t.Helper()
 	priv, pub, err := edjwt.GenerateKey()
 	if err != nil {
@@ -49,7 +57,7 @@ func newAccountsFlow(t *testing.T) *accountsFlow {
 	}
 	srv := httpapi.NewServer(httpapi.Deps{Identity: idsvc, Classes: classesSvc},
 		httpapi.NewJWTAuth(pub, "didax", "didax-api", clock, idsvc), log, nil)
-	srv.SetAppBaseURL("https://app.didax.com.br")
+	srv.SetAppBaseURL(base)
 	return &accountsFlow{studentFlow{t: t, handler: srv.Handler(), repo: repo}}
 }
 
@@ -248,5 +256,41 @@ func TestStudentsAccessAllCreatesOnlyMissing(t *testing.T) {
 	again := f.call(prof, http.MethodPost, "/v1/classes/"+class+"/students/access", nil)
 	if n := len(again["invites"].([]any)); n != 0 {
 		t.Fatalf("segunda vez criou %d convites", n)
+	}
+}
+
+// Defeito de 07/12/2026: sem APP_BASE_URL e sem Origin, adicionar aluno
+// respondia 422 depois de gravar o aluno, a conta e o convite; cada nova
+// tentativa matriculava o aluno de novo. Agora a falha vem antes de gravar.
+func TestAddStudentWithoutInviteBaseDoesNotEnroll(t *testing.T) {
+	f := newAccountsFlowWithBase(t, "")
+	prof, _ := f.login("ana@escola.didax")
+	class := f.call(prof, http.MethodPost, "/v1/classes", map[string]any{"name": "7º B"})["id"].(string)
+	for i := 0; i < 2; i++ {
+		rec := doJSON(f.handler, http.MethodPost, "/v1/classes/"+class+"/students", map[string]any{"name": "Lia Rocha"}, nil, prof)
+		if rec.Code != http.StatusUnprocessableEntity {
+			t.Fatalf("sem base do convite: %d %s", rec.Code, rec.Body)
+		}
+	}
+	if got := f.call(prof, http.MethodGet, "/v1/classes/"+class, nil)["students"].([]any); len(got) != 0 {
+		t.Fatalf("o 422 não pode deixar aluno matriculado: %v", got)
+	}
+	req := httptest.NewRequest(http.MethodPost, "/v1/classes/"+class+"/students", strings.NewReader(`{"name":"Lia Rocha"}`))
+	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set("Authorization", prof)
+	req.Header.Set("Origin", "https://escola.example")
+	rec := httptest.NewRecorder()
+	f.handler.ServeHTTP(rec, req)
+	if rec.Code != http.StatusCreated {
+		t.Fatalf("com Origin: %d %s", rec.Code, rec.Body)
+	}
+	body := decodeMap(t, rec)
+	if len(body["students"].([]any)) != 1 || !strings.HasPrefix(body["invite"].(map[string]any)["link"].(string), "https://escola.example/convite#token=") {
+		t.Fatalf("matrícula com convite: %v", body)
+	}
+	// Sem a base, liberar o acesso também falha antes de criar convite.
+	student := body["students"].([]any)[0].(map[string]any)["id"].(string)
+	if rec := doJSON(f.handler, http.MethodPost, "/v1/classes/"+class+"/students/"+student+"/access", nil, nil, prof); rec.Code != http.StatusUnprocessableEntity {
+		t.Fatalf("acesso sem base: %d", rec.Code)
 	}
 }

@@ -691,6 +691,10 @@ func (s *Service) AddStudent(ctx context.Context, actor lessonplan.Actor, classI
 	return c, err
 }
 
+// IssuesInvites diz se matricular cria conta de aluno com convite: aí a API
+// precisa montar o link antes de gravar.
+func (s *Service) IssuesInvites() bool { return s.accounts != nil && s.users != nil }
+
 // Enroll inclui um aluno na turma e, com contas de aluno ligadas, cria a
 // conta de acesso dele (pendente) e o convite para definir a senha. E-mail de
 // uma conta de aluno da escola reaproveita a conta: sem convite novo.
