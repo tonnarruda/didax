@@ -175,6 +175,10 @@ func (r *Repo) AnonymizeStudent(ctx context.Context, tenantID, studentID, name, 
 		rep.AudioFiles = append(rep.AudioFiles, a.AudioKey)
 	}
 
+	if rep.SheetPages, err = r.eraseStudentSheets(ctx, tenantID, studentID, &rep.ScanFiles); err != nil {
+		return rep, err
+	}
+
 	res, err := r.classes.UpdateMany(ctx, bson.M{"tenant_id": tenantID, "students.id": studentID},
 		bson.M{"$set": bson.M{"students.$[s].name": alias, "students.$[s].email": ""}},
 		optionsArrayFilter(bson.M{"s.id": studentID}))
@@ -249,6 +253,10 @@ func (r *Repo) AnonymizeStudent(ctx context.Context, tenantID, studentID, name, 
 // DeleteStudent tira o aluno das turmas e apaga a conta dele.
 func (r *Repo) DeleteStudent(ctx context.Context, tenantID, studentID string) (ports.ErasureReport, error) {
 	var rep ports.ErasureReport
+	var err error
+	if rep.SheetPages, err = r.eraseStudentSheets(ctx, tenantID, studentID, &rep.ScanFiles); err != nil {
+		return rep, err
+	}
 	res, err := r.classes.UpdateMany(ctx, bson.M{"tenant_id": tenantID, "students.id": studentID},
 		bson.M{"$pull": bson.M{"students": bson.M{"id": studentID}}})
 	if err != nil {
@@ -269,6 +277,34 @@ func (r *Repo) DeleteStudent(ctx context.Context, tenantID, studentID string) (p
 	}
 	rep.Account, rep.Sessions = n, sessions
 	return rep, nil
+}
+
+// eraseStudentSheets apaga as folhas de resposta e as páginas lidas do aluno
+// (SPEC-021): a folha traz o nome e a página, a imagem da prova. A nota lançada
+// fica na correção; as imagens vão para files, que o serviço apaga.
+func (r *Repo) eraseStudentSheets(ctx context.Context, tenantID, studentID string, files *[]string) (int, error) {
+	cur, err := r.scanPages.Find(ctx, bson.M{"tenant_id": tenantID, "student_id": studentID})
+	if err != nil {
+		return 0, lessonplan.Internal("falha ao ler as folhas lidas do aluno", err)
+	}
+	var pages []scanPageDoc
+	if err := cur.All(ctx, &pages); err != nil {
+		return 0, lessonplan.Internal("falha ao ler as folhas lidas do aluno", err)
+	}
+	for _, p := range pages {
+		if p.ImageKey != "" {
+			*files = append(*files, p.ImageKey)
+		}
+	}
+	del, err := r.scanPages.DeleteMany(ctx, bson.M{"tenant_id": tenantID, "student_id": studentID})
+	if err != nil {
+		return 0, lessonplan.Internal("falha ao apagar as folhas lidas do aluno", err)
+	}
+	sheets, err := r.answerSheets.DeleteMany(ctx, bson.M{"tenant_id": tenantID, "student_id": studentID})
+	if err != nil {
+		return int(del.DeletedCount), lessonplan.Internal("falha ao apagar as folhas de resposta do aluno", err)
+	}
+	return int(del.DeletedCount + sheets.DeletedCount), nil
 }
 
 // deleteGuardianLinks apaga os vínculos do aluno com responsáveis (F4-02):

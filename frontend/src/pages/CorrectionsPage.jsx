@@ -1,9 +1,11 @@
 import { useMemo, useState } from 'react'
+import { useNavigate, useSearchParams } from 'react-router-dom'
 
 import * as assessments from '../api/assessments.js'
 import { listClasses } from '../api/classes.js'
 import * as corrections from '../api/corrections.js'
 import ImportScansModal from '../components/ImportScansModal.jsx'
+import ScanSheetsModal from '../components/ScanSheetsModal.jsx'
 import Pagination from '../components/Pagination.jsx'
 import QuestionCard from '../components/QuestionCard.jsx'
 import { IconAssessment, IconDownload, IconSearch, IconSparkles } from '../components/icons/Icons.jsx'
@@ -47,8 +49,12 @@ function indexById(items = []) {
 export default function CorrectionsPage() {
   const aiBlocked = useAIBlocked()
   const checkCredits = useCreditCheck()
-  const { readOnly, isStudent } = useRole()
-  const [filters, setFilters] = useState({ assessment_id: '', class_id: '', status: '' })
+  const { readOnly, isStudent, href } = useRole()
+  const navigate = useNavigate()
+  const [params] = useSearchParams()
+  // ?avaliacao=: vindo do lote de folhas com QR, já filtra a avaliação.
+  const [filters, setFilters] = useState(() => ({ assessment_id: params.get('avaliacao') ?? '', class_id: '', status: '' }))
+  const [sheetsOpen, setSheetsOpen] = useState(false)
   const [selected, setSelected] = useState(null)
   const [feedback, setFeedback] = useState(null)
   const [importOpen, setImportOpen] = useState(false)
@@ -241,6 +247,9 @@ export default function CorrectionsPage() {
         </div>
         {!readOnly && !isStudent && (
           <div className="module-actions">
+            <button className="btn btn--ghost" type="button" onClick={() => setSheetsOpen(true)}>
+              Ler folhas com QR
+            </button>
             <AICost feature="correcao_scan" />
             <button className="btn btn--primary" type="button" onClick={() => setImportOpen(true)} disabled={aiBlocked}>
               <IconDownload /> Importar provas
@@ -301,6 +310,14 @@ export default function CorrectionsPage() {
           onGrade={grade}
           onSuggest={suggestFeedback}
           onAutoGrade={autoGrade}
+        />
+      )}
+      {sheetsOpen && (
+        <ScanSheetsModal
+          assessments={assessmentsData?.items ?? []}
+          initialAssessmentId={filters.assessment_id}
+          onClose={() => setSheetsOpen(false)}
+          onDone={(batchId) => navigate(href(`/correcoes/lotes/${batchId}`))}
         />
       )}
       {importOpen && (

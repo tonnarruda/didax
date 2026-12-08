@@ -305,3 +305,12 @@
 .indicators__col-bar.indicators__bar--neg {
   background: var(--negative, #ef4444);
 }
+
+/* Tela estreita: o filtro de período desce em vez de passar da borda
+   (no Início, em 375 px, a página rolava de lado). */
+@media (max-width: 900px) {
+  .indicators__tools {
+    flex-wrap: wrap;
+    min-width: 0;
+  }
+}

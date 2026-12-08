@@ -45,6 +45,7 @@ var globalCollections = map[string]string{
 	CollAuditLog:        "auditoria dos operadores da Didax, que atravessa escolas",
 	CollOpsErrorEvents:  "falhas da API para o backoffice (F0-07), de todas as escolas",
 	CollOpsClientErrors: "contagem dos 4xx para o backoffice (F0-07), de todas as escolas",
+	CollAppSecrets:      "segredos da própria API (chave do QR das folhas), iguais para todas as escolas",
 	// Autenticação: login, convite e renovação de sessão acham o usuário por
 	// e-mail, token ou ID antes de saber de que escola ele é. Quem usa o
 	// usuário depois confere a escola (ex.: credits, classes/accounts).

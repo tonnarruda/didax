@@ -44,6 +44,9 @@ type Repo struct {
 	fluencyAttempts   *mongo.Collection
 	quizzes           *mongo.Collection
 	quizImages        *mongo.Collection
+	answerSheets      *mongo.Collection
+	scanBatches       *mongo.Collection
+	scanPages         *mongo.Collection
 	liveSessions      *mongo.Collection
 	livePlayers       *mongo.Collection
 	liveAnswers       *mongo.Collection
@@ -97,6 +100,9 @@ func NewRepo(db *mongo.Database) *Repo {
 		fluencyAttempts:   db.Collection(CollFluencyAttempts),
 		quizzes:           db.Collection(CollQuizzes),
 		quizImages:        db.Collection(CollQuizImages),
+		answerSheets:      db.Collection(CollAnswerSheets),
+		scanBatches:       db.Collection(CollScanBatches),
+		scanPages:         db.Collection(CollScanPages),
 		liveSessions:      db.Collection(CollLiveSessions),
 		livePlayers:       db.Collection(CollLivePlayers),
 		liveAnswers:       db.Collection(CollLiveAnswers),
@@ -338,6 +344,9 @@ func (r *Repo) EnsureIndexes(ctx context.Context) error {
 		return err
 	}
 	if err := r.ensureLiveIndexes(ctx); err != nil {
+		return err
+	}
+	if err := r.ensureScanIndexes(ctx); err != nil {
 		return err
 	}
 	if err := r.ensureIdentityIndexes(ctx); err != nil {

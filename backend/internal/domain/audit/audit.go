@@ -56,6 +56,7 @@ const (
 	OriginApp       = "app"      // o usuário fez na tela
 	OriginAnswerKey = "gabarito" // correção automática pelo gabarito
 	OriginAI        = "ia"       // sugestão da IA
+	OriginSheet     = "folha"    // folha de respostas lida pelo OMR (SPEC-021)
 )
 
 // Change é um campo que mudou. Antes vazio: o campo não tinha valor.

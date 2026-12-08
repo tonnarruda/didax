@@ -59,6 +59,19 @@
   gap: 16px;
 }
 
+/* Tela estreita: quando título e ações não cabem lado a lado, as ações descem
+   para baixo do título. Sem isso, botões como "Importar provas" passavam da
+   borda e a página rolava de lado (QA SPEC-021, TC-12, 375 px). */
+@media (max-width: 900px) {
+  .page-head {
+    flex-wrap: wrap;
+  }
+  .page-head > :first-child {
+    flex: 1 1 260px;
+    min-width: 0;
+  }
+}
+
 .page-head__title {
   font-size: 24px;
   font-weight: var(--w-bold);

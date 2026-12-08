@@ -597,3 +597,17 @@
   gap: 12px 24px;
   margin-bottom: 16px;
 }
+
+/* Tela estreita: botões do cabeçalho da turma ("Editar turma", "Encerrar
+   turma") e as ações de cada seção descem para baixo do título, em vez de
+   passar da borda e fazer a página rolar de lado. */
+@media (max-width: 900px) {
+  .class-detail__head,
+  .class-panel__head {
+    flex-wrap: wrap;
+  }
+  .class-detail__titles {
+    flex: 1 1 200px;
+    min-width: 0;
+  }
+}

@@ -21,6 +21,7 @@ import { acceptSuggestion, dismissSuggestion } from '../lib/questionEdit.js'
 import { missingSkillsNotice } from '../lib/skillCoverage.js'
 import { IconChevronLeft, IconDownload, IconPlus, IconQuestionBank, IconSparkles } from '../components/icons/Icons.jsx'
 import ExportExamModal from '../components/ExportExamModal.jsx'
+import AnswerSheetsModal from '../components/AnswerSheetsModal.jsx'
 import { PanelError, PanelLoading } from '../components/PanelState.jsx'
 import { Banner, Field, Modal, ModalFeedback, Spinner, StatusBadge } from '../components/ui.jsx'
 import RecoveryOrigin from '../components/RecoveryOrigin.jsx'
@@ -69,6 +70,7 @@ export default function AssessmentEditorPage() {
   const [generateForm, setGenerateForm] = useState(() => blankGenerateForm())
   const [editingIndex, setEditingIndex] = useState(null)
   const [exportOpen, setExportOpen] = useState(false)
+  const [sheetsOpen, setSheetsOpen] = useState(false)
   const [pickingFromBank, setPickingFromBank] = useState(false)
   const { data, error, loading, reload } = useAsync(
     (signal) => isNew ? Promise.resolve(null) : assessments.get(id, signal),
@@ -280,6 +282,11 @@ export default function AssessmentEditorPage() {
                 <IconDownload /> Baixar
               </button>
             )}
+            {!isNew && form.items.some((item) => item.type === 'mcq' || item.type === 'true_false') && (
+              <button className="btn btn--ghost" type="button" onClick={() => setSheetsOpen(true)}>
+                Folhas de resposta
+              </button>
+            )}
             {!isNew && form.status === 'draft' && <button className="btn btn--ghost" type="button" disabled={busy || form.items.length === 0} onClick={publish}>Publicar</button>}
             <button className="btn btn--primary" type="submit" form="assessment-form" disabled={busy || !form.title.trim()}>{busy ? <Spinner /> : null} Salvar</button>
           </div>
@@ -451,6 +458,13 @@ export default function AssessmentEditorPage() {
             const n = picked.length
             setFeedback({ tone: 'success', text: `${n} ${n === 1 ? 'questão adicionada' : 'questões adicionadas'} do banco. Salve para manter.` })
           }}
+        />
+      )}
+      {sheetsOpen && !isNew && (
+        <AnswerSheetsModal
+          assessment={{ ...form, id }}
+          classes={classes?.items ?? []}
+          onClose={() => setSheetsOpen(false)}
         />
       )}
       {exportOpen && !isNew && (

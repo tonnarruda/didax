@@ -64,6 +64,9 @@ type ErasureReport struct {
 	Observations int `json:"observations"`
 	// GuardianLinks são os vínculos com responsáveis (F4-02), apagados nas duas operações.
 	GuardianLinks int `json:"guardian_links"`
+	// SheetPages são folhas de resposta e páginas lidas do aluno (SPEC-021),
+	// apagadas nas duas operações; as imagens entram em ScanFiles.
+	SheetPages int `json:"sheet_pages"`
 	// ScanFiles e AudioFiles são as chaves dos arquivos a apagar (estão em
 	// armazenamentos diferentes); FilesDeleted, quantos o serviço apagou.
 	ScanFiles    []string `json:"-"`
