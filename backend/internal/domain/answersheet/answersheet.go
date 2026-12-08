@@ -16,15 +16,13 @@ import (
 	"github.com/tonnarruda/didax/backend/internal/domain/question"
 )
 
-// LayoutV1 é o único layout desta spec (SC-04).
-const LayoutV1 = "v1"
-
 // QRPrefix é a versão do conteúdo do QR: "DX1.<token>".
 const QRPrefix = "DX1."
 
-// Limites do layout v1 (SC-04).
+// Limites da folha (SC-04): as questões que cabem no layout padrão (v2,
+// 3 colunas de 30) e as alternativas por questão.
 const (
-	MaxItems   = 75
+	MaxItems   = 90
 	MaxChoices = 5
 )
 

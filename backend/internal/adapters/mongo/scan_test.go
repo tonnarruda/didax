@@ -19,7 +19,7 @@ func TestScanRepositories(t *testing.T) {
 	repo := setup(t)
 	ctx := context.Background()
 	sh := &answersheet.Sheet{ID: "sht_1", TenantID: tenant, OwnerID: "usr_ana", AssessmentID: "asm_1", ClassID: "cls_1",
-		StudentID: "stu_1", StudentName: "Ana", Nonce: "n1", TokenHash: "h1", Layout: answersheet.LayoutV1,
+		StudentID: "stu_1", StudentName: "Ana", Nonce: "n1", TokenHash: "h1", Layout: answersheet.LayoutV2,
 		Items:     []answersheet.Item{{ItemIndex: 0, Type: question.TypeMCQ, Choices: 4}, {ItemIndex: 2, Type: question.TypeTrueFalse, Choices: 2}},
 		CreatedAt: t0, UpdatedAt: t0}
 	if err := repo.InsertAnswerSheet(ctx, sh); err != nil {
@@ -94,7 +94,7 @@ func TestPrivacyErasesStudentSheets(t *testing.T) {
 	ctx := context.Background()
 	for i, st := range []string{"stu_a", "stu_b"} {
 		if err := repo.InsertAnswerSheet(ctx, &answersheet.Sheet{ID: "sht_" + st, TenantID: tenant, AssessmentID: "asm_1", StudentID: st,
-			StudentName: "Nome " + st, TokenHash: "h" + st, Layout: answersheet.LayoutV1, CreatedAt: t0, UpdatedAt: t0}); err != nil {
+			StudentName: "Nome " + st, TokenHash: "h" + st, Layout: answersheet.LayoutV2, CreatedAt: t0, UpdatedAt: t0}); err != nil {
 			t.Fatal(err)
 		}
 		if err := repo.InsertScanPages(ctx, []*scan.Page{{ID: "scp_" + st, TenantID: tenant, BatchID: "scb_1", AssessmentID: "asm_1",

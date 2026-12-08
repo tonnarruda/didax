@@ -92,7 +92,7 @@ func TestInvalid(t *testing.T) {
 }
 
 func TestScannedSheetReadsThroughOMR(t *testing.T) {
-	tpl := omrtest.LayoutV1(10, 4)
+	tpl := omrtest.Layout(10, 4)
 	marks := map[omrtest.Key]omrtest.Mark{{Item: 0, Option: 2}: omrtest.Full}
 	page := omrtest.Render(tpl, "DX1.teste", marks, 8)
 	scan := omrtest.JPEG(omrtest.Shoot(page, omrtest.Photo{Seed: 1, Background: 230, Noise: 3, Fill: 0.97}))

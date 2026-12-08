@@ -31,6 +31,7 @@ const (
 	ReasonStudentRemoved  = "student_removed"
 	ReasonNoMarkers       = "no_markers"
 	ReasonLayoutChanged   = "layout_changed"
+	ReasonOldSheet        = "old_sheet_version"
 	ReasonUnsupported     = "unsupported_image"
 	ReasonNoImage         = "pdf_page_without_image"
 	ReasonBlurry          = "blurry"

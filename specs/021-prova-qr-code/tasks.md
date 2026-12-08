@@ -21,6 +21,11 @@
 - [x] Rotas, `openapi.yaml`, ligação no `main.go`
 - [x] Front: botão Folhas de resposta, modal Ler folhas com QR, tela do lote e revisão
 
+## F5 · Folha v2 (08/12/2026)
+- [x] Layout v2 único: QR à esquerda, cabeçalho com escola, aluno, turma e ano, 3 colunas de 30 com moldura e letras no topo; v1 removida (folha v1 recusada com `old_sheet_version`, novo download gera v2)
+- [x] Leitor: melhor quadrilátero (não o primeiro), só manchas pretas como marca, área mínima e escala das marcas conferidas
+- [x] Teste de taxa da v2 (20 folhas na suíte; 100 folhas avulso: 0 erradas, 0 perdidas)
+
 ## F4 · Verificação
 - [x] Testes de domínio, OMR sintético, serviço e HTTP
 - [x] Smoke no navegador (07/12/2026, API local, folhas sintéticas): folhas baixadas, 3 fotos enviadas, 2 notas lançadas direto (uma de cabeça para baixo), 1 revisada (X leve e duas marcadas) e lançada; notas conferidas; lote em 375 px sem rolagem horizontal. Sem evidência anotada por caso: falta a rodada de QA formal

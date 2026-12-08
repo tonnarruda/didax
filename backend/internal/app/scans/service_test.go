@@ -416,3 +416,33 @@ func TestNoKeyMeansUnavailable(t *testing.T) {
 		t.Fatalf("err = %v", err)
 	}
 }
+
+// Só a v2 existe (08/12/2026): folha v1 gravada é refeita em v2 no próximo
+// download (QR novo) e a foto de uma v1 impressa é recusada com motivo próprio.
+func TestOldV1SheetIsReplaced(t *testing.T) {
+	e := newEnv(t, objectiveItems())
+	ctx := context.Background()
+	sh := e.sheets(t)["Ana Prado"]
+	if sh.Layout != answersheet.LayoutV2 {
+		t.Fatalf("folha nova deve ser v2: %s", sh.Layout)
+	}
+	// Simula uma folha v1 impressa antes da mudança.
+	old := *sh
+	old.Layout = "v1"
+	if err := e.repo.UpdateAnswerSheet(ctx, &old); err != nil {
+		t.Fatal(err)
+	}
+	marks := map[omrtest.Key]omrtest.Mark{{Item: 0, Option: 1}: omrtest.Full}
+	v, err := e.svc.Upload(ctx, e.actor, e.asmID, []scans.UploadFile{{Name: "antiga.jpg", Data: photo(&old, marks, 0)}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	e.drain(t)
+	if p, _ := e.svc.Page(ctx, e.actor, v.Pages[0].ID); p.Status != scan.StatusFailed || p.Reason != scan.ReasonOldSheet {
+		t.Fatalf("folha v1: %s %s", p.Status, p.Reason)
+	}
+	fresh := e.sheets(t)["Ana Prado"]
+	if fresh.Layout != answersheet.LayoutV2 || fresh.TokenHash == old.TokenHash || fresh.ID != old.ID {
+		t.Fatalf("download depois da v1: %+v", fresh)
+	}
+}

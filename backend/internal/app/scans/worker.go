@@ -127,7 +127,12 @@ func (s *Service) process(ctx context.Context, p *scan.Page) {
 		p.Fail(scan.ReasonStudentRemoved, now)
 		return
 	}
-	res, err := omr.Read(im, answersheet.Template(sheet.Items), qrCenter)
+	layout, ok := answersheet.LayoutByName(sheet.Layout)
+	if !ok {
+		p.Fail(scan.ReasonOldSheet, now)
+		return
+	}
+	res, err := omr.Read(im, layout.Template(sheet.Items), qrCenter)
 	im = nil
 	if err != nil {
 		if errors.Is(err, omr.ErrNoMarkers) {
