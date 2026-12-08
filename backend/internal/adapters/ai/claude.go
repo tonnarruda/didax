@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"math/rand/v2"
 	"strconv"
 	"strings"
 	"time"
@@ -585,6 +586,17 @@ func (c *Claude) GenerateQuestions(ctx context.Context, in ports.QuestionGenerat
 	ctx, cancel := context.WithTimeout(ctx, c.timeout)
 	defer cancel()
 
+	items, err := c.generateQuestionsAll(ctx, in)
+	if err != nil {
+		return nil, err
+	}
+	// A posição do gabarito é do servidor: a IA tende a pôr a correta em A.
+	question.BalanceAnswers(items, rand.New(rand.NewPCG(rand.Uint64(), rand.Uint64())))
+	return items, nil
+}
+
+// generateQuestionsAll faz a chamada única ou os lotes paralelos.
+func (c *Claude) generateQuestionsAll(ctx context.Context, in ports.QuestionGeneration) ([]question.Input, error) {
 	batches := splitQuestionBatches(in, questionsBatchSize)
 	if len(batches) == 1 {
 		return c.generateQuestionsBatch(ctx, in, "")

@@ -215,3 +215,36 @@ func TestSplitQuestionBatches(t *testing.T) {
 		t.Fatalf("pedido de 10 foi dividido: %+v", same)
 	}
 }
+
+// Caso de produção (2026-12-08): a IA põe a correta primeiro e a avaliação
+// saía com gabarito todo em A. O adaptador devolve as letras espalhadas.
+func TestClaudeHTTP_GenerateQuestionsBalancesAnswerLetters(t *testing.T) {
+	t.Parallel()
+
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		items := make([]map[string]any, 8)
+		for i := range items {
+			items[i] = map[string]any{
+				"prompt": "Q" + strconv.Itoa(i), "type": "mcq",
+				"choices": []string{"certa", "d1", "d2", "d3"}, "answer": "certa",
+				"difficulty": "medium", "subject": "Mat", "grade": "6º", "skill_codes": []string{}, "tags": []string{},
+			}
+		}
+		b, _ := json.Marshal(map[string]any{"items": items})
+		streamToolUse(w, "emitir_questoes", string(b), "tool_use")
+	}))
+	t.Cleanup(srv.Close)
+
+	c := testClaude(t, srv.URL, 0)
+	got, err := c.GenerateQuestions(context.Background(), ports.QuestionGeneration{Theme: "T", Subject: "Mat", Grade: "6º", Count: 8})
+	if err != nil {
+		t.Fatalf("GenerateQuestions: %v", err)
+	}
+	pos := map[int]int{}
+	for _, q := range got {
+		pos[slices.Index(q.Choices, q.Answer)]++
+	}
+	if pos[0] != 2 || pos[1] != 2 || pos[2] != 2 || pos[3] != 2 {
+		t.Fatalf("posições do gabarito = %v, quer 2 em cada letra", pos)
+	}
+}
