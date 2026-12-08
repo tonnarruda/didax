@@ -28,6 +28,10 @@ test('reasonText junta o motivo e o detalhe do servidor', () => {
     'Página do PDF sem imagem: envie o PDF do scanner ou fotos.')
 })
 
+test('folha do modelo antigo pede nova impressão', () => {
+  assert.match(reasonText({ reason: 'old_sheet_version' }), /Baixe e imprima as folhas de novo/)
+})
+
 test('reviewOrder põe as pendentes primeiro', () => {
   const got = reviewOrder([
     { item_index: 0, resolved: true }, { item_index: 3, resolved: false }, { item_index: 1, resolved: false },

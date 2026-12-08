@@ -43,7 +43,7 @@
 | **SC-01** | **Gerar folhas:** `GET /v1/assessments/{id}/answer-sheets.pdf?class_id=` baixa um PDF com uma folha por aluno da turma que recebe a avaliação (respeita a atividade direcionada, F2-06), em ordem alfabética. Só o dono da avaliação. A avaliação precisa ter ao menos uma questão objetiva (`mcq` ou `true_false`). |
 | **SC-02** | **Uma folha por aluno e avaliação:** a primeira geração cria o registro da folha (`answer_sheets`); baixar de novo reaproveita a mesma folha e o mesmo QR, para reimprimir uma folha perdida sem invalidar as já impressas. |
 | **SC-03** | **Token:** 128 bits derivados por HMAC-SHA256 de `sheet_id` + `nonce` aleatório, com a chave das folhas: gerada na primeira subida da API e guardada no banco (`app_secrets`, decisão de 07/12/2026, para não exigir configuração no Render); `SHEET_TOKEN_KEY`, se definida, tem precedência. O banco guarda só o `token_hash` (SHA-256, índice único); o token é refeito a cada download pelo HMAC, sem ficar gravado. Não é sequencial nem previsível sem a chave. QR = `DX1.<token base64url>`. Token desconhecido, de outra escola ou com versão desconhecida = página inválida. |
-| **SC-04** | **Layout v1 (A4 retrato):** 4 quadrados pretos de 8 mm nos cantos (marcas de referência), QR de 30 mm no alto à direita, cabeçalho com título, disciplina, turma, nome do aluno (impresso, não no QR) e instruções. Bolhas de 5 mm em 3 colunas, uma linha por questão objetiva com o número da questão na prova; `mcq` com uma bolha por alternativa (A–E), `true_false` com V e F. Questões discursivas não entram na folha (o rodapé lista os números delas: "responda no caderno"). Até 75 questões objetivas e 5 alternativas; acima disso, 422 com o motivo. |
+| **SC-04** | **Layout v2 (A4 retrato, único desde 08/12/2026):** 4 quadrados pretos de 8 mm nos cantos (marcas de referência), QR de 30 mm no alto à esquerda e, ao lado, o cabeçalho: título da prova, escola, aluno (impresso, não no QR), turma, ano, disciplina e instruções. Abaixo, até 3 colunas com moldura e as letras das alternativas no topo, até 30 questões por coluna; só aparecem as colunas usadas (a 1ª enche até 30, depois a 2ª e a 3ª), e a moldura de cada uma vai até o rodapé mesmo com menos questões (6,6 mm por linha, bolhas de 4,4 mm), uma linha por questão objetiva com o número dela na prova; `mcq` com uma bolha por alternativa (A–E), `true_false` com V e F (dentro da bolha quando a coluna mistura tipos). Questões discursivas não entram na folha (o rodapé lista os números). Até 90 questões objetivas e 5 alternativas; acima disso, 422 com o motivo. A v1 (QR à direita, 25 linhas por coluna) saiu: folha v1 impressa é recusada (`old_sheet_version`) e baixar de novo gera a v2, com QR novo. |
 | **SC-05** | **Folha presa à versão da prova:** a folha guarda a lista de questões que imprimiu (índice, tipo, número de alternativas). Se a prova mudar depois da impressão a ponto de a lista não bater, a página lida vira `layout_changed` e não pontua; baixar de novo gera folha nova com o layout atual (novo `nonce`), e as folhas antigas passam a ser recusadas. |
 
 ### Envio e leitura
@@ -75,7 +75,7 @@
 
 | Coleção | Conteúdo |
 |---|---|
-| `answer_sheets` | `_id`, `tenant_id`, `owner_id`, `assessment_id`, `class_id`, `student_id`, `student_name`, `nonce`, `token_hash`, `layout` (`v1`), `items[]` {`item_index`, `type`, `choices`}, `created_at`, `updated_at`. Índices: único `tenant_id + token_hash`; único `tenant_id + assessment_id + student_id`. |
+| `answer_sheets` | `_id`, `tenant_id`, `owner_id`, `assessment_id`, `class_id`, `student_id`, `student_name`, `nonce`, `token_hash`, `layout` (`v2`), `items[]` {`item_index`, `type`, `choices`}, `created_at`, `updated_at`. Índices: único `tenant_id + token_hash`; único `tenant_id + assessment_id + student_id`. |
 | `scan_batches` | `_id`, `tenant_id`, `owner_id`, `assessment_id`, `created_at`. |
 | `scan_pages` | `_id`, `tenant_id`, `batch_id`, `assessment_id`, `owner_id`, `file_name`, `page_number`, `status` (`queued`, `processing`, `needs_review`, `committed`, `duplicate`, `failed`, `discarded`), `reason`, `image_key`, `image_type`, `sheet_id`, `student_id`, `student_name`, `class_id`, `answers[]` {`item_index`, `state`, `choice`, `fills[]`, `confidence`, `reviewed`}, `sharpness`, `attempts`, `lease_until`, `submission_id`, `reviewed_by`, `reviewed_at`, datas. Índices: `tenant_id + batch_id`; `status + lease_until` (fila, entre escolas). |
 
@@ -124,6 +124,12 @@ filtra por `tenant_id`.
 
 ## 7. Riscos
 
+- **Leitura com o QR longe de uma marca (v2):** com o QR à esquerda, o leitor chegou a
+  aceitar uma mancha da mesa no lugar da marca superior direita e leu a bolha vizinha com
+  confiança (teste sintético, 08/12/2026). Corrigido no leitor: fica o quadrilátero de menor
+  erro do QR, só manchas pretas são candidatas, e o quadrilátero precisa cobrir 8% da foto
+  com marcas do tamanho que a homografia prevê. 100 folhas sintéticas (9.000 questões): 0
+  erradas, 0 marcas claras perdidas.
 - **Meta de 99% (PRD 12.3) sem massa real:** os testes automáticos usam folhas sintéticas
   (perspectiva, rotação, ruído, desfoque, marcas fracas, X, rasura). A meta só é medida com
   fotos reais de folhas preenchidas por alunos; até lá os limites de preenchimento são

@@ -84,7 +84,7 @@ func checkWant(t *testing.T, res *omr.Result, w map[int]want) {
 }
 
 func TestScenarios(t *testing.T) {
-	tpl := omrtest.LayoutV1(60, 5)
+	tpl := omrtest.Layout(60, 5)
 	cases := map[string]omrtest.Photo{
 		"reta":           {Seed: 1, Background: 60, Noise: 4},
 		"inclinada":      {Seed: 2, Background: 40, Noise: 6, Perspective: 0.06, Tilt: 6, Gradient: 0.25},
@@ -112,7 +112,7 @@ func TestScenarios(t *testing.T) {
 }
 
 func TestNormalizedSize(t *testing.T) {
-	tpl := omrtest.LayoutV1(10, 4)
+	tpl := omrtest.Layout(10, 4)
 	im := shoot(t, tpl, nil, qrText, omrtest.Photo{Seed: 1, Background: 60})
 	res := readSheet(t, im, tpl)
 	n, err := omr.Decode(res.Normalized)
@@ -128,7 +128,7 @@ func TestNormalizedSize(t *testing.T) {
 }
 
 func TestStrongBlurIsFlagged(t *testing.T) {
-	tpl := omrtest.LayoutV1(20, 5)
+	tpl := omrtest.Layout(20, 5)
 	im := shoot(t, tpl, baseMarks(), qrText, omrtest.Photo{Seed: 9, Background: 60, Noise: 4, Blur: 4})
 	text, c, err := im.FindQR()
 	if err != nil {
@@ -146,7 +146,7 @@ func TestStrongBlurIsFlagged(t *testing.T) {
 }
 
 func TestNoMarkers(t *testing.T) {
-	tpl := omrtest.LayoutV1(10, 4)
+	tpl := omrtest.Layout(10, 4)
 	// Folha sem as marcas de canto: template de render com marcas fora da página.
 	noMarks := tpl
 	noMarks.Markers = [4]omr.Point{{X: -50, Y: -50}, {X: -50, Y: -50}, {X: -50, Y: -50}, {X: -50, Y: -50}}
@@ -165,7 +165,7 @@ func TestNoMarkers(t *testing.T) {
 }
 
 func TestNoQR(t *testing.T) {
-	tpl := omrtest.LayoutV1(10, 4)
+	tpl := omrtest.Layout(10, 4)
 	im := shoot(t, tpl, nil, "", omrtest.Photo{Seed: 1, Background: 60})
 	if _, _, err := im.FindQR(); !errors.Is(err, omr.ErrNoQR) {
 		t.Fatalf("err = %v, quer ErrNoQR", err)
@@ -216,7 +216,7 @@ func TestClassify(t *testing.T) {
 // "recognized" com a alternativa errada, e as marcas claras (caneta e em
 // branco) têm de ser todas lidas.
 func TestRate(t *testing.T) {
-	tpl := omrtest.LayoutV1(60, 5)
+	tpl := omrtest.Layout(60, 5)
 	r := rand.New(rand.NewSource(42))
 	sheets := 20
 	if testing.Short() {

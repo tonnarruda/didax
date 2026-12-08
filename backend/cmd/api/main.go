@@ -792,7 +792,11 @@ func buildScans(ctx context.Context, cfg config.Config, repo ports.Repository, a
 	if err != nil {
 		return nil, err
 	}
-	return appscans.New(sheets, scanRepo, assessments, classes, store, committer, clock, ids, key).WithLogger(log), nil
+	svc := appscans.New(sheets, scanRepo, assessments, classes, store, committer, clock, ids, key).WithLogger(log)
+	if schools, ok := repo.(ports.SchoolRepository); ok {
+		svc.WithSchools(schools) // nome da escola no cabeçalho da folha
+	}
+	return svc, nil
 }
 
 // sheetKey escolhe a chave do QR das folhas (SPEC-021 SC-03): SHEET_TOKEN_KEY

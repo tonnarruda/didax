@@ -74,19 +74,45 @@ func TestItemsFor(t *testing.T) {
 	}
 }
 
-// SC-04: a grade cabe na página e não encosta no QR nem nas marcas.
+// SC-04: a grade cabe na página e não encosta no QR, no cabeçalho nem nas
+// marcas; só a v2 existe.
 func TestLayoutFitsPage(t *testing.T) {
+	l := answersheet.V2
+	if answersheet.DefaultLayout != answersheet.LayoutV2 || answersheet.MaxItems != l.MaxItems() || l.MaxItems() != 90 {
+		t.Fatal("a folha deve ser a v2, com 90 questões")
+	}
 	var items []answersheet.Item
-	for i := 0; i < answersheet.MaxItems; i++ {
+	for i := 0; i < l.MaxItems(); i++ {
 		items = append(items, answersheet.Item{ItemIndex: i, Type: question.TypeMCQ, Choices: answersheet.MaxChoices})
 	}
-	tpl := answersheet.Template(items)
-	if len(tpl.Bubbles) != answersheet.MaxItems*answersheet.MaxChoices {
+	tpl := l.Template(items)
+	if len(tpl.Bubbles) != l.MaxItems()*answersheet.MaxChoices {
 		t.Fatalf("bolhas = %d", len(tpl.Bubbles))
 	}
 	for _, b := range tpl.Bubbles {
-		if b.Center.Y-b.R < answersheet.QRY+answersheet.QRSize || b.Center.Y+b.R > 279 || b.Center.X+b.R > 192 || b.Center.X-b.R < 18 {
+		if b.Center.Y-b.R < l.GridTop+7.5 || b.Center.Y+b.R > 279 || b.Center.X+b.R > 192 || b.Center.X-b.R < 18 {
 			t.Fatalf("bolha fora da área útil: %+v", b)
+		}
+	}
+	if l.GridTop < l.QRY+l.QRSize+4 || l.GridBottom() > 266 {
+		t.Fatalf("moldura encosta no QR ou no rodapé: %.1f–%.1f", l.GridTop, l.GridBottom())
+	}
+	if l.RowH < 2*l.BubbleR+1.5 || l.BubbleStep < 2*l.BubbleR+1.5 {
+		t.Fatal("bolhas próximas demais")
+	}
+	for _, name := range []string{"v1", "v9", ""} {
+		if _, ok := answersheet.LayoutByName(name); ok {
+			t.Fatalf("versão %q aceita", name)
+		}
+	}
+}
+
+// A coluna 1 enche até 30 questões, depois a 2 e a 3: só as usadas aparecem.
+func TestColumnsFillInOrder(t *testing.T) {
+	l := answersheet.V2
+	for _, c := range []struct{ n, col, row int }{{0, 0, 0}, {29, 0, 29}, {30, 1, 0}, {33, 1, 3}, {60, 2, 0}, {89, 2, 29}} {
+		if s := l.SlotFor(c.n); s.Col != c.col || s.Row != c.row {
+			t.Fatalf("questão %d: coluna %d linha %d, quer %d/%d", c.n+1, s.Col, s.Row, c.col, c.row)
 		}
 	}
 }

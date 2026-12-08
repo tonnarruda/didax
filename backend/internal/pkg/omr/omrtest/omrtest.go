@@ -13,6 +13,8 @@ import (
 	"github.com/makiuchi-d/gozxing"
 	"github.com/makiuchi-d/gozxing/qrcode"
 
+	"github.com/tonnarruda/didax/backend/internal/domain/answersheet"
+	"github.com/tonnarruda/didax/backend/internal/domain/question"
 	"github.com/tonnarruda/didax/backend/internal/pkg/omr"
 )
 
@@ -75,12 +77,17 @@ func Render(tpl omr.Template, qrText string, marks map[Key]Mark, pxPerMM float64
 			}
 		}
 	}
-	// "Texto" do cabeçalho: traços curtos escuros.
+	// "Texto" do cabeçalho: traços curtos escuros, ao lado do QR. Com o QR à
+	// direita (v1) ocupa x 22–150; com o QR à esquerda (v2), começa depois dele.
 	r := rand.New(rand.NewSource(7))
+	textX0, textX1 := 22.0, 150.0
+	if qrRight := tpl.QRCenter.X + tpl.QRSize/2; tpl.QRCenter.X < tpl.Width/2 {
+		textX0, textX1 = qrRight+6, 188
+	}
 	for line := 0; line < 5; line++ {
 		y := 22 + float64(line)*6
-		x := 22.0
-		for x < 150 {
+		x := textX0
+		for x < textX1 {
 			wd := 1 + r.Float64()*3
 			rect(x, y, x+wd, y+2.2, 40)
 			x += wd + 0.6 + r.Float64()*1.2
@@ -332,21 +339,12 @@ func apply(h [9]float64, p omr.Point) omr.Point {
 	return omr.Point{X: (h[0]*p.X + h[1]*p.Y + h[2]) / w, Y: (h[3]*p.X + h[4]*p.Y + h[5]) / w}
 }
 
-// LayoutV1 monta o template do layout v1 do Didax com n questões de opts
-// alternativas cada (mesma geometria de domain/answersheet).
-func LayoutV1(n, opts int) omr.Template {
-	tpl := omr.Template{
-		Width: 210, Height: 297, MarkerSize: 8,
-		Markers:  [4]omr.Point{{X: 14, Y: 14}, {X: 196, Y: 14}, {X: 196, Y: 283}, {X: 14, Y: 283}},
-		QRCenter: omr.Point{X: 177, Y: 37}, QRSize: 30,
+// Layout monta o template da folha do Didax (geometria de
+// domain/answersheet) com n questões de opts alternativas cada.
+func Layout(n, opts int) omr.Template {
+	items := make([]answersheet.Item, n)
+	for i := range items {
+		items[i] = answersheet.Item{ItemIndex: i, Type: question.TypeMCQ, Choices: opts}
 	}
-	cols := []float64{22, 81, 140}
-	for i := 0; i < n; i++ {
-		col, row := i/25, i%25
-		y := 62 + float64(row)*8 + 4
-		for k := 0; k < opts; k++ {
-			tpl.Bubbles = append(tpl.Bubbles, omr.Bubble{Item: i, Option: k, Center: omr.Point{X: cols[col] + 12 + 7*float64(k), Y: y}, R: 2.5})
-		}
-	}
-	return tpl
+	return answersheet.V2.Template(items)
 }

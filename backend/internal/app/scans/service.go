@@ -21,6 +21,7 @@ import (
 	"github.com/tonnarruda/didax/backend/internal/domain/classroom"
 	"github.com/tonnarruda/didax/backend/internal/domain/correction"
 	"github.com/tonnarruda/didax/backend/internal/domain/lessonplan"
+	"github.com/tonnarruda/didax/backend/internal/domain/school"
 	"github.com/tonnarruda/didax/backend/internal/pkg/sys"
 	"github.com/tonnarruda/didax/backend/internal/ports"
 )
@@ -42,6 +43,7 @@ type Service struct {
 	clock       sys.Clock
 	ids         sys.IDGen
 	tokenKey    []byte
+	schools     SchoolFinder
 	log         *slog.Logger
 
 	wake     chan struct{}
@@ -55,6 +57,17 @@ func New(sheets ports.AnswerSheetRepository, repo ports.ScanRepository, assessme
 	return &Service{sheets: sheets, repo: repo, assessments: assessments, classes: classes, store: store,
 		committer: committer, clock: clock, ids: ids, tokenKey: tokenKey, log: slog.New(slog.DiscardHandler),
 		wake: make(chan struct{}, 1)}
+}
+
+// SchoolFinder acha a escola, para o nome no cabeçalho da folha.
+type SchoolFinder interface {
+	FindSchool(ctx context.Context, id string) (*school.School, error)
+}
+
+// WithSchools liga o nome da escola no cabeçalho da folha (opcional).
+func (s *Service) WithSchools(f SchoolFinder) *Service {
+	s.schools = f
+	return s
 }
 
 // WithLogger liga o log do worker.
@@ -163,7 +176,7 @@ func (s *Service) Sheets(ctx context.Context, actor lessonplan.Actor, assessment
 		case sh == nil:
 			sh = &answersheet.Sheet{ID: s.ids.NewID("sht"), TenantID: actor.TenantID, OwnerID: actor.UserID,
 				AssessmentID: asm.ID, ClassID: class.ID, StudentID: st.ID, StudentName: st.Name,
-				Nonce: s.ids.NewID("n"), Layout: answersheet.LayoutV1, Items: items, CreatedAt: now, UpdatedAt: now}
+				Nonce: s.ids.NewID("n"), Layout: answersheet.DefaultLayout, Items: items, CreatedAt: now, UpdatedAt: now}
 			sh.TokenHash = answersheet.HashToken(answersheet.Token(s.tokenKey, sh.ID, sh.Nonce))
 			if err := s.sheets.InsertAnswerSheet(ctx, sh); err != nil {
 				if lessonplan.CodeOf(err) != lessonplan.CodeConflict {
@@ -180,11 +193,13 @@ func (s *Service) Sheets(ctx context.Context, actor lessonplan.Actor, assessment
 					}
 				}
 			}
-		case !answersheet.SameItems(sh.Items, items) || sh.ClassID != class.ID || sh.StudentName != st.Name:
-			if !answersheet.SameItems(sh.Items, items) {
+		case !answersheet.SameItems(sh.Items, items) || sh.Layout != answersheet.DefaultLayout || sh.ClassID != class.ID || sh.StudentName != st.Name:
+			if !answersheet.SameItems(sh.Items, items) || sh.Layout != answersheet.DefaultLayout {
+				// Questões mudaram, ou a folha é de uma versão antiga: QR novo
+				// e a versão atual. A folha impressa antes deixa de valer.
 				sh.Nonce = s.ids.NewID("n")
 				sh.TokenHash = answersheet.HashToken(answersheet.Token(s.tokenKey, sh.ID, sh.Nonce))
-				sh.Items = items
+				sh.Items, sh.Layout = items, answersheet.DefaultLayout
 			}
 			sh.ClassID, sh.StudentName, sh.UpdatedAt = class.ID, st.Name, now
 			if err := s.sheets.UpdateAnswerSheet(ctx, sh); err != nil {

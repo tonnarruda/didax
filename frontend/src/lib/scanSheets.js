@@ -27,6 +27,7 @@ const reasons = {
   student_removed: 'O aluno da folha não está mais na turma ou não recebe esta avaliação.',
   no_markers: 'Não achei os 4 quadrados pretos dos cantos. Fotografe a folha inteira, sem cortar os cantos.',
   layout_changed: 'A prova mudou depois da impressão. Baixe e imprima as folhas de novo.',
+  old_sheet_version: 'Folha de um modelo antigo, que não é mais lido. Baixe e imprima as folhas de novo.',
   unsupported_image: 'Arquivo não suportado.',
   pdf_page_without_image: 'Página do PDF sem imagem: envie o PDF do scanner ou fotos.',
   blurry: 'Foto tremida: confira a leitura antes de lançar.',

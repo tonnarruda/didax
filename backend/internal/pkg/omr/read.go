@@ -43,33 +43,55 @@ func Read(im *Image, tpl Template, qrCenter Point) (*Result, error) {
 	if len(quads) == 0 {
 		return nil, ErrNoMarkers
 	}
+	// Fica o quadrilátero (e a rotação) em que o QR cai mais perto de onde o
+	// template diz, entre os maiores. Ficar com o primeiro que passasse no
+	// limite aceitava uma mancha da mesa no lugar de uma marca quando o QR
+	// fica longe dela (layout v2, QR à esquerda): a folha saía deslocada e a
+	// bolha vizinha era lida com confiança.
 	var (
 		best    homography
 		bestQ   quad
 		found   bool
 		bestErr = math.Inf(1)
 	)
+	imgArea := float64(g.Rect.Dx() * g.Rect.Dy())
 	for qi, q := range quads {
 		if qi >= 20 {
 			break
 		}
+		// A folha tem de estar inteira na foto e ocupar boa parte dela: um
+		// quadrilátero pequeno (quadradinhos do QR, traços do cabeçalho) não
+		// é o das marcas, mesmo que o QR caia no lugar.
+		if q.area < 0.08*imgArea {
+			continue
+		}
 		short := math.Min(dist(q.pts[0], q.pts[1]), dist(q.pts[1], q.pts[2]))
 		for s := 0; s < 4; s++ {
 			var dst [4]Point
+			var blobs [4]blob
 			for i := 0; i < 4; i++ {
-				dst[i] = q.pts[(i+s)%4]
+				dst[i], blobs[i] = q.pts[(i+s)%4], q.blobs[(i+s)%4]
 			}
 			h, err := solveHomography(tpl.Markers, dst)
 			if err != nil {
 				continue
 			}
-			e := dist(h.apply(tpl.QRCenter), qrCenter)
-			if e < bestErr && e < 0.12*short {
+			// Cada marca precisa ter o tamanho que a homografia prevê para
+			// ela naquele canto.
+			sizeOK := true
+			for i := 0; i < 4; i++ {
+				want := tpl.MarkerSize * pxPerMM(h, tpl.Markers[i])
+				if r := math.Sqrt(float64(blobs[i].area)) / want; r < 0.55 || r > 1.8 {
+					sizeOK = false
+				}
+			}
+			if !sizeOK {
+				continue
+			}
+			e := dist(h.apply(tpl.QRCenter), qrCenter) / short
+			if e < 0.12 && e < bestErr {
 				best, bestQ, bestErr, found = h, q, e, true
 			}
-		}
-		if found {
-			break
 		}
 	}
 	if !found {

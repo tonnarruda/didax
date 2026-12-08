@@ -160,6 +160,23 @@ func markerCandidates(g *image.Gray, labels []int32, blobs []blob) []blob {
 		_ = h
 		out = append(out, b)
 	}
+	// Marca de canto é tinta preta. Mancha cinza (a mesa aparecendo na borda
+	// da foto) passa nos testes de forma, mas não na escuridão: fica de fora
+	// tudo o que estiver mais perto do papel que da região mais escura.
+	if len(out) > 0 {
+		darkest := math.Inf(1)
+		for _, b := range out {
+			darkest = math.Min(darkest, b.meanGray())
+		}
+		limit := darkest + 0.35*(255-darkest)
+		kept := out[:0]
+		for _, b := range out {
+			if b.meanGray() <= limit {
+				kept = append(kept, b)
+			}
+		}
+		out = kept
+	}
 	sort.Slice(out, func(i, j int) bool { return out[i].area > out[j].area })
 	if len(out) > 12 {
 		out = out[:12]
