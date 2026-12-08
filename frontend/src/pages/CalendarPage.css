@@ -441,6 +441,14 @@
   .cal-month {
     overflow-x: auto;
   }
+  /* Cabeçalho, dia inteiro e corpo com a largura das 7 colunas: só a semana
+     inteira rola de lado. Sem isso o corpo (que tem rolagem vertical própria)
+     rolava sozinho e as colunas saíam de baixo dos dias (QA 07/12/2026). */
+  .cal-week__head,
+  .cal-week__allday,
+  .cal-week__body {
+    min-width: calc(44px + 7 * 44px);
+  }
   .cal-month__cell {
     min-height: 84px;
   }
@@ -452,4 +460,13 @@
 /* Link com cara de botão ("Abrir plano") não herda o sublinhado dos links. */
 .cal-page a.btn {
   text-decoration: none;
+}
+
+/* Tela estreita: o mês desce para baixo das setas e de "Hoje", e "Novo
+   evento" para baixo de Semana/Mês, em vez de passar da borda. */
+@media (max-width: 900px) {
+  .cal-toolbar__nav,
+  .cal-toolbar__actions {
+    flex-wrap: wrap;
+  }
 }
