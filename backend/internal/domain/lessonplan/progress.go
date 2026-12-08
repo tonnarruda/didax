@@ -1,6 +1,9 @@
 package lessonplan
 
-import "context"
+import (
+	"context"
+	"sync"
+)
 
 // Progresso da geração (P2.4): o adaptador de IA avisa cada seção do plano
 // assim que o modelo começa a escrevê-la, e a rota HTTP repassa ao navegador.
@@ -57,4 +60,39 @@ func ReportRetry(ctx context.Context) {
 	if fn, ok := ctx.Value(itemProgressKey{}).(ItemProgressFunc); ok && fn != nil {
 		fn(ItemProgress{Retry: true})
 	}
+}
+
+// SplitItemProgress divide o progresso por item entre n partes geradas em
+// paralelo (lotes de questões). Cada contexto devolvido avisa só a sua parte;
+// quem ouve o contexto original recebe a soma. O recomeço de uma parte zera
+// só a contagem dela: a soma volta um pouco, sem Retry, porque as outras
+// partes continuam valendo. Sem ouvinte, devolve n cópias de ctx.
+func SplitItemProgress(ctx context.Context, n int) []context.Context {
+	out := make([]context.Context, n)
+	parent, ok := ctx.Value(itemProgressKey{}).(ItemProgressFunc)
+	if !ok || parent == nil {
+		for i := range out {
+			out[i] = ctx
+		}
+		return out
+	}
+	var mu sync.Mutex
+	done := make([]int, n)
+	for i := range out {
+		out[i] = WithItemProgress(ctx, func(p ItemProgress) {
+			mu.Lock()
+			defer mu.Unlock()
+			if p.Retry {
+				done[i] = 0
+			} else {
+				done[i] = max(p.Done, 0)
+			}
+			sum := 0
+			for _, d := range done {
+				sum += d
+			}
+			parent(ItemProgress{Done: sum})
+		})
+	}
+	return out
 }
