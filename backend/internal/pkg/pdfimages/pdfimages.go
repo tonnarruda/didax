@@ -1,6 +1,7 @@
-// Package pdfimages tira de cada página de um PDF a imagem que o scanner (ou
-// o app de digitalização) embutiu nela (SPEC-021 SC-11). Não rasteriza PDF
-// vetorial: isso exigiria biblioteca nativa (MuPDF).
+// Package pdfimages transforma cada página de um PDF numa imagem para o
+// leitor (SPEC-021 SC-11). A página é renderizada pelo PDFium (render.go), o
+// que cobre PDF de scanner e PDF vetorial preenchido num editor; se a
+// renderização falhar, vale a imagem que o scanner embutiu na página.
 package pdfimages
 
 import (
@@ -37,8 +38,8 @@ var (
 	ErrInvalidPDF = errors.New("PDF inválido ou corrompido")
 	// ErrEncrypted: PDF protegido por senha.
 	ErrEncrypted = errors.New("PDF protegido por senha: envie sem senha")
-	// ErrNoImage: página sem imagem embutida.
-	ErrNoImage = errors.New("página sem imagem: envie o PDF do scanner ou fotos")
+	// ErrNoImage: página que não deu para renderizar e sem imagem embutida.
+	ErrNoImage = errors.New("página do PDF ilegível: envie o PDF do scanner ou fotos")
 	// ErrImageFormat: a imagem da página está num formato que o leitor não lê.
 	ErrImageFormat = errors.New("imagem da página em formato não suportado (use JPEG ou PNG no scanner)")
 )
@@ -73,8 +74,13 @@ func Pages(data []byte, maxPages int) (pages []Page, err error) {
 	if maxPages > 0 && ctx.PageCount > maxPages {
 		return nil, fmt.Errorf("PDF com %d páginas: o limite é %d por arquivo", ctx.PageCount, maxPages)
 	}
+	rendered, rerr2 := renderPages(data)
 	pages = make([]Page, 0, ctx.PageCount)
 	for n := 1; n <= ctx.PageCount; n++ {
+		if rerr2 == nil && n <= len(rendered) && rendered[n-1].Err == nil {
+			pages = append(pages, rendered[n-1])
+			continue
+		}
 		pages = append(pages, pageImage(ctx, n))
 	}
 	return pages, nil

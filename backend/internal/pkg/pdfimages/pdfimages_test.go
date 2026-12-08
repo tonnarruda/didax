@@ -48,6 +48,8 @@ func scannerPDF(t *testing.T) []byte {
 	return buf.Bytes()
 }
 
+// Toda página é renderizada (PDFium) em A4 a RenderDPI: a do scanner e a
+// vetorial (texto), que antes ficava sem imagem.
 func TestPages(t *testing.T) {
 	pages, err := pdfimages.Pages(scannerPDF(t), 10)
 	if err != nil {
@@ -56,18 +58,16 @@ func TestPages(t *testing.T) {
 	if len(pages) != 3 {
 		t.Fatalf("%d páginas", len(pages))
 	}
-	for i, wantW := range []int{300, 600} {
-		p := pages[i]
+	dpi := float64(pdfimages.RenderDPI)
+	wantW := int(210 / 25.4 * dpi)
+	for i, p := range pages {
 		if p.Err != nil || p.Number != i+1 || p.ContentType != "image/jpeg" {
 			t.Fatalf("página %d: %+v", i+1, p)
 		}
 		cfg, err := jpeg.DecodeConfig(bytes.NewReader(p.Data))
-		if err != nil || cfg.Width != wantW {
-			t.Fatalf("página %d: largura %d, quer %d (%v)", i+1, cfg.Width, wantW, err)
+		if err != nil || cfg.Width < wantW-2 || cfg.Width > wantW+2 {
+			t.Fatalf("página %d: largura %d, quer ~%d (%v)", i+1, cfg.Width, wantW, err)
 		}
-	}
-	if !errors.Is(pages[2].Err, pdfimages.ErrNoImage) || pages[2].Number != 3 {
-		t.Fatalf("página 3: %+v", pages[2])
 	}
 }
 

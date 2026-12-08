@@ -26,6 +26,10 @@
 - [x] Leitor: melhor quadrilátero (não o primeiro), só manchas pretas como marca, área mínima e escala das marcas conferidas
 - [x] Teste de taxa da v2 (20 folhas na suíte; 100 folhas avulso: 0 erradas, 0 perdidas)
 
+## F6 · PDF vetorial (08/12/2026)
+- [x] Páginas do PDF renderizadas pelo PDFium (WebAssembly, sem cgo, sem acesso ao disco), com anotações e formulários; extração da imagem embutida como reserva
+- [x] Teste: folha v2 real preenchida como desenho vetorial é lida (QR, aluno e respostas)
+
 ## F4 · Verificação
 - [x] Testes de domínio, OMR sintético, serviço e HTTP
 - [x] Smoke no navegador (07/12/2026, API local, folhas sintéticas): folhas baixadas, 3 fotos enviadas, 2 notas lançadas direto (uma de cabeça para baixo), 1 revisada (X leve e duas marcadas) e lançada; notas conferidas; lote em 375 px sem rolagem horizontal. Sem evidência anotada por caso: falta a rodada de QA formal
