@@ -43,6 +43,7 @@ import (
 	"github.com/tonnarruda/didax/backend/internal/app/quizzes"
 	apprecovery "github.com/tonnarruda/didax/backend/internal/app/recovery"
 	"github.com/tonnarruda/didax/backend/internal/app/reports"
+	"github.com/tonnarruda/didax/backend/internal/app/scans"
 	appsettings "github.com/tonnarruda/didax/backend/internal/app/settings"
 	"github.com/tonnarruda/didax/backend/internal/app/terms"
 	"github.com/tonnarruda/didax/backend/internal/domain/access"
@@ -68,6 +69,7 @@ type Server struct {
 	fluency       *fluency.Service
 	quizzes       *quizzes.Service
 	live          *applive.Service
+	scans         *scans.Service
 	reports       *reports.Service
 	library       *library.Service
 	aichat        *aichat.Service
@@ -127,7 +129,9 @@ type Deps struct {
 	// Quizzes é o quiz ao vivo enquanto documento (SPEC-020); opcional.
 	Quizzes *quizzes.Service
 	// Live é a partida do quiz ao vivo (SPEC-020); opcional.
-	Live          *applive.Service
+	Live *applive.Service
+	// Scans é a folha de respostas com QR (SPEC-021); opcional.
+	Scans         *scans.Service
 	Reports       *reports.Service
 	Library       *library.Service
 	AIChat        *aichat.Service
@@ -166,7 +170,7 @@ func NewServer(deps Deps, auth Authenticator, log *slog.Logger, catalog *bncc.Ca
 	return &Server{
 		svc: deps.Plans, classes: deps.Classes, settings: deps.Settings,
 		calendar: deps.Calendar, questions: deps.Questions, assessments: deps.Assessments,
-		materials: deps.Materials, corrections: deps.Corrections, fluency: deps.Fluency, quizzes: deps.Quizzes, live: deps.Live,
+		materials: deps.Materials, corrections: deps.Corrections, fluency: deps.Fluency, quizzes: deps.Quizzes, live: deps.Live, scans: deps.Scans,
 		reports: deps.Reports, library: deps.Library, aichat: deps.AIChat,
 		home: deps.Home, notifications: deps.Notifications, identity: deps.Identity,
 		backoffice: deps.Backoffice, terms: deps.Terms, gradebook: deps.Gradebook,
@@ -411,6 +415,17 @@ func (s *Server) Handler() http.Handler {
 	authed.HandleFunc("POST /v1/corrections/{id}/auto-grade", s.autoGradeCorrection)
 	authed.HandleFunc("POST /v1/corrections/{id}/ai/feedback", s.limitAI(usage.FeatureFeedback, s.suggestCorrectionFeedback))
 	authed.HandleFunc("GET /v1/corrections/{id}/attachments/{idx}", s.getCorrectionAttachment)
+
+	// Folha de respostas com QR (SPEC-021).
+	authed.HandleFunc("GET /v1/assessments/{id}/answer-sheets.pdf", s.answerSheetsPDF)
+	authed.HandleFunc("POST /v1/assessments/{id}/scan-batches", s.createScanBatch)
+	authed.HandleFunc("GET /v1/assessments/{id}/scan-batches", s.listScanBatches)
+	authed.HandleFunc("GET /v1/scan-batches/{id}", s.getScanBatch)
+	authed.HandleFunc("POST /v1/scan-batches/{id}/files", s.addScanFile)
+	authed.HandleFunc("GET /v1/scan-pages/{id}/image", s.getScanPageImage)
+	authed.HandleFunc("POST /v1/scan-pages/{id}/review", s.reviewScanPage)
+	authed.HandleFunc("POST /v1/scan-pages/{id}/reprocess", s.reprocessScanPage)
+	authed.HandleFunc("DELETE /v1/scan-pages/{id}", s.discardScanPage)
 
 	authed.HandleFunc("POST /v1/fluency-tasks", s.createFluencyTask)
 	authed.HandleFunc("GET /v1/fluency-tasks", s.listFluencyTasks)

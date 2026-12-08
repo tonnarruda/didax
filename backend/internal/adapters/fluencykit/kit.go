@@ -3,12 +3,9 @@ package fluencykit
 import (
 	"bytes"
 	"context"
-	"crypto/aes"
-	"crypto/cipher"
 	"crypto/rand"
 	"encoding/hex"
 	"fmt"
-	"io"
 	"io/fs"
 	"os"
 	"path/filepath"
@@ -17,11 +14,10 @@ import (
 	"unicode/utf8"
 
 	"github.com/tonnarruda/didax/backend/internal/domain/fluency"
+	"github.com/tonnarruda/didax/backend/internal/pkg/blobcrypt"
 	"github.com/tonnarruda/didax/backend/internal/pkg/blobkey"
 	"github.com/tonnarruda/didax/backend/internal/ports"
 )
-
-const blobMagic = "DXB1"
 
 // LocalStorage grava blobs cifrados em disco (0600). Substitui o armazenamento
 // em claro usado para áudio de menor e scans de prova.
@@ -91,13 +87,7 @@ func readBlobKeyFile(path string) ([]byte, bool, error) {
 	return decoded, true, nil
 }
 
-func decodeBlobKeyHex(hexKey string) ([]byte, error) {
-	b, err := hex.DecodeString(strings.TrimSpace(hexKey))
-	if err != nil || len(b) != 32 {
-		return nil, fmt.Errorf("BLOB_ENCRYPTION_KEY deve ser 32 bytes em hex")
-	}
-	return b, nil
-}
+func decodeBlobKeyHex(hexKey string) ([]byte, error) { return blobcrypt.ParseKeyHex(hexKey) }
 
 func (s *LocalStorage) resolve(key string) (string, error) {
 	rel, err := blobkey.Safe(key)
@@ -205,43 +195,9 @@ func (s *LocalStorage) purge(match func(fs.FileInfo) bool) ([]string, error) {
 	return keys, err
 }
 
-func seal(key, plain []byte) ([]byte, error) {
-	block, err := aes.NewCipher(key)
-	if err != nil {
-		return nil, err
-	}
-	gcm, err := cipher.NewGCM(block)
-	if err != nil {
-		return nil, err
-	}
-	nonce := make([]byte, gcm.NonceSize())
-	if _, err := io.ReadFull(rand.Reader, nonce); err != nil {
-		return nil, err
-	}
-	out := append([]byte(blobMagic), nonce...)
-	return gcm.Seal(out, nonce, plain, nil), nil
-}
+func seal(key, plain []byte) ([]byte, error) { return blobcrypt.Seal(key, plain) }
 
-func open(key, raw []byte) ([]byte, error) {
-	if !bytes.HasPrefix(raw, []byte(blobMagic)) {
-		return raw, nil
-	}
-	block, err := aes.NewCipher(key)
-	if err != nil {
-		return nil, err
-	}
-	gcm, err := cipher.NewGCM(block)
-	if err != nil {
-		return nil, err
-	}
-	rest := raw[len(blobMagic):]
-	ns := gcm.NonceSize()
-	if len(rest) < ns {
-		return nil, fmt.Errorf("blob corrompido")
-	}
-	nonce, ct := rest[:ns], rest[ns:]
-	return gcm.Open(nil, nonce, ct, nil)
-}
+func open(key, raw []byte) ([]byte, error) { return blobcrypt.Open(key, raw) }
 
 func sniffAudioContentType(data []byte) string {
 	if len(data) >= 12 && string(data[0:4]) == "RIFF" && string(data[8:12]) == "WAVE" {

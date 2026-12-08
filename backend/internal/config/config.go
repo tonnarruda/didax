@@ -5,6 +5,7 @@
 package config
 
 import (
+	"encoding/hex"
 	"errors"
 	"fmt"
 	"log/slog"
@@ -71,6 +72,21 @@ type Config struct {
 	TrashTTL      time.Duration
 	PurgeInterval time.Duration
 
+	// Armazenamento de objetos (Cloudflare R2, SPEC-021 F0). Vazio: disco
+	// local, que é efêmero no Render.
+	R2AccountID       string
+	R2Endpoint        string
+	R2AccessKeyID     string
+	R2SecretAccessKey string
+	R2Bucket          string
+	// BlobEncryptionKey cifra scans e áudios (32 bytes em hex).
+	BlobEncryptionKey string
+	// SheetTokenKey assina o token do QR das folhas de resposta (SPEC-021
+	// SC-03). Opcional: vazia, a API usa a chave guardada no banco
+	// (app_secrets), gerada na primeira subida. Trocar a chave invalida as
+	// folhas já impressas.
+	SheetTokenKey string
+
 	LogLevel slog.Level
 }
 
@@ -109,6 +125,13 @@ func Load() (Config, error) {
 		TrashTTL:                envDuration("TRASH_TTL", 30*24*time.Hour),
 		PurgeInterval:           envDuration("PURGE_INTERVAL", time.Hour),
 		LogLevel:                envLogLevel("LOG_LEVEL", slog.LevelInfo),
+		R2AccountID:             env("R2_ACCOUNT_ID", ""),
+		R2Endpoint:              env("R2_ENDPOINT", ""),
+		R2AccessKeyID:           env("R2_ACCESS_KEY_ID", ""),
+		R2SecretAccessKey:       env("R2_SECRET_ACCESS_KEY", ""),
+		R2Bucket:                env("R2_BUCKET", ""),
+		BlobEncryptionKey:       env("BLOB_ENCRYPTION_KEY", ""),
+		SheetTokenKey:           env("SHEET_TOKEN_KEY", ""),
 	}
 
 	var problems []string
@@ -186,10 +209,32 @@ func Load() (Config, error) {
 		problems = append(problems, "AI_SCHOOL_QUOTA_WINDOW precisa ser positivo")
 	}
 
+	if c.UseObjectStorage() {
+		if c.R2Bucket == "" || c.R2AccessKeyID == "" || c.R2SecretAccessKey == "" || (c.R2AccountID == "" && c.R2Endpoint == "") {
+			problems = append(problems, "R2 incompleto: defina R2_BUCKET, R2_ACCESS_KEY_ID, R2_SECRET_ACCESS_KEY e R2_ACCOUNT_ID (ou R2_ENDPOINT)")
+		}
+		if !validHexKey(c.BlobEncryptionKey) {
+			problems = append(problems, "BLOB_ENCRYPTION_KEY (32 bytes em hex) é obrigatória com R2")
+		}
+	}
+	if c.SheetTokenKey != "" && !validHexKey(c.SheetTokenKey) {
+		problems = append(problems, "SHEET_TOKEN_KEY deve ser 32 bytes em hex")
+	}
+
 	if len(problems) > 0 {
 		return Config{}, errors.New("configuração inválida:\n  - " + strings.Join(problems, "\n  - "))
 	}
 	return c, nil
+}
+
+// UseObjectStorage diz se algum R2_* foi definido: aí todos são exigidos.
+func (c Config) UseObjectStorage() bool {
+	return c.R2AccountID != "" || c.R2Endpoint != "" || c.R2AccessKeyID != "" || c.R2SecretAccessKey != "" || c.R2Bucket != ""
+}
+
+func validHexKey(v string) bool {
+	b, err := hex.DecodeString(strings.TrimSpace(v))
+	return err == nil && len(b) == 32
 }
 
 // IsProduction indica ENV=production ou prod (fail-closed para docs e DevAuth).

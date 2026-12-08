@@ -4,6 +4,8 @@ package main
 import (
 	"context"
 	"crypto/ed25519"
+	"crypto/rand"
+	"encoding/hex"
 	"errors"
 	"fmt"
 	"log/slog"
@@ -18,6 +20,7 @@ import (
 	"github.com/tonnarruda/didax/backend/internal/adapters/bncc"
 	"github.com/tonnarruda/didax/backend/internal/adapters/fluencykit"
 	mongoadapter "github.com/tonnarruda/didax/backend/internal/adapters/mongo"
+	"github.com/tonnarruda/didax/backend/internal/adapters/objectstore"
 	"github.com/tonnarruda/didax/backend/internal/app/aichat"
 	appanalytics "github.com/tonnarruda/didax/backend/internal/app/analytics"
 	"github.com/tonnarruda/didax/backend/internal/app/assessments"
@@ -45,6 +48,7 @@ import (
 	"github.com/tonnarruda/didax/backend/internal/app/quizzes"
 	apprecovery "github.com/tonnarruda/didax/backend/internal/app/recovery"
 	"github.com/tonnarruda/didax/backend/internal/app/reports"
+	appscans "github.com/tonnarruda/didax/backend/internal/app/scans"
 	appsettings "github.com/tonnarruda/didax/backend/internal/app/settings"
 	"github.com/tonnarruda/didax/backend/internal/app/terms"
 	"github.com/tonnarruda/didax/backend/internal/config"
@@ -52,6 +56,7 @@ import (
 	"github.com/tonnarruda/didax/backend/internal/domain/lessonplan"
 	"github.com/tonnarruda/didax/backend/internal/domain/school"
 	"github.com/tonnarruda/didax/backend/internal/httpapi"
+	"github.com/tonnarruda/didax/backend/internal/pkg/blobcrypt"
 	"github.com/tonnarruda/didax/backend/internal/pkg/edjwt"
 	"github.com/tonnarruda/didax/backend/internal/pkg/reqid"
 	"github.com/tonnarruda/didax/backend/internal/pkg/sys"
@@ -226,7 +231,7 @@ func runWithContext(rootCtx context.Context) error {
 	// Prova com envio não pode mudar questão, gabarito nem pontos (A7).
 	assessmentsSvc.WithSubmissions(correctionRepo)
 	materialsSvc := materials.New(materialRepo, contentAI, clock, ids).WithClasses(classRepo).WithPlans(repo)
-	scanStore, err := fluencykit.NewLocalStorage("data/correction-scans")
+	scanStore, err := newBlobStore(cfg, "correction-scans", "data/correction-scans")
 	if err != nil {
 		return fmt.Errorf("storage de scans de correção: %w", err)
 	}
@@ -261,6 +266,11 @@ func runWithContext(rootCtx context.Context) error {
 		termsSvc.WithAudit(historySvc)
 		gradebookSvc.WithAudit(historySvc)
 		classesSvc.WithAudit(historySvc)
+	}
+	// Folha de respostas com QR (SPEC-021): lida por um worker na própria API.
+	scansSvc, err := buildScans(rootCtx, cfg, repo, assessmentRepo, classRepo, scanStore, correctionsSvc, clock, ids, log)
+	if err != nil {
+		return err
 	}
 	reportsSvc := reports.New(correctionRepo, assessmentRepo, classRepo).WithClock(clock.Now)
 	// Serviço único de indicadores (F1-08): dashboards, relatórios e PDF.
@@ -299,7 +309,7 @@ func runWithContext(rootCtx context.Context) error {
 	if !ok {
 		return fmt.Errorf("repositório sem suporte a fluência")
 	}
-	audioStore, err := fluencykit.NewLocalStorage("data/fluency-audio")
+	audioStore, err := newBlobStore(cfg, "fluency-audio", "data/fluency-audio")
 	if err != nil {
 		return fmt.Errorf("storage de áudio de fluência: %w", err)
 	}
@@ -494,7 +504,7 @@ func runWithContext(rootCtx context.Context) error {
 		Plans: svc, Classes: classesSvc, Settings: settingsSvc, Calendar: calendarSvc,
 		Questions: questionsSvc, Assessments: assessmentsSvc,
 		Materials: materialsSvc, Corrections: correctionsSvc, Fluency: fluencySvc,
-		Quizzes: quizzesSvc, Live: liveSvc,
+		Quizzes: quizzesSvc, Live: liveSvc, Scans: scansSvc,
 		Reports: reportsSvc, Library: librarySvc, AIChat: aichatSvc,
 		Home: homeSvc, Notifications: notificationsSvc, Identity: idsvc,
 		Backoffice: backofficeSvc, Terms: termsSvc, Gradebook: gradebookSvc,
@@ -532,6 +542,7 @@ func runWithContext(rootCtx context.Context) error {
 	go runPurgeJob(rootCtx, svc, cfg.PurgeInterval, log)
 	go runBlobPurgeJob(rootCtx, audioStore, scanStore, fluencySvc, correctionsSvc, cfg.PurgeInterval, log)
 	go runLivePurgeJob(rootCtx, liveSvc, cfg.PurgeInterval, log)
+	go scansSvc.Run(rootCtx)
 
 	errCh := make(chan error, 1)
 	go func() {
@@ -767,8 +778,75 @@ func runLivePurgeJob(ctx context.Context, svc *applive.Service, interval time.Du
 
 const fluencyAudioRetention = 90 * 24 * time.Hour
 
+func buildScans(ctx context.Context, cfg config.Config, repo ports.Repository, assessments ports.AssessmentRepository, classes ports.ClassRepository,
+	store ports.BlobStorage, committer appscans.Committer, clock sys.Clock, ids sys.IDGen, log *slog.Logger) (*appscans.Service, error) {
+	sheets, ok := repo.(ports.AnswerSheetRepository)
+	if !ok {
+		return nil, fmt.Errorf("repositório sem suporte a folhas de resposta")
+	}
+	scanRepo, ok := repo.(ports.ScanRepository)
+	if !ok {
+		return nil, fmt.Errorf("repositório sem suporte a leitura de folhas")
+	}
+	key, err := sheetKey(ctx, cfg, repo)
+	if err != nil {
+		return nil, err
+	}
+	return appscans.New(sheets, scanRepo, assessments, classes, store, committer, clock, ids, key).WithLogger(log), nil
+}
+
+// sheetKey escolhe a chave do QR das folhas (SPEC-021 SC-03): SHEET_TOKEN_KEY
+// quando definida; senão, a guardada no banco, gerada na primeira subida.
+// Trocar a chave invalida as folhas já impressas.
+func sheetKey(ctx context.Context, cfg config.Config, repo ports.Repository) ([]byte, error) {
+	if cfg.SheetTokenKey != "" {
+		k, err := hex.DecodeString(cfg.SheetTokenKey)
+		if err != nil {
+			return nil, fmt.Errorf("SHEET_TOKEN_KEY: %w", err)
+		}
+		return k, nil
+	}
+	store, ok := repo.(ports.SheetKeyStore)
+	if !ok {
+		return nil, fmt.Errorf("repositório sem suporte à chave das folhas")
+	}
+	candidate := make([]byte, 32)
+	if _, err := rand.Read(candidate); err != nil {
+		return nil, err
+	}
+	return store.LoadOrCreateSheetKey(ctx, candidate)
+}
+
+// purgeableStore é o armazenamento de blobs com retenção: disco local ou R2.
+type purgeableStore interface {
+	ports.BlobStorage
+	PurgeOlderThan(context.Context, time.Duration) ([]string, error)
+	PurgeBefore(context.Context, time.Time) ([]string, error)
+}
+
+// newBlobStore escolhe o R2 quando configurado (SPEC-021 F0); senão, o disco
+// local, que o Render apaga a cada deploy.
+func newBlobStore(cfg config.Config, prefix, localDir string) (purgeableStore, error) {
+	if !cfg.UseObjectStorage() {
+		return fluencykit.NewLocalStorage(localDir)
+	}
+	key, err := blobcrypt.ParseKeyHex(cfg.BlobEncryptionKey)
+	if err != nil {
+		return nil, err
+	}
+	endpoint := cfg.R2Endpoint
+	if endpoint == "" {
+		endpoint = objectstore.R2Endpoint(cfg.R2AccountID)
+	}
+	return objectstore.New(objectstore.Config{
+		Endpoint: endpoint, Region: "auto", Bucket: cfg.R2Bucket,
+		AccessKey: cfg.R2AccessKeyID, SecretKey: cfg.R2SecretAccessKey,
+		Prefix: prefix, Key: key,
+	})
+}
+
 // runBlobPurgeJob aplica retenção de áudio (90 dias) e de scans (anos letivos anteriores).
-func runBlobPurgeJob(ctx context.Context, audio, scans *fluencykit.LocalStorage, fluencySvc *appfluency.Service, correctionsSvc *corrections.Service, interval time.Duration, log *slog.Logger) {
+func runBlobPurgeJob(ctx context.Context, audio, scans purgeableStore, fluencySvc *appfluency.Service, correctionsSvc *corrections.Service, interval time.Duration, log *slog.Logger) {
 	if audio == nil && scans == nil {
 		return
 	}

@@ -451,3 +451,25 @@ func TestFluencyCanBeEnabledExplicitly(t *testing.T) {
 		t.Fatal("FLUENCY_ENABLED=true deveria ligar a fluência")
 	}
 }
+
+func TestR2RequiresAllFieldsAndBlobKey(t *testing.T) {
+	t.Setenv("ENV", "test")
+	t.Setenv("ANTHROPIC_API_KEY", "sk-ant-teste")
+	t.Setenv("JWT_PRIVATE_KEY_FILE", "x.pem")
+	t.Setenv("R2_BUCKET", "didax")
+	if _, err := config.Load(); err == nil || !strings.Contains(err.Error(), "R2 incompleto") || !strings.Contains(err.Error(), "BLOB_ENCRYPTION_KEY") {
+		t.Fatalf("R2 parcial deveria recusar, err = %v", err)
+	}
+	t.Setenv("R2_ACCOUNT_ID", "conta")
+	t.Setenv("R2_ACCESS_KEY_ID", "ak")
+	t.Setenv("R2_SECRET_ACCESS_KEY", "sk")
+	t.Setenv("BLOB_ENCRYPTION_KEY", strings.Repeat("ab", 32))
+	c, err := config.Load()
+	if err != nil || !c.UseObjectStorage() {
+		t.Fatalf("R2 completo deveria subir: %v", err)
+	}
+	t.Setenv("SHEET_TOKEN_KEY", "curta")
+	if _, err := config.Load(); err == nil || !strings.Contains(err.Error(), "SHEET_TOKEN_KEY") {
+		t.Fatalf("SHEET_TOKEN_KEY inválida deveria recusar, err = %v", err)
+	}
+}

@@ -25,6 +25,9 @@ var fontFS embed.FS
 
 const family = "manrope"
 
+// FontFamily é a família de fonte dos PDFs, para desenho livre com PDF().
+const FontFamily = family
+
 // Style é o peso da fonte.
 type Style int
 

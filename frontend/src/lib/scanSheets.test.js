@@ -1,0 +1,36 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+
+import { batchSummary, isWorking, optionLabel, reasonText, reviewOrder } from './scanSheets.js'
+
+test('optionLabel: letras, V/F e em branco', () => {
+  assert.equal(optionLabel('mcq', 0), 'A')
+  assert.equal(optionLabel('mcq', 4), 'E')
+  assert.equal(optionLabel('true_false', 0), 'V')
+  assert.equal(optionLabel('true_false', 1), 'F')
+  assert.equal(optionLabel('mcq', null), 'Em branco')
+})
+
+test('batchSummary e isWorking', () => {
+  const b = { counts: { committed: 3, needs_review: 1, failed: 1, duplicate: 0, queued: 2, processing: 1 } }
+  assert.equal(batchSummary(b), '3 notas lançadas · 1 para revisar · 1 não lida · 3 na fila')
+  assert.equal(isWorking(b), true)
+  assert.equal(isWorking({ counts: { committed: 1 } }), false)
+  assert.equal(batchSummary({ counts: {} }), 'Nenhuma página')
+})
+
+test('reasonText junta o motivo e o detalhe do servidor', () => {
+  assert.match(reasonText({ reason: 'no_markers' }), /quadrados pretos/)
+  assert.equal(reasonText({ reason: '', message: 'foto acima de 15 MB' }), 'foto acima de 15 MB')
+  assert.match(reasonText({ reason: 'unsupported_image', message: 'foto HEIC' }), /\(foto HEIC\)$/)
+  // QA 07/12/2026 (TC-07): a página de PDF sem imagem repetia o motivo entre parênteses.
+  assert.equal(reasonText({ reason: 'pdf_page_without_image', message: 'página sem imagem: envie o PDF do scanner ou fotos' }),
+    'Página do PDF sem imagem: envie o PDF do scanner ou fotos.')
+})
+
+test('reviewOrder põe as pendentes primeiro', () => {
+  const got = reviewOrder([
+    { item_index: 0, resolved: true }, { item_index: 3, resolved: false }, { item_index: 1, resolved: false },
+  ]).map((a) => a.item_index)
+  assert.deepEqual(got, [1, 3, 0])
+})

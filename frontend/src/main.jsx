@@ -27,6 +27,7 @@ import StudentReportCardPage from './pages/StudentReportCardPage.jsx'
 import MaterialsListPage from './pages/MaterialsListPage.jsx'
 import MaterialEditorPage from './pages/MaterialEditorPage.jsx'
 import CorrectionsPage from './pages/CorrectionsPage.jsx'
+import ScanBatchPage from './pages/ScanBatchPage.jsx'
 import FluencyListPage from './pages/FluencyListPage.jsx'
 import FluencyTaskPage from './pages/FluencyTaskPage.jsx'
 import FluencyAttemptPage from './pages/FluencyAttemptPage.jsx'
@@ -81,6 +82,7 @@ const professorRoutes = [
   { path: 'fluencia/:id/envios/:attemptId', element: <FluencyAttemptPage /> },
   { path: 'fluencia/:id', element: <FluencyTaskPage /> },
   { path: 'correcoes', element: <CorrectionsPage /> },
+  { path: 'correcoes/lotes/:id', element: <ScanBatchPage /> },
   { path: 'relatorios', element: <ReportsPage /> },
   { path: 'diagnostico', element: <DiagnosisPage /> },
   { path: 'gestao', element: <ManagementPage /> },

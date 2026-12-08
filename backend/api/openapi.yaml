@@ -2203,6 +2203,121 @@ paths:
         '200': { description: text/event-stream }
         '404': { $ref: '#/components/responses/NotFound' }
 
+  /assessments/{id}/answer-sheets.pdf:
+    get:
+      tags: [Folha de respostas]
+      summary: Baixar as folhas de resposta com QR da turma (SPEC-021 SC-01 a SC-05)
+      description: |
+        Uma folha por aluno que recebe a avaliação, em ordem alfabética. A folha
+        é criada no primeiro download e reaproveitada nos seguintes (mesmo QR);
+        se as questões objetivas mudaram desde a impressão, ganha QR novo e as
+        folhas antigas passam a ser recusadas. Só o dono da avaliação. Sem
+        `SHEET_TOKEN_KEY` em produção: `500 internal`.
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string } }
+        - { name: class_id, in: query, required: false, description: Obrigatório quando a avaliação tem mais de uma turma., schema: { type: string } }
+      responses:
+        '200': { description: PDF, content: { application/pdf: { schema: { type: string, format: binary } } } }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '422': { description: 'Sem questão objetiva, mais de 75 objetivas, mais de 5 alternativas ou turma sem alunos', content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
+  /assessments/{id}/scan-batches:
+    post:
+      tags: [Folha de respostas]
+      summary: Abrir um lote de folhas para ler (SC-10)
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string } }
+      responses:
+        '201': { description: Lote vazio, content: { application/json: { schema: { $ref: '#/components/schemas/ScanBatch' } } } }
+        '404': { $ref: '#/components/responses/NotFound' }
+    get:
+      tags: [Folha de respostas]
+      summary: Lotes da avaliação, o mais recente primeiro (sem as páginas)
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string } }
+      responses:
+        '200': { description: Lotes, content: { application/json: { schema: { type: object, properties: { items: { type: array, items: { $ref: '#/components/schemas/ScanBatch' } } } } } } }
+        '404': { $ref: '#/components/responses/NotFound' }
+  /scan-batches/{id}:
+    get:
+      tags: [Folha de respostas]
+      summary: Lote com contagens e páginas (SC-24)
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string } }
+      responses:
+        '200': { description: Lote, content: { application/json: { schema: { $ref: '#/components/schemas/ScanBatch' } } } }
+        '404': { $ref: '#/components/responses/NotFound' }
+  /scan-batches/{id}/files:
+    post:
+      tags: [Folha de respostas]
+      summary: Enviar uma foto ou um PDF ao lote (SC-10, SC-11)
+      description: |
+        Multipart com um campo `file`: JPEG, PNG (até 15 MB) ou PDF (até 40 MB,
+        80 páginas). Cada página entra na fila; arquivo recusado (HEIC, formato
+        desconhecido, página de PDF sem imagem) vira página `failed` com o
+        motivo, para aparecer no relatório do lote.
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string } }
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema: { type: object, required: [file], properties: { file: { type: string, format: binary } } }
+      responses:
+        '202': { description: Páginas criadas, content: { application/json: { schema: { type: object, properties: { pages: { type: array, items: { $ref: '#/components/schemas/ScanPage' } } } } } } }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '422': { description: Envio inválido ou lote cheio (300 páginas), content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
+  /scan-pages/{id}/image:
+    get:
+      tags: [Folha de respostas]
+      summary: Imagem da página (folha alinhada, ou a foto original quando a leitura falhou antes de alinhar)
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string } }
+      responses:
+        '200': { description: Imagem, content: { image/jpeg: { schema: { type: string, format: binary } }, image/png: { schema: { type: string, format: binary } } } }
+        '404': { $ref: '#/components/responses/NotFound' }
+  /scan-pages/{id}/review:
+    post:
+      tags: [Folha de respostas]
+      summary: Revisar a leitura e, sem pendência, lançar a nota (SC-21)
+      description: '`choice` é o índice da alternativa (0 = A; em V/F 0 = V, 1 = F) ou `null` para em branco.'
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                answers:
+                  type: array
+                  items: { type: object, properties: { item_index: { type: integer }, choice: { type: integer, nullable: true } } }
+      responses:
+        '200': { description: Página, content: { application/json: { schema: { $ref: '#/components/schemas/ScanPage' } } } }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '422': { description: Questão fora da folha ou alternativa inexistente, content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
+  /scan-pages/{id}/reprocess:
+    post:
+      tags: [Folha de respostas]
+      summary: Devolver a página à fila (SC-23)
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string } }
+      responses:
+        '200': { description: Página, content: { application/json: { schema: { $ref: '#/components/schemas/ScanPage' } } } }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+  /scan-pages/{id}:
+    delete:
+      tags: [Folha de respostas]
+      summary: Descartar a página e apagar a imagem (SC-23)
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string } }
+      responses:
+        '200': { description: Página, content: { application/json: { schema: { $ref: '#/components/schemas/ScanPage' } } } }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
 components:
   securitySchemes:
     bearerAuth:
@@ -2351,6 +2466,61 @@ components:
               retryable: false
 
   schemas:
+    ScanBatch:
+      type: object
+      description: Lote de folhas (SPEC-021 SC-24). `pages` só no GET do lote.
+      properties:
+        id: { type: string }
+        assessment_id: { type: string }
+        created_at: { type: string, format: date-time }
+        total: { type: integer }
+        counts:
+          type: object
+          description: Páginas por estado.
+          properties:
+            queued: { type: integer }
+            processing: { type: integer }
+            needs_review: { type: integer }
+            committed: { type: integer }
+            duplicate: { type: integer }
+            failed: { type: integer }
+            discarded: { type: integer }
+        pages: { type: array, items: { $ref: '#/components/schemas/ScanPage' } }
+    ScanPage:
+      type: object
+      description: Página lida (SPEC-021 SC-13 a SC-23).
+      properties:
+        id: { type: string }
+        batch_id: { type: string }
+        file_name: { type: string }
+        page_number: { type: integer }
+        status: { type: string, enum: [queued, processing, needs_review, committed, duplicate, failed, discarded] }
+        reason:
+          type: string
+          description: 'invalid_qr, wrong_assessment, student_removed, no_markers, layout_changed, unsupported_image, pdf_page_without_image, blurry, pending_items, commit_blocked, already_graded, processing_error'
+        message: { type: string }
+        student_id: { type: string }
+        student_name: { type: string }
+        class_id: { type: string }
+        has_image: { type: boolean }
+        normalized: { type: boolean }
+        pending: { type: integer }
+        sharpness: { type: number }
+        attempts: { type: integer }
+        submission_id: { type: string }
+        answers:
+          type: array
+          items:
+            type: object
+            properties:
+              item_index: { type: integer }
+              type: { type: string, enum: [mcq, true_false] }
+              state: { type: string, enum: [recognized, blank, multiple, ambiguous, unreadable] }
+              choice: { type: integer, nullable: true }
+              fills: { type: array, items: { type: number } }
+              confidence: { type: number }
+              reviewed: { type: boolean }
+              resolved: { type: boolean }
     QuizQuestion:
       type: object
       required: [type, prompt, choices, time_limit]

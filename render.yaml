@@ -18,8 +18,9 @@ services:
     runtime: go
     rootDir: backend
     # free dorme após 15 min sem tráfego (primeira requisição leva ~1 min).
-    # ATENÇÃO: o disco é efêmero. Scans de correção (data/correction-scans) e
-    # áudios de fluência (data/fluency-audio) somem a cada deploy/reinício.
+    # O disco é efêmero: scans de correção e áudios de fluência vão para o
+    # Cloudflare R2 quando as variáveis R2_* estão definidas (SPEC-021 F0).
+    # Sem elas, caem em data/ e somem a cada deploy/reinício.
     plan: free
     region: oregon
     buildCommand: go build -o bin/api ./cmd/api
@@ -46,6 +47,15 @@ services:
       # 64 caracteres hex (openssl rand -hex 32). Sem ela, a chave dos blobs é
       # gerada no disco efêmero e se perde a cada deploy.
       - key: BLOB_ENCRYPTION_KEY
+        sync: false
+      # Cloudflare R2 (API S3). Todas ou nenhuma; exigem BLOB_ENCRYPTION_KEY.
+      - key: R2_ACCOUNT_ID
+        sync: false
+      - key: R2_ACCESS_KEY_ID
+        sync: false
+      - key: R2_SECRET_ACCESS_KEY
+        sync: false
+      - key: R2_BUCKET
         sync: false
       # URL pública do front na Vercel, usada nos links de convite.
       - key: APP_BASE_URL

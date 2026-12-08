@@ -197,6 +197,7 @@ func changes(rep ports.ErasureReport) []audit.Change {
 		{Field: "Boletins", After: fmt.Sprint(rep.Results)},
 		{Field: "Observações", After: fmt.Sprint(rep.Observations)},
 		{Field: "Vínculos com responsáveis", After: fmt.Sprint(rep.GuardianLinks)},
+		{Field: "Folhas de resposta", After: fmt.Sprint(rep.SheetPages)},
 		{Field: "Conta", After: fmt.Sprint(rep.Account)},
 		{Field: "Arquivos apagados", After: fmt.Sprint(rep.FilesDeleted)},
 	}
