@@ -9,7 +9,7 @@ import "github.com/tonnarruda/didax/backend/internal/pkg/omr"
 // Página e marcas de referência: iguais em todas as versões.
 const (
 	PageW, PageH = 210.0, 297.0
-	MarkerSize   = 8.0
+	MarkerSize   = 4.0
 )
 
 // MarkerCenters são os centros das marcas: superior esquerdo, superior
