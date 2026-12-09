@@ -79,6 +79,16 @@ export function acceptSuggestion(item, code) {
   }
 }
 
+/** Aceita todas as sugestões da questão de uma vez. */
+export function acceptAllSuggestions(item) {
+  return (item.suggested_skill_codes ?? []).reduce(acceptSuggestion, item)
+}
+
+/** Quantas sugestões da IA ainda esperam o professor, em toda a prova. */
+export function pendingSuggestionCount(items) {
+  return (items ?? []).reduce((n, item) => n + (item.suggested_skill_codes ?? []).length, 0)
+}
+
 /** Descarta uma habilidade sugerida pela IA sem confirmá-la. */
 export function dismissSuggestion(item, code) {
   return { ...item, suggested_skill_codes: (item.suggested_skill_codes ?? []).filter((c) => c !== code) }

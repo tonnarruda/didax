@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { describe, it } from 'node:test'
 
-import { isAwaitingReview, planStatus } from './planStatus.js'
+import { assessmentStatus, isAwaitingReview, planStatus } from './planStatus.js'
 
 describe('planStatus', () => {
   it('rascunho sem envio é Rascunho', () => {
@@ -17,5 +17,13 @@ describe('planStatus', () => {
   })
   it('status desconhecido vira selo neutro com o próprio nome', () => {
     assert.deepEqual(planStatus({ status: 'x' }), { label: 'x', tone: 'neutral' })
+  })
+})
+
+describe('assessmentStatus', () => {
+  it('fala no feminino e mantém o tom do plano', () => {
+    assert.deepEqual(assessmentStatus({ status: 'published' }), { label: 'Publicada', tone: 'positive' })
+    assert.deepEqual(assessmentStatus({ status: 'archived' }), { label: 'Arquivada', tone: 'neutral' })
+    assert.deepEqual(assessmentStatus({ status: 'draft' }), { label: 'Rascunho', tone: 'warning' })
   })
 })

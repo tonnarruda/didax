@@ -266,9 +266,9 @@
   text-align: left;
   white-space: normal;
   pointer-events: none;
-  opacity: 0;
-  visibility: hidden;
-  transition: opacity 0.12s ease;
+  /* Fechada, fora do layout: invisível ela ainda alargava a página no celular
+     (rolagem horizontal de ~60px a 375px). */
+  display: none;
 }
 
 .skill-chip__tip strong {
@@ -280,8 +280,7 @@
 .skill-chip:hover .skill-chip__tip,
 .skill-chip:focus .skill-chip__tip,
 .skill-chip:focus-within .skill-chip__tip {
-  opacity: 1;
-  visibility: visible;
+  display: block;
 }
 
 .qcard__skill--missing {

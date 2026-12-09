@@ -1,5 +1,5 @@
 import { bySubject, uniqueById } from '../lib/classSubjects.js'
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { Link, useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 
 import {
@@ -64,6 +64,7 @@ import {
   Tag,
   TextList,
   Timeline,
+  TitleField,
   TucoBox,
 } from '../components/planEditor/PlanEditorParts.jsx'
 import { durationLabel, relativeDate } from '../lib/format.js'
@@ -636,6 +637,7 @@ export default function PlanEditorPage() {
       <header className="pe-head">
         <div className="pe-head__main">
           <TitleField
+            label="Título do plano"
             value={draft.info.title}
             readOnly={readOnly}
             onChange={(v) => patch((d) => ((d.info.title = v), d))}
@@ -1307,38 +1309,6 @@ export default function PlanEditorPage() {
 /* ------------------------------------------------------------- auxiliares --- */
 
 const TIME_FMT = new Intl.DateTimeFormat('pt-BR', { hour: '2-digit', minute: '2-digit' })
-
-/**
- * Título editável com cara de h1: quebra linha como o título do didax-app em
- * vez de cortar o texto. Enter não cria parágrafo (o título é uma linha só).
- */
-function TitleField({ value, readOnly, onChange }) {
-  const ref = useRef(null)
-  useLayoutEffect(() => {
-    const el = ref.current
-    if (!el) return undefined
-    const fit = () => {
-      el.style.height = 'auto'
-      el.style.height = `${el.scrollHeight}px`
-    }
-    fit()
-    window.addEventListener('resize', fit)
-    return () => window.removeEventListener('resize', fit)
-  }, [value])
-  return (
-    <textarea
-      ref={ref}
-      rows={1}
-      className="pe-head__title"
-      value={value}
-      readOnly={readOnly}
-      onChange={(e) => onChange(e.target.value.replace(/\n/g, ' '))}
-      onKeyDown={(e) => e.key === 'Enter' && e.preventDefault()}
-      placeholder="Título do plano"
-      aria-label="Título do plano"
-    />
-  )
-}
 
 /* ---------------------------------------------------------------- diálogos -- */
 

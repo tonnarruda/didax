@@ -21,3 +21,12 @@ export function planStatus(plan) {
   }
   return STATUS[plan?.status] ?? { label: plan?.status ?? '', tone: 'neutral' }
 }
+
+/** O mesmo selo para a avaliação, no feminino. */
+const ASSESSMENT_LABELS = { published: 'Publicada', archived: 'Arquivada' }
+
+export function assessmentStatus(assessment) {
+  const status = planStatus(assessment)
+  const label = ASSESSMENT_LABELS[assessment?.status]
+  return label ? { ...status, label } : status
+}

@@ -7,6 +7,13 @@ const title = (value: string) =>
     By.xpath(`//h1[contains(@class,'page-head__title')][normalize-space()='${value}']`),
   ).describedAs(`título ${value}`)
 
+// O editor de avaliação segue o do plano: o título é um campo editável no
+// cabeçalho e o caminho diz em que tela se está.
+const assessmentTitle = () =>
+  PageElement.located(By.id('assessment-title')).describedAs('título da avaliação')
+const assessmentCrumb = () =>
+  PageElement.located(By.css('.pe-crumbs__here')).describedAs('caminho da avaliação')
+
 const assessmentSubject = () =>
   PageElement.located(By.id('assessment-subject')).describedAs('disciplina da avaliação')
 const assessmentGrade = () =>
@@ -21,8 +28,8 @@ export const Handoff = {
     Task.where(
       `#actor abre a avaliação persistida ${expectedTitle}`,
       Navigate.to('/avaliacoes/novo?handoff=1'),
-      Wait.upTo(Duration.ofSeconds(10)).until(title(expectedTitle), isVisible()),
-      Ensure.that(Text.of(title(expectedTitle)), includes(expectedTitle)),
+      Wait.upTo(Duration.ofSeconds(10)).until(Value.of(assessmentTitle()), equals(expectedTitle)),
+      Ensure.that(Text.of(assessmentCrumb()), equals('Editar avaliação')),
       Ensure.that(Value.of(assessmentSubject()), equals(subject)),
       Ensure.that(Value.of(assessmentGrade()), equals(grade)),
     ),
@@ -41,9 +48,9 @@ export const Handoff = {
     Task.where(
       '#actor não cria avaliação a partir do handoff de slides',
       Navigate.to('/avaliacoes/novo?handoff=1'),
-      Wait.upTo(Duration.ofSeconds(10)).until(title('Nova avaliação'), isVisible()),
-      Ensure.that(Text.of(title('Nova avaliação')), includes('Nova avaliação')),
-      Ensure.that(title(slidesTitle), not(isVisible())),
+      Wait.upTo(Duration.ofSeconds(10)).until(assessmentCrumb(), isVisible()),
+      Ensure.that(Text.of(assessmentCrumb()), equals('Nova avaliação')),
+      Ensure.that(Value.of(assessmentTitle()), not(equals(slidesTitle))),
     ),
 
   seesPersistedHandoffError: () =>

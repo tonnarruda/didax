@@ -5,25 +5,20 @@ import * as assessments from '../api/assessments.js'
 import { getHandoff } from '../api/lessonPlans.js'
 import { listClasses } from '../api/classes.js'
 import { getTerm } from '../api/terms.js'
-import GenerateExamForm, {
-  blankGenerateForm,
-  canSubmitGenerate,
-  GenerateProgress,
-  mergeProgress,
-  GenerateSubmitLabel,
-  toGeneratePayload,
-} from '../components/GenerateExamForm.jsx'
+import { blankGenerateForm, mergeProgress, toGeneratePayload } from '../components/GenerateExamForm.jsx'
+import GenerateAssessmentWizard from '../components/GenerateAssessmentWizard.jsx'
 import QuestionBankPicker, { bankQuestionToItem } from '../components/QuestionBankPicker.jsx'
 import QuestionCard from '../components/QuestionCard.jsx'
 import QuestionEditor from '../components/QuestionEditor.jsx'
 import SkillResultsPanel from '../components/SkillResultsPanel.jsx'
-import { acceptSuggestion, dismissSuggestion } from '../lib/questionEdit.js'
+import { acceptAllSuggestions, acceptSuggestion, dismissSuggestion, pendingSuggestionCount } from '../lib/questionEdit.js'
 import { missingSkillsNotice } from '../lib/skillCoverage.js'
-import { IconChevronLeft, IconDownload, IconPlus, IconQuestionBank, IconSparkles } from '../components/icons/Icons.jsx'
+import { IconChevronDown, IconDownload, IconPlus, IconQuestionBank, IconSparkles } from '../components/icons/Icons.jsx'
 import ExportExamModal from '../components/ExportExamModal.jsx'
 import AnswerSheetsModal from '../components/AnswerSheetsModal.jsx'
-import { PanelError, PanelLoading } from '../components/PanelState.jsx'
-import { Banner, Field, Modal, ModalFeedback, Spinner, StatusBadge } from '../components/ui.jsx'
+import { Banner, Menu, Spinner } from '../components/ui.jsx'
+import { Button, Field, SectionCard, Tag, TitleField } from '../components/planEditor/PlanEditorParts.jsx'
+import { assessmentStatus } from '../lib/planStatus.js'
 import RecoveryOrigin from '../components/RecoveryOrigin.jsx'
 import TargetStudents from '../components/TargetStudents.jsx'
 import { useAsync } from '../hooks/useAsync.js'
@@ -31,8 +26,9 @@ import { useRole } from '../hooks/useRole.jsx'
 import { assessmentKinds, countsByDefault, countsForGrade, gradeHint } from '../lib/format.js'
 import { pruneTargets } from '../lib/targeting.js'
 import './ModulePages.css'
-import { useAIBlocked, useCreditCheck } from '../hooks/useAICredits.jsx'
-import AICost from '../components/AICost.jsx'
+import './PlanEditorPage.css'
+import './AssessmentEditorPage.css'
+import { useCreditCheck } from '../hooks/useAICredits.jsx'
 
 // counts_override: null segue o padrão do tipo; true/false é a escolha do professor.
 const blank = { title: '', subject: '', grade: '', class_ids: [], student_ids: [], status: 'draft', items: [], rubric: '', kind: 'prova', counts_override: null, period_id: '' }
@@ -261,178 +257,314 @@ export default function AssessmentEditorPage() {
     return <Navigate to={href('/avaliacoes')} replace />
   }
 
-  if (!isNew && loading) return <section className="card module-card"><PanelLoading rows={6} /></section>
-  if (!isNew && (error || !form)) return <section className="card module-card"><PanelError error={error} onRetry={reload} /></section>
-
-  return (
-    <div className="module-page">
-      <header className="page-head">
-        <div className="module-actions">
-          <Link className="class-detail__back" to={href('/avaliacoes')} aria-label="Voltar"><IconChevronLeft /></Link>
-          <div>
-            <h1 className="page-head__title">{isNew ? 'Nova avaliação' : form.title}</h1>
-            <p className="page-head__subtitle">{isNew ? 'Monte uma avaliação manualmente ou gere com IA.' : <StatusBadge status={form.status} />}</p>
+  if (!isNew && loading) {
+    return (
+      <div className="pe ae">
+        <p role="status" className="pe-loading">
+          <Spinner /> Carregando a avaliação…
+        </p>
+      </div>
+    )
+  }
+  if (!isNew && (error || !form)) {
+    return (
+      <div className="pe ae">
+        <div className="pe-fail">
+          <h1 className="pe-fail__title">Não foi possível abrir a avaliação</h1>
+          <p className="pe-fail__text">{error?.userMessage || 'Ela pode ter sido excluída ou o link está incompleto.'}</p>
+          <div className="pe-head__actions">
+            <Link className="pe-btn pe-btn--secondary" to={href('/avaliacoes')}>Voltar às avaliações</Link>
+            <Button onClick={reload}>Tentar de novo</Button>
           </div>
         </div>
-        {!readOnly && (
-          <div className="module-actions">
-            {isNew && <button className="btn btn--ghost" type="button" onClick={() => setGenerating(true)}><IconSparkles /> Gerar com IA</button>}
-            {!isNew && form.items.length > 0 && (
-              <button className="btn btn--ghost" type="button" onClick={() => setExportOpen(true)}>
-                <IconDownload /> Baixar
-              </button>
-            )}
-            {!isNew && form.items.some((item) => item.type === 'mcq' || item.type === 'true_false') && (
-              <button className="btn btn--ghost" type="button" onClick={() => setSheetsOpen(true)}>
-                Folhas de resposta
-              </button>
-            )}
-            {!isNew && form.status === 'draft' && <button className="btn btn--ghost" type="button" disabled={busy || form.items.length === 0} onClick={publish}>Publicar</button>}
-            <button className="btn btn--primary" type="submit" form="assessment-form" disabled={busy || !form.title.trim()}>{busy ? <Spinner /> : null} Salvar</button>
+      </div>
+    )
+  }
+
+  const classItems = classes?.items ?? []
+  const chosenClasses = classItems.filter((item) => form.class_ids.includes(item.id))
+  const kindLabel = assessmentKinds.find((k) => k.value === form.kind)?.label ?? 'Prova'
+  const totalPoints = form.items.reduce((sum, item) => sum + (Number(item.points) || 0), 0)
+  const n = form.items.length
+  const status = assessmentStatus(form)
+  const hasObjective = form.items.some((item) => item.type === 'mcq' || item.type === 'true_false')
+  const metaLine = [
+    kindLabel,
+    form.subject,
+    form.grade,
+    chosenClasses.length > 0 ? `Turma ${chosenClasses.map((c) => c.name).join(', ')}` : '',
+  ].filter(Boolean).join(' · ')
+  const skillsNotice = !readOnly && missingSkillsNotice(form.items)
+  // Sugestões de habilidade da IA (F1-17): aceitar uma a uma vira 20 cliques
+  // numa prova gerada; o professor confere a lista e aceita de uma vez.
+  const pendingSuggestions = readOnly ? 0 : pendingSuggestionCount(form.items)
+  const acceptAll = () => {
+    setForm((value) => ({ ...value, items: value.items.map(acceptAllSuggestions) }))
+    setFeedback({
+      tone: 'success',
+      text: `${pendingSuggestions} ${pendingSuggestions === 1 ? 'habilidade aceita' : 'habilidades aceitas'}. Salve para manter.`,
+    })
+  }
+  const set = (patch) => setForm((value) => ({ ...value, ...patch }))
+
+  return (
+    <div className="pe ae">
+      <nav aria-label="Caminho" className="pe-crumbs">
+        <Link to={href('/avaliacoes')}>Avaliações</Link> /{' '}
+        <span className="pe-crumbs__here">{isNew ? 'Nova avaliação' : readOnly ? 'Ver avaliação' : 'Editar avaliação'}</span>
+      </nav>
+
+      <header className="pe-head">
+        <div className="pe-head__main">
+          <TitleField
+            id="assessment-title"
+            label="Título da avaliação"
+            value={form.title}
+            readOnly={readOnly}
+            onChange={(title) => set({ title })}
+          />
+          <div className="pe-head__meta">
+            <span>
+              {[
+                metaLine,
+                `${n} ${n === 1 ? 'questão' : 'questões'}`,
+                n > 0 ? `${totalPoints} ${totalPoints === 1 ? 'ponto' : 'pontos'}` : '',
+              ].filter(Boolean).join(' · ')}
+            </span>
+            {!isNew && <Tag tone={status.tone}>{status.label}</Tag>}
           </div>
-        )}
-        {readOnly && !isNew && form.items.length > 0 && (
-          <div className="module-actions">
-            <button className="btn btn--primary" type="button" onClick={() => setExportOpen(true)}>
+        </div>
+        <div className="pe-head__actions">
+          {!readOnly && isNew && (
+            <Button variant="secondary" onClick={() => setGenerating(true)}>
+              <IconSparkles /> Gerar com IA
+            </Button>
+          )}
+          {!readOnly && (
+            <Button
+              type="submit"
+              form="assessment-form"
+              variant={!isNew && form.status === 'draft' ? 'secondary' : 'primary'}
+              disabled={busy || !form.title.trim()}
+            >
+              {busy ? <Spinner /> : null} {isNew ? 'Criar avaliação' : 'Salvar'}
+            </Button>
+          )}
+          {!readOnly && !isNew && form.status === 'draft' && (
+            <Button disabled={busy || n === 0} onClick={publish} title={n === 0 ? 'Adicione ao menos uma questão para publicar.' : undefined}>
+              Publicar
+            </Button>
+          )}
+          {readOnly && !isNew && n > 0 && (
+            <Button onClick={() => setExportOpen(true)}>
               <IconDownload /> Baixar
-            </button>
-          </div>
-        )}
+            </Button>
+          )}
+          {!readOnly && !isNew && n > 0 && (
+            <Menu
+              label="Mais ações da avaliação"
+              items={[
+                { label: 'Baixar a prova', onSelect: () => setExportOpen(true) },
+                { label: 'Folhas de resposta', hidden: !hasObjective, onSelect: () => setSheetsOpen(true) },
+              ]}
+            />
+          )}
+        </div>
       </header>
+
       {feedback && <Banner tone={feedback.tone} onClose={() => setFeedback(null)}>{feedback.text}</Banner>}
       {!form.recovery && form.intervention_id && (
-        <Banner tone="info">
-          Esta avaliação faz parte de uma <Link to={href(`/intervencoes/${form.intervention_id}`)}>intervenção pedagógica</Link>.
-        </Banner>
+        <div className="pe-notice">
+          <span className="pe-notice__text">
+            Esta avaliação faz parte de uma <Link to={href(`/intervencoes/${form.intervention_id}`)}>intervenção pedagógica</Link>.
+          </span>
+        </div>
       )}
       {form.recovery && (
-        <RecoveryOrigin recovery={form.recovery} classes={classes?.items} draft={form.status === 'draft'} interventionId={form.intervention_id}
+        <RecoveryOrigin recovery={form.recovery} classes={classItems} draft={form.status === 'draft'} interventionId={form.intervention_id}
           counts={countsForGrade(form.kind, form.counts_override)} />
       )}
-      <form id="assessment-form" className="module-form" onSubmit={readOnly ? (e) => e.preventDefault() : save}>
-        <section className="card module-card module-form module-form--columns">
-          <Field label="Título" htmlFor="assessment-title"><input id="assessment-title" className="module-input" value={form.title} onChange={(e) => setForm((value) => ({ ...value, title: e.target.value }))} required readOnly={readOnly} disabled={readOnly} /></Field>
-          <Field label="Disciplina" htmlFor="assessment-subject"><input id="assessment-subject" className="module-input" value={form.subject} onChange={(e) => setForm((value) => ({ ...value, subject: e.target.value }))} required readOnly={readOnly} disabled={readOnly} /></Field>
-          <Field label="Série" htmlFor="assessment-grade"><input id="assessment-grade" className="module-input" value={form.grade} onChange={(e) => setForm((value) => ({ ...value, grade: e.target.value }))} required readOnly={readOnly} disabled={readOnly} /></Field>
-          <Field label="Turmas"><div className="module-actions">{(classes?.items ?? []).map((item) => <label className="module-check" key={item.id}><input type="checkbox" checked={form.class_ids.includes(item.id)} onChange={() => toggleClass(item.id)} disabled={readOnly} />{item.name}</label>)}</div></Field>
-          <div className="target-field">
-            <Field label="Quem recebe">
-              <TargetStudents label="a avaliação" disabled={readOnly}
-                classes={(classes?.items ?? []).filter((item) => form.class_ids.includes(item.id))}
-                value={form.student_ids ?? []}
-                onChange={(ids) => setForm((value) => ({ ...value, student_ids: ids }))} />
-            </Field>
-          </div>
-          <Field label="Tipo" htmlFor="assessment-kind">
-            <select id="assessment-kind" className="module-select" value={form.kind} disabled={readOnly}
-              onChange={(e) => setForm((value) => ({ ...value, kind: e.target.value, counts_override: null }))}>
-              {assessmentKinds.map((k) => <option key={k.value} value={k.value}>{k.label}</option>)}
-            </select>
-          </Field>
-          <Field label="Período" htmlFor="assessment-period" hint="Bimestre em que a nota entra no boletim.">
-            <select id="assessment-period" className="module-select" disabled={readOnly || !term?.periods}
-              value={form.period_id || term?.current_period_id || ''}
-              onChange={(e) => setForm((value) => ({ ...value, period_id: e.target.value }))}>
-              {form.period_id && term?.periods && !term.periods.some((p) => p.id === form.period_id) && (
-                <option value={form.period_id}>{form.period_id}</option>
-              )}
-              {(term?.periods ?? []).map((p) => (
-                <option key={p.id} value={p.id}>{p.name}{p.id === term.current_period_id ? ' (atual)' : ''}</option>
-              ))}
-            </select>
-          </Field>
-          <Field label="Nota" hint={gradeHint(form.kind, form.counts_override)}>
-            <label className="module-check">
-              <input type="checkbox" checked={countsForGrade(form.kind, form.counts_override)} disabled={readOnly}
-                onChange={(e) => setForm((value) => ({
-                  ...value,
-                  // Igual ao padrão do tipo volta a "sem escolha", para seguir o tipo se ele mudar.
-                  counts_override: e.target.checked === countsByDefault(value.kind) ? null : e.target.checked,
-                }))} />
-              Conta para a média
-            </label>
-          </Field>
-          <Field label="Rubrica" htmlFor="assessment-rubric" className="module-form__wide" hint="Critérios que você vai usar para corrigir, com o que vale cada nível. Fica salva com a avaliação para consulta."><textarea id="assessment-rubric" className="module-textarea" rows="3" placeholder="Ex.: Argumentação: insuficiente (0), parcial (1), completa (2)" value={form.rubric} onChange={(e) => setForm((value) => ({ ...value, rubric: e.target.value }))} readOnly={readOnly} disabled={readOnly} /></Field>
-        </section>
-        <section className="card module-card">
-          <div className="class-panel__head">
-            <h2 className="module-section-title">Questões</h2>
-            {!readOnly && !gradingLocked && (
-              <div className="module-actions">
-                <button className="btn btn--ghost" type="button" onClick={() => setPickingFromBank(true)}>
+
+      <form id="assessment-form" className={`ae-workspace${isNew ? ' ae-workspace--new' : ''}`} onSubmit={readOnly ? (e) => e.preventDefault() : save}>
+        <aside className="ae-aside" aria-label="Dados da avaliação">
+          <SectionCard title="Dados da avaliação">
+            <div className="ae-fields">
+              <div className="ae-fields__pair">
+                <Field label="Disciplina" htmlFor="assessment-subject" required={!readOnly}>
+                  <input id="assessment-subject" className="pe-input" value={form.subject} onChange={(e) => set({ subject: e.target.value })} required readOnly={readOnly} disabled={readOnly} />
+                </Field>
+                <Field label="Série" htmlFor="assessment-grade" required={!readOnly}>
+                  <input id="assessment-grade" className="pe-input" value={form.grade} onChange={(e) => set({ grade: e.target.value })} required readOnly={readOnly} disabled={readOnly} />
+                </Field>
+              </div>
+              <fieldset className="ae-group">
+                <legend className="pe-field__label">Turmas</legend>
+                {readOnly ? (
+                  // Em leitura, só as turmas da avaliação: chips desmarcados pareciam clicáveis.
+                  <p className="ae-readonly">{chosenClasses.map((c) => c.name).join(', ') || 'Nenhuma turma vinculada.'}</p>
+                ) : classItems.length === 0 ? (
+                  <p className="pe-field__hint">{classesLoading ? 'Carregando turmas…' : 'Você ainda não tem turmas.'}</p>
+                ) : (
+                  <div className="ae-chips">
+                    {classItems.map((item) => (
+                      <label className="ae-chip" key={item.id}>
+                        <input type="checkbox" checked={form.class_ids.includes(item.id)} onChange={() => toggleClass(item.id)} disabled={readOnly} />
+                        {item.name}
+                      </label>
+                    ))}
+                  </div>
+                )}
+              </fieldset>
+              <div className="target-field">
+                <Field label="Quem recebe">
+                  <TargetStudents label="a avaliação" disabled={readOnly}
+                    classes={chosenClasses}
+                    value={form.student_ids ?? []}
+                    onChange={(ids) => set({ student_ids: ids })} />
+                </Field>
+              </div>
+              <Field label="Tipo" htmlFor="assessment-kind">
+                <div className="pe-select-wrap">
+                  <select id="assessment-kind" className="pe-select" value={form.kind} disabled={readOnly}
+                    onChange={(e) => set({ kind: e.target.value, counts_override: null })}>
+                    {assessmentKinds.map((k) => <option key={k.value} value={k.value}>{k.label}</option>)}
+                  </select>
+                  <IconChevronDown className="pe-select-wrap__icon" aria-hidden="true" />
+                </div>
+              </Field>
+              <Field label="Período" htmlFor="assessment-period" hint="Bimestre em que a nota entra no boletim.">
+                <div className="pe-select-wrap">
+                  <select id="assessment-period" className="pe-select" disabled={readOnly || !term?.periods}
+                    value={form.period_id || term?.current_period_id || ''}
+                    onChange={(e) => set({ period_id: e.target.value })}>
+                    {form.period_id && term?.periods && !term.periods.some((p) => p.id === form.period_id) && (
+                      <option value={form.period_id}>{form.period_id}</option>
+                    )}
+                    {(term?.periods ?? []).map((p) => (
+                      <option key={p.id} value={p.id}>{p.name}{p.id === term.current_period_id ? ' (atual)' : ''}</option>
+                    ))}
+                  </select>
+                  <IconChevronDown className="pe-select-wrap__icon" aria-hidden="true" />
+                </div>
+              </Field>
+              <div className="pe-field">
+                <label className="ae-switch">
+                  <input type="checkbox" checked={countsForGrade(form.kind, form.counts_override)} disabled={readOnly}
+                    onChange={(e) => setForm((value) => ({
+                      ...value,
+                      // Igual ao padrão do tipo volta a "sem escolha", para seguir o tipo se ele mudar.
+                      counts_override: e.target.checked === countsByDefault(value.kind) ? null : e.target.checked,
+                    }))} />
+                  Conta para a média
+                </label>
+                <p className="pe-field__hint">{gradeHint(form.kind, form.counts_override)}</p>
+              </div>
+            </div>
+          </SectionCard>
+        </aside>
+
+        <div className="pe-canvas ae-canvas">
+          <SectionCard
+            title="Questões"
+            action={!readOnly && !gradingLocked && (
+              <div className="pe-head__actions">
+                <Button variant="secondary" onClick={() => setPickingFromBank(true)}>
                   <IconQuestionBank /> Adicionar do banco
-                </button>
-                <button
-                  className="btn btn--ghost"
-                  type="button"
+                </Button>
+                <Button
+                  variant="secondary"
                   onClick={() => {
                     setForm((value) => ({ ...value, items: [...value.items, { ...blankItem }] }))
                     setEditingIndex(form.items.length)
                   }}
                 >
                   <IconPlus /> Escrever questão
-                </button>
+                </Button>
               </div>
             )}
-          </div>
-          {!readOnly && gradingLocked && (
-            <p className="module-list__meta" style={{ marginBottom: 8 }}>
-              {submissions === 1 ? '1 aluno já respondeu' : `${submissions} alunos já responderam`}: dá para corrigir
-              enunciado, dificuldade e BNCC, mas não incluir ou tirar questões, nem mudar alternativas, gabarito ou peso.
-            </p>
+          >
+            {!readOnly && gradingLocked && (
+              <p className="ae-note ae-note--warn">
+                {submissions === 1 ? '1 aluno já respondeu' : `${submissions} alunos já responderam`}: dá para corrigir
+                enunciado, dificuldade e BNCC, mas não incluir ou tirar questões, nem mudar alternativas, gabarito ou peso.
+              </p>
+            )}
+            {n > 0 && (
+              <p className="ae-note">
+                A nota do aluno é convertida para a escala de 0 a 10, proporcional aos pesos.
+              </p>
+            )}
+            {pendingSuggestions > 0 && (
+              <div className="ae-suggest">
+                <p className="ae-suggest__text">
+                  A IA sugeriu {pendingSuggestions === 1 ? '1 habilidade BNCC' : `${pendingSuggestions} habilidades BNCC`}.
+                  Confira em cada questão: só a habilidade aceita conta no resultado por habilidade.
+                </p>
+                <Button variant="secondary" onClick={acceptAll}>Aceitar todas as sugestões</Button>
+              </div>
+            )}
+            {skillsNotice && <p className="ae-note ae-note--warn">{skillsNotice}</p>}
+            {n === 0 ? (
+              <div className="ae-empty">
+                <p className="ae-empty__title">{readOnly ? 'Nenhuma questão nesta avaliação.' : 'Nenhuma questão ainda'}</p>
+                {!readOnly && (
+                  <p className="ae-empty__desc">
+                    Adicione do banco de questões ou escreva a sua. É preciso ao menos uma questão para publicar.
+                  </p>
+                )}
+              </div>
+            ) : (
+              <div className="qcard-list">
+                {form.items.map((item, index) => (
+                  !readOnly && (editingIndex === index || !item.prompt.trim()) ? (
+                    <QuestionEditor
+                      key={index}
+                      item={item}
+                      index={index}
+                      onChange={(next) => updateItem(index, next)}
+                      onDone={() => setEditingIndex(null)}
+                      onRemove={() => { removeItem(index); setEditingIndex(null) }}
+                      locked={gradingLocked}
+                    />
+                  ) : (
+                    <QuestionCard
+                      key={index}
+                      question={item}
+                      index={index}
+                      showPoints
+                      flagMissingSkills={!readOnly}
+                      onAcceptSuggestion={readOnly ? undefined : (code) => updateItem(index, acceptSuggestion(item, code))}
+                      onDismissSuggestion={readOnly ? undefined : (code) => updateItem(index, dismissSuggestion(item, code))}
+                      onEdit={readOnly ? undefined : () => setEditingIndex(index)}
+                      onRemove={readOnly || gradingLocked ? undefined : () => removeItem(index)}
+                    />
+                  )
+                ))}
+              </div>
+            )}
+          </SectionCard>
+
+          <SectionCard title="Rubrica de correção">
+            <Field
+              label="Critérios"
+              htmlFor="assessment-rubric"
+              optional={!readOnly}
+              hint="O que você vai usar para corrigir, com o que vale cada nível. Fica salva com a avaliação para consulta."
+            >
+              <textarea id="assessment-rubric" className="pe-textarea" rows="4" placeholder="Ex.: Argumentação: insuficiente (0), parcial (1), completa (2)" value={form.rubric} onChange={(e) => set({ rubric: e.target.value })} readOnly={readOnly} disabled={readOnly} />
+            </Field>
+          </SectionCard>
+
+          {!isNew && submissions > 0 && (
+            <SkillResultsPanel assessmentId={id} classes={chosenClasses} />
           )}
-          {form.items.length > 0 && (
-            <p className="module-list__meta" style={{ marginBottom: 12 }}>
-              Soma dos pesos: {form.items.reduce((sum, item) => sum + (Number(item.points) || 0), 0)}
-              {' '}• A nota do aluno será convertida para escala 0–10
-            </p>
-          )}
-          {!readOnly && missingSkillsNotice(form.items) && (
-            <p className="module-list__meta module-list__meta--warn" style={{ marginBottom: 12 }}>
-              {missingSkillsNotice(form.items)}
-            </p>
-          )}
-          <div className="qcard-list">
-            {form.items.length === 0 && <p className="module-list__meta">{readOnly ? 'Nenhuma questão nesta avaliação.' : 'Adicione ao menos uma questão para publicar.'}</p>}
-            {form.items.map((item, index) => (
-              !readOnly && (editingIndex === index || !item.prompt.trim()) ? (
-                <QuestionEditor
-                  key={index}
-                  item={item}
-                  index={index}
-                  onChange={(next) => updateItem(index, next)}
-                  onDone={() => setEditingIndex(null)}
-                  onRemove={() => { removeItem(index); setEditingIndex(null) }}
-                  locked={gradingLocked}
-                />
-              ) : (
-                <QuestionCard
-                  key={index}
-                  question={item}
-                  index={index}
-                  showPoints
-                  flagMissingSkills={!readOnly}
-                  onAcceptSuggestion={readOnly ? undefined : (code) => updateItem(index, acceptSuggestion(item, code))}
-                  onDismissSuggestion={readOnly ? undefined : (code) => updateItem(index, dismissSuggestion(item, code))}
-                  onEdit={readOnly ? undefined : () => setEditingIndex(index)}
-                  onRemove={readOnly || gradingLocked ? undefined : () => removeItem(index)}
-                />
-              )
-            ))}
-          </div>
-        </section>
+        </div>
       </form>
-      {!isNew && submissions > 0 && (
-        <SkillResultsPanel
-          assessmentId={id}
-          classes={(classes?.items ?? []).filter((item) => form.class_ids.includes(item.id))}
-        />
-      )}
       {generating && (
-        <GenerateAssessmentModal
+        <GenerateAssessmentWizard
           form={generateForm}
           setForm={setGenerateForm}
-          classes={classes?.items ?? []}
+          classes={classItems}
           classesLoading={classesLoading}
           busy={busy}
           progress={genProgress}
@@ -455,15 +587,15 @@ export default function AssessmentEditorPage() {
           onAdd={(picked) => {
             setForm((value) => ({ ...value, items: [...value.items, ...picked.map(bankQuestionToItem)] }))
             setPickingFromBank(false)
-            const n = picked.length
-            setFeedback({ tone: 'success', text: `${n} ${n === 1 ? 'questão adicionada' : 'questões adicionadas'} do banco. Salve para manter.` })
+            const count = picked.length
+            setFeedback({ tone: 'success', text: `${count} ${count === 1 ? 'questão adicionada' : 'questões adicionadas'} do banco. Salve para manter.` })
           }}
         />
       )}
       {sheetsOpen && !isNew && (
         <AnswerSheetsModal
           assessment={{ ...form, id }}
-          classes={classes?.items ?? []}
+          classes={classItems}
           onClose={() => setSheetsOpen(false)}
         />
       )}
@@ -483,46 +615,5 @@ export default function AssessmentEditorPage() {
         />
       )}
     </div>
-  )
-}
-
-function GenerateAssessmentModal({ form, setForm, classes, classesLoading, busy, progress, onClose, onSubmit, feedback, onDismissFeedback }) {
-  const aiBlocked = useAIBlocked()
-  return (
-    <Modal
-      wide
-      title="Gerar avaliação com IA"
-      onClose={onClose}
-      footer={(
-        <>
-          <button className="btn btn--ghost" type="button" onClick={onClose}>Cancelar</button>
-          <AICost feature="prova" />
-          <button
-            className="btn btn--primary"
-            type="submit"
-            form="generate-assessment"
-            disabled={busy || aiBlocked || !canSubmitGenerate(form)}
-          >
-            <GenerateSubmitLabel busy={busy} label="Gerar" />
-          </button>
-        </>
-      )}
-    >
-      <ModalFeedback feedback={feedback} onDismiss={onDismissFeedback} />
-      {busy && <GenerateProgress progress={progress} total={form.count} finishing="Montando a prova…" />}
-      {/* Escondido, não desmontado: um erro devolve o formulário como estava. */}
-      <div hidden={busy}>
-        <GenerateExamForm
-          id="generate-assessment"
-          form={form}
-          setForm={setForm}
-          classes={classes}
-          classesLoading={classesLoading}
-          showClasses
-          showRubric
-          onSubmit={onSubmit}
-        />
-      </div>
-    </Modal>
   )
 }

@@ -1,4 +1,4 @@
-import { createContext, useContext, useState } from 'react'
+import { createContext, useContext, useLayoutEffect, useRef, useState } from 'react'
 
 import { useConfirm } from '../Confirm.jsx'
 import Tuco from '../Tuco.jsx'
@@ -34,6 +34,40 @@ export function SectionCard({ id, title, action, children, className }) {
       </div>
       {children}
     </section>
+  )
+}
+
+/**
+ * Título editável com cara de h1, no cabeçalho do editor (plano, avaliação):
+ * quebra linha como o título do didax-app em vez de cortar o texto. Enter não
+ * cria parágrafo (o título é uma linha só).
+ */
+export function TitleField({ value, readOnly, onChange, label, placeholder = label, id }) {
+  const ref = useRef(null)
+  useLayoutEffect(() => {
+    const el = ref.current
+    if (!el) return undefined
+    const fit = () => {
+      el.style.height = 'auto'
+      el.style.height = `${el.scrollHeight}px`
+    }
+    fit()
+    window.addEventListener('resize', fit)
+    return () => window.removeEventListener('resize', fit)
+  }, [value])
+  return (
+    <textarea
+      ref={ref}
+      id={id}
+      rows={1}
+      className="pe-head__title"
+      value={value}
+      readOnly={readOnly}
+      onChange={(e) => onChange(e.target.value.replace(/\n/g, ' '))}
+      onKeyDown={(e) => e.key === 'Enter' && e.preventDefault()}
+      placeholder={placeholder}
+      aria-label={label}
+    />
   )
 }
 

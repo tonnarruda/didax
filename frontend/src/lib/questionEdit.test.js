@@ -2,8 +2,8 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 
 import {
-  acceptSuggestion, addChoice, addSkill, cleanItem, dismissSuggestion, editChoice, itemProblems, markAnswer, removeChoice,
-  removeSkill, setType, tfValue,
+  acceptAllSuggestions, acceptSuggestion, addChoice, addSkill, cleanItem, dismissSuggestion, editChoice, itemProblems, markAnswer, removeChoice,
+  pendingSuggestionCount, removeSkill, setType, tfValue,
 } from './questionEdit.js'
 
 const mcq = { prompt: 'Quantas palmas?', type: 'mcq', choices: ['1', '2', '3'], answer: '2', points: 1, skill_codes: [] }
@@ -76,4 +76,17 @@ test('aceitar sugestão da IA move para as habilidades; descartar só tira (F1-1
   assert.deepEqual(dismissSuggestion(item, 'EF05MA04'), { skill_codes: ['EF05MA02'], suggested_skill_codes: ['EF05MA03'] })
   assert.deepEqual(acceptSuggestion({ skill_codes: ['X'], suggested_skill_codes: ['X'] }, 'X'), { skill_codes: ['X'], suggested_skill_codes: [] })
   assert.equal(item.suggested_skill_codes.length, 2, 'não muta o item original')
+})
+
+test('aceitar todas confirma as sugestões sem repetir código e esvazia a lista', () => {
+  const item = { skill_codes: ['EF05MA03'], suggested_skill_codes: ['EF05MA03', 'EF05MA04'] }
+  const out = acceptAllSuggestions(item)
+  assert.deepEqual(out.skill_codes, ['EF05MA03', 'EF05MA04'])
+  assert.deepEqual(out.suggested_skill_codes, [])
+  assert.deepEqual(acceptAllSuggestions({ skill_codes: ['X'] }).skill_codes, ['X'])
+})
+
+test('conta as sugestões pendentes da prova inteira', () => {
+  assert.equal(pendingSuggestionCount([{ suggested_skill_codes: ['A', 'B'] }, {}, { suggested_skill_codes: ['C'] }]), 3)
+  assert.equal(pendingSuggestionCount(undefined), 0)
 })

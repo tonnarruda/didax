@@ -1,0 +1,96 @@
+/*
+ * Gerador de prova na moldura do assistente do plano (`.ac`, WizardModal.css).
+ * O formulário é o GenerateExamForm, o mesmo do Banco de Questões: aqui, sob
+ * `.ag`, ele ganha os campos do didax-app (rótulo 14 semibold, controle de
+ * 44px com texto de 16px) sem mudar o banco.
+ */
+
+/* .ac-brief é flex; sem isto o atributo hidden não esconde o briefing. */
+.ag .ac-brief[hidden] {
+  display: none;
+}
+
+.ag .gen-exam {
+  gap: 24px;
+}
+
+.ag .gen-exam__grid {
+  gap: 16px;
+}
+
+.ag .field {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.ag .field__label,
+.ag .gen-exam__fieldset legend,
+.ag .gen-exam__bncc-label {
+  margin-bottom: 0;
+  font-size: 14px;
+  font-weight: var(--w-semibold);
+  line-height: 20px;
+  color: var(--text-strong);
+}
+
+.ag .gen-exam__fieldset legend {
+  margin-bottom: 8px;
+}
+
+.ag .gen-exam__hint,
+.ag .field__hint {
+  margin: 0 0 8px;
+  font-size: 12px;
+  line-height: 16px;
+  color: var(--text-muted);
+}
+
+.ag .module-select,
+.ag .module-input,
+.ag .module-textarea {
+  border-radius: var(--r-sm);
+  font-size: 16px;
+}
+
+.ag .module-select,
+.ag .module-input {
+  min-height: 44px;
+}
+
+/* "Mostrar opções avançadas" com a cara do Collapsible do plano
+   (Configurações avançadas). */
+.ag .gen-exam__advanced-toggle {
+  display: flex;
+  width: 100%;
+  min-height: 44px;
+  align-items: center;
+  padding: 0 16px;
+  border: 1px solid var(--border);
+  border-radius: var(--r-md);
+  background: var(--surface);
+  color: var(--text-strong);
+  font-size: 14px;
+  font-weight: var(--w-semibold);
+  text-align: left;
+}
+
+.ag .gen-exam__advanced-toggle:hover {
+  border-color: var(--border-input);
+  background: var(--surface-tuco);
+}
+
+.ag .gen-exam__advanced {
+  border-radius: var(--r-md);
+}
+
+/* Recorte sem habilidade na BNCC: a prova sai sem código, e o professor sabe
+   antes de gerar. */
+.ag-note {
+  padding: 8px 12px;
+  border-radius: var(--r-sm);
+  background: var(--surface-tuco);
+  font-size: 14px;
+  line-height: 20px;
+  color: var(--text-strong);
+}
