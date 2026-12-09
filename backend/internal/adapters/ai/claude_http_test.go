@@ -620,3 +620,132 @@ func TestClaudeHTTP_GenerateQuestionsRefusalDoesNotRetry(t *testing.T) {
 		t.Fatalf("chamadas = %d, quer 1 (recusa não repete)", calls.Load())
 	}
 }
+
+// Toda questão gerada sai com habilidade BNCC da lista oficial: a resposta sem
+// código é pedida de novo, dizendo quais questões faltaram.
+func TestClaudeHTTP_GenerateQuestionsRetriesMissingSkills(t *testing.T) {
+	t.Parallel()
+
+	item := func(prompt string, codes ...string) map[string]any {
+		return map[string]any{
+			"prompt": prompt, "type": "open", "choices": []string{}, "answer": "A", "difficulty": "medium",
+			"subject": "Matemática", "grade": "5º ano", "skill_codes": append([]string{}, codes...), "tags": []string{},
+		}
+	}
+	var calls atomic.Int32
+	var mu sync.Mutex
+	var bodies []string
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		raw, _ := io.ReadAll(r.Body)
+		mu.Lock()
+		bodies = append(bodies, string(raw))
+		mu.Unlock()
+		items := []map[string]any{item("Q1", "EF05MA04"), item("Q2"), item("Q3", "EF06MA01")}
+		if calls.Add(1) > 1 {
+			items = []map[string]any{item("Q1", "EF05MA04"), item("Q2", "EF05MA03"), item("Q3", "EF05MA04")}
+		}
+		b, _ := json.Marshal(map[string]any{"items": items})
+		streamToolUse(w, "emitir_questoes", string(b), "tool_use")
+	}))
+	t.Cleanup(srv.Close)
+
+	c := testClaude(t, srv.URL, 0)
+	got, err := c.GenerateQuestions(context.Background(), ports.QuestionGeneration{
+		Theme: "Frações", Subject: "Matemática", Grade: "5º ano", Count: 3,
+		AllowedSkills: []ports.SkillOption{{Code: "EF05MA03", Description: "a"}, {Code: "EF05MA04", Description: "b"}},
+	})
+	if err != nil {
+		t.Fatalf("GenerateQuestions: %v", err)
+	}
+	if calls.Load() != 2 {
+		t.Fatalf("calls = %d, quer 2 (uma nova tentativa pelas habilidades)", calls.Load())
+	}
+	for i, q := range got {
+		if len(q.SkillCodes) == 0 {
+			t.Fatalf("questão %d sem habilidade depois da nova tentativa", i+1)
+		}
+	}
+	// A lista oficial vai no pedido, e a nova tentativa diz o que faltou
+	// (a 2 sem código, a 3 com código de fora da lista).
+	if !strings.Contains(bodies[0], "EF05MA03") || !strings.Contains(bodies[0], "AllowedSkills") {
+		t.Fatal("a lista oficial não foi no pedido")
+	}
+	if !strings.Contains(bodies[1], "Faltou nas questões 2, 3") {
+		t.Fatalf("a nova tentativa não disse quais questões faltaram")
+	}
+}
+
+// Recorte sem BNCC (sem lista nem código pedido): questão sem código passa,
+// sem nova tentativa.
+func TestClaudeHTTP_GenerateQuestionsWithoutBNCCDoesNotRetry(t *testing.T) {
+	t.Parallel()
+
+	var calls atomic.Int32
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		calls.Add(1)
+		b, _ := json.Marshal(map[string]any{"items": []map[string]any{{
+			"prompt": "Q1", "type": "open", "choices": []string{}, "answer": "A", "difficulty": "medium",
+			"subject": "Inglês", "grade": "3º ano", "skill_codes": []string{}, "tags": []string{},
+		}}})
+		streamToolUse(w, "emitir_questoes", string(b), "tool_use")
+	}))
+	t.Cleanup(srv.Close)
+
+	c := testClaude(t, srv.URL, 0)
+	if _, err := c.GenerateQuestions(context.Background(), ports.QuestionGeneration{
+		Theme: "Cores", Subject: "Inglês", Grade: "3º ano", Count: 1,
+	}); err != nil {
+		t.Fatalf("GenerateQuestions: %v", err)
+	}
+	if calls.Load() != 1 {
+		t.Fatalf("calls = %d, quer 1", calls.Load())
+	}
+}
+
+// Dificuldade fora do pedido também é pedida de novo, dizendo o que veio
+// errado; a rubrica do professor vai no pedido.
+func TestClaudeHTTP_GenerateQuestionsRetriesDifficultyAndSendsRubric(t *testing.T) {
+	t.Parallel()
+
+	item := func(diff string) map[string]any {
+		return map[string]any{
+			"prompt": "Q", "type": "open", "choices": []string{}, "answer": "A", "difficulty": diff,
+			"subject": "Matemática", "grade": "5º ano", "skill_codes": []string{}, "tags": []string{},
+		}
+	}
+	var calls atomic.Int32
+	var mu sync.Mutex
+	var bodies []string
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		raw, _ := io.ReadAll(r.Body)
+		mu.Lock()
+		bodies = append(bodies, string(raw))
+		mu.Unlock()
+		items := []map[string]any{item("medium"), item("medium")}
+		if calls.Add(1) > 1 {
+			items = []map[string]any{item("easy"), item("hard")}
+		}
+		b, _ := json.Marshal(map[string]any{"items": items})
+		streamToolUse(w, "emitir_questoes", string(b), "tool_use")
+	}))
+	t.Cleanup(srv.Close)
+
+	c := testClaude(t, srv.URL, 0)
+	got, err := c.GenerateQuestions(context.Background(), ports.QuestionGeneration{
+		Theme: "Frações", Subject: "Matemática", Grade: "5º ano", Count: 2,
+		Difficulties: []question.Difficulty{question.DifficultyEasy, question.DifficultyHard},
+		Rubric:       "Argumentação: insuficiente (0), completa (2)",
+	})
+	if err != nil {
+		t.Fatalf("GenerateQuestions: %v", err)
+	}
+	if calls.Load() != 2 || got[0].Difficulty == question.DifficultyMedium {
+		t.Fatalf("calls = %d, dificuldades %v/%v; quer nova tentativa e fácil/difícil", calls.Load(), got[0].Difficulty, got[1].Difficulty)
+	}
+	if !strings.Contains(bodies[0], "Argumentação: insuficiente (0)") {
+		t.Fatal("a rubrica do professor não foi no pedido")
+	}
+	if !strings.Contains(bodies[1], "use só easy, hard") || !strings.Contains(bodies[1], "nenhuma questão easy, hard") {
+		t.Fatal("a nova tentativa não disse o que faltou na dificuldade")
+	}
+}

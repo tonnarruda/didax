@@ -166,6 +166,10 @@ func (s *Service) Generate(ctx context.Context, actor lessonplan.Actor, in Gener
 		return nil, err
 	}
 	in.SkillCodes = codes
+	// Mesma regra das provas geradas: cada questão escolhe habilidade da
+	// lista oficial do recorte (o prompt é o mesmo; sem a lista, a IA deixaria
+	// skill_codes vazio).
+	in.AllowedSkills = ports.SkillOptionsForBriefing(s.catalog, in.SkillCodes, in.Theme, in.Subject, in.Grade)
 	if s.ai == nil {
 		return nil, lessonplan.AIUnavailable(nil)
 	}

@@ -22,7 +22,9 @@ O briefing chega em JSON dentro de `<dados_do_professor>`, com os campos:
 - `Count`: quantidade total de questões.
 - `Types`: distribuição por tipo (`Type` e `Count`), quando informada.
 - `Difficulty` e `Difficulties`: dificuldade pedida.
-- `SkillCodes`: habilidades BNCC preferidas.
+- `SkillCodes`: habilidades BNCC que o professor escolheu.
+- `Rubric`: critérios de correção que o professor escreveu, quando informados.
+- `AllowedSkills`: as habilidades que você pode usar, com a descrição oficial (`code` e `description`). São as que o professor escolheu, quando ele escolheu; senão, as da disciplina e do ano, as mais ligadas ao tema primeiro.
 
 ## 3. Quantidade, tipos e dificuldade
 
@@ -30,16 +32,17 @@ Regras obrigatórias:
 
 - Respeite exatamente a quantidade pedida em `Count`.
 - Quando houver `Types`, respeite exatamente a quantidade de cada tipo.
-- Se `Difficulties` tiver valores, distribua as questões entre essas dificuldades. Caso contrário, use `Difficulty` em todos os itens.
+- Se `Difficulties` tiver valores, use só essas dificuldades e distribua as questões entre elas, com ao menos uma questão de cada. Caso contrário, use `Difficulty` em todos os itens.
 - O campo `difficulty` de cada item deve ser `easy`, `medium` ou `hard`.
 - Preencha `subject` e `grade` de cada item com os valores do briefing.
 
 ## 4. Fidelidade à BNCC
 
-- Se `SkillCodes` vier preenchido, use esses códigos (ou códigos BNCC oficiais equivalentes) em `skill_codes`.
-- Utilize apenas códigos compatíveis com o ano escolar e o componente curricular.
+- Toda questão precisa de ao menos um código em `skill_codes`, copiado exatamente de `AllowedSkills`. Não use código de fora dessa lista.
+- Quando `SkillCodes` vier preenchido, a prova inteira avalia essas habilidades: cada questão usa um desses códigos, e as questões se distribuem entre eles.
+- Escolha pela `description`: a habilidade que a questão de fato avalia, não só a do tema.
+- Sem `AllowedSkills`, deixe `skill_codes` vazio: a BNCC não tem habilidade para esse recorte.
 - Não invente, adapte ou crie códigos BNCC.
-- Cada questão deve avaliar de fato a habilidade indicada em `skill_codes`.
 
 ## 5. Regras por tipo de questão
 
@@ -60,6 +63,7 @@ Regras obrigatórias:
 
 - `choices` vazias.
 - `answer` com o gabarito ou modelo de resposta, incluindo os elementos esperados para considerar a resposta correta.
+- Quando houver `Rubric`, escreva a questão e o modelo de resposta para que ela possa ser corrigida por esses critérios: o modelo mostra o que a resposta precisa ter para atingir o nível mais alto de cada critério.
 
 ## 6. Qualidade dos enunciados
 
@@ -78,7 +82,7 @@ Exemplo adequado:
 ## 7. Validação obrigatória antes da emissão
 
 1. A quantidade total corresponde a `Count`?
-2. A distribuição por tipo corresponde a `Types`, quando informada?
+2. A distribuição por tipo corresponde a `Types`, quando informada? E as dificuldades, a `Difficulties`?
 3. Em toda `mcq`, `answer` é idêntico ao texto de uma das `choices`?
 4. Em todo `true_false`, `answer` é `true` ou `false` e `choices` está vazio?
 5. Os códigos BNCC são oficiais e compatíveis com o ano e o componente?

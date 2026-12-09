@@ -2,6 +2,8 @@ package ports
 
 import (
 	"context"
+	"strconv"
+	"strings"
 
 	"github.com/tonnarruda/didax/backend/internal/domain/question"
 )
@@ -35,6 +37,55 @@ type QuestionGeneration struct {
 	Difficulty   question.Difficulty
 	Difficulties []question.Difficulty
 	Types        []QuestionTypeCount
+	// AllowedSkills são as habilidades que a IA pode usar, com a descrição
+	// oficial (SkillOptionsFor): as que o professor escolheu, quando ele
+	// escolheu; senão, as da disciplina e da série. Toda questão gerada
+	// precisa de ao menos um código delas (MissingSkills). Vazia: a BNCC não
+	// tem habilidade para o recorte e a questão sai sem.
+	AllowedSkills []SkillOption
+	// Rubric são os critérios de correção que o professor escreveu no
+	// briefing: guiam o modelo de resposta das discursivas.
+	Rubric string
+}
+
+// SkillOption é uma habilidade oficial oferecida à IA para escolher, em vez de
+// ela citar código de memória.
+type SkillOption struct {
+	Code        string `json:"code"`
+	Description string `json:"description"`
+}
+
+// MissingSkills devolve as posições (a partir de 1) das questões sem código
+// da lista exigida: os SkillCodes que o professor escolheu, quando houver (a
+// prova inteira fica presa a eles); senão, AllowedSkills. Sem lista nem código
+// pedido, a regra não vale e nada falta.
+func (in QuestionGeneration) MissingSkills(items []question.Input) []int {
+	allowed := map[string]bool{}
+	for _, code := range in.SkillCodes {
+		allowed[strings.ToUpper(strings.TrimSpace(code))] = true
+	}
+	if len(allowed) == 0 {
+		for _, s := range in.AllowedSkills {
+			allowed[strings.ToUpper(strings.TrimSpace(s.Code))] = true
+		}
+	}
+	if len(allowed) == 0 {
+		return nil
+	}
+	var missing []int
+	for i, item := range items {
+		ok := false
+		for _, code := range item.SkillCodes {
+			if allowed[strings.ToUpper(strings.TrimSpace(code))] {
+				ok = true
+				break
+			}
+		}
+		if !ok {
+			missing = append(missing, i+1)
+		}
+	}
+	return missing
 }
 
 // ResolvedDifficulties devolve as dificuldades pedidas no briefing.
@@ -56,6 +107,43 @@ func (in QuestionGeneration) ResolvedDifficulties() []question.Difficulty {
 		return []question.Difficulty{in.Difficulty}
 	}
 	return []question.Difficulty{question.DifficultyMedium}
+}
+
+// DifficultyMismatch diz o que a distribuição de dificuldade das questões
+// deixou de cumprir, em português, ou "" quando está certa: questão fora das
+// dificuldades pedidas, ou dificuldade pedida sem nenhuma questão (só quando
+// há questões para todas). Sem dificuldade pedida, vale medium (Resolved).
+func (in QuestionGeneration) DifficultyMismatch(items []question.Input) string {
+	want := in.ResolvedDifficulties()
+	asked := map[question.Difficulty]bool{}
+	for _, d := range want {
+		asked[d] = true
+	}
+	got := map[question.Difficulty]int{}
+	var outside []string
+	for i, item := range items {
+		if !asked[item.Difficulty] {
+			outside = append(outside, strconv.Itoa(i+1))
+			continue
+		}
+		got[item.Difficulty]++
+	}
+	var problems []string
+	if len(outside) > 0 {
+		problems = append(problems, "as questões "+strings.Join(outside, ", ")+" estão fora das dificuldades pedidas")
+	}
+	if len(items) >= len(want) {
+		var absent []string
+		for _, d := range want {
+			if got[d] == 0 {
+				absent = append(absent, string(d))
+			}
+		}
+		if len(absent) > 0 {
+			problems = append(problems, "nenhuma questão "+strings.Join(absent, ", "))
+		}
+	}
+	return strings.Join(problems, "; ")
 }
 
 func validDifficulty(d question.Difficulty) bool {

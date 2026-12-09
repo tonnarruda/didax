@@ -285,6 +285,10 @@ func (f *Fake) GenerateQuestions(ctx context.Context, in ports.QuestionGeneratio
 			Subject: in.Subject, Grade: in.Grade,
 			SkillCodes: append([]string(nil), in.SkillCodes...), Tags: []string{in.Theme},
 		}
+		// Como o modelo real: sem código pedido, escolhe da lista oficial.
+		if len(item.SkillCodes) == 0 && len(in.AllowedSkills) > 0 {
+			item.SkillCodes = []string{in.AllowedSkills[i%len(in.AllowedSkills)].Code}
+		}
 		switch kind {
 		case question.TypeMCQ:
 			item.Choices = []string{"A", "B", "C", "D"}

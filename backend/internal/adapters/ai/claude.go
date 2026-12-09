@@ -729,6 +729,17 @@ func (c *Claude) generateQuestionsBatch(ctx context.Context, in ports.QuestionGe
 	if verr == nil {
 		verr = validateGeneratedQuestions(items, in.Count)
 	}
+	missing := in.MissingSkills(items)
+	diffIssue := ""
+	if len(items) == in.Count {
+		diffIssue = in.DifficultyMismatch(items)
+	}
+	if verr == nil && len(missing) > 0 {
+		verr = lessonplan.AIInvalidOutput("questões sem habilidade BNCC da lista", nil)
+	}
+	if verr == nil && diffIssue != "" {
+		verr = lessonplan.AIInvalidOutput("dificuldades fora do pedido", nil)
+	}
 	if verr == nil {
 		return items, nil
 	}
@@ -741,7 +752,9 @@ func (c *Claude) generateQuestionsBatch(ctx context.Context, in ports.QuestionGe
 		typesRule(in.Types) +
 		"- true_false: answer deve ser exatamente \"true\" ou \"false\".\n" +
 		"- mcq: answer deve ser o texto EXATO de uma das choices (nunca só a letra A/B/C/D).\n" +
-		"- difficulty: easy, medium ou hard."
+		"- difficulty: easy, medium ou hard." +
+		difficultyRule(in, diffIssue) +
+		skillsRule(missing)
 	lessonplan.ReportRetry(ctx)
 	payload, err = c.callTool(
 		ctx,
@@ -766,7 +779,51 @@ func (c *Claude) generateQuestionsBatch(ctx context.Context, in ports.QuestionGe
 			return nil, verr
 		}
 	}
+	// Ainda sem habilidade depois da segunda tentativa: a prova sai assim
+	// mesmo (refazer de novo custaria outra geração inteira) e a questão
+	// aparece como "sem habilidade BNCC" para o professor completar.
+	if still := in.MissingSkills(items); len(still) > 0 {
+		c.logQuestionsOff(ctx, 2, in, items, len(payload),
+			lessonplan.AIInvalidOutput("questões sem habilidade BNCC da lista", nil))
+	}
+	// Dificuldade ainda fora do pedido: mesma decisão, a prova sai e o
+	// professor ajusta a dificuldade no cartão da questão.
+	if len(items) == in.Count {
+		if issue := in.DifficultyMismatch(items); issue != "" {
+			c.logQuestionsOff(ctx, 2, in, items, len(payload),
+				lessonplan.AIInvalidOutput("dificuldades fora do pedido: "+issue, nil))
+		}
+	}
 	return items, nil
+}
+
+// difficultyRule repete a distribuição de dificuldade pedida e o que veio
+// errado, quando veio.
+func difficultyRule(in ports.QuestionGeneration, issue string) string {
+	if issue == "" {
+		return ""
+	}
+	want := in.ResolvedDifficulties()
+	names := make([]string, 0, len(want))
+	for _, d := range want {
+		names = append(names, string(d))
+	}
+	return "\n- difficulty: use só " + strings.Join(names, ", ") + " e distribua as questões entre elas, " +
+		"com ao menos uma de cada. Na emissão anterior: " + issue + "."
+}
+
+// skillsRule pede de novo a habilidade BNCC nas questões que vieram sem um
+// código da lista oficial (AllowedSkills ou SkillCodes do professor).
+func skillsRule(missing []int) string {
+	if len(missing) == 0 {
+		return ""
+	}
+	nums := make([]string, 0, len(missing))
+	for _, n := range missing {
+		nums = append(nums, itoa(n))
+	}
+	return "\n- skill_codes: toda questão precisa de ao menos um código copiado de `AllowedSkills` " +
+		"(de `SkillCodes`, quando vier preenchido), o que a questão de fato avalia. Faltou nas questões " + strings.Join(nums, ", ") + "."
 }
 
 // typesRule repete a distribuição por tipo pedida, quando houver.

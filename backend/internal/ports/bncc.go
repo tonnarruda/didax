@@ -113,3 +113,55 @@ type SkillCodeFinding struct {
 	Unknown  []string
 	Changed  bool
 }
+
+// maxSkillOptions limita a lista que vai à IA: o bastante para cobrir o
+// recorte de uma série (Matemática do 5º ano tem 38) sem encher o prompt.
+const maxSkillOptions = 60
+
+// SkillOptionsFor lista as habilidades oficiais da disciplina e da série para
+// a IA escolher: primeiro as que combinam com o tema, depois as demais do
+// recorte. Vazio quando o catálogo não busca (sem BNCCSearcher) ou quando a
+// BNCC não tem habilidade para o recorte (Inglês antes do 6º ano, disciplina
+// fora da BNCC).
+func SkillOptionsFor(cat SkillCatalog, theme, subject, grade string) []SkillOption {
+	return SkillOptionsForBriefing(cat, nil, theme, subject, grade)
+}
+
+// SkillOptionsForBriefing é SkillOptionsFor respeitando a escolha do
+// professor: com códigos escolhidos no briefing, a lista é só deles, com a
+// descrição oficial (a prova fica presa a eles); sem escolha, o recorte.
+func SkillOptionsForBriefing(cat SkillCatalog, chosen []string, theme, subject, grade string) []SkillOption {
+	if len(chosen) > 0 {
+		out := make([]SkillOption, 0, len(chosen))
+		for _, code := range chosen {
+			desc := ""
+			if cat != nil {
+				if official, d, ok := cat.SkillDescription(code); ok {
+					code, desc = official, d
+				}
+			}
+			out = append(out, SkillOption{Code: code, Description: desc})
+		}
+		return out
+	}
+	search, ok := cat.(BNCCSearcher)
+	if !ok || strings.TrimSpace(subject) == "" || strings.TrimSpace(grade) == "" {
+		return nil
+	}
+	seen := map[string]bool{}
+	var out []SkillOption
+	add := func(skills []BNCCSkill) {
+		for _, s := range skills {
+			if len(out) >= maxSkillOptions || seen[s.Code] {
+				continue
+			}
+			seen[s.Code] = true
+			out = append(out, SkillOption{Code: s.Code, Description: s.Description})
+		}
+	}
+	if strings.TrimSpace(theme) != "" {
+		add(search.SearchSkills(theme, "", subject, grade, maxSkillOptions))
+	}
+	add(search.SearchSkills("", "", subject, grade, maxSkillOptions))
+	return out
+}

@@ -376,6 +376,7 @@ func (s *Service) Generate(ctx context.Context, actor lessonplan.Actor, in Gener
 	gen := ports.QuestionGeneration{
 		Theme: in.Theme, Subject: in.Subject, Grade: in.Grade, Count: in.Count, SkillCodes: in.SkillCodes,
 		Difficulty: in.Difficulty, Difficulties: in.Difficulties, Types: in.Types,
+		Rubric: strings.TrimSpace(in.Rubric),
 	}
 	if len(in.Difficulties) > 0 {
 		ok := false
@@ -410,6 +411,11 @@ func (s *Service) Generate(ctx context.Context, actor lessonplan.Actor, in Gener
 		return nil, err
 	}
 	gen.SkillCodes = codes
+	// Toda questão gerada sai com habilidade BNCC, escolhida da lista oficial
+	// do recorte (o adaptador confere e pede de novo se faltar). Sem
+	// habilidade na BNCC para a disciplina e a série, a lista vem vazia e a
+	// prova sai sem código: nunca se inventa.
+	gen.AllowedSkills = ports.SkillOptionsForBriefing(s.catalog, gen.SkillCodes, in.Theme, in.Subject, in.Grade)
 	// Alunos direcionados conferidos antes de chamar a IA: erro de dado não
 	// gasta geração.
 	if err := s.checkTargets(ctx, actor.TenantID, in.ClassIDs, in.StudentIDs); err != nil {
