@@ -395,13 +395,18 @@ func suggestWeight(weight int, uses float64, okCalls int, cost int64) (int, stri
 	return min(max(w, 1), credits.MaxWeight), basis
 }
 
-// weightOf devolve o peso de f na versão version. Versão desconhecida (do
-// código antigo, sem tabela gravada) usa o padrão do código; sem peso, 0.
+// weightOf devolve o peso de f na versão version: a tabela gravada no banco,
+// senão a do código daquela versão (cobranças feitas antes de haver tabela
+// gravada). Versão que não existe em lugar nenhum usa o padrão de hoje; sem
+// peso, 0.
 func weightOf(tables map[string]credits.WeightTable, version string, f usage.Feature) int {
 	if t, ok := tables[version]; ok {
 		if w := t.Weights[f]; w > 0 {
 			return w
 		}
+	}
+	if w, ok := credits.CodeWeight(version, f); ok && w > 0 {
+		return w
 	}
 	w, _ := credits.Weight(f)
 	return w

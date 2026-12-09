@@ -43,6 +43,44 @@ var weights = map[usage.Feature]int{
 	usage.FeatureChat:      1, // por mensagem
 }
 
+// pastCodeTables são as tabelas que já foram o padrão do código, por versão.
+// Cobranças antigas gravaram só a versão; quando ela nunca foi salva no banco
+// (vale a do código), a calibração precisa do peso daquela época para contar
+// os usos. Tirado do histórico do git; nunca editar uma versão já publicada.
+var pastCodeTables = map[string]map[usage.Feature]int{
+	"2026-11-v1": {
+		usage.FeaturePlanClarify: 1, usage.FeaturePlanGenerate: 8, usage.FeaturePlanTransform: 4, usage.FeaturePlanAnnual: 5,
+		usage.FeaturePlanSequence: 5, usage.FeatureAssessment: 3, usage.FeatureMaterial: 5, usage.FeatureQuestions: 5,
+		usage.FeatureFeedback: 5, usage.FeatureScanGrade: 5, usage.FeatureChat: 5,
+	},
+	"2026-11-v2": {
+		usage.FeaturePlanClarify: 1, usage.FeaturePlanGenerate: 8, usage.FeaturePlanTransform: 4, usage.FeaturePlanAnnual: 5,
+		usage.FeaturePlanSequence: 5, usage.FeatureAssessment: 3, usage.FeatureMaterial: 5, usage.FeatureQuestions: 5,
+		usage.FeatureFeedback: 5, usage.FeatureScanGrade: 5, usage.FeatureOpenGrade: 3, usage.FeatureChat: 5,
+	},
+	"2026-12-v1": {
+		usage.FeaturePlanClarify: 1, usage.FeaturePlanGenerate: 8, usage.FeaturePlanTransform: 4, usage.FeaturePlanAnnual: 5,
+		usage.FeaturePlanSequence: 5, usage.FeatureAssessment: 3, usage.FeatureMaterial: 5, usage.FeatureRecovery: 3,
+		usage.FeatureQuestions: 5, usage.FeatureQuiz: 5, usage.FeatureQuizEdit: 3, usage.FeatureFeedback: 5,
+		usage.FeatureScanGrade: 2, usage.FeatureOpenGrade: 3, usage.FeatureChat: 5,
+	},
+}
+
+// CodeWeight devolve o peso de f na tabela do código da versão version: a de
+// hoje (WeightsVersion) ou uma antiga. ok é falso para versão desconhecida.
+func CodeWeight(version string, f usage.Feature) (int, bool) {
+	if version == WeightsVersion {
+		w, ok := weights[f]
+		return w, ok
+	}
+	t, ok := pastCodeTables[version]
+	if !ok {
+		return 0, false
+	}
+	w, ok := t[f]
+	return w, ok
+}
+
 // QuestionBatch é o tamanho do lote de questões cobrado pelo peso.
 const QuestionBatch = 10
 
