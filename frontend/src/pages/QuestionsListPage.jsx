@@ -1,42 +1,75 @@
-import { useState } from 'react'
+import { useRef, useState } from 'react'
+import SkillChip from '../components/SkillChip.jsx'
+import { useSkillDescriptions } from '../hooks/useSkillDescriptions.js'
+import { useSearchParams } from 'react-router-dom'
 
 import * as questions from '../api/questions.js'
-import { acceptSuggestion, dismissSuggestion } from '../lib/questionEdit.js'
+import {
+  acceptSuggestion, addChoice, addSkill, cleanItem, dismissSuggestion, editChoice, itemProblems, markAnswer,
+  removeChoice, removeSkill, setType, tfValue,
+} from '../lib/questionEdit.js'
 import { listClasses } from '../api/classes.js'
-import GenerateExamForm, {
-  blankGenerateForm,
-  canSubmitGenerate,
-  GenerateProgress,
-  GenerateSubmitLabel,
-  mergeProgress,
-  toGeneratePayload,
-} from '../components/GenerateExamForm.jsx'
+import { blankGenerateForm, GRADES, mergeProgress, SUBJECTS, toGeneratePayload } from '../components/GenerateExamForm.jsx'
+import GenerateAssessmentWizard from '../components/GenerateAssessmentWizard.jsx'
 import Pagination from '../components/Pagination.jsx'
 import QuestionCard from '../components/QuestionCard.jsx'
-import { IconPlus, IconSearch, IconSparkles } from '../components/icons/Icons.jsx'
-import { PanelEmpty, PanelError, PanelLoading } from '../components/PanelState.jsx'
-import { Banner, Field, Modal, ModalFeedback, Spinner } from '../components/ui.jsx'
+import { IconPlus, IconQuestionBank, IconSearch, IconSparkles, IconTrash } from '../components/icons/Icons.jsx'
+import { Field } from '../components/planEditor/PlanEditorParts.jsx'
+import { Tabs } from '../components/Tabs.jsx'
+import { Banner, FilterSelect, Modal, ModalFeedback, Spinner } from '../components/ui.jsx'
 import { useAsync } from '../hooks/useAsync.js'
 import { usePagination } from '../hooks/usePagination.js'
+import { useSeenValues } from '../hooks/useSeenValues.js'
+import { filterOptions } from '../lib/filterOptions.js'
 import './ModulePages.css'
-import { useAIBlocked, useCreditCheck } from '../hooks/useAICredits.jsx'
-import AICost from '../components/AICost.jsx'
+import './PlanEditorPage.css'
+import './PlansListPage.css'
+import './AssessmentsListPage.css'
+import './QuestionsListPage.css'
+import { useCreditCheck } from '../hooks/useAICredits.jsx'
 import { useConfirm } from '../components/Confirm.jsx'
 
+/**
+ * Banco de Questões no padrão das listas de Planos e Avaliações (cabeçalho,
+ * faixa de filtros, abas e estados `pl-`). As questões seguem em lista de
+ * cartões completos (QuestionCard), não em grade: no banco o professor lê o
+ * enunciado e as alternativas para decidir se reaproveita. Os filtros vivem
+ * na URL.
+ */
+
+// Questão nova começa como múltipla escolha, o tipo mais usado nas provas.
 const blankQuestion = {
-  prompt: '', type: 'open', choices: [], answer: '', difficulty: 'medium',
+  prompt: '', type: 'mcq', choices: ['', '', '', ''], answer: '', difficulty: 'medium',
   subject: '', grade: '', skill_codes: [], tags: [],
 }
+const LETTERS = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'
 const typeLabel = { mcq: 'Múltipla escolha', open: 'Aberta', true_false: 'Verdadeiro ou falso' }
 const difficultyLabel = { easy: 'Fácil', medium: 'Médio', hard: 'Difícil' }
+const toOptions = (labels) => Object.entries(labels).map(([value, label]) => ({ value, label }))
+
+const TABS = [
+  { id: 'todas', label: 'Todas' },
+  { id: 'sem-bncc', label: 'Sem habilidade BNCC' },
+]
 
 export default function QuestionsListPage() {
   const confirm = useConfirm()
   const checkCredits = useCreditCheck()
-  const [filters, setFilters] = useState({ q: '', subject: '', grade: '', missing_skills: '' })
-  // Tipo e dificuldade filtram no navegador: a API do banco só filtra por
-  // texto, disciplina e série, e a lista já vem inteira (paginação local).
-  const [localFilters, setLocalFilters] = useState({ type: '', difficulty: '' })
+  const [params, setParams] = useSearchParams()
+  const q = params.get('q') ?? ''
+  const subject = params.get('subject') ?? ''
+  const grade = params.get('grade') ?? ''
+  const type = params.get('type') ?? ''
+  const difficulty = params.get('difficulty') ?? ''
+  const tab = TABS.find((t) => t.id === params.get('tab'))?.id ?? 'todas'
+  const missingSkills = tab === 'sem-bncc' ? '1' : ''
+  const update = (fn) => {
+    const next = new URLSearchParams(params)
+    fn(next)
+    setParams(next, { replace: true })
+  }
+  const setParam = (key) => (value) => update((p) => (value ? p.set(key, value) : p.delete(key)))
+
   const [editing, setEditing] = useState(null)
   const [generating, setGenerating] = useState(false)
   const [generateForm, setGenerateForm] = useState(() => blankGenerateForm())
@@ -47,31 +80,30 @@ export default function QuestionsListPage() {
   // banner da página fica atrás do overlay e ninguém lê.
   const [modalError, setModalError] = useState(null)
   const { data, error, loading, reload } = useAsync(
-    (signal) => questions.list(filters, signal),
-    { deps: [filters.q, filters.subject, filters.grade, filters.missing_skills] },
+    (signal) => questions.list({ q, subject, grade, missing_skills: missingSkills }, signal),
+    { deps: [q, subject, grade, missingSkills] },
   )
   // Disciplina e série da geração vêm das turmas do professor.
   const { data: classes, loading: classesLoading } = useAsync((signal) => listClasses(signal))
 
-  const save = async (event) => {
-    event.preventDefault()
+  const save = async (item) => {
     setBusy(true)
     setModalError(null)
     try {
       // Só os campos que a API aceita: o item da listagem traz id e datas, e o
       // backend recusa campo desconhecido (DisallowUnknownFields) com 422.
       const payload = {
-        prompt: editing.prompt,
-        type: editing.type,
-        answer: editing.answer,
-        difficulty: editing.difficulty,
-        subject: editing.subject,
-        grade: editing.grade,
-        choices: editing.type === 'mcq' ? editing.choices.filter(Boolean) : [],
-        skill_codes: editing.skill_codes.filter(Boolean),
-        tags: editing.tags.filter(Boolean),
+        prompt: item.prompt,
+        type: item.type,
+        answer: item.answer,
+        difficulty: item.difficulty,
+        subject: item.subject.trim(),
+        grade: item.grade.trim(),
+        choices: item.type === 'mcq' ? item.choices : [],
+        skill_codes: item.skill_codes.filter(Boolean),
+        tags: item.tags.filter(Boolean),
       }
-      if (editing.id) await questions.update(editing.id, payload)
+      if (item.id) await questions.update(item.id, payload)
       else await questions.create(payload)
       setEditing(null)
       setFeedback({ tone: 'success', text: 'Questão salva.' })
@@ -93,6 +125,7 @@ export default function QuestionsListPage() {
     if (!ok) return
     try {
       await questions.remove(item.id)
+      setFeedback({ tone: 'success', text: 'Questão excluída.' })
       await reload()
     } catch (err) {
       setFeedback({ tone: 'error', text: err.userMessage || err.message })
@@ -130,12 +163,13 @@ export default function QuestionsListPage() {
   }
 
   const all = data?.items ?? []
-  const items = all.filter((item) => (
-    (!localFilters.type || item.type === localFilters.type)
-    && (!localFilters.difficulty || item.difficulty === localFilters.difficulty)
-  ))
-  const filtering = Boolean(filters.q || filters.subject || filters.grade || filters.missing_skills || localFilters.type || localFilters.difficulty)
-  const pager = usePagination(items, [filters.q, filters.subject, filters.grade, filters.missing_skills, localFilters.type, localFilters.difficulty].join('|'))
+  const seenSubjects = useSeenValues(all, 'subject')
+  const seenGrades = useSeenValues(all, 'grade')
+  // Tipo e dificuldade filtram no navegador: a API do banco só filtra por
+  // texto, disciplina e série, e a lista já vem inteira (paginação local).
+  const items = all.filter((item) => (!type || item.type === type) && (!difficulty || item.difficulty === difficulty))
+  const filtering = Boolean(q || subject || grade || type || difficulty)
+  const pager = usePagination(items, [q, subject, grade, missingSkills, type, difficulty].join('|'))
   const openNew = () => setEditing({ ...blankQuestion })
   // Aceitar ou descartar uma sugestão da IA salva na hora (F1-17).
   const reviewSuggestion = async (item, next) => {
@@ -146,73 +180,101 @@ export default function QuestionsListPage() {
       setFeedback({ tone: 'error', text: err.userMessage || err.message })
     }
   }
-  const clearFilters = () => {
-    setFilters({ q: '', subject: '', grade: '', missing_skills: '' })
-    setLocalFilters({ type: '', difficulty: '' })
-  }
+  const clearFilters = () => update((p) => ['q', 'subject', 'grade', 'type', 'difficulty'].forEach((k) => p.delete(k)))
 
   return (
-    <div className="module-page">
-      <header className="page-head">
-        <div>
-          <h1 className="page-head__title">Banco de questões</h1>
-          <p className="page-head__subtitle">Suas questões salvas, prontas para reaproveitar nas avaliações.</p>
+    <div className="pe pl ql">
+      <div className="pl-head">
+        <div className="pl-head__text">
+          <h1 className="pl-head__title">Banco de questões</h1>
+          <p className="pl-head__sub">Suas questões salvas, prontas para reaproveitar nas avaliações.</p>
         </div>
-        <div className="module-actions">
-          <button className="btn btn--ghost" type="button" onClick={() => setGenerating(true)}>
-            <IconSparkles /> Gerar questões com IA
-          </button>
-          <button className="btn btn--primary" type="button" onClick={openNew}>
+        <div className="al-create">
+          <button type="button" className="pe-btn pe-btn--secondary" onClick={openNew}>
             <IconPlus /> Nova questão
           </button>
+          <button type="button" className="pe-btn pe-btn--primary" onClick={() => setGenerating(true)}>
+            <IconSparkles /> Gerar com IA
+          </button>
         </div>
-      </header>
-
-      <div className="module-toolbar module-toolbar--dense">
-        <div className="plans__search">
-          <IconSearch className="plans__search-icon" />
-          <input
-            className="plans__search-input"
-            type="search"
-            placeholder="Buscar por enunciado"
-            aria-label="Buscar por enunciado"
-            value={filters.q}
-            onChange={(e) => setFilters((value) => ({ ...value, q: e.target.value }))}
-          />
-        </div>
-        <input className="module-input" placeholder="Disciplina" aria-label="Disciplina" value={filters.subject} onChange={(e) => setFilters((value) => ({ ...value, subject: e.target.value }))} />
-        <input className="module-input" placeholder="Série" aria-label="Série" value={filters.grade} onChange={(e) => setFilters((value) => ({ ...value, grade: e.target.value }))} />
-        <select className="module-select" aria-label="Tipo" value={localFilters.type} onChange={(e) => setLocalFilters((value) => ({ ...value, type: e.target.value }))}>
-          <option value="">Todos os tipos</option>
-          {Object.entries(typeLabel).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
-        </select>
-        <select className="module-select" aria-label="Dificuldade" value={localFilters.difficulty} onChange={(e) => setLocalFilters((value) => ({ ...value, difficulty: e.target.value }))}>
-          <option value="">Todas as dificuldades</option>
-          {Object.entries(difficultyLabel).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
-        </select>
-        <select className="module-select" aria-label="Habilidade BNCC" value={filters.missing_skills} onChange={(e) => setFilters((value) => ({ ...value, missing_skills: e.target.value }))}>
-          <option value="">Com e sem habilidade BNCC</option>
-          <option value="1">Sem habilidade BNCC</option>
-        </select>
       </div>
 
       {feedback && <Banner tone={feedback.tone} onClose={() => setFeedback(null)}>{feedback.text}</Banner>}
 
-      {loading && <section className="card module-card"><PanelLoading rows={5} /></section>}
-      {!loading && error && <section className="card module-card"><PanelError error={error} onRetry={reload} /></section>}
-      {!loading && !error && items.length === 0 && (
-        <section className="card module-card">
-          {filtering ? (
-            <PanelEmpty message="Nenhuma questão com esses filtros." actionLabel="Limpar filtros" onAction={clearFilters} />
-          ) : (
-            <PanelEmpty
-              message="Seu banco ainda não tem questões. Gere com IA ou escreva a primeira."
-              actionLabel="Gerar questões com IA"
-              onAction={() => setGenerating(true)}
-            />
-          )}
-        </section>
+      <div className="pl-tools">
+        <div className="pl-search">
+          <IconSearch className="pl-search__icon" />
+          <input
+            className="pe-input pl-search__input"
+            type="search"
+            placeholder="Buscar por enunciado"
+            aria-label="Buscar por enunciado"
+            value={q}
+            onChange={(e) => setParam('q')(e.target.value)}
+          />
+        </div>
+        <div className="pl-filters">
+          <FilterSelect label="Disciplina" value={subject} options={filterOptions(SUBJECTS, seenSubjects)} onChange={setParam('subject')} />
+          <FilterSelect label="Série" value={grade} options={filterOptions(GRADES, seenGrades)} onChange={setParam('grade')} />
+          <FilterSelect label="Tipo" value={type} options={toOptions(typeLabel)} onChange={setParam('type')} />
+          <FilterSelect label="Dificuldade" value={difficulty} options={toOptions(difficultyLabel)} onChange={setParam('difficulty')} />
+        </div>
+      </div>
+
+      <div className="pl-tabs-row">
+        <Tabs
+          tabs={TABS.map((t) => ({ id: t.id, label: t.label, count: t.id === tab && !loading ? items.length : undefined }))}
+          active={tab}
+          onChange={(id) => setParam('tab')(id === 'todas' ? '' : id)}
+          idPrefix="banco"
+          label="Filtrar por habilidade BNCC"
+          panels={false}
+          className="pe-tabs pl-tabs"
+        />
+      </div>
+
+      {loading && (
+        <p role="status" className="pe-loading pl-loading">
+          <Spinner /> Carregando questões…
+        </p>
       )}
+
+      {!loading && error && (
+        <Banner tone="error">
+          {error.userMessage || 'Não foi possível carregar o banco de questões.'}{' '}
+          <button type="button" className="banner__inline" onClick={reload}>Tentar de novo</button>
+        </Banner>
+      )}
+
+      {!loading && !error && items.length === 0 && (
+        <div className="pl-empty">
+          <IconQuestionBank className="pl-empty__icon" />
+          <div className="pl-empty__text">
+            <h2 className="pl-empty__title">
+              {filtering
+                ? 'Nenhuma questão com esses filtros'
+                : tab === 'sem-bncc'
+                  ? 'Nenhuma questão sem habilidade BNCC'
+                  : 'Seu banco ainda não tem questões'}
+            </h2>
+            <p className="pl-empty__desc">
+              {filtering
+                ? 'Tente outro termo ou limpe os filtros.'
+                : tab === 'sem-bncc'
+                  ? 'Questão sem código fica fora do resultado por habilidade. Quando houver alguma, ela aparece aqui.'
+                  : 'Gere com o Tuco a partir do tema e da BNCC, ou escreva a primeira.'}
+            </p>
+          </div>
+          {filtering ? (
+            <button type="button" className="pe-btn pe-btn--secondary" onClick={clearFilters}>Limpar filtros</button>
+          ) : tab === 'todas' && (
+            <button type="button" className="pe-btn pe-btn--primary" onClick={() => setGenerating(true)}>
+              <IconSparkles /> Gerar questões com IA
+            </button>
+          )}
+        </div>
+      )}
+
       {!loading && !error && items.length > 0 && (
         <>
           <div className="qcard-list">
@@ -255,7 +317,8 @@ export default function QuestionsListPage() {
         />
       )}
       {generating && (
-        <GenerateQuestionsModal
+        <GenerateAssessmentWizard
+          variant="questoes"
           form={generateForm}
           setForm={setGenerateForm}
           classes={classes?.items ?? []}
@@ -268,69 +331,208 @@ export default function QuestionsListPage() {
             setModalError(null)
           }}
           onSubmit={runGenerate}
-          error={modalError}
-          onDismissError={() => setModalError(null)}
+          feedback={modalError}
+          onDismissFeedback={() => setModalError(null)}
         />
       )}
     </div>
   )
 }
 
-/** Gera questões direto no banco, sem montar avaliação: por isso sem turmas nem rubrica. */
-function GenerateQuestionsModal({ form, setForm, classes, classesLoading, busy, progress, onClose, onSubmit, error, onDismissError }) {
-  const aiBlocked = useAIBlocked()
+/**
+ * Criar ou editar questão do banco. Mesma mecânica do editor de questão das
+ * avaliações (lib/questionEdit.js): alternativas uma a uma com a correta
+ * marcada no círculo, V/F por botão, habilidades em chips. O gabarito da
+ * múltipla escolha nunca é digitado: é o texto da alternativa marcada.
+ */
+function QuestionModal({ question, onChange, onClose, onSubmit, busy, error, onDismissError }) {
+  const [tried, setTried] = useState(false)
+  const [skillDraft, setSkillDraft] = useState('')
+  const descriptions = useSkillDescriptions(question.skill_codes ?? [])
+  const set = (next) => onChange(next)
+  // Alternativas e gabarito de cada tipo, guardados ao trocar: ir de múltipla
+  // escolha para V/F e voltar não apaga o que o professor escreveu.
+  const byType = useRef({})
+  const changeType = (type) => {
+    if (type === question.type) return
+    byType.current[question.type] = { choices: question.choices, answer: question.answer }
+    const saved = byType.current[type]
+    set(saved ? { ...question, type, ...saved } : setType(question, type))
+  }
+  const field = (key) => (e) => onChange((current) => ({ ...current, [key]: e.target.value }))
+  // O banco não tem peso: a regra de peso do editor de prova não se aplica.
+  const problems = [
+    ...itemProblems({ ...question, points: 1 }),
+    ...(question.subject.trim() ? [] : ['Informe a disciplina.']),
+    ...(question.grade.trim() ? [] : ['Informe a série.']),
+  ]
+  const commitSkill = () => {
+    if (!skillDraft.trim()) return
+    set(addSkill(question, skillDraft))
+    setSkillDraft('')
+  }
+  const submit = (e) => {
+    e.preventDefault()
+    if (problems.length) {
+      setTried(true)
+      return
+    }
+    const withDraft = skillDraft.trim() ? addSkill(question, skillDraft) : question
+    onSubmit(cleanItem(withDraft))
+  }
+  const segmented = (label, options, value, onPick) => (
+    <div className="qm-seg" role="radiogroup" aria-label={label}>
+      {options.map(([v, text]) => (
+        <button key={v} type="button" role="radio" aria-checked={value === v} className={`qm-seg__opt${value === v ? ' is-on' : ''}`} onClick={() => onPick(v)}>
+          {text}
+        </button>
+      ))}
+    </div>
+  )
+
   return (
     <Modal
       wide
-      title="Gerar questões com IA"
+      title={question.id ? 'Editar questão' : 'Nova questão'}
       onClose={onClose}
       footer={(
         <>
           <button className="btn btn--ghost" type="button" onClick={onClose}>Cancelar</button>
-          <AICost feature="questoes" />
-          <button
-            className="btn btn--primary"
-            type="submit"
-            form="generate-questions"
-            disabled={busy || aiBlocked || !canSubmitGenerate(form)}
-          >
-            <GenerateSubmitLabel busy={busy} label="Gerar questões" />
+          <button className="btn btn--primary" type="submit" form="question-form" disabled={busy}>
+            {busy ? <Spinner /> : null} Salvar questão
           </button>
         </>
       )}
     >
       <ModalFeedback feedback={error} onDismiss={onDismissError} />
-      {busy && <GenerateProgress progress={progress} total={form.count} />}
-      {/* Escondido, não desmontado: um erro devolve o formulário como estava. */}
-      <div hidden={busy}>
-        <GenerateExamForm
-          id="generate-questions"
-          form={form}
-          setForm={setForm}
-          classes={classes}
-          classesLoading={classesLoading}
-          onSubmit={onSubmit}
-        />
-      </div>
-    </Modal>
-  )
-}
+      <form id="question-form" className="qm-form" onSubmit={submit} noValidate>
+        <div className="qm-wide">
+          <Field label="Enunciado" htmlFor="question-prompt" required>
+            <textarea id="question-prompt" className="pe-textarea" rows="4" autoFocus={!question.id} placeholder="Ex.: Ana comeu 2 das 8 fatias de uma pizza. Que fração da pizza ela comeu?" value={question.prompt} onChange={field('prompt')} />
+          </Field>
+        </div>
 
-function QuestionModal({ question, onChange, onClose, onSubmit, busy, error, onDismissError }) {
-  const set = (key, value) => onChange((current) => ({ ...current, [key]: value }))
-  return (
-    <Modal wide title={question.id ? 'Editar questão' : 'Nova questão'} onClose={onClose} footer={<><button className="btn btn--ghost" type="button" onClick={onClose}>Cancelar</button><button className="btn btn--primary" type="submit" form="question-form" disabled={busy || !question.prompt.trim() || !question.answer.trim()}>{busy ? <Spinner /> : null} Salvar</button></>}>
-      <ModalFeedback feedback={error} onDismiss={onDismissError} />
-      <form id="question-form" className="module-form module-form--columns question-editor" onSubmit={onSubmit}>
-        <Field label="Enunciado" htmlFor="question-prompt"><textarea id="question-prompt" className="module-textarea" rows="4" value={question.prompt} onChange={(e) => set('prompt', e.target.value)} required /></Field>
-        <Field label="Resposta" htmlFor="question-answer"><textarea id="question-answer" className="module-textarea" rows="4" value={question.answer} onChange={(e) => set('answer', e.target.value)} required /></Field>
-        <Field label="Tipo" htmlFor="question-type"><select id="question-type" className="module-select" value={question.type} onChange={(e) => set('type', e.target.value)}>{Object.entries(typeLabel).map(([value, label]) => <option value={value} key={value}>{label}</option>)}</select></Field>
-        <Field label="Dificuldade" htmlFor="question-difficulty"><select id="question-difficulty" className="module-select" value={question.difficulty} onChange={(e) => set('difficulty', e.target.value)}>{Object.entries(difficultyLabel).map(([value, label]) => <option value={value} key={value}>{label}</option>)}</select></Field>
-        <Field label="Disciplina" htmlFor="question-subject"><input id="question-subject" className="module-input" value={question.subject} onChange={(e) => set('subject', e.target.value)} required /></Field>
-        <Field label="Série" htmlFor="question-grade"><input id="question-grade" className="module-input" value={question.grade} onChange={(e) => set('grade', e.target.value)} required /></Field>
-        {question.type === 'mcq' && <Field label="Alternativas" hint="Uma por linha"><textarea className="module-textarea" rows="4" value={question.choices.join('\n')} onChange={(e) => set('choices', e.target.value.split('\n'))} /></Field>}
-        <Field label="Habilidades BNCC" hint="Separe por vírgulas"><input className="module-input" value={question.skill_codes.join(', ')} onChange={(e) => set('skill_codes', e.target.value.split(',').map((value) => value.trim()))} /></Field>
-        <Field label="Tags" hint="Separe por vírgulas"><input className="module-input" value={question.tags.join(', ')} onChange={(e) => set('tags', e.target.value.split(',').map((value) => value.trim()))} /></Field>
+        <div className="pe-field qm-wide">
+          <span className="pe-field__label">Tipo</span>
+          {segmented('Tipo da questão', Object.entries(typeLabel), question.type, changeType)}
+        </div>
+        <div className="pe-field qm-wide">
+          <span className="pe-field__label">Dificuldade</span>
+          {segmented('Dificuldade', Object.entries(difficultyLabel), question.difficulty, (d) => set({ ...question, difficulty: d }))}
+        </div>
+
+        {question.type === 'mcq' && (
+          <fieldset className="qm-wide qm-group">
+            <legend className="pe-field__label">
+              Alternativas <span className="pe-field__opt">marque a correta no círculo</span>
+            </legend>
+            <ol className="qm-choices">
+              {question.choices.map((choice, i) => {
+                const correct = question.answer !== '' && choice === question.answer
+                return (
+                  <li key={i} className={`qm-choice${correct ? ' is-correct' : ''}`}>
+                    <button
+                      type="button"
+                      className="qm-choice__mark"
+                      role="radio"
+                      aria-checked={correct}
+                      aria-label={`Marcar a alternativa ${LETTERS[i]} como correta`}
+                      disabled={!String(choice).trim()}
+                      onClick={() => set(markAnswer(question, i))}
+                    >
+                      <span className="qcard__radio" aria-hidden="true" />
+                    </button>
+                    <span className="qm-choice__letter" aria-hidden="true">{LETTERS[i]}</span>
+                    <input
+                      className="pe-input"
+                      aria-label={`Alternativa ${LETTERS[i]}`}
+                      value={choice}
+                      onChange={(e) => set(editChoice(question, i, e.target.value))}
+                    />
+                    <button
+                      type="button"
+                      className="pe-icon-btn"
+                      aria-label={`Remover alternativa ${LETTERS[i]}`}
+                      disabled={question.choices.length <= 2}
+                      onClick={() => set(removeChoice(question, i))}
+                    >
+                      <IconTrash />
+                    </button>
+                  </li>
+                )
+              })}
+            </ol>
+            {question.choices.length < LETTERS.length && (
+              <button type="button" className="pe-btn pe-btn--ghost qm-add" onClick={() => set(addChoice(question))}>
+                <IconPlus /> Adicionar alternativa
+              </button>
+            )}
+          </fieldset>
+        )}
+
+        {question.type === 'true_false' && (
+          <div className="pe-field qm-wide">
+            <span className="pe-field__label">A afirmação é</span>
+            {segmented('Gabarito', [['true', 'Verdadeira'], ['false', 'Falsa']], tfValue(question.answer), (v) => set({ ...question, answer: v }))}
+          </div>
+        )}
+
+        {question.type === 'open' && (
+          <div className="qm-wide">
+            <Field label="Resposta esperada" htmlFor="question-answer" hint="Gabarito, só para quem corrige: o que a resposta precisa ter para ser considerada certa.">
+              <textarea id="question-answer" className="pe-textarea" rows="3" value={question.answer} onChange={field('answer')} />
+            </Field>
+          </div>
+        )}
+
+        <Field label="Disciplina" htmlFor="question-subject" required>
+          <input id="question-subject" className="pe-input" list="question-subjects" value={question.subject} onChange={field('subject')} />
+        </Field>
+        <Field label="Série" htmlFor="question-grade" required>
+          <input id="question-grade" className="pe-input" list="question-grades" value={question.grade} onChange={field('grade')} />
+        </Field>
+        <datalist id="question-subjects">{SUBJECTS.map((v) => <option key={v} value={v} />)}</datalist>
+        <datalist id="question-grades">{GRADES.map((v) => <option key={v} value={v} />)}</datalist>
+
+        <div className="pe-field qm-wide">
+          <label className="pe-field__label" htmlFor="question-skills">
+            Habilidades BNCC <span className="pe-field__opt">opcional</span>
+          </label>
+          <div className="qm-skills">
+            {(question.skill_codes ?? []).filter(Boolean).map((code) => (
+              <SkillChip key={code} code={code} description={descriptions[code]}>
+                <button type="button" className="qm-skills__remove" aria-label={`Remover ${code}`} onClick={() => set(removeSkill(question, code))}>×</button>
+              </SkillChip>
+            ))}
+            <input
+              id="question-skills"
+              className="pe-input qm-skills__input"
+              placeholder="Código, como EF05MA03"
+              value={skillDraft}
+              onChange={(e) => setSkillDraft(e.target.value)}
+              onBlur={commitSkill}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter' || e.key === ',') {
+                  e.preventDefault()
+                  commitSkill()
+                }
+              }}
+            />
+          </div>
+          <p className="pe-field__hint">Sem habilidade, a questão fica fora do resultado por habilidade.</p>
+        </div>
+
+        <div className="qm-wide">
+          <Field label="Tags" htmlFor="question-tags" optional hint="Separadas por vírgula, para achar a questão depois.">
+            <input id="question-tags" className="pe-input" value={question.tags.join(', ')} onChange={(e) => set({ ...question, tags: e.target.value.split(',').map((v) => v.trim()) })} />
+          </Field>
+        </div>
+
+        {tried && problems.length > 0 && (
+          <ul className="qm-wide qm-problems" role="alert">
+            {problems.map((p) => <li key={p}>{p}</li>)}
+          </ul>
+        )}
       </form>
     </Modal>
   )

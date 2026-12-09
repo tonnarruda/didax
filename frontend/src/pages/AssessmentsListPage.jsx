@@ -14,6 +14,8 @@ import { useClassNames } from '../hooks/useClassNames.js'
 import { usePagination } from '../hooks/usePagination.js'
 import { useRole } from '../hooks/useRole.jsx'
 import { assessmentKinds, relativeDate } from '../lib/format.js'
+import { filterOptions } from '../lib/filterOptions.js'
+import { useSeenValues } from '../hooks/useSeenValues.js'
 import { assessmentStatus } from '../lib/planStatus.js'
 import { targetLabel } from '../lib/targeting.js'
 import './PlanEditorPage.css'
@@ -67,6 +69,8 @@ export default function AssessmentsListPage() {
     { deps: [q, subject, grade, tab.status] },
   )
   const items = data?.items ?? []
+  const seenSubjects = useSeenValues(items, 'subject')
+  const seenGrades = useSeenValues(items, 'grade')
   const pager = usePagination(items, [q, subject, grade, tab.status].join('|'))
   const filtered = Boolean(q || subject || grade)
 
@@ -137,13 +141,13 @@ export default function AssessmentsListPage() {
           <FilterSelect
             label="Disciplina"
             value={subject}
-            options={SUBJECTS.map((s) => ({ value: s, label: s }))}
+            options={filterOptions(SUBJECTS, seenSubjects)}
             onChange={(v) => update((p) => (v ? p.set('subject', v) : p.delete('subject')))}
           />
           <FilterSelect
             label="Série"
             value={grade}
-            options={GRADES.map((g) => ({ value: g, label: g }))}
+            options={filterOptions(GRADES, seenGrades)}
             onChange={(v) => update((p) => (v ? p.set('grade', v) : p.delete('grade')))}
           />
         </div>

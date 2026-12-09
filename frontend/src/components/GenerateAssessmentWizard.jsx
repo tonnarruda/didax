@@ -22,12 +22,40 @@ import './GenerateAssessmentWizard.css'
  * mesmo formulário); o visual dele aqui dentro vem de GenerateAssessmentWizard.css.
  */
 
-const STEPS = [
-  { id: 'briefing', label: 'Briefing da prova' },
-  { id: 'generate', label: 'Geração da prova' },
-]
+/**
+ * O mesmo assistente gera uma prova (Avaliações) ou questões soltas para o
+ * Banco de Questões: muda o texto, o custo e os campos de turma e rubrica,
+ * que só servem à prova.
+ */
+const COPY = {
+  prova: {
+    formId: 'generate-assessment',
+    title: 'Nova avaliação com IA',
+    steps: ['Briefing da prova', 'Geração da prova'],
+    hello: 'Me conte a disciplina, a série e o assunto. Eu monto a prova com gabarito e habilidades da BNCC, e você revisa tudo antes de publicar.',
+    noBNCC: 'A prova sai sem código BNCC; o resto funciona igual.',
+    feature: 'prova',
+    submit: 'Gerar prova',
+    generating: 'Gerando sua prova…',
+    saving: 'Conferindo o gabarito e salvando a prova',
+    withClasses: true,
+  },
+  questoes: {
+    formId: 'generate-questions',
+    title: 'Gerar questões com IA',
+    steps: ['Briefing das questões', 'Geração das questões'],
+    hello: 'Me conte a disciplina, a série e o assunto. Eu escrevo as questões com gabarito e habilidades da BNCC, e elas vão para o seu banco, prontas para usar nas avaliações.',
+    noBNCC: 'As questões saem sem código BNCC; o resto funciona igual.',
+    feature: 'questoes',
+    submit: 'Gerar questões',
+    generating: 'Gerando suas questões…',
+    saving: 'Conferindo o gabarito e salvando no banco',
+    withClasses: false,
+  },
+}
 
 export default function GenerateAssessmentWizard({
+  variant = 'prova',
   form,
   setForm,
   classes,
@@ -40,9 +68,11 @@ export default function GenerateAssessmentWizard({
   onSubmit,
 }) {
   const aiBlocked = useAIBlocked()
+  const copy = COPY[variant]
+  const STEPS = copy.steps.map((label, i) => ({ id: i === 0 ? 'briefing' : 'generate', label }))
   const step = busy ? 1 : 0
   const dialogRef = useRef(null)
-  const formId = 'generate-assessment'
+  const formId = copy.formId
   const noBNCC = useNoBNCC(form.subject, form.grade)
 
   // Escape fecha, menos durante a geração (não há como cancelar a IA no meio).
@@ -66,7 +96,7 @@ export default function GenerateAssessmentWizard({
       <div ref={dialogRef} className="ac ag" role="dialog" aria-modal="true" aria-labelledby="ag-title">
         <header className="ac__head">
           <div className="ac__heading">
-            <h2 className="ac__title" id="ag-title">Nova avaliação com IA</h2>
+            <h2 className="ac__title" id="ag-title">{copy.title}</h2>
             <p className="ac__step-mobile">
               Etapa {step + 1} de {STEPS.length} · {STEPS[step].label}
             </p>
@@ -107,7 +137,7 @@ export default function GenerateAssessmentWizard({
             </Banner>
           )}
 
-          {busy && <GeneratingStep progress={progress} total={form.count} />}
+          {busy && <GeneratingStep progress={progress} total={form.count} copy={copy} />}
 
           {/* Escondido, não desmontado: um erro devolve o briefing como estava. */}
           <div className="ac-brief" hidden={busy}>
@@ -115,16 +145,12 @@ export default function GenerateAssessmentWizard({
               <Tuco className="ac-hello__img" />
               <div className="ac-hello__text">
                 <p className="ac-hello__name">Tuco</p>
-                <p className="ac-hello__msg">
-                  Me conte a disciplina, a série e o assunto. Eu monto a prova com gabarito e habilidades da BNCC, e
-                  você revisa tudo antes de publicar.
-                </p>
+                <p className="ac-hello__msg">{copy.hello}</p>
               </div>
             </div>
             {noBNCC && (
               <p className="ag-note" role="status">
-                A BNCC não tem habilidades de {form.subject} para o {form.grade}. A prova sai sem código BNCC; o resto
-                funciona igual.
+                A BNCC não tem habilidades de {form.subject} para o {form.grade}. {copy.noBNCC}
               </p>
             )}
             <GenerateExamForm
@@ -133,8 +159,8 @@ export default function GenerateAssessmentWizard({
               setForm={setForm}
               classes={classes}
               classesLoading={classesLoading}
-              showClasses
-              showRubric
+              showClasses={copy.withClasses}
+              showRubric={copy.withClasses}
               onSubmit={onSubmit}
             />
           </div>
@@ -145,14 +171,14 @@ export default function GenerateAssessmentWizard({
             <button type="button" className="btn btn--secondary" onClick={onClose}>
               Cancelar
             </button>
-            <AICost feature="prova" className="ai-cost--push" />
+            <AICost feature={copy.feature} className="ai-cost--push" />
             <button
               type="submit"
               form={formId}
               className="btn btn--primary"
               disabled={aiBlocked || !canSubmitGenerate(form)}
             >
-              Gerar prova
+              {copy.submit}
               <IconSparkles />
             </button>
           </footer>
@@ -185,7 +211,7 @@ function useNoBNCC(subject, grade) {
  * Etapa 2, no lugar do GenerateStep do plano. As linhas seguem o progresso
  * real que o stream manda (questão N de total), não um relógio.
  */
-function GeneratingStep({ progress, total }) {
+function GeneratingStep({ progress, total, copy }) {
   const all = progress?.total || total || 0
   const done = Math.min(progress?.done ?? 0, all)
   const writing = Boolean(progress) && all > 0 && done < all
@@ -198,12 +224,12 @@ function GeneratingStep({ progress, total }) {
       label: all ? `Escrevendo as questões (${done} de ${all})` : 'Escrevendo as questões',
       state: finishing ? 'done' : writing ? 'active' : 'pending',
     },
-    { label: 'Conferindo o gabarito e salvando a prova', state: finishing ? 'active' : 'pending' },
+    { label: copy.saving, state: finishing ? 'active' : 'pending' },
   ]
   return (
     <div className="ac-gen" role="status" aria-live="polite">
       <div className="ac-gen__main">
-        <h3 className="ac-gen__title">Gerando sua prova…</h3>
+        <h3 className="ac-gen__title">{copy.generating}</h3>
         <p className="ac-gen__sub">O Tuco está escrevendo cada questão com o gabarito e a habilidade da BNCC.</p>
         <ul className="ac-gen__list">
           {rows.map((row) => (

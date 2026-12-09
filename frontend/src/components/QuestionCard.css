@@ -67,6 +67,20 @@
   color: var(--text-placeholder, #94a3b8);
 }
 
+/* No celular os dados (disciplina, série, tipo) ganham linha própria: ao lado
+   do número e dos ícones eles quebravam palavra a palavra. */
+@media (max-width: 639px) {
+  .qcard__head {
+    align-items: flex-start;
+  }
+  .qcard__details {
+    flex-basis: 100%;
+  }
+  .qcard__details::before {
+    content: none;
+  }
+}
+
 .qcard__points {
   display: inline-flex;
   align-items: center;
