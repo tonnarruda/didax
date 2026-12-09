@@ -131,3 +131,33 @@ func TestBackofficeCreditWeights(t *testing.T) {
 		t.Fatalf("escola tentando salvar pesos = %d", rec.Code)
 	}
 }
+
+// Cobrança antiga, de uma versão que só existiu no código (nunca gravada no
+// banco), conta os usos com o peso daquela época: prova a 3 em 2026-12-v1.
+func TestCalibrationUsesWeightOfOldCodeVersion(t *testing.T) {
+	h := newBOCreditsHarness(t)
+	auth := h.login(t)
+	ctx := context.Background()
+	period := credits.Period(h.clock.Now())
+	for i, k := range []string{"old1", "old2"} {
+		if err := h.repo.InsertCreditEntry(ctx, credits.Entry{
+			ID: k, TenantID: "sch_cred", UserID: "usr_p", Period: period, Kind: credits.KindDebit,
+			Feature: usage.FeatureAssessment, Credits: 3, Source: credits.SourceAllowance, WeightsVersion: "2026-12-v1", At: h.clock.Now(),
+		}); err != nil {
+			t.Fatalf("lançamento %d: %v", i, err)
+		}
+		_ = h.repo.RecordAICall(ctx, ports.AICall{TenantID: "sch_cred", UserID: "usr_p", Feature: usage.FeatureAssessment, Model: "claude-sonnet-5", OK: true, At: h.clock.Now(), CostMicroUSD: 60_000, Priced: true})
+	}
+	cal := decodeMap(t, doJSON(h.handler, http.MethodGet, "/v1/backoffice/credits/calibration?months=1", nil, nil, auth))
+	for _, it := range cal["features"].([]any) {
+		if p := it.(map[string]any); p["feature"] == "prova" {
+			// 6 créditos a 3 = 2 usos; ⌈0,12 ÷ 2 ÷ 0,02⌉ = 3. Com o peso de hoje (4)
+			// seriam 1,5 uso e a sugestão subiria para 4.
+			if p["uses"] != 2.0 || p["suggested"] != 3.0 {
+				t.Fatalf("prova = %v", p)
+			}
+			return
+		}
+	}
+	t.Fatal("prova ausente da calibração")
+}

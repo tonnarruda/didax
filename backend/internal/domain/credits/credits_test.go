@@ -130,3 +130,23 @@ func TestPreviousPeriod(t *testing.T) {
 		}
 	}
 }
+
+// Cobranças antigas guardaram só a versão: o peso daquela época vem da tabela
+// do código da versão, não da de hoje.
+func TestCodeWeightByVersion(t *testing.T) {
+	if w, ok := credits.CodeWeight("2026-12-v1", usage.FeatureAssessment); !ok || w != 3 {
+		t.Fatalf("prova em 2026-12-v1 = %d %v", w, ok)
+	}
+	if w, ok := credits.CodeWeight("2026-11-v2", usage.FeatureScanGrade); !ok || w != 5 {
+		t.Fatalf("foto em 2026-11-v2 = %d %v", w, ok)
+	}
+	if w, ok := credits.CodeWeight(credits.WeightsVersion, usage.FeatureAssessment); !ok || w != 4 {
+		t.Fatalf("prova hoje = %d %v", w, ok)
+	}
+	if _, ok := credits.CodeWeight("2026-11-v2", usage.FeatureQuiz); ok {
+		t.Fatal("quiz não existia em 2026-11-v2")
+	}
+	if _, ok := credits.CodeWeight("2027-01-v1", usage.FeatureChat); ok {
+		t.Fatal("versão desconhecida")
+	}
+}
