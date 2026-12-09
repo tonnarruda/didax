@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import SkillChip from '../components/SkillChip.jsx'
 import { useSkillDescriptions } from '../hooks/useSkillDescriptions.js'
 import { useSearchParams } from 'react-router-dom'
@@ -13,7 +13,7 @@ import { blankGenerateForm, GRADES, mergeProgress, SUBJECTS, toGeneratePayload }
 import GenerateAssessmentWizard from '../components/GenerateAssessmentWizard.jsx'
 import Pagination from '../components/Pagination.jsx'
 import QuestionCard from '../components/QuestionCard.jsx'
-import { IconPlus, IconQuestionBank, IconSearch, IconSparkles, IconTrash } from '../components/icons/Icons.jsx'
+import { IconChevronDown, IconPlus, IconQuestionBank, IconSearch, IconSparkles, IconTrash } from '../components/icons/Icons.jsx'
 import { Field } from '../components/planEditor/PlanEditorParts.jsx'
 import { Tabs } from '../components/Tabs.jsx'
 import { Banner, FilterSelect, Modal, ModalFeedback, Spinner } from '../components/ui.jsx'
@@ -21,6 +21,8 @@ import { useAsync } from '../hooks/useAsync.js'
 import { usePagination } from '../hooks/usePagination.js'
 import { useSeenValues } from '../hooks/useSeenValues.js'
 import { filterOptions } from '../lib/filterOptions.js'
+import { bySubject } from '../lib/classSubjects.js'
+import { examScope } from '../lib/teacherOptions.js'
 import './ModulePages.css'
 import './PlanEditorPage.css'
 import './PlansListPage.css'
@@ -304,6 +306,8 @@ export default function QuestionsListPage() {
       {editing && (
         <QuestionModal
           question={editing}
+          classes={classes?.items ?? []}
+          classesLoading={classesLoading}
           onChange={setEditing}
           onClose={() => {
             if (busy) return
@@ -345,11 +349,37 @@ export default function QuestionsListPage() {
  * marcada no círculo, V/F por botão, habilidades em chips. O gabarito da
  * múltipla escolha nunca é digitado: é o texto da alternativa marcada.
  */
-function QuestionModal({ question, onChange, onClose, onSubmit, busy, error, onDismissError }) {
+function QuestionModal({ question, classes, classesLoading, onChange, onClose, onSubmit, busy, error, onDismissError }) {
   const [tried, setTried] = useState(false)
   const [skillDraft, setSkillDraft] = useState('')
   const descriptions = useSkillDescriptions(question.skill_codes ?? [])
   const set = (next) => onChange(next)
+  // Disciplina e série das turmas do professor, como no gerador (examScope):
+  // as séries são as dele na disciplina escolhida, então não aparece
+  // combinação que ele não leciona. Sem turmas, as listas completas.
+  const classList = useMemo(() => bySubject(classes), [classes])
+  const scopeOf = (q) => examScope(classList, q, { subjects: SUBJECTS, grades: GRADES })
+  const scope = scopeOf(question)
+  // Valor gravado fora das turmas atuais continua na lista, para não ser
+  // trocado sem querer ao editar uma questão antiga.
+  const withCurrent = (options, value) => (value && !options.includes(value) ? [value, ...options] : options)
+  const subjectOptions = withCurrent(scope.subjects, question.subject)
+  const gradeOptions = withCurrent(scope.grades, question.grade)
+  // Questão nova começa numa disciplina e numa série do professor. Questão
+  // salva não muda só por ter sido aberta.
+  useEffect(() => {
+    if (question.id || classesLoading || !scope.restricted) return
+    onChange((current) => {
+      const subject = scope.subjects.includes(current.subject) ? current.subject : scope.subjects[0]
+      const grades = scopeOf({ ...current, subject }).grades
+      const grade = grades.includes(current.grade) ? current.grade : grades[0]
+      return subject === current.subject && grade === current.grade ? current : { ...current, subject, grade }
+    })
+  }, [classesLoading, scope.restricted]) // eslint-disable-line react-hooks/exhaustive-deps
+  const changeSubject = (subject) => onChange((current) => {
+    const grades = scopeOf({ ...current, subject }).grades
+    return { ...current, subject, grade: grades.includes(current.grade) ? current.grade : grades[0] ?? '' }
+  })
   // Alternativas e gabarito de cada tipo, guardados ao trocar: ir de múltipla
   // escolha para V/F e voltar não apaga o que o professor escreveu.
   const byType = useRef({})
@@ -485,14 +515,24 @@ function QuestionModal({ question, onChange, onClose, onSubmit, busy, error, onD
           </div>
         )}
 
-        <Field label="Disciplina" htmlFor="question-subject" required>
-          <input id="question-subject" className="pe-input" list="question-subjects" value={question.subject} onChange={field('subject')} />
+        <Field label="Disciplina" htmlFor="question-subject" required hint={!classesLoading && !scope.restricted ? 'Você ainda não tem turmas: todas as disciplinas aparecem.' : undefined}>
+          <div className="pe-select-wrap">
+            <select id="question-subject" className="pe-select" value={question.subject} disabled={classesLoading} onChange={(e) => changeSubject(e.target.value)}>
+              {(!question.subject || !scope.restricted) && <option value="">{classesLoading ? 'Carregando suas turmas…' : 'Selecione'}</option>}
+              {subjectOptions.map((v) => <option key={v} value={v}>{v}</option>)}
+            </select>
+            <IconChevronDown className="pe-select-wrap__icon" aria-hidden="true" />
+          </div>
         </Field>
         <Field label="Série" htmlFor="question-grade" required>
-          <input id="question-grade" className="pe-input" list="question-grades" value={question.grade} onChange={field('grade')} />
+          <div className="pe-select-wrap">
+            <select id="question-grade" className="pe-select" value={question.grade} disabled={classesLoading} onChange={field('grade')}>
+              {(!question.grade || !scope.restricted) && <option value="">{classesLoading ? 'Carregando suas turmas…' : 'Selecione'}</option>}
+              {gradeOptions.map((v) => <option key={v} value={v}>{v}</option>)}
+            </select>
+            <IconChevronDown className="pe-select-wrap__icon" aria-hidden="true" />
+          </div>
         </Field>
-        <datalist id="question-subjects">{SUBJECTS.map((v) => <option key={v} value={v} />)}</datalist>
-        <datalist id="question-grades">{GRADES.map((v) => <option key={v} value={v} />)}</datalist>
 
         <div className="pe-field qm-wide">
           <label className="pe-field__label" htmlFor="question-skills">
