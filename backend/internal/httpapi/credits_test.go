@@ -93,7 +93,7 @@ func (c *creditsAPI) entries(t *testing.T) []credits.Entry {
 	return e
 }
 
-// CR-06, CR-11: gerar plano debita 8; a coordenação vê o consumo por
+// CR-06, CR-11: gerar plano debita 6; a coordenação vê o consumo por
 // professora e por funcionalidade, em créditos.
 func TestGenerateDebitsCreditsAndCoordinatorSeesUsage(t *testing.T) {
 	c := newCreditsAPI(t, 100, school.CreditsActive)
@@ -105,11 +105,11 @@ func TestGenerateDebitsCreditsAndCoordinatorSeesUsage(t *testing.T) {
 		t.Fatalf("créditos = %d %s", rec.Code, rec.Body)
 	}
 	got := decode(t, rec)
-	if got["allowance"] != 100.0 || got["used"] != 8.0 || got["available"] != 92.0 || got["mode"] != "ativo" || got["blocked"] != false {
+	if got["allowance"] != 100.0 || got["used"] != 6.0 || got["available"] != 94.0 || got["mode"] != "ativo" || got["blocked"] != false {
 		t.Fatalf("saldo = %v", got)
 	}
 	byUser := got["by_user"].([]any)
-	if len(byUser) != 1 || byUser[0].(map[string]any)["name"] != "Prof. Ana" || byUser[0].(map[string]any)["credits"] != 8.0 {
+	if len(byUser) != 1 || byUser[0].(map[string]any)["name"] != "Prof. Ana" || byUser[0].(map[string]any)["credits"] != 6.0 {
 		t.Fatalf("por usuário = %v", byUser)
 	}
 	byFeature := got["by_feature"].([]any)
@@ -121,7 +121,7 @@ func TestGenerateDebitsCreditsAndCoordinatorSeesUsage(t *testing.T) {
 		t.Fatalf("por professor = %v (mês anterior %v)", teachers, got["prev_period"])
 	}
 	ana := teachers[0].(map[string]any)
-	if ana["name"] != "Prof. Ana" || ana["credits"] != 8.0 || ana["prev_credits"] != 0.0 || ana["active"] != true ||
+	if ana["name"] != "Prof. Ana" || ana["credits"] != 6.0 || ana["prev_credits"] != 0.0 || ana["active"] != true ||
 		ana["by_feature"].([]any)[0].(map[string]any)["feature"] != "plano_gerar" {
 		t.Fatalf("Ana = %v", ana)
 	}
@@ -144,14 +144,14 @@ func TestClarifyAndAnnualUseTheirOwnWeights(t *testing.T) {
 	if rec := c.do(http.MethodPost, "/v1/lesson-plans/generate", annual); rec.Code != http.StatusCreated {
 		t.Fatalf("anual = %d %s", rec.Code, rec.Body)
 	}
-	if b := c.balance(t); b.Used != 1+5 {
-		t.Fatalf("usado = %d, quer 6", b.Used)
+	if b := c.balance(t); b.Used != 1+7 {
+		t.Fatalf("usado = %d, quer 8", b.Used)
 	}
 	feats := map[string]int{}
 	for _, e := range c.entries(t) {
 		feats[string(e.Feature)] += e.Credits
 	}
-	if feats["plano_perguntas"] != 1 || feats["plano_anual"] != 5 || feats["plano_gerar"] != 0 {
+	if feats["plano_perguntas"] != 1 || feats["plano_anual"] != 7 || feats["plano_gerar"] != 0 {
 		t.Fatalf("extrato por funcionalidade = %v", feats)
 	}
 }
@@ -170,7 +170,7 @@ func TestAIFailureRefundsCredits(t *testing.T) {
 	for _, e := range c.entries(t) {
 		kinds[e.Kind] += e.Credits
 	}
-	if kinds[credits.KindDebit] != 8 || kinds[credits.KindRefund] != 8 {
+	if kinds[credits.KindDebit] != 6 || kinds[credits.KindRefund] != 6 {
 		t.Fatalf("extrato = %v", kinds)
 	}
 }
@@ -192,7 +192,7 @@ func TestStreamFailureRefundsCredits(t *testing.T) {
 // produto segue funcionando. A coordenação (sem cota) esgota a franquia; a
 // professora ainda tem cota e recebe o erro da escola, não o próprio limite.
 func TestExhaustedQuotaReturns402WithoutCallingAI(t *testing.T) {
-	c := newCreditsAPI(t, 8, school.CreditsActive)
+	c := newCreditsAPI(t, 6, school.CreditsActive)
 	if _, err := c.svc.Reserve(context.Background(), appcredits.ReserveInput{TenantID: "sch_a", UserID: "usr_coord", Feature: usage.FeaturePlanGenerate, Key: "coord-1"}); err != nil {
 		t.Fatalf("coordenação = %v", err)
 	}
@@ -234,12 +234,13 @@ func TestShadowModeDoesNotBlock(t *testing.T) {
 			over += e.Credits
 		}
 	}
-	if over != 16 {
+	if over != 12 {
 		t.Fatalf("excedente = %d", over)
 	}
 }
 
-// CR-06, CR-07: correção por foto cobra 5 por arquivo e devolve o do arquivo que falhou.
+// CR-06, CR-07: correção por foto cobra 1 crédito a cada 4 folhas do professor
+// no mês; arquivo que falha sai da conta, e o bloco só volta se ficar vazio.
 func TestScanImportChargesPerFileAndRefundsFailures(t *testing.T) {
 	c := newCreditsAPI(t, 100, school.CreditsActive)
 	classRec := c.do(http.MethodPost, "/v1/classes", map[string]any{"name": "9º A"})
@@ -278,8 +279,8 @@ func TestScanImportChargesPerFileAndRefundsFailures(t *testing.T) {
 	if len(body["items"].([]any)) != 1 || len(body["errors"].([]any)) != 2 {
 		t.Fatalf("importação = %d %v", rec.Code, body)
 	}
-	if b := c.balance(t); b.Used != 2 {
-		t.Fatalf("usado = %d, quer 2 (6 reservados − 4 devolvidos)", b.Used)
+	if b := c.balance(t); b.Used != 1 {
+		t.Fatalf("usado = %d, quer 1 (3 folhas = 1 bloco; as 2 que falharam não esvaziam o bloco)", b.Used)
 	}
 }
 
@@ -310,19 +311,19 @@ func TestForbiddenRoleIsNotCharged(t *testing.T) {
 	}
 }
 
-// CR-06: mensagem ao Tuco vale 5; a coordenação também usa o chat.
+// CR-06: mensagem ao Tuco vale 1; a coordenação também usa o chat.
 func TestChatChargesPerMessage(t *testing.T) {
 	c := newCreditsAPI(t, 100, school.CreditsActive)
 	if rec := c.doAs(http.MethodPost, "/v1/ai/threads/current/messages", map[string]any{"content": "oi"}, crCoord); rec.Code >= 300 {
 		t.Fatalf("chat coordenação = %d %s", rec.Code, rec.Body)
 	}
-	if b := c.balance(t); b.Used != 5 {
+	if b := c.balance(t); b.Used != 1 {
 		t.Fatalf("usado = %d", b.Used)
 	}
 	// O uso da coordenação fica fora da lista de professores (CR-11).
 	got := decode(t, c.doAs(http.MethodGet, "/v1/ai/credits", nil, crCoord))
 	staff := got["staff"].([]any)
-	if len(staff) != 1 || staff[0].(map[string]any)["role"] != "coordenador" || staff[0].(map[string]any)["credits"] != 5.0 {
+	if len(staff) != 1 || staff[0].(map[string]any)["role"] != "coordenador" || staff[0].(map[string]any)["credits"] != 1.0 {
 		t.Fatalf("coordenação = %v", staff)
 	}
 	for _, tr := range got["by_teacher"].([]any) {
@@ -335,8 +336,13 @@ func TestChatChargesPerMessage(t *testing.T) {
 // CR-09: 80% e 100% da franquia viram aviso para a coordenação, não para a professora.
 func TestQuotaAlertsForCoordination(t *testing.T) {
 	c := newCreditsAPI(t, 10, school.CreditsActive)
-	if rec := c.do(http.MethodPost, "/v1/lesson-plans/generate", planBody); rec.Code != http.StatusCreated { // 8 de 10
+	if rec := c.do(http.MethodPost, "/v1/lesson-plans/generate", planBody); rec.Code != http.StatusCreated { // 6 de 10
 		t.Fatalf("gerar = %d", rec.Code)
+	}
+	for i := 0; i < 2; i++ { // 8 de 10
+		if rec := c.do(http.MethodPost, "/v1/lesson-plans/clarify", planBody); rec.Code != http.StatusOK {
+			t.Fatalf("perguntas = %d", rec.Code)
+		}
 	}
 	ids := func(h map[string]string) []string {
 		rec := c.doAs(http.MethodGet, "/v1/notifications", nil, h)
@@ -404,9 +410,9 @@ func TestCoordinatorSetsTeacherCaps(t *testing.T) {
 			t.Fatalf("limite inválido %v = %d", bad, rec.Code)
 		}
 	}
-	rec := c.doAs(http.MethodPut, "/v1/ai/credits/teachers/usr_ana/cap", map[string]any{"mode": "valor", "cap": 8}, crCoord)
-	if m := decode(t, rec); rec.Code != http.StatusOK || m["cap"] != 8.0 || m["cap_source"] != "individual" {
-		t.Fatalf("limite 8 = %d %s", rec.Code, rec.Body)
+	rec := c.doAs(http.MethodPut, "/v1/ai/credits/teachers/usr_ana/cap", map[string]any{"mode": "valor", "cap": 6}, crCoord)
+	if m := decode(t, rec); rec.Code != http.StatusOK || m["cap"] != 6.0 || m["cap_source"] != "individual" {
+		t.Fatalf("limite 6 = %d %s", rec.Code, rec.Body)
 	}
 	if rec := c.do(http.MethodPost, "/v1/lesson-plans/generate", planBody); rec.Code != http.StatusCreated {
 		t.Fatalf("primeiro plano = %d", rec.Code)
@@ -423,12 +429,12 @@ func TestCoordinatorSetsTeacherCaps(t *testing.T) {
 		t.Fatal("chamou a IA com o teto atingido")
 	}
 	got := decode(t, c.do(http.MethodGet, "/v1/ai/credits", nil))
-	if got["teacher_blocked"] != true || got["my_cap"] != 8.0 || got["my_used"] != 8.0 || got["blocked"] != false {
+	if got["teacher_blocked"] != true || got["my_cap"] != 6.0 || got["my_used"] != 6.0 || got["blocked"] != false {
 		t.Fatalf("professora vê = %v", got)
 	}
 	coord = decode(t, c.doAs(http.MethodGet, "/v1/ai/credits", nil, crCoord))
 	row = coord["by_teacher"].([]any)[0].(map[string]any)
-	if row["cap"] != 8.0 || row["cap_source"] != "individual" || row["cap_reached"] != true || row["extra"] != 0.0 {
+	if row["cap"] != 6.0 || row["cap_source"] != "individual" || row["cap_reached"] != true || row["extra"] != 0.0 {
 		t.Fatalf("coordenação vê = %v", row)
 	}
 
@@ -449,7 +455,7 @@ func TestCoordinatorSetsTeacherCaps(t *testing.T) {
 	if rec := c.do(http.MethodPost, "/v1/lesson-plans/generate", planBody); rec.Code != http.StatusCreated {
 		t.Fatalf("depois do extra = %d %s", rec.Code, rec.Body)
 	}
-	if b := c.balance(t); b.Used != 8 || b.Grants[0].Remaining != 92 {
+	if b := c.balance(t); b.Used != 6 || b.Grants[0].Remaining != 94 {
 		t.Fatalf("extra saiu da franquia: usado %d, pacote %d", b.Used, b.Grants[0].Remaining)
 	}
 	if rec := c.doAs(http.MethodPut, "/v1/ai/credits/teachers/usr_fantasma/extra", map[string]any{"credits": 1}, crCoord); rec.Code != http.StatusNotFound {
@@ -467,8 +473,13 @@ func TestTeacherSeesOwnBalanceAndCosts(t *testing.T) {
 		got["my_source"] != "automatico" || got["mode"] != "ativo" {
 		t.Fatalf("saldo da professora = %v", got)
 	}
-	if costs["plano_gerar"] != 8.0 || costs["chat"] != 5.0 || costs["prova"] != 3.0 || costs["correcao_scan"] != 2.0 || costs["correcao_aberta"] != 3.0 || costs["recuperacao"] != 3.0 || costs["quiz"] != 5.0 || costs["quiz_editar"] != 3.0 || len(costs) != 15 {
+	if costs["plano_gerar"] != 6.0 || costs["chat"] != 1.0 || costs["prova"] != 4.0 || costs["correcao_scan"] != 1.0 || costs["correcao_aberta"] != 1.0 || costs["recuperacao"] != 4.0 || costs["quiz"] != 2.0 || costs["quiz_editar"] != 2.0 || len(costs) != 15 {
 		t.Fatalf("custos = %v", costs)
+	}
+	// O peso dessas ações vale a cada N: questões por lote, correções por bloco.
+	units, _ := got["credits_per_units"].(map[string]any)
+	if units["prova"] != 10.0 || units["questoes"] != 10.0 || units["recuperacao"] != 10.0 || units["correcao_scan"] != 4.0 || units["correcao_aberta"] != 5.0 || len(units) != 5 {
+		t.Fatalf("unidades = %v", units)
 	}
 	if _, ok := got["by_teacher"]; ok {
 		t.Fatal("professora recebeu o detalhe da coordenação")
@@ -476,7 +487,7 @@ func TestTeacherSeesOwnBalanceAndCosts(t *testing.T) {
 	if rec := c.do(http.MethodPost, "/v1/lesson-plans/generate", planBody); rec.Code != http.StatusCreated {
 		t.Fatalf("plano = %d", rec.Code)
 	}
-	if got := decode(t, c.do(http.MethodGet, "/v1/ai/credits", nil)); got["my_used"] != 8.0 || got["my_remaining"] != 92.0 {
+	if got := decode(t, c.do(http.MethodGet, "/v1/ai/credits", nil)); got["my_used"] != 6.0 || got["my_remaining"] != 94.0 {
 		t.Fatalf("depois de um plano = %v", got)
 	}
 	// Extra liberado entra no total; o restante nunca passa do saldo da escola.
@@ -486,10 +497,10 @@ func TestTeacherSeesOwnBalanceAndCosts(t *testing.T) {
 	if rec := c.doAs(http.MethodPut, "/v1/ai/credits/teachers/usr_ana/extra", map[string]any{"credits": 10}, crCoord); rec.Code != http.StatusOK {
 		t.Fatalf("extra = %d %s", rec.Code, rec.Body)
 	}
-	if got := decode(t, c.do(http.MethodGet, "/v1/ai/credits", nil)); got["my_extra"] != 10.0 || got["my_remaining"] != 102.0 {
+	if got := decode(t, c.do(http.MethodGet, "/v1/ai/credits", nil)); got["my_extra"] != 10.0 || got["my_remaining"] != 104.0 {
 		t.Fatalf("com extra = %v", got)
 	}
-	if coord := decode(t, c.doAs(http.MethodGet, "/v1/ai/credits", nil, crCoord)); coord["credits_per_action"].(map[string]any)["plano_gerar"] != 8.0 {
+	if coord := decode(t, c.doAs(http.MethodGet, "/v1/ai/credits", nil, crCoord)); coord["credits_per_action"].(map[string]any)["plano_gerar"] != 6.0 {
 		t.Fatalf("custos da coordenação = %v", coord["credits_per_action"])
 	}
 	// Escola sem franquia: a professora vê zero.
@@ -533,8 +544,8 @@ func TestHandoffActionsDoNotCharge(t *testing.T) {
 	if rec := c.do(http.MethodPost, "/v1/lesson-plans/"+id+"/ai/simplify", map[string]any{"section": "stages", "expected_version": 1}); rec.Code != http.StatusOK {
 		t.Fatalf("simplify = %d %s", rec.Code, rec.Body)
 	}
-	if n, total := c.debitsOf(t, usage.FeaturePlanTransform); n != 1 || total != 4 {
-		t.Fatalf("revisão: %d débitos, %d créditos; want 1 e 4", n, total)
+	if n, total := c.debitsOf(t, usage.FeaturePlanTransform); n != 1 || total != 1 {
+		t.Fatalf("revisão: %d débitos, %d créditos; want 1 e 1", n, total)
 	}
 }
 
@@ -550,19 +561,19 @@ func TestExistingAdaptationDoesNotCharge(t *testing.T) {
 	if rec := c.do(http.MethodPost, "/v1/lesson-plans/"+id+"/adaptations", body); rec.Code != http.StatusOK {
 		t.Fatalf("adaptação existente = %d %s", rec.Code, rec.Body)
 	}
-	if n, total := c.debitsOf(t, usage.FeaturePlanTransform); n != 1 || total != 4 {
-		t.Fatalf("adaptação: %d débitos, %d créditos; want 1 e 4", n, total)
+	if n, total := c.debitsOf(t, usage.FeaturePlanTransform); n != 1 || total != 1 {
+		t.Fatalf("adaptação: %d débitos, %d créditos; want 1 e 1", n, total)
 	}
-	if used := c.balance(t).Used; used != 4 {
-		t.Fatalf("franquia usada = %d, want 4", used)
+	if used := c.balance(t).Used; used != 1 {
+		t.Fatalf("franquia usada = %d, want 1", used)
 	}
 }
 
-// "Corrigir pelo gabarito" cobra correcao_aberta (3) só quando a IA pontua
-// discursiva respondida. Em branco (ou prova só objetiva) não cobra, e sem
-// saldo esse caminho continua funcionando.
+// "Corrigir pelo gabarito" cobra correcao_aberta só quando a IA pontua
+// discursiva respondida: 1 crédito a cada 5 entregas do professor no mês. Em
+// branco (ou prova só objetiva) não cobra nem conta para o bloco.
 func TestAutoGradeChargesOnlyWhenOpenAnswered(t *testing.T) {
-	c := newCreditsAPI(t, 3, school.CreditsActive)
+	c := newCreditsAPI(t, 1, school.CreditsActive)
 	classID := decode(t, c.do(http.MethodPost, "/v1/classes", map[string]any{"name": "9º A"}))["id"].(string)
 	var students []string
 	for _, name := range []string{"Maria", "João", "Bia"} {
@@ -610,8 +621,8 @@ func TestAutoGradeChargesOnlyWhenOpenAnswered(t *testing.T) {
 	if got := decode(t, rec); got["status"] != "pending" || got["score"].(float64) != 10 {
 		t.Fatalf("auto-grade = status %v nota %v; quer pendente com 10", got["status"], got["score"])
 	}
-	if b := c.balance(t); b.Used != 3 {
-		t.Fatalf("usado = %d, quer 3", b.Used)
+	if b := c.balance(t); b.Used != 1 {
+		t.Fatalf("usado = %d, quer 1 (a entrega abre o bloco)", b.Used)
 	}
 	var debit *credits.Entry
 	for _, e := range c.entries(t) {
@@ -620,17 +631,17 @@ func TestAutoGradeChargesOnlyWhenOpenAnswered(t *testing.T) {
 			debit = &e
 		}
 	}
-	if debit == nil || debit.Feature != usage.FeatureOpenGrade || debit.Credits != 3 {
-		t.Fatalf("débito = %+v, quer correcao_aberta 3", debit)
+	if debit == nil || debit.Feature != usage.FeatureOpenGrade || debit.Credits != 1 {
+		t.Fatalf("débito = %+v, quer correcao_aberta 1", debit)
 	}
 
-	// Sem saldo: 402 e a submissão não muda; o caminho sem IA segue livre.
-	rec = c.do(http.MethodPost, "/v1/corrections/"+answered2+"/auto-grade", nil)
-	if rec.Code != http.StatusPaymentRequired {
-		t.Fatalf("auto-grade sem saldo = %d %s", rec.Code, rec.Body)
+	// A segunda entrega cabe no bloco já pago: corrige mesmo com a franquia
+	// toda usada, sem cobrar de novo.
+	if rec := c.do(http.MethodPost, "/v1/corrections/"+answered2+"/auto-grade", nil); rec.Code != http.StatusOK {
+		t.Fatalf("auto-grade dentro do bloco = %d %s", rec.Code, rec.Body)
 	}
-	if got := decode(t, c.do(http.MethodGet, "/v1/corrections/"+answered2, nil)); got["score"] != nil || got["status"] != "pending" {
-		t.Fatalf("submissão alterada sem saldo: status %v nota %v", got["status"], got["score"])
+	if b := c.balance(t); b.Used != 1 {
+		t.Fatalf("usado = %d depois da segunda entrega, quer 1", b.Used)
 	}
 	if rec := c.do(http.MethodPost, "/v1/corrections/"+blank+"/auto-grade", nil); rec.Code != http.StatusOK {
 		t.Fatalf("auto-grade sem IA, sem saldo = %d %s", rec.Code, rec.Body)
@@ -724,8 +735,8 @@ func TestSavedWeightsChargeAndShowToTeacher(t *testing.T) {
 	if rec := c.do(http.MethodPost, "/v1/lesson-plans/generate", planBody); rec.Code != http.StatusCreated {
 		t.Fatalf("gerar de novo = %d %s", rec.Code, rec.Body)
 	}
-	if b := c.balance(t); b.Used != 20 {
-		t.Fatalf("usado = %d, quer 8 + 12", b.Used)
+	if b := c.balance(t); b.Used != 18 {
+		t.Fatalf("usado = %d, quer 6 + 12", b.Used)
 	}
 	versions := map[string]int{}
 	for _, e := range c.entries(t) {
@@ -733,16 +744,16 @@ func TestSavedWeightsChargeAndShowToTeacher(t *testing.T) {
 			versions[e.WeightsVersion] += e.Credits
 		}
 	}
-	if versions[credits.WeightsVersion] != 8 || versions[saved.Version] != 12 {
+	if versions[credits.WeightsVersion] != 6 || versions[saved.Version] != 12 {
 		t.Fatalf("débitos por versão = %v", versions)
 	}
 	costs := decode(t, c.do(http.MethodGet, "/v1/ai/credits", nil))["credits_per_action"].(map[string]any)
-	if costs["plano_gerar"] != 12.0 || costs["chat"] != 5.0 {
+	if costs["plano_gerar"] != 12.0 || costs["chat"] != 1.0 {
 		t.Fatalf("custos na tela da professora = %v", costs)
 	}
 }
 
-// SPEC-020 QZ-06, QZ-07 × CR-01/CR-07: gerar quiz custa 5, pedir mudança 3;
+// SPEC-020 QZ-06, QZ-07 × CR-01/CR-07: gerar quiz custa 2, pedir mudança 2;
 // briefing inválido e falha da IA devolvem o crédito.
 func TestQuizAIChargesAndRefunds(t *testing.T) {
 	c := newCreditsAPI(t, 100, school.CreditsActive)
@@ -754,8 +765,8 @@ func TestQuizAIChargesAndRefunds(t *testing.T) {
 	if rec := c.do(http.MethodPost, "/v1/quizzes/"+id+"/ai-edit", map[string]any{"instruction": "Mais difícil"}); rec.Code != http.StatusOK {
 		t.Fatalf("editar com IA = %d %s", rec.Code, rec.Body)
 	}
-	if b := c.balance(t); b.Used != 5+3 {
-		t.Fatalf("usado = %d, quer 8", b.Used)
+	if b := c.balance(t); b.Used != 2+2 {
+		t.Fatalf("usado = %d, quer 4", b.Used)
 	}
 	// Briefing sem tema: 422 e o crédito volta.
 	if rec := c.do(http.MethodPost, "/v1/quizzes/generate", map[string]any{"grade": "5º ano"}); rec.Code != http.StatusUnprocessableEntity {
@@ -765,8 +776,8 @@ func TestQuizAIChargesAndRefunds(t *testing.T) {
 	if rec := c.do(http.MethodPost, "/v1/quizzes/generate", map[string]any{"theme": "x", "grade": "5º ano"}); rec.Code < 500 {
 		t.Fatalf("IA fora = %d", rec.Code)
 	}
-	if b := c.balance(t); b.Used != 8 {
-		t.Fatalf("usado = %d depois das falhas, quer 8", b.Used)
+	if b := c.balance(t); b.Used != 4 {
+		t.Fatalf("usado = %d depois das falhas, quer 4", b.Used)
 	}
 	feats := map[string]int{}
 	for _, e := range c.entries(t) {
@@ -774,7 +785,7 @@ func TestQuizAIChargesAndRefunds(t *testing.T) {
 			feats[string(e.Feature)] += e.Credits
 		}
 	}
-	if feats["quiz"] != 15 || feats["quiz_editar"] != 3 {
+	if feats["quiz"] != 6 || feats["quiz_editar"] != 2 {
 		t.Fatalf("débitos por funcionalidade = %v", feats)
 	}
 }

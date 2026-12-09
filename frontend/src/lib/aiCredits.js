@@ -241,8 +241,9 @@ export function parseCap(text = '') {
 
 /**
  * Ações de IA na língua do professor, na ordem em que aparecem no app. A
- * quantidade de créditos vem do servidor (credits_per_action); perFile marca a
- * ação cobrada por arquivo.
+ * quantidade de créditos vem do servidor (credits_per_action). noun: ação
+ * cobrada por quantidade (questões por lote, correções por bloco); o tamanho
+ * do lote ou do bloco também vem do servidor (credits_per_units).
  */
 export const AI_ACTIONS = [
   { feature: 'plano_perguntas', label: 'Perguntas do Tuco antes do plano' },
@@ -250,22 +251,46 @@ export const AI_ACTIONS = [
   { feature: 'plano_revisar', label: 'Revisar ou adaptar um plano' },
   { feature: 'plano_sequencia', label: 'Gerar as aulas de uma unidade' },
   { feature: 'plano_anual', label: 'Gerar um plano anual' },
-  { feature: 'prova', label: 'Gerar uma avaliação' },
-  { feature: 'questoes', label: 'Gerar questões para o banco' },
+  { feature: 'prova', label: 'Gerar uma avaliação', noun: 'questões' },
+  { feature: 'questoes', label: 'Gerar questões para o banco', noun: 'questões' },
   { feature: 'material', label: 'Gerar um material ou slides' },
-  { feature: 'recuperacao', label: 'Gerar recuperação pelo diagnóstico' },
-  { feature: 'correcao_scan', label: 'Corrigir prova por foto', perFile: true },
-  { feature: 'correcao_aberta', label: 'Corrigir discursivas pelo gabarito' },
+  { feature: 'recuperacao', label: 'Gerar recuperação pelo diagnóstico', noun: 'questões' },
+  { feature: 'correcao_scan', label: 'Corrigir prova por foto', noun: 'folhas', block: true },
+  { feature: 'correcao_aberta', label: 'Corrigir discursivas pelo gabarito', noun: 'entregas', block: true },
   { feature: 'feedback', label: 'Sugerir devolutiva de correção' },
   { feature: 'chat', label: 'Mensagem ao Tuco' },
   { feature: 'quiz', label: 'Gerar um quiz' },
   { feature: 'quiz_editar', label: 'Pedir uma mudança no quiz à IA' },
 ]
 
-/** "1 crédito", "8 créditos", "5 créditos por arquivo". */
-export function costLabel(n, perFile = false) {
+const actionOf = (feature) => AI_ACTIONS.find((a) => a.feature === feature)
+
+/** "1 crédito", "8 créditos", "4 créditos a cada 10 questões". */
+export function costLabel(n, per = 0, noun = '') {
   const v = Number(n ?? 0)
-  return `${formatCredits(v)} ${v === 1 ? 'crédito' : 'créditos'}${perFile ? ' por arquivo' : ''}`
+  const base = `${formatCredits(v)} ${v === 1 ? 'crédito' : 'créditos'}`
+  return per > 1 && noun ? `${base} a cada ${per} ${noun}` : base
+}
+
+/** Custo de uma ação pela tabela do servidor: o rótulo com a regra de quantidade. */
+export function actionCostLabel(feature, costs, perUnits) {
+  const n = costs?.[feature]
+  if (!Number.isFinite(n)) return ''
+  return costLabel(n, perUnits?.[feature], actionOf(feature)?.noun)
+}
+
+/**
+ * Créditos de uma geração de quantity questões: o peso vale por lote de N
+ * (credits_per_units). "8 créditos (20 questões)". Sem quantidade, o rótulo
+ * da regra.
+ */
+export function quantityCostLabel(feature, quantity, costs, perUnits) {
+  const n = costs?.[feature]
+  const per = perUnits?.[feature]
+  const q = Number(quantity)
+  if (!Number.isFinite(n)) return ''
+  if (!(per > 1) || !(q > 0) || actionOf(feature)?.block) return actionCostLabel(feature, costs, perUnits)
+  return `${costLabel(n * Math.ceil(q / per))} (${q} ${actionOf(feature)?.noun ?? ''})`.replace(' )', ')')
 }
 
 /**
@@ -297,18 +322,24 @@ export function creditShortfall(data, cost) {
 
 /**
  * Custo total das etapas que uma ação vai cobrar, pela tabela do servidor.
- * steps: [{ feature, units = 1 }]. NaN se faltar o preço de alguma etapa (aí
- * não se bloqueia por suposição).
+ * steps: [{ feature, units = 1 }]; units é a quantidade (questões, folhas).
+ * Questões são cobradas por lote (perUnits). Correção por bloco pode não
+ * cobrar nada (bloco já aberto no mês): aí é NaN e o servidor decide. NaN
+ * também se faltar o preço de alguma etapa (não se bloqueia por suposição).
  */
-export function flowCost(costs, steps = []) {
+export function flowCost(costs, steps = [], perUnits = {}) {
   if (!costs) return NaN
-  return steps.reduce((sum, { feature, units = 1 }) => sum + (Number.isFinite(costs[feature]) ? costs[feature] * units : NaN), 0)
+  return steps.reduce((sum, { feature, units = 1 }) => {
+    if (!Number.isFinite(costs[feature]) || actionOf(feature)?.block) return NaN
+    const per = perUnits?.[feature]
+    return sum + costs[feature] * (per > 1 ? Math.ceil(Math.max(units, 1) / per) : units)
+  }, 0)
 }
 
 /** Lista de custos para mostrar ao professor; ignora ação sem preço no servidor. */
-export function actionCosts(costs) {
+export function actionCosts(costs, perUnits = {}) {
   if (!costs) return []
-  return AI_ACTIONS.filter((a) => Number.isFinite(costs[a.feature])).map((a) => ({ ...a, credits: costs[a.feature] }))
+  return AI_ACTIONS.filter((a) => Number.isFinite(costs[a.feature])).map((a) => ({ ...a, credits: costs[a.feature], costText: actionCostLabel(a.feature, costs, perUnits) }))
 }
 
 /**

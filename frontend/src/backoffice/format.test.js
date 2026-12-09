@@ -37,6 +37,9 @@ import {
   fairUseOver,
   parseFairUseUSD,
   MODULE_PACKAGES,
+  calibrationSummary,
+  okCost,
+  projectedCredits,
   attentionItems,
   auditDetail,
   filterSchoolsByPlan,
@@ -424,4 +427,16 @@ test('auditoria: módulos pelo nome e login sem repetir o e-mail', () => {
   assert.equal(auditDetail({ action: 'modulos.alterar', detail: 'módulos: engajamento, familia → vida_escolar' }), 'módulos: Engajamento, Portal dos responsáveis → Vida escolar')
   assert.equal(auditDetail({ action: 'login', detail: 'ops@didax.com.br' }), '')
   assert.equal(auditDetail({ action: 'escola.editar', detail: 'nome' }), 'nome')
+})
+
+test('calibração: margem e simulação sem as falhas estornadas, pelos usos cobrados', () => {
+  const prova = { feature: 'prova', weight: 8, credits: 20, uses: 5, calls: 6, cost_micro_usd: 650_000, error_cost_micro_usd: 200_000 }
+  assert.equal(okCost(prova), 450_000)
+  // Os 5 usos foram cobrados a 4: com peso 5 seriam 25 créditos, não 20 × 5 ÷ 8.
+  assert.equal(projectedCredits(prova, 5), 25)
+  const s = calibrationSummary([prova], {}, 20_000)
+  assert.equal(s.cost, 450_000)
+  assert.equal(s.errorCost, 200_000)
+  assert.equal(s.perCredit, 22_500)
+  assert.equal(okCost({ cost_micro_usd: 100 }), 100)
 })

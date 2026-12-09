@@ -2,7 +2,7 @@ import { useEffect } from 'react'
 import { useLocation } from 'react-router-dom'
 
 import { useAICredits } from '../hooks/useAICredits.jsx'
-import { actionCosts, costLabel, formatCredits, monthName, teacherBalance, usageTone } from '../lib/aiCredits.js'
+import { actionCosts, formatCredits, monthName, teacherBalance, usageTone } from '../lib/aiCredits.js'
 import './AICreditsCard.css'
 
 /**
@@ -21,7 +21,7 @@ export default function TeacherCreditsCard() {
   }, [ready, hash])
   if (!b) return null
   const tone = usageTone(b.percent)
-  const costs = actionCosts(data.credits_per_action)
+  const costs = actionCosts(data.credits_per_action, data.credits_per_units)
 
   const pending = b.source === 'aguardando'
   const origin = pending
@@ -88,7 +88,7 @@ export default function TeacherCreditsCard() {
               {costs.map((a) => (
                 <li key={a.feature}>
                   <span>{a.label}</span>
-                  <span>{costLabel(a.credits, a.perFile)}</span>
+                  <span>{a.costText}</span>
                 </li>
               ))}
             </ul>

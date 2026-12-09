@@ -12,6 +12,7 @@ import {
   formatUSD,
   formatUSDPerCredit,
   marginOf,
+  okCost,
   periodLabel,
   projectedCredits,
   validWeight,
@@ -21,7 +22,7 @@ import {
 } from './format.js'
 
 const BASIS_HINT = {
-  custo_por_credito: 'peso atual × custo por crédito ÷ referência, arredondado para cima',
+  custo_por_uso: 'custo sem as falhas ÷ usos cobrados ÷ referência, arredondado para cima; não depende do peso de hoje',
   custo_por_chamada: 'sem crédito cobrado: custo médio por chamada ÷ referência, arredondado para cima',
   sem_uso: 'sem uso no período: fica o peso atual',
 }
@@ -175,6 +176,7 @@ function SummaryCard({ summary: s, reference, months, changed }) {
           </span>
           <span className="bo-stats__sub">
             {s.perCredit === null ? 'nenhum crédito cobrado' : `${vsReference(s.perCredit, reference)} da referência ${formatUSD(reference)} · ${formatCredits(s.calls)} chamadas ${window}`}
+            {s.errorCost > 0 && ` · sem ${formatUSD(s.errorCost)} de falhas estornadas`}
           </span>
         </div>
       </li>
@@ -228,8 +230,8 @@ function WeightsTable({ features, edits, onEdit, reference, max }) {
                 const ok = !edited || validWeight(raw, max)
                 const w = edited && ok ? Number(raw) : f.weight
                 const used = f.credits > 0 || f.calls > 0
-                const before = marginOf(f.cost_micro_usd, projectedCredits(f, f.weight), reference)
-                const after = marginOf(f.cost_micro_usd, projectedCredits(f, w), reference)
+                const before = marginOf(okCost(f), projectedCredits(f, f.weight), reference)
+                const after = marginOf(okCost(f), projectedCredits(f, w), reference)
                 return (
                   <tr key={f.feature} className={edited && w !== f.weight ? 'bo__row--edited' : undefined}>
                     <td data-primary className="bo__strong">
@@ -242,6 +244,9 @@ function WeightsTable({ features, edits, onEdit, reference, max }) {
                           <span className="bo__cell-sub">
                             {formatCredits(f.calls)} chamadas · {formatCredits(f.credits)} créditos
                           </span>
+                          {f.error_cost_micro_usd > 0 && (
+                            <span className="bo__cell-sub bo__cell-sub--warn">{formatUSD(f.error_cost_micro_usd)} em falhas estornadas, fora da conta</span>
+                          )}
                         </>
                       ) : (
                         <span className="bo__muted">sem uso</span>

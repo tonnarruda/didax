@@ -323,36 +323,48 @@ func (s *Service) CreditsOverview(ctx context.Context) (*CreditsOverview, error)
 
 // CalibrationRow é uma funcionalidade num mês: créditos cobrados contra custo real (CR-15).
 type CalibrationRow struct {
-	Period          string
-	Feature         usage.Feature
-	Credits         int   // débitos e excedentes menos devoluções
-	Calls           int   // chamadas reais ao modelo
-	CostMicroUSD    int64 // custo real de ai_calls
-	MicroUSDPerCred int64 // custo efetivo de 1 crédito; 0 sem crédito cobrado
+	Period       string
+	Feature      usage.Feature
+	Credits      int   // débitos e excedentes menos devoluções
+	Calls        int   // chamadas reais ao modelo
+	CostMicroUSD int64 // custo real de ai_calls, inclusive o das falhas
+	// ErrorCostMicroUSD é a parte de CostMicroUSD gasta em chamadas que
+	// falharam: a ação foi estornada e o custo ficou com a Didax. Fica fora do
+	// custo por crédito e da sugestão de peso, e aparece à parte.
+	ErrorCostMicroUSD int64
+	MicroUSDPerCred   int64 // custo efetivo de 1 crédito, sem as falhas; 0 sem crédito cobrado
 	// Flag: "prejuizo" (crédito custa mais que US$ 0,02), "folga" (menos que
 	// US$ 0,01), "sem_cobranca" (custo sem crédito) ou vazio.
 	Flag    string
 	Weight  int // peso atual da tabela
 	Version string
+	Errors  int // chamadas que falharam
 }
 
 // FeatureCalibration é uma funcionalidade somada no período, com o peso
 // sugerido para o crédito custar a referência (CR-21).
 type FeatureCalibration struct {
-	Feature         usage.Feature
-	Weight          int // peso em vigor
-	Credits         int
-	Calls           int
-	CostMicroUSD    int64
-	MicroUSDPerCred int64
-	Flag            string
+	Feature      usage.Feature
+	Weight       int // peso em vigor
+	Credits      int
+	Calls        int
+	CostMicroUSD int64
+	// ErrorCostMicroUSD: custo das chamadas que falharam (estornadas), à parte.
+	ErrorCostMicroUSD int64
+	MicroUSDPerCred   int64
+	Flag              string
+	// Uses é quantas vezes a funcionalidade foi cobrada, já sem os estornos:
+	// créditos de cada lançamento ÷ peso da versão daquele lançamento. Não
+	// depende do peso de hoje, então mudar o peso não mexe na sugestão.
+	Uses float64
 	// Suggested é o menor peso inteiro com que o crédito não passa da
-	// referência: ⌈peso × custo por crédito ÷ US$ 0,02⌉, de 1 a MaxWeight.
-	// Supõe que o período inteiro foi cobrado com o peso de hoje.
+	// referência: ⌈custo sem falhas ÷ usos ÷ US$ 0,02⌉, de 1 a MaxWeight.
 	Suggested int
-	// Basis diz de onde veio a sugestão: "custo_por_credito", "custo_por_chamada"
+	// Basis diz de onde veio a sugestão: "custo_por_uso", "custo_por_chamada"
 	// (houve custo sem crédito cobrado) ou "sem_uso" (fica o peso atual).
 	Basis string
+
+	errors int // chamadas que falharam, para a sugestão por chamada
 }
 
 // CalibrationReport é a aba "Calibração de pesos".
@@ -362,22 +374,37 @@ type CalibrationReport struct {
 	Table    credits.WeightTable  // tabela em vigor
 }
 
-// suggestWeight calcula o peso sugerido; ceil em inteiros, sem float.
-func suggestWeight(weight, creditsCharged, calls int, cost int64) (int, string) {
-	ref := int64(credits.MicroUSDPerCredit)
-	var n int64
+// suggestWeight calcula o peso sugerido a partir do custo sem as falhas
+// estornadas: por uso cobrado (usos = créditos ÷ peso da época de cada
+// cobrança) ou, sem cobrança, por chamada bem-sucedida. O peso de hoje só é o
+// resultado quando não houve uso.
+func suggestWeight(weight int, uses float64, okCalls int, cost int64) (int, string) {
+	ref := float64(credits.MicroUSDPerCredit)
+	var n float64
 	basis := "sem_uso"
 	switch {
-	case creditsCharged > 0 && cost > 0:
-		den := int64(creditsCharged) * ref
-		n, basis = (int64(weight)*cost+den-1)/den, "custo_por_credito"
-	case calls > 0 && cost > 0:
-		den := int64(calls) * ref
-		n, basis = (cost+den-1)/den, "custo_por_chamada"
+	case uses > 0 && cost > 0:
+		n, basis = float64(cost)/(uses*ref), "custo_por_uso"
+	case okCalls > 0 && cost > 0:
+		n, basis = float64(cost)/(float64(okCalls)*ref), "custo_por_chamada"
 	default:
 		return weight, basis
 	}
-	return int(min(max(n, 1), credits.MaxWeight)), basis
+	// Folga de arredondamento: 3,0000000001 é 3, não 4.
+	w := int(math.Ceil(n - 1e-9))
+	return min(max(w, 1), credits.MaxWeight), basis
+}
+
+// weightOf devolve o peso de f na versão version. Versão desconhecida (do
+// código antigo, sem tabela gravada) usa o padrão do código; sem peso, 0.
+func weightOf(tables map[string]credits.WeightTable, version string, f usage.Feature) int {
+	if t, ok := tables[version]; ok {
+		if w := t.Weights[f]; w > 0 {
+			return w
+		}
+	}
+	w, _ := credits.Weight(f)
+	return w
 }
 
 // Calibration cruza o extrato com o custo real dos últimos months meses.
@@ -388,6 +415,14 @@ func (s *Service) Calibration(ctx context.Context, months int) (*CalibrationRepo
 	table, err := s.credits.CurrentWeights(ctx)
 	if err != nil {
 		return nil, err
+	}
+	history, err := s.credits.WeightHistory(ctx)
+	if err != nil {
+		return nil, err
+	}
+	tables := map[string]credits.WeightTable{table.Version: table}
+	for _, t := range history {
+		tables[t.Version] = t
 	}
 	if months < 1 || months > maxCalibrationMonth {
 		months = 3
@@ -404,6 +439,7 @@ func (s *Service) Calibration(ctx context.Context, months int) (*CalibrationRepo
 		feature usage.Feature
 	}
 	rows := map[key]*CalibrationRow{}
+	uses := map[usage.Feature]float64{}
 	get := func(k key) *CalibrationRow {
 		r := rows[k]
 		if r == nil {
@@ -417,8 +453,14 @@ func (s *Service) Calibration(ctx context.Context, months int) (*CalibrationRepo
 		switch e.Kind {
 		case credits.KindDebit, credits.KindOverage:
 			get(key{e.Period, e.Feature}).Credits += e.Credits
+			if w := weightOf(tables, e.WeightsVersion, e.Feature); w > 0 {
+				uses[e.Feature] += float64(e.Credits) / float64(w)
+			}
 		case credits.KindRefund:
 			get(key{e.Period, e.Feature}).Credits -= e.Credits
+			if w := weightOf(tables, e.WeightsVersion, e.Feature); w > 0 {
+				uses[e.Feature] -= float64(e.Credits) / float64(w)
+			}
 		}
 	}
 	if s.usage != nil {
@@ -429,7 +471,9 @@ func (s *Service) Calibration(ctx context.Context, months int) (*CalibrationRepo
 		for _, d := range days {
 			r := get(key{d.Day[:7], d.Feature})
 			r.Calls += d.Count
+			r.Errors += d.Errors
 			r.CostMicroUSD += d.CostMicroUSD
+			r.ErrorCostMicroUSD += d.ErrorCostMicroUSD
 		}
 	}
 	out := make([]CalibrationRow, 0, len(rows))
@@ -439,7 +483,7 @@ func (s *Service) Calibration(ctx context.Context, months int) (*CalibrationRepo
 		byFeature[f] = &FeatureCalibration{Feature: f, Weight: w}
 	}
 	for _, r := range rows {
-		r.MicroUSDPerCred, r.Flag = calibrationFlag(r.Credits, r.CostMicroUSD)
+		r.MicroUSDPerCred, r.Flag = calibrationFlag(r.Credits, r.CostMicroUSD-r.ErrorCostMicroUSD)
 		out = append(out, *r)
 		fc := byFeature[r.Feature]
 		if fc == nil { // custo de funcionalidade fora da tabela (ex.: desconhecida)
@@ -448,13 +492,17 @@ func (s *Service) Calibration(ctx context.Context, months int) (*CalibrationRepo
 		}
 		fc.Credits += r.Credits
 		fc.Calls += r.Calls
+		fc.errors += r.Errors
 		fc.CostMicroUSD += r.CostMicroUSD
+		fc.ErrorCostMicroUSD += r.ErrorCostMicroUSD
 	}
 	report := &CalibrationReport{Rows: out, Table: table, Features: make([]FeatureCalibration, 0, len(byFeature))}
 	for _, fc := range byFeature {
-		fc.MicroUSDPerCred, fc.Flag = calibrationFlag(fc.Credits, fc.CostMicroUSD)
+		okCost := fc.CostMicroUSD - fc.ErrorCostMicroUSD
+		fc.MicroUSDPerCred, fc.Flag = calibrationFlag(fc.Credits, okCost)
+		fc.Uses = max(uses[fc.Feature], 0)
 		if fc.Weight > 0 {
-			fc.Suggested, fc.Basis = suggestWeight(fc.Weight, fc.Credits, fc.Calls, fc.CostMicroUSD)
+			fc.Suggested, fc.Basis = suggestWeight(fc.Weight, fc.Uses, fc.Calls-fc.errors, okCost)
 		}
 		report.Features = append(report.Features, *fc)
 	}

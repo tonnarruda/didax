@@ -629,14 +629,20 @@ export function validWeight(value, max = 100) {
   return Number.isInteger(n) && n >= 1 && n <= max
 }
 
+/** Custo da funcionalidade sem as chamadas que falharam (estornadas à escola). */
+export function okCost(f) {
+  return Math.max((f?.cost_micro_usd ?? 0) - (f?.error_cost_micro_usd ?? 0), 0)
+}
+
 /**
- * Créditos que a funcionalidade teria cobrado no período com o peso w. Com
- * crédito cobrado, escala pelo peso; sem crédito mas com chamadas (custo sem
- * cobrança), supõe uma ação por chamada. Sem uso, 0.
+ * Créditos que o período teria cobrado com o peso w. Usa os usos (créditos de
+ * cada cobrança ÷ o peso daquela época), então não depende do peso de hoje;
+ * sem cobrança, as chamadas.
  */
 export function projectedCredits(f, w) {
+  if (f.uses > 0) return f.uses * w
   if (f.credits > 0 && f.weight > 0) return (f.credits * w) / f.weight
-  if (f.calls > 0 && f.cost_micro_usd > 0) return f.calls * w
+  if (f.calls > 0 && okCost(f) > 0) return f.calls * w
   return 0
 }
 
@@ -666,7 +672,7 @@ export function calibrationSummary(features, edits, reference) {
   let projectedCost = 0
   let alerts = 0
   for (const f of features ?? []) {
-    cost += f.cost_micro_usd
+    cost += okCost(f)
     credits += f.credits
     calls += f.calls
     if (f.flag === 'prejuizo' || f.flag === 'sem_cobranca') alerts += 1
@@ -674,11 +680,12 @@ export function calibrationSummary(features, edits, reference) {
     const p = projectedCredits(f, w)
     if (p > 0) {
       projected += p
-      projectedCost += f.cost_micro_usd
+      projectedCost += okCost(f)
     }
   }
   return {
     cost,
+    errorCost: (features ?? []).reduce((sum, f) => sum + (f.error_cost_micro_usd ?? 0), 0),
     credits,
     calls,
     alerts,

@@ -166,3 +166,51 @@ func copyWeights(in map[usage.Feature]int) map[usage.Feature]int {
 	}
 	return out
 }
+
+// CodeWeightsOperator marca, no histórico, a versão gravada pela própria API a
+// partir da tabela do código (revisão de dez/2026: cobrança por lote e bloco).
+const CodeWeightsOperator = "sistema:revisao-2026-12"
+
+// ApplyCodeWeights grava a tabela do código como versão nova da tabela de
+// pesos, uma única vez: se a revisão já foi gravada (mesmo marcador) ou se a
+// tabela em vigor já é igual à do código, não faz nada. Serve para a tabela
+// do código passar a valer em produção, onde a versão gravada no backoffice
+// tem precedência. Devolve a versão gravada, ou "".
+func (s *Service) ApplyCodeWeights(ctx context.Context, note string) (string, error) {
+	if s.weights == nil {
+		return "", nil
+	}
+	history, err := s.weights.ListCreditWeights(ctx, 0)
+	if err != nil {
+		return "", err
+	}
+	used := []string{credits.WeightsVersion}
+	for _, t := range history {
+		if t.OperatorID == CodeWeightsOperator {
+			return "", nil
+		}
+		used = append(used, t.Version)
+	}
+	s.invalidateWeights()
+	current, err := s.CurrentWeights(ctx)
+	if err != nil {
+		return "", err
+	}
+	code := credits.Weights()
+	if current.Default || credits.SameWeights(current.Weights, code) {
+		return "", nil
+	}
+	now := s.clock.Now()
+	t := credits.WeightTable{
+		Version: credits.NextVersion(now, used), Weights: code,
+		At: now, OperatorID: CodeWeightsOperator, Note: note,
+	}
+	if err := s.weights.InsertCreditWeights(ctx, t); err != nil {
+		if errors.Is(err, ports.ErrCreditWeightsExists) {
+			return "", nil
+		}
+		return "", err
+	}
+	s.invalidateWeights()
+	return t.Version, nil
+}

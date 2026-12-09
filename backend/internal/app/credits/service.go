@@ -93,6 +93,11 @@ type Reservation struct {
 	Overage bool
 	// UserCounted indica que o uso do usuário no mês também foi somado (CR-18).
 	UserCounted bool
+	// BlockUses e BlockSize: ação cobrada por bloco (correções). BlockUses são
+	// os usos desta ação somados ao contador do professor no mês; Credits pode
+	// ser 0 quando o bloco já estava aberto.
+	BlockUses int
+	BlockSize int
 }
 
 // Reserve cobra a ação antes da chamada à IA (CR-06). A ação só passa se uma
@@ -146,23 +151,50 @@ func (s *Service) Reserve(ctx context.Context, in ReserveInput) (Reservation, er
 		UnitWeight: weight, WeightsVersion: table.Version,
 	}
 
+	// Cobrança por bloco (correções): o uso entra no contador do professor no
+	// mês e só paga quando abre um bloco novo.
+	if size := credits.BlockSize(in.Feature); size > 1 && in.UserID != "" {
+		after, err := s.store.AddBlockUses(ctx, in.TenantID, res.Period, in.UserID, in.Feature, units)
+		if err != nil {
+			return Reservation{}, err
+		}
+		res.BlockUses, res.BlockSize = units, size
+		blocks := credits.BlocksOpened(after-units, after, size)
+		if blocks <= 0 {
+			res.Credits = 0
+			return res, nil
+		}
+		res.Credits = weight * blocks
+	}
+	charged, err := s.charge(ctx, res, monthly, mode, period, now)
+	if err != nil && res.BlockUses > 0 {
+		// Sem cobrança, o uso não conta para o bloco.
+		_, _ = s.store.AddBlockUses(context.WithoutCancel(ctx), res.TenantID, res.Period, res.UserID, res.Feature, -res.BlockUses)
+	}
+	return charged, err
+}
+
+// charge debita a reserva: teto do professor, franquia ou pacote, e a linha do
+// extrato (CR-06, CR-18).
+func (s *Service) charge(ctx context.Context, res Reservation, monthly int, mode school.CreditsMode, period credits.PeriodState, now time.Time) (Reservation, error) {
+	var err error
 	// Teto do professor antes da franquia (CR-18): cota automática (ou limite
 	// menor) mais o extra do mês. O que passa da base sai só dos pacotes, para
 	// o extra de um professor não comer a cota dos outros.
 	packagesOnly := false
-	if s.caps != nil && in.UserID != "" {
-		tc, err := s.teacherCap(ctx, in.TenantID, in.UserID, monthly, res.Period)
+	if s.caps != nil && res.UserID != "" {
+		tc, err := s.teacherCap(ctx, res.TenantID, res.UserID, monthly, res.Period)
 		if err != nil {
 			return Reservation{}, err
 		}
 		if tc != nil {
 			limit := enforcedLimit(*tc, mode)
-			ok, used, err := s.caps.DebitUserPeriod(ctx, in.TenantID, res.Period, in.UserID, res.Credits, limit)
+			ok, used, err := s.caps.DebitUserPeriod(ctx, res.TenantID, res.Period, res.UserID, res.Credits, limit)
 			if err != nil {
 				return Reservation{}, err
 			}
 			if !ok {
-				return Reservation{}, s.teacherRefusal(ctx, in.TenantID, res.Period, in.UserID, *limit, res.Credits)
+				return Reservation{}, s.teacherRefusal(ctx, res.TenantID, res.Period, res.UserID, *limit, res.Credits)
 			}
 			res.UserCounted = true
 			// A parte da ação que passa da base sai dos pacotes; como a ação
@@ -324,6 +356,20 @@ func (s *Service) Refund(ctx context.Context, res Reservation, amount int, tag s
 	}
 	s.undo(ctx, res, amount)
 	return nil
+}
+
+// ReleaseBlockUses tira do contador do professor units usos de uma ação
+// cobrada por bloco que falhou e devolve quantos créditos isso libera: o peso
+// de cada bloco que deixou de existir. Bloco ainda usado por outra ação fica.
+func (s *Service) ReleaseBlockUses(ctx context.Context, res Reservation, units int) (int, error) {
+	if res.BlockSize <= 1 || units < 1 {
+		return 0, nil
+	}
+	after, err := s.store.AddBlockUses(ctx, res.TenantID, res.Period, res.UserID, res.Feature, -units)
+	if err != nil {
+		return 0, err
+	}
+	return credits.BlocksOpened(after, after+units, res.BlockSize) * res.UnitWeight, nil
 }
 
 // GrantInput é uma liberação de créditos pelo operador (CR-10).

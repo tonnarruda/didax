@@ -3,6 +3,7 @@ package ports
 import (
 	"context"
 	"errors"
+	"github.com/tonnarruda/didax/backend/internal/domain/usage"
 	"time"
 
 	"github.com/tonnarruda/didax/backend/internal/domain/credits"
@@ -39,6 +40,10 @@ type CreditStore interface {
 	DebitAllowance(ctx context.Context, tenantID, period string, amount int) (ok bool, err error)
 	// CreditAllowance desconta amount de Used (devolução ou desfazer débito).
 	CreditAllowance(ctx context.Context, tenantID, period string, amount int) error
+	// AddBlockUses soma delta (negativo para devolver) aos usos do professor
+	// no mês numa funcionalidade cobrada por bloco e devolve o total depois
+	// da soma. Atômico: duas requisições ao mesmo tempo nunca leem o mesmo total.
+	AddBlockUses(ctx context.Context, tenantID, period, userID string, feature usage.Feature, delta int) (after int, err error)
 
 	InsertCreditGrant(ctx context.Context, g credits.Grant) error
 	// ListCreditGrants devolve os pacotes da escola, o que vence primeiro antes.

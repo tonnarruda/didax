@@ -47,7 +47,7 @@ func TestIdempotentRetryReturnsSameResultWithoutChargingAgain(t *testing.T) {
 	if c.fake.GenerateCalls != 1 {
 		t.Fatalf("chamadas à IA = %d", c.fake.GenerateCalls)
 	}
-	if b := c.balance(t); b.Used != 8 {
+	if b := c.balance(t); b.Used != 6 {
 		t.Fatalf("usado = %d, a repetição cobrou", b.Used)
 	}
 }
@@ -63,7 +63,7 @@ func TestIdempotentRetryReplaysStream(t *testing.T) {
 	if !strings.HasPrefix(second.Header().Get("Content-Type"), "text/event-stream") {
 		t.Fatalf("content-type = %q", second.Header().Get("Content-Type"))
 	}
-	if c.fake.GenerateCalls != 1 || c.balance(t).Used != 8 {
+	if c.fake.GenerateCalls != 1 || c.balance(t).Used != 6 {
 		t.Fatalf("chamadas = %d, usado = %d", c.fake.GenerateCalls, c.balance(t).Used)
 	}
 }
@@ -80,7 +80,7 @@ func TestIdempotentFailureAllowsRetry(t *testing.T) {
 		if rec.Header().Get("Idempotent-Replayed") == "true" || c.fake.GenerateCalls != 2 {
 			t.Fatalf("%s: repetiu o erro em vez de rodar (chamadas = %d)", path, c.fake.GenerateCalls)
 		}
-		if b := c.balance(t); b.Used != 8 {
+		if b := c.balance(t); b.Used != 6 {
 			t.Fatalf("%s: usado = %d", path, b.Used)
 		}
 	}
@@ -124,7 +124,7 @@ func TestIdempotentConcurrentDuplicateRunsOnce(t *testing.T) {
 	if codes[0] != http.StatusCreated || codes[1] != http.StatusCreated {
 		t.Fatalf("status = %v", codes)
 	}
-	if c.fake.GenerateCalls != 1 || c.balance(t).Used != 8 {
+	if c.fake.GenerateCalls != 1 || c.balance(t).Used != 6 {
 		t.Fatalf("chamadas = %d, usado = %d", c.fake.GenerateCalls, c.balance(t).Used)
 	}
 }

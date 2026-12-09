@@ -37,7 +37,7 @@ func TestBackofficeCreditsConsumption(t *testing.T) {
 		}
 	}
 
-	// Escola A: 10 planos (80 créditos), um devolvido: 72 cobrados.
+	// Escola A: 10 planos (60 créditos), um devolvido: 54 cobrados.
 	var last appcredits.Reservation
 	for i := 0; i < 10; i++ {
 		res, err := h.credits.Reserve(ctx, appcredits.ReserveInput{TenantID: "sch_a", UserID: "usr_sch_a", Feature: usage.FeaturePlanGenerate, Key: "a" + string(rune('a'+i))})
@@ -45,13 +45,13 @@ func TestBackofficeCreditsConsumption(t *testing.T) {
 			t.Fatal(err)
 		}
 		last = res
-		call("sch_a", usage.FeaturePlanGenerate, 60_000)
+		call("sch_a", usage.FeaturePlanGenerate, 45_000)
 	}
 	if err := h.credits.Refund(ctx, last, last.Credits, ""); err != nil {
 		t.Fatal(err)
 	}
 	call("sch_a", usage.FeatureChat, 30_000)
-	// Escola B: modo sombra sem franquia: 8 créditos de excedente, US$ 0,40.
+	// Escola B: modo sombra sem franquia: 6 créditos de excedente, US$ 0,40.
 	if _, err := h.credits.Reserve(ctx, appcredits.ReserveInput{TenantID: "sch_b", UserID: "usr_sch_b", Feature: usage.FeaturePlanGenerate, Key: "b1"}); err != nil {
 		t.Fatal(err)
 	}
@@ -86,21 +86,21 @@ func TestBackofficeCreditsConsumption(t *testing.T) {
 	}
 
 	nov := get("", http.StatusOK)
-	if nov["period"] != "2026-11" || nov["current"] != true || nov["cost_micro_usd"] != 1_030_000.0 || nov["credits"] != 80.0 || nov["spent_7d_micro_usd"] != 1_030_000.0 {
+	if nov["period"] != "2026-11" || nov["current"] != true || nov["cost_micro_usd"] != 880_000.0 || nov["credits"] != 60.0 || nov["spent_7d_micro_usd"] != 880_000.0 {
 		t.Fatalf("totais de novembro = %v", nov)
 	}
 	if first := nov["schools"].([]any)[0].(map[string]any); first["school_id"] != "sch_a" {
 		t.Fatalf("ordem (maior custo primeiro) = %v", nov["schools"])
 	}
-	// A: US$ 0,63 ÷ 72 = US$ 0,00875 por crédito (folga); maior custo em planos.
+	// A: US$ 0,48 ÷ 54 = US$ 0,0089 por crédito (folga); maior custo em planos.
 	a := school(nov, "sch_a")
-	if a["allowance"] != 100.0 || a["used"] != 72.0 || a["percent"] != 72.0 || a["available"] != 28+pkg || a["extra_credits"] != pkg || a["extra_remaining"] != pkg || a["credits"] != 72.0 || a["cost_micro_usd"] != 630_000.0 ||
-		a["micro_usd_per_credit"] != 8750.0 || a["flag"] != "folga" || a["top_feature"] != "plano_gerar" || a["top_cost_micro_usd"] != 600_000.0 || a["mode"] != "ativo" {
+	if a["allowance"] != 100.0 || a["used"] != 54.0 || a["percent"] != 54.0 || a["available"] != 46+pkg || a["extra_credits"] != pkg || a["extra_remaining"] != pkg || a["credits"] != 54.0 || a["cost_micro_usd"] != 480_000.0 ||
+		a["micro_usd_per_credit"] != 8888.0 || a["flag"] != "folga" || a["top_feature"] != "plano_gerar" || a["top_cost_micro_usd"] != 450_000.0 || a["mode"] != "ativo" {
 		t.Fatalf("escola A = %v", a)
 	}
-	// B: US$ 0,40 ÷ 8 = US$ 0,05 por crédito (prejuízo), tudo excedente.
+	// B: US$ 0,40 ÷ 6 = US$ 0,067 por crédito (prejuízo), tudo excedente.
 	b := school(nov, "sch_b")
-	if b["allowance"] != 0.0 || b["credits"] != 8.0 || b["overage"] != 8.0 || b["micro_usd_per_credit"] != 50_000.0 || b["flag"] != "prejuizo" || b["mode"] != "sombra" {
+	if b["allowance"] != 0.0 || b["credits"] != 6.0 || b["overage"] != 6.0 || b["micro_usd_per_credit"] != 66_666.0 || b["flag"] != "prejuizo" || b["mode"] != "sombra" {
 		t.Fatalf("escola B = %v", b)
 	}
 
@@ -119,7 +119,7 @@ func TestBackofficeCreditsConsumption(t *testing.T) {
 	// Novembro depois de virar o mês: franquia gravada naquele mês, sem o gasto
 	// de dezembro na escola; o ritmo de 7 dias continua sendo o de hoje.
 	nov = get("?period=2026-11", http.StatusOK)
-	if a := school(nov, "sch_a"); nov["current"] != false || a["allowance"] != 100.0 || a["used"] != 72.0 || a["available"] != 0.0 || a["extra_credits"] != 0.0 || a["cost_micro_usd"] != 630_000.0 || nov["spent_7d_micro_usd"] != 100_000.0 {
+	if a := school(nov, "sch_a"); nov["current"] != false || a["allowance"] != 100.0 || a["used"] != 54.0 || a["available"] != 0.0 || a["extra_credits"] != 0.0 || a["cost_micro_usd"] != 480_000.0 || nov["spent_7d_micro_usd"] != 100_000.0 {
 		t.Fatalf("novembro no histórico = %v / %v", nov, a)
 	}
 

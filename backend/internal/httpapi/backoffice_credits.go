@@ -312,15 +312,17 @@ func (s *Server) boCreditsCalibration(w http.ResponseWriter, r *http.Request) {
 	for _, x := range rep.Features {
 		features = append(features, map[string]any{
 			"feature": string(x.Feature), "weight": x.Weight, "credits": x.Credits, "calls": x.Calls,
-			"cost_micro_usd": x.CostMicroUSD, "micro_usd_per_credit": x.MicroUSDPerCred, "flag": x.Flag,
-			"suggested": x.Suggested, "basis": x.Basis,
+			"cost_micro_usd": x.CostMicroUSD, "error_cost_micro_usd": x.ErrorCostMicroUSD,
+			"micro_usd_per_credit": x.MicroUSDPerCred, "flag": x.Flag,
+			"uses": math.Round(x.Uses*10) / 10, "suggested": x.Suggested, "basis": x.Basis,
 		})
 	}
 	out := make([]map[string]any, 0, len(rep.Rows))
 	for _, x := range rep.Rows {
 		out = append(out, map[string]any{
 			"period": x.Period, "feature": string(x.Feature), "credits": x.Credits, "calls": x.Calls,
-			"cost_micro_usd": x.CostMicroUSD, "micro_usd_per_credit": x.MicroUSDPerCred, "flag": x.Flag,
+			"cost_micro_usd": x.CostMicroUSD, "error_cost_micro_usd": x.ErrorCostMicroUSD,
+			"micro_usd_per_credit": x.MicroUSDPerCred, "flag": x.Flag,
 			"weight": x.Weight, "weights_version": x.Version,
 		})
 	}

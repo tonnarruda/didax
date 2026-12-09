@@ -31,6 +31,7 @@ type aiCharge struct {
 	mu       sync.Mutex
 	res      appcredits.Reservation
 	refunded int // créditos já devolvidos
+	released int // usos por bloco já devolvidos ao contador do professor
 }
 
 // mustWeight garante, ao montar o roteador, que a funcionalidade da rota tem
@@ -75,6 +76,22 @@ func (s *Server) refundCharge(r *http.Request) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	left := c.res.Credits - c.refunded
+	// Cobrança por bloco: os usos voltam ao contador e só se devolve o bloco
+	// que deixou de existir (o bloco pode seguir pago por outra ação).
+	if c.res.BlockSize > 1 {
+		if units := c.res.BlockUses - c.released; units > 0 {
+			amount, err := s.credits.ReleaseBlockUses(context.WithoutCancel(r.Context()), c.res, units)
+			if err != nil {
+				s.log.ErrorContext(r.Context(), "créditos: devolução de usos por bloco falhou",
+					slog.String("tenant", c.res.TenantID), slog.String("key", c.res.Key), slog.String("error", err.Error()))
+				return
+			}
+			c.released += units
+			left = min(left, amount)
+		} else {
+			left = 0
+		}
+	}
 	if left <= 0 {
 		return
 	}
@@ -113,6 +130,20 @@ func (s *Server) refundUnits(r *http.Request, units int, tag string) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	amount := weight * units
+	if c.res.BlockSize > 1 {
+		units = min(units, c.res.BlockUses-c.released)
+		if units < 1 {
+			return
+		}
+		var err error
+		amount, err = s.credits.ReleaseBlockUses(context.WithoutCancel(r.Context()), c.res, units)
+		if err != nil {
+			s.log.ErrorContext(r.Context(), "créditos: devolução de usos por bloco falhou",
+				slog.String("tenant", c.res.TenantID), slog.String("key", c.res.Key), slog.String("error", err.Error()))
+			return
+		}
+		c.released += units
+	}
 	if amount > c.res.Credits-c.refunded {
 		amount = c.res.Credits - c.refunded
 	}
@@ -190,6 +221,9 @@ type creditsResponse struct {
 	Staff      []creditStaffResponse   `json:"staff"`
 	// CreditsPerAction é quanto custa cada ação, em créditos, por funcionalidade.
 	CreditsPerAction map[string]int `json:"credits_per_action"`
+	// CreditsPerUnits: ação cobrada por quantidade, o peso vale a cada N
+	// (questões por lote, folhas ou entregas por bloco).
+	CreditsPerUnits map[string]int `json:"credits_per_units"`
 	// Cota automática por professor = franquia ÷ professores ativos (CR-18).
 	Quota             int `json:"quota"`
 	ActiveTeachers    int `json:"active_teachers"`
@@ -233,6 +267,7 @@ func (s *Server) getAICredits(w http.ResponseWriter, r *http.Request) {
 			"teacher_blocked": st.Blocked, "my_cap": st.Cap, "my_used": st.Used,
 			"my_base": st.Base, "my_moved": st.Moved, "my_extra": st.Extra, "my_source": st.Source, "my_remaining": remaining,
 			"credits_per_action": s.creditsPerAction(r),
+			"credits_per_units":  creditsPerUnits(),
 		})
 		return
 	}
@@ -243,6 +278,7 @@ func (s *Server) getAICredits(w http.ResponseWriter, r *http.Request) {
 	}
 	out := creditsResponse{
 		CreditsPerAction: s.creditsPerAction(r),
+		CreditsPerUnits:  creditsPerUnits(),
 		Period:           u.Period, Mode: string(u.Mode),
 		Allowance: u.Allowance, Used: u.Used, Available: u.Available, Blocked: u.Blocked,
 		Grants: make([]creditGrantResponse, 0, len(u.Grants)),
@@ -487,6 +523,18 @@ func (s *Server) creditsPerAction(r *http.Request) map[string]int {
 	out := map[string]int{}
 	for f, w := range table.Weights {
 		out[string(f)] = w
+	}
+	return out
+}
+
+// creditsPerUnits: a cada quantas unidades o peso da ação é cobrado.
+func creditsPerUnits() map[string]int {
+	out := map[string]int{}
+	for _, f := range []usage.Feature{usage.FeatureQuestions, usage.FeatureAssessment, usage.FeatureRecovery} {
+		out[string(f)] = credits.QuestionBatch
+	}
+	for f, n := range credits.BlockSizes() {
+		out[string(f)] = n
 	}
 	return out
 }

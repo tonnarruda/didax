@@ -2,6 +2,8 @@ package httpapi
 
 import (
 	"encoding/json"
+	"github.com/tonnarruda/didax/backend/internal/domain/credits"
+	"github.com/tonnarruda/didax/backend/internal/domain/usage"
 	"net/http"
 	"strconv"
 	"strings"
@@ -298,6 +300,12 @@ func (s *Server) generateAssessment(w http.ResponseWriter, r *http.Request) {
 		s.writeError(w, r, err)
 		return
 	}
+	// Cobra por lote de até 10 questões (revisão de dez/2026): a quantidade
+	// vem do pedido, antes de chamar a IA.
+	r, ok := s.chargeAI(w, r, actorFrom(r.Context()), usage.FeatureAssessment, credits.QuestionBatches(req.Count))
+	if !ok {
+		return
+	}
 	sse, r := itemStream(w, r, req.Count)
 	value, err := s.assessments.Generate(r.Context(), actorFrom(r.Context()), assessments.GenerateInput{
 		Theme: req.Theme, Subject: req.Subject, Grade: req.Grade, Count: req.Count,
@@ -432,6 +440,12 @@ func (s *Server) generateRecovery(w http.ResponseWriter, r *http.Request) {
 		s.writeError(w, r, err)
 		return
 	}
+	// Cobra por lote de até 10 questões (revisão de dez/2026): a quantidade
+	// vem do pedido, antes de chamar a IA.
+	r, ok := s.chargeAI(w, r, actorFrom(r.Context()), usage.FeatureRecovery, credits.QuestionBatches(recoveryCount(req.Count)))
+	if !ok {
+		return
+	}
 	value, err := s.recovery.Generate(r.Context(), actorFrom(r.Context()), apprecovery.Input{
 		InterventionID: req.InterventionID,
 		ClassID:        req.ClassID, Subject: req.Subject, Period: req.Period, SkillCodes: req.SkillCodes,
@@ -442,4 +456,13 @@ func (s *Server) generateRecovery(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, http.StatusCreated, newAssessmentResponse(value))
+}
+
+// recoveryCount é a quantidade de questões da recuperação, com o padrão do
+// serviço quando o pedido não diz: é ela que define os lotes cobrados.
+func recoveryCount(n int) int {
+	if n == 0 {
+		return apprecovery.DefaultCount
+	}
+	return n
 }

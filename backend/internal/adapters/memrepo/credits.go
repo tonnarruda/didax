@@ -449,3 +449,12 @@ func (r *Repo) InsertCreditWeights(_ context.Context, t credits.WeightTable) err
 	r.creditWeights = append(r.creditWeights, cloneWeights(t))
 	return nil
 }
+
+// AddBlockUses soma delta aos usos por bloco do professor no mês.
+func (r *Repo) AddBlockUses(_ context.Context, tenantID, period, userID string, feature usage.Feature, delta int) (int, error) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	k := userPeriodKey(tenantID, period, userID) + "|" + string(feature)
+	r.blockUses[k] += delta
+	return r.blockUses[k], nil
+}
