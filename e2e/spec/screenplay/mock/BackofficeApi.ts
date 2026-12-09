@@ -25,6 +25,8 @@ export const BACKOFFICE_ROUTES = [
   'PATCH /v1/backoffice/schools/{id}/teacher-limit',
   'GET /v1/backoffice/fair-use',
   'PUT /v1/backoffice/fair-use/threshold',
+  'GET /v1/backoffice/ops/summary',
+  'GET /v1/backoffice/credits',
 ] as const
 
 /** SPEC-022 UJ-02: GET /fair-use (boFairUseJSON). */
@@ -107,6 +109,11 @@ export class BackofficeApi {
   /** Uso justo (UJ-02): pessoas com custo no mês e limite do alerta. */
   fairUsePeople: FairUsePerson[] = []
   fairUseThreshold = 15_000_000
+
+  /** Saldo pré-pago na Anthropic (GET /credits, campo anthropic). Sem check nem topups = nunca conferido. */
+  anthropic: Record<string, unknown> = { micro_usd_per_credit: 10_000, topups: [], committed_unspent_micro_usd: 0, available_micro_usd: 0, below_committed: false }
+  /** Falhas 5xx em GET /ops/summary (Início e Sistema). */
+  opsErrors = 0
 
   /** Corpos recebidos em POST/PATCH de escola — provam o que o formulário enviou. */
   schoolWrites: Record<string, unknown>[] = []
@@ -410,7 +417,13 @@ export class BackofficeApi {
     }
     // Página de créditos: o mínimo para abrir as abas (o consumo não é simulado).
     if (method === 'GET' && path === '/v1/backoffice/credits') {
-      return this.json(200, { period: '2026-12', anthropic: { micro_usd_per_credit: 10_000, topups: [] } })
+      return this.json(200, { period: '2026-12', anthropic: this.anthropic })
+    }
+    if (method === 'GET' && path === '/v1/backoffice/ops/summary') {
+      return this.json(200, {
+        errors_total: this.opsErrors, groups: [], client_errors: [], client_errors_total: 0, dropped_events: 0,
+        database: { ok: true, latency_ms: 1 }, uptime_seconds: 60, started_at: new Date().toISOString(), version: '',
+      })
     }
     if (method === 'GET' && path === '/v1/backoffice/fair-use') return this.json(200, this.fairUseView())
     if (method === 'PUT' && path === '/v1/backoffice/fair-use/threshold') {

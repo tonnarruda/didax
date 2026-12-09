@@ -100,38 +100,34 @@ function BalanceCard({ balance, grants }) {
   const extra = usable.reduce((sum, g) => sum + g.remaining, 0)
   const percent = creditsPercent(balance.used, balance.allowance)
   return (
-    <div className="bo__card">
-      <div className="bo__panel-head">
-        <h2 className="bo__panel-title">Franquia de {periodLabel(balance.period)}</h2>
-        <span className={`bo__pill ${balance.mode === 'ativo' ? 'bo__pill--active' : 'bo__pill--pending'}`}>
-          {balance.mode === 'ativo' ? 'Bloqueio ligado' : 'Modo sombra'}
-        </span>
-      </div>
-      <div className="bo__kpis">
-        <div className="bo__kpi">
-          <span className="bo__kpi-label">Usado da franquia</span>
-          <span className="bo__kpi-value">
+    <ul className="bo-stats bo-stats--3" aria-label={`Créditos de ${periodLabel(balance.period)}`}>
+      <li>
+        <div className="bo-stats__item">
+          <span className="bo-stats__label">Franquia de {periodLabel(balance.period)}</span>
+          <span className="bo-stats__value">
             {formatCredits(balance.used)} <small className="bo__kpi-of">de {formatCredits(balance.allowance)}</small>
           </span>
           <CreditsMeter used={balance.used} allowance={balance.allowance} label="Uso da franquia do mês" />
-          <span className="bo__kpi-sub">
-            {percent === null ? 'Sem franquia: informe a franquia contratada em Configuração' : `${percent}% da franquia mensal contratada`}
+          <span className="bo-stats__sub">{percent === null ? 'Sem franquia: informe abaixo, em Configuração' : `${percent}% da franquia usada`}</span>
+        </div>
+      </li>
+      <li>
+        <div className="bo-stats__item">
+          <span className="bo-stats__label">Créditos extras</span>
+          <span className="bo-stats__value">{formatCredits(extra)}</span>
+          <span className="bo-stats__sub">{usable.length ? `em ${usable.length} pacote(s) válido(s)` : 'nenhum pacote válido'}</span>
+        </div>
+      </li>
+      <li>
+        <div className="bo-stats__item">
+          <span className="bo-stats__label">Disponível agora</span>
+          <span className="bo-stats__value">{formatCredits(balance.available)}</span>
+          <span className="bo-stats__sub">
+            {balance.blocked ? 'IA bloqueada para os professores' : balance.mode === 'sombra' ? 'Modo sombra: registra, nunca bloqueia' : 'Bloqueio ligado: IA liberada'}
           </span>
         </div>
-        <div className="bo__kpi">
-          <span className="bo__kpi-label">Créditos extras válidos</span>
-          <span className="bo__kpi-value">{formatCredits(extra)}</span>
-          <span className="bo__kpi-sub">{usable.length ? `${usable.length} pacote(s)` : 'Nenhum pacote válido'}</span>
-        </div>
-        <div className="bo__kpi">
-          <span className="bo__kpi-label">Disponível agora</span>
-          <span className="bo__kpi-value">{formatCredits(balance.available)}</span>
-          <span className="bo__kpi-sub">
-            {balance.blocked ? 'IA bloqueada para os professores' : balance.mode === 'sombra' ? 'Sombra: nunca bloqueia' : 'IA liberada'}
-          </span>
-        </div>
-      </div>
-    </div>
+      </li>
+    </ul>
   )
 }
 
@@ -282,14 +278,8 @@ function GrantCard({ school, onDone, onError }) {
 }
 
 function UsageCard({ byUser, byFeature, period }) {
-  if (!byUser.length && !byFeature.length) {
-    return (
-      <div className="bo__card">
-        <h2 className="bo__panel-title">Consumo de {periodLabel(period)}</h2>
-        <p className="bo__empty bo__empty--inline">Nenhum uso de IA neste mês.</p>
-      </div>
-    )
-  }
+  // Sem uso no mês, a seção some: o resumo de cima já mostra 0 usado.
+  if (!byUser.length && !byFeature.length) return null
   return (
     <div className="bo__credits-grid">
       <div className="bo__card bo__panel">
@@ -448,6 +438,7 @@ function AdjustForm({ school, grant, onCancel, onDone, onError }) {
 
 function LedgerCard({ entries }) {
   const pager = usePagination(entries)
+  if (entries.length === 0) return null
   return (
     <div className="bo__card bo__panel">
       <h2 className="bo__panel-title">Extrato</h2>

@@ -85,26 +85,25 @@ export default function CalibrationTab() {
           {notice}
         </p>
       )}
+      <div className="bo-toolbar">
+        <select className="select" aria-label="Período" value={months} onChange={(e) => setMonths(Number(e.target.value))}>
+          <option value={1}>Mês atual</option>
+          <option value={3}>Últimos 3 meses</option>
+          <option value={6}>Últimos 6 meses</option>
+          <option value={12}>Últimos 12 meses</option>
+        </select>
+      </div>
       <SummaryCard summary={summary} reference={ref} months={months} changed={diff.length > 0} />
 
-      <div className="bo__card bo__panel">
-        <div className="bo__panel-head">
-          <div>
-            <h2 className="bo__panel-title">Calibração de pesos por funcionalidade</h2>
-            <p className="bo__muted bo__panel-desc">
-              Créditos cobrados contra o custo real na Anthropic. O sugerido é o menor peso com que 1 crédito não passa de {formatUSD(ref)}; ele supõe que
-              o período todo foi cobrado com o peso de hoje.
-            </p>
-          </div>
-          <label className="bo__inline-field">
-            <span className="bo__muted">Período</span>
-            <select className="select" value={months} onChange={(e) => setMonths(Number(e.target.value))}>
-              <option value={1}>Mês atual</option>
-              <option value={3}>Últimos 3 meses</option>
-              <option value={6}>Últimos 6 meses</option>
-              <option value={12}>Últimos 12 meses</option>
-            </select>
-          </label>
+      <section className="bo-section" aria-labelledby="calib-weights">
+        <div className="bo-head__text">
+          <h2 id="calib-weights" className="bo-section__title">
+            Pesos por funcionalidade
+          </h2>
+          <p className="bo-section__sub">
+            Créditos cobrados contra o custo real. O sugerido é o menor peso com que 1 crédito não passa de {formatUSD(ref)}, supondo o período todo
+            cobrado com o peso de hoje.
+          </p>
         </div>
         {error && (
           <p className="bo__alert" role="alert">
@@ -134,7 +133,7 @@ export default function CalibrationTab() {
             Peso inválido em {invalid.map(aiFeatureLabel).join(', ')}: use um inteiro de 1 a {max}.
           </p>
         )}
-      </div>
+      </section>
 
       <HistoryCard history={weights.history} />
       <MonthlyCard items={data.items} />
@@ -167,156 +166,156 @@ function SummaryCard({ summary: s, reference, months, changed }) {
   const healthy = s.perCredit !== null && s.perCredit <= reference
   const window = months === 1 ? 'no mês atual' : `nos últimos ${months} meses`
   return (
-    <div className="bo__card bo__panel">
-      <div className="bo__panel-head">
-        <h2 className="bo__panel-title">Calibração de pesos</h2>
-        <span className="bo__muted">{window}</span>
-      </div>
-      <div className="bo__kpi-tiles">
-        <Tile
-          label="Custo médio por crédito"
-          value={s.perCredit === null ? '—' : formatUSDPerCredit(s.perCredit)}
-          sub={s.perCredit === null ? 'nenhum crédito cobrado' : `${vsReference(s.perCredit, reference)} da referência ${formatUSD(reference)}`}
-          pill={s.perCredit === null ? null : healthy ? ['ok', 'Dentro da referência'] : ['danger', 'Acima da referência']}
-        />
-        <Tile
-          label="Funcionalidades em alerta"
-          value={s.alerts === 1 ? '1 funcionalidade' : `${s.alerts} funcionalidades`}
-          sub="peso baixo (prejuízo) ou custo sem crédito"
-          pill={s.alerts ? ['danger', 'Revisar peso'] : ['ok', 'Nenhuma']}
-        />
-        <Tile
-          label="Margem estimada"
-          value={formatMargin(s.margin)}
-          sub={changed ? `com os pesos editados: ${formatMargin(s.projectedMargin)}` : `sobre ${formatUSD(reference)} por crédito`}
-          pill={changed ? ['violet', 'Simulação'] : null}
-        />
-        <Tile label="Chamadas ao modelo" value={formatCredits(s.calls)} sub={`${formatCredits(s.credits)} créditos cobrados · ${formatUSD(s.cost)}`} />
-      </div>
-    </div>
+    <ul className="bo-stats bo-stats--3" aria-label={`Calibração ${window}`}>
+      <li>
+        <div className="bo-stats__item">
+          <span className="bo-stats__label">Custo médio por crédito</span>
+          <span className={`bo-stats__value${s.perCredit !== null && !healthy ? ' bo-stats__value--bad' : ''}`}>
+            {s.perCredit === null ? '—' : formatUSDPerCredit(s.perCredit)}
+          </span>
+          <span className="bo-stats__sub">
+            {s.perCredit === null ? 'nenhum crédito cobrado' : `${vsReference(s.perCredit, reference)} da referência ${formatUSD(reference)} · ${formatCredits(s.calls)} chamadas ${window}`}
+          </span>
+        </div>
+      </li>
+      <li>
+        <div className="bo-stats__item">
+          <span className="bo-stats__label">Funcionalidades em alerta</span>
+          <span className={`bo-stats__value${s.alerts ? ' bo-stats__value--bad' : ''}`}>{s.alerts}</span>
+          <span className="bo-stats__sub">peso baixo (prejuízo) ou custo sem crédito</span>
+        </div>
+      </li>
+      <li>
+        <div className="bo-stats__item">
+          <span className="bo-stats__label">{changed ? 'Margem com os pesos editados' : 'Margem estimada'}</span>
+          <span className="bo-stats__value">{formatMargin(changed ? s.projectedMargin : s.margin)}</span>
+          <span className="bo-stats__sub">{changed ? `hoje: ${formatMargin(s.margin)}` : `sobre ${formatUSD(reference)} por crédito`}</span>
+        </div>
+      </li>
+    </ul>
   )
 }
 
-function Tile({ label, value, sub, pill }) {
-  return (
-    <div className="bo__kpi bo__kpi--tile">
-      <span className="bo__calib-tilehead">
-        <span className="bo__kpi-label">{label}</span>
-        {pill && <span className={`bo__flag bo__flag--${pill[0]}`}>{pill[1]}</span>}
-      </span>
-      <span className="bo__kpi-value">{value}</span>
-      {sub && <span className="bo__kpi-sub">{sub}</span>}
-    </div>
-  )
-}
+/** Funcionalidade que pede atenção na tabela: com uso, com alerta ou editada. */
+const relevant = (f, edits) => f.credits > 0 || f.calls > 0 || Boolean(f.flag) || edits[f.feature] !== undefined
 
 function WeightsTable({ features, edits, onEdit, reference, max }) {
   const uid = useId()
+  const [all, setAll] = useState(false)
+  const hidden = features.filter((f) => !relevant(f, edits)).length
+  const shown = all ? features : features.filter((f) => relevant(f, edits))
   return (
-    <div className="bo__tablewrap">
-      <table className="bo__table bo__table--cards" aria-label="Pesos por funcionalidade">
-        <thead>
-          <tr>
-            <th>Funcionalidade</th>
-            <th className="num">Peso atual</th>
-            <th className="num">Chamadas</th>
-            <th className="num">Créditos</th>
-            <th className="num">Custo real</th>
-            <th className="num">US$ por crédito</th>
-            <th>Diagnóstico</th>
-            <th className="num">Sugerido</th>
-            <th>Novo peso</th>
-            <th>Impacto na margem</th>
-          </tr>
-        </thead>
-        <tbody>
-          {features.map((f) => {
-            const flag = CALIBRATION_FLAG[f.flag]
-            const raw = edits[f.feature]
-            const edited = raw !== undefined
-            const ok = !edited || validWeight(raw, max)
-            const w = edited && ok ? Number(raw) : f.weight
-            const used = f.credits > 0 || f.calls > 0
-            const before = marginOf(f.cost_micro_usd, projectedCredits(f, f.weight), reference)
-            const after = marginOf(f.cost_micro_usd, projectedCredits(f, w), reference)
-            return (
-              <tr key={f.feature} className={edited && w !== f.weight ? 'bo__row--edited' : undefined}>
-                <td data-primary className="bo__strong">
-                  {aiFeatureLabel(f.feature)}
-                </td>
-                <td data-label="Peso atual" className="num">
-                  {f.weight || '—'}
-                </td>
-                <td data-label="Chamadas" className="num">
-                  {formatCredits(f.calls)}
-                </td>
-                <td data-label="Créditos" className="num">
-                  {formatCredits(f.credits)}
-                </td>
-                <td data-label="Custo real" className="num">
-                  {f.cost_micro_usd > 0 ? formatUSD(f.cost_micro_usd) : <span className="bo__muted">—</span>}
-                </td>
-                <td data-label="US$ por crédito" className="num">
-                  {f.credits > 0 ? (
-                    <span className="bo__nowrap">
-                      {formatUSDPerCredit(f.micro_usd_per_credit)} <span className="bo__muted">({vsReference(f.micro_usd_per_credit, reference)})</span>
-                    </span>
-                  ) : (
-                    <span className="bo__muted">—</span>
-                  )}
-                </td>
-                <td data-label="Diagnóstico">
-                  {flag ? (
-                    <span className={`bo__flag bo__flag--${flag.tone}`}>{flag.label}</span>
-                  ) : used ? (
-                    <span className="bo__flag bo__flag--ok">Dentro da faixa</span>
-                  ) : (
-                    <span className="bo__flag bo__flag--muted">Sem uso</span>
-                  )}
-                </td>
-                <td data-label="Sugerido" className="num" title={BASIS_HINT[f.basis]}>
-                  {f.suggested === f.weight ? (
-                    <span className="bo__muted">{f.suggested}</span>
-                  ) : (
-                    <button type="button" className="bo__linkbtn" onClick={() => onEdit(f.feature, String(f.suggested))} aria-label={`Usar ${f.suggested} em ${aiFeatureLabel(f.feature)}`}>
-                      {f.suggested} {f.suggested > f.weight ? '↑' : '↓'}
-                    </button>
-                  )}
-                </td>
-                <td data-label="Novo peso">
-                  <label className="sr-only" htmlFor={`${uid}-${f.feature}`}>
-                    Novo peso de {aiFeatureLabel(f.feature)}
-                  </label>
-                  <input
-                    id={`${uid}-${f.feature}`}
-                    className="input bo__weight-input"
-                    type="number"
-                    inputMode="numeric"
-                    min={1}
-                    max={max}
-                    step={1}
-                    value={edited ? raw : f.weight}
-                    aria-invalid={!ok}
-                    onChange={(e) => onEdit(f.feature, e.target.value)}
-                  />
-                </td>
-                <td data-label="Impacto na margem">
-                  {!used ? (
-                    <span className="bo__muted">sem uso no período</span>
-                  ) : w === f.weight ? (
-                    <span className="bo__muted">{formatMargin(before)} · sem alteração</span>
-                  ) : (
-                    <span className="bo__nowrap">
-                      {formatMargin(before)} → <strong className={after >= 0 ? 'bo__pos' : 'bo__neg'}>{formatMargin(after)}</strong>
-                    </span>
-                  )}
-                </td>
+    <>
+      {shown.length === 0 ? (
+        <p className="bo__empty bo__empty--inline">Nenhuma funcionalidade com uso no período.</p>
+      ) : (
+        <div className="bo__tablewrap">
+          <table className="bo__table bo__table--cards" aria-label="Pesos por funcionalidade">
+            <thead>
+              <tr>
+                <th>Funcionalidade</th>
+                <th className="num">Uso no período</th>
+                <th>Custo de 1 crédito</th>
+                <th>Peso</th>
+                <th>Margem</th>
               </tr>
-            )
-          })}
-        </tbody>
-      </table>
-    </div>
+            </thead>
+            <tbody>
+              {shown.map((f) => {
+                const flag = CALIBRATION_FLAG[f.flag]
+                const raw = edits[f.feature]
+                const edited = raw !== undefined
+                const ok = !edited || validWeight(raw, max)
+                const w = edited && ok ? Number(raw) : f.weight
+                const used = f.credits > 0 || f.calls > 0
+                const before = marginOf(f.cost_micro_usd, projectedCredits(f, f.weight), reference)
+                const after = marginOf(f.cost_micro_usd, projectedCredits(f, w), reference)
+                return (
+                  <tr key={f.feature} className={edited && w !== f.weight ? 'bo__row--edited' : undefined}>
+                    <td data-primary className="bo__strong">
+                      {aiFeatureLabel(f.feature)}
+                    </td>
+                    <td data-label="Uso no período" className="num">
+                      {used ? (
+                        <>
+                          {f.cost_micro_usd > 0 ? formatUSD(f.cost_micro_usd) : <span className="bo__muted">—</span>}
+                          <span className="bo__cell-sub">
+                            {formatCredits(f.calls)} chamadas · {formatCredits(f.credits)} créditos
+                          </span>
+                        </>
+                      ) : (
+                        <span className="bo__muted">sem uso</span>
+                      )}
+                    </td>
+                    <td data-label="Custo de 1 crédito">
+                      {f.credits > 0 && (
+                        <span className="bo__nowrap">
+                          {formatUSDPerCredit(f.micro_usd_per_credit)} <span className="bo__muted">({vsReference(f.micro_usd_per_credit, reference)})</span>
+                        </span>
+                      )}
+                      <span className="bo__cell-sub">
+                        {flag ? (
+                          <span className={`bo__flag bo__flag--${flag.tone}`}>{flag.label}</span>
+                        ) : used ? (
+                          <span className="bo__flag bo__flag--ok">Dentro da faixa</span>
+                        ) : (
+                          <span className="bo__flag bo__flag--muted">Sem uso</span>
+                        )}
+                      </span>
+                    </td>
+                    <td data-label="Peso">
+                      <label className="sr-only" htmlFor={`${uid}-${f.feature}`}>
+                        Novo peso de {aiFeatureLabel(f.feature)}
+                      </label>
+                      <input
+                        id={`${uid}-${f.feature}`}
+                        className="input bo__weight-input"
+                        type="number"
+                        inputMode="numeric"
+                        min={1}
+                        max={max}
+                        step={1}
+                        value={edited ? raw : f.weight}
+                        aria-invalid={!ok}
+                        onChange={(e) => onEdit(f.feature, e.target.value)}
+                      />
+                      {f.suggested !== f.weight && (
+                        <span className="bo__cell-sub" title={BASIS_HINT[f.basis]}>
+                          <button
+                            type="button"
+                            className="bo__linkbtn"
+                            onClick={() => onEdit(f.feature, String(f.suggested))}
+                            aria-label={`Usar ${f.suggested} em ${aiFeatureLabel(f.feature)}`}
+                          >
+                            Sugerido: {f.suggested} {f.suggested > f.weight ? '↑' : '↓'}
+                          </button>
+                        </span>
+                      )}
+                    </td>
+                    <td data-label="Margem">
+                      {!used ? (
+                        <span className="bo__muted">—</span>
+                      ) : w === f.weight ? (
+                        <span className="bo__nowrap">{formatMargin(before)}</span>
+                      ) : (
+                        <span className="bo__nowrap">
+                          {formatMargin(before)} → <strong className={after >= 0 ? 'bo__pos' : 'bo__neg'}>{formatMargin(after)}</strong>
+                        </span>
+                      )}
+                    </td>
+                  </tr>
+                )
+              })}
+            </tbody>
+          </table>
+        </div>
+      )}
+      {hidden > 0 && (
+        <button type="button" className="bo__linkbtn bo-more" onClick={() => setAll((v) => !v)} aria-expanded={all}>
+          {all ? 'Esconder as sem uso' : `Mostrar as ${hidden} funcionalidades sem uso`}
+        </button>
+      )}
+    </>
   )
 }
 
@@ -406,12 +405,11 @@ function SaveModal({ diff, base, all, summary, onClose, onSaved, onConflict }) {
 
 function HistoryCard({ history }) {
   return (
-    <div className="bo__card bo__panel">
-      <div className="bo__panel-head">
-        <h2 className="bo__panel-title">Histórico de versões</h2>
-        <span className="bo__muted">{history.length} versão(ões)</span>
-      </div>
-      <div className="bo__tablewrap">
+    <details className="bo-fold">
+      <summary className="bo-fold__summary">
+        Versões dos pesos <span className="bo__muted">· {history.length}</span>
+      </summary>
+      <div className="bo__tablewrap bo-fold__body">
         <table className="bo__table bo__table--cards" aria-label="Histórico de versões dos pesos">
           <thead>
             <tr>
@@ -441,7 +439,7 @@ function HistoryCard({ history }) {
           </tbody>
         </table>
       </div>
-    </div>
+    </details>
   )
 }
 
@@ -449,9 +447,9 @@ function HistoryCard({ history }) {
 function MonthlyCard({ items }) {
   if (!items.length) return null
   return (
-    <details className="bo__card bo__panel bo__calib-monthly">
-      <summary className="bo__panel-title">Ver por mês</summary>
-      <div className="bo__tablewrap">
+    <details className="bo-fold">
+      <summary className="bo-fold__summary">Custo por mês</summary>
+      <div className="bo__tablewrap bo-fold__body">
         <table className="bo__table bo__table--cards" aria-label="Calibração por mês">
           <thead>
             <tr>

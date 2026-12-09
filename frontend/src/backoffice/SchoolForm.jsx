@@ -93,6 +93,46 @@ export default function SchoolForm({ initial, mode, onSubmit, onCancel, plan = n
     )
   }
 
+  const modulesFieldset = (
+    <fieldset>
+      <legend>Módulos</legend>
+      <div className="bo__grid">
+        {field(
+          'package',
+          'Módulos contratados',
+          <select className="select" value={pkg} onChange={(e) => setPkg(e.target.value)}>
+            {pkg === '' && (
+              <option value="" disabled>
+                Combinação antiga (escolha um nível)
+              </option>
+            )}
+            {MODULE_PACKAGES.map((m) => (
+              <option key={m.id} value={m.id}>
+                {m.label}
+              </option>
+            ))}
+          </select>,
+          { hint: 'Cada nível inclui os anteriores. O que cada um traz está em Módulos, no menu.' },
+        )}
+        <div className="field bo__wide">
+          <label className="bo__check">
+            <input type="checkbox" checked={fluency} onChange={(e) => setFluency(e.target.checked)} aria-describedby={`${uid}-fluency-note`} />
+            {FLUENCY_ADDON.label}
+          </label>
+          <span id={`${uid}-fluency-note`} className="field__hint">
+            Vendida à parte: combina com qualquer nível.
+          </span>
+        </div>
+        {field(
+          'teacher_limit',
+          'Limite de professores',
+          <input className="input" inputMode="numeric" value={limit} onChange={(e) => setLimit(e.target.value.replace(/\D/g, ''))} />,
+          { hint: plan?.teachersHint ? `0 = sem limite. ${plan.teachersHint}` : '0 = sem limite. Convite conta desde o envio; desativar libera a vaga.' },
+        )}
+      </div>
+    </fieldset>
+  )
+
   return (
     <form className="bo__card bo__schoolform" onSubmit={submit} noValidate aria-label={creating ? 'Nova escola' : 'Dados da escola'}>
       {serverError && (
@@ -101,6 +141,8 @@ export default function SchoolForm({ initial, mode, onSubmit, onCancel, plan = n
         </p>
       )}
 
+      {/* Ao editar, módulos vêm primeiro: é o que a equipe mais muda. */}
+      {!creating && modulesFieldset}
       <fieldset>
         <legend>Identificação</legend>
         <div className="bo__grid">
@@ -157,43 +199,7 @@ export default function SchoolForm({ initial, mode, onSubmit, onCancel, plan = n
         </div>
       </fieldset>
 
-      <fieldset>
-        <legend>Módulos</legend>
-        <div className="bo__grid">
-          {field(
-            'package',
-            'Módulos contratados',
-            <select className="select" value={pkg} onChange={(e) => setPkg(e.target.value)}>
-              {pkg === '' && (
-                <option value="" disabled>
-                  Combinação antiga (escolha um nível)
-                </option>
-              )}
-              {MODULE_PACKAGES.map((m) => (
-                <option key={m.id} value={m.id}>
-                  {m.label}
-                </option>
-              ))}
-            </select>,
-            { hint: 'Cada nível inclui os anteriores. O que cada um traz está em Módulos, no menu.' },
-          )}
-          <div className="field bo__wide">
-            <label className="bo__check">
-              <input type="checkbox" checked={fluency} onChange={(e) => setFluency(e.target.checked)} aria-describedby={`${uid}-fluency-note`} />
-              {FLUENCY_ADDON.label}
-            </label>
-            <span id={`${uid}-fluency-note`} className="field__hint">
-              Vendida à parte: combina com qualquer nível.
-            </span>
-          </div>
-          {field(
-            'teacher_limit',
-            'Limite de professores',
-            <input className="input" inputMode="numeric" value={limit} onChange={(e) => setLimit(e.target.value.replace(/\D/g, ''))} />,
-            { hint: plan?.teachersHint ? `0 = sem limite. ${plan.teachersHint}` : '0 = sem limite. Convite conta desde o envio; desativar libera a vaga.' },
-          )}
-        </div>
-      </fieldset>
+      {creating && modulesFieldset}
 
       <div className="bo__formactions">
         <button className="btn btn--primary" type="submit" disabled={busy}>

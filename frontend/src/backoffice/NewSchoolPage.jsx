@@ -1,17 +1,22 @@
-import { useNavigate } from 'react-router-dom'
+import { Link, useNavigate } from 'react-router-dom'
+
+import { IconChevronLeft } from '../components/icons/Icons.jsx'
 
 import { createSchool, setTeacherLimit } from './api.js'
 import { emptyProfile } from './format.js'
+import { PageHead } from './Page.jsx'
 import SchoolForm from './SchoolForm.jsx'
 
 /** Cadastro de escola nova (BO-11). */
 export default function NewSchoolPage() {
   const navigate = useNavigate()
   return (
-    <section>
-      <div className="bo__titlebar">
-        <h1 className="bo__title">Nova escola</h1>
-      </div>
+    <section className="bo-page">
+      <PageHead title="Nova escola" sub="Depois de criar, importe as turmas e as pessoas da escola.">
+        <Link to="/backoffice/escolas" className="bo-back bo-back--top">
+          <IconChevronLeft aria-hidden="true" /> Escolas
+        </Link>
+      </PageHead>
       <SchoolForm
         mode="create"
         initial={emptyProfile()}

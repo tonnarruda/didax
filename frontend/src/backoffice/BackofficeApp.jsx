@@ -2,14 +2,12 @@ import { useEffect, useState } from 'react'
 import { Navigate, NavLink, Route, Routes, useLocation, useNavigate } from 'react-router-dom'
 
 import Logo from '../components/Logo.jsx'
-import { IconAlert, IconBox, IconClasses, IconClose, IconHistory, IconMenu, IconReports, IconSparkles, IconTrendUp } from '../components/icons/Icons.jsx'
+import { IconBox, IconClasses, IconClose, IconHome, IconMenu, IconSettings, IconSparkles } from '../components/icons/Icons.jsx'
 import { currentOperator, logout, onSessionChange } from './api.js'
-import AuditPage from './AuditPage.jsx'
-import AIQualityPage from './AIQualityPage.jsx'
+import AIPage from './CreditsPage.jsx'
 import ModulesPage from './ModulesPage.jsx'
-import CreditsPage from './CreditsPage.jsx'
-import DashboardPage from './DashboardPage.jsx'
-import HealthPage from './HealthPage.jsx'
+import HomePage from './HomePage.jsx'
+import SystemPage from './SystemPage.jsx'
 import { ConfirmProvider } from './Confirm.jsx'
 import LoginView from './LoginView.jsx'
 import NewSchoolPage from './NewSchoolPage.jsx'
@@ -18,16 +16,15 @@ import SchoolsPage from './SchoolsPage.jsx'
 import '../components/ui.css'
 import '../components/Sidebar.css'
 import './backoffice.css'
+import './page.css'
 
-/** Itens do menu lateral do backoffice. */
+/** Itens do menu lateral do backoffice: uma pergunta por item. */
 const MENU = [
-  { id: 'painel', to: '/backoffice/painel', label: 'Painel', Icon: IconReports, end: true },
+  { id: 'inicio', to: '/backoffice/inicio', label: 'Início', Icon: IconHome, end: true },
   { id: 'escolas', to: '/backoffice/escolas', label: 'Escolas', Icon: IconClasses, end: true },
+  { id: 'ia', to: '/backoffice/ia', label: 'IA', Icon: IconSparkles, end: true },
   { id: 'modulos', to: '/backoffice/modulos', label: 'Módulos', Icon: IconBox, end: true },
-  { id: 'creditos', to: '/backoffice/creditos', label: 'Créditos de IA', Icon: IconSparkles, end: true },
-  { id: 'qualidade-ia', to: '/backoffice/qualidade-ia', label: 'Qualidade da IA', Icon: IconTrendUp, end: true },
-  { id: 'auditoria', to: '/backoffice/auditoria', label: 'Auditoria', Icon: IconHistory, end: true },
-  { id: 'saude', to: '/backoffice/saude', label: 'Saúde do sistema', Icon: IconAlert, end: true },
+  { id: 'sistema', to: '/backoffice/sistema', label: 'Sistema', Icon: IconSettings, end: true },
 ]
 
 /**
@@ -73,17 +70,21 @@ export default function BackofficeApp() {
         <BackofficeSidebar operator={operator} onClose={() => setMenuOpen(false)} />
         <main className="bo__main">
           <Routes>
-            <Route index element={<Navigate to="painel" replace />} />
-            <Route path="painel" element={<DashboardPage />} />
+            <Route index element={<Navigate to="inicio" replace />} />
+            <Route path="inicio" element={<HomePage />} />
             <Route path="escolas" element={<SchoolsPage />} />
             <Route path="escolas/nova" element={<NewSchoolPage />} />
             <Route path="escolas/:id/*" element={<SchoolPage />} />
+            <Route path="ia" element={<AIPage />} />
             <Route path="modulos" element={<ModulesPage />} />
-            <Route path="creditos" element={<CreditsPage />} />
-            <Route path="qualidade-ia" element={<AIQualityPage />} />
-            <Route path="auditoria" element={<AuditPage />} />
-            <Route path="saude" element={<HealthPage />} />
-            <Route path="*" element={<Navigate to="painel" replace />} />
+            <Route path="sistema" element={<SystemPage />} />
+            {/* Endereços antigos (menu de 7 itens): levam para a tela nova. */}
+            <Route path="painel" element={<Navigate to="/backoffice/inicio" replace />} />
+            <Route path="creditos" element={<Navigate to="/backoffice/ia" replace />} />
+            <Route path="qualidade-ia" element={<Navigate to="/backoffice/ia?aba=qualidade" replace />} />
+            <Route path="auditoria" element={<Navigate to="/backoffice/sistema?aba=auditoria" replace />} />
+            <Route path="saude" element={<Navigate to="/backoffice/sistema" replace />} />
+            <Route path="*" element={<Navigate to="inicio" replace />} />
           </Routes>
         </main>
       </div>
@@ -110,7 +111,7 @@ function BackofficeSidebar({ operator, onClose }) {
         <button type="button" className="bo__iconbtn bo__menuclose" aria-label="Fechar menu" onClick={onClose}>
           <IconClose aria-hidden="true" />
         </button>
-        <NavLink to="/backoffice/painel" aria-label="Início do backoffice" className="bo__brand">
+        <NavLink to="/backoffice/inicio" aria-label="Início do backoffice" className="bo__brand">
           <Logo />
           <span className="bo__tag">Backoffice</span>
         </NavLink>

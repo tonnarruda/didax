@@ -3,7 +3,6 @@ import { Fragment, useCallback, useEffect, useState } from 'react'
 import { IconHistory } from '../components/icons/Icons.jsx'
 import { getOpsEvents, getOpsSummary } from './api.js'
 import { FAILURE_LABEL, formatCount, formatDateTime, formatUptime, REFUSAL_LABEL, ROLE_LABEL, STATUS_LABEL } from './format.js'
-import Kpi from './Kpi.jsx'
 
 const WINDOWS = [
   { hours: 1, label: 'Última hora' },
@@ -12,13 +11,13 @@ const WINDOWS = [
 ]
 
 /**
- * Saúde do sistema (F0-07): a operação acompanha aqui, sem ferramenta externa,
- * se a API e o banco respondem e quais falhas a API teve, agrupadas por causa.
- * O código da requisição é o que o professor vê na mensagem de erro. Os
- * pedidos recusados (4xx) vêm à parte, só contados: um a um são uso normal
- * (sessão vencida, validação), e o que importa é o pico.
+ * Saúde do sistema (F0-07), aba de Sistema: se a API e o banco respondem, numa
+ * linha, e as falhas da API agrupadas por causa. O código da requisição é o
+ * que o professor vê na mensagem de erro. Os pedidos recusados (4xx) ficam
+ * recolhidos e sem as sessões vencidas: um a um são uso normal, o que importa
+ * é o pico.
  */
-export default function HealthPage() {
+export default function HealthTab() {
   const [hours, setHours] = useState(24)
   const [data, setData] = useState(null)
   const [error, setError] = useState('')
@@ -39,25 +38,27 @@ export default function HealthPage() {
   useEffect(load, [load])
 
   return (
-    <section>
-      <div className="bo__titlebar">
-        <h1 className="bo__title">Saúde do sistema</h1>
-        <div className="bo__pagebar-actions">
-          <select className="select bo__panel-select" aria-label="Janela de tempo" value={hours} onChange={(e) => setHours(Number(e.target.value))}>
-            {WINDOWS.map((w) => (
-              <option key={w.hours} value={w.hours}>{w.label}</option>
-            ))}
-          </select>
-          <button type="button" className="btn btn--ghost" onClick={load} disabled={loading}>
-            <IconHistory aria-hidden="true" /> {loading ? 'Atualizando…' : 'Atualizar'}
-          </button>
-        </div>
+    <>
+      <div className="bo-toolbar">
+        <select className="select" aria-label="Janela de tempo" value={hours} onChange={(e) => setHours(Number(e.target.value))}>
+          {WINDOWS.map((w) => (
+            <option key={w.hours} value={w.hours}>
+              {w.label}
+            </option>
+          ))}
+        </select>
+        <button type="button" className="btn btn--ghost" onClick={load} disabled={loading}>
+          <IconHistory aria-hidden="true" /> {loading ? 'Atualizando…' : 'Atualizar'}
+        </button>
       </div>
-
-      {error && <p className="bo__alert" role="alert">{error}</p>}
+      {error && (
+        <p className="bo__alert" role="alert">
+          {error}
+        </p>
+      )}
       {!data && !error && <p className="bo__muted">Carregando…</p>}
       {data && <HealthBody data={data} hours={hours} />}
-    </section>
+    </>
   )
 }
 
@@ -67,90 +68,101 @@ function HealthBody({ data, hours }) {
   const window = WINDOWS.find((w) => w.hours === hours)?.label.toLowerCase() ?? ''
   return (
     <>
-      <div className="bo__card bo__panel">
-        <div className="bo__panel-head">
-          <h2 className="bo__panel-title">Estado agora</h2>
-          <span className={`bo__pill ${db.ok ? 'bo__pill--active' : 'bo__pill--suspended'}`} data-testid="health-db">
-            {db.ok ? 'API e banco respondendo' : 'Banco não respondeu'}
-          </span>
-        </div>
-        <div className="bo__kpi-tiles bo__kpi-tiles--3">
-          <Kpi testid="kpi-uptime" label="API no ar há" value={formatUptime(data.uptime_seconds)} sub={`desde ${formatDateTime(data.started_at)}`} />
-          <Kpi testid="kpi-db" label="Resposta do banco" value={db.ok ? `${formatCount(db.latency_ms)} ms` : 'sem resposta'} sub={db.ok ? 'ping agora' : db.error} />
-          <Kpi testid="kpi-version" label="Versão no ar" value={data.version || 'desconhecida'} sub="commit do build" />
-          <Kpi testid="kpi-failures" label="Falhas da API (5xx)" value={formatCount(data.errors_total)} sub={window} />
-          <Kpi testid="kpi-causes" label="Causas diferentes" value={formatCount(groups.length)} sub="falhas agrupadas por rota e erro" />
-          <Kpi
-            testid="kpi-dropped"
-            label="Registros perdidos"
-            value={formatCount(data.dropped_events)}
-            sub={data.dropped_events > 0 ? 'falhas que não chegaram ao banco desde o último deploy' : 'nenhum desde o último deploy'}
-          />
-        </div>
-      </div>
+      <p className={`bo-status ${db.ok ? 'bo-status--ok' : 'bo-status--down'}`} data-testid="health-db">
+        <span className="bo-status__dot" aria-hidden="true" />
+        <span>
+          <strong>{db.ok ? 'API e banco respondendo' : 'O banco não respondeu'}</strong>
+          {' · '}no ar há {formatUptime(data.uptime_seconds)}
+          {db.ok ? ` · banco em ${formatCount(db.latency_ms)} ms` : db.error ? ` · ${db.error}` : ''}
+          {data.version ? ` · versão ${data.version.slice(0, 7)}` : ''}
+        </span>
+      </p>
+      {data.dropped_events > 0 && (
+        <p className="bo__alert" role="alert">
+          {formatCount(data.dropped_events)} falha(s) não chegaram ao banco desde o último deploy: a lista abaixo está incompleta.
+        </p>
+      )}
 
-      <div className="bo__card bo__panel">
-        <div className="bo__panel-head">
-          <h2 className="bo__panel-title">Falhas por causa (5xx)</h2>
-          <span className="bo__muted">Clique numa linha para ver as ocorrências.</span>
+      <section className="bo-section" aria-labelledby="health-failures">
+        <div className="bo-section__head">
+          <h2 id="health-failures" className="bo-section__title">
+            Falhas da API {groups.length > 0 && <span className="bo__muted">· {formatCount(data.errors_total)} {window}</span>}
+          </h2>
+          {groups.length > 0 && <span className="bo-section__sub">Abra uma linha para ver as ocorrências.</span>}
         </div>
         {groups.length === 0 ? (
-          <p className="bo__empty">Nenhuma falha da API {window}.</p>
+          <p className="bo__empty bo__empty--inline">Nenhuma falha da API {window}.</p>
         ) : (
           <FailureTable groups={groups} hours={hours} />
         )}
-      </div>
+      </section>
 
-      {data.client_errors && <RefusalPanel rows={data.client_errors} total={data.client_errors_total} window={window} />}
+      {data.client_errors && <RefusalPanel rows={data.client_errors} window={window} />}
     </>
   )
 }
 
-function RefusalPanel({ rows, total, window }) {
+/** Recusa de sessão (401): o app renova sozinho; um a um, é uso normal. */
+const isSessionRefusal = (r) => r.status === 401
+
+function RefusalPanel({ rows, window }) {
+  const [showSession, setShowSession] = useState(false)
+  const session = rows.filter(isSessionRefusal)
+  const shown = showSession ? rows : rows.filter((r) => !isSessionRefusal(r))
+  const total = shown.reduce((n, r) => n + r.count, 0)
   return (
-    <div className="bo__card bo__panel" data-testid="refusals">
-      <div className="bo__panel-head">
-        <h2 className="bo__panel-title">
-          Pedidos recusados (4xx) <span className="bo__muted">· {formatCount(total)} {window}</span>
-        </h2>
-        <span className="bo__muted">Contados por rota e motivo, do mais frequente. Sem código de requisição: um a um, são uso normal.</span>
-      </div>
-      {rows.length === 0 ? (
-        <p className="bo__empty">Nenhum pedido recusado {window}.</p>
-      ) : (
-        <div className="bo__tablewrap">
-          <table className="bo__table bo__table--cards" aria-label="Pedidos recusados">
-            <thead>
-              <tr>
-                <th>Rota</th>
-                <th>Motivo</th>
-                <th className="num">Pedidos</th>
-                <th className="num">Escolas</th>
-                <th>Último</th>
-              </tr>
-            </thead>
-            <tbody>
-              {rows.map((r) => (
-                <tr key={`${r.method}|${r.route}|${r.status}|${r.code}`}>
-                  <td data-primary>
-                    <code className="bo__mono bo__route">
-                      {r.route.startsWith('(') ? `${r.method} ${r.route}` : routeWithBreaks(r.route)}
-                    </code>
-                  </td>
-                  <td data-label="Motivo">
-                    <strong>{REFUSAL_LABEL[r.code] ?? STATUS_LABEL[r.status] ?? (r.code || 'Recusado')}</strong> · {r.status}
-                    {r.code && <span className="bo__muted bo__block">{r.code}</span>}
-                  </td>
-                  <td data-label="Pedidos" className="num">{formatCount(r.count)}</td>
-                  <td data-label="Escolas" className="num">{formatCount(r.schools)}</td>
-                  <td data-label="Último" className="bo__nowrap">{formatDateTime(r.last_at)}</td>
+    <details className="bo-fold" data-testid="refusals">
+      <summary className="bo-fold__summary">
+        Pedidos recusados (4xx) <span className="bo__muted">· {formatCount(total)} {window}</span>
+      </summary>
+      <div className="bo-fold__body">
+        <p className="bo-section__sub">Contados por rota e motivo, do mais frequente. Um a um são uso normal (validação, permissão); preocupe-se com picos.</p>
+        {session.length > 0 && (
+          <label className="bo__check">
+            <input type="checkbox" checked={showSession} onChange={(e) => setShowSession(e.target.checked)} />
+            Mostrar sessões vencidas ({formatCount(session.reduce((n, r) => n + r.count, 0))})
+          </label>
+        )}
+        {shown.length === 0 ? (
+          <p className="bo__empty bo__empty--inline">Nenhum pedido recusado {window}.</p>
+        ) : (
+          <div className="bo__tablewrap">
+            <table className="bo__table bo__table--cards" aria-label="Pedidos recusados">
+              <thead>
+                <tr>
+                  <th>Rota</th>
+                  <th>Motivo</th>
+                  <th className="num">Pedidos</th>
+                  <th className="num">Escolas</th>
+                  <th>Último</th>
                 </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      )}
-    </div>
+              </thead>
+              <tbody>
+                {shown.map((r) => (
+                  <tr key={`${r.method}|${r.route}|${r.status}|${r.code}`}>
+                    <td data-primary>
+                      <code className="bo__mono bo__route">{r.route.startsWith('(') ? `${r.method} ${r.route}` : routeWithBreaks(r.route)}</code>
+                    </td>
+                    <td data-label="Motivo">
+                      <strong>{REFUSAL_LABEL[r.code] ?? STATUS_LABEL[r.status] ?? (r.code || 'Recusado')}</strong> · {r.status}
+                    </td>
+                    <td data-label="Pedidos" className="num">
+                      {formatCount(r.count)}
+                    </td>
+                    <td data-label="Escolas" className="num">
+                      {formatCount(r.schools)}
+                    </td>
+                    <td data-label="Último" className="bo__nowrap">
+                      {formatDateTime(r.last_at)}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </div>
+    </details>
   )
 }
 

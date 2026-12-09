@@ -1,9 +1,8 @@
 import { useCallback, useEffect, useState } from 'react'
 
-import { IconHistory } from '../components/icons/Icons.jsx'
+import { IconHistory, IconSparkles } from '../components/icons/Icons.jsx'
 import { getAIQuality } from './api.js'
 import { aiQualityRows, formatDate, formatUSD, rateOf } from './format.js'
-import Kpi from './Kpi.jsx'
 
 const PERIODS = [
   { days: 7, label: 'Últimos 7 dias' },
@@ -12,11 +11,11 @@ const PERIODS = [
 ]
 
 /**
- * Qualidade da IA (F2-10, PRD §11): o que acontece com o que a IA gera, por
- * funcionalidade e no total de todas as escolas, para o conteúdo criado no
- * período. Aprovar é publicar (o professor revisa antes, PRD §7.3).
+ * Qualidade da IA (F2-10, PRD §11), aba de IA: o que acontece com o que a IA
+ * gera, por funcionalidade e no total de todas as escolas, para o conteúdo
+ * criado no período. Aprovar é publicar (o professor revisa antes, PRD §7.3).
  */
-export default function AIQualityPage() {
+export function QualityTab() {
   const [days, setDays] = useState(30)
   const [data, setData] = useState(null)
   const [error, setError] = useState('')
@@ -35,50 +34,73 @@ export default function AIQualityPage() {
   useEffect(load, [load])
 
   return (
-    <section>
-      <div className="bo__titlebar">
-        <h1 className="bo__title">Qualidade da IA</h1>
-        <div className="bo__pagebar-actions">
-          <select className="select bo__panel-select" aria-label="Período" value={days} onChange={(e) => setDays(Number(e.target.value))}>
-            {PERIODS.map((p) => <option key={p.days} value={p.days}>{p.label}</option>)}
-          </select>
-          <button type="button" className="btn btn--ghost" onClick={load} disabled={loading}>
-            <IconHistory aria-hidden="true" /> {loading ? 'Atualizando…' : 'Atualizar'}
-          </button>
-        </div>
+    <>
+      <div className="bo-toolbar">
+        <select className="select" aria-label="Período" value={days} onChange={(e) => setDays(Number(e.target.value))}>
+          {PERIODS.map((p) => (
+            <option key={p.days} value={p.days}>
+              {p.label}
+            </option>
+          ))}
+        </select>
+        <button type="button" className="btn btn--ghost" onClick={load} disabled={loading}>
+          <IconHistory aria-hidden="true" /> {loading ? 'Atualizando…' : 'Atualizar'}
+        </button>
       </div>
-      {error && <p className="bo__alert" role="alert">{error}</p>}
+      {error && (
+        <p className="bo__alert" role="alert">
+          {error}
+        </p>
+      )}
       {!data && !error && <p className="bo__muted">Carregando…</p>}
-      {data && <QualityBody data={data} />}
-    </section>
+      {data && <QualityBody data={data} days={days} />}
+    </>
   )
 }
 
-function QualityBody({ data }) {
+function Stat({ testid, label, value, sub }) {
+  return (
+    <li>
+      <div className="bo-stats__item" data-testid={testid}>
+        <span className="bo-stats__label">{label}</span>
+        <span className="bo-stats__value">{value}</span>
+        <span className="bo-stats__sub">{sub}</span>
+      </div>
+    </li>
+  )
+}
+
+function QualityBody({ data, days }) {
   const t = data.total
   const rows = aiQualityRows(data)
+  if (!t.generated)
+    return (
+      <div className="bo-empty">
+        <IconSparkles className="bo-empty__icon" aria-hidden="true" />
+        <p className="bo-empty__title">Nada gerado pela IA nos últimos {days} dias</p>
+        <p className="bo-empty__desc">Os números aparecem quando os professores gerarem avaliações, recuperações ou materiais com a IA.</p>
+      </div>
+    )
   return (
     <>
-      <div className="bo__card bo__panel">
-        <div className="bo__panel-head">
-          <h2 className="bo__panel-title">Todas as escolas</h2>
-          <span className="bo__muted">Conteúdo gerado desde {formatDate(data.since)}: avaliações, recuperações e materiais.</span>
-        </div>
-        <div className="bo__kpi-tiles bo__kpi-tiles--3">
-          <Kpi testid="kpi-approval" label="Aprovação" value={rateOf(t.approval, t.published, t.generated)} sub="geradas que o professor publicou" />
-          <Kpi testid="kpi-edit" label="Editadas antes de publicar" value={rateOf(t.edit_rate, t.edited, t.tracked)}
-            sub={t.untracked > 0 ? `das publicadas com registro; ${t.untracked} sem registro` : 'das publicadas'} />
-          <Kpi testid="kpi-use" label="Efetivamente usadas" value={rateOf(t.use_rate, t.used, t.use_base)} sub="avaliações publicadas com envio de aluno" />
-          <Kpi testid="kpi-failure" label="Falha nas chamadas" value={rateOf(t.failure_rate, t.errors, t.calls)} sub="timeout, recusa, limite ou saída inválida" />
-          <Kpi testid="kpi-cost" label="Custo médio por chamada" value={t.avg_cost_micro_usd === null ? '—' : formatUSD(t.avg_cost_micro_usd)} sub="preço de lista, estimado" />
-          <Kpi testid="kpi-generated" label="Geradas no período" value={String(t.generated)} sub={`${t.pending} em rascunho · ${t.discarded} na lixeira`} />
-        </div>
-      </div>
+      <ul className="bo-stats" aria-label="Qualidade da IA em todas as escolas">
+        <Stat testid="kpi-approval" label="Aprovação" value={rateOf(t.approval, t.published, t.generated)} sub={`das ${t.generated} geradas, o professor publicou`} />
+        <Stat testid="kpi-edit" label="Editadas antes de publicar" value={rateOf(t.edit_rate, t.edited, t.tracked)} sub="das publicadas" />
+        <Stat testid="kpi-use" label="Uso efetivo" value={rateOf(t.use_rate, t.used, t.use_base)} sub="avaliações com envio de aluno" />
+        <Stat
+          testid="kpi-failure"
+          label="Falha nas chamadas"
+          value={rateOf(t.failure_rate, t.errors, t.calls)}
+          sub={t.avg_cost_micro_usd === null ? 'timeout, recusa ou saída inválida' : `${formatUSD(t.avg_cost_micro_usd)} por chamada`}
+        />
+      </ul>
 
-      <div className="bo__card bo__panel">
-        <div className="bo__panel-head">
-          <h2 className="bo__panel-title">Por funcionalidade</h2>
-          <span className="bo__muted">Mudar a ordem das questões não conta como edição.</span>
+      <section className="bo-section" aria-labelledby="quality-by-feature">
+        <div className="bo-section__head">
+          <h2 id="quality-by-feature" className="bo-section__title">
+            Por funcionalidade
+          </h2>
+          <span className="bo-section__sub">Conteúdo gerado desde {formatDate(data.since)}.</span>
         </div>
         <div className="bo__tablewrap">
           <table className="bo__table bo__table--cards bo__table--cards-md" aria-label="Qualidade da IA por funcionalidade" data-testid="ai-quality-table">
@@ -122,13 +144,16 @@ function QualityBody({ data }) {
             </tbody>
           </table>
         </div>
-        <p className="bo__muted bo__footnote">
+        <details className="bo-fold">
+          <summary className="bo-fold__summary">Como cada número é calculado</summary>
+          <p className="bo-fold__body bo-section__sub">
           Aprovação: geradas no período que o professor publicou. Edição: das publicadas, as que tiveram questão (ou slide) mudada,
           acrescentada ou tirada até a primeira publicação; o conteúdo gerado antes desta medição fica fora. Uso efetivo: avaliações
           publicadas que receberam envio de aluno. Falha e custo vêm das chamadas ao modelo no mesmo período. Planos de aula e banco de
-          questões ainda não entram: não têm publicação.
-        </p>
-      </div>
+          questões ainda não entram: não têm publicação. Mudar a ordem das questões não conta como edição.
+          </p>
+        </details>
+      </section>
     </>
   )
 }

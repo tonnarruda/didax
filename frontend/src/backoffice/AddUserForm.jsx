@@ -51,9 +51,9 @@ export default function AddUserForm({ school, onAdded, onCancel }) {
   }
 
   return (
-    <form className="bo__card bo__adduser" onSubmit={submit} noValidate aria-label="Adicionar usuário">
+    <form className="bo__card bo__adduser" onSubmit={submit} noValidate aria-label="Adicionar pessoa">
       <div className="bo__panel-head">
-        <h2 className="bo__panel-title">Adicionar usuário</h2>
+        <h2 className="bo__panel-title">Adicionar pessoa</h2>
         {canUseContact && (
           <button
             type="button"

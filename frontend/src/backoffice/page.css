@@ -1,0 +1,501 @@
+/* Backoffice no padrão das telas do app (plano de aula, histórico): título de
+   20px, seções sem cartão dentro de cartão, grade de 4px, texto de 14px nas
+   tabelas e 16px nos campos. As classes antigas (bo__*) seguem nas partes que
+   ainda não foram refeitas. */
+
+.bo-page {
+  display: flex;
+  flex-direction: column;
+  gap: 24px;
+  min-width: 0;
+}
+
+/* --- cabeçalho ------------------------------------------------------------- */
+.bo-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 16px;
+}
+.bo-head__text {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+.bo-head__title {
+  margin: 0;
+  font-size: 20px;
+  line-height: 28px;
+  font-weight: var(--w-bold);
+  color: var(--text-strong);
+}
+.bo-head__sub {
+  margin: 0;
+  font-size: 14px;
+  line-height: 20px;
+  color: var(--text-muted);
+}
+.bo-head__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.bo-tabbody {
+  display: flex;
+  flex-direction: column;
+  gap: 24px;
+  min-width: 0;
+}
+
+/* --- seção ------------------------------------------------------------------ */
+.bo-section {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-width: 0;
+}
+.bo-section__head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.bo-section__title {
+  margin: 0;
+  font-size: 16px;
+  line-height: 24px;
+  font-weight: var(--w-bold);
+  color: var(--text-strong);
+}
+.bo-section__sub {
+  margin: 0;
+  font-size: 14px;
+  line-height: 20px;
+  color: var(--text-muted);
+}
+
+/* --- faixa de números -------------------------------------------------------- */
+.bo-stats {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--r-lg);
+  overflow: hidden;
+}
+.bo-stats > li + li {
+  border-left: 1px solid var(--border);
+}
+.bo-stats__item {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  height: 100%;
+  padding: 16px 20px;
+  color: inherit;
+  text-decoration: none;
+}
+.bo-stats__item:hover {
+  background: var(--surface-page);
+}
+.bo-stats__item:focus-visible {
+  outline: 2px solid var(--didax-violet);
+  outline-offset: -2px;
+}
+.bo-stats__label {
+  font-size: 14px;
+  line-height: 20px;
+  font-weight: var(--w-medium);
+  color: var(--text-muted);
+}
+.bo-stats__value {
+  font-size: 24px;
+  line-height: 32px;
+  font-weight: var(--w-bold);
+  color: var(--text-strong);
+}
+.bo-stats__sub {
+  font-size: 12px;
+  line-height: 16px;
+  color: var(--text-muted);
+}
+@media (max-width: 900px) {
+  .bo-stats {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .bo-stats > li:nth-child(odd) {
+    border-left: 0;
+  }
+  .bo-stats > li:nth-child(n + 3) {
+    border-top: 1px solid var(--border);
+  }
+}
+
+/* --- lista de pendências ---------------------------------------------------- */
+.bo-attn {
+  display: flex;
+  flex-direction: column;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--r-lg);
+  overflow: hidden;
+}
+.bo-attn__item {
+  display: grid;
+  grid-template-columns: 20px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 12px;
+  padding: 16px 20px;
+}
+.bo-attn__item + .bo-attn__item {
+  border-top: 1px solid var(--border-soft);
+}
+.bo-attn__icon {
+  width: 20px;
+  height: 20px;
+  align-self: start;
+  margin-top: 2px;
+}
+.bo-attn__item--danger .bo-attn__icon {
+  color: var(--negative);
+}
+.bo-attn__item--warn .bo-attn__icon {
+  color: var(--tile-amber-fg);
+}
+.bo-attn__text {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+.bo-attn__title {
+  margin: 0;
+  font-size: 14px;
+  line-height: 20px;
+  font-weight: var(--w-semibold);
+  color: var(--text-strong);
+}
+.bo-attn__detail {
+  margin: 0;
+  font-size: 14px;
+  line-height: 20px;
+  color: var(--text-muted);
+}
+.bo-attn__action {
+  min-height: 44px;
+  white-space: nowrap;
+}
+@media (max-width: 700px) {
+  .bo-attn__item {
+    grid-template-columns: 20px minmax(0, 1fr);
+    padding: 16px;
+  }
+  .bo-attn__action {
+    grid-column: 2;
+    justify-self: start;
+  }
+}
+
+/* --- estado vazio ------------------------------------------------------------ */
+.bo-empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  padding: 48px 24px;
+  text-align: center;
+  background: var(--surface);
+  border: 1px dashed var(--border-input);
+  border-radius: var(--r-lg);
+}
+.bo-empty__icon {
+  width: 40px;
+  height: 40px;
+  color: var(--didax-primary);
+}
+.bo-empty__title {
+  margin: 0;
+  font-size: 18px;
+  line-height: 28px;
+  font-weight: var(--w-bold);
+  color: var(--text-strong);
+}
+.bo-empty__desc {
+  max-width: 28rem;
+  margin: 0;
+  font-size: 14px;
+  line-height: 20px;
+  color: var(--text-muted);
+}
+
+/* --- abas da página ------------------------------------------------------------ */
+.bo-page > .tabs {
+  margin-bottom: -8px;
+}
+
+/* --- barra de filtros e busca ------------------------------------------------ */
+.bo-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+.bo-toolbar--end {
+  justify-content: flex-end;
+}
+.bo-toolbar .select {
+  width: auto;
+  min-width: 12rem;
+}
+.bo-search {
+  position: relative;
+  flex: 1 1 16rem;
+  min-width: 0;
+}
+.bo-search__icon {
+  position: absolute;
+  top: 50%;
+  left: 12px;
+  width: 20px;
+  height: 20px;
+  color: var(--text-muted);
+  transform: translateY(-50%);
+  pointer-events: none;
+}
+.bo-search__input {
+  padding-left: 40px;
+}
+
+/* Formulário curto numa linha (limite do uso justo). */
+.bo-inline-form {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+.bo-inline-form__label {
+  font-size: 14px;
+  font-weight: var(--w-medium);
+  color: var(--text);
+}
+.bo-inline-form__input {
+  width: 6rem;
+}
+
+/* --- números da faixa: variações ------------------------------------------------ */
+.bo-stats--3 {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+.bo-stats__value--bad {
+  color: var(--negative-strong);
+}
+@media (max-width: 900px) {
+  .bo-stats--3 {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .bo-stats--3 > li + li {
+    border-left: 0;
+    border-top: 1px solid var(--border);
+  }
+}
+
+/* --- estado numa linha (Saúde) -------------------------------------------------- */
+.bo-status {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin: 0;
+  padding: 12px 16px;
+  font-size: 14px;
+  line-height: 20px;
+  color: var(--text);
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--r-md);
+}
+.bo-status__dot {
+  flex: none;
+  width: 8px;
+  height: 8px;
+  border-radius: var(--r-pill);
+}
+.bo-status--ok .bo-status__dot {
+  background: var(--positive);
+}
+.bo-status--down .bo-status__dot {
+  background: var(--negative);
+}
+.bo-status strong {
+  color: var(--text-strong);
+}
+
+/* --- bloco recolhível ------------------------------------------------------------- */
+.bo-fold {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--r-md);
+}
+.bo-fold__summary {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-height: 44px;
+  padding: 0 16px;
+  font-size: 14px;
+  font-weight: var(--w-semibold);
+  color: var(--text-strong);
+  cursor: pointer;
+}
+.bo-fold__summary:focus-visible {
+  outline: 2px solid var(--didax-violet);
+  outline-offset: -2px;
+  border-radius: var(--r-md);
+}
+.bo-fold__body {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  margin: 0;
+  padding: 0 16px 16px;
+}
+.bo-fold .bo__tablewrap.bo-fold__body {
+  margin: 0 16px 16px;
+  padding: 0;
+}
+
+.bo-more {
+  align-self: flex-start;
+  min-height: 44px;
+}
+
+/* Aviso amarelo legível: o laranja do token não passa no contraste em texto. */
+.bo-page .bo__warn {
+  margin: 0;
+  color: var(--text-strong);
+  font-size: 14px;
+  line-height: 20px;
+}
+.bo-page .bo__alert,
+.bo-page .bo__ok {
+  margin: 0;
+  font-size: 14px;
+}
+
+/* --- escola ---------------------------------------------------------------------- */
+.bo-back {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  align-self: flex-start;
+  min-height: 32px;
+  font-size: 14px;
+  font-weight: var(--w-medium);
+  color: var(--didax-link);
+  text-decoration: none;
+}
+.bo-back svg {
+  width: 16px;
+  height: 16px;
+}
+.bo-back:hover {
+  text-decoration: underline;
+}
+.bo-facts {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+.bo-page > .bo__sectiontabs {
+  margin: 0;
+}
+.bo__rowlink {
+  color: var(--text-strong);
+  text-decoration: none;
+}
+.bo__rowlink:hover {
+  color: var(--didax-link);
+  text-decoration: underline;
+}
+
+/* Duas opções lado a lado (Histórico: escola × equipe Didax). */
+.bo-segmented {
+  display: inline-flex;
+  align-self: flex-start;
+  padding: 4px;
+  gap: 4px;
+  background: var(--border-soft);
+  border-radius: var(--r-md);
+}
+.bo-segmented__item {
+  display: inline-flex;
+  align-items: center;
+  min-height: 36px;
+  padding: 0 12px;
+  border-radius: var(--r-sm);
+  font-size: 14px;
+  font-weight: var(--w-medium);
+  color: var(--text-muted);
+  text-decoration: none;
+}
+.bo-segmented__item[aria-current='page'] {
+  background: var(--surface);
+  color: var(--text-strong);
+  box-shadow: var(--shadow-card);
+}
+.bo-segmented__item:focus-visible {
+  outline: 2px solid var(--didax-violet);
+  outline-offset: 2px;
+}
+
+/* Área de desativar a escola, no fim de Dados e módulos. */
+.bo-zone {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  margin-top: 8px;
+  padding: 20px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--r-lg);
+}
+.bo-zone--danger {
+  border-color: #f3c4c4;
+}
+.bo-zone .bo-head__text {
+  flex: 1 1 20rem;
+}
+/* "Voltar" acima do título: vem depois no HTML (PageHead), sobe na tela. */
+.bo-head__text .bo-back--top {
+  order: -1;
+}
+
+@media (max-width: 600px) {
+  .bo-toolbar > .select,
+  .bo-toolbar > .btn,
+  .bo-toolbar > .bo-inline-form {
+    flex: 1 1 100%;
+  }
+  .bo-toolbar .select {
+    min-width: 0;
+  }
+  .bo__tabbar .bo-head__actions {
+    flex: 1 1 100%;
+    margin: 0;
+  }
+  .bo__tabbar .bo-head__actions > * {
+    flex: 1 1 auto;
+  }
+}
