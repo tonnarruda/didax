@@ -54,6 +54,8 @@ export const ACTION_LABEL = {
   'anthropic.aporte': 'Registrou aporte na Anthropic',
   'anthropic.conferencia': 'Conferiu o saldo da Anthropic',
   'creditos.pesos': 'Mudou os pesos de créditos de IA',
+  'modulos.alterar': 'Mudou os módulos da escola',
+  'modulos.migrar': 'Ligou os módulos na migração',
 }
 
 /** ID de escola: "sch_" + minúsculas, números, _ ou - (SC-01). */
@@ -255,8 +257,8 @@ export const formatPhone = (v) => maskPhone(v)
 
 /**
  * Confirmação ao desativar ou reativar a escola. Desativar bloqueia login e
- * renovação de sessão de todos os usuários (SC-03); sessões abertas expiram em
- * até 15 minutos (SC-05).
+ * renovação de sessão de todos os usuários (SC-03); as sessões abertas param
+ * em até 1 minuto (SPEC-022 MD-16).
  */
 export function schoolStatusConfirm(school) {
   if (school.status !== 'active') {
@@ -272,7 +274,7 @@ export function schoolStatusConfirm(school) {
     n === 0 ? 'Ninguém da escola conseguirá entrar' : n === 1 ? '1 pessoa perde o acesso' : `${n} pessoas perdem o acesso`
   return {
     title: 'Desativar escola',
-    message: `${impact} a ${school.name} até você reativar. Sessões abertas expiram em até 15 minutos.`,
+    message: `${impact} a ${school.name} até você reativar. Quem estiver usando é desconectado em até 1 minuto.`,
     confirmLabel: 'Desativar',
     tone: 'danger',
   }
@@ -957,4 +959,89 @@ export function aiQualityRows(data) {
     failure: rateOf(r.failure_rate, r.errors, r.calls),
     cost: r.avg_cost_micro_usd === null || r.avg_cost_micro_usd === undefined ? '—' : formatUSD(r.avg_cost_micro_usd),
   }))
+}
+
+/* --- Módulos por escola (SPEC-022) ------------------------------------------ */
+
+/** Módulos na ordem fixa da API, com o que cada um traz. */
+export const MODULES = [
+  { id: 'engajamento', label: 'Engajamento', detail: 'Materiais, quizzes e partidas ao vivo' },
+  { id: 'familia', label: 'Família', detail: 'Portal dos responsáveis' },
+  { id: 'vida_escolar', label: 'Vida escolar', detail: 'Frequência e boletim' },
+  { id: 'fluencia', label: 'Fluência', detail: 'Fluência leitora' },
+]
+
+export const MODULE_LABEL = Object.fromEntries(MODULES.map((m) => [m.id, m.label]))
+
+/** Pacotes (MD-03), na ordem da tela. */
+export const MODULE_PACKAGES = [
+  { id: 'essencial', label: 'Essencial' },
+  { id: 'escola_privada', label: 'Escola privada' },
+  { id: 'prefeitura', label: 'Prefeitura' },
+  { id: 'completo', label: 'Completo' },
+]
+
+/** Lista na ordem de MODULES, sem repetição. */
+export function sortModules(list = []) {
+  return MODULES.map((m) => m.id).filter((id) => list.includes(id))
+}
+
+/** Nome do pacote que bate exatamente com a lista; null se nenhum. */
+export function packageOf(list, packages = {}) {
+  const mine = sortModules(list).join(',')
+  const hit = MODULE_PACKAGES.find((p) => packages[p.id] && sortModules(packages[p.id]).join(',') === mine)
+  return hit ? hit.id : null
+}
+
+/** "Engajamento, Família" ou "Só o Essencial" (lista e auditoria). */
+export function modulesSummary(list = []) {
+  const ids = sortModules(list)
+  return ids.length ? ids.map((id) => MODULE_LABEL[id]).join(', ') : 'Só o Essencial'
+}
+
+const plural = (n, one, many) => `${n} ${n === 1 ? one : many}`
+
+/** O que fica oculto ao desligar o módulo (MD-42). */
+export function hiddenOnDisable(module, hidden = {}) {
+  switch (module) {
+    case 'engajamento': {
+      const parts = [plural(hidden.materials ?? 0, 'material', 'materiais'), plural(hidden.quizzes ?? 0, 'quiz', 'quizzes')]
+      const live = hidden.open_live_sessions ?? 0
+      return `${parts.join(' e ')} ficam ocultos${live ? `; ${plural(live, 'partida ao vivo aberta para', 'partidas ao vivo abertas param')} de responder` : ''}`
+    }
+    case 'familia': {
+      const n = hidden.guardian_links ?? 0
+      return n ? `${plural(n, 'responsável perde', 'responsáveis perdem')} o acesso ao portal` : 'Nenhum responsável com acesso ao portal'
+    }
+    case 'vida_escolar':
+      return 'Frequência e boletim somem das telas da escola e do portal'
+    case 'fluencia':
+      return `${plural(hidden.fluency_tasks ?? 0, 'tarefa de fluência fica oculta', 'tarefas de fluência ficam ocultas')}`
+    default:
+      return ''
+  }
+}
+
+/**
+ * Confirmação ao salvar módulos (MD-41). Só desligar pede confirmação; null
+ * quando nada é desligado.
+ */
+export function modulesConfirm(schoolName, before = [], after = [], hidden = {}, cacheSeconds = 60) {
+  const off = sortModules(before).filter((id) => !after.includes(id))
+  if (!off.length) return null
+  const lines = off.map((id) => `${MODULE_LABEL[id]}: ${hiddenOnDisable(id, hidden)}.`)
+  const wait = cacheSeconds >= 60 ? `${Math.round(cacheSeconds / 60)} minuto${cacheSeconds >= 120 ? 's' : ''}` : `${cacheSeconds} segundos`
+  return {
+    title: off.length === 1 ? `Desligar ${MODULE_LABEL[off[0]]}?` : `Desligar ${off.length} módulos?`,
+    message: `${lines.join(' ')} Nada é apagado: religar devolve tudo. Pode levar até ${wait} para valer em todas as telas de ${schoolName}.`,
+    confirmLabel: 'Desligar',
+    tone: 'danger',
+  }
+}
+
+/** Escolas com o módulo (MD-44); 'essencial' = sem módulo; '' = todas. */
+export function filterSchoolsByModule(schools = [], module = '') {
+  if (!module) return schools
+  if (module === 'essencial') return schools.filter((s) => sortModules(s.modules ?? []).length === 0)
+  return schools.filter((s) => (s.modules ?? []).includes(module))
 }

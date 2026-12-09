@@ -4,7 +4,7 @@ import { expect, test, type Page } from '@playwright/test'
 import { describe, it } from '@serenity-js/playwright-test'
 
 import { Backoffice } from './screenplay/Backoffice'
-import { BACKOFFICE_ROUTES, BackofficeApi, DASHBOARD_KEYS, IMPORT_KEYS, OPERATOR, SCHOOL_KEYS } from './screenplay/mock/BackofficeApi'
+import { BACKOFFICE_ROUTES, BackofficeApi, DASHBOARD_KEYS, IMPORT_KEYS, MODULES_KEYS, OPERATOR, SCHOOL_KEYS } from './screenplay/mock/BackofficeApi'
 
 const TURMAS = 'codigo;nome;professor\n5A;5º ano A;marcia@escola.com\n'
 const USUARIOS = 'papel;nome;email;usuario;turmas\nprofessor;Márcia Lima;marcia@escola.com;;\naluno;Ana Souza;;;5A\n'
@@ -131,7 +131,7 @@ describe('Backoffice', () => {
     await actor.attemptsTo(Backoffice.logsIn(OPERATOR.email, OPERATOR.password))
     const nav = page.getByRole('navigation', { name: 'Backoffice' })
     await expect(page.locator('aside.sidebar')).toBeVisible()
-    await expect(nav.getByRole('link')).toHaveText(['Painel', 'Escolas', 'Créditos de IA', 'Auditoria'])
+    await expect(nav.getByRole('link')).toHaveText(['Painel', 'Escolas', 'Créditos de IA', 'Qualidade da IA', 'Auditoria', 'Saúde do sistema'])
     await expect(nav.getByRole('link', { name: 'Painel' })).toHaveClass(/nav-item--active/)
     await nav.getByRole('link', { name: 'Escolas' }).click()
     await expect(nav.getByRole('link', { name: 'Nova escola' })).toHaveCount(0)
@@ -645,6 +645,7 @@ describe('Backoffice', () => {
 const backofficeGo = [
   readFileSync(resolve(__dirname, '../../backend/internal/httpapi/backoffice.go'), 'utf8'),
   readFileSync(resolve(__dirname, '../../backend/internal/httpapi/dashboard.go'), 'utf8'),
+  readFileSync(resolve(__dirname, '../../backend/internal/httpapi/backoffice_modules.go'), 'utf8'),
 ].join('\n')
 const dashboardGo = readFileSync(resolve(__dirname, '../../backend/internal/httpapi/dashboard.go'), 'utf8')
 
@@ -664,10 +665,113 @@ test.describe('Contrato backoffice', () => {
       expect(backofficeGo).toContain(`json:"${key}"`)
     }
     for (const key of IMPORT_KEYS) expect(backofficeGo).toContain(`json:"${key}"`)
+    const mods = api.respond('GET', '/v1/backoffice/schools/sch_piloto/modules').json as Record<string, unknown>
+    for (const key of MODULES_KEYS) {
+      expect(mods).toHaveProperty(key)
+      expect(backofficeGo).toContain(`json:"${key}"`)
+    }
     const dash = api.respond('GET', '/v1/backoffice/dashboard').json as Record<string, unknown>
     for (const key of DASHBOARD_KEYS) {
       expect(dash).toHaveProperty(key)
       expect(dashboardGo).toContain(`json:"${key}"`)
     }
+  })
+})
+
+describe('Backoffice · módulos por escola (SPEC-022)', () => {
+  const openModules = async (page: Page) => {
+    await page.goto('/backoffice/escolas/sch_piloto/modulos')
+    await expect(page.getByRole('heading', { name: 'Módulos contratados' })).toBeVisible()
+  }
+  const toggle = (page: Page, label: string) => page.getByRole('switch', { name: new RegExp(`^${label}`) })
+
+  it('desligar pede confirmação com o que fica oculto; cancelar não grava @critical', async ({ actor, page }) => {
+    const api = new BackofficeApi()
+    api.seedSchool('sch_piloto', 'Escola Piloto')
+    api.hidden = { materials: 38, quizzes: 12, open_live_sessions: 0, guardian_links: 0, fluency_tasks: 0 }
+    await api.install(page)
+    const native = forbidNativeDialogs(page)
+    await actor.attemptsTo(Backoffice.logsIn(OPERATOR.email, OPERATOR.password))
+    await openModules(page)
+    await expect(page.getByText('Pacote Completo')).toBeVisible()
+
+    await toggle(page, 'Engajamento').uncheck()
+    await expect(page.locator('.bo__modules-warn')).toHaveText('38 materiais e 12 quizzes ficam ocultos. Nada é apagado.')
+    await page.getByRole('button', { name: 'Salvar módulos' }).click()
+    await answerConfirm(page, 'Desligar Engajamento?', '38 materiais e 12 quizzes ficam ocultos', 'Cancelar')
+    expect(api.moduleWrites).toHaveLength(0)
+
+    await page.getByRole('button', { name: 'Salvar módulos' }).click()
+    await answerConfirm(page, 'Desligar Engajamento?', 'Nada é apagado: religar devolve tudo. Pode levar até 1 minuto', 'Desligar')
+    await expect(page.getByRole('status')).toHaveText('Módulos salvos.')
+    expect(api.modulesOf('sch_piloto')).toEqual(['familia', 'vida_escolar', 'fluencia'])
+    await expect(page.getByText('Combinação própria')).toBeVisible()
+
+    // Religar não pede confirmação.
+    await toggle(page, 'Engajamento').check()
+    await page.getByRole('button', { name: 'Salvar módulos' }).click()
+    await expect(page.getByRole('status')).toHaveText('Módulos salvos.')
+    await expect(page.getByRole('alertdialog')).toHaveCount(0)
+    expect(api.modulesOf('sch_piloto')).toEqual(['engajamento', 'familia', 'vida_escolar', 'fluencia'])
+
+    await page.goto('/backoffice/escolas/sch_piloto/auditoria')
+    await expect(page.getByRole('table')).toContainText('Mudou os módulos da escola')
+    expect(native).toEqual([])
+  })
+
+  it('aplicar pacote troca a seleção e grava a lista completa @regression', async ({ actor, page }) => {
+    const api = new BackofficeApi()
+    api.seedSchool('sch_piloto', 'Escola Piloto')
+    await api.install(page)
+    await actor.attemptsTo(Backoffice.logsIn(OPERATOR.email, OPERATOR.password))
+    await openModules(page)
+
+    await page.getByRole('group', { name: 'Aplicar pacote' }).getByRole('button', { name: 'Escola privada' }).click()
+    await expect(toggle(page, 'Engajamento')).toBeChecked()
+    await expect(toggle(page, 'Família')).toBeChecked()
+    await expect(toggle(page, 'Vida escolar')).not.toBeChecked()
+    await expect(toggle(page, 'Fluência')).not.toBeChecked()
+    await page.getByRole('button', { name: 'Salvar módulos' }).click()
+    await answerConfirm(page, 'Desligar 2 módulos?', 'Frequência e boletim somem', 'Desligar')
+    await expect(page.getByText('Pacote Escola privada')).toBeVisible()
+    expect(api.moduleWrites.at(-1)).toEqual({ modules: ['engajamento', 'familia'], version: 0 })
+  })
+
+  it('versão velha não sobrescreve: a tela recarrega e avisa @regression', async ({ actor, page }) => {
+    const api = new BackofficeApi()
+    api.seedSchool('sch_piloto', 'Escola Piloto', 'active', {}, ['engajamento'])
+    await api.install(page)
+    await actor.attemptsTo(Backoffice.logsIn(OPERATOR.email, OPERATOR.password))
+    await openModules(page)
+
+    api.bumpModulesVersion('sch_piloto')
+    await toggle(page, 'Fluência').check()
+    await page.getByRole('button', { name: 'Salvar módulos' }).click()
+    await expect(page.getByRole('alert')).toContainText('Outra pessoa mudou os módulos desta escola')
+    expect(api.modulesOf('sch_piloto')).toEqual(['engajamento'])
+    await expect(toggle(page, 'Fluência')).not.toBeChecked()
+  })
+
+  it('escola nova nasce com o pacote escolhido e a lista filtra por módulo @regression', async ({ actor, page }) => {
+    const api = new BackofficeApi()
+    api.seedSchool('sch_antiga', 'Escola Antiga', 'active', {}, [])
+    await api.install(page)
+    await actor.attemptsTo(Backoffice.logsIn(OPERATOR.email, OPERATOR.password))
+    await page.goto('/backoffice/escolas/nova')
+    await fillSchool(page)
+    await expect(page.getByLabel('Pacote de módulos')).toHaveValue('essencial')
+    await page.getByLabel('Pacote de módulos').selectOption('prefeitura')
+    await page.getByRole('button', { name: 'Criar escola' }).click()
+    await expect(page).toHaveURL(/\/usuarios$/)
+    expect(api.schoolWrites.at(-1)).toMatchObject({ package: 'prefeitura' })
+
+    await page.goto('/backoffice/escolas')
+    const table = page.getByRole('table', { name: 'Escolas' })
+    await expect(table.getByRole('row', { name: /Escola Antiga/ })).toContainText('Só o Essencial')
+    await page.getByLabel('Filtrar por módulo').selectOption('engajamento')
+    await expect(table.getByRole('row', { name: /Escola Antiga/ })).toHaveCount(0)
+    await expect(table.getByRole('row')).toHaveCount(2)
+    await page.getByLabel('Filtrar por módulo').selectOption('essencial')
+    await expect(table.getByRole('row', { name: /Escola Antiga/ })).toBeVisible()
   })
 })

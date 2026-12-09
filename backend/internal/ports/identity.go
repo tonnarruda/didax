@@ -56,6 +56,28 @@ type SchoolModulesBackfill interface {
 	BackfillSchoolModules(ctx context.Context, mods []school.Module) ([]string, error)
 }
 
+// SchoolModulesWriter troca os módulos só se a versão ainda for fromVersion
+// (MD-40). Versão diferente: lessonplan.VersionConflict; escola que não
+// existe: NotFound. A versão gravada é fromVersion+1.
+type SchoolModulesWriter interface {
+	SetSchoolModules(ctx context.Context, schoolID string, mods []school.Module, fromVersion int, at time.Time) error
+}
+
+// ModuleContentCounts é o que fica oculto ao desligar cada módulo (MD-42).
+// Nada é apagado: religar o módulo devolve tudo.
+type ModuleContentCounts struct {
+	Materials        int // engajamento
+	Quizzes          int // engajamento, fora da lixeira
+	OpenLiveSessions int // engajamento, partidas ainda não encerradas
+	GuardianLinks    int // família, vínculos ativos
+	FluencyTasks     int // fluência
+}
+
+// ModuleContentCounter conta o conteúdo de módulo de uma escola.
+type ModuleContentCounter interface {
+	ModuleContentCounts(ctx context.Context, tenantID string) (ModuleContentCounts, error)
+}
+
 // RefreshSession é um refresh token persistido (só o hash).
 type RefreshSession struct {
 	TokenHash string

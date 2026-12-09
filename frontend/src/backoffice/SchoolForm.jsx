@@ -1,6 +1,7 @@
 import { cloneElement, useId, useState } from 'react'
 
 import {
+  MODULE_PACKAGES,
   UFS,
   maskCEP,
   maskCNPJ,
@@ -21,6 +22,8 @@ export default function SchoolForm({ initial, mode, onSubmit, onCancel }) {
   const [errors, setErrors] = useState({})
   const [serverError, setServerError] = useState('')
   const [busy, setBusy] = useState(false)
+  // Pacote de módulos da escola nova (SPEC-022 MD-05). Padrão: Essencial.
+  const [pkg, setPkg] = useState('essencial')
 
   const effective = creating && !idTouched ? { ...p, id: suggestSchoolId(p.name) } : p
   const set = (patch) => setP((cur) => ({ ...cur, ...patch }))
@@ -35,7 +38,7 @@ export default function SchoolForm({ initial, mode, onSubmit, onCancel }) {
     if (Object.keys(found).length > 0) return
     setBusy(true)
     try {
-      await onSubmit(profilePayload(effective))
+      await onSubmit(creating ? { ...profilePayload(effective), package: pkg } : profilePayload(effective))
     } catch (err) {
       const fieldErrors = {}
       for (const d of err.details ?? []) fieldErrors[d.field] = 'Verifique este campo.'
@@ -139,6 +142,25 @@ export default function SchoolForm({ initial, mode, onSubmit, onCancel }) {
           {field('contact_phone', 'Telefone', <input className="input" inputMode="tel" value={p.contact.phone} onChange={(e) => setContact({ phone: maskPhone(e.target.value) })} placeholder="(00) 00000-0000" />)}
         </div>
       </fieldset>
+
+      {creating && (
+        <fieldset>
+          <legend>Plano</legend>
+          <div className="bo__grid">
+            {field(
+              'package',
+              'Pacote de módulos',
+              <select className="select" value={pkg} onChange={(e) => setPkg(e.target.value)}>
+                {MODULE_PACKAGES.map((m) => (
+                  <option key={m.id} value={m.id}>
+                    {m.label}
+                  </option>
+                ))}
+              </select>,
+            )}
+          </div>
+        </fieldset>
+      )}
 
       <div className="bo__formactions">
         <button className="btn btn--primary" type="submit" disabled={busy}>

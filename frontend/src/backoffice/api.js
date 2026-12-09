@@ -97,6 +97,10 @@ export const listSchools = () => call('/schools').then((d) => d.items)
 export const getSchool = (id) => call(`/schools/${encodeURIComponent(id)}`)
 /** Cria escola com cadastro completo (BO-11). body vem de profilePayload. */
 export const createSchool = (body) => call('/schools', { method: 'POST', body })
+/** Módulos da escola (SPEC-022 MD-40): lista, versão, pacotes e o que fica oculto. */
+export const getSchoolModules = (id) => call(`/schools/${encodeURIComponent(id)}/modules`)
+/** body: { modules: [...lista completa], version } — 409 com versão velha. */
+export const setSchoolModules = (id, body) => call(`/schools/${encodeURIComponent(id)}/modules`, { method: 'PATCH', body })
 /** Edita os dados cadastrais; o ID não muda. */
 export const updateSchool = (id, body) => call(`/schools/${encodeURIComponent(id)}`, { method: 'PATCH', body })
 export const setSchoolStatus = (id, suspend) =>

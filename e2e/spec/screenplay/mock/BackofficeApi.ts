@@ -20,9 +20,22 @@ export const BACKOFFICE_ROUTES = [
   'POST /v1/backoffice/users/{id}/disable',
   'POST /v1/backoffice/users/{id}/enable',
   'GET /v1/backoffice/audit',
+  'GET /v1/backoffice/schools/{id}/modules',
+  'PATCH /v1/backoffice/schools/{id}/modules',
 ] as const
 
-export const SCHOOL_KEYS = ['id', 'name', 'legal_name', 'cnpj', 'address', 'contact', 'status', 'users', 'pending', 'active', 'students', 'classes'] as const
+export const SCHOOL_KEYS = ['id', 'name', 'legal_name', 'cnpj', 'address', 'contact', 'status', 'users', 'pending', 'active', 'students', 'classes', 'modules'] as const
+/** SPEC-022 MD-40: GET/PATCH /schools/{id}/modules (boModulesJSON). */
+export const MODULES_KEYS = ['school_id', 'modules', 'version', 'hidden', 'packages', 'cache_seconds'] as const
+
+const ALL_MODULES = ['engajamento', 'familia', 'vida_escolar', 'fluencia']
+const PACKAGES: Record<string, string[]> = {
+  essencial: [],
+  escola_privada: ['engajamento', 'familia'],
+  prefeitura: ['engajamento'],
+  completo: ALL_MODULES,
+}
+const sortModules = (list: string[]) => ALL_MODULES.filter((m) => list.includes(m))
 export const DASHBOARD_KEYS = [
   'generated_at', 'schools', 'active_schools', 'users', 'active_users', 'pending_users',
   'activation_rate', 'active_7d', 'ai_7d', 'ai_30d', 'cost_30d_micro_usd', 'cost_7d_micro_usd', 'cost_prev_7d_micro_usd', 'month_start', 'cost_month_micro_usd', 'ai_month', 'unpriced_30d', 'ai_by_day', 'ai_by_model', 'ai_by_feature', 'per_school',
@@ -37,7 +50,7 @@ type Profile = {
   address: { cep: string; street: string; number: string; complement: string; district: string; city: string; uf: string }
   contact: { name: string; email: string; phone: string }
 }
-type School = Profile & { id: string; status: string; created_at: string }
+type School = Profile & { id: string; status: string; created_at: string; modules: string[]; modules_version: number }
 
 const EMPTY_PROFILE: Omit<Profile, 'name'> = {
   legal_name: '',
@@ -82,8 +95,21 @@ export class BackofficeApi {
   /** Corpos recebidos em POST/PATCH de escola — provam o que o formulário enviou. */
   schoolWrites: Record<string, unknown>[] = []
 
-  seedSchool(id: string, name: string, status = 'active', profile: Partial<Profile> = {}): void {
-    this.schools.set(id, { ...structuredClone(EMPTY_PROFILE), name, ...profile, id, status, created_at: '2026-11-07T12:00:00Z' })
+  /** Conteúdo que fica oculto ao desligar cada módulo (MD-42). */
+  hidden = { materials: 0, quizzes: 0, open_live_sessions: 0, guardian_links: 0, fluency_tasks: 0 }
+  /** Corpos recebidos em PATCH de módulos. */
+  moduleWrites: Record<string, unknown>[] = []
+
+  seedSchool(id: string, name: string, status = 'active', profile: Partial<Profile> = {}, modules: string[] = ALL_MODULES): void {
+    this.schools.set(id, {
+      ...structuredClone(EMPTY_PROFILE), name, ...profile, id, status, created_at: '2026-11-07T12:00:00Z',
+      modules: [...modules], modules_version: 0,
+    })
+  }
+
+  /** Simula outra pessoa salvando os módulos: a versão da tela fica velha. */
+  bumpModulesVersion(id: string): void {
+    this.schools.get(id)!.modules_version++
   }
 
   /** Mesma regra do backend: só confere presença e formato básico. */
@@ -147,8 +173,9 @@ export class BackofficeApi {
   private stats(s: School) {
     const us = this.users.filter((u) => u.school === s.id)
     const classes = new Set(us.flatMap((u) => u.classes))
+    const { modules_version: _v, ...rest } = s
     return {
-      ...s,
+      ...rest,
       users: us.length,
       pending: us.filter((u) => u.status === 'pending').length,
       active: us.filter((u) => u.status === 'active').length,
@@ -156,6 +183,18 @@ export class BackofficeApi {
       students: us.filter((u) => u.role === 'aluno').length,
       classes: classes.size,
     }
+  }
+
+  private modulesView(s: School) {
+    return {
+      school_id: s.id, modules: [...s.modules], version: s.modules_version, hidden: { ...this.hidden },
+      packages: PACKAGES, cache_seconds: 60,
+    }
+  }
+
+  /** Módulos atuais da escola, para o teste conferir o que foi gravado. */
+  modulesOf(id: string): string[] {
+    return [...(this.schools.get(id)?.modules ?? [])]
   }
 
   private log(action: string, school_id?: string, target?: string, detail?: string) {
@@ -208,8 +247,9 @@ export class BackofficeApi {
       if ([...this.schools.values()].some((x) => x.cnpj === body.cnpj)) {
         return this.err(409, 'conflict', 'já existe uma escola com este CNPJ')
       }
-      const { id: _id, ...profile } = body
-      this.seedSchool(body.id, body.name, 'active', profile)
+      const { id: _id, package: pkg = 'essencial', ...profile } = body
+      if (!(pkg in PACKAGES)) return this.err(422, 'validation_failed', `pacote desconhecido: ${pkg}`)
+      this.seedSchool(body.id, body.name, 'active', profile, PACKAGES[pkg])
       this.log('escola.criar', body.id, body.id, body.name)
       return this.json(201, this.stats(this.schools.get(body.id)!))
     }
@@ -219,6 +259,22 @@ export class BackofficeApi {
       if (!school) return this.err(404, 'not_found', 'escola não encontrada')
       const sub = m[2] ?? ''
       if (method === 'GET' && sub === '') return this.json(200, this.stats(school))
+      if (method === 'GET' && sub === '/modules') return this.json(200, this.modulesView(school))
+      if (method === 'PATCH' && sub === '/modules') {
+        this.moduleWrites.push(body)
+        if (!Array.isArray(body?.modules) || typeof body?.version !== 'number') {
+          return this.err(422, 'validation_failed', 'informe a lista completa de módulos e a versão lida')
+        }
+        if (body.modules.some((m: string) => !ALL_MODULES.includes(m))) return this.err(422, 'validation_failed', 'módulo desconhecido')
+        if (body.version !== school.modules_version) {
+          return this.err(409, 'version_conflict', 'os módulos da escola foram alterados por outra pessoa; recarregue a página')
+        }
+        const before = school.modules.join(', ') || 'nenhum (Essencial)'
+        school.modules = sortModules(body.modules)
+        school.modules_version++
+        this.log('modulos.alterar', school.id, school.id, `módulos: ${before} → ${school.modules.join(', ') || 'nenhum (Essencial)'}`)
+        return this.json(200, this.modulesView(school))
+      }
       if (method === 'PATCH' && sub === '') {
         this.schoolWrites.push(body)
         const errs = this.profileErrors(body)
