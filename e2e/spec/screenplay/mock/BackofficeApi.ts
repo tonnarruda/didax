@@ -30,11 +30,11 @@ export const SCHOOL_KEYS = ['id', 'name', 'legal_name', 'cnpj', 'address', 'cont
 export const MODULES_KEYS = ['school_id', 'modules', 'version', 'hidden', 'packages', 'cache_seconds', 'teacher_limit', 'teachers_active', 'teachers_pending'] as const
 
 const ALL_MODULES = ['engajamento', 'familia', 'vida_escolar', 'fluencia']
+/** Níveis em escada (MD-03), como o backend; a Fluência é vendida à parte. */
 const PACKAGES: Record<string, string[]> = {
   essencial: [],
-  escola_privada: ['engajamento', 'familia'],
-  prefeitura: ['engajamento'],
-  completo: ALL_MODULES,
+  engajamento: ['engajamento', 'familia'],
+  vida_escolar: ['engajamento', 'familia', 'vida_escolar'],
 }
 const sortModules = (list: string[]) => ALL_MODULES.filter((m) => list.includes(m))
 export const DASHBOARD_KEYS = [
@@ -261,9 +261,9 @@ export class BackofficeApi {
       if ([...this.schools.values()].some((x) => x.cnpj === body.cnpj)) {
         return this.err(409, 'conflict', 'já existe uma escola com este CNPJ')
       }
-      const { id: _id, package: pkg = 'essencial', ...profile } = body
-      if (!(pkg in PACKAGES)) return this.err(422, 'validation_failed', `pacote desconhecido: ${pkg}`)
-      this.seedSchool(body.id, body.name, 'active', profile, PACKAGES[pkg])
+      const { id: _id, package: pkg = 'essencial', fluency = false, ...profile } = body
+      if (!(pkg in PACKAGES)) return this.err(422, 'validation_failed', `nível de módulos desconhecido: ${pkg}`)
+      this.seedSchool(body.id, body.name, 'active', profile, sortModules(fluency ? [...PACKAGES[pkg], 'fluencia'] : PACKAGES[pkg]))
       this.log('escola.criar', body.id, body.id, body.name)
       return this.json(201, this.stats(this.schools.get(body.id)!))
     }

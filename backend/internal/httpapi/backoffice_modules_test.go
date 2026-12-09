@@ -22,18 +22,24 @@ func TestBackofficeSchoolModules(t *testing.T) {
 	op := h.login(t)
 
 	payload := schoolPayload("sch_a", "Escola A", 1)
-	payload["package"] = "escola_privada"
+	payload["package"] = "engajamento"
 	rec := doJSON(h.handler, http.MethodPost, "/v1/backoffice/schools", payload, nil, op)
 	if rec.Code != http.StatusCreated {
 		t.Fatalf("criar = %d %s", rec.Code, rec.Body)
 	}
 	if got := listOf(decodeMap(t, rec)["modules"]); !reflect.DeepEqual(got, []any{"engajamento", "familia"}) {
-		t.Fatalf("pacote escola_privada = %v", got)
+		t.Fatalf("nível engajamento = %v", got)
 	}
 	bad := schoolPayload("sch_b", "Escola B", 2)
 	bad["package"] = "premium"
 	if rec := doJSON(h.handler, http.MethodPost, "/v1/backoffice/schools", bad, nil, op); rec.Code != http.StatusUnprocessableEntity {
 		t.Fatalf("pacote desconhecido = %d", rec.Code)
+	}
+	// Fluência Leitora é vendida à parte: soma-se ao Essencial.
+	solo := schoolPayload("sch_f", "Escola F", 4)
+	solo["fluency"] = true
+	if got := listOf(decodeMap(t, doJSON(h.handler, http.MethodPost, "/v1/backoffice/schools", solo, nil, op))["modules"]); !reflect.DeepEqual(got, []any{"fluencia"}) {
+		t.Fatalf("Essencial + Fluência = %v", got)
 	}
 	plain := doJSON(h.handler, http.MethodPost, "/v1/backoffice/schools", schoolPayload("sch_c", "Escola C", 3), nil, op)
 	if got := listOf(decodeMap(t, plain)["modules"]); got == nil || len(got) != 0 {
@@ -45,7 +51,7 @@ func TestBackofficeSchoolModules(t *testing.T) {
 	if rec.Code != http.StatusOK || view["version"] != float64(0) || view["cache_seconds"] != float64(60) {
 		t.Fatalf("aba = %d %v", rec.Code, view)
 	}
-	if pk, _ := view["packages"].(map[string]any); len(listOf(pk["completo"])) != 4 || len(listOf(pk["essencial"])) != 0 {
+	if pk, _ := view["packages"].(map[string]any); len(pk) != 3 || len(listOf(pk["vida_escolar"])) != 3 || len(listOf(pk["essencial"])) != 0 {
 		t.Fatalf("pacotes = %v", view["packages"])
 	}
 

@@ -58,9 +58,10 @@ func TestGuardianPortalWithoutSchoolLife(t *testing.T) {
 }
 
 // MD-24: sem Vida escolar, painéis e relatórios da gestão seguem
-// respondendo (médias com os pesos do boletim, sem frequência).
+// respondendo (médias com os pesos do boletim, sem frequência). O diagnóstico
+// é do Engajamento (MD-03), que fica ligado aqui.
 func TestPanelsWorkWithoutSchoolLife(t *testing.T) {
-	g := newGatedAPI(t, []school.Module{})
+	g := newGatedAPI(t, []school.Module{school.ModuleEngajamento, school.ModuleFamilia})
 	for _, path := range []string{"/v1/analytics", "/v1/analytics/management", "/v1/reports/summary", "/v1/diagnosis", "/v1/coordenador/home"} {
 		rec := g.doAs(http.MethodGet, path, nil, coordinatorHeaders)
 		if rec.Code != http.StatusOK {

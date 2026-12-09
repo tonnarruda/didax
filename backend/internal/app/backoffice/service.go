@@ -103,19 +103,23 @@ func New(d Deps) *Service {
 // CreateSchool cadastra uma escola ativa com o cadastro completo (SC-01,
 // BO-11). Nasce no Essencial (SPEC-022 MD-05).
 func (s *Service) CreateSchool(ctx context.Context, id string, p school.Profile) (*school.School, error) {
-	return s.CreateSchoolWithPackage(ctx, id, p, school.PackageEssencial)
+	return s.CreateSchoolWithPackage(ctx, id, p, school.PackageEssencial, false)
 }
 
-// CreateSchoolWithPackage é CreateSchool com os módulos de um pacote (MD-05).
-// Pacote vazio vale Essencial.
-func (s *Service) CreateSchoolWithPackage(ctx context.Context, id string, p school.Profile, pkg string) (*school.School, error) {
+// CreateSchoolWithPackage é CreateSchool com os módulos de um nível (MD-05),
+// mais a Fluência Leitora quando fluency (vendida à parte). Nível vazio vale
+// Essencial.
+func (s *Service) CreateSchoolWithPackage(ctx context.Context, id string, p school.Profile, pkg string, fluency bool) (*school.School, error) {
 	if pkg == "" {
 		pkg = school.PackageEssencial
 	}
 	mods, ok := school.PackageModules(pkg)
 	if !ok {
-		return nil, lessonplan.Invalid("pacote desconhecido: "+pkg,
+		return nil, lessonplan.Invalid("nível de módulos desconhecido: "+pkg,
 			lessonplan.FieldError{Field: "package", Reason: "invalid"})
+	}
+	if fluency {
+		mods = school.WithFluency(mods)
 	}
 	now := s.clock.Now()
 	sc, err := school.New(id, p.Name, now)

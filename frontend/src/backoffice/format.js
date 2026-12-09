@@ -967,37 +967,32 @@ export function aiQualityRows(data) {
 /** Módulos na ordem fixa da API, com o que cada um traz. */
 export const MODULES = [
   { id: 'engajamento', label: 'Engajamento', detail: 'Materiais, quizzes e partidas ao vivo' },
-  { id: 'familia', label: 'Família', detail: 'Portal dos responsáveis' },
+  { id: 'familia', label: 'Portal dos responsáveis', detail: 'Vem com o Engajamento' },
   { id: 'vida_escolar', label: 'Vida escolar', detail: 'Frequência e boletim' },
-  { id: 'fluencia', label: 'Fluência', detail: 'Fluência leitora' },
+  { id: 'fluencia', label: 'Fluência Leitora', detail: 'Fluência leitora' },
 ]
 
 export const MODULE_LABEL = Object.fromEntries(MODULES.map((m) => [m.id, m.label]))
 
-/** Pacotes (MD-03), na ordem da tela. */
+/**
+ * Níveis vendidos (MD-03), uma escada: cada um inclui os anteriores. O portal
+ * dos responsáveis vem com o Engajamento. A ordem é a da página Módulos e do
+ * seletor no cadastro da escola; os módulos espelham o backend
+ * (domain/school/modules.go, PackageModules). A Fluência Leitora fica fora da
+ * escada: é vendida à parte e se soma a qualquer nível (FLUENCY_ADDON).
+ */
 export const MODULE_PACKAGES = [
-  { id: 'essencial', label: 'Essencial' },
-  { id: 'escola_privada', label: 'Escola privada' },
-  { id: 'prefeitura', label: 'Prefeitura' },
-  { id: 'completo', label: 'Completo' },
+  { id: 'essencial', label: 'Essencial', modules: [] },
+  { id: 'engajamento', label: 'Engajamento', modules: ['engajamento', 'familia'] },
+  { id: 'vida_escolar', label: 'Vida escolar', modules: ['engajamento', 'familia', 'vida_escolar'] },
 ]
+
+/** Módulo vendido à parte, que combina com qualquer nível. */
+export const FLUENCY_ADDON = { id: 'fluencia', label: 'Fluência Leitora' }
 
 /** Lista na ordem de MODULES, sem repetição. */
 export function sortModules(list = []) {
   return MODULES.map((m) => m.id).filter((id) => list.includes(id))
-}
-
-/** Nome do pacote que bate exatamente com a lista; null se nenhum. */
-export function packageOf(list, packages = {}) {
-  const mine = sortModules(list).join(',')
-  const hit = MODULE_PACKAGES.find((p) => packages[p.id] && sortModules(packages[p.id]).join(',') === mine)
-  return hit ? hit.id : null
-}
-
-/** "Engajamento, Família" ou "Só o Essencial" (lista e auditoria). */
-export function modulesSummary(list = []) {
-  const ids = sortModules(list)
-  return ids.length ? ids.map((id) => MODULE_LABEL[id]).join(', ') : 'Só o Essencial'
 }
 
 const plural = (n, one, many) => `${n} ${n === 1 ? one : many}`
@@ -1040,13 +1035,6 @@ export function modulesConfirm(schoolName, before = [], after = [], hidden = {},
   }
 }
 
-/** Escolas com o módulo (MD-44); 'essencial' = sem módulo; '' = todas. */
-export function filterSchoolsByModule(schools = [], module = '') {
-  if (!module) return schools
-  if (module === 'essencial') return schools.filter((s) => sortModules(s.modules ?? []).length === 0)
-  return schools.filter((s) => (s.modules ?? []).includes(module))
-}
-
 /**
  * "12 / 30" ou "12" sem limite (SPEC-022 LP-05). Conta quem ocupa vaga:
  * ativos e aguardando senha.
@@ -1075,4 +1063,95 @@ export function parseTeacherLimit(text = '') {
 /** "1 ativo e 2 aguardando senha" (LP-05). */
 export function teachersBreakdown({ teachers_active: active = 0, teachers_pending: pending = 0 } = {}) {
   return `${active} ${active === 1 ? 'ativo' : 'ativos'} e ${pending} aguardando senha`
+}
+
+/* --- Planos: página e cadastro (SPEC-022, plano fechado por escola) --------- */
+
+/** O que todo plano tem: o núcleo pedagógico. */
+export const CORE_FEATURES = [
+  'Planos de aula com IA, alinhados à BNCC',
+  'Avaliações e banco de questões',
+  'Correção automática, por foto e com IA',
+  'Turmas, notas e relatórios',
+  'Tuco, o assistente de IA',
+  'Calendário escolar',
+]
+
+/** O que cada módulo acrescenta, no vocabulário da escola. */
+export const MODULE_FEATURES = {
+  engajamento: ['Materiais e slides com IA', 'Quiz ao vivo com telão', 'Diagnóstico por habilidade BNCC e intervenções'],
+  familia: ['Portal dos responsáveis'],
+  vida_escolar: ['Frequência e chamada', 'Boletim e fechamento de bimestre'],
+  fluencia: ['Avaliação de fluência leitora'],
+}
+
+/** Uma frase por nível: o que ele resolve. */
+export const PLAN_TAGLINE = {
+  essencial: 'Para planejar, avaliar e acompanhar a aprendizagem.',
+  engajamento: 'Para aulas mais participativas e as famílias por perto.',
+  vida_escolar: 'Para a chamada e o boletim da escola dentro do Didax.',
+  fluencia: 'Para acompanhar a evolução da leitura dos alunos.',
+}
+
+/**
+ * Cartões da página Módulos: cada nível mostra só o que acrescenta ao anterior
+ * ("Tudo do Engajamento, mais:"), como uma escada. A Fluência Leitora vem por
+ * último, marcada como vendida à parte.
+ */
+export function planCards() {
+  const ladder = MODULE_PACKAGES.map((p, i) => {
+    const prev = MODULE_PACKAGES[i - 1]
+    const added = prev ? p.modules.filter((m) => !prev.modules.includes(m)) : []
+    return {
+      id: p.id,
+      label: p.label,
+      tagline: PLAN_TAGLINE[p.id],
+      intro: prev ? `Tudo do ${prev.label}, mais:` : 'Inclui:',
+      features: prev ? added.flatMap((m) => MODULE_FEATURES[m]) : CORE_FEATURES,
+      addon: false,
+    }
+  })
+  return [
+    ...ladder,
+    {
+      id: FLUENCY_ADDON.id,
+      label: FLUENCY_ADDON.label,
+      tagline: PLAN_TAGLINE.fluencia,
+      intro: 'Combina com qualquer nível:',
+      features: MODULE_FEATURES.fluencia,
+      addon: true,
+    },
+  ]
+}
+
+/**
+ * Nível e Fluência da escola: { level, fluency }. level é null numa combinação
+ * antiga, fora da escada (ex.: Vida escolar sem Engajamento).
+ */
+export function planOf(modules = []) {
+  const fluency = modules.includes(FLUENCY_ADDON.id)
+  const mine = sortModules(modules.filter((m) => m !== FLUENCY_ADDON.id)).join(',')
+  const level = MODULE_PACKAGES.find((p) => sortModules(p.modules).join(',') === mine) ?? null
+  return { level, fluency }
+}
+
+/** Módulos de um nível (id), com ou sem a Fluência Leitora. null para nível desconhecido. */
+export function planModules(levelId, fluency = false) {
+  const level = MODULE_PACKAGES.find((p) => p.id === levelId)
+  if (!level) return null
+  return sortModules(fluency ? [...level.modules, FLUENCY_ADDON.id] : level.modules)
+}
+
+/** Nome para a lista e a confirmação: "Engajamento + Fluência Leitora", "Essencial" ou "Combinação antiga". */
+export function planLabel(modules = []) {
+  const { level, fluency } = planOf(modules)
+  if (!level) return 'Combinação antiga'
+  return fluency ? `${level.label} + ${FLUENCY_ADDON.label}` : level.label
+}
+
+/** Escolas de um nível (id) ou com a Fluência ('fluencia'); '' = todas. */
+export function filterSchoolsByPlan(schools = [], plan = '') {
+  if (!plan) return schools
+  if (plan === FLUENCY_ADDON.id) return schools.filter((s) => planOf(s.modules ?? []).fluency)
+  return schools.filter((s) => planOf(s.modules ?? []).level?.id === plan)
 }

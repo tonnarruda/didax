@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { useModules } from '../hooks/useModules.js'
 import { Link, useSearchParams } from 'react-router-dom'
 
 import { downloadExecutivePDF, getManagement } from '../api/analytics.js'
@@ -156,6 +157,9 @@ function Priorities({ data, href }) {
 }
 
 function ClassCard({ entry, href }) {
+  // Diagnóstico é do módulo Engajamento (MD-03): sem ele, o atalho some.
+  const { hasModule } = useModules()
+  const diagnosisOn = hasModule('engajamento')
   const lv = entry.level ? levelInfo(entry.level) : null
   const shown = entry.critical.slice(0, SKILLS_FIRST)
   const more = entry.critical.length - shown.length
@@ -201,9 +205,11 @@ function ClassCard({ entry, href }) {
       </ul>
 
       <div className="mg-card__actions">
-        <Link className="pe-btn pe-btn--primary" to={href(`/diagnostico?visao=turma&turma=${encodeURIComponent(entry.classId)}`)}>
-          Ver os alunos e agir
-        </Link>
+        {diagnosisOn && (
+          <Link className="pe-btn pe-btn--primary" to={href(`/diagnostico?visao=turma&turma=${encodeURIComponent(entry.classId)}`)}>
+            Ver os alunos e agir
+          </Link>
+        )}
         <Link className="pe-btn pe-btn--ghost" to={href(`/relatorios?turma=${encodeURIComponent(entry.classId)}`)}>
           Notas da turma
         </Link>
