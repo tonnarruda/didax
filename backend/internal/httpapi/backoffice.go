@@ -201,6 +201,7 @@ func (s *Server) registerBackoffice(mux *http.ServeMux) {
 	mux.HandleFunc("POST /v1/backoffice/users/{id}/enable", s.operatorOnly(s.boUserStatus(domainid.StatusActive)))
 	mux.HandleFunc("GET /v1/backoffice/audit", s.operatorOnly(s.boAudit))
 	s.registerBackofficeCredits(mux)
+	s.registerBackofficeFairUse(mux)
 	s.registerBackofficeOps(mux)
 }
 

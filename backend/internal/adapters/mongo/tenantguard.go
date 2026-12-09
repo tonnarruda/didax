@@ -36,16 +36,17 @@ func (v Violation) String() string {
 // por uma chave que já embute a escola. Ficam fora do vigia, cada uma com o
 // porquê.
 var globalCollections = map[string]string{
-	CollBNCC:            "catálogo da BNCC, igual para todas as escolas",
-	CollSchools:         "cadastro das escolas (o _id é o próprio tenant)",
-	CollOperators:       "operadores da Didax, não pertencem a uma escola",
-	CollAnthropicTopups: "recargas da conta Didax na Anthropic",
-	CollAccessDenylist:  "tokens revogados, chave é o jti",
-	CollCreditWeights:   "pesos de crédito por funcionalidade, iguais para todas as escolas",
-	CollAuditLog:        "auditoria dos operadores da Didax, que atravessa escolas",
-	CollOpsErrorEvents:  "falhas da API para o backoffice (F0-07), de todas as escolas",
-	CollOpsClientErrors: "contagem dos 4xx para o backoffice (F0-07), de todas as escolas",
-	CollAppSecrets:      "segredos da própria API (chave do QR das folhas), iguais para todas as escolas",
+	CollBNCC:               "catálogo da BNCC, igual para todas as escolas",
+	CollSchools:            "cadastro das escolas (o _id é o próprio tenant)",
+	CollOperators:          "operadores da Didax, não pertencem a uma escola",
+	CollAnthropicTopups:    "recargas da conta Didax na Anthropic",
+	CollAccessDenylist:     "tokens revogados, chave é o jti",
+	CollCreditWeights:      "pesos de crédito por funcionalidade, iguais para todas as escolas",
+	CollBackofficeSettings: "configurações do backoffice iguais para todas as escolas (uso justo de IA)",
+	CollAuditLog:           "auditoria dos operadores da Didax, que atravessa escolas",
+	CollOpsErrorEvents:     "falhas da API para o backoffice (F0-07), de todas as escolas",
+	CollOpsClientErrors:    "contagem dos 4xx para o backoffice (F0-07), de todas as escolas",
+	CollAppSecrets:         "segredos da própria API (chave do QR das folhas), iguais para todas as escolas",
 	// Autenticação: login, convite e renovação de sessão acham o usuário por
 	// e-mail, token ou ID antes de saber de que escola ele é. Quem usa o
 	// usuário depois confere a escola (ex.: credits, classes/accounts).

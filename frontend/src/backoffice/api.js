@@ -162,3 +162,25 @@ export function getOpsSummary(hours = 24) {
 export function getOpsEvents(fingerprint, hours = 24) {
   return call(`/ops/events?hours=${encodeURIComponent(hours)}&fingerprint=${encodeURIComponent(fingerprint)}`).then((r) => r.items)
 }
+
+/** Uso justo de IA (SPEC-022 UJ-02): custo real do mês por pessoa e escola. */
+export const getFairUse = (period = '') => call(`/fair-use${period ? `?period=${encodeURIComponent(period)}` : ''}`)
+/** body: { threshold_usd } — limite do alerta em dólar por mês. Devolve a aba. */
+export const setFairUseThreshold = (thresholdUSD) => call('/fair-use/threshold', { method: 'PUT', body: { threshold_usd: thresholdUSD } })
+
+/** CSV do mês gerado pela API (UJ-03): baixa com o token do operador. */
+export async function downloadFairUseCsv(period) {
+  const headers = session?.token ? { Authorization: `Bearer ${session.token}` } : {}
+  const res = await fetch(`${BASE_URL}/v1/backoffice/fair-use.csv?period=${encodeURIComponent(period)}`, { headers, cache: 'no-store' })
+  if (res.status === 401) {
+    save(null)
+    throw new BackofficeError(401, 'unauthenticated', 'Sua sessão expirou. Entre novamente.')
+  }
+  if (!res.ok) throw new BackofficeError(res.status, 'internal', `Erro ${res.status} ao baixar o CSV`)
+  const url = URL.createObjectURL(await res.blob())
+  const a = document.createElement('a')
+  a.href = url
+  a.download = `uso-de-ia-${period}.csv`
+  a.click()
+  URL.revokeObjectURL(url)
+}

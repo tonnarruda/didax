@@ -42,6 +42,9 @@ type Deps struct {
 	Topups  ports.AnthropicTopups
 	// Qualidade da IA (F2-10). Opcional: sem ele a rota falha.
 	AIContent ports.AIContentReader
+	// FairUse guarda o limite do alerta de uso justo (SPEC-022 UJ-02).
+	// Opcional: sem ele vale o padrão e não dá para trocar.
+	FairUse ports.FairUseSettings
 }
 
 // Service executa as operações do operador.
@@ -62,6 +65,7 @@ type Service struct {
 	credits   *appcredits.Service
 	topups    ports.AnthropicTopups
 	aiContent ports.AIContentReader
+	fairUse   ports.FairUseSettings
 }
 
 // New monta o serviço.
@@ -77,7 +81,7 @@ func New(d Deps) *Service {
 		identity: d.Identity, clock: d.Clock, ids: d.IDs,
 		operators: d.Operators, audit: d.Audit, sessions: d.Sessions, auth: d.Auth,
 		usage: d.Usage, expiring: d.Expiring, aiContent: d.AIContent,
-		credits: d.Credits, topups: d.Topups,
+		credits: d.Credits, topups: d.Topups, fairUse: d.FairUse,
 	}
 }
 

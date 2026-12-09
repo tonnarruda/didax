@@ -84,4 +84,5 @@ const (
 	ActionAnthropicTopup = "anthropic.aporte"
 	ActionAnthropicCheck = "anthropic.conferencia"
 	ActionCreditsWeights = "creditos.pesos"
+	ActionFairUseLimit   = "uso_justo.limite"
 )

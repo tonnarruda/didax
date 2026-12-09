@@ -43,6 +43,9 @@ import {
   validSchoolId,
   validateProfile,
   formatUptime,
+  fairUseFeatures,
+  fairUseOver,
+  parseFairUseUSD,
 } from './format.js'
 
 test('validSchoolId segue SC-01', () => {
@@ -464,4 +467,16 @@ test('formatUptime', () => {
   assert.equal(formatUptime(5 * 3600 + 12 * 60), '5 h 12 min')
   assert.equal(formatUptime(3 * 86400 + 4 * 3600 + 59), '3 d 4 h')
   assert.equal(formatUptime(-5), '0 min')
+})
+
+test('uso justo: limite em dólar, quem passou e resumo por funcionalidade (SPEC-022 UJ-02)', () => {
+  assert.equal(parseFairUseUSD('15'), 15)
+  assert.equal(parseFairUseUSD('15,50'), 15.5)
+  assert.ok(Number.isNaN(parseFairUseUSD('0,50')))
+  assert.ok(Number.isNaN(parseFairUseUSD('10001')))
+  assert.ok(Number.isNaN(parseFairUseUSD('abc')))
+  assert.deepEqual(fairUseOver([{ name: 'A', over: true }, { name: 'B', over: false }]).map((p) => p.name), ['A'])
+  const f = (feature, micro) => ({ feature, cost_micro_usd: micro })
+  assert.equal(fairUseFeatures([f('x', 12_000_000), f('y', 4_500_000)]), 'x US$ 12,00 · y US$ 4,50')
+  assert.equal(fairUseFeatures([f('a', 4e6), f('b', 3e6), f('c', 2e6), f('d', 1e6)]), 'a US$ 4,00 · b US$ 3,00 · c US$ 2,00 · +1')
 })

@@ -50,7 +50,7 @@ func newBOHarness(t *testing.T) *boHarness {
 	})
 	svc := backoffice.New(backoffice.Deps{
 		Users: repo, Schools: repo, Classes: repo, Invites: repo, Identity: idsvc, Clock: clock, IDs: ids,
-		Operators: repo, Audit: repo, Sessions: repo, Usage: repo, AIContent: repo,
+		Operators: repo, Audit: repo, Sessions: repo, Usage: repo, AIContent: repo, FairUse: repo,
 		Auth: &backoffice.OperatorAuth{
 			Signer: appidentity.NewSigner(priv, "didax", backoffice.OperatorAudience, backoffice.OperatorTokenTTL, clock, ids),
 			Public: pub, Hasher: appidentity.NewHasher(appidentity.MinCost),
