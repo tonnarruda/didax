@@ -785,7 +785,7 @@ export const MODULES = [
   { id: 'engajamento', label: 'Engajamento', detail: 'Materiais, quizzes e partidas ao vivo' },
   { id: 'familia', label: 'Portal dos responsáveis', detail: 'Vem com o Engajamento' },
   { id: 'vida_escolar', label: 'Vida escolar', detail: 'Frequência e boletim' },
-  { id: 'fluencia', label: 'Fluência Leitora', detail: 'Fluência leitora' },
+  { id: 'fluencia', label: 'Letramento', detail: 'Leitura e escrita' },
 ]
 
 export const MODULE_LABEL = Object.fromEntries(MODULES.map((m) => [m.id, m.label]))
@@ -794,7 +794,8 @@ export const MODULE_LABEL = Object.fromEntries(MODULES.map((m) => [m.id, m.label
  * Níveis vendidos (MD-03), uma escada: cada um inclui os anteriores. O portal
  * dos responsáveis vem com o Engajamento. A ordem é a da página Módulos e do
  * seletor no cadastro da escola; os módulos espelham o backend
- * (domain/school/modules.go, PackageModules). A Fluência Leitora fica fora da
+ * (domain/school/modules.go, PackageModules). O Letramento (id interno
+ * `fluencia`) fica fora da
  * escada: é vendida à parte e se soma a qualquer nível (FLUENCY_ADDON).
  */
 export const MODULE_PACKAGES = [
@@ -804,7 +805,7 @@ export const MODULE_PACKAGES = [
 ]
 
 /** Módulo vendido à parte, que combina com qualquer nível. */
-export const FLUENCY_ADDON = { id: 'fluencia', label: 'Fluência Leitora' }
+export const FLUENCY_ADDON = { id: 'fluencia', label: 'Letramento' }
 
 /** Lista na ordem de MODULES, sem repetição. */
 export function sortModules(list = []) {
@@ -918,7 +919,14 @@ export const MODULE_FEATURES = {
   engajamento: ['Materiais e slides com IA', 'Quiz ao vivo com telão', 'Diagnóstico por habilidade BNCC e intervenções'],
   familia: ['Portal dos responsáveis'],
   vida_escolar: ['Frequência e chamada', 'Boletim e fechamento de bimestre'],
-  fluencia: ['Avaliação de fluência leitora'],
+  // Letramento: só a fluência existe hoje; o resto está a caminho (Em breve).
+  fluencia: [
+    'Avaliação de fluência leitora',
+    { label: 'Compreensão e interpretação textual', soon: true },
+    { label: 'Produção textual e redação com IA', soon: true },
+    { label: 'Correção inteligente de redações', soon: true },
+    { label: 'Acompanhamento da evolução em leitura e escrita', soon: true },
+  ],
 }
 
 /** Uma frase por nível: o que ele resolve. */
@@ -926,14 +934,17 @@ export const PLAN_TAGLINE = {
   essencial: 'Para planejar, avaliar e acompanhar a aprendizagem.',
   engajamento: 'Para aulas mais participativas e as famílias por perto.',
   vida_escolar: 'Para a chamada e o boletim da escola dentro do Didax.',
-  fluencia: 'Para acompanhar a evolução da leitura dos alunos.',
+  fluencia: 'Para desenvolver e acompanhar a evolução da leitura e da escrita dos alunos.',
 }
 
 /**
  * Cartões da página Módulos: cada nível mostra só o que acrescenta ao anterior
- * ("Tudo do Engajamento, mais:"), como uma escada. A Fluência Leitora vem por
+ * ("Tudo do Engajamento, mais:"), como uma escada. O Letramento vem por
  * último, marcada como vendida à parte.
  */
+/** Item de cartão: { label, soon }. soon = ainda não existe no produto ("Em breve"). */
+const asFeatures = (list) => list.map((f) => (typeof f === 'string' ? { label: f, soon: false } : { soon: false, ...f }))
+
 export function planCards() {
   const ladder = MODULE_PACKAGES.map((p, i) => {
     const prev = MODULE_PACKAGES[i - 1]
@@ -943,7 +954,7 @@ export function planCards() {
       label: p.label,
       tagline: PLAN_TAGLINE[p.id],
       intro: prev ? `Tudo do ${prev.label}, mais:` : 'Inclui:',
-      features: prev ? added.flatMap((m) => MODULE_FEATURES[m]) : CORE_FEATURES,
+      features: asFeatures(prev ? added.flatMap((m) => MODULE_FEATURES[m]) : CORE_FEATURES),
       addon: false,
     }
   })
@@ -954,7 +965,7 @@ export function planCards() {
       label: FLUENCY_ADDON.label,
       tagline: PLAN_TAGLINE.fluencia,
       intro: 'Combina com qualquer nível:',
-      features: MODULE_FEATURES.fluencia,
+      features: asFeatures(MODULE_FEATURES.fluencia),
       addon: true,
     },
   ]
@@ -971,14 +982,14 @@ export function planOf(modules = []) {
   return { level, fluency }
 }
 
-/** Módulos de um nível (id), com ou sem a Fluência Leitora. null para nível desconhecido. */
+/** Módulos de um nível (id), com ou sem o Letramento. null para nível desconhecido. */
 export function planModules(levelId, fluency = false) {
   const level = MODULE_PACKAGES.find((p) => p.id === levelId)
   if (!level) return null
   return sortModules(fluency ? [...level.modules, FLUENCY_ADDON.id] : level.modules)
 }
 
-/** Nome para a lista e a confirmação: "Engajamento + Fluência Leitora", "Essencial" ou "Combinação antiga". */
+/** Nome para a lista e a confirmação: "Engajamento + Letramento", "Essencial" ou "Combinação antiga". */
 export function planLabel(modules = []) {
   const { level, fluency } = planOf(modules)
   if (!level) return 'Combinação antiga'

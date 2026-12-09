@@ -92,7 +92,7 @@ type schoolProfileRequest struct {
 	Contact   contactJSON `json:"contact"`
 	// Package é o pacote de módulos da escola nova (MD-05); vazio = Essencial.
 	Package string `json:"package,omitempty"`
-	// Fluency soma a Fluência Leitora, vendida à parte, ao nível (MD-03).
+	// Fluency soma o Letramento (módulo fluencia), vendido à parte, ao nível (MD-03).
 	Fluency bool `json:"fluency,omitempty"`
 }
 

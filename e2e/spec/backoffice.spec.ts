@@ -526,7 +526,7 @@ test.describe('Contrato backoffice', () => {
 describe('Backoffice · módulos (SPEC-022)', () => {
   const levelSelect = (page: Page) => page.getByLabel('Módulos contratados')
   const save = (page: Page) => page.getByRole('button', { name: 'Salvar alterações' }).click()
-  const fluency = (page: Page) => page.getByRole('checkbox', { name: 'Fluência Leitora' })
+  const fluency = (page: Page) => page.getByRole('checkbox', { name: 'Letramento' })
 
   it('página Módulos: três níveis em escada e a Fluência à parte, sem preço e sem contagem de escolas @critical', async ({ actor, page }) => {
     const api = new BackofficeApi()
@@ -536,17 +536,23 @@ describe('Backoffice · módulos (SPEC-022)', () => {
     await page.getByRole('navigation', { name: 'Backoffice' }).getByRole('link', { name: 'Módulos' }).click()
 
     const levels = page.getByRole('list', { name: 'Módulos' })
-    await expect(levels.getByRole('heading', { level: 2 })).toHaveText(['Essencial', 'Engajamento', 'Vida escolar', 'Fluência Leitora'])
+    await expect(levels.getByRole('heading', { level: 2 })).toHaveText(['Essencial', 'Engajamento', 'Vida escolar', 'Letramento'])
     const card = (name: string) => levels.locator('.bo__plan').filter({ has: page.getByRole('heading', { name, exact: true }) })
     await expect(card('Essencial')).toContainText('Inclui:')
     await expect(card('Engajamento')).toContainText('Tudo do Essencial, mais:')
     // O portal dos responsáveis vem com o Engajamento.
     await expect(card('Engajamento')).toContainText('Portal dos responsáveis')
     await expect(card('Vida escolar')).toContainText('Tudo do Engajamento, mais:')
-    // Fluência Leitora é vendida à parte: não herda o Vida escolar.
-    await expect(card('Fluência Leitora')).toContainText('Vendido à parte')
-    await expect(card('Fluência Leitora')).toContainText('Combina com qualquer nível:')
-    await expect(card('Fluência Leitora')).not.toContainText('Tudo do')
+    // Letramento é vendido à parte: não herda o Vida escolar. Só a fluência
+    // existe hoje; o resto aparece como Em breve.
+    const letramento = card('Letramento')
+    await expect(letramento).toContainText('Vendido à parte')
+    await expect(letramento).toContainText('Combina com qualquer nível:')
+    await expect(letramento).not.toContainText('Tudo do')
+    await expect(letramento.getByRole('listitem')).toHaveCount(5)
+    await expect(letramento.getByRole('listitem').first()).not.toContainText('Em breve')
+    await expect(letramento.getByRole('listitem').filter({ hasText: 'Em breve' })).toHaveCount(4)
+    await expect(letramento).toContainText('Produção textual e redação com IAEm breve')
     await expect(card('Vida escolar')).not.toContainText(/fluência/i)
     await expect(levels).not.toContainText(/R\$|US\$|\/ ?m[eê]s|escolas? neste/i)
     await expect(levels).not.toContainText(/Prefeitura|Escola privada|Completo/)
@@ -568,12 +574,12 @@ describe('Backoffice · módulos (SPEC-022)', () => {
 
     await levelSelect(page).selectOption('essencial')
     await save(page)
-    await answerConfirm(page, 'Mudar os módulos para Essencial + Fluência Leitora?', '38 materiais e 12 quizzes ficam ocultos', 'Cancelar')
+    await answerConfirm(page, 'Mudar os módulos para Essencial + Letramento?', '38 materiais e 12 quizzes ficam ocultos', 'Cancelar')
     expect(api.moduleWrites).toHaveLength(0)
     expect(api.schoolWrites).toHaveLength(0)
 
     await save(page)
-    await answerConfirm(page, 'Mudar os módulos para Essencial + Fluência Leitora?', '2 responsáveis perdem o acesso ao portal', 'Mudar módulos')
+    await answerConfirm(page, 'Mudar os módulos para Essencial + Letramento?', '2 responsáveis perdem o acesso ao portal', 'Mudar módulos')
     await expect(page.getByText('Dados salvos.')).toBeVisible()
     // A Fluência, vendida à parte, fica com o Essencial.
     expect(api.modulesOf('sch_piloto')).toEqual(['fluencia'])
@@ -630,7 +636,7 @@ describe('Backoffice · módulos (SPEC-022)', () => {
     await page.goto('/backoffice/escolas')
     const table = page.getByRole('table', { name: 'Escolas' })
     await expect(table.getByRole('row', { name: /Escola Antiga/ })).toContainText('Essencial')
-    await expect(table.getByRole('row', { name: /Escola Piloto/ })).toContainText('Engajamento + Fluência Leitora')
+    await expect(table.getByRole('row', { name: /Escola Piloto/ })).toContainText('Engajamento + Letramento')
     await expect(table.getByRole('row', { name: /Escola Piloto/ })).toContainText('0 / 30')
     await page.getByLabel('Filtrar por módulos').selectOption('engajamento')
     await expect(table.getByRole('row', { name: /Escola Antiga/ })).toHaveCount(0)

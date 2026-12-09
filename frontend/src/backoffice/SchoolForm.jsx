@@ -30,7 +30,7 @@ export default function SchoolForm({ initial, mode, onSubmit, onCancel, plan = n
   // Plano (SPEC-022 MD-05): escola nova nasce no Essencial. Escola fora dos
   // planos mostra a combinação atual até o operador escolher um plano.
   const [pkg, setPkg] = useState(creating ? 'essencial' : (plan?.package ?? ''))
-  // Fluência Leitora: vendida à parte, soma-se a qualquer nível.
+  // Letramento: vendido à parte, soma-se a qualquer nível.
   const [fluency, setFluency] = useState(Boolean(plan?.fluency))
   const [limit, setLimit] = useState(String(plan?.teacherLimit ?? 0))
 
@@ -120,7 +120,7 @@ export default function SchoolForm({ initial, mode, onSubmit, onCancel, plan = n
             {FLUENCY_ADDON.label}
           </label>
           <span id={`${uid}-fluency-note`} className="field__hint">
-            Vendida à parte: combina com qualquer nível.
+            Vendido à parte: combina com qualquer nível.
           </span>
         </div>
         {field(
