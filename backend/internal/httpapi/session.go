@@ -8,6 +8,7 @@ import (
 
 	appidentity "github.com/tonnarruda/didax/backend/internal/app/identity"
 	"github.com/tonnarruda/didax/backend/internal/domain/lessonplan"
+	"github.com/tonnarruda/didax/backend/internal/domain/school"
 )
 
 const refreshCookieName = "didax_refresh"
@@ -36,6 +37,9 @@ type sessionUserResponse struct {
 	// Scoped diz que a coordenação tem turmas atribuídas (F1-01b): ela vê
 	// só elas, e não a escola toda.
 	Scoped bool `json:"scoped,omitempty"`
+	// Modules são os módulos ligados na escola (SPEC-022 MD-30). Sempre
+	// explícita: escola anterior à SPEC-022 devolve os quatro; Essencial, [].
+	Modules []string `json:"modules"`
 }
 
 type sessionResponse struct {
@@ -116,6 +120,7 @@ func (s *Server) me(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, sessionUserResponse{
 		ID: actor.UserID, Name: actor.Name, Role: string(actor.Role),
 		TenantID: actor.TenantID, ClassIDs: actor.ClassIDs, Scoped: actor.Scope != nil,
+		Modules: s.sessionModules(r, actor.TenantID),
 	})
 }
 
@@ -130,6 +135,27 @@ func (s *Server) coordinatorScoped(r *http.Request, role lessonplan.Role, tenant
 	return err == nil && scope != nil
 }
 
+// sessionModules lista os módulos ligados para o front esconder o que não é
+// do plano. Falha na leitura devolve todos: é só a tela; o bloqueio de
+// verdade é o do backend (MD-10).
+func (s *Server) sessionModules(r *http.Request, tenantID string) []string {
+	sc, ok := schoolFrom(r.Context())
+	if !ok && s.schoolGate != nil && tenantID != "" {
+		if found, err := s.schoolGate.School(r.Context(), tenantID); err == nil {
+			sc, ok = found, true
+		}
+	}
+	mods := school.AllModules()
+	if ok {
+		mods = sc.EnabledModules()
+	}
+	out := make([]string, len(mods))
+	for i, m := range mods {
+		out[i] = string(m)
+	}
+	return out
+}
+
 func (s *Server) writeSession(w http.ResponseWriter, r *http.Request, sess *appidentity.Session) {
 	setRefreshCookie(w, sess.RefreshToken, s.hsts)
 	writeJSON(w, http.StatusOK, sessionResponse{
@@ -140,7 +166,8 @@ func (s *Server) writeSession(w http.ResponseWriter, r *http.Request, sess *appi
 			ID: sess.User.ID, Email: sess.User.Email, Username: sess.User.Username, Name: sess.User.Name,
 			DisplayName: sess.DisplayName,
 			Role:        string(sess.User.Role), TenantID: sess.User.TenantID, ClassIDs: sess.User.ClassIDs,
-			Scoped: s.coordinatorScoped(r, sess.User.Role, sess.User.TenantID, sess.User.ID),
+			Scoped:  s.coordinatorScoped(r, sess.User.Role, sess.User.TenantID, sess.User.ID),
+			Modules: s.sessionModules(r, sess.User.TenantID),
 		},
 	})
 }

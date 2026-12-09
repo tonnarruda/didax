@@ -46,14 +46,15 @@ export const student = {
 }
 
 /* --- 6.2 Menu lateral ------------------------------------------------- */
+// Item com `module` só aparece com o módulo ligado na escola (SPEC-022 MD-32).
 export const menu = [
   { id: 'inicio', to: '/', label: 'Início', Icon: IconHome },
   { id: 'ia-didax', to: '/ia-didax', label: 'Tuco', Icon: IconBrain },
   { id: 'planos', to: '/planos', label: 'Planos de Aula', Icon: IconLessonPlan },
   { id: 'avaliacoes', to: '/avaliacoes', label: 'Avaliações', Icon: IconAssessment },
   { id: 'banco', to: '/banco-de-questoes', label: 'Banco de Questões', Icon: IconQuestionBank },
-  { id: 'materiais', to: '/materiais', label: 'Materiais', Icon: IconMaterials },
-  { id: 'fluencia', to: '/fluencia', label: 'Fluência', Icon: IconBookText },
+  { id: 'materiais', to: '/materiais', label: 'Materiais', Icon: IconMaterials, module: 'engajamento' },
+  { id: 'fluencia', to: '/fluencia', label: 'Fluência', Icon: IconBookText, module: 'fluencia' },
   { id: 'turmas', to: '/turmas', label: 'Turmas', Icon: IconClasses },
   { id: 'correcoes', to: '/correcoes', label: 'Correções', Icon: IconCorrections },
   { id: 'relatorios', to: '/relatorios', label: 'Relatórios', Icon: IconReports },
@@ -73,7 +74,7 @@ export const coordinatorMenu = [
   { id: 'ia-didax', to: '/coordenador/ia-didax', label: 'Tuco', Icon: IconBrain },
   { id: 'planos', to: '/coordenador/planos', label: 'Planos de Aula', Icon: IconLessonPlan },
   { id: 'avaliacoes', to: '/coordenador/avaliacoes', label: 'Avaliações', Icon: IconAssessment },
-  { id: 'materiais', to: '/coordenador/materiais', label: 'Materiais', Icon: IconMaterials },
+  { id: 'materiais', to: '/coordenador/materiais', label: 'Materiais', Icon: IconMaterials, module: 'engajamento' },
   { id: 'turmas', to: '/coordenador/turmas', label: 'Turmas', Icon: IconClasses },
   { id: 'correcoes', to: '/coordenador/correcoes', label: 'Correções', Icon: IconCorrections },
   { id: 'relatorios', to: '/coordenador/relatorios', label: 'Relatórios', Icon: IconReports },
@@ -105,9 +106,9 @@ export const studentMenu = [
   { id: 'inicio', to: '/aluno', label: 'Início', Icon: IconHome },
   { id: 'turmas', to: '/aluno/turmas', label: 'Minhas turmas', Icon: IconClasses },
   { id: 'avaliacoes', to: '/aluno/avaliacoes', label: 'Avaliações', Icon: IconAssessment },
-  { id: 'fluencia', to: '/aluno/fluencia', label: 'Fluência', Icon: IconBookText },
+  { id: 'fluencia', to: '/aluno/fluencia', label: 'Fluência', Icon: IconBookText, module: 'fluencia' },
   { id: 'correcoes', to: '/aluno/correcoes', label: 'Minhas notas', Icon: IconCorrections },
-  { id: 'boletim', to: '/aluno/boletim', label: 'Boletim', Icon: IconReports },
+  { id: 'boletim', to: '/aluno/boletim', label: 'Boletim', Icon: IconReports, module: 'vida_escolar' },
   { id: 'calendario', to: '/aluno/calendario', label: 'Calendário', Icon: IconCalendar },
   { id: 'configuracoes', to: '/aluno/configuracoes', label: 'Configurações', Icon: IconSettings },
 ]

@@ -46,6 +46,7 @@ import LiveHostPage from './pages/LiveHostPage.jsx'
 import PlayPage from './pages/PlayPage.jsx'
 
 import { ConfirmProvider } from './components/Confirm.jsx'
+import RequireModule from './components/RequireModule.jsx'
 import { AuthProvider } from './hooks/useAuth.jsx'
 
 /** Backoffice Didax (SPEC-016): chunk separado, fora do bundle do app da escola. */
@@ -78,9 +79,9 @@ const professorRoutes = [
   { path: 'banco-de-questoes', element: <QuestionsListPage /> },
   { path: 'materiais', element: <MaterialsListPage /> },
   { path: 'materiais/:id', element: <MaterialEditorPage /> },
-  { path: 'fluencia', element: <FluencyListPage /> },
-  { path: 'fluencia/:id/envios/:attemptId', element: <FluencyAttemptPage /> },
-  { path: 'fluencia/:id', element: <FluencyTaskPage /> },
+  { path: 'fluencia', element: <RequireModule module="fluencia"><FluencyListPage /></RequireModule> },
+  { path: 'fluencia/:id/envios/:attemptId', element: <RequireModule module="fluencia"><FluencyAttemptPage /></RequireModule> },
+  { path: 'fluencia/:id', element: <RequireModule module="fluencia"><FluencyTaskPage /></RequireModule> },
   { path: 'correcoes', element: <CorrectionsPage /> },
   { path: 'correcoes/lotes/:id', element: <ScanBatchPage /> },
   { path: 'relatorios', element: <ReportsPage /> },
@@ -150,8 +151,8 @@ const studentRoutes = [
   { path: 'avaliacoes', element: <AssessmentsListPage /> },
   { path: 'avaliacoes/:id', element: <StudentAssessmentPage /> },
   { path: 'materiais/:id', element: <StudentMaterialPage /> },
-  { path: 'fluencia', element: <FluencyListPage /> },
-  { path: 'fluencia/:id', element: <FluencyTaskPage /> },
+  { path: 'fluencia', element: <RequireModule module="fluencia"><FluencyListPage /></RequireModule> },
+  { path: 'fluencia/:id', element: <RequireModule module="fluencia"><FluencyTaskPage /></RequireModule> },
   { path: 'correcoes', element: <CorrectionsPage /> },
   { path: 'boletim', element: <StudentReportCardPage /> },
   { path: 'calendario', element: <CalendarPage /> },

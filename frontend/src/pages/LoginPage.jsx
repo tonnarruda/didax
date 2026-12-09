@@ -26,7 +26,7 @@ const SHOW_DEMO = import.meta.env.DEV === true
 /** Tela de entrada. Papel e tenant vêm do diretório, não da URL. */
 export default function LoginPage() {
   useDocumentTitle('Entrar')
-  const { user, ready, refreshUser } = useAuth()
+  const { user, ready, refreshUser, lostReason } = useAuth()
   const navigate = useNavigate()
   const location = useLocation()
   const fromInvite = new URLSearchParams(location.search).get('convite') === 'ok'
@@ -78,6 +78,12 @@ export default function LoginPage() {
         {fromInvite && (
           <p className="login__notice" role="status">
             Senha criada. Agora entre com seu login e a nova senha.
+          </p>
+        )}
+        {!error && lostReason === 'school_suspended' && (
+          <p className="login__error" role="alert">
+            <IconAlert aria-hidden="true" />
+            <span>{loginErrorMessage({ code: lostReason })}</span>
           </p>
         )}
         {error && (

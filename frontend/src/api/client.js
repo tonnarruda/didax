@@ -8,6 +8,7 @@
 
 import { isCoordinatorPath, isStudentPath } from '../lib/rolePath.js'
 import { forbiddenMessage } from '../lib/errorText.js'
+import { MODULE_DISABLED_MESSAGE } from '../lib/modules.js'
 import { authHeaders, clearSession, setSession } from '../lib/session.js'
 import { IDEMPOTENCY_HEADER, beginAttempt, trackStream } from './idempotency.js'
 
@@ -38,6 +39,10 @@ export const ErrorCode = {
    * de IA: uma ação mais barata ainda pode caber no saldo.
    */
   aiCreditsInsufficient: 'ai_credits_insufficient',
+  /** Recurso de módulo fora do plano da escola (SPEC-022 MD-11, HTTP 403). */
+  moduleDisabled: 'module_disabled',
+  /** Escola suspensa: vale em qualquer rota, não só no login (MD-16, HTTP 403). */
+  schoolSuspended: 'school_suspended',
   /** Não vem do backend: falha de rede antes de haver resposta. */
   offline: 'offline',
 }
@@ -49,6 +54,29 @@ export const AI_QUOTA_MESSAGE = 'A cota de IA da escola acabou este mês. Fale c
 export const AI_TEACHER_LIMIT_MESSAGE = 'Você atingiu o seu limite mensal de IA. Fale com a coordenação.'
 
 const quotaListeners = new Set()
+const moduleListeners = new Set()
+
+/**
+ * Avisa quando alguma chamada voltou com 403 module_disabled. A sessão relê
+ * /me: o backoffice desligou o módulo depois do login (MD-31).
+ *
+ * @param {(module: string) => void} listener
+ * @returns {() => void} cancela a inscrição
+ */
+export function onModuleDisabled(listener) {
+  moduleListeners.add(listener)
+  return () => moduleListeners.delete(listener)
+}
+
+function emitAll(listeners, arg) {
+  listeners.forEach((listener) => {
+    try {
+      listener(arg)
+    } catch {
+      // um ouvinte com erro não impede os demais
+    }
+  })
+}
 
 /**
  * Avisa quando alguma chamada voltou com a cota de IA esgotada (402). O
@@ -64,22 +92,26 @@ export function onAIQuotaExhausted(listener) {
 }
 
 export class ApiError extends Error {
-  constructor({ code, message, retryable = false, details = [], status = 0 }) {
+  constructor({ code, message, retryable = false, details = [], status = 0, module = '' }) {
     super(message)
     this.name = 'ApiError'
     this.code = code
     this.retryable = retryable
     this.details = details
     this.status = status
+    this.module = module
     // Ponto único: request(), o SSE do plano e os uploads criam ApiError.
     if (code === ErrorCode.aiQuotaExhausted || code === ErrorCode.aiTeacherLimit) {
-      quotaListeners.forEach((listener) => {
-        try {
-          listener(code)
-        } catch {
-          // um ouvinte com erro não impede os demais
-        }
-      })
+      emitAll(quotaListeners, code)
+    }
+    if (code === ErrorCode.moduleDisabled) {
+      emitAll(moduleListeners, module)
+    }
+    // Escola suspensa no meio do uso: encerra a sessão e volta ao login com
+    // o motivo. No login (sem sessão) o erro só chega à tela de login.
+    if (code === ErrorCode.schoolSuspended && authHeaders().Authorization) {
+      clearSession()
+      emitSessionLost(code)
     }
   }
 
@@ -109,6 +141,10 @@ export class ApiError extends Error {
         return AI_QUOTA_MESSAGE
       case ErrorCode.aiTeacherLimit:
         return AI_TEACHER_LIMIT_MESSAGE
+      case ErrorCode.moduleDisabled:
+        return MODULE_DISABLED_MESSAGE
+      case ErrorCode.schoolSuspended:
+        return 'O acesso da sua escola está desativado no momento. Procure a escola.'
       case ErrorCode.aiCreditsInsufficient:
         // O servidor manda o custo e o saldo: "Esta ação custa 8 créditos e você tem 1 crédito disponível."
         return this.message || 'Seus créditos não cobrem o custo desta ação. Fale com a coordenação.'
@@ -128,7 +164,7 @@ const sessionLostListeners = new Set()
  * deste módulo: a tela seguia "logada" e cada painel mostrava "Sua sessão
  * expirou" sem caminho de saída (M6).
  *
- * @param {() => void} listener
+ * @param {(reason?: string) => void} listener recebe o motivo, quando há (ex.: school_suspended)
  * @returns {() => void} cancela a inscrição
  */
 export function onSessionLost(listener) {
@@ -136,14 +172,8 @@ export function onSessionLost(listener) {
   return () => sessionLostListeners.delete(listener)
 }
 
-function emitSessionLost() {
-  sessionLostListeners.forEach((listener) => {
-    try {
-      listener()
-    } catch {
-      // um ouvinte com erro não impede os demais
-    }
-  })
+function emitSessionLost(reason) {
+  emitAll(sessionLostListeners, reason)
 }
 
 async function rotateRefresh() {
@@ -160,8 +190,13 @@ async function rotateRefresh() {
     }
     if (!response.ok) {
       const hadSession = Boolean(authHeaders().Authorization)
+      // Escola suspensa (MD-16): o login explica o motivo mesmo no boot.
+      const code = await response
+        .json()
+        .then((body) => body?.error?.code)
+        .catch(() => undefined)
       clearSession()
-      if (hadSession) emitSessionLost()
+      if (hadSession || code === ErrorCode.schoolSuspended) emitSessionLost(code)
       return false
     }
     const data = await response.json()
@@ -276,6 +311,7 @@ async function toApiError(response) {
     retryable: envelope?.retryable ?? response.status >= 500,
     details: envelope?.details ?? [],
     status: response.status,
+    module: envelope?.module ?? '',
   })
 }
 
