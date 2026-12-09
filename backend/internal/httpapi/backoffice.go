@@ -92,6 +92,8 @@ type schoolProfileRequest struct {
 	Contact   contactJSON `json:"contact"`
 	// Package é o pacote de módulos da escola nova (MD-05); vazio = Essencial.
 	Package string `json:"package,omitempty"`
+	// Fluency soma a Fluência Leitora, vendida à parte, ao nível (MD-03).
+	Fluency bool `json:"fluency,omitempty"`
 }
 
 func (r schoolProfileRequest) profile() school.Profile {
@@ -361,7 +363,7 @@ func (s *Server) boCreateSchool(w http.ResponseWriter, r *http.Request) {
 		s.writeError(w, r, err)
 		return
 	}
-	sc, err := s.backoffice.CreateSchoolWithPackage(r.Context(), req.ID, req.profile(), req.Package)
+	sc, err := s.backoffice.CreateSchoolWithPackage(r.Context(), req.ID, req.profile(), req.Package, req.Fluency)
 	if err != nil {
 		s.writeError(w, r, err)
 		return

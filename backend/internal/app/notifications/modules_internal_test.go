@@ -27,11 +27,18 @@ func TestNotificationsByModule(t *testing.T) {
 	if got := byModule(on, items, moduleOf); len(got) != 2 {
 		t.Fatalf("com Vida escolar = %+v", got)
 	}
-	// Os avisos de hoje são todos do núcleo.
+	// Do núcleo: eventos, correções, plano devolvido, créditos, turma abaixo
+	// da média (leva a Relatórios) e limite de professores.
 	for _, k := range []notification.Kind{notification.KindEvent, notification.KindPendingCorrections, notification.KindPlanReturned,
-		notification.KindAICredits, notification.KindClassBelow, notification.KindRecurrentDifficulty, notification.KindInterventionDone} {
+		notification.KindAICredits, notification.KindClassBelow, notification.KindTeacherLimit} {
 		if k.Module() != "" {
 			t.Errorf("%s tem módulo %s", k, k.Module())
+		}
+	}
+	// Levam ao diagnóstico e às intervenções: Engajamento.
+	for _, k := range []notification.Kind{notification.KindRecurrentDifficulty, notification.KindInterventionDone} {
+		if k.Module() != school.ModuleEngajamento {
+			t.Errorf("%s com módulo %q, quer engajamento", k, k.Module())
 		}
 	}
 }

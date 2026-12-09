@@ -31,7 +31,11 @@ const (
 // MD-25). Tipo fora do mapa é do núcleo. Os avisos de hoje são todos do
 // núcleo; um aviso de módulo (ex.: frequência baixa, de Vida escolar) entra
 // aqui e some sozinho do sino da escola sem o módulo.
-var kindModules = map[Kind]school.Module{}
+var kindModules = map[Kind]school.Module{
+	// Levam ao diagnóstico e às intervenções, que são do Engajamento.
+	KindRecurrentDifficulty: school.ModuleEngajamento,
+	KindInterventionDone:    school.ModuleEngajamento,
+}
 
 // Module devolve o módulo do tipo de aviso; vazio para o núcleo.
 func (k Kind) Module() school.Module { return kindModules[k] }

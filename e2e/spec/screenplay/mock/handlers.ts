@@ -407,7 +407,7 @@ export function dispatchMock(state: MockState, request: Request): JsonResult {
 
 /** Módulo dono da rota, ou null se for do núcleo (SPEC-022 MD-12). */
 export function moduleOf(method: string, path: string): string | null {
-  if (/^\/v1\/(materials|quizzes|quiz-images|live)(\/|$)/.test(path) || path === '/v1/handoffs/slides') return 'engajamento'
+  if (/^\/v1\/(materials|quizzes|quiz-images|live|diagnosis|interventions)(\/|$)/.test(path) || path === '/v1/handoffs/slides') return 'engajamento'
   if (/\/ai\/generate_slides$/.test(path)) return 'engajamento'
   if (path.startsWith('/v1/school/guardians') || path.startsWith('/v1/guardian/')) return 'familia'
   if (/^\/v1\/classes\/[^/]+\/(attendance|gradebook)/.test(path) || path === '/v1/aluno/boletim') return 'vida_escolar'

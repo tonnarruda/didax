@@ -2,6 +2,7 @@ package school_test
 
 import (
 	"reflect"
+	"slices"
 	"testing"
 
 	"github.com/tonnarruda/didax/backend/internal/domain/school"
@@ -58,13 +59,40 @@ func TestHasModule(t *testing.T) {
 	}
 }
 
-// SPEC-022 MD-03.
+// SPEC-022 MD-03: escada Essencial → Engajamento (com Família) → Vida
+// escolar; cada nível inclui o anterior. A Fluência Leitora fica fora da
+// escada e se soma a qualquer nível.
 func TestPackages(t *testing.T) {
 	want := map[string][]school.Module{
-		school.PackageEssencial:     {},
-		school.PackageEscolaPrivada: {school.ModuleEngajamento, school.ModuleFamilia},
-		school.PackagePrefeitura:    {school.ModuleEngajamento},
-		school.PackageCompleto:      all,
+		school.PackageEssencial:   {},
+		school.PackageEngajamento: {school.ModuleEngajamento, school.ModuleFamilia},
+		school.PackageVidaEscolar: {school.ModuleEngajamento, school.ModuleFamilia, school.ModuleVidaEscolar},
+	}
+	for _, name := range school.PackageNames() {
+		mods, _ := school.PackageModules(name)
+		if slices.Contains(mods, school.ModuleFluencia) {
+			t.Fatalf("nível %s traz Fluência, que é vendida à parte", name)
+		}
+	}
+	if got := school.WithFluency([]school.Module{}); !reflect.DeepEqual(got, []school.Module{school.ModuleFluencia}) {
+		t.Fatalf("Essencial + Fluência = %v", got)
+	}
+	vida, _ := school.PackageModules(school.PackageVidaEscolar)
+	if got := school.WithFluency(vida); !reflect.DeepEqual(got, all) {
+		t.Fatalf("Vida escolar + Fluência = %v", got)
+	}
+	if len(vida) != 3 {
+		t.Fatalf("WithFluency mexeu na lista do nível: %v", vida)
+	}
+	names := school.PackageNames()
+	for i := 1; i < len(names); i++ {
+		prev, _ := school.PackageModules(names[i-1])
+		cur, _ := school.PackageModules(names[i])
+		for _, m := range prev {
+			if !slices.Contains(cur, m) {
+				t.Fatalf("%s não inclui %s de %s", names[i], m, names[i-1])
+			}
+		}
 	}
 	for _, name := range school.PackageNames() {
 		got, ok := school.PackageModules(name)

@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 
-import { enabledModuleLabels, filterByModule, hasModule, livePlayErrorMessage, modulesStale, MODULES_STALE_MS } from './modules.js'
+import { filterByModule, hasModule, livePlayErrorMessage, modulesStale, MODULES_STALE_MS } from './modules.js'
 
 test('módulos: sessão sem o campo vale todos; [] é só o Essencial', () => {
   assert.equal(hasModule(null, 'fluencia'), true)
@@ -20,11 +20,6 @@ test('módulos: o menu esconde só o item do módulo desligado', () => {
   assert.deepEqual(filterByModule(items, { modules: ['fluencia'] }).map((i) => i.id), ['planos', 'fluencia'])
   assert.deepEqual(filterByModule(items, { modules: [] }).map((i) => i.id), ['planos'])
   assert.deepEqual(filterByModule(items, {}).map((i) => i.id), ['planos', 'materiais', 'fluencia'])
-})
-
-test('módulos: lista da escola na ordem fixa', () => {
-  assert.deepEqual(enabledModuleLabels({ modules: ['fluencia', 'engajamento'] }).map((m) => m.id), ['engajamento', 'fluencia'])
-  assert.deepEqual(enabledModuleLabels({ modules: [] }), [])
 })
 
 test('módulos: releitura só depois de 5 minutos', () => {

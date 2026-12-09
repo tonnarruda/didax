@@ -38,34 +38,42 @@ func (m Module) Valid() bool {
 	return false
 }
 
-// Pacotes de módulos (MD-03). São atalhos do backoffice: a escola guarda a
-// lista, nunca o nome do pacote.
+// Níveis vendidos (MD-03): uma escada, em que cada nível inclui os anteriores.
+// O portal das famílias (ModuleFamilia) vem junto com Engajamento. A Fluência
+// Leitora (ModuleFluencia) fica fora da escada: é vendida à parte e se soma a
+// qualquer nível (WithFluency). A escola guarda a lista de módulos, nunca o
+// nome do nível.
 const (
-	PackageEssencial     = "essencial"
-	PackageEscolaPrivada = "escola_privada"
-	PackagePrefeitura    = "prefeitura"
-	PackageCompleto      = "completo"
+	PackageEssencial   = "essencial"
+	PackageEngajamento = "engajamento"
+	PackageVidaEscolar = "vida_escolar"
 )
 
-// PackageNames devolve os pacotes na ordem em que o backoffice os mostra.
+// PackageNames devolve os níveis do menor para o maior.
 func PackageNames() []string {
-	return []string{PackageEssencial, PackageEscolaPrivada, PackagePrefeitura, PackageCompleto}
+	return []string{PackageEssencial, PackageEngajamento, PackageVidaEscolar}
 }
 
-// PackageModules devolve os módulos de um pacote. ok é falso para pacote
-// desconhecido. Essencial devolve lista vazia, nunca nil.
+// PackageModules devolve os módulos de um nível, sem a Fluência Leitora. ok é
+// falso para nível desconhecido. Essencial devolve lista vazia, nunca nil.
 func PackageModules(name string) (mods []Module, ok bool) {
 	switch name {
 	case PackageEssencial:
 		return []Module{}, true
-	case PackageEscolaPrivada:
+	case PackageEngajamento:
 		return []Module{ModuleEngajamento, ModuleFamilia}, true
-	case PackagePrefeitura:
-		return []Module{ModuleEngajamento}, true
-	case PackageCompleto:
-		return AllModules(), true
+	case PackageVidaEscolar:
+		return []Module{ModuleEngajamento, ModuleFamilia, ModuleVidaEscolar}, true
 	}
 	return nil, false
+}
+
+// WithFluency soma a Fluência Leitora, vendida à parte, aos módulos de um
+// nível. A lista volta nova e na ordem de AllModules.
+func WithFluency(mods []Module) []Module {
+	out := append(append([]Module{}, mods...), ModuleFluencia)
+	norm, _ := NormalizeModules(out)
+	return norm
 }
 
 // NormalizeModules confere e ordena a lista na ordem de AllModules, sem

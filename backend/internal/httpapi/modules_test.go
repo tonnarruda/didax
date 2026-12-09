@@ -50,6 +50,16 @@ var moduleRoutes = map[string]string{
 	"POST /v1/live/sessions/{id}/commands":   "engajamento",
 	"GET /v1/live/sessions/{id}/report":      "engajamento",
 	"GET /v1/live/sessions/{id}/report.csv":  "engajamento",
+	// Diagnóstico e intervenções (MD-03, decisão de 09/12/2026).
+	"GET /v1/diagnosis":                                       "engajamento",
+	"GET /v1/diagnosis/attention":                             "engajamento",
+	"POST /v1/diagnosis/recovery":                             "engajamento",
+	"GET /v1/interventions":                                   "engajamento",
+	"POST /v1/interventions":                                  "engajamento",
+	"GET /v1/interventions/{id}":                              "engajamento",
+	"PATCH /v1/interventions/{id}":                            "engajamento",
+	"POST /v1/interventions/{id}/activities":                  "engajamento",
+	"DELETE /v1/interventions/{id}/activities/{assessmentId}": "engajamento",
 	// Família: configuração da escola e portal do responsável.
 	"GET /v1/school/guardians":                    "familia",
 	"POST /v1/school/guardians/links":             "familia",
@@ -192,6 +202,8 @@ var probes = []struct {
 }{
 	{school.ModuleEngajamento, http.MethodGet, "/v1/materials", nil},
 	{school.ModuleEngajamento, http.MethodGet, "/v1/quizzes", nil},
+	{school.ModuleEngajamento, http.MethodGet, "/v1/diagnosis", nil},
+	{school.ModuleEngajamento, http.MethodGet, "/v1/interventions", nil},
 	{school.ModuleFamilia, http.MethodGet, "/v1/school/guardians", schoolAdminHeaders},
 	{school.ModuleFamilia, http.MethodGet, "/v1/guardian/portal", guardianHeaders},
 	{school.ModuleVidaEscolar, http.MethodGet, "/v1/classes/cls_9a/attendance", nil},
