@@ -218,7 +218,7 @@ export class BackofficeApi {
     const st = this.stats(s)
     const used = st.teachers_active + st.teachers_pending
     if (!s.teacher_limit || used < s.teacher_limit) return null
-    return this.err(422, 'teacher_limit_reached', `a escola chegou ao limite de ${s.teacher_limit} professores do plano (${used} ocupados). Para aumentar, fale com o Didax.`)
+    return this.err(422, 'teacher_limit_reached', `A escola chegou ao limite de ${s.teacher_limit} ${s.teacher_limit === 1 ? 'professor' : 'professores'} do plano (${used} ocupados). Para aumentar, fale com o Didax.`)
   }
 
   /** Módulos atuais da escola, para o teste conferir o que foi gravado. */

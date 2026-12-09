@@ -824,7 +824,7 @@ describe('Backoffice · limite de professores (SPEC-022 PR 7)', () => {
     await form.getByLabel('Nome', { exact: true }).fill('Prof Novo')
     await form.getByLabel('E-mail').fill('prof.novo@escola.com')
     await form.getByRole('button', { name: 'Salvar e gerar convite' }).click()
-    await expect(form.getByRole('alert')).toContainText('chegou ao limite de 1 professores do plano')
+    await expect(form.getByRole('alert')).toContainText('A escola chegou ao limite de 1 professor do plano')
 
     await page.goto('/backoffice/escolas')
     await expect(page.getByRole('row', { name: /Escola Piloto/ })).toContainText('1 / 1')
