@@ -1,23 +1,37 @@
 import { targetLabel } from '../lib/targeting.js'
 import { useState } from 'react'
-import { Link, useNavigate, useSearchParams } from 'react-router-dom'
+import { Link, useSearchParams } from 'react-router-dom'
 
 import * as materials from '../api/materials.js'
 import * as quizzes from '../api/quizzes.js'
-import { IconMaterials, IconPlus, IconSearch, IconPresent, IconSparkles, IconTrash } from '../components/icons/Icons.jsx'
+import { GRADES, SUBJECTS } from '../components/GenerateExamForm.jsx'
+import { IconMaterials, IconPlus, IconSearch, IconPresent, IconSparkles } from '../components/icons/Icons.jsx'
 import Pagination from '../components/Pagination.jsx'
-import { PanelEmpty, PanelError, PanelLoading } from '../components/PanelState.jsx'
-import { Banner, StatusBadge } from '../components/ui.jsx'
+import { Tag } from '../components/planEditor/PlanEditorParts.jsx'
+import { Banner, FilterSelect, Menu, Spinner } from '../components/ui.jsx'
 import { useAsync } from '../hooks/useAsync.js'
 import { usePagination } from '../hooks/usePagination.js'
 import { useRole } from '../hooks/useRole.jsx'
 import { useClassNames } from '../hooks/useClassNames.js'
+import { useSeenValues } from '../hooks/useSeenValues.js'
+import { filterOptions } from '../lib/filterOptions.js'
+import { relativeDate } from '../lib/format.js'
+import { planStatus } from '../lib/planStatus.js'
 import { TabPanel, Tabs } from '../components/Tabs.jsx'
 import QuizzesPanel from '../components/quiz/QuizzesPanel.jsx'
 import './ModulePages.css'
+import './PlanEditorPage.css'
+import './PlansListPage.css'
+import './AssessmentsListPage.css'
+import './MaterialsListPage.css'
 import { useConfirm } from '../components/Confirm.jsx'
 
 const typeLabel = { slides: 'Slides', worksheet: 'Folha de atividades', other: 'Outro', quiz: 'Quiz' }
+const STATUS_OPTIONS = [
+  { value: 'draft', label: 'Rascunho' },
+  { value: 'published', label: 'Publicado' },
+  { value: 'archived', label: 'Arquivado' },
+]
 
 const contains = (value, needle) => !needle || (value ?? '').toLocaleLowerCase('pt-BR').includes(needle.trim().toLocaleLowerCase('pt-BR'))
 
@@ -54,43 +68,56 @@ async function loadAll(filters, signal) {
 
 /**
  * Materiais, com duas abas: os materiais e o Quiz (SPEC-020 QZ-10, decisão de
- * 07/12/2026: o quiz mora em Materiais). A aba fica na URL (?aba=quiz) para o
- * "voltar" do editor do quiz cair nela.
+ * 07/12/2026: o quiz mora em Materiais). No padrão das listas de Planos e
+ * Avaliações: um cabeçalho só, com a ação de criar da aba aberta. A aba fica
+ * na URL (?aba=quiz) para o "voltar" do editor do quiz cair nela.
  */
 export default function MaterialsListPage() {
+  const { readOnly, href, scopeLabel } = useRole()
   const [params, setParams] = useSearchParams()
+  const [creatingQuiz, setCreatingQuiz] = useState(false)
   const tab = params.get('aba') === 'quiz' ? 'quiz' : 'materiais'
   const change = (id) => setParams(id === 'quiz' ? { aba: 'quiz' } : {}, { replace: true })
-  return (
-    <>
-      <Tabs
-        idPrefix="materials"
-        label="Materiais e quiz"
-        active={tab}
-        onChange={change}
-        tabs={[{ id: 'materiais', label: 'Materiais' }, { id: 'quiz', label: 'Quiz' }]}
-        className="assessments-tabs"
-      />
-      <TabPanel idPrefix="materials" id={tab}>
-        {tab === 'quiz' ? <QuizPage /> : <MaterialsList />}
-      </TabPanel>
-    </>
-  )
-}
+  const quiz = tab === 'quiz'
 
-function QuizPage() {
-  const { readOnly, scopeLabel } = useRole()
   return (
-    <div className="module-page">
-      <header className="page-head">
-        <div>
-          <h1 className="page-head__title">Quiz</h1>
-          <p className="page-head__subtitle">
-            {readOnly ? `Consulte os quizzes ${scopeLabel}.` : 'Monte o quiz, projete na sala e a turma responde pelo celular.'}
+    <div className="pe pl">
+      <div className="pl-head">
+        <div className="pl-head__text">
+          <h1 className="pl-head__title">Materiais</h1>
+          <p className="pl-head__sub">
+            {readOnly
+              ? `Consulte os materiais e quizzes ${scopeLabel}.`
+              : quiz
+                ? 'Monte o quiz, projete na sala e a turma responde pelo celular.'
+                : 'Slides e folhas de atividades para a aula, com ou sem o Tuco.'}
           </p>
         </div>
-      </header>
-      <QuizzesPanel />
+        {!readOnly && (quiz ? (
+          <button type="button" className="pe-btn pe-btn--primary" onClick={() => setCreatingQuiz(true)}>
+            <IconPlus /> Novo quiz
+          </button>
+        ) : (
+          <Link className="pe-btn pe-btn--primary" to={href('/materiais/novo')}>
+            <IconPlus /> Novo material
+          </Link>
+        ))}
+      </div>
+
+      <div className="pl-tabs-row">
+        <Tabs
+          idPrefix="materials"
+          label="Materiais e quiz"
+          active={tab}
+          onChange={change}
+          tabs={[{ id: 'materiais', label: 'Materiais' }, { id: 'quiz', label: 'Quiz' }]}
+          className="pe-tabs pl-tabs"
+        />
+      </div>
+
+      <TabPanel idPrefix="materials" id={tab} className="ml-panel">
+        {quiz ? <QuizzesPanel creating={creatingQuiz} setCreating={setCreatingQuiz} /> : <MaterialsList />}
+      </TabPanel>
     </div>
   )
 }
@@ -98,9 +125,21 @@ function QuizPage() {
 function MaterialsList() {
   const confirm = useConfirm()
   const classListLabel = useClassNames()
-  const navigate = useNavigate()
-  const { readOnly, href, scopeLabel } = useRole()
-  const [filters, setFilters] = useState({ q: '', subject: '', grade: '', type: '', status: '' })
+  const { readOnly, href } = useRole()
+  const [params, setParams] = useSearchParams()
+  const filters = {
+    q: params.get('q') ?? '',
+    subject: params.get('subject') ?? '',
+    grade: params.get('grade') ?? '',
+    type: params.get('type') ?? '',
+    status: params.get('status') ?? '',
+  }
+  const setParam = (key) => (value) => {
+    const next = new URLSearchParams(params)
+    if (value) next.set(key, value)
+    else next.delete(key)
+    setParams(next, { replace: true })
+  }
   const [feedback, setFeedback] = useState(null)
   const { data, error, loading, reload } = useAsync(
     (signal) => loadAll(filters, signal),
@@ -128,6 +167,7 @@ function MaterialsList() {
     if (!ok) return
     try {
       await quizzes.trash(item.id)
+      setFeedback({ tone: 'success', text: 'Quiz movido para a lixeira.' })
       await reload()
     } catch (err) {
       setFeedback({ tone: 'error', text: err.userMessage || err.message })
@@ -145,6 +185,7 @@ function MaterialsList() {
     if (!ok) return
     try {
       await materials.remove(item.id)
+      setFeedback({ tone: 'success', text: 'Material excluído.' })
       await reload()
     } catch (err) {
       setFeedback({ tone: 'error', text: err.userMessage || err.message })
@@ -152,83 +193,120 @@ function MaterialsList() {
   }
 
   const items = data?.items ?? []
+  const seenSubjects = useSeenValues(items, 'subject')
+  const seenGrades = useSeenValues(items, 'grade')
+  const filtered = Boolean(filters.q || filters.subject || filters.grade || filters.type || filters.status)
   const pager = usePagination(items, [filters.q, filters.subject, filters.grade, filters.type, filters.status].join('|'))
+
   return (
-    <div className="module-page">
-      <header className="page-head">
-        <div>
-          <h1 className="page-head__title">Materiais</h1>
-          <p className="page-head__subtitle">
-            {readOnly ? `Consulte os materiais ${scopeLabel}.` : 'Crie e organize materiais didáticos.'}
-          </p>
-        </div>
-        {!readOnly && (
-          <button className="btn btn--primary" type="button" onClick={() => navigate(href('/materiais/novo'))}>
-            <IconPlus /> Novo material
-          </button>
-        )}
-      </header>
-      <div className="module-toolbar">
-        <div className="plans__search"><IconSearch className="plans__search-icon" /><input className="plans__search-input" type="search" placeholder="Buscar materiais" value={filters.q} onChange={(e) => setFilters((value) => ({ ...value, q: e.target.value }))} /></div>
-        <input className="module-input" placeholder="Disciplina" value={filters.subject} onChange={(e) => setFilters((value) => ({ ...value, subject: e.target.value }))} />
-        <input className="module-input" placeholder="Série" value={filters.grade} onChange={(e) => setFilters((value) => ({ ...value, grade: e.target.value }))} />
-        <select className="module-select" value={filters.type} onChange={(e) => setFilters((value) => ({ ...value, type: e.target.value }))}><option value="">Todos os tipos</option><option value="slides">Slides</option><option value="worksheet">Folha de atividades</option><option value="other">Outro</option><option value="quiz">Quiz</option></select>
-        <select className="module-select" value={filters.status} onChange={(e) => setFilters((value) => ({ ...value, status: e.target.value }))}><option value="">Todos os status</option><option value="draft">Rascunho</option><option value="published">Publicado</option><option value="archived">Arquivado</option></select>
-      </div>
+    <>
       {feedback && <Banner tone={feedback.tone} onClose={() => setFeedback(null)}>{feedback.text}</Banner>}
-      {loading && <section className="card module-card"><PanelLoading rows={5} /></section>}
-      {!loading && error && <section className="card module-card"><PanelError error={error} onRetry={reload} /></section>}
-      {!loading && !error && items.length === 0 && (
-        <section className="card module-card">
-          <PanelEmpty
-            message="Nenhum material encontrado."
-            actionLabel={readOnly ? undefined : 'Criar material'}
-            onAction={readOnly ? undefined : () => navigate(href('/materiais/novo'))}
+
+      <div className="pl-tools">
+        <div className="pl-search">
+          <IconSearch className="pl-search__icon" />
+          <input
+            className="pe-input pl-search__input"
+            type="search"
+            placeholder="Buscar materiais"
+            aria-label="Buscar materiais"
+            value={filters.q}
+            onChange={(e) => setParam('q')(e.target.value)}
           />
-        </section>
+        </div>
+        <div className="pl-filters">
+          <FilterSelect label="Disciplina" value={filters.subject} options={filterOptions(SUBJECTS, seenSubjects)} onChange={setParam('subject')} />
+          <FilterSelect label="Série" value={filters.grade} options={filterOptions(GRADES, seenGrades)} onChange={setParam('grade')} />
+          <FilterSelect label="Tipo" value={filters.type} options={Object.entries(typeLabel).map(([value, label]) => ({ value, label }))} onChange={setParam('type')} />
+          <FilterSelect label="Situação" value={filters.status} options={STATUS_OPTIONS} onChange={setParam('status')} />
+        </div>
+      </div>
+
+      {loading && (
+        <p role="status" className="pe-loading pl-loading">
+          <Spinner /> Carregando materiais…
+        </p>
       )}
+
+      {!loading && error && (
+        <Banner tone="error">
+          {error.userMessage || 'Não foi possível carregar os materiais.'}{' '}
+          <button type="button" className="banner__inline" onClick={reload}>Tentar de novo</button>
+        </Banner>
+      )}
+
+      {!loading && !error && items.length === 0 && (
+        <div className="pl-empty">
+          <IconMaterials className="pl-empty__icon" />
+          <div className="pl-empty__text">
+            <h2 className="pl-empty__title">{filtered ? 'Nenhum material com esses filtros' : 'Nenhum material ainda'}</h2>
+            <p className="pl-empty__desc">
+              {filtered
+                ? 'Tente outro termo ou limpe os filtros.'
+                : 'Escreva o roteiro e o Tuco monta os slides ou a folha de atividades da aula.'}
+            </p>
+          </div>
+          {!filtered && !readOnly && (
+            <Link className="pe-btn pe-btn--primary" to={href('/materiais/novo')}>
+              <IconPlus /> Criar o primeiro material
+            </Link>
+          )}
+        </div>
+      )}
+
       {!loading && !error && items.length > 0 && (
         <>
-        <ul className="module-list">
-          {pager.items.map((item) => item.kind === 'quiz' ? (
-            <li className="module-list__item" key={`quiz-${item.id}`}>
-              <IconSparkles />
-              <div className="module-list__body">
-                <Link className="module-list__title" to={href(`/quizzes/${item.id}`)}>{item.title}</Link>
-                <p className="module-list__meta">{['Quiz', item.subject, item.grade, `${item.question_count} ${item.question_count === 1 ? 'pergunta' : 'perguntas'}`].filter(Boolean).join(' • ')}</p>
-              </div>
-              {!item.ready && <StatusBadge status="draft" />}
-              {!readOnly && item.ready && (
-                <button className="btn btn--ghost module-list__present" type="button" disabled={Boolean(opening)} onClick={() => play(item)} aria-label={`Jogar ${item.title}`}>
-                  <IconPresent /> {opening === item.id ? 'Abrindo…' : 'Jogar'}
-                </button>
-              )}
-              {!readOnly && (
-                <button className="module-icon-button" type="button" aria-label={`Excluir ${item.title}`} onClick={() => remove(item)}><IconTrash /></button>
-              )}
-            </li>
-          ) : (
-            <li className="module-list__item" key={item.id}>
-              <IconMaterials />
-              <div className="module-list__body">
-                <Link className="module-list__title" to={href(`/materiais/${item.id}`)}>{item.title}</Link>
-                <p className="module-list__meta">{[typeLabel[item.type], item.subject, item.grade, classListLabel(item.class_ids), item.student_ids?.length ? `para ${targetLabel(item.student_ids)}` : ''].filter(Boolean).join(' • ')}</p>
-              </div>
-              <StatusBadge status={item.status} />
-              {item.type === 'slides' && (item.slides ?? []).length > 0 && (
-                <Link className="btn btn--ghost module-list__present" to={href(`/materiais/${item.id}?apresentar=1`)} aria-label={`Apresentar ${item.title}`}>
-                  <IconPresent /> Apresentar
-                </Link>
-              )}
-              {!readOnly && (
-                <button className="module-icon-button" type="button" aria-label={`Excluir ${item.title}`} onClick={() => remove(item)}><IconTrash /></button>
-              )}
-            </li>
-          ))}
-        </ul>
-        <Pagination pager={pager} noun={['material', 'materiais']} label="Paginação dos materiais" />
+          <ul className="pl-grid">
+            {pager.items.map((item) => {
+              const isQuiz = item.kind === 'quiz'
+              const status = isQuiz
+                ? item.ready ? { label: 'Pronto', tone: 'positive' } : { label: 'Rascunho', tone: 'warning' }
+                : planStatus(item)
+              const meta = isQuiz
+                ? ['Quiz', item.subject, item.grade, `${item.question_count} ${item.question_count === 1 ? 'pergunta' : 'perguntas'}`]
+                : [typeLabel[item.type], item.subject, item.grade, classListLabel(item.class_ids), item.student_ids?.length ? `para ${targetLabel(item.student_ids)}` : '']
+              const to = href(isQuiz ? `/quizzes/${item.id}` : `/materiais/${item.id}`)
+              const canPresent = !isQuiz && item.type === 'slides' && (item.slides ?? []).length > 0
+              return (
+                <li key={`${item.kind ?? 'material'}-${item.id}`} className="plan-card">
+                  <div className="plan-card__top">
+                    <h2 className="plan-card__h">
+                      {/* O link cobre o cartão inteiro (::after), mas o leitor de tela lê só o título. */}
+                      <Link className="plan-card__link" to={to}>
+                        <span className="plan-card__title">{item.title}</span>
+                      </Link>
+                    </h2>
+                    <Tag tone={status.tone}>{status.label}</Tag>
+                  </div>
+                  <p className="plan-card__meta">{meta.filter(Boolean).join(' · ')}</p>
+                  <div className="plan-card__foot">
+                    <p className="plan-card__date">{item.updated_at ? `Atualizado ${relativeDate(item.updated_at)}` : ''}</p>
+                    <div className="plan-card__tools">
+                      {canPresent && (
+                        <Link className="pe-btn pe-btn--ghost ml-card-action" to={href(`/materiais/${item.id}?apresentar=1`)} aria-label={`Apresentar ${item.title}`}>
+                          <IconPresent /> Apresentar
+                        </Link>
+                      )}
+                      {isQuiz && item.ready && !readOnly && (
+                        <button type="button" className="pe-btn pe-btn--ghost ml-card-action" disabled={Boolean(opening)} onClick={() => play(item)} aria-label={`Jogar ${item.title}`}>
+                          <IconSparkles /> {opening === item.id ? 'Abrindo…' : 'Jogar'}
+                        </button>
+                      )}
+                      {!readOnly && (
+                        <Menu
+                          label={`Ações de ${item.title}`}
+                          items={[{ label: isQuiz ? 'Mover para a lixeira' : 'Excluir', danger: true, onSelect: () => remove(item) }]}
+                        />
+                      )}
+                    </div>
+                  </div>
+                </li>
+              )
+            })}
+          </ul>
+          <Pagination pager={pager} noun={['material', 'materiais']} label="Paginação dos materiais" />
         </>
       )}
-    </div>
+    </>
   )
 }

@@ -63,13 +63,16 @@ describe('Quiz ao vivo', () => {
 
     await actor.attemptsTo(Authenticate.asProfessorSeeded())
     await page.goto('/materiais')
-    const rows = page.locator('.module-list__item')
+    // Lista no padrão de Planos: um cartão por material ou quiz.
+    const rows = page.locator('.pl-grid .plan-card')
     await expect(rows).toHaveCount(2)
     const quizRow = rows.filter({ hasText: 'E2E Planetas' })
-    await expect(quizRow).toContainText('Quiz • Ciências • 6º ano')
+    await expect(quizRow).toContainText('Quiz · Ciências · 6º ano')
     await expect(quizRow.getByRole('button', { name: 'Jogar E2E Planetas' })).toBeVisible()
 
-    await page.locator('select.module-select').first().selectOption('quiz')
+    await page.getByRole('button', { name: 'Tipo' }).click()
+    // O rádio do filtro é escondido pelo CSS: o professor clica no rótulo.
+    await page.locator('.filter__option', { hasText: 'Quiz' }).click()
     await expect(rows).toHaveCount(1)
     await expect(rows.first()).toContainText('E2E Planetas')
 

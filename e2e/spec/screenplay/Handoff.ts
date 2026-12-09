@@ -2,11 +2,6 @@ import { Ensure, equals, includes, not } from '@serenity-js/assertions'
 import { Duration, Task, Wait } from '@serenity-js/core'
 import { By, isVisible, Navigate, PageElement, Text, Value } from '@serenity-js/web'
 
-const title = (value: string) =>
-  PageElement.located(
-    By.xpath(`//h1[contains(@class,'page-head__title')][normalize-space()='${value}']`),
-  ).describedAs(`título ${value}`)
-
 // O editor de avaliação segue o do plano: o título é um campo editável no
 // cabeçalho e o caminho diz em que tela se está.
 const assessmentTitle = () =>
@@ -18,6 +13,11 @@ const assessmentSubject = () =>
   PageElement.located(By.id('assessment-subject')).describedAs('disciplina da avaliação')
 const assessmentGrade = () =>
   PageElement.located(By.id('assessment-grade')).describedAs('série da avaliação')
+const materialTitle = () =>
+  PageElement.located(By.id('material-title')).describedAs('título do material')
+const materialCrumb = () =>
+  PageElement.located(By.css('.pe-crumbs__here')).describedAs('caminho do material')
+
 const materialSubject = () =>
   PageElement.located(By.id('material-subject')).describedAs('disciplina do material')
 const materialGrade = () =>
@@ -38,8 +38,8 @@ export const Handoff = {
     Task.where(
       `#actor abre o material persistido ${expectedTitle}`,
       Navigate.to('/materiais/novo?handoff=1'),
-      Wait.upTo(Duration.ofSeconds(10)).until(title(expectedTitle), isVisible()),
-      Ensure.that(Text.of(title(expectedTitle)), includes(expectedTitle)),
+      Wait.upTo(Duration.ofSeconds(10)).until(Value.of(materialTitle()), equals(expectedTitle)),
+      Ensure.that(Text.of(materialCrumb()), equals('Editar material')),
       Ensure.that(Value.of(materialSubject()), equals(subject)),
       Ensure.that(Value.of(materialGrade()), equals(grade)),
     ),

@@ -1,0 +1,15 @@
+/* Materiais: usa os estilos da lista de planos (`.pe .pl`). Aqui só o painel
+   de cada aba e as ações do cartão (Apresentar, Jogar). */
+.ml-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 24px;
+}
+
+/* Ação do cartão: acima do link que cobre o cartão inteiro. */
+.ml-card-action {
+  position: relative;
+  z-index: 1;
+  padding: 0 12px;
+  font-size: 14px;
+}
