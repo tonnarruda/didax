@@ -12,6 +12,7 @@ import (
 
 	domainid "github.com/tonnarruda/didax/backend/internal/domain/identity"
 	"github.com/tonnarruda/didax/backend/internal/domain/lessonplan"
+	"github.com/tonnarruda/didax/backend/internal/domain/school"
 	"github.com/tonnarruda/didax/backend/internal/pkg/sys"
 	"github.com/tonnarruda/didax/backend/internal/ports"
 )
@@ -67,6 +68,9 @@ func errUnauthorized() error { return &unauthorizedError{} }
 const (
 	ReasonAccountDisabled = "account_disabled"
 	ReasonSchoolSuspended = "school_suspended"
+	// ReasonGuardianPortalOff: responsável de escola sem o módulo Família
+	// (SPEC-022 MD-15).
+	ReasonGuardianPortalOff = "guardian_portal_unavailable"
 )
 
 // accessDeniedError é o login com senha correta, mas conta ou escola
@@ -209,6 +213,8 @@ func (s *Service) Login(ctx context.Context, cred Credentials) (*Session, error)
 		return nil, errUnauthorized()
 	case !s.schoolActive(ctx, u.TenantID):
 		return nil, &accessDeniedError{reason: ReasonSchoolSuspended}
+	case !s.guardianPortalOn(ctx, u):
+		return nil, &accessDeniedError{reason: ReasonGuardianPortalOff}
 	}
 	sess, err := s.issue(ctx, u, s.ids.NewID("fam"))
 	if err == nil {
@@ -237,7 +243,21 @@ func (s *Service) mayAccess(ctx context.Context, u *domainid.User) bool {
 	if !u.CanLogin() {
 		return false
 	}
-	return s.schoolActive(ctx, u.TenantID)
+	return s.schoolActive(ctx, u.TenantID) && s.guardianPortalOn(ctx, u)
+}
+
+// guardianPortalOn: o responsável só entra se a escola tem o módulo Família
+// (SPEC-022 MD-15). Os outros papéis não dependem dele. Erro ao ler a escola
+// segue a regra de schoolActive.
+func (s *Service) guardianPortalOn(ctx context.Context, u *domainid.User) bool {
+	if u.Role != lessonplan.RoleGuardian || s.schools == nil {
+		return true
+	}
+	sc, err := s.schools.FindSchool(ctx, u.TenantID)
+	if err != nil {
+		return lessonplan.CodeOf(err) == lessonplan.CodeNotFound
+	}
+	return sc.HasModule(school.ModuleFamilia)
 }
 
 func (s *Service) schoolActive(ctx context.Context, tenantID string) bool {

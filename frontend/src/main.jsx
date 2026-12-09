@@ -154,7 +154,7 @@ const studentRoutes = [
   { path: 'fluencia', element: <RequireModule module="fluencia"><FluencyListPage /></RequireModule> },
   { path: 'fluencia/:id', element: <RequireModule module="fluencia"><FluencyTaskPage /></RequireModule> },
   { path: 'correcoes', element: <CorrectionsPage /> },
-  { path: 'boletim', element: <StudentReportCardPage /> },
+  { path: 'boletim', element: <RequireModule module="vida_escolar"><StudentReportCardPage /></RequireModule> },
   { path: 'calendario', element: <CalendarPage /> },
   { path: 'configuracoes', element: <SettingsPage /> },
   { path: '*', element: <Navigate to="/aluno" replace /> },

@@ -16,6 +16,7 @@ import (
 	"github.com/tonnarruda/didax/backend/internal/domain/correction"
 	"github.com/tonnarruda/didax/backend/internal/domain/lessonplan"
 	"github.com/tonnarruda/didax/backend/internal/domain/notification"
+	"github.com/tonnarruda/didax/backend/internal/domain/school"
 	"github.com/tonnarruda/didax/backend/internal/pkg/sys"
 	"github.com/tonnarruda/didax/backend/internal/ports"
 )
@@ -155,6 +156,7 @@ func (s *Service) List(ctx context.Context, actor lessonplan.Actor) ([]Item, err
 }
 
 func (s *Service) withReads(ctx context.Context, actor lessonplan.Actor, items []Item) ([]Item, error) {
+	items = byModule(ctx, items, notification.Kind.Module)
 	if s.reads == nil {
 		return items, nil
 	}
@@ -326,4 +328,17 @@ func (s *Service) MarkRead(ctx context.Context, actor lessonplan.Actor, id strin
 		return lessonplan.Internal("persistência de notificações indisponível", nil)
 	}
 	return s.reads.MarkNotificationRead(ctx, actor.TenantID, actor.UserID, id)
+}
+
+// byModule tira os avisos de módulo que a escola não tem (SPEC-022 MD-25).
+// Nada é apagado: religar o módulo devolve os avisos.
+func byModule(ctx context.Context, items []Item, moduleOf func(notification.Kind) school.Module) []Item {
+	out := items[:0:0]
+	for _, it := range items {
+		if m := moduleOf(it.Kind); m != "" && !school.ModuleEnabled(ctx, m) {
+			continue
+		}
+		out = append(out, it)
+	}
+	return out
 }

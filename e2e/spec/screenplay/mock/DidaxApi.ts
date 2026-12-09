@@ -68,7 +68,7 @@ export class DidaxApi {
   }
 
   /** Conta com senha certa mas acesso negado (US-04, SC-03). */
-  denyLogin(login: string, code: 'account_disabled' | 'school_suspended'): void {
+  denyLogin(login: string, code: 'account_disabled' | 'school_suspended' | 'guardian_portal_unavailable'): void {
     this.state.deniedLogins.set(login.toLowerCase(), code)
   }
 

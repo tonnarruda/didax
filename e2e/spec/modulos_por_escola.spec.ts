@@ -96,3 +96,49 @@ describe('Módulos por escola · Engajamento (SPEC-022 PR 5)', () => {
     await expect(page.getByRole('alert')).toHaveText('O quiz ao vivo não está disponível para esta escola.')
   })
 })
+
+describe('Módulos por escola · Família e Vida escolar (SPEC-022 PR 6)', () => {
+  it('aluno sem Vida escolar: sem Boletim no menu e link direto "fora do plano" @critical', async ({ actor, page }) => {
+    const api = new DidaxApi()
+    api.setModules(['engajamento', 'familia', 'fluencia'])
+    api.seedSession('ana.beatriz@aluno.didax')
+    await api.install(page)
+    await actor.attemptsTo(Authenticate.asStudentSeeded(), Modules.seesMenuItem('Minhas turmas'), Modules.doesNotSeeMenuItem('Boletim'))
+    await page.goto('/aluno/boletim')
+    await expect(page.getByRole('heading', { name: 'Recurso fora do plano da escola' })).toBeVisible()
+  })
+
+  it('aluno com Vida escolar vê Boletim no menu (controle)', async ({ actor, page }) => {
+    const api = new DidaxApi()
+    api.seedSession('ana.beatriz@aluno.didax')
+    await api.install(page)
+    await actor.attemptsTo(Authenticate.asStudentSeeded(), Modules.seesMenuItem('Boletim'))
+  })
+
+  it('coordenação sem Família não vê a aba do portal dos responsáveis; com Família, vê @regression', async ({ actor, page }) => {
+    for (const [modules, visible] of [[['engajamento', 'vida_escolar'], false], [['familia'], true]] as const) {
+      const api = new DidaxApi()
+      api.setModules([...modules])
+      api.seedSession('celia@escola.didax')
+      await api.install(page)
+      await actor.attemptsTo(Authenticate.asCoordinatorSeeded())
+      await page.goto('/coordenador/configuracoes')
+      await expect(page.getByRole('tab', { name: 'Plano da escola' })).toBeVisible()
+      await expect(page.getByRole('tab', { name: 'Portal dos responsáveis' })).toHaveCount(visible ? 1 : 0)
+      await page.context().unrouteAll({ behavior: 'ignoreErrors' })
+    }
+  })
+
+  it('login recusado por falta do módulo Família mostra o motivo próprio @regression', async ({ page }) => {
+    // O mock não tem conta de responsável: a recusa é simulada numa conta
+    // existente; o que se prova é o texto da tela para o código da API.
+    const api = new DidaxApi()
+    api.denyLogin('ana@escola.didax', 'guardian_portal_unavailable')
+    await api.install(page)
+    await page.goto('/login')
+    await page.locator('#login-email').fill('ana@escola.didax')
+    await page.locator('#login-password').fill('Didax!demo')
+    await page.locator('button.login__submit').click()
+    await expect(page.locator('.login__error[role="alert"]')).toHaveText('O portal dos responsáveis não está disponível para esta escola. Procure a escola.')
+  })
+})

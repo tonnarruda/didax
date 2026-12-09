@@ -9,7 +9,7 @@
 import { isCoordinatorPath, isStudentPath } from '../lib/rolePath.js'
 import { forbiddenMessage } from '../lib/errorText.js'
 import { MODULE_DISABLED_MESSAGE } from '../lib/modules.js'
-import { authHeaders, clearSession, setSession } from '../lib/session.js'
+import { authHeaders, clearSession, getUser, setSession } from '../lib/session.js'
 import { IDEMPOTENCY_HEADER, beginAttempt, trackStream } from './idempotency.js'
 
 export { isCoordinatorPath, isStudentPath }
@@ -106,6 +106,12 @@ export class ApiError extends Error {
     }
     if (code === ErrorCode.moduleDisabled) {
       emitAll(moduleListeners, module)
+      // Responsável cuja escola desligou a Família: o portal inteiro some,
+      // volta ao login com o motivo (SPEC-022 MD-15).
+      if (module === 'familia' && getUser()?.role === 'responsavel' && authHeaders().Authorization) {
+        clearSession()
+        emitSessionLost('guardian_portal_unavailable')
+      }
     }
     // Escola suspensa no meio do uso: encerra a sessão e volta ao login com
     // o motivo. No login (sem sessão) o erro só chega à tela de login.
