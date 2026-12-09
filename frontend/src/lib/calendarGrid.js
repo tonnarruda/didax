@@ -43,7 +43,7 @@ export function monthGrid(d) {
 
 /** Intervalo [from, to) buscado na API para a visão. */
 export function rangeFor(view, anchor) {
-  if (view === 'week') {
+  if (view === 'week' || view === 'list') {
     const from = startOfWeek(anchor)
     return { from, to: addDays(from, 7) }
   }
@@ -53,7 +53,7 @@ export function rangeFor(view, anchor) {
 
 /** Avança ou volta uma semana ou um mês. */
 export function shift(view, anchor, dir) {
-  if (view === 'week') return addDays(anchor, 7 * dir)
+  if (view === 'week' || view === 'list') return addDays(anchor, 7 * dir)
   return new Date(anchor.getFullYear(), anchor.getMonth() + dir, 1)
 }
 
@@ -78,6 +78,42 @@ export function titleFor(view, anchor) {
 /** Evento que dura um dia inteiro ou mais: vai para a faixa do topo. */
 export function isAllDay(ev) {
   return new Date(ev.ends_at) - new Date(ev.starts_at) >= DAY_MS
+}
+
+/** "6 – 12 de dez. de 2026": a semana exata, para a lista (sem a grade, o mês não basta). */
+export function weekRangeLabel(anchor) {
+  const [a, , , , , , b] = weekDays(anchor)
+  const month = (d) => d.toLocaleDateString('pt-BR', { month: 'short' })
+  if (a.getFullYear() !== b.getFullYear()) {
+    return `${a.getDate()} de ${month(a)} de ${a.getFullYear()} – ${b.getDate()} de ${month(b)} de ${b.getFullYear()}`
+  }
+  if (a.getMonth() !== b.getMonth()) return `${a.getDate()} de ${month(a)} – ${b.getDate()} de ${month(b)} de ${b.getFullYear()}`
+  return `${a.getDate()} – ${b.getDate()} de ${month(b)} de ${b.getFullYear()}`
+}
+
+/** Dias da semana que têm evento, com os eventos de cada um: a visão Lista. */
+export function agendaDays(events, anchor) {
+  return weekDays(anchor)
+    .map((day) => ({ day, events: eventsOnDay(events, day) }))
+    .filter((d) => d.events.length > 0)
+}
+
+/**
+ * Novo fim quando o início muda no formulário: mantém a duração que estava
+ * (sem isso, adiantar o início deixa o fim para trás e o envio falha).
+ * Entradas e saída no formato do datetime-local ("2026-12-09T14:00").
+ */
+export function followEnd(prevStart, prevEnd, nextStart) {
+  const toLocal = (d) => {
+    const pad = (n) => String(n).padStart(2, '0')
+    return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`
+  }
+  const next = new Date(nextStart)
+  if (Number.isNaN(next.getTime())) return prevEnd
+  const a = new Date(prevStart)
+  const b = new Date(prevEnd)
+  const duration = !Number.isNaN(a.getTime()) && !Number.isNaN(b.getTime()) && b > a ? b - a : 60 * 60 * 1000
+  return toLocal(new Date(next.getTime() + duration))
 }
 
 /** Eventos que tocam o dia, em ordem de início. */

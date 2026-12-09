@@ -520,6 +520,22 @@ export const IconPower = (p) => (
   </Svg>
 )
 
+/** Recolher/expandir o menu lateral: painel com a coluna do menu. */
+export const IconSidebar = (p) => (
+  <Svg {...p}>
+    <rect x="3.8" y="4.8" width="16.4" height="14.4" rx="2.6" />
+    <path d="M9.4 4.8v14.4" />
+  </Svg>
+)
+
+/** Sair da conta. */
+export const IconLogout = (p) => (
+  <Svg {...p}>
+    <path d="M14 4.8h3.6a2.4 2.4 0 0 1 2.4 2.4v9.6a2.4 2.4 0 0 1-2.4 2.4H14" />
+    <path d="M10 8.4 6.4 12l3.6 3.6M6.6 12H15" />
+  </Svg>
+)
+
 /** Menu (hambúrguer) — abre a navegação em telas estreitas. */
 export const IconMenu = (p) => (
   <Svg {...p}>

@@ -181,28 +181,19 @@
 
 /* ------------------------------------------------------------- responsivo --- */
 
+/* Até 900px o menu é uma gaveta por cima da página (aberta pelo ☰ do topo),
+   no mesmo corte do backoffice. O fundo escurece e fecha ao tocar. */
+.app__backdrop {
+  display: none;
+}
+
 @media (max-width: 900px) {
-  .sidebar {
-    --sidebar-w: 76px;
-  }
-  .sidebar__brand {
-    justify-content: center;
-    padding: 0 4px;
-  }
-  .logo {
-    height: 20px;
-  }
-  .nav-item__label,
-  .profile__info,
-  .profile__chevron {
-    display: none;
-  }
-  .nav-item {
-    justify-content: center;
-    padding: 0;
-  }
-  .profile {
-    justify-content: center;
+  .app__backdrop {
+    display: block;
+    position: fixed;
+    inset: 0;
+    z-index: 50;
+    background: rgba(16, 23, 56, 0.42);
   }
 }
 

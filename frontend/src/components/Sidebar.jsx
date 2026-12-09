@@ -1,17 +1,25 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { NavLink } from 'react-router-dom'
 
 import { listClasses } from '../api/classes.js'
 import { hasPortugueseClass } from '../lib/fluencyAccess.js'
 import Logo from './Logo.jsx'
 import ProfileAvatar from './ProfileAvatar.jsx'
+import { IconClose, IconLogout, IconSidebar } from './icons/Icons.jsx'
 import { coordinatorMenu, directorMenu, menu, studentMenu } from '../data/mock.js'
 import { useAuth } from '../hooks/useAuth.jsx'
 import { useRole } from '../hooks/useRole.jsx'
 import './Sidebar.css'
 
-/** Menu lateral — itens e perfil mudam por papel da sessão. */
-export default function Sidebar() {
+/**
+ * Menu lateral — itens e perfil mudam por papel da sessão.
+ *
+ * Acima de 900px fica fixo e pode ser recolhido para só os ícones (o nome do
+ * item continua no leitor de tela e aparece ao passar o mouse). Até 900px é
+ * uma gaveta aberta pelo ☰ do topo, como no backoffice: o conteúdo usa a
+ * largura toda em vez de perder uma coluna de ícones sem nome.
+ */
+export default function Sidebar({ collapsed, onToggleCollapsed, open, onClose }) {
   const { isCoordinator, isStudent, isDirector, basePath } = useRole()
   const { user, logout } = useAuth()
   const fluencyEnabled = import.meta.env.VITE_FLUENCY_ENABLED === 'true' || !import.meta.env.PROD
@@ -24,6 +32,7 @@ export default function Sidebar() {
   // chegarem (ou se falharem), o item fica oculto.
   const [hasPortuguese, setHasPortuguese] = useState(false)
   const needsClasses = fluencyEnabled && raw.some((item) => item.id === 'fluencia')
+  const closeRef = useRef(null)
 
   useEffect(() => {
     if (!needsClasses) return undefined
@@ -34,17 +43,30 @@ export default function Sidebar() {
     return () => ctrl.abort()
   }, [needsClasses, user?.id])
 
+  // Gaveta aberta: o foco entra nela (o teclado não fica preso atrás do fundo).
+  useEffect(() => {
+    if (open) closeRef.current?.focus()
+  }, [open])
+
   const showFluency = fluencyEnabled && hasPortuguese
   const items = showFluency ? raw : raw.filter((item) => item.id !== 'fluencia')
   const displayName = user?.name || ''
   const homeTo = basePath || '/'
+  const tip = (label) => (collapsed ? label : undefined)
 
   return (
-    <aside className="sidebar">
+    <aside
+      id="app-sidebar"
+      className={`sidebar${collapsed ? ' sidebar--collapsed' : ''}${open ? ' sidebar--open' : ''}`}
+      aria-label="Menu"
+    >
       <div className="sidebar__brand">
-        <NavLink to={homeTo} aria-label="Início">
+        <NavLink to={homeTo} aria-label="Início" className="sidebar__logo">
           <Logo />
         </NavLink>
+        <button ref={closeRef} type="button" className="sidebar__iconbtn sidebar__close" aria-label="Fechar menu" onClick={onClose}>
+          <IconClose aria-hidden="true" />
+        </button>
       </div>
 
       <nav className="sidebar__nav" aria-label="Navegação principal">
@@ -53,6 +75,7 @@ export default function Sidebar() {
             <li key={id}>
               <NavLink
                 to={to}
+                title={tip(label)}
                 end={to === '/' || to === '/coordenador' || to === '/aluno' || to === '/diretor'}
                 className={({ isActive }) =>
                   `nav-item${isActive ? ' nav-item--active' : ''}`
@@ -73,6 +96,17 @@ export default function Sidebar() {
       </nav>
 
       <div className="sidebar__footer">
+        <button
+          type="button"
+          className="nav-item sidebar__collapse"
+          aria-controls="app-sidebar"
+          aria-expanded={!collapsed}
+          title={tip('Expandir menu')}
+          onClick={onToggleCollapsed}
+        >
+          <span className="nav-item__icon"><IconSidebar aria-hidden="true" /></span>
+          <span className="nav-item__label">{collapsed ? 'Expandir menu' : 'Recolher menu'}</span>
+        </button>
         <div className="profile">
           <ProfileAvatar name={displayName} userId={user?.id} editable={!isStudent} />
           <span className="profile__info">
@@ -82,6 +116,10 @@ export default function Sidebar() {
             </button>
           </span>
         </div>
+        {/* Recolhido, o "Sair" do perfil some: vira ícone para não exigir expandir. */}
+        <button type="button" className="nav-item sidebar__logout" title="Sair" aria-label="Sair" onClick={() => logout()}>
+          <span className="nav-item__icon"><IconLogout aria-hidden="true" /></span>
+        </button>
       </div>
     </aside>
   )

@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { useLocation, useNavigate } from 'react-router-dom'
 import {
   IconBell,
+  IconMenu,
   IconSearch,
   IconSparkles,
 } from './icons/Icons.jsx'
@@ -16,7 +17,7 @@ import './Topbar.css'
 /**
  * Header fixo: busca global (Biblioteca), créditos de IA e notificações.
  */
-export default function Topbar() {
+export default function Topbar({ menuOpen = false, onOpenMenu }) {
   const navigate = useNavigate()
   const { pathname, search } = useLocation()
   const { href } = useRole()
@@ -54,6 +55,16 @@ export default function Topbar() {
 
   return (
     <header className="topbar">
+      <button
+        type="button"
+        className="topbar__menu"
+        aria-label="Abrir menu"
+        aria-expanded={menuOpen}
+        aria-controls="app-sidebar"
+        onClick={onOpenMenu}
+      >
+        <IconMenu aria-hidden="true" />
+      </button>
       <form className="search" onSubmit={submit} role="search">
         <IconSearch className="search__icon" />
         <input

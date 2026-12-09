@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 
-import { isAllDay, layoutDay, monthGrid, rangeFor, shift, titleFor, weekDays } from './calendarGrid.js'
+import { agendaDays, followEnd, isAllDay, layoutDay, monthGrid, rangeFor, shift, titleFor, weekDays, weekRangeLabel } from './calendarGrid.js'
 
 const iso = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
 const at = (y, m, d, h = 0, min = 0) => new Date(y, m - 1, d, h, min).toISOString()
@@ -56,4 +56,33 @@ test('layoutDay posiciona pelo horário e separa sobrepostos em colunas', () => 
 test('isAllDay separa eventos de 24h ou mais', () => {
   assert.equal(isAllDay({ starts_at: at(2026, 11, 20), ends_at: at(2026, 11, 21) }), true)
   assert.equal(isAllDay({ starts_at: at(2026, 11, 20, 9), ends_at: at(2026, 11, 20, 10) }), false)
+})
+
+test('lista usa o mesmo intervalo e passo da semana', () => {
+  const anchor = new Date(2026, 11, 9)
+  assert.deepEqual(rangeFor('list', anchor), rangeFor('week', anchor))
+  assert.equal(iso(shift('list', anchor, 1)), '2026-12-16')
+})
+
+test('weekRangeLabel dá a semana exata, cruzando mês e ano', () => {
+  assert.equal(weekRangeLabel(new Date(2026, 11, 9)), '6 – 12 de dez. de 2026')
+  assert.equal(weekRangeLabel(new Date(2026, 11, 1)), '29 de nov. – 5 de dez. de 2026')
+  assert.equal(weekRangeLabel(new Date(2026, 11, 31)), '27 de dez. de 2026 – 2 de jan. de 2027')
+})
+
+test('agendaDays traz só os dias com evento, em ordem', () => {
+  const events = [
+    { id: 'b', starts_at: at(2026, 12, 10, 14), ends_at: at(2026, 12, 10, 15) },
+    { id: 'a', starts_at: at(2026, 12, 10, 8), ends_at: at(2026, 12, 10, 9) },
+    { id: 'c', starts_at: at(2026, 12, 7, 8), ends_at: at(2026, 12, 7, 9) },
+  ]
+  const days = agendaDays(events, new Date(2026, 11, 9))
+  assert.deepEqual(days.map((d) => iso(d.day)), ['2026-12-07', '2026-12-10'])
+  assert.deepEqual(days[1].events.map((e) => e.id), ['a', 'b'])
+})
+
+test('followEnd mantém a duração quando o início muda', () => {
+  assert.equal(followEnd('2026-12-09T08:00', '2026-12-09T09:30', '2026-12-09T14:00'), '2026-12-09T15:30')
+  assert.equal(followEnd('', '', '2026-12-09T14:00'), '2026-12-09T15:00')
+  assert.equal(followEnd('2026-12-09T08:00', '2026-12-09T09:00', ''), '2026-12-09T09:00')
 })

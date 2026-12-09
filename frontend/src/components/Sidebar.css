@@ -21,8 +21,36 @@
   height: var(--header-h);
   display: flex;
   align-items: center;
+  justify-content: space-between;
+  gap: 8px;
   padding: 0 24px;
   flex: 0 0 auto;
+}
+
+.sidebar__iconbtn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 44px;
+  height: 44px;
+  border-radius: var(--r-md);
+  background: transparent;
+  color: var(--text-muted);
+}
+
+.sidebar__iconbtn:hover {
+  background: #f7f6fc;
+  color: var(--text-strong);
+}
+
+.sidebar__iconbtn svg {
+  width: 20px;
+  height: 20px;
+}
+
+/* Fechar só existe na gaveta. */
+.sidebar__close {
+  display: none;
 }
 
 .logo {
@@ -97,6 +125,30 @@
   border-top: 1px solid var(--border-soft);
 }
 
+/* No app o rodapé tem também o "Recolher menu" (o backoffice usa só o perfil). */
+.app .sidebar__footer {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 8px 0 22px;
+}
+
+.sidebar__collapse {
+  color: var(--text-muted);
+  background: transparent;
+}
+
+.sidebar__logout {
+  display: none;
+  background: transparent;
+  color: var(--text-muted);
+}
+
+.sidebar__collapse:hover,
+.sidebar__logout:hover {
+  color: var(--text-strong);
+}
+
 .profile {
   width: 100%;
   display: flex;
@@ -154,4 +206,93 @@
   height: 16px;
   flex: 0 0 16px;
   color: #a8adbe;
+}
+
+/* --------------------------------------------- recolhido (desktop) ---- */
+
+/* Sem animação de largura: ela reagia a qualquer recálculo do layout (não só
+   ao recolher) e o menu aparecia espremido por um instante. */
+@media (min-width: 901px) {
+  .sidebar--collapsed {
+    --sidebar-w: 76px;
+  }
+
+  .sidebar--collapsed .sidebar__brand {
+    justify-content: center;
+    padding: 0 4px;
+  }
+
+  .sidebar--collapsed .logo {
+    height: 20px;
+  }
+
+  .sidebar--collapsed .nav-item {
+    justify-content: center;
+    padding: 0;
+  }
+
+  /* O nome sai da tela, não do leitor de tela (display:none tirava o nome
+     acessível do link); ao passar o mouse aparece pelo title. */
+  .sidebar--collapsed .nav-item__label {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+
+  .sidebar--collapsed .profile {
+    justify-content: center;
+  }
+
+  .sidebar--collapsed .profile__info {
+    display: none;
+  }
+
+  .sidebar--collapsed .sidebar__logout {
+    display: flex;
+  }
+}
+
+/* ------------------------------------------------- gaveta (≤ 900px) ---- */
+
+@media (max-width: 900px) {
+  .app > .sidebar {
+    position: fixed;
+    top: 0;
+    left: 0;
+    z-index: 60;
+    --sidebar-w: min(280px, 85vw);
+    transform: translateX(-100%);
+    visibility: hidden;
+    transition: transform 0.2s ease, visibility 0s linear 0.2s;
+  }
+
+  .app > .sidebar--open {
+    transform: translateX(0);
+    visibility: visible;
+    transition: transform 0.2s ease;
+    box-shadow: 0 24px 64px rgba(16, 23, 56, 0.28);
+  }
+
+  .app .sidebar__brand {
+    padding: 0 12px 0 24px;
+  }
+
+  .sidebar__close {
+    display: inline-flex;
+  }
+
+  /* Na gaveta não há o que recolher. */
+  .sidebar__collapse {
+    display: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .app > .sidebar,
+  .app > .sidebar--open {
+    transition: none;
+  }
 }
