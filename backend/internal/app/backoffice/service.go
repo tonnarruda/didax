@@ -42,6 +42,10 @@ type Deps struct {
 	Topups  ports.AnthropicTopups
 	// Qualidade da IA (F2-10). Opcional: sem ele a rota falha.
 	AIContent ports.AIContentReader
+	// Módulos por escola (SPEC-022). Opcionais: sem Modules a troca falha;
+	// sem ModuleCounts a confirmação mostra zero.
+	Modules      ports.SchoolModulesWriter
+	ModuleCounts ports.ModuleContentCounter
 }
 
 // Service executa as operações do operador.
@@ -62,6 +66,8 @@ type Service struct {
 	credits   *appcredits.Service
 	topups    ports.AnthropicTopups
 	aiContent ports.AIContentReader
+	modules   ports.SchoolModulesWriter
+	modCounts ports.ModuleContentCounter
 }
 
 // New monta o serviço.
@@ -78,16 +84,33 @@ func New(d Deps) *Service {
 		operators: d.Operators, audit: d.Audit, sessions: d.Sessions, auth: d.Auth,
 		usage: d.Usage, expiring: d.Expiring, aiContent: d.AIContent,
 		credits: d.Credits, topups: d.Topups,
+		modules: d.Modules, modCounts: d.ModuleCounts,
 	}
 }
 
-// CreateSchool cadastra uma escola ativa com o cadastro completo (SC-01, BO-11).
+// CreateSchool cadastra uma escola ativa com o cadastro completo (SC-01,
+// BO-11). Nasce no Essencial (SPEC-022 MD-05).
 func (s *Service) CreateSchool(ctx context.Context, id string, p school.Profile) (*school.School, error) {
+	return s.CreateSchoolWithPackage(ctx, id, p, school.PackageEssencial)
+}
+
+// CreateSchoolWithPackage é CreateSchool com os módulos de um pacote (MD-05).
+// Pacote vazio vale Essencial.
+func (s *Service) CreateSchoolWithPackage(ctx context.Context, id string, p school.Profile, pkg string) (*school.School, error) {
+	if pkg == "" {
+		pkg = school.PackageEssencial
+	}
+	mods, ok := school.PackageModules(pkg)
+	if !ok {
+		return nil, lessonplan.Invalid("pacote desconhecido: "+pkg,
+			lessonplan.FieldError{Field: "package", Reason: "invalid"})
+	}
 	now := s.clock.Now()
 	sc, err := school.New(id, p.Name, now)
 	if err != nil {
 		return nil, err
 	}
+	sc.Modules = mods
 	if err := sc.ApplyProfile(p, now); err != nil {
 		return nil, err
 	}

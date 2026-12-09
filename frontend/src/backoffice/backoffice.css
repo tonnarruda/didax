@@ -1979,3 +1979,39 @@ circle.bo__slice { fill: none; }
     content: none;
   }
 }
+
+/* Módulos da escola (SPEC-022 MD-41): mesmo cartão da configuração de créditos. */
+.bo__modules {
+  max-width: 720px;
+  gap: 12px;
+}
+.bo__modules-packages {
+  align-self: flex-start;
+  flex-wrap: wrap;
+}
+.bo__modules-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+}
+.bo__modules-item {
+  padding: 10px 0;
+}
+.bo__modules-item + .bo__modules-item {
+  border-top: 1px solid var(--border);
+}
+.bo__modules-item input {
+  margin-top: 3px;
+}
+.bo__modules-warn {
+  display: block;
+  margin-top: 4px;
+  color: var(--danger, #b42318);
+  font-size: 12.5px;
+}
+.bo__modules-cell {
+  max-width: 220px;
+  font-size: 12.5px;
+}

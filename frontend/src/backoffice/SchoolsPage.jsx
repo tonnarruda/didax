@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
 
 import { IconPencil, IconPower } from '../components/icons/Icons.jsx'
@@ -6,15 +6,17 @@ import Pagination from '../components/Pagination.jsx'
 import { usePagination } from '../hooks/usePagination.js'
 import { listSchools, setSchoolStatus } from './api.js'
 import { Tip, useConfirm } from './Confirm.jsx'
-import { SCHOOL_STATUS_LABEL, formatCNPJ, schoolStatusConfirm } from './format.js'
+import { MODULES, SCHOOL_STATUS_LABEL, filterSchoolsByModule, formatCNPJ, modulesSummary, schoolStatusConfirm } from './format.js'
 
 /** Lista de escolas com contagens (BO-04). */
 export default function SchoolsPage() {
   const [schools, setSchools] = useState(null)
   const [error, setError] = useState('')
   const [busyId, setBusyId] = useState('')
+  // Filtro por módulo (SPEC-022 MD-44): '' todas, 'essencial' só o Essencial.
+  const [moduleFilter, setModuleFilter] = useState('')
   const confirm = useConfirm()
-  const pager = usePagination(schools ?? [])
+  const pager = usePagination(useMemo(() => filterSchoolsByModule(schools ?? [], moduleFilter), [schools, moduleFilter]), moduleFilter)
 
   const load = useCallback(() => {
     listSchools()
@@ -53,6 +55,20 @@ export default function SchoolsPage() {
       {schools === null && !error && <p className="bo__muted">Carregando…</p>}
       {schools?.length === 0 && <p className="bo__empty">Nenhuma escola cadastrada. Comece por “Nova escola”.</p>}
       {schools?.length > 0 && (
+        <div className="bo__filters">
+          <select className="select bo__panel-select" aria-label="Filtrar por módulo" value={moduleFilter} onChange={(e) => setModuleFilter(e.target.value)}>
+            <option value="">Todos os módulos</option>
+            {MODULES.map((m) => (
+              <option key={m.id} value={m.id}>
+                Com {m.label}
+              </option>
+            ))}
+            <option value="essencial">Só o Essencial</option>
+          </select>
+        </div>
+      )}
+      {schools?.length > 0 && pager.total === 0 && <p className="bo__empty">Nenhuma escola com esse filtro.</p>}
+      {schools?.length > 0 && pager.total > 0 && (
         <div className="bo__tablewrap">
           <table className="bo__table bo__table--cards" aria-label="Escolas">
             <thead>
@@ -60,6 +76,7 @@ export default function SchoolsPage() {
                 <th>Escola</th>
                 <th>Cidade</th>
                 <th>Status</th>
+                <th>Módulos</th>
                 <th className="num">Alunos</th>
                 <th className="num">Ativos</th>
                 <th className="num">Aguardando senha</th>
@@ -79,6 +96,9 @@ export default function SchoolsPage() {
                   <td data-label="Cidade">{s.address?.city ? `${s.address.city}/${s.address.uf}` : <span className="bo__muted">—</span>}</td>
                   <td data-label="Status">
                     <StatusPill status={s.status} labels={SCHOOL_STATUS_LABEL} />
+                  </td>
+                  <td data-label="Módulos" className="bo__modules-cell">
+                    {modulesSummary(s.modules)}
                   </td>
                   <td className="num" data-label="Alunos">{s.students}</td>
                   <td className="num" data-label="Ativos">{s.active}</td>

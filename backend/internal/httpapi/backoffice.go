@@ -75,6 +75,8 @@ type schoolResponse struct {
 	Disabled  int         `json:"disabled"`
 	Students  int         `json:"students"`
 	Classes   int         `json:"classes"`
+	// Modules são os módulos ligados, sempre explícitos (SPEC-022 MD-44).
+	Modules []string `json:"modules"`
 }
 
 type schoolProfileRequest struct {
@@ -84,6 +86,8 @@ type schoolProfileRequest struct {
 	CNPJ      string      `json:"cnpj"`
 	Address   addressJSON `json:"address"`
 	Contact   contactJSON `json:"contact"`
+	// Package é o pacote de módulos da escola nova (MD-05); vazio = Essencial.
+	Package string `json:"package,omitempty"`
 }
 
 func (r schoolProfileRequest) profile() school.Profile {
@@ -201,6 +205,7 @@ func (s *Server) registerBackoffice(mux *http.ServeMux) {
 	mux.HandleFunc("POST /v1/backoffice/users/{id}/enable", s.operatorOnly(s.boUserStatus(domainid.StatusActive)))
 	mux.HandleFunc("GET /v1/backoffice/audit", s.operatorOnly(s.boAudit))
 	s.registerBackofficeCredits(mux)
+	s.registerBackofficeModules(mux)
 	s.registerBackofficeOps(mux)
 }
 
@@ -312,6 +317,7 @@ func toSchoolResponse(st backoffice.SchoolStats) schoolResponse {
 		Status:  string(sc.Status), CreatedAt: sc.CreatedAt.UTC(),
 		Users: st.Users, Pending: st.Pending, Active: st.Active, Disabled: st.Disabled,
 		Students: st.Students, Classes: st.Classes,
+		Modules: modulesToStrings(sc.EnabledModules()),
 	}
 }
 
@@ -349,7 +355,7 @@ func (s *Server) boCreateSchool(w http.ResponseWriter, r *http.Request) {
 		s.writeError(w, r, err)
 		return
 	}
-	sc, err := s.backoffice.CreateSchool(r.Context(), req.ID, req.profile())
+	sc, err := s.backoffice.CreateSchoolWithPackage(r.Context(), req.ID, req.profile(), req.Package)
 	if err != nil {
 		s.writeError(w, r, err)
 		return

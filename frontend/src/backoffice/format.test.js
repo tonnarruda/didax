@@ -43,6 +43,10 @@ import {
   validSchoolId,
   validateProfile,
   formatUptime,
+  filterSchoolsByModule,
+  modulesConfirm,
+  modulesSummary,
+  packageOf,
 } from './format.js'
 
 test('validSchoolId segue SC-01', () => {
@@ -152,7 +156,7 @@ test('profilePayload manda só dígitos e profileFromSchool aplica máscara', ()
 test('schoolStatusConfirm diz o impacto de desativar', () => {
   assert.deepEqual(schoolStatusConfirm({ name: 'Piloto', status: 'active', users: 120 }), {
     title: 'Desativar escola',
-    message: '120 pessoas perdem o acesso a Piloto até você reativar. Sessões abertas expiram em até 15 minutos.',
+    message: '120 pessoas perdem o acesso a Piloto até você reativar. Quem estiver usando é desconectado em até 1 minuto.',
     confirmLabel: 'Desativar',
     tone: 'danger',
   })
@@ -464,4 +468,36 @@ test('formatUptime', () => {
   assert.equal(formatUptime(5 * 3600 + 12 * 60), '5 h 12 min')
   assert.equal(formatUptime(3 * 86400 + 4 * 3600 + 59), '3 d 4 h')
   assert.equal(formatUptime(-5), '0 min')
+})
+
+test('módulos: pacote que bate, resumo e confirmação só ao desligar (SPEC-022)', () => {
+  const packages = { essencial: [], escola_privada: ['engajamento', 'familia'], prefeitura: ['engajamento'], completo: ['engajamento', 'familia', 'vida_escolar', 'fluencia'] }
+  assert.equal(packageOf(['familia', 'engajamento'], packages), 'escola_privada')
+  assert.equal(packageOf([], packages), 'essencial')
+  assert.equal(packageOf(['fluencia'], packages), null)
+  assert.equal(modulesSummary([]), 'Só o Essencial')
+  assert.equal(modulesSummary(['fluencia', 'engajamento']), 'Engajamento, Fluência')
+
+  assert.equal(modulesConfirm('Piloto', ['familia'], ['familia', 'fluencia']), null)
+  const c = modulesConfirm('Piloto', ['engajamento', 'familia'], ['familia'], { materials: 38, quizzes: 12, open_live_sessions: 1 }, 60)
+  assert.equal(c.title, 'Desligar Engajamento?')
+  assert.equal(c.tone, 'danger')
+  assert.equal(
+    c.message,
+    'Engajamento: 38 materiais e 12 quizzes ficam ocultos; 1 partida ao vivo aberta para de responder. Nada é apagado: religar devolve tudo. Pode levar até 1 minuto para valer em todas as telas de Piloto.',
+  )
+  const two = modulesConfirm('Piloto', ['familia', 'fluencia'], [], { guardian_links: 0, fluency_tasks: 1 })
+  assert.equal(two.title, 'Desligar 2 módulos?')
+  assert.match(two.message, /Nenhum responsável com acesso ao portal\. Fluência: 1 tarefa de fluência fica oculta\./)
+})
+
+test('módulos: filtro da lista de escolas (SPEC-022 MD-44)', () => {
+  const list = [
+    { id: 'a', modules: ['engajamento', 'familia'] },
+    { id: 'b', modules: [] },
+    { id: 'c', modules: ['fluencia'] },
+  ]
+  assert.deepEqual(filterSchoolsByModule(list, '').map((s) => s.id), ['a', 'b', 'c'])
+  assert.deepEqual(filterSchoolsByModule(list, 'familia').map((s) => s.id), ['a'])
+  assert.deepEqual(filterSchoolsByModule(list, 'essencial').map((s) => s.id), ['b'])
 })

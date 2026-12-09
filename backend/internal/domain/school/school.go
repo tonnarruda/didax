@@ -64,9 +64,12 @@ type School struct {
 	CreditsMode    CreditsMode
 	// Modules são os módulos pagos ligados (SPEC-022 MD-02). nil = escola
 	// gravada antes da SPEC-022 = todos; vazio = só o Essencial. Use HasModule.
-	Modules   []Module
-	CreatedAt time.Time
-	UpdatedAt time.Time
+	Modules []Module
+	// ModulesVersion sobe a cada troca de módulos pelo backoffice: duas abas
+	// abertas não se sobrescrevem (MD-40).
+	ModulesVersion int
+	CreatedAt      time.Time
+	UpdatedAt      time.Time
 }
 
 // ValidID confere o formato do ID da escola (SC-01).
