@@ -6,6 +6,8 @@ package notification
 import (
 	"strings"
 	"time"
+
+	"github.com/tonnarruda/didax/backend/internal/domain/school"
 )
 
 // Kind é o tipo do aviso.
@@ -21,6 +23,15 @@ const (
 	KindRecurrentDifficulty Kind = "recurrent_difficulty"
 	KindInterventionDone    Kind = "intervention_done"
 )
+
+// kindModules liga o tipo de aviso ao módulo pago que o produz (SPEC-022
+// MD-25). Tipo fora do mapa é do núcleo. Os avisos de hoje são todos do
+// núcleo; um aviso de módulo (ex.: frequência baixa, de Vida escolar) entra
+// aqui e some sozinho do sino da escola sem o módulo.
+var kindModules = map[Kind]school.Module{}
+
+// Module devolve o módulo do tipo de aviso; vazio para o núcleo.
+func (k Kind) Module() school.Module { return kindModules[k] }
 
 // Notification é um aviso gravado para uma pessoa.
 type Notification struct {

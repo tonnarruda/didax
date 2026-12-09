@@ -112,6 +112,7 @@ func (s *Server) guardianPortal(w http.ResponseWriter, r *http.Request) {
 		s.writeError(w, r, err)
 		return
 	}
+	out.Modules = s.sessionModules(r, actorFrom(r.Context()).TenantID)
 	writeJSON(w, http.StatusOK, out)
 }
 

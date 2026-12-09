@@ -12,6 +12,7 @@ import (
 	"github.com/tonnarruda/didax/backend/internal/domain/correction"
 	domain "github.com/tonnarruda/didax/backend/internal/domain/gradebook"
 	"github.com/tonnarruda/didax/backend/internal/domain/lessonplan"
+	"github.com/tonnarruda/didax/backend/internal/domain/school"
 )
 
 // ReopenInfo é uma reabertura, para a tela.
@@ -163,6 +164,12 @@ func (s *Service) Reopen(ctx context.Context, actor lessonplan.Actor, classID, s
 
 // ensureOpen recusa mexer em período fechado (BL-07).
 func (s *Service) ensureOpen(ctx context.Context, tenantID, classID, subject, periodID string) error {
+	// Sem Vida escolar ninguém reabre período (as rotas do boletim são do
+	// módulo): o fechamento antigo não pode travar notas para sempre. Ele
+	// continua gravado e volta a valer se o módulo for religado (SPEC-022).
+	if !school.ModuleEnabled(ctx, school.ModuleVidaEscolar) {
+		return nil
+	}
 	c, err := s.repo.GetClosure(ctx, tenantID, classID, subject, periodID)
 	if lessonplan.CodeOf(err) == lessonplan.CodeNotFound {
 		return nil

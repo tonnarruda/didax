@@ -51,10 +51,11 @@ const TABS = [
   { id: 'resources', label: 'Recursos', module: 'engajamento' },
   { id: 'students', label: 'Alunos', staffOnly: true },
   { id: 'grades', label: 'Notas' },
-  { id: 'boletim', label: 'Boletim', staffOnly: true },
+  // Boletim e frequência: módulo Vida escolar (SPEC-022 MD-34).
+  { id: 'boletim', label: 'Boletim', staffOnly: true, module: 'vida_escolar' },
   { id: 'desempenho', label: 'Desempenho', staffOnly: true },
   { id: 'ai', label: 'Uso de IA', staffOnly: true },
-  { id: 'attendance', label: 'Frequência' },
+  { id: 'attendance', label: 'Frequência', module: 'vida_escolar' },
 ]
 
 const kindLabel = (kind) => assessmentKinds.find((k) => k.value === kind)?.label ?? ''
@@ -80,6 +81,7 @@ export default function ClassDetailPage() {
   const tabs = filterByModule(TABS.filter((t) => !(t.staffOnly && isStudent)), user)
   const tab = tabs.some((t) => t.id === rawTab) || !TABS.some((t) => t.id === rawTab) ? rawTab : 'overview'
   const engagement = hasModule(user, Module.engajamento)
+  const schoolLife = hasModule(user, Module.vidaEscolar)
 
   const { data: klass, error, loading, reload, setData } = useAsync(
     (signal) => getClass(id, signal),
@@ -98,7 +100,7 @@ export default function ClassDetailPage() {
     error: attendanceError,
     loading: attendanceLoading,
     reload: reloadAttendance,
-  } = useAsync((signal) => listAttendance(id, signal), { deps: [id] })
+  } = useAsync((signal) => (schoolLife ? listAttendance(id, signal) : Promise.resolve({ items: [] })), { deps: [id, schoolLife] })
 
   // Só as da turma, filtradas na API (F1-05): antes vinham as da escola toda,
   // com questões e gabaritos, e o navegador descartava as outras turmas.
@@ -407,7 +409,7 @@ export default function ClassDetailPage() {
               </header>
               <div className="class-overview">
                 {isStudent ? (
-                  <div className="class-overview__stat">
+                  schoolLife && <div className="class-overview__stat">
                     <strong>{ownAttendance(attendance?.items, user?.id).percent ?? '—'}{ownAttendance(attendance?.items, user?.id).percent != null ? '%' : ''}</strong>
                     <span>de frequência nesta disciplina</span>
                   </div>

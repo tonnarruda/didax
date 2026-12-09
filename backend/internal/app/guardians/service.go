@@ -33,6 +33,7 @@ import (
 	"github.com/tonnarruda/didax/backend/internal/domain/guardian"
 	domainid "github.com/tonnarruda/didax/backend/internal/domain/identity"
 	"github.com/tonnarruda/didax/backend/internal/domain/lessonplan"
+	"github.com/tonnarruda/didax/backend/internal/domain/school"
 	"github.com/tonnarruda/didax/backend/internal/domain/term"
 	"github.com/tonnarruda/didax/backend/internal/pkg/sys"
 	"github.com/tonnarruda/didax/backend/internal/ports"
@@ -408,6 +409,8 @@ type PortalStudent struct {
 type PortalView struct {
 	Sections []string        `json:"sections"`
 	Students []PortalStudent `json:"students"`
+	// Modules são os módulos da escola (SPEC-022 MD-15); a API preenche.
+	Modules []string `json:"modules"`
 }
 
 func (s *Service) requireGuardian(actor lessonplan.Actor) error {
@@ -459,7 +462,11 @@ func (s *Service) Portal(ctx context.Context, actor lessonplan.Actor) (*PortalVi
 	if err := s.requireGuardian(actor); err != nil {
 		return nil, err
 	}
-	out := &PortalView{Sections: []string{guardian.SectionReportCard, guardian.SectionActivities, guardian.SectionGrades}, Students: []PortalStudent{}}
+	out := &PortalView{Sections: []string{guardian.SectionReportCard, guardian.SectionActivities, guardian.SectionGrades}, Students: []PortalStudent{}, Modules: []string{}}
+	// Sem Vida escolar o boletim não é seção do portal (SPEC-022 MD-15).
+	if !school.ModuleEnabled(ctx, school.ModuleVidaEscolar) {
+		out.Sections = []string{guardian.SectionActivities, guardian.SectionGrades}
+	}
 	students, _, err := s.activeStudents(ctx, actor)
 	if err != nil {
 		return nil, err

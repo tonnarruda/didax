@@ -11,6 +11,8 @@ export function loginErrorMessage(err) {
       return 'Sua conta está desativada. Procure a escola.'
     case 'school_suspended':
       return 'O acesso da sua escola está desativado no momento. Procure a escola.'
+    case 'guardian_portal_unavailable':
+      return 'O portal dos responsáveis não está disponível para esta escola. Procure a escola.'
     case 'rate_limited':
       return 'Muitas tentativas com senha errada. Aguarde alguns minutos e tente de novo.'
     case 'validation_failed':
