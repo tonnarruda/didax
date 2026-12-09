@@ -1990,7 +1990,6 @@ circle.bo__slice { fill: none; }
   font-weight: var(--w-semibold);
 }
 
-<<<<<<< HEAD
 /* Uso justo de IA (SPEC-022 UJ-02): quem passou do limite salta na lista. */
 .bo__row--alert > td {
   background: var(--danger-bg, #fef3f2);
@@ -2005,7 +2004,8 @@ circle.bo__slice { fill: none; }
 }
 .bo__fairuse-limit {
   max-width: 480px;
-=======
+}
+
 /* Planos (SPEC-022): cartões lado a lado, do menor para o maior plano. A
    altura acompanha o conteúdo; os títulos e os blocos ficam alinhados por
    linha da grade. */
@@ -2115,5 +2115,4 @@ circle.bo__slice { fill: none; }
   .bo__plan {
     padding: 20px 16px;
   }
->>>>>>> feat/022-a6-pr7-limite-professores
 }
