@@ -4,7 +4,7 @@ import { expect, test, type Page } from '@playwright/test'
 import { describe, it } from '@serenity-js/playwright-test'
 
 import { Backoffice } from './screenplay/Backoffice'
-import { BACKOFFICE_ROUTES, BackofficeApi, DASHBOARD_KEYS, IMPORT_KEYS, MODULES_KEYS, OPERATOR, SCHOOL_KEYS } from './screenplay/mock/BackofficeApi'
+import { BACKOFFICE_ROUTES, BackofficeApi, DASHBOARD_KEYS, FAIR_USE_KEYS, IMPORT_KEYS, MODULES_KEYS, OPERATOR, SCHOOL_KEYS } from './screenplay/mock/BackofficeApi'
 
 const TURMAS = 'codigo;nome;professor\n5A;5º ano A;marcia@escola.com\n'
 const USUARIOS = 'papel;nome;email;usuario;turmas\nprofessor;Márcia Lima;marcia@escola.com;;\naluno;Ana Souza;;;5A\n'
@@ -646,6 +646,7 @@ const backofficeGo = [
   readFileSync(resolve(__dirname, '../../backend/internal/httpapi/backoffice.go'), 'utf8'),
   readFileSync(resolve(__dirname, '../../backend/internal/httpapi/dashboard.go'), 'utf8'),
   readFileSync(resolve(__dirname, '../../backend/internal/httpapi/backoffice_modules.go'), 'utf8'),
+  readFileSync(resolve(__dirname, '../../backend/internal/httpapi/backoffice_fairuse.go'), 'utf8'),
 ].join('\n')
 const dashboardGo = readFileSync(resolve(__dirname, '../../backend/internal/httpapi/dashboard.go'), 'utf8')
 
@@ -668,6 +669,11 @@ test.describe('Contrato backoffice', () => {
     const mods = api.respond('GET', '/v1/backoffice/schools/sch_piloto/modules').json as Record<string, unknown>
     for (const key of MODULES_KEYS) {
       expect(mods).toHaveProperty(key)
+      expect(backofficeGo).toContain(`json:"${key}"`)
+    }
+    const fair = api.respond('GET', '/v1/backoffice/fair-use').json as Record<string, unknown>
+    for (const key of FAIR_USE_KEYS) {
+      expect(fair).toHaveProperty(key)
       expect(backofficeGo).toContain(`json:"${key}"`)
     }
     const dash = api.respond('GET', '/v1/backoffice/dashboard').json as Record<string, unknown>
@@ -805,5 +811,37 @@ describe('Backoffice · limite de professores (SPEC-022 PR 7)', () => {
     await expect(page.getByRole('row', { name: /Escola Piloto/ })).toContainText('1 / 1')
     await page.goto('/backoffice/escolas/sch_piloto/auditoria')
     await expect(page.getByRole('table')).toContainText('Mudou o limite de professores')
+  })
+})
+
+describe('Backoffice · uso justo de IA (SPEC-022 PR 8)', () => {
+  it('quem passou de US$ 15 no mês aparece no alerta com o custo por funcionalidade; o limite é configurável @critical', async ({ actor, page }) => {
+    const api = new BackofficeApi()
+    const person = (name: string, cost: number, features: [string, number][]) => ({
+      school_id: 'sch_piloto', school_name: 'Escola Piloto', user_id: `usr_${name}`, name, role: 'professor',
+      calls: 10, unpriced: 0, cost_micro_usd: cost,
+      features: features.map(([feature, c]) => ({ feature, calls: 5, cost_micro_usd: c })),
+    })
+    api.fairUsePeople = [
+      person('Prof Caro', 16_500_000, [['plano_gerar', 12_000_000], ['questoes', 4_500_000]]),
+      person('Prof Leve', 2_000_000, [['plano_gerar', 2_000_000]]),
+    ]
+    await api.install(page)
+    await actor.attemptsTo(Backoffice.logsIn(OPERATOR.email, OPERATOR.password))
+    await page.goto('/backoffice/creditos')
+    await page.getByRole('tab', { name: 'Uso Justo' }).click()
+
+    const alert = page.getByRole('region', { name: 'Acima do limite' })
+    await expect(alert).toContainText('Acima de US$ 15,00')
+    await expect(alert).toContainText('Prof Caro')
+    await expect(alert).toContainText('US$ 16,50')
+    await expect(alert).not.toContainText('Prof Leve')
+    await expect(page.getByRole('table', { name: 'Custo por pessoa' }).getByRole('row')).toHaveCount(3)
+
+    const form = page.getByRole('form', { name: 'Limite do alerta' })
+    await form.getByLabel('Custo real por pessoa no mês (US$)').fill('20')
+    await form.getByRole('button', { name: 'Salvar limite' }).click()
+    await expect(page.getByRole('status')).toHaveText('Limite do alerta salvo.')
+    await expect(alert).toContainText('Ninguém passou do limite neste mês.')
   })
 })

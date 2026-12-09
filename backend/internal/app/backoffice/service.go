@@ -51,6 +51,9 @@ type Deps struct {
 	LiveSessions LiveSessionEnder
 	// Notifications grava o aviso de limite de professores (LP-03). Opcional.
 	Notifications ports.NotificationStore
+	// FairUse guarda o limite do alerta de uso justo (SPEC-022 UJ-02).
+	// Opcional: sem ele vale o padrão e não dá para trocar.
+	FairUse ports.FairUseSettings
 }
 
 // LiveSessionEnder encerra as partidas ao vivo abertas de uma escola.
@@ -80,6 +83,7 @@ type Service struct {
 	modCounts     ports.ModuleContentCounter
 	live          LiveSessionEnder
 	notifications ports.NotificationStore
+	fairUse       ports.FairUseSettings
 }
 
 // New monta o serviço.
@@ -97,6 +101,7 @@ func New(d Deps) *Service {
 		usage: d.Usage, expiring: d.Expiring, aiContent: d.AIContent,
 		credits: d.Credits, topups: d.Topups,
 		modules: d.Modules, modCounts: d.ModuleCounts, live: d.LiveSessions, notifications: d.Notifications,
+		fairUse: d.FairUse,
 	}
 }
 

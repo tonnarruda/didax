@@ -1076,3 +1076,23 @@ export function parseTeacherLimit(text = '') {
 export function teachersBreakdown({ teachers_active: active = 0, teachers_pending: pending = 0 } = {}) {
   return `${active} ${active === 1 ? 'ativo' : 'ativos'} e ${pending} aguardando senha`
 }
+
+/* --- Uso justo de IA (SPEC-022 UJ-02) --------------------------------------- */
+
+/** "15" ou "15,5" → número em dólar; NaN se inválido ou fora de 1 a 10.000. */
+export function parseFairUseUSD(text = '') {
+  const n = parseUSD(text)
+  return Number.isFinite(n) && n >= 1 && n <= 10000 ? n : NaN
+}
+
+/** Pessoas acima do limite, do maior custo para o menor (a API já ordena). */
+export function fairUseOver(people = []) {
+  return people.filter((p) => p.over)
+}
+
+/** "Planos de aula US$ 12,00 · Questões US$ 4,50" (até 3 funcionalidades). */
+export function fairUseFeatures(features = [], max = 3) {
+  const shown = features.slice(0, max).map((f) => `${aiFeatureLabel(f.feature)} ${formatUSD(f.cost_micro_usd)}`)
+  const rest = features.length - max
+  return rest > 0 ? `${shown.join(' · ')} · +${rest}` : shown.join(' · ')
+}

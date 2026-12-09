@@ -23,7 +23,18 @@ export const BACKOFFICE_ROUTES = [
   'GET /v1/backoffice/schools/{id}/modules',
   'PATCH /v1/backoffice/schools/{id}/modules',
   'PATCH /v1/backoffice/schools/{id}/teacher-limit',
+  'GET /v1/backoffice/fair-use',
+  'PUT /v1/backoffice/fair-use/threshold',
 ] as const
+
+/** SPEC-022 UJ-02: GET /fair-use (boFairUseJSON). */
+export const FAIR_USE_KEYS = ['period', 'current', 'periods', 'threshold_micro_usd', 'cost_micro_usd', 'calls', 'people', 'schools'] as const
+
+type FairUsePerson = {
+  school_id: string; school_name: string; user_id: string; name: string; role: string
+  calls: number; unpriced: number; cost_micro_usd: number; over?: boolean
+  features: { feature: string; calls: number; cost_micro_usd: number }[]
+}
 
 export const SCHOOL_KEYS = ['id', 'name', 'legal_name', 'cnpj', 'address', 'contact', 'status', 'users', 'pending', 'active', 'students', 'classes', 'modules', 'teachers_active', 'teachers_pending', 'teacher_limit'] as const
 /** SPEC-022 MD-40: GET/PATCH /schools/{id}/modules (boModulesJSON). */
@@ -92,6 +103,10 @@ export class BackofficeApi {
   addUserCalls: Record<string, unknown>[] = []
   /** Painel servido em GET /dashboard; semeado pelo teste (formato do DTO). */
   dashboard: Record<string, unknown> = emptyDashboard()
+
+  /** Uso justo (UJ-02): pessoas com custo no mês e limite do alerta. */
+  fairUsePeople: FairUsePerson[] = []
+  fairUseThreshold = 15_000_000
 
   /** Corpos recebidos em POST/PATCH de escola — provam o que o formulário enviou. */
   schoolWrites: Record<string, unknown>[] = []
@@ -209,6 +224,26 @@ export class BackofficeApi {
   /** Módulos atuais da escola, para o teste conferir o que foi gravado. */
   modulesOf(id: string): string[] {
     return [...(this.schools.get(id)?.modules ?? [])]
+  }
+
+  private fairUseView() {
+    const people = this.fairUsePeople
+      .map((p) => ({ ...p, over: p.cost_micro_usd > this.fairUseThreshold }))
+      .sort((a, b) => b.cost_micro_usd - a.cost_micro_usd)
+    const bySchool = new Map<string, { school_id: string; school_name: string; calls: number; cost_micro_usd: number; people: number; over: number }>()
+    for (const p of people) {
+      const s = bySchool.get(p.school_id) ?? { school_id: p.school_id, school_name: p.school_name, calls: 0, cost_micro_usd: 0, people: 0, over: 0 }
+      s.calls += p.calls
+      s.cost_micro_usd += p.cost_micro_usd
+      s.people++
+      if (p.over) s.over++
+      bySchool.set(p.school_id, s)
+    }
+    return {
+      period: '2026-12', current: true, periods: ['2026-12', '2026-11'], threshold_micro_usd: this.fairUseThreshold,
+      cost_micro_usd: people.reduce((n, p) => n + p.cost_micro_usd, 0), calls: people.reduce((n, p) => n + p.calls, 0),
+      people, schools: [...bySchool.values()],
+    }
   }
 
   private log(action: string, school_id?: string, target?: string, detail?: string) {
@@ -372,6 +407,18 @@ export class BackofficeApi {
       user.status = m[2] === 'disable' ? 'disabled' : 'pending'
       this.log(m[2] === 'disable' ? 'usuario.desativar' : 'usuario.reativar', user.school, user.login)
       return this.json(200, { id: user.id, status: user.status })
+    }
+    // Página de créditos: o mínimo para abrir as abas (o consumo não é simulado).
+    if (method === 'GET' && path === '/v1/backoffice/credits') {
+      return this.json(200, { period: '2026-12', anthropic: { micro_usd_per_credit: 10_000, topups: [] } })
+    }
+    if (method === 'GET' && path === '/v1/backoffice/fair-use') return this.json(200, this.fairUseView())
+    if (method === 'PUT' && path === '/v1/backoffice/fair-use/threshold') {
+      const usd = body?.threshold_usd
+      if (typeof usd !== 'number' || usd < 1 || usd > 10000) return this.err(422, 'validation_failed', 'o limite do alerta deve ficar entre US$ 1 e US$ 10.000 por mês')
+      this.fairUseThreshold = Math.round(usd * 1e6)
+      this.log('uso_justo.limite', undefined, 'uso_justo')
+      return this.json(200, this.fairUseView())
     }
     if (method === 'GET' && path === '/v1/backoffice/audit') {
       const schoolId = url.searchParams.get('school_id')

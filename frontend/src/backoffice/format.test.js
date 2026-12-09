@@ -51,6 +51,9 @@ import {
   teachersTone,
   modulesSummary,
   packageOf,
+  fairUseFeatures,
+  fairUseOver,
+  parseFairUseUSD,
 } from './format.js'
 
 test('validSchoolId segue SC-01', () => {
@@ -520,4 +523,16 @@ test('limite de professores: rótulo, faixa e validação (SPEC-022 LP)', () => 
   assert.equal(parseTeacherLimit('100001'), null)
   assert.equal(teachersBreakdown({ teachers_active: 1, teachers_pending: 0 }), '1 ativo e 0 aguardando senha')
   assert.equal(teachersBreakdown({ teachers_active: 2, teachers_pending: 1 }), '2 ativos e 1 aguardando senha')
+})
+
+test('uso justo: limite em dólar, quem passou e resumo por funcionalidade (SPEC-022 UJ-02)', () => {
+  assert.equal(parseFairUseUSD('15'), 15)
+  assert.equal(parseFairUseUSD('15,50'), 15.5)
+  assert.ok(Number.isNaN(parseFairUseUSD('0,50')))
+  assert.ok(Number.isNaN(parseFairUseUSD('10001')))
+  assert.ok(Number.isNaN(parseFairUseUSD('abc')))
+  assert.deepEqual(fairUseOver([{ name: 'A', over: true }, { name: 'B', over: false }]).map((p) => p.name), ['A'])
+  const f = (feature, micro) => ({ feature, cost_micro_usd: micro })
+  assert.equal(fairUseFeatures([f('x', 12_000_000), f('y', 4_500_000)]), 'x US$ 12,00 · y US$ 4,50')
+  assert.equal(fairUseFeatures([f('a', 4e6), f('b', 3e6), f('c', 2e6), f('d', 1e6)]), 'a US$ 4,00 · b US$ 3,00 · c US$ 2,00 · +1')
 })

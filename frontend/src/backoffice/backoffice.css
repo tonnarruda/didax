@@ -2030,3 +2030,19 @@ circle.bo__slice { fill: none; }
   color: var(--danger, #b42318);
   font-weight: var(--w-semibold);
 }
+
+/* Uso justo de IA (SPEC-022 UJ-02): quem passou do limite salta na lista. */
+.bo__row--alert > td {
+  background: var(--danger-bg, #fef3f2);
+}
+.bo__fairuse-over {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.bo__fairuse-limit {
+  max-width: 480px;
+}
