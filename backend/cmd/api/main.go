@@ -337,6 +337,18 @@ func runWithContext(rootCtx context.Context) error {
 	if !ok {
 		return fmt.Errorf("repositório sem suporte a escolas")
 	}
+	// Módulos por escola (SPEC-022 MD-04): escola anterior ganha todos os
+	// módulos gravados. Falha não derruba a API: lista ausente já vale "todos".
+	if bf, ok := repo.(ports.SchoolModulesBackfill); ok {
+		auditLog, _ := repo.(ports.AuditLog)
+		migrated, err := backoffice.MigrateSchoolModules(rootCtx, bf, auditLog, clock, ids)
+		switch {
+		case err != nil:
+			log.Error("migração de módulos por escola falhou", slog.Any("err", err), slog.Int("migradas", len(migrated)))
+		case len(migrated) > 0:
+			log.Info("módulos por escola migrados", slog.Int("escolas", len(migrated)), slog.Any("ids", migrated))
+		}
+	}
 	// Créditos de IA por escola (SPEC-018). Escola nova nasce em modo sombra:
 	// a rota debita e registra, mas só bloqueia no modo ativo.
 	creditStore, okStore := repo.(ports.CreditStore)
@@ -691,6 +703,9 @@ func seedDemoSchool(ctx context.Context, schools ports.SchoolRepository, clock s
 	if err != nil {
 		return err
 	}
+	// A demo mostra o produto inteiro; escola nova do backoffice nasce no
+	// Essencial (SPEC-022 MD-05).
+	sc.Modules = school.AllModules()
 	if err := schools.InsertSchool(ctx, sc); err != nil && lessonplan.CodeOf(err) != lessonplan.CodeConflict {
 		return err
 	}

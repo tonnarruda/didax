@@ -294,7 +294,26 @@ func (r *Repo) RevokeUserInvites(_ context.Context, userID string, at time.Time)
 
 func cloneSchool(s *school.School) *school.School {
 	cp := *s
+	if s.Modules != nil { // nil e [] têm sentidos diferentes (MD-06)
+		cp.Modules = append([]school.Module{}, s.Modules...)
+	}
 	return &cp
+}
+
+// BackfillSchoolModules grava mods nas escolas sem a lista (MD-04).
+func (r *Repo) BackfillSchoolModules(_ context.Context, mods []school.Module) ([]string, error) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	out := make([]string, 0)
+	for id, s := range r.schools {
+		if s.Modules != nil {
+			continue
+		}
+		s.Modules = append([]school.Module{}, mods...)
+		out = append(out, id)
+	}
+	sort.Strings(out)
+	return out, nil
 }
 
 func (r *Repo) cnpjTakenLocked(s *school.School) bool {

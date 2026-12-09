@@ -62,8 +62,11 @@ type School struct {
 	// coordenação reparte a franquia entre os professores pelos tetos (CR-18).
 	CreditsMonthly int
 	CreditsMode    CreditsMode
-	CreatedAt      time.Time
-	UpdatedAt      time.Time
+	// Modules são os módulos pagos ligados (SPEC-022 MD-02). nil = escola
+	// gravada antes da SPEC-022 = todos; vazio = só o Essencial. Use HasModule.
+	Modules   []Module
+	CreatedAt time.Time
+	UpdatedAt time.Time
 }
 
 // ValidID confere o formato do ID da escola (SC-01).
@@ -78,6 +81,7 @@ func New(id, name string, now time.Time) (*School, error) {
 		Name:        strings.TrimSpace(name),
 		Status:      StatusActive,
 		CreditsMode: CreditsShadow,
+		Modules:     []Module{}, // MD-05: escola nova nasce no Essencial
 		CreatedAt:   now,
 		UpdatedAt:   now,
 	}
@@ -112,6 +116,12 @@ func (s School) Validate() error {
 	if !s.CreditsMode.Valid() {
 		return lessonplan.Invalid("modo de créditos inválido",
 			lessonplan.FieldError{Field: "credits_mode", Reason: "invalid"})
+	}
+	for _, m := range s.Modules {
+		if !m.Valid() {
+			return lessonplan.Invalid("módulo desconhecido: "+string(m),
+				lessonplan.FieldError{Field: "modules", Reason: "invalid"})
+		}
 	}
 	return nil
 }
