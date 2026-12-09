@@ -76,6 +76,10 @@ type accessDeniedError struct{ reason string }
 
 func (e *accessDeniedError) Error() string { return "acesso negado: " + e.reason }
 
+// ErrSchoolSuspended é o acesso negado porque a escola está suspensa. A API
+// devolve em toda requisição, não só no login (SPEC-022 MD-16).
+func ErrSchoolSuspended() error { return &accessDeniedError{reason: ReasonSchoolSuspended} }
+
 // AccessDeniedReason devolve o motivo do acesso negado, se for esse o erro.
 func AccessDeniedReason(err error) (string, bool) {
 	var a *accessDeniedError

@@ -26,6 +26,8 @@ type errorPayload struct {
 	// RequestID vai nos erros 5xx: o professor cita, o suporte acha o caso no
 	// backoffice (F0-07).
 	RequestID string `json:"request_id,omitempty"`
+	// Module é o módulo fora do plano da escola (module_disabled, SPEC-022).
+	Module string `json:"module,omitempty"`
 }
 
 // codeUnauthenticated e codeRateLimited são códigos de transporte, não de domínio.
@@ -141,6 +143,14 @@ func (s *Server) writeError(w http.ResponseWriter, r *http.Request, err error) {
 		writeJSON(w, http.StatusServiceUnavailable, errorBody{Error: errorPayload{
 			Code: codeServiceUnavailable, Message: unavailErr.message, Retryable: true,
 			RequestID: reqid.FromContext(r.Context()),
+		}})
+		return
+	}
+
+	var modErr *moduleDisabledError
+	if errors.As(err, &modErr) {
+		writeJSON(w, http.StatusForbidden, errorBody{Error: errorPayload{
+			Code: codeModuleDisabled, Message: msgModuleDisabled, Module: string(modErr.module),
 		}})
 		return
 	}

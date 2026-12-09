@@ -514,7 +514,8 @@ func runWithContext(rootCtx context.Context) error {
 	}
 	apiHandler := httpapi.NewServer(httpapi.Deps{
 		Plans: svc, Classes: classesSvc, Settings: settingsSvc, Calendar: calendarSvc,
-		Questions: questionsSvc, Assessments: assessmentsSvc,
+		SchoolGate: httpapi.NewSchoolGate(schoolRepo, clock), // SPEC-022 MD-10
+		Questions:  questionsSvc, Assessments: assessmentsSvc,
 		Materials: materialsSvc, Corrections: correctionsSvc, Fluency: fluencySvc,
 		Quizzes: quizzesSvc, Live: liveSvc, Scans: scansSvc,
 		Reports: reportsSvc, Library: librarySvc, AIChat: aichatSvc,
