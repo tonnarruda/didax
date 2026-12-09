@@ -1,0 +1,112 @@
+package school_test
+
+import (
+	"reflect"
+	"testing"
+
+	"github.com/tonnarruda/didax/backend/internal/domain/school"
+)
+
+var all = []school.Module{school.ModuleEngajamento, school.ModuleFamilia, school.ModuleVidaEscolar, school.ModuleFluencia}
+
+// SPEC-022 MD-01: módulos conhecidos, em ordem fixa.
+func TestAllModulesFixedOrderAndCopy(t *testing.T) {
+	got := school.AllModules()
+	if !reflect.DeepEqual(got, all) {
+		t.Fatalf("AllModules = %v", got)
+	}
+	got[0] = "x"
+	if school.AllModules()[0] != school.ModuleEngajamento {
+		t.Fatal("AllModules devolveu a lista interna")
+	}
+	for _, m := range all {
+		if !m.Valid() {
+			t.Fatalf("%s inválido", m)
+		}
+	}
+	for _, m := range []school.Module{"", "essencial", "Engajamento", "quiz"} {
+		if m.Valid() {
+			t.Fatalf("%q aceito", m)
+		}
+	}
+}
+
+// SPEC-022 MD-02: nil = todos; [] = só o Essencial; lista = só ela.
+func TestHasModule(t *testing.T) {
+	legacy := school.School{}
+	essencial := school.School{Modules: []school.Module{}}
+	some := school.School{Modules: []school.Module{school.ModuleFamilia}}
+	for _, m := range all {
+		if !legacy.HasModule(m) {
+			t.Fatalf("escola anterior sem %s", m)
+		}
+		if essencial.HasModule(m) {
+			t.Fatalf("Essencial com %s", m)
+		}
+		if some.HasModule(m) != (m == school.ModuleFamilia) {
+			t.Fatalf("lista [familia] e %s = %v", m, some.HasModule(m))
+		}
+	}
+	if legacy.HasModule("quiz") {
+		t.Fatal("módulo desconhecido ligado na escola anterior")
+	}
+	if got := legacy.EnabledModules(); !reflect.DeepEqual(got, all) {
+		t.Fatalf("EnabledModules(nil) = %v", got)
+	}
+	if got := essencial.EnabledModules(); got == nil || len(got) != 0 {
+		t.Fatalf("EnabledModules([]) = %#v", got)
+	}
+}
+
+// SPEC-022 MD-03.
+func TestPackages(t *testing.T) {
+	want := map[string][]school.Module{
+		school.PackageEssencial:     {},
+		school.PackageEscolaPrivada: {school.ModuleEngajamento, school.ModuleFamilia},
+		school.PackagePrefeitura:    {school.ModuleEngajamento},
+		school.PackageCompleto:      all,
+	}
+	for _, name := range school.PackageNames() {
+		got, ok := school.PackageModules(name)
+		if !ok || got == nil || !reflect.DeepEqual(got, want[name]) {
+			t.Fatalf("pacote %s = %#v %v", name, got, ok)
+		}
+	}
+	if len(school.PackageNames()) != len(want) {
+		t.Fatalf("pacotes = %v", school.PackageNames())
+	}
+	if _, ok := school.PackageModules("premium"); ok {
+		t.Fatal("pacote desconhecido aceito")
+	}
+}
+
+// SPEC-022 MD-05: escola nova nasce com [] e não com nil.
+func TestNewSchoolStartsEssencial(t *testing.T) {
+	s, err := school.New("sch_nova", "Nova", now)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if s.Modules == nil || len(s.Modules) != 0 {
+		t.Fatalf("Modules = %#v", s.Modules)
+	}
+}
+
+func TestSetModulesNormalizesAndValidates(t *testing.T) {
+	s, _ := school.New("sch_x", "X", now)
+	if err := s.SetModules([]school.Module{school.ModuleFluencia, school.ModuleEngajamento, school.ModuleFluencia}); err != nil {
+		t.Fatal(err)
+	}
+	if want := []school.Module{school.ModuleEngajamento, school.ModuleFluencia}; !reflect.DeepEqual(s.Modules, want) {
+		t.Fatalf("Modules = %v", s.Modules)
+	}
+	if err := s.SetModules(nil); err != nil || s.Modules == nil || len(s.Modules) != 0 {
+		t.Fatalf("SetModules(nil) = %#v %v", s.Modules, err)
+	}
+	if err := s.SetModules([]school.Module{"quiz"}); err == nil {
+		t.Fatal("módulo desconhecido aceito")
+	}
+	s.Modules = []school.Module{"quiz"}
+	if err := s.Validate(); err == nil {
+		t.Fatal("Validate aceitou módulo desconhecido")
+	}
+}

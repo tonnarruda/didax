@@ -89,10 +89,13 @@ type schoolDoc struct {
 	// Créditos de IA (SPEC-018 CR-03). Documento antigo sem credits_mode
 	// recebe os padrões em School.Credits. O antigo credits_per_teacher é
 	// ignorado de propósito: franquia só existe se o backoffice informar.
-	CreditsMonthly int       `bson:"credits_monthly"`
-	CreditsMode    string    `bson:"credits_mode,omitempty"`
-	CreatedAt      time.Time `bson:"created_at"`
-	UpdatedAt      time.Time `bson:"updated_at"`
+	CreditsMonthly int    `bson:"credits_monthly"`
+	CreditsMode    string `bson:"credits_mode,omitempty"`
+	// Módulos (SPEC-022 MD-06). Sem omitempty: [] (só o Essencial) precisa
+	// ficar diferente de ausente/null (escola anterior = todos ligados).
+	Modules   []string  `bson:"modules"`
+	CreatedAt time.Time `bson:"created_at"`
+	UpdatedAt time.Time `bson:"updated_at"`
 }
 
 type refreshDoc struct {
@@ -464,8 +467,33 @@ func toSchoolDoc(s *school.School) schoolDoc {
 		Contact:        contactDoc{Name: s.Contact.Name, Email: s.Contact.Email, Phone: s.Contact.Phone},
 		Status:         string(s.Status),
 		CreditsMonthly: s.CreditsMonthly, CreditsMode: string(s.CreditsMode),
+		Modules:   modulesToDoc(s.Modules),
 		CreatedAt: s.CreatedAt, UpdatedAt: s.UpdatedAt,
 	}
+}
+
+// modulesToDoc preserva nil (grava null) e [] (grava []).
+func modulesToDoc(mods []school.Module) []string {
+	if mods == nil {
+		return nil
+	}
+	out := make([]string, len(mods))
+	for i, m := range mods {
+		out[i] = string(m)
+	}
+	return out
+}
+
+// modulesFromDoc: campo ausente ou null volta nil; [] volta vazio, não nil.
+func modulesFromDoc(mods []string) []school.Module {
+	if mods == nil {
+		return nil
+	}
+	out := make([]school.Module, len(mods))
+	for i, m := range mods {
+		out[i] = school.Module(m)
+	}
+	return out
 }
 
 func (d schoolDoc) toDomain() *school.School {
@@ -476,6 +504,7 @@ func (d schoolDoc) toDomain() *school.School {
 		Contact:        school.Contact{Name: d.Contact.Name, Email: d.Contact.Email, Phone: d.Contact.Phone},
 		Status:         school.Status(d.Status),
 		CreditsMonthly: d.CreditsMonthly, CreditsMode: school.CreditsMode(d.CreditsMode),
+		Modules:   modulesFromDoc(d.Modules),
 		CreatedAt: d.CreatedAt.UTC(), UpdatedAt: d.UpdatedAt.UTC(),
 	}
 }
@@ -552,6 +581,40 @@ func (r *Repo) ListSchools(ctx context.Context) ([]*school.School, error) {
 		out = append(out, d.toDomain())
 	}
 	return out, cur.Err()
+}
+
+// BackfillSchoolModules grava mods nas escolas sem a lista (campo ausente ou
+// null), MD-04. Idempotente: depois da primeira execução o filtro não acha
+// mais nada.
+func (r *Repo) BackfillSchoolModules(ctx context.Context, mods []school.Module) ([]string, error) {
+	filter := bson.M{"modules": nil} // casa ausente e null; [] fica de fora
+	cur, err := r.schools.Find(ctx, filter, options.Find().SetProjection(bson.M{"_id": 1}).SetSort(bson.D{{Key: "_id", Value: 1}}))
+	if err != nil {
+		return nil, err
+	}
+	var rows []struct {
+		ID string `bson:"_id"`
+	}
+	if err := cur.All(ctx, &rows); err != nil {
+		return nil, err
+	}
+	val := modulesToDoc(mods)
+	if val == nil {
+		val = []string{}
+	}
+	out := make([]string, 0, len(rows))
+	for _, row := range rows {
+		// Uma escola por vez, com o filtro repetido: se o backoffice gravar a
+		// lista no meio do caminho, a escolha dele vale.
+		res, err := r.schools.UpdateOne(ctx, bson.M{"_id": row.ID, "modules": nil}, bson.M{"$set": bson.M{"modules": val}})
+		if err != nil {
+			return out, err
+		}
+		if res.ModifiedCount > 0 {
+			out = append(out, row.ID)
+		}
+	}
+	return out, nil
 }
 
 // ActivateWithPassword grava senha e status num UpdateOne condicional: não

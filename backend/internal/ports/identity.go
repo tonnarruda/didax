@@ -49,6 +49,13 @@ type SchoolRepository interface {
 	ListSchools(ctx context.Context) ([]*school.School, error)
 }
 
+// SchoolModulesBackfill grava os módulos nas escolas anteriores à SPEC-022
+// (MD-04). Só toca escola sem lista; devolve os IDs que mudaram, de modo que
+// a segunda execução não muda nada.
+type SchoolModulesBackfill interface {
+	BackfillSchoolModules(ctx context.Context, mods []school.Module) ([]string, error)
+}
+
 // RefreshSession é um refresh token persistido (só o hash).
 type RefreshSession struct {
 	TokenHash string
