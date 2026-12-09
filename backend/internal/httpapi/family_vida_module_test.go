@@ -68,3 +68,49 @@ func TestPanelsWorkWithoutSchoolLife(t *testing.T) {
 		}
 	}
 }
+
+// SPEC-022: sem Vida escolar ninguém reabre período, então o fechamento
+// antigo não trava as notas. Religado o módulo, o fechamento volta a valer:
+// nada foi apagado.
+func TestClosedPeriodDoesNotLockGradesWithoutSchoolLife(t *testing.T) {
+	g := newGatedAPI(t, school.AllModules()) // 2026-05-20: 2º bimestre
+	cls := decode(t, g.do(http.MethodPost, "/v1/classes", map[string]any{"name": "6º A", "grade": "6º ano", "subject": "Geografia"}))
+	classID := cls["id"].(string)
+	g.do(http.MethodPost, "/v1/classes/"+classID+"/students", map[string]any{"name": "Ana"})
+	ana := decode(t, g.do(http.MethodGet, "/v1/classes/"+classID, nil))["students"].([]any)[0].(map[string]any)["id"].(string)
+	asm := decode(t, g.do(http.MethodPost, "/v1/assessments", map[string]any{"title": "Prova", "subject": "Geografia", "grade": "6º ano",
+		"kind": "prova", "class_ids": []string{classID}, "items": []map[string]any{{"prompt": "x", "type": "open", "points": 10}}}))
+	asmID := asm["id"].(string)
+	g.do(http.MethodPost, "/v1/assessments/"+asmID+"/publish", nil)
+	sub := decode(t, g.do(http.MethodPost, "/v1/corrections", map[string]any{"assessment_id": asmID, "class_id": classID, "student_id": ana, "student_name": "Ana"}))["id"].(string)
+	grade := func(points int) int {
+		return g.do(http.MethodPost, "/v1/corrections/"+sub+"/grade", map[string]any{"open_points": []map[string]any{{"item_index": 0, "points": points}}, "feedback": "ok"}).Code
+	}
+	if code := grade(8); code != http.StatusOK {
+		t.Fatalf("corrigir = %d", code)
+	}
+	if rec := g.do(http.MethodPost, "/v1/classes/"+classID+"/gradebook/close", map[string]any{"period_id": "2026-2"}); rec.Code != http.StatusOK {
+		t.Fatalf("fechar = %d %s", rec.Code, rec.Body)
+	}
+	if code := grade(9); code != http.StatusConflict {
+		t.Fatalf("corrigir com período fechado e Vida escolar = %d, quer 409", code)
+	}
+
+	g.setModules([]school.Module{school.ModuleEngajamento})
+	g.gate.Invalidate("sch_a")
+	if status, code, _ := g.call(http.MethodPost, "/v1/classes/"+classID+"/gradebook/reopen", nil); status != http.StatusForbidden || code != "module_disabled" {
+		t.Fatalf("reabrir sem Vida escolar = %d %s", status, code)
+	}
+	if code := grade(9); code != http.StatusOK {
+		t.Fatalf("corrigir sem Vida escolar = %d, quer 200 (ninguém reabriria)", code)
+	}
+	if rec := g.do(http.MethodPatch, "/v1/assessments/"+asmID, map[string]any{"kind": "simulado"}); rec.Code != http.StatusOK {
+		t.Fatalf("mudar tipo sem Vida escolar = %d %s", rec.Code, rec.Body)
+	}
+
+	g.setModules(school.AllModules())
+	g.gate.Invalidate("sch_a")
+	if code := grade(10); code != http.StatusConflict {
+		t.Fatalf("religado o módulo, o fechamento voltou? corrigir = %d, quer 409", code)
+	}
+}
