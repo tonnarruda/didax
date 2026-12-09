@@ -1533,3 +1533,436 @@
     max-width: none;
   }
 }
+
+/* ==========================================================================
+   Criação do plano no padrão do didax-app (features/plans/wizard/PlanWizard).
+   Escopo .ac: o formulário de prova (GenerateExamForm) reaproveita classes
+   soltas deste arquivo e não deve mudar.
+   ========================================================================== */
+
+/* Desktop: 32px de folga da janela, largura do conteúdo. Celular: tela cheia. */
+.ac {
+  width: min(72rem, 100%);
+  height: 100%;
+  max-height: none;
+  border-radius: 0;
+  box-shadow: 0 12px 32px rgba(16, 23, 56, 0.16);
+}
+
+@media (min-width: 640px) {
+  .ac {
+    height: calc(100vh - 64px);
+    border-radius: var(--r-xl);
+  }
+}
+
+.ac .ac__head {
+  min-height: 61px;
+  gap: 8px;
+  padding: 8px 8px 8px 16px;
+  border-bottom: 1px solid var(--border-soft);
+}
+
+@media (min-width: 640px) {
+  .ac .ac__head {
+    padding: 8px 16px 8px 32px;
+  }
+}
+
+.ac .ac__back,
+.ac .ac__close {
+  width: 44px;
+  height: 44px;
+  border: 0;
+  border-radius: var(--r-sm);
+  color: var(--text-strong);
+}
+
+.ac .ac__back {
+  margin-left: -8px;
+}
+
+.ac .ac__back:hover,
+.ac .ac__close:hover {
+  background: var(--surface-tuco);
+}
+
+.ac .ac__back svg,
+.ac .ac__close svg {
+  width: 20px;
+  height: 20px;
+}
+
+.ac__heading {
+  display: flex;
+  min-width: 0;
+  flex: 1 1 auto;
+  flex-direction: column;
+}
+
+.ac .ac__title {
+  overflow: hidden;
+  font-size: 18px;
+  line-height: 28px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ac__step-mobile {
+  margin: 0;
+  overflow: hidden;
+  font-size: 12px;
+  line-height: 16px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--text-muted);
+}
+
+/* Passos: centralizados, com seta entre eles; some no celular (a etapa vai no subtítulo). */
+.ac .ac-stepper {
+  display: none;
+  justify-content: center;
+  gap: 8px;
+  padding: 12px 32px;
+}
+
+@media (min-width: 640px) {
+  .ac .ac-stepper {
+    display: flex;
+  }
+  .ac__step-mobile {
+    display: none;
+  }
+}
+
+.ac .ac-stepper__item {
+  flex: 0 1 auto;
+  gap: 8px;
+  font-size: 14px;
+  font-weight: var(--w-regular);
+  color: var(--text-muted);
+}
+
+.ac .ac-stepper__item--on {
+  font-weight: var(--w-semibold);
+  color: var(--text-strong);
+}
+
+.ac-stepper__sep {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  color: var(--text-placeholder);
+}
+
+.ac-stepper__sep svg {
+  width: 16px;
+  height: 16px;
+}
+
+.ac-stepper__line {
+  width: 32px;
+  height: 1px;
+  background: var(--border);
+}
+
+.ac .ac-stepper__dot {
+  flex: 0 0 24px;
+  width: 24px;
+  height: 24px;
+  border: 1px solid var(--border-input);
+  background: var(--surface);
+  font-size: 12px;
+  color: var(--text-muted);
+}
+
+.ac .ac-stepper__item--on .ac-stepper__dot {
+  border-color: var(--didax-primary);
+  background: var(--didax-primary);
+  color: #fff;
+}
+
+.ac .ac-stepper__item--done .ac-stepper__dot {
+  border-color: #15803d;
+  background: #15803d;
+  color: #fff;
+}
+
+.ac .ac__body {
+  gap: 24px;
+  padding: 24px 16px;
+}
+
+@media (min-width: 640px) {
+  .ac .ac__body {
+    padding: 24px 32px;
+  }
+}
+
+/* Rodapé: secundário à esquerda, ação principal à direita (larga no celular). */
+.ac .ac__foot {
+  flex-wrap: wrap;
+  gap: 8px;
+  padding: 12px 16px;
+  background: var(--surface);
+  white-space: nowrap;
+}
+
+@media (min-width: 640px) {
+  .ac .ac__foot {
+    padding: 12px 32px;
+  }
+}
+
+.ac .ac__foot .btn {
+  min-height: 44px;
+  padding: 0 16px;
+  border-radius: var(--r-sm);
+  font-size: 14px;
+  font-weight: var(--w-semibold);
+}
+
+.ac .ac__foot .btn--secondary {
+  border: 1px solid var(--border-input);
+  background: var(--surface);
+  color: var(--text-strong);
+}
+
+.ac .ac__foot .btn--secondary:hover {
+  background: var(--surface-tuco);
+}
+
+.ac .ac__foot .btn--primary {
+  margin-left: auto;
+}
+
+.ac .ac__foot .btn svg {
+  width: 20px;
+  height: 20px;
+}
+
+@media (max-width: 639px) {
+  .ac .ac__foot .btn--primary {
+    flex: 1 1 auto;
+    justify-content: center;
+  }
+}
+
+/* --- briefing: Tuco no topo, duas colunas --- */
+
+.ac .ac-brief {
+  display: flex;
+  flex-direction: column;
+  gap: 24px;
+}
+
+.ac-hello {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 16px;
+  border-radius: var(--r-lg);
+  background: var(--didax-active-bg);
+}
+
+.ac-hello__img {
+  width: 40px;
+  height: auto;
+  flex-shrink: 0;
+}
+
+@media (min-width: 640px) {
+  .ac-hello__img {
+    width: 48px;
+  }
+}
+
+.ac-hello__text {
+  display: flex;
+  min-width: 0;
+  flex: 1 1 auto;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.ac-hello__name {
+  margin: 0;
+  font-size: 14px;
+  font-weight: var(--w-bold);
+  color: var(--text-strong);
+}
+
+.ac-hello__msg {
+  margin: 0;
+  font-size: 14px;
+  line-height: 20px;
+  color: var(--text);
+}
+
+.ac .ac-hello__action {
+  min-height: 44px;
+  flex-shrink: 0;
+  padding: 0 16px;
+  border: 0;
+  border-radius: var(--r-sm);
+  background: transparent;
+  font-size: 14px;
+  font-weight: var(--w-semibold);
+  color: var(--text-strong);
+}
+
+.ac .ac-hello__action:hover {
+  background: rgba(255, 255, 255, 0.6);
+}
+
+.ac-cols {
+  display: grid;
+  gap: 24px;
+  align-items: start;
+}
+
+@media (min-width: 1024px) {
+  .ac-cols {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 32px;
+  }
+}
+
+.ac-col {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.ac .ac-brief__row3,
+.ac .ac-brief__row2 {
+  gap: 16px;
+}
+
+@media (max-width: 639px) {
+  .ac .ac-brief__row3,
+  .ac .ac-brief__row2 {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+/* Campos do didax-app: rótulo 14 semibold, controle de 44px com texto de 16px. */
+.ac .ac-field {
+  gap: 6px;
+}
+
+.ac .ac-field__label {
+  font-size: 14px;
+  line-height: 20px;
+  color: var(--text-strong);
+}
+
+.ac .ac-field__hint {
+  font-size: 12px;
+  line-height: 16px;
+  color: var(--text-muted);
+}
+
+.ac .ac-field__opt {
+  font-weight: var(--w-regular);
+  color: var(--text-muted);
+}
+
+.ac .input,
+.ac .select,
+.ac .textarea {
+  border-radius: var(--r-sm);
+  font-size: 16px;
+}
+
+.ac .input,
+.ac .select {
+  min-height: 44px;
+}
+
+/* "Configurações avançadas" (Collapsible do didax-app). */
+.ac-adv {
+  border: 1px solid var(--border);
+  border-radius: var(--r-md);
+  background: var(--surface);
+}
+
+.ac-adv__summary {
+  display: flex;
+  min-height: 44px;
+  align-items: center;
+  gap: 8px;
+  padding: 0 16px;
+  cursor: pointer;
+  list-style: none;
+}
+
+.ac-adv__summary::-webkit-details-marker {
+  display: none;
+}
+
+.ac-adv__chev {
+  width: 16px;
+  height: 16px;
+  flex-shrink: 0;
+  color: var(--text-strong);
+  transition: transform 0.15s;
+}
+
+.ac-adv[open] .ac-adv__chev {
+  transform: rotate(90deg);
+}
+
+.ac-adv__title {
+  flex: 1 1 auto;
+  font-size: 14px;
+  font-weight: var(--w-semibold);
+  color: var(--text-strong);
+}
+
+.ac-adv__hint {
+  font-size: 12px;
+  color: var(--text-muted);
+}
+
+.ac-adv__body {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  padding: 0 16px 16px;
+}
+
+/* O .ac-brief antigo alinhava ao início (grade); em coluna, tudo ocupa a largura. */
+.ac .ac-brief {
+  align-items: stretch;
+}
+
+/* Etapa de ensino na largura da coluna, como os outros selects. */
+.ac .ac-stage {
+  max-width: none;
+}
+
+/* Celular: tela cheia, rodapé com os dois botões na mesma linha (didax-app). */
+@media (max-width: 639px) {
+  .wz-overlay:has(> .ac) {
+    padding: 0;
+  }
+  .ac .ac__foot .btn--secondary,
+  .ac .ac__foot .btn--ghost {
+    flex: 0 0 auto;
+  }
+  .ac-hello {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    align-items: start;
+  }
+  .ac .ac-hello__action {
+    grid-column: 2;
+    justify-self: start;
+    min-height: 32px;
+    margin-left: -8px;
+    padding: 0 8px;
+    color: var(--didax-link);
+  }
+}

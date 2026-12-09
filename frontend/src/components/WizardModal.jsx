@@ -11,6 +11,7 @@ import Tuco from './Tuco.jsx'
 import {
   IconArrowRight,
   IconChevronLeft,
+  IconChevronRight,
   IconClose,
   IconPlus,
   IconSparkles,
@@ -37,11 +38,11 @@ import AICost from './AICost.jsx'
 export const MAX_BOOK_BYTES = 12 * 1024 * 1024
 const REF_TYPES = ['application/pdf', 'image/png', 'image/jpeg', 'image/webp']
 
+/** Etapas com os nomes do didax-app. O anual pula o alinhamento. */
 const STEPS = [
-  { id: 'briefing', label: 'Briefing' },
-  { id: 'refine', label: 'Refinamento com Tuco' },
-  { id: 'generate', label: 'Geração' },
-  { id: 'edit', label: 'Edição' },
+  { id: 'briefing', label: 'Briefing essencial' },
+  { id: 'refine', label: 'Alinhamento com Tuco' },
+  { id: 'generate', label: 'Geração do plano' },
 ]
 
 const SUBJECTS = [
@@ -227,7 +228,7 @@ const SCOPE_COPY = {
   aula: {
     title: 'Conte-nos sobre sua aula',
     sub: 'Preencha as informações básicas para que o Tuco possa criar um plano incrível para você.',
-    theme: 'Assunto / Tema',
+    theme: 'Assunto ou tema da aula',
   },
   ano: {
     title: 'Conte-nos sobre o ano',
@@ -691,6 +692,7 @@ export default function WizardModal() {
         aria-labelledby="ac-title"
       >
         <header className="ac__head">
+          {step > 0 && (
           <button
             type="button"
             className="ac__back"
@@ -707,13 +709,20 @@ export default function WizardModal() {
           >
             <IconChevronLeft />
           </button>
-          <h2 className="ac__title" id="ac-title">
-            Criação do {form.scope === 'ano' ? 'Plano Anual' : annual ? `Plano do ${form.scope[0].toUpperCase()}${form.scope.slice(1)}` : 'Plano'} – Etapa {annual ? (step === 0 ? 1 : 2) : Math.min(step + 1, 3)} (
-            {step === 0 && 'Briefing'}
-            {step === 1 && 'Refinamento com o Tuco'}
-            {step === 2 && 'Geração em tempo real'}
-            )
-          </h2>
+          )}
+          <div className="ac__heading">
+            <h2 className="ac__title" id="ac-title">
+              {form.scope === 'ano'
+                ? 'Novo plano anual'
+                : annual
+                  ? `Novo plano do ${form.scope}`
+                  : 'Novo plano de aula'}
+            </h2>
+            <p className="ac__step-mobile">
+              Etapa {(annual && step === 2 ? 1 : step) + 1} de {steps.length} ·{' '}
+              {steps[annual && step === 2 ? 1 : step]?.label}
+            </p>
+          </div>
           <button
             type="button"
             className="ac__close"
@@ -738,10 +747,18 @@ export default function WizardModal() {
             return (
               <div
                 key={s.id}
+                aria-current={on ? 'step' : undefined}
                 className={`ac-stepper__item${on ? ' ac-stepper__item--on' : ''}${
                   done && !on ? ' ac-stepper__item--done' : ''
                 }`}
               >
+                {i > 0 && (
+                  <span className="ac-stepper__sep" aria-hidden="true">
+                    <span className="ac-stepper__line" />
+                    <IconArrowRight />
+                    <span className="ac-stepper__line" />
+                  </span>
+                )}
                 <span className="ac-stepper__dot" aria-hidden="true">
                   {done && !on ? '✓' : i + 1}
                 </span>
@@ -807,7 +824,7 @@ export default function WizardModal() {
           <footer className="ac__foot">
             {step === 0 ? (
               <>
-                <button type="button" className="btn btn--ghost" onClick={close}>
+                <button type="button" className="btn btn--secondary" onClick={close}>
                   Salvar rascunho
                 </button>
                 {aiBlocked && <span className="ai-quota-hint">{aiReason === 'teacher' ? 'Você atingiu o seu limite mensal de IA.' : 'A cota de IA da escola acabou este mês.'}</span>}
@@ -823,14 +840,14 @@ export default function WizardModal() {
                   />
                 )}
                 <button type="button" className="btn btn--primary" onClick={goRefine} disabled={aiBlocked}>
-                  {annual ? 'Gerar plano' : 'Continuar com o Tuco'}
+                  {annual ? 'Gerar plano' : 'Avançar para o Tuco'}
                   <IconArrowRight />
                 </button>
               </>
             ) : step === 1 ? (
               <>
                 <button type="button" className="btn btn--ghost" onClick={() => { setCreditMsg(''); setStep(0) }}>
-                  Voltar ao briefing
+                  <IconChevronLeft /> Voltar ao briefing
                 </button>
                 {!aiBlocked && creditMsg && <span className="ai-quota-hint" role="alert">{creditMsg}</span>}
                 <AICost feature="plano_gerar" className="ai-cost--push" />
@@ -846,8 +863,8 @@ export default function WizardModal() {
                     (clarify.failed && form.focuses.length === 0)
                   }
                 >
-                  Gerar plano
-                  <IconArrowRight />
+                  Gerar plano de aula
+                  <IconSparkles />
                 </button>
               </>
             ) : (
@@ -898,7 +915,29 @@ function BriefingStep({
   const themeRequired = !annual && !fromBook
   return (
     <div className="ac-brief">
-      <div className="ac-brief__main">
+      <div className="ac-hello">
+        <Tuco className="ac-hello__img" />
+        <div className="ac-hello__text">
+          <p className="ac-hello__name">Tuco</p>
+          <p className="ac-hello__msg">
+            {form.scope === 'aula'
+              ? 'Olá! Me conte o básico e eu preparo o rascunho pedagógico. Você pode refinar tudo depois.'
+              : SCOPE_COPY[form.scope].sub}
+          </p>
+        </div>
+        {!annual && !fromBook && (
+          <button
+            type="button"
+            className="btn btn--ghost ac-hello__action"
+            onClick={() => set({ ...exampleFor(form.subject) })}
+          >
+            Preencher exemplo
+          </button>
+        )}
+      </div>
+
+      <div className="ac-cols">
+      <div className="ac-col">
         <div className="ac-choice" role="group" aria-label="Como criar o plano">
           <ChoiceGroup
             label="Tipo de plano"
@@ -917,22 +956,6 @@ function BriefingStep({
           />
         </div>
 
-        <div className="ac-brief__titlebar">
-          <h3 className="ac-brief__title">{SCOPE_COPY[form.scope].title}</h3>
-          {!annual && !fromBook && (
-            <button
-              type="button"
-              className="btn btn--ghost ac-brief__example"
-              onClick={() => set({ ...exampleFor(form.subject) })}
-            >
-              Preencher exemplo
-            </button>
-          )}
-        </div>
-        <p className="ac-brief__sub">
-          {SCOPE_COPY[form.scope].sub}
-        </p>
-
         {fromBook && <BookFields form={form} set={set} showErrors={showErrors} errors={errors} />}
 
         <label className="ac-field">
@@ -945,7 +968,7 @@ function BriefingStep({
             value={form.theme}
             onChange={(e) => set({ theme: e.target.value })}
             placeholder={annual ? 'Ex.: Resolução de problemas com números racionais' : 'Ex.: Frações Equivalentes'}
-            autoFocus={!fromBook}
+            autoFocus={!fromBook && window.matchMedia('(min-width: 640px)').matches}
           />
           {showErrors && errors.theme && (
             <span className="ac-field__error">{errors.theme}</span>
@@ -1119,25 +1142,19 @@ function BriefingStep({
           </label>
         )}
 
+      </div>
+
+      <div className="ac-col">
         <label className="ac-field">
-          <span className="ac-field__label">Objetivos de aprendizagem</span>
+          <span className="ac-field__label">
+            Objetivos de aprendizagem <span className="ac-field__opt">opcional</span>
+          </span>
           <textarea
             className="textarea"
             value={form.learning_objectives}
             onChange={(e) => set({ learning_objectives: e.target.value })}
             placeholder={annual ? 'O que o aluno deve ser capaz de fazer ao final do ano' : 'O que o aluno deve ser capaz de fazer ao final da aula'}
             rows={3}
-          />
-        </label>
-
-        <label className="ac-field">
-          <span className="ac-field__label">Objetos de conhecimento</span>
-          <textarea
-            className="textarea"
-            value={form.knowledge_objects}
-            onChange={(e) => set({ knowledge_objects: e.target.value })}
-            placeholder="Conteúdos e tópicos a abordar"
-            rows={2}
           />
         </label>
 
@@ -1182,6 +1199,25 @@ function BriefingStep({
           </div>
         )}
 
+        <details className="ac-adv">
+          <summary className="ac-adv__summary">
+            <IconChevronRight className="ac-adv__chev" />
+            <span className="ac-adv__title">Configurações avançadas</span>
+            <span className="ac-adv__hint">A IA preenche o que ficar vazio</span>
+          </summary>
+          <div className="ac-adv__body">
+        <label className="ac-field">
+          <span className="ac-field__label">
+            Objetos de conhecimento <span className="ac-field__opt">opcional</span>
+          </span>
+          <textarea
+            className="textarea"
+            value={form.knowledge_objects}
+            onChange={(e) => set({ knowledge_objects: e.target.value })}
+            placeholder="Conteúdos e tópicos a abordar"
+            rows={2}
+          />
+        </label>
         <div className="ac-field">
           <span className="ac-field__label">
             Recursos disponíveis <span className="ac-field__opt">opcional</span>
@@ -1334,16 +1370,10 @@ function BriefingStep({
             </select>
           </label>
         </div>
+          </div>
+        </details>
       </div>
-
-      <aside className="ac-tip">
-        <h4 className="ac-tip__title">Dica do Tuco</h4>
-        <p className="ac-tip__text">
-          Quanto mais contexto você der (objetivos, BNCC, turma), melhor o plano fica. Depois a
-          gente refina juntos.
-        </p>
-        <Tuco className="ac-tip__mascot" />
-      </aside>
+      </div>
     </div>
   )
 }

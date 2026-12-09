@@ -21,7 +21,7 @@ describe('Plano anual e plano a partir de livro (FR-38..FR-47)', () => {
     await expect(dialog.getByRole('region', { name: 'Livro de referência' })).toHaveCount(0)
 
     // Assunto continua obrigatório no plano de aula do zero.
-    await dialog.getByRole('button', { name: 'Continuar com o Tuco' }).click()
+    await dialog.getByRole('button', { name: 'Avançar para o Tuco' }).click()
     await expect(dialog.getByText('Informe o assunto da aula.')).toBeVisible()
     expect(api.generations).toHaveLength(0)
   })
@@ -103,7 +103,7 @@ describe('Plano anual e plano a partir de livro (FR-38..FR-47)', () => {
     await expect(book).toBeVisible()
 
     // Base livro sem resumo e sem PDF não avança.
-    await dialog.getByRole('button', { name: 'Continuar com o Tuco' }).click()
+    await dialog.getByRole('button', { name: 'Avançar para o Tuco' }).click()
     await expect(dialog.getByText('Cole o resumo do livro ou envie o PDF.')).toBeVisible()
 
     // Arquivo que não é PDF é barrado na tela.
@@ -115,7 +115,7 @@ describe('Plano anual e plano a partir de livro (FR-38..FR-47)', () => {
     await book.getByLabel('PDF do livro').setInputFiles({ name: 'cap3.pdf', mimeType: 'application/pdf', buffer: PDF })
     await expect(book.getByText('cap3.pdf')).toBeVisible()
 
-    await dialog.getByRole('button', { name: 'Continuar com o Tuco' }).click()
+    await dialog.getByRole('button', { name: 'Avançar para o Tuco' }).click()
     await dialog.getByRole('button', { name: 'Compreender o conceito' }).click()
     await dialog.getByRole('button', { name: 'Aula expositiva dialogada' }).click()
     await dialog.getByRole('button', { name: 'Gerar plano' }).click()

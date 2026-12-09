@@ -477,3 +477,340 @@
 .plan-card__heading .plan-card__title {
   min-width: 0;
 }
+
+/* ==========================================================================
+   Lista de planos no padrão do didax-app (pages/PlansListPage.tsx).
+   Escopo .pl: outras listas (materiais, avaliações, questões…) ainda usam
+   .plan-card e .plans__ deste arquivo com o visual antigo.
+   ========================================================================== */
+
+.pl {
+  max-width: 72rem;
+  margin: 0 auto;
+}
+
+.pl-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 16px;
+}
+
+.pl-head__text {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.pl-head__title {
+  font-size: 20px;
+  font-weight: var(--w-bold);
+  line-height: 28px;
+  color: var(--text-strong);
+}
+
+@media (min-width: 640px) {
+  .pl-head__title {
+    font-size: 24px;
+    line-height: 32px;
+  }
+}
+
+.pl-head__sub,
+.pl-summary {
+  font-size: 14px;
+  line-height: 20px;
+  color: var(--text-muted);
+}
+
+/* Busca + filtros: uma faixa, campos de 44px como no didax-app. */
+.pl-tools {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.pl-search {
+  position: relative;
+  flex: 1 1 16rem;
+  min-width: 0;
+}
+
+.pl-search__icon {
+  position: absolute;
+  top: 50%;
+  left: 12px;
+  width: 20px;
+  height: 20px;
+  color: var(--text-muted);
+  transform: translateY(-50%);
+  pointer-events: none;
+}
+
+.pl-search__input {
+  padding-left: 40px;
+}
+
+.pl-filters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.pl .filter__trigger {
+  display: inline-flex;
+  min-height: 44px;
+  align-items: center;
+  gap: 8px;
+  padding: 0 12px;
+  border: 1px solid var(--border-input);
+  border-radius: var(--r-sm);
+  background: var(--surface);
+  color: var(--text-strong);
+  font: inherit;
+  font-size: 14px;
+  font-weight: var(--w-medium);
+  cursor: pointer;
+}
+
+.pl .filter__trigger:hover {
+  background: var(--surface-tuco);
+}
+
+.pl .filter__trigger--active,
+.pl .pl-fav[aria-pressed='true'] {
+  border-color: rgba(81, 56, 205, 0.4);
+  background: var(--didax-active-bg);
+  color: var(--didax-primary);
+}
+
+.pl .pl-fav svg,
+.pl .filter__caret {
+  width: 16px;
+  height: 16px;
+}
+
+.pl-tabs-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.pl-tabs {
+  min-width: 0;
+  flex: 1 1 auto;
+}
+
+.pl-danger {
+  color: #b91c1c;
+}
+
+.pl-loading {
+  padding: 32px 0;
+}
+
+/* Estado vazio (didax-app: borda tracejada, ícone, título e ação). */
+.pl-empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 16px;
+  padding: 64px 24px;
+  border: 1px dashed var(--border-input);
+  border-radius: var(--r-lg);
+  background: var(--surface);
+  text-align: center;
+}
+
+.pl-empty__icon {
+  width: 40px;
+  height: 40px;
+  color: var(--didax-primary);
+}
+
+.pl-empty__text {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.pl-empty__title {
+  font-size: 18px;
+  font-weight: var(--w-bold);
+  line-height: 28px;
+  color: var(--text-strong);
+}
+
+.pl-empty__desc {
+  max-width: 28rem;
+  font-size: 14px;
+  color: var(--text-muted);
+}
+
+/* Grade de cartões: 1, 2 e 3 colunas. */
+.pl-grid {
+  display: grid;
+  gap: 16px;
+}
+
+@media (min-width: 640px) {
+  .pl-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (min-width: 1024px) {
+  .pl-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+
+.pl .plan-card {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 12px;
+  padding: 16px;
+  border: 1px solid var(--border);
+  border-radius: var(--r-lg);
+  background: var(--surface);
+  box-shadow: var(--shadow-card);
+}
+
+.pl .plan-card:hover {
+  border-color: rgba(81, 56, 205, 0.4);
+  box-shadow: var(--shadow-hover);
+}
+
+.plan-card__top {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.plan-card__h {
+  display: -webkit-box;
+  min-width: 0;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  font-size: 18px;
+  font-weight: var(--w-bold);
+  line-height: 28px;
+  overflow-wrap: anywhere;
+  color: var(--text-strong);
+}
+
+.pl .plan-card__title {
+  font-size: inherit;
+  font-weight: inherit;
+  white-space: normal;
+  overflow: visible;
+  color: inherit;
+}
+
+.plan-card__link {
+  color: inherit;
+  text-decoration: none;
+}
+
+/* O link cobre o cartão inteiro; favorito e menu ficam por cima (z-index).
+   O ::after sai do título (não do <a>): assim o elemento no ponto clicado é o
+   próprio título, e quem procura o título o encontra visível. */
+.plan-card__link .plan-card__title::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: var(--r-lg);
+}
+
+.pl .plan-card__meta {
+  font-size: 14px;
+  line-height: 20px;
+  color: var(--text-muted);
+}
+
+.plan-card__codes {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
+.plan-card__code {
+  padding: 2px 8px;
+  border-radius: var(--r-sm);
+  background: var(--surface-tuco);
+  font-size: 12px;
+  font-weight: var(--w-medium);
+  line-height: 16px;
+  color: var(--text);
+}
+
+.plan-card__code--kind {
+  background: var(--didax-active-bg);
+  font-weight: var(--w-semibold);
+  color: var(--didax-primary);
+}
+
+.plan-card__foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-top: auto;
+}
+
+.plan-card__date {
+  font-size: 12px;
+  line-height: 16px;
+  color: var(--text-muted);
+}
+
+.plan-card__tools {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.pl .plan-card__star {
+  position: static;
+  margin: 0;
+  color: var(--text-placeholder);
+}
+
+.pl .plan-card__star svg {
+  width: 20px;
+  height: 20px;
+}
+
+.pl .plan-card__star[aria-pressed='true'],
+.pl .plan-card__star--static {
+  color: #b45309;
+}
+
+.pl .plan-card__ai {
+  width: 24px;
+  height: 24px;
+  background: transparent;
+  color: var(--didax-violet);
+}
+
+/* Paginação: só aparece com mais de uma página. */
+.pl .pl-foot {
+  padding-top: 0;
+}
+
+.pl-foot__count {
+  font-size: 14px;
+  color: var(--text-muted);
+}
+
+.pl-foot__pager {
+  display: flex;
+  gap: 8px;
+}

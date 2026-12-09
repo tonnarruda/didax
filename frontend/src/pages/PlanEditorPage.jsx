@@ -1,5 +1,5 @@
 import { bySubject, uniqueById } from '../lib/classSubjects.js'
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { Link, useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 
 import {
@@ -36,8 +36,6 @@ import { showApproveAction } from '../lib/rolePath.js'
 import { PanelError, PanelLoading } from '../components/PanelState.jsx'
 import {
   Banner,
-  Chip,
-  EditableList,
   Field,
   Menu,
   Modal,
@@ -45,19 +43,37 @@ import {
   StatusBadge,
 } from '../components/ui.jsx'
 import {
-  IconClose,
-  IconDownload,
+  IconDocRecent,
+  IconPlus,
   IconShare,
   IconSparkles,
+  IconTypeMaterial,
 } from '../components/icons/Icons.jsx'
-import { durationLabel, relativeDate, timeAgo } from '../lib/format.js'
+import {
+  ActivityList,
+  BnccBox,
+  Button,
+  Copilot,
+  CriteriaList,
+  EditableText,
+  PlanSkillsContext,
+  ReadOnlyContext,
+  ResourceGrid,
+  SectionCard,
+  StageCard,
+  Tag,
+  TextList,
+  Timeline,
+  TucoBox,
+} from '../components/planEditor/PlanEditorParts.jsx'
+import { durationLabel, relativeDate } from '../lib/format.js'
 import { ANNUAL_AI_ACTIONS, annualMeta } from '../lib/annual.js'
 import AnnualPlanEditor from '../components/AnnualPlanEditor.jsx'
 import './PlanEditorPage.css'
 import { useAIBlocked, useCreditCheck } from '../hooks/useAICredits.jsx'
 import AICost from '../components/AICost.jsx'
 import { useConfirm } from '../components/Confirm.jsx'
-import { Tabs } from '../components/Tabs.jsx'
+import { TabPanel, Tabs } from '../components/Tabs.jsx'
 
 /** Ações de IA do PRD §10. */
 const AI_ACTIONS = [
@@ -123,14 +139,24 @@ const MAX_INSTRUCTION = 2000
 /** Rótulo curto do tipo de material, na lista de materiais do plano. */
 const MATERIAL_TYPE_LABEL = { slides: 'Slides', worksheet: 'Folha de atividades', other: 'Material' }
 
+/** Abas do editor, na ordem e com os nomes do didax-app. */
 const IE_TABS = [
-  { id: 'overview', label: 'Visão Geral' },
-  { id: 'objectives', label: 'Objetivos' },
-  { id: 'development', label: 'Desenvolvimento' },
-  { id: 'assessment', label: 'Avaliação' },
-  { id: 'resources', label: 'Recursos' },
-  { id: 'attachments', label: 'Anexos' },
+  { id: 'visao', label: 'Visão geral' },
+  { id: 'roteiro', label: 'Roteiro da aula' },
+  { id: 'avaliacao', label: 'Avaliação' },
+  { id: 'materiais', label: 'Materiais e anexos' },
 ]
+
+/** Ações rápidas de cada aba no Tuco Copilot (as do didax-app que o backend do legado tem). */
+const TAB_QUICK = {
+  visao: ['adapt_asd', 'adapt_adhd', 'simplify', 'insert_dynamic'],
+  roteiro: ['adapt_asd', 'adapt_adhd', 'insert_dynamic', 'shorten'],
+  avaliacao: ['generate_rubric', 'generate_exercises', 'generate_assessment'],
+  materiais: ['generate_materials_list', 'generate_slides', 'generate_homework'],
+}
+
+/** "Só esta aba": a seção que a IA reescreve no backend do legado. */
+const TAB_SECTION = { visao: 'objectives', roteiro: 'stages', avaliacao: 'assessment', materiais: 'resources' }
 
 /** Espera antes de salvar. Curto o suficiente para não perder trabalho, longo o
  *  suficiente para não gerar uma versão por tecla digitada. */
@@ -172,7 +198,12 @@ export default function PlanEditorPage() {
   const [instruction, setInstruction] = useState('')
   const [classes, setClasses] = useState([])
   const [dialog, setDialog] = useState(null)
-  const [tab, setTab] = useState('overview')
+  const [tab, setTab] = useState('visao')
+  const [copilotOpen, setCopilotOpen] = useState(false)
+  const [addingCriterion, setAddingCriterion] = useState(false)
+  const [addingResource, setAddingResource] = useState(false)
+  const [scope, setScope] = useState('plano')
+  const [newStage, setNewStage] = useState(null)
   const [dismissed, setDismissed] = useState([])
   const [adaptations, setAdaptations] = useState([])
   // Materiais associados ao plano de aula; null enquanto carregam.
@@ -182,7 +213,6 @@ export default function PlanEditorPage() {
   const draftRef = useRef(null)
   const versionRef = useRef(0)
   const inFlightRef = useRef(null) // promise do save em andamento (A8)
-  const canvasRef = useRef(null)
 
   // Sincroniza o rascunho quando o plano chega (ou é recarregado).
   useEffect(() => {
@@ -483,31 +513,30 @@ export default function PlanEditorPage() {
 
   if (loading) {
     return (
-      <div className="page">
-        <div className="page__main">
-          <section className="card" style={{ padding: 24 }}>
-            <PanelLoading rows={5} label="Carregando plano" />
-          </section>
-        </div>
-        <aside className="page__rail" />
-      </div>
+      <p role="status" className="pe-loading">
+        <Spinner /> Carregando o plano…
+      </p>
     )
   }
 
   if (loadError || !loaded || !draft) {
+    const notFound = loadError?.status === 404
     return (
-      <div className="page">
-        <div className="page__main">
-          <section className="card" style={{ padding: 24 }}>
-            <PanelError error={loadError} onRetry={reload} />
-            <div style={{ textAlign: 'center' }}>
-              <Link to={href('/planos')} className="panel-head__link">
-                Voltar para os planos
-              </Link>
-            </div>
-          </section>
+      <div className="pe-fail">
+        <h1 className="pe-fail__title">{notFound ? 'Plano não encontrado' : 'Não foi possível abrir o plano'}</h1>
+        <p className="pe-fail__text">
+          {notFound
+            ? 'Ele pode ter sido excluído ou o link está incompleto.'
+            : loadError?.userMessage || 'Confira a conexão e tente de novo.'}
+        </p>
+        <div className="pe-actions">
+          <Link to={href('/planos')} className="pe-btn pe-btn--secondary">
+            Voltar aos planos
+          </Link>
+          {!notFound && (
+            <Button onClick={reload}>Tentar de novo</Button>
+          )}
         </div>
-        <aside className="page__rail" />
       </div>
     )
   }
@@ -521,7 +550,7 @@ export default function PlanEditorPage() {
     isAnnual ? annualMeta(draft.content.annual) : durationLabel(draft.info.duration_minutes),
   ]
     .filter(Boolean)
-    .join(' • ')
+    .join(' · ')
   // FR-47: no plano anual ficam só as ações de reescrita e adaptação.
   const railGroups = IE_AI_GROUPS.map((g) => ({
     title: g.title,
@@ -533,8 +562,18 @@ export default function PlanEditorPage() {
   const isAdaptation = Boolean(loaded.adaptation)
   // Uma versão adaptada não é adaptada de novo: o servidor só adapta o original.
   const visibleGroups = isAdaptation ? railGroups.filter((g) => g.title !== 'Adaptar') : railGroups
+  const tabSection = scope === 'aba' && !isAnnual ? TAB_SECTION[tab] : 'all'
   const runRail = (item) =>
-    !isAnnual && item.action.startsWith('adapt_') ? runAdapt(item) : runAI(item, 'all')
+    !isAnnual && item.action.startsWith('adapt_') ? runAdapt(item) : runAI(item, tabSection)
+  // Ações rápidas da aba (didax-app); as demais ficam em "Mais ações".
+  const available = new Set(visibleGroups.flatMap((g) => g.items.map((i) => i.key)))
+  const quickKeys = isAnnual ? [...available] : (TAB_QUICK[tab] ?? []).filter((a) => available.has(a))
+  const quick = quickKeys.map((a) => ({ key: a, ...AI_BY_ACTION[a] }))
+  const more = isAnnual
+    ? []
+    : visibleGroups
+        .map((g) => ({ ...g, items: g.items.filter((i) => !quickKeys.includes(i.key)) }))
+        .filter((g) => g.items.length > 0)
   const suggestions = readOnly || isAnnual ? [] : planSuggestions(draft.content, dismissed, planMaterials)
 
   const classIDs = draft.info.class_ids ?? []
@@ -543,288 +582,223 @@ export default function PlanEditorPage() {
     (c) => (same(c.subject, draft.info.subject) && same(c.grade, draft.info.grade)) || classIDs.includes(c.id),
   ))
   const className = (cid) => classes.find((c) => c.id === cid)?.name ?? cid
+  const canPickClass = !readOnly && classIDs.length <= 1 && (classChoices.length > 0 || classIDs.length > 0)
+  const lifecycleAction = !roleReadOnly && loaded.status === 'draft' && !loaded.awaiting_review
+    ? 'submit'
+    : showApproveAction(isCoordinator, loaded.status)
+      ? 'approve'
+      : null
 
-  const suggest = (section) => {
-    if (readOnly || conflict) return
-    runAI({ action: 'rewrite', label: 'Sugerir melhorias' }, section)
+  const busyLabel = !aiBusy || aiBusy === 'credits'
+    ? null
+    : aiBusy === ASK_ITEM.key
+      ? 'Pedido livre'
+      : aiBusy === 'complete'
+        ? 'Plano completo'
+        : AI_BY_ACTION[aiBusy]?.label
+
+  const status = statusTag(loaded)
+  const saveText = saving
+    ? 'Salvando…'
+    : conflict
+      ? 'Salvamento pausado'
+      : savedAt
+        ? `Salvo às ${TIME_FMT.format(savedAt)}`
+        : 'Todas as mudanças são salvas automaticamente'
+
+  const copilotProps = {
+    quick,
+    more,
+    scope,
+    setScope: isAnnual ? null : setScope,
+    tabLabel: IE_TABS.find((t) => t.id === tab)?.label,
+    aiBusy,
+    busyLabel,
+    disabled: aiDisabled,
+    instruction,
+    setInstruction,
+    askKey: ASK_ITEM.key,
+    maxInstruction: MAX_INSTRUCTION,
+    chatHref: isAnnual ? null : href(`/ia-didax?plano=${encodeURIComponent(id)}`),
+    ChatLink: Link,
   }
+  const stages = draft.content.stages ?? []
+  const setStages = (next) => patch((d) => ((d.content.stages = next), d))
 
   return (
-    <div className="page page--ie">
-      <div className="page__main">
-        {conflict && (
-          <Banner tone="error">
-            Este plano foi alterado em outro lugar. Recarregue para ver a versão atual — o
-            salvamento automático está pausado para não sobrescrever o trabalho de ninguém.{' '}
-            <button type="button" className="banner__inline" onClick={reload}>
-              Recarregar agora
-            </button>
-          </Banner>
-        )}
+    <div className="pe">
+      <nav aria-label="Caminho" className="pe-crumbs">
+        <Link to={href('/planos')}>Planos de aula</Link> /{' '}
+        <span className="pe-crumbs__here">{isAnnual ? 'Plano anual' : readOnly ? 'Ver plano' : 'Editar plano'}</span>
+      </nav>
 
-        {feedback && (
-          <Banner
-            tone={feedback.tone}
-            onClose={() => setFeedback(null)}
-          >
-            {feedback.text}
-          </Banner>
-        )}
-
-        {loaded?.review_comment && loaded?.status === 'draft' && (
-          <Banner tone="info">
-            Devolutiva do coordenador: {loaded.review_comment}
-            {loaded.review_due_at ? ` · prazo ${new Date(loaded.review_due_at).toLocaleDateString('pt-BR')}` : ''}
-          </Banner>
-        )}
-
-        {roleReadOnly && !conflict && (
-          <Banner tone="info">
-            {loaded.status === 'draft'
-              ? 'Rascunho do professor — revise e aprove para publicar.'
-              : 'Visão da escola — somente leitura. Você pode compartilhar e exportar.'}
-          </Banner>
-        )}
-        {!roleReadOnly && loaded.status === 'draft' && !conflict && (
-          <Banner tone="info">
-            {loaded.awaiting_review
-              ? 'Plano enviado para aprovação — aguarde o coordenador.'
-              : 'Rascunho em edição. Envie para aprovação quando estiver pronto.'}
-          </Banner>
-        )}
-        {!roleReadOnly && readOnly && !conflict && (
-          <Banner tone="info">
-            {loaded.status === 'archived'
-              ? 'Este plano está arquivado e é somente leitura. Desarquive para editar.'
-              : 'Este plano está na lixeira. Restaure para editar.'}
-          </Banner>
-        )}
-
-        <div className="ie">
-          <header className="ie-head">
-            <div className="ie-head__main">
-              <input
-                className="ie-head__title"
-                value={draft.info.title}
-                readOnly={readOnly}
-                onChange={(e) => patch((d) => ((d.info.title = e.target.value), d))}
-                placeholder="Título do plano"
-                aria-label="Título do plano"
-              />
-              <p className="ie-head__meta">{metaLine || '—'}</p>
-              {readOnly || classIDs.length > 1 ? (
-                classIDs.length > 0 && (
-                  <p className="ie-head__class">Turma: {classIDs.map(className).join(', ')}</p>
-                )
-              ) : (
-                (classChoices.length > 0 || classIDs.length > 0) && (
-                  <label className="ie-head__class">
-                    <span>Turma</span>
-                    <select
-                      className="select"
-                      value={classIDs[0] ?? ''}
-                      onChange={(e) =>
-                        patch((d) => ((d.info.class_ids = e.target.value ? [e.target.value] : []), d))
-                      }
-                      title="O plano entra no filtro e no relatório de cobertura BNCC da turma. Depois de aprovado, os alunos da turma também o veem."
-                    >
-                      <option value="">Sem turma</option>
-                      {classChoices.map((c) => (
-                        <option key={c.id} value={c.id}>
-                          {c.name}
-                        </option>
-                      ))}
-                      {classIDs[0] && !classChoices.some((c) => c.id === classIDs[0]) && (
-                        <option value={classIDs[0]}>{className(classIDs[0])}</option>
-                      )}
-                    </select>
-                  </label>
-                )
-              )}
-              <p className="ie-head__saved">
-                {saving ? (
-                  <>
-                    <Spinner /> Salvando…
-                  </>
-                ) : conflict ? (
-                  'Salvamento pausado'
-                ) : savedAt ? (
-                  `Salvo ${timeAgo(savedAt)}`
-                ) : (
-                  `Versão ${version}`
-                )}
-              </p>
-            </div>
-            <div className="ie-head__actions">
-              {!roleReadOnly && loaded.status === 'draft' && !loaded.awaiting_review && (
-                <button
-                  type="button"
-                  className="btn btn--primary"
-                  disabled={conflict || saving || lifecycleBusy}
-                  onClick={() =>
-                    runLifecycle('Plano enviado para aprovação.', () => submitPlanForReview(id))
-                  }
-                >
-                  {lifecycleBusy ? <Spinner /> : null}
-                  Enviar para aprovação
-                </button>
-              )}
-              {showApproveAction(isCoordinator, loaded.status) && (
-                <button
-                  type="button"
-                  className="btn btn--primary"
-                  disabled={conflict || saving || lifecycleBusy}
-                  onClick={() => setDialog({ type: 'review' })}
-                >
-                  {lifecycleBusy ? <Spinner /> : null}
-                  Aprovar
-                </button>
-              )}
-              <button
-                type="button"
-                className="btn btn--ghost"
-                onClick={() => setDialog({ type: 'share' })}
-              >
-                <IconShare /> Compartilhar
-              </button>
-              <button
-                type="button"
-                className="btn btn--ghost"
-                onClick={async () => {
-                  try {
-                    if (dirtyRef.current) await save()
-                    await downloadPlanPDF(id)
-                  } catch (err) {
-                    setFeedback({
-                      tone: 'error',
-                      text: err.userMessage || err.message || 'Não foi possível baixar o PDF do plano.',
-                    })
-                  }
-                }}
-              >
-                <IconDownload /> Baixar PDF
-              </button>
-              <button
-                type="button"
-                className="btn btn--primary"
-                disabled={readOnly || conflict || saving}
-                onClick={() => {
-                  void save({ manual: true })
-                }}
-              >
-                {saving ? <Spinner /> : null}
-                Salvar
-              </button>
-              <Menu
-                items={[
-                  {
-                    label: 'Histórico',
-                    onSelect: () => setDialog({ type: 'history' }),
-                  },
-                  {
-                    label: 'Baixar PDF',
-                    onSelect: async () => {
-                      try {
-                        if (dirtyRef.current) await save()
-                        await downloadPlanPDF(id)
-                      } catch (err) {
-                        setFeedback({
-                          tone: 'error',
-                          text:
-                            err.userMessage ||
-                            err.message ||
-                            'Não foi possível baixar o PDF do plano.',
-                        })
-                      }
-                    },
-                  },
-                  {
-                    label: 'Exportar Markdown',
-                    onSelect: guarded('Não foi possível exportar o plano.', () => exportPlan(id, 'markdown')),
-                  },
-                  {
-                    label: 'Exportar HTML',
-                    onSelect: guarded('Não foi possível exportar o plano.', () => exportPlan(id, 'html')),
-                  },
-                  {
-                    label: 'Exportar JSON',
-                    onSelect: guarded('Não foi possível exportar o plano.', () => exportPlan(id, 'json')),
-                  },
-                  {
-                    label: 'Enviar para aprovação',
-                    hidden: roleReadOnly || loaded.status !== 'draft' || loaded.awaiting_review,
-                    disabled: lifecycleBusy,
-                    onSelect: () =>
-                      runLifecycle('Plano enviado para aprovação.', () => submitPlanForReview(id)),
-                  },
-                  {
-                    label: 'Aprovar',
-                    hidden: !showApproveAction(isCoordinator, loaded.status),
-                    disabled: lifecycleBusy,
-                    onSelect: () => setDialog({ type: 'review' }),
-                  },
-                  {
-                    label: 'Duplicar',
-                    hidden: roleReadOnly,
-                    onSelect: guarded('Não foi possível duplicar o plano.', async () => {
-                      const copy = await duplicatePlan(id)
-                      navigate(href(`/planos/${copy.id}`), {
-                        state: { flash: 'Plano duplicado.' },
-                      })
-                    }),
-                  },
-                  {
-                    label: loaded.status === 'archived' ? 'Desarquivar' : 'Arquivar',
-                    hidden: roleReadOnly || loaded.status === 'trashed',
-                    onSelect: () =>
-                      runLifecycle(
-                        loaded.status === 'archived' ? 'Plano desarquivado.' : 'Plano arquivado.',
-                        () =>
-                          loaded.status === 'archived' ? unarchivePlan(id) : archivePlan(id),
-                      ),
-                  },
-                  {
-                    label: 'Mover para a lixeira',
-                    danger: true,
-                    hidden: roleReadOnly || loaded.status === 'trashed',
-                    onSelect: guarded('Não foi possível mover o plano para a lixeira.', async () => {
-                      await trashPlan(id)
-                      navigate(href('/planos'))
-                    }),
-                  },
-                ]}
-              />
-            </div>
-          </header>
-
-          {loaded.sequence && !isAnnual && (
-            <div className="ie-sequence">
-              <span className="ie-sequence__text">
-                Aula {loaded.sequence.position} de {loaded.sequence.total} da unidade{' '}
-                <strong>“{loaded.sequence.unit_title}”</strong> ·{' '}
-                <Link to={href(`/planos/${loaded.sequence.annual_plan_id}`)}>ver plano anual</Link>
+      <header className="pe-head">
+        <div className="pe-head__main">
+          <TitleField
+            value={draft.info.title}
+            readOnly={readOnly}
+            onChange={(v) => patch((d) => ((d.info.title = v), d))}
+          />
+          <div className="pe-head__meta">
+            <span>
+              {metaLine || '—'}
+              {isAnnual ? '' : classIDs.length > 0 ? ` · Turma ${classIDs.map(className).join(', ')}` : ''}
+            </span>
+            <Tag tone={status.tone}>{status.label}</Tag>
+            {!readOnly && (
+              <span role="status" className={conflict ? 'pe-head__save pe-head__save--error' : 'pe-head__save'}>
+                {saving && <Spinner />} · {saveText}
               </span>
-              {!readOnly && <AICost feature="plano_gerar" />}
-              {!readOnly && (
-                <button
-                  type="button"
-                  className={`btn ${(draft.content.stages ?? []).length ? 'btn--ghost' : 'btn--ai'}`}
-                  disabled={Boolean(aiBusy) || conflict || aiBlocked}
-                  onClick={runComplete}
-                >
-                  {aiBusy === 'complete' ? <Spinner /> : <IconSparkles />}
-                  {(draft.content.stages ?? []).length ? 'Gerar de novo' : 'Gerar plano completo com IA'}
-                </button>
-              )}
-            </div>
+            )}
+          </div>
+        </div>
+        <div className="pe-head__actions ie-head__actions">
+          {lifecycleAction === 'submit' && (
+            <Button
+              className="pe-head__primary"
+              disabled={conflict || saving || lifecycleBusy}
+              onClick={() => runLifecycle('Plano enviado para aprovação.', () => submitPlanForReview(id))}
+            >
+              {lifecycleBusy ? <Spinner /> : null}
+              Enviar para aprovação
+            </Button>
           )}
-
-          {!isAnnual && (
-          <Tabs tabs={IE_TABS.map((t) => ({ id: t.id, label: t.label }))} active={tab} onChange={setTab} idPrefix="ie" label="Abas do plano" panels={false} className="ie-tabs" />
+          {lifecycleAction === 'approve' && (
+            <Button className="pe-head__primary" disabled={conflict || saving || lifecycleBusy} onClick={() => setDialog({ type: 'review' })}>
+              {lifecycleBusy ? <Spinner /> : null}
+              Aprovar
+            </Button>
           )}
+          <Menu
+            items={[
+              { label: 'Compartilhar', onSelect: () => setDialog({ type: 'share' }) },
+              {
+                label: 'Trocar turma',
+                hidden: !canPickClass || isAnnual,
+                onSelect: () => setDialog({ type: 'class' }),
+              },
+              {
+                label: 'Salvar agora',
+                hidden: readOnly,
+                disabled: conflict || saving,
+                onSelect: () => void save({ manual: true }),
+              },
+              { label: 'Histórico', onSelect: () => setDialog({ type: 'history' }) },
+              {
+                label: 'Baixar PDF',
+                onSelect: guarded('Não foi possível baixar o PDF do plano.', async () => {
+                  if (dirtyRef.current) await save()
+                  await downloadPlanPDF(id)
+                }),
+              },
+              {
+                label: 'Exportar Markdown',
+                onSelect: guarded('Não foi possível exportar o plano.', () => exportPlan(id, 'markdown')),
+              },
+              {
+                label: 'Exportar HTML',
+                onSelect: guarded('Não foi possível exportar o plano.', () => exportPlan(id, 'html')),
+              },
+              {
+                label: 'Exportar JSON',
+                onSelect: guarded('Não foi possível exportar o plano.', () => exportPlan(id, 'json')),
+              },
+              {
+                label: 'Duplicar',
+                hidden: roleReadOnly,
+                onSelect: guarded('Não foi possível duplicar o plano.', async () => {
+                  const copy = await duplicatePlan(id)
+                  navigate(href(`/planos/${copy.id}`), { state: { flash: 'Plano duplicado.' } })
+                }),
+              },
+              {
+                label: loaded.status === 'archived' ? 'Desarquivar' : 'Arquivar',
+                hidden: roleReadOnly || loaded.status === 'trashed',
+                onSelect: () =>
+                  runLifecycle(
+                    loaded.status === 'archived' ? 'Plano desarquivado.' : 'Plano arquivado.',
+                    () => (loaded.status === 'archived' ? unarchivePlan(id) : archivePlan(id)),
+                  ),
+              },
+              {
+                label: 'Mover para a lixeira',
+                danger: true,
+                hidden: roleReadOnly || loaded.status === 'trashed',
+                onSelect: guarded('Não foi possível mover o plano para a lixeira.', async () => {
+                  await trashPlan(id)
+                  navigate(href('/planos'))
+                }),
+              },
+            ]}
+          />
+        </div>
+      </header>
 
-          <div className="ie-workspace">
-            <div className="ie-canvas" ref={canvasRef}>
+      {conflict && (
+        <Banner tone="error">
+          Este plano foi alterado em outro lugar. Recarregue para ver a versão atual — o
+          salvamento automático está pausado para não sobrescrever o trabalho de ninguém.{' '}
+          <button type="button" className="banner__inline" onClick={reload}>
+            Recarregar agora
+          </button>
+        </Banner>
+      )}
+      {feedback && (
+        <Banner tone={feedback.tone} onClose={() => setFeedback(null)}>
+          {feedback.text}
+        </Banner>
+      )}
+      {loaded?.review_comment && loaded?.status === 'draft' && (
+        <Banner tone="info">
+          Devolutiva do coordenador: {loaded.review_comment}
+          {loaded.review_due_at ? ` · prazo ${new Date(loaded.review_due_at).toLocaleDateString('pt-BR')}` : ''}
+        </Banner>
+      )}
+      {roleReadOnly && !conflict && (
+        <Banner tone="info">
+          {loaded.status === 'draft'
+            ? 'Rascunho do professor — revise e aprove para publicar.'
+            : 'Visão da escola — somente leitura. Você pode compartilhar e exportar.'}
+        </Banner>
+      )}
+      {!roleReadOnly && loaded.status === 'draft' && loaded.awaiting_review && !conflict && (
+        <Banner tone="info">Plano enviado para aprovação — aguarde o coordenador.</Banner>
+      )}
+      {!roleReadOnly && readOnly && !conflict && (
+        <Banner tone="info">
+          {loaded.status === 'archived'
+            ? 'Este plano está arquivado e é somente leitura. Desarquive para editar.'
+            : 'Este plano está na lixeira. Restaure para editar.'}
+        </Banner>
+      )}
+
+      {loaded.sequence && !isAnnual && (
+        <div className="pe-notice">
+          <span className="pe-notice__text">
+            Aula {loaded.sequence.position} de {loaded.sequence.total} da unidade{' '}
+            <strong>“{loaded.sequence.unit_title}”</strong> ·{' '}
+            <Link to={href(`/planos/${loaded.sequence.annual_plan_id}`)}>ver plano anual</Link>
+          </span>
+          {!readOnly && (
+            <span className="pe-notice__actions">
+              <AICost feature="plano_gerar" />
+              <Button
+                variant={stages.length ? 'secondary' : 'primary'}
+                disabled={Boolean(aiBusy) || conflict || aiBlocked}
+                onClick={runComplete}
+              >
+                {aiBusy === 'complete' ? <Spinner /> : <IconSparkles />}
+                {stages.length ? 'Gerar de novo' : 'Gerar plano completo com IA'}
+              </Button>
+            </span>
+          )}
+        </div>
+      )}
+
+      <div className="pe-workspace">
+        <ReadOnlyContext.Provider value={readOnly}>
+          <PlanSkillsContext.Provider value={bncc}>
+            <div className="pe-canvas">
               {isAnnual ? (
                 <AnnualPlanEditor
                   draft={draft}
@@ -835,345 +809,359 @@ export default function PlanEditorPage() {
                   }
                 />
               ) : (
-              <>
-              {tab === 'overview' && isAdaptation && (
-                <div className="ie-adapt">
-                  <span className="ie-adapt__tag">Versão adaptada ({loaded.adaptation.label})</span>
-                  <span className="ie-adapt__text">
-                    de{' '}
-                    <Link to={href(`/planos/${loaded.adaptation.source_plan_id}`)}>
-                      {source?.info?.title || 'plano original'}
-                    </Link>
-                  </span>
-                  {source && (
-                    <button type="button" className="btn btn--ghost ie-adapt__btn" onClick={() => setDialog({ type: 'compare' })}>
-                      Comparar com o original
-                    </button>
-                  )}
-                </div>
-              )}
-              {tab === 'overview' && adaptations.length > 0 && (
-                <div className="ie-adapt">
-                  <span className="ie-adapt__text">Versões adaptadas:</span>
-                  {adaptations.map((a) => (
-                    <Link key={a.id} className="ie-adapt__chip" to={href(`/planos/${a.id}`)}>
-                      {a.label}
-                    </Link>
-                  ))}
-                </div>
-              )}
-              {tab === 'overview' && planMaterials && (planMaterials.length > 0 || !readOnly) && (
-                <div className="ie-adapt ie-materials" aria-label="Materiais desta aula">
-                  <span className="ie-adapt__text">Materiais desta aula:</span>
-                  {planMaterials.length === 0 && <span className="ie-adapt__text">nenhum ainda.</span>}
-                  {planMaterials.map((m) => (
-                    <Link key={m.id} className="ie-adapt__chip" to={href(`/materiais/${m.id}`)}>
-                      {MATERIAL_TYPE_LABEL[m.type] ?? 'Material'}: {m.title}
-                    </Link>
-                  ))}
-                  {!readOnly && (
-                    <Link className="ie-adapt__chip ie-materials__new" to={href(`/materiais/novo?plano=${encodeURIComponent(id)}`)}>
-                      + Novo material
-                    </Link>
-                  )}
-                </div>
-              )}
-              {tab === 'overview' && suggestions.length > 0 && (
-                <section className="ie-suggest" aria-label="Próximos passos sugeridos">
-                  <h2 className="ie-suggest__title">
-                    <IconSparkles /> Próximos passos sugeridos
-                  </h2>
-                  <ul className="ie-suggest__list">
-                    {suggestions.map((sg) => (
-                      <li key={sg.action} className="ie-suggest__item">
-                        <span className="ie-suggest__text">{sg.text}</span>
-                        <button
-                          type="button"
-                          className="btn btn--ai ie-suggest__go"
-                          disabled={aiDisabled}
-                          onClick={() => runAI({ key: sg.action, ...AI_BY_ACTION[sg.action] }, 'all')}
-                        >
-                          {aiBusy === sg.action ? <Spinner /> : null}
-                          {AI_BY_ACTION[sg.action].label}
-                        </button>
-                        <button
-                          type="button"
-                          className="ie-suggest__dismiss"
-                          aria-label={`Dispensar: ${AI_BY_ACTION[sg.action].label}`}
-                          onClick={() => dismissSuggestion(sg.action)}
-                        >
-                          ×
-                        </button>
-                      </li>
-                    ))}
-                  </ul>
-                </section>
-              )}
-              {tab === 'overview' && (
-                <PlanLessons
-                  planId={id}
-                  classes={classes}
-                  subject={draft.info.subject}
-                  grade={draft.info.grade}
-                  planClassIds={draft.info.class_ids ?? []}
-                  readOnly={readOnly || conflict}
-                  beforeChange={async () => {
-                    if (dirtyRef.current) await save()
-                  }}
-                  onLinkedClass={reload}
-                  onError={(err) => setFeedback({ tone: 'error', text: err.userMessage || err.message })}
-                />
-              )}
-              {(tab === 'overview' || tab === 'objectives') && (
-                <IeCard
-                  id="objectives"
-                  title="Objetivos de Aprendizagem"
-                  onSuggest={() => suggest('objectives')}
-                  suggestBusy={aiBusy === 'rewrite'}
-                  readOnly={readOnly}
-                >
-                  <EditableList
-                    items={draft.content.objectives ?? []}
-                    placeholder="Ex.: Compreender o conceito de frações equivalentes"
-                    addLabel="Adicionar objetivo"
-                    onChange={(objectives) =>
-                      patch((d) => ((d.content.objectives = objectives), d))
-                    }
-                  />
-                </IeCard>
-              )}
-
-              {(tab === 'overview' || tab === 'objectives') && (
-                <IeCard
-                  id="bncc"
-                  title="Habilidades da BNCC"
-                  action={
-                    <button type="button" className="ie-card__link" disabled>
-                      Ver na BNCC
-                    </button>
-                  }
-                >
-                  <div className="ie-bncc">
-                    {bncc.length === 0 && (
-                      <p className="ie-empty">Nenhuma habilidade neste plano.</p>
-                    )}
-                    {bncc.map((ref) => (
-                      <Chip key={`${ref.code}-${ref.description}`} title={ref.description}>
-                        {ref.code}
-                      </Chip>
-                    ))}
-                  </div>
-                  {tab === 'objectives' && (
-                    <SkillsEditor
-                      skills={draft.content.skills ?? []}
-                      readOnly={readOnly}
-                      onChange={(skills) => patch((d) => ((d.content.skills = skills), d))}
-                    />
-                  )}
-                </IeCard>
-              )}
-
-              {(tab === 'overview' || tab === 'development') && (
-                <IeCard
-                  id="development"
-                  title="Desenvolvimento da Aula"
-                  onSuggest={() => suggest('stages')}
-                  suggestBusy={aiBusy === 'rewrite'}
-                  readOnly={readOnly}
-                >
-                  {tab === 'development' && (
-                    <textarea
-                      className="textarea ie-inline-field"
-                      value={draft.content.methodology ?? ''}
-                      readOnly={readOnly}
-                      placeholder="Metodologia da aula"
-                      onChange={(e) =>
-                        patch((d) => ((d.content.methodology = e.target.value), d))
-                      }
-                    />
-                  )}
-                  <StageEditor
-                    stages={draft.content.stages ?? []}
-                    totalMinutes={draft.info.duration_minutes}
-                    readOnly={readOnly}
-                    onChange={(stages) => patch((d) => ((d.content.stages = stages), d))}
-                  />
-                </IeCard>
-              )}
-
-              {tab === 'development' && (
-                <IeCard
-                  id="syllabus"
-                  title="Objetos de conhecimento"
-                  onSuggest={() => suggest('syllabus')}
-                  readOnly={readOnly}
-                >
-                  <textarea
-                    className="textarea"
-                    value={draft.content.syllabus ?? ''}
-                    readOnly={readOnly}
-                    placeholder="Conteúdos e tópicos"
-                    onChange={(e) => patch((d) => ((d.content.syllabus = e.target.value), d))}
-                  />
-                </IeCard>
-              )}
-
-              {tab === 'assessment' && (
-                <IeCard
-                  id="assessment"
-                  title="Avaliação"
-                  onSuggest={() => suggest('assessment')}
-                  readOnly={readOnly}
-                >
-                  <EditableList
-                    items={draft.content.assessment ?? []}
-                    placeholder="Ex.: Participação nas atividades"
-                    addLabel="Adicionar critério"
-                    onChange={(assessment) =>
-                      patch((d) => ((d.content.assessment = assessment), d))
-                    }
-                  />
-                </IeCard>
-              )}
-
-              {tab === 'resources' && (
                 <>
-                  <IeCard
-                    id="materials"
-                    title="Recursos / Materiais"
-                    onSuggest={() => suggest('resources')}
-                    readOnly={readOnly}
-                  >
-                    <EditableList
-                      items={draft.content.resources ?? []}
-                      placeholder="Ex.: Projetor, livro didático"
-                      addLabel="Adicionar recurso"
-                      onChange={(resources) =>
-                        patch((d) => ((d.content.resources = resources), d))
-                      }
-                    />
-                  </IeCard>
-                  <IeCard
-                    id="activities"
-                    title="Atividades / Agenda"
-                    onSuggest={() => suggest('activities')}
-                    readOnly={readOnly}
-                  >
-                    <div className="agenda">
-                      <div className="agenda__block">
-                        <h3 className="agenda__label">Classe</h3>
-                        <ActivityEditor
-                          activities={draft.content.activities ?? []}
-                          readOnly={readOnly}
-                          onChange={(activities) =>
-                            patch((d) => ((d.content.activities = activities), d))
-                          }
+                  <Tabs
+                    tabs={IE_TABS.map((t, i) => ({
+                      id: t.id,
+                      label:
+                        t.id === 'roteiro' ? (
+                          <>
+                            {i + 1}. {t.label} <Tag>{draft.info.duration_minutes || 0} min</Tag>
+                          </>
+                        ) : (
+                          `${i + 1}. ${t.label}`
+                        ),
+                    }))}
+                    active={tab}
+                    onChange={setTab}
+                    idPrefix="ie"
+                    label="Seções do plano"
+                    className="pe-tabs"
+                  />
+
+                  <TabPanel idPrefix="ie" id={tab} className="pe-panel">
+                    {tab === 'visao' && (
+                      <>
+                        {isAdaptation && (
+                          <div className="pe-notice">
+                            <span className="pe-notice__text">
+                              <Tag tone="positive">Versão adaptada ({loaded.adaptation.label})</Tag> de{' '}
+                              <Link to={href(`/planos/${loaded.adaptation.source_plan_id}`)}>
+                                {source?.info?.title || 'plano original'}
+                              </Link>
+                            </span>
+                            {source && (
+                              <Button variant="secondary" onClick={() => setDialog({ type: 'compare' })}>
+                                Comparar com o original
+                              </Button>
+                            )}
+                          </div>
+                        )}
+                        {adaptations.length > 0 && (
+                          <div className="pe-notice">
+                            <span className="pe-notice__text">
+                              Versões adaptadas:{' '}
+                              {adaptations.map((a) => (
+                                <Link key={a.id} className="pe-chip-link" to={href(`/planos/${a.id}`)}>
+                                  {a.label}
+                                </Link>
+                              ))}
+                            </span>
+                          </div>
+                        )}
+                        {suggestions.length > 0 && (
+                          <TucoBox title="Próximos passos sugeridos pelo Tuco">
+                            <ul className="pe-tuco__list" aria-label="Próximos passos sugeridos">
+                              {suggestions.map((sg) => (
+                                <li key={sg.action} className="pe-tuco__item">
+                                  <span className="pe-tuco__text">{sg.text}</span>
+                                  <span className="pe-tuco__actions">
+                                    <Button
+                                      variant="secondary"
+                                      disabled={aiDisabled}
+                                      onClick={() => runAI({ key: sg.action, ...AI_BY_ACTION[sg.action] }, 'all')}
+                                    >
+                                      {aiBusy === sg.action ? <Spinner /> : null}
+                                      {AI_BY_ACTION[sg.action].label}
+                                    </Button>
+                                    <button
+                                      type="button"
+                                      className="pe-link-btn"
+                                      aria-label={`Dispensar: ${AI_BY_ACTION[sg.action].label}`}
+                                      onClick={() => dismissSuggestion(sg.action)}
+                                    >
+                                      Ocultar
+                                    </button>
+                                  </span>
+                                </li>
+                              ))}
+                            </ul>
+                          </TucoBox>
+                        )}
+
+                        <SectionCard id="ie-sec-objectives" title="Objetivos de aprendizagem">
+                          <TextList
+                            items={draft.content.objectives ?? []}
+                            itemLabel="objetivo"
+                            addLabel="Adicionar objetivo"
+                            placeholder="Ex.: Compreender o conceito de frações equivalentes"
+                            emptyText="Nenhum objetivo. Adicione pelo menos um."
+                            onChange={(objectives) => patch((d) => ((d.content.objectives = objectives), d))}
+                          />
+                        </SectionCard>
+
+                        <SectionCard id="ie-sec-bncc" title="Habilidades BNCC relacionadas">
+                          <BnccBox
+                            locked={draft.content.competencies ?? []}
+                            skills={draft.content.skills ?? []}
+                            onChange={(skills) => patch((d) => ((d.content.skills = skills), d))}
+                          />
+                        </SectionCard>
+
+                        <SectionCard id="ie-sec-syllabus" title="Objetos de conhecimento">
+                          <EditableText
+                            label="objetos de conhecimento"
+                            rows={3}
+                            allowEmpty
+                            value={draft.content.syllabus ?? ''}
+                            placeholder="Conteúdos e tópicos"
+                            emptyText="Nenhum objeto de conhecimento descrito."
+                            onSave={(v) => patch((d) => ((d.content.syllabus = v), d))}
+                          />
+                        </SectionCard>
+
+                        <SectionCard id="ie-sec-methodology" title="Metodologia">
+                          <EditableText
+                            label="metodologia"
+                            rows={3}
+                            allowEmpty
+                            value={draft.content.methodology ?? ''}
+                            placeholder="Metodologia da aula"
+                            emptyText="Nenhuma metodologia descrita."
+                            onSave={(v) => patch((d) => ((d.content.methodology = v), d))}
+                          />
+                        </SectionCard>
+
+                        <PlanLessons
+                          planId={id}
+                          classes={classes}
+                          subject={draft.info.subject}
+                          grade={draft.info.grade}
+                          planClassIds={draft.info.class_ids ?? []}
+                          readOnly={readOnly || conflict}
+                          beforeChange={async () => {
+                            if (dirtyRef.current) await save()
+                          }}
+                          onLinkedClass={reload}
+                          onError={(err) => setFeedback({ tone: 'error', text: err.userMessage || err.message })}
                         />
-                      </div>
-                      <div className="agenda__block">
-                        <h3 className="agenda__label">Casa</h3>
-                        <textarea
-                          className="textarea"
-                          value={draft.content.homework ?? ''}
-                          readOnly={readOnly}
-                          placeholder="Tarefa para casa"
-                          onChange={(e) =>
-                            patch((d) => ((d.content.homework = e.target.value), d))
-                          }
+                      </>
+                    )}
+
+                    {tab === 'roteiro' && (
+                      <>
+                        <Timeline stages={stages} total={draft.info.duration_minutes} />
+
+                        <ol className="pe-stack-4">
+                          {stages.map((s, i) => (
+                            <StageCard
+                              key={`${i}-${s.name}`}
+                              stage={s}
+                              index={i}
+                              onSave={(next) => setStages(stages.map((y, j) => (j === i ? next : y)))}
+                              onDelete={() => setStages(stages.filter((_, j) => j !== i))}
+                            />
+                          ))}
+                          {newStage && (
+                            <StageCard
+                              key="new"
+                              stage={newStage}
+                              index={stages.length}
+                              startEditing
+                              onCancelNew={() => setNewStage(null)}
+                              onDelete={() => setNewStage(null)}
+                              onSave={(s) => {
+                                setStages([...stages, s])
+                                setNewStage(null)
+                              }}
+                            />
+                          )}
+                        </ol>
+
+                        {stages.length === 0 && !newStage && (
+                          <p className="pe-empty">O roteiro está vazio. Adicione a primeira etapa da aula.</p>
+                        )}
+
+                        {!readOnly && !newStage && (
+                          <div className="pe-row">
+                            <Button
+                              variant="secondary"
+                              onClick={() =>
+                                setNewStage({ name: '', duration_minutes: 10, description: '', teacher_script: '', student_action: '', skills: [] })
+                              }
+                            >
+                              <IconPlus /> Adicionar etapa
+                            </Button>
+                          </div>
+                        )}
+
+                        <SectionCard id="ie-sec-activities" title="Atividades em classe">
+                          <ActivityList
+                            activities={draft.content.activities ?? []}
+                            onChange={(activities) => patch((d) => ((d.content.activities = activities), d))}
+                          />
+                        </SectionCard>
+
+                        <SectionCard id="ie-sec-homework" title="Tarefa de casa">
+                          <EditableText
+                            label="tarefa de casa"
+                            rows={3}
+                            allowEmpty
+                            value={draft.content.homework ?? ''}
+                            placeholder="Tarefa para casa"
+                            emptyText="Sem tarefa de casa."
+                            onSave={(v) => patch((d) => ((d.content.homework = v), d))}
+                          />
+                        </SectionCard>
+                      </>
+                    )}
+
+                    {tab === 'avaliacao' && (
+                      <>
+                        <div className="pe-section-head">
+                          <h2 className="pe-section-head__title">Critérios e instrumentos de avaliação</h2>
+                          {!readOnly && !addingCriterion && (
+                            <Button variant="secondary" onClick={() => setAddingCriterion(true)}>
+                              <IconPlus /> Adicionar critério
+                            </Button>
+                          )}
+                        </div>
+                        <CriteriaList
+                          items={draft.content.assessment ?? []}
+                          adding={addingCriterion}
+                          setAdding={setAddingCriterion}
+                          onChange={(assessment) => patch((d) => ((d.content.assessment = assessment), d))}
                         />
-                      </div>
-                    </div>
-                  </IeCard>
+                        {(draft.content.assessment ?? []).length === 0 && !addingCriterion && (
+                          <p className="pe-empty">Nenhum critério de avaliação. Adicione ao menos um para acompanhar a aprendizagem.</p>
+                        )}
+                      </>
+                    )}
+
+                    {tab === 'materiais' && (
+                      <>
+                        <SectionCard
+                          id="ie-sec-materials"
+                          title="Materiais e recursos da aula"
+                          action={
+                            !readOnly && !addingResource ? (
+                              <Button variant="secondary" onClick={() => setAddingResource(true)}>
+                                <IconPlus /> Adicionar recurso
+                              </Button>
+                            ) : null
+                          }
+                        >
+                          <ResourceGrid
+                            items={draft.content.resources ?? []}
+                            adding={addingResource}
+                            setAdding={setAddingResource}
+                            onChange={(resources) => patch((d) => ((d.content.resources = resources), d))}
+                          />
+                        </SectionCard>
+
+                        {planMaterials && (planMaterials.length > 0 || !readOnly) && (
+                          <SectionCard
+                            title="Materiais desta aula"
+                            action={
+                              !readOnly ? (
+                                <Link className="pe-btn pe-btn--secondary" to={href(`/materiais/novo?plano=${encodeURIComponent(id)}`)}>
+                                  <IconPlus /> Novo material
+                                </Link>
+                              ) : null
+                            }
+                          >
+                            {planMaterials.length === 0 ? (
+                              <p className="pe-empty">Nenhum material criado a partir deste plano ainda.</p>
+                            ) : (
+                              <ul className="pe-divided" aria-label="Materiais desta aula">
+                                {planMaterials.map((m) => (
+                                  <li key={m.id} className="pe-file">
+                                    <IconTypeMaterial className="pe-file__icon" />
+                                    <div className="pe-file__main">
+                                      <Link className="pe-file__name" to={href(`/materiais/${m.id}`)}>
+                                        {m.title}
+                                      </Link>
+                                      <p className="pe-file__detail">{MATERIAL_TYPE_LABEL[m.type] ?? 'Material'}</p>
+                                    </div>
+                                  </li>
+                                ))}
+                              </ul>
+                            )}
+                          </SectionCard>
+                        )}
+
+                        <SectionCard title="Arquivos anexados">
+                          {!(loaded.wizard_input?.attachments?.length > 0) ? (
+                            <p className="pe-empty">Nenhum arquivo anexado.</p>
+                          ) : (
+                            <ul className="pe-divided">
+                              {loaded.wizard_input.attachments.map((a) => (
+                                <li key={a.name} className="pe-file">
+                                  <IconDocRecent className="pe-file__icon" />
+                                  <div className="pe-file__main">
+                                    <p className="pe-file__name" title={a.name}>
+                                      {a.name}
+                                    </p>
+                                    <p className="pe-file__detail">Enviado na criação do plano</p>
+                                  </div>
+                                </li>
+                              ))}
+                            </ul>
+                          )}
+                        </SectionCard>
+
+                        <SectionCard id="ie-sec-references" title="Notas pedagógicas e orientações do Tuco">
+                          <EditableText
+                            label="notas e referências"
+                            rows={4}
+                            allowEmpty
+                            onDelete={draft.content.notes ? () => patch((d) => ((d.content.notes = ''), d)) : undefined}
+                            value={draft.content.notes ?? ''}
+                            placeholder="Anotações, referências, links…"
+                            emptyText="Sem notas."
+                            onSave={(v) => patch((d) => ((d.content.notes = v), d))}
+                          />
+                        </SectionCard>
+                      </>
+                    )}
+                  </TabPanel>
                 </>
               )}
-
-              {tab === 'attachments' && (
-                <IeCard id="references" title="Observações e anexos" readOnly={readOnly}>
-                  <textarea
-                    className="textarea"
-                    value={draft.content.notes ?? ''}
-                    readOnly={readOnly}
-                    placeholder="Anotações, referências, links…"
-                    onChange={(e) => patch((d) => ((d.content.notes = e.target.value), d))}
-                  />
-                  {loaded.wizard_input?.attachments?.length > 0 && (
-                    <ul className="ie-attach-list">
-                      {loaded.wizard_input.attachments.map((a) => (
-                        <li key={a.name}>{a.name}</li>
-                      ))}
-                    </ul>
-                  )}
-                </IeCard>
-              )}
-              </>
-              )}
             </div>
+          </PlanSkillsContext.Provider>
+        </ReadOnlyContext.Provider>
 
-            <aside className="ie-ai" aria-label="Ações com IA">
-              <h2 className="ie-ai__title">Ações com IA</h2>
-              <form
-                className="ie-ai__ask"
-                onSubmit={(e) => {
-                  e.preventDefault()
-                  if (!instruction.trim() || aiDisabled) return
-                  runAI(ASK_ITEM, 'all', instruction)
-                }}
-              >
-                <label className="ie-ai__group-title" htmlFor="ie-ai-ask">
-                  Peça algo específico
-                </label>
-                <textarea
-                  id="ie-ai-ask"
-                  className="textarea"
-                  rows={3}
-                  maxLength={MAX_INSTRUCTION}
-                  value={instruction}
-                  disabled={aiDisabled}
-                  onChange={(e) => setInstruction(e.target.value)}
-                  placeholder="Ex.: troque o exemplo da pizza por um do cotidiano rural"
-                />
-                <button
-                  type="submit"
-                  className="btn btn--ai"
-                  disabled={aiDisabled || !instruction.trim()}
-                >
-                  {aiBusy === ASK_ITEM.key ? <Spinner /> : <IconSparkles />}
-                  {ASK_ITEM.label}
-                </button>
-              </form>
-              {visibleGroups.map((group) => (
-                <div key={group.title} className="ie-ai__group">
-                  <h3 className="ie-ai__group-title">{group.title}</h3>
-                  <ul className="ie-ai__list">
-                    {group.items.map((item) => (
-                      <li key={item.key}>
-                        <button
-                          type="button"
-                          className="ie-ai__btn"
-                          disabled={aiDisabled}
-                          onClick={() => runRail(item)}
-                        >
-                          {aiBusy === item.key ? <Spinner /> : <IconSparkles />}
-                          {item.label}
-                        </button>
-                      </li>
-                    ))}
-                  </ul>
-                </div>
-              ))}
-              {!isAnnual && (
-                <div className="ie-ai__group">
-                  <h3 className="ie-ai__group-title">Conversar</h3>
-                  <Link className="ie-ai__btn ie-ai__link" to={href(`/ia-didax?plano=${encodeURIComponent(id)}`)}>
-                    <IconSparkles />
-                    Conversar com o Tuco sobre este plano
-                  </Link>
-                </div>
-              )}
-            </aside>
-          </div>
-        </div>
+        {/* Desktop: painel fixo ao lado das abas. Somente leitura não recebe ação da IA. */}
+        {!readOnly && (
+          <aside className="pe-aside" aria-label="Ações com IA">
+            <Copilot {...copilotProps} onRun={runRail} onAsk={() => runAI(ASK_ITEM, 'all', instruction)} />
+          </aside>
+        )}
       </div>
+
+      {/* Celular e tablet: botão fixo que abre o Tuco num modal. */}
+      {!readOnly && (
+        <Button className="pe-fab" onClick={() => setCopilotOpen(true)}>
+          <IconSparkles /> Tuco Copilot
+        </Button>
+      )}
+      {copilotOpen && (
+        <Modal title="Tuco Copilot" onClose={() => setCopilotOpen(false)}>
+          <Copilot
+            {...copilotProps}
+            showTitle={false}
+            idSuffix="-sheet"
+            onRun={(item) => {
+              setCopilotOpen(false)
+              runRail(item)
+            }}
+            onAsk={() => {
+              setCopilotOpen(false)
+              runAI(ASK_ITEM, 'all', instruction)
+            }}
+          />
+        </Modal>
+      )}
 
       {dialog?.type === 'sequence' && isAnnual && (
         <SequenceDialog
@@ -1213,6 +1201,39 @@ export default function PlanEditorPage() {
             setFeedback({ tone: 'success', text: `Versão ${n} restaurada como nova versão.` })
           }}
         />
+      )}
+
+      {dialog?.type === 'class' && (
+        <Modal
+          title="Turma do plano"
+          onClose={() => setDialog(null)}
+          footer={
+            <Button onClick={() => setDialog(null)}>Concluir</Button>
+          }
+        >
+          <Field
+            label="Turma"
+            htmlFor="pe-class"
+            hint="O plano entra no filtro e no relatório de cobertura BNCC da turma. Depois de aprovado, os alunos da turma também o veem."
+          >
+            <select
+              id="pe-class"
+              className="select"
+              value={classIDs[0] ?? ''}
+              onChange={(e) => patch((d) => ((d.info.class_ids = e.target.value ? [e.target.value] : []), d))}
+            >
+              <option value="">Sem turma</option>
+              {classChoices.map((c) => (
+                <option key={c.id} value={c.id}>
+                  {c.name}
+                </option>
+              ))}
+              {classIDs[0] && !classChoices.some((c) => c.id === classIDs[0]) && (
+                <option value={classIDs[0]}>{className(classIDs[0])}</option>
+              )}
+            </select>
+          </Field>
+        </Modal>
       )}
 
       {dialog?.type === 'share' && (
@@ -1271,258 +1292,46 @@ export default function PlanEditorPage() {
 
 /* ------------------------------------------------------------- auxiliares --- */
 
-function IeCard({ id, title, onSuggest, suggestBusy, readOnly, action, children }) {
+const TIME_FMT = new Intl.DateTimeFormat('pt-BR', { hour: '2-digit', minute: '2-digit' })
+
+/**
+ * Título editável com cara de h1: quebra linha como o título do didax-app em
+ * vez de cortar o texto. Enter não cria parágrafo (o título é uma linha só).
+ */
+function TitleField({ value, readOnly, onChange }) {
+  const ref = useRef(null)
+  useLayoutEffect(() => {
+    const el = ref.current
+    if (!el) return undefined
+    const fit = () => {
+      el.style.height = 'auto'
+      el.style.height = `${el.scrollHeight}px`
+    }
+    fit()
+    window.addEventListener('resize', fit)
+    return () => window.removeEventListener('resize', fit)
+  }, [value])
   return (
-    <section className="ie-card" id={id ? `ie-sec-${id}` : undefined}>
-      <header className="ie-card__head">
-        <h3 className="ie-card__title">{title}</h3>
-        {action}
-        {onSuggest && !readOnly && (
-          <button
-            type="button"
-            className="ie-card__suggest"
-            disabled={Boolean(suggestBusy)}
-            onClick={onSuggest}
-          >
-            {suggestBusy ? <Spinner /> : null}
-            Sugerir melhorias
-          </button>
-        )}
-      </header>
-      <div className="ie-card__body">{children}</div>
-    </section>
+    <textarea
+      ref={ref}
+      rows={1}
+      className="pe-head__title"
+      value={value}
+      readOnly={readOnly}
+      onChange={(e) => onChange(e.target.value.replace(/\n/g, ' '))}
+      onKeyDown={(e) => e.key === 'Enter' && e.preventDefault()}
+      placeholder="Título do plano"
+      aria-label="Título do plano"
+    />
   )
 }
 
-/** Habilidades BNCC — código + descrição, no formato do instrumental. */
-function SkillsEditor({ skills, onChange, readOnly }) {
-  const set = (index, patchSkill) =>
-    onChange(skills.map((s, i) => (i === index ? { ...s, ...patchSkill } : s)))
-
-  return (
-    <div className="skills-editor">
-      {skills.length === 0 && (
-        <p className="skills-editor__empty">Nenhuma habilidade neste plano.</p>
-      )}
-      {skills.map((skill, index) => (
-        <div className="skills-editor__row" key={`${skill.code}-${index}`}>
-          <input
-            className="skills-editor__code"
-            value={skill.code}
-            readOnly={readOnly}
-            placeholder="Código"
-            onChange={(e) => set(index, { code: e.target.value })}
-            aria-label={`Código da habilidade ${index + 1}`}
-          />
-          <input
-            className="skills-editor__desc"
-            value={skill.description}
-            readOnly={readOnly}
-            placeholder="Descrição da habilidade"
-            onChange={(e) => set(index, { description: e.target.value })}
-            aria-label={`Descrição da habilidade ${index + 1}`}
-          />
-          {!readOnly && (
-            <button
-              type="button"
-              className="skills-editor__remove"
-              onClick={() => onChange(skills.filter((_, i) => i !== index))}
-              aria-label={`Remover habilidade ${skill.code || index + 1}`}
-            >
-              <IconClose />
-            </button>
-          )}
-        </div>
-      ))}
-      {!readOnly && (
-        <button
-          type="button"
-          className="editable-list__add"
-          onClick={() => onChange([...skills, { code: '', description: '' }])}
-        >
-          + Adicionar habilidade
-        </button>
-      )}
-    </div>
-  )
-}
-
-/** Etapas do desenvolvimento da aula — nome, duração e descrição. */
-function StageEditor({ stages, onChange, readOnly, totalMinutes }) {
-  const set = (index, patchStage) => {
-    const next = stages.map((s, i) => (i === index ? { ...s, ...patchStage } : s))
-    onChange(next)
-  }
-  const sum = stages.reduce((n, s) => n + (Number(s.duration_minutes) || 0), 0)
-  const mismatch = totalMinutes > 0 && stages.length > 0 && sum !== totalMinutes
-
-  return (
-    <div className="stages">
-      {mismatch && (
-        <p className="stages__sum" role="status">
-          As etapas somam <strong>{sum} min</strong>, e a aula tem <strong>{totalMinutes} min</strong>.{' '}
-          {sum > totalMinutes ? `Sobram ${sum - totalMinutes} min.` : `Faltam ${totalMinutes - sum} min.`}
-        </p>
-      )}
-      {stages.map((stage, index) => (
-        <div className="stage" key={index}>
-          <div className="stage__head">
-            <input
-              className="stage__name"
-              value={stage.name}
-              readOnly={readOnly}
-              placeholder="Nome da etapa"
-              onChange={(e) => set(index, { name: e.target.value })}
-              aria-label={`Nome da etapa ${index + 1}`}
-            />
-            <div className="stage__dur">
-              <input
-                className="stage__dur-input"
-                type="number"
-                min={0}
-                value={stage.duration_minutes || ''}
-                readOnly={readOnly}
-                placeholder="0"
-                onChange={(e) => set(index, { duration_minutes: Number(e.target.value) || 0 })}
-                aria-label={`Duração da etapa ${index + 1}`}
-              />
-              <span>min</span>
-            </div>
-            {!readOnly && (
-              <button
-                type="button"
-                className="stage__remove"
-                onClick={() => onChange(stages.filter((_, i) => i !== index))}
-                aria-label={`Remover etapa ${index + 1}`}
-              >
-                <IconClose />
-              </button>
-            )}
-          </div>
-          <textarea
-            className="stage__text"
-            value={stage.description}
-            readOnly={readOnly}
-            placeholder="O que acontece nesta etapa"
-            onChange={(e) => set(index, { description: e.target.value })}
-          />
-          <label className="stage__field">
-            <span>Fala do professor</span>
-            <textarea
-              className="stage__text stage__text--script"
-              value={stage.teacher_script ?? ''}
-              readOnly={readOnly}
-              placeholder='Ex.: Pergunte: "Quem já dividiu uma pizza com alguém?"'
-              onChange={(e) => set(index, { teacher_script: e.target.value })}
-            />
-          </label>
-          <label className="stage__field">
-            <span>O que os alunos fazem</span>
-            <textarea
-              className="stage__text"
-              value={stage.student_action ?? ''}
-              readOnly={readOnly}
-              placeholder="Ex.: Em duplas, dobram a tira em 4 partes e pintam 2"
-              onChange={(e) => set(index, { student_action: e.target.value })}
-            />
-          </label>
-          <label className="stage__field stage__field--inline">
-            <span>BNCC da etapa</span>
-            <input
-              className="input"
-              value={(stage.skills ?? []).join(', ')}
-              readOnly={readOnly}
-              placeholder="Ex.: EF05MA03"
-              onChange={(e) =>
-                set(index, {
-                  skills: e.target.value
-                    .split(',')
-                    .map((c) => c.trim())
-                    .filter(Boolean),
-                })
-              }
-            />
-          </label>
-        </div>
-      ))}
-
-      {!readOnly && (
-        <button
-          type="button"
-          className="editable-list__add"
-          onClick={() =>
-            onChange([...stages, { name: '', duration_minutes: 0, description: '', teacher_script: '', student_action: '', skills: [] }])
-          }
-        >
-          + Adicionar etapa
-        </button>
-      )}
-    </div>
-  )
-}
-
-function ActivityEditor({ activities, onChange, readOnly }) {
-  const set = (index, patchActivity) =>
-    onChange(activities.map((a, i) => (i === index ? { ...a, ...patchActivity } : a)))
-
-  return (
-    <div className="stages">
-      {activities.map((activity, index) => (
-        <div className="stage" key={index}>
-          <div className="stage__head">
-            <input
-              className="stage__name"
-              value={activity.title}
-              readOnly={readOnly}
-              placeholder="Título da atividade"
-              onChange={(e) => set(index, { title: e.target.value })}
-              aria-label={`Título da atividade ${index + 1}`}
-            />
-            <div className="stage__dur">
-              <input
-                className="stage__dur-input"
-                type="number"
-                min={0}
-                value={activity.duration_minutes || ''}
-                readOnly={readOnly}
-                placeholder="0"
-                onChange={(e) => set(index, { duration_minutes: Number(e.target.value) || 0 })}
-                aria-label={`Duração da atividade ${index + 1}`}
-              />
-              <span>min</span>
-            </div>
-            {!readOnly && (
-              <button
-                type="button"
-                className="stage__remove"
-                onClick={() => onChange(activities.filter((_, i) => i !== index))}
-                aria-label={`Remover atividade ${index + 1}`}
-              >
-                <IconClose />
-              </button>
-            )}
-          </div>
-          <textarea
-            className="stage__text"
-            value={activity.description}
-            readOnly={readOnly}
-            placeholder="Como a atividade funciona"
-            onChange={(e) => set(index, { description: e.target.value })}
-          />
-        </div>
-      ))}
-
-      {!readOnly && (
-        <button
-          type="button"
-          className="editable-list__add"
-          onClick={() => onChange([...activities, { title: '', description: '', duration_minutes: 0 }])}
-        >
-          + Adicionar atividade
-        </button>
-      )}
-    </div>
-  )
+/** Selo de status do cabeçalho, nos tons do didax-app. */
+function statusTag(plan) {
+  if (plan.status === 'published') return { label: 'Publicado', tone: 'positive' }
+  if (plan.status === 'archived') return { label: 'Arquivado', tone: 'neutral' }
+  if (plan.status === 'trashed') return { label: 'Na lixeira', tone: 'neutral' }
+  return { label: plan.awaiting_review ? 'Em aprovação' : 'Rascunho', tone: 'warning' }
 }
 
 /* ---------------------------------------------------------------- diálogos -- */
