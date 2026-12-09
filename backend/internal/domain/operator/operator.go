@@ -84,6 +84,7 @@ const (
 	ActionAnthropicTopup = "anthropic.aporte"
 	ActionAnthropicCheck = "anthropic.conferencia"
 	ActionCreditsWeights = "creditos.pesos"
+	ActionFairUseLimit   = "uso_justo.limite"
 	// Módulos por escola (SPEC-022).
 	ActionModulesSet     = "modulos.alterar"
 	ActionModulesMigrate = "modulos.migrar"

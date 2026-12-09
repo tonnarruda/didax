@@ -65,3 +65,10 @@ type AICost struct {
 type ExpiringInvites interface {
 	ListUsableInvitesExpiring(ctx context.Context, from, to time.Time) ([]identity.Invite, error)
 }
+
+// FairUseSettings guarda o limite do alerta de uso justo de IA (SPEC-022
+// UJ-02), igual para todas as escolas. 0 = nunca configurado: vale o padrão.
+type FairUseSettings interface {
+	FairUseThreshold(ctx context.Context) (int64, error)
+	SetFairUseThreshold(ctx context.Context, microUSD int64, at time.Time) error
+}

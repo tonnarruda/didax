@@ -36,7 +36,11 @@ type TeacherLimitError struct {
 }
 
 func (e *TeacherLimitError) Error() string {
-	return fmt.Sprintf("a escola chegou ao limite de %d professores do plano (%d ocupados). Para aumentar, fale com o Didax.", e.Limit, e.Seats)
+	noun := "professores"
+	if e.Limit == 1 {
+		noun = "professor"
+	}
+	return fmt.Sprintf("A escola chegou ao limite de %d %s do plano (%d ocupados). Para aumentar, fale com o Didax.", e.Limit, noun, e.Seats)
 }
 
 // ErrTeacherLimit devolve o erro de limite atingido.
