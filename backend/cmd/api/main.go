@@ -449,6 +449,7 @@ func runWithContext(rootCtx context.Context) error {
 		}
 		// Módulos por escola (SPEC-022 MD-40): o Mongo e o memrepo implementam.
 		modulesWriter, _ := repo.(ports.SchoolModulesWriter)
+		notificationStore, _ := repo.(ports.NotificationStore)
 		moduleCounter, _ := repo.(ports.ModuleContentCounter)
 		backofficeSvc = backoffice.New(backoffice.Deps{
 			Users: userDir, Schools: schoolRepo, Classes: classRepo, Invites: inviteStore,
@@ -456,7 +457,8 @@ func runWithContext(rootCtx context.Context) error {
 			Operators: operators, Audit: auditLog, Sessions: sessionStore,
 			Usage: usageReader(repo), Expiring: expiringInvites(repo), AIContent: aiContentReader(repo),
 			Modules: modulesWriter, ModuleCounts: moduleCounter, LiveSessions: liveSvc,
-			Credits: creditsSvc, Topups: anthropicTopups(repo),
+			Notifications: notificationStore,
+			Credits:       creditsSvc, Topups: anthropicTopups(repo),
 			Auth: &backoffice.OperatorAuth{
 				Signer: appidentity.NewSigner(priv, cfg.JWTIssuer, backoffice.OperatorAudience, backoffice.OperatorTokenTTL, clock, ids),
 				Public: pub,

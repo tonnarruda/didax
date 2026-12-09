@@ -13,6 +13,7 @@ import (
 func (s *Server) registerBackofficeModules(mux *http.ServeMux) {
 	mux.HandleFunc("GET /v1/backoffice/schools/{id}/modules", s.operatorOnly(s.boSchoolModules))
 	mux.HandleFunc("PATCH /v1/backoffice/schools/{id}/modules", s.operatorOnly(s.boSetSchoolModules))
+	mux.HandleFunc("PATCH /v1/backoffice/schools/{id}/teacher-limit", s.operatorOnly(s.boSetTeacherLimit))
 }
 
 type boModulesHiddenJSON struct {
@@ -32,6 +33,11 @@ type boModulesJSON struct {
 	Packages map[string][]string `json:"packages"`
 	// CacheSeconds é quanto a mudança pode demorar em outra instância da API.
 	CacheSeconds int `json:"cache_seconds"`
+	// Limite de professores (LP-01): 0 = sem limite; ocupam vaga os ativos
+	// e os que aguardam senha.
+	TeacherLimit    int `json:"teacher_limit"`
+	TeachersActive  int `json:"teachers_active"`
+	TeachersPending int `json:"teachers_pending"`
 }
 
 func modulesToStrings(mods []school.Module) []string {
@@ -57,6 +63,7 @@ func toBOModules(m *backoffice.SchoolModules) boModulesJSON {
 		},
 		Packages:     pkgs,
 		CacheSeconds: int(SchoolGateTTL.Seconds()),
+		TeacherLimit: m.TeacherLimit, TeachersActive: m.Teachers.Active, TeachersPending: m.Teachers.Pending,
 	}
 }
 
@@ -99,4 +106,28 @@ func (s *Server) boSetSchoolModules(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, http.StatusOK, toBOModules(m))
+}
+
+type boTeacherLimitRequest struct {
+	TeacherLimit *int `json:"teacher_limit"`
+}
+
+// boSetTeacherLimit troca o limite de professores (LP-01); devolve a aba.
+func (s *Server) boSetTeacherLimit(w http.ResponseWriter, r *http.Request) {
+	var req boTeacherLimitRequest
+	if err := decodeJSON(r, &req); err != nil {
+		s.writeError(w, r, err)
+		return
+	}
+	if req.TeacherLimit == nil {
+		s.writeError(w, r, lessonplan.Invalid("informe o limite de professores (0 = sem limite)",
+			lessonplan.FieldError{Field: "teacher_limit", Reason: "required"}))
+		return
+	}
+	id := r.PathValue("id")
+	if _, err := s.backoffice.SetSchoolTeacherLimit(r.Context(), id, *req.TeacherLimit); err != nil {
+		s.writeError(w, r, err)
+		return
+	}
+	s.boSchoolModules(w, r)
 }

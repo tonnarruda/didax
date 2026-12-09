@@ -11,14 +11,6 @@ export const Module = {
   fluencia: 'fluencia',
 }
 
-/** Ordem e nomes mostrados à escola (MD-35). O Essencial não é módulo. */
-export const MODULE_LABELS = [
-  { id: Module.engajamento, label: 'Engajamento', detail: 'Materiais, quizzes e partidas ao vivo' },
-  { id: Module.familia, label: 'Família', detail: 'Portal dos responsáveis' },
-  { id: Module.vidaEscolar, label: 'Vida escolar', detail: 'Frequência e boletim' },
-  { id: Module.fluencia, label: 'Fluência', detail: 'Fluência leitora' },
-]
-
 /** Texto do link direto para recurso fora do plano (MD-33): só some, sem venda. */
 export const MODULE_DISABLED_MESSAGE = 'Este recurso não faz parte do plano da sua escola.'
 
@@ -36,11 +28,6 @@ export function hasModule(user, module) {
 /** Itens de menu visíveis: item com `module` só aparece com o módulo ligado (MD-32). */
 export function filterByModule(items, user) {
   return items.filter((item) => !item.module || hasModule(user, item.module))
-}
-
-/** Módulos ligados, na ordem de MODULE_LABELS, para a lista só de leitura (MD-35). */
-export function enabledModuleLabels(user) {
-  return MODULE_LABELS.filter((m) => hasModule(user, m.id))
 }
 
 /** Releitura de /me quando a aba volta depois de tanto tempo parada (MD-31). */

@@ -43,10 +43,17 @@ import {
   validSchoolId,
   validateProfile,
   formatUptime,
-  filterSchoolsByModule,
   modulesConfirm,
-  modulesSummary,
-  packageOf,
+  parseTeacherLimit,
+  teachersBreakdown,
+  teachersLabel,
+  teachersTone,
+  MODULE_PACKAGES,
+  filterSchoolsByPlan,
+  planCards,
+  planLabel,
+  planModules,
+  planOf,
 } from './format.js'
 
 test('validSchoolId segue SC-01', () => {
@@ -470,14 +477,7 @@ test('formatUptime', () => {
   assert.equal(formatUptime(-5), '0 min')
 })
 
-test('módulos: pacote que bate, resumo e confirmação só ao desligar (SPEC-022)', () => {
-  const packages = { essencial: [], escola_privada: ['engajamento', 'familia'], prefeitura: ['engajamento'], completo: ['engajamento', 'familia', 'vida_escolar', 'fluencia'] }
-  assert.equal(packageOf(['familia', 'engajamento'], packages), 'escola_privada')
-  assert.equal(packageOf([], packages), 'essencial')
-  assert.equal(packageOf(['fluencia'], packages), null)
-  assert.equal(modulesSummary([]), 'Só o Essencial')
-  assert.equal(modulesSummary(['fluencia', 'engajamento']), 'Engajamento, Fluência')
-
+test('módulos: confirmação só ao desligar (SPEC-022)', () => {
   assert.equal(modulesConfirm('Piloto', ['familia'], ['familia', 'fluencia']), null)
   const c = modulesConfirm('Piloto', ['engajamento', 'familia'], ['familia'], { materials: 38, quizzes: 12, open_live_sessions: 1 }, 60)
   assert.equal(c.title, 'Desligar Engajamento?')
@@ -488,16 +488,57 @@ test('módulos: pacote que bate, resumo e confirmação só ao desligar (SPEC-02
   )
   const two = modulesConfirm('Piloto', ['familia', 'fluencia'], [], { guardian_links: 0, fluency_tasks: 1 })
   assert.equal(two.title, 'Desligar 2 módulos?')
-  assert.match(two.message, /Nenhum responsável com acesso ao portal\. Fluência: 1 tarefa de fluência fica oculta\./)
+  assert.match(two.message, /Nenhum responsável com acesso ao portal\. Fluência Leitora: 1 tarefa de fluência fica oculta\./)
 })
 
-test('módulos: filtro da lista de escolas (SPEC-022 MD-44)', () => {
-  const list = [
-    { id: 'a', modules: ['engajamento', 'familia'] },
-    { id: 'b', modules: [] },
-    { id: 'c', modules: ['fluencia'] },
-  ]
-  assert.deepEqual(filterSchoolsByModule(list, '').map((s) => s.id), ['a', 'b', 'c'])
-  assert.deepEqual(filterSchoolsByModule(list, 'familia').map((s) => s.id), ['a'])
-  assert.deepEqual(filterSchoolsByModule(list, 'essencial').map((s) => s.id), ['b'])
+test('limite de professores: rótulo, faixa e validação (SPEC-022 LP)', () => {
+  assert.equal(teachersLabel({ teachers_active: 3, teachers_pending: 2, teacher_limit: 0 }), '5')
+  assert.equal(teachersLabel({ teachers_active: 3, teachers_pending: 2, teacher_limit: 30 }), '5 / 30')
+  assert.equal(teachersTone({ teachers_active: 8, teachers_pending: 0, teacher_limit: 10 }), 'ok')
+  assert.equal(teachersTone({ teachers_active: 8, teachers_pending: 1, teacher_limit: 10 }), 'warn')
+  assert.equal(teachersTone({ teachers_active: 10, teachers_pending: 1, teacher_limit: 10 }), 'out')
+  assert.equal(teachersTone({ teachers_active: 50, teacher_limit: 0 }), 'ok')
+  assert.equal(parseTeacherLimit('30'), 30)
+  assert.equal(parseTeacherLimit('0'), 0)
+  assert.equal(parseTeacherLimit('-1'), null)
+  assert.equal(parseTeacherLimit('2.5'), null)
+  assert.equal(parseTeacherLimit('100001'), null)
+  assert.equal(teachersBreakdown({ teachers_active: 1, teachers_pending: 0 }), '1 ativo e 0 aguardando senha')
+  assert.equal(teachersBreakdown({ teachers_active: 2, teachers_pending: 1 }), '2 ativos e 1 aguardando senha')
+})
+
+test('módulos: escada sem preço, nível exato e filtro da lista (SPEC-022)', () => {
+  const cards = planCards()
+  assert.deepEqual(cards.map((c) => c.label), ['Essencial', 'Engajamento', 'Vida escolar', 'Fluência Leitora'])
+  assert.equal(cards[0].intro, 'Inclui:')
+  assert.ok(cards[0].features.includes('Planos de aula com IA, alinhados à BNCC'))
+  assert.equal(cards[1].intro, 'Tudo do Essencial, mais:')
+  // O portal dos responsáveis vem com o Engajamento.
+  assert.deepEqual(cards[1].features, ['Materiais e slides com IA', 'Quiz ao vivo com telão', 'Diagnóstico por habilidade BNCC e intervenções', 'Portal dos responsáveis'])
+  assert.ok(!cards[0].features.some((f) => /Diagnóstico|intervenç/i.test(f)))
+  assert.equal(cards[2].intro, 'Tudo do Engajamento, mais:')
+  assert.deepEqual(cards[2].features, ['Frequência e chamada', 'Boletim e fechamento de bimestre'])
+  // Fluência Leitora é vendida à parte: não herda nem é herdada.
+  assert.equal(cards[3].addon, true)
+  assert.equal(cards[3].intro, 'Combina com qualquer nível:')
+  assert.deepEqual(cards[3].features, ['Avaliação de fluência leitora'])
+  assert.ok(cards.slice(0, 3).every((c) => !c.addon && !c.features.includes('Avaliação de fluência leitora')))
+
+  assert.equal(planOf(['familia', 'engajamento']).level?.id, 'engajamento')
+  assert.equal(planOf([]).level?.id, 'essencial')
+  assert.equal(planOf(['engajamento']).level, null)
+  assert.deepEqual(planOf(['fluencia']), { level: MODULE_PACKAGES[0], fluency: true })
+  assert.equal(planLabel(['engajamento', 'familia', 'vida_escolar', 'fluencia']), 'Vida escolar + Fluência Leitora')
+  assert.equal(planLabel(['fluencia']), 'Essencial + Fluência Leitora')
+  assert.equal(planLabel(['vida_escolar', 'fluencia']), 'Combinação antiga')
+  assert.deepEqual(planModules('essencial', true), ['fluencia'])
+  assert.deepEqual(planModules('engajamento', true), ['engajamento', 'familia', 'fluencia'])
+  assert.deepEqual(planModules('vida_escolar'), ['engajamento', 'familia', 'vida_escolar'])
+  assert.equal(planModules('fluencia_leitora'), null)
+
+  const list = [{ id: 'a', modules: ['engajamento', 'familia'] }, { id: 'b', modules: [] }, { id: 'c', modules: ['fluencia'] }]
+  assert.deepEqual(filterSchoolsByPlan(list, '').map((s) => s.id), ['a', 'b', 'c'])
+  assert.deepEqual(filterSchoolsByPlan(list, 'engajamento').map((s) => s.id), ['a'])
+  assert.deepEqual(filterSchoolsByPlan(list, 'essencial').map((s) => s.id), ['b', 'c'])
+  assert.deepEqual(filterSchoolsByPlan(list, 'fluencia').map((s) => s.id), ['c'])
 })

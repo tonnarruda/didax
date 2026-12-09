@@ -95,6 +95,7 @@ type schoolDoc struct {
 	// ficar diferente de ausente/null (escola anterior = todos ligados).
 	Modules        []string  `bson:"modules"`
 	ModulesVersion int       `bson:"modules_version,omitempty"`
+	TeacherLimit   int       `bson:"teacher_limit,omitempty"`
 	CreatedAt      time.Time `bson:"created_at"`
 	UpdatedAt      time.Time `bson:"updated_at"`
 }
@@ -468,7 +469,7 @@ func toSchoolDoc(s *school.School) schoolDoc {
 		Contact:        contactDoc{Name: s.Contact.Name, Email: s.Contact.Email, Phone: s.Contact.Phone},
 		Status:         string(s.Status),
 		CreditsMonthly: s.CreditsMonthly, CreditsMode: string(s.CreditsMode),
-		Modules: modulesToDoc(s.Modules), ModulesVersion: s.ModulesVersion,
+		Modules: modulesToDoc(s.Modules), ModulesVersion: s.ModulesVersion, TeacherLimit: s.TeacherLimit,
 		CreatedAt: s.CreatedAt, UpdatedAt: s.UpdatedAt,
 	}
 }
@@ -505,7 +506,7 @@ func (d schoolDoc) toDomain() *school.School {
 		Contact:        school.Contact{Name: d.Contact.Name, Email: d.Contact.Email, Phone: d.Contact.Phone},
 		Status:         school.Status(d.Status),
 		CreditsMonthly: d.CreditsMonthly, CreditsMode: school.CreditsMode(d.CreditsMode),
-		Modules: modulesFromDoc(d.Modules), ModulesVersion: d.ModulesVersion,
+		Modules: modulesFromDoc(d.Modules), ModulesVersion: d.ModulesVersion, TeacherLimit: d.TeacherLimit,
 		CreatedAt: d.CreatedAt.UTC(), UpdatedAt: d.UpdatedAt.UTC(),
 	}
 }

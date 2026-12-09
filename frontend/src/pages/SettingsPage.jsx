@@ -14,7 +14,7 @@ import { useAsync } from '../hooks/useAsync.js'
 import { useAuth } from '../hooks/useAuth.jsx'
 import { useRole } from '../hooks/useRole.jsx'
 import { Tabs } from '../components/Tabs.jsx'
-import { Module, enabledModuleLabels, hasModule } from '../lib/modules.js'
+import { Module, hasModule } from '../lib/modules.js'
 import './ModulePages.css'
 import './SettingsPage.css'
 
@@ -51,15 +51,6 @@ function settingsTabs({ isCoordinator, role, user }) {
       key: 'responsaveis',
       label: 'Portal dos responsáveis',
       intro: 'O que os responsáveis veem sobre os alunos e quem é responsável por quem.',
-    })
-  }
-  // O que a escola contratou (SPEC-022 MD-35): só leitura, para quem cuida da
-  // escola. Quem muda é a Didax, pelo backoffice.
-  if (['administrador', 'diretor', 'coordenador'].includes(role)) {
-    tabs.push({
-      key: 'plano',
-      label: 'Plano da escola',
-      intro: 'O que está incluído no plano da sua escola. Para mudar, fale com a Didax.',
     })
   }
   if (isCoordinator) {
@@ -119,29 +110,8 @@ export default function SettingsPage() {
         {active.key === 'ano-letivo' && <TermSettings />}
         {active.key === 'dados-alunos' && <StudentPrivacy />}
         {active.key === 'responsaveis' && <GuardianPortalSettings />}
-        {active.key === 'plano' && <SchoolPlan />}
       </div>
     </div>
-  )
-}
-
-/** Módulos ligados na escola, só leitura (MD-35). O Essencial sempre aparece. */
-function SchoolPlan() {
-  const { user } = useAuth()
-  const modules = enabledModuleLabels(user)
-  return (
-    <ul className="settings-plan" aria-label="Incluído no plano da escola">
-      <li className="settings-plan__item">
-        <strong>Essencial</strong>
-        <span>Planos de aula, avaliações, correções, turmas, relatórios e Tuco</span>
-      </li>
-      {modules.map((m) => (
-        <li key={m.id} className="settings-plan__item">
-          <strong>{m.label}</strong>
-          <span>{m.detail}</span>
-        </li>
-      ))}
-    </ul>
   )
 }
 

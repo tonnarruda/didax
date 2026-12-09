@@ -98,7 +98,16 @@ func TestSchoolModulesVersionAndCountsMongo(t *testing.T) {
 	if err := repo.SetSchoolModules(ctx, "sch_v", []school.Module{school.ModuleFamilia}, 0, t0); err != nil {
 		t.Fatal(err)
 	}
+	sc.TeacherLimit = 30
+	sc.ModulesVersion = 1
+	sc.Modules = []school.Module{school.ModuleFamilia}
+	if err := repo.UpdateSchool(ctx, sc); err != nil {
+		t.Fatal(err)
+	}
 	got, _ := repo.FindSchool(ctx, "sch_v")
+	if got.TeacherLimit != 30 {
+		t.Fatalf("limite de professores relido = %d", got.TeacherLimit)
+	}
 	if got.ModulesVersion != 1 || !reflect.DeepEqual(got.Modules, []school.Module{school.ModuleFamilia}) {
 		t.Fatalf("depois da troca = %+v", got)
 	}

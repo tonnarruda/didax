@@ -122,6 +122,9 @@ func (s *Server) schoolCheck(next http.Handler) http.Handler {
 
 const codeModuleDisabled = "module_disabled"
 
+// codeTeacherLimitReached: a escola chegou ao limite de professores (LP-04).
+const codeTeacherLimitReached = "teacher_limit_reached"
+
 // msgModuleDisabled é o texto do MD-11, sem oferta de venda (MD-33).
 const msgModuleDisabled = "Este recurso não faz parte do plano da sua escola."
 

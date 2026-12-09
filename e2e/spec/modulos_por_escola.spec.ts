@@ -59,13 +59,15 @@ describe('Módulos por escola · Engajamento (SPEC-022 PR 5)', () => {
 
     await expect(page.getByRole('button', { name: /Criar slides/ })).toHaveCount(0)
     await expect(page.getByRole('button', { name: /Criar plano de aula/ })).toBeVisible()
+    // Diagnóstico e intervenções são do Engajamento (MD-03).
+    await actor.attemptsTo(Modules.doesNotSeeMenuItem('Diagnóstico'), Modules.doesNotSeeMenuItem('Intervenções'))
 
     await openPlanMaterialsTab(page, plan.id)
     await expect(page.getByRole('button', { name: 'Gerar lista de materiais' }).first()).toBeVisible()
     await expect(page.getByRole('button', { name: 'Gerar slides' })).toHaveCount(0)
     await expect(page.getByText('Materiais desta aula')).toHaveCount(0)
 
-    for (const path of ['/materiais', '/materiais/mat_1', '/quizzes/quz_1', '/telao/lsn_1']) {
+    for (const path of ['/materiais', '/materiais/mat_1', '/quizzes/quz_1', '/telao/lsn_1', '/diagnostico', '/intervencoes']) {
       await page.goto(path)
       await expect(page.getByRole('heading', { name: 'Recurso fora do plano da escola' })).toBeVisible()
     }
@@ -80,6 +82,7 @@ describe('Módulos por escola · Engajamento (SPEC-022 PR 5)', () => {
     await actor.attemptsTo(Authenticate.asProfessorSeeded())
 
     await expect(page.getByRole('button', { name: /Criar slides/ })).toBeVisible()
+    await actor.attemptsTo(Modules.seesMenuItem('Diagnóstico'), Modules.seesMenuItem('Intervenções'))
     await openPlanMaterialsTab(page, plan.id)
     await expect(page.getByRole('button', { name: 'Gerar slides' }).first()).toBeVisible()
     await expect(page.getByText('Materiais desta aula').first()).toBeVisible()
@@ -123,8 +126,25 @@ describe('Módulos por escola · Família e Vida escolar (SPEC-022 PR 6)', () =>
       await api.install(page)
       await actor.attemptsTo(Authenticate.asCoordinatorSeeded())
       await page.goto('/coordenador/configuracoes')
-      await expect(page.getByRole('tab', { name: 'Plano da escola' })).toBeVisible()
+      await expect(page.getByRole('tab', { name: 'Perfil' })).toBeVisible()
       await expect(page.getByRole('tab', { name: 'Portal dos responsáveis' })).toHaveCount(visible ? 1 : 0)
+      await page.context().unrouteAll({ behavior: 'ignoreErrors' })
+    }
+  })
+
+  it('ninguém da escola vê os módulos contratados: não há aba de módulos @regression', async ({ actor, page }) => {
+    for (const [email, path, login] of [
+      ['celia@escola.didax', '/coordenador/configuracoes', Authenticate.asCoordinatorSeeded()],
+      ['ana@escola.didax', '/configuracoes', Authenticate.asProfessorSeeded()],
+    ] as const) {
+      const api = new DidaxApi()
+      api.setModules(['engajamento', 'familia'])
+      api.seedSession(email)
+      await api.install(page)
+      await actor.attemptsTo(login)
+      await page.goto(path)
+      await expect(page.getByRole('tab', { name: 'Perfil' })).toBeVisible()
+      await expect(page.getByRole('tab', { name: /módulo|plano/i })).toHaveCount(0)
       await page.context().unrouteAll({ behavior: 'ignoreErrors' })
     }
   })

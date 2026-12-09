@@ -1,7 +1,7 @@
 import { Link, NavLink, Navigate, Route, Routes, useLocation, useParams, useSearchParams } from 'react-router-dom'
 import { useCallback, useEffect, useMemo, useState } from 'react'
 
-import { getSchool, importFiles, issueInvite, listClasses, listUsers, setSchoolStatus, setUserStatus, updateSchool } from './api.js'
+import { getSchool, getSchoolModules, importFiles, issueInvite, listClasses, listUsers, setSchoolModules, setSchoolStatus, setTeacherLimit, setUserStatus, updateSchool } from './api.js'
 import { AuditTable } from './AuditPage.jsx'
 import Pagination from '../components/Pagination.jsx'
 import { Tabs } from '../components/Tabs.jsx'
@@ -10,6 +10,12 @@ import { Tip, useConfirm } from './Confirm.jsx'
 import { IconLink, IconPower } from '../components/icons/Icons.jsx'
 import {
   ROLE_LABEL,
+  modulesConfirm,
+  planLabel,
+  planModules,
+  planOf,
+  sortModules,
+  teachersBreakdown,
   SCHOOL_STATUS_LABEL,
   USER_STATUS_LABEL,
   filterUsers,
@@ -29,7 +35,6 @@ import InviteBox from './InviteBox.jsx'
 import AddUserForm from './AddUserForm.jsx'
 import SchoolForm from './SchoolForm.jsx'
 import SchoolCreditsTab from './SchoolCreditsTab.jsx'
-import SchoolModulesTab from './SchoolModulesTab.jsx'
 import SchoolHistoryTab from './SchoolHistoryTab.jsx'
 
 /** Detalhe da escola (BO-05): usuários, turmas, importação e auditoria. */
@@ -124,7 +129,6 @@ export default function SchoolPage() {
         <NavLink className="tabs__tab" to={`${base}/usuarios`}>Usuários</NavLink>
         <NavLink className="tabs__tab" to={`${base}/turmas`}>Turmas</NavLink>
         <NavLink className="tabs__tab" to={`${base}/importar`}>Importar</NavLink>
-        <NavLink className="tabs__tab" to={`${base}/modulos`}>Módulos</NavLink>
         <NavLink className="tabs__tab" to={`${base}/creditos`}>Créditos de IA</NavLink>
         <NavLink className="tabs__tab" to={`${base}/dados`}>Dados da escola</NavLink>
         <NavLink className="tabs__tab" to={`${base}/historico`}>Histórico da escola</NavLink>
@@ -135,7 +139,8 @@ export default function SchoolPage() {
         <Route path="usuarios" element={<UsersTab school={school} schoolId={id} onChange={load} />} />
         <Route path="turmas" element={<ClassesTab schoolId={id} />} />
         <Route path="importar" element={<ImportTab schoolId={id} onImported={load} />} />
-        <Route path="modulos" element={<SchoolModulesTab school={school} onSaved={load} />} />
+        {/* A aba Módulos virou o campo Plano em Dados da escola (SPEC-022). */}
+        <Route path="modulos" element={<Navigate to="../dados" replace />} />
         <Route path="creditos" element={<SchoolCreditsTab school={school} />} />
         <Route path="dados" element={<ProfileTab school={school} onSaved={load} />} />
         <Route path="historico" element={<SchoolHistoryTab schoolId={id} />} />
@@ -145,9 +150,26 @@ export default function SchoolPage() {
   )
 }
 
-/** Dados cadastrais (BO-11): resumo e edição. */
+/**
+ * Dados cadastrais (BO-11) e plano (SPEC-022): resumo e edição. Trocar para um
+ * plano menor pede confirmação com o que fica oculto; o plano e o limite de
+ * professores são gravados nas rotas próprias, com a versão lida (409 se
+ * outra pessoa salvou antes).
+ */
 function ProfileTab({ school, onSaved }) {
+  const confirm = useConfirm()
   const [saved, setSaved] = useState(false)
+  const [mods, setMods] = useState(null)
+  const [modsError, setModsError] = useState('')
+  // Conflito de versão: fica aqui, fora do formulário, que é recriado quando
+  // os módulos recarregam.
+  const [conflict, setConflict] = useState('')
+  const loadMods = useCallback(() => {
+    getSchoolModules(school.id)
+      .then(setMods)
+      .catch((err) => setModsError(err.message))
+  }, [school.id])
+  useEffect(loadMods, [loadMods])
   const incomplete = !school.cnpj || !school.contact?.phone
   return (
     <div>
@@ -166,17 +188,44 @@ function ProfileTab({ school, onSaved }) {
           <strong>Responsável:</strong> {school.contact.name} · {school.contact.email} · {formatPhone(school.contact.phone)}
         </div>
       )}
-      <SchoolForm
-        key={school.updated_at ?? school.name}
-        mode="edit"
-        initial={profileFromSchool(school)}
-        onSubmit={async (body) => {
-          setSaved(false)
-          await updateSchool(school.id, body)
-          setSaved(true)
-          onSaved()
-        }}
-      />
+      {(modsError || conflict) && (
+        <p className="bo__alert" role="alert">
+          {modsError || conflict}
+        </p>
+      )}
+      {!mods && !modsError && <p className="bo__muted">Carregando…</p>}
+      {mods && (
+        <SchoolForm
+          key={`${school.updated_at ?? school.name}-${mods.version}-${mods.teacher_limit}`}
+          mode="edit"
+          initial={profileFromSchool(school)}
+          plan={{ package: planOf(mods.modules).level?.id ?? '', fluency: planOf(mods.modules).fluency, teacherLimit: mods.teacher_limit, teachersHint: `Hoje: ${teachersBreakdown(mods)}.` }}
+          onSubmit={async (body, plan) => {
+            setSaved(false)
+            setConflict('')
+            // Escola fora da escada só muda quando o operador escolhe um nível.
+            const target = planModules(plan.package, plan.fluency)
+            const changePlan = target !== null && target.join(',') !== sortModules(mods.modules).join(',')
+            if (changePlan) {
+              const ask = modulesConfirm(school.name, mods.modules, target, mods.hidden, mods.cache_seconds)
+              if (ask && !(await confirm({ ...ask, title: `Mudar os módulos para ${planLabel(target)}?`, confirmLabel: 'Mudar módulos' }))) return
+            }
+            if (body) await updateSchool(school.id, body)
+            try {
+              if (changePlan) await setSchoolModules(school.id, { modules: target, version: mods.version })
+              if (plan.teacherLimit !== mods.teacher_limit) await setTeacherLimit(school.id, { teacher_limit: plan.teacherLimit })
+            } catch (err) {
+              if (err.status !== 409) throw err
+              setConflict('Outra pessoa mudou os módulos desta escola. A tela foi atualizada: confira e salve de novo.')
+              loadMods()
+              return
+            }
+            setSaved(true)
+            loadMods()
+            onSaved()
+          }}
+        />
+      )}
     </div>
   )
 }

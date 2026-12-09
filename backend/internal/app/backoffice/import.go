@@ -160,12 +160,20 @@ func (s *Service) Import(ctx context.Context, in ImportInput) (*ImportReport, er
 	if rep.HasErrors() {
 		return rep, nil
 	}
+	// Limite de professores (SPEC-022 LP-04): professor novo ocupa vaga, na
+	// simulação também, para o erro aparecer antes de gravar.
+	if err := s.ensureTeacherSeats(ctx, tenant, newTeachers(users)); err != nil {
+		return rep, err
+	}
 	rep.Enrollments = sim.enrollments
 	if in.DryRun {
 		fillDryRun(rep, users, classes)
 		return rep, nil
 	}
 	applyErr := s.apply(ctx, tenant, in, rep, users, classes, sim)
+	if newTeachers(users) > 0 {
+		s.warnTeacherLimit(ctx, tenant)
+	}
 	detail := fmt.Sprintf("%d usuário(s), %d turma(s), %d matrícula(s)", len(rep.Users), len(rep.Classes), rep.Enrollments)
 	if applyErr != nil {
 		detail = "interrompida: " + applyErr.Error()
@@ -692,3 +700,14 @@ func appendUnique(list []string, v string) []string {
 // importYear é o ano letivo das turmas da importação: o atual, no fuso da
 // escola (F1-18). A turma nova nasce com ele (classroom.New).
 func (s *Service) importYear() int { return classroom.YearOf(s.clock.Now()) }
+
+// newTeachers conta os professores que a importação cria.
+func newTeachers(users []*plannedUser) int {
+	n := 0
+	for _, p := range users {
+		if p.role == lessonplan.RoleProfessor && p.existing == nil {
+			n++
+		}
+	}
+	return n
+}

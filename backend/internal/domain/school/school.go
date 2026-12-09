@@ -68,8 +68,11 @@ type School struct {
 	// ModulesVersion sobe a cada troca de módulos pelo backoffice: duas abas
 	// abertas não se sobrescrevem (MD-40).
 	ModulesVersion int
-	CreatedAt      time.Time
-	UpdatedAt      time.Time
+	// TeacherLimit é o máximo de professores do plano; 0 = sem limite
+	// (SPEC-022 LP-01).
+	TeacherLimit int
+	CreatedAt    time.Time
+	UpdatedAt    time.Time
 }
 
 // ValidID confere o formato do ID da escola (SC-01).
@@ -119,6 +122,10 @@ func (s School) Validate() error {
 	if !s.CreditsMode.Valid() {
 		return lessonplan.Invalid("modo de créditos inválido",
 			lessonplan.FieldError{Field: "credits_mode", Reason: "invalid"})
+	}
+	if s.TeacherLimit < 0 || s.TeacherLimit > MaxTeacherLimit {
+		return lessonplan.Invalid("o limite de professores deve ficar entre 0 (sem limite) e 100.000",
+			lessonplan.FieldError{Field: "teacher_limit", Reason: "out_of_range"})
 	}
 	for _, m := range s.Modules {
 		if !m.Valid() {

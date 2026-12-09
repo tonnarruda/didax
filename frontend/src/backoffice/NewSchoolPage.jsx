@@ -1,6 +1,6 @@
 import { useNavigate } from 'react-router-dom'
 
-import { createSchool } from './api.js'
+import { createSchool, setTeacherLimit } from './api.js'
 import { emptyProfile } from './format.js'
 import SchoolForm from './SchoolForm.jsx'
 
@@ -15,8 +15,10 @@ export default function NewSchoolPage() {
       <SchoolForm
         mode="create"
         initial={emptyProfile()}
-        onSubmit={async (body) => {
-          const created = await createSchool(body)
+        onSubmit={async (body, plan) => {
+          const created = await createSchool({ ...body, package: plan.package, fluency: plan.fluency })
+          // Limite de professores (LP-01): só grava se o operador informou.
+          if (plan.teacherLimit > 0) await setTeacherLimit(created.id, { teacher_limit: plan.teacherLimit })
           navigate(`/backoffice/escolas/${created.id}/usuarios`)
         }}
         onCancel={() => navigate('/backoffice/escolas')}
