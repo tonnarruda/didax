@@ -484,9 +484,10 @@
    .plan-card e .plans__ deste arquivo com o visual antigo.
    ========================================================================== */
 
+/* Largura toda da área de conteúdo. O didax-app limita a lista a 72rem;
+   aqui ela ocupa a tela e a grade cria colunas conforme a largura (abaixo). */
 .pl {
-  max-width: 72rem;
-  margin: 0 auto;
+  width: 100%;
 }
 
 .pl-head {
@@ -660,9 +661,11 @@
   }
 }
 
+/* Desktop: quantas colunas couberem, com cartão de no mínimo 20rem (320px).
+   1440px → 3 colunas, 1920px → 4, 2560px → 6; o cartão não estica demais. */
 @media (min-width: 1024px) {
   .pl-grid {
-    grid-template-columns: repeat(3, minmax(0, 1fr));
+    grid-template-columns: repeat(auto-fill, minmax(20rem, 1fr));
   }
 }
 

@@ -2,7 +2,6 @@ import { useEffect, useRef, useState } from 'react'
 import { useLocation, useNavigate } from 'react-router-dom'
 import {
   IconBell,
-  IconPlus,
   IconSearch,
   IconSparkles,
 } from './icons/Icons.jsx'
@@ -15,16 +14,14 @@ import { costLabel, teacherBalance } from '../lib/aiCredits.js'
 import './Topbar.css'
 
 /**
- * Header fixo: busca global (Biblioteca), criar plano e notificações.
+ * Header fixo: busca global (Biblioteca), créditos de IA e notificações.
  */
 export default function Topbar() {
   const navigate = useNavigate()
   const { pathname, search } = useLocation()
-  const { readOnly, href } = useRole()
+  const { href } = useRole()
   const credits = teacherBalance(useAICredits().data)
 
-  const inPlans = pathname === '/planos' || pathname.startsWith('/planos/') ||
-    pathname === '/coordenador/planos' || pathname.startsWith('/coordenador/planos/')
   const [term, setTerm] = useState(() => {
     if (pathname.startsWith('/biblioteca')) {
       return new URLSearchParams(search).get('q') || ''
@@ -74,16 +71,7 @@ export default function Topbar() {
       </form>
 
       <div className="topbar__actions">
-        {inPlans && !readOnly && (
-          <button
-            type="button"
-            className="btn btn--primary"
-            onClick={() => navigate(href('/planos/novo'))}
-          >
-            <IconPlus /> Novo plano
-          </button>
-        )}
-
+        {/* "Novo plano" fica só no cabeçalho da lista de planos (padrão do didax-app). */}
         {credits && (
           <span
             className={`ai-chip${credits.total > 0 && credits.remaining <= credits.total * 0.2 ? ' ai-chip--low' : ''}`}

@@ -1966,3 +1966,14 @@
     color: var(--didax-link);
   }
 }
+
+/* O custo em créditos (AICost, .ai-cost--push) já empurra para a direita:
+   o botão principal fica colado a ele, em vez de os dois dividirem o espaço
+   e o custo parar no meio do rodapé. */
+.ac .ac__foot .ai-cost--push ~ .btn--primary {
+  margin-left: 0;
+}
+
+.ac .ac__foot .ai-cost--push {
+  margin-right: 4px;
+}
