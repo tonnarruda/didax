@@ -127,7 +127,7 @@ func TestSchoolModulesVersionAndCountsMongo(t *testing.T) {
 	}
 	ins(mongoadapter.CollMaterials, bson.M{"_id": "m1", "tenant_id": "sch_v"}, bson.M{"_id": "m2", "tenant_id": "sch_v"}, bson.M{"_id": "m3", "tenant_id": "sch_outra"})
 	ins(mongoadapter.CollQuizzes, bson.M{"_id": "q1", "tenant_id": "sch_v", "trashed": false}, bson.M{"_id": "q2", "tenant_id": "sch_v", "trashed": true})
-	ins(mongoadapter.CollLiveSessions, bson.M{"_id": "l1", "tenant_id": "sch_v", "state": "lobby"}, bson.M{"_id": "l2", "tenant_id": "sch_v", "state": "finished"}, bson.M{"_id": "l3", "tenant_id": "sch_v", "state": "podium"})
+	ins(mongoadapter.CollLiveSessions, bson.M{"_id": "l1", "tenant_id": "sch_v", "state": "lobby", "active": true}, bson.M{"_id": "l2", "tenant_id": "sch_v", "state": "finished", "active": false}, bson.M{"_id": "l3", "tenant_id": "sch_v", "state": "podium", "active": false})
 	ins(mongoadapter.CollGuardianLinks, bson.M{"_id": "g1", "tenant_id": "sch_v", "status": "active"}, bson.M{"_id": "g2", "tenant_id": "sch_v", "status": "revoked"})
 	ins(mongoadapter.CollFluencyTasks, bson.M{"_id": "f1", "tenant_id": "sch_v", "status": "draft"})
 

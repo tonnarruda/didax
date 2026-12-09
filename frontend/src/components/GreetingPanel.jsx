@@ -1,6 +1,7 @@
 import { acoesRapidas } from '../data/mock.js'
 import { useAuth } from '../hooks/useAuth.jsx'
 import { greetingFor } from '../lib/format.js'
+import { filterByModule } from '../lib/modules.js'
 import './GreetingPanel.css'
 
 /** 6.3 Saudação — varia conforme o horário. */
@@ -24,6 +25,8 @@ export default function GreetingPanel({
   // Respeita o nome de exibição das configurações (o perfil, perto do "Sair",
   // fica com o nome do backoffice).
   const nome = greetingFor(user)
+  // Atalho de módulo desligado some (SPEC-022 MD-34).
+  const visible = filterByModule(actions, user)
 
   return (
     <section className="card greeting">
@@ -32,12 +35,12 @@ export default function GreetingPanel({
       </h1>
       <p className="greeting__subtitle">{subtitle}</p>
 
-      {actions.length > 0 && (
+      {visible.length > 0 && (
         <>
           <h2 className="greeting__question">O que você deseja fazer hoje?</h2>
 
           <div className="quick-actions">
-            {actions.map(({ id, label, Icon, tone }) => (
+            {visible.map(({ id, label, Icon, tone }) => (
           <button
             key={id}
             type="button"

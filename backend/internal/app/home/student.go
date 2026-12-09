@@ -12,6 +12,7 @@ import (
 	"github.com/tonnarruda/didax/backend/internal/domain/correction"
 	"github.com/tonnarruda/didax/backend/internal/domain/lessonplan"
 	"github.com/tonnarruda/didax/backend/internal/domain/material"
+	"github.com/tonnarruda/didax/backend/internal/domain/school"
 	"github.com/tonnarruda/didax/backend/internal/ports"
 )
 
@@ -137,11 +138,15 @@ func (s *Service) GetStudentHome(ctx context.Context, actor lessonplan.Actor) (*
 	}
 	todayPlans, homework := studentPlansAndHomework(page.Items, classIDs, now)
 
-	allMaterials, err := s.materials.ListMaterials(ctx, actor.TenantID, "", ports.MaterialFilter{})
-	if err != nil {
-		return nil, err
+	// Sem Engajamento, o aluno não vê materiais na home (SPEC-022).
+	publishedMaterials := []StudentMaterialCard{}
+	if school.ModuleEnabled(ctx, school.ModuleEngajamento) {
+		allMaterials, err := s.materials.ListMaterials(ctx, actor.TenantID, "", ports.MaterialFilter{})
+		if err != nil {
+			return nil, err
+		}
+		publishedMaterials = filterPublishedMaterialsForClasses(allMaterials, classIDs, actor.UserID)
 	}
-	publishedMaterials := filterPublishedMaterialsForClasses(allMaterials, classIDs, actor.UserID)
 
 	sort.Slice(published, func(i, j int) bool { return published[i].UpdatedAt.After(published[j].UpdatedAt) })
 	sort.Slice(graded, func(i, j int) bool { return graded[i].UpdatedAt.After(graded[j].UpdatedAt) })

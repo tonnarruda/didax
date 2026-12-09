@@ -257,10 +257,12 @@ func (s *Server) Handler() http.Handler {
 	// autenticação obrigatória. A entrada aceita credencial opcional; as
 	// demais, o token do jogador. O stream atende também o telão (Bearer).
 	mux.HandleFunc("POST /v1/live/join", s.joinLive)
-	mux.HandleFunc("GET /v1/live/sessions/{id}/me", s.getLiveMe)
-	mux.HandleFunc("POST /v1/live/sessions/{id}/answers", s.answerLive)
-	mux.HandleFunc("GET /v1/live/sessions/{id}/images/{imageId}", s.getLiveImage)
-	mux.HandleFunc("GET /v1/live/sessions/{id}/stream", s.liveStream)
+	// Sem sessão da escola, o módulo Engajamento é conferido pela escola da
+	// partida (SPEC-022 MD-14).
+	mux.HandleFunc("GET /v1/live/sessions/{id}/me", s.liveSessionModule(s.getLiveMe))
+	mux.HandleFunc("POST /v1/live/sessions/{id}/answers", s.liveSessionModule(s.answerLive))
+	mux.HandleFunc("GET /v1/live/sessions/{id}/images/{imageId}", s.liveSessionModule(s.getLiveImage))
+	mux.HandleFunc("GET /v1/live/sessions/{id}/stream", s.liveSessionModule(s.liveStream))
 	s.registerBackoffice(mux)
 
 	authed := http.NewServeMux()

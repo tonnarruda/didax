@@ -3,6 +3,7 @@ package backoffice
 import (
 	"context"
 	"fmt"
+	"slices"
 	"strings"
 
 	"github.com/tonnarruda/didax/backend/internal/domain/lessonplan"
@@ -102,6 +103,17 @@ func (s *Service) SetSchoolModules(ctx context.Context, schoolID string, mods []
 	}
 	if !sameModules(before, norm) {
 		detail := fmt.Sprintf("módulos: %s → %s", joinModules(before), joinModules(norm))
+		// Engajamento desligado: as partidas abertas terminam já (MD-14).
+		if s.live != nil && slices.Contains(before, school.ModuleEngajamento) && !slices.Contains(norm, school.ModuleEngajamento) {
+			ended, err := s.live.EndSchoolSessions(ctx, schoolID)
+			if ended > 0 {
+				detail += fmt.Sprintf("; %d partida(s) ao vivo encerrada(s)", ended)
+			}
+			if err != nil {
+				_ = s.record(ctx, operator.ActionModulesSet, schoolID, schoolID, detail)
+				return nil, fmt.Errorf("módulos salvos, mas encerrar as partidas ao vivo falhou: %w", err)
+			}
+		}
 		if err := s.record(ctx, operator.ActionModulesSet, schoolID, schoolID, detail); err != nil {
 			return nil, err
 		}

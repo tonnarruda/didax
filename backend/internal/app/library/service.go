@@ -11,6 +11,7 @@ import (
 	"github.com/tonnarruda/didax/backend/internal/domain/assessment"
 	"github.com/tonnarruda/didax/backend/internal/domain/lessonplan"
 	"github.com/tonnarruda/didax/backend/internal/domain/material"
+	"github.com/tonnarruda/didax/backend/internal/domain/school"
 	"github.com/tonnarruda/didax/backend/internal/ports"
 )
 
@@ -83,7 +84,13 @@ func (s *Service) Search(ctx context.Context, actor lessonplan.Actor, q LibraryQ
 			items = append(items, Item{ID: value.ID, Type: "assessment", Title: value.Title, Subject: value.Subject, Grade: value.Grade, UpdatedAt: value.UpdatedAt, Path: "/assessments/" + value.ID, Status: string(value.Status)})
 		}
 	}
-	if q.Type == "" || q.Type == "material" {
+	// Sem Engajamento: pedir só materiais é 403; a busca geral os deixa de
+	// fora (SPEC-022 MD-21).
+	materialsOn := school.ModuleEnabled(ctx, school.ModuleEngajamento)
+	if q.Type == "material" && !materialsOn {
+		return nil, school.ErrModuleDisabled(school.ModuleEngajamento)
+	}
+	if materialsOn && (q.Type == "" || q.Type == "material") {
 		// Mesmo recorte da lista de Materiais.
 		values, err := s.materials.ListMaterials(ctx, actor.TenantID, access.ListOwner(actor, access.Material), ports.MaterialFilter{Text: q.Text, Subject: q.Subject, Grade: q.Grade})
 		if err != nil {

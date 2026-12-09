@@ -132,6 +132,8 @@ export const acoesRapidas = [
     label: ['Criar slides', 'inteligentes'],
     Icon: IconTypeMaterial,
     tone: 'amber',
+    // Slides são materiais: só com o módulo Engajamento (SPEC-022 MD-34).
+    module: 'engajamento',
   },
   {
     id: 'explorar',

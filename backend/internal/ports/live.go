@@ -27,6 +27,8 @@ type LiveRepository interface {
 	// FindOpenSessionByQuiz devolve a sala aberta do quiz; NotFound se não há.
 	FindOpenSessionByQuiz(ctx context.Context, tenantID, quizID string) (*live.Session, error)
 	ListSessionsByQuiz(ctx context.Context, tenantID, quizID string) ([]*live.Session, error)
+	// ListOpenSessions lista as partidas abertas da escola (SPEC-022 MD-14).
+	ListOpenSessions(ctx context.Context, tenantID string) ([]*live.Session, error)
 
 	// InsertPlayer grava o jogador. Apelido já usado na partida (inclusive
 	// por jogador removido) devolve lessonplan.CodeConflict.

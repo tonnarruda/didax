@@ -381,6 +381,13 @@ func (s *Server) joinLive(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	s.joinLimiter.Record(codeKey)
+	// Escola da sala sem Engajamento (ou suspensa): não entra (SPEC-022 MD-14).
+	if tenant, err := s.live.CodeSchool(r.Context(), req.Code); err == nil {
+		if err := s.liveSchoolCheck(r.Context(), tenant); err != nil {
+			s.writeError(w, r, err)
+			return
+		}
+	}
 	in := applive.JoinInput{Code: req.Code, Nickname: req.Nickname}
 	if hasCredentials(r) {
 		actor, err := s.resolveActor(r)
