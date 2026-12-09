@@ -4,14 +4,17 @@ import { getStudentHome } from '../api/student.js'
 import GreetingPanel from '../components/GreetingPanel.jsx'
 import { PanelError, PanelLoading } from '../components/PanelState.jsx'
 import { useAsync } from '../hooks/useAsync.js'
+import { useAuth } from '../hooks/useAuth.jsx'
 import { useRole } from '../hooks/useRole.jsx'
 import { scoreLabel, shortDate } from '../lib/format.js'
+import { Module, hasModule } from '../lib/modules.js'
 import './HomePage.css'
 import './HomeStudentPage.css'
 
 /** Página inicial da área do aluno — turmas, avaliações e notas. */
 export default function HomeStudentPage() {
   const { href } = useRole()
+  const { user } = useAuth()
   const { data, error, loading, reload } = useAsync((signal) => getStudentHome(signal))
 
   if (loading) {
@@ -39,6 +42,8 @@ export default function HomeStudentPage() {
   const grades = data.recent_grades ?? []
   const events = data.upcoming_events ?? []
   const materials = data.materials ?? []
+  // Sem Engajamento, o painel de materiais some (SPEC-022).
+  const engagement = hasModule(user, Module.engajamento)
   const today = data.today ?? {}
   const todayPlans = today.plans ?? []
   const todayHomework = today.homework ?? []
@@ -99,6 +104,7 @@ export default function HomeStudentPage() {
         )}
       </section>
 
+      {engagement && (
       <section className="card stu-panel">
         <header className="panel-head">
           <h2 className="panel-head__title">Materiais</h2>
@@ -121,6 +127,7 @@ export default function HomeStudentPage() {
           </ul>
         )}
       </section>
+      )}
 
       <div className="home__row home__row--mid">
         <section className="card stu-panel">

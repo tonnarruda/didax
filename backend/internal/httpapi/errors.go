@@ -10,6 +10,7 @@ import (
 
 	"github.com/tonnarruda/didax/backend/internal/app/identity"
 	"github.com/tonnarruda/didax/backend/internal/domain/lessonplan"
+	"github.com/tonnarruda/didax/backend/internal/domain/school"
 	"github.com/tonnarruda/didax/backend/internal/pkg/reqid"
 )
 
@@ -147,10 +148,9 @@ func (s *Server) writeError(w http.ResponseWriter, r *http.Request, err error) {
 		return
 	}
 
-	var modErr *moduleDisabledError
-	if errors.As(err, &modErr) {
+	if module, ok := school.DisabledModule(err); ok {
 		writeJSON(w, http.StatusForbidden, errorBody{Error: errorPayload{
-			Code: codeModuleDisabled, Message: msgModuleDisabled, Module: string(modErr.module),
+			Code: codeModuleDisabled, Message: msgModuleDisabled, Module: string(module),
 		}})
 		return
 	}

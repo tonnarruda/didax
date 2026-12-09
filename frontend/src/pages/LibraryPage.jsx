@@ -1,5 +1,7 @@
 import { Link, useSearchParams } from 'react-router-dom'
 
+import { filterByModule } from '../lib/modules.js'
+import { useAuth } from '../hooks/useAuth.jsx'
 import { searchLibrary } from '../api/library.js'
 import { ContentTypeIcon } from '../components/ContentTypeIcon.jsx'
 import { GRADES, SUBJECTS } from '../components/GenerateExamForm.jsx'
@@ -27,13 +29,13 @@ const TYPES = [
   { id: '', label: 'Tudo' },
   { id: 'plan', label: 'Planos' },
   { id: 'assessment', label: 'Avaliações' },
-  { id: 'material', label: 'Materiais' },
+  { id: 'material', label: 'Materiais', module: 'engajamento' },
 ]
 
 const CREATE = [
   { to: '/planos/novo', label: 'Novo plano' },
   { to: '/avaliacoes/novo?gerar=1', label: 'Nova avaliação' },
-  { to: '/materiais/novo', label: 'Novo material' },
+  { to: '/materiais/novo', label: 'Novo material', module: 'engajamento' },
 ]
 
 function itemStatus(item) {
@@ -51,10 +53,16 @@ function itemStatus(item) {
  */
 export default function LibraryPage() {
   const { readOnly, href, scopeLabel } = useRole()
+  const { user } = useAuth()
+  // Tipo e atalho de módulo desligado somem; ?type=material de um link
+  // antigo vira "Tudo" (SPEC-022 MD-21).
+  const types = filterByModule(TYPES, user)
+  const creates = filterByModule(CREATE, user)
   const [params, setParams] = useSearchParams()
+  const rawType = params.get('type') ?? ''
   const filters = {
     q: params.get('q') ?? '',
-    type: params.get('type') ?? '',
+    type: types.some((t) => t.id === rawType) ? rawType : '',
     subject: params.get('subject') ?? '',
     grade: params.get('grade') ?? '',
   }
@@ -76,7 +84,7 @@ export default function LibraryPage() {
   const seenGrades = useSeenValues(items, 'grade')
   const pager = usePagination(items, key)
   const narrowed = Boolean(filters.q || filters.subject || filters.grade)
-  const typeName = TYPES.find((t) => t.id === filters.type)?.label.toLowerCase()
+  const typeName = types.find((t) => t.id === filters.type)?.label.toLowerCase()
 
   return (
     <div className="pe pl lib">
@@ -97,7 +105,7 @@ export default function LibraryPage() {
           label="Tipo de conteúdo"
           active={filters.type}
           onChange={setParam('type')}
-          tabs={TYPES}
+          tabs={types}
           panels={false}
           className="pe-tabs pl-tabs"
         />
@@ -155,7 +163,7 @@ export default function LibraryPage() {
             <button type="button" className="pe-btn pe-btn--secondary" onClick={clear}>Limpar busca e filtros</button>
           ) : !readOnly && (
             <div className="lib-create">
-              {CREATE.map((c) => (
+              {creates.map((c) => (
                 <Link key={c.to} className="pe-btn pe-btn--secondary" to={href(c.to)}>{c.label}</Link>
               ))}
             </div>

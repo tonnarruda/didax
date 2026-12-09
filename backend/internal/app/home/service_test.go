@@ -157,7 +157,7 @@ func TestGetCoordinatorHome(t *testing.T) {
 	if err != nil {
 		t.Fatalf("GetCoordinatorHome() = %v", err)
 	}
-	if got.Stats.Plans != 1 || got.Stats.Assessments != 1 || got.Stats.Materials != 1 {
+	if got.Stats.Plans != 1 || got.Stats.Assessments != 1 || got.Stats.Materials == nil || *got.Stats.Materials != 1 {
 		t.Fatalf("stats = %+v, quer plans=1 assessments=1 materials=1", got.Stats)
 	}
 	if len(got.RecentPlans) != 1 || got.RecentPlans[0].ID != plan.ID || got.RecentPlans[0].Title != "Plano Ana" {

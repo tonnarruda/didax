@@ -455,7 +455,7 @@ func runWithContext(rootCtx context.Context) error {
 			Identity: idsvc, Clock: clock, IDs: ids,
 			Operators: operators, Audit: auditLog, Sessions: sessionStore,
 			Usage: usageReader(repo), Expiring: expiringInvites(repo), AIContent: aiContentReader(repo),
-			Modules: modulesWriter, ModuleCounts: moduleCounter,
+			Modules: modulesWriter, ModuleCounts: moduleCounter, LiveSessions: liveSvc,
 			Credits: creditsSvc, Topups: anthropicTopups(repo),
 			Auth: &backoffice.OperatorAuth{
 				Signer: appidentity.NewSigner(priv, cfg.JWTIssuer, backoffice.OperatorAudience, backoffice.OperatorTokenTTL, clock, ids),

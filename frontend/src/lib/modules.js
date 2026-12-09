@@ -50,3 +50,15 @@ export const MODULES_STALE_MS = 5 * 60 * 1000
 export function modulesStale(last, now = Date.now()) {
   return !last || now - last >= MODULES_STALE_MS
 }
+
+/**
+ * Texto do jogador quando a escola da partida não tem o Engajamento (MD-33):
+ * quem joga pode nem ser da escola, então não fala em "sua escola".
+ */
+export const LIVE_MODULE_DISABLED_MESSAGE = 'O quiz ao vivo não está disponível para esta escola.'
+
+/** Mensagem de erro do quiz ao vivo para o jogador. */
+export function livePlayErrorMessage(err) {
+  if (err?.code === 'module_disabled') return LIVE_MODULE_DISABLED_MESSAGE
+  return err?.userMessage || err?.message || 'Não foi possível entrar na partida.'
+}

@@ -46,6 +46,14 @@ type Deps struct {
 	// sem ModuleCounts a confirmação mostra zero.
 	Modules      ports.SchoolModulesWriter
 	ModuleCounts ports.ModuleContentCounter
+	// LiveSessions encerra as partidas abertas ao desligar Engajamento
+	// (MD-14). Opcional: sem ele, as partidas seguem até expirar.
+	LiveSessions LiveSessionEnder
+}
+
+// LiveSessionEnder encerra as partidas ao vivo abertas de uma escola.
+type LiveSessionEnder interface {
+	EndSchoolSessions(ctx context.Context, tenantID string) (int, error)
 }
 
 // Service executa as operações do operador.
@@ -68,6 +76,7 @@ type Service struct {
 	aiContent ports.AIContentReader
 	modules   ports.SchoolModulesWriter
 	modCounts ports.ModuleContentCounter
+	live      LiveSessionEnder
 }
 
 // New monta o serviço.
@@ -84,7 +93,7 @@ func New(d Deps) *Service {
 		operators: d.Operators, audit: d.Audit, sessions: d.Sessions, auth: d.Auth,
 		usage: d.Usage, expiring: d.Expiring, aiContent: d.AIContent,
 		credits: d.Credits, topups: d.Topups,
-		modules: d.Modules, modCounts: d.ModuleCounts,
+		modules: d.Modules, modCounts: d.ModuleCounts, live: d.LiveSessions,
 	}
 }
 

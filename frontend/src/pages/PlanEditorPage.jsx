@@ -24,6 +24,8 @@ import {
   createAdaptation,
   listAdaptations,
 } from '../api/lessonPlans.js'
+import { useModules } from '../hooks/useModules.js'
+import { Module } from '../lib/modules.js'
 import { loadDismissed, planSuggestions, saveDismissed } from '../lib/planSuggestions.js'
 import { list as listMaterials } from '../api/materials.js'
 import { ErrorCode } from '../api/client.js'
@@ -166,6 +168,9 @@ const AUTOSAVE_MS = 1500
 
 export default function PlanEditorPage() {
   const confirm = useConfirm()
+  // Slides e "Materiais desta aula" são do módulo Engajamento (SPEC-022 MD-23).
+  const { hasModule } = useModules()
+  const engagement = hasModule(Module.engajamento)
   const aiBlocked = useAIBlocked()
   const checkCredits = useCreditCheck()
   // Confere o saldo antes de chamar a IA; sem crédito, avisa e não chama.
@@ -267,13 +272,13 @@ export default function PlanEditorPage() {
   // que o professor associou em Materiais). Sem lista, não sugere slides.
   useEffect(() => {
     setPlanMaterials(null)
-    if (!loaded || loaded.kind === 'anual') return
+    if (!loaded || loaded.kind === 'anual' || !engagement) return
     const ctrl = new AbortController()
     listMaterials({ source_plan_id: id }, ctrl.signal)
       .then((res) => setPlanMaterials(Array.isArray(res?.items) ? res.items : []))
       .catch(() => {})
     return () => ctrl.abort()
-  }, [id, loaded?.kind]) // eslint-disable-line react-hooks/exhaustive-deps
+  }, [id, loaded?.kind, engagement]) // eslint-disable-line react-hooks/exhaustive-deps
 
   // Flash após duplicar (ou outras navegações com state.flash).
   useEffect(() => {
@@ -558,6 +563,7 @@ export default function PlanEditorPage() {
     title: g.title,
     items: g.actions
       .filter((a) => !isAnnual || ANNUAL_AI_ACTIONS.has(a))
+      .filter((a) => engagement || a !== 'generate_slides')
       .map((a) => ({ key: a, ...AI_BY_ACTION[a] })),
   })).filter((g) => g.items.length > 0)
   const aiDisabled = readOnly || Boolean(aiBusy) || conflict || aiBlocked

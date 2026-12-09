@@ -16,6 +16,7 @@ import (
 	"github.com/tonnarruda/didax/backend/internal/domain/calevent"
 	"github.com/tonnarruda/didax/backend/internal/domain/lessonplan"
 	"github.com/tonnarruda/didax/backend/internal/domain/material"
+	"github.com/tonnarruda/didax/backend/internal/domain/school"
 	"github.com/tonnarruda/didax/backend/internal/pkg/sys"
 	"github.com/tonnarruda/didax/backend/internal/ports"
 )
@@ -94,9 +95,13 @@ func (s *Service) mixed(ctx context.Context, actor lessonplan.Actor, draftsOnly 
 	if err != nil {
 		return nil, err
 	}
-	materials, err := s.materials.ListMaterials(ctx, actor.TenantID, access.ListOwner(actor, access.Material), materialFilter)
-	if err != nil {
-		return nil, err
+	// Sem Engajamento, a home não traz materiais (SPEC-022 MD-20).
+	var materials []*material.Material
+	if school.ModuleEnabled(ctx, school.ModuleEngajamento) {
+		materials, err = s.materials.ListMaterials(ctx, actor.TenantID, access.ListOwner(actor, access.Material), materialFilter)
+		if err != nil {
+			return nil, err
+		}
 	}
 	items := make([]library.Item, 0, len(page.Items)+len(assessments)+len(materials))
 	for _, value := range page.Items {

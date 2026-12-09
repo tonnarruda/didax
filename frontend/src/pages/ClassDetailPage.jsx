@@ -31,6 +31,7 @@ import { accessInfo } from '../lib/studentAccess.js'
 import { ownAttendance } from '../lib/classGroups.js'
 import { CLASS_STATUS_LABEL, pickSubject, subjectLabel, subjectOptions } from '../lib/classSubjects.js'
 import { useAuth } from '../hooks/useAuth.jsx'
+import { Module, filterByModule, hasModule } from '../lib/modules.js'
 import './ClassesPages.css'
 import './ModulePages.css'
 import './PlanEditorPage.css'
@@ -46,7 +47,8 @@ const MATERIAL_TYPE = { slides: 'Slides', worksheet: 'Folha de atividades', othe
 const TABS = [
   { id: 'overview', label: 'Visão Geral' },
   { id: 'activities', label: 'Atividades' },
-  { id: 'resources', label: 'Recursos' },
+  // Recursos são os materiais da turma: módulo Engajamento (SPEC-022 MD-34).
+  { id: 'resources', label: 'Recursos', module: 'engajamento' },
   { id: 'students', label: 'Alunos', staffOnly: true },
   { id: 'grades', label: 'Notas' },
   { id: 'boletim', label: 'Boletim', staffOnly: true },
@@ -73,8 +75,11 @@ export default function ClassDetailPage() {
   const [accessBusy, setAccessBusy] = useState(null)
   const [bulk, setBulk] = useState(null)
   const { user } = useAuth()
-  // Aluno não abre aba de professor nem pela URL.
-  const tab = isStudent && TABS.find((t) => t.id === rawTab)?.staffOnly ? 'overview' : rawTab
+  // Aluno não abre aba de professor nem pela URL; aba de módulo desligado
+  // também não (SPEC-022).
+  const tabs = filterByModule(TABS.filter((t) => !(t.staffOnly && isStudent)), user)
+  const tab = tabs.some((t) => t.id === rawTab) || !TABS.some((t) => t.id === rawTab) ? rawTab : 'overview'
+  const engagement = hasModule(user, Module.engajamento)
 
   const { data: klass, error, loading, reload, setData } = useAsync(
     (signal) => getClass(id, signal),
@@ -98,7 +103,11 @@ export default function ClassDetailPage() {
   // Só as da turma, filtradas na API (F1-05): antes vinham as da escola toda,
   // com questões e gabaritos, e o navegador descartava as outras turmas.
   const classAssessments = useAsync((signal) => assessmentsApi.list({ class_id: id }, signal), { deps: [id] })
-  const classMaterials = useAsync((signal) => materialsApi.list({ class_id: id }, signal), { deps: [id] })
+  // Sem Engajamento a rota responde 403: nem pede (SPEC-022).
+  const classMaterials = useAsync(
+    (signal) => (engagement ? materialsApi.list({ class_id: id }, signal) : Promise.resolve({ items: [] })),
+    { deps: [id, engagement] },
+  )
   const classGrades = useAsync((signal) => correctionsApi.list({ class_id: id }, signal), { deps: [id] })
 
   const term = useAsync((signal) => getTerm('', signal), { deps: [] })
@@ -378,7 +387,7 @@ export default function ClassDetailPage() {
         </div>
       )}
 
-        <Tabs tabs={TABS.filter((t) => !(t.staffOnly && isStudent)).map((t) => ({ id: t.id, label: t.label }))} active={tab} onChange={setTab}
+        <Tabs tabs={tabs.map((t) => ({ id: t.id, label: t.label }))} active={tab} onChange={setTab}
           idPrefix="turma" label="Seções da turma" panels={false} className="pe-tabs ct-tabs" />
 
         {feedback && (

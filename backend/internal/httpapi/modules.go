@@ -113,7 +113,8 @@ func (s *Server) schoolCheck(next http.Handler) http.Handler {
 			s.writeError(w, r, appidentity.ErrSchoolSuspended())
 			return
 		}
-		next.ServeHTTP(w, r.WithContext(context.WithValue(r.Context(), schoolCtxKey{}, sc)))
+		ctx := context.WithValue(r.Context(), schoolCtxKey{}, sc)
+		next.ServeHTTP(w, r.WithContext(school.WithModules(ctx, *sc)))
 	})
 }
 
@@ -124,11 +125,7 @@ const codeModuleDisabled = "module_disabled"
 // msgModuleDisabled é o texto do MD-11, sem oferta de venda (MD-33).
 const msgModuleDisabled = "Este recurso não faz parte do plano da sua escola."
 
-type moduleDisabledError struct{ module school.Module }
-
-func (e *moduleDisabledError) Error() string { return "módulo desligado: " + string(e.module) }
-
-func errModuleDisabled(m school.Module) error { return &moduleDisabledError{module: m} }
+func errModuleDisabled(m school.Module) error { return school.ErrModuleDisabled(m) }
 
 // Owner é o dono de uma rota: o núcleo (Essencial) ou os módulos que ela
 // exige, todos (SPEC-022 MD-12).
@@ -195,4 +192,40 @@ func (s *Server) RouteOwners() map[string]string {
 		out[p] = o.String()
 	}
 	return out
+}
+
+// liveSchoolCheck confere a escola da partida nas rotas do quiz ao vivo que
+// não passam pelo schoolCheck: o jogador não tem sessão da escola (MD-14).
+func (s *Server) liveSchoolCheck(ctx context.Context, tenantID string) error {
+	if s.schoolGate == nil || tenantID == "" {
+		return nil
+	}
+	sc, err := s.schoolGate.School(ctx, tenantID)
+	switch {
+	case lessonplan.CodeOf(err) == lessonplan.CodeNotFound:
+		return appidentity.ErrSchoolSuspended()
+	case err != nil:
+		return errUnavailable("não foi possível conferir a escola; tente de novo")
+	case !sc.Active():
+		return appidentity.ErrSchoolSuspended()
+	case !sc.HasModule(school.ModuleEngajamento):
+		return errModuleDisabled(school.ModuleEngajamento)
+	}
+	return nil
+}
+
+// liveSessionModule envolve as rotas públicas da partida {id}. Partida que
+// não existe segue para o handler, que responde 404 como antes.
+func (s *Server) liveSessionModule(h http.HandlerFunc) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		if s.live != nil && s.schoolGate != nil {
+			if tenant, err := s.live.SessionSchool(r.Context(), r.PathValue("id")); err == nil {
+				if err := s.liveSchoolCheck(r.Context(), tenant); err != nil {
+					s.writeError(w, r, err)
+					return
+				}
+			}
+		}
+		h(w, r)
+	}
 }

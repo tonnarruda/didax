@@ -666,7 +666,7 @@ func (r *Repo) ModuleContentCounts(ctx context.Context, tenantID string) (ports.
 	}{
 		{CollMaterials, bson.M{}, &out.Materials},
 		{CollQuizzes, bson.M{"trashed": bson.M{"$ne": true}}, &out.Quizzes},
-		{CollLiveSessions, bson.M{"state": bson.M{"$nin": bson.A{"podium", "finished"}}}, &out.OpenLiveSessions},
+		{CollLiveSessions, bson.M{"active": true}, &out.OpenLiveSessions},
 		{CollGuardianLinks, bson.M{"status": "active"}, &out.GuardianLinks},
 		{CollFluencyTasks, bson.M{}, &out.FluencyTasks},
 	}
