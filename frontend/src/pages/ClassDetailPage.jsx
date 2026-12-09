@@ -18,8 +18,9 @@ import * as correctionsApi from '../api/corrections.js'
 import IndicatorsDashboard from '../components/IndicatorsDashboard.jsx'
 import { useAsync } from '../hooks/useAsync.js'
 import { PanelEmpty, PanelError, PanelLoading } from '../components/PanelState.jsx'
-import { Banner, Field, Modal, ModalFeedback, Spinner, StatusBadge } from '../components/ui.jsx'
-import { IconChevronLeft, IconPencil, IconPlus, IconTrash } from '../components/icons/Icons.jsx'
+import { Banner, Field, Menu, Modal, ModalFeedback, Spinner, StatusBadge } from '../components/ui.jsx'
+import { Button, Tag } from '../components/planEditor/PlanEditorParts.jsx'
+import { IconPencil, IconPlus, IconTrash } from '../components/icons/Icons.jsx'
 import { useRole } from '../hooks/useRole.jsx'
 import ClassGradebook from '../components/ClassGradebook.jsx'
 import ClassTeachers from '../components/ClassTeachers.jsx'
@@ -32,6 +33,7 @@ import { CLASS_STATUS_LABEL, pickSubject, subjectLabel, subjectOptions } from '.
 import { useAuth } from '../hooks/useAuth.jsx'
 import './ClassesPages.css'
 import './ModulePages.css'
+import './PlanEditorPage.css'
 import { assessmentKinds, scoreLabel } from '../lib/format.js'
 import { classAssessmentHistory } from '../lib/classHistory.js'
 import { getTerm } from '../api/terms.js'
@@ -285,28 +287,24 @@ export default function ClassDetailPage() {
 
   if (loading) {
     return (
-      <div className="page">
-        <div className="page__main">
-          <section className="card" style={{ padding: 24 }}>
-            <PanelLoading rows={5} label="Carregando turma" />
-          </section>
-        </div>
+      <div className="pe ct">
+        <p role="status" className="pe-loading">
+          <Spinner /> Carregando a turma…
+        </p>
       </div>
     )
   }
 
   if (error || !klass) {
     return (
-      <div className="page">
-        <div className="page__main">
-          <section className="card" style={{ padding: 24 }}>
-            <PanelError error={error} onRetry={reload} />
-            <div style={{ textAlign: 'center', marginTop: 12 }}>
-              <Link to={href('/turmas')} className="panel-head__link">
-                Voltar para turmas
-              </Link>
-            </div>
-          </section>
+      <div className="pe ct">
+        <div className="pe-fail">
+          <h1 className="pe-fail__title">Não foi possível abrir a turma</h1>
+          <p className="pe-fail__text">{error?.userMessage || 'Ela pode ter sido excluída ou o link está incompleto.'}</p>
+          <div className="pe-head__actions">
+            <Link className="pe-btn pe-btn--secondary" to={href('/turmas')}>Voltar às turmas</Link>
+            <Button onClick={reload}>Tentar de novo</Button>
+          </div>
         </div>
       </div>
     )
@@ -316,77 +314,72 @@ export default function ClassDetailPage() {
   const withoutAccess = students.filter((s) => s.access === 'none').length
 
   return (
-    <div className="page">
-      <div className="page__main">
-        <header className="class-detail__head">
-          <button
-            type="button"
-            className="class-detail__back"
-            onClick={() => navigate(href('/turmas'))}
-            aria-label="Voltar"
-          >
-            <IconChevronLeft />
-          </button>
-          <div className="class-detail__titles">
-            <p className="class-detail__eyebrow">Turma</p>
-            <h1 className="class-detail__title">{klass.name}</h1>
-            <p className="class-detail__meta">
-              {[klass.subject, klass.grade].filter(Boolean).join(' • ') || '—'}
-            </p>
-            {!isStudent && (
-              <p className="class-detail__meta">
-                Aulas: {scheduleLabel(klass) ?? 'dias de aula não informados'}
-              </p>
-            )}
-          </div>
-          {canEdit && !isStudent && (
-            <button
-              type="button"
-              className="btn btn--ghost"
-              onClick={() => {
-                setClassForm({
-                  name: klass.name,
-                  grade: klass.grade ?? '',
-                  subject: klass.subject ?? '',
-                  weekdays: klass.weekdays ?? [],
-                  start_time: klass.start_time || '07:30',
-                })
-                setModalFeedback(null)
-                setEditing(true)
-              }}
-            >
-              <IconPencil /> Editar turma
-            </button>
-          )}
-          {!isStudent && klass.permissions?.status && klass.status === 'active' && (
-            <button type="button" className="btn btn--ghost" disabled={busy} onClick={() => changeStatus('ended')}>
-              Encerrar turma
-            </button>
-          )}
-        </header>
+    <div className="pe ct ct-detail">
+      <nav aria-label="Caminho" className="pe-crumbs">
+        <Link to={href('/turmas')}>{isStudent ? 'Minhas turmas' : 'Turmas'}</Link> /{' '}
+        <span className="pe-crumbs__here">{klass.name}</span>
+      </nav>
 
-        {!isStudent && klass.status && klass.status !== 'active' && (
-          <div className={`class-status class-status--${klass.status}`} role="status" data-testid="class-status">
+      <header className="pe-head">
+        <div className="pe-head__main">
+          <h1 className="ct-detail__title">{klass.name}</h1>
+          <div className="pe-head__meta">
             <span>
-              <strong>Turma {CLASS_STATUS_LABEL[klass.status].toLowerCase()}.</strong>{' '}
-              Chamada, alunos e professores ficam só para consulta, e a turma não entra nos indicadores. Notas e fechamento de período continuam.
+              {[klass.subject, klass.grade].filter(Boolean).join(' · ') || 'Sem disciplina e série'}
+              {!isStudent && ` · Aulas: ${scheduleLabel(klass) ?? 'dias de aula não informados'}`}
             </span>
-            {klass.permissions?.status && (
-              <span className="class-status__actions">
-                <button type="button" className="btn btn--ghost" disabled={busy} onClick={() => changeStatus('active')}>Reabrir turma</button>
-                {klass.status === 'ended' && (
-                  <button type="button" className="btn btn--ghost" disabled={busy} onClick={() => changeStatus('archived')}>Arquivar</button>
-                )}
-                {klass.status === 'archived' && (
-                  <button type="button" className="btn btn--ghost" disabled={busy} onClick={() => changeStatus('ended')}>Desarquivar</button>
-                )}
-              </span>
+            {klass.status && klass.status !== 'active' && <Tag tone="neutral">{CLASS_STATUS_LABEL[klass.status]}</Tag>}
+          </div>
+        </div>
+        {!isStudent && (canEdit || (klass.permissions?.status && klass.status === 'active')) && (
+          <div className="pe-head__actions">
+            {canEdit && (
+              <Button
+                variant="secondary"
+                onClick={() => {
+                  setClassForm({
+                    name: klass.name,
+                    grade: klass.grade ?? '',
+                    subject: klass.subject ?? '',
+                    weekdays: klass.weekdays ?? [],
+                    start_time: klass.start_time || '07:30',
+                  })
+                  setModalFeedback(null)
+                  setEditing(true)
+                }}
+              >
+                <IconPencil /> Editar turma
+              </Button>
+            )}
+            {klass.permissions?.status && klass.status === 'active' && (
+              <Menu label="Mais ações da turma" items={[{ label: 'Encerrar turma', disabled: busy, onSelect: () => changeStatus('ended') }]} />
             )}
           </div>
         )}
+      </header>
+
+      {!isStudent && klass.status && klass.status !== 'active' && (
+        <div className="pe-notice" role="status" data-testid="class-status">
+          <span className="pe-notice__text">
+            <strong>Turma {CLASS_STATUS_LABEL[klass.status].toLowerCase()}.</strong>{' '}
+            Chamada, alunos e professores ficam só para consulta, e a turma não entra nos indicadores. Notas e fechamento de período continuam.
+          </span>
+          {klass.permissions?.status && (
+            <span className="pe-notice__actions">
+              <Button variant="secondary" disabled={busy} onClick={() => changeStatus('active')}>Reabrir turma</Button>
+              {klass.status === 'ended' && (
+                <Button variant="secondary" disabled={busy} onClick={() => changeStatus('archived')}>Arquivar</Button>
+              )}
+              {klass.status === 'archived' && (
+                <Button variant="secondary" disabled={busy} onClick={() => changeStatus('ended')}>Desarquivar</Button>
+              )}
+            </span>
+          )}
+        </div>
+      )}
 
         <Tabs tabs={TABS.filter((t) => !(t.staffOnly && isStudent)).map((t) => ({ id: t.id, label: t.label }))} active={tab} onChange={setTab}
-          idPrefix="turma" label="Seções da turma" panels={false} className="class-tabs" />
+          idPrefix="turma" label="Seções da turma" panels={false} className="pe-tabs ct-tabs" />
 
         {feedback && (
           <Banner
@@ -397,7 +390,7 @@ export default function ClassDetailPage() {
           </Banner>
         )}
 
-        <section className="card class-panel">
+        <section className="pe-card class-panel">
           {tab === 'overview' && (
             <>
               <header className="class-panel__head">
@@ -785,7 +778,6 @@ export default function ClassDetailPage() {
             </>
           )}
         </section>
-      </div>
 
       {canEdit && !isStudent && editing && (
         <Modal

@@ -611,3 +611,127 @@
     min-width: 0;
   }
 }
+
+/* ===== Turmas no padrão do plano de aula (`.pe`), escopo `.ct` ===== */
+
+/* Nova turma (modal): duas colunas a partir de 640px, nome na largura toda. */
+.ct-form {
+  display: grid;
+  gap: 16px;
+}
+
+@media (min-width: 640px) {
+  .ct-form {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .ct-form__wide {
+    grid-column: 1 / -1;
+  }
+}
+
+/* O GradeSelect usa .select: no formulário ele segue o .pe-select. */
+.ct-form .select {
+  width: 100%;
+  min-height: 44px;
+  padding: 0 40px 0 12px;
+  border: 1px solid var(--border-input);
+  border-radius: var(--r-sm);
+  background: var(--surface);
+  color: var(--text-strong);
+  font: inherit;
+  font-size: 16px;
+  appearance: none;
+}
+
+/* Aluno: uma turma por cartão, com as disciplinas dentro. */
+.ct-subjects {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin-top: 4px;
+}
+
+.ct-subject {
+  display: flex;
+  min-height: 44px;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 0 12px;
+  border: 1px solid var(--border);
+  border-radius: var(--r-sm);
+  color: var(--text-strong);
+  font-size: 16px;
+  font-weight: var(--w-medium);
+  text-decoration: none;
+}
+
+.ct-subject:hover {
+  border-color: var(--didax-primary);
+  background: var(--didax-active-bg);
+  color: var(--didax-primary);
+}
+
+.ct-subject svg {
+  width: 16px;
+  height: 16px;
+  flex-shrink: 0;
+}
+
+/* Detalhe da turma: título como o dos editores e painel no cartão `pe-card`.
+   Os painéis por dentro (alunos, frequência, notas…) mantêm a estrutura e
+   ganham aqui os títulos e campos do padrão. */
+.ct-detail__title {
+  font-size: 20px;
+  font-weight: var(--w-bold);
+  line-height: 28px;
+  color: var(--text-strong);
+  overflow-wrap: anywhere;
+}
+
+@media (min-width: 640px) {
+  .ct-detail__title {
+    font-size: 24px;
+    line-height: 32px;
+  }
+}
+
+.ct .class-panel {
+  padding: 16px;
+}
+
+@media (min-width: 640px) {
+  .ct .class-panel {
+    padding: 24px;
+  }
+}
+
+.ct .class-panel__head {
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 0;
+}
+
+.ct .class-panel__title {
+  font-size: 18px;
+  line-height: 28px;
+}
+
+/* Formulários dos modais (editar turma, adicionar aluno) com os campos 44px/16px. */
+.ct .classes-form {
+  gap: 16px;
+}
+
+.ct .classes-form .input,
+.ct .classes-form .select {
+  height: auto;
+  min-height: 44px;
+  border-radius: var(--r-sm);
+  color: var(--text-strong);
+  font-size: 16px;
+}
+
+.ct .classes-form .input:focus,
+.ct .classes-form .select:focus {
+  border-color: var(--didax-primary);
+}
