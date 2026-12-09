@@ -34,8 +34,16 @@ export const HISTORY_GROUPS = [
   { value: 'avaliacao', label: 'Publicação de avaliação' },
   { value: 'periodo', label: 'Fechamento de período' },
   { value: 'calendario', label: 'Calendário' },
-  { value: 'turma', label: 'Situação da turma' },
+  { value: 'turma', label: 'Turmas e coordenação' },
+  { value: 'observacao', label: 'Observações pedagógicas' },
+  { value: 'intervencao', label: 'Intervenções' },
+  { value: 'lgpd', label: 'Dados de alunos (LGPD)' },
+  { value: 'responsavel', label: 'Responsáveis' },
+  { value: 'gestao', label: 'Relatório executivo' },
 ]
+
+/** O servidor devolve no máximo isto; acima, a tela avisa. */
+export const HISTORY_LIMIT = 300
 
 export const HISTORY_WINDOWS = [
   { value: 7, label: 'Últimos 7 dias' },
@@ -48,6 +56,7 @@ export const HISTORY_ORIGIN = {
   app: 'Na tela',
   gabarito: 'Correção pelo gabarito',
   ia: 'Sugestão da IA',
+  folha: 'Folha de respostas',
 }
 
 export const HISTORY_ROLE = {
@@ -62,4 +71,31 @@ export function changeText({ before, after }) {
   if (!before) return after
   if (!after) return `${before} → removido`
   return `${before} → ${after}`
+}
+
+const norm = (v) => String(v ?? '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLocaleLowerCase('pt-BR')
+
+/** Pessoas que aparecem nas entradas, em ordem alfabética: o filtro "Quem". */
+export function historyActors(items) {
+  const names = new Set((items ?? []).map((e) => e.actor_name).filter(Boolean))
+  return [...names].sort((a, b) => a.localeCompare(b, 'pt-BR'))
+}
+
+/**
+ * A entrada bate com a busca (aluno, avaliação, turma ou o que mudou, sem
+ * diferenciar acento) e com a pessoa escolhida? classNames: id → nome.
+ */
+export function matchesHistory(entry, { q = '', actor = '' } = {}, classNames = {}) {
+  if (actor && entry.actor_name !== actor) return false
+  const needle = norm(q.trim())
+  if (!needle) return true
+  const hay = [
+    entry.target_label,
+    entry.actor_name,
+    entry.reason,
+    HISTORY_ACTION[entry.action],
+    ...(entry.class_ids ?? []).map((id) => classNames[id]),
+    ...(entry.changes ?? []).flatMap((c) => [c.field, c.before, c.after]),
+  ].map(norm).join(' ')
+  return hay.includes(needle)
 }

@@ -1,120 +1,152 @@
-/* Histórico de alterações (F0-06). */
-.history {
-  display: flex;
-  flex-direction: column;
-  gap: 20px;
-}
+/* Histórico de alterações (F0-06): lista do padrão (PlansListPage.css) com as
+   alterações agrupadas por dia, como a Lista do Calendário. */
 
-.history__day-title {
-  margin: 0 0 8px;
-  font-size: 13px;
-  font-weight: var(--w-semibold);
+.hist-summary {
+  margin: 0;
+  font-size: 14px;
+  line-height: 20px;
   color: var(--text-muted);
 }
 
-.history__list {
-  list-style: none;
+.hist-days {
+  display: flex;
+  flex-direction: column;
+  gap: 24px;
+}
+
+.hist-day {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.hist-day__title {
+  margin: 0;
+  font-size: 16px;
+  line-height: 24px;
+  font-weight: var(--w-bold);
+  color: var(--text-strong);
+}
+
+.hist-list {
   margin: 0;
   padding: 0;
-  background: var(--surface);
+  list-style: none;
   border: 1px solid var(--border-soft);
   border-radius: var(--r-lg);
-  box-shadow: var(--shadow-card);
+  background: var(--surface);
 }
 
-.history__item {
+.hist-item {
   display: grid;
-  grid-template-columns: 56px minmax(0, 1fr);
-  gap: 12px;
-  padding: 14px 16px;
+  grid-template-columns: 4rem minmax(0, 1fr);
+  gap: 16px;
+  padding: 16px;
 }
 
-.history__item + .history__item {
+.hist-item + .hist-item {
   border-top: 1px solid var(--border-soft);
 }
 
-.history__time {
-  font-size: 13px;
-  color: var(--text-muted);
+.hist-item__time {
+  font-size: 14px;
+  line-height: 24px;
+  font-weight: var(--w-semibold);
+  color: var(--text-strong);
   font-variant-numeric: tabular-nums;
-  padding-top: 1px;
 }
 
-.history__body {
-  min-width: 0;
+.hist-item__body {
   display: flex;
+  min-width: 0;
   flex-direction: column;
   gap: 4px;
 }
 
-.history__head,
-.history__target,
-.history__reason {
+.hist-item__head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
   margin: 0;
-  font-size: 14px;
-  overflow-wrap: anywhere;
+  font-size: 16px;
+  line-height: 24px;
+  color: var(--text-strong);
 }
 
-.history__action {
-  color: var(--text-strong);
+.hist-item__head strong {
   font-weight: var(--w-semibold);
 }
 
-.history__muted {
-  color: var(--text-muted);
-}
-
-.history__target {
-  color: var(--text);
-}
-
-.history__changes {
-  margin: 4px 0 0;
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
-}
-
-.history__change {
-  display: inline-flex;
-  gap: 6px;
-  padding: 3px 8px;
-  border-radius: var(--r-sm);
-  background: var(--surface-soft);
-  font-size: 13px;
-  max-width: 100%;
-}
-
-.history__change dt {
-  color: var(--text-muted);
-}
-
-.history__change dd {
+.hist-item__target {
   margin: 0;
+  font-size: 14px;
+  line-height: 20px;
   color: var(--text-strong);
-  font-weight: var(--w-medium);
   overflow-wrap: anywhere;
 }
 
-.history__reason {
+.hist-item__muted {
+  color: var(--text-muted);
+}
+
+.hist-item__reason {
+  margin: 0;
+  font-size: 14px;
+  line-height: 20px;
   color: var(--text);
-  font-style: italic;
 }
 
-.history__origin {
-  align-self: flex-start;
-  margin-top: 2px;
-  padding: 1px 8px;
-  border-radius: var(--r-pill);
-  background: var(--tile-violet-bg);
-  color: var(--tile-violet-fg);
+.hist-item__who {
+  margin: 0;
   font-size: 12px;
-  font-weight: var(--w-medium);
+  line-height: 16px;
+  color: var(--text-muted);
 }
 
-@media (max-width: 640px) {
-  .history__item {
-    grid-template-columns: 1fr;
+/* Antes riscado, depois em destaque: o que mudou se lê de relance. */
+.hist-changes {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 4px 0 0;
+}
+
+.hist-change {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 8px;
+  max-width: 100%;
+  padding: 4px 12px;
+  border-radius: var(--r-sm);
+  background: var(--surface-page);
+  font-size: 14px;
+  line-height: 20px;
+}
+
+.hist-change dt {
+  color: var(--text-muted);
+}
+
+.hist-change dd {
+  margin: 0;
+  color: var(--text-strong);
+  overflow-wrap: anywhere;
+}
+
+.hist-change del {
+  color: var(--text-muted);
+}
+
+.hist-change ins {
+  text-decoration: none;
+  font-weight: var(--w-semibold);
+}
+
+@media (max-width: 639px) {
+  .hist-item {
+    grid-template-columns: minmax(0, 1fr);
     gap: 4px;
   }
 }

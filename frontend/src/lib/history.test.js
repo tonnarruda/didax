@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 
-import { changeText, HISTORY_ACTION } from './history.js'
+import { HISTORY_ACTION, changeText, historyActors, matchesHistory } from './history.js'
 
 test('changeText mostra antes → depois, só o novo, ou removido', () => {
   assert.equal(changeText({ before: '8', after: '9' }), '8 → 9')
@@ -24,4 +24,28 @@ test('toda ação do backend tem rótulo', async () => {
   const actions = [...block.matchAll(/=\s*"([a-z_]+\.[a-z_]+)"/g)].map((m) => m[1])
   assert.ok(actions.length >= 20, `ações lidas: ${actions.length}`)
   for (const a of actions) assert.ok(HISTORY_ACTION[a], `sem rótulo: ${a}`)
+})
+
+const entry = {
+  action: 'nota.alterar',
+  actor_name: 'Bruna Lima',
+  target_label: 'Prova de frações · Ana Souza',
+  class_ids: ['cls_1'],
+  changes: [{ field: 'Nota', before: '7', after: '8' }],
+}
+
+test('matchesHistory acha por aluno sem acento e por turma', () => {
+  assert.equal(matchesHistory(entry, { q: 'fracoes' }), true)
+  assert.equal(matchesHistory(entry, { q: 'ana souza' }), true)
+  assert.equal(matchesHistory(entry, { q: '5º A' }, { cls_1: '5º A' }), true)
+  assert.equal(matchesHistory(entry, { q: 'Pedro' }), false)
+})
+
+test('matchesHistory filtra pela pessoa', () => {
+  assert.equal(matchesHistory(entry, { actor: 'Bruna Lima' }), true)
+  assert.equal(matchesHistory(entry, { actor: 'Outra Pessoa' }), false)
+})
+
+test('historyActors lista cada pessoa uma vez, em ordem', () => {
+  assert.deepEqual(historyActors([{ actor_name: 'Bruna' }, { actor_name: 'Ana' }, { actor_name: 'Bruna' }, {}]), ['Ana', 'Bruna'])
 })

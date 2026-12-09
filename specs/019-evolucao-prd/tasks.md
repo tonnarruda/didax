@@ -130,6 +130,8 @@ São riscos que já existem em produção, ou que bloqueiam as fases seguintes. 
   - **Falha ao gravar:** vira log de erro e não devolve erro ao professor. Quando o histórico é gravado, a nota já foi salva; dizer "não salvou" levaria a salvar de novo.
     - Não há transação entre a alteração e o histórico; uma queda no meio deixa a alteração sem linha.
   - **Salvar sem mudança** (a mesma nota) não gera linha.
+  - **Filtros da tela (2026-12-09):** cada ação gravada cai num tipo filtrável (teste `TestEveryRecordedActionHasAGroup`). Além de notas, publicação, período, calendário e turmas/coordenação, há observações pedagógicas (inclui quem leu), intervenções, dados de alunos (LGPD), responsáveis e relatório executivo.
+    - Busca por aluno, avaliação, turma, pessoa ou valor alterado e o filtro "Quem" atuam sobre o que o servidor devolveu (até 300 linhas); a tela avisa quando chega a esse limite.
   - **Testes:** HTTP com as 6 operações, filtros, papéis e outra escola; origem gabarito × IA; serviço (contexto cancelado, salvar igual, acesso); Mongo real com o vigia.
     - Falsificação: sem o registro em `GradeItems`, o teste HTTP falha.
   - **Verificação no navegador (MCP):** 6 casos, todos aprovados (direção, filtro, 768 px, coordenação, professor sem acesso e backoffice).
@@ -331,7 +333,7 @@ São riscos que já existem em produção, ou que bloqueiam as fases seguintes. 
     - O resumo de relatórios (alunos em risco, conteúdos difíceis, média e evolução) e a contagem de turmas da tela inicial da coordenação contam só turmas ativas.
     - O relatório pedido para uma turma encerrada continua, como consulta histórica.
     - O serviço único de indicadores (F1-08) herda a regra.
-  - **A mudança de situação entra no histórico de alterações (F0-06),** no grupo "Situação da turma".
+  - **A mudança de situação entra no histórico de alterações (F0-06),** no grupo "Turmas e coordenação".
   - **Telas:**
     - Selo e filtro na lista de turmas.
     - "Encerrar turma" no cabeçalho da turma; aviso com "Reabrir", "Arquivar" e "Desarquivar".

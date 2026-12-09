@@ -72,3 +72,39 @@ func TestPrivacyExportRecordedWithoutChanges(t *testing.T) {
 		t.Fatalf("histórico = %+v, %v", got, err)
 	}
 }
+
+// Cada ação registrada cai em algum filtro de tipo da tela: sem isso, a leitura
+// das observações de um aluno só aparecia misturada em "Todas".
+func TestEveryRecordedActionHasAGroup(t *testing.T) {
+	grouped := map[string]bool{}
+	for _, actions := range groups {
+		for _, a := range actions {
+			grouped[a] = true
+		}
+	}
+	for _, a := range []string{
+		audit.GradeSet, audit.GradeChange, audit.GradeSuggest, audit.AssessmentPublic, audit.PeriodClose, audit.PeriodReopen,
+		audit.TermChange, audit.ClassStatus, audit.CoordinatorClasses, audit.ClassRollover,
+		audit.PrivacyExport, audit.PrivacyAnonymize, audit.PrivacyDelete,
+		audit.ObservationRead, audit.ObservationCreate, audit.ObservationEdit, audit.ObservationDelete,
+		audit.InterventionCreate, audit.InterventionEdit, audit.InterventionStatus, audit.InterventionActivity,
+		audit.ExecutiveReport, audit.GuardianPortal, audit.GuardianLink, audit.GuardianRevoke,
+	} {
+		if !grouped[a] {
+			t.Errorf("ação %q sem filtro de tipo", a)
+		}
+	}
+}
+
+func TestListFiltersObservationReads(t *testing.T) {
+	repo := memrepo.New()
+	clock := &sys.FixedClock{T: time.Date(2026, 12, 3, 12, 0, 0, 0, time.UTC)}
+	s := New(repo, clock, &sys.SeqIDGen{}, nil)
+	s.Record(context.Background(), actor(lessonplan.RoleCoordinator), audit.Entry{Action: audit.ObservationRead, Target: "student:1"})
+	s.Record(context.Background(), actor(lessonplan.RoleProfessor), audit.Entry{Action: audit.GradeChange, Target: "submission:1",
+		Changes: []audit.Change{{Field: "Nota", Before: "7", After: "8"}}})
+	got, err := s.List(context.Background(), actor(lessonplan.RoleAdmin), Filter{Group: "observacao"})
+	if err != nil || len(got) != 1 || got[0].Action != audit.ObservationRead {
+		t.Fatalf("filtro observacao = %+v, %v", got, err)
+	}
+}

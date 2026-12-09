@@ -74,7 +74,7 @@ func (s *Service) Record(ctx context.Context, actor lessonplan.Actor, e audit.En
 
 // Filter é o que a tela pede.
 type Filter struct {
-	// Group é o tipo de ação: nota, avaliacao, periodo ou calendario; vazio: todos.
+	// Group é o tipo de ação (chave de groups); vazio: todos.
 	Group   string
 	ClassID string
 	Days    int
@@ -86,6 +86,13 @@ var groups = map[string][]string{
 	"periodo":    {audit.PeriodClose, audit.PeriodReopen},
 	"calendario": {audit.TermChange},
 	"turma":      {audit.ClassStatus, audit.CoordinatorClasses, audit.ClassRollover},
+	// As ações sensíveis também precisam de filtro próprio: "quem leu as
+	// observações deste aluno" é a pergunta típica de uma auditoria.
+	"observacao":  {audit.ObservationRead, audit.ObservationCreate, audit.ObservationEdit, audit.ObservationDelete},
+	"intervencao": {audit.InterventionCreate, audit.InterventionEdit, audit.InterventionStatus, audit.InterventionActivity},
+	"lgpd":        {audit.PrivacyExport, audit.PrivacyAnonymize, audit.PrivacyDelete},
+	"responsavel": {audit.GuardianPortal, audit.GuardianLink, audit.GuardianRevoke},
+	"gestao":      {audit.ExecutiveReport},
 }
 
 // maxList limita uma leitura.
