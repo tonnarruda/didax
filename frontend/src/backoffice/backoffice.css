@@ -1979,3 +1979,141 @@ circle.bo__slice { fill: none; }
     content: none;
   }
 }
+
+/* Limite de professores (SPEC-022 LP-05): a cor só avisa; o número diz tudo. */
+.bo__teachers--warn {
+  color: var(--warning, #b54708);
+  font-weight: var(--w-semibold);
+}
+.bo__teachers--out {
+  color: var(--danger, #b42318);
+  font-weight: var(--w-semibold);
+}
+
+<<<<<<< HEAD
+/* Uso justo de IA (SPEC-022 UJ-02): quem passou do limite salta na lista. */
+.bo__row--alert > td {
+  background: var(--danger-bg, #fef3f2);
+}
+.bo__fairuse-over {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.bo__fairuse-limit {
+  max-width: 480px;
+=======
+/* Planos (SPEC-022): cartões lado a lado, do menor para o maior plano. A
+   altura acompanha o conteúdo; os títulos e os blocos ficam alinhados por
+   linha da grade. */
+.bo__plans {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 0;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--r-lg);
+  overflow: hidden;
+}
+.bo__plan {
+  display: grid;
+  grid-template-rows: subgrid;
+  grid-row: span 4;
+  gap: 0;
+  padding: 24px;
+  min-width: 0;
+}
+.bo__plan + .bo__plan {
+  border-left: 1px solid var(--border);
+}
+.bo__plan-name {
+  margin: 0;
+  font-size: 20px;
+  font-weight: var(--w-bold);
+  color: var(--text-strong);
+}
+/* Fluência Leitora: fora da escada, vendida à parte. */
+.bo__plan--addon {
+  background: var(--surface-page);
+}
+.bo__plan-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  align-self: start;
+  gap: 8px;
+}
+.bo__plan-badge {
+  padding: 2px 8px;
+  border-radius: var(--r-pill);
+  background: var(--surface-tuco);
+  color: var(--didax-active);
+  font-size: 12px;
+  font-weight: var(--w-semibold);
+}
+.bo__plan-tagline {
+  margin: 8px 0 0;
+  font-size: 14px;
+  line-height: 20px;
+  color: var(--text-muted);
+}
+.bo__plan-intro {
+  margin: 24px 0 0;
+  padding-top: 20px;
+  border-top: 1px solid var(--border-soft);
+  font-size: 14px;
+  color: var(--text-muted);
+}
+.bo__plan-features {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  margin: 12px 0 0;
+  padding: 0;
+  list-style: none;
+}
+.bo__plan-features li {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  font-size: 14px;
+  line-height: 20px;
+  color: var(--text-strong);
+}
+.bo__plan-check {
+  flex: none;
+  width: 16px;
+  height: 16px;
+  margin-top: 2px;
+  color: var(--positive);
+}
+@media (max-width: 1180px) {
+  .bo__plans {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .bo__plan:nth-child(odd) {
+    border-left: 0;
+  }
+  .bo__plan:nth-child(n + 3) {
+    border-top: 1px solid var(--border);
+  }
+}
+@media (max-width: 700px) {
+  .bo__plans {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .bo__plan + .bo__plan {
+    border-left: 0;
+    border-top: 1px solid var(--border);
+  }
+  .bo__plan {
+    padding: 20px 16px;
+  }
+>>>>>>> feat/022-a6-pr7-limite-professores
+}

@@ -24,9 +24,12 @@ function IconInfo() {
 const SHOW_DEMO = import.meta.env.DEV === true
 
 /** Tela de entrada. Papel e tenant vêm do diretório, não da URL. */
+/** Motivos de sessão encerrada pelo servidor que o login explica (SPEC-022). */
+const SESSION_LOST_NOTICES = new Set(['school_suspended', 'guardian_portal_unavailable'])
+
 export default function LoginPage() {
   useDocumentTitle('Entrar')
-  const { user, ready, refreshUser } = useAuth()
+  const { user, ready, refreshUser, lostReason } = useAuth()
   const navigate = useNavigate()
   const location = useLocation()
   const fromInvite = new URLSearchParams(location.search).get('convite') === 'ok'
@@ -78,6 +81,12 @@ export default function LoginPage() {
         {fromInvite && (
           <p className="login__notice" role="status">
             Senha criada. Agora entre com seu login e a nova senha.
+          </p>
+        )}
+        {!error && SESSION_LOST_NOTICES.has(lostReason) && (
+          <p className="login__error" role="alert">
+            <IconAlert aria-hidden="true" />
+            <span>{loginErrorMessage({ code: lostReason })}</span>
           </p>
         )}
         {error && (

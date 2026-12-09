@@ -35,6 +35,17 @@ export type MockState = {
   patches: unknown[]
   /** SPEC-020: quiz ao vivo (quizHandlers.ts). */
   live: LiveState
+  /** SPEC-022: módulos ligados na escola da sessão; o padrão é todos. */
+  modules: string[]
+  /** SPEC-022 MD-16: escola suspensa recebe 403 em toda rota autenticada. */
+  suspended: boolean
+}
+
+/** SPEC-022 MD-30: login, refresh e /me levam os módulos da escola. */
+export const ALL_MODULES = ['engajamento', 'familia', 'vida_escolar', 'fluencia']
+
+function sessionUser(state: MockState, user: User) {
+  return { ...user, modules: [...state.modules] }
 }
 
 export function json(status: number, payload: unknown): JsonResult {
@@ -50,8 +61,14 @@ export function handleAuth(state: MockState, method: string, path: string, paylo
       token_type: 'Bearer',
       access_token: `mock-${state.session.role}`,
       expires_in: 3600,
-      user: state.session,
+      user: sessionUser(state, state.session),
     })
+  }
+  if (method === 'GET' && path === '/v1/auth/me') {
+    if (!state.session) {
+      return json(401, { error: { code: 'unauthenticated', message: 'sessão ausente' } })
+    }
+    return json(200, sessionUser(state, state.session))
   }
   if (method === 'POST' && path === '/v1/auth/invites/inspect') {
     const body = payload as { token?: string }
@@ -100,7 +117,7 @@ export function handleAuth(state: MockState, method: string, path: string, paylo
       token_type: 'Bearer',
       access_token: `mock-${account.user.role}`,
       expires_in: 3600,
-      user: account.user,
+      user: sessionUser(state, account.user),
     })
   }
   if (method === 'POST' && path === '/v1/auth/logout') {
@@ -361,6 +378,21 @@ export function dispatchMock(state: MockState, request: Request): JsonResult {
     payload = undefined
   }
 
+  // Escola suspensa (MD-16): toda rota autenticada responde 403, como a API.
+  const open = ['/v1/auth/login', '/v1/auth/logout', '/v1/auth/invites/inspect', '/v1/auth/invites/accept']
+  if (state.suspended && path.startsWith('/v1/') && !open.includes(path) && !path.startsWith('/v1/live/') && !path.startsWith('/v1/backoffice/')) {
+    return json(403, {
+      error: { code: 'school_suspended', message: 'O acesso da sua escola está desativado no momento. Procure a escola.' },
+    })
+  }
+
+  // SPEC-022: rota de módulo desligado responde 403, como a API (tabela de
+  // donos de httpapi/modules_test.go, resumida por prefixo).
+  const module = moduleOf(method, path)
+  if (module && !state.modules.includes(module)) {
+    return json(403, { error: { code: 'module_disabled', message: 'Este recurso não faz parte do plano da sua escola.', module } })
+  }
+
   return (
     handleAuth(state, method, path, payload) ??
     handleNotificationsReports(state, method, path, url) ??
@@ -371,4 +403,14 @@ export function dispatchMock(state: MockState, request: Request): JsonResult {
     handleLiveQuiz(state.live, method, path, payload, request) ??
     json(404, { error: { code: 'not_found', message: `rota mock não implementada: ${method} ${path}` } })
   )
+}
+
+/** Módulo dono da rota, ou null se for do núcleo (SPEC-022 MD-12). */
+export function moduleOf(method: string, path: string): string | null {
+  if (/^\/v1\/(materials|quizzes|quiz-images|live|diagnosis|interventions)(\/|$)/.test(path) || path === '/v1/handoffs/slides') return 'engajamento'
+  if (/\/ai\/generate_slides$/.test(path)) return 'engajamento'
+  if (path.startsWith('/v1/school/guardians') || path.startsWith('/v1/guardian/')) return 'familia'
+  if (/^\/v1\/classes\/[^/]+\/(attendance|gradebook)/.test(path) || path === '/v1/aluno/boletim') return 'vida_escolar'
+  if (path.startsWith('/v1/fluency-')) return 'fluencia'
+  return null
 }

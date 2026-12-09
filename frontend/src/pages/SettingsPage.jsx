@@ -14,6 +14,7 @@ import { useAsync } from '../hooks/useAsync.js'
 import { useAuth } from '../hooks/useAuth.jsx'
 import { useRole } from '../hooks/useRole.jsx'
 import { Tabs } from '../components/Tabs.jsx'
+import { Module, hasModule } from '../lib/modules.js'
 import './ModulePages.css'
 import './SettingsPage.css'
 
@@ -22,7 +23,7 @@ import './SettingsPage.css'
  * só (aluno), a barra de abas some. A aba fica na URL (?aba=) para o link e o
  * "voltar" do navegador funcionarem.
  */
-function settingsTabs({ isCoordinator, role }) {
+function settingsTabs({ isCoordinator, role, user }) {
   const tabs = [
     { key: 'perfil', label: 'Perfil', intro: 'Seu nome no Didax, o idioma e os avisos que você recebe.' },
   ]
@@ -44,7 +45,8 @@ function settingsTabs({ isCoordinator, role }) {
   }
   // Liberar pai e mãe é da administração, da direção e da coordenação (esta,
   // nas turmas dela); ligar o portal, só de administração e direção.
-  if (['administrador', 'diretor', 'coordenador'].includes(role)) {
+  // Portal dos responsáveis: só com o módulo Família (SPEC-022 MD-34).
+  if (['administrador', 'diretor', 'coordenador'].includes(role) && hasModule(user, Module.familia)) {
     tabs.push({
       key: 'responsaveis',
       label: 'Portal dos responsáveis',
@@ -66,7 +68,7 @@ export default function SettingsPage() {
   // pedagógico, não para o próprio perfil: todos trocam o nome de exibição.
   const { isCoordinator } = useRole()
   const { user } = useAuth()
-  const tabs = settingsTabs({ isCoordinator, role: user?.role })
+  const tabs = settingsTabs({ isCoordinator, role: user?.role, user })
   const [params, setParams] = useSearchParams()
   const { hash } = useLocation()
   // O selo de créditos do topo ainda leva a #creditos-ia: abre a aba certa.

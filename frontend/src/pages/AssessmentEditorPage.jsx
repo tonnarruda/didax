@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { useModules } from '../hooks/useModules.js'
 import { Link, Navigate, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 
 import * as assessments from '../api/assessments.js'
@@ -54,6 +55,8 @@ export default function AssessmentEditorPage() {
   const navigate = useNavigate()
   const [params] = useSearchParams()
   const { readOnly, href } = useRole()
+  // Intervenções são do módulo Engajamento (MD-03).
+  const interventionsOn = useModules().hasModule('engajamento')
   const [form, setForm] = useState(isNew ? blank : null)
   const [busy, setBusy] = useState(false)
   const [feedback, setFeedback] = useState(null)
@@ -373,7 +376,7 @@ export default function AssessmentEditorPage() {
       </header>
 
       {feedback && <Banner tone={feedback.tone} onClose={() => setFeedback(null)}>{feedback.text}</Banner>}
-      {!form.recovery && form.intervention_id && (
+      {!form.recovery && form.intervention_id && interventionsOn && (
         <div className="pe-notice">
           <span className="pe-notice__text">
             Esta avaliação faz parte de uma <Link to={href(`/intervencoes/${form.intervention_id}`)}>intervenção pedagógica</Link>.

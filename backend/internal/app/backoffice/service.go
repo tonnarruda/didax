@@ -42,26 +42,48 @@ type Deps struct {
 	Topups  ports.AnthropicTopups
 	// Qualidade da IA (F2-10). Opcional: sem ele a rota falha.
 	AIContent ports.AIContentReader
+	// Módulos por escola (SPEC-022). Opcionais: sem Modules a troca falha;
+	// sem ModuleCounts a confirmação mostra zero.
+	Modules      ports.SchoolModulesWriter
+	ModuleCounts ports.ModuleContentCounter
+	// LiveSessions encerra as partidas abertas ao desligar Engajamento
+	// (MD-14). Opcional: sem ele, as partidas seguem até expirar.
+	LiveSessions LiveSessionEnder
+	// Notifications grava o aviso de limite de professores (LP-03). Opcional.
+	Notifications ports.NotificationStore
+	// FairUse guarda o limite do alerta de uso justo (SPEC-022 UJ-02).
+	// Opcional: sem ele vale o padrão e não dá para trocar.
+	FairUse ports.FairUseSettings
+}
+
+// LiveSessionEnder encerra as partidas ao vivo abertas de uma escola.
+type LiveSessionEnder interface {
+	EndSchoolSessions(ctx context.Context, tenantID string) (int, error)
 }
 
 // Service executa as operações do operador.
 type Service struct {
-	users     ports.UserDirectory
-	schools   ports.SchoolRepository
-	classes   ports.ClassRepository
-	invites   ports.InviteStore
-	identity  *appidentity.Service
-	clock     sys.Clock
-	ids       sys.IDGen
-	operators ports.OperatorRepository
-	audit     ports.AuditLog
-	sessions  ports.SessionStore
-	auth      *OperatorAuth
-	usage     ports.AIUsageReader
-	expiring  ports.ExpiringInvites
-	credits   *appcredits.Service
-	topups    ports.AnthropicTopups
-	aiContent ports.AIContentReader
+	users         ports.UserDirectory
+	schools       ports.SchoolRepository
+	classes       ports.ClassRepository
+	invites       ports.InviteStore
+	identity      *appidentity.Service
+	clock         sys.Clock
+	ids           sys.IDGen
+	operators     ports.OperatorRepository
+	audit         ports.AuditLog
+	sessions      ports.SessionStore
+	auth          *OperatorAuth
+	usage         ports.AIUsageReader
+	expiring      ports.ExpiringInvites
+	credits       *appcredits.Service
+	topups        ports.AnthropicTopups
+	aiContent     ports.AIContentReader
+	modules       ports.SchoolModulesWriter
+	modCounts     ports.ModuleContentCounter
+	live          LiveSessionEnder
+	notifications ports.NotificationStore
+	fairUse       ports.FairUseSettings
 }
 
 // New monta o serviço.
@@ -78,16 +100,38 @@ func New(d Deps) *Service {
 		operators: d.Operators, audit: d.Audit, sessions: d.Sessions, auth: d.Auth,
 		usage: d.Usage, expiring: d.Expiring, aiContent: d.AIContent,
 		credits: d.Credits, topups: d.Topups,
+		modules: d.Modules, modCounts: d.ModuleCounts, live: d.LiveSessions, notifications: d.Notifications,
+		fairUse: d.FairUse,
 	}
 }
 
-// CreateSchool cadastra uma escola ativa com o cadastro completo (SC-01, BO-11).
+// CreateSchool cadastra uma escola ativa com o cadastro completo (SC-01,
+// BO-11). Nasce no Essencial (SPEC-022 MD-05).
 func (s *Service) CreateSchool(ctx context.Context, id string, p school.Profile) (*school.School, error) {
+	return s.CreateSchoolWithPackage(ctx, id, p, school.PackageEssencial, false)
+}
+
+// CreateSchoolWithPackage é CreateSchool com os módulos de um nível (MD-05),
+// mais a Fluência Leitora quando fluency (vendida à parte). Nível vazio vale
+// Essencial.
+func (s *Service) CreateSchoolWithPackage(ctx context.Context, id string, p school.Profile, pkg string, fluency bool) (*school.School, error) {
+	if pkg == "" {
+		pkg = school.PackageEssencial
+	}
+	mods, ok := school.PackageModules(pkg)
+	if !ok {
+		return nil, lessonplan.Invalid("nível de módulos desconhecido: "+pkg,
+			lessonplan.FieldError{Field: "package", Reason: "invalid"})
+	}
+	if fluency {
+		mods = school.WithFluency(mods)
+	}
 	now := s.clock.Now()
 	sc, err := school.New(id, p.Name, now)
 	if err != nil {
 		return nil, err
 	}
+	sc.Modules = mods
 	if err := sc.ApplyProfile(p, now); err != nil {
 		return nil, err
 	}
@@ -190,9 +234,24 @@ func (s *Service) SetUserStatus(ctx context.Context, login string, status domain
 
 // SetUserStatusByID desativa ou reativa o usuário.
 func (s *Service) SetUserStatusByID(ctx context.Context, userID string, status domainid.Status) (*domainid.User, error) {
+	// Reativar professor ocupa vaga de novo: confere o limite (LP-04).
+	if status != domainid.StatusDisabled {
+		prev, err := s.users.FindUserByID(ctx, userID)
+		if err != nil {
+			return nil, err
+		}
+		if prev.Role == lessonplan.RoleProfessor && prev.Status.Effective() == domainid.StatusDisabled {
+			if err := s.ensureTeacherSeats(ctx, prev.TenantID, 1); err != nil {
+				return nil, err
+			}
+		}
+	}
 	u, err := s.identity.SetUserStatus(ctx, userID, status)
 	if err != nil {
 		return nil, err
+	}
+	if u.Role == lessonplan.RoleProfessor && status != domainid.StatusDisabled {
+		s.warnTeacherLimit(ctx, u.TenantID)
 	}
 	action := operator.ActionUserEnable
 	if status == domainid.StatusDisabled {

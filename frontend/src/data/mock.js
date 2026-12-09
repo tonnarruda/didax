@@ -46,21 +46,22 @@ export const student = {
 }
 
 /* --- 6.2 Menu lateral ------------------------------------------------- */
+// Item com `module` só aparece com o módulo ligado na escola (SPEC-022 MD-32).
 export const menu = [
   { id: 'inicio', to: '/', label: 'Início', Icon: IconHome },
   { id: 'ia-didax', to: '/ia-didax', label: 'Tuco', Icon: IconBrain },
   { id: 'planos', to: '/planos', label: 'Planos de Aula', Icon: IconLessonPlan },
   { id: 'avaliacoes', to: '/avaliacoes', label: 'Avaliações', Icon: IconAssessment },
   { id: 'banco', to: '/banco-de-questoes', label: 'Banco de Questões', Icon: IconQuestionBank },
-  { id: 'materiais', to: '/materiais', label: 'Materiais', Icon: IconMaterials },
-  { id: 'fluencia', to: '/fluencia', label: 'Fluência', Icon: IconBookText },
+  { id: 'materiais', to: '/materiais', label: 'Materiais', Icon: IconMaterials, module: 'engajamento' },
+  { id: 'fluencia', to: '/fluencia', label: 'Fluência', Icon: IconBookText, module: 'fluencia' },
   { id: 'turmas', to: '/turmas', label: 'Turmas', Icon: IconClasses },
   { id: 'correcoes', to: '/correcoes', label: 'Correções', Icon: IconCorrections },
   { id: 'relatorios', to: '/relatorios', label: 'Relatórios', Icon: IconReports },
-  { id: 'diagnostico', to: '/diagnostico', label: 'Diagnóstico', Icon: IconTarget },
+  { id: 'diagnostico', to: '/diagnostico', label: 'Diagnóstico', Icon: IconTarget, module: 'engajamento' },
   // Gestão (F4-05): no menu do professor, só a administração.
   { id: 'gestao', to: '/gestao', label: 'Gestão', Icon: IconReports, roles: ['administrador'] },
-  { id: 'intervencoes', to: '/intervencoes', label: 'Intervenções', Icon: IconTrendUp },
+  { id: 'intervencoes', to: '/intervencoes', label: 'Intervenções', Icon: IconTrendUp, module: 'engajamento' },
   { id: 'biblioteca', to: '/biblioteca', label: 'Biblioteca', Icon: IconLibrary },
   { id: 'calendario', to: '/calendario', label: 'Calendário', Icon: IconCalendar },
   // Só a direção (administrador) vê no menu do professor (F0-06).
@@ -73,13 +74,13 @@ export const coordinatorMenu = [
   { id: 'ia-didax', to: '/coordenador/ia-didax', label: 'Tuco', Icon: IconBrain },
   { id: 'planos', to: '/coordenador/planos', label: 'Planos de Aula', Icon: IconLessonPlan },
   { id: 'avaliacoes', to: '/coordenador/avaliacoes', label: 'Avaliações', Icon: IconAssessment },
-  { id: 'materiais', to: '/coordenador/materiais', label: 'Materiais', Icon: IconMaterials },
+  { id: 'materiais', to: '/coordenador/materiais', label: 'Materiais', Icon: IconMaterials, module: 'engajamento' },
   { id: 'turmas', to: '/coordenador/turmas', label: 'Turmas', Icon: IconClasses },
   { id: 'correcoes', to: '/coordenador/correcoes', label: 'Correções', Icon: IconCorrections },
   { id: 'relatorios', to: '/coordenador/relatorios', label: 'Relatórios', Icon: IconReports },
-  { id: 'diagnostico', to: '/coordenador/diagnostico', label: 'Diagnóstico', Icon: IconTarget },
+  { id: 'diagnostico', to: '/coordenador/diagnostico', label: 'Diagnóstico', Icon: IconTarget, module: 'engajamento' },
   { id: 'gestao', to: '/coordenador/gestao', label: 'Gestão', Icon: IconReports },
-  { id: 'intervencoes', to: '/coordenador/intervencoes', label: 'Intervenções', Icon: IconTrendUp },
+  { id: 'intervencoes', to: '/coordenador/intervencoes', label: 'Intervenções', Icon: IconTrendUp, module: 'engajamento' },
   { id: 'biblioteca', to: '/coordenador/biblioteca', label: 'Biblioteca', Icon: IconLibrary },
   { id: 'calendario', to: '/coordenador/calendario', label: 'Calendário', Icon: IconCalendar },
   { id: 'historico', to: '/coordenador/historico', label: 'Histórico', Icon: IconHistory },
@@ -93,9 +94,9 @@ export const directorMenu = [
   { id: 'avaliacoes', to: '/diretor/avaliacoes', label: 'Avaliações', Icon: IconAssessment },
   { id: 'planos', to: '/diretor/planos', label: 'Planos de Aula', Icon: IconLessonPlan },
   { id: 'relatorios', to: '/diretor/relatorios', label: 'Relatórios', Icon: IconReports },
-  { id: 'diagnostico', to: '/diretor/diagnostico', label: 'Diagnóstico', Icon: IconTarget },
+  { id: 'diagnostico', to: '/diretor/diagnostico', label: 'Diagnóstico', Icon: IconTarget, module: 'engajamento' },
   { id: 'gestao', to: '/diretor/gestao', label: 'Gestão', Icon: IconReports },
-  { id: 'intervencoes', to: '/diretor/intervencoes', label: 'Intervenções', Icon: IconTrendUp },
+  { id: 'intervencoes', to: '/diretor/intervencoes', label: 'Intervenções', Icon: IconTrendUp, module: 'engajamento' },
   { id: 'calendario', to: '/diretor/calendario', label: 'Calendário', Icon: IconCalendar },
   { id: 'historico', to: '/diretor/historico', label: 'Histórico', Icon: IconHistory },
   { id: 'configuracoes', to: '/diretor/configuracoes', label: 'Configurações', Icon: IconSettings },
@@ -105,9 +106,9 @@ export const studentMenu = [
   { id: 'inicio', to: '/aluno', label: 'Início', Icon: IconHome },
   { id: 'turmas', to: '/aluno/turmas', label: 'Minhas turmas', Icon: IconClasses },
   { id: 'avaliacoes', to: '/aluno/avaliacoes', label: 'Avaliações', Icon: IconAssessment },
-  { id: 'fluencia', to: '/aluno/fluencia', label: 'Fluência', Icon: IconBookText },
+  { id: 'fluencia', to: '/aluno/fluencia', label: 'Fluência', Icon: IconBookText, module: 'fluencia' },
   { id: 'correcoes', to: '/aluno/correcoes', label: 'Minhas notas', Icon: IconCorrections },
-  { id: 'boletim', to: '/aluno/boletim', label: 'Boletim', Icon: IconReports },
+  { id: 'boletim', to: '/aluno/boletim', label: 'Boletim', Icon: IconReports, module: 'vida_escolar' },
   { id: 'calendario', to: '/aluno/calendario', label: 'Calendário', Icon: IconCalendar },
   { id: 'configuracoes', to: '/aluno/configuracoes', label: 'Configurações', Icon: IconSettings },
 ]
@@ -131,6 +132,8 @@ export const acoesRapidas = [
     label: ['Criar slides', 'inteligentes'],
     Icon: IconTypeMaterial,
     tone: 'amber',
+    // Slides são materiais: só com o módulo Engajamento (SPEC-022 MD-34).
+    module: 'engajamento',
   },
   {
     id: 'explorar',

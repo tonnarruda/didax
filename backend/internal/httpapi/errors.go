@@ -10,6 +10,7 @@ import (
 
 	"github.com/tonnarruda/didax/backend/internal/app/identity"
 	"github.com/tonnarruda/didax/backend/internal/domain/lessonplan"
+	"github.com/tonnarruda/didax/backend/internal/domain/school"
 	"github.com/tonnarruda/didax/backend/internal/pkg/reqid"
 )
 
@@ -26,6 +27,8 @@ type errorPayload struct {
 	// RequestID vai nos erros 5xx: o professor cita, o suporte acha o caso no
 	// backoffice (F0-07).
 	RequestID string `json:"request_id,omitempty"`
+	// Module é o módulo fora do plano da escola (module_disabled, SPEC-022).
+	Module string `json:"module,omitempty"`
 }
 
 // codeUnauthenticated e codeRateLimited são códigos de transporte, não de domínio.
@@ -112,8 +115,11 @@ func (s *Server) writeError(w http.ResponseWriter, r *http.Request, err error) {
 	// Senha certa, conta ou escola desativada: 403 com o motivo (US-04, SC-03).
 	if reason, ok := identity.AccessDeniedReason(err); ok {
 		msg := "Sua conta está desativada. Procure a escola."
-		if reason == identity.ReasonSchoolSuspended {
+		switch reason {
+		case identity.ReasonSchoolSuspended:
 			msg = "O acesso da sua escola está desativado no momento. Procure a escola."
+		case identity.ReasonGuardianPortalOff:
+			msg = "O portal dos responsáveis não está disponível para esta escola. Procure a escola."
 		}
 		writeJSON(w, http.StatusForbidden, errorBody{Error: errorPayload{Code: reason, Message: msg}})
 		return
@@ -141,6 +147,19 @@ func (s *Server) writeError(w http.ResponseWriter, r *http.Request, err error) {
 		writeJSON(w, http.StatusServiceUnavailable, errorBody{Error: errorPayload{
 			Code: codeServiceUnavailable, Message: unavailErr.message, Retryable: true,
 			RequestID: reqid.FromContext(r.Context()),
+		}})
+		return
+	}
+
+	if _, ok := school.IsTeacherLimit(err); ok {
+		writeJSON(w, http.StatusUnprocessableEntity, errorBody{Error: errorPayload{
+			Code: codeTeacherLimitReached, Message: err.Error(),
+		}})
+		return
+	}
+	if module, ok := school.DisabledModule(err); ok {
+		writeJSON(w, http.StatusForbidden, errorBody{Error: errorPayload{
+			Code: codeModuleDisabled, Message: msgModuleDisabled, Module: string(module),
 		}})
 		return
 	}

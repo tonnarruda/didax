@@ -3,6 +3,7 @@ package backoffice_test
 import (
 	"context"
 	"reflect"
+	"strings"
 	"testing"
 	"time"
 
@@ -58,5 +59,50 @@ func TestMigrateSchoolModules(t *testing.T) {
 	again, err := backoffice.MigrateSchoolModules(ctx, repo, repo, clock, sys.NewIDGen())
 	if err != nil || len(again) != 0 {
 		t.Fatalf("segunda execução = %v %v", again, err)
+	}
+}
+
+type fakeEnder struct{ calls []string }
+
+func (f *fakeEnder) EndSchoolSessions(_ context.Context, tenantID string) (int, error) {
+	f.calls = append(f.calls, tenantID)
+	return 2, nil
+}
+
+// SPEC-022 MD-14: só desligar Engajamento encerra as partidas, e a
+// auditoria conta quantas.
+func TestSetSchoolModulesEndsLiveSessionsOnlyWhenEngagementTurnsOff(t *testing.T) {
+	ctx := context.Background()
+	repo := memrepo.New()
+	at := time.Date(2026, 12, 9, 10, 0, 0, 0, time.UTC)
+	sc, _ := school.New("sch_x", "X", at)
+	sc.Modules = school.AllModules()
+	if err := repo.InsertSchool(ctx, sc); err != nil {
+		t.Fatal(err)
+	}
+	ender := &fakeEnder{}
+	svc := backoffice.New(backoffice.Deps{Schools: repo, Audit: repo, Modules: repo, ModuleCounts: repo, LiveSessions: ender, Clock: &sys.FixedClock{T: at}})
+
+	if _, err := svc.SetSchoolModules(ctx, "sch_x", []school.Module{school.ModuleEngajamento, school.ModuleFamilia}, 0); err != nil {
+		t.Fatal(err)
+	}
+	if len(ender.calls) != 0 {
+		t.Fatalf("encerrou sem desligar Engajamento: %v", ender.calls)
+	}
+	if _, err := svc.SetSchoolModules(ctx, "sch_x", []school.Module{school.ModuleFamilia}, 1); err != nil {
+		t.Fatal(err)
+	}
+	if len(ender.calls) != 1 || ender.calls[0] != "sch_x" {
+		t.Fatalf("chamadas = %v", ender.calls)
+	}
+	entries, _ := repo.ListAudit(ctx, ports.AuditFilter{SchoolID: "sch_x"})
+	found := false
+	for _, e := range entries {
+		if e.Action == operator.ActionModulesSet && strings.Contains(e.Detail, "2 partida(s) ao vivo encerrada(s)") {
+			found = true
+		}
+	}
+	if !found {
+		t.Fatalf("auditoria sem as partidas encerradas: %+v", entries)
 	}
 }

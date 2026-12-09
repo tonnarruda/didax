@@ -93,9 +93,11 @@ type schoolDoc struct {
 	CreditsMode    string `bson:"credits_mode,omitempty"`
 	// Módulos (SPEC-022 MD-06). Sem omitempty: [] (só o Essencial) precisa
 	// ficar diferente de ausente/null (escola anterior = todos ligados).
-	Modules   []string  `bson:"modules"`
-	CreatedAt time.Time `bson:"created_at"`
-	UpdatedAt time.Time `bson:"updated_at"`
+	Modules        []string  `bson:"modules"`
+	ModulesVersion int       `bson:"modules_version,omitempty"`
+	TeacherLimit   int       `bson:"teacher_limit,omitempty"`
+	CreatedAt      time.Time `bson:"created_at"`
+	UpdatedAt      time.Time `bson:"updated_at"`
 }
 
 type refreshDoc struct {
@@ -467,7 +469,7 @@ func toSchoolDoc(s *school.School) schoolDoc {
 		Contact:        contactDoc{Name: s.Contact.Name, Email: s.Contact.Email, Phone: s.Contact.Phone},
 		Status:         string(s.Status),
 		CreditsMonthly: s.CreditsMonthly, CreditsMode: string(s.CreditsMode),
-		Modules:   modulesToDoc(s.Modules),
+		Modules: modulesToDoc(s.Modules), ModulesVersion: s.ModulesVersion, TeacherLimit: s.TeacherLimit,
 		CreatedAt: s.CreatedAt, UpdatedAt: s.UpdatedAt,
 	}
 }
@@ -504,7 +506,7 @@ func (d schoolDoc) toDomain() *school.School {
 		Contact:        school.Contact{Name: d.Contact.Name, Email: d.Contact.Email, Phone: d.Contact.Phone},
 		Status:         school.Status(d.Status),
 		CreditsMonthly: d.CreditsMonthly, CreditsMode: school.CreditsMode(d.CreditsMode),
-		Modules:   modulesFromDoc(d.Modules),
+		Modules: modulesFromDoc(d.Modules), ModulesVersion: d.ModulesVersion, TeacherLimit: d.TeacherLimit,
 		CreatedAt: d.CreatedAt.UTC(), UpdatedAt: d.UpdatedAt.UTC(),
 	}
 }
@@ -612,6 +614,66 @@ func (r *Repo) BackfillSchoolModules(ctx context.Context, mods []school.Module) 
 		}
 		if res.ModifiedCount > 0 {
 			out = append(out, row.ID)
+		}
+	}
+	return out, nil
+}
+
+// SetSchoolModules troca os módulos só se a versão ainda for fromVersion
+// (MD-40): o filtro com a versão torna a troca atômica.
+func (r *Repo) SetSchoolModules(ctx context.Context, schoolID string, mods []school.Module, fromVersion int, at time.Time) error {
+	val := modulesToDoc(mods)
+	if val == nil {
+		val = []string{}
+	}
+	version := any(fromVersion)
+	if fromVersion == 0 {
+		version = bson.M{"$in": bson.A{0, nil}} // documento sem o campo
+	}
+	res, err := r.schools.UpdateOne(ctx, bson.M{"_id": schoolID, "modules_version": version},
+		bson.M{"$set": bson.M{"modules": val, "modules_version": fromVersion + 1, "updated_at": at}})
+	if err != nil {
+		return err
+	}
+	if res.MatchedCount > 0 {
+		return nil
+	}
+	current, err := r.FindSchool(ctx, schoolID)
+	if err != nil {
+		return err
+	}
+	return modulesVersionConflict(fromVersion, current.ModulesVersion)
+}
+
+func modulesVersionConflict(expected, current int) error {
+	return &lessonplan.Error{Code: lessonplan.CodeVersionConflict, Message: fmt.Sprintf(
+		"os módulos da escola foram alterados por outra pessoa (versão %d, atual %d); recarregue a página", expected, current)}
+}
+
+// ModuleContentCounts conta o conteúdo de módulo da escola (MD-42).
+func (r *Repo) ModuleContentCounts(ctx context.Context, tenantID string) (ports.ModuleContentCounts, error) {
+	var out ports.ModuleContentCounts
+	count := func(coll *mongo.Collection, filter bson.M, dst *int) error {
+		filter["tenant_id"] = tenantID
+		n, err := coll.CountDocuments(ctx, filter)
+		*dst = int(n)
+		return err
+	}
+	db := r.schools.Database()
+	steps := []struct {
+		coll   string
+		filter bson.M
+		dst    *int
+	}{
+		{CollMaterials, bson.M{}, &out.Materials},
+		{CollQuizzes, bson.M{"trashed": bson.M{"$ne": true}}, &out.Quizzes},
+		{CollLiveSessions, bson.M{"active": true}, &out.OpenLiveSessions},
+		{CollGuardianLinks, bson.M{"status": "active"}, &out.GuardianLinks},
+		{CollFluencyTasks, bson.M{}, &out.FluencyTasks},
+	}
+	for _, st := range steps {
+		if err := count(db.Collection(st.coll), st.filter, st.dst); err != nil {
+			return out, fmt.Errorf("mongo: contar %s: %w", st.coll, err)
 		}
 	}
 	return out, nil

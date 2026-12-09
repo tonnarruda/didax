@@ -447,12 +447,19 @@ func runWithContext(rootCtx context.Context) error {
 		if err != nil {
 			return err
 		}
+		// Módulos por escola (SPEC-022 MD-40): o Mongo e o memrepo implementam.
+		modulesWriter, _ := repo.(ports.SchoolModulesWriter)
+		notificationStore, _ := repo.(ports.NotificationStore)
+		moduleCounter, _ := repo.(ports.ModuleContentCounter)
 		backofficeSvc = backoffice.New(backoffice.Deps{
 			Users: userDir, Schools: schoolRepo, Classes: classRepo, Invites: inviteStore,
 			Identity: idsvc, Clock: clock, IDs: ids,
 			Operators: operators, Audit: auditLog, Sessions: sessionStore,
 			Usage: usageReader(repo), Expiring: expiringInvites(repo), AIContent: aiContentReader(repo),
-			Credits: creditsSvc, Topups: anthropicTopups(repo),
+			Modules: modulesWriter, ModuleCounts: moduleCounter, LiveSessions: liveSvc,
+			Notifications: notificationStore,
+			FairUse:       fairUseSettings(repo),
+			Credits:       creditsSvc, Topups: anthropicTopups(repo),
 			Auth: &backoffice.OperatorAuth{
 				Signer: appidentity.NewSigner(priv, cfg.JWTIssuer, backoffice.OperatorAudience, backoffice.OperatorTokenTTL, clock, ids),
 				Public: pub,
@@ -514,7 +521,8 @@ func runWithContext(rootCtx context.Context) error {
 	}
 	apiHandler := httpapi.NewServer(httpapi.Deps{
 		Plans: svc, Classes: classesSvc, Settings: settingsSvc, Calendar: calendarSvc,
-		Questions: questionsSvc, Assessments: assessmentsSvc,
+		SchoolGate: httpapi.NewSchoolGate(schoolRepo, clock), // SPEC-022 MD-10
+		Questions:  questionsSvc, Assessments: assessmentsSvc,
 		Materials: materialsSvc, Corrections: correctionsSvc, Fluency: fluencySvc,
 		Quizzes: quizzesSvc, Live: liveSvc, Scans: scansSvc,
 		Reports: reportsSvc, Library: librarySvc, AIChat: aichatSvc,
@@ -908,4 +916,11 @@ func runBlobPurgeJob(ctx context.Context, audio, scans purgeableStore, fluencySv
 			cancel()
 		}
 	}
+}
+
+// fairUseSettings é o limite do alerta de uso justo (SPEC-022 UJ-02); nil
+// num repositório sem suporte, e vale o padrão.
+func fairUseSettings(repo ports.Repository) ports.FairUseSettings {
+	f, _ := repo.(ports.FairUseSettings)
+	return f
 }

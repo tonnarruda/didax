@@ -22,6 +22,8 @@ type SchoolStats struct {
 	Disabled int
 	Students int
 	Classes  int
+	// Teachers são os professores que ocupam vaga (SPEC-022 LP-05).
+	Teachers TeacherSeats
 }
 
 // UserView é um usuário na tela da escola. Nunca carrega o hash da senha.
@@ -70,6 +72,7 @@ func (s *Service) ListSchoolStats(ctx context.Context) ([]SchoolStats, error) {
 		if err != nil {
 			return nil, err
 		}
+		st.Teachers = countTeacherSeats(users)
 		for _, u := range users {
 			st.Users++
 			switch u.Status.Effective() {

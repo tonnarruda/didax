@@ -1,7 +1,10 @@
 import { cloneElement, useId, useState } from 'react'
 
 import {
+  FLUENCY_ADDON,
+  MODULE_PACKAGES,
   UFS,
+  parseTeacherLimit,
   maskCEP,
   maskCNPJ,
   maskPhone,
@@ -11,16 +14,25 @@ import {
 } from './format.js'
 
 /**
- * Cadastro da escola (BO-11): identificação, endereço e responsável.
- * Usado para criar (com ID) e para editar (ID fixo).
+ * Cadastro da escola (BO-11): identificação, endereço, responsável e plano.
+ * Usado para criar (com ID) e para editar (ID fixo). O plano é fechado
+ * (SPEC-022): o que cada um inclui fica na página Planos. plan traz o plano
+ * atual (null = fora dos planos), o limite de professores e a ocupação, para
+ * a dica do campo.
  */
-export default function SchoolForm({ initial, mode, onSubmit, onCancel }) {
+export default function SchoolForm({ initial, mode, onSubmit, onCancel, plan = null }) {
   const creating = mode === 'create'
   const [p, setP] = useState(initial)
   const [idTouched, setIdTouched] = useState(!creating)
   const [errors, setErrors] = useState({})
   const [serverError, setServerError] = useState('')
   const [busy, setBusy] = useState(false)
+  // Plano (SPEC-022 MD-05): escola nova nasce no Essencial. Escola fora dos
+  // planos mostra a combinação atual até o operador escolher um plano.
+  const [pkg, setPkg] = useState(creating ? 'essencial' : (plan?.package ?? ''))
+  // Fluência Leitora: vendida à parte, soma-se a qualquer nível.
+  const [fluency, setFluency] = useState(Boolean(plan?.fluency))
+  const [limit, setLimit] = useState(String(plan?.teacherLimit ?? 0))
 
   const effective = creating && !idTouched ? { ...p, id: suggestSchoolId(p.name) } : p
   const set = (patch) => setP((cur) => ({ ...cur, ...patch }))
@@ -29,13 +41,18 @@ export default function SchoolForm({ initial, mode, onSubmit, onCancel }) {
 
   const submit = async (event) => {
     event.preventDefault()
-    const found = validateProfile(effective, { requireId: creating })
+    // Edição só do plano: sem mexer no cadastro, ele não é validado nem
+    // regravado. Escola antiga com cadastro incompleto ainda troca de plano.
+    const profileChanged = creating || JSON.stringify(profilePayload(effective)) !== JSON.stringify(profilePayload(initial))
+    const found = profileChanged ? validateProfile(effective, { requireId: creating }) : {}
+    const teacherLimit = parseTeacherLimit(limit)
+    if (teacherLimit === null) found.teacher_limit = 'Use um número de 0 (sem limite) a 100.000.'
     setErrors(found)
     setServerError('')
     if (Object.keys(found).length > 0) return
     setBusy(true)
     try {
-      await onSubmit(profilePayload(effective))
+      await onSubmit(profileChanged ? profilePayload(effective) : null, { package: pkg, fluency, teacherLimit })
     } catch (err) {
       const fieldErrors = {}
       for (const d of err.details ?? []) fieldErrors[d.field] = 'Verifique este campo.'
@@ -137,6 +154,44 @@ export default function SchoolForm({ initial, mode, onSubmit, onCancel }) {
           {field('contact_name', 'Nome', <input className="input" value={p.contact.name} maxLength={120} onChange={(e) => setContact({ name: e.target.value })} />, { wide: true })}
           {field('contact_email', 'E-mail', <input className="input" type="email" value={p.contact.email} onChange={(e) => setContact({ email: e.target.value })} />)}
           {field('contact_phone', 'Telefone', <input className="input" inputMode="tel" value={p.contact.phone} onChange={(e) => setContact({ phone: maskPhone(e.target.value) })} placeholder="(00) 00000-0000" />)}
+        </div>
+      </fieldset>
+
+      <fieldset>
+        <legend>Módulos</legend>
+        <div className="bo__grid">
+          {field(
+            'package',
+            'Módulos contratados',
+            <select className="select" value={pkg} onChange={(e) => setPkg(e.target.value)}>
+              {pkg === '' && (
+                <option value="" disabled>
+                  Combinação antiga (escolha um nível)
+                </option>
+              )}
+              {MODULE_PACKAGES.map((m) => (
+                <option key={m.id} value={m.id}>
+                  {m.label}
+                </option>
+              ))}
+            </select>,
+            { hint: 'Cada nível inclui os anteriores. O que cada um traz está em Módulos, no menu.' },
+          )}
+          <div className="field bo__wide">
+            <label className="bo__check">
+              <input type="checkbox" checked={fluency} onChange={(e) => setFluency(e.target.checked)} aria-describedby={`${uid}-fluency-note`} />
+              {FLUENCY_ADDON.label}
+            </label>
+            <span id={`${uid}-fluency-note`} className="field__hint">
+              Vendida à parte: combina com qualquer nível.
+            </span>
+          </div>
+          {field(
+            'teacher_limit',
+            'Limite de professores',
+            <input className="input" inputMode="numeric" value={limit} onChange={(e) => setLimit(e.target.value.replace(/\D/g, ''))} />,
+            { hint: plan?.teachersHint ? `0 = sem limite. ${plan.teachersHint}` : '0 = sem limite. Convite conta desde o envio; desativar libera a vaga.' },
+          )}
         </div>
       </fieldset>
 

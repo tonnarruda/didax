@@ -116,6 +116,20 @@ func (r *Repo) FindOpenSessionByCode(_ context.Context, code string) (*live.Sess
 	return nil, lessonplan.NotFound("sala não encontrada")
 }
 
+// ListOpenSessions lista as partidas abertas da escola (SPEC-022 MD-14).
+func (r *Repo) ListOpenSessions(_ context.Context, tenantID string) ([]*live.Session, error) {
+	m := r.live
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	out := make([]*live.Session, 0)
+	for _, s := range m.sessions {
+		if s.TenantID == tenantID && s.Open() {
+			out = append(out, cloneSession(s))
+		}
+	}
+	return out, nil
+}
+
 // FindOpenSessionByQuiz devolve a sala aberta do quiz.
 func (r *Repo) FindOpenSessionByQuiz(_ context.Context, tenantID, quizID string) (*live.Session, error) {
 	m := r.live

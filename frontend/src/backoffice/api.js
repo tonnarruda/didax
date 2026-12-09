@@ -97,6 +97,12 @@ export const listSchools = () => call('/schools').then((d) => d.items)
 export const getSchool = (id) => call(`/schools/${encodeURIComponent(id)}`)
 /** Cria escola com cadastro completo (BO-11). body vem de profilePayload. */
 export const createSchool = (body) => call('/schools', { method: 'POST', body })
+/** Módulos da escola (SPEC-022 MD-40): lista, versão, pacotes e o que fica oculto. */
+export const getSchoolModules = (id) => call(`/schools/${encodeURIComponent(id)}/modules`)
+/** body: { modules: [...lista completa], version } — 409 com versão velha. */
+export const setSchoolModules = (id, body) => call(`/schools/${encodeURIComponent(id)}/modules`, { method: 'PATCH', body })
+/** body: { teacher_limit } — 0 = sem limite (SPEC-022 LP-01). Devolve a aba Módulos. */
+export const setTeacherLimit = (id, body) => call(`/schools/${encodeURIComponent(id)}/teacher-limit`, { method: 'PATCH', body })
 /** Edita os dados cadastrais; o ID não muda. */
 export const updateSchool = (id, body) => call(`/schools/${encodeURIComponent(id)}`, { method: 'PATCH', body })
 export const setSchoolStatus = (id, suspend) =>
@@ -161,4 +167,26 @@ export function getOpsSummary(hours = 24) {
 /** Ocorrências de uma causa de falha. */
 export function getOpsEvents(fingerprint, hours = 24) {
   return call(`/ops/events?hours=${encodeURIComponent(hours)}&fingerprint=${encodeURIComponent(fingerprint)}`).then((r) => r.items)
+}
+
+/** Uso justo de IA (SPEC-022 UJ-02): custo real do mês por pessoa e escola. */
+export const getFairUse = (period = '') => call(`/fair-use${period ? `?period=${encodeURIComponent(period)}` : ''}`)
+/** body: { threshold_usd } — limite do alerta em dólar por mês. Devolve a aba. */
+export const setFairUseThreshold = (thresholdUSD) => call('/fair-use/threshold', { method: 'PUT', body: { threshold_usd: thresholdUSD } })
+
+/** CSV do mês gerado pela API (UJ-03): baixa com o token do operador. */
+export async function downloadFairUseCsv(period) {
+  const headers = session?.token ? { Authorization: `Bearer ${session.token}` } : {}
+  const res = await fetch(`${BASE_URL}/v1/backoffice/fair-use.csv?period=${encodeURIComponent(period)}`, { headers, cache: 'no-store' })
+  if (res.status === 401) {
+    save(null)
+    throw new BackofficeError(401, 'unauthenticated', 'Sua sessão expirou. Entre novamente.')
+  }
+  if (!res.ok) throw new BackofficeError(res.status, 'internal', `Erro ${res.status} ao baixar o CSV`)
+  const url = URL.createObjectURL(await res.blob())
+  const a = document.createElement('a')
+  a.href = url
+  a.download = `uso-de-ia-${period}.csv`
+  a.click()
+  URL.revokeObjectURL(url)
 }

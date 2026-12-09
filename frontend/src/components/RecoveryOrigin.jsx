@@ -1,5 +1,6 @@
 import { Link } from 'react-router-dom'
 
+import { useModules } from '../hooks/useModules.js'
 import { useRole } from '../hooks/useRole.jsx'
 import { recoveryOrigin } from '../lib/recovery.js'
 import './RecoveryDialog.css'
@@ -10,6 +11,8 @@ import './RecoveryDialog.css'
  */
 export default function RecoveryOrigin({ recovery, classes, draft = false, counts = false, interventionId = '' }) {
   const { href } = useRole()
+  // Intervenções são do módulo Engajamento (MD-03).
+  const interventionsOn = useModules().hasModule('engajamento')
   const klass = (classes ?? []).find((c) => c.id === recovery?.class_id)
   const nameOf = (id) => klass?.students?.find((s) => s.id === id)?.name
   const o = recoveryOrigin(recovery, nameOf)
@@ -19,7 +22,7 @@ export default function RecoveryOrigin({ recovery, classes, draft = false, count
       <p className="recovery-origin__title">
         Recuperação gerada pelo diagnóstico{o.when ? ` de ${o.when}` : ''} · {o.skills}{klass ? ` · ${klass.name}` : ''}
       </p>
-      {interventionId && (
+      {interventionId && interventionsOn && (
         <p className="recovery-origin__note" data-testid="recovery-intervention-link">
           Faz parte de uma <Link to={href(`/intervencoes/${interventionId}`)}>intervenção pedagógica</Link>: o andamento fica lá.
         </p>

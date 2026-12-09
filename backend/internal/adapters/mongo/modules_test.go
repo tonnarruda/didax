@@ -9,7 +9,9 @@ import (
 	"go.mongodb.org/mongo-driver/bson"
 
 	mongoadapter "github.com/tonnarruda/didax/backend/internal/adapters/mongo"
+	"github.com/tonnarruda/didax/backend/internal/domain/lessonplan"
 	"github.com/tonnarruda/didax/backend/internal/domain/school"
+	"github.com/tonnarruda/didax/backend/internal/ports"
 )
 
 // SPEC-022 MD-06: [] relê [] e não nil; documento antigo sem o campo relê
@@ -80,5 +82,70 @@ func TestSchoolModulesMongo(t *testing.T) {
 	again, err := repo.BackfillSchoolModules(ctx, school.AllModules())
 	if err != nil || len(again) != 0 {
 		t.Fatalf("segunda execução = %v %v", again, err)
+	}
+}
+
+// SPEC-022 MD-40: a troca é condicional à versão; MD-42: contagem do que
+// fica oculto, por escola, só do que conta (fora da lixeira, partida aberta,
+// vínculo ativo).
+func TestSchoolModulesVersionAndCountsMongo(t *testing.T) {
+	repo := setup(t)
+	ctx := context.Background()
+	sc, _ := school.New("sch_v", "Versão", t0)
+	if err := repo.InsertSchool(ctx, sc); err != nil {
+		t.Fatal(err)
+	}
+	if err := repo.SetSchoolModules(ctx, "sch_v", []school.Module{school.ModuleFamilia}, 0, t0); err != nil {
+		t.Fatal(err)
+	}
+	sc.TeacherLimit = 30
+	sc.ModulesVersion = 1
+	sc.Modules = []school.Module{school.ModuleFamilia}
+	if err := repo.UpdateSchool(ctx, sc); err != nil {
+		t.Fatal(err)
+	}
+	got, _ := repo.FindSchool(ctx, "sch_v")
+	if got.TeacherLimit != 30 {
+		t.Fatalf("limite de professores relido = %d", got.TeacherLimit)
+	}
+	if got.ModulesVersion != 1 || !reflect.DeepEqual(got.Modules, []school.Module{school.ModuleFamilia}) {
+		t.Fatalf("depois da troca = %+v", got)
+	}
+	err := repo.SetSchoolModules(ctx, "sch_v", []school.Module{}, 0, t0)
+	if lessonplan.CodeOf(err) != lessonplan.CodeVersionConflict {
+		t.Fatalf("versão velha = %v", err)
+	}
+	if err := repo.SetSchoolModules(ctx, "sch_sumiu", nil, 0, t0); lessonplan.CodeOf(err) != lessonplan.CodeNotFound {
+		t.Fatalf("escola inexistente = %v", err)
+	}
+
+	client, db, err := mongoadapter.Connect(ctx, os.Getenv("MONGO_URI"), "didax_test_"+t.Name())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer client.Disconnect(ctx)
+	ins := func(coll string, docs ...bson.M) {
+		t.Helper()
+		items := make([]any, len(docs))
+		for i, d := range docs {
+			items[i] = d
+		}
+		if _, err := db.Collection(coll).InsertMany(ctx, items); err != nil {
+			t.Fatal(err)
+		}
+	}
+	ins(mongoadapter.CollMaterials, bson.M{"_id": "m1", "tenant_id": "sch_v"}, bson.M{"_id": "m2", "tenant_id": "sch_v"}, bson.M{"_id": "m3", "tenant_id": "sch_outra"})
+	ins(mongoadapter.CollQuizzes, bson.M{"_id": "q1", "tenant_id": "sch_v", "trashed": false}, bson.M{"_id": "q2", "tenant_id": "sch_v", "trashed": true})
+	ins(mongoadapter.CollLiveSessions, bson.M{"_id": "l1", "tenant_id": "sch_v", "state": "lobby", "active": true}, bson.M{"_id": "l2", "tenant_id": "sch_v", "state": "finished", "active": false}, bson.M{"_id": "l3", "tenant_id": "sch_v", "state": "podium", "active": false})
+	ins(mongoadapter.CollGuardianLinks, bson.M{"_id": "g1", "tenant_id": "sch_v", "status": "active"}, bson.M{"_id": "g2", "tenant_id": "sch_v", "status": "revoked"})
+	ins(mongoadapter.CollFluencyTasks, bson.M{"_id": "f1", "tenant_id": "sch_v", "status": "draft"})
+
+	counts, err := repo.ModuleContentCounts(ctx, "sch_v")
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := ports.ModuleContentCounts{Materials: 2, Quizzes: 1, OpenLiveSessions: 1, GuardianLinks: 1, FluencyTasks: 1}
+	if counts != want {
+		t.Fatalf("contagem = %+v, quer %+v", counts, want)
 	}
 }

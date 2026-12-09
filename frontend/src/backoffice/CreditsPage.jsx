@@ -1,10 +1,11 @@
 import { useCallback, useEffect, useId, useState } from 'react'
 
-import { IconHistory, IconPlus, IconReports, IconSliders, IconTransfer } from '../components/icons/Icons.jsx'
+import { IconAlert, IconHistory, IconPlus, IconReports, IconSliders, IconTransfer } from '../components/icons/Icons.jsx'
 import { Modal } from '../components/ui.jsx'
 import { addBalanceCheck, addTopup, getCredits } from './api.js'
 import CalibrationTab from './CalibrationTab.jsx'
 import ConsumptionTab from './ConsumptionTab.jsx'
+import FairUseTab from './FairUseTab.jsx'
 import { PageBar, TabPanel, Tabs } from './Tabs.jsx'
 import { formatDateTime, formatUSD, parseUSD, periodLabel } from './format.js'
 
@@ -12,6 +13,8 @@ const CREDIT_TABS = [
   { id: 'escolas', label: 'Consumo por Escola', Icon: IconReports },
   { id: 'lancamentos', label: 'Aportes e Conferências', Icon: IconTransfer },
   { id: 'calibracao', label: 'Calibração de Pesos', Icon: IconSliders },
+  // Uso justo (SPEC-022 UJ-02): custo real por pessoa e alerta de limite.
+  { id: 'uso-justo', label: 'Uso Justo', Icon: IconAlert },
 ]
 
 /**
@@ -93,6 +96,11 @@ export default function CreditsPage() {
       {tab === 'calibracao' && (
         <TabPanel idPrefix="credits" id="calibracao">
           <CalibrationTab />
+        </TabPanel>
+      )}
+      {tab === 'uso-justo' && (
+        <TabPanel idPrefix="credits" id="uso-justo">
+          <FairUseTab />
         </TabPanel>
       )}
 

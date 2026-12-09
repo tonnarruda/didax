@@ -7,6 +7,7 @@ import (
 	"github.com/tonnarruda/didax/backend/internal/domain/assessment"
 	"github.com/tonnarruda/didax/backend/internal/domain/lessonplan"
 	"github.com/tonnarruda/didax/backend/internal/domain/material"
+	"github.com/tonnarruda/didax/backend/internal/domain/school"
 	"github.com/tonnarruda/didax/backend/internal/ports"
 )
 
@@ -16,7 +17,8 @@ import (
 type CoordinatorStats struct {
 	Plans       int `json:"plans"`
 	Assessments int `json:"assessments"`
-	Materials   int `json:"materials"`
+	// Materials é nil sem o módulo Engajamento: o campo some (SPEC-022 MD-22).
+	Materials *int `json:"materials,omitempty"`
 }
 
 // CoordinatorPlanCard resume um plano recente da escola.
@@ -111,11 +113,17 @@ func (s *Service) GetCoordinatorHome(ctx context.Context, actor lessonplan.Actor
 	}
 	// Recorte da coordenação (F1-01b): conteúdo dos professores das turmas dela.
 	assessments = access.InScope(actor, assessments, func(a lessonplan.Actor, v *assessment.Assessment) bool { return a.SeesOwner(v.OwnerID) })
-	materials, err := s.materials.ListMaterials(ctx, actor.TenantID, owner, ports.MaterialFilter{})
-	if err != nil {
-		return nil, err
+	// Sem Engajamento, os materiais não entram no resumo (SPEC-022 MD-22).
+	var materialCount *int
+	if school.ModuleEnabled(ctx, school.ModuleEngajamento) {
+		materials, err := s.materials.ListMaterials(ctx, actor.TenantID, owner, ports.MaterialFilter{})
+		if err != nil {
+			return nil, err
+		}
+		materials = access.InScope(actor, materials, func(a lessonplan.Actor, v *material.Material) bool { return a.SeesOwner(v.OwnerID) })
+		n := len(materials)
+		materialCount = &n
 	}
-	materials = access.InScope(actor, materials, func(a lessonplan.Actor, v *material.Material) bool { return a.SeesOwner(v.OwnerID) })
 	recentPlans := make([]CoordinatorPlanCard, 0, 5)
 	pending := make([]CoordinatorPendingPlan, 0)
 	for i, p := range page.Items {
@@ -148,7 +156,7 @@ func (s *Service) GetCoordinatorHome(ctx context.Context, actor lessonplan.Actor
 	}
 
 	return &CoordinatorResult{
-		Stats:       CoordinatorStats{Plans: int(page.Total), Assessments: len(assessments), Materials: len(materials)},
+		Stats:       CoordinatorStats{Plans: int(page.Total), Assessments: len(assessments), Materials: materialCount},
 		RecentPlans: recentPlans, RecentAssessments: recentAssessments,
 		PendingApprovals: pending,
 	}, nil

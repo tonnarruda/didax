@@ -140,7 +140,7 @@ Linhas de `server.go` no commit `c4d8739`.
 |---|---|
 | **MD-01** | `domain/school/modules.go`: `type Module string`, constantes `engajamento`, `familia`, `vida_escolar`, `fluencia`; `AllModules()` em ordem fixa; `Valid()`. O Essencial não é constante. |
 | **MD-02** | `School.Modules []Module` e `HasModule(m)`. Campo **ausente** = escola anterior a esta SPEC = **todos ligados** (padrão de `School.Credits()`, `domain/school/school.go:132`). Lista **vazia** = só o Essencial. |
-| **MD-03** | Pacotes (atalhos do backoffice; a escola guarda a lista, nunca o nome): `essencial` = [] · `escola_privada` = [`engajamento`, `familia`] · `prefeitura` = [`engajamento`] · `completo` = todos. |
+| **MD-03** | Níveis vendidos, em escada (cada um inclui os anteriores; decisão de 09/12/2026): `essencial` = [] · `engajamento` = [`engajamento`, `familia`] (o portal das famílias, o diagnóstico e as intervenções vêm com Engajamento) · `vida_escolar` = + [`vida_escolar`]. A Fluência Leitora (`fluencia`) fica fora da escada: é vendida à parte e se soma a qualquer nível, inclusive ao Essencial (decisão de 09/12/2026). A escola guarda a lista de módulos, nunca o nome do nível. O cadastro da escola escolhe um nível e marca ou não a Fluência Leitora; a página Módulos do backoffice mostra a escada e a Fluência à parte, sem preço. |
 | **MD-04** | Migração única e idempotente: escola sem o campo recebe `AllModules()` gravado explicitamente, com registro na auditoria. "Ausente" continua valendo "todos" como defesa. |
 | **MD-05** | Escola nova nasce com `[]`; o formulário de criação aceita um pacote. |
 | **MD-06** | `schoolDoc` (`adapters/mongo/identity.go`) e `memrepo` distinguem `nil` de `[]`. |
@@ -179,7 +179,7 @@ Linhas de `server.go` no commit `c4d8739`.
 | **MD-32** | Itens de menu com `module` (`frontend/src/data/mock.js`), filtrados no `Sidebar.jsx`: `materiais` → `engajamento`; `fluencia` → `fluencia`; `boletim` do aluno → `vida_escolar`. |
 | **MD-33** | `RequireModule` nas rotas de `main.jsx` (`materiais*`, `quizzes*`, `/telao` · `fluencia*` · `boletim`); link direto mostra "Recurso fora do plano da escola", sem texto de venda. `/jogar` e `/responsavel/*` tratam `module_disabled`. |
 | **MD-34** | Somem sem o módulo: atalho "Criar slides inteligentes" (`HomePage.jsx:24`); materiais e slides no editor de plano (`PlanEditorPage.jsx:870-875`, `:1264`); aba de materiais da turma (`ClassDetailPage.jsx:697-719`); abas Frequência e Boletim (`ClassDetailPage.jsx:50-53`, `:764`); "Minha frequência" do aluno (`:536`); configuração do portal dos responsáveis. |
-| **MD-35** | Configurações da escola: lista só de leitura dos módulos, sem preço. |
+| **MD-35** | A escola não vê os módulos contratados: nenhum perfil (administração, direção, coordenação, professor) tem aba ou tela de módulos (decisão de 09/12/2026). O que está fora do plano só some (MD-32, MD-33). |
 
 ### 8.6 Backoffice
 
@@ -308,6 +308,6 @@ Decisões e insumos de fora do desenvolvimento (proposta, seções 5 e 6).
 1. Módulo desligado só some (assumido em MD-33) ou mostra "disponível no plano X"?
 2. O Tuco fica no núcleo, mas é o maior risco de custo fora do MVP (proposta, 7.4: ~US$ 2 por
    professor com 200 mensagens no mês). Fica liberado no piloto, com o alerta do UJ-02?
-3. O pacote "Prefeitura" inclui `fluencia` quando a transcrição real existir?
+3. ~~O pacote "Prefeitura" inclui `fluencia` quando a transcrição real existir?~~ Resolvida em 09/12/2026: os pacotes viraram a escada de módulos (MD-03); a Fluência Leitora é vendida à parte e combina com qualquer nível.
 4. Front: Vercel Pro ou site estático no Render (IN-06)?
 5. A proposta técnica pula de B3 para B5. Existe um B4 que ficou de fora?

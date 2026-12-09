@@ -4,7 +4,7 @@ import { expect, test, type Page } from '@playwright/test'
 import { describe, it } from '@serenity-js/playwright-test'
 
 import { Backoffice } from './screenplay/Backoffice'
-import { BACKOFFICE_ROUTES, BackofficeApi, DASHBOARD_KEYS, IMPORT_KEYS, OPERATOR, SCHOOL_KEYS } from './screenplay/mock/BackofficeApi'
+import { BACKOFFICE_ROUTES, BackofficeApi, DASHBOARD_KEYS, FAIR_USE_KEYS, IMPORT_KEYS, MODULES_KEYS, OPERATOR, SCHOOL_KEYS } from './screenplay/mock/BackofficeApi'
 
 const TURMAS = 'codigo;nome;professor\n5A;5º ano A;marcia@escola.com\n'
 const USUARIOS = 'papel;nome;email;usuario;turmas\nprofessor;Márcia Lima;marcia@escola.com;;\naluno;Ana Souza;;;5A\n'
@@ -131,7 +131,7 @@ describe('Backoffice', () => {
     await actor.attemptsTo(Backoffice.logsIn(OPERATOR.email, OPERATOR.password))
     const nav = page.getByRole('navigation', { name: 'Backoffice' })
     await expect(page.locator('aside.sidebar')).toBeVisible()
-    await expect(nav.getByRole('link')).toHaveText(['Painel', 'Escolas', 'Créditos de IA', 'Auditoria'])
+    await expect(nav.getByRole('link')).toHaveText(['Painel', 'Escolas', 'Módulos', 'Créditos de IA', 'Qualidade da IA', 'Auditoria', 'Saúde do sistema'])
     await expect(nav.getByRole('link', { name: 'Painel' })).toHaveClass(/nav-item--active/)
     await nav.getByRole('link', { name: 'Escolas' }).click()
     await expect(nav.getByRole('link', { name: 'Nova escola' })).toHaveCount(0)
@@ -645,6 +645,8 @@ describe('Backoffice', () => {
 const backofficeGo = [
   readFileSync(resolve(__dirname, '../../backend/internal/httpapi/backoffice.go'), 'utf8'),
   readFileSync(resolve(__dirname, '../../backend/internal/httpapi/dashboard.go'), 'utf8'),
+  readFileSync(resolve(__dirname, '../../backend/internal/httpapi/backoffice_modules.go'), 'utf8'),
+  readFileSync(resolve(__dirname, '../../backend/internal/httpapi/backoffice_fairuse.go'), 'utf8'),
 ].join('\n')
 const dashboardGo = readFileSync(resolve(__dirname, '../../backend/internal/httpapi/dashboard.go'), 'utf8')
 
@@ -664,10 +666,201 @@ test.describe('Contrato backoffice', () => {
       expect(backofficeGo).toContain(`json:"${key}"`)
     }
     for (const key of IMPORT_KEYS) expect(backofficeGo).toContain(`json:"${key}"`)
+    const mods = api.respond('GET', '/v1/backoffice/schools/sch_piloto/modules').json as Record<string, unknown>
+    for (const key of MODULES_KEYS) {
+      expect(mods).toHaveProperty(key)
+      expect(backofficeGo).toContain(`json:"${key}"`)
+    }
+    const fair = api.respond('GET', '/v1/backoffice/fair-use').json as Record<string, unknown>
+    for (const key of FAIR_USE_KEYS) {
+      expect(fair).toHaveProperty(key)
+      expect(backofficeGo).toContain(`json:"${key}"`)
+    }
     const dash = api.respond('GET', '/v1/backoffice/dashboard').json as Record<string, unknown>
     for (const key of DASHBOARD_KEYS) {
       expect(dash).toHaveProperty(key)
       expect(dashboardGo).toContain(`json:"${key}"`)
     }
+  })
+})
+
+describe('Backoffice · módulos (SPEC-022)', () => {
+  const levelSelect = (page: Page) => page.getByLabel('Módulos contratados')
+  const save = (page: Page) => page.getByRole('button', { name: 'Salvar alterações' }).click()
+  const fluency = (page: Page) => page.getByRole('checkbox', { name: 'Fluência Leitora' })
+
+  it('página Módulos: três níveis em escada e a Fluência à parte, sem preço e sem contagem de escolas @critical', async ({ actor, page }) => {
+    const api = new BackofficeApi()
+    api.seedSchool('sch_piloto', 'Escola Piloto')
+    await api.install(page)
+    await actor.attemptsTo(Backoffice.logsIn(OPERATOR.email, OPERATOR.password))
+    await page.getByRole('navigation', { name: 'Backoffice' }).getByRole('link', { name: 'Módulos' }).click()
+
+    const levels = page.getByRole('list', { name: 'Módulos' })
+    await expect(levels.getByRole('heading', { level: 2 })).toHaveText(['Essencial', 'Engajamento', 'Vida escolar', 'Fluência Leitora'])
+    const card = (name: string) => levels.locator('.bo__plan').filter({ has: page.getByRole('heading', { name, exact: true }) })
+    await expect(card('Essencial')).toContainText('Inclui:')
+    await expect(card('Engajamento')).toContainText('Tudo do Essencial, mais:')
+    // O portal dos responsáveis vem com o Engajamento.
+    await expect(card('Engajamento')).toContainText('Portal dos responsáveis')
+    await expect(card('Vida escolar')).toContainText('Tudo do Engajamento, mais:')
+    // Fluência Leitora é vendida à parte: não herda o Vida escolar.
+    await expect(card('Fluência Leitora')).toContainText('Vendido à parte')
+    await expect(card('Fluência Leitora')).toContainText('Combina com qualquer nível:')
+    await expect(card('Fluência Leitora')).not.toContainText('Tudo do')
+    await expect(card('Vida escolar')).not.toContainText(/fluência/i)
+    await expect(levels).not.toContainText(/R\$|US\$|\/ ?m[eê]s|escolas? neste/i)
+    await expect(levels).not.toContainText(/Prefeitura|Escola privada|Completo/)
+  })
+
+  it('trocar os módulos em Dados da escola pede confirmação; cancelar não grava; cadastro incompleto não bloqueia @critical', async ({ actor, page }) => {
+    const api = new BackofficeApi()
+    api.seedSchool('sch_piloto', 'Escola Piloto') // cadastro vazio, todos os módulos
+    api.hidden = { materials: 38, quizzes: 12, open_live_sessions: 0, guardian_links: 2, fluency_tasks: 0 }
+    await api.install(page)
+    const native = forbidNativeDialogs(page)
+    await actor.attemptsTo(Backoffice.logsIn(OPERATOR.email, OPERATOR.password))
+    // O endereço antigo da aba Módulos da escola leva para Dados da escola.
+    await page.goto('/backoffice/escolas/sch_piloto/modulos')
+    await expect(page).toHaveURL(/\/escolas\/sch_piloto\/dados$/)
+    await expect(page.getByRole('navigation', { name: 'Seções da escola' }).getByRole('link', { name: 'Módulos' })).toHaveCount(0)
+    await expect(levelSelect(page)).toHaveValue('vida_escolar')
+    await expect(fluency(page)).toBeChecked()
+
+    await levelSelect(page).selectOption('essencial')
+    await save(page)
+    await answerConfirm(page, 'Mudar os módulos para Essencial + Fluência Leitora?', '38 materiais e 12 quizzes ficam ocultos', 'Cancelar')
+    expect(api.moduleWrites).toHaveLength(0)
+    expect(api.schoolWrites).toHaveLength(0)
+
+    await save(page)
+    await answerConfirm(page, 'Mudar os módulos para Essencial + Fluência Leitora?', '2 responsáveis perdem o acesso ao portal', 'Mudar módulos')
+    await expect(page.getByText('Dados salvos.')).toBeVisible()
+    // A Fluência, vendida à parte, fica com o Essencial.
+    expect(api.modulesOf('sch_piloto')).toEqual(['fluencia'])
+    // Só os módulos mudaram: o cadastro incompleto não foi validado nem regravado.
+    expect(api.schoolWrites).toHaveLength(0)
+
+    // Subir de nível não pede confirmação.
+    await levelSelect(page).selectOption('vida_escolar')
+    await save(page)
+    await expect(page.getByText('Dados salvos.')).toBeVisible()
+    await expect(page.getByRole('alertdialog')).toHaveCount(0)
+    expect(api.modulesOf('sch_piloto')).toEqual(['engajamento', 'familia', 'vida_escolar', 'fluencia'])
+
+    // Tirar só a Fluência pede confirmação e mantém o nível.
+    await fluency(page).uncheck()
+    await save(page)
+    await answerConfirm(page, 'Mudar os módulos para Vida escolar?', 'tarefas de fluência ficam ocultas', 'Mudar módulos')
+    await expect(page.getByText('Dados salvos.')).toBeVisible()
+    expect(api.modulesOf('sch_piloto')).toEqual(['engajamento', 'familia', 'vida_escolar'])
+    expect(native).toEqual([])
+  })
+
+  it('versão velha dos módulos não sobrescreve: avisa e recarrega @regression', async ({ actor, page }) => {
+    const api = new BackofficeApi()
+    api.seedSchool('sch_piloto', 'Escola Piloto', 'active', {}, ['engajamento', 'familia'])
+    await api.install(page)
+    await actor.attemptsTo(Backoffice.logsIn(OPERATOR.email, OPERATOR.password))
+    await page.goto('/backoffice/escolas/sch_piloto/dados')
+    await expect(levelSelect(page)).toHaveValue('engajamento')
+
+    api.bumpModulesVersion('sch_piloto')
+    await fluency(page).check()
+    await save(page)
+    await expect(page.getByText('Outra pessoa mudou os módulos desta escola. A tela foi atualizada: confira e salve de novo.')).toBeVisible()
+    expect(api.modulesOf('sch_piloto')).toEqual(['engajamento', 'familia'])
+  })
+
+  it('escola nova nasce com os módulos e o limite escolhidos; a lista mostra e filtra por módulos @regression', async ({ actor, page }) => {
+    const api = new BackofficeApi()
+    api.seedSchool('sch_antiga', 'Escola Antiga', 'active', {}, [])
+    await api.install(page)
+    await actor.attemptsTo(Backoffice.logsIn(OPERATOR.email, OPERATOR.password))
+    await page.goto('/backoffice/escolas/nova')
+    await fillSchool(page)
+    await expect(levelSelect(page)).toHaveValue('essencial')
+    await levelSelect(page).selectOption('engajamento')
+    await expect(fluency(page)).not.toBeChecked()
+    await fluency(page).check()
+    await page.getByLabel('Limite de professores').fill('30')
+    await page.getByRole('button', { name: 'Criar escola' }).click()
+    await expect(page).toHaveURL(/\/usuarios$/)
+    expect(api.schoolWrites.at(-1)).toMatchObject({ package: 'engajamento', fluency: true })
+
+    await page.goto('/backoffice/escolas')
+    const table = page.getByRole('table', { name: 'Escolas' })
+    await expect(table.getByRole('row', { name: /Escola Antiga/ })).toContainText('Essencial')
+    await expect(table.getByRole('row', { name: /Escola Piloto/ })).toContainText('Engajamento + Fluência Leitora')
+    await expect(table.getByRole('row', { name: /Escola Piloto/ })).toContainText('0 / 30')
+    await page.getByLabel('Filtrar por módulos').selectOption('engajamento')
+    await expect(table.getByRole('row', { name: /Escola Antiga/ })).toHaveCount(0)
+    await expect(table.getByRole('row', { name: /Escola Piloto/ })).toBeVisible()
+    await page.getByLabel('Filtrar por módulos').selectOption('fluencia')
+    await expect(table.getByRole('row', { name: /Escola Antiga/ })).toHaveCount(0)
+    await expect(table.getByRole('row', { name: /Escola Piloto/ })).toBeVisible()
+  })
+})
+
+describe('Backoffice · limite de professores (SPEC-022 PR 7)', () => {
+  it('limite em Dados da escola: no limite, professor novo é recusado; a lista mostra ocupados / limite @critical', async ({ actor, page }) => {
+    const api = new BackofficeApi()
+    api.seedSchool('sch_piloto', 'Escola Piloto')
+    api.seedUser({ id: 'usr_marcia', name: 'Márcia Lima', role: 'professor', login: 'marcia@escola.com', status: 'active', classes: [], school: 'sch_piloto' })
+    await api.install(page)
+    await actor.attemptsTo(Backoffice.logsIn(OPERATOR.email, OPERATOR.password))
+
+    await page.goto('/backoffice/escolas/sch_piloto/dados')
+    const limit = page.getByLabel('Limite de professores')
+    await expect(page.getByText('Hoje: 1 ativo e 0 aguardando senha.')).toBeVisible()
+    await limit.fill('1')
+    await page.getByRole('button', { name: 'Salvar alterações' }).click()
+    await expect(page.getByText('Dados salvos.')).toBeVisible()
+
+    await page.goto('/backoffice/escolas/sch_piloto/usuarios')
+    await page.getByRole('button', { name: 'Adicionar usuário' }).click()
+    const form = page.getByRole('form', { name: 'Adicionar usuário' })
+    await form.getByLabel('Papel').selectOption('professor')
+    await form.getByLabel('Nome', { exact: true }).fill('Prof Novo')
+    await form.getByLabel('E-mail').fill('prof.novo@escola.com')
+    await form.getByRole('button', { name: 'Salvar e gerar convite' }).click()
+    await expect(form.getByRole('alert')).toContainText('A escola chegou ao limite de 1 professor do plano')
+
+    await page.goto('/backoffice/escolas')
+    await expect(page.getByRole('row', { name: /Escola Piloto/ })).toContainText('1 / 1')
+    await page.goto('/backoffice/escolas/sch_piloto/auditoria')
+    await expect(page.getByRole('table')).toContainText('Mudou o limite de professores')
+  })
+})
+
+describe('Backoffice · uso justo de IA (SPEC-022 PR 8)', () => {
+  it('quem passou de US$ 15 no mês aparece no alerta com o custo por funcionalidade; o limite é configurável @critical', async ({ actor, page }) => {
+    const api = new BackofficeApi()
+    const person = (name: string, cost: number, features: [string, number][]) => ({
+      school_id: 'sch_piloto', school_name: 'Escola Piloto', user_id: `usr_${name}`, name, role: 'professor',
+      calls: 10, unpriced: 0, cost_micro_usd: cost,
+      features: features.map(([feature, c]) => ({ feature, calls: 5, cost_micro_usd: c })),
+    })
+    api.fairUsePeople = [
+      person('Prof Caro', 16_500_000, [['plano_gerar', 12_000_000], ['questoes', 4_500_000]]),
+      person('Prof Leve', 2_000_000, [['plano_gerar', 2_000_000]]),
+    ]
+    await api.install(page)
+    await actor.attemptsTo(Backoffice.logsIn(OPERATOR.email, OPERATOR.password))
+    await page.goto('/backoffice/creditos')
+    await page.getByRole('tab', { name: 'Uso Justo' }).click()
+
+    const alert = page.getByRole('region', { name: 'Acima do limite' })
+    await expect(alert).toContainText('Acima de US$ 15,00')
+    await expect(alert).toContainText('Prof Caro')
+    await expect(alert).toContainText('US$ 16,50')
+    await expect(alert).not.toContainText('Prof Leve')
+    await expect(page.getByRole('table', { name: 'Custo por pessoa' }).getByRole('row')).toHaveCount(3)
+
+    const form = page.getByRole('form', { name: 'Limite do alerta' })
+    await form.getByLabel('Custo real por pessoa no mês (US$)').fill('20')
+    await form.getByRole('button', { name: 'Salvar limite' }).click()
+    await expect(page.getByRole('status')).toHaveText('Limite do alerta salvo.')
+    await expect(alert).toContainText('Ninguém passou do limite neste mês.')
   })
 })

@@ -4,6 +4,7 @@ import (
 	"context"
 
 	"github.com/tonnarruda/didax/backend/internal/domain/lessonplan"
+	"github.com/tonnarruda/didax/backend/internal/domain/school"
 	"github.com/tonnarruda/didax/backend/internal/ports"
 )
 
@@ -30,6 +31,11 @@ func (s *Service) ApplyAI(ctx context.Context, actor lessonplan.Actor, id string
 	if !in.Action.Valid() {
 		return AIResult{}, lessonplan.Invalid("ação de IA desconhecida",
 			lessonplan.FieldError{Field: "action", Reason: "invalid"})
+	}
+
+	// Slides são material: sem Engajamento, a ação não existe (SPEC-022 MD-23).
+	if err := slidesModule(ctx, in.Action.HandoffModule()); err != nil {
+		return AIResult{}, err
 	}
 
 	// Ações delegadas só leem o plano — exigem visualizar, não editar (FR-33).
@@ -139,8 +145,20 @@ func (s *Service) GetHandoff(ctx context.Context, actor lessonplan.Actor, module
 	if !lessonplan.ValidHandoffModule(module) {
 		return nil, lessonplan.Invalid("módulo de handoff desconhecido", lessonplan.FieldError{Field: "module", Reason: "invalid"})
 	}
+	if err := slidesModule(ctx, module); err != nil {
+		return nil, err
+	}
 	if s.handoffs == nil {
 		return nil, lessonplan.NotFound("handoff não encontrado")
 	}
 	return s.handoffs.FindHandoff(ctx, actor.TenantID, actor.UserID, module)
+}
+
+// slidesModule recusa o handoff para slides sem o módulo Engajamento
+// (SPEC-022 MD-23). Os outros destinos são do núcleo.
+func slidesModule(ctx context.Context, handoffModule string) error {
+	if handoffModule == "slides" && !school.ModuleEnabled(ctx, school.ModuleEngajamento) {
+		return school.ErrModuleDisabled(school.ModuleEngajamento)
+	}
+	return nil
 }

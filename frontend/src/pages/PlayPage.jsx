@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
+import { livePlayErrorMessage } from '../lib/modules.js'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 
 import * as live from '../api/live.js'
@@ -68,7 +69,7 @@ function JoinStep({ code, onJoined }) {
       const res = await live.join(code, withAccount ? '' : nick, withAccount)
       onJoined({ sessionId: res.session_id, token: res.token, nickname: res.nickname })
     } catch (err) {
-      setError(err.userMessage || err.message)
+      setError(livePlayErrorMessage(err))
       setBusy(false)
     }
   }
@@ -133,6 +134,14 @@ function Game({ code, seat, onLeave }) {
     live.playerImage(seat.sessionId, seat.token, imageId).then(setImageSrc)
   }, [imageId, seat.sessionId, seat.token])
 
+  if (fatal?.code === 'module_disabled') {
+    return (
+      <div className="play__card">
+        <h1 className="play__title">Partida encerrada</h1>
+        <p className="play__hint">{livePlayErrorMessage(fatal)}</p>
+      </div>
+    )
+  }
   if (fatal) {
     const kicked = fatal.status === 403
     return (
@@ -153,7 +162,7 @@ function Game({ code, seat, onLeave }) {
       await live.answer(seat.sessionId, seat.token, index, choice)
       setMine((m) => ({ ...m, [index]: choice }))
     } catch (err) {
-      setNote(err.status === 409 ? 'O tempo acabou antes da resposta chegar.' : err.userMessage || err.message)
+      setNote(err.status === 409 ? 'O tempo acabou antes da resposta chegar.' : livePlayErrorMessage(err))
     } finally {
       setBusy(false)
     }

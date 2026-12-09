@@ -31,6 +31,7 @@ import { accessInfo } from '../lib/studentAccess.js'
 import { ownAttendance } from '../lib/classGroups.js'
 import { CLASS_STATUS_LABEL, pickSubject, subjectLabel, subjectOptions } from '../lib/classSubjects.js'
 import { useAuth } from '../hooks/useAuth.jsx'
+import { Module, filterByModule, hasModule } from '../lib/modules.js'
 import './ClassesPages.css'
 import './ModulePages.css'
 import './PlanEditorPage.css'
@@ -46,13 +47,15 @@ const MATERIAL_TYPE = { slides: 'Slides', worksheet: 'Folha de atividades', othe
 const TABS = [
   { id: 'overview', label: 'Visão Geral' },
   { id: 'activities', label: 'Atividades' },
-  { id: 'resources', label: 'Recursos' },
+  // Recursos são os materiais da turma: módulo Engajamento (SPEC-022 MD-34).
+  { id: 'resources', label: 'Recursos', module: 'engajamento' },
   { id: 'students', label: 'Alunos', staffOnly: true },
   { id: 'grades', label: 'Notas' },
-  { id: 'boletim', label: 'Boletim', staffOnly: true },
+  // Boletim e frequência: módulo Vida escolar (SPEC-022 MD-34).
+  { id: 'boletim', label: 'Boletim', staffOnly: true, module: 'vida_escolar' },
   { id: 'desempenho', label: 'Desempenho', staffOnly: true },
   { id: 'ai', label: 'Uso de IA', staffOnly: true },
-  { id: 'attendance', label: 'Frequência' },
+  { id: 'attendance', label: 'Frequência', module: 'vida_escolar' },
 ]
 
 const kindLabel = (kind) => assessmentKinds.find((k) => k.value === kind)?.label ?? ''
@@ -73,8 +76,12 @@ export default function ClassDetailPage() {
   const [accessBusy, setAccessBusy] = useState(null)
   const [bulk, setBulk] = useState(null)
   const { user } = useAuth()
-  // Aluno não abre aba de professor nem pela URL.
-  const tab = isStudent && TABS.find((t) => t.id === rawTab)?.staffOnly ? 'overview' : rawTab
+  // Aluno não abre aba de professor nem pela URL; aba de módulo desligado
+  // também não (SPEC-022).
+  const tabs = filterByModule(TABS.filter((t) => !(t.staffOnly && isStudent)), user)
+  const tab = tabs.some((t) => t.id === rawTab) || !TABS.some((t) => t.id === rawTab) ? rawTab : 'overview'
+  const engagement = hasModule(user, Module.engajamento)
+  const schoolLife = hasModule(user, Module.vidaEscolar)
 
   const { data: klass, error, loading, reload, setData } = useAsync(
     (signal) => getClass(id, signal),
@@ -93,12 +100,16 @@ export default function ClassDetailPage() {
     error: attendanceError,
     loading: attendanceLoading,
     reload: reloadAttendance,
-  } = useAsync((signal) => listAttendance(id, signal), { deps: [id] })
+  } = useAsync((signal) => (schoolLife ? listAttendance(id, signal) : Promise.resolve({ items: [] })), { deps: [id, schoolLife] })
 
   // Só as da turma, filtradas na API (F1-05): antes vinham as da escola toda,
   // com questões e gabaritos, e o navegador descartava as outras turmas.
   const classAssessments = useAsync((signal) => assessmentsApi.list({ class_id: id }, signal), { deps: [id] })
-  const classMaterials = useAsync((signal) => materialsApi.list({ class_id: id }, signal), { deps: [id] })
+  // Sem Engajamento a rota responde 403: nem pede (SPEC-022).
+  const classMaterials = useAsync(
+    (signal) => (engagement ? materialsApi.list({ class_id: id }, signal) : Promise.resolve({ items: [] })),
+    { deps: [id, engagement] },
+  )
   const classGrades = useAsync((signal) => correctionsApi.list({ class_id: id }, signal), { deps: [id] })
 
   const term = useAsync((signal) => getTerm('', signal), { deps: [] })
@@ -378,7 +389,7 @@ export default function ClassDetailPage() {
         </div>
       )}
 
-        <Tabs tabs={TABS.filter((t) => !(t.staffOnly && isStudent)).map((t) => ({ id: t.id, label: t.label }))} active={tab} onChange={setTab}
+        <Tabs tabs={tabs.map((t) => ({ id: t.id, label: t.label }))} active={tab} onChange={setTab}
           idPrefix="turma" label="Seções da turma" panels={false} className="pe-tabs ct-tabs" />
 
         {feedback && (
@@ -398,7 +409,7 @@ export default function ClassDetailPage() {
               </header>
               <div className="class-overview">
                 {isStudent ? (
-                  <div className="class-overview__stat">
+                  schoolLife && <div className="class-overview__stat">
                     <strong>{ownAttendance(attendance?.items, user?.id).percent ?? '—'}{ownAttendance(attendance?.items, user?.id).percent != null ? '%' : ''}</strong>
                     <span>de frequência nesta disciplina</span>
                   </div>
@@ -760,9 +771,11 @@ export default function ClassDetailPage() {
           {tab === 'desempenho' && !isStudent && (
             <>
               <IndicatorsDashboard variant="class" classId={id} title="Desempenho da turma" embedded />
-              <p className="class-diag-link">
-                <Link to={href(`/diagnostico?visao=turma&turma=${encodeURIComponent(id)}`)}>Ver o diagnóstico por habilidade BNCC da turma</Link>
-              </p>
+              {engagement && (
+                <p className="class-diag-link">
+                  <Link to={href(`/diagnostico?visao=turma&turma=${encodeURIComponent(id)}`)}>Ver o diagnóstico por habilidade BNCC da turma</Link>
+                </p>
+              )}
             </>
           )}
 

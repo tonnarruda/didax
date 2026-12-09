@@ -242,6 +242,24 @@ func (r *Repo) FindOpenSessionByQuiz(ctx context.Context, tenantID, quizID strin
 	return r.findSession(ctx, bson.M{"tenant_id": tenantID, "quiz_id": quizID, "active": true}, "sem sala aberta")
 }
 
+// ListOpenSessions lista as partidas abertas da escola (SPEC-022 MD-14).
+func (r *Repo) ListOpenSessions(ctx context.Context, tenantID string) ([]*live.Session, error) {
+	cur, err := r.liveSessions.Find(ctx, bson.M{"tenant_id": tenantID, "active": true})
+	if err != nil {
+		return nil, lessonplan.Internal("falha ao listar partidas abertas", err)
+	}
+	defer cur.Close(ctx)
+	out := make([]*live.Session, 0)
+	for cur.Next(ctx) {
+		var d liveSessionDoc
+		if err := cur.Decode(&d); err != nil {
+			return nil, lessonplan.Internal("falha ao ler partida", err)
+		}
+		out = append(out, fromLiveSessionDoc(d))
+	}
+	return out, cur.Err()
+}
+
 // ListSessionsByQuiz lista as partidas do quiz, a mais recente primeiro.
 func (r *Repo) ListSessionsByQuiz(ctx context.Context, tenantID, quizID string) ([]*live.Session, error) {
 	cur, err := r.liveSessions.Find(ctx, bson.M{"tenant_id": tenantID, "quiz_id": quizID},

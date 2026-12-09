@@ -54,6 +54,10 @@ export const ACTION_LABEL = {
   'anthropic.aporte': 'Registrou aporte na Anthropic',
   'anthropic.conferencia': 'Conferiu o saldo da Anthropic',
   'creditos.pesos': 'Mudou os pesos de créditos de IA',
+  'modulos.alterar': 'Mudou os módulos da escola',
+  'modulos.migrar': 'Ligou os módulos na migração',
+  'professores.limite': 'Mudou o limite de professores',
+  'uso_justo.limite': 'Mudou o limite de uso justo de IA',
 }
 
 /** ID de escola: "sch_" + minúsculas, números, _ ou - (SC-01). */
@@ -255,8 +259,8 @@ export const formatPhone = (v) => maskPhone(v)
 
 /**
  * Confirmação ao desativar ou reativar a escola. Desativar bloqueia login e
- * renovação de sessão de todos os usuários (SC-03); sessões abertas expiram em
- * até 15 minutos (SC-05).
+ * renovação de sessão de todos os usuários (SC-03); as sessões abertas param
+ * em até 1 minuto (SPEC-022 MD-16).
  */
 export function schoolStatusConfirm(school) {
   if (school.status !== 'active') {
@@ -272,7 +276,7 @@ export function schoolStatusConfirm(school) {
     n === 0 ? 'Ninguém da escola conseguirá entrar' : n === 1 ? '1 pessoa perde o acesso' : `${n} pessoas perdem o acesso`
   return {
     title: 'Desativar escola',
-    message: `${impact} a ${school.name} até você reativar. Sessões abertas expiram em até 15 minutos.`,
+    message: `${impact} a ${school.name} até você reativar. Quem estiver usando é desconectado em até 1 minuto.`,
     confirmLabel: 'Desativar',
     tone: 'danger',
   }
@@ -957,4 +961,218 @@ export function aiQualityRows(data) {
     failure: rateOf(r.failure_rate, r.errors, r.calls),
     cost: r.avg_cost_micro_usd === null || r.avg_cost_micro_usd === undefined ? '—' : formatUSD(r.avg_cost_micro_usd),
   }))
+}
+
+/* --- Módulos por escola (SPEC-022) ------------------------------------------ */
+
+/** Módulos na ordem fixa da API, com o que cada um traz. */
+export const MODULES = [
+  { id: 'engajamento', label: 'Engajamento', detail: 'Materiais, quizzes e partidas ao vivo' },
+  { id: 'familia', label: 'Portal dos responsáveis', detail: 'Vem com o Engajamento' },
+  { id: 'vida_escolar', label: 'Vida escolar', detail: 'Frequência e boletim' },
+  { id: 'fluencia', label: 'Fluência Leitora', detail: 'Fluência leitora' },
+]
+
+export const MODULE_LABEL = Object.fromEntries(MODULES.map((m) => [m.id, m.label]))
+
+/**
+ * Níveis vendidos (MD-03), uma escada: cada um inclui os anteriores. O portal
+ * dos responsáveis vem com o Engajamento. A ordem é a da página Módulos e do
+ * seletor no cadastro da escola; os módulos espelham o backend
+ * (domain/school/modules.go, PackageModules). A Fluência Leitora fica fora da
+ * escada: é vendida à parte e se soma a qualquer nível (FLUENCY_ADDON).
+ */
+export const MODULE_PACKAGES = [
+  { id: 'essencial', label: 'Essencial', modules: [] },
+  { id: 'engajamento', label: 'Engajamento', modules: ['engajamento', 'familia'] },
+  { id: 'vida_escolar', label: 'Vida escolar', modules: ['engajamento', 'familia', 'vida_escolar'] },
+]
+
+/** Módulo vendido à parte, que combina com qualquer nível. */
+export const FLUENCY_ADDON = { id: 'fluencia', label: 'Fluência Leitora' }
+
+/** Lista na ordem de MODULES, sem repetição. */
+export function sortModules(list = []) {
+  return MODULES.map((m) => m.id).filter((id) => list.includes(id))
+}
+
+const plural = (n, one, many) => `${n} ${n === 1 ? one : many}`
+
+/** O que fica oculto ao desligar o módulo (MD-42). */
+export function hiddenOnDisable(module, hidden = {}) {
+  switch (module) {
+    case 'engajamento': {
+      const parts = [plural(hidden.materials ?? 0, 'material', 'materiais'), plural(hidden.quizzes ?? 0, 'quiz', 'quizzes')]
+      const live = hidden.open_live_sessions ?? 0
+      return `${parts.join(' e ')} ficam ocultos${live ? `; ${plural(live, 'partida ao vivo aberta para', 'partidas ao vivo abertas param')} de responder` : ''}`
+    }
+    case 'familia': {
+      const n = hidden.guardian_links ?? 0
+      return n ? `${plural(n, 'responsável perde', 'responsáveis perdem')} o acesso ao portal` : 'Nenhum responsável com acesso ao portal'
+    }
+    case 'vida_escolar':
+      return 'Frequência e boletim somem das telas da escola e do portal'
+    case 'fluencia':
+      return `${plural(hidden.fluency_tasks ?? 0, 'tarefa de fluência fica oculta', 'tarefas de fluência ficam ocultas')}`
+    default:
+      return ''
+  }
+}
+
+/**
+ * Confirmação ao salvar módulos (MD-41). Só desligar pede confirmação; null
+ * quando nada é desligado.
+ */
+export function modulesConfirm(schoolName, before = [], after = [], hidden = {}, cacheSeconds = 60) {
+  const off = sortModules(before).filter((id) => !after.includes(id))
+  if (!off.length) return null
+  const lines = off.map((id) => `${MODULE_LABEL[id]}: ${hiddenOnDisable(id, hidden)}.`)
+  const wait = cacheSeconds >= 60 ? `${Math.round(cacheSeconds / 60)} minuto${cacheSeconds >= 120 ? 's' : ''}` : `${cacheSeconds} segundos`
+  return {
+    title: off.length === 1 ? `Desligar ${MODULE_LABEL[off[0]]}?` : `Desligar ${off.length} módulos?`,
+    message: `${lines.join(' ')} Nada é apagado: religar devolve tudo. Pode levar até ${wait} para valer em todas as telas de ${schoolName}.`,
+    confirmLabel: 'Desligar',
+    tone: 'danger',
+  }
+}
+
+/**
+ * "12 / 30" ou "12" sem limite (SPEC-022 LP-05). Conta quem ocupa vaga:
+ * ativos e aguardando senha.
+ */
+export function teachersLabel({ teachers_active: active = 0, teachers_pending: pending = 0, teacher_limit: limit = 0 } = {}) {
+  const used = active + pending
+  return limit > 0 ? `${used} / ${limit}` : String(used)
+}
+
+/** Faixa da ocupação: 'out' no limite, 'warn' a partir de 90%, 'ok' abaixo ou sem limite (LP-03). */
+export function teachersTone({ teachers_active: active = 0, teachers_pending: pending = 0, teacher_limit: limit = 0 } = {}) {
+  if (!limit) return 'ok'
+  const used = active + pending
+  if (used >= limit) return 'out'
+  return used * 100 >= limit * 90 ? 'warn' : 'ok'
+}
+
+/** Valida o limite digitado: inteiro de 0 a 100.000. Devolve o número ou null. */
+export function parseTeacherLimit(text = '') {
+  const t = String(text).trim()
+  if (!/^\d{1,6}$/.test(t)) return null
+  const n = Number(t)
+  return n <= 100000 ? n : null
+}
+
+/** "1 ativo e 2 aguardando senha" (LP-05). */
+export function teachersBreakdown({ teachers_active: active = 0, teachers_pending: pending = 0 } = {}) {
+  return `${active} ${active === 1 ? 'ativo' : 'ativos'} e ${pending} aguardando senha`
+}
+
+/* --- Uso justo de IA (SPEC-022 UJ-02) --------------------------------------- */
+
+/** "15" ou "15,5" → número em dólar; NaN se inválido ou fora de 1 a 10.000. */
+export function parseFairUseUSD(text = '') {
+  const n = parseUSD(text)
+  return Number.isFinite(n) && n >= 1 && n <= 10000 ? n : NaN
+}
+
+/** Pessoas acima do limite, do maior custo para o menor (a API já ordena). */
+export function fairUseOver(people = []) {
+  return people.filter((p) => p.over)
+}
+
+/** "Planos de aula US$ 12,00 · Questões US$ 4,50" (até 3 funcionalidades). */
+export function fairUseFeatures(features = [], max = 3) {
+  const shown = features.slice(0, max).map((f) => `${aiFeatureLabel(f.feature)} ${formatUSD(f.cost_micro_usd)}`)
+  const rest = features.length - max
+  return rest > 0 ? `${shown.join(' · ')} · +${rest}` : shown.join(' · ')
+}
+
+/* --- Planos: página e cadastro (SPEC-022, plano fechado por escola) --------- */
+
+/** O que todo plano tem: o núcleo pedagógico. */
+export const CORE_FEATURES = [
+  'Planos de aula com IA, alinhados à BNCC',
+  'Avaliações e banco de questões',
+  'Correção automática, por foto e com IA',
+  'Turmas, notas e relatórios',
+  'Tuco, o assistente de IA',
+  'Calendário escolar',
+]
+
+/** O que cada módulo acrescenta, no vocabulário da escola. */
+export const MODULE_FEATURES = {
+  engajamento: ['Materiais e slides com IA', 'Quiz ao vivo com telão', 'Diagnóstico por habilidade BNCC e intervenções'],
+  familia: ['Portal dos responsáveis'],
+  vida_escolar: ['Frequência e chamada', 'Boletim e fechamento de bimestre'],
+  fluencia: ['Avaliação de fluência leitora'],
+}
+
+/** Uma frase por nível: o que ele resolve. */
+export const PLAN_TAGLINE = {
+  essencial: 'Para planejar, avaliar e acompanhar a aprendizagem.',
+  engajamento: 'Para aulas mais participativas e as famílias por perto.',
+  vida_escolar: 'Para a chamada e o boletim da escola dentro do Didax.',
+  fluencia: 'Para acompanhar a evolução da leitura dos alunos.',
+}
+
+/**
+ * Cartões da página Módulos: cada nível mostra só o que acrescenta ao anterior
+ * ("Tudo do Engajamento, mais:"), como uma escada. A Fluência Leitora vem por
+ * último, marcada como vendida à parte.
+ */
+export function planCards() {
+  const ladder = MODULE_PACKAGES.map((p, i) => {
+    const prev = MODULE_PACKAGES[i - 1]
+    const added = prev ? p.modules.filter((m) => !prev.modules.includes(m)) : []
+    return {
+      id: p.id,
+      label: p.label,
+      tagline: PLAN_TAGLINE[p.id],
+      intro: prev ? `Tudo do ${prev.label}, mais:` : 'Inclui:',
+      features: prev ? added.flatMap((m) => MODULE_FEATURES[m]) : CORE_FEATURES,
+      addon: false,
+    }
+  })
+  return [
+    ...ladder,
+    {
+      id: FLUENCY_ADDON.id,
+      label: FLUENCY_ADDON.label,
+      tagline: PLAN_TAGLINE.fluencia,
+      intro: 'Combina com qualquer nível:',
+      features: MODULE_FEATURES.fluencia,
+      addon: true,
+    },
+  ]
+}
+
+/**
+ * Nível e Fluência da escola: { level, fluency }. level é null numa combinação
+ * antiga, fora da escada (ex.: Vida escolar sem Engajamento).
+ */
+export function planOf(modules = []) {
+  const fluency = modules.includes(FLUENCY_ADDON.id)
+  const mine = sortModules(modules.filter((m) => m !== FLUENCY_ADDON.id)).join(',')
+  const level = MODULE_PACKAGES.find((p) => sortModules(p.modules).join(',') === mine) ?? null
+  return { level, fluency }
+}
+
+/** Módulos de um nível (id), com ou sem a Fluência Leitora. null para nível desconhecido. */
+export function planModules(levelId, fluency = false) {
+  const level = MODULE_PACKAGES.find((p) => p.id === levelId)
+  if (!level) return null
+  return sortModules(fluency ? [...level.modules, FLUENCY_ADDON.id] : level.modules)
+}
+
+/** Nome para a lista e a confirmação: "Engajamento + Fluência Leitora", "Essencial" ou "Combinação antiga". */
+export function planLabel(modules = []) {
+  const { level, fluency } = planOf(modules)
+  if (!level) return 'Combinação antiga'
+  return fluency ? `${level.label} + ${FLUENCY_ADDON.label}` : level.label
+}
+
+/** Escolas de um nível (id) ou com a Fluência ('fluencia'); '' = todas. */
+export function filterSchoolsByPlan(schools = [], plan = '') {
+  if (!plan) return schools
+  if (plan === FLUENCY_ADDON.id) return schools.filter((s) => planOf(s.modules ?? []).fluency)
+  return schools.filter((s) => planOf(s.modules ?? []).level?.id === plan)
 }

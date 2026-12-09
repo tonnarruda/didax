@@ -32,9 +32,23 @@ type boHarness struct {
 	repo     *memrepo.Repo
 	password string
 	appToken string
+	// Só com newBOHarnessGated (SPEC-022): token de professora de sch_a.
+	teacherToken string
+	clock        *sys.FixedClock
 }
 
 func newBOHarness(t *testing.T) *boHarness {
+	t.Helper()
+	return newBOHarnessWith(t, false)
+}
+
+// newBOHarnessGated liga a troca de módulos e o SchoolGate (SPEC-022).
+func newBOHarnessGated(t *testing.T) *boHarness {
+	t.Helper()
+	return newBOHarnessWith(t, true)
+}
+
+func newBOHarnessWith(t *testing.T, gated bool) *boHarness {
 	t.Helper()
 	priv, pub, err := edjwt.GenerateKey()
 	if err != nil {
@@ -48,14 +62,18 @@ func newBOHarness(t *testing.T) *boHarness {
 		Users: repo, Sessions: repo, Invites: repo, Schools: repo, Signer: appSigner,
 		Hasher: appidentity.NewHasher(appidentity.MinCost), Clock: clock, IDs: ids,
 	})
-	svc := backoffice.New(backoffice.Deps{
+	deps := backoffice.Deps{
 		Users: repo, Schools: repo, Classes: repo, Invites: repo, Identity: idsvc, Clock: clock, IDs: ids,
-		Operators: repo, Audit: repo, Sessions: repo, Usage: repo, AIContent: repo,
+		Operators: repo, Audit: repo, Sessions: repo, Usage: repo, AIContent: repo, FairUse: repo,
 		Auth: &backoffice.OperatorAuth{
 			Signer: appidentity.NewSigner(priv, "didax", backoffice.OperatorAudience, backoffice.OperatorTokenTTL, clock, ids),
 			Public: pub, Hasher: appidentity.NewHasher(appidentity.MinCost),
 		},
-	})
+	}
+	if gated {
+		deps.Modules, deps.ModuleCounts, deps.Notifications = repo, repo, repo
+	}
+	svc := backoffice.New(deps)
 	_, password, err := svc.CreateOperator(context.Background(), "ops@didax.com.br", "Ops")
 	if err != nil {
 		t.Fatal(err)
@@ -65,9 +83,15 @@ func newBOHarness(t *testing.T) *boHarness {
 	}
 	appTok, _, _, _ := appSigner.Issue("usr_c", "C", "coordenador", "sch_a", nil)
 	auth := httpapi.NewJWTAuth(pub, "didax", "didax-api", clock, idsvc)
-	srv := httpapi.NewServer(httpapi.Deps{Identity: idsvc, Backoffice: svc}, auth, slog.New(slog.NewTextHandler(io.Discard, nil)), nil)
+	srvDeps := httpapi.Deps{Identity: idsvc, Backoffice: svc}
+	teacherTok := ""
+	if gated {
+		srvDeps.SchoolGate = httpapi.NewSchoolGate(repo, clock)
+		teacherTok, _, _, _ = appSigner.Issue("usr_ana", "Ana", "professor", "sch_a", nil)
+	}
+	srv := httpapi.NewServer(srvDeps, auth, slog.New(slog.NewTextHandler(io.Discard, nil)), nil)
 	srv.SetAppBaseURL("https://app.didax.com.br/")
-	return &boHarness{handler: srv.Handler(), server: srv, svc: svc, repo: repo, password: password, appToken: appTok}
+	return &boHarness{handler: srv.Handler(), server: srv, svc: svc, repo: repo, password: password, appToken: appTok, teacherToken: teacherTok, clock: clock}
 }
 
 func (h *boHarness) login(t *testing.T) string {

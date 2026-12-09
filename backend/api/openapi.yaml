@@ -129,10 +129,19 @@ paths:
     get:
       tags: [Sistema]
       summary: Ator da sessão
+      description: |
+        SPEC-022 MD-30. `modules` lista os módulos ligados na escola
+        (`engajamento`, `familia`, `vida_escolar`, `fluencia`), sempre
+        explícita; `[]` é só o Essencial. Login e refresh devolvem o mesmo
+        campo em `user`. Rota de módulo desligado responde 403
+        `module_disabled` com `error.module`; escola suspensa responde 403
+        `school_suspended` em qualquer rota autenticada (MD-16).
       responses:
         '200':
           description: Perfil do access token
         '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403':
+          description: Escola suspensa (`school_suspended`)
 
 
   /ai/credits:

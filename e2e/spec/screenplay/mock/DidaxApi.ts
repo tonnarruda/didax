@@ -2,7 +2,7 @@ import type { Page, Request } from '@playwright/test'
 
 import type { Coverage, HandoffSeed, Material, Notification, Plan, User } from './factories'
 import { USERS } from './factories'
-import { dispatchMock, type MockState } from './handlers'
+import { ALL_MODULES, dispatchMock, type MockState } from './handlers'
 import { newLiveState, type Quiz } from './quizHandlers'
 
 export { readyQuiz } from './quizHandlers'
@@ -28,6 +28,18 @@ export class DidaxApi {
     generations: [],
     patches: [],
     live: newLiveState(),
+    modules: [...ALL_MODULES],
+    suspended: false,
+  }
+
+  /** SPEC-022 MD-16: suspende a escola; a próxima chamada autenticada recebe 403. */
+  suspendSchool(): void {
+    this.state.suspended = true
+  }
+
+  /** SPEC-022: módulos ligados na escola (o padrão é todos). */
+  setModules(modules: string[]): void {
+    this.state.modules = [...modules]
   }
 
   /** SPEC-020: quiz pronto para jogar. */
@@ -56,7 +68,7 @@ export class DidaxApi {
   }
 
   /** Conta com senha certa mas acesso negado (US-04, SC-03). */
-  denyLogin(login: string, code: 'account_disabled' | 'school_suspended'): void {
+  denyLogin(login: string, code: 'account_disabled' | 'school_suspended' | 'guardian_portal_unavailable'): void {
     this.state.deniedLogins.set(login.toLowerCase(), code)
   }
 
