@@ -6,16 +6,14 @@ const reportsHeading = () =>
   PageElement.located(By.xpath("//h1[normalize-space()='Relatórios']")).describedAs('Relatórios')
 const main = () => PageElement.located(By.css('main')).describedAs('conteúdo')
 const bimesterSelect = () =>
-  PageElement.located(
-    By.xpath("//select[contains(@class,'module-select')][.//option[normalize-space()='1º bimestre']]"),
-  ).describedAs('bimestre')
+  PageElement.located(By.id('coverage-bimester')).describedAs('bimestre')
 const emptyMessage = 'Nenhuma habilidade coberta em planos publicados neste bimestre.'
 
 export const BnccCoverage = {
   seesSkill: (code: string) =>
     Task.where(
       `#actor vê a cobertura ${code}`,
-      Navigate.to('/relatorios'),
+      Navigate.to('/relatorios?relatorio=bncc'),
       Wait.upTo(Duration.ofSeconds(10)).until(reportsHeading(), isVisible()),
       Ensure.that(Text.of(main()), includes('Cobertura BNCC no bimestre')),
       Ensure.that(Text.of(main()), includes(code)),
@@ -24,7 +22,7 @@ export const BnccCoverage = {
   seesEmptyCoverage: () =>
     Task.where(
       '#actor vê cobertura BNCC vazia',
-      Navigate.to('/relatorios'),
+      Navigate.to('/relatorios?relatorio=bncc'),
       Wait.upTo(Duration.ofSeconds(10)).until(reportsHeading(), isVisible()),
       Ensure.that(Text.of(main()), includes(emptyMessage)),
     ),

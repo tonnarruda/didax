@@ -2,28 +2,56 @@ import { useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 
 import { downloadReportPDF, getReport } from '../api/analytics.js'
+import { listClasses } from '../api/classes.js'
 import { getBNCCCoverage } from '../api/reports.js'
-import { PanelEmpty, PanelError, PanelLoading } from '../components/PanelState.jsx'
+import { IconChevronDown, IconDownload, IconReports } from '../components/icons/Icons.jsx'
+import { SectionCard, Tag } from '../components/planEditor/PlanEditorParts.jsx'
+import { Tabs } from '../components/Tabs.jsx'
+import { Banner, FilterSelect, Spinner } from '../components/ui.jsx'
 import { useAsync } from '../hooks/useAsync.js'
 import { useRole } from '../hooks/useRole.jsx'
 import { REPORTS, compareAfterPeriodChange, filtersFor, isReport, refTarget } from '../lib/reports.js'
-import { Tabs } from '../components/Tabs.jsx'
 import './ModulePages.css'
+import './PlanEditorPage.css'
+import './PlansListPage.css'
 import './ReportsPage.css'
 
 /**
- * Relatórios (F1-12): seis relatórios do serviço único de indicadores, com
- * os mesmos filtros e o PDF da mesma tabela (F1-13). A cobertura BNCC segue
- * abaixo, com os filtros dela.
+ * Relatórios (F1-12): os recortes do serviço único de indicadores, com os
+ * mesmos filtros e o PDF da mesma tabela (F1-13), e a cobertura BNCC.
+ *
+ * Organização (2026-12-09), pensando em quem abre para achar um problema e
+ * mandar para alguém:
+ * - filtros e indicadores uma vez só, no topo: valem para qualquer recorte
+ *   (antes o resumo se repetia dentro de cada relatório);
+ * - a cobertura BNCC é uma aba, com o período dela (antes ficava embaixo de
+ *   todo relatório com um segundo seletor de bimestre, e os dois períodos
+ *   se misturavam na leitura);
+ * - linhas sem nota no período ficam recolhidas;
+ * - no celular a tabela vira lista de cartões (rótulo e valor por linha).
  */
+
+const COVERAGE = { id: 'bncc', label: 'Cobertura BNCC' }
+// Recortes em que linha sem nota no período é ruído (turma, disciplina e
+// professor sem nenhuma avaliação corrigida).
+const COLLAPSE_EMPTY = new Set(['turma', 'disciplina', 'professor'])
+const EMPTY_NOUN = { turma: ['turma', 'turmas'], disciplina: ['disciplina', 'disciplinas'], professor: ['professor', 'professores'] }
+const NONE_WITH_GRADE = { turma: 'Nenhuma turma com nota', disciplina: 'Nenhuma disciplina com nota', professor: 'Nenhum professor com nota' }
+// Em destaque só o número que motivou o alerta, e não a linha inteira.
+const ALERT_COLUMNS = new Set(['Média', 'Situação'])
+
 export default function ReportsPage() {
   const { href } = useRole()
   const [params, setParams] = useSearchParams()
-  const kind = isReport(params.get('relatorio')) ? params.get('relatorio') : 'turma'
+  const raw = params.get('relatorio')
+  const coverageTab = raw === COVERAGE.id
+  const kind = isReport(raw) ? raw : 'turma'
   const f = {
     period: params.get('periodo') ?? '', classId: params.get('turma') ?? '', subject: params.get('disciplina') ?? '',
     teacherId: params.get('professor') ?? '', studentId: params.get('aluno') ?? '',
     compare: params.get('comparar') ?? '',
+    // Só alunos em atenção (filtro da tela: o PDF continua com a lista toda).
+    attention: params.get('atencao') === '1',
   }
   const comparing = kind === 'comparativo'
   const set = (changes) => {
@@ -35,9 +63,10 @@ export default function ReportsPage() {
     setParams(next, { replace: true })
   }
   const query = filtersFor(kind, f)
-  const { data, error, loading, reload } = useAsync((signal) => getReport(kind, query, signal), {
-    deps: [kind, query.period, query.compare, f.classId, f.subject, f.teacherId, f.studentId],
-  })
+  const { data, error, loading, reload } = useAsync(
+    (signal) => (coverageTab ? Promise.resolve(null) : getReport(kind, query, signal)),
+    { deps: [coverageTab, kind, query.period, query.compare, f.classId, f.subject, f.teacherId, f.studentId] },
+  )
   // Entre anos as turmas são outras (F1-18): sem filtro de turma.
   // A API omite same_year quando é falso: ausente também é entre anos.
   const crossYear = comparing && Boolean(data) && !data.same_year
@@ -52,116 +81,225 @@ export default function ReportsPage() {
     }
   }
   const studentName = data?.student_name || 'aluno'
+  const tabs = [...REPORTS, COVERAGE]
+  const activeTab = coverageTab ? COVERAGE.id : kind
+  const hint = coverageTab
+    ? 'Habilidades da BNCC que já apareceram em planos publicados no bimestre.'
+    : REPORTS.find((r) => r.id === kind)?.hint
 
   return (
-    <div className="module-page">
-      <header className="page-head">
-        <div>
-          <h1 className="page-head__title">Relatórios</h1>
-          <p className="page-head__subtitle">Desempenho por turma, disciplina, aluno, avaliação, professor e período, e cobertura BNCC.</p>
+    <div className="pe pl rp">
+      <div className="pl-head">
+        <div className="pl-head__text">
+          <h1 className="pl-head__title">Relatórios</h1>
+          <p className="pl-head__sub">Desempenho por turma, disciplina, aluno, avaliação e professor, ao longo do ano, e cobertura da BNCC.</p>
         </div>
-      </header>
-
-      <Tabs tabs={REPORTS.map((r) => ({ id: r.id, label: r.label }))} active={kind} idPrefix="relatorio" label="Relatórios" panels={false}
-        onChange={(id) => set({ relatorio: id, ...(id !== 'avaliacao' ? { aluno: '' } : {}) })} />
-
-      <div className="module-toolbar reports-filters">
-        <label className="reports-filter">
-          <span>Período</span>
-          <select className="module-select" value={kind === 'evolucao' ? '' : (f.period || data?.period?.id || '')}
-            onChange={(e) => set({ periodo: e.target.value, ...(comparing ? { comparar: compareAfterPeriodChange(e.target.value, f.compare) } : {}) })}
-            disabled={!data || kind === 'evolucao'}>
-            {kind === 'evolucao' && <option value="">Ano letivo inteiro</option>}
-            {kind !== 'evolucao' && (data?.periods ?? []).map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
-          </select>
-        </label>
-        {comparing && (
-          <label className="reports-filter">
-            <span>Comparar com</span>
-            <select className="module-select" aria-label="Comparar com" value={f.compare || data?.compare?.id || ''}
-              onChange={(e) => set({ comparar: e.target.value })} disabled={!data}>
-              {(data?.compare_options ?? []).map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
-            </select>
-          </label>
+        {!coverageTab && (
+          <button type="button" className="pe-btn pe-btn--secondary" onClick={onPdf} disabled={!data || pdf.busy}>
+            {pdf.busy ? <Spinner /> : <IconDownload />} {pdf.busy ? 'Gerando PDF…' : 'Baixar PDF'}
+          </button>
         )}
-        <label className="reports-filter" title={crossYear ? 'Entre anos letivos as turmas são outras: compare por série ou disciplina.' : undefined}>
-          <span>Turma</span>
-          <select className="module-select" value={crossYear ? '' : f.classId} onChange={(e) => set({ turma: e.target.value })} disabled={!data || crossYear}>
-            <option value="">Todas</option>
-            {(data?.options?.classes ?? []).map((c) => <option key={c.id} value={c.id}>{c.label}</option>)}
-          </select>
-        </label>
-        <label className="reports-filter">
-          <span>Disciplina</span>
-          <select className="module-select" value={f.subject} onChange={(e) => set({ disciplina: e.target.value })} disabled={!data}>
-            <option value="">Todas</option>
-            {(data?.options?.subjects ?? []).map((s) => <option key={s} value={s}>{s}</option>)}
-          </select>
-        </label>
-        {(data?.options?.teachers ?? []).length > 1 && (
-          <label className="reports-filter">
-            <span>Professor</span>
-            <select className="module-select" value={f.teacherId} onChange={(e) => set({ professor: e.target.value })}>
-              <option value="">Todos</option>
-              {data.options.teachers.map((t) => <option key={t.id} value={t.id}>{t.label}</option>)}
-            </select>
-          </label>
-        )}
-        <button type="button" className="btn btn--ghost reports-pdf" onClick={onPdf} disabled={!data || pdf.busy}>
-          {pdf.busy ? 'Gerando PDF…' : 'Baixar PDF'}
-        </button>
       </div>
 
-      {f.studentId && (
-        <p className="reports-chip" data-testid="student-filter">
-          Notas de <strong>{studentName}</strong> por avaliação
-          <button type="button" className="reports-chip__close" aria-label="Tirar o filtro de aluno" onClick={() => set({ aluno: '', relatorio: 'aluno' })}>×</button>
-        </p>
+      {pdf.error && (
+        <Banner tone="error" onClose={() => setPdf({ busy: false, error: null })} autoCloseMs={0}>
+          {pdf.error.userMessage || 'Não foi possível gerar o PDF.'}{' '}
+          <button type="button" className="banner__inline" onClick={onPdf}>Tentar de novo</button>
+        </Banner>
       )}
-      {pdf.error && <PanelError error={pdf.error} onRetry={onPdf} />}
 
-      <section className="card module-card" aria-label={data?.title ?? 'Relatório'} data-testid={`report-${kind}`}>
-        {loading && !data && <PanelLoading rows={5} />}
-        {error && <PanelError error={error} onRetry={reload} />}
-        {data && !error && <ReportTable report={data} href={href} onStudent={(id) => set({ relatorio: 'avaliacao', aluno: id })} loading={loading} />}
-      </section>
+      <div className="pl-tabs-row">
+        <Tabs
+          tabs={tabs.map((r) => ({ id: r.id, label: r.label }))}
+          active={activeTab}
+          idPrefix="relatorio"
+          label="Relatórios"
+          panels={false}
+          className="pe-tabs pl-tabs"
+          onChange={(id) => set({ relatorio: id === 'turma' ? '' : id, atencao: '', ...(id !== 'avaliacao' ? { aluno: '' } : {}) })}
+        />
+      </div>
+      {hint && <p className="rp-hint">{hint}</p>}
 
-      <CoverageSection classId={f.classId} />
+      {coverageTab ? (
+        <CoverageSection classId={f.classId} onClass={(id) => set({ turma: id })} />
+      ) : (
+        <>
+          <div className="pl-tools rp-filters">
+            <div className="pl-filters">
+              {kind !== 'evolucao' && (data?.periods ?? []).length > 0 && (
+                <FilterSelect
+                  label="Período"
+                  value={f.period || data?.period?.id || ''}
+                  options={data.periods.map((p) => ({ value: p.id, label: p.name }))}
+                  onChange={(v) => set({ periodo: v, ...(comparing ? { comparar: compareAfterPeriodChange(v, f.compare) } : {}) })}
+                />
+              )}
+              {kind === 'evolucao' && <span className="rp-static">Ano letivo inteiro</span>}
+              {comparing && (data?.compare_options ?? []).length > 0 && (
+                <FilterSelect
+                  label="Comparar com"
+                  value={f.compare || data?.compare?.id || ''}
+                  options={data.compare_options.map((p) => ({ value: p.id, label: `Comparar com ${p.name}` }))}
+                  onChange={(v) => set({ comparar: v })}
+                />
+              )}
+              {!crossYear && (data?.options?.classes ?? []).length > 0 && (
+                <FilterSelect
+                  label="Turma"
+                  value={f.classId}
+                  options={data.options.classes.map((c) => ({ value: c.id, label: c.label }))}
+                  onChange={(v) => set({ turma: v })}
+                />
+              )}
+              {(data?.options?.subjects ?? []).length > 0 && (
+                <FilterSelect
+                  label="Disciplina"
+                  value={f.subject}
+                  options={data.options.subjects.map((s) => ({ value: s, label: s }))}
+                  onChange={(v) => set({ disciplina: v })}
+                />
+              )}
+              {(data?.options?.teachers ?? []).length > 1 && (
+                <FilterSelect
+                  label="Professor"
+                  value={f.teacherId}
+                  options={data.options.teachers.map((t) => ({ value: t.id, label: t.label }))}
+                  onChange={(v) => set({ professor: v })}
+                />
+              )}
+            </div>
+          </div>
+          {crossYear && <p className="rp-hint">Entre anos letivos as turmas são outras: compare por série ou disciplina.</p>}
+
+          {f.studentId && (
+            <p className="reports-chip" data-testid="student-filter">
+              Notas de <strong>{studentName}</strong> por avaliação
+              <button type="button" className="reports-chip__close" aria-label="Tirar o filtro de aluno" onClick={() => set({ aluno: '', relatorio: 'aluno' })}>×</button>
+            </p>
+          )}
+
+          {loading && !data && (
+            <p role="status" className="pe-loading pl-loading">
+              <Spinner /> Carregando o relatório…
+            </p>
+          )}
+          {error && (
+            <Banner tone="error">
+              {error.userMessage || 'Não foi possível carregar o relatório.'}{' '}
+              <button type="button" className="banner__inline" onClick={reload}>Tentar de novo</button>
+            </Banner>
+          )}
+
+          {data && !error && (
+            <>
+              <Summary report={data} onAttention={kind !== 'aluno' && !comparing ? () => set({ relatorio: 'aluno', aluno: '', atencao: '1' }) : null} />
+              <SectionCard
+                title={data.title}
+                className={`rp-card${loading ? ' reports-loading' : ''}`}
+                action={<span className="rp-sub">{data.subtitle}</span>}
+              >
+                <div aria-busy={loading} aria-label={data.title} data-testid={`report-${kind}`}>
+                  <ReportTable
+                    report={data}
+                    kind={kind}
+                    href={href}
+                    attention={kind === 'aluno' && f.attention}
+                    onAttention={(on) => set({ atencao: on ? '1' : '' })}
+                    onStudent={(id) => set({ relatorio: 'avaliacao', aluno: id, atencao: '' })}
+                  />
+                  {data.note && (
+                    <details className="rp-note">
+                      <summary>
+                        <IconChevronDown className="rp-note__chev" aria-hidden="true" /> Como calculamos
+                      </summary>
+                      <p>{data.note}</p>
+                    </details>
+                  )}
+                </div>
+              </SectionCard>
+            </>
+          )}
+        </>
+      )}
     </div>
   )
 }
 
-// Em destaque só o número que motivou o alerta, e não a linha inteira.
-const ALERT_COLUMNS = new Set(['Média', 'Situação'])
-
-function ReportTable({ report, href, onStudent, loading }) {
+/**
+ * Indicadores do recorte, uma vez só e acima do relatório. "Em atenção" leva
+ * à lista de alunos: é o número que pede ação.
+ */
+function Summary({ report, onAttention }) {
   return (
-    <div className={loading ? 'reports-loading' : ''} aria-busy={loading}>
-      <header className="reports-head">
-        <h2 className="class-panel__title">{report.title}</h2>
-        <p className="reports-stat__foot">{report.subtitle}</p>
-      </header>
-      <dl className="reports-summary">
-        {report.summary.map((s) => (
-          <div key={s.label}>
+    <dl className="rp-kpis">
+      {report.summary.map((s) => {
+        const attention = onAttention && s.label === 'Em atenção' && String(s.value) !== '0'
+        return (
+          <div key={s.label} className={`rp-kpi${attention ? ' rp-kpi--alert' : ''}`}>
             <dt>{s.label}</dt>
             <dd>{s.value}</dd>
+            {attention && (
+              <button type="button" className="rp-kpi__go" onClick={onAttention}>Ver os alunos</button>
+            )}
           </div>
-        ))}
-      </dl>
-      {report.rows.length === 0 ? (
-        <PanelEmpty message={report.empty ? 'Sem dados suficientes neste recorte: nenhum aluno tem nota corrigida.' : 'Nada neste recorte.'} />
-      ) : (
+        )
+      })}
+    </dl>
+  )
+}
+
+function ReportTable({ report, kind, href, onStudent, attention, onAttention }) {
+  const [showEmpty, setShowEmpty] = useState(false)
+  const alertCount = report.rows.filter((row) => row.alert).length
+  const meanIdx = report.columns.findIndex((c) => c.label === 'Média')
+  const isEmptyRow = (row) => COLLAPSE_EMPTY.has(kind) && meanIdx > 0 && String(row.cells[meanIdx]).trim() === '—'
+  const filled = report.rows.filter((row) => !isEmptyRow(row))
+  const empty = report.rows.filter(isEmptyRow)
+  const rows = (showEmpty ? report.rows : filled).filter((row) => !attention || row.alert)
+  const noun = EMPTY_NOUN[kind] ?? ['linha', 'linhas']
+
+  if (report.rows.length === 0) {
+    return (
+      <div className="rp-empty">
+        <IconReports className="pl-empty__icon" />
+        <p className="rp-empty__title">{report.empty ? 'Sem dados suficientes neste recorte' : 'Nada neste recorte'}</p>
+        <p className="rp-empty__desc">
+          {report.empty ? 'Nenhum aluno tem nota corrigida com esses filtros. Troque o período ou a turma.' : 'Troque os filtros para ver outro recorte.'}
+        </p>
+      </div>
+    )
+  }
+
+  return (
+    <>
+      {kind === 'aluno' && alertCount > 0 && (
+        <div className="rp-seg" role="radiogroup" aria-label="Quais alunos mostrar">
+          {[[false, `Todos (${report.rows.length})`], [true, `Em atenção (${alertCount})`]].map(([on, label]) => (
+            <button key={label} type="button" role="radio" aria-checked={attention === on} className={`rp-seg__opt${attention === on ? ' is-on' : ''}`} onClick={() => onAttention(on)}>
+              {label}
+            </button>
+          ))}
+        </div>
+      )}
+      {filled.length === 0 && !showEmpty && (
+        <div className="rp-empty">
+          <IconReports className="pl-empty__icon" />
+          <p className="rp-empty__title">{NONE_WITH_GRADE[kind]} neste período</p>
+          <p className="rp-empty__desc">As médias aparecem quando houver avaliação corrigida. Troque o período ou confira as correções pendentes.</p>
+        </div>
+      )}
+      {rows.length > 0 && (
         <div className="reports-table__wrap">
-          <table className={`reports-table${report.kind === 'comparativo' ? ' reports-table--compare' : ''}`}>
+          <table className={`reports-table rp-table${report.kind === 'comparativo' ? ' reports-table--compare' : ''}`}>
             <thead>
               <tr>
                 {report.columns.map((c) => <th key={c.label} scope="col" className={c.numeric ? 'num' : ''}>{c.label}</th>)}
               </tr>
             </thead>
             <tbody>
-              {report.rows.map((row) => (
-                <tr key={row.key} className={row.alert ? 'reports-table__alert' : ''}>
+              {rows.map((row) => (
+                <tr key={row.key} className={[row.alert ? 'reports-table__alert' : '', isEmptyRow(row) ? 'rp-row--empty' : ''].filter(Boolean).join(' ')}>
                   {row.cells.map((cell, i) => {
                     const col = report.columns[i]
                     const content = i === 0 ? <FirstCell row={row} cell={cell} href={href} onStudent={onStudent} /> : cell
@@ -175,8 +313,14 @@ function ReportTable({ report, href, onStudent, loading }) {
           </table>
         </div>
       )}
-      <p className="reports-note">{report.note}</p>
-    </div>
+      {empty.length > 0 && (
+        <button type="button" className="rp-more" aria-expanded={showEmpty} onClick={() => setShowEmpty((v) => !v)}>
+          {showEmpty
+            ? `Esconder ${empty.length === 1 ? noun[0] : noun[1]} sem nota`
+            : `${empty.length} ${empty.length === 1 ? `${noun[0]} sem nota` : `${noun[1]} sem nota`} neste período · mostrar`}
+        </button>
+      )}
+    </>
   )
 }
 
@@ -191,86 +335,97 @@ function FirstCell({ row, cell, href, onStudent }) {
   )
 }
 
-function CoverageSection({ classId }) {
+function currentBimester() {
+  const m = new Date().getMonth() + 1
+  if (m >= 2 && m <= 4) return '1'
+  if (m >= 5 && m <= 7) return '2'
+  if (m >= 8 && m <= 10) return '3'
+  return '4'
+}
+
+function CoverageSection({ classId, onClass }) {
   const [year, setYear] = useState(() => String(new Date().getFullYear()))
-  const [bimester, setBimester] = useState(() => {
-    const m = new Date().getMonth() + 1
-    if (m >= 2 && m <= 4) return '1'
-    if (m >= 5 && m <= 7) return '2'
-    if (m >= 8 && m <= 10) return '3'
-    return '4'
-  })
+  const [bimester, setBimester] = useState(currentBimester)
+  const classes = useAsync((signal) => listClasses(signal))
   const coverage = useAsync(
     (signal) => getBNCCCoverage({ classId, year, bimester }, signal),
     { deps: [classId, year, bimester] },
   )
+  const select = (props, children) => (
+    <div className="pe-select-wrap">
+      <select className="pe-select module-select" {...props}>{children}</select>
+      <IconChevronDown className="pe-select-wrap__icon" aria-hidden="true" />
+    </div>
+  )
+  const covered = coverage.data?.covered ?? []
+  const planned = coverage.data?.planned ?? []
   return (
-    <section className="card module-card">
-      <header className="reports-coverage__head">
-        <h2 className="class-panel__title">Cobertura BNCC no bimestre</h2>
-        <div className="reports-coverage__filters">
-          <select className="module-select" aria-label="Ano" value={year} onChange={(e) => setYear(e.target.value)}>
-            {[0, 1].map((offset) => {
-              const value = String(new Date().getFullYear() - offset)
-              return <option key={value} value={value}>{value}</option>
-            })}
-          </select>
-          <select className="module-select" aria-label="Bimestre" value={bimester} onChange={(e) => setBimester(e.target.value)}>
+    <>
+      <div className="rp-coverage-filters">
+        {select({ id: 'coverage-year', 'aria-label': 'Ano', value: year, onChange: (e) => setYear(e.target.value) },
+          [0, 1].map((offset) => {
+            const value = String(new Date().getFullYear() - offset)
+            return <option key={value} value={value}>{value}</option>
+          }))}
+        {select({ id: 'coverage-bimester', 'aria-label': 'Bimestre', value: bimester, onChange: (e) => setBimester(e.target.value) }, (
+          <>
             <option value="1">1º bimestre</option>
             <option value="2">2º bimestre</option>
             <option value="3">3º bimestre</option>
             <option value="4">4º bimestre</option>
-          </select>
-        </div>
-      </header>
-      {coverage.loading && <PanelLoading rows={3} />}
-      {!coverage.loading && coverage.error && <PanelError error={coverage.error} onRetry={coverage.reload} />}
-      {!coverage.loading && !coverage.error && (coverage.data?.covered ?? []).length === 0 && (
-        <PanelEmpty message="Nenhuma habilidade coberta em planos publicados neste bimestre." />
-      )}
-      {!coverage.loading && !coverage.error && (coverage.data?.covered ?? []).length > 0 && (
-        <>
-          <p className="reports-stat__foot">
-            {coverage.data.covered_count} habilidade(s) em {coverage.data.plan_count} plano(s).
-          </p>
-          <ul className="module-list">
-            {coverage.data.covered.map((skill) => (
-              <li key={skill.code} className="module-list__row">
-                <span>
-                  <strong>{skill.code}</strong>
-                  <span className="module-list__meta">
-                    {skill.description || 'Habilidade'} · {skill.plan_count} plano(s)
-                  </span>
-                </span>
+          </>
+        ))}
+        {(classes.data?.items ?? []).length > 0 && select({ id: 'coverage-class', 'aria-label': 'Turma', value: classId, onChange: (e) => onClass(e.target.value) }, (
+          <>
+            <option value="">Todas as turmas</option>
+            {classes.data.items.map((c) => <option key={c.id} value={c.id}>{[c.name, c.subject].filter(Boolean).join(' · ')}</option>)}
+          </>
+        ))}
+      </div>
+
+      <SectionCard title="Cobertura BNCC no bimestre" action={covered.length > 0 && <span className="rp-sub">{coverage.data.covered_count} habilidade(s) em {coverage.data.plan_count} plano(s)</span>}>
+        {coverage.loading && <p role="status" className="pe-loading"><Spinner /> Carregando a cobertura…</p>}
+        {!coverage.loading && coverage.error && (
+          <Banner tone="error">
+            {coverage.error.userMessage || 'Não foi possível carregar a cobertura.'}{' '}
+            <button type="button" className="banner__inline" onClick={coverage.reload}>Tentar de novo</button>
+          </Banner>
+        )}
+        {!coverage.loading && !coverage.error && covered.length === 0 && (
+          <div className="rp-empty">
+            <p className="rp-empty__title">Nenhuma habilidade coberta em planos publicados neste bimestre.</p>
+            <p className="rp-empty__desc">A habilidade conta quando aparece num plano de aula publicado com aula no período.</p>
+          </div>
+        )}
+        {!coverage.loading && !coverage.error && covered.length > 0 && (
+          <ul className="rp-skills">
+            {covered.map((skill) => (
+              <li key={skill.code} className="rp-skill">
+                <span className="rp-skill__code">{skill.code}</span>
+                <span className="rp-skill__desc">{skill.description || 'Habilidade'}</span>
+                <span className="rp-skill__meta">{skill.plan_count} {skill.plan_count === 1 ? 'plano' : 'planos'}</span>
               </li>
             ))}
           </ul>
-        </>
-      )}
-      {!coverage.loading && !coverage.error && (coverage.data?.planned ?? []).length > 0 && (
-        <div className="reports-planned" data-testid="coverage-planned">
-          <h3 className="reports-planned__title">Planejado nos planos do ano e de período</h3>
-          <p className="reports-stat__foot">
-            {coverage.data.planned_covered_count} de {coverage.data.planned_count} habilidade(s) previstas para o
-            período já apareceram em aulas publicadas.
-          </p>
-          <ul className="module-list">
-            {coverage.data.planned.map((skill) => (
-              <li key={skill.code} className="module-list__row">
-                <span>
-                  <strong>{skill.code}</strong>
-                  <span className="module-list__meta">
-                    {skill.description || 'Habilidade'} · {skill.period}
-                  </span>
-                </span>
-                <span className={`reports-planned__tag${skill.covered ? ' reports-planned__tag--ok' : ''}`}>
-                  {skill.covered ? 'Coberta' : 'Pendente'}
-                </span>
+        )}
+      </SectionCard>
+
+      {!coverage.loading && !coverage.error && planned.length > 0 && (
+        <SectionCard
+          title="Planejado para o período"
+          action={<span className="rp-sub">{coverage.data.planned_covered_count} de {coverage.data.planned_count} já em aulas publicadas</span>}
+        >
+          <ul className="rp-skills" data-testid="coverage-planned">
+            {planned.map((skill) => (
+              <li key={skill.code} className="rp-skill">
+                <span className="rp-skill__code">{skill.code}</span>
+                <span className="rp-skill__desc">{skill.description || 'Habilidade'} · {skill.period}</span>
+                <Tag tone={skill.covered ? 'positive' : 'warning'}>{skill.covered ? 'Coberta' : 'Pendente'}</Tag>
               </li>
             ))}
           </ul>
-        </div>
+        </SectionCard>
       )}
-    </section>
+    </>
   )
 }
