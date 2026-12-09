@@ -147,3 +147,42 @@ export function activityEvidenceNote(a) {
   if (a.evidence_before > 0) return 'Corrigida antes da intervenção: fica fora do depois'
   return ''
 }
+
+/** Tom da situação/resultado → selo do padrão (pe-tag). */
+export function tagTone(tone) {
+  return { ok: 'positive', info: 'primary', warn: 'warning', neg: 'negative' }[tone] ?? 'neutral'
+}
+
+/** Quantos alunos já têm resultado depois da abertura. */
+export function resultCount(it) {
+  const seen = new Set()
+  for (const ch of it?.comparison?.changes ?? []) {
+    if (ch.outcome && ch.outcome !== 'no_evidence') seen.add(ch.student_id)
+  }
+  return seen.size
+}
+
+/**
+ * Em que ponto do ciclo a intervenção está (alunos → atividade → resultado
+ * → conclusão), para a tela mostrar o próximo passo em vez de a pessoa
+ * descobrir rolando a página:
+ * - closed: concluída ou cancelada;
+ * - activity: em andamento e sem atividade que meça o depois;
+ * - waiting: tem atividade que pode medir o depois, ainda sem nota;
+ * - result: já há resultado para avaliar e concluir.
+ */
+export function nextStep(it) {
+  if (!it || it.status !== 'active') return 'closed'
+  if (resultCount(it) > 0) return 'result'
+  return (it.activities ?? []).some(measuresAfter) ? 'waiting' : 'activity'
+}
+
+/**
+ * A atividade ainda pode dar resultado de "depois"? Não, se sumiu ou se só
+ * tem notas de antes da abertura: esperar a correção dela seria esperar algo
+ * que não vem. Sem nota nenhuma ainda (rascunho, aplicada), pode.
+ */
+export function measuresAfter(a) {
+  if (!a || a.missing) return false
+  return (a.evidence_after ?? 0) > 0 || !((a.evidence_before ?? 0) > 0)
+}

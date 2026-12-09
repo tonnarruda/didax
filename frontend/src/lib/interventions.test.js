@@ -86,3 +86,32 @@ test('atividade corrigida antes da abertura fica fora do depois', () => {
   assert.equal(activityEvidenceNote({ status: 'published', evidence_after: 2, evidence_before: 0 }), '2 alunos com nota depois da abertura')
   assert.equal(activityEvidenceNote({ status: 'draft', evidence_after: 0, evidence_before: 0 }), '')
 })
+
+import { measuresAfter, nextStep, resultCount, tagTone } from './interventions.js'
+
+test('nextStep segue o ciclo: atividade, aguardando, resultado, encerrada', () => {
+  const base = { status: 'active', activities: [], comparison: { changes: [] } }
+  assert.equal(nextStep(base), 'activity')
+  const withAct = { ...base, activities: [{ id: 'a' }], comparison: { changes: [{ student_id: 's1', outcome: 'no_evidence' }] } }
+  assert.equal(nextStep(withAct), 'waiting')
+  const withResult = { ...withAct, comparison: { changes: [{ student_id: 's1', outcome: 'improving' }, { student_id: 's1', outcome: 'reached' }, { student_id: 's2', outcome: 'no_evidence' }] } }
+  assert.equal(nextStep(withResult), 'result')
+  assert.equal(resultCount(withResult), 1)
+  assert.equal(nextStep({ ...withResult, status: 'done' }), 'closed')
+  assert.equal(nextStep(null), 'closed')
+})
+
+test('atividade corrigida só antes da abertura não deixa a intervenção "aguardando"', () => {
+  const base = { status: 'active', comparison: { changes: [] } }
+  assert.equal(nextStep({ ...base, activities: [{ id: 'a', evidence_before: 50, evidence_after: 0 }] }), 'activity')
+  assert.equal(nextStep({ ...base, activities: [{ id: 'a', missing: true }] }), 'activity')
+  assert.equal(nextStep({ ...base, activities: [{ id: 'a', evidence_before: 50 }, { id: 'b' }] }), 'waiting')
+  assert.equal(measuresAfter({ evidence_before: 3, evidence_after: 1 }), true)
+  assert.equal(measuresAfter({ status: 'draft' }), true)
+})
+
+test('tagTone traduz os tons para os selos do padrão', () => {
+  assert.equal(tagTone('ok'), 'positive')
+  assert.equal(tagTone('neg'), 'negative')
+  assert.equal(tagTone('muted'), 'neutral')
+})

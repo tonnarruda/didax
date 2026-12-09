@@ -4,27 +4,36 @@ import { Link, useParams } from 'react-router-dom'
 import * as assessments from '../api/assessments.js'
 import { getIntervention, linkActivity, unlinkActivity, updateIntervention } from '../api/interventions.js'
 import { useConfirm } from '../components/Confirm.jsx'
-import { IconChevronLeft, IconSparkles } from '../components/icons/Icons.jsx'
-import { PanelEmpty, PanelError, PanelLoading } from '../components/PanelState.jsx'
+import { IconChevronDown, IconSparkles } from '../components/icons/Icons.jsx'
+import { Button, SectionCard, Tag } from '../components/planEditor/PlanEditorParts.jsx'
 import RecoveryDialog from '../components/RecoveryDialog.jsx'
-import { Banner, Spinner, StatusBadge } from '../components/ui.jsx'
+import { Banner, Menu, Spinner } from '../components/ui.jsx'
 import { useAsync } from '../hooks/useAsync.js'
 import { useAuth } from '../hooks/useAuth.jsx'
 import { useRole } from '../hooks/useRole.jsx'
 import { CONFIDENCE } from '../lib/diagnosis.js'
+import { assessmentStatus } from '../lib/planStatus.js'
 import {
-  activityEvidenceNote, activityProgress, baselineRows, comparisonRows, interventionDates, interventionStatus, outcomeInfo, skillSummaryText,
+  activityEvidenceNote, activityProgress, baselineRows, comparisonRows, interventionDates, interventionStatus, nextStep, outcomeInfo,
+  resultCount, skillSummaryText, tagTone,
 } from '../lib/interventions.js'
 import './ModulePages.css'
+import './PlanEditorPage.css'
+import './PlansListPage.css'
 import './InterventionsPage.css'
 
 const MAX_NOTES = 2000
+// Alunos à vista antes de "mostrar todos": a lista inteira (50) empurrava
+// atividades e anotações para o fim da página.
+const STUDENTS_FIRST = 8
 
 /**
- * Uma intervenção pedagógica (F2-08): o diagnóstico que a motivou (a foto,
- * que não muda), os alunos, as atividades com o andamento, as anotações e a
- * situação. Quem conduz (can_manage) edita, liga atividades e conclui; os
- * outros acompanham.
+ * Uma intervenção pedagógica (F2-08), organizada pelo ciclo: alunos →
+ * atividade → resultado → conclusão. O topo diz em que etapa ela está e o
+ * que fazer agora; os alunos aparecem uma vez só (antes da atividade, a foto
+ * de origem; depois, antes, depois e resultado); atividades e anotações, que
+ * é onde se trabalha, ficam na coluna ao lado. Quem conduz (can_manage)
+ * edita, liga atividades e conclui; os outros acompanham.
  */
 export default function InterventionPage() {
   const { id } = useParams()
@@ -56,8 +65,21 @@ export default function InterventionPage() {
     !(it?.activities ?? []).some((x) => x.id === a.id) && a.status !== 'trashed' &&
     (a.items ?? []).some((q) => (q.skill_codes ?? []).some((c) => it?.skill_codes?.includes(c))))
 
-  if (loading && !it) return <section className="card module-card"><PanelLoading rows={6} /></section>
-  if (error && !it) return <section className="card module-card"><PanelError error={error} onRetry={reload} /></section>
+  if (loading && !it) return <div className="pe iv"><p role="status" className="pe-loading"><Spinner /> Carregando a intervenção…</p></div>
+  if (error && !it) {
+    return (
+      <div className="pe iv">
+        <div className="pe-fail">
+          <h1 className="pe-fail__title">Não foi possível abrir a intervenção</h1>
+          <p className="pe-fail__text">{error.userMessage || 'Ela pode ter sido removida ou o link está incompleto.'}</p>
+          <div className="pe-head__actions">
+            <Link className="pe-btn pe-btn--secondary" to={href('/intervencoes')}>Voltar às intervenções</Link>
+            <Button onClick={reload}>Tentar de novo</Button>
+          </div>
+        </div>
+      </div>
+    )
+  }
   if (!it) return null
 
   const run = async (fn, ok) => {
@@ -84,133 +106,110 @@ export default function InterventionPage() {
     if (ok) run(() => updateIntervention(it.id, { status }), `Intervenção ${interventionStatus(status).label.toLowerCase()}.`)
   }
   const st = interventionStatus(it.status)
-  const rows = baselineRows(it)
+  const step = nextStep(it)
   const canRecover = manage && active && user?.role === 'professor'
+  const linkAct = () => run(() => linkActivity(it.id, linkId), 'Atividade ligada.').then(() => setLinkId(''))
 
   return (
-    <div className="module-page">
-      <header className="page-head">
-        <div className="module-actions">
-          <Link className="class-detail__back" to={href('/intervencoes')} aria-label="Voltar"><IconChevronLeft /></Link>
-          <div>
-            <h1 className="page-head__title">{it.title}</h1>
-            <p className="page-head__subtitle">
-              <span className={`itv-status itv-status--${st.tone}`} data-testid="itv-status">{st.label}</span>{' '}
-              {interventionDates(it)}
-            </p>
+    <div className="pe iv">
+      <nav aria-label="Caminho" className="pe-crumbs">
+        <Link to={href('/intervencoes')}>Intervenções</Link> /{' '}
+        <span className="pe-crumbs__here">{(it.skill_codes ?? []).join(', ') || 'Intervenção'}</span>
+      </nav>
+
+      <header className="pe-head">
+        <div className="pe-head__main">
+          <h1 className="iv-title">{it.title}</h1>
+          <div className="pe-head__meta" data-testid="itv-summary">
+            <span>{[it.class_name, it.subject, (it.skill_codes ?? []).join(', '), it.responsible_name ? `Responsável: ${it.responsible_name}` : ''].filter(Boolean).join(' · ')}</span>
+            <Tag tone={tagTone(st.tone)}><span data-testid="itv-status">{st.label}</span></Tag>
           </div>
+          <p className="iv-dates">{interventionDates(it)}</p>
         </div>
         {manage && (
-          <div className="module-actions">
+          <div className="pe-head__actions">
             {active ? (
               <>
-                <button type="button" className="btn btn--ghost" disabled={busy} onClick={() => setStatus('canceled', 'Cancelar')}>Cancelar intervenção</button>
-                <button type="button" className="btn btn--primary" disabled={busy} onClick={() => setStatus('done', 'Concluir')}>Concluir</button>
+                {step === 'result' && <Button disabled={busy} onClick={() => setStatus('done', 'Concluir')}>Concluir</Button>}
+                <Menu label="Mais ações da intervenção" items={[
+                  { label: 'Concluir', hidden: step === 'result', onSelect: () => setStatus('done', 'Concluir') },
+                  { label: 'Cancelar intervenção', danger: true, onSelect: () => setStatus('canceled', 'Cancelar') },
+                ]} />
               </>
             ) : (
-              <button type="button" className="btn btn--ghost" disabled={busy} onClick={() => setStatus('active', 'Reabrir')}>Reabrir</button>
+              <Button variant="secondary" disabled={busy} onClick={() => setStatus('active', 'Reabrir')}>Reabrir</Button>
             )}
           </div>
         )}
       </header>
       {feedback && <Banner tone={feedback.tone} onClose={() => setFeedback(null)}>{feedback.text}</Banner>}
+      {!manage && <p className="iv-dates">Você acompanha esta intervenção. Quem conduz é o responsável, quem registrou e a coordenação.</p>}
 
-      <div className="itv-sections">
-        <section className="card module-card itv-card itv-wide" aria-label="Resumo">
-          <p className="itv-sub" data-testid="itv-summary">
-            {[it.class_name, it.subject, it.skill_codes.join(', '), it.responsible_name ? `Responsável: ${it.responsible_name}` : ''].filter(Boolean).join(' • ')}
-          </p>
-          {!manage && <p className="itv-sub">Você acompanha esta intervenção. Quem conduz é o responsável, quem registrou e a coordenação.</p>}
-        </section>
+      <NextStep it={it} step={step} manage={manage} canRecover={canRecover} busy={busy}
+        onRecover={() => setRecovering(true)} options={options} linkId={linkId} setLinkId={setLinkId} onLink={linkAct} linkLoading={linkable.loading} />
 
-        <section className="card module-card itv-card" aria-label="Diagnóstico de origem" data-testid="itv-baseline">
-          <h2 className="module-section-title">Diagnóstico de origem</h2>
-          <p className="itv-sub">
-            Como cada aluno estava quando a intervenção foi aberta{it.baseline?.diagnosed_at ? ` (${new Date(it.baseline.diagnosed_at).toLocaleDateString('pt-BR')})` : ''}.
-            Esta foto não muda, mesmo que as notas sejam corrigidas depois.
-          </p>
-          <ul className="itv-rows">
-            {rows.map((r) => (
-              <li key={r.id}>
-                <span className="itv-rows__name">{r.name}</span>
-                <span className="itv-rows__detail">{r.skills.join('; ')}</span>
-              </li>
-            ))}
-          </ul>
-          {it.baseline?.students?.[0]?.confidence && (
-            <p className="itv-sub">Confiança do diagnóstico: {[...new Set(it.baseline.students.map((s) => CONFIDENCE[s.confidence] ?? s.confidence))].join(', ')}.</p>
-          )}
-        </section>
+      <div className="iv-workspace">
+        <div className="iv-main">
+          <Students it={it} />
+        </div>
 
-        <section className="card module-card itv-card" aria-label="Atividades" data-testid="itv-activities">
-          <h2 className="module-section-title">Atividades</h2>
-          {it.activities.length === 0 ? (
-            <PanelEmpty message="Nenhuma atividade ainda. Gere uma recuperação ou ligue uma avaliação da turma." />
-          ) : (
-            <ul className="itv-rows">
-              {it.activities.map((a) => (
-                <li key={a.id} className="itv-act">
-                  <span className="itv-act__main">
-                    <span className="itv-rows__name">
-                      {a.missing ? 'Atividade removida' : <Link to={href(`/avaliacoes/${a.id}`)}>{a.title}</Link>}{' '}
-                      {!a.missing && <StatusBadge status={a.status} />}
-                    </span>
-                    <span className="itv-rows__detail">{activityProgress(a)}</span>
-                    {activityEvidenceNote(a) && <span className="itv-rows__detail itv-evidence">{activityEvidenceNote(a)}</span>}
-                  </span>
-                  <span className="itv-actions">
-                    {manage && active && (
-                      <button type="button" className="btn btn--ghost" disabled={busy}
-                        onClick={() => run(() => unlinkActivity(it.id, a.id), 'Atividade desligada. Ela continua em Avaliações.')}>
-                        Desligar
-                      </button>
-                    )}
-                  </span>
-                </li>
-              ))}
-            </ul>
-          )}
-          {manage && active && (
-            <div className="itv-actions">
-              {canRecover && (
-                <button type="button" className="btn btn--ai" disabled={busy} onClick={() => setRecovering(true)} data-testid="itv-recovery-btn">
-                  <IconSparkles /> Gerar recuperação
-                </button>
+        <aside className="iv-aside" aria-label="Atividades e anotações">
+          <SectionCard title={`Atividades (${it.activities.length})`}>
+            <div data-testid="itv-activities">
+              {it.activities.length === 0 ? (
+                <p className="iv-muted">Nenhuma atividade ainda.</p>
+              ) : (
+                <ul className="iv-acts">
+                  {it.activities.map((a) => {
+                    const s = assessmentStatus(a)
+                    return (
+                      <li key={a.id} className="iv-act">
+                        <span className="iv-act__name">
+                          {a.missing ? 'Atividade removida' : <Link to={href(`/avaliacoes/${a.id}`)}>{a.title}</Link>}
+                          {!a.missing && <Tag tone={s.tone}>{s.label}</Tag>}
+                        </span>
+                        <span className="iv-muted">{activityProgress(a)}</span>
+                        {activityEvidenceNote(a) && <span className="iv-muted iv-evidence">{activityEvidenceNote(a)}</span>}
+                        {manage && active && (
+                          <button type="button" className="iv-unlink" disabled={busy}
+                            onClick={() => run(() => unlinkActivity(it.id, a.id), 'Atividade desligada. Ela continua em Avaliações.')}>
+                            Desligar
+                          </button>
+                        )}
+                      </li>
+                    )
+                  })}
+                </ul>
               )}
-              <div className="itv-link">
-                <select className="module-select" aria-label="Avaliação da turma para ligar" value={linkId} onChange={(e) => setLinkId(e.target.value)} disabled={busy || linkable.loading}>
-                  <option value="">{options.length ? 'Ligar uma avaliação da turma…' : 'Nenhuma avaliação da turma para ligar'}</option>
-                  {options.map((a) => <option key={a.id} value={a.id}>{a.title}</option>)}
-                </select>
-                <button type="button" className="btn btn--ghost" disabled={busy || !linkId}
-                  onClick={() => run(() => linkActivity(it.id, linkId), 'Atividade ligada.').then(() => setLinkId(''))}>
-                  Ligar
-                </button>
-              </div>
+              {manage && active && it.activities.length > 0 && (
+                <div className="iv-add">
+                  {canRecover && (
+                    <Button variant="secondary" disabled={busy} onClick={() => setRecovering(true)} data-testid="itv-recovery-btn">
+                      <IconSparkles /> Gerar outra recuperação
+                    </Button>
+                  )}
+                  <LinkPicker options={options} linkId={linkId} setLinkId={setLinkId} onLink={linkAct} busy={busy} loading={linkable.loading} />
+                </div>
+              )}
             </div>
-          )}
-        </section>
+          </SectionCard>
 
-        <Comparison it={it} />
-
-        <section className="card module-card itv-card itv-wide itv-notes" aria-label="Anotações">
-          <h2 className="module-section-title">O que está sendo feito</h2>
-          {manage ? (
-            <>
-              <textarea className="module-textarea" maxLength={MAX_NOTES} value={notes} onChange={(e) => setNotes(e.target.value)} disabled={busy}
-                aria-label="Anotações da intervenção" placeholder="Ex.: reforço às terças; agrupamento por mesas; retomar em 3 semanas." />
-              <div className="itv-actions">
-                <span className="itv-sub">{notes.length}/{MAX_NOTES}. Não registre saúde, família ou religião sem necessidade pedagógica.</span>
-                <button type="button" className="btn btn--primary" disabled={busy || notes === (it.notes ?? '')}
+          <SectionCard title="O que está sendo feito">
+            {manage ? (
+              <div className="iv-notes">
+                <textarea className="pe-textarea" rows="5" maxLength={MAX_NOTES} value={notes} onChange={(e) => setNotes(e.target.value)} disabled={busy}
+                  aria-label="Anotações da intervenção" placeholder="Ex.: reforço às terças; agrupamento por mesas; retomar em 3 semanas." />
+                <p className="iv-muted">{notes.length}/{MAX_NOTES}. Não registre saúde, família ou religião sem necessidade pedagógica.</p>
+                <Button variant="secondary" disabled={busy || notes === (it.notes ?? '')}
                   onClick={() => run(() => updateIntervention(it.id, { notes }), 'Anotações salvas.')}>
-                  {busy ? <Spinner /> : null} Salvar
-                </button>
+                  {busy ? <Spinner /> : null} Salvar anotações
+                </Button>
               </div>
-            </>
-          ) : (
-            <p className="itv-notes__text">{it.notes || 'Sem anotações.'}</p>
-          )}
-        </section>
+            ) : (
+              <p className="iv-notes__text">{it.notes || 'Sem anotações.'}</p>
+            )}
+          </SectionCard>
+        </aside>
       </div>
 
       {recovering && (
@@ -221,72 +220,173 @@ export default function InterventionPage() {
   )
 }
 
-/**
- * Antes e depois (F2-09, PRD §7.4). O antes é a foto de origem; o depois,
- * as notas das atividades da intervenção corrigidas depois da abertura.
- * Uma melhora isolada não conta: "Atingiu o critério" pede a evidência
- * mínima dos critérios da escola.
- */
-function Comparison({ it }) {
-  const cmp = it.comparison
-  if (!cmp) return null
-  const rows = comparisonRows(it)
-  // Uma habilidade só: a coluna repetiria o mesmo código em todas as linhas
-  // e empurraria o Resultado para fora da tela estreita.
-  const manySkills = new Set(rows.map((r) => r.skill)).size > 1
-  const crit = it.baseline?.criteria
-  const when = it.compared_at ? new Date(it.compared_at).toLocaleDateString('pt-BR') : ''
+/** Ligar uma avaliação da turma que trabalha a habilidade. */
+function LinkPicker({ options, linkId, setLinkId, onLink, busy, loading }) {
   return (
-    <section className="card module-card itv-card itv-wide" aria-label="Antes e depois" data-testid="itv-comparison">
-      <h2 className="module-section-title">Antes e depois</h2>
-      <p className="itv-sub">
-        {it.frozen
-          ? `Resultado registrado na conclusão (${when}). Notas corrigidas depois não mudam este registro.`
-          : 'Calculado agora com as atividades da intervenção corrigidas depois da abertura.'}
-        {crit && ` Só conta como superada com pelo menos ${crit.min_questions} questões em ${crit.min_assessments} avaliações depois; uma melhora isolada não basta.`}
-      </p>
-      {cmp.skills.map((s) => (
-        <p key={s.skill_code} className="itv-summary" data-testid="itv-skill-summary">
-          <strong>{s.skill_code}</strong> · {skillSummaryText(s)}
-        </p>
-      ))}
-      {rows.length === 0 ? (
-        <PanelEmpty message="Nenhum aluno para comparar." />
-      ) : (
-        <div className="reports-table__wrap">
-          <table className="reports-table itv-table" data-testid="itv-comparison-table">
-            <thead>
-              <tr>
-                <th scope="col">Aluno</th>
-                {manySkills && <th scope="col">Habilidade</th>}
-                <th scope="col">Antes</th>
-                <th scope="col">Depois</th>
-                <th scope="col">Resultado</th>
-              </tr>
-            </thead>
-            <tbody>
-              {rows.map((r) => {
-                const o = outcomeInfo(r.outcome)
-                return (
-                  <tr key={r.key}>
-                    <th scope="row">{r.name}</th>
-                    {manySkills && <td data-label="Habilidade">{r.skill}</td>}
-                    <td data-label="Antes">{r.before}</td>
-                    <td data-label="Depois">
-                      {r.after}{r.delta && <span className="itv-rows__detail"> ({r.delta})</span>}
-                      {r.afterEvidence && <span className="itv-rows__detail itv-missing">{r.afterEvidence}</span>}
-                    </td>
-                    <td data-label="Resultado">
-                      <span className={`itv-status itv-status--${o.tone}`}>{o.label}</span>
-                      {r.missing && <span className="itv-rows__detail itv-missing">{r.missing}</span>}
-                    </td>
-                  </tr>
-                )
-              })}
-            </tbody>
-          </table>
+    <div className="iv-link">
+      <div className="pe-select-wrap">
+        <select className="pe-select" aria-label="Avaliação da turma para ligar" value={linkId} onChange={(e) => setLinkId(e.target.value)} disabled={busy || loading}>
+          <option value="">{loading ? 'Carregando avaliações…' : options.length ? 'Ligar uma avaliação da turma…' : 'Nenhuma avaliação da turma com esta habilidade'}</option>
+          {options.map((a) => <option key={a.id} value={a.id}>{a.title}</option>)}
+        </select>
+        <IconChevronDown className="pe-select-wrap__icon" aria-hidden="true" />
+      </div>
+      <Button variant="secondary" disabled={busy || !linkId} onClick={onLink}>Ligar</Button>
+    </div>
+  )
+}
+
+/**
+ * O próximo passo do ciclo, no topo: sem atividade, pôr uma em andamento;
+ * com atividade, aguardar a correção; com resultado, avaliar e concluir.
+ */
+function NextStep({ it, step, manage, canRecover, busy, onRecover, options, linkId, setLinkId, onLink, linkLoading }) {
+  const steps = [
+    { id: 'students', label: `${it.students?.length ?? 0} alunos` },
+    { id: 'activity', label: 'Atividade' },
+    { id: 'waiting', label: 'Correção' },
+    { id: 'result', label: 'Resultado' },
+  ]
+  const order = { activity: 1, waiting: 2, result: 3, closed: 4 }
+  const at = order[step] ?? 4
+  const results = resultCount(it)
+  const stale = (it.activities ?? []).length > 0
+  const staleNote = stale ? 'A atividade ligada já tinha sido corrigida antes da abertura e não mede o depois. ' : ''
+  const copy = {
+    activity: {
+      title: stale ? 'Próximo passo: pôr uma atividade nova em andamento' : 'Próximo passo: pôr uma atividade em andamento',
+      text: staleNote + (manage
+        ? canRecover
+          ? 'Gere uma recuperação só para estes alunos ou ligue uma avaliação da turma que trabalhe a habilidade. O resultado vem das atividades corrigidas depois de hoje.'
+          : 'Ligue uma avaliação da turma que trabalhe a habilidade, ou peça ao professor para gerar uma recuperação. O resultado vem das atividades corrigidas depois de hoje.'
+        : stale ? 'O resultado aparece quando houver atividade corrigida depois da abertura.' : 'A intervenção ainda não tem atividade. O resultado aparece quando houver atividade corrigida.'),
+    },
+    waiting: {
+      title: 'Aguardando a correção da atividade',
+      text: 'O resultado aparece quando a atividade for corrigida. Corrija em Correções e volte aqui para ver quem avançou.',
+    },
+    result: {
+      title: `${results} de ${it.students?.length ?? 0} alunos já têm resultado`,
+      text: 'Confira abaixo quem atingiu o critério. Quando a intervenção terminar, conclua para registrar o resultado.',
+    },
+    closed: {
+      title: `Intervenção ${interventionStatus(it.status).label.toLowerCase()}`,
+      text: it.frozen ? 'O resultado ficou registrado na conclusão e não muda com notas corrigidas depois.' : 'Dá para reabrir se for retomar.',
+    },
+  }[step]
+  return (
+    <section className={`pe-card iv-next iv-next--${step}`} aria-label="Próximo passo" data-testid="itv-next">
+      <ol className="iv-steps" aria-label="Etapas da intervenção">
+        {steps.map((s, i) => (
+          <li key={s.id} className={`iv-steps__item${i < at ? ' is-done' : ''}${i === at ? ' is-on' : ''}`} aria-current={i === at ? 'step' : undefined}>
+            <span className="iv-steps__dot" aria-hidden="true">{i < at ? '✓' : i + 1}</span>
+            {s.label}
+          </li>
+        ))}
+      </ol>
+      <div className="iv-next__body">
+        <p className="iv-next__title">{copy.title}</p>
+        <p className="iv-next__text">{copy.text}</p>
+      </div>
+      {step === 'activity' && manage && (
+        <div className="iv-next__actions">
+          {canRecover && (
+            <Button disabled={busy} onClick={onRecover} data-testid="itv-recovery-btn">
+              <IconSparkles /> Gerar recuperação para estes alunos
+            </Button>
+          )}
+          <LinkPicker options={options} linkId={linkId} setLinkId={setLinkId} onLink={onLink} busy={busy} loading={linkLoading} />
         </div>
       )}
     </section>
+  )
+}
+
+/**
+ * Os alunos, uma vez só. Sem resultado depois da abertura, a situação de
+ * origem (a foto que não muda); com resultado, antes, depois e o resultado.
+ */
+function Students({ it }) {
+  const [all, setAll] = useState(false)
+  const cmp = it.comparison
+  const rows = comparisonRows(it)
+  const hasResult = resultCount(it) > 0
+  const base = baselineRows(it)
+  const crit = it.baseline?.criteria
+  const total = hasResult ? rows.length : base.length
+  const manySkills = new Set(rows.map((r) => r.skill)).size > 1
+  const when = it.compared_at ? new Date(it.compared_at).toLocaleDateString('pt-BR') : ''
+
+  return (
+    <SectionCard title={hasResult ? 'Antes e depois' : `Alunos (${base.length})`}>
+      <div data-testid={hasResult ? 'itv-comparison' : 'itv-baseline'}>
+        {hasResult ? (
+          <>
+            <p className="iv-muted">
+              {it.frozen
+                ? `Resultado registrado na conclusão (${when}). Notas corrigidas depois não mudam este registro.`
+                : 'Calculado agora com as atividades da intervenção corrigidas depois da abertura.'}
+              {crit && ` Só conta como superada com pelo menos ${crit.min_questions} questões em ${crit.min_assessments} avaliações depois; uma melhora isolada não basta.`}
+            </p>
+            {cmp?.skills?.map((s) => (
+              <p key={s.skill_code} className="iv-summary" data-testid="itv-skill-summary"><strong>{s.skill_code}</strong> · {skillSummaryText(s)}</p>
+            ))}
+            <div className="reports-table__wrap">
+              <table className="reports-table itv-table iv-table" data-testid="itv-comparison-table">
+                <thead>
+                  <tr>
+                    <th scope="col">Aluno</th>
+                    {manySkills && <th scope="col">Habilidade</th>}
+                    <th scope="col">Antes</th>
+                    <th scope="col">Depois</th>
+                    <th scope="col">Resultado</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {(all ? rows : rows.slice(0, STUDENTS_FIRST)).map((r) => {
+                    const o = outcomeInfo(r.outcome)
+                    return (
+                      <tr key={r.key}>
+                        <th scope="row">{r.name}</th>
+                        {manySkills && <td data-label="Habilidade">{r.skill}</td>}
+                        <td data-label="Antes">{r.before}</td>
+                        <td data-label="Depois">
+                          {r.after}{r.delta && <span className="iv-muted"> ({r.delta})</span>}
+                          {r.afterEvidence && <span className="iv-muted iv-block">{r.afterEvidence}</span>}
+                        </td>
+                        <td data-label="Resultado">
+                          <Tag tone={tagTone(o.tone)}>{o.label}</Tag>
+                          {r.missing && <span className="iv-muted iv-block">{r.missing}</span>}
+                        </td>
+                      </tr>
+                    )
+                  })}
+                </tbody>
+              </table>
+            </div>
+          </>
+        ) : (
+          <>
+            <p className="iv-muted">
+              Como cada aluno estava quando a intervenção foi aberta{it.baseline?.diagnosed_at ? ` (${new Date(it.baseline.diagnosed_at).toLocaleDateString('pt-BR')})` : ''}. Esta foto não muda.
+              {it.baseline?.students?.[0]?.confidence && ` Confiança do diagnóstico: ${[...new Set(it.baseline.students.map((s) => CONFIDENCE[s.confidence] ?? s.confidence))].join(', ')}.`}
+            </p>
+            <ul className="iv-rows">
+              {(all ? base : base.slice(0, STUDENTS_FIRST)).map((r) => (
+                <li key={r.id}>
+                  <span className="iv-rows__name">{r.name}</span>
+                  <span className="iv-muted">{r.skills.join('; ')}</span>
+                </li>
+              ))}
+            </ul>
+          </>
+        )}
+        {total > STUDENTS_FIRST && (
+          <button type="button" className="rp-more" aria-expanded={all} onClick={() => setAll((v) => !v)}>
+            {all ? 'Mostrar menos' : `Mostrar todos os ${total} alunos`}
+          </button>
+        )}
+      </div>
+    </SectionCard>
   )
 }
