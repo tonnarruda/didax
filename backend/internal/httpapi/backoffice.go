@@ -373,6 +373,8 @@ func (s *Server) boUpdateSchool(w http.ResponseWriter, r *http.Request) {
 func (s *Server) boSchoolStatus(status school.Status) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		sc, err := s.backoffice.SetSchoolStatus(r.Context(), r.PathValue("id"), status)
+		// Invalida mesmo com erro: a auditoria pode falhar depois da gravação.
+		s.schoolGate.Invalidate(r.PathValue("id"))
 		if err != nil {
 			s.writeError(w, r, err)
 			return

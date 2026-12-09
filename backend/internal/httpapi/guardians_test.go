@@ -4,9 +4,8 @@ import (
 	"context"
 	"encoding/json"
 	"net/http"
-	"os"
-	"path/filepath"
 	"regexp"
+	"sort"
 	"strings"
 	"testing"
 	"time"
@@ -56,25 +55,17 @@ var (
 	guardianH = map[string]string{httpapi.HeaderUser: "usr_resp", httpapi.HeaderName: "Resp", httpapi.HeaderRole: "responsavel", httpapi.HeaderTenant: "sch_a"}
 )
 
-// routes lê as rotas autenticadas do código (authed.HandleFunc), para o
-// teste não depender de alguém lembrar de listar uma rota nova.
-func routes(t *testing.T) [][2]string {
+// routes lê as rotas autenticadas registradas no servidor (s.route, SPEC-022
+// MD-12), para o teste não depender de alguém lembrar de listar uma rota nova.
+func routes(t *testing.T, a *api) [][2]string {
 	t.Helper()
-	files, _ := filepath.Glob("*.go")
-	re := regexp.MustCompile(`authed\.HandleFunc\("([A-Z]+) (/[^"]+)"`)
-	var out [][2]string
-	for _, f := range files {
-		if strings.HasSuffix(f, "_test.go") {
-			continue
-		}
-		b, err := os.ReadFile(f)
-		if err != nil {
-			t.Fatal(err)
-		}
-		for _, m := range re.FindAllStringSubmatch(string(b), -1) {
-			out = append(out, [2]string{m[1], m[2]})
-		}
+	owners := a.srv.RouteOwners()
+	out := make([][2]string, 0, len(owners))
+	for pattern := range owners {
+		method, path, _ := strings.Cut(pattern, " ")
+		out = append(out, [2]string{method, path})
 	}
+	sort.Slice(out, func(i, j int) bool { return out[i][1]+out[i][0] < out[j][1]+out[j][0] })
 	if len(out) < 150 {
 		t.Fatalf("rotas lidas: %d", len(out))
 	}
@@ -88,7 +79,7 @@ func TestGuardianReachesOnlyThePortal(t *testing.T) {
 	a := guardianAPI(t)
 	param := regexp.MustCompile(`\{[^}]+\}`)
 	allowed := 0
-	for _, r := range routes(t) {
+	for _, r := range routes(t, a) {
 		path := param.ReplaceAllString(r[1], "x")
 		rec := a.doAs(r[0], path, map[string]any{}, guardianH)
 		forbidden := rec.Code == http.StatusForbidden && strings.Contains(rec.Body.String(), "só ao portal")
