@@ -8,9 +8,11 @@ import ImportScansModal from '../components/ImportScansModal.jsx'
 import ScanSheetsModal from '../components/ScanSheetsModal.jsx'
 import Pagination from '../components/Pagination.jsx'
 import QuestionCard from '../components/QuestionCard.jsx'
-import { IconAssessment, IconDownload, IconSearch, IconSparkles } from '../components/icons/Icons.jsx'
-import { PanelEmpty, PanelError, PanelLoading } from '../components/PanelState.jsx'
-import { Banner, Field, Modal, Spinner } from '../components/ui.jsx'
+import { IconCorrections, IconDownload, IconSparkles } from '../components/icons/Icons.jsx'
+import { PanelLoading } from '../components/PanelState.jsx'
+import { Banner, Field, FilterSelect, Modal, Spinner } from '../components/ui.jsx'
+import { Tag } from '../components/planEditor/PlanEditorParts.jsx'
+import { Tabs } from '../components/Tabs.jsx'
 import { useAsync } from '../hooks/useAsync.js'
 import { usePagination } from '../hooks/usePagination.js'
 import { useRole } from '../hooks/useRole.jsx'
@@ -19,8 +21,17 @@ import { itemMax, legacyOpenTotal, openPointsFromScores, openPointsPayload, poin
 import { distinctMessages } from '../lib/scanBatches.js'
 import './ModulePages.css'
 import './CorrectionsPage.css'
+import './PlanEditorPage.css'
+import './PlansListPage.css'
+import './AssessmentsListPage.css'
 import { useAIBlocked, useCreditCheck } from '../hooks/useAICredits.jsx'
 import AICost from '../components/AICost.jsx'
+
+const STATUS_TABS = [
+  { id: 'todas', label: 'Todas', status: '' },
+  { id: 'pendentes', label: 'Pendentes', status: 'pending' },
+  { id: 'corrigidas', label: 'Corrigidas', status: 'graded' },
+]
 
 function answerText(answer) {
   return (answer?.text ?? answer?.Text ?? '').trim()
@@ -51,9 +62,21 @@ export default function CorrectionsPage() {
   const checkCredits = useCreditCheck()
   const { readOnly, isStudent, href } = useRole()
   const navigate = useNavigate()
-  const [params] = useSearchParams()
-  // ?avaliacao=: vindo do lote de folhas com QR, já filtra a avaliação.
-  const [filters, setFilters] = useState(() => ({ assessment_id: params.get('avaliacao') ?? '', class_id: '', status: '' }))
+  const [params, setParams] = useSearchParams()
+  // Filtros na URL. ?avaliacao= também é como o lote de folhas com QR chega
+  // aqui já filtrando a avaliação.
+  const filters = {
+    assessment_id: params.get('avaliacao') ?? '',
+    class_id: params.get('turma') ?? '',
+    status: STATUS_TABS.find((t) => t.id === params.get('situacao'))?.status ?? '',
+  }
+  const tab = STATUS_TABS.find((t) => t.status === filters.status)?.id ?? 'todas'
+  const setParam = (key) => (value) => {
+    const next = new URLSearchParams(params)
+    if (value) next.set(key, value)
+    else next.delete(key)
+    setParams(next, { replace: true })
+  }
   const [sheetsOpen, setSheetsOpen] = useState(false)
   const [selected, setSelected] = useState(null)
   const [feedback, setFeedback] = useState(null)
@@ -232,74 +255,138 @@ export default function CorrectionsPage() {
 
   const items = data?.items ?? []
   const pager = usePagination(items, `${filters.assessment_id}|${filters.class_id}|${filters.status}`)
+  const filtered = Boolean(filters.assessment_id || filters.class_id)
+  const assessmentOptions = (assessmentsData?.items ?? []).map((a) => ({ value: a.id, label: a.title }))
+  // A avaliação que veio pelo link (?avaliacao=) entra na lista mesmo se não
+  // estiver entre as publicadas carregadas.
+  if (filters.assessment_id && !assessmentOptions.some((o) => o.value === filters.assessment_id)) {
+    assessmentOptions.unshift({ value: filters.assessment_id, label: labelAssessment(filters.assessment_id) })
+  }
+  const classOptions = (classesData?.items ?? []).map((c) => ({ value: c.id, label: [c.name, c.subject].filter(Boolean).join(' · ') }))
+  const tabLabel = (t) => (isStudent ? { todas: 'Todas', pendentes: 'Aguardando correção', corrigidas: 'Corrigidas' }[t.id] : t.label)
+
   return (
-    <div className="module-page">
-      <header className="page-head">
-        <div>
-          <h1 className="page-head__title">{isStudent ? 'Minhas notas' : 'Correções'}</h1>
-          <p className="page-head__subtitle">
+    <div className="pe pl co">
+      <div className="pl-head">
+        <div className="pl-head__text">
+          <h1 className="pl-head__title">{isStudent ? 'Minhas notas' : 'Correções'}</h1>
+          <p className="pl-head__sub">
             {isStudent
               ? 'Veja suas provas enviadas e as devolutivas do professor.'
               : readOnly
                 ? 'Consulte as correções e devolutivas da escola.'
-                : 'Revise submissões, atribua notas e envie devolutivas.'}
+                : 'Revise as provas dos alunos, dê as notas e envie as devolutivas.'}
           </p>
         </div>
         {!readOnly && !isStudent && (
-          <div className="module-actions">
-            <button className="btn btn--ghost" type="button" onClick={() => setSheetsOpen(true)}>
+          <div className="al-create">
+            <button className="pe-btn pe-btn--secondary" type="button" onClick={() => setSheetsOpen(true)}>
               Ler folhas com QR
             </button>
             <AICost feature="correcao_scan" />
-            <button className="btn btn--primary" type="button" onClick={() => setImportOpen(true)} disabled={aiBlocked}>
+            <button className="pe-btn pe-btn--primary" type="button" onClick={() => setImportOpen(true)} disabled={aiBlocked}>
               <IconDownload /> Importar provas
             </button>
           </div>
         )}
-      </header>
-      <div className="module-toolbar">
-        <div className="plans__search"><IconSearch className="plans__search-icon" /><input className="plans__search-input" placeholder="ID da avaliação" value={filters.assessment_id} onChange={(e) => setFilters((value) => ({ ...value, assessment_id: e.target.value }))} /></div>
-        <input className="module-input" placeholder="ID da turma" value={filters.class_id} onChange={(e) => setFilters((value) => ({ ...value, class_id: e.target.value }))} />
-        <select className="module-select" value={filters.status} onChange={(e) => setFilters((value) => ({ ...value, status: e.target.value }))}><option value="">Todos os status</option><option value="pending">Pendente</option><option value="graded">Corrigida</option></select>
       </div>
+
       {feedback && <Banner tone={feedback.tone} onClose={() => setFeedback(null)}>{feedback.text}</Banner>}
-      {loading && <section className="card module-card"><PanelLoading rows={5} /></section>}
-      {!loading && error && <section className="card module-card"><PanelError error={error} onRetry={reload} /></section>}
-      {!loading && !error && items.length === 0 && <section className="card module-card"><PanelEmpty message="Nenhuma submissão encontrada." /></section>}
+
+      {!isStudent && (
+        <div className="pl-tools co-tools">
+          <div className="pl-filters">
+            <FilterSelect label="Avaliação" value={filters.assessment_id} options={assessmentOptions} onChange={setParam('avaliacao')} />
+            <FilterSelect label="Turma" value={filters.class_id} options={classOptions} onChange={setParam('turma')} />
+          </div>
+        </div>
+      )}
+
+      <div className="pl-tabs-row">
+        <Tabs
+          tabs={STATUS_TABS.map((t) => ({ id: t.id, label: tabLabel(t), count: t.id === tab && !loading ? items.length : undefined }))}
+          active={tab}
+          onChange={(id) => setParam('situacao')(id === 'todas' ? '' : id)}
+          idPrefix="correcoes"
+          label="Filtrar por situação"
+          panels={false}
+          className="pe-tabs pl-tabs"
+        />
+      </div>
+
+      {loading && (
+        <p role="status" className="pe-loading pl-loading">
+          <Spinner /> Carregando correções…
+        </p>
+      )}
+
+      {!loading && error && (
+        <Banner tone="error">
+          {error.userMessage || 'Não foi possível carregar as correções.'}{' '}
+          <button type="button" className="banner__inline" onClick={reload}>Tentar de novo</button>
+        </Banner>
+      )}
+
+      {!loading && !error && items.length === 0 && (
+        <div className="pl-empty">
+          <IconCorrections className="pl-empty__icon" />
+          <div className="pl-empty__text">
+            <h2 className="pl-empty__title">
+              {filtered ? 'Nenhuma prova com esses filtros'
+                : tab === 'pendentes' ? (isStudent ? 'Nenhuma prova aguardando correção' : 'Nenhuma prova para corrigir')
+                  : isStudent ? 'Você ainda não enviou provas' : 'Nenhuma prova enviada ainda'}
+            </h2>
+            <p className="pl-empty__desc">
+              {filtered ? 'Troque a avaliação ou a turma, ou limpe os filtros.'
+                : isStudent ? 'Quando você enviar uma prova, ela aparece aqui com a nota e a devolutiva do professor.'
+                  : tab === 'pendentes' ? 'Tudo corrigido por enquanto.'
+                    : 'As provas que os alunos enviarem aparecem aqui. Provas impressas entram por Ler folhas com QR ou Importar provas.'}
+            </p>
+          </div>
+          {filtered && (
+            <button type="button" className="pe-btn pe-btn--secondary" onClick={() => setParams(new URLSearchParams(), { replace: true })}>Limpar filtros</button>
+          )}
+        </div>
+      )}
+
       {!loading && !error && items.length > 0 && (
         <>
-        <ul className="module-list">
-          {pager.items.map((item) => {
-            const examTitle = labelAssessment(item.assessment_id)
-            const className = labelClass(item.class_id)
-            return (
-              <li className="module-list__item" key={item.id}>
-                <IconAssessment />
-                <div className="module-list__body">
-                  <button className="module-list__title" type="button" onClick={() => openGrade(item)}>
-                    {isStudent ? examTitle : item.student_name}
-                  </button>
-                  <p className="module-list__meta">
-                    {isStudent
-                      ? `${className}${item.status === 'graded' && item.score != null ? ` • Nota ${scoreLabel(item.score)}/10` : ''}`
-                      : `${examTitle} • ${className} • ${item.answers.length} ${item.answers.length === 1 ? 'resposta' : 'respostas'}${item.origin === 'import' ? ' • Importada' : ''}`}
-                  </p>
-                </div>
-                <span className="event-kind">{item.status === 'graded' ? `Corrigida${item.score !== null ? ` • Nota ${scoreLabel(item.score)}` : ''}` : 'Pendente'}</span>
-                <button className="btn btn--ghost" type="button" onClick={() => openGrade(item)}>
-                  {isStudent
-                    ? (item.status === 'graded' ? 'Ver prova corrigida' : 'Ver envio')
-                    : readOnly
-                      ? 'Ver prova'
-                      : item.status === 'graded' ? 'Revisar' : 'Corrigir'}
-                </button>
-              </li>
-            )
-          })}
-        </ul>
-        <Pagination pager={pager} noun={isStudent ? ['prova', 'provas'] : ['submissão', 'submissões']} label="Paginação das correções" />
+          <ul className="pl-grid">
+            {pager.items.map((item) => {
+              const examTitle = labelAssessment(item.assessment_id)
+              const className = labelClass(item.class_id)
+              const graded = item.status === 'graded'
+              const action = isStudent
+                ? (graded ? 'Ver prova corrigida' : 'Ver envio')
+                : readOnly ? 'Ver prova' : graded ? 'Revisar' : 'Corrigir'
+              const n = item.answers.length
+              const meta = isStudent
+                ? [className]
+                : [examTitle, className, `${n} ${n === 1 ? 'resposta' : 'respostas'}`, item.origin === 'import' ? 'Importada' : '']
+              return (
+                <li className="plan-card" key={item.id}>
+                  <div className="plan-card__top">
+                    <h2 className="plan-card__h">
+                      {/* O botão cobre o cartão inteiro (::after), como o link dos outros cartões. */}
+                      <button type="button" className="plan-card__link co-open" onClick={() => openGrade(item)} aria-label={`${action}: ${isStudent ? examTitle : item.student_name}`}>
+                        <span className="plan-card__title">{isStudent ? examTitle : item.student_name}</span>
+                      </button>
+                    </h2>
+                    <Tag tone={graded ? 'positive' : 'warning'}>{graded ? 'Corrigida' : 'Pendente'}</Tag>
+                  </div>
+                  <p className="plan-card__meta">{meta.filter(Boolean).join(' · ')}</p>
+                  <div className="plan-card__foot">
+                    <p className="co-score">{graded && item.score != null ? `Nota ${scoreLabel(item.score)}/10` : graded ? 'Sem nota' : 'Sem nota ainda'}</p>
+                    <span className={`co-action${graded ? '' : ' co-action--todo'}`} aria-hidden="true">{action}</span>
+                  </div>
+                </li>
+              )
+            })}
+          </ul>
+          <Pagination pager={pager} noun={isStudent ? ['prova', 'provas'] : ['prova', 'provas']} label="Paginação das correções" />
         </>
       )}
+
       {selected && (
         <CorrectionModal
           selected={selected}

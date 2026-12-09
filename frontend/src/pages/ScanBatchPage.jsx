@@ -4,13 +4,15 @@ import { Link, useNavigate, useParams } from 'react-router-dom'
 import * as assessmentsApi from '../api/assessments.js'
 import * as scans from '../api/scans.js'
 import ScanSheetsModal from '../components/ScanSheetsModal.jsx'
-import { IconChevronLeft } from '../components/icons/Icons.jsx'
-import { PanelEmpty, PanelError, PanelLoading } from '../components/PanelState.jsx'
+import { PanelLoading } from '../components/PanelState.jsx'
 import { Banner, Modal, Spinner } from '../components/ui.jsx'
 import { useRole } from '../hooks/useRole.jsx'
 import { batchSummary, isWorking, optionLabel, reasonText, reviewOrder, stateLabel, statusLabel, statusTone } from '../lib/scanSheets.js'
 import '../components/ScanSheets.css'
 import './ModulePages.css'
+import './PlanEditorPage.css'
+import './PlansListPage.css'
+import './CorrectionsPage.css'
 
 const POLL_MS = 3000
 
@@ -75,28 +77,55 @@ export default function ScanBatchPage() {
     return out
   }, [assessment])
 
-  if (error && !batch) return <div className="module-page"><section className="card module-card"><PanelError error={error} onRetry={() => load()} /></section></div>
-  if (!batch) return <div className="module-page"><section className="card module-card"><PanelLoading rows={4} /></section></div>
-
-  return (
-    <div className="module-page">
-      <header className="page-head">
-        <div className="module-actions">
-          <Link className="class-detail__back" to={href('/correcoes')} aria-label="Voltar para Correções"><IconChevronLeft /></Link>
-          <div>
-            <h1 className="page-head__title">Folhas lidas{assessment ? ` · ${assessment.title}` : ''}</h1>
-            <p className="page-head__subtitle">{batchSummary(batch)}</p>
+  if (error && !batch) {
+    return (
+      <div className="pe co">
+        <div className="pe-fail">
+          <h1 className="pe-fail__title">Não foi possível abrir o lote de folhas</h1>
+          <p className="pe-fail__text">{error.userMessage || 'Ele pode ter sido removido ou o link está incompleto.'}</p>
+          <div className="pe-head__actions">
+            <Link className="pe-btn pe-btn--secondary" to={href('/correcoes')}>Voltar às correções</Link>
+            <button type="button" className="pe-btn pe-btn--primary" onClick={() => load()}>Tentar de novo</button>
           </div>
         </div>
-        <div className="module-actions">
-          <button className="btn btn--ghost" type="button" onClick={() => setSendMore(true)}>Enviar mais folhas</button>
+      </div>
+    )
+  }
+  if (!batch) {
+    return (
+      <div className="pe co">
+        <p role="status" className="pe-loading"><Spinner /> Carregando as folhas…</p>
+      </div>
+    )
+  }
+
+  return (
+    <div className="pe co">
+      <nav aria-label="Caminho" className="pe-crumbs">
+        <Link to={href('/correcoes')}>Correções</Link> /{' '}
+        <span className="pe-crumbs__here">Folhas lidas</span>
+      </nav>
+      <header className="pe-head">
+        <div className="pe-head__main">
+          <h1 className="co-title">Folhas lidas{assessment ? ` · ${assessment.title}` : ''}</h1>
+          <div className="pe-head__meta"><span>{batchSummary(batch)}</span></div>
+        </div>
+        <div className="pe-head__actions">
+          <button className="pe-btn pe-btn--secondary" type="button" onClick={() => setSendMore(true)}>Enviar mais folhas</button>
         </div>
       </header>
       {working && <Banner tone="info">Lendo as folhas. A lista se atualiza sozinha.</Banner>}
       {feedback && <Banner tone={feedback.tone} onClose={() => setFeedback(null)}>{feedback.text}</Banner>}
-      {batch.pages.length === 0 && <section className="card module-card"><PanelEmpty message="Nenhuma página neste lote." /></section>}
+      {batch.pages.length === 0 && (
+        <div className="pl-empty">
+          <div className="pl-empty__text">
+            <h2 className="pl-empty__title">Nenhuma página neste lote</h2>
+            <p className="pl-empty__desc">Envie as fotos ou o PDF das folhas de resposta para começar a leitura.</p>
+          </div>
+        </div>
+      )}
       {batch.pages.length > 0 && (
-        <section className="card module-card">
+        <section className="pe-card co-pages" aria-label="Páginas do lote">
           <ul className="scan-pages">
             {batch.pages.map((page) => {
               const read = page.answers.length

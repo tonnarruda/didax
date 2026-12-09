@@ -164,3 +164,70 @@
   font-size: 0.88rem;
   color: var(--text-muted, #64748b);
 }
+
+/* ===== Correções no padrão das listas (`.pe .pl`), escopo `.co` ===== */
+
+/* O cartão abre a correção (modal), não uma página: o "link" é um botão. */
+.co .co-open {
+  padding: 0;
+  border: 0;
+  background: transparent;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.co .co-open:focus-visible {
+  outline: 2px solid var(--didax-primary);
+  outline-offset: 2px;
+  border-radius: var(--r-sm);
+}
+
+.co-score {
+  font-size: 14px;
+  font-weight: var(--w-semibold);
+  line-height: 20px;
+  color: var(--text-strong);
+}
+
+/* Rótulo da ação no rodapé: o cartão inteiro é clicável. */
+.co-action {
+  font-size: 14px;
+  font-weight: var(--w-semibold);
+  color: var(--didax-primary);
+}
+
+.co-action--todo {
+  display: inline-flex;
+  min-height: 32px;
+  align-items: center;
+  padding: 0 12px;
+  border-radius: var(--r-pill);
+  background: var(--didax-active-bg);
+}
+
+/* Lote de folhas lidas: lista de páginas dentro do cartão de seção. */
+.co-pages {
+  padding: 8px 16px;
+}
+
+@media (min-width: 640px) {
+  .co-pages {
+    padding: 8px 24px;
+  }
+}
+
+.co-title {
+  font-size: 20px;
+  font-weight: var(--w-bold);
+  line-height: 28px;
+  color: var(--text-strong);
+  overflow-wrap: anywhere;
+}
+
+@media (min-width: 640px) {
+  .co-title {
+    font-size: 24px;
+    line-height: 32px;
+  }
+}
