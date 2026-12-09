@@ -37,6 +37,12 @@ func (p *Plan) ReturnForRevision(comment string, dueAt *time.Time, reviewerID st
 	return nil
 }
 
+// HiddenFromSchoolView diz se o plano é um rascunho ainda não enviado para
+// aprovação, que a gestão da escola (coordenação e direção) não enxerga.
+func (p *Plan) HiddenFromSchoolView() bool {
+	return p.Status == StatusDraft && !p.AwaitingReview
+}
+
 // SubmitForReview marca o rascunho como pendente na fila do coordenador.
 func (p *Plan) SubmitForReview(now time.Time) error {
 	if err := p.EnsureMutable(); err != nil {

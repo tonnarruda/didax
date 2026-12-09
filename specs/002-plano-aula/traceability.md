@@ -94,6 +94,7 @@ Legenda: **✅** implementado e testado · **⚠️** implementado, teste não e
 | PM-04 | `permissions.go` `Can` (admin) | `TestAdminHasFullAccess` | ✅ |
 | PM-05 | `permissions.go` `Can` (delete/share) | `TestShareEditGrantsEditButNotDeleteOrShare`, `TestShareAndSharedEditorCanEdit` | ✅ |
 | PM-06 | `permissions.go` `Authorize` | `TestProfessorWithoutShareSeesNothing`, `TestCrossTenantIs404` | ✅ |
+| PM-07 | `review.go` `HiddenFromSchoolView`; `permissions.go` `Can`; `repo.go` `listFilter` | `TestCoordinationDraftVisibilityMatchesCan` | ✅ |
 
 ---
 

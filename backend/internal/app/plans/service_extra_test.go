@@ -10,6 +10,7 @@ import (
 func TestListArchivedStatusFilter(t *testing.T) {
 	h := newHarness(t)
 	p := h.createPlan()
+	h.submit(p.ID)
 	if _, err := h.svc.Approve(h.ctx(), h.coord, p.ID); err != nil {
 		t.Fatal(err)
 	}

@@ -74,6 +74,7 @@ import { useAIBlocked, useCreditCheck } from '../hooks/useAICredits.jsx'
 import AICost from '../components/AICost.jsx'
 import { useConfirm } from '../components/Confirm.jsx'
 import { TabPanel, Tabs } from '../components/Tabs.jsx'
+import { isAwaitingReview, planStatus } from '../lib/planStatus.js'
 
 /** Ações de IA do PRD §10. */
 const AI_ACTIONS = [
@@ -583,7 +584,7 @@ export default function PlanEditorPage() {
   ))
   const className = (cid) => classes.find((c) => c.id === cid)?.name ?? cid
   const canPickClass = !readOnly && classIDs.length <= 1 && (classChoices.length > 0 || classIDs.length > 0)
-  const lifecycleAction = !roleReadOnly && loaded.status === 'draft' && !loaded.awaiting_review
+  const lifecycleAction = !roleReadOnly && loaded.status === 'draft' && !isAwaitingReview(loaded)
     ? 'submit'
     : showApproveAction(isCoordinator, loaded.status)
       ? 'approve'
@@ -597,7 +598,7 @@ export default function PlanEditorPage() {
         ? 'Plano completo'
         : AI_BY_ACTION[aiBusy]?.label
 
-  const status = statusTag(loaded)
+  const status = planStatus(loaded)
   const saveText = saving
     ? 'Salvando…'
     : conflict
@@ -761,7 +762,7 @@ export default function PlanEditorPage() {
             : 'Visão da escola — somente leitura. Você pode compartilhar e exportar.'}
         </Banner>
       )}
-      {!roleReadOnly && loaded.status === 'draft' && loaded.awaiting_review && !conflict && (
+      {!roleReadOnly && isAwaitingReview(loaded) && !conflict && (
         <Banner tone="info">Plano enviado para aprovação — aguarde o coordenador.</Banner>
       )}
       {!roleReadOnly && readOnly && !conflict && (
@@ -1256,9 +1257,22 @@ export default function PlanEditorPage() {
             setDialog(null)
             return runLifecycle('Plano aprovado e publicado.', () => approvePlan(id, review))
           }}
-          onReturn={(review) => {
+          onReturn={async (review) => {
             setDialog(null)
-            return runLifecycle('Plano devolvido para revisão.', () => returnPlan(id, review))
+            if (!isCoordinator) {
+              return runLifecycle('Plano devolvido para revisão.', () => returnPlan(id, review))
+            }
+            // Devolvido, o plano volta a ser rascunho do professor e some para a
+            // coordenação: recarregar daria "não encontrado". Volta para a lista.
+            if (lifecycleBusy) return
+            setLifecycleBusy(true)
+            try {
+              await returnPlan(id, review)
+              navigate(href('/planos'), { state: { flash: 'Plano devolvido para revisão.' } })
+            } catch (err) {
+              setFeedback({ tone: 'error', text: err.userMessage })
+              setLifecycleBusy(false)
+            }
           }}
         />
       )}
@@ -1324,14 +1338,6 @@ function TitleField({ value, readOnly, onChange }) {
       aria-label="Título do plano"
     />
   )
-}
-
-/** Selo de status do cabeçalho, nos tons do didax-app. */
-function statusTag(plan) {
-  if (plan.status === 'published') return { label: 'Publicado', tone: 'positive' }
-  if (plan.status === 'archived') return { label: 'Arquivado', tone: 'neutral' }
-  if (plan.status === 'trashed') return { label: 'Na lixeira', tone: 'neutral' }
-  return { label: plan.awaiting_review ? 'Em aprovação' : 'Rascunho', tone: 'warning' }
 }
 
 /* ---------------------------------------------------------------- diálogos -- */

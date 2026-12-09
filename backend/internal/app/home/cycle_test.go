@@ -124,6 +124,9 @@ func TestGetStudentHomeToday(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	if _, err := plansSvc.SubmitForReview(ctx, prof, plan.ID); err != nil {
+		t.Fatal(err)
+	}
 	if _, err := plansSvc.Approve(ctx, coord, plan.ID); err != nil {
 		t.Fatal(err)
 	}
@@ -204,6 +207,9 @@ func TestGetStudentHomeTodayExcludesOlderContent(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	if _, err := oldPlans.SubmitForReview(ctx, prof, plan.ID); err != nil {
+		t.Fatal(err)
+	}
 	if _, err := oldPlans.Approve(ctx, coord, plan.ID); err != nil {
 		t.Fatal(err)
 	}
@@ -235,6 +241,9 @@ func TestGetStudentHomeTodayExcludesOlderContent(t *testing.T) {
 		},
 	})
 	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := plansSvc.SubmitForReview(ctx, prof, fresh.ID); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := plansSvc.Approve(ctx, coord, fresh.ID); err != nil {

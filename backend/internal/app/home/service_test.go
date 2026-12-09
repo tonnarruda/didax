@@ -63,6 +63,9 @@ func TestGetHomeReturnsInitializedCollections(t *testing.T) {
 		t.Fatal(err)
 	}
 	coord := lessonplan.Actor{TenantID: "t", UserID: "c", Name: "C", Role: lessonplan.RoleCoordinator}
+	if _, err := plansSvc.SubmitForReview(ctx, ana, published.ID); err != nil {
+		t.Fatal(err)
+	}
 	if _, err := plansSvc.Approve(ctx, coord, published.ID); err != nil {
 		t.Fatal(err)
 	}
@@ -117,6 +120,10 @@ func TestGetCoordinatorHome(t *testing.T) {
 	})
 	if err != nil {
 		t.Fatalf("Create plan: %v", err)
+	}
+	// Enviado para aprovação: rascunho não enviado fica oculto da coordenação.
+	if _, err := plansSvc.SubmitForReview(ctx, ana, plan.ID); err != nil {
+		t.Fatalf("SubmitForReview: %v", err)
 	}
 	cls, err := classesSvc.Create(ctx, ana, classes.CreateInput{Name: "9º A"})
 	if err != nil {
@@ -193,14 +200,19 @@ func TestGetCoordinatorHomeRecentLimitIsFive(t *testing.T) {
 
 	for i := 0; i < 6; i++ {
 		title := "Plano " + string(rune('A'+i))
-		if _, err := plansSvc.Create(ctx, ana, plans.CreateInput{
+		p, err := plansSvc.Create(ctx, ana, plans.CreateInput{
 			Info: lessonplan.Info{Title: title, Subject: "História", Grade: "9º ano", DurationMinutes: 50},
 			Content: lessonplan.Content{
 				Objectives: []string{"Obj"}, Syllabus: "S", Methodology: "M",
 				Stages: []lessonplan.Stage{{Name: "A", DurationMinutes: 50, Description: "D"}},
 			},
-		}); err != nil {
+		})
+		if err != nil {
 			t.Fatalf("Create plan %d: %v", i, err)
+		}
+		// Enviado: rascunho não enviado fica oculto da coordenação.
+		if _, err := plansSvc.SubmitForReview(ctx, ana, p.ID); err != nil {
+			t.Fatalf("SubmitForReview %d: %v", i, err)
 		}
 		if _, err := assessSvc.Create(ctx, ana, assessments.CreateInput{
 			Title: "Prova " + string(rune('A'+i)), Subject: "Matemática", Grade: "5º ano",
@@ -380,12 +392,24 @@ func TestCoordinatorQueueIgnoresRecencyWindowAndTrash(t *testing.T) {
 	if _, err := plansSvc.SubmitForReview(ctx, ana, submitted.ID); err != nil {
 		t.Fatal(err)
 	}
+	// Rascunho não enviado é oculto da coordenação; para os 55 continuarem
+	// visíveis a ela (e pressionarem a janela de recência) sem entrar na fila,
+	// são enviados e aprovados.
+	approve := func(p *lessonplan.Plan) {
+		if _, err := plansSvc.SubmitForReview(ctx, ana, p.ID); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := plansSvc.Approve(ctx, coord, p.ID); err != nil {
+			t.Fatal(err)
+		}
+	}
 	for i := 0; i < 55; i++ {
 		clock.T = clock.T.Add(time.Minute) // editados depois do enviado
-		newPlan(fmt.Sprintf("Rascunho %02d", i))
+		approve(newPlan(fmt.Sprintf("Rascunho %02d", i)))
 	}
 	clock.T = clock.T.Add(time.Minute)
 	trashed := newPlan("Vai para a lixeira")
+	approve(trashed) // visível à coordenação, para só a lixeira o excluir
 	if _, err := plansSvc.Trash(ctx, ana, trashed.ID); err != nil {
 		t.Fatal(err)
 	}

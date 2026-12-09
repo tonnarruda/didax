@@ -38,6 +38,9 @@ func TestCoverageCollectsPublishedSkillsInBimester(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	if _, err := plansSvc.SubmitForReview(ctx, ana, p.ID); err != nil {
+		t.Fatal(err)
+	}
 	if _, err := plansSvc.Approve(ctx, coord, p.ID); err != nil {
 		t.Fatal(err)
 	}
@@ -108,6 +111,9 @@ func TestCoveragePlannedVsCovered(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, id := range []string{annual.ID, lesson.ID} {
+		if _, err := plansSvc.SubmitForReview(ctx, ana, id); err != nil {
+			t.Fatal(err)
+		}
 		if _, err := plansSvc.Approve(ctx, coord, id); err != nil {
 			t.Fatal(err)
 		}
@@ -159,6 +165,9 @@ func TestCoverageUsesLessonDates(t *testing.T) {
 			},
 		})
 		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := plansSvc.SubmitForReview(ctx, ana, p.ID); err != nil {
 			t.Fatal(err)
 		}
 		if _, err := plansSvc.Approve(ctx, coord, p.ID); err != nil {
@@ -224,6 +233,9 @@ func TestCoveragePlannedFromSemesterAndSinglePeriod(t *testing.T) {
 		t.Helper()
 		p, err := plansSvc.Create(ctx, ana, plans.CreateInput{Info: info, Content: lessonplan.Content{Annual: a}})
 		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := plansSvc.SubmitForReview(ctx, ana, p.ID); err != nil {
 			t.Fatal(err)
 		}
 		if _, err := plansSvc.Approve(ctx, coord, p.ID); err != nil {

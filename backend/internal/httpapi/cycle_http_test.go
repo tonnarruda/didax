@@ -8,6 +8,7 @@ import (
 func TestReturnPlanRequiresCommentHTTP(t *testing.T) {
 	a := newAPI(t)
 	p := a.createPlan()
+	a.submitForReview(p["id"].(string))
 	coord := map[string]string{
 		"X-Didax-User":   "usr_coord",
 		"X-Didax-Name":   "Coord. Célia",
@@ -31,6 +32,7 @@ func TestReturnPlanRequiresCommentHTTP(t *testing.T) {
 func TestApproveWithCommentHTTP(t *testing.T) {
 	a := newAPI(t)
 	p := a.createPlan()
+	a.submitForReview(p["id"].(string))
 	coord := map[string]string{
 		"X-Didax-User":   "usr_coord",
 		"X-Didax-Name":   "Coord. Célia",
@@ -164,6 +166,7 @@ func TestCoordinatorPendingApprovalsHTTP(t *testing.T) {
 func TestStudentHomeTodayShapeAfterApproveHTTP(t *testing.T) {
 	a := newAPI(t)
 	p := a.createPlan()
+	a.submitForReview(p["id"].(string))
 	coord := map[string]string{
 		"X-Didax-User":   "usr_coord",
 		"X-Didax-Name":   "Coord. Célia",

@@ -214,6 +214,16 @@ func (a *api) createPlan() map[string]any {
 	return decode(a.t, rec)
 }
 
+// submitForReview envia o rascunho para aprovação como a professora dona.
+// Rascunho não enviado fica oculto da coordenação.
+func (a *api) submitForReview(id string) {
+	a.t.Helper()
+	rec := a.do(http.MethodPost, "/v1/lesson-plans/"+id+"/submit-review", nil)
+	if rec.Code != http.StatusOK {
+		a.t.Fatalf("submit-review = %d — %s", rec.Code, rec.Body)
+	}
+}
+
 func decode(t *testing.T, rec *httptest.ResponseRecorder) map[string]any {
 	t.Helper()
 	var out map[string]any
@@ -481,6 +491,7 @@ func TestApproveByProfessorIsForbiddenHTTP(t *testing.T) {
 func TestCoordinatorHomeHTTP(t *testing.T) {
 	a := newAPI(t)
 	plan := a.createPlan()
+	a.submitForReview(plan["id"].(string))
 
 	coord := map[string]string{
 		httpapi.HeaderUser:   "usr_coord",
@@ -581,6 +592,7 @@ func TestApproveAlreadyPublishedIsConflictHTTP(t *testing.T) {
 	a := newAPI(t)
 	p := a.createPlan()
 	id := p["id"].(string)
+	a.submitForReview(id)
 	coord := map[string]string{
 		httpapi.HeaderUser:   "usr_coord",
 		httpapi.HeaderName:   "Coord. Célia",
@@ -604,6 +616,7 @@ func TestLifecycleRoutes(t *testing.T) {
 	a := newAPI(t)
 	p := a.createPlan()
 	id := p["id"].(string)
+	a.submitForReview(id)
 	base := "/v1/lesson-plans/" + id
 
 	steps := []struct {

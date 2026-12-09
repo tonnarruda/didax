@@ -574,6 +574,14 @@ func (r *Repo) listFilter(actor lessonplan.Actor, q lessonplan.Query) bson.M {
 			}
 			and = append(and, bson.M{"owner_id": bson.M{"$in": owners}})
 		}
+		// Rascunho só aparece para coordenação e direção depois de enviado
+		// para aprovação (Plan.HiddenFromSchoolView); o administrador vê tudo.
+		if actor.Role != lessonplan.RoleAdmin {
+			and = append(and, bson.M{"$or": []bson.M{
+				{"status": bson.M{"$ne": string(lessonplan.StatusDraft)}},
+				{"awaiting_review": true},
+			}})
+		}
 	case lessonplan.RoleProfessor:
 		and = append(and, bson.M{"$or": visibilityClauses(actor)})
 	case lessonplan.RoleStudent:

@@ -163,17 +163,20 @@ cobertura está em [traceability.md](traceability.md).
 
 Matriz efetiva (`✓` permitido, `—` negado). "Próprio" = `owner_id` é o ator.
 
-| Ação | Professor (próprio) | Professor (compartilhado `edit`) | Professor (compartilhado `view`) | Professor (de outro) | Coordenador | Administrador |
-|---|:--:|:--:|:--:|:--:|:--:|:--:|
-| Criar | ✓ | — | — | — | — | ✓ |
-| Visualizar | ✓ | ✓ | ✓ | — | ✓ | ✓ |
-| Editar / IA | ✓ | ✓ | — | — | — | ✓ |
-| Publicar | ✓ | ✓ | — | — | — | ✓ |
-| Arquivar | ✓ | ✓ | — | — | — | ✓ |
-| Excluir / restaurar | ✓ | — | — | — | — | ✓ |
-| Duplicar | ✓ | ✓ | ✓ | — | ✓ | ✓ |
-| Compartilhar | ✓ | — | — | — | ✓ | ✓ |
-| Exportar | ✓ | ✓ | ✓ | — | ✓ | ✓ |
+| Ação | Professor (próprio) | Professor (compartilhado `edit`) | Professor (compartilhado `view`) | Professor (de outro) | Coordenador | Direção | Administrador |
+|---|:--:|:--:|:--:|:--:|:--:|:--:|:--:|
+| Criar | ✓ | — | — | — | — | — | ✓ |
+| Visualizar | ✓ | ✓ | ✓ | — | ✓¹ | ✓¹ | ✓ |
+| Editar / IA | ✓ | ✓ | — | — | — | — | ✓ |
+| Publicar | ✓ | ✓ | — | — | — | — | ✓ |
+| Arquivar | ✓ | ✓ | — | — | — | — | ✓ |
+| Excluir / restaurar | ✓ | — | — | — | — | — | ✓ |
+| Duplicar | ✓ | ✓ | ✓ | — | ✓ | — | ✓ |
+| Compartilhar | ✓ | — | — | — | ✓ | — | ✓ |
+| Exportar | ✓ | ✓ | ✓ | — | ✓ | ✓ | ✓ |
+
+¹ Exceto rascunho não enviado para aprovação (PM-07). Sobre esse plano,
+coordenação e direção não têm nenhuma capacidade.
 
 | ID | Requisito |
 |---|---|
@@ -183,6 +186,7 @@ Matriz efetiva (`✓` permitido, `—` negado). "Próprio" = `owner_id` é o ato
 | **PM-04** | Administrador tem acesso total dentro do tenant. |
 | **PM-05** | Exclusão e restauração são exclusivas do dono e do administrador. |
 | **PM-06** | Acesso a plano de outro tenant devolve *não encontrado* (não *proibido*), para não revelar existência. |
+| **PM-07** | Coordenação e direção não enxergam rascunho que o professor ainda não enviou para aprovação (`status = draft` e `awaiting_review = false`): ele não aparece em listagem, busca, home nem relatório, e o acesso direto devolve *não encontrado*, como PM-06. Enviado, aparece como "Em aprovação". Devolvido para revisão, volta a ficar só com o autor até ser reenviado. O administrador não tem essa restrição. Ver §11. |
 
 ---
 
@@ -250,7 +254,8 @@ Derivados de PRD §22. Cada um é coberto por teste automatizado.
 `TC-N09` editar plano arquivado → `conflict` ·
 `TC-N10` editar plano na lixeira → `conflict` ·
 `TC-N11` `expected_version` desatualizado → `version_conflict` ·
-`TC-N12` acesso cross-tenant → `not_found`.
+`TC-N12` acesso cross-tenant → `not_found` ·
+`TC-N13` coordenação ou direção abre rascunho não enviado → `not_found`.
 
 ---
 
@@ -274,6 +279,39 @@ A regra foi então dividida:
 Consequência prática: depois de FR-37, `lesson_plan_versions` deixa de ser
 estritamente append-only. `DeleteVersions` é a única operação que apaga versão, e
 existe só para servir a purga.
+
+---
+
+## 11. Mudança de regra: rascunho é do professor (PM-07)
+
+Até dezembro de 2026, PM-03 dava à coordenação a visão de qualquer plano do
+tenant, inclusive rascunhos em elaboração. A direção herdava a mesma visão. Na
+prática, o coordenador via o trabalho do professor pela metade e podia aprovar
+um rascunho que o professor nunca tinha enviado.
+
+Regra nova: o rascunho só sai do professor quando ele o envia para aprovação.
+
+| Situação do plano | Professor (dono) | Coordenação e direção |
+|---|:--:|:--:|
+| Rascunho não enviado | vê | **não vê** |
+| Em aprovação (`awaiting_review`) | vê | vê; a coordenação aprova ou devolve |
+| Devolvido para revisão | vê, com a devolutiva | **não vê** até o reenvio |
+| Publicado, arquivado, na lixeira | vê | vê |
+
+Consequências:
+
+- **Aprovação:** a coordenação não aprova mais rascunho não enviado. O fluxo é
+  sempre enviar → aprovar ou devolver.
+- **Devolver:** depois de devolver, o plano some para o coordenador; a tela
+  volta para a lista em vez de recarregar o plano.
+- **Onde a regra vive:** em dois lugares que precisam concordar:
+  `Plan.Can` (`domain/lessonplan/permissions.go`) e o filtro de listagem do
+  Mongo (`listFilter` em `adapters/mongo/repo.go`). Fundir os dois exigiria
+  paginar em memória. O teste `TestCoordinationDraftVisibilityMatchesCan`
+  confere, para cada combinação de status e envio, que os dois e o memrepo dão
+  a mesma resposta.
+- **Telas:** para coordenação e direção, a lista de planos tem só as abas
+  Todos, Em aprovação e Publicados.
 
 ---
 

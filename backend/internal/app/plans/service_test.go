@@ -90,6 +90,16 @@ func (h *harness) createPlan() *lessonplan.Plan {
 	return p
 }
 
+// submit faz a Ana (dona) enviar o rascunho para aprovação. Rascunho não
+// enviado fica oculto da coordenação, então qualquer cenário em que a
+// coordenadora age sobre o plano passa por aqui antes.
+func (h *harness) submit(id string) {
+	h.t.Helper()
+	if _, err := h.svc.SubmitForReview(h.ctx(), h.ana, id); err != nil {
+		h.t.Fatalf("SubmitForReview: %v", err)
+	}
+}
+
 func wantCode(t *testing.T, err error, want lessonplan.Code) {
 	t.Helper()
 	if err == nil {
@@ -422,6 +432,7 @@ func TestPublish(t *testing.T) {
 	_, err := h.svc.Publish(h.ctx(), h.ana, p.ID)
 	wantCode(t, err, lessonplan.CodeForbidden)
 
+	h.submit(p.ID)
 	published, err := h.svc.Approve(h.ctx(), h.coord, p.ID)
 	if err != nil {
 		t.Fatalf("Approve: %v", err)
@@ -466,6 +477,7 @@ func TestApproveByProfessorIsDenied(t *testing.T) {
 func TestApproveAlreadyPublishedIsConflict(t *testing.T) {
 	h := newHarness(t)
 	p := h.createPlan()
+	h.submit(p.ID)
 	if _, err := h.svc.Approve(h.ctx(), h.coord, p.ID); err != nil {
 		t.Fatalf("Approve: %v", err)
 	}
@@ -618,6 +630,7 @@ func TestExportHTMLRendersNewlines(t *testing.T) {
 func TestDuplicate(t *testing.T) {
 	h := newHarness(t)
 	p := h.createPlan()
+	h.submit(p.ID)
 	if _, err := h.svc.Approve(h.ctx(), h.coord, p.ID); err != nil {
 		t.Fatal(err)
 	}
@@ -655,6 +668,7 @@ func TestDuplicateByCoordinatorIsDenied(t *testing.T) {
 	// Coordenador não cria planos — nem por duplicação.
 	h := newHarness(t)
 	p := h.createPlan()
+	h.submit(p.ID) // visível à coordenação, para a negação ser por capacidade
 	_, err := h.svc.Duplicate(h.ctx(), h.coord, p.ID)
 	wantCode(t, err, lessonplan.CodeForbidden)
 }
@@ -834,6 +848,7 @@ func TestArchiveRoundTrip(t *testing.T) {
 	// FR-23, TC-F11 — arquivar e desarquivar.
 	h := newHarness(t)
 	p := h.createPlan()
+	h.submit(p.ID)
 	if _, err := h.svc.Approve(h.ctx(), h.coord, p.ID); err != nil {
 		t.Fatal(err)
 	}
@@ -1286,6 +1301,7 @@ func TestAIRequiresEditPermission(t *testing.T) {
 	// PM-02 — coordenador não edita, então não aplica IA.
 	h := newHarness(t)
 	p := h.createPlan()
+	h.submit(p.ID) // visível à coordenação, para a negação ser por capacidade
 	_, err := h.svc.ApplyAI(h.ctx(), h.coord, p.ID, plans.AIInput{
 		Action: lessonplan.ActionSimplify, ExpectedVersion: 1,
 	})
@@ -1565,6 +1581,7 @@ func TestFavoriteIsOwnerOnly(t *testing.T) {
 	}); err != nil {
 		t.Fatal(err)
 	}
+	h.submit(p.ID) // visível à coordenação, para a negação ser por capacidade
 	for name, actor := range map[string]lessonplan.Actor{"coordenadora": h.coord, "colega com edição": h.bruno} {
 		_, err := h.svc.SetFavorite(h.ctx(), actor, p.ID, true)
 		wantCode(t, err, lessonplan.CodeForbidden)

@@ -49,6 +49,8 @@ func TestRecordLessonFeedsNextLesson(t *testing.T) {
 	if ev.Record == nil || ev.Record.Outcome != calevent.OutcomePartial || ev.Record.Carryover != "Fechamento com a tira de papel" || ev.Record.RecordedBy != "usr_ana" {
 		t.Fatalf("registro = %+v", ev.Record)
 	}
+	// Rascunho só fica visível à coordenação depois de enviado.
+	h.submit(first.ID)
 	list, _ := h.svc.Lessons(h.ctx(), h.coord, first.ID) // coordenação vê o registro
 	if len(list) != 1 || list[0].Record == nil {
 		t.Fatalf("coordenação não vê o registro: %+v", list)

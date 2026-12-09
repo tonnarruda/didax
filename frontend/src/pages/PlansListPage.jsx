@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
-import { Link, Outlet, useNavigate, useSearchParams } from 'react-router-dom'
+import { Link, Outlet, useLocation, useNavigate, useSearchParams } from 'react-router-dom'
 
 import {
   archivePlan,
@@ -38,6 +38,7 @@ import { Tabs } from '../components/Tabs.jsx'
 // Botões, selos, avisos e abas no padrão do didax-app (prefixo pe-).
 import './PlanEditorPage.css'
 import './PlansListPage.css'
+import { planStatus } from '../lib/planStatus.js'
 
 /**
  * Lista de Planos de Aula.
@@ -66,12 +67,12 @@ const SUBJECTS = [
 ]
 
 /** Selo de status no cartão, nos tons do didax-app. */
-const PLAN_STATUS = {
-  draft: { label: 'Rascunho', tone: 'warning' },
-  published: { label: 'Publicado', tone: 'positive' },
-  archived: { label: 'Arquivado', tone: 'neutral' },
-  trashed: { label: 'Na lixeira', tone: 'neutral' },
-}
+// Coordenação e direção não têm plano próprio: não recebem compartilhamento nem
+// arquivam ou excluem, então essas abas não servem a elas. E só enxergam
+// rascunhos enviados para aprovação, daí o rótulo.
+const SCHOOL_VIEW_TABS = TABS.filter((t) => ['todos', 'rascunhos', 'publicados'].includes(t.id)).map((t) =>
+  t.id === 'rascunhos' ? { ...t, label: 'Em aprovação' } : t,
+)
 
 const DATE_FMT = new Intl.DateTimeFormat('pt-BR', { day: '2-digit', month: 'short', year: 'numeric' })
 
@@ -81,23 +82,34 @@ const GRADES = ['6º ano', '7º ano', '8º ano', '9º ano', '1º ano EM', '2º a
 export default function PlansListPage() {
   const classListLabel = useClassNames()
   const navigate = useNavigate()
-  const { readOnly, href, isCoordinator, scopeLabel } = useRole()
+  const { readOnly, href, isCoordinator, isDirector, scopeLabel } = useRole()
   const { user } = useAuth()
   // Só o autor favorita: o favorito é do plano, não de cada usuário (M8).
   const canStar = (plan) => !readOnly && plan.owner_id === user?.id
   const [params, setParams] = useSearchParams()
   const [feedback, setFeedback] = useState(null)
+  const location = useLocation()
+
+  // Mensagem deixada por quem navegou até aqui (ex.: plano devolvido pela coordenação).
+  useEffect(() => {
+    const flash = location.state?.flash
+    if (!flash) return
+    setFeedback({ tone: 'success', text: flash })
+    navigate(location.pathname + location.search, { replace: true, state: {} })
+  }, [location.pathname, location.search, location.state, navigate])
   const [busyId, setBusyId] = useState(null)
   const [confirm, setConfirm] = useState(null)
 
-  const tab = params.get('tab') ?? 'todos'
+  const tabs = isCoordinator || isDirector ? SCHOOL_VIEW_TABS : TABS
+  // Aba que não existe para o perfil (link antigo, ?tab=lixeira) cai em Todos.
+  const tab = tabs.find((t) => t.id === params.get('tab'))?.id ?? 'todos'
   const q = params.get('q') ?? ''
   const subjects = params.getAll('subject')
   const grades = params.getAll('grade')
   const classes = params.getAll('class_id')
   const cursor = params.get('cursor') ?? ''
   const [pageSize, setPageSize] = usePageSize()
-  const activeTab = TABS.find((t) => t.id === tab) ?? TABS[0]
+  const activeTab = tabs.find((t) => t.id === tab) ?? tabs[0]
   const { data: classesData } = useAsync((signal) => listClasses(signal, { year: 'all' }))
   useEffect(() => {
     if (Array.isArray(classesData?.items)) setClassNames(classesData.items)
@@ -362,7 +374,7 @@ export default function PlansListPage() {
 
       <div className="pl-tabs-row">
         <Tabs
-          tabs={TABS.map((t) => ({ id: t.id, label: t.label, count: t.id === tab ? data?.total : undefined }))}
+          tabs={tabs.map((t) => ({ id: t.id, label: t.label, count: t.id === tab ? data?.total : undefined }))}
           active={tab}
           onChange={(id) => update((p) => {
             if (id === 'todos') p.delete('tab')
@@ -428,7 +440,7 @@ export default function PlansListPage() {
       {!loading && !error && visible.length > 0 && (
         <ul className="pl-grid">
           {visible.map((plan) => {
-            const status = PLAN_STATUS[plan.status] ?? { label: plan.status, tone: 'neutral' }
+            const status = planStatus(plan)
             const refs = [
               ...(plan.content.competencies ?? []),
               ...(plan.content.skills ?? []),
@@ -457,9 +469,7 @@ export default function PlansListPage() {
                       </Link>
                     )}
                   </h2>
-                  <Tag tone={status.tone}>
-                    {plan.status === 'draft' && plan.awaiting_review ? 'Em aprovação' : status.label}
-                  </Tag>
+                  <Tag tone={status.tone}>{status.label}</Tag>
                 </div>
                 <p className="plan-card__meta">{meta.join(' · ')}</p>
                 {(plan.kind === 'anual' || codes.length > 0) && (

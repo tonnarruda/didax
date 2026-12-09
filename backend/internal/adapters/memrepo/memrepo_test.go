@@ -497,6 +497,10 @@ func TestPlanListCoordinatorSeesTenant(t *testing.T) {
 	mine := newPlan("lp_1", "usr_ana", "Do tenant")
 	foreign := newPlan("lp_2", "usr_ana", "De outra escola")
 	foreign.TenantID = other
+	// Enviados para aprovação: o assunto é o escopo de tenant, não o rascunho
+	// (que a coordenação não enxerga antes do envio).
+	mine.AwaitingReview = true
+	foreign.AwaitingReview = true
 	mustInsertPlan(t, repo, mine)
 	mustInsertPlan(t, repo, foreign)
 

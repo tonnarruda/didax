@@ -11,6 +11,7 @@ import (
 func TestApproveWithReviewStoresComment(t *testing.T) {
 	h := newHarness(t)
 	p := h.createPlan()
+	h.submit(p.ID)
 	due := h.clock.T.Add(24 * time.Hour)
 	got, err := h.svc.ApproveWithReview(h.ctx(), h.coord, p.ID, plans.ReviewInput{
 		Comment: "pode publicar", DueAt: &due,

@@ -406,6 +406,9 @@ func TestListVisibilityForCoordinator(t *testing.T) {
 	mine := newPlan("lp_1", "usr_ana", "Do tenant")
 	foreign := newPlan("lp_2", "usr_ana", "De outra escola")
 	foreign.TenantID = other
+	// Rascunho não enviado fica fora da visão da coordenação (ver
+	// TestCoordinationDraftVisibilityMatchesCan); aqui o assunto é o tenant.
+	mine.Status, foreign.Status = lessonplan.StatusPublished, lessonplan.StatusPublished
 
 	for _, p := range []*lessonplan.Plan{mine, foreign} {
 		if err := repo.Insert(ctx, p); err != nil {

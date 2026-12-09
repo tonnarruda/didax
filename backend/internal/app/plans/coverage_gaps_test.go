@@ -220,6 +220,7 @@ func TestEmptyTrashSkipsSharedTrashedPlans(t *testing.T) {
 func TestArchivePublishedPlan(t *testing.T) {
 	h := newHarness(t)
 	p := h.createPlan()
+	h.submit(p.ID)
 	if _, err := h.svc.Approve(h.ctx(), h.coord, p.ID); err != nil {
 		t.Fatal(err)
 	}
@@ -282,6 +283,7 @@ func TestDiffVersionsInvalidNumbers(t *testing.T) {
 func TestArchiveAlreadyArchivedIsConflict(t *testing.T) {
 	h := newHarness(t)
 	p := h.createPlan()
+	h.submit(p.ID)
 	if _, err := h.svc.Approve(h.ctx(), h.coord, p.ID); err != nil {
 		t.Fatal(err)
 	}
@@ -562,13 +564,16 @@ func (d *domainErrAI) Transform(context.Context, lessonplan.TransformInput) (les
 }
 
 func TestArchivePersistFailure(t *testing.T) {
-	failRepo := &failUpdateOnN{Repo: memrepo.New(), after: 1}
+	failRepo := &failUpdateOnN{Repo: memrepo.New(), after: 2} // +1: envio para aprovação
 	svc := plans.New(failRepo, &ai.Fake{}, analytics.NewRecorder(), &sys.FixedClock{T: time.Now()}, &sys.SeqIDGen{},
 		plans.Options{Logger: slog.New(slog.NewTextHandler(io.Discard, nil))})
 	coord := lessonplan.Actor{UserID: "u", Name: "N", Role: lessonplan.RoleCoordinator, TenantID: tenant}
 	prof := lessonplan.Actor{UserID: "u2", Name: "P", Role: lessonplan.RoleProfessor, TenantID: tenant}
 	p, err := svc.Create(context.Background(), prof, plans.CreateInput{Info: lessonplan.Info{Title: "T"}})
 	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := svc.SubmitForReview(context.Background(), prof, p.ID); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := svc.Approve(context.Background(), coord, p.ID); err != nil {
@@ -621,13 +626,16 @@ func TestAIValidationMessageWithFields(t *testing.T) {
 }
 
 func TestUnarchivePersistFailure(t *testing.T) {
-	failRepo := &failUpdateOnN{Repo: memrepo.New(), after: 2}
+	failRepo := &failUpdateOnN{Repo: memrepo.New(), after: 3} // +1: envio para aprovação
 	svc := plans.New(failRepo, &ai.Fake{}, analytics.NewRecorder(), &sys.FixedClock{T: time.Now()}, &sys.SeqIDGen{},
 		plans.Options{Logger: slog.New(slog.NewTextHandler(io.Discard, nil))})
 	coord := lessonplan.Actor{UserID: "u", Name: "N", Role: lessonplan.RoleCoordinator, TenantID: tenant}
 	prof := lessonplan.Actor{UserID: "u2", Name: "P", Role: lessonplan.RoleProfessor, TenantID: tenant}
 	p, err := svc.Create(context.Background(), prof, plans.CreateInput{Info: lessonplan.Info{Title: "T"}})
 	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := svc.SubmitForReview(context.Background(), prof, p.ID); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := svc.Approve(context.Background(), coord, p.ID); err != nil {

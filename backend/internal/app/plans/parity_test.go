@@ -273,7 +273,9 @@ func TestParityReviewCycle(t *testing.T) {
 		if p.AwaitingReview {
 			t.Fatal("devolver não limpou AwaitingReview")
 		}
-		h.assertPersisted("devolver com comentário", p, h.coord, nil)
+		// Lido pela dona: devolvido, o rascunho volta a ficar oculto da
+		// coordenação até ser reenviado.
+		h.assertPersisted("devolver com comentário", p, h.ana, nil)
 	})
 }
 

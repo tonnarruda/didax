@@ -92,6 +92,13 @@ func (p *Plan) Can(a Actor, c Capability) bool {
 		return false
 	}
 
+	// Rascunho é do professor: coordenação e direção só o enxergam quando ele é
+	// enviado para aprovação. Devolvido para revisão, volta a ficar só com o
+	// autor até ser reenviado. Espelhado em listFilter (adapters/mongo).
+	if (a.Role == RoleCoordinator || a.Role == RoleDirector) && p.HiddenFromSchoolView() {
+		return false
+	}
+
 	// Coordenador visualiza, aprova (publica), compartilha e exporta; não cria,
 	// edita, duplica nem exclui. O professor cria em rascunho; a publicação
 	// ocorre só após aprovação do coordenador.

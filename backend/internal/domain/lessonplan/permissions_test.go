@@ -170,6 +170,8 @@ func TestShareAccessForPrefersEdit(t *testing.T) {
 func TestCoordinatorViewsButDoesNotEdit(t *testing.T) {
 	// Coordenador visualiza, aprova, compartilha e exporta; não cria/edita/duplica.
 	p := planOwnedBy("usr_ana")
+	// Enviado para aprovação: rascunho não enviado fica oculto da coordenação.
+	p.AwaitingReview = true
 	coord := coordinator("usr_coord")
 
 	for _, c := range []Capability{CapView, CapApprove, CapShare, CapExport} {
