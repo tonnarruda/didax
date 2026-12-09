@@ -465,3 +465,25 @@
     text-align: left;
   }
 }
+
+/* Turma: a ação na própria habilidade (antes só existia na visão Alunos em
+   atenção, depois de abrir o grupo e escolher a turma de novo). */
+.dg-act {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 8px;
+}
+
+.dg-act__btn {
+  padding: 0 12px;
+  font-size: 14px;
+  white-space: nowrap;
+}
+
+@media (max-width: 639px) {
+  .dg-act__btn {
+    width: 100%;
+    justify-content: center;
+  }
+}

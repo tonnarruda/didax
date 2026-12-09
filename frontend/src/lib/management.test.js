@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 
-import { delta, directionInfo, levelInfo, ofTotal, score, signalLabel, trendCaveats, trendSections } from './management.js'
+import { attentionByClass, delta, directionInfo, levelInfo, lowEvidence, ofTotal, score, signalLabel, trendCaveats, trendSections } from './management.js'
 
 test('rótulos', () => {
   assert.equal(directionInfo('queda').label, 'Queda')
@@ -37,4 +37,31 @@ test('cuidados de leitura', () => {
   assert.deepEqual(trendCaveats({ unequal_assessments: true, small_sample: true }),
     ['Quantidades diferentes de avaliações nos dois períodos', 'Amostra pequena'])
   assert.deepEqual(trendCaveats({}), [])
+})
+
+test('attentionByClass junta alertas, habilidades e hipóteses por turma, em ordem de gravidade', () => {
+  const data = {
+    risks: [
+      { class_id: 'b', class_name: '6º B', level: 'moderado', signals: [{ kind: 'queda' }] },
+      { class_id: 'a', class_name: '5º A', level: 'alto', signals: [{ kind: 'atencao' }] },
+    ],
+    critical_skills: [
+      { skill_code: 'EF05MA20', link: '/d?h=20', classes: [{ class_id: 'a', class_name: '5º A', percent: 30 }, { class_id: 'c', class_name: '7º C', percent: 40 }] },
+      { skill_code: 'EF05MA06', classes: [{ class_id: 'a', class_name: '5º A', percent: 31 }] },
+    ],
+    hypothesis_skills: [{ skill_code: 'EF05MA08', classes: [{ class_id: 'a', class_name: '5º A', percent: 65 }] }],
+  }
+  const out = attentionByClass(data)
+  assert.deepEqual(out.map((e) => e.className), ['5º A', '6º B', '7º C'])
+  assert.deepEqual(out[0].critical.map((s) => s.skill_code), ['EF05MA20', 'EF05MA06'])
+  assert.equal(out[0].critical[0].percent, 30)
+  assert.equal(out[0].hypothesis.length, 1)
+  assert.equal(out[2].level, null)
+  assert.equal(out[2].critical[0].percent, 40)
+  assert.deepEqual(attentionByClass(undefined), [])
+})
+
+test('lowEvidence: menos avaliações que o critério no período', () => {
+  assert.equal(lowEvidence({ criteria: { min_assessments: 2 }, summary: { assessments: 1 } }), true)
+  assert.equal(lowEvidence({ criteria: { min_assessments: 2 }, summary: { assessments: 2 } }), false)
 })

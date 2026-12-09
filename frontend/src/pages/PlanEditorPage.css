@@ -1216,6 +1216,12 @@
   color: #15803d;
 }
 
+/* Risco alto, dificuldade, queda (Gestão, Diagnóstico). */
+.pe-tag--negative {
+  background: var(--pe-negative-soft);
+  color: var(--pe-negative);
+}
+
 /* ---- aviso de contexto (sequência da unidade, versão adaptada) ---- */
 .pe-notice {
   display: flex;

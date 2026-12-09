@@ -73,3 +73,42 @@ export function trendCaveats(t) {
 export function ofTotal(n, total, one, many) {
   return `${n} de ${total} ${total === 1 ? one : many}`
 }
+
+const LEVEL_RANK = { alto: 0, moderado: 1 }
+
+/**
+ * "O que pede atenção" (Gestão): uma entrada por turma, juntando o que a API
+ * manda espalhado em três listas (alertas da turma, habilidades críticas e
+ * hipóteses, cada habilidade com as turmas dela). Ordem: risco alto, risco
+ * moderado, só habilidades; no empate, mais habilidades em dificuldade
+ * primeiro e depois o nome.
+ */
+export function attentionByClass(data) {
+  const by = new Map()
+  const entry = (id, name) => {
+    if (!by.has(id)) by.set(id, { classId: id, className: name, level: null, signals: [], critical: [], hypothesis: [] })
+    return by.get(id)
+  }
+  for (const r of data?.risks ?? []) {
+    const e = entry(r.class_id, r.class_name)
+    e.level = r.level
+    e.signals = r.signals ?? []
+  }
+  for (const [list, key] of [[data?.critical_skills, 'critical'], [data?.hypothesis_skills, 'hypothesis']]) {
+    for (const s of list ?? []) {
+      for (const c of s.classes ?? []) {
+        if (!c.class_id) continue
+        entry(c.class_id, c.class_name)[key].push({ skill_code: s.skill_code, description: s.description, percent: c.percent, link: s.link })
+      }
+    }
+  }
+  const rank = (e) => (e.level in LEVEL_RANK ? LEVEL_RANK[e.level] : e.level ? 1 : 2)
+  return [...by.values()].sort((a, b) =>
+    rank(a) - rank(b) || b.critical.length - a.critical.length || a.className.localeCompare(b.className, 'pt-BR'))
+}
+
+/** Pouca avaliação no período: zero alerta não quer dizer turma bem. */
+export function lowEvidence(data) {
+  const min = data?.criteria?.min_assessments ?? 2
+  return (data?.summary?.assessments ?? 0) < min
+}

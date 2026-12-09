@@ -83,8 +83,8 @@ export default function DiagnosisPage() {
   // Intervenções em andamento da turma (F2-08): o aviso "Em intervenção" na
   // habilidade e a opção de pôr a recuperação numa delas.
   const activeItvs = useAsync(
-    (signal) => (attention && f.classId && canRegister ? listInterventions({ classId: f.classId, status: 'active' }, signal) : Promise.resolve(null)),
-    { deps: [attention, f.classId, canRegister] },
+    (signal) => ((attention || view === 'turma') && f.classId && canRegister ? listInterventions({ classId: f.classId, status: 'active' }, signal) : Promise.resolve(null)),
+    { deps: [attention, view, f.classId, canRegister] },
   )
   // Evidências de um aluno na lista de atenção (turma e aluno da linha).
   const [rowEvidence, setRowEvidence] = useState(null)
@@ -212,7 +212,13 @@ export default function DiagnosisPage() {
             ) : (
               <>
                 {view === 'escola' && <SchoolView data={data} onClass={(id) => set({ visao: 'turma', turma: id })} onSkill={(code) => set({ habilidade: code })} />}
-                {view === 'turma' && <ClassView data={data} onStudent={(id) => set({ visao: 'aluno', aluno: id })} onSkill={(code) => set({ habilidade: code })} />}
+                {view === 'turma' && (
+                  <ClassView data={data} onStudent={(id) => set({ visao: 'aluno', aluno: id })} onSkill={(code) => set({ habilidade: code })}
+                    actions={canRegister && klass ? {
+                      classId: klass.id, interventions: activeItvs.data?.items ?? [], href,
+                      onRecover: canRecover ? setRecoveryGroup : null, onRegister: setRegisterGroup,
+                    } : null} />
+                )}
                 {view === 'aluno' && <StudentView data={data} onSkill={(code) => set({ habilidade: code })} />}
               </>
             )}
@@ -229,14 +235,14 @@ export default function DiagnosisPage() {
       {f.skill && ready && !attention && (
         <EvidenceModal query={{ ...query, skill: f.skill }} href={href} onClose={() => set({ habilidade: '' })} />
       )}
-      {recoveryGroup && attention && klass && (
+      {recoveryGroup && (attention || view === 'turma') && klass && (
         <RecoveryDialog skillCodes={[recoveryGroup.skill_code]} description={recoveryGroup.description}
           candidates={recoveryCandidates(recoveryGroup, klass.id)} klass={klass}
           subject={subject} subjects={klass.my_subjects ?? klass.subjects ?? []} period={data?.period?.id ?? f.period}
           interventions={activeForSkill(activeItvs.data?.items, klass.id, recoveryGroup.skill_code).filter((it) => it.can_manage)}
           onClose={() => setRecoveryGroup(null)} />
       )}
-      {registerGroup && attention && klass && (
+      {registerGroup && (attention || view === 'turma') && klass && (
         <InterventionDialog skillCode={registerGroup.skill_code} description={registerGroup.description}
           candidates={recoveryCandidates(registerGroup, klass.id)} klass={klass}
           subject={subject} subjects={klass.my_subjects ?? klass.subjects ?? []} period={data?.period?.id ?? f.period}
@@ -370,7 +376,7 @@ function SkillTable({ skills, onSkill }) {
   )
 }
 
-function ClassView({ data, onStudent, onSkill }) {
+function ClassView({ data, onStudent, onSkill, actions }) {
   const rows = useMemo(() => classSkillRows(data), [data])
   const flagged = rows.filter((r) => r.skill.status === 'difficulty' || r.skill.status === 'hypothesis' || r.difficulty.length > 0 || r.hypothesis.length > 0)
   const others = rows.filter((r) => !flagged.includes(r))
@@ -381,7 +387,7 @@ function ClassView({ data, onStudent, onSkill }) {
       {flagged.length === 0 ? (
         <PanelEmpty message="Nenhuma dificuldade confirmada nesta turma, nem na turma nem em algum aluno." />
       ) : (
-        <ClassTable rows={flagged} onStudent={onStudent} onSkill={onSkill} testid="diag-class-flagged" />
+        <ClassTable rows={flagged} onStudent={onStudent} onSkill={onSkill} testid="diag-class-flagged" data={data} actions={actions} />
       )}
       {others.length > 0 && (
         <details className="diag-all">
@@ -393,7 +399,21 @@ function ClassView({ data, onStudent, onSkill }) {
   )
 }
 
-function ClassTable({ rows, onStudent, onSkill, testid }) {
+/**
+ * Grupo da habilidade para recuperação e intervenção (o mesmo formato da
+ * visão Alunos em atenção): os alunos da turma em dificuldade ou hipótese
+ * nela, com a situação e o acerto de cada um.
+ */
+function skillGroup(data, skill, classId) {
+  const students = []
+  for (const st of data?.students ?? []) {
+    const hit = (st.skills ?? []).find((x) => x.skill_code === skill.skill_code && (x.status === 'difficulty' || x.status === 'hypothesis'))
+    if (hit) students.push({ student_id: st.student_id, student_name: st.student_name, class_id: classId, status: hit.status, percent: hit.percent })
+  }
+  return { skill_code: skill.skill_code, description: skill.description, students }
+}
+
+function ClassTable({ rows, onStudent, onSkill, testid, data, actions }) {
   return (
     <div className="reports-table__wrap">
       <table className="reports-table diag-table" data-testid={testid}>
@@ -403,20 +423,54 @@ function ClassTable({ rows, onStudent, onSkill, testid }) {
             <th scope="col">Turma</th>
             <th scope="col">Alunos em dificuldade</th>
             <th scope="col">Alunos em hipótese</th>
+            {actions && <th scope="col">O que fazer</th>}
           </tr>
         </thead>
         <tbody>
-          {rows.map((r) => (
-            <tr key={r.skill.skill_code}>
-              <th scope="row"><SkillName skill={r.skill} onSkill={onSkill} /></th>
-              <td data-label="Turma">
-                <StatusPill skill={r.skill} short />
-                <span className="diag-sub">{pct(r.skill.percent)}{SEP}{evidenceLabel(r.skill)}{SEP}confiança {CONFIDENCE[r.skill.confidence] ?? '—'}</span>
-              </td>
-              <td data-label="Alunos em dificuldade"><StudentLinks list={r.difficulty} onStudent={onStudent} /></td>
-              <td data-label="Alunos em hipótese"><StudentLinks list={r.hypothesis} onStudent={onStudent} /></td>
-            </tr>
-          ))}
+          {rows.map((r) => {
+            const group = actions ? skillGroup(data, r.skill, actions.classId) : null
+            const n = group?.students.length ?? 0
+            const ongoing = actions ? activeForSkill(actions.interventions, actions.classId, r.skill.skill_code) : []
+            return (
+              <tr key={r.skill.skill_code}>
+                <th scope="row"><SkillName skill={r.skill} onSkill={onSkill} /></th>
+                <td data-label="Turma">
+                  <StatusPill skill={r.skill} short />
+                  <span className="diag-sub">{pct(r.skill.percent)}{SEP}{evidenceLabel(r.skill)}{SEP}confiança {CONFIDENCE[r.skill.confidence] ?? '—'}</span>
+                </td>
+                <td data-label="Alunos em dificuldade"><StudentLinks list={r.difficulty} onStudent={onStudent} /></td>
+                <td data-label="Alunos em hipótese"><StudentLinks list={r.hypothesis} onStudent={onStudent} /></td>
+                {actions && (
+                  <td data-label="O que fazer">
+                    {n === 0 ? (
+                      <span className="diag-sub">—</span>
+                    ) : (
+                      <div className="dg-act">
+                        {actions.onRecover && (
+                          <button type="button" className="pe-btn pe-btn--primary dg-act__btn" onClick={() => actions.onRecover(group)}
+                            data-testid="diag-class-recovery">
+                            <IconSparkles /> Recuperação para {n === 1 ? '1 aluno' : `${n} alunos`}
+                          </button>
+                        )}
+                        <button type="button" className="pe-btn pe-btn--secondary dg-act__btn" onClick={() => actions.onRegister(group)}
+                          data-testid="diag-class-register">
+                          Registrar intervenção
+                        </button>
+                        {ongoing.length > 0 && (
+                          <span className="diag-sub diag-sub--flush">
+                            Em intervenção:{' '}
+                            {ongoing.map((it, i) => (
+                              <span key={it.id}>{i > 0 && ', '}<Link to={actions.href(`/intervencoes/${it.id}`)}>{it.title}</Link></span>
+                            ))}
+                          </span>
+                        )}
+                      </div>
+                    )}
+                  </td>
+                )}
+              </tr>
+            )
+          })}
         </tbody>
       </table>
     </div>
