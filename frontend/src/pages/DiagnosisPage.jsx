@@ -9,8 +9,8 @@ import RecoveryDialog from '../components/RecoveryDialog.jsx'
 import InterventionDialog from '../components/InterventionDialog.jsx'
 import { listInterventions } from '../api/interventions.js'
 import { activeForSkill } from '../lib/interventions.js'
-import { IconSparkles } from '../components/icons/Icons.jsx'
-import { Modal } from '../components/ui.jsx'
+import { IconChevronDown, IconSparkles } from '../components/icons/Icons.jsx'
+import { FilterSelect, Modal, Spinner } from '../components/ui.jsx'
 import { useAsync } from '../hooks/useAsync.js'
 import { useAuth } from '../hooks/useAuth.jsx'
 import { useRole } from '../hooks/useRole.jsx'
@@ -21,6 +21,8 @@ import {
 import { recoveryCandidates } from '../lib/recovery.js'
 import { Tabs } from '../components/Tabs.jsx'
 import './ModulePages.css'
+import './PlanEditorPage.css'
+import './PlansListPage.css'
 import './ReportsPage.css'
 import './DiagnosisPage.css'
 
@@ -104,72 +106,96 @@ export default function DiagnosisPage() {
   const data = result.data?.key === key ? last : null
   const whole = isCoordinator || isDirector ? (scoped ? 'Suas turmas' : 'Escola') : 'Minhas turmas'
 
+  // Falta de evidência não é "tudo bem": com poucas avaliações o diagnóstico
+  // não conclui, e os zeros de dificuldade enganam (o caso comum no começo
+  // do bimestre). O aviso diz isso e o que fazer.
+  const skillsNow = !attention && data ? (view === 'aluno' ? data.students?.[0]?.skills ?? [] : data.skills ?? []) : []
+  const counts = statusCounts(skillsNow)
+  const undecided = counts.insufficient_evidence
+  const crit = last?.criteria
+
   return (
-    <div className="module-page">
-      <header className="page-head">
-        <div>
-          <h1 className="page-head__title">Diagnóstico por habilidade</h1>
-          <p className="page-head__subtitle">O que os alunos dominam e onde têm dificuldade, habilidade por habilidade da BNCC, com as questões que mostram isso.</p>
+    <div className="pe pl dg">
+      <div className="pl-head">
+        <div className="pl-head__text">
+          <h1 className="pl-head__title">Diagnóstico por habilidade</h1>
+          <p className="pl-head__sub">O que os alunos dominam e onde têm dificuldade, habilidade por habilidade da BNCC, com as questões que mostram isso.</p>
         </div>
-      </header>
-
-      <Tabs tabs={VIEWS.map((v) => ({ id: v.id, label: v.id === 'escola' ? whole : v.label }))} active={view} idPrefix="visao" label="Visões do diagnóstico" panels={false}
-        onChange={(id) => set({ visao: id, habilidade: '' })} />
-
-      <div className="module-toolbar reports-filters">
-        <label className="reports-filter">
-          <span>Período</span>
-          <select className="module-select" value={f.period || last?.period?.id || ''} onChange={(e) => set({ periodo: e.target.value })} disabled={!last}>
-            {(last?.periods ?? []).map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
-            {!last && <option value="">Ano todo</option>}
-          </select>
-        </label>
-        {view !== 'escola' && (
-          <label className="reports-filter">
-            <span>Turma</span>
-            <select className="module-select" value={f.classId} onChange={(e) => set({ turma: e.target.value, aluno: '' })} disabled={classes.loading}>
-              <option value="">{attention ? 'Todas' : 'Escolha a turma'}</option>
-              {classList.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
-            </select>
-          </label>
-        )}
-        {view === 'aluno' && (
-          <label className="reports-filter">
-            <span>Aluno</span>
-            <select className="module-select" value={f.studentId} onChange={(e) => set({ aluno: e.target.value })} disabled={!klass}>
-              <option value="">Escolha o aluno</option>
-              {(klass?.students ?? []).map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
-            </select>
-          </label>
-        )}
-        {attention && (
-          <label className="reports-filter">
-            <span>Mostrar</span>
-            <select className="module-select" value={f.onlyDifficulty ? 'dificuldade' : ''} onChange={(e) => set({ mostrar: e.target.value })}>
-              <option value="">Dificuldade e hipótese</option>
-              <option value="dificuldade">Só dificuldade identificada</option>
-            </select>
-          </label>
-        )}
       </div>
 
-      {last?.criteria && <p className="diag-criteria" data-testid="diag-criteria">{criteriaNote(last.criteria)}</p>}
+      <div className="pl-tabs-row">
+        <Tabs tabs={VIEWS.map((v) => ({ id: v.id, label: v.id === 'escola' ? whole : v.label }))} active={view} idPrefix="visao" label="Visões do diagnóstico" panels={false}
+          className="pe-tabs pl-tabs" onChange={(id) => set({ visao: id, habilidade: '' })} />
+      </div>
 
-      <section className="card module-card" aria-label="Diagnóstico" data-testid={`diagnosis-${view}`}>
-        {framed && subjects.length > 0 && (
-          <Tabs tabs={subjects.map((s, i) => ({ id: String(i), label: s }))} active={String(subjects.indexOf(subject))}
-            idPrefix="disciplina" label="Disciplinas" panels={false} className="diag-subject-tabs"
-            onChange={(i) => set({ disciplina: subjects[Number(i)], habilidade: '' })} />
-        )}
+      <div className="pl-tools dg-filters">
+        <div className="pl-filters">
+          {(last?.periods ?? []).length > 0 && (
+            <FilterSelect label="Período" value={f.period || last?.period?.id || ''}
+              options={last.periods.map((p) => ({ value: p.id, label: p.name }))}
+              onChange={(v) => set({ periodo: v })} />
+          )}
+          {subjects.length > 1 && (
+            <FilterSelect label="Disciplina" value={subject} options={subjects.map((x) => ({ value: x, label: x }))}
+              onChange={(v) => set({ disciplina: v, habilidade: '' })} />
+          )}
+          {subjects.length === 1 && <span className="rp-static">{subject}</span>}
+          {view !== 'escola' && (
+            <FilterSelect label={attention ? 'Todas as turmas' : 'Escolha a turma'} value={f.classId}
+              options={classList.map((c) => ({ value: c.id, label: c.name }))}
+              onChange={(v) => set({ turma: v, aluno: '' })} />
+          )}
+          {view === 'aluno' && klass && (
+            <FilterSelect label="Escolha o aluno" value={f.studentId}
+              options={(klass.students ?? []).map((st) => ({ value: st.id, label: st.name }))}
+              onChange={(v) => set({ aluno: v })} />
+          )}
+          {attention && (
+            <button type="button" className="filter__trigger pl-fav" aria-pressed={f.onlyDifficulty}
+              onClick={() => set({ mostrar: f.onlyDifficulty ? '' : 'dificuldade' })}>
+              Só dificuldade identificada
+            </button>
+          )}
+        </div>
+      </div>
+
+      {crit && (
+        <details className="rp-note dg-criteria" data-testid="diag-criteria">
+          <summary>
+            <IconChevronDown className="rp-note__chev" aria-hidden="true" />
+            Critério: {crit.min_questions} questões em {crit.min_assessments} avaliações · abaixo de {pct(crit.difficulty_below)} é dificuldade
+          </summary>
+          <p>{criteriaNote(crit)}</p>
+        </details>
+      )}
+
+      {ready && data && !error && undecided > 0 && counts.difficulty + counts.hypothesis === 0 && (
+        <div className="pe-notice dg-undecided" role="status" data-testid="diag-undecided">
+          <span className="pe-notice__text">
+            <strong>Ainda não dá para concluir sobre {undecided} de {skillsNow.length} {skillsNow.length === 1 ? 'habilidade' : 'habilidades'}.</strong>{' '}
+            Falta evidência{crit ? ` (pelo menos ${crit.min_questions} questões em ${crit.min_assessments} avaliações)` : ''}: os zeros abaixo não querem dizer que está tudo bem.
+          </span>
+          {canRecover && (
+            <span className="pe-notice__actions">
+              <Link className="pe-btn pe-btn--secondary" to={href('/avaliacoes/novo?gerar=1')}>Aplicar mais uma avaliação</Link>
+            </span>
+          )}
+        </div>
+      )}
+
+      <section className="pe-card dg-card" aria-label="Diagnóstico" data-testid={`diagnosis-${view}`}>
         {!framed && (
-          <PanelEmpty message={view === 'turma' ? 'Escolha uma turma para ver o diagnóstico dela.' : 'Escolha a turma e o aluno para ver o histórico dele.'} />
+          <div className="rp-empty">
+            <p className="rp-empty__title">{view === 'turma' ? 'Escolha uma turma' : 'Escolha a turma e o aluno'}</p>
+            <p className="rp-empty__desc">{view === 'turma' ? 'O diagnóstico da turma mostra as habilidades abaixo do critério e quem está nelas.' : 'O histórico do aluno mostra cada habilidade ao longo do ano.'}</p>
+          </div>
         )}
-        {framed && classes.loading && <PanelLoading rows={6} label="Carregando as disciplinas" />}
+        {framed && classes.loading && <p role="status" className="pe-loading"><Spinner /> Carregando as disciplinas…</p>}
         {framed && !classes.loading && classes.error && <PanelError error={classes.error} onRetry={classes.reload} />}
         {framed && !classes.loading && !classes.error && subjects.length === 0 && (
           <PanelEmpty message={f.classId ? 'Esta turma não tem disciplina vinculada a você.' : 'Nenhuma disciplina vinculada às suas turmas.'} />
         )}
-        {ready && !data && !error && <PanelLoading rows={6} label="Calculando o diagnóstico" />}
+        {ready && !data && !error && <p role="status" className="pe-loading"><Spinner /> Calculando o diagnóstico…</p>}
         {ready && error && <PanelError error={error} onRetry={reload} />}
         {ready && data && !error && (
           <div className={loading ? 'reports-loading' : ''} aria-busy={loading}>
@@ -264,7 +290,7 @@ function SchoolView({ data, onClass, onSkill }) {
       <Counts skills={data.skills} noun={`Habilidades no recorte inteiro (${data.skills.length}), somando as turmas.`} />
       <h2 className="class-panel__title diag-title">Turmas com a mesma dificuldade</h2>
       {rows.length === 0 ? (
-        <PanelEmpty message="Nenhuma turma tem habilidade em dificuldade ou hipótese neste recorte." />
+        <PanelEmpty message="Nenhuma dificuldade confirmada nas turmas neste recorte." />
       ) : (
         <div className="reports-table__wrap">
           <table className="reports-table diag-table" data-testid="diag-shared">
@@ -353,7 +379,7 @@ function ClassView({ data, onStudent, onSkill }) {
       <Counts skills={data.skills} noun={`Habilidades da turma (${data.skills.length}). Um aluno pode estar em dificuldade numa habilidade em que a turma vai bem.`} />
       <h2 className="class-panel__title diag-title">Habilidades abaixo do critério</h2>
       {flagged.length === 0 ? (
-        <PanelEmpty message="Nenhuma habilidade em dificuldade ou hipótese, nem na turma nem em algum aluno." />
+        <PanelEmpty message="Nenhuma dificuldade confirmada nesta turma, nem na turma nem em algum aluno." />
       ) : (
         <ClassTable rows={flagged} onStudent={onStudent} onSkill={onSkill} testid="diag-class-flagged" />
       )}
@@ -397,14 +423,29 @@ function ClassTable({ rows, onStudent, onSkill, testid }) {
   )
 }
 
+// Nomes por célula antes de recolher: com 20 ou 30 alunos por habilidade, a
+// lista inteira fazia cada habilidade ocupar uma tela e impedia comparar.
+const NAMES_FIRST = 6
+
 function StudentLinks({ list, onStudent }) {
+  const [all, setAll] = useState(false)
   if (list.length === 0) return <span className="diag-sub">—</span>
+  const shown = all ? list : list.slice(0, NAMES_FIRST)
+  const rest = list.length - shown.length
   return (
-    <ul className="diag-names">
-      {list.map((s) => (
-        <li key={s.id}><button type="button" className="reports-link" onClick={() => onStudent(s.id)}>{s.name}</button></li>
-      ))}
-    </ul>
+    <>
+      <p className="dg-names-count">{list.length} {list.length === 1 ? 'aluno' : 'alunos'}</p>
+      <ul className="diag-names">
+        {shown.map((s) => (
+          <li key={s.id}><button type="button" className="reports-link" onClick={() => onStudent(s.id)}>{s.name}</button></li>
+        ))}
+      </ul>
+      {(rest > 0 || all) && list.length > NAMES_FIRST && (
+        <button type="button" className="dg-names-more" aria-expanded={all} onClick={() => setAll((v) => !v)}>
+          {all ? 'Mostrar menos' : `+ mais ${rest}`}
+        </button>
+      )}
+    </>
   )
 }
 
@@ -503,7 +544,7 @@ function AttentionView({ data, onlyDifficulty, recovery, onStudent, onEvidence }
       )}
       <h2 className="class-panel__title diag-title">Por habilidade</h2>
       {data.groups.length === 0 ? (
-        <PanelEmpty message="Nenhum aluno em dificuldade ou hipótese neste recorte." />
+        <PanelEmpty message="Nenhum aluno com dificuldade confirmada neste recorte." />
       ) : (
         <div className="diag-groups" data-testid="diag-attention-groups">
           {data.groups.map((g) => <AttentionGroup key={g.skill_code} group={g} onlyDifficulty={onlyDifficulty} recovery={recovery} onStudent={onStudent} onEvidence={onEvidence} />)}

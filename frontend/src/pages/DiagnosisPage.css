@@ -344,3 +344,124 @@
 .diag-subject-tabs {
   margin-bottom: 20px;
 }
+
+/* ===== Diagnóstico no padrão das listas (`.pe .pl`), escopo `.dg` ===== */
+
+.dg-card {
+  gap: 16px;
+}
+
+.dg .diag-title {
+  font-size: 18px;
+  line-height: 28px;
+}
+
+.dg .diag-groups {
+  border-radius: var(--r-md);
+}
+
+/* Resumo de cada habilidade: a habilidade ocupa o meio e os números ficam à
+   direita. Com space-between e três itens, o código ia para o centro, longe
+   da seta. */
+.dg .diag-group > summary {
+  justify-content: flex-start;
+  min-height: 44px;
+  padding: 12px 16px;
+}
+
+.dg .diag-group > summary .diag-skill {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.dg .diag-group__counts {
+  flex-shrink: 0;
+}
+
+.dg-undecided strong {
+  color: var(--text-strong);
+}
+
+/* Celular: tabelas viram cartões (nome em cima, cada coluna como rótulo e
+   valor), o mesmo padrão dos Relatórios. Espremidas, as colunas ficavam com
+   uma letra de largura. */
+@media (max-width: 639px) {
+  .dg .diag-table thead {
+    display: none;
+  }
+  .dg .diag-table,
+  .dg .diag-table tbody {
+    display: block;
+    width: 100%;
+  }
+  .dg .diag-table tr {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    margin-bottom: 8px;
+    padding: 12px;
+    border: 1px solid var(--border);
+    border-radius: var(--r-md);
+    background: var(--surface);
+  }
+  .dg .diag-table th,
+  .dg .diag-table td {
+    display: block;
+    padding: 0;
+    border: 0;
+    text-align: left;
+  }
+  .dg .diag-table td::before {
+    content: attr(data-label);
+    display: block;
+    font-size: 12px;
+    line-height: 16px;
+    color: var(--text-muted);
+  }
+  .dg .diag-group > summary {
+    flex-wrap: wrap;
+  }
+  .dg .diag-group__counts {
+    flex-basis: 100%;
+    padding-left: 20px;
+  }
+}
+
+.dg-names-count {
+  margin-bottom: 4px;
+  font-size: 12px;
+  font-weight: var(--w-semibold);
+  line-height: 16px;
+  color: var(--text-muted);
+}
+
+.dg-names-more {
+  min-height: 32px;
+  margin-top: 4px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--didax-primary);
+  font: inherit;
+  font-size: 14px;
+  font-weight: var(--w-semibold);
+  cursor: pointer;
+}
+
+/* Falta de evidência é alerta, não informação: os zeros enganam. */
+.dg .dg-undecided {
+  border-color: var(--pe-warning);
+  background: var(--pe-warning-soft);
+}
+
+.dg .diag-group__counts {
+  margin-left: auto;
+  text-align: right;
+}
+
+@media (max-width: 639px) {
+  .dg .diag-group__counts {
+    margin-left: 0;
+    text-align: left;
+  }
+}
