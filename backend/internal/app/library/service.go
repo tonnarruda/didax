@@ -7,7 +7,10 @@ import (
 	"strings"
 	"time"
 
+	"github.com/tonnarruda/didax/backend/internal/domain/access"
+	"github.com/tonnarruda/didax/backend/internal/domain/assessment"
 	"github.com/tonnarruda/didax/backend/internal/domain/lessonplan"
+	"github.com/tonnarruda/didax/backend/internal/domain/material"
 	"github.com/tonnarruda/didax/backend/internal/ports"
 )
 
@@ -26,6 +29,12 @@ type Item struct {
 	Grade     string    `json:"grade"`
 	UpdatedAt time.Time `json:"updated_at"`
 	Path      string    `json:"path"`
+	// Status é a situação do conteúdo no módulo de origem (rascunho,
+	// publicado…), para a lista mostrar o mesmo selo das telas de cada módulo.
+	Status string `json:"status,omitempty"`
+	// AwaitingReview marca o plano em rascunho enviado à coordenação ("Em
+	// aprovação"), como na lista de Planos.
+	AwaitingReview bool `json:"awaiting_review,omitempty"`
 }
 
 // Service pesquisa planos, avaliações e materiais.
@@ -59,25 +68,30 @@ func (s *Service) Search(ctx context.Context, actor lessonplan.Actor, q LibraryQ
 			return nil, err
 		}
 		for _, value := range page.Items {
-			items = append(items, Item{ID: value.ID, Type: "plan", Title: value.Info.Title, Subject: value.Info.Subject, Grade: value.Info.Grade, UpdatedAt: value.UpdatedAt, Path: "/lesson-plans/" + value.ID})
+			items = append(items, Item{ID: value.ID, Type: "plan", Title: value.Info.Title, Subject: value.Info.Subject, Grade: value.Info.Grade, UpdatedAt: value.UpdatedAt, Path: "/lesson-plans/" + value.ID, Status: string(value.Status), AwaitingReview: value.AwaitingReview})
 		}
 	}
 	if q.Type == "" || q.Type == "assessment" {
-		values, err := s.assessments.ListAssessments(ctx, actor.TenantID, actor.UserID, ports.AssessmentFilter{Text: q.Text, Subject: q.Subject, Grade: q.Grade})
+		// Mesmo recorte da lista de Avaliações: a coordenação acha pela busca o
+		// que já vê no módulo (antes só via as próprias).
+		values, err := s.assessments.ListAssessments(ctx, actor.TenantID, access.ListOwner(actor, access.Assessment), ports.AssessmentFilter{Text: q.Text, Subject: q.Subject, Grade: q.Grade})
 		if err != nil {
 			return nil, err
 		}
+		values = access.InScope(actor, values, func(a lessonplan.Actor, v *assessment.Assessment) bool { return a.SeesOwner(v.OwnerID) })
 		for _, value := range values {
-			items = append(items, Item{ID: value.ID, Type: "assessment", Title: value.Title, Subject: value.Subject, Grade: value.Grade, UpdatedAt: value.UpdatedAt, Path: "/assessments/" + value.ID})
+			items = append(items, Item{ID: value.ID, Type: "assessment", Title: value.Title, Subject: value.Subject, Grade: value.Grade, UpdatedAt: value.UpdatedAt, Path: "/assessments/" + value.ID, Status: string(value.Status)})
 		}
 	}
 	if q.Type == "" || q.Type == "material" {
-		values, err := s.materials.ListMaterials(ctx, actor.TenantID, actor.UserID, ports.MaterialFilter{Text: q.Text, Subject: q.Subject, Grade: q.Grade})
+		// Mesmo recorte da lista de Materiais.
+		values, err := s.materials.ListMaterials(ctx, actor.TenantID, access.ListOwner(actor, access.Material), ports.MaterialFilter{Text: q.Text, Subject: q.Subject, Grade: q.Grade})
 		if err != nil {
 			return nil, err
 		}
+		values = access.InScope(actor, values, func(a lessonplan.Actor, v *material.Material) bool { return a.SeesOwner(v.OwnerID) })
 		for _, value := range values {
-			items = append(items, Item{ID: value.ID, Type: "material", Title: value.Title, Subject: value.Subject, Grade: value.Grade, UpdatedAt: value.UpdatedAt, Path: "/materials/" + value.ID})
+			items = append(items, Item{ID: value.ID, Type: "material", Title: value.Title, Subject: value.Subject, Grade: value.Grade, UpdatedAt: value.UpdatedAt, Path: "/materials/" + value.ID, Status: string(value.Status)})
 		}
 	}
 	sort.Slice(items, func(i, j int) bool { return items[i].UpdatedAt.After(items[j].UpdatedAt) })

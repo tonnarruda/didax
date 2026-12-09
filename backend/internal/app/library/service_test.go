@@ -107,3 +107,43 @@ func TestSearchUsesDefaultLimit(t *testing.T) {
 		t.Fatalf("Search() = %+v, %v", items, err)
 	}
 }
+
+// A coordenação acha na busca as avaliações e os materiais da escola que já vê
+// nos módulos, não só os que ela mesma criou; o professor continua vendo só os
+// dele.
+func TestSearchFollowsModuleScope(t *testing.T) {
+	repo := memrepo.New()
+	ctx := context.Background()
+	now := time.Now()
+	asm, err := assessment.New("asm_1", "sch_1", "usr_prof", assessment.Input{
+		Title: "Prova de frações", Items: []assessment.AssessmentItem{{Prompt: "Q", Type: "open", Points: 1}},
+	}, assessment.OriginManual, now)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := repo.InsertAssessment(ctx, asm); err != nil {
+		t.Fatal(err)
+	}
+	mat, err := material.New("mat_1", "sch_1", "usr_prof", material.Input{Title: "Slides", Type: material.TypeSlides}, material.OriginManual, now)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := repo.InsertMaterial(ctx, mat); err != nil {
+		t.Fatal(err)
+	}
+
+	coord := lessonplan.Actor{TenantID: "sch_1", UserID: "usr_coord", Role: lessonplan.RoleCoordinator}
+	items, err := New(repo, repo, repo).Search(ctx, coord, LibraryQuery{Limit: 10})
+	if err != nil || len(items) != 2 {
+		t.Fatalf("coordenação: Search() = %+v, %v", items, err)
+	}
+	if items[0].Status == "" {
+		t.Fatalf("status ausente: %+v", items[0])
+	}
+
+	other := lessonplan.Actor{TenantID: "sch_1", UserID: "usr_outro", Role: lessonplan.RoleProfessor}
+	items, err = New(repo, repo, repo).Search(ctx, other, LibraryQuery{Limit: 10})
+	if err != nil || len(items) != 0 {
+		t.Fatalf("outro professor não vê conteúdo alheio: %+v, %v", items, err)
+	}
+}
