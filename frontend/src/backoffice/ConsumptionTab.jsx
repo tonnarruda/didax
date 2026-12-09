@@ -1,7 +1,7 @@
 import { useEffect, useId, useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
 
-import { IconDownload } from '../components/icons/Icons.jsx'
+import { IconDownload, IconSearch } from '../components/icons/Icons.jsx'
 import { getConsumption } from './api.js'
 import { CreditsMeter } from './SchoolCreditsTab.jsx'
 import {
@@ -13,24 +13,18 @@ import {
   filterConsumption,
   formatCount,
   formatCredits,
-  formatDateTime,
   formatUSD,
   formatUSDPerCredit,
   periodLabel,
-  pieSlices,
-  runwayDays,
   vsReference,
 } from './format.js'
 
-/** Quantas escolas aparecem com nome na barra de distribuição; o resto vira "Outras". */
-const DISTRIBUTION_SLOTS = 4
-
 /**
  * Consumo por escola: créditos cobrados no mês contra o custo real na
- * Anthropic, para acompanhar contrato, piloto e cortesia escola a escola.
- * O saldo da Anthropic vem da página (GET de créditos), não do endpoint de consumo.
+ * Anthropic, para acompanhar contrato, piloto e cortesia escola a escola. Do
+ * maior gasto para o menor; o detalhe de cada escola fica na aba IA dela.
  */
-export default function ConsumptionTab({ anthropic }) {
+export default function ConsumptionTab() {
   const uid = useId()
   const [period, setPeriod] = useState('')
   const [data, setData] = useState(null)
@@ -74,27 +68,55 @@ export default function ConsumptionTab({ anthropic }) {
 
   const nearLimit = data.current ? data.schools.filter((s) => s.allowance > 0 && s.percent >= 80) : []
 
+  const perCredit = costPerCredit(data.cost_micro_usd, data.credits)
+  const ref = data.reference_micro_usd_per_credit
+  const month = periodLabel(data.period)
+  const sorted = [...rows].sort((x, y) => (y.cost_micro_usd ?? 0) - (x.cost_micro_usd ?? 0))
+
   return (
     <>
-      <OverviewCard data={data} anthropic={anthropic} />
-      <DistributionCard data={data} />
+      <ul className="bo-stats bo-stats--3" aria-label={`Resumo de ${month}`}>
+        <li>
+          <div className="bo-stats__item">
+            <span className="bo-stats__label">Gasto em {month}</span>
+            <span className="bo-stats__value">{formatUSD(data.cost_micro_usd)}</span>
+            <span className="bo-stats__sub">
+              {formatCount(data.calls)} chamada(s) ao modelo{data.unpriced > 0 ? ` · ${data.unpriced} sem preço, fora da soma` : ''}
+            </span>
+          </div>
+        </li>
+        <li>
+          <div className="bo-stats__item">
+            <span className="bo-stats__label">Créditos cobrados</span>
+            <span className="bo-stats__value">{formatCredits(data.credits)}</span>
+            <span className="bo-stats__sub">
+              {perCredit === null ? 'nenhum crédito cobrado' : `${formatUSDPerCredit(perCredit)} por crédito (${vsReference(perCredit, ref)} da referência)`}
+            </span>
+          </div>
+        </li>
+        <li>
+          <div className="bo-stats__item">
+            <span className="bo-stats__label">Perto do fim da franquia</span>
+            <span className="bo-stats__value">{formatCount(nearLimit.length)}</span>
+            <span className="bo-stats__sub">{nearLimit.length ? nearLimit.map((s) => s.school_name).join(', ') : 'nenhuma escola acima de 80%'}</span>
+          </div>
+        </li>
+      </ul>
 
-      <div className="bo__card bo__panel">
-        <div className="bo__panel-head">
-          <h2 className="bo__panel-title">Consumo detalhado por escola</h2>
-          <span className="bo__muted">
-            {rows.length === data.schools.length ? `${data.schools.length} escola(s)` : `${rows.length} de ${data.schools.length} escola(s)`}
+      <section className="bo-section" aria-labelledby={`${uid}-title`}>
+        <div className="bo-section__head">
+          <h2 id={`${uid}-title`} className="bo-section__title">
+            Por escola
+          </h2>
+          <span className="bo-section__sub">
+            {rows.length === data.schools.length ? `${data.schools.length} escola(s)` : `${rows.length} de ${data.schools.length} escola(s)`}, do maior gasto para o menor
           </span>
         </div>
-        <div className="bo__filters" role="search">
-          <input
-            className="input"
-            type="search"
-            placeholder="Buscar escola…"
-            aria-label="Buscar escola"
-            value={text}
-            onChange={(e) => setText(e.target.value)}
-          />
+        <div className="bo-toolbar" role="search">
+          <div className="bo-search">
+            <IconSearch className="bo-search__icon" aria-hidden="true" />
+            <input className="input bo-search__input" type="search" placeholder="Buscar escola" aria-label="Buscar escola" value={text} onChange={(e) => setText(e.target.value)} />
+          </div>
           <label className="sr-only" htmlFor={`${uid}-period`}>
             Mês
           </label>
@@ -115,7 +137,7 @@ export default function ConsumptionTab({ anthropic }) {
             <option value="sombra">Sombra (só registra)</option>
           </select>
           <button type="button" className="btn btn--ghost" onClick={exportCsv} disabled={rows.length === 0}>
-            <IconDownload /> Exportar
+            <IconDownload aria-hidden="true" /> Exportar CSV
           </button>
         </div>
         {error && (
@@ -123,158 +145,18 @@ export default function ConsumptionTab({ anthropic }) {
             {error}
           </p>
         )}
-        {!data.current && (
-          <p className="bo__muted bo__consumption-note">
-            Mês fechado: franquia e uso gravados em {periodLabel(data.period)}. O modo é o de hoje.
-          </p>
-        )}
+        {!data.current && <p className="bo-section__sub">Mês fechado: franquia e uso gravados em {month}. O modo é o de hoje.</p>}
         {rows.length === 0 ? (
           <p className="bo__empty bo__empty--inline">{data.schools.length ? 'Nenhuma escola com esse filtro.' : 'Nenhuma escola cadastrada.'}</p>
         ) : (
-          <>
-            {data.current && <CommittedNote schools={data.schools} reference={data.reference_micro_usd_per_credit} anthropic={anthropic} />}
-            <ConsumptionTable rows={rows} reference={data.reference_micro_usd_per_credit} current={data.current} />
-          </>
+          <ConsumptionTable rows={sorted} />
         )}
-        {nearLimit.length > 0 && (
-          <p className="bo__warn" role="status">
-            {nearLimit.length === 1 ? 'Perto do fim da franquia: ' : `${nearLimit.length} escolas perto do fim da franquia: `}
-            {nearLimit.map((s, i) => (
-              <span key={s.school_id}>
-                {i > 0 && ', '}
-                <strong>{s.school_name}</strong> ({s.percent}%{s.mode === 'ativo' && s.percent >= 100 ? ', bloqueada' : ''})
-              </span>
-            ))}
-            .
-          </p>
-        )}
-      </div>
+      </section>
     </>
   )
 }
 
-function OverviewCard({ data, anthropic: a }) {
-  const hasBalance = Boolean(a.check) || a.topups.length > 0
-  const days = runwayDays(a.available_micro_usd, data.spent_7d_micro_usd)
-  const perCredit = costPerCredit(data.cost_micro_usd, data.credits)
-  const ref = data.reference_micro_usd_per_credit
-  const month = periodLabel(data.period)
-
-  let runway = '—'
-  let runwaySub = 'registre um aporte ou confira o saldo'
-  if (hasBalance) {
-    if (days === 0) {
-      runway = 'Esgotado'
-      runwaySub = 'disponível zerado: a IA para para todas as escolas'
-    } else if (days === null) {
-      runway = 'Sem previsão'
-      runwaySub = 'sem gasto nos últimos 7 dias'
-    } else {
-      runway = `≈ ${days} dia${days === 1 ? '' : 's'}`
-      runwaySub = `no ritmo dos últimos 7 dias (${formatUSD(data.spent_7d_micro_usd)})`
-    }
-  }
-
-  return (
-    <div className="bo__card bo__panel">
-      <div className="bo__panel-head">
-        <h2 className="bo__panel-title">Visão geral</h2>
-        {hasBalance && (
-          <span className="bo__panel-head-meta">
-            <span className="bo__muted">comprometido não gasto {formatUSD(a.committed_unspent_micro_usd)}</span>
-            <span className={`bo__pill ${a.below_committed ? 'bo__pill--suspended' : 'bo__pill--active'}`}>
-              {a.below_committed ? 'Abaixo do comprometido' : 'Cobre o comprometido'}
-            </span>
-          </span>
-        )}
-      </div>
-      {hasBalance && a.below_committed && (
-        <p className="bo__alert" role="alert">
-          O disponível na Anthropic ({formatUSD(a.available_micro_usd)}) não cobre o que as escolas ainda podem gastar este mês (
-          {formatUSD(a.committed_unspent_micro_usd)}: franquias restantes + pacotes válidos). Compre crédito antes que a IA pare para todas.
-        </p>
-      )}
-      <div className="bo__kpi-tiles">
-        <Kpi
-          label="Saldo disponível (Anthropic)"
-          value={hasBalance ? formatUSD(a.available_micro_usd) : '—'}
-          sub={a.check ? `conferido em ${formatDateTime(a.check.at)}` : hasBalance ? 'comprado − gasto, sem conferência' : 'nenhum saldo registrado'}
-        />
-        <Kpi
-          label={`Gasto em ${month}`}
-          value={formatUSD(data.cost_micro_usd)}
-          sub={`${formatCount(data.calls)} chamada(s) ao modelo`}
-          warn={data.unpriced > 0 ? `${data.unpriced} chamada(s) sem preço na tabela: custo não somado` : ''}
-        />
-        <Kpi
-          label={`Créditos cobrados em ${month}`}
-          value={formatCredits(data.credits)}
-          sub={
-            perCredit === null
-              ? 'nenhum crédito cobrado'
-              : `${formatUSDPerCredit(perCredit)} por crédito (${vsReference(perCredit, ref)} da referência ${formatUSD(ref)})`
-          }
-        />
-        <Kpi label="Previsão de esgotamento" value={runway} sub={runwaySub} />
-      </div>
-    </div>
-  )
-}
-
-function DistributionCard({ data }) {
-  const slices = pieSlices(
-    data.schools.map((s) => ({ id: s.school_id, name: s.school_name, value: s.cost_micro_usd })),
-    DISTRIBUTION_SLOTS,
-  )
-  return (
-    <div className="bo__card bo__panel">
-      <div className="bo__panel-head">
-        <h2 className="bo__panel-title">Distribuição do gasto em {periodLabel(data.period)}</h2>
-        <span className="bo__muted">custo real na Anthropic, por escola</span>
-      </div>
-      {slices.length === 0 ? (
-        <p className="bo__empty bo__empty--inline">Sem gasto de IA no mês.</p>
-      ) : (
-        <div className="bo__dist">
-          <div className="bo__distbar" role="img" aria-label={slices.map((s) => `${s.name}: ${Math.round(s.share * 100)}%`).join('; ')}>
-            {slices.map((s) => (
-              <span key={s.id} className={`bo__distbar-seg bo__slice--${s.slot}`} style={{ flexBasis: `${s.share * 100}%` }} title={`${s.name}: ${formatUSD(s.value)}`} />
-            ))}
-          </div>
-          <ul className="bo__dist-legend">
-            {slices.map((s) => (
-              <li key={s.id} className="bo__dist-item">
-                <span className="bo__dist-name">
-                  <span className={`bo__swatch bo__slice--${s.slot}`} aria-hidden="true" />
-                  {s.name}
-                </span>
-                <span className="bo__dist-value">{formatUSD(s.value)}</span>
-                <span className="bo__muted">{Math.round(s.share * 100)}%</span>
-              </li>
-            ))}
-          </ul>
-        </div>
-      )}
-    </div>
-  )
-}
-
-/**
- * Quanto do saldo da Anthropic as escolas ainda podem consumir no mês: o saldo
- * é um só (pré-pago do Didax), a parte de cada escola é o "Pode gastar".
- */
-function CommittedNote({ schools, reference, anthropic: a }) {
-  const credits = schools.reduce((sum, s) => sum + (s.available ?? 0), 0)
-  const hasBalance = Boolean(a.check) || a.topups.length > 0
-  return (
-    <p className="bo__muted bo__consumption-note">
-      As escolas ainda podem gastar {formatCredits(credits)} crédito(s) neste mês, {formatUSD(credits * reference)} a {formatUSD(reference)} por crédito
-      {hasBalance ? `, contra ${formatUSD(a.available_micro_usd)} disponíveis na Anthropic.` : '.'} O saldo da Anthropic é um só: a coluna “Pode gastar” é a parte de cada escola.
-    </p>
-  )
-}
-
-function ConsumptionTable({ rows, reference, current }) {
+function ConsumptionTable({ rows }) {
   return (
     <div className="bo__tablewrap">
       <table className="bo__table bo__table--cards" aria-label="Consumo por escola">
@@ -282,91 +164,38 @@ function ConsumptionTable({ rows, reference, current }) {
           <tr>
             <th>Escola</th>
             <th>Modo</th>
-            <th className="num">Créditos usados</th>
-            <th className="num" title="Franquia mensal da escola a US$ 0,02 por crédito; não inclui pacotes">
-              Franquia (US$)
-            </th>
-            {current && (
-              <>
-                <th className="num" title="Pacotes válidos da escola (concedidos; embaixo, o que resta)">
-                  Extras (créditos)
-                </th>
-                <th className="num" title="Pacotes válidos a US$ 0,02 por crédito">
-                  Extras (US$)
-                </th>
-              </>
-            )}
             <th>Uso da franquia</th>
-            {current && (
-              <th className="num" title="Sobra da franquia + pacotes válidos, a US$ 0,02 por crédito">
-                Pode gastar (US$)
-              </th>
-            )}
-            <th className="num">Gasto (US$)</th>
-            <th className="num" title={`Custo real de 1 crédito; referência ${formatUSD(reference)}`}>
-              US$ por crédito
-            </th>
+            <th className="num">Gasto real</th>
             <th>Maior custo</th>
-            <th aria-label="Ações" />
           </tr>
         </thead>
         <tbody>
           {rows.map((s) => {
             const flag = CALIBRATION_FLAG[s.flag]
             const extras = [
-              s.from_packages > 0 && `+${formatCredits(s.from_packages)} de pacotes`,
+              s.extra_credits > 0 && `${formatCredits(s.extra_remaining ?? s.extra_credits)} de pacote`,
               s.overage > 0 && `${formatCredits(s.overage)} excedente`,
             ].filter(Boolean)
             return (
               <tr key={s.school_id}>
-                <td data-primary className="bo__strong">
-                  {s.school_name}
+                <td data-primary>
+                  <Link className="bo__strong bo__rowlink" to={`/backoffice/escolas/${encodeURIComponent(s.school_id)}/creditos`}>
+                    {s.school_name}
+                  </Link>
                 </td>
                 <td data-label="Modo">
                   <span className={`bo__pill ${s.mode === 'ativo' ? 'bo__pill--active' : 'bo__pill--pending'}`}>{CREDITS_MODE_SHORT[s.mode] ?? s.mode}</span>
                 </td>
-                <td data-label="Créditos usados" className="num">
-                  {formatCredits(s.used)} / {s.allowance ? formatCredits(s.allowance) : '—'}
-                  {extras.length > 0 && <span className="bo__cell-sub">{extras.join(' · ')}</span>}
-                </td>
-                <td data-label="Franquia (US$)" className="num">
-                  {s.allowance > 0 ? formatUSD(s.allowance * reference) : <span className="bo__muted">—</span>}
-                </td>
-                {current && (
-                  <>
-                    <td data-label="Extras (créditos)" className="num">
-                      {s.extra_credits > 0 ? formatCredits(s.extra_credits) : <span className="bo__muted">—</span>}
-                      {s.extra_credits > 0 && s.extra_remaining !== s.extra_credits && (
-                        <span className="bo__cell-sub">{formatCredits(s.extra_remaining)} restante(s)</span>
-                      )}
-                    </td>
-                    <td data-label="Extras (US$)" className="num">
-                      {s.extra_credits > 0 ? formatUSD(s.extra_credits * reference) : <span className="bo__muted">—</span>}
-                    </td>
-                  </>
-                )}
                 <td data-label="Uso da franquia" className="bo__cell-meter">
                   <CreditsMeter used={s.used} allowance={s.allowance} label={`Uso da franquia de ${s.school_name}`} />
-                  <span className="bo__muted">{s.allowance ? `${s.percent}%` : 'sem franquia'}</span>
+                  <span className="bo__muted">
+                    {s.allowance ? `${formatCredits(s.used)} de ${formatCredits(s.allowance)} (${s.percent}%)` : `${formatCredits(s.used)} · sem franquia`}
+                    {extras.length > 0 && ` · ${extras.join(' · ')}`}
+                  </span>
                 </td>
-                {current && (
-                  <td data-label="Pode gastar (US$)" className="num">
-                    {s.available > 0 ? formatUSD(s.available * reference) : <span className="bo__muted">—</span>}
-                    {s.available > 0 && <span className="bo__cell-sub">{formatCredits(s.available)} crédito(s)</span>}
-                  </td>
-                )}
-                <td data-label="Gasto (US$)" className="num">
+                <td data-label="Gasto real" className="num">
                   {s.cost_micro_usd > 0 ? formatUSD(s.cost_micro_usd) : <span className="bo__muted">—</span>}
                   {s.unpriced > 0 && <span className="bo__cell-sub bo__cell-sub--warn">{s.unpriced} sem preço</span>}
-                </td>
-                <td data-label="US$ por crédito" className="num">
-                  {s.credits > 0 ? (
-                    <span className="bo__nowrap">
-                      {formatUSDPerCredit(s.micro_usd_per_credit)} <span className="bo__muted">({vsReference(s.micro_usd_per_credit, reference)})</span>
-                    </span>
-                  ) : (
-                    <span className="bo__muted">—</span>
-                  )}
                   {flag && (
                     <span className="bo__cell-sub">
                       <span className={`bo__flag bo__flag--${flag.tone}`}>{flag.label}</span>
@@ -382,27 +211,11 @@ function ConsumptionTable({ rows, reference, current }) {
                     <span className="bo__muted">—</span>
                   )}
                 </td>
-                <td className="bo__actions">
-                  <Link className="btn btn--ghost" to={`/backoffice/escolas/${encodeURIComponent(s.school_id)}/creditos`}>
-                    Ver detalhes
-                  </Link>
-                </td>
               </tr>
             )
           })}
         </tbody>
       </table>
-    </div>
-  )
-}
-
-function Kpi({ label, value, sub, warn }) {
-  return (
-    <div className="bo__kpi bo__kpi--tile">
-      <span className="bo__kpi-label">{label}</span>
-      <span className="bo__kpi-value">{value}</span>
-      {sub && <span className="bo__kpi-sub">{sub}</span>}
-      {warn && <span className="bo__kpi-sub bo__cell-sub--warn">{warn}</span>}
     </div>
   )
 }

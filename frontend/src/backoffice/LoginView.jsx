@@ -20,7 +20,7 @@ export default function LoginView() {
     try {
       await login(email, password)
       // Todo login cai no Painel, venha de onde vier (BO-15).
-      navigate('/backoffice/painel', { replace: true })
+      navigate('/backoffice/inicio', { replace: true })
     } catch (err) {
       setError(err.status === 401 ? 'E-mail ou senha inválidos.' : err.message)
     } finally {

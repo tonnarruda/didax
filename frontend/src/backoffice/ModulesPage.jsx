@@ -1,4 +1,5 @@
 import { planCards } from './format.js'
+import { PageHead } from './Page.jsx'
 
 /** Marca de item incluído no plano. */
 function Check() {
@@ -19,13 +20,11 @@ function Check() {
 export default function ModulesPage() {
   const cards = planCards()
   return (
-    <section>
-      <div className="bo__titlebar">
-        <div>
-          <h1 className="bo__title">Módulos</h1>
-          <p className="bo__subtitle">Cada nível traz tudo dos anteriores. A Fluência Leitora é vendida à parte e combina com qualquer nível. Os da escola são escolhidos no cadastro dela, em Escolas › Dados da escola.</p>
-        </div>
-      </div>
+    <section className="bo-page">
+      <PageHead
+        title="Módulos"
+        sub="Cada nível traz tudo dos anteriores. A Fluência Leitora é vendida à parte e combina com qualquer nível. Os da escola são escolhidos em Escolas › Dados e módulos."
+      />
       <ul className="bo__plans" aria-label="Módulos">
         {cards.map((c) => (
           <li key={c.id} className={c.addon ? 'bo__plan bo__plan--addon' : 'bo__plan'} aria-labelledby={`plan-${c.id}`}>

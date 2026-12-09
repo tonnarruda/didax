@@ -334,27 +334,6 @@ export function formatCount(n) {
   return Number(n ?? 0).toLocaleString('pt-BR')
 }
 
-/** Ticks "limpos" do eixo: 0 até um teto redondo >= max, em ~4 passos. */
-export function niceTicks(max) {
-  if (!max || max <= 0) return [0, 1]
-  const rough = max / 4
-  const pow = 10 ** Math.floor(Math.log10(rough))
-  const step = [1, 2, 5, 10].map((m) => m * pow).find((s) => s >= rough)
-  const top = Math.ceil(max / step) * step
-  const ticks = []
-  for (let v = 0; v <= top + step / 2; v += step) ticks.push(Math.round(v))
-  return ticks
-}
-
-/** "hoje", "ontem", "há 3 dias", "nunca". */
-export function relativeDays(iso, now = new Date()) {
-  if (!iso) return 'nunca'
-  const days = Math.floor((now.getTime() - new Date(iso).getTime()) / 86_400_000)
-  if (days <= 0) return 'hoje'
-  if (days === 1) return 'ontem'
-  return `há ${days} dias`
-}
-
 /** "vence hoje", "vence amanhã", "vence em 2 dias". */
 export function expiresIn(iso, now = new Date()) {
   const hours = (new Date(iso).getTime() - now.getTime()) / 3_600_000
@@ -407,23 +386,6 @@ export const AI_FEATURE_LABEL = {
 export const aiFeatureLabel = (key) => AI_FEATURE_LABEL[key] ?? key
 
 /**
- * Linhas do painel "Onde a IA foi usada": todas as escolas (schoolId vazio)
- * ou uma escola. Sempre devolve lista, mesmo com dados ausentes.
- */
-export function aiFeatureRows(data, schoolId = '') {
-  if (!data) return []
-  if (!schoolId) return data.ai_by_feature ?? []
-  return data.per_school?.find((s) => s.id === schoolId)?.ai_by_feature ?? []
-}
-
-/** Participação no total; fatias abaixo de 0,5% aparecem como "<1%", não "0%". */
-export function aiShare(count, total) {
-  if (!total || !count) return formatPercent(0)
-  const rate = count / total
-  return rate < 0.005 ? '<1%' : formatPercent(rate)
-}
-
-/**
  * Custo estimado em dólar a partir de micro-dólares (1e-6 US$), como a API
  * devolve: "US$ 12,34". Valores positivos abaixo de 1 centavo aparecem como
  * "< US$ 0,01", não "US$ 0,00", para não esconder uso real.
@@ -443,153 +405,6 @@ const MONTHS = ['janeiro', 'fevereiro', 'março', 'abril', 'maio', 'junho', 'jul
 export function monthCostLabel(monthStart) {
   const month = Number(String(monthStart ?? '').slice(5, 7))
   return month >= 1 && month <= 12 ? `Gasto em ${MONTHS[month - 1]}` : 'Gasto no mês'
-}
-
-/** Tokens em formato curto: 950, 12,3 mil, 1,2 mi. */
-export function formatTokens(n) {
-  const v = Number(n ?? 0)
-  if (v < 1000) return formatCount(v)
-  if (v < 1_000_000) return `${(v / 1000).toLocaleString('pt-BR', { maximumFractionDigits: 1 })} mil`
-  return `${(v / 1_000_000).toLocaleString('pt-BR', { maximumFractionDigits: 1 })} mi`
-}
-
-/**
- * Linhas do painel "Gasto de IA por pessoa": de uma escola ou de todas
- * (schoolId vazio), do mais caro para o mais barato. Cada linha leva o nome
- * da escola para a visão geral.
- */
-export function aiUserRows(data, schoolId = '') {
-  if (!data) return []
-  const schools = (data.per_school ?? []).filter((s) => !schoolId || s.id === schoolId)
-  const rows = schools.flatMap((s) =>
-    (s.ai_users ?? []).map((u) => ({ ...u, school_id: s.id, school_name: s.name })),
-  )
-  return rows.sort((a, b) => b.cost_micro_usd - a.cost_micro_usd || b.count - a.count)
-}
-
-/** Nome para exibir: usuário removido ou chamada sem usuário não somem da lista. */
-export function aiUserName(u) {
-  if (u.name) return u.name
-  return u.user_id ? 'Usuário removido' : 'Sem usuário identificado'
-}
-
-/**
- * Nome curto de um modelo: "claude-haiku-5-5" vira "Haiku 5.5" e
- * "claude-sonnet-5" vira "Sonnet 5". Formato desconhecido (com data,
- * prefixo de nuvem) aparece como veio.
- */
-export function aiModelLabel(id = '') {
-  const m = /^claude-([a-z]+)-(\d+)(?:-(\d))?$/.exec(id)
-  if (!m) return id
-  const name = m[1][0].toUpperCase() + m[1].slice(1)
-  return m[3] ? `${name} ${m[2]}.${m[3]}` : `${name} ${m[2]}`
-}
-
-/**
- * Coluna "Onde usou" do "Gasto de IA por pessoa": a funcionalidade de maior
- * gasto e quantas outras a pessoa usou.
- */
-export function aiUserWhereSummary(u) {
-  const list = u?.by_feature ?? []
-  if (list.length === 0) return '—'
-  const first = aiFeatureLabel(list[0].feature)
-  return list.length > 1 ? `${first} e mais ${list.length - 1}` : first
-}
-
-/**
- * Detalhe de uma pessoa: cada funcionalidade em que usou IA, na ordem que a
- * API manda (maior gasto primeiro), com a parte do gasto da pessoa. Sem
- * gasto conhecido (só modelos sem preço), a parte é pelas chamadas.
- */
-export function aiUserFeatureRows(u) {
-  const list = u?.by_feature ?? []
-  const totalCost = list.reduce((sum, f) => sum + Number(f.cost_micro_usd ?? 0), 0)
-  const totalCount = list.reduce((sum, f) => sum + Number(f.count ?? 0), 0)
-  return list.map((f) => ({
-    feature: f.feature,
-    label: aiFeatureLabel(f.feature),
-    count: Number(f.count ?? 0),
-    errors: Number(f.errors ?? 0),
-    cost_micro_usd: Number(f.cost_micro_usd ?? 0),
-    share: totalCost > 0 ? aiShare(f.cost_micro_usd, totalCost) : aiShare(f.count, totalCount),
-    models: (f.models ?? []).map(aiModelLabel),
-  }))
-}
-
-/**
- * Variação do gasto de 7 dias contra os 7 anteriores, em texto. Sem base de
- * comparação, diz isso em vez de mostrar "+∞%".
- */
-export function costDelta(current, previous) {
-  const cur = Number(current ?? 0)
-  const prev = Number(previous ?? 0)
-  if (prev === 0) return cur === 0 ? 'sem gasto nas duas semanas' : 'sem gasto nos 7 dias anteriores'
-  const change = (cur - prev) / prev
-  if (Math.abs(change) < 0.005) return 'igual aos 7 dias anteriores'
-  const pct = Math.round(Math.abs(change) * 100)
-  return `${change > 0 ? '+' : '−'}${pct}% vs 7 dias anteriores`
-}
-
-/** Custo médio por chamada em micro-dólares; zero sem chamadas. */
-export function costPerCall(costMicro, calls) {
-  return calls > 0 ? Math.round(Number(costMicro ?? 0) / calls) : 0
-}
-
-/** Tokens de entrada totais (com leitura e escrita de cache) e de saída. */
-export function tokenTotals(t) {
-  const input = (t?.input ?? 0) + (t?.cache_read ?? 0) + (t?.cache_write ?? 0)
-  const output = t?.output ?? 0
-  return { input, output, total: input + output }
-}
-
-/**
- * Escolas com uso de IA nos 30 dias, da que mais gastou para a que menos, com
- * a fatia de cada uma no gasto total. Escola sem nenhuma chamada fica de fora.
- */
-export function schoolCostRows(data) {
-  const schools = (data?.per_school ?? []).filter((s) => (s.ai_30d ?? 0) > 0 || (s.cost_30d_micro_usd ?? 0) > 0)
-  const total = schools.reduce((n, s) => n + (s.cost_30d_micro_usd ?? 0), 0)
-  return schools
-    .map((s) => ({
-      id: s.id,
-      name: s.name,
-      cost: s.cost_30d_micro_usd ?? 0,
-      calls: s.ai_30d ?? 0,
-      unpriced: s.unpriced_30d ?? 0,
-      tokens: tokenTotals(s.ai_tokens_30d),
-      share: total ? (s.cost_30d_micro_usd ?? 0) / total : 0,
-    }))
-    .sort((a, b) => b.cost - a.cost || b.calls - a.calls || a.name.localeCompare(b.name))
-}
-
-/** Cores categóricas da rosca, validadas para daltonismo (skill dataviz). "Outras" fica em cinza. */
-export const PIE_SLOTS = 6
-
-/**
- * Fatias da rosca: as maiores até PIE_SLOTS e, se sobrar, uma fatia "Outras"
- * com o resto (pizza com muitas fatias não se lê). Fatias de valor zero saem.
- * A cor segue a entidade, não a posição: as nomeadas recebem a cor pela ordem
- * alfabética do nome, então trocar de lugar no ranking não troca a cor.
- *
- * @param {{ id: string, name: string, value: number }[]} items já ordenados do maior para o menor
- */
-export function pieSlices(items, max = PIE_SLOTS) {
-  const positive = (items ?? []).filter((it) => it.value > 0)
-  const named = positive.length > max ? positive.slice(0, max - 1) : positive
-  const rest = positive.slice(named.length)
-  const byName = [...named].sort((a, b) => a.name.localeCompare(b.name, 'pt-BR'))
-  const slices = named.map((it) => ({ ...it, slot: byName.indexOf(it) + 1 }))
-  if (rest.length) {
-    slices.push({
-      id: '__outras',
-      name: `Outras (${rest.length})`,
-      value: rest.reduce((n, it) => n + it.value, 0),
-      slot: 0,
-      others: rest,
-    })
-  }
-  const total = slices.reduce((n, s) => n + s.value, 0)
-  return slices.map((s) => ({ ...s, share: total ? s.value / total : 0 }))
 }
 
 // ------------------------------------------------------------ créditos de IA --
@@ -1175,4 +990,92 @@ export function filterSchoolsByPlan(schools = [], plan = '') {
   if (!plan) return schools
   if (plan === FLUENCY_ADDON.id) return schools.filter((s) => planOf(s.modules ?? []).fluency)
   return schools.filter((s) => planOf(s.modules ?? []).level?.id === plan)
+}
+
+/* --- Início do backoffice: o que precisa de ação ---------------------------- */
+
+const ROLE_LOWER = (role) => (ROLE_LABEL[role] ?? role ?? '').toLowerCase()
+
+/**
+ * Pendências do Início, da mais grave para a mais leve. Cada fonte é opcional:
+ * a que não carregou só não entra. Cada item diz o que houve e para onde ir.
+ * tone: 'danger' (a IA ou a API pode parar) ou 'warn' (alguém precisa agir).
+ */
+export function attentionItems({ dashboard = null, anthropic = null, fairUse = null, ops = null, now = new Date() } = {}) {
+  const items = []
+  if (ops && ops.errors_total > 0) {
+    items.push({
+      id: 'ops',
+      tone: 'danger',
+      title: `${plural(ops.errors_total, 'falha', 'falhas')} da API nas últimas 24 horas`,
+      detail: 'Pedidos que deram erro do servidor (5xx).',
+      to: '/backoffice/sistema',
+      action: 'Ver falhas',
+    })
+  }
+  if (anthropic) {
+    const hasBalance = Boolean(anthropic.check) || (anthropic.topups ?? []).length > 0
+    if (hasBalance && anthropic.below_committed) {
+      items.push({
+        id: 'saldo',
+        tone: 'danger',
+        title: 'O saldo da Anthropic não cobre o que as escolas ainda podem gastar',
+        detail: `Disponível ${formatUSD(anthropic.available_micro_usd)}; comprometido ${formatUSD(anthropic.committed_unspent_micro_usd)}. Sem saldo, a IA para para todas.`,
+        to: '/backoffice/ia?aba=aportes',
+        action: 'Registrar aporte',
+      })
+    } else if (!hasBalance) {
+      items.push({
+        id: 'saldo',
+        tone: 'warn',
+        title: 'O saldo da Anthropic nunca foi conferido',
+        detail: 'Sem conferência, o Didax não avisa quando o saldo estiver acabando.',
+        to: '/backoffice/ia?aba=aportes',
+        action: 'Conferir saldo',
+      })
+    }
+  }
+  const over = (fairUse?.people ?? []).filter((p) => p.over)
+  if (over.length) {
+    const names = over.slice(0, 3).map((p) => p.name).join(', ')
+    items.push({
+      id: 'uso-justo',
+      tone: 'warn',
+      title: `${plural(over.length, 'pessoa passou', 'pessoas passaram')} de ${formatUSD(fairUse.threshold_micro_usd)} de IA em ${periodLabel(fairUse.period)}`,
+      detail: over.length > 3 ? `${names} e mais ${over.length - 3}.` : `${names}.`,
+      to: '/backoffice/ia?aba=uso-justo',
+      action: 'Ver uso justo',
+    })
+  }
+  for (const s of dashboard?.low_activation ?? []) {
+    items.push({
+      id: `ativacao-${s.id}`,
+      tone: 'warn',
+      title: `${s.name}: só ${formatPercent(s.activation_rate)} das contas ativas`,
+      detail: `${plural(s.pending ?? 0, 'pessoa aguarda', 'pessoas aguardam')} senha.`,
+      to: `/backoffice/escolas/${s.id}/usuarios`,
+      action: 'Ver pessoas',
+    })
+  }
+  for (const it of dashboard?.expiring_invites ?? []) {
+    items.push({
+      id: `convite-${it.user_id}`,
+      tone: 'warn',
+      title: `O convite de ${it.name} ${expiresIn(it.expires_at, now)}`,
+      detail: `${it.school_name} · ${ROLE_LOWER(it.role)}`,
+      invite: it,
+      action: 'Gerar convite novo',
+    })
+  }
+  return items
+}
+
+/** Detalhe da auditoria legível: módulos pelo nome, sem repetir o e-mail no login. */
+export function auditDetail(a) {
+  if (a.action === 'login') return ''
+  let d = a.detail || ''
+  if (a.action?.startsWith('modulos.')) {
+    for (const m of MODULES) d = d.replace(new RegExp(`\\b${m.id}\\b`, 'g'), m.label)
+  }
+  return d
 }

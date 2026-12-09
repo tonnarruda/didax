@@ -6,7 +6,7 @@ const email = () => PageElement.located(By.id('bo-email')).describedAs('e-mail d
 const password = () => PageElement.located(By.id('bo-password')).describedAs('senha do operador')
 const submit = () => PageElement.located(By.css('button.login__submit')).describedAs('Entrar')
 const loginError = () => PageElement.located(By.css('.login__error[role="alert"]')).describedAs('erro de login')
-const schoolsTitle = () => PageElement.located(By.css('h1.bo__title')).describedAs('título da página')
+const schoolsTitle = () => PageElement.located(By.css('h1.bo-head__title')).describedAs('título da página')
 export const Backoffice = {
   logsIn: (user: string, pass: string) =>
     Task.where(
@@ -17,8 +17,8 @@ export const Backoffice = {
       Enter.theValue(pass).into(password()),
       Click.on(submit()),
       Wait.upTo(Duration.ofSeconds(10)).until(schoolsTitle(), isVisible()),
-      // Depois do login o operador cai no Painel (BO-15).
-      Ensure.that(Text.of(schoolsTitle()), equals('Painel')),
+      // Depois do login o operador cai no Início (o que precisa de ação).
+      Ensure.that(Text.of(schoolsTitle()), equals('Início')),
     ),
 
   failsToLogIn: (user: string, pass: string) =>

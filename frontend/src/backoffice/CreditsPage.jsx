@@ -1,38 +1,64 @@
 import { useCallback, useEffect, useId, useState } from 'react'
 
-import { IconAlert, IconHistory, IconPlus, IconReports, IconSliders, IconTransfer } from '../components/icons/Icons.jsx'
+import { IconHistory, IconPlus } from '../components/icons/Icons.jsx'
 import { Modal } from '../components/ui.jsx'
-import { addBalanceCheck, addTopup, getCredits } from './api.js'
+import { QualityTab } from './AIQualityPage.jsx'
+import { addBalanceCheck, addTopup, getConsumption, getCredits } from './api.js'
 import CalibrationTab from './CalibrationTab.jsx'
 import ConsumptionTab from './ConsumptionTab.jsx'
 import FairUseTab from './FairUseTab.jsx'
-import { PageBar, TabPanel, Tabs } from './Tabs.jsx'
-import { formatDateTime, formatUSD, parseUSD, periodLabel } from './format.js'
+import { formatCredits, formatDateTime, formatUSD, parseUSD, runwayDays } from './format.js'
+import { PageHead, PageTabs, TabBody, useTabParam } from './Page.jsx'
 
-const CREDIT_TABS = [
-  { id: 'escolas', label: 'Consumo por Escola', Icon: IconReports },
-  { id: 'lancamentos', label: 'Aportes e Conferências', Icon: IconTransfer },
-  { id: 'calibracao', label: 'Calibração de Pesos', Icon: IconSliders },
+const TABS = [
+  { id: 'consumo', label: 'Consumo' },
   // Uso justo (SPEC-022 UJ-02): custo real por pessoa e alerta de limite.
-  { id: 'uso-justo', label: 'Uso Justo', Icon: IconAlert },
+  { id: 'uso-justo', label: 'Uso justo' },
+  { id: 'qualidade', label: 'Qualidade' },
+  { id: 'calibracao', label: 'Calibração' },
+  { id: 'aportes', label: 'Saldo na Anthropic' },
 ]
 
 /**
- * Créditos de IA no backoffice (SPEC-018 CR-09, CR-14, CR-15): consumo e custo
- * real por escola (com o saldo pré-pago da Anthropic na visão geral) e
- * calibração dos pesos.
- * Aportes e conferências do saldo abrem em modal a partir do topo.
+ * IA no backoffice (SPEC-018, SPEC-022, F2-10): quanto cada escola gasta,
+ * quem passou do uso justo, a qualidade do que a IA gera, os pesos de crédito
+ * e o saldo pré-pago na Anthropic. Uma aba por pergunta; a aba fica na URL.
  */
-export default function CreditsPage() {
+export default function AIPage() {
+  const [tab, setTab] = useTabParam(TABS)
+  return (
+    <section className="bo-page">
+      <PageHead title="IA" sub="Quanto as escolas gastam, quem passou do uso justo, a qualidade do que a IA gera e o saldo na Anthropic." />
+      <PageTabs tabs={TABS} active={tab} onChange={setTab} idPrefix="ia" label="Seções de IA" />
+      <TabBody idPrefix="ia" id={tab}>
+        {tab === 'consumo' && <ConsumptionTab />}
+        {tab === 'uso-justo' && <FairUseTab />}
+        {tab === 'qualidade' && <QualityTab />}
+        {tab === 'calibracao' && <CalibrationTab />}
+        {tab === 'aportes' && <BalanceTab />}
+      </TabBody>
+    </section>
+  )
+}
+
+/**
+ * Saldo pré-pago na Anthropic: quanto sobra, até quando dura no ritmo atual e
+ * se cobre o que as escolas ainda podem gastar no mês. Aporte e conferência
+ * abrem em modal.
+ */
+function BalanceTab() {
   const [data, setData] = useState(null)
+  const [spent7d, setSpent7d] = useState(null)
   const [error, setError] = useState('')
-  const [tab, setTab] = useState('escolas')
   const [form, setForm] = useState(null) // 'check' | 'topup' | null
   const [notice, setNotice] = useState('')
   const load = useCallback(() => {
     getCredits()
       .then(setData)
       .catch((err) => setError(err.message))
+    getConsumption()
+      .then((d) => setSpent7d(d.spent_7d_micro_usd))
+      .catch(() => setSpent7d(null))
   }, [])
   useEffect(load, [load])
 
@@ -45,65 +71,63 @@ export default function CreditsPage() {
   if (!data) return <p className="bo__muted">Carregando…</p>
 
   const a = data.anthropic
+  const hasBalance = Boolean(a.check) || a.topups.length > 0
+  const days = hasBalance && spent7d !== null ? runwayDays(a.available_micro_usd, spent7d) : null
+  const runway = days === 0 ? 'Esgotado' : days === null ? 'Sem previsão' : `≈ ${days} dia${days === 1 ? '' : 's'}`
+
   return (
-    <section className="bo__credits">
-      <div className="bo__titlebar">
-        <div>
-          <h1 className="bo__title">Créditos de IA</h1>
-          <div className="bo__subtitle">
-            <span>Mês de {periodLabel(data.period)} · 1 crédito = {formatUSD(a.micro_usd_per_credit)} de custo de referência</span>
-          </div>
-        </div>
+    <>
+      <div className="bo-toolbar bo-toolbar--end">
+        <button type="button" className="btn btn--ghost" onClick={() => setForm('check')}>
+          <IconHistory aria-hidden="true" /> Conferir saldo
+        </button>
+        <button type="button" className="btn btn--primary" onClick={() => setForm('topup')}>
+          <IconPlus aria-hidden="true" /> Registrar aporte
+        </button>
       </div>
-
-      <PageBar
-        actions={
-          <>
-            <button type="button" className="btn btn--primary" onClick={() => setForm('topup')}>
-              <IconPlus /> Registrar aporte
-            </button>
-            <button type="button" className="btn btn--ghost" onClick={() => setForm('check')}>
-              <IconHistory /> Conferir saldo
-            </button>
-          </>
-        }
-      >
-        <Tabs
-          tabs={CREDIT_TABS.map((t) => (t.id === 'lancamentos' ? { ...t, count: a.topups.length } : t))}
-          active={tab}
-          onChange={setTab}
-          idPrefix="credits"
-          label="Seções de créditos de IA"
-        />
-      </PageBar>
-
       {notice && (
         <p className="bo__ok" role="status">
           {notice}
         </p>
       )}
-
-      {tab === 'escolas' && (
-        <TabPanel idPrefix="credits" id="escolas">
-          <ConsumptionTab anthropic={a} />
-        </TabPanel>
+      {hasBalance && a.below_committed && (
+        <p className="bo__alert" role="alert">
+          O disponível ({formatUSD(a.available_micro_usd)}) não cobre o que as escolas ainda podem gastar este mês ({formatUSD(a.committed_unspent_micro_usd)}:
+          franquias restantes e pacotes válidos). Compre crédito antes que a IA pare para todas.
+        </p>
       )}
-      {tab === 'lancamentos' && (
-        <TabPanel idPrefix="credits" id="lancamentos">
-          <EntriesCard topups={a.topups} />
-        </TabPanel>
+      {!hasBalance && (
+        <p className="bo__warn" role="status">
+          O saldo nunca foi conferido. Copie o saldo do Console da Anthropic (Billing) em “Conferir saldo” para o Didax mostrar quanto sobra, até quando dura
+          e avisar quando estiver acabando. Hoje as escolas ainda podem gastar {formatUSD(a.committed_unspent_micro_usd)} neste mês.
+        </p>
       )}
-      {tab === 'calibracao' && (
-        <TabPanel idPrefix="credits" id="calibracao">
-          <CalibrationTab />
-        </TabPanel>
+      {hasBalance && (
+        <ul className="bo-stats bo-stats--3" aria-label="Saldo na Anthropic">
+          <li>
+            <div className="bo-stats__item">
+              <span className="bo-stats__label">Disponível</span>
+              <span className="bo-stats__value">{formatUSD(a.available_micro_usd)}</span>
+              <span className="bo-stats__sub">{a.check ? `conferido em ${formatDateTime(a.check.at)}` : 'comprado − gasto, sem conferência'}</span>
+            </div>
+          </li>
+          <li>
+            <div className="bo-stats__item">
+              <span className="bo-stats__label">Dura até acabar</span>
+              <span className="bo-stats__value">{runway}</span>
+              <span className="bo-stats__sub">{spent7d !== null ? `no ritmo dos últimos 7 dias (${formatUSD(spent7d)})` : 'no ritmo dos últimos 7 dias'}</span>
+            </div>
+          </li>
+          <li>
+            <div className="bo-stats__item">
+              <span className="bo-stats__label">Comprometido no mês</span>
+              <span className="bo-stats__value">{formatUSD(a.committed_unspent_micro_usd)}</span>
+              <span className="bo-stats__sub">o que as escolas ainda podem gastar ({formatCredits(Math.round((a.committed_unspent_micro_usd ?? 0) / (a.micro_usd_per_credit || 1)))} créditos)</span>
+            </div>
+          </li>
+        </ul>
       )}
-      {tab === 'uso-justo' && (
-        <TabPanel idPrefix="credits" id="uso-justo">
-          <FairUseTab />
-        </TabPanel>
-      )}
-
+      <EntriesCard topups={a.topups} />
       {form && (
         <BalanceModal
           kind={form}
@@ -115,16 +139,18 @@ export default function CreditsPage() {
           }}
         />
       )}
-    </section>
+    </>
   )
 }
 
 function EntriesCard({ topups }) {
   return (
-    <div className="bo__card bo__panel">
-      <div className="bo__panel-head">
-        <h2 className="bo__panel-title">Aportes e conferências</h2>
-        <span className="bo__muted">{topups.length} lançamento(s)</span>
+    <section className="bo-section" aria-labelledby="balance-entries">
+      <div className="bo-section__head">
+        <h2 id="balance-entries" className="bo-section__title">
+          Aportes e conferências
+        </h2>
+        <span className="bo-section__sub">{topups.length} lançamento(s)</span>
       </div>
       {topups.length === 0 ? (
         <p className="bo__empty bo__empty--inline">Nenhum aporte ou conferência registrado.</p>
@@ -160,7 +186,7 @@ function EntriesCard({ topups }) {
           </table>
         </div>
       )}
-    </div>
+    </section>
   )
 }
 

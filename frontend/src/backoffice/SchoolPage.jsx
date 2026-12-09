@@ -1,4 +1,4 @@
-import { Link, NavLink, Navigate, Route, Routes, useLocation, useParams, useSearchParams } from 'react-router-dom'
+import { Link, Navigate, Route, Routes, useLocation, useParams, useSearchParams } from 'react-router-dom'
 import { useCallback, useEffect, useMemo, useState } from 'react'
 
 import { getSchool, getSchoolModules, importFiles, issueInvite, listClasses, listUsers, setSchoolModules, setSchoolStatus, setTeacherLimit, setUserStatus, updateSchool } from './api.js'
@@ -7,7 +7,7 @@ import Pagination from '../components/Pagination.jsx'
 import { Tabs } from '../components/Tabs.jsx'
 import { usePagination } from '../hooks/usePagination.js'
 import { Tip, useConfirm } from './Confirm.jsx'
-import { IconLink, IconPower } from '../components/icons/Icons.jsx'
+import { IconChevronLeft, IconLink, IconPlus, IconPower, IconSearch } from '../components/icons/Icons.jsx'
 import {
   ROLE_LABEL,
   modulesConfirm,
@@ -19,8 +19,6 @@ import {
   SCHOOL_STATUS_LABEL,
   USER_STATUS_LABEL,
   filterUsers,
-  formatCNPJ,
-  formatPhone,
   groupClasses,
   roleTabs,
   invitesCsv,
@@ -37,15 +35,27 @@ import SchoolForm from './SchoolForm.jsx'
 import SchoolCreditsTab from './SchoolCreditsTab.jsx'
 import SchoolHistoryTab from './SchoolHistoryTab.jsx'
 
-/** Detalhe da escola (BO-05): usuários, turmas, importação e auditoria. */
+/** Abas da escola: Importar fica dentro de Pessoas, e o histórico junta a escola e a Didax. */
+const SCHOOL_TABS = [
+  { path: 'usuarios', label: 'Pessoas', also: ['importar'] },
+  { path: 'turmas', label: 'Turmas' },
+  { path: 'creditos', label: 'IA' },
+  { path: 'dados', label: 'Dados e módulos' },
+  { path: 'historico', label: 'Histórico', also: ['auditoria'] },
+]
+
+/**
+ * Detalhe da escola (BO-05): pessoas, turmas, IA, dados e módulos, histórico.
+ * O topo diz só o essencial (situação, cidade, módulos, ativação); desativar
+ * fica no fim de Dados e módulos, longe do clique por engano.
+ */
 export default function SchoolPage() {
   const { id } = useParams()
   const base = `/backoffice/escolas/${encodeURIComponent(id)}`
   const [school, setSchool] = useState(null)
   const [error, setError] = useState('')
-  const [busy, setBusy] = useState(false)
-  const confirm = useConfirm()
   const { pathname } = useLocation()
+  const section = pathname.slice(base.length + 1).split('/')[0]
 
   // No celular as abas rolam na horizontal: a aba aberta precisa ficar à vista.
   useEffect(() => {
@@ -59,20 +69,6 @@ export default function SchoolPage() {
   }, [id])
   useEffect(load, [load])
 
-  const toggleStatus = async () => {
-    const suspend = school.status === 'active'
-    if (!(await confirm(schoolStatusConfirm(school)))) return
-    setBusy(true)
-    try {
-      await setSchoolStatus(id, suspend)
-      load()
-    } catch (err) {
-      setError(err.message)
-    } finally {
-      setBusy(false)
-    }
-  }
-
   if (error && !school)
     return (
       <p className="bo__alert" role="alert">
@@ -81,72 +77,70 @@ export default function SchoolPage() {
     )
   if (!school) return <p className="bo__muted">Carregando…</p>
 
+  const people = school.active + school.pending
+  const facts = [
+    school.address?.city && `${school.address.city}/${school.address.uf}`,
+    planLabel(school.modules ?? []),
+    people > 0 ? `${school.active} de ${people} contas ativas` : 'sem pessoas cadastradas',
+  ].filter(Boolean)
+
   return (
-    <section>
-      <div className="bo__titlebar">
-        <div>
-          <h1 className="bo__title">{school.name}</h1>
-          <div className="bo__subtitle">
-            <StatusPill status={school.status} labels={SCHOOL_STATUS_LABEL} />
-            <span className="bo__mono">{school.cnpj ? `CNPJ ${formatCNPJ(school.cnpj)}` : 'CNPJ pendente'}</span>
-            {school.address?.city && (
-              <span>
-                {school.address.city}/{school.address.uf}
-              </span>
-            )}
-            <span>
-              {plural(school.students, 'aluno', 'alunos')} · {plural(school.active, 'ativo', 'ativos')} ·{' '}
-              {school.pending} aguardando senha · {plural(school.classes, 'turma', 'turmas')}
-            </span>
-          </div>
-        </div>
-        <div className="bo__headactions">
-          <Link to={`${base}/dados`} className="btn btn--ghost">
-            Editar dados
-          </Link>
-          <button
-            type="button"
-            className={school.status === 'active' ? 'btn btn--danger' : 'btn btn--primary'}
-            onClick={toggleStatus}
-            disabled={busy}
-          >
-            {school.status === 'active' ? 'Desativar escola' : 'Reativar escola'}
-          </button>
-        </div>
-      </div>
-      {error && (
-        <p className="bo__alert" role="alert">
-          {error}
+    <section className="bo-page">
+      <div className="bo-head__text">
+        <Link to="/backoffice/escolas" className="bo-back">
+          <IconChevronLeft aria-hidden="true" /> Escolas
+        </Link>
+        <h1 className="bo-head__title">{school.name}</h1>
+        <p className="bo-head__sub bo-facts">
+          <StatusPill status={school.status} labels={SCHOOL_STATUS_LABEL} />
+          <span>{facts.join(' · ')}</span>
         </p>
-      )}
+      </div>
       {school.status !== 'active' && (
         <p className="bo__alert" role="status">
-          Escola desativada: ninguém dela consegue entrar no Didax até ser reativada.
+          Escola desativada: ninguém dela consegue entrar no Didax até ser reativada (em Dados e módulos).
         </p>
       )}
       <nav className="tabs bo__sectiontabs" aria-label="Seções da escola">
         {/* Caminhos absolutos: links relativos dentro de rota com * se acumulam na URL. */}
-        <NavLink className="tabs__tab" to={`${base}/usuarios`}>Usuários</NavLink>
-        <NavLink className="tabs__tab" to={`${base}/turmas`}>Turmas</NavLink>
-        <NavLink className="tabs__tab" to={`${base}/importar`}>Importar</NavLink>
-        <NavLink className="tabs__tab" to={`${base}/creditos`}>Créditos de IA</NavLink>
-        <NavLink className="tabs__tab" to={`${base}/dados`}>Dados da escola</NavLink>
-        <NavLink className="tabs__tab" to={`${base}/historico`}>Histórico da escola</NavLink>
-        <NavLink className="tabs__tab" to={`${base}/auditoria`}>Auditoria</NavLink>
+        {SCHOOL_TABS.map((t) => (
+          <Link key={t.path} className="tabs__tab" to={`${base}/${t.path}`} aria-current={section === t.path || t.also?.includes(section) ? 'page' : undefined}>
+            {t.label}
+          </Link>
+        ))}
       </nav>
-      <Routes>
-        <Route index element={<Navigate to="usuarios" replace />} />
-        <Route path="usuarios" element={<UsersTab school={school} schoolId={id} onChange={load} />} />
-        <Route path="turmas" element={<ClassesTab schoolId={id} />} />
-        <Route path="importar" element={<ImportTab schoolId={id} onImported={load} />} />
-        {/* A aba Módulos virou o campo Plano em Dados da escola (SPEC-022). */}
-        <Route path="modulos" element={<Navigate to="../dados" replace />} />
-        <Route path="creditos" element={<SchoolCreditsTab school={school} />} />
-        <Route path="dados" element={<ProfileTab school={school} onSaved={load} />} />
-        <Route path="historico" element={<SchoolHistoryTab schoolId={id} />} />
-        <Route path="auditoria" element={<AuditTable schoolId={id} />} />
-      </Routes>
+      <div className="bo-tabbody">
+        <Routes>
+          <Route index element={<Navigate to="usuarios" replace />} />
+          <Route path="usuarios" element={<UsersTab school={school} schoolId={id} onChange={load} base={base} />} />
+          <Route path="turmas" element={<ClassesTab schoolId={id} base={base} />} />
+          <Route path="importar" element={<ImportTab schoolId={id} onImported={load} base={base} />} />
+          {/* A aba Módulos virou o campo Módulos contratados em Dados (SPEC-022). */}
+          <Route path="modulos" element={<Navigate to="../dados" replace />} />
+          <Route path="creditos" element={<SchoolCreditsTab school={school} />} />
+          <Route path="dados" element={<ProfileTab school={school} onSaved={load} />} />
+          <Route path="historico" element={<HistoryTab schoolId={id} base={base} who="escola" />} />
+          <Route path="auditoria" element={<HistoryTab schoolId={id} base={base} who="didax" />} />
+        </Routes>
+      </div>
     </section>
+  )
+}
+
+/** Histórico da escola: o que a escola fez (notas, períodos) ou o que a equipe Didax fez. */
+function HistoryTab({ schoolId, base, who }) {
+  return (
+    <>
+      <div className="bo-segmented" role="group" aria-label="Quem fez">
+        <Link to={`${base}/historico`} className="bo-segmented__item" aria-current={who === 'escola' ? 'page' : undefined}>
+          Feito na escola
+        </Link>
+        <Link to={`${base}/auditoria`} className="bo-segmented__item" aria-current={who === 'didax' ? 'page' : undefined}>
+          Feito pela equipe Didax
+        </Link>
+      </div>
+      {who === 'escola' ? <SchoolHistoryTab schoolId={schoolId} /> : <AuditTable schoolId={schoolId} />}
+    </>
   )
 }
 
@@ -182,11 +176,6 @@ function ProfileTab({ school, onSaved }) {
         <p className="bo__ok" role="status">
           Dados salvos.
         </p>
-      )}
-      {!incomplete && (
-        <div className="bo__card bo__contact" data-testid="school-contact">
-          <strong>Responsável:</strong> {school.contact.name} · {school.contact.email} · {formatPhone(school.contact.phone)}
-        </div>
       )}
       {(modsError || conflict) && (
         <p className="bo__alert" role="alert">
@@ -226,11 +215,55 @@ function ProfileTab({ school, onSaved }) {
           }}
         />
       )}
+      <StatusZone school={school} onChanged={onSaved} />
     </div>
   )
 }
 
-function UsersTab({ school, schoolId, onChange }) {
+/** Desativar ou reativar a escola: no fim da página, com confirmação. */
+function StatusZone({ school, onChanged }) {
+  const confirm = useConfirm()
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState('')
+  const active = school.status === 'active'
+  const toggle = async () => {
+    if (!(await confirm(schoolStatusConfirm(school)))) return
+    setBusy(true)
+    setError('')
+    try {
+      await setSchoolStatus(school.id, active)
+      onChanged()
+    } catch (err) {
+      setError(err.message)
+    } finally {
+      setBusy(false)
+    }
+  }
+  return (
+    <section className={`bo-zone${active ? ' bo-zone--danger' : ''}`} aria-labelledby="school-status-zone">
+      <div className="bo-head__text">
+        <h2 id="school-status-zone" className="bo-section__title">
+          {active ? 'Desativar a escola' : 'Reativar a escola'}
+        </h2>
+        <p className="bo-section__sub">
+          {active
+            ? 'Ninguém da escola consegue entrar no Didax enquanto ela estiver desativada. Nada é apagado: reativar devolve tudo.'
+            : 'A escola está desativada. Reativar devolve o acesso a todas as pessoas dela.'}
+        </p>
+        {error && (
+          <p className="bo__alert" role="alert">
+            {error}
+          </p>
+        )}
+      </div>
+      <button type="button" className={active ? 'btn btn--danger' : 'btn btn--primary'} onClick={toggle} disabled={busy}>
+        {active ? 'Desativar escola' : 'Reativar escola'}
+      </button>
+    </section>
+  )
+}
+
+function UsersTab({ school, schoolId, onChange, base }) {
   const [users, setUsers] = useState(null)
   const [error, setError] = useState('')
   const [filters, setFilters] = useState({ text: '', status: '' })
@@ -299,9 +332,14 @@ function UsersTab({ school, schoolId, onChange }) {
             idPrefix="papel" label="Papel" panels={false} className="bo__roletabs" />
         )}
         {!adding && (
-          <button type="button" className="btn btn--primary" onClick={() => setAdding(true)}>
-            Adicionar usuário
-          </button>
+          <div className="bo-head__actions">
+            <Link to={`${base}/importar`} className="btn btn--ghost">
+              Importar planilha
+            </Link>
+            <button type="button" className="btn btn--primary" onClick={() => setAdding(true)}>
+              <IconPlus aria-hidden="true" /> Adicionar pessoa
+            </button>
+          </div>
         )}
       </div>
       {adding && (
@@ -322,33 +360,39 @@ function UsersTab({ school, schoolId, onChange }) {
           {error}
         </p>
       )}
-      <div className="bo__filters">
-        <input
-          className="input"
-          placeholder="Buscar por nome ou login"
-          aria-label="Buscar usuário"
-          value={filters.text}
-          onChange={(e) => setFilters({ ...filters, text: e.target.value })}
-        />
-        <select
-          className="select"
-          aria-label="Status"
-          value={filters.status}
-          onChange={(e) => setFilters({ ...filters, status: e.target.value })}
-        >
-          <option value="">Todos os status</option>
-          {Object.entries(USER_STATUS_LABEL).map(([k, v]) => (
-            <option key={k} value={k}>
-              {v}
-            </option>
-          ))}
-        </select>
-      </div>
+      {users?.length > 0 && (
+        <div className="bo-toolbar">
+          <div className="bo-search">
+            <IconSearch className="bo-search__icon" aria-hidden="true" />
+            <input
+              className="input bo-search__input"
+              type="search"
+              placeholder="Buscar por nome ou login"
+              aria-label="Buscar pessoa"
+              value={filters.text}
+              onChange={(e) => setFilters({ ...filters, text: e.target.value })}
+            />
+          </div>
+          <select className="select" aria-label="Status" value={filters.status} onChange={(e) => setFilters({ ...filters, status: e.target.value })}>
+            <option value="">Todos os status</option>
+            {Object.entries(USER_STATUS_LABEL).map(([k, v]) => (
+              <option key={k} value={k}>
+                {v}
+              </option>
+            ))}
+          </select>
+        </div>
+      )}
       {users === null && !error && <p className="bo__muted">Carregando…</p>}
-      {users?.length === 0 && <p className="bo__empty">Nenhum usuário. Use "Adicionar usuário" ou a aba Importar.</p>}
+      {users?.length === 0 && (
+        <div className="bo-empty">
+          <p className="bo-empty__title">Nenhuma pessoa nesta escola</p>
+          <p className="bo-empty__desc">Importe a planilha de turmas e pessoas, ou adicione a direção primeiro para ela receber o convite.</p>
+        </div>
+      )}
       {users?.length > 0 && (
         <div className="bo__tablewrap">
-          <table className="bo__table bo__table--cards" aria-label="Usuários">
+          <table className="bo__table bo__table--cards" aria-label="Pessoas">
             <thead>
               <tr>
                 <th>Nome</th>
@@ -363,14 +407,10 @@ function UsersTab({ school, schoolId, onChange }) {
                 <tr key={u.id}>
                   <td data-primary className="bo__cell-name">
                     <div className="bo__strong">{u.name}</div>
-                    <div className="bo__mono bo__sublogin" title={u.login}>
+                    <div className="bo__muted bo__sublogin" title={u.login}>
                       {u.login}
+                      {u.username && u.username !== u.login ? ` · ${u.username}` : ''}
                     </div>
-                    {u.username && u.username !== u.login && (
-                      <div className="bo__mono bo__sublogin" title={`Usuário: ${u.username}`}>
-                        {u.username}
-                      </div>
-                    )}
                   </td>
                   {showRole && (
                     <td data-label="Papel" className="bo__nowrap">
@@ -417,8 +457,8 @@ function UsersTab({ school, schoolId, onChange }) {
                 <tr>
                   <td colSpan={6} className="bo__muted">
                     {filters.text || filters.status
-                      ? 'Nenhum usuário com esses filtros nesta aba.'
-                      : `Nenhum usuário em ${active.label}.`}
+                      ? 'Ninguém com essa busca e esse status nesta aba.'
+                      : `Ninguém em ${active.label}.`}
                   </td>
                 </tr>
               )}
@@ -426,7 +466,7 @@ function UsersTab({ school, schoolId, onChange }) {
           </table>
         </div>
       )}
-      <Pagination pager={pager} noun={['usuário', 'usuários']} label="Paginação dos usuários" />
+      <Pagination pager={pager} noun={['pessoa', 'pessoas']} label="Paginação das pessoas" />
     </div>
   )
 }
@@ -455,7 +495,7 @@ function ClassList({ classes }) {
   )
 }
 
-function ClassesTab({ schoolId }) {
+function ClassesTab({ schoolId, base }) {
   const [classes, setClasses] = useState(null)
   const [error, setError] = useState('')
   const pager = usePagination(classes ?? [])
@@ -471,7 +511,16 @@ function ClassesTab({ schoolId }) {
       </p>
     )
   if (classes === null) return <p className="bo__muted">Carregando…</p>
-  if (classes.length === 0) return <p className="bo__empty">Nenhuma turma. Use a aba Importar.</p>
+  if (classes.length === 0)
+    return (
+      <div className="bo-empty">
+        <p className="bo-empty__title">Nenhuma turma</p>
+        <p className="bo-empty__desc">As turmas entram pela planilha, junto com professores e alunos.</p>
+        <Link to={`${base}/importar`} className="btn btn--ghost">
+          Importar planilha
+        </Link>
+      </div>
+    )
   return (
     <>
       <div className="bo__tablewrap">
@@ -511,7 +560,7 @@ function ClassesTab({ schoolId }) {
  * Importação (BO-07). "Importar" só fica disponível depois de uma validação
  * sem erros dos mesmos arquivos.
  */
-function ImportTab({ schoolId, onImported }) {
+function ImportTab({ schoolId, onImported, base }) {
   const [classes, setClasses] = useState(null)
   const [users, setUsers] = useState(null)
   const [reissue, setReissue] = useState(false)
@@ -556,6 +605,12 @@ function ImportTab({ schoolId, onImported }) {
 
   return (
     <div className="bo__import">
+      <div className="bo-head__text">
+        <Link to={`${base}/usuarios`} className="bo-back">
+          <IconChevronLeft aria-hidden="true" /> Pessoas
+        </Link>
+        <h2 className="bo-section__title">Importar planilha</h2>
+      </div>
       <div className="bo__card">
         <p className="bo__muted">
           CSV separado por <code>;</code> ou <code>,</code>, salvo como UTF-8. <strong>turmas.csv</strong>: codigo, nome,
@@ -637,10 +692,6 @@ function ImportTab({ schoolId, onImported }) {
       )}
     </div>
   )
-}
-
-function plural(n, one, many) {
-  return `${n} ${n === 1 ? one : many}`
 }
 
 /** Seletor de arquivo com o visual do Didax (no lugar do "Escolher arquivo" do navegador). */

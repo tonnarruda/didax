@@ -73,6 +73,42 @@ export default function FairUseTab() {
 
   return (
     <>
+      <div className="bo-toolbar">
+        <label className="sr-only" htmlFor={`${uid}-period`}>
+          Mês
+        </label>
+        <select id={`${uid}-period`} className="select" value={data.period} onChange={(e) => setPeriod(e.target.value)}>
+          {data.periods.map((p) => (
+            <option key={p} value={p}>
+              {periodLabel(p)}
+              {p === data.periods[0] ? ' (atual)' : ''}
+            </option>
+          ))}
+        </select>
+        <form className="bo-inline-form" onSubmit={saveLimit} aria-label="Limite do alerta">
+          <label className="bo-inline-form__label" htmlFor={`${uid}-limit`}>
+            Alerta acima de US$
+          </label>
+          <input
+            id={`${uid}-limit`}
+            className="input bo-inline-form__input"
+            inputMode="decimal"
+            value={limit}
+            onChange={(e) => setLimit(e.target.value)}
+            disabled={busy}
+            aria-describedby={`${uid}-limit-hint`}
+          />
+          <span id={`${uid}-limit-hint`} className="sr-only">
+            Custo real por pessoa no mês, para todas as escolas. Padrão: US$ 15.
+          </span>
+          <button className="btn btn--ghost" type="submit" disabled={busy}>
+            {busy ? 'Salvando…' : 'Salvar'}
+          </button>
+        </form>
+        <button type="button" className="btn btn--ghost" onClick={exportCsv} disabled={data.people.length === 0}>
+          <IconDownload aria-hidden="true" /> Exportar CSV
+        </button>
+      </div>
       {notice && (
         <p className="bo__ok" role="status">
           {notice}
@@ -84,66 +120,21 @@ export default function FairUseTab() {
         </p>
       )}
 
-      <section className="bo__card bo__panel" aria-label="Acima do limite">
-        <div className="bo__panel-head">
-          <h2 className="bo__panel-title">Acima de {formatUSD(data.threshold_micro_usd)} em {periodLabel(data.period)}</h2>
-          <span className={`bo__pill ${over.length ? 'bo__pill--suspended' : 'bo__pill--active'}`}>
-            {over.length ? `${over.length} pessoa(s)` : 'Ninguém'}
-          </span>
-        </div>
-        {over.length === 0 ? (
-          <p className="bo__empty bo__empty--inline">Ninguém passou do limite neste mês.</p>
-        ) : (
-          <ul className="bo__fairuse-over">
-            {over.map((p) => (
-              <li key={`${p.school_id}/${p.user_id}`}>
-                <strong>{p.name}</strong> · {p.school_name} · <strong>{formatUSD(p.cost_micro_usd)}</strong>
-                <div className="bo__muted">{fairUseFeatures(p.features)}</div>
-              </li>
-            ))}
-          </ul>
-        )}
-        <p className="field__hint">Só avisa: as escolas do piloto ficam em modo sombra e nunca são bloqueadas por isso.</p>
-      </section>
+      <p className={over.length ? 'bo__warn' : 'bo-section__sub'} aria-label="Acima do limite" role="region">
+        {over.length
+          ? `${over.length === 1 ? '1 pessoa passou' : `${over.length} pessoas passaram`} de ${formatUSD(data.threshold_micro_usd)} em ${periodLabel(data.period)}: ${over.map((p) => p.name).join(', ')}. `
+          : `Ninguém passou de ${formatUSD(data.threshold_micro_usd)} em ${periodLabel(data.period)}. `}
+        Só avisa: as escolas do piloto ficam em modo sombra e nunca são bloqueadas por isso.
+      </p>
 
-      <form className="bo__card bo__panel bo__fairuse-limit" onSubmit={saveLimit} aria-label="Limite do alerta">
-        <h2 className="bo__panel-title">Limite do alerta</h2>
-        <div className="field">
-          <label className="field__label" htmlFor={`${uid}-limit`}>
-            Custo real por pessoa no mês (US$)
-          </label>
-          <input id={`${uid}-limit`} className="input" inputMode="decimal" value={limit} onChange={(e) => setLimit(e.target.value)} disabled={busy} />
-          <span className="field__hint">Vale para todas as escolas. Padrão: US$ 15.</span>
-        </div>
-        <div className="bo__formactions">
-          <button className="btn btn--primary" type="submit" disabled={busy}>
-            {busy ? 'Salvando…' : 'Salvar limite'}
-          </button>
-        </div>
-      </form>
-
-      <section className="bo__card bo__panel" aria-label="Custo por pessoa">
-        <div className="bo__panel-head">
-          <h2 className="bo__panel-title">Custo real por pessoa</h2>
-          <span className="bo__muted">
-            {formatUSD(data.cost_micro_usd)} · {formatCount(data.calls)} chamada(s)
+      <section className="bo-section" aria-labelledby={`${uid}-people`}>
+        <div className="bo-section__head">
+          <h2 id={`${uid}-people`} className="bo-section__title">
+            Custo real por pessoa
+          </h2>
+          <span className="bo-section__sub">
+            {formatUSD(data.cost_micro_usd)} em {formatCount(data.calls)} chamada(s); quem passou do limite vem primeiro
           </span>
-        </div>
-        <div className="bo__filters">
-          <label className="sr-only" htmlFor={`${uid}-period`}>
-            Mês
-          </label>
-          <select id={`${uid}-period`} className="select" value={data.period} onChange={(e) => setPeriod(e.target.value)}>
-            {data.periods.map((p) => (
-              <option key={p} value={p}>
-                {periodLabel(p)}
-                {p === data.periods[0] ? ' (atual)' : ''}
-              </option>
-            ))}
-          </select>
-          <button type="button" className="btn btn--ghost" onClick={exportCsv} disabled={data.people.length === 0}>
-            <IconDownload /> Exportar CSV
-          </button>
         </div>
         {data.people.length === 0 ? (
           <p className="bo__empty bo__empty--inline">Nenhum uso de IA neste mês.</p>
@@ -154,9 +145,8 @@ export default function FairUseTab() {
                 <tr>
                   <th>Pessoa</th>
                   <th>Escola</th>
-                  <th className="num">Chamadas</th>
                   <th className="num">Custo real</th>
-                  <th>Por funcionalidade</th>
+                  <th>Onde gastou</th>
                 </tr>
               </thead>
               <tbody>
@@ -167,13 +157,11 @@ export default function FairUseTab() {
                       {p.role && <div className="bo__muted">{ROLE_LABEL[p.role] ?? p.role}</div>}
                     </td>
                     <td data-label="Escola">{p.school_name}</td>
-                    <td className="num" data-label="Chamadas">
-                      {formatCount(p.calls)}
-                    </td>
                     <td className="num" data-label="Custo real">
                       {formatUSD(p.cost_micro_usd)}
+                      <span className="bo__cell-sub">{formatCount(p.calls)} chamada(s)</span>
                     </td>
-                    <td data-label="Por funcionalidade">{fairUseFeatures(p.features)}</td>
+                    <td data-label="Onde gastou">{fairUseFeatures(p.features)}</td>
                   </tr>
                 ))}
               </tbody>

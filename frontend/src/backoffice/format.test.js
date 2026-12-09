@@ -4,27 +4,12 @@ import { test } from 'node:test'
 import {
   monthCostLabel,
   aiFeatureLabel,
-  aiModelLabel,
-  aiUserFeatureRows,
-  aiUserWhereSummary,
-  aiFeatureRows,
-  aiShare,
-  aiUserName,
-  costDelta,
-  costPerCall,
-  pieSlices,
-  schoolCostRows,
-  tokenTotals,
-  aiUserRows,
-  formatTokens,
   formatUSD,
   dayLabel,
   emptyProfile,
   expiresIn,
   formatCount,
   formatPercent,
-  niceTicks,
-  relativeDays,
   filterUsers,
   groupClasses,
   roleTabs,
@@ -52,11 +37,25 @@ import {
   fairUseOver,
   parseFairUseUSD,
   MODULE_PACKAGES,
+  attentionItems,
+  auditDetail,
   filterSchoolsByPlan,
   planCards,
   planLabel,
   planModules,
   planOf,
+} from './format.js'
+import {
+  creditsPercent,
+  creditsTone,
+  entryDescription,
+  formatCredits,
+  grantConfirm,
+  grantPayload,
+  modeConfirm,
+  parseUSD,
+  periodLabel,
+  signedCredits,
 } from './format.js'
 
 test('validSchoolId segue SC-01', () => {
@@ -184,19 +183,12 @@ test('confirmações de usuário', () => {
   assert.equal(userStatusConfirm({ name: 'Ana', status: 'disabled' }).confirmLabel, 'Reativar')
 })
 
-test('painel: percentuais, dias e ticks', () => {
+test('percentuais, dias, contagens e prazo do convite', () => {
   assert.equal(formatPercent(0.754), '75%')
   assert.equal(formatPercent(0), '0%')
   assert.equal(dayLabel('2026-11-07'), '07/11')
   assert.equal(formatCount(1284), '1.284')
-  assert.deepEqual(niceTicks(0), [0, 1])
-  assert.deepEqual(niceTicks(7), [0, 2, 4, 6, 8])
-  assert.deepEqual(niceTicks(130), [0, 50, 100, 150])
   const now = new Date('2026-11-10T15:00:00Z')
-  assert.equal(relativeDays(null, now), 'nunca')
-  assert.equal(relativeDays('2026-11-10T10:00:00Z', now), 'hoje')
-  assert.equal(relativeDays('2026-11-09T10:00:00Z', now), 'ontem')
-  assert.equal(relativeDays('2026-11-05T15:00:00Z', now), 'há 5 dias')
   assert.equal(expiresIn('2026-11-10T20:00:00Z', now), 'vence hoje')
   assert.equal(expiresIn('2026-11-11T20:00:00Z', now), 'vence amanhã')
   assert.equal(expiresIn('2026-11-13T16:00:00Z', now), 'vence em 3 dias')
@@ -236,31 +228,9 @@ test('roleTabs abre a primeira aba com alguém quando a pedida não existe', () 
   assert.equal(roleTabs([], null).active.key, 'coordenacao')
 })
 
-test('aiFeatureRows escolhe todas as escolas ou uma escola', () => {
-  const data = {
-    ai_by_feature: [{ feature: 'plano_gerar', count: 4, errors: 1, models: ['claude-sonnet-5'] }],
-    per_school: [
-      { id: 'sch_a', ai_by_feature: [{ feature: 'chat', count: 2, errors: 0, models: [] }] },
-      { id: 'sch_b' },
-    ],
-  }
-  assert.equal(aiFeatureRows(data)[0].count, 4)
-  assert.equal(aiFeatureRows(data, 'sch_a')[0].feature, 'chat')
-  assert.deepEqual(aiFeatureRows(data, 'sch_b'), [])
-  assert.deepEqual(aiFeatureRows(data, 'nao-existe'), [])
-  assert.deepEqual(aiFeatureRows(null), [])
-})
-
 test('aiFeatureLabel traduz e mantém chave desconhecida', () => {
   assert.equal(aiFeatureLabel('correcao_scan'), 'Correção por scan')
   assert.equal(aiFeatureLabel('nova_funcao'), 'nova_funcao')
-})
-
-test('aiShare não mostra 0% para uso pequeno', () => {
-  assert.equal(aiShare(6, 1241), '<1%')
-  assert.equal(aiShare(0, 1241), '0%')
-  assert.equal(aiShare(0, 0), '0%')
-  assert.equal(aiShare(10, 16), '63%')
 })
 
 test('formatUSD converte micro-dólares e não esconde centavo', () => {
@@ -271,145 +241,6 @@ test('formatUSD converte micro-dólares e não esconde centavo', () => {
   assert.equal(formatUSD(26), '< US$ 0,01')
   assert.equal(formatUSD(10_000), 'US$ 0,01')
 })
-
-test('formatTokens abrevia milhares e milhões', () => {
-  assert.equal(formatTokens(950), '950')
-  assert.equal(formatTokens(12_340), '12,3 mil')
-  assert.equal(formatTokens(1_250_000), '1,3 mi')
-})
-
-test('aiUserRows junta escolas e ordena pelo custo', () => {
-  const data = {
-    per_school: [
-      { id: 'sch_a', name: 'A', ai_users: [{ user_id: 'u1', name: 'Ana', count: 1, cost_micro_usd: 50 }] },
-      { id: 'sch_b', name: 'B', ai_users: [{ user_id: 'u2', name: 'Bia', count: 9, cost_micro_usd: 70 }, { user_id: 'u3', name: 'Caio', count: 9, cost_micro_usd: 50 }] },
-      { id: 'sch_c', name: 'C' },
-    ],
-  }
-  assert.deepEqual(aiUserRows(data).map((u) => u.name), ['Bia', 'Caio', 'Ana'])
-  assert.equal(aiUserRows(data)[0].school_name, 'B')
-  assert.deepEqual(aiUserRows(data, 'sch_a').map((u) => u.name), ['Ana'])
-  assert.deepEqual(aiUserRows(data, 'sch_c'), [])
-  assert.deepEqual(aiUserRows(null), [])
-})
-
-test('aiUserName não deixa linha sem nome', () => {
-  assert.equal(aiUserName({ user_id: 'u1', name: 'Ana' }), 'Ana')
-  assert.equal(aiUserName({ user_id: 'u1', name: '' }), 'Usuário removido')
-  assert.equal(aiUserName({ user_id: '', name: '' }), 'Sem usuário identificado')
-})
-
-test('costDelta compara semanas sem dividir por zero', () => {
-  assert.equal(costDelta(150, 100), '+50% vs 7 dias anteriores')
-  assert.equal(costDelta(50, 100), '−50% vs 7 dias anteriores')
-  assert.equal(costDelta(100, 100), 'igual aos 7 dias anteriores')
-  assert.equal(costDelta(100, 0), 'sem gasto nos 7 dias anteriores')
-  assert.equal(costDelta(0, 0), 'sem gasto nas duas semanas')
-})
-
-test('costPerCall e tokenTotals', () => {
-  assert.equal(costPerCall(389_000, 7), 55_571)
-  assert.equal(costPerCall(100, 0), 0)
-  assert.deepEqual(tokenTotals({ input: 10, output: 5, cache_read: 2, cache_write: 1 }), { input: 13, output: 5, total: 18 })
-  assert.deepEqual(tokenTotals(undefined), { input: 0, output: 0, total: 0 })
-})
-
-test('schoolCostRows ordena pelo gasto, calcula a fatia e ignora escola sem uso', () => {
-  const data = {
-    per_school: [
-      { id: 'a', name: 'Alfa', ai_30d: 5, cost_30d_micro_usd: 274_000, ai_tokens_30d: { input: 41_000, output: 21_000 } },
-      { id: 'b', name: 'Beta', ai_30d: 2, cost_30d_micro_usd: 115_000, ai_tokens_30d: { input: 15_000, output: 8_500 } },
-      { id: 'd', name: 'Demo', ai_30d: 0, cost_30d_micro_usd: 0 },
-    ],
-  }
-  const rows = schoolCostRows(data)
-  assert.deepEqual(rows.map((r) => r.id), ['a', 'b'])
-  assert.equal(Math.round(rows[0].share * 100), 70)
-  assert.equal(rows[0].tokens.total, 62_000)
-  assert.deepEqual(schoolCostRows(null), [])
-})
-
-test('pieSlices agrupa o excedente em "Outras" e a cor segue o nome, não a posição', () => {
-  const items = [
-    { id: 'z', name: 'Zeta', value: 50 },
-    { id: 'a', name: 'Alfa', value: 30 },
-    { id: 'm', name: 'Meio', value: 20 },
-  ]
-  const s = pieSlices(items)
-  assert.deepEqual(s.map((x) => [x.id, x.slot]), [['z', 3], ['a', 1], ['m', 2]])
-  assert.equal(Math.round(s[0].share * 100), 50)
-  // Alfa passa a ser a maior: continua com a cor 1.
-  assert.equal(pieSlices([items[1], items[0], items[2]]).find((x) => x.id === 'a').slot, 1)
-
-  const many = Array.from({ length: 8 }, (_, i) => ({ id: `s${i}`, name: `Escola ${i}`, value: 80 - i * 10 }))
-  const folded = pieSlices(many)
-  assert.equal(folded.length, 6)
-  assert.equal(folded[5].name, 'Outras (3)')
-  assert.equal(folded[5].value, 30 + 20 + 10)
-  assert.equal(folded[5].slot, 0)
-
-  assert.deepEqual(pieSlices([{ id: 'x', name: 'X', value: 0 }]), [])
-  assert.deepEqual(pieSlices(null), [])
-})
-
-// Gasto da Prof. Ana na rodada R2 do QA HAIKU-PROMPTS (micro-dólares reais).
-const anaR2 = {
-  by_feature: [
-    { feature: 'plano_gerar', count: 1, errors: 0, cost_micro_usd: 53608, models: ['claude-sonnet-5'] },
-    { feature: 'chat', count: 5, errors: 0, cost_micro_usd: 2359, models: ['claude-haiku-5-5'] },
-    { feature: 'feedback', count: 1, errors: 1, cost_micro_usd: 406, models: ['claude-haiku-5-5'] },
-    { feature: 'plano_perguntas', count: 1, errors: 0, cost_micro_usd: 161, models: ['claude-haiku-5-5', 'claude-sonnet-5'] },
-  ],
-}
-
-test('aiModelLabel encurta o id do modelo e mantém formatos desconhecidos', () => {
-  assert.equal(aiModelLabel('claude-haiku-5-5'), 'Haiku 5.5')
-  assert.equal(aiModelLabel('claude-sonnet-5'), 'Sonnet 5')
-  assert.equal(aiModelLabel('claude-opus-5-5'), 'Opus 5.5')
-  assert.equal(aiModelLabel('claude-haiku-4-5-20251001'), 'claude-haiku-4-5-20251001')
-  assert.equal(aiModelLabel('anthropic.claude-sonnet-5'), 'anthropic.claude-sonnet-5')
-})
-
-test('aiUserWhereSummary mostra a funcionalidade de maior gasto e quantas outras', () => {
-  assert.equal(aiUserWhereSummary(anaR2), 'Gerar plano de aula e mais 3')
-  assert.equal(aiUserWhereSummary({ by_feature: [anaR2.by_feature[1]] }), 'Chat do Tuco')
-  assert.equal(aiUserWhereSummary({ by_feature: [] }), '—')
-  assert.equal(aiUserWhereSummary({}), '—')
-})
-
-test('aiUserFeatureRows detalha cada funcionalidade com a parte do gasto da pessoa', () => {
-  const rows = aiUserFeatureRows(anaR2)
-  assert.deepEqual(
-    rows.map((r) => [r.label, r.count, r.errors, r.share, r.models.join(', ')]),
-    [
-      ['Gerar plano de aula', 1, 0, '95%', 'Sonnet 5'],
-      ['Chat do Tuco', 5, 0, '4%', 'Haiku 5.5'],
-      ['Feedback de correção', 1, 1, '1%', 'Haiku 5.5'],
-      ['Perguntas antes de gerar o plano', 1, 0, '<1%', 'Haiku 5.5, Sonnet 5'],
-    ],
-  )
-  // Só modelos sem preço: a parte vem das chamadas, não "0%" em tudo.
-  const unpriced = aiUserFeatureRows({ by_feature: [
-    { feature: 'chat', count: 3, cost_micro_usd: 0 },
-    { feature: 'feedback', count: 1, cost_micro_usd: 0 },
-  ] })
-  assert.deepEqual(unpriced.map((r) => r.share), ['75%', '25%'])
-  assert.deepEqual(aiUserFeatureRows({}), [])
-})
-
-// SPEC-018: créditos de IA no backoffice.
-import {
-  creditsPercent,
-  creditsTone,
-  entryDescription,
-  formatCredits,
-  grantConfirm,
-  grantPayload,
-  modeConfirm,
-  parseUSD,
-  periodLabel,
-  signedCredits,
-} from './format.js'
 
 test('créditos: percentual e faixa da barra', () => {
   assert.equal(creditsPercent(80, 100), 80)
@@ -556,4 +387,34 @@ test('módulos: escada sem preço, nível exato e filtro da lista (SPEC-022)', (
   assert.deepEqual(filterSchoolsByPlan(list, 'engajamento').map((s) => s.id), ['a'])
   assert.deepEqual(filterSchoolsByPlan(list, 'essencial').map((s) => s.id), ['b', 'c'])
   assert.deepEqual(filterSchoolsByPlan(list, 'fluencia').map((s) => s.id), ['c'])
+})
+
+test('início: pendências da mais grave para a mais leve; fonte que não carregou não entra', () => {
+  const now = new Date('2026-12-09T12:00:00Z')
+  const dashboard = {
+    low_activation: [{ id: 'sch_b', name: 'Escola B', activation_rate: 0.25, pending: 3 }],
+    expiring_invites: [{ user_id: 'u2', name: 'Bruno', role: 'professor', school_name: 'Escola B', expires_at: '2026-12-10T18:00:00Z' }],
+  }
+  const anthropic = { check: { at: '2026-12-08T00:00:00Z' }, topups: [], below_committed: true, available_micro_usd: 5_000_000, committed_unspent_micro_usd: 9_000_000 }
+  const fairUse = { period: '2026-12', threshold_micro_usd: 15_000_000, people: [{ name: 'Ana', over: true }, { name: 'Célia', over: false }] }
+  const items = attentionItems({ dashboard, anthropic, fairUse, ops: { errors_total: 1 }, now })
+  assert.deepEqual(items.map((i) => i.id), ['ops', 'saldo', 'uso-justo', 'ativacao-sch_b', 'convite-u2'])
+  assert.deepEqual(items.map((i) => i.tone), ['danger', 'danger', 'warn', 'warn', 'warn'])
+  assert.equal(items[0].title, '1 falha da API nas últimas 24 horas')
+  assert.equal(items[2].title, '1 pessoa passou de US$ 15,00 de IA em dez/2026')
+  assert.equal(items[2].detail, 'Ana.')
+  assert.equal(items[3].title, 'Escola B: só 25% das contas ativas')
+  assert.equal(items[4].title, 'O convite de Bruno vence amanhã')
+  assert.equal(items[4].detail, 'Escola B · professor')
+  assert.equal(items[4].invite.user_id, 'u2')
+  // Saldo nunca conferido é aviso, não perigo; saldo que cobre o comprometido não entra.
+  assert.equal(attentionItems({ anthropic: { topups: [] } })[0].tone, 'warn')
+  assert.deepEqual(attentionItems({ anthropic: { ...anthropic, below_committed: false } }), [])
+  assert.deepEqual(attentionItems({}), [])
+})
+
+test('auditoria: módulos pelo nome e login sem repetir o e-mail', () => {
+  assert.equal(auditDetail({ action: 'modulos.alterar', detail: 'módulos: engajamento, familia → vida_escolar' }), 'módulos: Engajamento, Portal dos responsáveis → Vida escolar')
+  assert.equal(auditDetail({ action: 'login', detail: 'ops@didax.com.br' }), '')
+  assert.equal(auditDetail({ action: 'escola.editar', detail: 'nome' }), 'nome')
 })
