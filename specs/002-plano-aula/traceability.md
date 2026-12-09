@@ -90,11 +90,13 @@ Legenda: **✅** implementado e testado · **⚠️** implementado, teste não e
 | ST-06 | `plan.go` `EnsureMutable` (arquivado) | `TestArchivedIsReadOnly`, `TestArchivedPlanEditIs409` | ✅ |
 | PM-01 | `permissions.go` `CanCreate` | `TestCanCreate` | ✅ |
 | PM-02 | `permissions.go` `ShareAccessFor` | `TestShareByClass`, `TestShareBySchool`, `TestListVisibilityForProfessor` | ⚠️ |
-| PM-03 | `permissions.go` `Can` (coordenador) | `TestCoordinatorViewsButDoesNotEdit` | ✅ |
+| PM-03 | `permissions.go` `Can` (coordenador) | `TestCoordinatorViewsButDoesNotEdit`, `TestDuplicateByCoordinatorIsDenied`, `TestPlanListRespectsCoordinatorScope`, `TestPermissionMatrix` | ✅ |
 | PM-04 | `permissions.go` `Can` (admin) | `TestAdminHasFullAccess` | ✅ |
 | PM-05 | `permissions.go` `Can` (delete/share) | `TestShareEditGrantsEditButNotDeleteOrShare`, `TestShareAndSharedEditorCanEdit` | ✅ |
 | PM-06 | `permissions.go` `Authorize` | `TestProfessorWithoutShareSeesNothing`, `TestCrossTenantIs404` | ✅ |
 | PM-07 | `review.go` `HiddenFromSchoolView`; `permissions.go` `Can`; `repo.go` `listFilter` | `TestCoordinationDraftVisibilityMatchesCan` | ✅ |
+| PM-08 | `permissions.go` `Can` (direção) | `TestPermissionMatrix` | ✅ |
+| PM-09 | `permissions.go` `Can` (publish/approve); `service.go` `SubmitForReview`/`ApproveWithReview`/`ReturnForRevision` | `TestProfessorOwnerCannotPublish`, `TestPublishByAdmin`, `TestApproveByProfessorIsDenied`, `TestReturnPlanRequiresCommentHTTP`, `TestPermissionMatrix` | ✅ |
 
 ---
 

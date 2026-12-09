@@ -43,7 +43,7 @@ cobertura está em [traceability.md](traceability.md).
 | ID | Regra de transição |
 |---|---|
 | **ST-01** | Todo plano nasce em `draft`. |
-| **ST-02** | `draft → published` via publicar. `published → draft` não é permitido. |
+| **ST-02** | `draft → published` via aprovação da coordenação ou publicação direta do administrador (PM-09). `published → draft` não é permitido. |
 | **ST-03** | `draft` e `published` podem ir para `archived` e voltar ao estado de origem. |
 | **ST-04** | Qualquer estado pode ir para `trashed`. Restaurar devolve ao estado de origem. |
 | **ST-05** | Um plano `trashed` não é editável, publicável, duplicável nem exportável. É o único estado a partir do qual a exclusão definitiva é permitida (FR-37). |
@@ -162,31 +162,41 @@ cobertura está em [traceability.md](traceability.md).
 ## 5. Permissões
 
 Matriz efetiva (`✓` permitido, `—` negado). "Próprio" = `owner_id` é o ator.
+A matriz vale para um plano que o ator enxerga; o rascunho não enviado fica fora
+da visão de coordenação e direção (PM-07). Ela está codificada em
+`TestPermissionMatrix` (`domain/lessonplan/matrix_test.go`): mudou aqui, muda lá.
 
 | Ação | Professor (próprio) | Professor (compartilhado `edit`) | Professor (compartilhado `view`) | Professor (de outro) | Coordenador | Direção | Administrador |
 |---|:--:|:--:|:--:|:--:|:--:|:--:|:--:|
 | Criar | ✓ | — | — | — | — | — | ✓ |
 | Visualizar | ✓ | ✓ | ✓ | — | ✓¹ | ✓¹ | ✓ |
-| Editar / IA | ✓ | ✓ | — | — | — | — | ✓ |
-| Publicar | ✓ | ✓ | — | — | — | — | ✓ |
-| Arquivar | ✓ | ✓ | — | — | — | — | ✓ |
+| Editar, IA, restaurar versão | ✓ | ✓ | — | — | — | — | ✓ |
+| Enviar para aprovação | ✓ | ✓ | — | — | — | — | ✓ |
+| Aprovar ou devolver | — | — | — | — | ✓ | — | ✓ |
+| Publicar direto, sem revisão | — | — | — | — | — | — | ✓ |
+| Arquivar / desarquivar | ✓ | ✓ | — | — | — | — | ✓ |
 | Excluir / restaurar | ✓ | — | — | — | — | — | ✓ |
-| Duplicar | ✓ | ✓ | ✓ | — | ✓ | — | ✓ |
+| Duplicar | ✓ | ✓ | ✓ | — | — | — | ✓ |
 | Compartilhar | ✓ | — | — | — | ✓ | — | ✓ |
 | Exportar | ✓ | ✓ | ✓ | — | ✓ | ✓ | ✓ |
+| Favoritar | ✓ | — | — | — | — | — | —² |
 
 ¹ Exceto rascunho não enviado para aprovação (PM-07). Sobre esse plano,
 coordenação e direção não têm nenhuma capacidade.
+² O favorito é um campo do plano, então só o autor marca (decisão D4), inclusive
+quando quem tenta é o administrador.
 
 | ID | Requisito |
 |---|---|
 | **PM-01** | Criar exige papel `professor` ou `administrador`. |
 | **PM-02** | Professor visualiza planos próprios e os compartilhados com ele (direto, por turma ou por escola). |
-| **PM-03** | Coordenador visualiza, duplica, compartilha e exporta qualquer plano do tenant; não edita nem exclui. |
-| **PM-04** | Administrador tem acesso total dentro do tenant. |
+| **PM-03** | Coordenador visualiza, aprova ou devolve, compartilha e exporta os planos do tenant (ou só os dos professores das turmas dele, quando tem turmas atribuídas, F1-01b); não cria, edita, duplica, arquiva nem exclui. |
+| **PM-04** | Administrador tem acesso total dentro do tenant, exceto favoritar plano de outro autor. |
 | **PM-05** | Exclusão e restauração são exclusivas do dono e do administrador. |
 | **PM-06** | Acesso a plano de outro tenant devolve *não encontrado* (não *proibido*), para não revelar existência. |
 | **PM-07** | Coordenação e direção não enxergam rascunho que o professor ainda não enviou para aprovação (`status = draft` e `awaiting_review = false`): ele não aparece em listagem, busca, home nem relatório, e o acesso direto devolve *não encontrado*, como PM-06. Enviado, aparece como "Em aprovação". Devolvido para revisão, volta a ficar só com o autor até ser reenviado. O administrador não tem essa restrição. Ver §11. |
+| **PM-08** | Direção só lê: visualiza e exporta os planos do tenant; nenhuma outra ação. |
+| **PM-09** | Publicar passa pela coordenação: o professor (dono ou com compartilhamento `edit`) envia para aprovação, e a coordenação aprova (publica) ou devolve com comentário obrigatório. Publicar direto, sem revisão, é exclusivo do administrador. |
 
 ---
 
