@@ -5,6 +5,7 @@ import (
 	"net/http"
 	"strings"
 	"testing"
+	"time"
 
 	appcredits "github.com/tonnarruda/didax/backend/internal/app/credits"
 	"github.com/tonnarruda/didax/backend/internal/domain/credits"
@@ -160,4 +161,35 @@ func TestCalibrationUsesWeightOfOldCodeVersion(t *testing.T) {
 		}
 	}
 	t.Fatal("prova ausente da calibração")
+}
+
+// Tabela gravada antes de a funcionalidade existir: a cobrança herdou o peso
+// do código daquela data (quiz a 5 em 07/12), não o de hoje.
+func TestCalibrationUsesInheritedWeight(t *testing.T) {
+	h := newBOCreditsHarness(t)
+	auth := h.login(t)
+	ctx := context.Background()
+	old := credits.Weights()
+	delete(old, usage.FeatureQuiz)
+	if err := h.repo.InsertCreditWeights(ctx, credits.WeightTable{Version: "2026-12-v4", Weights: old, At: time.Date(2026, 12, 3, 11, 49, 0, 0, time.UTC), Note: "antes do quiz"}); err != nil {
+		t.Fatal(err)
+	}
+	if err := h.repo.InsertCreditEntry(ctx, credits.Entry{
+		ID: "q1", TenantID: "sch_cred", UserID: "usr_p", Period: credits.Period(h.clock.Now()), Kind: credits.KindDebit,
+		Feature: usage.FeatureQuiz, Credits: 5, Source: credits.SourceAllowance, WeightsVersion: "2026-12-v4",
+		At: time.Date(2026, 12, 7, 20, 12, 0, 0, time.UTC),
+	}); err != nil {
+		t.Fatal(err)
+	}
+	_ = h.repo.RecordAICall(ctx, ports.AICall{TenantID: "sch_cred", UserID: "usr_p", Feature: usage.FeatureQuiz, Model: "claude-sonnet-5", OK: true, At: h.clock.Now(), CostMicroUSD: 16_000, Priced: true})
+	cal := decodeMap(t, doJSON(h.handler, http.MethodGet, "/v1/backoffice/credits/calibration?months=1", nil, nil, auth))
+	for _, it := range cal["features"].([]any) {
+		if p := it.(map[string]any); p["feature"] == "quiz" {
+			if p["uses"] != 1.0 {
+				t.Fatalf("quiz = %v (5 créditos a 5 = 1 uso)", p)
+			}
+			return
+		}
+	}
+	t.Fatal("quiz ausente da calibração")
 }

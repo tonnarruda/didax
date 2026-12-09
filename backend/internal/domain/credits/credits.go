@@ -43,28 +43,40 @@ var weights = map[usage.Feature]int{
 	usage.FeatureChat:      1, // por mensagem
 }
 
-// pastCodeTables são as tabelas que já foram o padrão do código, por versão.
-// Cobranças antigas gravaram só a versão; quando ela nunca foi salva no banco
-// (vale a do código), a calibração precisa do peso daquela época para contar
-// os usos. Tirado do histórico do git; nunca editar uma versão já publicada.
-var pastCodeTables = map[string]map[usage.Feature]int{
-	"2026-11-v1": {
+// codeTable é uma tabela que já foi o padrão do código, com a data em que
+// passou a valer (commit que a trouxe).
+type codeTable struct {
+	version string
+	since   time.Time
+	weights map[usage.Feature]int
+}
+
+// pastCodeTables são as tabelas que já foram o padrão do código, da mais
+// antiga para a mais nova. Cobranças antigas gravaram só a versão; quando ela
+// nunca foi salva no banco, ou a tabela salva não tinha a funcionalidade (que
+// herdava o peso do código), a calibração precisa do peso daquela época para
+// contar os usos. Tirado do histórico do git; nunca editar uma já publicada.
+var pastCodeTables = []codeTable{
+	{"2026-11-v1", time.Date(2026, 11, 28, 20, 8, 46, 0, time.UTC), map[usage.Feature]int{
 		usage.FeaturePlanClarify: 1, usage.FeaturePlanGenerate: 8, usage.FeaturePlanTransform: 4, usage.FeaturePlanAnnual: 5,
 		usage.FeaturePlanSequence: 5, usage.FeatureAssessment: 3, usage.FeatureMaterial: 5, usage.FeatureQuestions: 5,
 		usage.FeatureFeedback: 5, usage.FeatureScanGrade: 5, usage.FeatureChat: 5,
-	},
-	"2026-11-v2": {
+	}},
+	{"2026-11-v2", time.Date(2026, 11, 29, 4, 5, 12, 0, time.UTC), map[usage.Feature]int{
 		usage.FeaturePlanClarify: 1, usage.FeaturePlanGenerate: 8, usage.FeaturePlanTransform: 4, usage.FeaturePlanAnnual: 5,
 		usage.FeaturePlanSequence: 5, usage.FeatureAssessment: 3, usage.FeatureMaterial: 5, usage.FeatureQuestions: 5,
 		usage.FeatureFeedback: 5, usage.FeatureScanGrade: 5, usage.FeatureOpenGrade: 3, usage.FeatureChat: 5,
-	},
-	"2026-12-v1": {
+	}},
+	{"2026-12-v1", time.Date(2026, 12, 2, 2, 1, 30, 0, time.UTC), map[usage.Feature]int{
 		usage.FeaturePlanClarify: 1, usage.FeaturePlanGenerate: 8, usage.FeaturePlanTransform: 4, usage.FeaturePlanAnnual: 5,
 		usage.FeaturePlanSequence: 5, usage.FeatureAssessment: 3, usage.FeatureMaterial: 5, usage.FeatureRecovery: 3,
 		usage.FeatureQuestions: 5, usage.FeatureQuiz: 5, usage.FeatureQuizEdit: 3, usage.FeatureFeedback: 5,
 		usage.FeatureScanGrade: 2, usage.FeatureOpenGrade: 3, usage.FeatureChat: 5,
-	},
+	}},
 }
+
+// currentCodeSince é quando a tabela de hoje (WeightsVersion) passou a valer.
+var currentCodeSince = time.Date(2026, 12, 9, 21, 12, 33, 0, time.UTC)
 
 // CodeWeight devolve o peso de f na tabela do código da versão version: a de
 // hoje (WeightsVersion) ou uma antiga. ok é falso para versão desconhecida.
@@ -73,11 +85,29 @@ func CodeWeight(version string, f usage.Feature) (int, bool) {
 		w, ok := weights[f]
 		return w, ok
 	}
-	t, ok := pastCodeTables[version]
-	if !ok {
-		return 0, false
+	for _, t := range pastCodeTables {
+		if t.version == version {
+			w, ok := t.weights[f]
+			return w, ok
+		}
 	}
-	w, ok := t[f]
+	return 0, false
+}
+
+// CodeWeightAt devolve o peso de f na tabela do código que valia no instante
+// at: é o peso que uma tabela gravada sem f herdava naquele momento.
+func CodeWeightAt(at time.Time, f usage.Feature) (int, bool) {
+	if !at.Before(currentCodeSince) {
+		w, ok := weights[f]
+		return w, ok
+	}
+	for i := len(pastCodeTables) - 1; i >= 0; i-- {
+		if t := pastCodeTables[i]; !at.Before(t.since) {
+			w, ok := t.weights[f]
+			return w, ok
+		}
+	}
+	w, ok := pastCodeTables[0].weights[f]
 	return w, ok
 }
 

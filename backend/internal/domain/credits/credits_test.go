@@ -150,3 +150,23 @@ func TestCodeWeightByVersion(t *testing.T) {
 		t.Fatal("versão desconhecida")
 	}
 }
+
+// Tabela gravada sem a funcionalidade herdava o peso do código daquela data.
+func TestCodeWeightAt(t *testing.T) {
+	cases := []struct {
+		at   time.Time
+		f    usage.Feature
+		want int
+	}{
+		{time.Date(2026, 12, 7, 20, 12, 0, 0, time.UTC), usage.FeatureQuiz, 5},       // 2026-12-v1
+		{time.Date(2026, 11, 30, 12, 0, 0, 0, time.UTC), usage.FeatureScanGrade, 5},  // 2026-11-v2
+		{time.Date(2026, 12, 3, 12, 0, 0, 0, time.UTC), usage.FeatureScanGrade, 2},   // 2026-12-v1
+		{time.Date(2026, 12, 10, 12, 0, 0, 0, time.UTC), usage.FeatureAssessment, 4}, // hoje
+		{time.Date(2026, 10, 1, 12, 0, 0, 0, time.UTC), usage.FeatureAssessment, 3},  // antes de tudo: a primeira
+	}
+	for _, c := range cases {
+		if got, _ := credits.CodeWeightAt(c.at, c.f); got != c.want {
+			t.Errorf("CodeWeightAt(%s, %s) = %d, quer %d", c.at.Format(time.RFC3339), c.f, got, c.want)
+		}
+	}
+}

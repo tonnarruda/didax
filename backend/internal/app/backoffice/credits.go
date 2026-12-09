@@ -395,20 +395,19 @@ func suggestWeight(weight int, uses float64, okCalls int, cost int64) (int, stri
 	return min(max(w, 1), credits.MaxWeight), basis
 }
 
-// weightOf devolve o peso de f na versão version: a tabela gravada no banco,
-// senão a do código daquela versão (cobranças feitas antes de haver tabela
-// gravada). Versão que não existe em lugar nenhum usa o padrão de hoje; sem
-// peso, 0.
-func weightOf(tables map[string]credits.WeightTable, version string, f usage.Feature) int {
-	if t, ok := tables[version]; ok {
-		if w := t.Weights[f]; w > 0 {
+// weightOf devolve o peso que cobrou o lançamento e: o da tabela gravada no
+// banco com a versão dele; se ela não tinha a funcionalidade, ou a versão nunca
+// foi gravada, o do código daquela versão ou o que valia na data da cobrança
+// (era o que a tabela herdava). Sem peso, 0.
+func weightOf(tables map[string]credits.WeightTable, e credits.Entry) int {
+	if t, ok := tables[e.WeightsVersion]; ok {
+		if w := t.Weights[e.Feature]; w > 0 {
 			return w
 		}
-	}
-	if w, ok := credits.CodeWeight(version, f); ok && w > 0 {
+	} else if w, ok := credits.CodeWeight(e.WeightsVersion, e.Feature); ok && w > 0 {
 		return w
 	}
-	w, _ := credits.Weight(f)
+	w, _ := credits.CodeWeightAt(e.At, e.Feature)
 	return w
 }
 
@@ -458,12 +457,12 @@ func (s *Service) Calibration(ctx context.Context, months int) (*CalibrationRepo
 		switch e.Kind {
 		case credits.KindDebit, credits.KindOverage:
 			get(key{e.Period, e.Feature}).Credits += e.Credits
-			if w := weightOf(tables, e.WeightsVersion, e.Feature); w > 0 {
+			if w := weightOf(tables, e); w > 0 {
 				uses[e.Feature] += float64(e.Credits) / float64(w)
 			}
 		case credits.KindRefund:
 			get(key{e.Period, e.Feature}).Credits -= e.Credits
-			if w := weightOf(tables, e.WeightsVersion, e.Feature); w > 0 {
+			if w := weightOf(tables, e); w > 0 {
 				uses[e.Feature] -= float64(e.Credits) / float64(w)
 			}
 		}
