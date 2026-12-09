@@ -17,7 +17,7 @@ const (
 	ModuleFamilia Module = "familia"
 	// ModuleVidaEscolar: frequência e boletim.
 	ModuleVidaEscolar Module = "vida_escolar"
-	// ModuleFluencia: fluência leitora.
+	// ModuleFluencia: Letramento (hoje, a fluência leitora; leitura e escrita a caminho).
 	ModuleFluencia Module = "fluencia"
 )
 
@@ -54,7 +54,7 @@ func PackageNames() []string {
 	return []string{PackageEssencial, PackageEngajamento, PackageVidaEscolar}
 }
 
-// PackageModules devolve os módulos de um nível, sem a Fluência Leitora. ok é
+// PackageModules devolve os módulos de um nível, sem o Letramento. ok é
 // falso para nível desconhecido. Essencial devolve lista vazia, nunca nil.
 func PackageModules(name string) (mods []Module, ok bool) {
 	switch name {
@@ -68,7 +68,7 @@ func PackageModules(name string) (mods []Module, ok bool) {
 	return nil, false
 }
 
-// WithFluency soma a Fluência Leitora, vendida à parte, aos módulos de um
+// WithFluency soma o Letramento (módulo fluencia), vendido à parte, aos módulos de um
 // nível. A lista volta nova e na ordem de AllModules.
 func WithFluency(mods []Module) []Module {
 	out := append(append([]Module{}, mods...), ModuleFluencia)

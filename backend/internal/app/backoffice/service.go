@@ -112,7 +112,7 @@ func (s *Service) CreateSchool(ctx context.Context, id string, p school.Profile)
 }
 
 // CreateSchoolWithPackage é CreateSchool com os módulos de um nível (MD-05),
-// mais a Fluência Leitora quando fluency (vendida à parte). Nível vazio vale
+// mais o Letramento quando fluency (vendido à parte). Nível vazio vale
 // Essencial.
 func (s *Service) CreateSchoolWithPackage(ctx context.Context, id string, p school.Profile, pkg string, fluency bool) (*school.School, error) {
 	if pkg == "" {

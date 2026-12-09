@@ -2038,7 +2038,7 @@ circle.bo__slice { fill: none; }
   font-weight: var(--w-bold);
   color: var(--text-strong);
 }
-/* Fluência Leitora: fora da escada, vendida à parte. */
+/* Letramento: fora da escada, vendido à parte. */
 .bo__plan--addon {
   background: var(--surface-page);
 }
@@ -2085,6 +2085,23 @@ circle.bo__slice { fill: none; }
   font-size: 14px;
   line-height: 20px;
   color: var(--text-strong);
+}
+.bo__plan-soon {
+  color: var(--text-muted);
+}
+.bo__plan-soon .bo__plan-check {
+  color: var(--text-placeholder);
+}
+.bo__plan-soon-tag {
+  margin-left: 8px;
+  padding: 0 8px;
+  border-radius: var(--r-pill);
+  background: var(--border-soft);
+  color: var(--text-muted);
+  font-size: 12px;
+  line-height: 20px;
+  font-weight: var(--w-semibold);
+  white-space: nowrap;
 }
 .bo__plan-check {
   flex: none;

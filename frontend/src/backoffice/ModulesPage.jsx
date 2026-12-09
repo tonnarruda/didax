@@ -13,7 +13,7 @@ function Check() {
 
 /**
  * Módulos (SPEC-022): o que cada nível inclui, do menor para o maior, e a
- * Fluência Leitora, vendida à parte. Só leitura e sem preço: a escola recebe o
+ * o Letramento, vendido à parte. Só leitura e sem preço: a escola recebe o
  * nível (e a Fluência) no cadastro, em Escolas › Dados da escola. Cada nível
  * lista só o que acrescenta ao anterior.
  */
@@ -23,7 +23,7 @@ export default function ModulesPage() {
     <section className="bo-page">
       <PageHead
         title="Módulos"
-        sub="Cada nível traz tudo dos anteriores. A Fluência Leitora é vendida à parte e combina com qualquer nível. Os da escola são escolhidos em Escolas › Dados e módulos."
+        sub="Cada nível traz tudo dos anteriores. O Letramento é vendido à parte e combina com qualquer nível. Os da escola são escolhidos em Escolas › Dados e módulos."
       />
       <ul className="bo__plans" aria-label="Módulos">
         {cards.map((c) => (
@@ -38,9 +38,12 @@ export default function ModulesPage() {
             <p className="bo__plan-intro">{c.intro}</p>
             <ul className="bo__plan-features">
               {c.features.map((f) => (
-                <li key={f}>
+                <li key={f.label} className={f.soon ? 'bo__plan-soon' : undefined}>
                   <Check />
-                  <span>{f}</span>
+                  <span>
+                    {f.label}
+                    {f.soon && <span className="bo__plan-soon-tag">Em breve</span>}
+                  </span>
                 </li>
               ))}
             </ul>
