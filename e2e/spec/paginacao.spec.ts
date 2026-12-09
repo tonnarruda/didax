@@ -15,7 +15,8 @@ describe('Paginação das listas: 10 por padrão, com 20 e 50', () => {
     await actor.attemptsTo(Authenticate.asProfessor())
     await page.goto('/materiais')
 
-    const rows = page.locator('.module-list__item')
+    // Materiais em cartões, no padrão da lista de Planos.
+    const rows = page.locator('.pl-grid .plan-card')
     const pager = page.getByRole('navigation', { name: 'Paginação dos materiais' })
 
     // Padrão: 10 itens, página 1.
@@ -53,7 +54,7 @@ describe('Paginação das listas: 10 por padrão, com 20 e 50', () => {
     await actor.attemptsTo(Authenticate.asProfessor())
     await page.goto('/materiais')
 
-    await expect(page.locator('.module-list__item')).toHaveCount(4)
+    await expect(page.locator('.pl-grid .plan-card')).toHaveCount(4)
     await expect(page.getByRole('navigation', { name: 'Paginação dos materiais' })).toHaveCount(0)
   })
 
