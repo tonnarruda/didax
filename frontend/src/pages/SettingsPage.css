@@ -79,3 +79,34 @@ fieldset.settings-group > legend.settings-group__title + * {
     justify-content: center;
   }
 }
+
+/* Plano da escola (SPEC-022 MD-35): lista só de leitura, no ritmo dos grupos do perfil. */
+.settings-plan {
+  max-width: 720px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+}
+.settings-plan__item {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 16px 0;
+}
+.settings-plan__item + .settings-plan__item {
+  border-top: 1px solid var(--border-soft);
+}
+.settings-plan__item:first-child {
+  padding-top: 0;
+}
+.settings-plan__item strong {
+  font-size: 15px;
+  font-weight: var(--w-semibold);
+  color: var(--text-strong);
+}
+.settings-plan__item span {
+  font-size: 14px;
+  color: var(--text-muted);
+}

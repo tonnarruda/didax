@@ -3,6 +3,7 @@ import { NavLink } from 'react-router-dom'
 
 import { listClasses } from '../api/classes.js'
 import { hasPortugueseClass } from '../lib/fluencyAccess.js'
+import { filterByModule } from '../lib/modules.js'
 import Logo from './Logo.jsx'
 import ProfileAvatar from './ProfileAvatar.jsx'
 import { IconClose, IconLogout, IconSidebar } from './icons/Icons.jsx'
@@ -24,9 +25,13 @@ export default function Sidebar({ collapsed, onToggleCollapsed, open, onClose })
   const { user, logout } = useAuth()
   const fluencyEnabled = import.meta.env.VITE_FLUENCY_ENABLED === 'true' || !import.meta.env.PROD
   // Item com `roles` só aparece para esses papéis (ex.: Histórico, só a direção
-  // no menu do professor).
-  const raw = (isStudent ? studentMenu : isCoordinator ? coordinatorMenu : isDirector ? directorMenu : menu).filter(
-    (item) => !item.roles || item.roles.includes(user?.role),
+  // no menu do professor); item com `module`, só com o módulo ligado na escola
+  // (SPEC-022 MD-32).
+  const raw = filterByModule(
+    (isStudent ? studentMenu : isCoordinator ? coordinatorMenu : isDirector ? directorMenu : menu).filter(
+      (item) => !item.roles || item.roles.includes(user?.role),
+    ),
+    user,
   )
   // Fluência é de Português: só aparece com turma da disciplina. Até as turmas
   // chegarem (ou se falharem), o item fica oculto.

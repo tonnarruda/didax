@@ -47,6 +47,7 @@ export const ONBOARDING_BACKEND_ROUTES = [
   'POST /v1/auth/invites/inspect',
   'POST /v1/auth/invites/accept',
   'POST /v1/auth/login',
+  'GET /v1/auth/me',
 ] as const
 
 /** Campos do preview de convite (InvitePreviewResponse em invites.go). */
