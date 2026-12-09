@@ -2015,3 +2015,18 @@ circle.bo__slice { fill: none; }
   max-width: 220px;
   font-size: 12.5px;
 }
+
+/* Limite de professores (SPEC-022 LP-05): a cor só avisa; o número diz tudo. */
+.bo__modules-page {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+.bo__teachers--warn {
+  color: var(--warning, #b54708);
+  font-weight: var(--w-semibold);
+}
+.bo__teachers--out {
+  color: var(--danger, #b42318);
+  font-weight: var(--w-semibold);
+}

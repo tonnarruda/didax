@@ -87,4 +87,5 @@ const (
 	// Módulos por escola (SPEC-022).
 	ActionModulesSet     = "modulos.alterar"
 	ActionModulesMigrate = "modulos.migrar"
+	ActionTeacherLimit   = "professores.limite"
 )

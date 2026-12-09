@@ -22,11 +22,12 @@ export const BACKOFFICE_ROUTES = [
   'GET /v1/backoffice/audit',
   'GET /v1/backoffice/schools/{id}/modules',
   'PATCH /v1/backoffice/schools/{id}/modules',
+  'PATCH /v1/backoffice/schools/{id}/teacher-limit',
 ] as const
 
-export const SCHOOL_KEYS = ['id', 'name', 'legal_name', 'cnpj', 'address', 'contact', 'status', 'users', 'pending', 'active', 'students', 'classes', 'modules'] as const
+export const SCHOOL_KEYS = ['id', 'name', 'legal_name', 'cnpj', 'address', 'contact', 'status', 'users', 'pending', 'active', 'students', 'classes', 'modules', 'teachers_active', 'teachers_pending', 'teacher_limit'] as const
 /** SPEC-022 MD-40: GET/PATCH /schools/{id}/modules (boModulesJSON). */
-export const MODULES_KEYS = ['school_id', 'modules', 'version', 'hidden', 'packages', 'cache_seconds'] as const
+export const MODULES_KEYS = ['school_id', 'modules', 'version', 'hidden', 'packages', 'cache_seconds', 'teacher_limit', 'teachers_active', 'teachers_pending'] as const
 
 const ALL_MODULES = ['engajamento', 'familia', 'vida_escolar', 'fluencia']
 const PACKAGES: Record<string, string[]> = {
@@ -50,7 +51,7 @@ type Profile = {
   address: { cep: string; street: string; number: string; complement: string; district: string; city: string; uf: string }
   contact: { name: string; email: string; phone: string }
 }
-type School = Profile & { id: string; status: string; created_at: string; modules: string[]; modules_version: number }
+type School = Profile & { id: string; status: string; created_at: string; modules: string[]; modules_version: number; teacher_limit: number }
 
 const EMPTY_PROFILE: Omit<Profile, 'name'> = {
   legal_name: '',
@@ -103,7 +104,7 @@ export class BackofficeApi {
   seedSchool(id: string, name: string, status = 'active', profile: Partial<Profile> = {}, modules: string[] = ALL_MODULES): void {
     this.schools.set(id, {
       ...structuredClone(EMPTY_PROFILE), name, ...profile, id, status, created_at: '2026-11-07T12:00:00Z',
-      modules: [...modules], modules_version: 0,
+      modules: [...modules], modules_version: 0, teacher_limit: 0,
     })
   }
 
@@ -174,8 +175,11 @@ export class BackofficeApi {
     const us = this.users.filter((u) => u.school === s.id)
     const classes = new Set(us.flatMap((u) => u.classes))
     const { modules_version: _v, ...rest } = s
+    const profs = us.filter((u) => u.role === 'professor')
     return {
       ...rest,
+      teachers_active: profs.filter((u) => u.status === 'active').length,
+      teachers_pending: profs.filter((u) => u.status === 'pending').length,
       users: us.length,
       pending: us.filter((u) => u.status === 'pending').length,
       active: us.filter((u) => u.status === 'active').length,
@@ -186,10 +190,20 @@ export class BackofficeApi {
   }
 
   private modulesView(s: School) {
+    const st = this.stats(s)
     return {
       school_id: s.id, modules: [...s.modules], version: s.modules_version, hidden: { ...this.hidden },
       packages: PACKAGES, cache_seconds: 60,
+      teacher_limit: s.teacher_limit, teachers_active: st.teachers_active, teachers_pending: st.teachers_pending,
     }
+  }
+
+  /** SPEC-022 LP-04: professor novo no limite é recusado como na API. */
+  private teacherLimitError(s: School) {
+    const st = this.stats(s)
+    const used = st.teachers_active + st.teachers_pending
+    if (!s.teacher_limit || used < s.teacher_limit) return null
+    return this.err(422, 'teacher_limit_reached', `a escola chegou ao limite de ${s.teacher_limit} professores do plano (${used} ocupados). Para aumentar, fale com o Didax.`)
   }
 
   /** Módulos atuais da escola, para o teste conferir o que foi gravado. */
@@ -289,8 +303,21 @@ export class BackofficeApi {
         this.log(sub === '/suspend' ? 'escola.suspender' : 'escola.reativar', school.id, school.id)
         return this.json(200, this.stats(school))
       }
+      if (method === 'PATCH' && sub === '/teacher-limit') {
+        const n = body?.teacher_limit
+        if (!Number.isInteger(n) || n < 0 || n > 100000) return this.err(422, 'validation_failed', 'limite inválido')
+        const before = school.teacher_limit
+        school.teacher_limit = n
+        const label = (v: number) => (v === 0 ? 'sem limite' : String(v))
+        this.log('professores.limite', school.id, school.id, `limite de professores: ${label(before)} → ${label(n)}`)
+        return this.json(200, this.modulesView(school))
+      }
       if (method === 'POST' && sub === '/users') {
         this.addUserCalls.push(body)
+        if (body?.role === 'professor') {
+          const limitErr = this.teacherLimitError(school)
+          if (limitErr) return limitErr
+        }
         if (!String(body?.name ?? '').trim()) return this.err(422, 'validation_failed', 'nome é obrigatório')
         if (body.role === 'aluno' && !(body.class_ids ?? []).length) {
           return this.err(422, 'validation_failed', 'aluno precisa de pelo menos uma turma')

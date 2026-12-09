@@ -49,6 +49,8 @@ type Deps struct {
 	// LiveSessions encerra as partidas abertas ao desligar Engajamento
 	// (MD-14). Opcional: sem ele, as partidas seguem até expirar.
 	LiveSessions LiveSessionEnder
+	// Notifications grava o aviso de limite de professores (LP-03). Opcional.
+	Notifications ports.NotificationStore
 }
 
 // LiveSessionEnder encerra as partidas ao vivo abertas de uma escola.
@@ -58,25 +60,26 @@ type LiveSessionEnder interface {
 
 // Service executa as operações do operador.
 type Service struct {
-	users     ports.UserDirectory
-	schools   ports.SchoolRepository
-	classes   ports.ClassRepository
-	invites   ports.InviteStore
-	identity  *appidentity.Service
-	clock     sys.Clock
-	ids       sys.IDGen
-	operators ports.OperatorRepository
-	audit     ports.AuditLog
-	sessions  ports.SessionStore
-	auth      *OperatorAuth
-	usage     ports.AIUsageReader
-	expiring  ports.ExpiringInvites
-	credits   *appcredits.Service
-	topups    ports.AnthropicTopups
-	aiContent ports.AIContentReader
-	modules   ports.SchoolModulesWriter
-	modCounts ports.ModuleContentCounter
-	live      LiveSessionEnder
+	users         ports.UserDirectory
+	schools       ports.SchoolRepository
+	classes       ports.ClassRepository
+	invites       ports.InviteStore
+	identity      *appidentity.Service
+	clock         sys.Clock
+	ids           sys.IDGen
+	operators     ports.OperatorRepository
+	audit         ports.AuditLog
+	sessions      ports.SessionStore
+	auth          *OperatorAuth
+	usage         ports.AIUsageReader
+	expiring      ports.ExpiringInvites
+	credits       *appcredits.Service
+	topups        ports.AnthropicTopups
+	aiContent     ports.AIContentReader
+	modules       ports.SchoolModulesWriter
+	modCounts     ports.ModuleContentCounter
+	live          LiveSessionEnder
+	notifications ports.NotificationStore
 }
 
 // New monta o serviço.
@@ -93,7 +96,7 @@ func New(d Deps) *Service {
 		operators: d.Operators, audit: d.Audit, sessions: d.Sessions, auth: d.Auth,
 		usage: d.Usage, expiring: d.Expiring, aiContent: d.AIContent,
 		credits: d.Credits, topups: d.Topups,
-		modules: d.Modules, modCounts: d.ModuleCounts, live: d.LiveSessions,
+		modules: d.Modules, modCounts: d.ModuleCounts, live: d.LiveSessions, notifications: d.Notifications,
 	}
 }
 
@@ -222,9 +225,24 @@ func (s *Service) SetUserStatus(ctx context.Context, login string, status domain
 
 // SetUserStatusByID desativa ou reativa o usuário.
 func (s *Service) SetUserStatusByID(ctx context.Context, userID string, status domainid.Status) (*domainid.User, error) {
+	// Reativar professor ocupa vaga de novo: confere o limite (LP-04).
+	if status != domainid.StatusDisabled {
+		prev, err := s.users.FindUserByID(ctx, userID)
+		if err != nil {
+			return nil, err
+		}
+		if prev.Role == lessonplan.RoleProfessor && prev.Status.Effective() == domainid.StatusDisabled {
+			if err := s.ensureTeacherSeats(ctx, prev.TenantID, 1); err != nil {
+				return nil, err
+			}
+		}
+	}
 	u, err := s.identity.SetUserStatus(ctx, userID, status)
 	if err != nil {
 		return nil, err
+	}
+	if u.Role == lessonplan.RoleProfessor && status != domainid.StatusDisabled {
+		s.warnTeacherLimit(ctx, u.TenantID)
 	}
 	action := operator.ActionUserEnable
 	if status == domainid.StatusDisabled {

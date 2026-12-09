@@ -56,6 +56,7 @@ export const ACTION_LABEL = {
   'creditos.pesos': 'Mudou os pesos de créditos de IA',
   'modulos.alterar': 'Mudou os módulos da escola',
   'modulos.migrar': 'Ligou os módulos na migração',
+  'professores.limite': 'Mudou o limite de professores',
 }
 
 /** ID de escola: "sch_" + minúsculas, números, _ ou - (SC-01). */
@@ -1044,4 +1045,34 @@ export function filterSchoolsByModule(schools = [], module = '') {
   if (!module) return schools
   if (module === 'essencial') return schools.filter((s) => sortModules(s.modules ?? []).length === 0)
   return schools.filter((s) => (s.modules ?? []).includes(module))
+}
+
+/**
+ * "12 / 30" ou "12" sem limite (SPEC-022 LP-05). Conta quem ocupa vaga:
+ * ativos e aguardando senha.
+ */
+export function teachersLabel({ teachers_active: active = 0, teachers_pending: pending = 0, teacher_limit: limit = 0 } = {}) {
+  const used = active + pending
+  return limit > 0 ? `${used} / ${limit}` : String(used)
+}
+
+/** Faixa da ocupação: 'out' no limite, 'warn' a partir de 90%, 'ok' abaixo ou sem limite (LP-03). */
+export function teachersTone({ teachers_active: active = 0, teachers_pending: pending = 0, teacher_limit: limit = 0 } = {}) {
+  if (!limit) return 'ok'
+  const used = active + pending
+  if (used >= limit) return 'out'
+  return used * 100 >= limit * 90 ? 'warn' : 'ok'
+}
+
+/** Valida o limite digitado: inteiro de 0 a 100.000. Devolve o número ou null. */
+export function parseTeacherLimit(text = '') {
+  const t = String(text).trim()
+  if (!/^\d{1,6}$/.test(t)) return null
+  const n = Number(t)
+  return n <= 100000 ? n : null
+}
+
+/** "1 ativo e 2 aguardando senha" (LP-05). */
+export function teachersBreakdown({ teachers_active: active = 0, teachers_pending: pending = 0 } = {}) {
+  return `${active} ${active === 1 ? 'ativo' : 'ativos'} e ${pending} aguardando senha`
 }

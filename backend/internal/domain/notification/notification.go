@@ -22,6 +22,9 @@ const (
 	KindClassBelow          Kind = "class_below"
 	KindRecurrentDifficulty Kind = "recurrent_difficulty"
 	KindInterventionDone    Kind = "intervention_done"
+	// KindTeacherLimit: a escola chegou perto do limite de professores do
+	// plano (SPEC-022 LP-03). É do núcleo.
+	KindTeacherLimit Kind = "teacher_limit"
 )
 
 // kindModules liga o tipo de aviso ao módulo pago que o produz (SPEC-022

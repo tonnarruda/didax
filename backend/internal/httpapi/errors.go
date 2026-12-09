@@ -151,6 +151,12 @@ func (s *Server) writeError(w http.ResponseWriter, r *http.Request, err error) {
 		return
 	}
 
+	if _, ok := school.IsTeacherLimit(err); ok {
+		writeJSON(w, http.StatusUnprocessableEntity, errorBody{Error: errorPayload{
+			Code: codeTeacherLimitReached, Message: err.Error(),
+		}})
+		return
+	}
 	if module, ok := school.DisabledModule(err); ok {
 		writeJSON(w, http.StatusForbidden, errorBody{Error: errorPayload{
 			Code: codeModuleDisabled, Message: msgModuleDisabled, Module: string(module),

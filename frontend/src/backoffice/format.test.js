@@ -45,6 +45,10 @@ import {
   formatUptime,
   filterSchoolsByModule,
   modulesConfirm,
+  parseTeacherLimit,
+  teachersBreakdown,
+  teachersLabel,
+  teachersTone,
   modulesSummary,
   packageOf,
 } from './format.js'
@@ -500,4 +504,20 @@ test('módulos: filtro da lista de escolas (SPEC-022 MD-44)', () => {
   assert.deepEqual(filterSchoolsByModule(list, '').map((s) => s.id), ['a', 'b', 'c'])
   assert.deepEqual(filterSchoolsByModule(list, 'familia').map((s) => s.id), ['a'])
   assert.deepEqual(filterSchoolsByModule(list, 'essencial').map((s) => s.id), ['b'])
+})
+
+test('limite de professores: rótulo, faixa e validação (SPEC-022 LP)', () => {
+  assert.equal(teachersLabel({ teachers_active: 3, teachers_pending: 2, teacher_limit: 0 }), '5')
+  assert.equal(teachersLabel({ teachers_active: 3, teachers_pending: 2, teacher_limit: 30 }), '5 / 30')
+  assert.equal(teachersTone({ teachers_active: 8, teachers_pending: 0, teacher_limit: 10 }), 'ok')
+  assert.equal(teachersTone({ teachers_active: 8, teachers_pending: 1, teacher_limit: 10 }), 'warn')
+  assert.equal(teachersTone({ teachers_active: 10, teachers_pending: 1, teacher_limit: 10 }), 'out')
+  assert.equal(teachersTone({ teachers_active: 50, teacher_limit: 0 }), 'ok')
+  assert.equal(parseTeacherLimit('30'), 30)
+  assert.equal(parseTeacherLimit('0'), 0)
+  assert.equal(parseTeacherLimit('-1'), null)
+  assert.equal(parseTeacherLimit('2.5'), null)
+  assert.equal(parseTeacherLimit('100001'), null)
+  assert.equal(teachersBreakdown({ teachers_active: 1, teachers_pending: 0 }), '1 ativo e 0 aguardando senha')
+  assert.equal(teachersBreakdown({ teachers_active: 2, teachers_pending: 1 }), '2 ativos e 1 aguardando senha')
 })

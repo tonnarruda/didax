@@ -6,7 +6,7 @@ import Pagination from '../components/Pagination.jsx'
 import { usePagination } from '../hooks/usePagination.js'
 import { listSchools, setSchoolStatus } from './api.js'
 import { Tip, useConfirm } from './Confirm.jsx'
-import { MODULES, SCHOOL_STATUS_LABEL, filterSchoolsByModule, formatCNPJ, modulesSummary, schoolStatusConfirm } from './format.js'
+import { MODULES, SCHOOL_STATUS_LABEL, filterSchoolsByModule, formatCNPJ, modulesSummary, schoolStatusConfirm, teachersLabel, teachersTone } from './format.js'
 
 /** Lista de escolas com contagens (BO-04). */
 export default function SchoolsPage() {
@@ -77,6 +77,7 @@ export default function SchoolsPage() {
                 <th>Cidade</th>
                 <th>Status</th>
                 <th>Módulos</th>
+                <th className="num">Professores</th>
                 <th className="num">Alunos</th>
                 <th className="num">Ativos</th>
                 <th className="num">Aguardando senha</th>
@@ -99,6 +100,9 @@ export default function SchoolsPage() {
                   </td>
                   <td data-label="Módulos" className="bo__modules-cell">
                     {modulesSummary(s.modules)}
+                  </td>
+                  <td className="num" data-label="Professores">
+                    <span className={`bo__teachers bo__teachers--${teachersTone(s)}`}>{teachersLabel(s)}</span>
                   </td>
                   <td className="num" data-label="Alunos">{s.students}</td>
                   <td className="num" data-label="Ativos">{s.active}</td>

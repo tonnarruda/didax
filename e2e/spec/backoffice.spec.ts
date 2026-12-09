@@ -775,3 +775,35 @@ describe('Backoffice · módulos por escola (SPEC-022)', () => {
     await expect(table.getByRole('row', { name: /Escola Antiga/ })).toBeVisible()
   })
 })
+
+describe('Backoffice · limite de professores (SPEC-022 PR 7)', () => {
+  it('operador define o limite na aba Módulos; no limite, professor novo é recusado; a lista mostra ocupados / limite @critical', async ({ actor, page }) => {
+    const api = new BackofficeApi()
+    api.seedSchool('sch_piloto', 'Escola Piloto')
+    api.seedUser({ id: 'usr_marcia', name: 'Márcia Lima', role: 'professor', login: 'marcia@escola.com', status: 'active', classes: [], school: 'sch_piloto' })
+    await api.install(page)
+    await actor.attemptsTo(Backoffice.logsIn(OPERATOR.email, OPERATOR.password))
+
+    await page.goto('/backoffice/escolas/sch_piloto/modulos')
+    const card = page.getByRole('form', { name: 'Limite de professores' })
+    await expect(card).toContainText('1 ativo e 0 aguardando senha')
+    await card.getByLabel('Professores no plano').fill('1')
+    await card.getByRole('button', { name: 'Salvar limite' }).click()
+    await expect(card.getByRole('status')).toHaveText('Limite salvo.')
+    await expect(card.locator('.bo__pill')).toHaveText('1 / 1')
+
+    await page.goto('/backoffice/escolas/sch_piloto/usuarios')
+    await page.getByRole('button', { name: 'Adicionar usuário' }).click()
+    const form = page.getByRole('form', { name: 'Adicionar usuário' })
+    await form.getByLabel('Papel').selectOption('professor')
+    await form.getByLabel('Nome', { exact: true }).fill('Prof Novo')
+    await form.getByLabel('E-mail').fill('prof.novo@escola.com')
+    await form.getByRole('button', { name: 'Salvar e gerar convite' }).click()
+    await expect(form.getByRole('alert')).toContainText('chegou ao limite de 1 professores do plano')
+
+    await page.goto('/backoffice/escolas')
+    await expect(page.getByRole('row', { name: /Escola Piloto/ })).toContainText('1 / 1')
+    await page.goto('/backoffice/escolas/sch_piloto/auditoria')
+    await expect(page.getByRole('table')).toContainText('Mudou o limite de professores')
+  })
+})

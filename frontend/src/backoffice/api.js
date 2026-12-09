@@ -101,6 +101,8 @@ export const createSchool = (body) => call('/schools', { method: 'POST', body })
 export const getSchoolModules = (id) => call(`/schools/${encodeURIComponent(id)}/modules`)
 /** body: { modules: [...lista completa], version } — 409 com versão velha. */
 export const setSchoolModules = (id, body) => call(`/schools/${encodeURIComponent(id)}/modules`, { method: 'PATCH', body })
+/** body: { teacher_limit } — 0 = sem limite (SPEC-022 LP-01). Devolve a aba Módulos. */
+export const setTeacherLimit = (id, body) => call(`/schools/${encodeURIComponent(id)}/teacher-limit`, { method: 'PATCH', body })
 /** Edita os dados cadastrais; o ID não muda. */
 export const updateSchool = (id, body) => call(`/schools/${encodeURIComponent(id)}`, { method: 'PATCH', body })
 export const setSchoolStatus = (id, suspend) =>

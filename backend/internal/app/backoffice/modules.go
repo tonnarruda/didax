@@ -61,6 +61,9 @@ type SchoolModules struct {
 	Version int
 	// Hidden é o que fica oculto ao desligar cada módulo; nada é apagado.
 	Hidden ports.ModuleContentCounts
+	// TeacherLimit (0 = sem limite) e Teachers ficam na mesma aba (LP-01).
+	TeacherLimit int
+	Teachers     TeacherSeats
 }
 
 // SchoolModules lê os módulos e o conteúdo de cada um.
@@ -69,7 +72,10 @@ func (s *Service) SchoolModules(ctx context.Context, schoolID string) (*SchoolMo
 	if err != nil {
 		return nil, err
 	}
-	out := &SchoolModules{SchoolID: sc.ID, Modules: sc.EnabledModules(), Version: sc.ModulesVersion}
+	out := &SchoolModules{SchoolID: sc.ID, Modules: sc.EnabledModules(), Version: sc.ModulesVersion, TeacherLimit: sc.TeacherLimit}
+	if out.Teachers, err = s.teacherSeats(ctx, sc.ID); err != nil {
+		return nil, err
+	}
 	if s.modCounts != nil {
 		if out.Hidden, err = s.modCounts.ModuleContentCounts(ctx, sc.ID); err != nil {
 			return nil, err

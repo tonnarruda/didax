@@ -77,6 +77,10 @@ type schoolResponse struct {
 	Classes   int         `json:"classes"`
 	// Modules são os módulos ligados, sempre explícitos (SPEC-022 MD-44).
 	Modules []string `json:"modules"`
+	// Professores que ocupam vaga e o limite do plano; 0 = sem limite (LP-05).
+	TeachersActive  int `json:"teachers_active"`
+	TeachersPending int `json:"teachers_pending"`
+	TeacherLimit    int `json:"teacher_limit"`
 }
 
 type schoolProfileRequest struct {
@@ -317,7 +321,8 @@ func toSchoolResponse(st backoffice.SchoolStats) schoolResponse {
 		Status:  string(sc.Status), CreatedAt: sc.CreatedAt.UTC(),
 		Users: st.Users, Pending: st.Pending, Active: st.Active, Disabled: st.Disabled,
 		Students: st.Students, Classes: st.Classes,
-		Modules: modulesToStrings(sc.EnabledModules()),
+		Modules:        modulesToStrings(sc.EnabledModules()),
+		TeachersActive: st.Teachers.Active, TeachersPending: st.Teachers.Pending, TeacherLimit: sc.TeacherLimit,
 	}
 }
 
@@ -487,6 +492,11 @@ func (s *Server) boImport(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	rep, err := s.backoffice.Import(r.Context(), in)
+	// Limite de professores: nada foi gravado, é recusa e não falha parcial (LP-04).
+	if _, ok := school.IsTeacherLimit(err); ok {
+		s.writeError(w, r, err)
+		return
+	}
 	if rep == nil {
 		s.writeError(w, r, err)
 		return
