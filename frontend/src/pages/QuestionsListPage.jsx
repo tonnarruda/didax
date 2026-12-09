@@ -143,7 +143,7 @@ export default function QuestionsListPage() {
     // Ocupado já na conferência: um segundo clique não dispara outra geração.
     setBusy(true)
     // Sem crédito para a ação, não chama a IA.
-    const short = await checkCredits([{ feature: 'questoes' }])
+    const short = await checkCredits([{ feature: 'questoes', units: Number(generateForm.count) || 1 }])
     if (short) {
       setModalError({ tone: 'error', text: short })
       setBusy(false)

@@ -171,7 +171,7 @@ export default function GenerateAssessmentWizard({
             <button type="button" className="btn btn--secondary" onClick={onClose}>
               Cancelar
             </button>
-            <AICost feature={copy.feature} className="ai-cost--push" />
+            <AICost feature={copy.feature} quantity={form.count} className="ai-cost--push" />
             <button
               type="submit"
               form={formId}

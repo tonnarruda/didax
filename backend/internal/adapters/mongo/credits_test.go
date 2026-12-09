@@ -228,11 +228,11 @@ func TestCreditsConcurrentReserveMongo(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if okCount != 12 || b.Used != 96 || b.Available != 4 || b.Blocked { // a 13ª não cabe nos 4 que sobram
+	if okCount != 16 || b.Used != 96 || b.Available != 4 || b.Blocked { // 16 × 6; a 17ª não cabe nos 4 que sobram
 		t.Fatalf("sucessos = %d, saldo = %+v", okCount, b)
 	}
 	entries, _ := svc.Entries(ctx, tenant, 100)
-	if len(entries) != 12 {
+	if len(entries) != 16 {
 		t.Fatalf("linhas no extrato = %d", len(entries))
 	}
 }
@@ -363,6 +363,39 @@ func TestTeacherCapsMongo(t *testing.T) {
 	}
 	if used, _ := repo.UserPeriodUsed(ctx, tenant, "2026-12", "u1"); used != 0 {
 		t.Fatalf("mês novo = %d", used)
+	}
+}
+
+// Cobrança por bloco: o contador mora no documento do uso do professor no mês,
+// é atômico e não mexe no uso em créditos.
+func TestBlockUsesMongo(t *testing.T) {
+	repo := setup(t)
+	ctx := context.Background()
+	if ok, _, err := repo.DebitUserPeriod(ctx, tenant, "2026-11", "u1", 6, nil); !ok || err != nil {
+		t.Fatalf("débito = %v %v", ok, err)
+	}
+	var wg sync.WaitGroup
+	for i := 0; i < 20; i++ {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			if _, err := repo.AddBlockUses(ctx, tenant, "2026-11", "u1", usage.FeatureScanGrade, 1); err != nil {
+				t.Errorf("uso: %v", err)
+			}
+		}()
+	}
+	wg.Wait()
+	if after, err := repo.AddBlockUses(ctx, tenant, "2026-11", "u1", usage.FeatureScanGrade, -3); err != nil || after != 17 {
+		t.Fatalf("depois de devolver 3 = %d %v", after, err)
+	}
+	if after, _ := repo.AddBlockUses(ctx, tenant, "2026-11", "u1", usage.FeatureOpenGrade, 1); after != 1 {
+		t.Fatalf("outra funcionalidade = %d", after)
+	}
+	if after, _ := repo.AddBlockUses(ctx, tenant, "2026-12", "u1", usage.FeatureScanGrade, 1); after != 1 {
+		t.Fatalf("mês novo = %d", after)
+	}
+	if used, _ := repo.UserPeriodUsed(ctx, tenant, "2026-11", "u1"); used != 6 {
+		t.Fatalf("uso em créditos mudou = %d", used)
 	}
 }
 

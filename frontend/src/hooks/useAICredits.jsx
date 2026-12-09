@@ -79,7 +79,7 @@ export function AICreditsProvider({ children }) {
       } catch {
         // segue com o último saldo conhecido
       }
-      return creditShortfall(d, flowCost(d?.credits_per_action, steps))
+      return creditShortfall(d, flowCost(d?.credits_per_action, steps, d?.credits_per_units))
     },
     [enabled],
   )

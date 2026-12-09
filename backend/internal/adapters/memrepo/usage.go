@@ -18,7 +18,7 @@ type aiUsageKey struct {
 type aiUsageCount struct {
 	count, errors, unpriced int
 	tokens                  usage.Tokens
-	cost                    int64
+	cost, errorCost         int64
 }
 
 // RecordAICall soma uma chamada ao modelo, com tokens e custo (BO-15).
@@ -30,6 +30,7 @@ func (r *Repo) RecordAICall(_ context.Context, call ports.AICall) error {
 	c.count++
 	if !call.OK {
 		c.errors++
+		c.errorCost += call.CostMicroUSD
 	}
 	if !call.Priced {
 		c.unpriced++
@@ -71,7 +72,7 @@ func (r *Repo) AIUsageSince(_ context.Context, fromDay string) ([]ports.AIUsageD
 		if k.day >= fromDay {
 			out = append(out, ports.AIUsageDay{
 				TenantID: k.tenantID, UserID: k.userID, Day: k.day, Feature: k.feature, Model: k.model,
-				Count: c.count, Errors: c.errors, Tokens: c.tokens, CostMicroUSD: c.cost, Unpriced: c.unpriced,
+				Count: c.count, Errors: c.errors, Tokens: c.tokens, CostMicroUSD: c.cost, Unpriced: c.unpriced, ErrorCostMicroUSD: c.errorCost,
 			})
 		}
 	}

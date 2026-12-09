@@ -599,6 +599,22 @@ func (r *Repo) DebitUserPeriod(ctx context.Context, tenantID, period, userID str
 	return true, d.Used, nil
 }
 
+// AddBlockUses soma delta aos usos por bloco do professor no mês, no campo
+// blocks.<funcionalidade> do mesmo documento do uso do professor.
+func (r *Repo) AddBlockUses(ctx context.Context, tenantID, period, userID string, feature usage.Feature, delta int) (int, error) {
+	field := "blocks." + string(feature)
+	var d struct {
+		Blocks map[string]int `bson:"blocks"`
+	}
+	err := r.userPeriods.FindOneAndUpdate(ctx, bson.M{"_id": userPeriodID(tenantID, period, userID)},
+		bson.M{"$inc": bson.M{field: delta}, "$setOnInsert": bson.M{"tenant_id": tenantID, "period": period, "user_id": userID}},
+		options.FindOneAndUpdate().SetUpsert(true).SetReturnDocument(options.After).SetProjection(bson.M{field: 1})).Decode(&d)
+	if err != nil {
+		return 0, err
+	}
+	return d.Blocks[string(feature)], nil
+}
+
 // CreditUserPeriod desconta do uso do professor.
 func (r *Repo) CreditUserPeriod(ctx context.Context, tenantID, period, userID string, amount int) error {
 	_, err := r.userPeriods.UpdateOne(ctx, bson.M{"_id": userPeriodID(tenantID, period, userID)},

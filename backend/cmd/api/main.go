@@ -369,6 +369,14 @@ func runWithContext(rootCtx context.Context) error {
 	// Tabela de pesos editável pelo backoffice (CR-21); sem ela, a do código.
 	if weights, ok := repo.(ports.CreditWeightsStore); ok {
 		creditsSvc.WithWeights(weights)
+		// Revisão de dez/2026 (prd/revisao-precos-ia.md): a tabela do código passa
+		// a valer como versão nova, uma vez só. Falha não derruba a API: segue a
+		// tabela gravada.
+		if v, err := creditsSvc.ApplyCodeWeights(rootCtx, "Revisão de dez/2026: pesos pelo custo medido, questões por lote de 10, correções por bloco"); err != nil {
+			log.Error("tabela de pesos da revisão não aplicada", slog.Any("err", err))
+		} else if v != "" {
+			log.Info("tabela de pesos da revisão aplicada", slog.String("versao", v))
+		}
 	}
 	notificationsSvc.WithCredits(creditsSvc)
 	// Notificações gravadas e alertas novos (F4-01).

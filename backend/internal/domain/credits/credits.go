@@ -12,38 +12,83 @@ import (
 
 // WeightsVersion identifica a tabela de pesos em vigor. Mudou um peso, muda a
 // versão: cada débito grava a versão que usou (SPEC-018 princípio 1).
-const WeightsVersion = "2026-12-v1"
+const WeightsVersion = "2026-12-v8"
 
 // MicroUSDPerCredit é o custo de referência de 1 crédito: US$ 0,02.
 const MicroUSDPerCredit = 20_000
 
-// weights é o peso de cada funcionalidade em créditos (SPEC-018 CR-01, D3).
-// plano_perguntas (1) + plano_gerar (8) somam os 9 do fluxo completo da proposta.
+// weights é o peso de cada funcionalidade em créditos (SPEC-018 CR-01, D3),
+// pela revisão de dez/2026 (prd/revisao-precos-ia.md): o peso cobre o custo
+// de um uso grande, ação barata custa 1, e onde o custo cresce com a
+// quantidade a cobrança acompanha (QuestionBatch e BlockSize).
 var weights = map[usage.Feature]int{
 	usage.FeaturePlanClarify:   1,
-	usage.FeaturePlanGenerate:  8,
-	usage.FeaturePlanTransform: 4,
-	usage.FeaturePlanAnnual:    5,
+	usage.FeaturePlanGenerate:  6,
+	usage.FeaturePlanTransform: 1,
+	usage.FeaturePlanAnnual:    7,
 	usage.FeaturePlanSequence:  5,
-	usage.FeatureAssessment:    3,
-	usage.FeatureMaterial:      5,
-	// Recuperação (F2-07): uma avaliação gerada, mesmo custo.
-	usage.FeatureRecovery:  3,
-	usage.FeatureQuestions: 5,
-	// Quiz ao vivo (SPEC-020): gerar custa como gerar questões; pedir uma
-	// mudança reescreve um quiz já pronto, mais curto.
-	usage.FeatureQuiz:     5,
-	usage.FeatureQuizEdit: 3,
-	usage.FeatureFeedback: 5,
-	// Por arquivo. 2 desde 2026-12-v1 (era 5): no teste em produção uma prova
-	// de 3 páginas custou ~US$ 0,0015 no Haiku 5.5, e com 5 o professor não
-	// corrigia uma turma de 20 dentro da cota.
-	usage.FeatureScanGrade: 2,
-	// Discursivas de uma submissão online no "Corrigir pelo gabarito": só
-	// texto, sem imagem, por isso abaixo do scan. Prova só com objetivas ou
-	// com as discursivas em branco não chama a IA e não cobra (2026-11-v2).
-	usage.FeatureOpenGrade: 3,
-	usage.FeatureChat:      5, // por mensagem
+	// Gerar questões, prova e recuperação: por lote de até QuestionBatch
+	// questões, que é como a IA gera (um lote por chamada, em paralelo).
+	usage.FeatureQuestions:  4,
+	usage.FeatureAssessment: 4,
+	usage.FeatureRecovery:   4,
+	usage.FeatureMaterial:   1,
+	usage.FeatureQuiz:       2,
+	usage.FeatureQuizEdit:   2,
+	usage.FeatureFeedback:   1,
+	// Correção por foto e de discursivas: por bloco de BlockSize folhas ou
+	// entregas do professor no mês (Haiku 5.5, menos de US$ 0,002 cada).
+	usage.FeatureScanGrade: 1,
+	usage.FeatureOpenGrade: 1,
+	usage.FeatureChat:      1, // por mensagem
+}
+
+// QuestionBatch é o tamanho do lote de questões cobrado pelo peso.
+const QuestionBatch = 10
+
+// QuestionBatches é quantos lotes uma geração de count questões cobra (mínimo 1).
+func QuestionBatches(count int) int {
+	if count < 1 {
+		return 1
+	}
+	return (count + QuestionBatch - 1) / QuestionBatch
+}
+
+// blockSizes: funcionalidades cobradas por bloco de usos do professor no mês.
+// O peso vale por bloco: o primeiro uso abre o bloco e paga; os seguintes, até
+// completar o bloco, não pagam.
+var blockSizes = map[usage.Feature]int{
+	usage.FeatureScanGrade: 4, // folhas
+	usage.FeatureOpenGrade: 5, // entregas
+}
+
+// BlockSize devolve o tamanho do bloco da funcionalidade; 1 sem bloco.
+func BlockSize(f usage.Feature) int {
+	if n := blockSizes[f]; n > 1 {
+		return n
+	}
+	return 1
+}
+
+// BlockSizes devolve uma cópia dos tamanhos de bloco, para mostrar ao usuário.
+func BlockSizes() map[usage.Feature]int {
+	out := make(map[usage.Feature]int, len(blockSizes))
+	for f, n := range blockSizes {
+		out[f] = n
+	}
+	return out
+}
+
+// BlocksOpened é quantos blocos de size usos existem a mais com after usos do
+// que com before (negativo se diminuiu). Usos abaixo de zero contam como zero.
+func BlocksOpened(before, after, size int) int {
+	blocks := func(n int) int {
+		if n <= 0 {
+			return 0
+		}
+		return (n + size - 1) / size
+	}
+	return blocks(after) - blocks(before)
 }
 
 // Weights devolve uma cópia da tabela de pesos, para mostrar ao usuário quanto

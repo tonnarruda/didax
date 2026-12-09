@@ -31,7 +31,7 @@ func TestBackofficeCreditWeights(t *testing.T) {
 	call := func(f usage.Feature, cost int64) {
 		_ = h.repo.RecordAICall(ctx, ports.AICall{TenantID: "sch_w", UserID: "usr_w", Feature: f, Model: "claude-sonnet-5", OK: true, At: h.clock.Now(), CostMicroUSD: cost, Priced: true})
 	}
-	// 5 provas (peso 3 = 15 créditos) custando US$ 0,45: US$ 0,03 por crédito.
+	// 5 provas de até 10 questões (peso 4 = 20 créditos) custando US$ 0,45: US$ 0,0225 por crédito.
 	for i := 0; i < 5; i++ {
 		if _, err := h.credits.Reserve(ctx, appcredits.ReserveInput{TenantID: "sch_w", UserID: "usr_w", Feature: usage.FeatureAssessment, Key: "p" + string(rune('a'+i))}); err != nil {
 			t.Fatal(err)
@@ -56,15 +56,22 @@ func TestBackofficeCreditWeights(t *testing.T) {
 	if len(cal["features"].([]any)) != len(credits.Features()) || cal["weights"].(map[string]any)["version"] != credits.WeightsVersion {
 		t.Fatalf("calibração: todas as funcionalidades e a tabela do código = %v", cal)
 	}
-	// ⌈3 × 0,45 ÷ 15 ÷ 0,02⌉ = ⌈4,5⌉ = 5.
-	if p := feature(cal, "prova"); p["weight"] != 3.0 || p["credits"] != 15.0 || p["micro_usd_per_credit"] != 30_000.0 || p["flag"] != "prejuizo" || p["suggested"] != 5.0 || p["basis"] != "custo_por_credito" {
+	// 5 usos; ⌈0,45 ÷ 5 ÷ 0,02⌉ = ⌈4,5⌉ = 5.
+	if p := feature(cal, "prova"); p["weight"] != 4.0 || p["credits"] != 20.0 || p["uses"] != 5.0 || p["micro_usd_per_credit"] != 22_500.0 || p["flag"] != "prejuizo" || p["suggested"] != 5.0 || p["basis"] != "custo_por_uso" {
 		t.Fatalf("prova = %v", p)
+	}
+	// Falha estornada: o custo aparece à parte e não mexe na sugestão nem no
+	// custo por crédito (US$ 0,20 de uma chamada que falhou).
+	_ = h.repo.RecordAICall(ctx, ports.AICall{TenantID: "sch_w", UserID: "usr_w", Feature: usage.FeatureAssessment, Model: "claude-sonnet-5", OK: false, At: h.clock.Now(), CostMicroUSD: 200_000, Priced: true})
+	cal = decodeMap(t, doJSON(h.handler, http.MethodGet, "/v1/backoffice/credits/calibration?months=1", nil, nil, auth))
+	if p := feature(cal, "prova"); p["cost_micro_usd"] != 650_000.0 || p["error_cost_micro_usd"] != 200_000.0 || p["micro_usd_per_credit"] != 22_500.0 || p["suggested"] != 5.0 {
+		t.Fatalf("prova com falha = %v", p)
 	}
 	// Sem crédito: ⌈0,05 ÷ 2 ÷ 0,02⌉ = 2, pelo custo por chamada.
 	if c := feature(cal, "chat"); c["flag"] != "sem_cobranca" || c["suggested"] != 2.0 || c["basis"] != "custo_por_chamada" {
 		t.Fatalf("chat = %v", c)
 	}
-	if a := feature(cal, "plano_anual"); a["suggested"] != 5.0 || a["basis"] != "sem_uso" || a["calls"] != 0.0 {
+	if a := feature(cal, "plano_anual"); a["suggested"] != 7.0 || a["basis"] != "sem_uso" || a["calls"] != 0.0 {
 		t.Fatalf("sem uso fica o peso atual = %v", a)
 	}
 
@@ -77,7 +84,7 @@ func TestBackofficeCreditWeights(t *testing.T) {
 	for f, w := range credits.Weights() {
 		next[string(f)] = w
 	}
-	next["prova"] = 5
+	next["prova"] = 8
 	post := func(body map[string]any) (int, map[string]any) {
 		rec := doJSON(h.handler, http.MethodPost, "/v1/backoffice/credits/weights", body, nil, auth)
 		if rec.Code == http.StatusCreated {
@@ -99,7 +106,7 @@ func TestBackofficeCreditWeights(t *testing.T) {
 		}
 	}
 	code, saved := post(map[string]any{"base_version": credits.WeightsVersion, "weights": next, "note": "prova custa US$ 0,03 por crédito"})
-	if code != http.StatusCreated || saved["version"] != "2026-11-v1" || saved["default"] != false || saved["weights"].(map[string]any)["prova"] != 5.0 {
+	if code != http.StatusCreated || saved["version"] != "2026-11-v1" || saved["default"] != false || saved["weights"].(map[string]any)["prova"] != 8.0 {
 		t.Fatalf("salvar = %d %v", code, saved)
 	}
 	// Quem abriu a tela antes da gravação não sobrescreve.
@@ -107,11 +114,12 @@ func TestBackofficeCreditWeights(t *testing.T) {
 		t.Fatalf("segunda gravação sobre a versão velha = %d", code)
 	}
 	cal = decodeMap(t, doJSON(h.handler, http.MethodGet, "/v1/backoffice/credits/calibration?months=1", nil, nil, auth))
-	if p := feature(cal, "prova"); p["weight"] != 5.0 || cal["weights"].(map[string]any)["version"] != "2026-11-v1" {
+	// Subir o peso não sobe a sugestão: os usos foram cobrados a 4.
+	if p := feature(cal, "prova"); p["weight"] != 8.0 || p["uses"] != 5.0 || p["suggested"] != 5.0 || cal["weights"].(map[string]any)["version"] != "2026-11-v1" {
 		t.Fatalf("calibração depois de salvar = %v", p)
 	}
 	audit := doJSON(h.handler, http.MethodGet, "/v1/backoffice/audit", nil, nil, auth).Body.String()
-	for _, want := range []string{"creditos.pesos", "versão 2026-12-v1 → 2026-11-v1", "prova 3 → 5", "prova custa US$ 0,03 por crédito"} {
+	for _, want := range []string{"creditos.pesos", "versão " + credits.WeightsVersion + " → 2026-11-v1", "prova 4 → 8", "prova custa US$ 0,03 por crédito"} {
 		if !strings.Contains(audit, want) {
 			t.Errorf("auditoria sem %q", want)
 		}

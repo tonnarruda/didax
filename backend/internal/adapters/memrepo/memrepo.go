@@ -96,6 +96,7 @@ type Repo struct {
 	teacherCaps     map[string]credits.TeacherCaps // chave: tenantID
 	transferLog     map[string][]credits.Transfer  // chave: tenantID
 	userPeriods     map[string]int                 // chave: tenant|período|usuário
+	blockUses       map[string]int                 // chave: tenant|período|usuário|funcionalidade
 }
 
 // New cria um repositório vazio.
@@ -134,6 +135,7 @@ func New() *Repo {
 		teacherCaps:       map[string]credits.TeacherCaps{},
 		transferLog:       map[string][]credits.Transfer{},
 		userPeriods:       map[string]int{},
+		blockUses:         map[string]int{},
 		refresh:           map[string]ports.RefreshSession{},
 		refreshFamily:     map[string][]string{},
 		accessDeny:        map[string]time.Time{},

@@ -168,9 +168,14 @@ func TestBackofficeCreditsJourney(t *testing.T) {
 		t.Fatalf("ajuste = %d %s", rec.Code, rec.Body)
 	}
 
-	// Uso: 8 planos (64 de 100) e mais 2 (80): entra na lista de 80%.
-	for i := 0; i < 10; i++ {
+	// Uso: 13 planos (78 de 100) e 2 perguntas (80): entra na lista de 80%.
+	for i := 0; i < 13; i++ {
 		if _, err := h.credits.Reserve(ctx, appcredits.ReserveInput{TenantID: "sch_cred", UserID: "usr_p", Feature: usage.FeaturePlanGenerate, Key: "k" + string(rune('a'+i))}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, k := range []string{"q1", "q2"} {
+		if _, err := h.credits.Reserve(ctx, appcredits.ReserveInput{TenantID: "sch_cred", UserID: "usr_p", Feature: usage.FeaturePlanClarify, Key: k}); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -182,7 +187,7 @@ func TestBackofficeCreditsJourney(t *testing.T) {
 	for _, e := range body["entries"].([]any) {
 		kinds[e.(map[string]any)["kind"].(string)]++
 	}
-	if kinds["grant"] != 1 || kinds["adjust"] != 1 || kinds["debit"] != 10 {
+	if kinds["grant"] != 1 || kinds["adjust"] != 1 || kinds["debit"] != 15 {
 		t.Fatalf("extrato = %v", kinds)
 	}
 	if u := body["by_user"].([]any); len(u) != 1 || u[0].(map[string]any)["name"] != "Prof P" || u[0].(map[string]any)["credits"] != 80.0 {
@@ -213,7 +218,7 @@ func TestBackofficeCreditsJourney(t *testing.T) {
 		t.Fatalf("acima de 80%% = %v", above)
 	}
 
-	// CR-15: 80 créditos custaram US$ 0,60: US$ 0,0075 por crédito (folga).
+	// CR-15: 78 créditos de plano custaram US$ 0,60: US$ 0,0077 por crédito (folga).
 	rec = doJSON(h.handler, http.MethodGet, "/v1/backoffice/credits/calibration?months=1", nil, nil, auth)
 	items := decodeMap(t, rec)["items"].([]any)
 	var row map[string]any
@@ -222,7 +227,7 @@ func TestBackofficeCreditsJourney(t *testing.T) {
 			row = it.(map[string]any)
 		}
 	}
-	if row == nil || row["credits"] != 80.0 || row["cost_micro_usd"] != 600_000.0 || row["micro_usd_per_credit"] != 7500.0 || row["flag"] != "folga" || row["weight"] != 8.0 {
+	if row == nil || row["credits"] != 78.0 || row["cost_micro_usd"] != 600_000.0 || row["micro_usd_per_credit"] != 7692.0 || row["flag"] != "folga" || row["weight"] != 6.0 {
 		t.Fatalf("calibração = %v", items)
 	}
 

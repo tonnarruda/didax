@@ -58,7 +58,7 @@ export default function RecoveryDialog({
     if (!ready) return
     setBusy(true)
     setError(null)
-    const short = await checkCredits([{ feature: 'recuperacao' }])
+    const short = await checkCredits([{ feature: 'recuperacao', units: count }])
     if (short) {
       setError(short)
       setBusy(false)
@@ -85,7 +85,7 @@ export default function RecoveryDialog({
       footer={
         <>
           <button type="button" className="btn btn--ghost" disabled={busy} onClick={onClose}>Cancelar</button>
-          <AICost feature="recuperacao" />
+          <AICost feature="recuperacao" quantity={count} />
           <button type="button" className="btn btn--ai" disabled={!ready} onClick={submit}>
             {busy ? <Spinner /> : <IconSparkles />} {busy ? 'Gerando…' : 'Gerar rascunho'}
           </button>

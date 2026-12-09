@@ -366,7 +366,7 @@ func (s *Server) Handler() http.Handler {
 
 	s.route(authed, "POST /v1/questions", ownCore, s.createQuestion)
 	s.route(authed, "GET /v1/questions", ownCore, s.listQuestions)
-	s.route(authed, "POST /v1/questions/generate", ownCore, s.limitAI(usage.FeatureQuestions, s.generateQuestions))
+	s.route(authed, "POST /v1/questions/generate", ownCore, s.limitAIDeferred(usage.FeatureQuestions, s.generateQuestions))
 	s.route(authed, "GET /v1/questions/{id}", ownCore, s.getQuestion)
 	s.route(authed, "PATCH /v1/questions/{id}", ownCore, s.updateQuestion)
 	s.route(authed, "DELETE /v1/questions/{id}", ownCore, s.deleteQuestion)
@@ -396,7 +396,7 @@ func (s *Server) Handler() http.Handler {
 
 	s.route(authed, "POST /v1/assessments", ownCore, s.createAssessment)
 	s.route(authed, "GET /v1/assessments", ownCore, s.listAssessments)
-	s.route(authed, "POST /v1/assessments/generate", ownCore, s.limitAI(usage.FeatureAssessment, s.generateAssessment))
+	s.route(authed, "POST /v1/assessments/generate", ownCore, s.limitAIDeferred(usage.FeatureAssessment, s.generateAssessment))
 	s.route(authed, "POST /v1/assessments/from-handoff", ownCore, s.createAssessmentFromHandoff)
 	s.route(authed, "GET /v1/assessments/{id}", ownCore, s.getAssessment)
 	s.route(authed, "PATCH /v1/assessments/{id}", ownCore, s.updateAssessment)
@@ -451,7 +451,7 @@ func (s *Server) Handler() http.Handler {
 	// Diagnóstico e intervenções são do módulo Engajamento (MD-03, 09/12/2026).
 	s.route(authed, "GET /v1/diagnosis", ownEngajamento, s.getDiagnosis)
 	s.route(authed, "GET /v1/diagnosis/attention", ownEngajamento, s.getDiagnosisAttention)
-	s.route(authed, "POST /v1/diagnosis/recovery", ownEngajamento, s.limitAI(usage.FeatureRecovery, s.generateRecovery))
+	s.route(authed, "POST /v1/diagnosis/recovery", ownEngajamento, s.limitAIDeferred(usage.FeatureRecovery, s.generateRecovery))
 	s.route(authed, "GET /v1/interventions", ownEngajamento, s.listInterventions)
 	s.route(authed, "POST /v1/interventions", ownEngajamento, s.createIntervention)
 	s.route(authed, "GET /v1/interventions/{id}", ownEngajamento, s.getIntervention)

@@ -21,17 +21,51 @@ func TestEveryFeatureHasWeight(t *testing.T) {
 	}
 }
 
-// CR-01, D3: perguntas + plano somam os 9 do fluxo completo da proposta.
+// Revisão de dez/2026 (prd/revisao-precos-ia.md): pesos da tabela proposta.
 func TestWeightsMatchProposal(t *testing.T) {
 	want := map[usage.Feature]int{
-		usage.FeaturePlanClarify: 1, usage.FeaturePlanGenerate: 8, usage.FeaturePlanTransform: 4,
-		usage.FeaturePlanAnnual: 5, usage.FeaturePlanSequence: 5, usage.FeatureAssessment: 3,
-		usage.FeatureMaterial: 5, usage.FeatureQuestions: 5, usage.FeatureFeedback: 5,
-		usage.FeatureScanGrade: 2, usage.FeatureChat: 5,
+		usage.FeaturePlanClarify: 1, usage.FeaturePlanGenerate: 6, usage.FeaturePlanTransform: 1,
+		usage.FeaturePlanAnnual: 7, usage.FeaturePlanSequence: 5,
+		usage.FeatureQuestions: 4, usage.FeatureAssessment: 4, usage.FeatureRecovery: 4,
+		usage.FeatureMaterial: 1, usage.FeatureQuiz: 2, usage.FeatureQuizEdit: 2,
+		usage.FeatureScanGrade: 1, usage.FeatureOpenGrade: 1, usage.FeatureFeedback: 1, usage.FeatureChat: 1,
+	}
+	if len(want) != len(usage.Features()) {
+		t.Fatalf("a tabela da revisão cobre %d funcionalidades, o produto tem %d", len(want), len(usage.Features()))
 	}
 	for f, w := range want {
 		if got, _ := credits.Weight(f); got != w {
 			t.Errorf("Weight(%s) = %d, quer %d", f, got, w)
+		}
+	}
+}
+
+// Questões, prova e recuperação: o peso vale por lote de até 10 questões.
+func TestQuestionBatches(t *testing.T) {
+	for count, want := range map[int]int{0: 1, 1: 1, 10: 1, 11: 2, 15: 2, 20: 2, 21: 3, 50: 5} {
+		if got := credits.QuestionBatches(count); got != want {
+			t.Errorf("QuestionBatches(%d) = %d, quer %d", count, got, want)
+		}
+	}
+}
+
+// Correções: 1 bloco a cada 4 folhas (foto) ou 5 entregas (discursivas).
+func TestBlocks(t *testing.T) {
+	if credits.BlockSize(usage.FeatureScanGrade) != 4 || credits.BlockSize(usage.FeatureOpenGrade) != 5 || credits.BlockSize(usage.FeatureChat) != 1 {
+		t.Fatalf("tamanhos de bloco = %v", credits.BlockSizes())
+	}
+	cases := []struct{ before, after, size, want int }{
+		{0, 1, 4, 1},  // a primeira folha abre o bloco
+		{1, 4, 4, 0},  // até a quarta, mesmo bloco
+		{4, 5, 4, 1},  // a quinta abre outro
+		{0, 10, 4, 3}, // 10 folhas de uma vez: 3 blocos
+		{5, 4, 4, -1}, // devolver a quinta fecha o segundo bloco
+		{3, 2, 4, 0},  // devolver dentro do bloco não fecha nada
+		{-2, 1, 5, 1}, // contador negativo conta como zero
+	}
+	for _, c := range cases {
+		if got := credits.BlocksOpened(c.before, c.after, c.size); got != c.want {
+			t.Errorf("BlocksOpened(%d, %d, %d) = %d, quer %d", c.before, c.after, c.size, got, c.want)
 		}
 	}
 }

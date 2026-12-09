@@ -21,6 +21,10 @@ type AIUsageDay struct {
 	Tokens       usage.Tokens
 	CostMicroUSD int64 // custo estimado pelo preço de lista, em 1e-6 US$
 	Unpriced     int   // chamadas de modelo fora da tabela de preços (custo não somado)
+	// ErrorCostMicroUSD é a parte de CostMicroUSD gasta em chamadas que
+	// falharam (a ação é estornada, o custo fica com a Didax). Só existe para
+	// chamadas gravadas depois de 2026-12-09; antes, fica 0.
+	ErrorCostMicroUSD int64
 }
 
 // AICall é uma chamada real ao modelo de IA.

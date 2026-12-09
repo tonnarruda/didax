@@ -57,6 +57,8 @@ type aiUsageDoc struct {
 	CacheReadTokens  int64 `bson:"cache_read_tokens"`
 	CacheWriteTokens int64 `bson:"cache_write_tokens"`
 	CostMicroUSD     int64 `bson:"cost_micro_usd"`
+	// ErrorCostMicroUSD: parte de CostMicroUSD gasta em chamadas que falharam.
+	ErrorCostMicroUSD int64 `bson:"error_cost_micro_usd"`
 }
 
 func (r *Repo) ensureUsageIndexes(ctx context.Context) error {
@@ -91,6 +93,7 @@ func (r *Repo) RecordAICall(ctx context.Context, call ports.AICall) error {
 	}
 	if !call.OK {
 		inc["errors"] = 1
+		inc["error_cost_micro_usd"] = call.CostMicroUSD
 	}
 	if !call.Priced {
 		inc["unpriced"] = 1
@@ -124,7 +127,7 @@ func (r *Repo) AIUsageSince(ctx context.Context, fromDay string) ([]ports.AIUsag
 		}
 		out = append(out, ports.AIUsageDay{
 			TenantID: d.TenantID, UserID: d.UserID, Day: d.Day, Feature: usage.Feature(d.Feature), Model: d.Model,
-			Count: d.Count, Errors: d.Errors, Unpriced: d.Unpriced, CostMicroUSD: d.CostMicroUSD,
+			Count: d.Count, Errors: d.Errors, Unpriced: d.Unpriced, CostMicroUSD: d.CostMicroUSD, ErrorCostMicroUSD: d.ErrorCostMicroUSD,
 			Tokens: usage.Tokens{
 				Input: d.InputTokens, Output: d.OutputTokens,
 				CacheRead: d.CacheReadTokens, CacheWrite: d.CacheWriteTokens,

@@ -190,7 +190,7 @@ export default function AssessmentEditorPage() {
     // Ocupado já na conferência: um segundo clique não dispara outra geração.
     setBusy(true)
     // Sem crédito para a ação, não chama a IA.
-    const short = await checkCredits([{ feature: 'prova' }])
+    const short = await checkCredits([{ feature: 'prova', units: Number(generateForm.count) || 1 }])
     if (short) {
       setModalFeedback({ tone: 'error', text: short })
       setBusy(false)
