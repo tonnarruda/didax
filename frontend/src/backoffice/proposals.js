@@ -265,3 +265,22 @@ export function tableAIShare(priceCents, creditsPerTeacher, brlPerUSDCents) {
   const cost = (creditsPerTeacher * MICRO_USD_PER_CREDIT * brlPerUSDCents) / 1e6
   return Math.round((cost * 100) / priceCents)
 }
+
+/**
+ * Custo da IA para o Didax na tabela de preços: 1 crédito = US$ 0,02 ×
+ * câmbio. O custo por crédito não muda com a quantidade; o por professor sim.
+ * null com câmbio inválido.
+ */
+export function creditCost(creditsPerTeacher, brlPerUSDCents) {
+  if (!Number.isFinite(brlPerUSDCents) || brlPerUSDCents <= 0) return null
+  const perCredit = (MICRO_USD_PER_CREDIT * brlPerUSDCents) / 1e6 // centavos, pode ter fração
+  const credits = Number.isFinite(creditsPerTeacher) && creditsPerTeacher > 0 ? creditsPerTeacher : 0
+  return { perCredit, perTeacher: Math.round(perCredit * credits) }
+}
+
+const brlFine = new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL', minimumFractionDigits: 2, maximumFractionDigits: 4 })
+
+/** Centavos com fração → "R$ 0,1215" (até 4 casas, para o custo por crédito). */
+export function formatBRLFine(cents) {
+  return brlFine.format((Number(cents) || 0) / 100).replace(/\u00a0/g, ' ')
+}

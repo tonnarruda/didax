@@ -3,6 +3,8 @@ import { test } from 'node:test'
 
 import {
   aiShare,
+  creditCost,
+  formatBRLFine,
   computeTotals,
   draftFromProposal,
   emptyDraft,
@@ -151,4 +153,15 @@ test('validateDraft: professores com Letramento entre 1 e o total', () => {
   assert.equal(proposalPayload(d).terms.letramento_teachers, 8)
   d.terms.fluency = false
   assert.equal(proposalPayload(d).terms.letramento_teachers, 0)
+})
+
+test('creditCost: custo por crédito fixo; por professor cresce com os créditos', () => {
+  // US$ 0,02 × R$ 6,00 = R$ 0,12; 100 créditos = R$ 12,00.
+  assert.deepEqual(creditCost(100, 600), { perCredit: 12, perTeacher: 1200 })
+  assert.equal(creditCost(250, 600).perCredit, 12)
+  assert.equal(creditCost(250, 600).perTeacher, 3000)
+  // Câmbio quebrado: o crédito fica com fração de centavo.
+  assert.equal(formatBRLFine(creditCost(1, 575).perCredit), 'R$ 0,115')
+  assert.equal(creditCost(100, NaN), null)
+  assert.equal(creditCost(NaN, 600).perTeacher, 0)
 })
