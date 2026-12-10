@@ -16,24 +16,13 @@ on:
       - '.github/workflows/backend.yml'
 
 jobs:
-  test:
+  # gofmt e vet não precisam do Mongo: rodam ao lado dos testes.
+  lint:
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 10
     defaults:
       run:
         working-directory: backend
-
-    services:
-      mongo:
-        image: mongo:7
-        ports:
-          - 27017:27017
-        options: >-
-          --health-cmd "mongosh --quiet --eval 'db.runCommand({ping:1})'"
-          --health-interval 5s
-          --health-timeout 5s
-          --health-retries 20
-
     steps:
       - uses: actions/checkout@v4
 
@@ -52,26 +41,70 @@ jobs:
       - name: go vet
         run: go vet ./...
 
+  # A suíte é dividida em dois jobs paralelos: o adapter do Mongo (o pacote
+  # mais lento) e o resto. Cada um confere que os testes de integração rodaram
+  # de verdade contra o Mongo (pulam sem MONGO_URI).
+  test:
+    name: test (${{ matrix.shard }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - shard: mongo
+            packages: ./internal/adapters/mongo/
+            probe: TestListVisibilityForStudent
+            probe_pkg: ./internal/adapters/mongo/
+          - shard: app
+            packages: $(go list ./... | grep -v '/internal/adapters/mongo$')
+            probe: TestParityReviewCycle
+            probe_pkg: ./internal/app/plans/
+    defaults:
+      run:
+        working-directory: backend
+
+    # Dados do Mongo em memória (tmpfs): cada teste cria um banco com todas as
+    # coleções e índices, e em disco isso vira fila de arquivos e fsync.
+    services:
+      mongo:
+        image: mongo:7
+        ports:
+          - 27017:27017
+        options: >-
+          --tmpfs /data/db
+          --health-cmd "mongosh --quiet --eval 'db.runCommand({ping:1})'"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 20
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: backend/go.mod
+          cache-dependency-path: backend/go.sum
+
       # -short pula os testes de carga (metas de tempo dos painéis), que levam
       # minutos e, com -race, medem o detector em vez do produto. Rodam à mão:
       # go test -count=1 -run Performance ./internal/adapters/mongo/
       - name: go test (com MongoDB e -race)
         env:
           MONGO_URI: mongodb://localhost:27017
-        run: go test -race -short -count=1 ./...
+        run: go test -race -short -count=1 ${{ matrix.packages }}
 
-      # Os testes de integração pulam sem MONGO_URI. Se o service falhar em
-      # silêncio, a suíte "passa" sem testar o Mongo: este passo impede isso.
+      # Se o service falhar em silêncio, a suíte "passa" sem testar o Mongo.
       - name: Integração do Mongo executou de verdade
         env:
           MONGO_URI: mongodb://localhost:27017
         run: |
-          out=$(go test -count=1 -v -run 'TestListVisibilityForStudent|TestParityReviewCycle' ./internal/adapters/mongo/ ./internal/app/plans/)
+          out=$(go test -count=1 -v -run '${{ matrix.probe }}' ${{ matrix.probe_pkg }})
           echo "$out" | grep -E '^(=== RUN|--- |\s+--- )' || true
           if echo "$out" | grep -q 'MONGO_URI não definida'; then
             echo "testes de integração foram pulados: MONGO_URI não chegou"; exit 1
           fi
-          echo "$out" | grep -q -- '--- PASS: TestListVisibilityForStudent' || { echo "TestListVisibilityForStudent não passou"; exit 1; }
+          echo "$out" | grep -q -- '--- PASS: ${{ matrix.probe }}' || { echo "${{ matrix.probe }} não passou"; exit 1; }
 
       # Nenhum teste pode deixar chave de cifra ou blob dentro do repositório.
       - name: Árvore limpa depois dos testes
