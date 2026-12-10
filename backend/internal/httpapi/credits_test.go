@@ -381,38 +381,52 @@ func hasID(xs []string, x string) bool {
 	return false
 }
 
-// CR-18: a cota automática é franquia ÷ professores; a coordenação só define
-// um limite menor ou libera extra dos pacotes; o teto bloqueia com código
-// próprio, e só coordenação e administração podem mexer.
-func TestCoordinatorSetsTeacherCaps(t *testing.T) {
-	c := newCreditsAPI(t, 1000, school.CreditsShadow) // 1 professora: cota 1000
+// CR-18: a coordenação libera os créditos de cada professor (um ou em lote);
+// a soma não passa da franquia mais pacotes; o teto bloqueia com código
+// próprio, e só coordenação e administração podem liberar.
+func TestCoordinatorReleasesTeacherCredits(t *testing.T) {
+	c := newCreditsAPI(t, 1000, school.CreditsActive) // 1 professora: migra com 1000
 	ana := map[string]string{httpapi.HeaderUser: "usr_ana", httpapi.HeaderName: "Ana", httpapi.HeaderRole: "professor", httpapi.HeaderTenant: "sch_a"}
+	put := func(h map[string]string, items ...map[string]any) *httptest.ResponseRecorder {
+		return c.doAs(http.MethodPut, "/v1/ai/credits/allocations", map[string]any{"items": items}, h)
+	}
+	item := func(id string, n int) map[string]any { return map[string]any{"user_id": id, "credits": n} }
 
 	for _, h := range []map[string]string{ana, crStudent} {
-		if rec := c.doAs(http.MethodPut, "/v1/ai/credits/teachers/usr_ana/cap", map[string]any{"mode": "valor", "cap": 8}, h); rec.Code != http.StatusForbidden {
-			t.Fatalf("%s definindo limite = %d", h[httpapi.HeaderRole], rec.Code)
-		}
-		if rec := c.doAs(http.MethodPut, "/v1/ai/credits/teachers/usr_ana/extra", map[string]any{"credits": 8}, h); rec.Code != http.StatusForbidden {
-			t.Fatalf("%s liberando extra = %d", h[httpapi.HeaderRole], rec.Code)
+		if rec := put(h, item("usr_ana", 8)); rec.Code != http.StatusForbidden {
+			t.Fatalf("%s liberando = %d", h[httpapi.HeaderRole], rec.Code)
 		}
 	}
-	// O teto padrão manual saiu: a rota não existe mais.
-	if rec := c.doAs(http.MethodPut, "/v1/ai/credits/default-cap", map[string]any{"cap": 8}, crCoord); rec.Code == http.StatusOK {
-		t.Fatalf("teto padrão ainda aceito = %d", rec.Code)
+	// A cota automática, o limite menor e o extra saíram: as rotas não existem mais.
+	for _, path := range []string{"/v1/ai/credits/default-cap", "/v1/ai/credits/teachers/usr_ana/cap", "/v1/ai/credits/teachers/usr_ana/extra"} {
+		if rec := c.doAs(http.MethodPut, path, map[string]any{"mode": "valor", "cap": 8, "credits": 8}, crCoord); rec.Code == http.StatusOK {
+			t.Fatalf("%s ainda aceito = %d", path, rec.Code)
+		}
 	}
 	coord := decode(t, c.doAs(http.MethodGet, "/v1/ai/credits", nil, crCoord))
 	row := coord["by_teacher"].([]any)[0].(map[string]any)
-	if coord["quota"] != 1000.0 || coord["active_teachers"] != 1.0 || row["cap"] != 1000.0 || row["cap_source"] != "automatico" {
-		t.Fatalf("cota automática = %v, linha %v", coord["quota"], row)
+	if coord["pool"] != 1000.0 || coord["allocated"] != 1000.0 || coord["active_teachers"] != 1.0 || row["cap"] != 1000.0 || row["cap_source"] != "liberado" {
+		t.Fatalf("depois da migração = %v, linha %v", coord, row)
 	}
-	for _, bad := range []map[string]any{{"mode": "valor", "cap": 1001}, {"mode": "valor", "cap": -5}, {"mode": "sem_limite"}} {
-		if rec := c.doAs(http.MethodPut, "/v1/ai/credits/teachers/usr_ana/cap", bad, crCoord); rec.Code != http.StatusUnprocessableEntity {
-			t.Fatalf("limite inválido %v = %d", bad, rec.Code)
+	if _, ok := coord["quota"]; ok {
+		t.Fatal("a cota automática ainda aparece na resposta")
+	}
+	for name, rec := range map[string]*httptest.ResponseRecorder{
+		"vazio":          put(crCoord),
+		"negativo":       put(crCoord, item("usr_ana", -5)),
+		"acima do saldo": put(crCoord, item("usr_ana", 1001)),
+		"repetido":       put(crCoord, item("usr_ana", 5), item("usr_ana", 6)),
+	} {
+		if rec.Code != http.StatusUnprocessableEntity {
+			t.Fatalf("%s = %d %s", name, rec.Code, rec.Body)
 		}
 	}
-	rec := c.doAs(http.MethodPut, "/v1/ai/credits/teachers/usr_ana/cap", map[string]any{"mode": "valor", "cap": 6}, crCoord)
-	if m := decode(t, rec); rec.Code != http.StatusOK || m["cap"] != 6.0 || m["cap_source"] != "individual" {
-		t.Fatalf("limite 6 = %d %s", rec.Code, rec.Body)
+	if rec := put(crCoord, item("usr_fantasma", 1)); rec.Code != http.StatusNotFound {
+		t.Fatalf("professor inexistente = %d", rec.Code)
+	}
+	rec := put(crCoord, item("usr_ana", 6))
+	if m := decode(t, rec); rec.Code != http.StatusOK || m["items"].([]any)[0].(map[string]any)["cap"] != 6.0 {
+		t.Fatalf("liberar 6 = %d %s", rec.Code, rec.Body)
 	}
 	if rec := c.do(http.MethodPost, "/v1/lesson-plans/generate", planBody); rec.Code != http.StatusCreated {
 		t.Fatalf("primeiro plano = %d", rec.Code)
@@ -429,37 +443,26 @@ func TestCoordinatorSetsTeacherCaps(t *testing.T) {
 		t.Fatal("chamou a IA com o teto atingido")
 	}
 	got := decode(t, c.do(http.MethodGet, "/v1/ai/credits", nil))
-	if got["teacher_blocked"] != true || got["my_cap"] != 6.0 || got["my_used"] != 6.0 || got["blocked"] != false {
+	if got["teacher_blocked"] != true || got["my_cap"] != 6.0 || got["my_used"] != 6.0 || got["blocked"] != false || got["my_source"] != "liberado" {
 		t.Fatalf("professora vê = %v", got)
 	}
 	coord = decode(t, c.doAs(http.MethodGet, "/v1/ai/credits", nil, crCoord))
 	row = coord["by_teacher"].([]any)[0].(map[string]any)
-	if row["cap"] != 6.0 || row["cap_source"] != "individual" || row["cap_reached"] != true || row["extra"] != 0.0 {
-		t.Fatalf("coordenação vê = %v", row)
+	if row["cap"] != 6.0 || row["cap_reached"] != true || coord["allocated"] != 6.0 {
+		t.Fatalf("coordenação vê = %v / liberado %v", row, coord["allocated"])
 	}
-
-	// Extra: precisa de pacote; sai do pacote e destrava a professora.
-	if rec := c.doAs(http.MethodPut, "/v1/ai/credits/teachers/usr_ana/extra", map[string]any{"credits": 8}, crCoord); rec.Code != http.StatusUnprocessableEntity {
-		t.Fatalf("extra sem pacote = %d", rec.Code)
-	}
+	// Um pacote entra no mesmo saldo a liberar.
 	if _, err := c.svc.Grant(context.Background(), appcredits.GrantInput{TenantID: "sch_a", Credits: 100, Reason: credits.ReasonSold}); err != nil {
 		t.Fatal(err)
 	}
-	rec = c.doAs(http.MethodPut, "/v1/ai/credits/teachers/usr_ana/extra", map[string]any{"credits": 8}, crCoord)
-	if m := decode(t, rec); rec.Code != http.StatusOK || m["extra"] != 8.0 || m["cap_reached"] != false {
-		t.Fatalf("extra 8 = %d %s", rec.Code, rec.Body)
+	if rec := put(crCoord, item("usr_ana", 1100)); rec.Code != http.StatusOK {
+		t.Fatalf("liberar franquia + pacote = %d %s", rec.Code, rec.Body)
 	}
-	if coord := decode(t, c.doAs(http.MethodGet, "/v1/ai/credits", nil, crCoord)); coord["packages_available"] != 100.0 {
-		t.Fatalf("pacotes disponíveis = %v", coord["packages_available"])
+	if coord := decode(t, c.doAs(http.MethodGet, "/v1/ai/credits", nil, crCoord)); coord["pool"] != 1100.0 || coord["packages_available"] != 100.0 {
+		t.Fatalf("saldo a liberar = %v, pacotes %v", coord["pool"], coord["packages_available"])
 	}
 	if rec := c.do(http.MethodPost, "/v1/lesson-plans/generate", planBody); rec.Code != http.StatusCreated {
-		t.Fatalf("depois do extra = %d %s", rec.Code, rec.Body)
-	}
-	if b := c.balance(t); b.Used != 6 || b.Grants[0].Remaining != 94 {
-		t.Fatalf("extra saiu da franquia: usado %d, pacote %d", b.Used, b.Grants[0].Remaining)
-	}
-	if rec := c.doAs(http.MethodPut, "/v1/ai/credits/teachers/usr_fantasma/extra", map[string]any{"credits": 1}, crCoord); rec.Code != http.StatusNotFound {
-		t.Fatalf("extra para inexistente = %d", rec.Code)
+		t.Fatalf("depois de liberar mais = %d %s", rec.Code, rec.Body)
 	}
 }
 
@@ -470,7 +473,7 @@ func TestTeacherSeesOwnBalanceAndCosts(t *testing.T) {
 	got := decode(t, c.do(http.MethodGet, "/v1/ai/credits", nil))
 	costs, _ := got["credits_per_action"].(map[string]any)
 	if got["my_base"] != 100.0 || got["my_extra"] != 0.0 || got["my_used"] != 0.0 || got["my_remaining"] != 100.0 ||
-		got["my_source"] != "automatico" || got["mode"] != "ativo" {
+		got["my_source"] != "liberado" || got["mode"] != "ativo" {
 		t.Fatalf("saldo da professora = %v", got)
 	}
 	if costs["plano_gerar"] != 6.0 || costs["chat"] != 1.0 || costs["prova"] != 4.0 || costs["correcao_scan"] != 1.0 || costs["correcao_aberta"] != 1.0 || costs["recuperacao"] != 4.0 || costs["quiz"] != 2.0 || costs["quiz_editar"] != 2.0 || len(costs) != 15 {
@@ -490,15 +493,15 @@ func TestTeacherSeesOwnBalanceAndCosts(t *testing.T) {
 	if got := decode(t, c.do(http.MethodGet, "/v1/ai/credits", nil)); got["my_used"] != 6.0 || got["my_remaining"] != 94.0 {
 		t.Fatalf("depois de um plano = %v", got)
 	}
-	// Extra liberado entra no total; o restante nunca passa do saldo da escola.
+	// Liberação maior (com pacote) entra no total; o restante nunca passa do saldo da escola.
 	if _, err := c.svc.Grant(context.Background(), appcredits.GrantInput{TenantID: "sch_a", Credits: 10, Reason: credits.ReasonSold}); err != nil {
 		t.Fatal(err)
 	}
-	if rec := c.doAs(http.MethodPut, "/v1/ai/credits/teachers/usr_ana/extra", map[string]any{"credits": 10}, crCoord); rec.Code != http.StatusOK {
-		t.Fatalf("extra = %d %s", rec.Code, rec.Body)
+	if rec := c.doAs(http.MethodPut, "/v1/ai/credits/allocations", map[string]any{"items": []map[string]any{{"user_id": "usr_ana", "credits": 110}}}, crCoord); rec.Code != http.StatusOK {
+		t.Fatalf("liberar 110 = %d %s", rec.Code, rec.Body)
 	}
-	if got := decode(t, c.do(http.MethodGet, "/v1/ai/credits", nil)); got["my_extra"] != 10.0 || got["my_remaining"] != 104.0 {
-		t.Fatalf("com extra = %v", got)
+	if got := decode(t, c.do(http.MethodGet, "/v1/ai/credits", nil)); got["my_base"] != 110.0 || got["my_remaining"] != 104.0 {
+		t.Fatalf("com liberação maior = %v", got)
 	}
 	if coord := decode(t, c.doAs(http.MethodGet, "/v1/ai/credits", nil, crCoord)); coord["credits_per_action"].(map[string]any)["plano_gerar"] != 6.0 {
 		t.Fatalf("custos da coordenação = %v", coord["credits_per_action"])

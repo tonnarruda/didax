@@ -24,12 +24,11 @@ export default function TeacherCreditsCard() {
   const costs = actionCosts(data.credits_per_action, data.credits_per_units)
 
   const pending = b.source === 'aguardando'
-  const origin = pending
-    ? `${formatCredits(b.extra)} de crédito extra liberado pela coordenação`
-    : b.source === 'individual'
-      ? `${formatCredits(b.base)} do limite que a coordenação definiu para você`
-      : `${formatCredits(b.base)} da sua parte da franquia da escola, dividida igualmente entre os professores`
-  const extra = !pending && b.extra > 0 ? ` + ${formatCredits(b.extra)} de crédito extra liberado pela coordenação` : ''
+  const parts = [`${formatCredits(b.base)} liberados pela coordenação`]
+  if (b.moved > 0) parts.push(`${formatCredits(b.moved)} recebidos de outro professor neste mês`)
+  if (b.moved < 0) parts.push(`menos ${formatCredits(-b.moved)} passados a outro professor neste mês`)
+  if (b.extra > 0) parts.push(`${formatCredits(b.extra)} de crédito extra deste mês`)
+  const origin = parts.length > 1 ? `${parts.slice(0, -1).join(', ')} e ${parts.at(-1)}` : parts[0]
 
   return (
     <section id="creditos-ia" className="card module-card ai-credits" aria-labelledby="teacher-credits-title">
@@ -43,16 +42,16 @@ export default function TeacherCreditsCard() {
       {b.total === 0 ? (
         <p className="ai-credits__status">
           {pending
-            ? 'Seus créditos de IA ainda não foram liberados. Peça à coordenação para liberar a sua parte da franquia.'
+            ? 'Seus créditos de IA ainda não foram liberados. Peça à coordenação para liberar.'
             : 'A escola ainda não tem créditos de IA para você neste mês. Fale com a coordenação.'}
         </p>
       ) : (
         <p className={`ai-credits__status${data.teacher_blocked || data.blocked ? ' ai-credits__status--blocked' : ''}`}>
           {data.teacher_blocked
-            ? 'Você usou todos os seus créditos deste mês. Fale com a coordenação para liberar crédito extra.'
+            ? 'Você usou todos os seus créditos deste mês. Fale com a coordenação para liberar mais.'
             : data.blocked
               ? 'A escola está sem créditos de IA neste mês. Fale com a coordenação.'
-              : `Você tem ${formatCredits(b.total)} créditos neste mês: ${origin}${extra}. Renova no dia 1.`}
+              : `Você tem ${formatCredits(b.total)} créditos neste mês: ${origin}. Renova no dia 1.`}
         </p>
       )}
 

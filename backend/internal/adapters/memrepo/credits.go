@@ -2,6 +2,7 @@ package memrepo
 
 import (
 	"context"
+	"maps"
 	"sort"
 	"time"
 
@@ -249,6 +250,10 @@ func cloneCaps(c credits.TeacherCaps) credits.TeacherCaps {
 	for k, v := range c.Overrides {
 		out.Overrides[k] = v
 	}
+	out.Allocations = maps.Clone(c.Allocations)
+	if out.Allocations == nil {
+		out.Allocations = map[string]int{}
+	}
 	out.Extras = make(map[string]credits.Extra, len(c.Extras))
 	for k, v := range c.Extras {
 		out.Extras[k] = v
@@ -269,6 +274,41 @@ func cloneCaps(c credits.TeacherCaps) credits.TeacherCaps {
 	}
 	return out
 }
+
+// InitTeacherAllocations grava as liberações migradas, só se ainda não há.
+func (r *Repo) InitTeacherAllocations(_ context.Context, tenantID string, alloc map[string]int) error {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	c := cloneCaps(r.teacherCaps[tenantID])
+	if c.AllocationsSet {
+		return nil
+	}
+	c.AllocationsSet, c.Allocations = true, maps.Clone(alloc)
+	if c.Allocations == nil {
+		c.Allocations = map[string]int{}
+	}
+	r.teacherCaps[tenantID] = c
+	return nil
+}
+
+// SetTeacherAllocations grava as liberações, se a revisão ainda for rev.
+func (r *Repo) SetTeacherAllocations(_ context.Context, tenantID string, alloc map[string]int, rev int, by string, at time.Time) (bool, error) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	c := cloneCaps(r.teacherCaps[tenantID])
+	if c.AllocRev != rev {
+		return false, nil
+	}
+	maps.Copy(c.Allocations, alloc)
+	c.AllocationsSet = true
+	c.AllocRev++
+	c.UpdatedBy, c.UpdatedAt = by, at
+	r.teacherCaps[tenantID] = c
+	return true, nil
+}
+
+// Regra antiga (cota automática): só para os testes semearem uma escola
+// anterior à liberação explícita e conferirem a migração.
 
 // InitTeacherMembers grava quem divide a franquia, só se a lista não existe.
 func (r *Repo) InitTeacherMembers(_ context.Context, tenantID string, userIDs []string) error {

@@ -101,19 +101,18 @@ type AnthropicTopups interface {
 	ListAnthropicTopups(ctx context.Context) ([]AnthropicTopup, error)
 }
 
-// TeacherCapStore guarda os tetos por professor e o uso de cada um no mês (CR-18).
+// TeacherCapStore guarda os créditos liberados por professor e o uso de cada um no mês (CR-18).
 type TeacherCapStore interface {
-	// TeacherCaps devolve os tetos da escola (vazio se nunca configurados).
+	// TeacherCaps devolve as liberações da escola (vazio se nunca configuradas).
 	TeacherCaps(ctx context.Context, tenantID string) (credits.TeacherCaps, error)
-	// SetTeacherCap grava o limite menor de um professor; nil volta à cota automática.
-	SetTeacherCap(ctx context.Context, tenantID, userID string, override *credits.CapOverride, by string, at time.Time) error
-	// InitTeacherMembers grava quem divide a franquia, só se a lista ainda não
-	// existe (escola anterior à regra). Chamada concorrente não sobrescreve.
-	InitTeacherMembers(ctx context.Context, tenantID string, userIDs []string) error
-	// SetTeacherMember põe (in true) ou tira o professor da divisão da franquia.
-	SetTeacherMember(ctx context.Context, tenantID, userID string, in bool, by string, at time.Time) error
-	// SetTeacherExtra grava o crédito extra do professor no mês; nil remove.
-	SetTeacherExtra(ctx context.Context, tenantID, userID string, extra *credits.Extra, by string, at time.Time) error
+	// InitTeacherAllocations grava as liberações convertidas da regra antiga,
+	// só se a escola ainda não tem liberações. Chamada concorrente não
+	// sobrescreve.
+	InitTeacherAllocations(ctx context.Context, tenantID string, alloc map[string]int) error
+	// SetTeacherAllocations grava a liberação mensal de cada professor de
+	// alloc, num único update, só se as liberações ainda estão na revisão
+	// rev (quem leu e validou a soma viu o mesmo estado); senão ok é false.
+	SetTeacherAllocations(ctx context.Context, tenantID string, alloc map[string]int, rev int, by string, at time.Time) (ok bool, err error)
 	// TransferTeacherCredits tira t.Credits do saldo de transferências de
 	// t.From e soma ao de t.To no período, e registra a transferência, num
 	// único update. Só aplica se o saldo de t.From ainda for fromMoved (quem
