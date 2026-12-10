@@ -127,8 +127,8 @@ Escolas, usuários e convites são cadastrados pela Didax, nunca pela escola
 ([SPEC-015](../specs/015-onboarding-convite/spec.md),
 [SPEC-016](../specs/016-backoffice/spec.md)). Há dois caminhos, sobre o mesmo serviço:
 
-- **Tela:** app próprio, fora do bundle da escola: `https://backoffice-didax.vercel.app`
-  em produção (projeto Vercel `backoffice-didax`, raiz `backoffice/`, build
+- **Tela:** app próprio, fora do bundle da escola: `https://didax-backoffice.vercel.app`
+  em produção (projeto Vercel `didax-backoffice`, raiz `backoffice/`, build
   `npm run build:backoffice`) e `http://backoffice.localhost:5173` no dev, servido pelo
   mesmo Vite e escolhido pelo host. Login de operador, painel, escolas, importação CSV,
   convites e auditoria. O token de operador tem audiência própria e não entra no app.
