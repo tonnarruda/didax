@@ -250,7 +250,7 @@ São riscos que já existem em produção, ou que bloqueiam as fases seguintes. 
       - a visão da turma (`Class.CanView` e `CanEnroll`) e os planos (`Plan.Can` e a consulta do Mongo);
       - as correções (pela turma), o resumo de relatórios, a tela inicial da coordenação e o histórico de alterações (o gancho `coordinatorClasses` da F0-06).
     - A direção e a administração não têm recorte.
-    - **Atribuição:** só a administração (`GET /v1/school/coordinators`, `PUT /v1/school/coordinators/{id}/classes`). Ela define de uma vez as turmas do coordenador, que precisa ser coordenador ativo da escola. A mudança entra no histórico de alterações.
+    - **Atribuição:** a administração e, desde 10/12/2026, a direção (`GET /v1/school/coordinators`, `PUT /v1/school/coordinators/{id}/classes`; menu "Coordenação das turmas" em Turmas). A direção só atribui: criar, editar e excluir turma e a virada do ano continuam com a administração. Ela define de uma vez as turmas do coordenador, que precisa ser coordenador ativo da escola. A mudança entra no histórico de alterações.
     - **Tela:** "Coordenação das turmas" na lista de turmas da administração, com as turmas agrupadas por série e "marcar a série inteira". Sem turma marcada, o coordenador vê a escola inteira; a tela diz isso.
   - **Testes:**
     - HTTP: sem atribuição vê tudo; atribuição só pela administração, só para coordenador e só turma que existe; turma fora dá 404 (aceite); avaliações e correções de fora somem e dão 404; relatórios e tela inicial recortados; matrícula fora dá 404; direção sem recorte; tirar todas volta a ver tudo.

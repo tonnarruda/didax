@@ -50,7 +50,9 @@ export default function ClassesListPage() {
   // que cria vira o professor dela.
   const { user } = useAuth()
   const isAdmin = user?.role === 'administrador'
-  // Turmas de cada coordenador (F1-01b): só a administração.
+  // Turmas de cada coordenador (F1-01b): a administração e a direção. A
+  // direção só atribui; criar turma e virar o ano continuam da administração.
+  const canAssign = isAdmin || user?.role === 'diretor'
   const [assigning, setAssigning] = useState(false)
   const teachers = useAsync((signal) => (isAdmin ? listSchoolTeachers(signal) : Promise.resolve({ items: [] })), { deps: [isAdmin] })
 
@@ -112,19 +114,19 @@ export default function ClassesListPage() {
               : readOnly ? (scoped ? 'Consulte as suas turmas.' : 'Consulte as turmas da escola.') : 'Organize alunos e acompanhe cada turma.'}
           </p>
         </div>
-        {(isAdmin || !readOnly) && (
+        {(canAssign || !readOnly) && (
           <div className="pe-head__actions">
             {!readOnly && (
               <button type="button" className="pe-btn pe-btn--primary" onClick={openCreate}>
                 <IconPlus /> Nova turma
               </button>
             )}
-            {isAdmin && (
+            {canAssign && (
               <Menu
                 label="Mais ações das turmas"
                 items={[
                   { label: 'Coordenação das turmas', onSelect: () => setAssigning(true) },
-                  { label: 'Virada do ano', onSelect: () => navigate(href('/turmas/virada')) },
+                  ...(isAdmin ? [{ label: 'Virada do ano', onSelect: () => navigate(href('/turmas/virada')) }] : []),
                 ]}
               />
             )}
@@ -253,7 +255,7 @@ export default function ClassesListPage() {
         </>
       )}
 
-      {isAdmin && assigning && <CoordinatorAssignments onClose={() => setAssigning(false)} />}
+      {canAssign && assigning && <CoordinatorAssignments onClose={() => setAssigning(false)} />}
 
       {!readOnly && creating && (
         <Modal

@@ -84,6 +84,27 @@ func TestCoordinatorScope(t *testing.T) {
 	if len(list) != 1 || len(list[0].(map[string]any)["class_ids"].([]any)) != 2 {
 		t.Fatalf("coordenadores e turmas = %v", list)
 	}
+	// A direção também atribui (10/12/2026): lista, tira o 6º B e devolve;
+	// professor não. A direção continua sem criar turma.
+	dir := directorHeaders()
+	if code := set(prof("usr_ana", "Prof. Ana"), "usr_coord", a6.class); code != http.StatusForbidden {
+		t.Fatalf("professor atribuindo = %d, quer 403", code)
+	}
+	if rec := a.doAs(http.MethodGet, "/v1/school/coordinators", nil, dir); rec.Code != http.StatusOK {
+		t.Fatalf("direção lista a coordenação = %d", rec.Code)
+	}
+	if code := set(dir, "usr_coord", a6.class); code != http.StatusOK {
+		t.Fatalf("direção atribuindo = %d", code)
+	}
+	if got := decode(t, a.doAs(http.MethodGet, "/v1/school/coordinators", nil, dir))["items"].([]any)[0].(map[string]any)["class_ids"].([]any); len(got) != 1 {
+		t.Fatalf("depois da direção: %v, quer só o 6º A", got)
+	}
+	if code := set(dir, "usr_coord", a6.class, b6.class); code != http.StatusOK {
+		t.Fatalf("direção devolvendo o 6º B = %d", code)
+	}
+	if rec := a.doAs(http.MethodPost, "/v1/classes", map[string]any{"name": "8º A", "subject": "Ciências"}, dir); rec.Code != http.StatusForbidden {
+		t.Fatalf("direção criando turma = %d, quer 403", rec.Code)
+	}
 
 	// Aceite: turma fora do recorte dá 404; conteúdo dos outros professores some.
 	if got := titles("/v1/classes", coord, "name"); len(got) != 2 || got[0] != "6º A" || got[1] != "6º B" {
