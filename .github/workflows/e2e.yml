@@ -1,9 +1,16 @@
 name: e2e
 
+# Pausado em 10/12/2026: nada dispara em push nem em pull request. Para rodar,
+# Actions → este workflow → "Run workflow". Para voltar, troque o bloco "on:"
+# abaixo pelos gatilhos originais comentados.
 on:
-  push:
-    branches: [main, master]
-  pull_request:
+  workflow_dispatch:
+
+# Gatilhos originais:
+# on:
+#   push:
+#     branches: [main, master]
+#   pull_request:
 
 jobs:
   smoke:

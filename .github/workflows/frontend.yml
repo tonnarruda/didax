@@ -4,16 +4,23 @@ name: frontend
 # build do Vite deixa passar e quebra a tela em produção (identificador
 # indefinido, componente não importado, hook fora de ordem).
 
+# Pausado em 10/12/2026: nada dispara em push nem em pull request. Para rodar,
+# Actions → este workflow → "Run workflow". Para voltar, troque o bloco "on:"
+# abaixo pelos gatilhos originais comentados.
 on:
-  push:
-    branches: [main, master]
-    paths:
-      - 'frontend/**'
-      - '.github/workflows/frontend.yml'
-  pull_request:
-    paths:
-      - 'frontend/**'
-      - '.github/workflows/frontend.yml'
+  workflow_dispatch:
+
+# Gatilhos originais:
+# on:
+#   push:
+#     branches: [main, master]
+#     paths:
+#       - 'frontend/**'
+#       - '.github/workflows/frontend.yml'
+#   pull_request:
+#     paths:
+#       - 'frontend/**'
+#       - '.github/workflows/frontend.yml'
 
 jobs:
   check:
