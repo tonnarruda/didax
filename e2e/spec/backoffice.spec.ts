@@ -6,7 +6,7 @@ import { describe, it } from '@serenity-js/playwright-test'
 import { Backoffice } from './screenplay/Backoffice'
 import { BACKOFFICE_ROUTES, BackofficeApi, DASHBOARD_KEYS, FAIR_USE_KEYS, IMPORT_KEYS, MODULES_KEYS, OPERATOR, SCHOOL_KEYS } from './screenplay/mock/BackofficeApi'
 
-// O backoffice é outro app (backoffice-didax.vercel.app); no dev, o Vite o serve pelo host.
+// O backoffice é outro app (didax-backoffice.vercel.app); no dev, o Vite o serve pelo host.
 const BACKOFFICE_URL = 'http://backoffice.localhost:5173'
 const SCHOOL_URL = 'http://127.0.0.1:5173'
 test.use({ baseURL: BACKOFFICE_URL })

@@ -12,7 +12,7 @@ function allowedHosts() {
   return raw.split(',').map((s) => s.trim()).filter(Boolean)
 }
 
-// O backoffice é outro app, com build e deploy próprios (backoffice-didax.vercel.app),
+// O backoffice é outro app, com build e deploy próprios (didax-backoffice.vercel.app),
 // para que nada dele vá no bundle da escola. Em dev ele sai do mesmo servidor,
 // escolhido pelo host: http://backoffice.localhost:5173.
 const BACKOFFICE_DEV_HOST = 'backoffice.localhost'

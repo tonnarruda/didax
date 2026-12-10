@@ -1,5 +1,5 @@
 /**
- * Entry do backoffice: build e deploy próprios (backoffice-didax.vercel.app),
+ * Entry do backoffice: build e deploy próprios (didax-backoffice.vercel.app),
  * fora do bundle do app da escola. Rotas na raiz: /inicio, /escolas, /ia...
  */
 import React from 'react'
