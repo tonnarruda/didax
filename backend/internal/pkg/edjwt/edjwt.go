@@ -33,6 +33,9 @@ type Claims struct {
 	Iat     int64    `json:"iat"`
 	Exp     int64    `json:"exp"`
 	Nbf     int64    `json:"nbf,omitempty"`
+	// AuthTime é quando a pessoa digitou a senha (OIDC auth_time). Sessão
+	// renovada guarda o do login, para o teto absoluto (SPEC-016 BO-02).
+	AuthTime int64 `json:"auth_time,omitempty"`
 }
 
 // Expected descreve o que o verificador exige além da assinatura.

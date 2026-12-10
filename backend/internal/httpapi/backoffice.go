@@ -192,6 +192,7 @@ func (s *Server) SetAppBaseURL(raw string) *Server {
 func (s *Server) registerBackoffice(mux *http.ServeMux) {
 	mux.HandleFunc("POST /v1/backoffice/auth/login", s.noStore(s.limitOperatorLogin(s.operatorLogin)))
 	mux.HandleFunc("POST /v1/backoffice/auth/logout", s.operatorOnly(s.operatorLogout))
+	mux.HandleFunc("POST /v1/backoffice/auth/refresh", s.noStore(s.operatorRefresh))
 	mux.HandleFunc("GET /v1/backoffice/auth/me", s.operatorOnly(s.operatorMe))
 	mux.HandleFunc("GET /v1/backoffice/dashboard", s.operatorOnly(s.boDashboard))
 	mux.HandleFunc("GET /v1/backoffice/ai-quality", s.operatorOnly(s.boAIQuality))
@@ -293,6 +294,35 @@ func (s *Server) operatorLogin(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		s.writeError(w, r, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, operatorSessionResponse{
+		AccessToken: sess.Token, ExpiresAt: sess.ExpiresAt.UTC(),
+		Operator: operatorResponse{ID: sess.Operator.ID, Email: sess.Operator.Email, Name: sess.Operator.Name},
+	})
+}
+
+// operatorRefresh troca o token válido por um novo (BO-02): a tela chama
+// enquanto o operador usa. Vencido, inválido ou além do teto da sessão: 401.
+func (s *Server) operatorRefresh(w http.ResponseWriter, r *http.Request) {
+	if s.backoffice == nil {
+		s.writeError(w, r, lessonplan.NotFound("backoffice desativado"))
+		return
+	}
+	token := bearerToken(r)
+	if token == "" {
+		s.writeError(w, r, errUnauthenticated("sessão de operador ausente"))
+		return
+	}
+	vctx, cancel := context.WithTimeout(r.Context(), sessionCheckTimeout)
+	sess, err := s.backoffice.RefreshOperator(vctx, token)
+	cancel()
+	if backoffice.IsOperatorUnauthorized(err) {
+		s.writeError(w, r, errUnauthenticated("sessão de operador inválida"))
+		return
+	}
+	if err != nil {
+		s.writeError(w, r, errUnavailable("o banco de dados não respondeu; a API está no ar"))
 		return
 	}
 	writeJSON(w, http.StatusOK, operatorSessionResponse{

@@ -3,11 +3,18 @@
  * escola: outro token, outra audiência, nunca enviado às rotas do app.
  */
 
+import { ACTIVITY_THROTTLE_MS, msUntilExpiry, shouldRefresh } from './session.js'
+
 const BASE_URL = import.meta.env?.VITE_API_URL ?? ''
 const STORAGE_KEY = 'didax.backoffice.session'
 
-let session = load()
 const listeners = new Set()
+let expiryTimer = null
+let refreshing = null
+let lastActivity = 0
+let session = null
+save(load(), { notify: false })
+watchActivity()
 
 function load() {
   try {
@@ -21,7 +28,7 @@ function load() {
   }
 }
 
-function save(next) {
+function save(next, { notify = true } = {}) {
   session = next
   try {
     if (next) sessionStorage.setItem(STORAGE_KEY, JSON.stringify(next))
@@ -29,7 +36,57 @@ function save(next) {
   } catch {
     // sem storage: a sessão fica só em memória
   }
-  listeners.forEach((fn) => fn(session))
+  // Token vencido sem renovação (operador parado): volta ao login sozinho,
+  // sem esperar a próxima chamada dar 401.
+  clearTimeout(expiryTimer)
+  if (next) {
+    const token = next.token
+    expiryTimer = setTimeout(() => session?.token === token && save(null), msUntilExpiry(next))
+  }
+  if (notify) listeners.forEach((fn) => fn(session))
+}
+
+function fromResponse(data) {
+  return { token: data.access_token, expiresAt: data.expires_at, operator: data.operator, issuedAt: Date.now() }
+}
+
+/**
+ * refreshSession troca o token por um novo enquanto o operador usa a tela
+ * (BO-02). Uma renovação por vez; 401 encerra a sessão, falha de rede não.
+ */
+function refreshSession() {
+  if (refreshing || !session?.token) return refreshing
+  const token = session.token
+  refreshing = fetch(`${BASE_URL}/v1/backoffice/auth/refresh`, {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${token}` },
+    cache: 'no-store',
+  })
+    .then(async (res) => {
+      if (session?.token !== token) return
+      if (res.status === 401) return save(null)
+      if (res.ok) save(fromResponse(await res.json()))
+    })
+    .catch(() => {})
+    .finally(() => {
+      refreshing = null
+    })
+  return refreshing
+}
+
+/** noteActivity: o operador está usando; renova o token se já tem 5 min. */
+function noteActivity() {
+  const now = Date.now()
+  if (now - lastActivity < ACTIVITY_THROTTLE_MS) return
+  lastActivity = now
+  if (shouldRefresh(session, now)) refreshSession()
+}
+
+function watchActivity() {
+  if (typeof window === 'undefined') return
+  for (const ev of ['pointerdown', 'pointermove', 'keydown', 'wheel', 'touchstart', 'scroll']) {
+    window.addEventListener(ev, noteActivity, { passive: true, capture: true })
+  }
 }
 
 export function currentOperator() {
@@ -51,6 +108,7 @@ export class BackofficeError extends Error {
 }
 
 async function call(path, { method = 'GET', body, form, auth = true } = {}) {
+  if (auth) noteActivity()
   const headers = {}
   if (auth && session?.token) headers.Authorization = `Bearer ${session.token}`
   let payload
@@ -80,7 +138,7 @@ async function call(path, { method = 'GET', body, form, auth = true } = {}) {
 
 export async function login(email, password) {
   const data = await call('/auth/login', { method: 'POST', body: { email, password }, auth: false })
-  save({ token: data.access_token, expiresAt: data.expires_at, operator: data.operator })
+  save(fromResponse(data))
   return data.operator
 }
 

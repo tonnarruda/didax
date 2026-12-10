@@ -48,6 +48,23 @@ func (s *Signer) Issue(sub, name, role, tenant string, classes []string) (token,
 	return token, jti, exp, err
 }
 
+// IssueUntil é Issue para sessão renovável: grava authTime (o login) e nunca
+// passa de notAfter, o teto absoluto da sessão.
+func (s *Signer) IssueUntil(sub, name, role, tenant string, authTime, notAfter time.Time) (token, jti string, exp time.Time, err error) {
+	now := s.clock.Now()
+	exp = now.Add(s.accessTTL)
+	if notAfter.Before(exp) {
+		exp = notAfter
+	}
+	jti = s.ids.NewID("jti")
+	token, err = edjwt.Sign(s.priv, edjwt.Claims{
+		Sub: sub, Name: name, Role: role, Tenant: tenant,
+		Iss: s.issuer, Aud: s.audience, JTI: jti,
+		Iat: now.Unix(), Exp: exp.Unix(), Nbf: now.Unix(), AuthTime: authTime.Unix(),
+	})
+	return token, jti, exp, err
+}
+
 // AccessTTL é a validade do access token.
 func (s *Signer) AccessTTL() time.Duration { return s.accessTTL }
 
