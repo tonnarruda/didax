@@ -6,6 +6,25 @@ import { describe, it } from '@serenity-js/playwright-test'
 import { Backoffice } from './screenplay/Backoffice'
 import { BACKOFFICE_ROUTES, BackofficeApi, DASHBOARD_KEYS, FAIR_USE_KEYS, IMPORT_KEYS, MODULES_KEYS, OPERATOR, SCHOOL_KEYS } from './screenplay/mock/BackofficeApi'
 
+// O backoffice é outro app (backoffice-didax.vercel.app); no dev, o Vite o serve pelo host.
+const BACKOFFICE_URL = 'http://backoffice.localhost:5173'
+const SCHOOL_URL = 'http://127.0.0.1:5173'
+test.use({ baseURL: BACKOFFICE_URL })
+
+test.describe('Backoffice fora do app da escola', () => {
+  test('o host da escola não serve o backoffice', async ({ page }) => {
+    const bundles: string[] = []
+    page.on('response', (r) => { if (r.url().includes('/src/backoffice/')) bundles.push(r.url()) })
+    for (const path of ['/backoffice', '/backoffice/inicio']) {
+      await page.goto(SCHOOL_URL + path)
+      await expect(page).toHaveURL(`${SCHOOL_URL}/login`)
+      await expect(page.locator('.bo__tag')).toHaveCount(0)
+    }
+    expect((await page.request.get(`${SCHOOL_URL}/backoffice.html`)).status()).toBe(404)
+    expect(bundles).toEqual([])
+  })
+})
+
 const TURMAS = 'codigo;nome;professor\n5A;5º ano A;marcia@escola.com\n'
 const USUARIOS = 'papel;nome;email;usuario;turmas\nprofessor;Márcia Lima;marcia@escola.com;;\naluno;Ana Souza;;;5A\n'
 const csv = (name: string, content: string) => ({ name, mimeType: 'text/csv', buffer: Buffer.from(content) })
@@ -74,7 +93,7 @@ describe('Backoffice', () => {
     await page.getByRole('main').getByRole('link', { name: 'Nova escola' }).click()
     await fillSchool(page)
     await page.getByRole('button', { name: 'Criar escola' }).click()
-    await expect(page).toHaveURL(/\/backoffice\/escolas\/sch_escola-piloto\/usuarios$/)
+    await expect(page).toHaveURL(/\/escolas\/sch_escola-piloto\/usuarios$/)
     // O topo da escola diz só o essencial: situação, cidade, módulos e contas.
     await expect(page.locator('.bo-facts')).toContainText('São Paulo/SP')
     expect(api.schoolWrites[0]).toMatchObject({
@@ -150,7 +169,7 @@ describe('Backoffice', () => {
     await api.install(page)
 
     await actor.attemptsTo(Backoffice.logsIn(OPERATOR.email, OPERATOR.password))
-    await page.goto('/backoffice/escolas/nova')
+    await page.goto('/escolas/nova')
     await page.getByRole('button', { name: 'Criar escola' }).click()
     const form = page.getByRole('form', { name: 'Nova escola' })
     await expect(form.locator('.field__error')).toHaveCount(13)
@@ -168,7 +187,7 @@ describe('Backoffice', () => {
     await api.install(page)
 
     await actor.attemptsTo(Backoffice.logsIn(OPERATOR.email, OPERATOR.password))
-    await page.goto('/backoffice/escolas/sch_piloto/dados')
+    await page.goto('/escolas/sch_piloto/dados')
     await expect(page.getByRole('status').filter({ hasText: 'Cadastro incompleto' })).toBeVisible()
     await expect(page.getByLabel('ID no sistema')).toBeDisabled()
     await fillSchool(page, { ...PILOTO, name: 'Escola Piloto Centro', contactName: 'Novo Diretor' })
@@ -185,7 +204,7 @@ describe('Backoffice', () => {
     await api.install(page)
 
     await actor.attemptsTo(Backoffice.logsIn(OPERATOR.email, OPERATOR.password))
-    await page.goto('/backoffice/escolas/sch_piloto/importar')
+    await page.goto('/escolas/sch_piloto/importar')
     await page.getByLabel('usuarios.csv').setInputFiles(csv('usuarios.csv', 'papel;nome;turmas\naluno;Zé;9Z\n'))
     await page.getByRole('button', { name: 'Validar' }).click()
     const alert = page.locator('.bo__errors')
@@ -202,7 +221,7 @@ describe('Backoffice', () => {
     await api.install(page)
 
     await actor.attemptsTo(Backoffice.logsIn(OPERATOR.email, OPERATOR.password))
-    await page.goto('/backoffice/escolas/sch_piloto/usuarios')
+    await page.goto('/escolas/sch_piloto/usuarios')
     const row = page.getByRole('row', { name: /Ana Souza/ })
     const native = forbidNativeDialogs(page)
     await row.getByRole('button', { name: 'Gerar convite' }).click()
@@ -232,7 +251,7 @@ describe('Backoffice', () => {
     await actor.attemptsTo(Backoffice.logsIn(OPERATOR.email, OPERATOR.password))
     const native = forbidNativeDialogs(page)
     // Desativar não fica no topo da escola, longe do clique por engano.
-    await page.goto('/backoffice/escolas/sch_piloto')
+    await page.goto('/escolas/sch_piloto')
     await expect(page.getByRole('button', { name: 'Desativar escola' })).toHaveCount(0)
     await page.getByRole('navigation', { name: 'Seções da escola' }).getByRole('link', { name: 'Dados e módulos' }).click()
     await expect(page.getByRole('form', { name: 'Dados da escola' })).toBeVisible()
@@ -255,7 +274,7 @@ describe('Backoffice', () => {
     await api.install(page)
 
     await actor.attemptsTo(Backoffice.logsIn(OPERATOR.email, OPERATOR.password))
-    await page.goto('/backoffice/escolas')
+    await page.goto('/escolas')
     const table = page.getByRole('table', { name: 'Escolas' })
     // Sem ações por linha: desativar fica dentro da escola.
     await expect(table.getByRole('button')).toHaveCount(0)
@@ -269,7 +288,7 @@ describe('Backoffice', () => {
     await page.getByRole('button', { name: 'Limpar busca e filtros' }).click()
     await expect(table.getByRole('row', { name: /Outra Escola/ })).toBeVisible()
     await table.getByRole('link', { name: 'Escola Piloto' }).click()
-    await expect(page).toHaveURL(/\/backoffice\/escolas\/sch_piloto\/usuarios$/)
+    await expect(page).toHaveURL(/\/escolas\/sch_piloto\/usuarios$/)
   })
 
   it('no celular o menu vira gaveta e nenhuma tela rola na horizontal @regression', async ({ actor, page }) => {
@@ -297,21 +316,21 @@ describe('Backoffice', () => {
     const noOverflow = async () =>
       expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(0)
     for (const path of [
-      '/backoffice/inicio',
-      '/backoffice/escolas',
-      '/backoffice/escolas/sch_piloto/usuarios',
-      '/backoffice/escolas/sch_piloto/importar',
-      '/backoffice/escolas/sch_piloto/dados',
-      '/backoffice/escolas/nova',
-      '/backoffice/ia',
-      '/backoffice/sistema?aba=auditoria',
+      '/inicio',
+      '/escolas',
+      '/escolas/sch_piloto/usuarios',
+      '/escolas/sch_piloto/importar',
+      '/escolas/sch_piloto/dados',
+      '/escolas/nova',
+      '/ia',
+      '/sistema?aba=auditoria',
     ]) {
       await page.goto(path)
       await expect(page.locator('h1.bo-head__title')).toBeVisible()
       await noOverflow()
     }
     // Tabela vira cartão: rótulo ao lado do valor, sem cabeçalho de tabela.
-    await page.goto('/backoffice/escolas/sch_piloto/usuarios')
+    await page.goto('/escolas/sch_piloto/usuarios')
     await expect(page.locator('table[aria-label="Pessoas"] thead')).toBeHidden()
     // O login fica sob o nome, na mesma célula; o longo não pode empurrar a tela.
     await expect(page.getByRole('row', { name: /Ana Souza/ })).toContainText('familia.souza.com.muito.longo@exemplo.com.br')
@@ -340,7 +359,7 @@ describe('Backoffice', () => {
     const native = forbidNativeDialogs(page)
 
     await actor.attemptsTo(Backoffice.logsIn(OPERATOR.email, OPERATOR.password))
-    await expect(page).toHaveURL(/\/backoffice\/inicio$/)
+    await expect(page).toHaveURL(/\/inicio$/)
     const stats = page.getByRole('list', { name: 'Resumo' })
     await expect(stats).toContainText('Escolas ativas2de 2 cadastradas')
     await expect(stats).toContainText('Contas ativas50%4 de 8 com senha')
@@ -364,7 +383,7 @@ describe('Backoffice', () => {
 
     // Cada pendência leva para onde se resolve.
     await items.nth(0).getByRole('link', { name: 'Ver falhas' }).click()
-    await expect(page).toHaveURL(/\/backoffice\/sistema$/)
+    await expect(page).toHaveURL(/\/sistema$/)
     await expect(page.getByRole('tab', { name: 'Saúde' })).toHaveAttribute('aria-selected', 'true')
   })
 
@@ -377,11 +396,11 @@ describe('Backoffice', () => {
     await expect(page.getByRole('list', { name: 'Precisa de atenção' })).toHaveCount(0)
 
     for (const [old, now, tab] of [
-      ['/backoffice/painel', /\/backoffice\/inicio$/, ''],
-      ['/backoffice/creditos', /\/backoffice\/ia$/, 'Consumo'],
-      ['/backoffice/qualidade-ia', /\/backoffice\/ia\?aba=qualidade$/, 'Qualidade'],
-      ['/backoffice/auditoria', /\/backoffice\/sistema\?aba=auditoria$/, 'Auditoria'],
-      ['/backoffice/saude', /\/backoffice\/sistema$/, 'Saúde'],
+      ['/painel', /\/inicio$/, ''],
+      ['/creditos', /\/ia$/, 'Consumo'],
+      ['/qualidade-ia', /\/ia\?aba=qualidade$/, 'Qualidade'],
+      ['/auditoria', /\/sistema\?aba=auditoria$/, 'Auditoria'],
+      ['/saude', /\/sistema$/, 'Saúde'],
     ] as const) {
       await page.goto(old)
       await expect(page).toHaveURL(now)
@@ -398,7 +417,7 @@ describe('Backoffice', () => {
     const native = forbidNativeDialogs(page)
 
     await actor.attemptsTo(Backoffice.logsIn(OPERATOR.email, OPERATOR.password))
-    await page.goto('/backoffice/escolas/sch_piloto/usuarios')
+    await page.goto('/escolas/sch_piloto/usuarios')
     await page.getByRole('button', { name: 'Adicionar pessoa' }).click()
     const form = page.getByRole('form', { name: 'Adicionar pessoa' })
     await expect(form.getByLabel('Papel')).toHaveValue('coordenador')
@@ -428,7 +447,7 @@ describe('Backoffice', () => {
     await api.install(page)
 
     await actor.attemptsTo(Backoffice.logsIn(OPERATOR.email, OPERATOR.password))
-    await page.goto('/backoffice/escolas/sch_piloto/usuarios')
+    await page.goto('/escolas/sch_piloto/usuarios')
     await page.getByRole('button', { name: 'Adicionar pessoa' }).click()
     const form = page.getByRole('form', { name: 'Adicionar pessoa' })
     await form.getByRole('button', { name: 'Salvar e gerar convite' }).click()
@@ -465,16 +484,16 @@ describe('Backoffice', () => {
 
     await actor.attemptsTo(Backoffice.failsToLogIn(OPERATOR.email, 'errada'))
     await actor.attemptsTo(Backoffice.logsIn(OPERATOR.email, OPERATOR.password))
-    await expect(page).toHaveURL(/\/backoffice\/inicio$/)
+    await expect(page).toHaveURL(/\/inicio$/)
 
     // Sessão expira numa página interna: o novo login volta ao Início, não à página antiga.
     api.expire()
-    await page.goto('/backoffice/escolas/sch_piloto/importar')
+    await page.goto('/escolas/sch_piloto/importar')
     await expect(page.locator('.login__title')).toHaveText('Backoffice Didax')
     await page.fill('#bo-email', OPERATOR.email)
     await page.fill('#bo-password', OPERATOR.password)
     await page.click('button.login__submit')
-    await expect(page).toHaveURL(/\/backoffice\/inicio$/)
+    await expect(page).toHaveURL(/\/inicio$/)
     await expect(page.locator('h1.bo-head__title')).toHaveText('Início')
   })
 })
@@ -566,7 +585,7 @@ describe('Backoffice · módulos (SPEC-022)', () => {
     const native = forbidNativeDialogs(page)
     await actor.attemptsTo(Backoffice.logsIn(OPERATOR.email, OPERATOR.password))
     // O endereço antigo da aba Módulos da escola leva para Dados da escola.
-    await page.goto('/backoffice/escolas/sch_piloto/modulos')
+    await page.goto('/escolas/sch_piloto/modulos')
     await expect(page).toHaveURL(/\/escolas\/sch_piloto\/dados$/)
     await expect(page.getByRole('navigation', { name: 'Seções da escola' }).getByRole('link', { name: 'Módulos', exact: true })).toHaveCount(0)
     await expect(levelSelect(page)).toHaveValue('vida_escolar')
@@ -607,7 +626,7 @@ describe('Backoffice · módulos (SPEC-022)', () => {
     api.seedSchool('sch_piloto', 'Escola Piloto', 'active', {}, ['engajamento', 'familia'])
     await api.install(page)
     await actor.attemptsTo(Backoffice.logsIn(OPERATOR.email, OPERATOR.password))
-    await page.goto('/backoffice/escolas/sch_piloto/dados')
+    await page.goto('/escolas/sch_piloto/dados')
     await expect(levelSelect(page)).toHaveValue('engajamento')
 
     api.bumpModulesVersion('sch_piloto')
@@ -622,7 +641,7 @@ describe('Backoffice · módulos (SPEC-022)', () => {
     api.seedSchool('sch_antiga', 'Escola Antiga', 'active', {}, [])
     await api.install(page)
     await actor.attemptsTo(Backoffice.logsIn(OPERATOR.email, OPERATOR.password))
-    await page.goto('/backoffice/escolas/nova')
+    await page.goto('/escolas/nova')
     await fillSchool(page)
     await expect(levelSelect(page)).toHaveValue('essencial')
     await levelSelect(page).selectOption('engajamento')
@@ -633,7 +652,7 @@ describe('Backoffice · módulos (SPEC-022)', () => {
     await expect(page).toHaveURL(/\/usuarios$/)
     expect(api.schoolWrites.at(-1)).toMatchObject({ package: 'engajamento', fluency: true })
 
-    await page.goto('/backoffice/escolas')
+    await page.goto('/escolas')
     const table = page.getByRole('table', { name: 'Escolas' })
     await expect(table.getByRole('row', { name: /Escola Antiga/ })).toContainText('Essencial')
     await expect(table.getByRole('row', { name: /Escola Piloto/ })).toContainText('Engajamento + Letramento')
@@ -655,14 +674,14 @@ describe('Backoffice · limite de professores (SPEC-022 PR 7)', () => {
     await api.install(page)
     await actor.attemptsTo(Backoffice.logsIn(OPERATOR.email, OPERATOR.password))
 
-    await page.goto('/backoffice/escolas/sch_piloto/dados')
+    await page.goto('/escolas/sch_piloto/dados')
     const limit = page.getByLabel('Limite de professores')
     await expect(page.getByText('Hoje: 1 ativo e 0 aguardando senha.')).toBeVisible()
     await limit.fill('1')
     await page.getByRole('button', { name: 'Salvar alterações' }).click()
     await expect(page.getByText('Dados salvos.')).toBeVisible()
 
-    await page.goto('/backoffice/escolas/sch_piloto/usuarios')
+    await page.goto('/escolas/sch_piloto/usuarios')
     await page.getByRole('button', { name: 'Adicionar pessoa' }).click()
     const form = page.getByRole('form', { name: 'Adicionar pessoa' })
     await form.getByLabel('Papel').selectOption('professor')
@@ -671,9 +690,9 @@ describe('Backoffice · limite de professores (SPEC-022 PR 7)', () => {
     await form.getByRole('button', { name: 'Salvar e gerar convite' }).click()
     await expect(form.getByRole('alert')).toContainText('A escola chegou ao limite de 1 professor do plano')
 
-    await page.goto('/backoffice/escolas')
+    await page.goto('/escolas')
     await expect(page.getByRole('row', { name: /Escola Piloto/ })).toContainText('1 / 1')
-    await page.goto('/backoffice/escolas/sch_piloto/auditoria')
+    await page.goto('/escolas/sch_piloto/auditoria')
     await expect(page.getByRole('table')).toContainText('Mudou o limite de professores')
   })
 })
@@ -692,7 +711,7 @@ describe('Backoffice · uso justo de IA (SPEC-022 PR 8)', () => {
     ]
     await api.install(page)
     await actor.attemptsTo(Backoffice.logsIn(OPERATOR.email, OPERATOR.password))
-    await page.goto('/backoffice/ia?aba=uso-justo')
+    await page.goto('/ia?aba=uso-justo')
 
     const alert = page.getByRole('region', { name: 'Acima do limite' })
     await expect(alert).toContainText('1 pessoa passou de US$ 15,00 em dez/2026: Prof Caro.')

@@ -13,7 +13,7 @@
 2. **Mesmo serviço da CLI.** A tela chama `app/backoffice`, as mesmas regras e
    validações da importação (SPEC-015 §4.5).
 3. **Toda ação fica auditada**, sem guardar credencial (token de convite).
-4. **Fora do bundle do app.** O código do backoffice carrega sob demanda em `/backoffice`.
+4. **Fora do bundle do app.** O backoffice é outro app, com build e deploy próprios (`backoffice-didax.vercel.app`; no dev, `backoffice.localhost:5173`). O bundle da escola não tem rota nem código dele. *(Revisto em 10/12/2026; antes era um chunk sob demanda em `/backoffice` no app da escola.)*
 
 ## 2. Requisitos
 

@@ -464,7 +464,10 @@ func (s *Server) boSchoolClasses(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]any{"items": items})
 }
 
-// baseURL monta a base dos links: APP_BASE_URL, ou a origem do próprio backoffice.
+// baseURL monta a base dos links: APP_BASE_URL, ou a origem da requisição.
+// O backoffice é outro app, então a origem dele não serve de link para a escola:
+// no dev (backoffice.localhost:5173) o prefixo cai e sobra o host do app; em
+// qualquer outro host de backoffice, sem APP_BASE_URL, é erro e não link quebrado.
 func (s *Server) baseURL(r *http.Request) (string, error) {
 	if s.appBaseURL != "" {
 		return s.appBaseURL, nil
@@ -473,6 +476,13 @@ func (s *Server) baseURL(r *http.Request) (string, error) {
 	u, err := url.Parse(origin)
 	if origin == "" || err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" {
 		return "", lessonplan.Invalid("APP_BASE_URL não configurada e origem da requisição ausente")
+	}
+	if rest, ok := strings.CutPrefix(u.Host, "backoffice."); ok {
+		u.Host = rest
+		return u.String(), nil
+	}
+	if strings.Contains(u.Hostname(), "backoffice") {
+		return "", lessonplan.Invalid("APP_BASE_URL não configurada: a origem do backoffice não é o endereço do app")
 	}
 	return origin, nil
 }

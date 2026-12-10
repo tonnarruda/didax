@@ -47,7 +47,7 @@ export default function SchoolsPage() {
         title="Escolas"
         sub={schools ? `${schools.length} escola(s) cadastrada(s).` : 'Escolas cadastradas no Didax.'}
         actions={
-          <Link to="/backoffice/escolas/nova" className="btn btn--primary">
+          <Link to="/escolas/nova" className="btn btn--primary">
             <IconPlus aria-hidden="true" /> Nova escola
           </Link>
         }
@@ -122,7 +122,7 @@ export default function SchoolsPage() {
                 return (
                   <tr key={s.id} className={s.status === 'active' ? undefined : 'bo__row--off'}>
                     <td data-primary>
-                      <Link to={`/backoffice/escolas/${s.id}/usuarios`} className="bo__strong bo__rowlink">
+                      <Link to={`/escolas/${s.id}/usuarios`} className="bo__strong bo__rowlink">
                         {s.name}
                       </Link>
                       <div className="bo__muted">{s.address?.city ? `${s.address.city}/${s.address.uf}` : 'Cadastro incompleto'}</div>

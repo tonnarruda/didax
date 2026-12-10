@@ -361,6 +361,36 @@ func TestBackofficeInviteBaseFromOrigin(t *testing.T) {
 	}
 }
 
+// O backoffice roda em outro host: o link de convite aponta para o app da escola.
+func TestBackofficeInviteBaseFromBackofficeHost(t *testing.T) {
+	h := newBOHarness(t)
+	h.server.SetAppBaseURL("")
+	handler := h.server.Handler()
+	op := h.login(t)
+	doJSON(handler, http.MethodPost, "/v1/backoffice/schools", schoolPayload("sch_p", "P", 3), nil, op)
+	h.importFiles(t, op, "sch_p", map[string]string{"users": "papel;nome;email\nprofessor;M;m@x.com\n"}, nil)
+	invite := func(origin string) *httptest.ResponseRecorder {
+		req := httptest.NewRequest(http.MethodPost, "/v1/backoffice/users/usr_c/invite", nil)
+		req.Header.Set("Authorization", op)
+		req.Header.Set("Origin", origin)
+		out := httptest.NewRecorder()
+		handler.ServeHTTP(out, req)
+		return out
+	}
+	out := invite("http://backoffice.localhost:5173")
+	if out.Code != http.StatusOK || !strings.HasPrefix(decodeMap(t, out)["link"].(string), "http://localhost:5173/convite#token=") {
+		t.Fatalf("link pelo host do backoffice = %d %s", out.Code, out.Body)
+	}
+	// Falsificação: host de backoffice sem prefixo não vira link para o próprio backoffice.
+	if out := invite("https://backoffice-didax.vercel.app"); out.Code < 400 || !strings.Contains(out.Body.String(), "APP_BASE_URL") {
+		t.Fatalf("backoffice-didax sem APP_BASE_URL deveria falhar: %d %s", out.Code, out.Body)
+	}
+	h.server.SetAppBaseURL("https://didax-app.vercel.app")
+	if out := invite("https://backoffice-didax.vercel.app"); out.Code != http.StatusOK || !strings.HasPrefix(decodeMap(t, out)["link"].(string), "https://didax-app.vercel.app/convite#token=") {
+		t.Fatalf("com APP_BASE_URL = %d %s", out.Code, out.Body)
+	}
+}
+
 // BO-02: limite de tentativas de login do operador.
 func TestBackofficeLoginRateLimited(t *testing.T) {
 	h := newBOHarness(t)

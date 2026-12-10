@@ -1,4 +1,4 @@
-import React, { lazy, Suspense } from 'react'
+import React from 'react'
 import ReactDOM from 'react-dom/client'
 import { createBrowserRouter, Navigate, Outlet, RouterProvider } from 'react-router-dom'
 
@@ -49,8 +49,6 @@ import { ConfirmProvider } from './components/Confirm.jsx'
 import RequireModule from './components/RequireModule.jsx'
 import { AuthProvider } from './hooks/useAuth.jsx'
 
-/** Backoffice Didax (SPEC-016): chunk separado, fora do bundle do app da escola. */
-const BackofficeApp = lazy(() => import('./backoffice/BackofficeApp.jsx'))
 import './styles/tokens.css'
 import './styles/global.css'
 
@@ -168,14 +166,6 @@ const router = createBrowserRouter([
   { path: '/jogar', element: <PlayPage /> },
   { path: '/jogar/:code', element: <PlayPage /> },
   { path: '/telao/:sessionId', element: <RequireAuth><RequireModule module="engajamento"><LiveHostPage /></RequireModule></RequireAuth> },
-  {
-    path: '/backoffice/*',
-    element: (
-      <Suspense fallback={<div className="auth-boot" />}>
-        <BackofficeApp />
-      </Suspense>
-    ),
-  },
   // Portal dos responsáveis (F4-02): fora da casca da escola, que carrega
   // turmas, créditos e notificações (o token do responsável não alcança).
   {

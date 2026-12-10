@@ -157,7 +157,7 @@ function ProposalEditor({ id }) {
       const body = proposalPayload(draft)
       if (creating) {
         const p = await createProposal(body)
-        navigate(`/backoffice/propostas/${p.id}`, { replace: true })
+        navigate(`/propostas/${p.id}`, { replace: true })
         return
       }
       const p = await updateProposal(saved.id, saved.version, body)
@@ -186,7 +186,7 @@ function ProposalEditor({ id }) {
   const duplicate = () =>
     run('duplicate', async () => {
       const p = await duplicateProposal(saved.id)
-      navigate(`/backoffice/propostas/${p.id}`)
+      navigate(`/propostas/${p.id}`)
     })
   const remove = async () => {
     const ok = await confirm({
@@ -198,7 +198,7 @@ function ProposalEditor({ id }) {
     if (ok)
       run('delete', async () => {
         await deleteProposal(saved.id)
-        navigate('/backoffice/propostas', { replace: true })
+        navigate('/propostas', { replace: true })
       })
   }
   const pdf = () => run('pdf', () => downloadProposalPDF(saved.id))
@@ -259,9 +259,9 @@ function ProposalEditor({ id }) {
         <p className="bo__ok" role="status">
           Aceita em {formatDate(saved.decided_at)}.{' '}
           {saved.customer.school_id ? (
-            <Link to={`/backoffice/escolas/${saved.customer.school_id}/dados`}>Ajustar os módulos da escola</Link>
+            <Link to={`/escolas/${saved.customer.school_id}/dados`}>Ajustar os módulos da escola</Link>
           ) : (
-            <Link to="/backoffice/escolas/nova">Cadastrar a escola</Link>
+            <Link to="/escolas/nova">Cadastrar a escola</Link>
           )}
           {' '}com {planLabelOf(saved.terms)} e {saved.terms.teachers} professores.
         </p>
@@ -437,7 +437,7 @@ function ProposalEditor({ id }) {
           {unpriced && (
             <p className="bo__warn bo-prop__sumwarn">
               {!terms.level_price_cents ? `${levelLabel(t.package)} está sem preço` : `${FLUENCY_ADDON.label} está sem preço`} na tabela. O rascunho salva, mas só pode ser enviado com o preço definido.{' '}
-              <Link to="/backoffice/propostas?aba=precos">Abrir a tabela de preços</Link>
+              <Link to="/propostas?aba=precos">Abrir a tabela de preços</Link>
             </p>
           )}
           <div className={`bo-prop__internal${share.over ? ' bo-prop__internal--over' : ''}`}>
@@ -518,7 +518,7 @@ function Line({ term, value, strong = false }) {
 
 function BackLink() {
   return (
-    <Link to="/backoffice/propostas" className="bo-back">
+    <Link to="/propostas" className="bo-back">
       <IconChevronLeft aria-hidden="true" /> Propostas
     </Link>
   )

@@ -11,7 +11,7 @@ export const Backoffice = {
   logsIn: (user: string, pass: string) =>
     Task.where(
       `#actor entra no backoffice como ${user}`,
-      Navigate.to('/backoffice'),
+      Navigate.to('/'),
       Wait.upTo(Duration.ofSeconds(10)).until(email(), isVisible()),
       Enter.theValue(user).into(email()),
       Enter.theValue(pass).into(password()),
@@ -24,7 +24,7 @@ export const Backoffice = {
   failsToLogIn: (user: string, pass: string) =>
     Task.where(
       '#actor erra a senha do backoffice',
-      Navigate.to('/backoffice'),
+      Navigate.to('/'),
       Wait.upTo(Duration.ofSeconds(10)).until(email(), isVisible()),
       Enter.theValue(user).into(email()),
       Enter.theValue(pass).into(password()),
