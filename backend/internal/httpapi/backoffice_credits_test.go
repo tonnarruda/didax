@@ -342,6 +342,16 @@ func TestBackofficeSchoolStatement(t *testing.T) {
 	if strings.Contains(rec.Body.String(), "usd") {
 		t.Fatalf("extrato da escola traz valor em dinheiro: %s", rec.Body)
 	}
+	// O mesmo extrato em PDF, como anexo para baixar direto.
+	pdf := doJSON(h.handler, http.MethodGet, url+"/pdf", nil, nil, auth)
+	if pdf.Code != http.StatusOK || pdf.Header().Get("Content-Type") != "application/pdf" ||
+		!strings.HasPrefix(pdf.Body.String(), "%PDF") ||
+		!strings.Contains(pdf.Header().Get("Content-Disposition"), `attachment; filename="extrato-creditos-ia-sch_ext-`) {
+		t.Fatalf("PDF = %d %v", pdf.Code, pdf.Header())
+	}
+	if rec := doJSON(h.handler, http.MethodGet, url+"/pdf", nil, nil); rec.Code != http.StatusUnauthorized {
+		t.Fatalf("PDF sem token = %d", rec.Code)
+	}
 	if rec := doJSON(h.handler, http.MethodGet, url+"?period=2099-01", nil, nil, auth); rec.Code != http.StatusUnprocessableEntity && rec.Code != http.StatusBadRequest {
 		t.Fatalf("mês futuro = %d", rec.Code)
 	}

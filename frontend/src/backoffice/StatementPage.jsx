@@ -3,15 +3,15 @@ import { Link, useParams, useSearchParams } from 'react-router-dom'
 
 import Logo from '../components/Logo.jsx'
 import { IconChevronLeft, IconDownload } from '../components/icons/Icons.jsx'
-import { getSchoolStatement } from './api.js'
+import { downloadSchoolStatementPDF, getSchoolStatement } from './api.js'
 import { ROLE_LABEL, aiFeatureLabel, formatCount, formatCredits, formatDateTime, maskCNPJ } from './format.js'
 import { dayLabel, monthLong, shareOf, statementLines, statementTitle } from './statement.js'
 import './statement.css'
 
 /**
  * Extrato de créditos de IA de uma escola num mês (SPEC-018 CR-13): o
- * documento que o Didax envia à escola. A tela é a prévia; "Baixar PDF" usa a
- * impressão do navegador ("Salvar como PDF"), que imprime só o documento.
+ * documento que o Didax envia à escola. A tela é a prévia; "Baixar PDF" baixa
+ * o arquivo gerado no servidor, com o mesmo conteúdo.
  */
 export default function StatementPage() {
   const { id } = useParams()
@@ -20,6 +20,20 @@ export default function StatementPage() {
   const period = search.get('mes') ?? ''
   const [data, setData] = useState(null)
   const [error, setError] = useState('')
+  const [downloading, setDownloading] = useState(false)
+  const [downloadError, setDownloadError] = useState('')
+
+  const download = async () => {
+    setDownloading(true)
+    setDownloadError('')
+    try {
+      await downloadSchoolStatementPDF(id, data.period)
+    } catch (err) {
+      setDownloadError(err.message)
+    } finally {
+      setDownloading(false)
+    }
+  }
 
   useEffect(() => {
     let alive = true
@@ -63,23 +77,21 @@ export default function StatementPage() {
                 </option>
               ))}
             </select>
-            <button type="button" className="btn btn--primary" onClick={() => window.print()}>
-              <IconDownload aria-hidden="true" /> Baixar PDF
+            <button type="button" className="btn btn--primary" onClick={download} disabled={downloading} aria-busy={downloading}>
+              <IconDownload aria-hidden="true" /> {downloading ? 'Gerando PDF…' : 'Baixar PDF'}
             </button>
           </div>
         )}
       </div>
-      {error && (
+      {(error || downloadError) && (
         <p className="bo__alert" role="alert">
-          {error}
+          {error || `Não foi possível baixar o PDF: ${downloadError}`}
         </p>
       )}
       {!data && !error && <p className="bo__muted">Carregando…</p>}
       {data && (
         <>
-          <p className="stmt-hint">
-            Esta é a prévia do documento para enviar à escola. Em “Baixar PDF”, escolha <strong>Salvar como PDF</strong> como destino.
-          </p>
+          <p className="stmt-hint">Esta é a prévia do documento. “Baixar PDF” baixa o arquivo para enviar à escola.</p>
           <Statement data={data} />
         </>
       )}

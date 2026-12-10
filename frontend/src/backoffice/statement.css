@@ -60,7 +60,12 @@
 .stmt__brand {
   display: flex;
   flex-direction: column;
-  gap: 4px;
+  align-items: flex-start; /* sem isso o flex estica a largura do logo */
+  gap: 8px;
+}
+.stmt__brand .logo {
+  height: 28px;
+  width: auto;
 }
 .stmt__doc {
   font-weight: var(--w-semibold);
