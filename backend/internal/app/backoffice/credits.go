@@ -581,3 +581,20 @@ func (s *Service) SaveCreditWeights(ctx context.Context, base string, weights ma
 	detail := fmt.Sprintf("versão %s → %s: %s (%s)", prev.Version, t.Version, strings.Join(changes, "; "), t.Note)
 	return t, s.record(ctx, ActionCreditsWeights, "", t.Version, detail)
 }
+
+// SchoolStatement é o extrato de créditos da escola num mês, para enviar à
+// escola (CR-13): devolve também o cadastro, para o cabeçalho do documento.
+func (s *Service) SchoolStatement(ctx context.Context, schoolID, period string) (*school.School, appcredits.Statement, error) {
+	if err := s.needCredits(); err != nil {
+		return nil, appcredits.Statement{}, err
+	}
+	sc, err := s.schools.FindSchool(ctx, schoolID)
+	if err != nil {
+		return nil, appcredits.Statement{}, err
+	}
+	st, err := s.credits.Statement(ctx, schoolID, period)
+	if err != nil {
+		return nil, appcredits.Statement{}, err
+	}
+	return sc, st, nil
+}

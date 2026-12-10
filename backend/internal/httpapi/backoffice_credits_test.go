@@ -317,3 +317,35 @@ func TestBackofficeAnthropicBalanceCheck(t *testing.T) {
 		t.Errorf("auditoria sem a conferência: %s", audit)
 	}
 }
+
+// CR-13: extrato mensal da escola para enviar a ela: cabeçalho com o
+// cadastro, mês válido, nada em dinheiro; sem operador, 401.
+func TestBackofficeSchoolStatement(t *testing.T) {
+	h := newBOCreditsHarness(t)
+	auth := h.login(t)
+	if rec := doJSON(h.handler, http.MethodPost, "/v1/backoffice/schools", schoolPayload("sch_ext", "Escola Extrato", 8), nil, auth); rec.Code != http.StatusCreated {
+		t.Fatalf("criar escola = %d %s", rec.Code, rec.Body)
+	}
+	url := "/v1/backoffice/schools/sch_ext/credits/statement"
+	if rec := doJSON(h.handler, http.MethodGet, url, nil, nil); rec.Code != http.StatusUnauthorized {
+		t.Fatalf("sem token = %d", rec.Code)
+	}
+	rec := doJSON(h.handler, http.MethodGet, url, nil, nil, auth)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("extrato = %d %s", rec.Code, rec.Body)
+	}
+	body := decodeMap(t, rec)
+	sch, _ := body["school"].(map[string]any)
+	if sch["name"] != "Escola Extrato" || sch["cnpj"] == "" || body["current"] != true || body["summary"] == nil {
+		t.Fatalf("extrato = %s", rec.Body)
+	}
+	if strings.Contains(rec.Body.String(), "usd") {
+		t.Fatalf("extrato da escola traz valor em dinheiro: %s", rec.Body)
+	}
+	if rec := doJSON(h.handler, http.MethodGet, url+"?period=2099-01", nil, nil, auth); rec.Code != http.StatusUnprocessableEntity && rec.Code != http.StatusBadRequest {
+		t.Fatalf("mês futuro = %d", rec.Code)
+	}
+	if rec := doJSON(h.handler, http.MethodGet, "/v1/backoffice/schools/sch_nao_existe/credits/statement", nil, nil, auth); rec.Code != http.StatusNotFound {
+		t.Fatalf("escola inexistente = %d", rec.Code)
+	}
+}
