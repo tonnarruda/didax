@@ -2,7 +2,7 @@ import { useCallback, useEffect, useId, useState } from 'react'
 
 import { getPriceTable, savePriceTable } from './api.js'
 import { FLUENCY_ADDON, MODULE_PACKAGES, formatDateTime } from './format.js'
-import { AI_SHARE_LIMIT_PCT, centsInput, parseBRL, tableAIShare } from './proposals.js'
+import { AI_SHARE_LIMIT_PCT, centsInput, creditCost, formatBRL, formatBRLFine, parseBRL, tableAIShare } from './proposals.js'
 
 function formFrom(t) {
   return {
@@ -48,6 +48,7 @@ export default function PriceTableTab() {
 
   const credits = Number(form.credits) || 0
   const rate = parseBRL(form.rate)
+  const cost = creditCost(credits, rate)
   const share = (text) => {
     const pct = tableAIShare(parseBRL(text), credits, Number.isNaN(rate) ? 0 : rate)
     if (pct === null || Number.isNaN(pct)) return 'Sem preço: a proposta por professor não pode ser enviada.'
@@ -141,6 +142,21 @@ export default function PriceTableTab() {
             </span>
           </div>
           {money('rate', 'Câmbio de referência (por US$)', form.rate, (v) => setForm((f) => ({ ...f, rate: v })), 'Só para estimar o custo da IA. Não aparece para a escola.')}
+          <div className="bo__wide bo-prop__cost" aria-live="polite">
+            {cost ? (
+              <>
+                <span>
+                  <strong>{formatBRLFine(cost.perCredit)}</strong> por crédito
+                </span>
+                <span>
+                  <strong>{formatBRL(cost.perTeacher)}</strong> por professor/mês com {credits.toLocaleString('pt-BR')} {credits === 1 ? 'crédito' : 'créditos'} usados
+                </span>
+                <span className="bo-prop__costnote">Custo da IA para o Didax: US$ 0,02 por crédito × câmbio. Não aparece para a escola.</span>
+              </>
+            ) : (
+              <span className="bo-prop__costnote">Informe o câmbio para ver o custo por crédito.</span>
+            )}
+          </div>
         </div>
       </fieldset>
       <div className="bo__formactions bo-prop__tableactions">

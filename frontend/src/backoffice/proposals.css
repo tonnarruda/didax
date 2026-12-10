@@ -192,6 +192,27 @@ fieldset:disabled .bo-segmented__item {
 .bo-prop__hint--warn {
   color: #b45309;
 }
+.bo-prop__cost {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 16px;
+  padding: 12px;
+  border-radius: var(--r-md);
+  background: var(--border-soft);
+  font-size: 14px;
+  color: var(--text);
+}
+.bo-prop__cost strong {
+  font-weight: var(--w-semibold);
+  color: var(--text-strong);
+  font-variant-numeric: tabular-nums;
+}
+.bo-prop__costnote {
+  flex-basis: 100%;
+  font-size: 12px;
+  color: var(--text-muted);
+}
 .bo-prop__tableactions {
   align-items: center;
   flex-wrap: wrap;
