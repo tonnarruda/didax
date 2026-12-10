@@ -27,6 +27,9 @@ import (
 // 1.020 alunos, 12 disciplinas, 4 bimestres, prova de 8 questões e trabalho
 // de 1 (97.920 correções, 538.560 fatos).
 func TestDiagnosisPerformancePilotSchool(t *testing.T) {
+	if raceEnabled {
+		t.Skip("teste de carga: medido sem -race, no passo próprio do CI")
+	}
 	if testing.Short() {
 		t.Skip("teste de carga")
 	}

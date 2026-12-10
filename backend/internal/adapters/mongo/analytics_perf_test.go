@@ -23,6 +23,9 @@ import (
 // avaliações por turma no ano, 60 mil envios). O painel da escola tem que
 // responder em menos de 3 s no p95, no período atual e no ano todo.
 func TestAnalyticsPerformance1500Students(t *testing.T) {
+	if raceEnabled {
+		t.Skip("teste de carga: medido sem -race, no passo próprio do CI")
+	}
 	if testing.Short() {
 		t.Skip("teste de carga")
 	}

@@ -25,6 +25,9 @@ import (
 // ocupava 159 MB de dados e 33 MB de índices e lia a turma em 56 ms (p95);
 // a leitura direta, 5 MB de índices e 25 ms. Por isso a coleção saiu.
 func TestSkillFactsPerformancePilotSchool(t *testing.T) {
+	if raceEnabled {
+		t.Skip("teste de carga: medido sem -race, no passo próprio do CI")
+	}
 	if testing.Short() {
 		t.Skip("teste de carga")
 	}

@@ -57,6 +57,20 @@ jobs:
           MONGO_URI: mongodb://localhost:27017
         run: go test -race -count=1 ./...
 
+      # Testes de carga (metas de tempo dos painéis, F1-08): com -race o
+      # detector deixa o código de 5 a 20 vezes mais lento, então eles pulam no
+      # passo acima e rodam aqui, sem -race. Continuam barrando o PR, e o passo
+      # falha se tiverem sido pulados.
+      - name: Testes de carga (sem -race)
+        env:
+          MONGO_URI: mongodb://localhost:27017
+        run: |
+          out=$(go test -count=1 -v -run 'Performance' ./internal/adapters/mongo/) || { echo "$out" | grep -E 'perf_test|--- |FAIL'; exit 1; }
+          echo "$out" | grep -E 'perf_test|--- ' || true
+          for t in TestSkillFactsPerformancePilotSchool TestAnalyticsPerformance1500Students TestDiagnosisPerformancePilotSchool; do
+            echo "$out" | grep -q -- "--- PASS: $t" || { echo "$t não rodou ou não passou"; exit 1; }
+          done
+
       # Os testes de integração pulam sem MONGO_URI. Se o service falhar em
       # silêncio, a suíte "passa" sem testar o Mongo: este passo impede isso.
       - name: Integração do Mongo executou de verdade
