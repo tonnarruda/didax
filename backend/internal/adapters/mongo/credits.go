@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"maps"
 	"time"
 
 	"go.mongodb.org/mongo-driver/bson"
@@ -420,8 +421,12 @@ type teacherCapsDoc struct {
 	ID     string                     `bson:"_id"`
 	Caps   map[string]int             `bson:"caps"`
 	Extras map[string]teacherExtraDoc `bson:"extras"`
-	// Members: professores que dividem a franquia; ausente = escola anterior à regra.
+	// Members: professores que dividiam a franquia na regra antiga.
 	Members *[]string `bson:"members,omitempty"`
+	// Allocations: liberação mensal por professor; ausente = escola ainda na
+	// cota automática, a migrar na primeira leitura.
+	Allocations map[string]int `bson:"allocations,omitempty"`
+	AllocRev    int            `bson:"alloc_rev,omitempty"`
 	// Transfers: período → professor → saldo das transferências do mês.
 	Transfers map[string]map[string]int `bson:"transfers,omitempty"`
 	UpdatedBy string                    `bson:"updated_by,omitempty"`
@@ -432,7 +437,7 @@ type teacherCapsDoc struct {
 func (r *Repo) TeacherCaps(ctx context.Context, tenantID string) (credits.TeacherCaps, error) {
 	var d teacherCapsDoc
 	err := r.teacherCaps.FindOne(ctx, bson.M{"_id": tenantID}).Decode(&d)
-	out := credits.TeacherCaps{Overrides: map[string]credits.CapOverride{}, Extras: map[string]credits.Extra{}}
+	out := credits.TeacherCaps{Overrides: map[string]credits.CapOverride{}, Extras: map[string]credits.Extra{}, Allocations: map[string]int{}}
 	if errors.Is(err, mongo.ErrNoDocuments) {
 		return out, nil
 	}
@@ -449,6 +454,11 @@ func (r *Repo) TeacherCaps(ctx context.Context, tenantID string) (credits.Teache
 		out.Extras[user] = credits.Extra{Period: e.Period, Credits: e.Credits}
 	}
 	out.Transfers = d.Transfers
+	if d.Allocations != nil {
+		out.AllocationsSet = true
+		maps.Copy(out.Allocations, d.Allocations)
+	}
+	out.AllocRev = d.AllocRev
 	if d.Members != nil {
 		out.MembersSet = true
 		out.Members = make(map[string]bool, len(*d.Members))
@@ -459,16 +469,16 @@ func (r *Repo) TeacherCaps(ctx context.Context, tenantID string) (credits.Teache
 	return out, nil
 }
 
-// InitTeacherMembers grava a lista de quem divide a franquia só se ela não
-// existe. Com o documento já criado e a lista gravada, o upsert colide com o
-// _id e a chave duplicada quer dizer "já inicializada".
-func (r *Repo) InitTeacherMembers(ctx context.Context, tenantID string, userIDs []string) error {
-	if userIDs == nil {
-		userIDs = []string{}
+// InitTeacherAllocations grava as liberações migradas só se a escola ainda
+// não tem nenhuma. Com o documento já criado e as liberações gravadas, o
+// upsert colide com o _id e a chave duplicada quer dizer "já migrada".
+func (r *Repo) InitTeacherAllocations(ctx context.Context, tenantID string, alloc map[string]int) error {
+	if alloc == nil {
+		alloc = map[string]int{}
 	}
 	_, err := r.teacherCaps.UpdateOne(ctx,
-		bson.M{"_id": tenantID, "members": bson.M{"$exists": false}},
-		bson.M{"$set": bson.M{"members": userIDs}},
+		bson.M{"_id": tenantID, "allocations": bson.M{"$exists": false}},
+		bson.M{"$set": bson.M{"allocations": alloc}},
 		options.Update().SetUpsert(true))
 	if mongo.IsDuplicateKeyError(err) {
 		return nil
@@ -476,29 +486,22 @@ func (r *Repo) InitTeacherMembers(ctx context.Context, tenantID string, userIDs 
 	return err
 }
 
-// SetTeacherMember põe ou tira o professor da divisão da franquia.
-func (r *Repo) SetTeacherMember(ctx context.Context, tenantID, userID string, in bool, by string, at time.Time) error {
-	op := "$addToSet"
-	if !in {
-		op = "$pull"
+// SetTeacherAllocations grava as liberações de alloc num único update,
+// condicionado à revisão lida: duas gravações simultâneas não passam as duas.
+func (r *Repo) SetTeacherAllocations(ctx context.Context, tenantID string, alloc map[string]int, rev int, by string, at time.Time) (bool, error) {
+	set := bson.M{"updated_by": by, "updated_at": at}
+	for id, v := range alloc {
+		set["allocations."+id] = v
 	}
-	_, err := r.teacherCaps.UpdateOne(ctx, bson.M{"_id": tenantID},
-		bson.M{op: bson.M{"members": userID}, "$set": bson.M{"updated_by": by, "updated_at": at}},
-		options.Update().SetUpsert(true))
-	return err
-}
-
-// SetTeacherExtra grava ou remove o crédito extra de um professor no mês.
-func (r *Repo) SetTeacherExtra(ctx context.Context, tenantID, userID string, extra *credits.Extra, by string, at time.Time) error {
-	field := "extras." + userID
-	update := bson.M{"$set": bson.M{"updated_by": by, "updated_at": at}}
-	if extra == nil {
-		update["$unset"] = bson.M{field: ""}
-	} else {
-		update["$set"].(bson.M)[field] = teacherExtraDoc{Period: extra.Period, Credits: extra.Credits}
+	filter := bson.M{"_id": tenantID, "alloc_rev": rev}
+	if rev == 0 {
+		filter["alloc_rev"] = bson.M{"$in": bson.A{0, nil}}
 	}
-	_, err := r.teacherCaps.UpdateOne(ctx, bson.M{"_id": tenantID}, update, options.Update().SetUpsert(true))
-	return err
+	res, err := r.teacherCaps.UpdateOne(ctx, filter, bson.M{"$set": set, "$inc": bson.M{"alloc_rev": 1}})
+	if err != nil {
+		return false, err
+	}
+	return res.MatchedCount == 1, nil
 }
 
 // transferLogDoc é uma transferência no histórico do documento da escola.
@@ -553,19 +556,6 @@ func (r *Repo) TeacherTransfers(ctx context.Context, tenantID string, limit int)
 		out = append(out, credits.Transfer{Period: l.Period, From: l.From, To: l.To, Credits: l.Credits, By: l.By, At: l.At.UTC()})
 	}
 	return out, nil
-}
-
-// SetTeacherCap grava ou remove a exceção de um professor.
-func (r *Repo) SetTeacherCap(ctx context.Context, tenantID, userID string, override *credits.CapOverride, by string, at time.Time) error {
-	field := "caps." + userID
-	update := bson.M{"$set": bson.M{"updated_by": by, "updated_at": at}}
-	if override == nil {
-		update["$unset"] = bson.M{field: ""}
-	} else {
-		update["$set"].(bson.M)[field] = override.Value
-	}
-	_, err := r.teacherCaps.UpdateOne(ctx, bson.M{"_id": tenantID}, update, options.Update().SetUpsert(true))
-	return err
 }
 
 func userPeriodID(tenantID, period, userID string) string {

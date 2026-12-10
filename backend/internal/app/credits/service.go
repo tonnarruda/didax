@@ -178,9 +178,9 @@ func (s *Service) Reserve(ctx context.Context, in ReserveInput) (Reservation, er
 // extrato (CR-06, CR-18).
 func (s *Service) charge(ctx context.Context, res Reservation, monthly int, mode school.CreditsMode, period credits.PeriodState, now time.Time) (Reservation, error) {
 	var err error
-	// Teto do professor antes da franquia (CR-18): cota automática (ou limite
-	// menor) mais o extra do mês. O que passa da base sai só dos pacotes, para
-	// o extra de um professor não comer a cota dos outros.
+	// Teto do professor antes da franquia (CR-18): a liberação mensal mais as
+	// transferências do mês (e o extra antigo, se ainda vale neste mês). O
+	// extra antigo sai só dos pacotes, para não comer o liberado dos outros.
 	packagesOnly := false
 	if s.caps != nil && res.UserID != "" {
 		tc, err := s.teacherCap(ctx, res.TenantID, res.UserID, monthly, res.Period)
@@ -197,9 +197,10 @@ func (s *Service) charge(ctx context.Context, res Reservation, monthly int, mode
 				return Reservation{}, s.teacherRefusal(ctx, res.TenantID, res.Period, res.UserID, *limit, res.Credits)
 			}
 			res.UserCounted = true
-			// A parte da ação que passa da base sai dos pacotes; como a ação
-			// sai inteira de uma origem, basta passar da base para ir aos pacotes.
-			packagesOnly = limit != nil && used > tc.Franchise()
+			// A parte da ação que passa da liberação vem do extra antigo, que
+			// sai dos pacotes; como a ação sai inteira de uma origem, basta
+			// passar da liberação para ir aos pacotes.
+			packagesOnly = limit != nil && tc.Extra > 0 && used > tc.Franchise()
 		}
 	}
 
@@ -472,11 +473,11 @@ func (s *Service) reservationFrom(e credits.Entry) Reservation {
 	}
 }
 
-// teacherCaps lê os tetos da escola. Na primeira leitura depois da regra de
-// divisão, grava os professores ativos de hoje como a turma que divide a
-// franquia: ninguém que já estava perde crédito, e quem entrar depois fica
-// fora até a coordenação liberar.
-func (s *Service) teacherCaps(ctx context.Context, tenantID string) (credits.TeacherCaps, []string, error) {
+// teacherCaps lê as liberações da escola. Na primeira leitura depois da
+// regra de liberação explícita, grava a cota automática de hoje como a
+// liberação de cada professor que dividia a franquia: ninguém ganha nem perde
+// crédito na troca, e quem estava aguardando continua sem liberação.
+func (s *Service) teacherCaps(ctx context.Context, tenantID string, monthly int) (credits.TeacherCaps, []string, error) {
 	ids, err := s.teachers.ActiveTeacherIDs(ctx, tenantID)
 	if err != nil {
 		return credits.TeacherCaps{}, nil, err
@@ -485,25 +486,14 @@ func (s *Service) teacherCaps(ctx context.Context, tenantID string) (credits.Tea
 		return credits.TeacherCaps{}, ids, nil
 	}
 	caps, err := s.caps.TeacherCaps(ctx, tenantID)
-	if err != nil || caps.MembersSet {
+	if err != nil || caps.AllocationsSet {
 		return caps, ids, err
 	}
-	if err := s.caps.InitTeacherMembers(ctx, tenantID, ids); err != nil {
+	if err := s.caps.InitTeacherAllocations(ctx, tenantID, caps.MigrateAllocations(monthly, ids)); err != nil {
 		return credits.TeacherCaps{}, nil, err
 	}
 	caps, err = s.caps.TeacherCaps(ctx, tenantID)
 	return caps, ids, err
-}
-
-// quota calcula a cota automática da escola: franquia ÷ professores ativos
-// que dividem a franquia.
-func (s *Service) quota(ctx context.Context, tenantID string, monthly int) (quota, teachers int, caps credits.TeacherCaps, err error) {
-	caps, ids, err := s.teacherCaps(ctx, tenantID)
-	if err != nil {
-		return 0, 0, caps, err
-	}
-	n := caps.SplitCount(ids)
-	return credits.Quota(monthly, n), n, caps, nil
 }
 
 // teacherCap devolve o teto do professor no período, ou nil se o usuário não
@@ -516,20 +506,19 @@ func (s *Service) teacherCap(ctx context.Context, tenantID, userID string, month
 	if err != nil || u.TenantID != tenantID || u.Role != lessonplan.RoleProfessor {
 		return nil, nil
 	}
-	q, _, caps, err := s.quota(ctx, tenantID, monthly)
+	caps, _, err := s.teacherCaps(ctx, tenantID, monthly)
 	if err != nil {
 		return nil, err
 	}
-	tc := caps.For(userID, q, period)
+	tc := caps.For(userID, period)
 	return &tc, nil
 }
 
-// enforcedLimit é o teto que bloqueia. No modo ativo, sempre base + extra. No
-// modo sombra a cota automática só registra (ela vem da cobrança, que não
-// bloqueia); o limite menor da coordenação bloqueia nos dois modos.
+// enforcedLimit é o teto que bloqueia: no modo ativo, a liberação com as
+// transferências do mês. No modo sombra (piloto) a cobrança só registra, e a
+// liberação também: ninguém é bloqueado.
 func enforcedLimit(tc credits.TeacherCap, mode school.CreditsMode) *int {
-	// Fora da divisão, a base zero também é cobrança: no piloto só registra.
-	if mode != school.CreditsActive && tc.Source != credits.CapSourceIndividual {
+	if mode != school.CreditsActive {
 		return nil
 	}
 	t := tc.Total()
@@ -538,11 +527,11 @@ func enforcedLimit(tc credits.TeacherCap, mode school.CreditsMode) *int {
 
 // TeacherStatus é a situação do professor contra o próprio teto (CR-18).
 type TeacherStatus struct {
-	Cap     *int // teto que bloqueia (base + extra); nil = não bloqueia (sombra)
+	Cap     *int // teto que bloqueia (liberação + transferências); nil = não bloqueia (sombra)
 	Source  string
-	Base    int // cota automática ou limite menor
+	Base    int // liberação mensal
 	Moved   int // saldo das transferências do mês (+ recebeu, − enviou)
-	Extra   int // crédito extra do mês, gasto dos pacotes
+	Extra   int // crédito extra antigo ainda valendo no mês
 	Used    int
 	Blocked bool
 }
@@ -571,13 +560,6 @@ func (s *Service) TeacherStatus(ctx context.Context, tenantID, userID string) (T
 		Blocked: limit != nil && used >= *limit}, nil
 }
 
-// Modos do teto de um professor.
-const (
-	CapModeAuto    = "automatico" // entra (ou volta) na divisão, com a cota automática
-	CapModeValue   = "valor"      // entra na divisão com um limite menor que a cota
-	CapModePending = "aguardando" // fora da divisão: cota zero, só crédito extra
-)
-
 // teacherOf confere que userID é professor da escola.
 func (s *Service) teacherOf(ctx context.Context, tenantID, userID string) error {
 	if s.caps == nil || s.users == nil {
@@ -594,85 +576,87 @@ func (s *Service) teacherOf(ctx context.Context, tenantID, userID string) error 
 	return nil
 }
 
-// SetTeacherCap define o teto de um professor (CR-18). automatico e valor
-// põem o professor na divisão da franquia: é assim que a coordenação libera a
-// cota de quem entrou depois, sabendo que a cota de todos é redividida.
-// aguardando tira o professor da divisão.
-func (s *Service) SetTeacherCap(ctx context.Context, tenantID, by, userID, mode string, value int) error {
-	if err := s.teacherOf(ctx, tenantID, userID); err != nil {
-		return err
+// maxAllocationsPerCall é quantos professores uma liberação em lote grava.
+const maxAllocationsPerCall = 500
+
+// SetAllocations grava a liberação mensal de um ou mais professores (CR-18).
+// O valor vale todo mês até a coordenação mudar. A soma do que está liberado
+// para os professores ativos não passa do saldo da escola (franquia mais
+// pacotes válidos); se já passa (a franquia caiu), só se aceita reduzir.
+func (s *Service) SetAllocations(ctx context.Context, tenantID, by string, alloc map[string]int) error {
+	if len(alloc) == 0 {
+		return lessonplan.Invalid("escolha pelo menos um professor",
+			lessonplan.FieldError{Field: "items", Reason: "empty"})
+	}
+	if len(alloc) > maxAllocationsPerCall {
+		return lessonplan.Invalid(fmt.Sprintf("libere para no máximo %d professores de uma vez", maxAllocationsPerCall),
+			lessonplan.FieldError{Field: "items", Reason: "too_many"})
+	}
+	for id, v := range alloc {
+		if err := s.teacherOf(ctx, tenantID, id); err != nil {
+			return err
+		}
+		if err := credits.ValidCap(v); err != nil {
+			return err
+		}
 	}
 	sch, err := s.schools.FindSchool(ctx, tenantID)
 	if err != nil {
 		return err
 	}
 	monthly, _ := sch.Credits()
-	// Também inicializa a lista de quem divide a franquia antes de mexer nela.
-	q, n, caps, err := s.quota(ctx, tenantID, monthly)
+	caps, ids, err := s.teacherCaps(ctx, tenantID, monthly)
 	if err != nil {
 		return err
 	}
-	now := s.clock.Now()
-	var override *credits.CapOverride
-	switch mode {
-	case CapModePending:
-		if err := s.caps.SetTeacherCap(ctx, tenantID, userID, nil, by, now); err != nil {
-			return err
+	for id := range alloc {
+		if !slices.Contains(ids, id) {
+			return lessonplan.Invalid("só professores ativos recebem créditos",
+				lessonplan.FieldError{Field: "user_id", Reason: "inactive"})
 		}
-		return s.caps.SetTeacherMember(ctx, tenantID, userID, false, by, now)
-	case CapModeAuto:
-	case CapModeValue:
-		if err := credits.ValidCap(value); err != nil {
-			return err
-		}
-		// Quem ainda não divide a franquia entra nela: a cota dele é a que
-		// fica depois de redividir.
-		if !caps.InSplit(userID) {
-			q = credits.Quota(monthly, n+1)
-		}
-		if value > q {
-			return lessonplan.Invalid(fmt.Sprintf("o limite não pode passar da cota automática de %d créditos; para dar mais, libere crédito extra", q),
-				lessonplan.FieldError{Field: "cap", Reason: "above_quota"})
-		}
-		override = &credits.CapOverride{Value: value}
-	default:
-		return lessonplan.Invalid("modo do teto inválido: use automatico, valor ou aguardando",
-			lessonplan.FieldError{Field: "mode", Reason: "invalid"})
-	}
-	if err := s.caps.SetTeacherCap(ctx, tenantID, userID, override, by, now); err != nil {
-		return err
-	}
-	return s.caps.SetTeacherMember(ctx, tenantID, userID, true, by, now)
-}
-
-// SetTeacherExtra libera crédito extra para o professor no mês corrente, gasto
-// só dos pacotes da escola (CR-18). Zero remove. Não reserva o pacote: o
-// extra é teto, e o pacote pode acabar antes se outros também o usarem.
-func (s *Service) SetTeacherExtra(ctx context.Context, tenantID, by, userID string, amount int) error {
-	if err := s.teacherOf(ctx, tenantID, userID); err != nil {
-		return err
-	}
-	if err := credits.ValidCap(amount); err != nil {
-		return err
-	}
-	now := s.clock.Now()
-	if amount == 0 {
-		return s.caps.SetTeacherExtra(ctx, tenantID, userID, nil, by, now)
 	}
 	grants, err := s.store.ListCreditGrants(ctx, tenantID)
 	if err != nil {
 		return err
 	}
-	if avail := packagesAvailable(grants, now); amount > avail {
-		return lessonplan.Invalid(fmt.Sprintf("a escola tem %d créditos em pacotes extras; peça ao Didax um pacote para liberar mais", avail),
-			lessonplan.FieldError{Field: "credits", Reason: "above_packages"})
+	now := s.clock.Now()
+	pool := monthly + packagesAvailable(grants, now)
+	before := caps.Allocated(ids)
+	after := before
+	for id, v := range alloc {
+		after += v - caps.Allocations[id]
 	}
-	return s.caps.SetTeacherExtra(ctx, tenantID, userID, &credits.Extra{Period: credits.Period(now), Credits: amount}, by, now)
+	if after > pool && after > before {
+		requested := 0
+		for _, v := range alloc {
+			requested += v
+		}
+		free := max(pool-(before-sumOf(caps.Allocations, alloc)), 0)
+		return lessonplan.Invalid(fmt.Sprintf("sobram %d créditos por mês para liberar a estes professores e a liberação pede %d; reduza o valor ou peça um pacote ao Didax", free, requested),
+			lessonplan.FieldError{Field: "credits", Reason: "above_pool"})
+	}
+	ok, err := s.caps.SetTeacherAllocations(ctx, tenantID, alloc, caps.AllocRev, by, now)
+	if err != nil {
+		return err
+	}
+	if !ok {
+		return lessonplan.Conflict("os créditos dos professores mudaram enquanto você liberava; confira e tente de novo")
+	}
+	return nil
 }
 
-// TransferTeacherCredits passa amount créditos da cota de from para to, só
-// no mês corrente (CR-19). Sai da parte de franquia que from ainda não gastou:
-// o extra dos pacotes não se transfere. A franquia da escola não muda.
+// sumOf soma o que estava liberado para os professores de alloc.
+func sumOf(current, alloc map[string]int) int {
+	n := 0
+	for id := range alloc {
+		n += current[id]
+	}
+	return n
+}
+
+// TransferTeacherCredits passa amount créditos de from para to, só no mês
+// corrente (CR-19). Sai do que from tem liberado e ainda não gastou (o extra
+// antigo não se transfere). A liberação mensal de ninguém muda.
 func (s *Service) TransferTeacherCredits(ctx context.Context, tenantID, by, from, to string, amount int) error {
 	if from == to {
 		return lessonplan.Invalid("escolha professores diferentes para a transferência",
@@ -692,11 +676,10 @@ func (s *Service) TransferTeacherCredits(ctx context.Context, tenantID, by, from
 		return err
 	}
 	monthly, _ := sch.Credits()
-	caps, ids, err := s.teacherCaps(ctx, tenantID)
+	caps, ids, err := s.teacherCaps(ctx, tenantID, monthly)
 	if err != nil {
 		return err
 	}
-	q := credits.Quota(monthly, caps.SplitCount(ids))
 	if !slices.Contains(ids, from) || !slices.Contains(ids, to) {
 		return lessonplan.Invalid("só professores ativos participam de transferência",
 			lessonplan.FieldError{Field: "user_id", Reason: "inactive"})
@@ -707,9 +690,9 @@ func (s *Service) TransferTeacherCredits(ctx context.Context, tenantID, by, from
 	if err != nil {
 		return err
 	}
-	tc := caps.For(from, q, period)
+	tc := caps.For(from, period)
 	if free := max(tc.Franchise()-used, 0); amount > free {
-		return lessonplan.Invalid(fmt.Sprintf("o professor tem só %d créditos da cota sem uso neste mês", free),
+		return lessonplan.Invalid(fmt.Sprintf("o professor tem só %d créditos liberados sem uso neste mês", free),
 			lessonplan.FieldError{Field: "credits", Reason: "above_unused"})
 	}
 	ok, err := s.caps.TransferTeacherCredits(ctx, tenantID, credits.Transfer{
@@ -802,11 +785,11 @@ type TeacherUsage struct {
 	Credits     int
 	PrevCredits int
 	ByFeature   []FeatureUsage
-	Cap         int    // base: cota automática ou limite menor (CR-18)
-	CapSource   string // automatico, individual ou aguardando
+	Cap         int    // liberação mensal (CR-18)
+	CapSource   string // liberado ou aguardando
 	Moved       int    // saldo das transferências do mês (+ recebeu, − enviou)
-	Extra       int    // crédito extra do mês, gasto dos pacotes
-	CapReached  bool   // atingiu base + extra num teto que bloqueia
+	Extra       int    // crédito extra antigo ainda valendo no mês
+	CapReached  bool   // atingiu o teto do mês num teto que bloqueia
 }
 
 // StaffUsage é o consumo de quem não é professor (coordenação, administração)
@@ -829,11 +812,12 @@ type MonthUsage struct {
 	ByTeacher []TeacherUsage
 	// Staff traz coordenação, administração e usuários removidos com consumo no mês.
 	Staff []StaffUsage
-	// Quota é a cota automática por professor: franquia ÷ ActiveTeachers (CR-18).
-	// ActiveTeachers conta só os ativos que dividem a franquia.
-	Quota          int
+	// Pool é o que a escola tem por mês para liberar: franquia mais pacotes
+	// válidos. Allocated é a soma liberada aos professores ativos (CR-18).
+	Pool           int
+	Allocated      int
 	ActiveTeachers int
-	// PackagesAvailable é o saldo dos pacotes válidos, de onde sai o extra.
+	// PackagesAvailable é o saldo dos pacotes válidos, parte do Pool.
 	PackagesAvailable int
 }
 
@@ -967,11 +951,12 @@ func (s *Service) usage(ctx context.Context, tenantID string, shownNames bool) (
 		return out.ByUser[i].UserID < out.ByUser[j].UserID
 	})
 
-	var caps credits.TeacherCaps
-	if out.Quota, out.ActiveTeachers, caps, err = s.quota(ctx, tenantID, b.Allowance); err != nil {
+	caps, ids, err := s.teacherCaps(ctx, tenantID, b.Allowance)
+	if err != nil {
 		return MonthUsage{}, err
 	}
 	out.PackagesAvailable = packagesAvailable(b.Grants, s.clock.Now())
+	out.Pool, out.Allocated, out.ActiveTeachers = b.Allowance+out.PackagesAvailable, caps.Allocated(ids), len(ids)
 	for id, p := range people {
 		if p.role != lessonplan.RoleProfessor {
 			continue
@@ -984,7 +969,7 @@ func (s *Service) usage(ctx context.Context, tenantID string, shownNames bool) (
 			ByFeature: sortFeatures(userFeatures[id]),
 		}
 		if s.caps != nil {
-			tc := caps.For(id, out.Quota, b.Period)
+			tc := caps.For(id, b.Period)
 			tu.Cap, tu.CapSource, tu.Moved, tu.Extra = tc.Base, tc.Source, tc.Moved, tc.Extra
 			limit := enforcedLimit(tc, b.Mode)
 			tu.CapReached = limit != nil && tu.Credits >= *limit

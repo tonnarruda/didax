@@ -282,20 +282,16 @@ func TestTeacherCapsMongo(t *testing.T) {
 	if err != nil || len(empty.Overrides) != 0 || len(empty.Extras) != 0 {
 		t.Fatalf("sem configuração = %+v %v", empty, err)
 	}
-	_ = repo.SetTeacherCap(ctx, tenant, "u1", &credits.CapOverride{Value: 20}, "usr_coord", t0)
-	_ = repo.SetTeacherCap(ctx, tenant, "u3", &credits.CapOverride{Value: 1}, "usr_coord", t0)
-	_ = repo.SetTeacherCap(ctx, tenant, "u3", nil, "usr_coord", t0) // volta à cota
-	_ = repo.SetTeacherExtra(ctx, tenant, "u1", &credits.Extra{Period: "2026-11", Credits: 30}, "usr_coord", t0)
-	_ = repo.SetTeacherExtra(ctx, tenant, "u2", &credits.Extra{Period: "2026-11", Credits: 5}, "usr_coord", t0)
-	_ = repo.SetTeacherExtra(ctx, tenant, "u2", nil, "usr_coord", t0)
-	// Documento do modelo antigo: "sem limite" (-1) e default_cap são ignorados.
+	// Documento da regra antiga: limites, extras, "sem limite" (-1) e
+	// default_cap; os dois últimos são ignorados.
 	client, db, err := mongoadapter.Connect(ctx, os.Getenv("MONGO_URI"), "didax_test_"+t.Name())
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer client.Disconnect(ctx)
-	if _, err := db.Collection(mongoadapter.CollTeacherCaps).UpdateOne(ctx, bson.M{"_id": tenant},
-		bson.M{"$set": bson.M{"caps.u_old": -1, "default_cap": 8}}); err != nil {
+	if _, err := db.Collection(mongoadapter.CollTeacherCaps).InsertOne(ctx, bson.M{"_id": tenant,
+		"caps": bson.M{"u1": 20, "u_old": -1}, "default_cap": 8, "updated_by": "usr_coord", "updated_at": t0,
+		"extras": bson.M{"u1": bson.M{"period": "2026-11", "credits": 30}}}); err != nil {
 		t.Fatal(err)
 	}
 	c, _ := repo.TeacherCaps(ctx, tenant)
@@ -399,46 +395,54 @@ func TestBlockUsesMongo(t *testing.T) {
 	}
 }
 
-// Professor novo não entra sozinho na divisão da franquia: a lista é gravada
-// uma vez (escola anterior à regra), não é sobrescrita depois, e a coordenação
-// põe ou tira professor; limites e extras convivem no mesmo documento.
-func TestTeacherMembersMongo(t *testing.T) {
+// CR-18: a migração grava as liberações uma vez só (não sobrescreve), e a
+// gravação da coordenação é condicionada à revisão lida.
+func TestTeacherAllocationsMongo(t *testing.T) {
 	repo := setup(t)
 	ctx := context.Background()
 	got, err := repo.TeacherCaps(ctx, tenant)
-	if err != nil || got.MembersSet {
+	if err != nil || got.AllocationsSet || got.MembersSet {
 		t.Fatalf("sem documento = %+v %v", got, err)
 	}
-	if err := repo.SetTeacherCap(ctx, tenant, "u_a", &credits.CapOverride{Value: 7}, "x", t0); err != nil {
+	// Documento da regra antiga com a lista de quem dividia: a migração grava.
+	client, db, err := mongoadapter.Connect(ctx, os.Getenv("MONGO_URI"), "didax_test_"+t.Name())
+	if err != nil {
 		t.Fatal(err)
 	}
-	// Documento já existe sem a lista: grava.
-	if err := repo.InitTeacherMembers(ctx, tenant, []string{"u_a", "u_b"}); err != nil {
-		t.Fatal(err)
-	}
-	// Segunda inicialização não sobrescreve.
-	if err := repo.InitTeacherMembers(ctx, tenant, []string{"u_a", "u_b", "u_novo"}); err != nil {
-		t.Fatal(err)
-	}
-	got, _ = repo.TeacherCaps(ctx, tenant)
-	if !got.MembersSet || len(got.Members) != 2 || !got.InSplit("u_a") || got.InSplit("u_novo") || got.Overrides["u_a"].Value != 7 {
-		t.Fatalf("depois de inicializar = %+v", got)
-	}
-	if err := repo.SetTeacherMember(ctx, tenant, "u_novo", true, "x", t0); err != nil {
-		t.Fatal(err)
-	}
-	if err := repo.SetTeacherMember(ctx, tenant, "u_b", false, "x", t0); err != nil {
+	defer client.Disconnect(ctx)
+	if _, err := db.Collection(mongoadapter.CollTeacherCaps).InsertOne(ctx, bson.M{"_id": tenant, "members": bson.A{"u_a", "u_b"}}); err != nil {
 		t.Fatal(err)
 	}
 	got, _ = repo.TeacherCaps(ctx, tenant)
-	if !got.InSplit("u_novo") || got.InSplit("u_b") || got.SplitCount([]string{"u_a", "u_b", "u_novo"}) != 2 {
-		t.Fatalf("depois de liberar/tirar = %+v", got.Members)
+	if !got.MembersSet || !got.Members["u_a"] || got.AllocationsSet {
+		t.Fatalf("regra antiga = %+v", got)
 	}
-	// Escola sem documento nenhum e sem professor: lista vazia, mas gravada.
-	if err := repo.InitTeacherMembers(ctx, "sch_vazia", nil); err != nil {
+	if err := repo.InitTeacherAllocations(ctx, tenant, map[string]int{"u_a": 50, "u_b": 50}); err != nil {
 		t.Fatal(err)
 	}
-	if got, _ := repo.TeacherCaps(ctx, "sch_vazia"); !got.MembersSet || len(got.Members) != 0 {
+	if err := repo.InitTeacherAllocations(ctx, tenant, map[string]int{"u_a": 1}); err != nil {
+		t.Fatal(err)
+	}
+	got, _ = repo.TeacherCaps(ctx, tenant)
+	if !got.AllocationsSet || got.Allocations["u_a"] != 50 || got.Allocations["u_b"] != 50 || got.AllocRev != 0 {
+		t.Fatalf("depois de migrar = %+v", got)
+	}
+	// Gravação condicionada à revisão.
+	if ok, err := repo.SetTeacherAllocations(ctx, tenant, map[string]int{"u_a": 30, "u_novo": 20}, 0, "x", t0); !ok || err != nil {
+		t.Fatalf("primeira gravação = %v %v", ok, err)
+	}
+	if ok, err := repo.SetTeacherAllocations(ctx, tenant, map[string]int{"u_a": 99}, 0, "x", t0); ok || err != nil {
+		t.Fatalf("gravação com revisão velha = %v %v", ok, err)
+	}
+	got, _ = repo.TeacherCaps(ctx, tenant)
+	if got.Allocations["u_a"] != 30 || got.Allocations["u_b"] != 50 || got.Allocations["u_novo"] != 20 || got.AllocRev != 1 || got.UpdatedBy != "x" {
+		t.Fatalf("depois de gravar = %+v", got)
+	}
+	// Escola sem documento nem professor: liberações vazias, mas gravadas.
+	if err := repo.InitTeacherAllocations(ctx, "sch_vazia", nil); err != nil {
+		t.Fatal(err)
+	}
+	if got, _ := repo.TeacherCaps(ctx, "sch_vazia"); !got.AllocationsSet || len(got.Allocations) != 0 {
 		t.Fatalf("escola vazia = %+v", got)
 	}
 }

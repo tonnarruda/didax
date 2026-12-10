@@ -334,12 +334,12 @@ func (p PeriodState) Remaining() int {
 	return p.Allowance - p.Used
 }
 
-// MaxTeacherCap é o maior valor de limite ou extra que a coordenação informa.
+// MaxTeacherCap é o maior valor que a coordenação libera para um professor.
 const MaxTeacherCap = 100_000
 
-// Quota é a cota automática de cada professor: a franquia mensal da escola
-// dividida igualmente entre os professores ativos que estão na divisão,
-// arredondada para baixo (CR-18). Sem professor na divisão, a cota é zero.
+// Quota é a antiga cota automática: a franquia dividida igualmente entre os
+// professores da divisão, arredondada para baixo. Só a migração para a
+// liberação explícita (CR-18) ainda a usa.
 func Quota(monthly, teachers int) int {
 	if teachers <= 0 || monthly <= 0 {
 		return 0
@@ -347,32 +347,41 @@ func Quota(monthly, teachers int) int {
 	return monthly / teachers
 }
 
-// CapOverride é o limite que a coordenação definiu para um professor, sempre
-// menor ou igual à cota automática (CR-18).
+// CapOverride é o limite menor da regra antiga, lido só na migração.
 type CapOverride struct {
 	Value int
 }
 
-// Extra é o crédito extra que a coordenação liberou para um professor num
-// mês. Ele é gasto só dos pacotes da escola, depois da cota (CR-18).
+// Extra é o crédito extra mensal da regra antiga. Não se cria mais: o que já
+// foi liberado vale até o fim do mês em que foi dado.
 type Extra struct {
 	Period  string
 	Credits int
 }
 
-// TeacherCaps são os limites e extras por professor de uma escola (CR-18).
+// TeacherCaps são os créditos que a coordenação liberou para cada professor
+// da escola (CR-18) e as transferências do mês (CR-19).
 type TeacherCaps struct {
-	Overrides map[string]CapOverride
-	Extras    map[string]Extra
-	// Members são os professores que dividem a franquia. Professor criado
-	// depois que a lista existe fica fora, com cota zero, até a coordenação
-	// liberar: entrar professor não tira crédito de quem já está na divisão.
-	// MembersSet false: lista ainda não gravada (escola anterior à regra).
+	// Allocations é o que cada professor recebe por mês, fixo até a
+	// coordenação mudar. Professor sem entrada ainda não foi liberado.
+	Allocations map[string]int
+	// AllocationsSet false: escola ainda na regra da cota automática; a
+	// primeira leitura grava a cota de hoje como liberação (MigrateAllocations).
+	AllocationsSet bool
+	// AllocRev conta as gravações das liberações: quem grava confere que
+	// ninguém mudou desde a leitura, para a soma nunca passar do saldo.
+	AllocRev int
+
+	// Regra antiga, só para a migração: limites menores e quem dividia a franquia.
+	Overrides  map[string]CapOverride
 	Members    map[string]bool
 	MembersSet bool
+	// Extras da regra antiga, ainda valendo no mês em que foram dados.
+	Extras map[string]Extra
+
 	// Transfers é o saldo líquido das transferências entre professores, por
 	// período (AAAA-MM) e professor: positivo recebeu, negativo enviou. Vale
-	// só no mês em que foi feita; o limite permanente não muda.
+	// só no mês em que foi feita; a liberação mensal não muda.
 	Transfers map[string]map[string]int
 	UpdatedBy string
 	UpdatedAt time.Time
@@ -383,9 +392,9 @@ func (c TeacherCaps) Moved(userID, period string) int {
 	return c.Transfers[period][userID]
 }
 
-// Transfer é a coordenação passando créditos da cota de um professor que não
-// vai usá-los para outro, no mês corrente. Não mexe na franquia da escola:
-// baixa o teto de quem envia e sobe o de quem recebe.
+// Transfer é a coordenação passando créditos que um professor não vai usar
+// para outro, no mês corrente. Não mexe na franquia da escola nem na
+// liberação mensal: baixa o teto do mês de quem envia e sobe o de quem recebe.
 type Transfer struct {
 	Period  string
 	From    string
@@ -395,57 +404,75 @@ type Transfer struct {
 	At      time.Time
 }
 
-// InSplit diz se o professor divide a franquia.
-func (c TeacherCaps) InSplit(userID string) bool {
+// inSplit diz se o professor dividia a franquia na regra antiga.
+func (c TeacherCaps) inSplit(userID string) bool {
 	return !c.MembersSet || c.Members[userID]
 }
 
-// SplitCount conta os professores ativos que dividem a franquia.
-func (c TeacherCaps) SplitCount(activeIDs []string) int {
+// MigrateAllocations converte a regra antiga em liberações: quem dividia a
+// franquia recebe a cota de hoje (ou o limite menor, se havia), quem estava
+// aguardando fica sem liberação. Ninguém ganha nem perde crédito na troca.
+func (c TeacherCaps) MigrateAllocations(monthly int, activeIDs []string) map[string]int {
 	n := 0
 	for _, id := range activeIDs {
-		if c.InSplit(id) {
+		if c.inSplit(id) {
 			n++
 		}
+	}
+	quota := Quota(monthly, n)
+	out := map[string]int{}
+	for _, id := range activeIDs {
+		if !c.inSplit(id) {
+			continue
+		}
+		v := quota
+		if o, ok := c.Overrides[id]; ok && o.Value < quota {
+			v = o.Value
+		}
+		out[id] = v
+	}
+	return out
+}
+
+// Allocated soma o que está liberado por mês para os professores ativos.
+func (c TeacherCaps) Allocated(activeIDs []string) int {
+	n := 0
+	for _, id := range activeIDs {
+		n += c.Allocations[id]
 	}
 	return n
 }
 
-// Origem da parte base do teto de um professor.
+// Situação da liberação de um professor.
 const (
-	CapSourceAuto       = "automatico" // cota automática (franquia ÷ professores)
-	CapSourceIndividual = "individual" // limite menor definido pela coordenação
-	CapSourcePending    = "aguardando" // professor novo: sem cota até a coordenação liberar
+	CapSourceReleased = "liberado"   // a coordenação liberou um valor por mês
+	CapSourcePending  = "aguardando" // professor novo: sem crédito até a coordenação liberar
 )
 
 // TeacherCap é o teto efetivo de um professor no mês.
 type TeacherCap struct {
-	// Base é o que o professor gasta da franquia: a cota ou o limite menor.
+	// Base é a liberação mensal do professor.
 	Base   int
 	Source string
 	// Moved é o saldo das transferências do mês: soma (recebeu) ou tira
-	// (enviou) da parte que sai da franquia.
+	// (enviou) da liberação.
 	Moved int
-	// Extra é o que ele pode gastar dos pacotes além da base, neste mês.
+	// Extra é o crédito extra da regra antiga ainda valendo neste mês.
 	Extra int
 }
 
-// Franchise é o que o professor gasta da franquia no mês: base mais
-// transferências, nunca negativo (a cota pode cair depois de enviar).
+// Franchise é o que o professor gasta da franquia no mês: liberação mais
+// transferências, nunca negativo (a liberação pode cair depois de enviar).
 func (t TeacherCap) Franchise() int { return max(t.Base+t.Moved, 0) }
 
-// Total é o teto do mês: franquia (base + transferências) mais extra.
+// Total é o teto do mês: liberação, transferências e extra antigo.
 func (t TeacherCap) Total() int { return t.Franchise() + t.Extra }
 
-// For devolve o teto do professor no período, dada a cota automática. Um
-// limite maior que a cota (a cota caiu porque saiu da franquia) vale a cota.
-// Professor fora da divisão tem base zero e só gasta o extra.
-func (c TeacherCaps) For(userID string, quota int, period string) TeacherCap {
-	tc := TeacherCap{Base: quota, Source: CapSourceAuto}
-	if !c.InSplit(userID) {
-		tc = TeacherCap{Base: 0, Source: CapSourcePending}
-	} else if o, ok := c.Overrides[userID]; ok && o.Value < quota {
-		tc.Base, tc.Source = o.Value, CapSourceIndividual
+// For devolve o teto do professor no período.
+func (c TeacherCaps) For(userID, period string) TeacherCap {
+	tc := TeacherCap{Source: CapSourcePending}
+	if v, ok := c.Allocations[userID]; ok {
+		tc.Base, tc.Source = v, CapSourceReleased
 	}
 	if e, ok := c.Extras[userID]; ok && e.Period == period {
 		tc.Extra = e.Credits
@@ -454,7 +481,7 @@ func (c TeacherCaps) For(userID string, quota int, period string) TeacherCap {
 	return tc
 }
 
-// ValidCap confere um limite ou extra informado pela coordenação.
+// ValidCap confere um valor liberado pela coordenação.
 func ValidCap(v int) error {
 	if v < 0 || v > MaxTeacherCap {
 		return lessonplan.Invalid("o valor deve ficar entre 0 e 100.000 créditos",

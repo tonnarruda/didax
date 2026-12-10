@@ -187,8 +187,9 @@ type creditTeacherResponse struct {
 	ByFeature   []creditFeatureResponse `json:"by_feature"`
 	// Subjects são as disciplinas das turmas do professor, para a linha da tabela.
 	Subjects []string `json:"subjects"`
-	// Teto mensal (CR-18): cap é a cota automática ou o limite menor
-	// (cap_source automatico ou individual); extra sai dos pacotes.
+	// Liberação mensal (CR-18): cap é o que a coordenação liberou por mês
+	// (cap_source liberado) ou 0 (aguardando); extra é o crédito extra antigo
+	// ainda valendo no mês.
 	Cap       int    `json:"cap"`
 	CapSource string `json:"cap_source"`
 	// Moved é o saldo das transferências do mês: + recebeu, − enviou (CR-19).
@@ -224,8 +225,10 @@ type creditsResponse struct {
 	// CreditsPerUnits: ação cobrada por quantidade, o peso vale a cada N
 	// (questões por lote, folhas ou entregas por bloco).
 	CreditsPerUnits map[string]int `json:"credits_per_units"`
-	// Cota automática por professor = franquia ÷ professores ativos (CR-18).
-	Quota             int `json:"quota"`
+	// Pool: o que a escola tem por mês para liberar (franquia + pacotes);
+	// allocated: a soma liberada aos professores ativos (CR-18).
+	Pool              int `json:"pool"`
+	Allocated         int `json:"allocated"`
 	ActiveTeachers    int `json:"active_teachers"`
 	PackagesAvailable int `json:"packages_available"`
 }
@@ -307,7 +310,7 @@ func (s *Server) getAICredits(w http.ResponseWriter, r *http.Request) {
 			Cap:      t.Cap, CapSource: t.CapSource, Moved: t.Moved, Extra: t.Extra, CapReached: t.CapReached,
 		})
 	}
-	out.Quota, out.ActiveTeachers, out.PackagesAvailable = u.Quota, u.ActiveTeachers, u.PackagesAvailable
+	out.Pool, out.Allocated, out.ActiveTeachers, out.PackagesAvailable = u.Pool, u.Allocated, u.ActiveTeachers, u.PackagesAvailable
 	out.Staff = make([]creditStaffResponse, 0, len(u.Staff))
 	for _, x := range u.Staff {
 		out.Staff = append(out.Staff, creditStaffResponse{UserID: x.UserID, Name: x.Name, Role: string(x.Role), Credits: x.Credits})
@@ -357,77 +360,60 @@ func canManageCaps(actor lessonplan.Actor) bool {
 	return access.Allows(actor, access.AICredits, access.Manage)
 }
 
-type teacherCapRequest struct {
-	Mode string `json:"mode"`
-	Cap  int    `json:"cap"`
+type allocationItem struct {
+	UserID  string `json:"user_id"`
+	Credits int    `json:"credits"`
 }
 
-// putTeacherCap define o teto de um professor: automatico (cota) ou valor (limite menor).
-func (s *Server) putTeacherCap(w http.ResponseWriter, r *http.Request) {
+type allocationsRequest struct {
+	Items []allocationItem `json:"items"`
+}
+
+// putAllocations grava a liberação mensal de um ou mais professores (CR-18):
+// um item é a liberação individual, vários são o lote. Tudo ou nada.
+func (s *Server) putAllocations(w http.ResponseWriter, r *http.Request) {
 	actor := actorFrom(r.Context())
 	if !canManageCaps(actor) {
-		s.writeError(w, r, lessonplan.Forbidden("só a coordenação define os créditos dos professores"))
+		s.writeError(w, r, lessonplan.Forbidden("só a coordenação libera os créditos dos professores"))
 		return
 	}
 	if s.credits == nil {
 		s.writeError(w, r, errFeatureDisabled("créditos de IA não configurados"))
 		return
 	}
-	var req teacherCapRequest
+	var req allocationsRequest
 	if err := decodeJSON(r, &req); err != nil {
 		s.writeError(w, r, err)
 		return
 	}
-	userID := r.PathValue("userId")
-	if err := s.credits.SetTeacherCap(r.Context(), actor.TenantID, actor.UserID, userID, req.Mode, req.Cap); err != nil {
+	alloc := make(map[string]int, len(req.Items))
+	for _, it := range req.Items {
+		if _, dup := alloc[it.UserID]; dup {
+			s.writeError(w, r, lessonplan.Invalid("o mesmo professor aparece duas vezes",
+				lessonplan.FieldError{Field: "items", Reason: "duplicate"}))
+			return
+		}
+		alloc[it.UserID] = it.Credits
+	}
+	if err := s.credits.SetAllocations(r.Context(), actor.TenantID, actor.UserID, alloc); err != nil {
 		s.writeError(w, r, err)
 		return
 	}
-	st, err := s.credits.TeacherStatus(r.Context(), actor.TenantID, userID)
-	if err != nil {
-		s.writeError(w, r, err)
-		return
+	items := make([]map[string]any, 0, len(req.Items))
+	for _, it := range req.Items {
+		st, err := s.credits.TeacherStatus(r.Context(), actor.TenantID, it.UserID)
+		if err != nil {
+			s.writeError(w, r, err)
+			return
+		}
+		items = append(items, teacherStatusJSON(it.UserID, st))
 	}
-	writeTeacherStatus(w, userID, st)
+	writeJSON(w, http.StatusOK, map[string]any{"items": items})
 }
 
-func writeTeacherStatus(w http.ResponseWriter, userID string, st appcredits.TeacherStatus) {
-	writeJSON(w, http.StatusOK, map[string]any{"user_id": userID, "cap": st.Base, "cap_source": st.Source,
-		"moved": st.Moved, "extra": st.Extra, "used": st.Used, "cap_reached": st.Blocked})
-}
-
-type teacherExtraRequest struct {
-	Credits int `json:"credits"`
-}
-
-// putTeacherExtra libera crédito extra do mês para um professor, gasto só dos
-// pacotes da escola (CR-18). credits 0 remove.
-func (s *Server) putTeacherExtra(w http.ResponseWriter, r *http.Request) {
-	actor := actorFrom(r.Context())
-	if !canManageCaps(actor) {
-		s.writeError(w, r, lessonplan.Forbidden("só a coordenação define os créditos dos professores"))
-		return
-	}
-	if s.credits == nil {
-		s.writeError(w, r, errFeatureDisabled("créditos de IA não configurados"))
-		return
-	}
-	var req teacherExtraRequest
-	if err := decodeJSON(r, &req); err != nil {
-		s.writeError(w, r, err)
-		return
-	}
-	userID := r.PathValue("userId")
-	if err := s.credits.SetTeacherExtra(r.Context(), actor.TenantID, actor.UserID, userID, req.Credits); err != nil {
-		s.writeError(w, r, err)
-		return
-	}
-	st, err := s.credits.TeacherStatus(r.Context(), actor.TenantID, userID)
-	if err != nil {
-		s.writeError(w, r, err)
-		return
-	}
-	writeTeacherStatus(w, userID, st)
+func teacherStatusJSON(userID string, st appcredits.TeacherStatus) map[string]any {
+	return map[string]any{"user_id": userID, "cap": st.Base, "cap_source": st.Source,
+		"moved": st.Moved, "extra": st.Extra, "used": st.Used, "cap_reached": st.Blocked}
 }
 
 type teacherTransferRequest struct {
@@ -464,8 +450,7 @@ func (s *Server) postTeacherTransfer(w http.ResponseWriter, r *http.Request) {
 			s.writeError(w, r, err)
 			return
 		}
-		out[key] = map[string]any{"user_id": id, "cap": st.Base, "cap_source": st.Source,
-			"moved": st.Moved, "extra": st.Extra, "used": st.Used, "cap_reached": st.Blocked}
+		out[key] = teacherStatusJSON(id, st)
 	}
 	writeJSON(w, http.StatusOK, out)
 }

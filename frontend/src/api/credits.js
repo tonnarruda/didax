@@ -9,23 +9,17 @@ export function getCredits(signal) {
 }
 
 /**
- * Teto de um professor (CR-18): mode 'automatico' (cota = franquia ÷ professores
- * na divisão), 'valor' (limite menor que a cota, em cap) ou 'aguardando' (fora
- * da divisão, só crédito extra). automatico e valor liberam o professor novo.
- * Só coordenação e administração.
+ * Libera os créditos mensais de um ou mais professores (CR-18): items é
+ * [{ user_id, credits }]; vale todo mês até mudar. Tudo ou nada: a soma
+ * liberada não passa da franquia mais pacotes. Só coordenação e administração.
  */
-export function setTeacherCap(userId, { mode, cap = 0 }, signal) {
-  return request(`/ai/credits/teachers/${encodeURIComponent(userId)}/cap`, { method: 'PUT', body: { mode, cap }, signal })
-}
-
-/** Crédito extra do mês para um professor, gasto só dos pacotes; 0 remove. */
-export function setTeacherExtra(userId, credits, signal) {
-  return request(`/ai/credits/teachers/${encodeURIComponent(userId)}/extra`, { method: 'PUT', body: { credits }, signal })
+export function setAllocations(items, signal) {
+  return request('/ai/credits/allocations', { method: 'PUT', body: { items }, signal })
 }
 
 /**
- * Transfere créditos da cota de um professor para outro, só no mês corrente
- * (CR-19). Sai do que `from` ainda não gastou; a franquia da escola não muda.
+ * Transfere créditos de um professor para outro, só no mês corrente (CR-19).
+ * Sai do que `from` ainda não gastou; a liberação mensal não muda.
  */
 export function transferTeacherCredits({ from, to, credits }, signal) {
   return request('/ai/credits/transfers', { method: 'POST', body: { from, to, credits }, signal })

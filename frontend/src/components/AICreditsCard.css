@@ -143,208 +143,20 @@
   color: var(--text-muted);
 }
 
-/* Uso por professor (SPEC-018 CR-11). */
-
-.ai-teachers__default {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 8px;
-  margin: 4px 0 12px;
-  font-size: 13.5px;
-}
-
-.ai-teachers__default label {
-  font-weight: var(--w-semibold);
-  color: var(--text-strong);
-}
-
-.ai-teachers__default .module-input {
-  width: 110px;
-}
-
-.ai-teachers__quota {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: baseline;
-  gap: 4px 10px;
-  margin: 0;
-  color: var(--text-strong);
-}
-.ai-teachers__quota-label {
-  font-size: 12px;
-  font-weight: var(--w-medium);
-  color: var(--text-muted);
-  text-transform: uppercase;
-  letter-spacing: 0.04em;
-}
-
-/* "Como funciona a cota": fechado por padrão. */
-.ai-teachers__how {
-  flex-basis: 100%;
-  font-size: 13px;
-  color: var(--text-muted);
-}
-.ai-teachers__how summary {
-  width: fit-content;
-  color: var(--didax-primary);
-  cursor: pointer;
-}
-.ai-teachers__how summary:focus-visible {
-  outline: 2px solid var(--didax-primary);
-  outline-offset: 2px;
-  border-radius: 4px;
-}
-.ai-teachers__how ul {
-  margin: 8px 0 0;
-  padding: 10px 12px 10px 28px;
-  border-radius: var(--r-sm);
-  background: var(--surface-soft);
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-}
-
+/* Peças reaproveitadas: aviso, avatar, campo, uso com barra, variação, barras de funcionalidade. */
 .ai-teachers__notice {
   margin: 0 0 8px;
   padding: 8px 12px;
   border-radius: var(--r-sm, 8px);
   font-size: 13px;
 }
-
 .ai-teachers__notice--ok {
   background: #e8f5ec;
   color: #1e6b3a;
 }
-
 .ai-teachers__notice--error {
   background: #fdeaea;
   color: #b91c1c;
-}
-
-/* Ajustar / Liberar: botão de verdade, numa coluna própria. */
-.ai-teachers__actions {
-  width: 1%;
-  text-align: right;
-  white-space: nowrap;
-}
-.ai-teachers__edit {
-  padding: 5px 12px;
-  border: 1px solid var(--border);
-  border-radius: var(--r-sm);
-  background: var(--surface);
-  color: var(--text-strong);
-  font: inherit;
-  font-size: 13px;
-  font-weight: var(--w-medium);
-  cursor: pointer;
-}
-.ai-teachers__edit:hover {
-  border-color: var(--didax-primary);
-  color: var(--didax-primary);
-}
-.ai-teachers__edit:focus-visible {
-  outline: 2px solid var(--didax-primary);
-  outline-offset: 1px;
-}
-.ai-teachers__edit[aria-expanded='true'] {
-  border-color: var(--didax-primary);
-  background: var(--didax-active-bg);
-  color: var(--didax-primary);
-}
-.ai-teachers__edit--primary {
-  border-color: var(--didax-primary);
-  background: var(--didax-primary);
-  color: #fff;
-}
-.ai-teachers__edit--primary:hover {
-  background: var(--didax-primary-hover);
-  color: #fff;
-}
-
-/* Três números do mês, em blocos lado a lado. */
-.ai-kpis {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 12px;
-  margin: 4px 0 20px;
-}
-.ai-kpi {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-  min-width: 0;
-  padding: 14px 16px;
-  border: 1px solid var(--border-soft);
-  border-radius: var(--r-md, 10px);
-  background: var(--surface);
-}
-.ai-kpi__label {
-  color: var(--text-muted);
-  font-size: 12.5px;
-}
-.ai-kpi__value {
-  color: var(--text-strong);
-  font-size: 19px;
-  font-weight: var(--w-semibold);
-  line-height: 1.25;
-}
-.ai-kpi__sub {
-  color: var(--text-muted);
-  font-size: 11.5px;
-}
-.ai-kpi__split {
-  display: flex;
-  justify-content: space-between;
-  gap: 8px;
-}
-
-/* Abas: visão geral, transferir, tetos e histórico (components/Tabs.jsx). */
-.ai-tabs__list {
-  margin-bottom: 16px;
-}
-.ai-tabs__notice {
-  margin-bottom: 12px;
-}
-.ai-tabs__form {
-  width: 100%;
-}
-/* Na aba, De / Para / Quantidade numa linha; no modal ficam empilhados. */
-.ai-transfer__fields {
-  display: flex;
-  flex-direction: column;
-  gap: 14px;
-}
-.ai-tabs__form .ai-transfer__fields {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto;
-  align-items: end;
-  gap: 12px 16px;
-}
-.ai-tabs__form .ai-panel__field select {
-  width: 100%;
-}
-.ai-history td {
-  vertical-align: top;
-}
-
-/* Busca, filtros e os dois botões que abrem modal. */
-.ai-teachers__toolbar {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 10px 12px;
-  margin-bottom: 10px;
-}
-.ai-teachers__search .module-input {
-  width: 220px;
-}
-
-/* Professor: iniciais, nome e disciplinas. */
-.ai-teachers__who {
-  display: flex;
-  align-items: center;
-  gap: 10px;
 }
 .ai-teachers__avatar {
   display: inline-grid;
@@ -358,92 +170,6 @@
   font-size: 12px;
   font-weight: var(--w-semibold);
 }
-.ai-teachers__whotext {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-  min-width: 0;
-}
-.ai-teachers__subjects {
-  color: var(--text-muted);
-  font-size: 12px;
-  font-weight: normal;
-}
-.ai-teachers__chevron {
-  margin-left: 4px;
-}
-.ai-teachers__capcell {
-  white-space: nowrap;
-}
-.ai-teachers__caplabel {
-  color: var(--text-strong);
-}
-.ai-teachers__capnotes {
-  display: block;
-  color: var(--text-muted);
-  font-size: 12px;
-}
-
-/* Conteúdo dos modais de créditos. */
-.ai-modal {
-  display: flex;
-  flex-direction: column;
-  gap: 14px;
-}
-
-/* Painel do professor: A e B lado a lado, C em largura cheia. */
-.ai-panel {
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
-  padding: 4px 0;
-}
-.ai-panel__grid {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 12px 32px;
-}
-.ai-panel__section {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-  min-width: 0;
-  margin: 0;
-  padding: 0;
-  border: 0;
-}
-.ai-panel__title {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  margin-bottom: 4px;
-  padding: 0;
-  color: var(--text-strong);
-  font-size: 13.5px;
-  font-weight: var(--w-semibold, 600);
-}
-.ai-panel__step {
-  display: inline-grid;
-  place-items: center;
-  width: 18px;
-  height: 18px;
-  border-radius: 50%;
-  background: var(--didax-primary);
-  color: #fff;
-  font-size: 11px;
-  font-weight: var(--w-semibold, 600);
-}
-.ai-panel__text {
-  margin: 0;
-  color: var(--text-muted);
-  font-size: 13px;
-}
-.ai-panel__inline {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 8px;
-}
 .ai-panel__field {
   display: flex;
   flex-direction: column;
@@ -456,28 +182,9 @@
 .ai-panel__field select {
   min-width: 170px;
 }
-.ai-panel__amount {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-}
-.ai-panel__amount .module-input {
-  width: 80px;
-}
 .ai-panel__unit {
   color: var(--text-muted);
   font-weight: normal;
-}
-
-.ai-teachers__tag--pending {
-  background: var(--tile-amber-bg);
-  color: #6b4500;
-}
-
-/* Uso do mês: "33 de 100", barra e de onde vem o teto. */
-.ai-teachers__usagecell {
-  width: 34%;
-  min-width: 200px;
 }
 .ai-usage {
   display: grid;
@@ -522,18 +229,9 @@
   font-size: 12.5px;
   color: var(--text-muted);
 }
-
-.ai-teachers__prev {
-  color: var(--text);
-}
 .ai-teachers__delta {
   display: block;
   font-size: 11.5px;
-}
-.ai-teachers__chevron {
-  display: inline-block;
-  width: 14px;
-  color: var(--text-muted);
 }
 .ai-teachers__sr {
   position: absolute;
@@ -543,278 +241,16 @@
   clip: rect(0 0 0 0);
   white-space: nowrap;
 }
-
-.ai-teachers__tag--cap {
-  background: #fdeaea;
-  color: #b91c1c;
-}
-
-.ai-teachers__capform fieldset {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-  margin: 0 0 8px;
-  padding: 0;
-  border: 0;
-}
-
-.ai-teachers__capvalue {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 6px;
-}
-
-.ai-teachers__capvalue .module-input {
-  width: 100px;
-}
-
-.ai-teachers__capactions {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-  margin-top: 8px;
-}
-.ai-teachers__head {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-  margin-bottom: 8px;
-}
-
-.ai-teachers__filter {
-  display: inline-flex;
-  gap: 4px;
-  padding: 3px;
-  border-radius: 999px;
-  background: var(--border-soft);
-}
-
-.ai-teachers__filter button {
-  padding: 4px 12px;
-  border: 0;
-  border-radius: 999px;
-  background: transparent;
-  color: var(--text-muted);
-  font: inherit;
-  font-size: 13px;
-  cursor: pointer;
-}
-
-.ai-teachers__filter button[aria-pressed='true'] {
-  background: var(--surface);
-  color: var(--text-strong);
-  font-weight: var(--w-semibold);
-  box-shadow: 0 1px 2px rgb(0 0 0 / 6%);
-}
-
-.ai-teachers__table {
-  width: 100%;
-  border-collapse: collapse;
-  font-size: 13.5px;
-}
-
-.ai-teachers__table th,
-.ai-teachers__table td {
-  padding: 8px 6px;
-  border-bottom: 1px solid var(--border-soft);
-  text-align: left;
-  font-weight: normal;
-}
-
-.ai-teachers__table thead th {
-  font-size: 12.5px;
-  color: var(--text-muted);
-}
-
-.ai-teachers__table .num {
-  text-align: right;
-  font-variant-numeric: tabular-nums;
-  white-space: nowrap;
-}
-
-.ai-teachers__toggle {
-  padding: 0;
-  border: 0;
-  background: none;
-  color: var(--text-strong);
-  font: inherit;
-  text-align: left;
-  cursor: pointer;
-}
-
-.ai-teachers__toggle:hover {
-  text-decoration: underline;
-}
-
-.ai-teachers__name {
-  color: var(--text-strong);
-}
-
-.ai-teachers__tag {
-  display: inline-block;
-  margin-left: 6px;
-  padding: 1px 8px;
-  border-radius: 999px;
-  background: var(--border-soft);
-  color: var(--text-muted);
-  font-size: 11.5px;
-  white-space: nowrap;
-}
-
-.ai-teachers__tag--idle {
-  background: var(--tile-amber-bg);
-  color: #6b4500;
-}
-
-.ai-teachers__row--idle td {
-  color: var(--text-muted);
-}
-
 .ai-teachers__delta--up {
   color: #1e6b3a;
 }
-
 .ai-teachers__delta--down {
   color: #b91c1c;
 }
-
 .ai-teachers__delta--same,
 .ai-teachers__delta--none {
   color: var(--text-muted);
 }
-
-.ai-teachers__detail td {
-  padding: 4px 6px 10px 22px;
-  background: var(--surface-soft);
-}
-
-.ai-teachers__detail ul {
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-
-.ai-teachers__detail li {
-  display: flex;
-  justify-content: space-between;
-  gap: 12px;
-  padding: 3px 0;
-  font-size: 13px;
-}
-
-@media (max-width: 720px) {
-  .ai-credits__numbers,
-  .ai-credits__lists {
-    grid-template-columns: minmax(0, 1fr);
-  }
-
-  /* No celular cada professor vira um bloco: nome em cima, números com rótulo. */
-  .ai-teachers__table thead {
-    display: none;
-  }
-
-  .ai-teachers__table,
-  .ai-teachers__table tbody,
-  .ai-teachers__table tr,
-  .ai-teachers__table th,
-  .ai-teachers__table td {
-    display: block;
-    width: 100%;
-  }
-
-  .ai-teachers__table tr {
-    padding: 8px 0;
-    border-bottom: 1px solid var(--border-soft);
-  }
-
-  .ai-teachers__table th,
-  .ai-teachers__table td {
-    padding: 2px 0;
-    border: 0;
-  }
-
-  .ai-teachers__table td.num {
-    display: flex;
-    justify-content: space-between;
-    text-align: right;
-  }
-
-  .ai-teachers__table td.num::before {
-    content: attr(data-label);
-    color: var(--text-muted);
-  }
-
-  .ai-teachers__detail td {
-    padding: 6px 0 4px 12px;
-  }
-
-  /* Celular: uso com barra em largura cheia, botão embaixo. */
-  .ai-teachers__usagecell {
-    width: 100%;
-    min-width: 0;
-    padding: 6px 0 !important;
-  }
-  .ai-teachers__prev .ai-teachers__delta {
-    display: inline;
-    margin-left: 6px;
-  }
-  .ai-teachers__table td.ai-teachers__actions {
-    width: 100%;
-    text-align: left;
-    padding-top: 6px;
-  }
-  .ai-teachers__edit {
-    width: 100%;
-  }
-  .ai-kpis {
-    grid-template-columns: 1fr;
-  }
-  .ai-tabs__form .ai-transfer__fields {
-    grid-template-columns: 1fr;
-  }
-  /* Celular: números do uso numa linha e a barra em largura cheia embaixo. */
-  .ai-usage {
-    grid-template-columns: 1fr;
-  }
-  .ai-usage__nums {
-    white-space: normal;
-  }
-  .ai-teachers__filter {
-    display: flex;
-    flex-wrap: wrap;
-    border-radius: var(--r-md);
-  }
-  .ai-teachers__filter button {
-    white-space: nowrap;
-  }
-  .ai-teachers__search,
-  .ai-teachers__search .module-input {
-    width: 100%;
-  }
-  .ai-panel__grid {
-    grid-template-columns: 1fr;
-  }
-  .ai-panel__field select,
-  .ai-panel__amount .module-input {
-    width: 100%;
-    min-width: 0;
-  }
-}
-
-/* Na aba de créditos, o uso por professor é uma seção própria do cartão. */
-.ai-teachers {
-  margin-top: 4px;
-  padding-top: 20px;
-  border-top: 1px solid var(--border-soft);
-}
-.ai-teachers > .ai-teachers__head .ai-credits__listtitle {
-  font-size: 15px;
-}
-
-/* "Em que a escola usou": barra proporcional ao maior uso. */
 .ai-credits__unit {
   margin-left: 4px;
   font-size: 12px;
@@ -847,35 +283,609 @@
   background: var(--tile-violet-fg, var(--didax-primary));
   opacity: 0.7;
 }
-
-/* Variação do mês é informação, não juízo: usar mais não é bom nem ruim. */
 .ai-teachers__delta.ai-teachers__delta--up,
 .ai-teachers__delta.ai-teachers__delta--down {
   color: var(--text-muted);
 }
 
-/* Detalhe "em que usou": lista curta, números perto dos nomes. */
-.ai-teachers__detail ul {
-  max-width: 360px;
+/* --------------------------------------- coordenação: créditos por professor (CR-18, CR-19) */
+
+/* Três números do mês. */
+.ai-kpis {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+}
+.ai-kpi {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+  padding: 16px;
+  border: 1px solid var(--border-soft);
+  border-radius: var(--r-md);
+  background: var(--surface);
+}
+.ai-kpi--attention {
+  border-color: var(--tile-amber-fg);
+  background: var(--tile-amber-bg);
+}
+.ai-kpi__label {
+  color: var(--text-muted);
+  font-size: 13px;
+}
+.ai-kpi__value {
+  color: var(--text-strong);
+  font-size: 20px;
+  font-weight: var(--w-bold);
+  line-height: 1.3;
+  font-variant-numeric: tabular-nums;
+}
+.ai-kpi__value small {
+  font-size: 13px;
+  font-weight: var(--w-medium);
+  color: var(--text-muted);
+}
+.ai-kpi__sub {
+  color: var(--text-muted);
+  font-size: 12px;
+}
+.ai-kpi__sub strong {
+  color: var(--text-strong);
+  font-weight: var(--w-semibold);
+}
+.ai-kpi__sub--alert {
+  color: var(--negative-strong);
+  font-weight: var(--w-semibold);
 }
 
-@media (max-width: 720px) {
-  /* "Em outubro" à esquerda; valor e variação juntos à direita. */
-  .ai-teachers__table td.ai-teachers__prev {
-    justify-content: flex-start;
-    gap: 6px;
-  }
-  .ai-teachers__table td.ai-teachers__prev > span:first-of-type {
-    margin-left: auto;
-  }
+/* Abas (components/Tabs.jsx). */
+.ai-tabs__list {
+  margin-bottom: 16px;
+}
+.ai-tabs__notice {
+  margin-bottom: 12px;
 }
 
-/* Dentro das abas, a linha das abas já separa a seção: sem borda dupla. */
-.ai-tabs .ai-teachers {
-  margin-top: 0;
+/* Busca, filtros e o botão de transferir. */
+.aic-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+}
+.aic-toolbar__search {
+  width: 220px;
+}
+.aic-toolbar__transfer {
+  margin-left: auto;
+}
+.aic-filter {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.aic-filter button {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 36px;
+  padding: 0 12px;
+  border: 1px solid var(--border);
+  border-radius: var(--r-pill);
+  background: var(--surface);
+  color: var(--text);
+  font-size: 13px;
+  font-weight: var(--w-medium);
+  white-space: nowrap;
+}
+.aic-filter button:hover {
+  border-color: var(--didax-violet);
+}
+.aic-filter button[aria-pressed='true'] {
+  border-color: var(--didax-primary);
+  background: var(--didax-active-bg);
+  color: var(--didax-primary);
+}
+.aic-filter__count {
+  color: var(--text-muted);
+  font-variant-numeric: tabular-nums;
+}
+.aic-filter button[aria-pressed='true'] .aic-filter__count {
+  color: inherit;
+}
+
+.aic-teachers {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.aic-how summary {
+  width: fit-content;
+  color: var(--didax-link);
+  font-size: 13px;
+  font-weight: var(--w-medium);
+  cursor: pointer;
+}
+.aic-how ul {
+  margin: 8px 0 0;
+  padding-left: 20px;
+  color: var(--text);
+  font-size: 13px;
+  line-height: 1.5;
+}
+.aic-empty {
+  padding: 24px 0;
+  text-align: center;
+}
+
+/* Botão com cara de link: Alterar, Liberar, Transferir, Desmarcar. */
+.aic-link {
+  min-height: 32px;
+  padding: 0 4px;
+  border-radius: var(--r-sm);
+  color: var(--didax-link);
+  font-size: 13px;
+  font-weight: var(--w-semibold);
+  white-space: nowrap;
+}
+.aic-link:hover {
+  text-decoration: underline;
+}
+.aic-link:focus-visible,
+.aic-who__toggle:focus-visible {
+  outline: 2px solid var(--didax-primary);
+  outline-offset: 2px;
+}
+.aic-link--strong {
+  padding: 0 12px;
+  border: 1px solid var(--didax-primary);
+  color: var(--didax-primary);
+}
+.aic-link--strong:hover {
+  background: var(--didax-active-bg);
+  text-decoration: none;
+}
+
+/* Tabela de professores. */
+.aic-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 14px;
+}
+.aic-table th,
+.aic-table td {
+  padding: 12px 8px;
+  border-bottom: 1px solid var(--border-soft);
+  text-align: left;
+  vertical-align: middle;
+}
+.aic-table thead th {
+  padding-top: 8px;
+  padding-bottom: 8px;
+  color: var(--text-muted);
+  font-size: 12px;
+  font-weight: var(--w-semibold);
+  white-space: nowrap;
+}
+.aic-table .num {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+.aic-table__check {
+  width: 32px;
+}
+.aic-table input[type='checkbox'] {
+  width: 18px;
+  height: 18px;
+  accent-color: var(--didax-primary);
+  cursor: pointer;
+}
+.aic-row--checked > * {
+  background: var(--didax-active-bg);
+}
+.aic-row--checked .ai-teachers__avatar {
+  background: var(--surface);
+}
+.aic-row--off > * {
+  color: var(--text-muted);
+}
+
+.aic-whocell {
+  font-weight: var(--w-regular);
+}
+.aic-who {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  font-weight: var(--w-regular);
+}
+.aic-who__text {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+.aic-who__line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 8px;
+}
+.aic-who__toggle {
+  padding: 0;
+}
+.aic-who__toggle,
+.aic-who__name {
+  color: var(--text-strong);
+  font-size: 14px;
+  font-weight: var(--w-semibold);
+  text-align: left;
+}
+.aic-who__toggle:hover {
+  color: var(--didax-primary);
+}
+.aic-who__chevron {
+  margin-left: 4px;
+  color: var(--text-muted);
+}
+.aic-who__sub {
+  display: block;
+  color: var(--text-muted);
+  font-size: 12px;
+}
+.aic-tag {
+  padding: 2px 8px;
+  border-radius: var(--r-pill);
+  background: var(--surface-soft);
+  color: var(--text-muted);
+  font-size: 12px;
+  font-weight: var(--w-semibold);
+}
+.aic-tag--pending {
+  background: var(--tile-amber-bg);
+  color: #8a5300;
+}
+.aic-tag--out {
+  background: #fdeaea;
+  color: var(--negative-strong);
+}
+
+.aic-alloc {
+  white-space: nowrap;
+}
+.aic-alloc__view {
+  display: inline-flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+}
+.aic-alloc__value {
+  color: var(--text-strong);
+  font-weight: var(--w-semibold);
+}
+.aic-alloc__none {
+  color: var(--text-muted);
+}
+.aic-usage {
+  min-width: 200px;
+}
+.aic-prev .ai-teachers__delta {
+  display: block;
+}
+.aic-actions {
+  width: 1%;
+  text-align: right;
+}
+.aic-detail td {
   padding-top: 0;
-  border-top: 0;
+  background: var(--surface-soft);
 }
-.ai-tabs .ai-credits__lists {
-  margin-top: 24px;
+.aic-detail ul {
+  margin: 0;
+  padding: 8px 0;
+  list-style: none;
+}
+.aic-detail li {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  max-width: 360px;
+  padding: 2px 0;
+  font-size: 13px;
+}
+
+/* Liberação na própria linha. */
+.aic-editor {
+  display: inline-flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 4px;
+}
+.aic-editor__row {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+.aic-editor__input {
+  width: 96px;
+  font-size: 16px;
+  text-align: right;
+}
+.aic-editor__save {
+  height: 36px;
+  padding: 0 12px;
+}
+.aic-editor__hint {
+  color: var(--text-muted);
+  font-size: 12px;
+}
+.aic-editor__hint--error {
+  color: var(--negative-strong);
+  font-weight: var(--w-semibold);
+}
+
+/* Liberação em lote: presa no pé da tela enquanto houver professor marcado. */
+.aic-batch {
+  position: sticky;
+  bottom: 12px;
+  z-index: 5;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 12px 16px;
+  border: 1px solid var(--didax-primary);
+  border-radius: var(--r-md);
+  background: var(--surface);
+  box-shadow: var(--shadow-hover);
+}
+.aic-batch__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  color: var(--text-strong);
+  font-size: 14px;
+}
+.aic-batch__body {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 16px;
+}
+.aic-batch__modes {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 16px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  font-size: 14px;
+}
+.aic-batch__amount {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+}
+.aic-batch__amount .module-input {
+  width: 110px;
+  font-size: 16px;
+  text-align: right;
+}
+.aic-batch__submit {
+  margin-left: auto;
+}
+.aic-batch__preview {
+  margin: 0;
+  color: var(--text-muted);
+  font-size: 13px;
+}
+.aic-batch__preview--error {
+  color: var(--negative-strong);
+  font-weight: var(--w-semibold);
+}
+
+/* Transferência no mês. */
+.aic-transfer {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 16px;
+  border: 1px solid var(--border);
+  border-radius: var(--r-md);
+  background: var(--surface-soft);
+}
+.aic-transfer__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.aic-transfer__title {
+  margin: 0;
+  color: var(--text-strong);
+  font-size: 16px;
+  font-weight: var(--w-bold);
+}
+.aic-transfer__fields {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto;
+  align-items: end;
+  gap: 12px 16px;
+}
+.aic-transfer__fields select {
+  width: 100%;
+  font-size: 16px;
+}
+.aic-transfer__amount {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+.aic-transfer__amount .module-input {
+  width: 110px;
+  font-size: 16px;
+  text-align: right;
+}
+.aic-transfer__preview {
+  display: grid;
+  gap: 4px;
+  margin: 0;
+  padding: 8px 12px;
+  border-radius: var(--r-sm);
+  background: var(--surface);
+  list-style: none;
+  font-size: 13px;
+}
+.aic-transfer__preview li {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+}
+.aic-transfer__preview strong {
+  color: var(--text-strong);
+}
+.aic-transfer__error {
+  color: var(--negative-strong);
+  font-weight: var(--w-semibold);
+}
+.aic-transfer__actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+}
+.aic-history td {
+  vertical-align: top;
+}
+
+/* Celular: cada professor vira um bloco; rótulo à esquerda, valor à direita. */
+@media (max-width: 720px) {
+  .ai-credits__numbers,
+  .ai-credits__lists,
+  .ai-kpis {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .aic-toolbar__search {
+    width: 100%;
+  }
+  .aic-toolbar__transfer {
+    width: 100%;
+    margin-left: 0;
+  }
+  .aic-filter {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    width: 100%;
+    padding-bottom: 2px;
+  }
+
+  .aic-table thead {
+    display: none;
+  }
+  .aic-table,
+  .aic-table tbody,
+  .aic-table tr,
+  .aic-table td,
+  .aic-table th {
+    display: block;
+    width: 100%;
+  }
+  .aic-table tr.aic-row {
+    position: relative;
+    padding: 12px 0;
+    border-bottom: 1px solid var(--border-soft);
+  }
+  .aic-table tr.aic-row > * {
+    padding: 4px 0;
+    border: 0;
+    background: none;
+  }
+  .aic-row--checked {
+    background: var(--didax-active-bg);
+  }
+  .aic-table td.aic-table__check {
+    position: absolute;
+    top: 12px;
+    right: 0;
+    width: auto;
+  }
+  .aic-table td.aic-table__check input {
+    width: 22px;
+    height: 22px;
+  }
+  .aic-table th.aic-whocell {
+    padding-right: 40px;
+  }
+  .aic-table td[data-label] {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    text-align: right;
+  }
+  .aic-table td[data-label]::before {
+    content: attr(data-label);
+    flex: none;
+    color: var(--text-muted);
+    font-size: 13px;
+    text-align: left;
+  }
+  .aic-table td.aic-usage {
+    display: block;
+    text-align: left;
+  }
+  .aic-table td.aic-usage::before {
+    display: block;
+    margin-bottom: 4px;
+  }
+  .aic-usage .ai-usage {
+    grid-template-columns: auto minmax(0, 1fr);
+  }
+  .aic-prev .ai-teachers__delta {
+    display: inline;
+    margin-left: 8px;
+  }
+  .aic-table td.aic-actions {
+    width: 100%;
+    text-align: left;
+  }
+  .aic-table td.aic-actions:empty {
+    display: none;
+  }
+  .aic-detail td:first-child {
+    display: none;
+  }
+  .aic-editor {
+    align-items: flex-end;
+  }
+
+  .aic-batch {
+    bottom: 8px;
+  }
+  .aic-batch__amount,
+  .aic-batch__amount .module-input {
+    flex: 1;
+  }
+  .aic-batch__submit {
+    width: 100%;
+    margin-left: 0;
+    min-height: 44px;
+  }
+
+  .aic-transfer__fields {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .aic-transfer__actions .btn {
+    flex: 1;
+    min-height: 44px;
+  }
+  .aic-history tr {
+    padding: 8px 0;
+    border-bottom: 1px solid var(--border-soft);
+  }
+  .aic-history td {
+    padding: 2px 0;
+    border: 0;
+  }
 }

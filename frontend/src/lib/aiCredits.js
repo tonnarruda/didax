@@ -75,23 +75,35 @@ export function staffRole(role) {
 }
 
 /**
- * Professores para a tabela da coordenação (CR-11). filter: 'todos' ou
- * 'sem-uso' (quem não usou a IA no mês). Devolve as linhas e as contagens
- * para os botões do filtro.
+ * Professores para a tabela da coordenação (CR-11, CR-18). filter: 'todos',
+ * 'aguardando' (sem liberação), 'no-limite' (usou tudo o que tem no mês) ou
+ * 'sem-uso' (não usou a IA no mês). Devolve as linhas e as contagens para os
+ * botões do filtro; desativado só aparece em 'todos'.
  */
 export function teacherRows(data, filter = 'todos', query = '') {
   const all = data?.by_teacher ?? []
-  // 'Não usaram' é pergunta sobre quem está na escola: desativado fica de fora.
-  const unused = all.filter((t) => !t.credits && t.active !== false)
-  const custom = all.filter(isCustomCap)
-  const byFilter = filter === 'sem-uso' ? unused : filter === 'customizadas' ? custom : all
+  const active = all.filter((t) => t.active !== false)
+  const groups = {
+    todos: all,
+    aguardando: active.filter(isPending),
+    // Aguardando tem 0 de 0: "usou tudo" é só de quem tinha crédito.
+    'no-limite': active.filter((t) => t.cap_reached && !isPending(t) && teacherUsage(t).total > 0),
+    'sem-uso': active.filter((t) => !t.credits),
+  }
   const q = fold(query)
+  const byFilter = groups[filter] ?? all
   return {
     rows: q ? byFilter.filter((t) => fold(t.name).includes(q)) : byFilter,
     total: all.length,
-    unused: unused.length,
-    custom: custom.length,
+    pending: groups.aguardando.length,
+    atLimit: groups['no-limite'].length,
+    unused: groups['sem-uso'].length,
   }
+}
+
+/** Professor ativo que ainda não recebeu liberação (CR-18). */
+export function isPending(t) {
+  return t?.active !== false && t?.cap_source === 'aguardando'
 }
 
 /** Texto sem acento e em minúsculas, para a busca por nome. */
@@ -104,31 +116,52 @@ function fold(text = '') {
 }
 
 /**
- * Professor com teto fora do padrão no mês: limite personalizado, fora da
- * divisão, crédito extra ou transferência.
+ * Saldo a liberar da escola (CR-18): pool = franquia + pacotes válidos,
+ * allocated = soma liberada aos ativos, free = o que ainda dá para liberar e
+ * over = quanto a soma passa do saldo (a franquia caiu ou um pacote venceu).
  */
-export function isCustomCap(t) {
-  return (
-    t?.active !== false &&
-    ((t?.cap_source && t.cap_source !== 'automatico') || Number(t?.extra ?? 0) > 0 || Number(t?.moved ?? 0) !== 0)
-  )
+export function allocationSummary(data) {
+  const pool = Number(data?.pool ?? 0)
+  const allocated = Number(data?.allocated ?? 0)
+  return {
+    pool,
+    allocated,
+    free: Math.max(pool - allocated, 0),
+    over: Math.max(allocated - pool, 0),
+    packages: Number(data?.packages_available ?? 0),
+    percent: usagePercent(allocated, pool),
+  }
 }
 
 /**
- * Coluna "Teto / Limite": o teto base ("Cota padrão (83)", "Limite
- * personalizado (50)", "Aguardando liberação") e os ajustes do mês
- * ("+20 extra", "−5 transferidos", "+5 recebidos").
+ * Liberação em lote: 'cada' dá amount a cada professor; 'dividir' reparte
+ * amount igualmente, para baixo (o resto fica livre). Devolve os itens para a
+ * API, quanto cada um recebe, o liberado depois e quanto passa do saldo.
  */
-export function capColumn(t) {
-  let label = `Cota padrão (${formatCredits(t?.cap ?? 0)})`
-  if (t?.cap_source === 'individual') label = `Limite personalizado (${formatCredits(t.cap)})`
-  if (t?.cap_source === 'aguardando') label = 'Aguardando liberação'
-  const notes = []
-  const moved = Number(t?.moved ?? 0)
-  if (moved > 0) notes.push(`+${formatCredits(moved)} recebidos`)
-  if (moved < 0) notes.push(`−${formatCredits(-moved)} transferidos`)
-  if (Number(t?.extra ?? 0) > 0) notes.push(`+${formatCredits(t.extra)} extra`)
-  return { label, notes }
+export function batchPlan(data, teachers, mode, amount) {
+  const n = teachers.length
+  const value = Number(amount) || 0
+  const each = mode === 'dividir' ? (n ? Math.floor(value / n) : 0) : value
+  const { pool, allocated } = allocationSummary(data)
+  const before = teachers.reduce((sum, t) => sum + Number(t.cap ?? 0), 0)
+  const after = allocated - before + each * n
+  return {
+    items: teachers.map((t) => ({ user_id: t.user_id, credits: each })),
+    each,
+    after,
+    leftover: mode === 'dividir' && n ? value - each * n : 0,
+    // Reduzir é sempre aceito; só recusa subir acima do saldo (como o servidor).
+    excess: after > pool && after > allocated ? after - pool : 0,
+  }
+}
+
+/**
+ * Quanto dá para liberar a estes professores sem passar do saldo: o livre
+ * mais o que eles já têm (a liberação nova substitui a atual).
+ */
+export function freeFor(data, teachers) {
+  const { free } = allocationSummary(data)
+  return free + teachers.reduce((sum, t) => sum + Number(t.cap ?? 0), 0)
 }
 
 /** Percentual com uma casa, em pt-BR: 3 de 83 → "3,6%". */
@@ -150,34 +183,10 @@ export function usageDelta(current = 0, previous = 0) {
 }
 
 /**
- * Teto de um professor para a tabela (CR-18): "50", "30 · limite",
- * "50 + 20 extra", "0 · aguardando" (professor novo, fora da divisão).
- */
-export function capLabel(t) {
-  if (t?.cap === null || t?.cap === undefined) return '—'
-  let label = formatCredits(t.cap)
-  if (t.cap_source === 'individual') label += ' · limite'
-  if (t.cap_source === 'aguardando') label += ' · aguardando'
-  if (t.extra > 0) label += ` + ${formatCredits(t.extra)} extra`
-  return label
-}
-
-/**
- * Cota de cada professor se a coordenação liberar mais um na divisão da
- * franquia: franquia ÷ (professores na divisão + 1), arredondado para baixo.
- */
-export function quotaIfReleased(allowance = 0, teachers = 0) {
-  const a = Number(allowance) || 0
-  const n = (Number(teachers) || 0) + 1
-  return a > 0 ? Math.floor(a / n) : 0
-}
-
-/**
- * Uso do professor no mês contra o teto dele, para uma célula só: "33 de 100",
- * a barra e de onde vem o teto ("limite 50 + 50 extra", "cota 83 − 20
- * transferidos"). moved é o saldo das transferências do mês (CR-19): soma ou
- * tira da parte de franquia. Sem teto (aguardando liberação, sem extra nem
- * transferência), noQuota é true e não há barra.
+ * Uso do professor no mês contra o que ele tem, para uma célula só: "33 de
+ * 100", a barra e os ajustes do mês ("+ 20 recebidos", "− 20 transferidos",
+ * "+ 10 extra"). moved é o saldo das transferências do mês (CR-19). Sem
+ * crédito nenhum no mês, noQuota é true e não há barra.
  */
 export function teacherUsage(t) {
   const used = Number(t?.credits ?? 0)
@@ -185,28 +194,25 @@ export function teacherUsage(t) {
   const moved = Number(t?.moved ?? 0)
   const extra = Number(t?.extra ?? 0)
   const total = Math.max(base + moved, 0) + extra
-  const pending = t?.cap_source === 'aguardando'
-  const parts = []
-  if (pending) parts.push('sem cota')
-  else parts.push(`${t?.cap_source === 'individual' ? 'limite' : 'cota'} ${formatCredits(base)}`)
-  let caption = parts.join('')
-  if (moved > 0) caption += ` + ${formatCredits(moved)} recebidos`
-  if (moved < 0) caption += ` − ${formatCredits(-moved)} transferidos`
-  if (extra > 0) caption += ` + ${formatCredits(extra)} extra`
+  const notes = []
+  if (moved > 0) notes.push(`+ ${formatCredits(moved)} recebidos`)
+  if (moved < 0) notes.push(`− ${formatCredits(-moved)} transferidos`)
+  if (extra > 0) notes.push(`+ ${formatCredits(extra)} extra`)
   const percent = total > 0 ? Math.min(100, Math.round((used / total) * 100)) : null
   return {
     used,
     total,
+    remaining: Math.max(total - used, 0),
     percent,
     tone: percent === null ? 'ok' : usageTone(percent),
-    caption,
+    notes,
     noQuota: total === 0,
   }
 }
 
 /**
- * Quanto o professor ainda pode transferir no mês: a parte de franquia (base
- * + transferências) que não gastou. O extra dos pacotes não se transfere.
+ * Quanto o professor ainda pode transferir no mês: o liberado mais as
+ * transferências, menos o que gastou. O extra antigo não se transfere.
  */
 export function transferable(t) {
   const franchise = Math.max(Number(t?.cap ?? 0) + Number(t?.moved ?? 0), 0)
@@ -230,12 +236,12 @@ export function costExamples(costs) {
   return examples.join(', ')
 }
 
-/** Texto digitado → teto inteiro de 0 a 100.000, ou { error }. */
+/** Texto digitado → créditos inteiros de 0 a 100.000, ou { error }. */
 export function parseCap(text = '') {
   const t = String(text).trim().replace(/\./g, '')
   if (!/^\d+$/.test(t)) return { error: 'Informe um número inteiro de créditos.' }
   const n = Number(t)
-  if (n > 100000) return { error: 'O teto vai até 100.000 créditos.' }
+  if (n > 100000) return { error: 'O valor vai até 100.000 créditos.' }
   return { value: n }
 }
 
@@ -343,13 +349,13 @@ export function actionCosts(costs, perUnits = {}) {
 }
 
 /**
- * Saldo do professor no mês: total (cota ou limite + extra), usado, restante e
- * % usado; null se a resposta não é a do professor.
+ * Saldo do professor no mês: total (liberado + transferências + extra), usado,
+ * restante e % usado; null se a resposta não é a do professor.
  */
 export function teacherBalance(data) {
   if (!data || data.my_base === undefined) return null
-  const total = Number(data.my_base ?? 0) + Number(data.my_extra ?? 0)
+  const total = Math.max(Number(data.my_base ?? 0) + Number(data.my_moved ?? 0), 0) + Number(data.my_extra ?? 0)
   const used = Number(data.my_used ?? 0)
   const remaining = Number(data.my_remaining ?? Math.max(total - used, 0))
-  return { total, used, remaining, percent: usagePercent(used, total), base: data.my_base, extra: data.my_extra ?? 0, source: data.my_source }
+  return { total, used, remaining, percent: usagePercent(used, total), base: data.my_base, moved: data.my_moved ?? 0, extra: data.my_extra ?? 0, source: data.my_source }
 }
