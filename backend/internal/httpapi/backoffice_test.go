@@ -382,11 +382,11 @@ func TestBackofficeInviteBaseFromBackofficeHost(t *testing.T) {
 		t.Fatalf("link pelo host do backoffice = %d %s", out.Code, out.Body)
 	}
 	// Falsificação: host de backoffice sem prefixo não vira link para o próprio backoffice.
-	if out := invite("https://backoffice-didax.vercel.app"); out.Code < 400 || !strings.Contains(out.Body.String(), "APP_BASE_URL") {
-		t.Fatalf("backoffice-didax sem APP_BASE_URL deveria falhar: %d %s", out.Code, out.Body)
+	if out := invite("https://didax-backoffice.vercel.app"); out.Code < 400 || !strings.Contains(out.Body.String(), "APP_BASE_URL") {
+		t.Fatalf("didax-backoffice sem APP_BASE_URL deveria falhar: %d %s", out.Code, out.Body)
 	}
 	h.server.SetAppBaseURL("https://didax-app.vercel.app")
-	if out := invite("https://backoffice-didax.vercel.app"); out.Code != http.StatusOK || !strings.HasPrefix(decodeMap(t, out)["link"].(string), "https://didax-app.vercel.app/convite#token=") {
+	if out := invite("https://didax-backoffice.vercel.app"); out.Code != http.StatusOK || !strings.HasPrefix(decodeMap(t, out)["link"].(string), "https://didax-app.vercel.app/convite#token=") {
 		t.Fatalf("com APP_BASE_URL = %d %s", out.Code, out.Body)
 	}
 }
