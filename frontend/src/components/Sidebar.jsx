@@ -3,6 +3,8 @@ import { NavLink } from 'react-router-dom'
 
 import { listClasses } from '../api/classes.js'
 import { hasPortugueseClass } from '../lib/fluencyAccess.js'
+import { showFluencyItem } from '../lib/letramento.js'
+import { getLetramentoAccess } from '../api/fluency.js'
 import { filterByModule } from '../lib/modules.js'
 import Logo from './Logo.jsx'
 import ProfileAvatar from './ProfileAvatar.jsx'
@@ -39,21 +41,28 @@ export default function Sidebar({ collapsed, onToggleCollapsed, open, onClose })
   const needsClasses = fluencyEnabled && raw.some((item) => item.id === 'fluencia')
   const closeRef = useRef(null)
 
+  // Letramento por professor: com limite no contrato, o professor só vê o
+  // item se foi escolhido, tenha ou não turma de Português.
+  const [letramento, setLetramento] = useState(null)
   useEffect(() => {
     if (!needsClasses) return undefined
     const ctrl = new AbortController()
     listClasses(ctrl.signal)
       .then((res) => setHasPortuguese(hasPortugueseClass(res?.items)))
       .catch(() => {})
+    if (user?.role === 'professor')
+      getLetramentoAccess(ctrl.signal)
+        .then(setLetramento)
+        .catch(() => {})
     return () => ctrl.abort()
-  }, [needsClasses, user?.id])
+  }, [needsClasses, user?.id, user?.role])
 
   // Gaveta aberta: o foco entra nela (o teclado não fica preso atrás do fundo).
   useEffect(() => {
     if (open) closeRef.current?.focus()
   }, [open])
 
-  const showFluency = fluencyEnabled && hasPortuguese
+  const showFluency = fluencyEnabled && showFluencyItem(letramento, hasPortuguese)
   const items = showFluency ? raw : raw.filter((item) => item.id !== 'fluencia')
   const displayName = user?.name || ''
   const homeTo = basePath || '/'

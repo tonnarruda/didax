@@ -85,6 +85,10 @@ var moduleRoutes = map[string]string{
 	"GET /v1/fluency-attempts":             "fluencia",
 	"GET /v1/fluency-attempts/{id}":        "fluencia",
 	"GET /v1/fluency-attempts/{id}/audio":  "fluencia",
+	// Letramento por professor: acesso próprio e escolha pela escola.
+	"GET /v1/fluency/access":   "fluencia",
+	"GET /v1/fluency/teachers": "fluencia",
+	"PUT /v1/fluency/teachers": "fluencia",
 }
 
 // SPEC-022 MD-12, teste 1: nenhuma rota autenticada é registrada sem dono. O

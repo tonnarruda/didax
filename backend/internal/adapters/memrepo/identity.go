@@ -297,6 +297,7 @@ func cloneSchool(s *school.School) *school.School {
 	if s.Modules != nil { // nil e [] têm sentidos diferentes (MD-06)
 		cp.Modules = append([]school.Module{}, s.Modules...)
 	}
+	cp.FluencyTeachers = append([]string(nil), s.FluencyTeachers...)
 	return &cp
 }
 

@@ -35,10 +35,16 @@ func TestComputePerTeacher(t *testing.T) {
 func TestComputeLetramentoAndDiscount(t *testing.T) {
 	p := draft()
 	p.Terms.Fluency, p.Terms.LetramentoPriceCents, p.Terms.DiscountPct = true, 2_000, 10
+	// Sem o número (proposta antiga): Letramento para todos. 80 × 30 + 20 × 30 = 3.000; 10% = 300.
 	got := p.Terms.Compute()
-	// (80 + 20) × 30 = 3.000; 10% = 300.
-	if got.UnitCents != 10_000 || got.GrossCents != 300_000 || got.DiscountCents != 30_000 || got.MonthlyCents != 270_000 {
+	if got.LetramentoCents != 60_000 || got.GrossCents != 300_000 || got.DiscountCents != 30_000 || got.MonthlyCents != 270_000 {
 		t.Fatalf("%+v", got)
+	}
+	// Só os 8 de Português: 80 × 30 + 20 × 8 = 2.560; 10% = 256.
+	p.Terms.LetramentoTeachers = 8
+	got = p.Terms.Compute()
+	if got.LetramentoCents != 16_000 || got.GrossCents != 256_000 || got.MonthlyCents != 230_400 {
+		t.Fatalf("8 professores: %+v", got)
 	}
 }
 
@@ -160,5 +166,25 @@ func TestNormalizeFixedPeriod(t *testing.T) {
 	p.Normalize()
 	if p.Terms.FixedPeriod != "" || p.Terms.FixedCents != 0 {
 		t.Fatal("por professor guardou valor fechado")
+	}
+}
+
+func TestValidateLetramentoTeachers(t *testing.T) {
+	p := draft()
+	p.Terms.Fluency = true
+	for _, n := range []int{0, 31} {
+		p.Terms.LetramentoTeachers = n
+		if err := p.Validate(); err == nil {
+			t.Errorf("%d professores com Letramento aceito (de 30)", n)
+		}
+	}
+	p.Terms.LetramentoTeachers = 30
+	if err := p.Validate(); err != nil {
+		t.Fatal(err)
+	}
+	p.Terms.Fluency = false
+	p.Normalize()
+	if p.Terms.LetramentoTeachers != 0 {
+		t.Fatal("sem Letramento guardou o número")
 	}
 }

@@ -1,0 +1,118 @@
+import { useCallback, useEffect, useId, useState } from 'react'
+
+import LetramentoTeachers from '../components/LetramentoTeachers.jsx'
+import { getSchoolLetramento, setSchoolFluencyLimit, setSchoolLetramentoTeachers } from './api.js'
+import { useConfirm } from './Confirm.jsx'
+
+/**
+ * Letramento por professor no backoffice: quantos professores o contrato
+ * cobre (0 = todos, como antes) e quais têm o módulo. A escola também
+ * escolhe, em Turmas; o limite só a equipe Didax muda.
+ */
+export default function LetramentoCard({ schoolId }) {
+  const uid = useId()
+  const confirm = useConfirm()
+  const [view, setView] = useState(null)
+  const [limit, setLimit] = useState('')
+  const [error, setError] = useState('')
+  const [notice, setNotice] = useState('')
+  const [busy, setBusy] = useState(false)
+  const [picking, setPicking] = useState(false)
+
+  const apply = (v) => {
+    setView(v)
+    setLimit(String(v.limit))
+  }
+  useEffect(() => {
+    getSchoolLetramento(schoolId)
+      .then(apply)
+      .catch((err) => setError(err.message))
+  }, [schoolId])
+
+  const load = useCallback(() => getSchoolLetramento(schoolId), [schoolId])
+  const save = useCallback((ids) => setSchoolLetramentoTeachers(schoolId, ids), [schoolId])
+
+  if (error && !view)
+    return (
+      <p className="bo__alert" role="alert">
+        {error}
+      </p>
+    )
+  if (!view) return null
+
+  const n = Number(limit)
+  const valid = /^\d+$/.test(limit) && n <= 100000
+  const changed = valid && n !== view.limit
+
+  const submit = async (e) => {
+    e.preventDefault()
+    if (!changed) return
+    // Ligar o limite com ninguém escolhido tira a criação de tarefas de todos.
+    if (view.limit === 0 && n > 0 && view.chosen === 0) {
+      const ok = await confirm({
+        title: `Limitar o Letramento a ${n} ${n === 1 ? 'professor' : 'professores'}?`,
+        message: 'Até alguém escolher quais, nenhum professor da escola cria tarefas de fluência. As tarefas já publicadas continuam com os alunos.',
+        confirmLabel: 'Limitar',
+      })
+      if (!ok) return
+    }
+    setBusy(true)
+    setError('')
+    setNotice('')
+    try {
+      apply(await setSchoolFluencyLimit(schoolId, n))
+      setNotice(n === 0 ? 'Agora todos os professores têm o Letramento.' : 'Limite salvo.')
+    } catch (err) {
+      setError(err.message)
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  const summary =
+    view.limit === 0
+      ? 'Todos os professores da escola têm o Letramento.'
+      : `${view.chosen} de ${view.limit} escolhidos${view.over_limit ? ': acima do limite, a escola precisa desmarcar alguém' : ''}.`
+
+  return (
+    <section className="bo__card bo-letr" aria-labelledby={`${uid}-title`}>
+      <h2 id={`${uid}-title`} className="bo-section__title">
+        Letramento
+      </h2>
+      <p className="bo-section__sub">O contrato pode cobrir só parte dos professores, em geral os de Língua Portuguesa. A direção e a coordenação também escolhem quem tem, em Turmas.</p>
+      {error && (
+        <p className="bo__alert" role="alert">
+          {error}
+        </p>
+      )}
+      {notice && (
+        <p className="bo__ok" role="status">
+          {notice}
+        </p>
+      )}
+      <form className="bo-letr__row" onSubmit={submit} noValidate>
+        <div className={`field${valid ? '' : ' field--error'}`}>
+          <label className="field__label" htmlFor={`${uid}-limit`}>
+            Professores com Letramento
+          </label>
+          <input id={`${uid}-limit`} className="input" inputMode="numeric" value={limit} onChange={(e) => setLimit(e.target.value.replace(/\D/g, '').slice(0, 6))} aria-describedby={`${uid}-note`} />
+          <span id={`${uid}-note`} className={valid ? 'field__hint' : 'field__error'}>
+            {valid ? '0 = todos os professores.' : 'Use um número de 0 a 100.000.'}
+          </span>
+        </div>
+        <button type="submit" className="btn btn--ghost" disabled={busy || !changed}>
+          {busy ? 'Salvando…' : 'Salvar limite'}
+        </button>
+      </form>
+      <div className="bo-letr__row">
+        <p className={view.over_limit ? 'bo-letr__summary bo-letr__summary--over' : 'bo-letr__summary'}>{summary}</p>
+        {view.limit > 0 && (
+          <button type="button" className="btn btn--primary" onClick={() => setPicking(true)}>
+            Escolher professores
+          </button>
+        )}
+      </div>
+      {picking && <LetramentoTeachers load={load} save={save} onSaved={apply} onClose={() => setPicking(false)} />}
+    </section>
+  )
+}

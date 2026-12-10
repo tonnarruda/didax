@@ -31,6 +31,7 @@ import (
 	"github.com/tonnarruda/didax/backend/internal/app/home"
 	appidentity "github.com/tonnarruda/didax/backend/internal/app/identity"
 	appinterventions "github.com/tonnarruda/didax/backend/internal/app/interventions"
+	"github.com/tonnarruda/didax/backend/internal/app/letramento"
 	"github.com/tonnarruda/didax/backend/internal/app/library"
 	applive "github.com/tonnarruda/didax/backend/internal/app/live"
 	"github.com/tonnarruda/didax/backend/internal/app/materials"
@@ -67,6 +68,7 @@ type Server struct {
 	materials     *materials.Service
 	corrections   *corrections.Service
 	fluency       *fluency.Service
+	letramento    *letramento.Service
 	quizzes       *quizzes.Service
 	live          *applive.Service
 	scans         *scans.Service
@@ -131,6 +133,8 @@ type Deps struct {
 	Materials   *materials.Service
 	Corrections *corrections.Service
 	Fluency     *fluency.Service
+	// Letramento: professores com o módulo quando o contrato limita.
+	Letramento *letramento.Service
 	// Quizzes é o quiz ao vivo enquanto documento (SPEC-020); opcional.
 	Quizzes *quizzes.Service
 	// Live é a partida do quiz ao vivo (SPEC-020); opcional.
@@ -177,7 +181,7 @@ func NewServer(deps Deps, auth Authenticator, log *slog.Logger, catalog *bncc.Ca
 	return &Server{
 		svc: deps.Plans, classes: deps.Classes, settings: deps.Settings,
 		calendar: deps.Calendar, questions: deps.Questions, assessments: deps.Assessments,
-		materials: deps.Materials, corrections: deps.Corrections, fluency: deps.Fluency, quizzes: deps.Quizzes, live: deps.Live, scans: deps.Scans,
+		materials: deps.Materials, corrections: deps.Corrections, fluency: deps.Fluency, letramento: deps.Letramento, quizzes: deps.Quizzes, live: deps.Live, scans: deps.Scans,
 		reports: deps.Reports, library: deps.Library, aichat: deps.AIChat,
 		home: deps.Home, notifications: deps.Notifications, identity: deps.Identity,
 		backoffice: deps.Backoffice, terms: deps.Terms, gradebook: deps.Gradebook,
@@ -445,6 +449,9 @@ func (s *Server) Handler() http.Handler {
 	s.route(authed, "GET /v1/fluency-attempts", ownFluencia, s.listFluencyAttempts)
 	s.route(authed, "GET /v1/fluency-attempts/{id}", ownFluencia, s.getFluencyAttempt)
 	s.route(authed, "GET /v1/fluency-attempts/{id}/audio", ownFluencia, s.getFluencyAttemptAudio)
+	s.route(authed, "GET /v1/fluency/access", ownFluencia, s.letramentoAccess)
+	s.route(authed, "GET /v1/fluency/teachers", ownFluencia, s.letramentoTeachers)
+	s.route(authed, "PUT /v1/fluency/teachers", ownFluencia, s.setLetramentoTeachers)
 
 	s.route(authed, "GET /v1/reports/summary", ownCore, s.reportSummary)
 	s.route(authed, "GET /v1/analytics", ownCore, s.getAnalytics)

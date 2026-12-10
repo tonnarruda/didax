@@ -17,6 +17,7 @@ import (
 	"github.com/tonnarruda/didax/backend/internal/adapters/memrepo"
 	"github.com/tonnarruda/didax/backend/internal/app/backoffice"
 	appidentity "github.com/tonnarruda/didax/backend/internal/app/identity"
+	appletramento "github.com/tonnarruda/didax/backend/internal/app/letramento"
 	domainid "github.com/tonnarruda/didax/backend/internal/domain/identity"
 	"github.com/tonnarruda/didax/backend/internal/domain/lessonplan"
 	"github.com/tonnarruda/didax/backend/internal/domain/school"
@@ -65,6 +66,7 @@ func newBOHarnessWith(t *testing.T, gated bool) *boHarness {
 	deps := backoffice.Deps{
 		Users: repo, Schools: repo, Classes: repo, Invites: repo, Identity: idsvc, Clock: clock, IDs: ids,
 		Operators: repo, Audit: repo, Sessions: repo, Usage: repo, AIContent: repo, FairUse: repo, Proposals: repo,
+		Letramento: appletramento.New(repo, repo, repo, clock),
 		Auth: &backoffice.OperatorAuth{
 			Signer: appidentity.NewSigner(priv, "didax", backoffice.OperatorAudience, backoffice.OperatorTokenTTL, clock, ids),
 			Public: pub, Hasher: appidentity.NewHasher(appidentity.MinCost),

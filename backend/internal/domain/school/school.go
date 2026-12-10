@@ -71,8 +71,14 @@ type School struct {
 	// TeacherLimit é o máximo de professores do plano; 0 = sem limite
 	// (SPEC-022 LP-01).
 	TeacherLimit int
-	CreatedAt    time.Time
-	UpdatedAt    time.Time
+	// FluencyLimit é quantos professores têm o Letramento; 0 = todos os
+	// professores da escola (como antes do limite existir).
+	FluencyLimit int
+	// FluencyTeachers são os professores com Letramento, escolhidos pela
+	// direção, pela coordenação ou pela equipe Didax. Só vale com limite.
+	FluencyTeachers []string
+	CreatedAt       time.Time
+	UpdatedAt       time.Time
 }
 
 // ValidID confere o formato do ID da escola (SC-01).

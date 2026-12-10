@@ -36,6 +36,7 @@ import (
 	"github.com/tonnarruda/didax/backend/internal/app/home"
 	appidentity "github.com/tonnarruda/didax/backend/internal/app/identity"
 	appinterventions "github.com/tonnarruda/didax/backend/internal/app/interventions"
+	appletramento "github.com/tonnarruda/didax/backend/internal/app/letramento"
 	"github.com/tonnarruda/didax/backend/internal/app/library"
 	applive "github.com/tonnarruda/didax/backend/internal/app/live"
 	"github.com/tonnarruda/didax/backend/internal/app/materials"
@@ -339,6 +340,12 @@ func runWithContext(rootCtx context.Context) error {
 	if !ok {
 		return fmt.Errorf("repositório sem suporte a escolas")
 	}
+	// Letramento por professor: a escola escolhe quem tem o módulo.
+	letramentoSvc := appletramento.New(schoolRepo, userDir, classRepo, clock)
+	if historySvc != nil {
+		letramentoSvc.WithAudit(historySvc)
+	}
+	fluencySvc.WithLetramento(letramentoSvc)
 	// Módulos por escola (SPEC-022 MD-04): escola anterior ganha todos os
 	// módulos gravados. Falha não derruba a API: lista ausente já vale "todos".
 	if bf, ok := repo.(ports.SchoolModulesBackfill); ok {
@@ -470,6 +477,7 @@ func runWithContext(rootCtx context.Context) error {
 			Notifications: notificationStore,
 			FairUse:       fairUseSettings(repo),
 			Proposals:     proposalStore(repo),
+			Letramento:    letramentoSvc,
 			Credits:       creditsSvc, Topups: anthropicTopups(repo),
 			Auth: &backoffice.OperatorAuth{
 				Signer: appidentity.NewSigner(priv, cfg.JWTIssuer, backoffice.OperatorAudience, backoffice.OperatorTokenTTL, clock, ids),
@@ -534,7 +542,7 @@ func runWithContext(rootCtx context.Context) error {
 		Plans: svc, Classes: classesSvc, Settings: settingsSvc, Calendar: calendarSvc,
 		SchoolGate: httpapi.NewSchoolGate(schoolRepo, clock), // SPEC-022 MD-10
 		Questions:  questionsSvc, Assessments: assessmentsSvc,
-		Materials: materialsSvc, Corrections: correctionsSvc, Fluency: fluencySvc,
+		Materials: materialsSvc, Corrections: correctionsSvc, Fluency: fluencySvc, Letramento: letramentoSvc,
 		Quizzes: quizzesSvc, Live: liveSvc, Scans: scansSvc,
 		Reports: reportsSvc, Library: librarySvc, AIChat: aichatSvc,
 		Home: homeSvc, Notifications: notificationsSvc, Identity: idsvc,

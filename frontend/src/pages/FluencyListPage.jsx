@@ -22,6 +22,10 @@ export default function FluencyListPage() {
   const classListLabel = useClassNames()
   const navigate = useNavigate()
   const { readOnly, href, isStudent, scopeLabel } = useRole()
+  // Letramento por professor: fora da escolha, o professor só consulta.
+  const access = useAsync((signal) => (readOnly || isStudent ? Promise.resolve(null) : fluency.getLetramentoAccess(signal)), { deps: [readOnly, isStudent] })
+  const blocked = Boolean(access.data?.restricted && !access.data.allowed)
+  const canCreate = !readOnly && !isStudent && !blocked
   const [filters, setFilters] = useState({ status: '', modality: '' })
   const { data, error, loading, reload } = useAsync(
     (signal) => fluency.listTasks(filters, signal),
@@ -43,12 +47,17 @@ export default function FluencyListPage() {
                 : 'Crie ditados ou textos curtos e acompanhe a leitura dos alunos.'}
           </p>
         </div>
-        {!readOnly && (
+        {canCreate && (
           <button className="btn btn--primary" type="button" onClick={() => navigate(href('/fluencia/novo'))}>
             <IconPlus /> Nova tarefa
           </button>
         )}
       </header>
+      {blocked && (
+        <Banner tone="info">
+          O Letramento não foi liberado para você. Você ainda vê as tarefas que já criou; para criar novas, peça à coordenação ou à direção.
+        </Banner>
+      )}
       <Banner tone="info">
         A pontuação de fluência é experimental (sem transcrição real) e não deve ser usada como nota oficial.
       </Banner>
@@ -91,8 +100,8 @@ export default function FluencyListPage() {
         <section className="card module-card">
           <PanelEmpty
             message="Nenhuma tarefa de fluência encontrada."
-            actionLabel={readOnly ? undefined : 'Criar tarefa'}
-            onAction={readOnly ? undefined : () => navigate(href('/fluencia/novo'))}
+            actionLabel={canCreate ? 'Criar tarefa' : undefined}
+            onAction={canCreate ? () => navigate(href('/fluencia/novo')) : undefined}
           />
         </section>
       )}

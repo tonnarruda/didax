@@ -12,6 +12,7 @@ import (
 
 	appcredits "github.com/tonnarruda/didax/backend/internal/app/credits"
 	appidentity "github.com/tonnarruda/didax/backend/internal/app/identity"
+	appletramento "github.com/tonnarruda/didax/backend/internal/app/letramento"
 	domainid "github.com/tonnarruda/didax/backend/internal/domain/identity"
 	"github.com/tonnarruda/didax/backend/internal/domain/lessonplan"
 	"github.com/tonnarruda/didax/backend/internal/domain/operator"
@@ -57,6 +58,8 @@ type Deps struct {
 	// Proposals guarda a tabela de preços e as propostas comerciais.
 	// Opcional: sem ele as rotas de propostas falham.
 	Proposals ports.ProposalStore
+	// Letramento escolhe os professores com o módulo. Opcional.
+	Letramento *appletramento.Service
 }
 
 // LiveSessionEnder encerra as partidas ao vivo abertas de uma escola.
@@ -88,6 +91,7 @@ type Service struct {
 	notifications ports.NotificationStore
 	fairUse       ports.FairUseSettings
 	proposals     ports.ProposalStore
+	letramento    *appletramento.Service
 }
 
 // New monta o serviço.
@@ -105,7 +109,7 @@ func New(d Deps) *Service {
 		usage: d.Usage, expiring: d.Expiring, aiContent: d.AIContent,
 		credits: d.Credits, topups: d.Topups,
 		modules: d.Modules, modCounts: d.ModuleCounts, live: d.LiveSessions, notifications: d.Notifications,
-		fairUse: d.FairUse, proposals: d.Proposals,
+		fairUse: d.FairUse, proposals: d.Proposals, letramento: d.Letramento,
 	}
 }
 

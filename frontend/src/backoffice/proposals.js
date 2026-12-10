@@ -79,8 +79,9 @@ export function computeTotals(terms) {
   } else if (terms.mode === 'valor_fechado') {
     out.monthly_cents = out.gross_cents = Math.max(0, Number(terms.fixed_cents) || 0)
   } else {
-    out.unit_cents = (terms.level_price_cents || 0) + (terms.fluency ? terms.letramento_price_cents || 0 : 0)
-    out.gross_cents = out.unit_cents * teachers
+    out.unit_cents = terms.level_price_cents || 0
+    out.letramento_cents = terms.fluency ? (terms.letramento_price_cents || 0) * letramentoTeachers(terms) : 0
+    out.gross_cents = out.unit_cents * teachers + out.letramento_cents
     out.discount_cents = Math.round((out.gross_cents * Math.min(100, int(terms.discount_pct))) / 100)
     out.monthly_cents = out.gross_cents - out.discount_cents
   }
@@ -89,6 +90,12 @@ export function computeTotals(terms) {
   out.ai_cost_cents = Math.round((out.monthly_credits * MICRO_USD_PER_CREDIT * (terms.brl_per_usd_cents || 0)) / 1e6)
   out.ai_share_pct = out.monthly_cents > 0 ? Math.round((out.ai_cost_cents * 100) / out.monthly_cents) : 0
   return out
+}
+
+/** Professores com Letramento; proposta antiga, sem o número, vale para todos. */
+export function letramentoTeachers(terms) {
+  if (!terms.fluency) return 0
+  return int(terms.letramento_teachers) || int(terms.teachers)
 }
 
 /** Data AAAA-MM-DD daqui a n dias, no fuso local. */
@@ -113,6 +120,7 @@ export function emptyDraft(table, today = new Date()) {
       package: 'essencial',
       fluency: false,
       teachers: '',
+      letramento_teachers: '',
       discount_pct: '',
       fixed_value: '',
       fixed_period: 'mes',
@@ -135,6 +143,7 @@ export function draftFromProposal(p) {
       package: t.package,
       fluency: Boolean(t.fluency),
       teachers: String(t.teachers || ''),
+      letramento_teachers: t.fluency ? String(t.letramento_teachers || t.teachers || '') : '',
       discount_pct: t.discount_pct ? String(t.discount_pct) : '',
       fixed_value: centsInput(t.fixed_cents),
       fixed_period: t.fixed_period || 'mes',
@@ -156,6 +165,7 @@ export function proposalPayload(draft) {
       package: t.package,
       fluency: t.fluency,
       teachers: int(t.teachers),
+      letramento_teachers: t.fluency ? int(t.letramento_teachers) : 0,
       discount_pct: t.mode === 'por_professor' ? int(t.discount_pct) : 0,
       fixed_cents: t.mode === 'valor_fechado' ? parseBRL(t.fixed_value) || 0 : 0,
       fixed_period: t.mode === 'valor_fechado' ? t.fixed_period || 'mes' : '',
@@ -196,6 +206,8 @@ export function validateDraft(draft) {
   if (phone && (phone.length < 10 || phone.length > 11)) e.contact_phone = 'Use DDD e número.'
   const teachers = int(t.teachers)
   if (teachers < 1 || teachers > 5000) e.teachers = 'De 1 a 5.000 professores.'
+  const lt = int(t.letramento_teachers)
+  if (t.fluency && (lt < 1 || lt > teachers)) e.letramento_teachers = teachers ? `De 1 a ${teachers} (o total de professores).` : 'Informe quantos professores têm o Letramento.'
   if (t.mode === 'por_professor' && int(t.discount_pct) > 100) e.discount_pct = 'De 0 a 100%.'
   if (t.mode === 'valor_fechado' && Number.isNaN(parseBRL(t.fixed_value))) e.fixed_value = 'Use um valor como 65.000,00.'
   if (int(t.credits_per_teacher) > 10000) e.credits_per_teacher = 'Até 10.000 créditos.'

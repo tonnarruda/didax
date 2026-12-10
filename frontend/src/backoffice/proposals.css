@@ -239,3 +239,40 @@ fieldset:disabled .bo-segmented__item {
     grid-template-columns: minmax(0, 1fr);
   }
 }
+
+/* Letramento por professor (LetramentoCard, em Dados e módulos). */
+.bo-letr {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.bo-letr .bo-section__title,
+.bo-letr .bo-section__sub {
+  margin: 0;
+}
+.bo-letr__row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 12px;
+}
+.bo-letr .field {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  flex: 1 1 240px;
+  max-width: 320px;
+}
+.bo-letr__row > .btn {
+  min-height: 44px;
+}
+.bo-letr__summary {
+  margin: 0;
+  font-size: 14px;
+  font-weight: var(--w-semibold);
+  color: var(--text-strong);
+}
+.bo-letr__summary--over {
+  color: #b91c1c;
+}

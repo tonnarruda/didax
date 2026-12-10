@@ -215,6 +215,7 @@ func (s *Server) registerBackoffice(mux *http.ServeMux) {
 	s.registerBackofficeModules(mux)
 	s.registerBackofficeFairUse(mux)
 	s.registerBackofficeProposals(mux)
+	s.registerBackofficeLetramento(mux)
 	s.registerBackofficeOps(mux)
 }
 

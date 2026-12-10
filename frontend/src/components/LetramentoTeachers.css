@@ -1,0 +1,120 @@
+/* Professores com Letramento (LetramentoTeachers.jsx). */
+.letr {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.letr__hint,
+.letr__muted {
+  margin: 0;
+  font-size: 14px;
+  line-height: 20px;
+  color: var(--text-muted);
+}
+.letr__alert {
+  margin: 0;
+  padding: 8px 12px;
+  border-radius: var(--r-sm);
+  background: #fdeaea;
+  color: #b91c1c;
+  font-size: 14px;
+}
+.letr__bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.letr__count {
+  margin: 0;
+  font-size: 14px;
+  font-weight: var(--w-semibold);
+  color: var(--text-strong);
+}
+.letr__count--full {
+  color: var(--didax-primary);
+}
+.letr__count--over {
+  color: #b91c1c;
+}
+.letr__search {
+  flex: 1 1 200px;
+  max-width: 280px;
+}
+.letr__list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  border: 1px solid var(--border);
+  border-radius: var(--r-md);
+  max-height: 360px;
+  overflow-y: auto;
+}
+.letr__list li + li {
+  border-top: 1px solid var(--border-soft);
+}
+.letr__row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 44px;
+  padding: 8px 12px;
+  cursor: pointer;
+}
+.letr__row input {
+  flex: none;
+  width: 18px;
+  height: 18px;
+}
+.letr__row--blocked {
+  cursor: not-allowed;
+  opacity: 0.6;
+}
+.letr__who {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  flex: 1;
+}
+.letr__name {
+  font-size: 14px;
+  font-weight: var(--w-medium);
+  color: var(--text-strong);
+}
+.letr__email {
+  font-size: 12px;
+  color: var(--text-muted);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.letr__tags {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 4px;
+}
+.letr__tag {
+  padding: 2px 8px;
+  border-radius: var(--r-pill);
+  background: var(--border-soft);
+  color: var(--text-muted);
+  font-size: 12px;
+  font-weight: var(--w-semibold);
+  white-space: nowrap;
+}
+.letr__tag--pt {
+  background: #eef0ff;
+  color: var(--didax-primary);
+}
+@media (max-width: 600px) {
+  .letr__row {
+    flex-wrap: wrap;
+  }
+  .letr__tags {
+    width: 100%;
+    justify-content: flex-start;
+    padding-left: 30px;
+  }
+}

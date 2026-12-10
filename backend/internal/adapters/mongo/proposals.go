@@ -119,6 +119,7 @@ type proposalDoc struct {
 	Mode                 string `bson:"mode"`
 	Package              string `bson:"package"`
 	Fluency              bool   `bson:"fluency"`
+	LetramentoTeachers   int    `bson:"letramento_teachers,omitempty"`
 	Teachers             int    `bson:"teachers"`
 	LevelPriceCents      int64  `bson:"level_price_cents"`
 	LetramentoPriceCents int64  `bson:"letramento_price_cents"`
@@ -139,7 +140,7 @@ func toProposalDoc(p *proposal.Proposal) proposalDoc {
 		CreatedAt: p.CreatedAt, UpdatedAt: p.UpdatedAt, SentAt: p.SentAt, DecidedAt: p.DecidedAt,
 		SchoolID: c.SchoolID, Name: c.Name, LegalName: c.LegalName, CNPJ: c.CNPJ, City: c.City, UF: c.UF,
 		ContactName: c.ContactName, ContactEmail: c.ContactEmail, ContactPhone: c.ContactPhone,
-		Mode: t.Mode, Package: t.Package, Fluency: t.Fluency, Teachers: t.Teachers,
+		Mode: t.Mode, Package: t.Package, Fluency: t.Fluency, LetramentoTeachers: t.LetramentoTeachers, Teachers: t.Teachers,
 		LevelPriceCents: t.LevelPriceCents, LetramentoPriceCents: t.LetramentoPriceCents, DiscountPct: t.DiscountPct,
 		FixedCents: t.FixedCents, FixedPeriod: t.FixedPeriod, CreditsPerTeacher: t.CreditsPerTeacher, BRLPerUSDCents: t.BRLPerUSDCents,
 		Months: t.Months, ValidUntil: t.ValidUntil, Notes: t.Notes,
@@ -155,7 +156,7 @@ func (d proposalDoc) toDomain() proposal.Proposal {
 			ContactName: d.ContactName, ContactEmail: d.ContactEmail, ContactPhone: d.ContactPhone,
 		},
 		Terms: proposal.Terms{
-			Mode: d.Mode, Package: d.Package, Fluency: d.Fluency, Teachers: d.Teachers,
+			Mode: d.Mode, Package: d.Package, Fluency: d.Fluency, LetramentoTeachers: d.LetramentoTeachers, Teachers: d.Teachers,
 			LevelPriceCents: d.LevelPriceCents, LetramentoPriceCents: d.LetramentoPriceCents, DiscountPct: d.DiscountPct,
 			FixedCents: d.FixedCents, FixedPeriod: d.FixedPeriod, CreditsPerTeacher: d.CreditsPerTeacher, BRLPerUSDCents: d.BRLPerUSDCents,
 			Months: d.Months, ValidUntil: d.ValidUntil, Notes: d.Notes,

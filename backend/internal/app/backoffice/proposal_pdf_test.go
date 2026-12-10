@@ -14,17 +14,18 @@ func TestProposalPDFText(t *testing.T) {
 		SentAt:   time.Date(2026, 12, 10, 15, 0, 0, 0, time.UTC),
 		Customer: proposal.Customer{Name: "Colégio Exemplo", CNPJ: "12345678000190", City: "Fortaleza", UF: "CE", ContactName: "Maria", ContactPhone: "85999990000"},
 		Terms: proposal.Terms{Mode: proposal.ModePerTeacher, Package: "engajamento", Fluency: true, Teachers: 30,
-			LevelPriceCents: 8_000, LetramentoPriceCents: 2_000, DiscountPct: 10, CreditsPerTeacher: 100, BRLPerUSDCents: 600,
+			LevelPriceCents: 8_000, LetramentoPriceCents: 2_000, LetramentoTeachers: 8, DiscountPct: 10, CreditsPerTeacher: 100, BRLPerUSDCents: 600,
 			Months: 12, ValidUntil: "2027-01-15", Notes: "Pagamento por boleto."},
 	}
 	text := strings.Join(RenderProposalPDF(p, time.Now()).Drawn(), "\n")
 	for _, want := range []string{
 		"Nº 0007 · emitida em 10/12/2026 · válida até 15/01/2027",
 		"CNPJ 12.345.678/0001-90", "(85) 99999-0000",
-		"Didax Engajamento + Letramento para 30 professores.",
+		"Didax Engajamento para 30 professores, com Letramento para 8 deles.",
 		"Portal dos responsáveis", "Avaliação de fluência leitora",
-		"R$ 2.400,00", "R$ 600,00", "Desconto de 10%", "−R$ 300,00",
-		"R$ 2.700,00 por mês · contrato de 12 meses · R$ 32.400,00 no total",
+		// 80 × 30 + 20 × 8 = 2.560; 10% = 256.
+		"R$ 2.400,00", "R$ 160,00", "Desconto de 10%", "−R$ 256,00",
+		"R$ 2.304,00 por mês · contrato de 12 meses · R$ 27.648,00 no total",
 		"3.000 créditos", "Pagamento por boleto.",
 	} {
 		if !strings.Contains(text, want) {

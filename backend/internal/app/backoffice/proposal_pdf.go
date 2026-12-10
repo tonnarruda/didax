@@ -37,6 +37,21 @@ func ProposalLevelLabel(t proposal.Terms) string {
 	return l
 }
 
+// scopeLine: "Didax Engajamento para 30 professores, com Letramento para 8
+// deles." Letramento para todos dispensa o número.
+func scopeLine(t proposal.Terms) string {
+	base := fmt.Sprintf("Didax %s para %d %s", proposal.PackageLabel(t.Package), t.Teachers, plural(t.Teachers, "professor", "professores"))
+	n := t.LetramentoTeachersOrAll()
+	switch {
+	case !t.Fluency:
+		return base + "."
+	case n >= t.Teachers:
+		return base + ", com Letramento para todos."
+	default:
+		return fmt.Sprintf("%s, com Letramento para %d deles.", base, n)
+	}
+}
+
 // RenderProposalPDF desenha a proposta que vai para a escola. Não traz o
 // custo de IA nem a margem: isso é conta interna do Didax.
 func RenderProposalPDF(p proposal.Proposal, now time.Time) *pdfdoc.Doc {
@@ -93,7 +108,7 @@ func RenderProposalPDF(p proposal.Proposal, now time.Time) *pdfdoc.Doc {
 	level := ProposalLevelLabel(t)
 	includes := []pdfdoc.Item{
 		pdfdoc.Para{Text: "O que a escola recebe", Size: 11, Style: pdfdoc.Bold, Color: navy},
-		pdfdoc.Para{Text: fmt.Sprintf("%s para %d %s.", level, t.Teachers, plural(t.Teachers, "professor", "professores")), Size: 10, Before: 1.5},
+		pdfdoc.Para{Text: scopeLine(t), Size: 10, Before: 1.5},
 		pdfdoc.Space(1),
 	}
 	for _, f := range proposal.Features(t.Package, t.Fluency) {
@@ -119,7 +134,7 @@ func RenderProposalPDF(p proposal.Proposal, now time.Time) *pdfdoc.Doc {
 	} else {
 		invest.Rows = append(invest.Rows, []string{"Didax " + proposal.PackageLabel(t.Package), thousands(t.Teachers), brl(t.LevelPriceCents), brl(t.LevelPriceCents * int64(t.Teachers))})
 		if t.Fluency {
-			invest.Rows = append(invest.Rows, []string{"Letramento", thousands(t.Teachers), brl(t.LetramentoPriceCents), brl(t.LetramentoPriceCents * int64(t.Teachers))})
+			invest.Rows = append(invest.Rows, []string{"Letramento", thousands(t.LetramentoTeachersOrAll()), brl(t.LetramentoPriceCents), brl(tot.LetramentoCents)})
 		}
 		if tot.DiscountCents > 0 {
 			invest.Rows = append(invest.Rows, []string{fmt.Sprintf("Desconto de %d%%", t.DiscountPct), "", "", "−" + brl(tot.DiscountCents)})

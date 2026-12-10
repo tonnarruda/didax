@@ -34,6 +34,7 @@ import AddUserForm from './AddUserForm.jsx'
 import SchoolForm from './SchoolForm.jsx'
 import SchoolCreditsTab from './SchoolCreditsTab.jsx'
 import SchoolHistoryTab from './SchoolHistoryTab.jsx'
+import LetramentoCard from './LetramentoCard.jsx'
 
 /** Abas da escola: Importar fica dentro de Pessoas, e o histórico junta a escola e a Didax. */
 const SCHOOL_TABS = [
@@ -215,6 +216,7 @@ function ProfileTab({ school, onSaved }) {
           }}
         />
       )}
+      {mods?.modules?.includes('fluencia') && <LetramentoCard schoolId={school.id} />}
       <StatusZone school={school} onChanged={onSaved} />
     </div>
   )

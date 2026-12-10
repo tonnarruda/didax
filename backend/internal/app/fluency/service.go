@@ -22,6 +22,35 @@ type Service struct {
 	ai      ports.FluencyAI
 	clock   sys.Clock
 	ids     sys.IDGen
+	letr    LetramentoGate
+}
+
+// LetramentoGate diz se o professor tem o Letramento, quando o contrato
+// cobre só parte dos professores (app/letramento).
+type LetramentoGate interface {
+	Allowed(ctx context.Context, tenantID, userID string) (bool, error)
+}
+
+// WithLetramento liga o limite de professores com Letramento. Sem ele,
+// todo professor cria e publica, como antes.
+func (s *Service) WithLetramento(g LetramentoGate) *Service {
+	s.letr = g
+	return s
+}
+
+// checkLetramento: professor fora dos escolhidos não cria nem publica.
+func (s *Service) checkLetramento(ctx context.Context, actor lessonplan.Actor) error {
+	if s.letr == nil {
+		return nil
+	}
+	ok, err := s.letr.Allowed(ctx, actor.TenantID, actor.UserID)
+	if err != nil {
+		return err
+	}
+	if !ok {
+		return lessonplan.Forbidden("o Letramento não foi liberado para você: peça à coordenação ou à direção")
+	}
+	return nil
 }
 
 // New monta o serviço.
@@ -48,6 +77,9 @@ func (s *Service) Create(ctx context.Context, actor lessonplan.Actor, in CreateI
 	if !access.Allows(actor, access.Fluency, access.Manage) {
 		return nil, lessonplan.Forbidden("apenas professores podem criar tarefas de fluência")
 	}
+	if err := s.checkLetramento(ctx, actor); err != nil {
+		return nil, err
+	}
 	task, err := domain.New(s.ids.NewID("flu"), actor.TenantID, actor.UserID, in, s.clock.Now())
 	if err != nil {
 		return nil, err
@@ -65,6 +97,9 @@ func (s *Service) Publish(ctx context.Context, actor lessonplan.Actor, id string
 	}
 	if !access.Allows(actor, access.Fluency, access.Manage) {
 		return nil, lessonplan.Forbidden("apenas professores podem publicar tarefas de fluência")
+	}
+	if err := s.checkLetramento(ctx, actor); err != nil {
+		return nil, err
 	}
 	task, err := s.loadTask(ctx, actor, id)
 	if err != nil {

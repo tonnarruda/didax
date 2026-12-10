@@ -63,6 +63,8 @@ export const ACTION_LABEL = {
   'proposta.editar': 'Editou uma proposta comercial',
   'proposta.situacao': 'Mudou a situação de uma proposta',
   'proposta.excluir': 'Excluiu uma proposta comercial',
+  'letramento.limite': 'Mudou quantos professores têm Letramento',
+  'letramento.professores': 'Escolheu os professores com Letramento',
 }
 
 /** ID de escola: "sch_" + minúsculas, números, _ ou - (SC-01). */

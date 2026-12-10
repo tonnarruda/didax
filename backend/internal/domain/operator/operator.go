@@ -95,4 +95,7 @@ const (
 	ActionProposalUpdate = "proposta.editar"
 	ActionProposalStatus = "proposta.situacao"
 	ActionProposalDelete = "proposta.excluir"
+	// Letramento por professor.
+	ActionFluencyLimit    = "letramento.limite"
+	ActionFluencyTeachers = "letramento.professores"
 )
