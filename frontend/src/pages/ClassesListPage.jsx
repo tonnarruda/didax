@@ -5,6 +5,9 @@ import { createClass, deleteClass, listClasses, listSchoolTeachers } from '../ap
 import { useAuth } from '../hooks/useAuth.jsx'
 import { CLASS_STATUS_LABEL } from '../lib/classSubjects.js'
 import CoordinatorAssignments from '../components/CoordinatorAssignments.jsx'
+import LetramentoTeachers from '../components/LetramentoTeachers.jsx'
+import { getLetramentoTeachers, setLetramentoTeachers } from '../api/fluency.js'
+import { hasModule } from '../lib/modules.js'
 import { useAsync } from '../hooks/useAsync.js'
 import { usePagination } from '../hooks/usePagination.js'
 import { useRole } from '../hooks/useRole.jsx'
@@ -53,6 +56,10 @@ export default function ClassesListPage() {
   // Turmas de cada coordenador (F1-01b): a administração e a direção. A
   // direção só atribui; criar turma e virar o ano continuam da administração.
   const canAssign = isAdmin || user?.role === 'diretor'
+  // Letramento por professor: direção, coordenação e administração escolhem
+  // quem tem o módulo, quando o contrato cobre só parte dos professores.
+  const canPickLetramento = ['administrador', 'diretor', 'coordenador'].includes(user?.role) && hasModule(user, 'fluencia')
+  const [pickingLetramento, setPickingLetramento] = useState(false)
   const [assigning, setAssigning] = useState(false)
   const teachers = useAsync((signal) => (isAdmin ? listSchoolTeachers(signal) : Promise.resolve({ items: [] })), { deps: [isAdmin] })
 
@@ -114,18 +121,19 @@ export default function ClassesListPage() {
               : readOnly ? (scoped ? 'Consulte as suas turmas.' : 'Consulte as turmas da escola.') : 'Organize alunos e acompanhe cada turma.'}
           </p>
         </div>
-        {(canAssign || !readOnly) && (
+        {(canAssign || canPickLetramento || !readOnly) && (
           <div className="pe-head__actions">
             {!readOnly && (
               <button type="button" className="pe-btn pe-btn--primary" onClick={openCreate}>
                 <IconPlus /> Nova turma
               </button>
             )}
-            {canAssign && (
+            {(canAssign || canPickLetramento) && (
               <Menu
                 label="Mais ações das turmas"
                 items={[
-                  { label: 'Coordenação das turmas', onSelect: () => setAssigning(true) },
+                  ...(canAssign ? [{ label: 'Coordenação das turmas', onSelect: () => setAssigning(true) }] : []),
+                  ...(canPickLetramento ? [{ label: 'Professores com Letramento', onSelect: () => setPickingLetramento(true) }] : []),
                   ...(isAdmin ? [{ label: 'Virada do ano', onSelect: () => navigate(href('/turmas/virada')) }] : []),
                 ]}
               />
@@ -256,6 +264,9 @@ export default function ClassesListPage() {
       )}
 
       {canAssign && assigning && <CoordinatorAssignments onClose={() => setAssigning(false)} />}
+      {canPickLetramento && pickingLetramento && (
+        <LetramentoTeachers load={getLetramentoTeachers} save={setLetramentoTeachers} onClose={() => setPickingLetramento(false)} />
+      )}
 
       {!readOnly && creating && (
         <Modal

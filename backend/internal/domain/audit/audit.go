@@ -49,6 +49,8 @@ const (
 	GuardianPortal = "responsavel.portal"
 	GuardianLink   = "responsavel.vincular"
 	GuardianRevoke = "responsavel.revogar"
+	// Letramento por professor: quem a escola escolheu para ter o módulo.
+	FluencyTeachers = "letramento.professores"
 )
 
 // Origem da alteração.

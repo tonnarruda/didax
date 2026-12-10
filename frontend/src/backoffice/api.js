@@ -274,6 +274,11 @@ export function downloadSchoolStatementPDF(id, period = '') {
   return downloadFile(`/schools/${encodeURIComponent(id)}/credits/statement/pdf${query}`, `extrato-creditos-ia-${id}.pdf`)
 }
 
+/* Letramento por professor: limite do contrato e escolha dos professores. */
+export const getSchoolLetramento = (id) => call(`/schools/${encodeURIComponent(id)}/letramento`)
+export const setSchoolFluencyLimit = (id, limit) => call(`/schools/${encodeURIComponent(id)}/letramento/limit`, { method: 'PATCH', body: { fluency_limit: limit } })
+export const setSchoolLetramentoTeachers = (id, ids) => call(`/schools/${encodeURIComponent(id)}/letramento/teachers`, { method: 'PUT', body: { teacher_ids: ids } })
+
 /* Propostas comerciais: tabela de preços e propostas (valores em centavos). */
 export const getPriceTable = () => call('/proposals/prices')
 export const savePriceTable = (table) => call('/proposals/prices', { method: 'PUT', body: table })

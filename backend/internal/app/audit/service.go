@@ -85,7 +85,7 @@ var groups = map[string][]string{
 	"avaliacao":  {audit.AssessmentPublic},
 	"periodo":    {audit.PeriodClose, audit.PeriodReopen},
 	"calendario": {audit.TermChange},
-	"turma":      {audit.ClassStatus, audit.CoordinatorClasses, audit.ClassRollover},
+	"turma":      {audit.ClassStatus, audit.CoordinatorClasses, audit.ClassRollover, audit.FluencyTeachers},
 	// As ações sensíveis também precisam de filtro próprio: "quem leu as
 	// observações deste aluno" é a pergunta típica de uma auditoria.
 	"observacao":  {audit.ObservationRead, audit.ObservationCreate, audit.ObservationEdit, audit.ObservationDelete},

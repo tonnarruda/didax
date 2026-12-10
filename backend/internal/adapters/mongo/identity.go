@@ -93,11 +93,13 @@ type schoolDoc struct {
 	CreditsMode    string `bson:"credits_mode,omitempty"`
 	// Módulos (SPEC-022 MD-06). Sem omitempty: [] (só o Essencial) precisa
 	// ficar diferente de ausente/null (escola anterior = todos ligados).
-	Modules        []string  `bson:"modules"`
-	ModulesVersion int       `bson:"modules_version,omitempty"`
-	TeacherLimit   int       `bson:"teacher_limit,omitempty"`
-	CreatedAt      time.Time `bson:"created_at"`
-	UpdatedAt      time.Time `bson:"updated_at"`
+	Modules         []string  `bson:"modules"`
+	ModulesVersion  int       `bson:"modules_version,omitempty"`
+	TeacherLimit    int       `bson:"teacher_limit,omitempty"`
+	FluencyLimit    int       `bson:"fluency_limit,omitempty"`
+	FluencyTeachers []string  `bson:"fluency_teachers,omitempty"`
+	CreatedAt       time.Time `bson:"created_at"`
+	UpdatedAt       time.Time `bson:"updated_at"`
 }
 
 type refreshDoc struct {
@@ -470,6 +472,7 @@ func toSchoolDoc(s *school.School) schoolDoc {
 		Status:         string(s.Status),
 		CreditsMonthly: s.CreditsMonthly, CreditsMode: string(s.CreditsMode),
 		Modules: modulesToDoc(s.Modules), ModulesVersion: s.ModulesVersion, TeacherLimit: s.TeacherLimit,
+		FluencyLimit: s.FluencyLimit, FluencyTeachers: s.FluencyTeachers,
 		CreatedAt: s.CreatedAt, UpdatedAt: s.UpdatedAt,
 	}
 }
@@ -507,6 +510,7 @@ func (d schoolDoc) toDomain() *school.School {
 		Status:         school.Status(d.Status),
 		CreditsMonthly: d.CreditsMonthly, CreditsMode: school.CreditsMode(d.CreditsMode),
 		Modules: modulesFromDoc(d.Modules), ModulesVersion: d.ModulesVersion, TeacherLimit: d.TeacherLimit,
+		FluencyLimit: d.FluencyLimit, FluencyTeachers: d.FluencyTeachers,
 		CreatedAt: d.CreatedAt.UTC(), UpdatedAt: d.UpdatedAt.UTC(),
 	}
 }
