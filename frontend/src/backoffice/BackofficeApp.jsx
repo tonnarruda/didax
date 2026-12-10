@@ -24,12 +24,12 @@ import './proposals.css'
 
 /** Itens do menu lateral do backoffice: uma pergunta por item. */
 const MENU = [
-  { id: 'inicio', to: '/backoffice/inicio', label: 'Início', Icon: IconHome, end: true },
-  { id: 'escolas', to: '/backoffice/escolas', label: 'Escolas', Icon: IconClasses, end: true },
-  { id: 'propostas', to: '/backoffice/propostas', label: 'Propostas', Icon: IconDocRecent, end: true },
-  { id: 'ia', to: '/backoffice/ia', label: 'IA', Icon: IconSparkles, end: true },
-  { id: 'modulos', to: '/backoffice/modulos', label: 'Módulos', Icon: IconBox, end: true },
-  { id: 'sistema', to: '/backoffice/sistema', label: 'Sistema', Icon: IconSettings, end: true },
+  { id: 'inicio', to: '/inicio', label: 'Início', Icon: IconHome, end: true },
+  { id: 'escolas', to: '/escolas', label: 'Escolas', Icon: IconClasses, end: true },
+  { id: 'propostas', to: '/propostas', label: 'Propostas', Icon: IconDocRecent, end: true },
+  { id: 'ia', to: '/ia', label: 'IA', Icon: IconSparkles, end: true },
+  { id: 'modulos', to: '/modulos', label: 'Módulos', Icon: IconBox, end: true },
+  { id: 'sistema', to: '/sistema', label: 'Sistema', Icon: IconSettings, end: true },
 ]
 
 /**
@@ -88,11 +88,11 @@ export default function BackofficeApp() {
             <Route path="modulos" element={<ModulesPage />} />
             <Route path="sistema" element={<SystemPage />} />
             {/* Endereços antigos (menu de 7 itens): levam para a tela nova. */}
-            <Route path="painel" element={<Navigate to="/backoffice/inicio" replace />} />
-            <Route path="creditos" element={<Navigate to="/backoffice/ia" replace />} />
-            <Route path="qualidade-ia" element={<Navigate to="/backoffice/ia?aba=qualidade" replace />} />
-            <Route path="auditoria" element={<Navigate to="/backoffice/sistema?aba=auditoria" replace />} />
-            <Route path="saude" element={<Navigate to="/backoffice/sistema" replace />} />
+            <Route path="painel" element={<Navigate to="/inicio" replace />} />
+            <Route path="creditos" element={<Navigate to="/ia" replace />} />
+            <Route path="qualidade-ia" element={<Navigate to="/ia?aba=qualidade" replace />} />
+            <Route path="auditoria" element={<Navigate to="/sistema?aba=auditoria" replace />} />
+            <Route path="saude" element={<Navigate to="/sistema" replace />} />
             <Route path="*" element={<Navigate to="inicio" replace />} />
           </Routes>
         </main>
@@ -109,11 +109,11 @@ function initials(name = '') {
 function BackofficeSidebar({ operator, onClose }) {
   const navigate = useNavigate()
   const { pathname } = useLocation()
-  const inSchool = pathname.startsWith('/backoffice/escolas/')
-  const inProposal = pathname.startsWith('/backoffice/propostas/')
+  const inSchool = pathname.startsWith('/escolas/')
+  const inProposal = pathname.startsWith('/propostas/')
   const signOut = async () => {
     await logout()
-    navigate('/backoffice', { replace: true })
+    navigate('/', { replace: true })
   }
   return (
     <aside id="bo-sidebar" className="sidebar bo__sidebar">
@@ -121,7 +121,7 @@ function BackofficeSidebar({ operator, onClose }) {
         <button type="button" className="bo__iconbtn bo__menuclose" aria-label="Fechar menu" onClick={onClose}>
           <IconClose aria-hidden="true" />
         </button>
-        <NavLink to="/backoffice/inicio" aria-label="Início do backoffice" className="bo__brand">
+        <NavLink to="/inicio" aria-label="Início do backoffice" className="bo__brand">
           <Logo />
           <span className="bo__tag">Backoffice</span>
         </NavLink>

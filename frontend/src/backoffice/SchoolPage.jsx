@@ -52,7 +52,7 @@ const SCHOOL_TABS = [
  */
 export default function SchoolPage() {
   const { id } = useParams()
-  const base = `/backoffice/escolas/${encodeURIComponent(id)}`
+  const base = `/escolas/${encodeURIComponent(id)}`
   const [school, setSchool] = useState(null)
   const [error, setError] = useState('')
   const { pathname } = useLocation()
@@ -88,7 +88,7 @@ export default function SchoolPage() {
   return (
     <section className="bo-page">
       <div className="bo-head__text">
-        <Link to="/backoffice/escolas" className="bo-back">
+        <Link to="/escolas" className="bo-back">
           <IconChevronLeft aria-hidden="true" /> Escolas
         </Link>
         <h1 className="bo-head__title">{school.name}</h1>

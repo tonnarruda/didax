@@ -68,7 +68,7 @@ export default function HomePage() {
         title="Início"
         sub="O que precisa da sua atenção nas escolas, na IA e na API."
         actions={
-          <Link to="/backoffice/escolas/nova" className="btn btn--primary">
+          <Link to="/escolas/nova" className="btn btn--primary">
             <IconPlus aria-hidden="true" /> Nova escola
           </Link>
         }
@@ -138,25 +138,25 @@ function Stats({ dash, credits }) {
       label: 'Escolas ativas',
       value: dash ? formatCount(dash.active_schools) : '…',
       sub: dash ? `de ${formatCount(dash.schools)} cadastradas` : '',
-      to: '/backoffice/escolas',
+      to: '/escolas',
     },
     {
       label: 'Contas ativas',
       value: dash ? formatPercent(dash.activation_rate) : '…',
       sub: dash ? `${formatCount(dash.active_users)} de ${formatCount(dash.active_users + dash.pending_users)} com senha` : '',
-      to: '/backoffice/escolas',
+      to: '/escolas',
     },
     {
       label: dash ? monthCostLabel(dash.month_start) : 'Gasto no mês',
       value: dash ? formatUSD(dash.cost_month_micro_usd) : '…',
       sub: 'custo real de IA',
-      to: '/backoffice/ia',
+      to: '/ia',
     },
     {
       label: 'Saldo da Anthropic',
       value: !credits ? '…' : hasBalance ? formatUSD(a.available_micro_usd) : 'Não conferido',
       sub: !credits ? '' : hasBalance ? (a.check ? 'conferido' : 'comprado − gasto') : 'confira no Console',
-      to: '/backoffice/ia?aba=aportes',
+      to: '/ia?aba=aportes',
     },
   ]
   return (

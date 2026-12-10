@@ -29,7 +29,7 @@ export default function ProposalsPage() {
         sub="Monte a proposta comercial de uma escola, baixe o PDF e acompanhe a resposta."
         actions={
           tab === 'propostas' && (
-            <Link to="/backoffice/propostas/nova" className="btn btn--primary">
+            <Link to="/propostas/nova" className="btn btn--primary">
               <IconPlus aria-hidden="true" /> Nova proposta
             </Link>
           )
@@ -138,7 +138,7 @@ function ProposalList({ onOpenPrices }) {
                 return (
                   <tr key={p.id}>
                     <td data-primary>
-                      <Link to={`/backoffice/propostas/${p.id}`} className="bo__strong bo__rowlink">
+                      <Link to={`/propostas/${p.id}`} className="bo__strong bo__rowlink">
                         {p.customer.name}
                       </Link>
                       <div className="bo__muted">

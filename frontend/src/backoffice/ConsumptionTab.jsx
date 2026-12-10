@@ -191,7 +191,7 @@ function ConsumptionTable({ rows }) {
             return (
               <tr key={s.school_id}>
                 <td data-primary>
-                  <Link className="bo__strong bo__rowlink" to={`/backoffice/escolas/${encodeURIComponent(s.school_id)}/creditos`}>
+                  <Link className="bo__strong bo__rowlink" to={`/escolas/${encodeURIComponent(s.school_id)}/creditos`}>
                     {s.school_name}
                   </Link>
                 </td>

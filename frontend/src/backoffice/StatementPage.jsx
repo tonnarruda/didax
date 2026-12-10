@@ -56,7 +56,7 @@ export default function StatementPage() {
     }
   }, [data])
 
-  const back = `/backoffice/escolas/${encodeURIComponent(id)}/creditos`
+  const back = `/escolas/${encodeURIComponent(id)}/creditos`
 
   return (
     <div className="stmt-page">

@@ -127,8 +127,13 @@ Escolas, usuários e convites são cadastrados pela Didax, nunca pela escola
 ([SPEC-015](../specs/015-onboarding-convite/spec.md),
 [SPEC-016](../specs/016-backoffice/spec.md)). Há dois caminhos, sobre o mesmo serviço:
 
-- **Tela:** `/backoffice` no front (login de operador, painel, escolas, importação CSV,
-  convites e auditoria). O token de operador tem audiência própria e não entra no app.
+- **Tela:** app próprio, fora do bundle da escola: `https://backoffice-didax.vercel.app`
+  em produção (projeto Vercel `backoffice-didax`, raiz `backoffice/`, build
+  `npm run build:backoffice`) e `http://backoffice.localhost:5173` no dev, servido pelo
+  mesmo Vite e escolhido pelo host. Login de operador, painel, escolas, importação CSV,
+  convites e auditoria. O token de operador tem audiência própria e não entra no app.
+  Os links de convite usam `APP_BASE_URL`; sem ela, só o host `backoffice.<app>` do dev
+  vira link (o prefixo cai), e qualquer outro host de backoffice dá erro.
 - **CLI:** `didax-admin`, direto no Mongo, sem chave de IA nem JWT.
 
 O operador só nasce pela CLI; a senha é gerada e aparece uma única vez:
@@ -139,7 +144,7 @@ MONGO_URI='mongodb://didax:didax-dev@localhost:27017/?authSource=admin' \
   go run ./cmd/didax-admin operator create --email voce@didax.com.br --name "Seu Nome"
 ```
 
-Depois, entre em `http://127.0.0.1:5173/backoffice` com esse e-mail e senha.
+Depois, entre em `http://backoffice.localhost:5173` com esse e-mail e senha.
 `go run ./cmd/didax-admin` sem argumentos lista os comandos (escolas, importação,
 convites, usuários e operadores). Quem recebe o convite define a senha em
 `/convite#token=…` e passa a entrar com e-mail **ou** usuário.

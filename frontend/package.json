@@ -6,6 +6,7 @@
   "scripts": {
     "dev": "vite",
     "build": "vite build",
+    "build:backoffice": "vite build --mode backoffice",
     "preview": "vite preview",
     "test": "node --test src/lib/*.test.js src/backoffice/*.test.js",
     "lint": "eslint src --max-warnings 4"

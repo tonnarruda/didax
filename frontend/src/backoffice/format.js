@@ -1038,7 +1038,7 @@ export function attentionItems({ dashboard = null, anthropic = null, fairUse = n
       tone: 'danger',
       title: `${plural(ops.errors_total, 'falha', 'falhas')} da API nas últimas 24 horas`,
       detail: 'Pedidos que deram erro do servidor (5xx).',
-      to: '/backoffice/sistema',
+      to: '/sistema',
       action: 'Ver falhas',
     })
   }
@@ -1050,7 +1050,7 @@ export function attentionItems({ dashboard = null, anthropic = null, fairUse = n
         tone: 'danger',
         title: 'O saldo da Anthropic não cobre o que as escolas ainda podem gastar',
         detail: `Disponível ${formatUSD(anthropic.available_micro_usd)}; comprometido ${formatUSD(anthropic.committed_unspent_micro_usd)}. Sem saldo, a IA para para todas.`,
-        to: '/backoffice/ia?aba=aportes',
+        to: '/ia?aba=aportes',
         action: 'Registrar aporte',
       })
     } else if (!hasBalance) {
@@ -1059,7 +1059,7 @@ export function attentionItems({ dashboard = null, anthropic = null, fairUse = n
         tone: 'warn',
         title: 'O saldo da Anthropic nunca foi conferido',
         detail: 'Sem conferência, o Didax não avisa quando o saldo estiver acabando.',
-        to: '/backoffice/ia?aba=aportes',
+        to: '/ia?aba=aportes',
         action: 'Conferir saldo',
       })
     }
@@ -1072,7 +1072,7 @@ export function attentionItems({ dashboard = null, anthropic = null, fairUse = n
       tone: 'warn',
       title: `${plural(over.length, 'pessoa passou', 'pessoas passaram')} de ${formatUSD(fairUse.threshold_micro_usd)} de IA em ${periodLabel(fairUse.period)}`,
       detail: over.length > 3 ? `${names} e mais ${over.length - 3}.` : `${names}.`,
-      to: '/backoffice/ia?aba=uso-justo',
+      to: '/ia?aba=uso-justo',
       action: 'Ver uso justo',
     })
   }
@@ -1082,7 +1082,7 @@ export function attentionItems({ dashboard = null, anthropic = null, fairUse = n
       tone: 'warn',
       title: `${s.name}: só ${formatPercent(s.activation_rate)} das contas ativas`,
       detail: `${plural(s.pending ?? 0, 'pessoa aguarda', 'pessoas aguardam')} senha.`,
-      to: `/backoffice/escolas/${s.id}/usuarios`,
+      to: `/escolas/${s.id}/usuarios`,
       action: 'Ver pessoas',
     })
   }

@@ -440,7 +440,7 @@ function AdjustForm({ school, grant, onCancel, onDone, onError }) {
  * mostra as mesmas linhas, agrupadas e com os nomes do cadastro.
  */
 function StatementCard({ school }) {
-  const base = `/backoffice/escolas/${encodeURIComponent(school.id)}/extrato`
+  const base = `/escolas/${encodeURIComponent(school.id)}/extrato`
   return (
     <div className="bo__card bo__panel bo__statementcard">
       <div>
