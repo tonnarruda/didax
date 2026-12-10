@@ -26,6 +26,7 @@ func (s *Server) registerBackofficeCredits(mux *http.ServeMux) {
 	mux.HandleFunc("POST /v1/backoffice/credits/topups", s.operatorOnly(s.boAddTopup))
 	mux.HandleFunc("POST /v1/backoffice/credits/balance-checks", s.operatorOnly(s.boAddBalanceCheck))
 	mux.HandleFunc("GET /v1/backoffice/schools/{id}/credits", s.operatorOnly(s.boSchoolCredits))
+	mux.HandleFunc("GET /v1/backoffice/schools/{id}/credits/statement", s.operatorOnly(s.boSchoolStatement))
 	mux.HandleFunc("PATCH /v1/backoffice/schools/{id}/credits", s.operatorOnly(s.boSetSchoolCredits))
 	mux.HandleFunc("POST /v1/backoffice/schools/{id}/credits/grants", s.operatorOnly(s.boGrantCredits))
 	mux.HandleFunc("POST /v1/backoffice/schools/{id}/credits/grants/{grantId}/adjust", s.operatorOnly(s.boAdjustCredits))
@@ -414,4 +415,56 @@ func (s *Server) boSaveCreditWeights(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, http.StatusCreated, toBOWeights(t))
+}
+
+// boSchoolStatement é o extrato mensal da escola (CR-13): resumo, uso por
+// pessoa e por funcionalidade e as movimentações. Só créditos, sem dinheiro.
+func (s *Server) boSchoolStatement(w http.ResponseWriter, r *http.Request) {
+	sc, st, err := s.backoffice.SchoolStatement(r.Context(), r.PathValue("id"), r.URL.Query().Get("period"))
+	if err != nil {
+		s.writeError(w, r, err)
+		return
+	}
+	type person struct {
+		UserID  string `json:"user_id"`
+		Name    string `json:"name"`
+		Role    string `json:"role"`
+		Credits int    `json:"credits"`
+		Uses    int    `json:"uses"`
+	}
+	type feature struct {
+		Feature string `json:"feature"`
+		Credits int    `json:"credits"`
+		Uses    int    `json:"uses"`
+	}
+	byUser := make([]person, 0, len(st.ByUser))
+	for _, u := range st.ByUser {
+		byUser = append(byUser, person{UserID: u.UserID, Name: u.Name, Role: u.Role, Credits: u.Credits, Uses: u.Uses})
+	}
+	byFeature := make([]feature, 0, len(st.ByFeature))
+	for _, f := range st.ByFeature {
+		byFeature = append(byFeature, feature{Feature: string(f.Feature), Credits: f.Credits, Uses: f.Uses})
+	}
+	entries := make([]boEntryJSON, 0, len(st.Entries))
+	for _, e := range st.Entries {
+		entries = append(entries, boEntryJSON{
+			ID: e.ID, At: e.At.UTC(), Kind: string(e.Kind), UserID: e.UserID, UserName: st.Names[e.UserID],
+			Feature: string(e.Feature), Credits: e.Credits, Source: e.Source, Reason: string(e.Reason),
+			Note: e.Note, OperatorID: e.OperatorID,
+		})
+	}
+	_, mode := sc.Credits()
+	writeJSON(w, http.StatusOK, map[string]any{
+		"school": map[string]any{
+			"id": sc.ID, "name": sc.Name, "legal_name": sc.LegalName, "cnpj": sc.CNPJ,
+			"city": sc.Address.City, "uf": sc.Address.UF, "credits_mode": string(mode),
+		},
+		"period": st.Period, "current": st.Current, "periods": st.Periods,
+		"summary": map[string]any{
+			"allowance": st.Allowance, "used": st.Used, "uses": st.Uses,
+			"from_allowance": st.FromAllowance, "from_packages": st.FromPackages, "overage": st.Overage,
+			"refunded": st.Refunded, "granted": st.Granted, "adjusted": st.Adjusted,
+		},
+		"by_user": byUser, "by_feature": byFeature, "entries": entries,
+	})
 }

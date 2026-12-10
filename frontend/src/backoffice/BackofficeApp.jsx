@@ -13,6 +13,7 @@ import LoginView from './LoginView.jsx'
 import NewSchoolPage from './NewSchoolPage.jsx'
 import SchoolPage from './SchoolPage.jsx'
 import SchoolsPage from './SchoolsPage.jsx'
+import StatementPage from './StatementPage.jsx'
 import '../components/ui.css'
 import '../components/Sidebar.css'
 import './backoffice.css'
@@ -74,6 +75,7 @@ export default function BackofficeApp() {
             <Route path="inicio" element={<HomePage />} />
             <Route path="escolas" element={<SchoolsPage />} />
             <Route path="escolas/nova" element={<NewSchoolPage />} />
+            <Route path="escolas/:id/extrato" element={<StatementPage />} />
             <Route path="escolas/:id/*" element={<SchoolPage />} />
             <Route path="ia" element={<AIPage />} />
             <Route path="modulos" element={<ModulesPage />} />

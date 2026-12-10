@@ -206,6 +206,9 @@ export const getCalibration = (months = 3) => call(`/credits/calibration?months=
 export const addTopup = (body) => call('/credits/topups', { method: 'POST', body })
 export const addBalanceCheck = (body) => call('/credits/balance-checks', { method: 'POST', body })
 export const getSchoolCredits = (id) => call(`/schools/${encodeURIComponent(id)}/credits`)
+/** Extrato mensal da escola (CR-13); period AAAA-MM, vazio = mês atual. */
+export const getSchoolStatement = (id, period = '') =>
+  call(`/schools/${encodeURIComponent(id)}/credits/statement${period ? `?period=${encodeURIComponent(period)}` : ''}`)
 /** body: { credits_monthly, credits_mode } (CR-03). */
 export const setSchoolCredits = (id, body) => call(`/schools/${encodeURIComponent(id)}/credits`, { method: 'PATCH', body })
 /** body: { package?, credits?, reason, note } (CR-10). */

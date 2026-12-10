@@ -1,17 +1,16 @@
 import { useCallback, useEffect, useId, useState } from 'react'
+import { Link } from 'react-router-dom'
+
+import './statement.css'
 
 import { adjustGrant, getSchoolCredits, grantCredits, setSchoolCredits } from './api.js'
 import { useConfirm } from './Confirm.jsx'
-import Pagination from '../components/Pagination.jsx'
-import { usePagination } from '../hooks/usePagination.js'
 import {
   CREDITS_MODE_LABEL,
-  ENTRY_KIND_LABEL,
   GRANT_REASON_LABEL,
   PACKAGES,
   aiFeatureLabel,
   creditsPercent,
-  entryDescription,
   formatCredits,
   formatDate,
   formatDateTime,
@@ -19,7 +18,6 @@ import {
   grantPayload,
   modeConfirm,
   periodLabel,
-  signedCredits,
 } from './format.js'
 
 /** Aba "Créditos de IA" da escola (SPEC-018 CR-13). */
@@ -72,7 +70,7 @@ export default function SchoolCreditsTab({ school }) {
       </div>
       <UsageCard byUser={data.by_user} byFeature={data.by_feature} period={data.balance.period} />
       <GrantsCard school={school} grants={data.grants} onDone={done} onError={failed} />
-      <LedgerCard entries={data.entries} />
+      <StatementCard school={school} />
     </div>
   )
 }
@@ -436,49 +434,22 @@ function AdjustForm({ school, grant, onCancel, onDone, onError }) {
   )
 }
 
-function LedgerCard({ entries }) {
-  const pager = usePagination(entries)
-  if (entries.length === 0) return null
+/**
+ * Extrato da escola (CR-13): o documento mensal, separado por mês, que o
+ * Didax envia à escola. A lista crua de movimentações saiu daqui: o extrato
+ * mostra as mesmas linhas, agrupadas e com os nomes do cadastro.
+ */
+function StatementCard({ school }) {
+  const base = `/backoffice/escolas/${encodeURIComponent(school.id)}/extrato`
   return (
-    <div className="bo__card bo__panel">
-      <h2 className="bo__panel-title">Extrato</h2>
-      {entries.length === 0 ? (
-        <p className="bo__empty bo__empty--inline">Nenhuma movimentação ainda.</p>
-      ) : (
-        <>
-          <div className="bo__tablewrap">
-            <table className="bo__table bo__table--cards" aria-label="Extrato de créditos">
-              <thead>
-                <tr>
-                  <th>Quando</th>
-                  <th>Tipo</th>
-                  <th>Descrição</th>
-                  <th className="num">Créditos</th>
-                </tr>
-              </thead>
-              <tbody>
-                {pager.items.map((e) => {
-                  const n = signedCredits(e)
-                  return (
-                    <tr key={e.id}>
-                      <td data-primary>{formatDateTime(e.at)}</td>
-                      <td data-label="Tipo">{ENTRY_KIND_LABEL[e.kind] ?? e.kind}</td>
-                      <td data-label="Descrição" className="bo__cell-name">
-                        {entryDescription(e)}
-                      </td>
-                      <td data-label="Créditos" className={`num ${n > 0 ? 'bo__pos' : 'bo__neg'}`}>
-                        {n > 0 ? '+' : '−'}
-                        {formatCredits(Math.abs(n))}
-                      </td>
-                    </tr>
-                  )
-                })}
-              </tbody>
-            </table>
-          </div>
-          <Pagination pager={pager} noun={['linha', 'linhas']} label="Paginação do extrato" />
-        </>
-      )}
+    <div className="bo__card bo__panel bo__statementcard">
+      <div>
+        <h2 className="bo__panel-title">Extrato de uso</h2>
+        <p className="bo__muted">Resumo do mês, uso por pessoa e por funcionalidade e as movimentações. Abra para conferir e baixar o PDF para enviar à escola.</p>
+      </div>
+      <Link className="btn btn--primary" to={base}>
+        Abrir extrato
+      </Link>
     </div>
   )
 }
