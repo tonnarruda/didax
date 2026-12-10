@@ -1,6 +1,7 @@
 package lessonplan
 
 import (
+	"github.com/tonnarruda/didax/backend/internal/domain/aiquality"
 	"strings"
 	"time"
 )
@@ -56,6 +57,11 @@ type Plan struct {
 	// Adaptation liga a versão adaptada ao plano original (P3.3). Nil no
 	// original e nos planos comuns.
 	Adaptation *AdaptationRef
+
+	// AITrack acompanha o plano gerado pela IA (F2-10): impressões das
+	// unidades geradas e, na primeira publicação, quantas mudaram. Nil no
+	// plano manual, na cópia e no gerado antes desse acompanhamento.
+	AITrack *aiquality.Track
 
 	// Sequence liga a aula à unidade do plano anual de onde ela saiu (P1.2).
 	// Nil para planos criados avulsos. Não passa para cópias (Duplicate).
@@ -148,6 +154,8 @@ func (p *Plan) Publish(now time.Time) error {
 	p.PublishedAt = &now
 	p.UpdatedAt = now
 	p.AwaitingReview = false
+	// Só a primeira publicação conta (republicar não reescreve, F2-10).
+	p.AITrack.Published(PlanUnits(p.Content), now)
 	return nil
 }
 

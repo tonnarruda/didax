@@ -25,3 +25,12 @@ test('aiQualityRows descreve cada funcionalidade', () => {
   // Sem nada gerado, sem a linha de estados.
   assert.equal(aiQualityRows({ rows: [{ feature: 'material', generated: 0, pending: 0, discarded: 0 }] })[0].states, '')
 })
+
+test('aiQualityRows separa as funcionalidades só de chamadas', () => {
+  const [chat, quiz] = aiQualityRows({ rows: [
+    { feature: 'chat', calls_only: true, generated: 0, calls: 1234, errors: 3, failure_rate: 0.0024, avg_cost_micro_usd: 5000 },
+    { feature: 'quiz', generated: 3, published: 1, pending: 1, discarded: 1, approval: 1 / 3, used: 1, use_rate: 1 / 3, use_base: 3, calls: 0 },
+  ] })
+  assert.deepEqual([chat.callsOnly, chat.label, chat.calls, chat.failure, chat.cost], [true, 'Chat do Tuco', '1.234', '0% · 3 de 1.234', '< US$ 0,01'])
+  assert.deepEqual([quiz.callsOnly, quiz.label, quiz.use], [false, 'Gerar quiz', '33% · 1 de 3'])
+})

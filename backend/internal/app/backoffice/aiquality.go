@@ -18,21 +18,26 @@ import (
 //   - uso efetivo: avaliações publicadas que receberam envio de aluno;
 //   - falha e custo médio por chamada, do registro de chamadas (BO-15).
 //
-// Só avaliações (prova e recuperação) e materiais: planos e banco de
-// questões não têm "publicar". O gerado antes da F2-10 não tem o
-// acompanhamento: entra em aprovação e uso, fica fora da edição
-// (Untracked).
+// Conteúdo acompanhado: avaliações (prova e recuperação), materiais, planos
+// de aula (gerados, anuais e aulas da unidade) e quizzes, em que a primeira
+// partida faz o papel de publicar. Banco de questões, chat, correções e
+// revisões não têm "publicar": entram só com chamadas, falha e custo
+// (CallsOnly). O gerado antes do acompanhamento entra em aprovação e uso e
+// fica fora da edição (Untracked).
 
 // AIQualityPeriods são os períodos aceitos, em dias.
 var AIQualityPeriods = []int{7, 30, 90}
 
 // AIQualityRow é uma funcionalidade (ou o total).
 type AIQualityRow struct {
-	Feature   usage.Feature `json:"feature"`
-	Generated int           `json:"generated"`
-	Published int           `json:"published"`
-	Pending   int           `json:"pending"`
-	Discarded int           `json:"discarded"`
+	Feature usage.Feature `json:"feature"`
+	// CallsOnly: funcionalidade sem conteúdo publicável; só chamadas,
+	// falha e custo valem nela.
+	CallsOnly bool `json:"calls_only"`
+	Generated int  `json:"generated"`
+	Published int  `json:"published"`
+	Pending   int  `json:"pending"`
+	Discarded int  `json:"discarded"`
 	// Approval é Published / Generated.
 	Approval *float64 `json:"approval"`
 	// Tracked são as publicadas com acompanhamento; Edited, as que mudaram.
@@ -65,9 +70,18 @@ type AIQuality struct {
 	Total AIQualityRow   `json:"total"`
 }
 
-// qualityFeatures são as funcionalidades com conteúdo publicável, na ordem
-// da tela.
-var qualityFeatures = []usage.Feature{usage.FeatureAssessment, usage.FeatureRecovery, usage.FeatureMaterial}
+// qualityFeatures são as funcionalidades com conteúdo publicável.
+var qualityFeatures = []usage.Feature{
+	usage.FeatureAssessment, usage.FeatureRecovery, usage.FeatureMaterial,
+	usage.FeaturePlanGenerate, usage.FeaturePlanAnnual, usage.FeaturePlanSequence, usage.FeatureQuiz,
+}
+
+// callFeatures são as funcionalidades sem conteúdo publicável: entram no
+// painel só com chamadas, falha e custo.
+var callFeatures = []usage.Feature{
+	usage.FeaturePlanTransform, usage.FeaturePlanClarify, usage.FeatureQuestions, usage.FeatureScanGrade,
+	usage.FeatureOpenGrade, usage.FeatureFeedback, usage.FeatureChat, usage.FeatureQuizEdit,
+}
 
 // AIQuality calcula os indicadores dos últimos days dias.
 func (s *Service) AIQuality(ctx context.Context, days int) (*AIQuality, error) {
@@ -96,6 +110,9 @@ func (s *Service) AIQuality(ctx context.Context, days int) (*AIQuality, error) {
 	for _, f := range qualityFeatures {
 		by[f] = &acc{AIQualityRow: AIQualityRow{Feature: f}}
 	}
+	for _, f := range callFeatures {
+		by[f] = &acc{AIQualityRow: AIQualityRow{Feature: f, CallsOnly: true}}
+	}
 	total := &acc{AIQualityRow: AIQualityRow{Feature: "total"}}
 	add := func(a *acc, c ports.AIContent) {
 		a.Generated++
@@ -122,7 +139,9 @@ func (s *Service) AIQuality(ctx context.Context, days int) (*AIQuality, error) {
 				a.Untracked++
 			}
 		}
-		if c.Kind == "assessment" {
+		// Uso efetivo: avaliação com envio de aluno, quiz com resposta numa
+		// partida. Plano e material não têm envio.
+		if c.Kind == "assessment" || c.Kind == "quiz" {
 			a.assessments++
 			if published && c.Submissions > 0 {
 				a.Used++
@@ -131,7 +150,7 @@ func (s *Service) AIQuality(ctx context.Context, days int) (*AIQuality, error) {
 	}
 	for _, c := range items {
 		a := by[c.Feature]
-		if a == nil {
+		if a == nil || a.CallsOnly {
 			continue
 		}
 		add(a, c)
@@ -176,7 +195,21 @@ func (s *Service) AIQuality(ctx context.Context, days int) (*AIQuality, error) {
 	for _, f := range qualityFeatures {
 		out.Rows = append(out.Rows, finish(by[f]))
 	}
-	sort.SliceStable(out.Rows, func(i, j int) bool { return out.Rows[i].Generated > out.Rows[j].Generated })
+	for _, f := range callFeatures {
+		out.Rows = append(out.Rows, finish(by[f]))
+	}
+	// Conteúdo publicável primeiro, do mais gerado ao menos; depois as de só
+	// chamadas, da mais chamada à menos.
+	sort.SliceStable(out.Rows, func(i, j int) bool {
+		a, b := out.Rows[i], out.Rows[j]
+		if a.CallsOnly != b.CallsOnly {
+			return !a.CallsOnly
+		}
+		if a.CallsOnly {
+			return a.Calls > b.Calls
+		}
+		return a.Generated > b.Generated
+	})
 	out.Total = finish(total)
 	return out, nil
 }

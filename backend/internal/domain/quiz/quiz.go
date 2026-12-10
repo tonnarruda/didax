@@ -10,6 +10,7 @@ package quiz
 
 import (
 	"fmt"
+	"github.com/tonnarruda/didax/backend/internal/domain/aiquality"
 	"strings"
 	"time"
 	"unicode/utf8"
@@ -78,6 +79,9 @@ type Quiz struct {
 	DeletedAt *time.Time
 	CreatedAt time.Time
 	UpdatedAt time.Time
+	// AITrack acompanha o quiz gerado pela IA (F2-10): as impressões das
+	// perguntas geradas. Nil no quiz manual e no gerado antes disso.
+	AITrack *aiquality.Track
 }
 
 // Input são os dados editáveis de um quiz.

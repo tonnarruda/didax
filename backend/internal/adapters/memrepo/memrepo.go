@@ -406,6 +406,7 @@ func clonePlan(p *lessonplan.Plan) *lessonplan.Plan {
 		out.WizardInput = &w
 	}
 	out.BNCCRemoved = nil // transitório, como no Mongo
+	out.AITrack = p.AITrack.Clone()
 	if p.Adaptation != nil {
 		a := *p.Adaptation
 		out.Adaptation = &a

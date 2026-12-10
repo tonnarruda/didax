@@ -35,6 +35,7 @@ func cloneQuiz(q *quiz.Quiz) *quiz.Quiz {
 		t := *q.DeletedAt
 		out.DeletedAt = &t
 	}
+	out.AITrack = q.AITrack.Clone()
 	return &out
 }
 
