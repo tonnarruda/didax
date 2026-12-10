@@ -135,7 +135,7 @@ func (s *Service) fill(ctx context.Context, p *proposal.Proposal, in ProposalInp
 	p.Customer = in.Customer
 	t := in.Terms
 	p.Terms = proposal.Terms{
-		Mode: t.Mode, Package: t.Package, Fluency: t.Fluency, Teachers: t.Teachers,
+		Mode: t.Mode, Package: t.Package, Fluency: t.Fluency, LetramentoTeachers: t.LetramentoTeachers, Teachers: t.Teachers,
 		DiscountPct: t.DiscountPct, FixedCents: t.FixedCents, FixedPeriod: t.FixedPeriod, CreditsPerTeacher: t.CreditsPerTeacher,
 		Months: t.Months, ValidUntil: t.ValidUntil, Notes: t.Notes,
 	}

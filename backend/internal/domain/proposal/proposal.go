@@ -130,10 +130,13 @@ type Customer struct {
 
 // Terms são as condições comerciais.
 type Terms struct {
-	Mode     string
-	Package  string
-	Fluency  bool
-	Teachers int
+	Mode    string
+	Package string
+	Fluency bool
+	// LetramentoTeachers: quantos professores têm o Letramento (em geral os
+	// de Língua Portuguesa). Só com Fluency; 1 a Teachers.
+	LetramentoTeachers int
+	Teachers           int
 	// LevelPriceCents e LetramentoPriceCents vêm da tabela (por professor/mês).
 	LevelPriceCents      int64
 	LetramentoPriceCents int64
@@ -169,11 +172,13 @@ type Proposal struct {
 
 // Totals é a conta da proposta.
 type Totals struct {
-	UnitCents     int64 // por professor por mês, antes do desconto
-	GrossCents    int64 // mensal antes do desconto
-	DiscountCents int64
-	MonthlyCents  int64
-	TotalCents    int64 // mensal × meses (ou anual × meses ÷ 12)
+	UnitCents int64 // preço do nível por professor por mês
+	// LetramentoCents é o Letramento no mês: preço × professores com ele.
+	LetramentoCents int64
+	GrossCents      int64 // mensal antes do desconto
+	DiscountCents   int64
+	MonthlyCents    int64
+	TotalCents      int64 // mensal × meses (ou anual × meses ÷ 12)
 	// AnnualCents é o valor fechado anual; 0 nas demais formas.
 	AnnualCents int64
 	// MonthlyCredits é a franquia de IA da escola no mês.
@@ -182,6 +187,18 @@ type Totals struct {
 	AICostCents int64
 	// AISharePct é AICostCents ÷ MonthlyCents, arredondado; 0 sem valor.
 	AISharePct int
+}
+
+// LetramentoTeachersOrAll: os professores com Letramento; proposta salva
+// antes do campo existir vale para todos.
+func (t Terms) LetramentoTeachersOrAll() int {
+	if !t.Fluency {
+		return 0
+	}
+	if t.LetramentoTeachers <= 0 {
+		return t.Teachers
+	}
+	return t.LetramentoTeachers
 }
 
 // Compute faz a conta.
@@ -204,9 +221,9 @@ func (t Terms) Compute() Totals {
 	default:
 		out.UnitCents = t.LevelPriceCents
 		if t.Fluency {
-			out.UnitCents += t.LetramentoPriceCents
+			out.LetramentoCents = t.LetramentoPriceCents * int64(t.LetramentoTeachersOrAll())
 		}
-		out.GrossCents = out.UnitCents * int64(t.Teachers)
+		out.GrossCents = out.UnitCents*int64(t.Teachers) + out.LetramentoCents
 		out.DiscountCents = (out.GrossCents*int64(t.DiscountPct) + 50) / 100
 		out.MonthlyCents = out.GrossCents - out.DiscountCents
 	}
@@ -232,6 +249,9 @@ func (p *Proposal) Normalize() {
 	c.CNPJ = digits(c.CNPJ)
 	c.ContactPhone = digits(c.ContactPhone)
 	p.Terms.Notes = strings.TrimSpace(p.Terms.Notes)
+	if !p.Terms.Fluency {
+		p.Terms.LetramentoTeachers = 0
+	}
 	p.Terms.ValidUntil = strings.TrimSpace(p.Terms.ValidUntil)
 	if p.Terms.Mode == ModeFixed {
 		p.Terms.DiscountPct = 0
@@ -290,6 +310,9 @@ func (p *Proposal) Validate() error {
 	}
 	if t.Teachers < 1 || t.Teachers > MaxTeachers {
 		add("terms.teachers", "out_of_range")
+	}
+	if t.Fluency && (t.LetramentoTeachers < 1 || t.LetramentoTeachers > t.Teachers) {
+		add("terms.letramento_teachers", "out_of_range")
 	}
 	if t.DiscountPct < 0 || t.DiscountPct > 100 {
 		add("terms.discount_pct", "out_of_range")

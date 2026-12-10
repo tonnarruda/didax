@@ -11,7 +11,7 @@ func proposalBody(version int) map[string]any {
 		"version":  version,
 		"customer": map[string]any{"name": "Colégio Exemplo", "city": "Fortaleza", "uf": "ce", "contact_email": "dir@exemplo.com.br", "contact_phone": "(85) 99999-0000"},
 		"terms": map[string]any{
-			"mode": "por_professor", "package": "engajamento", "fluency": true, "teachers": 30,
+			"mode": "por_professor", "package": "engajamento", "fluency": true, "teachers": 30, "letramento_teachers": 30,
 			"discount_pct": 10, "credits_per_teacher": 100, "months": 12, "valid_until": "2027-01-15",
 			"notes": "Pagamento mensal por boleto.",
 		},
@@ -171,5 +171,35 @@ func TestProposalsFixedAnnual(t *testing.T) {
 	rec = doJSON(h.handler, http.MethodPost, "/v1/backoffice/proposals/"+p["id"].(string)+"/status", map[string]any{"version": 1, "status": "enviada"}, nil, op)
 	if rec.Code != http.StatusOK {
 		t.Fatalf("enviar = %d %s", rec.Code, rec.Body)
+	}
+}
+
+// Letramento só para os professores de Português: cobra só esses, e não
+// aceita mais professores com Letramento do que na escola.
+func TestProposalsLetramentoTeachers(t *testing.T) {
+	h := newBOHarness(t)
+	op := h.login(t)
+	prices := map[string]any{"version": 0, "levels": map[string]int{"engajamento": 8000}, "letramento": 2000, "credits_per_teacher": 100, "brl_per_usd_cents": 600}
+	if rec := doJSON(h.handler, http.MethodPut, "/v1/backoffice/proposals/prices", prices, nil, op); rec.Code != http.StatusOK {
+		t.Fatalf("tabela = %d %s", rec.Code, rec.Body)
+	}
+	body := proposalBody(0)
+	body["terms"].(map[string]any)["letramento_teachers"] = 31
+	if rec := doJSON(h.handler, http.MethodPost, "/v1/backoffice/proposals", body, nil, op); rec.Code == http.StatusCreated {
+		t.Fatal("31 professores com Letramento numa escola de 30 aceito")
+	}
+	body["terms"].(map[string]any)["letramento_teachers"] = 8
+	rec := doJSON(h.handler, http.MethodPost, "/v1/backoffice/proposals", body, nil, op)
+	if rec.Code != http.StatusCreated {
+		t.Fatalf("criar = %d %s", rec.Code, rec.Body)
+	}
+	p := decodeMap(t, rec)
+	if got := p["terms"].(map[string]any)["letramento_teachers"].(float64); got != 8 {
+		t.Fatalf("letramento_teachers = %v", got)
+	}
+	// 80 × 30 + 20 × 8 = 2.560; 10% = 256 → 2.304.
+	totals := p["totals"].(map[string]any)
+	if totals["letramento_cents"].(float64) != 16_000 || totals["monthly_cents"].(float64) != 230_400 {
+		t.Fatalf("totais = %v", totals)
 	}
 }

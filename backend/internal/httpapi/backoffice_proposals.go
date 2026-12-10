@@ -84,17 +84,18 @@ type boProposalCustomerJSON struct {
 }
 
 type boProposalTermsJSON struct {
-	Mode              string `json:"mode"`
-	Package           string `json:"package"`
-	Fluency           bool   `json:"fluency"`
-	Teachers          int    `json:"teachers"`
-	DiscountPct       int    `json:"discount_pct"`
-	FixedCents        int64  `json:"fixed_cents"`
-	FixedPeriod       string `json:"fixed_period"`
-	CreditsPerTeacher int    `json:"credits_per_teacher"`
-	Months            int    `json:"months"`
-	ValidUntil        string `json:"valid_until"`
-	Notes             string `json:"notes"`
+	Mode               string `json:"mode"`
+	Package            string `json:"package"`
+	Fluency            bool   `json:"fluency"`
+	LetramentoTeachers int    `json:"letramento_teachers"`
+	Teachers           int    `json:"teachers"`
+	DiscountPct        int    `json:"discount_pct"`
+	FixedCents         int64  `json:"fixed_cents"`
+	FixedPeriod        string `json:"fixed_period"`
+	CreditsPerTeacher  int    `json:"credits_per_teacher"`
+	Months             int    `json:"months"`
+	ValidUntil         string `json:"valid_until"`
+	Notes              string `json:"notes"`
 	// Só na resposta: preços copiados da tabela.
 	LevelPriceCents      int64 `json:"level_price_cents"`
 	LetramentoPriceCents int64 `json:"letramento_price_cents"`
@@ -102,15 +103,16 @@ type boProposalTermsJSON struct {
 }
 
 type boProposalTotalsJSON struct {
-	UnitCents      int64 `json:"unit_cents"`
-	GrossCents     int64 `json:"gross_cents"`
-	DiscountCents  int64 `json:"discount_cents"`
-	MonthlyCents   int64 `json:"monthly_cents"`
-	TotalCents     int64 `json:"total_cents"`
-	AnnualCents    int64 `json:"annual_cents"`
-	MonthlyCredits int   `json:"monthly_credits"`
-	AICostCents    int64 `json:"ai_cost_cents"`
-	AISharePct     int   `json:"ai_share_pct"`
+	UnitCents       int64 `json:"unit_cents"`
+	LetramentoCents int64 `json:"letramento_cents"`
+	GrossCents      int64 `json:"gross_cents"`
+	DiscountCents   int64 `json:"discount_cents"`
+	MonthlyCents    int64 `json:"monthly_cents"`
+	TotalCents      int64 `json:"total_cents"`
+	AnnualCents     int64 `json:"annual_cents"`
+	MonthlyCredits  int   `json:"monthly_credits"`
+	AICostCents     int64 `json:"ai_cost_cents"`
+	AISharePct      int   `json:"ai_share_pct"`
 }
 
 type boProposalJSON struct {
@@ -143,13 +145,13 @@ func toBOProposal(v backoffice.ProposalView) boProposalJSON {
 		CreatedAt: v.CreatedAt, UpdatedAt: v.UpdatedAt, SentAt: timePtr(v.SentAt), DecidedAt: timePtr(v.DecidedAt),
 		Customer: boProposalCustomerJSON(c),
 		Terms: boProposalTermsJSON{
-			Mode: t.Mode, Package: t.Package, Fluency: t.Fluency, Teachers: t.Teachers, DiscountPct: t.DiscountPct,
+			Mode: t.Mode, Package: t.Package, Fluency: t.Fluency, LetramentoTeachers: t.LetramentoTeachers, Teachers: t.Teachers, DiscountPct: t.DiscountPct,
 			FixedCents: t.FixedCents, FixedPeriod: t.FixedPeriod, CreditsPerTeacher: t.CreditsPerTeacher, Months: t.Months,
 			ValidUntil: t.ValidUntil, Notes: t.Notes, LevelPriceCents: t.LevelPriceCents,
 			LetramentoPriceCents: t.LetramentoPriceCents, BRLPerUSDCents: t.BRLPerUSDCents,
 		},
 		Totals: boProposalTotalsJSON{
-			UnitCents: x.UnitCents, GrossCents: x.GrossCents, DiscountCents: x.DiscountCents, MonthlyCents: x.MonthlyCents,
+			UnitCents: x.UnitCents, LetramentoCents: x.LetramentoCents, GrossCents: x.GrossCents, DiscountCents: x.DiscountCents, MonthlyCents: x.MonthlyCents,
 			TotalCents: x.TotalCents, AnnualCents: x.AnnualCents, MonthlyCredits: x.MonthlyCredits, AICostCents: x.AICostCents, AISharePct: x.AISharePct,
 		},
 	}
@@ -166,7 +168,7 @@ func (req boProposalRequest) input() backoffice.ProposalInput {
 	return backoffice.ProposalInput{
 		Customer: proposal.Customer(req.Customer),
 		Terms: proposal.Terms{
-			Mode: t.Mode, Package: t.Package, Fluency: t.Fluency, Teachers: t.Teachers, DiscountPct: t.DiscountPct,
+			Mode: t.Mode, Package: t.Package, Fluency: t.Fluency, LetramentoTeachers: t.LetramentoTeachers, Teachers: t.Teachers, DiscountPct: t.DiscountPct,
 			FixedCents: t.FixedCents, FixedPeriod: t.FixedPeriod, CreditsPerTeacher: t.CreditsPerTeacher, Months: t.Months,
 			ValidUntil: t.ValidUntil, Notes: t.Notes,
 		},

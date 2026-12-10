@@ -130,3 +130,25 @@ test('proposalPayload: período só no valor fechado', () => {
   assert.equal(body.terms.fixed_cents, 6500000)
   assert.equal(draftFromProposal({ customer: body.customer, terms: body.terms }).terms.fixed_period, 'ano')
 })
+
+test('computeTotals: Letramento só para os professores de Português', () => {
+  const base = { mode: 'por_professor', fluency: true, teachers: 30, discount_pct: 10, months: 12, credits_per_teacher: 100, level_price_cents: 8000, letramento_price_cents: 2000, brl_per_usd_cents: 600 }
+  // 80 × 30 + 20 × 8 = 2.560; 10% = 256 → 2.304 (igual ao servidor).
+  const t = computeTotals({ ...base, letramento_teachers: 8 })
+  assert.equal(t.letramento_cents, 16000)
+  assert.equal(t.monthly_cents, 230400)
+  // Proposta antiga, sem o número: todos.
+  assert.equal(computeTotals(base).letramento_cents, 60000)
+})
+
+test('validateDraft: professores com Letramento entre 1 e o total', () => {
+  const d = emptyDraft(null)
+  d.customer.name = 'Colégio'
+  d.terms = { ...d.terms, teachers: '30', fluency: true, letramento_teachers: '31' }
+  assert.deepEqual(Object.keys(validateDraft(d)), ['letramento_teachers'])
+  d.terms.letramento_teachers = '8'
+  assert.deepEqual(validateDraft(d), {})
+  assert.equal(proposalPayload(d).terms.letramento_teachers, 8)
+  d.terms.fluency = false
+  assert.equal(proposalPayload(d).terms.letramento_teachers, 0)
+})

@@ -27,6 +27,7 @@ import {
   emptyDraft,
   fieldOf,
   formatBRL,
+  letramentoTeachers,
   levelLabel,
   previewTerms,
   proposalPayload,
@@ -369,6 +370,13 @@ function ProposalEditor({ id }) {
                   Vendido à parte{perTeacher && table?.letramento ? `: + ${formatBRL(table.letramento)} por professor` : ''}. Hoje inclui a avaliação de fluência leitora.
                 </span>
               </div>
+              {t.fluency &&
+                field(
+                  'letramento_teachers',
+                  'Professores com Letramento',
+                  <input className="input" inputMode="numeric" value={t.letramento_teachers} onChange={(e) => setT({ letramento_teachers: e.target.value.replace(/\D/g, '').slice(0, 4) })} />,
+                  { hint: 'Em geral, os de Língua Portuguesa. Cobrado só por eles.' },
+                )}
               {perTeacher
                 ? field('discount_pct', 'Desconto (%)', <input className="input" inputMode="numeric" placeholder="0" value={t.discount_pct} onChange={(e) => setT({ discount_pct: e.target.value.replace(/\D/g, '').slice(0, 3) })} />)
                 : (
@@ -414,7 +422,7 @@ function ProposalEditor({ id }) {
             {perTeacher ? (
               <>
                 <Line term={`${levelLabel(t.package)} · ${Number(t.teachers) || 0} × ${formatBRL(terms.level_price_cents)}`} value={formatBRL(terms.level_price_cents * (Number(t.teachers) || 0))} />
-                {t.fluency && <Line term={`${FLUENCY_ADDON.label} · ${Number(t.teachers) || 0} × ${formatBRL(terms.letramento_price_cents)}`} value={formatBRL(terms.letramento_price_cents * (Number(t.teachers) || 0))} />}
+                {t.fluency && <Line term={`${FLUENCY_ADDON.label} · ${letramentoTeachers(terms)} × ${formatBRL(terms.letramento_price_cents)}`} value={formatBRL(totals.letramento_cents)} />}
                 {totals.discount_cents > 0 && <Line term={`Desconto de ${Number(t.discount_pct)}%`} value={`− ${formatBRL(totals.discount_cents)}`} />}
               </>
             ) : (
