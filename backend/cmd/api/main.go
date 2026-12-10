@@ -324,6 +324,10 @@ func runWithContext(rootCtx context.Context) error {
 	}
 	// O nome de exibição padrão é o cadastrado no backoffice.
 	settingsSvc.WithUsers(userDir)
+	// Banco de questões por disciplina: o professor vê as questões da escola
+	// nas disciplinas que dá, e importa no quiz pela mesma regra.
+	questionsSvc.WithSubjectSharing(classRepo, userDir)
+	quizzesSvc.WithQuestionAccess(questionsSvc)
 	// A1: matricular por e-mail usa o ID da conta do aluno. Quando o login
 	// vincula uma matrícula antiga, as submissões gravadas com o ID antigo
 	// seguem o aluno (REG-01 / FIX-1).

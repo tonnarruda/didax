@@ -6,6 +6,7 @@ import (
 	"strings"
 
 	"github.com/tonnarruda/didax/backend/internal/domain/access"
+	"github.com/tonnarruda/didax/backend/internal/domain/classroom"
 	"github.com/tonnarruda/didax/backend/internal/domain/lessonplan"
 	"github.com/tonnarruda/didax/backend/internal/domain/question"
 	"github.com/tonnarruda/didax/backend/internal/pkg/sys"
@@ -19,6 +20,68 @@ type Service struct {
 	clock   sys.Clock
 	ids     sys.IDGen
 	catalog ports.SkillCatalog
+	// classes liga o banco por disciplina: o professor vê também as questões
+	// da escola nas disciplinas que dá. Sem ele, só as próprias.
+	classes ports.ClassRepository
+	users   ports.UserDirectory
+}
+
+// WithSubjectSharing liga o banco por disciplina (ver classes).
+func (s *Service) WithSubjectSharing(classes ports.ClassRepository, users ports.UserDirectory) *Service {
+	s.classes, s.users = classes, users
+	return s
+}
+
+// subjectsOf são as disciplinas do professor nas turmas ativas; nil quando
+// não se aplica (outro papel ou banco por disciplina desligado).
+func (s *Service) subjectsOf(ctx context.Context, actor lessonplan.Actor) (map[string]bool, error) {
+	if s.classes == nil || actor.Role != lessonplan.RoleProfessor {
+		return nil, nil
+	}
+	list, err := s.classes.ListClasses(ctx, actor.TenantID, "")
+	if err != nil {
+		return nil, err
+	}
+	return classroom.TeacherSubjects(list, actor.UserID), nil
+}
+
+// visible: as regras de sempre (dono, coordenação, direção) ou a disciplina
+// da questão é uma das que o professor dá.
+func visible(actor lessonplan.Actor, subjects map[string]bool, v *question.Question) bool {
+	if access.AllowsOn(actor, access.Question, access.View, v.OwnerID) {
+		return true
+	}
+	k := classroom.SubjectKey(v.Subject)
+	return k != "" && subjects[k]
+}
+
+// CanView aplica a regra do banco a uma questão já lida (importar no quiz).
+func (s *Service) CanView(ctx context.Context, actor lessonplan.Actor, v *question.Question) (bool, error) {
+	subjects, err := s.subjectsOf(ctx, actor)
+	if err != nil {
+		return false, err
+	}
+	return visible(actor, subjects, v), nil
+}
+
+// Mine diz se a questão é do ator (só o autor edita e exclui).
+func Mine(actor lessonplan.Actor, v *question.Question) bool { return v.OwnerID == actor.UserID }
+
+// OwnerNames devolve o nome dos autores, para mostrar de quem é a questão
+// compartilhada. Vazio sem diretório.
+func (s *Service) OwnerNames(ctx context.Context, actor lessonplan.Actor) map[string]string {
+	out := map[string]string{}
+	if s.users == nil {
+		return out
+	}
+	users, err := s.users.ListUsersByTenant(ctx, actor.TenantID)
+	if err != nil {
+		return out
+	}
+	for _, u := range users {
+		out[u.ID] = u.Name
+	}
+	return out
 }
 
 // SetCatalog liga a checagem dos códigos BNCC no catálogo (F1-15). Sem
@@ -78,7 +141,11 @@ func (s *Service) Get(ctx context.Context, actor lessonplan.Actor, id string) (*
 	if err != nil {
 		return nil, err
 	}
-	if !access.AllowsOn(actor, access.Question, access.View, value.OwnerID) {
+	subjects, err := s.subjectsOf(ctx, actor)
+	if err != nil {
+		return nil, err
+	}
+	if !visible(actor, subjects, value) {
 		return nil, lessonplan.NotFound("questão não encontrada")
 	}
 	return value, nil
@@ -89,11 +156,30 @@ func (s *Service) List(ctx context.Context, actor lessonplan.Actor, filter ListF
 	if err := actor.Validate(); err != nil {
 		return nil, err
 	}
-	list, err := s.repo.ListQuestions(ctx, actor.TenantID, access.ListOwner(actor, access.Question), filter)
+	subjects, err := s.subjectsOf(ctx, actor)
 	if err != nil {
 		return nil, err
 	}
-	return access.InScope(actor, list, func(a lessonplan.Actor, v *question.Question) bool { return a.SeesOwner(v.OwnerID) }), nil
+	owner := access.ListOwner(actor, access.Question)
+	if len(subjects) > 0 {
+		// Banco por disciplina: lê a escola e filtra aqui (a disciplina é
+		// texto livre, comparada pela chave).
+		owner = ""
+	}
+	list, err := s.repo.ListQuestions(ctx, actor.TenantID, owner, filter)
+	if err != nil {
+		return nil, err
+	}
+	scoped := access.InScope(actor, list, func(a lessonplan.Actor, v *question.Question) bool {
+		return a.SeesOwner(v.OwnerID) || Mine(a, v)
+	})
+	out := make([]*question.Question, 0, len(scoped))
+	for _, v := range scoped {
+		if visible(actor, subjects, v) {
+			out = append(out, v)
+		}
+	}
+	return out, nil
 }
 
 // Update altera uma questão do ator.
@@ -107,6 +193,9 @@ func (s *Service) Update(ctx context.Context, actor lessonplan.Actor, id string,
 	value, err := s.Get(ctx, actor, id)
 	if err != nil {
 		return nil, err
+	}
+	if !access.AllowsOn(actor, access.Question, access.Manage, value.OwnerID) {
+		return nil, lessonplan.Forbidden("só quem criou a questão pode alterá-la")
 	}
 	if in.SkillCodes != nil {
 		codes, err := ports.ValidateSkillCodes(s.catalog, *in.SkillCodes, value.SkillCodes, "skill_codes")
@@ -136,8 +225,12 @@ func (s *Service) Delete(ctx context.Context, actor lessonplan.Actor, id string)
 	if !access.Allows(actor, access.Question, access.Manage) {
 		return lessonplan.Forbidden("apenas professores podem remover questões")
 	}
-	if _, err := s.Get(ctx, actor, id); err != nil {
+	value, err := s.Get(ctx, actor, id)
+	if err != nil {
 		return err
+	}
+	if !access.AllowsOn(actor, access.Question, access.Manage, value.OwnerID) {
+		return lessonplan.Forbidden("só quem criou a questão pode excluí-la")
 	}
 	return s.repo.DeleteQuestion(ctx, actor.TenantID, id)
 }

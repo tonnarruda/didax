@@ -68,6 +68,11 @@ type questionResponse struct {
 	Tags                []string `json:"tags"`
 	CreatedAt           string   `json:"created_at"`
 	UpdatedAt           string   `json:"updated_at"`
+	// Mine: a questão é de quem pediu (só o autor edita e exclui). Nas
+	// respostas de criar e alterar é sempre verdade.
+	Mine bool `json:"mine"`
+	// OwnerName: autor da questão compartilhada pela disciplina.
+	OwnerName string `json:"owner_name,omitempty"`
 }
 
 func newQuestionResponse(value *question.Question) questionResponse {
@@ -77,8 +82,18 @@ func newQuestionResponse(value *question.Question) questionResponse {
 		Subject: value.Subject, Grade: value.Grade, SkillCodes: emptyStrings(value.SkillCodes),
 		SuggestedSkillCodes: emptyStrings(value.SuggestedSkillCodes),
 		Tags:                emptyStrings(value.Tags), CreatedAt: value.CreatedAt.UTC().Format(timeRFC3339),
-		UpdatedAt: value.UpdatedAt.UTC().Format(timeRFC3339),
+		UpdatedAt: value.UpdatedAt.UTC().Format(timeRFC3339), Mine: true,
 	}
+}
+
+// questionFor marca de quem é a questão, para o banco por disciplina.
+func questionFor(actor lessonplan.Actor, value *question.Question, names map[string]string) questionResponse {
+	out := newQuestionResponse(value)
+	out.Mine = questions.Mine(actor, value)
+	if !out.Mine {
+		out.OwnerName = names[value.OwnerID]
+	}
+	return out
 }
 
 func (s *Server) createQuestion(w http.ResponseWriter, r *http.Request) {
@@ -117,9 +132,17 @@ func (s *Server) listQuestions(w http.ResponseWriter, r *http.Request) {
 		s.writeError(w, r, err)
 		return
 	}
+	actor := actorFrom(r.Context())
+	names := map[string]string{}
+	for _, value := range values {
+		if !questions.Mine(actor, value) {
+			names = s.questions.OwnerNames(r.Context(), actor)
+			break
+		}
+	}
 	items := make([]questionResponse, 0, len(values))
 	for _, value := range values {
-		items = append(items, newQuestionResponse(value))
+		items = append(items, questionFor(actor, value, names))
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"items": items})
 }
@@ -129,12 +152,17 @@ func (s *Server) getQuestion(w http.ResponseWriter, r *http.Request) {
 		s.writeError(w, r, lessonplan.Internal("módulo de questões indisponível", nil))
 		return
 	}
-	value, err := s.questions.Get(r.Context(), actorFrom(r.Context()), r.PathValue("id"))
+	actor := actorFrom(r.Context())
+	value, err := s.questions.Get(r.Context(), actor, r.PathValue("id"))
 	if err != nil {
 		s.writeError(w, r, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, newQuestionResponse(value))
+	names := map[string]string{}
+	if !questions.Mine(actor, value) {
+		names = s.questions.OwnerNames(r.Context(), actor)
+	}
+	writeJSON(w, http.StatusOK, questionFor(actor, value, names))
 }
 
 func (s *Server) updateQuestion(w http.ResponseWriter, r *http.Request) {
