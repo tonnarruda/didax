@@ -8,6 +8,7 @@ import {
   acceptSuggestion, addChoice, addSkill, cleanItem, dismissSuggestion, editChoice, itemProblems, markAnswer,
   removeChoice, removeSkill, setType, tfValue,
 } from '../lib/questionEdit.js'
+import { authorLabel, isMine } from '../lib/questionOwner.js'
 import { listClasses } from '../api/classes.js'
 import { blankGenerateForm, GRADES, mergeProgress, SUBJECTS, toGeneratePayload } from '../components/GenerateExamForm.jsx'
 import GenerateAssessmentWizard from '../components/GenerateAssessmentWizard.jsx'
@@ -189,7 +190,7 @@ export default function QuestionsListPage() {
       <div className="pl-head">
         <div className="pl-head__text">
           <h1 className="pl-head__title">Banco de questões</h1>
-          <p className="pl-head__sub">Suas questões salvas, prontas para reaproveitar nas avaliações.</p>
+          <p className="pl-head__sub">Suas questões e as dos colegas que dão as mesmas disciplinas, prontas para reaproveitar nas avaliações.</p>
         </div>
         <div className="al-create">
           <button type="button" className="pe-btn pe-btn--secondary" onClick={openNew}>
@@ -280,24 +281,29 @@ export default function QuestionsListPage() {
       {!loading && !error && items.length > 0 && (
         <>
           <div className="qcard-list">
-            {pager.items.map((item, index) => (
-              <QuestionCard
-                key={item.id}
-                question={item}
-                index={pager.offset + index}
-                details={[item.subject, item.grade, typeLabel[item.type]]}
-                flagMissingSkills
-                onAcceptSuggestion={(code) => reviewSuggestion(item, acceptSuggestion(item, code))}
-                onDismissSuggestion={(code) => reviewSuggestion(item, dismissSuggestion(item, code))}
-                onEdit={() => setEditing({
-                  ...item,
-                  choices: [...(item.choices ?? [])],
-                  skill_codes: [...(item.skill_codes ?? [])],
-                  tags: [...(item.tags ?? [])],
-                })}
-                onRemove={() => remove(item)}
-              />
-            ))}
+            {pager.items.map((item, index) => {
+              // Banco por disciplina: a questão de um colega aparece com o
+              // autor e sem editar, excluir ou revisar sugestões.
+              const mine = isMine(item)
+              return (
+                <QuestionCard
+                  key={item.id}
+                  question={item}
+                  index={pager.offset + index}
+                  details={[item.subject, item.grade, typeLabel[item.type], authorLabel(item)]}
+                  flagMissingSkills={mine}
+                  onAcceptSuggestion={mine ? (code) => reviewSuggestion(item, acceptSuggestion(item, code)) : undefined}
+                  onDismissSuggestion={mine ? (code) => reviewSuggestion(item, dismissSuggestion(item, code)) : undefined}
+                  onEdit={mine ? () => setEditing({
+                    ...item,
+                    choices: [...(item.choices ?? [])],
+                    skill_codes: [...(item.skill_codes ?? [])],
+                    tags: [...(item.tags ?? [])],
+                  }) : undefined}
+                  onRemove={mine ? () => remove(item) : undefined}
+                />
+              )
+            })}
           </div>
           <Pagination pager={pager} noun={['questão', 'questões']} label="Paginação do banco de questões" />
         </>

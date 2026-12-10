@@ -10,6 +10,7 @@ import (
 
 	"github.com/tonnarruda/didax/backend/internal/domain/access"
 	"github.com/tonnarruda/didax/backend/internal/domain/lessonplan"
+	"github.com/tonnarruda/didax/backend/internal/domain/question"
 	"github.com/tonnarruda/didax/backend/internal/domain/quiz"
 	"github.com/tonnarruda/didax/backend/internal/pkg/sys"
 	"github.com/tonnarruda/didax/backend/internal/ports"
@@ -23,6 +24,19 @@ type Service struct {
 	ids       sys.IDGen
 	catalog   ports.SkillCatalog
 	ai        ports.QuizAI
+	qaccess   QuestionAccess
+}
+
+// QuestionAccess aplica a regra do banco de questões (por disciplina) ao
+// importar no quiz. Sem ele, vale a regra de dono.
+type QuestionAccess interface {
+	CanView(ctx context.Context, actor lessonplan.Actor, v *question.Question) (bool, error)
+}
+
+// WithQuestionAccess liga a regra do banco por disciplina na importação.
+func (s *Service) WithQuestionAccess(a QuestionAccess) *Service {
+	s.qaccess = a
+	return s
 }
 
 // New monta o serviço.
@@ -180,7 +194,13 @@ func (s *Service) ImportQuestions(ctx context.Context, actor lessonplan.Actor, i
 		if err != nil {
 			return nil, err
 		}
-		if !access.AllowsOn(actor, access.Question, access.View, src.OwnerID) {
+		allowed := access.AllowsOn(actor, access.Question, access.View, src.OwnerID)
+		if !allowed && s.qaccess != nil {
+			if allowed, err = s.qaccess.CanView(ctx, actor, src); err != nil {
+				return nil, err
+			}
+		}
+		if !allowed {
 			return nil, lessonplan.NotFound("questão não encontrada")
 		}
 		item, reason, ok := quiz.FromBank(src, s.questionID())

@@ -2,6 +2,7 @@ import { useState } from 'react'
 
 import * as questions from '../api/questions.js'
 import { useAsync } from '../hooks/useAsync.js'
+import { authorLabel } from '../lib/questionOwner.js'
 import { IconSearch } from './icons/Icons.jsx'
 import { PanelEmpty, PanelError, PanelLoading } from './PanelState.jsx'
 import { Modal } from './ui.jsx'
@@ -115,6 +116,7 @@ export default function QuestionBankPicker({ subject = '', grade = '', usedIds =
                           TYPE_LABEL[item.type],
                           item.subject,
                           item.grade,
+                          authorLabel(item),
                         ].filter(Boolean).join(' • ')}
                       </span>
                     </span>
