@@ -27,6 +27,7 @@ func (s *Server) registerBackofficeCredits(mux *http.ServeMux) {
 	mux.HandleFunc("POST /v1/backoffice/credits/balance-checks", s.operatorOnly(s.boAddBalanceCheck))
 	mux.HandleFunc("GET /v1/backoffice/schools/{id}/credits", s.operatorOnly(s.boSchoolCredits))
 	mux.HandleFunc("GET /v1/backoffice/schools/{id}/credits/statement", s.operatorOnly(s.boSchoolStatement))
+	mux.HandleFunc("GET /v1/backoffice/schools/{id}/credits/statement/pdf", s.operatorOnly(s.boSchoolStatementPDF))
 	mux.HandleFunc("PATCH /v1/backoffice/schools/{id}/credits", s.operatorOnly(s.boSetSchoolCredits))
 	mux.HandleFunc("POST /v1/backoffice/schools/{id}/credits/grants", s.operatorOnly(s.boGrantCredits))
 	mux.HandleFunc("POST /v1/backoffice/schools/{id}/credits/grants/{grantId}/adjust", s.operatorOnly(s.boAdjustCredits))
@@ -467,4 +468,18 @@ func (s *Server) boSchoolStatement(w http.ResponseWriter, r *http.Request) {
 		},
 		"by_user": byUser, "by_feature": byFeature, "entries": entries,
 	})
+}
+
+// boSchoolStatementPDF baixa o extrato do mês em PDF (CR-13), o mesmo da
+// prévia, para o operador enviar à escola.
+func (s *Server) boSchoolStatementPDF(w http.ResponseWriter, r *http.Request) {
+	f, err := s.backoffice.SchoolStatementPDF(r.Context(), r.PathValue("id"), r.URL.Query().Get("period"))
+	if err != nil {
+		s.writeError(w, r, err)
+		return
+	}
+	w.Header().Set("Content-Type", "application/pdf")
+	w.Header().Set("Content-Disposition", `attachment; filename="`+f.Filename+`"`)
+	w.WriteHeader(http.StatusOK)
+	_, _ = w.Write(f.Body)
 }
