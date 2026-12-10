@@ -26,10 +26,22 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
+      # Cache de compilação por job: com uma chave só, o primeiro job a salvar
+      # (o lint, sem -race) vencia e os de teste recompilavam tudo com -race.
       - uses: actions/setup-go@v5
         with:
           go-version-file: backend/go.mod
-          cache-dependency-path: backend/go.sum
+          cache: false
+
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cache/go-build
+            ~/go/pkg/mod
+          key: go-lint-${{ runner.os }}-${{ hashFiles('backend/go.sum') }}-${{ github.sha }}
+          restore-keys: |
+            go-lint-${{ runner.os }}-${{ hashFiles('backend/go.sum') }}-
+            go-lint-${{ runner.os }}-
 
       - name: gofmt
         run: |
@@ -93,10 +105,22 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
+      # Cache de compilação por job: com uma chave só, o primeiro job a salvar
+      # (o lint, sem -race) vencia e os de teste recompilavam tudo com -race.
       - uses: actions/setup-go@v5
         with:
           go-version-file: backend/go.mod
-          cache-dependency-path: backend/go.sum
+          cache: false
+
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cache/go-build
+            ~/go/pkg/mod
+          key: go-${{ matrix.shard }}-${{ runner.os }}-${{ hashFiles('backend/go.sum') }}-${{ github.sha }}
+          restore-keys: |
+            go-${{ matrix.shard }}-${{ runner.os }}-${{ hashFiles('backend/go.sum') }}-
+            go-${{ matrix.shard }}-${{ runner.os }}-
 
       # -short pula os testes de carga (metas de tempo dos painéis), que levam
       # minutos e, com -race, medem o detector em vez do produto. Rodam à mão:
