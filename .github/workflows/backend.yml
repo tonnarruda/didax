@@ -53,11 +53,22 @@ jobs:
       matrix:
         include:
           - shard: mongo
+            race: -race
+            mongo: mongo:7
             packages: ./internal/adapters/mongo/
             probe: TestListVisibilityForStudent
             probe_pkg: ./internal/adapters/mongo/
+          # Processamento de imagem (leitura das folhas): CPU pura, e o -race
+          # instrumenta cada acesso de pixel (6x mais lento). Roda sem -race e
+          # sem Mongo, que esses pacotes não usam.
+          - shard: imagem
+            race: ''
+            mongo: ''
+            packages: ./internal/pkg/omr/ ./internal/app/scans/ ./internal/pkg/pdfimages/ ./internal/domain/answersheet/
           - shard: app
-            packages: $(go list ./... | grep -v '/internal/adapters/mongo$')
+            race: -race
+            mongo: mongo:7
+            packages: $(go list ./... | grep -v -E '/internal/(adapters/mongo|pkg/omr|app/scans|pkg/pdfimages|domain/answersheet)$')
             probe: TestParityReviewCycle
             probe_pkg: ./internal/app/plans/
     defaults:
@@ -66,9 +77,10 @@ jobs:
 
     # Dados do Mongo em memória (tmpfs): cada teste cria um banco com todas as
     # coleções e índices, e em disco isso vira fila de arquivos e fsync.
+    # Imagem vazia (shard imagem): o service não sobe.
     services:
       mongo:
-        image: mongo:7
+        image: ${{ matrix.mongo }}
         ports:
           - 27017:27017
         options: >-
@@ -89,13 +101,14 @@ jobs:
       # -short pula os testes de carga (metas de tempo dos painéis), que levam
       # minutos e, com -race, medem o detector em vez do produto. Rodam à mão:
       # go test -count=1 -run Performance ./internal/adapters/mongo/
-      - name: go test (com MongoDB e -race)
+      - name: go test
         env:
-          MONGO_URI: mongodb://localhost:27017
-        run: go test -race -short -count=1 ${{ matrix.packages }}
+          MONGO_URI: ${{ matrix.mongo && 'mongodb://localhost:27017' || '' }}
+        run: go test ${{ matrix.race }} -short -count=1 ${{ matrix.packages }}
 
       # Se o service falhar em silêncio, a suíte "passa" sem testar o Mongo.
       - name: Integração do Mongo executou de verdade
+        if: matrix.probe != ''
         env:
           MONGO_URI: mongodb://localhost:27017
         run: |
