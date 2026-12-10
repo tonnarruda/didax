@@ -89,4 +89,10 @@ const (
 	ActionModulesSet     = "modulos.alterar"
 	ActionModulesMigrate = "modulos.migrar"
 	ActionTeacherLimit   = "professores.limite"
+	// Propostas comerciais.
+	ActionPriceTable     = "propostas.precos"
+	ActionProposalCreate = "proposta.criar"
+	ActionProposalUpdate = "proposta.editar"
+	ActionProposalStatus = "proposta.situacao"
+	ActionProposalDelete = "proposta.excluir"
 )

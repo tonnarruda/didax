@@ -469,6 +469,7 @@ func runWithContext(rootCtx context.Context) error {
 			Modules: modulesWriter, ModuleCounts: moduleCounter, LiveSessions: liveSvc,
 			Notifications: notificationStore,
 			FairUse:       fairUseSettings(repo),
+			Proposals:     proposalStore(repo),
 			Credits:       creditsSvc, Topups: anthropicTopups(repo),
 			Auth: &backoffice.OperatorAuth{
 				Signer: appidentity.NewSigner(priv, cfg.JWTIssuer, backoffice.OperatorAudience, backoffice.OperatorTokenTTL, clock, ids),
@@ -930,6 +931,11 @@ func runBlobPurgeJob(ctx context.Context, audio, scans purgeableStore, fluencySv
 
 // fairUseSettings é o limite do alerta de uso justo (SPEC-022 UJ-02); nil
 // num repositório sem suporte, e vale o padrão.
+func proposalStore(repo ports.Repository) ports.ProposalStore {
+	p, _ := repo.(ports.ProposalStore)
+	return p
+}
+
 func fairUseSettings(repo ports.Repository) ports.FairUseSettings {
 	f, _ := repo.(ports.FairUseSettings)
 	return f

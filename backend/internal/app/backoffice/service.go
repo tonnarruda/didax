@@ -54,6 +54,9 @@ type Deps struct {
 	// FairUse guarda o limite do alerta de uso justo (SPEC-022 UJ-02).
 	// Opcional: sem ele vale o padrão e não dá para trocar.
 	FairUse ports.FairUseSettings
+	// Proposals guarda a tabela de preços e as propostas comerciais.
+	// Opcional: sem ele as rotas de propostas falham.
+	Proposals ports.ProposalStore
 }
 
 // LiveSessionEnder encerra as partidas ao vivo abertas de uma escola.
@@ -84,6 +87,7 @@ type Service struct {
 	live          LiveSessionEnder
 	notifications ports.NotificationStore
 	fairUse       ports.FairUseSettings
+	proposals     ports.ProposalStore
 }
 
 // New monta o serviço.
@@ -101,7 +105,7 @@ func New(d Deps) *Service {
 		usage: d.Usage, expiring: d.Expiring, aiContent: d.AIContent,
 		credits: d.Credits, topups: d.Topups,
 		modules: d.Modules, modCounts: d.ModuleCounts, live: d.LiveSessions, notifications: d.Notifications,
-		fairUse: d.FairUse,
+		fairUse: d.FairUse, proposals: d.Proposals,
 	}
 }
 

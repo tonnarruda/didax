@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 import { Navigate, NavLink, Route, Routes, useLocation, useNavigate } from 'react-router-dom'
 
 import Logo from '../components/Logo.jsx'
-import { IconBox, IconClasses, IconClose, IconHome, IconMenu, IconSettings, IconSparkles } from '../components/icons/Icons.jsx'
+import { IconBox, IconClasses, IconClose, IconDocRecent, IconHome, IconMenu, IconSettings, IconSparkles } from '../components/icons/Icons.jsx'
 import { currentOperator, logout, onSessionChange } from './api.js'
 import AIPage from './CreditsPage.jsx'
 import ModulesPage from './ModulesPage.jsx'
@@ -11,6 +11,8 @@ import SystemPage from './SystemPage.jsx'
 import { ConfirmProvider } from './Confirm.jsx'
 import LoginView from './LoginView.jsx'
 import NewSchoolPage from './NewSchoolPage.jsx'
+import ProposalEditor from './ProposalEditor.jsx'
+import ProposalsPage from './ProposalsPage.jsx'
 import SchoolPage from './SchoolPage.jsx'
 import SchoolsPage from './SchoolsPage.jsx'
 import StatementPage from './StatementPage.jsx'
@@ -18,11 +20,13 @@ import '../components/ui.css'
 import '../components/Sidebar.css'
 import './backoffice.css'
 import './page.css'
+import './proposals.css'
 
 /** Itens do menu lateral do backoffice: uma pergunta por item. */
 const MENU = [
   { id: 'inicio', to: '/backoffice/inicio', label: 'Início', Icon: IconHome, end: true },
   { id: 'escolas', to: '/backoffice/escolas', label: 'Escolas', Icon: IconClasses, end: true },
+  { id: 'propostas', to: '/backoffice/propostas', label: 'Propostas', Icon: IconDocRecent, end: true },
   { id: 'ia', to: '/backoffice/ia', label: 'IA', Icon: IconSparkles, end: true },
   { id: 'modulos', to: '/backoffice/modulos', label: 'Módulos', Icon: IconBox, end: true },
   { id: 'sistema', to: '/backoffice/sistema', label: 'Sistema', Icon: IconSettings, end: true },
@@ -77,6 +81,9 @@ export default function BackofficeApp() {
             <Route path="escolas/nova" element={<NewSchoolPage />} />
             <Route path="escolas/:id/extrato" element={<StatementPage />} />
             <Route path="escolas/:id/*" element={<SchoolPage />} />
+            <Route path="propostas" element={<ProposalsPage />} />
+            <Route path="propostas/nova" element={<ProposalEditor />} />
+            <Route path="propostas/:id" element={<ProposalEditor />} />
             <Route path="ia" element={<AIPage />} />
             <Route path="modulos" element={<ModulesPage />} />
             <Route path="sistema" element={<SystemPage />} />
@@ -103,6 +110,7 @@ function BackofficeSidebar({ operator, onClose }) {
   const navigate = useNavigate()
   const { pathname } = useLocation()
   const inSchool = pathname.startsWith('/backoffice/escolas/')
+  const inProposal = pathname.startsWith('/backoffice/propostas/')
   const signOut = async () => {
     await logout()
     navigate('/backoffice', { replace: true })
@@ -126,7 +134,7 @@ function BackofficeSidebar({ operator, onClose }) {
               <NavLink
                 to={to}
                 end={end}
-                className={({ isActive }) => `nav-item${isActive || (id === 'escolas' && inSchool) ? ' nav-item--active' : ''}`}
+                className={({ isActive }) => `nav-item${isActive || (id === 'escolas' && inSchool) || (id === 'propostas' && inProposal) ? ' nav-item--active' : ''}`}
               >
                 {({ isActive }) => (
                   <>

@@ -1,0 +1,241 @@
+/* Propostas comerciais (ProposalsPage, ProposalEditor, PriceTableTab). */
+
+.bo-prop__notice {
+  margin-bottom: 16px;
+}
+.bo-prop__notice .btn {
+  margin-top: 8px;
+}
+
+/* Opções lado a lado como botões de alternância (aria-pressed). */
+.bo-prop__seg {
+  margin-bottom: 16px;
+}
+button.bo-segmented__item {
+  border: 0;
+  background: transparent;
+  font-family: inherit;
+  cursor: pointer;
+}
+.bo-segmented__item[aria-pressed='true'] {
+  background: var(--surface);
+  color: var(--text-strong);
+  box-shadow: var(--shadow-card);
+}
+fieldset:disabled .bo-segmented__item {
+  cursor: not-allowed;
+}
+
+/* Formulário à esquerda, resumo fixo à direita. */
+.bo-prop__layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 340px;
+  gap: 24px;
+  align-items: start;
+}
+.bo-prop__form {
+  margin-bottom: 0;
+}
+.bo-prop__form fieldset + fieldset {
+  margin-top: 8px;
+}
+.bo-prop__form fieldset:disabled .input,
+.bo-prop__form fieldset:disabled .select {
+  background: var(--border-soft);
+  color: var(--text);
+}
+.bo-prop__city {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 88px;
+  gap: 12px;
+}
+.bo-prop__pair {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 128px;
+  gap: 12px;
+}
+.bo-prop__notes {
+  min-height: 96px;
+  resize: vertical;
+  font-family: inherit;
+  line-height: 1.5;
+}
+
+.bo-prop__summary {
+  position: sticky;
+  top: 24px;
+  margin-bottom: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.bo-prop__sumtitle {
+  margin: 0;
+  font-size: 16px;
+  font-weight: var(--w-bold);
+  color: var(--text-strong);
+}
+.bo-prop__label {
+  margin: 0;
+  font-size: 12px;
+  font-weight: var(--w-semibold);
+  color: var(--text-muted);
+}
+.bo-prop__big {
+  margin: -8px 0 0;
+  font-size: 30px;
+  line-height: 36px;
+  font-weight: var(--w-bold);
+  color: var(--text-strong);
+  font-variant-numeric: tabular-nums;
+}
+.bo-prop__lines {
+  margin: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  font-size: 14px;
+}
+.bo-prop__line {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+}
+.bo-prop__line dt {
+  color: var(--text-muted);
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.bo-prop__line dd {
+  margin: 0;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+  color: var(--text);
+}
+.bo-prop__line--strong {
+  padding-top: 8px;
+  border-top: 1px solid var(--border-soft);
+}
+.bo-prop__line--strong dt,
+.bo-prop__line--strong dd {
+  font-weight: var(--w-semibold);
+  color: var(--text-strong);
+}
+.bo-prop__sumwarn {
+  margin: 0;
+}
+
+/* Conta interna: não vai para o PDF. */
+.bo-prop__internal {
+  padding: 12px;
+  border-radius: var(--r-md);
+  background: var(--border-soft);
+  font-size: 14px;
+  color: var(--text);
+}
+.bo-prop__internal p {
+  margin: 0;
+}
+.bo-prop__internal p + p {
+  margin-top: 4px;
+}
+.bo-prop__internal--over {
+  background: #fdeaea;
+  color: #b91c1c;
+}
+.bo-prop__internal--over .bo-prop__label {
+  color: #b91c1c;
+}
+
+.bo-prop__actions {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.bo-prop__actions .btn {
+  width: 100%;
+  min-height: 44px;
+  justify-content: center;
+}
+.bo-prop__hint {
+  margin: 0;
+  font-size: 12px;
+}
+.bo-prop__danger {
+  color: #b91c1c;
+}
+
+/* Barra do celular: total e ação principal ao alcance do polegar. */
+.bo-prop__bar {
+  display: none;
+}
+
+/* Tabela de preços. */
+.bo-prop__prices {
+  max-width: 760px;
+}
+.bo-prop__lead {
+  margin: -4px 0 12px;
+  font-size: 14px;
+}
+.bo-prop__money {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--text-muted);
+  font-size: 14px;
+}
+.bo-prop__money .input {
+  flex: 1;
+  min-width: 0;
+}
+.bo-prop__hint--warn {
+  color: #b45309;
+}
+.bo-prop__tableactions {
+  align-items: center;
+  flex-wrap: wrap;
+}
+
+@media (max-width: 1100px) {
+  .bo-prop__layout {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .bo-prop__summary {
+    position: static;
+  }
+  .bo-prop__bar {
+    position: sticky;
+    bottom: 0;
+    z-index: 20;
+    margin: 16px -16px 0;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 12px 16px calc(12px + env(safe-area-inset-bottom));
+    background: var(--surface);
+    border-top: 1px solid var(--border);
+    box-shadow: var(--shadow-card);
+    border-radius: var(--r-md) var(--r-md) 0 0;
+  }
+  .bo-prop__bar > span {
+    display: flex;
+    flex-direction: column;
+    font-variant-numeric: tabular-nums;
+    color: var(--text-strong);
+    font-size: 16px;
+  }
+  .bo-prop__bar .btn {
+    min-height: 44px;
+  }
+}
+
+@media (max-width: 720px) {
+  .bo-prop .bo__grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .bo-prop__prices .bo__grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

@@ -11,6 +11,7 @@ import (
 	"github.com/tonnarruda/didax/backend/internal/domain/gradebook"
 	"github.com/tonnarruda/didax/backend/internal/domain/guardian"
 	"github.com/tonnarruda/didax/backend/internal/domain/notification"
+	"github.com/tonnarruda/didax/backend/internal/domain/proposal"
 	"github.com/tonnarruda/didax/backend/internal/domain/term"
 	"sort"
 	"strings"
@@ -87,16 +88,20 @@ type Repo struct {
 	guardianLinks     map[string]*guardian.Link
 	// fairUseMicroUSD é o limite do alerta de uso justo (SPEC-022 UJ-02).
 	fairUseMicroUSD int64
-	creditPeriods   map[string]*credits.PeriodState // chave: tenantID + "|" + período
-	creditGrants    map[string]credits.Grant
-	creditEntries   map[string]credits.Entry
-	creditOrder     []string              // IDs do extrato na ordem de gravação
-	creditWeights   []credits.WeightTable // versões da tabela de pesos, a mais antiga primeiro
-	topups          []ports.AnthropicTopup
-	teacherCaps     map[string]credits.TeacherCaps // chave: tenantID
-	transferLog     map[string][]credits.Transfer  // chave: tenantID
-	userPeriods     map[string]int                 // chave: tenant|período|usuário
-	blockUses       map[string]int                 // chave: tenant|período|usuário|funcionalidade
+	// Propostas comerciais do backoffice (preenchidas sob demanda).
+	proposals     map[string]proposal.Proposal
+	proposalSeq   int
+	priceTable    *proposal.PriceTable
+	creditPeriods map[string]*credits.PeriodState // chave: tenantID + "|" + período
+	creditGrants  map[string]credits.Grant
+	creditEntries map[string]credits.Entry
+	creditOrder   []string              // IDs do extrato na ordem de gravação
+	creditWeights []credits.WeightTable // versões da tabela de pesos, a mais antiga primeiro
+	topups        []ports.AnthropicTopup
+	teacherCaps   map[string]credits.TeacherCaps // chave: tenantID
+	transferLog   map[string][]credits.Transfer  // chave: tenantID
+	userPeriods   map[string]int                 // chave: tenant|período|usuário
+	blockUses     map[string]int                 // chave: tenant|período|usuário|funcionalidade
 }
 
 // New cria um repositório vazio.

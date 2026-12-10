@@ -1,0 +1,234 @@
+package mongo
+
+import (
+	"context"
+	"errors"
+	"time"
+
+	"go.mongodb.org/mongo-driver/bson"
+	"go.mongodb.org/mongo-driver/mongo"
+	"go.mongodb.org/mongo-driver/mongo/options"
+
+	"github.com/tonnarruda/didax/backend/internal/domain/lessonplan"
+	"github.com/tonnarruda/didax/backend/internal/domain/proposal"
+	"github.com/tonnarruda/didax/backend/internal/ports"
+)
+
+// CollProposals guarda as propostas comerciais do backoffice. Não é de uma
+// escola: a proposta pode ser para quem ainda não está no Didax.
+const CollProposals = "commercial_proposals"
+
+const (
+	priceTableDocID  = "price_table"
+	proposalSeqDocID = "proposal_seq"
+)
+
+var _ ports.ProposalStore = (*Repo)(nil)
+
+func (r *Repo) settingsColl() *mongo.Collection {
+	return r.schools.Database().Collection(CollBackofficeSettings)
+}
+
+func (r *Repo) proposalsColl() *mongo.Collection {
+	return r.schools.Database().Collection(CollProposals)
+}
+
+type priceTableDoc struct {
+	Levels            map[string]int64 `bson:"levels"`
+	Letramento        int64            `bson:"letramento"`
+	CreditsPerTeacher int              `bson:"credits_per_teacher"`
+	BRLPerUSDCents    int64            `bson:"brl_per_usd_cents"`
+	Version           int              `bson:"version"`
+	UpdatedAt         time.Time        `bson:"updated_at"`
+}
+
+// PriceTable devolve a tabela de preços; a padrão se nunca configurada.
+func (r *Repo) PriceTable(ctx context.Context) (proposal.PriceTable, error) {
+	var d priceTableDoc
+	err := r.settingsColl().FindOne(ctx, bson.M{"_id": priceTableDocID}).Decode(&d)
+	if errors.Is(err, mongo.ErrNoDocuments) {
+		return proposal.DefaultTable(), nil
+	}
+	if err != nil {
+		return proposal.PriceTable{}, err
+	}
+	if d.Levels == nil {
+		d.Levels = map[string]int64{}
+	}
+	return proposal.PriceTable{
+		Levels: d.Levels, Letramento: d.Letramento, CreditsPerTeacher: d.CreditsPerTeacher,
+		BRLPerUSDCents: d.BRLPerUSDCents, Version: d.Version, UpdatedAt: d.UpdatedAt,
+	}, nil
+}
+
+// SavePriceTable grava se a versão gravada for base (0 = nunca gravada).
+func (r *Repo) SavePriceTable(ctx context.Context, t proposal.PriceTable, base int) error {
+	doc := priceTableDoc{
+		Levels: t.Levels, Letramento: t.Letramento, CreditsPerTeacher: t.CreditsPerTeacher,
+		BRLPerUSDCents: t.BRLPerUSDCents, Version: base + 1, UpdatedAt: t.UpdatedAt,
+	}
+	if base == 0 {
+		_, err := r.settingsColl().InsertOne(ctx, bson.M{"_id": priceTableDocID, "levels": doc.Levels, "letramento": doc.Letramento,
+			"credits_per_teacher": doc.CreditsPerTeacher, "brl_per_usd_cents": doc.BRLPerUSDCents, "version": doc.Version, "updated_at": doc.UpdatedAt})
+		if mongo.IsDuplicateKeyError(err) {
+			return proposal.VersionConflict("a tabela de preços")
+		}
+		return err
+	}
+	res, err := r.settingsColl().ReplaceOne(ctx, bson.M{"_id": priceTableDocID, "version": base}, doc)
+	if err != nil {
+		return err
+	}
+	if res.MatchedCount == 0 {
+		return proposal.VersionConflict("a tabela de preços")
+	}
+	return nil
+}
+
+// NextProposalNumber soma 1 ao contador, atômico.
+func (r *Repo) NextProposalNumber(ctx context.Context) (int, error) {
+	var d struct {
+		Seq int `bson:"seq"`
+	}
+	err := r.settingsColl().FindOneAndUpdate(ctx, bson.M{"_id": proposalSeqDocID}, bson.M{"$inc": bson.M{"seq": 1}},
+		options.FindOneAndUpdate().SetUpsert(true).SetReturnDocument(options.After)).Decode(&d)
+	return d.Seq, err
+}
+
+type proposalDoc struct {
+	ID        string    `bson:"_id"`
+	Number    int       `bson:"number"`
+	Status    string    `bson:"status"`
+	Version   int       `bson:"version"`
+	CreatedBy string    `bson:"created_by"`
+	CreatedAt time.Time `bson:"created_at"`
+	UpdatedAt time.Time `bson:"updated_at"`
+	SentAt    time.Time `bson:"sent_at,omitempty"`
+	DecidedAt time.Time `bson:"decided_at,omitempty"`
+
+	SchoolID     string `bson:"school_id,omitempty"`
+	Name         string `bson:"name"`
+	LegalName    string `bson:"legal_name,omitempty"`
+	CNPJ         string `bson:"cnpj,omitempty"`
+	City         string `bson:"city,omitempty"`
+	UF           string `bson:"uf,omitempty"`
+	ContactName  string `bson:"contact_name,omitempty"`
+	ContactEmail string `bson:"contact_email,omitempty"`
+	ContactPhone string `bson:"contact_phone,omitempty"`
+
+	Mode                 string `bson:"mode"`
+	Package              string `bson:"package"`
+	Fluency              bool   `bson:"fluency"`
+	Teachers             int    `bson:"teachers"`
+	LevelPriceCents      int64  `bson:"level_price_cents"`
+	LetramentoPriceCents int64  `bson:"letramento_price_cents"`
+	DiscountPct          int    `bson:"discount_pct"`
+	FixedCents           int64  `bson:"fixed_cents"`
+	FixedPeriod          string `bson:"fixed_period,omitempty"`
+	CreditsPerTeacher    int    `bson:"credits_per_teacher"`
+	BRLPerUSDCents       int64  `bson:"brl_per_usd_cents"`
+	Months               int    `bson:"months"`
+	ValidUntil           string `bson:"valid_until"`
+	Notes                string `bson:"notes,omitempty"`
+}
+
+func toProposalDoc(p *proposal.Proposal) proposalDoc {
+	c, t := p.Customer, p.Terms
+	return proposalDoc{
+		ID: p.ID, Number: p.Number, Status: p.Status, Version: p.Version, CreatedBy: p.CreatedBy,
+		CreatedAt: p.CreatedAt, UpdatedAt: p.UpdatedAt, SentAt: p.SentAt, DecidedAt: p.DecidedAt,
+		SchoolID: c.SchoolID, Name: c.Name, LegalName: c.LegalName, CNPJ: c.CNPJ, City: c.City, UF: c.UF,
+		ContactName: c.ContactName, ContactEmail: c.ContactEmail, ContactPhone: c.ContactPhone,
+		Mode: t.Mode, Package: t.Package, Fluency: t.Fluency, Teachers: t.Teachers,
+		LevelPriceCents: t.LevelPriceCents, LetramentoPriceCents: t.LetramentoPriceCents, DiscountPct: t.DiscountPct,
+		FixedCents: t.FixedCents, FixedPeriod: t.FixedPeriod, CreditsPerTeacher: t.CreditsPerTeacher, BRLPerUSDCents: t.BRLPerUSDCents,
+		Months: t.Months, ValidUntil: t.ValidUntil, Notes: t.Notes,
+	}
+}
+
+func (d proposalDoc) toDomain() proposal.Proposal {
+	return proposal.Proposal{
+		ID: d.ID, Number: d.Number, Status: d.Status, Version: d.Version, CreatedBy: d.CreatedBy,
+		CreatedAt: d.CreatedAt, UpdatedAt: d.UpdatedAt, SentAt: d.SentAt, DecidedAt: d.DecidedAt,
+		Customer: proposal.Customer{
+			SchoolID: d.SchoolID, Name: d.Name, LegalName: d.LegalName, CNPJ: d.CNPJ, City: d.City, UF: d.UF,
+			ContactName: d.ContactName, ContactEmail: d.ContactEmail, ContactPhone: d.ContactPhone,
+		},
+		Terms: proposal.Terms{
+			Mode: d.Mode, Package: d.Package, Fluency: d.Fluency, Teachers: d.Teachers,
+			LevelPriceCents: d.LevelPriceCents, LetramentoPriceCents: d.LetramentoPriceCents, DiscountPct: d.DiscountPct,
+			FixedCents: d.FixedCents, FixedPeriod: d.FixedPeriod, CreditsPerTeacher: d.CreditsPerTeacher, BRLPerUSDCents: d.BRLPerUSDCents,
+			Months: d.Months, ValidUntil: d.ValidUntil, Notes: d.Notes,
+		},
+	}
+}
+
+// InsertProposal grava uma proposta nova.
+func (r *Repo) InsertProposal(ctx context.Context, p *proposal.Proposal) error {
+	_, err := r.proposalsColl().InsertOne(ctx, toProposalDoc(p))
+	if mongo.IsDuplicateKeyError(err) {
+		return lessonplan.Conflict("proposta já existe")
+	}
+	return err
+}
+
+// UpdateProposal grava se a versão gravada for base.
+func (r *Repo) UpdateProposal(ctx context.Context, p *proposal.Proposal, base int) error {
+	next := *p
+	next.Version = base + 1
+	res, err := r.proposalsColl().ReplaceOne(ctx, bson.M{"_id": p.ID, "version": base}, toProposalDoc(&next))
+	if err != nil {
+		return err
+	}
+	if res.MatchedCount == 0 {
+		if n, _ := r.proposalsColl().CountDocuments(ctx, bson.M{"_id": p.ID}); n == 0 {
+			return lessonplan.NotFound("proposta não encontrada")
+		}
+		return proposal.VersionConflict("a proposta")
+	}
+	p.Version = next.Version
+	return nil
+}
+
+// GetProposal devolve uma proposta.
+func (r *Repo) GetProposal(ctx context.Context, id string) (*proposal.Proposal, error) {
+	var d proposalDoc
+	err := r.proposalsColl().FindOne(ctx, bson.M{"_id": id}).Decode(&d)
+	if errors.Is(err, mongo.ErrNoDocuments) {
+		return nil, lessonplan.NotFound("proposta não encontrada")
+	}
+	if err != nil {
+		return nil, err
+	}
+	p := d.toDomain()
+	return &p, nil
+}
+
+// ListProposals devolve da mais recente (maior número) para a mais antiga.
+func (r *Repo) ListProposals(ctx context.Context) ([]proposal.Proposal, error) {
+	cur, err := r.proposalsColl().Find(ctx, bson.M{}, options.Find().SetSort(bson.D{{Key: "number", Value: -1}}))
+	if err != nil {
+		return nil, err
+	}
+	var docs []proposalDoc
+	if err := cur.All(ctx, &docs); err != nil {
+		return nil, err
+	}
+	out := make([]proposal.Proposal, 0, len(docs))
+	for _, d := range docs {
+		out = append(out, d.toDomain())
+	}
+	return out, nil
+}
+
+// DeleteProposal apaga uma proposta.
+func (r *Repo) DeleteProposal(ctx context.Context, id string) error {
+	res, err := r.proposalsColl().DeleteOne(ctx, bson.M{"_id": id})
+	if err != nil {
+		return err
+	}
+	if res.DeletedCount == 0 {
+		return lessonplan.NotFound("proposta não encontrada")
+	}
+	return nil
+}
