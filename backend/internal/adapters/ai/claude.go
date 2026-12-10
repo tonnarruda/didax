@@ -650,6 +650,7 @@ func splitQuestionBatches(in ports.QuestionGeneration, size int) []ports.Questio
 		}
 		batch := in
 		batch.Count = end - start
+		batch.Plans = batchPlans(in.Plans, i, n)
 		batch.Types = nil
 		if seq != nil {
 			counts := map[question.Type]int{}
@@ -665,6 +666,21 @@ func splitQuestionBatches(in ports.QuestionGeneration, size int) []ports.Questio
 		}
 		out = append(out, batch)
 		start = end
+	}
+	return out
+}
+
+// batchPlans reparte os planos de aula entre os lotes paralelos, para que
+// "ao menos uma questão por plano" valha na prova inteira: com mais planos
+// que lotes, cada lote fica com os planos i, i+n, i+2n…; com menos, todos os
+// lotes recebem todos (cada lote é pequeno demais para dividir).
+func batchPlans(plans []ports.PlanBrief, i, n int) []ports.PlanBrief {
+	if len(plans) < n {
+		return plans
+	}
+	var out []ports.PlanBrief
+	for j := i; j < len(plans); j += n {
+		out = append(out, plans[j])
 	}
 	return out
 }

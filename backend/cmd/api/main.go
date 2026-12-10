@@ -190,7 +190,9 @@ func runWithContext(rootCtx context.Context) error {
 		return fmt.Errorf("repositório sem suporte a avaliações")
 	}
 	questionsSvc := questions.New(questionRepo, contentAI, clock, ids)
-	assessmentsSvc := assessments.New(assessmentRepo, contentAI, clock, ids, classRepo)
+	// A prova pode ser gerada a partir de planos de aula: lidos com as regras
+	// de acesso dos planos (os do professor e os compartilhados com ele).
+	assessmentsSvc := assessments.New(assessmentRepo, contentAI, clock, ids, classRepo).WithPlans(svc)
 	if bnccCatalog != nil && bnccCatalog.Len() > 0 {
 		// Códigos BNCC de questões e avaliações conferidos no catálogo (F1-15).
 		questionsSvc.SetCatalog(bnccCatalog)

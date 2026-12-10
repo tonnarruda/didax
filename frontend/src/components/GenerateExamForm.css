@@ -240,3 +240,19 @@
 .gen-progress__note {
   color: var(--didax-violet, #6b4fd8);
 }
+
+/* Planos de aula como base da prova (PlanSourcePicker): mesmo painel da BNCC. */
+.gen-exam__plans .gen-exam__hint {
+  margin: 0;
+}
+.gen-exam__plans .gen-exam__warn {
+  margin: 0;
+}
+.gen-exam__plan-meta {
+  font-weight: 400;
+  color: var(--text-muted);
+}
+.gen-exam__plans .wz-bncc__hit:disabled {
+  cursor: not-allowed;
+  opacity: 0.55;
+}

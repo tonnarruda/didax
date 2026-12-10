@@ -3,7 +3,9 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { bySubject } from '../lib/classSubjects.js'
 import { searchBNCCSkills } from '../api/lessonPlans.js'
 import { examScope } from '../lib/teacherOptions.js'
+import { planIdsPayload } from '../lib/examPlans.js'
 import { IconPlus, IconTrash } from './icons/Icons.jsx'
+import PlanSourcePicker from './PlanSourcePicker.jsx'
 import { Field, Spinner } from './ui.jsx'
 import './GenerateExamForm.css'
 import './WizardModal.css'
@@ -52,6 +54,8 @@ export function blankGenerateForm(overrides = {}) {
     types: defaultTypes(),
     class_ids: [],
     rubric: '',
+    // Planos de aula escolhidos como base da prova ({ id, title, updated_at }).
+    plans: [],
     ...overrides,
   }
 }
@@ -66,6 +70,8 @@ export default function GenerateExamForm({
   classesLoading = false,
   showClasses = false,
   showRubric = false,
+  // Prova a partir de planos de aula (só na avaliação; o Banco de Questões não usa).
+  showPlans = false,
   onSubmit,
 }) {
   // Disciplina, série e turmas vêm das turmas do professor (examScope).
@@ -116,6 +122,7 @@ export default function GenerateExamForm({
   )
 
   const set = (patch) => setForm((current) => ({ ...current, ...patch }))
+  const withPlans = showPlans && (form.plans ?? []).length > 0
 
   useEffect(() => {
     if (!bnccOpen) return undefined
@@ -273,14 +280,28 @@ export default function GenerateExamForm({
         </Field>
       </div>
 
-      <Field label="Assunto" htmlFor={`${id}-theme`} required>
+      {showPlans && (
+        <PlanSourcePicker
+          subject={form.subject}
+          grade={form.grade}
+          plans={form.plans ?? []}
+          count={form.count}
+          onChange={(plans) => set({ plans })}
+        />
+      )}
+
+      <Field
+        label={withPlans ? 'Assunto (opcional)' : 'Assunto'}
+        htmlFor={`${id}-theme`}
+        hint={withPlans ? 'Sem assunto, a prova é montada a partir dos planos e leva o nome do primeiro. Você renomeia no editor.' : undefined}
+      >
         <input
           id={`${id}-theme`}
           className="module-input"
-          placeholder="Digite o assunto"
+          placeholder={withPlans ? 'Ex.: Prova do 2º bimestre' : 'Digite o assunto'}
           value={form.theme}
           onChange={(e) => set({ theme: e.target.value })}
-          required
+          required={!withPlans}
         />
       </Field>
 
@@ -527,12 +548,14 @@ export function toGeneratePayload(form) {
     types,
     class_ids: form.class_ids ?? [],
     rubric: form.rubric ?? '',
+    ...planIdsPayload(form.plans),
   }
 }
 
 export function canSubmitGenerate(form) {
   const payload = toGeneratePayload(form)
-  if (!payload.theme || !payload.subject || !payload.grade || payload.count < 1) return false
+  // Com planos, o assunto é opcional: o backend usa os títulos deles.
+  if ((!payload.theme && !payload.plan_ids) || !payload.subject || !payload.grade || payload.count < 1) return false
   if (!payload.difficulties?.length) return false
   if (payload.types.length && payload.types.reduce((sum, item) => sum + item.count, 0) !== payload.count) {
     return false

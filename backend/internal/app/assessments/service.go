@@ -29,6 +29,8 @@ type Service struct {
 	lock        ChangeLock
 	catalog     ports.SkillCatalog
 	audit       ports.AuditRecorder
+	// plans lê os planos de aula escolhidos como base da prova (WithPlans).
+	plans PlanReader
 }
 
 var assessmentStatusLabel = map[assessment.Status]string{
@@ -74,6 +76,9 @@ type GenerateInput struct {
 	Difficulty   question.Difficulty
 	Difficulties []question.Difficulty
 	Types        []ports.QuestionTypeCount
+	// PlanIDs são os planos de aula que servem de base à prova (até
+	// MaxSourcePlans). Com planos, Theme é opcional: vira os títulos deles.
+	PlanIDs []string
 	// Os campos abaixo vêm da recuperação gerada pelo diagnóstico (F2-07).
 	// Title, vazio, é o tema.
 	Title          string
@@ -369,6 +374,14 @@ func (s *Service) Generate(ctx context.Context, actor lessonplan.Actor, in Gener
 	if !access.Allows(actor, access.Assessment, access.Manage) {
 		return nil, lessonplan.Forbidden("apenas professores podem gerar avaliações")
 	}
+	briefs, err := s.planBriefs(ctx, actor, in.PlanIDs)
+	if err != nil {
+		return nil, err
+	}
+	themeFromTitles := strings.TrimSpace(in.Theme) == "" && len(briefs) > 0
+	if themeFromTitles {
+		in.Theme = themeFromPlans(briefs)
+	}
 	if strings.TrimSpace(in.Theme) == "" || strings.TrimSpace(in.Subject) == "" ||
 		strings.TrimSpace(in.Grade) == "" || in.Count < 1 || in.Count > 50 {
 		return nil, lessonplan.Invalid("briefing de geração inválido")
@@ -376,7 +389,7 @@ func (s *Service) Generate(ctx context.Context, actor lessonplan.Actor, in Gener
 	gen := ports.QuestionGeneration{
 		Theme: in.Theme, Subject: in.Subject, Grade: in.Grade, Count: in.Count, SkillCodes: in.SkillCodes,
 		Difficulty: in.Difficulty, Difficulties: in.Difficulties, Types: in.Types,
-		Rubric: strings.TrimSpace(in.Rubric),
+		Rubric: strings.TrimSpace(in.Rubric), Plans: briefs,
 	}
 	if len(in.Difficulties) > 0 {
 		ok := false
@@ -445,6 +458,11 @@ func (s *Service) Generate(ctx context.Context, actor lessonplan.Actor, in Gener
 		})
 	}
 	title := strings.TrimSpace(in.Title)
+	if title == "" && themeFromTitles {
+		// O assunto com todos os títulos ajuda a IA, mas como título da prova
+		// fica longo demais para a lista: o primeiro plano e quantos mais.
+		title = titleFromPlans(briefs)
+	}
 	if title == "" {
 		title = in.Theme
 	}

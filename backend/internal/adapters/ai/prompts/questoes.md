@@ -25,6 +25,16 @@ O briefing chega em JSON dentro de `<dados_do_professor>`, com os campos:
 - `SkillCodes`: habilidades BNCC que o professor escolheu.
 - `Rubric`: critérios de correção que o professor escreveu, quando informados.
 - `AllowedSkills`: as habilidades que você pode usar, com a descrição oficial (`code` e `description`). São as que o professor escolheu, quando ele escolheu; senão, as da disciplina e do ano, as mais ligadas ao tema primeiro.
+- `Plans`: os planos de aula que o professor escolheu como base da prova, quando informados. Cada um traz `title`, `objectives`, `syllabus` (conteúdo programático), `outline` (as etapas da aula) e `skill_codes`.
+
+## 2.1. Prova a partir de planos de aula
+
+Quando `Plans` vier preenchido, a prova avalia o que foi ensinado nesses planos:
+
+- Cubra todos os planos: ao menos uma questão de cada, quando `Count` for maior ou igual ao número de planos. Distribua o restante na proporção do conteúdo de cada um.
+- Baseie cada questão nos objetivos, no conteúdo programático e nas etapas do plano. Não cobre conteúdo que nenhum plano trabalhou.
+- Ao escolher a habilidade BNCC da questão, prefira os `skill_codes` do plano de onde ela saiu, se estiverem em `AllowedSkills`.
+- `Theme` resume os planos; quando houver diferença, os planos mandam.
 
 ## 3. Quantidade, tipos e dificuldade
 
