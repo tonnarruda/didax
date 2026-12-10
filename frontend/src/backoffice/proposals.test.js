@@ -1,0 +1,132 @@
+import assert from 'node:assert/strict'
+import { test } from 'node:test'
+
+import {
+  aiShare,
+  computeTotals,
+  draftFromProposal,
+  emptyDraft,
+  filterProposals,
+  formatBRL,
+  isoInDays,
+  parseBRL,
+  previewTerms,
+  proposalPayload,
+  shownStatus,
+  tableAIShare,
+  validateDraft,
+} from './proposals.js'
+
+test('parseBRL e formatBRL: vírgula, milhar e "R$"', () => {
+  assert.equal(parseBRL('80'), 8000)
+  assert.equal(parseBRL('80,5'), 8050)
+  assert.equal(parseBRL('R$ 5.416,67'), 541667)
+  assert.equal(parseBRL('1234.5'), 123450)
+  assert.equal(parseBRL(''), 0)
+  assert.ok(Number.isNaN(parseBRL('abc')))
+  assert.ok(Number.isNaN(parseBRL('1,234')))
+  assert.equal(formatBRL(270000), 'R$ 2.700,00')
+})
+
+// Mesmo exemplo do teste do servidor (domain/proposal): R$ 2.700 por mês.
+test('computeTotals: por professor com Letramento e desconto, igual ao servidor', () => {
+  const t = computeTotals({
+    mode: 'por_professor', fluency: true, teachers: 30, discount_pct: 10, months: 12, credits_per_teacher: 100,
+    level_price_cents: 8000, letramento_price_cents: 2000, brl_per_usd_cents: 600,
+  })
+  assert.equal(t.monthly_cents, 270000)
+  assert.equal(t.discount_cents, 30000)
+  assert.equal(t.total_cents, 3240000)
+  assert.equal(t.monthly_credits, 3000)
+  assert.equal(t.ai_cost_cents, 36000)
+  assert.equal(t.ai_share_pct, 13)
+})
+
+test('computeTotals: valor fechado ignora preço por professor e desconto', () => {
+  const t = computeTotals({ mode: 'valor_fechado', fixed_cents: 541667, teachers: 40, discount_pct: 50, months: 12, level_price_cents: 8000 })
+  assert.equal(t.monthly_cents, 541667)
+  assert.equal(t.discount_cents, 0)
+  assert.equal(t.total_cents, 6500004)
+})
+
+test('previewTerms: rascunho usa a tabela atual; enviada, o preço que guardou', () => {
+  const table = { levels: { engajamento: 12000 }, letramento: 2000, brl_per_usd_cents: 600, credits_per_teacher: 100 }
+  const draft = emptyDraft(table)
+  draft.terms.package = 'engajamento'
+  assert.equal(previewTerms(draft, table, null).level_price_cents, 12000)
+  const sent = { status: 'enviada', terms: { level_price_cents: 8000, letramento_price_cents: 0, brl_per_usd_cents: 550 } }
+  assert.equal(previewTerms(draft, table, sent).level_price_cents, 8000)
+  assert.equal(previewTerms(draft, table, sent).brl_per_usd_cents, 550)
+})
+
+test('validateDraft: campos obrigatórios e faixas', () => {
+  const d = emptyDraft(null)
+  d.customer.cnpj = '12.345'
+  d.customer.contact_email = 'sem-arroba'
+  d.terms.months = '61'
+  const e = validateDraft(d)
+  assert.deepEqual(Object.keys(e).sort(), ['cnpj', 'contact_email', 'months', 'name', 'teachers'])
+  d.customer = { ...d.customer, name: 'Colégio', cnpj: '', contact_email: '' }
+  d.terms = { ...d.terms, teachers: '30', months: '12' }
+  assert.deepEqual(validateDraft(d), {})
+})
+
+test('proposalPayload e draftFromProposal: ida e volta', () => {
+  const d = emptyDraft(null)
+  d.customer.name = 'Colégio'
+  d.terms = { ...d.terms, mode: 'valor_fechado', teachers: '40', fixed_value: '5.416,67', discount_pct: '10' }
+  const body = proposalPayload(d)
+  assert.equal(body.terms.fixed_cents, 541667)
+  assert.equal(body.terms.discount_pct, 0) // desconto só vale por professor
+  const back = draftFromProposal({ customer: body.customer, terms: body.terms })
+  assert.equal(back.terms.fixed_value, '5.416,67')
+  assert.deepEqual(proposalPayload(back), body)
+})
+
+test('shownStatus e filterProposals: vencida e busca por número', () => {
+  const list = [
+    { number: 7, status: 'enviada', expired: true, customer: { name: 'Colégio Sol', city: 'Fortaleza' } },
+    { number: 8, status: 'rascunho', expired: false, customer: { name: 'Escola Lua', city: 'Recife' } },
+  ]
+  assert.equal(shownStatus(list[0]), 'vencida')
+  assert.deepEqual(filterProposals(list, { text: '0007' }).map((p) => p.number), [7])
+  assert.deepEqual(filterProposals(list, { status: 'vencida' }).map((p) => p.number), [7])
+  assert.deepEqual(filterProposals(list, { text: 'recife' }).map((p) => p.number), [8])
+})
+
+test('aiShare e tableAIShare: alerta acima de 15%', () => {
+  assert.equal(aiShare({ monthly_credits: 3000, monthly_cents: 200000, ai_cost_cents: 36000, ai_share_pct: 18 }).over, true)
+  assert.equal(aiShare({ monthly_credits: 0 }).text, 'Sem franquia de IA.')
+  // 100 créditos × US$ 0,02 × R$ 6 = R$ 12 sobre R$ 80 = 15%.
+  assert.equal(tableAIShare(8000, 100, 600), 15)
+  assert.equal(tableAIShare(0, 100, 600), null)
+})
+
+test('isoInDays: soma dias no calendário', () => {
+  assert.equal(isoInDays(15, new Date(2026, 11, 25)), '2027-01-09')
+})
+
+test('validateDraft: "Já cadastrada" sem escolher a escola', () => {
+  const d = emptyDraft(null)
+  d.customer = { ...d.customer, school_id: '__pick__', name: 'X' }
+  d.terms.teachers = '3'
+  assert.deepEqual(Object.keys(validateDraft(d)), ['school_id'])
+})
+
+test('computeTotals: valor fechado por ano, igual ao servidor', () => {
+  const t = computeTotals({ mode: 'valor_fechado', fixed_period: 'ano', fixed_cents: 6500000, teachers: 120, months: 12, credits_per_teacher: 0 })
+  assert.equal(t.annual_cents, 6500000)
+  assert.equal(t.total_cents, 6500000) // sem o R$ 65.000,04 de 5.416,67 × 12
+  assert.equal(t.monthly_cents, 541667)
+  assert.equal(computeTotals({ mode: 'valor_fechado', fixed_period: 'ano', fixed_cents: 6500000, months: 6 }).total_cents, 3250000)
+})
+
+test('proposalPayload: período só no valor fechado', () => {
+  const d = emptyDraft(null)
+  assert.equal(proposalPayload(d).terms.fixed_period, '')
+  d.terms = { ...d.terms, mode: 'valor_fechado', fixed_period: 'ano', fixed_value: '65.000,00' }
+  const body = proposalPayload(d)
+  assert.equal(body.terms.fixed_period, 'ano')
+  assert.equal(body.terms.fixed_cents, 6500000)
+  assert.equal(draftFromProposal({ customer: body.customer, terms: body.terms }).terms.fixed_period, 'ano')
+})

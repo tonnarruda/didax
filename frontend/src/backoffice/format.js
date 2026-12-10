@@ -58,6 +58,11 @@ export const ACTION_LABEL = {
   'modulos.migrar': 'Ligou os módulos na migração',
   'professores.limite': 'Mudou o limite de professores',
   'uso_justo.limite': 'Mudou o limite de uso justo de IA',
+  'propostas.precos': 'Mudou a tabela de preços',
+  'proposta.criar': 'Criou uma proposta comercial',
+  'proposta.editar': 'Editou uma proposta comercial',
+  'proposta.situacao': 'Mudou a situação de uma proposta',
+  'proposta.excluir': 'Excluiu uma proposta comercial',
 }
 
 /** ID de escola: "sch_" + minúsculas, números, _ ou - (SC-01). */

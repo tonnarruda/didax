@@ -236,16 +236,16 @@ export const getFairUse = (period = '') => call(`/fair-use${period ? `?period=${
 export const setFairUseThreshold = (thresholdUSD) => call('/fair-use/threshold', { method: 'PUT', body: { threshold_usd: thresholdUSD } })
 
 /**
- * Baixa o extrato do mês em PDF (CR-13), gerado no servidor como o PDF do
- * plano de aula: o arquivo vem pronto, sem passar pela impressão do navegador.
+ * Baixa um arquivo gerado no servidor (PDF do extrato, PDF da proposta), com
+ * o token do operador: o arquivo vem pronto, sem passar pela impressão do
+ * navegador, como o PDF do plano de aula.
  */
-export async function downloadSchoolStatementPDF(id, period = '') {
+async function downloadFile(path, fallbackName) {
   noteActivity()
   const headers = session?.token ? { Authorization: `Bearer ${session.token}` } : {}
-  const query = period ? `?period=${encodeURIComponent(period)}` : ''
   let res
   try {
-    res = await fetch(`${BASE_URL}/v1/backoffice/schools/${encodeURIComponent(id)}/credits/statement/pdf${query}`, { headers, cache: 'no-store' })
+    res = await fetch(`${BASE_URL}/v1/backoffice${path}`, { headers, cache: 'no-store' })
   } catch {
     throw new BackofficeError(0, 'offline', 'Sem conexão com o servidor.')
   }
@@ -257,7 +257,7 @@ export async function downloadSchoolStatementPDF(id, period = '') {
     const err = (await res.json().catch(() => null))?.error
     throw new BackofficeError(res.status, err?.code ?? 'internal', err?.message ?? `Erro ${res.status} ao gerar o PDF`)
   }
-  const filename = (res.headers.get('Content-Disposition') ?? '').match(/filename="([^"]+)"/)?.[1] ?? `extrato-creditos-ia-${id}.pdf`
+  const filename = (res.headers.get('Content-Disposition') ?? '').match(/filename="([^"]+)"/)?.[1] ?? fallbackName
   const url = URL.createObjectURL(await res.blob())
   const a = document.createElement('a')
   a.href = url
@@ -267,6 +267,24 @@ export async function downloadSchoolStatementPDF(id, period = '') {
   a.remove()
   URL.revokeObjectURL(url)
 }
+
+/** Extrato do mês em PDF (CR-13). */
+export function downloadSchoolStatementPDF(id, period = '') {
+  const query = period ? `?period=${encodeURIComponent(period)}` : ''
+  return downloadFile(`/schools/${encodeURIComponent(id)}/credits/statement/pdf${query}`, `extrato-creditos-ia-${id}.pdf`)
+}
+
+/* Propostas comerciais: tabela de preços e propostas (valores em centavos). */
+export const getPriceTable = () => call('/proposals/prices')
+export const savePriceTable = (table) => call('/proposals/prices', { method: 'PUT', body: table })
+export const listProposals = () => call('/proposals').then((d) => d.proposals)
+export const getProposal = (id) => call(`/proposals/${encodeURIComponent(id)}`)
+export const createProposal = (body) => call('/proposals', { method: 'POST', body })
+export const updateProposal = (id, version, body) => call(`/proposals/${encodeURIComponent(id)}`, { method: 'PUT', body: { ...body, version } })
+export const setProposalStatus = (id, version, status) => call(`/proposals/${encodeURIComponent(id)}/status`, { method: 'POST', body: { version, status } })
+export const duplicateProposal = (id) => call(`/proposals/${encodeURIComponent(id)}/duplicate`, { method: 'POST' })
+export const deleteProposal = (id) => call(`/proposals/${encodeURIComponent(id)}`, { method: 'DELETE' })
+export const downloadProposalPDF = (id) => downloadFile(`/proposals/${encodeURIComponent(id)}/pdf`, `proposta-didax-${id}.pdf`)
 
 /** CSV do mês gerado pela API (UJ-03): baixa com o token do operador. */
 export async function downloadFairUseCsv(period) {

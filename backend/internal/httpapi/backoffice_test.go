@@ -64,7 +64,7 @@ func newBOHarnessWith(t *testing.T, gated bool) *boHarness {
 	})
 	deps := backoffice.Deps{
 		Users: repo, Schools: repo, Classes: repo, Invites: repo, Identity: idsvc, Clock: clock, IDs: ids,
-		Operators: repo, Audit: repo, Sessions: repo, Usage: repo, AIContent: repo, FairUse: repo,
+		Operators: repo, Audit: repo, Sessions: repo, Usage: repo, AIContent: repo, FairUse: repo, Proposals: repo,
 		Auth: &backoffice.OperatorAuth{
 			Signer: appidentity.NewSigner(priv, "didax", backoffice.OperatorAudience, backoffice.OperatorTokenTTL, clock, ids),
 			Public: pub, Hasher: appidentity.NewHasher(appidentity.MinCost),
