@@ -248,3 +248,39 @@ func TestClaudeHTTP_GenerateQuestionsBalancesAnswerLetters(t *testing.T) {
 		t.Fatalf("posições do gabarito = %v, quer 2 em cada letra", pos)
 	}
 }
+
+// Prova a partir de planos, em lotes paralelos: todo plano cai em algum lote
+// (ao menos uma questão por plano vale na prova inteira) e nenhum lote fica
+// com mais planos que questões quando a prova tem questões para todos.
+func TestBatchesSplitLessonPlans(t *testing.T) {
+	mk := func(n int) []ports.PlanBrief {
+		out := make([]ports.PlanBrief, n)
+		for i := range out {
+			out[i] = ports.PlanBrief{Title: string(rune('A' + i))}
+		}
+		return out
+	}
+	for _, tc := range []struct{ count, plans int }{{25, 10}, {11, 10}, {20, 2}, {8, 3}} {
+		in := ports.QuestionGeneration{Count: tc.count, Plans: mk(tc.plans)}
+		batches := splitQuestionBatches(in, questionsBatchSize)
+		seen := map[string]int{}
+		for _, b := range batches {
+			if len(batches) > 1 && len(b.Plans) > b.Count {
+				t.Errorf("%d questões, %d planos: lote com %d questões e %d planos", tc.count, tc.plans, b.Count, len(b.Plans))
+			}
+			for _, p := range b.Plans {
+				seen[p.Title]++
+			}
+		}
+		if len(seen) != tc.plans {
+			t.Errorf("%d questões, %d planos: %d planos chegaram à IA", tc.count, tc.plans, len(seen))
+		}
+		if len(batches) > 1 && tc.plans >= len(batches) {
+			for title, n := range seen {
+				if n != 1 {
+					t.Errorf("%d questões, %d planos: plano %s em %d lotes", tc.count, tc.plans, title, n)
+				}
+			}
+		}
+	}
+}

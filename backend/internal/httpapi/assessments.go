@@ -90,7 +90,9 @@ type generateAssessmentRequest struct {
 	Rubric       string                `json:"rubric"`
 	Difficulty   question.Difficulty   `json:"difficulty"`
 	Difficulties []question.Difficulty `json:"difficulties"`
-	Types        []struct {
+	// PlanIDs: planos de aula que servem de base à prova (até 10).
+	PlanIDs []string `json:"plan_ids"`
+	Types   []struct {
 		Type  question.Type `json:"type"`
 		Count int           `json:"count"`
 	} `json:"types"`
@@ -309,7 +311,7 @@ func (s *Server) generateAssessment(w http.ResponseWriter, r *http.Request) {
 	sse, r := itemStream(w, r, req.Count)
 	value, err := s.assessments.Generate(r.Context(), actorFrom(r.Context()), assessments.GenerateInput{
 		Theme: req.Theme, Subject: req.Subject, Grade: req.Grade, Count: req.Count,
-		SkillCodes: req.SkillCodes, ClassIDs: req.ClassIDs, Rubric: req.Rubric,
+		SkillCodes: req.SkillCodes, ClassIDs: req.ClassIDs, Rubric: req.Rubric, PlanIDs: req.PlanIDs,
 		Difficulty: req.Difficulty, Difficulties: req.Difficulties, Types: mapQuestionTypes(req.Types),
 	})
 	var body any

@@ -46,6 +46,20 @@ type QuestionGeneration struct {
 	// Rubric são os critérios de correção que o professor escreveu no
 	// briefing: guiam o modelo de resposta das discursivas.
 	Rubric string
+	// Plans são os planos de aula que o professor escolheu como base da prova:
+	// as questões cobrem o que foi ensinado neles, ao menos uma por plano
+	// quando Count permite. Resumo, não o plano inteiro (PlanBriefOf).
+	Plans []PlanBrief `json:",omitempty"`
+}
+
+// PlanBrief é o resumo de um plano de aula para a IA da prova: o que foi
+// ensinado, sem metodologia, recursos nem anotações.
+type PlanBrief struct {
+	Title      string   `json:"title"`
+	Objectives []string `json:"objectives,omitempty"`
+	Syllabus   string   `json:"syllabus,omitempty"`
+	Outline    []string `json:"outline,omitempty"`
+	SkillCodes []string `json:"skill_codes,omitempty"`
 }
 
 // SkillOption é uma habilidade oficial oferecida à IA para escolher, em vez de

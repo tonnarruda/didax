@@ -32,7 +32,7 @@ const COPY = {
     formId: 'generate-assessment',
     title: 'Nova avaliação com IA',
     steps: ['Briefing da prova', 'Geração da prova'],
-    hello: 'Me conte a disciplina, a série e o assunto. Eu monto a prova com gabarito e habilidades da BNCC, e você revisa tudo antes de publicar.',
+    hello: 'Me conte a disciplina, a série e o assunto, ou escolha os planos de aula que a prova deve cobrir. Eu monto a prova com gabarito e habilidades da BNCC, e você revisa tudo antes de publicar.',
     noBNCC: 'A prova sai sem código BNCC; o resto funciona igual.',
     feature: 'prova',
     submit: 'Gerar prova',
@@ -161,6 +161,7 @@ export default function GenerateAssessmentWizard({
               classesLoading={classesLoading}
               showClasses={copy.withClasses}
               showRubric={copy.withClasses}
+              showPlans={copy.withClasses}
               onSubmit={onSubmit}
             />
           </div>
