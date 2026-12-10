@@ -82,7 +82,7 @@ export default function Topbar({ menuOpen = false, onOpenMenu }) {
       </form>
 
       <div className="topbar__actions">
-        {/* "Novo plano" fica só no cabeçalho da lista de planos (padrão do didax-app). */}
+        {/* "Novo plano" fica só no cabeçalho da lista de planos. */}
         {credits && (
           <span
             className={`ai-chip${credits.total > 0 && credits.remaining <= credits.total * 0.2 ? ' ai-chip--low' : ''}`}

@@ -143,7 +143,7 @@ const MAX_INSTRUCTION = 2000
 /** Rótulo curto do tipo de material, na lista de materiais do plano. */
 const MATERIAL_TYPE_LABEL = { slides: 'Slides', worksheet: 'Folha de atividades', other: 'Material' }
 
-/** Abas do editor, na ordem e com os nomes do didax-app. */
+/** Abas do editor, na ordem de exibição. */
 const IE_TABS = [
   { id: 'visao', label: 'Visão geral' },
   { id: 'roteiro', label: 'Roteiro da aula' },
@@ -151,7 +151,7 @@ const IE_TABS = [
   { id: 'materiais', label: 'Materiais e anexos' },
 ]
 
-/** Ações rápidas de cada aba no Tuco Copilot (as do didax-app que o backend do legado tem). */
+/** Ações rápidas de cada aba no Tuco Copilot (só as que o backend suporta). */
 const TAB_QUICK = {
   visao: ['adapt_asd', 'adapt_adhd', 'simplify', 'insert_dynamic'],
   roteiro: ['adapt_asd', 'adapt_adhd', 'insert_dynamic', 'shorten'],
@@ -159,7 +159,7 @@ const TAB_QUICK = {
   materiais: ['generate_materials_list', 'generate_slides', 'generate_homework'],
 }
 
-/** "Só esta aba": a seção que a IA reescreve no backend do legado. */
+/** "Só esta aba": a seção que a IA reescreve no backend. */
 const TAB_SECTION = { visao: 'objectives', roteiro: 'stages', avaliacao: 'assessment', materiais: 'resources' }
 
 /** Espera antes de salvar. Curto o suficiente para não perder trabalho, longo o
@@ -573,7 +573,7 @@ export default function PlanEditorPage() {
   const tabSection = scope === 'aba' && !isAnnual ? TAB_SECTION[tab] : 'all'
   const runRail = (item) =>
     !isAnnual && item.action.startsWith('adapt_') ? runAdapt(item) : runAI(item, tabSection)
-  // Ações rápidas da aba (didax-app); as demais ficam em "Mais ações".
+  // Ações rápidas da aba; as demais ficam em "Mais ações".
   const available = new Set(visibleGroups.flatMap((g) => g.items.map((i) => i.key)))
   const quickKeys = isAnnual ? [...available] : (TAB_QUICK[tab] ?? []).filter((a) => available.has(a))
   const quick = quickKeys.map((a) => ({ key: a, ...AI_BY_ACTION[a] }))

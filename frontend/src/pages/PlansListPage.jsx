@@ -35,7 +35,7 @@ import { relativeDate, setClassNames } from '../lib/format.js'
 import { annualCardFact, annualSkills, scopeChip } from '../lib/annual.js'
 import { useClassNames } from '../hooks/useClassNames.js'
 import { Tabs } from '../components/Tabs.jsx'
-// Botões, selos, avisos e abas no padrão do didax-app (prefixo pe-).
+// Botões, selos, avisos e abas no padrão do editor do plano (prefixo pe-).
 import './PlanEditorPage.css'
 import './PlansListPage.css'
 import { planStatus } from '../lib/planStatus.js'
@@ -66,7 +66,7 @@ const SUBJECTS = [
   'Arte',
 ]
 
-/** Selo de status no cartão, nos tons do didax-app. */
+/** Selo de status no cartão. */
 // Coordenação e direção não têm plano próprio: não recebem compartilhamento nem
 // arquivam ou excluem, então essas abas não servem a elas. E só enxergam
 // rascunhos enviados para aprovação, daí o rótulo.
@@ -293,7 +293,7 @@ export default function PlansListPage() {
         </Banner>
       )}
 
-      {/* Filtros do legado numa faixa só, no estilo dos campos do didax-app. */}
+      {/* Filtros numa faixa só, no estilo dos campos do editor do plano. */}
       <div className="pl-tools">
         <div className="pl-search">
           <IconSearch className="pl-search__icon" />

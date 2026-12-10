@@ -1,7 +1,7 @@
 /*
  * Gerador de prova na moldura do assistente do plano (`.ac`, WizardModal.css).
  * O formulário é o GenerateExamForm, o mesmo do Banco de Questões: aqui, sob
- * `.ag`, ele ganha os campos do didax-app (rótulo 14 semibold, controle de
+ * `.ag`, ele ganha os campos do assistente (rótulo 14 semibold, controle de
  * 44px com texto de 16px) sem mudar o banco.
  */
 

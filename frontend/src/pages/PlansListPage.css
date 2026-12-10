@@ -479,13 +479,12 @@
 }
 
 /* ==========================================================================
-   Lista de planos no padrão do didax-app (pages/PlansListPage.tsx).
+   Lista de planos no padrão do editor do plano (prefixo pe-).
    Escopo .pl: outras listas (materiais, avaliações, questões…) ainda usam
    .plan-card e .plans__ deste arquivo com o visual antigo.
    ========================================================================== */
 
-/* Largura toda da área de conteúdo. O didax-app limita a lista a 72rem;
-   aqui ela ocupa a tela e a grade cria colunas conforme a largura (abaixo). */
+/* Largura toda da área de conteúdo: a lista ocupa a tela e a grade cria colunas conforme a largura (abaixo). */
 .pl {
   width: 100%;
 }
@@ -525,7 +524,7 @@
   color: var(--text-muted);
 }
 
-/* Busca + filtros: uma faixa, campos de 44px como no didax-app. */
+/* Busca + filtros: uma faixa, campos de 44px. */
 .pl-tools {
   display: flex;
   flex-wrap: wrap;
@@ -611,7 +610,7 @@
   padding: 32px 0;
 }
 
-/* Estado vazio (didax-app: borda tracejada, ícone, título e ação). */
+/* Estado vazio: borda tracejada, ícone, título e ação. */
 .pl-empty {
   display: flex;
   flex-direction: column;

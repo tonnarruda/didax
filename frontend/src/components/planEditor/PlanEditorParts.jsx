@@ -6,8 +6,7 @@ import { Spinner } from '../ui.jsx'
 import { IconChevronDown, IconPencil, IconPlus, IconSparkles, IconTrash } from '../icons/Icons.jsx'
 
 /**
- * Peças do editor do plano de aula. Mesmo padrão visual do didax-app
- * (features/plans/editor): cartão por seção, texto que vira caixa de edição
+ * Peças do editor do plano de aula: cartão por seção, texto que vira caixa de edição
  * no lugar, etapas em modo leitura com edição por formulário e o painel do
  * Tuco ao lado. Estilos em pages/PlanEditorPage.css, prefixo `pe-`.
  */
@@ -39,7 +38,7 @@ export function SectionCard({ id, title, action, children, className }) {
 
 /**
  * Título editável com cara de h1, no cabeçalho do editor (plano, avaliação):
- * quebra linha como o título do didax-app em vez de cortar o texto. Enter não
+ * quebra linha em vez de cortar o texto. Enter não
  * cria parágrafo (o título é uma linha só).
  */
 export function TitleField({ value, readOnly, onChange, label, placeholder = label, id }) {
@@ -76,7 +75,7 @@ export function Tag({ children, tone = 'neutral' }) {
   return <span className={`pe-tag pe-tag--${tone}`}>{children}</span>
 }
 
-/** Rótulo + controle + dica, como o Field do didax-app. */
+/** Rótulo + controle + dica. */
 export function Field({ label, htmlFor, required, optional, hint, children }) {
   return (
     <div className="pe-field">
@@ -297,7 +296,7 @@ export function TucoBox({ title, children }) {
 
 /* --------------------------------------------------------------- roteiro -- */
 
-// Cor de cada etapa na linha do tempo. O plano do legado não tem tipo de
+// Cor de cada etapa na linha do tempo. O plano não tem tipo de
 // etapa, então a cor segue a ordem: abertura, meio, prática, fechamento.
 const BAR_TONES = ['violet', 'primary', 'positive', 'warning']
 const barTone = (i, n) => (i === 0 ? 'violet' : i === n - 1 && n > 1 ? 'warning' : BAR_TONES[1 + ((i - 1) % 2)])
@@ -587,9 +586,9 @@ export function ActivityList({ activities, onChange }) {
 /* ------------------------------------------------- BNCC, critérios, recursos -- */
 
 /**
- * Habilidades BNCC como no BnccField do didax-app: caixa com cada habilidade
+ * Habilidades BNCC: caixa com cada habilidade
  * em destaque (código em negrito + descrição) e "Vincular nova habilidade".
- * O legado não tem busca no catálogo: vincular abre código + descrição.
+ * Sem busca no catálogo: vincular abre código + descrição.
  */
 export function BnccBox({ locked = [], skills, onChange }) {
   const readOnly = useContext(ReadOnlyContext)
@@ -677,7 +676,7 @@ export function BnccBox({ locked = [], skills, onChange }) {
   )
 }
 
-/** Critérios de avaliação: um cartão por critério, como no didax-app. */
+/** Critérios de avaliação: um cartão por critério. */
 export function CriteriaList({ items, onChange, adding, setAdding }) {
   return (
     <ul className="pe-stack-4">
@@ -770,7 +769,7 @@ function CriterionCard({ value, index, onSave, onDelete, startEditing = false })
   )
 }
 
-/** Recursos da aula em grade de cartões pequenos, só com excluir (didax-app). */
+/** Recursos da aula em grade de cartões pequenos, só com excluir. */
 export function ResourceGrid({ items, onChange, adding, setAdding }) {
   const [name, setName] = useState('')
   return (
@@ -828,8 +827,8 @@ export function ResourceGrid({ items, onChange, adding, setAdding }) {
 /* ------------------------------------------------------------ Tuco Copilot -- */
 
 /**
- * Tuco Copilot como no didax-app: onde aplicar, ações rápidas da aba e
- * pedido livre. As demais ações do legado ficam em "Mais ações", fechado.
+ * Tuco Copilot: onde aplicar, ações rápidas da aba e
+ * pedido livre. As demais ações ficam em "Mais ações", fechado.
  * As ações aplicam direto no plano (versão nova no histórico); o resumo
  * aparece no aviso do topo da página.
  */

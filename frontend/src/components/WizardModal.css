@@ -1535,7 +1535,7 @@
 }
 
 /* ==========================================================================
-   Criação do plano no padrão do didax-app (features/plans/wizard/PlanWizard).
+   Assistente de criação do plano.
    Escopo .ac: o formulário de prova (GenerateExamForm) reaproveita classes
    soltas deste arquivo e não deve mudar.
    ========================================================================== */
@@ -1847,7 +1847,7 @@
   }
 }
 
-/* Campos do didax-app: rótulo 14 semibold, controle de 44px com texto de 16px. */
+/* Campos: rótulo 14 semibold, controle de 44px com texto de 16px. */
 .ac .ac-field {
   gap: 6px;
 }
@@ -1881,7 +1881,7 @@
   min-height: 44px;
 }
 
-/* "Configurações avançadas" (Collapsible do didax-app). */
+/* "Configurações avançadas" (seção recolhível). */
 .ac-adv {
   border: 1px solid var(--border);
   border-radius: var(--r-md);
@@ -1943,7 +1943,7 @@
   max-width: none;
 }
 
-/* Celular: tela cheia, rodapé com os dois botões na mesma linha (didax-app). */
+/* Celular: tela cheia, rodapé com os dois botões na mesma linha. */
 @media (max-width: 639px) {
   .wz-overlay:has(> .ac) {
     padding: 0;

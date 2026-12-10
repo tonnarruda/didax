@@ -22,86 +22,58 @@ Funcionalidades centrais: planejamento de aulas; criação de avaliações; gera
 
 ## 2. Antes de desenhar: descubra o projeto
 
-Este repositório (`didax-app`) é a **reescrita do DIDAX do zero**. O produto antigo fica em `~/workspace/didax` e serve só de **referência de leitura**: nunca edite, copie código ou importe arquivos de lá.
-
-O que consultar no legado:
+O DIDAX vive todo neste repositório: back-end em Go (`backend/`), app da escola (`frontend/`), backoffice
+(`backoffice/`), specs e PRDs.
 
 | Onde | Para quê |
 |---|---|
 | `specs/<nnn>-*/` | Regras e escopo de cada funcionalidade. Leia a spec antes de desenhar a tela correspondente. |
 | `prd/`, `new_prd.md` | Visão de produto e módulos. |
-| `frontend/src/styles/tokens.css` | Identidade de marca: cores, fonte Manrope, raios, sombras. Ponto de partida dos tokens novos. |
-| `frontend/src/pages/`, `frontend/src/components/` | Inventário de telas e estados que já existiam. Use para não esquecer um caso, não como modelo de código. |
+| `frontend/src/styles/tokens.css` | Tokens de marca: cores, fonte Manrope, pesos, raios, sombras e medidas do layout. |
+| `frontend/src/components/ui.jsx` | Componentes base (`Modal`, `Field`, `Banner`, `Chip`, `Menu`, `FilterSelect`, `Spinner`, `StatusBadge`…). |
+| `frontend/src/pages/`, `frontend/src/components/` | Telas e componentes existentes: a referência de layout para a tela nova. |
 
-O legado acumulou dívida (cor em hex escrita direto no CSS, sem escala de espaçamento). Não traga isso para o repositório novo.
+### Stack
 
-### Stack decidida
-
-Todo o front-end fica em `frontend/`. Os caminhos abaixo são relativos a essa pasta.
+Os caminhos abaixo são relativos a `frontend/`.
 
 | Camada | Escolha | Regra |
 |---|---|---|
-| UI | React + TypeScript | Componentes funcionais com hooks, um componente por responsabilidade. Rotas em `src/app/router.tsx` (react-router); telas em `src/pages/`. |
-| Build | Vite | App logado, sem SSR. Alias `@/` → `src/`. |
-| Estilo | Tailwind v4 | Os tokens vivem em `src/styles/theme.css` (`@theme`). Cada namespace começa com `initial`, então classe fora da escala (`p-3.5`, `bg-red-500`) **não gera CSS**. Valor arbitrário (`p-[13px]`) o Tailwind não consegue bloquear: quem barra é o `npm run check:tokens`. Se faltar um valor, falta um token: proponha o token. |
-| Componentes | Radix UI (pacote `radix-ui`) | Primitivas acessíveis (Dialog, DropdownMenu, Select, Popover, Tooltip, Tabs…) ficam encapsuladas em `src/components/ui/`, com o visual do DIDAX. As telas importam de `@/components/ui/*`, nunca de `radix-ui` direto. Não reimplemente o que o Radix já resolve (foco, teclado, ARIA). Siga o padrão de `Button.tsx` e `Dialog.tsx`. |
+| UI | React 18 + JavaScript (JSX) | Componentes funcionais com hooks. Rotas em `src/main.jsx` (react-router), por perfil: professor na raiz, `/coordenador`, `/diretor`, `/aluno`. Telas em `src/pages/`. |
+| Build | Vite | App logado, sem SSR. O backoffice é outro build (`npm run build:backoffice`). |
+| Estilo | CSS puro, um `.css` ao lado de cada componente ou página | Cor, raio, sombra, peso e fonte saem das variáveis de `src/styles/tokens.css`. Hex novo no CSS é proibido: se faltar uma cor, proponha um token. |
+| API | `src/api/client.js` (`request`, `ApiError`, `ErrorCode`), um arquivo por domínio em `src/api/` | Erros de módulo, crédito e permissão já têm tratamento: reaproveite. |
+| Lógica de tela | Funções puras em `src/lib/*.js` com `*.test.js` ao lado | Regra que dá para testar sem DOM vai para `lib/`. |
 
-Não adicione outra biblioteca de UI, de estilo ou de ícones sem perguntar.
+Não adicione biblioteca de UI, de estilo ou de ícones sem perguntar.
 
-Comandos (em `frontend/`): `npm run dev`; `npm run check` (typecheck + oxlint + check:tokens), que deve passar antes de qualquer entrega. A vitrine dos componentes fica em `/design-system`, só em dev: todo componente novo de `ui/` entra lá.
+Comandos (em `frontend/`): `npm run dev`; `npm test` (testes de `lib/`) e `npm run lint`, que devem passar
+antes de qualquer entrega. E2E em `e2e/` (Playwright, com a API mockada).
 
-### Escala de tokens (decidida em 2026-12-08)
+### Escala
 
-Fora destas escalas não há valor: se um layout parece pedir outro número, o problema é o layout ou falta um token. Nesse caso, pergunte.
+**Espaçamento:** ainda não há token. Em CSS novo, use só múltiplos de 4px (4, 8, 12, 16, 20, 24, 32, 40, 48,
+64) e copie o espaçamento da tela de referência. Não crie um valor só para "encaixar": se um layout pede
+outro número, o problema é o layout.
 
-**Espaçamento** (grade de 4px; só estes passos do Tailwind):
+**Tipografia** (Manrope, `var(--font)`): 12/16 metadados e badges; 14/20 tabelas, rótulos e texto secundário;
+16/24 corpo e **todos os inputs** (menor que 16px faz o iOS dar zoom); 18 título de card; 20 título de seção
+e de página no celular; 24 título de página no desktop. Pesos pelos tokens `--w-regular` (400), `--w-medium`
+(500), `--w-semibold` (600) e `--w-bold` (700). Nada de 800 ou 900. Para dar hierarquia, mude peso e cor antes
+de mudar o tamanho.
 
-| Passo | px | Uso típico |
-|---|---|---|
-| `0.5` | 2 | ajuste fino de ícone e badge |
-| `1` | 4 | ícone ↔ texto |
-| `1.5` | 6 | itens de uma lista compacta |
-| `2` | 8 | dentro de botões e chips; gap entre controles |
-| `3` | 12 | padding de input e de célula de tabela |
-| `4` | 16 | padding de card; gap padrão de formulário |
-| `5` | 20 | — |
-| `6` | 24 | entre blocos de uma seção; padding de página no celular |
-| `8` | 32 | entre seções; padding de página no desktop |
-| `10` | 40 | — |
-| `12` | 48 | separação forte (topo de página) |
-| `16` | 64 | estado vazio, onboarding |
+**Raios:** `--r-sm` 8, `--r-md` 12, `--r-lg` 16, `--r-xl` 20, `--r-pill`. **Sombras:** `--shadow-card`, `--shadow-hover`.
 
-Proibidos, mesmo que o Tailwind v4 os aceite por padrão: `2.5` (10px), `3.5` (14px), `4.5`, `5.5` e qualquer passo fora da tabela.
+**Alvo de toque:** 44px no mínimo.
 
-**Tipografia** (Manrope; passos padrão do Tailwind):
+Na primeira demanda da sessão, levante e anote:
 
-| Classe | Tamanho / altura de linha | Uso |
-|---|---|---|
-| `text-xs` | 12 / 16 | metadados, badges, legendas |
-| `text-sm` | 14 / 20 | tabelas, texto secundário, rótulos |
-| `text-base` | 16 / 24 | corpo e **todos os inputs** (menor que 16px faz o iOS dar zoom) |
-| `text-lg` | 18 / 28 | título de card |
-| `text-xl` | 20 / 28 | título de seção; título de página no celular |
-| `text-2xl` | 24 / 32 | título de página no desktop |
-| `text-3xl` | 30 / 36 | números grandes de indicador |
-
-- Pesos: 400 (descrição), 500 (menu, texto de card), 600 (botão), 700 (título). Nada de 800 ou 900.
-- Para dar hierarquia, use peso e cor antes de mudar o tamanho. Não crie tamanho intermediário para destacar.
-
-**Raios:** `rounded-sm` 8, `rounded-md` 12, `rounded-lg` 16, `rounded-xl` 20 e `rounded-full`, herdados do legado. **Sombras:** `shadow-card`, `shadow-hover`, `shadow-overlay`.
-
-**Alvo de toque:** `min-h-touch` / `min-w-touch` (44px), fora da grade de propósito.
-
-O texto fica maior e as tabelas menos densas que no legado (que usava 12–13,5px). Isso foi decidido de propósito, por causa do uso no celular: não compense com tamanhos menores.
-
-No repositório novo, na primeira demanda da sessão, levante e anote:
-
-1. O que já existe em `frontend/src/components/ui/` e em `frontend/src/pages/`.
-2. Se `frontend/src/styles/theme.css` mudou desde esta skill (token novo, por exemplo).
-3. Uma tela já existente parecida com a pedida, para usar como referência de layout. Se ainda não houver nenhuma, diga isso e use o componente equivalente mais próximo.
+1. O que já existe em `src/components/` (inclusive `ui.jsx`) e em `src/pages/` que serve à tela pedida.
+2. Se `src/styles/tokens.css` mudou desde esta skill.
+3. Uma tela parecida já existente, para usar como referência de layout. Se não houver, diga isso e use o componente equivalente mais próximo.
 4. Como rodar o app localmente e como chegar à tela com cada perfil.
 
-Se ainda não existir Design System, diga isso e proponha os tokens mínimos antes de criar telas. Não crie uma segunda linguagem visual quando já houver uma, nem troque componentes existentes sem motivo explicado.
+Não crie uma segunda linguagem visual nem troque componentes existentes sem motivo explicado.
 
 ## 3. Fluxo de trabalho
 
@@ -151,9 +123,8 @@ Rode o app e abra a tela (Playwright MCP, se disponível). Para cada tela entreg
 - Screenshots em 375px, 768px e 1440px de largura, para todos os perfis. 375px nunca é opcional.
 - Compare espaçamento, alinhamento e tipografia com a tela de referência escolhida no passo 2.3, citando-a pelo caminho. "Parece ok" não é critério.
 - Confira: texto cortado ou sobreposto, scroll horizontal indevido, estado vazio e estado com conteúdo longo, navegação só por teclado, nenhum erro no console.
-- Valores de cor e espaçamento saem dos tokens: no diff, nenhum valor arbitrário do Tailwind (`-[…]`), nenhum hex e nenhum `style` com px.
-- Nenhum import de `radix-ui` fora de `src/components/ui/`.
-- `npm run check` passando (essas duas últimas regras ele confere sozinho).
+- Cores, raios, sombras e pesos saem de `tokens.css`: no diff, nenhum hex novo e nenhum `style` inline com px; espaçamento novo em múltiplos de 4px.
+- `npm test` e `npm run lint` passando.
 
 Se não conseguir rodar o app, diga isso na entrega e liste o que ficou sem verificação. Não apresente como pronto.
 

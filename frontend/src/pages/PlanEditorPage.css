@@ -713,10 +713,9 @@
 }
 
 /* ------------------------------------------------ editor do plano (pe-) --
-   Mesmo padrão visual do didax-app (features/plans/editor): grade de 4px,
+   Padrão visual: grade de 4px,
    texto 14/16px, cartões rounded-lg com shadow-card, botões de 44px.
-   Os tons que o tokens.css do legado não tem ficam aqui, com o nome do token
-   do didax-app (theme.css), para virar token global quando o legado adotar. */
+   Os tons que o tokens.css ainda não tem ficam aqui, para virar token global. */
 
 .pe {
   --pe-primary-soft: var(--didax-active-bg); /* primary-soft */
@@ -872,8 +871,7 @@
   outline-offset: 2px;
 }
 
-/* Lápis e lixeira colados, como aparecem no didax-app (lá o `size-11` não
-   existe na escala de tokens e o botão fica do tamanho do ícone). */
+/* Lápis e lixeira colados: o botão fica do tamanho do ícone. */
 .pe-icon-btn {
   margin-top: 8px;
 }
@@ -1170,7 +1168,7 @@
   }
 }
 
-/* O legado tem até três ações no cabeçalho (o didax-app tem uma): lado a lado
+/* O cabeçalho tem até três ações: lado a lado
    só quando sobra largura para o título não virar uma coluna estreita. */
 @media (min-width: 1024px) {
   .pe-head {
@@ -2000,9 +1998,9 @@ a.pe-file__name:hover {
   }
 }
 
-/* ---- rodada 2: ajustes para ficar igual ao didax-app ---- */
+/* ---- rodada 2: ajustes de acabamento ---- */
 
-/* Celular: a ação principal ocupa a largura toda, como no didax-app. */
+/* Celular: a ação principal ocupa a largura toda. */
 .pe-head__actions {
   width: 100%;
 }
@@ -2035,7 +2033,7 @@ a.pe-file__name:hover {
   color: var(--text-strong);
 }
 
-/* Select com a seta do didax-app (Field.tsx: Select). */
+/* Select com seta própria. */
 .pe-select-wrap {
   position: relative;
 }
@@ -2166,7 +2164,7 @@ a.pe-file__name:hover {
   color: var(--text-strong);
 }
 
-/* "Mais ações" do Copilot: as ações do legado que não são rápidas na aba. */
+/* "Mais ações" do Copilot: as ações que não são rápidas na aba. */
 .pe-more {
   border-top: 1px solid var(--border-soft);
   padding-top: 8px;

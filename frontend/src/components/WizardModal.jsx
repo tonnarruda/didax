@@ -38,7 +38,7 @@ import AICost from './AICost.jsx'
 export const MAX_BOOK_BYTES = 12 * 1024 * 1024
 const REF_TYPES = ['application/pdf', 'image/png', 'image/jpeg', 'image/webp']
 
-/** Etapas com os nomes do didax-app. O anual pula o alinhamento. */
+/** Etapas do assistente. O anual pula o alinhamento. */
 const STEPS = [
   { id: 'briefing', label: 'Briefing essencial' },
   { id: 'refine', label: 'Alinhamento com Tuco' },
