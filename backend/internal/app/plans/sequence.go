@@ -3,6 +3,7 @@ package plans
 import (
 	"context"
 	"fmt"
+	"github.com/tonnarruda/didax/backend/internal/domain/usage"
 	"sort"
 	"strings"
 	"time"
@@ -99,6 +100,7 @@ func (s *Service) GenerateSequence(ctx context.Context, actor lessonplan.Actor, 
 		if err != nil {
 			return nil, lessonplan.AIInvalidOutput(aiValidationMessage(err), err)
 		}
+		p.StartAITrack(string(usage.FeaturePlanSequence), now)
 		p.Sequence = &lessonplan.SequenceRef{
 			AnnualPlanID: annual.ID, PeriodIndex: req.PeriodIndex, UnitIndex: req.UnitIndex,
 			UnitTitle: unit.Title, Position: i + 1, Total: len(dates),
@@ -154,6 +156,16 @@ func (s *Service) CompleteLesson(ctx context.Context, actor lessonplan.Actor, pl
 	}
 	if err := p.ApplyContent(gen.Content, s.clock.Now()); err != nil {
 		return nil, lessonplan.AIInvalidOutput(aiValidationMessage(err), err)
+	}
+	// A aula da sequência nasce esboço; o que a IA completa é o "gerado" da
+	// qualidade (F2-10), senão o roteiro inteiro contaria como edição do
+	// professor. Depois de publicada, o registro não muda.
+	if p.Origin == lessonplan.OriginAI && p.PublishedAt == nil {
+		feature := string(usage.FeaturePlanSequence)
+		if p.AITrack != nil && p.AITrack.Feature != "" {
+			feature = p.AITrack.Feature
+		}
+		p.StartAITrack(feature, s.clock.Now())
 	}
 	if err := s.persistChange(ctx, p, true, lessonplan.ReasonCompleted, actor); err != nil {
 		return nil, err

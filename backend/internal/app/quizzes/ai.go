@@ -2,6 +2,7 @@ package quizzes
 
 import (
 	"context"
+	"github.com/tonnarruda/didax/backend/internal/domain/usage"
 	"strings"
 	"unicode/utf8"
 
@@ -120,6 +121,7 @@ func (s *Service) Generate(ctx context.Context, actor lessonplan.Actor, in Gener
 	if len(q.ReadyToPlay()) > 0 {
 		return nil, lessonplan.AIInvalidOutput("a IA devolveu perguntas incompletas", nil)
 	}
+	q.StartAITrack(string(usage.FeatureQuiz), s.clock.Now())
 	if err := s.repo.InsertQuiz(ctx, q); err != nil {
 		return nil, err
 	}

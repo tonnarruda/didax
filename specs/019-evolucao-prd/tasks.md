@@ -933,6 +933,11 @@ São riscos que já existem em produção, ou que bloqueiam as fases seguintes. 
     - **Falsificação, 13 mutações, todas pegas na rodada final.** Duas sobreviveram à primeira rodada e mostraram falhas: o rascunho com envio não estava testado, e a parte mudada passava de 100%.
   - [x] **Verificação no navegador (04/12/2026), 5 casos, todos PASS no fim**, com o painel conferido contra um oráculo calculado do Mongo bruto.
     - O caso crítico foi pela tela do editor: salvar sem mudar não virou "editada", e reescrever 1 de 3 questões contou 1.
+  - [x] **Extensão (10/12/2026): planos, quiz e as demais funcionalidades.**
+    - **Planos de aula** (`plano_gerar`, `plano_anual`, `plano_sequencia`) nascem com acompanhamento; as unidades são cada objetivo, o conteúdo programático, a metodologia, cada etapa, cada atividade, cada critério de avaliação, a tarefa e, no anual, cada unidade de período. Publicar (inclusive pela aprovação da coordenação) registra a mudança uma vez. Na aula da unidade, o acompanhamento recomeça quando a IA completa o roteiro. Uso efetivo não se aplica.
+    - **Quiz** (`quiz`): sem publicação; a **primeira partida** faz esse papel (aprovação e edição, comparando as perguntas da partida com as geradas, calculado na leitura) e uso efetivo é ter resposta de aluno numa partida.
+    - **Só chamadas, falha e custo** (tabela "Outras funcionalidades de IA"): revisar plano, perguntas antes do plano, banco de questões, correções, feedback, chat do Tuco e editar quiz. O total de chamadas soma todas.
+    - Conteúdo gerado antes da extensão não tem acompanhamento: entra em aprovação e fica fora da edição, como antes.
     - **Corrigido no teste:** a tabela quebrava os valores a 768 px, e a linha vazia mostrava ruído.
   - [ ] **Fora do escopo, registrado:**
     - planos de aula e banco de questões não têm "publicar";

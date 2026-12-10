@@ -5,6 +5,7 @@ package plans
 import (
 	"context"
 	"errors"
+	"github.com/tonnarruda/didax/backend/internal/domain/usage"
 	"log/slog"
 	"time"
 
@@ -159,6 +160,12 @@ func (s *Service) Generate(ctx context.Context, actor lessonplan.Actor, in lesso
 	if err != nil {
 		return nil, err
 	}
+	// Qualidade da IA (F2-10): a mesma funcionalidade do custo.
+	feature := usage.FeaturePlanGenerate
+	if wizard.IsAnnual() {
+		feature = usage.FeaturePlanAnnual
+	}
+	p.StartAITrack(string(feature), now)
 	// O PDF do livro e os períodos do calendário servem só à geração: o
 	// arquivo não é guardado (FR-45), e os períodos já estão no plano.
 	stored := wizard

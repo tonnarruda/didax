@@ -135,6 +135,7 @@ type planDoc struct {
 	Content contentDoc `bson:"content"`
 
 	WizardInput *wizardDoc     `bson:"wizard_input,omitempty"`
+	AITrack     *aiTrackDoc    `bson:"ai_track,omitempty"`
 	Sequence    *sequenceDoc   `bson:"sequence,omitempty"`
 	Adaptation  *adaptationDoc `bson:"adaptation,omitempty"`
 	Shares      []shareDoc     `bson:"shares,omitempty"`
@@ -194,6 +195,7 @@ func toPlanDoc(p *lessonplan.Plan) planDoc {
 		Kind:             string(p.Kind),
 		Info:             toInfoDoc(p.Info),
 		Content:          toContentDoc(p.Content),
+		AITrack:          toAITrackDoc(p.AITrack),
 		SearchTerms:      p.SearchTerms,
 		PreArchiveStatus: string(p.PreArchiveStatus),
 		PreTrashStatus:   string(p.PreTrashStatus),
@@ -342,6 +344,7 @@ func (d planDoc) toDomain() *lessonplan.Plan {
 		Favorite:         d.Favorite,
 		Year:             d.Year,
 		Kind:             lessonplan.Kind(d.Kind).OrLesson(),
+		AITrack:          fromAITrackDoc(d.AITrack),
 		Info:             d.Info.toDomain(),
 		Content:          d.Content.toDomain(),
 		SearchTerms:      d.SearchTerms,

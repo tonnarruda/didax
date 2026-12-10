@@ -46,6 +46,8 @@ type quizDoc struct {
 	DeletedAt *time.Time `bson:"deleted_at,omitempty"`
 	CreatedAt time.Time  `bson:"created_at"`
 	UpdatedAt time.Time  `bson:"updated_at"`
+	// AITrack: quiz gerado pela IA (F2-10).
+	AITrack *aiTrackDoc `bson:"ai_track,omitempty"`
 }
 
 type quizImageDoc struct {
@@ -70,7 +72,7 @@ func toQuizDoc(q *quiz.Quiz) quizDoc {
 		ID: q.ID, TenantID: q.TenantID, OwnerID: q.OwnerID, Title: q.Title,
 		Subject: q.Subject, Grade: q.Grade, Questions: questions, Version: q.Version,
 		Trashed: q.DeletedAt != nil, DeletedAt: q.DeletedAt,
-		CreatedAt: q.CreatedAt, UpdatedAt: q.UpdatedAt,
+		CreatedAt: q.CreatedAt, UpdatedAt: q.UpdatedAt, AITrack: toAITrackDoc(q.AITrack),
 	}
 }
 
@@ -86,7 +88,7 @@ func fromQuizDoc(d quizDoc) *quiz.Quiz {
 	return &quiz.Quiz{
 		ID: d.ID, TenantID: d.TenantID, OwnerID: d.OwnerID, Title: d.Title,
 		Subject: d.Subject, Grade: d.Grade, Questions: questions, Version: d.Version,
-		DeletedAt: d.DeletedAt, CreatedAt: d.CreatedAt, UpdatedAt: d.UpdatedAt,
+		DeletedAt: d.DeletedAt, CreatedAt: d.CreatedAt, UpdatedAt: d.UpdatedAt, AITrack: fromAITrackDoc(d.AITrack),
 	}
 }
 
