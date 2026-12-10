@@ -139,6 +139,7 @@ func TestBackofficeRequiresOperatorToken(t *testing.T) {
 		{http.MethodGet, "/v1/backoffice/audit"},
 		{http.MethodPost, "/v1/backoffice/users/x/invite"},
 		{http.MethodGet, "/v1/backoffice/auth/me"},
+		{http.MethodPost, "/v1/backoffice/auth/refresh"},
 	}
 	for _, rt := range routes {
 		for _, auth := range []string{"", "Bearer " + h.appToken, "Bearer lixo"} {
@@ -161,6 +162,24 @@ func TestBackofficeRequiresOperatorToken(t *testing.T) {
 	rec := doJSON(h.handler, http.MethodPost, "/v1/backoffice/auth/login", map[string]string{"email": "ops@didax.com.br", "password": "errada"}, nil)
 	if rec.Code != http.StatusUnauthorized {
 		t.Fatalf("senha errada = %d", rec.Code)
+	}
+}
+
+// BO-02: a renovação devolve outro token que vale nas rotas do backoffice.
+func TestBackofficeRefreshesOperatorSession(t *testing.T) {
+	h := newBOHarness(t)
+	op := h.login(t)
+	rec := doJSON(h.handler, http.MethodPost, "/v1/backoffice/auth/refresh", nil, nil, op)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("refresh = %d %s", rec.Code, rec.Body)
+	}
+	body := decodeMap(t, rec)
+	tok, _ := body["access_token"].(string)
+	if tok == "" || "Bearer "+tok == op || body["expires_at"] == nil {
+		t.Fatalf("refresh sem token novo: %s", rec.Body)
+	}
+	if rec := doJSON(h.handler, http.MethodGet, "/v1/backoffice/auth/me", nil, nil, "Bearer "+tok); rec.Code != http.StatusOK {
+		t.Fatalf("token renovado recusado: %d", rec.Code)
 	}
 }
 

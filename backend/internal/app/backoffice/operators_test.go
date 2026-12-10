@@ -329,3 +329,78 @@ func TestSchoolUsersClassesFollowOwnerAndEnrollment(t *testing.T) {
 		t.Fatalf("depois de trocar o dono = %v", got)
 	}
 }
+
+// BO-02: usando, a sessão renova; parada 30 min, cai; nunca passa de 12 h do
+// login. Revogado ou desativado não renova.
+func TestOperatorSessionRefresh(t *testing.T) {
+	e := newBOEnv(t)
+	ctx := context.Background()
+	if _, _, err := e.svc.CreateOperator(ctx, "ops@didax.com.br", "Operadora"); err != nil {
+		t.Fatal(err)
+	}
+	// A senha é aleatória: grava uma conhecida.
+	o, _ := e.repo.FindOperatorByEmail(ctx, "ops@didax.com.br")
+	o.PasswordHash, _ = appidentity.NewHasher(appidentity.MinCost).Hash("senha-forte-123")
+	if err := e.repo.UpdateOperator(ctx, o); err != nil {
+		t.Fatal(err)
+	}
+	login := e.clock.Now()
+	sess, err := e.svc.OperatorLogin(ctx, "ops@didax.com.br", "senha-forte-123")
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	// Uso contínuo: renova a cada 20 min, por 11 h e 40 min.
+	tok := sess.Token
+	for i := 0; i < 35; i++ {
+		e.clock.T = e.clock.T.Add(20 * time.Minute)
+		next, err := e.svc.RefreshOperator(ctx, tok)
+		if err != nil {
+			t.Fatalf("renovação %d (%v depois do login): %v", i, e.clock.Now().Sub(login), err)
+		}
+		want := e.clock.Now().Add(backoffice.OperatorTokenTTL)
+		if cap := login.Add(backoffice.OperatorSessionMax); want.After(cap) {
+			want = cap
+		}
+		if !next.ExpiresAt.Equal(want) {
+			t.Fatalf("renovação %d expira em %v, quer %v", i, next.ExpiresAt, want)
+		}
+		tok = next.Token
+	}
+	// 11h40 + 20 min = 12 h: o teto vence, mesmo com token ainda válido antes.
+	e.clock.T = e.clock.T.Add(20 * time.Minute)
+	if _, err := e.svc.RefreshOperator(ctx, tok); !backoffice.IsOperatorUnauthorized(err) {
+		t.Fatalf("renovou além de 12 h: %v", err)
+	}
+	if _, _, err := e.svc.VerifyOperator(ctx, tok); err == nil {
+		t.Fatal("token aceito além de 12 h do login")
+	}
+
+	// Parado: depois de 30 min o token vence e não renova mais.
+	e.clock.T = login
+	sess, _ = e.svc.OperatorLogin(ctx, "ops@didax.com.br", "senha-forte-123")
+	e.clock.T = e.clock.T.Add(31 * time.Minute)
+	if _, err := e.svc.RefreshOperator(ctx, sess.Token); !backoffice.IsOperatorUnauthorized(err) {
+		t.Fatalf("renovou token vencido: %v", err)
+	}
+
+	// Revogado (logout) não renova.
+	e.clock.T = login
+	sess, _ = e.svc.OperatorLogin(ctx, "ops@didax.com.br", "senha-forte-123")
+	_, jti, _ := e.svc.VerifyOperator(ctx, sess.Token)
+	if err := e.svc.OperatorLogout(ctx, jti); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := e.svc.RefreshOperator(ctx, sess.Token); !backoffice.IsOperatorUnauthorized(err) {
+		t.Fatalf("renovou token revogado: %v", err)
+	}
+
+	// Desativado não renova (BO-03).
+	sess, _ = e.svc.OperatorLogin(ctx, "ops@didax.com.br", "senha-forte-123")
+	if _, err := e.svc.SetOperatorStatus(ctx, "ops@didax.com.br", operator.StatusDisabled); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := e.svc.RefreshOperator(ctx, sess.Token); !backoffice.IsOperatorUnauthorized(err) {
+		t.Fatalf("operador desativado renovou: %v", err)
+	}
+}

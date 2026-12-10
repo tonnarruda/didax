@@ -21,7 +21,11 @@ const (
 	OperatorAudience = "didax-backoffice"
 	OperatorRole     = "operador"
 	OperatorTenant   = "didax"
+	// OperatorTokenTTL é a validade de cada token e, por isso, o tempo de
+	// inatividade: a tela renova enquanto o operador usa (BO-02).
 	OperatorTokenTTL = 30 * time.Minute
+	// OperatorSessionMax é o teto da sessão a partir do login, com ou sem uso.
+	OperatorSessionMax = 12 * time.Hour
 )
 
 // OperatorAuth emite e verifica o token do operador.
@@ -124,11 +128,11 @@ func (s *Service) OperatorLogin(ctx context.Context, email, password string) (*O
 	if err != nil || !o.Active() || !s.auth.Hasher.Match(o.PasswordHash, password) {
 		return nil, errOperatorUnauthorized()
 	}
-	token, _, exp, err := s.auth.Signer.Issue(o.ID, o.Name, OperatorRole, OperatorTenant, nil)
+	now := s.clock.Now()
+	token, _, exp, err := s.auth.Signer.IssueUntil(o.ID, o.Name, OperatorRole, OperatorTenant, now, now.Add(OperatorSessionMax))
 	if err != nil {
 		return nil, err
 	}
-	now := s.clock.Now()
 	o.LastLoginAt = &now
 	_ = s.operators.UpdateOperator(ctx, o)
 	ref := OperatorRef{ID: o.ID, Email: o.Email, Name: o.Name}
@@ -141,36 +145,68 @@ func (s *Service) OperatorLogin(ctx context.Context, email, password string) (*O
 // VerifyOperator valida o token a cada requisição e confere se a conta segue
 // ativa (BO-03): desativar o operador corta o acesso na hora.
 func (s *Service) VerifyOperator(ctx context.Context, token string) (OperatorRef, string, error) {
+	ref, claims, err := s.verifyOperator(ctx, token)
+	return ref, claims.JTI, err
+}
+
+// RefreshOperator troca um token válido por outro com mais OperatorTokenTTL,
+// sem passar de OperatorSessionMax desde o login (BO-02). A tela chama enquanto
+// o operador usa; parado, o token vence e a sessão cai.
+func (s *Service) RefreshOperator(ctx context.Context, token string) (*OperatorSession, error) {
+	ref, claims, err := s.verifyOperator(ctx, token)
+	if err != nil {
+		return nil, err
+	}
+	// Token de antes da renovação não tem auth_time: vale a emissão.
+	authTime := time.Unix(claims.AuthTime, 0)
+	if claims.AuthTime == 0 {
+		authTime = time.Unix(claims.Iat, 0)
+	}
+	notAfter := authTime.Add(OperatorSessionMax)
+	if !s.clock.Now().Before(notAfter) {
+		return nil, errOperatorUnauthorized()
+	}
+	next, _, exp, err := s.auth.Signer.IssueUntil(ref.ID, ref.Name, OperatorRole, OperatorTenant, authTime, notAfter)
+	if err != nil {
+		return nil, err
+	}
+	return &OperatorSession{Token: next, ExpiresAt: exp, Operator: ref}, nil
+}
+
+func (s *Service) verifyOperator(ctx context.Context, token string) (OperatorRef, edjwt.Claims, error) {
 	if s.auth == nil || len(s.auth.Public) == 0 {
-		return OperatorRef{}, "", errOperatorUnauthorized()
+		return OperatorRef{}, edjwt.Claims{}, errOperatorUnauthorized()
 	}
 	claims, err := edjwt.Verify(s.auth.Public, token, edjwt.Expected{
 		Issuer: s.auth.Signer.Issuer(), Audience: OperatorAudience, Now: s.clock.Now(),
 	})
 	if err != nil || claims.Role != OperatorRole {
-		return OperatorRef{}, "", errOperatorUnauthorized()
+		return OperatorRef{}, edjwt.Claims{}, errOperatorUnauthorized()
+	}
+	if claims.AuthTime > 0 && !s.clock.Now().Before(time.Unix(claims.AuthTime, 0).Add(OperatorSessionMax)) {
+		return OperatorRef{}, edjwt.Claims{}, errOperatorUnauthorized()
 	}
 	if s.sessions != nil {
 		revoked, err := s.sessions.AccessRevoked(ctx, claims.JTI)
 		if err != nil {
 			// Falha do banco não é credencial inválida (F0-07).
-			return OperatorRef{}, "", lessonplan.Internal("não foi possível verificar a sessão do operador", err)
+			return OperatorRef{}, edjwt.Claims{}, lessonplan.Internal("não foi possível verificar a sessão do operador", err)
 		}
 		if revoked {
-			return OperatorRef{}, "", errOperatorUnauthorized()
+			return OperatorRef{}, edjwt.Claims{}, errOperatorUnauthorized()
 		}
 	}
 	o, err := s.operators.FindOperatorByID(ctx, claims.Sub)
 	if lessonplan.CodeOf(err) == lessonplan.CodeNotFound {
-		return OperatorRef{}, "", errOperatorUnauthorized()
+		return OperatorRef{}, edjwt.Claims{}, errOperatorUnauthorized()
 	}
 	if err != nil {
-		return OperatorRef{}, "", lessonplan.Internal("não foi possível verificar o operador", err)
+		return OperatorRef{}, edjwt.Claims{}, lessonplan.Internal("não foi possível verificar o operador", err)
 	}
 	if !o.Active() {
-		return OperatorRef{}, "", errOperatorUnauthorized()
+		return OperatorRef{}, edjwt.Claims{}, errOperatorUnauthorized()
 	}
-	return OperatorRef{ID: o.ID, Email: o.Email, Name: o.Name}, claims.JTI, nil
+	return OperatorRef{ID: o.ID, Email: o.Email, Name: o.Name}, claims, nil
 }
 
 // OperatorLogout revoga o token (denylist até a expiração).
