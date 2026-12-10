@@ -156,6 +156,17 @@ export default function ConsumptionTab() {
   )
 }
 
+// creditSources diz de onde saíram os créditos quando não foi só da franquia.
+function creditSources(s) {
+  const packages = Number(s.from_packages ?? 0)
+  const overage = Number(s.overage ?? 0)
+  if (packages <= 0 && overage <= 0) return ''
+  const franchise = Math.max(Number(s.credits ?? 0) - packages - overage, 0)
+  return [franchise > 0 && `${formatCredits(franchise)} da franquia`, packages > 0 && `${formatCredits(packages)} de pacote`, overage > 0 && `${formatCredits(overage)} excedente`]
+    .filter(Boolean)
+    .join(' · ')
+}
+
 function ConsumptionTable({ rows }) {
   return (
     <div className="bo__tablewrap">
@@ -165,6 +176,7 @@ function ConsumptionTable({ rows }) {
             <th>Escola</th>
             <th>Modo</th>
             <th>Uso da franquia</th>
+            <th className="num">Créditos cobrados</th>
             <th className="num">Gasto real</th>
             <th>Maior custo</th>
           </tr>
@@ -193,14 +205,27 @@ function ConsumptionTable({ rows }) {
                     {extras.length > 0 && ` · ${extras.join(' · ')}`}
                   </span>
                 </td>
-                <td data-label="Gasto real" className="num">
-                  {s.cost_micro_usd > 0 ? formatUSD(s.cost_micro_usd) : <span className="bo__muted">—</span>}
-                  {s.unpriced > 0 && <span className="bo__cell-sub bo__cell-sub--warn">{s.unpriced} sem preço</span>}
-                  {flag && (
-                    <span className="bo__cell-sub">
-                      <span className={`bo__flag bo__flag--${flag.tone}`}>{flag.label}</span>
-                    </span>
+                <td data-label="Créditos cobrados" className="num">
+                  {s.credits > 0 ? (
+                    <div>
+                      {formatCredits(s.credits)}
+                      {creditSources(s) && <span className="bo__cell-sub">{creditSources(s)}</span>}
+                      {s.cost_micro_usd > 0 && <span className="bo__cell-sub">{formatUSDPerCredit(s.micro_usd_per_credit)} por crédito</span>}
+                    </div>
+                  ) : (
+                    <span className="bo__muted">—</span>
                   )}
+                </td>
+                <td data-label="Gasto real" className="num">
+                  <div>
+                    {s.cost_micro_usd > 0 ? formatUSD(s.cost_micro_usd) : <span className="bo__muted">—</span>}
+                    {s.unpriced > 0 && <span className="bo__cell-sub bo__cell-sub--warn">{s.unpriced} sem preço</span>}
+                    {flag && (
+                      <span className="bo__cell-sub">
+                        <span className={`bo__flag bo__flag--${flag.tone}`}>{flag.label}</span>
+                      </span>
+                    )}
+                  </div>
                 </td>
                 <td data-label="Maior custo">
                   {s.top_feature ? (
