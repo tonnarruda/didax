@@ -186,8 +186,8 @@ func (s *Service) SetCoordinatorClasses(ctx context.Context, actor lessonplan.Ac
 	if err := actor.Validate(); err != nil {
 		return nil, err
 	}
-	if access.ScopeOf(actor.Role, access.Class, access.Manage) != access.Tenant {
-		return nil, lessonplan.Forbidden("as turmas de cada coordenador são definidas pela administração da escola")
+	if !canAssignCoordinators(actor) {
+		return nil, lessonplan.Forbidden("as turmas de cada coordenador são definidas pela administração ou pela direção da escola")
 	}
 	if err := s.ensureRole(ctx, actor.TenantID, coordinatorID, lessonplan.RoleCoordinator, "coordenador"); err != nil {
 		return nil, err
@@ -240,14 +240,24 @@ func (s *Service) SetCoordinatorClasses(ctx context.Context, actor lessonplan.Ac
 	return all, nil
 }
 
+// canAssignCoordinators: quem define as turmas de cada coordenador
+// (F1-01b). A administração, que gerencia as turmas, e a direção, que só lê
+// as turmas mas responde pela equipe pedagógica (decisão de 10/12/2026: em
+// escola pequena, quem configura é o diretor). A direção continua sem criar,
+// editar ou excluir turma.
+func canAssignCoordinators(actor lessonplan.Actor) bool {
+	return access.ScopeOf(actor.Role, access.Class, access.Manage) == access.Tenant ||
+		actor.Role == lessonplan.RoleDirector
+}
+
 // SchoolCoordinators lista os coordenadores ativos da escola e as turmas de
 // cada um (tela da administração).
 func (s *Service) SchoolCoordinators(ctx context.Context, actor lessonplan.Actor) ([]CoordinatorRef, error) {
 	if err := actor.Validate(); err != nil {
 		return nil, err
 	}
-	if access.ScopeOf(actor.Role, access.Class, access.Manage) != access.Tenant {
-		return nil, lessonplan.Forbidden("as turmas de cada coordenador são definidas pela administração da escola")
+	if !canAssignCoordinators(actor) {
+		return nil, lessonplan.Forbidden("as turmas de cada coordenador são definidas pela administração ou pela direção da escola")
 	}
 	out := []CoordinatorRef{}
 	if s.users == nil {

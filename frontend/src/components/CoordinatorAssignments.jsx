@@ -8,7 +8,7 @@ import { Modal, ModalFeedback, Spinner } from './ui.jsx'
 import './CoordinatorAssignments.css'
 
 /**
- * Turmas de cada coordenador (F1-01b, D3), para a administração. Coordenador
+ * Turmas de cada coordenador (F1-01b, D3), para a administração e a direção. Coordenador
  * sem turma marcada continua vendo a escola inteira.
  */
 export default function CoordinatorAssignments({ onClose }) {
