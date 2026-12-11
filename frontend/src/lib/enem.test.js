@@ -15,6 +15,8 @@ import {
   isEnemActivity,
   openEnemActivities,
   topicErrors,
+  topicBody,
+  topicForm,
   keysText,
   weakestKeys,
 } from './enem.js'
@@ -102,6 +104,33 @@ test('topicErrors exige tema, série e fonte quando há texto motivador', () => 
   assert.deepEqual(topicErrors({ theme: '', grades: [] }), { theme: 'Informe o tema.', grades: 'Escolha ao menos uma série.' })
   assert.deepEqual(topicErrors({ theme: 'X', grades: ['EM3'], text: 'abc', source: '' }), { source: 'Informe a fonte do texto motivador.' })
   assert.deepEqual(topicErrors({ theme: 'X', grades: ['EM3'], text: '', source: '' }), {})
+  assert.deepEqual(topicErrors({ theme: 'X', grades: ['EM3'], texts: [{ body: '' }, { body: 'abc' }], source: '' }), { source: 'Informe a fonte do texto motivador.' })
+  assert.deepEqual(topicErrors({ theme: 'X', grades: ['EM3'], texts: [{ body: '  ' }], source: '' }), {})
+})
+
+test('topicForm preenche o formulário com o rascunho da IA, e topicBody manda só os textos com conteúdo', () => {
+  const empty = topicForm(null, ['EM1', 'EM2'])
+  assert.deepEqual(empty.grades, ['EM1', 'EM2'])
+  assert.deepEqual(empty.texts, [{ title: 'Texto 1', body: '' }])
+
+  const draft = {
+    theme: 'Desafios do lixo eletrônico no Brasil',
+    context: 'Recorte.',
+    area: 'Meio ambiente',
+    grades: ['EM3'],
+    difficulty: 'dificil',
+    source: 'Texto escrito com IA no DIDAX',
+    motivating_texts: [{ title: '', body: 'Um.' }, { title: 'Relato', body: 'Dois.' }],
+  }
+  const form = topicForm(draft, ['EF9'])
+  assert.deepEqual(form.grades, ['EM3'])
+  assert.deepEqual(form.texts, [{ title: 'Texto 1', body: 'Um.' }, { title: 'Relato', body: 'Dois.' }])
+
+  form.texts.push({ title: 'Texto 3', body: '   ' })
+  const body = topicBody(form)
+  assert.equal(body.motivating_texts.length, 2)
+  assert.deepEqual(body.motivating_texts[1], { title: 'Relato', body: 'Dois.', source: 'Texto escrito com IA no DIDAX' })
+  assert.equal(body.difficulty, 'dificil')
 })
 
 test('enemModeFor segue o PRD §7.5', () => {

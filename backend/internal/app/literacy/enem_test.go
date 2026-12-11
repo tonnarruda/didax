@@ -82,6 +82,44 @@ func TestTopicVisibility(t *testing.T) {
 	}
 }
 
+// Tema ENEM gerado por IA: rascunho sem salvar, séries e dificuldade pedidas
+// prevalecem, texto motivador sai com a fonte da IA; coordenação não gera.
+func TestGenerateTopicDraft(t *testing.T) {
+	ctx := context.Background()
+	f := newFlow(t)
+	before, _ := f.s.ListTopics(ctx, prof, ports.TopicFilter{})
+	d, err := f.s.GenerateTopic(ctx, prof, GenerateTopicInput{Grades: []lit.Grade{"EM2", "EM3"}, Idea: "lixo eletrônico", Area: "Meio ambiente", Difficulty: "dificil"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if d.Theme != "Desafios ligados a lixo eletrônico no Brasil" || len(d.Grades) != 2 || d.Grades[0] != "EM2" || d.Area != "Meio ambiente" || d.Difficulty != "dificil" {
+		t.Fatalf("rascunho = %+v", d)
+	}
+	if len(d.MotivatingTexts) != 1 || d.MotivatingTexts[0].Source != TopicDraftSource || d.Source != TopicDraftSource {
+		t.Fatalf("textos = %+v, fonte = %q", d.MotivatingTexts, d.Source)
+	}
+	after, _ := f.s.ListTopics(ctx, prof, ports.TopicFilter{})
+	if len(after) != len(before) || f.ai.Literacy.TopicCalls != 1 {
+		t.Fatalf("gerar não pode salvar: antes %d, depois %d, chamadas %d", len(before), len(after), f.ai.Literacy.TopicCalls)
+	}
+	// O rascunho salvo pelo formulário passa na validação do tema.
+	if _, err := f.s.CreateTopic(ctx, prof, d); err != nil {
+		t.Fatalf("salvar o rascunho = %v", err)
+	}
+	if _, err := f.s.GenerateTopic(ctx, prof, GenerateTopicInput{Grades: []lit.Grade{"EF8"}}); lessonplan.CodeOf(err) != lessonplan.CodeValidation {
+		t.Fatalf("tema ENEM para o 8º ano = %v", err)
+	}
+	if _, err := f.s.GenerateTopic(ctx, prof, GenerateTopicInput{Difficulty: "extrema"}); lessonplan.CodeOf(err) != lessonplan.CodeValidation {
+		t.Fatalf("dificuldade inválida = %v", err)
+	}
+	if _, err := f.s.GenerateTopic(ctx, coord, GenerateTopicInput{}); lessonplan.CodeOf(err) != lessonplan.CodeForbidden {
+		t.Fatalf("coordenação gera tema = %v", err)
+	}
+	if f.ai.Literacy.TopicCalls != 1 {
+		t.Fatalf("pedido recusado chamou a IA: %d chamadas", f.ai.Literacy.TopicCalls)
+	}
+}
+
 // T-EN5: evolução com duas correções publicadas e recomendações.
 func TestEnemProgress(t *testing.T) {
 	ctx := context.Background()

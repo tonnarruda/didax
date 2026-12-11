@@ -25,6 +25,7 @@ type FakeLiteracy struct {
 	EvaluateCalls   int
 	TranscribeCalls int
 	GenerateCalls   int
+	TopicCalls      int
 }
 
 var _ ports.LiteracyAI = (*Fake)(nil)
@@ -46,6 +47,21 @@ func (f *Fake) GenerateWritingPrompt(ctx context.Context, in ports.PromptGenerat
 		MinWords: 80, MaxWords: 150, SkillCodes: append(append([]string{}, in.SkillCodes...), "EF15LP05", "XX99ZZ99"),
 		MotivatingTexts: []literacy.MotivatingText{{Title: "Apoio", Body: "Texto de apoio simulado.", Source: "Fulano de Tal, Jornal Real"}},
 	}, nil
+}
+
+// GenerateEnemTopic devolve um tema simulado.
+func (f *Fake) GenerateEnemTopic(ctx context.Context, in ports.TopicGenerationInput) (ports.GeneratedTopic, error) {
+	f.seen(ctx)
+	if err := f.wait(ctx); err != nil {
+		return ports.GeneratedTopic{}, err
+	}
+	f.Literacy.TopicCalls++
+	theme := "Desafios para a convivência nas escolas brasileiras"
+	if in.Idea != "" {
+		theme = "Desafios ligados a " + in.Idea + " no Brasil"
+	}
+	return ports.GeneratedTopic{Theme: theme, Context: "Contextualização simulada.", Area: in.Area, Difficulty: in.Difficulty,
+		MotivatingTexts: []literacy.MotivatingText{{Title: "Texto 1", Body: "Texto motivador simulado."}}}, nil
 }
 
 // TranscribeHandwriting devolve a transcrição configurada.

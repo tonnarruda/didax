@@ -97,6 +97,57 @@ func (c *Claude) GenerateWritingPrompt(ctx context.Context, in ports.PromptGener
 	return g, nil
 }
 
+// --------------------------------------------------------- tema ENEM ----
+
+func enemTopicSchema() anthropic.ToolInputSchemaParam {
+	return anthropic.ToolInputSchemaParam{
+		Properties: map[string]any{
+			"theme":      strProp(),
+			"context":    strProp(),
+			"area":       strProp(),
+			"difficulty": map[string]any{"type": "string", "enum": []string{"facil", "media", "dificil"}},
+			"motivating_texts": map[string]any{"type": "array", "items": obj(map[string]any{
+				"title": strProp(), "body": strProp(),
+			}, "title", "body")},
+		},
+		Required:    []string{"theme", "context", "area", "difficulty", "motivating_texts"},
+		ExtraFields: map[string]any{"additionalProperties": false},
+	}
+}
+
+// GenerateEnemTopic gera o rascunho de um tema ENEM para o banco da escola.
+func (c *Claude) GenerateEnemTopic(ctx context.Context, in ports.TopicGenerationInput) (ports.GeneratedTopic, error) {
+	ctx, cancel := context.WithTimeout(ctx, c.timeout)
+	defer cancel()
+	brief, err := json.Marshal(map[string]any{"grades": in.Grades, "idea": in.Idea, "area": in.Area, "difficulty": in.Difficulty})
+	if err != nil {
+		return ports.GeneratedTopic{}, lessonplan.AIInvalidOutput("briefing de tema inválido", err)
+	}
+	payload, err := c.callTool(ctx, literacyEnemTopicTask, quoteUser("dados_do_professor", string(brief)),
+		"emitir_tema_enem", "Emite o rascunho do tema de redação ENEM. Use sempre esta ferramenta.", enemTopicSchema())
+	if err != nil {
+		return ports.GeneratedTopic{}, err
+	}
+	var out struct {
+		Theme           string `json:"theme"`
+		Context         string `json:"context"`
+		Area            string `json:"area"`
+		Difficulty      string `json:"difficulty"`
+		MotivatingTexts []struct {
+			Title string `json:"title"`
+			Body  string `json:"body"`
+		} `json:"motivating_texts"`
+	}
+	if err := json.Unmarshal(payload, &out); err != nil {
+		return ports.GeneratedTopic{}, lessonplan.AIInvalidOutput("tema gerado inválido", err)
+	}
+	g := ports.GeneratedTopic{Theme: out.Theme, Context: out.Context, Area: out.Area, Difficulty: out.Difficulty}
+	for _, t := range out.MotivatingTexts {
+		g.MotivatingTexts = append(g.MotivatingTexts, literacy.MotivatingText{Title: t.Title, Body: t.Body})
+	}
+	return g, nil
+}
+
 // -------------------------------------------------------- transcrição ----
 
 func transcriptionSchema() anthropic.ToolInputSchemaParam {

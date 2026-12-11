@@ -777,6 +777,42 @@
   background: var(--border-soft);
   font-size: 14px;
 }
+/* Gerar tema com IA: o pedido à IA no topo do formulário do tema. */
+.lit-topic-ai {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 0 0 20px;
+  padding: 16px;
+  border: 1px solid var(--border-soft);
+  border-radius: var(--r-sm);
+  background: var(--surface-tuco);
+}
+.lit-topic-ai .field {
+  margin: 0;
+}
+.lit-topic-ai .lit-muted {
+  margin: 0;
+}
+/* Um texto motivador do formulário: título com "Remover" ao lado, e o texto. */
+.lit-topic-text {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 4px 0 12px;
+}
+.lit-topic-text__head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.lit-topic-text__head .input {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+.lit-topic-text__add {
+  align-self: flex-start;
+}
 .lit-topic__text cite {
   display: block;
   margin-top: 8px;

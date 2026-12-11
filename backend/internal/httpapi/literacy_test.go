@@ -127,6 +127,27 @@ func TestLiteracyPromptRoutes(t *testing.T) {
 	}
 }
 
+// Tema ENEM gerado por IA pela API: devolve o rascunho sem salvar; aluno e
+// coordenação não geram.
+func TestLiteracyEnemTopicGenerateRoute(t *testing.T) {
+	a, _ := literacyAPI(t, true)
+	prof := letramentoAs("professor", "usr_prof")
+	before := len(decode(t, a.doAs(http.MethodGet, "/v1/literacy/enem/topics", nil, prof))["items"].([]any))
+	rec := a.doAs(http.MethodPost, "/v1/literacy/enem/topics/generate", map[string]any{"grades": []string{"EM3"}, "idea": "fake news", "difficulty": "media"}, prof)
+	g := decode(t, rec)
+	if rec.Code != http.StatusOK || g["theme"] == "" || g["difficulty"] != "media" || len(g["grades"].([]any)) != 1 || len(g["motivating_texts"].([]any)) != 1 {
+		t.Fatalf("gerar tema = %d %v", rec.Code, g)
+	}
+	if after := len(decode(t, a.doAs(http.MethodGet, "/v1/literacy/enem/topics", nil, prof))["items"].([]any)); after != before {
+		t.Fatalf("gerar salvou o tema: antes %d, depois %d", before, after)
+	}
+	for _, who := range []string{"coordenador", "aluno"} {
+		if rec := a.doAs(http.MethodPost, "/v1/literacy/enem/topics/generate", map[string]any{}, letramentoAs(who, "usr_x")); rec.Code != http.StatusForbidden {
+			t.Fatalf("%s gera tema = %d", who, rec.Code)
+		}
+	}
+}
+
 // SPEC-023 Entrega D pela API: publicar direto para a turma; a aluna da turma
 // vê; o professor de fora não publica na turma.
 func TestLiteracyActivityRoutes(t *testing.T) {

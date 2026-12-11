@@ -79,6 +79,8 @@ func (s *Server) registerLiteracyRoutes(mux *http.ServeMux) {
 	// Redação ENEM (Fase 2).
 	s.route(mux, "GET /v1/literacy/enem/topics", ownFluencia, s.literacyHandler(s.listEnemTopics))
 	s.route(mux, "POST /v1/literacy/enem/topics", ownFluencia, s.literacyHandler(s.createEnemTopic))
+	// Rascunho de tema por IA: cobra como a proposta gerada (mesmo peso e linha no extrato).
+	s.route(mux, "POST /v1/literacy/enem/topics/generate", ownFluencia, s.literacyHandler(s.limitAI(usage.FeatureLiteracyPrompt, s.generateEnemTopic)))
 	s.route(mux, "GET /v1/literacy/enem/topics/{id}", ownFluencia, s.literacyHandler(s.getEnemTopic))
 	s.route(mux, "POST /v1/literacy/enem/topics/{id}/use", ownFluencia, s.literacyHandler(s.useEnemTopic))
 	s.route(mux, "GET /v1/literacy/enem/students/{id}/progress", ownFluencia, s.literacyHandler(s.studentEnemProgress))

@@ -93,6 +93,33 @@ func (s *Server) createEnemTopic(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusCreated, toTopicJSON(t))
 }
 
+// generateEnemTopic devolve o rascunho de um tema gerado por IA, sem salvar:
+// o professor revisa no formulário e salva com createEnemTopic.
+func (s *Server) generateEnemTopic(w http.ResponseWriter, r *http.Request) {
+	var req struct {
+		Grades     []string `json:"grades"`
+		Idea       string   `json:"idea"`
+		Area       string   `json:"area"`
+		Difficulty string   `json:"difficulty"`
+	}
+	if err := decodeJSON(r, &req); err != nil {
+		s.writeError(w, r, err)
+		return
+	}
+	in := appliteracy.GenerateTopicInput{Idea: req.Idea, Area: req.Area, Difficulty: req.Difficulty}
+	for _, g := range req.Grades {
+		in.Grades = append(in.Grades, lit.Grade(g))
+	}
+	d, err := s.literacy.GenerateTopic(r.Context(), actorFrom(r.Context()), in)
+	if err != nil {
+		s.writeError(w, r, err)
+		return
+	}
+	out := toTopicJSON(&lit.Topic{Theme: d.Theme, Context: d.Context, Area: d.Area, Grades: d.Grades, Difficulty: d.Difficulty,
+		MotivatingTexts: d.MotivatingTexts, Source: d.Source})
+	writeJSON(w, http.StatusOK, out)
+}
+
 func (s *Server) useEnemTopic(w http.ResponseWriter, r *http.Request) {
 	var req struct {
 		Grade string `json:"grade"`

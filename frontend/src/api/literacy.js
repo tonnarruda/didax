@@ -126,6 +126,8 @@ export const teacherOpenSubmission = (activityId, studentId) =>
 const enem = `${base}/enem`
 export const listTopics = (filters = {}, signal) => request(`${enem}/topics`, { query: filters, signal })
 export const createTopic = (body) => request(`${enem}/topics`, { method: 'POST', body })
+/** Rascunho de tema pela IA ({ grades, idea, area, difficulty }); não salva. */
+export const generateTopic = (body) => request(`${enem}/topics/generate`, { method: 'POST', body })
 export const useTopic = (id, grade) => request(`${enem}/topics/${enc(id)}/use`, { method: 'POST', body: { grade } })
 export const enemProgress = (studentId = 'me', signal) => request(`${enem}/students/${enc(studentId)}/progress`, { signal })
 export const enemTrack = (signal) => request(`${enem}/track`, { signal })
