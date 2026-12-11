@@ -49,6 +49,19 @@ func TestEmptyMongoURIIsRejected(t *testing.T) {
 	}
 }
 
+// AI_DEBUG_DIR grava texto de aluno em disco: só fora de produção.
+func TestAIDebugDirRejectedInProduction(t *testing.T) {
+	t.Setenv("ENV", "production")
+	t.Setenv("AI_PROVIDER", "claude")
+	t.Setenv("ANTHROPIC_API_KEY", "sk-ant-teste")
+	t.Setenv("AI_DEBUG_DIR", "/tmp/ia-debug")
+
+	_, err := config.Load()
+	if err == nil || !strings.Contains(err.Error(), "AI_DEBUG_DIR") {
+		t.Fatalf("deveria recusar AI_DEBUG_DIR em produção, erro = %v", err)
+	}
+}
+
 func TestFakeProviderIsRejected(t *testing.T) {
 	t.Setenv("AUTH_MODE", "dev")
 	t.Setenv("ENV", "test")

@@ -5,6 +5,7 @@ import * as api from '../../api/literacy.js'
 import { useAICredits } from '../../hooks/useAICredits.jsx'
 import { useLetramentoArea } from '../../hooks/useLetramentoArea.js'
 import { ROW_KINDS, canAffordAI, correctionOptions, correctionRows, queueActivities } from '../../lib/correctionQueue.js'
+import AICost from '../AICost.jsx'
 import { PanelError, PanelLoading } from '../PanelState.jsx'
 import { Banner, Chip, Modal } from '../ui.jsx'
 
@@ -21,13 +22,10 @@ export default function PendingPanel({ queue, scope = 'writing' }) {
   const navigate = useNavigate()
   const { waiting, pending } = queue
   const credits = useAICredits()
+  // A leitura das fotos só é cobrada se ainda não foi feita ("foto difícil de ler" já foi lida).
+  const needsReading = (row) => row.submission.input_type === 'handwritten' && !row.submission.current_version_id && row.kind !== 'validate'
   // Sem crédito de IA para esta correção (escola ou professor): "Corrigir" abre direto a manual.
-  const affords = (row) =>
-    !credits.blocked &&
-    canAffordAI(credits.data, {
-      // A leitura das fotos só é cobrada se ainda não foi feita ("foto difícil de ler" já foi lida).
-      needsReading: row.submission.input_type === 'handwritten' && !row.submission.current_version_id && row.kind !== 'validate',
-    })
+  const affords = (row) => !credits.blocked && canAffordAI(credits.data, { needsReading: needsReading(row) })
   const [params, setParams] = useSearchParams()
   const activity = params.get('atividade') ?? ''
   const [choosing, setChoosing] = useState(null)
@@ -144,6 +142,14 @@ export default function PendingPanel({ queue, scope = 'writing' }) {
               >
                 <span className="cq-choice__title">{busy && i === 0 && o.id !== 'manual' ? 'Enviando…' : o.title}</span>
                 <span className="cq-choice__text">{o.text}</span>
+                {(o.id === 'ai' || o.id === 'retry') && (
+                  // Total da correção: a leitura das fotos entra na soma quando ainda falta.
+                  <AICost
+                    feature="letramento_correcao"
+                    next={needsReading(choosing) ? 'letramento_transcricao' : undefined}
+                    title={needsReading(choosing) ? 'Leitura das fotos mais a correção: quanto desconta dos seus créditos de IA' : undefined}
+                  />
+                )}
               </button>
             ))}
           </div>

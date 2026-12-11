@@ -3,6 +3,7 @@ package literacy
 import (
 	"context"
 	"sort"
+	"strings"
 
 	"github.com/tonnarruda/didax/backend/internal/domain/access"
 	"github.com/tonnarruda/didax/backend/internal/domain/lessonplan"
@@ -57,6 +58,86 @@ func (s *Service) CreateTopic(ctx context.Context, actor lessonplan.Actor, in li
 		return nil, err
 	}
 	return t, s.topics.InsertTopic(ctx, t)
+}
+
+// TopicDraftSource é a fonte dos textos motivadores escritos pela IA: o
+// formulário exige fonte quando há texto, e o professor pode trocá-la.
+const TopicDraftSource = "Texto escrito com IA no DIDAX"
+
+// GenerateTopicInput é o pedido de tema ENEM gerado por IA.
+type GenerateTopicInput struct {
+	Grades     []lit.Grade
+	Idea       string
+	Area       string
+	Difficulty string
+}
+
+// GenerateTopic gera o rascunho de um tema ENEM para o professor revisar no
+// formulário do tema da escola. Não salva: quem salva é CreateTopic, depois da
+// revisão. Séries e dificuldade pedidas prevalecem sobre a resposta da IA.
+func (s *Service) GenerateTopic(ctx context.Context, actor lessonplan.Actor, in GenerateTopicInput) (lit.TopicInput, error) {
+	if err := s.topicsReady(); err != nil {
+		return lit.TopicInput{}, err
+	}
+	if err := canManage(actor); err != nil {
+		return lit.TopicInput{}, err
+	}
+	if s.ai == nil {
+		return lit.TopicInput{}, lessonplan.AIUnavailable(nil)
+	}
+	grades := in.Grades
+	if len(grades) == 0 {
+		grades = []lit.Grade{"EF9", "EM1", "EM2", "EM3"}
+	}
+	labels := make([]string, 0, len(grades))
+	for _, g := range grades {
+		if lit.EnemModeFor(g) == "" {
+			return lit.TopicInput{}, lessonplan.Invalid("escolha séries do 9º ano ao 3º ano EM", lessonplan.FieldError{Field: "grades", Reason: "invalid"})
+		}
+		labels = append(labels, g.Label())
+	}
+	difficulty := strings.TrimSpace(in.Difficulty)
+	if !validDifficulty(difficulty) {
+		return lit.TopicInput{}, lessonplan.Invalid("dificuldade inválida", lessonplan.FieldError{Field: "difficulty", Reason: "invalid"})
+	}
+	g, err := s.ai.GenerateEnemTopic(ctx, ports.TopicGenerationInput{Grades: labels, Idea: strings.TrimSpace(in.Idea),
+		Area: strings.TrimSpace(in.Area), Difficulty: difficulty})
+	if err != nil {
+		return lit.TopicInput{}, lessonplan.PreserveAIError(err)
+	}
+	theme := strings.TrimRight(strings.TrimSpace(g.Theme), ".")
+	if theme == "" {
+		return lit.TopicInput{}, lessonplan.AIInvalidOutput("a IA não devolveu o tema", nil)
+	}
+	out := lit.TopicInput{Theme: theme, Context: strings.TrimSpace(g.Context), Area: strings.TrimSpace(in.Area), Grades: grades, Difficulty: difficulty}
+	if out.Area == "" {
+		out.Area = strings.TrimSpace(g.Area)
+	}
+	if out.Difficulty == "" && validDifficulty(g.Difficulty) {
+		out.Difficulty = g.Difficulty
+	}
+	for _, t := range g.MotivatingTexts {
+		body := strings.TrimSpace(t.Body)
+		if body == "" {
+			continue
+		}
+		out.MotivatingTexts = append(out.MotivatingTexts, lit.MotivatingText{Title: strings.TrimSpace(t.Title), Body: body, Source: TopicDraftSource})
+		if len(out.MotivatingTexts) == lit.MaxMotivatingTexts {
+			break
+		}
+	}
+	if len(out.MotivatingTexts) > 0 {
+		out.Source = TopicDraftSource
+	}
+	return out, nil
+}
+
+func validDifficulty(d string) bool {
+	switch d {
+	case "", "facil", "media", "dificil":
+		return true
+	}
+	return false
 }
 
 // UseTopic cria na biblioteca do professor uma proposta em rascunho a partir

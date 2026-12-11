@@ -427,3 +427,28 @@ continua como está até a nova ficar pronta; quando a escola tem a flag ligada,
   nota geral, evita concluir por melhora em outro critério.
 - **Consequências:** o painel da coordenação considera só os alunos ainda em acompanhamento. Rotas: `intervention_id`
   na criação de redação e de leitura; `POST /v1/literacy/interventions/{id}/conclude`.
+
+## D-24 · Tema ENEM gerado por IA, revisado no formulário do tema da escola (11/12/2026)
+
+- **Contexto:** a Produção Textual tinha "Gerar com IA" e a Redação ENEM não: o banco de temas só aceitava tema
+  digitado à mão. O §6.2 do PRD prevê criação com IA, e a spec da fase 2 (§1.5) exige que os textos de apoio dos temas
+  não tragam dados, notícias ou citações inventados.
+- **Decisão:**
+  - "Gerar com IA" no Banco de temas abre o mesmo formulário do "Novo tema da escola", com o pedido à IA no topo
+    (assunto opcional, mais área, séries e dificuldade do formulário). A IA **preenche** o formulário; nada é salvo até
+    o professor revisar e clicar em Salvar, que usa a rota de criação de sempre. Daí em diante vale o "Aplicar tema".
+  - Rota `POST /v1/literacy/enem/topics/generate`: devolve o rascunho, sem salvar. Cobra como a proposta gerada
+    (`letramento_proposta`): mesmo peso, mesma linha no extrato e no painel do backoffice.
+  - Prompt próprio (`letramento-enem-tema`, Sonnet): frase-tema no formato do ENEM; de 1 a 3 textos motivadores sem
+    número, data, lei, notícia, citação ou nome de pessoa ou instituição real. Fonte dos textos: "Texto escrito com IA
+    no DIDAX", que o professor pode trocar.
+  - Séries e dificuldade pedidas prevalecem sobre a resposta da IA; série fora do 9º ano ao 3º EM é recusada antes da
+    chamada.
+  - O formulário do tema passou a aceitar vários textos motivadores (até 4, o limite do domínio), porque a IA devolve
+    até 3.
+- **Por que não gerar direto a proposta ENEM:** o tema é o catálogo da escola (spec §1.5); gerado como tema, fica
+  reutilizável por outras turmas e professores e segue o mesmo caminho de revisão dos temas DIDAX.
+- **Por que não pedir dados reais:** a IA não tem fonte verificável; texto motivador com número inventado é pior que
+  sem número. O professor que quiser um dado o inclui com a fonte.
+- **Consequências:** novo método `GenerateEnemTopic` na porta de IA do Letramento; sem funcionalidade nova na tabela
+  de preços.

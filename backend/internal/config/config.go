@@ -60,6 +60,9 @@ type Config struct {
 	AIEffort        string
 	AIMaxTokens     int
 	AITimeout       time.Duration
+	// AIDebugDir grava em disco as chamadas do Letramento, com texto de
+	// aluno, para calibrar os prompts. Só local: recusado em produção.
+	AIDebugDir string
 
 	AISchoolQuota       int
 	AISchoolQuotaWindow time.Duration
@@ -122,6 +125,7 @@ func Load() (Config, error) {
 		AIEffort:                strings.ToLower(env("AI_EFFORT", "medium")),
 		AIMaxTokens:             envInt("AI_MAX_TOKENS", 8192),
 		AITimeout:               envDuration("AI_TIMEOUT", 120*time.Second),
+		AIDebugDir:              env("AI_DEBUG_DIR", ""),
 		AISchoolQuota:           envInt("AI_SCHOOL_QUOTA", 1000),
 		AISchoolQuotaWindow:     envDuration("AI_SCHOOL_QUOTA_WINDOW", time.Hour),
 		LiveJoinPerMinute:       envInt("LIVE_JOIN_PER_MINUTE", 300),
@@ -205,6 +209,9 @@ func Load() (Config, error) {
 	}
 	if c.AITimeout <= 0 {
 		problems = append(problems, "AI_TIMEOUT precisa ser positivo")
+	}
+	if c.AIDebugDir != "" && IsProduction() {
+		problems = append(problems, "AI_DEBUG_DIR grava texto de aluno em disco e não é aceito em produção")
 	}
 	if c.AISchoolQuota < 1 {
 		problems = append(problems, "AI_SCHOOL_QUOTA precisa ser pelo menos 1")

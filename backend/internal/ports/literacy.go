@@ -82,9 +82,29 @@ type GeneratedPrompt struct {
 	MotivatingTexts []literacy.MotivatingText
 }
 
-// TextGenerationProvider gera propostas.
+// TopicGenerationInput é o pedido de tema ENEM gerado por IA.
+type TopicGenerationInput struct {
+	Grades     []string // rótulos das séries ("9º ano", "3º ano EM")
+	Idea       string
+	Area       string
+	Difficulty string // facil, media, dificil ou vazio
+}
+
+// GeneratedTopic é o rascunho de tema devolvido pela IA. Não é salvo: o
+// professor revisa no formulário do tema da escola. Séries não voltam: valem
+// as pedidas.
+type GeneratedTopic struct {
+	Theme           string
+	Context         string
+	Area            string
+	Difficulty      string
+	MotivatingTexts []literacy.MotivatingText
+}
+
+// TextGenerationProvider gera propostas e temas ENEM.
 type TextGenerationProvider interface {
 	GenerateWritingPrompt(ctx context.Context, in PromptGenerationInput) (GeneratedPrompt, error)
+	GenerateEnemTopic(ctx context.Context, in TopicGenerationInput) (GeneratedTopic, error)
 }
 
 // HandwritingPage é uma página de redação manuscrita, já em imagem.

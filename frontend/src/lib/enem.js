@@ -109,8 +109,39 @@ export function topicErrors(form) {
   const errors = {}
   if (!form.theme?.trim()) errors.theme = 'Informe o tema.'
   if (!form.grades?.length) errors.grades = 'Escolha ao menos uma série.'
-  if (form.text?.trim() && !form.source?.trim()) errors.source = 'Informe a fonte do texto motivador.'
+  const hasText = form.text?.trim() || (form.texts ?? []).some((t) => t.body?.trim())
+  if (hasText && !form.source?.trim()) errors.source = 'Informe a fonte do texto motivador.'
   return errors
+}
+
+/** Formulário do tema da escola, vazio ou preenchido pelo rascunho da IA (grades: as pedidas). */
+export function topicForm(draft = null, grades = []) {
+  const texts = (draft?.motivating_texts ?? []).map((t, i) => ({ title: t.title || `Texto ${i + 1}`, body: t.body ?? '' }))
+  return {
+    theme: draft?.theme ?? '',
+    context: draft?.context ?? '',
+    area: draft?.area ?? '',
+    grades: draft?.grades?.length ? [...draft.grades] : [...grades],
+    difficulty: draft?.difficulty ?? '',
+    texts: texts.length ? texts : [{ title: 'Texto 1', body: '' }],
+    source: draft?.source ?? '',
+  }
+}
+
+/** Corpo do POST do tema: só os textos motivadores com conteúdo, cada um com a fonte do tema. */
+export function topicBody(form) {
+  const source = form.source.trim()
+  return {
+    theme: form.theme,
+    context: form.context,
+    area: form.area,
+    grades: form.grades,
+    difficulty: form.difficulty,
+    source,
+    motivating_texts: form.texts
+      .filter((t) => t.body.trim())
+      .map((t, i) => ({ title: t.title.trim() || `Texto ${i + 1}`, body: t.body.trim(), source })),
+  }
 }
 
 const IN_REVIEW = ['submitted', 'processing', 'awaiting_validation', 'evaluating', 'completed']

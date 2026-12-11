@@ -1,6 +1,6 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react'
 
-import { ErrorCode, onAIQuotaExhausted } from '../api/client.js'
+import { ErrorCode, onAIQuotaExhausted, onCreditsChanged } from '../api/client.js'
 import { getCredits } from '../api/credits.js'
 import { creditShortfall, flowCost } from '../lib/aiCredits.js'
 import { useAuth } from './useAuth.jsx'
@@ -52,6 +52,9 @@ export function AICreditsProvider({ children }) {
       ctrlRef.current?.abort()
     }
   }, [enabled, refresh])
+
+  // Resposta que cobrou crédito (o servidor marca): o saldo do topo muda na hora.
+  useEffect(() => (enabled ? onCreditsChanged(refresh) : undefined), [enabled, refresh])
 
   useEffect(
     () =>

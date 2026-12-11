@@ -7,6 +7,8 @@ import '../components/literacy/Literacy.css'
 import { PanelEmpty, PanelError, PanelLoading } from '../components/PanelState.jsx'
 import { TabPanel, Tabs } from '../components/Tabs.jsx'
 import { Banner, Chip, Modal } from '../components/ui.jsx'
+import AICost from '../components/AICost.jsx'
+import { useAIBlocked } from '../hooks/useAICredits.jsx'
 import PendingPanel from '../components/literacy/PendingPanel.jsx'
 import { useAsync } from '../hooks/useAsync.js'
 import { useCorrectionQueue } from '../hooks/useCorrectionQueue.js'
@@ -30,7 +32,9 @@ import {
   TASK_STATE_LABEL,
   gradesRange,
   isEnemActivity,
+  topicBody,
   topicErrors,
+  topicForm,
   keysText,
   weakestKeys,
 } from '../lib/enem.js'
@@ -328,6 +332,7 @@ function TopicsBank() {
   const [filters, setFilters] = useState({ grade: '', q: '' })
   const { data, error, loading, reload } = useAsync((signal) => api.listTopics(filters, signal), { deps: [filters.grade, filters.q] })
   const [using, setUsing] = useState(null)
+  // false: fechado; 'manual' ou 'ai' (o mesmo formulário, com o pedido à IA no topo).
   const [creating, setCreating] = useState(false)
   const [failure, setFailure] = useState('')
 
@@ -367,8 +372,11 @@ function TopicsBank() {
         </label>
         {canManage && (
           <div className="lit-toolbar__actions">
-            <button type="button" className="btn btn--ghost" onClick={() => setCreating(true)}>
+            <button type="button" className="btn btn--ghost" onClick={() => setCreating('manual')}>
               Novo tema da escola
+            </button>
+            <button type="button" className="btn btn--ai" onClick={() => setCreating('ai')}>
+              Gerar com IA
             </button>
           </div>
         )}
@@ -405,7 +413,7 @@ function TopicsBank() {
           </div>
         </Modal>
       )}
-      {creating && <NewTopicModal onClose={() => setCreating(false)} onDone={() => (setCreating(false), reload())} />}
+      {creating && <NewTopicModal withAI={creating === 'ai'} onClose={() => setCreating(false)} onDone={() => (setCreating(false), reload())} />}
     </div>
   )
 }
@@ -444,28 +452,46 @@ function TopicCard({ topic: t, canManage, onUse }) {
   )
 }
 
-function NewTopicModal({ onClose, onDone }) {
-  const [form, setForm] = useState({ theme: '', context: '', area: '', grades: [...ENEM_GRADES], difficulty: '', text: '', source: '' })
+function NewTopicModal({ withAI = false, onClose, onDone }) {
+  const [form, setForm] = useState(() => topicForm(null, ENEM_GRADES))
   const [busy, setBusy] = useState(false)
   const [tried, setTried] = useState(false)
   const [error, setError] = useState('')
+  const [idea, setIdea] = useState('')
+  const [generating, setGenerating] = useState(false)
+  const [generated, setGenerated] = useState(false)
+  const aiBlocked = useAIBlocked()
   const errors = topicErrors(form)
   const toggleGrade = (g) => setForm({ ...form, grades: form.grades.includes(g) ? form.grades.filter((x) => x !== g) : [...form.grades, g] })
+  const setText = (i, patch) => setForm({ ...form, texts: form.texts.map((t, j) => (j === i ? { ...t, ...patch } : t)) })
+  const removeText = (i) => setForm({ ...form, texts: form.texts.filter((_, j) => j !== i) })
+  const addText = () => setForm({ ...form, texts: [...form.texts, { title: `Texto ${form.texts.length + 1}`, body: '' }] })
+
+  // A IA preenche o formulário; nada é salvo até o professor revisar e clicar em Salvar.
+  const generate = async () => {
+    if (!form.grades.length) {
+      setTried(true)
+      return
+    }
+    setGenerating(true)
+    setError('')
+    try {
+      const draft = await api.generateTopic({ grades: form.grades, idea: idea.trim(), area: form.area.trim(), difficulty: form.difficulty })
+      setForm(topicForm(draft, form.grades))
+      setGenerated(true)
+    } catch (err) {
+      setError(err.userMessage || err.message)
+    } finally {
+      setGenerating(false)
+    }
+  }
   const save = async () => {
     setTried(true)
     if (Object.keys(errors).length) return
     setBusy(true)
     setError('')
     try {
-      await api.createTopic({
-        theme: form.theme,
-        context: form.context,
-        area: form.area,
-        grades: form.grades,
-        difficulty: form.difficulty,
-        source: form.source.trim(),
-        motivating_texts: form.text.trim() ? [{ title: 'Texto 1', body: form.text.trim(), source: form.source.trim() }] : [],
-      })
+      await api.createTopic(topicBody(form))
       onDone()
     } catch (err) {
       setError(err.userMessage || err.message)
@@ -473,41 +499,75 @@ function NewTopicModal({ onClose, onDone }) {
     }
   }
   const show = (k) => tried && errors[k]
+  const locked = busy || generating
   return (
     <Modal
-      title="Novo tema da escola"
-      onClose={onClose}
+      title={withAI ? 'Gerar tema com IA' : 'Novo tema da escola'}
+      onClose={generating ? () => {} : onClose}
       footer={
         <>
-          <button type="button" className="btn btn--ghost" onClick={onClose}>
+          <button type="button" className="btn btn--ghost" onClick={onClose} disabled={generating}>
             Cancelar
           </button>
-          <button type="button" className="btn btn--primary" onClick={save} disabled={busy}>
+          <button type="button" className="btn btn--primary" onClick={save} disabled={locked}>
             Salvar tema
           </button>
         </>
       }
     >
       {error && <Banner tone="error">{error}</Banner>}
+      {withAI && (
+        <div className="lit-topic-ai">
+          <label className="field">
+            <span className="field__label">Assunto (opcional)</span>
+            <input
+              className="input"
+              value={idea}
+              placeholder="Ex.: lixo eletrônico, saúde mental dos jovens"
+              disabled={locked}
+              onChange={(e) => setIdea(e.target.value)}
+            />
+            <span className="field__hint">A IA usa também a área, as séries e a dificuldade escolhidas abaixo.</span>
+          </label>
+          <div className="ai-cost-row">
+            <button type="button" className="btn btn--ai" onClick={generate} disabled={locked || aiBlocked}>
+              {generating ? 'Gerando…' : generated ? 'Gerar outro' : 'Gerar rascunho'}
+            </button>
+            <AICost feature="letramento_proposta" />
+          </div>
+          {generated && (
+            <p className="lit-muted">
+              Rascunho da IA: revise o tema e os textos antes de salvar. Os textos motivadores não trazem dados, leis nem citações reais; se quiser
+              usar um dado, inclua com a fonte.
+            </p>
+          )}
+        </div>
+      )}
       <label className="field">
         <span className="field__label">Tema</span>
-        <input className="input" value={form.theme} aria-invalid={Boolean(show('theme'))} onChange={(e) => setForm({ ...form, theme: e.target.value })} />
+        <input className="input" value={form.theme} aria-invalid={Boolean(show('theme'))} disabled={generating} onChange={(e) => setForm({ ...form, theme: e.target.value })} />
         {show('theme') && <span className="field__error">{errors.theme}</span>}
       </label>
       <label className="field">
         <span className="field__label">Contextualização</span>
-        <textarea className="textarea" rows={3} value={form.context} onChange={(e) => setForm({ ...form, context: e.target.value })} />
+        <textarea className="textarea" rows={3} value={form.context} disabled={generating} onChange={(e) => setForm({ ...form, context: e.target.value })} />
       </label>
       <label className="field">
         <span className="field__label">Área temática</span>
-        <input className="input" value={form.area} placeholder="Ex.: Saúde, Tecnologia, Meio ambiente" onChange={(e) => setForm({ ...form, area: e.target.value })} />
+        <input
+          className="input"
+          value={form.area}
+          placeholder="Ex.: Saúde, Tecnologia, Meio ambiente"
+          disabled={generating}
+          onChange={(e) => setForm({ ...form, area: e.target.value })}
+        />
       </label>
       <fieldset className="field lit-fieldset">
         <legend className="field__label">Séries</legend>
         <div className="lit-checks">
           {ENEM_GRADES.map((g) => (
             <label key={g} className="lit-check">
-              <input type="checkbox" checked={form.grades.includes(g)} onChange={() => toggleGrade(g)} />
+              <input type="checkbox" checked={form.grades.includes(g)} disabled={generating} onChange={() => toggleGrade(g)} />
               {gradeLabel(g)}
             </label>
           ))}
@@ -516,7 +576,7 @@ function NewTopicModal({ onClose, onDone }) {
       </fieldset>
       <label className="field">
         <span className="field__label">Dificuldade</span>
-        <select className="select" value={form.difficulty} onChange={(e) => setForm({ ...form, difficulty: e.target.value })}>
+        <select className="select" value={form.difficulty} disabled={generating} onChange={(e) => setForm({ ...form, difficulty: e.target.value })}>
           <option value="">Não informada</option>
           {Object.entries(DIFFICULTY_LABEL).map(([v, l]) => (
             <option key={v} value={v}>
@@ -525,19 +585,52 @@ function NewTopicModal({ onClose, onDone }) {
           ))}
         </select>
       </label>
-      <label className="field">
-        <span className="field__label">Texto motivador (opcional)</span>
-        <textarea className="textarea" rows={4} value={form.text} onChange={(e) => setForm({ ...form, text: e.target.value })} />
+      <fieldset className="field lit-fieldset">
+        <legend className="field__label">Textos motivadores (opcional)</legend>
+        {form.texts.map((t, i) => (
+          <div key={i} className="lit-topic-text">
+            <div className="lit-topic-text__head">
+              <input
+                className="input"
+                value={t.title}
+                aria-label={`Título do texto motivador ${i + 1}`}
+                disabled={generating}
+                onChange={(e) => setText(i, { title: e.target.value })}
+              />
+              {form.texts.length > 1 && (
+                <button type="button" className="btn btn--subtle" disabled={generating} onClick={() => removeText(i)}>
+                  Remover
+                </button>
+              )}
+            </div>
+            <textarea
+              className="textarea"
+              rows={4}
+              value={t.body}
+              aria-label={`Texto motivador ${i + 1}`}
+              disabled={generating}
+              onChange={(e) => setText(i, { body: e.target.value })}
+            />
+          </div>
+        ))}
+        {form.texts.length < MAX_TOPIC_TEXTS && (
+          <button type="button" className="btn btn--subtle lit-topic-text__add" disabled={generating} onClick={addText}>
+            Adicionar texto motivador
+          </button>
+        )}
         <span className="field__hint">Use texto próprio ou com fonte citada. Não copie material protegido nem invente dados.</span>
-      </label>
+      </fieldset>
       <label className="field">
         <span className="field__label">Fonte</span>
-        <input className="input" value={form.source} aria-invalid={Boolean(show('source'))} onChange={(e) => setForm({ ...form, source: e.target.value })} />
+        <input className="input" value={form.source} aria-invalid={Boolean(show('source'))} disabled={generating} onChange={(e) => setForm({ ...form, source: e.target.value })} />
         {show('source') && <span className="field__error">{errors.source}</span>}
       </label>
     </Modal>
   )
 }
+
+// Limite de textos motivadores por tema (MaxMotivatingTexts no backend).
+const MAX_TOPIC_TEXTS = 4
 
 /* ---------- Trilha (PRD §7.2, §7.5, RF-014) ---------- */
 

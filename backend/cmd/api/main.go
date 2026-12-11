@@ -130,6 +130,13 @@ func runWithContext(rootCtx context.Context) error {
 			c.SetUsageRecorder(rec, log)
 		}
 	}
+	// Calibração dos prompts do Letramento: chamadas gravadas em disco.
+	if c, ok := contentAI.(*ai.Claude); ok && cfg.AIDebugDir != "" {
+		if err := c.SetDebugDir(cfg.AIDebugDir); err != nil {
+			return err
+		}
+		log.Warn("ia: depuração ligada; chamadas do Letramento gravadas com texto de aluno", slog.String("pasta", cfg.AIDebugDir))
+	}
 
 	bnccCatalog, err := loadBNCC(log)
 	if err != nil {

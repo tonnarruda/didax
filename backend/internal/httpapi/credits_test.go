@@ -134,6 +134,19 @@ func TestGenerateDebitsCreditsAndCoordinatorSeesUsage(t *testing.T) {
 	}
 }
 
+// A resposta que cobrou avisa o app para recarregar o saldo na hora; a que não
+// cobra (leitura do saldo) não avisa.
+func TestChargedResponseSignalsCreditsChanged(t *testing.T) {
+	c := newCreditsAPI(t, 100, school.CreditsActive)
+	rec := c.do(http.MethodPost, "/v1/lesson-plans/generate", planBody)
+	if rec.Code != http.StatusCreated || rec.Header().Get("X-Didax-Credits-Changed") != "1" {
+		t.Fatalf("gerar = %d, cabeçalho %q", rec.Code, rec.Header().Get("X-Didax-Credits-Changed"))
+	}
+	if rec := c.doAs(http.MethodGet, "/v1/ai/credits", nil, crCoord); rec.Header().Get("X-Didax-Credits-Changed") != "" {
+		t.Fatal("consulta do saldo não pode avisar mudança")
+	}
+}
+
 // CR-01, D3: perguntas valem 1; plano anual tem peso e funcionalidade próprios.
 func TestClarifyAndAnnualUseTheirOwnWeights(t *testing.T) {
 	c := newCreditsAPI(t, 100, school.CreditsActive)

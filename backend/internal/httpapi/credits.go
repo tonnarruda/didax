@@ -49,6 +49,22 @@ func newChargeKey() string {
 	return "crd_" + hex.EncodeToString(b[:])
 }
 
+// creditsChangedHeader avisa o app de que a resposta mexeu no saldo de
+// créditos: o selo e o cartão de créditos recarregam na hora, em vez de
+// esperar a próxima consulta periódica.
+const creditsChangedHeader = "X-Didax-Credits-Changed"
+
+func markCreditsChanged(w http.ResponseWriter) { w.Header().Set(creditsChangedHeader, "1") }
+
+// changesCredits marca a resposta de uma rota que cobra crédito fora do
+// chargeAI (a fila do Letramento cobra ao enfileirar).
+func changesCredits(h http.HandlerFunc) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		markCreditsChanged(w)
+		h(w, r)
+	}
+}
+
 // chargeAI reserva os créditos da ação (CR-06). Sem serviço de créditos ligado
 // (testes antigos, desenvolvimento), segue sem cobrar. Sem saldo no modo ativo,
 // responde 402 e devolve ok=false.
@@ -63,6 +79,7 @@ func (s *Server) chargeAI(w http.ResponseWriter, r *http.Request, actor lessonpl
 		s.writeError(w, r, err)
 		return r, false
 	}
+	markCreditsChanged(w)
 	return r.WithContext(context.WithValue(r.Context(), chargeKey{}, &aiCharge{res: res})), true
 }
 

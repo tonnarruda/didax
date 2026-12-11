@@ -64,12 +64,13 @@ func (s *Server) registerLiteracyRoutes(mux *http.ServeMux) {
 	s.route(mux, "POST /v1/literacy/writing/submissions/{id}/rewrite", ownFluencia, s.literacyHandler(s.submissionAction(func(s *Server, r *http.Request) (*lit.Submission, error) {
 		return s.literacy.StartRewrite(r.Context(), actorFrom(r.Context()), r.PathValue("id"))
 	})))
-	s.route(mux, "POST /v1/literacy/writing/submissions/{id}/retry", ownFluencia, s.literacyHandler(s.submissionAction(func(s *Server, r *http.Request) (*lit.Submission, error) {
+	// Tentar de novo e Corrigir com IA cobram ao enfileirar: a resposta avisa o app para recarregar o saldo.
+	s.route(mux, "POST /v1/literacy/writing/submissions/{id}/retry", ownFluencia, s.literacyHandler(changesCredits(s.submissionAction(func(s *Server, r *http.Request) (*lit.Submission, error) {
 		return s.literacy.RetrySubmission(r.Context(), actorFrom(r.Context()), r.PathValue("id"))
-	})))
+	}))))
 	s.route(mux, "POST /v1/literacy/writing/submissions/{id}/leave", ownFluencia, s.literacyHandler(s.leaveWritingSubmission))
 	s.route(mux, "POST /v1/literacy/writing/submissions/{id}/presence", ownFluencia, s.literacyHandler(s.touchWritingSubmission))
-	s.route(mux, "POST /v1/literacy/writing/submissions/correct", ownFluencia, s.literacyHandler(s.correctWithAI))
+	s.route(mux, "POST /v1/literacy/writing/submissions/correct", ownFluencia, s.literacyHandler(changesCredits(s.correctWithAI)))
 	s.route(mux, "GET /v1/literacy/writing/submissions/{id}/manual", ownFluencia, s.literacyHandler(s.getManualForm))
 	s.route(mux, "POST /v1/literacy/writing/submissions/{id}/manual", ownFluencia, s.literacyHandler(s.saveManualAssessment))
 	s.route(mux, "POST /v1/literacy/writing/submissions/{id}/upload", ownFluencia, s.literacyHandler(s.uploadHandwriting))
@@ -79,6 +80,8 @@ func (s *Server) registerLiteracyRoutes(mux *http.ServeMux) {
 	// Redação ENEM (Fase 2).
 	s.route(mux, "GET /v1/literacy/enem/topics", ownFluencia, s.literacyHandler(s.listEnemTopics))
 	s.route(mux, "POST /v1/literacy/enem/topics", ownFluencia, s.literacyHandler(s.createEnemTopic))
+	// Rascunho de tema por IA: cobra como a proposta gerada (mesmo peso e linha no extrato).
+	s.route(mux, "POST /v1/literacy/enem/topics/generate", ownFluencia, s.literacyHandler(s.limitAI(usage.FeatureLiteracyPrompt, s.generateEnemTopic)))
 	s.route(mux, "GET /v1/literacy/enem/topics/{id}", ownFluencia, s.literacyHandler(s.getEnemTopic))
 	s.route(mux, "POST /v1/literacy/enem/topics/{id}/use", ownFluencia, s.literacyHandler(s.useEnemTopic))
 	s.route(mux, "GET /v1/literacy/enem/students/{id}/progress", ownFluencia, s.literacyHandler(s.studentEnemProgress))
