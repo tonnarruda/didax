@@ -32,6 +32,7 @@ import WritingHomePage from './pages/WritingHomePage.jsx'
 import WritingPromptPage from './pages/WritingPromptPage.jsx'
 import WritingActivityPage from './pages/WritingActivityPage.jsx'
 import LiteracyReviewPage from './pages/LiteracyReviewPage.jsx'
+import LiteracyManagementPage from './pages/LiteracyManagementPage.jsx'
 import CorrectionWaitPage from './pages/CorrectionWaitPage.jsx'
 import ManualCorrectionPage from './pages/ManualCorrectionPage.jsx'
 import EnemPage from './pages/EnemPage.jsx'
@@ -39,7 +40,7 @@ import ReadingActivityPage from './pages/ReadingActivityPage.jsx'
 import LiteracyProgressPage from './pages/LiteracyProgressPage.jsx'
 import MyLiteracyProgressPage from './pages/MyLiteracyProgressPage.jsx'
 import ReadingHomePage from './pages/ReadingHomePage.jsx'
-import LetramentoLayout, { LetramentoRedirect } from './components/literacy/LetramentoLayout.jsx'
+import LetramentoLayout, { LetramentoIndex, LetramentoRedirect } from './components/literacy/LetramentoLayout.jsx'
 import ReportsPage from './pages/ReportsPage.jsx'
 import DiagnosisPage from './pages/DiagnosisPage.jsx'
 import ManagementPage from './pages/ManagementPage.jsx'
@@ -81,7 +82,8 @@ const letramentoStaff = {
   path: 'letramento',
   element: gateLetramento(<LetramentoLayout />),
   children: [
-    { index: true, element: <Navigate to="producao-textual" replace /> },
+    { index: true, element: <LetramentoIndex /> },
+    { path: 'visao-geral', element: <LiteracyManagementPage /> },
     { path: 'producao-textual', element: <WritingHomePage /> },
     { path: 'producao-textual/propostas/:id', element: <WritingPromptPage /> },
     { path: 'producao-textual/atividades/:id', element: <WritingActivityPage /> },

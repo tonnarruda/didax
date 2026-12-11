@@ -1,5 +1,5 @@
 import { useEffect, useRef } from 'react'
-import { Navigate, NavLink, Outlet, useLocation } from 'react-router-dom'
+import { Link, Navigate, NavLink, Outlet, useLocation } from 'react-router-dom'
 
 import { useRole } from '../../hooks/useRole.jsx'
 import { legacyLetramentoPath } from '../../lib/letramento.js'
@@ -20,15 +20,25 @@ const STUDENT_SECTIONS = [
   { to: 'evolucao', label: 'Minha evolução' },
 ]
 
+// Coordenação e direção: só a visão geral (D-21). Turma, aluno e atividade
+// abrem a partir dela, só para leitura, com o caminho de volta.
+const MANAGER_SECTIONS = [{ to: 'visao-geral', label: 'Visão geral' }]
+
 /** Seções do módulo para o papel (exportado para teste). */
-export const letramentoSections = (isStudent) => (isStudent ? STUDENT_SECTIONS : STAFF_SECTIONS)
+export const letramentoSections = (isStudent, isManager = false) => (isStudent ? STUDENT_SECTIONS : isManager ? MANAGER_SECTIONS : STAFF_SECTIONS)
+
+/** Entrada do módulo: a gestão abre na visão geral; o resto, na produção textual. */
+export function LetramentoIndex() {
+  const { isCoordinator, isDirector } = useRole()
+  return <Navigate to={isCoordinator || isDirector ? 'visao-geral' : 'producao-textual'} replace />
+}
 
 /**
  * Módulo Letramento (SPEC-023): um item no menu e as seções dentro dele, cada
  * uma com o próprio endereço (link, notificação e "voltar" continuam valendo).
  */
 export default function LetramentoLayout() {
-  const { isStudent, href } = useRole()
+  const { isStudent, isCoordinator, isDirector, href } = useRole()
   const { pathname } = useLocation()
   const listRef = useRef(null)
   // No celular a barra rola: a seção ativa entra na tela, só na horizontal
@@ -41,12 +51,26 @@ export default function LetramentoLayout() {
     if (left < list.scrollLeft) list.scrollLeft = left
     else if (left + link.offsetWidth > list.scrollLeft + list.clientWidth) list.scrollLeft = left + link.offsetWidth - list.clientWidth
   }, [pathname])
+  const manager = !isStudent && (isCoordinator || isDirector)
+  if (manager) {
+    const home = href('/letramento/visao-geral')
+    return (
+      <div className="lit-module">
+        {pathname !== home && (
+          <p className="lit-back">
+            <Link to={home}>← Visão geral</Link>
+          </p>
+        )}
+        <Outlet />
+      </div>
+    )
+  }
   return (
     <div className="lit-module">
       <nav className="lit-sections" aria-label="Seções do Letramento">
         <span className="lit-sections__module">Letramento</span>
         <ul ref={listRef} className="lit-sections__list">
-          {letramentoSections(isStudent).map((s) => (
+          {letramentoSections(isStudent, isCoordinator || isDirector).map((s) => (
             <li key={s.to}>
               <NavLink to={href(`/letramento/${s.to}`)} className={({ isActive }) => `lit-sections__link${isActive ? ' lit-sections__link--active' : ''}`}>
                 {s.label}

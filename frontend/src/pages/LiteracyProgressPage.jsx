@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { Link, useParams } from 'react-router-dom'
+import { Link, useParams, useSearchParams } from 'react-router-dom'
 
 import * as api from '../api/literacy.js'
 import StudentProgressView, { InterventionList } from '../components/literacy/StudentProgressView.jsx'
@@ -58,12 +58,14 @@ export default function LiteracyProgressPage() {
 function Overview({ canManage }) {
   const { scopeLabel } = useRole()
   const { data, error, loading, reload } = useAsync((signal) => api.literacyOverview(signal), { deps: [] })
-  const [selected, setSelected] = useState('')
+  // ?turma= abre na turma vinda do painel da coordenação.
+  const [params] = useSearchParams()
+  const [selected, setSelected] = useState(params.get('turma') ?? '')
   if (loading && !data) return <PanelLoading rows={4} label="Carregando turmas…" />
   if (error) return <PanelError error={error} onRetry={reload} />
   const items = data.items ?? []
   if (items.length === 0) return <PanelEmpty message="Nenhuma turma ativa para acompanhar." />
-  const current = selected || items[0].class_id
+  const current = items.some((c) => c.class_id === selected) ? selected : items[0].class_id
   return (
     <div className="lit-rubrics">
       <section aria-label={`Turmas ${scopeLabel}`}>

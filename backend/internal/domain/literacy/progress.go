@@ -255,6 +255,7 @@ type ClassIndicators struct {
 	ReadingAvgAccuracy  float64
 	ProfileDistribution map[ReaderProfile]int
 	EnemAvg             map[string]float64 // c1..c5 e "total"
+	EnemCount           int                // alunos com redação ENEM corrigida (base de EnemAvg)
 	Monthly             []MonthPoint
 	NeedsAttention      []AttentionItem
 }

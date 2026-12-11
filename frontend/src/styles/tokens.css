@@ -40,6 +40,15 @@
   --tile-pink-bg: #fce8f2;
   --tile-pink-fg: #ec4899;
 
+  /* Gráficos: escala de um tom (violeta) para níveis ordenados, do mais baixo ao
+     mais alto. Validada (luminosidade crescente, passos distintos, o mais claro
+     visível no branco). Barra de série única usa o passo 3. */
+  --chart-level-1: #b9acf2;
+  --chart-level-2: #8b74e6;
+  --chart-level-3: #5d43cf;
+  --chart-level-4: #33208f;
+  --chart-track: #f1f0f6;
+
   /* --- Feedback / analytics ------------------------------------------- */
   --positive: #22c55e;
   --negative: #ef4444;

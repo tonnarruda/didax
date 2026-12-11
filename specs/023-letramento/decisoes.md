@@ -327,3 +327,47 @@ continua como está até a nova ficar pronta; quando a escola tem a flag ligada,
     propostas ENEM ainda não aplicadas.
   - Correção ENEM (manual e revisão da IA): cada nível mostra os pontos ("Nível 3 · 120 pontos") e o total muda na hora
     (0 a 1.000, "estimativa DIDAX, não é a nota oficial do Inep"). A nota que vale continua sendo a do servidor.
+
+## D-21 · Visão geral da coordenação e da direção (11/12/2026)
+
+- **Contexto:** a coordenação e a direção entravam no Letramento pelas telas do professor, só de leitura, e
+  precisavam abrir turma por turma para achar problema. O PRD (Área 4) pede a visão da escola.
+- **Decisão:**
+  - Seção "Visão geral", a primeira do Letramento para coordenação e direção (`/coordenador|diretor/letramento/visao-geral`,
+    onde o índice do Letramento cai para a gestão). Professor e aluno não a veem.
+  - "Precisa de atenção agora", com quatro listas e prazos fixos: alunos sinalizados sem intervenção aberta (planejada
+    ou em andamento); redações sem correção há mais de 7 dias (inclui a correção da IA ainda não publicada), agrupadas
+    por atividade, não por professor; intervenções paradas há mais de 21 dias; turmas sem atividade aplicada (escrita
+    ou leitura) há mais de 30 dias.
+  - "Como estão aprendendo": uma linha por turma com os indicadores da Evolução (mesma conta, `classIndicators`),
+    com link para a Evolução da turma (`?turma=`). "Dificuldades que se repetem": por série, os dois critérios de
+    escrita mais fracos e a competência ENEM mais fraca.
+  - Filtro por série no navegador. Rota `GET /v1/literacy/management`, só para quem vê a escola inteira
+    (`ScopeOf(View) == Tenant`); professor recebe 403.
+- **Por quê:** o que a coordenação faz com o painel é agir (cobrar correção, abrir intervenção, falar com o
+  professor da turma parada); por isso a atenção vem antes dos indicadores, e a redação parada aparece por atividade,
+  para não virar ranking de professor.
+- **Alternativas descartadas:** cartões de KPI no topo (média da escola) — não dizem o que fazer; ranking de
+  professores — fora do PRD e de efeito ruim na escola.
+- **Consequências:** a tabela usa o último resultado de cada aluno, venha da turma que vier (como a Evolução), e a
+  "turma sem atividade" conta só as atividades aplicadas nela; um aluno em duas turmas pode ter avaliação numa turma
+  "sem atividade aplicada". Coordenação com recorte por turmas (`Scope`) recebe 403 até o recorte existir (ver tasks).
+- **Revisão (11/12/2026), visão mais estratégica:** a página abre com "Como a escola está", em gráficos:
+  - nível de escrita por turma, em barras 100% empilhadas (escala de um tom, tokens `--chart-level-1..4`), com
+    "% adequado ou acima" e quantos alunos entraram na conta. Turma com menos de 5 alunos avaliados não vira barra:
+    vai para "Poucos dados", com o número;
+  - competências ENEM por série (0 a 200), cor única, a mais fraca escrita, não colorida. A média da série passou a
+    ser por aluno (antes era média das médias das turmas).
+  Depois vêm a atenção e as dificuldades na escrita; a tabela por turma fica recolhida em "Números por turma"
+  (é também a versão em texto dos gráficos). API: `levels` e `enem_students` por turma, `enem_students` por série.
+- **Revisão (11/12/2026), só a Visão geral:** coordenação e direção veem no Letramento apenas a Visão geral, sem a
+  barra de seções (Produção Textual, Fluência Leitora, Redação ENEM e Evolução saem para elas; substitui a parte de
+  navegação da LF-12). Os links do painel (turma → Evolução da turma, aluno sinalizado → perfil, redação parada →
+  atividade) continuam abrindo, só leitura, com "← Visão geral" no topo. As rotas não foram bloqueadas: endereço
+  antigo ou notificação ainda abre a tela.
+- **Revisão (11/12/2026), experiência da gestão:** a página abre com três números, no padrão da Gestão (`rp-kpi`):
+  alunos com avaliação (em destaque quando abaixo de 50%, porque aí os números falam de poucos alunos), escrita
+  adequada ou acima e média ENEM. Abaixo de 5 alunos, o número vira "—" com "poucos dados". Depois vem a atenção
+  (só os cartões com algo a fazer; o que está em dia vira uma linha; turmas paradas em lista curta, sem repetir o
+  motivo), depois os gráficos. Competências ENEM em abas por série (abre na que tem mais alunos corrigidos). O
+  filtro de série passou a ser o `FilterSelect` da Gestão.

@@ -178,5 +178,7 @@ export const studentProgress = (studentId = 'me', signal) => request(`${base}/st
 export const classProgress = (classId, signal) => request(`${base}/classes/${enc(classId)}/progress`, { signal })
 export const classInterventions = (classId, signal) => request(`${base}/classes/${enc(classId)}/interventions`, { signal })
 export const literacyOverview = (signal) => request(`${base}/overview`, { signal })
+/** Painel da coordenação e da direção (PRD §3.3, §12.3). */
+export const literacyManagement = (signal) => request(`${base}/management`, { signal })
 export const createIntervention = (body) => request(`${base}/interventions`, { method: 'POST', body })
 export const updateIntervention = (id, body) => request(`${base}/interventions/${enc(id)}`, { method: 'PATCH', body })

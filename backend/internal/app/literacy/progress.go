@@ -244,6 +244,7 @@ func (s *Service) classIndicators(ctx context.Context, tenantID string, c *class
 	if readers > 0 {
 		ind.ReadingAvgWCPM, ind.ReadingAvgAccuracy = round1(wcpmSum/float64(readers)), round2(accSum/float64(readers))
 	}
+	ind.EnemCount = enemCount
 	if enemCount > 0 {
 		for k, v := range enemSum {
 			ind.EnemAvg[k] = round1(v / float64(enemCount))

@@ -4,6 +4,7 @@ import (
 	"net/http"
 	"time"
 
+	appliteracy "github.com/tonnarruda/didax/backend/internal/app/literacy"
 	"github.com/tonnarruda/didax/backend/internal/domain/lessonplan"
 	lit "github.com/tonnarruda/didax/backend/internal/domain/literacy"
 )
@@ -225,4 +226,44 @@ func (s *Server) updateLiteracyIntervention(w http.ResponseWriter, r *http.Reque
 		return
 	}
 	writeJSON(w, http.StatusOK, toLitInterventionJSON(i))
+}
+
+// literacyManagement: painel da coordenação e da direção (PRD §3.3, §12.3).
+func (s *Server) literacyManagement(w http.ResponseWriter, r *http.Request) {
+	m, err := s.literacy.ManagementOverview(r.Context(), actorFrom(r.Context()))
+	if err != nil {
+		s.writeError(w, r, err)
+		return
+	}
+	flagged := make([]map[string]any, 0, len(m.Flagged))
+	for _, f := range m.Flagged {
+		flagged = append(flagged, map[string]any{"student_id": f.StudentID, "name": f.Name, "class_id": f.ClassID, "class_name": f.ClassName, "reasons": nonNilStrings(f.Reasons)})
+	}
+	stalled := make([]map[string]any, 0, len(m.Stalled))
+	for _, st := range m.Stalled {
+		stalled = append(stalled, map[string]any{"activity_id": st.ActivityID, "title": st.Title, "class_names": nonNilStrings(st.ClassNames), "count": st.Count,
+			"oldest_days": st.OldestDays, "enem": st.ENEM})
+	}
+	interv := make([]map[string]any, 0, len(m.Interventions))
+	for _, iv := range m.Interventions {
+		interv = append(interv, map[string]any{"id": iv.ID, "student_name": iv.StudentName, "class_name": iv.ClassName, "skill": iv.Skill, "status": string(iv.Status), "days": iv.Days})
+	}
+	idle := make([]map[string]any, 0, len(m.Idle))
+	for _, ic := range m.Idle {
+		idle = append(idle, map[string]any{"class_id": ic.ClassID, "name": ic.Name, "grade": ic.Grade, "last_activity_at": ic.LastActivity})
+	}
+	classes := make([]map[string]any, 0, len(m.Classes))
+	for _, c := range m.Classes {
+		classes = append(classes, map[string]any{"class_id": c.ClassID, "name": c.Name, "grade": c.Grade, "stage": string(c.Stage), "students": c.Students,
+			"participating": c.Participating, "needs_attention": c.NeedsAttention, "writing_level": c.WritingLevel, "levels": c.Levels, "enem_students": c.EnemCount, "avg_wcpm": c.AvgWCPM,
+			"enem_avg": c.EnemAvg, "weakest": c.Weakest})
+	}
+	diffs := make([]map[string]any, 0, len(m.Difficulties))
+	for _, d := range m.Difficulties {
+		diffs = append(diffs, map[string]any{"grade": string(d.Grade), "classes": d.Classes, "writing": nonNilStrings(d.Writing), "enem_weakest": d.EnemWeakest,
+			"enem_averages": d.EnemAverages, "enem_students": d.EnemStudents})
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"flagged": flagged, "stalled": stalled, "interventions": interv, "idle_classes": idle,
+		"classes": classes, "difficulties": diffs, "thresholds": map[string]int{"stalled_days": int(appliteracy.StalledAfter.Hours() / 24),
+			"intervention_days": int(appliteracy.StaleInterventionAfter.Hours() / 24), "idle_days": int(appliteracy.IdleClassAfter.Hours() / 24)}})
 }

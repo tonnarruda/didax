@@ -207,6 +207,7 @@ de front, a `frontend/src/`. Estimativas em dias de desenvolvimento.
 - [x] Mock local da IA (`cmd/mock-anthropic`)
 - [x] D-19 · Correção com IA ou manual, escolhida no "Corrigir"; IA falhou → professor corrige
 - [ ] Conferir se `fluency_attempts` está vazia em produção; se estiver, remover `LegacyReading` e o store `fluency-audio` (D-15)
-- [ ] Recorte da coordenação por turmas (`Scope`) na visão da escola
+- [x] Visão geral da coordenação e da direção (D-21): atenção agora, indicadores por turma, dificuldades por série
+- [ ] Recorte da coordenação por turmas (`Scope`) na visão da escola (hoje a Visão geral exige a escola inteira e devolve 403 a quem tem recorte)
 - [ ] Medir a visão da escola numa escola grande (D-13) antes de liberar para a rede
 - [ ] Recusa de recomendação gravada (hoje vale só na tela)
