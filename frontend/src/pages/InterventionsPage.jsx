@@ -9,11 +9,13 @@ import { Tag } from '../components/planEditor/PlanEditorParts.jsx'
 import { Tabs } from '../components/Tabs.jsx'
 import { Banner, FilterSelect, Spinner } from '../components/ui.jsx'
 import { useAsync } from '../hooks/useAsync.js'
+import { useAuth } from '../hooks/useAuth.jsx'
 import { useModules } from '../hooks/useModules.js'
 import { usePagination } from '../hooks/usePagination.js'
 import { useRole } from '../hooks/useRole.jsx'
 import { interventionDates, interventionStatus, mergeInterventions, nextStep, resultCount, resultLine, tagTone } from '../lib/interventions.js'
 import { INTERVENTION_STATUS_LABEL, studentsLabel } from '../lib/literacy.js'
+import { letramentoOn } from '../lib/modules.js'
 import './ModulePages.css'
 import './PlanEditorPage.css'
 import './PlansListPage.css'
@@ -52,7 +54,10 @@ export default function InterventionsPage() {
   const origin = params.get('origem') ?? ''
   const { hasModule } = useModules()
   const withDiag = hasModule('engajamento')
-  const withLit = hasModule('fluencia')
+  const { user } = useAuth()
+  // Letramento: módulo contratado e flag da escola ligada (SPEC-023 D-07),
+  // como o menu. Só o módulo deixava o atalho e o filtro com a flag desligada.
+  const withLit = letramentoOn(user)
   const set = (k, v) => {
     const next = new URLSearchParams(params)
     if (v) next.set(k, v)

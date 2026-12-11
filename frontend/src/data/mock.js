@@ -1,3 +1,4 @@
+import { interventionsOn } from '../lib/modules.js'
 import {
   IconAssessment,
   IconBrain,
@@ -62,7 +63,7 @@ export const menu = [
   { id: 'diagnostico', to: '/diagnostico', label: 'Diagnóstico', Icon: IconTarget, module: 'engajamento' },
   // Gestão (F4-05): no menu do professor, só a administração.
   { id: 'gestao', to: '/gestao', label: 'Gestão', Icon: IconReports, roles: ['administrador'] },
-  { id: 'intervencoes', to: '/intervencoes', label: 'Intervenções', Icon: IconTrendUp, module: ['engajamento', 'fluencia'] },
+  { id: 'intervencoes', to: '/intervencoes', label: 'Intervenções', Icon: IconTrendUp, when: interventionsOn },
   { id: 'biblioteca', to: '/biblioteca', label: 'Biblioteca', Icon: IconLibrary },
   { id: 'calendario', to: '/calendario', label: 'Calendário', Icon: IconCalendar },
   // Só a direção (administrador) vê no menu do professor (F0-06).
@@ -82,7 +83,7 @@ export const coordinatorMenu = [
   { id: 'relatorios', to: '/coordenador/relatorios', label: 'Relatórios', Icon: IconReports },
   { id: 'diagnostico', to: '/coordenador/diagnostico', label: 'Diagnóstico', Icon: IconTarget, module: 'engajamento' },
   { id: 'gestao', to: '/coordenador/gestao', label: 'Gestão', Icon: IconReports },
-  { id: 'intervencoes', to: '/coordenador/intervencoes', label: 'Intervenções', Icon: IconTrendUp, module: ['engajamento', 'fluencia'] },
+  { id: 'intervencoes', to: '/coordenador/intervencoes', label: 'Intervenções', Icon: IconTrendUp, when: interventionsOn },
   { id: 'biblioteca', to: '/coordenador/biblioteca', label: 'Biblioteca', Icon: IconLibrary },
   { id: 'calendario', to: '/coordenador/calendario', label: 'Calendário', Icon: IconCalendar },
   { id: 'historico', to: '/coordenador/historico', label: 'Histórico', Icon: IconHistory },
@@ -99,7 +100,7 @@ export const directorMenu = [
   { id: 'relatorios', to: '/diretor/relatorios', label: 'Relatórios', Icon: IconReports },
   { id: 'diagnostico', to: '/diretor/diagnostico', label: 'Diagnóstico', Icon: IconTarget, module: 'engajamento' },
   { id: 'gestao', to: '/diretor/gestao', label: 'Gestão', Icon: IconReports },
-  { id: 'intervencoes', to: '/diretor/intervencoes', label: 'Intervenções', Icon: IconTrendUp, module: ['engajamento', 'fluencia'] },
+  { id: 'intervencoes', to: '/diretor/intervencoes', label: 'Intervenções', Icon: IconTrendUp, when: interventionsOn },
   { id: 'calendario', to: '/diretor/calendario', label: 'Calendário', Icon: IconCalendar },
   { id: 'historico', to: '/diretor/historico', label: 'Histórico', Icon: IconHistory },
   { id: 'configuracoes', to: '/diretor/configuracoes', label: 'Configurações', Icon: IconSettings },

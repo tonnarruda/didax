@@ -54,7 +54,8 @@ export function AuthProvider({ children }) {
       const me = await fetchMe()
       const current = getUser()
       if (!current || !Array.isArray(me?.modules)) return
-      const next = { ...current, modules: me.modules }
+      // As feature flags vêm junto: flag desligada no backoffice some sem novo login.
+      const next = { ...current, modules: me.modules, ...(Array.isArray(me.features) && { features: me.features }) }
       setSession(getAccessToken(), next)
       setUser(next)
     } catch {

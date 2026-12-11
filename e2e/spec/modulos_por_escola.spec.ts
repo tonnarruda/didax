@@ -59,9 +59,10 @@ describe('Módulos por escola · Engajamento (SPEC-022 PR 5)', () => {
 
     await expect(page.getByRole('button', { name: /Criar slides/ })).toHaveCount(0)
     await expect(page.getByRole('button', { name: /Criar plano de aula/ })).toBeVisible()
-    // Diagnóstico é do Engajamento (MD-03). Intervenções aparece porque a escola
-    // tem o Letramento: a tela junta as intervenções dos dois módulos.
-    await actor.attemptsTo(Modules.doesNotSeeMenuItem('Diagnóstico'), Modules.seesMenuItem('Intervenções'))
+    // Diagnóstico é do Engajamento (MD-03). Intervenções junta Diagnóstico e
+    // Letramento, mas o Letramento só vale com a flag da escola (SPEC-023 D-07):
+    // sem ela, o módulo contratado sozinho não mostra a tela.
+    await actor.attemptsTo(Modules.doesNotSeeMenuItem('Diagnóstico'), Modules.doesNotSeeMenuItem('Intervenções'))
 
     await openPlanMaterialsTab(page, plan.id)
     await expect(page.getByRole('button', { name: 'Gerar lista de materiais' }).first()).toBeVisible()
@@ -98,6 +99,16 @@ describe('Módulos por escola · Engajamento (SPEC-022 PR 5)', () => {
     await page.getByLabel('Apelido').fill('Bia')
     await page.getByRole('button', { name: 'Entrar', exact: true }).click()
     await expect(page.getByRole('alert')).toHaveText('O quiz ao vivo não está disponível para esta escola.')
+  })
+  it('sem Engajamento, com Letramento e a flag da escola ligada: Intervenções volta ao menu (controle)', async ({ actor, page }) => {
+    const api = new DidaxApi()
+    api.setModules(NO_ENGAGEMENT)
+    api.setFeatures(['literacy_writing'])
+    api.seedSession('ana@escola.didax')
+    await api.install(page)
+    await actor.attemptsTo(Authenticate.asProfessorSeeded())
+
+    await actor.attemptsTo(Modules.doesNotSeeMenuItem('Diagnóstico'), Modules.seesMenuItem('Intervenções'))
   })
 })
 

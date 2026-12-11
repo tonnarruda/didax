@@ -1,5 +1,6 @@
 import { Link } from 'react-router-dom'
 
+import { useAuth } from '../hooks/useAuth.jsx'
 import { useModules } from '../hooks/useModules.js'
 import { useRole } from '../hooks/useRole.jsx'
 import { MODULE_DISABLED_MESSAGE } from '../lib/modules.js'
@@ -11,9 +12,11 @@ import '../pages/ModulePages.css'
  * que o recurso não é do plano da escola, sem texto de venda. O bloqueio de
  * verdade é do backend; isto evita uma tela cheia de erros.
  */
-export default function RequireModule({ module, children }) {
+export default function RequireModule({ module, when, children }) {
   const { hasModule } = useModules()
-  if (hasModule(module)) return children
+  const { user } = useAuth()
+  // `when`: regra além do módulo (ex.: interventionsOn, módulo + flag).
+  if (when ? when(user) : hasModule(module)) return children
   return <ModuleUnavailablePage />
 }
 

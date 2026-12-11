@@ -37,6 +37,8 @@ export type MockState = {
   live: LiveState
   /** SPEC-022: módulos ligados na escola da sessão; o padrão é todos. */
   modules: string[]
+  /** SPEC-023 D-07: feature flags da escola na sessão; o padrão é nenhuma, como no backend. */
+  features: string[]
   /** SPEC-022 MD-16: escola suspensa recebe 403 em toda rota autenticada. */
   suspended: boolean
 }
@@ -45,7 +47,7 @@ export type MockState = {
 export const ALL_MODULES = ['engajamento', 'familia', 'vida_escolar', 'fluencia']
 
 function sessionUser(state: MockState, user: User) {
-  return { ...user, modules: [...state.modules] }
+  return { ...user, modules: [...state.modules], features: [...state.features] }
 }
 
 export function json(status: number, payload: unknown): JsonResult {

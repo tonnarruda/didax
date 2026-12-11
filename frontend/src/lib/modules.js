@@ -26,9 +26,13 @@ export function hasModule(user, module) {
   return Array.isArray(module) ? module.some((m) => mods.includes(m)) : mods.includes(module)
 }
 
-/** Itens de menu visíveis: item com `module` só aparece com o módulo ligado (MD-32). */
+/**
+ * Itens de menu visíveis: item com `module` só aparece com o módulo ligado
+ * (MD-32); item com `when`, só se a regra valer para a sessão (tela que
+ * depende de módulo e feature flag, como Intervenções).
+ */
 export function filterByModule(items, user) {
-  return items.filter((item) => !item.module || hasModule(user, item.module))
+  return items.filter((item) => (!item.module || hasModule(user, item.module)) && (!item.when || item.when(user)))
 }
 
 /** Releitura de /me quando a aba volta depois de tanto tempo parada (MD-31). */
@@ -61,4 +65,20 @@ export const Feature = { literacyWriting: 'literacy_writing' }
 export function hasFeature(user, feature) {
   const list = user?.features
   return Array.isArray(list) && list.includes(feature)
+}
+
+/**
+ * O Letramento vale para a sessão? Módulo contratado e flag da escola ligada
+ * no backoffice (SPEC-023 D-07, D-11): sem a flag, nada do Letramento aparece.
+ */
+export function letramentoOn(user) {
+  return hasModule(user, Module.fluencia) && hasFeature(user, Feature.literacyWriting)
+}
+
+/**
+ * Intervenções servem ao Diagnóstico (Engajamento) e ao Letramento: a tela
+ * existe se qualquer um dos dois vale. Só o módulo `fluencia` não basta.
+ */
+export function interventionsOn(user) {
+  return hasModule(user, Module.engajamento) || letramentoOn(user)
 }

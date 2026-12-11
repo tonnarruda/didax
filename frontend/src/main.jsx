@@ -58,6 +58,7 @@ import PlayPage from './pages/PlayPage.jsx'
 
 import { ConfirmProvider } from './components/Confirm.jsx'
 import RequireModule from './components/RequireModule.jsx'
+import { interventionsOn } from './lib/modules.js'
 import RequireFeature from './components/RequireFeature.jsx'
 import { AuthProvider } from './hooks/useAuth.jsx'
 
@@ -149,8 +150,8 @@ const professorRoutes = [
   { path: 'relatorios', element: <ReportsPage /> },
   { path: 'diagnostico', element: <RequireModule module="engajamento"><DiagnosisPage /></RequireModule> },
   { path: 'gestao', element: <ManagementPage /> },
-  { path: 'intervencoes', element: <RequireModule module={['engajamento', 'fluencia']}><InterventionsPage /></RequireModule> },
-  { path: 'intervencoes/letramento/:id', element: <RequireModule module="fluencia"><LiteracyInterventionPage /></RequireModule> },
+  { path: 'intervencoes', element: <RequireModule when={interventionsOn}><InterventionsPage /></RequireModule> },
+  { path: 'intervencoes/letramento/:id', element: gateLetramento(<LiteracyInterventionPage />) },
   { path: 'intervencoes/:id', element: <RequireModule module="engajamento"><InterventionPage /></RequireModule> },
   { path: 'biblioteca', element: <LibraryPage /> },
   { path: 'calendario', element: <CalendarPage /> },
@@ -177,8 +178,8 @@ const coordinatorRoutes = [
   { path: 'relatorios', element: <ReportsPage /> },
   { path: 'diagnostico', element: <RequireModule module="engajamento"><DiagnosisPage /></RequireModule> },
   { path: 'gestao', element: <ManagementPage /> },
-  { path: 'intervencoes', element: <RequireModule module={['engajamento', 'fluencia']}><InterventionsPage /></RequireModule> },
-  { path: 'intervencoes/letramento/:id', element: <RequireModule module="fluencia"><LiteracyInterventionPage /></RequireModule> },
+  { path: 'intervencoes', element: <RequireModule when={interventionsOn}><InterventionsPage /></RequireModule> },
+  { path: 'intervencoes/letramento/:id', element: gateLetramento(<LiteracyInterventionPage />) },
   { path: 'intervencoes/:id', element: <RequireModule module="engajamento"><InterventionPage /></RequireModule> },
   { path: 'biblioteca', element: <LibraryPage /> },
   { path: 'calendario', element: <CalendarPage /> },
@@ -204,8 +205,8 @@ const directorRoutes = [
   { path: 'relatorios', element: <ReportsPage /> },
   { path: 'diagnostico', element: <RequireModule module="engajamento"><DiagnosisPage /></RequireModule> },
   { path: 'gestao', element: <ManagementPage /> },
-  { path: 'intervencoes', element: <RequireModule module={['engajamento', 'fluencia']}><InterventionsPage /></RequireModule> },
-  { path: 'intervencoes/letramento/:id', element: <RequireModule module="fluencia"><LiteracyInterventionPage /></RequireModule> },
+  { path: 'intervencoes', element: <RequireModule when={interventionsOn}><InterventionsPage /></RequireModule> },
+  { path: 'intervencoes/letramento/:id', element: gateLetramento(<LiteracyInterventionPage />) },
   { path: 'intervencoes/:id', element: <RequireModule module="engajamento"><InterventionPage /></RequireModule> },
   { path: 'calendario', element: <CalendarPage /> },
   { path: 'historico', element: <HistoryPage /> },
