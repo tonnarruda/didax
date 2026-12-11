@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 
-import { filterByModule, hasModule, livePlayErrorMessage, modulesStale, MODULES_STALE_MS } from './modules.js'
+import { Feature, filterByModule, hasFeature, hasModule, livePlayErrorMessage, modulesStale, MODULES_STALE_MS } from './modules.js'
 
 test('módulos: sessão sem o campo vale todos; [] é só o Essencial', () => {
   assert.equal(hasModule(null, 'fluencia'), true)
@@ -32,4 +32,11 @@ test('módulos: jogador de escola sem Engajamento recebe texto próprio, sem "su
   assert.equal(livePlayErrorMessage({ code: 'module_disabled', userMessage: 'Este recurso não faz parte do plano da sua escola.' }), 'O quiz ao vivo não está disponível para esta escola.')
   assert.equal(livePlayErrorMessage({ code: 'not_found', userMessage: 'Sala não encontrada.' }), 'Sala não encontrada.')
   assert.equal(livePlayErrorMessage(undefined), 'Não foi possível entrar na partida.')
+})
+
+test('hasFeature: só com a flag na sessão; sem o campo, desligada (SPEC-023 D-07)', () => {
+  assert.equal(hasFeature({ features: ['literacy_writing'] }, Feature.literacyWriting), true)
+  assert.equal(hasFeature({ features: [] }, Feature.literacyWriting), false)
+  assert.equal(hasFeature({ modules: ['fluencia'] }, Feature.literacyWriting), false)
+  assert.equal(hasFeature(null, Feature.literacyWriting), false)
 })

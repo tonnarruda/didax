@@ -1,0 +1,155 @@
+import { ApiError, ErrorCode, apiURL, authFetch, identityHeaders, request } from './client.js'
+
+// Letramento · Produção Textual (SPEC-023). Rotas sob /v1/literacy.
+const base = '/literacy'
+const enc = encodeURIComponent
+
+// Rubricas versionadas (Entrega B).
+export const listRubrics = (filters = {}, signal) => request(`${base}/rubrics`, { query: filters, signal })
+export const getRubric = (id, signal) => request(`${base}/rubrics/${enc(id)}`, { signal })
+export const createRubric = (body) => request(`${base}/rubrics`, { method: 'POST', body })
+export const newRubricVersion = (id, body) => request(`${base}/rubrics/${enc(id)}/versions`, { method: 'POST', body })
+export const duplicateRubric = (id) => request(`${base}/rubrics/${enc(id)}/duplicate`, { method: 'POST' })
+
+// Propostas (Entrega C).
+const prompts = `${base}/writing/prompts`
+export const listPrompts = (filters = {}, signal) => request(prompts, { query: filters, signal })
+export const getPrompt = (id, signal) => request(`${prompts}/${enc(id)}`, { signal })
+export const createPrompt = (body) => request(prompts, { method: 'POST', body })
+export const updatePrompt = (id, body) => request(`${prompts}/${enc(id)}`, { method: 'PUT', body })
+export const approvePrompt = (id) => request(`${prompts}/${enc(id)}/approve`, { method: 'POST' })
+export const copyPrompt = (id) => request(`${prompts}/${enc(id)}/copy`, { method: 'POST' })
+export const archivePrompt = (id) => request(`${prompts}/${enc(id)}/archive`, { method: 'POST' })
+export const generatePrompt = (body) => request(`${prompts}/generate`, { method: 'POST', body })
+
+// Atividades (Entrega D).
+const activities = `${base}/activities`
+export const listActivities = (filters = {}, signal) => request(activities, { query: filters, signal })
+export const getActivity = (id, signal) => request(`${activities}/${enc(id)}`, { signal })
+export const createActivity = (body) => request(activities, { method: 'POST', body })
+export const publishActivity = (id) => request(`${activities}/${enc(id)}/publish`, { method: 'POST' })
+export const closeActivity = (id) => request(`${activities}/${enc(id)}/close`, { method: 'POST' })
+
+// Produções (Entregas E, F, J).
+const subs = `${base}/writing/submissions`
+export const openSubmission = (activityId) => request(subs, { method: 'POST', body: { activity_id: activityId } })
+export const listSubmissions = (filters = {}, signal) => request(subs, { query: filters, signal })
+export const getSubmission = (id, signal) => request(`${subs}/${enc(id)}`, { signal })
+export const saveDraft = (id, content, expectedVersion) =>
+  request(`${subs}/${enc(id)}/draft`, { method: 'PUT', body: { content, expected_version: expectedVersion } })
+export const submitSubmission = (id) => request(`${subs}/${enc(id)}/submit`, { method: 'POST' })
+export const startRewrite = (id) => request(`${subs}/${enc(id)}/rewrite`, { method: 'POST' })
+export const retrySubmission = (id) => request(`${subs}/${enc(id)}/retry`, { method: 'POST' })
+
+// Correções (Entregas H, I).
+const results = `${base}/assessments`
+export const pendingReviews = (signal) => request(`${results}/pending`, { signal })
+export const getResult = (id, signal) => request(`${results}/${enc(id)}`, { signal })
+export const reviewResult = (id, body) => request(`${results}/${enc(id)}/review`, { method: 'POST', body })
+export const publishResult = (id) => request(`${results}/${enc(id)}/publish`, { method: 'POST' })
+export const reviseResult = (id, body) => request(`${results}/${enc(id)}/revise`, { method: 'POST', body })
+export const publishBatch = (ids) => request(`${results}/publish`, { method: 'POST', body: { ids } })
+
+// Manuscrito (Entrega F).
+async function errorFrom(response) {
+  let body = null
+  try {
+    body = await response.json()
+  } catch {
+    body = null
+  }
+  const e = body?.error
+  return new ApiError({
+    code: e?.code ?? ErrorCode.internal,
+    message: e?.message ?? `HTTP ${response.status}`,
+    retryable: e?.retryable ?? response.status >= 500,
+    details: e?.details ?? [],
+    status: response.status,
+  })
+}
+
+/** Envia as fotos (ou o PDF) da redação manuscrita. */
+export async function uploadHandwriting(id, files) {
+  const form = new FormData()
+  for (const f of files) form.append('files', f, f.name)
+  const url = new URL(apiURL(`${subs}/${enc(id)}/upload`), window.location.origin)
+  let response
+  try {
+    response = await authFetch(url, { method: 'POST', headers: { ...identityHeaders() }, credentials: 'include', body: form })
+  } catch {
+    throw new ApiError({ code: ErrorCode.offline, message: 'falha de rede', retryable: true, status: 0 })
+  }
+  if (!response.ok) throw await errorFrom(response)
+  return response.json()
+}
+
+/** URL local (blob:) de uma página do manuscrito, para mostrar na tela. */
+export async function handwritingPageURL(id, n) {
+  const url = new URL(apiURL(`${subs}/${enc(id)}/files/${n}`), window.location.origin)
+  const response = await authFetch(url, { headers: { ...identityHeaders() }, credentials: 'include' })
+  if (!response.ok) throw await errorFrom(response)
+  return URL.createObjectURL(await response.blob())
+}
+
+export const validateTranscription = (id, content) =>
+  request(`${subs}/${enc(id)}/validate-transcription`, { method: 'POST', body: { content } })
+export const teacherOpenSubmission = (activityId, studentId) =>
+  request(`${activities}/${enc(activityId)}/students/${enc(studentId)}/submission`, { method: 'POST' })
+
+// Redação ENEM (Fase 2).
+const enem = `${base}/enem`
+export const listTopics = (filters = {}, signal) => request(`${enem}/topics`, { query: filters, signal })
+export const createTopic = (body) => request(`${enem}/topics`, { method: 'POST', body })
+export const useTopic = (id, grade) => request(`${enem}/topics/${enc(id)}/use`, { method: 'POST', body: { grade } })
+export const enemProgress = (studentId = 'me', signal) => request(`${enem}/students/${enc(studentId)}/progress`, { signal })
+export const enemTrack = (signal) => request(`${enem}/track`, { signal })
+
+// Fluência Leitora (Fase 3).
+const reading = `${base}/reading`
+export const listReadingTexts = (filters = {}, signal) => request(`${reading}/texts`, { query: filters, signal })
+export const createReadingText = (body) => request(`${reading}/texts`, { method: 'POST', body })
+export const createReadingActivity = (body) => request(`${reading}/activities`, { method: 'POST', body })
+export const listReadingActivities = (signal) => request(`${reading}/activities`, { signal })
+export const getReadingActivity = (id, signal) => request(`${reading}/activities/${enc(id)}`, { signal })
+export const listReadingAttempts = (id, signal) => request(`${reading}/activities/${enc(id)}/attempts`, { signal })
+export const openReadingAttempt = (activityId) => request(`${reading}/attempts`, { method: 'POST', body: { activity_id: activityId } })
+export const getReadingAttempt = (id, signal) => request(`${reading}/attempts/${enc(id)}`, { signal })
+export const answerReading = (id, answers) => request(`${reading}/attempts/${enc(id)}/answers`, { method: 'POST', body: { answers } })
+export const submitReading = (id) => request(`${reading}/attempts/${enc(id)}/submit`, { method: 'POST' })
+export const adjustReading = (id, body) => request(`${reading}/attempts/${enc(id)}/adjust`, { method: 'POST', body })
+export const confirmReadingProfile = (id, profile) => request(`${reading}/attempts/${enc(id)}/profile`, { method: 'POST', body: { profile } })
+export const publishReading = (id) => request(`${reading}/attempts/${enc(id)}/publish`, { method: 'POST' })
+export const readingHistory = (studentId = 'me', signal) => request(`${reading}/students/${enc(studentId)}/history`, { signal })
+
+/** Envia a gravação de uma parte da leitura. */
+export async function uploadReadingAudio(id, part, blob, seconds) {
+  const form = new FormData()
+  form.append('audio', blob, `leitura-${part}.webm`)
+  form.append('part', part)
+  form.append('duration', String(seconds))
+  const url = new URL(apiURL(`${reading}/attempts/${enc(id)}/audio`), window.location.origin)
+  let response
+  try {
+    response = await authFetch(url, { method: 'POST', headers: { ...identityHeaders() }, credentials: 'include', body: form })
+  } catch {
+    throw new ApiError({ code: ErrorCode.offline, message: 'falha de rede', retryable: true, status: 0 })
+  }
+  if (!response.ok) throw await errorFrom(response)
+  return response.json()
+}
+
+/** URL local (blob:) da gravação de uma parte. */
+export async function readingAudioURL(id, part) {
+  const url = new URL(apiURL(`${reading}/attempts/${enc(id)}/audio/${enc(part)}`), window.location.origin)
+  const response = await authFetch(url, { headers: { ...identityHeaders() }, credentials: 'include' })
+  if (!response.ok) throw await errorFrom(response)
+  return URL.createObjectURL(await response.blob())
+}
+
+// Evolução e intervenções (SPEC-023 Fase 4, PRD §15.6).
+export const studentProgress = (studentId = 'me', signal) => request(`${base}/students/${enc(studentId)}/progress`, { signal })
+export const classProgress = (classId, signal) => request(`${base}/classes/${enc(classId)}/progress`, { signal })
+export const classInterventions = (classId, signal) => request(`${base}/classes/${enc(classId)}/interventions`, { signal })
+export const literacyOverview = (signal) => request(`${base}/overview`, { signal })
+export const createIntervention = (body) => request(`${base}/interventions`, { method: 'POST', body })
+export const updateIntervention = (id, body) => request(`${base}/interventions/${enc(id)}`, { method: 'PATCH', body })

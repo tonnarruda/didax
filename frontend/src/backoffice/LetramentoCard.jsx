@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useId, useState } from 'react'
 
 import LetramentoTeachers from '../components/LetramentoTeachers.jsx'
-import { getSchoolLetramento, setSchoolFluencyLimit, setSchoolLetramentoTeachers } from './api.js'
+import { getSchoolLetramento, getSchoolLiteracyAgreement, setSchoolFluencyLimit, setSchoolLetramentoTeachers, setSchoolLiteracyWriting } from './api.js'
+import { agreementSummary } from './format.js'
 import { useConfirm } from './Confirm.jsx'
 
 /**
@@ -69,6 +70,38 @@ export default function LetramentoCard({ schoolId }) {
     }
   }
 
+  // Feature flag da Produção Textual (SPEC-023 D-07): respeita o contrato,
+  // então só liga com o Letramento na escola.
+  const toggleWriting = async (on) => {
+    // Desligar tira o módulo da escola inteira na hora: confirma nos dois sentidos.
+    const ok = await confirm(
+      on
+        ? {
+            title: 'Liberar o Letramento para esta escola?',
+            message: 'Professores, alunos, coordenação e direção passam a ver o item Letramento (Produção Textual, Fluência Leitora, Redação ENEM e Evolução) na próxima vez que abrirem o app.',
+            confirmLabel: 'Liberar',
+          }
+        : {
+            title: 'Desligar o Letramento desta escola?',
+            message: 'O item Letramento some do menu de todos na escola e as rotas passam a recusar acesso. Nada é apagado: ao religar, propostas, produções, correções e intervenções voltam como estavam.',
+            confirmLabel: 'Desligar',
+            tone: 'danger',
+          },
+    )
+    if (!ok) return
+    setBusy(true)
+    setError('')
+    setNotice('')
+    try {
+      apply(await setSchoolLiteracyWriting(schoolId, on))
+      setNotice(on ? 'Letramento liberado.' : 'Letramento desligado.')
+    } catch (err) {
+      setError(err.message)
+    } finally {
+      setBusy(false)
+    }
+  }
+
   const summary =
     view.limit === 0
       ? 'Todos os professores da escola têm o Letramento.'
@@ -90,6 +123,22 @@ export default function LetramentoCard({ schoolId }) {
           {notice}
         </p>
       )}
+      <div className="bo-letr__row">
+        <label className="bo-letr__flag" htmlFor={`${uid}-writing`}>
+          <input
+            id={`${uid}-writing`}
+            type="checkbox"
+            checked={Boolean(view.writing_enabled)}
+            disabled={busy || (!view.enabled && !view.writing_enabled)}
+            onChange={(e) => toggleWriting(e.target.checked)}
+            aria-describedby={`${uid}-writing-note`}
+          />
+          <span>Letramento liberado</span>
+        </label>
+        <span id={`${uid}-writing-note`} className="field__hint">
+          {view.enabled ? 'Feature flag desta escola: liga quando a escola estiver pronta para usar.' : 'Ligue o módulo Letramento da escola antes de liberar.'}
+        </span>
+      </div>
       <form className="bo-letr__row" onSubmit={submit} noValidate>
         <div className={`field${valid ? '' : ' field--error'}`}>
           <label className="field__label" htmlFor={`${uid}-limit`}>
@@ -112,7 +161,29 @@ export default function LetramentoCard({ schoolId }) {
           </button>
         )}
       </div>
+      {view.writing_enabled && <Agreement schoolId={schoolId} />}
       {picking && <LetramentoTeachers load={load} save={save} onSaved={apply} onClose={() => setPicking(false)} />}
     </section>
+  )
+}
+
+/**
+ * Concordância entre a correção da IA e a publicada pelo professor (OB-03).
+ * Publicar sem mexer conta como concordância: a taxa é um teto.
+ */
+function Agreement({ schoolId }) {
+  const [data, setData] = useState(null)
+  const [error, setError] = useState('')
+  useEffect(() => {
+    getSchoolLiteracyAgreement(schoolId)
+      .then(setData)
+      .catch((err) => setError(err.message))
+  }, [schoolId])
+  if (error) return <p className="field__hint">Concordância indisponível: {error}</p>
+  if (!data) return null
+  return (
+    <div className="bo-letr__row">
+      <p className="bo-letr__summary">{agreementSummary(data)}</p>
+    </div>
   )
 }

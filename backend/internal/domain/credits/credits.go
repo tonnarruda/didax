@@ -41,6 +41,12 @@ var weights = map[usage.Feature]int{
 	usage.FeatureScanGrade: 1,
 	usage.FeatureOpenGrade: 1,
 	usage.FeatureChat:      1, // por mensagem
+	// Letramento (SPEC-023), PROVISÓRIOS até medir o custo com o conjunto de
+	// referência (D4 do tasks.md): proposta e correção no Sonnet, transcrição
+	// no Haiku com imagem.
+	usage.FeatureLiteracyPrompt:     3,
+	usage.FeatureLiteracyTranscribe: 1, // por produção manuscrita
+	usage.FeatureLiteracyEvaluate:   4, // por versão corrigida
 }
 
 // codeTable é uma tabela que já foi o padrão do código, com a data em que

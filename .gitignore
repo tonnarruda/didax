@@ -34,6 +34,8 @@ data/*.pem
 # que o backend cria ao subir localmente. Dado de menor e segredo: nunca versionar.
 backend/data/correction-scans/
 backend/data/fluency-audio/
+backend/data/literacy-handwriting/
+backend/data/literacy-reading-audio/
 npm-debug.log*
 yarn-error.log*
 

@@ -45,7 +45,9 @@ var (
 		usage.FeatureRecovery: "Recuperação pelo diagnóstico", usage.FeatureScanGrade: "Correção por scan",
 		usage.FeatureOpenGrade: "Correção de discursivas", usage.FeatureFeedback: "Feedback de correção",
 		usage.FeatureChat: "Chat do Tuco", usage.FeatureQuiz: "Gerar quiz", usage.FeatureQuizEdit: "Editar quiz com IA",
-		usage.FeatureUnknown: "Origem desconhecida",
+		usage.FeatureLiteracyPrompt: "Letramento: gerar proposta", usage.FeatureLiteracyTranscribe: "Letramento: transcrever manuscrito",
+		usage.FeatureLiteracyEvaluate: "Letramento: corrigir produção",
+		usage.FeatureUnknown:          "Origem desconhecida",
 	}
 	// A observação do operador não entra: pode ser anotação interna do Didax.
 	statementGrantLabel = map[credits.Reason]string{

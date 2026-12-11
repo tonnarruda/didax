@@ -5,6 +5,7 @@ import (
 	"errors"
 	"sort"
 	"strings"
+	"time"
 
 	"go.mongodb.org/mongo-driver/bson"
 	"go.mongodb.org/mongo-driver/mongo"
@@ -84,16 +85,17 @@ func (r *Repo) StudentFootprint(ctx context.Context, tenantID, studentID string)
 	}
 	sort.Slice(f.Attendance, func(i, j int) bool { return f.Attendance[i].Date < f.Attendance[j].Date })
 
-	cur, err = r.fluencyAttempts.Find(ctx, bson.M{"tenant_id": tenantID, "student_id": studentID})
+	cur, err = r.legacyReadings.Find(ctx, bson.M{"tenant_id": tenantID, "student_id": studentID})
 	if err != nil {
-		return fail("a fluência", err)
+		return fail("as leituras antigas", err)
 	}
-	var attempts []fluencyAttemptDoc
+	var attempts []legacyReadingDoc
 	if err := cur.All(ctx, &attempts); err != nil {
-		return fail("a fluência", err)
+		return fail("as leituras antigas", err)
 	}
 	for _, d := range attempts {
-		f.Fluency = append(f.Fluency, fromFluencyAttemptDoc(d))
+		f.LegacyReadings = append(f.LegacyReadings, ports.LegacyReading{TaskID: d.TaskID, ClassID: d.ClassID, Transcript: d.Transcript,
+			LevelLabel: d.LevelLabel, Feedback: d.Feedback, AudioKey: d.AudioKey, Score: d.Score, CreatedAt: d.CreatedAt})
 	}
 
 	cur, err = r.observations.Find(ctx, bson.M{"tenant_id": tenantID, "student_id": studentID},
@@ -163,13 +165,13 @@ func (r *Repo) AnonymizeStudent(ctx context.Context, tenantID, studentID, name, 
 			}
 		}
 	}
-	cur, err = r.fluencyAttempts.Find(ctx, bson.M{"tenant_id": tenantID, "student_id": studentID, "audio_key": bson.M{"$gt": ""}})
+	cur, err = r.legacyReadings.Find(ctx, bson.M{"tenant_id": tenantID, "student_id": studentID, "audio_key": bson.M{"$gt": ""}})
 	if err != nil {
-		return fail("a fluência", err)
+		return fail("as leituras antigas", err)
 	}
-	var attempts []fluencyAttemptDoc
+	var attempts []legacyReadingDoc
 	if err := cur.All(ctx, &attempts); err != nil {
-		return fail("a fluência", err)
+		return fail("as leituras antigas", err)
 	}
 	for _, a := range attempts {
 		rep.AudioFiles = append(rep.AudioFiles, a.AudioKey)
@@ -198,12 +200,12 @@ func (r *Repo) AnonymizeStudent(ctx context.Context, tenantID, studentID, name, 
 	}
 	rep.Submissions = int(res.ModifiedCount)
 
-	res, err = r.fluencyAttempts.UpdateMany(ctx, bson.M{"tenant_id": tenantID, "student_id": studentID},
+	res, err = r.legacyReadings.UpdateMany(ctx, bson.M{"tenant_id": tenantID, "student_id": studentID},
 		bson.M{"$set": bson.M{"student_name": alias, "transcript": "", "feedback": "", "errors": bson.A{}, "audio_key": ""}})
 	if err != nil {
-		return fail("a fluência", err)
+		return fail("as leituras antigas", err)
 	}
-	rep.Fluency = int(res.ModifiedCount)
+	rep.LegacyReadings = int(res.ModifiedCount)
 
 	res, err = r.results.UpdateMany(ctx, bson.M{"tenant_id": tenantID, "student_id": studentID},
 		bson.M{"$set": bson.M{"student_name": alias}})
@@ -352,4 +354,20 @@ func (r *Repo) deleteStudentAccount(ctx context.Context, tenantID, studentID str
 // optionsArrayFilter aplica o $[s] do update só ao elemento do aluno.
 func optionsArrayFilter(filter bson.M) *options.UpdateOptions {
 	return options.Update().SetArrayFilters(options.ArrayFilters{Filters: []any{filter}})
+}
+
+// CollLegacyReadings é a coleção da Fluência antiga (removida). Fica só para a
+// LGPD (exportar e anonimizar) enquanto houver dado; nada novo é gravado nela.
+const CollLegacyReadings = "fluency_attempts"
+
+// legacyReadingDoc lê o que a LGPD precisa de uma leitura antiga.
+type legacyReadingDoc struct {
+	TaskID     string    `bson:"task_id"`
+	ClassID    string    `bson:"class_id"`
+	AudioKey   string    `bson:"audio_key"`
+	Transcript string    `bson:"transcript"`
+	LevelLabel string    `bson:"level_label"`
+	Score      *float64  `bson:"score,omitempty"`
+	Feedback   string    `bson:"feedback"`
+	CreatedAt  time.Time `bson:"created_at"`
 }

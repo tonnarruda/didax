@@ -2,10 +2,10 @@ package ports
 
 import (
 	"context"
+	"time"
 
 	"github.com/tonnarruda/didax/backend/internal/domain/classroom"
 	"github.com/tonnarruda/didax/backend/internal/domain/correction"
-	"github.com/tonnarruda/didax/backend/internal/domain/fluency"
 	"github.com/tonnarruda/didax/backend/internal/domain/identity"
 	"github.com/tonnarruda/didax/backend/internal/domain/intervention"
 	"github.com/tonnarruda/didax/backend/internal/domain/observation"
@@ -21,8 +21,10 @@ type StudentFootprint struct {
 	Account     *identity.User
 	Submissions []*correction.Submission
 	Attendance  []AttendanceMark
-	Fluency     []*fluency.Attempt
-	Results     []PeriodResultRow
+	// LegacyReadings são leituras da Fluência antiga (removida), lidas só para a
+	// LGPD enquanto a coleção existir: exportar e anonimizar.
+	LegacyReadings []LegacyReading
+	Results        []PeriodResultRow
 	// Observations são as observações pedagógicas (F2-05): dado pessoal,
 	// mas não registro da vida escolar (não contam em HasHistory).
 	Observations []*observation.Observation
@@ -32,10 +34,18 @@ type StudentFootprint struct {
 }
 
 // HasHistory diz se o aluno tem registro da vida escolar: correção, chamada,
-// fluência, boletim ou intervenção. Com histórico, a exclusão vira
+// leitura gravada, boletim ou intervenção. Com histórico, a exclusão vira
 // anonimização.
 func (f *StudentFootprint) HasHistory() bool {
-	return len(f.Submissions) > 0 || len(f.Attendance) > 0 || len(f.Fluency) > 0 || len(f.Results) > 0 || len(f.Interventions) > 0
+	return len(f.Submissions) > 0 || len(f.Attendance) > 0 || len(f.LegacyReadings) > 0 || len(f.Results) > 0 || len(f.Interventions) > 0
+}
+
+// LegacyReading é uma leitura gravada na Fluência antiga (coleção
+// fluency_attempts), só o que a exportação LGPD precisa.
+type LegacyReading struct {
+	TaskID, ClassID, Transcript, LevelLabel, Feedback, AudioKey string
+	Score                                                       *float64
+	CreatedAt                                                   time.Time
 }
 
 // AttendanceMark é a presença do aluno numa chamada.
@@ -54,14 +64,14 @@ type PeriodResultRow struct {
 // ErasureReport conta o que a anonimização ou a exclusão alterou, e traz os
 // arquivos (digitalizações e áudios) que o serviço ainda precisa apagar.
 type ErasureReport struct {
-	Classes      int `json:"classes"`
-	Account      int `json:"account"`
-	Sessions     int `json:"sessions"`
-	Submissions  int `json:"submissions"`
-	Fluency      int `json:"fluency"`
-	Results      int `json:"results"`
-	AuditEntries int `json:"audit_entries"`
-	Observations int `json:"observations"`
+	Classes        int `json:"classes"`
+	Account        int `json:"account"`
+	Sessions       int `json:"sessions"`
+	Submissions    int `json:"submissions"`
+	LegacyReadings int `json:"fluency"` // leituras da Fluência antiga anonimizadas
+	Results        int `json:"results"`
+	AuditEntries   int `json:"audit_entries"`
+	Observations   int `json:"observations"`
 	// GuardianLinks são os vínculos com responsáveis (F4-02), apagados nas duas operações.
 	GuardianLinks int `json:"guardian_links"`
 	// SheetPages são folhas de resposta e páginas lidas do aluno (SPEC-021),

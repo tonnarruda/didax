@@ -49,3 +49,15 @@ export function livePlayErrorMessage(err) {
   if (err?.code === 'module_disabled') return LIVE_MODULE_DISABLED_MESSAGE
   return err?.userMessage || err?.message || 'Não foi possível entrar na partida.'
 }
+
+/** Feature flags da escola (SPEC-023 D-07), vindas da sessão em `user.features`. */
+export const Feature = { literacyWriting: 'literacy_writing' }
+
+/**
+ * A feature flag vale para a sessão? Ao contrário dos módulos, sessão sem o
+ * campo vale "não": flag nova nasce desligada (fail-closed).
+ */
+export function hasFeature(user, feature) {
+  const list = user?.features
+  return Array.isArray(list) && list.includes(feature)
+}

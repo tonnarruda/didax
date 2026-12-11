@@ -138,13 +138,13 @@ func TestSchoolModulesVersionAndCountsMongo(t *testing.T) {
 	ins(mongoadapter.CollQuizzes, bson.M{"_id": "q1", "tenant_id": "sch_v", "trashed": false}, bson.M{"_id": "q2", "tenant_id": "sch_v", "trashed": true})
 	ins(mongoadapter.CollLiveSessions, bson.M{"_id": "l1", "tenant_id": "sch_v", "state": "lobby", "active": true}, bson.M{"_id": "l2", "tenant_id": "sch_v", "state": "finished", "active": false}, bson.M{"_id": "l3", "tenant_id": "sch_v", "state": "podium", "active": false})
 	ins(mongoadapter.CollGuardianLinks, bson.M{"_id": "g1", "tenant_id": "sch_v", "status": "active"}, bson.M{"_id": "g2", "tenant_id": "sch_v", "status": "revoked"})
-	ins(mongoadapter.CollFluencyTasks, bson.M{"_id": "f1", "tenant_id": "sch_v", "status": "draft"})
+	ins(mongoadapter.CollLiteracyActivities, bson.M{"_id": "lac1", "tenant_id": "sch_v", "status": "draft"})
 
 	counts, err := repo.ModuleContentCounts(ctx, "sch_v")
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := ports.ModuleContentCounts{Materials: 2, Quizzes: 1, OpenLiveSessions: 1, GuardianLinks: 1, FluencyTasks: 1}
+	want := ports.ModuleContentCounts{Materials: 2, Quizzes: 1, OpenLiveSessions: 1, GuardianLinks: 1, LiteracyActivities: 1}
 	if counts != want {
 		t.Fatalf("contagem = %+v, quer %+v", counts, want)
 	}

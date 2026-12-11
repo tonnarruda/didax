@@ -37,8 +37,28 @@ export function filterTeachers(teachers, text) {
   return q ? teachers.filter((t) => fold(t.name).includes(q) || fold(t.email).includes(q)) : teachers
 }
 
-/** O professor vê o item Fluência? Sem limite, vale a turma de Português. */
-export function showFluencyItem(access, hasPortuguese) {
+/** O professor vê o item Letramento? Com limite no contrato, manda a escolha da escola; sem limite, a turma de Português. */
+export function showLetramentoItem(access, hasPortuguese) {
   if (access?.restricted) return Boolean(access.allowed)
   return hasPortuguese
+}
+
+/**
+ * Tira o item Letramento do menu quando não vale para o usuário: flag da
+ * escola desligada (`enabled`), ou sem licença/turma de Português (`visible`).
+ * A gestão acompanha a escola toda, sem turma própria (`manager`).
+ */
+export function filterLetramentoItems(items, { enabled, visible, manager = false }) {
+  return items.filter((item) => item.id !== 'letramento' || (enabled && (visible || manager)))
+}
+
+/**
+ * Endereço novo de um endereço de antes do módulo único: /producao-textual,
+ * /redacao-enem e /evolucao passam para /letramento/…, e /fluencia (a Fluência
+ * antiga, removida) para /letramento/leitura, com o prefixo do papel.
+ */
+export function legacyLetramentoPath(pathname) {
+  // A Fluência antiga não tem equivalente por id: vai para a lista de leituras.
+  if (/\/fluencia(?=\/|$)/.test(pathname)) return pathname.replace(/\/fluencia(\/.*)?$/, '/letramento/leitura')
+  return pathname.replace(/\/(producao-textual|redacao-enem|evolucao)(?=\/|$)/, '/letramento/$1')
 }

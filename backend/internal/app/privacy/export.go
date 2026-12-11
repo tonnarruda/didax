@@ -1,6 +1,7 @@
 package privacy
 
 import (
+	"context"
 	"sort"
 	"time"
 
@@ -23,8 +24,10 @@ type Export struct {
 	Observations []ExportObservation `json:"observations"`
 	// Interventions: intervenções pedagógicas de que o aluno participa (F2-08).
 	Interventions []ExportIntervention `json:"interventions"`
-	Catalog       *CatalogResult       `json:"catalog"`
-	Notes         []string             `json:"notes"`
+	// Writings: produções textuais do Letramento, com os feedbacks publicados (SPEC-023 OB-04).
+	Writings []ExportWriting `json:"writings"`
+	Catalog  *CatalogResult  `json:"catalog"`
+	Notes    []string        `json:"notes"`
 }
 
 // ExportStudent é a identificação do aluno.
@@ -147,7 +150,7 @@ type ExportResult struct {
 func buildExport(f *ports.StudentFootprint, titles map[string]string, tenantID string, now time.Time) *Export {
 	out := &Export{GeneratedAt: now.UTC(), SchoolID: tenantID, Catalog: catalog(),
 		Student: ExportStudent{ID: f.StudentID, Name: f.Name, Email: f.Email, Classes: []ExportClass{}},
-		Answers: []ExportAnswer{}, Attendance: []ExportPresence{}, Fluency: []ExportReading{}, ReportCards: []ExportResult{}, Observations: []ExportObservation{}, Interventions: []ExportIntervention{},
+		Answers: []ExportAnswer{}, Attendance: []ExportPresence{}, Fluency: []ExportReading{}, ReportCards: []ExportResult{}, Observations: []ExportObservation{}, Interventions: []ExportIntervention{}, Writings: []ExportWriting{},
 		Notes: []string{
 			"Arquivos de digitalização e de áudio não vão no arquivo: a lista indica quais existem, e a escola os entrega à parte se o titular pedir.",
 			"O desempenho por habilidade é calculado das notas por questão (item_scores) e não é guardado à parte.",
@@ -180,7 +183,7 @@ func buildExport(f *ports.StudentFootprint, titles map[string]string, tenantID s
 	for _, m := range f.Attendance {
 		out.Attendance = append(out.Attendance, ExportPresence{Date: m.Date, ClassID: m.ClassID, Subject: m.Subject, Present: m.Present})
 	}
-	for _, a := range f.Fluency {
+	for _, a := range f.LegacyReadings {
 		out.Fluency = append(out.Fluency, ExportReading{TaskID: a.TaskID, ClassID: a.ClassID, Transcript: a.Transcript, Level: a.LevelLabel,
 			Score: a.Score, Feedback: a.Feedback, HasAudio: a.AudioKey != "", CreatedAt: a.CreatedAt})
 	}
@@ -214,4 +217,37 @@ func buildExport(f *ports.StudentFootprint, titles map[string]string, tenantID s
 		return a.Subject < b.Subject
 	})
 	return out
+}
+
+// ExportWriting é uma produção textual do Letramento (SPEC-023): as versões do
+// texto e os feedbacks que o professor publicou. A resposta original da IA e
+// as fotos do manuscrito não vão no arquivo.
+type ExportWriting struct {
+	ActivityID string               `json:"activity_id"`
+	Title      string               `json:"title"`
+	Versions   []ExportWritingDraft `json:"versions"`
+	Feedbacks  []ExportWritingNote  `json:"feedbacks"`
+	HasPhotos  bool                 `json:"has_photos"`
+}
+
+// ExportWritingDraft é uma versão do texto.
+type ExportWritingDraft struct {
+	Number    int       `json:"number"`
+	Content   string    `json:"content"`
+	CreatedAt time.Time `json:"created_at"`
+}
+
+// ExportWritingNote é um feedback publicado.
+type ExportWritingNote struct {
+	VersionNumber int        `json:"version_number"`
+	Mastery       string     `json:"mastery_level"`
+	Score         float64    `json:"score"`
+	Strengths     []string   `json:"strengths"`
+	NextSteps     []string   `json:"next_steps"`
+	PublishedAt   *time.Time `json:"published_at"`
+}
+
+// LiteracyExporter devolve as produções do aluno para a exportação.
+type LiteracyExporter interface {
+	StudentWritings(ctx context.Context, tenantID, studentID string) ([]ExportWriting, error)
 }

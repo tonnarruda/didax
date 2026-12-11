@@ -77,6 +77,10 @@ type School struct {
 	// FluencyTeachers são os professores com Letramento, escolhidos pela
 	// direção, pela coordenação ou pela equipe Didax. Só vale com limite.
 	FluencyTeachers []string
+	// LiteracyWriting é a feature flag da Produção Textual do Letramento
+	// (SPEC-023 D-07): a equipe Didax liga escola por escola, e só com o
+	// módulo contratado. Ver LiteracyWritingOn.
+	LiteracyWriting bool
 	CreatedAt       time.Time
 	UpdatedAt       time.Time
 }

@@ -1,0 +1,299 @@
+package literacy
+
+import (
+	"math"
+	"sort"
+	"strings"
+	"time"
+
+	"github.com/tonnarruda/didax/backend/internal/domain/lessonplan"
+)
+
+// Inteligência pedagógica e evolução (SPEC-023 Fase 4, PRD §8). O perfil e os
+// indicadores são calculados a partir das correções e leituras publicadas,
+// nunca guardados à parte (PRD §14.6: reconstruíveis). Só as intervenções são
+// gravadas (D-13).
+
+// CriterionStat é o desempenho num critério de escrita ao longo do tempo.
+type CriterionStat struct {
+	Key     string
+	Name    string
+	Count   int
+	AvgRank float64 // 0 (menor nível) a 1 (maior)
+	Level   string  // um dos quatro níveis (PRD §8.2)
+	Trend   float64 // posição da última menos a da primeira (−1 a 1)
+}
+
+// WritingPoint é uma correção publicada, resumida para a evolução.
+type WritingPoint struct {
+	ResultID    string
+	ActivityID  string
+	Title       string
+	Score       float64
+	Mastery     string
+	PublishedAt time.Time
+}
+
+// ReadingPoint é uma leitura publicada, resumida (parte do texto).
+type ReadingPoint struct {
+	AttemptID   string
+	Title       string
+	WCPM        float64
+	Accuracy    float64
+	Prosody     string
+	Profile     ReaderProfile
+	PublishedAt time.Time
+}
+
+// StudentProfile é o perfil de aprendizagem consolidado (PRD §8.1, RF-031).
+type StudentProfile struct {
+	StudentID       string
+	Name            string
+	Grade           Grade
+	Writing         []WritingPoint
+	Criteria        []CriterionStat
+	WritingLevel    string
+	Reading         []ReadingPoint
+	Enem            []EnemPoint
+	Difficulties    []string
+	Recommendations []Recommendation
+	Interventions   []*Intervention
+}
+
+// rankOf é a posição relativa do nível no critério da rubrica (0 a 1).
+func rankOf(r *Rubric, key, code string) (float64, bool) {
+	c, ok := r.Criterion(key)
+	if !ok || len(c.Levels) < 2 {
+		return 0, false
+	}
+	for i, l := range c.Levels {
+		if l.Code == code {
+			return float64(i) / float64(len(c.Levels)-1), true
+		}
+	}
+	return 0, false
+}
+
+// ResultWithRubric é uma correção publicada com a rubrica que a corrigiu.
+type ResultWithRubric struct {
+	Result *AssessmentResult
+	Rubric *Rubric
+	Title  string
+}
+
+// CriteriaStats agrega o desempenho por critério (chave do critério) das
+// correções, da mais antiga para a mais nova. A matriz ENEM fica de fora: ela
+// tem a própria evolução.
+func CriteriaStats(rs []ResultWithRubric) []CriterionStat {
+	type acc struct {
+		name  string
+		ranks []float64
+	}
+	by := map[string]*acc{}
+	var order []string
+	for _, x := range rs {
+		if x.Rubric == nil || x.Rubric.IsENEM() {
+			continue
+		}
+		for _, c := range x.Result.Final.Criteria {
+			rk, ok := rankOf(x.Rubric, c.Key, c.LevelCode)
+			if !ok {
+				continue
+			}
+			a := by[c.Key]
+			if a == nil {
+				a = &acc{name: c.Name}
+				by[c.Key] = a
+				order = append(order, c.Key)
+			}
+			a.ranks = append(a.ranks, rk)
+		}
+	}
+	out := make([]CriterionStat, 0, len(order))
+	for _, k := range order {
+		a := by[k]
+		sum := 0.0
+		for _, v := range a.ranks {
+			sum += v
+		}
+		avg := sum / float64(len(a.ranks))
+		out = append(out, CriterionStat{Key: k, Name: a.name, Count: len(a.ranks), AvgRank: math.Round(avg*100) / 100,
+			Level: masteryFor(avg), Trend: math.Round((a.ranks[len(a.ranks)-1]-a.ranks[0])*100) / 100})
+	}
+	sort.SliceStable(out, func(i, j int) bool { return out[i].AvgRank < out[j].AvgRank })
+	return out
+}
+
+// writingRecCatalog: o que propor quando um critério de escrita está fraco.
+var writingRecCatalog = map[string]recTemplate{
+	"adequacao_proposta":   {"Compreensão da proposta", "Antes de escrever, sublinhe na proposta o tema, o gênero e o que deve aparecer no texto; confira a lista ao terminar.", "Atender ao tema e ao gênero pedidos."},
+	"estrutura":            {"Organização do texto", "Monte um roteiro com as partes do gênero (começo, meio e fim, ou introdução, desenvolvimento e conclusão) e um parágrafo por ideia.", "Organizar o texto nas partes do gênero."},
+	"coerencia":            {"Coerência", "Releia o texto em voz alta e marque onde a ideia muda de repente; reescreva esses trechos ligando uma ideia à outra.", "Encadear as ideias sem saltos nem contradições."},
+	"coesao":               {"Coesão", "Troque repetições por pronomes e sinônimos e use palavras de ligação (então, porém, além disso) entre frases e parágrafos.", "Ligar frases e parágrafos com recursos variados."},
+	"vocabulario":          {"Vocabulário", "Escolha três palavras repetidas no texto e procure substitutas mais precisas; leia um texto do mesmo gênero anotando palavras novas.", "Ampliar o vocabulário adequado ao gênero."},
+	"ortografia_gramatica": {"Ortografia e gramática", "Revise o texto procurando um tipo de erro por vez (acentuação, depois concordância, depois pontuação).", "Reduzir desvios de ortografia e gramática."},
+	"pontuacao":            {"Pontuação", "Leia o texto em voz alta e coloque ponto onde a voz para e vírgula onde faz uma pausa curta.", "Usar a pontuação para organizar as frases."},
+	"escrita_palavras":     {"Escrita de palavras", "Faça ditado de palavras do texto com o professor e compare com a escrita correta, sílaba por sílaba.", "Escrever as palavras com a relação certa entre letras e sons."},
+	"argumentacao":         {"Argumentação", "Escreva a sua opinião em uma frase e liste dois motivos com um exemplo para cada um antes de começar o texto.", "Sustentar um ponto de vista com argumentos."},
+	"repertorio":           {"Repertório", "Procure uma informação confiável (lei, dado oficial, obra) ligada ao tema e explique no texto por que ela ajuda o seu argumento.", "Usar referências pertinentes ao tema."},
+	"autoria":              {"Autoria", "Depois de ler os textos de apoio, feche-os e escreva o seu texto com as suas palavras e um exemplo seu.", "Escrever com marcas próprias, sem copiar os textos de apoio."},
+}
+
+// WritingRecommendations propõe atividades para os dois critérios mais fracos
+// (nível médio abaixo de "adequado"), com habilidade, evidência,
+// justificativa, atividade e objetivo (PRD §8.3).
+func WritingRecommendations(stats []CriterionStat) []Recommendation {
+	out := []Recommendation{}
+	for _, s := range stats {
+		if len(out) == 2 || s.AvgRank >= 0.5 {
+			break
+		}
+		t, ok := writingRecCatalog[s.Key]
+		if !ok {
+			continue
+		}
+		out = append(out, Recommendation{Competency: s.Key, Skill: t.skill,
+			Evidence:      s.Name + ": nível médio " + strings.ToLower(MasteryLabels[s.Level]) + " em " + itoa(s.Count) + " correção(ões) publicada(s).",
+			Justification: s.Name + " está entre os critérios de menor desempenho do aluno.", Activity: t.activity, Goal: t.goal})
+	}
+	return out
+}
+
+// ReadingRecommendations propõe atividade de leitura quando a precisão ou a
+// velocidade da última leitura ficaram baixas. A velocidade sozinha nunca
+// decide (PRD §5.5): só entra junto com a precisão.
+func ReadingRecommendations(points []ReadingPoint) []Recommendation {
+	if len(points) == 0 {
+		return []Recommendation{}
+	}
+	last := points[len(points)-1]
+	if last.Accuracy >= 0.9 {
+		return []Recommendation{}
+	}
+	return []Recommendation{{Competency: "leitura", Skill: "Precisão na leitura em voz alta",
+		Evidence:      "Precisão de " + itoa(int(last.Accuracy*100+0.5)) + "% na última leitura (" + last.Title + ").",
+		Justification: "Muitas palavras trocadas ou puladas atrapalham a compreensão do texto.",
+		Activity:      "Leitura repetida: o aluno lê o mesmo trecho curto três vezes em dias seguidos, com o professor apontando as palavras trocadas.",
+		Goal:          "Ler com mais precisão antes de buscar mais velocidade."}}
+}
+
+// ------------------------------------------------------- intervenção ----
+
+// InterventionStatus é o estado da intervenção (RF-036).
+type InterventionStatus string
+
+const (
+	InterventionPlanned   InterventionStatus = "planejada"
+	InterventionOngoing   InterventionStatus = "em_andamento"
+	InterventionDone      InterventionStatus = "concluida"
+	InterventionCancelled InterventionStatus = "cancelada"
+)
+
+// InterventionEvent é uma mudança registrada na intervenção.
+type InterventionEvent struct {
+	At     time.Time
+	By     string
+	Status InterventionStatus
+	Note   string
+}
+
+// Intervention é uma recomendação aceita (ou criada) pelo professor. Nada é
+// aplicado sozinho: a intervenção só existe quando o professor decide (RN-019).
+type Intervention struct {
+	ID        string
+	TenantID  string
+	StudentID string
+	ClassID   string
+	Recommendation
+	Origin    string // "recomendacao" ou "manual"
+	Status    InterventionStatus
+	History   []InterventionEvent
+	CreatedBy string
+	CreatedAt time.Time
+	UpdatedAt time.Time
+}
+
+// NewIntervention cria a intervenção a partir da recomendação (editada ou não).
+func NewIntervention(id, tenantID, studentID, classID, by, origin string, rec Recommendation, now time.Time) (*Intervention, error) {
+	rec.Skill, rec.Activity, rec.Goal = strings.TrimSpace(rec.Skill), strings.TrimSpace(rec.Activity), strings.TrimSpace(rec.Goal)
+	if rec.Skill == "" || rec.Activity == "" {
+		return nil, lessonplan.Invalid("informe a habilidade e a atividade", lessonplan.FieldError{Field: "activity", Reason: "required"})
+	}
+	if origin != "manual" {
+		origin = "recomendacao"
+	}
+	return &Intervention{ID: id, TenantID: tenantID, StudentID: studentID, ClassID: classID, Recommendation: rec, Origin: origin,
+		Status: InterventionPlanned, History: []InterventionEvent{{At: now, By: by, Status: InterventionPlanned, Note: "criada"}},
+		CreatedBy: by, CreatedAt: now, UpdatedAt: now}, nil
+}
+
+// SetStatus muda o estado com registro.
+func (i *Intervention) SetStatus(st InterventionStatus, note, by string, now time.Time) error {
+	switch st {
+	case InterventionPlanned, InterventionOngoing, InterventionDone, InterventionCancelled:
+	default:
+		return lessonplan.Invalid("situação inválida", lessonplan.FieldError{Field: "status", Reason: "invalid"})
+	}
+	if i.Status == InterventionDone || i.Status == InterventionCancelled {
+		return lessonplan.Conflict("intervenção encerrada")
+	}
+	i.Status, i.UpdatedAt = st, now
+	i.History = append(i.History, InterventionEvent{At: now, By: by, Status: st, Note: strings.TrimSpace(note)})
+	return nil
+}
+
+// ------------------------------------------------- indicadores da turma ----
+
+// ClassIndicators são os indicadores coletivos (PRD §8.5, RF-035).
+type ClassIndicators struct {
+	ClassID             string
+	Students            int
+	Participating       int            // com ao menos uma correção ou leitura publicada
+	LevelDistribution   map[string]int // nível da última produção de cada aluno
+	Criteria            []CriterionStat
+	ReadingAvgWCPM      float64
+	ReadingAvgAccuracy  float64
+	ProfileDistribution map[ReaderProfile]int
+	EnemAvg             map[string]float64 // c1..c5 e "total"
+	Monthly             []MonthPoint
+	NeedsAttention      []AttentionItem
+}
+
+// MonthPoint é a média do mês (evolução temporal).
+type MonthPoint struct {
+	Month       string // AAAA-MM
+	AvgScore    float64
+	AvgWCPM     float64
+	Productions int
+	Readings    int
+}
+
+// AttentionItem é um aluno que precisa de acompanhamento, com o motivo.
+type AttentionItem struct {
+	StudentID string
+	Name      string
+	Reasons   []string
+}
+
+// NeedsAttention diz se o perfil pede acompanhamento: última produção no nível
+// inicial, dois critérios fracos ou precisão de leitura baixa. Ausência de
+// avaliação não é baixo desempenho (RN-014).
+func (p *StudentProfile) NeedsAttention() []string {
+	var out []string
+	if n := len(p.Writing); n > 0 && p.Writing[n-1].Mastery == LevelInicial {
+		out = append(out, "última produção no nível inicial")
+	}
+	weak := 0
+	for _, c := range p.Criteria {
+		if c.AvgRank < 0.25 {
+			weak++
+		}
+	}
+	if weak >= 2 {
+		out = append(out, itoa(weak)+" critérios de escrita no nível inicial")
+	}
+	if n := len(p.Reading); n > 0 && p.Reading[n-1].Accuracy < 0.8 {
+		out = append(out, "precisão de leitura abaixo de 80%")
+	}
+	return out
+}

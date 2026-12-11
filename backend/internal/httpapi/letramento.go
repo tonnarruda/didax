@@ -25,10 +25,12 @@ type letramentoViewJSON struct {
 	Chosen    int                     `json:"chosen"`
 	OverLimit bool                    `json:"over_limit"`
 	Teachers  []letramentoTeacherJSON `json:"teachers"`
+	// WritingEnabled: feature flag da Produção Textual ligada e valendo (SPEC-023 D-07).
+	WritingEnabled bool `json:"writing_enabled"`
 }
 
 func toLetramentoView(v *letramento.View) letramentoViewJSON {
-	out := letramentoViewJSON{Enabled: v.Enabled, Limit: v.Limit, Chosen: v.Chosen, OverLimit: v.OverLimit, Teachers: make([]letramentoTeacherJSON, 0, len(v.Teachers))}
+	out := letramentoViewJSON{Enabled: v.Enabled, Limit: v.Limit, Chosen: v.Chosen, OverLimit: v.OverLimit, WritingEnabled: v.WritingEnabled, Teachers: make([]letramentoTeacherJSON, 0, len(v.Teachers))}
 	for _, t := range v.Teachers {
 		out.Teachers = append(out.Teachers, letramentoTeacherJSON(t))
 	}

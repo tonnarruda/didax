@@ -98,4 +98,6 @@ const (
 	// Letramento por professor.
 	ActionFluencyLimit    = "letramento.limite"
 	ActionFluencyTeachers = "letramento.professores"
+	// ActionLiteracyWriting: liga ou desliga o Letramento da escola (SPEC-023 D-07, D-14).
+	ActionLiteracyWriting = "letramento.producao_textual"
 )

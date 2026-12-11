@@ -278,6 +278,10 @@ export function downloadSchoolStatementPDF(id, period = '') {
 export const getSchoolLetramento = (id) => call(`/schools/${encodeURIComponent(id)}/letramento`)
 export const setSchoolFluencyLimit = (id, limit) => call(`/schools/${encodeURIComponent(id)}/letramento/limit`, { method: 'PATCH', body: { fluency_limit: limit } })
 export const setSchoolLetramentoTeachers = (id, ids) => call(`/schools/${encodeURIComponent(id)}/letramento/teachers`, { method: 'PUT', body: { teacher_ids: ids } })
+/** Feature flag da Produção Textual da escola (SPEC-023 D-07); só liga com o Letramento contratado. */
+// Concordância professor × IA nas correções publicadas (SPEC-023 OB-03).
+export const getSchoolLiteracyAgreement = (id) => call(`/schools/${encodeURIComponent(id)}/letramento/agreement`)
+export const setSchoolLiteracyWriting = (id, enabled) => call(`/schools/${encodeURIComponent(id)}/letramento/writing`, { method: 'PATCH', body: { enabled } })
 
 /* Propostas comerciais: tabela de preços e propostas (valores em centavos). */
 export const getPriceTable = () => call('/proposals/prices')

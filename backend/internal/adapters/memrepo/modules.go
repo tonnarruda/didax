@@ -38,17 +38,20 @@ func (r *Repo) ModuleContentCounts(_ context.Context, tenantID string) (ports.Mo
 			out.Materials++
 		}
 	}
-	for _, t := range r.fluencyTasks {
-		if t.TenantID == tenantID {
-			out.FluencyTasks++
-		}
-	}
 	for _, l := range r.guardianLinks {
 		if l.TenantID == tenantID && l.Status == guardian.StatusActive {
 			out.GuardianLinks++
 		}
 	}
 	r.mu.RUnlock()
+	ls := r.lit()
+	ls.mu.RLock()
+	for _, a := range ls.activities {
+		if a.TenantID == tenantID {
+			out.LiteracyActivities++
+		}
+	}
+	ls.mu.RUnlock()
 
 	r.quizzes.mu.Lock()
 	for _, q := range r.quizzes.quizzes {

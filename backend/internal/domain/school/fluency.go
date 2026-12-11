@@ -61,3 +61,22 @@ func (s *School) SetFluencyTeachers(ids []string) error {
 	s.FluencyTeachers = out
 	return nil
 }
+
+// SetLiteracyWriting liga ou desliga a feature flag da Produção Textual
+// (SPEC-023 D-07). Ligar exige o Letramento contratado: a flag respeita o
+// contrato. Desligar é sempre aceito.
+func (s *School) SetLiteracyWriting(on bool) error {
+	if on && !s.HasModule(ModuleFluencia) {
+		return lessonplan.Invalid("a escola não contratou o Letramento: ligue o módulo antes de liberar",
+			lessonplan.FieldError{Field: "literacy_writing", Reason: "module_required"})
+	}
+	s.LiteracyWriting = on
+	return nil
+}
+
+// LiteracyWritingOn diz se a Produção Textual vale para a escola: flag ligada
+// e módulo contratado. Se o módulo sair do contrato com a flag ligada, a
+// Produção Textual some junto (o contrato manda).
+func (s *School) LiteracyWritingOn() bool {
+	return s.LiteracyWriting && s.HasModule(ModuleFluencia)
+}

@@ -65,6 +65,7 @@ export const ACTION_LABEL = {
   'proposta.excluir': 'Excluiu uma proposta comercial',
   'letramento.limite': 'Mudou quantos professores têm Letramento',
   'letramento.professores': 'Escolheu os professores com Letramento',
+  'letramento.producao_textual': 'Ligou ou desligou o Letramento da escola',
 }
 
 /** ID de escola: "sch_" + minúsculas, números, _ ou - (SC-01). */
@@ -387,6 +388,9 @@ export const AI_FEATURE_LABEL = {
   chat: 'Chat do Tuco',
   quiz: 'Gerar quiz',
   quiz_editar: 'Editar quiz com IA',
+  letramento_proposta: 'Letramento: gerar proposta',
+  letramento_transcricao: 'Letramento: transcrever manuscrito',
+  letramento_correcao: 'Letramento: corrigir produção',
   desconhecida: 'Origem desconhecida',
 }
 
@@ -847,7 +851,7 @@ export function hiddenOnDisable(module, hidden = {}) {
     case 'vida_escolar':
       return 'Frequência e boletim somem das telas da escola e do portal'
     case 'fluencia':
-      return `${plural(hidden.fluency_tasks ?? 0, 'tarefa de fluência fica oculta', 'tarefas de fluência ficam ocultas')}`
+      return `${plural(hidden.literacy_activities ?? 0, 'atividade do Letramento fica oculta', 'atividades do Letramento ficam ocultas')}`
     default:
       return ''
   }
@@ -1107,4 +1111,13 @@ export function auditDetail(a) {
     for (const m of MODULES) d = d.replace(new RegExp(`\\b${m.id}\\b`, 'g'), m.label)
   }
   return d
+}
+
+/** Resumo da concordância professor × IA (SPEC-023 OB-03). */
+export function agreementSummary(a) {
+  if (!a || !a.results) return 'Concordância professor × IA: nenhuma correção publicada ainda.'
+  const pct = Math.round((a.rate ?? 0) * 100)
+  const revised = a.revised === 1 ? '1 com ajuste do professor' : `${a.revised} com ajuste do professor`
+  const total = a.results === 1 ? '1 correção publicada' : `${a.results} correções publicadas`
+  return `Concordância professor × IA: ${pct}% dos critérios (${total}, ${revised}).`
 }

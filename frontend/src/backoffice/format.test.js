@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 
 import {
+  agreementSummary,
   monthCostLabel,
   aiFeatureLabel,
   formatUSD,
@@ -323,9 +324,9 @@ test('módulos: confirmação só ao desligar (SPEC-022)', () => {
     c.message,
     'Engajamento: 38 materiais e 12 quizzes ficam ocultos; 1 partida ao vivo aberta para de responder. Nada é apagado: religar devolve tudo. Pode levar até 1 minuto para valer em todas as telas de Piloto.',
   )
-  const two = modulesConfirm('Piloto', ['familia', 'fluencia'], [], { guardian_links: 0, fluency_tasks: 1 })
+  const two = modulesConfirm('Piloto', ['familia', 'fluencia'], [], { guardian_links: 0, literacy_activities: 1 })
   assert.equal(two.title, 'Desligar 2 módulos?')
-  assert.match(two.message, /Nenhum responsável com acesso ao portal\. Letramento: 1 tarefa de fluência fica oculta\./)
+  assert.match(two.message, /Nenhum responsável com acesso ao portal\. Letramento: 1 atividade do Letramento fica oculta\./)
 })
 
 test('limite de professores: rótulo, faixa e validação (SPEC-022 LP)', () => {
@@ -439,4 +440,12 @@ test('calibração: margem e simulação sem as falhas estornadas, pelos usos co
   assert.equal(s.errorCost, 200_000)
   assert.equal(s.perCredit, 22_500)
   assert.equal(okCost({ cost_micro_usd: 100 }), 100)
+})
+
+test('agreementSummary: sem dados e com dados', () => {
+  assert.match(agreementSummary({ results: 0 }), /nenhuma correção/)
+  assert.equal(
+    agreementSummary({ results: 2, revised: 1, rate: 0.875 }),
+    'Concordância professor × IA: 88% dos critérios (2 correções publicadas, 1 com ajuste do professor).',
+  )
 })

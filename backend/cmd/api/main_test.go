@@ -15,7 +15,7 @@ import (
 
 	"github.com/tonnarruda/didax/backend/internal/adapters/ai"
 	"github.com/tonnarruda/didax/backend/internal/adapters/analytics"
-	"github.com/tonnarruda/didax/backend/internal/adapters/fluencykit"
+	"github.com/tonnarruda/didax/backend/internal/adapters/localstore"
 	"github.com/tonnarruda/didax/backend/internal/adapters/memrepo"
 	"github.com/tonnarruda/didax/backend/internal/app/plans"
 	"github.com/tonnarruda/didax/backend/internal/config"
@@ -161,11 +161,11 @@ func TestRunPurgeJobStopsOnCancel(t *testing.T) {
 
 func TestRunBlobPurgeJobDeletesExpiredBlobs(t *testing.T) {
 	t.Setenv("BLOB_ENCRYPTION_KEY", "")
-	audio, err := fluencykit.NewLocalStorage(t.TempDir())
+	audio, err := localstore.NewLocalStorage(t.TempDir())
 	if err != nil {
 		t.Fatal(err)
 	}
-	scans, err := fluencykit.NewLocalStorage(t.TempDir())
+	scans, err := localstore.NewLocalStorage(t.TempDir())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -188,7 +188,7 @@ func TestRunBlobPurgeJobDeletesExpiredBlobs(t *testing.T) {
 	runCtx, cancel := context.WithCancel(context.Background())
 	done := make(chan struct{})
 	go func() {
-		runBlobPurgeJob(runCtx, audio, scans, nil, nil, 15*time.Millisecond, testLog())
+		runBlobPurgeJob(runCtx, audio, scans, nil, 15*time.Millisecond, testLog())
 		close(done)
 	}()
 	deadline := time.After(2 * time.Second)

@@ -17,11 +17,11 @@ func (s *Server) registerBackofficeModules(mux *http.ServeMux) {
 }
 
 type boModulesHiddenJSON struct {
-	Materials        int `json:"materials"`
-	Quizzes          int `json:"quizzes"`
-	OpenLiveSessions int `json:"open_live_sessions"`
-	GuardianLinks    int `json:"guardian_links"`
-	FluencyTasks     int `json:"fluency_tasks"`
+	Materials          int `json:"materials"`
+	Quizzes            int `json:"quizzes"`
+	OpenLiveSessions   int `json:"open_live_sessions"`
+	GuardianLinks      int `json:"guardian_links"`
+	LiteracyActivities int `json:"literacy_activities"`
 }
 
 type boModulesJSON struct {
@@ -59,7 +59,7 @@ func toBOModules(m *backoffice.SchoolModules) boModulesJSON {
 		SchoolID: m.SchoolID, Modules: modulesToStrings(m.Modules), Version: m.Version,
 		Hidden: boModulesHiddenJSON{
 			Materials: h.Materials, Quizzes: h.Quizzes, OpenLiveSessions: h.OpenLiveSessions,
-			GuardianLinks: h.GuardianLinks, FluencyTasks: h.FluencyTasks,
+			GuardianLinks: h.GuardianLinks, LiteracyActivities: h.LiteracyActivities,
 		},
 		Packages:     pkgs,
 		CacheSeconds: int(SchoolGateTTL.Seconds()),

@@ -476,7 +476,8 @@ func TestTeacherSeesOwnBalanceAndCosts(t *testing.T) {
 		got["my_source"] != "liberado" || got["mode"] != "ativo" {
 		t.Fatalf("saldo da professora = %v", got)
 	}
-	if costs["plano_gerar"] != 6.0 || costs["chat"] != 1.0 || costs["prova"] != 4.0 || costs["correcao_scan"] != 1.0 || costs["correcao_aberta"] != 1.0 || costs["recuperacao"] != 4.0 || costs["quiz"] != 2.0 || costs["quiz_editar"] != 2.0 || len(costs) != 15 {
+	if costs["plano_gerar"] != 6.0 || costs["chat"] != 1.0 || costs["prova"] != 4.0 || costs["correcao_scan"] != 1.0 || costs["correcao_aberta"] != 1.0 || costs["recuperacao"] != 4.0 || costs["quiz"] != 2.0 || costs["quiz_editar"] != 2.0 ||
+		costs["letramento_proposta"] != 3.0 || costs["letramento_transcricao"] != 1.0 || costs["letramento_correcao"] != 4.0 || len(costs) != 18 {
 		t.Fatalf("custos = %v", costs)
 	}
 	// O peso dessas ações vale a cada N: questões por lote, correções por bloco.

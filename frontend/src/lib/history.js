@@ -4,6 +4,8 @@ export const HISTORY_ACTION = {
   'nota.lancar': 'Lançou nota',
   'nota.alterar': 'Alterou nota',
   'nota.sugerir': 'IA sugeriu nota',
+  'letramento.publicar': 'Correção de produção publicada',
+  'letramento.revisar': 'Correção de produção revisada',
   'avaliacao.publicar': 'Publicou avaliação',
   'periodo.fechar': 'Fechou período',
   'periodo.reabrir': 'Reabriu período',

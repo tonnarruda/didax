@@ -9,7 +9,7 @@ import (
 	"testing"
 
 	"github.com/tonnarruda/didax/backend/internal/adapters/ai"
-	"github.com/tonnarruda/didax/backend/internal/adapters/fluencykit"
+	"github.com/tonnarruda/didax/backend/internal/adapters/localstore"
 	"github.com/tonnarruda/didax/backend/internal/adapters/memrepo"
 	"github.com/tonnarruda/didax/backend/internal/app/assessments"
 	"github.com/tonnarruda/didax/backend/internal/app/classes"
@@ -57,7 +57,7 @@ func TestAnswerSheetFlow(t *testing.T) {
 			t.Fatal(err)
 		}
 		asmID, classID = asm.ID, class.ID
-		store, err := fluencykit.NewLocalStorage(t.TempDir())
+		store, err := localstore.NewLocalStorage(t.TempDir())
 		if err != nil {
 			t.Fatal(err)
 		}

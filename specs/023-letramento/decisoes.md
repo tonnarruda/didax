@@ -103,3 +103,132 @@ As 7 perguntas abertas da [spec](spec.md) §17 foram aprovadas com o padrão pro
 
 **Risco aceito no item 5:** o aluno pode consertar a própria ortografia ao validar a transcrição. Isso é
 mitigado pela diferença mostrada ao professor e pela sinalização de edição acima de 15% (MS-21). Revisar depois do piloto.
+
+## D-07 · Feature flag da Produção Textual por escola, presa ao contrato (10/12/2026)
+
+A Produção Textual é liberada por uma feature flag **por escola** (`School.LiteracyWriting`), ligada pela equipe
+Didax no backoffice, no cartão Letramento da escola. Regras:
+
+- Só liga com o módulo Letramento (`fluencia`) contratado. Se o módulo sair do contrato com a flag ligada, a
+  Produção Textual some junto (`LiteracyWritingOn` = flag + módulo).
+- Ordem das checagens na API: módulo (403 `module_disabled`), depois flag (403 `literacy_writing_disabled`),
+  depois licença do professor (403 `letramento_not_allowed`).
+- A sessão traz `features`, e o front esconde o menu e protege a rota com essa lista. Sem o campo, a flag vale
+  "desligada" (fail-closed), ao contrário dos módulos.
+- Toda troca vai para a auditoria do backoffice.
+
+**Por quê:** pedido do Ton, "a FF respeita o contrato: se a escola contratar o módulo, ligo a FF". Por escola permite piloto.
+**Substitui:** os flags de ambiente `LITERACY_WRITING_ENABLED` e `VITE_LITERACY_WRITING_ENABLED`, que exigiam deploy.
+
+## D-08 · Execução autônoma das quatro fases (10/12/2026)
+
+O Ton pediu a implementação das quatro fases do PRD sem novas perguntas. As decisões de produto e de
+arquitetura ficam registradas aqui, e ele revisa no teste final. A QA no navegador fica para o final, e os
+testes automatizados rodam a cada entrega.
+
+## D-09 · Um pacote de domínio e um de aplicação para o Letramento (10/12/2026)
+
+`domain/literacy` e `app/literacy`, em vez dos cinco pacotes do LF-06. Proposta, atividade, produção, versão,
+rubrica e avaliação se referem umas às outras: em pacotes separados haveria dependência circular ou um pacote
+"comum" artificial. Cada entidade fica num arquivo próprio. Séries em forma canônica (`EF1`..`EF9`,
+`EM1`..`EM3`), convertidas a partir do texto livre das turmas por `ParseGrade`.
+
+## D-10 · Valores provisórios da Fase 1 (10/12/2026)
+
+Decididos sem os insumos externos; todos revisáveis sem migração:
+
+- **Modelos:** proposta e correção no Sonnet 5.5; transcrição no Haiku 5.5 com imagem. Trocar no cabeçalho do prompt depois do teste com o conjunto de referência (D2).
+- **Limiares:** confiança da transcrição 0,85; confiança baixa na correção 0,6; edição pesada na validação 15% das palavras.
+- **Créditos:** proposta 3, transcrição 1, correção 4 (1 crédito = US$ 0,02). Escola nova nasce em modo sombra (SPEC-018), então não bloqueia ninguém até a calibração.
+- **Rubricas DIDAX:** seis, marcadas `Provisional`, com critérios do PRD e descritores escritos pelo time técnico.
+- **Arquivos:** só JPEG, PNG e PDF (HEIC recusado com orientação), como pede o PRD §6.4.
+- **Retenção:** fotos até o fim do ano letivo seguinte; textos e correções sem prazo (histórico do aluno). Depende de aval jurídico (D3).
+- **Atualização na tela:** o aluno recarrega para ver a correção publicada; sem polling ativo.
+
+## D-11 · Uma feature flag para todo o Letramento novo (10/12/2026)
+
+A flag por escola da D-07 (`literacy_writing`) libera o Letramento novo inteiro: Produção Textual, Redação ENEM e,
+na Fase 3, a nova Fluência Leitora. A Fluência antiga (rotas `/v1/fluency-*`, flag de ambiente `FLUENCY_ENABLED`)
+continua como está até a nova ficar pronta; quando a escola tem a flag ligada, o menu mostra a nova.
+
+
+> Superada pela D-15: a Fluência antiga foi removida.
+## D-12 · Expressividade por tempos de leitura e provedor de fala trocável (10/12/2026)
+
+- **Expressividade:** o Claude não recebe áudio, então a "IA ouvindo o áudio" da D-03 não é viável com o provedor
+  atual. A expressividade (PRD §5.4) vira uma estimativa calculada dos tempos de cada palavra: pausas em pontuação,
+  pausas no meio da frase e regularidade do ritmo. Sempre rotulada como estimativa e nunca entra no perfil de leitor
+  (o CAEd também não usa prosódia no corte, D-04).
+- **Provedor de fala:** porta `SpeechRecognitionProvider` com palavras e tempos. Implementações: uma simulada
+  (desenvolvimento e testes) e uma compatível com a API de transcrição da OpenAI (`/v1/audio/transcriptions`,
+  `verbose_json` com tempo por palavra), com URL configurável para servir a qualquer serviço compatível (inclusive
+  Whisper local). Ligada só com `STT_API_KEY`. A escolha final continua dependendo do teste com gravações reais (D-03),
+  e o risco de o modelo "corrigir" a leitura da criança continua o principal a medir.
+
+## D-13 · Perfil e indicadores calculados na leitura; só as intervenções são gravadas (10/12/2026)
+
+- **Contexto:** a Fase 4 (PRD §8) pede perfil de aprendizagem por aluno, indicadores por turma e um painel para a
+  coordenação. Gravar esses números em coleções próprias exigiria manter cópias sincronizadas a cada correção revista,
+  republicada ou leitura ajustada.
+- **Decisão:** perfil, indicadores da turma e visão da escola são calculados na hora a partir das correções e leituras
+  **publicadas** (rubrica da versão usada em cada correção). Só a intervenção pedagógica é gravada
+  (`pedagogical_interventions`), porque é decisão do professor e tem histórico próprio.
+- **Regras:**
+  - A posição de cada critério é o nível escolhido dividido pelo maior nível da rubrica (0 a 1), o que deixa comparar
+    rubricas de tamanhos diferentes. Os quatro níveis do PRD §8.2 saem dessa posição em faixas de 0,25.
+  - Recomendações são determinísticas (sem chamada de IA, sem crédito), por critério fraco, competência ENEM fraca e
+    precisão ou ritmo de leitura baixos. Nenhuma vira intervenção sozinha (RN-019): o professor aceita, edita ou recusa.
+  - Recusar vale só na tela (não é gravado). Se a recomendação continuar valendo, ela volta na próxima visita.
+  - "Precisa de acompanhamento" exige avaliação publicada: aluno sem avaliação não aparece (RN-014).
+  - O aluno vê a própria evolução sem recomendações, intervenções nem lista de dificuldades. No 9º ano a pontuação
+    ENEM continua escondida (EN-09).
+  - Concordância professor × IA (OB-03) no backoffice, por escola: critérios em que o nível publicado é igual ao
+    sugerido. Publicar sem mexer conta como concordância, então a taxa é um teto, não prova de revisão.
+- **Alternativas:** coleção de perfis atualizada por evento. Fica para quando o cálculo na hora ficar lento: hoje são
+  algumas consultas por aluno, e a visão da escola percorre as turmas ativas.
+- **Consequências:**
+  - A visão da escola cresce com o número de alunos × avaliações. Precisa de medição numa escola grande antes de
+    liberar para a rede.
+  - O recorte da coordenação por turmas (`Scope`) ainda não é aplicado: a coordenação vê a escola toda.
+
+## D-14 · Letramento como um item de menu, com seções dentro (10/12/2026)
+
+- **Contexto:** Produção Textual, Redação ENEM e Evolução eram itens separados no menu. O contrato vende um módulo
+  só (Letramento), e o pedido foi que professor, aluno, coordenação e direção encontrem tudo dentro dele.
+- **Decisão:** um item "Letramento" no menu de cada papel (`/letramento`, com o prefixo do papel). Dentro dele, uma
+  barra de seções com endereço próprio:
+  - professor, coordenação e direção: Produção Textual · Fluência Leitora · Redação ENEM · Evolução;
+  - aluno (PRD §12.2): Minhas produções · Minhas leituras · Preparação ENEM · Minha evolução.
+- **Detalhes:**
+  - A Fluência Leitora deixa de ser aba da Produção Textual e vira seção (`/letramento/leitura`).
+  - A Redação ENEM aparece também para a gestão, só leitura.
+  - Os endereços antigos (`/producao-textual/…`, `/redacao-enem/…`, `/evolucao/…`) redirecionam para os novos, para
+    que notificações já enviadas continuem abrindo. Notificações novas já apontam para `/letramento/…`.
+  - ~~A Fluência antiga (sem a flag da escola) continua com o seu item, como antes (D-11).~~ Superado pela D-15.
+- **Custo:** um clique a mais para chegar à Redação ENEM e à Evolução, compensado pelas seções sempre visíveis no topo
+  do módulo.
+
+
+## D-15 · Fluência antiga removida (10/12/2026)
+
+- **Decisão:** sai tudo da Fluência antiga:
+  - telas (`FluencyListPage`, `FluencyTaskPage`, `FluencyAttemptPage`, legenda de pontuação) e o item "Fluência" dos menus;
+  - rotas `/v1/fluency-tasks…` e `/v1/fluency-attempts…`, serviço, domínio, portas e repositórios;
+  - a pontuação simulada (`fluencykit.FakeSTT`/`FakeAI`) e a flag de ambiente `FLUENCY_ENABLED` (back) e `VITE_FLUENCY_ENABLED` (front).
+- **O que fica, porque é do Letramento novo apesar do nome:**
+  - o id de contrato `fluencia`;
+  - as rotas `/v1/fluency/access` e `/v1/fluency/teachers` (licença por professor);
+  - o campo `Fluency` da proposta comercial (Letramento contratado).
+- **O que fica, por causa da LGPD:**
+  - a coleção `fluency_attempts` continua no banco (nada foi apagado) e é lida só pela exportação e pela anonimização
+    do aluno (`ports.LegacyReading`, `mongo.CollLegacyReadings`);
+  - o store `fluency-audio` continua para a exclusão LGPD apagar os áudios e para a purga de 90 dias, que o esvazia.
+- **Saída do resto:** quando `fluency_attempts` estiver vazia (ou for apagada com aval), removem-se `LegacyReading`, o
+  store `fluency-audio` e a coleção. Em produção a Fluência antiga vinha desligada por padrão, então a coleção deve
+  estar vazia; isso não foi verificado.
+- **Consequências:**
+  - Escola com o módulo contratado e a flag desligada não vê mais nada do Letramento até a flag ser ligada no
+    backoffice.
+  - Endereços `/fluencia/…` redirecionam para a Fluência Leitora nova (`/letramento/leitura`).
+  - O aviso do backoffice ao desligar o módulo passa a contar as atividades do Letramento (`literacy_activities`), não
+    as tarefas antigas.

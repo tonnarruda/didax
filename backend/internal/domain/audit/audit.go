@@ -15,9 +15,13 @@ import (
 
 // Ações registradas.
 const (
-	GradeSet           = "nota.lancar"  // primeira nota da submissão
-	GradeChange        = "nota.alterar" // nota que já existia mudou
-	GradeSuggest       = "nota.sugerir" // a IA sugeriu a nota; o professor ainda revisa
+	GradeSet     = "nota.lancar"  // primeira nota da submissão
+	GradeChange  = "nota.alterar" // nota que já existia mudou
+	GradeSuggest = "nota.sugerir" // a IA sugeriu a nota; o professor ainda revisa
+	// Letramento · Produção Textual (SPEC-023 RV-04): correção publicada e
+	// revisão de correção já publicada, com os critérios mudados em relação à IA.
+	LiteracyPublish    = "letramento.publicar"
+	LiteracyRevise     = "letramento.revisar"
 	AssessmentPublic   = "avaliacao.publicar"
 	PeriodClose        = "periodo.fechar"
 	PeriodReopen       = "periodo.reabrir"

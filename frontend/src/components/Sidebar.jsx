@@ -2,10 +2,10 @@ import { useEffect, useRef, useState } from 'react'
 import { NavLink } from 'react-router-dom'
 
 import { listClasses } from '../api/classes.js'
-import { hasPortugueseClass } from '../lib/fluencyAccess.js'
-import { showFluencyItem } from '../lib/letramento.js'
-import { getLetramentoAccess } from '../api/fluency.js'
-import { filterByModule } from '../lib/modules.js'
+import { hasPortugueseClass } from '../lib/portugueseClass.js'
+import { filterLetramentoItems, showLetramentoItem } from '../lib/letramento.js'
+import { getLetramentoAccess } from '../api/letramento.js'
+import { Feature, filterByModule, hasFeature } from '../lib/modules.js'
 import Logo from './Logo.jsx'
 import ProfileAvatar from './ProfileAvatar.jsx'
 import { IconClose, IconLogout, IconSidebar } from './icons/Icons.jsx'
@@ -25,7 +25,9 @@ import './Sidebar.css'
 export default function Sidebar({ collapsed, onToggleCollapsed, open, onClose }) {
   const { isCoordinator, isStudent, isDirector, basePath } = useRole()
   const { user, logout } = useAuth()
-  const fluencyEnabled = import.meta.env.VITE_FLUENCY_ENABLED === 'true' || !import.meta.env.PROD
+  // Letramento: feature flag da escola, ligada no backoffice e só com o módulo
+  // contratado (SPEC-023 D-07). Quem bloqueia é o backend.
+  const letramentoEnabled = hasFeature(user, Feature.literacyWriting)
   // Item com `roles` só aparece para esses papéis (ex.: Histórico, só a direção
   // no menu do professor); item com `module`, só com o módulo ligado na escola
   // (SPEC-022 MD-32).
@@ -35,10 +37,10 @@ export default function Sidebar({ collapsed, onToggleCollapsed, open, onClose })
     ),
     user,
   )
-  // Fluência é de Português: só aparece com turma da disciplina. Até as turmas
-  // chegarem (ou se falharem), o item fica oculto.
+  // O Letramento é de Português: só aparece com turma da disciplina. Até as
+  // turmas chegarem (ou se falharem), o item fica oculto.
   const [hasPortuguese, setHasPortuguese] = useState(false)
-  const needsClasses = fluencyEnabled && raw.some((item) => item.id === 'fluencia')
+  const needsClasses = letramentoEnabled && raw.some((item) => item.id === 'letramento')
   const closeRef = useRef(null)
 
   // Letramento por professor: com limite no contrato, o professor só vê o
@@ -62,8 +64,11 @@ export default function Sidebar({ collapsed, onToggleCollapsed, open, onClose })
     if (open) closeRef.current?.focus()
   }, [open])
 
-  const showFluency = fluencyEnabled && showFluencyItem(letramento, hasPortuguese)
-  const items = showFluency ? raw : raw.filter((item) => item.id !== 'fluencia')
+  const items = filterLetramentoItems(raw, {
+    enabled: letramentoEnabled,
+    visible: showLetramentoItem(letramento, hasPortuguese),
+    manager: ['coordenador', 'diretor', 'administrador'].includes(user?.role),
+  })
   const displayName = user?.name || ''
   const homeTo = basePath || '/'
   const tip = (label) => (collapsed ? label : undefined)

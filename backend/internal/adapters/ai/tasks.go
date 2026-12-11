@@ -69,6 +69,11 @@ var (
 	feedbackTask      = mustLoadTask("feedback")
 	quizTask          = mustLoadTask("quiz")
 	quizEditTask      = mustLoadTask("quiz-editar")
+	// Letramento (SPEC-023).
+	literacyPromptTask     = mustLoadTask("letramento-proposta")
+	literacyTranscribeTask = mustLoadTask("letramento-transcricao")
+	literacyEvaluateTask   = mustLoadTask("letramento-correcao")
+	literacyEnemTask       = mustLoadTask("letramento-enem")
 )
 
 // allTasks lista as tarefas para log de inicialização e testes.
@@ -76,6 +81,7 @@ func allTasks() []taskPrompt {
 	return []taskPrompt{
 		planGenerateTask, planTransformTask, planAnnualTask, planAnnualReview, planSequenceTask, planClarifyTask, chatTask, questionsTask,
 		scanGradeTask, openGradeTask, materialsTask, feedbackTask, quizTask, quizEditTask,
+		literacyPromptTask, literacyTranscribeTask, literacyEvaluateTask, literacyEnemTask,
 	}
 }
 

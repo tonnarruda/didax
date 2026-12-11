@@ -60,6 +60,8 @@ type Deps struct {
 	Proposals ports.ProposalStore
 	// Letramento escolhe os professores com o módulo. Opcional.
 	Letramento *appletramento.Service
+	// LiteracyResults dá a concordância professor × IA (SPEC-023 OB-03). Opcional.
+	LiteracyResults ports.LiteracyResultRepository
 }
 
 // LiveSessionEnder encerra as partidas ao vivo abertas de uma escola.
@@ -92,6 +94,7 @@ type Service struct {
 	fairUse       ports.FairUseSettings
 	proposals     ports.ProposalStore
 	letramento    *appletramento.Service
+	litResults    ports.LiteracyResultRepository
 }
 
 // New monta o serviço.
@@ -109,7 +112,7 @@ func New(d Deps) *Service {
 		usage: d.Usage, expiring: d.Expiring, aiContent: d.AIContent,
 		credits: d.Credits, topups: d.Topups,
 		modules: d.Modules, modCounts: d.ModuleCounts, live: d.LiveSessions, notifications: d.Notifications,
-		fairUse: d.FairUse, proposals: d.Proposals, letramento: d.Letramento,
+		fairUse: d.FairUse, proposals: d.Proposals, letramento: d.Letramento, litResults: d.LiteracyResults,
 	}
 }
 

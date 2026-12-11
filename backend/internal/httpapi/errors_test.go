@@ -54,8 +54,8 @@ func TestWriteErrorOmitsPIIFromLogs(t *testing.T) {
 func TestWriteErrorFeatureDisabled(t *testing.T) {
 	srv := NewServer(Deps{}, NewDevAuth(), testLogger(), nil)
 	rec := httptest.NewRecorder()
-	req := httptest.NewRequest(http.MethodGet, "/v1/fluency-tasks", nil)
-	srv.writeError(rec, req, errFeatureDisabled("A fluência de leitura está desligada até haver transcrição real."))
+	req := httptest.NewRequest(http.MethodGet, "/v1/history", nil)
+	srv.writeError(rec, req, errFeatureDisabled("histórico de alterações indisponível"))
 	if rec.Code != http.StatusServiceUnavailable {
 		t.Fatalf("status = %d, quer 503", rec.Code)
 	}
@@ -104,6 +104,8 @@ func TestStatusForAllDomainCodes(t *testing.T) {
 		lessonplan.CodeValidation:              http.StatusUnprocessableEntity,
 		lessonplan.CodeUnsupportedExportFormat: http.StatusUnprocessableEntity,
 		lessonplan.CodeForbidden:               http.StatusForbidden,
+		lessonplan.CodeLetramentoNotAllowed:    http.StatusForbidden,
+		lessonplan.CodeLiteracyWritingDisabled: http.StatusForbidden,
 		lessonplan.CodeNotFound:                http.StatusNotFound,
 		lessonplan.CodeConflict:                http.StatusConflict,
 		lessonplan.CodeVersionConflict:         http.StatusConflict,

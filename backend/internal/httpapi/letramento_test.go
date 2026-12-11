@@ -20,15 +20,13 @@ func letramentoAs(role, user string) map[string]string {
 }
 
 // Letramento por professor: sem limite todos criam; com limite, só os
-// escolhidos pela direção ou coordenação. Professor não escolhe; aluno segue
-// respondendo as tarefas publicadas.
+// escolhidos pela direção ou coordenação. Professor não escolhe.
 func TestLetramentoPorProfessor(t *testing.T) {
 	var repo *memrepo.Repo
 	a := newAPIWithDeps(t, nil, func(r *memrepo.Repo, clock *sys.FixedClock, deps *httpapi.Deps) {
 		repo = r
 		svc := appletramento.New(r, r, r, clock)
 		deps.Letramento = svc
-		deps.Fluency.WithLetramento(svc)
 	})
 	ctx := context.Background()
 	sc, _ := school.New("sch_a", "Escola A", time.Now())
@@ -45,13 +43,12 @@ func TestLetramentoPorProfessor(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	task := map[string]any{"title": "Ditado", "subject": "Língua Portuguesa", "grade": "9º ano", "modality": "dictation", "words": []string{"casa", "bola", "sol"}}
 	ana, bia := letramentoAs("professor", "usr_ana"), letramentoAs("professor", "usr_bia")
 	coord, dir := letramentoAs("coordenador", "usr_coord"), letramentoAs("diretor", "usr_dir")
 
-	// Sem limite: como antes, todo professor cria.
-	if rec := a.doAs(http.MethodPost, "/v1/fluency-tasks", task, bia); rec.Code != http.StatusCreated {
-		t.Fatalf("sem limite, Bia = %d %s", rec.Code, rec.Body)
+	// Sem limite: todo professor tem o Letramento.
+	if m := decode(t, a.doAs(http.MethodGet, "/v1/fluency/access", nil, bia)); m["restricted"] != false || m["allowed"] != true {
+		t.Fatalf("sem limite, Bia = %v", m)
 	}
 	if rec := a.doAs(http.MethodPut, "/v1/fluency/teachers", map[string]any{"teacher_ids": []string{"usr_ana"}}, coord); rec.Code != http.StatusConflict {
 		t.Fatalf("escolher sem limite = %d %s", rec.Code, rec.Body)
@@ -64,9 +61,6 @@ func TestLetramentoPorProfessor(t *testing.T) {
 	rec := a.doAs(http.MethodGet, "/v1/fluency/access", nil, ana)
 	if m := decode(t, rec); m["restricted"] != true || m["allowed"] != false {
 		t.Fatalf("acesso da Ana antes da escolha = %v", m)
-	}
-	if rec := a.doAs(http.MethodPost, "/v1/fluency-tasks", task, ana); rec.Code != http.StatusForbidden {
-		t.Fatalf("Ana sem escolha = %d", rec.Code)
 	}
 
 	// Professor não escolhe; a coordenação vê a lista com a sugestão.
@@ -92,20 +86,11 @@ func TestLetramentoPorProfessor(t *testing.T) {
 	if rec.Code != http.StatusOK || decode(t, rec)["chosen"].(float64) != 1 {
 		t.Fatalf("direção escolhe = %d %s", rec.Code, rec.Body)
 	}
-	rec = a.doAs(http.MethodPost, "/v1/fluency-tasks", task, ana)
-	if rec.Code != http.StatusCreated {
-		t.Fatalf("Ana escolhida = %d %s", rec.Code, rec.Body)
+	if m := decode(t, a.doAs(http.MethodGet, "/v1/fluency/access", nil, ana)); m["allowed"] != true {
+		t.Fatalf("Ana escolhida = %v", m)
 	}
-	if rec := a.doAs(http.MethodPost, "/v1/fluency-tasks/"+decode(t, rec)["id"].(string)+"/publish", nil, ana); rec.Code != http.StatusOK {
-		t.Fatalf("Ana publica = %d %s", rec.Code, rec.Body)
-	}
-	if rec := a.doAs(http.MethodPost, "/v1/fluency-tasks", task, bia); rec.Code != http.StatusForbidden {
-		t.Fatalf("Bia fora da escolha = %d", rec.Code)
-	}
-	// Bia continua vendo a tarefa que criou antes do limite.
-	rec = a.doAs(http.MethodGet, "/v1/fluency-tasks", nil, bia)
-	if rec.Code != http.StatusOK || len(decode(t, rec)["items"].([]any)) == 0 {
-		t.Fatalf("Bia perde as tarefas antigas: %d %s", rec.Code, rec.Body)
+	if m := decode(t, a.doAs(http.MethodGet, "/v1/fluency/access", nil, bia)); m["restricted"] != true || m["allowed"] != false {
+		t.Fatalf("Bia fora da escolha = %v", m)
 	}
 	// Coordenação e direção só consultam: o acesso delas não é limitado.
 	if m := decode(t, a.doAs(http.MethodGet, "/v1/fluency/access", nil, coord)); m["allowed"] != true {

@@ -25,6 +25,10 @@ const (
 	// KindTeacherLimit: a escola chegou perto do limite de professores do
 	// plano (SPEC-022 LP-03). É do núcleo.
 	KindTeacherLimit Kind = "teacher_limit"
+	// Letramento · Produção Textual (SPEC-023 AT-05, RV-08).
+	KindLiteracyActivity Kind = "literacy_activity"
+	KindLiteracyFeedback Kind = "literacy_feedback"
+	KindLiteracyPending  Kind = "literacy_pending"
 )
 
 // kindModules liga o tipo de aviso ao módulo pago que o produz (SPEC-022
@@ -35,6 +39,10 @@ var kindModules = map[Kind]school.Module{
 	// Levam ao diagnóstico e às intervenções, que são do Engajamento.
 	KindRecurrentDifficulty: school.ModuleEngajamento,
 	KindInterventionDone:    school.ModuleEngajamento,
+	// Produção Textual é do Letramento.
+	KindLiteracyActivity: school.ModuleFluencia,
+	KindLiteracyFeedback: school.ModuleFluencia,
+	KindLiteracyPending:  school.ModuleFluencia,
 }
 
 // Module devolve o módulo do tipo de aviso; vazio para o núcleo.

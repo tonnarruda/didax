@@ -24,12 +24,19 @@ type Service struct {
 	audio       ports.BlobStorage
 	clock       sys.Clock
 	audit       ports.AuditRecorder
+	literacy    LiteracyExporter
 }
 
 // New monta o serviço. scans e audio podem ser nil (arquivo sem armazenamento
 // configurado não é apagado, e o relatório conta só os apagados).
 func New(store ports.PrivacyStore, assessments ports.AssessmentRepository, scans, audio ports.BlobStorage, clock sys.Clock) *Service {
 	return &Service{store: store, assessments: assessments, scans: scans, audio: audio, clock: clock}
+}
+
+// WithLiteracy inclui as produções do Letramento na exportação (SPEC-023).
+func (s *Service) WithLiteracy(l LiteracyExporter) *Service {
+	s.literacy = l
+	return s
 }
 
 // WithAudit liga o histórico de alterações da escola (F0-06).
@@ -95,6 +102,13 @@ func (s *Service) Export(ctx context.Context, actor lessonplan.Actor, studentID 
 		return nil, err
 	}
 	out := buildExport(f, s.titles(ctx, actor.TenantID, f), actor.TenantID, s.clock.Now())
+	if s.literacy != nil {
+		if w, err := s.literacy.StudentWritings(ctx, actor.TenantID, studentID); err == nil {
+			out.Writings = w
+		} else {
+			out.Notes = append(out.Notes, "As produções textuais do Letramento não puderam ser lidas agora; peça a exportação de novo.")
+		}
+	}
 	s.record(ctx, actor, audit.PrivacyExport, f, f.Name, nil)
 	return out, nil
 }
@@ -158,7 +172,7 @@ func (s *Service) Delete(ctx context.Context, actor lessonplan.Actor, studentID,
 	if f.HasHistory() {
 		return nil, lessonplan.Conflict(fmt.Sprintf(
 			"o aluno tem registro da vida escolar (%d correção(ões), %d presença(s), %d leitura(s), %d boletim(ns)): use a anonimização, que mantém as notas sob um código",
-			len(f.Submissions), len(f.Attendance), len(f.Fluency), len(f.Results)))
+			len(f.Submissions), len(f.Attendance), len(f.LegacyReadings), len(f.Results)))
 	}
 	rep, err := s.store.DeleteStudent(ctx, actor.TenantID, f.StudentID)
 	if err != nil {
@@ -193,7 +207,7 @@ func changes(rep ports.ErasureReport) []audit.Change {
 	return []audit.Change{
 		{Field: "Turmas", After: fmt.Sprint(rep.Classes)},
 		{Field: "Correções", After: fmt.Sprint(rep.Submissions)},
-		{Field: "Leituras", After: fmt.Sprint(rep.Fluency)},
+		{Field: "Leituras", After: fmt.Sprint(rep.LegacyReadings)},
 		{Field: "Boletins", After: fmt.Sprint(rep.Results)},
 		{Field: "Observações", After: fmt.Sprint(rep.Observations)},
 		{Field: "Vínculos com responsáveis", After: fmt.Sprint(rep.GuardianLinks)},

@@ -20,14 +20,13 @@ import (
 	"github.com/tonnarruda/didax/backend/internal/adapters/ai"
 	"github.com/tonnarruda/didax/backend/internal/adapters/analytics"
 	"github.com/tonnarruda/didax/backend/internal/adapters/bncc"
-	"github.com/tonnarruda/didax/backend/internal/adapters/fluencykit"
+	"github.com/tonnarruda/didax/backend/internal/adapters/localstore"
 	"github.com/tonnarruda/didax/backend/internal/adapters/memrepo"
 	"github.com/tonnarruda/didax/backend/internal/app/aichat"
 	"github.com/tonnarruda/didax/backend/internal/app/assessments"
 	"github.com/tonnarruda/didax/backend/internal/app/calendar"
 	"github.com/tonnarruda/didax/backend/internal/app/classes"
 	"github.com/tonnarruda/didax/backend/internal/app/corrections"
-	appfluency "github.com/tonnarruda/didax/backend/internal/app/fluency"
 	"github.com/tonnarruda/didax/backend/internal/app/gradebook"
 	"github.com/tonnarruda/didax/backend/internal/app/home"
 	appinterventions "github.com/tonnarruda/didax/backend/internal/app/interventions"
@@ -94,15 +93,10 @@ func newAPIWithDeps(t *testing.T, catalog *bncc.Catalog, extra func(repo *memrep
 	settingsSvc := appsettings.New(repo, clock).WithAvatars(repo)
 	reportsSvc := reports.New(repo, repo, repo).WithClock(clock.Now)
 	chatSvc := aichat.New(repo, calendarSvc, fake, clock, ids).WithPlans(svc)
-	store, err := fluencykit.NewLocalStorage(filepath.Join(t.TempDir(), "fluency-audio"))
-	if err != nil {
-		t.Fatalf("fluency storage: %v", err)
-	}
-	scanStore, err := fluencykit.NewLocalStorage(filepath.Join(t.TempDir(), "correction-scans"))
+	scanStore, err := localstore.NewLocalStorage(filepath.Join(t.TempDir(), "correction-scans"))
 	if err != nil {
 		t.Fatalf("scan storage: %v", err)
 	}
-	fluencySvc := appfluency.New(repo, repo, store, fluencykit.FakeSTT{}, fluencykit.FakeAI{}, clock, ids)
 	termsSvc := terms.New(repo, repo, clock)
 	assessmentsSvc := assessments.New(repo, fake, clock, &sys.SeqIDGen{}, repo).WithSubmissions(repo).WithPeriods(termsSvc)
 	gradebookSvc := gradebook.New(classesSvc, repo, repo, termsSvc, repo, clock)
@@ -126,7 +120,6 @@ func newAPIWithDeps(t *testing.T, catalog *bncc.Catalog, extra func(repo *memrep
 		Gradebook:     gradebookSvc,
 		Materials:     materials.New(repo, fake, clock, &sys.SeqIDGen{}).WithClasses(repo).WithPlans(repo),
 		Corrections:   correctionsSvc,
-		Fluency:       fluencySvc,
 		Reports:       reportsSvc,
 		Library:       library.New(repo, repo, repo),
 		AIChat:        chatSvc,
