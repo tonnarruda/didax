@@ -40,6 +40,7 @@ type Claude struct {
 	usage     ports.AIUsageRecorder
 	log       *slog.Logger
 	bncc      ports.BNCCSearcher // consulta do chat ao catálogo; nil desliga
+	debugDir  string             // AI_DEBUG_DIR: grava as chamadas do Letramento; vazio desliga
 }
 
 // SetUsageRecorder liga a contagem de chamadas ao modelo por escola,
@@ -264,6 +265,7 @@ func (c *Claude) callToolBlocks(ctx context.Context, task taskPrompt, blocks []a
 			slog.Bool("ok", err == nil),
 		)
 	}
+	c.dumpCall(ctx, task, model, name, blocks, msg, err)
 	if err != nil {
 		return nil, err
 	}
