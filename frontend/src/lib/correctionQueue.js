@@ -15,10 +15,9 @@ export const ROW_KINDS = {
 }
 
 /** Atividades das redações na lista, para o filtro (ordem alfabética). */
-export function queueActivities(waiting = [], pending = []) {
+export function queueActivities(waiting = [], pending = [], scope = 'all') {
   const map = new Map()
-  for (const w of waiting) map.set(w.activity_id, w.activity_title)
-  for (const p of pending) if (p.submission?.activity_id) map.set(p.submission.activity_id, p.activity_title)
+  for (const r of correctionRows(waiting, pending, '', scope)) map.set(r.activityId, r.activityTitle)
   return [...map].map(([id, title]) => ({ id, title })).sort((a, b) => a.title.localeCompare(b.title, 'pt-BR'))
 }
 
@@ -28,15 +27,17 @@ const WAIT_KIND = { correct: 'correct', validate: 'validate', retry: 'failed', n
  * Junta "esperando você" (waiting) e as correções a aprovar (pending) numa lista
  * só: { kind, submission, result?, activityId, activityTitle, grade }.
  */
-export function correctionRows(waiting = [], pending = [], activityId = '') {
+export function correctionRows(waiting = [], pending = [], activityId = '', scope = 'all') {
   const keep = (id) => !activityId || id === activityId
+  // ENEM tem a própria aba: cada aba vê só as suas (scope 'enem' ou 'writing').
+  const inScope = (enem) => scope === 'all' || (scope === 'enem' ? enem : !enem)
   const rows = []
   for (const p of pending) {
-    if (!keep(p.submission?.activity_id)) continue
+    if (!keep(p.submission?.activity_id) || !inScope(p.result?.enem_total != null)) continue
     rows.push({ kind: p.result?.manual ? 'manual_draft' : 'approve', submission: p.submission, result: p.result, activityId: p.submission?.activity_id, activityTitle: p.activity_title })
   }
   for (const w of waiting) {
-    if (!keep(w.activity_id) || !WAIT_KIND[w.action]) continue
+    if (!keep(w.activity_id) || !WAIT_KIND[w.action] || !inScope(Boolean(w.enem))) continue
     rows.push({ kind: WAIT_KIND[w.action], submission: w.submission, activityId: w.activity_id, activityTitle: w.activity_title, grade: w.grade })
   }
   const when = (r) => new Date(r.submission?.submitted_at || 0).getTime()
@@ -44,8 +45,8 @@ export function correctionRows(waiting = [], pending = [], activityId = '') {
 }
 
 /** O que espera uma ação do professor (o número da aba): tudo menos o que a IA está corrigindo. */
-export function pendingCount(waiting = [], pending = []) {
-  return correctionRows(waiting, pending).filter((r) => r.kind !== 'queued').length
+export function pendingCount(waiting = [], pending = [], scope = 'all') {
+  return correctionRows(waiting, pending, '', scope).filter((r) => r.kind !== 'queued').length
 }
 
 /** Próxima correção para aprovar depois de `currentId`: mesma atividade primeiro. */
@@ -106,4 +107,29 @@ export function canAffordAI(credits, { needsReading = false } = {}) {
   if (credits.available != null && credits.available < cost) return false
   if (credits.my_remaining != null && credits.my_remaining < cost) return false
   return true
+}
+
+/** A rubrica é a matriz ENEM (pontos de 0 a 200 por competência). */
+export function isEnemRubric(rubric) {
+  return rubric?.kind === 'enem'
+}
+
+/**
+ * Total da matriz ENEM com os níveis escolhidos ({ chave: código }): soma dos
+ * pontos, quantas competências já têm nível e o máximo. A nota que vale é a
+ * do servidor; esta é a conta que o professor vê enquanto escolhe.
+ */
+export function enemTotal(rubric, levels = {}) {
+  let total = 0
+  let chosen = 0
+  let max = 0
+  for (const c of rubric?.criteria ?? []) {
+    max += Math.max(0, ...(c.levels ?? []).map((l) => l.points ?? 0))
+    const l = (c.levels ?? []).find((x) => x.code === levels[c.key])
+    if (l) {
+      total += l.points ?? 0
+      chosen++
+    }
+  }
+  return { total, chosen, count: rubric?.criteria?.length ?? 0, max }
 }

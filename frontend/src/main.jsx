@@ -93,6 +93,12 @@ const letramentoStaff = {
     { path: 'producao-textual/leituras/:id', element: <ReadingActivityPage /> },
     { path: 'redacao-enem', element: <EnemPage /> },
     { path: 'redacao-enem/alunos/:studentId', element: <EnemPage /> },
+    // Tudo do ENEM fica na seção Redação ENEM: as mesmas telas, com links da seção.
+    { path: 'redacao-enem/propostas/:id', element: <WritingPromptPage /> },
+    { path: 'redacao-enem/atividades/:id', element: <WritingActivityPage /> },
+    { path: 'redacao-enem/correcoes/aluno/:submissionId', element: <CorrectionWaitPage /> },
+    { path: 'redacao-enem/correcoes/manual/:submissionId', element: <ManualCorrectionPage /> },
+    { path: 'redacao-enem/correcoes/:id', element: <LiteracyReviewPage /> },
     { path: 'evolucao', element: <LiteracyProgressPage /> },
     { path: 'evolucao/alunos/:studentId', element: <LiteracyProgressPage /> },
   ],
@@ -108,6 +114,7 @@ const letramentoStudent = {
     { path: 'leitura/:id', element: <ReadingActivityPage /> },
     { path: 'producao-textual/leituras/:id', element: <ReadingActivityPage /> },
     { path: 'redacao-enem', element: <EnemPage /> },
+    { path: 'redacao-enem/atividades/:id', element: <WritingActivityPage /> },
     { path: 'evolucao', element: <MyLiteracyProgressPage /> },
   ],
 }

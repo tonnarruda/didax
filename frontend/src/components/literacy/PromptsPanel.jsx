@@ -4,7 +4,7 @@ import { Link, useNavigate } from 'react-router-dom'
 import * as api from '../../api/literacy.js'
 import { useAsync } from '../../hooks/useAsync.js'
 import { useRole } from '../../hooks/useRole.jsx'
-import { GENRE_LABELS, GRADES, genreLabel, genresFor, gradeLabel, gradeStage } from '../../lib/literacy.js'
+import { ENEM_RUBRIC_ID, GENRE_LABELS, GRADES, genreLabel, genresFor, gradeLabel, gradeStage } from '../../lib/literacy.js'
 import AICost from '../AICost.jsx'
 import { PanelEmpty, PanelError, PanelLoading } from '../PanelState.jsx'
 import { Banner, Chip, Modal } from '../ui.jsx'
@@ -24,7 +24,8 @@ export default function PromptsPanel({ canManage }) {
   const { data, error, loading, reload } = useAsync((signal) => api.listPrompts(filters, signal), {
     deps: [filters.q, filters.grade, filters.genre],
   })
-  const items = data?.items ?? []
+  // As propostas ENEM (matriz ENEM) ficam na seção Redação ENEM.
+  const items = (data?.items ?? []).filter((p) => p.rubric_id !== ENEM_RUBRIC_ID)
   const set = (k) => (e) => setFilters({ ...filters, [k]: e.target.value })
 
   return (

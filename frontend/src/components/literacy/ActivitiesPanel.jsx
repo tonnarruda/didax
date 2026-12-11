@@ -4,6 +4,7 @@ import { Link } from 'react-router-dom'
 import * as api from '../../api/literacy.js'
 import { useAsync } from '../../hooks/useAsync.js'
 import { useRole } from '../../hooks/useRole.jsx'
+import { isEnemActivity } from '../../lib/enem.js'
 import { ACTIVITY_STATUS_LABEL, dueLabel, genreLabel, gradeLabel } from '../../lib/literacy.js'
 import { PanelEmpty, PanelError, PanelLoading } from '../PanelState.jsx'
 import { Banner, Chip } from '../ui.jsx'
@@ -20,7 +21,8 @@ export default function ActivitiesPanel({ canManage, student = false }) {
   const [failure, setFailure] = useState('')
   if (loading && !data) return <PanelLoading rows={3} label="Carregando atividades…" />
   if (error) return <PanelError error={error} onRetry={reload} />
-  const items = data?.items ?? []
+  // As redações ENEM ficam na seção Redação ENEM.
+  const items = (data?.items ?? []).filter((a) => !isEnemActivity(a))
   if (!items.length)
     return (
       <PanelEmpty

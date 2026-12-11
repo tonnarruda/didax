@@ -481,7 +481,7 @@ func (s *Server) waitingForTeacher(w http.ResponseWriter, r *http.Request) {
 		j := toLitSubmissionJSON(it.Submission, true)
 		j.JobStatus = it.JobStatus
 		out = append(out, map[string]any{"submission": j, "activity_id": it.Activity.ID, "activity_title": it.Activity.Prompt.Title,
-			"grade": string(it.Activity.Prompt.Grade), "action": it.Action})
+			"grade": string(it.Activity.Prompt.Grade), "action": it.Action, "enem": it.ENEM})
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"items": out})
 }

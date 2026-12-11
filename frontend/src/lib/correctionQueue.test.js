@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 
-import { canAffordAI, correctionOptions, correctionRows, nextReview, pendingCount, queueActivities } from './correctionQueue.js'
+import { canAffordAI, correctionOptions, correctionRows, enemTotal, isEnemRubric, nextReview, pendingCount, queueActivities } from './correctionQueue.js'
 
 const w = (id, action, activity = 'a1', title = 'Meu bairro', at = '2026-12-10T10:00:00Z') => ({ submission: { id, submitted_at: at }, action, activity_id: activity, activity_title: title })
 const p = (id, activity = 'a1', manual = false, title = 'Meu bairro') => ({ result: { id, manual }, submission: { activity_id: activity, submitted_at: '2026-12-09T10:00:00Z' }, activity_title: title })
@@ -54,4 +54,21 @@ test('canAffordAI: saldo do professor e da escola contra o custo da correção',
   assert.equal(canAffordAI({ available: 516, my_remaining: 4, credits_per_action: per }, { needsReading: true }), false, 'foto: leitura + correção = 5')
   assert.equal(canAffordAI({ available: 3, credits_per_action: per }), false, 'escola sem saldo')
   assert.equal(canAffordAI({ blocked: true, available: 100 }), false)
+})
+
+test('correctionRows por aba: ENEM na Redação ENEM, o resto na Produção Textual', () => {
+  const waiting = [{ ...w('s1', 'correct'), enem: true }, w('s2', 'correct')]
+  const pending = [{ ...p('r1'), result: { id: 'r1', enem_total: 640 } }, p('r2')]
+  assert.deepEqual(correctionRows(waiting, pending, '', 'enem').map((r) => r.result?.id ?? r.submission.id), ['r1', 's1'])
+  assert.deepEqual(correctionRows(waiting, pending, '', 'writing').map((r) => r.result?.id ?? r.submission.id), ['r2', 's2'])
+  assert.equal(pendingCount(waiting, pending, 'enem'), 2)
+})
+
+test('enemTotal soma os pontos dos níveis escolhidos', () => {
+  const lv = [0, 40, 80, 120, 160, 200].map((pts, i) => ({ code: `n${i}`, points: pts }))
+  const rubric = { kind: 'enem', criteria: ['c1', 'c2', 'c3', 'c4', 'c5'].map((key) => ({ key, levels: lv })) }
+  assert.equal(isEnemRubric(rubric), true)
+  assert.equal(isEnemRubric({ kind: '' }), false)
+  assert.deepEqual(enemTotal(rubric, { c1: 'n3', c2: 'n4' }), { total: 280, chosen: 2, count: 5, max: 1000 })
+  assert.deepEqual(enemTotal(rubric, {}), { total: 0, chosen: 0, count: 5, max: 1000 })
 })

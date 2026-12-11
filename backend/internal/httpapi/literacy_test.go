@@ -188,7 +188,7 @@ func TestLiteracySubmissionRoutes(t *testing.T) {
 	waiting := func() []any {
 		return decode(t, a.doAs(http.MethodGet, "/v1/literacy/writing/submissions/waiting", nil, prof))["items"].([]any)
 	}
-	if w := waiting(); len(w) != 1 || w[0].(map[string]any)["action"] != "correct" || w[0].(map[string]any)["activity_title"] == "" {
+	if w := waiting(); len(w) != 1 || w[0].(map[string]any)["action"] != "correct" || w[0].(map[string]any)["activity_title"] == "" || w[0].(map[string]any)["enem"] != false {
 		t.Fatalf("esperando você = %v", w)
 	}
 	if rec := a.doAs(http.MethodGet, "/v1/literacy/writing/submissions/waiting", nil, aluna); rec.Code != http.StatusForbidden {
@@ -270,6 +270,11 @@ func TestLiteracyEnemNinthGradeHidesScore(t *testing.T) {
 	text := "As telas fazem parte da vida dos jovens, mas o uso sem limite atrapalha o sono e os estudos. Por isso, a escola e a família precisam combinar regras."
 	a.doAs(http.MethodPut, "/v1/literacy/writing/submissions/"+sid+"/draft", map[string]any{"content": text, "expected_version": 0}, aluno)
 	a.doAs(http.MethodPost, "/v1/literacy/writing/submissions/"+sid+"/submit", nil, aluno)
+	// A correção do ENEM fica na aba Redação ENEM: a lista diz que a redação é ENEM.
+	w := decode(t, a.doAs(http.MethodGet, "/v1/literacy/writing/submissions/waiting", nil, prof))["items"].([]any)
+	if len(w) != 1 || w[0].(map[string]any)["enem"] != true {
+		t.Fatalf("redação ENEM na lista do professor = %v", w)
+	}
 	a.doAs(http.MethodPost, "/v1/literacy/writing/submissions/correct", map[string]any{"ids": []string{sid}}, prof)
 	for {
 		worked, err := svc.ProcessNext(context.Background())

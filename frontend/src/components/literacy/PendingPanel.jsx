@@ -3,7 +3,7 @@ import { useNavigate, useSearchParams } from 'react-router-dom'
 
 import * as api from '../../api/literacy.js'
 import { useAICredits } from '../../hooks/useAICredits.jsx'
-import { useRole } from '../../hooks/useRole.jsx'
+import { useLetramentoArea } from '../../hooks/useLetramentoArea.js'
 import { ROW_KINDS, canAffordAI, correctionOptions, correctionRows, queueActivities } from '../../lib/correctionQueue.js'
 import { PanelError, PanelLoading } from '../PanelState.jsx'
 import { Banner, Chip, Modal } from '../ui.jsx'
@@ -16,8 +16,8 @@ const day = (iso) => (iso ? new Date(iso).toLocaleDateString('pt-BR', { day: '2-
  * aprova ou ajusta) ou manualmente (ele preenche a rubrica). Se já há correção
  * da IA pronta, ou a IA está corrigindo, "Corrigir" leva direto para ela.
  */
-export default function PendingPanel({ queue }) {
-  const { href } = useRole()
+export default function PendingPanel({ queue, scope = 'writing' }) {
+  const { path } = useLetramentoArea()
   const navigate = useNavigate()
   const { waiting, pending } = queue
   const credits = useAICredits()
@@ -40,40 +40,40 @@ export default function PendingPanel({ queue }) {
 
   const wItems = waiting.data?.items ?? []
   const pItems = pending.data?.items ?? []
-  const activities = queueActivities(wItems, pItems)
-  const rows = correctionRows(wItems, pItems, activity)
+  const activities = queueActivities(wItems, pItems, scope)
+  const rows = correctionRows(wItems, pItems, activity, scope)
   const setActivity = (id) => {
     const next = new URLSearchParams(params)
     if (id) next.set('atividade', id)
     else next.delete('atividade')
     setParams(next, { replace: true })
   }
-  const base = '/letramento/producao-textual/correcoes'
+  const base = path('/correcoes')
 
   // "Corrigir" abre sempre a escolha (com IA ou manual). Só a correção manual
   // salva sem publicar vai direto: é do próprio professor.
   const open = (row) => {
     setError('')
-    if (row.kind === 'manual_draft') return navigate(href(`${base}/${row.result.id}`))
+    if (row.kind === 'manual_draft') return navigate(`${base}/${row.result.id}`)
     // Sem crédito, não há escolha a fazer: vai para a correção manual. A correção que a
     // IA já fez continua com a escolha (ver não gasta crédito).
     if (row.kind === 'no_credits' || (['correct', 'validate', 'failed'].includes(row.kind) && !affords(row))) {
-      return navigate(href(`${base}/manual/${row.submission.id}?motivo=sem-credito`))
+      return navigate(`${base}/manual/${row.submission.id}?motivo=sem-credito`)
     }
     setChoosing(row)
   }
   const choose = async (row, option) => {
     const sub = row.submission
-    if (option === 'manual') return navigate(href(`${base}/manual/${sub.id}`))
-    if (option === 'open_ai') return navigate(href(`${base}/${row.result.id}`))
-    if (option === 'follow') return navigate(href(`${base}/aluno/${sub.id}`))
+    if (option === 'manual') return navigate(`${base}/manual/${sub.id}`)
+    if (option === 'open_ai') return navigate(`${base}/${row.result.id}`)
+    if (option === 'follow') return navigate(`${base}/aluno/${sub.id}`)
     setBusy(true)
     setError('')
     try {
       if (option === 'retry') await api.retrySubmission(sub.id)
       else if (row.kind === 'correct') await api.correctWithAI([sub.id])
       // Foto difícil de ler: a conferência abre na tela de espera.
-      navigate(href(`${base}/aluno/${sub.id}`))
+      navigate(`${base}/aluno/${sub.id}`)
     } catch (err) {
       setError(err.userMessage || err.message)
       setBusy(false)

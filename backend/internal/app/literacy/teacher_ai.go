@@ -198,6 +198,8 @@ type WaitingItem struct {
 	Activity   *lit.Activity
 	Action     string
 	JobStatus  string
+	// ENEM diz se a atividade é corrigida pela matriz ENEM: a correção dela fica na aba Redação ENEM.
+	ENEM bool
 }
 
 // WaitingForTeacher junta, de todas as atividades do professor, as redações que
@@ -220,7 +222,10 @@ func (s *Service) WaitingForTeacher(ctx context.Context, actor lessonplan.Actor)
 		return nil, err
 	}
 	out := []WaitingItem{}
+	cache := rubricCache{}
 	for _, a := range acts {
+		r := s.rubricFor(ctx, cache, actor.TenantID, a.RubricID, a.RubricVersion)
+		enem := r != nil && r.IsENEM()
 		subs, err := s.subs.ListWritingSubmissions(ctx, actor.TenantID, ports.SubmissionFilter{ActivityID: a.ID,
 			Statuses: []lit.SubmissionStatus{lit.SubmissionSubmitted, lit.SubmissionProcessing, lit.SubmissionEvaluating, lit.SubmissionAwaitingValidation, lit.SubmissionFailed}})
 		if err != nil {
@@ -248,7 +253,7 @@ func (s *Service) WaitingForTeacher(ctx context.Context, actor lessonplan.Actor)
 					action = WaitCorrect
 				}
 			}
-			out = append(out, WaitingItem{Submission: sub, Activity: a, Action: action, JobStatus: job})
+			out = append(out, WaitingItem{Submission: sub, Activity: a, Action: action, JobStatus: job, ENEM: enem})
 		}
 	}
 	sort.SliceStable(out, func(i, j int) bool { return waitingSince(out[i].Submission).Before(waitingSince(out[j].Submission)) })

@@ -1106,3 +1106,32 @@
   flex-direction: column;
   gap: 4px;
 }
+/* Correção ENEM: pontos por nível e total na hora */
+.mc-level__pts {
+  font-weight: var(--w-regular);
+  color: var(--text-muted);
+}
+.enem-total-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 12px;
+  margin: 0;
+  padding: 12px 16px;
+  border-radius: var(--r-md);
+  background: var(--surface-tuco);
+}
+.enem-total-bar__value {
+  font-size: 24px;
+  font-weight: var(--w-bold);
+  color: var(--text-strong);
+}
+.enem-total-bar__max {
+  font-size: 14px;
+  font-weight: var(--w-regular);
+  color: var(--text-muted);
+}
+.enem-total-bar__note {
+  font-size: 14px;
+  color: var(--text-muted);
+}

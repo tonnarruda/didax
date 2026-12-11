@@ -123,7 +123,7 @@ export function EnemProgressBody({ data, student }) {
               const d = withScore && before ? delta(p.total, before.total) : null
               return (
                 <li key={p.result_id}>
-                  <Link className="enem-essay" to={href(`/letramento/producao-textual/atividades/${p.activity_id}`)}>
+                  <Link className="enem-essay" to={href(`/letramento/redacao-enem/atividades/${p.activity_id}`)}>
                     <span className="enem-essay__main">
                       <span className="enem-essay__title">{p.title || 'Redação'}</span>
                       <span className="enem-muted">{dateLabel(p.published_at)}</span>

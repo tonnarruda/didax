@@ -11,9 +11,11 @@ import { Banner, Chip } from '../components/ui.jsx'
 import { useAsync } from '../hooks/useAsync.js'
 import { useAuth } from '../hooks/useAuth.jsx'
 import { useDocumentTitle } from '../hooks/useDocumentTitle.js'
+import { useLetramentoArea } from '../hooks/useLetramentoArea.js'
 import { useRole } from '../hooks/useRole.jsx'
 import { useSkillDescriptions } from '../hooks/useSkillDescriptions.js'
 import {
+  ENEM_RUBRIC_ID,
   GRADES,
   emptyPromptForm,
   genreLabel,
@@ -36,7 +38,8 @@ export default function WritingPromptPage() {
   const { id } = useParams()
   const isNew = !id || id === 'nova'
   const navigate = useNavigate()
-  const { href, readOnly } = useRole()
+  const { readOnly } = useRole()
+  const { path, enem } = useLetramentoArea()
   const { user } = useAuth()
   const loaded = useAsync((signal) => (isNew ? Promise.resolve(null) : api.getPrompt(id, signal)), { deps: [id] })
   const access = useAsync((signal) => (readOnly ? Promise.resolve(null) : getLetramentoAccess(signal)), { deps: [readOnly] })
@@ -55,6 +58,10 @@ export default function WritingPromptPage() {
       setForm(promptToForm(loaded.data))
     }
   }, [loaded.data])
+  // Proposta da matriz ENEM mora na seção Redação ENEM.
+  useEffect(() => {
+    if (prompt?.rubric_id === ENEM_RUBRIC_ID && !enem) navigate(path(`/propostas/${prompt.id}`, 'redacao-enem'), { replace: true })
+  }, [prompt, enem, navigate, path])
 
   const rubrics = useAsync((signal) => api.listRubrics({ grade: form.grade, genre: form.genre }, signal), {
     deps: [form.grade, form.genre],
@@ -98,7 +105,7 @@ export default function WritingPromptPage() {
     if (errs.length) return
     if (isNew) {
       const p = await run(() => api.createPrompt(promptPayload(form)), 'Proposta salva como rascunho.')
-      if (p) navigate(href(`/letramento/producao-textual/propostas/${p.id}`), { replace: true })
+      if (p) navigate(path(`/propostas/${p.id}`), { replace: true })
       return
     }
     await run(() => api.updatePrompt(prompt.id, { ...promptPayload(form), expected_version: prompt.version }), 'Alterações salvas.')
@@ -108,7 +115,7 @@ export default function WritingPromptPage() {
   const archive = () => run(() => api.archivePrompt(prompt.id), 'Proposta arquivada.')
   const copy = async () => {
     const p = await run(() => api.copyPrompt(prompt.id), 'Cópia criada.')
-    if (p) navigate(href(`/letramento/producao-textual/propostas/${p.id}`))
+    if (p) navigate(path(`/propostas/${p.id}`))
   }
 
   const addCode = () => {
@@ -123,7 +130,7 @@ export default function WritingPromptPage() {
   return (
     <div className="module-page">
       <p className="lit-back">
-        <Link to={href('/letramento/producao-textual')}>← Produção Textual</Link>
+        <Link to={path(enem ? '?aba=aplicadas' : '?aba=propostas')}>{enem ? '← Redações e simulados' : '← Propostas'}</Link>
       </p>
       <header className="page-head">
         <div>

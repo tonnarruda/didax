@@ -7,7 +7,9 @@ import '../components/literacy/Literacy.css'
 import { PanelEmpty, PanelError, PanelLoading } from '../components/PanelState.jsx'
 import { TabPanel, Tabs } from '../components/Tabs.jsx'
 import { Banner, Chip, Modal } from '../components/ui.jsx'
+import PendingPanel from '../components/literacy/PendingPanel.jsx'
 import { useAsync } from '../hooks/useAsync.js'
+import { useCorrectionQueue } from '../hooks/useCorrectionQueue.js'
 import { useDocumentTitle } from '../hooks/useDocumentTitle.js'
 import { useLiteracyManage } from '../hooks/useLiteracyManage.js'
 import { useRole } from '../hooks/useRole.jsx'
@@ -32,7 +34,8 @@ import {
   keysText,
   weakestKeys,
 } from '../lib/enem.js'
-import { ACTIVITY_STATUS_LABEL, ENEM_DISCLAIMER, ENEM_GRADES, ENEM_MODE_LABEL, dueLabel, gradeLabel } from '../lib/literacy.js'
+import { ACTIVITY_STATUS_LABEL, ENEM_DISCLAIMER, ENEM_GRADES, ENEM_MODE_LABEL, ENEM_RUBRIC_ID, dueLabel, gradeLabel } from '../lib/literacy.js'
+import { pendingCount } from '../lib/correctionQueue.js'
 import './ModulePages.css'
 
 const TABS = [
@@ -59,8 +62,14 @@ export default function EnemPage() {
 
 function StaffEnem() {
   const [params, setParams] = useSearchParams()
-  const tab = TABS.some((t) => t.id === params.get('aba')) ? params.get('aba') : 'turmas'
-  const setTab = (id) => setParams(id === 'turmas' ? {} : { aba: id }, { replace: true })
+  const { canManage } = useLiteracyManage()
+  // Tudo do ENEM fica aqui, inclusive as correções (só as redações da matriz ENEM).
+  const queue = useCorrectionQueue(canManage)
+  const count = pendingCount(queue.waiting.data?.items, queue.pending.data?.items, 'enem')
+  const tabs = canManage ? [{ id: 'pendentes', label: 'Correções pendentes', count }, ...TABS] : TABS
+  const first = tabs[0].id
+  const tab = tabs.some((t) => t.id === params.get('aba')) ? params.get('aba') : first
+  const setTab = (id) => setParams(id === first ? {} : { aba: id }, { replace: true })
   return (
     <div className="module-page">
       <header className="page-head">
@@ -69,8 +78,9 @@ function StaffEnem() {
           <p className="page-head__subtitle">Do 9º ano ao 3º ano do Ensino Médio, pelas cinco competências da matriz.</p>
         </div>
       </header>
-      <Tabs tabs={TABS} active={tab} onChange={setTab} idPrefix="enem" label="Redação ENEM" />
+      <Tabs tabs={tabs} active={tab} onChange={setTab} idPrefix="enem" label="Redação ENEM" />
       <TabPanel idPrefix="enem" id={tab}>
+        {tab === 'pendentes' && <PendingPanel queue={queue} scope="enem" />}
         {tab === 'turmas' && <ClassesTab />}
         {tab === 'aplicadas' && <AppliedTab onPickTopic={() => setTab('temas')} />}
         {tab === 'temas' && <TopicsBank />}
@@ -218,10 +228,14 @@ function AppliedTab({ onPickTopic }) {
   const { href } = useRole()
   const { canManage } = useLiteracyManage()
   const { data, error, loading, reload } = useAsync((signal) => api.listActivities({}, signal))
+  const prompts = useAsync((signal) => (canManage ? api.listPrompts({}, signal) : Promise.resolve({ items: [] })), { deps: [canManage] })
   const [failure, setFailure] = useState('')
   if (loading && !data) return <PanelLoading rows={3} label="Carregando redações…" />
   if (error) return <PanelError error={error} onRetry={reload} />
   const items = (data?.items ?? []).filter(isEnemActivity)
+  // Propostas da matriz ENEM que ainda não viraram atividade (ex.: "Aplicar tema" sem publicar).
+  const applied = new Set(items.map((a) => a.prompt_id))
+  const drafts = (prompts.data?.items ?? []).filter((p) => p.rubric_id === ENEM_RUBRIC_ID && p.status !== 'archived' && !applied.has(p.id))
   const close = async (a) => {
     setFailure('')
     try {
@@ -251,6 +265,26 @@ function AppliedTab({ onPickTopic }) {
           </div>
         </div>
       )}
+      {drafts.length > 0 && (
+        <section aria-labelledby="enem-drafts">
+          <h2 id="enem-drafts" className="lit-h3">
+            Propostas ainda não aplicadas
+          </h2>
+          <ul className="lit-rubrics__list">
+            {drafts.map((p) => (
+              <li key={p.id}>
+                <Link className="lit-card" to={href(`/letramento/redacao-enem/propostas/${p.id}`)}>
+                  <span className="lit-card__title">{p.title}</span>
+                  <span className="lit-card__meta">{gradeLabel(p.grade)}</span>
+                  <span className="lit-card__chips">
+                    <Chip tone={p.status === 'approved' ? 'teal' : 'neutral'}>{p.status === 'approved' ? 'Aprovada, falta publicar' : 'Rascunho'}</Chip>
+                  </span>
+                </Link>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
       {!items.length ? (
         <PanelEmpty message="Nenhuma redação ENEM aplicada ainda." />
       ) : (
@@ -260,7 +294,7 @@ function AppliedTab({ onPickTopic }) {
             return (
               <li key={a.id}>
                 <div className="lit-card lit-card--static">
-                  <Link className="lit-card__title lit-card__link" to={href(`/letramento/producao-textual/atividades/${a.id}`)}>
+                  <Link className="lit-card__title lit-card__link" to={href(`/letramento/redacao-enem/atividades/${a.id}`)}>
                     {a.prompt.title}
                   </Link>
                   <span className="lit-card__meta">
@@ -301,7 +335,7 @@ function TopicsBank() {
     setFailure('')
     try {
       const p = await api.useTopic(topic.id, grade)
-      navigate(href(`/letramento/producao-textual/propostas/${p.id}`))
+      navigate(href(`/letramento/redacao-enem/propostas/${p.id}`))
     } catch (err) {
       setUsing(null)
       setFailure(err.userMessage || err.message)
@@ -604,7 +638,7 @@ function NextStep({ tasks }) {
   const { href } = useRole()
   const next = nextEnemTask(tasks)
   const others = tasks.filter((t) => t !== next)
-  const to = (t) => href(`/letramento/producao-textual/atividades/${t.activity.id}`)
+  const to = (t) => href(`/letramento/redacao-enem/atividades/${t.activity.id}`)
   return (
     <>
       {next ? (

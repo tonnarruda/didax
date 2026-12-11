@@ -38,14 +38,16 @@ type rubricJSON struct {
 	Criteria    []rubricCriterionJSON `json:"criteria"`
 	Status      string                `json:"status"`
 	Provisional bool                  `json:"provisional"`
-	CopiedFrom  string                `json:"copied_from,omitempty"`
-	CreatedBy   string                `json:"created_by"`
-	CreatedAt   time.Time             `json:"created_at"`
+	// Kind é "enem" na matriz ENEM (pontos de 0 a 200 por competência); vazio nas rubricas comuns.
+	Kind       string    `json:"kind,omitempty"`
+	CopiedFrom string    `json:"copied_from,omitempty"`
+	CreatedBy  string    `json:"created_by"`
+	CreatedAt  time.Time `json:"created_at"`
 }
 
 func toRubricJSON(r *lit.Rubric) rubricJSON {
 	out := rubricJSON{ID: r.ID, RubricID: r.RubricID, Version: r.Version, Global: r.Global(), Name: r.Name, Stage: string(r.Stage),
-		Status: string(r.Status), Provisional: r.Provisional, CopiedFrom: r.CopiedFrom, CreatedBy: r.CreatedBy, CreatedAt: r.CreatedAt,
+		Status: string(r.Status), Provisional: r.Provisional, Kind: string(r.Kind), CopiedFrom: r.CopiedFrom, CreatedBy: r.CreatedBy, CreatedAt: r.CreatedAt,
 		Grades: []string{}, Genres: []string{}, Criteria: []rubricCriterionJSON{}}
 	for _, g := range r.Grades {
 		out.Grades = append(out.Grades, string(g))

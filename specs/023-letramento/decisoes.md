@@ -312,3 +312,18 @@ continua como está até a nova ficar pronta; quando a escola tem a flag ligada,
     correção que a IA já fez continua com a escolha (ver não gasta crédito).
 - **Rotas:** `GET`/`POST /v1/literacy/writing/submissions/{id}/manual`. Mock local da IA em `cmd/mock-anthropic`
   (`emitir_correcao` e `emitir_transcricao`; as outras ferramentas recebem erro).
+
+## D-20 · Tudo do ENEM na seção Redação ENEM (11/12/2026)
+
+- **Contexto:** pedido do produto: as correções do ENEM (e tudo o que é do ENEM) ficam na seção Redação ENEM.
+- **Decisão:**
+  - Redação ENEM ganha a aba "Correções pendentes" (primeira para quem corrige, com o número), só com as redações da
+    matriz ENEM; a da Produção Textual fica só com as outras. A lista de "esperando você" diz se a atividade é ENEM
+    (`enem`, pela rubrica); na correção pronta, vale `enem_total`.
+  - Propostas, atividades e telas de correção do ENEM têm endereço na seção (`/letramento/redacao-enem/propostas/:id`,
+    `/atividades/:id`, `/correcoes/...`), para professor e aluno. Endereço antigo de algo do ENEM troca sozinho para o
+    da seção (a regra de "sair entrega a redação" não conta essa troca como saída).
+  - Propostas e atividades ENEM saem das listas da Produção Textual; "Redações e simulados" mostra também as
+    propostas ENEM ainda não aplicadas.
+  - Correção ENEM (manual e revisão da IA): cada nível mostra os pontos ("Nível 3 · 120 pontos") e o total muda na hora
+    (0 a 1.000, "estimativa DIDAX, não é a nota oficial do Inep"). A nota que vale continua sendo a do servidor.

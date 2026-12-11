@@ -20,7 +20,12 @@ export function useLeaveDelivers({ active, snapshot, young = false, onDelivered 
   const left = useRef(false)
   const snap = useRef(snapshot)
   snap.current = snapshot
-  const blocker = useBlocker(({ currentLocation, nextLocation }) => active && !left.current && currentLocation.pathname !== nextLocation.pathname)
+  // A mesma redação aberta em outra seção (produção textual → Redação ENEM) não é saída.
+  const sameEssay = (a, b) => a.split('/').pop() === b.split('/').pop()
+  const blocker = useBlocker(
+    ({ currentLocation, nextLocation }) =>
+      active && !left.current && currentLocation.pathname !== nextLocation.pathname && !sameEssay(currentLocation.pathname, nextLocation.pathname),
+  )
 
   useEffect(() => {
     if (blocker.state !== 'blocked') return

@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { Link, useParams } from 'react-router-dom'
+import { Link, useNavigate, useParams } from 'react-router-dom'
 
 import * as api from '../api/literacy.js'
 import FeedbackView from '../components/literacy/FeedbackView.jsx'
@@ -26,6 +26,8 @@ import {
 } from '../lib/literacy.js'
 import { canAskAI, deliveryMode, teacherSubmissionLabel, writingState } from '../lib/studentWork.js'
 import { useLeaveDelivers } from '../hooks/useLeaveDelivers.js'
+import { useLetramentoArea } from '../hooks/useLetramentoArea.js'
+import { isEnemActivity } from '../lib/enem.js'
 import './ModulePages.css'
 
 const AUTOSAVE_MS = 1500
@@ -68,7 +70,8 @@ function PromptCard({ activity }) {
 }
 
 function StudentWriting({ activityId }) {
-  const { href } = useRole()
+  const { path, enem } = useLetramentoArea()
+  const navigate = useNavigate()
   const confirm = useConfirm()
   const [view, setView] = useState(null)
   const [error, setError] = useState(null)
@@ -102,6 +105,10 @@ function StudentWriting({ activityId }) {
     load()
   }, [load])
   useDocumentTitle(view?.activity?.prompt?.title || 'Redação')
+  // Redação ENEM mora na seção Redação ENEM.
+  useEffect(() => {
+    if (view?.activity && isEnemActivity(view.activity) && !enem) navigate(path(`/atividades/${activityId}`, 'redacao-enem'), { replace: true })
+  }, [view, enem, navigate, path, activityId])
 
   const sub = view?.submission
   const editable = sub?.status === 'draft'
@@ -243,7 +250,7 @@ function StudentWriting({ activityId }) {
   return (
     <div className={`module-page${young ? ' lit-young' : ''}`}>
       <p className="lit-back">
-        <Link to={href('/letramento/producao-textual')}>← Minhas redações</Link>
+        <Link to={path('')}>{enem ? '← Preparação ENEM' : '← Minhas redações'}</Link>
       </p>
       <header className="page-head">
         <div>
@@ -387,22 +394,27 @@ function submittedMessage(sub) {
 }
 
 function TeacherActivity({ activityId }) {
-  const { href, readOnly } = useRole()
+  const { readOnly } = useRole()
+  const { path, enem } = useLetramentoArea()
+  const navigate = useNavigate()
   const activity = useAsync((signal) => api.getActivity(activityId, signal), { deps: [activityId] })
   const subs = useAsync((signal) => api.listSubmissions({ activity_id: activityId }, signal), { deps: [activityId] })
   useDocumentTitle(activity.data?.prompt?.title || 'Atividade')
+  useEffect(() => {
+    if (activity.data && isEnemActivity(activity.data) && !enem) navigate(path(`/atividades/${activityId}`, 'redacao-enem'), { replace: true })
+  }, [activity.data, enem, navigate, path, activityId])
   if (activity.error) return <PanelError error={activity.error} onRetry={activity.reload} />
   if (!activity.data) return <PanelLoading rows={4} label="Carregando atividade…" />
   const a = activity.data
   const items = subs.data?.items ?? []
   // A correção acontece só em "Correções pendentes" (D-18): aqui a lista só informa.
   const waitingYou = items.filter((s) => canAskAI(s) || s.status === 'awaiting_validation' || s.status === 'failed' || s.result_status === 'pending_review')
-  const queueHref = href(`/letramento/producao-textual?aba=pendentes&atividade=${encodeURIComponent(a.id)}`)
+  const queueHref = path(`?aba=pendentes&atividade=${encodeURIComponent(a.id)}`)
 
   return (
     <div className="module-page">
       <p className="lit-back">
-        <Link to={href('/letramento/producao-textual?aba=atividades')}>← Atividades</Link>
+        <Link to={path(enem ? '?aba=aplicadas' : '?aba=atividades')}>{enem ? '← Redações e simulados' : '← Atividades'}</Link>
       </p>
       <header className="page-head">
         <div>
@@ -453,7 +465,7 @@ function TeacherActivity({ activityId }) {
                   <td>{s.version_count}</td>
                   <td>
                     {s.result_id && s.result_status === 'published' && (
-                      <Link className="btn btn--subtle" to={href(`/letramento/producao-textual/correcoes/${s.result_id}`)}>
+                      <Link className="btn btn--subtle" to={path(`/correcoes/${s.result_id}`)}>
                         Ver correção
                       </Link>
                     )}

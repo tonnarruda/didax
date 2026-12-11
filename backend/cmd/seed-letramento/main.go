@@ -25,6 +25,7 @@ import (
 	"github.com/tonnarruda/didax/backend/internal/domain/identity"
 	"github.com/tonnarruda/didax/backend/internal/domain/literacy"
 	"github.com/tonnarruda/didax/backend/internal/domain/school"
+	"github.com/tonnarruda/didax/backend/internal/ports"
 )
 
 const prefix = "seedlit_"
@@ -45,6 +46,7 @@ func main() {
 	teacher := flag.String("teacher", "", "e-mail do professor que vai ver os dados")
 	remove := flag.Bool("remove", false, "apaga os dados desta semente")
 	studentEmail := flag.String("student", "", "e-mail de um aluno real para pôr em todas as situações (rode em backend/)")
+	enemPending := flag.Bool("enem-pending", false, "entrega o simulado aberto em nome de dois alunos de demonstração (para corrigir na Redação ENEM)")
 	assets := flag.String("assets", "", "pasta com garrafa-1.png, garrafa-2.png, carta.pdf, enem-1.png, enem-2.png, leitura-nov.m4a, leitura-dez.m4a")
 	flag.Parse()
 	_ = config.LoadDotEnv(".env", "../.env")
@@ -103,6 +105,9 @@ func main() {
 		fmt.Println("turma de redação ENEM já existe; pulando")
 	} else {
 		seedEnem(ctx, repo, tenant, prof, now)
+	}
+	if *enemPending {
+		seedEnemPending(ctx, repo, tenant)
 	}
 	if *studentEmail != "" {
 		st, err := repo.FindUserByEmail(ctx, *studentEmail)
@@ -313,4 +318,42 @@ func must(err error) {
 		fmt.Fprintln(os.Stderr, "erro:", err)
 		os.Exit(1)
 	}
+}
+
+// seedEnemPending entrega o simulado aberto (o mais recente da turma de
+// redação ENEM) em nome de Gabriel e Helena, sem correção: ficam esperando o
+// professor em Redação ENEM → Correções pendentes.
+func seedEnemPending(ctx context.Context, repo *mongoadapter.Repo, tenant string) {
+	acts, err := repo.ListActivities(ctx, tenant, ports.ActivityFilter{AnyClassIDs: []string{prefix + "cls_3em"}})
+	must(err)
+	var open *literacy.Activity
+	for _, a := range acts {
+		if a.Status == literacy.ActivityPublished && (open == nil || a.CreatedAt.After(open.CreatedAt)) && a.TimeLimitMinutes > 0 {
+			open = a
+		}
+	}
+	if open == nil {
+		fmt.Println("nenhum simulado aberto na turma de redação ENEM")
+		return
+	}
+	essays := map[string]string{
+		prefix + "al_gabriel": "A saúde mental no trabalho ainda é tratada como assunto secundário no Brasil. Muitos trabalhadores enfrentam jornadas longas e metas abusivas, o que leva ao esgotamento. Em primeiro lugar, falta informação sobre o tema dentro das empresas. Além disso, o medo de perder o emprego faz o trabalhador esconder o sofrimento. Portanto, cabe ao Ministério do Trabalho, em parceria com as empresas, criar programas de acolhimento psicológico, para que o trabalhador tenha apoio antes de adoecer.",
+		prefix + "al_helena":  "Segundo a Organização Mundial da Saúde, a depressão está entre as principais causas de afastamento do trabalho. Esse dado mostra que a saúde mental precisa ser prioridade. Primeiramente, a cultura da produtividade a qualquer custo transforma o cansaço em sinal de dedicação. Ademais, poucas empresas oferecem acompanhamento profissional. Dessa forma, o governo federal deve exigir, por meio de lei, que empresas de médio e grande porte mantenham um serviço de apoio psicológico, garantindo o bem-estar e a produtividade saudável.",
+	}
+	names := map[string]string{prefix + "al_gabriel": "Gabriel Souza", prefix + "al_helena": "Helena Dias"}
+	now := time.Now()
+	n := 0
+	for sid, text := range essays {
+		if _, err := repo.FindStudentWritingSubmission(ctx, tenant, open.ID, sid); err == nil {
+			continue
+		}
+		sub := literacy.NewSubmission(prefix+"enem_pend_"+sid[len(prefix):], tenant, open.ID, sid, names[sid], prefix+"cls_3em", now.Add(-time.Hour))
+		must(sub.SaveDraft(text, sub.DraftVersion, now.Add(-time.Hour)))
+		v, err := sub.Submit(prefix+"enem_pend_v_"+sid[len(prefix):], false, now.Add(-30*time.Minute))
+		must(err)
+		must(repo.InsertWritingSubmission(ctx, sub))
+		must(repo.InsertWritingVersion(ctx, v))
+		n++
+	}
+	fmt.Printf("simulado %q: %d redações entregues esperando correção\n", open.Prompt.Title, n)
 }

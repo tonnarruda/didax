@@ -33,7 +33,7 @@ export default function WritingHomePage() {
   useDocumentTitle(isStudent ? 'Minhas redações' : 'Produção Textual')
   // A fila de correção é buscada aqui para o número da aba e para a própria aba.
   const queue = useCorrectionQueue(!isStudent && canManage)
-  const count = pendingCount(queue.waiting.data?.items, queue.pending.data?.items)
+  const count = pendingCount(queue.waiting.data?.items, queue.pending.data?.items, 'writing')
   const tabs = TABS.filter((t) => !t.manage || canManage).map((t) => (t.id === 'pendentes' ? { ...t, count } : t))
   const current = tabs.some((t) => t.id === params.get('aba')) ? params.get('aba') : tabs[0].id
   const setTab = (id) => setParams(id === tabs[0].id ? {} : { aba: id }, { replace: true })
@@ -61,7 +61,7 @@ export default function WritingHomePage() {
         <>
           <Tabs tabs={tabs} active={current} onChange={setTab} idPrefix="lit" label="Produção Textual" />
           <TabPanel idPrefix="lit" id={current}>
-            {current === 'pendentes' && <PendingPanel queue={queue} />}
+            {current === 'pendentes' && <PendingPanel queue={queue} scope="writing" />}
             {current === 'propostas' && <PromptsPanel canManage={canManage} />}
             {current === 'atividades' && <ActivitiesPanel canManage={canManage} />}
             {current === 'rubricas' && <RubricsPanel canManage={canManage} />}

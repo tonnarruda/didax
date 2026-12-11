@@ -7,7 +7,8 @@ import { PanelError, PanelLoading } from '../components/PanelState.jsx'
 import TranscriptionCheck from '../components/literacy/TranscriptionCheck.jsx'
 import { Banner } from '../components/ui.jsx'
 import { useDocumentTitle } from '../hooks/useDocumentTitle.js'
-import { useRole } from '../hooks/useRole.jsx'
+import { useLetramentoArea } from '../hooks/useLetramentoArea.js'
+import { isEnemActivity } from '../lib/enem.js'
 import './ModulePages.css'
 
 const POLL_MS = 3000
@@ -20,27 +21,31 @@ const POLL_MS = 3000
  */
 export default function CorrectionWaitPage() {
   const { submissionId } = useParams()
-  const { href } = useRole()
+  const { path, enem } = useLetramentoArea()
   const navigate = useNavigate()
   const [view, setView] = useState(null)
   const [error, setError] = useState(null)
   const [failure, setFailure] = useState('')
-  const base = '/letramento/producao-textual/correcoes'
-  const queueHref = href('/letramento/producao-textual?aba=pendentes')
+  const base = path('/correcoes')
+  const queueHref = path('?aba=pendentes')
 
   const load = useCallback(async () => {
     try {
       const v = await api.getSubmission(submissionId)
       const ready = (v.results ?? []).find((r) => r.version_id === v.submission.current_version_id && r.review_status === 'pending_review')
       if (ready) {
-        navigate(href(`${base}/${ready.id}`), { replace: true })
+        navigate(`${base}/${ready.id}`, { replace: true })
+        return
+      }
+      if (isEnemActivity(v.activity) && !enem) {
+        navigate(path(`/correcoes/aluno/${submissionId}`, 'redacao-enem'), { replace: true })
         return
       }
       setView(v)
     } catch (err) {
       setError(err)
     }
-  }, [submissionId, navigate, href])
+  }, [submissionId, navigate, base, enem, path])
 
   useEffect(() => {
     load()
@@ -50,8 +55,8 @@ export default function CorrectionWaitPage() {
   const working = !noCredits && (status === 'submitted' || status === 'processing' || status === 'evaluating')
   // Sem crédito de IA: não fica esperando, abre a correção manual (D-19).
   useEffect(() => {
-    if (noCredits) navigate(href(`${base}/manual/${submissionId}?motivo=sem-credito`), { replace: true })
-  }, [noCredits, navigate, href, submissionId])
+    if (noCredits) navigate(`${base}/manual/${submissionId}?motivo=sem-credito`, { replace: true })
+  }, [noCredits, navigate, base, submissionId])
   useEffect(() => {
     if (!working) return undefined
     const t = setInterval(load, POLL_MS)
@@ -109,7 +114,7 @@ export default function CorrectionWaitPage() {
           <h2 className="lit-h3">A IA não conseguiu corrigir esta redação</h2>
           <p className="lit-muted">Corrija você mesmo pela rubrica. O crédito de IA já foi devolvido.</p>
           <div className="lit-actions lit-actions--tight">
-            <Link className="btn btn--primary" to={href(`${base}/manual/${s.id}`)}>
+            <Link className="btn btn--primary" to={`${base}/manual/${s.id}`}>
               Corrigir manualmente
             </Link>
             <button type="button" className="btn btn--ghost" onClick={retry}>
@@ -123,7 +128,7 @@ export default function CorrectionWaitPage() {
           <h2 className="lit-h3">Sem créditos de IA</h2>
           <p className="lit-muted">A correção da IA está parada até haver crédito, e continua sozinha quando houver. Se não quiser esperar, corrija você mesmo.</p>
           <div className="lit-actions lit-actions--tight">
-            <Link className="btn btn--primary" to={href(`${base}/manual/${s.id}`)}>
+            <Link className="btn btn--primary" to={`${base}/manual/${s.id}`}>
               Corrigir manualmente
             </Link>
           </div>
