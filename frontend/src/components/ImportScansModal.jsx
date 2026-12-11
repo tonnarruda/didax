@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 
 import { getClass } from '../api/classes.js'
+import AICost from './AICost.jsx'
 import { Spinner, Modal } from './ui.jsx'
 import './ImportScansModal.css'
 
@@ -120,6 +121,8 @@ export default function ImportScansModal({
               Continuar
             </button>
           )}
+          {/* Cobrança por bloco de folhas no mês: o total depende do bloco já aberto, então mostra a regra por folha. */}
+          {step === 2 && <AICost feature="correcao_scan" />}
           {step === 2 && (
             <button className="btn btn--primary" type="button" disabled={busy || !canSubmit} onClick={submit}>
               {busy ? <Spinner /> : null} Corrigir com IA
