@@ -117,17 +117,17 @@ func New(d Deps) *Service {
 }
 
 // CreateSchool cadastra uma escola ativa com o cadastro completo (SC-01,
-// BO-11). Nasce no Essencial (SPEC-022 MD-05).
+// BO-11). Nasce no Core (SPEC-022 MD-05).
 func (s *Service) CreateSchool(ctx context.Context, id string, p school.Profile) (*school.School, error) {
-	return s.CreateSchoolWithPackage(ctx, id, p, school.PackageEssencial, false)
+	return s.CreateSchoolWithPackage(ctx, id, p, school.PackageCore, false)
 }
 
 // CreateSchoolWithPackage é CreateSchool com os módulos de um nível (MD-05),
 // mais o Letramento quando fluency (vendido à parte). Nível vazio vale
-// Essencial.
+// Core.
 func (s *Service) CreateSchoolWithPackage(ctx context.Context, id string, p school.Profile, pkg string, fluency bool) (*school.School, error) {
 	if pkg == "" {
-		pkg = school.PackageEssencial
+		pkg = school.PackageCore
 	}
 	mods, ok := school.PackageModules(pkg)
 	if !ok {

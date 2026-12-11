@@ -52,9 +52,9 @@ test('computeTotals: valor fechado ignora preço por professor e desconto', () =
 })
 
 test('previewTerms: rascunho usa a tabela atual; enviada, o preço que guardou', () => {
-  const table = { levels: { engajamento: 12000 }, letramento: 2000, brl_per_usd_cents: 600, credits_per_teacher: 100 }
+  const table = { levels: { gestao: 12000 }, letramento: 2000, brl_per_usd_cents: 600, credits_per_teacher: 100 }
   const draft = emptyDraft(table)
-  draft.terms.package = 'engajamento'
+  draft.terms.package = 'gestao'
   assert.equal(previewTerms(draft, table, null).level_price_cents, 12000)
   const sent = { status: 'enviada', terms: { level_price_cents: 8000, letramento_price_cents: 0, brl_per_usd_cents: 550 } }
   assert.equal(previewTerms(draft, table, sent).level_price_cents, 8000)

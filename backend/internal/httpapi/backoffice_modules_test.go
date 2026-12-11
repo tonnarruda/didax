@@ -22,16 +22,22 @@ func TestBackofficeSchoolModules(t *testing.T) {
 	op := h.login(t)
 
 	payload := schoolPayload("sch_a", "Escola A", 1)
-	payload["package"] = "engajamento"
+	payload["package"] = "gestao"
 	rec := doJSON(h.handler, http.MethodPost, "/v1/backoffice/schools", payload, nil, op)
 	if rec.Code != http.StatusCreated {
 		t.Fatalf("criar = %d %s", rec.Code, rec.Body)
 	}
-	if got := listOf(decodeMap(t, rec)["modules"]); !reflect.DeepEqual(got, []any{"engajamento", "familia"}) {
-		t.Fatalf("nível engajamento = %v", got)
+	if got := listOf(decodeMap(t, rec)["modules"]); !reflect.DeepEqual(got, []any{"engajamento", "familia", "vida_escolar"}) {
+		t.Fatalf("nível gestão = %v", got)
 	}
 	bad := schoolPayload("sch_b", "Escola B", 2)
 	bad["package"] = "premium"
+	// O Engajamento sozinho era nível da escada antiga: não vale mais.
+	old := schoolPayload("sch_old", "Escola Antiga", 5)
+	old["package"] = "engajamento"
+	if rec := doJSON(h.handler, http.MethodPost, "/v1/backoffice/schools", old, nil, op); rec.Code != http.StatusUnprocessableEntity {
+		t.Fatalf("nível antigo = %d", rec.Code)
+	}
 	if rec := doJSON(h.handler, http.MethodPost, "/v1/backoffice/schools", bad, nil, op); rec.Code != http.StatusUnprocessableEntity {
 		t.Fatalf("pacote desconhecido = %d", rec.Code)
 	}
@@ -43,7 +49,7 @@ func TestBackofficeSchoolModules(t *testing.T) {
 	}
 	plain := doJSON(h.handler, http.MethodPost, "/v1/backoffice/schools", schoolPayload("sch_c", "Escola C", 3), nil, op)
 	if got := listOf(decodeMap(t, plain)["modules"]); got == nil || len(got) != 0 {
-		t.Fatalf("sem pacote = %v, quer Essencial []", got)
+		t.Fatalf("sem pacote = %v, quer Core []", got)
 	}
 
 	rec = doJSON(h.handler, http.MethodGet, "/v1/backoffice/schools/sch_a/modules", nil, nil, op)
@@ -51,7 +57,7 @@ func TestBackofficeSchoolModules(t *testing.T) {
 	if rec.Code != http.StatusOK || view["version"] != float64(0) || view["cache_seconds"] != float64(60) {
 		t.Fatalf("aba = %d %v", rec.Code, view)
 	}
-	if pk, _ := view["packages"].(map[string]any); len(pk) != 3 || len(listOf(pk["vida_escolar"])) != 3 || len(listOf(pk["essencial"])) != 0 {
+	if pk, _ := view["packages"].(map[string]any); len(pk) != 2 || len(listOf(pk["gestao"])) != 3 || len(listOf(pk["core"])) != 0 {
 		t.Fatalf("pacotes = %v", view["packages"])
 	}
 
@@ -104,7 +110,7 @@ func TestBackofficeSchoolModules(t *testing.T) {
 			details = append(details, e.Detail)
 		}
 	}
-	if len(details) != 1 || details[0] != "módulos: engajamento, familia → familia" {
+	if len(details) != 1 || details[0] != "módulos: engajamento, familia, vida_escolar → familia" {
 		t.Fatalf("auditoria = %v", details)
 	}
 

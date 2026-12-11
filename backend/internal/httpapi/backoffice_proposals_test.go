@@ -11,7 +11,7 @@ func proposalBody(version int) map[string]any {
 		"version":  version,
 		"customer": map[string]any{"name": "Colégio Exemplo", "city": "Fortaleza", "uf": "ce", "contact_email": "dir@exemplo.com.br", "contact_phone": "(85) 99999-0000"},
 		"terms": map[string]any{
-			"mode": "por_professor", "package": "engajamento", "fluency": true, "teachers": 30, "letramento_teachers": 30,
+			"mode": "por_professor", "package": "gestao", "fluency": true, "teachers": 30, "letramento_teachers": 30,
 			"discount_pct": 10, "credits_per_teacher": 100, "months": 12, "valid_until": "2027-01-15",
 			"notes": "Pagamento mensal por boleto.",
 		},
@@ -39,8 +39,8 @@ func TestProposalsFlow(t *testing.T) {
 		t.Fatalf("enviar sem preço = %d %s", rec.Code, rec.Body)
 	}
 
-	// Tabela: Engajamento R$ 80, Letramento R$ 20.
-	prices := map[string]any{"version": 0, "levels": map[string]int{"essencial": 6000, "engajamento": 8000, "vida_escolar": 9500},
+	// Tabela: Gestão R$ 80, Letramento R$ 20.
+	prices := map[string]any{"version": 0, "levels": map[string]int{"core": 6000, "gestao": 8000},
 		"letramento": 2000, "credits_per_teacher": 100, "brl_per_usd_cents": 600}
 	if rec = doJSON(h.handler, http.MethodPut, "/v1/backoffice/proposals/prices", prices, nil, op); rec.Code != http.StatusOK {
 		t.Fatalf("tabela = %d %s", rec.Code, rec.Body)
@@ -69,7 +69,7 @@ func TestProposalsFlow(t *testing.T) {
 
 	// Depois de enviada: a tabela muda, mas a proposta guarda o preço da época.
 	prices["version"] = 1
-	prices["levels"] = map[string]int{"engajamento": 12000}
+	prices["levels"] = map[string]int{"gestao": 12000}
 	if rec = doJSON(h.handler, http.MethodPut, "/v1/backoffice/proposals/prices", prices, nil, op); rec.Code != http.StatusOK {
 		t.Fatalf("tabela 2 = %d %s", rec.Code, rec.Body)
 	}
@@ -179,7 +179,7 @@ func TestProposalsFixedAnnual(t *testing.T) {
 func TestProposalsLetramentoTeachers(t *testing.T) {
 	h := newBOHarness(t)
 	op := h.login(t)
-	prices := map[string]any{"version": 0, "levels": map[string]int{"engajamento": 8000}, "letramento": 2000, "credits_per_teacher": 100, "brl_per_usd_cents": 600}
+	prices := map[string]any{"version": 0, "levels": map[string]int{"gestao": 8000}, "letramento": 2000, "credits_per_teacher": 100, "brl_per_usd_cents": 600}
 	if rec := doJSON(h.handler, http.MethodPut, "/v1/backoffice/proposals/prices", prices, nil, op); rec.Code != http.StatusOK {
 		t.Fatalf("tabela = %d %s", rec.Code, rec.Body)
 	}

@@ -3,6 +3,7 @@ import { cloneElement, useId, useState } from 'react'
 import {
   FLUENCY_ADDON,
   MODULE_PACKAGES,
+  productName,
   UFS,
   parseTeacherLimit,
   maskCEP,
@@ -27,9 +28,9 @@ export default function SchoolForm({ initial, mode, onSubmit, onCancel, plan = n
   const [errors, setErrors] = useState({})
   const [serverError, setServerError] = useState('')
   const [busy, setBusy] = useState(false)
-  // Plano (SPEC-022 MD-05): escola nova nasce no Essencial. Escola fora dos
+  // Plano (SPEC-022 MD-05): escola nova nasce no Core. Escola fora dos
   // planos mostra a combinação atual até o operador escolher um plano.
-  const [pkg, setPkg] = useState(creating ? 'essencial' : (plan?.package ?? ''))
+  const [pkg, setPkg] = useState(creating ? 'core' : (plan?.package ?? ''))
   // Letramento: vendido à parte, soma-se a qualquer nível.
   const [fluency, setFluency] = useState(Boolean(plan?.fluency))
   const [limit, setLimit] = useState(String(plan?.teacherLimit ?? 0))
@@ -108,19 +109,19 @@ export default function SchoolForm({ initial, mode, onSubmit, onCancel, plan = n
             )}
             {MODULE_PACKAGES.map((m) => (
               <option key={m.id} value={m.id}>
-                {m.label}
+                {productName(m.label)}
               </option>
             ))}
           </select>,
-          { hint: 'Cada nível inclui os anteriores. O que cada um traz está em Módulos, no menu.' },
+          { hint: 'O Gestão inclui tudo do Core. O que cada um traz está em Módulos, no menu.' },
         )}
         <div className="field bo__wide">
           <label className="bo__check">
             <input type="checkbox" checked={fluency} onChange={(e) => setFluency(e.target.checked)} aria-describedby={`${uid}-fluency-note`} />
-            {FLUENCY_ADDON.label}
+            {productName(FLUENCY_ADDON.label)}
           </label>
           <span id={`${uid}-fluency-note`} className="field__hint">
-            Vendido à parte: combina com qualquer nível.
+            Módulo adicional: combina com Core ou Gestão.
           </span>
         </div>
         {field(

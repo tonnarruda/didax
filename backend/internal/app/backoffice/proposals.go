@@ -48,7 +48,8 @@ func (s *Service) PriceTable(ctx context.Context) (proposal.PriceTable, error) {
 	if err := s.proposalStore(); err != nil {
 		return proposal.PriceTable{}, err
 	}
-	return s.proposals.PriceTable(ctx)
+	t, err := s.proposals.PriceTable(ctx)
+	return t.Current(), err
 }
 
 // SavePriceTable troca a tabela, com a versão lida (409 se outra pessoa
@@ -61,7 +62,7 @@ func (s *Service) SavePriceTable(ctx context.Context, t proposal.PriceTable, bas
 	if err := t.Validate(); err != nil {
 		return proposal.PriceTable{}, err
 	}
-	before, err := s.proposals.PriceTable(ctx)
+	before, err := s.PriceTable(ctx)
 	if err != nil {
 		return proposal.PriceTable{}, err
 	}
@@ -69,7 +70,7 @@ func (s *Service) SavePriceTable(ctx context.Context, t proposal.PriceTable, bas
 	if err := s.proposals.SavePriceTable(ctx, t, base); err != nil {
 		return proposal.PriceTable{}, err
 	}
-	after, err := s.proposals.PriceTable(ctx)
+	after, err := s.PriceTable(ctx)
 	if err != nil {
 		return proposal.PriceTable{}, err
 	}
@@ -81,7 +82,7 @@ func (s *Service) SavePriceTable(ctx context.Context, t proposal.PriceTable, bas
 	return after, nil
 }
 
-// priceTableDiff: "Essencial R$ 0,00 → R$ 80,00; franquia 100 → 120 créditos".
+// priceTableDiff: "Core R$ 0,00 → R$ 80,00; franquia 100 → 120 créditos".
 func priceTableDiff(a, b proposal.PriceTable) string {
 	var out []string
 	for _, pkg := range school.PackageNames() {
@@ -149,7 +150,7 @@ func (s *Service) fill(ctx context.Context, p *proposal.Proposal, in ProposalInp
 			return err
 		}
 	}
-	table, err := s.proposals.PriceTable(ctx)
+	table, err := s.PriceTable(ctx)
 	if err != nil {
 		return err
 	}

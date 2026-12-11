@@ -13,7 +13,7 @@ func draft() *Proposal {
 		Status:   StatusDraft,
 		Customer: Customer{Name: "Colégio Exemplo"},
 		Terms: Terms{
-			Mode: ModePerTeacher, Package: school.PackageEngajamento, Teachers: 30,
+			Mode: ModePerTeacher, Package: school.PackageGestao, Teachers: 30,
 			LevelPriceCents: 8_000, CreditsPerTeacher: 100, BRLPerUSDCents: 600,
 			Months: 12, ValidUntil: "2026-12-31",
 		},
@@ -106,13 +106,34 @@ func TestTransitions(t *testing.T) {
 }
 
 func TestFeaturesFollowLadder(t *testing.T) {
-	base := len(Features(school.PackageEssencial, false))
-	eng := Features(school.PackageEngajamento, false)
-	if len(eng) != base+4 || eng[len(eng)-1] != "Portal dos responsáveis" {
-		t.Fatalf("engajamento: %v", eng)
+	base := len(Features(school.PackageCore, false))
+	gestao := Features(school.PackageGestao, false)
+	if len(gestao) != base+7 || gestao[len(gestao)-1] != "Boletim e fechamento de bimestre" {
+		t.Fatalf("gestão: %v", gestao)
 	}
-	if f := Features(school.PackageEssencial, true); f[len(f)-1] != "Avaliação de fluência leitora" {
+	if f := Features(school.PackageCore, true); f[len(f)-1] != "Avaliação de fluência leitora" {
 		t.Fatalf("letramento: %v", f)
+	}
+}
+
+// A tabela gravada na escada antiga continua valendo: Essencial vira Core,
+// Vida escolar vira Gestão, e o Engajamento sozinho sai. Nível novo vence.
+func TestTableCurrentMigratesLegacyLevels(t *testing.T) {
+	old := DefaultTable()
+	old.Levels = map[string]int64{"essencial": 6_000, "engajamento": 8_000, "vida_escolar": 9_500}
+	got := old.Current().Levels
+	if len(got) != 2 || got[school.PackageCore] != 6_000 || got[school.PackageGestao] != 9_500 {
+		t.Fatalf("migrada = %v", got)
+	}
+	if len(old.Levels) != 3 {
+		t.Fatalf("Current mexeu na tabela original: %v", old.Levels)
+	}
+	mixed := PriceTable{Levels: map[string]int64{"essencial": 6_000, school.PackageCore: 7_000}}
+	if got := mixed.Current().Levels[school.PackageCore]; got != 7_000 {
+		t.Fatalf("nível novo deveria vencer: %d", got)
+	}
+	if err := old.Current().Validate(); err != nil {
+		t.Fatalf("tabela migrada inválida: %v", err)
 	}
 }
 

@@ -51,7 +51,7 @@ func TestSessionCarriesModules(t *testing.T) {
 		features []any
 	}{
 		{"escola anterior", nil, []any{"engajamento", "familia", "vida_escolar", "fluencia"}, false, []any{}},
-		{"essencial", []school.Module{}, []any{}, false, []any{}},
+		{"core", []school.Module{}, []any{}, false, []any{}},
 		{"só fluência", []school.Module{school.ModuleFluencia}, []any{"fluencia"}, false, []any{}},
 		// SPEC-023 D-07: a flag da Produção Textual vai na sessão só com o
 		// módulo contratado.

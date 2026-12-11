@@ -44,7 +44,7 @@ func MigrateSchoolModules(ctx context.Context, store ports.SchoolModulesBackfill
 
 func joinModules(mods []school.Module) string {
 	if len(mods) == 0 {
-		return "nenhum (Essencial)"
+		return "nenhum (Core)"
 	}
 	parts := make([]string, len(mods))
 	for i, m := range mods {

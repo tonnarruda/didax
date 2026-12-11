@@ -83,6 +83,27 @@ func DefaultTable() PriceTable {
 	}
 }
 
+// Current traduz os níveis da escada antiga para os atuais (Essencial → Core,
+// Vida escolar → Gestão) e descarta o que não tem equivalente (Engajamento
+// sozinho). Nível atual já gravado vence o antigo. A tabela volta nova.
+func (t PriceTable) Current() PriceTable {
+	levels := make(map[string]int64, len(t.Levels))
+	for pkg, price := range t.Levels {
+		if _, ok := school.PackageModules(pkg); ok {
+			levels[pkg] = price
+		}
+	}
+	for pkg, price := range t.Levels {
+		if cur, ok := school.LegacyPackage(pkg); ok {
+			if _, set := levels[cur]; !set {
+				levels[cur] = price
+			}
+		}
+	}
+	t.Levels = levels
+	return t
+}
+
 // LevelPrice devolve o preço de um nível; 0 se não configurado.
 func (t PriceTable) LevelPrice(pkg string) int64 { return t.Levels[pkg] }
 
@@ -404,14 +425,19 @@ func (p *Proposal) Expired(today string) bool {
 // NumberLabel: 7 → "0007".
 func NumberLabel(n int) string { return fmt.Sprintf("%04d", n) }
 
-// PackageLabel é o nome do nível para a escola.
+// PackageLabel é o nome do nível para a escola. Os níveis da escada antiga
+// continuam com nome: proposta enviada antes da troca guarda o nível da época.
 func PackageLabel(pkg string) string {
 	switch pkg {
-	case school.PackageEssencial:
+	case school.PackageCore:
+		return "Core"
+	case school.PackageGestao:
+		return "Gestão"
+	case "essencial":
 		return "Essencial"
-	case school.PackageEngajamento:
+	case "engajamento":
 		return "Engajamento"
-	case school.PackageVidaEscolar:
+	case "vida_escolar":
 		return "Vida escolar"
 	}
 	return pkg

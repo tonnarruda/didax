@@ -57,7 +57,7 @@ export function levelLabel(pkg) {
   return MODULE_PACKAGES.find((p) => p.id === pkg)?.label ?? pkg
 }
 
-/** "Engajamento + Letramento". */
+/** "Gestão + Letramento". */
 export function planText(terms) {
   return terms.fluency ? `${levelLabel(terms.package)} + ${FLUENCY_ADDON.label}` : levelLabel(terms.package)
 }
@@ -117,7 +117,7 @@ export function emptyDraft(table, today = new Date()) {
     customer: { school_id: '', name: '', legal_name: '', cnpj: '', city: '', uf: '', contact_name: '', contact_email: '', contact_phone: '' },
     terms: {
       mode: 'por_professor',
-      package: 'essencial',
+      package: 'core',
       fluency: false,
       teachers: '',
       letramento_teachers: '',
