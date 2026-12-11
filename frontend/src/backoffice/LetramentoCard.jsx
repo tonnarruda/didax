@@ -123,7 +123,7 @@ export default function LetramentoCard({ schoolId }) {
           {notice}
         </p>
       )}
-      <div className="bo-letr__row">
+      <div className="bo-letr__row bo-letr__row--stack">
         <label className="bo-letr__flag" htmlFor={`${uid}-writing`}>
           <input
             id={`${uid}-writing`}
@@ -139,7 +139,7 @@ export default function LetramentoCard({ schoolId }) {
           {view.enabled ? 'Feature flag desta escola: liga quando a escola estiver pronta para usar.' : 'Ligue o módulo Letramento da escola antes de liberar.'}
         </span>
       </div>
-      <form className="bo-letr__row" onSubmit={submit} noValidate>
+      <form className="bo-letr__row bo-letr__row--field" onSubmit={submit} noValidate>
         <div className={`field${valid ? '' : ' field--error'}`}>
           <label className="field__label" htmlFor={`${uid}-limit`}>
             Professores com Letramento

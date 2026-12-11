@@ -68,7 +68,7 @@ function forbidNativeDialogs(page: Page): string[] {
 
 /** Preenche o cadastro completo (BO-11). Campos mascarados recebem só dígitos. */
 async function fillSchool(page: Page, d = PILOTO) {
-  const form = page.getByRole('form', { name: /Nova escola|Dados da escola/ })
+  const form = page.getByRole('form', { name: /Nova escola|Cadastro da escola/ })
   await form.getByLabel('Nome da escola').fill(d.name)
   await form.getByLabel('Razão social').fill(d.legal)
   await form.getByLabel('CNPJ').fill(d.cnpj)
@@ -187,14 +187,16 @@ describe('Backoffice', () => {
     await api.install(page)
 
     await actor.attemptsTo(Backoffice.logsIn(OPERATOR.email, OPERATOR.password))
-    await page.goto('/escolas/sch_piloto/dados')
+    await page.goto('/escolas/sch_piloto/cadastro')
     await expect(page.getByRole('status').filter({ hasText: 'Cadastro incompleto' })).toBeVisible()
     await expect(page.getByLabel('ID no sistema')).toBeDisabled()
+    // O cadastro não mistura o contrato: módulos e limite ficam na aba Contrato.
+    await expect(page.getByLabel('Módulos contratados')).toHaveCount(0)
     await fillSchool(page, { ...PILOTO, name: 'Escola Piloto Centro', contactName: 'Novo Diretor' })
-    await page.getByRole('button', { name: 'Salvar alterações' }).click()
-    await expect(page.getByRole('status').filter({ hasText: 'Dados salvos.' })).toBeVisible()
+    await page.getByRole('button', { name: 'Salvar cadastro' }).click()
+    await expect(page.getByRole('status').filter({ hasText: 'Cadastro salvo.' })).toBeVisible()
     await expect(page.getByRole('heading', { level: 1 })).toHaveText('Escola Piloto Centro')
-    await expect(page.getByRole('form', { name: 'Dados da escola' }).getByLabel('Nome', { exact: true })).toHaveValue('Novo Diretor')
+    await expect(page.getByRole('form', { name: 'Cadastro da escola' }).getByLabel('Nome', { exact: true })).toHaveValue('Novo Diretor')
     expect(api.schoolWrites[0]).toMatchObject({ name: 'Escola Piloto Centro', cnpj: '11222333000181' })
   })
 
@@ -241,7 +243,7 @@ describe('Backoffice', () => {
     expect(native).toEqual([])
   })
 
-  it('desativar e reativar escola no fim de Dados e módulos, com o impacto na confirmação @regression', async ({ actor, page }) => {
+  it('desativar e reativar escola no fim do Contrato, com o impacto na confirmação @regression', async ({ actor, page }) => {
     const api = new BackofficeApi()
     api.seedSchool('sch_piloto', 'Escola Piloto')
     api.seedUser({ id: 'stu_1', name: 'Ana', role: 'aluno', login: 'ana.5a', status: 'active', classes: ['5A'], school: 'sch_piloto' })
@@ -253,8 +255,8 @@ describe('Backoffice', () => {
     // Desativar não fica no topo da escola, longe do clique por engano.
     await page.goto('/escolas/sch_piloto')
     await expect(page.getByRole('button', { name: 'Desativar escola' })).toHaveCount(0)
-    await page.getByRole('navigation', { name: 'Seções da escola' }).getByRole('link', { name: 'Dados e módulos' }).click()
-    await expect(page.getByRole('form', { name: 'Dados da escola' })).toBeVisible()
+    await page.getByRole('navigation', { name: 'Seções da escola' }).getByRole('link', { name: 'Contrato' }).click()
+    await expect(page.getByRole('form', { name: 'Contrato da escola' })).toBeVisible()
     await page.getByRole('button', { name: 'Desativar escola' }).click()
     await answerConfirm(page, 'Desativar escola', '2 pessoas perdem o acesso a Escola Piloto até você reativar.', 'Desativar')
     await expect(page.locator('.bo-facts')).toContainText('Desativada')
@@ -320,7 +322,8 @@ describe('Backoffice', () => {
       '/escolas',
       '/escolas/sch_piloto/usuarios',
       '/escolas/sch_piloto/importar',
-      '/escolas/sch_piloto/dados',
+      '/escolas/sch_piloto/contrato',
+      '/escolas/sch_piloto/cadastro',
       '/escolas/nova',
       '/ia',
       '/sistema?aba=auditoria',
@@ -544,7 +547,7 @@ test.describe('Contrato backoffice', () => {
 
 describe('Backoffice · módulos (SPEC-022)', () => {
   const levelSelect = (page: Page) => page.getByLabel('Módulos contratados')
-  const save = (page: Page) => page.getByRole('button', { name: 'Salvar alterações' }).click()
+  const save = (page: Page) => page.getByRole('button', { name: 'Salvar contrato' }).click()
   const fluency = (page: Page) => page.getByRole('checkbox', { name: 'Letramento' })
 
   it('página Módulos: Core, Gestão e o Letramento como módulo adicional, sem preço e sem contagem de escolas @critical', async ({ actor, page }) => {
@@ -579,16 +582,18 @@ describe('Backoffice · módulos (SPEC-022)', () => {
     await expect(levels).not.toContainText(/Prefeitura|Escola privada|Completo/)
   })
 
-  it('trocar os módulos em Dados da escola pede confirmação; cancelar não grava; cadastro incompleto não bloqueia @critical', async ({ actor, page }) => {
+  it('trocar os módulos no Contrato pede confirmação; cancelar não grava; cadastro incompleto não bloqueia @critical', async ({ actor, page }) => {
     const api = new BackofficeApi()
     api.seedSchool('sch_piloto', 'Escola Piloto') // cadastro vazio, todos os módulos
     api.hidden = { materials: 38, quizzes: 12, open_live_sessions: 0, guardian_links: 2, fluency_tasks: 0 }
     await api.install(page)
     const native = forbidNativeDialogs(page)
     await actor.attemptsTo(Backoffice.logsIn(OPERATOR.email, OPERATOR.password))
-    // O endereço antigo da aba Módulos da escola leva para Dados da escola.
+    // Os endereços antigos (aba Módulos, aba Dados e módulos) levam ao Contrato.
     await page.goto('/escolas/sch_piloto/modulos')
-    await expect(page).toHaveURL(/\/escolas\/sch_piloto\/dados$/)
+    await expect(page).toHaveURL(/\/escolas\/sch_piloto\/contrato$/)
+    await page.goto('/escolas/sch_piloto/dados')
+    await expect(page).toHaveURL(/\/escolas\/sch_piloto\/contrato$/)
     await expect(page.getByRole('navigation', { name: 'Seções da escola' }).getByRole('link', { name: 'Módulos', exact: true })).toHaveCount(0)
     await expect(levelSelect(page)).toHaveValue('gestao')
     await expect(fluency(page)).toBeChecked()
@@ -601,7 +606,7 @@ describe('Backoffice · módulos (SPEC-022)', () => {
 
     await save(page)
     await answerConfirm(page, 'Mudar os módulos para Core + Letramento?', '2 responsáveis perdem o acesso ao portal', 'Mudar módulos')
-    await expect(page.getByText('Dados salvos.')).toBeVisible()
+    await expect(page.getByText('Contrato salvo.')).toBeVisible()
     // O Letramento, módulo adicional, fica com o Core.
     expect(api.modulesOf('sch_piloto')).toEqual(['fluencia'])
     // Só os módulos mudaram: o cadastro incompleto não foi validado nem regravado.
@@ -610,7 +615,7 @@ describe('Backoffice · módulos (SPEC-022)', () => {
     // Subir de nível não pede confirmação.
     await levelSelect(page).selectOption('gestao')
     await save(page)
-    await expect(page.getByText('Dados salvos.')).toBeVisible()
+    await expect(page.getByText('Contrato salvo.')).toBeVisible()
     await expect(page.getByRole('alertdialog')).toHaveCount(0)
     expect(api.modulesOf('sch_piloto')).toEqual(['engajamento', 'familia', 'vida_escolar', 'fluencia'])
 
@@ -618,7 +623,7 @@ describe('Backoffice · módulos (SPEC-022)', () => {
     await fluency(page).uncheck()
     await save(page)
     await answerConfirm(page, 'Mudar os módulos para Gestão?', 'atividades do Letramento ficam ocultas', 'Mudar módulos')
-    await expect(page.getByText('Dados salvos.')).toBeVisible()
+    await expect(page.getByText('Contrato salvo.')).toBeVisible()
     expect(api.modulesOf('sch_piloto')).toEqual(['engajamento', 'familia', 'vida_escolar'])
     expect(native).toEqual([])
   })
@@ -628,7 +633,7 @@ describe('Backoffice · módulos (SPEC-022)', () => {
     api.seedSchool('sch_piloto', 'Escola Piloto', 'active', {}, ['engajamento', 'familia', 'vida_escolar'])
     await api.install(page)
     await actor.attemptsTo(Backoffice.logsIn(OPERATOR.email, OPERATOR.password))
-    await page.goto('/escolas/sch_piloto/dados')
+    await page.goto('/escolas/sch_piloto/contrato')
     await expect(levelSelect(page)).toHaveValue('gestao')
 
     api.bumpModulesVersion('sch_piloto')
@@ -669,19 +674,19 @@ describe('Backoffice · módulos (SPEC-022)', () => {
 })
 
 describe('Backoffice · limite de professores (SPEC-022 PR 7)', () => {
-  it('limite em Dados da escola: no limite, professor novo é recusado; a lista mostra ocupados / limite @critical', async ({ actor, page }) => {
+  it('limite no Contrato: no limite, professor novo é recusado; a lista mostra ocupados / limite @critical', async ({ actor, page }) => {
     const api = new BackofficeApi()
     api.seedSchool('sch_piloto', 'Escola Piloto')
     api.seedUser({ id: 'usr_marcia', name: 'Márcia Lima', role: 'professor', login: 'marcia@escola.com', status: 'active', classes: [], school: 'sch_piloto' })
     await api.install(page)
     await actor.attemptsTo(Backoffice.logsIn(OPERATOR.email, OPERATOR.password))
 
-    await page.goto('/escolas/sch_piloto/dados')
+    await page.goto('/escolas/sch_piloto/contrato')
     const limit = page.getByLabel('Limite de professores')
     await expect(page.getByText('Hoje: 1 ativo e 0 aguardando senha.')).toBeVisible()
     await limit.fill('1')
-    await page.getByRole('button', { name: 'Salvar alterações' }).click()
-    await expect(page.getByText('Dados salvos.')).toBeVisible()
+    await page.getByRole('button', { name: 'Salvar contrato' }).click()
+    await expect(page.getByText('Contrato salvo.')).toBeVisible()
 
     await page.goto('/escolas/sch_piloto/usuarios')
     await page.getByRole('button', { name: 'Adicionar pessoa' }).click()

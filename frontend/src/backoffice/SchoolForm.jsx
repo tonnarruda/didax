@@ -16,13 +16,17 @@ import {
 
 /**
  * Cadastro da escola (BO-11): identificação, endereço, responsável e plano.
- * Usado para criar (com ID) e para editar (ID fixo). O plano é fechado
- * (SPEC-022): o que cada um inclui fica na página Planos. plan traz o plano
- * atual (null = fora dos planos), o limite de professores e a ocupação, para
- * a dica do campo.
+ * Criar mostra tudo num formulário só (com ID). Editar mostra uma parte por
+ * aba (`only`): 'plan' é o contrato (módulos e limite de professores),
+ * 'profile' é o cadastro (identificação, endereço e responsável). O plano é
+ * fechado (SPEC-022): o que cada um inclui fica na página Módulos. plan traz
+ * o plano atual (null = fora dos planos), o limite de professores e a
+ * ocupação, para a dica do campo.
  */
-export default function SchoolForm({ initial, mode, onSubmit, onCancel, plan = null }) {
+export default function SchoolForm({ initial, mode, onSubmit, onCancel, plan = null, only = null }) {
   const creating = mode === 'create'
+  const showPlan = creating || only !== 'profile'
+  const showProfile = creating || only !== 'plan'
   const [p, setP] = useState(initial)
   const [idTouched, setIdTouched] = useState(!creating)
   const [errors, setErrors] = useState({})
@@ -42,18 +46,18 @@ export default function SchoolForm({ initial, mode, onSubmit, onCancel, plan = n
 
   const submit = async (event) => {
     event.preventDefault()
-    // Edição só do plano: sem mexer no cadastro, ele não é validado nem
-    // regravado. Escola antiga com cadastro incompleto ainda troca de plano.
-    const profileChanged = creating || JSON.stringify(profilePayload(effective)) !== JSON.stringify(profilePayload(initial))
+    // Sem mexer no cadastro, ele não é validado nem regravado: escola antiga
+    // com cadastro incompleto ainda troca de plano.
+    const profileChanged = showProfile && (creating || JSON.stringify(profilePayload(effective)) !== JSON.stringify(profilePayload(initial)))
     const found = profileChanged ? validateProfile(effective, { requireId: creating }) : {}
-    const teacherLimit = parseTeacherLimit(limit)
-    if (teacherLimit === null) found.teacher_limit = 'Use um número de 0 (sem limite) a 100.000.'
+    const teacherLimit = showPlan ? parseTeacherLimit(limit) : null
+    if (showPlan && teacherLimit === null) found.teacher_limit = 'Use um número de 0 (sem limite) a 100.000.'
     setErrors(found)
     setServerError('')
     if (Object.keys(found).length > 0) return
     setBusy(true)
     try {
-      await onSubmit(profileChanged ? profilePayload(effective) : null, { package: pkg, fluency, teacherLimit })
+      await onSubmit(profileChanged ? profilePayload(effective) : null, showPlan ? { package: pkg, fluency, teacherLimit } : null)
     } catch (err) {
       const fieldErrors = {}
       for (const d of err.details ?? []) fieldErrors[d.field] = 'Verifique este campo.'
@@ -135,76 +139,79 @@ export default function SchoolForm({ initial, mode, onSubmit, onCancel, plan = n
   )
 
   return (
-    <form className="bo__card bo__schoolform" onSubmit={submit} noValidate aria-label={creating ? 'Nova escola' : 'Dados da escola'}>
+    <form className="bo__card bo__schoolform" onSubmit={submit} noValidate aria-label={creating ? 'Nova escola' : only === 'plan' ? 'Contrato da escola' : 'Cadastro da escola'}>
       {serverError && (
         <p className="bo__alert" role="alert">
           {serverError}
         </p>
       )}
 
-      {/* Ao editar, módulos vêm primeiro: é o que a equipe mais muda. */}
-      {!creating && modulesFieldset}
-      <fieldset>
-        <legend>Identificação</legend>
-        <div className="bo__grid">
-          {field('name', 'Nome da escola', <input className="input" value={p.name} maxLength={120} onChange={(e) => set({ name: e.target.value })} />, { wide: true })}
-          {field('legal_name', 'Razão social', <input className="input" value={p.legal_name} maxLength={160} onChange={(e) => set({ legal_name: e.target.value })} />, { wide: true })}
-          {field('cnpj', 'CNPJ', <input className="input" inputMode="numeric" value={p.cnpj} onChange={(e) => set({ cnpj: maskCNPJ(e.target.value) })} placeholder="00.000.000/0000-00" />)}
-          {field(
-            'id',
-            'ID no sistema',
-            <input
-              className="input bo__mono"
-              value={effective.id}
-              disabled={!creating}
-              onChange={(e) => {
-                setIdTouched(true)
-                set({ id: e.target.value.trim() })
-              }}
-            />,
-            { hint: creating ? 'Sugerido pelo nome. Não muda depois.' : 'Não pode ser alterado.' },
-          )}
-        </div>
-      </fieldset>
+      {!creating && showPlan && modulesFieldset}
+      {showProfile && (
+        <>
+          <fieldset>
+            <legend>Identificação</legend>
+            <div className="bo__grid">
+              {field('name', 'Nome da escola', <input className="input" value={p.name} maxLength={120} onChange={(e) => set({ name: e.target.value })} />, { wide: true })}
+              {field('legal_name', 'Razão social', <input className="input" value={p.legal_name} maxLength={160} onChange={(e) => set({ legal_name: e.target.value })} />, { wide: true })}
+              {field('cnpj', 'CNPJ', <input className="input" inputMode="numeric" value={p.cnpj} onChange={(e) => set({ cnpj: maskCNPJ(e.target.value) })} placeholder="00.000.000/0000-00" />)}
+              {field(
+                'id',
+                'ID no sistema',
+                <input
+                  className="input bo__mono"
+                  value={effective.id}
+                  disabled={!creating}
+                  onChange={(e) => {
+                    setIdTouched(true)
+                    set({ id: e.target.value.trim() })
+                  }}
+                />,
+                { hint: creating ? 'Sugerido pelo nome. Não muda depois.' : 'Não pode ser alterado.' },
+              )}
+            </div>
+          </fieldset>
 
-      <fieldset>
-        <legend>Endereço</legend>
-        <div className="bo__grid">
-          {field('street', 'Logradouro', <input className="input" value={p.address.street} maxLength={160} onChange={(e) => setAddr({ street: e.target.value })} />, { wide: true })}
-          {field('number', 'Número', <input className="input" value={p.address.number} maxLength={20} onChange={(e) => setAddr({ number: e.target.value })} />)}
-          {field('complement', 'Complemento (opcional)', <input className="input" value={p.address.complement} maxLength={80} onChange={(e) => setAddr({ complement: e.target.value })} />)}
-          {field('district', 'Bairro', <input className="input" value={p.address.district} maxLength={80} onChange={(e) => setAddr({ district: e.target.value })} />)}
-          {field('cep', 'CEP', <input className="input" inputMode="numeric" value={p.address.cep} onChange={(e) => setAddr({ cep: maskCEP(e.target.value) })} placeholder="00000-000" />)}
-          {field('city', 'Cidade', <input className="input" value={p.address.city} maxLength={80} onChange={(e) => setAddr({ city: e.target.value })} />)}
-          {field(
-            'uf',
-            'UF',
-            <select className="select" value={p.address.uf} onChange={(e) => setAddr({ uf: e.target.value })}>
-              <option value="">Selecione</option>
-              {UFS.map((uf) => (
-                <option key={uf} value={uf}>
-                  {uf}
-                </option>
-              ))}
-            </select>,
-          )}
-        </div>
-      </fieldset>
+          <fieldset>
+            <legend>Endereço</legend>
+            <div className="bo__grid">
+              {field('street', 'Logradouro', <input className="input" value={p.address.street} maxLength={160} onChange={(e) => setAddr({ street: e.target.value })} />, { wide: true })}
+              {field('number', 'Número', <input className="input" value={p.address.number} maxLength={20} onChange={(e) => setAddr({ number: e.target.value })} />)}
+              {field('complement', 'Complemento (opcional)', <input className="input" value={p.address.complement} maxLength={80} onChange={(e) => setAddr({ complement: e.target.value })} />)}
+              {field('district', 'Bairro', <input className="input" value={p.address.district} maxLength={80} onChange={(e) => setAddr({ district: e.target.value })} />)}
+              {field('cep', 'CEP', <input className="input" inputMode="numeric" value={p.address.cep} onChange={(e) => setAddr({ cep: maskCEP(e.target.value) })} placeholder="00000-000" />)}
+              {field('city', 'Cidade', <input className="input" value={p.address.city} maxLength={80} onChange={(e) => setAddr({ city: e.target.value })} />)}
+              {field(
+                'uf',
+                'UF',
+                <select className="select" value={p.address.uf} onChange={(e) => setAddr({ uf: e.target.value })}>
+                  <option value="">Selecione</option>
+                  {UFS.map((uf) => (
+                    <option key={uf} value={uf}>
+                      {uf}
+                    </option>
+                  ))}
+                </select>,
+              )}
+            </div>
+          </fieldset>
 
-      <fieldset>
-        <legend>Responsável na escola</legend>
-        <div className="bo__grid">
-          {field('contact_name', 'Nome', <input className="input" value={p.contact.name} maxLength={120} onChange={(e) => setContact({ name: e.target.value })} />, { wide: true })}
-          {field('contact_email', 'E-mail', <input className="input" type="email" value={p.contact.email} onChange={(e) => setContact({ email: e.target.value })} />)}
-          {field('contact_phone', 'Telefone', <input className="input" inputMode="tel" value={p.contact.phone} onChange={(e) => setContact({ phone: maskPhone(e.target.value) })} placeholder="(00) 00000-0000" />)}
-        </div>
-      </fieldset>
+          <fieldset>
+            <legend>Responsável na escola</legend>
+            <div className="bo__grid">
+              {field('contact_name', 'Nome', <input className="input" value={p.contact.name} maxLength={120} onChange={(e) => setContact({ name: e.target.value })} />, { wide: true })}
+              {field('contact_email', 'E-mail', <input className="input" type="email" value={p.contact.email} onChange={(e) => setContact({ email: e.target.value })} />)}
+              {field('contact_phone', 'Telefone', <input className="input" inputMode="tel" value={p.contact.phone} onChange={(e) => setContact({ phone: maskPhone(e.target.value) })} placeholder="(00) 00000-0000" />)}
+            </div>
+          </fieldset>
+        </>
+      )}
 
       {creating && modulesFieldset}
 
       <div className="bo__formactions">
         <button className="btn btn--primary" type="submit" disabled={busy}>
-          {busy ? 'Salvando…' : creating ? 'Criar escola' : 'Salvar alterações'}
+          {busy ? 'Salvando…' : creating ? 'Criar escola' : only === 'plan' ? 'Salvar contrato' : 'Salvar cadastro'}
         </button>
         {onCancel && (
           <button className="btn btn--ghost" type="button" onClick={onCancel} disabled={busy}>

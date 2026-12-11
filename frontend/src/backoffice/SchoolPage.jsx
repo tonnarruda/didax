@@ -41,7 +41,8 @@ const SCHOOL_TABS = [
   { path: 'usuarios', label: 'Pessoas', also: ['importar'] },
   { path: 'turmas', label: 'Turmas' },
   { path: 'creditos', label: 'IA' },
-  { path: 'dados', label: 'Dados e módulos' },
+  { path: 'contrato', label: 'Contrato' },
+  { path: 'cadastro', label: 'Cadastro' },
   { path: 'historico', label: 'Histórico', also: ['auditoria'] },
 ]
 
@@ -117,9 +118,12 @@ export default function SchoolPage() {
           <Route path="turmas" element={<ClassesTab schoolId={id} base={base} />} />
           <Route path="importar" element={<ImportTab schoolId={id} onImported={load} base={base} />} />
           {/* A aba Módulos virou o campo Módulos contratados em Dados (SPEC-022). */}
-          <Route path="modulos" element={<Navigate to="../dados" replace />} />
+          {/* Endereços antigos: a aba Módulos e a Dados e módulos viraram Contrato. */}
+          <Route path="modulos" element={<Navigate to="../contrato" replace />} />
+          <Route path="dados" element={<Navigate to="../contrato" replace />} />
           <Route path="creditos" element={<SchoolCreditsTab school={school} />} />
-          <Route path="dados" element={<ProfileTab school={school} onSaved={load} />} />
+          <Route path="contrato" element={<ContractTab school={school} onSaved={load} />} />
+          <Route path="cadastro" element={<RegistrationTab school={school} onSaved={load} />} />
           <Route path="historico" element={<HistoryTab schoolId={id} base={base} who="escola" />} />
           <Route path="auditoria" element={<HistoryTab schoolId={id} base={base} who="didax" />} />
         </Routes>
@@ -146,12 +150,12 @@ function HistoryTab({ schoolId, base, who }) {
 }
 
 /**
- * Dados cadastrais (BO-11) e plano (SPEC-022): resumo e edição. Trocar para um
- * plano menor pede confirmação com o que fica oculto; o plano e o limite de
- * professores são gravados nas rotas próprias, com a versão lida (409 se
- * outra pessoa salvou antes).
+ * Contrato (SPEC-022): módulos, limite de professores, Letramento e o acesso
+ * da escola. Trocar para um plano menor pede confirmação com o que fica
+ * oculto; o plano e o limite são gravados nas rotas próprias, com a versão
+ * lida (409 se outra pessoa salvou antes).
  */
-function ProfileTab({ school, onSaved }) {
+function ContractTab({ school, onSaved }) {
   const confirm = useConfirm()
   const [saved, setSaved] = useState(false)
   const [mods, setMods] = useState(null)
@@ -165,17 +169,11 @@ function ProfileTab({ school, onSaved }) {
       .catch((err) => setModsError(err.message))
   }, [school.id])
   useEffect(loadMods, [loadMods])
-  const incomplete = !school.cnpj || !school.contact?.phone
   return (
     <div>
-      {incomplete && (
-        <p className="bo__alert" role="status">
-          Cadastro incompleto: preencha CNPJ, endereço e responsável.
-        </p>
-      )}
       {saved && (
         <p className="bo__ok" role="status">
-          Dados salvos.
+          Contrato salvo.
         </p>
       )}
       {(modsError || conflict) && (
@@ -186,11 +184,12 @@ function ProfileTab({ school, onSaved }) {
       {!mods && !modsError && <p className="bo__muted">Carregando…</p>}
       {mods && (
         <SchoolForm
-          key={`${school.updated_at ?? school.name}-${mods.version}-${mods.teacher_limit}`}
+          key={`${mods.version}-${mods.teacher_limit}`}
           mode="edit"
+          only="plan"
           initial={profileFromSchool(school)}
           plan={{ package: planOf(mods.modules).level?.id ?? '', fluency: planOf(mods.modules).fluency, teacherLimit: mods.teacher_limit, teachersHint: `Hoje: ${teachersBreakdown(mods)}.` }}
-          onSubmit={async (body, plan) => {
+          onSubmit={async (_body, plan) => {
             setSaved(false)
             setConflict('')
             // Escola fora da escada só muda quando o operador escolhe um nível.
@@ -200,7 +199,6 @@ function ProfileTab({ school, onSaved }) {
               const ask = modulesConfirm(school.name, mods.modules, target, mods.hidden, mods.cache_seconds)
               if (ask && !(await confirm({ ...ask, title: `Mudar os módulos para ${planLabel(target)}?`, confirmLabel: 'Mudar módulos' }))) return
             }
-            if (body) await updateSchool(school.id, body)
             try {
               if (changePlan) await setSchoolModules(school.id, { modules: target, version: mods.version })
               if (plan.teacherLimit !== mods.teacher_limit) await setTeacherLimit(school.id, { teacher_limit: plan.teacherLimit })
@@ -218,6 +216,38 @@ function ProfileTab({ school, onSaved }) {
       )}
       {mods?.modules?.includes('fluencia') && <LetramentoCard schoolId={school.id} />}
       <StatusZone school={school} onChanged={onSaved} />
+    </div>
+  )
+}
+
+/** Cadastro (BO-11): identificação, endereço e responsável na escola. */
+function RegistrationTab({ school, onSaved }) {
+  const [saved, setSaved] = useState(false)
+  const incomplete = !school.cnpj || !school.contact?.phone
+  return (
+    <div>
+      {incomplete && (
+        <p className="bo__alert" role="status">
+          Cadastro incompleto: preencha CNPJ, endereço e responsável.
+        </p>
+      )}
+      {saved && (
+        <p className="bo__ok" role="status">
+          Cadastro salvo.
+        </p>
+      )}
+      <SchoolForm
+        key={school.updated_at ?? school.name}
+        mode="edit"
+        only="profile"
+        initial={profileFromSchool(school)}
+        onSubmit={async (body) => {
+          setSaved(false)
+          if (body) await updateSchool(school.id, body)
+          setSaved(true)
+          onSaved()
+        }}
+      />
     </div>
   )
 }

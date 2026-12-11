@@ -261,7 +261,9 @@ fieldset:disabled .bo-segmented__item {
   }
 }
 
-/* Letramento por professor (LetramentoCard, em Dados e módulos). */
+/* Letramento por professor (LetramentoCard, na aba Contrato da escola). Cada
+   linha lê da esquerda para a direita: o controle e, colado a ele, o que o
+   explica ou salva. */
 .bo-letr {
   display: flex;
   flex-direction: column;
@@ -274,9 +276,27 @@ fieldset:disabled .bo-segmented__item {
 .bo-letr__row {
   display: flex;
   flex-wrap: wrap;
-  align-items: flex-end;
-  justify-content: space-between;
+  align-items: center;
   gap: 12px;
+}
+/* Flag: a dica fica embaixo da caixa, como nos outros campos. */
+.bo-letr__row--stack {
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 0;
+}
+/* Campo e botão: o botão alinha com a caixa de texto, não com a dica. */
+.bo-letr__row--field {
+  align-items: flex-start;
+}
+.bo-letr__row--field > .btn {
+  margin-top: 24px;
+}
+/* Estreito: o botão desce para baixo do campo e não precisa do recuo. */
+@media (max-width: 700px) {
+  .bo-letr__row--field > .btn {
+    margin-top: 0;
+  }
 }
 .bo-letr .field {
   display: flex;

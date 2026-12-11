@@ -259,7 +259,7 @@ function ProposalEditor({ id }) {
         <p className="bo__ok" role="status">
           Aceita em {formatDate(saved.decided_at)}.{' '}
           {saved.customer.school_id ? (
-            <Link to={`/escolas/${saved.customer.school_id}/dados`}>Ajustar os módulos da escola</Link>
+            <Link to={`/escolas/${saved.customer.school_id}/contrato`}>Ajustar os módulos da escola</Link>
           ) : (
             <Link to="/escolas/nova">Cadastrar a escola</Link>
           )}
