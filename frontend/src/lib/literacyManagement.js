@@ -131,3 +131,39 @@ export function overviewSummary(classes = []) {
     enemAvg: enemStudents ? Math.round(enemSum / enemStudents) : null,
   }
 }
+
+const MONTHS = ['jan', 'fev', 'mar', 'abr', 'mai', 'jun', 'jul', 'ago', 'set', 'out', 'nov', 'dez']
+/** "2026-03" vira "mar". */
+export function monthLabel(ym = '') {
+  return MONTHS[Number(ym.slice(5, 7)) - 1] ?? ym
+}
+
+/**
+ * Fluência por turma para o gráfico: só do 1º ao 5º ano, onde a leitura oral é
+ * da turma toda; cada turma comparada com ela mesma (primeira e última leitura
+ * do ano), sem faixa de referência. Do 6º ano em diante a leitura é sob
+ * demanda e vira só a contagem de alunos acompanhados.
+ */
+export function fluencyChart(classes = [], min = MIN_STUDENTS) {
+  const rows = []
+  const few = []
+  const none = []
+  const onDemand = []
+  for (const c of classes) {
+    const months = c.reading ?? []
+    if (c.stage && c.stage !== 'ef_iniciais') {
+      if (c.readers > 0) onDemand.push({ name: c.name, readers: c.readers })
+      continue
+    }
+    if (!months.length) none.push(c)
+    else if ((c.readers ?? 0) < min) few.push({ ...c, total: c.readers ?? 0 })
+    else {
+      const first = months[0]
+      const last = months[months.length - 1]
+      rows.push({ ...c, first, last, delta: Math.round(last.avg_wcpm - first.avg_wcpm), single: months.length === 1 })
+    }
+  }
+  const top = Math.max(0, ...rows.flatMap((r) => [r.first.avg_wcpm, r.last.avg_wcpm]))
+  const scale = Math.max(20, Math.ceil(top / 20) * 20)
+  return { rows, few, none, onDemand, scale }
+}

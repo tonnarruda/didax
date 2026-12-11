@@ -252,6 +252,7 @@ type ClassIndicators struct {
 	LevelDistribution   map[string]int // nível da última produção de cada aluno
 	Criteria            []CriterionStat
 	ReadingAvgWCPM      float64
+	ReadingStudents     int // alunos com leitura publicada (base de ReadingAvgWCPM)
 	ReadingAvgAccuracy  float64
 	ProfileDistribution map[ReaderProfile]int
 	EnemAvg             map[string]float64 // c1..c5 e "total"

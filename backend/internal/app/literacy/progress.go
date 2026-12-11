@@ -241,6 +241,7 @@ func (s *Service) classIndicators(ctx context.Context, tenantID string, c *class
 		}
 		return ind.Criteria[i].Name < ind.Criteria[j].Name
 	})
+	ind.ReadingStudents = readers
 	if readers > 0 {
 		ind.ReadingAvgWCPM, ind.ReadingAvgAccuracy = round1(wcpmSum/float64(readers)), round2(accSum/float64(readers))
 	}

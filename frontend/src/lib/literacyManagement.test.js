@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 
-import { daysAgo, enemChart, filterByGrade, gradeCode, gradeOptions, levelShares, onTrackPct, overviewSummary, writingChart } from './literacyManagement.js'
+import { daysAgo, enemChart, filterByGrade, gradeCode, fluencyChart, gradeOptions, levelShares, monthLabel, onTrackPct, overviewSummary, writingChart } from './literacyManagement.js'
 
 const data = {
   classes: [
@@ -80,4 +80,20 @@ test('overviewSummary soma as turmas e pondera o ENEM por aluno', () => {
   ])
   assert.deepEqual(s, { students: 60, evaluated: 10, coverage: 17, writing: 10, onTrack: 70, enemStudents: 4, enemAvg: 650 })
   assert.deepEqual(overviewSummary([]), { students: 0, evaluated: 0, coverage: 0, writing: 0, onTrack: null, enemStudents: 0, enemAvg: null })
+})
+
+test('fluencyChart: 1º ao 5º ano com primeira e última leitura; depois do 5º, só a contagem', () => {
+  const g = fluencyChart([
+    { class_id: 'a', name: '1º A', stage: 'ef_iniciais', readers: 5, reading: [{ month: '2026-03', avg_wcpm: 12 }, { month: '2026-11', avg_wcpm: 38.4 }] },
+    { class_id: 'b', name: '5º A', stage: 'ef_iniciais', readers: 2, reading: [{ month: '2026-03', avg_wcpm: 90 }] },
+    { class_id: 'c', name: '5º C', stage: 'ef_iniciais', readers: 0, reading: [] },
+    { class_id: 'd', name: '9º A', stage: 'ef_finais', readers: 2, reading: [{ month: '2026-08', avg_wcpm: 95 }] },
+    { class_id: 'e', name: '1ª EM', stage: 'em', readers: 0, reading: [] },
+  ])
+  assert.deepEqual(g.rows.map((r) => [r.class_id, r.delta, r.single]), [['a', 26, false]])
+  assert.deepEqual(g.few.map((r) => [r.class_id, r.total]), [['b', 2]])
+  assert.deepEqual(g.none.map((r) => r.class_id), ['c'])
+  assert.deepEqual(g.onDemand, [{ name: '9º A', readers: 2 }])
+  assert.equal(g.scale, 40)
+  assert.equal(monthLabel('2026-11'), 'nov')
 })

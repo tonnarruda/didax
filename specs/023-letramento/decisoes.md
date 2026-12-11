@@ -371,3 +371,13 @@ continua como está até a nova ficar pronta; quando a escola tem a flag ligada,
   (só os cartões com algo a fazer; o que está em dia vira uma linha; turmas paradas em lista curta, sem repetir o
   motivo), depois os gráficos. Competências ENEM em abas por série (abre na que tem mais alunos corrigidos). O
   filtro de série passou a ser o `FilterSelect` da Gestão.
+- **Revisão (11/12/2026), gráfico de fluência:** a Visão geral ganhou "Fluência leitora · 1º ao 5º ano": cada turma
+  comparada com ela mesma (média de palavras corretas por minuto na primeira e na última leitura do ano), **sem faixa
+  de referência**. Só o 2º ano tem corte nacional (D-04, D-05) e o PRD §5.5 proíbe usar a velocidade sozinha para
+  definir a competência leitora; uma faixa inventada viraria cobrança sem base. Do 6º ano em diante a leitura oral é
+  sob demanda (D-05) e aparece só a contagem de alunos em acompanhamento. API: `reading` (meses com leitura) e
+  `readers` por turma.
+- **Revisão (11/12/2026), abas:** a Visão geral passou a ter abas (Precisa de atenção, com o número de pendências;
+  Fluência leitora; Produção textual, com as dificuldades na escrita; Redação ENEM; Por turma). O filtro de série e os
+  três números ficam fora das abas, sempre visíveis. A aba fica no endereço (`?aba=`). Nas dificuldades por série,
+  só conta a turma que tem avaliação.

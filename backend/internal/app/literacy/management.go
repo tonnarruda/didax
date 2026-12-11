@@ -61,9 +61,11 @@ type ManagementClass struct {
 	Students             int
 	Participating        int
 	NeedsAttention       int
-	WritingLevel         string         // nível mais comum na última produção
-	Levels               map[string]int // alunos por nível da última produção
-	EnemCount            int            // alunos com redação ENEM corrigida
+	WritingLevel         string           // nível mais comum na última produção
+	Levels               map[string]int   // alunos por nível da última produção
+	EnemCount            int              // alunos com redação ENEM corrigida
+	Readers              int              // alunos com leitura publicada
+	Reading              []lit.MonthPoint // média de palavras corretas por minuto por mês (só meses com leitura)
 	AvgWCPM              float64
 	EnemAvg              *float64
 	Weakest              string // critério de escrita mais fraco
@@ -132,7 +134,7 @@ func (s *Service) ManagementOverview(ctx context.Context, actor lessonplan.Actor
 		}
 		row := ManagementClass{ClassID: c.ID, Name: c.Name, Grade: c.Grade, Stage: g.Stage(), Students: ind.Students, Participating: ind.Participating,
 			NeedsAttention: len(ind.NeedsAttention), AvgWCPM: ind.ReadingAvgWCPM, WritingLevel: mostCommon(ind.LevelDistribution),
-			Levels: ind.LevelDistribution, EnemCount: ind.EnemCount}
+			Levels: ind.LevelDistribution, EnemCount: ind.EnemCount, Readers: ind.ReadingStudents, Reading: readingMonths(ind.Monthly)}
 		if len(ind.Criteria) > 0 {
 			row.Weakest = ind.Criteria[0].Name
 		}
@@ -178,7 +180,9 @@ func (s *Service) ManagementOverview(ctx context.Context, actor lessonplan.Actor
 			}{}, enem: map[string]float64{}}
 			grades[g] = acc
 		}
-		acc.classes++
+		if len(ind.Criteria) > 0 || ind.EnemCount > 0 {
+			acc.classes++ // só turma com avaliação conta para a série
+		}
 		for _, cs := range ind.Criteria {
 			x := acc.crit[cs.Key]
 			if x == nil {
@@ -356,4 +360,16 @@ func mostCommon(dist map[string]int) string {
 		}
 	}
 	return best
+}
+
+// readingMonths são os meses com leitura, em ordem.
+func readingMonths(ms []lit.MonthPoint) []lit.MonthPoint {
+	out := []lit.MonthPoint{}
+	for _, m := range ms {
+		if m.Readings > 0 {
+			out = append(out, m)
+		}
+	}
+	sort.Slice(out, func(i, j int) bool { return out[i].Month < out[j].Month })
+	return out
 }

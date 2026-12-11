@@ -255,7 +255,7 @@ func (s *Server) literacyManagement(w http.ResponseWriter, r *http.Request) {
 	classes := make([]map[string]any, 0, len(m.Classes))
 	for _, c := range m.Classes {
 		classes = append(classes, map[string]any{"class_id": c.ClassID, "name": c.Name, "grade": c.Grade, "stage": string(c.Stage), "students": c.Students,
-			"participating": c.Participating, "needs_attention": c.NeedsAttention, "writing_level": c.WritingLevel, "levels": c.Levels, "enem_students": c.EnemCount, "avg_wcpm": c.AvgWCPM,
+			"participating": c.Participating, "needs_attention": c.NeedsAttention, "writing_level": c.WritingLevel, "levels": c.Levels, "enem_students": c.EnemCount, "readers": c.Readers, "reading": readingMonthsJSON(c.Reading), "avg_wcpm": c.AvgWCPM,
 			"enem_avg": c.EnemAvg, "weakest": c.Weakest})
 	}
 	diffs := make([]map[string]any, 0, len(m.Difficulties))
@@ -266,4 +266,12 @@ func (s *Server) literacyManagement(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]any{"flagged": flagged, "stalled": stalled, "interventions": interv, "idle_classes": idle,
 		"classes": classes, "difficulties": diffs, "thresholds": map[string]int{"stalled_days": int(appliteracy.StalledAfter.Hours() / 24),
 			"intervention_days": int(appliteracy.StaleInterventionAfter.Hours() / 24), "idle_days": int(appliteracy.IdleClassAfter.Hours() / 24)}})
+}
+
+func readingMonthsJSON(ms []lit.MonthPoint) []map[string]any {
+	out := make([]map[string]any, 0, len(ms))
+	for _, m := range ms {
+		out = append(out, map[string]any{"month": m.Month, "avg_wcpm": m.AvgWCPM, "readings": m.Readings})
+	}
+	return out
 }
