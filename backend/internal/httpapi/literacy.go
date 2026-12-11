@@ -64,9 +64,10 @@ func (s *Server) registerLiteracyRoutes(mux *http.ServeMux) {
 	s.route(mux, "POST /v1/literacy/writing/submissions/{id}/rewrite", ownFluencia, s.literacyHandler(s.submissionAction(func(s *Server, r *http.Request) (*lit.Submission, error) {
 		return s.literacy.StartRewrite(r.Context(), actorFrom(r.Context()), r.PathValue("id"))
 	})))
-	s.route(mux, "POST /v1/literacy/writing/submissions/{id}/retry", ownFluencia, s.literacyHandler(s.submissionAction(func(s *Server, r *http.Request) (*lit.Submission, error) {
+	// Tentar de novo e Corrigir com IA cobram ao enfileirar: a resposta avisa o app para recarregar o saldo.
+	s.route(mux, "POST /v1/literacy/writing/submissions/{id}/retry", ownFluencia, s.literacyHandler(changesCredits(s.submissionAction(func(s *Server, r *http.Request) (*lit.Submission, error) {
 		return s.literacy.RetrySubmission(r.Context(), actorFrom(r.Context()), r.PathValue("id"))
-	})))
+	}))))
 	s.route(mux, "POST /v1/literacy/writing/submissions/{id}/leave", ownFluencia, s.literacyHandler(s.leaveWritingSubmission))
 	s.route(mux, "POST /v1/literacy/writing/submissions/{id}/presence", ownFluencia, s.literacyHandler(s.touchWritingSubmission))
 	s.route(mux, "POST /v1/literacy/writing/submissions/correct", ownFluencia, s.literacyHandler(s.correctWithAI))

@@ -54,6 +54,7 @@ export const AI_QUOTA_MESSAGE = 'A cota de IA da escola acabou este mês. Fale c
 export const AI_TEACHER_LIMIT_MESSAGE = 'Você atingiu o seu limite mensal de IA. Fale com a coordenação.'
 
 const quotaListeners = new Set()
+const creditsListeners = new Set()
 const moduleListeners = new Set()
 
 /**
@@ -89,6 +90,26 @@ function emitAll(listeners, arg) {
 export function onAIQuotaExhausted(listener) {
   quotaListeners.add(listener)
   return () => quotaListeners.delete(listener)
+}
+
+/** Cabeçalho da resposta que cobrou crédito de IA (o servidor marca ao cobrar). */
+const CREDITS_CHANGED_HEADER = 'X-Didax-Credits-Changed'
+
+/**
+ * Avisa quando uma resposta mexeu no saldo de créditos de IA. O provider de
+ * créditos recarrega o saldo na hora: sem isso, o selo do topo só mudava na
+ * próxima consulta periódica (até 5 min).
+ *
+ * @param {() => void} listener
+ * @returns {() => void} cancela a inscrição
+ */
+export function onCreditsChanged(listener) {
+  creditsListeners.add(listener)
+  return () => creditsListeners.delete(listener)
+}
+
+function noticeCredits(response) {
+  if (response.ok && response.headers?.get?.(CREDITS_CHANGED_HEADER)) emitAll(creditsListeners)
 }
 
 export class ApiError extends Error {
@@ -294,6 +315,7 @@ export async function request(path, options = {}) {
   }
 
   if (response.ok) attempt?.settle()
+  noticeCredits(response)
 
   if (response.status === 204) return null
 
@@ -344,6 +366,7 @@ export async function authFetch(url, init = {}) {
   if (response.status === 401 && (await rotateRefresh())) {
     response = await run()
   }
+  noticeCredits(response)
   if (attempt && response.ok) {
     // Stream só conta como sucesso no evento final (readEventStream).
     if ((response.headers.get('Content-Type') ?? '').startsWith('text/event-stream')) trackStream(response, attempt)
