@@ -70,7 +70,7 @@ func (s *Server) registerLiteracyRoutes(mux *http.ServeMux) {
 	}))))
 	s.route(mux, "POST /v1/literacy/writing/submissions/{id}/leave", ownFluencia, s.literacyHandler(s.leaveWritingSubmission))
 	s.route(mux, "POST /v1/literacy/writing/submissions/{id}/presence", ownFluencia, s.literacyHandler(s.touchWritingSubmission))
-	s.route(mux, "POST /v1/literacy/writing/submissions/correct", ownFluencia, s.literacyHandler(s.correctWithAI))
+	s.route(mux, "POST /v1/literacy/writing/submissions/correct", ownFluencia, s.literacyHandler(changesCredits(s.correctWithAI)))
 	s.route(mux, "GET /v1/literacy/writing/submissions/{id}/manual", ownFluencia, s.literacyHandler(s.getManualForm))
 	s.route(mux, "POST /v1/literacy/writing/submissions/{id}/manual", ownFluencia, s.literacyHandler(s.saveManualAssessment))
 	s.route(mux, "POST /v1/literacy/writing/submissions/{id}/upload", ownFluencia, s.literacyHandler(s.uploadHandwriting))

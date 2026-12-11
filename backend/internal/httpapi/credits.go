@@ -79,7 +79,7 @@ func (s *Server) chargeAI(w http.ResponseWriter, r *http.Request, actor lessonpl
 		s.writeError(w, r, err)
 		return r, false
 	}
-	// markCreditsChanged(w)
+	markCreditsChanged(w)
 	return r.WithContext(context.WithValue(r.Context(), chargeKey{}, &aiCharge{res: res})), true
 }
 
