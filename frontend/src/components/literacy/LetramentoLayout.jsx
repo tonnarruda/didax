@@ -14,7 +14,7 @@ const STAFF_SECTIONS = [
 
 // PRD §12.2: menu do estudante.
 const STUDENT_SECTIONS = [
-  { to: 'producao-textual', label: 'Minhas produções' },
+  { to: 'producao-textual', label: 'Minhas redações' },
   { to: 'leitura', label: 'Minhas leituras' },
   { to: 'redacao-enem', label: 'Preparação ENEM' },
   { to: 'evolucao', label: 'Minha evolução' },

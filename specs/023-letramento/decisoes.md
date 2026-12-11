@@ -198,7 +198,7 @@ continua como está até a nova ficar pronta; quando a escola tem a flag ligada,
 - **Decisão:** um item "Letramento" no menu de cada papel (`/letramento`, com o prefixo do papel). Dentro dele, uma
   barra de seções com endereço próprio:
   - professor, coordenação e direção: Produção Textual · Fluência Leitora · Redação ENEM · Evolução;
-  - aluno (PRD §12.2): Minhas produções · Minhas leituras · Preparação ENEM · Minha evolução.
+  - aluno (PRD §12.2): Minhas redações (antes "Minhas produções") · Minhas leituras · Preparação ENEM · Minha evolução. Em Minhas redações, abas Para fazer (principal, abre nela) · Aguardando o professor · Corrigidas · Encerradas.
 - **Detalhes:**
   - A Fluência Leitora deixa de ser aba da Produção Textual e vira seção (`/letramento/leitura`).
   - A Redação ENEM aparece também para a gestão, só leitura.
@@ -232,3 +232,83 @@ continua como está até a nova ficar pronta; quando a escola tem a flag ligada,
   - Endereços `/fluencia/…` redirecionam para a Fluência Leitora nova (`/letramento/leitura`).
   - O aviso do backoffice ao desligar o módulo passa a contar as atividades do Letramento (`literacy_activities`), não
     as tarefas antigas.
+
+## D-16 · Redação ENEM organizada pelo §7 e §12 do PRD (11/12/2026)
+
+- **Contexto:** a seção Redação ENEM da equipe tinha só "Banco de temas" e "Trilha" (estática). O PRD §7 pede
+  simulados aplicados com histórico (§7.6, RF-018/019), comparação e evolução (§7.7, RF-021) e, na coordenação,
+  indicadores ENEM por turma (§12.3). O aluno não via, na própria seção, o que tinha para fazer (§12.2, §12.4).
+- **Decisão:**
+  - Equipe: abas Desempenho (padrão) · Redações e simulados · Banco de temas · Trilha por série.
+  - Desempenho: turmas do 9º ao 3º EM; média de C1–C5 na última redação de cada aluno, total médio, competências
+    mais fracas (empates entram todas; todas iguais, nenhuma) e, por aluno, última nota, variação desde a anterior e
+    link para a evolução. Novo `GET /v1/literacy/enem/classes/{id}/progress`, com o acesso dos indicadores da turma.
+  - Redações e simulados: as atividades com a matriz ENEM; simulado = atividade com tempo de prova.
+  - Banco de temas: séries, dificuldade, contextualização, textos motivadores e fonte visíveis; tema da escola com
+    séries, dificuldade e fonte (fonte obrigatória quando há texto motivador, §7.8).
+  - Aluno: "Para fazer" (redações ENEM abertas, aviso de que o tempo do simulado começa ao abrir), trilha da série,
+    última redação comparada com a anterior por competência, histórico e o que treinar. No 9º ano a comparação
+    usa o número do nível, sem pontos (EN-09).
+- **Por quê:** a criação do simulado continua pelo caminho tema → proposta → publicar com tempo, para não ter um
+  segundo formulário de publicação; a seção passa a mostrar o que foi aplicado e o resultado, que era o que faltava.
+- **Alternativas descartadas:** assistente próprio "Novo simulado" (duplicaria a publicação da Produção Textual);
+  ranking da turma por nota (PRD §22, fora do escopo: a tabela vai em ordem alfabética).
+- **Consequências:** atividade ENEM é reconhecida pela rubrica `rub_didax_enem`; uma cópia da matriz feita pela
+  escola não entra nas listas da seção (não verificado se a escola consegue duplicar a matriz).
+
+## D-17 · Sair da página entrega a redação digitada (11/12/2026)
+
+- **Contexto:** pedido do produto, deliberado: com a redação digitada, o aluno não sai da página; se sair, ela vai
+  para o professor do jeito que está. Muda o §6.4 do PRD (rascunho que se continua depois) para toda redação digitada,
+  inclusive tarefa de casa.
+- **Decisão:**
+  - Vale para toda redação digitada (e para a reescrita). A entrega por foto não muda.
+  - Dentro do app, sair pede confirmação ("Sair e enviar" / "Continuar escrevendo"); confirmando, entrega.
+  - Fechar ou recarregar a aba: o navegador pergunta; saindo, a entrega vai por `fetch keepalive`.
+  - Sem sinal do aluno por 10 min (`IdleAfter`), o servidor entrega (aba fechada, celular bloqueado, sem bateria).
+    A página manda presença a cada minuto enquanto está visível. Quem só abriu a página, sem digitar, não entrega nada.
+  - A entrega ao sair não exige as 20 palavras. Vazia fica "entregue sem texto", sem versão e sem IA.
+  - O professor vê a marca "entregue ao sair". O fim do tempo do simulado usa a mesma entrega.
+- **Rotas:** `POST /v1/literacy/writing/submissions/{id}/leave` e `.../presence`; rotina `RunIdleDrafts` a cada minuto
+  (consulta entre escolas marcada com `CrossTenant`, índice parcial em `status`+`updated_at`).
+- **Consequências:** rascunhos digitados que já existiam e estavam parados são entregues na primeira rodada da rotina.
+  Quem digita, troca para "Enviar foto" e demora mais de 10 min para enviar as fotos tem o texto digitado entregue.
+
+## D-18 · A correção por IA é ação do professor (11/12/2026)
+
+- **Contexto:** pedido do produto: o envio do aluno não pode disparar a IA.
+- **Decisão:**
+  - Enviar (digitado ou foto) só entrega: situação `submitted`, "Entregue · aguardando o professor".
+  - O professor pede "Corrigir com IA" na atividade, por aluno ou em lote (`POST /v1/literacy/writing/submissions/correct`).
+    Manuscrito começa pela leitura das fotos e segue para a correção na mesma fila. O crédito continua saindo do
+    professor dono da atividade.
+  - A leitura das fotos com baixa confiança é conferida sempre pelo professor (antes, do 6º ano em diante era o aluno, D-06).
+  - A lista do professor mostra "Na fila de correção" logo depois do pedido.
+- **Consequências:** o aluno não confere mais transcrição; a tela "Confira a transcrição" saiu do lado do aluno.
+- **Onde o professor corrige (11/12/2026):** só em "Correções pendentes", com o número na aba. A aba é uma fila em etapas
+  (Pedir correção → Conferir leitura → Revisar e publicar), mais "sendo corrigidas pela IA" (atualiza a cada 8 s) e as
+  falhas, com filtro por atividade (`GET /v1/literacy/writing/submissions/waiting`). A página da atividade só informa e
+  leva à fila filtrada. Na revisão, "Publicar e abrir a próxima" (mesma atividade primeiro).
+
+## D-19 · O professor corrige com a IA ou manualmente (11/12/2026)
+
+- **Contexto:** pedido do produto: em "Correções pendentes", a lista de alunos com "Corrigir"; ao clicar, o professor
+  escolhe entre corrigir com a IA (ela corrige, ele aprova ou ajusta) e corrigir manualmente. Se a IA não conseguir
+  corrigir, o sistema pede que o professor corrija.
+- **Decisão:**
+  - "Corrigir" abre sempre a escolha. As opções dependem da situação: entregue (IA ou manual), a IA já corrigiu
+    (ver a correção da IA ou corrigir manualmente, descartando a sugestão), foto difícil de ler (conferir a leitura e
+    seguir com a IA, ou manual), a IA falhou ou sem crédito (manual primeiro).
+  - Com a IA, a tela espera a correção e abre o resultado sozinha; o professor aprova ("Aprovar e publicar",
+    "Aprovar e corrigir a próxima") ou ajusta.
+  - Correção manual: a mesma rubrica versionada da atividade, nota calculada no servidor, sem evidências obrigatórias,
+    marcada `manual`, fora da concordância professor × IA, registrada na auditoria com origem "app".
+  - Uma correção por versão: corrigir à mão depois da IA troca a final pela do professor e guarda a resposta da IA.
+    Redação por foto não lida ganha uma versão sem texto (`photo`); o professor corrige olhando a foto.
+  - IA falhou: aviso ao professor ("corrija manualmente"), crédito devolvido. Sem crédito: a linha diz isso, não
+    "corrigindo".
+  - Sem crédito para esta correção (saldo da escola ou o restante do professor abaixo do custo: correção do Letramento,
+    mais a leitura das fotos se ainda não foi feita), "Corrigir" abre direto a correção manual, com o aviso. A
+    correção que a IA já fez continua com a escolha (ver não gasta crédito).
+- **Rotas:** `GET`/`POST /v1/literacy/writing/submissions/{id}/manual`. Mock local da IA em `cmd/mock-anthropic`
+  (`emitir_correcao` e `emitir_transcricao`; as outras ferramentas recebem erro).

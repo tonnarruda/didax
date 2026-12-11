@@ -3,12 +3,12 @@ import { Link, useParams } from 'react-router-dom'
 
 import * as api from '../api/literacy.js'
 import FeedbackView from '../components/literacy/FeedbackView.jsx'
-import HandwritingUpload from '../components/literacy/HandwritingUpload.jsx'
-import TranscriptionCheck from '../components/literacy/TranscriptionCheck.jsx'
+import HandwritingUpload, { SentPages } from '../components/literacy/HandwritingUpload.jsx'
+import '../components/literacy/Handwriting.css'
 import '../components/literacy/Literacy.css'
 import VersionCompare from '../components/literacy/VersionCompare.jsx'
 import { PanelEmpty, PanelError, PanelLoading } from '../components/PanelState.jsx'
-import { Banner, Chip, Modal } from '../components/ui.jsx'
+import { Banner, Chip } from '../components/ui.jsx'
 import { useConfirm } from '../components/Confirm.jsx'
 import { useAsync } from '../hooks/useAsync.js'
 import { useDocumentTitle } from '../hooks/useDocumentTitle.js'
@@ -16,16 +16,16 @@ import { useRole } from '../hooks/useRole.jsx'
 import {
   ACTIVITY_STATUS_LABEL,
   MIN_SUBMIT_WORDS,
-  SUBMISSION_STATUS_LABEL,
   dueLabel,
   genreLabel,
   gradeLabel,
   gradeStage,
   remainingLabel,
   simuladoDeadline,
-  studentStatus,
   wordCount,
 } from '../lib/literacy.js'
+import { canAskAI, deliveryMode, teacherSubmissionLabel, writingState } from '../lib/studentWork.js'
+import { useLeaveDelivers } from '../hooks/useLeaveDelivers.js'
 import './ModulePages.css'
 
 const AUTOSAVE_MS = 1500
@@ -78,6 +78,7 @@ function StudentWriting({ activityId }) {
   const [busy, setBusy] = useState(false)
   const [restore, setRestore] = useState(null)
   const [now, setNow] = useState(() => Date.now())
+  const [mode, setMode] = useState(null)
   const autoSubmitted = useRef(false)
   const versionRef = useRef(0)
   const dirtyRef = useRef(false)
@@ -100,7 +101,7 @@ function StudentWriting({ activityId }) {
   useEffect(() => {
     load()
   }, [load])
-  useDocumentTitle(view?.activity?.prompt?.title || 'Produção')
+  useDocumentTitle(view?.activity?.prompt?.title || 'Redação')
 
   const sub = view?.submission
   const editable = sub?.status === 'draft'
@@ -148,6 +149,19 @@ function StudentWriting({ activityId }) {
     return () => clearInterval(t)
   }, [deadline, view?.submission?.status, view?.submission?.rewriting])
 
+  // D-17: com a redação digitada aberta, sair entrega ao professor do jeito que está.
+  const typing = Boolean(editable && deliveryMode(view?.activity, sub, mode) === 'digitar' && (view?.activity?.modes ?? []).includes('digital') || (editable && sub?.rewriting))
+  const timeOver = Boolean(deadline) && editable && !sub?.rewriting && now >= deadline
+  const { markDelivered } = useLeaveDelivers({
+    active: typing && !timeOver,
+    young: gradeStage(view?.activity?.prompt?.grade) === 'ef_iniciais',
+    snapshot: () => ({ id: sub?.id, content, version: versionRef.current }),
+    onDelivered: () => {
+      dirtyRef.current = false
+      if (sub) localStorage.removeItem(`lit-draft:${sub.id}`)
+    },
+  })
+
   if (error) return <PanelError error={error} onRetry={load} />
   if (!view) return <PanelLoading rows={6} label="Abrindo a produção…" />
 
@@ -157,7 +171,13 @@ function StudentWriting({ activityId }) {
   const latestVersion = view.versions[view.versions.length - 1]
   const words = wordCount(content)
   const young = gradeStage(act.prompt.grade) === 'ef_iniciais'
+  // Mesma regra da lista "Minhas redações" (situação do aluno, não da atividade).
+  const pageState = writingState(act, { ...sub, result_status: latest && latest.version_id === sub.current_version_id ? 'published' : '' })
   const canRewrite = sub.status === 'completed' && latest && latest.version_id === sub.current_version_id && sub.rewrite_count < act.max_rewrites
+  // Entrega: digitar ou enviar foto/PDF. Com fotos já recebidas, fica no envio de fotos.
+  const acceptsPaper = editable && !sub.rewriting && act.modes.includes('handwritten')
+  const hasPages = sub.input_type === 'handwritten' && sub.file_count > 0
+  const delivery = deliveryMode(act, sub, mode)
 
   const onChange = (e) => {
     setContent(e.target.value)
@@ -176,6 +196,7 @@ function StudentWriting({ activityId }) {
     setBusy(true)
     try {
       if (dirtyRef.current) await save()
+      markDelivered()
       await api.submitSubmission(sub.id)
       dirtyRef.current = false
       localStorage.removeItem(`lit-draft:${sub.id}`)
@@ -193,12 +214,12 @@ function StudentWriting({ activityId }) {
   const alertError = (err) => setNotice(err.userMessage || err.message)
 
   // Tempo esgotado: envia o que já está salvo, uma vez (EN-05).
-  const timeUp = Boolean(deadline) && editable && !sub.rewriting && now >= deadline
+  const timeUp = timeOver
   if (timeUp && !autoSubmitted.current && !busy) {
     autoSubmitted.current = true
+    markDelivered()
     Promise.resolve()
-      .then(() => (dirtyRef.current ? save() : null))
-      .then(() => api.submitSubmission(sub.id))
+      .then(() => api.leaveSubmission(sub.id, content, versionRef.current))
       .then(() => {
         dirtyRef.current = false
         setNotice('O tempo da prova acabou e a redação foi enviada.')
@@ -222,13 +243,13 @@ function StudentWriting({ activityId }) {
   return (
     <div className={`module-page${young ? ' lit-young' : ''}`}>
       <p className="lit-back">
-        <Link to={href('/letramento/producao-textual')}>← Minhas produções</Link>
+        <Link to={href('/letramento/producao-textual')}>← Minhas redações</Link>
       </p>
       <header className="page-head">
         <div>
           <h1 className="page-head__title">{act.prompt.title}</h1>
           <p className="page-head__subtitle">
-            <Chip tone={latest ? 'teal' : 'neutral'}>{studentStatus(sub, Boolean(latest))}</Chip>
+            <Chip tone={pageState.tone}>{pageState.label}</Chip>
           </p>
         </div>
       </header>
@@ -255,8 +276,32 @@ function StudentWriting({ activityId }) {
       )}
       <PromptCard activity={act} />
 
-      {editable && sub.input_type !== 'handwritten' && (
+      {acceptsPaper && act.modes.includes('digital') && !hasPages && (
+        <fieldset className="deliver">
+          <legend className="deliver__legend">Como você vai entregar?</legend>
+          <div className="deliver__options">
+            <label className="deliver__option">
+              <input type="radio" name="entrega" value="digitar" checked={delivery === 'digitar'} onChange={() => setMode('digitar')} />
+              <span className="deliver__name">Digitar aqui</span>
+              <span className="deliver__hint">Escreva no editor; o texto é salvo sozinho.</span>
+            </label>
+            <label className="deliver__option">
+              <input type="radio" name="entrega" value="papel" checked={delivery === 'papel'} onChange={() => setMode('papel')} />
+              <span className="deliver__name">Enviar foto ou PDF</span>
+              <span className="deliver__hint">Escreveu no papel? Fotografe as páginas.</span>
+            </label>
+          </div>
+          {delivery === 'papel' && content.trim() && <p className="lit-muted">O que você digitou fica salvo, caso volte para o editor.</p>}
+        </fieldset>
+      )}
+
+      {editable && delivery === 'digitar' && sub.input_type !== 'handwritten' && (
         <section className="lit-editor" aria-label="Seu texto">
+          <Banner tone="warning">
+            {young
+              ? 'Atenção: se você sair desta página, o seu texto vai para o professor do jeito que está.'
+              : 'Atenção: se você sair desta página, a redação é enviada ao professor do jeito que está e não pode mais ser alterada.'}
+          </Banner>
           {sub.rewriting && <Banner tone="info">Reescrita: ajuste o seu texto com base no feedback e envie de novo.</Banner>}
           {deadline && !sub.rewriting && (
             <p className={`lit-timer${deadline - now < 5 * 60000 ? ' lit-timer--end' : ''}`} role="timer" aria-live="off">
@@ -285,17 +330,25 @@ function StudentWriting({ activityId }) {
         </section>
       )}
 
-      {editable && !sub.rewriting && act.modes.includes('handwritten') && (
-        <HandwritingUpload submission={sub} onDone={load} />
+      {acceptsPaper && delivery === 'papel' && (
+        <HandwritingUpload
+          submission={sub}
+          young={young}
+          onDone={async (msg) => {
+            if (msg) setNotice(msg)
+            await load()
+          }}
+        />
       )}
 
-      {sub.status === 'awaiting_validation' && gradeStage(act.prompt.grade) !== 'ef_iniciais' && <TranscriptionCheck submission={sub} onDone={load} />}
-      {sub.status === 'awaiting_validation' && gradeStage(act.prompt.grade) === 'ef_iniciais' && (
-        <PanelEmpty message="O professor está conferindo a leitura da sua redação antes da correção." />
+      {sub.status === 'awaiting_validation' && <PanelEmpty message="O professor está conferindo a leitura da sua redação antes da correção." />}
+      {sub.status === 'failed' && (
+        <Banner tone="error">A correção automática não terminou. Seu texto está guardado e o professor pode pedir a correção de novo; você não precisa enviar outra vez.</Banner>
       )}
-      {!editable && !latest && sub.status !== 'awaiting_validation' && (
-        <PanelEmpty message="Produção enviada. O professor vai revisar a correção e publicar o feedback." />
+      {!editable && !latest && !['awaiting_validation', 'failed'].includes(sub.status) && (
+        <PanelEmpty message={submittedMessage(sub)} />
       )}
+      {!editable && <SentPages submission={sub} />}
 
       {latest && (
         <>
@@ -325,32 +378,31 @@ function StudentWriting({ activityId }) {
   )
 }
 
+/** O que o aluno lê depois de entregar, antes do feedback (D-17, D-18). */
+function submittedMessage(sub) {
+  if (sub.no_text) return 'Você saiu da página sem escrever nada, e a redação foi entregue em branco ao professor.'
+  if (sub.status === 'processing' || sub.status === 'evaluating') return 'O professor pediu a correção: a sua redação está sendo corrigida.'
+  const how = sub.left_page ? 'Você saiu da página e a redação foi entregue do jeito que estava.' : 'Produção entregue.'
+  return `${how} O professor vai corrigir e publicar o feedback.`
+}
+
 function TeacherActivity({ activityId }) {
   const { href, readOnly } = useRole()
   const activity = useAsync((signal) => api.getActivity(activityId, signal), { deps: [activityId] })
   const subs = useAsync((signal) => api.listSubmissions({ activity_id: activityId }, signal), { deps: [activityId] })
-  const [failure, setFailure] = useState('')
-  const [checking, setChecking] = useState(null)
   useDocumentTitle(activity.data?.prompt?.title || 'Atividade')
   if (activity.error) return <PanelError error={activity.error} onRetry={activity.reload} />
   if (!activity.data) return <PanelLoading rows={4} label="Carregando atividade…" />
   const a = activity.data
   const items = subs.data?.items ?? []
-
-  const retry = async (s) => {
-    setFailure('')
-    try {
-      await api.retrySubmission(s.id)
-      subs.reload()
-    } catch (err) {
-      setFailure(err.userMessage || err.message)
-    }
-  }
+  // A correção acontece só em "Correções pendentes" (D-18): aqui a lista só informa.
+  const waitingYou = items.filter((s) => canAskAI(s) || s.status === 'awaiting_validation' || s.status === 'failed' || s.result_status === 'pending_review')
+  const queueHref = href(`/letramento/producao-textual?aba=pendentes&atividade=${encodeURIComponent(a.id)}`)
 
   return (
     <div className="module-page">
       <p className="lit-back">
-        <Link to={href('/letramento/producao-textual')}>← Produção Textual</Link>
+        <Link to={href('/letramento/producao-textual?aba=atividades')}>← Atividades</Link>
       </p>
       <header className="page-head">
         <div>
@@ -363,10 +415,18 @@ function TeacherActivity({ activityId }) {
           </p>
         </div>
       </header>
-      {failure && (
-        <Banner tone="error" onClose={() => setFailure('')}>
-          {failure}
-        </Banner>
+      {!readOnly && waitingYou.length > 0 && (
+        <div className="lit-ai-bar">
+          <p className="lit-ai-bar__text">
+            <strong>
+              {waitingYou.length} {waitingYou.length === 1 ? 'redação desta atividade espera' : 'redações desta atividade esperam'} você.
+            </strong>{' '}
+            A correção é feita em Correções pendentes.
+          </p>
+          <Link className="btn btn--primary" to={queueHref}>
+            Corrigir agora
+          </Link>
+        </div>
       )}
       {subs.loading && !subs.data ? (
         <PanelLoading rows={4} />
@@ -389,28 +449,13 @@ function TeacherActivity({ activityId }) {
               {items.map((s) => (
                 <tr key={s.id}>
                   <th scope="row">{s.student_name || 'Aluno'}</th>
-                  <td>
-                    {s.result_status === 'pending_review' ? 'Correção pendente' : s.result_status === 'published' ? 'Feedback publicado' : SUBMISSION_STATUS_LABEL[s.status]}
-                    {s.late && ' · atrasada'}
-                    {s.needs_attention && ' · pede atenção'}
-                    {s.job_status === 'waiting_credits' && ' · aguardando créditos'}
-                  </td>
+                  <td>{teacherSubmissionLabel(s)}</td>
                   <td>{s.version_count}</td>
                   <td>
-                    {s.result_id && (
+                    {s.result_id && s.result_status === 'published' && (
                       <Link className="btn btn--subtle" to={href(`/letramento/producao-textual/correcoes/${s.result_id}`)}>
-                        {s.result_status === 'pending_review' && !readOnly ? 'Revisar' : 'Ver correção'}
+                        Ver correção
                       </Link>
-                    )}
-                    {s.status === 'awaiting_validation' && !readOnly && gradeStage(a.prompt.grade) === 'ef_iniciais' && (
-                      <button type="button" className="btn btn--subtle" onClick={() => setChecking(s)}>
-                        Conferir leitura
-                      </button>
-                    )}
-                    {s.status === 'failed' && !readOnly && (
-                      <button type="button" className="btn btn--subtle" onClick={() => retry(s)}>
-                        Tentar de novo
-                      </button>
                     )}
                   </td>
                 </tr>
@@ -418,17 +463,6 @@ function TeacherActivity({ activityId }) {
             </tbody>
           </table>
         </div>
-      )}
-      {checking && (
-        <Modal title={`Leitura da redação de ${checking.student_name || 'aluno'}`} onClose={() => setChecking(null)} wide>
-          <TranscriptionCheck
-            submission={checking}
-            onDone={() => {
-              setChecking(null)
-              subs.reload()
-            }}
-          />
-        </Modal>
       )}
     </div>
   )

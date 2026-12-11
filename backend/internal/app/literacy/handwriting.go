@@ -219,7 +219,8 @@ func (s *Service) deleteBlobs(ctx context.Context, keys []string) {
 	}
 }
 
-// submitHandwritten envia o manuscrito para a transcrição na fila.
+// submitHandwritten entrega as fotos; a leitura começa quando o professor
+// pede a correção por IA (D-18).
 func (s *Service) submitHandwritten(ctx context.Context, sub *lit.Submission, a *lit.Activity) error {
 	late, err := a.AcceptsSubmission(s.clock.Now())
 	if err != nil {
@@ -228,9 +229,11 @@ func (s *Service) submitHandwritten(ctx context.Context, sub *lit.Submission, a 
 	if err := sub.SubmitHandwritten(late, s.clock.Now()); err != nil {
 		return err
 	}
-	if err := s.subs.UpdateWritingSubmission(ctx, sub); err != nil {
-		return err
-	}
+	return s.subs.UpdateWritingSubmission(ctx, sub)
+}
+
+// enqueueTranscription põe a leitura das fotos na fila.
+func (s *Service) enqueueTranscription(ctx context.Context, a *lit.Activity, sub *lit.Submission) error {
 	return s.enqueue(ctx, a, sub, lit.JobTranscribe, sub.ID+":"+strconv.Itoa(len(sub.FileKeys))+":"+sub.FileKeys[0])
 }
 
@@ -268,7 +271,7 @@ func (s *Service) transcribe(ctx context.Context, j *lit.Job) error {
 		if err != nil {
 			return err
 		}
-		if ct == "" && i < len(sub.FileTypes) {
+		if (ct == "" || ct == "application/octet-stream") && i < len(sub.FileTypes) {
 			ct = sub.FileTypes[i]
 		}
 		pages = append(pages, ports.HandwritingPage{Data: data, MediaType: ct})
@@ -302,9 +305,10 @@ func (s *Service) transcribe(ctx context.Context, j *lit.Job) error {
 	return nil
 }
 
-// validatorIsTeacher: do 1º ao 5º ano o professor valida; do 6º em diante,
-// o aluno (MS-20, D-06).
-func validatorIsTeacher(a *lit.Activity) bool { return a.Prompt.Grade.Stage() == lit.StageEFIniciais }
+// validatorIsTeacher: quem confere a leitura com baixa confiança. Com a
+// correção por IA virando ação do professor (D-18), é sempre ele: o aluno não
+// precisa voltar para conferir (antes, do 6º ano em diante era o aluno, D-06).
+func validatorIsTeacher(_ *lit.Activity) bool { return true }
 
 func (s *Service) notifyValidation(ctx context.Context, a *lit.Activity, sub *lit.Submission) {
 	if s.notify == nil {

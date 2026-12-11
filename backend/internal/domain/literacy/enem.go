@@ -189,3 +189,33 @@ func (t *Topic) Matches(query string) bool {
 	q := fold(query)
 	return q == "" || strings.Contains(fold(t.Theme), q) || strings.Contains(fold(t.Context), q) || strings.Contains(fold(t.Area), q)
 }
+
+// WeakestCompetencies são as competências com menos pontos na redação, na ordem da
+// matriz (empates entram todas). Vazio quando todas têm os mesmos pontos: não há
+// competência mais fraca a apontar.
+func WeakestCompetencies(p EnemPoint) []string {
+	keys := []string{}
+	min, max, seen := 0, 0, 0
+	for _, k := range []string{"c1", "c2", "c3", "c4", "c5"} {
+		v, ok := p.Competency[k]
+		if !ok {
+			continue
+		}
+		if seen == 0 || v < min {
+			min = v
+		}
+		if seen == 0 || v > max {
+			max = v
+		}
+		seen++
+	}
+	if seen == 0 || min == max {
+		return keys
+	}
+	for _, k := range []string{"c1", "c2", "c3", "c4", "c5"} {
+		if v, ok := p.Competency[k]; ok && v == min {
+			keys = append(keys, k)
+		}
+	}
+	return keys
+}

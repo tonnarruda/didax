@@ -184,3 +184,39 @@ func TestLiteracyInterventionRepo(t *testing.T) {
 		t.Fatal("leu intervenção de outra escola")
 	}
 }
+
+// D-17: rascunhos digitados e parados (sem salvar nem dar sinal) entram na
+// lista; o que só foi aberto, o com sinal recente e o manuscrito não entram.
+func TestLiteracyListIdleDrafts(t *testing.T) {
+	repo := setup(t)
+	ctx := context.Background()
+	old := t0.Add(-time.Hour)
+	mk := func(id, student string, typed bool, input literacy.InputType, seen *time.Time) {
+		s := literacy.NewSubmission(id, tenant, "lac_"+id, student, student, "c1", old)
+		if typed {
+			if err := s.SaveDraft("algum texto", 0, old); err != nil {
+				t.Fatal(err)
+			}
+		}
+		s.InputType, s.LastSeenAt = input, seen
+		if err := repo.InsertWritingSubmission(ctx, s); err != nil {
+			t.Fatal(err)
+		}
+	}
+	recent := t0.Add(-time.Minute)
+	mk("idle", "al1", true, literacy.InputDigital, nil)
+	mk("opened", "al2", false, literacy.InputDigital, nil)
+	mk("seen", "al3", true, literacy.InputDigital, &recent)
+	mk("paper", "al4", true, literacy.InputHandwritten, nil)
+	list, err := repo.ListIdleDrafts(ctx, t0.Add(-10*time.Minute))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(list) != 1 || list[0].ID != "idle" {
+		ids := []string{}
+		for _, x := range list {
+			ids = append(ids, x.ID)
+		}
+		t.Fatalf("parados = %v, quer [idle]", ids)
+	}
+}

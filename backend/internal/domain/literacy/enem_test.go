@@ -1,6 +1,7 @@
 package literacy
 
 import (
+	"slices"
 	"testing"
 	"time"
 )
@@ -71,5 +72,25 @@ func TestTopicsAndRecommend(t *testing.T) {
 	strong := []EnemPoint{{Competency: map[string]int{"c1": 200, "c2": 200, "c3": 160, "c4": 200, "c5": 200}}}
 	if got := Recommend(strong, nil); len(got) != 0 {
 		t.Fatalf("aluno forte recebeu %d recomendações", len(got))
+	}
+}
+
+func TestWeakestCompetencies(t *testing.T) {
+	cases := []struct {
+		name string
+		comp map[string]int
+		want []string
+	}{
+		{"mais baixa", map[string]int{"c1": 160, "c2": 120, "c3": 80, "c4": 160, "c5": 40}, []string{"c5"}},
+		{"empate entra todas", map[string]int{"c1": 120, "c2": 80, "c3": 80, "c4": 160, "c5": 200}, []string{"c2", "c3"}},
+		{"todas iguais: nenhuma", map[string]int{"c1": 160, "c2": 160, "c3": 160, "c4": 160, "c5": 160}, []string{}},
+		{"sem competências", map[string]int{}, []string{}},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			if got := WeakestCompetencies(EnemPoint{Competency: tc.comp}); !slices.Equal(got, tc.want) {
+				t.Fatalf("= %v, quer %v", got, tc.want)
+			}
+		})
 	}
 }

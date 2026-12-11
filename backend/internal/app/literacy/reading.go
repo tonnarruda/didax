@@ -433,6 +433,15 @@ func (s *Service) ListReadingAttempts(ctx context.Context, actor lessonplan.Acto
 	return s.reading.ListReadingAttempts(ctx, actor.TenantID, ports.ReadingAttemptFilter{ActivityID: activityID})
 }
 
+// MyReadingAttempts são as tentativas do próprio aluno, para a lista dele mostrar
+// a situação de cada leitura (nova, enviada, publicada).
+func (s *Service) MyReadingAttempts(ctx context.Context, actor lessonplan.Actor) ([]*lit.ReadingAttempt, error) {
+	if actor.Role != lessonplan.RoleStudent {
+		return nil, nil
+	}
+	return s.reading.ListReadingAttempts(ctx, actor.TenantID, ports.ReadingAttemptFilter{StudentID: actor.UserID})
+}
+
 // AdjustReadingCounts é o ajuste do professor (FL-09, RN-020).
 func (s *Service) AdjustReadingCounts(ctx context.Context, actor lessonplan.Actor, id string, part lit.ReadingPart, c lit.CountsEdit, reason string) (*lit.ReadingAttempt, error) {
 	t, a, err := s.readingForTeacher(ctx, actor, id, true)

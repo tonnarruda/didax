@@ -11,7 +11,7 @@ export default function MyLiteracyProgressPage() {
       <header className="page-head">
         <div>
           <h1 className="page-head__title">Minha evolução</h1>
-          <p className="page-head__subtitle">Como você está indo na escrita e na leitura, a partir das correções que o professor publicou.</p>
+          <p className="page-head__subtitle">Sua evolução na escrita, na leitura e na redação ENEM, cada uma na sua aba, a partir das correções que o professor publicou.</p>
         </div>
       </header>
       <StudentProgressView studentId="me" />

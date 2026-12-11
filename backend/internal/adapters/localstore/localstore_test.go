@@ -160,3 +160,34 @@ func TestLocalStorageRejectsCorruptKeyFile(t *testing.T) {
 		t.Fatal(".key inválido sem env não deve gerar chave nova")
 	}
 }
+
+// O manuscrito e os scans passam por este disco: a leitura precisa do tipo da
+// imagem (antes vinha "octet-stream" e a transcrição recusava a página).
+func TestLocalStorageDetectsContentType(t *testing.T) {
+	st, err := localstore.NewLocalStorage(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	png := []byte("\x89PNG\r\n\x1a\n\x00\x00\x00\rIHDR\x00\x00\x00\x01\x00\x00\x00\x01\x08\x06\x00\x00\x00")
+	cases := []struct {
+		name string
+		data []byte
+		want string
+	}{
+		{"png", png, "image/png"},
+		{"jpeg", []byte("\xff\xd8\xff\xe0\x00\x10JFIF\x00\x01"), "image/jpeg"},
+		{"pdf", []byte("%PDF-1.7\n%..."), "application/pdf"},
+		{"webm", []byte{0x1a, 0x45, 0xdf, 0xa3, 0, 0, 0, 0}, "audio/webm"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			if err := st.Put(context.Background(), "k/"+tc.name, tc.data, ""); err != nil {
+				t.Fatal(err)
+			}
+			_, ct, err := st.Get(context.Background(), "k/"+tc.name)
+			if err != nil || ct != tc.want {
+				t.Fatalf("tipo = %q (%v), quer %q", ct, err, tc.want)
+			}
+		})
+	}
+}

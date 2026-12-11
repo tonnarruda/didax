@@ -78,12 +78,27 @@ func (s *Submission) AttachFiles(keys, types []string, uploadedBy string, now ti
 	return old, nil
 }
 
-// SubmitHandwritten envia o manuscrito para leitura (status processing).
+// SubmitHandwritten entrega as fotos. A leitura (e a correção) só começa
+// quando o professor pede a correção por IA (D-18).
 func (s *Submission) SubmitHandwritten(late bool, now time.Time) error {
 	if !s.Editable() || s.InputType != InputHandwritten || len(s.FileKeys) == 0 {
 		return lessonplan.Conflict("envie as fotos da redação antes")
 	}
 	s.Late, s.SubmittedAt = late, &now
+	s.MarkStatus(SubmissionSubmitted, "", now)
+	return nil
+}
+
+// NeedsTranscription diz se a correção começa pela leitura das fotos.
+func (s *Submission) NeedsTranscription() bool {
+	return s.InputType == InputHandwritten && len(s.FileKeys) > 0 && s.CurrentVersionID == ""
+}
+
+// StartTranscription põe o manuscrito entregue para leitura (status processing).
+func (s *Submission) StartTranscription(now time.Time) error {
+	if s.Status != SubmissionSubmitted || !s.NeedsTranscription() {
+		return lessonplan.Conflict("este manuscrito não está esperando leitura")
+	}
 	s.MarkStatus(SubmissionProcessing, "", now)
 	return nil
 }

@@ -54,6 +54,15 @@ type readingActivityJSON struct {
 	Parts       []string              `json:"parts"`
 	Status      string                `json:"status"`
 	CreatedAt   time.Time             `json:"created_at"`
+	// MyAttempt é a situação da leitura do próprio aluno (só na lista do aluno).
+	MyAttempt *myReadingJSON `json:"my_attempt,omitempty"`
+}
+
+type myReadingJSON struct {
+	ID          string     `json:"id"`
+	Status      string     `json:"status"`
+	SubmittedAt *time.Time `json:"submitted_at"`
+	PublishedAt *time.Time `json:"published_at"`
 }
 
 // toReadingActivityJSON esconde a resposta certa da múltipla escolha do aluno.
@@ -241,9 +250,22 @@ func (s *Server) listReadingActivities(w http.ResponseWriter, r *http.Request) {
 		s.writeError(w, r, err)
 		return
 	}
+	mine := map[string]*myReadingJSON{}
+	if !isTeacherView(actor) {
+		attempts, err := s.literacy.MyReadingAttempts(r.Context(), actor)
+		if err != nil {
+			s.writeError(w, r, err)
+			return
+		}
+		for _, t := range attempts {
+			mine[t.ActivityID] = &myReadingJSON{ID: t.ID, Status: string(t.Status), SubmittedAt: t.SubmittedAt, PublishedAt: t.PublishedAt}
+		}
+	}
 	items := make([]readingActivityJSON, 0, len(list))
 	for _, a := range list {
-		items = append(items, toReadingActivityJSON(a, isTeacherView(actor)))
+		j := toReadingActivityJSON(a, isTeacherView(actor))
+		j.MyAttempt = mine[a.ID]
+		items = append(items, j)
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"items": items})
 }

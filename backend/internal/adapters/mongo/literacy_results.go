@@ -77,6 +77,7 @@ type litResultDoc struct {
 	NeedsAttention   bool             `bson:"needs_attention"`
 	AttentionReasons []string         `bson:"attention_reasons"`
 	TeacherComment   string           `bson:"teacher_comment"`
+	Manual           bool             `bson:"manual,omitempty"`
 	ReviewStatus     string           `bson:"review_status"`
 	ReviewedBy       string           `bson:"reviewed_by"`
 	PublishedAt      *time.Time       `bson:"published_at,omitempty"`
@@ -118,7 +119,7 @@ func toLitResultDoc(a *literacy.AssessmentResult) litResultDoc {
 	d := litResultDoc{ID: a.ID, TenantID: a.TenantID, ActivityID: a.ActivityID, SubmissionID: a.SubmissionID, VersionID: a.VersionID,
 		VersionNumber: a.VersionNumber, StudentID: a.StudentID, RubricID: a.RubricID, RubricVersion: a.RubricVersion, AI: toLitEvalDoc(a.AI),
 		Final: toLitEvalDoc(a.Final), Score: a.Score, Mastery: a.Mastery, EnemTotal: a.EnemTotal, NeedsAttention: a.NeedsAttention, AttentionReasons: nonNil(a.AttentionReasons),
-		TeacherComment: a.TeacherComment, ReviewStatus: string(a.ReviewStatus), ReviewedBy: a.ReviewedBy, PublishedAt: a.PublishedAt,
+		TeacherComment: a.TeacherComment, Manual: a.Manual, ReviewStatus: string(a.ReviewStatus), ReviewedBy: a.ReviewedBy, PublishedAt: a.PublishedAt,
 		Model: litModelMetaDoc(a.Model), CreatedAt: a.CreatedAt, UpdatedAt: a.UpdatedAt, Revisions: []litRevisionDoc{}}
 	for _, r := range a.Revisions {
 		d.Revisions = append(d.Revisions, litRevisionDoc{At: r.At, By: r.By, Reason: r.Reason, ChangedCriteria: nonNil(r.ChangedCriteria),
@@ -131,7 +132,7 @@ func fromLitResultDoc(d litResultDoc) *literacy.AssessmentResult {
 	a := &literacy.AssessmentResult{ID: d.ID, TenantID: d.TenantID, ActivityID: d.ActivityID, SubmissionID: d.SubmissionID, VersionID: d.VersionID,
 		VersionNumber: d.VersionNumber, StudentID: d.StudentID, RubricID: d.RubricID, RubricVersion: d.RubricVersion, AI: fromLitEvalDoc(d.AI),
 		Final: fromLitEvalDoc(d.Final), Score: d.Score, Mastery: d.Mastery, EnemTotal: d.EnemTotal, NeedsAttention: d.NeedsAttention, AttentionReasons: d.AttentionReasons,
-		TeacherComment: d.TeacherComment, ReviewStatus: literacy.ReviewStatus(d.ReviewStatus), ReviewedBy: d.ReviewedBy,
+		TeacherComment: d.TeacherComment, Manual: d.Manual, ReviewStatus: literacy.ReviewStatus(d.ReviewStatus), ReviewedBy: d.ReviewedBy,
 		PublishedAt: utcPtr(d.PublishedAt), Model: literacy.ModelMetadata(d.Model), CreatedAt: d.CreatedAt.UTC(), UpdatedAt: d.UpdatedAt.UTC()}
 	for _, r := range d.Revisions {
 		a.Revisions = append(a.Revisions, literacy.Revision{At: r.At.UTC(), By: r.By, Reason: r.Reason, ChangedCriteria: r.ChangedCriteria,

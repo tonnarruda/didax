@@ -223,6 +223,8 @@ type LiteracySubmissionRepository interface {
 	InsertWritingSubmission(context.Context, *literacy.Submission) error
 	UpdateWritingSubmission(context.Context, *literacy.Submission) error
 	FindWritingSubmission(ctx context.Context, tenantID, id string) (*literacy.Submission, error)
+	// ListIdleDrafts: rascunhos digitados sem sinal do aluno desde antes de `before` (D-17).
+	ListIdleDrafts(ctx context.Context, before time.Time) ([]*literacy.Submission, error)
 	// FindStudentWritingSubmission acha a produção do aluno na atividade.
 	FindStudentWritingSubmission(ctx context.Context, tenantID, activityID, studentID string) (*literacy.Submission, error)
 	ListWritingSubmissions(ctx context.Context, tenantID string, f SubmissionFilter) ([]*literacy.Submission, error)

@@ -1,4 +1,5 @@
 import ReadingPanel from '../components/literacy/ReadingPanel.jsx'
+import { StudentReadingList } from '../components/literacy/StudentLists.jsx'
 import '../components/literacy/Literacy.css'
 import { Banner } from '../components/ui.jsx'
 import { useDocumentTitle } from '../hooks/useDocumentTitle.js'
@@ -24,7 +25,7 @@ export default function ReadingHomePage() {
         </div>
       </header>
       {blocked && <Banner tone="info">O Letramento não foi liberado para você. Para criar avaliações, peça à coordenação ou à direção.</Banner>}
-      <ReadingPanel student={isStudent} canManage={canManage} />
+      {isStudent ? <StudentReadingList /> : <ReadingPanel canManage={canManage} />}
     </div>
   )
 }

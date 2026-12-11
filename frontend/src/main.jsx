@@ -32,6 +32,8 @@ import WritingHomePage from './pages/WritingHomePage.jsx'
 import WritingPromptPage from './pages/WritingPromptPage.jsx'
 import WritingActivityPage from './pages/WritingActivityPage.jsx'
 import LiteracyReviewPage from './pages/LiteracyReviewPage.jsx'
+import CorrectionWaitPage from './pages/CorrectionWaitPage.jsx'
+import ManualCorrectionPage from './pages/ManualCorrectionPage.jsx'
 import EnemPage from './pages/EnemPage.jsx'
 import ReadingActivityPage from './pages/ReadingActivityPage.jsx'
 import LiteracyProgressPage from './pages/LiteracyProgressPage.jsx'
@@ -83,6 +85,8 @@ const letramentoStaff = {
     { path: 'producao-textual', element: <WritingHomePage /> },
     { path: 'producao-textual/propostas/:id', element: <WritingPromptPage /> },
     { path: 'producao-textual/atividades/:id', element: <WritingActivityPage /> },
+    { path: 'producao-textual/correcoes/aluno/:submissionId', element: <CorrectionWaitPage /> },
+    { path: 'producao-textual/correcoes/manual/:submissionId', element: <ManualCorrectionPage /> },
     { path: 'producao-textual/correcoes/:id', element: <LiteracyReviewPage /> },
     { path: 'leitura', element: <ReadingHomePage /> },
     { path: 'leitura/:id', element: <ReadingActivityPage /> },

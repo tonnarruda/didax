@@ -114,9 +114,8 @@ func (s *Service) SaveDraft(ctx context.Context, actor lessonplan.Actor, id, con
 	return sub, s.subs.UpdateWritingSubmission(ctx, sub)
 }
 
-// Submit envia a produção digital (ou a reescrita): cria a versão e põe a
-// correção na fila (ED-06, JB-*). A cobrança e a espera por crédito ficam na
-// fila (AV-09).
+// Submit envia a produção digital (ou a reescrita) e cria a versão (ED-06).
+// A correção por IA é ação do professor (D-18: CorrectWithAI).
 func (s *Service) Submit(ctx context.Context, actor lessonplan.Actor, id string) (*lit.Submission, error) {
 	sub, err := s.ownSubmission(ctx, actor, id)
 	if err != nil {
@@ -143,9 +142,6 @@ func (s *Service) Submit(ctx context.Context, actor lessonplan.Actor, id string)
 		return nil, err
 	}
 	if err := s.subs.InsertWritingVersion(ctx, v); err != nil {
-		return nil, err
-	}
-	if err := s.enqueue(ctx, a, sub, lit.JobEvaluate, v.ID); err != nil {
 		return nil, err
 	}
 	return sub, s.subs.UpdateWritingSubmission(ctx, sub)

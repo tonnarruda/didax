@@ -67,6 +67,11 @@ func (s *Server) registerLiteracyRoutes(mux *http.ServeMux) {
 	s.route(mux, "POST /v1/literacy/writing/submissions/{id}/retry", ownFluencia, s.literacyHandler(s.submissionAction(func(s *Server, r *http.Request) (*lit.Submission, error) {
 		return s.literacy.RetrySubmission(r.Context(), actorFrom(r.Context()), r.PathValue("id"))
 	})))
+	s.route(mux, "POST /v1/literacy/writing/submissions/{id}/leave", ownFluencia, s.literacyHandler(s.leaveWritingSubmission))
+	s.route(mux, "POST /v1/literacy/writing/submissions/{id}/presence", ownFluencia, s.literacyHandler(s.touchWritingSubmission))
+	s.route(mux, "POST /v1/literacy/writing/submissions/correct", ownFluencia, s.literacyHandler(s.correctWithAI))
+	s.route(mux, "GET /v1/literacy/writing/submissions/{id}/manual", ownFluencia, s.literacyHandler(s.getManualForm))
+	s.route(mux, "POST /v1/literacy/writing/submissions/{id}/manual", ownFluencia, s.literacyHandler(s.saveManualAssessment))
 	s.route(mux, "POST /v1/literacy/writing/submissions/{id}/upload", ownFluencia, s.literacyHandler(s.uploadHandwriting))
 	s.route(mux, "POST /v1/literacy/writing/submissions/{id}/validate-transcription", ownFluencia, s.literacyHandler(s.validateTranscription))
 	s.route(mux, "GET /v1/literacy/writing/submissions/{id}/files/{n}", ownFluencia, s.literacyHandler(s.getHandwritingFile))
@@ -78,6 +83,7 @@ func (s *Server) registerLiteracyRoutes(mux *http.ServeMux) {
 	s.route(mux, "POST /v1/literacy/enem/topics/{id}/use", ownFluencia, s.literacyHandler(s.useEnemTopic))
 	s.route(mux, "GET /v1/literacy/enem/students/{id}/progress", ownFluencia, s.literacyHandler(s.studentEnemProgress))
 	s.route(mux, "GET /v1/literacy/enem/track", ownFluencia, s.literacyHandler(s.enemTrack))
+	s.route(mux, "GET /v1/literacy/enem/classes/{id}/progress", ownFluencia, s.literacyHandler(s.classEnemProgress))
 	// Fluência Leitora (Fase 3).
 	s.route(mux, "GET /v1/literacy/reading/texts", ownFluencia, s.literacyHandler(s.listReadingTexts))
 	s.route(mux, "POST /v1/literacy/reading/texts", ownFluencia, s.literacyHandler(s.createReadingText))
@@ -104,6 +110,7 @@ func (s *Server) registerLiteracyRoutes(mux *http.ServeMux) {
 	s.route(mux, "PATCH /v1/literacy/interventions/{id}", ownFluencia, s.literacyHandler(s.updateLiteracyIntervention))
 
 	s.route(mux, "GET /v1/literacy/assessments/pending", ownFluencia, s.literacyHandler(s.pendingLiteracyReviews))
+	s.route(mux, "GET /v1/literacy/writing/submissions/waiting", ownFluencia, s.literacyHandler(s.waitingForTeacher))
 	s.route(mux, "POST /v1/literacy/assessments/publish", ownFluencia, s.literacyHandler(s.publishLiteracyBatch))
 	s.route(mux, "GET /v1/literacy/assessments/{id}", ownFluencia, s.literacyHandler(s.getLiteracyResult))
 	s.route(mux, "POST /v1/literacy/assessments/{id}/review", ownFluencia, s.literacyHandler(s.reviewLiteracyResult))

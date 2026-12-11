@@ -41,6 +41,9 @@ const (
 	SourceTranscription       VersionSource = "transcription"
 	SourceTranscriptionEdited VersionSource = "transcription_edited"
 	SourceRewrite             VersionSource = "rewrite"
+	// SourcePhoto: versão sem texto, de redação por foto corrigida pelo professor
+	// olhando a foto, sem a leitura da IA (D-19).
+	SourcePhoto VersionSource = "photo"
 )
 
 // Limites do texto.
@@ -81,7 +84,13 @@ type Submission struct {
 	Late             bool
 	FailureReason    string
 	// StartedAt marca quando o aluno abriu o simulado (EN-05).
-	StartedAt   *time.Time
+	StartedAt *time.Time
+	// LeftPage marca a redação digitada entregue porque o aluno saiu da página
+	// (ou ficou 10 min sem atividade); NoText, a que saiu vazia (D-17).
+	LeftPage bool
+	NoText   bool
+	// LastSeenAt é o último sinal de que o aluno está com a página aberta.
+	LastSeenAt  *time.Time
 	CreatedAt   time.Time
 	UpdatedAt   time.Time
 	SubmittedAt *time.Time
@@ -168,6 +177,81 @@ func (s *Submission) newVersion(id, text string, source VersionSource, now time.
 	s.UpdatedAt = now
 	return &Version{ID: id, TenantID: s.TenantID, SubmissionID: s.ID, Number: s.VersionCount, Content: text,
 		WordCount: WordCount(text), Source: source, CreatedAt: now}
+}
+
+// SubmitOnLeave entrega a redação digitada do jeito que está porque o aluno
+// saiu da página (D-17): sem o mínimo de palavras. Vazia, fica "sem texto" e
+// não cria versão (não vai para a IA).
+func (s *Submission) SubmitOnLeave(versionID string, late bool, now time.Time) (*Version, error) {
+	if !s.Editable() {
+		return nil, lessonplan.Conflict("a produção já foi enviada")
+	}
+	if s.InputType == InputHandwritten && len(s.FileKeys) > 0 && !s.Rewriting {
+		return nil, lessonplan.Conflict("a entrega é pelas fotos: envie as fotos")
+	}
+	s.LeftPage = true
+	text := strings.TrimSpace(s.DraftContent)
+	if text == "" {
+		s.NoText = true
+		if !s.Rewriting {
+			s.Late, s.SubmittedAt = late, &now
+		}
+		s.Rewriting = false
+		s.Status, s.UpdatedAt = SubmissionSubmitted, now
+		return nil, nil
+	}
+	source := SourceDigital
+	if s.Rewriting {
+		source = SourceRewrite
+		s.RewriteCount++
+	} else {
+		s.Late, s.SubmittedAt = late, &now
+	}
+	v := s.newVersion(versionID, text, source, now)
+	s.Rewriting = false
+	s.Status = SubmissionSubmitted
+	return v, nil
+}
+
+// ManualVersion é a versão sobre a qual o professor corrige sem IA (D-19): a
+// atual, se já existe; se não (foto não lida, ou entregue sem texto), cria uma
+// versão vazia, e quem corrige olha a foto. Devolve nil quando já havia versão.
+func (s *Submission) ManualVersion(versionID string, now time.Time) *Version {
+	if s.CurrentVersionID != "" {
+		return nil
+	}
+	source := SourceDigital
+	if s.InputType == InputHandwritten {
+		source = SourcePhoto
+	}
+	return s.newVersion(versionID, "", source, now)
+}
+
+// Touch registra que o aluno está com a página aberta (D-17).
+func (s *Submission) Touch(now time.Time) {
+	if s.Editable() {
+		s.LastSeenAt = &now
+	}
+}
+
+// IdleSince é desde quando o rascunho não tem sinal do aluno.
+func (s *Submission) IdleSince() time.Time {
+	if s.LastSeenAt != nil && s.LastSeenAt.After(s.UpdatedAt) {
+		return *s.LastSeenAt
+	}
+	return s.UpdatedAt
+}
+
+// Typed diz se o rascunho tem algo digitado (ou é uma reescrita): só esse é
+// entregue por inatividade. Quem só abriu a página não entrega nada.
+func (s *Submission) Typed() bool {
+	return s.Editable() && (s.Rewriting || (s.InputType != InputHandwritten && s.DraftVersion > 0))
+}
+
+// AwaitingTeacherAI diz se a produção entregue espera o professor pedir a
+// correção por IA (D-18).
+func (s *Submission) AwaitingTeacherAI() bool {
+	return s.Status == SubmissionSubmitted && !s.NoText
 }
 
 // StartRewrite reabre o rascunho a partir da última versão (RE-01). Quem

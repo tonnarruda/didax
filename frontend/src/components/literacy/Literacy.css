@@ -5,6 +5,14 @@
   background: var(--tile-amber-bg);
   color: var(--text-strong);
 }
+.chip--violet {
+  background: var(--didax-active-bg);
+  color: var(--didax-primary);
+}
+.chip--pink {
+  background: var(--tile-pink-bg);
+  color: var(--negative-strong);
+}
 
 .lit-muted {
   color: var(--text-muted);
@@ -67,6 +75,7 @@
 }
 
 .lit-table-wrap {
+  position: relative; /* prende os textos de leitor de tela (sr-only) dentro da rolagem */
   overflow-x: auto;
   margin-top: 12px;
 }
@@ -738,4 +747,362 @@
     flex-direction: column;
     align-items: stretch;
   }
+}
+
+/* Redação ENEM (PRD §7) */
+.lit-checks {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 16px;
+}
+.lit-steps {
+  margin: 12px 0 0;
+  font-size: 14px;
+  color: var(--text);
+}
+.lit-steps li + li {
+  margin-top: 4px;
+}
+.lit-topic__details {
+  width: 100%;
+}
+.lit-topic__details p {
+  margin: 8px 0 0;
+}
+.lit-topic__text {
+  margin: 12px 0 0;
+  padding: 12px;
+  border-left: 4px solid var(--border);
+  border-radius: var(--r-sm);
+  background: var(--border-soft);
+  font-size: 14px;
+}
+.lit-topic__text cite {
+  display: block;
+  margin-top: 8px;
+  font-size: 12px;
+  font-style: normal;
+  color: var(--text-muted);
+}
+.lit-compare-head {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 8px 12px;
+}
+.lit-bars--enem li {
+  grid-template-columns: minmax(160px, 320px) 1fr 96px;
+}
+@media (max-width: 640px) {
+  .lit-bars--enem li {
+    grid-template-columns: 1fr auto;
+  }
+  .lit-bars--enem .lit-bars__label {
+    white-space: normal;
+  }
+}
+/* Comparação por competência: 4 colunas cabem em 375px, sem rolagem lateral. */
+.lit-table--compact,
+.lit-table--compact tbody th {
+  min-width: 0;
+}
+@media (max-width: 640px) {
+  .lit-table--compact th,
+  .lit-table--compact td {
+    padding-left: 8px;
+    padding-right: 8px;
+  }
+}
+
+/* Listas do aluno agrupadas pela situação dele (Minhas redações, Minhas leituras) */
+.lit-groups {
+  display: flex;
+  flex-direction: column;
+  gap: 24px;
+}
+.lit-group__title {
+  margin: 0 0 12px;
+  font-size: 16px;
+  font-weight: var(--w-semibold);
+  color: var(--text-strong);
+}
+.lit-group__count {
+  font-weight: var(--w-regular);
+  color: var(--text-muted);
+}
+.lit-group--closed .lit-card {
+  background: var(--surface-page);
+}
+.lit-card__note {
+  font-size: 14px;
+  color: var(--text-muted);
+}
+.lit-own-audio {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+/* Alerta (D-17: sair entrega a redação). */
+.banner--warning {
+  background: var(--tile-amber-bg);
+  color: var(--text-strong);
+}
+/* Professor: produções entregues esperando a correção por IA (D-18). */
+.lit-ai-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px 16px;
+  padding: 16px;
+  border: 1px solid var(--didax-active-bg);
+  border-radius: var(--r-lg);
+  background: var(--surface-tuco);
+}
+.lit-ai-bar__text {
+  margin: 0;
+  font-size: 14px;
+  color: var(--text);
+}
+.lit-ai-bar .lit-actions--tight {
+  margin-top: 0;
+}
+
+/* Correções pendentes: lista de alunos com "Corrigir" (D-18, D-19) */
+.cq {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+.cq__filter {
+  max-width: 360px;
+}
+.cq__list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  border: 1px solid var(--border);
+  border-radius: var(--r-lg);
+  background: var(--surface);
+  overflow: hidden;
+}
+.cq__row {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  min-height: 72px;
+  padding: 12px 16px;
+}
+.cq__row + .cq__row {
+  border-top: 1px solid var(--border);
+}
+.cq__body {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 4px;
+  flex: 1 1 0;
+  min-width: 0;
+}
+.cq__name {
+  font-size: 16px;
+  font-weight: var(--w-semibold);
+  color: var(--text-strong);
+}
+.cq__meta {
+  font-size: 14px;
+  color: var(--text-muted);
+}
+.cq__action {
+  flex: none;
+}
+.cq__action .btn {
+  min-height: 44px;
+  min-width: 120px;
+  justify-content: center;
+}
+.cq__done {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 24px;
+  border: 1px solid var(--border);
+  border-radius: var(--r-lg);
+  background: var(--surface);
+  color: var(--text-strong);
+}
+/* Escolha: com IA ou manual */
+.cq-choice {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  margin-top: 8px;
+}
+.cq-choice__option {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 4px;
+  min-height: 64px;
+  padding: 16px;
+  border: 1px solid var(--border-input);
+  border-radius: var(--r-md);
+  background: var(--surface);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.cq-choice__option:hover {
+  border-color: var(--didax-primary);
+  background: var(--surface-tuco);
+}
+.cq-choice__option--main {
+  border-color: var(--didax-primary);
+}
+.cq-choice__option:disabled {
+  cursor: not-allowed;
+  opacity: 0.6;
+}
+.cq-choice__option:focus-visible {
+  outline: 2px solid var(--didax-primary);
+  outline-offset: 2px;
+}
+.cq-choice__title {
+  font-size: 16px;
+  font-weight: var(--w-semibold);
+  color: var(--text-strong);
+}
+.cq-choice__text {
+  font-size: 14px;
+  color: var(--text-muted);
+}
+/* Espera da IA e caixas da tela de correção */
+.cq-wait {
+  display: flex;
+  align-items: flex-start;
+  gap: 16px;
+  padding: 20px;
+  border: 1px solid var(--didax-active-bg);
+  border-radius: var(--r-lg);
+  background: var(--surface-tuco);
+}
+.cq-wait .spinner {
+  flex: none;
+  margin-top: 4px;
+}
+.cq-wait p {
+  margin: 4px 0 0;
+}
+.cq-step-box {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 20px;
+  border: 1px solid var(--border);
+  border-radius: var(--r-lg);
+  background: var(--surface);
+}
+/* Correção manual: níveis da rubrica como opções */
+.mc-levels {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.mc-level {
+  display: grid;
+  grid-template-columns: 20px 1fr;
+  column-gap: 12px;
+  row-gap: 4px;
+  align-items: start;
+  min-height: 44px;
+  padding: 12px;
+  border: 1px solid var(--border);
+  border-radius: var(--r-md);
+  cursor: pointer;
+}
+.mc-level:has(input:checked) {
+  border-color: var(--didax-primary);
+  background: var(--didax-active-bg);
+}
+.mc-level input {
+  width: 20px;
+  height: 20px;
+  margin: 0;
+  accent-color: var(--didax-primary);
+}
+.mc-level__label {
+  font-size: 14px;
+  font-weight: var(--w-semibold);
+  color: var(--text-strong);
+}
+.mc-level__desc {
+  grid-column: 2;
+  font-size: 14px;
+  color: var(--text-muted);
+}
+.lit-crit--missing {
+  border-color: var(--negative);
+}
+@media (max-width: 640px) {
+  .cq__row {
+    flex-wrap: wrap;
+  }
+  .cq__action {
+    flex: 1 1 100%;
+  }
+  .cq__action .btn {
+    width: 100%;
+  }
+}
+.cq-intro {
+  margin: 0;
+  padding: 12px 16px;
+  border-radius: var(--r-md);
+  background: var(--surface-tuco);
+  font-size: 14px;
+  color: var(--text);
+}
+/* Correção manual: critérios em abas */
+.mc-progress {
+  margin: 0;
+  font-size: 14px;
+  color: var(--text-muted);
+}
+.mc-panel {
+  margin-top: 0;
+}
+.mc-next {
+  align-self: flex-end;
+  margin-top: 12px;
+  min-height: 44px;
+}
+.mc-tabpanel {
+  display: flex;
+  flex-direction: column;
+}
+/* Item de grade não encolhe abaixo do conteúdo: sem isso, as abas da rubrica
+   alargam a coluna no celular em vez de rolarem dentro da própria barra. */
+.lit-review > * {
+  min-width: 0;
+}
+.mc-head {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-top: 8px;
+}
+.mc-level__ai {
+  display: inline-flex;
+  margin-left: 8px;
+  padding: 0 8px;
+  border-radius: var(--r-pill);
+  background: var(--surface-tuco);
+  color: var(--didax-primary);
+  font-size: 12px;
+  font-weight: var(--w-semibold);
+}
+.mc-evidence {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
 }

@@ -43,6 +43,12 @@ func handwrittenSub(t *testing.T, now time.Time) *Submission {
 	if err := s.SubmitHandwritten(false, now); err != nil {
 		t.Fatal(err)
 	}
+	if s.Status != SubmissionSubmitted || !s.NeedsTranscription() {
+		t.Fatalf("entregue = %s (D-18: a leitura espera o professor)", s.Status)
+	}
+	if err := s.StartTranscription(now); err != nil {
+		t.Fatal(err)
+	}
 	return s
 }
 

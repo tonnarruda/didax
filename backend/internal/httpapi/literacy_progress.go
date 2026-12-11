@@ -170,7 +170,8 @@ func (s *Server) literacyOverview(w http.ResponseWriter, r *http.Request) {
 	}
 	items := make([]map[string]any, 0, len(list))
 	for _, c := range list {
-		items = append(items, map[string]any{"class_id": c.ClassID, "name": c.Name, "grade": c.Grade, "students": c.Students,
+		g, _ := lit.ParseGrade(c.Grade)
+		items = append(items, map[string]any{"class_id": c.ClassID, "name": c.Name, "grade": c.Grade, "enem_mode": string(lit.EnemModeFor(g)), "students": c.Students,
 			"participating": c.Participating, "needs_attention": c.NeedsAttention, "avg_wcpm": c.AvgWCPM, "weakest": c.Weakest})
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"items": items})

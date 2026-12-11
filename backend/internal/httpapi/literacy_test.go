@@ -31,7 +31,7 @@ func literacyAPIWithSvc(t *testing.T, flag bool) (*api, *memrepo.Repo, *appliter
 		repo = r
 		deps.Letramento = appletramento.New(r, r, r, clock)
 		lsvc := appliteracy.New(appliteracy.Deps{Rubrics: r, Prompts: r, Activities: r, Classes: r, Notifications: r, AI: &ai.Fake{},
-			Submissions: r, Jobs: r, Results: r, Topics: r, Interventions: r, Clock: clock, IDs: &sys.SeqIDGen{}})
+			Submissions: r, Jobs: r, Results: r, Topics: r, Interventions: r, Reading: r, Clock: clock, IDs: &sys.SeqIDGen{}})
 		svc = lsvc
 		if err := lsvc.SeedDefaults(context.Background()); err != nil {
 			t.Fatal(err)
@@ -177,6 +177,30 @@ func TestLiteracySubmissionRoutes(t *testing.T) {
 	if rec := a.doAs(http.MethodPost, "/v1/literacy/writing/submissions/"+sid+"/submit", nil, aluna); rec.Code != http.StatusOK {
 		t.Fatalf("enviar = %d %s", rec.Code, rec.Body)
 	}
+	// D-18: enviar não chama a IA; a correção é ação do professor.
+	if worked, err := svc.ProcessNext(context.Background()); err != nil || worked {
+		t.Fatalf("o envio pôs a correção na fila sozinho (%v, %v)", worked, err)
+	}
+	if rec := a.doAs(http.MethodPost, "/v1/literacy/writing/submissions/correct", map[string]any{"ids": []string{sid}}, aluna); rec.Code != http.StatusForbidden {
+		t.Fatalf("aluno pede correção = %d", rec.Code)
+	}
+	// "Esperando você": a entregue aparece para o professor, com a ação de pedir a correção.
+	waiting := func() []any {
+		return decode(t, a.doAs(http.MethodGet, "/v1/literacy/writing/submissions/waiting", nil, prof))["items"].([]any)
+	}
+	if w := waiting(); len(w) != 1 || w[0].(map[string]any)["action"] != "correct" || w[0].(map[string]any)["activity_title"] == "" {
+		t.Fatalf("esperando você = %v", w)
+	}
+	if rec := a.doAs(http.MethodGet, "/v1/literacy/writing/submissions/waiting", nil, aluna); rec.Code != http.StatusForbidden {
+		t.Fatalf("aluno vê a lista do professor = %d", rec.Code)
+	}
+	rec = a.doAs(http.MethodPost, "/v1/literacy/writing/submissions/correct", map[string]any{"ids": []string{sid}}, prof)
+	if q := decode(t, rec)["queued"].([]any); rec.Code != http.StatusOK || len(q) != 1 {
+		t.Fatalf("corrigir com IA = %d %s", rec.Code, rec.Body)
+	}
+	if w := waiting(); len(w) != 1 || w[0].(map[string]any)["action"] != "queued" {
+		t.Fatalf("depois do pedido, a redação deveria aparecer como na fila: %v", w)
+	}
 	for {
 		worked, err := svc.ProcessNext(context.Background())
 		if err != nil {
@@ -246,6 +270,7 @@ func TestLiteracyEnemNinthGradeHidesScore(t *testing.T) {
 	text := "As telas fazem parte da vida dos jovens, mas o uso sem limite atrapalha o sono e os estudos. Por isso, a escola e a família precisam combinar regras."
 	a.doAs(http.MethodPut, "/v1/literacy/writing/submissions/"+sid+"/draft", map[string]any{"content": text, "expected_version": 0}, aluno)
 	a.doAs(http.MethodPost, "/v1/literacy/writing/submissions/"+sid+"/submit", nil, aluno)
+	a.doAs(http.MethodPost, "/v1/literacy/writing/submissions/correct", map[string]any{"ids": []string{sid}}, prof)
 	for {
 		worked, err := svc.ProcessNext(context.Background())
 		if err != nil {
@@ -260,7 +285,16 @@ func TestLiteracyEnemNinthGradeHidesScore(t *testing.T) {
 	if res["enem_total"] == nil || res["enem_mode"] != "formativo" {
 		t.Fatalf("professor = %v", res)
 	}
+	mySub := func() map[string]any {
+		return decode(t, a.doAs(http.MethodGet, "/v1/literacy/writing/submissions", nil, aluno))["items"].([]any)[0].(map[string]any)
+	}
+	if st, _ := mySub()["result_status"].(string); st != "" {
+		t.Fatalf("aluno vê correção pendente: %q", st)
+	}
 	a.doAs(http.MethodPost, "/v1/literacy/assessments/"+res["id"].(string)+"/publish", nil, prof)
+	if st := mySub()["result_status"]; st != "published" {
+		t.Fatalf("aluno não vê a correção publicada: %v", st)
+	}
 	view := decode(t, a.doAs(http.MethodGet, "/v1/literacy/writing/submissions/"+sid, nil, aluno))
 	mine := view["results"].([]any)[0].(map[string]any)
 	crit := mine["final"].(map[string]any)["criteria"].([]any)[0].(map[string]any)
@@ -271,6 +305,25 @@ func TestLiteracyEnemNinthGradeHidesScore(t *testing.T) {
 	pt := pr["points"].([]any)[0].(map[string]any)
 	if pt["total"] != nil || pt["competency"] != nil || pr["disclaimer"] != nil || pr["mode"] != "formativo" {
 		t.Fatalf("evolução do 9º ano = %v", pr)
+	}
+	// Visão ENEM da turma: o professor vê a última redação com pontos; o aluno não entra.
+	rec = a.doAs(http.MethodGet, "/v1/literacy/enem/classes/cls_9a/progress", nil, prof)
+	ce := decode(t, rec)
+	if rec.Code != http.StatusOK || ce["mode"] != "formativo" || ce["essays"].(float64) != 1 {
+		t.Fatalf("turma ENEM = %d %v", rec.Code, ce)
+	}
+	row := ce["students"].([]any)[0].(map[string]any)
+	if row["name"] != "Nove" || row["last"].(map[string]any)["total"] == nil || row["previous"] != nil || row["weakest"] == nil {
+		t.Fatalf("linha do aluno = %v", row)
+	}
+	if rec := a.doAs(http.MethodGet, "/v1/literacy/enem/classes/cls_9a/progress", nil, aluno); rec.Code != http.StatusForbidden {
+		t.Fatalf("aluno na visão da turma = %d", rec.Code)
+	}
+	if rec := a.doAs(http.MethodGet, "/v1/literacy/enem/classes/cls_9a/progress", nil, letramentoAs("coordenador", "usr_coord")); rec.Code != http.StatusOK {
+		t.Fatalf("coordenação na visão da turma = %d %s", rec.Code, rec.Body)
+	}
+	if rec := a.doAs(http.MethodGet, "/v1/literacy/enem/classes/cls_9a/progress", nil, letramentoAs("professor", "usr_outro")); rec.Code != http.StatusNotFound {
+		t.Fatalf("professor de fora = %d", rec.Code)
 	}
 }
 
@@ -323,5 +376,33 @@ func TestLiteracyProgressRoutes(t *testing.T) {
 	rec = a.doAs(http.MethodGet, "/v1/literacy/overview", nil, letramentoAs("coordenador", "usr_c"))
 	if items := decode(t, rec)["items"].([]any); rec.Code != http.StatusOK || len(items) != 1 {
 		t.Fatalf("visão da escola = %d %s", rec.Code, rec.Body)
+	}
+}
+
+// A lista de leituras do aluno traz a situação da tentativa dele (my_attempt);
+// a do professor não traz.
+func TestLiteracyReadingListShowsMyAttempt(t *testing.T) {
+	a, _ := literacyAPI(t, true)
+	prof, aluna := letramentoAs("professor", "usr_prof"), letramentoAs("aluno", "usr_al")
+	rec := a.doAs(http.MethodPost, "/v1/literacy/reading/activities", map[string]any{"text_id": "rtx_didax_biblioteca", "kind": "leitura", "class_ids": []string{"cls_5a"}, "publish": true}, prof)
+	if rec.Code != http.StatusCreated {
+		t.Fatalf("criar leitura = %d %s", rec.Code, rec.Body)
+	}
+	aid := decode(t, rec)["id"].(string)
+	first := func(who map[string]string) map[string]any {
+		return decode(t, a.doAs(http.MethodGet, "/v1/literacy/reading/activities", nil, who))["items"].([]any)[0].(map[string]any)
+	}
+	if _, ok := first(aluna)["my_attempt"]; ok {
+		t.Fatal("leitura nova já veio com tentativa")
+	}
+	if rec := a.doAs(http.MethodPost, "/v1/literacy/reading/attempts", map[string]any{"activity_id": aid}, aluna); rec.Code >= 300 {
+		t.Fatalf("abrir tentativa = %d %s", rec.Code, rec.Body)
+	}
+	mine, ok := first(aluna)["my_attempt"].(map[string]any)
+	if !ok || mine["status"] != "in_progress" {
+		t.Fatalf("my_attempt = %v", first(aluna)["my_attempt"])
+	}
+	if _, ok := first(prof)["my_attempt"]; ok {
+		t.Fatal("professor recebeu my_attempt")
 	}
 }

@@ -157,3 +157,72 @@ func (s *Service) StudentEnemProgress(ctx context.Context, actor lessonplan.Acto
 	sort.Slice(points, func(i, j int) bool { return points[i].PublishedAt.Before(points[j].PublishedAt) })
 	return &EnemProgress{StudentID: studentID, Points: points, Recommendations: lit.Recommend(points, names), Grade: grade}, nil
 }
+
+// ClassEnemStudent é a linha de um aluno na visão ENEM da turma.
+type ClassEnemStudent struct {
+	StudentID string
+	Name      string
+	Essays    int
+	Last      *lit.EnemPoint
+	Previous  *lit.EnemPoint
+	Weakest   []string // competências mais fracas na última redação (vazio sem redação ou com todas iguais)
+}
+
+// ClassEnem é a redação ENEM de uma turma (PRD §7.7, §8.4, §12.3 "Indicadores ENEM"):
+// médias por competência na última redação de cada aluno e a variação de cada um.
+type ClassEnem struct {
+	ClassID  string
+	Name     string
+	Grade    lit.Grade
+	Students []ClassEnemStudent
+	// Avg tem c1..c5 e total sobre a última redação de quem tem alguma; Essays conta essas.
+	Avg    map[string]float64
+	Essays int
+}
+
+// ClassEnemProgress monta a visão ENEM da turma, com o mesmo acesso dos indicadores da turma.
+func (s *Service) ClassEnemProgress(ctx context.Context, actor lessonplan.Actor, classID string) (*ClassEnem, error) {
+	if err := s.activitiesReady(); err != nil {
+		return nil, err
+	}
+	c, err := s.classes.FindClassByID(ctx, actor.TenantID, classID)
+	if err != nil {
+		return nil, err
+	}
+	if err := s.canSeeClass(actor, c); err != nil {
+		return nil, err
+	}
+	grade, _ := lit.ParseGrade(c.Grade)
+	out := &ClassEnem{ClassID: c.ID, Name: c.Name, Grade: grade, Avg: map[string]float64{}}
+	cache, titles := rubricCache{}, map[string]string{}
+	sum := map[string]float64{}
+	for _, st := range c.Students {
+		p, err := s.buildProfile(ctx, actor.TenantID, st.ID, st.Name, grade, cache, titles)
+		if err != nil {
+			return nil, err
+		}
+		row := ClassEnemStudent{StudentID: st.ID, Name: st.Name, Essays: len(p.Enem), Weakest: []string{}}
+		if n := len(p.Enem); n > 0 {
+			last := p.Enem[n-1]
+			row.Last = &last
+			if n > 1 {
+				prev := p.Enem[n-2]
+				row.Previous = &prev
+			}
+			row.Weakest = lit.WeakestCompetencies(last)
+			for k, v := range last.Competency {
+				sum[k] += float64(v)
+			}
+			sum["total"] += float64(last.Total)
+			out.Essays++
+		}
+		out.Students = append(out.Students, row)
+	}
+	if out.Essays > 0 {
+		for k, v := range sum {
+			out.Avg[k] = round1(v / float64(out.Essays))
+		}
+	}
+	sort.SliceStable(out.Students, func(i, j int) bool { return out.Students[i].Name < out.Students[j].Name })
+	return out, nil
+}

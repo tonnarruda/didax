@@ -1,5 +1,5 @@
-import { MASTERY_LABELS, highlightEvidence } from '../../lib/literacy.js'
-import EnemScores from './EnemScores.jsx'
+import { MASTERY_LABELS, highlightEvidence } from "../../lib/literacy.js";
+import EnemScores from "./EnemScores.jsx";
 
 /**
  * Feedback publicado (SPEC-023 RV-06): nível (e nota do 6º ano em diante,
@@ -7,18 +7,28 @@ import EnemScores from './EnemScores.jsx'
  * próximos passos e orientação de reescrita. Aviso fixo de IA revisada (RV-07).
  */
 export default function FeedbackView({ result, text }) {
-  const f = result.final
-  const quotes = f.criteria.flatMap((c) => c.evidence.map((e) => e.quote))
-  const parts = text ? highlightEvidence(text, quotes) : null
+  const f = result.final;
+  const quotes = f.criteria.flatMap((c) => c.evidence.map((e) => e.quote));
+  const parts = text ? highlightEvidence(text, quotes) : null;
   return (
     <section className="lit-feedback" aria-label="Feedback da produção">
-      <p className="lit-ai-note">Correção sugerida com apoio de IA e revisada pelo professor.</p>
+      <p className="lit-ai-note">
+        {result.manual
+          ? 'Correção feita pelo professor.'
+          : 'Correção sugerida com apoio de IA e revisada pelo professor.'}
+      </p>
       {result.enem_mode ? (
         <EnemScores result={result} />
       ) : (
         <div className="lit-feedback__head">
-          <span className="lit-mastery">{MASTERY_LABELS[result.mastery_level] ?? result.mastery_level}</span>
-          {result.score != null && <span className="lit-score">Nota {result.score.toFixed(1).replace('.', ',')}</span>}
+          <span className="lit-mastery">
+            {MASTERY_LABELS[result.mastery_level] ?? result.mastery_level}
+          </span>
+          {result.score != null && (
+            <span className="lit-score">
+              Nota {result.score.toFixed(1).replace(".", ",")}
+            </span>
+          )}
         </div>
       )}
       {result.teacher_comment && (
@@ -88,5 +98,5 @@ export default function FeedbackView({ result, text }) {
         </details>
       )}
     </section>
-  )
+  );
 }

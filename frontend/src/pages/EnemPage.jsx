@@ -1,70 +1,78 @@
 import { useState } from 'react'
-import { useNavigate, useParams } from 'react-router-dom'
+import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 
-import { getLetramentoAccess } from '../api/letramento.js'
 import * as api from '../api/literacy.js'
-import EnemProgressView from '../components/literacy/EnemProgressView.jsx'
+import EnemProgressView, { EnemProgressBody } from '../components/literacy/EnemProgressView.jsx'
 import '../components/literacy/Literacy.css'
 import { PanelEmpty, PanelError, PanelLoading } from '../components/PanelState.jsx'
 import { TabPanel, Tabs } from '../components/Tabs.jsx'
 import { Banner, Chip, Modal } from '../components/ui.jsx'
 import { useAsync } from '../hooks/useAsync.js'
 import { useDocumentTitle } from '../hooks/useDocumentTitle.js'
+import { useLiteracyManage } from '../hooks/useLiteracyManage.js'
 import { useRole } from '../hooks/useRole.jsx'
-import { ENEM_DISCLAIMER, ENEM_GRADES, ENEM_MODE_LABEL, gradeLabel } from '../lib/literacy.js'
+import {
+  DIFFICULTY_LABEL,
+  ENEM_MODE_SHORT,
+  ENEM_COMPETENCIES,
+  competencyLabel,
+  delta,
+  deltaText,
+  deltaTone,
+  enemActivityKind,
+  enemBand,
+  enemClasses,
+  enemModeFor,
+  enemTasks,
+  nextEnemTask,
+  TASK_STATE_LABEL,
+  gradesRange,
+  isEnemActivity,
+  topicErrors,
+  keysText,
+  weakestKeys,
+} from '../lib/enem.js'
+import { ACTIVITY_STATUS_LABEL, ENEM_DISCLAIMER, ENEM_GRADES, ENEM_MODE_LABEL, dueLabel, gradeLabel } from '../lib/literacy.js'
 import './ModulePages.css'
 
 const TABS = [
+  { id: 'turmas', label: 'Desempenho' },
+  { id: 'aplicadas', label: 'Redações e simulados' },
   { id: 'temas', label: 'Banco de temas' },
-  { id: 'trilha', label: 'Trilha' },
+  { id: 'trilha', label: 'Trilha por série' },
 ]
 
 /**
- * Redação ENEM do professor (SPEC-023 Fase 2): banco de temas ("Usar tema"
- * cria a proposta com a matriz ENEM) e a trilha do 9º ao 3º EM. Com
- * `:studentId`, mostra a evolução de um aluno.
+ * Redação ENEM (SPEC-023 Fase 2, PRD §7 e §12). Equipe: desempenho da turma por
+ * competência, redações e simulados aplicados, banco de temas e trilha do 9º ao
+ * 3º EM. Aluno: o que fazer agora, a trilha da série, a evolução e o que treinar.
+ * Com `:studentId`, a evolução ENEM de um aluno.
  */
 export default function EnemPage() {
   const { studentId } = useParams()
-  const [tab, setTab] = useState('temas')
   const { isStudent } = useRole()
   useDocumentTitle(isStudent ? 'Minha preparação ENEM' : 'Redação ENEM')
-  if (isStudent) {
-    return (
-      <div className="module-page">
-        <header className="page-head">
-          <div>
-            <h1 className="page-head__title">Minha preparação ENEM</h1>
-            <p className="page-head__subtitle">Do 9º ano ao 3º ano do Ensino Médio: as redações corrigidas pelas cinco competências e o que treinar.</p>
-          </div>
-        </header>
-        <EnemProgressView />
-      </div>
-    )
-  }
-  if (studentId) {
-    return (
-      <div className="module-page">
-        <header className="page-head">
-          <div>
-            <h1 className="page-head__title">Evolução na redação ENEM</h1>
-          </div>
-        </header>
-        <EnemProgressView studentId={studentId} />
-      </div>
-    )
-  }
+  if (isStudent) return <StudentEnem />
+  if (studentId) return <StudentEnemForStaff studentId={studentId} />
+  return <StaffEnem />
+}
+
+function StaffEnem() {
+  const [params, setParams] = useSearchParams()
+  const tab = TABS.some((t) => t.id === params.get('aba')) ? params.get('aba') : 'turmas'
+  const setTab = (id) => setParams(id === 'turmas' ? {} : { aba: id }, { replace: true })
   return (
     <div className="module-page">
       <header className="page-head">
         <div>
           <h1 className="page-head__title">Redação ENEM</h1>
-          <p className="page-head__subtitle">Trilha do 9º ano ao 3º ano do Ensino Médio, corrigida pelas cinco competências.</p>
+          <p className="page-head__subtitle">Do 9º ano ao 3º ano do Ensino Médio, pelas cinco competências da matriz.</p>
         </div>
       </header>
-      <p className="lit-ai-note">{ENEM_DISCLAIMER}</p>
       <Tabs tabs={TABS} active={tab} onChange={setTab} idPrefix="enem" label="Redação ENEM" />
       <TabPanel idPrefix="enem" id={tab}>
+        {tab === 'turmas' && <ClassesTab />}
+        {tab === 'aplicadas' && <AppliedTab onPickTopic={() => setTab('temas')} />}
         {tab === 'temas' && <TopicsBank />}
         {tab === 'trilha' && <TrackView />}
       </TabPanel>
@@ -72,11 +80,217 @@ export default function EnemPage() {
   )
 }
 
+/* ---------- Desempenho (PRD §7.7, §8.4, §12.3 "Indicadores ENEM") ---------- */
+
+function ClassesTab() {
+  const { scopeLabel } = useRole()
+  const { data, error, loading, reload } = useAsync((signal) => api.literacyOverview(signal), { deps: [] })
+  const [selected, setSelected] = useState('')
+  if (loading && !data) return <PanelLoading rows={3} label="Carregando turmas…" />
+  if (error) return <PanelError error={error} onRetry={reload} />
+  const classes = enemClasses(data.items ?? [])
+  if (!classes.length)
+    return <PanelEmpty message={`Nenhuma turma do 9º ano ao 3º ano do Ensino Médio ${scopeLabel}. A trilha ENEM começa no 9º ano.`} />
+  const current = classes.some((c) => c.class_id === selected) ? selected : classes[0].class_id
+  return (
+    <div className="lit-rubrics">
+      {classes.length > 1 && (
+        <div className="lit-toolbar">
+          <label className="field lit-class-picker">
+            <span className="field__label">Turma</span>
+            <select className="select" value={current} onChange={(e) => setSelected(e.target.value)}>
+              {classes.map((c) => (
+                <option key={c.class_id} value={c.class_id}>
+                  {c.name}
+                </option>
+              ))}
+            </select>
+          </label>
+        </div>
+      )}
+      <ClassEnem key={current} classId={current} />
+    </div>
+  )
+}
+
+function ClassEnem({ classId }) {
+  const { href } = useRole()
+  const { data, error, loading, reload } = useAsync((signal) => api.classEnemProgress(classId, signal), { deps: [classId] })
+  if (loading && !data) return <PanelLoading rows={4} label="Carregando a turma…" />
+  if (error) return <PanelError error={error} onRetry={reload} />
+  const d = data
+  const weakest = weakestKeys(d.avg)
+  const students = d.students ?? []
+  return (
+    <>
+      <div className="lit-section-head">
+        <h2 className="lit-h3">{d.name}</h2>
+        <Chip tone="neutral">{ENEM_MODE_LABEL[d.mode] ?? d.mode}</Chip>
+      </div>
+      {d.mode === 'formativo' && (
+        <p className="lit-muted">
+          No 9º ano a avaliação é formativa: o aluno vê só o nível de cada competência, sem pontos. Os pontos abaixo são para você acompanhar a turma.
+        </p>
+      )}
+      <div className="lit-metrics" aria-label="Resumo da turma">
+        <div className="lit-metric">
+          <span className="lit-metric__value">
+            {d.essays}/{students.length}
+          </span>
+          <span className="lit-metric__label">Alunos com redação corrigida</span>
+        </div>
+        <div className="lit-metric">
+          <span className="lit-metric__value">{d.avg.total != null ? Math.round(d.avg.total) : '—'}</span>
+          <span className="lit-metric__label">Total médio estimado (de 1.000)</span>
+        </div>
+        <div className="lit-metric">
+          <span className="lit-metric__value">{weakest.length ? keysText(weakest) : '—'}</span>
+          <span className="lit-metric__label">{weakest.length > 1 ? 'Competências' : 'Competência'} com mais dificuldade</span>
+        </div>
+      </div>
+      {d.essays === 0 ? (
+        <PanelEmpty message="Nenhuma redação ENEM corrigida e publicada nesta turma ainda. Aplique um tema e publique as correções para ver o desempenho." />
+      ) : (
+        <>
+          <section aria-label="Média por competência">
+            <h2 className="lit-h3">Média por competência · última redação de cada aluno</h2>
+            <ul className="lit-bars lit-bars--wide lit-bars--enem">
+              {ENEM_COMPETENCIES.map((c) => (
+                <li key={c.key}>
+                  <span className="lit-bars__label" title={competencyLabel(c.key)}>
+                    {weakest.includes(c.key) ? <strong>{competencyLabel(c.key)}</strong> : competencyLabel(c.key)}
+                    {weakest.includes(c.key) && <span className="lit-trend lit-trend--down"> · mais fraca</span>}
+                  </span>
+                  <span className="lit-bars__track">
+                    <span className={`lit-bars__fill lit-bars__fill--${enemBand(d.avg[c.key])}`} style={{ width: `${((d.avg[c.key] ?? 0) / 200) * 100}%` }} />
+                  </span>
+                  <span className="lit-bars__value">
+                    {Math.round(d.avg[c.key] ?? 0)} / 200
+                  </span>
+                </li>
+              ))}
+            </ul>
+          </section>
+          <section aria-label="Alunos">
+            <h2 className="lit-h3">Alunos</h2>
+            <div className="lit-table-wrap">
+              <table className="lit-table">
+                <thead>
+                  <tr>
+                    <th scope="col">Aluno</th>
+                    <th scope="col">Redações</th>
+                    <th scope="col">Última (total)</th>
+                    <th scope="col">Desde a anterior</th>
+                    <th scope="col">Mais fraca(s)</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {students.map((s) => {
+                    const dt = delta(s.last?.total, s.previous?.total)
+                    return (
+                      <tr key={s.student_id}>
+                        <th scope="row">
+                          <Link className="lit-card__link" to={href(`/letramento/redacao-enem/alunos/${s.student_id}`)}>
+                            {s.name}
+                          </Link>
+                        </th>
+                        <td>{s.essays}</td>
+                        <td>{s.last ? s.last.total : <span className="lit-muted">Sem redação corrigida</span>}</td>
+                        <td>{dt == null ? '—' : <span className={`lit-trend lit-trend--${deltaTone(dt)}`}>{deltaText(dt)}</span>}</td>
+                        <td>{!s.last ? '—' : s.weakest?.length ? s.weakest.map(competencyLabel).join(', ') : <span className="lit-muted">Todas iguais</span>}</td>
+                      </tr>
+                    )
+                  })}
+                </tbody>
+              </table>
+            </div>
+          </section>
+        </>
+      )}
+      <p className="lit-ai-note">{d.disclaimer || ENEM_DISCLAIMER}</p>
+    </>
+  )
+}
+
+/* ---------- Redações e simulados aplicados (PRD §7.6, RF-018, RF-019) ---------- */
+
+function AppliedTab({ onPickTopic }) {
+  const { href } = useRole()
+  const { canManage } = useLiteracyManage()
+  const { data, error, loading, reload } = useAsync((signal) => api.listActivities({}, signal))
+  const [failure, setFailure] = useState('')
+  if (loading && !data) return <PanelLoading rows={3} label="Carregando redações…" />
+  if (error) return <PanelError error={error} onRetry={reload} />
+  const items = (data?.items ?? []).filter(isEnemActivity)
+  const close = async (a) => {
+    setFailure('')
+    try {
+      await api.closeActivity(a.id)
+      reload()
+    } catch (err) {
+      setFailure(err.userMessage || err.message)
+    }
+  }
+  return (
+    <div className="lit-rubrics">
+      {failure && (
+        <Banner tone="error" onClose={() => setFailure('')}>
+          {failure}
+        </Banner>
+      )}
+      <p className="lit-muted">
+        Para aplicar, escolha um tema no banco, revise a proposta e publique para a turma. Com tempo de prova, a redação vira simulado: cronômetro, salvamento automático e envio
+        ao fim do tempo.
+      </p>
+      {canManage && (
+        <div className="lit-toolbar">
+          <div className="lit-toolbar__actions">
+            <button type="button" className="btn btn--primary" onClick={onPickTopic}>
+              Escolher tema no banco
+            </button>
+          </div>
+        </div>
+      )}
+      {!items.length ? (
+        <PanelEmpty message="Nenhuma redação ENEM aplicada ainda." />
+      ) : (
+        <ul className="lit-rubrics__list">
+          {items.map((a) => {
+            const kind = enemActivityKind(a)
+            return (
+              <li key={a.id}>
+                <div className="lit-card lit-card--static">
+                  <Link className="lit-card__title lit-card__link" to={href(`/letramento/producao-textual/atividades/${a.id}`)}>
+                    {a.prompt.title}
+                  </Link>
+                  <span className="lit-card__meta">
+                    {gradeLabel(a.prompt.grade)} · {dueLabel(a.due_at)}
+                  </span>
+                  <span className="lit-card__chips">
+                    <Chip tone={kind.kind === 'simulado' ? 'amber' : 'neutral'}>{kind.label}</Chip>
+                    <Chip tone={a.status === 'published' ? 'teal' : 'neutral'}>{ACTIVITY_STATUS_LABEL[a.status]}</Chip>
+                  </span>
+                  {canManage && a.status === 'published' && (
+                    <button type="button" className="btn btn--subtle" onClick={() => close(a)}>
+                      Encerrar envios
+                    </button>
+                  )}
+                </div>
+              </li>
+            )
+          })}
+        </ul>
+      )}
+    </div>
+  )
+}
+
+/* ---------- Banco de temas (PRD §7.8, RF-020) ---------- */
+
 function TopicsBank() {
   const navigate = useNavigate()
-  const { href, readOnly } = useRole()
-  const access = useAsync((signal) => (readOnly ? Promise.resolve(null) : getLetramentoAccess(signal)), { deps: [readOnly] })
-  const canManage = !readOnly && !(access.data?.restricted && !access.data.allowed)
+  const { href } = useRole()
+  const { canManage } = useLiteracyManage()
   const [filters, setFilters] = useState({ grade: '', q: '' })
   const { data, error, loading, reload } = useAsync((signal) => api.listTopics(filters, signal), { deps: [filters.grade, filters.q] })
   const [using, setUsing] = useState(null)
@@ -89,6 +303,7 @@ function TopicsBank() {
       const p = await api.useTopic(topic.id, grade)
       navigate(href(`/letramento/producao-textual/propostas/${p.id}`))
     } catch (err) {
+      setUsing(null)
       setFailure(err.userMessage || err.message)
     }
   }
@@ -102,7 +317,7 @@ function TopicsBank() {
       )}
       <div className="lit-toolbar">
         <label className="field lit-toolbar__search">
-          <span className="field__label">Buscar</span>
+          <span className="field__label">Buscar tema</span>
           <input className="input" type="search" value={filters.q} onChange={(e) => setFilters({ ...filters, q: e.target.value })} />
         </label>
         <label className="field">
@@ -119,7 +334,7 @@ function TopicsBank() {
         {canManage && (
           <div className="lit-toolbar__actions">
             <button type="button" className="btn btn--ghost" onClick={() => setCreating(true)}>
-              Novo tema
+              Novo tema da escola
             </button>
           </div>
         )}
@@ -134,32 +349,23 @@ function TopicsBank() {
         <ul className="lit-rubrics__list">
           {data.items.map((t) => (
             <li key={t.id}>
-              <div className="lit-card lit-card--static">
-                <span className="lit-card__title">{t.theme}</span>
-                <span className="lit-card__meta">
-                  {t.area} · {t.context}
-                </span>
-                <span className="lit-card__chips">
-                  {t.global ? <Chip tone="teal">DIDAX</Chip> : <Chip>Da escola</Chip>}
-                  {t.provisional && <Chip tone="amber">Provisório</Chip>}
-                </span>
-                {canManage && (
-                  <button type="button" className="btn btn--subtle" onClick={() => setUsing(t)}>
-                    Usar tema
-                  </button>
-                )}
-              </div>
+              <TopicCard topic={t} canManage={canManage} onUse={() => setUsing(t)} />
             </li>
           ))}
         </ul>
       )}
       {using && (
-        <Modal title={`Usar “${using.theme}”`} onClose={() => setUsing(null)}>
-          <p className="lit-muted">Escolha a série. A proposta nasce em rascunho, com a matriz ENEM, para você revisar e aprovar.</p>
+        <Modal title="Aplicar tema" onClose={() => setUsing(null)}>
+          <p className="lit-card__title">{using.theme}</p>
+          <ol className="lit-list lit-steps">
+            <li>Escolha a série: ela define o modo de avaliação.</li>
+            <li>Revise e aprove a proposta, que nasce em rascunho com a matriz ENEM.</li>
+            <li>Publique para a turma. Informe o tempo de prova para aplicar como simulado.</li>
+          </ol>
           <div className="lit-actions">
             {using.grades.map((g) => (
               <button key={g} type="button" className="btn btn--ghost" onClick={() => use(using, g)}>
-                {gradeLabel(g)}
+                {gradeLabel(g)} · {ENEM_MODE_SHORT[enemModeFor(g)]}
               </button>
             ))}
           </div>
@@ -170,11 +376,50 @@ function TopicsBank() {
   )
 }
 
+function TopicCard({ topic: t, canManage, onUse }) {
+  const meta = [t.area, gradesRange(t.grades, gradeLabel), DIFFICULTY_LABEL[t.difficulty] && `Dificuldade ${DIFFICULTY_LABEL[t.difficulty].toLowerCase()}`].filter(Boolean)
+  return (
+    <div className="lit-card lit-card--static">
+      <span className="lit-card__title">{t.theme}</span>
+      <span className="lit-card__meta">{meta.join(' · ')}</span>
+      <span className="lit-card__chips">
+        {t.global ? <Chip tone="teal">DIDAX</Chip> : <Chip>Da escola</Chip>}
+        {t.provisional && <Chip tone="amber">Provisório</Chip>}
+      </span>
+      <details className="lit-details lit-topic__details">
+        <summary>Contextualização e textos motivadores ({t.motivating_texts.length})</summary>
+        {t.context && <p className="lit-criteria__text">{t.context}</p>}
+        {t.motivating_texts.map((m, i) => (
+          <blockquote key={i} className="lit-topic__text">
+            <strong>{m.title || `Texto ${i + 1}`}</strong>
+            <p>{m.body}</p>
+            {m.source && <cite>Fonte: {m.source}</cite>}
+          </blockquote>
+        ))}
+        <p className="lit-muted">
+          {t.source ? `Fonte: ${t.source}` : 'Sem fonte registrada'}
+          {t.year ? ` · ${t.year}` : ''}
+        </p>
+      </details>
+      {canManage && (
+        <button type="button" className="btn btn--subtle" onClick={onUse}>
+          Aplicar tema
+        </button>
+      )}
+    </div>
+  )
+}
+
 function NewTopicModal({ onClose, onDone }) {
-  const [form, setForm] = useState({ theme: '', context: '', area: '', text: '' })
+  const [form, setForm] = useState({ theme: '', context: '', area: '', grades: [...ENEM_GRADES], difficulty: '', text: '', source: '' })
   const [busy, setBusy] = useState(false)
+  const [tried, setTried] = useState(false)
   const [error, setError] = useState('')
+  const errors = topicErrors(form)
+  const toggleGrade = (g) => setForm({ ...form, grades: form.grades.includes(g) ? form.grades.filter((x) => x !== g) : [...form.grades, g] })
   const save = async () => {
+    setTried(true)
+    if (Object.keys(errors).length) return
     setBusy(true)
     setError('')
     try {
@@ -182,7 +427,10 @@ function NewTopicModal({ onClose, onDone }) {
         theme: form.theme,
         context: form.context,
         area: form.area,
-        motivating_texts: form.text.trim() ? [{ title: 'Texto 1', body: form.text.trim(), source: '' }] : [],
+        grades: form.grades,
+        difficulty: form.difficulty,
+        source: form.source.trim(),
+        motivating_texts: form.text.trim() ? [{ title: 'Texto 1', body: form.text.trim(), source: form.source.trim() }] : [],
       })
       onDone()
     } catch (err) {
@@ -190,6 +438,7 @@ function NewTopicModal({ onClose, onDone }) {
       setBusy(false)
     }
   }
+  const show = (k) => tried && errors[k]
   return (
     <Modal
       title="Novo tema da escola"
@@ -199,7 +448,7 @@ function NewTopicModal({ onClose, onDone }) {
           <button type="button" className="btn btn--ghost" onClick={onClose}>
             Cancelar
           </button>
-          <button type="button" className="btn btn--primary" onClick={save} disabled={busy || !form.theme.trim()}>
+          <button type="button" className="btn btn--primary" onClick={save} disabled={busy}>
             Salvar tema
           </button>
         </>
@@ -208,7 +457,8 @@ function NewTopicModal({ onClose, onDone }) {
       {error && <Banner tone="error">{error}</Banner>}
       <label className="field">
         <span className="field__label">Tema</span>
-        <input className="input" value={form.theme} onChange={(e) => setForm({ ...form, theme: e.target.value })} />
+        <input className="input" value={form.theme} aria-invalid={Boolean(show('theme'))} onChange={(e) => setForm({ ...form, theme: e.target.value })} />
+        {show('theme') && <span className="field__error">{errors.theme}</span>}
       </label>
       <label className="field">
         <span className="field__label">Contextualização</span>
@@ -216,39 +466,190 @@ function NewTopicModal({ onClose, onDone }) {
       </label>
       <label className="field">
         <span className="field__label">Área temática</span>
-        <input className="input" value={form.area} onChange={(e) => setForm({ ...form, area: e.target.value })} />
+        <input className="input" value={form.area} placeholder="Ex.: Saúde, Tecnologia, Meio ambiente" onChange={(e) => setForm({ ...form, area: e.target.value })} />
+      </label>
+      <fieldset className="field lit-fieldset">
+        <legend className="field__label">Séries</legend>
+        <div className="lit-checks">
+          {ENEM_GRADES.map((g) => (
+            <label key={g} className="lit-check">
+              <input type="checkbox" checked={form.grades.includes(g)} onChange={() => toggleGrade(g)} />
+              {gradeLabel(g)}
+            </label>
+          ))}
+        </div>
+        {show('grades') && <span className="field__error">{errors.grades}</span>}
+      </fieldset>
+      <label className="field">
+        <span className="field__label">Dificuldade</span>
+        <select className="select" value={form.difficulty} onChange={(e) => setForm({ ...form, difficulty: e.target.value })}>
+          <option value="">Não informada</option>
+          {Object.entries(DIFFICULTY_LABEL).map(([v, l]) => (
+            <option key={v} value={v}>
+              {l}
+            </option>
+          ))}
+        </select>
       </label>
       <label className="field">
         <span className="field__label">Texto motivador (opcional)</span>
         <textarea className="textarea" rows={4} value={form.text} onChange={(e) => setForm({ ...form, text: e.target.value })} />
-        <span className="field__hint">Use texto próprio ou com fonte citada. Não copie material protegido.</span>
+        <span className="field__hint">Use texto próprio ou com fonte citada. Não copie material protegido nem invente dados.</span>
+      </label>
+      <label className="field">
+        <span className="field__label">Fonte</span>
+        <input className="input" value={form.source} aria-invalid={Boolean(show('source'))} onChange={(e) => setForm({ ...form, source: e.target.value })} />
+        {show('source') && <span className="field__error">{errors.source}</span>}
       </label>
     </Modal>
   )
 }
+
+/* ---------- Trilha (PRD §7.2, §7.5, RF-014) ---------- */
 
 function TrackView() {
   const { data, error, loading, reload } = useAsync((signal) => api.enemTrack(signal))
   if (loading && !data) return <PanelLoading rows={4} />
   if (error) return <PanelError error={error} onRetry={reload} />
   return (
-    <ul className="lit-rubrics__list">
-      {data.tracks.map((t) => (
-        <li key={t.grade}>
-          <div className="lit-card lit-card--static">
-            <span className="lit-card__title">{gradeLabel(t.grade)}</span>
-            <span className="lit-card__chips">
-              <Chip tone="neutral">{ENEM_MODE_LABEL[t.mode]}</Chip>
-              {!t.shows_score && <Chip tone="neutral">Sem pontuação para o aluno</Chip>}
-            </span>
-            <ul className="lit-list">
-              {t.focus.map((f) => (
-                <li key={f}>{f}</li>
-              ))}
-            </ul>
-          </div>
-        </li>
-      ))}
-    </ul>
+    <div className="lit-rubrics">
+      <ul className="lit-rubrics__list">
+        {data.tracks.map((t) => (
+          <li key={t.grade}>
+            <div className="lit-card lit-card--static">
+              <span className="lit-card__title">{gradeLabel(t.grade)}</span>
+              <span className="lit-card__chips">
+                <Chip tone="neutral">{ENEM_MODE_LABEL[t.mode]}</Chip>
+              </span>
+              <span className="lit-card__meta">
+                {t.shows_score ? 'O aluno vê a pontuação estimada por competência e o total.' : 'O aluno vê o nível de cada competência e o feedback, sem pontos.'}
+              </span>
+              <ul className="lit-list">
+                {t.focus.map((f) => (
+                  <li key={f}>{f}</li>
+                ))}
+              </ul>
+            </div>
+          </li>
+        ))}
+      </ul>
+      <p className="lit-ai-note">{data.disclaimer || ENEM_DISCLAIMER}</p>
+    </div>
+  )
+}
+
+/* ---------- Evolução de um aluno (equipe) ---------- */
+
+function StudentEnemForStaff({ studentId }) {
+  const { href } = useRole()
+  return (
+    <div className="module-page">
+      <p className="lit-back">
+        <Link to={href('/letramento/redacao-enem')}>← Redação ENEM</Link>
+      </p>
+      <header className="page-head">
+        <div>
+          <h1 className="page-head__title">Evolução na redação ENEM</h1>
+          <p className="page-head__subtitle">Redações corrigidas pelas cinco competências, comparadas uma a uma.</p>
+        </div>
+      </header>
+      <EnemProgressView studentId={studentId} />
+    </div>
+  )
+}
+
+/* ---------- Aluno (PRD §12.2 "Minha preparação ENEM", §12.4) ---------- */
+
+function StudentEnem() {
+  const { data, error, loading, reload } = useAsync(async (signal) => {
+    const [progress, activities, submissions] = await Promise.all([
+      api.enemProgress('me', signal),
+      api.listActivities({}, signal),
+      api.listSubmissions({}, signal),
+    ])
+    return { progress, activities: activities.items ?? [], submissions: submissions.items ?? [] }
+  })
+  const sub = data?.progress?.mode ? `${gradeLabel(data.progress.grade)} · ${ENEM_MODE_LABEL[data.progress.mode]}` : 'Sua trilha de redação para o ENEM.'
+  return (
+    <div className="module-page">
+      <header className="page-head">
+        <div>
+          <h1 className="page-head__title">Preparação ENEM</h1>
+          <p className="page-head__subtitle">{sub}</p>
+        </div>
+      </header>
+      {loading && !data ? (
+        <PanelLoading rows={4} label="Carregando sua preparação…" />
+      ) : error ? (
+        <PanelError error={error} onRetry={reload} />
+      ) : !data.progress.mode ? (
+        <PanelEmpty message="A preparação para a redação do ENEM começa no 9º ano." />
+      ) : (
+        <div className="enem-body">
+          <NextStep
+            tasks={enemTasks(
+              data.activities,
+              data.submissions,
+              (data.progress.points ?? []).map((p) => p.activity_id),
+            )}
+          />
+          <EnemProgressBody data={data.progress} student />
+        </div>
+      )}
+    </div>
+  )
+}
+
+function NextStep({ tasks }) {
+  const { href } = useRole()
+  const next = nextEnemTask(tasks)
+  const others = tasks.filter((t) => t !== next)
+  const to = (t) => href(`/letramento/producao-textual/atividades/${t.activity.id}`)
+  return (
+    <>
+      {next ? (
+        <section className="enem-next" aria-labelledby="enem-next">
+          <span className="enem-next__eyebrow">
+            {next.state === 'nova' ? 'Próximo passo' : TASK_STATE_LABEL[next.state]} · {next.kind.label}
+          </span>
+          <h2 id="enem-next" className="enem-next__title">
+            {next.activity.prompt.title}
+          </h2>
+          <p className="enem-next__meta">
+            {dueLabel(next.activity.due_at)}
+            {next.minutesLeft != null && ` · faltam ${next.minutesLeft} min`}
+          </p>
+          {next.state === 'nova' && next.kind.kind === 'simulado' && (
+            <p className="enem-next__hint">
+              O cronômetro começa quando você abrir e não para. Reserve {next.activity.time_limit_minutes} minutos sem interrupção; o texto é enviado sozinho no fim do tempo.
+            </p>
+          )}
+          <Link className="btn btn--primary enem-next__cta" to={to(next)}>
+            {next.action}
+          </Link>
+        </section>
+      ) : (
+        <section className="enem-next enem-next--idle" aria-label="Próximo passo">
+          <p className="enem-next__meta">Nenhuma redação ENEM para fazer agora. Quando o professor publicar uma, ela aparece aqui.</p>
+        </section>
+      )}
+      {others.length > 0 && (
+        <ul className="enem-tasks" aria-label="Outras redações">
+          {others.map((t) => (
+            <li key={t.activity.id}>
+              <Link className="enem-task" to={to(t)}>
+                <span className="enem-essay__main">
+                  <span className="enem-essay__title">{t.activity.prompt.title}</span>
+                  <span className="enem-muted">
+                    {TASK_STATE_LABEL[t.state]} · {t.kind.label} · {dueLabel(t.activity.due_at)}
+                  </span>
+                </span>
+                <span className="enem-essay__go">{t.action || 'Ver'}</span>
+              </Link>
+            </li>
+          ))}
+        </ul>
+      )}
+    </>
   )
 }

@@ -173,3 +173,38 @@ func (s *Server) enemTrack(w http.ResponseWriter, r *http.Request) {
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"tracks": tracks, "disclaimer": enemDisclaimer})
 }
+
+type classEnemStudentJSON struct {
+	StudentID string         `json:"student_id"`
+	Name      string         `json:"name"`
+	Essays    int            `json:"essays"`
+	Last      *enemPointJSON `json:"last"`
+	Previous  *enemPointJSON `json:"previous"`
+	Weakest   []string       `json:"weakest"`
+}
+
+func classEnemPoint(p *lit.EnemPoint) *enemPointJSON {
+	if p == nil {
+		return nil
+	}
+	total := p.Total
+	return &enemPointJSON{ResultID: p.ResultID, ActivityID: p.ActivityID, Title: p.Title, Total: &total, Competency: p.Competency,
+		Levels: p.Levels, PublishedAt: p.PublishedAt}
+}
+
+// classEnemProgress: visão ENEM da turma (professor da turma e gestão; o aluno não chega aqui).
+func (s *Server) classEnemProgress(w http.ResponseWriter, r *http.Request) {
+	ce, err := s.literacy.ClassEnemProgress(r.Context(), actorFrom(r.Context()), r.PathValue("id"))
+	if err != nil {
+		s.writeError(w, r, err)
+		return
+	}
+	students := make([]classEnemStudentJSON, 0, len(ce.Students))
+	for _, st := range ce.Students {
+		students = append(students, classEnemStudentJSON{StudentID: st.StudentID, Name: st.Name, Essays: st.Essays,
+			Last: classEnemPoint(st.Last), Previous: classEnemPoint(st.Previous), Weakest: st.Weakest})
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"class_id": ce.ClassID, "name": ce.Name, "grade": string(ce.Grade),
+		"mode": string(lit.EnemModeFor(ce.Grade)), "focus": lit.EnemFocus[ce.Grade], "students": students, "avg": ce.Avg,
+		"essays": ce.Essays, "disclaimer": enemDisclaimer})
+}

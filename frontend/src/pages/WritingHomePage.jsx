@@ -1,14 +1,17 @@
-import { useState } from 'react'
+import { useSearchParams } from 'react-router-dom'
 
 import ActivitiesPanel from '../components/literacy/ActivitiesPanel.jsx'
+import { StudentWritingList } from '../components/literacy/StudentLists.jsx'
 import PendingPanel from '../components/literacy/PendingPanel.jsx'
 import PromptsPanel from '../components/literacy/PromptsPanel.jsx'
 import RubricsPanel from '../components/literacy/RubricsPanel.jsx'
 import { TabPanel, Tabs } from '../components/Tabs.jsx'
 import { Banner } from '../components/ui.jsx'
+import { useCorrectionQueue } from '../hooks/useCorrectionQueue.js'
 import { useDocumentTitle } from '../hooks/useDocumentTitle.js'
 import { useLiteracyManage } from '../hooks/useLiteracyManage.js'
 import { useRole } from '../hooks/useRole.jsx'
+import { pendingCount } from '../lib/correctionQueue.js'
 import './ModulePages.css'
 
 const TABS = [
@@ -26,19 +29,23 @@ const TABS = [
 export default function WritingHomePage() {
   const { isStudent } = useRole()
   const { canManage, blocked } = useLiteracyManage()
-  const [tab, setTab] = useState(null)
-  useDocumentTitle(isStudent ? 'Minhas produções' : 'Produção Textual')
-  const tabs = TABS.filter((t) => !t.manage || canManage)
-  const current = tab ?? tabs[0].id
+  const [params, setParams] = useSearchParams()
+  useDocumentTitle(isStudent ? 'Minhas redações' : 'Produção Textual')
+  // A fila de correção é buscada aqui para o número da aba e para a própria aba.
+  const queue = useCorrectionQueue(!isStudent && canManage)
+  const count = pendingCount(queue.waiting.data?.items, queue.pending.data?.items)
+  const tabs = TABS.filter((t) => !t.manage || canManage).map((t) => (t.id === 'pendentes' ? { ...t, count } : t))
+  const current = tabs.some((t) => t.id === params.get('aba')) ? params.get('aba') : tabs[0].id
+  const setTab = (id) => setParams(id === tabs[0].id ? {} : { aba: id }, { replace: true })
 
   return (
     <div className="module-page">
       <header className="page-head">
         <div>
-          <h1 className="page-head__title">{isStudent ? 'Minhas produções' : 'Produção Textual'}</h1>
+          <h1 className="page-head__title">{isStudent ? 'Minhas redações' : 'Produção Textual'}</h1>
           <p className="page-head__subtitle">
             {isStudent
-              ? 'Escreva os textos que o professor propõe e acompanhe o feedback de cada um.'
+              ? 'Escreva as redações que o professor propõe e acompanhe o feedback de cada uma.'
               : 'Crie propostas de produção textual, publique para as turmas e revise as correções sugeridas pela IA.'}
           </p>
         </div>
@@ -49,12 +56,12 @@ export default function WritingHomePage() {
         </Banner>
       )}
       {isStudent ? (
-        <ActivitiesPanel student />
+        <StudentWritingList />
       ) : (
         <>
           <Tabs tabs={tabs} active={current} onChange={setTab} idPrefix="lit" label="Produção Textual" />
           <TabPanel idPrefix="lit" id={current}>
-            {current === 'pendentes' && <PendingPanel />}
+            {current === 'pendentes' && <PendingPanel queue={queue} />}
             {current === 'propostas' && <PromptsPanel canManage={canManage} />}
             {current === 'atividades' && <ActivitiesPanel canManage={canManage} />}
             {current === 'rubricas' && <RubricsPanel canManage={canManage} />}

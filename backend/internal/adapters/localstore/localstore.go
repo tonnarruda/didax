@@ -9,6 +9,7 @@ import (
 	"encoding/hex"
 	"fmt"
 	"io/fs"
+	"net/http"
 	"os"
 	"path/filepath"
 	"strings"
@@ -209,7 +210,9 @@ func sniffContentType(data []byte) string {
 	if len(data) >= 4 && data[0] == 0x1a && data[1] == 0x45 && data[2] == 0xdf && data[3] == 0xa3 {
 		return "audio/webm"
 	}
-	return "application/octet-stream"
+	// Fotos e scans (manuscrito, folhas de resposta) passam pelo mesmo disco:
+	// sem isso a leitura do manuscrito recebia "octet-stream" e recusava a página.
+	return http.DetectContentType(data)
 }
 
 var _ ports.BlobStorage = (*LocalStorage)(nil)

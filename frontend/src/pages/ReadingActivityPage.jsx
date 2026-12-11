@@ -25,6 +25,14 @@ export default function ReadingActivityPage() {
 }
 
 const STATUS = { in_progress: 'Gravando', submitted: 'Enviada', completed: 'Medida, aguardando revisão', published: 'Publicada', failed: 'Falhou' }
+// O que o aluno lê: sem termos internos da medição.
+const STUDENT_STATUS = {
+  in_progress: 'Para gravar',
+  submitted: 'Enviada · aguardando o professor',
+  completed: 'Enviada · aguardando o professor',
+  published: 'Resultado disponível',
+  failed: 'Problema na medição',
+}
 
 function StudentReading({ activityId }) {
   const { href } = useRole()
@@ -33,6 +41,7 @@ function StudentReading({ activityId }) {
   const [busy, setBusy] = useState(false)
   const [notice, setNotice] = useState('')
   const [choice, setChoice] = useState({})
+  const [take, setTake] = useState(0)
 
   const load = useCallback(async () => {
     try {
@@ -63,7 +72,7 @@ function StudentReading({ activityId }) {
       setBusy(false)
     }
   }
-  const upload = (part) => (blob, seconds) => run(() => api.uploadReadingAudio(t.id, part, blob, seconds), 'Gravação guardada.')
+  const upload = (part) => (blob, seconds) => run(() => api.uploadReadingAudio(t.id, part, blob, seconds), 'Gravação guardada.').then(() => setTake((n) => n + 1))
   const submit = () =>
     run(async () => {
       const answers = a.questions.map((q) => ({ question_id: q.id, choice: choice[q.id] }))
@@ -82,7 +91,7 @@ function StudentReading({ activityId }) {
         <div>
           <h1 className="page-head__title">{a.text.title}</h1>
           <p className="page-head__subtitle">
-            <Chip tone={t.status === 'published' ? 'teal' : 'neutral'}>{STATUS[t.status]}</Chip>
+            <Chip tone={t.status === 'published' ? 'teal' : t.status === 'failed' ? 'pink' : editing ? 'violet' : 'neutral'}>{STUDENT_STATUS[t.status]}</Chip>
           </p>
         </div>
       </header>
@@ -91,11 +100,15 @@ function StudentReading({ activityId }) {
           {notice}
         </Banner>
       )}
+      {(t.status === 'submitted' || t.status === 'completed') && !notice && (
+        <Banner tone="info">Leitura enviada. O professor vai conferir e publicar o resultado. A gravação não pode mais ser trocada.</Banner>
+      )}
+      {t.status === 'failed' && <Banner tone="error">Não conseguimos medir a sua leitura. A gravação está guardada; avise o professor.</Banner>}
       {a.parts.map((part) => {
         const p = t.parts.find((x) => x.part === part)
         return (
           <section key={part} className="lit-prompt" aria-label={partLabel(part)}>
-            <h2 className="lit-h3">{a.parts.length > 1 ? partLabel(part) : 'Leia em voz alta'}</h2>
+            <h2 className="lit-h3">{a.parts.length > 1 ? partLabel(part) : editing ? 'Leia em voz alta' : 'Texto lido'}</h2>
             {t.status === 'published' && p?.alignment ? <AlignedWords alignment={p.alignment} /> : <p className="lit-text">{reference(part)}</p>}
             {editing && (
               <>
@@ -104,6 +117,12 @@ function StudentReading({ activityId }) {
                 </p>
                 <AudioRecorder limit={limit} onRecorded={upload(part)} disabled={busy} />
               </>
+            )}
+            {p?.recorded && (
+              <div className="lit-own-audio">
+                <span className="lit-muted">{editing ? 'Ouça antes de enviar:' : 'Sua gravação:'}</span>
+                <PartAudio key={`${t.id}-${part}-${take}`} attemptId={t.id} part={part} />
+              </div>
             )}
             {t.status === 'published' && p && <PartMetrics part={p} />}
           </section>

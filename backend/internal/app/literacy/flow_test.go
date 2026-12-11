@@ -12,6 +12,7 @@ import (
 	lit "github.com/tonnarruda/didax/backend/internal/domain/literacy"
 	"github.com/tonnarruda/didax/backend/internal/domain/usage"
 	"github.com/tonnarruda/didax/backend/internal/pkg/sys"
+	"github.com/tonnarruda/didax/backend/internal/ports"
 )
 
 // fakeCredits cobra e devolve por chave; Broke simula escola sem saldo.
@@ -85,8 +86,11 @@ func (f *flow) submit(t *testing.T, student string) *lit.Submission {
 
 func student_(id string) lessonplan.Actor { return student(id) }
 
+// drain faz o papel do professor (D-18): pede a correção por IA de tudo o que
+// foi entregue e processa a fila.
 func (f *flow) drain(t *testing.T) {
 	t.Helper()
+	teacherCorrects(t, f.s, f.repo)
 	for i := 0; i < 20; i++ {
 		worked, err := f.s.ProcessNext(context.Background())
 		if err != nil {
@@ -200,5 +204,26 @@ func TestSubmitRules(t *testing.T) {
 	}
 	if _, err := f.s.OpenSubmission(ctx, prof, f.act.ID); lessonplan.CodeOf(err) != lessonplan.CodeForbidden {
 		t.Fatalf("professor abre produção = %v", err)
+	}
+}
+
+// teacherCorrects pede "Corrigir com IA" (como prof) para as produções entregues.
+func teacherCorrects(t *testing.T, s *Service, repo *memrepo.Repo) {
+	t.Helper()
+	subs, err := repo.ListWritingSubmissions(context.Background(), "sch_a", ports.SubmissionFilter{Statuses: []lit.SubmissionStatus{lit.SubmissionSubmitted}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	ids := []string{}
+	for _, x := range subs {
+		if x.AwaitingTeacherAI() {
+			ids = append(ids, x.ID)
+		}
+	}
+	if len(ids) == 0 {
+		return
+	}
+	if _, err := s.CorrectWithAI(context.Background(), prof, ids); err != nil {
+		t.Fatal(err)
 	}
 }

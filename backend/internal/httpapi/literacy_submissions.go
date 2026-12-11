@@ -51,13 +51,15 @@ type litSubmissionJSON struct {
 	ResultID                string     `json:"result_id,omitempty"`
 	ResultStatus            string     `json:"result_status,omitempty"`
 	NeedsAttention          bool       `json:"needs_attention,omitempty"`
+	LeftPage                bool       `json:"left_page,omitempty"`
+	NoText                  bool       `json:"no_text,omitempty"`
 }
 
 func toLitSubmissionJSON(x *lit.Submission, teacher bool) litSubmissionJSON {
 	out := litSubmissionJSON{ID: x.ID, ActivityID: x.ActivityID, StudentID: x.StudentID, StudentName: x.StudentName, ClassID: x.ClassID,
 		InputType: string(x.InputType), Status: string(x.Status), DraftContent: x.DraftContent, DraftVersion: x.DraftVersion,
 		Rewriting: x.Rewriting, FileCount: len(x.FileKeys), Transcription: x.Transcription, CurrentVersionID: x.CurrentVersionID,
-		VersionCount: x.VersionCount, RewriteCount: x.RewriteCount, Late: x.Late, FailureReason: x.FailureReason,
+		VersionCount: x.VersionCount, RewriteCount: x.RewriteCount, Late: x.Late, FailureReason: x.FailureReason, LeftPage: x.LeftPage, NoText: x.NoText,
 		SubmittedAt: x.SubmittedAt, StartedAt: x.StartedAt, UpdatedAt: x.UpdatedAt}
 	if teacher {
 		c := x.TranscriptionConfidence
@@ -156,6 +158,7 @@ type litResultJSON struct {
 	Model            string             `json:"model,omitempty"`
 	CreatedAt        time.Time          `json:"created_at"`
 	ChangedFromAI    []string           `json:"changed_from_ai,omitempty"`
+	Manual           bool               `json:"manual,omitempty"`
 }
 
 // toLitResultJSON corta o que o aluno não vê (RV-06): resposta original da IA,
@@ -166,7 +169,8 @@ func toLitResultJSON(r *lit.AssessmentResult, teacher bool, grade lit.Grade) lit
 	showPoints := teacher || (enem && lit.ShowsEnemScore(grade)) || (!enem && grade.Stage() != lit.StageEFIniciais)
 	out := litResultJSON{ID: r.ID, ActivityID: r.ActivityID, SubmissionID: r.SubmissionID, VersionID: r.VersionID, VersionNumber: r.VersionNumber,
 		StudentID: r.StudentID, RubricID: r.RubricID, RubricVersion: r.RubricVersion, Final: toLitEvaluationJSONPoints(r.Final, teacher, showPoints),
-		Mastery: r.Mastery, TeacherComment: r.TeacherComment, ReviewStatus: string(r.ReviewStatus), PublishedAt: r.PublishedAt, CreatedAt: r.CreatedAt}
+		Mastery: r.Mastery, TeacherComment: r.TeacherComment, ReviewStatus: string(r.ReviewStatus), PublishedAt: r.PublishedAt, CreatedAt: r.CreatedAt,
+		Manual: r.Manual}
 	if enem {
 		out.EnemMode = string(lit.EnemModeFor(grade))
 	}
@@ -227,6 +231,12 @@ func (s *Server) listWritingSubmissions(w http.ResponseWriter, r *http.Request) 
 		if isTeacherView(actor) {
 			if res, err := s.literacy.ResultForVersion(r.Context(), actor.TenantID, x.CurrentVersionID); err == nil {
 				j.ResultID, j.ResultStatus, j.NeedsAttention = res.ID, string(res.ReviewStatus), res.NeedsAttention
+			}
+			j.JobStatus = s.literacy.LatestJobStatus(r.Context(), actor.TenantID, x.ID)
+		} else if x.CurrentVersionID != "" {
+			// O aluno só fica sabendo da correção publicada (a pendente é do professor).
+			if res, err := s.literacy.ResultForVersion(r.Context(), actor.TenantID, x.CurrentVersionID); err == nil && res.ReviewStatus == lit.ReviewPublished {
+				j.ResultStatus = string(res.ReviewStatus)
 			}
 		}
 		items = append(items, j)
@@ -401,4 +411,120 @@ func (s *Server) publishLiteracyBatch(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"published": nonNilStrings(published), "skipped": nonNilStrings(skipped)})
+}
+
+// leaveWritingSubmission entrega a redação digitada porque o aluno saiu da
+// página (D-17). O corpo traz o texto ainda não salvo; pode chegar por
+// fetch keepalive na saída da página.
+func (s *Server) leaveWritingSubmission(w http.ResponseWriter, r *http.Request) {
+	var req struct {
+		Content         *string `json:"content"`
+		ExpectedVersion int     `json:"expected_version"`
+	}
+	if r.ContentLength != 0 {
+		if err := decodeJSON(r, &req); err != nil {
+			s.writeError(w, r, err)
+			return
+		}
+	}
+	sub, err := s.literacy.LeaveSubmission(r.Context(), actorFrom(r.Context()), r.PathValue("id"), req.Content, req.ExpectedVersion)
+	if err != nil {
+		s.writeError(w, r, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, toLitSubmissionJSON(sub, false))
+}
+
+// touchWritingSubmission: "a página continua aberta" (D-17).
+func (s *Server) touchWritingSubmission(w http.ResponseWriter, r *http.Request) {
+	if err := s.literacy.TouchSubmission(r.Context(), actorFrom(r.Context()), r.PathValue("id")); err != nil {
+		s.writeError(w, r, err)
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
+}
+
+// correctWithAI: o professor pede a correção por IA das produções entregues (D-18).
+func (s *Server) correctWithAI(w http.ResponseWriter, r *http.Request) {
+	var req struct {
+		IDs []string `json:"ids"`
+	}
+	if err := decodeJSON(r, &req); err != nil {
+		s.writeError(w, r, err)
+		return
+	}
+	res, err := s.literacy.CorrectWithAI(r.Context(), actorFrom(r.Context()), req.IDs)
+	if err != nil && res == nil {
+		s.writeError(w, r, err)
+		return
+	}
+	if err != nil {
+		s.writeError(w, r, err)
+		return
+	}
+	queued := res.Queued
+	if queued == nil {
+		queued = []string{}
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"queued": queued, "skipped": res.Skipped})
+}
+
+// waitingForTeacher: "Esperando você" nas correções pendentes (D-18).
+func (s *Server) waitingForTeacher(w http.ResponseWriter, r *http.Request) {
+	items, err := s.literacy.WaitingForTeacher(r.Context(), actorFrom(r.Context()))
+	if err != nil {
+		s.writeError(w, r, err)
+		return
+	}
+	out := make([]map[string]any, 0, len(items))
+	for _, it := range items {
+		j := toLitSubmissionJSON(it.Submission, true)
+		j.JobStatus = it.JobStatus
+		out = append(out, map[string]any{"submission": j, "activity_id": it.Activity.ID, "activity_title": it.Activity.Prompt.Title,
+			"grade": string(it.Activity.Prompt.Grade), "action": it.Action})
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"items": out})
+}
+
+// getManualForm: a tela de correção pelo professor, sem IA (D-19).
+func (s *Server) getManualForm(w http.ResponseWriter, r *http.Request) {
+	f, err := s.literacy.GetManualForm(r.Context(), actorFrom(r.Context()), r.PathValue("id"))
+	if err != nil {
+		s.writeError(w, r, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"submission": toLitSubmissionJSON(f.Submission, true), "activity": toLitActivityJSON(f.Activity),
+		"text": f.Text, "rubric": toRubricJSON(f.Rubric)})
+}
+
+// saveManualAssessment grava (e publica, se pedido) a correção feita pelo professor (D-19).
+func (s *Server) saveManualAssessment(w http.ResponseWriter, r *http.Request) {
+	var req struct {
+		Criteria []struct {
+			Key       string `json:"key"`
+			LevelCode string `json:"level_code"`
+			Feedback  string `json:"feedback"`
+		} `json:"criteria"`
+		Strengths       []string `json:"strengths"`
+		Difficulties    []string `json:"difficulties"`
+		NextSteps       []string `json:"next_steps"`
+		RewriteGuidance string   `json:"rewrite_guidance"`
+		TeacherComment  string   `json:"teacher_comment"`
+		Publish         bool     `json:"publish"`
+	}
+	if err := decodeJSON(r, &req); err != nil {
+		s.writeError(w, r, err)
+		return
+	}
+	in := appliteracy.ManualInput{Strengths: req.Strengths, Difficulties: req.Difficulties, NextSteps: req.NextSteps,
+		RewriteGuidance: req.RewriteGuidance, TeacherComment: req.TeacherComment, Publish: req.Publish}
+	for _, c := range req.Criteria {
+		in.Criteria = append(in.Criteria, lit.CriterionResult{Key: c.Key, LevelCode: c.LevelCode, Feedback: c.Feedback})
+	}
+	res, err := s.literacy.SaveManualAssessment(r.Context(), actorFrom(r.Context()), r.PathValue("id"), in)
+	if err != nil {
+		s.writeError(w, r, err)
+		return
+	}
+	writeJSON(w, http.StatusCreated, map[string]any{"result_id": res.ID, "review_status": string(res.ReviewStatus)})
 }

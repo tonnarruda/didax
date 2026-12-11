@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { Link } from 'react-router-dom'
+import { Link, useSearchParams } from 'react-router-dom'
 
 import * as api from '../../api/literacy.js'
 import { useAsync } from '../../hooks/useAsync.js'
@@ -16,11 +16,13 @@ import {
   rankWidth,
   recommendationKey,
 } from '../../lib/literacy.js'
+import { progressTabs } from '../../lib/enem.js'
 import { PanelEmpty, PanelError, PanelLoading } from '../PanelState.jsx'
+import { TabPanel, Tabs } from '../Tabs.jsx'
+import { EnemProgressBody } from './EnemProgressView.jsx'
 import { Banner, Modal } from '../ui.jsx'
 
 const PROFILE_LABEL = Object.fromEntries(PROFILE_OPTIONS)
-const COMPETENCIES = ['c1', 'c2', 'c3', 'c4', 'c5']
 const fmtDate = (iso) => new Date(iso).toLocaleDateString('pt-BR')
 
 /**
@@ -31,10 +33,13 @@ const fmtDate = (iso) => new Date(iso).toLocaleDateString('pt-BR')
  */
 export default function StudentProgressView({ studentId = 'me', canManage = false }) {
   const { data, error, loading, reload } = useAsync((signal) => api.studentProgress(studentId, signal), { deps: [studentId] })
+  const [params, setParams] = useSearchParams()
   if (loading && !data) return <PanelLoading rows={5} label="Carregando evolução…" />
   if (error) return <PanelError error={error} onRetry={reload} />
   const teacher = Array.isArray(data.recommendations)
-  const empty = data.writing.length === 0 && data.reading.length === 0 && data.enem.length === 0
+  const tabs = progressTabs({ grade: data.grade, enemCount: data.enem.length })
+  const tab = tabs.some((t) => t.id === params.get('aba')) ? params.get('aba') : tabs[0].id
+  const setTab = (id) => setParams(id === tabs[0].id ? {} : { aba: id }, { replace: true })
   return (
     <div className="lit-rubrics">
       {teacher && (
@@ -42,52 +47,88 @@ export default function StudentProgressView({ studentId = 'me', canManage = fals
           {data.name || 'Aluno'} · {gradeLabel(data.grade) || data.grade}
         </p>
       )}
-      {empty ? (
-        <PanelEmpty
-          message={
-            teacher
-              ? 'Ainda não há correção nem leitura publicada para este aluno. Sem avaliação não quer dizer baixo desempenho.'
-              : 'Quando o professor publicar a correção de uma produção ou de uma leitura, a sua evolução aparece aqui.'
-          }
-        />
-      ) : (
-        <>
-          <Summary data={data} />
-          {data.writing.length > 0 && <WritingSection data={data} />}
-          {data.reading.length > 0 && <ReadingSection points={data.reading} />}
-          {data.enem.length > 0 && <EnemSection data={data} />}
-        </>
-      )}
+      <Tabs tabs={tabs} active={tab} onChange={setTab} idPrefix="evo" label="Evolução por área" />
+      <TabPanel idPrefix="evo" id={tab}>
+        <div className="lit-rubrics">
+          {tab === 'producao' && <WritingTab data={data} teacher={teacher} />}
+          {tab === 'leitura' && <ReadingTab points={data.reading} teacher={teacher} />}
+          {tab === 'enem' && <EnemTab studentId={studentId} teacher={teacher} />}
+        </div>
+      </TabPanel>
       {teacher && <TeacherSection data={data} canManage={canManage} onChange={reload} />}
     </div>
   )
 }
 
-function Summary({ data }) {
-  const lastReading = data.reading.at(-1)
-  const lastEnem = data.enem.at(-1)
+/* Produção textual das aulas: só as correções com rubrica comum (as da matriz ENEM ficam na aba ENEM). */
+function WritingTab({ data, teacher }) {
+  if (data.writing.length === 0)
+    return (
+      <PanelEmpty
+        message={
+          teacher
+            ? 'Nenhuma produção corrigida e publicada para este aluno. Sem avaliação não quer dizer baixo desempenho.'
+            : 'Quando o professor publicar a correção de uma produção, a sua evolução na escrita aparece aqui.'
+        }
+      />
+    )
   return (
-    <div className="lit-metrics" aria-label="Resumo">
-      <div className="lit-metric">
-        <span className="lit-metric__value">{data.writing_level ? MASTERY_LABELS[data.writing_level] : '—'}</span>
-        <span className="lit-metric__label">Nível na última produção</span>
-      </div>
-      <div className="lit-metric">
-        <span className="lit-metric__value">{data.writing.length}</span>
-        <span className="lit-metric__label">Produções corrigidas</span>
-      </div>
-      <div className="lit-metric">
-        <span className="lit-metric__value">{lastReading ? Math.round(lastReading.wcpm) : '—'}</span>
-        <span className="lit-metric__label">Palavras corretas por minuto</span>
-      </div>
-      {lastEnem?.total != null && (
+    <>
+      <div className="lit-metrics" aria-label="Resumo da escrita">
         <div className="lit-metric">
-          <span className="lit-metric__value">{lastEnem.total}</span>
-          <span className="lit-metric__label">Última redação ENEM (estimada)</span>
+          <span className="lit-metric__value">{data.writing_level ? MASTERY_LABELS[data.writing_level] : '—'}</span>
+          <span className="lit-metric__label">Nível na última produção</span>
         </div>
-      )}
-    </div>
+        <div className="lit-metric">
+          <span className="lit-metric__value">{data.writing.length}</span>
+          <span className="lit-metric__label">Produções corrigidas</span>
+        </div>
+      </div>
+      <WritingSection data={data} />
+    </>
   )
+}
+
+function ReadingTab({ points, teacher }) {
+  if (points.length === 0)
+    return (
+      <PanelEmpty
+        message={
+          teacher
+            ? 'Nenhuma leitura publicada para este aluno. Sem avaliação não quer dizer baixo desempenho.'
+            : 'Quando o professor publicar o resultado de uma leitura em voz alta, a sua evolução aparece aqui.'
+        }
+      />
+    )
+  const last = points.at(-1)
+  return (
+    <>
+      <div className="lit-metrics" aria-label="Resumo da leitura">
+        <div className="lit-metric">
+          <span className="lit-metric__value">{Math.round(last.wcpm)}</span>
+          <span className="lit-metric__label">Palavras corretas por minuto (última)</span>
+        </div>
+        <div className="lit-metric">
+          <span className="lit-metric__value">{percent(last.accuracy)}</span>
+          <span className="lit-metric__label">Precisão (última)</span>
+        </div>
+        <div className="lit-metric">
+          <span className="lit-metric__value">{points.length}</span>
+          <span className="lit-metric__label">Leituras publicadas</span>
+        </div>
+      </div>
+      <ReadingSection points={points} />
+    </>
+  )
+}
+
+/* Redação ENEM: o mesmo bloco da Preparação ENEM, com os dados da trilha. */
+function EnemTab({ studentId, teacher }) {
+  const { data, error, loading, reload } = useAsync((signal) => api.enemProgress(studentId, signal), { deps: [studentId] })
+  if (loading && !data) return <PanelLoading rows={4} label="Carregando redação ENEM…" />
+  if (error) return <PanelError error={error} onRetry={reload} />
+  if (!data.mode && !(data.points ?? []).length) return <PanelEmpty message="A preparação para a redação do ENEM começa no 9º ano." />
+  return <EnemProgressBody data={data} student={!teacher} />
 }
 
 function WritingSection({ data }) {
@@ -171,42 +212,6 @@ function ReadingSection({ points }) {
           </tbody>
         </table>
       </div>
-    </section>
-  )
-}
-
-function EnemSection({ data }) {
-  const withScore = data.enem.some((p) => p.total != null)
-  return (
-    <section aria-label="Redação ENEM">
-      <h2 className="lit-h3">Redação ENEM</h2>
-      <div className="lit-table-wrap">
-        <table className="lit-table">
-          <thead>
-            <tr>
-              <th scope="col">Redação</th>
-              {COMPETENCIES.map((c) => (
-                <th scope="col" key={c}>
-                  {c.toUpperCase()}
-                </th>
-              ))}
-              {withScore && <th scope="col">Total</th>}
-            </tr>
-          </thead>
-          <tbody>
-            {data.enem.map((p) => (
-              <tr key={p.result_id}>
-                <th scope="row">{p.title || fmtDate(p.published_at)}</th>
-                {COMPETENCIES.map((c) => (
-                  <td key={c}>{withScore ? p.competency?.[c] : p.levels?.[c]}</td>
-                ))}
-                {withScore && <td>{p.total}</td>}
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
-      {data.enem_disclaimer && <p className="lit-ai-note">{data.enem_disclaimer}</p>}
     </section>
   )
 }

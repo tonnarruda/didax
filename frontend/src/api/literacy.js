@@ -40,6 +40,32 @@ export const saveDraft = (id, content, expectedVersion) =>
 export const submitSubmission = (id) => request(`${subs}/${enc(id)}/submit`, { method: 'POST' })
 export const startRewrite = (id) => request(`${subs}/${enc(id)}/rewrite`, { method: 'POST' })
 export const retrySubmission = (id) => request(`${subs}/${enc(id)}/retry`, { method: 'POST' })
+// D-17: sair da página entrega a redação digitada; presença adia a entrega por inatividade.
+export const leaveSubmission = (id, content, expectedVersion) =>
+  request(`${subs}/${enc(id)}/leave`, { method: 'POST', body: { content, expected_version: expectedVersion } })
+export const touchSubmission = (id) => request(`${subs}/${enc(id)}/presence`, { method: 'POST' })
+/** Entrega ao fechar a aba: fetch keepalive (a página pode morrer antes da resposta). */
+export function leaveSubmissionOnUnload(id, content, expectedVersion) {
+  const url = new URL(apiURL(`${subs}/${enc(id)}/leave`), window.location.origin)
+  try {
+    fetch(url, {
+      method: 'POST',
+      keepalive: true,
+      credentials: 'include',
+      headers: { 'Content-Type': 'application/json', ...identityHeaders() },
+      body: JSON.stringify({ content, expected_version: expectedVersion }),
+    })
+  } catch {
+    // Sem rede: a entrega por inatividade (10 min) fecha a redação no servidor.
+  }
+}
+// D-18: a correção por IA é ação do professor.
+export const correctWithAI = (ids) => request(`${subs}/correct`, { method: 'POST', body: { ids } })
+/** Redações que esperam uma ação do professor (pedir correção, conferir leitura, tentar de novo). */
+export const waitingForTeacher = (signal) => request(`${subs}/waiting`, { signal })
+// D-19: correção pelo professor, sem IA.
+export const getManualForm = (id, signal) => request(`${subs}/${enc(id)}/manual`, { signal })
+export const saveManualAssessment = (id, body) => request(`${subs}/${enc(id)}/manual`, { method: 'POST', body })
 
 // Correções (Entregas H, I).
 const results = `${base}/assessments`
@@ -103,6 +129,7 @@ export const createTopic = (body) => request(`${enem}/topics`, { method: 'POST',
 export const useTopic = (id, grade) => request(`${enem}/topics/${enc(id)}/use`, { method: 'POST', body: { grade } })
 export const enemProgress = (studentId = 'me', signal) => request(`${enem}/students/${enc(studentId)}/progress`, { signal })
 export const enemTrack = (signal) => request(`${enem}/track`, { signal })
+export const classEnemProgress = (classId, signal) => request(`${enem}/classes/${enc(classId)}/progress`, { signal })
 
 // Fluência Leitora (Fase 3).
 const reading = `${base}/reading`

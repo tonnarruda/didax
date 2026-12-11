@@ -114,7 +114,7 @@ function RubricModal({ rubric, onClose, onDuplicate, onEdit }) {
         {rubric.genres.length > 0 && ` · ${rubric.genres.map(genreLabel).join(', ')}`} · versão {rubric.version}
       </p>
       {rubric.provisional && (
-        <Banner tone="info">Rubrica provisória: os descritores ainda vão passar pela revisão pedagógica da DIDAX.</Banner>
+        <Banner tone="info">Rubrica provisória: os descritores ainda vão passar pela revisão pedagógica da Escola.</Banner>
       )}
       <div className="lit-table-wrap">
         <table className="lit-table">

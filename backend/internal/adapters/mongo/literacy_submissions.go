@@ -41,6 +41,9 @@ type writingSubmissionDoc struct {
 	UpdatedAt               time.Time  `bson:"updated_at"`
 	SubmittedAt             *time.Time `bson:"submitted_at,omitempty"`
 	StartedAt               *time.Time `bson:"started_at,omitempty"`
+	LeftPage                bool       `bson:"left_page,omitempty"`
+	NoText                  bool       `bson:"no_text,omitempty"`
+	LastSeenAt              *time.Time `bson:"last_seen_at,omitempty"`
 }
 
 type writingVersionDoc struct {
@@ -60,7 +63,8 @@ func toWritingSubmissionDoc(x *literacy.Submission) writingSubmissionDoc {
 		Rewriting: x.Rewriting, FileKeys: nonNil(x.FileKeys), FileTypes: nonNil(x.FileTypes), UploadedBy: x.UploadedBy,
 		Transcription: x.Transcription, TranscriptionConfidence: x.TranscriptionConfidence, TranscriptionModel: x.TranscriptionModel,
 		NeedsReview: x.NeedsReview, CurrentVersionID: x.CurrentVersionID, VersionCount: x.VersionCount, RewriteCount: x.RewriteCount,
-		Late: x.Late, FailureReason: x.FailureReason, CreatedAt: x.CreatedAt, UpdatedAt: x.UpdatedAt, SubmittedAt: x.SubmittedAt, StartedAt: x.StartedAt}
+		Late: x.Late, FailureReason: x.FailureReason, CreatedAt: x.CreatedAt, UpdatedAt: x.UpdatedAt, SubmittedAt: x.SubmittedAt, StartedAt: x.StartedAt,
+		LeftPage: x.LeftPage, NoText: x.NoText, LastSeenAt: x.LastSeenAt}
 }
 
 func fromWritingSubmissionDoc(d writingSubmissionDoc) *literacy.Submission {
@@ -69,7 +73,8 @@ func fromWritingSubmissionDoc(d writingSubmissionDoc) *literacy.Submission {
 		DraftVersion: d.DraftVersion, Rewriting: d.Rewriting, FileKeys: d.FileKeys, FileTypes: d.FileTypes, UploadedBy: d.UploadedBy,
 		Transcription: d.Transcription, TranscriptionConfidence: d.TranscriptionConfidence, TranscriptionModel: d.TranscriptionModel,
 		NeedsReview: d.NeedsReview, CurrentVersionID: d.CurrentVersionID, VersionCount: d.VersionCount, RewriteCount: d.RewriteCount,
-		Late: d.Late, FailureReason: d.FailureReason, CreatedAt: d.CreatedAt.UTC(), UpdatedAt: d.UpdatedAt.UTC(), SubmittedAt: utcPtr(d.SubmittedAt), StartedAt: utcPtr(d.StartedAt)}
+		Late: d.Late, FailureReason: d.FailureReason, CreatedAt: d.CreatedAt.UTC(), UpdatedAt: d.UpdatedAt.UTC(), SubmittedAt: utcPtr(d.SubmittedAt), StartedAt: utcPtr(d.StartedAt),
+		LeftPage: d.LeftPage, NoText: d.NoText, LastSeenAt: utcPtr(d.LastSeenAt)}
 }
 
 // InsertWritingSubmission grava uma produção; uma por aluno e atividade.
@@ -192,6 +197,33 @@ func (r *Repo) ListWritingVersions(ctx context.Context, tenantID, submissionID s
 	out := make([]*literacy.Version, 0, len(docs))
 	for _, d := range docs {
 		out = append(out, fromWritingVersionDoc(d))
+	}
+	return out, nil
+}
+
+// ListIdleDrafts lista, em todas as escolas, rascunhos digitados sem sinal do
+// aluno desde antes de `before` (D-17: entregues por inatividade).
+func (r *Repo) ListIdleDrafts(ctx context.Context, before time.Time) ([]*literacy.Submission, error) {
+	ctx = CrossTenant(ctx, "D-17: entrega por inatividade das redações digitadas, em todas as escolas")
+	filter := bson.M{
+		"status":     string(literacy.SubmissionDraft),
+		"updated_at": bson.M{"$lt": before},
+		"$and": bson.A{
+			bson.M{"$or": bson.A{bson.M{"last_seen_at": bson.M{"$exists": false}}, bson.M{"last_seen_at": bson.M{"$lt": before}}}},
+			bson.M{"$or": bson.A{bson.M{"rewriting": true}, bson.M{"draft_version": bson.M{"$gt": 0}, "input_type": bson.M{"$ne": string(literacy.InputHandwritten)}}}},
+		},
+	}
+	cur, err := r.lit.submissions.Find(ctx, filter)
+	if err != nil {
+		return nil, lessonplan.Internal("falha ao listar rascunhos parados", err)
+	}
+	var docs []writingSubmissionDoc
+	if err := cur.All(ctx, &docs); err != nil {
+		return nil, lessonplan.Internal("falha ao listar rascunhos parados", err)
+	}
+	out := make([]*literacy.Submission, 0, len(docs))
+	for _, d := range docs {
+		out = append(out, fromWritingSubmissionDoc(d))
 	}
 	return out, nil
 }

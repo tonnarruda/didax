@@ -642,7 +642,8 @@ func runWithContext(rootCtx context.Context) error {
 	go runLivePurgeJob(rootCtx, liveSvc, cfg.PurgeInterval, log)
 	go scansSvc.Run(rootCtx)
 	if literacySvc != nil {
-		go literacySvc.Run(rootCtx, log) // fila de correção do Letramento (SPEC-023 JB-06)
+		go literacySvc.Run(rootCtx, log)           // fila de correção do Letramento (SPEC-023 JB-06)
+		go literacySvc.RunIdleDrafts(rootCtx, log) // entrega a redação digitada parada há 10 min (D-17)
 	}
 	go runHandwritingPurgeJob(rootCtx, handwritingStore, cfg.PurgeInterval, log)
 	go runBlobPurgeJob(rootCtx, readingAudioStore, nil, nil, cfg.PurgeInterval, log) // áudio da leitura: 90 dias

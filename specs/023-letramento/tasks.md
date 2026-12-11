@@ -198,6 +198,14 @@ de front, a `frontend/src/`. Estimativas em dias de desenvolvimento.
 - [x] QA no navegador (10/12/2026, API e Mongo locais, IA desligada): 8 casos, dois defeitos achados e corrigidos na rodada (recomendação aceita com a habilidade editada continuava em aberto; barra do critério sumia em 375 px), além de três ajustes de tela (rótulo do menu cortado, chip com a chave técnica, lista de dificuldades duplicada) e do desempate determinístico do "critério mais fraco"
 - [x] D-14 · Tudo dentro do item "Letramento": seções com endereço próprio para os quatro papéis e redirecionamento dos endereços antigos
 - [x] D-15 · Fluência antiga removida (front, back, flag de ambiente); resto mínimo só para a LGPD
+- [x] D-16 · Redação ENEM pelo §7/§12: desempenho por turma (`GET /v1/literacy/enem/classes/{id}/progress`), redações e simulados aplicados, banco de temas completo, "Para fazer" e comparação para o aluno
+- [x] Visão do aluno: envio de foto/PDF (escolha de entrega, câmera e arquivos, miniaturas, fotos enviadas visíveis), listas pela situação do aluno, evolução em abas, leitura com a própria gravação
+- [x] Armazenamento local devolvia "octet-stream" para imagens e a leitura do manuscrito recusava a página (já estava na main)
+- [x] D-17 · Sair da página entrega a redação digitada; entrega por inatividade (10 min)
+- [x] D-18 · Correção por IA é ação do professor ("Corrigir com IA", por aluno e em lote)
+- [x] Fila de correção em "Correções pendentes" (etapas, filtro por atividade, número na aba, "Publicar e abrir a próxima")
+- [x] Mock local da IA (`cmd/mock-anthropic`)
+- [x] D-19 · Correção com IA ou manual, escolhida no "Corrigir"; IA falhou → professor corrige
 - [ ] Conferir se `fluency_attempts` está vazia em produção; se estiver, remover `LegacyReading` e o store `fluency-audio` (D-15)
 - [ ] Recorte da coordenação por turmas (`Scope`) na visão da escola
 - [ ] Medir a visão da escola numa escola grande (D-13) antes de liberar para a rede

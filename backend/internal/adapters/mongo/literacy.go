@@ -82,6 +82,8 @@ func (r *Repo) ensureLiteracyIndexes(ctx context.Context) error {
 		{Keys: bson.D{{Key: "tenant_id", Value: 1}, {Key: "activity_id", Value: 1}, {Key: "student_id", Value: 1}}, Options: options.Index().SetUnique(true)},
 		{Keys: bson.D{{Key: "tenant_id", Value: 1}, {Key: "student_id", Value: 1}, {Key: "updated_at", Value: -1}}},
 		{Keys: bson.D{{Key: "tenant_id", Value: 1}, {Key: "status", Value: 1}}},
+		// D-17: a rotina de rascunhos parados busca, em todas as escolas, os rascunhos antigos.
+		{Keys: bson.D{{Key: "status", Value: 1}, {Key: "updated_at", Value: 1}}, Options: options.Index().SetPartialFilterExpression(bson.M{"status": "draft"})},
 	}); err != nil {
 		return fmt.Errorf("mongo: índices de %s: %w", CollWritingSubmissions, err)
 	}

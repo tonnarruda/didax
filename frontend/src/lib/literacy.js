@@ -274,15 +274,6 @@ export const SUBMISSION_STATUS_LABEL = {
   failed: 'Falha na correção',
 }
 
-/** O que o aluno vê como situação: "corrigida" só depois da publicação. */
-export function studentStatus(sub, hasPublished) {
-  if (!sub) return 'Não iniciada'
-  if (sub.status === 'draft') return sub.rewriting ? 'Reescrevendo' : 'Rascunho'
-  if (sub.status === 'awaiting_validation') return 'Confira a transcrição'
-  if (sub.status === 'completed' && hasPublished) return 'Feedback disponível'
-  return 'Aguardando correção'
-}
-
 /** Séries da trilha ENEM (9º ao 3º EM). */
 export const ENEM_GRADES = ['EF9', 'EM1', 'EM2', 'EM3']
 export const ENEM_RUBRIC_ID = 'rub_didax_enem'

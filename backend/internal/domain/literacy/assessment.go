@@ -98,13 +98,16 @@ type AssessmentResult struct {
 	NeedsAttention   bool
 	AttentionReasons []string
 	TeacherComment   string
-	ReviewStatus     ReviewStatus
-	ReviewedBy       string
-	PublishedAt      *time.Time
-	Revisions        []Revision
-	Model            ModelMetadata
-	CreatedAt        time.Time
-	UpdatedAt        time.Time
+	// Manual marca a correção feita pelo professor, sem IA (D-19). AI fica igual
+	// a Final e ela não entra na concordância professor × IA.
+	Manual       bool
+	ReviewStatus ReviewStatus
+	ReviewedBy   string
+	PublishedAt  *time.Time
+	Revisions    []Revision
+	Model        ModelMetadata
+	CreatedAt    time.Time
+	UpdatedAt    time.Time
 }
 
 // InvalidEvaluation é a resposta da IA que não passou na validação (AV-05).
@@ -201,6 +204,37 @@ func NewAssessment(id string, sub *Submission, v *Version, r *Rubric, ev Evaluat
 	}
 	a.flagAttention(sub)
 	return a, nil
+}
+
+// NewManualAssessment é a correção feita pelo professor sem IA (D-19): mesma
+// rubrica versionada, mesma nota calculada aqui, sem evidências obrigatórias.
+func NewManualAssessment(id string, sub *Submission, v *Version, r *Rubric, ev Evaluation, teacherID string, now time.Time) (*AssessmentResult, error) {
+	a, err := NewAssessment(id, sub, v, r, ev, ModelMetadata{Provider: "professor", Model: "manual", TraceID: teacherID}, now)
+	if err != nil {
+		return nil, err
+	}
+	a.Manual = true
+	a.NeedsAttention, a.AttentionReasons = false, nil
+	return a, nil
+}
+
+// ReplaceManually troca a correção ainda não publicada pela que o professor
+// preencheu sem usar a sugestão da IA (D-19). A resposta original da IA (AI)
+// fica guardada para a rastreabilidade (RN-008); a final passa a ser a dele.
+func (a *AssessmentResult) ReplaceManually(r *Rubric, ev Evaluation, now time.Time) error {
+	if a.ReviewStatus == ReviewPublished {
+		return lessonplan.Conflict("a correção já foi publicada: use a revisão com motivo")
+	}
+	if r.RubricID != a.RubricID || r.Version != a.RubricVersion {
+		return lessonplan.Internal("rubrica diferente da usada na correção", nil)
+	}
+	score, mastery, err := r.Score(ev.chosenLevels())
+	if err != nil {
+		return err
+	}
+	a.Final, a.Score, a.Mastery, a.Manual = cloneEvaluation(ev), score, mastery, true
+	a.NeedsAttention, a.AttentionReasons, a.UpdatedAt = false, nil, now
+	return a.computeEnem(r)
 }
 
 func (a *AssessmentResult) computeEnem(r *Rubric) error {
@@ -410,7 +444,7 @@ type CriterionAgreement struct {
 func Agreement(results []*AssessmentResult) AgreementStats {
 	st := AgreementStats{ByCriterion: map[string]CriterionAgreement{}}
 	for _, r := range results {
-		if r == nil || r.ReviewStatus != ReviewPublished {
+		if r == nil || r.ReviewStatus != ReviewPublished || r.Manual {
 			continue
 		}
 		st.Results++

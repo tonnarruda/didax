@@ -168,10 +168,28 @@ func (s *Service) failJob(ctx context.Context, j *lit.Job, reason string) error 
 		return nil
 	}
 	if sub, err := s.subs.FindWritingSubmission(ctx, j.TenantID, j.SubmissionID); err == nil {
-		sub.MarkStatus(lit.SubmissionFailed, "Não foi possível corrigir automaticamente.", now)
+		sub.MarkStatus(lit.SubmissionFailed, "A IA não conseguiu corrigir esta redação.", now)
 		_ = s.subs.UpdateWritingSubmission(ctx, sub)
+		s.notifyFailed(ctx, sub)
 	}
 	return nil
+}
+
+// notifyFailed pede ao professor que corrija à mão a redação que a IA não
+// conseguiu corrigir (o crédito já foi devolvido).
+func (s *Service) notifyFailed(ctx context.Context, sub *lit.Submission) {
+	if s.notify == nil {
+		return
+	}
+	a, err := s.activities.FindActivity(ctx, sub.TenantID, sub.ActivityID)
+	if err != nil {
+		return
+	}
+	now := s.clock.Now()
+	_, _ = s.notify.AddNotification(ctx, &notification.Notification{TenantID: sub.TenantID, UserID: a.AuthorID,
+		Key: "literacy_failed:" + sub.ID, Kind: notification.KindLiteracyPending, Title: "A IA não conseguiu corrigir uma redação",
+		Body: a.Prompt.Title + " · " + sub.StudentName, Reason: "Corrija manualmente em Correções pendentes. O crédito foi devolvido.",
+		Link: "/letramento/producao-textual?aba=pendentes", CreatedAt: now, UpdatedAt: now})
 }
 
 func truncate(s string, n int) string {
@@ -316,6 +334,17 @@ func (s *Service) RetrySubmission(ctx context.Context, actor lessonplan.Actor, i
 		return nil, lessonplan.Conflict("só produção com falha volta para a fila")
 	}
 	j, err := s.jobs.LatestLiteracyJob(ctx, actor.TenantID, sub.ID)
+	if lessonplan.CodeOf(err) == lessonplan.CodeNotFound {
+		// Falha sem tarefa (dado antigo ou importado): começa uma correção nova.
+		sub.MarkStatus(lit.SubmissionSubmitted, "", s.clock.Now())
+		if err := s.subs.UpdateWritingSubmission(ctx, sub); err != nil {
+			return nil, err
+		}
+		if _, err := s.CorrectWithAI(ctx, actor, []string{sub.ID}); err != nil {
+			return nil, err
+		}
+		return s.subs.FindWritingSubmission(ctx, actor.TenantID, sub.ID)
+	}
 	if err != nil {
 		return nil, err
 	}

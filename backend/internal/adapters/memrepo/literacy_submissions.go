@@ -4,6 +4,7 @@ import (
 	"context"
 	"slices"
 	"sort"
+	"time"
 
 	"github.com/tonnarruda/didax/backend/internal/domain/lessonplan"
 	"github.com/tonnarruda/didax/backend/internal/domain/literacy"
@@ -22,7 +23,26 @@ func cloneWritingSubmission(x *literacy.Submission) *literacy.Submission {
 		t := *x.StartedAt
 		out.StartedAt = &t
 	}
+	if x.LastSeenAt != nil {
+		t := *x.LastSeenAt
+		out.LastSeenAt = &t
+	}
 	return &out
+}
+
+// ListIdleDrafts lista rascunhos digitados sem sinal do aluno desde antes de `before`.
+func (r *Repo) ListIdleDrafts(_ context.Context, before time.Time) ([]*literacy.Submission, error) {
+	s := r.lit()
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	out := []*literacy.Submission{}
+	for _, x := range s.submissions {
+		if x.Typed() && x.IdleSince().Before(before) {
+			out = append(out, cloneWritingSubmission(x))
+		}
+	}
+	sort.Slice(out, func(i, j int) bool { return out[i].ID < out[j].ID })
+	return out, nil
 }
 
 // InsertWritingSubmission grava uma produção; uma por aluno e atividade.

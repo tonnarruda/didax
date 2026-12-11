@@ -99,13 +99,6 @@ test('highlightEvidence acha a citação ignorando caixa e aspas', async () => {
   assert.equal(parts.map((p) => p.text).join(''), 'Ele gostava de “pescar” com o avô.')
 })
 
-test('studentStatus esconde a correção não publicada', async () => {
-  const { studentStatus } = await import('./literacy.js')
-  assert.equal(studentStatus({ status: 'completed' }, false), 'Aguardando correção')
-  assert.equal(studentStatus({ status: 'completed' }, true), 'Feedback disponível')
-  assert.equal(studentStatus({ status: 'draft', rewriting: true }, true), 'Reescrevendo')
-})
-
 test('cronômetro do simulado', async () => {
   const { remainingLabel, simuladoDeadline } = await import('./literacy.js')
   assert.equal(remainingLabel(3_600_000 + 90_000, 0), '01:01:30')

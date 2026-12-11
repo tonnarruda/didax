@@ -1,0 +1,142 @@
+import { useCallback, useEffect, useState } from 'react'
+import { Link, useNavigate, useParams } from 'react-router-dom'
+
+import * as api from '../api/literacy.js'
+import '../components/literacy/Literacy.css'
+import { PanelError, PanelLoading } from '../components/PanelState.jsx'
+import TranscriptionCheck from '../components/literacy/TranscriptionCheck.jsx'
+import { Banner } from '../components/ui.jsx'
+import { useDocumentTitle } from '../hooks/useDocumentTitle.js'
+import { useRole } from '../hooks/useRole.jsx'
+import './ModulePages.css'
+
+const POLL_MS = 3000
+
+/**
+ * "Corrigir com IA" de um aluno (D-18): enquanto a IA corrige, espera aqui; quando
+ * a correção fica pronta, abre o resultado para o professor aprovar ou ajustar.
+ * Foto difícil de ler: confere a leitura aqui mesmo. Falhou: tentar de novo ou
+ * corrigir manualmente.
+ */
+export default function CorrectionWaitPage() {
+  const { submissionId } = useParams()
+  const { href } = useRole()
+  const navigate = useNavigate()
+  const [view, setView] = useState(null)
+  const [error, setError] = useState(null)
+  const [failure, setFailure] = useState('')
+  const base = '/letramento/producao-textual/correcoes'
+  const queueHref = href('/letramento/producao-textual?aba=pendentes')
+
+  const load = useCallback(async () => {
+    try {
+      const v = await api.getSubmission(submissionId)
+      const ready = (v.results ?? []).find((r) => r.version_id === v.submission.current_version_id && r.review_status === 'pending_review')
+      if (ready) {
+        navigate(href(`${base}/${ready.id}`), { replace: true })
+        return
+      }
+      setView(v)
+    } catch (err) {
+      setError(err)
+    }
+  }, [submissionId, navigate, href])
+
+  useEffect(() => {
+    load()
+  }, [load])
+  const status = view?.submission?.status
+  const noCredits = status === 'submitted' && view?.submission?.job_status === 'waiting_credits'
+  const working = !noCredits && (status === 'submitted' || status === 'processing' || status === 'evaluating')
+  // Sem crédito de IA: não fica esperando, abre a correção manual (D-19).
+  useEffect(() => {
+    if (noCredits) navigate(href(`${base}/manual/${submissionId}?motivo=sem-credito`), { replace: true })
+  }, [noCredits, navigate, href, submissionId])
+  useEffect(() => {
+    if (!working) return undefined
+    const t = setInterval(load, POLL_MS)
+    return () => clearInterval(t)
+  }, [working, load])
+  useDocumentTitle(view ? `Correção · ${view.submission.student_name}` : 'Correção')
+
+  if (error) return <PanelError error={error} onRetry={load} />
+  if (!view) return <PanelLoading rows={4} label="Abrindo a correção…" />
+  const s = view.submission
+  const retry = async () => {
+    setFailure('')
+    try {
+      await api.retrySubmission(s.id)
+      await load()
+    } catch (err) {
+      setFailure(err.userMessage || err.message)
+    }
+  }
+
+  return (
+    <div className="module-page">
+      <p className="lit-back">
+        <Link to={queueHref}>← Correções pendentes</Link>
+      </p>
+      <header className="page-head">
+        <div>
+          <h1 className="page-head__title">{s.student_name || 'Aluno'}</h1>
+          <p className="page-head__subtitle">{view.activity?.prompt?.title}</p>
+        </div>
+      </header>
+      {failure && (
+        <Banner tone="error" onClose={() => setFailure('')}>
+          {failure}
+        </Banner>
+      )}
+      {working && (
+        <section className="cq-wait" aria-live="polite">
+          <span className="spinner" aria-hidden="true" />
+          <div>
+            <strong>{status === 'processing' ? 'A IA está lendo as fotos da redação…' : 'A IA está corrigindo a redação…'}</strong>
+            <p className="lit-muted">Pode levar alguns segundos. O resultado abre aqui sozinho, para você aprovar ou ajustar.</p>
+          </div>
+        </section>
+      )}
+      {status === 'awaiting_validation' && (
+        <section className="cq-step-box" aria-label="Conferir a leitura da foto">
+          <h2 className="lit-h3">Antes da correção, confira a leitura da foto</h2>
+          <p className="lit-muted">A IA leu esta letra com pouca confiança. Corrija só o que ela leu errado; os erros do aluno ficam como estão.</p>
+          <TranscriptionCheck submission={s} onDone={load} />
+        </section>
+      )}
+      {status === 'failed' && (
+        <section className="cq-step-box">
+          <h2 className="lit-h3">A IA não conseguiu corrigir esta redação</h2>
+          <p className="lit-muted">Corrija você mesmo pela rubrica. O crédito de IA já foi devolvido.</p>
+          <div className="lit-actions lit-actions--tight">
+            <Link className="btn btn--primary" to={href(`${base}/manual/${s.id}`)}>
+              Corrigir manualmente
+            </Link>
+            <button type="button" className="btn btn--ghost" onClick={retry}>
+              Tentar de novo com IA
+            </button>
+          </div>
+        </section>
+      )}
+      {noCredits && (
+        <section className="cq-step-box">
+          <h2 className="lit-h3">Sem créditos de IA</h2>
+          <p className="lit-muted">A correção da IA está parada até haver crédito, e continua sozinha quando houver. Se não quiser esperar, corrija você mesmo.</p>
+          <div className="lit-actions lit-actions--tight">
+            <Link className="btn btn--primary" to={href(`${base}/manual/${s.id}`)}>
+              Corrigir manualmente
+            </Link>
+          </div>
+        </section>
+      )}
+      {!working && !noCredits && !['awaiting_validation', 'failed'].includes(status) && (
+        <section className="cq-step-box">
+          <p>Esta redação não está esperando correção.</p>
+          <Link className="btn btn--ghost" to={queueHref}>
+            Voltar às correções pendentes
+          </Link>
+        </section>
+      )}
+    </div>
+  )
+}
