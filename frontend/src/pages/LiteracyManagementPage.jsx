@@ -3,6 +3,7 @@ import { Link, useSearchParams } from 'react-router-dom'
 
 import * as api from '../api/literacy.js'
 import '../components/literacy/Literacy.css'
+import { ModuleHead } from '../components/literacy/LetramentoLayout.jsx'
 import { PanelError, PanelLoading } from '../components/PanelState.jsx'
 import { TabPanel, Tabs } from '../components/Tabs.jsx'
 import { Chip, FilterSelect } from '../components/ui.jsx'
@@ -94,12 +95,7 @@ export default function LiteracyManagementPage() {
 
   return (
     <div className="module-page">
-      <header className="page-head">
-        <div>
-          <h1 className="page-head__title">Visão geral</h1>
-          <p className="page-head__subtitle">Letramento {scopeLabel}, calculado com as avaliações publicadas.</p>
-        </div>
-      </header>
+      <ModuleHead manager scope={scopeLabel} />
 
       <div className="pl-tools">
         <div className="pl-filters">

@@ -16,7 +16,7 @@ export default function ReadingHomePage() {
     <div className="module-page">
       <header className="page-head">
         <div>
-          <h1 className="page-head__title">{isStudent ? 'Minhas leituras' : 'Fluência Leitora'}</h1>
+          <h2 className="lit-section-title">{isStudent ? 'Minhas leituras' : 'Fluência Leitora'}</h2>
           <p className="page-head__subtitle">
             {isStudent
               ? 'Grave a leitura dos textos que o professor propõe e veja o resultado quando ele publicar.'

@@ -46,7 +46,7 @@ export default function LiteracyProgressPage() {
     <div className="module-page">
       <header className="page-head">
         <div>
-          <h1 className="page-head__title">Evolução dos estudantes</h1>
+          <h2 className="lit-section-title">Evolução dos estudantes</h2>
           <p className="page-head__subtitle">Indicadores de leitura, escrita e redação por turma, calculados com as avaliações publicadas.</p>
         </div>
       </header>

@@ -42,7 +42,7 @@ export default function WritingHomePage() {
     <div className="module-page">
       <header className="page-head">
         <div>
-          <h1 className="page-head__title">{isStudent ? 'Minhas redações' : 'Produção Textual'}</h1>
+          <h2 className="lit-section-title">{isStudent ? 'Minhas redações' : 'Produção Textual'}</h2>
           <p className="page-head__subtitle">
             {isStudent
               ? 'Escreva as redações que o professor propõe e acompanhe o feedback de cada uma.'

@@ -74,7 +74,7 @@ function StaffEnem() {
     <div className="module-page">
       <header className="page-head">
         <div>
-          <h1 className="page-head__title">Redação ENEM</h1>
+          <h2 className="lit-section-title">Redação ENEM</h2>
           <p className="page-head__subtitle">Do 9º ano ao 3º ano do Ensino Médio, pelas cinco competências da matriz.</p>
         </div>
       </header>

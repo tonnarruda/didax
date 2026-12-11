@@ -3,6 +3,7 @@ import { Link, Navigate, NavLink, Outlet, useLocation } from 'react-router-dom'
 
 import { useRole } from '../../hooks/useRole.jsx'
 import { legacyLetramentoPath } from '../../lib/letramento.js'
+import '../../pages/PlansListPage.css'
 import './Literacy.css'
 
 const STAFF_SECTIONS = [
@@ -65,12 +66,16 @@ export default function LetramentoLayout() {
       </div>
     )
   }
+  const sections = letramentoSections(isStudent, false)
+  // Na tela principal de cada seção o título é o do módulo, como em Turmas e
+  // Avaliações; nas telas de detalhe vale o título da própria tela.
+  const atSection = sections.some((s) => pathname === href(`/letramento/${s.to}`))
   return (
     <div className="lit-module">
+      {atSection && <ModuleHead isStudent={isStudent} />}
       <nav className="lit-sections" aria-label="Seções do Letramento">
-        <span className="lit-sections__module">Letramento</span>
         <ul ref={listRef} className="lit-sections__list">
-          {letramentoSections(isStudent, isCoordinator || isDirector).map((s) => (
+          {sections.map((s) => (
             <li key={s.to}>
               <NavLink to={href(`/letramento/${s.to}`)} className={({ isActive }) => `lit-sections__link${isActive ? ' lit-sections__link--active' : ''}`}>
                 {s.label}
@@ -80,6 +85,23 @@ export default function LetramentoLayout() {
         </ul>
       </nav>
       <Outlet />
+    </div>
+  )
+}
+
+/** Título do módulo, no padrão das outras telas (pl-head). */
+export function ModuleHead({ isStudent = false, manager = false, scope = 'da escola' }) {
+  const sub = manager
+    ? `Visão geral ${scope}, calculada com as avaliações publicadas.`
+    : isStudent
+      ? 'Suas redações, suas leituras e a preparação para o ENEM.'
+      : 'Produção textual, fluência leitora e redação ENEM, com a evolução de cada turma.'
+  return (
+    <div className="pl-head">
+      <div className="pl-head__text">
+        <h1 className="pl-head__title">Letramento</h1>
+        <p className="pl-head__sub">{sub}</p>
+      </div>
     </div>
   )
 }
