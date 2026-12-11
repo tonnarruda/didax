@@ -18,9 +18,10 @@ import (
 	"github.com/tonnarruda/didax/backend/internal/adapters/ai"
 	"github.com/tonnarruda/didax/backend/internal/adapters/analytics"
 	"github.com/tonnarruda/didax/backend/internal/adapters/bncc"
-	"github.com/tonnarruda/didax/backend/internal/adapters/fluencykit"
+	"github.com/tonnarruda/didax/backend/internal/adapters/localstore"
 	mongoadapter "github.com/tonnarruda/didax/backend/internal/adapters/mongo"
 	"github.com/tonnarruda/didax/backend/internal/adapters/objectstore"
+	"github.com/tonnarruda/didax/backend/internal/adapters/stt"
 	"github.com/tonnarruda/didax/backend/internal/app/aichat"
 	appanalytics "github.com/tonnarruda/didax/backend/internal/app/analytics"
 	"github.com/tonnarruda/didax/backend/internal/app/assessments"
@@ -30,7 +31,6 @@ import (
 	"github.com/tonnarruda/didax/backend/internal/app/classes"
 	"github.com/tonnarruda/didax/backend/internal/app/corrections"
 	appcredits "github.com/tonnarruda/didax/backend/internal/app/credits"
-	appfluency "github.com/tonnarruda/didax/backend/internal/app/fluency"
 	"github.com/tonnarruda/didax/backend/internal/app/gradebook"
 	appguardians "github.com/tonnarruda/didax/backend/internal/app/guardians"
 	"github.com/tonnarruda/didax/backend/internal/app/home"
@@ -38,6 +38,7 @@ import (
 	appinterventions "github.com/tonnarruda/didax/backend/internal/app/interventions"
 	appletramento "github.com/tonnarruda/didax/backend/internal/app/letramento"
 	"github.com/tonnarruda/didax/backend/internal/app/library"
+	appliteracy "github.com/tonnarruda/didax/backend/internal/app/literacy"
 	applive "github.com/tonnarruda/didax/backend/internal/app/live"
 	"github.com/tonnarruda/didax/backend/internal/app/materials"
 	"github.com/tonnarruda/didax/backend/internal/app/notifications"
@@ -56,6 +57,7 @@ import (
 	domainid "github.com/tonnarruda/didax/backend/internal/domain/identity"
 	"github.com/tonnarruda/didax/backend/internal/domain/lessonplan"
 	"github.com/tonnarruda/didax/backend/internal/domain/school"
+	"github.com/tonnarruda/didax/backend/internal/domain/usage"
 	"github.com/tonnarruda/didax/backend/internal/httpapi"
 	"github.com/tonnarruda/didax/backend/internal/pkg/blobcrypt"
 	"github.com/tonnarruda/didax/backend/internal/pkg/edjwt"
@@ -308,15 +310,12 @@ func runWithContext(rootCtx context.Context) error {
 	// B6: as preferências de notificação do usuário passam a valer.
 	notificationsSvc := notifications.New(calendarSvc, correctionRepo, repo, clock).WithPreferences(settingsSvc)
 
-	fluencyRepo, ok := repo.(ports.FluencyRepository)
-	if !ok {
-		return fmt.Errorf("repositório sem suporte a fluência")
-	}
-	audioStore, err := newBlobStore(cfg, "fluency-audio", "data/fluency-audio")
+	// Áudios da Fluência antiga (removida): o store fica só para a exclusão LGPD
+	// apagar os arquivos de um aluno e para a purga de 90 dias, que o esvazia.
+	legacyAudioStore, err := newBlobStore(cfg, "fluency-audio", "data/fluency-audio")
 	if err != nil {
-		return fmt.Errorf("storage de áudio de fluência: %w", err)
+		return fmt.Errorf("storage de áudio antigo: %w", err)
 	}
-	fluencySvc := appfluency.New(fluencyRepo, classRepo, audioStore, fluencykit.FakeSTT{}, fluencykit.FakeAI{}, clock, ids)
 
 	userDir, ok := repo.(ports.UserDirectory)
 	if !ok {
@@ -349,7 +348,57 @@ func runWithContext(rootCtx context.Context) error {
 	if historySvc != nil {
 		letramentoSvc.WithAudit(historySvc)
 	}
-	fluencySvc.WithLetramento(letramentoSvc)
+	// Letramento · Produção Textual (SPEC-023). As rubricas DIDAX são semeadas
+	// na subida (idempotente); falha na semeadura não derruba a API.
+	var literacySvc *appliteracy.Service
+	// Fotos das redações manuscritas (SPEC-023 MS-02), cifradas como as outras.
+	handwritingStore, err := newBlobStore(cfg, "literacy-handwriting", "data/literacy-handwriting")
+	if err != nil {
+		return fmt.Errorf("storage de manuscritos do Letramento: %w", err)
+	}
+	// Áudio da Fluência Leitora nova (SPEC-023 Fase 3), apagado em 90 dias.
+	readingAudioStore, err := newBlobStore(cfg, "literacy-reading-audio", "data/literacy-reading-audio")
+	if err != nil {
+		return fmt.Errorf("storage de áudio de leitura do Letramento: %w", err)
+	}
+	// Reconhecimento de fala (D-12): só com STT_API_KEY. Sem ele, o professor
+	// conta a leitura ouvindo a gravação.
+	var speech ports.SpeechRecognitionProvider
+	if cfg.STTAPIKey != "" {
+		speech = stt.NewOpenAICompatible(cfg.STTBaseURL, cfg.STTAPIKey, cfg.STTModel)
+	}
+	literacyAI, ok := contentAI.(ports.LiteracyAI)
+	if !ok {
+		return fmt.Errorf("provedor de IA sem suporte ao Letramento")
+	}
+	var litCatalog ports.SkillCatalog
+	if bnccCatalog != nil && bnccCatalog.Len() > 0 {
+		litCatalog = bnccCatalog
+	}
+	if litRepo, ok := repo.(interface {
+		ports.LiteracyRubricRepository
+		ports.LiteracyPromptRepository
+		ports.LiteracyActivityRepository
+		ports.LiteracySubmissionRepository
+		ports.LiteracyJobRepository
+		ports.LiteracyResultRepository
+		ports.LiteracyTopicRepository
+		ports.LiteracyReadingRepository
+		ports.LiteracyInterventionRepository
+	}); ok {
+		litNotify, _ := repo.(ports.NotificationStore)
+		var litAudit ports.AuditRecorder
+		if historySvc != nil {
+			litAudit = historySvc
+		}
+		literacySvc = appliteracy.New(appliteracy.Deps{Rubrics: litRepo, Prompts: litRepo, Activities: litRepo, Classes: classRepo,
+			Notifications: litNotify, Submissions: litRepo, Jobs: litRepo, Results: litRepo, Audit: litAudit, Blobs: handwritingStore, Topics: litRepo,
+			Reading: litRepo, Speech: speech, ReadingAudio: readingAudioStore, Interventions: litRepo,
+			AI: literacyAI, Catalog: litCatalog, Clock: clock})
+		if err := literacySvc.SeedDefaults(rootCtx); err != nil {
+			log.Error("letramento: semear rubricas DIDAX", "erro", err)
+		}
+	}
 	// Módulos por escola (SPEC-022 MD-04): escola anterior ganha todos os
 	// módulos gravados. Falha não derruba a API: lista ausente já vale "todos".
 	if bf, ok := repo.(ports.SchoolModulesBackfill); ok {
@@ -370,6 +419,9 @@ func runWithContext(rootCtx context.Context) error {
 		return fmt.Errorf("repositório sem suporte a créditos de IA")
 	}
 	creditsSvc := appcredits.New(schoolRepo, teacherDir, creditStore, clock, ids, log).WithUsers(userDir)
+	if literacySvc != nil {
+		literacySvc.WithCredits(literacyCredits{svc: creditsSvc})
+	}
 	// Nome de exibição das configurações (o professor escolhe como aparece).
 	displayNames, _ := repo.(ports.DisplayNameDirectory)
 	if displayNames != nil {
@@ -478,11 +530,12 @@ func runWithContext(rootCtx context.Context) error {
 			Operators: operators, Audit: auditLog, Sessions: sessionStore,
 			Usage: usageReader(repo), Expiring: expiringInvites(repo), AIContent: aiContentReader(repo),
 			Modules: modulesWriter, ModuleCounts: moduleCounter, LiveSessions: liveSvc,
-			Notifications: notificationStore,
-			FairUse:       fairUseSettings(repo),
-			Proposals:     proposalStore(repo),
-			Letramento:    letramentoSvc,
-			Credits:       creditsSvc, Topups: anthropicTopups(repo),
+			Notifications:   notificationStore,
+			FairUse:         fairUseSettings(repo),
+			Proposals:       proposalStore(repo),
+			Letramento:      letramentoSvc,
+			LiteracyResults: literacyResults(repo),
+			Credits:         creditsSvc, Topups: anthropicTopups(repo),
 			Auth: &backoffice.OperatorAuth{
 				Signer: appidentity.NewSigner(priv, cfg.JWTIssuer, backoffice.OperatorAudience, backoffice.OperatorTokenTTL, clock, ids),
 				Public: pub,
@@ -508,9 +561,12 @@ func runWithContext(rootCtx context.Context) error {
 	// Direitos do titular sobre dados de alunos (F4-03).
 	var privacySvc *appprivacy.Service
 	if ps, ok := repo.(ports.PrivacyStore); ok {
-		privacySvc = appprivacy.New(ps, assessmentRepo, scanStore, audioStore, clock)
+		privacySvc = appprivacy.New(ps, assessmentRepo, scanStore, legacyAudioStore, clock)
 		if historySvc != nil {
 			privacySvc.WithAudit(historySvc)
+		}
+		if literacySvc != nil {
+			privacySvc.WithLiteracy(literacySvc) // produções do Letramento na exportação (SPEC-023 OB-04)
 		}
 	}
 	// Intervenção pedagógica (F2-08), que a recuperação (F2-07) abre.
@@ -546,7 +602,7 @@ func runWithContext(rootCtx context.Context) error {
 		Plans: svc, Classes: classesSvc, Settings: settingsSvc, Calendar: calendarSvc,
 		SchoolGate: httpapi.NewSchoolGate(schoolRepo, clock), // SPEC-022 MD-10
 		Questions:  questionsSvc, Assessments: assessmentsSvc,
-		Materials: materialsSvc, Corrections: correctionsSvc, Fluency: fluencySvc, Letramento: letramentoSvc,
+		Materials: materialsSvc, Corrections: correctionsSvc, Letramento: letramentoSvc, Literacy: literacySvc,
 		Quizzes: quizzesSvc, Live: liveSvc, Scans: scansSvc,
 		Reports: reportsSvc, Library: librarySvc, AIChat: aichatSvc,
 		Home: homeSvc, Notifications: notificationsSvc, Identity: idsvc,
@@ -560,7 +616,6 @@ func runWithContext(rootCtx context.Context) error {
 	if st, ok := repo.(ports.IdempotencyStore); ok {
 		apiHandler.SetIdempotencyStore(st)
 	}
-	apiHandler.SetFluencyEnabled(cfg.FluencyEnabled)
 	apiHandler.SetAISchoolQuota(cfg.AISchoolQuota, cfg.AISchoolQuotaWindow)
 	apiHandler.SetLiveJoinRateLimit(cfg.LiveJoinPerMinute, cfg.LiveJoinMissesPerMinute)
 	proxies, err := httpapi.ParseTrustedProxies(cfg.TrustedProxies)
@@ -583,9 +638,15 @@ func runWithContext(rootCtx context.Context) error {
 	}
 
 	go runPurgeJob(rootCtx, svc, cfg.PurgeInterval, log)
-	go runBlobPurgeJob(rootCtx, audioStore, scanStore, fluencySvc, correctionsSvc, cfg.PurgeInterval, log)
+	go runBlobPurgeJob(rootCtx, legacyAudioStore, scanStore, correctionsSvc, cfg.PurgeInterval, log)
 	go runLivePurgeJob(rootCtx, liveSvc, cfg.PurgeInterval, log)
 	go scansSvc.Run(rootCtx)
+	if literacySvc != nil {
+		go literacySvc.Run(rootCtx, log)           // fila de correção do Letramento (SPEC-023 JB-06)
+		go literacySvc.RunIdleDrafts(rootCtx, log) // entrega a redação digitada parada há 10 min (D-17)
+	}
+	go runHandwritingPurgeJob(rootCtx, handwritingStore, cfg.PurgeInterval, log)
+	go runBlobPurgeJob(rootCtx, readingAudioStore, nil, nil, cfg.PurgeInterval, log) // áudio da leitura: 90 dias
 
 	errCh := make(chan error, 1)
 	go func() {
@@ -822,7 +883,7 @@ func runLivePurgeJob(ctx context.Context, svc *applive.Service, interval time.Du
 	}
 }
 
-const fluencyAudioRetention = 90 * 24 * time.Hour
+const audioRetention = 90 * 24 * time.Hour
 
 func buildScans(ctx context.Context, cfg config.Config, repo ports.Repository, assessments ports.AssessmentRepository, classes ports.ClassRepository,
 	store ports.BlobStorage, committer appscans.Committer, clock sys.Clock, ids sys.IDGen, log *slog.Logger) (*appscans.Service, error) {
@@ -878,7 +939,7 @@ type purgeableStore interface {
 // local, que o Render apaga a cada deploy.
 func newBlobStore(cfg config.Config, prefix, localDir string) (purgeableStore, error) {
 	if !cfg.UseObjectStorage() {
-		return fluencykit.NewLocalStorage(localDir)
+		return localstore.NewLocalStorage(localDir)
 	}
 	key, err := blobcrypt.ParseKeyHex(cfg.BlobEncryptionKey)
 	if err != nil {
@@ -896,7 +957,7 @@ func newBlobStore(cfg config.Config, prefix, localDir string) (purgeableStore, e
 }
 
 // runBlobPurgeJob aplica retenção de áudio (90 dias) e de scans (anos letivos anteriores).
-func runBlobPurgeJob(ctx context.Context, audio, scans purgeableStore, fluencySvc *appfluency.Service, correctionsSvc *corrections.Service, interval time.Duration, log *slog.Logger) {
+func runBlobPurgeJob(ctx context.Context, audio, scans purgeableStore, correctionsSvc *corrections.Service, interval time.Duration, log *slog.Logger) {
 	if audio == nil && scans == nil {
 		return
 	}
@@ -910,16 +971,11 @@ func runBlobPurgeJob(ctx context.Context, audio, scans purgeableStore, fluencySv
 		case <-ticker.C:
 			runCtx, cancel := context.WithTimeout(ctx, interval)
 			if audio != nil {
-				keys, err := audio.PurgeOlderThan(runCtx, fluencyAudioRetention)
+				keys, err := audio.PurgeOlderThan(runCtx, audioRetention)
 				if err != nil {
-					log.Error("purga de áudio de fluência falhou", slog.String("error", err.Error()))
+					log.Error("purga de áudio falhou", slog.String("error", err.Error()))
 				} else if len(keys) > 0 {
-					log.Info("áudios de fluência purgados", slog.Int("count", len(keys)))
-					if fluencySvc != nil {
-						if _, err := fluencySvc.ClearAudioKeys(runCtx, keys); err != nil {
-							log.Error("limpeza de metadado de áudio falhou", slog.String("error", err.Error()))
-						}
-					}
+					log.Info("áudios purgados", slog.Int("count", len(keys)))
 				}
 			}
 			if scans != nil {
@@ -951,4 +1007,57 @@ func proposalStore(repo ports.Repository) ports.ProposalStore {
 func fairUseSettings(repo ports.Repository) ports.FairUseSettings {
 	f, _ := repo.(ports.FairUseSettings)
 	return f
+}
+
+// literacyCredits liga a cobrança da correção do Letramento aos créditos da
+// escola (SPEC-018). Reserve com a mesma chave devolve a reserva já feita, e
+// é ela que a devolução usa.
+type literacyCredits struct{ svc *appcredits.Service }
+
+func (l literacyCredits) Charge(ctx context.Context, tenantID, userID string, feature usage.Feature, key string) error {
+	_, err := l.svc.Reserve(ctx, appcredits.ReserveInput{TenantID: tenantID, UserID: userID, Feature: feature, Key: key})
+	return err
+}
+
+func (l literacyCredits) Refund(ctx context.Context, tenantID, userID string, feature usage.Feature, key string) error {
+	res, err := l.svc.Reserve(ctx, appcredits.ReserveInput{TenantID: tenantID, UserID: userID, Feature: feature, Key: key})
+	if err != nil || res.Credits < 1 {
+		return err
+	}
+	return l.svc.Refund(ctx, res, res.Credits, "")
+}
+
+// runHandwritingPurgeJob apaga as fotos das redações manuscritas no fim do ano
+// letivo seguinte ao do envio (SPEC-023 OB-04): em 2027, saem as de antes de
+// 2026. Textos, versões e correções ficam: são o histórico do aluno. A
+// política final depende do aval jurídico (D3 do tasks.md).
+func runHandwritingPurgeJob(ctx context.Context, store purgeableStore, interval time.Duration, log *slog.Logger) {
+	if store == nil {
+		return
+	}
+	ticker := time.NewTicker(interval)
+	defer ticker.Stop()
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-ticker.C:
+			runCtx, cancel := context.WithTimeout(ctx, interval)
+			cutoff := time.Date(time.Now().UTC().Year()-1, 1, 1, 0, 0, 0, 0, time.UTC)
+			keys, err := store.PurgeBefore(runCtx, cutoff)
+			if err != nil {
+				log.Error("purga de manuscritos do Letramento falhou", slog.String("error", err.Error()))
+			} else if len(keys) > 0 {
+				log.Info("manuscritos do Letramento purgados", slog.Int("count", len(keys)))
+			}
+			cancel()
+		}
+	}
+}
+
+// literacyResults devolve o repositório de correções do Letramento, se o
+// adaptador tiver (concordância professor × IA no backoffice, SPEC-023 OB-03).
+func literacyResults(repo any) ports.LiteracyResultRepository {
+	r, _ := repo.(ports.LiteracyResultRepository)
+	return r
 }

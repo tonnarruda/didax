@@ -7,15 +7,15 @@ import "github.com/tonnarruda/didax/backend/internal/domain/school"
 // MODULE_FEATURES): ao mudar um, mude o outro.
 var (
 	coreFeatures = []string{
-		"Planos de aula com IA, alinhados à BNCC",
+		"Planos de aula com IA alinhados à BNCC",
 		"Avaliações e banco de questões",
-		"Correção automática, por foto e com IA",
+		"Correção automática por foto e IA",
 		"Turmas, notas e relatórios",
-		"Tuco, o assistente de IA",
+		"Tuco, assistente de IA",
 		"Calendário escolar",
 	}
 	moduleFeatures = map[school.Module][]string{
-		school.ModuleEngajamento: {"Materiais e slides com IA", "Quiz ao vivo com telão", "Diagnóstico por habilidade BNCC e intervenções"},
+		school.ModuleEngajamento: {"Materiais e slides com IA", "Quiz ao vivo com telão", "Diagnóstico por habilidade BNCC", "Intervenções pedagógicas"},
 		school.ModuleFamilia:     {"Portal dos responsáveis"},
 		school.ModuleVidaEscolar: {"Frequência e chamada", "Boletim e fechamento de bimestre"},
 		// Do Letramento, só a fluência existe hoje: a proposta não promete o resto.

@@ -11,7 +11,7 @@ import (
 	"time"
 
 	"github.com/tonnarruda/didax/backend/internal/adapters/ai"
-	"github.com/tonnarruda/didax/backend/internal/adapters/fluencykit"
+	"github.com/tonnarruda/didax/backend/internal/adapters/localstore"
 	"github.com/tonnarruda/didax/backend/internal/adapters/memrepo"
 	"github.com/tonnarruda/didax/backend/internal/app/assessments"
 	"github.com/tonnarruda/didax/backend/internal/app/classes"
@@ -28,7 +28,7 @@ func newImportSvc(t *testing.T) (*corrections.Service, *memrepo.Repo, lessonplan
 	t.Helper()
 	t.Setenv("BLOB_ENCRYPTION_KEY", "")
 	repo := memrepo.New()
-	store, err := fluencykit.NewLocalStorage(t.TempDir())
+	store, err := localstore.NewLocalStorage(t.TempDir())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -219,7 +219,7 @@ func TestImportScansScoresObjectivesByAnswerKey(t *testing.T) {
 	}
 	for _, tc := range cases {
 		repo := memrepo.New()
-		store, err := fluencykit.NewLocalStorage(t.TempDir())
+		store, err := localstore.NewLocalStorage(t.TempDir())
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -288,7 +288,7 @@ func TestImportScansDeletesScanWhenAIFails(t *testing.T) {
 	// disco quando a correção falhava; cada nova tentativa gravava outro.
 	repo := memrepo.New()
 	dir := t.TempDir()
-	store, err := fluencykit.NewLocalStorage(dir)
+	store, err := localstore.NewLocalStorage(dir)
 	if err != nil {
 		t.Fatal(err)
 	}

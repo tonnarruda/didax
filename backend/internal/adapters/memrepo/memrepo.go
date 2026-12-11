@@ -25,7 +25,6 @@ import (
 	"github.com/tonnarruda/didax/backend/internal/domain/classroom"
 	"github.com/tonnarruda/didax/backend/internal/domain/correction"
 	"github.com/tonnarruda/didax/backend/internal/domain/credits"
-	"github.com/tonnarruda/didax/backend/internal/domain/fluency"
 	"github.com/tonnarruda/didax/backend/internal/domain/identity"
 	"github.com/tonnarruda/didax/backend/internal/domain/intervention"
 	"github.com/tonnarruda/didax/backend/internal/domain/lessonplan"
@@ -40,7 +39,10 @@ import (
 
 // Repo é o repositório em memória. Seguro para uso concorrente.
 type Repo struct {
-	mu sync.RWMutex
+	// Letramento (SPEC-023), criado na primeira chamada.
+	litOnce  sync.Once
+	litStore *literacyStore
+	mu       sync.RWMutex
 	// schoolAudit é o histórico de alterações da escola (F0-06).
 	schoolAuditMu sync.Mutex
 	schoolAudit   []audit.Entry
@@ -63,8 +65,6 @@ type Repo struct {
 	submissions       map[string]*correction.Submission
 	observations      map[string]*observation.Observation
 	interventions     map[string]*intervention.Intervention
-	fluencyTasks      map[string]*fluency.Task
-	fluencyAttempts   map[string]*fluency.Attempt
 	quizzes           *quizMem
 	live              *liveMem
 	scans             *scanMem
@@ -122,8 +122,6 @@ func New() *Repo {
 		submissions:       map[string]*correction.Submission{},
 		observations:      map[string]*observation.Observation{},
 		interventions:     map[string]*intervention.Intervention{},
-		fluencyTasks:      map[string]*fluency.Task{},
-		fluencyAttempts:   map[string]*fluency.Attempt{},
 		quizzes:           newQuizMem(),
 		live:              newLiveMem(),
 		scans:             newScanMem(),

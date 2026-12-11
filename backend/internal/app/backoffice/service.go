@@ -60,6 +60,8 @@ type Deps struct {
 	Proposals ports.ProposalStore
 	// Letramento escolhe os professores com o módulo. Opcional.
 	Letramento *appletramento.Service
+	// LiteracyResults dá a concordância professor × IA (SPEC-023 OB-03). Opcional.
+	LiteracyResults ports.LiteracyResultRepository
 }
 
 // LiveSessionEnder encerra as partidas ao vivo abertas de uma escola.
@@ -92,6 +94,7 @@ type Service struct {
 	fairUse       ports.FairUseSettings
 	proposals     ports.ProposalStore
 	letramento    *appletramento.Service
+	litResults    ports.LiteracyResultRepository
 }
 
 // New monta o serviço.
@@ -109,22 +112,22 @@ func New(d Deps) *Service {
 		usage: d.Usage, expiring: d.Expiring, aiContent: d.AIContent,
 		credits: d.Credits, topups: d.Topups,
 		modules: d.Modules, modCounts: d.ModuleCounts, live: d.LiveSessions, notifications: d.Notifications,
-		fairUse: d.FairUse, proposals: d.Proposals, letramento: d.Letramento,
+		fairUse: d.FairUse, proposals: d.Proposals, letramento: d.Letramento, litResults: d.LiteracyResults,
 	}
 }
 
 // CreateSchool cadastra uma escola ativa com o cadastro completo (SC-01,
-// BO-11). Nasce no Essencial (SPEC-022 MD-05).
+// BO-11). Nasce no Core (SPEC-022 MD-05).
 func (s *Service) CreateSchool(ctx context.Context, id string, p school.Profile) (*school.School, error) {
-	return s.CreateSchoolWithPackage(ctx, id, p, school.PackageEssencial, false)
+	return s.CreateSchoolWithPackage(ctx, id, p, school.PackageCore, false)
 }
 
 // CreateSchoolWithPackage é CreateSchool com os módulos de um nível (MD-05),
 // mais o Letramento quando fluency (vendido à parte). Nível vazio vale
-// Essencial.
+// Core.
 func (s *Service) CreateSchoolWithPackage(ctx context.Context, id string, p school.Profile, pkg string, fluency bool) (*school.School, error) {
 	if pkg == "" {
-		pkg = school.PackageEssencial
+		pkg = school.PackageCore
 	}
 	mods, ok := school.PackageModules(pkg)
 	if !ok {

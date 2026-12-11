@@ -51,3 +51,43 @@ func TestFluencyAccess(t *testing.T) {
 		t.Fatal("limite negativo aceito")
 	}
 }
+
+// SPEC-023 D-07: a flag da Produção Textual respeita o contrato.
+func TestLiteracyWritingRespectsContract(t *testing.T) {
+	cases := []struct {
+		name    string
+		modules []Module
+		on      bool
+		wantErr bool
+		wantOn  bool
+	}{
+		{"com Letramento, liga", WithFluency([]Module{}), true, false, true},
+		{"sem Letramento, não liga", []Module{}, true, true, false},
+		{"escola antiga (nil = todos os módulos), liga", nil, true, false, true},
+		{"desligar sem Letramento é aceito", []Module{}, false, false, false},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			s := &School{Modules: c.modules}
+			err := s.SetLiteracyWriting(c.on)
+			if (err != nil) != c.wantErr {
+				t.Fatalf("erro = %v, quer erro = %v", err, c.wantErr)
+			}
+			if s.LiteracyWritingOn() != c.wantOn {
+				t.Fatalf("LiteracyWritingOn = %v, quer %v", s.LiteracyWritingOn(), c.wantOn)
+			}
+		})
+	}
+}
+
+// Módulo tirado do contrato com a flag ligada: a Produção Textual some junto.
+func TestLiteracyWritingFollowsModuleRemoval(t *testing.T) {
+	s := &School{Modules: WithFluency([]Module{})}
+	if err := s.SetLiteracyWriting(true); err != nil {
+		t.Fatal(err)
+	}
+	s.Modules = []Module{}
+	if s.LiteracyWritingOn() {
+		t.Fatal("sem o módulo, a Produção Textual não pode valer, mesmo com a flag ligada")
+	}
+}

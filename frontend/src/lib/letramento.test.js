@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 
-import { canAdd, canSave, counter, filterTeachers, showFluencyItem, toggleTeacher } from './letramento.js'
+import { canAdd, canSave, counter, filterLetramentoItems, filterTeachers, legacyLetramentoPath, showLetramentoItem, toggleTeacher } from './letramento.js'
 
 test('toggleTeacher: não passa do limite; desmarcar sempre pode', () => {
   let s = new Set(['a'])
@@ -35,9 +35,30 @@ test('filterTeachers: sem acento e por e-mail', () => {
   assert.deepEqual(filterTeachers(list, 'jp@').map((t) => t.name), ['João'])
 })
 
-test('showFluencyItem: com limite manda a escolha; sem limite, a turma de Português', () => {
-  assert.equal(showFluencyItem({ restricted: true, allowed: true }, false), true)
-  assert.equal(showFluencyItem({ restricted: true, allowed: false }, true), false)
-  assert.equal(showFluencyItem({ restricted: false, allowed: true }, false), false)
-  assert.equal(showFluencyItem(null, true), true)
+test('showLetramentoItem: com limite manda a escolha; sem limite, a turma de Português', () => {
+  assert.equal(showLetramentoItem({ restricted: true, allowed: true }, false), true)
+  assert.equal(showLetramentoItem({ restricted: true, allowed: false }, true), false)
+  assert.equal(showLetramentoItem({ restricted: false, allowed: true }, false), false)
+  assert.equal(showLetramentoItem(null, true), true)
+})
+
+test('filterLetramentoItems: flag da escola, licença e Português; a gestão não precisa de turma', () => {
+  const items = [{ id: 'inicio' }, { id: 'letramento' }]
+  const ids = (opts) => filterLetramentoItems(items, opts).map((i) => i.id)
+  assert.deepEqual(ids({ enabled: true, visible: true }), ['inicio', 'letramento'])
+  assert.deepEqual(ids({ enabled: false, visible: true }), ['inicio'])
+  assert.deepEqual(ids({ enabled: true, visible: false }), ['inicio'])
+  assert.deepEqual(ids({ enabled: true, visible: false, manager: true }), ['inicio', 'letramento'])
+  assert.deepEqual(ids({ enabled: false, visible: false, manager: true }), ['inicio'])
+})
+
+test('endereços antigos do Letramento vão para o módulo, com o prefixo do papel', () => {
+  assert.equal(legacyLetramentoPath('/producao-textual'), '/letramento/producao-textual')
+  assert.equal(legacyLetramentoPath('/producao-textual/atividades/lac1'), '/letramento/producao-textual/atividades/lac1')
+  assert.equal(legacyLetramentoPath('/coordenador/redacao-enem/alunos/al1'), '/coordenador/letramento/redacao-enem/alunos/al1')
+  assert.equal(legacyLetramentoPath('/aluno/evolucao'), '/aluno/letramento/evolucao')
+  assert.equal(legacyLetramentoPath('/relatorios/evolucao-x'), '/relatorios/evolucao-x')
+  assert.equal(legacyLetramentoPath('/fluencia'), '/letramento/leitura')
+  assert.equal(legacyLetramentoPath('/aluno/fluencia/tsk_1'), '/aluno/letramento/leitura')
+  assert.equal(legacyLetramentoPath('/fluencia/tsk_1/envios/att_2'), '/letramento/leitura')
 })

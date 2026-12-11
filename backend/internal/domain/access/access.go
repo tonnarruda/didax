@@ -19,7 +19,9 @@ const (
 	Material   Resource = "material"
 	Question   Resource = "question"
 	Correction Resource = "correction"
-	Fluency    Resource = "fluency"
+	// Literacy é o conteúdo do módulo Letramento (SPEC-023 LF-03): propostas,
+	// rubricas e atividades de produção textual. Mesma regra dos conteúdos.
+	Literacy Resource = "literacy"
 	// Quiz é o quiz ao vivo (SPEC-020): conteúdo do professor como os outros.
 	Quiz Resource = "quiz"
 	// Plan é o plano de aula. Aqui fica quem cria; o que cada um faz com um
@@ -115,7 +117,7 @@ var matrix = map[Resource]map[lessonplan.Role]map[Action]Scope{
 	Material:   contentRules,
 	Question:   contentRules,
 	Correction: contentRules,
-	Fluency:    contentRules,
+	Literacy:   contentRules,
 	Quiz:       contentRules,
 	Plan:       contentRules,
 	// Turma: administração gerencia qualquer turma da escola (decisão de

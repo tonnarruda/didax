@@ -82,7 +82,7 @@ func statusFor(code lessonplan.Code) int {
 	switch code {
 	case lessonplan.CodeValidation, lessonplan.CodeUnsupportedExportFormat:
 		return http.StatusUnprocessableEntity
-	case lessonplan.CodeForbidden:
+	case lessonplan.CodeForbidden, lessonplan.CodeLetramentoNotAllowed, lessonplan.CodeLiteracyWritingDisabled:
 		return http.StatusForbidden
 	case lessonplan.CodeNotFound:
 		return http.StatusNotFound

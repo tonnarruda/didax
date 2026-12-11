@@ -40,6 +40,10 @@ type sessionUserResponse struct {
 	// Modules são os módulos ligados na escola (SPEC-022 MD-30). Sempre
 	// explícita: escola anterior à SPEC-022 devolve os quatro; Essencial, [].
 	Modules []string `json:"modules"`
+	// Features são as feature flags que valem para a escola (SPEC-023 D-07):
+	// "literacy_writing" quando a Produção Textual está liberada. Sempre
+	// explícita; sem escola conhecida, vazia (fail-closed).
+	Features []string `json:"features"`
 }
 
 type sessionResponse struct {
@@ -120,7 +124,7 @@ func (s *Server) me(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, sessionUserResponse{
 		ID: actor.UserID, Name: actor.Name, Role: string(actor.Role),
 		TenantID: actor.TenantID, ClassIDs: actor.ClassIDs, Scoped: actor.Scope != nil,
-		Modules: s.sessionModules(r, actor.TenantID),
+		Modules: s.sessionModules(r, actor.TenantID), Features: s.sessionFeatures(r, actor.TenantID),
 	})
 }
 
@@ -138,13 +142,33 @@ func (s *Server) coordinatorScoped(r *http.Request, role lessonplan.Role, tenant
 // sessionModules lista os módulos ligados para o front esconder o que não é
 // do plano. Falha na leitura devolve todos: é só a tela; o bloqueio de
 // verdade é o do backend (MD-10).
-func (s *Server) sessionModules(r *http.Request, tenantID string) []string {
+// sessionSchool é a escola da sessão: a do contexto (rota autenticada) ou a
+// do gate (login e refresh). ok falso sem gate ou se a leitura falhar.
+func (s *Server) sessionSchool(r *http.Request, tenantID string) (*school.School, bool) {
 	sc, ok := schoolFrom(r.Context())
 	if !ok && s.schoolGate != nil && tenantID != "" {
 		if found, err := s.schoolGate.School(r.Context(), tenantID); err == nil {
 			sc, ok = found, true
 		}
 	}
+	return sc, ok
+}
+
+// FeatureLiteracyWriting é a flag da Produção Textual na sessão (SPEC-023 D-07).
+const FeatureLiteracyWriting = "literacy_writing"
+
+// sessionFeatures lista as feature flags que valem para a escola. Sem escola
+// conhecida, nenhuma: flag nova nasce desligada.
+func (s *Server) sessionFeatures(r *http.Request, tenantID string) []string {
+	out := []string{}
+	if sc, ok := s.sessionSchool(r, tenantID); ok && sc.LiteracyWritingOn() {
+		out = append(out, FeatureLiteracyWriting)
+	}
+	return out
+}
+
+func (s *Server) sessionModules(r *http.Request, tenantID string) []string {
+	sc, ok := s.sessionSchool(r, tenantID)
 	mods := school.AllModules()
 	if ok {
 		mods = sc.EnabledModules()
@@ -166,8 +190,9 @@ func (s *Server) writeSession(w http.ResponseWriter, r *http.Request, sess *appi
 			ID: sess.User.ID, Email: sess.User.Email, Username: sess.User.Username, Name: sess.User.Name,
 			DisplayName: sess.DisplayName,
 			Role:        string(sess.User.Role), TenantID: sess.User.TenantID, ClassIDs: sess.User.ClassIDs,
-			Scoped:  s.coordinatorScoped(r, sess.User.Role, sess.User.TenantID, sess.User.ID),
-			Modules: s.sessionModules(r, sess.User.TenantID),
+			Scoped:   s.coordinatorScoped(r, sess.User.Role, sess.User.TenantID, sess.User.ID),
+			Modules:  s.sessionModules(r, sess.User.TenantID),
+			Features: s.sessionFeatures(r, sess.User.TenantID),
 		},
 	})
 }

@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 
 import {
+  agreementSummary,
   monthCostLabel,
   aiFeatureLabel,
   formatUSD,
@@ -323,9 +324,9 @@ test('módulos: confirmação só ao desligar (SPEC-022)', () => {
     c.message,
     'Engajamento: 38 materiais e 12 quizzes ficam ocultos; 1 partida ao vivo aberta para de responder. Nada é apagado: religar devolve tudo. Pode levar até 1 minuto para valer em todas as telas de Piloto.',
   )
-  const two = modulesConfirm('Piloto', ['familia', 'fluencia'], [], { guardian_links: 0, fluency_tasks: 1 })
+  const two = modulesConfirm('Piloto', ['familia', 'fluencia'], [], { guardian_links: 0, literacy_activities: 1 })
   assert.equal(two.title, 'Desligar 2 módulos?')
-  assert.match(two.message, /Nenhum responsável com acesso ao portal\. Letramento: 1 tarefa de fluência fica oculta\./)
+  assert.match(two.message, /Nenhum responsável com acesso ao portal\. Letramento: 1 atividade do Letramento fica oculta\./)
 })
 
 test('limite de professores: rótulo, faixa e validação (SPEC-022 LP)', () => {
@@ -356,46 +357,61 @@ test('uso justo: limite em dólar, quem passou e resumo por funcionalidade (SPEC
   assert.equal(fairUseFeatures([f('a', 4e6), f('b', 3e6), f('c', 2e6), f('d', 1e6)]), 'a US$ 4,00 · b US$ 3,00 · c US$ 2,00 · +1')
 })
 
-test('módulos: escada sem preço, nível exato e filtro da lista (SPEC-022)', () => {
+test('módulos: Core, Gestão e Letramento, sem preço; nível exato e filtro da lista (SPEC-022)', () => {
   const cards = planCards()
-  assert.deepEqual(cards.map((c) => c.label), ['Essencial', 'Engajamento', 'Vida escolar', 'Letramento'])
+  assert.deepEqual(cards.map((c) => c.label), ['Core', 'Gestão', 'Letramento'])
+  assert.deepEqual(cards.map((c) => c.badge.label), ['Produto principal', 'Solução completa', 'Módulo adicional'])
   assert.equal(cards[0].intro, 'Inclui:')
-  assert.ok(cards[0].features.some((f) => f.label === 'Planos de aula com IA, alinhados à BNCC'))
-  assert.equal(cards[1].intro, 'Tudo do Essencial, mais:')
-  // O portal dos responsáveis vem com o Engajamento.
-  assert.deepEqual(cards[1].features.map((f) => f.label), ['Materiais e slides com IA', 'Quiz ao vivo com telão', 'Diagnóstico por habilidade BNCC e intervenções', 'Portal dos responsáveis'])
+  assert.deepEqual(cards[0].features.map((f) => f.label), [
+    'Planos de aula com IA alinhados à BNCC',
+    'Avaliações e banco de questões',
+    'Correção automática por foto e IA',
+    'Turmas, notas e relatórios',
+    'Tuco, assistente de IA',
+    'Calendário escolar',
+  ])
   assert.ok(!cards[0].features.some((f) => /Diagnóstico|intervenç/i.test(f.label)))
-  assert.equal(cards[2].intro, 'Tudo do Engajamento, mais:')
-  assert.deepEqual(cards[2].features.map((f) => f.label), ['Frequência e chamada', 'Boletim e fechamento de bimestre'])
-  // Letramento é vendido à parte: não herda nem é herdado. Só a fluência existe; o resto é Em breve.
-  assert.equal(cards[3].addon, true)
-  assert.equal(cards[3].intro, 'Combina com qualquer nível:')
-  assert.deepEqual(cards[3].features.map((f) => f.label), [
+  // O Gestão junta Engajamento, portal dos responsáveis e Vida escolar.
+  assert.equal(cards[1].intro, 'Tudo do Core, mais:')
+  assert.deepEqual(cards[1].features.map((f) => f.label), [
+    'Materiais e slides com IA',
+    'Quiz ao vivo com telão',
+    'Diagnóstico por habilidade BNCC',
+    'Intervenções pedagógicas',
+    'Portal dos responsáveis',
+    'Frequência e chamada',
+    'Boletim e fechamento de bimestre',
+  ])
+  // Letramento é módulo adicional: não herda nem é herdado. Só a fluência existe; o resto está em desenvolvimento.
+  assert.equal(cards[2].addon, true)
+  assert.equal(cards[2].intro, 'Combina com Core ou Gestão:')
+  assert.deepEqual(cards[2].features.map((f) => f.label), [
     'Avaliação de fluência leitora',
     'Compreensão e interpretação textual',
     'Produção textual e redação com IA',
     'Correção inteligente de redações',
-    'Acompanhamento da evolução em leitura e escrita',
+    'Evolução em leitura e escrita',
   ])
-  assert.deepEqual(cards[3].features.map((f) => f.soon), [false, true, true, true, true])
-  assert.ok(cards.slice(0, 3).every((c) => !c.addon && c.features.every((f) => !f.soon && f.label !== 'Avaliação de fluência leitora')))
+  assert.deepEqual(cards[2].features.map((f) => f.soon), [false, true, true, true, true])
+  assert.ok(cards.slice(0, 2).every((c) => !c.addon && c.features.every((f) => !f.soon && f.label !== 'Avaliação de fluência leitora')))
 
-  assert.equal(planOf(['familia', 'engajamento']).level?.id, 'engajamento')
-  assert.equal(planOf([]).level?.id, 'essencial')
-  assert.equal(planOf(['engajamento']).level, null)
+  assert.equal(planOf(['vida_escolar', 'familia', 'engajamento']).level?.id, 'gestao')
+  assert.equal(planOf([]).level?.id, 'core')
+  // Engajamento sem Vida escolar era nível da escada antiga: hoje é combinação antiga.
+  assert.equal(planOf(['engajamento', 'familia']).level, null)
   assert.deepEqual(planOf(['fluencia']), { level: MODULE_PACKAGES[0], fluency: true })
-  assert.equal(planLabel(['engajamento', 'familia', 'vida_escolar', 'fluencia']), 'Vida escolar + Letramento')
-  assert.equal(planLabel(['fluencia']), 'Essencial + Letramento')
-  assert.equal(planLabel(['vida_escolar', 'fluencia']), 'Combinação antiga')
-  assert.deepEqual(planModules('essencial', true), ['fluencia'])
-  assert.deepEqual(planModules('engajamento', true), ['engajamento', 'familia', 'fluencia'])
-  assert.deepEqual(planModules('vida_escolar'), ['engajamento', 'familia', 'vida_escolar'])
+  assert.equal(planLabel(['engajamento', 'familia', 'vida_escolar', 'fluencia']), 'Gestão + Letramento')
+  assert.equal(planLabel(['fluencia']), 'Core + Letramento')
+  assert.equal(planLabel(['engajamento', 'familia']), 'Combinação antiga')
+  assert.deepEqual(planModules('core', true), ['fluencia'])
+  assert.deepEqual(planModules('gestao', true), ['engajamento', 'familia', 'vida_escolar', 'fluencia'])
+  assert.equal(planModules('essencial'), null)
   assert.equal(planModules('fluencia_leitora'), null)
 
-  const list = [{ id: 'a', modules: ['engajamento', 'familia'] }, { id: 'b', modules: [] }, { id: 'c', modules: ['fluencia'] }]
-  assert.deepEqual(filterSchoolsByPlan(list, '').map((s) => s.id), ['a', 'b', 'c'])
-  assert.deepEqual(filterSchoolsByPlan(list, 'engajamento').map((s) => s.id), ['a'])
-  assert.deepEqual(filterSchoolsByPlan(list, 'essencial').map((s) => s.id), ['b', 'c'])
+  const list = [{ id: 'a', modules: ['engajamento', 'familia', 'vida_escolar'] }, { id: 'b', modules: [] }, { id: 'c', modules: ['fluencia'] }, { id: 'd', modules: ['engajamento', 'familia'] }]
+  assert.deepEqual(filterSchoolsByPlan(list, '').map((s) => s.id), ['a', 'b', 'c', 'd'])
+  assert.deepEqual(filterSchoolsByPlan(list, 'gestao').map((s) => s.id), ['a'])
+  assert.deepEqual(filterSchoolsByPlan(list, 'core').map((s) => s.id), ['b', 'c'])
   assert.deepEqual(filterSchoolsByPlan(list, 'fluencia').map((s) => s.id), ['c'])
 })
 
@@ -439,4 +455,12 @@ test('calibração: margem e simulação sem as falhas estornadas, pelos usos co
   assert.equal(s.errorCost, 200_000)
   assert.equal(s.perCredit, 22_500)
   assert.equal(okCost({ cost_micro_usd: 100 }), 100)
+})
+
+test('agreementSummary: sem dados e com dados', () => {
+  assert.match(agreementSummary({ results: 0 }), /nenhuma correção/)
+  assert.equal(
+    agreementSummary({ results: 2, revised: 1, rate: 0.875 }),
+    'Concordância professor × IA: 88% dos critérios (2 correções publicadas, 1 com ajuste do professor).',
+  )
 })

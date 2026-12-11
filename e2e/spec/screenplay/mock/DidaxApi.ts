@@ -29,6 +29,7 @@ export class DidaxApi {
     patches: [],
     live: newLiveState(),
     modules: [...ALL_MODULES],
+    features: [],
     suspended: false,
   }
 
@@ -40,6 +41,11 @@ export class DidaxApi {
   /** SPEC-022: módulos ligados na escola (o padrão é todos). */
   setModules(modules: string[]): void {
     this.state.modules = [...modules]
+  }
+
+  /** SPEC-023 D-07: feature flags da escola (ex.: literacy_writing). */
+  setFeatures(features: string[]): void {
+    this.state.features = [...features]
   }
 
   /** SPEC-020: quiz pronto para jogar. */

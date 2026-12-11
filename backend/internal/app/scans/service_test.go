@@ -10,7 +10,7 @@ import (
 	"github.com/go-pdf/fpdf"
 
 	"github.com/tonnarruda/didax/backend/internal/adapters/ai"
-	"github.com/tonnarruda/didax/backend/internal/adapters/fluencykit"
+	"github.com/tonnarruda/didax/backend/internal/adapters/localstore"
 	"github.com/tonnarruda/didax/backend/internal/adapters/memrepo"
 	"github.com/tonnarruda/didax/backend/internal/app/assessments"
 	"github.com/tonnarruda/didax/backend/internal/app/classes"
@@ -44,7 +44,7 @@ func newEnv(t *testing.T, items []assessment.AssessmentItem) *env {
 	t.Setenv("BLOB_ENCRYPTION_KEY", "")
 	ctx := context.Background()
 	repo := memrepo.New()
-	store, err := fluencykit.NewLocalStorage(t.TempDir())
+	store, err := localstore.NewLocalStorage(t.TempDir())
 	if err != nil {
 		t.Fatal(err)
 	}

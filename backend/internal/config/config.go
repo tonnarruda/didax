@@ -67,7 +67,12 @@ type Config struct {
 	// e código, e de código errado por IP.
 	LiveJoinPerMinute       int
 	LiveJoinMissesPerMinute int
-	FluencyEnabled          bool
+	// Reconhecimento de fala da Fluência Leitora do Letramento (SPEC-023 D-12):
+	// API compatível com a de transcrição da OpenAI. Sem chave, o professor
+	// conta a leitura ouvindo a gravação.
+	STTAPIKey  string
+	STTBaseURL string
+	STTModel   string
 
 	TrashTTL      time.Duration
 	PurgeInterval time.Duration
@@ -121,7 +126,9 @@ func Load() (Config, error) {
 		AISchoolQuotaWindow:     envDuration("AI_SCHOOL_QUOTA_WINDOW", time.Hour),
 		LiveJoinPerMinute:       envInt("LIVE_JOIN_PER_MINUTE", 300),
 		LiveJoinMissesPerMinute: envInt("LIVE_JOIN_MISSES_PER_MINUTE", 20),
-		FluencyEnabled:          envBool("FLUENCY_ENABLED", !IsProduction()),
+		STTAPIKey:               env("STT_API_KEY", ""),
+		STTBaseURL:              env("STT_BASE_URL", ""),
+		STTModel:                env("STT_MODEL", ""),
 		TrashTTL:                envDuration("TRASH_TTL", 30*24*time.Hour),
 		PurgeInterval:           envDuration("PURGE_INTERVAL", time.Hour),
 		LogLevel:                envLogLevel("LOG_LEVEL", slog.LevelInfo),

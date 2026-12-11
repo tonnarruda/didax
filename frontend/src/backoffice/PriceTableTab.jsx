@@ -121,12 +121,12 @@ export default function PriceTableTab() {
       )}
       <fieldset>
         <legend>Preço por professor, por mês</legend>
-        <p className="bo__muted bo-prop__lead">Cada nível inclui os anteriores. O {FLUENCY_ADDON.label} é somado ao nível quando entra na proposta.</p>
+        <p className="bo__muted bo-prop__lead">O Gestão inclui tudo do Core. O {FLUENCY_ADDON.label} é somado ao nível quando entra na proposta.</p>
         <div className="bo__grid">
           {MODULE_PACKAGES.map((p) =>
             money(p.id, p.label, form.levels[p.id], (v) => setForm((f) => ({ ...f, levels: { ...f.levels, [p.id]: v } })), share(form.levels[p.id]), over(form.levels[p.id])),
           )}
-          {money('letramento', `${FLUENCY_ADDON.label} (vendido à parte)`, form.letramento, (v) => setForm((f) => ({ ...f, letramento: v })), 'Somado ao preço do nível, por professor.')}
+          {money('letramento', `${FLUENCY_ADDON.label} (módulo adicional)`, form.letramento, (v) => setForm((f) => ({ ...f, letramento: v })), 'Somado ao preço do nível, por professor.')}
         </div>
       </fieldset>
       <fieldset>

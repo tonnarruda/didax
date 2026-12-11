@@ -26,6 +26,9 @@ import (
 // indisponibilidade (TC-N01), Delay + contexto com prazo simulam timeout
 // (TC-N02) e OmitBNCC simula resposta sem BNCC (TC-N03).
 type Fake struct {
+	// Literacy configura as respostas do Letramento (SPEC-023).
+	Literacy FakeLiteracy
+
 	// Err, se definido, é devolvido por qualquer chamada.
 	Err error
 

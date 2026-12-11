@@ -7,7 +7,9 @@ import (
 
 	appletramento "github.com/tonnarruda/didax/backend/internal/app/letramento"
 	"github.com/tonnarruda/didax/backend/internal/domain/lessonplan"
+	"github.com/tonnarruda/didax/backend/internal/domain/literacy"
 	"github.com/tonnarruda/didax/backend/internal/domain/operator"
+	"github.com/tonnarruda/didax/backend/internal/ports"
 )
 
 // Letramento por professor no backoffice: o limite do contrato (só a equipe
@@ -81,4 +83,51 @@ func (s *Service) SetSchoolLetramentoTeachers(ctx context.Context, schoolID stri
 		}
 	}
 	return v, nil
+}
+
+// SetSchoolLiteracyWriting liga ou desliga a feature flag do Letramento
+// da escola (SPEC-023 D-07), com auditoria. Ligar exige o Letramento
+// contratado (school.SetLiteracyWriting).
+func (s *Service) SetSchoolLiteracyWriting(ctx context.Context, schoolID string, on bool) (*appletramento.View, error) {
+	if err := s.letramentoReady(); err != nil {
+		return nil, err
+	}
+	sc, err := s.schools.FindSchool(ctx, schoolID)
+	if err != nil {
+		return nil, err
+	}
+	before := sc.LiteracyWriting
+	if err := sc.SetLiteracyWriting(on); err != nil {
+		return nil, err
+	}
+	if before != on {
+		sc.UpdatedAt = s.clock.Now()
+		if err := s.schools.UpdateSchool(ctx, sc); err != nil {
+			return nil, err
+		}
+		detail := "Letramento: desligado"
+		if on {
+			detail = "Letramento: liberado"
+		}
+		if err := s.record(ctx, operator.ActionLiteracyWriting, sc.ID, sc.ID, detail); err != nil {
+			return nil, err
+		}
+	}
+	return s.letramento.View(ctx, schoolID)
+}
+
+// LiteracyAgreement é a concordância entre a correção da IA e a publicada
+// pelos professores da escola (SPEC-023 OB-03).
+func (s *Service) LiteracyAgreement(ctx context.Context, schoolID string) (literacy.AgreementStats, error) {
+	if s.litResults == nil {
+		return literacy.AgreementStats{}, lessonplan.Internal("correções do Letramento indisponíveis", nil)
+	}
+	if _, err := s.schools.FindSchool(ctx, schoolID); err != nil {
+		return literacy.AgreementStats{}, err
+	}
+	list, err := s.litResults.ListLiteracyResults(ctx, schoolID, ports.ResultFilter{Status: literacy.ReviewPublished})
+	if err != nil {
+		return literacy.AgreementStats{}, err
+	}
+	return literacy.Agreement(list), nil
 }

@@ -81,6 +81,7 @@ var qualityFeatures = []usage.Feature{
 var callFeatures = []usage.Feature{
 	usage.FeaturePlanTransform, usage.FeaturePlanClarify, usage.FeatureQuestions, usage.FeatureScanGrade,
 	usage.FeatureOpenGrade, usage.FeatureFeedback, usage.FeatureChat, usage.FeatureQuizEdit,
+	usage.FeatureLiteracyPrompt, usage.FeatureLiteracyTranscribe, usage.FeatureLiteracyEvaluate,
 }
 
 // AIQuality calcula os indicadores dos últimos days dias.

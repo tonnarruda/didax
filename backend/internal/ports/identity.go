@@ -66,11 +66,11 @@ type SchoolModulesWriter interface {
 // ModuleContentCounts é o que fica oculto ao desligar cada módulo (MD-42).
 // Nada é apagado: religar o módulo devolve tudo.
 type ModuleContentCounts struct {
-	Materials        int // engajamento
-	Quizzes          int // engajamento, fora da lixeira
-	OpenLiveSessions int // engajamento, partidas ainda não encerradas
-	GuardianLinks    int // família, vínculos ativos
-	FluencyTasks     int // fluência
+	Materials          int // engajamento
+	Quizzes            int // engajamento, fora da lixeira
+	OpenLiveSessions   int // engajamento, partidas ainda não encerradas
+	GuardianLinks      int // família, vínculos ativos
+	LiteracyActivities int // Letramento (atividades de produção textual)
 }
 
 // ModuleContentCounter conta o conteúdo de módulo de uma escola.

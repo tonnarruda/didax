@@ -26,6 +26,11 @@ const (
 	// no quiz à IA (SPEC-020 QZ-06, QZ-07).
 	FeatureQuiz     Feature = "quiz"
 	FeatureQuizEdit Feature = "quiz_editar"
+	// Letramento (SPEC-023): gerar proposta, transcrever manuscrito e
+	// corrigir produção pela rubrica.
+	FeatureLiteracyPrompt     Feature = "letramento_proposta"
+	FeatureLiteracyTranscribe Feature = "letramento_transcricao"
+	FeatureLiteracyEvaluate   Feature = "letramento_correcao"
 	// FeatureUnknown marca chamada feita fora de uma rota marcada (não deveria
 	// acontecer; aparece no painel para ser investigada).
 	FeatureUnknown Feature = "desconhecida"

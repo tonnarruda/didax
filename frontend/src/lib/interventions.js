@@ -186,3 +186,23 @@ export function measuresAfter(a) {
   if (!a || a.missing) return false
   return (a.evidence_after ?? 0) > 0 || !((a.evidence_before ?? 0) > 0)
 }
+
+// ---- Lista única: Diagnóstico + Letramento ---------------------------------
+
+const LIT_STATUS = { planejada: 'active', em_andamento: 'active', concluida: 'done', cancelada: 'canceled' }
+
+/**
+ * Junta as intervenções do Diagnóstico às do Letramento numa lista só, da mais
+ * nova para a mais antiga. status: active | done | canceled | todas; origin:
+ * '' | diagnostico | letramento; classId filtra a turma.
+ */
+export function mergeInterventions(diag = [], lit = [], { status = 'active', origin = '', classId = '' } = {}) {
+  const a = origin === 'letramento' ? [] : diag.map((it) => ({ ...it, origin: 'diagnostico', group: it.status }))
+  const b =
+    origin === 'diagnostico'
+      ? []
+      : lit.map((it) => ({ ...it, origin: 'letramento', group: LIT_STATUS[it.status] ?? 'active' }))
+  return [...a, ...b]
+    .filter((it) => (status === 'todas' || it.group === status) && (!classId || it.class_id === classId))
+    .sort((x, y) => String(y.created_at).localeCompare(String(x.created_at)))
+}

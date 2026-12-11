@@ -17,17 +17,22 @@ export const MODULE_DISABLED_MESSAGE = 'Este recurso não faz parte do plano da 
 /**
  * O módulo está ligado para a sessão? Sessão sem o campo (anterior à
  * SPEC-022, ou sem usuário) vale "todos": esconder sem o backend bloquear só
- * criaria tela faltando.
+ * criaria tela faltando. Uma lista vale se qualquer um estiver ligado (tela
+ * que serve a dois módulos, como Intervenções).
  */
 export function hasModule(user, module) {
   const mods = user?.modules
   if (!Array.isArray(mods)) return true
-  return mods.includes(module)
+  return Array.isArray(module) ? module.some((m) => mods.includes(m)) : mods.includes(module)
 }
 
-/** Itens de menu visíveis: item com `module` só aparece com o módulo ligado (MD-32). */
+/**
+ * Itens de menu visíveis: item com `module` só aparece com o módulo ligado
+ * (MD-32); item com `when`, só se a regra valer para a sessão (tela que
+ * depende de módulo e feature flag, como Intervenções).
+ */
 export function filterByModule(items, user) {
-  return items.filter((item) => !item.module || hasModule(user, item.module))
+  return items.filter((item) => (!item.module || hasModule(user, item.module)) && (!item.when || item.when(user)))
 }
 
 /** Releitura de /me quando a aba volta depois de tanto tempo parada (MD-31). */
@@ -48,4 +53,32 @@ export const LIVE_MODULE_DISABLED_MESSAGE = 'O quiz ao vivo não está disponív
 export function livePlayErrorMessage(err) {
   if (err?.code === 'module_disabled') return LIVE_MODULE_DISABLED_MESSAGE
   return err?.userMessage || err?.message || 'Não foi possível entrar na partida.'
+}
+
+/** Feature flags da escola (SPEC-023 D-07), vindas da sessão em `user.features`. */
+export const Feature = { literacyWriting: 'literacy_writing' }
+
+/**
+ * A feature flag vale para a sessão? Ao contrário dos módulos, sessão sem o
+ * campo vale "não": flag nova nasce desligada (fail-closed).
+ */
+export function hasFeature(user, feature) {
+  const list = user?.features
+  return Array.isArray(list) && list.includes(feature)
+}
+
+/**
+ * O Letramento vale para a sessão? Módulo contratado e flag da escola ligada
+ * no backoffice (SPEC-023 D-07, D-11): sem a flag, nada do Letramento aparece.
+ */
+export function letramentoOn(user) {
+  return hasModule(user, Module.fluencia) && hasFeature(user, Feature.literacyWriting)
+}
+
+/**
+ * Intervenções servem ao Diagnóstico (Engajamento) e ao Letramento: a tela
+ * existe se qualquer um dos dois vale. Só o módulo `fluencia` não basta.
+ */
+export function interventionsOn(user) {
+  return hasModule(user, Module.engajamento) || letramentoOn(user)
 }

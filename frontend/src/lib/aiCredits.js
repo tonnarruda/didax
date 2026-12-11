@@ -19,6 +19,9 @@ export const AI_FEATURE_NAME = {
   chat: 'Conversas com o Tuco',
   quiz: 'Quiz',
   quiz_editar: 'Mudanças em quiz pela IA',
+  letramento_proposta: 'Propostas de produção textual',
+  letramento_transcricao: 'Transcrição de redações manuscritas',
+  letramento_correcao: 'Correção de produções textuais',
 }
 
 export const featureName = (key) => AI_FEATURE_NAME[key] ?? key
@@ -267,6 +270,9 @@ export const AI_ACTIONS = [
   { feature: 'chat', label: 'Mensagem ao Tuco' },
   { feature: 'quiz', label: 'Gerar um quiz' },
   { feature: 'quiz_editar', label: 'Pedir uma mudança no quiz à IA' },
+  { feature: 'letramento_proposta', label: 'Gerar uma proposta de produção textual' },
+  { feature: 'letramento_transcricao', label: 'Transcrever uma redação manuscrita', noun: 'redações' },
+  { feature: 'letramento_correcao', label: 'Corrigir uma produção textual', noun: 'produções' },
 ]
 
 const actionOf = (feature) => AI_ACTIONS.find((a) => a.feature === feature)

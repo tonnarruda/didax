@@ -59,14 +59,13 @@ func TestHasModule(t *testing.T) {
 	}
 }
 
-// SPEC-022 MD-03: escada Essencial → Engajamento (com Família) → Vida
-// escolar; cada nível inclui o anterior. A Fluência Leitora fica fora da
-// escada e se soma a qualquer nível.
+// SPEC-022 MD-03, apresentação comercial de dez/2026: Core → Gestão
+// (Engajamento, Família e Vida escolar); cada nível inclui o anterior. O
+// Letramento fica fora da escada e se soma a qualquer nível.
 func TestPackages(t *testing.T) {
 	want := map[string][]school.Module{
-		school.PackageEssencial:   {},
-		school.PackageEngajamento: {school.ModuleEngajamento, school.ModuleFamilia},
-		school.PackageVidaEscolar: {school.ModuleEngajamento, school.ModuleFamilia, school.ModuleVidaEscolar},
+		school.PackageCore:   {},
+		school.PackageGestao: {school.ModuleEngajamento, school.ModuleFamilia, school.ModuleVidaEscolar},
 	}
 	for _, name := range school.PackageNames() {
 		mods, _ := school.PackageModules(name)
@@ -75,11 +74,11 @@ func TestPackages(t *testing.T) {
 		}
 	}
 	if got := school.WithFluency([]school.Module{}); !reflect.DeepEqual(got, []school.Module{school.ModuleFluencia}) {
-		t.Fatalf("Essencial + Fluência = %v", got)
+		t.Fatalf("Core + Fluência = %v", got)
 	}
-	vida, _ := school.PackageModules(school.PackageVidaEscolar)
+	vida, _ := school.PackageModules(school.PackageGestao)
 	if got := school.WithFluency(vida); !reflect.DeepEqual(got, all) {
-		t.Fatalf("Vida escolar + Fluência = %v", got)
+		t.Fatalf("Gestão + Fluência = %v", got)
 	}
 	if len(vida) != 3 {
 		t.Fatalf("WithFluency mexeu na lista do nível: %v", vida)
@@ -105,6 +104,15 @@ func TestPackages(t *testing.T) {
 	}
 	if _, ok := school.PackageModules("premium"); ok {
 		t.Fatal("pacote desconhecido aceito")
+	}
+	// A escada antiga não vale mais como nível, mas tem tradução.
+	for old, want := range map[string]string{"essencial": school.PackageCore, "vida_escolar": school.PackageGestao, "engajamento": ""} {
+		if _, ok := school.PackageModules(old); ok {
+			t.Fatalf("nível antigo %s aceito", old)
+		}
+		if got, _ := school.LegacyPackage(old); got != want {
+			t.Fatalf("LegacyPackage(%s) = %q, quer %q", old, got, want)
+		}
 	}
 }
 

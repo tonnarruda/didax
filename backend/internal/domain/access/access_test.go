@@ -30,7 +30,7 @@ var contentTable = []rule{
 }
 
 func TestMatrix(t *testing.T) {
-	for _, res := range []Resource{Assessment, Material, Question, Correction, Fluency, Plan} {
+	for _, res := range []Resource{Assessment, Material, Question, Correction, Literacy, Plan} {
 		for _, r := range contentTable {
 			if got := ScopeOf(r.role, res, r.act); got != r.want {
 				t.Errorf("%s × %s × %s = %d, quer %d", r.role, res, r.act, got, r.want)

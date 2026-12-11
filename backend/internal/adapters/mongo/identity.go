@@ -98,6 +98,7 @@ type schoolDoc struct {
 	TeacherLimit    int       `bson:"teacher_limit,omitempty"`
 	FluencyLimit    int       `bson:"fluency_limit,omitempty"`
 	FluencyTeachers []string  `bson:"fluency_teachers,omitempty"`
+	LiteracyWriting bool      `bson:"literacy_writing,omitempty"`
 	CreatedAt       time.Time `bson:"created_at"`
 	UpdatedAt       time.Time `bson:"updated_at"`
 }
@@ -472,7 +473,7 @@ func toSchoolDoc(s *school.School) schoolDoc {
 		Status:         string(s.Status),
 		CreditsMonthly: s.CreditsMonthly, CreditsMode: string(s.CreditsMode),
 		Modules: modulesToDoc(s.Modules), ModulesVersion: s.ModulesVersion, TeacherLimit: s.TeacherLimit,
-		FluencyLimit: s.FluencyLimit, FluencyTeachers: s.FluencyTeachers,
+		FluencyLimit: s.FluencyLimit, FluencyTeachers: s.FluencyTeachers, LiteracyWriting: s.LiteracyWriting,
 		CreatedAt: s.CreatedAt, UpdatedAt: s.UpdatedAt,
 	}
 }
@@ -510,7 +511,7 @@ func (d schoolDoc) toDomain() *school.School {
 		Status:         school.Status(d.Status),
 		CreditsMonthly: d.CreditsMonthly, CreditsMode: school.CreditsMode(d.CreditsMode),
 		Modules: modulesFromDoc(d.Modules), ModulesVersion: d.ModulesVersion, TeacherLimit: d.TeacherLimit,
-		FluencyLimit: d.FluencyLimit, FluencyTeachers: d.FluencyTeachers,
+		FluencyLimit: d.FluencyLimit, FluencyTeachers: d.FluencyTeachers, LiteracyWriting: d.LiteracyWriting,
 		CreatedAt: d.CreatedAt.UTC(), UpdatedAt: d.UpdatedAt.UTC(),
 	}
 }
@@ -673,7 +674,7 @@ func (r *Repo) ModuleContentCounts(ctx context.Context, tenantID string) (ports.
 		{CollQuizzes, bson.M{"trashed": bson.M{"$ne": true}}, &out.Quizzes},
 		{CollLiveSessions, bson.M{"active": true}, &out.OpenLiveSessions},
 		{CollGuardianLinks, bson.M{"status": "active"}, &out.GuardianLinks},
-		{CollFluencyTasks, bson.M{}, &out.FluencyTasks},
+		{CollLiteracyActivities, bson.M{}, &out.LiteracyActivities},
 	}
 	for _, st := range steps {
 		if err := count(db.Collection(st.coll), st.filter, st.dst); err != nil {

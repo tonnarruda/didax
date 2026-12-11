@@ -59,7 +59,9 @@ describe('Módulos por escola · Engajamento (SPEC-022 PR 5)', () => {
 
     await expect(page.getByRole('button', { name: /Criar slides/ })).toHaveCount(0)
     await expect(page.getByRole('button', { name: /Criar plano de aula/ })).toBeVisible()
-    // Diagnóstico e intervenções são do Engajamento (MD-03).
+    // Diagnóstico é do Engajamento (MD-03). Intervenções junta Diagnóstico e
+    // Letramento, mas o Letramento só vale com a flag da escola (SPEC-023 D-07):
+    // sem ela, o módulo contratado sozinho não mostra a tela.
     await actor.attemptsTo(Modules.doesNotSeeMenuItem('Diagnóstico'), Modules.doesNotSeeMenuItem('Intervenções'))
 
     await openPlanMaterialsTab(page, plan.id)
@@ -67,7 +69,7 @@ describe('Módulos por escola · Engajamento (SPEC-022 PR 5)', () => {
     await expect(page.getByRole('button', { name: 'Gerar slides' })).toHaveCount(0)
     await expect(page.getByText('Materiais desta aula')).toHaveCount(0)
 
-    for (const path of ['/materiais', '/materiais/mat_1', '/quizzes/quz_1', '/telao/lsn_1', '/diagnostico', '/intervencoes']) {
+    for (const path of ['/materiais', '/materiais/mat_1', '/quizzes/quz_1', '/telao/lsn_1', '/diagnostico', '/intervencoes/itv_1']) {
       await page.goto(path)
       await expect(page.getByRole('heading', { name: 'Recurso fora do plano da escola' })).toBeVisible()
     }
@@ -97,6 +99,16 @@ describe('Módulos por escola · Engajamento (SPEC-022 PR 5)', () => {
     await page.getByLabel('Apelido').fill('Bia')
     await page.getByRole('button', { name: 'Entrar', exact: true }).click()
     await expect(page.getByRole('alert')).toHaveText('O quiz ao vivo não está disponível para esta escola.')
+  })
+  it('sem Engajamento, com Letramento e a flag da escola ligada: Intervenções volta ao menu (controle)', async ({ actor, page }) => {
+    const api = new DidaxApi()
+    api.setModules(NO_ENGAGEMENT)
+    api.setFeatures(['literacy_writing'])
+    api.seedSession('ana@escola.didax')
+    await api.install(page)
+    await actor.attemptsTo(Authenticate.asProfessorSeeded())
+
+    await actor.attemptsTo(Modules.doesNotSeeMenuItem('Diagnóstico'), Modules.seesMenuItem('Intervenções'))
   })
 })
 

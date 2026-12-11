@@ -59,16 +59,16 @@
 | **LF-02** | As rotas seguem o §15 do PRD com o prefixo do código, que não usa `/api`: `/v1/literacy/...`. O PRD pede que os endpoints "respeitem os padrões existentes no DIDAX" (§15), e todas as rotas atuais começam em `/v1/` (`httpapi/server.go:444-454`). Veja a atualização de D-02. |
 | **LF-03** | Novo recurso `Literacy` em `domain/access/access.go`, com `contentRules` (:101): professor Own, coordenação e direção só leem, administração Tenant. O aluno fica fora da matriz e é tratado no serviço, como em `app/corrections/service.go:126`. |
 | **LF-04** | O limite de professores com Letramento do contrato (`app/letramento/service.go:216-228`, `School.FluencyLimit`) vale para o módulo inteiro, não só para a fluência. Professor fora da lista recebe 403 `letramento_not_allowed` nas rotas de professor. Alunos e coordenação não são afetados. |
-| **LF-05** | O backend usa o flag de ambiente próprio `LITERACY_WRITING_ENABLED`, separado de `FLUENCY_ENABLED` (`httpapi/fluency.go:190`). Sem ele, o backend responde 503 `feature_disabled`, na mesma ordem de checagem (módulo antes do flag, `modules_test.go:292`). O front usa `VITE_LITERACY_WRITING_ENABLED`. |
-| **LF-06** | Novos pacotes: `domain/writing` (proposta, atividade, submissão, versão), `domain/rubric` (rubrica e versão), `domain/literacyassessment` (resultado), `app/writing`, `app/literacyjobs` (fila) e `adapters/mongo/writing.go`. O pacote `app/letramento` continua cuidando só da licença. |
+| **LF-05** | Feature flag **por escola**, `School.LiteracyWriting`, ligada pela equipe Didax no backoffice (`PATCH /v1/backoffice/schools/{id}/letramento/writing`, com auditoria `letramento.producao_textual`). Só liga com o módulo `fluencia` contratado, e vale só enquanto ele estiver no contrato (`LiteracyWritingOn`). Desligada, toda rota da Produção Textual responde 403 `literacy_writing_disabled`. A sessão traz `features: ["literacy_writing"]`, e o front esconde o menu e protege a rota (`RequireFeature`). Substitui os flags de ambiente (D-07). |
+| **LF-06** | Novos pacotes: `domain/writing` (proposta, atividade, submissão, versão), `domain/rubric` (rubrica e versão), `domain/literacyassessment` (resultado), `app/writing`, `app/literacyjobs` (fila) e `adapters/mongo/writing.go`. Cada pacote nasce na entrega que o usa, não vazio na Entrega A (ajuste de 10/12/2026). O pacote `app/letramento` continua cuidando só da licença e ganhou o vigia `Require`. |
 
 ### A2 · Menu e rotas do front
 
 | ID | Requisito |
 |---|---|
-| **LF-10** | Professor: grupo "Letramento" no menu com "Produção Textual" e "Correções pendentes" (PRD §12.1). Os itens "Redação ENEM", "Fluência Leitora", "Evolução" e "Relatórios" só entram nas fases deles. Os itens têm `module: 'fluencia'` (`data/mock.js:49-57`) e passam pela mesma cadeia de `Sidebar.jsx:28-66`. |
-| **LF-11** | Aluno: "Minhas produções" e "Meus feedbacks" (PRD §12.2). |
-| **LF-12** | Coordenação e direção: só leitura das propostas e dos resultados publicados da escola nesta fase. O painel deles é da Fase 4. |
+| **LF-10** | Professor: item "Produção Textual" no menu; as "Correções pendentes" do PRD §12.1 ficam numa aba dentro dessa tela, porque o menu já tem "Correções" e dois itens com esse nome confundiriam (ajuste de 10/12/2026). Os itens "Redação ENEM", "Fluência Leitora", "Evolução" e "Relatórios" só entram nas fases deles. Os itens têm `module: 'fluencia'` (`data/mock.js:49-57`) e passam pela mesma cadeia de `Sidebar.jsx:28-66`. |
+| **LF-11** | Aluno: "Minhas produções" (PRD §12.2). Os feedbacks ficam dentro de cada produção, não num item separado (ajuste de 10/12/2026). |
+| **LF-12** | Coordenação e direção: só leitura das propostas e dos resultados publicados da escola nesta fase. As telas deles entram com as Entregas C e I, quando houver o que ler. O painel deles é da Fase 4. |
 | **LF-13** | As rotas do front ficam atrás de `RequireModule` (`components/RequireModule.jsx`). Professor sem licença de Letramento vê o mesmo aviso de `lib/letramento.js:41`. |
 | **LF-14** | A exigência de turma de Português (`lib/fluencyAccess.js`) vale também para a Produção Textual, porque o contrato de Letramento em geral cobre os professores de Língua Portuguesa (`app/letramento/service.go:1-4`). Decidido em 10/12/2026 (D-06). |
 

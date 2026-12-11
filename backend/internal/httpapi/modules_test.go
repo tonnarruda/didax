@@ -77,18 +77,85 @@ var moduleRoutes = map[string]string{
 	"POST /v1/classes/{id}/gradebook/reopen": "vida_escolar",
 	"GET /v1/aluno/boletim":                  "vida_escolar",
 	// Fluência.
-	"POST /v1/fluency-tasks":               "fluencia",
-	"GET /v1/fluency-tasks":                "fluencia",
-	"GET /v1/fluency-tasks/{id}":           "fluencia",
-	"POST /v1/fluency-tasks/{id}/publish":  "fluencia",
-	"POST /v1/fluency-tasks/{id}/attempts": "fluencia",
-	"GET /v1/fluency-attempts":             "fluencia",
-	"GET /v1/fluency-attempts/{id}":        "fluencia",
-	"GET /v1/fluency-attempts/{id}/audio":  "fluencia",
 	// Letramento por professor: acesso próprio e escolha pela escola.
 	"GET /v1/fluency/access":   "fluencia",
 	"GET /v1/fluency/teachers": "fluencia",
 	"PUT /v1/fluency/teachers": "fluencia",
+	// Letramento · Produção Textual (SPEC-023).
+	"GET /v1/literacy/rubrics":                                          "fluencia",
+	"POST /v1/literacy/rubrics":                                         "fluencia",
+	"GET /v1/literacy/rubrics/{id}":                                     "fluencia",
+	"POST /v1/literacy/rubrics/{id}/versions":                           "fluencia",
+	"POST /v1/literacy/rubrics/{id}/duplicate":                          "fluencia",
+	"GET /v1/literacy/writing/prompts":                                  "fluencia",
+	"POST /v1/literacy/writing/prompts":                                 "fluencia",
+	"POST /v1/literacy/writing/prompts/generate":                        "fluencia",
+	"GET /v1/literacy/writing/prompts/{id}":                             "fluencia",
+	"PUT /v1/literacy/writing/prompts/{id}":                             "fluencia",
+	"POST /v1/literacy/writing/prompts/{id}/approve":                    "fluencia",
+	"POST /v1/literacy/writing/prompts/{id}/copy":                       "fluencia",
+	"POST /v1/literacy/writing/prompts/{id}/archive":                    "fluencia",
+	"POST /v1/literacy/activities":                                      "fluencia",
+	"GET /v1/literacy/activities":                                       "fluencia",
+	"GET /v1/literacy/activities/{id}":                                  "fluencia",
+	"POST /v1/literacy/activities/{id}/publish":                         "fluencia",
+	"POST /v1/literacy/activities/{id}/close":                           "fluencia",
+	"POST /v1/literacy/writing/submissions":                             "fluencia",
+	"GET /v1/literacy/writing/submissions":                              "fluencia",
+	"GET /v1/literacy/writing/submissions/{id}":                         "fluencia",
+	"PUT /v1/literacy/writing/submissions/{id}/draft":                   "fluencia",
+	"POST /v1/literacy/writing/submissions/{id}/submit":                 "fluencia",
+	"POST /v1/literacy/writing/submissions/{id}/rewrite":                "fluencia",
+	"POST /v1/literacy/writing/submissions/{id}/retry":                  "fluencia",
+	"POST /v1/literacy/writing/submissions/{id}/leave":                  "fluencia",
+	"POST /v1/literacy/writing/submissions/{id}/presence":               "fluencia",
+	"POST /v1/literacy/writing/submissions/correct":                     "fluencia",
+	"GET /v1/literacy/writing/submissions/{id}/manual":                  "fluencia",
+	"POST /v1/literacy/writing/submissions/{id}/manual":                 "fluencia",
+	"GET /v1/literacy/writing/submissions/waiting":                      "fluencia",
+	"POST /v1/literacy/writing/submissions/{id}/upload":                 "fluencia",
+	"POST /v1/literacy/writing/submissions/{id}/validate-transcription": "fluencia",
+	"GET /v1/literacy/writing/submissions/{id}/files/{n}":               "fluencia",
+	"POST /v1/literacy/activities/{id}/students/{student}/submission":   "fluencia",
+	"GET /v1/literacy/enem/topics":                                      "fluencia",
+	"POST /v1/literacy/enem/topics":                                     "fluencia",
+	"GET /v1/literacy/enem/topics/{id}":                                 "fluencia",
+	"POST /v1/literacy/enem/topics/{id}/use":                            "fluencia",
+	"GET /v1/literacy/enem/students/{id}/progress":                      "fluencia",
+	"GET /v1/literacy/enem/track":                                       "fluencia",
+	"GET /v1/literacy/enem/classes/{id}/progress":                       "fluencia",
+	"GET /v1/literacy/reading/texts":                                    "fluencia",
+	"POST /v1/literacy/reading/texts":                                   "fluencia",
+	"POST /v1/literacy/reading/activities":                              "fluencia",
+	"GET /v1/literacy/reading/activities":                               "fluencia",
+	"GET /v1/literacy/reading/activities/{id}":                          "fluencia",
+	"GET /v1/literacy/reading/activities/{id}/attempts":                 "fluencia",
+	"POST /v1/literacy/reading/attempts":                                "fluencia",
+	"GET /v1/literacy/reading/attempts/{id}":                            "fluencia",
+	"POST /v1/literacy/reading/attempts/{id}/audio":                     "fluencia",
+	"POST /v1/literacy/reading/attempts/{id}/answers":                   "fluencia",
+	"POST /v1/literacy/reading/attempts/{id}/submit":                    "fluencia",
+	"POST /v1/literacy/reading/attempts/{id}/adjust":                    "fluencia",
+	"POST /v1/literacy/reading/attempts/{id}/profile":                   "fluencia",
+	"POST /v1/literacy/reading/attempts/{id}/publish":                   "fluencia",
+	"GET /v1/literacy/reading/attempts/{id}/audio/{part}":               "fluencia",
+	"GET /v1/literacy/students/{id}/progress":                           "fluencia",
+	"GET /v1/literacy/classes/{id}/progress":                            "fluencia",
+	"GET /v1/literacy/classes/{id}/interventions":                       "fluencia",
+	"GET /v1/literacy/overview":                                         "fluencia",
+	"GET /v1/literacy/management":                                       "fluencia",
+	"GET /v1/literacy/interventions":                                    "fluencia",
+	"POST /v1/literacy/interventions":                                   "fluencia",
+	"GET /v1/literacy/interventions/{id}":                               "fluencia",
+	"PATCH /v1/literacy/interventions/{id}":                             "fluencia",
+	"POST /v1/literacy/interventions/{id}/conclude":                     "fluencia",
+	"GET /v1/literacy/reading/students/{id}/history":                    "fluencia",
+	"GET /v1/literacy/assessments/pending":                              "fluencia",
+	"POST /v1/literacy/assessments/publish":                             "fluencia",
+	"GET /v1/literacy/assessments/{id}":                                 "fluencia",
+	"POST /v1/literacy/assessments/{id}/review":                         "fluencia",
+	"POST /v1/literacy/assessments/{id}/publish":                        "fluencia",
+	"POST /v1/literacy/assessments/{id}/revise":                         "fluencia",
 }
 
 // SPEC-022 MD-12, teste 1: nenhuma rota autenticada é registrada sem dono. O
@@ -212,7 +279,7 @@ var probes = []struct {
 	{school.ModuleFamilia, http.MethodGet, "/v1/guardian/portal", guardianHeaders},
 	{school.ModuleVidaEscolar, http.MethodGet, "/v1/classes/cls_9a/attendance", nil},
 	{school.ModuleVidaEscolar, http.MethodGet, "/v1/classes/cls_9a/gradebook", nil},
-	{school.ModuleFluencia, http.MethodGet, "/v1/fluency-tasks", nil},
+	{school.ModuleFluencia, http.MethodGet, "/v1/fluency/access", nil},
 }
 
 func (g *gatedAPI) call(method, path string, headers map[string]string) (int, string, string) {
@@ -285,20 +352,6 @@ func TestGuardianReportCardNeedsBothModules(t *testing.T) {
 	}
 	if _, code, _ := g.call(http.MethodGet, "/v1/guardian/portal", guardianHeaders); code == "module_disabled" {
 		t.Fatal("portal bloqueado com família ligada")
-	}
-}
-
-// MD-13: o módulo vem antes do FLUENCY_ENABLED.
-func TestFluencyModuleBeforeFeatureFlag(t *testing.T) {
-	off := newGatedAPI(t, []school.Module{})
-	off.srv.SetFluencyEnabled(false)
-	if status, code, _ := off.call(http.MethodGet, "/v1/fluency-tasks", nil); status != http.StatusForbidden || code != "module_disabled" {
-		t.Fatalf("sem módulo = %d %s", status, code)
-	}
-	on := newGatedAPI(t, []school.Module{school.ModuleFluencia})
-	on.srv.SetFluencyEnabled(false)
-	if status, code, _ := on.call(http.MethodGet, "/v1/fluency-tasks", nil); status != http.StatusServiceUnavailable || code != "feature_disabled" {
-		t.Fatalf("com módulo e sem variável = %d %s", status, code)
 	}
 }
 

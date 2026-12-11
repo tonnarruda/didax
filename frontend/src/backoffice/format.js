@@ -65,6 +65,7 @@ export const ACTION_LABEL = {
   'proposta.excluir': 'Excluiu uma proposta comercial',
   'letramento.limite': 'Mudou quantos professores têm Letramento',
   'letramento.professores': 'Escolheu os professores com Letramento',
+  'letramento.producao_textual': 'Ligou ou desligou o Letramento da escola',
 }
 
 /** ID de escola: "sch_" + minúsculas, números, _ ou - (SC-01). */
@@ -387,6 +388,9 @@ export const AI_FEATURE_LABEL = {
   chat: 'Chat do Tuco',
   quiz: 'Gerar quiz',
   quiz_editar: 'Editar quiz com IA',
+  letramento_proposta: 'Letramento: gerar proposta',
+  letramento_transcricao: 'Letramento: transcrever manuscrito',
+  letramento_correcao: 'Letramento: corrigir produção',
   desconhecida: 'Origem desconhecida',
 }
 
@@ -809,18 +813,20 @@ export const MODULES = [
 export const MODULE_LABEL = Object.fromEntries(MODULES.map((m) => [m.id, m.label]))
 
 /**
- * Níveis vendidos (MD-03), uma escada: cada um inclui os anteriores. O portal
- * dos responsáveis vem com o Engajamento. A ordem é a da página Módulos e do
- * seletor no cadastro da escola; os módulos espelham o backend
- * (domain/school/modules.go, PackageModules). O Letramento (id interno
- * `fluencia`) fica fora da
- * escada: é vendida à parte e se soma a qualquer nível (FLUENCY_ADDON).
+ * Níveis vendidos (MD-03, apresentação comercial de dez/2026): o Core, produto
+ * principal, e o Gestão, com tudo do Core mais Engajamento, portal dos
+ * responsáveis e Vida escolar. A ordem é a da página Módulos e do seletor no
+ * cadastro da escola; os módulos espelham o backend (domain/school/modules.go,
+ * PackageModules). O Letramento (id interno `fluencia`) fica fora da escada:
+ * é vendido à parte e se soma a qualquer nível (FLUENCY_ADDON).
  */
 export const MODULE_PACKAGES = [
-  { id: 'essencial', label: 'Essencial', modules: [] },
-  { id: 'engajamento', label: 'Engajamento', modules: ['engajamento', 'familia'] },
-  { id: 'vida_escolar', label: 'Vida escolar', modules: ['engajamento', 'familia', 'vida_escolar'] },
+  { id: 'core', label: 'Core', modules: [] },
+  { id: 'gestao', label: 'Gestão', modules: ['engajamento', 'familia', 'vida_escolar'] },
 ]
+
+/** Nome comercial completo de um nível ou do Letramento: "DIDAX Core". */
+export const productName = (label) => `DIDAX ${label}`
 
 /** Módulo vendido à parte, que combina com qualquer nível. */
 export const FLUENCY_ADDON = { id: 'fluencia', label: 'Letramento' }
@@ -847,7 +853,7 @@ export function hiddenOnDisable(module, hidden = {}) {
     case 'vida_escolar':
       return 'Frequência e boletim somem das telas da escola e do portal'
     case 'fluencia':
-      return `${plural(hidden.fluency_tasks ?? 0, 'tarefa de fluência fica oculta', 'tarefas de fluência ficam ocultas')}`
+      return `${plural(hidden.literacy_activities ?? 0, 'atividade do Letramento fica oculta', 'atividades do Letramento ficam ocultas')}`
     default:
       return ''
   }
@@ -924,41 +930,47 @@ export function fairUseFeatures(features = [], max = 3) {
 
 /** O que todo plano tem: o núcleo pedagógico. */
 export const CORE_FEATURES = [
-  'Planos de aula com IA, alinhados à BNCC',
+  'Planos de aula com IA alinhados à BNCC',
   'Avaliações e banco de questões',
-  'Correção automática, por foto e com IA',
+  'Correção automática por foto e IA',
   'Turmas, notas e relatórios',
-  'Tuco, o assistente de IA',
+  'Tuco, assistente de IA',
   'Calendário escolar',
 ]
 
 /** O que cada módulo acrescenta, no vocabulário da escola. */
 export const MODULE_FEATURES = {
-  engajamento: ['Materiais e slides com IA', 'Quiz ao vivo com telão', 'Diagnóstico por habilidade BNCC e intervenções'],
+  engajamento: ['Materiais e slides com IA', 'Quiz ao vivo com telão', 'Diagnóstico por habilidade BNCC', 'Intervenções pedagógicas'],
   familia: ['Portal dos responsáveis'],
   vida_escolar: ['Frequência e chamada', 'Boletim e fechamento de bimestre'],
-  // Letramento: só a fluência existe hoje; o resto está a caminho (Em breve).
+  // Letramento: só a fluência existe hoje; o resto está em desenvolvimento.
   fluencia: [
     'Avaliação de fluência leitora',
     { label: 'Compreensão e interpretação textual', soon: true },
     { label: 'Produção textual e redação com IA', soon: true },
     { label: 'Correção inteligente de redações', soon: true },
-    { label: 'Acompanhamento da evolução em leitura e escrita', soon: true },
+    { label: 'Evolução em leitura e escrita', soon: true },
   ],
 }
 
 /** Uma frase por nível: o que ele resolve. */
 export const PLAN_TAGLINE = {
-  essencial: 'Para planejar, avaliar e acompanhar a aprendizagem.',
-  engajamento: 'Para aulas mais participativas e as famílias por perto.',
-  vida_escolar: 'Para a chamada e o boletim da escola dentro do Didax.',
-  fluencia: 'Para desenvolver e acompanhar a evolução da leitura e da escrita dos alunos.',
+  core: 'Para ensinar, avaliar e acompanhar a aprendizagem.',
+  gestao: 'Para engajar alunos, aproximar famílias e organizar a rotina escolar.',
+  fluencia: 'Para desenvolver e acompanhar a evolução da leitura e da escrita.',
+}
+
+/** Selo de cada cartão da página Módulos; tone escolhe a cor. */
+export const PLAN_BADGE = {
+  core: { label: 'Produto principal', tone: 'ok' },
+  gestao: { label: 'Solução completa', tone: 'ok' },
+  fluencia: { label: 'Módulo adicional', tone: 'violet' },
 }
 
 /**
  * Cartões da página Módulos: cada nível mostra só o que acrescenta ao anterior
- * ("Tudo do Engajamento, mais:"), como uma escada. O Letramento vem por
- * último, marcada como vendida à parte.
+ * ("Tudo do Core, mais:"), como uma escada. O Letramento vem por último, como
+ * módulo adicional.
  */
 /** Item de cartão: { label, soon }. soon = ainda não existe no produto ("Em breve"). */
 const asFeatures = (list) => list.map((f) => (typeof f === 'string' ? { label: f, soon: false } : { soon: false, ...f }))
@@ -971,6 +983,7 @@ export function planCards() {
       id: p.id,
       label: p.label,
       tagline: PLAN_TAGLINE[p.id],
+      badge: PLAN_BADGE[p.id],
       intro: prev ? `Tudo do ${prev.label}, mais:` : 'Inclui:',
       features: asFeatures(prev ? added.flatMap((m) => MODULE_FEATURES[m]) : CORE_FEATURES),
       addon: false,
@@ -982,7 +995,8 @@ export function planCards() {
       id: FLUENCY_ADDON.id,
       label: FLUENCY_ADDON.label,
       tagline: PLAN_TAGLINE.fluencia,
-      intro: 'Combina com qualquer nível:',
+      badge: PLAN_BADGE.fluencia,
+      intro: `Combina com ${MODULE_PACKAGES.map((l) => l.label).join(' ou ')}:`,
       features: asFeatures(MODULE_FEATURES.fluencia),
       addon: true,
     },
@@ -991,7 +1005,7 @@ export function planCards() {
 
 /**
  * Nível e Fluência da escola: { level, fluency }. level é null numa combinação
- * antiga, fora da escada (ex.: Vida escolar sem Engajamento).
+ * fora da escada (ex.: só o Engajamento, nível da escada antiga).
  */
 export function planOf(modules = []) {
   const fluency = modules.includes(FLUENCY_ADDON.id)
@@ -1007,7 +1021,7 @@ export function planModules(levelId, fluency = false) {
   return sortModules(fluency ? [...level.modules, FLUENCY_ADDON.id] : level.modules)
 }
 
-/** Nome para a lista e a confirmação: "Engajamento + Letramento", "Essencial" ou "Combinação antiga". */
+/** Nome para a lista e a confirmação: "Gestão + Letramento", "Core" ou "Combinação antiga". */
 export function planLabel(modules = []) {
   const { level, fluency } = planOf(modules)
   if (!level) return 'Combinação antiga'
@@ -1107,4 +1121,13 @@ export function auditDetail(a) {
     for (const m of MODULES) d = d.replace(new RegExp(`\\b${m.id}\\b`, 'g'), m.label)
   }
   return d
+}
+
+/** Resumo da concordância professor × IA (SPEC-023 OB-03). */
+export function agreementSummary(a) {
+  if (!a || !a.results) return 'Concordância professor × IA: nenhuma correção publicada ainda.'
+  const pct = Math.round((a.rate ?? 0) * 100)
+  const revised = a.revised === 1 ? '1 com ajuste do professor' : `${a.revised} com ajuste do professor`
+  const total = a.results === 1 ? '1 correção publicada' : `${a.results} correções publicadas`
+  return `Concordância professor × IA: ${pct}% dos critérios (${total}, ${revised}).`
 }

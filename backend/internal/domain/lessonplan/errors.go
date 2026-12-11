@@ -20,6 +20,12 @@ const (
 	CodeAITeacherLimit          Code = "ai_teacher_limit_reached"
 	CodeAICreditsInsufficient   Code = "ai_credits_insufficient"
 	CodeUnsupportedExportFormat Code = "unsupported_export_format"
+	// CodeLetramentoNotAllowed: o contrato de Letramento cobre só parte dos
+	// professores e este não foi escolhido (SPEC-023 LF-04).
+	CodeLetramentoNotAllowed Code = "letramento_not_allowed"
+	// CodeLiteracyWritingDisabled: a feature flag da Produção Textual está
+	// desligada para a escola (SPEC-023 D-07).
+	CodeLiteracyWritingDisabled Code = "literacy_writing_disabled"
 	CodeInternal                Code = "internal"
 )
 

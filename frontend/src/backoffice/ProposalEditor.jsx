@@ -259,7 +259,7 @@ function ProposalEditor({ id }) {
         <p className="bo__ok" role="status">
           Aceita em {formatDate(saved.decided_at)}.{' '}
           {saved.customer.school_id ? (
-            <Link to={`/escolas/${saved.customer.school_id}/dados`}>Ajustar os módulos da escola</Link>
+            <Link to={`/escolas/${saved.customer.school_id}/contrato`}>Ajustar os módulos da escola</Link>
           ) : (
             <Link to="/escolas/nova">Cadastrar a escola</Link>
           )}
@@ -358,7 +358,7 @@ function ProposalEditor({ id }) {
                     </option>
                   ))}
                 </select>,
-                { hint: 'Cada nível inclui os anteriores.' },
+                { hint: 'O Gestão inclui tudo do Core.' },
               )}
               {field('teachers', 'Professores', <input className="input" inputMode="numeric" value={t.teachers} onChange={(e) => setT({ teachers: e.target.value.replace(/\D/g, '').slice(0, 4) })} />)}
               <div className="field bo__wide">
@@ -367,7 +367,7 @@ function ProposalEditor({ id }) {
                   {FLUENCY_ADDON.label}
                 </label>
                 <span id={`${uid}-fluency-note`} className="field__hint">
-                  Vendido à parte{perTeacher && table?.letramento ? `: + ${formatBRL(table.letramento)} por professor` : ''}. Hoje inclui a avaliação de fluência leitora.
+                  Módulo adicional{perTeacher && table?.letramento ? `: + ${formatBRL(table.letramento)} por professor` : ''}. Hoje inclui a avaliação de fluência leitora.
                 </span>
               </div>
               {t.fluency &&

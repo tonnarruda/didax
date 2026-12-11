@@ -6,8 +6,8 @@ import (
 	"time"
 
 	"github.com/tonnarruda/didax/backend/internal/adapters/memrepo"
-	"github.com/tonnarruda/didax/backend/internal/domain/fluency"
 	"github.com/tonnarruda/didax/backend/internal/domain/guardian"
+	"github.com/tonnarruda/didax/backend/internal/domain/literacy"
 	"github.com/tonnarruda/didax/backend/internal/domain/live"
 	"github.com/tonnarruda/didax/backend/internal/domain/material"
 	"github.com/tonnarruda/didax/backend/internal/domain/quiz"
@@ -33,13 +33,13 @@ func TestModuleContentCounts(t *testing.T) {
 	must(r.InsertSession(ctx, &live.Session{ID: "l2", TenantID: "sch_v", Code: "222222", State: live.StateFinished}))
 	must(r.InsertGuardianLink(ctx, &guardian.Link{ID: "g1", TenantID: "sch_v", Status: guardian.StatusActive}))
 	must(r.InsertGuardianLink(ctx, &guardian.Link{ID: "g2", TenantID: "sch_v", Status: guardian.StatusRevoked}))
-	must(r.InsertFluencyTask(ctx, &fluency.Task{ID: "f1", TenantID: "sch_v"}))
+	must(r.InsertActivity(ctx, &literacy.Activity{ID: "lac1", TenantID: "sch_v"}))
 
 	got, err := r.ModuleContentCounts(ctx, "sch_v")
 	if err != nil {
 		t.Fatal(err)
 	}
-	if want := (ports.ModuleContentCounts{Materials: 1, Quizzes: 1, OpenLiveSessions: 1, GuardianLinks: 1, FluencyTasks: 1}); got != want {
+	if want := (ports.ModuleContentCounts{Materials: 1, Quizzes: 1, OpenLiveSessions: 1, GuardianLinks: 1, LiteracyActivities: 1}); got != want {
 		t.Fatalf("contagem = %+v, quer %+v", got, want)
 	}
 }

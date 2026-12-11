@@ -28,15 +28,26 @@ import MaterialsListPage from './pages/MaterialsListPage.jsx'
 import MaterialEditorPage from './pages/MaterialEditorPage.jsx'
 import CorrectionsPage from './pages/CorrectionsPage.jsx'
 import ScanBatchPage from './pages/ScanBatchPage.jsx'
-import FluencyListPage from './pages/FluencyListPage.jsx'
-import FluencyTaskPage from './pages/FluencyTaskPage.jsx'
-import FluencyAttemptPage from './pages/FluencyAttemptPage.jsx'
+import WritingHomePage from './pages/WritingHomePage.jsx'
+import WritingPromptPage from './pages/WritingPromptPage.jsx'
+import WritingActivityPage from './pages/WritingActivityPage.jsx'
+import LiteracyReviewPage from './pages/LiteracyReviewPage.jsx'
+import LiteracyManagementPage from './pages/LiteracyManagementPage.jsx'
+import CorrectionWaitPage from './pages/CorrectionWaitPage.jsx'
+import ManualCorrectionPage from './pages/ManualCorrectionPage.jsx'
+import EnemPage from './pages/EnemPage.jsx'
+import ReadingActivityPage from './pages/ReadingActivityPage.jsx'
+import LiteracyProgressPage from './pages/LiteracyProgressPage.jsx'
+import MyLiteracyProgressPage from './pages/MyLiteracyProgressPage.jsx'
+import ReadingHomePage from './pages/ReadingHomePage.jsx'
+import LetramentoLayout, { LetramentoIndex, LetramentoRedirect } from './components/literacy/LetramentoLayout.jsx'
 import ReportsPage from './pages/ReportsPage.jsx'
 import DiagnosisPage from './pages/DiagnosisPage.jsx'
 import ManagementPage from './pages/ManagementPage.jsx'
 import GuardianPortalPage from './pages/GuardianPortalPage.jsx'
 import InterventionsPage from './pages/InterventionsPage.jsx'
 import InterventionPage from './pages/InterventionPage.jsx'
+import LiteracyInterventionPage from './pages/LiteracyInterventionPage.jsx'
 import HistoryPage from './pages/HistoryPage.jsx'
 import LibraryPage from './pages/LibraryPage.jsx'
 import AIChatPage from './pages/AIChatPage.jsx'
@@ -47,6 +58,8 @@ import PlayPage from './pages/PlayPage.jsx'
 
 import { ConfirmProvider } from './components/Confirm.jsx'
 import RequireModule from './components/RequireModule.jsx'
+import { interventionsOn } from './lib/modules.js'
+import RequireFeature from './components/RequireFeature.jsx'
 import { AuthProvider } from './hooks/useAuth.jsx'
 
 import './styles/tokens.css'
@@ -57,7 +70,62 @@ function AreaLayout() {
   return <Outlet />
 }
 
+// Módulo Letramento (SPEC-023): um item no menu e as seções dentro dele. Só
+// com o módulo contratado e a flag da escola ligada no backoffice (D-07).
+const gateLetramento = (el) => (
+  <RequireModule module="fluencia">
+    <RequireFeature feature="literacy_writing">{el}</RequireFeature>
+  </RequireModule>
+)
+// Endereços de antes do módulo único continuam valendo (notificações antigas);
+// a Fluência antiga (/fluencia) vai para a Fluência Leitora do Letramento.
+const letramentoLegacy = ['producao-textual/*', 'redacao-enem/*', 'evolucao/*', 'fluencia/*'].map((path) => ({ path, element: <LetramentoRedirect /> }))
+const letramentoStaff = {
+  path: 'letramento',
+  element: gateLetramento(<LetramentoLayout />),
+  children: [
+    { index: true, element: <LetramentoIndex /> },
+    { path: 'visao-geral', element: <LiteracyManagementPage /> },
+    { path: 'producao-textual', element: <WritingHomePage /> },
+    { path: 'producao-textual/propostas/:id', element: <WritingPromptPage /> },
+    { path: 'producao-textual/atividades/:id', element: <WritingActivityPage /> },
+    { path: 'producao-textual/correcoes/aluno/:submissionId', element: <CorrectionWaitPage /> },
+    { path: 'producao-textual/correcoes/manual/:submissionId', element: <ManualCorrectionPage /> },
+    { path: 'producao-textual/correcoes/:id', element: <LiteracyReviewPage /> },
+    { path: 'leitura', element: <ReadingHomePage /> },
+    { path: 'leitura/:id', element: <ReadingActivityPage /> },
+    { path: 'producao-textual/leituras/:id', element: <ReadingActivityPage /> },
+    { path: 'redacao-enem', element: <EnemPage /> },
+    { path: 'redacao-enem/alunos/:studentId', element: <EnemPage /> },
+    // Tudo do ENEM fica na seção Redação ENEM: as mesmas telas, com links da seção.
+    { path: 'redacao-enem/propostas/:id', element: <WritingPromptPage /> },
+    { path: 'redacao-enem/atividades/:id', element: <WritingActivityPage /> },
+    { path: 'redacao-enem/correcoes/aluno/:submissionId', element: <CorrectionWaitPage /> },
+    { path: 'redacao-enem/correcoes/manual/:submissionId', element: <ManualCorrectionPage /> },
+    { path: 'redacao-enem/correcoes/:id', element: <LiteracyReviewPage /> },
+    { path: 'evolucao', element: <LiteracyProgressPage /> },
+    { path: 'evolucao/alunos/:studentId', element: <LiteracyProgressPage /> },
+  ],
+}
+const letramentoStudent = {
+  path: 'letramento',
+  element: gateLetramento(<LetramentoLayout />),
+  children: [
+    { index: true, element: <Navigate to="producao-textual" replace /> },
+    { path: 'producao-textual', element: <WritingHomePage /> },
+    { path: 'producao-textual/atividades/:id', element: <WritingActivityPage /> },
+    { path: 'leitura', element: <ReadingHomePage /> },
+    { path: 'leitura/:id', element: <ReadingActivityPage /> },
+    { path: 'producao-textual/leituras/:id', element: <ReadingActivityPage /> },
+    { path: 'redacao-enem', element: <EnemPage /> },
+    { path: 'redacao-enem/atividades/:id', element: <WritingActivityPage /> },
+    { path: 'evolucao', element: <MyLiteracyProgressPage /> },
+  ],
+}
+
 const professorRoutes = [
+  letramentoStaff,
+  ...letramentoLegacy,
   { index: true, element: <HomePage /> },
   {
     path: 'planos',
@@ -77,15 +145,13 @@ const professorRoutes = [
   { path: 'banco-de-questoes', element: <QuestionsListPage /> },
   { path: 'materiais', element: <RequireModule module="engajamento"><MaterialsListPage /></RequireModule> },
   { path: 'materiais/:id', element: <RequireModule module="engajamento"><MaterialEditorPage /></RequireModule> },
-  { path: 'fluencia', element: <RequireModule module="fluencia"><FluencyListPage /></RequireModule> },
-  { path: 'fluencia/:id/envios/:attemptId', element: <RequireModule module="fluencia"><FluencyAttemptPage /></RequireModule> },
-  { path: 'fluencia/:id', element: <RequireModule module="fluencia"><FluencyTaskPage /></RequireModule> },
   { path: 'correcoes', element: <CorrectionsPage /> },
   { path: 'correcoes/lotes/:id', element: <ScanBatchPage /> },
   { path: 'relatorios', element: <ReportsPage /> },
   { path: 'diagnostico', element: <RequireModule module="engajamento"><DiagnosisPage /></RequireModule> },
   { path: 'gestao', element: <ManagementPage /> },
-  { path: 'intervencoes', element: <RequireModule module="engajamento"><InterventionsPage /></RequireModule> },
+  { path: 'intervencoes', element: <RequireModule when={interventionsOn}><InterventionsPage /></RequireModule> },
+  { path: 'intervencoes/letramento/:id', element: gateLetramento(<LiteracyInterventionPage />) },
   { path: 'intervencoes/:id', element: <RequireModule module="engajamento"><InterventionPage /></RequireModule> },
   { path: 'biblioteca', element: <LibraryPage /> },
   { path: 'calendario', element: <CalendarPage /> },
@@ -94,6 +160,8 @@ const professorRoutes = [
 ]
 
 const coordinatorRoutes = [
+  letramentoStaff,
+  ...letramentoLegacy,
   { index: true, element: <HomeCoordinatorPage /> },
   { path: 'ia-didax', element: <AIChatPage /> },
   { path: 'planos', element: <PlansListPage /> },
@@ -110,7 +178,8 @@ const coordinatorRoutes = [
   { path: 'relatorios', element: <ReportsPage /> },
   { path: 'diagnostico', element: <RequireModule module="engajamento"><DiagnosisPage /></RequireModule> },
   { path: 'gestao', element: <ManagementPage /> },
-  { path: 'intervencoes', element: <RequireModule module="engajamento"><InterventionsPage /></RequireModule> },
+  { path: 'intervencoes', element: <RequireModule when={interventionsOn}><InterventionsPage /></RequireModule> },
+  { path: 'intervencoes/letramento/:id', element: gateLetramento(<LiteracyInterventionPage />) },
   { path: 'intervencoes/:id', element: <RequireModule module="engajamento"><InterventionPage /></RequireModule> },
   { path: 'biblioteca', element: <LibraryPage /> },
   { path: 'calendario', element: <CalendarPage /> },
@@ -122,6 +191,8 @@ const coordinatorRoutes = [
 // Direção (F1-01): as telas de consulta, sem criação. A tela inicial é a
 // própria da direção (mínima; o painel estratégico completo é a F1-11).
 const directorRoutes = [
+  letramentoStaff,
+  ...letramentoLegacy,
   { index: true, element: <HomeDirectorPage /> },
   { path: 'turmas', element: <ClassesListPage /> },
   { path: 'turmas/:id', element: <ClassDetailPage /> },
@@ -134,7 +205,8 @@ const directorRoutes = [
   { path: 'relatorios', element: <ReportsPage /> },
   { path: 'diagnostico', element: <RequireModule module="engajamento"><DiagnosisPage /></RequireModule> },
   { path: 'gestao', element: <ManagementPage /> },
-  { path: 'intervencoes', element: <RequireModule module="engajamento"><InterventionsPage /></RequireModule> },
+  { path: 'intervencoes', element: <RequireModule when={interventionsOn}><InterventionsPage /></RequireModule> },
+  { path: 'intervencoes/letramento/:id', element: gateLetramento(<LiteracyInterventionPage />) },
   { path: 'intervencoes/:id', element: <RequireModule module="engajamento"><InterventionPage /></RequireModule> },
   { path: 'calendario', element: <CalendarPage /> },
   { path: 'historico', element: <HistoryPage /> },
@@ -143,14 +215,14 @@ const directorRoutes = [
 ]
 
 const studentRoutes = [
+  letramentoStudent,
+  ...letramentoLegacy,
   { index: true, element: <HomeStudentPage /> },
   { path: 'turmas', element: <ClassesListPage /> },
   { path: 'turmas/:id', element: <ClassDetailPage /> },
   { path: 'avaliacoes', element: <AssessmentsListPage /> },
   { path: 'avaliacoes/:id', element: <StudentAssessmentPage /> },
   { path: 'materiais/:id', element: <RequireModule module="engajamento"><StudentMaterialPage /></RequireModule> },
-  { path: 'fluencia', element: <RequireModule module="fluencia"><FluencyListPage /></RequireModule> },
-  { path: 'fluencia/:id', element: <RequireModule module="fluencia"><FluencyTaskPage /></RequireModule> },
   { path: 'correcoes', element: <CorrectionsPage /> },
   { path: 'boletim', element: <RequireModule module="vida_escolar"><StudentReportCardPage /></RequireModule> },
   { path: 'calendario', element: <CalendarPage /> },

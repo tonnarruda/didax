@@ -60,6 +60,9 @@ type View struct {
 	Chosen    int
 	OverLimit bool
 	Teachers  []Teacher
+	// WritingEnabled: a feature flag da Produção Textual está ligada e vale
+	// (com o módulo contratado), SPEC-023 D-07.
+	WritingEnabled bool
 }
 
 // CanManage: quem escolhe os professores na escola.
@@ -105,7 +108,7 @@ func (s *Service) view(ctx context.Context, sc *school.School) (*View, error) {
 			}
 		}
 	}
-	v := &View{Enabled: sc.HasModule(school.ModuleFluencia), Limit: sc.FluencyLimit, Chosen: len(sc.FluencyTeachers), OverLimit: sc.FluencyOverLimit()}
+	v := &View{Enabled: sc.HasModule(school.ModuleFluencia), Limit: sc.FluencyLimit, Chosen: len(sc.FluencyTeachers), OverLimit: sc.FluencyOverLimit(), WritingEnabled: sc.LiteracyWritingOn()}
 	for _, u := range users {
 		if u.Role != lessonplan.RoleProfessor || u.Status == domainid.StatusDisabled {
 			continue
@@ -228,4 +231,53 @@ func (s *Service) Allowed(ctx context.Context, tenantID, userID string) (bool, e
 		return false, err
 	}
 	return sc.FluencyAllowed(userID), nil
+}
+
+// ErrNotAllowed é o erro do professor fora dos escolhidos (SPEC-023 LF-04):
+// 403 com código próprio, para o app mostrar o aviso do Letramento e não um
+// "sem permissão" genérico.
+func ErrNotAllowed() error {
+	return &lessonplan.Error{Code: lessonplan.CodeLetramentoNotAllowed,
+		Message: "o Letramento não foi liberado para você: peça à coordenação ou à direção"}
+}
+
+// Require é o vigia das rotas de professor do Letramento (SPEC-023 LF-04):
+// com limite no contrato, só o professor escolhido passa. Aluno, coordenação,
+// direção e administração não são afetados: o limite conta professores.
+func (s *Service) Require(ctx context.Context, actor lessonplan.Actor) error {
+	if actor.Role != lessonplan.RoleProfessor {
+		return nil
+	}
+	ok, err := s.Allowed(ctx, actor.TenantID, actor.UserID)
+	if err != nil {
+		return err
+	}
+	if !ok {
+		return ErrNotAllowed()
+	}
+	return nil
+}
+
+// ErrWritingDisabled é o erro da Produção Textual com a feature flag
+// desligada para a escola (SPEC-023 D-07).
+func ErrWritingDisabled() error {
+	return &lessonplan.Error{Code: lessonplan.CodeLiteracyWritingDisabled,
+		Message: "a Produção Textual ainda não foi liberada para a sua escola"}
+}
+
+// RequireWriting é a porta das rotas da Produção Textual: a flag da escola
+// tem de estar ligada (e o módulo contratado, LiteracyWritingOn) e, para o
+// professor, vale o limite de professores do contrato (Require).
+func (s *Service) RequireWriting(ctx context.Context, actor lessonplan.Actor) error {
+	sc, err := s.schools.FindSchool(ctx, actor.TenantID)
+	if err != nil {
+		return err
+	}
+	if !sc.LiteracyWritingOn() {
+		return ErrWritingDisabled()
+	}
+	if actor.Role == lessonplan.RoleProfessor && !sc.FluencyAllowed(actor.UserID) {
+		return ErrNotAllowed()
+	}
+	return nil
 }

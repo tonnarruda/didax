@@ -25,7 +25,6 @@ import (
 	"github.com/tonnarruda/didax/backend/internal/app/classes"
 	"github.com/tonnarruda/didax/backend/internal/app/corrections"
 	appcredits "github.com/tonnarruda/didax/backend/internal/app/credits"
-	"github.com/tonnarruda/didax/backend/internal/app/fluency"
 	"github.com/tonnarruda/didax/backend/internal/app/gradebook"
 	appguardians "github.com/tonnarruda/didax/backend/internal/app/guardians"
 	"github.com/tonnarruda/didax/backend/internal/app/home"
@@ -33,6 +32,7 @@ import (
 	appinterventions "github.com/tonnarruda/didax/backend/internal/app/interventions"
 	"github.com/tonnarruda/didax/backend/internal/app/letramento"
 	"github.com/tonnarruda/didax/backend/internal/app/library"
+	appliteracy "github.com/tonnarruda/didax/backend/internal/app/literacy"
 	applive "github.com/tonnarruda/didax/backend/internal/app/live"
 	"github.com/tonnarruda/didax/backend/internal/app/materials"
 	"github.com/tonnarruda/didax/backend/internal/app/notifications"
@@ -67,8 +67,8 @@ type Server struct {
 	assessments   *assessments.Service
 	materials     *materials.Service
 	corrections   *corrections.Service
-	fluency       *fluency.Service
 	letramento    *letramento.Service
+	literacy      *appliteracy.Service
 	quizzes       *quizzes.Service
 	live          *applive.Service
 	scans         *scans.Service
@@ -102,7 +102,6 @@ type Server struct {
 	operatorLoginLimiter *aiLimiter
 	trustedProxies       []netip.Prefix
 	appBaseURL           string
-	fluencyEnabled       bool
 	ops                  *appops.Service
 	history              *appaudit.Service
 	privacy              *appprivacy.Service
@@ -132,9 +131,10 @@ type Deps struct {
 	Assessments *assessments.Service
 	Materials   *materials.Service
 	Corrections *corrections.Service
-	Fluency     *fluency.Service
 	// Letramento: professores com o módulo quando o contrato limita.
 	Letramento *letramento.Service
+	// Literacy é a Produção Textual do Letramento (SPEC-023); opcional.
+	Literacy *appliteracy.Service
 	// Quizzes é o quiz ao vivo enquanto documento (SPEC-020); opcional.
 	Quizzes *quizzes.Service
 	// Live é a partida do quiz ao vivo (SPEC-020); opcional.
@@ -181,7 +181,7 @@ func NewServer(deps Deps, auth Authenticator, log *slog.Logger, catalog *bncc.Ca
 	return &Server{
 		svc: deps.Plans, classes: deps.Classes, settings: deps.Settings,
 		calendar: deps.Calendar, questions: deps.Questions, assessments: deps.Assessments,
-		materials: deps.Materials, corrections: deps.Corrections, fluency: deps.Fluency, letramento: deps.Letramento, quizzes: deps.Quizzes, live: deps.Live, scans: deps.Scans,
+		materials: deps.Materials, corrections: deps.Corrections, letramento: deps.Letramento, literacy: deps.Literacy, quizzes: deps.Quizzes, live: deps.Live, scans: deps.Scans,
 		reports: deps.Reports, library: deps.Library, aichat: deps.AIChat,
 		home: deps.Home, notifications: deps.Notifications, identity: deps.Identity,
 		backoffice: deps.Backoffice, terms: deps.Terms, gradebook: deps.Gradebook,
@@ -201,7 +201,6 @@ func NewServer(deps Deps, auth Authenticator, log *slog.Logger, catalog *bncc.Ca
 		joinMissLimiter:      newAILimiter(liveJoinMisses, time.Minute),
 		streamsDone:          make(chan struct{}),
 		operatorLoginLimiter: newAILimiter(operatorLoginRate, time.Minute),
-		fluencyEnabled:       true,
 	}
 }
 
@@ -227,12 +226,6 @@ func (s *Server) SetAISchoolQuota(max int, window time.Duration) *Server {
 // SetInviteRateLimit substitui o limite por IP das rotas de convite (IV-10).
 func (s *Server) SetInviteRateLimit(max int, window time.Duration) *Server {
 	s.inviteLimiter = newAILimiter(max, window)
-	return s
-}
-
-// SetFluencyEnabled liga ou desliga as rotas de fluência (STT ainda é experimental).
-func (s *Server) SetFluencyEnabled(on bool) *Server {
-	s.fluencyEnabled = on
 	return s
 }
 
@@ -441,17 +434,10 @@ func (s *Server) Handler() http.Handler {
 	s.route(authed, "POST /v1/scan-pages/{id}/reprocess", ownCore, s.reprocessScanPage)
 	s.route(authed, "DELETE /v1/scan-pages/{id}", ownCore, s.discardScanPage)
 
-	s.route(authed, "POST /v1/fluency-tasks", ownFluencia, s.createFluencyTask)
-	s.route(authed, "GET /v1/fluency-tasks", ownFluencia, s.listFluencyTasks)
-	s.route(authed, "GET /v1/fluency-tasks/{id}", ownFluencia, s.getFluencyTask)
-	s.route(authed, "POST /v1/fluency-tasks/{id}/publish", ownFluencia, s.publishFluencyTask)
-	s.route(authed, "POST /v1/fluency-tasks/{id}/attempts", ownFluencia, s.submitFluencyAttempt)
-	s.route(authed, "GET /v1/fluency-attempts", ownFluencia, s.listFluencyAttempts)
-	s.route(authed, "GET /v1/fluency-attempts/{id}", ownFluencia, s.getFluencyAttempt)
-	s.route(authed, "GET /v1/fluency-attempts/{id}/audio", ownFluencia, s.getFluencyAttemptAudio)
 	s.route(authed, "GET /v1/fluency/access", ownFluencia, s.letramentoAccess)
 	s.route(authed, "GET /v1/fluency/teachers", ownFluencia, s.letramentoTeachers)
 	s.route(authed, "PUT /v1/fluency/teachers", ownFluencia, s.setLetramentoTeachers)
+	s.registerLiteracyRoutes(authed)
 
 	s.route(authed, "GET /v1/reports/summary", ownCore, s.reportSummary)
 	s.route(authed, "GET /v1/analytics", ownCore, s.getAnalytics)

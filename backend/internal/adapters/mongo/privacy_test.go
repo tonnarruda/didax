@@ -15,7 +15,6 @@ import (
 	"github.com/tonnarruda/didax/backend/internal/domain/classroom"
 	"github.com/tonnarruda/didax/backend/internal/domain/correction"
 	"github.com/tonnarruda/didax/backend/internal/domain/diagnosis"
-	"github.com/tonnarruda/didax/backend/internal/domain/fluency"
 	"github.com/tonnarruda/didax/backend/internal/domain/identity"
 	"github.com/tonnarruda/didax/backend/internal/domain/intervention"
 	"github.com/tonnarruda/didax/backend/internal/domain/lessonplan"
@@ -57,11 +56,6 @@ func seedPrivacyStudent(t *testing.T, repo *mongoadapter.Repo) {
 			t.Fatal(err)
 		}
 		if err := repo.InsertSubmission(ctx, s); err != nil {
-			t.Fatal(err)
-		}
-		if err := repo.InsertFluencyAttempt(ctx, &fluency.Attempt{ID: "flu_" + st.id, TenantID: tenant, TaskID: "task_1", ClassID: "cls_7a",
-			StudentID: st.id, StudentName: st.name, OwnerID: "usr_prof", AudioKey: "audio/" + st.id, Transcript: "era uma vez",
-			Feedback: "leu bem", Errors: []string{"pausa"}, Status: fluency.AttemptStatus("scored"), CreatedAt: t0, UpdatedAt: t0}); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -111,6 +105,11 @@ func seedPrivacyStudent(t *testing.T, repo *mongoadapter.Repo) {
 		{mongoadapter.CollSchoolAudit, bson.M{"_id": "aud_3", "tenant_id": tenant, "action": "lgpd.exportar", "target": "student:usr_ana_aluna", "target_label": "Ana Souza", "at": t0}},
 		{mongoadapter.CollRefreshSessions, bson.M{"_id": "tok_1", "user_id": "usr_ana_aluna", "family_id": "f1"}},
 		{mongoadapter.CollAvatars, bson.M{"tenant_id": tenant, "user_id": "usr_ana_aluna", "content_type": "image/png"}},
+		// Leituras da Fluência antiga (removida): dado que já existia na coleção.
+		{mongoadapter.CollLegacyReadings, bson.M{"_id": "flu_ana", "tenant_id": tenant, "task_id": "task_1", "class_id": "cls_7a", "student_id": "usr_ana_aluna",
+			"student_name": "Ana Souza", "audio_key": "audio/usr_ana_aluna", "transcript": "era uma vez", "feedback": "leu bem", "errors": bson.A{"pausa"}, "created_at": t0}},
+		{mongoadapter.CollLegacyReadings, bson.M{"_id": "flu_bia", "tenant_id": tenant, "task_id": "task_1", "class_id": "cls_7a", "student_id": "stu_bia",
+			"student_name": "Bia Lima", "audio_key": "audio/stu_bia", "transcript": "era uma vez", "feedback": "leu bem", "errors": bson.A{"pausa"}, "created_at": t0}},
 	} {
 		if _, err := raw.Collection(doc.coll).InsertOne(ctx, doc.v); err != nil {
 			t.Fatal(err)
@@ -126,12 +125,12 @@ func TestStudentFootprint(t *testing.T) {
 		t.Fatal(err)
 	}
 	if f.Name != "Ana Souza" || f.Email != "ana.souza@aluno.didax" || len(f.Classes) != 2 || f.Account == nil ||
-		len(f.Submissions) != 1 || len(f.Attendance) != 1 || f.Attendance[0].Present || len(f.Fluency) != 1 || len(f.Results) != 1 || !f.HasHistory() ||
+		len(f.Submissions) != 1 || len(f.Attendance) != 1 || f.Attendance[0].Present || len(f.LegacyReadings) != 1 || len(f.Results) != 1 || !f.HasHistory() ||
 		len(f.Observations) != 1 || f.Observations[0].StudentID != "usr_ana_aluna" ||
 		len(f.Interventions) != 1 || f.Interventions[0].ID != "itv_1" {
 		t.Fatalf("pegada = %+v", f)
 	}
-	if f.Submissions[0].StudentID != "usr_ana_aluna" || f.Fluency[0].StudentID != "usr_ana_aluna" {
+	if f.Submissions[0].StudentID != "usr_ana_aluna" || f.LegacyReadings[0].AudioKey != "audio/usr_ana_aluna" {
 		t.Fatal("dado de outro aluno na pegada")
 	}
 	// Outra escola não vê o aluno.
@@ -150,7 +149,7 @@ func TestAnonymizeStudent(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if rep.Classes != 2 || rep.Submissions != 1 || rep.Fluency != 1 || rep.Results != 1 || rep.AuditEntries != 2 || rep.Account != 1 || rep.Sessions != 1 || rep.Observations != 1 {
+	if rep.Classes != 2 || rep.Submissions != 1 || rep.LegacyReadings != 1 || rep.Results != 1 || rep.AuditEntries != 2 || rep.Account != 1 || rep.Sessions != 1 || rep.Observations != 1 {
 		t.Fatalf("relatório = %+v", rep)
 	}
 	if strings.Join(rep.ScanFiles, ",") != "scan/usr_ana_aluna" || strings.Join(rep.AudioFiles, ",") != "audio/usr_ana_aluna" {
@@ -162,7 +161,7 @@ func TestAnonymizeStudent(t *testing.T) {
 		t.Fatal(err)
 	}
 	// Nenhum documento da escola guarda mais o nome ou o e-mail da Ana.
-	for _, coll := range []string{mongoadapter.CollClasses, mongoadapter.CollSubmissions, mongoadapter.CollFluencyAttempts,
+	for _, coll := range []string{mongoadapter.CollClasses, mongoadapter.CollSubmissions, mongoadapter.CollLegacyReadings,
 		mongoadapter.CollPeriodResults, mongoadapter.CollSchoolAudit, mongoadapter.CollUsers} {
 		cur, err := raw.Collection(coll).Find(ctx, bson.M{})
 		if err != nil {
@@ -193,8 +192,13 @@ func TestAnonymizeStudent(t *testing.T) {
 	if len(sub.Answers) != 0 || sub.Feedback != "" || sub.ItemScores[0].Comment != "" || len(sub.Attachments) != 0 || sub.StudentName != alias {
 		t.Fatalf("correção depois de anonimizar = %+v", sub)
 	}
-	if fl := f.Fluency[0]; fl.Transcript != "" || fl.Feedback != "" || len(fl.Errors) != 0 || fl.AudioKey != "" || fl.StudentName != alias {
-		t.Fatalf("fluência depois de anonimizar = %+v", fl)
+	if fl := f.LegacyReadings[0]; fl.Transcript != "" || fl.Feedback != "" || fl.AudioKey != "" {
+		t.Fatalf("leitura antiga depois de anonimizar = %+v", fl)
+	}
+	var legacy bson.M
+	if err := raw.Collection(mongoadapter.CollLegacyReadings).FindOne(ctx, bson.M{"_id": "flu_ana"}).Decode(&legacy); err != nil ||
+		legacy["student_name"] != alias || len(legacy["errors"].(bson.A)) != 0 {
+		t.Fatalf("documento da leitura antiga = %v %v", legacy, err)
 	}
 	for coll, filter := range map[string]bson.M{
 		mongoadapter.CollRefreshSessions: {"user_id": "usr_ana_aluna"},
@@ -217,7 +221,7 @@ func TestAnonymizeStudent(t *testing.T) {
 	if len(f.Observations) != 0 {
 		t.Fatalf("observações depois de anonimizar = %+v", f.Observations)
 	}
-	if bia.Name != "Bia Lima" || len(bia.Observations) != 1 || len(bia.Submissions[0].Answers) != 1 || bia.Submissions[0].Feedback == "" || bia.Fluency[0].AudioKey == "" || len(bia.Results) != 1 {
+	if bia.Name != "Bia Lima" || len(bia.Observations) != 1 || len(bia.Submissions[0].Answers) != 1 || bia.Submissions[0].Feedback == "" || bia.LegacyReadings[0].AudioKey == "" || len(bia.Results) != 1 {
 		t.Fatalf("Bia mudou: %+v", bia)
 	}
 	if err := raw.Collection(mongoadapter.CollSchoolAudit).FindOne(ctx, bson.M{"_id": "aud_2"}).Decode(&audit); err != nil || audit["target_label"] != "Prova 1 · Bia Lima" {

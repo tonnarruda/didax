@@ -261,7 +261,9 @@ fieldset:disabled .bo-segmented__item {
   }
 }
 
-/* Letramento por professor (LetramentoCard, em Dados e módulos). */
+/* Letramento por professor (LetramentoCard, na aba Contrato da escola). Cada
+   linha lê da esquerda para a direita: o controle e, colado a ele, o que o
+   explica ou salva. */
 .bo-letr {
   display: flex;
   flex-direction: column;
@@ -274,9 +276,27 @@ fieldset:disabled .bo-segmented__item {
 .bo-letr__row {
   display: flex;
   flex-wrap: wrap;
-  align-items: flex-end;
-  justify-content: space-between;
+  align-items: center;
   gap: 12px;
+}
+/* Flag: a dica fica embaixo da caixa, como nos outros campos. */
+.bo-letr__row--stack {
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 0;
+}
+/* Campo e botão: o botão alinha com a caixa de texto, não com a dica. */
+.bo-letr__row--field {
+  align-items: flex-start;
+}
+.bo-letr__row--field > .btn {
+  margin-top: 24px;
+}
+/* Estreito: o botão desce para baixo do campo e não precisa do recuo. */
+@media (max-width: 700px) {
+  .bo-letr__row--field > .btn {
+    margin-top: 0;
+  }
 }
 .bo-letr .field {
   display: flex;
@@ -296,4 +316,20 @@ fieldset:disabled .bo-segmented__item {
 }
 .bo-letr__summary--over {
   color: #b91c1c;
+}
+/* Feature flag da Produção Textual (SPEC-023 D-07): caixa e rótulo na mesma linha, alvo de 44px. */
+.bo-letr__flag {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 44px;
+  font-size: 14px;
+  font-weight: var(--w-semibold);
+  color: var(--text-strong);
+  cursor: pointer;
+}
+.bo-letr__flag input {
+  width: 20px;
+  height: 20px;
+  accent-color: var(--didax-primary);
 }
