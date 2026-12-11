@@ -2,6 +2,8 @@ package memrepo
 
 import (
 	"context"
+	"maps"
+	"slices"
 	"sort"
 
 	"github.com/tonnarruda/didax/backend/internal/domain/lessonplan"
@@ -13,6 +15,11 @@ func cloneLitIntervention(i *literacy.Intervention) *literacy.Intervention {
 	out := *i
 	out.History = append([]literacy.InterventionEvent(nil), i.History...)
 	out.StudentIDs = append([]string(nil), i.StudentIDs...)
+	out.ActivityIDs = append([]string(nil), i.ActivityIDs...)
+	out.Concluded = append([]string(nil), i.Concluded...)
+	if i.Baseline != nil {
+		out.Baseline = maps.Clone(i.Baseline)
+	}
 	return &out
 }
 
@@ -53,7 +60,8 @@ func (r *Repo) ListLiteracyInterventions(_ context.Context, tenantID string, f p
 	defer s.mu.RUnlock()
 	out := []*literacy.Intervention{}
 	for _, i := range s.interventions {
-		if i.TenantID != tenantID || (f.StudentID != "" && !i.Has(f.StudentID)) || (f.ClassID != "" && i.ClassID != f.ClassID) {
+		if i.TenantID != tenantID || (f.StudentID != "" && !i.Has(f.StudentID)) || (f.ClassID != "" && i.ClassID != f.ClassID) ||
+			(f.ActivityID != "" && !slices.Contains(i.ActivityIDs, f.ActivityID)) {
 			continue
 		}
 		out = append(out, cloneLitIntervention(i))

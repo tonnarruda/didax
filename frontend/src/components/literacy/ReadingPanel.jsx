@@ -7,6 +7,7 @@ import { useAsync } from '../../hooks/useAsync.js'
 import { useRole } from '../../hooks/useRole.jsx'
 import { GRADES, READING_KIND_LABEL, gradeLabel, splitList } from '../../lib/literacy.js'
 import { PanelEmpty, PanelError, PanelLoading } from '../PanelState.jsx'
+import InterventionLinkField from './InterventionLinkField.jsx'
 import { Banner, Chip, Modal } from '../ui.jsx'
 
 /**
@@ -62,6 +63,7 @@ function NewReadingModal({ onClose, onDone }) {
   const [form, setForm] = useState({ text_id: '', kind: 'leitura', class_ids: [], words: '', pseudowords: '', question: '', choices: '', answer: '0' })
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
+  const [intervention, setIntervention] = useState('')
   const toggleClass = (id) => setForm({ ...form, class_ids: form.class_ids.includes(id) ? form.class_ids.filter((x) => x !== id) : [...form.class_ids, id] })
 
   const save = async () => {
@@ -77,6 +79,7 @@ function NewReadingModal({ onClose, onDone }) {
         pseudowords: form.kind === 'teste_fluencia' ? splitList(form.pseudowords) : [],
         questions: form.question.trim() && choices.length >= 2 ? [{ kind: 'mcq', prompt: form.question.trim(), choices, answer: Number(form.answer) }] : [],
         publish: true,
+        intervention_id: intervention || undefined,
       })
       onDone()
     } catch (err) {
@@ -161,6 +164,7 @@ function NewReadingModal({ onClose, onDone }) {
           </label>
         ))}
       </fieldset>
+      <InterventionLinkField classIds={form.class_ids} kind="leitura" value={intervention} onChange={setIntervention} />
       <details className="lit-details">
         <summary>Questão de compreensão (opcional)</summary>
         <label className="field">

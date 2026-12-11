@@ -73,6 +73,12 @@ func (s *Service) CreateReadingActivity(ctx context.Context, actor lessonplan.Ac
 			in.Questions[i].ID = fmt.Sprintf("q%d", i+1)
 		}
 	}
+	var iv *lit.Intervention
+	if in.InterventionID != "" {
+		if iv, err = s.interventionFor(ctx, actor, in.InterventionID, in.ClassIDs); err != nil {
+			return nil, err
+		}
+	}
 	a, err := lit.NewReadingActivity(s.ids.NewID("rac"), actor.TenantID, actor.UserID, text, in, s.clock.Now())
 	if err != nil {
 		return nil, err
@@ -87,6 +93,14 @@ func (s *Service) CreateReadingActivity(ctx context.Context, actor lessonplan.Ac
 	}
 	if publish {
 		s.notifyReadingStudents(ctx, a)
+	}
+	if iv != nil {
+		if err := iv.LinkActivity(a.ID, text.Title, actor.UserID, publish, s.clock.Now()); err != nil {
+			return nil, err
+		}
+		if err := s.interv.UpdateLiteracyIntervention(ctx, iv); err != nil {
+			return nil, err
+		}
 	}
 	return a, nil
 }

@@ -109,6 +109,8 @@ type ReadingActivityInput struct {
 	Words       []string
 	Pseudowords []string
 	Questions   []ReadingQuestion
+	// InterventionID vincula a leitura a uma intervenção (D-23).
+	InterventionID string
 }
 
 // ReadingActivity é uma avaliação de leitura publicada para turmas.

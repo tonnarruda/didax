@@ -160,7 +160,7 @@ func (s *Service) ManagementOverview(ctx context.Context, actor lessonplan.Actor
 					continue
 				}
 				var who []string
-				for _, id := range iv.StudentIDs {
+				for _, id := range iv.OpenStudents() {
 					open[id] = true
 					who = append(who, names[id])
 				}

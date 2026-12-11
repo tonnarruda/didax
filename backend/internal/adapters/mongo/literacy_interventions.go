@@ -20,6 +20,13 @@ type litInterventionEventDoc struct {
 	Note   string    `bson:"note"`
 }
 
+type litSnapshotDoc struct {
+	Rank       float64   `bson:"rank"`
+	Label      string    `bson:"label"`
+	ActivityID string    `bson:"activity_id,omitempty"`
+	At         time.Time `bson:"at"`
+}
+
 type litInterventionDoc struct {
 	ID            string                    `bson:"_id"`
 	TenantID      string                    `bson:"tenant_id"`
@@ -35,6 +42,9 @@ type litInterventionDoc struct {
 	Origin        string                    `bson:"origin"`
 	Status        string                    `bson:"status"`
 	History       []litInterventionEventDoc `bson:"history"`
+	ActivityIDs   []string                  `bson:"activity_ids,omitempty"`
+	Baseline      map[string]litSnapshotDoc `bson:"baseline,omitempty"`
+	Concluded     []string                  `bson:"concluded,omitempty"`
 	CreatedBy     string                    `bson:"created_by"`
 	CreatedAt     time.Time                 `bson:"created_at"`
 	UpdatedAt     time.Time                 `bson:"updated_at"`
@@ -43,7 +53,14 @@ type litInterventionDoc struct {
 func toLitInterventionDoc(i *literacy.Intervention) litInterventionDoc {
 	d := litInterventionDoc{ID: i.ID, TenantID: i.TenantID, StudentIDs: i.StudentIDs, ClassID: i.ClassID, Competency: i.Competency, Skill: i.Skill,
 		Evidence: i.Evidence, Justification: i.Justification, Activity: i.Activity, Goal: i.Goal, Origin: i.Origin, Status: string(i.Status),
-		CreatedBy: i.CreatedBy, CreatedAt: i.CreatedAt, UpdatedAt: i.UpdatedAt, History: []litInterventionEventDoc{}}
+		CreatedBy: i.CreatedBy, CreatedAt: i.CreatedAt, UpdatedAt: i.UpdatedAt, History: []litInterventionEventDoc{},
+		ActivityIDs: i.ActivityIDs, Concluded: i.Concluded}
+	if len(i.Baseline) > 0 {
+		d.Baseline = map[string]litSnapshotDoc{}
+		for k, v := range i.Baseline {
+			d.Baseline[k] = litSnapshotDoc{Rank: v.Rank, Label: v.Label, ActivityID: v.ActivityID, At: v.At}
+		}
+	}
 	for _, e := range i.History {
 		d.History = append(d.History, litInterventionEventDoc{At: e.At, By: e.By, Status: string(e.Status), Note: e.Note})
 	}
@@ -60,6 +77,13 @@ func fromLitInterventionDoc(d litInterventionDoc) *literacy.Intervention {
 		Recommendation: literacy.Recommendation{Competency: d.Competency, Skill: d.Skill, Evidence: d.Evidence, Justification: d.Justification, Activity: d.Activity, Goal: d.Goal}}
 	for _, e := range d.History {
 		i.History = append(i.History, literacy.InterventionEvent{At: e.At.UTC(), By: e.By, Status: literacy.InterventionStatus(e.Status), Note: e.Note})
+	}
+	i.ActivityIDs, i.Concluded = d.ActivityIDs, d.Concluded
+	if len(d.Baseline) > 0 {
+		i.Baseline = map[string]literacy.Snapshot{}
+		for k, v := range d.Baseline {
+			i.Baseline[k] = literacy.Snapshot{Rank: v.Rank, Label: v.Label, ActivityID: v.ActivityID, At: v.At.UTC()}
+		}
 	}
 	return i
 }
@@ -101,6 +125,9 @@ func (r *Repo) ListLiteracyInterventions(ctx context.Context, tenantID string, f
 	}
 	if f.ClassID != "" {
 		filter["class_id"] = f.ClassID
+	}
+	if f.ActivityID != "" {
+		filter["activity_ids"] = f.ActivityID
 	}
 	cur, err := r.lit.interventions.Find(ctx, filter, options.Find().SetSort(bson.D{{Key: "created_at", Value: -1}}).SetLimit(1000))
 	if err != nil {

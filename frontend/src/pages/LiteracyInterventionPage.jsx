@@ -2,13 +2,14 @@ import { useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
 
 import * as api from '../api/literacy.js'
+import InterventionApplyDialog from '../components/literacy/InterventionApplyDialog.jsx'
 import { Button, SectionCard, Tag } from '../components/planEditor/PlanEditorParts.jsx'
 import { Banner, Menu, Spinner } from '../components/ui.jsx'
 import { useAsync } from '../hooks/useAsync.js'
 import { useDocumentTitle } from '../hooks/useDocumentTitle.js'
 import { useRole } from '../hooks/useRole.jsx'
 import { tagTone } from '../lib/interventions.js'
-import { INTERVENTION_STATUS_LABEL, interventionActions } from '../lib/literacy.js'
+import { INTERVENTION_STATUS_LABEL, interventionActions, interventionApplyKind, progressLabel, studentsLabel, toConclude } from '../lib/literacy.js'
 import './ModulePages.css'
 import './PlanEditorPage.css'
 import './PlansListPage.css'
@@ -17,11 +18,15 @@ import './InterventionsPage.css'
 const TONE = { planejada: 'warn', em_andamento: 'info', concluida: 'ok', cancelada: 'neutral' }
 const day = (iso) => new Date(iso).toLocaleDateString('pt-BR')
 
+const APPLY = { redacao: 'Aplicar redação', enem: 'Aplicar simulado', leitura: 'Aplicar leitura' }
+
 /**
- * Intervenção do Letramento: só o que fazer. O topo diz a situação e a ação
- * seguinte (começar, concluir); o corpo, o que fazer, com que objetivo e com
- * quem. O porquê e o histórico ficam recolhidos. A evolução do aluno fica na
- * Evolução, não aqui.
+ * Intervenção do Letramento: só o que fazer (D-22, D-23). O topo diz a
+ * situação e a ação seguinte: aplicar uma atividade para o grupo. Depois da
+ * correção, o andamento de cada aluno no critério (antes → depois) e a
+ * proposta de concluir para quem avançou; quem conclui é o professor, e quem
+ * não avançou segue em acompanhamento. O porquê e o histórico ficam
+ * recolhidos; a evolução do aluno fica na Evolução.
  */
 export default function LiteracyInterventionPage() {
   const { id } = useParams()
@@ -29,6 +34,7 @@ export default function LiteracyInterventionPage() {
   const { data: it, error, loading, reload } = useAsync((signal) => api.getLiteracyIntervention(id, signal), { deps: [id] })
   const [busy, setBusy] = useState(false)
   const [feedback, setFeedback] = useState(null)
+  const [applying, setApplying] = useState(false)
   useDocumentTitle(it ? it.recommendation.skill : 'Intervenção')
 
   if (loading && !it) {
@@ -57,9 +63,31 @@ export default function LiteracyInterventionPage() {
   }
 
   const rec = it.recommendation
-  const actions = readOnly ? [] : interventionActions(it.status)
-  const [main, ...more] = actions
+  const closed = it.status === 'concluida' || it.status === 'cancelada'
+  const manage = !readOnly && !closed
+  // "Começar" fica no menu: aplicar a atividade já põe em andamento.
+  const more = readOnly ? [] : interventionActions(it.status)
   const names = it.student_names ?? []
+  const progress = it.progress ?? []
+  const proposal = toConclude(progress)
+  const applyKind = interventionApplyKind(rec.competency)
+  const conclude = async () => {
+    setBusy(true)
+    setFeedback(null)
+    try {
+      const res = await api.concludeIntervention(it.id, proposal.map((p) => p.student_id))
+      const rest = progress.length - (res.concluded?.length ?? 0)
+      setFeedback({
+        tone: 'success',
+        text: rest > 0 ? `Concluída para ${studentsLabel(proposal.map((p) => p.name))}. ${rest === 1 ? 'Um aluno segue' : `${rest} alunos seguem`} em acompanhamento.` : 'Intervenção concluída para todos.',
+      })
+      reload()
+    } catch (err) {
+      setFeedback({ tone: 'error', text: err.userMessage || err.message })
+    } finally {
+      setBusy(false)
+    }
+  }
   const change = async (a) => {
     setBusy(true)
     setFeedback(null)
@@ -89,10 +117,10 @@ export default function LiteracyInterventionPage() {
           </div>
           <p className="iv-dates">Registrada em {day(it.created_at)}</p>
         </div>
-        {main && (
+        {manage && (
           <div className="pe-head__actions">
-            <Button disabled={busy} onClick={() => change(main)}>
-              {main.label}
+            <Button disabled={busy} variant={proposal.length ? 'secondary' : 'primary'} onClick={() => setApplying(true)}>
+              {(it.activities ?? []).length ? `${APPLY[applyKind]} de novo` : APPLY[applyKind]}
             </Button>
             {more.length > 0 && <Menu label="Mais ações da intervenção" items={more.map((a) => ({ label: a.label, danger: a.danger, onSelect: () => change(a) }))} />}
           </div>
@@ -102,6 +130,29 @@ export default function LiteracyInterventionPage() {
         <Banner tone={feedback.tone} onClose={() => setFeedback(null)}>
           {feedback.text}
         </Banner>
+      )}
+      {manage && proposal.length > 0 && (
+        <div className="iv-lit__proposal" role="status">
+          <p>
+            <strong>{studentsLabel(proposal.map((p) => p.name))}</strong> {proposal.length === 1 ? 'avançou' : 'avançaram'} em {rec.skill.toLowerCase()}
+            {proposal.length === 1 && proposal[0].before && proposal[0].after ? `: ${proposal[0].before.label} → ${proposal[0].after.label}` : ''}.
+            {progress.length > proposal.length ? ' Quem ainda não avançou segue em acompanhamento.' : ''}
+          </p>
+          <Button disabled={busy} onClick={conclude}>
+            {proposal.length === 1 ? `Concluir para ${proposal[0].name}` : `Concluir para ${proposal.length} alunos`}
+          </Button>
+        </div>
+      )}
+      {applying && (
+        <InterventionApplyDialog
+          it={it}
+          onClose={() => setApplying(false)}
+          onApplied={() => {
+            setApplying(false)
+            setFeedback({ tone: 'success', text: 'Atividade publicada para o grupo. A intervenção está em andamento.' })
+            reload()
+          }}
+        />
       )}
 
       <div className="iv-lit">
@@ -115,11 +166,38 @@ export default function LiteracyInterventionPage() {
         </SectionCard>
 
         <SectionCard title={names.length === 1 ? 'Com quem' : `Com quem · ${names.length} alunos`}>
-          <ul className="iv-lit__students">
-            {names.map((n, i) => (
-              <li key={it.student_ids[i] ?? n}>{n}</li>
-            ))}
-          </ul>
+          <div className="lit-table-wrap">
+            <table className="lit-table iv-lit__table">
+              <thead>
+                <tr>
+                  <th scope="col">Aluno</th>
+                  <th scope="col">Antes</th>
+                  <th scope="col">Depois</th>
+                  <th scope="col">Situação</th>
+                </tr>
+              </thead>
+              <tbody>
+                {progress.map((p) => {
+                  const st = progressLabel(p)
+                  return (
+                    <tr key={p.student_id}>
+                      <th scope="row">{p.name}</th>
+                      <td>{p.before?.label ?? <span className="lit-muted">sem avaliação</span>}</td>
+                      <td>{p.after?.label ?? <span className="lit-muted">—</span>}</td>
+                      <td>
+                        <Tag tone={tagTone(st.tone)}>{st.text}</Tag>
+                      </td>
+                    </tr>
+                  )
+                })}
+              </tbody>
+            </table>
+          </div>
+          {(it.activities ?? []).length > 0 && (
+            <p className="iv-lit__acts">
+              <span className="iv-lit__label">Aplicadas</span> {it.activities.map((a) => a.title + (a.published ? '' : ' (rascunho)')).join(' · ')}
+            </p>
+          )}
         </SectionCard>
 
         {(rec.evidence || rec.justification) && (

@@ -393,7 +393,34 @@ export function studentsLabel(names = []) {
  * Encerrada (concluída ou cancelada) não muda mais.
  */
 export function interventionActions(status) {
-  if (status === 'planejada') return [{ status: 'em_andamento', label: 'Começar' }, { status: 'concluida', label: 'Concluir' }, { status: 'cancelada', label: 'Cancelar intervenção', danger: true }]
-  if (status === 'em_andamento') return [{ status: 'concluida', label: 'Concluir' }, { status: 'cancelada', label: 'Cancelar intervenção', danger: true }]
+  if (status === 'planejada') return [{ status: 'em_andamento', label: 'Marcar em andamento' }, { status: 'concluida', label: 'Concluir para todos' }, { status: 'cancelada', label: 'Cancelar intervenção', danger: true }]
+  if (status === 'em_andamento') return [{ status: 'concluida', label: 'Concluir para todos' }, { status: 'cancelada', label: 'Cancelar intervenção', danger: true }]
   return []
+}
+
+/** Intervenção de leitura aplica avaliação de leitura; as outras, redação (ENEM nas competências c1..c5). */
+export function interventionApplyKind(competency = '') {
+  if (competency.startsWith('leitura')) return 'leitura'
+  return /^c[1-5]$/.test(competency) ? 'enem' : 'redacao'
+}
+
+/** Quem a intervenção propõe concluir: avançou e ainda está em acompanhamento (D-23). */
+export const toConclude = (progress = []) => progress.filter((p) => p.outcome === 'avancou' && !p.concluded)
+
+/** Situação de um aluno na intervenção, para a tela. */
+export function progressLabel(p) {
+  if (p.concluded) return { text: 'Concluída', tone: 'ok' }
+  if (p.outcome === 'avancou') return { text: 'Avançou', tone: 'ok' }
+  if (p.outcome === 'nao_avancou') return { text: 'Ainda não avançou', tone: 'warn' }
+  return { text: 'Aguardando a correção', tone: 'neutral' }
+}
+
+/**
+ * Intervenções que uma atividade nova pode vincular (D-23): abertas, de uma das
+ * turmas escolhidas e do mesmo tipo (redação, simulado ENEM ou leitura).
+ */
+export function linkableInterventions(items = [], classIds = [], kind = 'redacao') {
+  return items.filter(
+    (i) => i.status !== 'concluida' && i.status !== 'cancelada' && classIds.includes(i.class_id) && interventionApplyKind(i.recommendation?.competency) === kind,
+  )
 }

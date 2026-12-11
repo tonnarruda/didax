@@ -56,6 +56,8 @@ type litActivityRequest struct {
 	TimeLimit   int        `json:"time_limit_minutes"`
 	// Publish cria já publicada (o atalho da tela "Publicar para turmas").
 	Publish bool `json:"publish"`
+	// InterventionID vincula a redação a uma intervenção (D-23).
+	InterventionID string `json:"intervention_id"`
 }
 
 func (s *Server) createLiteracyActivity(w http.ResponseWriter, r *http.Request) {
@@ -65,7 +67,7 @@ func (s *Server) createLiteracyActivity(w http.ResponseWriter, r *http.Request) 
 		return
 	}
 	in := lit.ActivityInput{PromptID: req.PromptID, ClassIDs: req.ClassIDs, StudentIDs: req.StudentIDs, OpensAt: req.OpensAt,
-		DueAt: req.DueAt, AllowLate: req.AllowLate, MaxRewrites: req.MaxRewrites, TimeLimitMinutes: req.TimeLimit}
+		DueAt: req.DueAt, AllowLate: req.AllowLate, MaxRewrites: req.MaxRewrites, TimeLimitMinutes: req.TimeLimit, InterventionID: req.InterventionID}
 	for _, m := range req.Modes {
 		in.Modes = append(in.Modes, lit.Mode(m))
 	}

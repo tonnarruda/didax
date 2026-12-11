@@ -230,12 +230,15 @@ func (s *Server) createReadingActivity(w http.ResponseWriter, r *http.Request) {
 		Pseudowords []string              `json:"pseudowords"`
 		Questions   []readingQuestionJSON `json:"questions"`
 		Publish     bool                  `json:"publish"`
+		// InterventionID vincula a leitura a uma intervenção (D-23).
+		InterventionID string `json:"intervention_id"`
 	}
 	if err := decodeJSON(r, &req); err != nil {
 		s.writeError(w, r, err)
 		return
 	}
-	in := lit.ReadingActivityInput{TextID: req.TextID, Kind: lit.ReadingKind(req.Kind), ClassIDs: req.ClassIDs, DueAt: req.DueAt, Words: req.Words, Pseudowords: req.Pseudowords}
+	in := lit.ReadingActivityInput{TextID: req.TextID, Kind: lit.ReadingKind(req.Kind), ClassIDs: req.ClassIDs, DueAt: req.DueAt, Words: req.Words,
+		Pseudowords: req.Pseudowords, InterventionID: req.InterventionID}
 	for _, q := range req.Questions {
 		ans := 0
 		if q.Answer != nil {

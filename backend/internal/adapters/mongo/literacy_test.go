@@ -166,15 +166,19 @@ func TestLiteracyInterventionRepo(t *testing.T) {
 	if err := repo.InsertLiteracyIntervention(ctx, other); err != nil {
 		t.Fatal(err)
 	}
+	i.Baseline = map[string]literacy.Snapshot{"al1": {Rank: 0, Label: "Inicial", ActivityID: "lac0", At: t0}}
+	_ = i.LinkActivity("lac9", "Carta", "usr_prof", false, t0)
+	_ = i.ConcludeFor([]string{"al2"}, "usr_prof", t0)
 	_ = i.SetStatus(literacy.InterventionOngoing, "começou", "usr_prof", t0.Add(time.Hour))
 	if err := repo.UpdateLiteracyIntervention(ctx, i); err != nil {
 		t.Fatal(err)
 	}
 	got, err := repo.FindLiteracyIntervention(ctx, tenant, "lin1")
-	if err != nil || got.Status != literacy.InterventionOngoing || len(got.History) != 2 || got.Skill != "Usar conectivos" {
+	if err != nil || got.Status != literacy.InterventionOngoing || len(got.History) != 4 || got.Skill != "Usar conectivos" ||
+		got.Baseline["al1"].Label != "Inicial" || len(got.ActivityIDs) != 1 || !got.IsConcluded("al2") {
 		t.Fatalf("intervenção = %+v %v", got, err)
 	}
-	for _, f := range []ports.LiteracyInterventionFilter{{StudentID: "al1"}, {StudentID: "al2"}, {ClassID: "c1"}} {
+	for _, f := range []ports.LiteracyInterventionFilter{{StudentID: "al1"}, {StudentID: "al2"}, {ClassID: "c1"}, {ActivityID: "lac9"}} {
 		list, err := repo.ListLiteracyInterventions(ctx, tenant, f)
 		if err != nil || len(list) != 1 {
 			t.Fatalf("filtro %+v = %d %v", f, len(list), err)

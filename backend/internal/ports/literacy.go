@@ -328,8 +328,9 @@ type SpeechRecognitionProvider interface {
 
 // LiteracyInterventionFilter filtra intervenções do Letramento.
 type LiteracyInterventionFilter struct {
-	StudentID string
-	ClassID   string
+	StudentID  string
+	ClassID    string
+	ActivityID string // intervenções que têm a atividade vinculada
 }
 
 // LiteracyInterventionRepository guarda as intervenções pedagógicas (Fase 4).

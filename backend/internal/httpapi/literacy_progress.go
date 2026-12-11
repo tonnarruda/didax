@@ -46,12 +46,45 @@ type litInterventionEventJSON struct {
 	Note   string    `json:"note"`
 }
 
+type snapshotJSON struct {
+	Label string    `json:"label"`
+	Rank  float64   `json:"rank"`
+	At    time.Time `json:"at"`
+}
+
+type ivStudentJSON struct {
+	StudentID string        `json:"student_id"`
+	Name      string        `json:"name"`
+	Before    *snapshotJSON `json:"before"`
+	After     *snapshotJSON `json:"after"`
+	Outcome   string        `json:"outcome"` // aguardando, avancou, nao_avancou
+	Concluded bool          `json:"concluded"`
+}
+
+type linkedActivityJSON struct {
+	ID        string `json:"id"`
+	Title     string `json:"title"`
+	Kind      string `json:"kind"`
+	Published bool   `json:"published"`
+}
+
+func snapJSON(s *lit.Snapshot) *snapshotJSON {
+	if s == nil {
+		return nil
+	}
+	return &snapshotJSON{Label: s.Label, Rank: s.Rank, At: s.At}
+}
+
 type litInterventionJSON struct {
 	ID             string                     `json:"id"`
 	StudentIDs     []string                   `json:"student_ids"`
 	StudentNames   []string                   `json:"student_names,omitempty"`
 	ClassID        string                     `json:"class_id"`
 	ClassName      string                     `json:"class_name,omitempty"`
+	ClassGrade     string                     `json:"class_grade,omitempty"`
+	Concluded      []string                   `json:"concluded"`
+	Activities     []linkedActivityJSON       `json:"activities,omitempty"`
+	Progress       []ivStudentJSON            `json:"progress,omitempty"`
 	Recommendation recommendationJSON         `json:"recommendation"`
 	Origin         string                     `json:"origin"`
 	Status         string                     `json:"status"`
@@ -62,7 +95,8 @@ type litInterventionJSON struct {
 
 func toLitInterventionJSON(i *lit.Intervention) litInterventionJSON {
 	out := litInterventionJSON{ID: i.ID, StudentIDs: i.StudentIDs, ClassID: i.ClassID, Recommendation: recommendationJSON(i.Recommendation),
-		Origin: i.Origin, Status: string(i.Status), History: []litInterventionEventJSON{}, CreatedAt: i.CreatedAt, UpdatedAt: i.UpdatedAt}
+		Origin: i.Origin, Status: string(i.Status), History: []litInterventionEventJSON{}, CreatedAt: i.CreatedAt, UpdatedAt: i.UpdatedAt,
+		Concluded: nonNilStrings(i.Concluded)}
 	for _, e := range i.History {
 		out.History = append(out.History, litInterventionEventJSON{At: e.At, By: e.By, Status: string(e.Status), Note: e.Note})
 	}
@@ -220,8 +254,32 @@ func (s *Server) getLiteracyIntervention(w http.ResponseWriter, r *http.Request)
 		return
 	}
 	j := toLitInterventionJSON(v.Intervention)
-	j.StudentNames, j.ClassName = v.StudentNames, v.ClassName
+	j.StudentNames, j.ClassName, j.ClassGrade = v.StudentNames, v.ClassName, string(v.ClassGrade)
+	for _, a := range v.Activities {
+		j.Activities = append(j.Activities, linkedActivityJSON{ID: a.ID, Title: a.Title, Kind: a.Kind, Published: a.Published})
+	}
+	for _, p := range v.Progress {
+		j.Progress = append(j.Progress, ivStudentJSON{StudentID: p.StudentID, Name: p.Name, Before: snapJSON(p.Before), After: snapJSON(p.After),
+			Outcome: p.Outcome, Concluded: p.Concluded})
+	}
 	writeJSON(w, http.StatusOK, j)
+}
+
+// concludeLiteracyIntervention conclui para os alunos escolhidos (D-23).
+func (s *Server) concludeLiteracyIntervention(w http.ResponseWriter, r *http.Request) {
+	var req struct {
+		StudentIDs []string `json:"student_ids"`
+	}
+	if err := decodeJSON(r, &req); err != nil {
+		s.writeError(w, r, err)
+		return
+	}
+	i, err := s.literacy.ConcludeIntervention(r.Context(), actorFrom(r.Context()), r.PathValue("id"), req.StudentIDs)
+	if err != nil {
+		s.writeError(w, r, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, toLitInterventionJSON(i))
 }
 
 func (s *Server) createLiteracyIntervention(w http.ResponseWriter, r *http.Request) {

@@ -183,6 +183,8 @@ export const literacyManagement = (signal) => request(`${base}/management`, { si
 /** Intervenções do Letramento que a pessoa acompanha (todas as turmas dela). status opcional. */
 export const literacyInterventions = (status, signal) => request(`${base}/interventions`, { signal, query: status ? { status } : undefined })
 export const getLiteracyIntervention = (id, signal) => request(`${base}/interventions/${enc(id)}`, { signal })
+/** Conclui a intervenção para os alunos que avançaram (D-23); os outros seguem. */
+export const concludeIntervention = (id, studentIds) => request(`${base}/interventions/${enc(id)}/conclude`, { method: 'POST', body: { student_ids: studentIds } })
 /** body: { student_ids, origin, recommendation } (um aluno ou um grupo da mesma turma). */
 export const createIntervention = (body) => request(`${base}/interventions`, { method: 'POST', body })
 export const updateIntervention = (id, body) => request(`${base}/interventions/${enc(id)}`, { method: 'PATCH', body })

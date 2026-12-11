@@ -5,6 +5,7 @@ import * as api from '../../api/literacy.js'
 import { useAsync } from '../../hooks/useAsync.js'
 import { ENEM_RUBRIC_ID, activityFormErrors, activityPayload } from '../../lib/literacy.js'
 import { Banner, Modal } from '../ui.jsx'
+import InterventionLinkField from './InterventionLinkField.jsx'
 
 /**
  * Publica uma proposta aprovada para turmas (SPEC-023 Entrega D): turmas,
@@ -15,6 +16,7 @@ export default function PublishActivityModal({ prompt, onClose, onPublished }) {
   const isEnem = prompt.rubric_id === ENEM_RUBRIC_ID
   const [form, setForm] = useState({ class_ids: [], modes: ['digital'], due_at: '', allow_late: false, max_rewrites: '1', time_limit_minutes: '' })
   const [busy, setBusy] = useState(false)
+  const [intervention, setIntervention] = useState('')
   const [error, setError] = useState('')
   const errs = activityFormErrors(form)
   const toggle = (k, v) => setForm({ ...form, [k]: form[k].includes(v) ? form[k].filter((x) => x !== v) : [...form[k], v] })
@@ -24,7 +26,7 @@ export default function PublishActivityModal({ prompt, onClose, onPublished }) {
     setBusy(true)
     setError('')
     try {
-      onPublished(await api.createActivity(activityPayload(form, prompt.id)))
+      onPublished(await api.createActivity({ ...activityPayload(form, prompt.id), intervention_id: intervention || undefined }))
     } catch (err) {
       setError(err.userMessage || err.message)
       setBusy(false)
@@ -60,6 +62,7 @@ export default function PublishActivityModal({ prompt, onClose, onPublished }) {
         {classes.loading && <p className="lit-muted">Carregando turmas…</p>}
         {!classes.loading && !(classes.data?.items ?? []).length && <p className="lit-muted">Você ainda não tem turmas.</p>}
       </fieldset>
+      <InterventionLinkField classIds={form.class_ids} kind={isEnem ? 'enem' : 'redacao'} value={intervention} onChange={setIntervention} />
       <fieldset className="lit-fieldset">
         <legend className="field__label">Forma de entrega</legend>
         <label className="lit-check">

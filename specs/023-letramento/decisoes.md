@@ -405,3 +405,25 @@ continua como está até a nova ficar pronta; quando a escola tem a flag ligada,
   intervenção (`/intervencoes/letramento/:id`), só com o que fazer: a atividade e o objetivo, com quem, e a ação
   seguinte (Começar, Concluir, Cancelar). O porquê e o histórico ficam recolhidos; a evolução do aluno não aparece.
   Direção só lê. Rota nova `GET /v1/literacy/interventions/{id}` (quem acompanha a turma ou a gestão).
+
+## D-23 · Intervenção ligada às atividades, com conclusão proposta por aluno (11/12/2026)
+
+- **Contexto:** o professor queria aplicar redações aos alunos em intervenção e ver a intervenção andar sozinha:
+  em andamento ao liberar a redação, concluída quando a nota melhorar.
+- **Decisão:**
+  - **Antes:** ao criar a intervenção, grava-se o nível de cada aluno no critério que a motivou (`Baseline`; na
+    leitura, a precisão ou a expressividade). Aluno sem avaliação fica sem "antes".
+  - **Vínculo:** "Aplicar redação/simulado/leitura" na página da intervenção (turma fixa, proposta ou texto da série)
+    ou o campo "Vincular a uma intervenção" ao publicar uma proposta ou criar uma leitura. A redação vai só para os
+    alunos ainda em acompanhamento; a leitura vai para a turma. O vínculo fica na intervenção (`ActivityIDs`).
+  - **Em andamento:** automático ao publicar a atividade vinculada (passo pequeno e reversível).
+  - **Depois:** a última avaliação do critério vinda de uma atividade vinculada. Avançou = subiu de nível em relação
+    ao antes (leitura: +5 pontos de precisão ou chegou a 90%); sem antes, vale chegar ao adequado.
+  - **Conclusão proposta, o professor confirma:** a página mostra quem avançou e "Concluir para …". Conclui só para
+    quem avançou (`Concluded`); quem não avançou segue em acompanhamento. Todos concluídos → intervenção concluída.
+    "Concluir para todos" fica no menu, como decisão do professor.
+- **Por que não concluir sozinho:** uma nota melhor numa redação não prova que a dificuldade passou (outra proposta,
+  outro gênero); e nada no Letramento acontece sem o professor decidir (RN-019). Comparar o critério-alvo, não a
+  nota geral, evita concluir por melhora em outro critério.
+- **Consequências:** o painel da coordenação considera só os alunos ainda em acompanhamento. Rotas: `intervention_id`
+  na criação de redação e de leitura; `POST /v1/literacy/interventions/{id}/conclude`.

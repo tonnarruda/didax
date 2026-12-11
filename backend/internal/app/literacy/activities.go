@@ -73,12 +73,29 @@ func (s *Service) CreateActivity(ctx context.Context, actor lessonplan.Actor, in
 			return nil, lessonplan.Invalid("aluno fora das turmas escolhidas", lessonplan.FieldError{Field: "student_ids", Reason: "invalid"})
 		}
 	}
+	var iv *lit.Intervention
+	if in.InterventionID != "" {
+		if iv, err = s.interventionFor(ctx, actor, in.InterventionID, in.ClassIDs); err != nil {
+			return nil, err
+		}
+		if len(in.StudentIDs) == 0 {
+			in.StudentIDs = iv.OpenStudents() // a redação vai só para quem está em acompanhamento
+		}
+	}
 	a, err := lit.NewActivity(s.ids.NewID("lac"), actor.TenantID, actor.UserID, p, r, in, s.clock.Now())
 	if err != nil {
 		return nil, err
 	}
 	if err := s.activities.InsertActivity(ctx, a); err != nil {
 		return nil, err
+	}
+	if iv != nil {
+		if err := iv.LinkActivity(a.ID, p.Title, actor.UserID, false, s.clock.Now()); err != nil {
+			return nil, err
+		}
+		if err := s.interv.UpdateLiteracyIntervention(ctx, iv); err != nil {
+			return nil, err
+		}
 	}
 	var warnings []string
 	for _, c := range classes {
@@ -119,6 +136,7 @@ func (s *Service) PublishActivity(ctx context.Context, actor lessonplan.Actor, i
 		return nil, err
 	}
 	s.notifyStudents(ctx, a)
+	s.startLinked(ctx, actor, a.ID, a.Prompt.Title)
 	return a, nil
 }
 

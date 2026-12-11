@@ -8,15 +8,19 @@ import {
   gradeStage,
   gradesSummary,
   interventionActions,
+  interventionApplyKind,
   interventionClass,
   interventionErrors,
+  linkableInterventions,
   monthLabel,
   nextStatuses,
   openRecommendations,
+  progressLabel,
   rankWidth,
   recommendationKey,
   rubricErrors,
   studentsLabel,
+  toConclude,
 } from './literacy.js'
 
 test('gradeLabel e gradeStage seguem o backend', () => {
@@ -171,7 +175,36 @@ test('studentsLabel resume o grupo', () => {
 
 test('interventionActions: a principal primeiro; encerrada não muda', () => {
   assert.deepEqual(interventionActions('planejada').map((a) => a.status), ['em_andamento', 'concluida', 'cancelada'])
-  assert.equal(interventionActions('em_andamento')[0].label, 'Concluir')
+  assert.equal(interventionActions('em_andamento')[0].label, 'Concluir para todos')
   assert.deepEqual(interventionActions('concluida'), [])
   assert.deepEqual(interventionActions('cancelada'), [])
+})
+
+test('interventionApplyKind, toConclude e progressLabel (D-23)', () => {
+  assert.equal(interventionApplyKind('leitura'), 'leitura')
+  assert.equal(interventionApplyKind('leitura_expressividade'), 'leitura')
+  assert.equal(interventionApplyKind('c3'), 'enem')
+  assert.equal(interventionApplyKind('coesao'), 'redacao')
+  const prog = [
+    { student_id: 'a', outcome: 'avancou', concluded: false },
+    { student_id: 'b', outcome: 'avancou', concluded: true },
+    { student_id: 'c', outcome: 'nao_avancou', concluded: false },
+  ]
+  assert.deepEqual(toConclude(prog).map((p) => p.student_id), ['a'])
+  assert.equal(progressLabel(prog[1]).text, 'Concluída')
+  assert.equal(progressLabel(prog[2]).text, 'Ainda não avançou')
+  assert.equal(progressLabel({ outcome: 'aguardando' }).text, 'Aguardando a correção')
+})
+
+test('linkableInterventions: abertas, da turma e do mesmo tipo', () => {
+  const items = [
+    { id: 'a', status: 'planejada', class_id: 'c1', recommendation: { competency: 'coesao' } },
+    { id: 'b', status: 'concluida', class_id: 'c1', recommendation: { competency: 'coesao' } },
+    { id: 'c', status: 'em_andamento', class_id: 'c2', recommendation: { competency: 'coesao' } },
+    { id: 'd', status: 'planejada', class_id: 'c1', recommendation: { competency: 'leitura' } },
+    { id: 'e', status: 'planejada', class_id: 'c1', recommendation: { competency: 'c3' } },
+  ]
+  assert.deepEqual(linkableInterventions(items, ['c1'], 'redacao').map((i) => i.id), ['a'])
+  assert.deepEqual(linkableInterventions(items, ['c1'], 'leitura').map((i) => i.id), ['d'])
+  assert.deepEqual(linkableInterventions(items, ['c1', 'c2'], 'enem').map((i) => i.id), ['e'])
 })

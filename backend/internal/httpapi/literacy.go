@@ -110,6 +110,7 @@ func (s *Server) registerLiteracyRoutes(mux *http.ServeMux) {
 	s.route(mux, "GET /v1/literacy/interventions", ownFluencia, s.literacyHandler(s.literacyInterventions))
 	s.route(mux, "POST /v1/literacy/interventions", ownFluencia, s.literacyHandler(s.createLiteracyIntervention))
 	s.route(mux, "GET /v1/literacy/interventions/{id}", ownFluencia, s.literacyHandler(s.getLiteracyIntervention))
+	s.route(mux, "POST /v1/literacy/interventions/{id}/conclude", ownFluencia, s.literacyHandler(s.concludeLiteracyIntervention))
 	s.route(mux, "PATCH /v1/literacy/interventions/{id}", ownFluencia, s.literacyHandler(s.updateLiteracyIntervention))
 
 	s.route(mux, "GET /v1/literacy/assessments/pending", ownFluencia, s.literacyHandler(s.pendingLiteracyReviews))

@@ -208,9 +208,18 @@ type Intervention struct {
 	StudentIDs []string
 	ClassID    string
 	Recommendation
-	Origin    string // "recomendacao" ou "manual"
-	Status    InterventionStatus
-	History   []InterventionEvent
+	Origin  string // "recomendacao" ou "manual"
+	Status  InterventionStatus
+	History []InterventionEvent
+	// ActivityIDs são as atividades (redação ou leitura) aplicadas para a
+	// intervenção; o "depois" de cada aluno sai delas.
+	ActivityIDs []string
+	// Baseline é o nível de cada aluno no critério da intervenção quando ela
+	// foi criada (o "antes"). Aluno sem avaliação anterior fica de fora.
+	Baseline map[string]Snapshot
+	// Concluded são os alunos para quem o professor já concluiu (D-23): o
+	// grupo pode avançar em ritmos diferentes.
+	Concluded []string
 	CreatedBy string
 	CreatedAt time.Time
 	UpdatedAt time.Time
@@ -237,6 +246,110 @@ func NewIntervention(id, tenantID string, studentIDs []string, classID, by, orig
 	return &Intervention{ID: id, TenantID: tenantID, StudentIDs: ids, ClassID: classID, Recommendation: rec, Origin: origin,
 		Status: InterventionPlanned, History: []InterventionEvent{{At: now, By: by, Status: InterventionPlanned, Note: "criada"}},
 		CreatedBy: by, CreatedAt: now, UpdatedAt: now}, nil
+}
+
+// Snapshot é o nível de um aluno no critério da intervenção num momento:
+// Rank de 0 a 1 (posição do nível na escala, ou a precisão da leitura) e o
+// rótulo para a tela.
+type Snapshot struct {
+	Rank       float64
+	Label      string
+	ActivityID string
+	At         time.Time
+}
+
+// Closed diz se a intervenção não muda mais.
+func (i *Intervention) Closed() bool {
+	return i.Status == InterventionDone || i.Status == InterventionCancelled
+}
+
+// IsConcluded diz se o professor já concluiu a intervenção para o aluno.
+func (i *Intervention) IsConcluded(studentID string) bool {
+	return i.Status == InterventionDone || slices.Contains(i.Concluded, studentID)
+}
+
+// OpenStudents são os alunos ainda em acompanhamento.
+func (i *Intervention) OpenStudents() []string {
+	var out []string
+	for _, id := range i.StudentIDs {
+		if !i.IsConcluded(id) {
+			out = append(out, id)
+		}
+	}
+	return out
+}
+
+// LinkActivity vincula uma atividade aplicada para a intervenção. Publicada,
+// a intervenção planejada passa a "em andamento" (D-23).
+func (i *Intervention) LinkActivity(activityID, title, by string, published bool, now time.Time) error {
+	if i.Closed() {
+		return lessonplan.Conflict("intervenção encerrada")
+	}
+	if !slices.Contains(i.ActivityIDs, activityID) {
+		i.ActivityIDs = append(i.ActivityIDs, activityID)
+	}
+	if published {
+		return i.Start(title, by, now)
+	}
+	i.UpdatedAt = now
+	i.History = append(i.History, InterventionEvent{At: now, By: by, Status: i.Status, Note: "atividade vinculada: " + title})
+	return nil
+}
+
+// Start marca a intervenção em andamento quando a atividade vinculada é
+// publicada. Já em andamento, só registra a atividade.
+func (i *Intervention) Start(title, by string, now time.Time) error {
+	if i.Closed() {
+		return nil
+	}
+	note := "atividade aplicada: " + title
+	if i.Status == InterventionPlanned {
+		return i.SetStatus(InterventionOngoing, note, by, now)
+	}
+	i.UpdatedAt = now
+	i.History = append(i.History, InterventionEvent{At: now, By: by, Status: i.Status, Note: note})
+	return nil
+}
+
+// ConcludeFor conclui a intervenção para alguns alunos (os que avançaram).
+// Com todos concluídos, a intervenção inteira fica concluída.
+func (i *Intervention) ConcludeFor(studentIDs []string, by string, now time.Time) error {
+	if i.Closed() {
+		return lessonplan.Conflict("intervenção encerrada")
+	}
+	var add []string
+	for _, id := range studentIDs {
+		if !i.Has(id) {
+			return lessonplan.Invalid("aluno fora da intervenção", lessonplan.FieldError{Field: "student_ids", Reason: "invalid"})
+		}
+		if !slices.Contains(i.Concluded, id) && !slices.Contains(add, id) {
+			add = append(add, id)
+		}
+	}
+	if len(add) == 0 {
+		return lessonplan.Invalid("escolha ao menos um aluno em acompanhamento", lessonplan.FieldError{Field: "student_ids", Reason: "required"})
+	}
+	i.Concluded = append(i.Concluded, add...)
+	if len(i.OpenStudents()) == 0 {
+		return i.SetStatus(InterventionDone, "concluída para todos os alunos", by, now)
+	}
+	i.UpdatedAt = now
+	n := itoa(len(add))
+	i.History = append(i.History, InterventionEvent{At: now, By: by, Status: i.Status, Note: "concluída para " + n + " aluno(s); os outros seguem em acompanhamento"})
+	return nil
+}
+
+// Improved diz se o aluno avançou no critério da intervenção: subiu de nível
+// em relação ao "antes" (na leitura, 5 pontos de precisão ou chegou a 90%).
+// Sem "antes", vale chegar ao adequado (ou 90% de precisão).
+func Improved(competency string, before *Snapshot, after Snapshot) bool {
+	if competency == "leitura" {
+		return after.Rank >= 0.9 || (before != nil && after.Rank >= before.Rank+0.05)
+	}
+	if before == nil {
+		return after.Rank >= 0.6
+	}
+	return after.Rank > before.Rank+1e-9
 }
 
 // Has diz se o aluno está na intervenção.

@@ -49,6 +49,9 @@ type ActivityInput struct {
 	MaxRewrites int
 	// TimeLimitMinutes é o tempo de prova do simulado (EN-05); 0 = sem tempo.
 	TimeLimitMinutes int
+	// InterventionID vincula a atividade a uma intervenção (D-23). Não é
+	// gravado na atividade: o vínculo fica na intervenção.
+	InterventionID string
 }
 
 // Activity é uma atividade de produção textual.

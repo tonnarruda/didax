@@ -375,6 +375,9 @@ func TestLiteracyProgressRoutes(t *testing.T) {
 	if v := decode(t, rec); rec.Code != http.StatusOK || v["class_name"] == "" || len(v["student_names"].([]any)) != 1 {
 		t.Fatalf("uma intervenção = %d %s", rec.Code, rec.Body)
 	}
+	if rec := a.doAs(http.MethodPost, "/v1/literacy/interventions/"+iv["id"].(string)+"/conclude", map[string]any{"student_ids": []string{"usr_al"}}, aluna); rec.Code != http.StatusForbidden {
+		t.Fatalf("aluna conclui = %d", rec.Code)
+	}
 	rec = a.doAs(http.MethodGet, "/v1/literacy/interventions?status=em_andamento", nil, prof)
 	if items := decode(t, rec)["items"].([]any); rec.Code != http.StatusOK || len(items) != 1 || items[0].(map[string]any)["class_name"] == "" {
 		t.Fatalf("lista geral = %d %s", rec.Code, rec.Body)

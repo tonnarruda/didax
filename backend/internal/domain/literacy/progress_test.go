@@ -141,3 +141,43 @@ func TestSuggestFromReading(t *testing.T) {
 		t.Fatal("sugeriu intervenção para leitura boa")
 	}
 }
+
+// D-23: atividade vinculada põe a intervenção em andamento; conclusão por aluno.
+func TestInterventionLinkAndConcludeFor(t *testing.T) {
+	now := time.Now()
+	i, _ := NewIntervention("i", "s", []string{"a", "b"}, "c", "p", "", Recommendation{Skill: "Coesão", Activity: "x"}, now)
+	if err := i.LinkActivity("lac1", "Carta", "p", false, now); err != nil || i.Status != InterventionPlanned || len(i.ActivityIDs) != 1 {
+		t.Fatalf("vincular rascunho = %+v %v", i, err)
+	}
+	if err := i.LinkActivity("lac1", "Carta", "p", true, now); err != nil || i.Status != InterventionOngoing || len(i.ActivityIDs) != 1 {
+		t.Fatalf("vincular publicada = %+v %v", i, err)
+	}
+	if err := i.ConcludeFor([]string{"x"}, "p", now); err == nil {
+		t.Fatal("concluiu aluno de fora")
+	}
+	if err := i.ConcludeFor([]string{"a"}, "p", now); err != nil || i.Status != InterventionOngoing || !i.IsConcluded("a") || len(i.OpenStudents()) != 1 {
+		t.Fatalf("concluir para um = %+v %v", i, err)
+	}
+	if err := i.ConcludeFor([]string{"a"}, "p", now); err == nil {
+		t.Fatal("concluiu de novo quem já estava concluído")
+	}
+	if err := i.ConcludeFor([]string{"b"}, "p", now); err != nil || i.Status != InterventionDone {
+		t.Fatalf("concluir o último = %+v %v", i.Status, err)
+	}
+	if err := i.LinkActivity("lac2", "x", "p", true, now); err == nil {
+		t.Fatal("vinculou atividade a intervenção encerrada")
+	}
+}
+
+func TestImproved(t *testing.T) {
+	ini := &Snapshot{Rank: 0}
+	if !Improved("coesao", ini, Snapshot{Rank: 1.0 / 3}) || Improved("coesao", ini, Snapshot{Rank: 0}) {
+		t.Fatal("escrita: subir um nível é avançar; ficar no mesmo, não")
+	}
+	if !Improved("coesao", nil, Snapshot{Rank: 2.0 / 3}) || Improved("coesao", nil, Snapshot{Rank: 1.0 / 3}) {
+		t.Fatal("sem antes: vale chegar ao adequado")
+	}
+	if !Improved("leitura", &Snapshot{Rank: 0.7}, Snapshot{Rank: 0.76}) || Improved("leitura", &Snapshot{Rank: 0.7}, Snapshot{Rank: 0.72}) || !Improved("leitura", nil, Snapshot{Rank: 0.92}) {
+		t.Fatal("leitura: 5 pontos de precisão ou 90%")
+	}
+}

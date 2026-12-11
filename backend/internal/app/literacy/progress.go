@@ -389,6 +389,9 @@ func (s *Service) CreateIntervention(ctx context.Context, actor lessonplan.Actor
 	if err != nil {
 		return nil, err
 	}
+	if err := s.baseline(ctx, actor.TenantID, i); err != nil {
+		return nil, err
+	}
 	return i, s.interv.InsertLiteracyIntervention(ctx, i)
 }
 
@@ -418,6 +421,9 @@ type InterventionView struct {
 	*lit.Intervention
 	StudentNames []string
 	ClassName    string
+	ClassGrade   lit.Grade         // série da turma (para escolher proposta ou texto)
+	Activities   []LinkedActivity  // só na intervenção aberta (GetIntervention)
+	Progress     []StudentProgress // idem
 }
 
 // Interventions lista as intervenções do Letramento que a pessoa acompanha:
@@ -492,9 +498,13 @@ func (s *Service) GetIntervention(ctx context.Context, actor lessonplan.Actor, i
 	for _, st := range c.Students {
 		names[st.ID] = st.Name
 	}
-	v := &InterventionView{Intervention: i, ClassName: c.Name}
+	g, _ := lit.ParseGrade(c.Grade)
+	v := &InterventionView{Intervention: i, ClassName: c.Name, ClassGrade: g, Activities: s.linkedActivities(ctx, actor.TenantID, i)}
 	for _, sid := range i.StudentIDs {
 		v.StudentNames = append(v.StudentNames, names[sid])
+	}
+	if v.Progress, err = s.progress(ctx, actor.TenantID, i, names); err != nil {
+		return nil, err
 	}
 	return v, nil
 }
