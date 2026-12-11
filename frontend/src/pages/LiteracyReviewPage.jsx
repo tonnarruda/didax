@@ -12,6 +12,7 @@ import { useRole } from '../hooks/useRole.jsx'
 import { HandwritingPages } from '../components/literacy/TranscriptionCheck.jsx'
 import { highlightEvidence, wordDiff } from '../lib/literacy.js'
 import EnemTotalBar from '../components/literacy/EnemTotalBar.jsx'
+import LiteracyInterventionDialog from '../components/literacy/LiteracyInterventionDialog.jsx'
 import { useLetramentoArea } from '../hooks/useLetramentoArea.js'
 import { isEnemRubric, nextReview } from '../lib/correctionQueue.js'
 import './ModulePages.css'
@@ -72,6 +73,7 @@ export default function LiteracyReviewPage() {
   const [draft, setDraft] = useState(null)
   const [tab, setTab] = useState(null)
   const [busy, setBusy] = useState(false)
+  const [ivOpen, setIvOpen] = useState(false)
   const [notice, setNotice] = useState('')
   const [failure, setFailure] = useState('')
   const [reason, setReason] = useState('')
@@ -180,7 +182,33 @@ export default function LiteracyReviewPage() {
             )}
           </p>
         </div>
+        {published && !readOnly && (
+          <button type="button" className="btn btn--ghost" onClick={() => setIvOpen(true)}>
+            Criar intervenção
+          </button>
+        )}
       </header>
+      {published && !readOnly && view.suggested_intervention && (
+        <Banner tone="info">
+          <strong>Sugestão de intervenção:</strong> {view.suggested_intervention.skill}. {view.suggested_intervention.evidence}{' '}
+          <button type="button" className="banner__inline" onClick={() => setIvOpen(true)}>
+            Criar a partir desta correção
+          </button>
+        </Banner>
+      )}
+      {ivOpen && (
+        <LiteracyInterventionDialog
+          studentId={view.submission.student_id}
+          classId={view.submission.class_id}
+          initial={view.suggested_intervention ?? {}}
+          origin={view.suggested_intervention ? 'recomendacao' : 'manual'}
+          onClose={() => setIvOpen(false)}
+          onSaved={() => {
+            setIvOpen(false)
+            setNotice('Intervenção registrada. Ela aparece em Intervenções e no perfil do aluno.')
+          }}
+        />
+      )}
       {r.needs_attention && <Banner tone="info">Pede atenção: {r.attention_reasons.join('; ')}.</Banner>}
       {notice && (
         <Banner tone="success" onClose={() => setNotice('')}>

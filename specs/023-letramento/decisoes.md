@@ -381,3 +381,27 @@ continua como está até a nova ficar pronta; quando a escola tem a flag ligada,
   Fluência leitora; Produção textual, com as dificuldades na escrita; Redação ENEM; Por turma). O filtro de série e os
   três números ficam fora das abas, sempre visíveis. A aba fica no endereço (`?aba=`). Nas dificuldades por série,
   só conta a turma que tem avaliação.
+
+## D-22 · Intervenções: atalho na correção, grupo de alunos e lista única (11/12/2026)
+
+- **Contexto:** o professor só cadastrava intervenção do Letramento no perfil do aluno (Evolução → turma → aluno), uma
+  por aluno, e o item "Intervenções" do menu mostrava só as do Diagnóstico.
+- **Decisão:**
+  - **Atalho:** "Criar intervenção" na correção publicada e na leitura (medida ou publicada). Vem preenchida pela
+    própria avaliação: o critério de nível mais baixo, com o trecho citado (`SuggestFromResult`), ou a precisão e a
+    expressividade da leitura (`SuggestFromReading`; a velocidade sozinha nunca decide). A atividade sai do mesmo
+    catálogo das recomendações, então a recomendação equivalente some do perfil. Tudo editável; nada é criado sem o
+    professor confirmar (RN-019).
+  - **Grupo:** a intervenção do Letramento passa a ter `StudentIDs` (um aluno ou um grupo da mesma turma). Grupo com
+    alunos de turmas diferentes é recusado. Registro antigo (`student_id`) continua lido.
+  - **Lista única:** a tela Intervenções junta as do Diagnóstico e as do Letramento, com a origem no cartão e filtro
+    por origem; aparece com o Engajamento **ou** o Letramento. A do Letramento abre o perfil do aluno (um aluno) ou a
+    Evolução da turma (grupo). Rota nova `GET /v1/literacy/interventions?status=`.
+- **Por que não fundir os modelos:** o do Diagnóstico mede habilidade BNCC com foto antes/depois (baseline/final); o do
+  Letramento mede critério de rubrica. Fundir quebraria o antes/depois.
+- **Consequências:** o e2e de módulos passou a esperar "Intervenções" no menu da escola sem Engajamento e com
+  Letramento. Situações continuam diferentes por origem (ativa/concluída/cancelada × planejada/em andamento/...).
+- **Revisão (11/12/2026), página da intervenção:** o cartão do Letramento em Intervenções abre a página da própria
+  intervenção (`/intervencoes/letramento/:id`), só com o que fazer: a atividade e o objetivo, com quem, e a ação
+  seguinte (Começar, Concluir, Cancelar). O porquê e o histórico ficam recolhidos; a evolução do aluno não aparece.
+  Direção só lê. Rota nova `GET /v1/literacy/interventions/{id}` (quem acompanha a turma ou a gestão).

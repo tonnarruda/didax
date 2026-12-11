@@ -180,5 +180,9 @@ export const classInterventions = (classId, signal) => request(`${base}/classes/
 export const literacyOverview = (signal) => request(`${base}/overview`, { signal })
 /** Painel da coordenação e da direção (PRD §3.3, §12.3). */
 export const literacyManagement = (signal) => request(`${base}/management`, { signal })
+/** Intervenções do Letramento que a pessoa acompanha (todas as turmas dela). status opcional. */
+export const literacyInterventions = (status, signal) => request(`${base}/interventions`, { signal, query: status ? { status } : undefined })
+export const getLiteracyIntervention = (id, signal) => request(`${base}/interventions/${enc(id)}`, { signal })
+/** body: { student_ids, origin, recommendation } (um aluno ou um grupo da mesma turma). */
 export const createIntervention = (body) => request(`${base}/interventions`, { method: 'POST', body })
 export const updateIntervention = (id, body) => request(`${base}/interventions/${enc(id)}`, { method: 'PATCH', body })

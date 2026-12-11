@@ -525,3 +525,83 @@
 .iv-link .pe-select-wrap {
   flex-basis: 14rem;
 }
+
+/* Dois caminhos de registro: Letramento e Diagnóstico. */
+.iv-head-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+/* Intervenção do Letramento: só o que fazer. */
+.iv-lit {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  max-width: 760px;
+}
+.iv-lit__todo {
+  margin: 0;
+  font-size: 16px;
+  line-height: 24px;
+  color: var(--text-strong);
+}
+.iv-lit__goal {
+  margin: 12px 0 0;
+  font-size: 14px;
+  color: var(--text);
+}
+.iv-lit__label {
+  font-weight: var(--w-semibold);
+  color: var(--text-muted);
+}
+.iv-lit__students {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.iv-lit__students li {
+  padding: 4px 12px;
+  border: 1px solid var(--border);
+  border-radius: var(--r-pill);
+  background: var(--surface);
+  font-size: 14px;
+  color: var(--text-strong);
+}
+.iv-lit__more {
+  font-size: 14px;
+  color: var(--text-muted);
+}
+.iv-lit__more summary {
+  list-style: none;
+  min-height: 44px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  cursor: pointer;
+  font-weight: var(--w-semibold);
+  color: var(--text);
+}
+.iv-lit__more summary::-webkit-details-marker {
+  display: none;
+}
+.iv-lit__more summary::before {
+  content: '▸';
+  color: var(--text-muted);
+  transition: transform 0.15s;
+}
+.iv-lit__more[open] summary::before {
+  transform: rotate(90deg);
+}
+.iv-lit__more summary:focus-visible {
+  outline: 2px solid var(--didax-primary);
+  outline-offset: 4px;
+  border-radius: var(--r-sm);
+}
+.iv-lit__more p,
+.iv-lit__more ul {
+  margin: 0 0 8px;
+}

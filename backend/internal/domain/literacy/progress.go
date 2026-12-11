@@ -2,6 +2,7 @@ package literacy
 
 import (
 	"math"
+	"slices"
 	"sort"
 	"strings"
 	"time"
@@ -200,10 +201,12 @@ type InterventionEvent struct {
 // Intervention é uma recomendação aceita (ou criada) pelo professor. Nada é
 // aplicado sozinho: a intervenção só existe quando o professor decide (RN-019).
 type Intervention struct {
-	ID        string
-	TenantID  string
-	StudentID string
-	ClassID   string
+	ID       string
+	TenantID string
+	// StudentIDs são os alunos da intervenção: um só ou um grupo da mesma
+	// turma com a mesma dificuldade.
+	StudentIDs []string
+	ClassID    string
 	Recommendation
 	Origin    string // "recomendacao" ou "manual"
 	Status    InterventionStatus
@@ -214,7 +217,16 @@ type Intervention struct {
 }
 
 // NewIntervention cria a intervenção a partir da recomendação (editada ou não).
-func NewIntervention(id, tenantID, studentID, classID, by, origin string, rec Recommendation, now time.Time) (*Intervention, error) {
+func NewIntervention(id, tenantID string, studentIDs []string, classID, by, origin string, rec Recommendation, now time.Time) (*Intervention, error) {
+	var ids []string
+	for _, s := range studentIDs {
+		if s = strings.TrimSpace(s); s != "" && !slices.Contains(ids, s) {
+			ids = append(ids, s)
+		}
+	}
+	if len(ids) == 0 {
+		return nil, lessonplan.Invalid("escolha ao menos um aluno", lessonplan.FieldError{Field: "student_ids", Reason: "required"})
+	}
 	rec.Skill, rec.Activity, rec.Goal = strings.TrimSpace(rec.Skill), strings.TrimSpace(rec.Activity), strings.TrimSpace(rec.Goal)
 	if rec.Skill == "" || rec.Activity == "" {
 		return nil, lessonplan.Invalid("informe a habilidade e a atividade", lessonplan.FieldError{Field: "activity", Reason: "required"})
@@ -222,10 +234,13 @@ func NewIntervention(id, tenantID, studentID, classID, by, origin string, rec Re
 	if origin != "manual" {
 		origin = "recomendacao"
 	}
-	return &Intervention{ID: id, TenantID: tenantID, StudentID: studentID, ClassID: classID, Recommendation: rec, Origin: origin,
+	return &Intervention{ID: id, TenantID: tenantID, StudentIDs: ids, ClassID: classID, Recommendation: rec, Origin: origin,
 		Status: InterventionPlanned, History: []InterventionEvent{{At: now, By: by, Status: InterventionPlanned, Note: "criada"}},
 		CreatedBy: by, CreatedAt: now, UpdatedAt: now}, nil
 }
+
+// Has diz se o aluno está na intervenção.
+func (i *Intervention) Has(studentID string) bool { return slices.Contains(i.StudentIDs, studentID) }
 
 // SetStatus muda o estado com registro.
 func (i *Intervention) SetStatus(st InterventionStatus, note, by string, now time.Time) error {
@@ -298,4 +313,65 @@ func (p *StudentProfile) NeedsAttention() []string {
 		out = append(out, "precisão de leitura abaixo de 80%")
 	}
 	return out
+}
+
+// ---------------------------------------- intervenção a partir de um resultado ----
+
+// SuggestFromResult propõe a intervenção a partir de uma correção: o critério
+// de nível mais baixo (no empate, o primeiro da rubrica), com o trecho citado
+// como evidência e a atividade do mesmo catálogo das recomendações, para que a
+// recomendação equivalente saia da lista quando a intervenção existir.
+// ok=false quando nenhum critério ficou abaixo do esperado.
+func SuggestFromResult(r *Rubric, ev Evaluation) (Recommendation, bool) {
+	best, bestRank := -1, 2.0
+	for i, c := range ev.Criteria {
+		rc, ok := r.Criterion(c.Key)
+		if !ok || len(rc.Levels) < 2 {
+			continue
+		}
+		idx := slices.IndexFunc(rc.Levels, func(l Level) bool { return l.Code == c.LevelCode })
+		rank := float64(idx) / float64(len(rc.Levels)-1)
+		if idx >= 0 && rank < bestRank {
+			best, bestRank = i, rank
+		}
+	}
+	// "Adequado" (ou 160 no ENEM) já não pede intervenção.
+	if best < 0 || bestRank >= 0.6 {
+		return Recommendation{}, false
+	}
+	c := ev.Criteria[best]
+	t, ok := writingRecCatalog[c.Key]
+	if !ok {
+		t, ok = recCatalog[c.Key]
+	}
+	if !ok {
+		t = recTemplate{c.Name, "Reescrita orientada do trecho, com o professor apontando o que mudar.", "Avançar um nível em " + strings.ToLower(c.Name) + "."}
+	}
+	evidence := c.Name + ": " + strings.ToLower(c.LevelLabel) + "."
+	if len(c.Evidence) > 0 && c.Evidence[0].Quote != "" {
+		evidence += " Trecho: “" + c.Evidence[0].Quote + "”."
+	}
+	return Recommendation{Competency: c.Key, Skill: t.skill, Evidence: evidence,
+		Justification: c.Name + " foi o critério de menor nível nesta correção.", Activity: t.activity, Goal: t.goal}, true
+}
+
+// SuggestFromReading propõe a intervenção a partir de uma leitura: precisão
+// baixa primeiro (é o que atrapalha a compreensão; a velocidade sozinha nunca
+// decide, PRD §5.5), depois a expressividade. ok=false se a leitura está boa.
+func SuggestFromReading(m ReadingMetrics, title string) (Recommendation, bool) {
+	ev := "Na leitura de “" + title + "”: " + itoa(int(m.WCPM+0.5)) + " palavras corretas por minuto, " + itoa(int(m.Accuracy*100+0.5)) +
+		"% de precisão, expressividade " + m.Prosody.Label + "."
+	switch {
+	case m.Accuracy < 0.9:
+		return Recommendation{Competency: "leitura", Skill: "Precisão na leitura em voz alta", Evidence: ev,
+			Justification: "Muitas palavras trocadas ou puladas atrapalham a compreensão do texto.",
+			Activity:      "Leitura repetida: o aluno lê o mesmo trecho curto três vezes em dias seguidos, com o professor apontando as palavras trocadas.",
+			Goal:          "Ler com mais precisão antes de buscar mais velocidade."}, true
+	case m.Prosody.Label == "baixa" || m.Prosody.Label == "media":
+		return Recommendation{Competency: "leitura_expressividade", Skill: "Expressividade na leitura", Evidence: ev,
+			Justification: "A leitura sem pausas na pontuação ou com pausas no meio da frase dificulta entender o texto.",
+			Activity:      "Leitura em eco: o professor lê uma frase respeitando a pontuação e o aluno repete; depois, leitura dramatizada de um diálogo.",
+			Goal:          "Fazer as pausas da pontuação e ler as frases de uma vez."}, true
+	}
+	return Recommendation{}, false
 }

@@ -336,6 +336,12 @@ func (s *Server) writeResultView(w http.ResponseWriter, r *http.Request, v *appl
 		"rubric":     toRubricJSON(v.Rubric),
 		"activity":   toLitActivityJSON(v.Activity),
 	}
+	// Atalho para o professor: a intervenção proposta pela própria correção.
+	if teacher && v.Rubric != nil {
+		if rec, ok := lit.SuggestFromResult(v.Rubric, v.Result.Final); ok {
+			body["suggested_intervention"] = recommendationJSON(rec)
+		}
+	}
 	writeJSON(w, http.StatusOK, body)
 }
 

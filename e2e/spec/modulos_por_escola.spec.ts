@@ -59,15 +59,16 @@ describe('Módulos por escola · Engajamento (SPEC-022 PR 5)', () => {
 
     await expect(page.getByRole('button', { name: /Criar slides/ })).toHaveCount(0)
     await expect(page.getByRole('button', { name: /Criar plano de aula/ })).toBeVisible()
-    // Diagnóstico e intervenções são do Engajamento (MD-03).
-    await actor.attemptsTo(Modules.doesNotSeeMenuItem('Diagnóstico'), Modules.doesNotSeeMenuItem('Intervenções'))
+    // Diagnóstico é do Engajamento (MD-03). Intervenções aparece porque a escola
+    // tem o Letramento: a tela junta as intervenções dos dois módulos.
+    await actor.attemptsTo(Modules.doesNotSeeMenuItem('Diagnóstico'), Modules.seesMenuItem('Intervenções'))
 
     await openPlanMaterialsTab(page, plan.id)
     await expect(page.getByRole('button', { name: 'Gerar lista de materiais' }).first()).toBeVisible()
     await expect(page.getByRole('button', { name: 'Gerar slides' })).toHaveCount(0)
     await expect(page.getByText('Materiais desta aula')).toHaveCount(0)
 
-    for (const path of ['/materiais', '/materiais/mat_1', '/quizzes/quz_1', '/telao/lsn_1', '/diagnostico', '/intervencoes']) {
+    for (const path of ['/materiais', '/materiais/mat_1', '/quizzes/quz_1', '/telao/lsn_1', '/diagnostico', '/intervencoes/itv_1']) {
       await page.goto(path)
       await expect(page.getByRole('heading', { name: 'Recurso fora do plano da escola' })).toBeVisible()
     }

@@ -7,6 +7,8 @@ import {
   gradeLabel,
   gradeStage,
   gradesSummary,
+  interventionActions,
+  interventionClass,
   interventionErrors,
   monthLabel,
   nextStatuses,
@@ -14,6 +16,7 @@ import {
   rankWidth,
   recommendationKey,
   rubricErrors,
+  studentsLabel,
 } from './literacy.js'
 
 test('gradeLabel e gradeStage seguem o backend', () => {
@@ -150,4 +153,25 @@ test('barra nunca some e mês fica legível', () => {
   assert.equal(rankWidth(0.5), 50)
   assert.match(monthLabel('2026-11'), /nov\/2026/)
   assert.equal(monthLabel('x'), 'x')
+})
+
+test('interventionClass acha a turma do aluno ou a pedida', () => {
+  const classes = [{ id: 'a', students: [{ id: 's1' }] }, { id: 'b', students: [{ id: 's2' }] }]
+  assert.equal(interventionClass(classes, 's2').id, 'b')
+  assert.equal(interventionClass(classes, 's1', 'b').id, 'b')
+  assert.equal(interventionClass(classes, 'x'), null)
+})
+
+test('studentsLabel resume o grupo', () => {
+  assert.equal(studentsLabel(['Ana']), 'Ana')
+  assert.equal(studentsLabel(['Ana', 'Beto']), 'Ana e Beto')
+  assert.equal(studentsLabel(['Ana', 'Beto', 'Caio', 'Duda']), 'Ana, Beto e mais 2')
+  assert.equal(studentsLabel([]), '')
+})
+
+test('interventionActions: a principal primeiro; encerrada não muda', () => {
+  assert.deepEqual(interventionActions('planejada').map((a) => a.status), ['em_andamento', 'concluida', 'cancelada'])
+  assert.equal(interventionActions('em_andamento')[0].label, 'Concluir')
+  assert.deepEqual(interventionActions('concluida'), [])
+  assert.deepEqual(interventionActions('cancelada'), [])
 })

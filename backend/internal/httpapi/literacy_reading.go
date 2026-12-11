@@ -112,30 +112,32 @@ type readingPartJSON struct {
 }
 
 type readingAttemptJSON struct {
-	ID                  string            `json:"id"`
-	ActivityID          string            `json:"activity_id"`
-	StudentID           string            `json:"student_id"`
-	StudentName         string            `json:"student_name"`
-	Grade               string            `json:"grade"`
-	Status              string            `json:"status"`
-	Parts               []readingPartJSON `json:"parts"`
-	Answers             []map[string]any  `json:"answers"`
-	Comprehension       *float64          `json:"comprehension_score,omitempty"`
-	Profile             string            `json:"profile,omitempty"`
-	ProfileLabel        string            `json:"profile_label,omitempty"`
-	ProfileSuggested    string            `json:"profile_suggested,omitempty"`
-	ProfileNeedsConfirm bool              `json:"profile_needs_confirm,omitempty"`
-	ProfileScale        string            `json:"profile_scale,omitempty"`
-	NeedsReview         bool              `json:"needs_review,omitempty"`
-	Adjustments         []map[string]any  `json:"adjustments,omitempty"`
-	SubmittedAt         *time.Time        `json:"submitted_at"`
-	PublishedAt         *time.Time        `json:"published_at"`
+	ID                  string              `json:"id"`
+	ActivityID          string              `json:"activity_id"`
+	StudentID           string              `json:"student_id"`
+	StudentName         string              `json:"student_name"`
+	ClassID             string              `json:"class_id"`
+	Grade               string              `json:"grade"`
+	Status              string              `json:"status"`
+	Parts               []readingPartJSON   `json:"parts"`
+	Answers             []map[string]any    `json:"answers"`
+	Comprehension       *float64            `json:"comprehension_score,omitempty"`
+	Profile             string              `json:"profile,omitempty"`
+	ProfileLabel        string              `json:"profile_label,omitempty"`
+	ProfileSuggested    string              `json:"profile_suggested,omitempty"`
+	ProfileNeedsConfirm bool                `json:"profile_needs_confirm,omitempty"`
+	ProfileScale        string              `json:"profile_scale,omitempty"`
+	Suggested           *recommendationJSON `json:"suggested_intervention,omitempty"`
+	NeedsReview         bool                `json:"needs_review,omitempty"`
+	Adjustments         []map[string]any    `json:"adjustments,omitempty"`
+	SubmittedAt         *time.Time          `json:"submitted_at"`
+	PublishedAt         *time.Time          `json:"published_at"`
 }
 
 // toReadingAttemptJSON: o aluno só vê indicadores e perfil depois da publicação.
 func toReadingAttemptJSON(t *lit.ReadingAttempt, a *lit.ReadingActivity, teacher bool) readingAttemptJSON {
 	show := teacher || t.Status == lit.ReadingPublished
-	out := readingAttemptJSON{ID: t.ID, ActivityID: t.ActivityID, StudentID: t.StudentID, StudentName: t.StudentName, Grade: string(t.Grade),
+	out := readingAttemptJSON{ID: t.ID, ActivityID: t.ActivityID, StudentID: t.StudentID, StudentName: t.StudentName, ClassID: t.ClassID, Grade: string(t.Grade),
 		Status: string(t.Status), SubmittedAt: t.SubmittedAt, PublishedAt: t.PublishedAt, Parts: []readingPartJSON{}, Answers: []map[string]any{}}
 	for _, p := range a.Parts() {
 		pj := readingPartJSON{Part: string(p)}
@@ -151,6 +153,12 @@ func toReadingAttemptJSON(t *lit.ReadingAttempt, a *lit.ReadingActivity, teacher
 						pj.Alignment = append(pj.Alignment, alignedJSON{Op: string(al.Op), Ref: al.Ref, Read: al.Read, Low: al.LowRec})
 					}
 					if teacher {
+						if r, ok := t.PartResult(lit.PartText); ok && r.Metrics != nil {
+							if rec, ok := lit.SuggestFromReading(*r.Metrics, a.Text.Title); ok {
+								j := recommendationJSON(rec)
+								out.Suggested = &j
+							}
+						}
 						pj.ReviewReasons = m.ReviewReasons
 					}
 				}

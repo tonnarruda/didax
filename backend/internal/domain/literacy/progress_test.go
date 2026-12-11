@@ -1,6 +1,7 @@
 package literacy
 
 import (
+	"strings"
 	"testing"
 	"time"
 )
@@ -56,12 +57,18 @@ func TestReadingRecommendationNeedsAccuracy(t *testing.T) {
 
 func TestInterventionLifecycle(t *testing.T) {
 	now := time.Now()
-	if _, err := NewIntervention("i", "s", "al", "c", "p", "", Recommendation{}, now); err == nil {
+	if _, err := NewIntervention("i", "s", []string{"al"}, "c", "p", "", Recommendation{}, now); err == nil {
 		t.Fatal("intervenção vazia aceita")
 	}
-	i, err := NewIntervention("i", "s", "al", "c", "p", "", Recommendation{Skill: "Coesão", Activity: "x"}, now)
+	if _, err := NewIntervention("i", "s", []string{" "}, "c", "p", "", Recommendation{Skill: "Coesão", Activity: "x"}, now); err == nil {
+		t.Fatal("intervenção sem aluno aceita")
+	}
+	i, err := NewIntervention("i", "s", []string{"al", "al2", "al"}, "c", "p", "", Recommendation{Skill: "Coesão", Activity: "x"}, now)
 	if err != nil || i.Status != InterventionPlanned || i.Origin != "recomendacao" {
 		t.Fatalf("criar = %+v %v", i, err)
+	}
+	if len(i.StudentIDs) != 2 || !i.Has("al2") || i.Has("al3") {
+		t.Fatalf("grupo = %v", i.StudentIDs)
 	}
 	_ = i.SetStatus(InterventionOngoing, "começou", "p", now)
 	_ = i.SetStatus(InterventionDone, "melhorou", "p", now)
@@ -81,5 +88,56 @@ func TestNeedsAttention(t *testing.T) {
 	}
 	if got := (&StudentProfile{}).NeedsAttention(); len(got) != 0 {
 		t.Fatal("sem avaliação não é baixo desempenho (RN-014)")
+	}
+}
+
+func TestSuggestFromResult(t *testing.T) {
+	r := DefaultRubrics(time.Now())[1] // narrativa, anos iniciais
+	ev := Evaluation{}
+	for _, c := range r.Criteria {
+		lv := LevelAdequado
+		if c.Key == "coesao" {
+			lv = LevelInicial
+		}
+		if c.Key == "pontuacao" {
+			lv = LevelEmDesenvolvimento
+		}
+		ev.Criteria = append(ev.Criteria, CriterionResult{Key: c.Key, Name: c.Name, LevelCode: lv, LevelLabel: MasteryLabels[lv],
+			Evidence: []Evidence{{Quote: "ai ele foi"}}})
+	}
+	rec, ok := SuggestFromResult(r, ev)
+	if !ok || rec.Competency != "coesao" || rec.Activity != writingRecCatalog["coesao"].activity || !strings.Contains(rec.Evidence, "ai ele foi") {
+		t.Fatalf("sugestão = %+v %v", rec, ok)
+	}
+	for i := range ev.Criteria {
+		ev.Criteria[i].LevelCode = LevelAdequado
+	}
+	if _, ok := SuggestFromResult(r, ev); ok {
+		t.Fatal("sugeriu intervenção para correção toda adequada")
+	}
+	enem := DefaultENEMRubric(time.Now())
+	ee := Evaluation{}
+	for _, c := range enem.Criteria {
+		code := "n4"
+		if c.Key == "c3" {
+			code = "n2"
+		}
+		ee.Criteria = append(ee.Criteria, CriterionResult{Key: c.Key, Name: c.Name, LevelCode: code, LevelLabel: "Nível"})
+	}
+	if rec, ok := SuggestFromResult(enem, ee); !ok || rec.Competency != "c3" || rec.Skill != recCatalog["c3"].skill {
+		t.Fatalf("sugestão ENEM = %+v %v", rec, ok)
+	}
+}
+
+func TestSuggestFromReading(t *testing.T) {
+	low := ReadingMetrics{WCPM: 40, Accuracy: 0.8, Prosody: ProsodyEstimate{Label: "boa"}}
+	if rec, ok := SuggestFromReading(low, "Dia de chuva"); !ok || rec.Competency != "leitura" || !strings.Contains(rec.Evidence, "80% de precisão") {
+		t.Fatalf("precisão = %+v %v", rec, ok)
+	}
+	if rec, ok := SuggestFromReading(ReadingMetrics{WCPM: 90, Accuracy: 0.95, Prosody: ProsodyEstimate{Label: "baixa"}}, "x"); !ok || rec.Competency != "leitura_expressividade" {
+		t.Fatalf("expressividade = %+v %v", rec, ok)
+	}
+	if _, ok := SuggestFromReading(ReadingMetrics{WCPM: 130, Accuracy: 0.98, Prosody: ProsodyEstimate{Label: "boa"}}, "x"); ok {
+		t.Fatal("sugeriu intervenção para leitura boa")
 	}
 }

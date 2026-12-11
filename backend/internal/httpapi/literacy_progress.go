@@ -48,9 +48,10 @@ type litInterventionEventJSON struct {
 
 type litInterventionJSON struct {
 	ID             string                     `json:"id"`
-	StudentID      string                     `json:"student_id"`
-	StudentName    string                     `json:"student_name,omitempty"`
+	StudentIDs     []string                   `json:"student_ids"`
+	StudentNames   []string                   `json:"student_names,omitempty"`
 	ClassID        string                     `json:"class_id"`
+	ClassName      string                     `json:"class_name,omitempty"`
 	Recommendation recommendationJSON         `json:"recommendation"`
 	Origin         string                     `json:"origin"`
 	Status         string                     `json:"status"`
@@ -60,7 +61,7 @@ type litInterventionJSON struct {
 }
 
 func toLitInterventionJSON(i *lit.Intervention) litInterventionJSON {
-	out := litInterventionJSON{ID: i.ID, StudentID: i.StudentID, ClassID: i.ClassID, Recommendation: recommendationJSON(i.Recommendation),
+	out := litInterventionJSON{ID: i.ID, StudentIDs: i.StudentIDs, ClassID: i.ClassID, Recommendation: recommendationJSON(i.Recommendation),
 		Origin: i.Origin, Status: string(i.Status), History: []litInterventionEventJSON{}, CreatedAt: i.CreatedAt, UpdatedAt: i.UpdatedAt}
 	for _, e := range i.History {
 		out.History = append(out.History, litInterventionEventJSON{At: e.At, By: e.By, Status: string(e.Status), Note: e.Note})
@@ -187,15 +188,46 @@ func (s *Server) classLiteracyInterventions(w http.ResponseWriter, r *http.Reque
 	items := make([]litInterventionJSON, 0, len(list))
 	for _, i := range list {
 		j := toLitInterventionJSON(i)
-		j.StudentName = names[i.StudentID]
+		for _, id := range i.StudentIDs {
+			j.StudentNames = append(j.StudentNames, names[id])
+		}
 		items = append(items, j)
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"items": items})
 }
 
+// literacyInterventions lista as intervenções do Letramento que a pessoa
+// acompanha (a lista geral de Intervenções junta estas às do Diagnóstico).
+func (s *Server) literacyInterventions(w http.ResponseWriter, r *http.Request) {
+	list, err := s.literacy.Interventions(r.Context(), actorFrom(r.Context()), lit.InterventionStatus(r.URL.Query().Get("status")))
+	if err != nil {
+		s.writeError(w, r, err)
+		return
+	}
+	items := make([]litInterventionJSON, 0, len(list))
+	for _, v := range list {
+		j := toLitInterventionJSON(v.Intervention)
+		j.StudentNames, j.ClassName = v.StudentNames, v.ClassName
+		items = append(items, j)
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"items": items})
+}
+
+func (s *Server) getLiteracyIntervention(w http.ResponseWriter, r *http.Request) {
+	v, err := s.literacy.GetIntervention(r.Context(), actorFrom(r.Context()), r.PathValue("id"))
+	if err != nil {
+		s.writeError(w, r, err)
+		return
+	}
+	j := toLitInterventionJSON(v.Intervention)
+	j.StudentNames, j.ClassName = v.StudentNames, v.ClassName
+	writeJSON(w, http.StatusOK, j)
+}
+
 func (s *Server) createLiteracyIntervention(w http.ResponseWriter, r *http.Request) {
 	var req struct {
-		StudentID      string             `json:"student_id"`
+		StudentIDs     []string           `json:"student_ids"`
+		StudentID      string             `json:"student_id"` // um aluno só (clientes antigos)
 		Origin         string             `json:"origin"`
 		Recommendation recommendationJSON `json:"recommendation"`
 	}
@@ -203,7 +235,10 @@ func (s *Server) createLiteracyIntervention(w http.ResponseWriter, r *http.Reque
 		s.writeError(w, r, err)
 		return
 	}
-	i, err := s.literacy.CreateIntervention(r.Context(), actorFrom(r.Context()), req.StudentID, req.Origin, lit.Recommendation(req.Recommendation))
+	if req.StudentID != "" {
+		req.StudentIDs = append(req.StudentIDs, req.StudentID)
+	}
+	i, err := s.literacy.CreateIntervention(r.Context(), actorFrom(r.Context()), req.StudentIDs, req.Origin, lit.Recommendation(req.Recommendation))
 	if err != nil {
 		s.writeError(w, r, err)
 		return

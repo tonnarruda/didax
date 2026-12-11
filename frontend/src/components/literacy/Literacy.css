@@ -1565,3 +1565,31 @@ a.lm-card__item:hover .lm-card__main {
     grid-column: 1 / -1;
   }
 }
+/* Cadastro de intervenção: alunos da turma */
+.lit-iv-students {
+  margin: 0;
+  padding: 0;
+  border: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.lit-iv-students__list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(180px, 1fr));
+  gap: 4px 12px;
+  max-height: 220px;
+  overflow-y: auto;
+}
+.lit-iv-students__item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 44px;
+  font-size: 16px;
+  color: var(--text);
+  cursor: pointer;
+}

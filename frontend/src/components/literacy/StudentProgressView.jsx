@@ -9,18 +9,19 @@ import {
   PROFILE_OPTIONS,
   PROSODY_LABEL,
   gradeLabel,
-  interventionErrors,
   nextStatuses,
   openRecommendations,
   percent,
   rankWidth,
   recommendationKey,
+  studentsLabel,
 } from '../../lib/literacy.js'
 import { progressTabs } from '../../lib/enem.js'
 import { PanelEmpty, PanelError, PanelLoading } from '../PanelState.jsx'
 import { TabPanel, Tabs } from '../Tabs.jsx'
 import { EnemProgressBody } from './EnemProgressView.jsx'
-import { Banner, Modal } from '../ui.jsx'
+import LiteracyInterventionDialog from './LiteracyInterventionDialog.jsx'
+import { Banner } from '../ui.jsx'
 
 const PROFILE_LABEL = Object.fromEntries(PROFILE_OPTIONS)
 const fmtDate = (iso) => new Date(iso).toLocaleDateString('pt-BR')
@@ -227,7 +228,7 @@ function TeacherSection({ data, canManage, onChange }) {
   const accept = async (rec, origin = 'recomendacao') => {
     setFailure('')
     try {
-      await api.createIntervention({ student_id: data.student_id, origin, recommendation: rec })
+      await api.createIntervention({ student_ids: [data.student_id], origin, recommendation: rec })
       setEditing(null)
       onChange()
     } catch (err) {
@@ -297,11 +298,16 @@ function TeacherSection({ data, canManage, onChange }) {
       </section>
       <InterventionList items={data.interventions} canManage={canManage} onChange={onChange} />
       {editing && (
-        <InterventionModal
+        <LiteracyInterventionDialog
+          studentId={data.student_id}
           initial={editing.rec}
+          origin={editing.manual ? 'manual' : 'recomendacao'}
           title={editing.manual ? 'Nova intervenção' : 'Editar recomendação'}
           onClose={() => setEditing(null)}
-          onSave={(rec) => accept(rec, editing.manual ? 'manual' : 'recomendacao')}
+          onSaved={() => {
+            setEditing(null)
+            onChange()
+          }}
         />
       )}
     </>
@@ -343,8 +349,19 @@ export function InterventionList({ items, canManage, onChange, showStudent = fal
                 const next = nextStatuses(i.status)
                 return (
                   <tr key={i.id}>
-                    {showStudent && <td>{studentHref ? <Link to={studentHref(i.student_id)}>{i.student_name || i.student_id}</Link> : i.student_name || i.student_id}</td>}
-                    <th scope="row">{i.recommendation.skill}</th>
+                    {showStudent && (
+                      <td>
+                        {studentHref && i.student_ids?.length === 1 ? (
+                          <Link to={studentHref(i.student_ids[0])}>{i.student_names?.[0] || i.student_ids[0]}</Link>
+                        ) : (
+                          studentsLabel(i.student_names ?? i.student_ids)
+                        )}
+                      </td>
+                    )}
+                    <th scope="row">
+                      {i.recommendation.skill}
+                      {!showStudent && i.student_ids?.length > 1 && <span className="lit-muted lit-iv-group"> · em grupo com mais {i.student_ids.length - 1}</span>}
+                    </th>
                     <td>{i.recommendation.activity}</td>
                     <td>{fmtDate(i.created_at)}</td>
                     <td>
@@ -376,46 +393,3 @@ export function InterventionList({ items, canManage, onChange, showStudent = fal
   )
 }
 
-function InterventionModal({ initial, title, onClose, onSave }) {
-  const [rec, setRec] = useState(initial)
-  const [tried, setTried] = useState(false)
-  const errors = interventionErrors(rec)
-  const field = (key, label, multiline = false) => (
-    <label className="field">
-      <span className="field__label">{label}</span>
-      {multiline ? (
-        <textarea className="input" rows={3} value={rec[key] ?? ''} onChange={(e) => setRec({ ...rec, [key]: e.target.value })} />
-      ) : (
-        <input className="input" value={rec[key] ?? ''} onChange={(e) => setRec({ ...rec, [key]: e.target.value })} />
-      )}
-      {tried && errors[key] && <span className="field__error">{errors[key]}</span>}
-    </label>
-  )
-  const save = () => {
-    setTried(true)
-    if (Object.keys(errors).length === 0) onSave(rec)
-  }
-  return (
-    <Modal
-      title={title}
-      onClose={onClose}
-      footer={
-        <>
-          <button type="button" className="btn btn--ghost" onClick={onClose}>
-            Cancelar
-          </button>
-          <button type="button" className="btn btn--primary" onClick={save}>
-            Registrar intervenção
-          </button>
-        </>
-      }
-    >
-      <div className="lit-form">
-        {field('skill', 'Habilidade')}
-        {field('activity', 'Atividade', true)}
-        {field('goal', 'Objetivo')}
-        {field('justification', 'Justificativa', true)}
-      </div>
-    </Modal>
-  )
-}

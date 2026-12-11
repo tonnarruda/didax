@@ -17,12 +17,13 @@ export const MODULE_DISABLED_MESSAGE = 'Este recurso não faz parte do plano da 
 /**
  * O módulo está ligado para a sessão? Sessão sem o campo (anterior à
  * SPEC-022, ou sem usuário) vale "todos": esconder sem o backend bloquear só
- * criaria tela faltando.
+ * criaria tela faltando. Uma lista vale se qualquer um estiver ligado (tela
+ * que serve a dois módulos, como Intervenções).
  */
 export function hasModule(user, module) {
   const mods = user?.modules
   if (!Array.isArray(mods)) return true
-  return mods.includes(module)
+  return Array.isArray(module) ? module.some((m) => mods.includes(m)) : mods.includes(module)
 }
 
 /** Itens de menu visíveis: item com `module` só aparece com o módulo ligado (MD-32). */

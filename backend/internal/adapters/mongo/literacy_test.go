@@ -155,14 +155,14 @@ func TestLiteracyInterventionRepo(t *testing.T) {
 	repo := setup(t)
 	ctx := context.Background()
 	rec := literacy.Recommendation{Competency: "coesao", Skill: "Usar conectivos", Activity: "Reescrever", Goal: "3 conectivos"}
-	i, err := literacy.NewIntervention("lin1", tenant, "al1", "c1", "usr_prof", "", rec, t0)
+	i, err := literacy.NewIntervention("lin1", tenant, []string{"al1", "al2"}, "c1", "usr_prof", "", rec, t0)
 	if err != nil {
 		t.Fatal(err)
 	}
 	if err := repo.InsertLiteracyIntervention(ctx, i); err != nil {
 		t.Fatal(err)
 	}
-	other, _ := literacy.NewIntervention("lin2", "sch_outra", "al1", "c1", "usr_x", "", rec, t0)
+	other, _ := literacy.NewIntervention("lin2", "sch_outra", []string{"al1"}, "c1", "usr_x", "", rec, t0)
 	if err := repo.InsertLiteracyIntervention(ctx, other); err != nil {
 		t.Fatal(err)
 	}
@@ -174,7 +174,7 @@ func TestLiteracyInterventionRepo(t *testing.T) {
 	if err != nil || got.Status != literacy.InterventionOngoing || len(got.History) != 2 || got.Skill != "Usar conectivos" {
 		t.Fatalf("intervenção = %+v %v", got, err)
 	}
-	for _, f := range []ports.LiteracyInterventionFilter{{StudentID: "al1"}, {ClassID: "c1"}} {
+	for _, f := range []ports.LiteracyInterventionFilter{{StudentID: "al1"}, {StudentID: "al2"}, {ClassID: "c1"}} {
 		list, err := repo.ListLiteracyInterventions(ctx, tenant, f)
 		if err != nil || len(list) != 1 {
 			t.Fatalf("filtro %+v = %d %v", f, len(list), err)

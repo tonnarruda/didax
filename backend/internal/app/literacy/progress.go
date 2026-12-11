@@ -355,25 +355,37 @@ func (s *Service) interventionsReady() error {
 
 // CreateIntervention registra a recomendação aceita (ou editada) pelo
 // professor, ou uma intervenção nova (RF-033, RF-036, RN-019).
-func (s *Service) CreateIntervention(ctx context.Context, actor lessonplan.Actor, studentID, origin string, rec lit.Recommendation) (*lit.Intervention, error) {
+func (s *Service) CreateIntervention(ctx context.Context, actor lessonplan.Actor, studentIDs []string, origin string, rec lit.Recommendation) (*lit.Intervention, error) {
 	if err := s.interventionsReady(); err != nil {
 		return nil, err
 	}
 	if err := canManage(actor); err != nil {
 		return nil, err
 	}
-	if _, err := s.canSeeStudent(ctx, actor, studentID); err != nil {
-		return nil, err
-	}
-	classID := ""
-	if classes, err := s.classes.ListClasses(ctx, actor.TenantID, ""); err == nil {
-		for _, c := range classes {
-			if c.HasStudent(studentID) && (classID == "" || c.HasTeacher(actor.UserID)) {
-				classID = c.ID
-			}
+	for _, id := range studentIDs {
+		if _, err := s.canSeeStudent(ctx, actor, id); err != nil {
+			return nil, err
 		}
 	}
-	i, err := lit.NewIntervention(s.ids.NewID("lin"), actor.TenantID, studentID, classID, actor.UserID, origin, rec, s.clock.Now())
+	// O grupo é de uma turma só: a que tem todos os alunos (a do professor, se houver).
+	classID := ""
+	classes, err := s.classes.ListClasses(ctx, actor.TenantID, "")
+	if err != nil {
+		return nil, err
+	}
+	for _, c := range classes {
+		all := len(studentIDs) > 0
+		for _, id := range studentIDs {
+			all = all && c.HasStudent(id)
+		}
+		if all && (classID == "" || c.HasTeacher(actor.UserID)) {
+			classID = c.ID
+		}
+	}
+	if classID == "" && len(studentIDs) > 1 {
+		return nil, lessonplan.Invalid("os alunos da intervenção precisam ser da mesma turma", lessonplan.FieldError{Field: "student_ids", Reason: "mixed_classes"})
+	}
+	i, err := lit.NewIntervention(s.ids.NewID("lin"), actor.TenantID, studentIDs, classID, actor.UserID, origin, rec, s.clock.Now())
 	if err != nil {
 		return nil, err
 	}
@@ -392,13 +404,99 @@ func (s *Service) UpdateIntervention(ctx context.Context, actor lessonplan.Actor
 	if err != nil {
 		return nil, err
 	}
-	if _, err := s.canSeeStudent(ctx, actor, i.StudentID); err != nil {
+	if _, err := s.canSeeStudent(ctx, actor, i.StudentIDs[0]); err != nil {
 		return nil, err
 	}
 	if err := i.SetStatus(st, note, actor.UserID, s.clock.Now()); err != nil {
 		return nil, err
 	}
 	return i, s.interv.UpdateLiteracyIntervention(ctx, i)
+}
+
+// InterventionView é uma intervenção com os nomes, para a lista geral.
+type InterventionView struct {
+	*lit.Intervention
+	StudentNames []string
+	ClassName    string
+}
+
+// Interventions lista as intervenções do Letramento que a pessoa acompanha:
+// as das turmas do professor; a escola toda para a gestão. status vazio são
+// todas.
+func (s *Service) Interventions(ctx context.Context, actor lessonplan.Actor, status lit.InterventionStatus) ([]InterventionView, error) {
+	if err := s.interventionsReady(); err != nil {
+		return nil, err
+	}
+	if err := canView(actor); err != nil {
+		return nil, err
+	}
+	classes, err := s.classes.ListClasses(ctx, actor.TenantID, "")
+	if err != nil {
+		return nil, err
+	}
+	whole := access.ScopeOf(actor.Role, access.Literacy, access.View) == access.Tenant
+	names, classNames := map[string]string{}, map[string]string{}
+	for _, c := range classes {
+		if !whole && !c.HasTeacher(actor.UserID) {
+			continue
+		}
+		classNames[c.ID] = c.Name
+		for _, st := range c.Students {
+			names[st.ID] = st.Name
+		}
+	}
+	list, err := s.interv.ListLiteracyInterventions(ctx, actor.TenantID, ports.LiteracyInterventionFilter{})
+	if err != nil {
+		return nil, err
+	}
+	out := []InterventionView{}
+	for _, i := range list {
+		if _, ok := classNames[i.ClassID]; !ok || (status != "" && i.Status != status) {
+			continue
+		}
+		v := InterventionView{Intervention: i, ClassName: classNames[i.ClassID]}
+		for _, id := range i.StudentIDs {
+			v.StudentNames = append(v.StudentNames, names[id])
+		}
+		out = append(out, v)
+	}
+	return out, nil
+}
+
+// GetIntervention devolve uma intervenção com os nomes dos alunos e da turma,
+// para a página da intervenção. Só quem acompanha a turma (o professor dela ou
+// a gestão da escola) a vê.
+func (s *Service) GetIntervention(ctx context.Context, actor lessonplan.Actor, id string) (*InterventionView, error) {
+	if err := s.interventionsReady(); err != nil {
+		return nil, err
+	}
+	if err := canView(actor); err != nil {
+		return nil, err
+	}
+	i, err := s.interv.FindLiteracyIntervention(ctx, actor.TenantID, id)
+	if err != nil {
+		return nil, err
+	}
+	c, err := s.classes.FindClassByID(ctx, actor.TenantID, i.ClassID)
+	if lessonplan.CodeOf(err) == lessonplan.CodeNotFound {
+		return nil, lessonplan.NotFound("intervenção não encontrada")
+	}
+	if err != nil {
+		return nil, err
+	}
+	whole := access.ScopeOf(actor.Role, access.Literacy, access.View) == access.Tenant
+	if !whole && !c.HasTeacher(actor.UserID) {
+		return nil, lessonplan.NotFound("intervenção não encontrada")
+	}
+	names := map[string]string{}
+	for _, st := range c.Students {
+		names[st.ID] = st.Name
+	}
+	v := &InterventionView{Intervention: i, ClassName: c.Name}
+	for _, sid := range i.StudentIDs {
+		v.StudentNames = append(v.StudentNames, names[sid])
+	}
+	return v, nil
 }
 
 // ClassInterventions lista as intervenções da turma (PRD §15.6), com o nome

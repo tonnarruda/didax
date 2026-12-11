@@ -12,6 +12,7 @@ import (
 func cloneLitIntervention(i *literacy.Intervention) *literacy.Intervention {
 	out := *i
 	out.History = append([]literacy.InterventionEvent(nil), i.History...)
+	out.StudentIDs = append([]string(nil), i.StudentIDs...)
 	return &out
 }
 
@@ -52,7 +53,7 @@ func (r *Repo) ListLiteracyInterventions(_ context.Context, tenantID string, f p
 	defer s.mu.RUnlock()
 	out := []*literacy.Intervention{}
 	for _, i := range s.interventions {
-		if i.TenantID != tenantID || (f.StudentID != "" && i.StudentID != f.StudentID) || (f.ClassID != "" && i.ClassID != f.ClassID) {
+		if i.TenantID != tenantID || (f.StudentID != "" && !i.Has(f.StudentID)) || (f.ClassID != "" && i.ClassID != f.ClassID) {
 			continue
 		}
 		out = append(out, cloneLitIntervention(i))

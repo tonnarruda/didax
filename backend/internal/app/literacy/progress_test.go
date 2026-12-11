@@ -81,16 +81,16 @@ func TestInterventions(t *testing.T) {
 	f := newFlow(t)
 	rec := lit.Recommendation{Competency: "coesao", Skill: "Usar conectivos", Activity: "Reescrever parágrafo com conectivos", Goal: "3 conectivos"}
 
-	if _, err := f.s.CreateIntervention(ctx, student("al1"), "al1", "manual", rec); lessonplan.CodeOf(err) != lessonplan.CodeForbidden {
+	if _, err := f.s.CreateIntervention(ctx, student("al1"), []string{"al1"}, "manual", rec); lessonplan.CodeOf(err) != lessonplan.CodeForbidden {
 		t.Fatalf("aluno cria = %v", err)
 	}
-	if _, err := f.s.CreateIntervention(ctx, prof2, "al1", "", rec); lessonplan.CodeOf(err) != lessonplan.CodeNotFound {
+	if _, err := f.s.CreateIntervention(ctx, prof2, []string{"al1"}, "", rec); lessonplan.CodeOf(err) != lessonplan.CodeNotFound {
 		t.Fatalf("professor de outra turma cria = %v", err)
 	}
-	if _, err := f.s.CreateIntervention(ctx, prof, "al1", "", lit.Recommendation{Skill: "x"}); lessonplan.CodeOf(err) != lessonplan.CodeValidation {
+	if _, err := f.s.CreateIntervention(ctx, prof, []string{"al1"}, "", lit.Recommendation{Skill: "x"}); lessonplan.CodeOf(err) != lessonplan.CodeValidation {
 		t.Fatalf("sem atividade = %v", err)
 	}
-	i, err := f.s.CreateIntervention(ctx, prof, "al1", "", rec)
+	i, err := f.s.CreateIntervention(ctx, prof, []string{"al1"}, "", rec)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -110,5 +110,40 @@ func TestInterventions(t *testing.T) {
 	p, _ := f.s.StudentProfile(ctx, prof, "al1")
 	if len(p.Interventions) != 1 {
 		t.Fatalf("perfil sem a intervenção = %+v", p.Interventions)
+	}
+
+	// Grupo: alunos da mesma turma com a mesma dificuldade.
+	g, err := f.s.CreateIntervention(ctx, prof, []string{"al1", "al2"}, "manual", rec)
+	if err != nil || g.ClassID != "cls_5a" || len(g.StudentIDs) != 2 {
+		t.Fatalf("grupo = %+v %v", g, err)
+	}
+	if _, err := f.s.CreateIntervention(ctx, prof, []string{"al1", "al6"}, "manual", rec); lessonplan.CodeOf(err) != lessonplan.CodeValidation {
+		t.Fatalf("grupo de turmas diferentes = %v", err)
+	}
+	if p, _ := f.s.StudentProfile(ctx, prof, "al2"); len(p.Interventions) != 1 {
+		t.Fatalf("a intervenção do grupo não aparece no perfil do Beto: %+v", p.Interventions)
+	}
+	// Lista geral: o professor vê as das turmas dele; a gestão, todas; o outro professor, nenhuma.
+	all, err := f.s.Interventions(ctx, prof, "")
+	if err != nil || len(all) != 2 || all[0].ClassName != "5º A" {
+		t.Fatalf("lista do professor = %+v %v", all, err)
+	}
+	if open, _ := f.s.Interventions(ctx, prof, lit.InterventionPlanned); len(open) != 1 || open[0].StudentNames[1] != "Beto" {
+		t.Fatalf("lista filtrada = %+v", open)
+	}
+	if list, _ := f.s.Interventions(ctx, coord, ""); len(list) != 2 {
+		t.Fatalf("lista da gestão = %d", len(list))
+	}
+	if list, _ := f.s.Interventions(ctx, prof2, ""); len(list) != 0 {
+		t.Fatalf("lista de outro professor = %d", len(list))
+	}
+	if v, err := f.s.GetIntervention(ctx, prof, g.ID); err != nil || v.ClassName != "5º A" || len(v.StudentNames) != 2 || v.StudentNames[0] != "Ana" {
+		t.Fatalf("intervenção = %+v %v", v, err)
+	}
+	if _, err := f.s.GetIntervention(ctx, prof2, g.ID); lessonplan.CodeOf(err) != lessonplan.CodeNotFound {
+		t.Fatalf("outro professor abre a intervenção = %v", err)
+	}
+	if _, err := f.s.GetIntervention(ctx, coord, g.ID); err != nil {
+		t.Fatalf("gestão abre a intervenção = %v", err)
 	}
 }

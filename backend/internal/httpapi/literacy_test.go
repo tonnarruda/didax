@@ -368,8 +368,16 @@ func TestLiteracyProgressRoutes(t *testing.T) {
 		t.Fatalf("perfil do professor = %d %s", rec.Code, rec.Body)
 	}
 	rec = a.doAs(http.MethodGet, "/v1/literacy/classes/cls_5a/interventions", nil, prof)
-	if items := decode(t, rec)["items"].([]any); rec.Code != http.StatusOK || len(items) != 1 || items[0].(map[string]any)["student_name"] != "Aluna" {
+	if items := decode(t, rec)["items"].([]any); rec.Code != http.StatusOK || len(items) != 1 || items[0].(map[string]any)["student_names"].([]any)[0] != "Aluna" {
 		t.Fatalf("intervenções da turma = %d %s", rec.Code, rec.Body)
+	}
+	rec = a.doAs(http.MethodGet, "/v1/literacy/interventions/"+iv["id"].(string), nil, prof)
+	if v := decode(t, rec); rec.Code != http.StatusOK || v["class_name"] == "" || len(v["student_names"].([]any)) != 1 {
+		t.Fatalf("uma intervenção = %d %s", rec.Code, rec.Body)
+	}
+	rec = a.doAs(http.MethodGet, "/v1/literacy/interventions?status=em_andamento", nil, prof)
+	if items := decode(t, rec)["items"].([]any); rec.Code != http.StatusOK || len(items) != 1 || items[0].(map[string]any)["class_name"] == "" {
+		t.Fatalf("lista geral = %d %s", rec.Code, rec.Body)
 	}
 	rec = a.doAs(http.MethodGet, "/v1/literacy/classes/cls_5a/progress", nil, prof)
 	if ind := decode(t, rec); rec.Code != http.StatusOK || ind["students"].(float64) != 1 || ind["participating"].(float64) != 0 {

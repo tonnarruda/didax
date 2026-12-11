@@ -23,7 +23,8 @@ type litInterventionEventDoc struct {
 type litInterventionDoc struct {
 	ID            string                    `bson:"_id"`
 	TenantID      string                    `bson:"tenant_id"`
-	StudentID     string                    `bson:"student_id"`
+	StudentIDs    []string                  `bson:"student_ids"`
+	StudentID     string                    `bson:"student_id,omitempty"` // registros antigos, de um aluno só
 	ClassID       string                    `bson:"class_id"`
 	Competency    string                    `bson:"competency"`
 	Skill         string                    `bson:"skill"`
@@ -40,7 +41,7 @@ type litInterventionDoc struct {
 }
 
 func toLitInterventionDoc(i *literacy.Intervention) litInterventionDoc {
-	d := litInterventionDoc{ID: i.ID, TenantID: i.TenantID, StudentID: i.StudentID, ClassID: i.ClassID, Competency: i.Competency, Skill: i.Skill,
+	d := litInterventionDoc{ID: i.ID, TenantID: i.TenantID, StudentIDs: i.StudentIDs, ClassID: i.ClassID, Competency: i.Competency, Skill: i.Skill,
 		Evidence: i.Evidence, Justification: i.Justification, Activity: i.Activity, Goal: i.Goal, Origin: i.Origin, Status: string(i.Status),
 		CreatedBy: i.CreatedBy, CreatedAt: i.CreatedAt, UpdatedAt: i.UpdatedAt, History: []litInterventionEventDoc{}}
 	for _, e := range i.History {
@@ -50,7 +51,11 @@ func toLitInterventionDoc(i *literacy.Intervention) litInterventionDoc {
 }
 
 func fromLitInterventionDoc(d litInterventionDoc) *literacy.Intervention {
-	i := &literacy.Intervention{ID: d.ID, TenantID: d.TenantID, StudentID: d.StudentID, ClassID: d.ClassID, Origin: d.Origin,
+	ids := d.StudentIDs
+	if len(ids) == 0 && d.StudentID != "" {
+		ids = []string{d.StudentID}
+	}
+	i := &literacy.Intervention{ID: d.ID, TenantID: d.TenantID, StudentIDs: ids, ClassID: d.ClassID, Origin: d.Origin,
 		Status: literacy.InterventionStatus(d.Status), CreatedBy: d.CreatedBy, CreatedAt: d.CreatedAt.UTC(), UpdatedAt: d.UpdatedAt.UTC(),
 		Recommendation: literacy.Recommendation{Competency: d.Competency, Skill: d.Skill, Evidence: d.Evidence, Justification: d.Justification, Activity: d.Activity, Goal: d.Goal}}
 	for _, e := range d.History {
@@ -92,7 +97,7 @@ func (r *Repo) FindLiteracyIntervention(ctx context.Context, tenantID, id string
 func (r *Repo) ListLiteracyInterventions(ctx context.Context, tenantID string, f ports.LiteracyInterventionFilter) ([]*literacy.Intervention, error) {
 	filter := bson.M{"tenant_id": tenantID}
 	if f.StudentID != "" {
-		filter["student_id"] = f.StudentID
+		filter["$or"] = bson.A{bson.M{"student_ids": f.StudentID}, bson.M{"student_id": f.StudentID}}
 	}
 	if f.ClassID != "" {
 		filter["class_id"] = f.ClassID

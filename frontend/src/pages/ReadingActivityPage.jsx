@@ -10,6 +10,7 @@ import { Banner, Chip, Modal } from '../components/ui.jsx'
 import { useAsync } from '../hooks/useAsync.js'
 import { useDocumentTitle } from '../hooks/useDocumentTitle.js'
 import { useRole } from '../hooks/useRole.jsx'
+import LiteracyInterventionDialog from '../components/literacy/LiteracyInterventionDialog.jsx'
 import { PROFILE_OPTIONS, PROSODY_LABEL, READING_KIND_LABEL, percent, recordingLimit } from '../lib/literacy.js'
 import './ModulePages.css'
 
@@ -271,6 +272,7 @@ function ReadingReview({ attempt, activity, readOnly, onClose, onChanged }) {
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const [edit, setEdit] = useState(null)
+  const [ivOpen, setIvOpen] = useState(false)
   const run = async (fn) => {
     setBusy(true)
     setError('')
@@ -285,6 +287,19 @@ function ReadingReview({ attempt, activity, readOnly, onClose, onChanged }) {
       setBusy(false)
     }
   }
+  // A intervenção troca a janela da leitura pelo cadastro (sem janela sobre janela).
+  if (ivOpen) {
+    return (
+      <LiteracyInterventionDialog
+        studentId={t.student_id}
+        classId={t.class_id}
+        initial={t.suggested_intervention ?? {}}
+        origin={t.suggested_intervention ? 'recomendacao' : 'manual'}
+        onClose={() => setIvOpen(false)}
+        onSaved={onClose}
+      />
+    )
+  }
   return (
     <Modal
       title={`Leitura de ${t.student_name || 'aluno'}`}
@@ -292,10 +307,17 @@ function ReadingReview({ attempt, activity, readOnly, onClose, onChanged }) {
       wide
       footer={
         !readOnly &&
-        t.status === 'completed' && (
-          <button type="button" className="btn btn--primary" onClick={() => run(() => api.publishReading(t.id))} disabled={busy || t.profile_needs_confirm}>
-            Publicar para o aluno
-          </button>
+        (t.status === 'completed' || t.status === 'published') && (
+          <>
+            <button type="button" className="btn btn--ghost" onClick={() => setIvOpen(true)}>
+              Criar intervenção
+            </button>
+            {t.status === 'completed' && (
+              <button type="button" className="btn btn--primary" onClick={() => run(() => api.publishReading(t.id))} disabled={busy || t.profile_needs_confirm}>
+                Publicar para o aluno
+              </button>
+            )}
+          </>
         )
       }
     >

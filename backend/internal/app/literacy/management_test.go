@@ -18,7 +18,7 @@ func TestManagementOverview(t *testing.T) {
 		t.Fatalf("professor no painel = %v", err)
 	}
 	f.submit(t, "al1")
-	if _, err := f.s.CreateIntervention(ctx, prof, "al2", "manual", lit.Recommendation{Skill: "Pontuação", Activity: "Ditado", Goal: "Usar ponto final"}); err != nil {
+	if _, err := f.s.CreateIntervention(ctx, prof, []string{"al2"}, "manual", lit.Recommendation{Skill: "Pontuação", Activity: "Ditado", Goal: "Usar ponto final"}); err != nil {
 		t.Fatal(err)
 	}
 	m, err := f.s.ManagementOverview(ctx, coord)

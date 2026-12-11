@@ -3,6 +3,7 @@ package literacy
 import (
 	"context"
 	"sort"
+	"strings"
 	"time"
 
 	"github.com/tonnarruda/didax/backend/internal/domain/access"
@@ -158,9 +159,13 @@ func (s *Service) ManagementOverview(ctx context.Context, actor lessonplan.Actor
 				if iv.Status != lit.InterventionPlanned && iv.Status != lit.InterventionOngoing {
 					continue
 				}
-				open[iv.StudentID] = true
+				var who []string
+				for _, id := range iv.StudentIDs {
+					open[id] = true
+					who = append(who, names[id])
+				}
 				if days := int(now.Sub(iv.UpdatedAt).Hours() / 24); now.Sub(iv.UpdatedAt) >= StaleInterventionAfter {
-					out.Interventions = append(out.Interventions, StaleIntervention{ID: iv.ID, StudentName: names[iv.StudentID], ClassName: c.Name,
+					out.Interventions = append(out.Interventions, StaleIntervention{ID: iv.ID, StudentName: strings.Join(who, ", "), ClassName: c.Name,
 						Skill: iv.Skill, Status: iv.Status, Days: days})
 				}
 			}

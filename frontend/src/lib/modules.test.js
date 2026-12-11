@@ -8,6 +8,8 @@ test('módulos: sessão sem o campo vale todos; [] é só o Essencial', () => {
   assert.equal(hasModule({ role: 'professor' }, 'fluencia'), true)
   assert.equal(hasModule({ modules: [] }, 'fluencia'), false)
   assert.equal(hasModule({ modules: ['fluencia'] }, 'fluencia'), true)
+  assert.equal(hasModule({ modules: ['fluencia'] }, ['engajamento', 'fluencia']), true)
+  assert.equal(hasModule({ modules: ['familia'] }, ['engajamento', 'fluencia']), false)
   assert.equal(hasModule({ modules: ['familia'] }, 'engajamento'), false)
 })
 

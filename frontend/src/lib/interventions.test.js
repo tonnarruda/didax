@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 
-import { activeForSkill, activityProgress, baselineRows, interventionDates, interventionMeta, interventionStatus } from './interventions.js'
+import { activeForSkill, activityProgress, baselineRows, interventionDates, interventionMeta, interventionStatus, mergeInterventions } from './interventions.js'
 
 const it1 = {
   id: 'itv_1', class_id: 'cls_7a', class_name: '7º A', subject: 'Ciências', skill_codes: ['EF07CI02'], status: 'active',
@@ -114,4 +114,17 @@ test('tagTone traduz os tons para os selos do padrão', () => {
   assert.equal(tagTone('ok'), 'positive')
   assert.equal(tagTone('neg'), 'negative')
   assert.equal(tagTone('muted'), 'neutral')
+})
+
+test('mergeInterventions junta Diagnóstico e Letramento por situação, origem e turma', () => {
+  const diag = [{ id: 'd1', status: 'active', class_id: 'c1', created_at: '2026-05-01' }, { id: 'd2', status: 'done', class_id: 'c2', created_at: '2026-04-01' }]
+  const lit = [
+    { id: 'l1', status: 'planejada', class_id: 'c1', created_at: '2026-06-01' },
+    { id: 'l2', status: 'em_andamento', class_id: 'c2', created_at: '2026-03-01' },
+    { id: 'l3', status: 'concluida', class_id: 'c1', created_at: '2026-02-01' },
+  ]
+  assert.deepEqual(mergeInterventions(diag, lit).map((i) => i.id), ['l1', 'd1', 'l2'])
+  assert.deepEqual(mergeInterventions(diag, lit, { status: 'done' }).map((i) => i.id), ['d2', 'l3'])
+  assert.deepEqual(mergeInterventions(diag, lit, { status: 'todas', origin: 'letramento', classId: 'c1' }).map((i) => i.id), ['l1', 'l3'])
+  assert.equal(mergeInterventions(diag, lit)[0].origin, 'letramento')
 })

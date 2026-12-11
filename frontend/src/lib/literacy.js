@@ -370,3 +370,30 @@ export function monthLabel(ym) {
   if (!y || !m) return ym
   return `${new Date(y, m - 1, 1).toLocaleDateString('pt-BR', { month: 'short' }).replace('.', '')}/${y}`
 }
+
+/**
+ * Turma da intervenção: a pedida, senão a primeira do professor que tem o
+ * aluno. Devolve null se nenhuma turma tem o aluno.
+ */
+export function interventionClass(classes = [], studentId, classId) {
+  if (classId) return classes.find((c) => c.id === classId) ?? null
+  return classes.find((c) => (c.students ?? []).some((s) => s.id === studentId)) ?? null
+}
+
+/** "Ana", "Ana e Beto", "Ana, Beto e mais 2". */
+export function studentsLabel(names = []) {
+  const list = names.filter(Boolean)
+  if (list.length <= 1) return list[0] ?? ''
+  if (list.length === 2) return `${list[0]} e ${list[1]}`
+  return `${list[0]}, ${list[1]} e mais ${list.length - 2}`
+}
+
+/**
+ * Ações da intervenção do Letramento pela situação: a principal primeiro.
+ * Encerrada (concluída ou cancelada) não muda mais.
+ */
+export function interventionActions(status) {
+  if (status === 'planejada') return [{ status: 'em_andamento', label: 'Começar' }, { status: 'concluida', label: 'Concluir' }, { status: 'cancelada', label: 'Cancelar intervenção', danger: true }]
+  if (status === 'em_andamento') return [{ status: 'concluida', label: 'Concluir' }, { status: 'cancelada', label: 'Cancelar intervenção', danger: true }]
+  return []
+}
