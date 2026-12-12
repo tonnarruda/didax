@@ -55,8 +55,8 @@ export default function AssessmentEditorPage() {
   const navigate = useNavigate()
   const [params] = useSearchParams()
   const { readOnly, href } = useRole()
-  // Intervenções são do módulo Engajamento (MD-03).
-  const interventionsOn = useModules().hasModule('engajamento')
+  // Intervenções são do módulo Gestão (MD-03).
+  const interventionsOn = useModules().hasModule('gestao')
   const [form, setForm] = useState(isNew ? blank : null)
   const [busy, setBusy] = useState(false)
   const [feedback, setFeedback] = useState(null)

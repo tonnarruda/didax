@@ -33,7 +33,7 @@ func (s *Service) ApplyAI(ctx context.Context, actor lessonplan.Actor, id string
 			lessonplan.FieldError{Field: "action", Reason: "invalid"})
 	}
 
-	// Slides são material: sem Engajamento, a ação não existe (SPEC-022 MD-23).
+	// Slides são material: sem o Gestão, a ação não existe (SPEC-022 MD-23).
 	if err := slidesModule(ctx, in.Action.HandoffModule()); err != nil {
 		return AIResult{}, err
 	}
@@ -154,11 +154,11 @@ func (s *Service) GetHandoff(ctx context.Context, actor lessonplan.Actor, module
 	return s.handoffs.FindHandoff(ctx, actor.TenantID, actor.UserID, module)
 }
 
-// slidesModule recusa o handoff para slides sem o módulo Engajamento
+// slidesModule recusa o handoff para slides sem o Gestão
 // (SPEC-022 MD-23). Os outros destinos são do núcleo.
 func slidesModule(ctx context.Context, handoffModule string) error {
-	if handoffModule == "slides" && !school.ModuleEnabled(ctx, school.ModuleEngajamento) {
-		return school.ErrModuleDisabled(school.ModuleEngajamento)
+	if handoffModule == "slides" && !school.ModuleEnabled(ctx, school.ModuleGestao) {
+		return school.ErrModuleDisabled(school.ModuleGestao)
 	}
 	return nil
 }

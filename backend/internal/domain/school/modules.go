@@ -11,17 +11,57 @@ import (
 type Module string
 
 const (
-	// ModuleEngajamento: materiais, quizzes e partidas ao vivo.
-	ModuleEngajamento Module = "engajamento"
-	// ModuleFamilia: portal e cadastro de responsáveis.
-	ModuleFamilia Module = "familia"
-	// ModuleVidaEscolar: frequência e boletim.
-	ModuleVidaEscolar Module = "vida_escolar"
-	// ModuleFluencia: Letramento (hoje, a fluência leitora; leitura e escrita a caminho).
+	// ModuleGestao: o DIDAX Gestão inteiro (materiais, quiz ao vivo,
+	// diagnóstico, intervenções, portal dos responsáveis, frequência e
+	// boletim). Até dez/2026 eram três módulos: engajamento, familia e
+	// vida_escolar (LegacyModule).
+	ModuleGestao Module = "gestao"
+	// ModuleFluencia: Letramento (produção textual e fluência leitora).
 	ModuleFluencia Module = "fluencia"
 )
 
-var allModules = []Module{ModuleEngajamento, ModuleFamilia, ModuleVidaEscolar, ModuleFluencia}
+var allModules = []Module{ModuleGestao, ModuleFluencia}
+
+// LegacyModule traduz um módulo da divisão antiga para o atual: engajamento,
+// familia e vida_escolar viraram o Gestão. ok falso: não é nome antigo.
+func LegacyModule(name string) (Module, bool) {
+	switch name {
+	case "engajamento", "familia", "vida_escolar":
+		return ModuleGestao, true
+	}
+	return "", false
+}
+
+// IsLegacyModules diz se a lista gravada ainda tem algum nome antigo.
+func IsLegacyModules(names []string) bool {
+	for _, n := range names {
+		if _, ok := LegacyModule(n); ok {
+			return true
+		}
+	}
+	return false
+}
+
+// ModulesFromStored lê a lista gravada no banco: nome antigo vira o Gestão,
+// sem repetição, na ordem de AllModules. Nome desconhecido fica de fora
+// (escola não ganha recurso por engano). nil continua nil.
+func ModulesFromStored(names []string) []Module {
+	if names == nil {
+		return nil
+	}
+	out := make([]Module, 0, len(names))
+	for _, n := range names {
+		m := Module(n)
+		if legacy, ok := LegacyModule(n); ok {
+			m = legacy
+		}
+		if m.Valid() {
+			out = append(out, m)
+		}
+	}
+	norm, _ := NormalizeModules(out)
+	return norm
+}
 
 // AllModules devolve os módulos em ordem fixa. A lista é nova a cada chamada.
 func AllModules() []Module {
@@ -39,8 +79,7 @@ func (m Module) Valid() bool {
 }
 
 // Níveis vendidos (MD-03, apresentação comercial de dez/2026): o Core, produto
-// principal, e o Gestão, que traz tudo do Core mais Engajamento, portal dos
-// responsáveis e Vida escolar. O Letramento (ModuleFluencia) fica fora da
+// principal, e o Gestão, que traz tudo do Core mais o módulo gestao. O Letramento (ModuleFluencia) fica fora da
 // escada: é vendido à parte e se soma a qualquer nível (WithFluency). A escola
 // guarda a lista de módulos, nunca o nome do nível.
 const (
@@ -60,7 +99,7 @@ func PackageModules(name string) (mods []Module, ok bool) {
 	case PackageCore:
 		return []Module{}, true
 	case PackageGestao:
-		return []Module{ModuleEngajamento, ModuleFamilia, ModuleVidaEscolar}, true
+		return []Module{ModuleGestao}, true
 	}
 	return nil, false
 }
@@ -87,8 +126,10 @@ func WithFluency(mods []Module) []Module {
 }
 
 // NormalizeModules confere e ordena a lista na ordem de AllModules, sem
-// repetição. nil continua nil (escola anterior à SPEC-022); qualquer outra
-// lista, inclusive vazia, volta não nil.
+// repetição. Nome antigo (engajamento, familia, vida_escolar) vira o Gestão:
+// aba do backoffice aberta antes da troca ainda salva. nil continua nil
+// (escola anterior à SPEC-022); qualquer outra lista, inclusive vazia, volta
+// não nil.
 func NormalizeModules(mods []Module) ([]Module, error) {
 	if mods == nil {
 		return nil, nil
@@ -96,6 +137,9 @@ func NormalizeModules(mods []Module) ([]Module, error) {
 	seen := make(map[Module]bool, len(mods))
 	out := make([]Module, 0, len(mods))
 	for _, m := range mods {
+		if legacy, ok := LegacyModule(string(m)); ok {
+			m = legacy
+		}
 		if !m.Valid() {
 			return nil, lessonplan.Invalid("módulo desconhecido: "+string(m),
 				lessonplan.FieldError{Field: "modules", Reason: "invalid"})
@@ -120,7 +164,7 @@ func moduleRank(m Module) int {
 }
 
 // HasModule diz se o módulo está ligado (MD-02). Lista nil = escola gravada
-// antes da SPEC-022 = todos ligados; lista vazia = só o Essencial.
+// antes da SPEC-022 = todos ligados; lista vazia = só o Core.
 func (s School) HasModule(m Module) bool {
 	if s.Modules == nil {
 		return m.Valid()

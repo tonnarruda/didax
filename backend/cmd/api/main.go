@@ -418,6 +418,18 @@ func runWithContext(rootCtx context.Context) error {
 			log.Info("módulos por escola migrados", slog.Int("escolas", len(migrated)), slog.Any("ids", migrated))
 		}
 	}
+	// Engajamento, Portal dos responsáveis e Vida escolar viraram um módulo
+	// só, o Gestão (dez/2026). A leitura já traduz; isto regrava o banco.
+	if lg, ok := repo.(ports.SchoolModulesLegacy); ok {
+		auditLog, _ := repo.(ports.AuditLog)
+		migrated, err := backoffice.MigrateLegacyModules(rootCtx, lg, auditLog, clock, ids)
+		switch {
+		case err != nil:
+			log.Error("unificação dos módulos no Gestão falhou", slog.Any("err", err), slog.Int("migradas", len(migrated)))
+		case len(migrated) > 0:
+			log.Info("módulos unificados no Gestão", slog.Int("escolas", len(migrated)), slog.Any("ids", migrated))
+		}
+	}
 	// Créditos de IA por escola (SPEC-018). Escola nova nasce em modo sombra:
 	// a rota debita e registra, mas só bloqueia no modo ativo.
 	creditStore, okStore := repo.(ports.CreditStore)

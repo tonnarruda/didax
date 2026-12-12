@@ -56,6 +56,20 @@ type SchoolModulesBackfill interface {
 	BackfillSchoolModules(ctx context.Context, mods []school.Module) ([]string, error)
 }
 
+// SchoolModulesLegacy regrava as escolas que ainda guardam os módulos da
+// divisão antiga (engajamento, familia, vida_escolar) com o Gestão. Devolve
+// a lista gravada antes e depois de cada escola alterada.
+type SchoolModulesLegacy interface {
+	MigrateLegacySchoolModules(ctx context.Context) ([]LegacyModulesChange, error)
+}
+
+// LegacyModulesChange é uma escola regravada por SchoolModulesLegacy.
+type LegacyModulesChange struct {
+	SchoolID string
+	Before   []string
+	After    []school.Module
+}
+
 // SchoolModulesWriter troca os módulos só se a versão ainda for fromVersion
 // (MD-40). Versão diferente: lessonplan.VersionConflict; escola que não
 // existe: NotFound. A versão gravada é fromVersion+1.

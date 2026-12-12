@@ -8,15 +8,22 @@ test('módulos: sessão sem o campo vale todos; [] é só o Essencial', () => {
   assert.equal(hasModule({ role: 'professor' }, 'fluencia'), true)
   assert.equal(hasModule({ modules: [] }, 'fluencia'), false)
   assert.equal(hasModule({ modules: ['fluencia'] }, 'fluencia'), true)
-  assert.equal(hasModule({ modules: ['fluencia'] }, ['engajamento', 'fluencia']), true)
-  assert.equal(hasModule({ modules: ['familia'] }, ['engajamento', 'fluencia']), false)
-  assert.equal(hasModule({ modules: ['familia'] }, 'engajamento'), false)
+  assert.equal(hasModule({ modules: ['fluencia'] }, ['gestao', 'fluencia']), true)
+  assert.equal(hasModule({ modules: ['gestao'] }, 'fluencia'), false)
+  assert.equal(hasModule({ modules: ['fluencia'] }, 'gestao'), false)
+})
+
+test('módulos: sessão gravada antes da unificação lê os nomes antigos como o Gestão', () => {
+  for (const old of ['engajamento', 'familia', 'vida_escolar']) {
+    assert.equal(hasModule({ modules: [old] }, 'gestao'), true)
+    assert.equal(hasModule({ modules: [old] }, 'fluencia'), false)
+  }
 })
 
 test('módulos: o menu esconde só o item do módulo desligado', () => {
   const items = [
     { id: 'planos' },
-    { id: 'materiais', module: 'engajamento' },
+    { id: 'materiais', module: 'gestao' },
     { id: 'fluencia', module: 'fluencia' },
   ]
   assert.deepEqual(filterByModule(items, { modules: ['fluencia'] }).map((i) => i.id), ['planos', 'fluencia'])
@@ -48,12 +55,12 @@ test('letramento: módulo sem a flag da escola não vale (D-07)', () => {
   assert.equal(letramentoOn({ modules: ['fluencia'], features: flag }), true)
   assert.equal(letramentoOn({ modules: ['fluencia'], features: [] }), false)
   assert.equal(letramentoOn({ modules: ['fluencia'] }), false)
-  assert.equal(letramentoOn({ modules: ['engajamento'], features: flag }), false)
+  assert.equal(letramentoOn({ modules: ['gestao'], features: flag }), false)
 })
 
-test('intervenções: Engajamento ou Letramento com flag; só o módulo fluencia esconde', () => {
+test('intervenções: Gestão ou Letramento com flag; só o módulo fluencia esconde', () => {
   const flag = [Feature.literacyWriting]
-  assert.equal(interventionsOn({ modules: ['engajamento'] }), true)
+  assert.equal(interventionsOn({ modules: ['gestao'] }), true)
   assert.equal(interventionsOn({ modules: ['fluencia'], features: flag }), true)
   assert.equal(interventionsOn({ modules: ['fluencia'], features: [] }), false)
   assert.equal(interventionsOn({ modules: [] }), false)

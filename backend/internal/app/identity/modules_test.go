@@ -10,7 +10,7 @@ import (
 	"github.com/tonnarruda/didax/backend/internal/domain/school"
 )
 
-// SPEC-022 MD-15: sem o módulo Família, o responsável não entra (motivo
+// SPEC-022 MD-15: sem o Gestão, o responsável não entra (motivo
 // próprio no login, refresh encerra a sessão); os outros papéis seguem.
 func TestGuardianNeedsFamilyModule(t *testing.T) {
 	f := newFixture(t)
@@ -32,24 +32,24 @@ func TestGuardianNeedsFamilyModule(t *testing.T) {
 		}
 	}
 
-	setModules([]school.Module{school.ModuleFamilia})
+	setModules([]school.Module{school.ModuleGestao})
 	sess, err := f.svc.Login(ctx, identity.Credentials{Login: "resp@familia.com", Password: "senha-modulo-1"})
 	if err != nil {
-		t.Fatalf("responsável com Família = %v", err)
+		t.Fatalf("responsável com o Gestão = %v", err)
 	}
 
-	setModules([]school.Module{school.ModuleEngajamento})
+	setModules([]school.Module{school.ModuleFluencia})
 	_, err = f.svc.Login(ctx, identity.Credentials{Login: "resp@familia.com", Password: "senha-modulo-1"})
 	if reason, ok := identity.AccessDeniedReason(err); !ok || reason != identity.ReasonGuardianPortalOff {
-		t.Fatalf("responsável sem Família = %v", err)
+		t.Fatalf("responsável sem o Gestão = %v", err)
 	}
 	if _, err := f.svc.Login(ctx, identity.Credentials{Login: "resp@familia.com", Password: "errada-123"}); !identity.IsUnauthorized(err) {
 		t.Fatalf("senha errada revelou o motivo: %v", err)
 	}
 	if _, err := f.svc.Refresh(ctx, sess.RefreshToken); !identity.IsUnauthorized(err) {
-		t.Fatalf("refresh do responsável sem Família = %v", err)
+		t.Fatalf("refresh do responsável sem o Gestão = %v", err)
 	}
 	if _, err := f.svc.Login(ctx, identity.Credentials{Login: "prof@escola.com", Password: "senha-modulo-1"}); err != nil {
-		t.Fatalf("professor sem Família = %v", err)
+		t.Fatalf("professor sem o Gestão = %v", err)
 	}
 }

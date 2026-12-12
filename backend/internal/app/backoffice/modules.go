@@ -42,6 +42,32 @@ func MigrateSchoolModules(ctx context.Context, store ports.SchoolModulesBackfill
 	return migrated, nil
 }
 
+// MigrateLegacyModules regrava com o Gestão as escolas que ainda guardam os
+// módulos da divisão antiga (engajamento, familia, vida_escolar) e registra
+// uma linha de auditoria por escola. Roda na subida e é idempotente. A
+// leitura já traduz os nomes antigos: isto só deixa o banco igual ao que a
+// API mostra.
+func MigrateLegacyModules(ctx context.Context, store ports.SchoolModulesLegacy, log ports.AuditLog, clock sys.Clock, ids sys.IDGen) ([]string, error) {
+	changes, err := store.MigrateLegacySchoolModules(ctx)
+	migrated := make([]string, 0, len(changes))
+	for _, c := range changes {
+		migrated = append(migrated, c.SchoolID)
+	}
+	if err != nil || log == nil {
+		return migrated, err
+	}
+	for _, c := range changes {
+		detail := fmt.Sprintf("módulos unificados no Gestão: %s → %s", strings.Join(c.Before, ", "), joinModules(c.After))
+		if err := log.AppendAudit(ctx, operator.AuditEntry{
+			ID: ids.NewID("aud"), At: clock.Now(), OperatorID: MigrationOperator, OperatorEmail: MigrationOperator,
+			Action: operator.ActionModulesMigrate, SchoolID: c.SchoolID, Target: c.SchoolID, Detail: detail,
+		}); err != nil {
+			return migrated, fmt.Errorf("módulos unificados, mas a auditoria falhou: %w", err)
+		}
+	}
+	return migrated, nil
+}
+
 func joinModules(mods []school.Module) string {
 	if len(mods) == 0 {
 		return "nenhum (Core)"
@@ -110,7 +136,7 @@ func (s *Service) SetSchoolModules(ctx context.Context, schoolID string, mods []
 	if !sameModules(before, norm) {
 		detail := fmt.Sprintf("módulos: %s → %s", joinModules(before), joinModules(norm))
 		// Engajamento desligado: as partidas abertas terminam já (MD-14).
-		if s.live != nil && slices.Contains(before, school.ModuleEngajamento) && !slices.Contains(norm, school.ModuleEngajamento) {
+		if s.live != nil && slices.Contains(before, school.ModuleGestao) && !slices.Contains(norm, school.ModuleGestao) {
 			ended, err := s.live.EndSchoolSessions(ctx, schoolID)
 			if ended > 0 {
 				detail += fmt.Sprintf("; %d partida(s) ao vivo encerrada(s)", ended)

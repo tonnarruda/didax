@@ -129,7 +129,7 @@ export class ApiError extends Error {
       emitAll(moduleListeners, module)
       // Responsável cuja escola desligou a Família: o portal inteiro some,
       // volta ao login com o motivo (SPEC-022 MD-15).
-      if (module === 'familia' && getUser()?.role === 'responsavel' && authHeaders().Authorization) {
+      if (module === 'gestao' && getUser()?.role === 'responsavel' && authHeaders().Authorization) {
         clearSession()
         emitSessionLost('guardian_portal_unavailable')
       }

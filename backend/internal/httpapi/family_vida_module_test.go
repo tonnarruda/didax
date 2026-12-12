@@ -34,16 +34,16 @@ func newGatedGuardianAPI(t *testing.T, mods []school.Module) *gatedAPI {
 	return g
 }
 
-// SPEC-022 MD-15: o portal diz os módulos da escola e, sem Vida escolar,
-// não oferece o boletim.
+// SPEC-022 MD-15: o portal diz os módulos da escola e, com o Gestão, oferece
+// o boletim.
 func TestGuardianPortalWithoutSchoolLife(t *testing.T) {
 	for _, tc := range []struct {
 		mods     []school.Module
 		sections []any
 		modules  []any
 	}{
-		{[]school.Module{school.ModuleFamilia, school.ModuleVidaEscolar}, []any{"report_card", "activities", "grades"}, []any{"familia", "vida_escolar"}},
-		{[]school.Module{school.ModuleFamilia}, []any{"activities", "grades"}, []any{"familia"}},
+		{[]school.Module{school.ModuleGestao}, []any{"report_card", "activities", "grades"}, []any{"gestao"}},
+		{[]school.Module{school.ModuleGestao, school.ModuleFluencia}, []any{"report_card", "activities", "grades"}, []any{"gestao", "fluencia"}},
 	} {
 		g := newGatedGuardianAPI(t, tc.mods)
 		rec := g.doAs(http.MethodGet, "/v1/guardian/portal", nil, guardianHeaders)
@@ -57,20 +57,19 @@ func TestGuardianPortalWithoutSchoolLife(t *testing.T) {
 	}
 }
 
-// MD-24: sem Vida escolar, painéis e relatórios da gestão seguem
-// respondendo (médias com os pesos do boletim, sem frequência). O diagnóstico
-// é do Engajamento (MD-03), que fica ligado aqui.
+// MD-24: sem o Gestão, painéis e relatórios seguem respondendo (médias com
+// os pesos do boletim, sem frequência). O diagnóstico é do Gestão (MD-03).
 func TestPanelsWorkWithoutSchoolLife(t *testing.T) {
-	g := newGatedAPI(t, []school.Module{school.ModuleEngajamento, school.ModuleFamilia})
-	for _, path := range []string{"/v1/analytics", "/v1/analytics/management", "/v1/reports/summary", "/v1/diagnosis", "/v1/coordenador/home"} {
+	g := newGatedAPI(t, []school.Module{school.ModuleFluencia})
+	for _, path := range []string{"/v1/analytics", "/v1/analytics/management", "/v1/reports/summary", "/v1/coordenador/home"} {
 		rec := g.doAs(http.MethodGet, path, nil, coordinatorHeaders)
 		if rec.Code != http.StatusOK {
-			t.Errorf("%s sem Vida escolar = %d %s", path, rec.Code, rec.Body)
+			t.Errorf("%s sem o Gestão = %d %s", path, rec.Code, rec.Body)
 		}
 	}
 }
 
-// SPEC-022: sem Vida escolar ninguém reabre período, então o fechamento
+// SPEC-022: sem o Gestão ninguém reabre período, então o fechamento
 // antigo não trava as notas. Religado o módulo, o fechamento volta a valer:
 // nada foi apagado.
 func TestClosedPeriodDoesNotLockGradesWithoutSchoolLife(t *testing.T) {
@@ -94,19 +93,19 @@ func TestClosedPeriodDoesNotLockGradesWithoutSchoolLife(t *testing.T) {
 		t.Fatalf("fechar = %d %s", rec.Code, rec.Body)
 	}
 	if code := grade(9); code != http.StatusConflict {
-		t.Fatalf("corrigir com período fechado e Vida escolar = %d, quer 409", code)
+		t.Fatalf("corrigir com período fechado e com o Gestão = %d, quer 409", code)
 	}
 
-	g.setModules([]school.Module{school.ModuleEngajamento})
+	g.setModules([]school.Module{school.ModuleFluencia})
 	g.gate.Invalidate("sch_a")
 	if status, code, _ := g.call(http.MethodPost, "/v1/classes/"+classID+"/gradebook/reopen", nil); status != http.StatusForbidden || code != "module_disabled" {
-		t.Fatalf("reabrir sem Vida escolar = %d %s", status, code)
+		t.Fatalf("reabrir sem o Gestão = %d %s", status, code)
 	}
 	if code := grade(9); code != http.StatusOK {
-		t.Fatalf("corrigir sem Vida escolar = %d, quer 200 (ninguém reabriria)", code)
+		t.Fatalf("corrigir sem o Gestão = %d, quer 200 (ninguém reabriria)", code)
 	}
 	if rec := g.do(http.MethodPatch, "/v1/assessments/"+asmID, map[string]any{"kind": "simulado"}); rec.Code != http.StatusOK {
-		t.Fatalf("mudar tipo sem Vida escolar = %d %s", rec.Code, rec.Body)
+		t.Fatalf("mudar tipo sem o Gestão = %d %s", rec.Code, rec.Body)
 	}
 
 	g.setModules(school.AllModules())

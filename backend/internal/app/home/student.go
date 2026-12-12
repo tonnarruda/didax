@@ -140,7 +140,7 @@ func (s *Service) GetStudentHome(ctx context.Context, actor lessonplan.Actor) (*
 
 	// Sem Engajamento, o aluno não vê materiais na home (SPEC-022).
 	publishedMaterials := []StudentMaterialCard{}
-	if school.ModuleEnabled(ctx, school.ModuleEngajamento) {
+	if school.ModuleEnabled(ctx, school.ModuleGestao) {
 		allMaterials, err := s.materials.ListMaterials(ctx, actor.TenantID, "", ports.MaterialFilter{})
 		if err != nil {
 			return nil, err

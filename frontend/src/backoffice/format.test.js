@@ -316,17 +316,17 @@ test('formatUptime', () => {
 })
 
 test('módulos: confirmação só ao desligar (SPEC-022)', () => {
-  assert.equal(modulesConfirm('Piloto', ['familia'], ['familia', 'fluencia']), null)
-  const c = modulesConfirm('Piloto', ['engajamento', 'familia'], ['familia'], { materials: 38, quizzes: 12, open_live_sessions: 1 }, 60)
-  assert.equal(c.title, 'Desligar Engajamento?')
+  assert.equal(modulesConfirm('Piloto', ['gestao'], ['gestao', 'fluencia']), null)
+  const c = modulesConfirm('Piloto', ['gestao', 'fluencia'], ['fluencia'], { materials: 38, quizzes: 12, open_live_sessions: 1, guardian_links: 4 }, 60)
+  assert.equal(c.title, 'Desligar Gestão?')
   assert.equal(c.tone, 'danger')
   assert.equal(
     c.message,
-    'Engajamento: 38 materiais e 12 quizzes ficam ocultos; 1 partida ao vivo aberta para de responder. Nada é apagado: religar devolve tudo. Pode levar até 1 minuto para valer em todas as telas de Piloto.',
+    'Gestão: 38 materiais e 12 quizzes ficam ocultos; 1 partida ao vivo aberta para de responder; 4 responsáveis perdem o acesso ao portal; diagnóstico, intervenções, frequência e boletim somem das telas. Nada é apagado: religar devolve tudo. Pode levar até 1 minuto para valer em todas as telas de Piloto.',
   )
-  const two = modulesConfirm('Piloto', ['familia', 'fluencia'], [], { guardian_links: 0, literacy_activities: 1 })
+  const two = modulesConfirm('Piloto', ['gestao', 'fluencia'], [], { guardian_links: 0, literacy_activities: 1 })
   assert.equal(two.title, 'Desligar 2 módulos?')
-  assert.match(two.message, /Nenhum responsável com acesso ao portal\. Letramento: 1 atividade do Letramento fica oculta\./)
+  assert.match(two.message, /0 materiais e 0 quizzes ficam ocultos; diagnóstico, intervenções, frequência e boletim somem das telas\. Letramento: 1 atividade do Letramento fica oculta\./)
 })
 
 test('limite de professores: rótulo, faixa e validação (SPEC-022 LP)', () => {
@@ -371,7 +371,7 @@ test('módulos: Core, Gestão e Letramento, sem preço; nível exato e filtro da
     'Calendário escolar',
   ])
   assert.ok(!cards[0].features.some((f) => /Diagnóstico|intervenç/i.test(f.label)))
-  // O Gestão junta Engajamento, portal dos responsáveis e Vida escolar.
+  // O Gestão é um módulo só, com os sete itens da apresentação.
   assert.equal(cards[1].intro, 'Tudo do Core, mais:')
   assert.deepEqual(cards[1].features.map((f) => f.label), [
     'Materiais e slides com IA',
@@ -395,24 +395,25 @@ test('módulos: Core, Gestão e Letramento, sem preço; nível exato e filtro da
   assert.deepEqual(cards[2].features.map((f) => f.soon), [false, true, true, true, true])
   assert.ok(cards.slice(0, 2).every((c) => !c.addon && c.features.every((f) => !f.soon && f.label !== 'Avaliação de fluência leitora')))
 
-  assert.equal(planOf(['vida_escolar', 'familia', 'engajamento']).level?.id, 'gestao')
+  assert.equal(planOf(['gestao']).level?.id, 'gestao')
   assert.equal(planOf([]).level?.id, 'core')
-  // Engajamento sem Vida escolar era nível da escada antiga: hoje é combinação antiga.
-  assert.equal(planOf(['engajamento', 'familia']).level, null)
+  // Nome antigo (antes de dez/2026) vira o Gestão; desconhecido fica fora da escada.
+  assert.equal(planOf(['engajamento', 'familia']).level?.id, 'gestao')
+  assert.equal(planOf(['quiz']).level?.id, 'core')
   assert.deepEqual(planOf(['fluencia']), { level: MODULE_PACKAGES[0], fluency: true })
-  assert.equal(planLabel(['engajamento', 'familia', 'vida_escolar', 'fluencia']), 'Gestão + Letramento')
+  assert.equal(planLabel(['gestao', 'fluencia']), 'Gestão + Letramento')
   assert.equal(planLabel(['fluencia']), 'Core + Letramento')
-  assert.equal(planLabel(['engajamento', 'familia']), 'Combinação antiga')
+  assert.equal(planLabel(['vida_escolar']), 'Gestão')
   assert.deepEqual(planModules('core', true), ['fluencia'])
-  assert.deepEqual(planModules('gestao', true), ['engajamento', 'familia', 'vida_escolar', 'fluencia'])
+  assert.deepEqual(planModules('gestao', true), ['gestao', 'fluencia'])
   assert.equal(planModules('essencial'), null)
   assert.equal(planModules('fluencia_leitora'), null)
 
-  const list = [{ id: 'a', modules: ['engajamento', 'familia', 'vida_escolar'] }, { id: 'b', modules: [] }, { id: 'c', modules: ['fluencia'] }, { id: 'd', modules: ['engajamento', 'familia'] }]
+  const list = [{ id: 'a', modules: ['gestao'] }, { id: 'b', modules: [] }, { id: 'c', modules: ['fluencia'] }, { id: 'd', modules: ['gestao', 'fluencia'] }]
   assert.deepEqual(filterSchoolsByPlan(list, '').map((s) => s.id), ['a', 'b', 'c', 'd'])
-  assert.deepEqual(filterSchoolsByPlan(list, 'gestao').map((s) => s.id), ['a'])
+  assert.deepEqual(filterSchoolsByPlan(list, 'gestao').map((s) => s.id), ['a', 'd'])
   assert.deepEqual(filterSchoolsByPlan(list, 'core').map((s) => s.id), ['b', 'c'])
-  assert.deepEqual(filterSchoolsByPlan(list, 'fluencia').map((s) => s.id), ['c'])
+  assert.deepEqual(filterSchoolsByPlan(list, 'fluencia').map((s) => s.id), ['c', 'd'])
 })
 
 test('início: pendências da mais grave para a mais leve; fonte que não carregou não entra', () => {
@@ -440,6 +441,8 @@ test('início: pendências da mais grave para a mais leve; fonte que não carreg
 })
 
 test('auditoria: módulos pelo nome e login sem repetir o e-mail', () => {
+  assert.equal(auditDetail({ action: 'modulos.alterar', detail: 'módulos: gestao, fluencia → fluencia' }), 'módulos: Gestão, Letramento → Letramento')
+  // Histórico gravado antes da unificação continua legível.
   assert.equal(auditDetail({ action: 'modulos.alterar', detail: 'módulos: engajamento, familia → vida_escolar' }), 'módulos: Engajamento, Portal dos responsáveis → Vida escolar')
   assert.equal(auditDetail({ action: 'login', detail: 'ops@didax.com.br' }), '')
   assert.equal(auditDetail({ action: 'escola.editar', detail: 'nome' }), 'nome')

@@ -67,7 +67,7 @@ export default function GuardianPortalPage() {
               </div>
             </header>
             <p className="gp__notice" data-testid="gp-notice">
-              {/* Sem Vida escolar o boletim não é seção do portal (SPEC-022 MD-15). */}
+              {/* Sem o Gestão o boletim não é seção do portal (SPEC-022 MD-15). */}
               Aqui {sections.some((s) => s.key === 'report_card') ? 'aparecem o boletim, as atividades e as notas' : 'aparecem as atividades e as notas'} do aluno, como ele mesmo vê. Dúvidas sobre esses dados ou pedidos sobre eles: fale com a escola.
             </p>
             {sections.length > 1 && (

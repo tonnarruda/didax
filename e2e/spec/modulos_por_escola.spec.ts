@@ -6,9 +6,9 @@ import { Modules } from './screenplay/Modules'
 import { DidaxApi, draftPlan } from './screenplay/mock/DidaxApi'
 
 describe('Módulos por escola (SPEC-022)', () => {
-  it('escola sem engajamento e fluência: menu sem Materiais e link direto "fora do plano" @critical', async ({ actor, page }) => {
+  it('escola Core: menu sem Materiais e link direto "fora do plano" @critical', async ({ actor, page }) => {
     const api = new DidaxApi()
-    api.setModules(['familia', 'vida_escolar'])
+    api.setModules([])
     api.seedSession('ana@escola.didax')
     await api.install(page)
 
@@ -39,7 +39,8 @@ describe('Módulos por escola (SPEC-022)', () => {
   })
 })
 
-const NO_ENGAGEMENT = ['familia', 'vida_escolar', 'fluencia']
+/** Core + Letramento: sem o Gestão. */
+const NO_GESTAO = ['fluencia']
 
 /** Abre o plano na aba Materiais e anexos, onde ficam slides e materiais da aula. */
 async function openPlanMaterialsTab(page: Page, planId: string) {
@@ -47,10 +48,10 @@ async function openPlanMaterialsTab(page: Page, planId: string) {
   await page.getByRole('tab', { name: 'Materiais e anexos' }).click()
 }
 
-describe('Módulos por escola · Engajamento (SPEC-022 PR 5)', () => {
-  it('sem Engajamento: home sem "Criar slides", editor sem slides e materiais, links diretos "fora do plano" @critical', async ({ actor, page }) => {
+describe('Módulos por escola · Gestão (SPEC-022 PR 5)', () => {
+  it('sem o Gestão: home sem "Criar slides", editor sem slides e materiais, links diretos "fora do plano" @critical', async ({ actor, page }) => {
     const api = new DidaxApi()
-    api.setModules(NO_ENGAGEMENT)
+    api.setModules(NO_GESTAO)
     const plan = { ...draftPlan('E2E Plano sem slides'), kind: 'aula' as const }
     api.seedPlan(plan)
     api.seedSession('ana@escola.didax')
@@ -59,7 +60,7 @@ describe('Módulos por escola · Engajamento (SPEC-022 PR 5)', () => {
 
     await expect(page.getByRole('button', { name: /Criar slides/ })).toHaveCount(0)
     await expect(page.getByRole('button', { name: /Criar plano de aula/ })).toBeVisible()
-    // Diagnóstico é do Engajamento (MD-03). Intervenções junta Diagnóstico e
+    // Diagnóstico é do Gestão (MD-03). Intervenções junta Diagnóstico e
     // Letramento, mas o Letramento só vale com a flag da escola (SPEC-023 D-07):
     // sem ela, o módulo contratado sozinho não mostra a tela.
     await actor.attemptsTo(Modules.doesNotSeeMenuItem('Diagnóstico'), Modules.doesNotSeeMenuItem('Intervenções'))
@@ -75,7 +76,7 @@ describe('Módulos por escola · Engajamento (SPEC-022 PR 5)', () => {
     }
   })
 
-  it('com Engajamento: o mesmo plano mostra "Gerar slides" e a home o atalho (controle)', async ({ actor, page }) => {
+  it('com o Gestão: o mesmo plano mostra "Gerar slides" e a home o atalho (controle)', async ({ actor, page }) => {
     const api = new DidaxApi()
     const plan = { ...draftPlan('E2E Plano com slides'), kind: 'aula' as const }
     api.seedPlan(plan)
@@ -90,9 +91,9 @@ describe('Módulos por escola · Engajamento (SPEC-022 PR 5)', () => {
     await expect(page.getByText('Materiais desta aula').first()).toBeVisible()
   })
 
-  it('jogador de escola sem Engajamento vê mensagem própria ao entrar na sala @critical', async ({ page }) => {
+  it('jogador de escola sem o Gestão vê mensagem própria ao entrar na sala @critical', async ({ page }) => {
     const api = new DidaxApi()
-    api.setModules(NO_ENGAGEMENT)
+    api.setModules(NO_GESTAO)
     await api.install(page)
 
     await page.goto('/jogar/123456')
@@ -100,9 +101,9 @@ describe('Módulos por escola · Engajamento (SPEC-022 PR 5)', () => {
     await page.getByRole('button', { name: 'Entrar', exact: true }).click()
     await expect(page.getByRole('alert')).toHaveText('O quiz ao vivo não está disponível para esta escola.')
   })
-  it('sem Engajamento, com Letramento e a flag da escola ligada: Intervenções volta ao menu (controle)', async ({ actor, page }) => {
+  it('sem o Gestão, com Letramento e a flag da escola ligada: Intervenções volta ao menu (controle)', async ({ actor, page }) => {
     const api = new DidaxApi()
-    api.setModules(NO_ENGAGEMENT)
+    api.setModules(NO_GESTAO)
     api.setFeatures(['literacy_writing'])
     api.seedSession('ana@escola.didax')
     await api.install(page)
@@ -112,10 +113,10 @@ describe('Módulos por escola · Engajamento (SPEC-022 PR 5)', () => {
   })
 })
 
-describe('Módulos por escola · Família e Vida escolar (SPEC-022 PR 6)', () => {
-  it('aluno sem Vida escolar: sem Boletim no menu e link direto "fora do plano" @critical', async ({ actor, page }) => {
+describe('Módulos por escola · Portal, frequência e boletim (SPEC-022 PR 6)', () => {
+  it('aluno sem o Gestão: sem Boletim no menu e link direto "fora do plano" @critical', async ({ actor, page }) => {
     const api = new DidaxApi()
-    api.setModules(['engajamento', 'familia', 'fluencia'])
+    api.setModules(NO_GESTAO)
     api.seedSession('ana.beatriz@aluno.didax')
     await api.install(page)
     await actor.attemptsTo(Authenticate.asStudentSeeded(), Modules.seesMenuItem('Minhas turmas'), Modules.doesNotSeeMenuItem('Boletim'))
@@ -123,15 +124,15 @@ describe('Módulos por escola · Família e Vida escolar (SPEC-022 PR 6)', () =>
     await expect(page.getByRole('heading', { name: 'Recurso fora do plano da escola' })).toBeVisible()
   })
 
-  it('aluno com Vida escolar vê Boletim no menu (controle)', async ({ actor, page }) => {
+  it('aluno com o Gestão vê Boletim no menu (controle)', async ({ actor, page }) => {
     const api = new DidaxApi()
     api.seedSession('ana.beatriz@aluno.didax')
     await api.install(page)
     await actor.attemptsTo(Authenticate.asStudentSeeded(), Modules.seesMenuItem('Boletim'))
   })
 
-  it('coordenação sem Família não vê a aba do portal dos responsáveis; com Família, vê @regression', async ({ actor, page }) => {
-    for (const [modules, visible] of [[['engajamento', 'vida_escolar'], false], [['familia'], true]] as const) {
+  it('coordenação sem o Gestão não vê a aba do portal dos responsáveis; com o Gestão, vê @regression', async ({ actor, page }) => {
+    for (const [modules, visible] of [[NO_GESTAO, false], [['gestao'], true]] as const) {
       const api = new DidaxApi()
       api.setModules([...modules])
       api.seedSession('celia@escola.didax')
@@ -150,7 +151,7 @@ describe('Módulos por escola · Família e Vida escolar (SPEC-022 PR 6)', () =>
       ['ana@escola.didax', '/configuracoes', Authenticate.asProfessorSeeded()],
     ] as const) {
       const api = new DidaxApi()
-      api.setModules(['engajamento', 'familia'])
+      api.setModules(['gestao'])
       api.seedSession(email)
       await api.install(page)
       await actor.attemptsTo(login)
@@ -161,7 +162,7 @@ describe('Módulos por escola · Família e Vida escolar (SPEC-022 PR 6)', () =>
     }
   })
 
-  it('login recusado por falta do módulo Família mostra o motivo próprio @regression', async ({ page }) => {
+  it('login recusado por falta do Gestão mostra o motivo próprio @regression', async ({ page }) => {
     // O mock não tem conta de responsável: a recusa é simulada numa conta
     // existente; o que se prova é o texto da tela para o código da API.
     const api = new DidaxApi()

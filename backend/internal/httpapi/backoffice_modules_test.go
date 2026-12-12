@@ -27,7 +27,7 @@ func TestBackofficeSchoolModules(t *testing.T) {
 	if rec.Code != http.StatusCreated {
 		t.Fatalf("criar = %d %s", rec.Code, rec.Body)
 	}
-	if got := listOf(decodeMap(t, rec)["modules"]); !reflect.DeepEqual(got, []any{"engajamento", "familia", "vida_escolar"}) {
+	if got := listOf(decodeMap(t, rec)["modules"]); !reflect.DeepEqual(got, []any{"gestao"}) {
 		t.Fatalf("nível gestão = %v", got)
 	}
 	bad := schoolPayload("sch_b", "Escola B", 2)
@@ -57,25 +57,25 @@ func TestBackofficeSchoolModules(t *testing.T) {
 	if rec.Code != http.StatusOK || view["version"] != float64(0) || view["cache_seconds"] != float64(60) {
 		t.Fatalf("aba = %d %v", rec.Code, view)
 	}
-	if pk, _ := view["packages"].(map[string]any); len(pk) != 2 || len(listOf(pk["gestao"])) != 3 || len(listOf(pk["core"])) != 0 {
+	if pk, _ := view["packages"].(map[string]any); len(pk) != 2 || len(listOf(pk["gestao"])) != 1 || len(listOf(pk["core"])) != 0 {
 		t.Fatalf("pacotes = %v", view["packages"])
 	}
 
 	// A professora usa Materiais: o módulo está ligado.
 	teacher := "Bearer " + h.teacherToken
 	if code, _ := errCode(t, decodeLoose(doJSON(h.handler, http.MethodGet, "/v1/materials", nil, nil, teacher).Body.Bytes())); code == "module_disabled" {
-		t.Fatal("Materiais bloqueado com engajamento ligado")
+		t.Fatal("Materiais bloqueado com o Gestão ligado")
 	}
 
-	// Desliga engajamento: vale na requisição seguinte (Invalidate).
-	rec = doJSON(h.handler, http.MethodPatch, "/v1/backoffice/schools/sch_a/modules", map[string]any{"modules": []string{"familia"}, "version": 0}, nil, op)
+	// Desliga o Gestão: vale na requisição seguinte (Invalidate).
+	rec = doJSON(h.handler, http.MethodPatch, "/v1/backoffice/schools/sch_a/modules", map[string]any{"modules": []string{"fluencia"}, "version": 0}, nil, op)
 	if rec.Code != http.StatusOK {
 		t.Fatalf("PATCH = %d %s", rec.Code, rec.Body)
 	}
-	if got := decodeMap(t, rec); got["version"] != float64(1) || !reflect.DeepEqual(listOf(got["modules"]), []any{"familia"}) {
+	if got := decodeMap(t, rec); got["version"] != float64(1) || !reflect.DeepEqual(listOf(got["modules"]), []any{"fluencia"}) {
 		t.Fatalf("depois do PATCH = %v", got)
 	}
-	if code, module := errCode(t, decodeLoose(doJSON(h.handler, http.MethodGet, "/v1/materials", nil, nil, teacher).Body.Bytes())); code != "module_disabled" || module != "engajamento" {
+	if code, module := errCode(t, decodeLoose(doJSON(h.handler, http.MethodGet, "/v1/materials", nil, nil, teacher).Body.Bytes())); code != "module_disabled" || module != "gestao" {
 		t.Fatalf("Materiais depois de desligar = %s %s", code, module)
 	}
 
@@ -84,8 +84,17 @@ func TestBackofficeSchoolModules(t *testing.T) {
 	if rec.Code != http.StatusConflict {
 		t.Fatalf("versão velha = %d", rec.Code)
 	}
+	// Aba aberta antes da unificação manda os nomes antigos: vira o Gestão.
+	rec = doJSON(h.handler, http.MethodPatch, "/v1/backoffice/schools/sch_a/modules", map[string]any{"modules": []string{"engajamento", "familia", "vida_escolar", "fluencia"}, "version": 1}, nil, op)
+	if got := decodeMap(t, rec); rec.Code != http.StatusOK || !reflect.DeepEqual(listOf(got["modules"]), []any{"gestao", "fluencia"}) {
+		t.Fatalf("nomes antigos = %d %v", rec.Code, got)
+	}
+	rec = doJSON(h.handler, http.MethodPatch, "/v1/backoffice/schools/sch_a/modules", map[string]any{"modules": []string{"fluencia"}, "version": 2}, nil, op)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("volta para fluência = %d %s", rec.Code, rec.Body)
+	}
 	// Módulo desconhecido: 422.
-	rec = doJSON(h.handler, http.MethodPatch, "/v1/backoffice/schools/sch_a/modules", map[string]any{"modules": []string{"quiz"}, "version": 1}, nil, op)
+	rec = doJSON(h.handler, http.MethodPatch, "/v1/backoffice/schools/sch_a/modules", map[string]any{"modules": []string{"quiz"}, "version": 3}, nil, op)
 	if rec.Code != http.StatusUnprocessableEntity {
 		t.Fatalf("módulo desconhecido = %d", rec.Code)
 	}
@@ -95,7 +104,7 @@ func TestBackofficeSchoolModules(t *testing.T) {
 		t.Fatalf("sem versão = %d", rec.Code)
 	}
 	// A professora não alcança a rota do operador.
-	if rec := doJSON(h.handler, http.MethodPatch, "/v1/backoffice/schools/sch_a/modules", map[string]any{"modules": []string{}, "version": 1}, nil, teacher); rec.Code != http.StatusUnauthorized {
+	if rec := doJSON(h.handler, http.MethodPatch, "/v1/backoffice/schools/sch_a/modules", map[string]any{"modules": []string{}, "version": 3}, nil, teacher); rec.Code != http.StatusUnauthorized {
 		t.Fatalf("professora no backoffice = %d", rec.Code)
 	}
 
@@ -110,7 +119,7 @@ func TestBackofficeSchoolModules(t *testing.T) {
 			details = append(details, e.Detail)
 		}
 	}
-	if len(details) != 1 || details[0] != "módulos: engajamento, familia, vida_escolar → familia" {
+	if len(details) != 3 || details[2] != "módulos: gestao → fluencia" || details[1] != "módulos: fluencia → gestao, fluencia" {
 		t.Fatalf("auditoria = %v", details)
 	}
 
@@ -118,7 +127,7 @@ func TestBackofficeSchoolModules(t *testing.T) {
 	list := decodeMap(t, doJSON(h.handler, http.MethodGet, "/v1/backoffice/schools", nil, nil, op))
 	for _, it := range listOf(list["items"]) {
 		item, _ := it.(map[string]any)
-		if item["id"] == "sch_a" && !reflect.DeepEqual(listOf(item["modules"]), []any{"familia"}) {
+		if item["id"] == "sch_a" && !reflect.DeepEqual(listOf(item["modules"]), []any{"fluencia"}) {
 			t.Fatalf("lista = %v", item["modules"])
 		}
 	}

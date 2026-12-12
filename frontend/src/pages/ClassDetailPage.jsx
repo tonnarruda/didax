@@ -47,15 +47,15 @@ const MATERIAL_TYPE = { slides: 'Slides', worksheet: 'Folha de atividades', othe
 const TABS = [
   { id: 'overview', label: 'Visão Geral' },
   { id: 'activities', label: 'Atividades' },
-  // Recursos são os materiais da turma: módulo Engajamento (SPEC-022 MD-34).
-  { id: 'resources', label: 'Recursos', module: 'engajamento' },
+  // Recursos são os materiais da turma: módulo Gestão (SPEC-022 MD-34).
+  { id: 'resources', label: 'Recursos', module: 'gestao' },
   { id: 'students', label: 'Alunos', staffOnly: true },
   { id: 'grades', label: 'Notas' },
-  // Boletim e frequência: módulo Vida escolar (SPEC-022 MD-34).
-  { id: 'boletim', label: 'Boletim', staffOnly: true, module: 'vida_escolar' },
+  // Boletim e frequência: módulo Gestão (SPEC-022 MD-34).
+  { id: 'boletim', label: 'Boletim', staffOnly: true, module: 'gestao' },
   { id: 'desempenho', label: 'Desempenho', staffOnly: true },
   { id: 'ai', label: 'Uso de IA', staffOnly: true },
-  { id: 'attendance', label: 'Frequência', module: 'vida_escolar' },
+  { id: 'attendance', label: 'Frequência', module: 'gestao' },
 ]
 
 const kindLabel = (kind) => assessmentKinds.find((k) => k.value === kind)?.label ?? ''
@@ -80,8 +80,8 @@ export default function ClassDetailPage() {
   // também não (SPEC-022).
   const tabs = filterByModule(TABS.filter((t) => !(t.staffOnly && isStudent)), user)
   const tab = tabs.some((t) => t.id === rawTab) || !TABS.some((t) => t.id === rawTab) ? rawTab : 'overview'
-  const engagement = hasModule(user, Module.engajamento)
-  const schoolLife = hasModule(user, Module.vidaEscolar)
+  const engagement = hasModule(user, Module.gestao)
+  const schoolLife = hasModule(user, Module.gestao)
 
   const { data: klass, error, loading, reload, setData } = useAsync(
     (signal) => getClass(id, signal),
@@ -105,7 +105,7 @@ export default function ClassDetailPage() {
   // Só as da turma, filtradas na API (F1-05): antes vinham as da escola toda,
   // com questões e gabaritos, e o navegador descartava as outras turmas.
   const classAssessments = useAsync((signal) => assessmentsApi.list({ class_id: id }, signal), { deps: [id] })
-  // Sem Engajamento a rota responde 403: nem pede (SPEC-022).
+  // Sem o Gestão a rota responde 403: nem pede (SPEC-022).
   const classMaterials = useAsync(
     (signal) => (engagement ? materialsApi.list({ class_id: id }, signal) : Promise.resolve({ items: [] })),
     { deps: [id, engagement] },

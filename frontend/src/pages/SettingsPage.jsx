@@ -46,7 +46,7 @@ function settingsTabs({ isCoordinator, role, user }) {
   // Liberar pai e mãe é da administração, da direção e da coordenação (esta,
   // nas turmas dela); ligar o portal, só de administração e direção.
   // Portal dos responsáveis: só com o módulo Família (SPEC-022 MD-34).
-  if (['administrador', 'diretor', 'coordenador'].includes(role) && hasModule(user, Module.familia)) {
+  if (['administrador', 'diretor', 'coordenador'].includes(role) && hasModule(user, Module.gestao)) {
     tabs.push({
       key: 'responsaveis',
       label: 'Portal dos responsáveis',

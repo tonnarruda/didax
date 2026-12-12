@@ -83,13 +83,13 @@ func TestSetSchoolModulesEndsLiveSessionsOnlyWhenEngagementTurnsOff(t *testing.T
 	ender := &fakeEnder{}
 	svc := backoffice.New(backoffice.Deps{Schools: repo, Audit: repo, Modules: repo, ModuleCounts: repo, LiveSessions: ender, Clock: &sys.FixedClock{T: at}})
 
-	if _, err := svc.SetSchoolModules(ctx, "sch_x", []school.Module{school.ModuleEngajamento, school.ModuleFamilia}, 0); err != nil {
+	if _, err := svc.SetSchoolModules(ctx, "sch_x", []school.Module{school.ModuleGestao}, 0); err != nil {
 		t.Fatal(err)
 	}
 	if len(ender.calls) != 0 {
-		t.Fatalf("encerrou sem desligar Engajamento: %v", ender.calls)
+		t.Fatalf("encerrou sem desligar o Gestão: %v", ender.calls)
 	}
-	if _, err := svc.SetSchoolModules(ctx, "sch_x", []school.Module{school.ModuleFamilia}, 1); err != nil {
+	if _, err := svc.SetSchoolModules(ctx, "sch_x", []school.Module{school.ModuleFluencia}, 1); err != nil {
 		t.Fatal(err)
 	}
 	if len(ender.calls) != 1 || ender.calls[0] != "sch_x" {

@@ -37,8 +37,8 @@ const (
 // aqui e some sozinho do sino da escola sem o módulo.
 var kindModules = map[Kind]school.Module{
 	// Levam ao diagnóstico e às intervenções, que são do Engajamento.
-	KindRecurrentDifficulty: school.ModuleEngajamento,
-	KindInterventionDone:    school.ModuleEngajamento,
+	KindRecurrentDifficulty: school.ModuleGestao,
+	KindInterventionDone:    school.ModuleGestao,
 	// Produção Textual é do Letramento.
 	KindLiteracyActivity: school.ModuleFluencia,
 	KindLiteracyFeedback: school.ModuleFluencia,

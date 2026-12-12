@@ -492,14 +492,9 @@ func modulesToDoc(mods []school.Module) []string {
 
 // modulesFromDoc: campo ausente ou null volta nil; [] volta vazio, não nil.
 func modulesFromDoc(mods []string) []school.Module {
-	if mods == nil {
-		return nil
-	}
-	out := make([]school.Module, len(mods))
-	for i, m := range mods {
-		out[i] = school.Module(m)
-	}
-	return out
+	// Nome da divisão antiga (engajamento, familia, vida_escolar) é lido como
+	// o Gestão; MigrateLegacyModules regrava o documento na subida.
+	return school.ModulesFromStored(mods)
 }
 
 func (d schoolDoc) toDomain() *school.School {
@@ -619,6 +614,41 @@ func (r *Repo) BackfillSchoolModules(ctx context.Context, mods []school.Module) 
 		}
 		if res.ModifiedCount > 0 {
 			out = append(out, row.ID)
+		}
+	}
+	return out, nil
+}
+
+// MigrateLegacySchoolModules regrava com o Gestão as escolas que ainda
+// guardam engajamento, familia ou vida_escolar. Idempotente: depois da
+// primeira execução o filtro não acha mais nada. Não mexe na versão: a aba
+// aberta no backoffice continua salvando (os nomes antigos são aceitos).
+func (r *Repo) MigrateLegacySchoolModules(ctx context.Context) ([]ports.LegacyModulesChange, error) {
+	legacy := bson.A{"engajamento", "familia", "vida_escolar"}
+	cur, err := r.schools.Find(ctx, bson.M{"modules": bson.M{"$in": legacy}},
+		options.Find().SetProjection(bson.M{"_id": 1, "modules": 1}).SetSort(bson.D{{Key: "_id", Value: 1}}))
+	if err != nil {
+		return nil, err
+	}
+	var rows []struct {
+		ID      string   `bson:"_id"`
+		Modules []string `bson:"modules"`
+	}
+	if err := cur.All(ctx, &rows); err != nil {
+		return nil, err
+	}
+	out := make([]ports.LegacyModulesChange, 0, len(rows))
+	for _, row := range rows {
+		after := school.ModulesFromStored(row.Modules)
+		val := modulesToDoc(after)
+		// O filtro repete a lista lida: se o backoffice gravar no meio do
+		// caminho, a escolha dele vale.
+		res, err := r.schools.UpdateOne(ctx, bson.M{"_id": row.ID, "modules": row.Modules}, bson.M{"$set": bson.M{"modules": val}})
+		if err != nil {
+			return out, err
+		}
+		if res.ModifiedCount > 0 {
+			out = append(out, ports.LegacyModulesChange{SchoolID: row.ID, Before: row.Modules, After: after})
 		}
 	}
 	return out, nil

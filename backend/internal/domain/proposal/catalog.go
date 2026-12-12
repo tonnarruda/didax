@@ -15,9 +15,8 @@ var (
 		"Calendário escolar",
 	}
 	moduleFeatures = map[school.Module][]string{
-		school.ModuleEngajamento: {"Materiais e slides com IA", "Quiz ao vivo com telão", "Diagnóstico por habilidade BNCC", "Intervenções pedagógicas"},
-		school.ModuleFamilia:     {"Portal dos responsáveis"},
-		school.ModuleVidaEscolar: {"Frequência e chamada", "Boletim e fechamento de bimestre"},
+		school.ModuleGestao: {"Materiais e slides com IA", "Quiz ao vivo com telão", "Diagnóstico por habilidade BNCC",
+			"Intervenções pedagógicas", "Portal dos responsáveis", "Frequência e chamada", "Boletim e fechamento de bimestre"},
 		// Do Letramento, só a fluência existe hoje: a proposta não promete o resto.
 		school.ModuleFluencia: {"Avaliação de fluência leitora"},
 	}

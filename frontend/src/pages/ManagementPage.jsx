@@ -157,9 +157,9 @@ function Priorities({ data, href }) {
 }
 
 function ClassCard({ entry, href }) {
-  // Diagnóstico é do módulo Engajamento (MD-03): sem ele, o atalho some.
+  // Diagnóstico é do módulo Gestão (MD-03): sem ele, o atalho some.
   const { hasModule } = useModules()
-  const diagnosisOn = hasModule('engajamento')
+  const diagnosisOn = hasModule('gestao')
   const lv = entry.level ? levelInfo(entry.level) : null
   const shown = entry.critical.slice(0, SKILLS_FIRST)
   const more = entry.critical.length - shown.length
