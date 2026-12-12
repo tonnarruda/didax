@@ -48,3 +48,4 @@ e2e/blob-report/
 
 .playwright-mcp/
 tmp/
+frontend/.capacitor.config.json.dev-backup

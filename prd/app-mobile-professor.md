@@ -61,6 +61,24 @@ aparelho e ainda não foi testada nele.
 - Builds assinados; TestFlight e teste interno do Google Play com 1 ou 2
   professores do piloto antes de publicar.
 
+## Como testar sem loja
+
+1. API local: `make run` em `backend/` (porta 8080; outra porta via
+   `VITE_API_TARGET`).
+2. `npm run app:dev -- android` (ou `ios`) em `frontend/`. Escolha o
+   emulador ou o aparelho na lista; `npx cap run android --list` mostra os ids
+   para `--target`. Aparelho e Mac no mesmo Wi-Fi.
+3. O app carrega as telas do Vite do Mac e recarrega a cada mudança. As
+   chamadas vão pelo proxy do Vite para a API local: prod não é tocado.
+4. Ctrl+C encerra e devolve ao original o `capacitor.config.json` e os arquivos
+   nativos que o modo dev altera (HTTP liberado nunca vai para o app da loja).
+   Antes de um build de verdade: `npm run app:sync`.
+
+Sem conta paga: emulador Android e simulador iOS (sem câmera; galeria sim),
+Android pelo cabo (depuração USB) e iPhone pelo Xcode com Apple ID comum (o app
+para de abrir em 7 dias). Para outros professores: `.apk` direto no Android;
+no iOS só com TestFlight (conta paga).
+
 ## O que depende do Ton
 
 - **Ferramentas no Mac:** Xcode completo (App Store) com CocoaPods, Android
