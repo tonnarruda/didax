@@ -50,7 +50,8 @@ func TestSessionCarriesModules(t *testing.T) {
 		writing  bool
 		features []any
 	}{
-		{"escola anterior", nil, []any{"engajamento", "familia", "vida_escolar", "fluencia"}, false, []any{}},
+		{"escola anterior", nil, []any{"gestao", "fluencia"}, false, []any{}},
+		{"gestão", []school.Module{school.ModuleGestao}, []any{"gestao"}, false, []any{}},
 		{"core", []school.Module{}, []any{}, false, []any{}},
 		{"só fluência", []school.Module{school.ModuleFluencia}, []any{"fluencia"}, false, []any{}},
 		// SPEC-023 D-07: a flag da Produção Textual vai na sessão só com o
@@ -116,7 +117,7 @@ func TestSessionCarriesModules(t *testing.T) {
 func TestMeWithoutGateListsAllModules(t *testing.T) {
 	a := newAPI(t)
 	got := sessionModules(t, decode(t, a.do(http.MethodGet, "/v1/auth/me", nil)))
-	if len(got) != 4 {
+	if len(got) != 2 {
 		t.Fatalf("modules = %v", got)
 	}
 }

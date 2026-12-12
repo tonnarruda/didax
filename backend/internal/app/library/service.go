@@ -86,9 +86,9 @@ func (s *Service) Search(ctx context.Context, actor lessonplan.Actor, q LibraryQ
 	}
 	// Sem Engajamento: pedir só materiais é 403; a busca geral os deixa de
 	// fora (SPEC-022 MD-21).
-	materialsOn := school.ModuleEnabled(ctx, school.ModuleEngajamento)
+	materialsOn := school.ModuleEnabled(ctx, school.ModuleGestao)
 	if q.Type == "material" && !materialsOn {
-		return nil, school.ErrModuleDisabled(school.ModuleEngajamento)
+		return nil, school.ErrModuleDisabled(school.ModuleGestao)
 	}
 	if materialsOn && (q.Type == "" || q.Type == "material") {
 		// Mesmo recorte da lista de Materiais.

@@ -42,11 +42,11 @@ export const SCHOOL_KEYS = ['id', 'name', 'legal_name', 'cnpj', 'address', 'cont
 /** SPEC-022 MD-40: GET/PATCH /schools/{id}/modules (boModulesJSON). */
 export const MODULES_KEYS = ['school_id', 'modules', 'version', 'hidden', 'packages', 'cache_seconds', 'teacher_limit', 'teachers_active', 'teachers_pending'] as const
 
-const ALL_MODULES = ['engajamento', 'familia', 'vida_escolar', 'fluencia']
+const ALL_MODULES = ['gestao', 'fluencia']
 /** Níveis (MD-03), como o backend: Core e Gestão; o Letramento é módulo adicional. */
 const PACKAGES: Record<string, string[]> = {
   core: [],
-  gestao: ['engajamento', 'familia', 'vida_escolar'],
+  gestao: ['gestao'],
 }
 const sortModules = (list: string[]) => ALL_MODULES.filter((m) => list.includes(m))
 export const DASHBOARD_KEYS = [

@@ -168,9 +168,9 @@ const AUTOSAVE_MS = 1500
 
 export default function PlanEditorPage() {
   const confirm = useConfirm()
-  // Slides e "Materiais desta aula" são do módulo Engajamento (SPEC-022 MD-23).
+  // Slides e "Materiais desta aula" são do módulo Gestão (SPEC-022 MD-23).
   const { hasModule } = useModules()
-  const engagement = hasModule(Module.engajamento)
+  const engagement = hasModule(Module.gestao)
   const aiBlocked = useAIBlocked()
   const checkCredits = useCreditCheck()
   // Confere o saldo antes de chamar a IA; sem crédito, avisa e não chama.

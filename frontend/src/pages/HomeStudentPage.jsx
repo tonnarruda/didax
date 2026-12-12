@@ -42,8 +42,8 @@ export default function HomeStudentPage() {
   const grades = data.recent_grades ?? []
   const events = data.upcoming_events ?? []
   const materials = data.materials ?? []
-  // Sem Engajamento, o painel de materiais some (SPEC-022).
-  const engagement = hasModule(user, Module.engajamento)
+  // Sem o Gestão, o painel de materiais some (SPEC-022).
+  const engagement = hasModule(user, Module.gestao)
   const today = data.today ?? {}
   const todayPlans = today.plans ?? []
   const todayHomework = today.homework ?? []

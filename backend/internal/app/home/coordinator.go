@@ -17,7 +17,7 @@ import (
 type CoordinatorStats struct {
 	Plans       int `json:"plans"`
 	Assessments int `json:"assessments"`
-	// Materials é nil sem o módulo Engajamento: o campo some (SPEC-022 MD-22).
+	// Materials é nil sem o Gestão: o campo some (SPEC-022 MD-22).
 	Materials *int `json:"materials,omitempty"`
 }
 
@@ -115,7 +115,7 @@ func (s *Service) GetCoordinatorHome(ctx context.Context, actor lessonplan.Actor
 	assessments = access.InScope(actor, assessments, func(a lessonplan.Actor, v *assessment.Assessment) bool { return a.SeesOwner(v.OwnerID) })
 	// Sem Engajamento, os materiais não entram no resumo (SPEC-022 MD-22).
 	var materialCount *int
-	if school.ModuleEnabled(ctx, school.ModuleEngajamento) {
+	if school.ModuleEnabled(ctx, school.ModuleGestao) {
 		materials, err := s.materials.ListMaterials(ctx, actor.TenantID, owner, ports.MaterialFilter{})
 		if err != nil {
 			return nil, err

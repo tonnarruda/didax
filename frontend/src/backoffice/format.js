@@ -804,25 +804,32 @@ export function aiQualityRows(data) {
 
 /** Módulos na ordem fixa da API, com o que cada um traz. */
 export const MODULES = [
-  { id: 'engajamento', label: 'Engajamento', detail: 'Materiais, quizzes e partidas ao vivo' },
-  { id: 'familia', label: 'Portal dos responsáveis', detail: 'Vem com o Engajamento' },
-  { id: 'vida_escolar', label: 'Vida escolar', detail: 'Frequência e boletim' },
+  { id: 'gestao', label: 'Gestão', detail: 'Materiais, quiz ao vivo, diagnóstico, intervenções, portal dos responsáveis, frequência e boletim' },
   { id: 'fluencia', label: 'Letramento', detail: 'Leitura e escrita' },
+]
+
+/** Módulos da divisão antiga que viraram o Gestão (dez/2026). */
+const LEGACY_GESTAO = ['engajamento', 'familia', 'vida_escolar']
+
+/** Nome dos módulos antigos, para o histórico de auditoria gravado antes da troca. */
+const LEGACY_MODULE_LABELS = [
+  { id: 'engajamento', label: 'Engajamento' },
+  { id: 'familia', label: 'Portal dos responsáveis' },
+  { id: 'vida_escolar', label: 'Vida escolar' },
 ]
 
 export const MODULE_LABEL = Object.fromEntries(MODULES.map((m) => [m.id, m.label]))
 
 /**
  * Níveis vendidos (MD-03, apresentação comercial de dez/2026): o Core, produto
- * principal, e o Gestão, com tudo do Core mais Engajamento, portal dos
- * responsáveis e Vida escolar. A ordem é a da página Módulos e do seletor no
+ * principal, e o Gestão, com tudo do Core mais o módulo gestao. A ordem é a da página Módulos e do seletor no
  * cadastro da escola; os módulos espelham o backend (domain/school/modules.go,
  * PackageModules). O Letramento (id interno `fluencia`) fica fora da escada:
  * é vendido à parte e se soma a qualquer nível (FLUENCY_ADDON).
  */
 export const MODULE_PACKAGES = [
   { id: 'core', label: 'Core', modules: [] },
-  { id: 'gestao', label: 'Gestão', modules: ['engajamento', 'familia', 'vida_escolar'] },
+  { id: 'gestao', label: 'Gestão', modules: ['gestao'] },
 ]
 
 /** Nome comercial completo de um nível ou do Letramento: "DIDAX Core". */
@@ -831,9 +838,10 @@ export const productName = (label) => `DIDAX ${label}`
 /** Módulo vendido à parte, que combina com qualquer nível. */
 export const FLUENCY_ADDON = { id: 'fluencia', label: 'Letramento' }
 
-/** Lista na ordem de MODULES, sem repetição. */
+/** Lista na ordem de MODULES, sem repetição; nome antigo vira o Gestão. */
 export function sortModules(list = []) {
-  return MODULES.map((m) => m.id).filter((id) => list.includes(id))
+  const ids = list.map((m) => (LEGACY_GESTAO.includes(m) ? 'gestao' : m))
+  return MODULES.map((m) => m.id).filter((id) => ids.includes(id))
 }
 
 const plural = (n, one, many) => `${n} ${n === 1 ? one : many}`
@@ -841,17 +849,17 @@ const plural = (n, one, many) => `${n} ${n === 1 ? one : many}`
 /** O que fica oculto ao desligar o módulo (MD-42). */
 export function hiddenOnDisable(module, hidden = {}) {
   switch (module) {
-    case 'engajamento': {
+    case 'gestao': {
       const parts = [plural(hidden.materials ?? 0, 'material', 'materiais'), plural(hidden.quizzes ?? 0, 'quiz', 'quizzes')]
       const live = hidden.open_live_sessions ?? 0
-      return `${parts.join(' e ')} ficam ocultos${live ? `; ${plural(live, 'partida ao vivo aberta para', 'partidas ao vivo abertas param')} de responder` : ''}`
+      const guardians = hidden.guardian_links ?? 0
+      return [
+        `${parts.join(' e ')} ficam ocultos`,
+        live ? `${plural(live, 'partida ao vivo aberta para', 'partidas ao vivo abertas param')} de responder` : '',
+        guardians ? `${plural(guardians, 'responsável perde', 'responsáveis perdem')} o acesso ao portal` : '',
+        'diagnóstico, intervenções, frequência e boletim somem das telas',
+      ].filter(Boolean).join('; ')
     }
-    case 'familia': {
-      const n = hidden.guardian_links ?? 0
-      return n ? `${plural(n, 'responsável perde', 'responsáveis perdem')} o acesso ao portal` : 'Nenhum responsável com acesso ao portal'
-    }
-    case 'vida_escolar':
-      return 'Frequência e boletim somem das telas da escola e do portal'
     case 'fluencia':
       return `${plural(hidden.literacy_activities ?? 0, 'atividade do Letramento fica oculta', 'atividades do Letramento ficam ocultas')}`
     default:
@@ -940,9 +948,15 @@ export const CORE_FEATURES = [
 
 /** O que cada módulo acrescenta, no vocabulário da escola. */
 export const MODULE_FEATURES = {
-  engajamento: ['Materiais e slides com IA', 'Quiz ao vivo com telão', 'Diagnóstico por habilidade BNCC', 'Intervenções pedagógicas'],
-  familia: ['Portal dos responsáveis'],
-  vida_escolar: ['Frequência e chamada', 'Boletim e fechamento de bimestre'],
+  gestao: [
+    'Materiais e slides com IA',
+    'Quiz ao vivo com telão',
+    'Diagnóstico por habilidade BNCC',
+    'Intervenções pedagógicas',
+    'Portal dos responsáveis',
+    'Frequência e chamada',
+    'Boletim e fechamento de bimestre',
+  ],
   // Letramento: só a fluência existe hoje; o resto está em desenvolvimento.
   fluencia: [
     'Avaliação de fluência leitora',
@@ -1005,7 +1019,7 @@ export function planCards() {
 
 /**
  * Nível e Fluência da escola: { level, fluency }. level é null numa combinação
- * fora da escada (ex.: só o Engajamento, nível da escada antiga).
+ * fora da escada (módulo desconhecido).
  */
 export function planOf(modules = []) {
   const fluency = modules.includes(FLUENCY_ADDON.id)
@@ -1118,7 +1132,8 @@ export function auditDetail(a) {
   if (a.action === 'login') return ''
   let d = a.detail || ''
   if (a.action?.startsWith('modulos.')) {
-    for (const m of MODULES) d = d.replace(new RegExp(`\\b${m.id}\\b`, 'g'), m.label)
+    // O histórico guarda também os nomes da divisão antiga (antes de dez/2026).
+    for (const m of [...MODULES, ...LEGACY_MODULE_LABELS]) d = d.replace(new RegExp(`\\b${m.id}\\b`, 'g'), m.label)
   }
   return d
 }

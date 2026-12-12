@@ -21,61 +21,61 @@ import (
 // autenticada fora daqui é do núcleo. Mudar o dono de uma rota é mudar o
 // plano comercial: o teste obriga a mudança a aparecer aqui.
 var moduleRoutes = map[string]string{
-	// Engajamento: materiais, quizzes e partida ao vivo (lado do professor).
-	"POST /v1/materials":                     "engajamento",
-	"GET /v1/materials":                      "engajamento",
-	"POST /v1/materials/generate":            "engajamento",
-	"POST /v1/materials/from-handoff":        "engajamento",
-	"GET /v1/materials/{id}":                 "engajamento",
-	"PATCH /v1/materials/{id}":               "engajamento",
-	"DELETE /v1/materials/{id}":              "engajamento",
-	"POST /v1/materials/{id}/publish":        "engajamento",
-	"GET /v1/materials/{id}/export":          "engajamento",
-	"POST /v1/quizzes":                       "engajamento",
-	"POST /v1/quizzes/generate":              "engajamento",
-	"POST /v1/quizzes/{id}/ai-edit":          "engajamento",
-	"GET /v1/quizzes":                        "engajamento",
-	"GET /v1/quizzes/{id}":                   "engajamento",
-	"PATCH /v1/quizzes/{id}":                 "engajamento",
-	"DELETE /v1/quizzes/{id}":                "engajamento",
-	"POST /v1/quizzes/{id}/restore":          "engajamento",
-	"POST /v1/quizzes/{id}/duplicate":        "engajamento",
-	"GET /v1/quizzes/{id}/export.pdf":        "engajamento",
-	"POST /v1/quizzes/{id}/import-questions": "engajamento",
-	"POST /v1/quiz-images":                   "engajamento",
-	"GET /v1/quiz-images/{id}":               "engajamento",
-	"POST /v1/quizzes/{id}/sessions":         "engajamento",
-	"GET /v1/quizzes/{id}/sessions":          "engajamento",
-	"GET /v1/live/sessions/{id}/host":        "engajamento",
-	"POST /v1/live/sessions/{id}/commands":   "engajamento",
-	"GET /v1/live/sessions/{id}/report":      "engajamento",
-	"GET /v1/live/sessions/{id}/report.csv":  "engajamento",
+	// Gestão: materiais, quizzes e partida ao vivo (lado do professor).
+	"POST /v1/materials":                     "gestao",
+	"GET /v1/materials":                      "gestao",
+	"POST /v1/materials/generate":            "gestao",
+	"POST /v1/materials/from-handoff":        "gestao",
+	"GET /v1/materials/{id}":                 "gestao",
+	"PATCH /v1/materials/{id}":               "gestao",
+	"DELETE /v1/materials/{id}":              "gestao",
+	"POST /v1/materials/{id}/publish":        "gestao",
+	"GET /v1/materials/{id}/export":          "gestao",
+	"POST /v1/quizzes":                       "gestao",
+	"POST /v1/quizzes/generate":              "gestao",
+	"POST /v1/quizzes/{id}/ai-edit":          "gestao",
+	"GET /v1/quizzes":                        "gestao",
+	"GET /v1/quizzes/{id}":                   "gestao",
+	"PATCH /v1/quizzes/{id}":                 "gestao",
+	"DELETE /v1/quizzes/{id}":                "gestao",
+	"POST /v1/quizzes/{id}/restore":          "gestao",
+	"POST /v1/quizzes/{id}/duplicate":        "gestao",
+	"GET /v1/quizzes/{id}/export.pdf":        "gestao",
+	"POST /v1/quizzes/{id}/import-questions": "gestao",
+	"POST /v1/quiz-images":                   "gestao",
+	"GET /v1/quiz-images/{id}":               "gestao",
+	"POST /v1/quizzes/{id}/sessions":         "gestao",
+	"GET /v1/quizzes/{id}/sessions":          "gestao",
+	"GET /v1/live/sessions/{id}/host":        "gestao",
+	"POST /v1/live/sessions/{id}/commands":   "gestao",
+	"GET /v1/live/sessions/{id}/report":      "gestao",
+	"GET /v1/live/sessions/{id}/report.csv":  "gestao",
 	// Diagnóstico e intervenções (MD-03, decisão de 09/12/2026).
-	"GET /v1/diagnosis":                                       "engajamento",
-	"GET /v1/diagnosis/attention":                             "engajamento",
-	"POST /v1/diagnosis/recovery":                             "engajamento",
-	"GET /v1/interventions":                                   "engajamento",
-	"POST /v1/interventions":                                  "engajamento",
-	"GET /v1/interventions/{id}":                              "engajamento",
-	"PATCH /v1/interventions/{id}":                            "engajamento",
-	"POST /v1/interventions/{id}/activities":                  "engajamento",
-	"DELETE /v1/interventions/{id}/activities/{assessmentId}": "engajamento",
-	// Família: configuração da escola e portal do responsável.
-	"GET /v1/school/guardians":                    "familia",
-	"POST /v1/school/guardians/links":             "familia",
-	"POST /v1/school/guardians/links/{id}/revoke": "familia",
-	"POST /v1/school/guardians/links/{id}/invite": "familia",
-	"GET /v1/guardian/portal":                     "familia",
-	"GET /v1/guardian/students/{id}/activities":   "familia",
-	"GET /v1/guardian/students/{id}/grades":       "familia",
-	"GET /v1/guardian/students/{id}/report-card":  "familia+vida_escolar",
-	// Vida escolar: frequência e boletim.
-	"PUT /v1/classes/{id}/attendance":        "vida_escolar",
-	"GET /v1/classes/{id}/attendance":        "vida_escolar",
-	"GET /v1/classes/{id}/gradebook":         "vida_escolar",
-	"POST /v1/classes/{id}/gradebook/close":  "vida_escolar",
-	"POST /v1/classes/{id}/gradebook/reopen": "vida_escolar",
-	"GET /v1/aluno/boletim":                  "vida_escolar",
+	"GET /v1/diagnosis":                                       "gestao",
+	"GET /v1/diagnosis/attention":                             "gestao",
+	"POST /v1/diagnosis/recovery":                             "gestao",
+	"GET /v1/interventions":                                   "gestao",
+	"POST /v1/interventions":                                  "gestao",
+	"GET /v1/interventions/{id}":                              "gestao",
+	"PATCH /v1/interventions/{id}":                            "gestao",
+	"POST /v1/interventions/{id}/activities":                  "gestao",
+	"DELETE /v1/interventions/{id}/activities/{assessmentId}": "gestao",
+	// Gestão: configuração da escola e portal do responsável.
+	"GET /v1/school/guardians":                    "gestao",
+	"POST /v1/school/guardians/links":             "gestao",
+	"POST /v1/school/guardians/links/{id}/revoke": "gestao",
+	"POST /v1/school/guardians/links/{id}/invite": "gestao",
+	"GET /v1/guardian/portal":                     "gestao",
+	"GET /v1/guardian/students/{id}/activities":   "gestao",
+	"GET /v1/guardian/students/{id}/grades":       "gestao",
+	"GET /v1/guardian/students/{id}/report-card":  "gestao",
+	// Gestão: frequência e boletim.
+	"PUT /v1/classes/{id}/attendance":        "gestao",
+	"GET /v1/classes/{id}/attendance":        "gestao",
+	"GET /v1/classes/{id}/gradebook":         "gestao",
+	"POST /v1/classes/{id}/gradebook/close":  "gestao",
+	"POST /v1/classes/{id}/gradebook/reopen": "gestao",
+	"GET /v1/aluno/boletim":                  "gestao",
 	// Fluência.
 	// Letramento por professor: acesso próprio e escolha pela escola.
 	"GET /v1/fluency/access":   "fluencia",
@@ -271,14 +271,14 @@ var probes = []struct {
 	path    string
 	headers map[string]string
 }{
-	{school.ModuleEngajamento, http.MethodGet, "/v1/materials", nil},
-	{school.ModuleEngajamento, http.MethodGet, "/v1/quizzes", nil},
-	{school.ModuleEngajamento, http.MethodGet, "/v1/diagnosis", nil},
-	{school.ModuleEngajamento, http.MethodGet, "/v1/interventions", nil},
-	{school.ModuleFamilia, http.MethodGet, "/v1/school/guardians", schoolAdminHeaders},
-	{school.ModuleFamilia, http.MethodGet, "/v1/guardian/portal", guardianHeaders},
-	{school.ModuleVidaEscolar, http.MethodGet, "/v1/classes/cls_9a/attendance", nil},
-	{school.ModuleVidaEscolar, http.MethodGet, "/v1/classes/cls_9a/gradebook", nil},
+	{school.ModuleGestao, http.MethodGet, "/v1/materials", nil},
+	{school.ModuleGestao, http.MethodGet, "/v1/quizzes", nil},
+	{school.ModuleGestao, http.MethodGet, "/v1/diagnosis", nil},
+	{school.ModuleGestao, http.MethodGet, "/v1/interventions", nil},
+	{school.ModuleGestao, http.MethodGet, "/v1/school/guardians", schoolAdminHeaders},
+	{school.ModuleGestao, http.MethodGet, "/v1/guardian/portal", guardianHeaders},
+	{school.ModuleGestao, http.MethodGet, "/v1/classes/cls_9a/attendance", nil},
+	{school.ModuleGestao, http.MethodGet, "/v1/classes/cls_9a/gradebook", nil},
 	{school.ModuleFluencia, http.MethodGet, "/v1/fluency/access", nil},
 }
 
@@ -343,15 +343,17 @@ func TestLegacyAndEssencialSchools(t *testing.T) {
 	}
 }
 
-// MD-15: o boletim no portal exige família e vida escolar.
-func TestGuardianReportCardNeedsBothModules(t *testing.T) {
-	g := newGatedAPI(t, []school.Module{school.ModuleFamilia})
+// MD-15: o boletim no portal vem com o Gestão; sem ele, nem o portal abre.
+func TestGuardianReportCardNeedsGestao(t *testing.T) {
+	g := newGatedAPI(t, []school.Module{school.ModuleFluencia})
 	status, code, module := g.call(http.MethodGet, "/v1/guardian/students/stu_1/report-card", guardianHeaders)
-	if status != http.StatusForbidden || code != "module_disabled" || module != "vida_escolar" {
-		t.Fatalf("só família = %d %s %s", status, code, module)
+	if status != http.StatusForbidden || code != "module_disabled" || module != "gestao" {
+		t.Fatalf("sem o Gestão = %d %s %s", status, code, module)
 	}
+	g.setModules([]school.Module{school.ModuleGestao})
+	g.gate.Invalidate("sch_a")
 	if _, code, _ := g.call(http.MethodGet, "/v1/guardian/portal", guardianHeaders); code == "module_disabled" {
-		t.Fatal("portal bloqueado com família ligada")
+		t.Fatal("portal bloqueado com o Gestão ligado")
 	}
 }
 

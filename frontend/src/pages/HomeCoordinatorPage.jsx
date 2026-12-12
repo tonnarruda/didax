@@ -69,7 +69,7 @@ export default function HomeCoordinatorPage() {
       <section className="coord-stats" aria-label="Conteúdo da escola">
         <Stat label="Planos" value={stats.plans ?? 0} to={href('/planos')} />
         <Stat label="Avaliações" value={stats.assessments ?? 0} to={href('/avaliacoes')} />
-        {/* Sem Engajamento a API não manda materials (SPEC-022 MD-22). */}
+        {/* Sem o Gestão a API não manda materials (SPEC-022 MD-22). */}
         {stats.materials !== undefined && <Stat label="Materiais" value={stats.materials} to={href('/materiais')} />}
       </section>
 

@@ -564,7 +564,7 @@ describe('Backoffice · módulos (SPEC-022)', () => {
     await expect(card('DIDAX Core')).toContainText('Inclui:')
     await expect(card('DIDAX Gestão')).toContainText('Solução completa')
     await expect(card('DIDAX Gestão')).toContainText('Tudo do Core, mais:')
-    // O Gestão junta Engajamento, portal dos responsáveis e Vida escolar.
+    // O Gestão é um módulo só, com os sete itens da apresentação.
     await expect(card('DIDAX Gestão')).toContainText('Portal dos responsáveis')
     await expect(card('DIDAX Gestão')).toContainText('Boletim e fechamento de bimestre')
     // Letramento é módulo adicional: não herda o Gestão. Só a fluência existe
@@ -617,20 +617,20 @@ describe('Backoffice · módulos (SPEC-022)', () => {
     await save(page)
     await expect(page.getByText('Contrato salvo.')).toBeVisible()
     await expect(page.getByRole('alertdialog')).toHaveCount(0)
-    expect(api.modulesOf('sch_piloto')).toEqual(['engajamento', 'familia', 'vida_escolar', 'fluencia'])
+    expect(api.modulesOf('sch_piloto')).toEqual(['gestao', 'fluencia'])
 
     // Tirar só a Fluência pede confirmação e mantém o nível.
     await fluency(page).uncheck()
     await save(page)
     await answerConfirm(page, 'Mudar os módulos para Gestão?', 'atividades do Letramento ficam ocultas', 'Mudar módulos')
     await expect(page.getByText('Contrato salvo.')).toBeVisible()
-    expect(api.modulesOf('sch_piloto')).toEqual(['engajamento', 'familia', 'vida_escolar'])
+    expect(api.modulesOf('sch_piloto')).toEqual(['gestao'])
     expect(native).toEqual([])
   })
 
   it('versão velha dos módulos não sobrescreve: avisa e recarrega @regression', async ({ actor, page }) => {
     const api = new BackofficeApi()
-    api.seedSchool('sch_piloto', 'Escola Piloto', 'active', {}, ['engajamento', 'familia', 'vida_escolar'])
+    api.seedSchool('sch_piloto', 'Escola Piloto', 'active', {}, ['gestao'])
     await api.install(page)
     await actor.attemptsTo(Backoffice.logsIn(OPERATOR.email, OPERATOR.password))
     await page.goto('/escolas/sch_piloto/contrato')
@@ -640,7 +640,7 @@ describe('Backoffice · módulos (SPEC-022)', () => {
     await fluency(page).check()
     await save(page)
     await expect(page.getByText('Outra pessoa mudou os módulos desta escola. A tela foi atualizada: confira e salve de novo.')).toBeVisible()
-    expect(api.modulesOf('sch_piloto')).toEqual(['engajamento', 'familia', 'vida_escolar'])
+    expect(api.modulesOf('sch_piloto')).toEqual(['gestao'])
   })
 
   it('escola nova nasce com os módulos e o limite escolhidos; a lista mostra e filtra por módulos @regression', async ({ actor, page }) => {

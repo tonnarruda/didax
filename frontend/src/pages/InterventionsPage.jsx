@@ -53,7 +53,7 @@ export default function InterventionsPage() {
   const classId = params.get('turma') ?? ''
   const origin = params.get('origem') ?? ''
   const { hasModule } = useModules()
-  const withDiag = hasModule('engajamento')
+  const withDiag = hasModule('gestao')
   const { user } = useAuth()
   // Letramento: módulo contratado e flag da escola ligada (SPEC-023 D-07),
   // como o menu. Só o módulo deixava o atalho e o filtro com a flag desligada.

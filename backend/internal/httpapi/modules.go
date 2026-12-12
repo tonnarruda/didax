@@ -130,19 +130,16 @@ const msgModuleDisabled = "Este recurso não faz parte do plano da sua escola."
 
 func errModuleDisabled(m school.Module) error { return school.ErrModuleDisabled(m) }
 
-// Owner é o dono de uma rota: o núcleo (Essencial) ou os módulos que ela
+// Owner é o dono de uma rota: o núcleo (Core) ou os módulos que ela
 // exige, todos (SPEC-022 MD-12).
 type Owner struct{ modules []school.Module }
 
 // Donos usados no registro das rotas.
 var (
-	ownCore        = Owner{}
-	ownEngajamento = Owner{modules: []school.Module{school.ModuleEngajamento}}
-	ownFamilia     = Owner{modules: []school.Module{school.ModuleFamilia}}
-	ownVidaEscolar = Owner{modules: []school.Module{school.ModuleVidaEscolar}}
-	ownFluencia    = Owner{modules: []school.Module{school.ModuleFluencia}}
-	// O boletim no portal da família exige os dois módulos (MD-15).
-	ownFamiliaBoletim = Owner{modules: []school.Module{school.ModuleFamilia, school.ModuleVidaEscolar}}
+	ownCore   = Owner{}
+	ownGestao = Owner{modules: []school.Module{school.ModuleGestao}}
+	// Letramento: vendido à parte, soma a qualquer nível.
+	ownFluencia = Owner{modules: []school.Module{school.ModuleFluencia}}
 )
 
 // String: "core" ou os módulos unidos por "+".
@@ -211,8 +208,8 @@ func (s *Server) liveSchoolCheck(ctx context.Context, tenantID string) error {
 		return errUnavailable("não foi possível conferir a escola; tente de novo")
 	case !sc.Active():
 		return appidentity.ErrSchoolSuspended()
-	case !sc.HasModule(school.ModuleEngajamento):
-		return errModuleDisabled(school.ModuleEngajamento)
+	case !sc.HasModule(school.ModuleGestao):
+		return errModuleDisabled(school.ModuleGestao)
 	}
 	return nil
 }

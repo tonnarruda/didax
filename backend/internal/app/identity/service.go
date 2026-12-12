@@ -68,7 +68,7 @@ func errUnauthorized() error { return &unauthorizedError{} }
 const (
 	ReasonAccountDisabled = "account_disabled"
 	ReasonSchoolSuspended = "school_suspended"
-	// ReasonGuardianPortalOff: responsável de escola sem o módulo Família
+	// ReasonGuardianPortalOff: responsável de escola sem o Gestão
 	// (SPEC-022 MD-15).
 	ReasonGuardianPortalOff = "guardian_portal_unavailable"
 )
@@ -246,7 +246,7 @@ func (s *Service) mayAccess(ctx context.Context, u *domainid.User) bool {
 	return s.schoolActive(ctx, u.TenantID) && s.guardianPortalOn(ctx, u)
 }
 
-// guardianPortalOn: o responsável só entra se a escola tem o módulo Família
+// guardianPortalOn: o responsável só entra se a escola tem o Gestão
 // (SPEC-022 MD-15). Os outros papéis não dependem dele. Erro ao ler a escola
 // segue a regra de schoolActive.
 func (s *Service) guardianPortalOn(ctx context.Context, u *domainid.User) bool {
@@ -257,7 +257,7 @@ func (s *Service) guardianPortalOn(ctx context.Context, u *domainid.User) bool {
 	if err != nil {
 		return lessonplan.CodeOf(err) == lessonplan.CodeNotFound
 	}
-	return sc.HasModule(school.ModuleFamilia)
+	return sc.HasModule(school.ModuleGestao)
 }
 
 func (s *Service) schoolActive(ctx context.Context, tenantID string) bool {

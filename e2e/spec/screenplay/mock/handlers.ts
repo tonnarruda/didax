@@ -44,7 +44,7 @@ export type MockState = {
 }
 
 /** SPEC-022 MD-30: login, refresh e /me levam os módulos da escola. */
-export const ALL_MODULES = ['engajamento', 'familia', 'vida_escolar', 'fluencia']
+export const ALL_MODULES = ['gestao', 'fluencia']
 
 function sessionUser(state: MockState, user: User) {
   return { ...user, modules: [...state.modules], features: [...state.features] }
@@ -409,10 +409,12 @@ export function dispatchMock(state: MockState, request: Request): JsonResult {
 
 /** Módulo dono da rota, ou null se for do núcleo (SPEC-022 MD-12). */
 export function moduleOf(method: string, path: string): string | null {
-  if (/^\/v1\/(materials|quizzes|quiz-images|live|diagnosis|interventions)(\/|$)/.test(path) || path === '/v1/handoffs/slides') return 'engajamento'
-  if (/\/ai\/generate_slides$/.test(path)) return 'engajamento'
-  if (path.startsWith('/v1/school/guardians') || path.startsWith('/v1/guardian/')) return 'familia'
-  if (/^\/v1\/classes\/[^/]+\/(attendance|gradebook)/.test(path) || path === '/v1/aluno/boletim') return 'vida_escolar'
+  // DIDAX Gestão: materiais, quiz ao vivo, diagnóstico, intervenções, portal,
+  // frequência e boletim (um módulo só desde dez/2026).
+  if (/^\/v1\/(materials|quizzes|quiz-images|live|diagnosis|interventions)(\/|$)/.test(path) || path === '/v1/handoffs/slides') return 'gestao'
+  if (/\/ai\/generate_slides$/.test(path)) return 'gestao'
+  if (path.startsWith('/v1/school/guardians') || path.startsWith('/v1/guardian/')) return 'gestao'
+  if (/^\/v1\/classes\/[^/]+\/(attendance|gradebook)/.test(path) || path === '/v1/aluno/boletim') return 'gestao'
   if (path.startsWith('/v1/fluency-')) return 'fluencia'
   return null
 }

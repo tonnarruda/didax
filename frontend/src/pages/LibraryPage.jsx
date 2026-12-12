@@ -29,13 +29,13 @@ const TYPES = [
   { id: '', label: 'Tudo' },
   { id: 'plan', label: 'Planos' },
   { id: 'assessment', label: 'Avaliações' },
-  { id: 'material', label: 'Materiais', module: 'engajamento' },
+  { id: 'material', label: 'Materiais', module: 'gestao' },
 ]
 
 const CREATE = [
   { to: '/planos/novo', label: 'Novo plano' },
   { to: '/avaliacoes/novo?gerar=1', label: 'Nova avaliação' },
-  { to: '/materiais/novo', label: 'Novo material', module: 'engajamento' },
+  { to: '/materiais/novo', label: 'Novo material', module: 'gestao' },
 ]
 
 function itemStatus(item) {

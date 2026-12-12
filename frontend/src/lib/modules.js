@@ -5,10 +5,18 @@
  */
 
 export const Module = {
-  engajamento: 'engajamento',
-  familia: 'familia',
-  vidaEscolar: 'vida_escolar',
+  // DIDAX Gestão: materiais, quiz ao vivo, diagnóstico, intervenções, portal
+  // dos responsáveis, frequência e boletim. Até dez/2026 eram três módulos.
+  gestao: 'gestao',
+  // Letramento, vendido à parte.
   fluencia: 'fluencia',
+}
+
+/** Nomes da divisão antiga que viraram o Gestão (sessão gravada antes da troca). */
+const LEGACY_GESTAO = ['engajamento', 'familia', 'vida_escolar']
+
+function sessionModules(mods) {
+  return mods.some((m) => LEGACY_GESTAO.includes(m)) ? [...mods, Module.gestao] : mods
 }
 
 /** Texto do link direto para recurso fora do plano (MD-33): só some, sem venda. */
@@ -21,8 +29,8 @@ export const MODULE_DISABLED_MESSAGE = 'Este recurso não faz parte do plano da 
  * que serve a dois módulos, como Intervenções).
  */
 export function hasModule(user, module) {
-  const mods = user?.modules
-  if (!Array.isArray(mods)) return true
+  if (!Array.isArray(user?.modules)) return true
+  const mods = sessionModules(user.modules)
   return Array.isArray(module) ? module.some((m) => mods.includes(m)) : mods.includes(module)
 }
 
@@ -44,7 +52,7 @@ export function modulesStale(last, now = Date.now()) {
 }
 
 /**
- * Texto do jogador quando a escola da partida não tem o Engajamento (MD-33):
+ * Texto do jogador quando a escola da partida não tem o Gestão (MD-33):
  * quem joga pode nem ser da escola, então não fala em "sua escola".
  */
 export const LIVE_MODULE_DISABLED_MESSAGE = 'O quiz ao vivo não está disponível para esta escola.'
@@ -76,9 +84,9 @@ export function letramentoOn(user) {
 }
 
 /**
- * Intervenções servem ao Diagnóstico (Engajamento) e ao Letramento: a tela
+ * Intervenções servem ao Diagnóstico (Gestão) e ao Letramento: a tela
  * existe se qualquer um dos dois vale. Só o módulo `fluencia` não basta.
  */
 export function interventionsOn(user) {
-  return hasModule(user, Module.engajamento) || letramentoOn(user)
+  return hasModule(user, Module.gestao) || letramentoOn(user)
 }

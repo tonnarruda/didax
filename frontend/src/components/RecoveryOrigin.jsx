@@ -11,8 +11,8 @@ import './RecoveryDialog.css'
  */
 export default function RecoveryOrigin({ recovery, classes, draft = false, counts = false, interventionId = '' }) {
   const { href } = useRole()
-  // Intervenções são do módulo Engajamento (MD-03).
-  const interventionsOn = useModules().hasModule('engajamento')
+  // Intervenções são do módulo Gestão (MD-03).
+  const interventionsOn = useModules().hasModule('gestao')
   const klass = (classes ?? []).find((c) => c.id === recovery?.class_id)
   const nameOf = (id) => klass?.students?.find((s) => s.id === id)?.name
   const o = recoveryOrigin(recovery, nameOf)
