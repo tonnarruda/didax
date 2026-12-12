@@ -438,6 +438,17 @@ func TestTeacherAllocationsMongo(t *testing.T) {
 	if got.Allocations["u_a"] != 30 || got.Allocations["u_b"] != 50 || got.Allocations["u_novo"] != 20 || got.AllocRev != 1 || got.UpdatedBy != "x" {
 		t.Fatalf("depois de gravar = %+v", got)
 	}
+	// Professor desativado: a liberação é apagada, condicionada à revisão.
+	if ok, err := repo.ClearTeacherAllocations(ctx, tenant, []string{"u_b"}, 0, "sistema", t0); ok || err != nil {
+		t.Fatalf("apagar com revisão velha = %v %v", ok, err)
+	}
+	if ok, err := repo.ClearTeacherAllocations(ctx, tenant, []string{"u_b"}, 1, "sistema", t0); !ok || err != nil {
+		t.Fatalf("apagar = %v %v", ok, err)
+	}
+	got, _ = repo.TeacherCaps(ctx, tenant)
+	if _, still := got.Allocations["u_b"]; still || got.Allocations["u_a"] != 30 || got.AllocRev != 2 || got.UpdatedBy != "sistema" {
+		t.Fatalf("depois de apagar = %+v", got)
+	}
 	// Escola sem documento nem professor: liberações vazias, mas gravadas.
 	if err := repo.InitTeacherAllocations(ctx, "sch_vazia", nil); err != nil {
 		t.Fatal(err)

@@ -13,8 +13,10 @@ import (
 	"github.com/tonnarruda/didax/backend/internal/app/backoffice"
 	appcredits "github.com/tonnarruda/didax/backend/internal/app/credits"
 	appidentity "github.com/tonnarruda/didax/backend/internal/app/identity"
+	"github.com/tonnarruda/didax/backend/internal/domain/credits"
 	domainid "github.com/tonnarruda/didax/backend/internal/domain/identity"
 	"github.com/tonnarruda/didax/backend/internal/domain/lessonplan"
+	"github.com/tonnarruda/didax/backend/internal/domain/operator"
 	"github.com/tonnarruda/didax/backend/internal/domain/usage"
 	"github.com/tonnarruda/didax/backend/internal/httpapi"
 	"github.com/tonnarruda/didax/backend/internal/pkg/edjwt"
@@ -33,6 +35,12 @@ type boCreditsHarness struct {
 
 func newBOCreditsHarness(t *testing.T) *boCreditsHarness {
 	t.Helper()
+	return newBOCreditsHarnessWith(t, false)
+}
+
+// newBOCreditsHarnessWith liga o teto por professor (CR-18) quando teacherCaps.
+func newBOCreditsHarnessWith(t *testing.T, teacherCaps bool) *boCreditsHarness {
+	t.Helper()
 	priv, pub, err := edjwt.GenerateKey()
 	if err != nil {
 		t.Fatal(err)
@@ -46,6 +54,9 @@ func newBOCreditsHarness(t *testing.T) *boCreditsHarness {
 		Hasher: appidentity.NewHasher(appidentity.MinCost), Clock: clock, IDs: ids,
 	})
 	creditsSvc := appcredits.New(repo, repo, repo, clock, ids, nil).WithUsers(repo).WithWeights(repo)
+	if teacherCaps {
+		creditsSvc.WithTeacherCaps(repo)
+	}
 	svc := backoffice.New(backoffice.Deps{
 		Users: repo, Schools: repo, Classes: repo, Invites: repo, Identity: idsvc, Clock: clock, IDs: ids,
 		Operators: repo, Audit: repo, Sessions: repo, Usage: repo, Credits: creditsSvc, Topups: repo,
@@ -357,5 +368,54 @@ func TestBackofficeSchoolStatement(t *testing.T) {
 	}
 	if rec := doJSON(h.handler, http.MethodGet, "/v1/backoffice/schools/sch_nao_existe/credits/statement", nil, nil, auth); rec.Code != http.StatusNotFound {
 		t.Fatalf("escola inexistente = %d", rec.Code)
+	}
+}
+
+// Desativar professor no backoffice zera a liberação de IA dele: a auditoria
+// diz quanto voltou e a coordenação pode dar a outro professor.
+func TestBackofficeDisableTeacherReleasesCredits(t *testing.T) {
+	h := newBOCreditsHarnessWith(t, true)
+	auth := h.login(t)
+	ctx := context.Background()
+	if rec := doJSON(h.handler, http.MethodPost, "/v1/backoffice/schools", schoolPayload("sch_cred", "Escola Cred", 7), nil, auth); rec.Code != http.StatusCreated {
+		t.Fatalf("criar escola = %d %s", rec.Code, rec.Body)
+	}
+	if rec := doJSON(h.handler, http.MethodPatch, "/v1/backoffice/schools/sch_cred/credits", map[string]any{"credits_monthly": 100, "credits_mode": "ativo"}, nil, auth); rec.Code != http.StatusOK {
+		t.Fatalf("franquia = %d %s", rec.Code, rec.Body)
+	}
+	for _, id := range []string{"usr_a", "usr_b"} {
+		if err := h.repo.InsertUser(ctx, &domainid.User{ID: id, Username: id, Name: id, Role: lessonplan.RoleProfessor, TenantID: "sch_cred", Status: domainid.StatusActive, CreatedAt: h.clock.Now()}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := h.credits.SetAllocations(ctx, "sch_cred", "usr_c", map[string]int{"usr_a": 60, "usr_b": 40}); err != nil {
+		t.Fatal(err)
+	}
+	if err := h.credits.SetAllocations(ctx, "sch_cred", "usr_c", map[string]int{"usr_a": 100}); lessonplan.CodeOf(err) != lessonplan.CodeValidation {
+		t.Fatalf("sem saldo = %v", err)
+	}
+
+	if rec := doJSON(h.handler, http.MethodPost, "/v1/backoffice/users/usr_b/disable", nil, nil, auth); rec.Code != http.StatusOK {
+		t.Fatalf("desativar = %d %s", rec.Code, rec.Body)
+	}
+	entries, _ := h.repo.ListAudit(ctx, ports.AuditFilter{SchoolID: "sch_cred"})
+	found := false
+	for _, e := range entries {
+		if e.Action == operator.ActionUserDisable && strings.Contains(e.Detail, "40 créditos de IA por mês liberados para a escola") {
+			found = true
+		}
+	}
+	if !found {
+		t.Fatalf("auditoria sem os créditos liberados: %+v", entries)
+	}
+	if err := h.credits.SetAllocations(ctx, "sch_cred", "usr_c", map[string]int{"usr_a": 100}); err != nil {
+		t.Fatalf("dar os 40 do desativado a outro professor = %v", err)
+	}
+	// Reativar não devolve os 40: o professor volta a aguardar liberação.
+	if rec := doJSON(h.handler, http.MethodPost, "/v1/backoffice/users/usr_b/enable", nil, nil, auth); rec.Code != http.StatusOK {
+		t.Fatalf("reativar = %d %s", rec.Code, rec.Body)
+	}
+	if st, _ := h.credits.TeacherStatus(ctx, "sch_cred", "usr_b"); st.Source != credits.CapSourcePending {
+		t.Fatalf("reativado = %+v", st)
 	}
 }

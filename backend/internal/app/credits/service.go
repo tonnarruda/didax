@@ -486,14 +486,83 @@ func (s *Service) teacherCaps(ctx context.Context, tenantID string, monthly int)
 		return credits.TeacherCaps{}, ids, nil
 	}
 	caps, err := s.caps.TeacherCaps(ctx, tenantID)
-	if err != nil || caps.AllocationsSet {
+	if err != nil {
 		return caps, ids, err
 	}
-	if err := s.caps.InitTeacherAllocations(ctx, tenantID, caps.MigrateAllocations(monthly, ids)); err != nil {
+	if !caps.AllocationsSet {
+		if err := s.caps.InitTeacherAllocations(ctx, tenantID, caps.MigrateAllocations(monthly, ids)); err != nil {
+			return credits.TeacherCaps{}, nil, err
+		}
+		if caps, err = s.caps.TeacherCaps(ctx, tenantID); err != nil {
+			return caps, ids, err
+		}
+	}
+	return s.dropStale(ctx, tenantID, caps, ids, StaleAllocationsBy)
+}
+
+// StaleAllocationsBy é quem aparece como autor da limpeza automática das
+// liberações de professores que não estão mais ativos.
+const StaleAllocationsBy = "sistema"
+
+// dropStale apaga a liberação de quem não é mais professor ativo (desativado,
+// excluído ou com outro papel): o crédito volta a ficar livre para a escola
+// liberar e, reativado, o professor volta a aguardar liberação. Se outra
+// gravação passou na frente, a limpeza fica para a próxima leitura; o que
+// volta já vem sem essas liberações.
+func (s *Service) dropStale(ctx context.Context, tenantID string, caps credits.TeacherCaps, ids []string, by string) (credits.TeacherCaps, []string, error) {
+	stale := caps.Stale(ids)
+	if len(stale) == 0 {
+		return caps, ids, nil
+	}
+	ok, err := s.caps.ClearTeacherAllocations(ctx, tenantID, stale, caps.AllocRev, by, s.clock.Now())
+	if err != nil {
 		return credits.TeacherCaps{}, nil, err
 	}
-	caps, err = s.caps.TeacherCaps(ctx, tenantID)
-	return caps, ids, err
+	allocations := make(map[string]int, len(caps.Allocations))
+	for id, v := range caps.Allocations {
+		if !slices.Contains(stale, id) {
+			allocations[id] = v
+		}
+	}
+	caps.Allocations = allocations
+	if ok {
+		caps.AllocRev++
+	}
+	return caps, ids, nil
+}
+
+// ReleaseTeacher zera a liberação mensal de um professor que acabou de ser
+// desativado e devolve quanto ele tinha por mês, para a auditoria. 0: não
+// tinha liberação (ou ainda está ativo, e nada muda).
+func (s *Service) ReleaseTeacher(ctx context.Context, tenantID, userID, by string) (int, error) {
+	if s.caps == nil {
+		return 0, nil
+	}
+	for attempt := 0; attempt < 3; attempt++ {
+		ids, err := s.teachers.ActiveTeacherIDs(ctx, tenantID)
+		if err != nil {
+			return 0, err
+		}
+		if slices.Contains(ids, userID) {
+			return 0, nil
+		}
+		caps, err := s.caps.TeacherCaps(ctx, tenantID)
+		if err != nil {
+			return 0, err
+		}
+		freed, had := caps.Allocations[userID]
+		if !had {
+			return 0, nil
+		}
+		ok, err := s.caps.ClearTeacherAllocations(ctx, tenantID, []string{userID}, caps.AllocRev, by, s.clock.Now())
+		if err != nil {
+			return 0, err
+		}
+		if ok {
+			return freed, nil
+		}
+	}
+	return 0, lessonplan.Conflict("os créditos dos professores mudaram enquanto o professor era desativado; tente de novo")
 }
 
 // teacherCap devolve o teto do professor no período, ou nil se o usuário não
@@ -620,7 +689,18 @@ func (s *Service) SetAllocations(ctx context.Context, tenantID, by string, alloc
 		return err
 	}
 	now := s.clock.Now()
-	pool := monthly + packagesAvailable(grants, now)
+	period := credits.Period(now)
+	entries, err := s.store.ListCreditEntriesInPeriod(ctx, tenantID, period)
+	if err != nil {
+		return err
+	}
+	inactive, err := s.inactiveSpent(ctx, tenantID, entries, ids)
+	if err != nil {
+		return err
+	}
+	// O que professores já desativados gastaram no mês saiu da franquia: não
+	// volta para liberar até o mês virar.
+	pool := monthly + packagesAvailable(grants, now) - inactive
 	before := caps.Allocated(ids)
 	after := before
 	for id, v := range alloc {
@@ -643,6 +723,40 @@ func (s *Service) SetAllocations(ctx context.Context, tenantID, by string, alloc
 		return lessonplan.Conflict("os créditos dos professores mudaram enquanto você liberava; confira e tente de novo")
 	}
 	return nil
+}
+
+// inactiveSpent soma o consumo líquido do mês de quem foi professor da
+// escola e não está mais entre os ativos (desativado ou excluído). Esse gasto
+// já saiu da franquia: a liberação dele volta para a escola, mas só a parte
+// que ele não usou vale neste mês.
+func (s *Service) inactiveSpent(ctx context.Context, tenantID string, entries []credits.Entry, activeIDs []string) (int, error) {
+	byUser := map[string]int{}
+	for _, e := range entries {
+		if n, ok := netCredits(e); ok && e.UserID != "" && !slices.Contains(activeIDs, e.UserID) {
+			byUser[e.UserID] += n
+		}
+	}
+	if s.users == nil {
+		return 0, nil
+	}
+	total := 0
+	for id, n := range byUser {
+		if n <= 0 {
+			continue
+		}
+		u, err := s.users.FindUserByID(ctx, id)
+		if lessonplan.CodeOf(err) == lessonplan.CodeNotFound {
+			// Usuário excluído: sem cadastro, não há como saber o papel.
+			continue
+		}
+		if err != nil {
+			return 0, err
+		}
+		if u.TenantID == tenantID && u.Role == lessonplan.RoleProfessor {
+			total += n
+		}
+	}
+	return total, nil
 }
 
 // sumOf soma o que estava liberado para os professores de alloc.
@@ -817,6 +931,9 @@ type MonthUsage struct {
 	Pool           int
 	Allocated      int
 	ActiveTeachers int
+	// InactiveSpent é o que professores já desativados gastaram no mês: sai
+	// do que dá para liberar até o mês virar.
+	InactiveSpent int
 	// PackagesAvailable é o saldo dos pacotes válidos, parte do Pool.
 	PackagesAvailable int
 }
@@ -957,6 +1074,9 @@ func (s *Service) usage(ctx context.Context, tenantID string, shownNames bool) (
 	}
 	out.PackagesAvailable = packagesAvailable(b.Grants, s.clock.Now())
 	out.Pool, out.Allocated, out.ActiveTeachers = b.Allowance+out.PackagesAvailable, caps.Allocated(ids), len(ids)
+	if out.InactiveSpent, err = s.inactiveSpent(ctx, tenantID, entries, ids); err != nil {
+		return MonthUsage{}, err
+	}
 	for id, p := range people {
 		if p.role != lessonplan.RoleProfessor {
 			continue

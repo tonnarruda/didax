@@ -243,9 +243,12 @@ type creditsResponse struct {
 	// (questões por lote, folhas ou entregas por bloco).
 	CreditsPerUnits map[string]int `json:"credits_per_units"`
 	// Pool: o que a escola tem por mês para liberar (franquia + pacotes);
-	// allocated: a soma liberada aos professores ativos (CR-18).
+	// allocated: a soma liberada aos professores ativos (CR-18);
+	// inactive_spent: o gasto do mês de professores já desativados, que não
+	// volta para liberar até o mês virar.
 	Pool              int `json:"pool"`
 	Allocated         int `json:"allocated"`
+	InactiveSpent     int `json:"inactive_spent"`
 	ActiveTeachers    int `json:"active_teachers"`
 	PackagesAvailable int `json:"packages_available"`
 }
@@ -328,6 +331,7 @@ func (s *Server) getAICredits(w http.ResponseWriter, r *http.Request) {
 		})
 	}
 	out.Pool, out.Allocated, out.ActiveTeachers, out.PackagesAvailable = u.Pool, u.Allocated, u.ActiveTeachers, u.PackagesAvailable
+	out.InactiveSpent = u.InactiveSpent
 	out.Staff = make([]creditStaffResponse, 0, len(u.Staff))
 	for _, x := range u.Staff {
 		out.Staff = append(out.Staff, creditStaffResponse{UserID: x.UserID, Name: x.Name, Role: string(x.Role), Credits: x.Credits})
