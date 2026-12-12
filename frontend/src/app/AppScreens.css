@@ -1,0 +1,175 @@
+/*
+ * Telas internas do app do professor (planos, provas, questões, correções),
+ * ajustadas para o celular. Tudo aqui vale só dentro da casca do app (.mapp):
+ * as mesmas telas no navegador não mudam. Cores só dos tokens do Didax.
+ */
+
+/* Alvos de toque: estrela, "•••" e ações de card com 44px. */
+.mapp .mapp__content .menu__trigger,
+.mapp .mapp__content .plan-card__tools button,
+.mapp .mapp__content .qcard button[aria-label],
+.mapp .mapp__content .icon-btn {
+  min-width: 44px;
+  min-height: 44px;
+}
+
+/* Abas que não cabem rolam para o lado; o esmaecido avisa que há mais. */
+.mapp .mapp__content .tabs {
+  mask-image: linear-gradient(to right, black calc(100% - 32px), transparent);
+  -webkit-mask-image: linear-gradient(to right, black calc(100% - 32px), transparent);
+}
+.mapp .mapp__content .tabs__tab {
+  flex: none;
+  white-space: nowrap;
+}
+
+@media (max-width: 767px) {
+  /* Cabeçalho da lista: título e ações, sem o texto de apoio (o título basta). */
+  .mapp .mapp__content .pl-head {
+    gap: 12px;
+  }
+  .mapp .mapp__content .pl-head__sub,
+  .mapp .mapp__content .pl-summary {
+    display: none;
+  }
+  .mapp .mapp__content .pl-head > .pe-btn,
+  .mapp .mapp__content .pl-head > a.pe-btn {
+    width: 100%;
+    justify-content: center;
+  }
+  .mapp .mapp__content .al-create {
+    width: 100%;
+    flex-direction: row-reverse;
+    gap: 8px;
+  }
+  .mapp .mapp__content .al-create > * {
+    flex: 1 1 0;
+    min-width: 0;
+    justify-content: center;
+    white-space: nowrap;
+  }
+
+  /* Correções: no app a correção é por foto, então "Ler folhas com QR" vem
+     primeiro e em destaque; importar arquivo fica como segunda opção. */
+  .mapp .mapp__content .al-create:has(> .ai-cost) {
+    flex-direction: column;
+    align-items: stretch;
+  }
+  .mapp .mapp__content .al-create:has(> .ai-cost) > .pe-btn--secondary {
+    order: 1;
+    border-color: var(--didax-primary);
+    background: var(--didax-primary);
+    color: var(--surface);
+  }
+  .mapp .mapp__content .al-create:has(> .ai-cost) > .ai-cost {
+    order: 2;
+    justify-content: center;
+  }
+  .mapp .mapp__content .al-create:has(> .ai-cost) > .pe-btn--primary {
+    order: 3;
+    border: 1px solid var(--border-input);
+    background: var(--surface);
+    color: var(--text-strong);
+  }
+
+  /* Busca na linha toda; filtros numa faixa que rola para o lado. */
+  .mapp .mapp__content .pl-tools {
+    flex-direction: column;
+    flex-wrap: nowrap;
+  }
+  .mapp .mapp__content .pl-search {
+    flex: none;
+  }
+  .mapp .mapp__content .pl-search__input,
+  .mapp .mapp__content .pe-input,
+  .mapp .mapp__content .pe-select,
+  .mapp .mapp__content .pe-textarea,
+  .mapp .mapp__content .module-input {
+    font-size: 1rem;
+  }
+  .mapp .mapp__content .pl-filters {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    margin: 0 -16px;
+    padding: 0 16px 4px;
+    scrollbar-width: none;
+  }
+  .mapp .mapp__content .pl-filters::-webkit-scrollbar {
+    display: none;
+  }
+  .mapp .mapp__content .pl-filters > * {
+    flex: none;
+  }
+  .mapp .mapp__content .filter__trigger {
+    min-height: 44px;
+    border-radius: var(--r-pill);
+    white-space: nowrap;
+  }
+
+  /* As opções do filtro sobem de baixo, na largura da tela (não ficam
+     presas na faixa que rola). */
+  .mapp .mapp__content .filter__panel {
+    position: fixed;
+    inset: auto 0 0;
+    z-index: 70;
+    min-width: 0;
+    max-height: 60dvh;
+    padding: 16px 16px calc(16px + env(safe-area-inset-bottom));
+    border-radius: var(--r-xl) var(--r-xl) 0 0;
+    box-shadow: 0 -8px 32px rgba(16, 23, 56, 0.16);
+  }
+  .mapp .mapp__content .filter__option {
+    min-height: 44px;
+    align-items: center;
+  }
+
+  /* Abas da lista coladas às bordas, para caber mais. */
+  .mapp .mapp__content .pl-tabs-row {
+    margin: 0 -16px;
+    padding: 0 16px;
+  }
+
+  /* Cards da lista com respiro menor e título em até 2 linhas. */
+  .mapp .mapp__content .plan-card {
+    padding: 16px;
+  }
+  .mapp .mapp__content .plan-card__title {
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+  }
+
+  /* Editores: o caminho ("Planos de aula / Editar plano") é o único jeito de
+     voltar no iPhone, que não tem botão voltar: vira um alvo de toque. */
+  .mapp .mapp__content .pe-crumbs a {
+    display: inline-flex;
+    align-items: center;
+    min-height: 44px;
+  }
+}
+
+/* Menus "•••" (plano, prova, cards): no app sobem de baixo, por cima das
+   abas. Ancorados no botão eles saíam da tela quando o botão ficava à
+   esquerda e passavam por baixo do trilho do tablet. */
+.mapp .mapp__content .menu__list {
+  position: fixed;
+  inset: auto 0 0;
+  z-index: 70;
+  width: 100%;
+  max-width: 560px;
+  min-width: 0;
+  max-height: 70dvh;
+  overflow-y: auto;
+  margin: 0 auto;
+  padding: 8px 8px calc(16px + env(safe-area-inset-bottom));
+  border-radius: var(--r-xl) var(--r-xl) 0 0;
+  box-shadow: 0 -8px 32px rgba(16, 23, 56, 0.16);
+}
+.mapp .mapp__content .menu__item {
+  display: flex;
+  align-items: center;
+  min-height: 48px;
+  padding: 12px 16px;
+  font-size: 1rem;
+}

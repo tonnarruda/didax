@@ -12,10 +12,11 @@ import AssessmentEditorPage from '../pages/AssessmentEditorPage.jsx'
 import QuestionsListPage from '../pages/QuestionsListPage.jsx'
 import CorrectionsPage from '../pages/CorrectionsPage.jsx'
 import ScanBatchPage from '../pages/ScanBatchPage.jsx'
+import AIChatPage from '../pages/AIChatPage.jsx'
 
 /**
  * Rotas do app do professor (build `--mode app`): plano completo, prova e
- * banco de questões, correção por foto. Link para tela fora do escopo volta
+ * banco de questões, correção por foto e o Tuco. Link para tela fora do escopo volta
  * ao Início.
  */
 export const appRoutes = [
@@ -36,6 +37,7 @@ export const appRoutes = [
       { path: 'banco-de-questoes', element: <QuestionsListPage /> },
       { path: 'correcoes', element: <CorrectionsPage /> },
       { path: 'correcoes/lotes/:id', element: <ScanBatchPage /> },
+      { path: 'ia-didax', element: <AIChatPage /> },
       { path: '*', element: <Navigate to="/" replace /> },
     ],
   },

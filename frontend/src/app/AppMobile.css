@@ -1,16 +1,19 @@
 /*
- * Casca do app do professor (Capacitor). Celular: topo, conteúdo e abas
- * embaixo. Tablet (a partir de 768px): abas viram trilho lateral. As margens
- * seguras (notch, barra de gestos) vêm de env(safe-area-inset-*).
+ * Casca do app do professor (Capacitor). Celular: conteúdo e abas embaixo,
+ * com o Criar no meio. Tablet (a partir de 768px): as abas viram trilho
+ * lateral. No Início, o painel de boas-vindas ocupa o topo; nas outras telas
+ * há uma barra com logo e perfil. Margens seguras (notch, barra de gestos)
+ * vêm de env(safe-area-inset-*). Cores só dos tokens do Didax.
  */
 .mapp {
   --mapp-top: 56px;
-  --mapp-nav: 64px;
+  --mapp-nav: 68px;
   --mapp-rail: 96px;
   min-height: 100dvh;
   background: var(--surface-page);
 }
 
+/* Barra do topo (fora do Início) */
 .mapp__top {
   position: fixed;
   inset: 0 0 auto;
@@ -27,25 +30,59 @@
   height: 28px;
   width: auto;
 }
-.mapp__who {
+.mapp__spacer {
   flex: 1;
+}
+
+/* Avatar e perfil */
+.mapp-avatar {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 44px;
+  height: 44px;
+  border: 0;
+  border-radius: var(--r-pill);
+  background: var(--didax-active-bg);
+  color: var(--didax-primary);
+  font: inherit;
+  font-size: 0.875rem;
+  font-weight: var(--w-bold);
+}
+.mapp-avatar--inverse {
+  background: var(--surface);
+  color: var(--didax-primary);
+}
+.mapp-avatar--lg {
+  width: 56px;
+  height: 56px;
+  font-size: 1.125rem;
+}
+.mapp-profile {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  padding: 8px 0 16px;
+}
+.mapp-profile__who {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
   min-width: 0;
+}
+.mapp-profile__who strong {
+  color: var(--text-strong);
+  font-size: 1rem;
+}
+.mapp-profile__who span {
   overflow: hidden;
   text-overflow: ellipsis;
-  white-space: nowrap;
   color: var(--text-muted);
   font-size: 0.875rem;
 }
-.mapp__leave {
-  min-height: 44px;
-  padding: 0 12px;
-  border: 0;
-  background: none;
-  color: var(--didax-primary);
-  font: inherit;
-  font-weight: 600;
-}
 
+/* Abas */
 .mapp__nav {
   position: fixed;
   inset: auto 0 0;
@@ -54,18 +91,25 @@
   padding-bottom: env(safe-area-inset-bottom);
   display: grid;
   grid-template-columns: repeat(5, 1fr);
+  align-items: center;
   background: var(--surface);
   border-top: 1px solid var(--border);
 }
-.mapp__tab {
+.mapp__tab,
+.mapp__create {
+  position: relative;
   display: flex;
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  gap: 2px;
-  min-height: 48px;
+  gap: 4px;
+  min-height: 56px;
+  border: 0;
+  background: none;
   color: var(--text-muted);
-  font-size: 0.6875rem;
+  font: inherit;
+  font-size: 0.75rem;
+  font-weight: var(--w-medium);
   text-decoration: none;
 }
 .mapp__tab svg {
@@ -74,90 +118,476 @@
 }
 .mapp__tab.is-active {
   color: var(--didax-primary);
-  font-weight: 600;
+  font-weight: var(--w-bold);
+}
+.mapp__tab.is-active::after {
+  content: '';
+  position: absolute;
+  bottom: 0;
+  width: 32px;
+  height: 4px;
+  border-radius: var(--r-pill);
+  background: var(--didax-primary);
+}
+.mapp__create {
+  color: var(--text);
+}
+.mapp__create-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 56px;
+  height: 56px;
+  margin-top: -28px;
+  border: 4px solid var(--surface);
+  border-radius: var(--r-pill);
+  background: var(--didax-primary);
+  color: var(--surface);
+  box-shadow: var(--shadow-hover);
+}
+.mapp__create-btn svg {
+  width: 28px;
+  height: 28px;
+}
+.mapp__create:active .mapp__create-btn {
+  background: var(--didax-primary-hover);
 }
 
 .mapp__content {
   padding: calc(var(--mapp-top) + env(safe-area-inset-top) + 16px) 16px
-    calc(var(--mapp-nav) + env(safe-area-inset-bottom) + 16px);
+    calc(var(--mapp-nav) + env(safe-area-inset-bottom) + 24px);
   max-width: 100%;
   overflow-x: hidden;
 }
+.mapp--home .mapp__content {
+  padding-top: 0;
+}
 
 @media (min-width: 768px) {
+  .mapp__top {
+    left: calc(var(--mapp-rail) + env(safe-area-inset-left));
+  }
   .mapp__nav {
-    inset: calc(var(--mapp-top) + env(safe-area-inset-top)) auto 0 0;
+    inset: 0 auto 0 0;
     width: calc(var(--mapp-rail) + env(safe-area-inset-left));
     height: auto;
-    padding: 16px 0 env(safe-area-inset-bottom) env(safe-area-inset-left);
+    padding: calc(env(safe-area-inset-top) + 24px) 0 env(safe-area-inset-bottom) env(safe-area-inset-left);
     display: flex;
     flex-direction: column;
+    align-items: stretch;
     gap: 8px;
     border-top: 0;
     border-right: 1px solid var(--border);
   }
+  .mapp__create {
+    order: -1;
+    margin-bottom: 16px;
+  }
+  .mapp__create-btn {
+    margin-top: 0;
+  }
   .mapp__tab {
     padding: 8px 4px;
-    font-size: 0.75rem;
+  }
+  .mapp__tab.is-active::after {
+    bottom: auto;
+    top: 8px;
+    left: 0;
+    width: 4px;
+    height: 40px;
   }
   .mapp__content {
-    padding: calc(var(--mapp-top) + env(safe-area-inset-top) + 24px) calc(24px + env(safe-area-inset-right)) 24px
+    padding: calc(var(--mapp-top) + env(safe-area-inset-top) + 24px) calc(24px + env(safe-area-inset-right)) 32px
       calc(var(--mapp-rail) + env(safe-area-inset-left) + 24px);
   }
 }
 
-/* Início do app */
-.mapp-home__hello {
-  margin: 0;
-  font-size: 1.5rem;
+/* Painel que sobe de baixo */
+.mapp-sheet {
+  position: fixed;
+  inset: 0;
+  z-index: 60;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  background: rgba(16, 23, 56, 0.4);
 }
-.mapp-home__sub {
-  margin: 4px 0 16px;
-  color: var(--text-muted);
+.mapp-sheet__panel {
+  width: 100%;
+  max-width: 560px;
+  max-height: 85dvh;
+  overflow-y: auto;
+  padding: 8px 16px calc(24px + env(safe-area-inset-bottom));
+  border-radius: var(--r-xl) var(--r-xl) 0 0;
+  background: var(--surface);
+  outline: none;
 }
-.mapp-home__actions {
+.mapp-sheet__grip {
+  display: block;
+  width: 40px;
+  height: 4px;
+  margin: 0 auto 16px;
+  border-radius: var(--r-pill);
+  background: var(--border);
+}
+.mapp-sheet__title {
+  margin: 0 0 16px;
+  color: var(--text-strong);
+  font-size: 1.125rem;
+}
+.mapp-sheet__item {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  width: 100%;
+  min-height: 64px;
+  padding: 8px 12px;
+  border: 0;
+  border-radius: var(--r-lg);
+  background: none;
+  color: var(--text-strong);
+  font: inherit;
+  text-align: left;
+}
+.mapp-sheet__item:active {
+  background: var(--surface-tuco);
+}
+.mapp-sheet__item svg {
+  width: 24px;
+  height: 24px;
+}
+.mapp-sheet__item--danger {
+  color: var(--negative-strong);
+  font-weight: var(--w-semibold);
+}
+.mapp-create {
   list-style: none;
   margin: 0;
   padding: 0;
   display: grid;
-  gap: 12px;
+  gap: 4px;
 }
-@media (min-width: 768px) {
-  .mapp-home__actions {
-    grid-template-columns: repeat(2, 1fr);
-  }
+
+/* Início: painel de boas-vindas */
+.mapp-hero {
+  margin: 0 -16px;
+  padding: calc(env(safe-area-inset-top) + 16px) 24px 72px;
+  border-radius: 0 0 var(--r-xl) var(--r-xl);
+  background: linear-gradient(160deg, var(--didax-primary) 0%, var(--didax-primary-hover) 60%, var(--didax-navy) 100%);
+  color: var(--surface);
 }
-.mapp-action {
+.mapp-hero__bar {
   display: flex;
   align-items: center;
+  justify-content: space-between;
   gap: 16px;
+  margin-bottom: 24px;
+}
+.mapp-hero__brand {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 1rem;
+  font-weight: var(--w-semibold);
+}
+.mapp-hero__logo {
+  height: 32px;
+  width: auto;
+  align-self: flex-start;
+  filter: brightness(0) invert(1);
+}
+.mapp-hero__hello {
+  margin: 0;
+  color: var(--surface);
+  font-size: 1.75rem;
+  font-weight: var(--w-bold);
+}
+.mapp-hero__sub {
+  margin: 8px 0 0;
+  max-width: 36ch;
+  font-size: 1rem;
+  line-height: 1.5;
+  opacity: 0.9;
+}
+
+/* Início: card do Tuco */
+.mapp-tuco {
+  position: relative;
+  display: flex;
+  align-items: flex-end;
+  gap: 8px;
+  margin-top: -48px;
+  padding: 16px 16px 16px 8px;
+  border: 1px solid var(--border);
+  border-radius: var(--r-xl);
+  background: var(--surface-tuco);
+  box-shadow: var(--shadow-hover);
+}
+.mapp-tuco__img {
+  flex: none;
+  width: 104px;
+  height: auto;
+  align-self: center;
+}
+.mapp-tuco__body {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.mapp-tuco__title {
+  margin: 0;
+  color: var(--text-strong);
+  font-size: 1.125rem;
+  font-weight: var(--w-bold);
+}
+.mapp-tuco__text {
+  margin: 0;
+  color: var(--text);
+  font-size: 0.875rem;
+  line-height: 1.45;
+}
+.mapp-tuco__ask {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 48px;
+  margin-top: 4px;
+  padding: 4px 4px 4px 16px;
+  border: 1px solid var(--border-input);
+  border-radius: var(--r-pill);
+  background: var(--surface);
+  color: var(--text-placeholder);
+  font: inherit;
+  font-size: 1rem;
+  text-align: left;
+}
+.mapp-tuco__ask > span:not(.mapp-tuco__go) {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.mapp-tuco__spark {
+  flex: none;
+  width: 20px;
+  height: 20px;
+  color: var(--didax-violet);
+}
+.mapp-tuco__go {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 40px;
+  height: 40px;
+  border-radius: var(--r-pill);
+  background: var(--didax-primary);
+  color: var(--surface);
+}
+.mapp-tuco__go svg {
+  width: 20px;
+  height: 20px;
+}
+
+/* Início: seções */
+.mapp-section {
+  margin-top: 32px;
+}
+.mapp-section__title {
+  margin: 0 0 12px;
+  color: var(--text-strong);
+  font-size: 1.25rem;
+  font-weight: var(--w-bold);
+}
+.mapp-spaces {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+.mapp-space {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  height: 100%;
   min-height: 88px;
-  padding: 16px;
+  padding: 12px;
   border: 1px solid var(--border);
   border-radius: var(--r-lg);
   background: var(--surface);
+  box-shadow: var(--shadow-card);
   color: inherit;
   text-decoration: none;
 }
-.mapp-action__icon {
-  flex: none;
-  width: 32px;
-  height: 32px;
-  color: var(--didax-primary);
+.mapp-space:active {
+  background: var(--surface-tuco);
 }
-.mapp-action__text {
+.mapp-space__tile {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 48px;
+  height: 48px;
+  border-radius: var(--r-md);
+}
+.mapp-space__tile svg {
+  width: 24px;
+  height: 24px;
+}
+.mapp-space__tile--violet {
+  background: var(--tile-violet-bg);
+  color: var(--tile-violet-fg);
+}
+.mapp-space__tile--teal {
+  background: var(--tile-teal-bg);
+  color: var(--tile-teal-fg);
+}
+.mapp-space__tile--amber {
+  background: var(--tile-amber-bg);
+  color: var(--tile-amber-fg);
+}
+.mapp-space__tile--pink {
+  background: var(--tile-pink-bg);
+  color: var(--tile-pink-fg);
+}
+.mapp-space__text {
+  flex: 1;
+  min-width: 0;
   display: flex;
   flex-direction: column;
-  gap: 2px;
-  min-width: 0;
+  gap: 4px;
 }
-.mapp-action__text span {
+.mapp-space__text strong {
+  color: var(--text-strong);
+  font-size: 0.9375rem;
+  font-weight: var(--w-bold);
+  line-height: 1.25;
+}
+.mapp-space__text span {
+  color: var(--text-muted);
+  font-size: 0.8125rem;
+  line-height: 1.35;
+}
+.mapp-space__chev {
+  flex: none;
+  width: 20px;
+  height: 20px;
+  color: var(--text-muted);
+}
+
+/* Celular estreito: o atalho empilha o ícone sobre o texto. */
+@media (max-width: 379px) {
+  .mapp-tuco__img {
+    width: 80px;
+  }
+  .mapp-space {
+    flex-direction: column;
+    align-items: flex-start;
+  }
+  .mapp-space__chev {
+    display: none;
+  }
+}
+
+/* Início: continuar */
+.mapp-continue__note {
+  margin: 0;
+  padding: 16px;
+  border: 1px dashed var(--border);
+  border-radius: var(--r-lg);
   color: var(--text-muted);
   font-size: 0.875rem;
 }
-.mapp-action--primary {
-  border-color: var(--didax-primary);
-  background: var(--didax-active-bg);
+.mapp-continue__list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  border: 1px solid var(--border);
+  border-radius: var(--r-lg);
+  background: var(--surface);
+  overflow: hidden;
+}
+.mapp-continue__list li + li {
+  border-top: 1px solid var(--border-soft);
+}
+.mapp-continue__item {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 64px;
+  padding: 12px 16px;
+  color: inherit;
+  text-decoration: none;
+}
+.mapp-continue__item:active {
+  background: var(--surface-tuco);
+}
+.mapp-continue__body {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.mapp-continue__name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--text-strong);
+  font-weight: var(--w-semibold);
+}
+.mapp-continue__meta {
+  color: var(--text-muted);
+  font-size: 0.8125rem;
+}
+
+@media (min-width: 768px) {
+  .mapp-hero {
+    margin: 0 -24px;
+    padding: calc(env(safe-area-inset-top) + 24px) 32px 80px;
+  }
+  .mapp-tuco {
+    padding: 16px 24px 16px 16px;
+  }
+  .mapp-tuco__img {
+    width: 128px;
+  }
+  .mapp-spaces {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+@media (min-width: 1024px) {
+  .mapp-spaces {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+  .mapp-space {
+    flex-direction: column;
+    align-items: flex-start;
+  }
+  .mapp-space__chev {
+    display: none;
+  }
+}
+
+/* Chat do Tuco no celular (só no app; a tela da web não muda): o campo
+   ocupa a linha inteira e o custo e o Enviar descem para a linha de baixo. */
+@media (max-width: 599px) {
+  .mapp .ai-chat__form {
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: flex-end;
+    gap: 8px 12px;
+  }
+  .mapp .ai-chat__form .module-input {
+    flex: 1 1 100%;
+    font-size: 1rem;
+  }
 }
 
 /* Conta que não é de professor */
