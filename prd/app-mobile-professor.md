@@ -40,7 +40,7 @@ perfil.
   API do Render. Projetos nativos `frontend/android` e `frontend/ios`.
 - Permissões de câmera e galeria com os textos para o professor (iOS).
 
-### Fase 2: telas do app
+### Fase 2: telas do app (feita, falta testar em aparelho)
 
 - Navegação própria do app: barra inferior no celular (Início, Planos, Provas,
   Correção) e lateral no tablet; só as rotas do escopo.
@@ -49,6 +49,11 @@ perfil.
   sequência, enviadas para o lote de correção existente.
 - Prova: geração e consulta; esconder o editor completo.
 - Ajustes de layout no celular das telas do escopo (planos, prova, correção).
+
+Conferido no navegador em 390×844 (celular) e 1024×1366 (tablet): Início,
+Planos, editor de plano, Provas, Questões e Correção, sem rolagem lateral; link
+para tela fora do escopo volta ao Início. A câmera nativa só aparece no
+aparelho e ainda não foi testada nele.
 
 ### Fase 3: lojas
 

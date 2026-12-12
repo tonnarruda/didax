@@ -64,6 +64,8 @@ import { AuthProvider } from './hooks/useAuth.jsx'
 
 import './styles/tokens.css'
 import './styles/global.css'
+import { appRoutes } from './app/appRoutes.jsx'
+import { APP_TARGET } from './lib/native/platform.js'
 
 /** Layout aninhado: garante que as rotas `/coordenador/*` e `/aluno/*` renderizem no Outlet do AppShell. */
 function AreaLayout() {
@@ -230,7 +232,8 @@ const studentRoutes = [
   { path: '*', element: <Navigate to="/aluno" replace /> },
 ]
 
-const router = createBrowserRouter([
+/** Rotas do site (navegador): todas as áreas. */
+const webRoutes = [
   { path: '/login', element: <LoginPage /> },
   { path: '/convite', element: <InviteAcceptPage /> },
   // Quiz ao vivo (SPEC-020). /jogar é pública (o QR Code do telão abre aqui);
@@ -275,7 +278,10 @@ const router = createBrowserRouter([
       { path: '*', element: <Navigate to="/" replace /> },
     ],
   },
-])
+]
+
+// O build do app do professor (vite --mode app) troca as rotas: só o escopo do app.
+const router = createBrowserRouter(APP_TARGET ? appRoutes : webRoutes)
 
 ReactDOM.createRoot(document.getElementById('root')).render(
   <React.StrictMode>

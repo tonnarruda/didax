@@ -30,6 +30,7 @@ import './ModulePages.css'
 import './PlanEditorPage.css'
 import './AssessmentEditorPage.css'
 import { useCreditCheck } from '../hooks/useAICredits.jsx'
+import { APP_TARGET } from '../lib/native/platform.js'
 
 // counts_override: null segue o padrão do tipo; true/false é a escolha do professor.
 const blank = { title: '', subject: '', grade: '', class_ids: [], student_ids: [], status: 'draft', items: [], rubric: '', kind: 'prova', counts_override: null, period_id: '' }
@@ -474,15 +475,18 @@ export default function AssessmentEditorPage() {
                 <Button variant="secondary" onClick={() => setPickingFromBank(true)}>
                   <IconQuestionBank /> Adicionar do banco
                 </Button>
-                <Button
-                  variant="secondary"
-                  onClick={() => {
-                    setForm((value) => ({ ...value, items: [...value.items, { ...blankItem }] }))
-                    setEditingIndex(form.items.length)
-                  }}
-                >
-                  <IconPlus /> Escrever questão
-                </Button>
+                {/* App do professor: sem o editor de questão (montar a prova com o banco e a IA). */}
+                {!APP_TARGET && (
+                  <Button
+                    variant="secondary"
+                    onClick={() => {
+                      setForm((value) => ({ ...value, items: [...value.items, { ...blankItem }] }))
+                      setEditingIndex(form.items.length)
+                    }}
+                  >
+                    <IconPlus /> Escrever questão
+                  </Button>
+                )}
               </div>
             )}
           >
@@ -512,14 +516,16 @@ export default function AssessmentEditorPage() {
                 <p className="ae-empty__title">{readOnly ? 'Nenhuma questão nesta avaliação.' : 'Nenhuma questão ainda'}</p>
                 {!readOnly && (
                   <p className="ae-empty__desc">
-                    Adicione do banco de questões ou escreva a sua. É preciso ao menos uma questão para publicar.
+                    {APP_TARGET
+                      ? 'Adicione do banco de questões. É preciso ao menos uma questão para publicar.'
+                      : 'Adicione do banco de questões ou escreva a sua. É preciso ao menos uma questão para publicar.'}
                   </p>
                 )}
               </div>
             ) : (
               <div className="qcard-list">
                 {form.items.map((item, index) => (
-                  !readOnly && (editingIndex === index || !item.prompt.trim()) ? (
+                  !readOnly && !APP_TARGET && (editingIndex === index || !item.prompt.trim()) ? (
                     <QuestionEditor
                       key={index}
                       item={item}
@@ -538,7 +544,7 @@ export default function AssessmentEditorPage() {
                       flagMissingSkills={!readOnly}
                       onAcceptSuggestion={readOnly ? undefined : (code) => updateItem(index, acceptSuggestion(item, code))}
                       onDismissSuggestion={readOnly ? undefined : (code) => updateItem(index, dismissSuggestion(item, code))}
-                      onEdit={readOnly ? undefined : () => setEditingIndex(index)}
+                      onEdit={readOnly || APP_TARGET ? undefined : () => setEditingIndex(index)}
                       onRemove={readOnly || gradingLocked ? undefined : () => removeItem(index)}
                     />
                   )
