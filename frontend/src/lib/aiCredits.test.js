@@ -63,8 +63,14 @@ test('créditos da escola: busca sem acento', () => {
 
 test('saldo a liberar: livre, acima do saldo e pacotes (CR-18)', () => {
   assert.deepEqual(allocationSummary({ pool: 1100, allocated: 900, packages_available: 100 }), {
-    pool: 1100, allocated: 900, free: 200, over: 0, packages: 100, percent: 82,
+    pool: 1100, allocated: 900, inactiveSpent: 0, free: 200, over: 0, packages: 100, percent: 82,
   })
+  // Professor de 70 gastou 8 e foi desativado: neste mês só 62 voltam.
+  const off = allocationSummary({ pool: 100, allocated: 30, inactive_spent: 8 })
+  assert.deepEqual([off.free, off.over, off.inactiveSpent], [62, 0, 8])
+  assert.equal(batchPlan({ pool: 100, allocated: 30, inactive_spent: 8 }, [{ user_id: 'a', cap: 30 }], 'cada', 93).excess, 1)
+  assert.equal(batchPlan({ pool: 100, allocated: 30, inactive_spent: 8 }, [{ user_id: 'a', cap: 30 }], 'cada', 92).excess, 0)
+  assert.equal(freeFor({ pool: 100, allocated: 30, inactive_spent: 8 }, [{ user_id: 'a', cap: 30 }]), 92)
   const over = allocationSummary({ pool: 600, allocated: 900 })
   assert.deepEqual([over.free, over.over], [0, 300])
   assert.equal(allocationSummary({}).pool, 0)

@@ -81,6 +81,11 @@ function Kpis({ data }) {
             <strong>{formatCredits(s.free)}</strong> {s.free === 1 ? 'livre' : 'livres'} para liberar
           </span>
         )}
+        {s.inactiveSpent > 0 && (
+          <span className="ai-kpi__sub">
+            {formatCredits(s.inactiveSpent)} já {s.inactiveSpent === 1 ? 'gasto' : 'gastos'} este mês por professores desativados; voltam no mês que vem
+          </span>
+        )}
         <span className="ai-kpi__sub">
           Franquia {formatCredits(data.allowance)}
           {s.packages > 0 ? ` + ${formatCredits(s.packages)} em pacotes` : ''}

@@ -113,6 +113,10 @@ type TeacherCapStore interface {
 	// alloc, num único update, só se as liberações ainda estão na revisão
 	// rev (quem leu e validou a soma viu o mesmo estado); senão ok é false.
 	SetTeacherAllocations(ctx context.Context, tenantID string, alloc map[string]int, rev int, by string, at time.Time) (ok bool, err error)
+	// ClearTeacherAllocations apaga a liberação mensal dos professores de
+	// userIDs, num único update, só se as liberações ainda estão na revisão
+	// rev; senão ok é false e nada muda.
+	ClearTeacherAllocations(ctx context.Context, tenantID string, userIDs []string, rev int, by string, at time.Time) (ok bool, err error)
 	// TransferTeacherCredits tira t.Credits do saldo de transferências de
 	// t.From e soma ao de t.To no período, e registra a transferência, num
 	// único update. Só aplica se o saldo de t.From ainda for fromMoved (quem

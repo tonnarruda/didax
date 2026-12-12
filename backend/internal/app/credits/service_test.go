@@ -981,3 +981,129 @@ func TestTeacherTransferConcurrent(t *testing.T) {
 		t.Fatalf("transferência sem par: %d e %d", st.Moved, st2.Moved)
 	}
 }
+
+// Professor desativado perde a liberação de IA: o crédito dele volta a ficar
+// livre e a coordenação dá a outro professor. Reativado, volta a aguardar.
+func TestDisabledTeacherAllocationGoesBackToSchool(t *testing.T) {
+	h := newHarness(t, 3, 90, school.CreditsActive) // 30 cada
+	svc := h.withCaps()
+	ctx := context.Background()
+	if u, err := svc.Usage(ctx, tenant); err != nil || u.Allocated != 90 {
+		t.Fatalf("liberado = %d %v", u.Allocated, err)
+	}
+	// Saldo todo liberado: dar mais a usr_p1 é recusado.
+	if err := svc.SetAllocations(ctx, tenant, "coord", map[string]int{"usr_p1": 60}); lessonplan.CodeOf(err) != lessonplan.CodeValidation {
+		t.Fatalf("sem saldo = %v", err)
+	}
+	// Professor ativo: ReleaseTeacher não mexe.
+	if freed, err := svc.ReleaseTeacher(ctx, tenant, "usr_p2", "op"); err != nil || freed != 0 {
+		t.Fatalf("ativo liberado = %d %v", freed, err)
+	}
+
+	setStatus := func(id string, st identity.Status) {
+		t.Helper()
+		u, _ := h.repo.FindUserByID(ctx, id)
+		u.Status = st
+		if err := h.repo.UpdateUser(ctx, u); err != nil {
+			t.Fatal(err)
+		}
+	}
+	setStatus("usr_p2", identity.StatusDisabled)
+	freed, err := svc.ReleaseTeacher(ctx, tenant, "usr_p2", "op")
+	if err != nil || freed != 30 {
+		t.Fatalf("zerou = %d %v, quer 30", freed, err)
+	}
+	if caps, _ := h.repo.TeacherCaps(ctx, tenant); func() bool { _, ok := caps.Allocations["usr_p2"]; return ok }() {
+		t.Fatal("liberação do desativado continua gravada")
+	}
+	// Os 30 dele vão para outro professor.
+	if err := svc.SetAllocations(ctx, tenant, "coord", map[string]int{"usr_p1": 60}); err != nil {
+		t.Fatalf("dar o crédito do desativado a outro = %v", err)
+	}
+	if st, _ := svc.TeacherStatus(ctx, tenant, "usr_p1"); st.Cap == nil || *st.Cap != 60 {
+		t.Fatalf("usr_p1 = %+v", st)
+	}
+	// Segunda chamada não tem o que zerar.
+	if freed, err := svc.ReleaseTeacher(ctx, tenant, "usr_p2", "op"); err != nil || freed != 0 {
+		t.Fatalf("de novo = %d %v", freed, err)
+	}
+	// Reativado, aguarda liberação: não volta com os 30 antigos.
+	setStatus("usr_p2", identity.StatusActive)
+	if st, _ := svc.TeacherStatus(ctx, tenant, "usr_p2"); st.Source != credits.CapSourcePending || st.Cap == nil || *st.Cap != 0 {
+		t.Fatalf("reativado = %+v", st)
+	}
+	if _, err := h.reserveAs(svc, "usr_p2", usage.FeatureChat, "r"); err == nil {
+		t.Fatal("reativado usou IA sem liberação")
+	}
+}
+
+// Quem foi desativado antes desta regra (ou por outro caminho) perde a
+// liberação na primeira leitura dos créditos da escola.
+func TestStaleAllocationClearedOnRead(t *testing.T) {
+	h := newHarness(t, 2, 100, school.CreditsActive) // 50 cada
+	svc := h.withCaps()
+	ctx := context.Background()
+	if _, err := svc.Usage(ctx, tenant); err != nil {
+		t.Fatal(err)
+	}
+	u, _ := h.repo.FindUserByID(ctx, "usr_p2")
+	u.Status = identity.StatusDisabled
+	_ = h.repo.UpdateUser(ctx, u)
+
+	usage, err := svc.Usage(ctx, tenant)
+	if err != nil || usage.Allocated != 50 {
+		t.Fatalf("liberado = %d %v", usage.Allocated, err)
+	}
+	for _, tu := range usage.ByTeacher {
+		if tu.UserID == "usr_p2" && tu.Cap != 0 {
+			t.Fatalf("desativado ainda mostra %d por mês", tu.Cap)
+		}
+	}
+	caps, _ := h.repo.TeacherCaps(ctx, tenant)
+	if _, ok := caps.Allocations["usr_p2"]; ok || caps.UpdatedBy != appcredits.StaleAllocationsBy {
+		t.Fatalf("gravado = %+v", caps)
+	}
+	if err := svc.SetAllocations(ctx, tenant, "coord", map[string]int{"usr_p1": 100}); err != nil {
+		t.Fatalf("dar os 50 livres a usr_p1 = %v", err)
+	}
+}
+
+// Caso de prod: professor com 70 liberados gastou 8 e foi desativado. Neste
+// mês só os 62 que sobraram voltam para liberar (os 8 já saíram da
+// franquia); no mês seguinte, os 70.
+func TestDisabledTeacherSpentStaysOutUntilNextMonth(t *testing.T) {
+	h := newHarness(t, 2, 100, school.CreditsActive)
+	svc := h.withCaps()
+	ctx := context.Background()
+	if err := svc.SetAllocations(ctx, tenant, "coord", map[string]int{"usr_p1": 30, "usr_p2": 70}); err != nil {
+		t.Fatal(err)
+	}
+	for i, f := range []usage.Feature{usage.FeaturePlanGenerate, usage.FeatureChat, usage.FeatureChat} { // 6 + 1 + 1
+		if _, err := h.reserveAs(svc, "usr_p2", f, fmt.Sprintf("k%d", i)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	u, _ := h.repo.FindUserByID(ctx, "usr_p2")
+	u.Status = identity.StatusDisabled
+	_ = h.repo.UpdateUser(ctx, u)
+
+	got, err := svc.Usage(ctx, tenant)
+	if err != nil || got.Allocated != 30 || got.InactiveSpent != 8 || got.Pool != 100 {
+		t.Fatalf("uso = liberado %d, gasto de inativos %d, saldo %d, %v", got.Allocated, got.InactiveSpent, got.Pool, err)
+	}
+	// Livre neste mês: 100 − 30 − 8 = 62.
+	if err := svc.SetAllocations(ctx, tenant, "coord", map[string]int{"usr_p1": 93}); lessonplan.CodeOf(err) != lessonplan.CodeValidation {
+		t.Fatalf("dar 63 a mais = %v, quer recusa", err)
+	}
+	if err := svc.SetAllocations(ctx, tenant, "coord", map[string]int{"usr_p1": 92}); err != nil {
+		t.Fatalf("dar os 62 a outro professor = %v", err)
+	}
+	// Mês novo: o gasto zera e os 8 voltam.
+	h.clock.T = time.Date(2026, 12, 1, 3, 0, 0, 0, time.UTC)
+	if got, _ := svc.Usage(ctx, tenant); got.InactiveSpent != 0 {
+		t.Fatalf("mês novo = %d", got.InactiveSpent)
+	}
+	if err := svc.SetAllocations(ctx, tenant, "coord", map[string]int{"usr_p1": 100}); err != nil {
+		t.Fatalf("mês novo, os 70 inteiros = %v", err)
+	}
+}

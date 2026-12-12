@@ -7,6 +7,7 @@ package backoffice
 
 import (
 	"context"
+	"fmt"
 	"strings"
 	"time"
 
@@ -265,10 +266,27 @@ func (s *Service) SetUserStatusByID(ctx context.Context, userID string, status d
 		s.warnTeacherLimit(ctx, u.TenantID)
 	}
 	action := operator.ActionUserEnable
+	detail := string(u.Status)
 	if status == domainid.StatusDisabled {
 		action = operator.ActionUserDisable
+		// Professor desativado perde a liberação de IA: o crédito volta a
+		// ficar livre para a escola liberar a outros professores.
+		if u.Role == lessonplan.RoleProfessor && s.credits != nil {
+			by := "backoffice"
+			if op := OperatorFrom(ctx); op.Email != "" {
+				by = "backoffice:" + op.Email
+			}
+			freed, err := s.credits.ReleaseTeacher(ctx, u.TenantID, u.ID, by)
+			if err != nil {
+				_ = s.record(ctx, action, u.TenantID, u.Login(), detail)
+				return nil, fmt.Errorf("usuário desativado, mas zerar os créditos de IA falhou: %w", err)
+			}
+			if freed > 0 {
+				detail += fmt.Sprintf("; %d créditos de IA por mês liberados para a escola", freed)
+			}
+		}
 	}
-	return u, s.record(ctx, action, u.TenantID, u.Login(), string(u.Status))
+	return u, s.record(ctx, action, u.TenantID, u.Login(), detail)
 }
 
 // parseRole aceita os papéis do app escritos em português (SPEC-015 §5).

@@ -122,15 +122,21 @@ function fold(text = '') {
  * Saldo a liberar da escola (CR-18): pool = franquia + pacotes válidos,
  * allocated = soma liberada aos ativos, free = o que ainda dá para liberar e
  * over = quanto a soma passa do saldo (a franquia caiu ou um pacote venceu).
+ * inactiveSpent é o que professores já desativados gastaram no mês: a
+ * liberação deles voltou, mas esse gasto já saiu da franquia e só volta no
+ * mês seguinte.
  */
 export function allocationSummary(data) {
   const pool = Number(data?.pool ?? 0)
   const allocated = Number(data?.allocated ?? 0)
+  const inactiveSpent = Number(data?.inactive_spent ?? 0)
+  const room = pool - inactiveSpent
   return {
     pool,
     allocated,
-    free: Math.max(pool - allocated, 0),
-    over: Math.max(allocated - pool, 0),
+    inactiveSpent,
+    free: Math.max(room - allocated, 0),
+    over: Math.max(allocated - room, 0),
     packages: Number(data?.packages_available ?? 0),
     percent: usagePercent(allocated, pool),
   }
@@ -145,7 +151,8 @@ export function batchPlan(data, teachers, mode, amount) {
   const n = teachers.length
   const value = Number(amount) || 0
   const each = mode === 'dividir' ? (n ? Math.floor(value / n) : 0) : value
-  const { pool, allocated } = allocationSummary(data)
+  const { pool, allocated, inactiveSpent } = allocationSummary(data)
+  const room = pool - inactiveSpent
   const before = teachers.reduce((sum, t) => sum + Number(t.cap ?? 0), 0)
   const after = allocated - before + each * n
   return {
@@ -154,7 +161,7 @@ export function batchPlan(data, teachers, mode, amount) {
     after,
     leftover: mode === 'dividir' && n ? value - each * n : 0,
     // Reduzir é sempre aceito; só recusa subir acima do saldo (como o servidor).
-    excess: after > pool && after > allocated ? after - pool : 0,
+    excess: after > room && after > allocated ? after - room : 0,
   }
 }
 

@@ -504,6 +504,29 @@ func (r *Repo) SetTeacherAllocations(ctx context.Context, tenantID string, alloc
 	return res.MatchedCount == 1, nil
 }
 
+// ClearTeacherAllocations apaga a liberação dos professores de userIDs, se
+// as liberações ainda estão na revisão rev.
+func (r *Repo) ClearTeacherAllocations(ctx context.Context, tenantID string, userIDs []string, rev int, by string, at time.Time) (bool, error) {
+	if len(userIDs) == 0 {
+		return true, nil
+	}
+	unset := bson.M{}
+	for _, id := range userIDs {
+		unset["allocations."+id] = ""
+	}
+	filter := bson.M{"_id": tenantID, "alloc_rev": rev}
+	if rev == 0 {
+		filter["alloc_rev"] = bson.M{"$in": bson.A{0, nil}}
+	}
+	res, err := r.teacherCaps.UpdateOne(ctx, filter, bson.M{
+		"$unset": unset, "$set": bson.M{"updated_by": by, "updated_at": at}, "$inc": bson.M{"alloc_rev": 1},
+	})
+	if err != nil {
+		return false, err
+	}
+	return res.MatchedCount == 1, nil
+}
+
 // transferLogDoc é uma transferência no histórico do documento da escola.
 type transferLogDoc struct {
 	Period  string    `bson:"period"`

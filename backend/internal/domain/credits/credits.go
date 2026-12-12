@@ -4,6 +4,7 @@
 package credits
 
 import (
+	"sort"
 	"time"
 
 	"github.com/tonnarruda/didax/backend/internal/domain/lessonplan"
@@ -437,6 +438,25 @@ func (c TeacherCaps) MigrateAllocations(monthly int, activeIDs []string) map[str
 		}
 		out[id] = v
 	}
+	return out
+}
+
+// Stale devolve, em ordem, os professores com liberação gravada que não estão
+// mais entre os ativos (desativados, excluídos ou que deixaram de ser
+// professor). A liberação deles não conta no saldo (Allocated) e deve ser
+// apagada: reativado, o professor volta a aguardar liberação.
+func (c TeacherCaps) Stale(activeIDs []string) []string {
+	active := make(map[string]bool, len(activeIDs))
+	for _, id := range activeIDs {
+		active[id] = true
+	}
+	out := []string{}
+	for id := range c.Allocations {
+		if !active[id] {
+			out = append(out, id)
+		}
+	}
+	sort.Strings(out)
 	return out
 }
 

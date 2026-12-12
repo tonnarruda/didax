@@ -307,6 +307,27 @@ func (r *Repo) SetTeacherAllocations(_ context.Context, tenantID string, alloc m
 	return true, nil
 }
 
+// ClearTeacherAllocations apaga a liberação dos professores, se as
+// liberações ainda estão na revisão rev.
+func (r *Repo) ClearTeacherAllocations(_ context.Context, tenantID string, userIDs []string, rev int, by string, at time.Time) (bool, error) {
+	if len(userIDs) == 0 {
+		return true, nil
+	}
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	c := cloneCaps(r.teacherCaps[tenantID])
+	if c.AllocRev != rev {
+		return false, nil
+	}
+	for _, id := range userIDs {
+		delete(c.Allocations, id)
+	}
+	c.AllocRev++
+	c.UpdatedBy, c.UpdatedAt = by, at
+	r.teacherCaps[tenantID] = c
+	return true, nil
+}
+
 // Regra antiga (cota automática): só para os testes semearem uma escola
 // anterior à liberação explícita e conferirem a migração.
 
