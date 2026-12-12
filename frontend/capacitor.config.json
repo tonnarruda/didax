@@ -1,0 +1,13 @@
+{
+  "appId": "br.com.didax.professor",
+  "appName": "Didax Professor",
+  "webDir": "dist-app",
+  "android": {
+    "allowMixedContent": false
+  },
+  "plugins": {
+    "CapacitorHttp": {
+      "enabled": false
+    }
+  }
+}

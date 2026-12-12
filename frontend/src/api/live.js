@@ -7,7 +7,7 @@
  * sessionStorage da aba: recarregar a página volta para a mesma partida.
  */
 
-import { ApiError, ErrorCode, apiURL, authFetch, identityHeaders, tryRefreshSession } from './client.js'
+import { ApiError, ErrorCode, apiURL, authFetch, identityHeaders, tryRefreshSession, FETCH_CREDENTIALS } from './client.js'
 import { apiErrorFrom } from './stream.js'
 import { blobToDataURL } from './quizzes.js'
 import { createSSEParser, reconnectDelay } from '../lib/quiz.js'
@@ -21,7 +21,7 @@ async function call(path, { method = 'GET', body, token, withAccount = false } =
     if (token) headers[PLAYER_HEADER] = token
     if (withAccount) Object.assign(headers, identityHeaders())
     if (body !== undefined) headers['Content-Type'] = 'application/json'
-    return fetch(apiURL(path), { method, headers, body: body === undefined ? undefined : JSON.stringify(body), credentials: 'include' })
+    return fetch(apiURL(path), { method, headers, body: body === undefined ? undefined : JSON.stringify(body), credentials: FETCH_CREDENTIALS })
   }
   let response
   try {

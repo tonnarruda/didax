@@ -1,5 +1,5 @@
 import { fileURLToPath } from 'node:url'
-import { defineConfig } from 'vite'
+import { defineConfig, loadEnv } from 'vite'
 import react from '@vitejs/plugin-react'
 
 // O proxy encaminha /v1 para o backend, de modo que o front chame caminhos
@@ -74,7 +74,25 @@ const securityHeaders = {
 const frontCSP =
   "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data:; connect-src 'self'; frame-ancestors 'none'; base-uri 'self'; form-action 'self'"
 
-export default defineConfig(({ mode }) => ({
+/**
+ * CSP do app do professor: as telas vêm de capacitor://localhost (iOS) ou
+ * https://localhost (Android) e chamam a API direto; a foto da câmera chega
+ * como blob/data. Fora isso, o mesmo do site.
+ */
+function appCSP(apiURL) {
+  const api = apiURL ? ` ${new URL(apiURL).origin}` : ''
+  return frontCSP
+    .replace("connect-src 'self'", `connect-src 'self'${api}`)
+    .replace("img-src 'self' data:", "img-src 'self' data: blob:")
+}
+
+/** Pasta do build do app (webDir do capacitor.config.json). */
+const APP_OUT = 'dist-app'
+
+export default defineConfig(({ mode }) => {
+  const env = loadEnv(mode, process.cwd(), 'VITE_')
+  const csp = mode === 'app' ? appCSP(env.VITE_API_URL) : frontCSP
+  return {
   plugins: [
     react(),
     backofficeDevHost(),
@@ -87,7 +105,7 @@ export default defineConfig(({ mode }) => ({
           if (ctx.server) return html
           return html.replace(
             '<head>',
-            `<head>\n    <meta http-equiv="Content-Security-Policy" content="${frontCSP}" />`,
+            `<head>\n    <meta http-equiv="Content-Security-Policy" content="${csp}" />`,
           )
         },
       },
@@ -96,7 +114,9 @@ export default defineConfig(({ mode }) => ({
   build:
     mode === 'backoffice'
       ? { outDir: BACKOFFICE_OUT, emptyOutDir: true, rollupOptions: { input: BACKOFFICE_HTML } }
-      : {},
+      : mode === 'app'
+        ? { outDir: APP_OUT, emptyOutDir: true }
+        : {},
   server: {
     host: process.env.VITE_DEV_HOST ?? '127.0.0.1',
     port: 5173,
@@ -116,4 +136,5 @@ export default defineConfig(({ mode }) => ({
       'Strict-Transport-Security': 'max-age=31536000; includeSubDomains',
     },
   },
-}))
+}
+})

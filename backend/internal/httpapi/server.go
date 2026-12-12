@@ -57,6 +57,8 @@ import (
 
 // Server atende as rotas do módulo.
 type Server struct {
+	// appOrigins são as origens do app nativo liberadas no CORS (cors.go).
+	appOrigins    []string
 	svc           *plans.Service
 	classes       *classes.Service
 	settings      *appsettings.Service
@@ -189,6 +191,7 @@ func NewServer(deps Deps, auth Authenticator, log *slog.Logger, catalog *bncc.Ca
 		ops: deps.Ops, opsRecorder: deps.OpsRecorder, ping: deps.Ping, schoolGate: deps.SchoolGate,
 		auth: auth, bncc: catalog, log: log,
 		exposeDocs: true,
+		appOrigins: append([]string(nil), DefaultAppOrigins...),
 		limiter:    newAILimiter(60, time.Minute),
 		// Disjuntor por escola: a cota de verdade são os créditos (SPEC-018
 		// CR-08). Teto alto para não bloquear a semana de provas com saldo.
@@ -495,7 +498,7 @@ func (s *Server) Handler() http.Handler {
 	mux.Handle("/", s.authenticate(s.schoolCheck(s.guardianGate(authed))))
 	s.rootMux, s.authedMux = mux, authed
 
-	return s.requestID(s.recoverPanic(serverTiming(s.logRequests(s.securityHeaders(compressJSON(mux))))))
+	return s.requestID(s.recoverPanic(serverTiming(s.logRequests(s.securityHeaders(s.cors(compressJSON(mux)))))))
 }
 
 // limitAI protege uma rota de geração com IA: papel, limites de volume e a

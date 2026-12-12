@@ -11,11 +11,33 @@ import { forbiddenMessage } from '../lib/errorText.js'
 import { MODULE_DISABLED_MESSAGE } from '../lib/modules.js'
 import { authHeaders, clearSession, getUser, setSession } from '../lib/session.js'
 import { IDEMPOTENCY_HEADER, beginAttempt, trackStream } from './idempotency.js'
+import { APP_CLIENT_HEADER, isNativeApp } from '../lib/native/platform.js'
+import { clearRefresh, loadRefresh, saveRefresh } from '../lib/native/refreshStore.js'
 
 export { isCoordinatorPath, isStudentPath }
 
 /** Base da API. Em desenvolvimento, o proxy do Vite encaminha /v1 para o backend. */
 const BASE_URL = import.meta.env?.VITE_API_URL ?? ''
+
+/**
+ * Credenciais das chamadas. No navegador, o cookie de refresh vai junto
+ * (mesmo domínio). No app, a API é outra origem e não libera credenciais no
+ * CORS: a chamada vai sem cookie e o refresh segue no corpo (refreshStore).
+ */
+export const FETCH_CREDENTIALS = isNativeApp() ? 'omit' : 'include'
+
+/** Cabeçalhos que só o app manda: a API devolve o refresh no corpo. */
+export function clientHeaders() {
+  return isNativeApp() ? { [APP_CLIENT_HEADER]: 'app' } : {}
+}
+
+/**
+ * Guarda o refresh que a API devolveu no corpo (só para o app). Chamado no
+ * login, no aceite do convite e a cada refresh, que gira o token.
+ */
+export async function keepRefresh(data) {
+  if (data?.refresh_token) await saveRefresh(data.refresh_token)
+}
 
 /** Códigos de erro do contrato. */
 export const ErrorCode = {
@@ -207,9 +229,17 @@ async function rotateRefresh() {
   if (refreshInFlight) return refreshInFlight
   refreshInFlight = (async () => {
     const url = new URL(`${BASE_URL}/v1/auth/refresh`, window.location.origin)
+    const init = { method: 'POST', credentials: FETCH_CREDENTIALS, headers: clientHeaders() }
+    if (isNativeApp()) {
+      const stored = await loadRefresh()
+      // App sem refresh guardado: não há sessão para renovar.
+      if (!stored) return false
+      init.headers = { ...init.headers, 'Content-Type': 'application/json' }
+      init.body = JSON.stringify({ refresh_token: stored })
+    }
     let response
     try {
-      response = await fetch(url, { method: 'POST', credentials: 'include' })
+      response = await fetch(url, init)
     } catch {
       // Falha de rede não é sessão encerrada: mantém o usuário e deixa a
       // próxima chamada tentar de novo.
@@ -223,10 +253,12 @@ async function rotateRefresh() {
         .then((body) => body?.error?.code)
         .catch(() => undefined)
       clearSession()
+      await clearRefresh()
       if (hadSession || code === ErrorCode.schoolSuspended) emitSessionLost(code)
       return false
     }
     const data = await response.json()
+    await keepRefresh(data)
     setSession(data.access_token, data.user)
     return true
   })().finally(() => {
@@ -260,7 +292,7 @@ export async function request(path, options = {}) {
     }
   }
 
-  const headers = auth ? { ...authHeaders() } : {}
+  const headers = { ...clientHeaders(), ...(auth ? authHeaders() : {}) }
   if (body !== undefined) headers['Content-Type'] = 'application/json'
   // Ação de IA: a mesma tentativa reenviada não gera nem cobra de novo.
   const attempt = beginAttempt(method, url, body)
@@ -271,7 +303,7 @@ export async function request(path, options = {}) {
       method,
       headers,
       signal,
-      credentials: 'include',
+      credentials: FETCH_CREDENTIALS,
       body: body === undefined ? undefined : JSON.stringify(body),
     })
 
@@ -291,7 +323,7 @@ export async function request(path, options = {}) {
   if (response.status === 401 && auth && !skipRefresh) {
     const ok = await rotateRefresh()
     if (ok) {
-      const retryHeaders = { ...authHeaders() }
+      const retryHeaders = { ...clientHeaders(), ...authHeaders() }
       if (body !== undefined) retryHeaders['Content-Type'] = 'application/json'
       if (attempt) retryHeaders[IDEMPOTENCY_HEADER] = attempt.key
       try {
@@ -299,7 +331,7 @@ export async function request(path, options = {}) {
           method,
           headers: retryHeaders,
           signal,
-          credentials: 'include',
+          credentials: FETCH_CREDENTIALS,
           body: body === undefined ? undefined : JSON.stringify(body),
         })
       } catch (cause) {
@@ -360,7 +392,7 @@ export async function authFetch(url, init = {}) {
     fetch(url, {
       ...init,
       headers: { ...(init.headers ?? {}), ...authHeaders(), ...extra },
-      credentials: 'include',
+      credentials: FETCH_CREDENTIALS,
     })
   let response = await run()
   if (response.status === 401 && (await rotateRefresh())) {

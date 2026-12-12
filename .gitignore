@@ -5,6 +5,7 @@ node_modules/
 dist/
 build/
 frontend/dist/
+frontend/dist-app/
 
 # Go
 bin/

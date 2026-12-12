@@ -6,7 +6,7 @@
  * método: renomear uma rota mexe só aqui.
  */
 
-import { ApiError, ErrorCode, apiURL, authFetch, identityHeaders, request } from './client.js'
+import { ApiError, ErrorCode, apiURL, authFetch, identityHeaders, request, FETCH_CREDENTIALS } from './client.js'
 import { apiErrorFrom, readEventStream } from './stream.js'
 
 const base = '/lesson-plans'
@@ -99,7 +99,7 @@ export async function generatePlan(wizard, signal, files = null, onProgress = nu
 
   let response
   try {
-    response = await authFetch(url, { method: 'POST', headers, credentials: 'include', body, signal })
+    response = await authFetch(url, { method: 'POST', headers, credentials: FETCH_CREDENTIALS, body, signal })
   } catch (cause) {
     if (cause?.name === 'AbortError') throw cause
     throw new ApiError({ code: ErrorCode.offline, message: 'falha de rede', retryable: true, status: 0 })
@@ -262,7 +262,7 @@ export function getHandoff(module, signal) {
 export async function exportPlan(id, format) {
   const response = await authFetch(
     `${apiURL(`${base}/${encodeURIComponent(id)}/export`)}?format=${format}`,
-    { headers: identityHeaders(), credentials: 'include' }
+    { headers: identityHeaders(), credentials: FETCH_CREDENTIALS }
   )
   if (!response.ok) {
     const payload = await response.json().catch(() => null)

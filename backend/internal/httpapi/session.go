@@ -51,6 +51,10 @@ type sessionResponse struct {
 	AccessToken string              `json:"access_token"`
 	ExpiresIn   int64               `json:"expires_in"`
 	User        sessionUserResponse `json:"user"`
+	// RefreshToken só vai no corpo para o app nativo (X-Didax-Client: app),
+	// que guarda o token no armazenamento seguro do aparelho. O navegador
+	// recebe só o cookie HttpOnly.
+	RefreshToken string `json:"refresh_token,omitempty"`
 }
 
 func (s *Server) login(w http.ResponseWriter, r *http.Request) {
@@ -182,10 +186,15 @@ func (s *Server) sessionModules(r *http.Request, tenantID string) []string {
 
 func (s *Server) writeSession(w http.ResponseWriter, r *http.Request, sess *appidentity.Session) {
 	setRefreshCookie(w, sess.RefreshToken, s.hsts)
+	var bodyRefresh string
+	if isAppClient(r) {
+		bodyRefresh = sess.RefreshToken
+	}
 	writeJSON(w, http.StatusOK, sessionResponse{
-		TokenType:   "Bearer",
-		AccessToken: sess.AccessToken,
-		ExpiresIn:   sess.ExpiresIn,
+		RefreshToken: bodyRefresh,
+		TokenType:    "Bearer",
+		AccessToken:  sess.AccessToken,
+		ExpiresIn:    sess.ExpiresIn,
 		User: sessionUserResponse{
 			ID: sess.User.ID, Email: sess.User.Email, Username: sess.User.Username, Name: sess.User.Name,
 			DisplayName: sess.DisplayName,
