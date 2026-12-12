@@ -700,13 +700,23 @@ func runWithContext(rootCtx context.Context) error {
 	return nil
 }
 
+// Limites da subida no MongoDB. A conexão é uma ida e volta; os índices são
+// dezenas, uma por coleção, e do Render ao Atlas M0 a rede às vezes demora:
+// dividindo os mesmos 15 s, a criação dos índices estourava o prazo no meio
+// e a API não subia (deploy de 11/12/2026, notification_reads).
+const (
+	mongoConnectTimeout = 15 * time.Second
+	mongoIndexesTimeout = 60 * time.Second
+	mongoCleanupTimeout = 15 * time.Second
+)
+
 // buildRepository conecta ao MongoDB. Sem URI a API não sobe.
 func buildRepository(ctx context.Context, cfg config.Config, log *slog.Logger) (ports.Repository, func(), error) {
 	if !cfg.UseMongo() {
 		return nil, nil, fmt.Errorf("MONGO_URI é obrigatório")
 	}
 
-	connectCtx, cancel := context.WithTimeout(ctx, 15*time.Second)
+	connectCtx, cancel := context.WithTimeout(ctx, mongoConnectTimeout)
 	defer cancel()
 
 	// F0-04: comando numa coleção de escola sem tenant_id vira log de erro. Os
@@ -721,14 +731,18 @@ func buildRepository(ctx context.Context, cfg config.Config, log *slog.Logger) (
 	}
 
 	repo := mongoadapter.NewRepo(db)
-	if err := repo.EnsureIndexes(connectCtx); err != nil {
+	indexCtx, indexCancel := context.WithTimeout(ctx, mongoIndexesTimeout)
+	defer indexCancel()
+	if err := repo.EnsureIndexes(indexCtx); err != nil {
 		_ = client.Disconnect(context.Background())
 		return nil, nil, err
 	}
 	log.Info("mongodb conectado", slog.String("database", cfg.MongoDB))
 	// Configurações antigas guardavam uma cópia do nome cadastrado como nome
 	// de exibição; sem a cópia, o app segue o cadastro. Falha não impede o boot.
-	if n, err := repo.ClearCopiedDisplayNames(connectCtx); err != nil {
+	cleanupCtx, cleanupCancel := context.WithTimeout(ctx, mongoCleanupTimeout)
+	defer cleanupCancel()
+	if n, err := repo.ClearCopiedDisplayNames(cleanupCtx); err != nil {
 		log.Warn("limpeza de nomes de exibição copiados falhou", slog.String("error", err.Error()))
 	} else if n > 0 {
 		log.Info("nomes de exibição copiados do cadastro limpos", slog.Int("total", n))
