@@ -4,11 +4,14 @@
  *
  *   npm run app:dev -- android        (ou ios)
  *   npm run app:dev -- android --target <id>   (aparelho certo; ver `npx cap run android --list`)
+ *   npm run app:dev -- android --wifi          (pela rede em vez do cabo)
  *
- * O app carrega as telas do Vite deste Mac pela rede local (recarrega a cada
- * mudança) e as chamadas /v1 passam pelo proxy do Vite até a API local
- * (VITE_API_TARGET, padrão http://localhost:8080): mesma origem, sem CORS e
- * sem tocar em prod. Aparelho e Mac precisam estar na mesma rede Wi-Fi.
+ * O app carrega as telas do Vite deste Mac (recarrega a cada mudança) e as
+ * chamadas /v1 passam pelo proxy do Vite até a API local (VITE_API_TARGET,
+ * padrão http://localhost:8080): mesma origem, sem CORS e sem tocar em prod.
+ * No Android o caminho é o cabo USB (`adb reverse`): o localhost do aparelho
+ * vira o deste Mac, sem depender de Wi-Fi. No iOS, ou com --wifi, o aparelho
+ * e o Mac precisam estar na mesma rede.
  *
  * Enquanto roda, o capacitor.config.json ganha server.url e cleartext (o
  * Android bloqueia HTTP sem isso), e o `cap sync` mexe em arquivos nativos
@@ -36,10 +39,20 @@ const TOUCHED = [
 const PORT = Number(process.env.APP_DEV_PORT ?? 5174)
 const API = process.env.VITE_API_TARGET ?? 'http://localhost:8080'
 
-const [platform, ...extra] = process.argv.slice(2)
+const [platform, ...args] = process.argv.slice(2)
 if (platform !== 'android' && platform !== 'ios') {
-  console.error('Uso: npm run app:dev -- android|ios [--target <id>]')
+  console.error('Uso: npm run app:dev -- android|ios [--target <id>] [--wifi]')
   process.exit(2)
+}
+const usb = platform === 'android' && !args.includes('--wifi')
+const extra = args.filter((a) => a !== '--wifi')
+const targetAt = extra.indexOf('--target')
+const target = targetAt >= 0 ? extra[targetAt + 1] : null
+
+const ADB = process.env.ANDROID_HOME ? `${process.env.ANDROID_HOME}/platform-tools/adb` : 'adb'
+/** Roda o adb no aparelho escolhido (ou no único conectado). */
+function adb(...cmd) {
+  return spawnSync(ADB, [...(target ? ['-s', target] : []), ...cmd], { encoding: 'utf8' })
 }
 
 /** IPv4 da rede local: é por ele que o aparelho chega ao Vite deste Mac. */
@@ -73,7 +86,7 @@ function restoreFiles() {
 // Sessão anterior caiu sem restaurar: volta tudo ao original primeiro.
 if (restoreFiles()) console.log('Arquivos do app restaurados de uma sessão anterior.')
 
-const ip = lanIP()
+const ip = usb ? 'localhost' : lanIP()
 if (!ip) {
   console.error('Sem rede local: conecte o Mac ao mesmo Wi-Fi do aparelho.')
   process.exit(1)
@@ -110,8 +123,12 @@ const vite = spawn(npx, ['vite', '--mode', 'app', '--port', String(PORT), '--str
 function restore() {
   restoreFiles()
 }
+function unreverse() {
+  if (usb) adb('reverse', '--remove', `tcp:${PORT}`)
+}
 function quit(code = 0) {
   restore()
+  unreverse()
   vite.kill('SIGTERM')
   console.log('\nFim do teste. Antes de um build de verdade: npm run app:sync')
   process.exit(code)
@@ -127,6 +144,16 @@ for (let i = 0; i < 60; i++) {
     break
   } catch {
     await new Promise((r) => setTimeout(r, 500))
+  }
+}
+
+if (usb) {
+  // O localhost do aparelho passa a ser o deste Mac, pelo cabo.
+  const rev = adb('reverse', `tcp:${PORT}`, `tcp:${PORT}`)
+  if (rev.status !== 0) {
+    console.error(`adb reverse falhou: ${(rev.stderr || rev.stdout).trim()}`)
+    console.error('Confira `adb devices` (com vários aparelhos, use --target) ou rode com --wifi.')
+    quit(1)
   }
 }
 
