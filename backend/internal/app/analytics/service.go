@@ -152,6 +152,8 @@ type AssessmentRow struct {
 	PeriodID string   `json:"period_id"`
 	Counts   bool     `json:"counts"`
 	Classes  []string `json:"classes"`
+	// CreatedAt ordena as avaliações no tempo (série do painel da turma).
+	CreatedAt time.Time `json:"created_at"`
 	// Average é a média simples das notas (simulado incluso).
 	Average  *float64 `json:"average"`
 	Students int      `json:"students"`
@@ -799,7 +801,7 @@ func assessmentRows(facts []fact, units map[*unit]bool, graded, pending map[*uni
 	for u := range units {
 		r := rows[u.a.ID]
 		if r == nil {
-			r = &AssessmentRow{ID: u.a.ID, Title: u.a.Title, Kind: string(u.a.Kind.Effective()), Subject: u.subject, PeriodID: u.period, Counts: u.counts, Classes: []string{}}
+			r = &AssessmentRow{ID: u.a.ID, Title: u.a.Title, Kind: string(u.a.Kind.Effective()), Subject: u.subject, PeriodID: u.period, Counts: u.counts, Classes: []string{}, CreatedAt: u.a.CreatedAt}
 			rows[u.a.ID] = r
 		}
 		r.Classes = append(r.Classes, u.c.Name)
