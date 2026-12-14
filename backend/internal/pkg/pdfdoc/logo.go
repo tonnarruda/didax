@@ -13,6 +13,10 @@ import (
 //go:embed didax-logo.png
 var logoPNG []byte
 
+// LogoPNG devolve o wordmark do Didax, para documentos fora do PDF (HTML
+// exportado) usarem o mesmo arquivo.
+func LogoPNG() []byte { return logoPNG }
+
 const (
 	logoName   = "didax-logo"
 	logoAspect = 320.0 / 96.0

@@ -2,6 +2,7 @@ package plans
 
 import (
 	"context"
+	"strings"
 
 	"github.com/tonnarruda/didax/backend/internal/domain/lessonplan"
 	"github.com/tonnarruda/didax/backend/internal/domain/school"
@@ -79,25 +80,16 @@ func (s *Service) ApplyAI(ctx context.Context, actor lessonplan.Actor, id string
 		return AIResult{}, err
 	}
 
-	out, err := s.ai.Transform(ctx, req)
+	// O plano fica intacto quando a IA falha ou a revisão é recusada (FR-34,
+	// TC-N01).
+	rev, err := s.revise(ctx, req, p.Kind.OrLesson())
 	if err != nil {
-		// O plano fica intacto quando a IA falha (FR-34, TC-N01).
-		return AIResult{}, wrapAIError(err)
+		return AIResult{}, err
 	}
-	removed := s.checkBNCC(&out.Content)
-	// O filtro não pode deixar sem BNCC um plano que tinha: melhor recusar a
-	// ação do que gravar o plano sem habilidades.
-	if len(removed) > 0 && len(p.Content.Skills) > 0 && len(out.Content.Skills) == 0 {
-		return AIResult{}, lessonplan.AIInvalidOutput("a IA não devolveu nenhuma habilidade BNCC válida", nil)
-	}
-	if p.Kind.OrLesson() == lessonplan.KindLesson {
-		lessonplan.FitStageDurations(out.Content.Stages, p.Info.DurationMinutes)
-	}
-	if err := out.Validate(); err != nil {
-		return AIResult{}, lessonplan.AIInvalidOutput(aiValidationMessage(err), err)
-	}
-
-	if err := p.ApplyContent(out.Content, s.clock.Now()); err != nil {
+	duration := p.Info.DurationMinutes
+	p.Info.DurationMinutes = rev.duration
+	if err := p.ApplyContent(rev.content, s.clock.Now()); err != nil {
+		p.Info.DurationMinutes = duration
 		return AIResult{}, lessonplan.AIInvalidOutput(aiValidationMessage(err), err)
 	}
 	if err := s.persistChange(ctx, p, true, lessonplan.ReasonAI(in.Action), actor); err != nil {
@@ -111,8 +103,88 @@ func (s *Service) ApplyAI(ctx context.Context, actor lessonplan.Actor, id string
 	})
 	s.track(ctx, ports.EventSaved, actor, p, map[string]any{"version": p.Version})
 
-	p.BNCCRemoved = removed
-	return AIResult{Plan: p, Summary: out.Summary}, nil
+	p.BNCCRemoved = rev.removed
+	return AIResult{Plan: p, Summary: rev.summary}, nil
+}
+
+// maxRevisionAttempts: a revisão que as proteções recusam é pedida de novo. Na
+// rodada real de 2026-12-14 o Haiku 5.5 errou cerca de 1 em 3 respostas, de
+// forma independente; com três tentativas, a recusa chega ao professor em
+// cerca de 1 em 30 ações. Cada chamada custa frações de centavo e o crédito
+// do professor é cobrado uma vez só, pela requisição.
+const maxRevisionAttempts = 3
+
+// revision é a revisão da IA já conferida e pronta para gravar.
+type revision struct {
+	content  lessonplan.Content
+	duration int
+	summary  string
+	removed  []string
+}
+
+// revise pede a revisão à IA e só a devolve se passar nas proteções:
+// nenhuma seção que tinha conteúdo volta vazia, nenhum texto de enchimento
+// ("[]"), só a seção pedida muda, e encurtar/ampliar mudam de fato a carga
+// horária. Recusada, pede de novo uma vez; a segunda recusa vira erro e o
+// plano fica como estava.
+func (s *Service) revise(ctx context.Context, req lessonplan.TransformInput, kind lessonplan.Kind) (revision, error) {
+	var last error
+	for attempt := 1; attempt <= maxRevisionAttempts; attempt++ {
+		out, err := s.ai.Transform(ctx, req)
+		if err == nil {
+			var rev revision
+			if rev, err = s.checkRevision(req, kind, out); err == nil {
+				return rev, nil
+			}
+		}
+		err = wrapAIError(err)
+		if lessonplan.CodeOf(err) != lessonplan.CodeAIInvalidOutput {
+			return revision{}, err
+		}
+		s.log.WarnContext(ctx, "revisão da IA recusada", "action", string(req.Action),
+			"section", string(req.Section), "attempt", attempt, "reason", aiValidationMessage(err))
+		last = err
+	}
+	return revision{}, last
+}
+
+// checkRevision aplica as proteções sobre uma resposta da IA.
+func (s *Service) checkRevision(req lessonplan.TransformInput, kind lessonplan.Kind, out lessonplan.Transformed) (revision, error) {
+	out.Content = lessonplan.CleanFiller(req.Content, out.Content)
+	if err := out.GuardRevision(req.Content, req.Section, req.Action); err != nil {
+		return revision{}, lessonplan.AIInvalidOutput(aiValidationMessage(err), err)
+	}
+	if req.Section == lessonplan.SectionAll {
+		var restored []string
+		if out.Content, restored = lessonplan.RestoreEmptied(req.Content, out.Content); len(restored) > 0 {
+			s.log.Warn("revisão da IA esqueceu seções; mantidas as originais",
+				"action", string(req.Action), "sections", strings.Join(restored, ","))
+		}
+	}
+	out.Content = lessonplan.MergeSection(req.Content, out.Content, req.Section)
+	out.Content = lessonplan.KeepTeacherFields(req.Content, out.Content, req.Action)
+	removed := s.checkBNCC(&out.Content)
+	// O filtro não pode deixar sem BNCC um plano que tinha: melhor recusar a
+	// ação do que gravar o plano sem habilidades.
+	if len(removed) > 0 && len(req.Content.Skills) > 0 && len(out.Content.Skills) == 0 {
+		return revision{}, lessonplan.AIInvalidOutput("a IA não devolveu nenhuma habilidade BNCC válida", nil)
+	}
+	duration := req.Info.DurationMinutes
+	if kind == lessonplan.KindLesson {
+		d, ok := lessonplan.RevisedDuration(req.Action, duration, req.Content.Stages, out.Content.Stages)
+		if !ok {
+			return revision{}, lessonplan.DurationNotChanged(req.Action, duration)
+		}
+		if d != duration {
+			out.Summary = lessonplan.DurationSummary(req.Action, duration, d, out.Content.Stages)
+		}
+		duration = d
+		lessonplan.FitStageDurations(out.Content.Stages, duration)
+	}
+	if err := out.Validate(); err != nil {
+		return revision{}, lessonplan.AIInvalidOutput(aiValidationMessage(err), err)
+	}
+	return revision{content: out.Content, duration: duration, summary: strings.TrimSpace(out.Summary), removed: removed}, nil
 }
 
 // handoff projeta o plano para o módulo de destino sem alterá-lo — FR-33.

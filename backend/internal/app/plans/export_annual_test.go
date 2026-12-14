@@ -24,7 +24,7 @@ func TestExportAnnualPlan(t *testing.T) {
 		},
 	}
 
-	md := renderMarkdown(p)
+	md := renderMarkdown(p, exportHead{})
 	for _, want := range []string{"- **Organização:** 1 bimestre · 3 aulas por semana · 12 aulas previstas", "## 1º bimestre (de 01/02/2026 a 15/04/2026)",
 		"### Frações (12 aulas)", "- Equivalência", "Habilidades BNCC: EF05MA03", "**Avaliação do período**"} {
 		if !strings.Contains(md, want) {
@@ -35,12 +35,12 @@ func TestExportAnnualPlan(t *testing.T) {
 		t.Errorf("markdown do anual com títulos de aula:\n%s", md)
 	}
 
-	h := renderHTML(p)
+	h := renderHTML(p, exportHead{})
 	if !strings.Contains(h, `<section class="period">`) || !strings.Contains(h, "Prova &lt;escrita&gt;") || !strings.Contains(h, "12 aulas") {
 		t.Errorf("html do anual:\n%s", h)
 	}
 
-	raw, _ := json.Marshal(newExportDoc(p))
+	raw, _ := json.Marshal(newExportDoc(p, exportHead{}))
 	var doc map[string]any
 	_ = json.Unmarshal(raw, &doc)
 	annual := doc["content"].(map[string]any)["annual"].(map[string]any)

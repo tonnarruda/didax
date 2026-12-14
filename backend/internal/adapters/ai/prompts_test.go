@@ -458,3 +458,27 @@ func TestGenerateBlocksWithReferenceFile(t *testing.T) {
 		t.Fatal("sem anexo apareceu anexo")
 	}
 }
+
+// O pedido de revisão termina lembrando de devolver as etapas e atividades e
+// de não comentar nos campos (falhas da rodada real de 2026-12-14).
+func TestTransformPromptLembraDeDevolverTudo(t *testing.T) {
+	got := transformUserPrompt(lessonplan.TransformInput{
+		Action: lessonplan.ActionInsertDynamic, Section: lessonplan.SectionAll,
+		Info: lessonplan.Info{Title: "Frações", DurationMinutes: 50},
+		Content: lessonplan.Content{
+			Stages:     []lessonplan.Stage{{Name: "A", DurationMinutes: 20, Description: "x"}, {Name: "B", DurationMinutes: 30, Description: "y"}},
+			Activities: []lessonplan.Activity{{Title: "Dobradura"}},
+		},
+	})
+	tail := got[strings.LastIndex(got, "</plano_atual>"):]
+	for _, want := range []string{"as 2 etapas do plano atual", "nunca devolva \"stages\" vazio", "as 1 atividades", "campo vazio no plano atual volta vazio", "só em \"summary\""} {
+		if !strings.Contains(tail, want) {
+			t.Errorf("lembrete sem %q:\n%s", want, tail)
+		}
+	}
+	// Sem etapas nem atividades, o lembrete não fala delas.
+	bare := transformUserPrompt(lessonplan.TransformInput{Action: lessonplan.ActionRewrite, Section: lessonplan.SectionAll, Info: lessonplan.Info{Title: "X"}})
+	if strings.Contains(bare, "etapas do plano atual") || strings.Contains(bare, "atividades do plano atual") {
+		t.Errorf("lembrete com contagem de lista vazia:\n%s", bare)
+	}
+}

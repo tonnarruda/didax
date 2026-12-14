@@ -31,6 +31,7 @@ type Service struct {
 	handoffs ports.HandoffRepository
 	terms    TermSource
 	calendar ports.CalendarRepository
+	schools  SchoolSource
 	classes  ports.ClassRepository
 	catalog  SkillCatalog
 }

@@ -2,14 +2,83 @@ package plans
 
 import (
 	"context"
+	"encoding/base64"
 	"encoding/json"
 	"fmt"
 	"html"
+	"slices"
 	"strings"
 
 	"github.com/tonnarruda/didax/backend/internal/domain/lessonplan"
+	"github.com/tonnarruda/didax/backend/internal/domain/school"
+	"github.com/tonnarruda/didax/backend/internal/pkg/pdfdoc"
 	"github.com/tonnarruda/didax/backend/internal/ports"
 )
+
+// SchoolSource é o cadastro das escolas: a exportação identifica a escola do
+// plano no cabeçalho do documento.
+type SchoolSource interface {
+	FindSchool(ctx context.Context, id string) (*school.School, error)
+}
+
+// SetSchools liga o cadastro das escolas à exportação. Sem ele, o documento
+// sai sem a escola.
+func (s *Service) SetSchools(src SchoolSource) { s.schools = src }
+
+// exportHead é o que identifica o documento exportado além do próprio plano.
+type exportHead struct {
+	School  string   // nome da escola; vazio = não identificada
+	Classes []string // nomes das turmas do plano, na ordem do plano
+}
+
+// exportHeadFor busca a escola e as turmas do plano. Falha na leitura não
+// impede a exportação: o documento sai sem o que faltou e o erro vai para o
+// log.
+func (s *Service) exportHeadFor(ctx context.Context, p *lessonplan.Plan) exportHead {
+	var head exportHead
+	if p.TenantID == "" {
+		return head
+	}
+	if s.schools != nil {
+		sc, err := s.schools.FindSchool(ctx, p.TenantID)
+		if err != nil || sc == nil {
+			s.log.WarnContext(ctx, "exportação do plano sem a escola", "plan_id", p.ID, "tenant_id", p.TenantID, "err", err)
+		} else {
+			head.School = strings.TrimSpace(sc.Name)
+		}
+	}
+	head.Classes = s.exportClassNames(ctx, p)
+	return head
+}
+
+// exportClassNames troca os IDs das turmas do plano pelos nomes. Turma que
+// não se lê (apagada, banco fora) fica de fora: o código interno não vai para
+// o documento.
+func (s *Service) exportClassNames(ctx context.Context, p *lessonplan.Plan) []string {
+	if s.classes == nil {
+		return nil
+	}
+	var names []string
+	for _, id := range p.Info.ClassIDs {
+		c, err := s.classes.FindClassByID(ctx, p.TenantID, id)
+		if err != nil || c == nil {
+			s.log.WarnContext(ctx, "exportação do plano sem a turma", "plan_id", p.ID, "class_id", id, "err", err)
+			continue
+		}
+		if name := strings.TrimSpace(c.Name); name != "" && !slices.Contains(names, name) {
+			names = append(names, name)
+		}
+	}
+	return names
+}
+
+// classesLabel é o rótulo das turmas no quadro: singular com uma só.
+func (h exportHead) classesLabel() string {
+	if len(h.Classes) == 1 {
+		return "Turma"
+	}
+	return "Turmas"
+}
 
 // Export é o plano serializado num formato de saída — FR-30.
 type Export struct {
@@ -35,10 +104,11 @@ func (s *Service) Export(ctx context.Context, actor lessonplan.Actor, id string,
 		return nil, lessonplan.Conflict("plano na lixeira não pode ser exportado; restaure-o antes")
 	}
 
+	head := s.exportHeadFor(ctx, p)
 	var out Export
 	switch format {
 	case lessonplan.ExportJSON:
-		body, err := json.MarshalIndent(newExportDoc(p), "", "  ")
+		body, err := json.MarshalIndent(newExportDoc(p, head), "", "  ")
 		if err != nil {
 			return nil, lessonplan.Internal("falha ao serializar o plano", err)
 		}
@@ -47,16 +117,16 @@ func (s *Service) Export(ctx context.Context, actor lessonplan.Actor, id string,
 		out = Export{
 			Format:      format,
 			ContentType: "text/markdown; charset=utf-8",
-			Body:        []byte(renderMarkdown(p)),
+			Body:        []byte(renderMarkdown(p, head)),
 		}
 	case lessonplan.ExportHTML:
 		out = Export{
 			Format:      format,
 			ContentType: "text/html; charset=utf-8",
-			Body:        []byte(renderHTML(p)),
+			Body:        []byte(renderHTML(p, head)),
 		}
 	case lessonplan.ExportPDF:
-		body, err := renderPDF(p)
+		body, err := renderPDF(p, head)
 		if err != nil {
 			return nil, err
 		}
@@ -126,6 +196,7 @@ func slug(title string) string {
 
 type exportDoc struct {
 	ID       string        `json:"id"`
+	School   *exportSchool `json:"school,omitempty"`
 	Status   string        `json:"status"`
 	Origin   string        `json:"origin"`
 	Version  int           `json:"version"`
@@ -137,11 +208,16 @@ type exportDoc struct {
 	Wizard   *exportWizard `json:"wizard_input,omitempty"`
 }
 
+type exportSchool struct {
+	Name string `json:"name"`
+}
+
 type exportInfo struct {
 	Title           string   `json:"title"`
 	Subject         string   `json:"subject"`
 	Grade           string   `json:"grade"`
 	ClassIDs        []string `json:"class_ids"`
+	ClassNames      []string `json:"class_names"`
 	DurationMinutes int      `json:"duration_minutes"`
 }
 
@@ -193,7 +269,7 @@ type exportAttachment struct {
 	URL  string `json:"url,omitempty"`
 }
 
-func newExportDoc(p *lessonplan.Plan) exportDoc {
+func newExportDoc(p *lessonplan.Plan, head exportHead) exportDoc {
 	doc := exportDoc{
 		ID:      p.ID,
 		Status:  string(p.Status),
@@ -206,6 +282,7 @@ func newExportDoc(p *lessonplan.Plan) exportDoc {
 			Subject:         p.Info.Subject,
 			Grade:           p.Info.Grade,
 			ClassIDs:        orEmpty(p.Info.ClassIDs),
+			ClassNames:      orEmpty(head.Classes),
 			DurationMinutes: p.Info.DurationMinutes,
 		},
 		Content: exportContent{
@@ -223,6 +300,9 @@ func newExportDoc(p *lessonplan.Plan) exportDoc {
 			Annual:       newExportAnnual(p.Content.Annual),
 		},
 		Exported: p.UpdatedAt.Format("2006-01-02T15:04:05Z07:00"),
+	}
+	if head.School != "" {
+		doc.School = &exportSchool{Name: head.School}
 	}
 	if w := p.WizardInput; w != nil {
 		atts := make([]exportAttachment, 0, len(w.Attachments))
@@ -280,18 +360,17 @@ func toActivities(in []lessonplan.Activity) []exportActivity {
 
 // ---------------------------------------------------------------- Markdown ---
 
-func renderMarkdown(p *lessonplan.Plan) string {
+func renderMarkdown(p *lessonplan.Plan, head exportHead) string {
 	var b strings.Builder
 	c := p.Content
 
 	fmt.Fprintf(&b, "# %s\n\n", p.Info.Title)
 
 	b.WriteString("## Informações gerais\n\n")
+	mdField(&b, "Escola", head.School)
+	mdField(&b, head.classesLabel(), strings.Join(head.Classes, ", "))
 	mdField(&b, "Disciplina", p.Info.Subject)
 	mdField(&b, "Série", p.Info.Grade)
-	if len(p.Info.ClassIDs) > 0 {
-		mdField(&b, "Turmas", strings.Join(p.Info.ClassIDs, ", "))
-	}
 	if p.Info.DurationMinutes > 0 {
 		mdField(&b, "Tempo previsto", fmt.Sprintf("%d minutos", p.Info.DurationMinutes))
 	}
@@ -395,7 +474,7 @@ func mdRefs(b *strings.Builder, heading string, refs []lessonplan.BNCCRef) {
 
 // -------------------------------------------------------------------- HTML ---
 
-func renderHTML(p *lessonplan.Plan) string {
+func renderHTML(p *lessonplan.Plan, head exportHead) string {
 	var b strings.Builder
 	c := p.Content
 	esc := html.EscapeString
@@ -407,14 +486,14 @@ func renderHTML(p *lessonplan.Plan) string {
 	b.WriteString("<style>\n" + exportCSS + "</style>\n")
 	b.WriteString("</head>\n<body>\n<main>\n")
 
+	b.WriteString(`<img class="logo" alt="Didax" src="data:image/png;base64,` + logoBase64 + `">` + "\n")
 	fmt.Fprintf(&b, "<h1>%s</h1>\n", esc(p.Info.Title))
 
 	b.WriteString(`<section class="meta">` + "\n<dl>\n")
+	htmlField(&b, "Escola", head.School)
+	htmlField(&b, head.classesLabel(), strings.Join(head.Classes, ", "))
 	htmlField(&b, "Disciplina", p.Info.Subject)
 	htmlField(&b, "Série", p.Info.Grade)
-	if len(p.Info.ClassIDs) > 0 {
-		htmlField(&b, "Turmas", strings.Join(p.Info.ClassIDs, ", "))
-	}
 	if p.Info.DurationMinutes > 0 {
 		htmlField(&b, "Tempo previsto", fmt.Sprintf("%d minutos", p.Info.DurationMinutes))
 	}
@@ -568,6 +647,10 @@ func htmlInlineBreaks(text string) string {
 	return strings.Join(parts, "<br>\n")
 }
 
+// logoBase64 é o wordmark do Didax embutido no HTML exportado, que é baixado
+// sem servidor de assets.
+var logoBase64 = base64.StdEncoding.EncodeToString(pdfdoc.LogoPNG())
+
 // exportCSS mantém a identidade do Didax na exportação. Fica embutido para que o
 // arquivo seja autocontido — é entregue por download, sem servidor de assets.
 const exportCSS = `
@@ -576,6 +659,7 @@ const exportCSS = `
 body { margin:0; padding:40px 20px; background:#fff; color:#2e3552;
   font:16px/1.6 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif; }
 main { max-width:760px; margin:0 auto }
+.logo { display:block; height:28px; width:auto; margin:0 0 12px }
 h1 { color:var(--navy); font-size:30px; letter-spacing:-.02em; margin:0 0 24px;
   padding-bottom:16px; border-bottom:3px solid var(--violet) }
 h2 { color:var(--navy); font-size:19px; margin:32px 0 12px }

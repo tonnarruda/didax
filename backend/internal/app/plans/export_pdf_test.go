@@ -33,7 +33,7 @@ func pdfSamplePlan(stages int) *lessonplan.Plan {
 }
 
 func TestPDFDoPlanoDeAula(t *testing.T) {
-	d := buildPlanPDF(pdfSamplePlan(2))
+	d := buildPlanPDF(pdfSamplePlan(2), exportHead{})
 	text := strings.Join(d.Drawn(), "\n")
 	for _, want := range []string{
 		"Frações no cotidiano", "Disciplina: Matemática", "Tempo previsto: 50 minutos",
@@ -55,14 +55,14 @@ func TestPDFDoPlanoDeAula(t *testing.T) {
 		}
 		last = i
 	}
-	long := buildPlanPDF(pdfSamplePlan(20))
+	long := buildPlanPDF(pdfSamplePlan(20), exportHead{})
 	if long.Pages() < 3 || !strings.Contains(strings.Join(long.Drawn(), "\n"), "Observações") {
 		t.Fatalf("plano longo: %d páginas", long.Pages())
 	}
 	if dir := os.Getenv("PDF_SAMPLES"); dir != "" {
-		b, _ := buildPlanPDF(pdfSamplePlan(4)).Bytes()
+		b, _ := buildPlanPDF(pdfSamplePlan(4), exportHead{}).Bytes()
 		_ = os.WriteFile(dir+"/plano.pdf", b, 0o644)
-		b, _ = buildPlanPDF(pdfSampleAnnual()).Bytes()
+		b, _ = buildPlanPDF(pdfSampleAnnual(), exportHead{}).Bytes()
 		_ = os.WriteFile(dir+"/plano-anual.pdf", b, 0o644)
 	}
 }
@@ -78,10 +78,29 @@ func pdfSampleAnnual() *lessonplan.Plan {
 }
 
 func TestPDFDoPlanoAnual(t *testing.T) {
-	text := strings.Join(buildPlanPDF(pdfSampleAnnual()).Drawn(), "\n")
+	text := strings.Join(buildPlanPDF(pdfSampleAnnual(), exportHead{}).Drawn(), "\n")
 	for _, want := range []string{"1º bimestre", "Frações  ·  8 aulas", "• Metades", "Habilidades BNCC: EF05MA03", "Metodologia: Material concreto", "Avaliação do período", "• Prova bimestral"} {
 		if !strings.Contains(text, want) {
 			t.Fatalf("PDF anual sem %q\n%s", want, text)
 		}
+	}
+}
+
+func TestPDFIdentificaAEscola(t *testing.T) {
+	text := strings.Join(buildPlanPDF(pdfSamplePlan(1), exportHead{School: "Colégio Sol"}).Drawn(), "\n")
+	title, school, subject := strings.Index(text, "Frações no cotidiano"), strings.Index(text, "Escola: Colégio Sol"), strings.Index(text, "Disciplina: Matemática")
+	if school < title || school > subject {
+		t.Fatalf("PDF sem a escola no quadro, antes da disciplina\n%s", text)
+	}
+	if strings.Contains(strings.Join(buildPlanPDF(pdfSamplePlan(1), exportHead{}).Drawn(), "\n"), "Colégio") {
+		t.Fatal("PDF sem escola desenhou uma escola")
+	}
+}
+
+func TestPDFMostraATurmaDepoisDaEscola(t *testing.T) {
+	text := strings.Join(buildPlanPDF(pdfSamplePlan(1), exportHead{School: "Colégio Sol", Classes: []string{"5º A", "5º B"}}).Drawn(), "\n")
+	school, class, subject := strings.Index(text, "Escola: Colégio Sol"), strings.Index(text, "Turmas: 5º A, 5º B"), strings.Index(text, "Disciplina:")
+	if school < 0 || class < school || class > subject {
+		t.Fatalf("PDF sem as turmas entre escola e disciplina\n%s", text)
 	}
 }

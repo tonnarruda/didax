@@ -250,6 +250,18 @@ func (f *Fake) Transform(ctx context.Context, in lessonplan.TransformInput) (les
 			Description:     "Trabalho colaborativo com papéis definidos.",
 			DurationMinutes: 25,
 		})
+	case lessonplan.ActionShorten, lessonplan.ActionLengthen:
+		// Como o modelo real: muda a carga horária pelas etapas (30% a menos
+		// ou 50% a mais) e marca a seção alvo.
+		for i := range out.Stages {
+			d := out.Stages[i].DurationMinutes
+			if in.Action == lessonplan.ActionShorten {
+				out.Stages[i].DurationMinutes = max(d*7/10, 1)
+			} else {
+				out.Stages[i].DurationMinutes = d + max(d/2, 1)
+			}
+		}
+		applyMarker(&out, in.Section, marker)
 	default:
 		// Ações de reescrita: marcam a seção alvo para que o teste veja a mudança.
 		applyMarker(&out, in.Section, marker)

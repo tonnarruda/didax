@@ -178,7 +178,25 @@ func transformUserPrompt(in lessonplan.TransformInput) string {
 	writeText(&plan, "Tarefa de casa", c.Homework)
 	writeText(&plan, "Observações", c.Notes)
 
-	return head.String() + "\n" + quoteUser("plano_atual", strings.TrimSpace(plan.String()))
+	return head.String() + "\n" + quoteUser("plano_atual", strings.TrimSpace(plan.String())) + "\n\n" + completenessReminder(c)
+}
+
+// completenessReminder fecha o pedido de revisão lembrando o que o modelo
+// esquecia na rodada real de 2026-12-14: devolvia a lista de etapas ou de
+// atividades vazia (com o conteúdo jogado na metodologia) e escrevia
+// comentários sobre o plano nos campos vazios.
+func completenessReminder(c lessonplan.Content) string {
+	var b strings.Builder
+	b.WriteString("Ao emitir, devolva o plano completo:\n")
+	if n := len(c.Stages); n > 0 {
+		fmt.Fprintf(&b, "- as %d etapas do plano atual em \"stages\", alteradas ou não, mais as que a alteração criar; nunca devolva \"stages\" vazio nem ponha etapas dentro de outro campo;\n", n)
+	}
+	if n := len(c.Activities); n > 0 {
+		fmt.Fprintf(&b, "- as %d atividades do plano atual em \"activities\", alteradas ou não, mais as que a alteração criar;\n", n)
+	}
+	b.WriteString("- campo vazio no plano atual volta vazio, a menos que a alteração peça para preenchê-lo;\n")
+	b.WriteString("- nenhum campo traz comentário sobre a revisão: o que você decidiu vai só em \"summary\".")
+	return b.String()
 }
 
 func quoteUser(tag, content string) string {

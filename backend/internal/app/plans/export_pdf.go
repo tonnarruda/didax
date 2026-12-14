@@ -9,8 +9,8 @@ import (
 )
 
 // renderPDF monta o plano em PDF com as mesmas seções e a mesma ordem do HTML.
-func renderPDF(p *lessonplan.Plan) ([]byte, error) {
-	out, err := buildPlanPDF(p).Bytes()
+func renderPDF(p *lessonplan.Plan, head exportHead) ([]byte, error) {
+	out, err := buildPlanPDF(p, head).Bytes()
 	if err != nil {
 		return nil, lessonplan.Internal("falha ao gerar o PDF do plano", err)
 	}
@@ -23,10 +23,12 @@ var (
 	pdfViolet = pdfdoc.Ptr(pdfdoc.Violet)
 )
 
-func buildPlanPDF(p *lessonplan.Plan) *pdfdoc.Doc {
+func buildPlanPDF(p *lessonplan.Plan, head exportHead) *pdfdoc.Doc {
 	d := pdfdoc.New(pdfdoc.Options{Title: p.Info.Title})
 	c := p.Content
 
+	// Timbre: o logo do Didax acima do título.
+	d.Logo(7, 3)
 	d.Add(pdfdoc.Block{Items: []pdfdoc.Item{
 		pdfdoc.Para{Text: p.Info.Title, Size: 20, Style: pdfdoc.Bold, Color: pdfNavy, LineSpacing: 1.25},
 		pdfdoc.Rule{Color: pdfdoc.Violet, Thickness: 1, Before: 3, After: 5},
@@ -38,11 +40,10 @@ func buildPlanPDF(p *lessonplan.Plan) *pdfdoc.Doc {
 			meta = append(meta, pdfdoc.Para{Text: label + ": " + value, Size: 10})
 		}
 	}
+	field("Escola", head.School)
+	field(head.classesLabel(), strings.Join(head.Classes, ", "))
 	field("Disciplina", p.Info.Subject)
 	field("Série", p.Info.Grade)
-	if len(p.Info.ClassIDs) > 0 {
-		field("Turmas", strings.Join(p.Info.ClassIDs, ", "))
-	}
 	if p.Info.DurationMinutes > 0 {
 		field("Tempo previsto", fmt.Sprintf("%d minutos", p.Info.DurationMinutes))
 	}

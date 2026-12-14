@@ -46,19 +46,15 @@ func (s *Service) CreateAdaptation(ctx context.Context, actor lessonplan.Actor, 
 	if err := req.Validate(); err != nil {
 		return nil, false, err
 	}
-	out, err := s.ai.Transform(ctx, req)
+	rev, err := s.revise(ctx, req, lessonplan.KindLesson)
 	if err != nil {
-		return nil, false, wrapAIError(err)
+		return nil, false, err
 	}
-	removed := s.checkBNCC(&out.Content)
-	lessonplan.FitStageDurations(out.Content.Stages, src.Info.DurationMinutes)
-	if err := out.Validate(); err != nil {
-		return nil, false, lessonplan.AIInvalidOutput(aiValidationMessage(err), err)
-	}
+	removed := rev.removed
 
 	info := src.Info.Clone()
 	info.Title = src.Info.Title + " (" + lessonplan.AdaptationLabel(action) + ")"
-	p, err := lessonplan.NewPlan(s.ids.NewUUID(), actor, lessonplan.OriginAI, info, out.Content, s.clock.Now())
+	p, err := lessonplan.NewPlan(s.ids.NewUUID(), actor, lessonplan.OriginAI, info, rev.content, s.clock.Now())
 	if err != nil {
 		return nil, false, lessonplan.AIInvalidOutput(aiValidationMessage(err), err)
 	}

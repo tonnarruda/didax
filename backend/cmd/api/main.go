@@ -350,6 +350,7 @@ func runWithContext(rootCtx context.Context) error {
 	if !ok {
 		return fmt.Errorf("repositório sem suporte a escolas")
 	}
+	svc.SetSchools(schoolRepo) // exportação do plano identifica a escola
 	// Letramento por professor: a escola escolhe quem tem o módulo.
 	letramentoSvc := appletramento.New(schoolRepo, userDir, classRepo, clock)
 	if historySvc != nil {
