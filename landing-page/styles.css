@@ -642,9 +642,6 @@ details p {
 
 /* ---------- Planos ----------
    Mesmos níveis da página Módulos do backoffice, sem preço. */
-.plans-lead {
-  max-width: 720px;
-}
 .plans {
   display: grid;
   grid-template-columns: repeat(3, 1fr);
