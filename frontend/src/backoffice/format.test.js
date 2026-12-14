@@ -382,18 +382,18 @@ test('módulos: Core, Gestão e Letramento, sem preço; nível exato e filtro da
     'Frequência e chamada',
     'Boletim e fechamento de bimestre',
   ])
-  // Letramento é módulo adicional: não herda nem é herdado. Só a fluência existe; o resto está em desenvolvimento.
+  // Letramento é módulo adicional: não herda nem é herdado.
   assert.equal(cards[2].addon, true)
   assert.equal(cards[2].intro, 'Combina com Core ou Gestão:')
   assert.deepEqual(cards[2].features.map((f) => f.label), [
-    'Avaliação de fluência leitora',
-    'Compreensão e interpretação textual',
-    'Produção textual e redação com IA',
-    'Correção inteligente de redações',
+    'Produção textual com correção por IA',
+    'Redação ENEM pelas cinco competências',
+    'Fluência leitora com perfis de leitor',
+    'Intervenções de leitura e escrita',
     'Evolução em leitura e escrita',
   ])
-  assert.deepEqual(cards[2].features.map((f) => f.soon), [false, true, true, true, true])
-  assert.ok(cards.slice(0, 2).every((c) => !c.addon && c.features.every((f) => !f.soon && f.label !== 'Avaliação de fluência leitora')))
+  assert.ok(cards.every((c) => c.features.every((f) => !f.soon)))
+  assert.ok(cards.slice(0, 2).every((c) => !c.addon && c.features.every((f) => f.label !== 'Fluência leitora com perfis de leitor')))
 
   assert.equal(planOf(['gestao']).level?.id, 'gestao')
   assert.equal(planOf([]).level?.id, 'core')

@@ -109,7 +109,7 @@ test('campos opcionais podem faltar; obrigatórios não', async () => {
   stubFetch(sheetOK);
   const res = makeRes();
   await handler(makeReq(validBody({ mensagem: undefined })), res);
-  assert.equal(res.statusCode, 200, 'sem cargo, cidade, alunos e mensagem passa');
+  assert.equal(res.statusCode, 200, 'sem cargo, cidade, professores e mensagem passa');
 
   const res2 = makeRes();
   await handler(makeReq(validBody({ escola: '  ' })), res2);
@@ -142,6 +142,13 @@ test('recusa origem estranha e WhatsApp inválido, sem chamar a planilha', async
   await handler(makeReq(validBody({ whatsapp: '1234' })), r3);
   assert.equal(r3.statusCode, 422);
   assert.equal(calls.length, 0);
+});
+
+test('faixa de professores passa para a planilha; faixa_alunos da página antiga também', () => {
+  const { lead } = handler.buildLead(validBody({ faixa_professores: '41 a 100', faixa_alunos: 'Até 200' }));
+  assert.equal(lead.faixa_professores, '41 a 100');
+  assert.equal(lead.faixa_alunos, 'Até 200');
+  assert.equal(handler.buildLead(validBody({ faixa_professores: 'x'.repeat(80) })).lead.faixa_professores.length, 40);
 });
 
 test('tipo desconhecido vira contato; honeypot finge sucesso e descarta', async () => {

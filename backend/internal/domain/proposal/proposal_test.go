@@ -111,7 +111,7 @@ func TestFeaturesFollowLadder(t *testing.T) {
 	if len(gestao) != base+7 || gestao[len(gestao)-1] != "Boletim e fechamento de bimestre" {
 		t.Fatalf("gestão: %v", gestao)
 	}
-	if f := Features(school.PackageCore, true); f[len(f)-1] != "Avaliação de fluência leitora" {
+	if f := Features(school.PackageCore, true); f[len(f)-1] != "Evolução em leitura e escrita" {
 		t.Fatalf("letramento: %v", f)
 	}
 }

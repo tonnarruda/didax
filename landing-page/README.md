@@ -25,8 +25,19 @@ variável `LEADS_SHEET_URL` do Vercel; o e-mail do aviso, na propriedade `NOTIFY
 Sem `LEADS_SHEET_URL`, a função responde 503 e o formulário avisa que o envio não está ativo.
 Instalação do Apps Script: instruções no topo de `leads-apps-script.gs`.
 
-Obrigatórios: nome, escola, e-mail, WhatsApp e consentimento. Cargo, cidade, nº de alunos e
-mensagem são opcionais.
+Obrigatórios: nome, escola, e-mail e WhatsApp. Cargo, cidade, nº de professores e mensagem são
+opcionais. O preço é por professor, por isso a faixa é de professores (`faixa_professores`); a
+coluna antiga `faixa_alunos` continua na planilha para os leads anteriores.
+
+**Ao mudar o `leads-apps-script.gs`, publique uma nova versão** (Gerenciar implantações → lápis →
+Nova versão). Sem isso o script antigo continua rodando e descarta os campos novos.
+
+## Planos na página
+
+A seção Planos mostra Core, Gestão e Letramento sem preço. O texto é o mesmo de
+`backend/internal/domain/proposal/catalog.go` (PDF da proposta) e de
+`frontend/src/backoffice/format.js` (página Módulos): ao mudar um, mude os outros. Recurso do
+Gestão ou do Letramento não entra nas seções gerais da página.
 
 A função só aceita envio vindo da própria landing (cabeçalho `Origin`) e limita 5 envios por IP a
 cada 10 minutos. O padrão é `https://didax-edu.vercel.app`; para domínio próprio ou URL de preview

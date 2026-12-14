@@ -957,13 +957,13 @@ export const MODULE_FEATURES = {
     'Frequência e chamada',
     'Boletim e fechamento de bimestre',
   ],
-  // Letramento: só a fluência existe hoje; o resto está em desenvolvimento.
+  // Letramento (SPEC-023, fases 1 a 4). Mesmo texto da landing (landing-page/index.html).
   fluencia: [
-    'Avaliação de fluência leitora',
-    { label: 'Compreensão e interpretação textual', soon: true },
-    { label: 'Produção textual e redação com IA', soon: true },
-    { label: 'Correção inteligente de redações', soon: true },
-    { label: 'Evolução em leitura e escrita', soon: true },
+    'Produção textual com correção por IA',
+    'Redação ENEM pelas cinco competências',
+    'Fluência leitora com perfis de leitor',
+    'Intervenções de leitura e escrita',
+    'Evolução em leitura e escrita',
   ],
 }
 
