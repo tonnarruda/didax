@@ -77,7 +77,8 @@ export default function CorrectionsPage() {
     else next.delete(key)
     setParams(next, { replace: true })
   }
-  const [sheetsOpen, setSheetsOpen] = useState(false)
+  // ?fotografar=1: o atalho "Corrigir por foto" do app abre o envio de folhas direto.
+  const [sheetsOpen, setSheetsOpen] = useState(() => params.get('fotografar') === '1')
   const [selected, setSelected] = useState(null)
   const [feedback, setFeedback] = useState(null)
   const [importOpen, setImportOpen] = useState(false)

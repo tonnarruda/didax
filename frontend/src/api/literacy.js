@@ -1,4 +1,4 @@
-import { ApiError, ErrorCode, apiURL, authFetch, identityHeaders, request } from './client.js'
+import { ApiError, ErrorCode, apiURL, authFetch, identityHeaders, request, FETCH_CREDENTIALS } from './client.js'
 
 // Letramento · Produção Textual (SPEC-023). Rotas sob /v1/literacy.
 const base = '/literacy'
@@ -51,7 +51,7 @@ export function leaveSubmissionOnUnload(id, content, expectedVersion) {
     fetch(url, {
       method: 'POST',
       keepalive: true,
-      credentials: 'include',
+      credentials: FETCH_CREDENTIALS,
       headers: { 'Content-Type': 'application/json', ...identityHeaders() },
       body: JSON.stringify({ content, expected_version: expectedVersion }),
     })
@@ -101,7 +101,7 @@ export async function uploadHandwriting(id, files) {
   const url = new URL(apiURL(`${subs}/${enc(id)}/upload`), window.location.origin)
   let response
   try {
-    response = await authFetch(url, { method: 'POST', headers: { ...identityHeaders() }, credentials: 'include', body: form })
+    response = await authFetch(url, { method: 'POST', headers: { ...identityHeaders() }, credentials: FETCH_CREDENTIALS, body: form })
   } catch {
     throw new ApiError({ code: ErrorCode.offline, message: 'falha de rede', retryable: true, status: 0 })
   }
@@ -112,7 +112,7 @@ export async function uploadHandwriting(id, files) {
 /** URL local (blob:) de uma página do manuscrito, para mostrar na tela. */
 export async function handwritingPageURL(id, n) {
   const url = new URL(apiURL(`${subs}/${enc(id)}/files/${n}`), window.location.origin)
-  const response = await authFetch(url, { headers: { ...identityHeaders() }, credentials: 'include' })
+  const response = await authFetch(url, { headers: { ...identityHeaders() }, credentials: FETCH_CREDENTIALS })
   if (!response.ok) throw await errorFrom(response)
   return URL.createObjectURL(await response.blob())
 }
@@ -159,7 +159,7 @@ export async function uploadReadingAudio(id, part, blob, seconds) {
   const url = new URL(apiURL(`${reading}/attempts/${enc(id)}/audio`), window.location.origin)
   let response
   try {
-    response = await authFetch(url, { method: 'POST', headers: { ...identityHeaders() }, credentials: 'include', body: form })
+    response = await authFetch(url, { method: 'POST', headers: { ...identityHeaders() }, credentials: FETCH_CREDENTIALS, body: form })
   } catch {
     throw new ApiError({ code: ErrorCode.offline, message: 'falha de rede', retryable: true, status: 0 })
   }
@@ -170,7 +170,7 @@ export async function uploadReadingAudio(id, part, blob, seconds) {
 /** URL local (blob:) da gravação de uma parte. */
 export async function readingAudioURL(id, part) {
   const url = new URL(apiURL(`${reading}/attempts/${enc(id)}/audio/${enc(part)}`), window.location.origin)
-  const response = await authFetch(url, { headers: { ...identityHeaders() }, credentials: 'include' })
+  const response = await authFetch(url, { headers: { ...identityHeaders() }, credentials: FETCH_CREDENTIALS })
   if (!response.ok) throw await errorFrom(response)
   return URL.createObjectURL(await response.blob())
 }

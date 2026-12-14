@@ -30,6 +30,7 @@ import './PlansListPage.css'
 import './AssessmentsListPage.css'
 import './QuestionsListPage.css'
 import { useCreditCheck } from '../hooks/useAICredits.jsx'
+import { APP_TARGET } from '../lib/native/platform.js'
 import { useConfirm } from '../components/Confirm.jsx'
 
 /**
@@ -73,6 +74,7 @@ export default function QuestionsListPage() {
   }
   const setParam = (key) => (value) => update((p) => (value ? p.set(key, value) : p.delete(key)))
 
+  const [openQuestion, setOpenQuestion] = useState(null)
   const [editing, setEditing] = useState(null)
   const [generating, setGenerating] = useState(false)
   const [generateForm, setGenerateForm] = useState(() => blankGenerateForm())
@@ -285,7 +287,7 @@ export default function QuestionsListPage() {
               // Banco por disciplina: a questão de um colega aparece com o
               // autor e sem editar, excluir ou revisar sugestões.
               const mine = isMine(item)
-              return (
+              const card = (
                 <QuestionCard
                   key={item.id}
                   question={item}
@@ -302,6 +304,24 @@ export default function QuestionsListPage() {
                   }) : undefined}
                   onRemove={mine ? () => remove(item) : undefined}
                 />
+              )
+              if (!APP_TARGET) return card
+              // App do professor: lista compacta; um toque abre a questão inteira.
+              const open = openQuestion === item.id
+              return (
+                <div
+                  key={item.id}
+                  className={`mapp-qitem${open ? ' is-open' : ''}`}
+                  onClick={(e) => {
+                    if (e.target.closest('button, a, input, label, summary')) return
+                    setOpenQuestion(open ? null : item.id)
+                  }}
+                >
+                  {card}
+                  <button type="button" className="mapp-qitem__toggle" aria-expanded={open} onClick={() => setOpenQuestion(open ? null : item.id)}>
+                    {open ? 'Recolher' : 'Ver alternativas e gabarito'}
+                  </button>
+                </div>
               )
             })}
           </div>

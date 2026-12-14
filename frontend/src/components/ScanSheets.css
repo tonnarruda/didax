@@ -260,3 +260,18 @@
     max-height: none;
   }
 }
+
+/* App do professor: botões da câmera no lugar da área de arrastar. */
+.scan-sheets__camera {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2, 8px);
+  align-items: center;
+}
+.scan-sheets__camera .btn {
+  flex: 1 1 160px;
+  min-height: 48px;
+}
+.scan-sheets__camera .module-list__meta {
+  flex-basis: 100%;
+}

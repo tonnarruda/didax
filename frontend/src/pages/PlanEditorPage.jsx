@@ -78,6 +78,7 @@ import AICost from '../components/AICost.jsx'
 import { useConfirm } from '../components/Confirm.jsx'
 import { TabPanel, Tabs } from '../components/Tabs.jsx'
 import { isAwaitingReview, planStatus } from '../lib/planStatus.js'
+import { APP_TARGET } from '../lib/native/platform.js'
 
 /** Ações de IA do PRD §10. */
 const AI_ACTIONS = [
@@ -688,7 +689,7 @@ export default function PlanEditorPage() {
               },
               {
                 label: 'Salvar agora',
-                hidden: readOnly,
+                hidden: readOnly || APP_TARGET,
                 disabled: conflict || saving,
                 onSelect: () => void save({ manual: true }),
               },
@@ -702,14 +703,17 @@ export default function PlanEditorPage() {
               },
               {
                 label: 'Exportar Markdown',
+                hidden: APP_TARGET,
                 onSelect: guarded('Não foi possível exportar o plano.', () => exportPlan(id, 'markdown')),
               },
               {
                 label: 'Exportar HTML',
+                hidden: APP_TARGET,
                 onSelect: guarded('Não foi possível exportar o plano.', () => exportPlan(id, 'html')),
               },
               {
                 label: 'Exportar JSON',
+                hidden: APP_TARGET,
                 onSelect: guarded('Não foi possível exportar o plano.', () => exportPlan(id, 'json')),
               },
               {

@@ -1,7 +1,11 @@
-import { useRef, useState } from 'react'
+import { lazy, Suspense, useRef, useState } from 'react'
 
 import * as scans from '../api/scans.js'
 import { ACCEPT } from '../lib/scanSheets.js'
+import { isNativeApp } from '../lib/native/platform.js'
+import { pickSheetPhotos, takeSheetPhoto } from '../lib/native/camera.js'
+// Câmera em rajada: só o app a carrega (a web nunca baixa este código).
+const BurstCamera = lazy(() => import('../app/BurstCamera.jsx'))
 import { Field, Modal, Spinner } from './ui.jsx'
 import './ScanSheets.css'
 
@@ -22,6 +26,18 @@ export default function ScanSheetsModal({ assessments = [], initialAssessmentId 
   const add = (list) => {
     const next = Array.from(list || []).map((file) => ({ key: `${file.name}-${file.size}-${file.lastModified}-${Math.random()}`, file, state: 'waiting', message: '' }))
     setFiles((current) => [...current, ...next])
+  }
+  // App: câmera e galeria nativas. Cada toque em "Fotografar" é uma folha.
+  const native = isNativeApp()
+  const [burst, setBurst] = useState(false)
+  const shoot = async (fn) => {
+    setError(null)
+    try {
+      const got = await fn()
+      add(Array.isArray(got) ? got : got ? [got] : [])
+    } catch (err) {
+      setError(err?.message || 'Não foi possível abrir a câmera.')
+    }
   }
   const setRow = (key, patch) => setFiles((current) => current.map((row) => (row.key === key ? { ...row, ...patch } : row)))
 
@@ -81,11 +97,28 @@ export default function ScanSheetsModal({ assessments = [], initialAssessmentId 
             {eligible.map((a) => <option key={a.id} value={a.id}>{a.title}</option>)}
           </select>
         </Field>
-        <label className={`scan-sheets__drop${busy ? ' is-disabled' : ''}`}>
-          <input type="file" accept={ACCEPT} multiple disabled={busy} onChange={(e) => { add(e.target.files); e.target.value = '' }} />
-          <strong>Arraste as fotos ou o PDF do scanner</strong>
-          <span>Uma folha por foto, inteira e com os 4 quadrados pretos aparecendo. A ordem não importa: o QR diz de quem é cada folha.</span>
-        </label>
+        {native ? (
+          <div className="scan-sheets__camera">
+            <button type="button" className="btn btn--primary" disabled={busy} onClick={() => setBurst(true)}>
+              Fotografar folhas
+            </button>
+            <button type="button" className="btn btn--secondary" disabled={busy} onClick={() => shoot(takeSheetPhoto)}>
+              Uma foto só
+            </button>
+            <button type="button" className="btn btn--secondary" disabled={busy} onClick={() => shoot(pickSheetPhotos)}>
+              Escolher da galeria
+            </button>
+            <span className="module-list__meta">
+              Em "Fotografar folhas" a câmera fica aberta: uma folha por clique, inteira e com os 4 quadrados pretos aparecendo. A ordem não importa: o QR diz de quem é cada folha.
+            </span>
+          </div>
+        ) : (
+          <label className={`scan-sheets__drop${busy ? ' is-disabled' : ''}`}>
+            <input type="file" accept={ACCEPT} multiple disabled={busy} onChange={(e) => { add(e.target.files); e.target.value = '' }} />
+            <strong>Arraste as fotos ou o PDF do scanner</strong>
+            <span>Uma folha por foto, inteira e com os 4 quadrados pretos aparecendo. A ordem não importa: o QR diz de quem é cada folha.</span>
+          </label>
+        )}
         {total > 0 && (
           <ul className="scan-sheets__files" aria-live="polite">
             {files.map((row) => (
@@ -103,6 +136,17 @@ export default function ScanSheetsModal({ assessments = [], initialAssessmentId 
         )}
         <p className="module-list__meta">Leitura automática, sem custo de crédito de IA. Questões com marcação duvidosa ficam para você decidir.</p>
       </div>
+      {burst && (
+        <Suspense fallback={null}>
+          <BurstCamera
+            onCancel={() => setBurst(false)}
+            onDone={(list) => {
+              setBurst(false)
+              add(list)
+            }}
+          />
+        </Suspense>
+      )}
     </Modal>
   )
 }

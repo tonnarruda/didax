@@ -53,6 +53,9 @@ type Config struct {
 	TrustedProxies string
 	// AppBaseURL é a URL pública do app, usada nos links de convite.
 	AppBaseURL string
+	// AppOrigins são as origens do app nativo liberadas no CORS (APP_ORIGINS,
+	// separadas por vírgula). Vazio usa as do Capacitor; "-" desliga.
+	AppOrigins string
 
 	AIProvider      string
 	AnthropicAPIKey string
@@ -119,6 +122,7 @@ func Load() (Config, error) {
 		SeedDemo:                envBool("AUTH_SEED_DEMO", !IsProduction()),
 		TrustedProxies:          env("TRUSTED_PROXIES", ""),
 		AppBaseURL:              env("APP_BASE_URL", ""),
+		AppOrigins:              env("APP_ORIGINS", ""),
 		AIProvider:              env("AI_PROVIDER", AIClaude),
 		AnthropicAPIKey:         firstNonEmpty(env("ANTHROPIC_API_KEY", ""), env("CLAUDE_API_KEY", "")),
 		AIModel:                 env("AI_MODEL", "claude-sonnet-5"),

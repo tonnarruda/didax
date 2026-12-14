@@ -5,6 +5,7 @@ node_modules/
 dist/
 build/
 frontend/dist/
+frontend/dist-app/
 
 # Go
 bin/
@@ -47,3 +48,4 @@ e2e/blob-report/
 
 .playwright-mcp/
 tmp/
+frontend/.capacitor.config.json.dev-backup

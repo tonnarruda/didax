@@ -1,4 +1,4 @@
-import { apiURL, authFetch, identityHeaders, request } from './client.js'
+import { apiURL, authFetch, identityHeaders, request, FETCH_CREDENTIALS } from './client.js'
 import { postWithProgress } from './stream.js'
 
 const base = '/assessments'
@@ -57,7 +57,7 @@ function exportQuery(format, options = {}) {
 export async function exportAssessment(id, format, options = {}) {
   const response = await authFetch(
     `${apiURL(`${base}/${encodeURIComponent(id)}/export`)}?${exportQuery(format, options)}`,
-    { headers: identityHeaders(), credentials: 'include' },
+    { headers: identityHeaders(), credentials: FETCH_CREDENTIALS },
   )
   if (!response.ok) {
     const payload = await response.json().catch(() => null)

@@ -1,5 +1,5 @@
 import { importInBatches } from '../lib/scanBatches.js'
-import { ApiError, ErrorCode, apiURL, authFetch, identityHeaders, request } from './client.js'
+import { ApiError, ErrorCode, apiURL, authFetch, identityHeaders, request, FETCH_CREDENTIALS } from './client.js'
 
 const base = '/corrections'
 
@@ -79,7 +79,7 @@ async function importScanBatch(payload, signal) {
     response = await authFetch(url, {
       method: 'POST',
       headers: { ...identityHeaders() },
-      credentials: 'include',
+      credentials: FETCH_CREDENTIALS,
       body: form,
       signal,
     })
@@ -121,7 +121,7 @@ export function attachmentURL(submissionId, index) {
 export async function openAttachment(submissionId, index) {
   const response = await authFetch(attachmentURL(submissionId, index), {
     headers: identityHeaders(),
-    credentials: 'include',
+    credentials: FETCH_CREDENTIALS,
   })
   if (!response.ok) {
     throw new Error(`HTTP ${response.status}`)

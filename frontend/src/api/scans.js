@@ -1,4 +1,4 @@
-import { ApiError, ErrorCode, apiURL, authFetch, identityHeaders, request } from './client.js'
+import { ApiError, ErrorCode, apiURL, authFetch, identityHeaders, request, FETCH_CREDENTIALS } from './client.js'
 
 // Folha de respostas com QR (SPEC-021).
 
@@ -40,7 +40,7 @@ export async function uploadFile(batchId, file, signal) {
     response = await authFetch(new URL(apiURL(`${batch(batchId)}/files`), window.location.origin), {
       method: 'POST',
       headers: { ...identityHeaders() },
-      credentials: 'include',
+      credentials: FETCH_CREDENTIALS,
       body: form,
       signal,
     })
@@ -76,7 +76,7 @@ export async function uploadFile(batchId, file, signal) {
 export async function pageImageURL(pageId, signal) {
   const response = await authFetch(apiURL(`${page(pageId)}/image`), {
     headers: identityHeaders(),
-    credentials: 'include',
+    credentials: FETCH_CREDENTIALS,
     signal,
   })
   if (!response.ok) throw new Error(`HTTP ${response.status}`)

@@ -12,6 +12,7 @@ import (
 	"net/http"
 	"os"
 	"os/signal"
+	"strings"
 	"syscall"
 	"time"
 
@@ -643,6 +644,14 @@ func runWithContext(rootCtx context.Context) error {
 	}
 	apiHandler.SetTrustedProxies(proxies)
 	apiHandler.SetAppBaseURL(cfg.AppBaseURL)
+	switch strings.TrimSpace(cfg.AppOrigins) {
+	case "":
+		// Padrão: as origens do Capacitor (httpapi.DefaultAppOrigins).
+	case "-":
+		apiHandler.WithAppOrigins(nil)
+	default:
+		apiHandler.WithAppOrigins(strings.Split(cfg.AppOrigins, ","))
+	}
 
 	server := &http.Server{
 		Addr:    fmt.Sprintf(":%d", cfg.Port),

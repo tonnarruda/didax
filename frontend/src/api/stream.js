@@ -4,7 +4,7 @@
  * começar, continua vindo como JSON comum com o status certo.
  */
 
-import { ApiError, ErrorCode, apiURL, authFetch, identityHeaders } from './client.js'
+import { ApiError, ErrorCode, apiURL, authFetch, identityHeaders, FETCH_CREDENTIALS } from './client.js'
 import { settleStream } from './idempotency.js'
 
 export function apiErrorFrom(envelope, status) {
@@ -65,7 +65,7 @@ export async function postWithProgress(path, body, { signal, onProgress, resultE
     response = await authFetch(url, {
       method: 'POST',
       headers: { ...identityHeaders(), 'Content-Type': 'application/json' },
-      credentials: 'include',
+      credentials: FETCH_CREDENTIALS,
       body: JSON.stringify(body),
       signal,
     })
