@@ -70,4 +70,14 @@ describe('examScope', () => {
     const r = examScope([], { subject: '', grade: '1º ano' }, ALL)
     assert.deepEqual(r, { subjects: SUBJECTS, grades: GRADES, classes: [], restricted: false })
   })
+
+  it('plano de aula: Português no 1º ano e Matemática no 2º ano não cruzam as séries', () => {
+    const own = [
+      { id: 'p1', name: 'Port 1º A', subject: 'Língua Portuguesa', grade: '1º ano' },
+      { id: 'm2', name: 'Mat 2º A', subject: 'Matemática', grade: '2º ano' },
+    ]
+    const all = { subjects: ['Língua Portuguesa', 'Matemática'], grades: ['1º ano', '2º ano', '3º ano'] }
+    assert.deepEqual(examScope(own, { subject: 'Língua Portuguesa' }, all).grades, ['1º ano'])
+    assert.deepEqual(examScope(own, { subject: 'Matemática' }, all).grades, ['2º ano'])
+  })
 })

@@ -5,7 +5,7 @@ import { useNavigate } from 'react-router-dom'
 import { listClasses } from '../api/classes.js'
 import { clarifyPlan, generatePlan, searchBNCCSkills } from '../api/lessonPlans.js'
 import { ALL_GRADES, gradesForStage, stageOfGrade, stagesFor } from '../lib/schoolStage.js'
-import { teacherOptions } from '../lib/teacherOptions.js'
+import { examScope } from '../lib/teacherOptions.js'
 import { Banner, Spinner } from './ui.jsx'
 import Tuco from './Tuco.jsx'
 import {
@@ -342,35 +342,46 @@ export default function WizardModal() {
   const [genActive, setGenActive] = useState(false)
   const bnccRef = useRef(null)
   const genAbort = useRef(null)
-  // Séries e disciplinas das turmas do professor. null = carregando; os
-  // selects ficam travados até lá.
-  const [gradeOptions, setGradeOptions] = useState(null)
-  const [subjectOptions, setSubjectOptions] = useState(null)
+  // Turmas do professor. classesState: loading → selects travados; error →
+  // sem como restringir, segue com as listas completas.
   const [classes, setClasses] = useState([])
+  const [classesState, setClassesState] = useState('loading')
 
   useEffect(() => {
     const ctrl = new AbortController()
     listClasses(ctrl.signal)
       .then((res) => {
-        const rows = bySubject(Array.isArray(res?.items) ? res.items : [])
-        setClasses(rows)
-        setGradeOptions(teacherOptions(rows, 'grade', GRADES).options)
-        setSubjectOptions(teacherOptions(rows, 'subject', SUBJECTS).options)
+        setClasses(bySubject(Array.isArray(res?.items) ? res.items : []))
+        setClassesState('ok')
       })
       .catch((err) => {
         if (err?.name === 'AbortError') return
-        // Sem as turmas, não dá para restringir: segue com as listas completas.
-        setGradeOptions(GRADES)
-        setSubjectOptions(SUBJECTS)
+        setClassesState('error')
       })
     return () => ctrl.abort()
   }, [])
 
-  // Os valores padrão do formulário podem não ser de nenhuma turma do professor.
+  // Disciplinas do professor e, para a disciplina escolhida, só as séries em
+  // que ele a leciona (Português no 1º ano + Matemática no 2º ano não vira
+  // Português no 2º ano). null = carregando.
+  const { gradeOptions, subjectOptions } = useMemo(() => {
+    if (classesState === 'loading') return { gradeOptions: null, subjectOptions: null }
+    if (classesState === 'error') return { gradeOptions: GRADES, subjectOptions: SUBJECTS }
+    const scope = examScope(classes, { subject: form.subject, grade: form.grade }, { subjects: SUBJECTS, grades: GRADES })
+    return { gradeOptions: scope.grades, subjectOptions: scope.subjects }
+  }, [classes, classesState, form.subject]) // eslint-disable-line react-hooks/exhaustive-deps
+
+  // Os valores padrão do formulário (ou a série da disciplina anterior) podem
+  // não ser de nenhuma turma do professor naquela disciplina.
   useEffect(() => {
     if (gradeOptions?.length && !gradeOptions.includes(form.grade)) {
       const grade = gradeOptions[0]
-      setForm((f) => ({ ...f, grade, school_stage: stageOfGrade(grade) || f.school_stage }))
+      setForm((f) => {
+        const school_stage = stageOfGrade(grade) || f.school_stage
+        // Habilidade de outra etapa não serve: a BNCC muda de código.
+        const skills = f.skills.filter((sk) => sk.code.toUpperCase().startsWith(school_stage))
+        return { ...f, grade, school_stage, skills }
+      })
     }
   }, [gradeOptions]) // eslint-disable-line react-hooks/exhaustive-deps
 
