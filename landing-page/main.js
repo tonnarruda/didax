@@ -4,6 +4,34 @@
   var config = window.DIDAX_CONFIG || {};
   document.getElementById('ano').textContent = String(new Date().getFullYear());
 
+  // ---------- Menu recolhido (abaixo de 1000px) ----------
+  var toggle = document.querySelector('.menu-toggle');
+  var menu = document.getElementById('menu');
+  function setMenu(open) {
+    toggle.setAttribute('aria-expanded', String(open));
+    toggle.setAttribute('aria-label', open ? 'Fechar menu' : 'Abrir menu');
+    menu.classList.toggle('is-open', open);
+  }
+  if (toggle && menu) {
+    toggle.addEventListener('click', function () {
+      setMenu(toggle.getAttribute('aria-expanded') !== 'true');
+    });
+    // Tocar num link leva à seção e fecha o menu.
+    menu.addEventListener('click', function (e) {
+      if (e.target.closest('a')) setMenu(false);
+    });
+    document.addEventListener('keydown', function (e) {
+      if (e.key === 'Escape' && menu.classList.contains('is-open')) {
+        setMenu(false);
+        toggle.focus();
+      }
+    });
+    // Voltou para a largura do menu completo: não deixa o painel aberto escondido.
+    window.matchMedia('(min-width: 1001px)').addEventListener('change', function (e) {
+      if (e.matches) setMenu(false);
+    });
+  }
+
   // Links ainda sem destino (política, termos) não levam ao topo da página.
   document.querySelectorAll('[data-todo]').forEach(function (link) {
     link.addEventListener('click', function (e) {

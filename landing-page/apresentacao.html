@@ -81,6 +81,10 @@
       .mark.on { background: var(--primary); color: #fff; }
       .timeline p { font-size: 15px; color: var(--text); padding: 0 18px; margin-top: 10px; }
 
+      /* 10. Planos */
+      .plan-list { list-style: none; padding: 0; margin: 16px 0 0; display: grid; gap: 7px; font-size: 15px; }
+      .plan-list li { padding-left: 22px; position: relative; color: var(--text); }
+      .plan-list li::before { content: ''; position: absolute; left: 2px; top: 7px; width: 9px; height: 9px; border-radius: 50%; background: var(--violet); }
       /* 11. Fechamento */
       .cta { display: inline-flex; align-items: center; gap: 10px; background: var(--primary); color: #fff; text-decoration: none; font-weight: 800; font-size: 19px; padding: 18px 34px; border-radius: 999px; }
       .cta:hover { background: var(--primary-hover); }
@@ -113,7 +117,7 @@
       <div class="stage" id="stage" aria-roledescription="apresentação">
 
         <!-- 1. Capa -->
-        <section class="slide dark cover" aria-label="1 de 11: Capa">
+        <section class="slide dark cover" aria-label="1 de 12: Capa">
           <img class="logo" src="assets/didax-logo-white.png" alt="Didax" />
           <div class="copy">
             <div class="kicker">IA para a escola brasileira, alinhada à BNCC</div>
@@ -124,7 +128,7 @@
         </section>
 
         <!-- 2. Problema -->
-        <section class="slide" aria-label="2 de 11: Problema">
+        <section class="slide" aria-label="2 de 12: Problema">
           <h2>O planejamento não cabe na hora-atividade</h2>
           <div class="body">
           <div class="grid" style="grid-template-columns: repeat(3, 1fr); margin-top: 48px;">
@@ -137,7 +141,7 @@
         </section>
 
         <!-- 3. Como funciona -->
-        <section class="slide" aria-label="3 de 11: Como funciona">
+        <section class="slide" aria-label="3 de 12: Como funciona">
           <h2>Do planejamento ao acompanhamento</h2>
           <div class="body">
           <div class="grid steps">
@@ -157,23 +161,23 @@
         </section>
 
         <!-- 4. Professor -->
-        <section class="slide" aria-label="4 de 11: Para o professor">
+        <section class="slide" aria-label="4 de 12: Para o professor">
           <h2>Para o professor: do plano à correção</h2>
           <div class="body">
           <div class="grid" style="grid-template-columns: repeat(3, 1fr); margin-top: 36px; gap: 20px;">
             <div class="card" style="padding: 24px;"><div class="row"><div class="tile t-violet"><svg stroke="currentColor" fill="none" stroke-width="2" viewBox="0 0 24 24" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" height="1em" width="1em" xmlns="http://www.w3.org/2000/svg"><path d="M9.937 15.5A2 2 0 0 0 8.5 14.063l-6.135-1.582a.5.5 0 0 1 0-.962L8.5 9.936A2 2 0 0 0 9.937 8.5l1.582-6.135a.5.5 0 0 1 .963 0L14.063 8.5A2 2 0 0 0 15.5 9.937l6.135 1.581a.5.5 0 0 1 0 .964L15.5 14.063a2 2 0 0 0-1.437 1.437l-1.582 6.135a.5.5 0 0 1-.963 0z"></path><path d="M20 3v4"></path><path d="M22 5h-4"></path><path d="M4 17v2"></path><path d="M5 18H3"></path></svg></div><h3>Plano de aula com IA</h3></div><p class="muted" style="margin-top: 14px; font-size: 16px;">Turma, tema e habilidade: o Tuco monta objetivos, etapas e avaliação.</p></div>
             <div class="card" style="padding: 24px;"><div class="row"><div class="tile t-teal"><svg stroke="currentColor" fill="none" stroke-width="2" viewBox="0 0 24 24" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" height="1em" width="1em" xmlns="http://www.w3.org/2000/svg"><path d="m3 17 2 2 4-4"></path><path d="m3 7 2 2 4-4"></path><path d="M13 6h8"></path><path d="M13 12h8"></path><path d="M13 18h8"></path></svg></div><h3>Avaliações e banco de questões</h3></div><p class="muted" style="margin-top: 14px; font-size: 16px;">Provas geradas a partir do conteúdo da turma, aplicadas e respondidas na plataforma.</p></div>
             <div class="card" style="padding: 24px;"><div class="row"><div class="tile t-violet"><svg stroke="currentColor" fill="none" stroke-width="2" viewBox="0 0 24 24" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" height="1em" width="1em" xmlns="http://www.w3.org/2000/svg"><path d="M18 6 7 17l-5-5"></path><path d="m22 10-7.5 7.5L13 16"></path></svg></div><h3>Correções em um só lugar</h3></div><p class="muted" style="margin-top: 14px; font-size: 16px;">Quem entregou, quem falta e a nota de cada aluno. Provas em papel entram por digitalização.</p></div>
-            <div class="card" style="padding: 24px;"><div class="row"><div class="tile t-amber"><svg stroke="currentColor" fill="none" stroke-width="2" viewBox="0 0 24 24" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" height="1em" width="1em" xmlns="http://www.w3.org/2000/svg"><path d="M2 3h20"></path><path d="M21 3v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V3"></path><path d="m7 21 5-5 5 5"></path></svg></div><h3>Materiais e slides</h3></div><p class="muted" style="margin-top: 14px; font-size: 16px;">Material de apoio montado com o Tuco, pronto para apresentar em sala.</p></div>
+            <div class="card" style="padding: 24px;"><div class="row"><div class="tile t-amber"><svg stroke="currentColor" fill="none" stroke-width="2" viewBox="0 0 24 24" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" height="1em" width="1em" xmlns="http://www.w3.org/2000/svg"><path d="M2 3h20"></path><path d="M21 3v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V3"></path><path d="m7 21 5-5 5 5"></path></svg></div><h3>Folha de respostas com QR Code</h3></div><p class="muted" style="margin-top: 14px; font-size: 16px;">Prova impressa corrigida por foto: o Didax lê a folha e lança a nota de cada aluno.</p></div>
             <div class="card" style="padding: 24px;"><div class="row"><div class="tile t-pink"><svg stroke="currentColor" fill="none" stroke-width="2" viewBox="0 0 24 24" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" height="1em" width="1em" xmlns="http://www.w3.org/2000/svg"><path d="M3 3v16a2 2 0 0 0 2 2h16"></path><path d="M7 16h8"></path><path d="M7 11h12"></path><path d="M7 6h3"></path></svg></div><h3>Relatórios da turma</h3></div><p class="muted" style="margin-top: 14px; font-size: 16px;">Desempenho, alunos que precisam de atenção e os assuntos com mais erro.</p></div>
-            <div class="card" style="padding: 24px;"><div class="row"><div class="tile t-teal"><svg stroke="currentColor" fill="none" stroke-width="2" viewBox="0 0 24 24" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" height="1em" width="1em" xmlns="http://www.w3.org/2000/svg"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"></path><circle cx="9" cy="7" r="4"></circle><polyline points="16 11 18 13 22 9"></polyline></svg></div><h3>Frequência da turma</h3></div><p class="muted" style="margin-top: 14px; font-size: 16px;">Chamada por data em poucos cliques, com a frequência de cada aluno no boletim.</p></div>
+            <div class="card" style="padding: 24px;"><div class="row"><div class="tile t-teal"><svg stroke="currentColor" fill="none" stroke-width="2" viewBox="0 0 24 24" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" height="1em" width="1em" xmlns="http://www.w3.org/2000/svg"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"></path><circle cx="9" cy="7" r="4"></circle><polyline points="16 11 18 13 22 9"></polyline></svg></div><h3>Prova a partir dos planos</h3></div><p class="muted" style="margin-top: 14px; font-size: 16px;">O Tuco monta a prova com o que foi planejado para a turma, ligada à BNCC.</p></div>
           </div>
           </div>
           <div class="foot"><span>4</span><img src="assets/didax-logo.png" alt="" /></div>
         </section>
 
         <!-- 5. Plano anual -->
-        <section class="slide" aria-label="5 de 11: Plano anual">
+        <section class="slide" aria-label="5 de 12: Plano anual">
           <h2>O plano anual sai do livro que a escola já usa</h2>
           <div class="body">
           <div class="grid" style="grid-template-columns: 1.15fr 1fr; margin-top: 40px; gap: 44px;">
@@ -197,7 +201,7 @@
         </section>
 
         <!-- 6. Tuco -->
-        <section class="slide" aria-label="6 de 11: O Tuco">
+        <section class="slide" aria-label="6 de 12: O Tuco">
           <h2>O Tuco sugere. O professor decide</h2>
           <div class="body">
           <div class="grid" style="grid-template-columns: 420px 1fr; margin-top: 30px; gap: 40px; height: 500px;">
@@ -219,13 +223,13 @@
         </section>
 
         <!-- 7. Gestão -->
-        <section class="slide" aria-label="7 de 11: Coordenação e direção">
+        <section class="slide" aria-label="7 de 12: Coordenação e direção">
           <h2>Coordenação e direção no mesmo planejamento</h2>
           <div class="body">
           <div class="grid" style="grid-template-columns: 1fr 1fr; margin-top: 40px;">
             <div class="card row"><div class="tile t-violet"><svg stroke="currentColor" fill="none" stroke-width="2" viewBox="0 0 24 24" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" height="1em" width="1em" xmlns="http://www.w3.org/2000/svg"><rect width="8" height="4" x="8" y="2" rx="1" ry="1"></rect><path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"></path><path d="m9 14 2 2 4-4"></path></svg></div><div><h3>Fila de aprovação de planos</h3><p class="muted" style="margin-top: 8px;">O professor envia, a coordenação aprova ou devolve com comentário. Sem e-mail e sem anexo.</p></div></div>
-            <div class="card row"><div class="tile t-teal"><svg stroke="currentColor" fill="none" stroke-width="2" viewBox="0 0 24 24" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" height="1em" width="1em" xmlns="http://www.w3.org/2000/svg"><path d="M3 3v16a2 2 0 0 0 2 2h16"></path><path d="M7 16h8"></path><path d="M7 11h12"></path><path d="M7 6h3"></path></svg></div><div><h3>Visão por turma</h3><p class="muted" style="margin-top: 8px;">Frequência e desempenho de cada turma para agir antes do fim do bimestre.</p></div></div>
-            <div class="card row"><div class="tile t-amber"><svg stroke="currentColor" fill="none" stroke-width="2" viewBox="0 0 24 24" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" height="1em" width="1em" xmlns="http://www.w3.org/2000/svg"><path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z"></path><path d="M14 2v4a2 2 0 0 0 2 2h4"></path><path d="M10 9H8"></path><path d="M16 13H8"></path><path d="M16 17H8"></path></svg></div><div><h3>Boletim</h3><p class="muted" style="margin-top: 8px;">Notas por tipo de avaliação reunidas no boletim de cada aluno.</p></div></div>
+            <div class="card row"><div class="tile t-teal"><svg stroke="currentColor" fill="none" stroke-width="2" viewBox="0 0 24 24" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" height="1em" width="1em" xmlns="http://www.w3.org/2000/svg"><path d="M3 3v16a2 2 0 0 0 2 2h16"></path><path d="M7 16h8"></path><path d="M7 11h12"></path><path d="M7 6h3"></path></svg></div><div><h3>Visão por turma</h3><p class="muted" style="margin-top: 8px;">Desempenho de cada turma e os alunos que precisam de atenção, para agir antes do fim do bimestre.</p></div></div>
+            <div class="card row"><div class="tile t-amber"><svg stroke="currentColor" fill="none" stroke-width="2" viewBox="0 0 24 24" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" height="1em" width="1em" xmlns="http://www.w3.org/2000/svg"><path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z"></path><path d="M14 2v4a2 2 0 0 0 2 2h4"></path><path d="M10 9H8"></path><path d="M16 13H8"></path><path d="M16 17H8"></path></svg></div><div><h3>Calendário escolar</h3><p class="muted" style="margin-top: 8px;">As datas da escola em um lugar, usadas no plano anual e nas avaliações.</p></div></div>
             <div class="card row"><div class="tile t-pink"><svg stroke="currentColor" fill="none" stroke-width="2" viewBox="0 0 24 24" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" height="1em" width="1em" xmlns="http://www.w3.org/2000/svg"><path d="M21.42 10.922a1 1 0 0 0-.019-1.838L12.83 5.18a2 2 0 0 0-1.66 0L2.6 9.08a1 1 0 0 0 0 1.832l8.57 3.908a2 2 0 0 0 1.66 0z"></path><path d="M22 10v6"></path><path d="M6 12.5V16a6 3 0 0 0 12 0v-3.5"></path></svg></div><div><h3>Cobertura da BNCC</h3><p class="muted" style="margin-top: 8px;">Quais habilidades foram planejadas e quais já foram trabalhadas em sala.</p></div></div>
           </div>
           </div>
@@ -233,7 +237,7 @@
         </section>
 
         <!-- 8. Segurança -->
-        <section class="slide" aria-label="8 de 11: Dados de alunos">
+        <section class="slide" aria-label="8 de 12: Dados de alunos">
           <h2>Dado de aluno tratado com cuidado</h2>
           <div class="body">
           <div class="grid" style="grid-template-columns: 400px 1fr; margin-top: 36px; gap: 44px;">
@@ -241,8 +245,8 @@
             <div class="grid" style="gap: 26px; align-content: start;">
               <div class="row"><div class="tile t-violet" style="width:56px;height:56px;font-size:26px;"><svg stroke="currentColor" fill="none" stroke-width="2" viewBox="0 0 24 24" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" height="1em" width="1em" xmlns="http://www.w3.org/2000/svg"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"></path><circle cx="9" cy="7" r="4"></circle><polyline points="16 11 18 13 22 9"></polyline></svg></div><div><h3>Cada aluno vê só o que é dele</h3><p class="muted" style="margin-top:4px;">Notas, entregas e frequência ficam restritas ao próprio aluno.</p></div></div>
               <div class="row"><div class="tile t-violet" style="width:56px;height:56px;font-size:26px;"><svg stroke="currentColor" fill="none" stroke-width="2" viewBox="0 0 24 24" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" height="1em" width="1em" xmlns="http://www.w3.org/2000/svg"><rect width="18" height="11" x="3" y="11" rx="2" ry="2"></rect><path d="M7 11V7a5 5 0 0 1 10 0v4"></path></svg></div><div><h3>Áudios e provas digitalizadas protegidos</h3><p class="muted" style="margin-top:4px;">Gravações de leitura e scans de prova são guardados cifrados, com prazo de retenção.</p></div></div>
-              <div class="row"><div class="tile t-violet" style="width:56px;height:56px;font-size:26px;"><svg stroke="currentColor" fill="none" stroke-width="2" viewBox="0 0 24 24" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" height="1em" width="1em" xmlns="http://www.w3.org/2000/svg"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"></path><circle cx="9" cy="7" r="4"></circle><path d="M22 21v-2a4 4 0 0 0-3-3.87"></path><path d="M16 3.13a4 4 0 0 1 0 7.75"></path></svg></div><div><h3>Acesso por convite e por papel</h3><p class="muted" style="margin-top:4px;">A escola define quem é professor, coordenação ou aluno.</p></div></div>
-              <div class="row"><div class="tile t-violet" style="width:56px;height:56px;font-size:26px;"><svg stroke="currentColor" fill="none" stroke-width="2" viewBox="0 0 24 24" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" height="1em" width="1em" xmlns="http://www.w3.org/2000/svg"><path d="m12 14 4-4"></path><path d="M3.34 19a10 10 0 1 1 17.32 0"></path></svg></div><div><h3>Uso de IA com limite por escola</h3><p class="muted" style="margin-top:4px;">Cota de IA por escola: o custo fica previsível e sob controle.</p></div></div>
+              <div class="row"><div class="tile t-violet" style="width:56px;height:56px;font-size:26px;"><svg stroke="currentColor" fill="none" stroke-width="2" viewBox="0 0 24 24" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" height="1em" width="1em" xmlns="http://www.w3.org/2000/svg"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"></path><circle cx="9" cy="7" r="4"></circle><path d="M22 21v-2a4 4 0 0 0-3-3.87"></path><path d="M16 3.13a4 4 0 0 1 0 7.75"></path></svg></div><div><h3>Acesso por convite e por papel</h3><p class="muted" style="margin-top:4px;">A escola define quem é professor, coordenação, direção ou aluno.</p></div></div>
+              <div class="row"><div class="tile t-violet" style="width:56px;height:56px;font-size:26px;"><svg stroke="currentColor" fill="none" stroke-width="2" viewBox="0 0 24 24" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" height="1em" width="1em" xmlns="http://www.w3.org/2000/svg"><path d="m12 14 4-4"></path><path d="M3.34 19a10 10 0 1 1 17.32 0"></path></svg></div><div><h3>Uso de IA com limite por professor</h3><p class="muted" style="margin-top:4px;">A coordenação libera os créditos de IA de cada professor: o custo fica previsível e sob controle.</p></div></div>
             </div>
           </div>
           </div>
@@ -250,26 +254,42 @@
         </section>
 
         <!-- 9. Perguntas -->
-        <section class="slide" aria-label="9 de 11: Perguntas frequentes">
+        <section class="slide" aria-label="9 de 12: Perguntas frequentes">
           <h2>O que as escolas costumam perguntar</h2>
           <div class="body">
           <div class="grid" style="grid-template-columns: 1fr 1fr; margin-top: 40px;">
             <div class="card row"><span style="color:var(--violet);font-size:30px;"><svg stroke="currentColor" fill="none" stroke-width="2" viewBox="0 0 24 24" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" height="1em" width="1em" xmlns="http://www.w3.org/2000/svg"><path d="M7.9 20A9 9 0 1 0 4 16.1L2 22Z"></path></svg></span><div><h3>A IA substitui o professor?</h3><p class="muted" style="margin-top:8px;">Não. O Tuco faz rascunhos e sugestões. Todo plano, prova e material é editável antes de ir para a sala.</p></div></div>
             <div class="card row"><span style="color:var(--violet);font-size:30px;"><svg stroke="currentColor" fill="none" stroke-width="2" viewBox="0 0 24 24" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" height="1em" width="1em" xmlns="http://www.w3.org/2000/svg"><path d="M7.9 20A9 9 0 1 0 4 16.1L2 22Z"></path></svg></span><div><h3>O conteúdo segue a BNCC?</h3><p class="muted" style="margin-top:8px;">Sim. Os planos são ligados às habilidades da BNCC da etapa e do componente curricular escolhidos.</p></div></div>
-            <div class="card row"><span style="color:var(--violet);font-size:30px;"><svg stroke="currentColor" fill="none" stroke-width="2" viewBox="0 0 24 24" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" height="1em" width="1em" xmlns="http://www.w3.org/2000/svg"><path d="M7.9 20A9 9 0 1 0 4 16.1L2 22Z"></path></svg></span><div><h3>Precisa instalar alguma coisa?</h3><p class="muted" style="margin-top:8px;">Não. Funciona no navegador para professores, coordenação e alunos.</p></div></div>
+            <div class="card row"><span style="color:var(--violet);font-size:30px;"><svg stroke="currentColor" fill="none" stroke-width="2" viewBox="0 0 24 24" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" height="1em" width="1em" xmlns="http://www.w3.org/2000/svg"><path d="M7.9 20A9 9 0 1 0 4 16.1L2 22Z"></path></svg></span><div><h3>Precisa instalar alguma coisa?</h3><p class="muted" style="margin-top:8px;">Não. Funciona no navegador para professores, coordenação e alunos. No Gestão, também para os responsáveis.</p></div></div>
             <div class="card row"><span style="color:var(--violet);font-size:30px;"><svg stroke="currentColor" fill="none" stroke-width="2" viewBox="0 0 24 24" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" height="1em" width="1em" xmlns="http://www.w3.org/2000/svg"><path d="M7.9 20A9 9 0 1 0 4 16.1L2 22Z"></path></svg></span><div><h3>O professor pode usar sozinho?</h3><p class="muted" style="margin-top:8px;">Não. O acesso é liberado pela escola, que controla quem entra e com qual papel.</p></div></div>
           </div>
           </div>
           <div class="foot"><span>9</span><img src="assets/didax-logo.png" alt="" /></div>
         </section>
 
-        <!-- 10. Próximos passos -->
-        <section class="slide" aria-label="10 de 11: Como começamos">
+        <!-- 10. Planos: mesmo texto de backend/internal/domain/proposal/catalog.go e da landing -->
+        <section class="slide" aria-label="10 de 12: Planos">
+          <h2>Comece pelo essencial e cresça quando quiser</h2>
+          <div class="body">
+          <div class="grid" style="grid-template-columns: repeat(3, 1fr); margin-top: 28px; gap: 20px;">
+            <div class="card" style="padding: 24px;"><p class="kicker" style="color: var(--teal); font-size: 13px;">Produto principal</p><h3 style="margin-top: 8px;">Core</h3><p class="muted" style="font-size: 15px; margin-top: 6px;">Para ensinar, avaliar e acompanhar a aprendizagem.</p>
+              <ul class="plan-list"><li>Planos de aula com IA alinhados à BNCC</li><li>Avaliações e banco de questões</li><li>Correção automática por foto e IA</li><li>Turmas, notas e relatórios</li><li>Tuco, assistente de IA</li><li>Calendário escolar</li></ul></div>
+            <div class="card" style="padding: 24px; border: 2px solid var(--primary);"><p class="kicker" style="color: var(--teal); font-size: 13px;">Solução completa</p><h3 style="margin-top: 8px;">Gestão</h3><p class="muted" style="font-size: 15px; margin-top: 6px;">Tudo do Core, mais:</p>
+              <ul class="plan-list"><li>Materiais e slides com IA</li><li>Quiz ao vivo com telão</li><li>Diagnóstico por habilidade BNCC</li><li>Intervenções pedagógicas</li><li>Portal dos responsáveis</li><li>Frequência e chamada</li><li>Boletim e fechamento de bimestre</li></ul></div>
+            <div class="card" style="padding: 24px; background: var(--surface-tuco);"><p class="kicker" style="color: var(--primary); font-size: 13px;">Adicional · em piloto</p><h3 style="margin-top: 8px;">Letramento</h3><p class="muted" style="font-size: 15px; margin-top: 6px;">Combina com Core ou Gestão, por professor:</p>
+              <ul class="plan-list"><li>Produção textual com correção por IA</li><li>Redação ENEM pelas cinco competências</li><li>Fluência leitora com perfis de leitor</li><li>Intervenções de leitura e escrita</li><li>Evolução em leitura e escrita</li></ul></div>
+          </div>
+          </div>
+          <div class="foot"><span>10</span><img src="assets/didax-logo.png" alt="" /></div>
+        </section>
+
+        <!-- 11. Próximos passos -->
+        <section class="slide" aria-label="11 de 12: Como começamos">
           <h2>Como começamos com a sua escola</h2>
           <div class="body">
           <div class="timeline">
             <div><div class="mark on">1</div><h3>Demonstração</h3><p>30 minutos com o nosso time, usando as turmas da sua escola.</p></div>
-            <div><div class="mark">2</div><h3>Proposta</h3><p>Valor conforme o tamanho da escola e número de alunos.</p></div>
+            <div><div class="mark">2</div><h3>Proposta</h3><p>Valor por professor, conforme o plano e o Letramento.</p></div>
             <div><div class="mark">3</div><h3>Implantação</h3><p>Cadastro das turmas e convite à equipe, acompanhados pelo nosso time.</p></div>
             <div><div class="mark">4</div><h3>Uso em sala</h3><p>Professores planejando com o Tuco e coordenação acompanhando.</p></div>
           </div>
@@ -278,11 +298,11 @@
             <p><b style="color: var(--navy)">Piloto com as primeiras escolas.</b> Estamos abrindo o Didax para um grupo pequeno de escolas, com implantação acompanhada pelo nosso time.</p>
           </div>
           </div>
-          <div class="foot"><span>10</span><img src="assets/didax-logo.png" alt="" /></div>
+          <div class="foot"><span>11</span><img src="assets/didax-logo.png" alt="" /></div>
         </section>
 
-        <!-- 11. Fechamento -->
-        <section class="slide dark" aria-label="11 de 11: Agendar demonstração">
+        <!-- 12. Fechamento -->
+        <section class="slide dark" aria-label="12 de 12: Agendar demonstração">
           <img src="assets/didax-logo-white.png" alt="Didax" style="height: 48px;" />
           <h2 style="color: #fff; font-size: 48px; width: 700px; margin-top: 110px;">Vamos ver o Didax funcionando com as turmas da sua escola</h2>
           <div style="margin-top: 44px;"><a class="cta" href="/#contato">Agendar demonstração de 30 min <svg stroke="currentColor" fill="none" stroke-width="2" viewBox="0 0 24 24" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" height="1em" width="1em" xmlns="http://www.w3.org/2000/svg"><path d="M5 12h14"></path><path d="m12 5 7 7-7 7"></path></svg></a></div>
@@ -294,7 +314,7 @@
 
     <nav class="controls" aria-label="Navegação da apresentação">
       <button type="button" id="prev" aria-label="Slide anterior"><svg stroke="currentColor" fill="none" stroke-width="2" viewBox="0 0 24 24" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" height="1em" width="1em" xmlns="http://www.w3.org/2000/svg"><path d="m15 18-6-6 6-6"></path></svg></button>
-      <span class="counter" id="counter" aria-live="polite">1 / 11</span>
+      <span class="counter" id="counter" aria-live="polite">1 / 12</span>
       <button type="button" id="next" aria-label="Próximo slide"><svg stroke="currentColor" fill="none" stroke-width="2" viewBox="0 0 24 24" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" height="1em" width="1em" xmlns="http://www.w3.org/2000/svg"><path d="m9 18 6-6-6-6"></path></svg></button>
       <button type="button" id="fs" aria-label="Tela cheia (F)"><svg stroke="currentColor" fill="none" stroke-width="2" viewBox="0 0 24 24" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" height="1em" width="1em" xmlns="http://www.w3.org/2000/svg"><path d="M8 3H5a2 2 0 0 0-2 2v3"></path><path d="M21 8V5a2 2 0 0 0-2-2h-3"></path><path d="M3 16v3a2 2 0 0 0 2 2h3"></path><path d="M16 21h3a2 2 0 0 0 2-2v-3"></path></svg></button>
     </nav>

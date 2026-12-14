@@ -68,14 +68,14 @@ const LEAD = {
   recebido_em: '2026-12-02T12:00:00.000Z', utm_source: 'instagram',
 };
 
-test('planilha com cabeçalho antigo: acrescenta "mensagem" no fim sem mexer na linha existente', () => {
+test('planilha com cabeçalho antigo: acrescenta as colunas novas no fim sem mexer na linha existente', () => {
   const sheet = fakeSheet([OLD_HEADER, ['2026-12-02', 'teste', 'Teste Claude 2']]);
   const { ctx } = load({ sheet });
   assert.deepEqual(post(ctx, LEAD), { ok: true });
 
   const header = sheet.data[0];
   assert.deepEqual(header.slice(0, OLD_HEADER.length), OLD_HEADER, 'colunas antigas no lugar');
-  assert.equal(header[header.length - 1], 'mensagem');
+  assert.deepEqual(header.slice(OLD_HEADER.length), ['mensagem', 'faixa_professores']);
   assert.equal(sheet.data[1][2], 'Teste Claude 2', 'linha antiga intacta');
 
   const row = sheet.data[2];
@@ -90,6 +90,20 @@ test('planilha vazia ganha o cabeçalho completo', () => {
   post(ctx, LEAD);
   assert.ok(sheet.data[0].includes('mensagem'));
   assert.equal(sheet.data.length, 2);
+});
+
+test('nº de professores: grava na coluna própria e vai no aviso; faixa_alunos antiga continua gravada', () => {
+  const sheet = fakeSheet([]);
+  const { ctx, mails } = load({ sheet, props: { NOTIFY_EMAIL: 'time@exemplo.com' } });
+  post(ctx, { ...LEAD, faixa_professores: '16 a 40', faixa_alunos: '201 a 500' });
+  const header = sheet.data[0];
+  assert.equal(sheet.data[1][header.indexOf('faixa_professores')], '16 a 40');
+  assert.equal(sheet.data[1][header.indexOf('faixa_alunos')], '201 a 500');
+  assert.match(mails[0].body, /Nº de professores: 16 a 40/);
+  assert.doesNotMatch(mails[0].body, /Nº de alunos/);
+
+  post(ctx, LEAD);
+  assert.match(mails[1].body, /Nº de professores: —/);
 });
 
 test('fórmula injetada vira texto', () => {

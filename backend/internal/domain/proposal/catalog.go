@@ -4,7 +4,8 @@ import "github.com/tonnarruda/didax/backend/internal/domain/school"
 
 // O que cada nível inclui, no vocabulário da escola. Mesmo texto da página
 // Módulos do backoffice (frontend/src/backoffice/format.js: CORE_FEATURES,
-// MODULE_FEATURES): ao mudar um, mude o outro.
+// MODULE_FEATURES) e da seção Planos da landing (landing-page/index.html): ao
+// mudar um, mude os outros.
 var (
 	coreFeatures = []string{
 		"Planos de aula com IA alinhados à BNCC",
@@ -17,8 +18,9 @@ var (
 	moduleFeatures = map[school.Module][]string{
 		school.ModuleGestao: {"Materiais e slides com IA", "Quiz ao vivo com telão", "Diagnóstico por habilidade BNCC",
 			"Intervenções pedagógicas", "Portal dos responsáveis", "Frequência e chamada", "Boletim e fechamento de bimestre"},
-		// Do Letramento, só a fluência existe hoje: a proposta não promete o resto.
-		school.ModuleFluencia: {"Avaliação de fluência leitora"},
+		// Letramento (SPEC-023, fases 1 a 4). Mesmo texto da landing (landing-page/index.html).
+		school.ModuleFluencia: {"Produção textual com correção por IA", "Redação ENEM pelas cinco competências",
+			"Fluência leitora com perfis de leitor", "Intervenções de leitura e escrita", "Evolução em leitura e escrita"},
 	}
 )
 

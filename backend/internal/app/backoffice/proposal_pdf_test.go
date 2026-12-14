@@ -22,7 +22,7 @@ func TestProposalPDFText(t *testing.T) {
 		"Nº 0007 · emitida em 10/12/2026 · válida até 15/01/2027",
 		"CNPJ 12.345.678/0001-90", "(85) 99999-0000",
 		"Didax Gestão para 30 professores, com Letramento para 8 deles.",
-		"Portal dos responsáveis", "Avaliação de fluência leitora",
+		"Portal dos responsáveis", "Redação ENEM pelas cinco competências",
 		// 80 × 30 + 20 × 8 = 2.560; 10% = 256.
 		"R$ 2.400,00", "R$ 160,00", "Desconto de 10%", "−R$ 256,00",
 		"R$ 2.304,00 por mês · contrato de 12 meses · R$ 27.648,00 no total",

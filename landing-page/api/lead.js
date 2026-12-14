@@ -12,7 +12,9 @@ const FIELDS = {
   cargo: 60,
   escola: 160,
   cidade_uf: 80,
+  // faixa_alunos: página antiga em cache. A atual pede professores, base do preço.
   faixa_alunos: 40,
+  faixa_professores: 40,
   email: 160,
   whatsapp: 30,
   mensagem: 1000,

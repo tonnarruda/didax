@@ -24,7 +24,7 @@
 var COLUMNS = [
   'recebido_em', 'tipo', 'nome', 'cargo', 'escola', 'cidade_uf', 'faixa_alunos',
   'email', 'whatsapp', 'mensagem', 'consentimento', 'pagina',
-  'utm_source', 'utm_medium', 'utm_campaign',
+  'utm_source', 'utm_medium', 'utm_campaign', 'faixa_professores',
 ];
 
 function doPost(e) {
@@ -88,7 +88,7 @@ function notify(d) {
     'Cargo: ' + (d.cargo || '—'),
     'Escola: ' + (d.escola || ''),
     'Cidade/UF: ' + (d.cidade_uf || '—'),
-    'Nº de alunos: ' + (d.faixa_alunos || '—'),
+    'Nº de professores: ' + (d.faixa_professores || '—'),
     'E-mail: ' + (d.email || ''),
     'WhatsApp: ' + (d.whatsapp || ''),
     '',
