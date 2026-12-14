@@ -173,3 +173,156 @@
   padding: 12px 16px;
   font-size: 1rem;
 }
+
+/* Editores (plano e prova): o voltar está no topo do app, então o caminho
+   "Planos de aula / Editar plano" sai. */
+.mapp .mapp__content .pe-crumbs {
+  display: none;
+}
+
+/* Ação principal fixa ao alcance do polegar, logo acima das abas: Enviar
+   para aprovação no plano; Salvar e Publicar na prova; o "•••" junto. */
+.mapp .mapp__content .pe-head > .pe-head__actions {
+  position: fixed;
+  left: 0;
+  right: 0;
+  bottom: calc(var(--mapp-nav) + env(safe-area-inset-bottom));
+  z-index: 25;
+  width: auto;
+  display: flex;
+  flex-wrap: nowrap;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+  padding: 12px 16px;
+  border-top: 1px solid var(--border);
+  background: var(--surface);
+}
+.mapp .mapp__content .pe-head > .pe-head__actions > :not(.menu) {
+  flex: 1 1 0;
+  min-width: 0;
+  min-height: 48px;
+  justify-content: center;
+}
+.mapp .mapp__content .pe-head > .pe-head__actions:empty {
+  display: none;
+}
+.mapp .mapp__content:has(.pe-head > .pe-head__actions) {
+  padding-bottom: calc(var(--mapp-nav) + env(safe-area-inset-bottom) + 96px);
+}
+@media (min-width: 768px) {
+  .mapp .mapp__content .pe-head > .pe-head__actions {
+    justify-content: flex-end;
+    padding: 12px 24px;
+  }
+  .mapp .mapp__content .pe-head > .pe-head__actions > :not(.menu) {
+    flex: none;
+    min-width: 160px;
+  }
+}
+
+/* Banco de questões no app: lista compacta. Fechada, a questão mostra o
+   enunciado em até 3 linhas; um toque abre alternativas, gabarito e BNCC. */
+.mapp .mapp__content .mapp-qitem {
+  position: relative;
+}
+.mapp .mapp__content .mapp-qitem .qcard {
+  padding-bottom: 56px;
+}
+.mapp .mapp__content .mapp-qitem:not(.is-open) .qcard__choices,
+.mapp .mapp__content .mapp-qitem:not(.is-open) .qcard__gabarito,
+.mapp .mapp__content .mapp-qitem:not(.is-open) .qcard__skills {
+  display: none;
+}
+.mapp .mapp__content .mapp-qitem:not(.is-open) .qcard__prompt {
+  display: -webkit-box;
+  -webkit-line-clamp: 3;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+.mapp .mapp__content .mapp-qitem__toggle {
+  position: absolute;
+  left: 1px;
+  right: 1px;
+  bottom: 1px;
+  min-height: 44px;
+  border: 0;
+  border-top: 1px solid var(--border-soft);
+  border-radius: 0 0 var(--r-lg) var(--r-lg);
+  background: none;
+  color: var(--didax-link);
+  font: inherit;
+  font-size: 0.875rem;
+  font-weight: var(--w-semibold);
+}
+.mapp .mapp__content .mapp-qitem__toggle:active {
+  background: var(--surface-tuco);
+}
+
+/* Editor da prova no app: os dados (disciplina, série, turmas, período) vêm
+   primeiro, recolhidos num resumo; as questões logo abaixo. Nas questões
+   objetivas o "Gabarito" sai (a alternativa certa já aparece marcada); nas
+   dissertativas ele fica, porque traz a resposta esperada. */
+.mapp .mapp__content .ae-workspace {
+  display: flex;
+  flex-direction: column;
+}
+.mapp .mapp__content .ae-workspace .ae-aside {
+  order: 0;
+}
+.mapp .mapp__content .ae-workspace .ae-canvas {
+  order: 1;
+}
+.mapp .mapp__content .ae-aside.is-collapsed > :not(.mapp-ae-summary) {
+  display: none;
+}
+.mapp .mapp__content .ae-aside:not(.is-collapsed) > .mapp-ae-summary {
+  margin-bottom: 12px;
+}
+.mapp .mapp__content .mapp-ae-summary {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  min-height: 64px;
+  padding: 12px 16px;
+  border: 1px solid var(--border);
+  border-radius: var(--r-lg);
+  background: var(--surface);
+  color: inherit;
+  font: inherit;
+  text-align: left;
+}
+.mapp .mapp__content .mapp-ae-summary__text {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.mapp .mapp__content .mapp-ae-summary__text strong {
+  color: var(--text-strong);
+  font-size: 0.9375rem;
+}
+.mapp .mapp__content .mapp-ae-summary__text span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--text-muted);
+  font-size: 0.875rem;
+}
+.mapp .mapp__content .mapp-ae-summary__action {
+  flex: none;
+  color: var(--didax-link);
+  font-size: 0.875rem;
+  font-weight: var(--w-semibold);
+}
+.mapp .mapp__content .ae-canvas .qcard:has(.qcard__choices) .qcard__gabarito,
+.mapp .mapp__content .mapp-qitem .qcard:has(.qcard__choices) .qcard__gabarito {
+  display: none;
+}
+
+/* Tela com título no topo do app: o título grande da página sai. */
+.mapp:has(.mapp__top--detail) .mapp__content .pl-head__title {
+  display: none;
+}

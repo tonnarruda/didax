@@ -1,8 +1,10 @@
 import { useEffect, useId, useRef } from 'react'
 
+import { pushBack } from '../lib/native/backStack.js'
+
 /**
  * Painel que sobe de baixo (bottom sheet) no app: Criar e Perfil. Fecha no
- * fundo escurecido, no Esc e no botão voltar do teclado; o foco entra nele.
+ * fundo escurecido, no Esc e no botão voltar do Android; o foco entra nele.
  */
 export default function AppSheet({ title, onClose, children }) {
   const titleId = useId()
@@ -14,7 +16,11 @@ export default function AppSheet({ title, onClose, children }) {
     }
     document.addEventListener('keydown', onKey)
     ref.current?.focus()
-    return () => document.removeEventListener('keydown', onKey)
+    const unback = pushBack(onClose)
+    return () => {
+      document.removeEventListener('keydown', onKey)
+      unback()
+    }
   }, [onClose])
 
   return (

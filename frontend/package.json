@@ -10,6 +10,7 @@
     "preview": "vite preview",
     "test": "node --test src/lib/*.test.js src/backoffice/*.test.js",
     "lint": "eslint src --max-warnings 4",
+    "postinstall": "node scripts/patch-native-plugins.mjs",
     "build:app": "vite build --mode app",
     "app:sync": "npm run build:app && cap sync",
     "app:android": "npm run app:sync && cap open android",
@@ -17,9 +18,11 @@
     "app:dev": "node scripts/app-dev.mjs"
   },
   "dependencies": {
+    "@capacitor-community/camera-preview": "^8.0.2",
     "@capacitor/app": "^9.0.2",
     "@capacitor/camera": "^9.0.1",
     "@capacitor/core": "^9.2.0",
+    "@capacitor/status-bar": "^9.0.2",
     "capacitor-secure-storage-plugin": "^0.15.0",
     "qrcode": "^1.5.4",
     "react": "^18.3.1",

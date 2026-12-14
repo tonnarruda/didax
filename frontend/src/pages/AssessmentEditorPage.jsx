@@ -60,6 +60,8 @@ export default function AssessmentEditorPage() {
   const interventionsOn = useModules().hasModule('gestao')
   const [form, setForm] = useState(isNew ? blank : null)
   const [busy, setBusy] = useState(false)
+  // App: os dados da avaliação ficam recolhidos num resumo no topo.
+  const [dataOpen, setDataOpen] = useState(isNew)
   const [feedback, setFeedback] = useState(null)
   // Resultado de ação feita dentro de um modal (gerar, exportar): aparece no
   // próprio modal, porque o banner da página fica atrás do overlay.
@@ -390,7 +392,20 @@ export default function AssessmentEditorPage() {
       )}
 
       <form id="assessment-form" className={`ae-workspace${isNew ? ' ae-workspace--new' : ''}`} onSubmit={readOnly ? (e) => e.preventDefault() : save}>
-        <aside className="ae-aside" aria-label="Dados da avaliação">
+        <aside
+          className={`ae-aside${APP_TARGET && !dataOpen ? ' is-collapsed' : ''}`}
+          aria-label="Dados da avaliação"
+          onInvalidCapture={APP_TARGET ? () => setDataOpen(true) : undefined}
+        >
+          {APP_TARGET && (
+            <button type="button" className="mapp-ae-summary" aria-expanded={dataOpen} onClick={() => setDataOpen((v) => !v)}>
+              <span className="mapp-ae-summary__text">
+                <strong>Dados da avaliação</strong>
+                <span>{metaLine || 'Disciplina, série e turmas'}</span>
+              </span>
+              <span className="mapp-ae-summary__action">{dataOpen ? 'Fechar' : 'Editar'}</span>
+            </button>
+          )}
           <SectionCard title="Dados da avaliação">
             <div className="ae-fields">
               <div className="ae-fields__pair">

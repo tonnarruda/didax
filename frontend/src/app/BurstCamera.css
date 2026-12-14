@@ -1,0 +1,167 @@
+/*
+ * Câmera em rajada. A imagem da câmera fica ATRÁS da página (camera-preview
+ * com toBack): enquanto ela está aberta a página fica transparente e só os
+ * controles da câmera aparecem. Cores só dos tokens; o escurecido usa o navy
+ * da marca com transparência, como o fundo dos painéis.
+ */
+html.mapp-burst-on,
+html.mapp-burst-on body,
+html.mapp-burst-on #root {
+  background: transparent !important;
+}
+html.mapp-burst-on body > :not(.mapp-burst) {
+  visibility: hidden;
+}
+
+.mapp-burst {
+  position: fixed;
+  inset: 0;
+  z-index: 100;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  color: var(--surface);
+  font-family: var(--font);
+}
+
+.mapp-burst__flash {
+  position: absolute;
+  inset: 0;
+  background: var(--surface);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 150ms ease-out;
+}
+.mapp-burst__flash.is-on {
+  opacity: 0.7;
+  transition: none;
+}
+
+.mapp-burst__top,
+.mapp-burst__bottom {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  width: 100%;
+  gap: 16px;
+  background: rgba(16, 23, 56, 0.55);
+}
+.mapp-burst__top {
+  padding: calc(env(safe-area-inset-top) + 8px) 16px 8px;
+}
+.mapp-burst__bottom {
+  margin-top: auto;
+  padding: 16px 24px calc(env(safe-area-inset-bottom) + 24px);
+}
+
+.mapp-burst__icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 44px;
+  height: 44px;
+  border: 0;
+  border-radius: var(--r-pill);
+  background: none;
+  color: var(--surface);
+}
+.mapp-burst__icon svg {
+  width: 24px;
+  height: 24px;
+}
+.mapp-burst__count {
+  font-size: 1rem;
+  font-weight: var(--w-bold);
+}
+.mapp-burst__pill {
+  min-height: 44px;
+  padding: 0 16px;
+  border: 1px solid var(--surface);
+  border-radius: var(--r-pill);
+  background: none;
+  color: var(--surface);
+  font: inherit;
+  font-size: 0.875rem;
+  font-weight: var(--w-semibold);
+}
+.mapp-burst__pill.is-on {
+  background: var(--surface);
+  color: var(--text-strong);
+}
+.mapp-burst__spacer {
+  width: 44px;
+}
+
+/* Guia da folha (proporção A4), para o professor enquadrar. */
+.mapp-burst__frame {
+  width: min(78vw, 52vh);
+  aspect-ratio: 210 / 297;
+  margin-top: 24px;
+  border: 2px dashed var(--surface);
+  border-radius: var(--r-md);
+  opacity: 0.85;
+}
+.mapp-burst__hint {
+  max-width: 32ch;
+  margin: 12px 16px 0;
+  padding: 8px 12px;
+  border-radius: var(--r-md);
+  background: rgba(16, 23, 56, 0.55);
+  font-size: 0.875rem;
+  text-align: center;
+}
+
+.mapp-burst__thumb {
+  display: inline-flex;
+  width: 56px;
+  height: 56px;
+  overflow: hidden;
+  border: 2px solid var(--surface);
+  border-radius: var(--r-sm);
+}
+.mapp-burst__thumb:empty {
+  border-color: transparent;
+}
+.mapp-burst__thumb img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.mapp-burst__shutter {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 80px;
+  height: 80px;
+  padding: 0;
+  border: 4px solid var(--surface);
+  border-radius: var(--r-pill);
+  background: none;
+}
+.mapp-burst__shutter span {
+  width: 64px;
+  height: 64px;
+  border-radius: var(--r-pill);
+  background: var(--surface);
+}
+.mapp-burst__shutter:active span {
+  transform: scale(0.92);
+}
+.mapp-burst__shutter:disabled {
+  opacity: 0.5;
+}
+.mapp-burst__done {
+  min-width: 96px;
+  min-height: 48px;
+  padding: 0 16px;
+  border: 0;
+  border-radius: var(--r-pill);
+  background: var(--didax-primary);
+  color: var(--surface);
+  font: inherit;
+  font-weight: var(--w-bold);
+}
+.mapp-burst__done:disabled {
+  opacity: 0.5;
+}

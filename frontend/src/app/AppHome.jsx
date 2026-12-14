@@ -1,11 +1,14 @@
 import { Link, useNavigate } from 'react-router-dom'
 
+import { list as listCorrections } from '../api/corrections.js'
 import { getHome } from '../api/home.js'
+import { listPlans } from '../api/lessonPlans.js'
 import { ContentTypeIcon } from '../components/ContentTypeIcon.jsx'
 import { IconArrowRight, IconAssessment, IconChevronRight, IconCorrections, IconLessonPlan, IconQuestionBank, IconSparkles } from '../components/icons/Icons.jsx'
 import Tuco from '../components/Tuco.jsx'
 import { useAsync } from '../hooks/useAsync.js'
 import { useAuth } from '../hooks/useAuth.jsx'
+import { pendingItems } from '../lib/appPending.js'
 import { contentHref, typeLabel } from '../lib/contentPath.js'
 import { shortDate } from '../lib/format.js'
 import AppProfileButton from './AppProfileButton.jsx'
@@ -28,6 +31,14 @@ export default function AppHome() {
   const first = (user?.display_name || user?.name || '').split(' ')[0]
   const { data, loading, error } = useAsync((signal) => getHome(signal))
   const pending = (data?.continue_items ?? []).filter((i) => APP_TYPES.has(i.type)).slice(0, 3)
+  // "Para fazer agora": só aparece quando há algo; erro aqui não atrapalha o Início.
+  const todo = useAsync(async (signal) => {
+    const [corr, plans] = await Promise.all([
+      listCorrections({ status: 'pending' }, signal).catch(() => ({ items: [] })),
+      listPlans({ status: 'draft', limit: 100 }, signal).catch(() => ({ items: [] })),
+    ])
+    return pendingItems({ corrections: corr?.items ?? [], plans: plans?.items ?? [] })
+  })
 
   return (
     <div className="mapp-home">
@@ -55,6 +66,23 @@ export default function AppHome() {
           </button>
         </div>
       </section>
+
+      {todo.data?.length > 0 && (
+        <section className="mapp-section" aria-labelledby="mapp-todo-title">
+          <h2 id="mapp-todo-title" className="mapp-section__title">Para fazer agora</h2>
+          <ul className="mapp-todo">
+            {todo.data.map((item) => (
+              <li key={item.key}>
+                <Link to={item.to} className="mapp-todo__item">
+                  <span className={`mapp-todo__dot mapp-space__tile--${item.tone}`} aria-hidden="true" />
+                  <span className="mapp-todo__label">{item.label}</span>
+                  <IconChevronRight aria-hidden="true" className="mapp-space__chev" />
+                </Link>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
 
       <section className="mapp-section" aria-labelledby="mapp-spaces-title">
         <h2 id="mapp-spaces-title" className="mapp-section__title">Meu espaço pedagógico</h2>

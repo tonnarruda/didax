@@ -97,6 +97,16 @@ export default defineConfig(({ mode }) => {
     react(),
     backofficeDevHost(),
     ...(mode === 'backoffice' ? [backofficeIndex()] : []),
+    // App: a página desenha por baixo das barras do sistema (viewport-fit=cover),
+    // e o CSS do app afasta o conteúdo com env(safe-area-inset-*). Sem isso o
+    // Android 15+ põe uma faixa cinza no lugar da barra de status. Web fica igual.
+    ...(mode === 'app'
+      ? [{
+          name: 'didax-app-viewport',
+          transformIndexHtml: (html) =>
+            html.replace('initial-scale=1.0"', 'initial-scale=1.0, viewport-fit=cover"'),
+        }]
+      : []),
     {
       name: 'didax-csp',
       transformIndexHtml: {

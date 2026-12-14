@@ -1,0 +1,314 @@
+/*
+ * App do professor: o assistente de criação do plano (WizardModal, .ac) vira
+ * tela cheia de app. Topo com voltar, título no centro e etapa; etapas com
+ * rótulo curto; chips no lugar dos selects de poucas opções; rodapé fixo com
+ * o custo em créditos dentro do botão principal. Só sob .mapp: a web não muda.
+ */
+
+.mapp .wz-overlay:has(> .ac) {
+  padding: 0;
+  background: var(--surface);
+  backdrop-filter: none;
+}
+.mapp .ac {
+  width: 100%;
+  height: 100%;
+  max-height: none;
+  border-radius: 0;
+  box-shadow: none;
+  /* Conteúdo numa coluna de leitura no tablet; no celular, a largura toda. */
+  --mapp-wiz-pad: max(16px, calc((100% - 720px) / 2));
+}
+
+/* Topo: voltar | título + etapa | fechar */
+.mapp .ac__head {
+  display: grid;
+  grid-template-columns: 44px minmax(0, 1fr) 44px;
+  align-items: center;
+  gap: 8px;
+  padding: calc(env(safe-area-inset-top) + 8px) 8px 8px;
+}
+.mapp .ac__back,
+.mapp .ac__close {
+  width: 44px;
+  height: 44px;
+  border: 0;
+  color: var(--text-strong);
+}
+.mapp .ac__back {
+  grid-column: 1;
+  color: var(--didax-primary);
+}
+.mapp .ac__back svg,
+.mapp .ac__close svg {
+  width: 24px;
+  height: 24px;
+}
+.mapp .ac__heading {
+  grid-column: 2;
+  min-width: 0;
+  text-align: center;
+}
+.mapp .ac__close {
+  grid-column: 3;
+}
+.mapp .ac__title {
+  font-size: 18px;
+  line-height: 24px;
+}
+.mapp .ac__step-mobile {
+  display: block;
+  color: var(--text-muted);
+}
+
+/* Etapas: bolinha + rótulo curto, ligadas por linha (também no celular) */
+.mapp .ac .ac-stepper {
+  display: flex;
+  justify-content: center;
+  gap: 8px;
+  padding: 8px var(--mapp-wiz-pad) 16px;
+  border-bottom: 1px solid var(--border);
+}
+.mapp .ac-stepper__item {
+  flex: 0 1 auto;
+  gap: 8px;
+  font-size: 14px;
+}
+.mapp .ac-stepper__item:not(:first-child) {
+  flex: 1 1 0;
+}
+.mapp .ac .ac-stepper__label {
+  display: inline;
+  flex-shrink: 0;
+  overflow: visible;
+}
+.mapp .ac-stepper__sep {
+  display: flex;
+  flex: 1 1 auto;
+  gap: 0;
+  min-width: 12px;
+}
+.mapp .ac-stepper__sep svg {
+  display: none;
+}
+.mapp .ac-stepper__line {
+  flex: 1 1 auto;
+  height: 2px;
+  border-radius: var(--r-pill);
+  background: var(--border);
+}
+.mapp .ac-stepper__item--on .ac-stepper__line,
+.mapp .ac-stepper__item--done .ac-stepper__line {
+  background: var(--didax-primary);
+}
+.mapp .ac-stepper__dot {
+  flex: 0 0 24px;
+  width: 24px;
+  height: 24px;
+}
+.mapp .ac-stepper__item--done .ac-stepper__dot {
+  border-color: var(--didax-primary);
+  background: var(--didax-primary);
+  color: var(--surface);
+}
+.mapp .ac-stepper__item--done {
+  color: var(--didax-primary);
+}
+
+/* Corpo: rola sozinho, entre o topo e o rodapé */
+.mapp .ac__body {
+  padding: 16px var(--mapp-wiz-pad) 24px;
+  gap: 16px;
+  background: var(--surface-page);
+}
+.mapp .ac-hello {
+  background: var(--tile-violet-bg);
+}
+
+/* Tipo de plano e ponto de partida: sem moldura, um abaixo do outro */
+.mapp .ac-brief .ac-choice {
+  grid-template-columns: minmax(0, 1fr);
+  gap: 16px;
+  padding: 0;
+  margin-bottom: 0;
+  border: 0;
+  background: none;
+}
+
+/* Disciplina e série lado a lado também no celular; a duração embaixo,
+   na largura toda. No tablet, os três na mesma linha. */
+.mapp .ac .ac-brief__row3 {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+.mapp .ac .ac-brief__row3 > :nth-child(3) {
+  grid-column: 1 / -1;
+}
+@media (min-width: 640px) {
+  .mapp .ac .ac-brief__row3 {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+  .mapp .ac .ac-brief__row3 > :nth-child(3) {
+    grid-column: auto;
+  }
+}
+
+/* Chips (ChoiceGroup no app) */
+.mapp .mapp-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.mapp .mapp-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 44px;
+  padding: 0 16px;
+  border: 1px solid var(--border-input);
+  border-radius: var(--r-pill);
+  background: var(--surface);
+  color: var(--text-strong);
+  font: inherit;
+  font-size: 14px;
+  font-weight: var(--w-medium);
+}
+.mapp .mapp-chip[aria-checked='true'] {
+  border-color: var(--didax-primary);
+  background: var(--didax-primary);
+  color: var(--surface);
+  font-weight: var(--w-semibold);
+}
+.mapp .mapp-chip[aria-checked='true']::before {
+  content: '✓';
+}
+
+/* Rodapé fixo: ação secundária à esquerda, principal com o custo embaixo */
+.mapp .ac .ac__foot {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: center;
+  column-gap: 12px;
+  padding: 12px var(--mapp-wiz-pad) calc(12px + env(safe-area-inset-bottom));
+  border-top: 1px solid var(--border);
+  background: var(--surface);
+}
+.mapp .ac .ac__foot .ai-quota-hint {
+  grid-column: 1 / -1;
+  grid-row: 1;
+  margin-bottom: 8px;
+}
+.mapp .ac .ac__foot > .btn:not(.btn--primary) {
+  grid-column: 1;
+  grid-row: 2;
+  min-height: 56px;
+}
+.mapp .ac .ac__foot .btn--secondary {
+  border-color: transparent;
+  background: transparent;
+  color: var(--text-muted);
+}
+.mapp .ac .ac__foot .btn--primary {
+  grid-column: 2;
+  grid-row: 2;
+  justify-self: end;
+  width: 100%;
+  max-width: 320px;
+  min-height: 56px;
+  padding-bottom: 16px;
+  justify-content: center;
+  border-radius: var(--r-md);
+}
+/* Sem custo (módulo de IA sem preço), o rótulo volta ao centro. */
+.mapp .ac .ac__foot:not(:has(.ai-cost)) .btn--primary {
+  padding-bottom: 0;
+}
+.mapp .ac .ac__foot .ai-cost {
+  grid-column: 2;
+  grid-row: 2;
+  z-index: 1;
+  justify-self: end;
+  align-self: end;
+  width: 100%;
+  max-width: 320px;
+  margin: 0 0 8px;
+  justify-content: center;
+  color: var(--surface);
+  font-size: 12px;
+  line-height: 16px;
+  pointer-events: none;
+}
+.mapp .ac .ac__foot .ai-cost svg {
+  color: var(--surface);
+}
+.mapp .ac .ac__foot:has(.btn--primary:disabled) .ai-cost {
+  opacity: 0.7;
+}
+
+/* Alinhamento com o Tuco: cada opção é um cartão de largura inteira com a
+   marca de seleção à esquerda, como uma lista de opções nativa. */
+.mapp .ac-choices {
+  grid-template-columns: minmax(0, 1fr);
+  gap: 8px;
+}
+.mapp .ac-choices .ac-choice {
+  position: relative;
+  min-height: 48px;
+  padding: 12px 16px 12px 48px;
+  border: 1px solid var(--border-input);
+  border-radius: var(--r-md);
+  background: var(--surface);
+  font-size: 14px;
+  line-height: 20px;
+  box-shadow: none;
+}
+.mapp .ac-choices .ac-choice::before {
+  content: '';
+  position: absolute;
+  top: 50%;
+  left: 16px;
+  width: 20px;
+  height: 20px;
+  margin-top: -10px;
+  border: 2px solid var(--border-input);
+  border-radius: 6px;
+  background: var(--surface);
+  color: var(--surface);
+  font-size: 12px;
+  font-weight: var(--w-bold);
+  line-height: 16px;
+  text-align: center;
+}
+.mapp .ac-choices .ac-choice--on {
+  border-color: var(--didax-primary);
+  background: var(--tile-violet-bg);
+  color: var(--text-strong);
+}
+.mapp .ac-choices .ac-choice--on::before {
+  content: '✓';
+  border-color: var(--didax-primary);
+  background: var(--didax-primary);
+}
+.mapp .ac-chat__block {
+  padding: 16px;
+  border: 1px solid var(--border);
+  border-radius: var(--r-lg);
+  background: var(--surface);
+}
+
+/* Uma linha só entre as etapas (a web usa duas com uma seta no meio). */
+.mapp .ac-stepper__line + .ac-stepper__line {
+  display: none;
+}
+
+/* "Configurações avançadas": a dica vai para baixo do título no celular. */
+@media (max-width: 639px) {
+  .mapp .ac-adv__summary {
+    flex-wrap: wrap;
+    row-gap: 0;
+    padding: 8px 16px;
+  }
+  .mapp .ac-adv__hint {
+    flex-basis: 100%;
+    padding-left: 24px;
+  }
+}

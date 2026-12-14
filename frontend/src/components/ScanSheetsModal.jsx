@@ -1,9 +1,11 @@
-import { useRef, useState } from 'react'
+import { lazy, Suspense, useRef, useState } from 'react'
 
 import * as scans from '../api/scans.js'
 import { ACCEPT } from '../lib/scanSheets.js'
 import { isNativeApp } from '../lib/native/platform.js'
 import { pickSheetPhotos, takeSheetPhoto } from '../lib/native/camera.js'
+// Câmera em rajada: só o app a carrega (a web nunca baixa este código).
+const BurstCamera = lazy(() => import('../app/BurstCamera.jsx'))
 import { Field, Modal, Spinner } from './ui.jsx'
 import './ScanSheets.css'
 
@@ -27,6 +29,7 @@ export default function ScanSheetsModal({ assessments = [], initialAssessmentId 
   }
   // App: câmera e galeria nativas. Cada toque em "Fotografar" é uma folha.
   const native = isNativeApp()
+  const [burst, setBurst] = useState(false)
   const shoot = async (fn) => {
     setError(null)
     try {
@@ -96,14 +99,17 @@ export default function ScanSheetsModal({ assessments = [], initialAssessmentId 
         </Field>
         {native ? (
           <div className="scan-sheets__camera">
-            <button type="button" className="btn btn--primary" disabled={busy} onClick={() => shoot(takeSheetPhoto)}>
-              Fotografar folha
+            <button type="button" className="btn btn--primary" disabled={busy} onClick={() => setBurst(true)}>
+              Fotografar folhas
+            </button>
+            <button type="button" className="btn btn--secondary" disabled={busy} onClick={() => shoot(takeSheetPhoto)}>
+              Uma foto só
             </button>
             <button type="button" className="btn btn--secondary" disabled={busy} onClick={() => shoot(pickSheetPhotos)}>
               Escolher da galeria
             </button>
             <span className="module-list__meta">
-              Uma folha por foto, inteira e com os 4 quadrados pretos aparecendo. A ordem não importa: o QR diz de quem é cada folha.
+              Em "Fotografar folhas" a câmera fica aberta: uma folha por clique, inteira e com os 4 quadrados pretos aparecendo. A ordem não importa: o QR diz de quem é cada folha.
             </span>
           </div>
         ) : (
@@ -130,6 +136,17 @@ export default function ScanSheetsModal({ assessments = [], initialAssessmentId 
         )}
         <p className="module-list__meta">Leitura automática, sem custo de crédito de IA. Questões com marcação duvidosa ficam para você decidir.</p>
       </div>
+      {burst && (
+        <Suspense fallback={null}>
+          <BurstCamera
+            onCancel={() => setBurst(false)}
+            onDone={(list) => {
+              setBurst(false)
+              add(list)
+            }}
+          />
+        </Suspense>
+      )}
     </Modal>
   )
 }

@@ -6,6 +6,7 @@ import { listClasses } from '../api/classes.js'
 import { clarifyPlan, generatePlan, searchBNCCSkills } from '../api/lessonPlans.js'
 import { ALL_GRADES, gradesForStage, stageOfGrade, stagesFor } from '../lib/schoolStage.js'
 import { teacherOptions } from '../lib/teacherOptions.js'
+import { APP_TARGET } from '../lib/native/platform.js'
 import { Banner, Spinner } from './ui.jsx'
 import Tuco from './Tuco.jsx'
 import {
@@ -40,9 +41,9 @@ const REF_TYPES = ['application/pdf', 'image/png', 'image/jpeg', 'image/webp']
 
 /** Etapas do assistente. O anual pula o alinhamento. */
 const STEPS = [
-  { id: 'briefing', label: 'Briefing essencial' },
-  { id: 'refine', label: 'Alinhamento com Tuco' },
-  { id: 'generate', label: 'Geração do plano' },
+  { id: 'briefing', label: 'Briefing essencial', short: 'Briefing' },
+  { id: 'refine', label: 'Alinhamento com Tuco', short: 'Tuco' },
+  { id: 'generate', label: 'Geração do plano', short: 'Pronto' },
 ]
 
 const SUBJECTS = [
@@ -692,7 +693,7 @@ export default function WizardModal() {
         aria-labelledby="ac-title"
       >
         <header className="ac__head">
-          {step > 0 && (
+          {(step > 0 || APP_TARGET) && (
           <button
             type="button"
             className="ac__back"
@@ -762,7 +763,7 @@ export default function WizardModal() {
                 <span className="ac-stepper__dot" aria-hidden="true">
                   {done && !on ? '✓' : i + 1}
                 </span>
-                <span className="ac-stepper__label">{s.label}</span>
+                <span className="ac-stepper__label">{APP_TARGET ? s.short ?? s.label : s.label}</span>
               </div>
             )
           })}
@@ -1597,6 +1598,31 @@ function wait(ms) {
 function ChoiceGroup({ label, value, onChange, options, className = '' }) {
   const id = useId()
   const current = options.find((o) => o.value === value)
+  // App: poucas opções viram chips de toque (um toque, sem abrir lista).
+  if (APP_TARGET) {
+    return (
+      <div className={`ac-field ac-choice__group ${className}`.trim()}>
+        <span className="ac-field__label" id={id}>
+          {label}
+        </span>
+        <div className="mapp-chips" role="radiogroup" aria-labelledby={id}>
+          {options.map((o) => (
+            <button
+              key={o.value}
+              type="button"
+              role="radio"
+              aria-checked={o.value === value}
+              className="mapp-chip"
+              onClick={() => o.value !== value && onChange(o.value)}
+            >
+              {o.label}
+            </button>
+          ))}
+        </div>
+        {current?.hint && <span className="ac-field__hint">{current.hint}</span>}
+      </div>
+    )
+  }
   return (
     <div className={`ac-field ac-choice__group ${className}`.trim()}>
       <label className="ac-field__label" htmlFor={id}>

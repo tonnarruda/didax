@@ -6,7 +6,9 @@
 //     escolhidos pelo texto (determinístico) e evidências copiadas do texto;
 //   - emitir_transcricao: leitura de exemplo (o mock não lê a foto), com a
 //     confiança de MOCK_TRANSCRIPTION_CONFIDENCE (padrão 0.92; abaixo de 0.85
-//     a redação vai para "Conferir leitura").
+//     a redação vai para "Conferir leitura");
+//   - emitir_perguntas e emitir_plano_de_aula: perguntas do Tuco e plano de
+//     aula de exemplo, com o assunto e a duração do pedido (plan.go).
 //
 // Qualquer outra ferramenta recebe erro 400, para nada cair na IA real por engano.
 // Uso, em backend/:
@@ -73,6 +75,10 @@ func handle(w http.ResponseWriter, r *http.Request) {
 		input = evaluate(text)
 	case "emitir_transcricao":
 		input = transcribe()
+	case "emitir_perguntas":
+		input = clarifyPlan(text)
+	case "emitir_plano_de_aula":
+		input = lessonPlan(text)
 	default:
 		log.Printf("recusado: ferramenta %q não é imitada pelo mock (modelo %s)", tool, req.Model)
 		w.Header().Set("Content-Type", "application/json")
