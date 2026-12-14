@@ -292,7 +292,6 @@ p {
   font-size: clamp(1.6rem, 3vw, 2.25rem);
   font-weight: 800;
   letter-spacing: -0.01em;
-  max-width: 720px;
 }
 .center {
   text-align: center;
