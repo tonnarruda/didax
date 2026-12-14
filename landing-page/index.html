@@ -39,14 +39,18 @@
         <a href="#" class="brand" aria-label="Didax, início">
           <img src="assets/didax-logo.png" alt="didax" width="120" height="36" />
         </a>
-        <nav class="main-nav" aria-label="Principal">
+        <nav class="main-nav" id="menu" aria-label="Principal">
           <a href="#professores">Para professores</a>
           <a href="#escolas">Para escolas</a>
-          <a href="#planos">Planos</a>
           <a href="#como-funciona">Como funciona</a>
+          <a href="#planos">Planos</a>
           <a href="#faq">Dúvidas</a>
         </nav>
         <a href="#contato" class="btn btn-primary btn-sm">Fale com a gente</a>
+        <button class="menu-toggle" type="button" aria-expanded="false" aria-controls="menu" aria-label="Abrir menu">
+          <svg class="icon-open" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16 M4 12h16 M4 17h16" /></svg>
+          <svg class="icon-close" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12 M18 6L6 18" /></svg>
+        </button>
       </div>
     </header>
 
@@ -55,7 +59,7 @@
       <section class="hero">
         <div class="container hero-grid">
           <div class="hero-copy">
-            <span class="eyebrow">IA para a escola brasileira, alinhada à BNCC</span>
+            <span class="eyebrow">IA para escolas, alinhada à BNCC</span>
             <h1>Menos tempo planejando. Mais tempo ensinando.</h1>
             <p class="lead">
               O Didax junta plano de aula, avaliação, correção e acompanhamento da turma em um só
@@ -80,7 +84,7 @@
               <div class="browser-bar" aria-hidden="true"><span></span><span></span><span></span></div>
               <img
                 src="assets/tela-inicial.webp"
-                alt="Tela inicial do Didax: atalhos para criar plano de aula, gerar avaliação e criar slides, próximos eventos, análise da turma e uma dica do Tuco."
+                alt="Tela inicial do Didax: atalhos para criar plano de aula e gerar avaliação, próximos eventos, análise da turma e uma dica do Tuco."
                 width="1103"
                 height="733"
               />
@@ -254,6 +258,30 @@
         </div>
       </section>
 
+      <!-- COMO FUNCIONA -->
+      <section class="section soft" id="como-funciona">
+        <div class="container">
+          <h2 class="section-title center">Como funciona</h2>
+          <ol class="steps">
+            <li>
+              <span class="step-n">1</span>
+              <h3>A escola organiza as turmas</h3>
+              <p>Cadastra turmas e convida professores e alunos.</p>
+            </li>
+            <li>
+              <span class="step-n">2</span>
+              <h3>O professor cria com o Tuco</h3>
+              <p>Planos e avaliações prontos para revisar em minutos, ligados à BNCC.</p>
+            </li>
+            <li>
+              <span class="step-n">3</span>
+              <h3>A coordenação aprova e acompanha</h3>
+              <p>Fila de aprovação, relatórios e cobertura da BNCC mostram onde cada turma está.</p>
+            </li>
+          </ol>
+        </div>
+      </section>
+
       <!-- PLANOS: mesmo texto de backend/internal/domain/proposal/catalog.go e
            frontend/src/backoffice/format.js. Ao mudar um, mude os outros. -->
       <section class="section" id="planos">
@@ -313,30 +341,6 @@
             O valor é por professor e sai na proposta, conforme o plano.
             <a href="#contato">Fale com a gente</a>
           </p>
-        </div>
-      </section>
-
-      <!-- COMO FUNCIONA -->
-      <section class="section soft" id="como-funciona">
-        <div class="container">
-          <h2 class="section-title center">Como funciona</h2>
-          <ol class="steps">
-            <li>
-              <span class="step-n">1</span>
-              <h3>A escola organiza as turmas</h3>
-              <p>Cadastra turmas e convida professores e alunos.</p>
-            </li>
-            <li>
-              <span class="step-n">2</span>
-              <h3>O professor cria com o Tuco</h3>
-              <p>Planos e avaliações prontos para revisar em minutos, ligados à BNCC.</p>
-            </li>
-            <li>
-              <span class="step-n">3</span>
-              <h3>A coordenação aprova e acompanha</h3>
-              <p>Fila de aprovação, relatórios e cobertura da BNCC mostram onde cada turma está.</p>
-            </li>
-          </ol>
         </div>
       </section>
 
