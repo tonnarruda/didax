@@ -71,12 +71,18 @@ Ordem: T-00 → T-01 → (T-02, T-04, T-05, T-06 em paralelo) → T-03 → T-07.
     converte o payload para JSON e de volta a cada entrega (isola assinantes e exercita o contrato); pânico de
     assinante vira erro dele; `Publish` aninhado dentro de um assinante não trava.
 
-- [ ] **T-03 · `archtest` (DO-01).** Função pura `Check(graph map[string][]string, literals map[string][]string) []Violation`
+- [x] **T-03 · `archtest` (DO-01).** Função pura `Check(graph map[string][]string, literals map[string][]string) []Violation`
   que aplica AR-01..AR-06; teste que monta o grafo real com `go list -json ./...` e varre literais com
   `go/parser`; teste de falsificação com grafo sintético.
   - **Refs:** AR-01..AR-06, DO-01, AC-14, AC-17
   - **Verificação:** `go test ./archtest/...` passa; mudar temporariamente um import para violar AR-01 faz falhar
     (anotar o resultado no PR)
+  - **Resultado (2026-12-15):** `go test -race ./archtest/` verde, cobertura 91%. Três níveis: 26 casos de regra
+    isolada + AC-17 (grafo sintético → exatamente AR-01 e AR-02); um módulo de mentira em `testdata/badmodule` com
+    5 violações em código Go real, que o carregador acha; AC-14 no código real, com guarda contra passar no vazio
+    (falha se o grafo não tiver `shared/errs` etc.). Falsificação no código real: um pacote temporário em
+    `services/school/` citando `"curr_subjects"` e um em `shared/` importando-o fizeram o AC-14 acusar AR-05 e AR-02;
+    removidos em seguida. Regra de precedência (uma violação por import) registrada na §3.2 da spec.
 
 ## Fase 3 — Gateway
 

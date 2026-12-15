@@ -81,6 +81,10 @@ backend/
 O `archtest` tem teste de falsificação: um grafo de imports sintético que viola cada regra precisa
 falhar (T-03).
 
+Cada import proibido gera **uma** violação, da primeira regra que casar na ordem AR-02, AR-03, AR-01, AR-04,
+AR-06 (ex.: `services/school/x → services/curriculum` é AR-01, não AR-01 + AR-06). Imports e literais de
+arquivos `_test.go` também são verificados.
+
 ---
 
 ## 4. Infraestrutura transversal
@@ -131,6 +135,10 @@ type Bus interface {
 
 Limitação conhecida, aceita nesta fase: o bus em memória não sobrevive a reinício. Evento publicado e não
 entregue por queda do processo se perde. A SPEC-003 decide se precisa de outbox antes do piloto.
+
+**Restrição (2026-12-15):** a mensageria não usa serviço de terceiros (broker, fila gerenciada) por enquanto.
+Se for preciso durabilidade, a saída é um outbox numa collection do próprio serviço publicador no MongoDB,
+consumido pelo processo da API.
 
 ### 4.3 RequestContext e autenticação (RF-GW-01, parcial)
 
