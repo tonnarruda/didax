@@ -46,12 +46,25 @@ Nenhum. D-09..D-16 aceitas e perguntas da §11 respondidas em 2026-12-15.
 
 ## Fase 2 — Domínio e tokens
 
-- [ ] **T-03 · Domínio.** Usuário (FR-07..FR-10), geração do nome de usuário `nome.sobrenome` com partículas, títulos,
+- [x] **T-03 · Domínio.** Usuário (FR-07..FR-10), geração do nome de usuário `nome.sobrenome` com partículas, títulos,
   acentos e sufixo de homônimo (FR-29), papéis de escola, vínculo e suas transições (`INVITED → ACTIVE`,
   `ACTIVE ↔ SUSPENDED`), convite (válido = não usado, não revogado, não expirado), regras do FR-26 (não alterar a si
   nem `SCHOOL_ADMIN`), máscara de e-mail para log (BR-34).
   - **Refs:** FR-07..FR-10, FR-22, FR-26, FR-29, BR-34, D-15
   - **Verificação:** `go test -cover ./services/identity/internal/domain/...` ≥ 80%
+  - **Resultado (2026-12-15):** `go test -race` verde, cobertura 99,3%; `archtest` e `make lint` verdes. Arquivos:
+    `user.go` (e-mail, nome, senha, login por e-mail ou usuário, máscara de e-mail), `username.go` (geração
+    `nome.sobrenome` com as mesmas partículas, títulos, acentos e sufixos da `main`), `membership.go` (status e
+    transições, `CanInvite` da D-16, visibilidade de convites, `CanChangeMember` do FR-26/FR-32, `PlanInvite` do FR-22),
+    `session.go` (convite utilizável, veredito do refresh, bloqueio). AC-38 coberto no domínio (`ana.lima`,
+    `ana.lima2`, `maria.silva`, `celia`, `li01`, `li02`). **Regras fixadas:** (1) refresh rotacionado reusado há menos
+    de 10 s → 401 sem revogar (corrida de abas); 10 s ou mais → revoga todas as sessões; (2) a 10ª falha bloqueia por
+    15 min e zera o contador; (3) senha conta o limite de 72 em bytes (o do bcrypt), o mínimo de 8 em caracteres, e
+    não pode ser igual ao e-mail nem ao usuário. Mutações pegas: admin e coordenador convidando qualquer papel; janela
+    de reuso incluindo os 10 s exatos; bloqueio sem zerar o contador; partícula no fim virando sobrenome. **Uma
+    mutação sobreviveu:** sem a checagem de "próprio vínculo", o admin alterando a si continuava recusado pela regra
+    de vínculo de admin (hoje uma cobre a outra). A checagem ficou (está no FR-26 e protege se as regras mudarem) e o
+    teste passou a conferir qual regra recusou; refeita, a mutação é pega.
 
 - [ ] **T-04 · Tokens.** `internal/token`: assinar e verificar JWT EdDSA (BR-31), tolerância de 30 s, recusa de
   qualquer `alg` que não seja `EdDSA`; gerar token opaco e o SHA-256 (BR-32); hash e comparação bcrypt com custo
