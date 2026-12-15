@@ -1,9 +1,9 @@
-import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 
 import * as ai from '../api/ai.js'
 import * as school from '../api/school.js'
 import { useSession } from '../app/session.jsx'
+import { useResource } from '../app/useResource.js'
 import { useWallet } from '../app/wallet.jsx'
 import { PageHeader } from '../components/shell/PageHeader.jsx'
 import { Badge, Button, ButtonLink, PanelState } from '../components/ui'
@@ -11,22 +11,6 @@ import { describeError } from '../lib/errors.js'
 import { credits, firstName, planKindLabel, relativeDate, shiftLabel } from '../lib/format.js'
 import { seesFullWallet } from '../lib/nav.js'
 import './HomePage.css'
-
-/** Carrega uma lista; devolve {data, error, loading, retry}. */
-function useLoad(load) {
-  const { api } = useSession()
-  const [state, setState] = useState({ loading: true, data: null, error: null })
-  const [nonce, setNonce] = useState(0)
-  useEffect(() => {
-    const ctrl = new AbortController()
-    setState({ loading: true, data: null, error: null })
-    load(api, ctrl.signal)
-      .then((data) => setState({ loading: false, data, error: null }))
-      .catch((error) => error.code !== 'ABORTED' && setState({ loading: false, data: null, error }))
-    return () => ctrl.abort()
-  }, [api, load, nonce])
-  return { ...state, retry: () => setNonce((n) => n + 1) }
-}
 
 const loadPlans = (api, signal) => ai.listPlans(api, { limit: 5 }, { signal })
 const loadGroups = (api, signal) => school.listClassGroups(api, { status: 'ACTIVE' }, { signal })
@@ -37,8 +21,8 @@ const loadGroups = (api, signal) => school.listClassGroups(api, { status: 'ACTIV
  */
 export default function HomePage() {
   const s = useSession()
-  const plans = useLoad(loadPlans)
-  const groups = useLoad(loadGroups)
+  const plans = useResource(loadPlans)
+  const groups = useResource(loadGroups)
   const wallet = useWallet()
 
   return (

@@ -1,0 +1,37 @@
+.team__notice {
+  margin-bottom: var(--s-4);
+}
+
+.team__person {
+  display: flex;
+  flex-direction: column;
+}
+
+.team__username {
+  font-size: var(--fs-xs);
+  line-height: var(--lh-xs);
+  font-weight: var(--w-regular);
+  color: var(--text-muted);
+}
+
+.team__email {
+  overflow-wrap: anywhere;
+}
+
+.team__hint {
+  margin-bottom: var(--s-3);
+  font-size: var(--fs-sm);
+  line-height: var(--lh-sm);
+  color: var(--text-muted);
+}
+
+.team__form,
+.team__result {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-4);
+}
+
+.team__result .team__hint {
+  margin: 0;
+}

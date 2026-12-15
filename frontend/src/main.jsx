@@ -10,7 +10,9 @@ import ChooseSchoolPage from './pages/ChooseSchoolPage.jsx'
 import HomePage from './pages/HomePage.jsx'
 import InvitePage from './pages/InvitePage.jsx'
 import LoginPage from './pages/LoginPage.jsx'
+import SchoolPage from './pages/SchoolPage.jsx'
 import SoonPage, { NotFoundPage } from './pages/SoonPage.jsx'
+import TeamPage from './pages/TeamPage.jsx'
 import './styles/global.css'
 
 // Páginas só do desenvolvimento: o build de produção não as inclui.
@@ -38,8 +40,9 @@ createRoot(document.getElementById('root')).render(
               <Route index element={<HomePage />} />
               <Route path="planos/*" element={<SoonPage title="Planos de aula" task="T-07" />} />
               <Route path="turmas/*" element={<SoonPage title="Turmas" task="T-06" />} />
-              <Route path="equipe" element={<SoonPage title="Equipe" task="T-05" />} />
-              <Route path="escola/*" element={<SoonPage title="Escola" task="T-05" />} />
+              <Route path="equipe" element={<TeamPage />} />
+              <Route path="escola" element={<SchoolPage />} />
+              <Route path="escola/anos" element={<SchoolPage />} />
               <Route path="creditos" element={<SoonPage title="Créditos de IA" task="T-10" />} />
               <Route path="*" element={<NotFoundPage />} />
             </Route>

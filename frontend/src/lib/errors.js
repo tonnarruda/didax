@@ -51,9 +51,15 @@ export function waitText(seconds) {
  * kind ajuda a tela a escolher a ação: 'session', 'forbidden', 'notFound',
  * 'version', 'conflict', 'credits', 'subscription', 'seats', 'rate', 'ai', 'network', 'invalid', 'other'.
  */
+/** Primeira letra maiúscula: algumas mensagens do backend vêm em minúscula. */
+export function sentence(text) {
+  if (!text) return text
+  return text.charAt(0).toLocaleUpperCase('pt-BR') + text.slice(1)
+}
+
 export function describeError(err) {
   const code = err?.code
-  const msg = err?.message
+  const msg = sentence(err?.message)
   const base = { tone: 'danger', fields: {}, retryAfter: err?.retryAfter ?? 0 }
   switch (code) {
     case ErrorCode.UNPROCESSABLE:

@@ -1,0 +1,54 @@
+.school__form {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-4);
+  max-width: 560px;
+}
+
+.school__status {
+  display: flex;
+  align-items: center;
+  gap: var(--s-3);
+}
+
+.school__status-label {
+  font-size: var(--fs-sm);
+  line-height: var(--lh-sm);
+  font-weight: var(--w-semibold);
+  color: var(--text-strong);
+}
+
+.school__actions {
+  display: flex;
+}
+
+.school__readonly,
+.years__hint {
+  font-size: var(--fs-sm);
+  line-height: var(--lh-sm);
+  color: var(--text-muted);
+}
+
+.years {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-4);
+}
+
+.years__bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--s-4);
+}
+
+@media (max-width: 640px) {
+  .years__bar {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .school__actions .btn {
+    flex: 1;
+  }
+}

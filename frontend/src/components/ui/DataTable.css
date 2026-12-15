@@ -1,0 +1,101 @@
+.dtable {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: var(--fs-sm);
+  line-height: var(--lh-sm);
+}
+
+.dtable th {
+  padding: var(--s-2) var(--s-3);
+  border-bottom: 1px solid var(--border);
+  text-align: left;
+  font-size: var(--fs-xs);
+  line-height: var(--lh-xs);
+  font-weight: var(--w-semibold);
+  color: var(--text-muted);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  white-space: nowrap;
+}
+
+.dtable td {
+  padding: var(--s-3);
+  border-bottom: 1px solid var(--border-soft);
+  vertical-align: middle;
+  color: var(--text);
+}
+
+.dtable__primary {
+  font-weight: var(--w-semibold);
+  color: var(--text-strong);
+  overflow-wrap: anywhere;
+}
+
+.dtable--end {
+  text-align: right;
+}
+
+/* Celular: cada linha é um cartão; a coluna principal vira o título. */
+@media (max-width: 640px) {
+  .dtable thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip: rect(0, 0, 0, 0);
+  }
+
+  .dtable,
+  .dtable tbody,
+  .dtable tr,
+  .dtable td {
+    display: block;
+    width: 100%;
+  }
+
+  .dtable tr {
+    margin-bottom: var(--s-3);
+    padding: var(--s-3) var(--s-4);
+    border: 1px solid var(--border);
+    border-radius: var(--r-md);
+    background: var(--surface);
+  }
+
+  .dtable td {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: var(--s-3);
+    padding: var(--s-1) 0;
+    border: 0;
+    text-align: right;
+  }
+
+  .dtable td::before {
+    content: attr(data-label);
+    flex: none;
+    font-size: var(--fs-xs);
+    line-height: var(--lh-xs);
+    font-weight: var(--w-semibold);
+    color: var(--text-muted);
+    text-align: left;
+  }
+
+  .dtable td.dtable__primary {
+    display: block;
+    padding-bottom: var(--s-2);
+    font-size: var(--fs-md);
+    line-height: var(--lh-md);
+    text-align: left;
+  }
+
+  .dtable td.dtable__primary::before,
+  .dtable td[data-label='']::before {
+    display: none;
+  }
+
+  /* Coluna sem rótulo (ações): à direita, como no desktop. */
+  .dtable td[data-label=''] {
+    justify-content: flex-end;
+  }
+}

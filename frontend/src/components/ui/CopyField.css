@@ -1,0 +1,29 @@
+.copy-field {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-1);
+}
+
+.copy-field__label {
+  font-size: var(--fs-sm);
+  line-height: var(--lh-sm);
+  font-weight: var(--w-semibold);
+  color: var(--text-strong);
+}
+
+.copy-field__row {
+  display: flex;
+  gap: var(--s-2);
+}
+
+.copy-field__input {
+  flex: 1;
+  min-width: 0;
+  min-height: var(--touch);
+  padding: var(--s-2) var(--s-3);
+  border: 1px solid var(--text-muted);
+  border-radius: var(--r-sm);
+  background: var(--surface-page);
+  font-size: var(--fs-md);
+  color: var(--text);
+}

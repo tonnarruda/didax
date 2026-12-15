@@ -84,3 +84,8 @@
 .btn--link {
   text-decoration: none;
 }
+
+/* Ícone do botão nunca encolhe quando o texto é cortado. */
+.btn svg {
+  flex: none;
+}

@@ -2,7 +2,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 
 import { ApiError } from '../api/client.js'
-import { describeError, fieldErrors, reasonText, waitText } from './errors.js'
+import { describeError, fieldErrors, reasonText, sentence, waitText } from './errors.js'
 
 const err = (status, code, message, extra = {}) => new ApiError({ status, code, message, ...extra })
 
@@ -69,4 +69,12 @@ test('tempo de espera', () => {
   assert.equal(waitText(45), '45 s')
   assert.equal(waitText(60), '1 min')
   assert.equal(waitText(61), '2 min')
+})
+
+test('mensagem do backend começa com maiúscula', () => {
+  assert.equal(sentence('a escola já tem um ano letivo ativo: feche-o antes'), 'A escola já tem um ano letivo ativo: feche-o antes')
+  assert.equal(sentence('ético'), 'Ético')
+  assert.equal(sentence(''), '')
+  assert.equal(describeError(err(409, 'CONFLICT', 'a escola já tem um ano letivo ativo')).title, 'A escola já tem um ano letivo ativo')
+  assert.equal(describeError(err(404, 'NOT_FOUND', 'plano não encontrado')).message, 'Plano não encontrado')
 })

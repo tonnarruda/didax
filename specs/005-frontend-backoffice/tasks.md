@@ -140,9 +140,30 @@ Ordem: T-01 → T-02 → T-03 → (T-04, T-05) → T-06 → T-07 → T-08 → T-
     entrava na gaveta (o `visibility` em transição bloqueava o `focus()`); foco perdido ao fechar a gaveta. Saldo
     do professor continua sendo o da escola até a D-45.
 
-- [ ] **T-05 · Escola, anos letivos e equipe.** Dados da escola, anos letivos, membros, convites e vagas.
+- [x] **T-05 · Escola, anos letivos e equipe.** Dados da escola, anos letivos, membros, convites e vagas.
   - **Refs:** FR-84, FR-85, FR-86, AC-84
   - **Verificação:** manual por papel; 402 de vagas e de assinatura suspensa
+  - **Resultado (2026-12-15):** `npm test` (66 testes), `npm run lint` e os dois builds verdes. Equipe (`/equipe`):
+    vagas no cabeçalho, abas de membros e de convites pendentes, convidar professor com o link na hora (campo de
+    copiar, validade, "convidar outro"), "gerar novo link" (o anterior deixa de valer, SPEC-002 FR-22) e cancelar
+    convite; só a direção suspende, reativa e troca entre coordenação e professor (`lib/team.js`: nunca o próprio
+    vínculo nem outra direção), com confirmação quando suspende ou ocupa vaga. Escola (`/escola`, `/escola/anos`):
+    dados com CNPJ formatado enquanto digita e conferido antes de enviar (`lib/cnpj.js`, mesma regra do backend),
+    leitura para quem não é direção; anos letivos com abrir (ano sugerido), tornar ativo e encerrar (definitivo).
+    **Padrão de tabela no celular** (`DataTable`, NF-14): cada linha vira um cartão com os rótulos; ação à direita.
+    `useResource` compartilhado (com `enabled`: papel sem acesso não dispara pedido que o backend recusaria).
+    **Verificação no navegador** em `localhost:5174` contra uma API de QA (`didax_qa_t02`), sem tocar o ambiente do
+    Ton em `127.0.0.1:5173` (cookie é por host, não por porta): diretora convida, gera novo link, suspende (vagas 3→2 de
+    5), tenta reativar com as vagas lotadas → 402 "Limite de professores contratados atingido." com orientação; tabela
+    em cartões a 375 px sem rolagem horizontal; CNPJ inválido barrado antes de enviar, válido salvo, nome novo
+    refletido na barra superior; abrir 2027 e ativá-lo com 2026 ativo → 409 do backend; coordenadora sem ações em
+    membros, convites só de professor, `/escola` em leitura; professora em `/equipe` → "Sem permissão" sem nenhum
+    pedido à API. Mutações pegas (10; três sobreviveram na 1ª rodada e viraram teste: CNPJ `000…0`, verificador 0,
+    link `http://`). **Corrigido na verificação:** link de convite relativo quando o backend não tem `APP_BASE_URL`
+    (o front completa com a origem; em produção a variável é obrigatória); aviso de ação mecânico; nome da escola na
+    barra não acompanhava a edição; mensagens do backend em minúscula ("a escola já tem…") agora começam com
+    maiúscula; nome da escola na barra encostando no saldo a 375 px e seta do menu encolhendo; ação do cartão à
+    esquerda; professora disparando 3 pedidos recusados.
 
 - [ ] **T-06 · Turmas.** Lista, detalhe, criar, editar, arquivar, disciplinas e professores.
   - **Refs:** FR-82, FR-83

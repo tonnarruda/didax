@@ -127,6 +127,9 @@ export function SessionProvider({ children }) {
     }
   }, [api, apply])
 
+  /** Atualiza o nome de uma escola na moldura (depois que a direção o altera). */
+  const renameSchool = useCallback((schoolId, name) => setSchoolNames((n) => ({ ...n, [schoolId]: name })), [])
+
   /** Relê usuário e vínculos (depois de aceitar um convite já logado). */
   const reloadMe = useCallback(async () => {
     const m = await auth.me(api)
@@ -156,10 +159,11 @@ export function SessionProvider({ children }) {
       acceptInvite,
       chooseSchool,
       reloadMe,
+      renameSchool,
       // Só no desenvolvimento: simula o token de acesso vencido (página /_sessao).
       debug: import.meta.env?.DEV ? { breakToken: () => (tokenRef.current = 'token-vencido') } : undefined,
     }),
-    [state, api, schoolNames, login, logout, acceptInvite, chooseSchool, reloadMe],
+    [state, api, schoolNames, login, logout, acceptInvite, chooseSchool, reloadMe, renameSchool],
   )
 
   return <SessionContext.Provider value={value}>{children}</SessionContext.Provider>
