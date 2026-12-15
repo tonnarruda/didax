@@ -10,7 +10,9 @@ import (
 	"io"
 	"log/slog"
 	"net/http"
+	"strconv"
 	"strings"
+	"time"
 
 	"github.com/tonnarruda/didax/backend/shared/errs"
 	"github.com/tonnarruda/didax/backend/shared/reqctx"
@@ -34,6 +36,7 @@ var table = map[errs.Kind]mapping{
 	errs.NotFound:        {http.StatusNotFound, "NOT_FOUND", "recurso não encontrado"},
 	errs.Conflict:        {http.StatusConflict, "CONFLICT", "conflito com um registro existente"},
 	errs.PaymentRequired: {http.StatusPaymentRequired, "PAYMENT_REQUIRED", "pagamento necessário"},
+	errs.RateLimited:     {http.StatusTooManyRequests, "RATE_LIMITED", "muitas tentativas; tente novamente mais tarde"},
 }
 
 var internal = mapping{http.StatusInternalServerError, "INTERNAL", "erro interno"}
@@ -93,6 +96,9 @@ func WriteError(w http.ResponseWriter, r *http.Request, err error) {
 			body.Error.Message = e.Message
 		}
 		body.Error.Details = e.Details
+		if e.RetryAfter > 0 {
+			w.Header().Set("Retry-After", retryAfterSeconds(e.RetryAfter))
+		}
 	}
 
 	ctx := r.Context()
@@ -105,6 +111,19 @@ func WriteError(w http.ResponseWriter, r *http.Request, err error) {
 	}
 
 	WriteJSON(w, m.status, body)
+}
+
+// retryAfterSeconds arredonda para cima, com mínimo de 1 segundo: o cliente
+// nunca é convidado a tentar antes do fim do prazo (SPEC-002 BR-23).
+func retryAfterSeconds(d time.Duration) string {
+	secs := int64(d / time.Second)
+	if d%time.Second != 0 {
+		secs++
+	}
+	if secs < 1 {
+		secs = 1
+	}
+	return strconv.FormatInt(secs, 10)
 }
 
 // DecodeJSON lê o corpo de r em dst.

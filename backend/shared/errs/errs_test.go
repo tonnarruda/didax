@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"testing"
+	"time"
 )
 
 func TestConstructorsSetKind(t *testing.T) {
@@ -18,6 +19,7 @@ func TestConstructorsSetKind(t *testing.T) {
 		{NewNotFound("x"), NotFound},
 		{NewConflict("x"), Conflict},
 		{NewPaymentRequired("x"), PaymentRequired},
+		{NewRateLimited("x", time.Minute), RateLimited},
 		{New(Internal, "x"), Internal},
 	}
 	for _, c := range cases {
@@ -115,5 +117,21 @@ func TestFields(t *testing.T) {
 	f.Add("depois", ReasonInvalid)
 	if len(e.Details) != 2 {
 		t.Fatal("Err() compartilha a lista interna do acumulador")
+	}
+}
+
+// SPEC-002 BR-23.
+func TestNewRateLimitedCarriesRetryAfter(t *testing.T) {
+	e := NewRateLimited("conta bloqueada", 15*time.Minute)
+	if e.Kind != RateLimited || e.RetryAfter != 15*time.Minute || e.Message != "conta bloqueada" {
+		t.Fatalf("erro = %+v", e)
+	}
+	wrapped := fmt.Errorf("login: %w", e)
+	got, ok := As(wrapped)
+	if !ok || got.RetryAfter != 15*time.Minute || !Is(wrapped, RateLimited) {
+		t.Fatalf("o prazo se perdeu ao embrulhar: %+v", got)
+	}
+	if RateLimited.String() != "RateLimited" {
+		t.Fatalf("String = %q", RateLimited.String())
 	}
 }

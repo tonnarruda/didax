@@ -17,10 +17,15 @@ Nenhum. D-09..D-16 aceitas e perguntas da §11 respondidas em 2026-12-15.
 
 ## Fase 1 — Infraestrutura
 
-- [ ] **T-01 · `errs.RateLimited` e `Retry-After`.** Novo `Kind` → 429 `RATE_LIMITED`; `httpx.WriteError` escreve
+- [x] **T-01 · `errs.RateLimited` e `Retry-After`.** Novo `Kind` → 429 `RATE_LIMITED`; `httpx.WriteError` escreve
   `Retry-After` quando o erro trouxer o prazo. Atualizar a tabela da §4.1 da SPEC-001.
   - **Refs:** BR-23
   - **Verificação:** `go test ./shared/errs/... ./shared/httpx/...` com o caso 429 na tabela
+  - **Resultado (2026-12-15):** `go test -race` verde (`errs` 100%, `httpx` 97,2%); suíte completa com Mongo e `make lint`
+    verdes. `errs.Error` ganhou `RetryAfter`; `NewRateLimited(msg, prazo)`; `httpx` envia `Retry-After` em segundos
+    inteiros, **arredondado para cima e com mínimo de 1** (o cliente nunca tenta antes do fim do bloqueio), e só em erro
+    de cliente (um 500 nunca anuncia prazo). Linha 429 acrescentada à tabela da §4.1 da SPEC-001. Mutações pegas:
+    arredondamento para baixo; `RateLimited` fora da tabela.
 
 - [ ] **T-02 · Configuração.** `AUTH_MODE=jwt|dev`, chave Ed25519 por `JWT_PRIVATE_KEY` ou `JWT_PRIVATE_KEY_FILE` (as duas
   juntas → erro), `JWT_ISSUER`, `JWT_AUDIENCE`, `ACCESS_TOKEN_TTL`, `REFRESH_TOKEN_TTL`, `INVITE_TTL`, `BCRYPT_COST`

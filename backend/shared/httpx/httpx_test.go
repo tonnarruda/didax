@@ -10,6 +10,7 @@ import (
 	"net/http/httptest"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/tonnarruda/didax/backend/shared/errs"
 	"github.com/tonnarruda/didax/backend/shared/reqctx"
@@ -41,6 +42,7 @@ func TestWriteErrorTable(t *testing.T) {
 		{"NotFound", errs.NewNotFound(""), 404, "NOT_FOUND"},
 		{"Conflict", errs.NewConflict(""), 409, "CONFLICT"},
 		{"PaymentRequired", errs.NewPaymentRequired(""), 402, "PAYMENT_REQUIRED"},
+		{"RateLimited", errs.NewRateLimited("", time.Minute), 429, "RATE_LIMITED"},
 		{"Internal explícito", errs.New(errs.Internal, "x"), 500, "INTERNAL"},
 		{"erro comum", errors.New("qualquer"), 500, "INTERNAL"},
 	}
@@ -251,4 +253,42 @@ func captureLogs(buf *bytes.Buffer) (restore func()) {
 	prev := slog.Default()
 	slog.SetDefault(slog.New(slog.NewJSONHandler(buf, &slog.HandlerOptions{Level: slog.LevelDebug})))
 	return func() { slog.SetDefault(prev) }
+}
+
+// SPEC-002 BR-23: Retry-After em segundos inteiros, arredondado para cima, mínimo 1.
+func TestRetryAfterHeader(t *testing.T) {
+	cases := []struct {
+		after time.Duration
+		want  string
+	}{
+		{15 * time.Minute, "900"},
+		{90*time.Second + 200*time.Millisecond, "91"},
+		{500 * time.Millisecond, "1"},
+		{time.Nanosecond, "1"},
+		{0, ""},
+		{-time.Second, ""},
+	}
+	for _, c := range cases {
+		rec := httptest.NewRecorder()
+		WriteError(rec, httptest.NewRequest(http.MethodPost, "/api/v1/auth/login", nil), errs.NewRateLimited("bloqueado", c.after))
+		if rec.Code != 429 {
+			t.Fatalf("%v: status %d", c.after, rec.Code)
+		}
+		if got := rec.Header().Get("Retry-After"); got != c.want {
+			t.Errorf("%v: Retry-After = %q, quero %q", c.after, got, c.want)
+		}
+	}
+}
+
+// Retry-After só sai em erro de cliente: um 500 nunca anuncia prazo.
+func TestRetryAfterNeverOnInternal(t *testing.T) {
+	logs := &bytes.Buffer{}
+	restore := captureLogs(logs)
+	defer restore()
+	rec := httptest.NewRecorder()
+	err := &errs.Error{Kind: errs.Internal, RetryAfter: time.Minute}
+	WriteError(rec, httptest.NewRequest(http.MethodGet, "/x", nil), err)
+	if rec.Code != 500 || rec.Header().Get("Retry-After") != "" {
+		t.Fatalf("500 com Retry-After: %d %q", rec.Code, rec.Header().Get("Retry-After"))
+	}
 }

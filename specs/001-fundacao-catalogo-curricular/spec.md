@@ -103,6 +103,7 @@ arquivos `_test.go` também são verificados.
 | `NotFound` | 404 | `NOT_FOUND` | Inexistente **ou** de outro tenant |
 | `Conflict` | 409 | `CONFLICT` | Erro `11000` do Mongo, unicidade de domínio |
 | `PaymentRequired` | 402 | `PAYMENT_REQUIRED` | Reservado para SPEC-004 |
+| `RateLimited` | 429 | `RATE_LIMITED` | Tentativas demais; envia `Retry-After` em segundos, arredondado para cima (SPEC-002 BR-23) |
 | qualquer outro | 500 | `INTERNAL` | Mensagem genérica; detalhe só no log |
 
 | ID | Regra |

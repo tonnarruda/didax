@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"strings"
+	"time"
 )
 
 // Kind classifica um erro para a tradução em HTTP.
@@ -24,6 +25,7 @@ const (
 	NotFound
 	Conflict
 	PaymentRequired
+	RateLimited
 )
 
 var kindNames = map[Kind]string{
@@ -35,6 +37,7 @@ var kindNames = map[Kind]string{
 	NotFound:        "NotFound",
 	Conflict:        "Conflict",
 	PaymentRequired: "PaymentRequired",
+	RateLimited:     "RateLimited",
 }
 
 func (k Kind) String() string {
@@ -70,6 +73,9 @@ type Error struct {
 	Message string
 	Details []FieldError
 	Cause   error
+	// RetryAfter, quando positivo, diz em quanto tempo o cliente pode tentar de
+	// novo. O httpx o envia no cabeçalho Retry-After (SPEC-002 BR-23).
+	RetryAfter time.Duration
 }
 
 func (e *Error) Error() string {
@@ -124,6 +130,12 @@ func NewConflict(message string) *Error { return New(Conflict, message) }
 
 // NewPaymentRequired: assinatura ou saldo impedem a operação (402).
 func NewPaymentRequired(message string) *Error { return New(PaymentRequired, message) }
+
+// NewRateLimited: tentativas demais; o cliente pode tentar de novo depois de
+// retryAfter (429 com Retry-After). retryAfter <= 0 omite o cabeçalho.
+func NewRateLimited(message string, retryAfter time.Duration) *Error {
+	return &Error{Kind: RateLimited, Message: message, RetryAfter: retryAfter}
+}
 
 // As devolve o *Error dentro de err, se houver.
 func As(err error) (*Error, bool) {
