@@ -61,9 +61,15 @@ Ordem: T-00 → T-01 → (T-02, T-04, T-05, T-06 em paralelo) → T-03 → T-07.
     apagar banco sem o prefixo). Outras decisões: `ServerSelectionTimeout` de 10s (o padrão do driver é 30s); índice
     existente com definição diferente faz o boot falhar. `go mod tidy` acrescentou as dependências do driver completo.
 
-- [ ] **T-06 · `shared/events`.** `Envelope`, `Bus`, implementação em memória com dedupe por `(subscriber, eventId)`.
+- [x] **T-06 · `shared/events`.** `Envelope`, `Bus`, implementação em memória com dedupe por `(subscriber, eventId)`.
   - **Refs:** RF-SH-02, BR-05..BR-08, AC-13
   - **Verificação:** `go test -race ./shared/events/...` cobrindo AC-13, ordem de entrega e pânico do BR-08
+  - **Resultado (2026-12-15):** `go test -race` verde, cobertura 100%. Sem a deduplicação, AC-13 falha (prova de que o
+    teste pega o erro). Bug achado pelo próprio teste e corrigido: a chave de dedupe era `(subscriber, eventId)` e
+    descartava evento de outro tipo com assinante de mesmo nome; virou `(tipo, subscriber, eventId)` e a BR-07 foi
+    ajustada. Extras ao previsto: `Topic[P]` com `Publish`/`Subscribe` genéricos (payload errado não compila); o bus
+    converte o payload para JSON e de volta a cada entrega (isola assinantes e exercita o contrato); pânico de
+    assinante vira erro dele; `Publish` aninhado dentro de um assinante não trava.
 
 - [ ] **T-03 · `archtest` (DO-01).** Função pura `Check(graph map[string][]string, literals map[string][]string) []Violation`
   que aplica AR-01..AR-06; teste que monta o grafo real com `go list -json ./...` e varre literais com

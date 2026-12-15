@@ -126,7 +126,7 @@ type Bus interface {
 |---|---|
 | **BR-05** | Entrega síncrona, na goroutine do `Publish`, a todos os assinantes do tipo, na ordem de inscrição. |
 | **BR-06** | Falha de um assinante não impede os demais. `Publish` devolve `errors.Join` das falhas e loga cada uma com `eventId` e `subscriber`. |
-| **BR-07** | Idempotência por `(subscriber, eventId)`: o mesmo evento publicado duas vezes chega uma vez a cada assinante que já o processou com sucesso. Um assinante que falhou recebe de novo numa republicação. |
+| **BR-07** | Idempotência por `(tipo, subscriber, eventId)` (o tipo entra porque a BR-08 permite o mesmo nome de assinante em tipos diferentes): o mesmo evento publicado duas vezes chega uma vez a cada assinante que já o processou com sucesso. Um assinante que falhou recebe de novo numa republicação. |
 | **BR-08** | `Subscribe` duplicado com o mesmo `subscriber` para o mesmo tipo entra em pânico no boot (erro de composição). |
 
 Limitação conhecida, aceita nesta fase: o bus em memória não sobrevive a reinício. Evento publicado e não
