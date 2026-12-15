@@ -134,10 +134,25 @@ Nenhum. D-17, D-19, D-20 (corte suave) e D-21 aceitas em 2026-12-15.
     na listagem; professor repetido conferido duas vezes; filtro do professor removido no banco **e** na
     visibilidade. Removido só o filtro no banco, a visibilidade do domínio ainda segura (defesa em dobro, esperado).
 
-- [ ] **T-07 · Casos de uso do billing.** Assinante do `SchoolCreated` (FR-48), alteração pelo backoffice e
+- [x] **T-07 · Casos de uso do billing.** Assinante do `SchoolCreated` (FR-48), alteração pelo backoffice e
   `SubscriptionUpdated` (FR-49), `BillingClient` (FR-50).
   - **Refs:** FR-48..FR-50, BR-37
   - **Verificação:** integração cobrindo AC-42 e AC-54
+  - **Resultado (2026-12-15):** `services/billing/internal/app` com 93,5% de cobertura, integração com `-race`;
+    suíte completa, `make lint` e IDE verdes. **Antes da T-07, correção no cadastro da escola (T-06):** o ano letivo
+    inicial passou a ser gravado antes da escola, e é apagado se a escola for recusada (CNPJ repetido). Sem transação,
+    a ordem antiga deixava escola e `SchoolCreated` gravados quando o ano falhava, e a nova tentativa do backoffice
+    criava uma escola duplicada (sem CNPJ, nada barrava). Testes novos: falha no ano não grava escola, evento nem
+    convite, e a nova tentativa cria uma só; 409 por CNPJ não deixa ano órfão; quebras pegas: ordem antiga e ano órfão
+    não apagado. Store ganhou `DeleteAcademicYear`. **T-07:** `HandleSchoolCreated` cria a assinatura com vagas e
+    plano do evento (FR-48), idempotente pelo índice (BR-37); payload inválido devolve erro e o evento fica pendente.
+    `UpdateSubscription` (FR-49) grava e publica `SubscriptionUpdated` só quando algo mudou; falha ao publicar vai
+    para o log (BR-38). `BillingClient` em `billing/api` (FR-50): `GetSubscriptions`, `TeacherSeats` (sem
+    assinatura → 404) e `CanConsumeAi` (só `ACTIVE`; sem assinatura → false). AC-42 completo com o despachante
+    real: 1ª rodada falha sem criar; 2ª cria; reinício com bus novo reentrega e continua 1 assinatura; reentrega com
+    vagas diferentes não muda a primeira. AC-54 (lado do billing): `SUSPENDED` e depois `ACTIVE` publicam os dois
+    eventos; o espelho na escola é da T-11. Mutações pegas (6): assinante engolindo erro; PATCH sem mudança
+    publicando; PATCH sem publicar; PATCH sem gravar; IA sem assinatura dando erro; IA ignorando status.
 
 - [ ] **T-08 · Vagas no identity.** Portas `SeatPolicy` e `SchoolDirectory` (AR-09); conferência de vagas no
   convite, na reativação e na troca de papel (FR-52); bloqueio por suspensão (FR-54); escola existente nas rotas do

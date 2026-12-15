@@ -32,6 +32,7 @@ type Repository interface {
 	ListAcademicYears(ctx context.Context, schoolID string) ([]domain.AcademicYear, error)
 	ActiveAcademicYear(ctx context.Context, schoolID string) (domain.AcademicYear, bool, error)
 	UpdateAcademicYearStatus(ctx context.Context, y domain.AcademicYear, from domain.YearStatus) error
+	DeleteAcademicYear(ctx context.Context, schoolID, id string) error
 
 	InsertClassGroup(ctx context.Context, cg domain.ClassGroup) (domain.ClassGroup, error)
 	ClassGroupByID(ctx context.Context, schoolID, id string) (domain.ClassGroup, error)

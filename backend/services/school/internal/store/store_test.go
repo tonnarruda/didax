@@ -341,6 +341,9 @@ func TestIntegrationAcademicYears(t *testing.T) {
 	// Transição a partir de um status que já mudou.
 	wantKind(t, r.UpdateAcademicYearStatus(ctx, y27, domain.YearDraft), errs.Conflict, MsgYearChanged)
 
+	if err := r.DeleteAcademicYear(ctx, b, y27.ID); err != nil {
+		t.Fatalf("apagar de outra escola não é erro: %v", err)
+	}
 	if got, err := r.AcademicYearByID(ctx, a, y27.ID); err != nil || got.Status != domain.YearActive {
 		t.Fatalf("ByID = %+v %v", got, err)
 	}
@@ -348,6 +351,14 @@ func TestIntegrationAcademicYears(t *testing.T) {
 		_, err := r.AcademicYearByID(ctx, c[0], c[1])
 		wantKind(t, err, errs.NotFound, MsgYearNotFound)
 	}
+	extra := year(t, r, a, 2040, domain.YearDraft)
+	if err := r.DeleteAcademicYear(ctx, a, extra.ID); err != nil {
+		t.Fatal(err)
+	}
+	_, err = r.AcademicYearByID(ctx, a, extra.ID)
+	wantKind(t, err, errs.NotFound, MsgYearNotFound)
+	wantKind(t, r.DeleteAcademicYear(ctx, a, "x"), errs.NotFound, MsgYearNotFound)
+	wantKind(t, r.DeleteAcademicYear(ctx, "x", extra.ID), errs.NotFound, MsgYearNotFound)
 }
 
 // D-23: dois pedidos simultâneos de ativação; só um vence.

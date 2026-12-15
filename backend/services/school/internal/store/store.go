@@ -469,6 +469,22 @@ func (r *Repo) UpdateAcademicYearStatus(ctx context.Context, y domain.AcademicYe
 	return nil
 }
 
+// DeleteAcademicYear apaga o ano. Só serve para desfazer o ano inicial quando a
+// escola não chegou a ser gravada (cadastro sem transação, FR-34). Inexistente:
+// nada a fazer.
+func (r *Repo) DeleteAcademicYear(ctx context.Context, schoolID, id string) error {
+	objID, err := lookupID(id, MsgYearNotFound)
+	if err != nil {
+		return err
+	}
+	sID, err := lookupID(schoolID, MsgYearNotFound)
+	if err != nil {
+		return err
+	}
+	_, err = r.years.DeleteOne(ctx, bson.M{"_id": objID, "schoolId": sID})
+	return mongox.Translate(err)
+}
+
 // --- turmas ---------------------------------------------------------------------------
 
 func (r *Repo) groupDoc(cg domain.ClassGroup) (classGroupDoc, error) {

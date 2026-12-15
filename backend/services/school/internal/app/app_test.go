@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"go.mongodb.org/mongo-driver/v2/bson"
+	"go.mongodb.org/mongo-driver/v2/mongo"
 
 	billingapi "github.com/tonnarruda/didax/backend/services/billing/api"
 	curriculumapi "github.com/tonnarruda/didax/backend/services/curriculum/api"
@@ -39,6 +40,7 @@ var (
 type env struct {
 	svc      *Service
 	repo     *store.Repo
+	db       *mongo.Database
 	curr     *fakeCurriculum
 	id       *fakeIdentity
 	billing  *fakeBilling
@@ -53,13 +55,15 @@ type env struct {
 
 func newEnv(t *testing.T) *env {
 	t.Helper()
-	repo := store.New(mongotest.Database(t))
+	db := mongotest.Database(t)
+	repo := store.New(db)
 	if err := repo.EnsureIndexes(context.Background()); err != nil {
 		t.Fatal(err)
 	}
 	clock := sys.NewFixedClock(t0)
 	e := &env{
 		repo:  repo,
+		db:    db,
 		clock: clock,
 		bus:   events.NewMemoryBus(clock),
 		curr: &fakeCurriculum{
@@ -286,6 +290,64 @@ func TestIntegrationAC43Document(t *testing.T) {
 	}
 	_, err = e.svc.CreateSchool(ctx, "ops", in)
 	wantKind(t, err, errs.Conflict)
+	// O ano gravado antes da escola recusada foi apagado.
+	if n, _ := e.db.Collection(store.CollAcademicYears).CountDocuments(ctx, bson.M{}); n != 1 {
+		t.Fatalf("%d anos letivos (quero só o da escola criada)", n)
+	}
+}
+
+// failingYears falha na gravação do ano, para provar que a escola não é gravada.
+type failingYears struct {
+	*store.Repo
+	insertErr, deleteErr error
+	deleted              int
+}
+
+func (f *failingYears) InsertAcademicYear(ctx context.Context, y domain.AcademicYear) (domain.AcademicYear, error) {
+	if f.insertErr != nil {
+		return domain.AcademicYear{}, f.insertErr
+	}
+	return f.Repo.InsertAcademicYear(ctx, y)
+}
+
+func (f *failingYears) DeleteAcademicYear(ctx context.Context, schoolID, id string) error {
+	f.deleted++
+	if f.deleteErr != nil {
+		return f.deleteErr
+	}
+	return f.Repo.DeleteAcademicYear(ctx, schoolID, id)
+}
+
+// FR-34 sem transação: falha no ano não deixa escola, evento nem convite; a nova tentativa não duplica.
+func TestIntegrationCreateSchoolYearFailureWritesNothing(t *testing.T) {
+	e := newEnv(t)
+	ctx := context.Background()
+	repo := &failingYears{Repo: e.repo, insertErr: errors.New("banco caiu")}
+	e.svc.Repo = repo
+	in := CreateSchoolInput{CreateSchoolInput: domain.CreateSchoolInput{Name: "Sem CNPJ"}, Admin: Person{Name: "A", Email: "a@x.test"}}
+	if _, err := e.svc.CreateSchool(ctx, "ops", in); err == nil {
+		t.Fatal("deveria falhar")
+	}
+	if list, _ := e.repo.ListSchools(ctx, store.SchoolFilter{}); len(list) != 0 || len(e.received) != 0 || e.id.count("InviteMember") != 0 {
+		t.Fatalf("gravou algo: %d escolas, %d eventos, %d convites", len(list), len(e.received), e.id.count("InviteMember"))
+	}
+	repo.insertErr = nil
+	if _, err := e.svc.CreateSchool(ctx, "ops", in); err != nil {
+		t.Fatal(err)
+	}
+	if list, _ := e.repo.ListSchools(ctx, store.SchoolFilter{}); len(list) != 1 || len(e.received) != 1 {
+		t.Fatalf("nova tentativa: %d escolas, %d eventos", len(list), len(e.received))
+	}
+	// Falha ao apagar o ano órfão só vai para o log; o 409 da escola continua.
+	repo.deleteErr = errors.New("banco caiu")
+	in.Document = "11222333000181"
+	_, _ = e.svc.CreateSchool(ctx, "ops", in)
+	in.Name = "Outra"
+	_, err := e.svc.CreateSchool(ctx, "ops", in)
+	wantKind(t, err, errs.Conflict)
+	if repo.deleted != 1 {
+		t.Fatalf("apagou %d vezes", repo.deleted)
+	}
 }
 
 // FR-36: assinatura e vagas numa chamada a cada serviço.

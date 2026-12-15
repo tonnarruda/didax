@@ -102,23 +102,9 @@ func (s *Service) CreateSchool(ctx context.Context, actorUserID string, in Creat
 	if err != nil {
 		return CreateSchoolResult{}, errs.Wrap(errs.Internal, "", err)
 	}
-	created, err := s.Repo.CreateSchool(ctx, domain.School{
-		ID: schoolID, Name: school.Name, Document: school.Document, Status: domain.SchoolActive,
-		CreatedBy: actorUserID, CreatedAt: now, UpdatedAt: now,
-	}, []store.OutboxEvent{{EventID: s.IDs.NewID(), Type: schoolapi.TopicSchoolCreated.Name, Payload: payload, CreatedAt: now}})
-	if err != nil {
-		return CreateSchoolResult{}, err
-	}
-	res := CreateSchoolResult{School: created}
-	s.logger().InfoContext(ctx, "escola criada", "school_id", schoolID, "teacher_seats", school.TeacherSeats)
-
-	// Publica já; se falhar, o despachante tenta de novo (BR-36).
-	if s.Flusher != nil {
-		if _, err := s.Flusher.RunOnce(ctx); err != nil {
-			s.logger().WarnContext(ctx, "outbox: publicação imediata falhou", "school_id", schoolID, "err", err)
-		}
-	}
-
+	// O ano vai antes da escola: sem transação, uma falha aqui não deixa nada
+	// gravado, e a nova tentativa do backoffice não cria uma escola duplicada.
+	// Se a escola falhar (CNPJ repetido), o ano órfão é apagado.
 	year, err := domain.NewAcademicYear(s.IDs.NewID(), schoolID, school.InitialAcademicYear, now)
 	if err == nil {
 		err = year.Activate(false, now)
@@ -127,11 +113,27 @@ func (s *Service) CreateSchool(ctx context.Context, actorUserID string, in Creat
 		year, err = s.Repo.InsertAcademicYear(ctx, year)
 	}
 	if err != nil {
-		// A escola já existe: o ano é criado depois pela FR-38.
-		s.logger().ErrorContext(ctx, "ano letivo inicial não criado", "school_id", schoolID, "err", err)
 		return CreateSchoolResult{}, err
 	}
-	res.AcademicYear = year
+	created, err := s.Repo.CreateSchool(ctx, domain.School{
+		ID: schoolID, Name: school.Name, Document: school.Document, Status: domain.SchoolActive,
+		CreatedBy: actorUserID, CreatedAt: now, UpdatedAt: now,
+	}, []store.OutboxEvent{{EventID: s.IDs.NewID(), Type: schoolapi.TopicSchoolCreated.Name, Payload: payload, CreatedAt: now}})
+	if err != nil {
+		if delErr := s.Repo.DeleteAcademicYear(ctx, schoolID, year.ID); delErr != nil {
+			s.logger().ErrorContext(ctx, "ano letivo órfão não apagado", "school_id", schoolID, "year_id", year.ID, "err", delErr)
+		}
+		return CreateSchoolResult{}, err
+	}
+	res := CreateSchoolResult{School: created, AcademicYear: year}
+	s.logger().InfoContext(ctx, "escola criada", "school_id", schoolID, "teacher_seats", school.TeacherSeats)
+
+	// Publica já; se falhar, o despachante tenta de novo (BR-36).
+	if s.Flusher != nil {
+		if _, err := s.Flusher.RunOnce(ctx); err != nil {
+			s.logger().WarnContext(ctx, "outbox: publicação imediata falhou", "school_id", schoolID, "err", err)
+		}
+	}
 
 	people := []struct {
 		role string

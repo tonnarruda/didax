@@ -14,7 +14,7 @@ import (
 // Limites da FR-35, FR-49 e FR-50.
 const (
 	MaxPlanCodeLength    = 40
-	MaxSubscriptionBatch = 500 // GetSubscriptions
+	MaxSubscriptionBatch = api.MaxBatchIDs // GetSubscriptions
 )
 
 // ValidStatus diz se s é um status de assinatura conhecido. Sem TRIALING (D-18).
