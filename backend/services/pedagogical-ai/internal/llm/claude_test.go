@@ -308,3 +308,22 @@ func TestKeyScanner(t *testing.T) {
 	}
 	newKeyScanner(nil).Write(`{"a":1}`) // sem callback não entra em pânico
 }
+
+// SPEC-004 T-13, NF-11: a URL base da configuração (ANTHROPIC_BASE_URL lida pelo
+// config) é a que o adaptador usa. A variável do processo aponta para uma porta
+// morta: se o adaptador ignorasse Config.BaseURL, a chamada falharia ali, nunca
+// na API real.
+func TestConfigBaseURL(t *testing.T) {
+	t.Setenv("ANTHROPIC_BASE_URL", "http://127.0.0.1:1")
+	api := &fakeAPI{handler: toolStream("emitir_plano_de_aula", lessonJSON, 3, "tool_use", 100)}
+	srv := httptest.NewServer(api)
+	defer srv.Close()
+	c := NewClaude(Config{APIKey: "sk-teste", Model: "claude-sonnet-5", Effort: "medium", MaxTokens: 8192, Timeout: time.Minute,
+		BaseURL: srv.URL}, option.WithMaxRetries(0))
+	if _, _, err := c.Generate(context.Background(), lessonMsg(), domain.KindLesson, nil); err != nil {
+		t.Fatal(err)
+	}
+	if len(api.requests) != 1 {
+		t.Fatalf("pedidos no fake = %d", len(api.requests))
+	}
+}

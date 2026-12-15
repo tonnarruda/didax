@@ -26,6 +26,8 @@ type Config struct {
 	Effort    string
 	MaxTokens int
 	Timeout   time.Duration
+	// BaseURL vazia = API real; local e testes apontam para o mock (NF-11).
+	BaseURL string
 }
 
 // Claude é o Generator real. A URL base vem do SDK (ANTHROPIC_BASE_URL, AR-12)
@@ -39,7 +41,11 @@ var _ Generator = (*Claude)(nil)
 
 // NewClaude cria o adaptador. opts acrescenta opções do SDK (URL base nos testes).
 func NewClaude(cfg Config, opts ...option.RequestOption) *Claude {
-	all := append([]option.RequestOption{option.WithAPIKey(cfg.APIKey)}, opts...)
+	all := []option.RequestOption{option.WithAPIKey(cfg.APIKey)}
+	if cfg.BaseURL != "" {
+		all = append(all, option.WithBaseURL(cfg.BaseURL))
+	}
+	all = append(all, opts...)
 	return &Claude{client: anthropic.NewClient(all...), cfg: cfg}
 }
 

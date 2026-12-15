@@ -57,10 +57,31 @@ type AI struct {
 	Effort    string
 	MaxTokens int
 	Timeout   time.Duration
+	// BaseURL é a ANTHROPIC_BASE_URL: vazia = API real; local e testes apontam
+	// para o mock (cmd/mock-anthropic, NF-11).
+	BaseURL string
+	// AllowRealCalls (AI_ALLOW_REAL_CALLS) libera a API real fora de produção:
+	// só com autorização do Ton (NF-11).
+	AllowRealCalls bool
+	// RealCallsBlocked: fora de produção, com chave, apontando para a API real e
+	// sem AllowRealCalls. A IA fica desligada (503) em vez de gastar crédito real.
+	RealCallsBlocked bool
 }
 
-// Enabled diz se há chave para chamar a IA.
-func (a AI) Enabled() bool { return a.APIKey != "" }
+// AnthropicHost é o host da API real.
+const AnthropicHost = "api.anthropic.com"
+
+// Enabled diz se a IA pode ser chamada: há chave e a chamada não está bloqueada.
+func (a AI) Enabled() bool { return a.APIKey != "" && !a.RealCallsBlocked }
+
+// RealAPI diz se a URL base é a da Anthropic (vazia = padrão do SDK).
+func (a AI) RealAPI() bool {
+	if a.BaseURL == "" {
+		return true
+	}
+	u, err := url.Parse(a.BaseURL)
+	return err == nil && strings.EqualFold(u.Hostname(), AnthropicHost)
+}
 
 // String mascara a chave: a configuração impressa (log, %+v, erro de teste) nunca a mostra.
 func (a AI) String() string {
@@ -68,7 +89,8 @@ func (a AI) String() string {
 	if a.APIKey != "" {
 		key = "***"
 	}
-	return fmt.Sprintf("{APIKey:%s Model:%s Effort:%s MaxTokens:%d Timeout:%s}", key, a.Model, a.Effort, a.MaxTokens, a.Timeout)
+	return fmt.Sprintf("{APIKey:%s Model:%s Effort:%s MaxTokens:%d Timeout:%s BaseURL:%s AllowRealCalls:%t RealCallsBlocked:%t}",
+		key, a.Model, a.Effort, a.MaxTokens, a.Timeout, a.BaseURL, a.AllowRealCalls, a.RealCallsBlocked)
 }
 
 // Esforços aceitos por AI_EFFORT.
@@ -261,6 +283,24 @@ func loadAI(cfg *Config, add func(string, ...any), get func(string, string) stri
 	}
 	cfg.AI.MaxTokens = tokens
 	cfg.AI.Timeout = durationIn(add, get, "AI_TIMEOUT", "120s", 10*time.Second, 10*time.Minute)
+
+	cfg.AI.BaseURL = strings.TrimRight(strings.TrimSpace(get("ANTHROPIC_BASE_URL", "")), "/")
+	if cfg.AI.BaseURL != "" {
+		u, err := url.Parse(cfg.AI.BaseURL)
+		if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" {
+			add("ANTHROPIC_BASE_URL=%q inválida (URL http ou https)", cfg.AI.BaseURL)
+		}
+	}
+	if cfg.Env == EnvProduction && !cfg.AI.RealAPI() {
+		add("ANTHROPIC_BASE_URL fora de %s com ENV=production (o mock não vai para produção)", AnthropicHost)
+	}
+	allow, err := strconv.ParseBool(get("AI_ALLOW_REAL_CALLS", "false"))
+	if err != nil {
+		add("AI_ALLOW_REAL_CALLS deve ser true ou false")
+	}
+	cfg.AI.AllowRealCalls = allow
+	// NF-11: fora de produção, a API real só com autorização explícita.
+	cfg.AI.RealCallsBlocked = cfg.Env != EnvProduction && cfg.AI.APIKey != "" && cfg.AI.RealAPI() && !allow
 }
 
 // loadPrivateKey lê a chave Ed25519 do PEM em JWT_PRIVATE_KEY ou do arquivo em

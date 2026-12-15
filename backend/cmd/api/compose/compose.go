@@ -11,10 +11,12 @@ import (
 
 	"go.mongodb.org/mongo-driver/v2/mongo"
 
+	"github.com/tonnarruda/didax/backend/config"
 	"github.com/tonnarruda/didax/backend/gateway"
 	"github.com/tonnarruda/didax/backend/services/billing"
 	"github.com/tonnarruda/didax/backend/services/curriculum"
 	"github.com/tonnarruda/didax/backend/services/identity"
+	pedagogicalai "github.com/tonnarruda/didax/backend/services/pedagogical-ai"
 	"github.com/tonnarruda/didax/backend/services/school"
 	"github.com/tonnarruda/didax/backend/shared/events"
 	"github.com/tonnarruda/didax/backend/shared/sys"
@@ -26,6 +28,7 @@ type Services struct {
 	People     *identity.Module
 	Schools    *school.Module
 	Billing    *billing.Module
+	AI         *pedagogicalai.Module
 	Bus        *events.MemoryBus
 	Dispatcher *events.Dispatcher
 }
@@ -39,10 +42,13 @@ type Services struct {
 //  5. portas do identity ligadas depois, porque identity e escola dependem um do
 //     outro (AR-09): vagas pelo BillingClient, escola existente pelo SchoolClient;
 //  6. despachante do outbox sobre o outbox da escola (BR-36), também usado pela
-//     escola para publicar o SchoolCreated na hora do cadastro.
+//     escola para publicar o SchoolCreated na hora do cadastro;
+//  7. pedagogical-ai (SPEC-004), que usa os clients dos quatro e assina o
+//     SchoolCreated (carteira) e o SubscriptionUpdated (cota). Sem chave, ou com
+//     a API real bloqueada fora de produção, sobe com a IA desligada (503).
 //
 // outboxInterval ≤ 0 usa events.DefaultOutboxInterval (30 s, NF-10).
-func New(db *mongo.Database, clock sys.Clock, idCfg identity.Config, outboxInterval time.Duration) *Services {
+func New(db *mongo.Database, clock sys.Clock, idCfg identity.Config, ai config.AI, outboxInterval time.Duration) *Services {
 	if outboxInterval <= 0 {
 		outboxInterval = events.DefaultOutboxInterval
 	}
@@ -56,13 +62,17 @@ func New(db *mongo.Database, clock sys.Clock, idCfg identity.Config, outboxInter
 	s.People.SetPorts(s.Billing.Client(), s.Schools.Client())
 	s.Dispatcher = events.NewDispatcher(s.Bus, clock, outboxInterval, s.Schools.Outbox())
 	s.Schools.SetFlusher(s.Dispatcher)
+	s.AI = pedagogicalai.New(db, clock, ai, pedagogicalai.Deps{
+		School: s.Schools.Client(), Billing: s.Billing.Client(), Curriculum: s.Catalog.Client(), Identity: s.People.Client(),
+	})
+	s.AI.Subscribe(s.Bus)
 	return s
 }
 
 // EnsureIndexes cria os índices de todos os módulos (BR-15), parando no primeiro erro.
 func (s *Services) EnsureIndexes(ctx context.Context) error {
 	for _, ensure := range []func(context.Context) error{
-		s.Catalog.EnsureIndexes, s.People.EnsureIndexes, s.Billing.EnsureIndexes, s.Schools.EnsureIndexes,
+		s.Catalog.EnsureIndexes, s.People.EnsureIndexes, s.Billing.EnsureIndexes, s.Schools.EnsureIndexes, s.AI.EnsureIndexes,
 	} {
 		if err := ensure(ctx); err != nil {
 			return err
@@ -73,5 +83,5 @@ func (s *Services) EnsureIndexes(ctx context.Context) error {
 
 // Modules são os módulos montados no gateway.
 func (s *Services) Modules() []gateway.Module {
-	return []gateway.Module{s.Catalog, s.People, s.Schools, s.Billing}
+	return []gateway.Module{s.Catalog, s.People, s.Schools, s.Billing, s.AI}
 }

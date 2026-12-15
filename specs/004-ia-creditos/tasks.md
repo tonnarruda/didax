@@ -306,17 +306,42 @@ Nenhum. D-29..D-33 aceitas em 2026-12-15.
     do SSE (o Go manda 200 na primeira escrita), que saiu. O teste do SSE foi reescrito para falhar em vez de travar
     quando o flush falta.
 
-- [ ] **T-13 · Composição e mock.** `pedagogical-ai` no `cmd/api/compose` (assinantes, varredor junto com o
+- [x] **T-13 · Composição e mock.** `pedagogical-ai` no `cmd/api/compose` (assinantes, varredor junto com o
   despachante; gerador real só com chave; `compose.New` aceita um gerador injetado, usado pelos testes de ponta a
   ponta); `cmd/mock-anthropic` que imita a API de Mensagens com streaming para as 5 ações; `make run-mock-ai`.
   - **Refs:** AR-12, NF-11
   - **Verificação:** integração; manual com `make run-jwt` + mock: escola, convites, esclarecer, gerar com
     progresso, ação de IA, adaptação, plano anual, ver débitos e saldo, esgotar (402), conceder extras e gerar de
     novo; o log do mock prova que nenhuma chamada saiu para a Anthropic
+  - **Resultado (2026-12-15):** suíte completa (42 pacotes), `make lint` e IDE verdes. `compose.New` recebe o
+    `config.AI` e monta o `pedagogical-ai` com os clients dos quatro serviços; assinantes ligados ao bus (teste da
+    composição publica `SchoolCreated` e `SubscriptionUpdated` e acha a carteira com a cota nova); índices `ai_*` na
+    montagem; 14 rotas; varredor sobe no boot junto com o despachante e para no shutdown; o boot diz como a IA ficou
+    (sem chave, bloqueada, mock ou API real) sem mostrar a chave. **Guarda da NF-11 (`AI_ALLOW_REAL_CALLS`):** fora de
+    produção, com chave e apontando para a API real (URL vazia ou `api.anthropic.com`), a IA fica desligada (503) a
+    menos que `AI_ALLOW_REAL_CALLS=true`; o módulo nem cria o gerador nesse caso. Produção recusa `ANTHROPIC_BASE_URL`
+    fora da Anthropic. `config` com 99,1%. `cmd/mock-anthropic` (pacote `anthropicmock`, 97,8%): imita POST
+    `/v1/messages` com streaming e sem streaming para as 3 ferramentas, JSON na ordem do schema (o progresso sai como
+    com o modelo), códigos BNCC tirados do próprio pedido, encurtar/ampliar mudando a carga, marcadores de falha para
+    o QA (`[mock:503]`, `[mock:recusa]`, `[mock:max_tokens]`, `[mock:invalido]`, `[mock:lento]`), `GET /mock/calls`,
+    nunca registra cabeçalhos. `make run-mock-ai` e `make run-jwt-mock` (fixa `ANTHROPIC_API_KEY=mock-local`: a chave
+    real do `.env` não chega nem ao mock). **Verificação manual** com a API em `run-jwt` + mock, num banco local
+    separado (`didax_qa_t13`) e um platform admin de QA com senha descartável: 24/24 — escola com cota 20, convites,
+    carteira do professor `{period, available}`, busca BNCC sem acento, esclarecer (1), gerar com 13 eventos de
+    progresso (6), plano só com habilidades da série, `simplify` (1), versão velha 409, adaptação TEA 201 e 200 na 2ª,
+    anual em 4 bimestres (7), extrato do coordenador com os 5 débitos e saldo 4, esgotar → 402, 10 extras → 14, gerar
+    de novo → 8, mesma `Idempotency-Key` → 200 sem cobrar, `[mock:503]` → 503 e `[mock:invalido]`/`[mock:recusa]` →
+    502 com a mensagem da spec e saldo intacto, backoffice com custo do mês em US$; as 11 chamadas foram ao mock (o
+    529 do `[mock:503]` conta 3 pelas tentativas do SDK) e o log do mock não tem chave. Mutações pegas (22);
+    sobreviventes da 1ª rodada que viraram teste, as duas no coração da NF-11: módulo criando o gerador só pela chave
+    (ignorando o bloqueio) e adaptador ignorando `Config.BaseURL` (o teste aponta `ANTHROPIC_BASE_URL` do processo
+    para uma porta morta, então o mutante falha sem nunca chegar à API real). **Correção da task:** o gerador não pode
+    ser injetado de fora (`internal/` do serviço não é importável por `cmd/`, AR-06); a montagem recebe a URL do mock,
+    e a T-14 passa pelo adaptador real contra o `anthropicmock`, cobrindo também o adaptador.
 
 ## Fase 6 — Fechamento
 
-- [ ] **T-14 · E2E.** `cmd/api/e2e/ai_test.go` com a montagem real e o gerador falso injetado: backoffice cria
+- [ ] **T-14 · E2E.** `cmd/api/e2e/ai_test.go` com a montagem real e o `anthropicmock` pela URL (correção da T-13): backoffice cria
   escola com cota → carteira → professor esclarece e gera → saldo e ledger → ação de IA e adaptação → coordenador vê,
   professor de outra disciplina não → assinatura suspensa bloqueia → extras liberam.
   - **Refs:** DO-06

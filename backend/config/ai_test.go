@@ -21,11 +21,11 @@ func TestAIDefaults(t *testing.T) {
 
 func TestAIValues(t *testing.T) {
 	cfg, err := load(with(minimal(), "ANTHROPIC_API_KEY", "sk-teste", "AI_MODEL", "claude-haiku-5-5", "AI_EFFORT", "xhigh",
-		"AI_MAX_TOKENS", "32000", "AI_TIMEOUT", "10m"))
+		"AI_MAX_TOKENS", "32000", "AI_TIMEOUT", "10m", "ANTHROPIC_BASE_URL", "http://127.0.0.1:8099/"))
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !cfg.AI.Enabled() || cfg.AI.Model != "claude-haiku-5-5" || cfg.AI.Effort != "xhigh" || cfg.AI.MaxTokens != 32000 || cfg.AI.Timeout != 10*time.Minute {
+	if !cfg.AI.Enabled() || cfg.AI.BaseURL != "http://127.0.0.1:8099" || cfg.AI.Model != "claude-haiku-5-5" || cfg.AI.Effort != "xhigh" || cfg.AI.MaxTokens != 32000 || cfg.AI.Timeout != 10*time.Minute {
 		t.Fatalf("= %+v", cfg.AI)
 	}
 	// CLAUDE_API_KEY é aceita como na main; ANTHROPIC_API_KEY vence.
@@ -81,5 +81,44 @@ func TestAIStringMasksKey(t *testing.T) {
 	}
 	if s := (AI{}).String(); !strings.Contains(s, "APIKey: ") {
 		t.Fatalf("sem chave: %s", s)
+	}
+}
+
+// NF-11: fora de produção, a API real só com AI_ALLOW_REAL_CALLS=true.
+func TestAIRealCallsGuard(t *testing.T) {
+	cases := []struct {
+		name    string
+		env     map[string]string
+		enabled bool
+		blocked bool
+	}{
+		{"local com chave e API real", with(minimal(), "ANTHROPIC_API_KEY", "sk"), false, true},
+		{"local com a URL real explícita", with(minimal(), "ANTHROPIC_API_KEY", "sk", "ANTHROPIC_BASE_URL", "https://API.anthropic.com"), false, true},
+		{"local autorizado", with(minimal(), "ANTHROPIC_API_KEY", "sk", "AI_ALLOW_REAL_CALLS", "true"), true, false},
+		{"local com o mock", with(minimal(), "ANTHROPIC_API_KEY", "sk", "ANTHROPIC_BASE_URL", "http://localhost:8099"), true, false},
+		{"local sem chave", minimal(), false, false},
+		{"produção", with(productionEnv(t), "ANTHROPIC_API_KEY", "sk"), true, false},
+	}
+	for _, c := range cases {
+		cfg, err := load(c.env)
+		if err != nil {
+			t.Fatalf("%s: %v", c.name, err)
+		}
+		if cfg.AI.Enabled() != c.enabled || cfg.AI.RealCallsBlocked != c.blocked {
+			t.Fatalf("%s: %+v", c.name, cfg.AI)
+		}
+	}
+	for _, bad := range []map[string]string{
+		with(minimal(), "AI_ALLOW_REAL_CALLS", "talvez"),
+		with(minimal(), "ANTHROPIC_BASE_URL", "localhost:8099"),
+		with(minimal(), "ANTHROPIC_BASE_URL", "ftp://mock"),
+		with(productionEnv(t), "ANTHROPIC_API_KEY", "sk", "ANTHROPIC_BASE_URL", "http://127.0.0.1:8099"),
+	} {
+		if _, err := load(bad); err == nil {
+			t.Fatalf("aceitou %v", bad)
+		}
+	}
+	if s := (AI{APIKey: "sk-segredo", BaseURL: "http://m"}).String(); strings.Contains(s, "segredo") || !strings.Contains(s, "BaseURL:http://m") {
+		t.Fatalf("String = %s", s)
 	}
 }

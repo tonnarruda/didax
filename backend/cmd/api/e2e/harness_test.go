@@ -18,6 +18,7 @@ import (
 	"go.mongodb.org/mongo-driver/v2/mongo"
 
 	"github.com/tonnarruda/didax/backend/cmd/api/compose"
+	"github.com/tonnarruda/didax/backend/config"
 	"github.com/tonnarruda/didax/backend/gateway"
 	"github.com/tonnarruda/didax/backend/services/identity"
 	"github.com/tonnarruda/didax/backend/shared/mongox/mongotest"
@@ -128,7 +129,7 @@ func newE2E(t *testing.T) *e2e {
 	app := compose.New(db, clock, identity.Config{
 		Issuer: "didax", Audience: "didax-api", AccessTTL: 15 * time.Minute, RefreshTTL: 168 * time.Hour,
 		InviteTTL: 336 * time.Hour, BcryptCost: 4, AppBaseURL: "https://app.didax.test",
-	}, time.Hour)
+	}, config.AI{}, time.Hour)
 	catalog, people := app.Catalog, app.People
 	if err := app.EnsureIndexes(ctx); err != nil {
 		t.Fatal(err)

@@ -108,7 +108,7 @@ func run(ctx context.Context, args []string, getenv func(string) string, stderr 
 		PrivateKey: cfg.Auth.PrivateKey, Issuer: cfg.Auth.Issuer, Audience: cfg.Auth.Audience,
 		AccessTTL: cfg.Auth.AccessTokenTTL, RefreshTTL: cfg.Auth.RefreshTokenTTL, InviteTTL: cfg.Auth.InviteTTL,
 		BcryptCost: cfg.Auth.BcryptCost, AppBaseURL: cfg.Auth.AppBaseURL, CookieSecure: cfg.Env == config.EnvProduction,
-	}, 0)
+	}, cfg.AI, 0)
 	catalog, people := app.Catalog, app.People
 
 	// BR-15: índices de todos os módulos, com prazo próprio.
@@ -189,6 +189,10 @@ func run(ctx context.Context, args []string, getenv func(string) string, stderr 
 	// do servidor, esperando a rodada em andamento.
 	app.Dispatcher.Start(ctx)
 	defer app.Dispatcher.Stop()
+	// SPEC-004 BR-44: o varredor de reservas também roda no boot e a cada 5 min.
+	app.AI.Start(ctx)
+	defer app.AI.Stop()
+	app.AI.LogStatus(logger)
 	logger.Info("API no ar", "addr", ln.Addr().String(), "env", cfg.Env, "auth_mode", cfg.AuthMode,
 		"mongo_db", cfg.MongoDB, "rotas", len(gw.Routes()), "rotas_publicas", len(gw.PublicRoutes()))
 	if ready != nil {

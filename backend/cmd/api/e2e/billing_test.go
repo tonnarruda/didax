@@ -10,6 +10,7 @@ import (
 	"go.mongodb.org/mongo-driver/v2/bson"
 
 	"github.com/tonnarruda/didax/backend/cmd/api/compose"
+	"github.com/tonnarruda/didax/backend/config"
 	"github.com/tonnarruda/didax/backend/services/identity"
 	"github.com/tonnarruda/didax/backend/shared/sys"
 )
@@ -162,7 +163,7 @@ func TestIntegrationAC42BillingDown(t *testing.T) {
 		bson.M{"$set": bson.M{"outbox.0.pending": true}, "$unset": bson.M{"outbox.0.publishedAt": ""}}); err != nil {
 		t.Fatal(err)
 	}
-	restarted := compose.New(e.db, sys.SystemClock{}, identity.Config{AccessTTL: time.Minute, BcryptCost: 4}, time.Hour)
+	restarted := compose.New(e.db, sys.SystemClock{}, identity.Config{AccessTTL: time.Minute, BcryptCost: 4}, config.AI{}, time.Hour)
 	if res, err := restarted.Dispatcher.RunOnce(ctx); err != nil || res.Published != 1 {
 		t.Fatalf("reentrega: %+v %v", res, err)
 	}
