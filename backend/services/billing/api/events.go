@@ -18,6 +18,8 @@ type SubscriptionUpdated struct {
 	PlanCode     string `json:"planCode"`
 	Status       string `json:"status"`
 	TeacherSeats int    `json:"teacherSeats"`
+	// AIMonthlyCredits é a cota mensal de créditos de IA negociada (SPEC-004 FR-62, D-30).
+	AIMonthlyCredits int `json:"aiMonthlyCredits"`
 }
 
 // TopicSubscriptionUpdated é o tópico do SubscriptionUpdated.

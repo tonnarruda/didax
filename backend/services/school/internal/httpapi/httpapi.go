@@ -136,6 +136,8 @@ type SubscriptionJSON struct {
 	PlanCode     string `json:"planCode"`
 	Status       string `json:"status"`
 	TeacherSeats int    `json:"teacherSeats"`
+	// AIMonthlyCredits é a cota mensal de IA negociada (SPEC-004 FR-62).
+	AIMonthlyCredits int `json:"aiMonthlyCredits"`
 }
 
 // SchoolSummaryJSON é uma linha da listagem do backoffice (FR-36). subscription
@@ -246,6 +248,7 @@ type createSchoolBody struct {
 	Document            string      `json:"document"`
 	InitialAcademicYear int         `json:"initialAcademicYear"`
 	TeacherSeats        *int        `json:"teacherSeats"`
+	AIMonthlyCredits    *int        `json:"aiMonthlyCredits"`
 	PlanCode            string      `json:"planCode"`
 	Admin               *personBody `json:"admin"`
 	Coordinator         *personBody `json:"coordinator"`
@@ -258,6 +261,7 @@ func (h *Handlers) createSchool(w http.ResponseWriter, r *http.Request) {
 	}
 	var f errs.Fields
 	f.Check(b.TeacherSeats != nil, "teacherSeats", errs.ReasonRequired)
+	f.Check(b.AIMonthlyCredits != nil, "aiMonthlyCredits", errs.ReasonRequired)
 	f.Check(b.Admin != nil, "admin", errs.ReasonRequired)
 	if err := f.Err(); err != nil {
 		httpx.WriteError(w, r, err)
@@ -266,6 +270,7 @@ func (h *Handlers) createSchool(w http.ResponseWriter, r *http.Request) {
 	in := app.CreateSchoolInput{
 		CreateSchoolInput: domain.CreateSchoolInput{
 			Name: b.Name, Document: b.Document, InitialAcademicYear: b.InitialAcademicYear, TeacherSeats: *b.TeacherSeats, PlanCode: b.PlanCode,
+			AIMonthlyCredits: *b.AIMonthlyCredits,
 		},
 		Admin: app.Person{Name: b.Admin.Name, Email: b.Admin.Email},
 	}
@@ -297,7 +302,8 @@ func (h *Handlers) listSchools(w http.ResponseWriter, r *http.Request) {
 	for i, s := range list {
 		out.Items[i] = SchoolSummaryJSON{SchoolJSON: schoolJSON(s.School), UsedSeats: s.UsedSeats}
 		if s.Subscription != nil {
-			out.Items[i].Subscription = &SubscriptionJSON{PlanCode: s.Subscription.PlanCode, Status: s.Subscription.Status, TeacherSeats: s.Subscription.TeacherSeats}
+			out.Items[i].Subscription = &SubscriptionJSON{PlanCode: s.Subscription.PlanCode, Status: s.Subscription.Status, TeacherSeats: s.Subscription.TeacherSeats,
+				AIMonthlyCredits: s.Subscription.AIMonthlyCredits}
 		}
 	}
 	reply(w, r, http.StatusOK, out, err)

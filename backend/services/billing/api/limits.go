@@ -5,6 +5,8 @@ package api
 const (
 	// MaxTeacherSeats é o máximo de vagas de professor de uma assinatura.
 	MaxTeacherSeats = 5000
+	// MaxAIMonthlyCredits é o máximo da cota mensal de créditos de IA negociada (SPEC-004 FR-62).
+	MaxAIMonthlyCredits = 1_000_000
 	// DefaultPlanCode é o plano quando o cadastro não informa um.
 	DefaultPlanCode = "PADRAO"
 )

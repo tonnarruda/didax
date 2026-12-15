@@ -19,8 +19,8 @@ func TestEventJSONShape(t *testing.T) {
 		v    any
 		want string
 	}{
-		"SchoolCreated": {SchoolCreated{SchoolID: "s1", SchoolName: "Escola Azul", CreatedByUserID: "u1", InitialAcademicYear: 2027, TeacherSeats: 10, PlanCode: "PADRAO"},
-			`{"schoolId":"s1","schoolName":"Escola Azul","createdByUserId":"u1","initialAcademicYear":2027,"teacherSeats":10,"planCode":"PADRAO"}`},
+		"SchoolCreated": {SchoolCreated{SchoolID: "s1", SchoolName: "Escola Azul", CreatedByUserID: "u1", InitialAcademicYear: 2027, TeacherSeats: 10, PlanCode: "PADRAO", AIMonthlyCredits: 600},
+			`{"schoolId":"s1","schoolName":"Escola Azul","createdByUserId":"u1","initialAcademicYear":2027,"teacherSeats":10,"planCode":"PADRAO","aiMonthlyCredits":600}`},
 		"ClassGroupSubjectsUpdated": {ClassGroupSubjectsUpdated{SchoolID: "s1", ClassGroupID: "c1", ActiveSubjectIDs: []string{"a", "b"}},
 			`{"schoolId":"s1","classGroupId":"c1","activeSubjectIds":["a","b"]}`},
 	}
@@ -43,7 +43,7 @@ func TestSchoolCreatedThroughBus(t *testing.T) {
 		got = ev
 		return nil
 	})
-	in := SchoolCreated{SchoolID: "s1", SchoolName: "Escola Azul", CreatedByUserID: "u1", InitialAcademicYear: 2027, TeacherSeats: 10, PlanCode: "PADRAO"}
+	in := SchoolCreated{SchoolID: "s1", SchoolName: "Escola Azul", CreatedByUserID: "u1", InitialAcademicYear: 2027, TeacherSeats: 10, PlanCode: "PADRAO", AIMonthlyCredits: 600}
 	if err := events.Publish(context.Background(), bus, TopicSchoolCreated, "e1", in); err != nil {
 		t.Fatal(err)
 	}

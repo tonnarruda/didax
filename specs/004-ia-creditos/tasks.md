@@ -35,10 +35,22 @@ Nenhum. D-29..D-33 aceitas em 2026-12-15.
     `make lint` e IDE verdes. Mutações pegas (5): collection de outro serviço; produção sem chave aceita; chave
     impressa; `CLAUDE_API_KEY` ignorada; esforço sem validação.
 
-- [ ] **T-02 · Cota negociada na SPEC-003.** `aiMonthlyCredits` no cadastro da escola, no `SchoolCreated`, na
+- [x] **T-02 · Cota negociada na SPEC-003.** `aiMonthlyCredits` no cadastro da escola, no `SchoolCreated`, na
   assinatura, no PATCH e no `SubscriptionUpdated`; contrato em `specs/contracts/events.md`.
   - **Refs:** FR-62, D-30
   - **Verificação:** testes de contrato dos eventos; integração do cadastro e do PATCH; `make test-e2e`
+  - **Resultado (2026-12-15):** `aiMonthlyCredits` (0 a 1.000.000, `billingapi.MaxAIMonthlyCredits`) percorre o mesmo
+    caminho das vagas: corpo do `POST /backoffice/schools` (obrigatório, 422 sem ele) → domínio da escola → `SchoolCreated`
+    → assinatura (`bill_subscriptions.aiMonthlyCredits`) → `PATCH …/subscription` → `SubscriptionUpdated` e
+    `billingapi.Subscription` (listagem do backoffice). Contrato em `specs/contracts/events.md` com o campo nos dois
+    eventos; os testes de forma JSON e de documento × código passaram a exigir o campo. Testes novos: limites no
+    domínio da escola e do billing, mudança só da cota publica o evento, valor no client; no E2E, cota do cadastro na
+    assinatura, PATCH para 720 e 422 com -1. Achado: a chave de log `ai_monthly_credits` tinha a forma de uma
+    collection do `pedagogical-ai` e a AR-05 acusou no serviço da escola; virou `monthly_ai_credits`. Assinaturas já
+    gravadas sem o campo leem 0 (nenhuma em produção). Suíte completa, `make lint` e IDE verdes. Mutações pegas (7):
+    escola sem mandar no evento; billing sem ler do evento; `SubscriptionUpdated` sem o campo (refeita: a 1ª tentativa
+    não aplicou a troca); store sem gravar no PATCH; PATCH ignorando o campo; cadastro sem exigir; mudança da cota não
+    contando como mudança.
 
 ## Fase 2 — Domínio
 

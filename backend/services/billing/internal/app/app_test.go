@@ -319,3 +319,27 @@ func TestIntegrationCheckSeatEntry(t *testing.T) {
 		t.Fatalf("ID mal formado conta como sem assinatura: %v", err)
 	}
 }
+
+// SPEC-004 FR-62: a cota negociada vem do SchoolCreated, sai no SubscriptionUpdated e no client.
+func TestIntegrationAIMonthlyCredits(t *testing.T) {
+	e := newEnv(t)
+	ctx := context.Background()
+	school := newID()
+	if err := e.svc.HandleSchoolCreated(ctx, events.Envelope[schoolapi.SchoolCreated]{Payload: schoolapi.SchoolCreated{SchoolID: school, TeacherSeats: 10, AIMonthlyCredits: 600}}); err != nil {
+		t.Fatal(err)
+	}
+	if sub, _ := e.svc.GetSubscription(ctx, school); sub.AIMonthlyCredits != 600 {
+		t.Fatalf("= %+v", sub)
+	}
+	credits := 720
+	if _, err := e.svc.UpdateSubscription(ctx, "ops", school, domain.SubscriptionChange{AIMonthlyCredits: &credits}); err != nil {
+		t.Fatal(err)
+	}
+	if len(e.got) != 1 || e.got[0].AIMonthlyCredits != 720 || e.got[0].TeacherSeats != 10 {
+		t.Fatalf("evento = %+v", e.got)
+	}
+	subs, _ := e.svc.GetSubscriptions(ctx, []string{school})
+	if subs[school].AIMonthlyCredits != 720 {
+		t.Fatalf("client = %+v", subs)
+	}
+}

@@ -48,6 +48,7 @@ type SubscriptionJSON struct {
 	PlanCode           string     `json:"planCode"`
 	Status             string     `json:"status"`
 	TeacherSeats       int        `json:"teacherSeats"`
+	AIMonthlyCredits   int        `json:"aiMonthlyCredits"`
 	CurrentPeriodStart time.Time  `json:"currentPeriodStart"`
 	CurrentPeriodEnd   *time.Time `json:"currentPeriodEnd"`
 	UpdatedBy          string     `json:"updatedBy"`
@@ -57,7 +58,7 @@ type SubscriptionJSON struct {
 func subscriptionJSON(s domain.Subscription) SubscriptionJSON {
 	out := SubscriptionJSON{
 		SchoolID: s.SchoolID, PlanCode: s.PlanCode, Status: s.Status, TeacherSeats: s.TeacherSeats,
-		CurrentPeriodStart: s.CurrentPeriodStart, UpdatedBy: s.UpdatedBy, UpdatedAt: s.UpdatedAt,
+		AIMonthlyCredits: s.AIMonthlyCredits, CurrentPeriodStart: s.CurrentPeriodStart, UpdatedBy: s.UpdatedBy, UpdatedAt: s.UpdatedAt,
 	}
 	if !s.CurrentPeriodEnd.IsZero() {
 		end := s.CurrentPeriodEnd
@@ -80,6 +81,7 @@ type patchBody struct {
 	PlanCode         *string         `json:"planCode"`
 	Status           *string         `json:"status"`
 	TeacherSeats     *int            `json:"teacherSeats"`
+	AIMonthlyCredits *int            `json:"aiMonthlyCredits"`
 	CurrentPeriodEnd json.RawMessage `json:"currentPeriodEnd"`
 }
 
@@ -89,7 +91,7 @@ func (h *Handlers) patch(w http.ResponseWriter, r *http.Request) {
 		httpx.WriteError(w, r, err)
 		return
 	}
-	ch := domain.SubscriptionChange{PlanCode: b.PlanCode, Status: b.Status, TeacherSeats: b.TeacherSeats}
+	ch := domain.SubscriptionChange{PlanCode: b.PlanCode, Status: b.Status, TeacherSeats: b.TeacherSeats, AIMonthlyCredits: b.AIMonthlyCredits}
 	switch {
 	case b.CurrentPeriodEnd == nil:
 	case bytes.Equal(bytes.TrimSpace(b.CurrentPeriodEnd), []byte("null")):

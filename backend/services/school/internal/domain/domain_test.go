@@ -533,3 +533,19 @@ func TestCheckSubjectAccess(t *testing.T) {
 		t.Fatal("erro sem Kind")
 	}
 }
+
+// SPEC-004 FR-62: cota mensal de IA negociada, de 0 a 1.000.000.
+func TestNormalizeCreateSchoolAICredits(t *testing.T) {
+	for _, ok := range []int{0, 600, billingapi.MaxAIMonthlyCredits} {
+		got, err := NormalizeCreateSchool(CreateSchoolInput{Name: "AB", AIMonthlyCredits: ok}, t0)
+		if err != nil || got.AIMonthlyCredits != ok {
+			t.Errorf("%d: %+v %v", ok, got, err)
+		}
+	}
+	for _, bad := range []int{-1, billingapi.MaxAIMonthlyCredits + 1} {
+		_, err := NormalizeCreateSchool(CreateSchoolInput{Name: "AB", AIMonthlyCredits: bad}, t0)
+		if got := details(t, err); !reflect.DeepEqual(got, []string{"aiMonthlyCredits:out_of_range"}) {
+			t.Errorf("%d: %v", bad, got)
+		}
+	}
+}

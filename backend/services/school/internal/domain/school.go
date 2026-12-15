@@ -137,6 +137,7 @@ type CreateSchoolInput struct {
 	Document            string
 	InitialAcademicYear int // 0 = ano corrente em America/Sao_Paulo
 	TeacherSeats        int
+	AIMonthlyCredits    int // cota mensal de IA negociada (SPEC-004 FR-62)
 	PlanCode            string
 }
 
@@ -151,6 +152,7 @@ func NormalizeCreateSchool(in CreateSchoolInput, now time.Time) (CreateSchoolInp
 	}
 	f.Check(ValidYear(in.InitialAcademicYear), "initialAcademicYear", errs.ReasonOutOfRange)
 	f.Check(in.TeacherSeats >= 0 && in.TeacherSeats <= billingapi.MaxTeacherSeats, "teacherSeats", errs.ReasonOutOfRange)
+	f.Check(in.AIMonthlyCredits >= 0 && in.AIMonthlyCredits <= billingapi.MaxAIMonthlyCredits, "aiMonthlyCredits", errs.ReasonOutOfRange)
 	in.PlanCode = strings.TrimSpace(in.PlanCode)
 	if in.PlanCode == "" {
 		in.PlanCode = billingapi.DefaultPlanCode

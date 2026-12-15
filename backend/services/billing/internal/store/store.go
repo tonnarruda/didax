@@ -27,6 +27,7 @@ type subscriptionDoc struct {
 	PlanCode           string        `bson:"planCode"`
 	Status             string        `bson:"status"`
 	TeacherSeats       int           `bson:"teacherSeats"`
+	AIMonthlyCredits   int           `bson:"aiMonthlyCredits"`
 	CurrentPeriodStart time.Time     `bson:"currentPeriodStart"`
 	CurrentPeriodEnd   time.Time     `bson:"currentPeriodEnd,omitempty"`
 	UpdatedBy          string        `bson:"updatedBy"`
@@ -36,7 +37,7 @@ type subscriptionDoc struct {
 func (d subscriptionDoc) toDomain() domain.Subscription {
 	return domain.Subscription{
 		ID: d.ID.Hex(), SchoolID: d.SchoolID.Hex(), PlanCode: d.PlanCode, Status: d.Status, TeacherSeats: d.TeacherSeats,
-		CurrentPeriodStart: d.CurrentPeriodStart, CurrentPeriodEnd: d.CurrentPeriodEnd, UpdatedBy: d.UpdatedBy, UpdatedAt: d.UpdatedAt,
+		AIMonthlyCredits: d.AIMonthlyCredits, CurrentPeriodStart: d.CurrentPeriodStart, CurrentPeriodEnd: d.CurrentPeriodEnd, UpdatedBy: d.UpdatedBy, UpdatedAt: d.UpdatedAt,
 	}
 }
 
@@ -83,7 +84,7 @@ func (r *Repo) CreateIfAbsent(ctx context.Context, s domain.Subscription) (creat
 	}
 	d := subscriptionDoc{
 		ID: id, SchoolID: schoolID, PlanCode: s.PlanCode, Status: s.Status, TeacherSeats: s.TeacherSeats,
-		CurrentPeriodStart: s.CurrentPeriodStart, CurrentPeriodEnd: s.CurrentPeriodEnd, UpdatedBy: s.UpdatedBy, UpdatedAt: s.UpdatedAt,
+		AIMonthlyCredits: s.AIMonthlyCredits, CurrentPeriodStart: s.CurrentPeriodStart, CurrentPeriodEnd: s.CurrentPeriodEnd, UpdatedBy: s.UpdatedBy, UpdatedAt: s.UpdatedAt,
 	}
 	_, err = r.subs.InsertOne(ctx, d)
 	switch {
@@ -152,7 +153,8 @@ func (r *Repo) Update(ctx context.Context, s domain.Subscription) error {
 	}
 	set := bson.M{
 		"planCode": s.PlanCode, "status": s.Status, "teacherSeats": s.TeacherSeats,
-		"updatedBy": s.UpdatedBy, "updatedAt": s.UpdatedAt,
+		"aiMonthlyCredits": s.AIMonthlyCredits,
+		"updatedBy":        s.UpdatedBy, "updatedAt": s.UpdatedAt,
 	}
 	update := bson.M{"$set": set}
 	if s.CurrentPeriodEnd.IsZero() {

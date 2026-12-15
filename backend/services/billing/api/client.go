@@ -11,6 +11,8 @@ type Subscription struct {
 	PlanCode     string
 	Status       string
 	TeacherSeats int
+	// AIMonthlyCredits é a cota mensal de créditos de IA negociada (SPEC-004 FR-62).
+	AIMonthlyCredits int
 }
 
 // SubscriptionReader é a parte do BillingClient que lê assinaturas em lote. O

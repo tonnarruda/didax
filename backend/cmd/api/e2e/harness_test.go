@@ -169,7 +169,7 @@ type schoolE2E struct {
 func (e *e2e) newSchool(name, emailDomain string) schoolE2E {
 	e.t.Helper()
 	r := e.want(e.do("POST", "/api/v1/backoffice/schools", e.ops, "", fmt.Sprintf(
-		`{"name":%q,"teacherSeats":10,"admin":{"name":"Diretora Ana","email":"ana@%s"},"coordinator":{"name":"Coord Bia","email":"bia@%s"}}`,
+		`{"name":%q,"teacherSeats":10,"aiMonthlyCredits":600,"admin":{"name":"Diretora Ana","email":"ana@%s"},"coordinator":{"name":"Coord Bia","email":"bia@%s"}}`,
 		name, emailDomain, emailDomain)), 201)
 	s := schoolE2E{id: r.str("school", "id"), year: r.str("academicYear", "id")}
 	s.admin = e.accept(r.str("invites", "0", "link"))

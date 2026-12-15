@@ -13,6 +13,8 @@ type SchoolCreated struct {
 	InitialAcademicYear int    `json:"initialAcademicYear"`
 	TeacherSeats        int    `json:"teacherSeats"`
 	PlanCode            string `json:"planCode"`
+	// AIMonthlyCredits é a cota mensal de créditos de IA negociada (SPEC-004 FR-62, D-30).
+	AIMonthlyCredits int `json:"aiMonthlyCredits"`
 }
 
 // TopicSchoolCreated é o tópico do SchoolCreated.

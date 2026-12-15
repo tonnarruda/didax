@@ -22,7 +22,7 @@ import (
 // suspender a assinatura e reativá-la.
 func TestIntegrationSeatsAndSubscription(t *testing.T) {
 	e := newE2E(t)
-	r := e.want(e.do("POST", "/api/v1/backoffice/schools", e.ops, "", `{"name":"Escola Vagas","teacherSeats":2,"admin":{"name":"Diretora Vera","email":"vera@vagas.test"}}`), 201)
+	r := e.want(e.do("POST", "/api/v1/backoffice/schools", e.ops, "", `{"name":"Escola Vagas","teacherSeats":2,"aiMonthlyCredits":600,"admin":{"name":"Diretora Vera","email":"vera@vagas.test"}}`), 201)
 	school, year := r.str("school", "id"), r.str("academicYear", "id")
 	admin := e.accept(r.str("invites", "0", "link"))
 	invite := func(email string, want int) reply {
@@ -68,6 +68,15 @@ func TestIntegrationSeatsAndSubscription(t *testing.T) {
 		t.Fatal(got.raw)
 	}
 
+	// SPEC-004 FR-62: a cota de IA negociada no cadastro aparece na assinatura e muda pelo PATCH.
+	if got := e.want(e.do("GET", "/api/v1/backoffice/schools/"+school+"/subscription", e.ops, "", ""), 200); got.str("aiMonthlyCredits") != "600" {
+		t.Fatalf("cota no cadastro: %s", got.raw)
+	}
+	if got := e.want(e.do("PATCH", "/api/v1/backoffice/schools/"+school+"/subscription", e.ops, "", `{"aiMonthlyCredits":720}`), 200); got.str("aiMonthlyCredits") != "720" {
+		t.Fatalf("cota pelo PATCH: %s", got.raw)
+	}
+	e.want(e.do("PATCH", "/api/v1/backoffice/schools/"+school+"/subscription", e.ops, "", `{"aiMonthlyCredits":-1}`), 422)
+
 	// AC-54: suspensa → a escola acompanha.
 	sub := "/api/v1/backoffice/schools/" + school + "/subscription"
 	member(p3ID, "SUSPENDED", 200)
@@ -107,7 +116,7 @@ func TestIntegrationAC42BillingDown(t *testing.T) {
 	}
 	setValidator(bson.M{"$expr": false})
 
-	r := e.want(e.do("POST", "/api/v1/backoffice/schools", e.ops, "", `{"name":"Escola Outbox","teacherSeats":6,"admin":{"name":"Diretora Olga","email":"olga@outbox.test"}}`), 201)
+	r := e.want(e.do("POST", "/api/v1/backoffice/schools", e.ops, "", `{"name":"Escola Outbox","teacherSeats":6,"aiMonthlyCredits":600,"admin":{"name":"Diretora Olga","email":"olga@outbox.test"}}`), 201)
 	school := r.str("school", "id")
 	sub := "/api/v1/backoffice/schools/" + school + "/subscription"
 	e.want(e.do("GET", sub, e.ops, "", ""), 404)

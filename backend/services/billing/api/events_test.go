@@ -9,8 +9,8 @@ import (
 )
 
 func TestSubscriptionUpdatedJSONShape(t *testing.T) {
-	b, err := json.Marshal(SubscriptionUpdated{SchoolID: "s1", PlanCode: "PADRAO", Status: StatusSuspended, TeacherSeats: 12})
-	want := `{"schoolId":"s1","planCode":"PADRAO","status":"SUSPENDED","teacherSeats":12}`
+	b, err := json.Marshal(SubscriptionUpdated{SchoolID: "s1", PlanCode: "PADRAO", Status: StatusSuspended, TeacherSeats: 12, AIMonthlyCredits: 720})
+	want := `{"schoolId":"s1","planCode":"PADRAO","status":"SUSPENDED","teacherSeats":12,"aiMonthlyCredits":720}`
 	if err != nil || string(b) != want {
 		t.Fatalf("%s %v", b, err)
 	}

@@ -33,6 +33,7 @@ type Subscription struct {
 	PlanCode           string
 	Status             string
 	TeacherSeats       int
+	AIMonthlyCredits   int // cota mensal de IA negociada (SPEC-004 FR-62)
 	CurrentPeriodStart time.Time
 	CurrentPeriodEnd   time.Time // zero = sem fim definido
 	UpdatedBy          string
@@ -54,6 +55,10 @@ func checkSeats(f *errs.Fields, n int) {
 	f.Check(n >= 0 && n <= api.MaxTeacherSeats, "teacherSeats", errs.ReasonOutOfRange)
 }
 
+func checkAICredits(f *errs.Fields, n int) {
+	f.Check(n >= 0 && n <= api.MaxAIMonthlyCredits, "aiMonthlyCredits", errs.ReasonOutOfRange)
+}
+
 // NewSubscription cria a assinatura ao receber o SchoolCreated (FR-48): ACTIVE,
 // com as vagas e o plano do evento (padrão PADRAO) e o período começando agora.
 // updatedBy é quem criou a escola.
@@ -64,23 +69,25 @@ func NewSubscription(id string, ev SchoolCreatedData, now time.Time) (Subscripti
 	}
 	plan := checkPlanCode(&f, ev.PlanCode)
 	checkSeats(&f, ev.TeacherSeats)
+	checkAICredits(&f, ev.AIMonthlyCredits)
 	f.Check(ev.SchoolID != "", "schoolId", errs.ReasonRequired)
 	if err := f.Err(); err != nil {
 		return Subscription{}, err
 	}
 	return Subscription{
 		ID: id, SchoolID: ev.SchoolID, PlanCode: plan, Status: api.StatusActive, TeacherSeats: ev.TeacherSeats,
-		CurrentPeriodStart: now, UpdatedBy: ev.CreatedByUserID, UpdatedAt: now,
+		AIMonthlyCredits: ev.AIMonthlyCredits, CurrentPeriodStart: now, UpdatedBy: ev.CreatedByUserID, UpdatedAt: now,
 	}, nil
 }
 
 // SchoolCreatedData são os campos do SchoolCreated que o billing usa. O caso de
 // uso copia do evento; o domínio não depende do tipo do school-service.
 type SchoolCreatedData struct {
-	SchoolID        string
-	CreatedByUserID string
-	TeacherSeats    int
-	PlanCode        string
+	SchoolID         string
+	CreatedByUserID  string
+	TeacherSeats     int
+	AIMonthlyCredits int
+	PlanCode         string
 }
 
 // SubscriptionChange é o PATCH do backoffice (FR-49). Campos nil não mudam.
@@ -89,6 +96,7 @@ type SubscriptionChange struct {
 	PlanCode         *string
 	Status           *string
 	TeacherSeats     *int
+	AIMonthlyCredits *int
 	CurrentPeriodEnd *time.Time
 	ClearPeriodEnd   bool
 }
@@ -98,7 +106,7 @@ type SubscriptionChange struct {
 // Reduzir as vagas abaixo das ocupadas é permitido e não suspende ninguém
 // (FR-53). changed diz se algo mudou: sem mudança, não há o que publicar.
 func (s *Subscription) Apply(ch SubscriptionChange, by string, now time.Time) (changed bool, err error) {
-	if ch.PlanCode == nil && ch.Status == nil && ch.TeacherSeats == nil && ch.CurrentPeriodEnd == nil && !ch.ClearPeriodEnd {
+	if ch.PlanCode == nil && ch.Status == nil && ch.TeacherSeats == nil && ch.AIMonthlyCredits == nil && ch.CurrentPeriodEnd == nil && !ch.ClearPeriodEnd {
 		return false, errs.NewInvalid("body", errs.ReasonRequired)
 	}
 	var f errs.Fields
@@ -114,6 +122,10 @@ func (s *Subscription) Apply(ch SubscriptionChange, by string, now time.Time) (c
 		next.TeacherSeats = *ch.TeacherSeats
 		checkSeats(&f, next.TeacherSeats)
 	}
+	if ch.AIMonthlyCredits != nil {
+		next.AIMonthlyCredits = *ch.AIMonthlyCredits
+		checkAICredits(&f, next.AIMonthlyCredits)
+	}
 	switch {
 	case ch.ClearPeriodEnd && ch.CurrentPeriodEnd != nil:
 		f.Add("currentPeriodEnd", errs.ReasonInvalid)
@@ -127,6 +139,7 @@ func (s *Subscription) Apply(ch SubscriptionChange, by string, now time.Time) (c
 		return false, err
 	}
 	changed = next.PlanCode != s.PlanCode || next.Status != s.Status || next.TeacherSeats != s.TeacherSeats ||
+		next.AIMonthlyCredits != s.AIMonthlyCredits ||
 		!next.CurrentPeriodEnd.Equal(s.CurrentPeriodEnd)
 	if !changed {
 		return false, nil

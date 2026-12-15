@@ -75,7 +75,7 @@ func TestCreateSchoolInviteErrors(t *testing.T) {
 		},
 	}}
 	rec := serve(t, f, http.MethodPost, "/api/v1/backoffice/schools",
-		`{"name":"Escola","teacherSeats":0,"admin":{"name":"A","email":"a@x.test"},"coordinator":{"name":"C","email":"c@x.test"}}`)
+		`{"name":"Escola","teacherSeats":0,"aiMonthlyCredits":600,"admin":{"name":"A","email":"a@x.test"},"coordinator":{"name":"C","email":"c@x.test"}}`)
 	if rec.Code != 201 {
 		t.Fatalf("%d %s", rec.Code, rec.Body)
 	}
@@ -102,14 +102,14 @@ func TestCreateSchoolInviteErrors(t *testing.T) {
 func TestListSchoolsSubscription(t *testing.T) {
 	f := &fakeService{list: []app.SchoolSummary{
 		{School: domain.School{ID: "a", Name: "A", Document: "11222333000181", Status: domain.SchoolActive},
-			Subscription: &billingapi.Subscription{PlanCode: "PADRAO", Status: "PAST_DUE", TeacherSeats: 10}, UsedSeats: 4},
+			Subscription: &billingapi.Subscription{PlanCode: "PADRAO", Status: "PAST_DUE", TeacherSeats: 10, AIMonthlyCredits: 720}, UsedSeats: 4},
 		{School: domain.School{ID: "b", Name: "B", Status: domain.SchoolSuspended}},
 	}}
 	rec := serve(t, f, http.MethodGet, "/api/v1/backoffice/schools?status=ACTIVE&q=x", "")
 	body := rec.Body.String()
 	for _, want := range []string{
 		`"document":"11222333000181"`,
-		`"subscription":{"planCode":"PADRAO","status":"PAST_DUE","teacherSeats":10},"usedSeats":4`,
+		`"subscription":{"planCode":"PADRAO","status":"PAST_DUE","teacherSeats":10,"aiMonthlyCredits":720},"usedSeats":4`,
 		`"subscription":null,"usedSeats":0`,
 	} {
 		if !strings.Contains(body, want) {

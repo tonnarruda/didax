@@ -178,3 +178,26 @@ func TestCheckSeatEntry(t *testing.T) {
 		}
 	}
 }
+
+// SPEC-004 FR-62: a assinatura nasce e muda com a cota mensal de IA negociada.
+func TestSubscriptionAICredits(t *testing.T) {
+	s, err := NewSubscription("b1", SchoolCreatedData{SchoolID: "s1", TeacherSeats: 10, AIMonthlyCredits: 600}, t0)
+	if err != nil || s.AIMonthlyCredits != 600 {
+		t.Fatalf("= %+v %v", s, err)
+	}
+	_, err = NewSubscription("b1", SchoolCreatedData{SchoolID: "s1", AIMonthlyCredits: -1}, t0)
+	if got := details(t, err); !reflect.DeepEqual(got, []string{"aiMonthlyCredits:out_of_range"}) {
+		t.Fatalf("= %v", got)
+	}
+	later := t0.Add(time.Hour)
+	changed, err := s.Apply(SubscriptionChange{AIMonthlyCredits: ptr(720)}, "ops", later)
+	if err != nil || !changed || s.AIMonthlyCredits != 720 || !s.UpdatedAt.Equal(later) {
+		t.Fatalf("mudar: %v %v %+v", changed, err, s)
+	}
+	if changed, _ := s.Apply(SubscriptionChange{AIMonthlyCredits: ptr(720)}, "ops", later); changed {
+		t.Fatal("mesmo valor contou como mudança")
+	}
+	if _, err := s.Apply(SubscriptionChange{AIMonthlyCredits: ptr(api.MaxAIMonthlyCredits + 1)}, "ops", later); !reflect.DeepEqual(details(t, err), []string{"aiMonthlyCredits:out_of_range"}) {
+		t.Fatal(err)
+	}
+}

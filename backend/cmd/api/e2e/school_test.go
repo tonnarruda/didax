@@ -22,23 +22,23 @@ func TestIntegrationSchoolHTTP(t *testing.T) {
 	}
 
 	// AC-41 (HTTP): 201 com escola, ano corrente ACTIVE e dois convites com link.
-	r := e.want(e.do("POST", "/api/v1/backoffice/schools", e.ops, "", `{"name":"Colégio Ágape","document":"11.222.333/0001-81","teacherSeats":10,"admin":{"name":"Diretora Ana","email":"ana@agape.test"},"coordinator":{"name":"Coord Bia","email":"bia@agape.test"}}`), 201)
+	r := e.want(e.do("POST", "/api/v1/backoffice/schools", e.ops, "", `{"name":"Colégio Ágape","document":"11.222.333/0001-81","teacherSeats":10,"aiMonthlyCredits":600,"admin":{"name":"Diretora Ana","email":"ana@agape.test"},"coordinator":{"name":"Coord Bia","email":"bia@agape.test"}}`), 201)
 	if r.str("school", "document") != "11222333000181" || r.str("school", "status") != "ACTIVE" || r.str("academicYear", "status") != "ACTIVE" ||
 		!strings.HasPrefix(r.str("invites", "1", "link"), "https://app.didax.test/") || r.str("inviteErrors") != "[]" {
 		t.Fatalf("cadastro: %s", r.raw)
 	}
 	// AC-43: CNPJ com verificador errado; CNPJ repetido.
-	bad := e.want(e.do("POST", "/api/v1/backoffice/schools", e.ops, "", `{"name":"X Y","document":"11.222.333/0001-80","teacherSeats":1,"admin":{"name":"A B","email":"a@b.test"}}`), 422)
+	bad := e.want(e.do("POST", "/api/v1/backoffice/schools", e.ops, "", `{"name":"X Y","document":"11.222.333/0001-80","teacherSeats":1,"aiMonthlyCredits":600,"admin":{"name":"A B","email":"a@b.test"}}`), 422)
 	if !strings.Contains(bad.raw, `"field":"document"`) {
 		t.Fatal(bad.raw)
 	}
-	e.want(e.do("POST", "/api/v1/backoffice/schools", e.ops, "", `{"name":"X Y","document":"11222333000181","teacherSeats":1,"admin":{"name":"A B","email":"a@b.test"}}`), 409)
-	// Corpo: teacherSeats e admin obrigatórios; campo desconhecido 422.
+	e.want(e.do("POST", "/api/v1/backoffice/schools", e.ops, "", `{"name":"X Y","document":"11222333000181","teacherSeats":1,"aiMonthlyCredits":600,"admin":{"name":"A B","email":"a@b.test"}}`), 409)
+	// Corpo: teacherSeats, aiMonthlyCredits (SPEC-004 FR-62) e admin obrigatórios; campo desconhecido 422.
 	req := e.want(e.do("POST", "/api/v1/backoffice/schools", e.ops, "", `{"name":"X Y"}`), 422)
-	if !strings.Contains(req.raw, `"teacherSeats"`) || !strings.Contains(req.raw, `"admin"`) {
+	if !strings.Contains(req.raw, `"teacherSeats"`) || !strings.Contains(req.raw, `"admin"`) || !strings.Contains(req.raw, `"aiMonthlyCredits"`) {
 		t.Fatal(req.raw)
 	}
-	e.want(e.do("POST", "/api/v1/backoffice/schools", e.ops, "", `{"name":"X Y","teacherSeats":1,"admin":{"name":"A","email":"a@b.test"},"trial":true}`), 422)
+	e.want(e.do("POST", "/api/v1/backoffice/schools", e.ops, "", `{"name":"X Y","teacherSeats":1,"aiMonthlyCredits":600,"admin":{"name":"A","email":"a@b.test"},"trial":true}`), 422)
 
 	s := e.newSchool("Escola Norte", "norte.test")
 	other := e.newSchool("Escola Sul", "sul.test")

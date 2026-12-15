@@ -37,6 +37,7 @@ Regras gerais:
 | `initialAcademicYear` | int | Ano letivo criado `ACTIVE` junto com a escola |
 | `teacherSeats` | int | Vagas de professor contratadas (além do PRD §5, SPEC-003 D-27) |
 | `planCode` | string | Plano contratado (além do PRD §5, SPEC-003 D-27) |
+| `aiMonthlyCredits` | int | Cota mensal de créditos de IA negociada (além do PRD §5, SPEC-004 FR-62, D-30) |
 
 ## SubscriptionUpdated
 
@@ -52,6 +53,7 @@ Regras gerais:
 | `planCode` | string | Plano |
 | `status` | string | `ACTIVE`, `PAST_DUE`, `SUSPENDED` ou `CANCELED` |
 | `teacherSeats` | int | Vagas de professor (no lugar dos `limits` do PRD §5) |
+| `aiMonthlyCredits` | int | Cota mensal de créditos de IA negociada (SPEC-004 FR-62, D-30) |
 
 ## ClassGroupSubjectsUpdated
 

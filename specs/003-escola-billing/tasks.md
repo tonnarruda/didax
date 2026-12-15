@@ -305,3 +305,4 @@ Nenhum. D-17, D-19, D-20 (corte suave) e D-21 aceitas em 2026-12-15.
 | §3 (eventos) | `PendingSource` | `events.OutboxStore` | Nome descreve as três operações (T-02) |
 | T-13 | Teste novo percorrendo o fluxo da escola | `cmd/api/e2e/` com harness e roteiros; montagem em `cmd/api/compose` | O fluxo já estava coberto pela T-09; a T-13 separou a pasta e cobriu o que faltava (AC-52 pela API, AC-42 com o billing fora) |
 | SPEC-002 (`AcceptInvite`) | Perdedor de aceite concorrente podia receber 403 | Sempre 404 "convite usado" | Defeito anterior: falhava 13 de 40 rodadas (T-08) |
+| FR-34, FR-49, BR-39 (depois do fechamento) | Cadastro e assinatura só com vagas e plano | `aiMonthlyCredits` (cota mensal de IA negociada) no cadastro, no `SchoolCreated`, na assinatura, no PATCH e no `SubscriptionUpdated` | SPEC-004 FR-62 e D-30 (T-02 da SPEC-004) |

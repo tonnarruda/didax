@@ -98,6 +98,7 @@ func (s *Service) CreateSchool(ctx context.Context, actorUserID string, in Creat
 	payload, err := json.Marshal(schoolapi.SchoolCreated{
 		SchoolID: schoolID, SchoolName: school.Name, CreatedByUserID: actorUserID,
 		InitialAcademicYear: school.InitialAcademicYear, TeacherSeats: school.TeacherSeats, PlanCode: school.PlanCode,
+		AIMonthlyCredits: school.AIMonthlyCredits,
 	})
 	if err != nil {
 		return CreateSchoolResult{}, errs.Wrap(errs.Internal, "", err)
@@ -126,7 +127,8 @@ func (s *Service) CreateSchool(ctx context.Context, actorUserID string, in Creat
 		return CreateSchoolResult{}, err
 	}
 	res := CreateSchoolResult{School: created, AcademicYear: year}
-	s.logger().InfoContext(ctx, "escola criada", "school_id", schoolID, "teacher_seats", school.TeacherSeats)
+	s.logger().InfoContext(ctx, "escola criada", "school_id", schoolID, "teacher_seats", school.TeacherSeats,
+		"monthly_ai_credits", school.AIMonthlyCredits)
 
 	// Publica já; se falhar, o despachante tenta de novo (BR-36).
 	if s.Flusher != nil {

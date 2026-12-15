@@ -56,6 +56,7 @@ func (s *Service) HandleSchoolCreated(ctx context.Context, ev events.Envelope[sc
 	p := ev.Payload
 	sub, err := domain.NewSubscription("", domain.SchoolCreatedData{
 		SchoolID: p.SchoolID, CreatedByUserID: p.CreatedByUserID, TeacherSeats: p.TeacherSeats, PlanCode: p.PlanCode,
+		AIMonthlyCredits: p.AIMonthlyCredits,
 	}, s.clock.Now())
 	if err != nil {
 		// Payload inválido não melhora com nova tentativa, mas também não pode
@@ -96,7 +97,8 @@ func (s *Service) UpdateSubscription(ctx context.Context, actorUserID, schoolID 
 	}
 	s.logger().InfoContext(ctx, "assinatura alterada", "school_id", schoolID, "status", sub.Status, "teacher_seats", sub.TeacherSeats, "by", actorUserID)
 	if s.bus != nil {
-		ev := api.SubscriptionUpdated{SchoolID: sub.SchoolID, PlanCode: sub.PlanCode, Status: sub.Status, TeacherSeats: sub.TeacherSeats}
+		ev := api.SubscriptionUpdated{SchoolID: sub.SchoolID, PlanCode: sub.PlanCode, Status: sub.Status, TeacherSeats: sub.TeacherSeats,
+			AIMonthlyCredits: sub.AIMonthlyCredits}
 		if err := events.Publish(ctx, s.bus, api.TopicSubscriptionUpdated, s.ids.NewID(), ev); err != nil {
 			s.logger().WarnContext(ctx, "SubscriptionUpdated não entregue", "school_id", schoolID, "err", err)
 		}
@@ -123,7 +125,8 @@ func (s *Service) GetSubscriptions(ctx context.Context, schoolIDs []string) (map
 	}
 	out := make(map[string]api.Subscription, len(subs))
 	for id, sub := range subs {
-		out[id] = api.Subscription{SchoolID: sub.SchoolID, PlanCode: sub.PlanCode, Status: sub.Status, TeacherSeats: sub.TeacherSeats}
+		out[id] = api.Subscription{SchoolID: sub.SchoolID, PlanCode: sub.PlanCode, Status: sub.Status, TeacherSeats: sub.TeacherSeats,
+			AIMonthlyCredits: sub.AIMonthlyCredits}
 	}
 	return out, nil
 }
