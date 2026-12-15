@@ -143,12 +143,33 @@ Nenhum. D-29..D-33 aceitas em 2026-12-15.
     chave nova; respostas fora do briefing; recorte depois dos arquivos; tema com acento sem casar; recorte sem
     limite; orientação fora da tag; aba sem restrição; arquivo compartilhado (refeita: a 1ª não compilava).
 
-- [ ] **T-07 · Gerador (adaptador da Anthropic).** Porta `Generator` e adaptador em `internal/llm`: streaming com
+- [x] **T-07 · Gerador (adaptador da Anthropic).** Porta `Generator` e adaptador em `internal/llm`: streaming com
   aviso de progresso por campo, saída estruturada estrita por ação, prazo, `refusal` e `max_tokens` como falha,
   tokens e custo pela tabela de preços (`priced`, `partial`), registro em `ai_calls` mesmo na falha.
   - **Refs:** AR-11, AR-12, BR-47, BR-49, BR-51, D-32, D-34 (o SDK `anthropic-sdk-go/v2` entra no `go.mod` aqui)
   - **Verificação:** `go test ./services/pedagogical-ai/internal/llm/...` contra `httptest` que imita a API de
     Mensagens (SSE): sucesso, 5xx, prazo, recusa, `max_tokens`, JSON inválido, corte no meio
+  - **Resultado (2026-12-15):** `internal/llm` com 94,6% de cobertura, `-race`, contra um `httptest` que imita a API
+    de Mensagens com SSE (nenhuma chamada real); suíte completa, `make lint` e IDE verdes. SDK
+    `github.com/anthropics/anthropic-sdk-go/v2` v2.22.0 no `go.mod` (a `main` usava a v1.61; as chamadas foram
+    conferidas contra o compilador). Porta `Generator` (`Generate`, `Clarify`, `Transform`), sempre devolvendo o `Call`
+    (modelo, tokens de entrada, saída e cache, custo em micro-dólar, `priced`, `partial`, duração, tipo de erro) também
+    na falha. Adaptador `Claude`: streaming com `Message.Accumulate`, ferramenta estrita com os esquemas e nomes da
+    `main` (`emitir_plano_de_aula`, `emitir_plano_anual`, `emitir_perguntas`; `snake_case`, porque os prompts citam
+    esses campos), escolha forçada da ferramenta e `auto` para os modelos que recusam a forçada (Opus 5.5, Sonnet 5.5,
+    Fable/Mythos 5.1 e 5.2, como o recuo da `main`), esforço em `output_config`, prazo por chamada, PDF como bloco de
+    documento e imagem como bloco de imagem. Erros: rede, prazo e resposta de erro da API → `Unavailable` (503);
+    recusa, `max_tokens`, resposta sem a ferramenta e JSON fora do esquema → `BadGateway` (502). Corte no meio do stream
+    estima a saída a 3 bytes por token e marca `partial`. Tabela de preços (BR-47) com leitura de cache a 0,1× e escrita
+    a 1,25× da entrada, e o preço maior do Haiku 5.5 acima de 100 mil tokens. Progresso: um leitor do JSON parcial
+    devolve as chaves do topo na ordem em que o modelo as escreve. **Não verificado com a API real:** se o
+    `claude-sonnet-5` e o `claude-haiku-5-5` aceitam a escolha forçada junto com o raciocínio adaptativo padrão (a
+    `main` usava assim em produção; a rodada real da T-13 confirma). Mutações pegas (15): ferramenta não estrita;
+    sempre `auto`; sem esforço; recusa aceita; corte sem estimativa; custo sem cache; falha sem custo; prazo ignorado;
+    progresso não chamado (refeita: a 1ª não compilava); sem os padrões da configuração; PDF como imagem; Haiku longo
+    sem o preço maior; escape quebrando o leitor do progresso (sobreviveu na 1ª rodada: o teste usava uma aspa
+    escapada que não mudava o resultado; caso novo com aspa escapada seguida de dois-pontos); resumo perdido na
+    revisão. Uma mutação equivalente (conferência de profundidade redundante no leitor) mostrou código inútil, que saiu.
 
 - [ ] **T-08 · Stores.** `ai_wallets` (CAS por `version`, reservas embutidas), `ai_usage_ledger` (só inserção,
   `_id` idempotente), `ai_calls`, `ai_lesson_plans` (cursor; idempotência e adaptação únicas parciais; versão), índices
