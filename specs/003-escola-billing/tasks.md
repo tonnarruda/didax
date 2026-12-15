@@ -1,0 +1,98 @@
+# TASKS — SPEC-003 Escola, turmas e assinatura
+
+Deriva de [spec.md](spec.md). Cada task cita os IDs que implementa e termina com um comando de verificação. Uma task
+só vira `[x]` quando esse comando passa; `[~]` = feito, verificação pendente.
+
+`[ ]` não feito · `[~]` feito, verificação pendente · `[x]` concluído
+
+Integração = `make test-integration` (Mongo local na porta 27028, banco descartável por teste).
+
+Ordem: T-01 → (T-02, T-03, T-04) → T-05 → T-06 → T-07 → T-08 → T-09 → T-10 → T-11 → T-12 → T-13 → T-14.
+
+---
+
+## Bloqueios
+
+Nenhum. D-17, D-19, D-20 (corte suave) e D-21 aceitas em 2026-12-15.
+
+## Fase 1 — Infraestrutura
+
+- [ ] **T-01 · Contratos de eventos.** `specs/contracts/events.md` com `SchoolCreated`, `SubscriptionUpdated` e
+  `ClassGroupSubjectsUpdated` (campos, quem publica, quem assina, garantia de entrega); tipos `events.Topic[P]` em
+  `services/school/api` e `services/billing/api` (AR-10).
+  - **Refs:** BR-39, AR-10, D-27
+  - **Verificação:** `go test ./archtest/...` e teste de forma JSON de cada payload
+
+- [ ] **T-02 · Outbox.** Despachante genérico em `shared/events`: lê pendentes por uma porta (`PendingSource`), publica
+  no bus, marca `publishedAt` ou registra `attempts`/`lastError`; roda no boot e a cada intervalo; para no
+  desligamento.
+  - **Refs:** BR-36, BR-37, NF-10, D-17
+  - **Verificação:** `go test -race ./shared/events/...` com fonte falsa: falha do assinante deixa pendente; nova
+    rodada entrega; entrega dupla tolerada
+
+## Fase 2 — Domínios
+
+- [ ] **T-03 · Domínio da escola.** Escola (nome, CNPJ com verificadores, status), ano letivo e transições
+  (D-23), turma (`nameKey`, turno, status), disciplinas da turma (conjunto ativo, inativação, reativação, D-24),
+  visibilidade do professor (FR-45), permissões (§6.7).
+  - **Refs:** FR-35, FR-38..FR-42, FR-45..FR-47, D-23, D-24, D-26
+  - **Verificação:** `go test -cover ./services/school/internal/domain/...` ≥ 80%
+
+- [ ] **T-04 · Domínio do billing.** Assinatura, status, vagas (FR-51, FR-52, FR-53), regra de suspensão (FR-54).
+  - **Refs:** FR-48..FR-54, D-19, D-20
+  - **Verificação:** `go test -cover ./services/billing/internal/domain/...` ≥ 80%
+
+## Fase 3 — Persistência e casos de uso
+
+- [ ] **T-05 · Stores.** `sch_*` e `bill_*` com os índices da §5; outbox gravado na mesma escrita da escola; leitura
+  dos pendentes para o despachante; consultas de turmas por escola, ano, status e professor.
+  - **Refs:** §5, BR-36, BR-37
+  - **Verificação:** integração; `explain` da listagem de turmas do professor em `IXSCAN`
+
+- [ ] **T-06 · Casos de uso da escola.** Criar escola com ano inicial e convites (FR-34..FR-37), anos letivos
+  (FR-38..FR-40), turmas e disciplinas (FR-41..FR-47) com `CurriculumClient` e `IdentityClient`, enriquecimento em lote
+  (NF-08), `SchoolClient` (§6.4).
+  - **Refs:** FR-34..FR-47, NF-08, DO-03..DO-05
+  - **Verificação:** integração cobrindo AC-41, AC-43..AC-51, AC-56, AC-57
+
+- [ ] **T-07 · Casos de uso do billing.** Assinante do `SchoolCreated` (FR-48), alteração pelo backoffice e
+  `SubscriptionUpdated` (FR-49), `BillingClient` (FR-50).
+  - **Refs:** FR-48..FR-50, BR-37
+  - **Verificação:** integração cobrindo AC-42 e AC-54
+
+- [ ] **T-08 · Vagas no identity.** Portas `SeatPolicy` e `SchoolDirectory` (AR-09); conferência de vagas no
+  convite, na reativação e na troca de papel (FR-52); bloqueio por suspensão (FR-54); escola existente nas rotas do
+  backoffice (fecha FR-33); `GET /schools/current/seats` (FR-55).
+  - **Refs:** AR-09, FR-51..FR-55, D-22
+  - **Verificação:** integração cobrindo AC-52, AC-53 e AC-55
+
+## Fase 4 — HTTP e composição
+
+- [ ] **T-09 · HTTP da escola.** Rotas das §6.1..§6.3 e §6.6 (vagas), com permissões da §6.7.
+  - **Refs:** FR-34..FR-47, FR-55, §6.7
+  - **Verificação:** integração de ponta a ponta com gateway, identity e curriculum reais
+
+- [ ] **T-10 · HTTP do billing.** `GET`/`PATCH /api/v1/backoffice/schools/{schoolId}/subscription`.
+  - **Refs:** FR-49
+  - **Verificação:** integração
+
+- [ ] **T-11 · Espelho de status.** school-service assina `SubscriptionUpdated` (FR-56).
+  - **Refs:** FR-56, D-21
+  - **Verificação:** integração cobrindo AC-54
+
+- [ ] **T-12 · `cmd/api`.** Monta school e billing, liga as portas do identity (AR-09), inscreve os assinantes, inicia
+  e para o despachante do outbox.
+  - **Refs:** AR-09, BR-36
+  - **Verificação:** integração; manual com `make run-jwt`: criar escola pelo backoffice, aceitar o convite do admin,
+    criar turma, convidar professor até o limite de vagas
+
+## Fase 5 — Fechamento
+
+- [ ] **T-13 · E2E de ponta a ponta da escola.** Teste que percorre: backoffice cria escola → admin aceita →
+  coordenador cria turma com disciplinas → convida professor → professor aceita e vê só a turma e a disciplina dele.
+  - **Refs:** DO-03..DO-06
+  - **Verificação:** integração
+
+- [ ] **T-14 · Rastreabilidade.** `traceability.md` com todo ID da spec; correções de spec ao fim deste arquivo.
+  - **Refs:** todos
+  - **Verificação:** script que confere que todo teste citado existe e que nenhum ID ficou de fora
