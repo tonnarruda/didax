@@ -119,11 +119,23 @@ Nenhum. D-09..D-16 aceitas e perguntas da §11 respondidas em 2026-12-15.
     de tempo pega); corrida de abas tratada como ataque; token de desativado aceito; troca de senha derrubando a
     própria sessão.
 
-- [ ] **T-07 · Casos de uso de convites e membros.** Convidar (FR-21, FR-22), ver e aceitar convite (FR-23, FR-24),
+- [x] **T-07 · Casos de uso de convites e membros.** Convidar (FR-21, FR-22), ver e aceitar convite (FR-23, FR-24),
   listar e alterar membros (FR-25, FR-26), escopo da escola (FR-27); as mesmas operações pelo backoffice, com
   `SCHOOL_ADMIN` e `COORDINATOR` (FR-31..FR-33).
   - **Refs:** FR-21..FR-27, FR-29..FR-33, D-11, D-16
   - **Verificação:** integração cobrindo AC-28..AC-31, AC-38 e AC-39
+  - **Resultado (2026-12-15):** com Mongo, `go test -race` verde, cobertura do pacote `app` 81,7%; suíte completa e
+    `make lint` verdes. `members.go`: `Invite`, `PreviewInvite`, `AcceptInvite`, `ListMembers`, `ListInvites`,
+    `RevokeInvite`, `ChangeMember`. **Ordem do aceite:** valida a senha e calcula o hash antes de tocar o banco (senha
+    fraca → 422 e o convite continua valendo), reivindica o convite com o compare-and-swap e só então grava a senha,
+    ativa o vínculo e abre a sessão; 10 aceites simultâneos → 1 vence. **Regras fixadas:** convite para conta desativada
+    → 409; convite para e-mail já cadastrado reaproveita o usuário (não muda a senha nem o nome); novo convite para quem
+    está `INVITED` revoga o anterior e pode trocar o papel; revogar convite deixa o vínculo `INVITED`; quem já tem
+    senha aceita só logado na própria conta e não recebe sessão nova; convite fora do recorte do ator ou de outra escola
+    → 404; aceite pode corrigir o nome digitado por quem convidou. AC-28, AC-29, AC-30, AC-31, AC-38 e AC-39 cobertos
+    nos casos de uso (o AC-39 com "admin de escola usando a rota do backoffice" fica para a T-09/T-10, que é do
+    gateway). Mutações pegas: permissão de convite ignorada; revogar convite de outra escola; aceite de quem tem senha
+    sem estar logado; convite anterior continuando a valer; aceite sem reivindicar o convite.
 
 - [ ] **T-08 · `IdentityClient` e módulo.** `api/client.go` (só stdlib e shared, AR-04); `module.go` com `Client()`,
   `Authenticator()` e `MembershipVerifier()` (AR-07).
