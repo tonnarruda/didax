@@ -1,0 +1,82 @@
+.auth {
+  display: flex;
+  justify-content: center;
+  min-height: 100vh;
+  padding: var(--s-12) var(--s-4);
+  background: var(--surface-page);
+}
+
+.auth__main {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--s-6);
+  width: 100%;
+  max-width: 440px;
+}
+
+.auth__logo {
+  height: var(--s-10);
+  width: auto;
+}
+
+.auth__card {
+  width: 100%;
+  padding: var(--s-8);
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--r-lg);
+  box-shadow: var(--shadow-card);
+}
+
+.auth__head {
+  margin-bottom: var(--s-6);
+}
+
+.auth__title {
+  font-size: var(--fs-2xl);
+  line-height: var(--lh-2xl);
+}
+
+.auth__subtitle {
+  margin-top: var(--s-2);
+  font-size: var(--fs-sm);
+  line-height: var(--lh-sm);
+  color: var(--text-muted);
+}
+
+.auth__footer {
+  font-size: var(--fs-sm);
+  line-height: var(--lh-sm);
+  color: var(--text-muted);
+  text-align: center;
+}
+
+.auth__form {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-4);
+}
+
+/* Celular: sem cartão, o formulário usa a tela; o logo sobe. */
+@media (max-width: 640px) {
+  .auth {
+    padding: var(--s-8) 0;
+    background: var(--surface);
+  }
+
+  .auth__main {
+    gap: var(--s-4);
+  }
+
+  .auth__card {
+    padding: var(--s-4) var(--s-4) var(--s-6);
+    border: 0;
+    box-shadow: none;
+  }
+
+  .auth__title {
+    font-size: var(--fs-xl);
+    line-height: var(--lh-xl);
+  }
+}

@@ -37,6 +37,8 @@ const textPairs = [
   ['danger-fg', 'surface'], // erro de campo
   ['surface', 'danger-fg'], // botão de perigo
   ['text', 'tile-violet-bg'],
+  ['text-muted', 'surface-tuco'], // bloco "seu login" do convite
+  ['text-strong', 'surface-tuco'],
 ]
 
 for (const [fg, bg] of textPairs) {

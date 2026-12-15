@@ -41,6 +41,7 @@ test('422 marca os campos', () => {
   })
   assert.deepEqual(fieldErrors(undefined), {})
   assert.equal(reasonText('NOT_IN_GRADE_SUBJECT'), 'Habilidade fora da série e disciplina da turma.')
+  assert.equal(reasonText('incorrect'), 'Senha atual incorreta.') // SPEC-002 FR-18
 })
 
 test('429 com o tempo; IA com a mensagem do backend', () => {

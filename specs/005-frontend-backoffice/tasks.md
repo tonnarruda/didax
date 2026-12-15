@@ -16,6 +16,9 @@ Ordem: T-01 → T-02 → T-03 → (T-04, T-05) → T-06 → T-07 → T-08 → T-
 - **Vínculos sem o nome da escola** (2026-12-15, T-02): o login e o `/auth/me` devolvem só `schoolId` e `role`. A
   escolha de escola busca o nome com um `GET /schools/current` por vínculo (quase sempre 1 ou 2). Se virar custo, o
   identity pode devolver o nome no vínculo (correção na SPEC-002).
+- **Convite sem o nome da escola** (2026-12-15, T-03): a prévia pública do convite (SPEC-002 FR-23) traz o
+  `schoolId`, mas não o nome; a rota é pública, então a tela não consegue buscá-lo. A FR-78 pedia "mostra escola,
+  papel e usuário": a tela mostra o papel e o usuário. Correção sugerida: `schoolName` na prévia do convite.
 
 ## Bloqueios
 
@@ -87,9 +90,29 @@ Ordem: T-01 → T-02 → T-03 → (T-04, T-05) → T-06 → T-07 → T-08 → T-
     verificação: os nomes das escolas eram buscados de novo a cada refresh (o array de vínculos chega novo); agora só
     quando o conjunto de escolas muda.
 
-- [ ] **T-03 · Entrada.** Login, aceitar convite, escolher escola, trocar senha, sair (app e backoffice).
+- [x] **T-03 · Entrada.** Login, aceitar convite, escolher escola, trocar senha, sair (app e backoffice).
   - **Refs:** FR-77, FR-78, FR-79, FR-93, AC-82, AC-83
   - **Verificação:** manual com convites reais emitidos pela API local; estados de convite usado, revogado e vencido
+  - **Resultado (2026-12-15):** `npm test` (51 testes), `npm run lint` e os dois builds verdes. Telas: entrar
+    (escola e backoffice), aceitar convite, escolher escola, trocar senha (modal), sair; guarda de sessão com rota de
+    volta só interna, guarda do backoffice (só platform admin) e o caso "nenhuma escola" (equipe Didax no app da
+    escola ou vínculos suspensos). Início provisório até a T-04. `lib/password.js` com a FR-09 da SPEC-002 em bytes,
+    como o bcrypt (testado com "ç"). **Convite em dois caminhos:** pessoa nova define nome e senha e entra; quem já
+    tem conta entra (ou já está logado) e só ativa o vínculo (SPEC-002 FR-24), com a sessão relendo os vínculos
+    (`reloadMe`) e escolhendo a escola do convite; logado com outra conta, a tela manda sair. **Verificação no
+    navegador** contra a API local (`didax_qa_t02`, usuários com a senha de fixture `Senha-QA-t02`): entrar em rota
+    protegida guarda a volta (`/planos?filtro=1`); senha errada → mensagem do backend, login mantido e senha
+    apagada; coordenadora de duas escolas entra direto na escola salva e troca pela tela de escolha (375 px); troca
+    de senha com a atual errada → 422 marcando o campo; convite de pessoa nova → senha → início como professora;
+    mesmo convite de novo → "não vale mais"; convite de quem já tem conta aberto com outra pessoa logada → aviso;
+    depois de sair, entra e aceita → início na Escola Sul como coordenação; backoffice em
+    `backoffice.localhost:5173`: coordenadora barrada, platform admin entra; bloqueio por tentativas (10 erros) →
+    429 com o tempo, nem a senha certa entra (SPEC-002 FR-19, FR-20). Console sem erro de JavaScript (só respostas
+    HTTP esperadas). **Corrigido na verificação:** o modal de senha não marcava o campo do 422 e o motivo
+    `incorrect` não tinha texto; a tela de entrar repetia "tente de novo" no bloqueio; o nome da escola só era
+    buscado com 2+ vínculos (a moldura da T-04 precisa dele sempre); "convidado como coordenação" virou "convidado
+    para a coordenação da escola"; texto quebrado no início provisório do backoffice. Capturas em
+    `tmp/claude/SPEC-005/T03-*` (fora do git).
 
 ## Fase 2 — App da escola
 

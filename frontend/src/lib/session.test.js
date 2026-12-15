@@ -1,7 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 
-import { pickSchool, roleIn, safeReturnTo } from './session.js'
+import { pickSchool, roleIn, roleInvitePhrase, roleLabel, safeReturnTo } from './session.js'
 
 const ms = [
   { schoolId: 'a', role: 'TEACHER' },
@@ -32,4 +32,11 @@ test('rota de volta só interna', () => {
     assert.equal(safeReturnTo(bad), '/', String(bad))
   }
   assert.equal(safeReturnTo('x', '/entrar'), '/entrar')
+})
+
+test('rótulos e frases cobrem os papéis da escola', () => {
+  for (const r of ['SCHOOL_ADMIN', 'COORDINATOR', 'TEACHER']) {
+    assert.ok(roleLabel[r], r)
+    assert.ok(roleInvitePhrase[r], r)
+  }
 })

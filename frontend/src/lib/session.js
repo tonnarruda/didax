@@ -28,6 +28,13 @@ export const roleLabel = {
   PLATFORM_ADMIN: 'Equipe Didax',
 }
 
+/** "Você foi convidado para o Didax …": a frase muda com o papel. */
+export const roleInvitePhrase = {
+  SCHOOL_ADMIN: 'para a direção da escola',
+  COORDINATOR: 'para a coordenação da escola',
+  TEACHER: 'como professor',
+}
+
 /** Rota de volta depois do login: só caminhos internos (nada de //host ou URL absoluta). */
 export function safeReturnTo(value, fallback = '/') {
   if (typeof value !== 'string' || !value.startsWith('/') || value.startsWith('//') || value.startsWith('/\\')) return fallback

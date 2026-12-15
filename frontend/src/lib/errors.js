@@ -15,6 +15,7 @@ const reasons = {
   unknown_field: 'Campo não reconhecido.',
   too_many: 'Itens demais.',
   duplicated: 'Repetido.',
+  incorrect: 'Senha atual incorreta.',
   empty: 'Arquivo vazio.',
   too_large: 'Arquivo maior que 12 MB.',
   unsupported_type: 'Tipo de arquivo não aceito.',

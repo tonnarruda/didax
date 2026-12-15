@@ -90,13 +90,14 @@ export function SessionProvider({ children }) {
     }
   }, [api, apply])
 
-  // Com mais de um vínculo, busca o nome de cada escola (o login só traz o ID).
+  // Busca o nome de cada escola (o login só traz o ID): a moldura mostra a
+  // escola ativa, e a escolha lista todas.
   // A chave é o conjunto de escolas: o refresh devolve um array novo com as
   // mesmas escolas, e isso não pode buscar os nomes de novo.
   const schoolKey = state.memberships.map((m) => m.schoolId).sort().join(',')
   useEffect(() => {
     const ids = schoolKey ? schoolKey.split(',') : []
-    if (ids.length < 2) return undefined
+    if (ids.length === 0) return undefined
     let alive = true
     Promise.allSettled(ids.map((id) => auth.currentSchool(api, id))).then((results) => {
       if (!alive) return
@@ -126,6 +127,13 @@ export function SessionProvider({ children }) {
     }
   }, [api, apply])
 
+  /** Relê usuário e vínculos (depois de aceitar um convite já logado). */
+  const reloadMe = useCallback(async () => {
+    const m = await auth.me(api)
+    setState((prev) => ({ ...prev, user: m.user, memberships: m.memberships ?? [] }))
+    return m
+  }, [api])
+
   /** Escolhe ou troca a escola ativa (FR-79): o backend confere o vínculo. */
   const chooseSchool = useCallback(
     async (schoolId) => {
@@ -147,10 +155,11 @@ export function SessionProvider({ children }) {
       logout,
       acceptInvite,
       chooseSchool,
+      reloadMe,
       // Só no desenvolvimento: simula o token de acesso vencido (página /_sessao).
       debug: import.meta.env?.DEV ? { breakToken: () => (tokenRef.current = 'token-vencido') } : undefined,
     }),
-    [state, api, schoolNames, login, logout, acceptInvite, chooseSchool],
+    [state, api, schoolNames, login, logout, acceptInvite, chooseSchool, reloadMe],
   )
 
   return <SessionContext.Provider value={value}>{children}</SessionContext.Provider>

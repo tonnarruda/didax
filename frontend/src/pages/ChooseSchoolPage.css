@@ -1,0 +1,62 @@
+.schools {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-3);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.schools__item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--s-3);
+  width: 100%;
+  min-height: 64px;
+  padding: var(--s-3) var(--s-4);
+  border: 1px solid var(--border-input);
+  border-radius: var(--r-md);
+  background: var(--surface);
+  color: var(--text-muted);
+  text-align: left;
+  cursor: pointer;
+}
+
+.schools__item:hover:not(:disabled) {
+  border-color: var(--didax-primary);
+  background: var(--didax-active-bg);
+}
+
+.schools__item:disabled {
+  cursor: progress;
+  opacity: 0.7;
+}
+
+.schools__item[aria-current='true'] {
+  border-color: var(--didax-primary);
+}
+
+.schools__text {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.schools__name {
+  font-weight: var(--w-semibold);
+  color: var(--text-strong);
+  overflow-wrap: anywhere;
+}
+
+.schools__role {
+  font-size: var(--fs-sm);
+  line-height: var(--lh-sm);
+  color: var(--text-muted);
+}
+
+.schools__out {
+  display: flex;
+  justify-content: center;
+  margin-top: var(--s-4);
+}
