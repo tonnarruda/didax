@@ -12,7 +12,8 @@ Para cada pasta de spec:
      nesse pacote. O pacote é procurado em backend/<p>, backend/services/<p> e
      backend/cmd/api/<p>; apelido que não resolve (ex.: `app` na SPEC-002) é pulado e contado.
 
-Sai com 1 se algo faltar, sobrar ou estiver no lugar errado. Só usa a biblioteca padrão.
+Spec sem traceability.md (em andamento) é pulada com aviso. Sai com 1 se algo faltar,
+sobrar ou estiver no lugar errado. Só usa a biblioteca padrão.
 """
 from __future__ import annotations
 
@@ -41,6 +42,10 @@ def resolve(pkg: str) -> pathlib.Path | None:
 
 
 def check(spec_dir: pathlib.Path) -> bool:
+    if not (spec_dir / "traceability.md").exists():
+        # Spec em andamento: a rastreabilidade é a última task.
+        print(f"{spec_dir.name}: pulada (sem traceability.md ainda)")
+        return True
     spec = (spec_dir / "spec.md").read_text()
     trace = (spec_dir / "traceability.md").read_text()
     # "**AC-57 (falsificação)**" também declara: basta o negrito abrir no ID.

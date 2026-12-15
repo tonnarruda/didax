@@ -1,0 +1,114 @@
+# TASKS — SPEC-004 IA pedagógica e créditos
+
+Deriva de [spec.md](spec.md). Cada task cita os IDs que implementa e termina com um comando de verificação. Uma task
+só vira `[x]` quando esse comando passa; `[~]` = feito, verificação pendente.
+
+`[ ]` não feito · `[~]` feito, verificação pendente · `[x]` concluído
+
+Integração = `make test-integration` (Mongo local na porta 27028, banco descartável por teste). Ponta a ponta =
+`make test-e2e`. **Nenhum teste chama a API real da Anthropic (NF-11).**
+
+Ordem: T-01 → T-02 → (T-03, T-04, T-05) → T-06 → T-07 → T-08 → T-09 → T-10 → T-11 → T-12 → T-13 → T-14 → T-15.
+
+---
+
+## Bloqueios
+
+Nenhum. D-29..D-33 aceitas em 2026-12-15.
+
+## Fase 1 — Base
+
+- [ ] **T-01 · Esqueleto e configuração.** `services/pedagogical-ai` (`api`, `internal/…`, `module.go`) no `archtest`
+  (prefixo `ai_` já reservado); variáveis da §4.4 no `config` com validação (chave obrigatória em produção; faixas de
+  `AI_EFFORT`, `AI_MAX_TOKENS`, `AI_TIMEOUT`); SDK da Anthropic no `go.mod`.
+  - **Refs:** AR-11, AR-12, §4.4
+  - **Verificação:** `go test ./config/... ./archtest/...`; produção sem chave sai com código 2
+
+- [ ] **T-02 · Cota negociada na SPEC-003.** `aiMonthlyCredits` no cadastro da escola, no `SchoolCreated`, na
+  assinatura, no PATCH e no `SubscriptionUpdated`; contrato em `specs/contracts/events.md`.
+  - **Refs:** FR-62, D-30
+  - **Verificação:** testes de contrato dos eventos; integração do cadastro e do PATCH; `make test-e2e`
+
+## Fase 2 — Domínio
+
+- [ ] **T-03 · Créditos.** Tabela versionada (BR-40); carteira com renovação do mês (America/Sao_Paulo), reserva por
+  origem, confirmação, devolução (cota de mês vencido não volta), concessão, nova cota (FR-58); decisão do varredor.
+  - **Refs:** BR-40..BR-45, FR-57, FR-58, FR-61, AC-61, AC-65, D-29, D-35, NF-12
+  - **Verificação:** `go test -cover ./services/pedagogical-ai/internal/domain/...` ≥ 80%
+
+- [ ] **T-04 · Briefing e plano.** Briefing com os limites da FR-63 (aula, anual, livro); plano de aula e anual
+  (campos e limites da §5); pós-processamento da BR-50 (tipo, limpeza de BNCC, ajuste de etapas, obrigatórios);
+  validação de forma para edição manual (FR-76); permissões da §6.6.
+  - **Refs:** FR-63, FR-74..FR-76, BR-49, BR-50, AC-80, D-33, NF-12
+  - **Verificação:** `go test -cover ./services/pedagogical-ai/internal/domain/...` ≥ 80%
+
+- [ ] **T-05 · Ações e guardas.** As 15 ações e as seções (FR-71), restrições do anual (FR-72), adaptações e
+  títulos (FR-73), guardas da BR-53, esclarecimento (limpeza das perguntas da FR-66).
+  - **Refs:** FR-66, FR-71..FR-73, BR-53, NF-12
+  - **Verificação:** `go test -cover ./services/pedagogical-ai/internal/domain/...` ≥ 80%
+
+## Fase 3 — Prompts, gerador e persistência
+
+- [ ] **T-06 · Prompts.** Os 5 prompts da `main` portados (`plano-gerar`, `plano-anual`, `perguntas-plano`,
+  `plano-revisar`, `plano-anual-revisar`) e a regra de isolamento, embutidos, com modelo, esforço e tokens por ação
+  (§4.5); montagem do pedido com as tags de dados (BR-48), habilidades candidatas (15 do tema + 150 da série e
+  disciplina) e arquivos como blocos.
+  - **Refs:** BR-48, §4.5, FR-68, AC-69, AC-79
+  - **Verificação:** testes do prompt montado (isolamento, respostas do esclarecimento dentro da tag, candidatas)
+
+- [ ] **T-07 · Gerador (adaptador da Anthropic).** Porta `Generator` e adaptador em `internal/llm`: streaming com
+  aviso de progresso por campo, saída estruturada estrita por ação, prazo, `refusal` e `max_tokens` como falha,
+  tokens e custo pela tabela de preços (`priced`, `partial`), registro em `ai_calls` mesmo na falha.
+  - **Refs:** AR-11, AR-12, BR-47, BR-49, BR-51, D-32, D-34
+  - **Verificação:** `go test ./services/pedagogical-ai/internal/llm/...` contra `httptest` que imita a API de
+    Mensagens (SSE): sucesso, 5xx, prazo, recusa, `max_tokens`, JSON inválido, corte no meio
+
+- [ ] **T-08 · Stores.** `ai_wallets` (CAS por `version`, reservas embutidas), `ai_usage_ledger` (só inserção,
+  `_id` idempotente), `ai_calls`, `ai_lesson_plans` (cursor; idempotência e adaptação únicas parciais; versão), índices
+  da §5.
+  - **Refs:** §5, BR-41, BR-45, FR-70, FR-73, FR-75
+  - **Verificação:** integração; 20 reservas simultâneas com saldo para 5 → 5 vencem, saldo nunca negativo
+
+## Fase 4 — Casos de uso
+
+- [ ] **T-09 · Carteira.** Assinantes de `SchoolCreated` e `SubscriptionUpdated`; consultas (FR-59, FR-60);
+  concessão (FR-61); varredor no boot e a cada 5 min; limites de uso (BR-46).
+  - **Refs:** FR-57..FR-61, BR-44, BR-46, AC-58, AC-63, AC-65, AC-77, AC-78
+  - **Verificação:** integração cobrindo os AC citados
+
+- [ ] **T-10 · Esclarecer e gerar.** Busca de habilidades (FR-67), esclarecimento (FR-66), geração de aula e anual
+  com livro e referência (FR-68), progresso (FR-69), idempotência (FR-70), com gerador falso.
+  - **Refs:** FR-63..FR-70, BR-42, BR-43, BR-50, NF-13, AC-59..AC-62, AC-64, AC-66..AC-72, AC-80, D-31 (`CanConsumeAi` da SPEC-003 sem mudança)
+  - **Verificação:** integração cobrindo os AC citados; contagem de chamadas da NF-13
+
+- [ ] **T-11 · Ações, adaptações e plano gravado.** FR-71..FR-76 com gerador falso: tentativas e um débito só,
+  versão concorrente, adaptação única, plano à mão, listagem, leitura, edição, exclusão.
+  - **Refs:** FR-71..FR-76, BR-52, BR-53, AC-73..AC-76
+  - **Verificação:** integração cobrindo os AC citados
+
+## Fase 5 — HTTP, composição e mock
+
+- [ ] **T-12 · HTTP.** Rotas de `/api/v1/ai/*` (escola ativa pelo gateway), multipart, SSE e as do backoffice da
+  carteira; mapeamento dos erros (402, 409, 429, 502, 503).
+  - **Refs:** FR-59..FR-76, D-36
+  - **Verificação:** integração com serviço falso para os mapeamentos; SSE lido por um cliente de teste
+
+- [ ] **T-13 · Composição e mock.** `pedagogical-ai` no `cmd/api/compose` (assinantes, varredor junto com o
+  despachante; gerador real só com chave; `compose.New` aceita um gerador injetado, usado pelos testes de ponta a
+  ponta); `cmd/mock-anthropic` que imita a API de Mensagens com streaming para as 5 ações; `make run-mock-ai`.
+  - **Refs:** AR-12, NF-11
+  - **Verificação:** integração; manual com `make run-jwt` + mock: escola, convites, esclarecer, gerar com
+    progresso, ação de IA, adaptação, plano anual, ver débitos e saldo, esgotar (402), conceder extras e gerar de
+    novo; o log do mock prova que nenhuma chamada saiu para a Anthropic
+
+## Fase 6 — Fechamento
+
+- [ ] **T-14 · E2E.** `cmd/api/e2e/ai_test.go` com a montagem real e o gerador falso injetado: backoffice cria
+  escola com cota → carteira → professor esclarece e gera → saldo e ledger → ação de IA e adaptação → coordenador vê,
+  professor de outra disciplina não → assinatura suspensa bloqueia → extras liberam.
+  - **Refs:** DO-06
+  - **Verificação:** `make test-e2e`
+
+- [ ] **T-15 · Rastreabilidade.** `traceability.md` com todo ID da spec; correções de spec ao fim deste arquivo.
+  - **Refs:** todos
+  - **Verificação:** `make check-traceability`
