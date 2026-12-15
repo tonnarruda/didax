@@ -139,10 +139,23 @@ Ordem: T-00 → T-01 → (T-02, T-04, T-05, T-06 em paralelo) → T-03 → T-07.
     Mutações pegas: área CNT sem QUI; faixa de anos sem o último ano; etapa incoerente com o código; ER sem
     disciplina; EI sem a série Infantil 5; Maternal I no grupo etário errado.
 
-- [ ] **T-10 · Store Mongo.** Repositório com as 4 collections `curr_*`, `EnsureIndexes` (§5.1), upserts do backoffice,
+- [x] **T-10 · Store Mongo.** Repositório com as 4 collections `curr_*`, `EnsureIndexes` (§5.1), upserts do backoffice,
   inserção do seed com `$setOnInsert`, consultas da §5.4. Erros sempre por `mongox.Translate`. Nenhum método de remoção.
   - **Refs:** §5.1, FR-05, BR-02, BR-18, AC-09, NF-03
   - **Verificação:** `make test-integration` com teste de `explain` em `IXSCAN` para a consulta BNCC
+  - **Resultado (2026-12-15):** com Mongo, `go test -race` verde, cobertura 90,5%; sem Mongo, os 14 testes de integração
+    aparecem como `SKIP`; suíte completa e `make lint` verdes. Arquivos: `docs.go` (documentos BSON ↔ domínio, IDs
+    `ObjectID` no banco e hex no domínio) e `store.go`. Backoffice: upsert pelo código (ou pelo par, na matriz) que nunca
+    muda `_id`, `code` nem `createdAt`; `ageGroup` sai do código. Seed: `BulkWrite` de upserts só com `$setOnInsert`.
+    Leitura: séries ativas, por ID/código, lotes de até 500 IDs (inclui inativos, ignora inválidos e duplicados),
+    disciplinas ativas da série (duas consultas no próprio serviço, ordem por nome), matriz completa para a validação,
+    habilidades por `$elemMatch` com `hint` no índice dos alvos. **AC-09 reescrito na spec:** nenhum caminho do
+    repositório insere sem upsert, então o teste prova o índice único (duplicado gravado direto → `Conflict`) e que 20
+    upserts simultâneos do mesmo código deixam 1 documento. **NF-03:** `hint` fixo (sem ele o planejador pode escolher
+    `code_1` e percorrer o índice inteiro); `explain` confirma `IXSCAN` no índice dos alvos e a consulta real usa o mesmo
+    hint. FR-05 garantido por teste que falha se o `Repo` ganhar método com nome de remoção. Mutações pegas: consulta
+    sem `$elemMatch` (casava par cruzado de alvos diferentes); seed com `$set` (sobrescrevia inativação do backoffice);
+    disciplina inativa listada na série; consulta BNCC sem hint. Ordem por grupo etário da EI fica no caso de uso (T-12).
 
 - [ ] **T-11 · Dados e seed.** `grade_levels.json`, `subjects.json`, `matrix.json` (D-05), `bncc.json` restaurado com
   `git show d0d46d2:backend/data/bncc.json`; `seed.Run(ctx)` com log das contagens por collection; flag `-seed-only`.

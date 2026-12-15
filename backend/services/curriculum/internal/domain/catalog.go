@@ -102,6 +102,13 @@ type GradeSubject struct {
 	UpdatedAt            time.Time
 }
 
+// SubjectInGrade é uma disciplina ativa da matriz de uma série, com os dados da matriz.
+type SubjectInGrade struct {
+	Subject
+	IsMandatory          bool
+	WeeklyLessonsDefault int
+}
+
 // Target é um par (série, disciplina) a que uma habilidade BNCC se aplica (D-01).
 type Target struct {
 	GradeLevelID string

@@ -268,7 +268,7 @@ Cada AC vira ao menos um teste automatizado. "Integração" = contra Mongo real 
 | **AC-06** | `ValidateGradeAndSubjects(EF1_03, [MAT, FIS, <inexistente>, <ING inativa>])` | `Valid=false`; `FIS→NOT_IN_MATRIX`, inexistente→`NOT_FOUND`, `ING→INACTIVE`; `MAT` fora de `Invalid` | integração |
 | **AC-07** | `PUT /backoffice/curriculum/subjects/MAT` sem `X-Dev-Platform-Admin:true` | 403, envelope BR-01 | unidade (HTTP) |
 | **AC-08** | `PUT /backoffice/curriculum/subjects/XYZ` como admin | 422, `details[0].field = "code"` | unidade (HTTP) |
-| **AC-09** | Inserir manualmente série com `code` repetido via repositório | `errs.Conflict` → 409 no handler | integração |
+| **AC-09** | Documento com `code` repetido gravado direto em `curr_grade_levels`, `curr_subjects` ou `curr_bncc_skills`; 20 upserts simultâneos do mesmo código novo | Índice único recusa e `mongox.Translate` devolve `errs.Conflict` (→ 409 no handler); os upserts deixam 1 documento. O repositório não tem caminho de inserção sem upsert, então a garantia testada é o índice. | integração |
 | **AC-10** | Qualquer rota exceto healthz sem `X-Dev-User-Id` | 401 | unidade (HTTP) |
 | **AC-11** | Boot com `ENV=production AUTH_MODE=dev` | Processo sai com código ≠ 0 e mensagem citando BR-10 | unidade |
 | **AC-12** | Handler que entra em pânico | 500, corpo sem stack, `X-Request-Id` presente | unidade (HTTP) |
@@ -288,7 +288,7 @@ Cada AC vira ao menos um teste automatizado. "Integração" = contra Mongo real 
 |---|---|
 | **NF-01** | `go vet ./...` e `gofmt -l` limpos. |
 | **NF-02** | Cobertura ≥ 80% em `services/curriculum/internal/domain` e `shared/**`. |
-| **NF-03** | `GET /bncc-skills` responde em < 100 ms p95 local com o catálogo completo (o índice multikey cobre a query). Verificado com `explain` no teste de integração: `IXSCAN`, sem `COLLSCAN`. |
+| **NF-03** | `GET /bncc-skills` responde em < 100 ms p95 local com o catálogo completo (o índice multikey cobre a query). A consulta fixa o índice dos alvos com `hint` (sem ele, o planejador pode preferir `code_1` para evitar a ordenação e percorrer o índice inteiro). Verificado com `explain`: `IXSCAN` no índice dos alvos, sem `COLLSCAN`. |
 | **NF-04** | Testes de integração são pulados (com `t.Skip` explícito) quando `MONGO_TEST_URI` não existe; `make test-integration` sobe o Mongo e os roda. |
 
 ---
