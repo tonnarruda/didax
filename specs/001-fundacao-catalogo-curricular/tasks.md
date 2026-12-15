@@ -20,20 +20,23 @@ Ordem: T-00 → T-01 → (T-02, T-04, T-05, T-06 em paralelo) → T-03 → T-07.
 
 ## Fase 1 — Esqueleto
 
-- [~] **T-01 · Módulo Go e ferramentas.** `backend/go.mod` (`github.com/tonnarruda/didax/backend`, Go 1.24),
+- [x] **T-01 · Módulo Go e ferramentas.** `backend/go.mod` (`github.com/tonnarruda/didax/backend`, Go 1.25),
   `Makefile` (`build`, `run`, `test`, `test-integration`, `lint`, `mongo-up`, `mongo-down`),
   `docker-compose.yml` com `mongo:7` em `127.0.0.1:27028`, `.env.example` com as variáveis da §6.
   `backend/prompts/` permanece intocada.
   - **Refs:** §3.1, §6, NF-01
   - **Verificação:** `cd backend && make mongo-up && go build ./... && make lint`
   - **Resultado (2026-12-15):** `make mongo-up` → `didax-mongo` saudável (Mongo 7.0.48 em 127.0.0.1:27028);
-    `go build ./...` sai com 0. `make lint` falha com "no packages to vet" porque ainda não existe pacote Go:
-    fecha como `[x]` quando a T-02 criar os primeiros pacotes.
+    `go build ./...` sai com 0. `make lint` só passou depois da T-02 (antes não havia pacote Go para o `vet`).
+    O `go.mod` subiu de Go 1.24 para 1.25 na T-02: mínimo exigido pelo driver `mongo-driver/v2` v2.11.
 
-- [ ] **T-02 · `shared/sys` e `shared/reqctx`.** `Clock` (real + fixo para teste), `IDGen` (ObjectID + fixo),
+- [x] **T-02 · `shared/sys` e `shared/reqctx`.** `Clock` (real + fixo para teste), `IDGen` (ObjectID + fixo),
   `RequestContext` com `From(ctx)`/`With(ctx, rc)`.
   - **Refs:** §4.3
   - **Verificação:** `go test ./shared/sys/... ./shared/reqctx/...`
+  - **Resultado (2026-12-15):** `go test -race -cover` → `shared/sys` 100%, `shared/reqctx` 100%; `make lint` limpo.
+    Extras ao previsto: `sys.IsObjectIDHex` (para o 422 de ID mal formado da §5.4), tipo `reqctx.Role` com `Valid()`
+    e `RequestContext.Authenticated()`. Os relógios devolvem UTC truncado em milissegundos, a precisão do BSON Date.
 
 ## Fase 2 — Infraestrutura transversal
 

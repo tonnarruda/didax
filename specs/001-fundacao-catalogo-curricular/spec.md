@@ -4,7 +4,7 @@
 - **Requisitos do PRD cobertos:** RF-GW-01 (parcial), RF-SH-01, RF-SH-02, RF-CU-01..RF-CU-06, DO-01, DO-02, DO-03 (lado do catálogo)
 - **Escopo:** `backend/shared`, `backend/gateway`, `backend/services/curriculum`, `backend/cmd/api`, `backend/archtest`
 - **Fora de escopo:** identity (login real, JWT), school, billing, pedagogical-ai, frontend, backoffice web, e2e
-- **Stack:** Go 1.24+, MongoDB 7, `go.mongodb.org/mongo-driver`, roteamento com `net/http` (`ServeMux` com padrões de método)
+- **Stack:** Go 1.25+ (mínimo exigido pelo driver), MongoDB 7, `go.mongodb.org/mongo-driver/v2` v2.11, roteamento com `net/http` (`ServeMux` com padrões de método)
 - **Status:** Aprovada para implementação (decisões D-01, D-02, D-04 e D-05 aceitas em 2026-12-15).
 
 Cada requisito tem um ID estável. Código e testes citam esses IDs no nome do teste ou num comentário
