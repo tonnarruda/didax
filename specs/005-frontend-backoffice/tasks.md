@@ -17,7 +17,7 @@ Ordem: T-01 → T-02 → T-03 → (T-04, T-05) → T-06 → T-07 → T-08 → T-
 
 ## Fase 1 — Base
 
-- [ ] **T-01 · Projeto e design system.** Vite + React 18 em `frontend/`, dois builds (escola e backoffice), proxy
+- [x] **T-01 · Projeto e design system.** Vite + React 18 em `frontend/`, dois builds (escola e backoffice), proxy
   `/api` para a API local, ESLint e `node --test` como na `main`. Da `main` só vem a paleta de cores do `tokens.css`.
   Escritos do zero: os demais tokens (fonte, pesos, escala de tipografia, raios, sombras, espaçamento em múltiplos de
   4 px, medidas do layout; ponto de partida na escala do skill de design), `global.css` (base sobre os tokens) e os componentes
@@ -27,6 +27,31 @@ Ordem: T-01 → T-02 → T-03 → (T-04, T-05) → T-06 → T-07 → T-08 → T-
   - **Refs:** AR-13, AR-14, AR-16, AR-17, NF-15, NF-16, D-37, D-38, D-42
   - **Verificação:** `npm run build` e `npm run build:backoffice`; `npm test`, `npm run lint`; vitrine em 375, 768 e
     1440 px, só teclado, contraste AA dos pares de cor usados; nenhum hex fora de `tokens.css`
+  - **Resultado (2026-12-15):** `frontend/` com Vite 5 + React 18 + react-router 7; `npm run build` gera a escola
+    em `frontend/dist`, `npm run build:backoffice` gera o backoffice em `backoffice/dist` (como `index.html`); dev em
+    `127.0.0.1:5173` (backoffice em `backoffice.localhost:5173`), proxy `/api` → `127.0.0.1:8090`, CSP no build.
+    `npm run lint` (zero aviso) e `npm test` (23 testes) verdes. **Tokens:** a paleta da `main` sem mudança de valor;
+    novos tipografia (Manrope, escala 12 a 24), espaçamento `--s-1..--s-16` (múltiplos de 4), raios, sombras, medidas.
+    **Tokens de cor novos, para o Ton conferir:** `--success-fg/-bg`, `--warning-fg`, `--danger-bg` (e apelidos de
+    `--info-*`, `--focus-ring`, `--overlay`): a paleta da `main` não tinha texto legível sobre fundo de aviso
+    (`--positive` e `--tile-amber-fg` ficam abaixo de 3:1 no branco; um teste registra isso). `lib/contrast.test.js` lê
+    o `tokens.css` e confere o AA (4,5:1) de 15 pares texto/fundo usados e 3:1 do anel de foco. **Borda dos campos em
+    `--text-muted`, não no `--border-input` da `main`:** este tem ~1,2:1 e campo precisa de 3:1 (WCAG 1.4.11).
+    Componentes do zero em `src/components/ui/`: `Button` (primário, secundário, fantasma, perigo, carregando, só
+    ícone com `aria-label` obrigatório), `Field` (rótulo, ajuda e erro ligados por aria; input de 16 px) e `Checkbox`,
+    `Modal` (foco no 1º campo, Tab preso nas duas pontas, Esc fecha, foco volta a quem abriu, fundo sem rolagem, tela
+    cheia no celular com a ação principal embaixo, `dismissable` desligado durante operação) e `Confirm`, `Banner`
+    (alerta para atenção e erro, status para o resto), `Badge`, `Chip` (X acessível), `Menu` (padrão menu button:
+    setas, Home/End, pula desabilitado, Esc devolve o foco), `Tabs` (roving), `Spinner`, `PanelState` (carregando,
+    vazio, erro, sem permissão) e `LoadMore`; ícones em SVG próprio. Lógica de foco em `lib/focus.js` (testada).
+    Vitrine `/_ui` só no dev (fora dos dois builds, conferido no bundle). **Verificação no navegador** (Playwright
+    MCP): 1440, 768 e 375 px sem rolagem horizontal; texto longo quebra, chip longo corta com reticências; teclado
+    conferido no modal (16 checagens: foco, Tab preso, Esc, retorno do foco, bloqueio da rolagem, confirmação ocupada
+    não fecha), no menu e nas abas; console sem erro depois do favicon. Corrigido na verificação: ícone `···` quase
+    invisível (traço mais grosso) e `style` inline com px no `Spinner` (virou classe de tamanho). Alvos menores que
+    44 px só no mouse: botão pequeno e X do chip crescem em `pointer: coarse`; a caixa de seleção tem a linha inteira
+    clicável. Da `main` vieram só a paleta e os ícones do navegador (`favicon-32.png`, `apple-touch-icon.png`).
+    Capturas em `tmp/claude/SPEC-005/` (fora do git).
 
 - [ ] **T-02 · Cliente da API e sessão.** `api/client.js` (base relativa, `Authorization`, `X-School-Id`, `ApiError`,
   refresh único em 401 com repetição), `api/auth.js`, hook de sessão, escola ativa, `lib/errors.js` com a tradução

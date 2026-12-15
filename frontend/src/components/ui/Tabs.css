@@ -1,0 +1,43 @@
+.tabs__list {
+  display: flex;
+  gap: var(--s-1);
+  overflow-x: auto;
+  border-bottom: 1px solid var(--border);
+  scrollbar-width: none;
+}
+
+.tabs__tab {
+  flex: none;
+  min-height: var(--touch);
+  padding: 0 var(--s-4);
+  border: 0;
+  border-bottom: 2px solid transparent;
+  margin-bottom: -1px;
+  background: transparent;
+  font-size: var(--fs-sm);
+  line-height: var(--lh-sm);
+  font-weight: var(--w-semibold);
+  color: var(--text-muted);
+  cursor: pointer;
+}
+
+.tabs__tab:hover {
+  color: var(--text-strong);
+}
+
+.tabs__tab--active {
+  color: var(--didax-primary);
+  border-bottom-color: var(--didax-primary);
+}
+
+.tabs__tab:focus-visible {
+  outline-offset: -2px;
+}
+
+.tabs__panel {
+  padding-top: var(--s-6);
+}
+
+.tabs__panel:focus-visible {
+  outline-offset: 4px;
+}

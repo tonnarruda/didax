@@ -1,0 +1,82 @@
+.btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--s-2);
+  min-height: var(--touch);
+  padding: 0 var(--s-4);
+  border: 1px solid transparent;
+  border-radius: var(--r-md);
+  font-size: var(--fs-md);
+  line-height: var(--lh-md);
+  font-weight: var(--w-semibold);
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background-color 0.15s, border-color 0.15s;
+}
+
+.btn:disabled {
+  cursor: not-allowed;
+  opacity: 0.55;
+}
+
+.btn--sm {
+  min-height: 36px;
+  padding: 0 var(--s-3);
+  font-size: var(--fs-sm);
+  line-height: var(--lh-sm);
+}
+
+/* No toque, o pequeno também tem 44px de alvo. */
+@media (pointer: coarse) {
+  .btn--sm {
+    min-height: var(--touch);
+  }
+}
+
+.btn--primary {
+  background: var(--didax-primary);
+  color: var(--surface);
+}
+
+.btn--primary:hover:not(:disabled) {
+  background: var(--didax-primary-hover);
+}
+
+.btn--secondary {
+  background: var(--surface);
+  border-color: var(--border-input);
+  color: var(--text-strong);
+}
+
+.btn--secondary:hover:not(:disabled) {
+  background: var(--didax-active-bg);
+  border-color: var(--didax-active-bg);
+}
+
+.btn--ghost {
+  background: transparent;
+  color: var(--didax-primary);
+}
+
+.btn--ghost:hover:not(:disabled) {
+  background: var(--didax-active-bg);
+}
+
+.btn--danger {
+  background: var(--danger-fg);
+  color: var(--surface);
+}
+
+.btn--icon {
+  width: var(--touch);
+  padding: 0;
+}
+
+.btn--sm.btn--icon {
+  width: 36px;
+}
+
+.btn--block {
+  width: 100%;
+}

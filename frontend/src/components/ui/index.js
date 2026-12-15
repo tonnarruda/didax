@@ -1,0 +1,11 @@
+// Componentes base (SPEC-005 T-01). Telas importam daqui.
+export { Badge, Chip } from './Badge.jsx'
+export { Banner } from './Banner.jsx'
+export { Button } from './Button.jsx'
+export { Checkbox, Field } from './Field.jsx'
+export { Icon, iconNames } from './Icon.jsx'
+export { Menu } from './Menu.jsx'
+export { Confirm, Modal } from './Modal.jsx'
+export { LoadMore, PanelState } from './PanelState.jsx'
+export { Spinner } from './Spinner.jsx'
+export { Tabs } from './Tabs.jsx'

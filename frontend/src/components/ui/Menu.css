@@ -1,0 +1,54 @@
+.menu {
+  position: relative;
+  display: inline-flex;
+}
+
+.menu__list {
+  position: absolute;
+  top: calc(100% + var(--s-1));
+  z-index: 50;
+  min-width: 200px;
+  margin: 0;
+  padding: var(--s-1);
+  list-style: none;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--r-md);
+  box-shadow: var(--shadow-pop);
+}
+
+.menu__list--end {
+  right: 0;
+}
+
+.menu__list--start {
+  left: 0;
+}
+
+.menu__item {
+  display: flex;
+  align-items: center;
+  min-height: var(--touch);
+  padding: 0 var(--s-3);
+  border-radius: var(--r-sm);
+  font-size: var(--fs-sm);
+  line-height: var(--lh-sm);
+  font-weight: var(--w-medium);
+  color: var(--text);
+  cursor: pointer;
+}
+
+.menu__item:hover,
+.menu__item:focus-visible {
+  background: var(--didax-active-bg);
+  outline-offset: -2px;
+}
+
+.menu__item--danger {
+  color: var(--danger-fg);
+}
+
+.menu__item[aria-disabled='true'] {
+  opacity: 0.55;
+  cursor: not-allowed;
+}

@@ -1,0 +1,111 @@
+/* ==========================================================================
+   Didax — tokens (SPEC-005 D-37)
+
+   Cores: a paleta da main (d0d46d2, frontend/src/styles/tokens.css), sem
+   mudança de valor. O resto (tipografia, raios, sombras, espaçamento, layout)
+   é novo e pode mudar sem mexer nas telas: tela usa só var(--…).
+
+   Regra: hex só neste arquivo. Faltou cor? Proponha um token aqui.
+   ========================================================================== */
+
+:root {
+  /* --- Paleta da main ------------------------------------------------- */
+  --didax-navy: #101738; /* títulos, marca */
+  --didax-violet: #7560dd; /* acento da marca */
+  --didax-primary: #5138cd; /* botão primário */
+  --didax-primary-hover: #4429b8;
+  --didax-link: #5b4fe0;
+  --didax-active: #6b60d4; /* item de menu ativo */
+  --didax-active-bg: #e9e5f9; /* fundo do item ativo */
+
+  --surface: #ffffff;
+  --surface-page: #fcfcfd;
+  --surface-soft: #fdfdfe;
+  --surface-tuco: #f1effb;
+
+  --text-strong: #101738;
+  --text: #2e3552;
+  --text-muted: #59617d;
+  --text-placeholder: #8b93ab;
+
+  --border: #eceaf4;
+  --border-soft: #f1f0f6;
+  --border-input: #e6e4f0;
+
+  --tile-violet-bg: #ece8fc;
+  --tile-violet-fg: #7c5cfc;
+  --tile-teal-bg: #e3f7f4;
+  --tile-teal-fg: #2bbfa8;
+  --tile-amber-bg: #fef2de;
+  --tile-amber-fg: #f5a623;
+  --tile-pink-bg: #fce8f2;
+  --tile-pink-fg: #ec4899;
+
+  --chart-level-1: #b9acf2;
+  --chart-level-2: #8b74e6;
+  --chart-level-3: #5d43cf;
+  --chart-level-4: #33208f;
+  --chart-track: #f1f0f6;
+
+  --positive: #22c55e;
+  --negative: #ef4444;
+  --negative-strong: #b01818;
+  --badge: #4f39d8;
+
+  /* --- Avisos com contraste AA (NOVOS, T-01) ---------------------------
+     A paleta da main não tinha texto legível sobre fundo de aviso:
+     --positive e --tile-amber-fg ficam abaixo de 3:1 no branco. Os pares
+     abaixo passam de 4,5:1 (lib/contrast.test.js confere).                 */
+  --success-fg: #166534;
+  --success-bg: #e8f7ee;
+  --warning-fg: #8a4b00;
+  --warning-bg: var(--tile-amber-bg);
+  --danger-fg: var(--negative-strong);
+  --danger-bg: #fdecec;
+  --info-fg: var(--didax-primary);
+  --info-bg: var(--didax-active-bg);
+  --focus-ring: var(--didax-primary);
+  --overlay: rgba(16, 23, 56, 0.48); /* fundo do modal (navy da marca) */
+
+  /* --- Tipografia (nova) ---------------------------------------------- */
+  --font: 'Manrope', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+  --w-regular: 400;
+  --w-medium: 500;
+  --w-semibold: 600;
+  --w-bold: 700;
+  /* tamanho / altura de linha */
+  --fs-xs: 12px; --lh-xs: 16px; /* metadados, selos */
+  --fs-sm: 14px; --lh-sm: 20px; /* tabelas, rótulos */
+  --fs-md: 16px; --lh-md: 24px; /* corpo e TODO input (menos que 16 faz o iOS dar zoom) */
+  --fs-lg: 18px; --lh-lg: 26px; /* título de card */
+  --fs-xl: 20px; --lh-xl: 28px; /* título de seção; título de página no celular */
+  --fs-2xl: 24px; --lh-2xl: 32px; /* título de página no desktop */
+
+  /* --- Espaçamento (novo, múltiplos de 4) ------------------------------ */
+  --s-1: 4px;
+  --s-2: 8px;
+  --s-3: 12px;
+  --s-4: 16px;
+  --s-5: 20px;
+  --s-6: 24px;
+  --s-8: 32px;
+  --s-10: 40px;
+  --s-12: 48px;
+  --s-16: 64px;
+
+  /* --- Raios e sombras (novos) ---------------------------------------- */
+  --r-sm: 8px;
+  --r-md: 12px;
+  --r-lg: 16px;
+  --r-pill: 999px;
+  --shadow-card: 0 1px 2px rgba(16, 23, 56, 0.04);
+  --shadow-pop: 0 8px 24px rgba(16, 23, 56, 0.12);
+  --shadow-modal: 0 16px 48px rgba(16, 23, 56, 0.2);
+
+  /* --- Layout (novo) -------------------------------------------------- */
+  --touch: 44px; /* alvo de toque mínimo */
+  --sidebar-w: 240px;
+  --header-h: 64px;
+  --content-max: 1200px;
+  --modal-w: 560px;
+}

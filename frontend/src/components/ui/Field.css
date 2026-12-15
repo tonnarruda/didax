@@ -1,0 +1,105 @@
+.field {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-1);
+}
+
+.field__label {
+  font-size: var(--fs-sm);
+  line-height: var(--lh-sm);
+  font-weight: var(--w-semibold);
+  color: var(--text-strong);
+}
+
+.field__required {
+  color: var(--danger-fg);
+}
+
+.field__control {
+  width: 100%;
+  min-height: var(--touch);
+  padding: var(--s-2) var(--s-3);
+  border: 1px solid var(--text-muted);
+  border-radius: var(--r-sm);
+  background: var(--surface);
+  font-size: var(--fs-md); /* 16px: o iOS não dá zoom */
+  line-height: var(--lh-md);
+}
+
+.field__control::placeholder {
+  color: var(--text-placeholder);
+}
+
+.field__control:hover:not(:disabled) {
+  border-color: var(--text);
+}
+
+.field__control:focus-visible {
+  outline-offset: 0;
+  border-color: var(--focus-ring);
+}
+
+.field__control:disabled {
+  background: var(--border-soft);
+  cursor: not-allowed;
+}
+
+.field__control--area {
+  min-height: 112px;
+  resize: vertical;
+}
+
+.field__control--select {
+  appearance: none;
+  padding-right: var(--s-10);
+  background-image: linear-gradient(45deg, transparent 50%, currentColor 50%),
+    linear-gradient(135deg, currentColor 50%, transparent 50%);
+  background-position: calc(100% - 20px) 50%, calc(100% - 15px) 50%;
+  background-size: 5px 5px;
+  background-repeat: no-repeat;
+}
+
+.field--error .field__control {
+  border-color: var(--danger-fg);
+}
+
+.field__hint {
+  font-size: var(--fs-sm);
+  line-height: var(--lh-sm);
+  color: var(--text-muted);
+}
+
+.field__error {
+  font-size: var(--fs-sm);
+  line-height: var(--lh-sm);
+  color: var(--danger-fg);
+  font-weight: var(--w-medium);
+}
+
+.check {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--s-3);
+  min-height: var(--touch);
+  padding: var(--s-2) 0;
+}
+
+.check__box {
+  flex: none;
+  width: 20px;
+  height: 20px;
+  margin: 2px 0 0;
+  accent-color: var(--didax-primary);
+}
+
+.check__label {
+  display: flex;
+  flex-direction: column;
+  cursor: pointer;
+}
+
+.check__hint {
+  font-size: var(--fs-sm);
+  line-height: var(--lh-sm);
+  color: var(--text-muted);
+}
