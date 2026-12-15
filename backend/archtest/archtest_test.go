@@ -71,6 +71,14 @@ func TestImportRules(t *testing.T) {
 		{"teste do próprio serviço importa a raiz", "services/curriculum/internal/httpapi", "services/curriculum", ""},
 		{"archtest importa raiz de serviço", "archtest", "services/curriculum", "AR-06"},
 		{"outro pacote importa raiz de serviço", "tools/x", "services/school", "AR-06"},
+		// AR-11 (SPEC-004)
+		{"adaptador llm importa o SDK", "services/pedagogical-ai/internal/llm", "github.com/anthropics/anthropic-sdk-go/v2", ""},
+		{"subpacote do SDK no adaptador", "services/pedagogical-ai/internal/llm", "github.com/anthropics/anthropic-sdk-go/v2/option", ""},
+		{"caso de uso importa o SDK", "services/pedagogical-ai/internal/app", "github.com/anthropics/anthropic-sdk-go/v2", "AR-11"},
+		{"raiz do serviço importa o SDK", "services/pedagogical-ai", "github.com/anthropics/anthropic-sdk-go/v2/option", "AR-11"},
+		{"cmd importa o SDK", "cmd/mock-anthropic", "github.com/anthropics/anthropic-sdk-go", "AR-11"},
+		{"outro serviço importa o SDK", "services/school/internal/app", "github.com/anthropics/anthropic-sdk-go/v3", "AR-11"},
+		{"módulo de nome parecido", "services/school/internal/app", "github.com/anthropics/anthropic-sdk-go-extra", ""},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {

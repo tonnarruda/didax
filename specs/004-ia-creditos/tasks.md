@@ -367,6 +367,40 @@ Nenhum. D-29..D-33 aceitas em 2026-12-15.
     errada (sobreviveu na 1ª rodada: o mock só cita códigos do pedido; virou o caso do 9º ano no tema). Mutante
     equivalente conhecido: `Briefing.Stored()` (T-10).
 
-- [ ] **T-15 · Rastreabilidade.** `traceability.md` com todo ID da spec; correções de spec ao fim deste arquivo.
+- [x] **T-15 · Rastreabilidade.** `traceability.md` com todo ID da spec; correções de spec ao fim deste arquivo.
   - **Refs:** todos
   - **Verificação:** `make check-traceability`
+  - **Resultado (2026-12-15):** `make check-traceability` OK nas 4 specs; SPEC-004 com os 70 IDs da spec (mais DO-01 e
+    DO-06 do PRD) e 130 testes citados, todos existentes e no pacote certo. Falsificação do verificador: um teste
+    inventado e uma linha apagada (AC-63) fazem a verificação falhar com os dois apontados. **A AR-11 não tinha
+    teste:** ganhou a regra no `archtest` (só `ai/internal/llm` importa o SDK da Anthropic, qualquer versão), com 7
+    casos sintéticos e a base real limpa; 3 mutações da regra pegas. Domínio com 97,7% de cobertura (NF-12).
+
+## Correções de spec feitas durante a implementação
+
+| Onde | Antes | Depois | Por quê |
+|---|---|---|---|
+| FR-63 | Limites inventados (tema 500, textos 2.000, 10 habilidades, aula de 20 a 300 min) | Limites da `main`: tema 300, textos 20.000, até 50 habilidades de até 40 caracteres, aula de 1 a 1.440 min (padrão 50), 10 metodologias, 3 idiomas | O briefing tem de aceitar o que o sistema antigo aceitava (T-05) |
+| FR-73 | Rótulo "baixo letramento"; adaptação de qualquer plano | "baixa alfabetização"; só plano de aula **original** é adaptado | Rótulos e regra da `main` (T-05) |
+| FR-66 | Esclarecer também no anual | Anual devolve lista vazia, sem IA e sem cobrar | Comportamento da `main` (T-05) |
+| §4.5 (`perguntas-plano.md`) | Prompt de esclarecimento copiado da `main` | Prompt reescrito pelo Ton; a seção 6 pede a ferramenta `emitir_perguntas` | Decisão do Ton (commit `c3c203d`) |
+| BR-43 | Débito no ledger antes de gravar o resultado | Resultado → débito → retirada da reserva | Queda entre o débito e o resultado cobraria por um plano que não existe; na ordem nova, a queda faz o varredor devolver a reserva (T-10) |
+| FR-70 | Repetição por 24 h, em toda ação cobrada | Chave ligada ao plano enquanto ele existir; vale para gerar e adaptar (esclarecer não grava resultado; transformar já é protegido pela `expectedVersion`) | O índice único não tem validade: repetir depois de 24 h daria conflito de chave em vez de gerar de novo (T-10) |
+| AC-62 | `ai_calls` com `ok: false` para "saída fora do schema" | `ok` é a chamada ao modelo: JSON inválido, recusa, `max_tokens`, rede → `ok: false`; saída válida recusada pelas guardas do domínio → `ok: true`, 502 e sem débito | A chamada foi paga e entregou o que o schema pede; quem recusou foi o servidor (T-10, provado na T-14) |
+| BR-49, BR-51 (SPEC-001 BR-03) | Todo 5xx com mensagem genérica | 502 e 503 com a mensagem do serviço ("Seus créditos não foram debitados."), sem causa nem `details`; o 500 continua genérico | A BR-03 trata do 500; a spec exige a mensagem no 502/503 (T-12, `shared/httpx`) |
+| BR-51 | Prazo só no contexto da ação | Rotas de IA estendem o prazo de escrita do servidor (prazo da ação + 30 s) e o de leitura do upload (2 min) | O servidor corta a escrita em 60 s e uma ação leva até 3 × `AI_TIMEOUT` (T-12) |
+| T-13 / T-14 | `compose.New` com gerador falso injetado | A montagem recebe a URL do mock (`anthropicmock`); a T-14 passa pelo adaptador real contra o mock | O `internal/` do serviço não é importável por `cmd/` (AR-06); o caminho novo cobre também o adaptador |
+| NF-11 | Só o mock local | Guarda `AI_ALLOW_REAL_CALLS`: fora de produção, com chave e apontando para a API real, a IA fica desligada (503) e o módulo nem cria o gerador; produção recusa `ANTHROPIC_BASE_URL` fora da Anthropic | `backend/.env` tem chave real: subir a API sem as variáveis do mock gastaria crédito (T-13) |
+| FR-69 (mock) | JSON da ferramenta em pedaços de 64 bytes | Um delta por parâmetro de primeiro nível | É como a API real entrega sem `eager_input_streaming`; um mock mais fino que o real já enganou um QA da `main` (T-13) |
+| AR-11 | Regra só no texto | Regra no `archtest` | Sem teste, a fronteira dependia de revisão (T-15) |
+| BR-50 | Limpeza da BNCC contra o catálogo inteiro (`main`) | Contra as habilidades da série e disciplina da turma | Mais estrita que a `main`; sem objeção do Ton (T-06) |
+
+## Pendências para depois da SPEC-004
+
+- **Numeração:** a SPEC-001 reserva a SPEC-006 para o e2e e a SPEC-004 (D-33) a dá ao bloco B (ciclo de vida do
+  plano). Uma das duas precisa ser renumerada antes de abrir a próxima spec.
+- **Chamada real autorizada:** o progresso por campo e as guardas foram provados contra o mock; o tempo real do
+  stream (inclusive o pensamento antes da ferramenta) só se confirma com uma rodada curta na API real, que depende
+  da autorização do Ton (NF-11).
+- **Extrato mensal sem job** (lacuna da T-08, acima).
+

@@ -1,5 +1,6 @@
 // Package archtest verifica as regras de fronteira entre serviços
-// (SPEC-001 §3.2, AR-01..AR-06, DO-01).
+// (SPEC-001 §3.2, AR-01..AR-06, DO-01) e o isolamento do SDK da Anthropic
+// (SPEC-004 AR-11).
 //
 // Check é uma função pura sobre o grafo de imports e os literais string, para
 // que as regras sejam testadas com grafos sintéticos (AC-17). O carregamento do
@@ -51,8 +52,8 @@ var ServicePrefixes = map[string]string{
 // collectionLiteral casa um literal que parece nome de collection de algum serviço.
 var collectionLiteral = regexp.MustCompile(`^(id|curr|sch|bill|ai)_[a-z_]+$`)
 
-// Check aplica AR-01..AR-06. Cada import proibido gera uma violação só, da primeira
-// regra que casar na ordem AR-02, AR-03, AR-01, AR-04, AR-06. O resultado sai
+// Check aplica AR-01..AR-06 e AR-11. Cada import proibido gera uma violação só, da
+// primeira regra que casar na ordem AR-02, AR-03, AR-01, AR-04, AR-06, AR-11. O resultado sai
 // ordenado por pacote, regra e detalhe.
 func Check(graph Graph, literals Literals) []Violation {
 	roots := moduleRoots(graph)
@@ -104,8 +105,19 @@ func checkImport(pkg, imp string, roots map[string]bool) (Violation, bool) {
 	if impIsService && impRest == "" && !under(pkg, "cmd") && !(pkgIsService && pkgService == impService) {
 		return Violation{"AR-06", pkg, "importa o módulo " + imp + " (só cmd/ monta serviços)"}, true
 	}
+	// AR-11 (SPEC-004): só o adaptador llm conhece o SDK da Anthropic; o resto usa a porta Generator.
+	if under(imp, AnthropicSDK) && pkg != AnthropicAdapter {
+		return Violation{"AR-11", pkg, "importa o SDK da Anthropic " + imp + " (só " + AnthropicAdapter + ")"}, true
+	}
 	return Violation{}, false
 }
+
+// AnthropicSDK é o módulo do SDK (todas as versões: /v2, /v3...); AnthropicAdapter,
+// o único pacote que pode importá-lo (SPEC-004 AR-11).
+const (
+	AnthropicSDK     = "github.com/anthropics/anthropic-sdk-go"
+	AnthropicAdapter = "services/pedagogical-ai/internal/llm"
+)
 
 func checkLiterals(pkg string, lits []Literal) []Violation {
 	service, _, ok := splitService(pkg)

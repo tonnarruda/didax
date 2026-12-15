@@ -13,7 +13,8 @@
   revisão pela coordenação, exportar, busca com filtros), que vai para a **SPEC-006**; bloco C, sequência de aulas,
   "completar" e agenda (depende de calendário escolar, que o PRD v3 não tem); bloco D, encaminhamento para slides e
   avaliações (módulos que não existem); atividades e correções do RF-AI-02; cota por professor; frontend (SPEC-005)
-- **Status:** Aprovada para implementação em 2026-12-15 (D-29..D-33 aceitas pelo Ton).
+- **Status:** Implementada em 2026-12-15 (T-01..T-15). Rastreabilidade em [traceability.md](traceability.md); correções
+  feitas durante a implementação no fim de [tasks.md](tasks.md). D-29..D-33 aceitas pelo Ton.
 
 Numeração dos IDs continua a das SPEC-001..003.
 
@@ -210,7 +211,7 @@ methodology}], assessment[]}]`, com `objectives`, `competencies`, `resources` e 
 | **AC-59** | Professor gera plano de aula da própria disciplina | 201; ledger `DEBIT` 6 com `operationId`; cota 594; `ai_calls` com tokens e custo; plano com `wizardInput` | integração |
 | **AC-60** | Carteira com 5 créditos; gerar plano de aula | 402; nada reservado; nenhuma chamada ao modelo | integração |
 | **AC-61** | Cota 3 e extras 10; gerar plano de aula | Reserva 3 da cota e 3 dos extras; o débito registra as duas origens | unidade + integração |
-| **AC-62** | Modelo falha: erro 5xx, prazo, recusa, `max_tokens`, saída fora do schema | 503 ou 502; reserva devolvida; nenhum `DEBIT`; `ai_calls` com `ok: false` | integração |
+| **AC-62** | Modelo falha: erro 5xx, prazo, recusa, `max_tokens`, saída fora do schema | 503 ou 502; reserva devolvida; nenhum `DEBIT`; `ai_calls` com `ok: false` quando a chamada falhou (rede, prazo, recusa, `max_tokens`, JSON inválido); saída válida recusada pelas guardas fica `ok: true` (a chamada foi paga) | integração |
 | **AC-63** | Processo cai com reserva aberta, com e sem débito gravado | Varredor retira sem devolver (com débito) ou devolve (sem débito) | integração |
 | **AC-64** | Duas gerações simultâneas com saldo para uma | Uma 201, a outra 402; saldo nunca negativo | integração |
 | **AC-65** | Virada do mês | Cota volta a `monthlyAllowance`, extras intactos, `MONTHLY_RESET` no ledger, sem job agendado | unidade + integração |
