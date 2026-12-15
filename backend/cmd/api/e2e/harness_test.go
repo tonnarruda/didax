@@ -121,6 +121,13 @@ func (e *e2e) accept(link string) string {
 
 func newE2E(t *testing.T) *e2e {
 	t.Helper()
+	return newE2EWithAI(t, config.AI{})
+}
+
+// newE2EWithAI sobe a API com a configuração de IA dada (SPEC-004: o mock da
+// Anthropic entra pela URL, como em make run-jwt-mock).
+func newE2EWithAI(t *testing.T, ai config.AI) *e2e {
+	t.Helper()
 	ctx := context.Background()
 	db := mongotest.Database(t)
 	clock := sys.SystemClock{}
@@ -129,7 +136,7 @@ func newE2E(t *testing.T) *e2e {
 	app := compose.New(db, clock, identity.Config{
 		Issuer: "didax", Audience: "didax-api", AccessTTL: 15 * time.Minute, RefreshTTL: 168 * time.Hour,
 		InviteTTL: 336 * time.Hour, BcryptCost: 4, AppBaseURL: "https://app.didax.test",
-	}, config.AI{}, time.Hour)
+	}, ai, time.Hour)
 	catalog, people := app.Catalog, app.People
 	if err := app.EnsureIndexes(ctx); err != nil {
 		t.Fatal(err)

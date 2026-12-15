@@ -342,11 +342,30 @@ Nenhum. D-29..D-33 aceitas em 2026-12-15.
 
 ## Fase 6 — Fechamento
 
-- [ ] **T-14 · E2E.** `cmd/api/e2e/ai_test.go` com a montagem real e o `anthropicmock` pela URL (correção da T-13): backoffice cria
+- [x] **T-14 · E2E.** `cmd/api/e2e/ai_test.go` com a montagem real e o `anthropicmock` pela URL (correção da T-13): backoffice cria
   escola com cota → carteira → professor esclarece e gera → saldo e ledger → ação de IA e adaptação → coordenador vê,
   professor de outra disciplina não → assinatura suspensa bloqueia → extras liberam.
   - **Refs:** DO-06
   - **Verificação:** `make test-e2e`
+  - **Resultado (2026-12-15):** `make test-e2e`, suíte completa (42 pacotes), `make lint` e IDE verdes. O harness
+    ganhou `newE2EWithAI`; a IA passa pelo adaptador real da Anthropic contra o `anthropicmock` num `httptest`.
+    `TestIntegrationAICycle`: backoffice cria a escola com cota 20 → carteira do professor `{period, available: 20}`
+    → busca BNCC sem acento → esclarecer (1) → gerar por SSE com 13 eventos na ordem do schema (6), só habilidades do
+    6º ano, respostas no `wizardInput` → `simplify` (versão 2) e versão velha 409 → adaptação TEA 201 e 200 sem
+    cobrar → anual em 4 bimestres (7) → extrato com os 5 débitos e saldo 4 → coordenador lista os 3 planos com o nome
+    do autor; a professora de Português não vê nem abre os de Matemática e não gera para Matemática (403) → sem saldo
+    402 → 10 extras → assinatura `SUSPENDED` e `PAST_DUE` bloqueiam com saldo (402, D-31) → reativada,
+    `Idempotency-Key` repetida devolve o mesmo plano com um débito → `[mock:503]` 503 e `[mock:invalido]`,
+    `[mock:recusa]`, `[mock:max_tokens]` 502 com "Seus créditos não foram debitados." e saldo intacto → backoffice
+    com o extrato e o custo do mês → `ai_calls` com 3 falhas e 7 sucessos (`ok` é a chamada ao modelo: no
+    `[mock:invalido]` a chamada deu certo e quem recusou foram as guardas) → cada ferramenta no modelo da D-32
+    (esclarecer e ações em `claude-haiku-5-5`, geração em `claude-sonnet-5`). `TestIntegrationAIBookUpload`: PDF do
+    livro por multipart (201, bytes não gravados), código do 9º ano citado no tema sai do plano e volta em
+    `bnccRemoved` (AC-80), `.exe` renomeado e PDF de 13 MB → 422, só o 1º cobrou. Mutações de ligação pegas pelos
+    testes de ponta a ponta (6): assinante da carteira fora da composição, billing liberando sem assinatura, modelo
+    padrão no lugar do modelo da ação, progresso sem ligação ao SSE, URL do mock ignorada, limpeza da BNCC com a lista
+    errada (sobreviveu na 1ª rodada: o mock só cita códigos do pedido; virou o caso do 9º ano no tema). Mutante
+    equivalente conhecido: `Briefing.Stored()` (T-10).
 
 - [ ] **T-15 · Rastreabilidade.** `traceability.md` com todo ID da spec; correções de spec ao fim deste arquivo.
   - **Refs:** todos
