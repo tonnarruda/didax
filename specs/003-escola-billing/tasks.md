@@ -68,9 +68,22 @@ Nenhum. D-17, D-19, D-20 (corte suave) e D-21 aceitas em 2026-12-15.
     coordenador arquivando; professor acessando disciplina de outro (AC-57); turma arquivada acessível; turma
     arquivada mudando disciplinas.
 
-- [ ] **T-04 · Domínio do billing.** Assinatura, status, vagas (FR-51, FR-52, FR-53), regra de suspensão (FR-54).
+- [x] **T-04 · Domínio do billing.** Assinatura, status, vagas (FR-51, FR-52, FR-53), regra de suspensão (FR-54).
   - **Refs:** FR-48..FR-54, D-19, D-20
   - **Verificação:** `go test -cover ./services/billing/internal/domain/...` ≥ 80%
+  - **Resultado (2026-12-15):** `services/billing/internal/domain` com 100% de cobertura; `-race`, suíte completa com
+    Mongo, `make lint` e IDE verdes. `subscription.go`: assinatura criada do `SchoolCreated` (`ACTIVE`, vagas e plano do
+    evento, padrão `PADRAO`, FR-48); PATCH do backoffice (FR-49) com todos os erros juntos, qualquer status para
+    qualquer outro (correção manual), fim de período depois do início ou apagado, e `changed` para não publicar
+    `SubscriptionUpdated` sem mudança; reduzir vagas abaixo do ocupado é permitido (FR-53); `Blocked` (corte suave,
+    FR-54) e `CanConsumeAi` (só `ACTIVE`, FR-50). `seats.go`: `Usage` (FR-55, disponível nunca negativo) e
+    `CheckSeatEntry` (FR-52, FR-54): bloqueada → 402 em convite e reativação de qualquer papel; vaga de professor
+    cheia → 402 com a mensagem da FR-52. O identity conta as vagas ocupadas e informa se o vínculo já ocupa uma
+    (`OccupiesNow`): reconvidar um professor ainda `INVITED` não pede vaga nova. Troca de papel com assinatura
+    bloqueada só é barrada pelas vagas (a FR-54 cita convites e reativações). Mutações pegas (11): limite com `>`;
+    coordenador ocupando vaga; reconvite cobrando vaga; suspensa sem bloquear reativação; cancelada sem bloquear;
+    disponível negativo; `PAST_DUE` usando IA; redução de vagas proibida; publicar sem mudança; `TRIALING` aceito;
+    plano padrão errado.
 
 ## Fase 3 — Persistência e casos de uso
 
