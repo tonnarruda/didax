@@ -185,9 +185,24 @@ Nenhum. D-17, D-19, D-20 (corte suave) e D-21 aceitas em 2026-12-15.
 
 ## Fase 4 — HTTP e composição
 
-- [ ] **T-09 · HTTP da escola.** Rotas das §6.1..§6.3 e §6.6 (vagas), com permissões da §6.7.
+- [x] **T-09 · HTTP da escola.** Rotas das §6.1..§6.3 e §6.6 (vagas), com permissões da §6.7.
   - **Refs:** FR-34..FR-47, FR-55, §6.7
   - **Verificação:** integração de ponta a ponta com gateway, identity e curriculum reais
+  - **Resultado (2026-12-15):** `services/school/internal/httpapi` com as 14 rotas das §6.1..§6.3 e §6.6 e
+    `services/school/module.go` (`Mount`, `EnsureIndexes`, `Client`, `Outbox`, `SetFlusher`). O teste de ponta a
+    ponta fica em `cmd/api/school_e2e_test.go`, porque só o `cmd/` pode montar vários módulos (AR-06, que o
+    `archtest` aplica também aos testes): gateway, identity com JWT, curriculum com o seed real e escola; login do
+    platform admin, cadastro pelo backoffice, aceite dos convites pela API, convite de professores pelo coordenador e
+    todas as rotas da escola. Cobertos pela API: AC-41 (forma da resposta), AC-43, AC-44, AC-45 (Inglês desativado
+    pelo backoffice do catálogo; Física fora da matriz do 1º ano), AC-46, AC-47 (coordenador e professor de outra
+    escola), AC-48, AC-49, AC-50, AC-55 (pela composição com `SetPorts`), AC-56, FR-37, FR-55 e o gateway (401 sem
+    token; 422 sem `X-School-Id`; 403 em escola de que não é membro; 403 no backoffice para quem não é platform
+    admin). Os mapeamentos que precisam do billing (assinatura na listagem) e os `inviteErrors` com o código do
+    envelope são testados com serviço falso em `httpapi_test.go`; `httpx.Code` foi exportado para isso. Cobertura
+    dos handlers pelo teste de ponta a ponta: 94,9%. Suíte completa, `make lint` e IDE verdes. Mutações pegas (9):
+    `teacherSeats` opcional; coordenador ignorado; código do convite errado; assinatura nunca na listagem; criar ano
+    com 200; professor sem nome; PUT sem `subjects` virando lista vazia; PATCH ignorando status; filtro de status
+    ignorado (sobreviveu na 1ª rodada porque o teste só contava itens; reforçado para conferir o ID).
 
 - [ ] **T-10 · HTTP do billing.** `GET`/`PATCH /api/v1/backoffice/schools/{schoolId}/subscription`.
   - **Refs:** FR-49

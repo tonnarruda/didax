@@ -67,6 +67,9 @@ func TestWriteErrorTable(t *testing.T) {
 			if Status(errs.KindOf(c.err)) != c.status {
 				t.Fatalf("Status(%v) = %d", errs.KindOf(c.err), Status(errs.KindOf(c.err)))
 			}
+			if Code(errs.KindOf(c.err)) != c.code {
+				t.Fatalf("Code(%v) = %q", errs.KindOf(c.err), Code(errs.KindOf(c.err)))
+			}
 		})
 	}
 }

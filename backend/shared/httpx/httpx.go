@@ -82,6 +82,11 @@ func lookup(k errs.Kind) mapping {
 // Status devolve o status HTTP do Kind.
 func Status(k errs.Kind) int { return lookup(k).status }
 
+// Code devolve o código do envelope de erro para o Kind (§4.1): UNPROCESSABLE,
+// CONFLICT etc. Usado quando um erro vai dentro de uma resposta de sucesso
+// (ex.: convites que falharam no cadastro da escola, SPEC-003 FR-34).
+func Code(k errs.Kind) string { return lookup(k).code }
+
 // ErrorBody é o envelope de erro (BR-01).
 type ErrorBody struct {
 	Error ErrorPayload `json:"error"`
