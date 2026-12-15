@@ -72,11 +72,27 @@ Nenhum. D-29..D-33 aceitas em 2026-12-15.
     mês vencido voltando; redução valendo já; operação repetida aceita; débito com ID próprio; varredor pegando
     reserva nova.
 
-- [ ] **T-04 · Briefing e plano.** Briefing com os limites da FR-63 (aula, anual, livro); plano de aula e anual
+- [x] **T-04 · Briefing e plano.** Briefing com os limites da FR-63 (aula, anual, livro); plano de aula e anual
   (campos e limites da §5); pós-processamento da BR-50 (tipo, limpeza de BNCC, ajuste de etapas, obrigatórios);
   validação de forma para edição manual (FR-76); permissões da §6.6.
   - **Refs:** FR-63, FR-74..FR-76, BR-49, BR-50, AC-80, D-33, NF-12
   - **Verificação:** `go test -cover ./services/pedagogical-ai/internal/domain/...` ≥ 80%
+  - **Resultado (2026-12-15):** `internal/domain` com 98,9% de cobertura, `-race`; suíte completa, `make lint` e IDE
+    verdes. Lidos direto na `main` (`lessonplan/wizard.go`, `content.go`, `annual.go`, `ai.go`, `app/plans/bncc.go` e
+    `service.go`) e portados: `briefing.go` (normalização com os padrões da `main`, validação do assistente, tipo do
+    arquivo pelos bytes, briefing gravado sem os bytes); `plan.go` (conteúdo, anual sem datas, limites de forma,
+    plano à mão e edição com versão; código BNCC de fora da série e disciplina → `NOT_IN_GRADE_SUBJECT`);
+    `postprocess.go` (`PostProcess` na ordem da `main`: tipo, estrutura do anual imposta pelo briefing, limpeza da
+    BNCC com descrição oficial, ajuste das etapas, contrato da geração; falha → 502 `BAD_GATEWAY`); `access.go`
+    (§6.6). Erros novos em `shared/errs`: `BadGateway` (502) e `Unavailable` (503), com o código no `httpx`.
+    **Correção da spec:** a FR-63 tinha limites inventados (tema 500, textos 2.000, 10 habilidades, 20 a 300 min) e
+    metodologia e idioma livres; passou a ter os da `main` (300, 20.000, 50, 1 a 1.440) e as listas fixas dela.
+    Diferença deliberada da `main`: a limpeza da BNCC usa as candidatas da série e disciplina, não o catálogo
+    inteiro (AC-80). Mutações pegas (15): BNCC fora da lista aceita; descrição da IA mantida; etapas sem ajuste; IA
+    decidindo a estrutura do ano; etapa vazia aceita; plano sem competência; tema obrigatório no anual; tipo do
+    arquivo pelo nome; arquivo de 13 MB; bytes gravados no plano; edição sem versão; código de outra série na
+    edição; professor vendo plano alheio; coordenador alterando plano alheio (refeita: a 1ª versão não compilava e
+    foi pega pelo motivo errado); período sem nome padrão.
 
 - [ ] **T-05 · Ações e guardas.** As 15 ações e as seções (FR-71), restrições do anual (FR-72), adaptações e
   títulos (FR-73), guardas da BR-53, esclarecimento (limpeza das perguntas da FR-66).

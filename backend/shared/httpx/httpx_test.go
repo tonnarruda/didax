@@ -43,6 +43,8 @@ func TestWriteErrorTable(t *testing.T) {
 		{"Conflict", errs.NewConflict(""), 409, "CONFLICT"},
 		{"PaymentRequired", errs.NewPaymentRequired(""), 402, "PAYMENT_REQUIRED"},
 		{"RateLimited", errs.NewRateLimited("", time.Minute), 429, "RATE_LIMITED"},
+		{"BadGateway (SPEC-004)", errs.New(errs.BadGateway, "IA inválida"), 502, "BAD_GATEWAY"},
+		{"Unavailable (SPEC-004)", errs.New(errs.Unavailable, "IA fora"), 503, "UNAVAILABLE"},
 		{"Internal explícito", errs.New(errs.Internal, "x"), 500, "INTERNAL"},
 		{"erro comum", errors.New("qualquer"), 500, "INTERNAL"},
 	}

@@ -26,6 +26,10 @@ const (
 	Conflict
 	PaymentRequired
 	RateLimited
+	// BadGateway: um serviço externo (a IA) devolveu resposta inválida (SPEC-004 BR-49).
+	BadGateway
+	// Unavailable: um serviço externo (a IA) está fora do ar ou estourou o prazo (SPEC-004 BR-51).
+	Unavailable
 )
 
 var kindNames = map[Kind]string{
@@ -38,6 +42,8 @@ var kindNames = map[Kind]string{
 	Conflict:        "Conflict",
 	PaymentRequired: "PaymentRequired",
 	RateLimited:     "RateLimited",
+	BadGateway:      "BadGateway",
+	Unavailable:     "Unavailable",
 }
 
 func (k Kind) String() string {

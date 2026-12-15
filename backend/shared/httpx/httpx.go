@@ -68,6 +68,8 @@ var table = map[errs.Kind]mapping{
 	errs.Conflict:        {http.StatusConflict, "CONFLICT", "conflito com um registro existente"},
 	errs.PaymentRequired: {http.StatusPaymentRequired, "PAYMENT_REQUIRED", "pagamento necessário"},
 	errs.RateLimited:     {http.StatusTooManyRequests, "RATE_LIMITED", "muitas tentativas; tente novamente mais tarde"},
+	errs.BadGateway:      {http.StatusBadGateway, "BAD_GATEWAY", "um serviço externo devolveu uma resposta inválida"},
+	errs.Unavailable:     {http.StatusServiceUnavailable, "UNAVAILABLE", "serviço temporariamente indisponível"},
 }
 
 var internal = mapping{http.StatusInternalServerError, "INTERNAL", "erro interno"}
