@@ -6,7 +6,7 @@
 - **Escopo:** `backend/services/identity`, mudanças em `backend/gateway`, `backend/shared/errs`, `backend/shared/httpx`, `backend/config`, `backend/cmd/api`
 - **Fora de escopo:** escolas, anos letivos e turmas (SPEC-003); recuperação de senha por e-mail; login de aluno; frontend (SPEC-005)
 - **Stack:** a da SPEC-001, mais `golang.org/x/crypto/bcrypt`. JWT EdDSA escrito com `crypto/ed25519` da biblioteca padrão, sem biblioteca de JWT.
-- **Status:** Aprovada para implementação em 2026-12-15 (D-09..D-16 aceitas; perguntas da §11 respondidas).
+- **Status:** Implementada em 2026-12-15 (T-01..T-12). Rastreabilidade em [traceability.md](traceability.md). D-09..D-16 aceitas; perguntas da §11 respondidas.
 
 Cada requisito tem um ID estável, como na SPEC-001. A rastreabilidade fica em `traceability.md`, gerado na última task.
 

@@ -213,6 +213,23 @@ Nenhum. D-09..D-16 aceitas e perguntas da §11 respondidas em 2026-12-15.
     bcrypt 12, todos 200, p50 190 ms, **p95 202 ms** (limite 500 ms). **Lacuna encontrada:** cada login cria uma sessão e
     não há limite por usuário (o teste deixou 302); expiram em 7 dias pelo TTL, mas quem tem a senha pode criar milhares.
 
-- [ ] **T-12 · Rastreabilidade.** `traceability.md` com todo ID da spec; correções de spec ao fim deste arquivo.
+- [x] **T-12 · Rastreabilidade.** `traceability.md` com todo ID da spec; correções de spec ao fim deste arquivo.
   - **Refs:** todos
   - **Verificação:** script que confere que todo teste citado existe e que nenhum ID ficou de fora
+  - **Resultado (2026-12-15):** [traceability.md](traceability.md) com todos os IDs da spec (AR-07..08, BR-23..35,
+    FR-07..33, AC-20..40, NF-05..07, D-09..16), cobertura do PRD e lacunas. Script: os testes citados existem e nenhum ID
+    ficou de fora. NF-07 medida (`domain` 99,3%, `token` 95,9%). Suíte completa com Mongo e `make lint` verdes.
+
+## Correções de spec feitas durante a implementação
+
+| Onde | Antes | Depois | Por quê |
+|---|---|---|---|
+| D-15, FR-11, FR-29, FR-30 | Login só por e-mail | E-mail **ou** usuário `nome.sobrenome`, gerado como na `main` | Pedido do Ton |
+| D-11, D-16, FR-21, FR-31..FR-33 | `SCHOOL_ADMIN` convida coordenador e professor; `GrantMembership` no client | Backoffice convida admin, coordenador e professor; escola (admin e coordenador) convida só professor; só `InviteMember` | Decisões do Ton |
+| FR-10 | Conta desativada → 401 genérico | 403 "Sua conta está desativada" só com a senha certa | Comportamento da `main` |
+| FR-11 | `expiresIn` sem definição | Validade configurada (`ACCESS_TOKEN_TTL`) | Calculado pelo relógio, oscilava entre 899 e 900 |
+| BR-34 | Só "não logar segredos" | Logs registram a rota casada; em 404, trechos de 32+ caracteres viram `{redacted}`; campo `path` → `route` | O token de convite vai no caminho e iria para três logs |
+| FR-14 | Só o reuso fora da janela | Reuso dentro de 10 s → 401 sem revogar (corrida de abas) | Regra que faltava |
+| FR-19 | Bloqueio por 15 min | A 10ª falha bloqueia e zera o contador | Regra que faltava |
+| BR-25 | Lista fixa de rotas públicas | `Router.HandlePublic`: cada módulo declara as suas; credencial opcional em rota pública | A lista nunca descola das rotas; o aceite de quem tem senha precisa da credencial opcional |
+| §4.3 | `JWT_PRIVATE_KEY` só com `jwt` | No modo dev sem chave, o módulo gera uma efêmera | Login local sem configurar chave |
