@@ -1,0 +1,95 @@
+# TASKS — SPEC-002 Identity e autenticação
+
+Deriva de [spec.md](spec.md). Cada task cita os IDs que implementa e termina com um comando de verificação. Uma task
+só vira `[x]` quando esse comando passa; `[~]` = feito, verificação pendente.
+
+`[ ]` não feito · `[~]` feito, verificação pendente · `[x]` concluído
+
+Integração = `make test-integration` (Mongo local na porta 27028, banco descartável por teste).
+
+Ordem: T-01 → T-02 → (T-03, T-04) → T-05 → T-06 → T-07 → T-08 → T-09 → T-10 → T-11 → T-12.
+
+---
+
+## Bloqueios
+
+Nenhum. D-09..D-16 aceitas e perguntas da §11 respondidas em 2026-12-15.
+
+## Fase 1 — Infraestrutura
+
+- [ ] **T-01 · `errs.RateLimited` e `Retry-After`.** Novo `Kind` → 429 `RATE_LIMITED`; `httpx.WriteError` escreve
+  `Retry-After` quando o erro trouxer o prazo. Atualizar a tabela da §4.1 da SPEC-001.
+  - **Refs:** BR-23
+  - **Verificação:** `go test ./shared/errs/... ./shared/httpx/...` com o caso 429 na tabela
+
+- [ ] **T-02 · Configuração.** `AUTH_MODE=jwt|dev`, chave Ed25519 por `JWT_PRIVATE_KEY` ou `JWT_PRIVATE_KEY_FILE` (as duas
+  juntas → erro), `JWT_ISSUER`, `JWT_AUDIENCE`, `ACCESS_TOKEN_TTL`, `REFRESH_TOKEN_TTL`, `INVITE_TTL`, `BCRYPT_COST`
+  (10 a 14), `APP_BASE_URL` (obrigatória em produção). `make run` gera a chave local em `../data/` se faltar (já
+  ignorado pelo `.gitignore`). `.env.example` atualizado.
+  - **Refs:** §4.3, BR-10, AC-35
+  - **Verificação:** `go test ./config/...` com um caso por variável inválida e AC-35
+
+## Fase 2 — Domínio e tokens
+
+- [ ] **T-03 · Domínio.** Usuário (FR-07..FR-10), geração do nome de usuário `nome.sobrenome` com partículas, títulos,
+  acentos e sufixo de homônimo (FR-29), papéis de escola, vínculo e suas transições (`INVITED → ACTIVE`,
+  `ACTIVE ↔ SUSPENDED`), convite (válido = não usado, não revogado, não expirado), regras do FR-26 (não alterar a si
+  nem `SCHOOL_ADMIN`), máscara de e-mail para log (BR-34).
+  - **Refs:** FR-07..FR-10, FR-22, FR-26, FR-29, BR-34, D-15
+  - **Verificação:** `go test -cover ./services/identity/internal/domain/...` ≥ 80%
+
+- [ ] **T-04 · Tokens.** `internal/token`: assinar e verificar JWT EdDSA (BR-31), tolerância de 30 s, recusa de
+  qualquer `alg` que não seja `EdDSA`; gerar token opaco e o SHA-256 (BR-32); hash e comparação bcrypt com custo
+  configurável e comparação fictícia para usuário inexistente (FR-12).
+  - **Refs:** BR-31, BR-32, FR-09, FR-12, D-14, AC-24, AC-40
+  - **Verificação:** `go test -cover ./services/identity/internal/token/...` ≥ 80%, cobrindo AC-24 e AC-40
+
+## Fase 3 — Persistência e casos de uso
+
+- [ ] **T-05 · Store Mongo.** As 4 collections `id_*` e índices da §5 (inclusive o TTL de `id_sessions` e o único de
+  `username`); busca do primeiro nome de usuário livre (FR-29); contador de
+  falhas e bloqueio atômicos (`findOneAndUpdate`); rotação de sessão; vínculo por `(userId, schoolId)`.
+  - **Refs:** §5, FR-19, FR-14, NF-06
+  - **Verificação:** integração; `explain` da consulta de vínculo em `IXSCAN`
+
+- [ ] **T-06 · Casos de uso de sessão.** Login por e-mail ou nome de usuário (FR-11), refresh com rotação e janela de 10 s, reuso → revoga todas, logout,
+  `me`, `select-school`, troca de senha, bloqueio por tentativas.
+  - **Refs:** FR-11..FR-20, FR-30, BR-35
+  - **Verificação:** integração cobrindo AC-20..AC-23, AC-32 e AC-37, com relógio de teste
+
+- [ ] **T-07 · Casos de uso de convites e membros.** Convidar (FR-21, FR-22), ver e aceitar convite (FR-23, FR-24),
+  listar e alterar membros (FR-25, FR-26), escopo da escola (FR-27); as mesmas operações pelo backoffice, com
+  `SCHOOL_ADMIN` e `COORDINATOR` (FR-31..FR-33).
+  - **Refs:** FR-21..FR-27, FR-29..FR-33, D-11, D-16
+  - **Verificação:** integração cobrindo AC-28..AC-31, AC-38 e AC-39
+
+- [ ] **T-08 · `IdentityClient` e módulo.** `api/client.go` (só stdlib e shared, AR-04); `module.go` com `Client()`,
+  `Authenticator()` e `MembershipVerifier()` (AR-07).
+  - **Refs:** RF-ID-05, §6.6, AR-07, AR-08, D-11
+  - **Verificação:** `go test ./archtest/...` e integração do client
+
+## Fase 4 — Gateway e HTTP
+
+- [ ] **T-09 · Gateway.** Rotas públicas da BR-25, porta `MembershipVerifier`, exigência de escola ativa (BR-26..BR-28),
+  dispensa no modo `dev` (BR-30), conferência de `isPlatformAdmin` no banco no backoffice (BR-35). Testes da SPEC-001
+  continuam verdes.
+  - **Refs:** BR-24..BR-30, BR-35, AC-25..AC-27, AC-36
+  - **Verificação:** `go test ./gateway/...` e integração
+
+- [ ] **T-10 · HTTP do identity.** `/api/v1/auth/*`, `/api/v1/schools/current/{members,invites}`,
+  `/api/v1/backoffice/schools/{schoolId}/{members,invites}`, cookie da BR-33,
+  respostas de erro uniformes do FR-12 e do FR-23, sem segredo nos logs (BR-34).
+  - **Refs:** FR-11..FR-27, BR-33, BR-34, AC-34
+  - **Verificação:** unidade (serviço falso) e integração com o módulo montado
+
+## Fase 5 — Composição e fechamento
+
+- [ ] **T-11 · `cmd/api`.** Monta o identity e passa `Authenticator`/`MembershipVerifier` ao gateway; `AUTH_MODE=jwt`;
+  flag `-create-platform-admin` (FR-28).
+  - **Refs:** FR-28, AC-33, AC-35, NF-05
+  - **Verificação:** integração; manual com `make run` em `AUTH_MODE=jwt`: criar platform admin, fazer login, chamar
+    `/auth/me`, renovar pelo cookie, sair; medir NF-05 (300 logins)
+
+- [ ] **T-12 · Rastreabilidade.** `traceability.md` com todo ID da spec; correções de spec ao fim deste arquivo.
+  - **Refs:** todos
+  - **Verificação:** script que confere que todo teste citado existe e que nenhum ID ficou de fora
