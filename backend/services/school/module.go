@@ -22,6 +22,7 @@ import (
 
 // Deps são os clients dos outros serviços (§3). Billing pode ser nil: a
 // listagem do backoffice sai sem assinatura e as vagas contratadas ficam zero.
+// Com Bus, o módulo assina o SubscriptionUpdated (espelho de status, FR-56).
 type Deps struct {
 	Curriculum curriculumapi.CurriculumClient
 	Identity   identityapi.IdentityClient
@@ -44,6 +45,9 @@ func New(db *mongo.Database, clock sys.Clock, d Deps) *Module {
 	})
 	if d.Billing != nil {
 		svc.Billing = d.Billing
+	}
+	if d.Bus != nil {
+		svc.SubscribeMirror(d.Bus) // FR-56
 	}
 	return &Module{repo: repo, svc: svc}
 }

@@ -812,3 +812,69 @@ func TestIntegrationSeatUsage(t *testing.T) {
 		t.Fatal(got, err)
 	}
 }
+
+// failingStatus falha a gravação do status, para provar que o erro volta ao bus.
+type failingStatus struct{ *store.Repo }
+
+func (failingStatus) SetSchoolStatus(context.Context, string, domain.SchoolStatus, time.Time) error {
+	return errors.New("banco caiu")
+}
+
+// FR-56, AC-54 (lado da escola): o status acompanha a assinatura pelo bus.
+func TestIntegrationMirrorSubscriptionStatus(t *testing.T) {
+	e := newEnv(t)
+	ctx := context.Background()
+	e.svc.SubscribeMirror(e.bus)
+	f := e.school(t, "Escola A")
+	other := e.school(t, "Escola B")
+	publish := func(schoolID, status string) error {
+		return events.Publish(ctx, e.bus, billingapi.TopicSubscriptionUpdated, newID(),
+			billingapi.SubscriptionUpdated{SchoolID: schoolID, PlanCode: "PADRAO", Status: status, TeacherSeats: 10})
+	}
+	statusOf := func(id string) domain.SchoolStatus {
+		s, err := e.repo.SchoolByID(ctx, id)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return s.Status
+	}
+	steps := []struct {
+		status string
+		want   domain.SchoolStatus
+	}{
+		{billingapi.StatusSuspended, domain.SchoolSuspended},
+		{billingapi.StatusActive, domain.SchoolActive},
+		{billingapi.StatusCanceled, domain.SchoolSuspended},
+		{billingapi.StatusPastDue, domain.SchoolActive},
+	}
+	for _, st := range steps {
+		e.clock.Advance(time.Minute)
+		if err := publish(f.id, st.status); err != nil {
+			t.Fatal(err)
+		}
+		if got := statusOf(f.id); got != st.want {
+			t.Fatalf("%s → %s, quero %s", st.status, got, st.want)
+		}
+	}
+	if statusOf(other.id) != domain.SchoolActive {
+		t.Fatal("espelho mexeu em outra escola")
+	}
+	// Status desconhecido e escola inexistente: nada muda, sem erro.
+	if err := publish(f.id, "TRIALING"); err != nil || statusOf(f.id) != domain.SchoolActive {
+		t.Fatal(err)
+	}
+	if err := publish(newID(), billingapi.StatusSuspended); err != nil {
+		t.Fatal(err)
+	}
+	// A listagem do backoffice filtra pelo status espelhado.
+	_ = publish(other.id, billingapi.StatusSuspended)
+	list, _ := e.svc.ListSchools(ctx, store.SchoolFilter{Status: domain.SchoolSuspended})
+	if len(list) != 1 || list[0].School.ID != other.id {
+		t.Fatalf("suspensas = %+v", list)
+	}
+	// Erro do banco volta ao bus (o assinante falha e aparece no log).
+	e.svc.Repo = failingStatus{e.repo}
+	if err := e.svc.HandleSubscriptionUpdated(ctx, events.Envelope[billingapi.SubscriptionUpdated]{Payload: billingapi.SubscriptionUpdated{SchoolID: f.id, Status: billingapi.StatusSuspended}}); err == nil {
+		t.Fatal("erro do banco engolido")
+	}
+}

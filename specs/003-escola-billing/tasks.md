@@ -15,6 +15,12 @@ Ordem: T-01 → (T-02, T-03, T-04) → T-05 → T-06 → T-07 → T-08 → T-09 
 
 Nenhum. D-17, D-19, D-20 (corte suave) e D-21 aceitas em 2026-12-15.
 
+## Lacunas registradas
+
+- **Histórico da assinatura** (2026-12-15, depois da T-10): cada PATCH sobrescreve plano, status e vagas; só ficam o
+  último autor e a data. Criar `bill_subscription_events` (uma linha por alteração) quando a cobrança real entrar.
+- **Corrida na última vaga** (D-28): aceita, sem contador atômico.
+
 ## Fase 1 — Infraestrutura
 
 - [x] **T-01 · Contratos de eventos.** `specs/contracts/events.md` com `SchoolCreated`, `SubscriptionUpdated` e
@@ -217,9 +223,20 @@ Nenhum. D-17, D-19, D-20 (corte suave) e D-21 aceitas em 2026-12-15.
     e IDE verdes. Mutações pegas (5): `null` sem apagar; fim sempre ausente na resposta; autor errado (o teste
     passou a conferir `updatedBy` explicitamente); data inválida ignorada; vagas ignoradas.
 
-- [ ] **T-11 · Espelho de status.** school-service assina `SubscriptionUpdated` (FR-56).
+- [x] **T-11 · Espelho de status.** school-service assina `SubscriptionUpdated` (FR-56).
   - **Refs:** FR-56, D-21
   - **Verificação:** integração cobrindo AC-54
+  - **Resultado (2026-12-15):** `services/school/internal/app/mirror.go`: assinante
+    `school.mirror-subscription-status`, registrado pelo módulo quando há bus; usa a regra
+    `domain.StatusForSubscription` da T-03. Status desconhecido e escola inexistente vão para o log sem erro (nada a
+    espelhar); erro do banco volta ao bus (sem outbox, BR-38: a próxima alteração refaz). AC-54 de ponta a ponta em
+    `cmd/api/school_e2e_test.go`, que passou a compor também o billing (portas do identity com `BillingClient` e
+    `SchoolClient`, assinantes no bus, despachante do outbox): PATCH `SUSPENDED` pelo backoffice → a escola aparece
+    `SUSPENDED` em `/schools/current` e na listagem filtrada; PATCH `ACTIVE` → volta. No mesmo teste, AC-53 com o
+    billing real: convites (escola e backoffice) 402, listar e criar turma seguem. Com o billing na composição, as
+    vagas e a assinatura na listagem saem com os valores reais (10 vagas, 2 usadas). Suíte completa, `make lint` e
+    IDE verdes. Mutações pegas (4): módulo sem assinar; escola inexistente virando erro; status desconhecido virando
+    erro; erro do banco engolido.
 
 - [ ] **T-12 · `cmd/api`.** Monta school e billing, liga as portas do identity (AR-09), inscreve os assinantes, inicia
   e para o despachante do outbox.

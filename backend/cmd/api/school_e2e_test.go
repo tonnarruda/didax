@@ -14,6 +14,7 @@ import (
 	"go.mongodb.org/mongo-driver/v2/bson"
 
 	"github.com/tonnarruda/didax/backend/gateway"
+	"github.com/tonnarruda/didax/backend/services/billing"
 	"github.com/tonnarruda/didax/backend/services/curriculum"
 	"github.com/tonnarruda/didax/backend/services/identity"
 	"github.com/tonnarruda/didax/backend/services/school"
@@ -22,8 +23,9 @@ import (
 	"github.com/tonnarruda/didax/backend/shared/sys"
 )
 
-// SPEC-003 T-09: HTTP da escola de ponta a ponta, com gateway, identity e
-// curriculum reais (o billing entra na T-10 e na composição da T-12).
+// SPEC-003 T-09..T-11: HTTP da escola e do billing de ponta a ponta, com
+// gateway, identity, curriculum, escola e billing reais, compostos como o cmd/api
+// faz (portas do identity, despachante do outbox, assinantes no bus).
 
 const e2ePw = "Senha-forte-1"
 
@@ -125,10 +127,11 @@ func newE2E(t *testing.T) *e2e {
 		InviteTTL: 336 * time.Hour, BcryptCost: 4, AppBaseURL: "https://app.didax.test",
 	})
 	bus := events.NewMemoryBus(clock)
-	schools := school.New(db, clock, school.Deps{Curriculum: catalog.Client(), Identity: people.Client(), Bus: bus})
+	subs := billing.New(db, clock, bus)
+	schools := school.New(db, clock, school.Deps{Curriculum: catalog.Client(), Identity: people.Client(), Billing: subs.Client(), Bus: bus})
 	schools.SetFlusher(events.NewDispatcher(bus, clock, time.Hour, schools.Outbox()))
-	people.SetPorts(nil, schools.Client())
-	for _, ensure := range []func(context.Context) error{catalog.EnsureIndexes, people.EnsureIndexes, schools.EnsureIndexes} {
+	people.SetPorts(subs.Client(), schools.Client())
+	for _, ensure := range []func(context.Context) error{catalog.EnsureIndexes, people.EnsureIndexes, schools.EnsureIndexes, subs.EnsureIndexes} {
 		if err := ensure(ctx); err != nil {
 			t.Fatal(err)
 		}
@@ -139,7 +142,7 @@ func newE2E(t *testing.T) *e2e {
 	if _, _, err := people.EnsurePlatformAdmin(ctx, "ops@didax.test", "Ops Didax", e2ePw, false); err != nil {
 		t.Fatal(err)
 	}
-	gw := gateway.New(gateway.Config{Auth: people.Authenticator(), Memberships: people.MembershipVerifier()}, catalog, people, schools)
+	gw := gateway.New(gateway.Config{Auth: people.Authenticator(), Memberships: people.MembershipVerifier()}, catalog, people, schools, subs)
 	srv := httptest.NewServer(gw)
 	t.Cleanup(srv.Close)
 
@@ -222,7 +225,7 @@ func TestIntegrationSchoolHTTP(t *testing.T) {
 	// Backoffice: só platform admin; listagem com busca sem acento.
 	e.want(e.do("GET", "/api/v1/backoffice/schools", s.admin, "", ""), 403)
 	list := e.want(e.do("GET", "/api/v1/backoffice/schools?q=colegio", e.ops, "", ""), 200).items()
-	if len(list) != 1 || list[0].(map[string]any)["subscription"] != nil {
+	if len(list) != 1 || list[0].(map[string]any)["subscription"].(map[string]any)["teacherSeats"] != float64(10) {
 		t.Fatalf("listagem: %v", list)
 	}
 	if used := list[0].(map[string]any)["usedSeats"]; used != float64(0) {
@@ -318,9 +321,9 @@ func TestIntegrationSchoolHTTP(t *testing.T) {
 	}
 	e.want(e.do("GET", "/api/v1/schools/current/class-groups?academicYearId="+other.year, s.coord, s.id, ""), 404)
 
-	// FR-55: vagas (sem billing nesta composição: 0 contratadas, 2 professores).
+	// FR-55: vagas (10 contratadas no cadastro, 2 professores).
 	seats := e.want(e.do("GET", "/api/v1/schools/current/seats", s.coord, s.id, ""), 200)
-	if strings.TrimSpace(seats.raw) != `{"teacherSeats":0,"used":2,"available":0}` {
+	if strings.TrimSpace(seats.raw) != `{"teacherSeats":10,"used":2,"available":8}` {
 		t.Fatalf("vagas: %s", seats.raw)
 	}
 	e.want(e.do("GET", "/api/v1/schools/current/seats", s.teacher, s.id, ""), 403)
@@ -329,6 +332,28 @@ func TestIntegrationSchoolHTTP(t *testing.T) {
 	e.want(e.do("POST", "/api/v1/schools/current/academic-years/"+s.year+"/close", s.admin, s.id, ""), 200)
 	e.want(e.do("POST", "/api/v1/schools/current/academic-years/"+y27+"/activate", s.admin, s.id, ""), 200)
 	e.want(e.do("POST", "/api/v1/schools/current/class-groups", s.coord, s.id, fmt.Sprintf(`{"academicYearId":%q,"gradeLevelId":%q,"name":"1º Y","shift":"MORNING"}`, s.year, ef1)), 409)
+
+	// AC-54: o backoffice suspende a assinatura e a escola acompanha; depois reativa.
+	sub := "/api/v1/backoffice/schools/" + s.id + "/subscription"
+	if got := e.want(e.do("GET", sub, e.ops, "", ""), 200); got.str("status") != "ACTIVE" || got.str("teacherSeats") != "10" {
+		t.Fatal(got.raw)
+	}
+	e.want(e.do("PATCH", sub, e.ops, "", `{"status":"SUSPENDED"}`), 200)
+	if got := e.want(e.do("GET", "/api/v1/schools/current", s.teacher, s.id, ""), 200); got.str("status") != "SUSPENDED" {
+		t.Fatalf("AC-54 suspensa: %s", got.raw)
+	}
+	if susp := e.want(e.do("GET", "/api/v1/backoffice/schools?status=SUSPENDED", e.ops, "", ""), 200).items(); len(susp) != 1 || susp[0].(map[string]any)["id"] != s.id {
+		t.Fatalf("listagem de suspensas: %v", susp)
+	}
+	// AC-53 (corte suave): convidar coordenador 402; listar e criar turma seguem.
+	e.want(e.do("POST", "/api/v1/schools/current/invites", s.admin, s.id, `{"email":"novo@norte.test","name":"Novo Prof","role":"TEACHER"}`), 402)
+	e.want(e.do("POST", "/api/v1/backoffice/schools/"+s.id+"/invites", e.ops, "", `{"email":"coord2@norte.test","name":"Coord Dois","role":"COORDINATOR"}`), 402)
+	e.want(e.do("GET", "/api/v1/schools/current/class-groups", s.coord, s.id, ""), 200)
+	e.want(e.do("POST", "/api/v1/schools/current/class-groups", s.coord, s.id, fmt.Sprintf(`{"academicYearId":%q,"gradeLevelId":%q,"name":"Suspensa","shift":"MORNING"}`, y27, ef1)), 201)
+	e.want(e.do("PATCH", sub, e.ops, "", `{"status":"ACTIVE"}`), 200)
+	if got := e.want(e.do("GET", "/api/v1/schools/current", s.teacher, s.id, ""), 200); got.str("status") != "ACTIVE" {
+		t.Fatalf("AC-54 reativada: %s", got.raw)
+	}
 
 	// AC-55: convite do backoffice para escola inexistente.
 	e.want(e.do("POST", "/api/v1/backoffice/schools/"+bson.NewObjectID().Hex()+"/invites", e.ops, "", `{"email":"x@y.test","name":"X Y","role":"TEACHER"}`), 404)
