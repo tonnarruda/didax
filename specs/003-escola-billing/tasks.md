@@ -30,12 +30,21 @@ Nenhum. D-17, D-19, D-20 (corte suave) e D-21 aceitas em 2026-12-15.
     contra o código** (seção por evento, linha por campo, status citados). `archtest` e `make lint` verdes. Mutações
     pegas: campo renomeado só no documento; campo novo no código sem documento.
 
-- [ ] **T-02 · Outbox.** Despachante genérico em `shared/events`: lê pendentes por uma porta (`PendingSource`), publica
+- [x] **T-02 · Outbox.** Despachante genérico em `shared/events`: lê pendentes por uma porta (`OutboxStore`), publica
   no bus, marca `publishedAt` ou registra `attempts`/`lastError`; roda no boot e a cada intervalo; para no
   desligamento.
   - **Refs:** BR-36, BR-37, NF-10, D-17
   - **Verificação:** `go test -race ./shared/events/...` com fonte falsa: falha do assinante deixa pendente; nova
     rodada entrega; entrega dupla tolerada
+  - **Resultado (2026-12-15):** `go test -race` verde (`shared/events` 91,5%); suíte completa e `make lint` verdes.
+    `shared/events/outbox.go`: porta `OutboxStore` (`Pending`, `MarkPublished`, `MarkFailed`; o nome `PendingSource`
+    previsto acima virou `OutboxStore`) e `Dispatcher` com `RunOnce`, `Start` (roda já e a cada intervalo, padrão 30 s)
+    e `Stop` (espera a rodada, idempotente). Um evento só é marcado publicado quando **todos** os assinantes tiveram
+    sucesso; o bus não repete para quem já teve sucesso, então a nova rodada só alcança quem falhou; depois de reinício o
+    bus esquece e todos recebem de novo, por isso o assinante é idempotente pelo banco (BR-37). Sem limite de
+    tentativas: a partir da 10ª, a falha vira log de erro. Motivo da falha cortado em 500 caracteres. Um outbox quebrado
+    não para os outros. Testes de `Start`/`Stop` rodaram 50 vezes sem falha. Mutações pegas: marcar publicado com
+    assinante falhando; outbox quebrado parando os outros; motivo sem corte.
 
 ## Fase 2 — Domínios
 
