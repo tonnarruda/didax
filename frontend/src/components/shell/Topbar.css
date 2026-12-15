@@ -1,0 +1,97 @@
+.topbar {
+  position: sticky;
+  top: 0;
+  z-index: 30;
+  display: flex;
+  align-items: center;
+  gap: var(--s-3);
+  min-height: var(--header-h);
+  padding: var(--s-2) var(--s-6);
+  background: var(--surface);
+  border-bottom: 1px solid var(--border);
+}
+
+.topbar__menu {
+  display: none;
+  margin-left: calc(-1 * var(--s-2));
+}
+
+.topbar__school {
+  display: flex;
+  min-width: 0;
+  flex: 1;
+}
+
+.topbar__school .btn,
+.topbar__school-name {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-weight: var(--w-semibold);
+  color: var(--text-strong);
+}
+
+.topbar__school .btn span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.topbar__school-name {
+  white-space: nowrap;
+}
+
+.topbar__end {
+  display: flex;
+  align-items: center;
+  gap: var(--s-2);
+  flex: none;
+}
+
+.topbar__credits {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--s-2);
+  min-height: 36px;
+  padding: 0 var(--s-3);
+  border-radius: var(--r-pill);
+  background: var(--tile-violet-bg);
+  color: var(--text-strong);
+  font-size: var(--fs-sm);
+  line-height: var(--lh-sm);
+  font-weight: var(--w-semibold);
+  white-space: nowrap;
+}
+
+.topbar__credits--link {
+  text-decoration: none;
+  min-height: var(--touch);
+}
+
+.topbar__credits--link:hover {
+  background: var(--didax-active-bg);
+}
+
+@media (max-width: 899px) {
+  .topbar {
+    padding: var(--s-2) var(--s-4);
+  }
+
+  .topbar__menu {
+    display: inline-flex;
+  }
+}
+
+/* Celular: o saldo fica só com o número; o nome do usuário vira só a seta. */
+@media (max-width: 480px) {
+  .topbar {
+    gap: var(--s-1);
+  }
+
+  .topbar__end .menu .btn span {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip: rect(0, 0, 0, 0);
+  }
+}

@@ -1,0 +1,97 @@
+.sidebar {
+  position: fixed;
+  inset: 0 auto 0 0;
+  z-index: 40;
+  display: flex;
+  flex-direction: column;
+  width: var(--sidebar-w);
+  padding: var(--s-5) var(--s-3);
+  background: var(--surface);
+  border-right: 1px solid var(--border);
+}
+
+.sidebar__top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  min-height: var(--touch);
+  padding: 0 var(--s-3);
+  margin-bottom: var(--s-6);
+}
+
+.sidebar__logo {
+  height: 30px;
+  width: auto;
+}
+
+.sidebar__close {
+  display: none;
+}
+
+.sidebar__list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-1);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.sidebar__item {
+  display: flex;
+  align-items: center;
+  gap: var(--s-3);
+  min-height: var(--touch);
+  padding: 0 var(--s-3);
+  border-radius: var(--r-md);
+  color: var(--text);
+  font-weight: var(--w-medium);
+  text-decoration: none;
+}
+
+.sidebar__item:hover {
+  background: var(--border-soft);
+}
+
+.sidebar__item--active,
+.sidebar__item--active:hover {
+  background: var(--didax-active-bg);
+  color: var(--didax-primary);
+  font-weight: var(--w-semibold);
+}
+
+.sidebar-backdrop {
+  display: none;
+}
+
+/* Abaixo de 900 px: gaveta. */
+@media (max-width: 899px) {
+  .sidebar {
+    z-index: 90;
+    width: min(300px, 85vw);
+    box-shadow: var(--shadow-modal);
+    transform: translateX(-100%);
+    visibility: hidden;
+    /* Fechando: some só no fim da animação. */
+    transition: transform 0.2s ease, visibility 0s linear 0.2s;
+  }
+
+  /* Abrindo: visível na hora, para o foco poder entrar (navegador não foca o invisível). */
+  .sidebar--open {
+    transform: none;
+    visibility: visible;
+    transition: transform 0.2s ease, visibility 0s;
+  }
+
+  .sidebar__close {
+    display: inline-flex;
+  }
+
+  .sidebar-backdrop {
+    display: block;
+    position: fixed;
+    inset: 0;
+    z-index: 80;
+    background: var(--overlay);
+  }
+}

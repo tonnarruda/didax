@@ -1,0 +1,40 @@
+.shell {
+  min-height: 100vh;
+  margin-left: var(--sidebar-w);
+}
+
+.shell__main {
+  max-width: var(--content-max);
+  margin: 0 auto;
+  padding: var(--s-8) var(--s-6) var(--s-16);
+}
+
+.shell__main:focus {
+  outline: none;
+}
+
+.skip-link {
+  position: absolute;
+  left: var(--s-4);
+  top: -100px;
+  z-index: 100;
+  padding: var(--s-2) var(--s-4);
+  border-radius: var(--r-sm);
+  background: var(--didax-primary);
+  color: var(--surface);
+  font-weight: var(--w-semibold);
+}
+
+.skip-link:focus {
+  top: var(--s-2);
+}
+
+@media (max-width: 899px) {
+  .shell {
+    margin-left: 0;
+  }
+
+  .shell__main {
+    padding: var(--s-6) var(--s-4) var(--s-12);
+  }
+}

@@ -116,10 +116,29 @@ Ordem: T-01 → T-02 → T-03 → (T-04, T-05) → T-06 → T-07 → T-08 → T-
 
 ## Fase 2 — App da escola
 
-- [ ] **T-04 · Moldura e início.** Moldura (menu lateral, barra superior, troca de escola), escrita do zero; menu pelo papel; saldo de IA na moldura;
+- [x] **T-04 · Moldura e início.** Moldura (menu lateral, barra superior, troca de escola), escrita do zero; menu pelo papel; saldo de IA na moldura;
   tela inicial reduzida.
   - **Refs:** FR-80, FR-81, BR-56, NF-14, D-39, D-44
   - **Verificação:** os três papéis em 375, 768 e 1440 px
+  - **Resultado (2026-12-15):** `npm test` (57 testes), `npm run lint` e os dois builds verdes; nenhum hex fora de
+    `tokens.css`, nenhum `style` inline. Moldura escrita do zero (`components/shell/`): menu lateral pelo papel
+    (`lib/nav.js`: professor 3 itens; coordenação 5; direção 6 com "Escola"), fixo a partir de 900 px e gaveta abaixo
+    (foco entra ao abrir; Esc e o fundo fecham e devolvem o foco ao ☰; escolher um item leva o foco ao conteúdo);
+    barra superior com a escola ativa (menu de troca com 2+ vínculos), saldo de IA (link para o extrato só para
+    coordenação e direção) e menu do usuário (trocar senha, sair); link "pular para o conteúdo"; a página fica sob a
+    chave da escola, então trocar de escola remonta a tela e o saldo. `app/wallet.jsx`: saldo carregado uma vez por
+    escola, com `setAvailable` para as ações de IA (BR-58). Início (FR-81, D-44): saudação, "Gerar plano com IA",
+    planos recentes (com o autor para coordenação e direção), turmas ativas (só as do professor, com as disciplinas
+    dele), cartão de créditos; carregando, vazio e erro com "tentar de novo" em cada bloco. Rotas do menu ainda sem
+    tela mostram "em construção" com a task; rota inexistente → "Página não encontrada" dentro da moldura.
+    `ButtonLink` e ícone depois do texto (`iconEnd`) nos menus suspensos. Mutações pegas (8; a de "carteira completa
+    para quem não é professor" sobreviveu na 1ª rodada e virou teste com papéis desconhecidos). **Verificação no
+    navegador** (`didax_qa_t02` com turmas e planos semeados, um gerado pelo mock): professora em 1440 e 375 px;
+    diretora/coordenadora de duas escolas em 1440 e 768 px, com troca de escola pela barra (menu, saldo e listas da
+    escola nova); gaveta por teclado; 404. **Corrigido na verificação:** cartões vazando da tela em 375 px (coluna
+    do grid alargada pelos títulos com reticências; `minmax(0, …)`); seta dos menus antes do texto; foco que não
+    entrava na gaveta (o `visibility` em transição bloqueava o `focus()`); foco perdido ao fechar a gaveta. Saldo
+    do professor continua sendo o da escola até a D-45.
 
 - [ ] **T-05 · Escola, anos letivos e equipe.** Dados da escola, anos letivos, membros, convites e vagas.
   - **Refs:** FR-84, FR-85, FR-86, AC-84

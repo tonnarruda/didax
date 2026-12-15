@@ -68,6 +68,7 @@ export function Menu({ label, icon = 'more', iconOnly = true, items, align = 'en
         variant="ghost"
         icon={icon}
         iconOnly={iconOnly}
+        iconEnd={!iconOnly}
         aria-label={iconOnly ? label : undefined}
         aria-haspopup="menu"
         aria-expanded={open}

@@ -4,11 +4,13 @@ import { BrowserRouter, Route, Routes } from 'react-router-dom'
 
 import { RequireSession } from './app/RequireSession.jsx'
 import { SessionProvider } from './app/session.jsx'
-import SignedInHome from './app/SignedInHome.jsx'
+import { AppShell } from './components/shell/AppShell.jsx'
 import { PanelState } from './components/ui'
 import ChooseSchoolPage from './pages/ChooseSchoolPage.jsx'
+import HomePage from './pages/HomePage.jsx'
 import InvitePage from './pages/InvitePage.jsx'
 import LoginPage from './pages/LoginPage.jsx'
+import SoonPage, { NotFoundPage } from './pages/SoonPage.jsx'
 import './styles/global.css'
 
 // Páginas só do desenvolvimento: o build de produção não as inclui.
@@ -27,13 +29,20 @@ createRoot(document.getElementById('root')).render(
             <Route path="/convite/:token" element={<InvitePage />} />
             <Route path="/escolas" element={<ChooseSchoolPage />} />
             <Route
-              path="*"
               element={
                 <RequireSession>
-                  <SignedInHome app="App da escola" />
+                  <AppShell />
                 </RequireSession>
               }
-            />
+            >
+              <Route index element={<HomePage />} />
+              <Route path="planos/*" element={<SoonPage title="Planos de aula" task="T-07" />} />
+              <Route path="turmas/*" element={<SoonPage title="Turmas" task="T-06" />} />
+              <Route path="equipe" element={<SoonPage title="Equipe" task="T-05" />} />
+              <Route path="escola/*" element={<SoonPage title="Escola" task="T-05" />} />
+              <Route path="creditos" element={<SoonPage title="Créditos de IA" task="T-10" />} />
+              <Route path="*" element={<NotFoundPage />} />
+            </Route>
           </Routes>
         </Suspense>
       </BrowserRouter>
