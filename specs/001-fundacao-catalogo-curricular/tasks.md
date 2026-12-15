@@ -50,11 +50,16 @@ Ordem: T-00 → T-01 → (T-02, T-04, T-05, T-06 em paralelo) → T-03 → T-07.
     `TestWriteErrorTable/Conflict` falhar. Decisões: corpo limitado a 1 MiB (acima → 400); erro sem `Kind` vira 500
     (valor zero de `Kind` é `Internal`); 4xx usa a `Message` do `*Error`, nunca o texto da causa.
 
-- [ ] **T-05 · `shared/mongox`.** `Connect(ctx, uri, db)`, `Translate(err)`, helper `EnsureIndexes(ctx, coll, []IndexModel)`
+- [x] **T-05 · `shared/mongox`.** `Connect(ctx, uri, db)`, `Translate(err)`, helper `EnsureIndexes(ctx, coll, []IndexModel)`
   com prazo, `Ping` para healthz.
   - **Refs:** BR-02, BR-14, BR-15
   - **Verificação:** `MONGO_TEST_URI=mongodb://localhost:27028 go test ./shared/mongox/...`: inserção duplicada
     num índice único → `errs.Conflict`; `FindOne` vazio → `errs.NotFound`
+  - **Resultado (2026-12-15):** com `MONGO_TEST_URI`, `go test -race` verde em `shared/...`; cobertura `mongox` 100%,
+    `mongotest` 89,2%. Sem a variável, os 7 testes de integração aparecem como `SKIP` e os de unidade passam (NF-04).
+    Extra ao previsto: `shared/mongox/mongotest`, que cria um banco `didax_test_*` por teste e o apaga no fim (recusa
+    apagar banco sem o prefixo). Outras decisões: `ServerSelectionTimeout` de 10s (o padrão do driver é 30s); índice
+    existente com definição diferente faz o boot falhar. `go mod tidy` acrescentou as dependências do driver completo.
 
 - [ ] **T-06 · `shared/events`.** `Envelope`, `Bus`, implementação em memória com dedupe por `(subscriber, eventId)`.
   - **Refs:** RF-SH-02, BR-05..BR-08, AC-13
