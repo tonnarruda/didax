@@ -108,11 +108,31 @@ Nenhum. D-17, D-19, D-20 (corte suave) e D-21 aceitas em 2026-12-15.
     pendente; regex sem escape; busca sensível a acento; reativação trocando `_id`; professor não apagado; 2ª
     entrega dando erro; fim do período não apagado.
 
-- [ ] **T-06 · Casos de uso da escola.** Criar escola com ano inicial e convites (FR-34..FR-37), anos letivos
+- [x] **T-06 · Casos de uso da escola.** Criar escola com ano inicial e convites (FR-34..FR-37), anos letivos
   (FR-38..FR-40), turmas e disciplinas (FR-41..FR-47) com `CurriculumClient` e `IdentityClient`, enriquecimento em lote
   (NF-08), `SchoolClient` (§6.4).
   - **Refs:** FR-34..FR-47, NF-08, DO-03..DO-05
   - **Verificação:** integração cobrindo AC-41, AC-43..AC-51, AC-56, AC-57
+  - **Resultado (2026-12-15):** `services/school/internal/app` com 90,2% de cobertura, integração com `-race` sobre
+    Mongo; suíte completa, `make lint` e IDE verdes. Catálogo, identity, assinaturas e contador de vagas são falsos que
+    contam chamadas (a integração real dos módulos é da T-13). Cobertos: AC-41 (lado da escola: ano corrente `ACTIVE`,
+    2 convites, `SchoolCreated` publicado na hora com o contrato da BR-39; a assinatura é da T-07), AC-42 (lado da
+    escola: billing fora deixa o evento pendente sem desfazer a escola; a rodada seguinte entrega), AC-43..AC-51, AC-56,
+    AC-57 e NF-08 (30 turmas → 1 chamada de séries, 1 de disciplinas, 1 de usuários, nenhuma de vínculo). Decisões
+    de implementação: o cadastro valida tudo o que dá antes de escrever (nome e e-mail de admin e coordenador
+    obrigatórios, e-mails diferentes; o identity valida de novo com as regras completas); a escola publica o outbox na
+    hora (`OutboxFlusher` = `Dispatcher.RunOnce`) e, se falhar, o despachante tenta de novo; `inviteErrors` levam
+    o `Kind` do erro, e o HTTP (T-09) o traduz no código do envelope; motivos de professor recusado: `NOT_MEMBER`,
+    `NOT_TEACHER`, `TEACHER_NOT_ACTIVE` (convidado também não pode); cada professor é conferido uma vez por pedido;
+    listagem sem ano ativo → lista vazia; o filtro de turmas do professor é aplicado duas vezes (no banco e na
+    visibilidade do domínio). Tipos públicos novos: `billingapi.Subscription` e `SubscriptionReader` (o
+    `BillingClient` completo é da T-07), `schoolapi.SchoolClient` e `ClassSubjectAccess`. A porta `SeatCounter`
+    (vagas usadas na listagem do backoffice) é implementada pelo identity na T-08. Mutações pegas (16): sem
+    publicação imediata; convite falho desfazendo a escola; ano inicial em rascunho; coordenador com o e-mail do
+    admin; matriz ignorada; coordenador e suspenso aceitos como professor; GET sem visibilidade; usuários um a um
+    (N+1); PUT sem evento; PUT em turma arquivada; PATCH em ano fechado; carga padrão ignorada; ano de outra escola
+    na listagem; professor repetido conferido duas vezes; filtro do professor removido no banco **e** na
+    visibilidade. Removido só o filtro no banco, a visibilidade do domínio ainda segura (defesa em dobro, esperado).
 
 - [ ] **T-07 · Casos de uso do billing.** Assinante do `SchoolCreated` (FR-48), alteração pelo backoffice e
   `SubscriptionUpdated` (FR-49), `BillingClient` (FR-50).

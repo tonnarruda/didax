@@ -92,6 +92,9 @@ func VisibleSubjects(role reqctx.Role, userID string, subjects []ClassGroupSubje
 	return nil, false
 }
 
+// MsgSubjectAccessNotFound é o 404 do ValidateClassSubjectAccess.
+const MsgSubjectAccessNotFound = "turma ou disciplina não encontrada"
+
 // CheckSubjectAccess é a regra do SchoolClient.ValidateClassSubjectAccess
 // (§6.4): turma ACTIVE em ano não CLOSED e disciplina ativa na turma, senão
 // NotFound; TEACHER precisa ser o professor daquela disciplina, senão
@@ -100,7 +103,7 @@ func VisibleSubjects(role reqctx.Role, userID string, subjects []ClassGroupSubje
 func CheckSubjectAccess(cg ClassGroup, year AcademicYear, subject *ClassGroupSubject, userID string, role reqctx.Role) error {
 	if cg.Status != ClassGroupActive || year.Status == YearClosed || subject == nil || !subject.IsActive ||
 		subject.ClassGroupID != cg.ID {
-		return errs.NewNotFound("turma ou disciplina não encontrada")
+		return errs.NewNotFound(MsgSubjectAccessNotFound)
 	}
 	switch {
 	case SeesAllClassGroups(role):
