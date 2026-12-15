@@ -118,10 +118,16 @@ Ordem: T-00 → T-01 → (T-02, T-04, T-05, T-06 em paralelo) → T-03 → T-07.
 ## Fase 4 — curriculum-service
 
 - [ ] **T-09 · Domínio.** Entidades `GradeLevel`, `Subject`, `GradeSubject`, `BnccSkill`; validações FR-01..FR-04, FR-06;
-  função `TargetsFor(rawSkill, gradeByCode, subjectByCode)` com o mapeamento do BR-20 e o descarte do BR-21.
-  - **Refs:** FR-01..FR-04, FR-06, BR-20, BR-21, D-01, D-02
+  conversão BNCC → alvos com o mapeamento do BR-20 e o descarte do BR-21, em dois passos:
+  1. `TargetCodesFor(rawSkill)` → pares `(código da série, código da disciplina)` ou motivo de descarte. Função pura,
+     sem IDs nem banco.
+  2. `ResolveTargets(pares, gradeByCode, subjectByCode)` → `[]Target` com IDs. Série ou disciplina ausente é erro que
+     nomeia o código BNCC (BR-22). Usado pelo seed (T-11).
+  - **Refs:** FR-01..FR-04, FR-06, BR-20, BR-21, BR-22, D-01, D-02
   - **Verificação:** `go test -cover ./services/curriculum/internal/domain/...` ≥ 80%; tabela de casos para
-    `EF15LP01` (5 alvos), `EF69LP01` (4), `EM13CNT101` (9 = 3 anos × BIO,FIS,QUI), `EM13LP01` (3), `EI01CG01` (descartada), `EF01ER01` (descartada)
+    `EF15LP01` (5 alvos), `EF69LP01` (4), `EM13CNT101` (9 = 3 anos × BIO,FIS,QUI), `EM13LP01` (3), `EI01CG01` (descartada), `EF01ER01` (descartada).
+    O teste contra o `bncc.json` inteiro (1.424 habilidades) fica na T-11, quando o arquivo entra no repositório.
+  - **Estado (2026-12-15):** interrompida antes de gravar qualquer arquivo; `backend/services/` ainda não existe.
 
 - [ ] **T-10 · Store Mongo.** Repositório com as 4 collections `curr_*`, `EnsureIndexes` (§5.1), upserts do backoffice,
   inserção do seed com `$setOnInsert`, consultas da §5.4. Erros sempre por `mongox.Translate`. Nenhum método de remoção.
