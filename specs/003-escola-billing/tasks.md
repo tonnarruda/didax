@@ -48,11 +48,25 @@ Nenhum. D-17, D-19, D-20 (corte suave) e D-21 aceitas em 2026-12-15.
 
 ## Fase 2 — Domínios
 
-- [ ] **T-03 · Domínio da escola.** Escola (nome, CNPJ com verificadores, status), ano letivo e transições
+- [x] **T-03 · Domínio da escola.** Escola (nome, CNPJ com verificadores, status), ano letivo e transições
   (D-23), turma (`nameKey`, turno, status), disciplinas da turma (conjunto ativo, inativação, reativação, D-24),
   visibilidade do professor (FR-45), permissões (§6.7).
   - **Refs:** FR-35, FR-38..FR-42, FR-45..FR-47, D-23, D-24, D-26
   - **Verificação:** `go test -cover ./services/school/internal/domain/...` ≥ 80%
+  - **Resultado (2026-12-15):** `services/school/internal/domain` com 99,0% de cobertura; `-race`, suíte completa com
+    Mongo, `make lint` e IDE verdes. `school.go`: nome 2..160, CNPJ com verificadores (regra copiada da `main`, só
+    dígitos guardados, letras recusadas), cadastro com padrões (ano corrente em America/Sao_Paulo, plano `PADRAO`),
+    PATCH e espelho de status da assinatura (FR-56, adiantado da T-11). `academic_year.go`: DRAFT→ACTIVE→CLOSED, um
+    ACTIVE por escola, CLOSED final e só leitura para turmas (FR-40). `class_group.go`: `nameKey`, turno, PATCH,
+    turma arquivada não muda disciplinas, formato das disciplinas pedidas com erro por posição
+    (`subjects[2].subjectId:duplicate`) e `PlanSubjects` (retirada inativa, volta reativa o mesmo `_id`, registro sem
+    mudança não é regravado). `access.go`: matriz da §6.7, FR-47 (arquivar só admin), visibilidade da FR-45 e a regra
+    do `ValidateClassSubjectAccess` (§6.4, AC-51, AC-57). `MaxTeacherSeats` (5.000) e `DefaultPlanCode` ficam em
+    `services/billing/api/limits.go`, para escola e billing usarem o mesmo limite. Mutações pegas (14): CNPJ sem o
+    2º verificador; CNPJ com letras; ano em UTC; dois anos ACTIVE; CLOSED reabrindo; `nameKey` sensível a caixa;
+    disciplina repetida; disciplina retirada apagada; reativação com ID novo; professor vendo todas as disciplinas;
+    coordenador arquivando; professor acessando disciplina de outro (AC-57); turma arquivada acessível; turma
+    arquivada mudando disciplinas.
 
 - [ ] **T-04 · Domínio do billing.** Assinatura, status, vagas (FR-51, FR-52, FR-53), regra de suspensão (FR-54).
   - **Refs:** FR-48..FR-54, D-19, D-20
