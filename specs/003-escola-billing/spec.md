@@ -132,7 +132,7 @@ Ajustes da T-05 (2026-12-15): o índice do outbox é `{"outbox.pending":1}` e n�
 
 | ID | Requisito |
 |---|---|
-| **FR-51** | Ocupam vaga os vínculos `TEACHER` com status `ACTIVE` ou `INVITED` (convite pendente) na escola. `SUSPENDED` não ocupa. Admin e coordenador não ocupam (D-19). |
+| **FR-51** | Ocupam vaga os vínculos `TEACHER` com status `ACTIVE` ou `INVITED` com convite pendente (não usado, não revogado, não vencido) na escola. Convite revogado ou vencido libera a vaga sem mexer no vínculo. `SUSPENDED` não ocupa. Admin e coordenador não ocupam (D-19). Reconvidar quem já ocupa vaga não pede vaga nova. |
 | **FR-52** | Convidar `TEACHER` (FR-21, FR-31), reativar um `TEACHER` suspenso ou trocar alguém para `TEACHER` (FR-26, FR-32) com vagas ocupadas ≥ `teacherSeats` → 402 `PAYMENT_REQUIRED` "Limite de professores contratados atingido.". Vale para escola e backoffice. |
 | **FR-53** | Reduzir `teacherSeats` abaixo do que está ocupado não suspende ninguém: só bloqueia novas entradas. |
 | **FR-54** | Assinatura `SUSPENDED` ou `CANCELED`: novos convites de qualquer papel e reativações → 402. Leitura, turmas e anos letivos continuam. A IA para na SPEC-004 (`CanConsumeAi`). |
@@ -204,3 +204,4 @@ Ajustes da T-05 (2026-12-15): o índice do outbox é `{"outbox.pending":1}` e n�
 | **D-25** | Só `TEACHER` ativo pode ser professor de disciplina. | Com venda por vaga, coordenador dando aula seria professor sem ocupar vaga. | Adotada |
 | **D-26** | Turma única por nome sem diferenciar caixa e espaços (`nameKey`). | "6º A" e "6º a " seriam duas turmas. | Adotada |
 | **D-27** | `SchoolCreated` leva `teacherSeats` e `planCode` além do PRD §5. | O billing cria a assinatura com as vagas do cadastro. | Adotada |
+| **D-28** | A conferência de vagas e a gravação do convite (ou da reativação) são dois passos sem transação: pedidos simultâneos na última vaga podem passar juntos, e a escola fica acima do contratado. Aceito; não há contador atômico. Escola sem assinatura ainda (`SchoolCreated` pendente) conta como `ACTIVE` com zero vagas. | O estouro fica limitado aos pedidos simultâneos e a FR-53 já tolera escola acima do contratado; um contador por escola teria de acompanhar convite, aceite, revogação, vencimento, suspensão e troca de papel sem transação, e travaria escola com vaga livre se saísse de sincronia. | Adotada 2026-12-15 (lacuna registrada) |

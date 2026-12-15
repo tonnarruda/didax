@@ -498,3 +498,53 @@ func TestIntegrationInvites(t *testing.T) {
 		t.Fatalf("sobrou pendente: %+v", pend)
 	}
 }
+
+// SPEC-003 FR-51: vagas = TEACHER ACTIVE ou INVITED com convite pendente.
+func TestIntegrationCountTeacherSeats(t *testing.T) {
+	r, _ := newRepo(t)
+	ctx := context.Background()
+	other := bson.NewObjectID().Hex()
+	ativo := member(t, r, user(t, r, "a@x.io", "a.a").ID, reqctx.RoleTeacher, domain.StatusActive)
+	_ = ativo
+	convPend := member(t, r, user(t, r, "b@x.io", "b.b").ID, reqctx.RoleTeacher, domain.StatusInvited)
+	convVenc := member(t, r, user(t, r, "c@x.io", "c.c").ID, reqctx.RoleTeacher, domain.StatusInvited)
+	convRev := member(t, r, user(t, r, "d@x.io", "d.d").ID, reqctx.RoleTeacher, domain.StatusInvited)
+	member(t, r, user(t, r, "e@x.io", "e.e").ID, reqctx.RoleTeacher, domain.StatusSuspended)
+	member(t, r, user(t, r, "f@x.io", "f.f").ID, reqctx.RoleCoordinator, domain.StatusActive)
+	coordConv := member(t, r, user(t, r, "g@x.io", "g.g").ID, reqctx.RoleCoordinator, domain.StatusInvited)
+	inv := func(m domain.Membership, hash string, expires time.Time) domain.Invite {
+		i, err := r.InsertInvite(ctx, domain.Invite{SchoolID: school, UserID: m.UserID, MembershipID: m.ID, Role: m.Role, TokenHash: hash, CreatedAt: t0, ExpiresAt: expires})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return i
+	}
+	inv(convPend, "h1", t0.Add(time.Hour))
+	inv(convVenc, "h2", t0.Add(-time.Minute))
+	rev := inv(convRev, "h3", t0.Add(time.Hour))
+	_ = r.RevokeInvite(ctx, rev.ID, t0)
+	inv(coordConv, "h4", t0.Add(time.Hour))
+	if _, err := r.InsertMembership(ctx, domain.Membership{UserID: user(t, r, "h@x.io", "h.h").ID, SchoolID: other, Role: reqctx.RoleTeacher, Status: domain.StatusActive, UpdatedAt: t0}); err != nil {
+		t.Fatal(err)
+	}
+
+	got, err := r.CountTeacherSeats(ctx, []string{school, other, bson.NewObjectID().Hex()}, t0)
+	if err != nil || len(got) != 2 || got[school] != 2 || got[other] != 1 {
+		t.Fatalf("= %v %v", got, err)
+	}
+	// Uma hora depois o convite pendente venceu.
+	if got, _ := r.CountTeacherSeats(ctx, []string{school}, t0.Add(2*time.Hour)); got[school] != 1 {
+		t.Fatalf("depois de vencer = %v", got)
+	}
+	for m, want := range map[string]bool{convPend.ID: true, convVenc.ID: false, convRev.ID: false} {
+		if ok, err := r.HasPendingInvite(ctx, m, t0); err != nil || ok != want {
+			t.Errorf("HasPendingInvite(%s) = %v %v", m, ok, err)
+		}
+	}
+	if _, err := r.HasPendingInvite(ctx, "x", t0); !errs.Is(err, errs.Invalid) {
+		t.Fatal(err)
+	}
+	if _, err := r.CountTeacherSeats(ctx, []string{"x"}, t0); !errs.Is(err, errs.Invalid) {
+		t.Fatal(err)
+	}
+}

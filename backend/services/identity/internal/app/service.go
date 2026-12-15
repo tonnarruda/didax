@@ -49,6 +49,9 @@ type Repository interface {
 	RevokeInvite(ctx context.Context, id string, now time.Time) error
 	RevokePendingInvitesOf(ctx context.Context, membershipID string, now time.Time) (int, error)
 	PendingInvitesOfSchool(ctx context.Context, schoolID string, now time.Time) ([]domain.Invite, error)
+
+	CountTeacherSeats(ctx context.Context, schoolIDs []string, now time.Time) (map[string]int, error)
+	HasPendingInvite(ctx context.Context, membershipID string, now time.Time) (bool, error)
 }
 
 // Config são os parâmetros dos casos de uso (SPEC-002 §4.3).
@@ -65,6 +68,9 @@ type Service struct {
 	hasher *token.Hasher
 	clock  sys.Clock
 	cfg    Config
+
+	seats   SeatPolicy      // nil: sem conferência de vagas (AR-09)
+	schools SchoolDirectory // nil: sem conferência de escola existente (AR-09)
 }
 
 // New cria o serviço.

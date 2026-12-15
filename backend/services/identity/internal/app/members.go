@@ -4,6 +4,7 @@ import (
 	"context"
 	"time"
 
+	billingapi "github.com/tonnarruda/didax/backend/services/billing/api"
 	"github.com/tonnarruda/didax/backend/services/identity/internal/domain"
 	"github.com/tonnarruda/didax/backend/services/identity/internal/store"
 	"github.com/tonnarruda/didax/backend/services/identity/internal/token"
@@ -46,6 +47,9 @@ func (s *Service) Invite(ctx context.Context, in InviteInput) (InviteResult, err
 		return InviteResult{}, err
 	}
 	if err := domain.CanInvite(in.Actor, in.Role); err != nil {
+		return InviteResult{}, err
+	}
+	if err := s.checkSchool(ctx, in.Actor, in.SchoolID); err != nil {
 		return InviteResult{}, err
 	}
 	var f errs.Fields
@@ -121,6 +125,11 @@ func (s *Service) membershipForInvite(ctx context.Context, userID string, in Inv
 	}
 	plan, err := domain.PlanInvite(current)
 	if err != nil {
+		return domain.Membership{}, err
+	}
+	// Vagas e assinatura (FR-52, FR-54) antes de qualquer escrita no vínculo.
+	after := domain.Membership{Role: in.Role, Status: domain.StatusInvited}
+	if err := s.checkSeats(ctx, in.SchoolID, billingapi.SeatEntryInvite, current, after); err != nil {
 		return domain.Membership{}, err
 	}
 	if plan == domain.InviteNewMembership {
@@ -229,7 +238,12 @@ func (s *Service) AcceptInvite(ctx context.Context, in AcceptInput) (AcceptResul
 			return AcceptResult{}, err
 		}
 	} else if in.ActorUserID != u.ID {
-		// Quem já tem senha aceita logado na própria conta (AC-29).
+		// Quem já tem senha aceita logado na própria conta (AC-29). Mas, se outro
+		// aceite concorrente acabou de usar o convite (e por isso a senha agora
+		// existe), a resposta é a do convite usado, igual para todo perdedor.
+		if _, err := s.usableInvite(ctx, in.Token); err != nil {
+			return AcceptResult{}, err
+		}
 		return AcceptResult{}, errs.NewForbidden(msgInviteLogin)
 	}
 
@@ -290,6 +304,9 @@ func (s *Service) ListMembers(ctx context.Context, actor domain.Actor, schoolID 
 	if !domain.CanListMembers(actor) {
 		return nil, errs.NewForbidden("sem permissão para ver os membros")
 	}
+	if err := s.checkSchool(ctx, actor, schoolID); err != nil {
+		return nil, err
+	}
 	if f.Role != "" && !domain.IsSchoolRole(f.Role) {
 		return nil, errs.NewInvalid("role", errs.ReasonNotAllowed)
 	}
@@ -332,6 +349,9 @@ func (s *Service) ListInvites(ctx context.Context, actor domain.Actor, schoolID 
 	if !domain.CanListMembers(actor) {
 		return nil, errs.NewForbidden("sem permissão para ver os convites")
 	}
+	if err := s.checkSchool(ctx, actor, schoolID); err != nil {
+		return nil, err
+	}
 	invs, err := s.repo.PendingInvitesOfSchool(ctx, schoolID, s.clock.Now())
 	if err != nil {
 		return nil, err
@@ -364,6 +384,9 @@ func (s *Service) RevokeInvite(ctx context.Context, actor domain.Actor, schoolID
 	}
 	if !domain.CanListMembers(actor) {
 		return errs.NewForbidden("sem permissão para revogar convites")
+	}
+	if err := s.checkSchool(ctx, actor, schoolID); err != nil {
+		return err
 	}
 	if err := checkID("inviteId", inviteID); err != nil {
 		return err
@@ -401,6 +424,10 @@ func (s *Service) ChangeMember(ctx context.Context, actor domain.Actor, schoolID
 	if err := domain.CanChangeMember(actor, m, ch); err != nil {
 		return domain.Membership{}, err
 	}
+	if err := s.checkSchool(ctx, actor, schoolID); err != nil {
+		return domain.Membership{}, err
+	}
+	original := m
 	before := m.Status
 	now := s.clock.Now()
 	if ch.Status != nil {
@@ -410,6 +437,17 @@ func (s *Service) ChangeMember(ctx context.Context, actor domain.Actor, schoolID
 	}
 	if ch.Role != nil {
 		m.Role, m.UpdatedAt = *ch.Role, now
+	}
+	// Reativar ou trocar de papel pode ocupar vaga (FR-52); reativar também é
+	// barrado com a assinatura suspensa (FR-54). Suspender não passa por aqui.
+	switch {
+	case original.Status == domain.StatusSuspended && m.Status == domain.StatusActive:
+		err = s.checkSeats(ctx, schoolID, billingapi.SeatEntryReactivate, &original, m)
+	case m.Role != original.Role:
+		err = s.checkSeats(ctx, schoolID, billingapi.SeatEntryRoleChange, &original, m)
+	}
+	if err != nil {
+		return domain.Membership{}, err
 	}
 	if err := s.repo.SaveMembership(ctx, m, before); err != nil {
 		return domain.Membership{}, err

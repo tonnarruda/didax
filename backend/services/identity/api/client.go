@@ -72,4 +72,8 @@ type IdentityClient interface {
 	GetUsersByIDs(ctx context.Context, userIDs []string) (map[string]User, error)
 	// InviteMember convida alguém para a escola com as regras do backoffice (FR-31).
 	InviteMember(ctx context.Context, req InviteRequest) (Invite, error)
+	// UsedTeacherSeats conta as vagas de professor ocupadas (TEACHER ACTIVE ou
+	// INVITED, SPEC-003 FR-51) por escola. Até MaxBatchIDs escolas; escola sem
+	// professor vem com zero.
+	UsedTeacherSeats(ctx context.Context, schoolIDs []string) (map[string]int, error)
 }

@@ -417,6 +417,77 @@ func (r *Repo) MembershipsOfSchool(ctx context.Context, schoolID string, f Membe
 	return membershipsToDomain(docs), nil
 }
 
+// CountTeacherSeats conta as vagas de professor ocupadas por escola (FR-51):
+// vínculos TEACHER ACTIVE, ou INVITED com convite pendente (não usado, não
+// revogado, não vencido em now). Convite revogado ou vencido libera a vaga sem
+// mexer no vínculo. Escola sem nenhum fica de fora. Uma agregação para o lote
+// (até MaxBatchIDs), por {schoolId, status, role} e, nos convidados,
+// {membershipId}.
+func (r *Repo) CountTeacherSeats(ctx context.Context, schoolIDs []string, now time.Time) (map[string]int, error) {
+	if len(schoolIDs) > MaxBatchIDs {
+		return nil, errs.NewInvalid("schoolIds", errs.ReasonTooLong)
+	}
+	ids := make([]bson.ObjectID, 0, len(schoolIDs))
+	for _, h := range schoolIDs {
+		id, err := oid("schoolId", h)
+		if err != nil {
+			return nil, err
+		}
+		ids = append(ids, id)
+	}
+	out := map[string]int{}
+	if len(ids) == 0 {
+		return out, nil
+	}
+	invitePending := pending(now)
+	invitePending["$expr"] = bson.M{"$eq": bson.A{"$membershipId", "$$mid"}}
+	cur, err := r.memberships.Aggregate(ctx, mongo.Pipeline{
+		{{Key: "$match", Value: bson.M{
+			"schoolId": bson.M{"$in": ids},
+			"status":   bson.M{"$in": bson.A{string(domain.StatusActive), string(domain.StatusInvited)}},
+			"role":     string(reqctx.RoleTeacher),
+		}}},
+		{{Key: "$lookup", Value: bson.M{
+			"from": CollInvites, "let": bson.M{"mid": "$_id"}, "as": "pendingInvites",
+			"pipeline": bson.A{bson.M{"$match": invitePending}, bson.M{"$limit": 1}, bson.M{"$project": bson.M{"_id": 1}}},
+		}}},
+		{{Key: "$match", Value: bson.M{"$or": bson.A{
+			bson.M{"status": string(domain.StatusActive)},
+			bson.M{"pendingInvites.0": bson.M{"$exists": true}},
+		}}}},
+		{{Key: "$group", Value: bson.M{"_id": "$schoolId", "n": bson.M{"$sum": 1}}}},
+	})
+	if err != nil {
+		return nil, mongox.Translate(err)
+	}
+	var rows []struct {
+		ID bson.ObjectID `bson:"_id"`
+		N  int           `bson:"n"`
+	}
+	if err := cur.All(ctx, &rows); err != nil {
+		return nil, mongox.Translate(err)
+	}
+	for _, row := range rows {
+		out[row.ID.Hex()] = row.N
+	}
+	return out, nil
+}
+
+// HasPendingInvite diz se o vínculo tem convite pendente em now (FR-51).
+func (r *Repo) HasPendingInvite(ctx context.Context, membershipID string, now time.Time) (bool, error) {
+	mid, err := oid("membershipId", membershipID)
+	if err != nil {
+		return false, err
+	}
+	filter := pending(now)
+	filter["membershipId"] = mid
+	n, err := r.invites.CountDocuments(ctx, filter, options.Count().SetLimit(1))
+	if err != nil {
+		return false, mongox.Translate(err)
+	}
+	return n > 0, nil
+}
+
 func membershipsToDomain(docs []membershipDoc) []domain.Membership {
 	out := make([]domain.Membership, len(docs))
 	for i, d := range docs {

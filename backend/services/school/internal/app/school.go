@@ -243,3 +243,37 @@ func (s *Service) UpdateCurrentSchool(ctx context.Context, rc reqctx.RequestCont
 func (s *Service) SchoolExists(ctx context.Context, schoolID string) (bool, error) {
 	return s.Repo.SchoolExists(ctx, schoolID)
 }
+
+// SeatsView é o GET /schools/current/seats (FR-55): vagas contratadas, usadas e
+// disponíveis (nunca negativo: reduzir abaixo do ocupado é permitido, FR-53).
+type SeatsView struct {
+	TeacherSeats int
+	Used         int
+	Available    int
+}
+
+// SeatUsage devolve o uso das vagas da escola ativa (SCHOOL_ADMIN, COORDINATOR).
+// Sem assinatura ainda (SchoolCreated pendente), as vagas contratadas são zero.
+func (s *Service) SeatUsage(ctx context.Context, rc reqctx.RequestContext) (SeatsView, error) {
+	schoolID, err := schoolScope(rc, domain.ActionViewSeats)
+	if err != nil {
+		return SeatsView{}, err
+	}
+	var u SeatsView
+	if s.Billing != nil {
+		subs, err := s.Billing.GetSubscriptions(ctx, []string{schoolID})
+		if err != nil {
+			return SeatsView{}, err
+		}
+		u.TeacherSeats = subs[schoolID].TeacherSeats
+	}
+	if s.Seats != nil {
+		used, err := s.Seats.UsedTeacherSeats(ctx, []string{schoolID})
+		if err != nil {
+			return SeatsView{}, err
+		}
+		u.Used = used[schoolID]
+	}
+	u.Available = max(0, u.TeacherSeats-u.Used)
+	return u, nil
+}

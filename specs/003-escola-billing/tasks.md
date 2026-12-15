@@ -154,11 +154,34 @@ Nenhum. D-17, D-19, D-20 (corte suave) e D-21 aceitas em 2026-12-15.
     eventos; o espelho na escola é da T-11. Mutações pegas (6): assinante engolindo erro; PATCH sem mudança
     publicando; PATCH sem publicar; PATCH sem gravar; IA sem assinatura dando erro; IA ignorando status.
 
-- [ ] **T-08 · Vagas no identity.** Portas `SeatPolicy` e `SchoolDirectory` (AR-09); conferência de vagas no
+- [x] **T-08 · Vagas no identity.** Portas `SeatPolicy` e `SchoolDirectory` (AR-09); conferência de vagas no
   convite, na reativação e na troca de papel (FR-52); bloqueio por suspensão (FR-54); escola existente nas rotas do
   backoffice (fecha FR-33); `GET /schools/current/seats` (FR-55).
   - **Refs:** AR-09, FR-51..FR-55, D-22
   - **Verificação:** integração cobrindo AC-52, AC-53 e AC-55
+  - **Resultado (2026-12-15):** integração com `-race` verde (identity `app` 79,9%, `store` 83,5%; billing `app`
+    92,7%; school `app` 90,5%); suíte completa, `make lint` e IDE verdes. Identity: portas `SeatPolicy` e
+    `SchoolDirectory` com `SetPorts` (no `Service` e no `Module`, AR-09); conferência de vagas e assinatura no convite
+    (antes de qualquer escrita no vínculo), na reativação e na troca de papel; suspender não consulta o billing;
+    escola existente nas operações do backoffice (convite, membros, convites, revogação, alteração: fecha a FR-33 da
+    SPEC-002); `IdentityClient.UsedTeacherSeats` e `CountTeacherSeats` numa agregação para o lote. **Correção de
+    regra durante a task:** revogar ou deixar vencer um convite não muda o vínculo (continua `INVITED`), então contar
+    todo `INVITED` prenderia a vaga para sempre e quebraria o AC-52; a FR-51 passou a dizer explicitamente "INVITED
+    com convite pendente" (já dizia "convite pendente" entre parênteses), e reconvidar só não pede vaga nova se o
+    convite atual ainda está pendente. Billing: `SeatEntry` e `CheckSeatEntry` no `BillingClient`; escola sem
+    assinatura ainda conta como `ACTIVE` com zero vagas (admin e coordenador entram, professor espera). School:
+    `SeatUsage` (FR-55, disponível nunca negativo). **D-28 registrada:** corrida na última vaga aceita (sem contador
+    atômico). AC-52 (2 vagas: 201, 201, 402; revogar libera; reativar com vagas cheias 402 sem mudar o vínculo; 3
+    vagas reativa), AC-53 (suspensa: convidar coordenador 402; troca de papel só pelas vagas; billing fora → recusa)
+    e AC-55 (backoffice em escola inexistente → 404 nas 5 operações; sem a porta não confere) cobertos com a regra
+    do billing simulada no identity; a regra real é testada no billing, e a integração dos módulos é da T-13.
+    Mutações pegas (9): `INVITED` sem convite contando (store e app); reconvite pedindo vaga; convite, reativação e
+    troca de papel sem conferir; conferência depois de gravar; backoffice sem conferir escola; escola sem
+    assinatura liberando professor. **Defeito anterior corrigido (SPEC-002):** `TestIntegrationAcceptConcurrent`
+    falhava em 13 de 40 rodadas no commit anterior: um aceite concorrente que lia o convite antes de o vencedor
+    usá-lo, e o usuário depois de a senha ser gravada, recebia 403 "entre com a sua conta" em vez de 404 "convite
+    usado". Nunca houve aceite duplo; só a resposta variava. Agora o 403 só sai se o convite ainda vale; 100 de 100
+    rodadas verdes.
 
 ## Fase 4 — HTTP e composição
 

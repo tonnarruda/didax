@@ -27,6 +27,22 @@ type TeacherSeats struct {
 	Status string
 }
 
+// Operações conferidas por CheckSeatEntry (FR-52, FR-54).
+const (
+	SeatEntryInvite     = "INVITE"      // convite de qualquer papel
+	SeatEntryReactivate = "REACTIVATE"  // reativação de vínculo suspenso
+	SeatEntryRoleChange = "ROLE_CHANGE" // troca de papel de vínculo existente
+)
+
+// SeatEntry é o pedido de entrada que o identity faz ao convidar, reativar ou
+// trocar papel. Quem conta as vagas ocupadas é o identity (FR-51).
+type SeatEntry struct {
+	Kind        string // SeatEntryInvite, SeatEntryReactivate ou SeatEntryRoleChange
+	AsTeacher   bool   // o vínculo resultante ocupa vaga de professor
+	OccupiesNow bool   // o vínculo já ocupa vaga antes da operação
+	UsedSeats   int    // vagas ocupadas na escola agora
+}
+
 // BillingClient é o que outros serviços podem pedir ao billing (SPEC-003 FR-50).
 //
 // Erros seguem shared/errs: escola sem assinatura é errs.NotFound em
@@ -38,4 +54,8 @@ type BillingClient interface {
 	// CanConsumeAi diz se a escola pode usar a IA: assinatura ACTIVE. Sem
 	// assinatura → false. A SPEC-004 acrescenta os créditos.
 	CanConsumeAi(ctx context.Context, schoolID string) (bool, error)
+	// CheckSeatEntry aplica a FR-52 e a FR-54: errs.PaymentRequired quando a
+	// assinatura está suspensa ou cancelada (convite e reativação) ou quando a
+	// entrada passaria das vagas contratadas.
+	CheckSeatEntry(ctx context.Context, schoolID string, e SeatEntry) error
 }

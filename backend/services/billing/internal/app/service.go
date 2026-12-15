@@ -5,6 +5,7 @@ package app
 
 import (
 	"context"
+	"fmt"
 	"log/slog"
 
 	"github.com/tonnarruda/didax/backend/services/billing/api"
@@ -137,4 +138,31 @@ func (s *Service) CanConsumeAi(ctx context.Context, schoolID string) (bool, erro
 		return false, err
 	}
 	return domain.CanConsumeAi(sub.Status), nil
+}
+
+var seatEntries = map[string]domain.SeatEntry{
+	api.SeatEntryInvite:     domain.EntryInvite,
+	api.SeatEntryReactivate: domain.EntryReactivate,
+	api.SeatEntryRoleChange: domain.EntryRoleChange,
+}
+
+// CheckSeatEntry aplica a FR-52 e a FR-54 com a assinatura atual. Escola sem
+// assinatura (o SchoolCreated ainda pendente no outbox) conta como ACTIVE com
+// zero vagas: admin e coordenador entram, professor espera a assinatura.
+func (s *Service) CheckSeatEntry(ctx context.Context, schoolID string, e api.SeatEntry) error {
+	kind, ok := seatEntries[e.Kind]
+	if !ok {
+		return errs.Wrap(errs.Internal, "", fmt.Errorf("billing: SeatEntry.Kind desconhecido %q", e.Kind))
+	}
+	status, total := api.StatusActive, 0
+	sub, err := s.repo.BySchool(ctx, schoolID)
+	switch {
+	case err == nil:
+		status, total = sub.Status, sub.TeacherSeats
+	case !errs.Is(err, errs.NotFound):
+		return err
+	}
+	return domain.CheckSeatEntry(status, total, domain.SeatRequest{
+		Entry: kind, AsTeacher: e.AsTeacher, OccupiesNow: e.OccupiesNow, UsedSeats: e.UsedSeats,
+	})
 }

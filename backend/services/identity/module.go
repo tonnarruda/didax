@@ -83,6 +83,13 @@ func (m *Module) EnsurePlatformAdmin(ctx context.Context, email, name, password 
 	return m.svc.EnsurePlatformAdmin(ctx, app.PlatformAdminInput{Email: email, Name: name, Password: password, ResetPassword: resetPassword})
 }
 
+// SetPorts liga as portas de vagas (billing) e de escola existente (school)
+// depois que todos os módulos existem (SPEC-003 AR-09, D-22). O cmd/api passa o
+// BillingClient e o SchoolClient.
+func (m *Module) SetPorts(seats app.SeatPolicy, schools app.SchoolDirectory) {
+	m.svc.SetPorts(seats, schools)
+}
+
 // Client devolve o IdentityClient para outros serviços (RF-ID-05).
 func (m *Module) Client() api.IdentityClient { return m.client }
 

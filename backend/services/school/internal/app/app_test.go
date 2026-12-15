@@ -788,3 +788,27 @@ func TestIntegrationNF08FixedCalls(t *testing.T) {
 		t.Fatalf("ordem/nomes: %v", names[:3])
 	}
 }
+
+// FR-55: vagas da escola ativa; professor não vê.
+func TestIntegrationSeatUsage(t *testing.T) {
+	e := newEnv(t)
+	ctx := context.Background()
+	f := e.school(t, "Escola A")
+	e.billing.subs[f.id] = billingapi.Subscription{SchoolID: f.id, TeacherSeats: 3}
+	e.seats.used[f.id] = 5 // reduziu abaixo do ocupado (FR-53)
+	for _, rc := range []reqctx.RequestContext{f.admin, f.coord} {
+		if got, err := e.svc.SeatUsage(ctx, rc); err != nil || got != (SeatsView{TeacherSeats: 3, Used: 5, Available: 0}) {
+			t.Fatalf("%s: %+v %v", rc.Role, got, err)
+		}
+	}
+	e.seats.used[f.id] = 1
+	if got, _ := e.svc.SeatUsage(ctx, f.admin); got.Available != 2 {
+		t.Fatalf("= %+v", got)
+	}
+	_, err := e.svc.SeatUsage(ctx, f.teacher)
+	wantKind(t, err, errs.Forbidden)
+	e.svc.Billing, e.svc.Seats = nil, nil
+	if got, err := e.svc.SeatUsage(ctx, f.admin); err != nil || got != (SeatsView{}) {
+		t.Fatal(got, err)
+	}
+}

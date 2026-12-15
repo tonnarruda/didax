@@ -283,3 +283,39 @@ func TestIntegrationBillingClient(t *testing.T) {
 		}
 	}
 }
+
+// FR-52, FR-54: CheckSeatEntry com a assinatura atual; sem assinatura = ACTIVE com zero vagas.
+func TestIntegrationCheckSeatEntry(t *testing.T) {
+	e := newEnv(t)
+	ctx := context.Background()
+	school, none := newID(), newID()
+	_ = e.svc.HandleSchoolCreated(ctx, events.Envelope[schoolapi.SchoolCreated]{Payload: schoolapi.SchoolCreated{SchoolID: school, TeacherSeats: 2}})
+	teacher := func(used int) api.SeatEntry {
+		return api.SeatEntry{Kind: api.SeatEntryInvite, AsTeacher: true, UsedSeats: used}
+	}
+	if err := e.svc.CheckSeatEntry(ctx, school, teacher(1)); err != nil {
+		t.Fatal(err)
+	}
+	if err := e.svc.CheckSeatEntry(ctx, school, teacher(2)); !errs.Is(err, errs.PaymentRequired) {
+		t.Fatal(err)
+	}
+	// Escola cujo SchoolCreated ainda não chegou: coordenador entra, professor não.
+	if err := e.svc.CheckSeatEntry(ctx, none, api.SeatEntry{Kind: api.SeatEntryInvite}); err != nil {
+		t.Fatal(err)
+	}
+	if err := e.svc.CheckSeatEntry(ctx, none, teacher(0)); !errs.Is(err, errs.PaymentRequired) {
+		t.Fatal(err)
+	}
+	ptr := func(s string) *string { return &s }
+	_, _ = e.svc.UpdateSubscription(ctx, "ops", school, domain.SubscriptionChange{Status: ptr(api.StatusSuspended)})
+	err := e.svc.CheckSeatEntry(ctx, school, api.SeatEntry{Kind: api.SeatEntryReactivate})
+	if pe, ok := errs.As(err); !ok || pe.Kind != errs.PaymentRequired || pe.Message != domain.MsgBlocked {
+		t.Fatal(err)
+	}
+	if err := e.svc.CheckSeatEntry(ctx, school, api.SeatEntry{Kind: "OUTRO"}); !errs.Is(err, errs.Internal) {
+		t.Fatalf("tipo desconhecido: %v", err)
+	}
+	if err := e.svc.CheckSeatEntry(ctx, "x", api.SeatEntry{Kind: api.SeatEntryInvite}); err != nil {
+		t.Fatalf("ID mal formado conta como sem assinatura: %v", err)
+	}
+}

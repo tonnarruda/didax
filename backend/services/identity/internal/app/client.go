@@ -60,3 +60,17 @@ func (c *Client) InviteMember(ctx context.Context, req api.InviteRequest) (api.I
 	}
 	return api.Invite{InviteID: r.InviteID, Link: r.Link, ExpiresAt: r.ExpiresAt, UserID: r.User.ID, Username: r.User.Username}, nil
 }
+
+// UsedTeacherSeats implementa api.IdentityClient (SPEC-003 FR-51): TEACHER
+// ACTIVE ou INVITED com convite pendente.
+func (c *Client) UsedTeacherSeats(ctx context.Context, schoolIDs []string) (map[string]int, error) {
+	counts, err := c.svc.repo.CountTeacherSeats(ctx, schoolIDs, c.svc.clock.Now())
+	if err != nil {
+		return nil, err
+	}
+	out := make(map[string]int, len(schoolIDs))
+	for _, id := range schoolIDs {
+		out[id] = counts[id]
+	}
+	return out, nil
+}
