@@ -1,0 +1,91 @@
+# Tasks — SPEC-005 App da escola e backoffice
+
+Spec: [spec.md](spec.md). D-37..D-44 aceitas em 2026-12-15 (D-37: reescrever seguindo a paleta). A D-45
+(saldo do professor) está pendente e só bloqueia as T-08 e T-10.
+
+Fluxo de cada task (o mesmo das specs anteriores, adaptado ao front): implementar → `npm test` e `npm run lint` →
+abrir cada tela com o app rodando contra `make run-jwt-mock` (API local, mock da Anthropic) → screenshots em 375, 768 e
+1440 px comparados com a vitrine (T-01) e com as telas já entregues → registrar o Resultado aqui → pedir para commitar.
+
+Ordem: T-01 → T-02 → T-03 → (T-04, T-05) → T-06 → T-07 → T-08 → T-09 → T-10 → T-11 → T-12 → T-13.
+
+---
+
+## Bloqueios
+
+- D-45 (saldo do professor) pendente: pode exigir uma SPEC-008 de backend antes da T-08 e da T-10.
+
+## Fase 1 — Base
+
+- [ ] **T-01 · Projeto e design system.** Vite + React 18 em `frontend/`, dois builds (escola e backoffice), proxy
+  `/api` para a API local, ESLint e `node --test` como na `main`. Da `main` só vem a paleta de cores do `tokens.css`.
+  Escritos do zero: os demais tokens (fonte, pesos, escala de tipografia, raios, sombras, espaçamento em múltiplos de
+  4 px, medidas do layout; ponto de partida na escala do skill de design), `global.css` (base sobre os tokens) e os componentes
+  base (botão, campo, seleção, modal com foco preso e Esc, aviso, selo de status, chip, menu, abas, carregando,
+  vazio, erro, confirmação, paginação por "carregar mais"), ícones em SVG próprio. Vitrine local (`/_ui`, só em
+  desenvolvimento) com cada componente em todos os estados.
+  - **Refs:** AR-13, AR-14, AR-16, AR-17, NF-15, NF-16, D-37, D-38, D-42
+  - **Verificação:** `npm run build` e `npm run build:backoffice`; `npm test`, `npm run lint`; vitrine em 375, 768 e
+    1440 px, só teclado, contraste AA dos pares de cor usados; nenhum hex fora de `tokens.css`
+
+- [ ] **T-02 · Cliente da API e sessão.** `api/client.js` (base relativa, `Authorization`, `X-School-Id`, `ApiError`,
+  refresh único em 401 com repetição), `api/auth.js`, hook de sessão, escola ativa, `lib/errors.js` com a tradução
+  da BR-57.
+  - **Refs:** AR-15, BR-54, BR-55, BR-57, D-40, D-41
+  - **Verificação:** `lib` com testes do refresh (um só para chamadas simultâneas), da escolha da escola e da tabela de
+    erros; manual: recarregar logado, token vencido
+
+- [ ] **T-03 · Entrada.** Login, aceitar convite, escolher escola, trocar senha, sair (app e backoffice).
+  - **Refs:** FR-77, FR-78, FR-79, FR-93, AC-82, AC-83
+  - **Verificação:** manual com convites reais emitidos pela API local; estados de convite usado, revogado e vencido
+
+## Fase 2 — App da escola
+
+- [ ] **T-04 · Moldura e início.** Moldura (menu lateral, barra superior, troca de escola), escrita do zero; menu pelo papel; saldo de IA na moldura;
+  tela inicial reduzida.
+  - **Refs:** FR-80, FR-81, BR-56, NF-14, D-39, D-44
+  - **Verificação:** os três papéis em 375, 768 e 1440 px
+
+- [ ] **T-05 · Escola, anos letivos e equipe.** Dados da escola, anos letivos, membros, convites e vagas.
+  - **Refs:** FR-84, FR-85, FR-86, AC-84
+  - **Verificação:** manual por papel; 402 de vagas e de assinatura suspensa
+
+- [ ] **T-06 · Turmas.** Lista, detalhe, criar, editar, arquivar, disciplinas e professores.
+  - **Refs:** FR-82, FR-83
+  - **Verificação:** professor vê só as suas; 422 de matriz e de professor marcando os campos; 409 de turma repetida
+
+- [ ] **T-07 · Planos: lista, editor e plano à mão.** Lista com filtros e cursor; editor do plano de aula e do anual;
+  salvar com versão; apagar; plano à mão.
+  - **Refs:** FR-87, FR-89, BR-57, AC-86
+  - **Verificação:** duas abas (409 sem perder texto); autor × leitor × admin
+
+- [ ] **T-08 · Gerar com IA.** Assistente completo (aula e anual, livro e referência, habilidades BNCC), custo antes,
+  esclarecimento, geração com progresso por stream, `Idempotency-Key`.
+  - **Refs:** FR-88, BR-58, BR-59, BR-60, AC-81, AC-85, AC-87, AC-88
+  - **Verificação:** `lib` com o leitor do stream (eventos cortados no meio do pacote) e a chave por intenção; manual
+    com os marcadores do mock (`[mock:lento]`, `[mock:503]`, `[mock:invalido]`); o log do mock prova que nada saiu
+
+- [ ] **T-09 · Ações de IA e adaptações.** Menu por seção, instrução, resumo; adaptações e lista.
+  - **Refs:** FR-90, FR-91
+  - **Verificação:** anual só com reescrita; adaptação existente abre sem custo
+
+- [ ] **T-10 · Créditos.** Tela de créditos (admin e coord) e estados de saldo baixo e zerado.
+  - **Refs:** FR-92, BR-58
+  - **Verificação:** extrato bate com as ações feitas nas T-08 e T-09
+
+## Fase 3 — Backoffice
+
+- [ ] **T-11 · Escolas e nova escola.** Lista, busca, filtros; cadastro com links de convite e convites que falharam.
+  - **Refs:** FR-94, FR-95, AC-89
+  - **Verificação:** manual; CNPJ inválido e repetido
+
+- [ ] **T-12 · Escola no backoffice.** Assinatura, equipe e IA (carteira, extrato, custo em US$, extras); catálogo
+  em leitura.
+  - **Refs:** FR-96, FR-97, FR-98, FR-99, D-43, AC-89
+  - **Verificação:** suspender a assinatura e ver o efeito no app da escola (IA e convites bloqueados)
+
+## Fase 4 — Fechamento
+
+- [ ] **T-13 · Revisão de tela e rastreabilidade.** Passada de AC-90, AC-91 e AC-92 em todas as telas; `traceability.md`.
+  - **Refs:** todos
+  - **Verificação:** `make check-traceability`; screenshots das três larguras por tela

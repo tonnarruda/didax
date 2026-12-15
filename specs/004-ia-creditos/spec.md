@@ -10,7 +10,7 @@
   (novo; pasta já reservada no `archtest` com o prefixo `ai_`), mudanças em `school` e `billing` (cota negociada),
   `backend/cmd/api/compose`, `backend/cmd/mock-anthropic` (novo), `specs/contracts/events.md`
 - **Fora de escopo:** bloco B, ciclo de vida do plano (versões, lixeira, arquivar, favoritos, duplicar, compartilhar,
-  revisão pela coordenação, exportar, busca com filtros), que vai para a **SPEC-006**; bloco C, sequência de aulas,
+  revisão pela coordenação, exportar, busca com filtros), que vai para a **SPEC-007**; bloco C, sequência de aulas,
   "completar" e agenda (depende de calendário escolar, que o PRD v3 não tem); bloco D, encaminhamento para slides e
   avaliações (módulos que não existem); atividades e correções do RF-AI-02; cota por professor; frontend (SPEC-005)
 - **Status:** Implementada em 2026-12-15 (T-01..T-15). Rastreabilidade em [traceability.md](traceability.md); correções
@@ -184,7 +184,7 @@ methodology}], assessment[]}]`, com `objectives`, `competencies`, `resources` e 
 | **FR-72** | Plano anual aceita só as ações de reescrita, com `section` forçada a `all`, pelo prompt `plano-anual-revisar`. Ação de inserção em plano anual → 422. |
 | **FR-73** | `POST /api/v1/ai/lesson-plans/{id}/adaptations` `{action}` com `adapt_asd` (TEA), `adapt_adhd` (TDAH) ou `adapt_low_literacy` (baixa alfabetização), só em plano de aula **original** (adaptação não se adapta de novo, como na `main`): cria um **plano novo** ligado ao original (`origin: ADAPTATION`, `sourcePlanId`, `adaptation`), título "… (TEA)", "… (TDAH)", "… (baixa alfabetização)" (rótulos da `main`). Uma adaptação por autor, ação e plano de origem: se já existe → **200** com ela e sem cobrar; senão **201**, custo `ADAPT`. `GET …/{id}/adaptations` lista as adaptações do plano. |
 
-### 6.5 Plano gravado (simples; o ciclo de vida é da SPEC-006)
+### 6.5 Plano gravado (simples; o ciclo de vida é da SPEC-007)
 
 | ID | Requisito |
 |---|---|
@@ -249,7 +249,7 @@ methodology}], assessment[]}]`, com `objectives`, `competencies`, `resources` e 
 | Custo real | `ai_call_log` em micro-dólar | `ai_calls`, igual (D-34) |
 | Assistente, livro, anual, esclarecer, SSE, 15 ações, 3 adaptações | Sim | Igual (D-33), com `clarifications` como campo próprio e anual sem datas |
 | Turma no plano | `class_ids` livres, disciplina e série em texto | Turma, disciplina e série do sistema novo, conferidas pelo `SchoolClient` |
-| Versões, lixeira, arquivar, favoritos, duplicar, compartilhar, revisão, exportar | Sim | SPEC-006 |
+| Versões, lixeira, arquivar, favoritos, duplicar, compartilhar, revisão, exportar | Sim | SPEC-007 |
 | Sequência, "completar", agenda e registro de aula | Sim (com calendário escolar) | Fora: sem calendário escolar no PRD v3 |
 | Encaminhar para slides e avaliações | Sim | Fora: módulos não existem |
 | Mock | Só letramento | Novo, cobre as 5 ações desta spec |
@@ -262,7 +262,7 @@ methodology}], assessment[]}]`, com `objectives`, `competencies`, `resources` e 
 | **D-30** | Cota mensal **negociada por escola**, sem acumular; extras do backoffice acumulam; sem modo "sombra". O número (`aiMonthlyCredits`) mora na assinatura, ao lado das vagas, e chega à carteira pelos eventos. | Ton: "os créditos vão depender da negociação". É termo do contrato, como as vagas. | Aceita 2026-12-15 |
 | **D-31** | `CanConsumeAi` só com `ACTIVE`. | Decisão do Ton; fecha a lacuna 3 da SPEC-003. | Aceita 2026-12-15 |
 | **D-32** | Modelos da `main`: `claude-sonnet-5` para gerar (aula e anual), `claude-haiku-5-5` para esclarecer e para as ações; `AI_MODEL` padrão `claude-sonnet-5`. | Decisão do Ton: mantém a conta da `main`. | Aceita 2026-12-15 |
-| **D-33** | SPEC-004 = créditos + bloco A igual à `main`; bloco B na SPEC-006; blocos C e D fora. | Decisão do Ton depois do inventário da `main`. | Aceita 2026-12-15 |
+| **D-33** | SPEC-004 = créditos + bloco A igual à `main`; bloco B na SPEC-007 (era SPEC-006, renumerada em 2026-12-15: a 006 é o e2e de navegador); blocos C e D fora. | Decisão do Ton depois do inventário da `main`. | Aceita 2026-12-15 |
 | **D-34** | Ledger só de créditos; custo real em `ai_calls`, inclusive de falhas. | Extrato da escola × custo da operação; conciliação com o saldo da Anthropic. | Adotada |
 | **D-35** | Reserva dentro do documento da carteira + varredor, sem transação. | Mesma solução do outbox (D-17). | Adotada |
 | **D-36** | Rotas em `/api/v1/ai/lesson-plans` (`POST` = plano à mão, `POST /generate` = IA), como a `main`, e não `POST /ai/lesson-plans` = gerar, como no PRD §6. | O plano à mão (FR-74) e o gerado precisam de rotas distintas. | Adotada |

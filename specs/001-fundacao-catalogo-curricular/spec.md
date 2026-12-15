@@ -20,7 +20,7 @@ Ele não depende de nenhum outro serviço. A fundação (`shared`, `gateway`, te
 pré-requisito de todos os serviços e só se prova útil com pelo menos um serviço real em cima.
 
 Ordem prevista das próximas specs: SPEC-002 identity + autenticação real no gateway; SPEC-003 school +
-billing + evento `SchoolCreated`; SPEC-004 pedagogical-ai; SPEC-005 frontend/backoffice; SPEC-006 e2e.
+billing + evento `SchoolCreated`; SPEC-004 pedagogical-ai; SPEC-005 frontend/backoffice; SPEC-006 e2e; SPEC-007 ciclo de vida do plano de aula (bloco B da SPEC-004).
 
 ---
 

@@ -397,8 +397,8 @@ Nenhum. D-29..D-33 aceitas em 2026-12-15.
 
 ## Pendências para depois da SPEC-004
 
-- **Numeração:** a SPEC-001 reserva a SPEC-006 para o e2e e a SPEC-004 (D-33) a dá ao bloco B (ciclo de vida do
-  plano). Uma das duas precisa ser renumerada antes de abrir a próxima spec.
+- ~~**Numeração:** a SPEC-001 reserva a SPEC-006 para o e2e e a SPEC-004 (D-33) a dá ao bloco B.~~ Resolvida em
+  2026-12-15: SPEC-005 frontend e backoffice, SPEC-006 e2e de navegador, SPEC-007 ciclo de vida do plano (bloco B).
 - **Chamada real autorizada:** o progresso por campo e as guardas foram provados contra o mock; o tempo real do
   stream (inclusive o pensamento antes da ferramenta) só se confirma com uma rodada curta na API real, que depende
   da autorização do Ton (NF-11).
