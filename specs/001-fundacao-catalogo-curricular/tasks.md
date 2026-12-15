@@ -86,11 +86,20 @@ Ordem: T-00 → T-01 → (T-02, T-04, T-05, T-06 em paralelo) → T-03 → T-07.
 
 ## Fase 3 — Gateway
 
-- [ ] **T-07 · Roteador e middlewares.** `gateway.New(cfg, auth Authenticator, modules ...Module) http.Handler`;
-  middlewares na ordem: request id → recuperação de pânico → log → autenticação (exceto healthz) →
+- [x] **T-07 · Roteador e middlewares.** `gateway.New(cfg, auth Authenticator, modules ...Module) http.Handler`;
+  middlewares na ordem: request id → log → recuperação de pânico → autenticação (exceto healthz) →
   exigência de platform admin em `/api/v1/backoffice/**`. `GET /api/v1/healthz`.
   - **Refs:** RF-GW-01 (parcial), BR-04, BR-11..BR-13, AC-10, AC-12
   - **Verificação:** `go test ./gateway/...` com `httptest`
+  - **Resultado (2026-12-15):** `go test -race` verde, cobertura 97,7%; `archtest` e `make lint` verdes. Mutações
+    pegas pelos testes: checagem de admin desligada (`TestBackofficeRequiresPlatformAdmin`), autenticação desligada
+    (4 testes, entre eles AC-10), request id do cliente aceito sem validação (`TestRequestID`). Desvios e extras:
+    o log de acesso fica **por fora** da recuperação de pânico (na ordem original o pânico não aparecia no log com
+    status 500); rota inexistente → 404 e método errado → 405 com `Allow`, ambos no envelope (o `ServeMux` devolve
+    texto puro); `Router` só aceita `MÉTODO /api/v1/...` e expõe `Routes()` para o AC-15; request id do cliente só é
+    aceito com até 64 caracteres `[A-Za-z0-9._-]`; sem autenticação, rota inexistente dá 401 (não revela rotas) e
+    rota inexistente sob `/backoffice` dá 403 para não admin. AC-10 foi testado com um autenticador de teste; com o
+    `DevHeaderAuthenticator` real, na T-08.
 
 - [ ] **T-08 · `DevHeaderAuthenticator` e guarda de boot.** Leitura dos cabeçalhos X-Dev-*, validação de `ENV`×`AUTH_MODE` em `config`.
   - **Refs:** BR-09, BR-10, AC-11
