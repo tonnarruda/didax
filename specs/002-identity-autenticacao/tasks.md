@@ -66,11 +66,20 @@ Nenhum. D-09..D-16 aceitas e perguntas da §11 respondidas em 2026-12-15.
     de vínculo de admin (hoje uma cobre a outra). A checagem ficou (está no FR-26 e protege se as regras mudarem) e o
     teste passou a conferir qual regra recusou; refeita, a mutação é pega.
 
-- [ ] **T-04 · Tokens.** `internal/token`: assinar e verificar JWT EdDSA (BR-31), tolerância de 30 s, recusa de
+- [x] **T-04 · Tokens.** `internal/token`: assinar e verificar JWT EdDSA (BR-31), tolerância de 30 s, recusa de
   qualquer `alg` que não seja `EdDSA`; gerar token opaco e o SHA-256 (BR-32); hash e comparação bcrypt com custo
   configurável e comparação fictícia para usuário inexistente (FR-12).
   - **Refs:** BR-31, BR-32, FR-09, FR-12, D-14, AC-24, AC-40
   - **Verificação:** `go test -cover ./services/identity/internal/token/...` ≥ 80%, cobrindo AC-24 e AC-40
+  - **Resultado (2026-12-15):** `go test -race` verde, cobertura 95,9%; `archtest` e `make lint` verdes. `jwt.go`: o
+    verificador só aceita o cabeçalho exato `{"alg":"EdDSA","typ":"JWT"}` (barra `none`, `HS256`, `crit`, `kid`,
+    reordenação), base64url estrito sem padding, assinatura de 64 bytes, claims conhecidos (desconhecido → recusa),
+    `aud` como texto (lista → recusa), `exp` depois do `iat`, tolerância de 30 s; toda recusa tem a mesma mensagem.
+    `secret.go`: tokens opacos de 256 bits em base64url (43 caracteres), só o SHA-256 no banco; bcrypt com o custo da
+    configuração; usuário sem senha passa pela comparação fictícia, que usa o mesmo custo (FR-12, AC-21). AC-24 e
+    AC-40 cobertos montando tokens à mão (HS256 com a chave pública, assinatura de outra chave, `sub` e `adm` trocados
+    mantendo a assinatura). `golang.org/x/crypto` virou dependência direta (já vinha do driver, v0.55). Mutações
+    pegas: cabeçalho não conferido; assinatura não conferida; `aud` não conferido; tolerância de 1 h.
 
 ## Fase 3 — Persistência e casos de uso
 
