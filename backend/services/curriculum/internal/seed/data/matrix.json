@@ -1,0 +1,56 @@
+{
+  "_comment": "Matriz curricular padrão (SPEC-001 D-05). Cada grupo vale para todas as séries listadas. weeklyLessonsDefault são valores provisórios, a validar com quem cuida do conteúdo. EI não se organiza em aulas semanais: 0.",
+  "groups": [
+    {
+      "gradeLevelCodes": ["EI_BER", "EI_MAT1", "EI_MAT2", "EI_INF4", "EI_INF5"],
+      "subjects": [
+        {"code": "EI", "isMandatory": true, "weeklyLessonsDefault": 0}
+      ]
+    },
+    {
+      "gradeLevelCodes": ["EF1_01", "EF1_02", "EF1_03", "EF1_04", "EF1_05"],
+      "subjects": [
+        {"code": "POR", "isMandatory": true,  "weeklyLessonsDefault": 6},
+        {"code": "MAT", "isMandatory": true,  "weeklyLessonsDefault": 5},
+        {"code": "CIE", "isMandatory": true,  "weeklyLessonsDefault": 2},
+        {"code": "HIS", "isMandatory": true,  "weeklyLessonsDefault": 2},
+        {"code": "GEO", "isMandatory": true,  "weeklyLessonsDefault": 2},
+        {"code": "ART", "isMandatory": true,  "weeklyLessonsDefault": 1},
+        {"code": "EDF", "isMandatory": true,  "weeklyLessonsDefault": 2},
+        {"code": "ING", "isMandatory": false, "weeklyLessonsDefault": 1},
+        {"code": "ER",  "isMandatory": false, "weeklyLessonsDefault": 1}
+      ]
+    },
+    {
+      "gradeLevelCodes": ["EF2_06", "EF2_07", "EF2_08", "EF2_09"],
+      "subjects": [
+        {"code": "POR", "isMandatory": true,  "weeklyLessonsDefault": 5},
+        {"code": "MAT", "isMandatory": true,  "weeklyLessonsDefault": 5},
+        {"code": "CIE", "isMandatory": true,  "weeklyLessonsDefault": 3},
+        {"code": "HIS", "isMandatory": true,  "weeklyLessonsDefault": 2},
+        {"code": "GEO", "isMandatory": true,  "weeklyLessonsDefault": 2},
+        {"code": "ING", "isMandatory": true,  "weeklyLessonsDefault": 2},
+        {"code": "ART", "isMandatory": true,  "weeklyLessonsDefault": 1},
+        {"code": "EDF", "isMandatory": true,  "weeklyLessonsDefault": 2},
+        {"code": "ER",  "isMandatory": false, "weeklyLessonsDefault": 1}
+      ]
+    },
+    {
+      "gradeLevelCodes": ["EM_01", "EM_02", "EM_03"],
+      "subjects": [
+        {"code": "POR", "isMandatory": true, "weeklyLessonsDefault": 4},
+        {"code": "MAT", "isMandatory": true, "weeklyLessonsDefault": 4},
+        {"code": "BIO", "isMandatory": true, "weeklyLessonsDefault": 2},
+        {"code": "FIS", "isMandatory": true, "weeklyLessonsDefault": 2},
+        {"code": "QUI", "isMandatory": true, "weeklyLessonsDefault": 2},
+        {"code": "HIS", "isMandatory": true, "weeklyLessonsDefault": 2},
+        {"code": "GEO", "isMandatory": true, "weeklyLessonsDefault": 2},
+        {"code": "FIL", "isMandatory": true, "weeklyLessonsDefault": 1},
+        {"code": "SOC", "isMandatory": true, "weeklyLessonsDefault": 1},
+        {"code": "ING", "isMandatory": true, "weeklyLessonsDefault": 2},
+        {"code": "ART", "isMandatory": true, "weeklyLessonsDefault": 1},
+        {"code": "EDF", "isMandatory": true, "weeklyLessonsDefault": 2}
+      ]
+    }
+  ]
+}

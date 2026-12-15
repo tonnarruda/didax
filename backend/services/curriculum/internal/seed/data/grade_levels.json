@@ -1,0 +1,19 @@
+[
+  {"code": "EI_BER",  "name": "Berçário",                 "educationStage": "EI",  "sortOrder": 1},
+  {"code": "EI_MAT1", "name": "Maternal I",               "educationStage": "EI",  "sortOrder": 2},
+  {"code": "EI_MAT2", "name": "Maternal II",              "educationStage": "EI",  "sortOrder": 3},
+  {"code": "EI_INF4", "name": "Infantil 4",               "educationStage": "EI",  "sortOrder": 4},
+  {"code": "EI_INF5", "name": "Infantil 5",               "educationStage": "EI",  "sortOrder": 5},
+  {"code": "EF1_01",  "name": "1º ano",                   "educationStage": "EF1", "sortOrder": 6},
+  {"code": "EF1_02",  "name": "2º ano",                   "educationStage": "EF1", "sortOrder": 7},
+  {"code": "EF1_03",  "name": "3º ano",                   "educationStage": "EF1", "sortOrder": 8},
+  {"code": "EF1_04",  "name": "4º ano",                   "educationStage": "EF1", "sortOrder": 9},
+  {"code": "EF1_05",  "name": "5º ano",                   "educationStage": "EF1", "sortOrder": 10},
+  {"code": "EF2_06",  "name": "6º ano",                   "educationStage": "EF2", "sortOrder": 11},
+  {"code": "EF2_07",  "name": "7º ano",                   "educationStage": "EF2", "sortOrder": 12},
+  {"code": "EF2_08",  "name": "8º ano",                   "educationStage": "EF2", "sortOrder": 13},
+  {"code": "EF2_09",  "name": "9º ano",                   "educationStage": "EF2", "sortOrder": 14},
+  {"code": "EM_01",   "name": "1ª série do Ensino Médio", "educationStage": "EM",  "sortOrder": 15},
+  {"code": "EM_02",   "name": "2ª série do Ensino Médio", "educationStage": "EM",  "sortOrder": 16},
+  {"code": "EM_03",   "name": "3ª série do Ensino Médio", "educationStage": "EM",  "sortOrder": 17}
+]

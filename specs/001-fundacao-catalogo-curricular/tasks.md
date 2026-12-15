@@ -157,12 +157,23 @@ Ordem: T-00 → T-01 → (T-02, T-04, T-05, T-06 em paralelo) → T-03 → T-07.
     sem `$elemMatch` (casava par cruzado de alvos diferentes); seed com `$set` (sobrescrevia inativação do backoffice);
     disciplina inativa listada na série; consulta BNCC sem hint. Ordem por grupo etário da EI fica no caso de uso (T-12).
 
-- [ ] **T-11 · Dados e seed.** `grade_levels.json`, `subjects.json`, `matrix.json` (D-05), `bncc.json` restaurado com
-  `git show d0d46d2:backend/data/bncc.json`; `seed.Run(ctx)` com log das contagens por collection; flag `-seed-only`.
+- [x] **T-11 · Dados e seed.** `grade_levels.json`, `subjects.json`, `matrix.json` (D-05), `bncc.json` restaurado com
+  `git show d0d46d2:backend/data/bncc.json`; `seed.Run(ctx)` com log das contagens por collection.
   Nome da disciplina `POR` no `subjects.json`: **"Língua Portuguesa"** (decisão de 2026-12-15; o código continua `POR`).
   - **Refs:** DO-02, BR-17..BR-22, AC-01, AC-02, AC-16
-  - **Verificação:** `make test-integration` cobrindo AC-01, AC-02, AC-16; depois
-    `go run ./cmd/api -seed-only` duas vezes e conferir no `mongosh` `db.curr_bncc_skills.countDocuments()` = 1580
+  - **Verificação:** `make test-integration` cobrindo AC-01, AC-02, AC-16. A flag `-seed-only` e a contagem no
+    `mongosh` passaram para a T-14, porque dependem do `cmd/api`.
+  - **Resultado (2026-12-15):** com Mongo, `go test -race` verde, cobertura 92,2%; sem Mongo, os 5 testes de integração
+    aparecem como `SKIP`; suíte completa com Mongo e `make lint` verdes. `bncc.json` idêntico byte a byte ao da `main`.
+    Dados: 17 séries (EI com Berçário, Maternal I/II, Infantil 4/5; EM como "1ª série do Ensino Médio"), 15
+    disciplinas (`ING` continua "Inglês"), matriz com 122 pares em 4 grupos (`ER` opcional em EF1 e EF2; `EI` com 0
+    aulas), 1.580 habilidades, 606 com mais de um alvo, 3.707 alvos. `Load`/`LoadFS` valida **tudo antes de gravar** e
+    reporta todos os problemas, nomeando arquivo e item; `RunFS` permite testar dado inválido de ponta a ponta (nada é
+    gravado). Arquivos próprios são lidos em modo estrito (campo desconhecido é erro); o `bncc.json` em modo tolerante
+    (tem campos que o seed não usa). Testes: AC-01 (3 execuções, 17/15/122/1.580, nada inserido na 2ª e 3ª, datas
+    preservadas), AC-02 (inativação e renomeação do backoffice sobrevivem), AC-16 (`bncc_skills` legada intacta) e os
+    pares que AC-04, AC-05 e AC-19 vão consultar pela API, mais POR no EM com `LP` + `LGG` e EI com 93 objetivos por série
+    (29/32/32 por grupo). Mutações pegas: validação desligada; série de EI sem grupo etário; `ER` obrigatório no EF2.
 
 - [ ] **T-12 · Casos de uso e `CurriculumClient`.** `internal/app` com listagens, upserts e validação; `api/client.go`
   com interface e DTOs; implementação do client em `internal/app` adaptada para os DTOs; `module.go` expondo `Client()`.
@@ -178,6 +189,11 @@ Ordem: T-00 → T-01 → (T-02, T-04, T-05, T-06 em paralelo) → T-03 → T-07.
 - [ ] **T-14 · `cmd/api`.** Config → conexão Mongo → `curriculum.New` → `EnsureIndexes` com prazo → seed (se ligado) →
   gateway → servidor com shutdown gracioso (SIGINT/SIGTERM, 10s).
   - **Refs:** BR-14, BR-15, BR-19, §6, AC-11 (saída do processo com código ≠ 0 e mensagem citando BR-10)
+  - **Trava de banco local (pedida em 2026-12-15):** com `ENV=local`, a API recusa subir se `MONGO_URI` não apontar
+    para `localhost`/`127.0.0.1` na porta `MONGO_LOCAL_PORT` (padrão `27028`). Evita gravar o seed no Mongo da Educbank
+    (porta 27017) ou no Atlas por engano. Teste com URI do Atlas, porta 27017 e `localhost:27028` (aceita).
+  - **Herdado da T-11:** flag `-seed-only` (roda o seed e sai) e conferência manual: `go run ./cmd/api -seed-only` duas
+    vezes e `db.curr_bncc_skills.countDocuments()` = 1580 no `mongosh`.
   - **Verificação:** `make run` e, em outro terminal:
     `curl -s localhost:8090/api/v1/healthz` → `{"status":"ok"}`;
     `curl -s -H 'X-Dev-User-Id: u1' localhost:8090/api/v1/curriculum/grade-levels | jq length` → `17`

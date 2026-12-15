@@ -1,0 +1,17 @@
+[
+  {"code": "POR", "name": "Língua Portuguesa"},
+  {"code": "MAT", "name": "Matemática"},
+  {"code": "CIE", "name": "Ciências"},
+  {"code": "HIS", "name": "História"},
+  {"code": "GEO", "name": "Geografia"},
+  {"code": "ING", "name": "Inglês"},
+  {"code": "ART", "name": "Arte"},
+  {"code": "EDF", "name": "Educação Física"},
+  {"code": "BIO", "name": "Biologia"},
+  {"code": "FIS", "name": "Física"},
+  {"code": "QUI", "name": "Química"},
+  {"code": "FIL", "name": "Filosofia"},
+  {"code": "SOC", "name": "Sociologia"},
+  {"code": "ER",  "name": "Ensino Religioso"},
+  {"code": "EI",  "name": "Educação Infantil"}
+]
