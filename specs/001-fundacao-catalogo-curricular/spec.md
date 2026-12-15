@@ -5,7 +5,7 @@
 - **Escopo:** `backend/shared`, `backend/gateway`, `backend/services/curriculum`, `backend/cmd/api`, `backend/archtest`
 - **Fora de escopo:** identity (login real, JWT), school, billing, pedagogical-ai, frontend, backoffice web, e2e
 - **Stack:** Go 1.25+ (mínimo exigido pelo driver), MongoDB 7, `go.mongodb.org/mongo-driver/v2` v2.11, roteamento com `net/http` (`ServeMux` com padrões de método)
-- **Status:** Aprovada para implementação (decisões D-01, D-02, D-04 e D-05 aceitas em 2026-12-15).
+- **Status:** Aprovada para implementação (D-01, D-02, D-04, D-05 aceitas em 2026-12-15; D-07 revista e D-08 aceita no mesmo dia).
 
 Cada requisito tem um ID estável. Código e testes citam esses IDs no nome do teste ou num comentário
 (`// SPEC-001 BR-07`). A rastreabilidade fica em `traceability.md`, gerado na T-16.
@@ -180,10 +180,10 @@ Esta spec entrega só `DevHeaderAuthenticator`; a SPEC-002 entrega a implementa�
 
 | Collection | Campos | Índices |
 |---|---|---|
-| `curr_grade_levels` | `_id ObjectID, code, name, educationStage (EF1\|EF2\|EM), sortOrder int, isActive bool, createdAt, updatedAt` | `{code:1}` unique; `{isActive:1, sortOrder:1}` |
+| `curr_grade_levels` | `_id ObjectID, code, name, educationStage (EI\|EF1\|EF2\|EM), ageGroup (só EI: 01\|02\|03), sortOrder int, isActive bool, createdAt, updatedAt` | `{code:1}` unique; `{isActive:1, sortOrder:1}` |
 | `curr_subjects` | `_id, code, name, isActive, createdAt, updatedAt` | `{code:1}` unique; `{isActive:1, name:1}` |
 | `curr_grade_subjects` | `_id, gradeLevelId, subjectId, isMandatory bool, weeklyLessonsDefault int, isActive bool, createdAt, updatedAt` | `{gradeLevelId:1, subjectId:1}` unique; `{gradeLevelId:1}` |
-| `curr_bncc_skills` | `_id, code, stage (EF\|EM), bnccComponent, description, targets: [{gradeLevelId, subjectId}], isActive, createdAt, updatedAt` | `{code:1}` unique; `{"targets.gradeLevelId":1, "targets.subjectId":1}` |
+| `curr_bncc_skills` | `_id, code, stage (EI\|EF\|EM), bnccComponent, ageGroup (só EI), description, targets: [{gradeLevelId, subjectId}], isActive, createdAt, updatedAt` | `{code:1}` unique; `{"targets.gradeLevelId":1, "targets.subjectId":1}` |
 
 Diferenças em relação ao PRD §4, com motivo na §9: `isActive` em `curr_grade_subjects` (D-03) e
 `targets[]` no lugar de `gradeLevelId`/`subjectId` escalares em `curr_bncc_skills` (D-01).
@@ -192,8 +192,8 @@ Diferenças em relação ao PRD §4, com motivo na §9: `isActive` em `curr_grad
 
 | ID | Requisito | PRD |
 |---|---|---|
-| **FR-01** | Séries: `code` ∈ {`EF1_01`..`EF1_05`, `EF2_06`..`EF2_09`, `EM_01`..`EM_03`}, `name` não vazio (≤ 80), `educationStage` coerente com o prefixo do código, `sortOrder` ≥ 0. Código fora da lista → 422. | RF-CU-01 |
-| **FR-02** | Disciplinas: `code` ∈ {`MAT`,`POR`,`CIE`,`HIS`,`GEO`,`ING`,`ART`,`EDF`,`BIO`,`FIS`,`QUI`,`FIL`,`SOC`}, `name` não vazio (≤ 80). Código fora da lista → 422. | RF-CU-02 |
+| **FR-01** | Séries: `code` ∈ {`EI_BER`, `EI_MAT1`, `EI_MAT2`, `EI_INF4`, `EI_INF5`, `EF1_01`..`EF1_05`, `EF2_06`..`EF2_09`, `EM_01`..`EM_03`} (17), `name` não vazio (≤ 80), `educationStage` coerente com o prefixo do código, `sortOrder` ≥ 0. Código fora da lista → 422. Nas séries de EI, `ageGroup` sai do código e não é editável: `EI_BER→01`, `EI_MAT1`/`EI_MAT2→02`, `EI_INF4`/`EI_INF5→03` (D-07, D-08). | RF-CU-01 |
+| **FR-02** | Disciplinas: `code` ∈ {`MAT`,`POR`,`CIE`,`HIS`,`GEO`,`ING`,`ART`,`EDF`,`BIO`,`FIS`,`QUI`,`FIL`,`SOC`,`ER`,`EI`} (15), `name` não vazio (≤ 80). Código fora da lista → 422. `ER` = Ensino Religioso; `EI` = Educação Infantil, disciplina única da etapa (D-07, D-08). | RF-CU-02 |
 | **FR-03** | Matriz: par `(série, disciplina)` único; `weeklyLessonsDefault` entre 0 e 20; `isMandatory` booleano. | RF-CU-03 |
 | **FR-04** | Habilidade BNCC: `code` único, `description` não vazia, `targets` com ao menos 1 par válido. | RF-CU-04 |
 | **FR-05** | Nenhuma rota, client ou comando remove documento de `curr_*`. Inativar é `isActive:false`. Não existe rota `DELETE` no catálogo. | RF-CU-05 |
@@ -206,8 +206,8 @@ Diferenças em relação ao PRD §4, com motivo na §9: `isActive` em `curr_grad
 | **BR-17** | Dados embutidos em `internal/seed/data/` via `go:embed`: `grade_levels.json`, `subjects.json`, `matrix.json`, `bncc.json` (este recuperado de `git show d0d46d2:backend/data/bncc.json`). |
 | **BR-18** | O seed só insere o que falta: `updateOne` por `code` (ou par na matriz) com `$setOnInsert` em todos os campos e `upsert:true`. Registro existente não é alterado, para não desfazer inativação feita no backoffice. |
 | **BR-19** | Roda no boot quando `SEED_CURRICULUM=true` (padrão `true`) e também por `go run ./cmd/api -seed-only`. Rodar N vezes deixa as contagens iguais às de 1 vez. |
-| **BR-20** | Mapeamento BNCC → alvos (D-01, D-02): componente EF `LP→POR, MA→MAT, CI→CIE, HI→HIS, GE→GEO, LI→ING, AR→ART, EF→EDF`; anos pelo campo `years` (`15` = 1º ao 5º, `69` = 6º ao 9º etc.). EM (`EM13…`) vale para `EM_01..EM_03`, área `LGG→POR,ING,ART,EDF`, `MAT→MAT`, `CNT→BIO,FIS,QUI`, `CHS→HIS,GEO,FIL,SOC`, `LP→POR`. Alvos são o produto cartesiano anos × disciplinas. |
-| **BR-21** | Ficam fora do seed, sem erro: Educação Infantil (`EI…`, 93) e Ensino Religioso (`ER`, 63). O seed loga quantas ignorou e por quê. Resultado esperado: **1.424** habilidades (1.241 EF + 183 EM). |
+| **BR-20** | Mapeamento BNCC → alvos (D-01, D-02, D-07): componente EF `LP→POR, MA→MAT, CI→CIE, HI→HIS, GE→GEO, LI→ING, AR→ART, EF→EDF, ER→ER`; anos pelo campo `years` (`15` = 1º ao 5º, `69` = 6º ao 9º etc.). EM (`EM13…`) vale para `EM_01..EM_03`, área `LGG→POR,ING,ART,EDF`, `MAT→MAT`, `CNT→BIO,FIS,QUI`, `CHS→HIS,GEO,FIL,SOC`, `LP→POR`. EI (`EI…`) vale para as 5 séries de EI com a disciplina `EI`, e guarda o `ageGroup` do código (`EI03CG01` → `03`). Alvos são o produto cartesiano séries × disciplinas. |
+| **BR-21** | Nenhuma habilidade fica fora: resultado esperado **1.580** (93 EI + 1.304 EF, das quais 63 de ER, + 183 EM), **606** com mais de um alvo, **3.707** alvos ao todo. Dado fora do mapeamento é erro (BR-22), nunca descarte. |
 | **BR-22** | Habilidade cujo alvo aponta para série ou disciplina ausente do seed aborta o seed com erro que nomeia o código BNCC (integridade, não silêncio). |
 
 ### 5.4 API REST
@@ -218,7 +218,7 @@ Todas exigem autenticação (BR-11). Respostas usam `id` (hex do ObjectID) e cam
 |---|---|---|
 | `GET /api/v1/curriculum/grade-levels` | autenticado | Séries ativas por `sortOrder` asc. |
 | `GET /api/v1/curriculum/grade-levels/{gradeLevelId}/subjects` | autenticado | Disciplinas ativas com entrada de matriz ativa para a série, por `name` asc, com `isMandatory` e `weeklyLessonsDefault`. Série inexistente ou inativa → 404. ID mal formado → 422. |
-| `GET /api/v1/curriculum/bncc-skills?gradeLevelId=&subjectId=` | autenticado | `gradeLevelId` obrigatório (ausente → 422); `subjectId` opcional. Habilidades ativas com um alvo que case **o mesmo par** (`$elemMatch`), por `code` asc. Série inexistente → 404. |
+| `GET /api/v1/curriculum/bncc-skills?gradeLevelId=&subjectId=` | autenticado | `gradeLevelId` obrigatório (ausente → 422); `subjectId` opcional. Habilidades ativas com um alvo que case **o mesmo par** (`$elemMatch`), por `code` asc. Em série de EI, as do `ageGroup` da série vêm primeiro, cada parte por `code` asc (comportamento do sistema anterior). Série inexistente → 404. |
 | `PUT /api/v1/backoffice/curriculum/grade-levels/{code}` | platform admin | Body `{name, educationStage, sortOrder, isActive}`. Cria (201) ou atualiza (200). |
 | `PUT /api/v1/backoffice/curriculum/subjects/{code}` | platform admin | Body `{name, isActive}`. 201 ou 200. |
 | `PUT /api/v1/backoffice/curriculum/matrix` | platform admin | Body `{gradeLevelCode, subjectCode, isMandatory, weeklyLessonsDefault, isActive}`. Série ou disciplina inexistente → 422 com `details` nomeando o campo. 201 ou 200. |
@@ -260,9 +260,9 @@ Cada AC vira ao menos um teste automatizado. "Integração" = contra Mongo real 
 
 | ID | Cenário | Esperado | Tipo |
 |---|---|---|---|
-| **AC-01** | Banco vazio, seed roda 3 vezes | 12 séries, 13 disciplinas, matriz da D-05, 1.424 habilidades; contagens idênticas após a 1ª e a 3ª execução | integração |
+| **AC-01** | Banco vazio, seed roda 3 vezes | 17 séries, 15 disciplinas, matriz da D-05, 1.580 habilidades; contagens idênticas após a 1ª e a 3ª execução | integração |
 | **AC-02** | Backoffice inativa `ING`, seed roda de novo | `ING` continua `isActive:false` | integração |
-| **AC-03** | `GET /grade-levels` | 12 itens em `EF1_01 … EM_03`, nenhum inativo | integração |
+| **AC-03** | `GET /grade-levels` | 17 itens em `EI_BER … EI_INF5, EF1_01 … EM_03`, nenhum inativo | integração |
 | **AC-04** | `GET /bncc-skills?gradeLevelId=<EF2_07>&subjectId=<POR>` | Contém `EF07LP01`, `EF67LP01`, `EF69LP01`; não contém `EF06LP01` nem `EF07MA01` | integração |
 | **AC-05** | `GET /bncc-skills?gradeLevelId=<EM_02>&subjectId=<FIS>` | Contém `EM13CNT101`; não contém `EM13CHS101` | integração |
 | **AC-06** | `ValidateGradeAndSubjects(EF1_03, [MAT, FIS, <inexistente>, <ING inativa>])` | `Valid=false`; `FIS→NOT_IN_MATRIX`, inexistente→`NOT_FOUND`, `ING→INACTIVE`; `MAT` fora de `Invalid` | integração |
@@ -277,6 +277,8 @@ Cada AC vira ao menos um teste automatizado. "Integração" = contra Mongo real 
 | **AC-15** | Rotas registradas | Nenhum `DELETE` sob `/api/v1/curriculum` nem `/api/v1/backoffice/curriculum` | unidade (HTTP) |
 | **AC-16** | Seed contra banco que já tem a collection legada `bncc_skills` com 1 documento | `bncc_skills` intacta (mesma contagem e mesmo documento) | integração |
 | **AC-17 (falsificação)** | Grafo sintético em que `services/school/x` importa `services/curriculum` (raiz) e `shared/y` importa `gateway` | `archtest` reporta exatamente as 2 violações (AR-01, AR-02) | unidade |
+| **AC-18** | `GET /bncc-skills?gradeLevelId=<EI_INF5>&subjectId=<EI>` | 93 itens; os 32 primeiros são `EI03…` em ordem de código, depois os demais | integração |
+| **AC-19** | `GET /bncc-skills?gradeLevelId=<EF2_07>&subjectId=<ER>` | Contém `EF07ER01`; não contém `EF06ER01` | integração |
 
 ---
 
@@ -295,13 +297,14 @@ Cada AC vira ao menos um teste automatizado. "Integração" = contra Mongo real 
 
 | ID | Decisão | Motivo | Status |
 |---|---|---|---|
-| **D-01** | `curr_bncc_skills.targets[]` em vez de `gradeLevelId`/`subjectId` escalares. | Das 1.424 habilidades carregáveis, **513 (36%)** valem para mais de uma série ou disciplina: 330 do EF são faixas (`EF15`, `EF35`, `EF67`, `EF69`, `EF89`, `EF12`) e as 183 do EM são por área e para os 3 anos. O modelo do PRD obrigaria duplicar o `code`, que é `unique`. Pares num único array evitam o erro "cannot index parallel arrays" do Mongo e permitem `$elemMatch` no índice. | Aceita 2026-12-15 |
+| **D-01** | `curr_bncc_skills.targets[]` em vez de `gradeLevelId`/`subjectId` escalares. | Das 1.580 habilidades, **606 (38%)** valem para mais de uma série ou disciplina: 330 do EF são faixas (`EF15`, `EF35`, `EF67`, `EF69`, `EF89`, `EF12`), as 183 do EM são por área e para os 3 anos e as 93 de EI valem para as 5 séries da etapa (números revistos com a D-07; eram 513 de 1.424). O modelo do PRD obrigaria duplicar o `code`, que é `unique`. Pares num único array evitam o erro "cannot index parallel arrays" do Mongo e permitem `$elemMatch` no índice. | Aceita 2026-12-15 |
 | **D-02** | EM mapeado por área (`CNT→BIO,FIS,QUI` etc.). | A BNCC do EM não tem habilidade por disciplina; sem o mapeamento, BIO/FIS/QUI/FIL/SOC não teriam nenhuma habilidade. | Aceita 2026-12-15 |
 | **D-03** | `isActive` em `curr_grade_subjects`. | RF-CU-05 proíbe exclusão física; sem o campo não há como tirar disciplina da matriz. | Adotada |
 | **D-04** | Banco novo `didax_v3`; nada do banco `didax` em produção é migrado nesta spec. | Os nomes de collection mudam (prefixos) e o modelo muda. Migração de dados de escolas reais, se houver, é spec própria. | Aceita 2026-12-15 |
-| **D-05** | Matriz padrão inicial: EF1 = POR, MAT, CIE, HIS, GEO, ART, EDF (obrigatórias) + ING (opcional); EF2 = as 8, todas obrigatórias; EM = POR, MAT, BIO, FIS, QUI, HIS, GEO, FIL, SOC, ING, ART, EDF. `weeklyLessonsDefault` em `matrix.json` com valores provisórios. | O PRD não define a matriz. Os números de aulas semanais são palpite e precisam de validação de quem cuida do conteúdo. | Aceita 2026-12-15 (números de aulas seguem provisórios) |
+| **D-05** | Matriz padrão inicial: EF1 = POR, MAT, CIE, HIS, GEO, ART, EDF (obrigatórias) + ING (opcional); EF2 = as 8, todas obrigatórias; EM = POR, MAT, BIO, FIS, QUI, HIS, GEO, FIL, SOC, ING, ART, EDF; `ER` opcional em EF1 e EF2 (1 aula); `EI` obrigatória nas 5 séries de EI com `weeklyLessonsDefault` 0 (a etapa não se organiza em aulas semanais). `weeklyLessonsDefault` em `matrix.json` com valores provisórios. | O PRD não define a matriz. Os números de aulas semanais são palpite e precisam de validação de quem cuida do conteúdo. | Aceita 2026-12-15 (números de aulas seguem provisórios) |
 | **D-06** | Prefixo de rotas passa de `/v1` (legado) para `/api/v1` (PRD). | Segue o PRD. Consequência: `render.yaml` (`healthCheckPath`) e o rewrite da Vercel precisam mudar antes de qualquer deploy. | Adotada |
-| **D-07** | Ensino Religioso e Educação Infantil fora do catálogo. | O PRD não lista `ER` nem séries de EI. | Adotada; reabrir se o produto pedir |
+| **D-07** | Revista em 2026-12-15. Ensino Religioso volta como disciplina `ER` do EF, opcional na matriz. Educação Infantil entra com as 5 séries do sistema anterior (`EI_BER` Berçário, `EI_MAT1` Maternal I, `EI_MAT2` Maternal II, `EI_INF4` Infantil 4, `EI_INF5` Infantil 5), cada uma com o grupo etário da BNCC, e uma disciplina única `EI`: os 93 objetivos valem para todas as séries da etapa, e o grupo etário da série ordena a consulta. | A versão inicial descartava as duas etapas, o que seria regressão: a `main` (`d0d46d2`) oferecia ER como disciplina e EI por grupo etário, ignorando disciplina. Campos de experiência como disciplinas ficaram para quando uma escola pedir. | Aceita 2026-12-15 |
+| **D-08** | O catálogo vai além das listas do PRD (RF-CU-01: +5 séries de EI; RF-CU-02: +`ER`, +`EI`). | Consequência da D-07. | Aceita 2026-12-15 |
 
 ---
 

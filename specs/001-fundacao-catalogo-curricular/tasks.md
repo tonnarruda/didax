@@ -117,17 +117,27 @@ Ordem: T-00 → T-01 → (T-02, T-04, T-05, T-06 em paralelo) → T-03 → T-07.
 
 ## Fase 4 — curriculum-service
 
-- [ ] **T-09 · Domínio.** Entidades `GradeLevel`, `Subject`, `GradeSubject`, `BnccSkill`; validações FR-01..FR-04, FR-06;
-  conversão BNCC → alvos com o mapeamento do BR-20 e o descarte do BR-21, em dois passos:
-  1. `TargetCodesFor(rawSkill)` → pares `(código da série, código da disciplina)` ou motivo de descarte. Função pura,
+- [x] **T-09 · Domínio.** Entidades `GradeLevel`, `Subject`, `GradeSubject`, `BnccSkill`; validações FR-01..FR-04, FR-06;
+  conversão BNCC → alvos com o mapeamento do BR-20, sem descarte (BR-21), em dois passos:
+  1. `TargetCodesFor(rawSkill)` → pares `(código da série, código da disciplina)`. Função pura,
      sem IDs nem banco.
   2. `ResolveTargets(pares, gradeByCode, subjectByCode)` → `[]Target` com IDs. Série ou disciplina ausente é erro que
      nomeia o código BNCC (BR-22). Usado pelo seed (T-11).
-  - **Refs:** FR-01..FR-04, FR-06, BR-20, BR-21, BR-22, D-01, D-02
+  - **Refs:** FR-01..FR-04, FR-06, BR-20, BR-21, BR-22, D-01, D-02, D-07, D-08
   - **Verificação:** `go test -cover ./services/curriculum/internal/domain/...` ≥ 80%; tabela de casos para
-    `EF15LP01` (5 alvos), `EF69LP01` (4), `EM13CNT101` (9 = 3 anos × BIO,FIS,QUI), `EM13LP01` (3), `EI01CG01` (descartada), `EF01ER01` (descartada).
-    O teste contra o `bncc.json` inteiro (1.424 habilidades) fica na T-11, quando o arquivo entra no repositório.
-  - **Estado (2026-12-15):** interrompida antes de gravar qualquer arquivo; `backend/services/` ainda não existe.
+    `EF15LP01` (5 alvos), `EF69LP01` (4), `EM13CNT101` (9 = 3 anos × BIO,FIS,QUI), `EM13LP01` (3), `EI01CG01` (5: as séries de EI com `EI`), `EF01ER01` (1: `EF1_01/ER`).
+    O teste contra o `bncc.json` inteiro (1.580 habilidades) fica na T-11, quando o arquivo entra no repositório.
+  - **Resultado (2026-12-15):** `go test -race` verde, cobertura 99,2%; suíte completa, `archtest` e `make lint` verdes.
+    Arquivos: `catalog.go` (códigos, etapas, grupos etários de EI, entidades), `validate.go` (FR-01..FR-04 com todos
+    os erros de campo de uma vez; nome com no máximo 80 caracteres contados em runas, não bytes), `bncc.go` (dois
+    passos). **Revisada com a D-07:** a primeira versão descartava EI e ER, o que seria regressão em relação à `main`;
+    agora entram 5 séries de EI com grupo etário, as disciplinas `ER` e `EI`, e nenhuma habilidade é descartada.
+    Checagem contra a cópia do `bncc.json` no scratchpad, com teste temporário já apagado: **1.580 carregadas, 606
+    com mais de um alvo, 3.707 alvos**, nenhum erro de mapeamento, todos os códigos no formato aceito, as 15
+    disciplinas com habilidades (EI 93, ER 63, POR 473 com `LP` + `LGG` no EM). Dado fora do mapeamento (etapa,
+    componente, área, anos ou grupo etário desconhecidos, ou que não batem com o código) é erro citando a habilidade.
+    Mutações pegas: área CNT sem QUI; faixa de anos sem o último ano; etapa incoerente com o código; ER sem
+    disciplina; EI sem a série Infantil 5; Maternal I no grupo etário errado.
 
 - [ ] **T-10 · Store Mongo.** Repositório com as 4 collections `curr_*`, `EnsureIndexes` (§5.1), upserts do backoffice,
   inserção do seed com `$setOnInsert`, consultas da §5.4. Erros sempre por `mongox.Translate`. Nenhum método de remoção.
@@ -135,10 +145,11 @@ Ordem: T-00 → T-01 → (T-02, T-04, T-05, T-06 em paralelo) → T-03 → T-07.
   - **Verificação:** `make test-integration` com teste de `explain` em `IXSCAN` para a consulta BNCC
 
 - [ ] **T-11 · Dados e seed.** `grade_levels.json`, `subjects.json`, `matrix.json` (D-05), `bncc.json` restaurado com
-  `git show d0d46d2:backend/data/bncc.json`; `seed.Run(ctx)` com log de ignoradas por motivo; flag `-seed-only`.
+  `git show d0d46d2:backend/data/bncc.json`; `seed.Run(ctx)` com log das contagens por collection; flag `-seed-only`.
+  Nome da disciplina `POR` no `subjects.json`: **"Língua Portuguesa"** (decisão de 2026-12-15; o código continua `POR`).
   - **Refs:** DO-02, BR-17..BR-22, AC-01, AC-02, AC-16
   - **Verificação:** `make test-integration` cobrindo AC-01, AC-02, AC-16; depois
-    `go run ./cmd/api -seed-only` duas vezes e conferir no `mongosh` `db.curr_bncc_skills.countDocuments()` = 1424
+    `go run ./cmd/api -seed-only` duas vezes e conferir no `mongosh` `db.curr_bncc_skills.countDocuments()` = 1580
 
 - [ ] **T-12 · Casos de uso e `CurriculumClient`.** `internal/app` com listagens, upserts e validação; `api/client.go`
   com interface e DTOs; implementação do client em `internal/app` adaptada para os DTOs; `module.go` expondo `Client()`.
@@ -146,8 +157,8 @@ Ordem: T-00 → T-01 → (T-02, T-04, T-05, T-06 em paralelo) → T-03 → T-07.
   - **Verificação:** `make test-integration` cobrindo AC-06, limite de 500 IDs e IDs duplicados
 
 - [ ] **T-13 · HTTP.** Handlers públicos e de backoffice da §5.4, montados via `Module.Mount(mux)`.
-  - **Refs:** §5.4, FR-05, AC-03..AC-05, AC-07, AC-08, AC-15
-  - **Verificação:** `go test ./services/curriculum/internal/httpapi/...` (unidade) e `make test-integration` (AC-03..AC-05)
+  - **Refs:** §5.4, FR-05, AC-03..AC-05, AC-07, AC-08, AC-15, AC-18, AC-19
+  - **Verificação:** `go test ./services/curriculum/internal/httpapi/...` (unidade) e `make test-integration` (AC-03..AC-05, AC-18, AC-19)
 
 ## Fase 5 — Composição
 
@@ -156,7 +167,7 @@ Ordem: T-00 → T-01 → (T-02, T-04, T-05, T-06 em paralelo) → T-03 → T-07.
   - **Refs:** BR-14, BR-15, BR-19, §6, AC-11 (saída do processo com código ≠ 0 e mensagem citando BR-10)
   - **Verificação:** `make run` e, em outro terminal:
     `curl -s localhost:8090/api/v1/healthz` → `{"status":"ok"}`;
-    `curl -s -H 'X-Dev-User-Id: u1' localhost:8090/api/v1/curriculum/grade-levels | jq length` → `12`
+    `curl -s -H 'X-Dev-User-Id: u1' localhost:8090/api/v1/curriculum/grade-levels | jq length` → `17`
 
 - [ ] **T-15 · CI.** Reativar `.github/workflows/backend.yml` para `pull_request` em `backend/**`, ajustado ao novo layout:
   `gofmt`, `go vet`, `go test ./...`, `go test ./archtest/...` e integração com serviço `mongo:7`.
