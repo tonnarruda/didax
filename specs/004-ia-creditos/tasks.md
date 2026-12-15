@@ -16,6 +16,12 @@ Ordem: T-01 → T-02 → (T-03, T-04, T-05) → T-06 → T-07 → T-08 → T-09 
 
 Nenhum. D-29..D-33 aceitas em 2026-12-15.
 
+## Lacunas registradas
+
+- **Extrato mensal sem job** (2026-12-15, T-08): a cota é renovada no primeiro uso do mês (AC-65); escola sem uso
+  no mês não tem a linha `MONTHLY_RESET` desse mês. O saldo está sempre certo; um histórico mês a mês completo para
+  faturamento exigiria um job.
+
 ## Fase 1 — Base
 
 - [x] **T-01 · Esqueleto e configuração.** `services/pedagogical-ai` (`api`, `internal/…`, `module.go`) no `archtest`
@@ -171,11 +177,27 @@ Nenhum. D-29..D-33 aceitas em 2026-12-15.
     escapada que não mudava o resultado; caso novo com aspa escapada seguida de dois-pontos); resumo perdido na
     revisão. Uma mutação equivalente (conferência de profundidade redundante no leitor) mostrou código inútil, que saiu.
 
-- [ ] **T-08 · Stores.** `ai_wallets` (CAS por `version`, reservas embutidas), `ai_usage_ledger` (só inserção,
+- [x] **T-08 · Stores.** `ai_wallets` (CAS por `version`, reservas embutidas), `ai_usage_ledger` (só inserção,
   `_id` idempotente), `ai_calls`, `ai_lesson_plans` (cursor; idempotência e adaptação únicas parciais; versão), índices
   da §5.
   - **Refs:** §5, BR-41, BR-45, FR-70, FR-73, FR-75
   - **Verificação:** integração; 20 reservas simultâneas com saldo para 5 → 5 vencem, saldo nunca negativo
+  - **Resultado (2026-12-15):** `internal/store` com 88,8% de cobertura, integração com `-race`; suíte completa,
+    `make lint` e IDE verdes. Carteira: criação idempotente pelo índice único (2ª entrega → `created false`),
+    `SaveWallet` por compare-and-set na `version` (versão velha → `Conflict` `MsgStale`, `IsStale` para o laço do caso
+    de uso), reservas embutidas, `WalletsWithReservationsBefore` pelo índice parcial para o varredor. **Verificação da
+    task:** 20 reservas simultâneas, cada uma no laço ler → reservar no domínio → gravar pela versão, com saldo para 5:
+    5 vencem, 15 recebem 402, saldo final 0, nunca negativo. Ledger só de inserção com `_id` idempotente (débito e
+    renovação repetidos → `inserted false`), `LedgerExists` para o varredor, extrato do mais novo para o mais velho.
+    `ai_calls` com soma do custo do período e contagem das chamadas sem preço (FR-60). Planos: ida e volta completa
+    (aula, anual, briefing sem os bytes do arquivo), códigos BNCC do plano gravados em `bnccSkillCodes`, versão
+    concorrente, exclusão, chave de idempotência única por autor e adaptação única pelos índices parciais, listagem
+    sem conteúdo com cursor (`createdAt` + `_id`) e filtros. Mutações pegas (12): CAS sem versão; versão sem subir;
+    carteira duplicada virando erro; débito repetido virando erro; plano sem versão concorrente; plano de outra
+    escola; listagem com conteúdo; cursor sem desempate (sobreviveu na 1ª rodada: os planos do teste tinham horários
+    diferentes; caso novo com 5 planos no mesmo instante); varredor sem filtro de data; custo sem contar os sem preço;
+    chave de idempotência sem índice único. Uma mutação equivalente ("bytes gravados") mostrou que a garantia é o
+    próprio tipo do documento (só nome e tipo do arquivo); a chamada redundante saiu.
 
 ## Fase 4 — Casos de uso
 
