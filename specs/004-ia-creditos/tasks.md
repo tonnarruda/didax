@@ -54,10 +54,23 @@ Nenhum. D-29..D-33 aceitas em 2026-12-15.
 
 ## Fase 2 — Domínio
 
-- [ ] **T-03 · Créditos.** Tabela versionada (BR-40); carteira com renovação do mês (America/Sao_Paulo), reserva por
+- [x] **T-03 · Créditos.** Tabela versionada (BR-40); carteira com renovação do mês (America/Sao_Paulo), reserva por
   origem, confirmação, devolução (cota de mês vencido não volta), concessão, nova cota (FR-58); decisão do varredor.
   - **Refs:** BR-40..BR-45, FR-57, FR-58, FR-61, AC-61, AC-65, D-29, D-35, NF-12
   - **Verificação:** `go test -cover ./services/pedagogical-ai/internal/domain/...` ≥ 80%
+  - **Resultado (2026-12-15):** `services/pedagogical-ai/internal/domain` com 97,9% de cobertura, `-race`; suíte
+    completa, `make lint` e IDE verdes. `credits.go`: tabela da `main` (`CLARIFY 1`, `GENERATE_LESSON 6`,
+    `GENERATE_ANNUAL 7`, `TRANSFORM 1`, `ADAPT 1`, versão `2026-12-v1`; ação fora da tabela é erro interno) e o mês
+    civil em America/Sao_Paulo. `wallet.go`: carteira com `Version` para o CAS do store; `Rollover` renova a cota
+    (os extras ficam) e devolve o período novo para o `MONTHLY_RESET`; `Reserve` renova antes, tira da cota e depois
+    dos extras, recusa operação repetida (409) e, sem saldo para o custo inteiro, devolve 402 sem mudar nada;
+    `Confirm` retira sem devolver; `Release` devolve extras sempre e cota só do mês corrente; `Grant` (1 a 100.000,
+    motivo de 3 a 200 caracteres); `SetAllowance` (aumento vale já, redução no mês seguinte); `Stale` para o
+    varredor. `ledger.go`: débito com `_id` = `operationID`, concessão, e renovação com `_id` = `reset:<escola>:<mês>`
+    (idempotentes). Cota zero é aceita (escola sem IA negociada). Mutações pegas (11): plano custando 5; período em
+    UTC; extras antes da cota; reserva parcial sem saldo; reserva sem renovar antes; renovação zerando extras; cota de
+    mês vencido voltando; redução valendo já; operação repetida aceita; débito com ID próprio; varredor pegando
+    reserva nova.
 
 - [ ] **T-04 · Briefing e plano.** Briefing com os limites da FR-63 (aula, anual, livro); plano de aula e anual
   (campos e limites da §5); pós-processamento da BR-50 (tipo, limpeza de BNCC, ajuste de etapas, obrigatórios);
