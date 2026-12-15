@@ -190,8 +190,8 @@ Ordem: T-01 → T-02 → T-03 → (T-04, T-05) → T-06 → T-07 → T-08 → T-
     criada." voltava ao recarregar; seta "←" lida no link de voltar. **Fica como está por decisão do Ton:**
     disciplinas em lista no modal (abas foram consideradas e descartadas).
 
-- [ ] **T-07 · Planos: lista, editor e plano à mão.** Lista com filtros e cursor; editor do plano de aula e do anual;
-  salvar com versão; apagar; plano à mão.
+- [ ] **T-07 · Planos: lista e editor.** Lista com filtros e cursor; editor do plano de aula e do anual; salvar com
+  versão; apagar. Sem plano à mão (D-46).
   - **Refs:** FR-87, FR-89, BR-57, AC-86
   - **Verificação:** duas abas (409 sem perder texto); autor × leitor × admin
 

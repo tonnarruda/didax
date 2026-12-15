@@ -25,7 +25,8 @@
 
 .banner__action {
   flex: none;
-  align-self: center;
+  /* Botão (36 px) centrado na primeira linha do texto (20 px), sem crescer o aviso. */
+  margin: calc((var(--lh-sm) - 36px) / 2) 0;
 }
 
 .banner--info {
@@ -55,5 +56,6 @@
 
   .banner__action {
     width: 100%;
+    margin: 0;
   }
 }

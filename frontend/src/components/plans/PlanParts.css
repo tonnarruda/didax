@@ -1,0 +1,427 @@
+.plan-section {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-3);
+  padding: var(--s-5) var(--s-6);
+  border: 1px solid var(--border-soft);
+  border-radius: var(--r-lg);
+  background: var(--surface);
+}
+
+.plan-section__head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--s-3);
+}
+
+.plan-section__title {
+  font-size: var(--fs-lg);
+  line-height: var(--lh-lg);
+  font-weight: var(--w-semibold);
+  color: var(--text-strong);
+}
+
+.plan-section__aside {
+  font-size: var(--fs-sm);
+  line-height: var(--lh-sm);
+  color: var(--text-muted);
+  white-space: nowrap;
+}
+
+.plan-section__hint {
+  margin-top: calc(var(--s-2) * -1);
+  font-size: var(--fs-sm);
+  line-height: var(--lh-sm);
+  color: var(--text-muted);
+}
+
+/* Rótulo só para leitor de tela: o item da lista já está dentro da seção nomeada. */
+.plan-field--bare .field__label {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+}
+
+.plan-text {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  color: var(--text);
+}
+
+.plan-list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-2);
+  margin: 0;
+  padding-left: var(--s-5);
+  overflow-wrap: anywhere;
+}
+
+.plan-items {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-2);
+  align-items: flex-start;
+}
+
+.plan-items__row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: var(--s-2);
+  align-items: start;
+  width: 100%;
+}
+
+.plan-items__row .field__control--area {
+  min-height: 64px;
+}
+
+.plan-item {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-3);
+  padding: var(--s-4);
+  border: 1px solid var(--border);
+  border-radius: var(--r-md);
+  background: var(--surface-page);
+}
+
+.plan-item--error {
+  border-color: var(--danger-fg);
+}
+
+.plan-item__head {
+  display: flex;
+  align-items: center;
+  gap: var(--s-2);
+  min-height: var(--touch);
+}
+
+.plan-item__title {
+  flex: 1;
+  min-width: 0;
+  font-size: var(--fs-md);
+  line-height: var(--lh-md);
+  font-weight: var(--w-semibold);
+  color: var(--text-strong);
+  overflow-wrap: anywhere;
+}
+
+.plan-item__meta {
+  font-size: var(--fs-sm);
+  line-height: var(--lh-sm);
+  color: var(--text-muted);
+  white-space: nowrap;
+}
+
+.plan-item__grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 160px;
+  gap: var(--s-3);
+}
+
+.plan-item__label {
+  font-size: var(--fs-sm);
+  line-height: var(--lh-sm);
+  font-weight: var(--w-semibold);
+  color: var(--text-strong);
+}
+
+.plan-item__skills {
+  font-size: var(--fs-sm);
+  line-height: var(--lh-sm);
+  color: var(--text-muted);
+}
+
+.plan-repeat {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-3);
+  align-items: stretch;
+}
+
+.plan-repeat > .btn {
+  align-self: flex-start;
+}
+
+/* --- habilidades BNCC --- */
+
+.skills {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-3);
+}
+
+.skills__list,
+.skills__found {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.skills__row {
+  display: grid;
+  grid-template-columns: 96px minmax(0, 1fr) auto;
+  gap: var(--s-3);
+  align-items: start;
+  padding: var(--s-2) var(--s-2) var(--s-2) var(--s-3);
+  border-radius: var(--r-sm);
+  background: var(--surface-soft);
+}
+
+.skills__row--error {
+  background: var(--danger-bg);
+}
+
+.skills__code {
+  padding-top: var(--s-1);
+  font-size: var(--fs-sm);
+  line-height: var(--lh-sm);
+  font-weight: var(--w-semibold);
+  color: var(--didax-primary);
+  overflow-wrap: anywhere;
+}
+
+.skills__desc {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-1);
+  padding-top: var(--s-1);
+  font-size: var(--fs-sm);
+  line-height: var(--lh-sm);
+  color: var(--text);
+  overflow-wrap: anywhere;
+}
+
+.skills__error {
+  font-weight: var(--w-medium);
+  color: var(--danger-fg);
+}
+
+.skills__muted {
+  font-size: var(--fs-sm);
+  line-height: var(--lh-sm);
+  color: var(--text-muted);
+}
+
+.skills__open {
+  align-self: flex-start;
+  margin-left: calc(var(--s-3) * -1);
+}
+
+.skills__panel {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-2);
+  padding: var(--s-3);
+  border: 1px solid var(--border);
+  border-radius: var(--r-md);
+  background: var(--surface-page);
+}
+
+.skills__panel-head {
+  display: flex;
+  align-items: center;
+  gap: var(--s-2);
+}
+
+.skills__input {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  gap: var(--s-2);
+  min-width: 0;
+  min-height: var(--touch);
+  padding: 0 var(--s-3);
+  border: 1px solid var(--text-muted);
+  border-radius: var(--r-sm);
+  background: var(--surface);
+  color: var(--text-muted);
+}
+
+.skills__input:focus-within {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 1px;
+}
+
+.skills__input input {
+  flex: 1;
+  min-width: 0;
+  border: 0;
+  outline: none;
+  background: transparent;
+  font: inherit;
+  font-size: var(--fs-md);
+  line-height: var(--lh-md);
+  color: var(--text);
+}
+
+.skills__count {
+  font-size: var(--fs-sm);
+  line-height: var(--lh-sm);
+  color: var(--text-muted);
+}
+
+.skills__count:empty {
+  display: none;
+}
+
+.skills__found {
+  max-height: 360px;
+  overflow-y: auto;
+}
+
+.skills__option {
+  display: grid;
+  grid-template-columns: 20px 96px minmax(0, 1fr);
+  gap: var(--s-3);
+  align-items: start;
+  width: 100%;
+  min-height: var(--touch);
+  padding: var(--s-2) var(--s-3);
+  border: 1px solid var(--border);
+  border-radius: var(--r-sm);
+  background: var(--surface);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.skills__option:hover:not(:disabled) {
+  border-color: var(--didax-primary);
+}
+
+.skills__option--on {
+  border-color: var(--didax-primary);
+  background: var(--tile-violet-bg);
+}
+
+.skills__option:disabled {
+  cursor: default;
+  opacity: 0.6;
+}
+
+.skills__check {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 20px;
+  height: 20px;
+  margin-top: 2px;
+  border: 1px solid var(--text-muted);
+  border-radius: var(--r-sm);
+  background: var(--surface);
+  color: var(--surface);
+}
+
+.skills__option--on .skills__check {
+  border-color: var(--didax-primary);
+  background: var(--didax-primary);
+}
+
+/* --- habilidades da etapa --- */
+
+.toggles {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-1);
+}
+
+.toggles__label {
+  font-size: var(--fs-sm);
+  line-height: var(--lh-sm);
+  font-weight: var(--w-semibold);
+  color: var(--text-strong);
+}
+
+.toggles__list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s-2);
+}
+
+.toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--s-1);
+  min-height: 36px;
+  padding: 0 var(--s-3);
+  border: 1px solid var(--border);
+  border-radius: var(--r-pill);
+  background: var(--surface);
+  font: inherit;
+  font-size: var(--fs-sm);
+  line-height: var(--lh-sm);
+  font-weight: var(--w-medium);
+  color: var(--text);
+  cursor: pointer;
+}
+
+.toggle--on {
+  border-color: var(--didax-primary);
+  background: var(--tile-violet-bg);
+  color: var(--didax-primary);
+}
+
+@media (max-width: 640px) {
+  .plan-section {
+    padding: var(--s-4);
+  }
+
+  .plan-item {
+    padding: var(--s-3);
+  }
+
+  .plan-item__grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .skills__row {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+
+  .skills__row .skills__desc {
+    grid-column: 1 / 2;
+  }
+
+  .skills__option {
+    grid-template-columns: 20px minmax(0, 1fr);
+    gap: var(--s-1) var(--s-3);
+  }
+
+  .skills__option .skills__desc {
+    grid-column: 2;
+  }
+
+  .toggle {
+    min-height: var(--touch);
+  }
+}
+
+.plan-item__grid--ref {
+  grid-template-columns: minmax(0, 1fr) 160px;
+}
+
+
+@media (max-width: 640px) {
+  .plan-item__grid--ref {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+/* "Adicionar …" alinhado ao conteúdo da seção (o botão ghost tem respiro interno). */
+.plan-items > .btn--ghost:not(.btn--icon),
+.plan-repeat > .btn--ghost:not(.btn--icon) {
+  margin-left: calc(var(--s-3) * -1);
+}
+
+.plan-duration {
+  max-width: 200px;
+}

@@ -1,0 +1,342 @@
+/* --- lista (/planos), no modelo da main: filtros numa faixa e cartões em grade --- */
+
+.plans {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-4);
+}
+
+.plans .page-header {
+  margin-bottom: 0;
+}
+
+.plans__filters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s-2);
+}
+
+/* Filtro compacto: 44 px, sem rótulo em cima (o nome vai no aria-label e na primeira opção). */
+.plans__filter {
+  min-height: var(--touch);
+  padding: 0 var(--s-10) 0 var(--s-3);
+  border: 1px solid var(--border-input);
+  border-radius: var(--r-sm);
+  background-color: var(--surface);
+  font: inherit;
+  font-size: var(--fs-sm);
+  line-height: var(--lh-sm);
+  font-weight: var(--w-medium);
+  color: var(--text-strong);
+  cursor: pointer;
+}
+
+.plans__grid {
+  display: grid;
+  gap: var(--s-4);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+@media (min-width: 640px) {
+  .plans__grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+/* Desktop: quantas colunas couberem, com cartão de no mínimo 320 px (como na main). */
+@media (min-width: 1024px) {
+  .plans__grid {
+    grid-template-columns: repeat(auto-fill, minmax(320px, 1fr));
+  }
+}
+
+.plan-card {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-3);
+  padding: var(--s-4);
+  border: 1px solid var(--border);
+  border-radius: var(--r-lg);
+  background: var(--surface);
+  box-shadow: var(--shadow-card);
+}
+
+.plan-card:hover {
+  border-color: var(--didax-primary);
+}
+
+.plan-card:focus-within {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 2px;
+}
+
+.plan-card--busy {
+  opacity: 0.55;
+  pointer-events: none;
+}
+
+.plan-card__top {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--s-2);
+}
+
+.plan-card__h {
+  display: -webkit-box;
+  min-width: 0;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  font-size: var(--fs-lg);
+  line-height: var(--lh-lg);
+  font-weight: var(--w-bold);
+  overflow-wrap: anywhere;
+  color: var(--text-strong);
+}
+
+.plan-card__link {
+  color: inherit;
+  text-decoration: none;
+  outline: none;
+}
+
+/* O link cobre o cartão inteiro; o menu fica por cima (z-index). */
+.plan-card__link .plan-card__title::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: var(--r-lg);
+}
+
+.plan-card__meta {
+  font-size: var(--fs-sm);
+  line-height: var(--lh-sm);
+  color: var(--text-muted);
+}
+
+.plan-card__meta:empty {
+  display: none;
+}
+
+.plan-card__codes {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s-1);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.plan-card__code {
+  padding: 2px var(--s-2);
+  border-radius: var(--r-sm);
+  background: var(--surface-tuco);
+  font-size: var(--fs-xs);
+  line-height: var(--lh-xs);
+  font-weight: var(--w-medium);
+  color: var(--text);
+}
+
+.plan-card__foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--s-2);
+  margin-top: auto;
+}
+
+.plan-card__date {
+  font-size: var(--fs-xs);
+  line-height: var(--lh-xs);
+  color: var(--text-muted);
+}
+
+.plan-card__tools {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  align-items: center;
+  gap: var(--s-1);
+}
+
+.plan-card__ai {
+  display: inline-flex;
+  color: var(--didax-violet);
+}
+
+/* --- plano (/planos/:id), no modelo do editor da main --- */
+
+.plan {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-4);
+  max-width: 960px;
+}
+
+.plan__notices {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-3);
+  outline: none;
+}
+
+.plan__notices:empty {
+  display: none;
+}
+
+/* O aviso recebe foco por programa (para o leitor de tela); o contorno não ajuda a quem vê. */
+.plan__notices--top:focus,
+.plan__notices--top:focus-visible {
+  outline: none;
+}
+
+.plan__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s-2);
+  margin-top: var(--s-3);
+}
+
+.plan__crumbs {
+  font-size: var(--fs-sm);
+  line-height: var(--lh-sm);
+  color: var(--text-muted);
+}
+
+.plan__crumbs a {
+  font-weight: var(--w-medium);
+  color: inherit;
+  text-decoration: none;
+}
+
+.plan__crumbs a:hover {
+  color: var(--didax-primary);
+  text-decoration: underline;
+}
+
+.plan__crumbs-here {
+  font-weight: var(--w-semibold);
+  color: var(--text-strong);
+}
+
+.plan__head {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--s-3);
+}
+
+.plan__head-main {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: var(--s-2);
+  min-width: 0;
+}
+
+.plan__title {
+  font-size: var(--fs-2xl);
+  line-height: var(--lh-2xl);
+  overflow-wrap: anywhere;
+}
+
+/* Título editável com cara de título: a borda só aparece no hover e no foco (como na main). */
+.plan__title-input {
+  width: 100%;
+  min-height: var(--touch);
+  margin-left: calc(var(--s-2) * -1);
+  padding: 0 var(--s-2);
+  border: 1px solid transparent;
+  border-radius: var(--r-sm);
+  background: transparent;
+  font: inherit;
+  font-size: var(--fs-2xl);
+  line-height: var(--lh-2xl);
+  font-weight: var(--w-bold);
+  color: var(--text-strong);
+}
+
+.plan__title-input:hover {
+  border-color: var(--border);
+}
+
+.plan__title-input:focus {
+  border-color: var(--didax-primary);
+  background: var(--surface);
+  outline: none;
+  box-shadow: 0 0 0 2px var(--focus-ring);
+}
+
+.plan__title-input[aria-invalid='true'] {
+  border-color: var(--danger-fg);
+}
+
+.plan__meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s-1) var(--s-2);
+  font-size: var(--fs-sm);
+  line-height: var(--lh-sm);
+  color: var(--text-muted);
+}
+
+.plan__save {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--s-1);
+}
+
+.plan__save::before {
+  content: '·';
+  margin-right: var(--s-1);
+}
+
+.plan__save--error {
+  font-weight: var(--w-medium);
+  color: var(--danger-fg);
+}
+
+.plan__body {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-4);
+}
+
+.plan__panel {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-4);
+}
+
+.plan-tab {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--s-2);
+  white-space: nowrap;
+}
+
+.plan-tab__error {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 18px;
+  height: 18px;
+  border-radius: var(--r-pill);
+  background: var(--danger-fg);
+  font-size: var(--fs-xs);
+  line-height: var(--lh-xs);
+  font-weight: var(--w-bold);
+  color: var(--surface);
+}
+
+@media (max-width: 640px) {
+  .plan__title,
+  .plan__title-input {
+    font-size: var(--fs-xl);
+    line-height: var(--lh-xl);
+  }
+}

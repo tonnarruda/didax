@@ -12,6 +12,8 @@ import ClassesPage from './pages/ClassesPage.jsx'
 import HomePage from './pages/HomePage.jsx'
 import InvitePage from './pages/InvitePage.jsx'
 import LoginPage from './pages/LoginPage.jsx'
+import PlanEditorPage from './pages/PlanEditorPage.jsx'
+import PlansListPage from './pages/PlansListPage.jsx'
 import SchoolPage from './pages/SchoolPage.jsx'
 import SoonPage, { NotFoundPage } from './pages/SoonPage.jsx'
 import TeamPage from './pages/TeamPage.jsx'
@@ -40,7 +42,9 @@ createRoot(document.getElementById('root')).render(
               }
             >
               <Route index element={<HomePage />} />
-              <Route path="planos/*" element={<SoonPage title="Planos de aula" task="T-07" />} />
+              <Route path="planos" element={<PlansListPage />} />
+              <Route path="planos/novo" element={<SoonPage title="Gerar plano com IA" task="T-08" />} />
+              <Route path="planos/:id" element={<PlanEditorPage />} />
               <Route path="turmas" element={<ClassesPage />} />
               <Route path="turmas/:id" element={<ClassDetailPage />} />
               <Route path="equipe" element={<TeamPage />} />
