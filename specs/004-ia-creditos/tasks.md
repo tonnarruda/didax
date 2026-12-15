@@ -94,10 +94,27 @@ Nenhum. D-29..D-33 aceitas em 2026-12-15.
     edição; professor vendo plano alheio; coordenador alterando plano alheio (refeita: a 1ª versão não compilava e
     foi pega pelo motivo errado); período sem nome padrão.
 
-- [ ] **T-05 · Ações e guardas.** As 15 ações e as seções (FR-71), restrições do anual (FR-72), adaptações e
+- [x] **T-05 · Ações e guardas.** As 15 ações e as seções (FR-71), restrições do anual (FR-72), adaptações e
   títulos (FR-73), guardas da BR-53, esclarecimento (limpeza das perguntas da FR-66).
   - **Refs:** FR-66, FR-71..FR-73, BR-53, NF-12
   - **Verificação:** `go test -cover ./services/pedagogical-ai/internal/domain/...` ≥ 80%
+  - **Resultado (2026-12-15):** `internal/domain/actions.go`, portado de `lessonplan/ai_guard.go`, `clarify.go` e
+    `app/plans/ai.go` e `adaptations.go` da `main`; domínio com 97,6% de cobertura, `-race`; suíte completa, `make lint`
+    e IDE verdes. As 15 ações (sem os encaminhamentos para slides e avaliações), seções, seção-alvo de cada ação,
+    anual só com reescrita e seção `all`; `CheckAdaptable` (só plano de aula original); `CheckRevision` com as guardas
+    na ordem da `main` (limpar enchimento, recusar seção alvo ou mais da metade apagadas, devolver seção esquecida,
+    mesclar só a seção pedida, manter observações e tarefa de casa do professor, limpar a BNCC e recusar quem perde
+    todas as habilidades, conferir que encurtar/ampliar mudou a carga e escrever o resumo pelo servidor, ajustar as
+    etapas, validar); no anual, a estrutura do ano continua a do professor; `CleanQuestions` e anual sem
+    esclarecimento. **Correções da spec:** rótulo "baixa alfabetização" (a spec dizia "baixo letramento"); adaptação
+    só de plano original; anual não passa pelo esclarecimento e não é cobrado. **Não portado:** a conferência de
+    enchimento depois da limpeza (`checkPlaceholders` da `main`), que nunca achava nada porque o `CleanFiller` roda
+    antes. Achados nos testes: duas expectativas minhas erradas (etapa só com enchimento é recusada, como na `main`) e
+    um teste fraco (comparava com uma cópia nova do plano, e não pegaria pedido que compartilha o conteúdo; corrigido).
+    Mutações pegas (15): inserção no anual; anual respeitando seção; adaptação de adaptação; seção esquecida sem
+    voltar; IA mexendo fora da seção; observações da IA aceitas; alvo apagado aceito (refeita: a 1ª não compilava);
+    metade apagada aceita; plano perdendo a BNCC; encurtar sem encurtar; IA mudando a divisão do ano; 4 perguntas;
+    opção repetida; frase "sem tarefa" mantida; pedido compartilhando o conteúdo (pega depois do teste corrigido).
 
 ## Fase 3 — Prompts, gerador e persistência
 
