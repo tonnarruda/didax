@@ -1,0 +1,127 @@
+# TASKS — SPEC-001 Fundação e Catálogo Curricular
+
+Deriva de [spec.md](spec.md). Cada task cita os IDs que implementa e termina com um comando de
+verificação. Uma task só vira `[x]` quando esse comando passa; `[~]` = feito, verificação pendente.
+
+`[ ]` não feito · `[~]` feito, verificação pendente · `[x]` concluído
+
+Ordem: T-00 → T-01 → (T-02, T-04, T-05, T-06 em paralelo) → T-03 → T-07..T-14 → T-15 → T-16.
+
+---
+
+## Fase 0 — Proteção do ambiente
+
+- [x] **T-00 · Branch e produção.** Trabalho na branch `reestruturacao-didax` (criada pelo Ton; a remoção do
+  código antigo entrou no commit `cd8573b`). Nada vai direto para a `main`: o `render.yaml` tem `autoDeploy: true`
+  na `main` e builda `./cmd/api`, então um merge derruba a produção. O merge na `main` fica bloqueado até a
+  decisão de corte (D-04, D-06).
+  - **Verificação (2026-12-15):** `git branch --show-current` = `reestruturacao-didax`; `git log origin/main..main`
+    vazio; `origin/main` = `d0d46d2`.
+
+## Fase 1 — Esqueleto
+
+- [ ] **T-01 · Módulo Go e ferramentas.** `backend/go.mod` (`github.com/tonnarruda/didax/backend`, Go 1.24),
+  `Makefile` (`build`, `run`, `test`, `test-integration`, `lint`, `mongo-up`, `mongo-down`),
+  `docker-compose.yml` com `mongo:7` em `127.0.0.1:27028`, `.env.example` com as variáveis da §6.
+  `backend/prompts/` permanece intocada.
+  - **Refs:** §3.1, §6, NF-01
+  - **Verificação:** `cd backend && make mongo-up && go build ./... && make lint`
+
+- [ ] **T-02 · `shared/sys` e `shared/reqctx`.** `Clock` (real + fixo para teste), `IDGen` (ObjectID + fixo),
+  `RequestContext` com `From(ctx)`/`With(ctx, rc)`.
+  - **Refs:** §4.3
+  - **Verificação:** `go test ./shared/sys/... ./shared/reqctx/...`
+
+## Fase 2 — Infraestrutura transversal
+
+- [ ] **T-04 · `shared/errs` e `shared/httpx`.** `Kind`, construtores (`errs.Invalid(field, reason)`, `errs.NotFound(...)` …),
+  acumulador de erros de campo, `httpx.WriteError` com o envelope e a tabela da §4.1, `httpx.DecodeJSON`
+  (JSON mal formado → `BadRequest`; campos desconhecidos → `Invalid`).
+  - **Refs:** RF-SH-01, BR-01, BR-03
+  - **Verificação:** `go test ./shared/errs/... ./shared/httpx/...` com um caso por linha da tabela §4.1
+
+- [ ] **T-05 · `shared/mongox`.** `Connect(ctx, uri, db)`, `Translate(err)`, helper `EnsureIndexes(ctx, coll, []IndexModel)`
+  com prazo, `Ping` para healthz.
+  - **Refs:** BR-02, BR-14, BR-15
+  - **Verificação:** `MONGO_TEST_URI=mongodb://localhost:27028 go test ./shared/mongox/...`: inserção duplicada
+    num índice único → `errs.Conflict`; `FindOne` vazio → `errs.NotFound`
+
+- [ ] **T-06 · `shared/events`.** `Envelope`, `Bus`, implementação em memória com dedupe por `(subscriber, eventId)`.
+  - **Refs:** RF-SH-02, BR-05..BR-08, AC-13
+  - **Verificação:** `go test -race ./shared/events/...` cobrindo AC-13, ordem de entrega e pânico do BR-08
+
+- [ ] **T-03 · `archtest` (DO-01).** Função pura `Check(graph map[string][]string, literals map[string][]string) []Violation`
+  que aplica AR-01..AR-06; teste que monta o grafo real com `go list -json ./...` e varre literais com
+  `go/parser`; teste de falsificação com grafo sintético.
+  - **Refs:** AR-01..AR-06, DO-01, AC-14, AC-17
+  - **Verificação:** `go test ./archtest/...` passa; mudar temporariamente um import para violar AR-01 faz falhar
+    (anotar o resultado no PR)
+
+## Fase 3 — Gateway
+
+- [ ] **T-07 · Roteador e middlewares.** `gateway.New(cfg, auth Authenticator, modules ...Module) http.Handler`;
+  middlewares na ordem: request id → recuperação de pânico → log → autenticação (exceto healthz) →
+  exigência de platform admin em `/api/v1/backoffice/**`. `GET /api/v1/healthz`.
+  - **Refs:** RF-GW-01 (parcial), BR-04, BR-11..BR-13, AC-10, AC-12
+  - **Verificação:** `go test ./gateway/...` com `httptest`
+
+- [ ] **T-08 · `DevHeaderAuthenticator` e guarda de boot.** Leitura dos cabeçalhos X-Dev-*, validação de `ENV`×`AUTH_MODE` em `config`.
+  - **Refs:** BR-09, BR-10, AC-11
+  - **Verificação:** `go test ./gateway/... ./cmd/api/...` incluindo AC-11
+
+## Fase 4 — curriculum-service
+
+- [ ] **T-09 · Domínio.** Entidades `GradeLevel`, `Subject`, `GradeSubject`, `BnccSkill`; validações FR-01..FR-04, FR-06;
+  função `TargetsFor(rawSkill, gradeByCode, subjectByCode)` com o mapeamento do BR-20 e o descarte do BR-21.
+  - **Refs:** FR-01..FR-04, FR-06, BR-20, BR-21, D-01, D-02
+  - **Verificação:** `go test -cover ./services/curriculum/internal/domain/...` ≥ 80%; tabela de casos para
+    `EF15LP01` (5 alvos), `EF69LP01` (4), `EM13CNT101` (9 = 3 anos × BIO,FIS,QUI), `EM13LP01` (3), `EI01CG01` (descartada), `EF01ER01` (descartada)
+
+- [ ] **T-10 · Store Mongo.** Repositório com as 4 collections `curr_*`, `EnsureIndexes` (§5.1), upserts do backoffice,
+  inserção do seed com `$setOnInsert`, consultas da §5.4. Erros sempre por `mongox.Translate`. Nenhum método de remoção.
+  - **Refs:** §5.1, FR-05, BR-02, BR-18, AC-09, NF-03
+  - **Verificação:** `make test-integration` com teste de `explain` em `IXSCAN` para a consulta BNCC
+
+- [ ] **T-11 · Dados e seed.** `grade_levels.json`, `subjects.json`, `matrix.json` (D-05), `bncc.json` restaurado com
+  `git show d0d46d2:backend/data/bncc.json`; `seed.Run(ctx)` com log de ignoradas por motivo; flag `-seed-only`.
+  - **Refs:** DO-02, BR-17..BR-22, AC-01, AC-02, AC-16
+  - **Verificação:** `make test-integration` cobrindo AC-01, AC-02, AC-16; depois
+    `go run ./cmd/api -seed-only` duas vezes e conferir no `mongosh` `db.curr_bncc_skills.countDocuments()` = 1424
+
+- [ ] **T-12 · Casos de uso e `CurriculumClient`.** `internal/app` com listagens, upserts e validação; `api/client.go`
+  com interface e DTOs; implementação do client em `internal/app` adaptada para os DTOs; `module.go` expondo `Client()`.
+  - **Refs:** RF-CU-06, §5.5, AC-06
+  - **Verificação:** `make test-integration` cobrindo AC-06, limite de 500 IDs e IDs duplicados
+
+- [ ] **T-13 · HTTP.** Handlers públicos e de backoffice da §5.4, montados via `Module.Mount(mux)`.
+  - **Refs:** §5.4, FR-05, AC-03..AC-05, AC-07, AC-08, AC-15
+  - **Verificação:** `go test ./services/curriculum/internal/httpapi/...` (unidade) e `make test-integration` (AC-03..AC-05)
+
+## Fase 5 — Composição
+
+- [ ] **T-14 · `cmd/api`.** Config → conexão Mongo → `curriculum.New` → `EnsureIndexes` com prazo → seed (se ligado) →
+  gateway → servidor com shutdown gracioso (SIGINT/SIGTERM, 10s).
+  - **Refs:** BR-14, BR-15, BR-19, §6
+  - **Verificação:** `make run` e, em outro terminal:
+    `curl -s localhost:8090/api/v1/healthz` → `{"status":"ok"}`;
+    `curl -s -H 'X-Dev-User-Id: u1' localhost:8090/api/v1/curriculum/grade-levels | jq length` → `12`
+
+- [ ] **T-15 · CI.** Reativar `.github/workflows/backend.yml` para `pull_request` em `backend/**`, ajustado ao novo layout:
+  `gofmt`, `go vet`, `go test ./...`, `go test ./archtest/...` e integração com serviço `mongo:7`.
+  `frontend.yml` e `e2e.yml` continuam pausados até a SPEC-005/006.
+  - **Refs:** DO-01, NF-01, NF-04
+  - **Verificação:** workflow verde no PR da branch `reestruturacao-didax`
+
+## Fase 6 — Fechamento
+
+- [ ] **T-16 · Rastreabilidade e revisão da spec.** `traceability.md` com requisito → arquivo → teste para todo ID da
+  spec; seção "Correções de spec feitas durante a implementação" ao fim deste arquivo, se houver.
+  - **Refs:** todos
+  - **Verificação:** todo AC-01..AC-17 aparece com ao menos um teste; `make test-integration` verde
+
+---
+
+## Bloqueios
+
+Nenhum. D-01, D-02, D-04 e D-05 aceitas em 2026-12-15. Os valores de `weeklyLessonsDefault` (D-05) seguem
+provisórios até validação de conteúdo, sem bloquear a T-11.
