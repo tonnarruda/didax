@@ -248,3 +248,15 @@ func TestTransformMessageAnnual(t *testing.T) {
 	req, _ = domain.NewTransformRequest(bare, domain.AIRewrite, "", "")
 	_ = TransformMessage(req, ctxEF, "x") // anual sem divisão não entra em pânico
 }
+
+// O resultado de cada tarefa chega por ferramenta: o prompt não pode pedir JSON em texto.
+func TestPromptsAskForTool(t *testing.T) {
+	if !strings.Contains(Clarify.System, "ferramenta `emitir_perguntas`") {
+		t.Fatal("perguntas-plano precisa mandar usar a ferramenta")
+	}
+	for _, task := range []Task{GenerateLesson, GenerateAnnual, Clarify, TransformLesson, TransformAnnual} {
+		if strings.Contains(task.System, "Retorne exclusivamente um JSON") {
+			t.Errorf("%s pede JSON em texto", task.Name)
+		}
+	}
+}
