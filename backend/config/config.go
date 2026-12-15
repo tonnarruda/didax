@@ -45,6 +45,30 @@ type Config struct {
 	SeedCurriculum    bool
 	Auth              Auth
 	AI                AI
+	// Backoffice é o platform admin semeado a cada boot (idempotente).
+	Backoffice BackofficeSeed
+}
+
+// BackofficeSeed é o usuário do backoffice criado no boot se ainda não existir
+// (SEED_BACKOFFICE_EMAIL, SEED_BACKOFFICE_NAME, senha em PASSWORD_BACKOFFICE).
+// Sem senha, o boot pula o seed. Usuário que já existe não tem a senha trocada:
+// para trocar, -create-platform-admin -reset-password.
+type BackofficeSeed struct {
+	Email    string
+	Name     string
+	Password string // nunca em log nem em mensagem de erro
+}
+
+// Enabled diz se há senha para semear.
+func (b BackofficeSeed) Enabled() bool { return b.Password != "" }
+
+// String mascara a senha.
+func (b BackofficeSeed) String() string {
+	pw := ""
+	if b.Password != "" {
+		pw = "***"
+	}
+	return fmt.Sprintf("{Email:%s Name:%s Password:%s}", b.Email, b.Name, pw)
 }
 
 // AI é a configuração da IA pedagógica (SPEC-004 §4.4). Os valores são os padrões
@@ -217,6 +241,15 @@ func Load(getenv func(string) string) (Config, error) {
 		add("SEED_CURRICULUM=%q inválido (true ou false)", getenv("SEED_CURRICULUM"))
 	}
 	cfg.SeedCurriculum = seed
+
+	cfg.Backoffice = BackofficeSeed{
+		Email:    strings.ToLower(get("SEED_BACKOFFICE_EMAIL", "ops@didax.com.br")),
+		Name:     get("SEED_BACKOFFICE_NAME", "Operação Didax"),
+		Password: getenv("PASSWORD_BACKOFFICE"),
+	}
+	if !strings.Contains(cfg.Backoffice.Email, "@") {
+		add("SEED_BACKOFFICE_EMAIL=%q inválido (e-mail)", cfg.Backoffice.Email)
+	}
 
 	if len(problems) > 0 {
 		return Config{}, errors.New("configuração inválida:\n  - " + strings.Join(problems, "\n  - "))

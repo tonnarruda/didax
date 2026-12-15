@@ -20,6 +20,7 @@ import (
 	"os"
 	"os/signal"
 	"strconv"
+	"strings"
 	"syscall"
 	"time"
 
@@ -58,7 +59,7 @@ func run(ctx context.Context, args []string, getenv func(string) string, stderr 
 	fs := flag.NewFlagSet("api", flag.ContinueOnError)
 	fs.SetOutput(stderr)
 	seedOnly := fs.Bool("seed-only", false, "roda o seed do catálogo curricular e sai")
-	envFile := fs.String("env-file", ".env", "arquivo KEY=VALUE lido para variáveis ausentes do ambiente")
+	envFile := fs.String("env-file", ".env,../.env", "arquivos KEY=VALUE (separados por vírgula) lidos para variáveis ausentes do ambiente; o primeiro vence")
 	createAdmin := fs.Bool("create-platform-admin", false, "cria o platform admin (ou liga a flag) e sai")
 	adminEmail := fs.String("email", "", "e-mail do platform admin (com -create-platform-admin)")
 	adminName := fs.String("name", "", "nome do platform admin (com -create-platform-admin)")
@@ -68,10 +69,17 @@ func run(ctx context.Context, args []string, getenv func(string) string, stderr 
 		return exitConfig
 	}
 
-	getenv, err := config.WithDotEnv(*envFile, getenv)
-	if err != nil {
-		fmt.Fprintln(stderr, err)
-		return exitConfig
+	// Ambiente do processo > backend/.env > .env da raiz (onde fica o PASSWORD_BACKOFFICE).
+	// Arquivo ausente é ignorado (produção não tem nenhum).
+	for _, f := range strings.Split(*envFile, ",") {
+		if f = strings.TrimSpace(f); f == "" {
+			continue
+		}
+		var err error
+		if getenv, err = config.WithDotEnv(f, getenv); err != nil {
+			fmt.Fprintln(stderr, err)
+			return exitConfig
+		}
 	}
 	cfg, err := config.Load(getenv)
 	if err != nil {
@@ -154,6 +162,11 @@ func run(ctx context.Context, args []string, getenv func(string) string, stderr 
 		gwCfg.Auth = dev
 	}
 
+	// Usuário do backoffice (idempotente): sobe junto com o catálogo, inclusive no -seed-only.
+	if code, ok := seedBackoffice(ctx, people, cfg.Backoffice, logger, stderr); !ok {
+		return code
+	}
+
 	if *seedOnly || cfg.SeedCurriculum {
 		res, err := catalog.Seed(ctx)
 		if err != nil {
@@ -218,4 +231,25 @@ func run(ctx context.Context, args []string, getenv func(string) string, stderr 
 		return exitRuntime
 	}
 	return exitOK
+}
+
+// seedBackoffice garante o usuário do backoffice (config.BackofficeSeed): cria se
+// não existir, ou só liga a flag de platform admin; nunca troca a senha de quem
+// já existe. Sem PASSWORD_BACKOFFICE, avisa e segue. Senha fraca (SPEC-002
+// FR-09) impede o boot: o erro aparece na hora, não no primeiro login.
+func seedBackoffice(ctx context.Context, people *identity.Module, seed config.BackofficeSeed, logger *slog.Logger, stderr io.Writer) (int, bool) {
+	if !seed.Enabled() {
+		logger.Warn("seed do backoffice pulado: PASSWORD_BACKOFFICE vazia")
+		return 0, true
+	}
+	created, username, err := people.EnsurePlatformAdmin(ctx, seed.Email, seed.Name, seed.Password, false)
+	if err != nil {
+		fmt.Fprintf(stderr, "seed do backoffice: %v\n", err)
+		if errs.Is(err, errs.Invalid) {
+			return exitConfig, false
+		}
+		return exitRuntime, false
+	}
+	logger.Info("seed do backoffice", "created", created, "username", username)
+	return 0, true
 }

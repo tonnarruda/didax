@@ -498,3 +498,57 @@ func TestIntegrationOutboxOnBootAndRoutes(t *testing.T) {
 		t.Fatal("API não desligou (despachante preso?)")
 	}
 }
+
+// Seed do backoffice no boot: cria na 1ª subida, não troca a senha depois,
+// pula sem senha e recusa senha fraca; a senha nunca aparece na saída.
+func TestIntegrationBootSeedsBackoffice(t *testing.T) {
+	env := integrationEnv(t)
+	env["LOG_LEVEL"] = "debug"
+	args := append([]string{"-seed-only"}, noEnvFile(t)...)
+
+	var skip lockedBuffer
+	if code := run(context.Background(), args, envOf(env), &skip, nil); code != exitOK || !strings.Contains(skip.String(), "seed do backoffice pulado") {
+		t.Fatalf("sem senha: %d %s", code, skip.String())
+	}
+	env["PASSWORD_BACKOFFICE"] = "curta"
+	var weak lockedBuffer
+	if code := run(context.Background(), args, envOf(env), &weak, nil); code != exitConfig {
+		t.Fatalf("senha fraca: %d %s", code, weak.String())
+	}
+	env["PASSWORD_BACKOFFICE"] = adminPw
+	for i, created := range []string{`"created":true`, `"created":false`} {
+		var out lockedBuffer
+		if code := run(context.Background(), args, envOf(env), &out, nil); code != exitOK ||
+			!strings.Contains(out.String(), created) || !strings.Contains(out.String(), `"username":"operacao.didax"`) {
+			t.Fatalf("execução %d: %d %s", i+1, code, out.String())
+		}
+		if strings.Contains(out.String(), adminPw) {
+			t.Fatalf("execução %d vazou a senha", i+1)
+		}
+	}
+	// Senha nova no ambiente não troca a de quem já existe: a antiga continua valendo.
+	env["PASSWORD_BACKOFFICE"] = "Outra-senha-forte-2"
+	var again lockedBuffer
+	if code := run(context.Background(), args, envOf(env), &again, nil); code != exitOK || !strings.Contains(again.String(), `"created":false`) {
+		t.Fatalf("senha trocada no ambiente: %d %s", code, again.String())
+	}
+}
+
+// -env-file com lista: o ambiente vence, depois o 1º arquivo, depois o 2º; arquivo ausente é ignorado.
+func TestRunReadsEnvFileList(t *testing.T) {
+	dir := t.TempDir()
+	first, second := filepath.Join(dir, "backend.env"), filepath.Join(dir, "raiz.env")
+	if err := os.WriteFile(first, []byte("ENV=local\nPORT=notaport\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(second, []byte("PORT=9999\nMONGO_URI=mongodb://x:y@localhost:1/?authSource=admin\nLOG_LEVEL=bogus\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	var out lockedBuffer
+	args := []string{"-env-file", first + "," + filepath.Join(dir, "nao-existe") + ", " + second}
+	code := run(context.Background(), args, envOf(map[string]string{"LOG_LEVEL": "info"}), &out, nil)
+	// PORT do 1º arquivo (inválida) vence a do 2º; LOG_LEVEL do ambiente vence o "bogus" do 2º.
+	if code != exitConfig || !strings.Contains(out.String(), `PORT="notaport"`) || strings.Contains(out.String(), "LOG_LEVEL") {
+		t.Fatalf("%d %s", code, out.String())
+	}
+}

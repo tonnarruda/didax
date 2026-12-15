@@ -1,6 +1,7 @@
 package config
 
 import (
+	"fmt"
 	"log/slog"
 	"reflect"
 	"strings"
@@ -42,6 +43,7 @@ func TestDefaults(t *testing.T) {
 		MongoLocalPort:    27028,
 		AuthMode:          "dev",
 		SeedCurriculum:    true,
+		Backoffice:        BackofficeSeed{Email: "ops@didax.com.br", Name: "Operação Didax"},
 		Auth: Auth{
 			Issuer:          "didax",
 			Audience:        "didax-api",
@@ -168,5 +170,29 @@ func TestDevAuthAllowed(t *testing.T) {
 		if got := DevAuthAllowed(e); got != want {
 			t.Errorf("DevAuthAllowed(%q) = %v, quero %v", e, got, want)
 		}
+	}
+}
+
+// Seed do usuário do backoffice no boot: padrões, troca por variável, senha mascarada.
+func TestBackofficeSeed(t *testing.T) {
+	cfg, err := load(minimal())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if cfg.Backoffice.Enabled() || cfg.Backoffice.Email != "ops@didax.com.br" || cfg.Backoffice.Name != "Operação Didax" {
+		t.Fatalf("padrão = %v", cfg.Backoffice)
+	}
+	cfg, err = load(with(minimal(), "PASSWORD_BACKOFFICE", "Segredo-do-ops-1", "SEED_BACKOFFICE_EMAIL", " Outro@Didax.com.br ", "SEED_BACKOFFICE_NAME", "Equipe Ops"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !cfg.Backoffice.Enabled() || cfg.Backoffice.Email != "outro@didax.com.br" || cfg.Backoffice.Name != "Equipe Ops" {
+		t.Fatalf("trocado = %v", cfg.Backoffice)
+	}
+	if s := fmt.Sprintf("%v %+v", cfg.Backoffice, cfg); strings.Contains(s, "Segredo") {
+		t.Fatalf("senha vazou: %s", s)
+	}
+	if _, err := load(with(minimal(), "SEED_BACKOFFICE_EMAIL", "sem-arroba")); err == nil {
+		t.Fatal("aceitou e-mail sem @")
 	}
 }
