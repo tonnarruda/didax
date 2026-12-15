@@ -1,0 +1,61 @@
+.classes__filters {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 220px));
+  gap: var(--s-4);
+  margin-bottom: var(--s-6);
+}
+
+.classes__link {
+  color: var(--text-strong);
+  font-weight: var(--w-semibold);
+  text-decoration: none;
+}
+
+.classes__link:hover {
+  color: var(--didax-primary);
+  text-decoration: underline;
+}
+
+.classes__subjects {
+  overflow-wrap: anywhere;
+}
+
+.classes__muted {
+  color: var(--text-muted);
+}
+
+.classes__back {
+  margin-bottom: var(--s-2);
+  font-size: var(--fs-sm);
+  line-height: var(--lh-sm);
+}
+
+.classes__back a {
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--touch);
+  font-weight: var(--w-semibold);
+  text-decoration: none;
+}
+
+.classes__notice {
+  margin-bottom: var(--s-4);
+}
+
+.classes__section {
+  margin-bottom: var(--s-3);
+  font-size: var(--fs-lg);
+  line-height: var(--lh-lg);
+}
+
+@media (max-width: 640px) {
+  .classes__filters {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    gap: var(--s-3);
+  }
+}
+
+.classes__status {
+  display: inline-flex;
+  align-self: center;
+}

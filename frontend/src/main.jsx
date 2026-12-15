@@ -7,6 +7,8 @@ import { SessionProvider } from './app/session.jsx'
 import { AppShell } from './components/shell/AppShell.jsx'
 import { PanelState } from './components/ui'
 import ChooseSchoolPage from './pages/ChooseSchoolPage.jsx'
+import ClassDetailPage from './pages/ClassDetailPage.jsx'
+import ClassesPage from './pages/ClassesPage.jsx'
 import HomePage from './pages/HomePage.jsx'
 import InvitePage from './pages/InvitePage.jsx'
 import LoginPage from './pages/LoginPage.jsx'
@@ -39,7 +41,8 @@ createRoot(document.getElementById('root')).render(
             >
               <Route index element={<HomePage />} />
               <Route path="planos/*" element={<SoonPage title="Planos de aula" task="T-07" />} />
-              <Route path="turmas/*" element={<SoonPage title="Turmas" task="T-06" />} />
+              <Route path="turmas" element={<ClassesPage />} />
+              <Route path="turmas/:id" element={<ClassDetailPage />} />
               <Route path="equipe" element={<TeamPage />} />
               <Route path="escola" element={<SchoolPage />} />
               <Route path="escola/anos" element={<SchoolPage />} />

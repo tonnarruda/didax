@@ -17,3 +17,13 @@ export const createYear = (api, year) => api.post('/schools/current/academic-yea
 export const activateYear = (api, id) => api.post(`/schools/current/academic-years/${encodeURIComponent(id)}/activate`)
 
 export const closeYear = (api, id) => api.post(`/schools/current/academic-years/${encodeURIComponent(id)}/close`)
+
+/** Cria turma (direção e coordenação, SPEC-003 FR-41). */
+export const createClassGroup = (api, body) => api.post('/schools/current/class-groups', body)
+
+/** {name?, shift?, status?}: arquivar e desarquivar só a direção (FR-47). */
+export const updateClassGroup = (api, id, patch) => api.patch(`/schools/current/class-groups/${encodeURIComponent(id)}`, patch)
+
+/** Substitui as disciplinas ativas (FR-46). */
+export const replaceSubjects = (api, id, subjects) =>
+  api.put(`/schools/current/class-groups/${encodeURIComponent(id)}/subjects`, { subjects })

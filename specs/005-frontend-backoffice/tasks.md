@@ -165,9 +165,30 @@ Ordem: T-01 → T-02 → T-03 → (T-04, T-05) → T-06 → T-07 → T-08 → T-
     maiúscula; nome da escola na barra encostando no saldo a 375 px e seta do menu encolhendo; ação do cartão à
     esquerda; professora disparando 3 pedidos recusados.
 
-- [ ] **T-06 · Turmas.** Lista, detalhe, criar, editar, arquivar, disciplinas e professores.
+- [x] **T-06 · Turmas.** Lista, detalhe, criar, editar, arquivar, disciplinas e professores.
   - **Refs:** FR-82, FR-83
   - **Verificação:** professor vê só as suas; 422 de matriz e de professor marcando os campos; 409 de turma repetida
+  - **Resultado (2026-12-15):** `npm test` (72 testes), `npm run lint` e os dois builds verdes; nenhum hex fora de
+    `tokens.css` nem `style` inline. Turmas (`/turmas`): direção e coordenação filtram por ano letivo (padrão: o
+    ativo) e situação (ativas/arquivadas) e criam turma; professor vê só as suas, com só as disciplinas dele.
+    Detalhe (`/turmas/:id`): série, turno, disciplinas com professor e aulas; "Editar disciplinas" como ação
+    principal, menu com editar nome e turno e arquivar/reativar (só a direção, SPEC-003 AC-56); turma arquivada só
+    para consulta; 404 → "Turma não encontrada" sem dizer se existe. Criar (`ClassFormModal`): ano (em preparação ou
+    ativo), série, nome, turno e as disciplinas da matriz com as obrigatórias marcadas; `SubjectsEditor` compartilhado
+    com a edição (professor só entre os ativos da escola, aulas de 0 a 20 conferidas antes de enviar).
+    `lib/classes.js`: seleção inicial, corpo enviado só com o que muda, erros do 422 levados à disciplina pelo índice
+    do corpo enviado. Mutações pegas (10; o limite de 20 aulas sobreviveu na 1ª rodada e virou teste). **Verificação
+    no navegador** (`localhost:5174`, `didax_qa_t02`): diretora em 1440 px cria "6º A" repetida → 409 no topo do
+    modal; 25 aulas barradas na linha; cria "6º C" com a Dani em Matemática e cai no detalhe; arquiva (selo, aviso
+    de somente consulta) e reativa; edita disciplinas a 375 px (modal em tela cheia) com professor inexistente
+    injetado → 422 na linha de Arte; coordenadora a 768 px edita nome e turno e não vê "Arquivar"; professora a 375
+    px vê só "6º C — Bilíngue" com Matemática, detalhe sem ações, e a "6º A" dá "Turma não encontrada". Console só
+    com os erros de rede provocados (401 após sair, 404, 422). **Corrigido na verificação:** os seletores de
+    professor tinham todos o nome "Professor" para leitor de tela (agora "Professor de Arte"…, e o erro ligado ao
+    campo); seta nativa no seletor de professor, diferente dos outros; ano ativo sem "(ativo)" no modal; selo
+    "Arquivada" esticado à altura do botão; título "Turma arquivada." repetido em dois avisos; aviso "Turma
+    criada." voltava ao recarregar; seta "←" lida no link de voltar. **Fica como está por decisão do Ton:**
+    disciplinas em lista no modal (abas foram consideradas e descartadas).
 
 - [ ] **T-07 · Planos: lista, editor e plano à mão.** Lista com filtros e cursor; editor do plano de aula e do anual;
   salvar com versão; apagar; plano à mão.
