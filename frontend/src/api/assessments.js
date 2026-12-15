@@ -84,3 +84,8 @@ export async function exportAssessment(id, format, options = {}) {
 export function skillResults(id, classId = '', signal) {
   return request(`${base}/${encodeURIComponent(id)}/skill-results`, { query: { class_id: classId }, signal })
 }
+
+/** Resultado da avaliação por descritor do Saeb (SPEC-022 SA-03); classId opcional. */
+export function saebResults(id, classId = '', signal) {
+  return request(`${base}/${encodeURIComponent(id)}/saeb-results`, { query: { class_id: classId }, signal })
+}

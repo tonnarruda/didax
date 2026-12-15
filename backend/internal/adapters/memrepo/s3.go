@@ -161,6 +161,9 @@ func cloneSubmission(v *correction.Submission) *correction.Submission {
 			if out.ItemScores[i].SkillCodes != nil {
 				out.ItemScores[i].SkillCodes = append([]string(nil), out.ItemScores[i].SkillCodes...)
 			}
+			if out.ItemScores[i].SaebCodes != nil {
+				out.ItemScores[i].SaebCodes = append([]string(nil), out.ItemScores[i].SaebCodes...)
+			}
 		}
 	}
 	if out.Origin == "" {

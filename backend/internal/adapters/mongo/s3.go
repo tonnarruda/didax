@@ -113,6 +113,8 @@ type itemScoreDoc struct {
 	// anterior a essa cópia.
 	QuestionID string   `bson:"question_id,omitempty"`
 	SkillCodes []string `bson:"skill_codes,omitempty"`
+	// Cópia dos descritores do Saeb (SPEC-022 SA-03).
+	SaebCodes []string `bson:"saeb_codes,omitempty"`
 }
 
 func (r *Repo) InsertMaterial(ctx context.Context, v *material.Material) error {
@@ -312,7 +314,7 @@ func toSubmissionDoc(v *correction.Submission) submissionDoc {
 	var items []itemScoreDoc
 	for _, it := range v.ItemScores {
 		items = append(items, itemScoreDoc{it.ItemIndex, it.Points, it.Max, it.Comment, string(it.Source),
-			it.QuestionID, append([]string(nil), it.SkillCodes...)})
+			it.QuestionID, append([]string(nil), it.SkillCodes...), append([]string(nil), it.SaebCodes...)})
 	}
 	return submissionDoc{
 		v.ID, v.TenantID, v.OwnerID, v.AssessmentID, v.ClassID, v.StudentID, v.StudentName,
@@ -348,8 +350,12 @@ func fromItemScoreDocs(docs []itemScoreDoc) []correction.ItemScore {
 		if len(d.SkillCodes) > 0 {
 			codes = append([]string(nil), d.SkillCodes...)
 		}
+		var saeb []string
+		if len(d.SaebCodes) > 0 {
+			saeb = append([]string(nil), d.SaebCodes...)
+		}
 		out = append(out, correction.ItemScore{ItemIndex: d.ItemIndex, Points: d.Points, Max: d.Max, Comment: d.Comment,
-			Source: correction.ScoreSource(d.Source), QuestionID: d.QuestionID, SkillCodes: codes})
+			Source: correction.ScoreSource(d.Source), QuestionID: d.QuestionID, SkillCodes: codes, SaebCodes: saeb})
 	}
 	return out
 }

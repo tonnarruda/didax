@@ -1,10 +1,12 @@
 import { useState } from 'react'
 
+import { useSaebDescriptions } from '../hooks/useSaebDescriptions.js'
 import { useSkillDescriptions } from '../hooks/useSkillDescriptions.js'
 
 import { IconChevronDown, IconPencil, IconTrash } from './icons/Icons.jsx'
 import SkillChip from './SkillChip.jsx'
 import './QuestionCard.css'
+import './SaebField.css'
 
 const DIFFICULTY_LABEL = {
   easy: 'Fácil',
@@ -103,12 +105,18 @@ export default function QuestionCard({
   // descartar, ou seja, quando os dois callbacks vêm.
   onAcceptSuggestion,
   onDismissSuggestion,
+  // Descritores do Saeb sugeridos pela IA (SPEC-022 SA-04), mesma regra.
+  onAcceptSaebSuggestion,
+  onDismissSaebSuggestion,
 }) {
   const [gabaritoOpen, setGabaritoOpen] = useState(defaultGabaritoOpen)
   const difficulty = question.difficulty || 'medium'
   const skills = question.skill_codes ?? []
   const suggestions = question.suggested_skill_codes ?? []
   const canReview = Boolean(onAcceptSuggestion && onDismissSuggestion)
+  const saeb = question.saeb_codes ?? []
+  const saebSuggestions = question.suggested_saeb_codes ?? []
+  const canReviewSaeb = Boolean(onAcceptSaebSuggestion && onDismissSaebSuggestion)
   const choices = (question.choices ?? []).filter((v) => String(v).trim() !== '')
   const showChoices = question.type === 'mcq' || question.type === 'true_false'
   const options = question.type === 'true_false' && choices.length === 0
@@ -117,6 +125,7 @@ export default function QuestionCard({
   const isTake = mode === 'take'
   // Só o código não diz nada ao professor: o tooltip mostra a descrição oficial.
   const descriptions = useSkillDescriptions([...skills, ...suggestions], !isTake)
+  const saebDescriptions = useSaebDescriptions([...saeb, ...saebSuggestions], !isTake && (saeb.length + saebSuggestions.length) > 0)
   const hideGabarito = isTake
   const points = Number(question.points)
   const hasStudentValue = String(value ?? '').trim() !== ''
@@ -264,6 +273,26 @@ export default function QuestionCard({
               <SkillChip code={code} description={descriptions[code]} className="qcard__skill--suggested" />
               <button type="button" className="qcard__suggestion-btn" onClick={() => onAcceptSuggestion(code)} aria-label={`Aceitar ${code}`}>Aceitar</button>
               <button type="button" className="qcard__suggestion-btn qcard__suggestion-btn--ghost" onClick={() => onDismissSuggestion(code)} aria-label={`Descartar ${code}`}>Descartar</button>
+            </span>
+          ))}
+        </footer>
+      )}
+      {saeb.length > 0 && !isTake && (
+        <footer className="qcard__skills saeb-skills" aria-label="Descritores do Saeb">
+          <span className="qcard__skills-label">Saeb</span>
+          {saeb.map((code) => (
+            <SkillChip key={code} code={code} description={saebDescriptions[code]} className="saeb-chip" />
+          ))}
+        </footer>
+      )}
+      {saebSuggestions.length > 0 && !isTake && canReviewSaeb && (
+        <footer className="qcard__suggestions" aria-label="Descritores do Saeb sugeridos pela IA">
+          <span className="qcard__suggestions-label">Saeb sugerido pela IA</span>
+          {saebSuggestions.map((code) => (
+            <span className="qcard__suggestion" key={code}>
+              <SkillChip code={code} description={saebDescriptions[code]} className="qcard__skill--suggested saeb-chip" />
+              <button type="button" className="qcard__suggestion-btn" onClick={() => onAcceptSaebSuggestion(code)} aria-label={`Aceitar descritor ${code}`}>Aceitar</button>
+              <button type="button" className="qcard__suggestion-btn qcard__suggestion-btn--ghost" onClick={() => onDismissSaebSuggestion(code)} aria-label={`Descartar descritor ${code}`}>Descartar</button>
             </span>
           ))}
         </footer>

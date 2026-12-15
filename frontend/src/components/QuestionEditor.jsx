@@ -5,6 +5,7 @@ import {
   addChoice, addSkill, cleanItem, editChoice, itemProblems, markAnswer, removeChoice, removeSkill, setType, tfValue,
 } from '../lib/questionEdit.js'
 import { IconPlus, IconTrash } from './icons/Icons.jsx'
+import SaebField from './SaebField.jsx'
 import SkillChip from './SkillChip.jsx'
 import './QuestionCard.css'
 import './QuestionEditor.css'
@@ -21,7 +22,7 @@ const TYPES = [
  * campos no lugar do texto. A alternativa correta é marcada no círculo, como
  * aparece na leitura.
  */
-export default function QuestionEditor({ item, index, onChange, onDone, onRemove, locked = false }) {
+export default function QuestionEditor({ item, index, onChange, onDone, onRemove, locked = false, subject = '', grade = '' }) {
   const [tried, setTried] = useState(false)
   const [skillDraft, setSkillDraft] = useState('')
   const descriptions = useSkillDescriptions(item.skill_codes ?? [])
@@ -120,7 +121,7 @@ export default function QuestionEditor({ item, index, onChange, onDone, onRemove
 
       {locked && (
         <p className="qedit__locked">
-          A prova já recebeu envios: dá para corrigir o enunciado, a dificuldade e a BNCC. Tipo, alternativas,
+          A prova já recebeu envios: dá para corrigir o enunciado, a dificuldade, a BNCC e o Saeb. Tipo, alternativas,
           gabarito e peso ficam travados para não mudar a nota de quem já respondeu.
         </p>
       )}
@@ -256,6 +257,13 @@ export default function QuestionEditor({ item, index, onChange, onDone, onRemove
           />
         </div>
       </div>
+
+      <SaebField
+        codes={item.saeb_codes ?? []}
+        onChange={(saeb) => set({ ...item, saeb_codes: saeb })}
+        subject={subject}
+        grade={grade}
+      />
 
       {tried && problems.length > 0 && (
         <ul className="qedit__problems" role="alert">

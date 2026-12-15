@@ -137,7 +137,7 @@ func allKeysFromAssessmentItems(items []assessment.AssessmentItem) []correction.
 	keys := make([]correction.ItemKey, 0, len(items))
 	for i, item := range items {
 		keys = append(keys, correction.ItemKey{ItemIndex: i, Points: item.Points, Answer: item.Answer, Type: string(item.Type),
-			QuestionID: item.QuestionID, SkillCodes: item.SkillCodes})
+			QuestionID: item.QuestionID, SkillCodes: item.SkillCodes, SaebCodes: item.SaebCodes})
 	}
 	return keys
 }

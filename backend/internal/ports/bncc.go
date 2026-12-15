@@ -45,6 +45,16 @@ func CheckSkillCodes(cat SkillCatalog, codes []string) (official, unknown []stri
 // para que editar outra coisa não seja bloqueado por dado antigo. Sem
 // catálogo, nada é recusado.
 func ValidateSkillCodes(cat SkillCatalog, codes, tolerated []string, field string) ([]string, error) {
+	return validateCatalogCodes(cat, codes, tolerated, field, "código BNCC", "unknown_bncc_code")
+}
+
+// ValidateSaebCodes é ValidateSkillCodes para os descritores do Saeb
+// (SPEC-022 SA-02), com a mensagem e o motivo próprios.
+func ValidateSaebCodes(cat SkillCatalog, codes, tolerated []string, field string) ([]string, error) {
+	return validateCatalogCodes(cat, codes, tolerated, field, "descritor Saeb", "unknown_saeb_code")
+}
+
+func validateCatalogCodes(cat SkillCatalog, codes, tolerated []string, field, label, reason string) ([]string, error) {
 	if cat == nil {
 		return codes, nil
 	}
@@ -70,8 +80,8 @@ func ValidateSkillCodes(cat SkillCatalog, codes, tolerated []string, field strin
 		}
 	}
 	if len(bad) > 0 {
-		return nil, lessonplan.Invalid("código BNCC não encontrado no catálogo: "+strings.Join(bad, ", "),
-			lessonplan.FieldError{Field: field, Reason: "unknown_bncc_code"})
+		return nil, lessonplan.Invalid(label+" não encontrado no catálogo: "+strings.Join(bad, ", "),
+			lessonplan.FieldError{Field: field, Reason: reason})
 	}
 	return out, nil
 }
@@ -164,4 +174,20 @@ func SkillOptionsForBriefing(cat SkillCatalog, chosen []string, theme, subject, 
 	}
 	add(search.SearchSkills("", "", subject, grade, maxSkillOptions))
 	return out
+}
+
+// SaebSearcher lista os descritores do Saeb do recorte para a IA escolher
+// (SPEC-022 SA-04). Implementado por adapters/saeb.
+type SaebSearcher interface {
+	SaebOptions(subject, grade string) []SkillOption
+}
+
+// SaebOptionsFor devolve os descritores do Saeb da disciplina e da série, ou
+// nada quando o catálogo não busca ou o Saeb não avalia o recorte.
+func SaebOptionsFor(cat SkillCatalog, subject, grade string) []SkillOption {
+	search, ok := cat.(SaebSearcher)
+	if !ok || strings.TrimSpace(subject) == "" || strings.TrimSpace(grade) == "" {
+		return nil
+	}
+	return search.SaebOptions(subject, grade)
 }

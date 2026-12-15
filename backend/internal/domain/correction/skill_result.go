@@ -37,6 +37,16 @@ type SkillSummary struct {
 // detalhe (HasItemDetail) e a cópia das habilidades gravada em cada uma, nunca
 // as habilidades atuais da prova.
 func SummarizeSkills(subs []*Submission) SkillSummary {
+	return summarizeBy(subs, func(it ItemScore) []string { return it.SkillCodes })
+}
+
+// SummarizeSaeb é SummarizeSkills pelos descritores do Saeb copiados na
+// correção (SPEC-022 SA-03). ItemsWithoutSkill passa a ser "sem descritor".
+func SummarizeSaeb(subs []*Submission) SkillSummary {
+	return summarizeBy(subs, func(it ItemScore) []string { return it.SaebCodes })
+}
+
+func summarizeBy(subs []*Submission, codesOf func(ItemScore) []string) SkillSummary {
 	type acc struct {
 		points, max float64
 		items       map[int]bool
@@ -58,11 +68,12 @@ func SummarizeSkills(subs []*Submission) SkillSummary {
 		}
 		out.Counted++
 		for _, it := range s.ItemScores {
-			if len(it.SkillCodes) == 0 {
+			codes := codesOf(it)
+			if len(codes) == 0 {
 				noSkill[it.ItemIndex] = true
 				continue
 			}
-			for _, code := range it.SkillCodes {
+			for _, code := range codes {
 				a := by[code]
 				if a == nil {
 					a = &acc{items: map[int]bool{}, students: map[string]bool{}}

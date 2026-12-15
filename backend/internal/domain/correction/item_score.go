@@ -37,6 +37,9 @@ type ItemScore struct {
 	// Vazios em correção anterior a essa cópia.
 	QuestionID string
 	SkillCodes []string
+	// SaebCodes é a cópia dos descritores do Saeb, com a mesma regra de
+	// SkillCodes (SPEC-022 SA-03). Vazio em correção anterior ao Saeb.
+	SaebCodes []string
 }
 
 // ScoreItems pontua cada questão: objetivas pelo gabarito e discursivas pelos
@@ -55,7 +58,7 @@ func ScoreItems(keys []ItemKey, answers []Answer, open map[int]float64, comments
 			weight = 1
 		}
 		item := ItemScore{ItemIndex: key.ItemIndex, Max: weight,
-			QuestionID: key.QuestionID, SkillCodes: cloneCodes(key.SkillCodes)}
+			QuestionID: key.QuestionID, SkillCodes: cloneCodes(key.SkillCodes), SaebCodes: cloneCodes(key.SaebCodes)}
 		if key.Type == "open" {
 			item.Points = math.Max(0, math.Min(weight, open[key.ItemIndex]))
 			item.Comment = comments[key.ItemIndex]

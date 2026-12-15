@@ -9,7 +9,7 @@ export function percentLabel(value) {
  * Notas do resultado por habilidade (F1-14): quantas correções entraram e o
  * que ficou de fora, para o número não parecer maior do que é.
  */
-export function skillResultsNotes(data) {
+export function skillResultsNotes(data, kind = 'bncc') {
   if (!data) return []
   const notes = []
   const counted = Number(data.counted ?? 0)
@@ -25,6 +25,13 @@ export function skillResultsNotes(data) {
       : `${without} correções sem nota por questão (feitas antes da atualização ou só pela nota total) não entram.`)
   }
   const items = data.items_without_skill ?? []
+  if (kind === 'saeb') {
+    // O descritor é copiado na correção (SPEC-022 SA-03): pôr descritor
+    // depois não muda correção já feita.
+    if (items.length === 1) notes.push(`A questão ${items[0]} estava sem descritor do Saeb quando foi corrigida e não aparece aqui.`)
+    if (items.length > 1) notes.push(`As questões ${items.join(', ')} estavam sem descritor do Saeb quando foram corrigidas e não aparecem aqui.`)
+    return notes
+  }
   if (items.length === 1) notes.push(`A questão ${items[0]} não tem habilidade BNCC e não aparece aqui.`)
   if (items.length > 1) notes.push(`As questões ${items.join(', ')} não têm habilidade BNCC e não aparecem aqui.`)
   return notes

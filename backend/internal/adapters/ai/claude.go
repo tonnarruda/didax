@@ -902,6 +902,7 @@ func parseQuestionsPayload(payload json.RawMessage, in ports.QuestionGeneration)
 			Subject    string              `json:"subject"`
 			Grade      string              `json:"grade"`
 			SkillCodes []string            `json:"skill_codes"`
+			SaebCodes  []string            `json:"saeb_codes"`
 			Tags       []string            `json:"tags"`
 		} `json:"items"`
 	}
@@ -917,7 +918,7 @@ func parseQuestionsPayload(payload json.RawMessage, in ports.QuestionGeneration)
 			Prompt: strings.TrimSpace(item.Prompt), Type: item.Type, Choices: trimAll(item.Choices),
 			Answer: strings.TrimSpace(item.Answer), Difficulty: item.Difficulty,
 			Subject: strings.TrimSpace(item.Subject), Grade: strings.TrimSpace(item.Grade),
-			SkillCodes: trimAll(item.SkillCodes), Tags: trimAll(item.Tags),
+			SkillCodes: trimAll(item.SkillCodes), SaebCodes: trimAll(item.SaebCodes), Tags: trimAll(item.Tags),
 		}
 		items = append(items, question.SanitizeAI(raw, defaults))
 	}
@@ -1289,10 +1290,11 @@ func questionsInputSchema() anthropic.ToolInputSchemaParam {
 						"subject":     map[string]any{"type": "string"},
 						"grade":       map[string]any{"type": "string"},
 						"skill_codes": stringList,
+						"saeb_codes":  stringList,
 						"tags":        stringList,
 					},
 					"required": []string{
-						"prompt", "type", "choices", "answer", "difficulty", "subject", "grade", "skill_codes", "tags",
+						"prompt", "type", "choices", "answer", "difficulty", "subject", "grade", "skill_codes", "saeb_codes", "tags",
 					},
 					"additionalProperties": false,
 				},

@@ -1,0 +1,201 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Protótipo · BNCC e Saeb lado a lado</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <!-- CSS reais do app: o protótipo fica com a cara do produto. -->
+  <link rel="stylesheet" href="../../../frontend/src/styles/tokens.css" />
+  <link rel="stylesheet" href="../../../frontend/src/styles/global.css" />
+  <link rel="stylesheet" href="../../../frontend/src/AppShell.css" />
+  <link rel="stylesheet" href="../../../frontend/src/pages/ModulePages.css" />
+  <link rel="stylesheet" href="../../../frontend/src/pages/PlanEditorPage.css" />
+  <link rel="stylesheet" href="../../../frontend/src/pages/AssessmentEditorPage.css" />
+  <link rel="stylesheet" href="../../../frontend/src/components/WizardModal.css" />
+  <link rel="stylesheet" href="../../../frontend/src/components/QuestionCard.css" />
+  <link rel="stylesheet" href="../../../frontend/src/components/QuestionEditor.css" />
+  <link rel="stylesheet" href="../../../frontend/src/components/SaebField.css" />
+  <link rel="stylesheet" href="../../../frontend/src/components/SkillResultsPanel.css" />
+  <link rel="stylesheet" href="mockup.css" />
+</head>
+<body>
+
+<!-- =============================================================== 1. PLANO -->
+<section class="mk-screen" id="plano">
+  <p class="mk-tag">1 · Plano de aula</p>
+  <p class="mk-crumbs">Planos de Aula / Editar plano</p>
+  <h1 class="mk-title">Frações e leitura de gráficos</h1>
+  <p class="mk-meta">Matemática · 5º ano · Turma 5º ano A · 2 aulas</p>
+
+  <div class="mk-grid">
+    <section class="pe-card">
+      <div class="pe-card__head"><h3 class="pe-card__title">Habilidades BNCC e Saeb</h3></div>
+      <div class="pe-bncc">
+        <ul class="pe-bncc__list">
+          <li class="pe-bncc__item pe-bncc__item--saeb">
+            <p class="pe-bncc__text"><span class="mk-src">BNCC</span><strong>EF05MA03</strong> Identificar e representar frações (menores e maiores que a unidade), associando-as ao resultado de uma divisão ou à ideia de parte de um todo, utilizando a reta numérica como recurso.</p>
+            <div class="mk-saeb">
+              <p class="mk-saeb__label">Saeb relacionado</p>
+              <ul class="mk-saeb__list">
+              <li class="mk-saeb__row"><span class="qcard__skill saeb-chip">5N1.8</span><span class="mk-saeb__desc">Representar frações menores ou maiores que a unidade (por meio de representações pictóricas) OU Associar frações a representações pictóricas.<span class="mk-saeb__meta">Números · Compreender e aplicar conceitos e procedimentos</span></span></li>
+              <li class="mk-saeb__row"><span class="qcard__skill saeb-chip">5N2.5</span><span class="mk-saeb__desc">Resolver problemas que envolvam fração como resultado de uma divisão (quociente).<span class="mk-saeb__meta">Números · Resolver problemas e argumentar</span></span></li>
+              </ul>
+            </div>
+          </li>
+          <li class="pe-bncc__item pe-bncc__item--saeb">
+            <p class="pe-bncc__text"><span class="mk-src">BNCC</span><strong>EF05MA04</strong> Identificar frações equivalentes.</p>
+            <div class="mk-saeb">
+              <p class="mk-saeb__label">Saeb relacionado</p>
+              <ul class="mk-saeb__list">
+              <li class="mk-saeb__row"><span class="qcard__skill saeb-chip">5N1.9</span><span class="mk-saeb__desc">Identificar frações equivalentes.<span class="mk-saeb__meta">Números · Compreender e aplicar conceitos e procedimentos</span></span></li>
+              </ul>
+            </div>
+          </li>
+          <li class="pe-bncc__item pe-bncc__item--saeb">
+            <p class="pe-bncc__text"><span class="mk-src">BNCC</span><strong>EF05MA24</strong> Interpretar dados estatísticos apresentados em textos, tabelas e gráficos (colunas ou linhas), referentes a outras áreas do conhecimento ou a outros contextos, como saúde e trânsito, e produzir textos com o objetivo de sintetizar conclusões.</p>
+            <div class="mk-saeb">
+              <p class="mk-saeb__label">Saeb relacionado</p>
+              <ul class="mk-saeb__list">
+              <li class="mk-saeb__row"><span class="qcard__skill saeb-chip">5E1.3</span><span class="mk-saeb__desc">Ler/Identificar OU Comparar dados estatísticos expressos em gráficos (barras simples ou agrupadas, colunas simples ou agrupadas, pictóricos, ou de linhas).<span class="mk-saeb__meta">Probabilidade e estatística · Compreender e aplicar conceitos e procedimentos</span></span></li>
+              <li class="mk-saeb__row"><span class="qcard__skill saeb-chip">5E2.1</span><span class="mk-saeb__desc">Resolver problemas que envolvam dados apresentados em tabelas (simples ou de dupla entrada) ou gráficos estatísticos (barras simples ou agrupadas, colunas simples ou agrupadas, pictóricos ou de linhas).<span class="mk-saeb__meta">Probabilidade e estatística · Resolver problemas e argumentar</span></span></li>
+              </ul>
+            </div>
+          </li>
+        </ul>
+      </div>
+      <p class="mk-origin"><span class="mk-dot" aria-hidden="true"></span>
+        <span><strong>Correspondência sugerida pelo Didax</strong>, a partir da matriz do Saeb alinhada à BNCC (Inep).
+        Serve para orientar: o resultado do Saeb só conta o descritor marcado em cada questão.</span></p>
+    </section>
+
+    <div class="mk-stack">
+      <section class="pe-card">
+        <div class="pe-card__head"><h3 class="pe-card__title">Como ler</h3></div>
+        <ul class="mk-legend">
+          <li><span class="mk-src">BNCC</span> Habilidade que a aula desenvolve, com código e texto oficiais da BNCC.</li>
+          <li><span class="qcard__skill saeb-chip">5N1.9</span> Descritor do Saeb com código e texto oficiais do Inep (matriz do 5º ano).</li>
+          <li><span class="mk-legend__meta">Números · Compreender e aplicar…</span> Eixo do conhecimento e eixo cognitivo do descritor.</li>
+        </ul>
+      </section>
+      <section class="pe-card">
+        <div class="pe-card__head"><h3 class="pe-card__title">Quando não há Saeb</h3></div>
+        <p class="pe-bncc__text"><span class="mk-src">BNCC</span><strong>EM13MAT302</strong> Construir modelos empregando as funções polinomiais de 1º ou 2º graus…</p>
+        <p class="mk-saeb__label">Saeb relacionado</p>
+        <p class="mk-saeb-line__none">O Saeb alinhado à BNCC não cobre o Ensino Médio.</p>
+      </section>
+    </div>
+  </div>
+</section>
+
+<!-- =========================================================== 2. AVALIAÇÃO -->
+<section class="mk-screen" id="avaliacao">
+  <p class="mk-tag">2 · Avaliação gerada a partir do plano</p>
+  <p class="mk-crumbs">Avaliações / Editar avaliação</p>
+  <h1 class="mk-title">Frações — avaliação bimestral</h1>
+  <p class="mk-meta">Prova · Matemática · 5º ano · 3 questões · 5 pontos</p>
+
+  <div class="mk-stack">
+    <div class="ae-suggest">
+      <p class="ae-suggest__text">Pela correspondência com a BNCC, 2 questões têm descritor do Saeb sugerido. Confira: só o descritor aceito conta no resultado do Saeb.</p>
+      <button type="button" class="pe-btn pe-btn--secondary">Aceitar todas as sugestões</button>
+    </div>
+
+    <article class="qcard">
+      <header class="qcard__head"><div class="qcard__meta"><span class="qcard__diff qcard__diff--medium">Médio</span><span class="qcard__index">Questão 1</span></div></header>
+      <p class="qcard__prompt">Qual fração é equivalente a 2/4?</p>
+      <footer class="qcard__skills"><span class="qcard__skill skill-chip">EF05MA04</span></footer>
+      <footer class="qcard__skills saeb-skills"><span class="qcard__skills-label">Saeb</span><span class="qcard__skill skill-chip saeb-chip">5N1.9</span></footer>
+    </article>
+
+    <article class="qcard">
+      <header class="qcard__head"><div class="qcard__meta"><span class="qcard__diff qcard__diff--hard">Difícil</span><span class="qcard__index">Questão 2</span></div></header>
+      <p class="qcard__prompt">Represente 7/4 na reta numérica e explique por que essa fração é maior que 1.</p>
+      <footer class="qcard__skills"><span class="qcard__skill skill-chip">EF05MA03</span></footer>
+      <footer class="qcard__suggestions">
+        <span class="qcard__suggestions-label">Saeb sugerido <span class="mk-suggest-src">pela BNCC EF05MA03</span></span>
+        <span class="qcard__suggestion"><span class="qcard__skill skill-chip qcard__skill--suggested saeb-chip">5N1.8</span>
+          <button type="button" class="qcard__suggestion-btn">Aceitar</button>
+          <button type="button" class="qcard__suggestion-btn qcard__suggestion-btn--ghost">Descartar</button></span>
+        <span class="qcard__suggestion"><span class="qcard__skill skill-chip qcard__skill--suggested saeb-chip">5N2.5</span>
+          <button type="button" class="qcard__suggestion-btn">Aceitar</button>
+          <button type="button" class="qcard__suggestion-btn qcard__suggestion-btn--ghost">Descartar</button></span>
+      </footer>
+    </article>
+
+    <article class="qcard">
+      <header class="qcard__head"><div class="qcard__meta"><span class="qcard__diff qcard__diff--easy">Fácil</span><span class="qcard__index">Questão 3</span></div></header>
+      <p class="qcard__prompt">Em uma pesquisa da turma, 12 alunos preferem futebol. O gráfico mostra que número?</p>
+      <footer class="qcard__skills"><span class="qcard__skill skill-chip">EF05MA24</span></footer>
+      <footer class="qcard__suggestions">
+        <span class="qcard__suggestions-label">Saeb sugerido <span class="mk-suggest-src">pela BNCC EF05MA24</span></span>
+        <span class="qcard__suggestion"><span class="qcard__skill skill-chip qcard__skill--suggested saeb-chip">5E1.3</span>
+          <button type="button" class="qcard__suggestion-btn">Aceitar</button>
+          <button type="button" class="qcard__suggestion-btn qcard__suggestion-btn--ghost">Descartar</button></span>
+      </footer>
+    </article>
+  </div>
+</section>
+
+<!-- ======================================================= 3. BANCO DE QUESTÕES -->
+<section class="mk-screen" id="banco">
+  <p class="mk-tag">3 · Banco de questões</p>
+  <h1 class="mk-title">Banco de questões</h1>
+  <p class="mk-meta">128 questões · filtre por habilidade BNCC ou por descritor do Saeb</p>
+
+  <div class="mk-filters">
+    <label class="mk-filter"><span>Disciplina</span><select><option>Matemática</option></select></label>
+    <label class="mk-filter"><span>Série</span><select><option>5º ano</option></select></label>
+    <label class="mk-filter"><span>Habilidade BNCC</span><select><option>Todas</option></select></label>
+    <label class="mk-filter mk-filter--saeb"><span>Descritor Saeb</span><select><option>Todos</option></select></label>
+  </div>
+
+  <div class="mk-stack">
+    <article class="qcard">
+      <header class="qcard__head"><div class="qcard__meta"><span class="qcard__diff qcard__diff--easy">Fácil</span><span class="qcard__index">Matemática · 5º ano · Múltipla escolha</span></div></header>
+      <p class="qcard__prompt">Qual fração é equivalente a 2/4?</p>
+      <footer class="qcard__skills"><span class="qcard__skill skill-chip">EF05MA04</span></footer>
+      <footer class="qcard__skills saeb-skills"><span class="qcard__skills-label">Saeb</span><span class="qcard__skill skill-chip saeb-chip">5N1.9</span></footer>
+    </article>
+    <article class="qcard">
+      <header class="qcard__head"><div class="qcard__meta"><span class="qcard__diff qcard__diff--medium">Médio</span><span class="qcard__index">Matemática · 4º ano · Aberta</span></div></header>
+      <p class="qcard__prompt">Marque na reta numérica onde fica 1/4 entre o 0 e o 1.</p>
+      <footer class="qcard__skills"><span class="qcard__skill skill-chip">EF04MA09</span></footer>
+      <footer class="qcard__skills saeb-skills"><span class="qcard__skills-label">Saeb</span><span class="qcard__skill skill-chip saeb-chip">5N1.8</span></footer>
+    </article>
+  </div>
+</section>
+
+<!-- ============================================================ 4. RESULTADO -->
+<section class="mk-screen" id="resultado">
+  <p class="mk-tag">4 · Resultado da avaliação</p>
+  <h1 class="mk-title">Frações — avaliação bimestral</h1>
+  <p class="mk-meta">Turma 5º ano A · 28 correções concluídas</p>
+
+  <div class="mk-grid mk-grid--half">
+    <section class="card module-card skill-results">
+      <div class="skill-results__head"><h2 class="class-panel__title">Resultado por habilidade BNCC</h2></div>
+      <ul class="module-list">
+        <li class="module-list__row skill-results__row"><span class="skill-results__skill"><strong>EF05MA03</strong><span class="module-list__meta">Identificar e representar frações…</span><span class="module-list__meta">1 questão · 28 alunos</span></span>
+          <span class="skill-results__score"><span class="skill-results__percent">48%</span><span class="skill-results__bar"><span class="skill-results__fill" style="width:48%"></span></span></span></li>
+        <li class="module-list__row skill-results__row"><span class="skill-results__skill"><strong>EF05MA04</strong><span class="module-list__meta">Identificar frações equivalentes.</span><span class="module-list__meta">1 questão · 28 alunos</span></span>
+          <span class="skill-results__score"><span class="skill-results__percent">71%</span><span class="skill-results__bar"><span class="skill-results__fill" style="width:71%"></span></span></span></li>
+      </ul>
+    </section>
+    <section class="card module-card skill-results">
+      <div class="skill-results__head"><h2 class="class-panel__title">Resultado por descritor do Saeb</h2></div>
+      <ul class="module-list">
+        <li class="module-list__row skill-results__row"><span class="skill-results__skill"><strong>5N1.8</strong><span class="module-list__meta">Representar frações…</span><span class="module-list__meta">1 questão · 28 alunos</span></span>
+          <span class="skill-results__score"><span class="skill-results__percent">48%</span><span class="skill-results__bar"><span class="skill-results__fill" style="width:48%"></span></span></span></li>
+        <li class="module-list__row skill-results__row"><span class="skill-results__skill"><strong>5N1.9</strong><span class="module-list__meta">Identificar frações equivalentes.</span><span class="module-list__meta">1 questão · 28 alunos</span></span>
+          <span class="skill-results__score"><span class="skill-results__percent">71%</span><span class="skill-results__bar"><span class="skill-results__fill" style="width:71%"></span></span></span></li>
+      </ul>
+      <p class="mk-rule">Conta só o descritor aceito em cada questão. Aqui o professor aceitou os descritores das questões 1 e 2; a questão 3 ficou sem descritor aceito e não entra.</p>
+    </section>
+  </div>
+</section>
+
+</body>
+</html>

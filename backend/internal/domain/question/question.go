@@ -49,9 +49,15 @@ type Question struct {
 	// ainda não aceitou (F1-17). Não entram em nenhum resultado por
 	// habilidade: só SkillCodes conta.
 	SuggestedSkillCodes []string
-	Tags                []string
-	CreatedAt           time.Time
-	UpdatedAt           time.Time
+	// SaebCodes são descritores da matriz do Saeb alinhada à BNCC (SPEC-022
+	// SA-02). Independentes de SkillCodes: não se derivam um do outro.
+	SaebCodes []string
+	// SuggestedSaebCodes: descritores sugeridos pela IA ainda não aceitos
+	// (SA-04). Como na BNCC, não entram em resultado nenhum.
+	SuggestedSaebCodes []string
+	Tags               []string
+	CreatedAt          time.Time
+	UpdatedAt          time.Time
 }
 
 // Input contém os dados editáveis de uma questão.
@@ -66,7 +72,10 @@ type Input struct {
 	SkillCodes []string
 	// SuggestedSkillCodes: sugestões da IA ainda não aceitas (F1-17).
 	SuggestedSkillCodes []string
-	Tags                []string
+	// SaebCodes e SuggestedSaebCodes: descritores do Saeb (SA-02, SA-04).
+	SaebCodes          []string
+	SuggestedSaebCodes []string
+	Tags               []string
 }
 
 // Patch contém uma atualização parcial.
@@ -82,6 +91,8 @@ type Patch struct {
 	// SuggestedSkillCodes troca as sugestões pendentes: aceitar uma sugestão é
 	// tirá-la daqui e pô-la em SkillCodes; descartar é só tirá-la daqui.
 	SuggestedSkillCodes *[]string
+	SaebCodes           *[]string
+	SuggestedSaebCodes  *[]string
 	Tags                *[]string
 }
 
@@ -95,7 +106,8 @@ func New(id, tenantID, ownerID string, in Input, now time.Time) (*Question, erro
 		ID: id, TenantID: tenantID, OwnerID: ownerID, Prompt: in.Prompt, Type: in.Type,
 		Choices: in.Choices, Answer: in.Answer, Difficulty: in.Difficulty,
 		Subject: in.Subject, Grade: in.Grade, SkillCodes: in.SkillCodes,
-		SuggestedSkillCodes: in.SuggestedSkillCodes, Tags: in.Tags,
+		SuggestedSkillCodes: in.SuggestedSkillCodes,
+		SaebCodes:           in.SaebCodes, SuggestedSaebCodes: in.SuggestedSaebCodes, Tags: in.Tags,
 		CreatedAt: now, UpdatedAt: now,
 	}, nil
 }
@@ -105,7 +117,8 @@ func (q *Question) Update(p Patch, now time.Time) error {
 	in := Input{
 		Prompt: q.Prompt, Type: q.Type, Choices: q.Choices, Answer: q.Answer,
 		Difficulty: q.Difficulty, Subject: q.Subject, Grade: q.Grade,
-		SkillCodes: q.SkillCodes, SuggestedSkillCodes: q.SuggestedSkillCodes, Tags: q.Tags,
+		SkillCodes: q.SkillCodes, SuggestedSkillCodes: q.SuggestedSkillCodes,
+		SaebCodes: q.SaebCodes, SuggestedSaebCodes: q.SuggestedSaebCodes, Tags: q.Tags,
 	}
 	if p.Prompt != nil {
 		in.Prompt = *p.Prompt
@@ -134,6 +147,12 @@ func (q *Question) Update(p Patch, now time.Time) error {
 	if p.SuggestedSkillCodes != nil {
 		in.SuggestedSkillCodes = *p.SuggestedSkillCodes
 	}
+	if p.SaebCodes != nil {
+		in.SaebCodes = *p.SaebCodes
+	}
+	if p.SuggestedSaebCodes != nil {
+		in.SuggestedSaebCodes = *p.SuggestedSaebCodes
+	}
 	if p.Tags != nil {
 		in.Tags = *p.Tags
 	}
@@ -144,6 +163,7 @@ func (q *Question) Update(p Patch, now time.Time) error {
 	q.Prompt, q.Type, q.Choices, q.Answer = in.Prompt, in.Type, in.Choices, in.Answer
 	q.Difficulty, q.Subject, q.Grade = in.Difficulty, in.Subject, in.Grade
 	q.SkillCodes, q.SuggestedSkillCodes, q.Tags, q.UpdatedAt = in.SkillCodes, in.SuggestedSkillCodes, in.Tags, now
+	q.SaebCodes, q.SuggestedSaebCodes = in.SaebCodes, in.SuggestedSaebCodes
 	return nil
 }
 
@@ -155,6 +175,8 @@ func normalize(in Input) Input {
 	in.Choices = normalizeList(in.Choices)
 	in.SkillCodes = normalizeList(in.SkillCodes)
 	in.SuggestedSkillCodes = PendingSuggestions(normalizeList(in.SuggestedSkillCodes), in.SkillCodes)
+	in.SaebCodes = normalizeList(in.SaebCodes)
+	in.SuggestedSaebCodes = PendingSuggestions(normalizeList(in.SuggestedSaebCodes), in.SaebCodes)
 	in.Tags = normalizeList(in.Tags)
 	return in
 }

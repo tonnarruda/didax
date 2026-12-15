@@ -304,6 +304,9 @@ func (f *Fake) GenerateQuestions(ctx context.Context, in ports.QuestionGeneratio
 		if len(item.SkillCodes) == 0 && len(in.AllowedSkills) > 0 {
 			item.SkillCodes = []string{in.AllowedSkills[i%len(in.AllowedSkills)].Code}
 		}
+		if len(in.AllowedSaeb) > 0 {
+			item.SaebCodes = []string{in.AllowedSaeb[i%len(in.AllowedSaeb)].Code}
+		}
 		switch kind {
 		case question.TypeMCQ:
 			item.Choices = []string{"A", "B", "C", "D"}

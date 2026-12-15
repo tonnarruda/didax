@@ -21,6 +21,7 @@ import (
 	"github.com/tonnarruda/didax/backend/internal/adapters/localstore"
 	mongoadapter "github.com/tonnarruda/didax/backend/internal/adapters/mongo"
 	"github.com/tonnarruda/didax/backend/internal/adapters/objectstore"
+	"github.com/tonnarruda/didax/backend/internal/adapters/saeb"
 	"github.com/tonnarruda/didax/backend/internal/adapters/stt"
 	"github.com/tonnarruda/didax/backend/internal/app/aichat"
 	appanalytics "github.com/tonnarruda/didax/backend/internal/app/analytics"
@@ -142,6 +143,9 @@ func runWithContext(rootCtx context.Context) error {
 	if err != nil {
 		return err
 	}
+	// Matrizes do Saeb alinhadas à BNCC (SPEC-022 B2). Sem o arquivo, o Saeb
+	// fica desligado: nada é conferido e a busca volta vazia.
+	saebCatalog := loadSaeb(log)
 	// O Tuco consulta o catálogo oficial antes de citar habilidade.
 	if c, ok := contentAI.(*ai.Claude); ok && bnccCatalog.Len() > 0 {
 		c.SetBNCC(bnccCatalog)
@@ -207,6 +211,11 @@ func runWithContext(rootCtx context.Context) error {
 		// Códigos BNCC de questões e avaliações conferidos no catálogo (F1-15).
 		questionsSvc.SetCatalog(bnccCatalog)
 		assessmentsSvc.SetCatalog(bnccCatalog)
+	}
+	if saebCatalog.Len() > 0 {
+		// Descritores do Saeb de questões e avaliações conferidos (SA-02).
+		questionsSvc.SetSaebCatalog(saebCatalog)
+		assessmentsSvc.SetSaebCatalog(saebCatalog)
 	}
 	quizRepo, ok := repo.(ports.QuizRepository)
 	if !ok {
@@ -303,6 +312,9 @@ func runWithContext(rootCtx context.Context) error {
 	if bnccCatalog != nil && bnccCatalog.Len() > 0 {
 		reportsSvc.WithCatalog(bnccCatalog) // descrição oficial no resultado por habilidade (F1-14)
 		analyticsSvc.WithCatalog(bnccCatalog)
+	}
+	if saebCatalog.Len() > 0 {
+		reportsSvc.WithSaebCatalog(saebCatalog) // descrição no resultado por descritor (SA-03)
 	}
 	librarySvc := library.New(repo, assessmentRepo, materialRepo)
 	chatRepo, ok := repo.(ports.AIChatRepository)
@@ -637,6 +649,9 @@ func runWithContext(rootCtx context.Context) error {
 		apiHandler.SetIdempotencyStore(st)
 	}
 	apiHandler.SetAISchoolQuota(cfg.AISchoolQuota, cfg.AISchoolQuotaWindow)
+	if saebCatalog.Len() > 0 {
+		apiHandler.SetSaebCatalog(saebCatalog)
+	}
 	apiHandler.SetLiveJoinRateLimit(cfg.LiveJoinPerMinute, cfg.LiveJoinMissesPerMinute)
 	proxies, err := httpapi.ParseTrustedProxies(cfg.TrustedProxies)
 	if err != nil {
@@ -793,6 +808,18 @@ func loadBNCC(log *slog.Logger) (*bncc.Catalog, error) {
 	}
 	log.Info("bncc carregada", slog.String("path", path))
 	return cat, nil
+}
+
+// loadSaeb carrega as matrizes do Saeb. Falhar não derruba a API: o Saeb é
+// opcional e a BNCC continua funcionando.
+func loadSaeb(log *slog.Logger) *saeb.Catalog {
+	cat, path, err := saeb.LoadFirst(saeb.DefaultPaths...)
+	if err != nil {
+		log.Warn("saeb indisponível", slog.String("erro", err.Error()))
+		return nil
+	}
+	log.Info("saeb carregado", slog.String("path", path), slog.Int("total", cat.Len()))
+	return cat
 }
 
 func aiContentReader(repo ports.Repository) ports.AIContentReader {

@@ -17,6 +17,9 @@ type ItemKey struct {
 	// no momento da correção. Não pontuam: são copiados para o ItemScore.
 	QuestionID string
 	SkillCodes []string
+	// SaebCodes: descritores do Saeb da questão (SPEC-022 SA-03), copiados
+	// como SkillCodes.
+	SaebCodes []string
 }
 
 // ScoreOutOfTen calcula a nota na escala 0–10 a partir dos pesos e do gabarito.

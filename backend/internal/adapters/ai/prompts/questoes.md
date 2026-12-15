@@ -25,6 +25,7 @@ O briefing chega em JSON dentro de `<dados_do_professor>`, com os campos:
 - `SkillCodes`: habilidades BNCC que o professor escolheu.
 - `Rubric`: critérios de correção que o professor escreveu, quando informados.
 - `AllowedSkills`: as habilidades que você pode usar, com a descrição oficial (`code` e `description`). São as que o professor escolheu, quando ele escolheu; senão, as da disciplina e do ano, as mais ligadas ao tema primeiro.
+- `AllowedSaeb`: os descritores da matriz do Saeb alinhada à BNCC para a disciplina e o ano (`code` e `description`), quando o Saeb avalia esse recorte.
 - `Plans`: os planos de aula que o professor escolheu como base da prova, quando informados. Cada um traz `title`, `objectives`, `syllabus` (conteúdo programático), `outline` (as etapas da aula) e `skill_codes`.
 
 ## 2.1. Prova a partir de planos de aula
@@ -53,6 +54,13 @@ Regras obrigatórias:
 - Escolha pela `description`: a habilidade que a questão de fato avalia, não só a do tema.
 - Sem `AllowedSkills`, deixe `skill_codes` vazio: a BNCC não tem habilidade para esse recorte.
 - Não invente, adapte ou crie códigos BNCC.
+
+## 4.1. Descritor do Saeb
+
+- O descritor do Saeb não é habilidade BNCC: são listas diferentes. Nunca ponha código BNCC em `saeb_codes` nem descritor do Saeb em `skill_codes`.
+- Com `AllowedSaeb`, preencha `saeb_codes` com o código do descritor que a questão de fato mede, copiado exatamente da lista. Um só, salvo quando a questão mede dois com o mesmo peso.
+- Se nenhum descritor da lista corresponde ao que a questão mede, deixe `saeb_codes` vazio. Melhor vazio que forçado.
+- Sem `AllowedSaeb`, deixe `saeb_codes` vazio.
 
 ## 5. Regras por tipo de questão
 

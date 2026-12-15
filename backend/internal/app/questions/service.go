@@ -20,6 +20,9 @@ type Service struct {
 	clock   sys.Clock
 	ids     sys.IDGen
 	catalog ports.SkillCatalog
+	// saeb confere os descritores do Saeb (SPEC-022 SA-02). Sem ele, nada é
+	// conferido.
+	saeb ports.SkillCatalog
 	// classes liga o banco por disciplina: o professor vê também as questões
 	// da escola nas disciplinas que dá. Sem ele, só as próprias.
 	classes ports.ClassRepository
@@ -91,6 +94,22 @@ func (s *Service) SetCatalog(c ports.SkillCatalog) *Service {
 	return s
 }
 
+// saebSuggestions guarda só os descritores que existem no catálogo. Sem
+// catálogo, nada é sugerido.
+func (s *Service) saebSuggestions(fromAI []string) []string {
+	if s.saeb == nil {
+		return nil
+	}
+	found, _ := ports.CheckSkillCodes(s.saeb, fromAI)
+	return found
+}
+
+// SetSaebCatalog liga a checagem dos descritores do Saeb (SA-02).
+func (s *Service) SetSaebCatalog(c ports.SkillCatalog) *Service {
+	s.saeb = c
+	return s
+}
+
 // CreateInput contém os dados para criar uma questão.
 type CreateInput = question.Input
 
@@ -122,6 +141,12 @@ func (s *Service) Create(ctx context.Context, actor lessonplan.Actor, in CreateI
 	}
 	in.SkillCodes = codes
 	in.SuggestedSkillCodes, _ = ports.CheckSkillCodes(s.catalog, in.SuggestedSkillCodes)
+	saeb, err := ports.ValidateSaebCodes(s.saeb, in.SaebCodes, nil, "saeb_codes")
+	if err != nil {
+		return nil, err
+	}
+	in.SaebCodes = saeb
+	in.SuggestedSaebCodes, _ = ports.CheckSkillCodes(s.saeb, in.SuggestedSaebCodes)
 	value, err := question.New(s.ids.NewID("qst"), actor.TenantID, actor.UserID, in, s.clock.Now())
 	if err != nil {
 		return nil, err
@@ -208,6 +233,17 @@ func (s *Service) Update(ctx context.Context, actor lessonplan.Actor, id string,
 		suggested, _ := ports.CheckSkillCodes(s.catalog, *in.SuggestedSkillCodes)
 		in.SuggestedSkillCodes = &suggested
 	}
+	if in.SaebCodes != nil {
+		codes, err := ports.ValidateSaebCodes(s.saeb, *in.SaebCodes, value.SaebCodes, "saeb_codes")
+		if err != nil {
+			return nil, err
+		}
+		in.SaebCodes = &codes
+	}
+	if in.SuggestedSaebCodes != nil {
+		suggested, _ := ports.CheckSkillCodes(s.saeb, *in.SuggestedSaebCodes)
+		in.SuggestedSaebCodes = &suggested
+	}
 	if err := value.Update(in, s.clock.Now()); err != nil {
 		return nil, err
 	}
@@ -263,6 +299,7 @@ func (s *Service) Generate(ctx context.Context, actor lessonplan.Actor, in Gener
 	// lista oficial do recorte (o prompt é o mesmo; sem a lista, a IA deixaria
 	// skill_codes vazio).
 	in.AllowedSkills = ports.SkillOptionsForBriefing(s.catalog, in.SkillCodes, in.Theme, in.Subject, in.Grade)
+	in.AllowedSaeb = ports.SaebOptionsFor(s.saeb, in.Subject, in.Grade)
 	if s.ai == nil {
 		return nil, lessonplan.AIUnavailable(nil)
 	}
@@ -281,6 +318,10 @@ func (s *Service) Generate(ctx context.Context, actor lessonplan.Actor, in Gener
 		// sugestão, salvo o que o professor pediu no briefing (F1-17).
 		fromAI, _ := ports.CheckSkillCodes(s.catalog, item.SkillCodes)
 		item.SkillCodes, item.SuggestedSkillCodes = question.SplitAISkills(fromAI, in.SkillCodes)
+		// Descritor do Saeb escolhido pela IA é sempre sugestão (SA-04): o
+		// professor não pediu descritor no briefing.
+		item.SuggestedSaebCodes = s.saebSuggestions(item.SaebCodes)
+		item.SaebCodes = nil
 		value, err := question.New(s.ids.NewID("qst"), actor.TenantID, actor.UserID, item, s.clock.Now())
 		if err != nil {
 			return nil, lessonplan.AIInvalidOutput("questão inválida", err)

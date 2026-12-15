@@ -236,6 +236,29 @@ administrador da escola (`domain/lessonplan/enums.go:39-54`) e os repositórios 
 | **SA-03** | Diagnóstico e relatórios por descritor SAEB, na escola e na rede (RD-05). |
 | **SA-04** | Sugestão de descritor por IA, como já existe para BNCC (sugerido até o professor aceitar). |
 
+**Implementação (14/12/2026, branch `feat/saeb-bncc`).** Matriz escolhida: Saeb alinhado à BNCC
+(decisão do CEO). Fontes do Inep: *Documentos de Referência do Saeb, versão 1.0* (MT 2º/5º/9º, CN e CH
+5º/9º) e *Matrizes de Referência de Língua Portuguesa/Linguagens* (2022: LP 2º; LP, Arte, Educação
+Física 5º/9º e Língua Inglesa 9º). 316 descritores em `backend/data/saeb.json`, gerado por
+`scripts/saeb/build.py`.
+
+- **Código oficial só em Matemática** (`5N1.1`). Nas demais áreas o Inep não codifica: o código é do
+  Didax, derivado da posição na matriz (`5LP-L.R1` = 5º, LP, Leitura, Reconhecer, nº 1; `9CH-B3` =
+  célula B3). O campo `official_code` diz qual é qual. Se o Inep publicar códigos, trocar exige
+  migração dos `saeb_codes` gravados.
+- **CN e CH na granularidade da célula** (eixo cognitivo × eixo do conhecimento), que é a unidade da
+  matriz. Os exemplos de CN ("possibilidades", não exaustivos para o Inep) vão em `examples` e
+  orientam a IA; não são descritores.
+- **Série → ano da matriz:** 1º–2º → 2; 3º–5º → 5; 6º–9º → 9. Ensino Médio não tem matriz alinhada à
+  BNCC: o seletor não oferece descritor.
+- **Independente da BNCC:** `saeb_codes` próprio na questão e no item da prova, copiado na correção
+  (`item_scores.saeb_codes`), como as habilidades (F0-08). Nada se deriva da BNCC.
+- **IA:** a lista do recorte vai junto da geração de questões (`AllowedSaeb`), sem chamada nem crédito
+  a mais; o que a IA escolhe volta sempre como sugestão.
+- **Fora desta entrega:** coluna Saeb na importação (IQ-01 ainda não existe), filtro por Saeb no banco
+  público (QV-04 ainda não existe), relatório da rede (depende do B1) e painel de escola por descritor
+  (hoje o resultado é por avaliação, `GET /v1/assessments/{id}/saeb-results`).
+
 ## 11. Conteúdo curado (B3)
 
 | ID | Requisito |

@@ -23,6 +23,9 @@ type questionRequest struct {
 	Tags       []string            `json:"tags"`
 	// Sugestões da IA ainda não aceitas (F1-17).
 	SuggestedSkillCodes []string `json:"suggested_skill_codes"`
+	// Descritores do Saeb (SPEC-022 SA-02) e sugestões pendentes (SA-04).
+	SaebCodes          []string `json:"saeb_codes"`
+	SuggestedSaebCodes []string `json:"suggested_saeb_codes"`
 }
 
 type questionPatchRequest struct {
@@ -37,6 +40,8 @@ type questionPatchRequest struct {
 	Tags       *[]string            `json:"tags"`
 	// Aceitar ou descartar sugestões da IA (F1-17).
 	SuggestedSkillCodes *[]string `json:"suggested_skill_codes"`
+	SaebCodes           *[]string `json:"saeb_codes"`
+	SuggestedSaebCodes  *[]string `json:"suggested_saeb_codes"`
 }
 
 type generateQuestionsRequest struct {
@@ -65,6 +70,8 @@ type questionResponse struct {
 	SkillCodes []string            `json:"skill_codes"`
 	// SuggestedSkillCodes: sugestões da IA ainda não aceitas (F1-17).
 	SuggestedSkillCodes []string `json:"suggested_skill_codes"`
+	SaebCodes           []string `json:"saeb_codes"`
+	SuggestedSaebCodes  []string `json:"suggested_saeb_codes"`
 	Tags                []string `json:"tags"`
 	CreatedAt           string   `json:"created_at"`
 	UpdatedAt           string   `json:"updated_at"`
@@ -81,6 +88,8 @@ func newQuestionResponse(value *question.Question) questionResponse {
 		Choices: emptyStrings(value.Choices), Answer: value.Answer, Difficulty: value.Difficulty,
 		Subject: value.Subject, Grade: value.Grade, SkillCodes: emptyStrings(value.SkillCodes),
 		SuggestedSkillCodes: emptyStrings(value.SuggestedSkillCodes),
+		SaebCodes:           emptyStrings(value.SaebCodes),
+		SuggestedSaebCodes:  emptyStrings(value.SuggestedSaebCodes),
 		Tags:                emptyStrings(value.Tags), CreatedAt: value.CreatedAt.UTC().Format(timeRFC3339),
 		UpdatedAt: value.UpdatedAt.UTC().Format(timeRFC3339), Mine: true,
 	}
@@ -110,6 +119,7 @@ func (s *Server) createQuestion(w http.ResponseWriter, r *http.Request) {
 		Prompt: req.Prompt, Type: req.Type, Choices: req.Choices, Answer: req.Answer,
 		Difficulty: req.Difficulty, Subject: req.Subject, Grade: req.Grade,
 		SkillCodes: req.SkillCodes, SuggestedSkillCodes: req.SuggestedSkillCodes, Tags: req.Tags,
+		SaebCodes: req.SaebCodes, SuggestedSaebCodes: req.SuggestedSaebCodes,
 	})
 	if err != nil {
 		s.writeError(w, r, err)
@@ -179,6 +189,7 @@ func (s *Server) updateQuestion(w http.ResponseWriter, r *http.Request) {
 		Prompt: req.Prompt, Type: req.Type, Choices: req.Choices, Answer: req.Answer,
 		Difficulty: req.Difficulty, Subject: req.Subject, Grade: req.Grade,
 		SkillCodes: req.SkillCodes, SuggestedSkillCodes: req.SuggestedSkillCodes, Tags: req.Tags,
+		SaebCodes: req.SaebCodes, SuggestedSaebCodes: req.SuggestedSaebCodes,
 	})
 	if err != nil {
 		s.writeError(w, r, err)

@@ -28,6 +28,7 @@ type Service struct {
 	periods     PeriodResolver
 	lock        ChangeLock
 	catalog     ports.SkillCatalog
+	saeb        ports.SkillCatalog // descritores do Saeb (SPEC-022 SA-02)
 	audit       ports.AuditRecorder
 	// plans lê os planos de aula escolhidos como base da prova (WithPlans).
 	plans PlanReader
@@ -101,22 +102,48 @@ func (s *Service) SetCatalog(c ports.SkillCatalog) *Service {
 	return s
 }
 
+// saebSuggestions guarda só os descritores que existem no catálogo. Sem
+// catálogo, nada é sugerido.
+func (s *Service) saebSuggestions(fromAI []string) []string {
+	if s.saeb == nil {
+		return nil
+	}
+	found, _ := ports.CheckSkillCodes(s.saeb, fromAI)
+	return found
+}
+
+// SetSaebCatalog liga a checagem dos descritores do Saeb (SPEC-022 SA-02).
+func (s *Service) SetSaebCatalog(c ports.SkillCatalog) *Service {
+	s.saeb = c
+	return s
+}
+
 // checkItemSkills confere os códigos BNCC de cada questão digitados pelo
 // professor. tolerated são os códigos que a avaliação já tinha: dado anterior
 // à checagem não bloqueia a edição de outra coisa. Devolve uma cópia, sem
 // alterar o slice de quem chamou.
-func (s *Service) checkItemSkills(items []assessment.AssessmentItem, tolerated []string) ([]assessment.AssessmentItem, error) {
-	if s.catalog == nil {
+func (s *Service) checkItemSkills(items []assessment.AssessmentItem, tolerated, toleratedSaeb []string) ([]assessment.AssessmentItem, error) {
+	if s.catalog == nil && s.saeb == nil {
 		return items, nil
 	}
 	out := make([]assessment.AssessmentItem, len(items))
 	for i, item := range items {
-		codes, err := ports.ValidateSkillCodes(s.catalog, item.SkillCodes, tolerated, fmt.Sprintf("items.%d.skill_codes", i))
-		if err != nil {
-			return nil, err
+		if s.catalog != nil {
+			codes, err := ports.ValidateSkillCodes(s.catalog, item.SkillCodes, tolerated, fmt.Sprintf("items.%d.skill_codes", i))
+			if err != nil {
+				return nil, err
+			}
+			item.SkillCodes = codes
+			item.SuggestedSkillCodes, _ = ports.CheckSkillCodes(s.catalog, item.SuggestedSkillCodes)
 		}
-		item.SkillCodes = codes
-		item.SuggestedSkillCodes, _ = ports.CheckSkillCodes(s.catalog, item.SuggestedSkillCodes)
+		if s.saeb != nil {
+			codes, err := ports.ValidateSaebCodes(s.saeb, item.SaebCodes, toleratedSaeb, fmt.Sprintf("items.%d.saeb_codes", i))
+			if err != nil {
+				return nil, err
+			}
+			item.SaebCodes = codes
+			item.SuggestedSaebCodes, _ = ports.CheckSkillCodes(s.saeb, item.SuggestedSaebCodes)
+		}
 		out[i] = item
 	}
 	return out, nil
@@ -130,7 +157,7 @@ func (s *Service) Create(ctx context.Context, actor lessonplan.Actor, in CreateI
 	if !access.Allows(actor, access.Assessment, access.Manage) {
 		return nil, lessonplan.Forbidden("apenas professores podem criar avaliações")
 	}
-	items, err := s.checkItemSkills(in.Items, nil)
+	items, err := s.checkItemSkills(in.Items, nil, nil)
 	if err != nil {
 		return nil, err
 	}
@@ -218,11 +245,12 @@ func (s *Service) Update(ctx context.Context, actor lessonplan.Actor, id string,
 		return nil, err
 	}
 	if in.Items != nil {
-		var stored []string
+		var stored, storedSaeb []string
 		for _, item := range value.Items {
 			stored = append(stored, item.SkillCodes...)
+			storedSaeb = append(storedSaeb, item.SaebCodes...)
 		}
-		items, err := s.checkItemSkills(*in.Items, stored)
+		items, err := s.checkItemSkills(*in.Items, stored, storedSaeb)
 		if err != nil {
 			return nil, err
 		}
@@ -429,6 +457,7 @@ func (s *Service) Generate(ctx context.Context, actor lessonplan.Actor, in Gener
 	// habilidade na BNCC para a disciplina e a série, a lista vem vazia e a
 	// prova sai sem código: nunca se inventa.
 	gen.AllowedSkills = ports.SkillOptionsForBriefing(s.catalog, gen.SkillCodes, in.Theme, in.Subject, in.Grade)
+	gen.AllowedSaeb = ports.SaebOptionsFor(s.saeb, in.Subject, in.Grade)
 	// Alunos direcionados conferidos antes de chamar a IA: erro de dado não
 	// gasta geração.
 	if err := s.checkTargets(ctx, actor.TenantID, in.ClassIDs, in.StudentIDs); err != nil {
@@ -455,6 +484,8 @@ func (s *Service) Generate(ctx context.Context, actor lessonplan.Actor, in Gener
 		items = append(items, assessment.AssessmentItem{
 			Prompt: item.Prompt, Type: item.Type, Choices: item.Choices, Answer: item.Answer, Points: 1,
 			Difficulty: item.Difficulty, SkillCodes: confirmed, SuggestedSkillCodes: suggested,
+			// Descritor do Saeb da IA é sempre sugestão (SA-04).
+			SuggestedSaebCodes: s.saebSuggestions(item.SaebCodes),
 		})
 	}
 	title := strings.TrimSpace(in.Title)
@@ -566,6 +597,8 @@ func stripAnswers(a *assessment.Assessment) *assessment.Assessment {
 		item.Choices = append([]string(nil), item.Choices...)
 		item.SkillCodes = append([]string(nil), item.SkillCodes...)
 		item.SuggestedSkillCodes = nil // revisão interna do professor (F1-17)
+		item.SaebCodes = append([]string(nil), item.SaebCodes...)
+		item.SuggestedSaebCodes = nil
 		out.Items[i] = item
 	}
 	return &out

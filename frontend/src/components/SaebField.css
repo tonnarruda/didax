@@ -1,0 +1,43 @@
+/* Descritor do Saeb (SPEC-022 SA-02). Violeta da marca para não se confundir
+   com o azul da habilidade BNCC: são listas diferentes. */
+.saeb-chip,
+.qcard__skill.saeb-chip {
+  background: var(--didax-active-bg);
+  color: var(--didax-primary);
+}
+
+.qcard__skill--suggested.saeb-chip {
+  background: transparent;
+  border: 1px dashed var(--didax-primary);
+}
+
+.qedit__skill.saeb-chip button:hover {
+  background: var(--tile-violet-bg);
+}
+
+.saeb-field .saeb-field__select {
+  flex: 1 1 260px;
+  min-width: 0;
+  max-width: 100%;
+  min-height: 44px;
+  font-size: 16px;
+}
+
+.saeb-field__note {
+  margin: 4px 0 0;
+  color: var(--text-muted);
+  font-size: 14px;
+  line-height: 20px;
+}
+
+.qcard__skills-label {
+  color: var(--text-muted);
+  font-size: 12px;
+  font-weight: var(--w-semibold);
+  line-height: 16px;
+}
+
+/* O rótulo "Saeb" alinhado ao centro dos chips, como "Sugestão da IA". */
+.saeb-skills {
+  align-items: center;
+}

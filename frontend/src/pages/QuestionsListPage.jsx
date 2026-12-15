@@ -14,6 +14,8 @@ import { blankGenerateForm, GRADES, mergeProgress, SUBJECTS, toGeneratePayload }
 import GenerateAssessmentWizard from '../components/GenerateAssessmentWizard.jsx'
 import Pagination from '../components/Pagination.jsx'
 import QuestionCard from '../components/QuestionCard.jsx'
+import SaebField from '../components/SaebField.jsx'
+import { acceptSaebSuggestion, dismissSaebSuggestion } from '../lib/saeb.js'
 import { IconChevronDown, IconPlus, IconQuestionBank, IconSearch, IconSparkles, IconTrash } from '../components/icons/Icons.jsx'
 import { Field } from '../components/planEditor/PlanEditorParts.jsx'
 import { Tabs } from '../components/Tabs.jsx'
@@ -43,7 +45,7 @@ import { useConfirm } from '../components/Confirm.jsx'
 // Questão nova começa como múltipla escolha, o tipo mais usado nas provas.
 const blankQuestion = {
   prompt: '', type: 'mcq', choices: ['', '', '', ''], answer: '', difficulty: 'medium',
-  subject: '', grade: '', skill_codes: [], tags: [],
+  subject: '', grade: '', skill_codes: [], saeb_codes: [], tags: [],
 }
 const LETTERS = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'
 const typeLabel = { mcq: 'Múltipla escolha', open: 'Aberta', true_false: 'Verdadeiro ou falso' }
@@ -104,6 +106,7 @@ export default function QuestionsListPage() {
         grade: item.grade.trim(),
         choices: item.type === 'mcq' ? item.choices : [],
         skill_codes: item.skill_codes.filter(Boolean),
+        saeb_codes: (item.saeb_codes ?? []).filter(Boolean),
         tags: item.tags.filter(Boolean),
       }
       if (item.id) await questions.update(item.id, payload)
@@ -177,7 +180,10 @@ export default function QuestionsListPage() {
   // Aceitar ou descartar uma sugestão da IA salva na hora (F1-17).
   const reviewSuggestion = async (item, next) => {
     try {
-      await questions.update(item.id, { skill_codes: next.skill_codes, suggested_skill_codes: next.suggested_skill_codes })
+      await questions.update(item.id, {
+        skill_codes: next.skill_codes, suggested_skill_codes: next.suggested_skill_codes,
+        saeb_codes: next.saeb_codes ?? [], suggested_saeb_codes: next.suggested_saeb_codes ?? [],
+      })
       await reload()
     } catch (err) {
       setFeedback({ tone: 'error', text: err.userMessage || err.message })
@@ -294,10 +300,13 @@ export default function QuestionsListPage() {
                   flagMissingSkills={mine}
                   onAcceptSuggestion={mine ? (code) => reviewSuggestion(item, acceptSuggestion(item, code)) : undefined}
                   onDismissSuggestion={mine ? (code) => reviewSuggestion(item, dismissSuggestion(item, code)) : undefined}
+                  onAcceptSaebSuggestion={mine ? (code) => reviewSuggestion(item, acceptSaebSuggestion(item, code)) : undefined}
+                  onDismissSaebSuggestion={mine ? (code) => reviewSuggestion(item, dismissSaebSuggestion(item, code)) : undefined}
                   onEdit={mine ? () => setEditing({
                     ...item,
                     choices: [...(item.choices ?? [])],
                     skill_codes: [...(item.skill_codes ?? [])],
+                    saeb_codes: [...(item.saeb_codes ?? [])],
                     tags: [...(item.tags ?? [])],
                   }) : undefined}
                   onRemove={mine ? () => remove(item) : undefined}
@@ -567,6 +576,14 @@ function QuestionModal({ question, classes, classesLoading, onChange, onClose, o
           </div>
           <p className="pe-field__hint">Sem habilidade, a questão fica fora do resultado por habilidade.</p>
         </div>
+
+        <SaebField
+          variant="modal"
+          codes={question.saeb_codes ?? []}
+          onChange={(saeb) => set({ ...question, saeb_codes: saeb })}
+          subject={question.subject}
+          grade={question.grade}
+        />
 
         <div className="qm-wide">
           <Field label="Tags" htmlFor="question-tags" optional hint="Separadas por vírgula, para achar a questão depois.">

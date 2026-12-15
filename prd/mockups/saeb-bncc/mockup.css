@@ -1,0 +1,315 @@
+/* Protótipo: BNCC e Saeb lado a lado. Só tokens de frontend/src/styles/tokens.css;
+   o resto vem dos CSS reais do app, ligados no index.html. */
+
+body {
+  margin: 0;
+  background: var(--surface-page);
+  font-family: var(--font);
+  color: var(--text);
+}
+
+.mk-screen {
+  max-width: 1080px;
+  margin: 0 auto;
+  padding: 32px 24px 48px;
+}
+
+.mk-screen + .mk-screen {
+  border-top: 1px dashed var(--border);
+}
+
+.mk-tag {
+  display: inline-block;
+  margin: 0 0 8px;
+  padding: 4px 12px;
+  border-radius: var(--r-pill);
+  background: var(--didax-active-bg);
+  color: var(--didax-primary);
+  font-size: 12px;
+  font-weight: var(--w-semibold);
+  line-height: 16px;
+}
+
+.mk-crumbs {
+  margin: 0 0 4px;
+  color: var(--text-muted);
+  font-size: 14px;
+}
+
+.mk-title {
+  margin: 0 0 4px;
+  color: var(--text-strong);
+  font-size: 24px;
+  font-weight: var(--w-bold);
+  line-height: 32px;
+}
+
+.mk-meta {
+  margin: 0 0 24px;
+  color: var(--text-muted);
+  font-size: 14px;
+}
+
+.mk-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 320px;
+  gap: 24px;
+  align-items: start;
+}
+
+.mk-grid--half {
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+}
+
+.mk-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+/* ------------------------------------------------ Saeb relacionado no plano */
+
+.pe-bncc__item--saeb {
+  flex-direction: column;
+  align-items: stretch;
+  gap: 0;
+  padding-bottom: 12px;
+}
+
+.mk-saeb-line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.mk-saeb-line__label {
+  color: var(--text-muted);
+  font-size: 12px;
+  font-weight: var(--w-semibold);
+  line-height: 16px;
+}
+
+.mk-saeb-line__none {
+  color: var(--text-muted);
+  font-size: 12px;
+  line-height: 16px;
+}
+
+.mk-saeb-line .skill-chip__tip {
+  display: none;
+}
+
+.mk-origin {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  margin: 4px 0 0;
+  padding: 8px 12px;
+  border-radius: var(--r-sm);
+  background: var(--surface-soft);
+  color: var(--text-muted);
+  font-size: 12px;
+  line-height: 16px;
+}
+
+.mk-origin strong {
+  color: var(--text);
+  font-weight: var(--w-semibold);
+}
+
+.mk-dot {
+  flex: 0 0 auto;
+  width: 8px;
+  height: 8px;
+  margin-top: 4px;
+  border-radius: var(--r-pill);
+  background: var(--didax-violet);
+}
+
+/* Saeb com descrição, dentro de cada habilidade BNCC do plano */
+
+.mk-src {
+  display: inline-block;
+  margin-right: 8px;
+  padding: 0 8px;
+  border-radius: var(--r-sm);
+  background: var(--surface);
+  color: var(--text-muted);
+  font-size: 12px;
+  font-weight: var(--w-semibold);
+  line-height: 20px;
+  vertical-align: 1px;
+}
+
+.mk-saeb {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 0 8px 0 0;
+}
+
+.mk-saeb__label {
+  margin: 0;
+  color: var(--didax-primary);
+  font-size: 12px;
+  font-weight: var(--w-semibold);
+  line-height: 16px;
+}
+
+.mk-saeb__list {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.mk-saeb__row {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  padding: 8px 12px;
+  border-left: 3px solid var(--didax-violet);
+  border-radius: var(--r-sm);
+  background: var(--surface);
+}
+
+.mk-saeb__row .qcard__skill {
+  flex: 0 0 auto;
+}
+
+.mk-saeb__desc {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+  color: var(--text);
+  font-size: 14px;
+  line-height: 20px;
+}
+
+.mk-saeb__meta {
+  color: var(--text-muted);
+  font-size: 12px;
+  line-height: 16px;
+}
+
+.mk-legend {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: 14px;
+  line-height: 20px;
+}
+
+.mk-legend .mk-src {
+  background: var(--surface-tuco);
+}
+
+.mk-legend__meta {
+  display: block;
+  color: var(--text-muted);
+  font-size: 12px;
+}
+
+/* ------------------------------------------------ Questão: origem da sugestão */
+
+.mk-suggest-src {
+  color: var(--text-muted);
+  font-size: 12px;
+  font-weight: var(--w-regular);
+}
+
+/* ------------------------------------------------ Banco de questões: filtros */
+
+.mk-filters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  margin-bottom: 16px;
+}
+
+.mk-filter {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  flex: 1 1 180px;
+  min-width: 0;
+}
+
+.mk-filter span {
+  color: var(--text-muted);
+  font-size: 12px;
+  font-weight: var(--w-semibold);
+}
+
+.mk-filter select {
+  min-height: 44px;
+  padding: 0 12px;
+  border: 1px solid var(--border-input);
+  border-radius: var(--r-sm);
+  background: var(--surface);
+  color: var(--text);
+  font: inherit;
+  font-size: 16px;
+}
+
+.mk-filter--saeb select {
+  border-color: var(--didax-violet);
+}
+
+/* ------------------------------------------------ Resultado */
+
+.mk-rule {
+  margin: 12px 0 0;
+  padding: 8px 12px;
+  border-left: 3px solid var(--didax-violet);
+  background: var(--surface-tuco);
+  color: var(--text);
+  font-size: 14px;
+  line-height: 20px;
+}
+
+/* ------------------------------------------------ celular */
+
+@media (max-width: 760px) {
+  .mk-screen {
+    padding: 24px 16px 40px;
+  }
+
+  .mk-title {
+    font-size: 20px;
+    line-height: 28px;
+  }
+
+  .mk-grid,
+  .mk-grid--half {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .skill-results__score {
+    flex-basis: 88px;
+  }
+
+  .mk-saeb__row {
+    flex-direction: column;
+    gap: 8px;
+  }
+}
+
+/* Fora da faixa da habilidade, o rótulo BNCC precisa de fundo próprio. */
+.mk-stack .mk-src {
+  background: var(--surface-tuco);
+}
+
+/* Tablet: a coluna lateral espremia as descrições; vira uma coluna só. */
+@media (max-width: 1024px) {
+  .mk-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

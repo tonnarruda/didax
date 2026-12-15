@@ -43,6 +43,10 @@ type QuestionGeneration struct {
 	// precisa de ao menos um código delas (MissingSkills). Vazia: a BNCC não
 	// tem habilidade para o recorte e a questão sai sem.
 	AllowedSkills []SkillOption
+	// AllowedSaeb são os descritores do Saeb do recorte (SPEC-022 SA-04). A
+	// IA escolhe um por questão; o que ela escolher volta só como sugestão.
+	// Vazia: o Saeb não avalia a disciplina ou a série, e nada é sugerido.
+	AllowedSaeb []SkillOption `json:",omitempty"`
 	// Rubric são os critérios de correção que o professor escreveu no
 	// briefing: guiam o modelo de resposta das discursivas.
 	Rubric string

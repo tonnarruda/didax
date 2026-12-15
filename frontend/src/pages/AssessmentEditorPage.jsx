@@ -13,6 +13,9 @@ import QuestionCard from '../components/QuestionCard.jsx'
 import QuestionEditor from '../components/QuestionEditor.jsx'
 import SkillResultsPanel from '../components/SkillResultsPanel.jsx'
 import { acceptAllSuggestions, acceptSuggestion, dismissSuggestion, pendingSuggestionCount } from '../lib/questionEdit.js'
+import {
+  acceptAllSaebSuggestions, acceptSaebSuggestion, dismissSaebSuggestion, hasSaeb, pendingSaebCount,
+} from '../lib/saeb.js'
 import { missingSkillsNotice } from '../lib/skillCoverage.js'
 import { IconChevronDown, IconDownload, IconPlus, IconQuestionBank, IconSparkles } from '../components/icons/Icons.jsx'
 import ExportExamModal from '../components/ExportExamModal.jsx'
@@ -301,11 +304,18 @@ export default function AssessmentEditorPage() {
   // Sugestões de habilidade da IA (F1-17): aceitar uma a uma vira 20 cliques
   // numa prova gerada; o professor confere a lista e aceita de uma vez.
   const pendingSuggestions = readOnly ? 0 : pendingSuggestionCount(form.items)
+  // Descritores do Saeb sugeridos pela IA (SPEC-022 SA-04) entram no mesmo
+  // "aceitar todas": o professor confere tudo de uma vez.
+  const pendingSaeb = readOnly ? 0 : pendingSaebCount(form.items)
+  const suggestionParts = [
+    pendingSuggestions > 0 && (pendingSuggestions === 1 ? '1 habilidade BNCC' : `${pendingSuggestions} habilidades BNCC`),
+    pendingSaeb > 0 && (pendingSaeb === 1 ? '1 descritor do Saeb' : `${pendingSaeb} descritores do Saeb`),
+  ].filter(Boolean)
   const acceptAll = () => {
-    setForm((value) => ({ ...value, items: value.items.map(acceptAllSuggestions) }))
+    setForm((value) => ({ ...value, items: value.items.map((item) => acceptAllSaebSuggestions(acceptAllSuggestions(item))) }))
     setFeedback({
       tone: 'success',
-      text: `${pendingSuggestions} ${pendingSuggestions === 1 ? 'habilidade aceita' : 'habilidades aceitas'}. Salve para manter.`,
+      text: `Sugestões aceitas: ${suggestionParts.join(' e ')}. Salve para manter.`,
     })
   }
   const set = (patch) => setForm((value) => ({ ...value, ...patch }))
@@ -489,7 +499,7 @@ export default function AssessmentEditorPage() {
             {!readOnly && gradingLocked && (
               <p className="ae-note ae-note--warn">
                 {submissions === 1 ? '1 aluno já respondeu' : `${submissions} alunos já responderam`}: dá para corrigir
-                enunciado, dificuldade e BNCC, mas não incluir ou tirar questões, nem mudar alternativas, gabarito ou peso.
+                enunciado, dificuldade, BNCC e Saeb, mas não incluir ou tirar questões, nem mudar alternativas, gabarito ou peso.
               </p>
             )}
             {n > 0 && (
@@ -497,11 +507,11 @@ export default function AssessmentEditorPage() {
                 A nota do aluno é convertida para a escala de 0 a 10, proporcional aos pesos.
               </p>
             )}
-            {pendingSuggestions > 0 && (
+            {suggestionParts.length > 0 && (
               <div className="ae-suggest">
                 <p className="ae-suggest__text">
-                  A IA sugeriu {pendingSuggestions === 1 ? '1 habilidade BNCC' : `${pendingSuggestions} habilidades BNCC`}.
-                  Confira em cada questão: só a habilidade aceita conta no resultado por habilidade.
+                  A IA sugeriu {suggestionParts.join(' e ')}.
+                  Confira em cada questão: só o que for aceito conta no resultado.
                 </p>
                 <Button variant="secondary" onClick={acceptAll}>Aceitar todas as sugestões</Button>
               </div>
@@ -528,6 +538,8 @@ export default function AssessmentEditorPage() {
                       onDone={() => setEditingIndex(null)}
                       onRemove={() => { removeItem(index); setEditingIndex(null) }}
                       locked={gradingLocked}
+                      subject={form.subject}
+                      grade={form.grade}
                     />
                   ) : (
                     <QuestionCard
@@ -538,6 +550,8 @@ export default function AssessmentEditorPage() {
                       flagMissingSkills={!readOnly}
                       onAcceptSuggestion={readOnly ? undefined : (code) => updateItem(index, acceptSuggestion(item, code))}
                       onDismissSuggestion={readOnly ? undefined : (code) => updateItem(index, dismissSuggestion(item, code))}
+                      onAcceptSaebSuggestion={readOnly ? undefined : (code) => updateItem(index, acceptSaebSuggestion(item, code))}
+                      onDismissSaebSuggestion={readOnly ? undefined : (code) => updateItem(index, dismissSaebSuggestion(item, code))}
                       onEdit={readOnly ? undefined : () => setEditingIndex(index)}
                       onRemove={readOnly || gradingLocked ? undefined : () => removeItem(index)}
                     />
@@ -560,6 +574,9 @@ export default function AssessmentEditorPage() {
 
           {!isNew && submissions > 0 && (
             <SkillResultsPanel assessmentId={id} classes={chosenClasses} />
+          )}
+          {!isNew && submissions > 0 && hasSaeb(form.items) && (
+            <SkillResultsPanel assessmentId={id} classes={chosenClasses} kind="saeb" />
           )}
         </div>
       </form>

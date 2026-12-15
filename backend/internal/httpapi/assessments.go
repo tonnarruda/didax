@@ -26,6 +26,9 @@ type assessmentItemRequest struct {
 	SkillCodes []string            `json:"skill_codes"`
 	// Sugestões da IA ainda não aceitas (F1-17).
 	SuggestedSkillCodes []string `json:"suggested_skill_codes"`
+	// Descritores do Saeb (SPEC-022 SA-02) e sugestões pendentes (SA-04).
+	SaebCodes          []string `json:"saeb_codes"`
+	SuggestedSaebCodes []string `json:"suggested_saeb_codes"`
 }
 
 type assessmentRequest struct {
@@ -120,6 +123,8 @@ type assessmentItemResponse struct {
 	SkillCodes []string            `json:"skill_codes"`
 	// SuggestedSkillCodes: sugestões da IA ainda não aceitas (F1-17).
 	SuggestedSkillCodes []string `json:"suggested_skill_codes"`
+	SaebCodes           []string `json:"saeb_codes"`
+	SuggestedSaebCodes  []string `json:"suggested_saeb_codes"`
 }
 
 type assessmentResponse struct {
@@ -160,6 +165,7 @@ func toAssessmentItems(values []assessmentItemRequest) []assessment.AssessmentIt
 			Choices: value.Choices, Answer: value.Answer, Points: value.Points,
 			Difficulty: value.Difficulty, SkillCodes: value.SkillCodes,
 			SuggestedSkillCodes: value.SuggestedSkillCodes,
+			SaebCodes:           value.SaebCodes, SuggestedSaebCodes: value.SuggestedSaebCodes,
 		})
 	}
 	return out
@@ -173,6 +179,7 @@ func newAssessmentResponse(value *assessment.Assessment) assessmentResponse {
 			Choices: emptyStrings(item.Choices), Answer: item.Answer, Points: item.Points,
 			Difficulty: item.Difficulty, SkillCodes: emptyStrings(item.SkillCodes),
 			SuggestedSkillCodes: emptyStrings(item.SuggestedSkillCodes),
+			SaebCodes:           emptyStrings(item.SaebCodes), SuggestedSaebCodes: emptyStrings(item.SuggestedSaebCodes),
 		})
 	}
 	return assessmentResponse{

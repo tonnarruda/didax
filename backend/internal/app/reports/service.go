@@ -48,6 +48,8 @@ type Service struct {
 	now      func() time.Time
 	// catalog dá a descrição oficial no resultado por habilidade (F1-14).
 	catalog ports.SkillCatalog
+	// saeb dá a descrição dos descritores do Saeb (SPEC-022 SA-03).
+	saeb ports.SkillCatalog
 	// analytics é o serviço único de indicadores (F1-08).
 	analytics *analytics.Service
 }

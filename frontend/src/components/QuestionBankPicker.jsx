@@ -23,6 +23,8 @@ export function bankQuestionToItem(question) {
     difficulty: question.difficulty || 'medium',
     skill_codes: [...(question.skill_codes ?? [])],
     suggested_skill_codes: [...(question.suggested_skill_codes ?? [])],
+    saeb_codes: [...(question.saeb_codes ?? [])],
+    suggested_saeb_codes: [...(question.suggested_saeb_codes ?? [])],
   }
 }
 

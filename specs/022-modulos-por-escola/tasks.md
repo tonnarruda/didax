@@ -232,13 +232,13 @@ de A4 porque a importação já nasce com a coluna de visibilidade.
 
 ## B2 · Matriz SAEB (4–6 dias, depois do insumo do Igor)
 
-- [ ] SA-01 · Receber as matrizes e a versão usada pela prefeitura
-- [ ] SA-01 · Catálogo SAEB versionado ao lado de `adapters/bncc/catalog.go`
-- [ ] SA-01 · `GET /v1/saeb/descriptors` com busca
-- [ ] SA-02 · `saeb_codes` na questão (tela, importação, pública)
-- [ ] SA-03 · Diagnóstico e relatórios por descritor, na escola e na rede
-- [ ] SA-04 · Sugestão de descritor por IA, como `SuggestedSkillCodes`, com peso de créditos (SPEC-018)
-- [ ] Testes do catálogo, da sugestão e dos relatórios por SAEB
+- [x] SA-01 · Matriz: Saeb alinhado à BNCC (decisão do CEO, 14/12/2026)
+- [x] SA-01 · Catálogo SAEB versionado ao lado de `adapters/bncc/catalog.go` (`adapters/saeb`, `data/saeb.json`)
+- [x] SA-01 · `GET /v1/saeb/descriptors` com busca
+- [x] SA-02 · `saeb_codes` na questão e no item da prova (tela) · [ ] importação e pública: dependem de IQ e QV
+- [x] SA-03 · Resultado por descritor na avaliação · [ ] painel da escola · [ ] rede (depende de B1)
+- [x] SA-04 · Sugestão de descritor por IA, como `SuggestedSkillCodes` (na mesma chamada da geração: sem crédito a mais)
+- [x] Testes do catálogo, da sugestão e dos relatórios por SAEB
 
 ## B3 · Conteúdo curado (1–2 dias)
 

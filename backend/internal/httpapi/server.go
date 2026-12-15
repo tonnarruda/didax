@@ -16,6 +16,7 @@ import (
 	"time"
 
 	"github.com/tonnarruda/didax/backend/internal/adapters/bncc"
+	"github.com/tonnarruda/didax/backend/internal/adapters/saeb"
 	"github.com/tonnarruda/didax/backend/internal/app/aichat"
 	appanalytics "github.com/tonnarruda/didax/backend/internal/app/analytics"
 	"github.com/tonnarruda/didax/backend/internal/app/assessments"
@@ -81,6 +82,7 @@ type Server struct {
 	backoffice    *backoffice.Service
 	auth          Authenticator
 	bncc          *bncc.Catalog
+	saeb          *saeb.Catalog
 	log           *slog.Logger
 	exposeDocs    bool
 	hsts          bool
@@ -267,6 +269,7 @@ func (s *Server) Handler() http.Handler {
 
 	s.route(authed, "GET /v1/lesson-plans/onboarding", ownCore, s.onboarding)
 	s.route(authed, "GET /v1/bncc/skills", ownCore, s.searchBNCC)
+	s.route(authed, "GET /v1/saeb/descriptors", ownCore, s.searchSaeb)
 
 	s.route(authed, "POST /v1/lesson-plans", ownCore, s.create)
 	// generate cobra no handler: o plano anual só se revela no corpo (CR-01).
@@ -401,6 +404,7 @@ func (s *Server) Handler() http.Handler {
 	s.route(authed, "POST /v1/assessments/{id}/publish", ownCore, s.publishAssessment)
 	s.route(authed, "GET /v1/assessments/{id}/export", ownCore, s.exportAssessment)
 	s.route(authed, "GET /v1/assessments/{id}/skill-results", ownCore, s.assessmentSkillResults)
+	s.route(authed, "GET /v1/assessments/{id}/saeb-results", ownCore, s.assessmentSaebResults)
 
 	s.route(authed, "POST /v1/materials", ownGestao, s.createMaterial)
 	s.route(authed, "GET /v1/materials", ownGestao, s.listMaterials)

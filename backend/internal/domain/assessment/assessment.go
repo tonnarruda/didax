@@ -53,6 +53,10 @@ type AssessmentItem struct {
 	// SuggestedSkillCodes: sugestões da IA ainda não aceitas (F1-17). Não
 	// entram na correção nem no resultado por habilidade.
 	SuggestedSkillCodes []string
+	// SaebCodes: descritores do Saeb (SPEC-022 SA-02), copiados para a
+	// correção como SkillCodes. SuggestedSaebCodes: sugestões da IA (SA-04).
+	SaebCodes          []string
+	SuggestedSaebCodes []string
 }
 
 // Assessment representa uma avaliação.
@@ -299,7 +303,7 @@ func (a *Assessment) Publish(now time.Time) error {
 func itemUnits(items []AssessmentItem) []string {
 	out := make([]string, 0, len(items))
 	for _, it := range items {
-		skills := append([]string(nil), it.SkillCodes...)
+		skills := append(append([]string(nil), it.SkillCodes...), it.SaebCodes...)
 		sort.Strings(skills)
 		out = append(out, aiquality.Fingerprint(strings.TrimSpace(it.Prompt), string(it.Type), strings.Join(it.Choices, "\x1e"),
 			strings.TrimSpace(it.Answer), strconv.FormatFloat(it.Points, 'f', -1, 64), string(it.Difficulty), strings.Join(skills, ",")))
@@ -328,6 +332,8 @@ func normalize(in Input) Input {
 		item.Choices = cleanStrings(item.Choices)
 		item.SkillCodes = cleanStrings(item.SkillCodes)
 		item.SuggestedSkillCodes = question.PendingSuggestions(cleanStrings(item.SuggestedSkillCodes), item.SkillCodes)
+		item.SaebCodes = cleanStrings(item.SaebCodes)
+		item.SuggestedSaebCodes = question.PendingSuggestions(cleanStrings(item.SuggestedSaebCodes), item.SaebCodes)
 		items[i] = item
 	}
 	in.Items = items
