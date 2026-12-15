@@ -204,9 +204,18 @@ Nenhum. D-17, D-19, D-20 (corte suave) e D-21 aceitas em 2026-12-15.
     com 200; professor sem nome; PUT sem `subjects` virando lista vazia; PATCH ignorando status; filtro de status
     ignorado (sobreviveu na 1ª rodada porque o teste só contava itens; reforçado para conferir o ID).
 
-- [ ] **T-10 · HTTP do billing.** `GET`/`PATCH /api/v1/backoffice/schools/{schoolId}/subscription`.
+- [x] **T-10 · HTTP do billing.** `GET`/`PATCH /api/v1/backoffice/schools/{schoolId}/subscription`.
   - **Refs:** FR-49
   - **Verificação:** integração
+  - **Resultado (2026-12-15):** `services/billing/internal/httpapi` (GET e PATCH) e `services/billing/module.go`
+    (`New` assina o `SchoolCreated` no bus; `Mount`, `EnsureIndexes`, `Client`). Integração em
+    `services/billing/http_test.go` com gateway, Mongo e bus reais: a assinatura nasce do `SchoolCreated` publicado;
+    GET devolve `currentPeriodEnd: null` sem fim; PATCH grava autor e data, publica `SubscriptionUpdated` (AC-54,
+    lado do billing) e aceita `currentPeriodEnd: null` para apagar o fim; só platform admin (403); 422 para status,
+    vagas, data (tipo e anterior ao início), corpo vazio e campo desconhecido; 400 sem corpo; 404 sem assinatura e
+    com ID mal formado; erro não publica evento. Cobertura de handlers e módulo: 100%. Suíte completa, `make lint`
+    e IDE verdes. Mutações pegas (5): `null` sem apagar; fim sempre ausente na resposta; autor errado (o teste
+    passou a conferir `updatedBy` explicitamente); data inválida ignorada; vagas ignoradas.
 
 - [ ] **T-11 · Espelho de status.** school-service assina `SubscriptionUpdated` (FR-56).
   - **Refs:** FR-56, D-21
