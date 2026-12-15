@@ -72,13 +72,15 @@ Quem chama quem (sempre pelo `api` do outro serviço, AR-01):
 
 | Collection | Campos | Índices |
 |---|---|---|
-| `sch_schools` | `_id, name, document (CNPJ, só dígitos, opcional), status (ACTIVE\|SUSPENDED), outbox[{eventId, type, payload, createdAt, publishedAt, attempts, lastError}], createdBy, createdAt, updatedAt` | `{document:1}` unique parcial (só string); `{status:1}`; `{"outbox.publishedAt":1}` parcial nos pendentes |
-| `sch_academic_years` | `_id, schoolId, year, status (DRAFT\|ACTIVE\|CLOSED), createdAt, updatedAt` | `{schoolId:1, year:1}` unique; `{schoolId:1, status:1}` |
+| `sch_schools` | `_id, name, searchName (nome minúsculo e sem acento, para a busca da FR-36), document (CNPJ, só dígitos, opcional), status (ACTIVE\|SUSPENDED), outbox[{eventId, type, payload, createdAt, publishedAt, pending, attempts, lastError}], createdBy, createdAt, updatedAt` | `{document:1}` unique parcial (só string); `{status:1}`; `{"outbox.pending":1}` parcial (`pending: true` só enquanto não publicado) |
+| `sch_academic_years` | `_id, schoolId, year, status (DRAFT\|ACTIVE\|CLOSED), createdAt, updatedAt` | `{schoolId:1, year:1}` unique; `{schoolId:1, status:1}`; `{schoolId:1}` unique parcial só para `status: ACTIVE` (um ativo por escola, D-23) |
 | `sch_class_groups` | `_id, schoolId, academicYearId, gradeLevelId, name, nameKey, shift, status (ACTIVE\|ARCHIVED), createdAt, updatedAt` | `{schoolId:1, academicYearId:1, gradeLevelId:1, nameKey:1, shift:1}` unique; `{schoolId:1, academicYearId:1, status:1}` |
 | `sch_class_group_subjects` | `_id, schoolId, classGroupId, subjectId, teacherUserId (opcional), weeklyLessons, isActive, createdAt, updatedAt` | `{classGroupId:1, subjectId:1}` unique; `{schoolId:1, teacherUserId:1}`; `{schoolId:1, classGroupId:1}` |
 | `bill_subscriptions` | `_id, schoolId, planCode, status (ACTIVE\|PAST_DUE\|SUSPENDED\|CANCELED), teacherSeats, currentPeriodStart, currentPeriodEnd (opcional), updatedBy, updatedAt` | `{schoolId:1}` unique; `{status:1}` |
 
-Diferenças do PRD §4: `outbox[]` e `createdBy` em `sch_schools`; `nameKey` em turmas (D-26); `isActive` em disciplinas da turma (D-24); `teacherSeats` no lugar de `limits` genéricos; status `TRIAL`/`TRIALING` removidos.
+Diferenças do PRD §4: `outbox[]`, `searchName` e `createdBy` em `sch_schools`; `nameKey` em turmas (D-26); `isActive` em disciplinas da turma (D-24); `teacherSeats` no lugar de `limits` genéricos; status `TRIAL`/`TRIALING` removidos.
+
+Ajustes da T-05 (2026-12-15): o índice do outbox é `{"outbox.pending":1}` e não `{"outbox.publishedAt":1}`, porque o Mongo não aceita índice parcial com `$exists:false`; o índice único parcial do ano `ACTIVE` faz o banco garantir a D-23 com pedidos simultâneos; `searchName` existe porque `$regex` não usa collation, e a busca precisa achar "Colégio" digitando "colegio".
 
 ## 6. Requisitos funcionais
 

@@ -87,10 +87,26 @@ Nenhum. D-17, D-19, D-20 (corte suave) e D-21 aceitas em 2026-12-15.
 
 ## Fase 3 — Persistência e casos de uso
 
-- [ ] **T-05 · Stores.** `sch_*` e `bill_*` com os índices da §5; outbox gravado na mesma escrita da escola; leitura
+- [x] **T-05 · Stores.** `sch_*` e `bill_*` com os índices da §5; outbox gravado na mesma escrita da escola; leitura
   dos pendentes para o despachante; consultas de turmas por escola, ano, status e professor.
   - **Refs:** §5, BR-36, BR-37
   - **Verificação:** integração; `explain` da listagem de turmas do professor em `IXSCAN`
+  - **Resultado (2026-12-15):** integração verde com `-race` (`school/store` 87,9%, `billing/store` 92,6%); suíte
+    completa, `make lint` e IDE verdes. `school/internal/store`: escola com o outbox na mesma escrita (BR-36) e as três
+    operações do `events.OutboxStore` (`Pending` mais antigos primeiro, `MarkPublished` idempotente, `MarkFailed` soma
+    tentativa e motivo), testado também com o `Dispatcher` de verdade; CNPJ único (vazio não colide); busca do
+    backoffice sem caixa nem acento, com regex escapada; anos com transição condicional ao status de origem; turmas por
+    escola, ano, status e IDs; disciplinas gravadas do `PlanSubjects` num `BulkWrite` (reativação mantém `_id` e
+    `createdAt`; `_id` de outra turma não é sobrescrito); turmas do professor só por disciplina ativa. Lookup com ID
+    de outra escola ou mal formado → 404. `billing/internal/store`: `CreateIfAbsent` idempotente pelo índice único
+    (10 entregas simultâneas → 1 assinatura), `BySchool`, `BySchools` (até 500, uma consulta) e `Update`. **Desvios
+    do §5, registrados na spec:** índice do outbox em `outbox.pending` (o Mongo não aceita parcial com
+    `$exists:false`); índice único parcial do ano `ACTIVE` (10 ativações simultâneas → 1 vence); campo
+    `searchName`. `explain` sem hint: turmas do professor em `IXSCAN` `schoolId_1_teacherUserId_1`; pendentes do
+    outbox em `IXSCAN` `outbox.pending_1`. Mutações pegas (12): sem índice do ano ativo; CNPJ sem unique; transição
+    sem condição; turma de outra escola visível; disciplina inativa contando para o professor; publicado continuando
+    pendente; regex sem escape; busca sensível a acento; reativação trocando `_id`; professor não apagado; 2ª
+    entrega dando erro; fim do período não apagado.
 
 - [ ] **T-06 · Casos de uso da escola.** Criar escola com ano inicial e convites (FR-34..FR-37), anos letivos
   (FR-38..FR-40), turmas e disciplinas (FR-41..FR-47) com `CurriculumClient` e `IdentityClient`, enriquecimento em lote
