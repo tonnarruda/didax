@@ -201,9 +201,18 @@ Ordem: T-00 → T-01 → (T-02, T-04, T-05, T-06 em paralelo) → T-03 → T-07.
     semeado. Mutações pegas: disciplina inativa aceita; EI sem ordenação por grupo etário; entrada de matriz inativa
     aceita; lote sem remover repetidos.
 
-- [ ] **T-13 · HTTP.** Handlers públicos e de backoffice da §5.4, montados via `Module.Mount(mux)`.
+- [x] **T-13 · HTTP.** Handlers públicos e de backoffice da §5.4, montados via `Module.Mount(mux)`.
   - **Refs:** §5.4, FR-05, AC-03..AC-05, AC-07, AC-08, AC-15, AC-18, AC-19
   - **Verificação:** `go test ./services/curriculum/internal/httpapi/...` (unidade) e `make test-integration` (AC-03..AC-05, AC-18, AC-19)
+  - **Resultado (2026-12-15):** `go test -race` verde; cobertura `httpapi` 97,8%, módulo 100%; suíte completa com Mongo e
+    `make lint` verdes. Unidade (serviço falso, gateway e autenticador reais): JSON exato de cada rota, lista vazia como
+    `[]`, erros no envelope, 201/200, campos obrigatórios, campo desconhecido, AC-07 (403 sem chegar ao serviço), AC-08,
+    AC-15 (6 rotas, nenhum DELETE; DELETE numa rota existente dá 405 com `Allow: PUT`). Integração (módulo + catálogo
+    semeado): AC-03, AC-04, AC-05, AC-18, AC-19, erros de parâmetro (422/404) e o ciclo do backoffice (inativar
+    disciplina tira da listagem, reativar devolve; tirar da matriz; renomear série mantendo código, ID e grupo etário).
+    Decisões registradas na §5.4: listas em `{"items": [...]}`; todo campo do `PUT` obrigatório. Mutações pegas: `PUT`
+    sem exigir `isActive` (o handler entraria em pânico → 500); criação respondendo 200; rota DELETE no backoffice;
+    consulta BNCC ignorando a disciplina.
 
 ## Fase 5 — Composição
 
@@ -217,7 +226,7 @@ Ordem: T-00 → T-01 → (T-02, T-04, T-05, T-06 em paralelo) → T-03 → T-07.
     vezes e `db.curr_bncc_skills.countDocuments()` = 1580 no `mongosh`.
   - **Verificação:** `make run` e, em outro terminal:
     `curl -s localhost:8090/api/v1/healthz` → `{"status":"ok"}`;
-    `curl -s -H 'X-Dev-User-Id: u1' localhost:8090/api/v1/curriculum/grade-levels | jq length` → `17`
+    `curl -s -H 'X-Dev-User-Id: u1' localhost:8090/api/v1/curriculum/grade-levels | jq '.items | length'` → `17`
 
 - [ ] **T-15 · CI.** Reativar `.github/workflows/backend.yml` para `pull_request` em `backend/**`, ajustado ao novo layout:
   `gofmt`, `go vet`, `go test ./...`, `go test ./archtest/...` e integração com serviço `mongo:7`.

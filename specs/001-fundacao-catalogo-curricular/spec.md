@@ -212,7 +212,7 @@ Diferenças em relação ao PRD §4, com motivo na §9: `isActive` em `curr_grad
 
 ### 5.4 API REST
 
-Todas exigem autenticação (BR-11). Respostas usam `id` (hex do ObjectID) e camelCase.
+Todas exigem autenticação (BR-11). Respostas usam `id` (hex do ObjectID) e camelCase. Listas vêm em `{"items": [...]}` (lista vazia é `[]`, nunca `null`), para admitir paginação sem quebrar clientes. Nos `PUT` do backoffice, **todo campo do corpo é obrigatório** (ausente → 422 `required`): um `PUT` sem `isActive` não pode desativar o registro em silêncio. Campo desconhecido → 422 `unknown_field`.
 
 | Método e rota | Quem | Comportamento |
 |---|---|---|

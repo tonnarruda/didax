@@ -8,8 +8,10 @@ import (
 
 	"go.mongodb.org/mongo-driver/v2/mongo"
 
+	"github.com/tonnarruda/didax/backend/gateway"
 	"github.com/tonnarruda/didax/backend/services/curriculum/api"
 	"github.com/tonnarruda/didax/backend/services/curriculum/internal/app"
+	"github.com/tonnarruda/didax/backend/services/curriculum/internal/httpapi"
 	"github.com/tonnarruda/didax/backend/services/curriculum/internal/seed"
 	"github.com/tonnarruda/didax/backend/services/curriculum/internal/store"
 	"github.com/tonnarruda/didax/backend/shared/sys"
@@ -29,6 +31,11 @@ func New(db *mongo.Database, clock sys.Clock) *Module {
 	svc := app.New(repo, clock)
 	return &Module{repo: repo, svc: svc, client: app.NewClient(svc), clock: clock}
 }
+
+var _ gateway.Module = (*Module)(nil)
+
+// Mount registra as rotas HTTP do catálogo no gateway (§5.4).
+func (m *Module) Mount(r *gateway.Router) { httpapi.New(m.svc).Mount(r) }
 
 // Client devolve o CurriculumClient para outros serviços (RF-CU-06).
 func (m *Module) Client() api.CurriculumClient { return m.client }
