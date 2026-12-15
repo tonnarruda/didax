@@ -101,10 +101,23 @@ Nenhum. D-09..D-16 aceitas e perguntas da §11 respondidas em 2026-12-15.
     bloqueio sem zerar o contador; rotação sem compare-and-swap; aceite sobrescrevendo senha; convite usado duas vezes;
     vínculo suspenso dando acesso.
 
-- [ ] **T-06 · Casos de uso de sessão.** Login por e-mail ou nome de usuário (FR-11), refresh com rotação e janela de 10 s, reuso → revoga todas, logout,
+- [x] **T-06 · Casos de uso de sessão.** Login por e-mail ou nome de usuário (FR-11), refresh com rotação e janela de 10 s, reuso → revoga todas, logout,
   `me`, `select-school`, troca de senha, bloqueio por tentativas.
   - **Refs:** FR-11..FR-20, FR-30, BR-35
   - **Verificação:** integração cobrindo AC-20..AC-23, AC-32 e AC-37, com relógio de teste
+  - **Resultado (2026-12-15):** com Mongo, `go test -race` verde, cobertura 81,9%; suíte completa e `make lint` verdes.
+    `internal/app`: `Login`, `Refresh`, `Logout`, `Me`, `SelectSchool`, `ChangePassword` e `Authenticate`. **Decisão:**
+    `Authenticate` relê o usuário pelo `_id` a cada request, o que cobre FR-10 (desativado perde acesso na hora) e
+    BR-35 (flag de platform admin vale na hora) numa leitura só, em vez de reler só no backoffice. Mensagens: 401
+    "Login ou senha incorretos." para login inexistente, senha errada, conta sem senha e login fora do formato; 403
+    "Sua conta está desativada. Procure a escola." só com a senha certa; 429 com `Retry-After`. Troca de senha: senha
+    atual errada conta para o bloqueio; mantém a sessão do cookie e revoga as outras. Testes: AC-20, AC-21 (resposta
+    **e tempo**: com bcrypt de custo 10, login inexistente não pode ser 3× mais rápido que senha errada; passou 10
+    vezes seguidas), AC-22 (somando tentativas por e-mail e por usuário), AC-23 (corrida de abas não revoga; reuso
+    depois de 10 s derruba inclusive a sessão mais nova), AC-32, AC-37, BR-35 e AC-34 nos casos de uso (logs sem senha,
+    token ou e-mail completo; e-mail mascarado). Mutações pegas: login inexistente sem comparação fictícia (só o teste
+    de tempo pega); corrida de abas tratada como ataque; token de desativado aceito; troca de senha derrubando a
+    própria sessão.
 
 - [ ] **T-07 · Casos de uso de convites e membros.** Convidar (FR-21, FR-22), ver e aceitar convite (FR-23, FR-24),
   listar e alterar membros (FR-25, FR-26), escopo da escola (FR-27); as mesmas operações pelo backoffice, com
