@@ -314,3 +314,30 @@ func TestLogRoute(t *testing.T) {
 		t.Errorf("sem rota: %q", got)
 	}
 }
+
+// SPEC-004 BR-49, BR-51: 502 e 503 levam a mensagem do serviço ("Seus créditos
+// não foram debitados."), mas nunca a causa nem detalhes.
+func TestWriteErrorGatewayKeepsServiceMessage(t *testing.T) {
+	for _, k := range []errs.Kind{errs.BadGateway, errs.Unavailable} {
+		rec := httptest.NewRecorder()
+		restore := captureLogs(&bytes.Buffer{})
+		err := &errs.Error{Kind: k, Message: "A IA está indisponível.", Details: []errs.FieldError{{Field: "content", Reason: "x"}},
+			Cause: errors.New("api.anthropic.com: 529 overloaded")}
+		WriteError(rec, httptest.NewRequest(http.MethodPost, "/x", nil), err)
+		restore()
+		body, raw := decodeBody(t, rec)
+		if body.Error.Message != "A IA está indisponível." || strings.Contains(rec.Body.String(), "anthropic") {
+			t.Fatalf("%v: %s", k, rec.Body.String())
+		}
+		if _, has := raw["error"].(map[string]any)["details"]; has {
+			t.Fatalf("%v com details", k)
+		}
+		rec = httptest.NewRecorder()
+		restore = captureLogs(&bytes.Buffer{})
+		WriteError(rec, httptest.NewRequest(http.MethodPost, "/x", nil), errs.Wrap(k, "", errors.New("segredo")))
+		restore()
+		if body, _ := decodeBody(t, rec); body.Error.Message != lookup(k).message {
+			t.Fatalf("%v sem mensagem: %q", k, body.Error.Message)
+		}
+	}
+}

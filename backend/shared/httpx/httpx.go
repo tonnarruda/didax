@@ -117,7 +117,8 @@ func WriteJSON(w http.ResponseWriter, status int, v any) {
 
 // WriteError traduz err no status e no envelope da §4.1.
 //
-// Erro 5xx sai com mensagem genérica, sem detalhes nem causa (BR-03); o erro
+// Erro 500 sai com mensagem genérica (BR-03); 502 e 503, com a mensagem do
+// serviço; nenhum 5xx leva detalhes nem causa. O erro
 // completo vai para o log com o request id. Erro 4xx usa a Message do *Error,
 // que é escrita pelo próprio serviço, nunca a da causa.
 func WriteError(w http.ResponseWriter, r *http.Request, err error) {
@@ -129,6 +130,11 @@ func WriteError(w http.ResponseWriter, r *http.Request, err error) {
 	m := lookup(kind)
 
 	body := ErrorBody{Error: ErrorPayload{Code: m.code, Message: m.message}}
+	// 502 e 503 levam a mensagem escrita pelo serviço (SPEC-004 BR-49, BR-51:
+	// "Seus créditos não foram debitados."), nunca a causa nem detalhes.
+	if (kind == errs.BadGateway || kind == errs.Unavailable) && e != nil && e.Message != "" {
+		body.Error.Message = e.Message
+	}
 	if m.status < 500 && e != nil {
 		if e.Message != "" {
 			body.Error.Message = e.Message

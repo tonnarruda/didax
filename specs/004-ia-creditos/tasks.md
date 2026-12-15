@@ -279,10 +279,32 @@ Nenhum. D-29..D-33 aceitas em 2026-12-15.
 
 ## Fase 5 — HTTP, composição e mock
 
-- [ ] **T-12 · HTTP.** Rotas de `/api/v1/ai/*` (escola ativa pelo gateway), multipart, SSE e as do backoffice da
+- [x] **T-12 · HTTP.** Rotas de `/api/v1/ai/*` (escola ativa pelo gateway), multipart, SSE e as do backoffice da
   carteira; mapeamento dos erros (402, 409, 429, 502, 503).
   - **Refs:** FR-59..FR-76, D-36
   - **Verificação:** integração com serviço falso para os mapeamentos; SSE lido por um cliente de teste
+  - **Resultado (2026-12-15):** `internal/httpapi` com 98,3% de cobertura, `-race`; suíte completa (41 pacotes),
+    `make lint` e IDE verdes. 14 rotas (D-36): carteira, backoffice da carteira e concessão, busca BNCC, esclarecer,
+    gerar, plano à mão, listar, abrir, editar, apagar, ação de IA, adaptar e listar adaptações. As rotas ainda não
+    estão montadas no módulo: isso é da T-13 (composição). Testes pelo gateway de verdade com o autenticador de dev e
+    serviço falso. Mapeamento: 402 (saldo e assinatura), 409, 429 com `Retry-After` arredondado para cima, 502 e 503
+    com a mensagem da spec, 403, 404, 422 com `details`. Multipart (FR-64): `payload` com as mesmas regras do JSON
+    (campo desconhecido 422, quebrado 400), `bookFile`/`referenceFile` lidos até 1 byte além de 12 MB (o domínio
+    recusa), parte desconhecida, repetida ou sem payload → 422, teto do corpo → 400. SSE (FR-69) lido por cliente
+    HTTP real: o 1º `progress` chega antes de a geração terminar (sem flush o teste falha), depois `plan`; falha no
+    meio vira `error {error, status}`; erro antes do 1º progresso sai como JSON comum com o status certo; cabeçalhos
+    `no-cache` e `X-Accel-Buffering: no`. Ida e volta domínio → JSON → domínio de plano anual completo, conteúdo e
+    briefing (sem os bytes do arquivo na resposta). **Achado:** o servidor tem `WriteTimeout` de 60 s
+    (`cmd/api/main.go:181`) e uma ação pode levar 3 × `AI_TIMEOUT`; as rotas de IA estendem o próprio prazo de escrita
+    (prazo da ação + 30 s) e de leitura (2 min para o upload) por `http.ResponseController`, provado contra um
+    servidor com `WriteTimeout` de 300 ms. **Mudança em `shared/httpx`:** 502 e 503 passam a levar a mensagem escrita
+    pelo serviço ("Seus créditos não foram debitados.", BR-49 e BR-51); o 500 continua genérico (a BR-03 da SPEC-001
+    trata só dele) e nenhum 5xx leva causa nem `details`, com teste próprio. Mutações pegas (28), entre elas prazo
+    sem estender, professor vendo a carteira toda, custo em US$ com escala errada, status 201/200/204, chave sem
+    aparar, stream detectado só por `?stream=1`, flush, cabeçalhos do SSE, limite do arquivo, teto do corpo, status
+    do evento de erro, versão obrigatória, listagem com conteúdo. Mutante equivalente: o `WriteHeader(200)` explícito
+    do SSE (o Go manda 200 na primeira escrita), que saiu. O teste do SSE foi reescrito para falhar em vez de travar
+    quando o flush falta.
 
 - [ ] **T-13 · Composição e mock.** `pedagogical-ai` no `cmd/api/compose` (assinantes, varredor junto com o
   despachante; gerador real só com chave; `compose.New` aceita um gerador injetado, usado pelos testes de ponta a
