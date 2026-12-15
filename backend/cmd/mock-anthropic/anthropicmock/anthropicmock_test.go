@@ -96,8 +96,8 @@ func TestLessonStream(t *testing.T) {
 			deltas++
 		}
 	}
-	if deltas < 5 {
-		t.Fatalf("JSON em %d pedaços: sem progresso visível", deltas)
+	if deltas != 13 { // um por parâmetro de primeiro nível, como a API real
+		t.Fatalf("JSON em %d pedaços, quero 13 (um por parâmetro)", deltas)
 	}
 	var p plan
 	if err := json.Unmarshal([]byte(input), &p); err != nil {
@@ -260,5 +260,19 @@ func TestBadRequests(t *testing.T) {
 		if resp.StatusCode != c.status {
 			t.Fatalf("%s %s %s → %d", c.method, c.path, c.body, resp.StatusCode)
 		}
+	}
+}
+
+func TestParameterChunks(t *testing.T) {
+	got := parameterChunks(`{"a":1,"b":{"c":[1,2]},"d":"x"}`)
+	want := []string{`{"a":1`, `,"b":{"c":[1,2]}`, `,"d":"x"}`}
+	if strings.Join(got, "|") != strings.Join(want, "|") {
+		t.Fatalf("%q", got)
+	}
+	if got := parameterChunks(`{}`); len(got) != 1 || got[0] != "{}" {
+		t.Fatalf("vazio: %q", got)
+	}
+	if got := parameterChunks(`[1]`); len(got) != 1 || got[0] != "[1]" {
+		t.Fatalf("não objeto: %q", got)
 	}
 }

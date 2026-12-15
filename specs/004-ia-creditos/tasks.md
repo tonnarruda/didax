@@ -321,8 +321,9 @@ Nenhum. D-29..D-33 aceitas em 2026-12-15.
     produção, com chave e apontando para a API real (URL vazia ou `api.anthropic.com`), a IA fica desligada (503) a
     menos que `AI_ALLOW_REAL_CALLS=true`; o módulo nem cria o gerador nesse caso. Produção recusa `ANTHROPIC_BASE_URL`
     fora da Anthropic. `config` com 99,1%. `cmd/mock-anthropic` (pacote `anthropicmock`, 97,8%): imita POST
-    `/v1/messages` com streaming e sem streaming para as 3 ferramentas, JSON na ordem do schema (o progresso sai como
-    com o modelo), códigos BNCC tirados do próprio pedido, encurtar/ampliar mudando a carga, marcadores de falha para
+    `/v1/messages` com streaming e sem streaming para as 3 ferramentas, JSON na ordem do schema e um delta por
+    parâmetro de primeiro nível, como a API real sem `eager_input_streaming` (um mock que fatiasse em bytes provaria um
+    progresso mais fino que o real; a mesma diferença já enganou um QA da `main`), códigos BNCC tirados do próprio pedido, encurtar/ampliar mudando a carga, marcadores de falha para
     o QA (`[mock:503]`, `[mock:recusa]`, `[mock:max_tokens]`, `[mock:invalido]`, `[mock:lento]`), `GET /mock/calls`,
     nunca registra cabeçalhos. `make run-mock-ai` e `make run-jwt-mock` (fixa `ANTHROPIC_API_KEY=mock-local`: a chave
     real do `.env` não chega nem ao mock). **Verificação manual** com a API em `run-jwt` + mock, num banco local

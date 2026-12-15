@@ -45,8 +45,8 @@ type Call struct {
 	At     time.Time `json:"at"`
 }
 
-// Server é o mock. ChunkDelay espaça os pedaços do JSON no stream, para o
-// progresso aparecer na tela no QA manual.
+// Server é o mock. ChunkDelay espaça os parâmetros no stream, para o progresso
+// aparecer na tela no QA manual.
 type Server struct {
 	ChunkDelay time.Duration
 	Log        *slog.Logger
@@ -186,10 +186,9 @@ func (s *Server) writeStream(w http.ResponseWriter, model, tool, input, stop str
 	if input != "" {
 		send("content_block_start", map[string]any{"type": "content_block_start", "index": 0,
 			"content_block": map[string]any{"type": "tool_use", "id": "toolu_mock", "name": tool, "input": map[string]any{}}})
-		const chunk = 64
-		for i := 0; i < len(input); i += chunk {
+		for _, piece := range parameterChunks(input) {
 			send("content_block_delta", map[string]any{"type": "content_block_delta", "index": 0,
-				"delta": map[string]any{"type": "input_json_delta", "partial_json": input[i:min(i+chunk, len(input))]}})
+				"delta": map[string]any{"type": "input_json_delta", "partial_json": piece}})
 			if s.ChunkDelay > 0 {
 				time.Sleep(s.ChunkDelay)
 			}
@@ -198,6 +197,37 @@ func (s *Server) writeStream(w http.ResponseWriter, model, tool, input, stop str
 	}
 	send("message_delta", map[string]any{"type": "message_delta", "delta": map[string]any{"stop_reason": stop}, "usage": map[string]any{"output_tokens": out}})
 	send("message_stop", map[string]any{"type": "message_stop"})
+}
+
+// parameterChunks parte o input da ferramenta como a API real entrega: cada
+// parâmetro de primeiro nível inteiro num pedaço (sem eager_input_streaming a
+// API segura o parâmetro até terminar). Um mock que fatiasse em bytes provaria
+// um progresso mais fino do que o real.
+func parameterChunks(input string) []string {
+	dec := json.NewDecoder(strings.NewReader(input))
+	if t, err := dec.Token(); err != nil || t != json.Delim('{') {
+		return []string{input}
+	}
+	var out []string
+	sep := "{"
+	for dec.More() {
+		key, err := dec.Token()
+		if err != nil {
+			return []string{input}
+		}
+		var raw json.RawMessage
+		if err := dec.Decode(&raw); err != nil {
+			return []string{input}
+		}
+		k, _ := json.Marshal(key)
+		out = append(out, sep+string(k)+":"+string(raw))
+		sep = ","
+	}
+	if len(out) == 0 {
+		return []string{"{}"}
+	}
+	out[len(out)-1] += "}"
+	return out
 }
 
 // --- conteúdo -------------------------------------------------------------------------------
