@@ -14,11 +14,7 @@ import (
 	"go.mongodb.org/mongo-driver/v2/bson"
 
 	"github.com/tonnarruda/didax/backend/gateway"
-	"github.com/tonnarruda/didax/backend/services/billing"
-	"github.com/tonnarruda/didax/backend/services/curriculum"
 	"github.com/tonnarruda/didax/backend/services/identity"
-	"github.com/tonnarruda/didax/backend/services/school"
-	"github.com/tonnarruda/didax/backend/shared/events"
 	"github.com/tonnarruda/didax/backend/shared/mongox/mongotest"
 	"github.com/tonnarruda/didax/backend/shared/sys"
 )
@@ -121,20 +117,14 @@ func newE2E(t *testing.T) *e2e {
 	ctx := context.Background()
 	db := mongotest.Database(t)
 	clock := sys.SystemClock{}
-	catalog := curriculum.New(db, clock)
-	people := identity.New(db, clock, identity.Config{
+	// A mesma montagem do main (compose.go): se faltar uma ligação lá, este teste falha.
+	app := compose(db, clock, identity.Config{
 		Issuer: "didax", Audience: "didax-api", AccessTTL: 15 * time.Minute, RefreshTTL: 168 * time.Hour,
 		InviteTTL: 336 * time.Hour, BcryptCost: 4, AppBaseURL: "https://app.didax.test",
-	})
-	bus := events.NewMemoryBus(clock)
-	subs := billing.New(db, clock, bus)
-	schools := school.New(db, clock, school.Deps{Curriculum: catalog.Client(), Identity: people.Client(), Billing: subs.Client(), Bus: bus})
-	schools.SetFlusher(events.NewDispatcher(bus, clock, time.Hour, schools.Outbox()))
-	people.SetPorts(subs.Client(), schools.Client())
-	for _, ensure := range []func(context.Context) error{catalog.EnsureIndexes, people.EnsureIndexes, schools.EnsureIndexes, subs.EnsureIndexes} {
-		if err := ensure(ctx); err != nil {
-			t.Fatal(err)
-		}
+	}, time.Hour)
+	catalog, people := app.catalog, app.people
+	if err := app.ensureIndexes(ctx); err != nil {
+		t.Fatal(err)
 	}
 	if _, err := catalog.Seed(ctx); err != nil {
 		t.Fatal(err)
@@ -142,7 +132,7 @@ func newE2E(t *testing.T) *e2e {
 	if _, _, err := people.EnsurePlatformAdmin(ctx, "ops@didax.test", "Ops Didax", e2ePw, false); err != nil {
 		t.Fatal(err)
 	}
-	gw := gateway.New(gateway.Config{Auth: people.Authenticator(), Memberships: people.MembershipVerifier()}, catalog, people, schools, subs)
+	gw := gateway.New(gateway.Config{Auth: people.Authenticator(), Memberships: people.MembershipVerifier()}, app.modules()...)
 	srv := httptest.NewServer(gw)
 	t.Cleanup(srv.Close)
 

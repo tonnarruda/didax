@@ -25,7 +25,6 @@ import (
 
 	"github.com/tonnarruda/didax/backend/config"
 	"github.com/tonnarruda/didax/backend/gateway"
-	"github.com/tonnarruda/didax/backend/services/curriculum"
 	"github.com/tonnarruda/didax/backend/services/identity"
 	"github.com/tonnarruda/didax/backend/shared/errs"
 	"github.com/tonnarruda/didax/backend/shared/mongox"
@@ -104,20 +103,16 @@ func run(ctx context.Context, args []string, getenv func(string) string, stderr 
 
 	clock := sys.SystemClock{}
 	db := client.Database(cfg.MongoDB)
-	catalog := curriculum.New(db, clock)
-	people := identity.New(db, clock, identity.Config{
+	app := compose(db, clock, identity.Config{
 		PrivateKey: cfg.Auth.PrivateKey, Issuer: cfg.Auth.Issuer, Audience: cfg.Auth.Audience,
 		AccessTTL: cfg.Auth.AccessTokenTTL, RefreshTTL: cfg.Auth.RefreshTokenTTL, InviteTTL: cfg.Auth.InviteTTL,
 		BcryptCost: cfg.Auth.BcryptCost, AppBaseURL: cfg.Auth.AppBaseURL, CookieSecure: cfg.Env == config.EnvProduction,
-	})
+	}, 0)
+	catalog, people := app.catalog, app.people
 
 	// BR-15: índices de todos os módulos, com prazo próprio.
 	indexCtx, cancel := context.WithTimeout(ctx, cfg.MongoIndexTimeout)
-	for _, ensure := range []func(context.Context) error{catalog.EnsureIndexes, people.EnsureIndexes} {
-		if err = ensure(indexCtx); err != nil {
-			break
-		}
-	}
+	err = app.ensureIndexes(indexCtx)
 	cancel()
 	if err != nil {
 		logger.Error("falha ao criar índices", "err", err)
@@ -171,7 +166,7 @@ func run(ctx context.Context, args []string, getenv func(string) string, stderr 
 		}
 	}
 
-	gw := gateway.New(gwCfg, catalog, people)
+	gw := gateway.New(gwCfg, app.modules()...)
 
 	ln, err := net.Listen("tcp", ":"+strconv.Itoa(cfg.Port))
 	if err != nil {
@@ -189,6 +184,10 @@ func run(ctx context.Context, args []string, getenv func(string) string, stderr 
 
 	served := make(chan error, 1)
 	go func() { served <- srv.Serve(ln) }()
+	// BR-36: o despachante publica o outbox já no boot e a cada 30 s; para depois
+	// do servidor, esperando a rodada em andamento.
+	app.dispatcher.Start(ctx)
+	defer app.dispatcher.Stop()
 	logger.Info("API no ar", "addr", ln.Addr().String(), "env", cfg.Env, "auth_mode", cfg.AuthMode,
 		"mongo_db", cfg.MongoDB, "rotas", len(gw.Routes()), "rotas_publicas", len(gw.PublicRoutes()))
 	if ready != nil {

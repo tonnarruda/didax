@@ -238,11 +238,27 @@ Nenhum. D-17, D-19, D-20 (corte suave) e D-21 aceitas em 2026-12-15.
     IDE verdes. Mutações pegas (4): módulo sem assinar; escola inexistente virando erro; status desconhecido virando
     erro; erro do banco engolido.
 
-- [ ] **T-12 · `cmd/api`.** Monta school e billing, liga as portas do identity (AR-09), inscreve os assinantes, inicia
+- [x] **T-12 · `cmd/api`.** Monta school e billing, liga as portas do identity (AR-09), inscreve os assinantes, inicia
   e para o despachante do outbox.
   - **Refs:** AR-09, BR-36
   - **Verificação:** integração; manual com `make run-jwt`: criar escola pelo backoffice, aceitar o convite do admin,
     criar turma, convidar professor até o limite de vagas
+  - **Resultado (2026-12-15):** `cmd/api/compose.go` é a montagem única do processo (bus em memória; curriculum,
+    identity, billing e escola; portas do identity com `BillingClient` e `SchoolClient`, AR-09; despachante sobre o
+    outbox da escola, também ligado como publicação imediata do cadastro). `main.go` usa `compose`, cria os índices
+    dos quatro módulos, monta os quatro no gateway e inicia o despachante junto com o servidor (para depois dele,
+    esperando a rodada). O teste de ponta a ponta da escola passou a usar a mesma `compose`: uma ligação esquecida no
+    `main` agora quebra o teste. Testes novos: o processo real publica no boot um `SchoolCreated` pendente (assinatura
+    criada sem nenhum pedido HTTP), monta as rotas da escola e do billing e desliga com código 0;
+    `TestIntegrationComposeIndexes` confere os índices únicos de cada módulo depois da montagem. Mutações pegas (7):
+    sem portas do identity; só a porta de escola; sem publicação imediata; billing fora do gateway; billing sem
+    índices (sobreviveu na 1ª rodada: nada no `cmd/api` conferia índices; o teste de índices foi criado por isso);
+    despachante sem iniciar; billing sem bus. **Manual com `make run-jwt`** (banco descartável `didax_manual_t12`,
+    porta 8091): login do backoffice; escola com 2 vagas → 201; assinatura `ACTIVE` com 2 vagas criada pelo
+    `SchoolCreated`; admin aceita o convite pela API; admin cria turma com MAT (5) e POR (6) pela carga da matriz;
+    professores 1 e 2 → 201; professor 3 → 402 "Limite de professores contratados atingido."; vagas `{2, 2, 0}`.
+    Depois, as collections do banco descartável foram apagadas, menos `curr_bncc_skills` (regra de nunca apagar a
+    BNCC). Suíte completa, `make lint` e IDE verdes.
 
 ## Fase 5 — Fechamento
 

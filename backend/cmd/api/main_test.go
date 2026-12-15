@@ -8,6 +8,7 @@ import (
 	"crypto/x509"
 	"encoding/json"
 	"encoding/pem"
+	"fmt"
 	"io"
 	"net"
 	"net/http"
@@ -19,6 +20,8 @@ import (
 	"sync"
 	"testing"
 	"time"
+
+	"go.mongodb.org/mongo-driver/v2/bson"
 
 	"github.com/tonnarruda/didax/backend/shared/mongox/mongotest"
 )
@@ -413,5 +416,84 @@ func TestIntegrationServeJWT(t *testing.T) {
 	}
 	if !strings.Contains(out.String(), `"auth_mode":"jwt"`) {
 		t.Fatalf("log de boot sem auth_mode: %s", out.String())
+	}
+}
+
+// SPEC-003 T-12: o processo de verdade monta escola e billing, publica no boot o
+// SchoolCreated que ficou pendente (BR-36) e para o despachante junto com a API.
+func TestIntegrationOutboxOnBootAndRoutes(t *testing.T) {
+	uri := mongotest.URI(t)
+	db := mongotest.Database(t)
+	env := map[string]string{"ENV": "test", "MONGO_URI": uri, "MONGO_DB": db.Name(), "LOG_LEVEL": "info", "BCRYPT_COST": "10",
+		"PORT": strconv.Itoa(freePort(t))}
+
+	// Escola gravada com o evento pendente, como se a API tivesse caído antes de publicar.
+	schoolID := bson.NewObjectID()
+	payload := fmt.Sprintf(`{"schoolId":%q,"schoolName":"Escola X","createdByUserId":%q,"initialAcademicYear":2026,"teacherSeats":4,"planCode":"PADRAO"}`,
+		schoolID.Hex(), bson.NewObjectID().Hex())
+	now := time.Now().UTC()
+	if _, err := db.Collection("sch_schools").InsertOne(context.Background(), bson.M{
+		"_id": schoolID, "name": "Escola X", "searchName": "escola x", "status": "ACTIVE", "createdBy": "ops", "createdAt": now, "updatedAt": now,
+		"outbox": bson.A{bson.M{"eventId": bson.NewObjectID().Hex(), "type": "SchoolCreated", "payload": payload, "createdAt": now, "pending": true, "attempts": 0}},
+	}); err != nil {
+		t.Fatal(err)
+	}
+
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	addrCh := make(chan string, 1)
+	done := make(chan int, 1)
+	var out lockedBuffer
+	go func() { done <- run(ctx, noEnvFile(t), envOf(env), &out, func(a string) { addrCh <- a }) }()
+	var base string
+	select {
+	case a := <-addrCh:
+		base = "http://127.0.0.1:" + a[strings.LastIndex(a, ":")+1:]
+	case code := <-done:
+		t.Fatalf("API saiu antes de subir: %d\n%s", code, out.String())
+	case <-time.After(60 * time.Second):
+		t.Fatalf("API não subiu\n%s", out.String())
+	}
+
+	// O despachante roda no boot: a assinatura aparece sem nenhum pedido HTTP.
+	deadline := time.Now().Add(10 * time.Second)
+	for {
+		n, err := db.Collection("bill_subscriptions").CountDocuments(context.Background(), bson.M{"schoolId": schoolID, "teacherSeats": 4})
+		if err == nil && n == 1 {
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("assinatura não criada no boot\n%s", out.String())
+		}
+		time.Sleep(50 * time.Millisecond)
+	}
+
+	// Rotas da escola e do billing montadas (modo dev, platform admin).
+	get := func(path string) int {
+		req, _ := http.NewRequest("GET", base+path, nil)
+		req.Header.Set("X-Dev-User-Id", bson.NewObjectID().Hex())
+		req.Header.Set("X-Dev-Platform-Admin", "true")
+		res, err := http.DefaultClient.Do(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		res.Body.Close()
+		return res.StatusCode
+	}
+	if code := get("/api/v1/backoffice/schools"); code != 200 {
+		t.Fatalf("listagem de escolas: %d", code)
+	}
+	if code := get("/api/v1/backoffice/schools/" + schoolID.Hex() + "/subscription"); code != 200 {
+		t.Fatalf("assinatura: %d", code)
+	}
+
+	cancel()
+	select {
+	case code := <-done:
+		if code != exitOK {
+			t.Fatalf("desligamento: código %d\n%s", code, out.String())
+		}
+	case <-time.After(shutdownTimeout + 5*time.Second):
+		t.Fatal("API não desligou (despachante preso?)")
 	}
 }
