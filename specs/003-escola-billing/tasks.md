@@ -280,6 +280,28 @@ Nenhum. D-17, D-19, D-20 (corte suave) e D-21 aceitas em 2026-12-15.
     entrega duplicando assinatura; falha do assinante marcada como publicada; espelho de status não assinado. Suíte
     completa, `make lint` e IDE verdes.
 
-- [ ] **T-14 · Rastreabilidade.** `traceability.md` com todo ID da spec; correções de spec ao fim deste arquivo.
+- [x] **T-14 · Rastreabilidade.** `traceability.md` com todo ID da spec; correções de spec ao fim deste arquivo.
   - **Refs:** todos
   - **Verificação:** script que confere que todo teste citado existe e que nenhum ID ficou de fora
+  - **Resultado (2026-12-15):** [traceability.md](traceability.md) com os 61 IDs da spec (AR-09..10, BR-36..39,
+    FR-34..56, AC-41..57, NF-08..10, D-17..28), modelo de dados, cobertura do PRD (RF-SC-01..07, RF-BI-01..03,
+    DO-03..06, FR-33 da SPEC-002 fechada), itens além da spec e lacunas. Script: nenhum ID faltando ou sobrando; 86
+    testes citados, todos existentes e no pacote indicado. O script foi conferido quebrando a rastreabilidade de três
+    jeitos (linha removida, teste inexistente, teste no pacote errado): os três acusados. NF-09 medida (`school`
+    domínio 99,0%, `billing` domínio 100%). Status da spec atualizado; lacuna 3 da SPEC-002 marcada como fechada.
+    Suíte completa com Mongo e `make lint` verdes.
+
+## Correções de spec feitas durante a implementação
+
+| Onde | Antes | Depois | Por quê |
+|---|---|---|---|
+| §5 (`sch_schools`) | Índice `{"outbox.publishedAt":1}` parcial nos pendentes | `{"outbox.pending":1}` parcial; `pending: true` só enquanto não publicado | O Mongo não aceita índice parcial com `$exists:false` (T-05) |
+| §5 (`sch_academic_years`), D-23 | Um ano `ACTIVE` por escola só no código | Índice único parcial `{schoolId:1}` para `status: ACTIVE` | Dois pedidos simultâneos ativariam dois anos (T-05; 10 ativações simultâneas → 1 vence) |
+| §5 (`sch_schools`), FR-36 | Busca no nome | Campo `searchName` (minúsculo, sem acento) | `$regex` não usa collation: "colegio" não achava "Colégio" (T-05) |
+| FR-34 | Escola, depois ano inicial, depois convites | Ano inicial antes da escola; apagado se a escola for recusada | Sem transação, falha no ano deixava escola e `SchoolCreated` gravados, e a nova tentativa duplicava a escola (T-07) |
+| FR-50 | `TeacherSeats`, `GetSubscriptions`, `CanConsumeAi` | Mais `CheckSeatEntry` no `BillingClient`; escola sem assinatura conta como `ACTIVE` com zero vagas | O identity precisa da regra do billing para convidar, reativar e trocar papel (T-08) |
+| FR-51 | `TEACHER` `ACTIVE` ou `INVITED` | `INVITED` só com convite pendente (não usado, não revogado, não vencido); reconvite de quem ocupa vaga não pede vaga nova | Revogar ou vencer convite não muda o vínculo: contar todo `INVITED` prendia a vaga para sempre e quebrava o AC-52 (T-08) |
+| D-28 (nova) | — | Corrida na última vaga aceita, sem contador atômico | Recomendação aceita na T-08 |
+| §3 (eventos) | `PendingSource` | `events.OutboxStore` | Nome descreve as três operações (T-02) |
+| T-13 | Teste novo percorrendo o fluxo da escola | `cmd/api/e2e/` com harness e roteiros; montagem em `cmd/api/compose` | O fluxo já estava coberto pela T-09; a T-13 separou a pasta e cobriu o que faltava (AC-52 pela API, AC-42 com o billing fora) |
+| SPEC-002 (`AcceptInvite`) | Perdedor de aceite concorrente podia receber 403 | Sempre 404 "convite usado" | Defeito anterior: falhava 13 de 40 rodadas (T-08) |

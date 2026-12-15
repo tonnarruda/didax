@@ -148,7 +148,8 @@ verificado localmente.
    **Adiada por decisão do Ton em 2026-12-15**; fazer antes de publicar a API nova em produção. O sistema anterior também
    não tinha limite.
 2. **"Esqueci minha senha"** fora desta spec (§11, pergunta 1).
-3. **A escola não é conferida** nas rotas do backoffice (FR-33): qualquer ID bem formado é aceito até a SPEC-003.
+3. ~~**A escola não é conferida** nas rotas do backoffice (FR-33): qualquer ID bem formado é aceito até a SPEC-003.~~
+   **Fechada pela SPEC-003** (T-08, AC-55): escola inexistente → 404 nas operações do backoffice.
 4. **Sem desativação de usuário pela API.** `SetActive` existe no repositório e o FR-10 é respeitado, mas nenhuma rota
    desativa uma conta; hoje só pelo banco.
 5. **Sem CI** (T-15 da SPEC-001 adiada).

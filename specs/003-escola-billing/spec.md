@@ -5,7 +5,7 @@
 - **Depende de:** SPEC-001 (catálogo, `CurriculumClient`), SPEC-002 (identity, `IdentityClient`, convites)
 - **Escopo:** `backend/services/school`, `backend/services/billing`, mudanças em `backend/services/identity` (vagas e escola existente), `backend/shared/events` (outbox), `backend/cmd/api`, `specs/contracts/events.md`
 - **Fora de escopo:** IA e créditos (SPEC-004), cobrança e pagamento reais, alunos, frontend (SPEC-005)
-- **Status:** Aprovada para implementação em 2026-12-15 (D-17, D-19, D-20 e D-21 aceitas).
+- **Status:** Implementada em 2026-12-15 (T-01..T-14). Rastreabilidade em [traceability.md](traceability.md). D-17, D-19, D-20 (corte suave) e D-21 aceitas; D-28 registrada como lacuna aceita.
 
 Numeração dos IDs continua a das SPEC-001 e SPEC-002.
 
