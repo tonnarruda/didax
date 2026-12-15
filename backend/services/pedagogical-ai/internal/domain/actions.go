@@ -203,10 +203,8 @@ func CheckRevision(req TransformRequest, out Transformed, cand Candidates) (Revi
 		if out.Annual == nil {
 			out.Annual = cloneAnnual(req.Annual)
 		}
-		// A estrutura do ano é do professor, não da IA (como na geração).
 		if req.Annual != nil && out.Annual != nil {
-			out.Annual.PeriodKind, out.Annual.PeriodNumber, out.Annual.LessonsPerWeek =
-				req.Annual.PeriodKind, req.Annual.PeriodNumber, req.Annual.LessonsPerWeek
+			KeepAnnualStructure(out.Annual, req.Annual)
 		}
 	} else {
 		out.Annual = nil
@@ -237,6 +235,22 @@ func CheckRevision(req TransformRequest, out Transformed, cand Candidates) (Revi
 		return Revision{}, InvalidOutput(err)
 	}
 	return rev, nil
+}
+
+// KeepAnnualStructure devolve ao anual revisado a estrutura do original (main:
+// keepAnnualStructure): divisão, alcance, aulas por semana e nomes dos períodos
+// são do professor; período a mais sai; período que a IA esqueceu volta como estava.
+func KeepAnnualStructure(out, orig *Annual) {
+	out.PeriodKind, out.PeriodNumber, out.LessonsPerWeek = orig.PeriodKind, orig.PeriodNumber, orig.LessonsPerWeek
+	if len(out.Periods) > len(orig.Periods) {
+		out.Periods = out.Periods[:len(orig.Periods)]
+	}
+	for i := range out.Periods {
+		out.Periods[i].Name = orig.Periods[i].Name
+	}
+	for i := len(out.Periods); i < len(orig.Periods); i++ {
+		out.Periods = append(out.Periods, cloneAnnual(orig).Periods[i])
+	}
 }
 
 // --- guardas (main: lessonplan/ai_guard.go) -------------------------------------------

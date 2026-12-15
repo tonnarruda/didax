@@ -278,3 +278,23 @@ func TestCleanQuestions(t *testing.T) {
 		t.Fatal("anual")
 	}
 }
+
+// main keepAnnualStructure: período a mais sai, esquecido volta, nomes do original.
+func TestKeepAnnualStructure(t *testing.T) {
+	orig := &Annual{PeriodKind: PeriodBimester, LessonsPerWeek: 2, Periods: []AnnualPeriod{{Name: "1º bimestre", Units: []AnnualUnit{{Title: "A"}}}, {Name: "2º bimestre", Units: []AnnualUnit{{Title: "B"}}}}}
+	out := &Annual{PeriodKind: PeriodSemester, Periods: []AnnualPeriod{{Name: "x", Units: []AnnualUnit{{Title: "A2"}}}}}
+	KeepAnnualStructure(out, orig)
+	if out.PeriodKind != PeriodBimester || out.LessonsPerWeek != 2 || len(out.Periods) != 2 || out.Periods[0].Name != "1º bimestre" ||
+		out.Periods[0].Units[0].Title != "A2" || out.Periods[1].Units[0].Title != "B" {
+		t.Fatalf("= %+v", out)
+	}
+	out.Periods[1].Units[0].Title = "mudou"
+	if orig.Periods[1].Units[0].Title != "B" {
+		t.Fatal("período restaurado compartilha o original")
+	}
+	longer := &Annual{Periods: []AnnualPeriod{{}, {}, {}}}
+	KeepAnnualStructure(longer, orig)
+	if len(longer.Periods) != 2 {
+		t.Fatal("período a mais ficou")
+	}
+}

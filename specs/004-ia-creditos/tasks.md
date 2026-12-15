@@ -118,12 +118,30 @@ Nenhum. D-29..D-33 aceitas em 2026-12-15.
 
 ## Fase 3 — Prompts, gerador e persistência
 
-- [ ] **T-06 · Prompts.** Os 5 prompts da `main` portados (`plano-gerar`, `plano-anual`, `perguntas-plano`,
+- [x] **T-06 · Prompts.** Os 5 prompts da `main` portados (`plano-gerar`, `plano-anual`, `perguntas-plano`,
   `plano-revisar`, `plano-anual-revisar`) e a regra de isolamento, embutidos, com modelo, esforço e tokens por ação
   (§4.5); montagem do pedido com as tags de dados (BR-48), habilidades candidatas (15 do tema + 150 da série e
   disciplina) e arquivos como blocos.
   - **Refs:** BR-48, §4.5, FR-68, AC-69, AC-79
   - **Verificação:** testes do prompt montado (isolamento, respostas do esclarecimento dentro da tag, candidatas)
+  - **Resultado (2026-12-15):** `internal/prompts` com 97,5% de cobertura, `-race`; suíte completa, `make lint` e IDE
+    verdes. Os 6 arquivos da `main` (`plano-gerar`, `plano-anual`, `perguntas-plano`, `plano-revisar`,
+    `plano-anual-revisar`, `isolamento`) copiados **sem mudança** (conferido byte a byte com `git show main:`), embutidos,
+    com o cabeçalho lido sem YAML (chave desconhecida ou valor inválido derrubam o processo ao iniciar, como na `main`)
+    e a regra de isolamento no fim de todo prompt de sistema. Montagem portada de `prompts.go`, `plan_bncc.go` e
+    `annual.go` da `main`: briefing dentro de `<briefing_do_professor>` (tag injetada pelo professor é removida),
+    resumo do livro em `<resumo_do_livro>`, lista `<habilidades_bncc_do_recorte>` logo depois do briefing (até 15
+    ligadas ao tema com texto oficial e o resto até 150 encurtado; ramo da Educação Infantil com o grupo etário),
+    arquivos por último como bloco de documento ou imagem (cópia dos bytes); esclarecimento com o texto do briefing;
+    revisão da aula com o plano em texto, o lembrete de completude e a orientação do professor em
+    `<orientacao_do_professor>`; revisão do anual com o plano em JSON. Textos das 15 ações e das seções da `main`.
+    Mensagens neutras (`Block`), sem depender do SDK. **Diferenças da `main`:** as respostas do esclarecimento entram
+    como item próprio do briefing (a `main` colava em "objetos de conhecimento"); as habilidades ligadas ao tema são
+    escolhidas por palavras do tema sem acento, porque o catálogo novo não tem a busca da `main`. **Regra da `main`
+    que faltou na T-05 e entrou aqui:** `KeepAnnualStructure` (na revisão do anual, período a mais sai, esquecido
+    volta, nomes do original). Mutações pegas (10): sistema sem isolamento; tag injetada sobrevivendo; cabeçalho com
+    chave nova; respostas fora do briefing; recorte depois dos arquivos; tema com acento sem casar; recorte sem
+    limite; orientação fora da tag; aba sem restrição; arquivo compartilhado (refeita: a 1ª não compilava).
 
 - [ ] **T-07 · Gerador (adaptador da Anthropic).** Porta `Generator` e adaptador em `internal/llm`: streaming com
   aviso de progresso por campo, saída estruturada estrita por ação, prazo, `refusal` e `max_tokens` como falha,
