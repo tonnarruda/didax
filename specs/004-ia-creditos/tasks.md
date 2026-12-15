@@ -201,10 +201,24 @@ Nenhum. D-29..D-33 aceitas em 2026-12-15.
 
 ## Fase 4 — Casos de uso
 
-- [ ] **T-09 · Carteira.** Assinantes de `SchoolCreated` e `SubscriptionUpdated`; consultas (FR-59, FR-60);
+- [x] **T-09 · Carteira.** Assinantes de `SchoolCreated` e `SubscriptionUpdated`; consultas (FR-59, FR-60);
   concessão (FR-61); varredor no boot e a cada 5 min; limites de uso (BR-46).
   - **Refs:** FR-57..FR-61, BR-44, BR-46, AC-58, AC-63, AC-65, AC-77, AC-78
   - **Verificação:** integração cobrindo os AC citados
+  - **Resultado (2026-12-15):** `internal/app` com 91,4% de cobertura (o que falta é erro de banco e log), `-race`;
+    suíte completa (40 pacotes), `make lint` e IDE verdes. `updateWallet` é o laço do compare-and-set (até 20
+    tentativas, depois `Internal`) e grava o `MONTHLY_RESET` quando a escrita renovou o mês. AC-58: 2ª entrega de
+    `SchoolCreated` não muda a carteira. AC-77: aumento soma já, redução só no mês seguinte, escola antiga sem carteira
+    ganha uma; também pelo bus de verdade. AC-65: admin e coordenador veem tudo com 50 movimentos, professor só
+    `{period, available}`, papel sem escola ou da plataforma → 403; a virada do mês aparece na leitura sem ser gravada.
+    AC-78 e FR-60: extra soma ao disponível, `GRANT` com autor e motivo normalizado, escola sem carteira → 404,
+    backoffice com 100 movimentos e custo do mês civil de Brasília (limites de 00:00 testados dos dois lados). AC-63:
+    reserva esquecida com débito é retirada, sem débito volta; no limite exato ainda não é esquecida; erro ao ler o
+    ledger não mexe na reserva. Prazo de esquecimento = 2 × (3 tentativas × `AI_TIMEOUT`). BR-46: 60/min por usuário e
+    1.000/h por escola com `Retry-After` do fim da janela; recusa não conta. Mutações pegas (18), entre elas: laço sem
+    retentativa, renovação sem ledger, assinatura sem criar carteira, professor vendo tudo, varredor com o ramo trocado,
+    mês em UTC, motivo sem normalizar, limite dos 50 e dos 100 (sobreviveram na 1ª rodada: faltava teste com mais de
+    100 movimentos), número de tentativas do CAS, recusa contando para o usuário.
 
 - [ ] **T-10 · Esclarecer e gerar.** Busca de habilidades (FR-67), esclarecimento (FR-66), geração de aula e anual
   com livro e referência (FR-68), progresso (FR-69), idempotência (FR-70), com gerador falso.
