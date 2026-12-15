@@ -17,11 +17,18 @@ Nenhum. D-17, D-19, D-20 (corte suave) e D-21 aceitas em 2026-12-15.
 
 ## Fase 1 — Infraestrutura
 
-- [ ] **T-01 · Contratos de eventos.** `specs/contracts/events.md` com `SchoolCreated`, `SubscriptionUpdated` e
+- [x] **T-01 · Contratos de eventos.** `specs/contracts/events.md` com `SchoolCreated`, `SubscriptionUpdated` e
   `ClassGroupSubjectsUpdated` (campos, quem publica, quem assina, garantia de entrega); tipos `events.Topic[P]` em
   `services/school/api` e `services/billing/api` (AR-10).
   - **Refs:** BR-39, AR-10, D-27
   - **Verificação:** `go test ./archtest/...` e teste de forma JSON de cada payload
+  - **Resultado (2026-12-15):** `specs/contracts/events.md` com os 3 eventos (campos, quem publica, quem assina,
+    garantia de entrega) e as regras gerais (assinante idempotente, sem serviço de terceiros, compatibilidade de campos).
+    Tipos em `services/school/api/events.go` (`SchoolCreated`, `ClassGroupSubjectsUpdated`) e
+    `services/billing/api/events.go` (`SubscriptionUpdated` e os 4 status, sem `TRIALING`); os dois `api` importam só
+    `shared/events` (AR-04). Testes: JSON exato de cada payload, passagem pelo bus tipado e **conferência do documento
+    contra o código** (seção por evento, linha por campo, status citados). `archtest` e `make lint` verdes. Mutações
+    pegas: campo renomeado só no documento; campo novo no código sem documento.
 
 - [ ] **T-02 · Outbox.** Despachante genérico em `shared/events`: lê pendentes por uma porta (`PendingSource`), publica
   no bus, marca `publishedAt` ou registra `attempts`/`lastError`; roda no boot e a cada intervalo; para no
