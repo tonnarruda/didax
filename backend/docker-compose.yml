@@ -3,8 +3,9 @@
 #   make mongo-up      sobe e espera ficar saudável
 #   make mongo-down    para (o volume fica)
 #
-# Porta 27028 só em 127.0.0.1: a stack da Educbank ocupa 27017. Sem autenticação:
-# o Mongo não sai da máquina e os testes de integração usam URI simples.
+# Porta 27028 só em 127.0.0.1: a stack da Educbank ocupa 27017. Usuário root
+# didax/didax-dev, criado pelo Mongo só quando o volume está vazio: para trocar a
+# senha de um volume existente, é preciso recriá-lo (docker compose down -v).
 
 name: didax
 
@@ -15,10 +16,13 @@ services:
     restart: unless-stopped
     ports:
       - "127.0.0.1:27028:27017"
+    environment:
+      MONGO_INITDB_ROOT_USERNAME: ${MONGO_USER:-didax}
+      MONGO_INITDB_ROOT_PASSWORD: ${MONGO_PASSWORD:-didax-dev}
     volumes:
       - mongo-data:/data/db
     healthcheck:
-      test: ["CMD", "mongosh", "--quiet", "--eval", "db.adminCommand('ping').ok"]
+      test: ["CMD", "mongosh", "-u", "didax", "-p", "didax-dev", "--authenticationDatabase", "admin", "--quiet", "--eval", "db.adminCommand('ping').ok"]
       interval: 2s
       timeout: 5s
       retries: 30

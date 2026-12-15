@@ -54,7 +54,7 @@ func TestDropRefusesForeignDatabase(t *testing.T) {
 			t.Fatal("drop deveria recusar banco sem prefixo")
 		}
 	}()
-	_ = drop(context.Background(), client.Database("didax_v3"))
+	_ = drop(context.Background(), client.Database("didax"))
 }
 
 func TestIntegrationDatabaseIsDroppedAfterTest(t *testing.T) {

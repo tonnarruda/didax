@@ -80,7 +80,7 @@ func Load(getenv func(string) string) (Config, error) {
 		add("MONGO_URI deve começar com mongodb:// ou mongodb+srv://")
 	}
 
-	cfg.MongoDB = get("MONGO_DB", "didax_v3")
+	cfg.MongoDB = get("MONGO_DB", "didax")
 	if !validDBName.MatchString(cfg.MongoDB) {
 		add("MONGO_DB=%q inválido (letras, números, _ e -, até 63)", cfg.MongoDB)
 	}

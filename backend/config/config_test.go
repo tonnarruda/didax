@@ -12,7 +12,7 @@ func env(kv map[string]string) func(string) string {
 }
 
 func minimal() map[string]string {
-	return map[string]string{"ENV": "local", "MONGO_URI": "mongodb://localhost:27028"}
+	return map[string]string{"ENV": "local", "MONGO_URI": "mongodb://didax:didax-dev@localhost:27028/?authSource=admin"}
 }
 
 func with(base map[string]string, kv ...string) map[string]string {
@@ -35,8 +35,8 @@ func TestDefaults(t *testing.T) {
 		Env:               "local",
 		Port:              8090,
 		LogLevel:          slog.LevelInfo,
-		MongoURI:          "mongodb://localhost:27028",
-		MongoDB:           "didax_v3",
+		MongoURI:          "mongodb://didax:didax-dev@localhost:27028/?authSource=admin",
+		MongoDB:           "didax",
 		MongoIndexTimeout: 60 * time.Second,
 		AuthMode:          "dev",
 		SeedCurriculum:    true,
@@ -70,7 +70,7 @@ func TestBlankValuesUseDefaults(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if cfg.Port != 8090 || cfg.MongoDB != "didax_v3" {
+	if cfg.Port != 8090 || cfg.MongoDB != "didax" {
 		t.Fatalf("cfg = %+v", cfg)
 	}
 }

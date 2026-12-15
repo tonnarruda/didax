@@ -29,6 +29,11 @@ Ordem: T-00 → T-01 → (T-02, T-04, T-05, T-06 em paralelo) → T-03 → T-07.
   - **Resultado (2026-12-15):** `make mongo-up` → `didax-mongo` saudável (Mongo 7.0.48 em 127.0.0.1:27028);
     `go build ./...` sai com 0. `make lint` só passou depois da T-02 (antes não havia pacote Go para o `vet`).
     O `go.mod` subiu de Go 1.24 para 1.25 na T-02: mínimo exigido pelo driver `mongo-driver/v2` v2.11.
+  - **Revisão (2026-12-15, pedido do Ton):** Mongo local com autenticação, na estrutura de URI do sistema antigo:
+    `mongodb://didax:didax-dev@localhost:27028/?authSource=admin` (usuário root criado pelo `docker-compose.yml` num
+    volume vazio); banco padrão `didax` em vez de `didax_v3` (D-04 revista; o banco de produção fica pendente porque o
+    `didax` do Atlas é o do sistema antigo). Ajustados `docker-compose.yml`, `Makefile`, `.env.example`, `config` e testes;
+    `make test-integration` verde nos 13 pacotes com a URI nova; acesso sem senha recusado.
 
 - [x] **T-02 · `shared/sys` e `shared/reqctx`.** `Clock` (real + fixo para teste), `IDGen` (ObjectID + fixo),
   `RequestContext` com `From(ctx)`/`With(ctx, rc)`.

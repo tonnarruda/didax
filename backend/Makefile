@@ -5,7 +5,7 @@
 GO ?= go
 BIN := bin/api
 PKG := ./...
-MONGO_TEST_URI ?= mongodb://localhost:27028
+MONGO_TEST_URI ?= mongodb://didax:didax-dev@localhost:27028/?authSource=admin
 
 .DEFAULT_GOAL := help
 
