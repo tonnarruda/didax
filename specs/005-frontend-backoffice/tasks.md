@@ -11,6 +11,12 @@ Ordem: T-01 → T-02 → T-03 → (T-04, T-05) → T-06 → T-07 → T-08 → T-
 
 ---
 
+## Lacunas registradas
+
+- **Vínculos sem o nome da escola** (2026-12-15, T-02): o login e o `/auth/me` devolvem só `schoolId` e `role`. A
+  escolha de escola busca o nome com um `GET /schools/current` por vínculo (quase sempre 1 ou 2). Se virar custo, o
+  identity pode devolver o nome no vínculo (correção na SPEC-002).
+
 ## Bloqueios
 
 - D-45 (saldo do professor) pendente: pode exigir uma SPEC-008 de backend antes da T-08 e da T-10.
@@ -53,12 +59,33 @@ Ordem: T-01 → T-02 → T-03 → (T-04, T-05) → T-06 → T-07 → T-08 → T-
     clicável. Da `main` vieram só a paleta e os ícones do navegador (`favicon-32.png`, `apple-touch-icon.png`).
     Capturas em `tmp/claude/SPEC-005/` (fora do git).
 
-- [ ] **T-02 · Cliente da API e sessão.** `api/client.js` (base relativa, `Authorization`, `X-School-Id`, `ApiError`,
+- [x] **T-02 · Cliente da API e sessão.** `api/client.js` (base relativa, `Authorization`, `X-School-Id`, `ApiError`,
   refresh único em 401 com repetição), `api/auth.js`, hook de sessão, escola ativa, `lib/errors.js` com a tradução
   da BR-57.
   - **Refs:** AR-15, BR-54, BR-55, BR-57, D-40, D-41
   - **Verificação:** `lib` com testes do refresh (um só para chamadas simultâneas), da escolha da escola e da tabela de
     erros; manual: recarregar logado, token vencido
+  - **Resultado (2026-12-15):** `npm test` (45 testes), `npm run lint` e os dois builds verdes. `api/client.js`: base
+    `/api/v1` relativa, `Authorization` do token em memória, `X-School-Id` da escola ativa só em `/schools/current/**`
+    e `/ai/**` (um `X-School-Id` explícito vence), JSON e `FormData` (sem `Content-Type`, o navegador põe o boundary),
+    204, `ApiError {status, code, message, details, retryAfter}`, sem rede e cancelado com códigos próprios. **401 →
+    um refresh compartilhado entre chamadas simultâneas** (a SPEC-002 FR-14 revoga todas as sessões se um refresh
+    token for reusado; teste com 3 chamadas ao mesmo tempo e um refresh só) → repete a chamada uma vez; refresh
+    recusado → `onSessionExpired`; rotas da própria sessão nunca disparam refresh. `api/auth.js` com login, refresh,
+    sair, `me`, escolher escola, trocar senha, prévia e aceite de convite. `lib/session.js` (escola salva só se ainda
+    for vínculo; um vínculo entra direto; rota de volta só interna) e `lib/errors.js` (BR-57: os três 402 do backend,
+    créditos, assinatura e vagas, distinguidos pela mensagem real; 409 de versão; 422 por campo com os motivos do
+    backend; 429 com o tempo; 502/503 com a mensagem do backend). `app/session.jsx`: provedor da escola e do
+    backoffice, token só em ref, **um refresh só na abertura mesmo com o efeito duplicado do modo estrito**. Mutações
+    pegas (13). **Verificação no navegador** contra a API local (`run-jwt` num banco separado `didax_qa_t02`, token de
+    60 s), com a página de diagnóstico `/_sessao` (só no dev, fora dos builds): abertura sem cookie → um refresh (401) e
+    anônimo; login da coordenadora com duas escolas → "escolhendo", com os dois nomes; carteira sem escola → 422 do
+    gateway; escolha da Escola Sul → papel e carteira certos; token estragado → 401, refresh pelo cookie através do
+    proxy do Vite, chamada repetida 200; recarregar → um refresh, sessão e escola de volta; token vencido de verdade
+    (60 s + 30 s de tolerância da SPEC-002 BR-31) → refresh e repetição; sessão encerrada no servidor → anônimo com
+    "sessão expirada"; nenhum token em `localStorage`/`sessionStorage`, cookie invisível ao JavaScript. Corrigido na
+    verificação: os nomes das escolas eram buscados de novo a cada refresh (o array de vínculos chega novo); agora só
+    quando o conjunto de escolas muda.
 
 - [ ] **T-03 · Entrada.** Login, aceitar convite, escolher escola, trocar senha, sair (app e backoffice).
   - **Refs:** FR-77, FR-78, FR-79, FR-93, AC-82, AC-83
