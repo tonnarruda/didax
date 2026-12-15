@@ -55,10 +55,11 @@ var collectionLiteral = regexp.MustCompile(`^(id|curr|sch|bill|ai)_[a-z_]+$`)
 // regra que casar na ordem AR-02, AR-03, AR-01, AR-04, AR-06. O resultado sai
 // ordenado por pacote, regra e detalhe.
 func Check(graph Graph, literals Literals) []Violation {
+	roots := moduleRoots(graph)
 	var out []Violation
 	for pkg, imports := range graph {
 		for _, imp := range imports {
-			if v, bad := checkImport(pkg, imp); bad {
+			if v, bad := checkImport(pkg, imp, roots); bad {
 				out = append(out, v)
 			}
 		}
@@ -79,7 +80,7 @@ func Check(graph Graph, literals Literals) []Violation {
 	return out
 }
 
-func checkImport(pkg, imp string) (Violation, bool) {
+func checkImport(pkg, imp string, roots map[string]bool) (Violation, bool) {
 	impService, impRest, impIsService := splitService(imp)
 	pkgService, pkgRest, pkgIsService := splitService(pkg)
 
@@ -96,7 +97,7 @@ func checkImport(pkg, imp string) (Violation, bool) {
 		return Violation{"AR-01", pkg, fmt.Sprintf("serviço %s importa %s (só %s/api é permitido)", pkgService, imp, "services/"+impService)}, true
 	}
 	// AR-04: o api de um serviço importa só stdlib e shared.
-	if pkgIsService && isAPI(pkgRest) && !isStdlib(imp) && !under(imp, "shared") {
+	if pkgIsService && isAPI(pkgRest) && !isStdlib(imp, roots) && !under(imp, "shared") {
 		return Violation{"AR-04", pkg, "api importa " + imp + " (só stdlib e shared)"}, true
 	}
 	// AR-06: o pacote raiz de um serviço só é importado por cmd/ ou pelo próprio serviço.
@@ -138,17 +139,27 @@ func isAPI(rest string) bool { return rest == "api" || strings.HasPrefix(rest, "
 
 func under(p, root string) bool { return p == root || strings.HasPrefix(p, root+"/") }
 
-// isStdlib: a biblioteca padrão não tem ponto no primeiro elemento do caminho.
-// Pacotes do módulo chegam aqui já relativos (ex. "shared/errs") e são tratados
-// antes pelas outras regras; por isso a checagem exige que não sejam do módulo.
-func isStdlib(p string) bool {
+// knownRoots são as pastas de primeiro nível do módulo. Valem mesmo quando o grafo
+// não tem pacote nelas (grafos sintéticos).
+var knownRoots = []string{"services", "shared", "gateway", "cmd", "archtest", "config"}
+
+// moduleRoots junta knownRoots às pastas de primeiro nível dos pacotes do grafo,
+// para que pacote novo do módulo nunca passe por biblioteca padrão.
+func moduleRoots(graph Graph) map[string]bool {
+	roots := map[string]bool{}
+	for _, r := range knownRoots {
+		roots[r] = true
+	}
+	for pkg := range graph {
+		first, _, _ := strings.Cut(pkg, "/")
+		roots[first] = true
+	}
+	return roots
+}
+
+// isStdlib: a biblioteca padrão não tem ponto no primeiro elemento do caminho e
+// não é pasta do módulo (pacotes do módulo chegam aqui em caminho relativo).
+func isStdlib(p string, roots map[string]bool) bool {
 	first, _, _ := strings.Cut(p, "/")
-	if strings.Contains(first, ".") {
-		return false
-	}
-	switch first {
-	case "services", "shared", "gateway", "cmd", "archtest":
-		return false
-	}
-	return true
+	return !strings.Contains(first, ".") && !roots[first]
 }

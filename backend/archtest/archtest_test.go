@@ -65,6 +65,7 @@ func TestImportRules(t *testing.T) {
 		{"api importa a própria raiz", "services/curriculum/api", "services/curriculum", "AR-04"},
 		{"api importa api de outro serviço", "services/school/api", "services/curriculum/api", "AR-04"},
 		{"subpacote de api importa terceiro", "services/curriculum/api/dto", "github.com/x/y", "AR-04"},
+		{"api importa config do módulo", "services/curriculum/api", "config", "AR-04"},
 		// AR-06
 		{"cmd importa raiz de serviço", "cmd/api", "services/curriculum", ""},
 		{"teste do próprio serviço importa a raiz", "services/curriculum/internal/httpapi", "services/curriculum", ""},
@@ -100,6 +101,15 @@ func TestLiteralRules(t *testing.T) {
 	if !strings.Contains(got[0].Detail+got[1].Detail, "curr_bncc_skills") || !strings.Contains(got[0].Detail+got[1].Detail, "id_users") {
 		t.Fatalf("detalhes sem os literais: %v", got)
 	}
+}
+
+// Pasta nova do módulo, fora de knownRoots, não passa por biblioteca padrão.
+func TestNewModuleRootIsNotStdlib(t *testing.T) {
+	graph := Graph{
+		"services/curriculum/api": {"tools/clock", "time"},
+		"tools/clock":             {"time"},
+	}
+	assertViolations(t, Check(graph, nil), "AR-04@services/curriculum/api")
 }
 
 func TestUnknownServiceNeedsPrefix(t *testing.T) {

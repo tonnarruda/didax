@@ -101,9 +101,19 @@ Ordem: T-00 → T-01 → (T-02, T-04, T-05, T-06 em paralelo) → T-03 → T-07.
     rota inexistente sob `/backoffice` dá 403 para não admin. AC-10 foi testado com um autenticador de teste; com o
     `DevHeaderAuthenticator` real, na T-08.
 
-- [ ] **T-08 · `DevHeaderAuthenticator` e guarda de boot.** Leitura dos cabeçalhos X-Dev-*, validação de `ENV`×`AUTH_MODE` em `config`.
+- [x] **T-08 · `DevHeaderAuthenticator` e guarda de boot.** Leitura dos cabeçalhos X-Dev-*, validação de `ENV`×`AUTH_MODE` em `config`.
   - **Refs:** BR-09, BR-10, AC-11
   - **Verificação:** `go test ./gateway/... ./cmd/api/...` incluindo AC-11
+  - **Resultado (2026-12-15):** `go test -race` verde; cobertura `config` 100%, `gateway` 98,1%; `make lint` verde.
+    Pacote novo `backend/config`: lê todas as variáveis da §6 e reporta todos os problemas de uma vez. **`ENV` virou
+    obrigatória** (a §6 previa padrão `local`, que faria um deploy sem `ENV` subir com autenticação por cabeçalho).
+    BR-10 em duas barreiras: `config.Load` e `NewDevHeaderAuthenticator`. O autenticador recusa com 401 cabeçalho
+    mal formado (usuário fora de `[A-Za-z0-9._-]{1,64}`, admin diferente de true/false, papel desconhecido, escola
+    fora do formato ObjectID, papel sem escola ou vice-versa). AC-10 testado também com o autenticador real.
+    Mutações pegas: trava BR-10 removida do config; autenticador aceitando qualquer `ENV`; archtest tratando pasta do
+    módulo como stdlib. **Bug corrigido no archtest:** pacote do módulo sem ponto no caminho (ex. `config`) passava
+    por biblioteca padrão e o `api` de um serviço poderia importá-lo sem violar a AR-04. **Pendente:** a parte do
+    AC-11 que exige o processo sair com código ≠ 0 depende do `cmd/api` (T-14).
 
 ## Fase 4 — curriculum-service
 
@@ -137,7 +147,7 @@ Ordem: T-00 → T-01 → (T-02, T-04, T-05, T-06 em paralelo) → T-03 → T-07.
 
 - [ ] **T-14 · `cmd/api`.** Config → conexão Mongo → `curriculum.New` → `EnsureIndexes` com prazo → seed (se ligado) →
   gateway → servidor com shutdown gracioso (SIGINT/SIGTERM, 10s).
-  - **Refs:** BR-14, BR-15, BR-19, §6
+  - **Refs:** BR-14, BR-15, BR-19, §6, AC-11 (saída do processo com código ≠ 0 e mensagem citando BR-10)
   - **Verificação:** `make run` e, em outro terminal:
     `curl -s localhost:8090/api/v1/healthz` → `{"status":"ok"}`;
     `curl -s -H 'X-Dev-User-Id: u1' localhost:8090/api/v1/curriculum/grade-levels | jq length` → `12`

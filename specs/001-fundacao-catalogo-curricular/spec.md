@@ -62,6 +62,7 @@ backend/
     internal/app/                casos de uso
     internal/httpapi/            handlers públicos e de backoffice
     internal/seed/               seed idempotente + data/*.json via go:embed
+  config/                        leitura e validação do ambiente (§6, BR-10)
   archtest/                      teste de fronteiras (DO-01)
   docker-compose.yml             MongoDB local em 127.0.0.1:27028
   Makefile
@@ -242,7 +243,7 @@ Interface em `services/curriculum/api`, com DTOs próprios. Usa as mesmas regras
 
 | Variável | Padrão | Uso |
 |---|---|---|
-| `ENV` | `local` | `local` \| `test` \| `production` |
+| `ENV` | — | Obrigatória: `local` \| `test` \| `production`. Sem padrão para que um deploy sem `ENV` não suba com `AUTH_MODE=dev` (desvio da proposta inicial, que previa `local`). |
 | `PORT` | `8090` | Porta HTTP (8080 costuma estar ocupada nesta máquina) |
 | `MONGO_URI` | — | Obrigatória; sem ela o boot falha |
 | `MONGO_DB` | `didax_v3` | Banco novo; não reaproveita o `didax` legado (D-04) |
