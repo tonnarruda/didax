@@ -17,6 +17,11 @@ Ordem: T-00 → T-01 → (T-02, T-04, T-05, T-06 em paralelo) → T-03 → T-07.
   decisão de corte (D-04, D-06).
   - **Verificação (2026-12-15):** `git branch --show-current` = `reestruturacao-didax`; `git log origin/main..main`
     vazio; `origin/main` = `d0d46d2`.
+  - **Ajuste (2026-12-15):** a "Reestruturação" apagou os `vercel.json` de `frontend/`, `backoffice/` e `landing-page/`,
+    que travavam deploy fora da `main`; cada push na branch passou a disparar preview com falha nos 3 projetos Vercel
+    (`didax-app`, `didax-backoffice`, `didax-landing`). Restaurado só o bloco de proteção da `main` em cada pasta:
+    `git.deploymentEnabled` (`main: true`, `*` e `**: false`) e `ignoreCommand` (cancela build fora de produção).
+    Confirmação depende do próximo push: os commits devem chegar sem status `Vercel – …`.
 
 ## Fase 1 — Esqueleto
 
@@ -180,10 +185,21 @@ Ordem: T-00 → T-01 → (T-02, T-04, T-05, T-06 em paralelo) → T-03 → T-07.
     pares que AC-04, AC-05 e AC-19 vão consultar pela API, mais POR no EM com `LP` + `LGG` e EI com 93 objetivos por série
     (29/32/32 por grupo). Mutações pegas: validação desligada; série de EI sem grupo etário; `ER` obrigatório no EF2.
 
-- [ ] **T-12 · Casos de uso e `CurriculumClient`.** `internal/app` com listagens, upserts e validação; `api/client.go`
+- [x] **T-12 · Casos de uso e `CurriculumClient`.** `internal/app` com listagens, upserts e validação; `api/client.go`
   com interface e DTOs; implementação do client em `internal/app` adaptada para os DTOs; `module.go` expondo `Client()`.
   - **Refs:** RF-CU-06, §5.5, AC-06
   - **Verificação:** `make test-integration` cobrindo AC-06, limite de 500 IDs e IDs duplicados
+  - **Resultado (2026-12-15):** com Mongo, `go test -race` verde; cobertura `app` 96,3%, módulo 100%; sem Mongo, os 9
+    testes de integração do `app` aparecem como `SKIP`; suíte completa, `archtest` e `make lint` verdes. `api/client.go`
+    importa só `context` (AR-04). `internal/app`: casos de uso sobre uma interface de repositório; `Client` traduz o
+    domínio para os tipos públicos; `module.go` monta store, serviço, client e seed. Regras fixadas: cada disciplina
+    recebe o motivo mais grave (`NOT_FOUND` > `INACTIVE` > `NOT_IN_MATRIX`); ID de disciplina mal formado é `NOT_FOUND`;
+    entrada de matriz inativa conta como fora da matriz; na validação, série inexistente ou inativa é `Invalid` no campo
+    `gradeLevelId` (`not_found`/`inactive`); nas consultas, é `NotFound`; IDs repetidos contam uma vez, inclusive para o
+    limite de 500; disciplina inexistente na consulta BNCC devolve lista vazia; matriz do backoffice com série ou
+    disciplina ausente do banco → `Invalid` nos dois campos. AC-06, AC-18 e AC-19 testados pelo client com o catálogo
+    semeado. Mutações pegas: disciplina inativa aceita; EI sem ordenação por grupo etário; entrada de matriz inativa
+    aceita; lote sem remover repetidos.
 
 - [ ] **T-13 · HTTP.** Handlers públicos e de backoffice da §5.4, montados via `Module.Mount(mux)`.
   - **Refs:** §5.4, FR-05, AC-03..AC-05, AC-07, AC-08, AC-15, AC-18, AC-19
