@@ -118,18 +118,20 @@ func recoverPanics(next http.Handler) http.Handler {
 	})
 }
 
-// authenticate aplica o Authenticator em toda rota exceto o healthz (BR-11).
-func authenticate(auth Authenticator, next http.Handler) http.Handler {
+// authenticate aplica o Authenticator (BR-24). Em rota pública (BR-25) a credencial é
+// opcional: válida identifica o usuário; ausente ou inválida segue anônima.
+func authenticate(auth Authenticator, router *Router, next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.URL.Path == HealthPath {
-			next.ServeHTTP(w, r)
-			return
-		}
+		public := router.isPublic(r)
 		rc, err := auth.Authenticate(r)
 		if err == nil && !rc.Authenticated() {
 			err = errs.NewUnauthenticated("")
 		}
 		if err != nil {
+			if public {
+				next.ServeHTTP(w, r)
+				return
+			}
 			httpx.WriteError(w, r, err)
 			return
 		}
@@ -138,6 +140,60 @@ func authenticate(auth Authenticator, next http.Handler) http.Handler {
 		if h := identityHolderFrom(r.Context()); h != nil {
 			h.userID = rc.UserID
 		}
+		next.ServeHTTP(w, r.WithContext(reqctx.With(r.Context(), rc)))
+	})
+}
+
+// SchoolHeader leva a escola ativa (SPEC-002 BR-26, D-10).
+const SchoolHeader = "X-School-Id"
+
+// requiresSchool diz se a rota exige escola ativa: /schools/current/** e /ai/** (RF-GW-02).
+func requiresSchool(path string) bool {
+	return under(path, "/api/v1/schools/current") || under(path, "/api/v1/ai")
+}
+
+func under(path, root string) bool { return path == root || strings.HasPrefix(path, root+"/") }
+
+// activeSchool confere a escola ativa (BR-26..BR-28, BR-30). Com verificador, o
+// X-School-Id é obrigatório nas rotas da escola e conferido em qualquer rota em que
+// vier; o papel vem do vínculo ACTIVE. Sem verificador (dev), a escola e o papel já
+// vieram do Authenticator e só a presença é exigida.
+func activeSchool(v MembershipVerifier, router *Router, next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		rc, _ := reqctx.From(r.Context())
+		if !rc.Authenticated() {
+			next.ServeHTTP(w, r) // rota pública anônima: sem escola
+			return
+		}
+		needed := requiresSchool(r.URL.Path)
+		if v == nil {
+			if needed && rc.ActiveSchoolID == "" {
+				httpx.WriteError(w, r, errs.NewInvalid("schoolId", errs.ReasonRequired))
+				return
+			}
+			next.ServeHTTP(w, r)
+			return
+		}
+		// Com verificador, escola e papel só valem se vierem do vínculo conferido.
+		rc.ActiveSchoolID, rc.Role = "", ""
+		school := strings.TrimSpace(r.Header.Get(SchoolHeader))
+		switch {
+		case school == "" && needed:
+			httpx.WriteError(w, r, errs.NewInvalid("schoolId", errs.ReasonRequired))
+			return
+		case school == "":
+			next.ServeHTTP(w, r.WithContext(reqctx.With(r.Context(), rc)))
+			return
+		case !sys.IsObjectIDHex(school):
+			httpx.WriteError(w, r, errs.NewInvalid("schoolId", errs.ReasonInvalid))
+			return
+		}
+		role, err := v.ActiveRole(r.Context(), rc.UserID, school)
+		if err != nil {
+			httpx.WriteError(w, r, err)
+			return
+		}
+		rc.ActiveSchoolID, rc.Role = school, role
 		next.ServeHTTP(w, r.WithContext(reqctx.With(r.Context(), rc)))
 	})
 }

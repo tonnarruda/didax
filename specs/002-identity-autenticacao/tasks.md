@@ -154,11 +154,22 @@ Nenhum. D-09..D-16 aceitas e perguntas da §11 respondidas em 2026-12-15.
 
 ## Fase 4 — Gateway e HTTP
 
-- [ ] **T-09 · Gateway.** Rotas públicas da BR-25, porta `MembershipVerifier`, exigência de escola ativa (BR-26..BR-28),
+- [x] **T-09 · Gateway.** Rotas públicas da BR-25, porta `MembershipVerifier`, exigência de escola ativa (BR-26..BR-28),
   dispensa no modo `dev` (BR-30), conferência de `isPlatformAdmin` no banco no backoffice (BR-35). Testes da SPEC-001
   continuam verdes.
   - **Refs:** BR-24..BR-30, BR-35, AC-25..AC-27, AC-36
   - **Verificação:** `go test ./gateway/...` e integração
+  - **Resultado (2026-12-15):** `go test -race` verde (gateway 98,5%); testes da SPEC-001 inalterados e verdes; suíte
+    completa com Mongo e `make lint` verdes. **Rotas públicas sem lista fixa no gateway:** o `Router` ganhou
+    `HandlePublic`, cada módulo declara as suas, e o gateway pergunta ao roteador se a rota casada é pública
+    (`PublicRoutes()` expõe a lista para o teste da BR-25 na T-10). Em rota pública a credencial é opcional: válida
+    identifica o usuário (necessário no aceite de quem já tem senha, FR-24), ausente ou inválida segue anônima. **Escola
+    ativa:** com verificador, `X-School-Id` obrigatório em `/schools/current/**` e `/ai/**`, conferido em qualquer rota
+    em que vier, e **escola e papel trazidos pelo autenticador são descartados** (só vale o vínculo conferido); sem
+    verificador (modo dev), valem `X-Dev-School-Id`/`X-Dev-Role` (BR-30). AC-25, AC-26, AC-27 e AC-36 testados de ponta
+    a ponta com o gateway real sobre o módulo identity real (tokens e vínculos no Mongo). BR-35 já vinha do
+    `Authenticate` da T-06. Mutações pegas: papel do autenticador aceito sem conferir; rota pública exigindo credencial
+    (até o healthz caiu); escola não exigida; `X-School-Id` nunca conferido.
 
 - [ ] **T-10 · HTTP do identity.** `/api/v1/auth/*`, `/api/v1/schools/current/{members,invites}`,
   `/api/v1/backoffice/schools/{schoolId}/{members,invites}`, cookie da BR-33,

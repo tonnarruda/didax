@@ -36,6 +36,12 @@ type Authenticator interface {
 	Authenticate(r *http.Request) (reqctx.RequestContext, error)
 }
 
+// MembershipVerifier confere o vínculo ativo do usuário com a escola (SPEC-002 BR-26).
+// errs.Forbidden quando não há vínculo ACTIVE.
+type MembershipVerifier interface {
+	ActiveRole(ctx context.Context, userID, schoolID string) (reqctx.Role, error)
+}
+
 // HealthCheck responde se as dependências da API estão de pé.
 type HealthCheck func(ctx context.Context) error
 
@@ -46,7 +52,10 @@ type Module interface {
 
 // Config parametriza o gateway. Campos zerados recebem os padrões.
 type Config struct {
-	Auth          Authenticator
+	Auth Authenticator
+	// Memberships confere a escola ativa (X-School-Id). nil = modo dev: a escola e o
+	// papel vêm do próprio Authenticator (X-Dev-School-Id/X-Dev-Role, BR-30).
+	Memberships   MembershipVerifier
 	Health        HealthCheck
 	HealthTimeout time.Duration // padrão 2s (§5.4)
 	IDGen         sys.IDGen     // gera request ids; padrão ObjectIDGen
@@ -72,7 +81,7 @@ func New(cfg Config, modules ...Module) *Gateway {
 	}
 
 	router := newRouter()
-	router.HandleFunc("GET "+HealthPath, healthHandler(cfg.Health, cfg.HealthTimeout))
+	router.HandlePublic("GET "+HealthPath, healthHandler(cfg.Health, cfg.HealthTimeout))
 	for _, m := range modules {
 		m.Mount(router)
 	}
@@ -80,7 +89,8 @@ func New(cfg Config, modules ...Module) *Gateway {
 
 	var h http.Handler = router.mux
 	h = requirePlatformAdmin(h)
-	h = authenticate(cfg.Auth, h)
+	h = activeSchool(cfg.Memberships, router, h)
+	h = authenticate(cfg.Auth, router, h)
 	h = recoverPanics(h)
 	h = accessLog(h)
 	h = requestID(cfg.IDGen, h)
@@ -95,6 +105,16 @@ func (g *Gateway) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 // Routes devolve os padrões registrados ("GET /api/v1/..."), ordenados.
 func (g *Gateway) Routes() []string {
 	out := append([]string(nil), g.router.patterns...)
+	sort.Strings(out)
+	return out
+}
+
+// PublicRoutes devolve os padrões que dispensam autenticação (SPEC-002 BR-25), ordenados.
+func (g *Gateway) PublicRoutes() []string {
+	var out []string
+	for p := range g.router.public {
+		out = append(out, p)
+	}
 	sort.Strings(out)
 	return out
 }
@@ -117,9 +137,23 @@ func healthHandler(check HealthCheck, timeout time.Duration) http.HandlerFunc {
 type Router struct {
 	mux      *http.ServeMux
 	patterns []string
+	public   map[string]bool
 }
 
-func newRouter() *Router { return &Router{mux: http.NewServeMux()} }
+func newRouter() *Router { return &Router{mux: http.NewServeMux(), public: map[string]bool{}} }
+
+// HandlePublic registra uma rota que dispensa autenticação (BR-25). Se o request
+// trouxer credencial válida, o usuário é identificado; se não, segue anônimo.
+func (rt *Router) HandlePublic(pattern string, h http.HandlerFunc) {
+	rt.Handle(pattern, h)
+	rt.public[pattern] = true
+}
+
+// isPublic diz se o request casa com uma rota pública.
+func (rt *Router) isPublic(r *http.Request) bool {
+	_, pattern := rt.mux.Handler(r)
+	return rt.public[pattern]
+}
 
 var methods = []string{http.MethodGet, http.MethodPost, http.MethodPut, http.MethodPatch, http.MethodDelete}
 
