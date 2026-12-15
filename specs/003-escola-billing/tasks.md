@@ -262,10 +262,23 @@ Nenhum. D-17, D-19, D-20 (corte suave) e D-21 aceitas em 2026-12-15.
 
 ## Fase 5 — Fechamento
 
-- [ ] **T-13 · E2E de ponta a ponta da escola.** Teste que percorre: backoffice cria escola → admin aceita →
+- [x] **T-13 · E2E de ponta a ponta da escola.** Teste que percorre: backoffice cria escola → admin aceita →
   coordenador cria turma com disciplinas → convida professor → professor aceita e vê só a turma e a disciplina dele.
   - **Refs:** DO-03..DO-06
   - **Verificação:** integração
+  - **Resultado (2026-12-15):** testes de API, não de navegador (o frontend é da SPEC-005): HTTP real com `net/http`
+    contra a montagem real, Mongo descartável por teste, rodando com `go test`. Organização (combinada com o Ton):
+    `cmd/api/compose/` é a montagem única, agora pacote exportado, usada pelo `main` e pelos testes;
+    `cmd/api/e2e/` só tem testes de ponta a ponta: `harness_test.go` (sobe a API, login, convite aceito, escola
+    pronta), `school_test.go` (o roteiro desta task, DO-03..DO-06, com AC-41, AC-43..AC-50, AC-55, AC-56) e
+    `billing_test.go` (AC-52 completo pela API com 2 vagas: estourar, revogar, suspender, reativar, subir e reduzir
+    vagas; AC-53 e AC-54 com a assinatura suspensa e reativada; AC-42 com o Mongo recusando de verdade a gravação da
+    assinatura por um validador, entrega na rodada seguinte e reentrega depois de um reinício sem duplicar). Fica sob
+    `cmd/` porque só o `cmd/` monta serviços (AR-06, aplicada também aos testes). `make test-e2e` roda só esta pasta;
+    `make test-integration` continua rodando tudo. Conferido que o alvo sai com erro quando um teste falha. Quebras no
+    código de produção pegas pelos roteiros (5): reativação sem conferir vagas; revogação sem liberar vaga; 2ª
+    entrega duplicando assinatura; falha do assinante marcada como publicada; espelho de status não assinado. Suíte
+    completa, `make lint` e IDE verdes.
 
 - [ ] **T-14 · Rastreabilidade.** `traceability.md` com todo ID da spec; correções de spec ao fim deste arquivo.
   - **Refs:** todos

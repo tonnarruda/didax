@@ -1,4 +1,4 @@
-package main
+package compose
 
 import (
 	"context"
@@ -17,8 +17,8 @@ import (
 // eles a API sobe e as regras ficam só no código.
 func TestIntegrationComposeIndexes(t *testing.T) {
 	db := mongotest.Database(t)
-	app := compose(db, sys.SystemClock{}, identity.Config{AccessTTL: time.Minute, BcryptCost: 4}, 0)
-	if err := app.ensureIndexes(context.Background()); err != nil {
+	app := New(db, sys.SystemClock{}, identity.Config{AccessTTL: time.Minute, BcryptCost: 4}, 0)
+	if err := app.EnsureIndexes(context.Background()); err != nil {
 		t.Fatal(err)
 	}
 	unique := map[string]string{
@@ -46,7 +46,7 @@ func TestIntegrationComposeIndexes(t *testing.T) {
 			t.Errorf("%s sem o índice único %s", coll, name)
 		}
 	}
-	if len(app.modules()) != 4 {
-		t.Fatalf("módulos = %d", len(app.modules()))
+	if len(app.Modules()) != 4 {
+		t.Fatalf("módulos = %d", len(app.Modules()))
 	}
 }

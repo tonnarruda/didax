@@ -11,7 +11,7 @@ JWT_KEY_FILE ?= ../data/jwt-ed25519.pem
 
 .DEFAULT_GOAL := help
 
-.PHONY: help build run run-jwt test test-integration lint mongo-up mongo-down jwt-key
+.PHONY: help build run run-jwt test test-integration test-e2e lint mongo-up mongo-down jwt-key
 
 help: ## Lista os alvos
 	@grep -hE '^[a-z-]+:.*?## ' $(MAKEFILE_LIST) \
@@ -34,6 +34,9 @@ test: ## Testes de unidade (os de integração são pulados sem MONGO_TEST_URI)
 
 test-integration: mongo-up ## Todos os testes, inclusive contra o Mongo local
 	MONGO_TEST_URI=$(MONGO_TEST_URI) $(GO) test -count=1 $(PKG)
+
+test-e2e: mongo-up ## Só os testes de ponta a ponta da API (cmd/api/e2e), contra o Mongo local
+	MONGO_TEST_URI=$(MONGO_TEST_URI) $(GO) test -count=1 ./cmd/api/e2e/...
 
 lint: ## gofmt e go vet
 	@out=$$(gofmt -l .); if [ -n "$$out" ]; then echo "gofmt pendente:"; echo "$$out"; exit 1; fi

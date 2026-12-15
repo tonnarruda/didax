@@ -1,186 +1,17 @@
-package main
+package e2e
 
 import (
-	"context"
-	"encoding/json"
 	"fmt"
-	"io"
-	"net/http"
-	"net/http/httptest"
 	"strings"
 	"testing"
-	"time"
 
 	"go.mongodb.org/mongo-driver/v2/bson"
-
-	"github.com/tonnarruda/didax/backend/gateway"
-	"github.com/tonnarruda/didax/backend/services/identity"
-	"github.com/tonnarruda/didax/backend/shared/mongox/mongotest"
-	"github.com/tonnarruda/didax/backend/shared/sys"
 )
 
-// SPEC-003 T-09..T-11: HTTP da escola e do billing de ponta a ponta, com
-// gateway, identity, curriculum, escola e billing reais, compostos como o cmd/api
-// faz (portas do identity, despachante do outbox, assinantes no bus).
-
-const e2ePw = "Senha-forte-1"
-
-type e2e struct {
-	t      *testing.T
-	srv    *httptest.Server
-	ops    string // token do platform admin
-	grades map[string]string
-	subs   map[string]string
-}
-
-type reply struct {
-	status int
-	body   map[string]any
-	raw    string
-}
-
-func (r reply) str(path ...string) string {
-	var cur any = r.body
-	for _, p := range path {
-		switch v := cur.(type) {
-		case map[string]any:
-			cur = v[p]
-		case []any:
-			var i int
-			_, _ = fmt.Sscanf(p, "%d", &i)
-			if i < len(v) {
-				cur = v[i]
-			} else {
-				cur = nil
-			}
-		}
-	}
-	if s, ok := cur.(string); ok {
-		return s
-	}
-	if cur == nil {
-		return ""
-	}
-	b, _ := json.Marshal(cur)
-	return string(b)
-}
-
-func (r reply) items() []any {
-	if v, ok := r.body["items"].([]any); ok {
-		return v
-	}
-	return nil
-}
-
-func (e *e2e) do(method, path, token, school, body string) reply {
-	e.t.Helper()
-	var rd io.Reader
-	if body != "" {
-		rd = strings.NewReader(body)
-	}
-	req, _ := http.NewRequest(method, e.srv.URL+path, rd)
-	if token != "" {
-		req.Header.Set("Authorization", "Bearer "+token)
-	}
-	if school != "" {
-		req.Header.Set(gateway.SchoolHeader, school)
-	}
-	res, err := http.DefaultClient.Do(req)
-	if err != nil {
-		e.t.Fatal(err)
-	}
-	defer res.Body.Close()
-	raw, _ := io.ReadAll(res.Body)
-	out := reply{status: res.StatusCode, raw: string(raw)}
-	_ = json.Unmarshal(raw, &out.body)
-	return out
-}
-
-func (e *e2e) want(r reply, status int) reply {
-	e.t.Helper()
-	if r.status != status {
-		e.t.Fatalf("status %d, quero %d: %s", r.status, status, r.raw)
-	}
-	return r
-}
-
-// accept aceita o convite do link com senha e devolve o token de acesso.
-func (e *e2e) accept(link string) string {
-	e.t.Helper()
-	token := link[strings.LastIndex(link, "/")+1:]
-	r := e.want(e.do("POST", "/api/v1/auth/invites/"+token+"/accept", "", "", `{"password":"`+e2ePw+`"}`), 200)
-	return r.str("token")
-}
-
-func newE2E(t *testing.T) *e2e {
-	t.Helper()
-	ctx := context.Background()
-	db := mongotest.Database(t)
-	clock := sys.SystemClock{}
-	// A mesma montagem do main (compose.go): se faltar uma ligação lá, este teste falha.
-	app := compose(db, clock, identity.Config{
-		Issuer: "didax", Audience: "didax-api", AccessTTL: 15 * time.Minute, RefreshTTL: 168 * time.Hour,
-		InviteTTL: 336 * time.Hour, BcryptCost: 4, AppBaseURL: "https://app.didax.test",
-	}, time.Hour)
-	catalog, people := app.catalog, app.people
-	if err := app.ensureIndexes(ctx); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := catalog.Seed(ctx); err != nil {
-		t.Fatal(err)
-	}
-	if _, _, err := people.EnsurePlatformAdmin(ctx, "ops@didax.test", "Ops Didax", e2ePw, false); err != nil {
-		t.Fatal(err)
-	}
-	gw := gateway.New(gateway.Config{Auth: people.Authenticator(), Memberships: people.MembershipVerifier()}, app.modules()...)
-	srv := httptest.NewServer(gw)
-	t.Cleanup(srv.Close)
-
-	e := &e2e{t: t, srv: srv, grades: map[string]string{}, subs: map[string]string{}}
-	e.ops = e.want(e.do("POST", "/api/v1/auth/login", "", "", `{"login":"ops.didax","password":"`+e2ePw+`"}`), 200).str("token")
-	for _, g := range e.want(e.do("GET", "/api/v1/curriculum/grade-levels", e.ops, "", ""), 200).items() {
-		m := g.(map[string]any)
-		e.grades[m["code"].(string)] = m["id"].(string)
-	}
-	for _, code := range []string{"EF1_01", "EF2_06", "EM_01"} {
-		for _, s := range e.want(e.do("GET", "/api/v1/curriculum/grade-levels/"+e.grades[code]+"/subjects", e.ops, "", ""), 200).items() {
-			m := s.(map[string]any)
-			e.subs[m["code"].(string)] = m["id"].(string)
-		}
-	}
-	return e
-}
-
-type schoolE2E struct {
-	id, year                      string
-	admin, coord, teacher, t2     string // tokens
-	teacherID, t2ID, coordID, adm string
-}
-
-// newSchool cadastra pelo backoffice, aceita os convites e convida dois professores.
-func (e *e2e) newSchool(name, emailDomain string) schoolE2E {
-	e.t.Helper()
-	r := e.want(e.do("POST", "/api/v1/backoffice/schools", e.ops, "", fmt.Sprintf(
-		`{"name":%q,"teacherSeats":10,"admin":{"name":"Diretora Ana","email":"ana@%s"},"coordinator":{"name":"Coord Bia","email":"bia@%s"}}`,
-		name, emailDomain, emailDomain)), 201)
-	s := schoolE2E{id: r.str("school", "id"), year: r.str("academicYear", "id")}
-	s.admin = e.accept(r.str("invites", "0", "link"))
-	s.coord = e.accept(r.str("invites", "1", "link"))
-	s.adm = e.want(e.do("GET", "/api/v1/auth/me", s.admin, "", ""), 200).str("user", "id")
-	s.coordID = e.want(e.do("GET", "/api/v1/auth/me", s.coord, "", ""), 200).str("user", "id")
-	for i, who := range []string{"caio", "duda"} {
-		inv := e.want(e.do("POST", "/api/v1/schools/current/invites", s.coord, s.id,
-			fmt.Sprintf(`{"email":"%s@%s","name":"Prof %s","role":"TEACHER"}`, who, emailDomain, who)), 201)
-		tok := e.accept(inv.str("link"))
-		id := e.want(e.do("GET", "/api/v1/auth/me", tok, "", ""), 200).str("user", "id")
-		if i == 0 {
-			s.teacher, s.teacherID = tok, id
-		} else {
-			s.t2, s.t2ID = tok, id
-		}
-	}
-	return s
-}
+// Roteiro da escola (T-13, DO-03..DO-06): backoffice cria a escola → admin e
+// coordenador aceitam → coordenador cria turmas com disciplinas e professores →
+// cada professor vê só as próprias turmas e disciplinas. Pelo caminho, os
+// critérios de aceite da escola pela API (ver traceability.md).
 
 func TestIntegrationSchoolHTTP(t *testing.T) {
 	e := newE2E(t)
@@ -323,27 +154,7 @@ func TestIntegrationSchoolHTTP(t *testing.T) {
 	e.want(e.do("POST", "/api/v1/schools/current/academic-years/"+y27+"/activate", s.admin, s.id, ""), 200)
 	e.want(e.do("POST", "/api/v1/schools/current/class-groups", s.coord, s.id, fmt.Sprintf(`{"academicYearId":%q,"gradeLevelId":%q,"name":"1º Y","shift":"MORNING"}`, s.year, ef1)), 409)
 
-	// AC-54: o backoffice suspende a assinatura e a escola acompanha; depois reativa.
-	sub := "/api/v1/backoffice/schools/" + s.id + "/subscription"
-	if got := e.want(e.do("GET", sub, e.ops, "", ""), 200); got.str("status") != "ACTIVE" || got.str("teacherSeats") != "10" {
-		t.Fatal(got.raw)
-	}
-	e.want(e.do("PATCH", sub, e.ops, "", `{"status":"SUSPENDED"}`), 200)
-	if got := e.want(e.do("GET", "/api/v1/schools/current", s.teacher, s.id, ""), 200); got.str("status") != "SUSPENDED" {
-		t.Fatalf("AC-54 suspensa: %s", got.raw)
-	}
-	if susp := e.want(e.do("GET", "/api/v1/backoffice/schools?status=SUSPENDED", e.ops, "", ""), 200).items(); len(susp) != 1 || susp[0].(map[string]any)["id"] != s.id {
-		t.Fatalf("listagem de suspensas: %v", susp)
-	}
-	// AC-53 (corte suave): convidar coordenador 402; listar e criar turma seguem.
-	e.want(e.do("POST", "/api/v1/schools/current/invites", s.admin, s.id, `{"email":"novo@norte.test","name":"Novo Prof","role":"TEACHER"}`), 402)
-	e.want(e.do("POST", "/api/v1/backoffice/schools/"+s.id+"/invites", e.ops, "", `{"email":"coord2@norte.test","name":"Coord Dois","role":"COORDINATOR"}`), 402)
-	e.want(e.do("GET", "/api/v1/schools/current/class-groups", s.coord, s.id, ""), 200)
-	e.want(e.do("POST", "/api/v1/schools/current/class-groups", s.coord, s.id, fmt.Sprintf(`{"academicYearId":%q,"gradeLevelId":%q,"name":"Suspensa","shift":"MORNING"}`, y27, ef1)), 201)
-	e.want(e.do("PATCH", sub, e.ops, "", `{"status":"ACTIVE"}`), 200)
-	if got := e.want(e.do("GET", "/api/v1/schools/current", s.teacher, s.id, ""), 200); got.str("status") != "ACTIVE" {
-		t.Fatalf("AC-54 reativada: %s", got.raw)
-	}
+	// AC-53 e AC-54 (assinatura suspensa) ficam em billing_test.go.
 
 	// AC-55: convite do backoffice para escola inexistente.
 	e.want(e.do("POST", "/api/v1/backoffice/schools/"+bson.NewObjectID().Hex()+"/invites", e.ops, "", `{"email":"x@y.test","name":"X Y","role":"TEACHER"}`), 404)
