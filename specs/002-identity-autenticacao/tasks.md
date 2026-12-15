@@ -137,10 +137,20 @@ Nenhum. D-09..D-16 aceitas e perguntas da §11 respondidas em 2026-12-15.
     gateway). Mutações pegas: permissão de convite ignorada; revogar convite de outra escola; aceite de quem tem senha
     sem estar logado; convite anterior continuando a valer; aceite sem reivindicar o convite.
 
-- [ ] **T-08 · `IdentityClient` e módulo.** `api/client.go` (só stdlib e shared, AR-04); `module.go` com `Client()`,
+- [x] **T-08 · `IdentityClient` e módulo.** `api/client.go` (só stdlib e shared, AR-04); `module.go` com `Client()`,
   `Authenticator()` e `MembershipVerifier()` (AR-07).
   - **Refs:** RF-ID-05, §6.6, AR-07, AR-08, D-11
   - **Verificação:** `go test ./archtest/...` e integração do client
+  - **Resultado (2026-12-15):** com Mongo, `go test -race` verde, cobertura do módulo 95,2%; `archtest`, suíte
+    completa e `make lint` verdes. `api/client.go` importa só `context` e `time` (AR-04): `VerifyMembership`,
+    `GetUsersByIDs` e `InviteMember` (regras do backoffice, D-11). `module.go` recebe uma `identity.Config` própria (o
+    serviço não depende do pacote `config`; o `cmd/api` traduz na T-11) e entrega ao gateway o `BearerAuthenticator`
+    (porta `gateway.Authenticator`, conferida em tempo de compilação) e o `Memberships` (porta da escola ativa, que o
+    gateway ganha na T-09). **Sem chave configurada** (modo `dev`), o módulo gera uma chave efêmera e avisa no log; em
+    produção a configuração exige a chave (T-02). Mutações pegas: client convidando sem as regras do backoffice;
+    esquema do cabeçalho não conferido. **Esta sobreviveu na primeira versão do teste**, que usava "Basic" com um valor
+    que nem é JWT e era recusado pela verificação do token; o teste passou a mandar um token **válido** com esquema
+    `Basic` e `Token`, e a mutação refeita foi pega.
 
 ## Fase 4 — Gateway e HTTP
 
