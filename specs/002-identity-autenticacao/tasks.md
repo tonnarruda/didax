@@ -80,14 +80,26 @@ Nenhum. D-09..D-16 aceitas e perguntas da §11 respondidas em 2026-12-15.
     AC-40 cobertos montando tokens à mão (HS256 com a chave pública, assinatura de outra chave, `sub` e `adm` trocados
     mantendo a assinatura). `golang.org/x/crypto` virou dependência direta (já vinha do driver, v0.55). Mutações
     pegas: cabeçalho não conferido; assinatura não conferida; `aud` não conferido; tolerância de 1 h.
+  - **Correção (2026-12-15, durante a T-05):** o caso "base64 comum (+ e /)" do `TestMalformedTokens` era instável: trocava
+    `-` por `+` no token, e quando a assinatura sorteada não tinha `-` o token ficava intacto e o teste falhava. Falha do
+    teste, não do verificador. Trocado por um `+` posto direto na assinatura; passou 300 execuções seguidas.
 
 ## Fase 3 — Persistência e casos de uso
 
-- [ ] **T-05 · Store Mongo.** As 4 collections `id_*` e índices da §5 (inclusive o TTL de `id_sessions` e o único de
+- [x] **T-05 · Store Mongo.** As 4 collections `id_*` e índices da §5 (inclusive o TTL de `id_sessions` e o único de
   `username`); busca do primeiro nome de usuário livre (FR-29); contador de
   falhas e bloqueio atômicos (`findOneAndUpdate`); rotação de sessão; vínculo por `(userId, schoolId)`.
   - **Refs:** §5, FR-19, FR-14, NF-06
   - **Verificação:** integração; `explain` da consulta de vínculo em `IXSCAN`
+  - **Resultado (2026-12-15):** com Mongo, `go test -race` verde, cobertura 83,4%; sem Mongo, os 12 testes aparecem como
+    `SKIP`; suíte completa e `make lint` verdes. Índices da §5, inclusive o TTL de `id_sessions` e os únicos de `email`
+    e `username`. Operações atômicas sem transação (o Mongo local não é réplica): falha de login e bloqueio num único
+    update com pipeline (`$cond`); rotação de sessão, aceite de convite, definição de senha no aceite e mudança de vínculo
+    por compare-and-swap. Testes de concorrência: 15 falhas simultâneas → um bloqueio e 5 falhas depois; 8 rotações
+    simultâneas → 1 vence; 10 aceites simultâneos → 1 define a senha. **NF-06:** `explain` confirma `IXSCAN` em
+    `userId_1_schoolId_1` na conferência da escola ativa, que usa `hint` e só traz papel e status. Mutações pegas:
+    bloqueio sem zerar o contador; rotação sem compare-and-swap; aceite sobrescrevendo senha; convite usado duas vezes;
+    vínculo suspenso dando acesso.
 
 - [ ] **T-06 · Casos de uso de sessão.** Login por e-mail ou nome de usuário (FR-11), refresh com rotação e janela de 10 s, reuso → revoga todas, logout,
   `me`, `select-school`, troca de senha, bloqueio por tentativas.

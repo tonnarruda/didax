@@ -186,23 +186,24 @@ func TestMalformedTokens(t *testing.T) {
 	backwards := validPayload(t0)
 	backwards["exp"] = t0.Add(-time.Second).Unix()
 	cases := map[string]string{
-		"vazio":                "",
-		"dois pedaços":         parts[0] + "." + parts[1],
-		"quatro pedaços":       tok + ".x",
-		"padding no fim":       tok + "=",
-		"base64 comum (+ e /)": strings.ReplaceAll(tok, "-", "+"),
-		"assinatura curta":     parts[0] + "." + parts[1] + "." + parts[2][:20],
-		"cabeçalho com crit":   forge(t, priv, `{"alg":"EdDSA","typ":"JWT","crit":["exp"]}`, validPayload(t0)),
-		"cabeçalho com kid":    forge(t, priv, `{"alg":"EdDSA","kid":"1","typ":"JWT"}`, validPayload(t0)),
-		"cabeçalho reordenado": forge(t, priv, `{"typ":"JWT","alg":"EdDSA"}`, validPayload(t0)),
-		"claim desconhecido":   forge(t, priv, good, extra),
-		"sem sub":              missing("sub"),
-		"sem jti":              missing("jti"),
-		"sem exp":              missing("exp"),
-		"sem iat":              missing("iat"),
-		"exp antes do iat":     forge(t, priv, good, backwards),
-		"payload não é JSON":   parts[0] + "." + b64.EncodeToString([]byte("x")) + "." + parts[2],
-		"gigante":              strings.Repeat("a", 5000),
+		"vazio":          "",
+		"dois pedaços":   parts[0] + "." + parts[1],
+		"quatro pedaços": tok + ".x",
+		"padding no fim": tok + "=",
+		// Determinístico: trocar "-" por "+" falhava quando o token sorteado não tinha "-".
+		"caractere fora do base64url": parts[0] + "." + parts[1] + "." + parts[2][:len(parts[2])-1] + "+",
+		"assinatura curta":            parts[0] + "." + parts[1] + "." + parts[2][:20],
+		"cabeçalho com crit":          forge(t, priv, `{"alg":"EdDSA","typ":"JWT","crit":["exp"]}`, validPayload(t0)),
+		"cabeçalho com kid":           forge(t, priv, `{"alg":"EdDSA","kid":"1","typ":"JWT"}`, validPayload(t0)),
+		"cabeçalho reordenado":        forge(t, priv, `{"typ":"JWT","alg":"EdDSA"}`, validPayload(t0)),
+		"claim desconhecido":          forge(t, priv, good, extra),
+		"sem sub":                     missing("sub"),
+		"sem jti":                     missing("jti"),
+		"sem exp":                     missing("exp"),
+		"sem iat":                     missing("iat"),
+		"exp antes do iat":            forge(t, priv, good, backwards),
+		"payload não é JSON":          parts[0] + "." + b64.EncodeToString([]byte("x")) + "." + parts[2],
+		"gigante":                     strings.Repeat("a", 5000),
 	}
 	for why, tok := range cases {
 		rejected(t, iss, tok, why)
