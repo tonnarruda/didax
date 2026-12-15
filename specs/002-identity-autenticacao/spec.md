@@ -91,7 +91,9 @@ type MembershipVerifier interface {
 | `REFRESH_TOKEN_TTL` | `168h` | Validade da sessão (7 dias). |
 | `INVITE_TTL` | `336h` | Validade do convite (14 dias). |
 | `BCRYPT_COST` | `12` | Custo do bcrypt (10 a 14). |
-| `APP_BASE_URL` | — | Base dos links de convite (`{APP_BASE_URL}/convite/{token}`). Obrigatória com `ENV=production`. |
+| `APP_BASE_URL` | — | Base dos links de convite (`{APP_BASE_URL}/convite/{token}`). Obrigatória e `https` com `ENV=production`. |
+
+Local: `make jwt-key` gera `../data/jwt-ed25519.pem` (permissão 600, ignorado pelo git) se ainda não existir; `make run` o usa. O PEM pode vir com `\n` literal no lugar das quebras de linha.
 
 ## 5. Modelo de dados
 

@@ -27,12 +27,22 @@ Nenhum. D-09..D-16 aceitas e perguntas da §11 respondidas em 2026-12-15.
     de cliente (um 500 nunca anuncia prazo). Linha 429 acrescentada à tabela da §4.1 da SPEC-001. Mutações pegas:
     arredondamento para baixo; `RateLimited` fora da tabela.
 
-- [ ] **T-02 · Configuração.** `AUTH_MODE=jwt|dev`, chave Ed25519 por `JWT_PRIVATE_KEY` ou `JWT_PRIVATE_KEY_FILE` (as duas
+- [x] **T-02 · Configuração.** `AUTH_MODE=jwt|dev`, chave Ed25519 por `JWT_PRIVATE_KEY` ou `JWT_PRIVATE_KEY_FILE` (as duas
   juntas → erro), `JWT_ISSUER`, `JWT_AUDIENCE`, `ACCESS_TOKEN_TTL`, `REFRESH_TOKEN_TTL`, `INVITE_TTL`, `BCRYPT_COST`
   (10 a 14), `APP_BASE_URL` (obrigatória em produção). `make run` gera a chave local em `../data/` se faltar (já
   ignorado pelo `.gitignore`). `.env.example` atualizado.
   - **Refs:** §4.3, BR-10, AC-35
   - **Verificação:** `go test ./config/...` com um caso por variável inválida e AC-35
+  - **Resultado (2026-12-15):** `go test -race` verde (`config` 98,8%); suíte completa com Mongo e `make lint` verdes.
+    `config.Auth` com chave, emissor, público, validades, custo do bcrypt e `APP_BASE_URL`. Chave: PEM PKCS#8 Ed25519 por
+    `JWT_PRIVATE_KEY` (aceita `\n` literal, comum em painéis de variáveis) ou `JWT_PRIVATE_KEY_FILE`; as duas juntas, PEM
+    sem BEGIN/END, PKCS#8 corrompido, chave ECDSA ou arquivo ausente → erro, **sem citar o conteúdo da chave** (teste
+    confere). Limites: access 1m..1h, sessão e convite 1h..720h, bcrypt 10..14. `APP_BASE_URL`: obrigatória e https em
+    produção, sem query nem fragmento, barra final removida. **AC-35** de ponta a ponta no `cmd/api` (sem chave, chave
+    inválida, sem `APP_BASE_URL` → código 2 antes de conectar). **Trava provisória:** com `AUTH_MODE=jwt` válido, a API
+    recusa subir com "SPEC-002 T-11" em vez de cair no autenticador por cabeçalhos; sai na T-11. `make jwt-key` gera
+    `../data/jwt-ed25519.pem` (0600, fora do git) só se faltar; `make run` depende dele. Chave real gerada e aceita pelo
+    `config`. Mutações pegas: chave não Ed25519 aceita; produção sem `APP_BASE_URL`.
 
 ## Fase 2 — Domínio e tokens
 

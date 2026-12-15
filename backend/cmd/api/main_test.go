@@ -3,7 +3,11 @@ package main
 import (
 	"bytes"
 	"context"
+	"crypto/ed25519"
+	"crypto/rand"
+	"crypto/x509"
 	"encoding/json"
+	"encoding/pem"
 	"net"
 	"net/http"
 	"os"
@@ -241,4 +245,66 @@ func freePort(t *testing.T) int {
 	}
 	defer ln.Close()
 	return ln.Addr().(*net.TCPAddr).Port
+}
+
+// --- SPEC-002 AC-35: produção recusa configuração de autenticação incompleta -------
+
+func edPEM(t *testing.T) string {
+	t.Helper()
+	_, priv, err := ed25519.GenerateKey(rand.Reader)
+	if err != nil {
+		t.Fatal(err)
+	}
+	der, err := x509.MarshalPKCS8PrivateKey(priv)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return string(pem.EncodeToMemory(&pem.Block{Type: "PRIVATE KEY", Bytes: der}))
+}
+
+func TestAC35ProductionAuthConfig(t *testing.T) {
+	key := edPEM(t)
+	base := map[string]string{
+		"ENV": "production", "AUTH_MODE": "jwt", "MONGO_URI": "mongodb+srv://u:p@cluster0.example.net",
+		"JWT_PRIVATE_KEY": key, "APP_BASE_URL": "https://didax-app.vercel.app",
+	}
+	cases := []struct {
+		name string
+		edit func(map[string]string)
+		want string
+	}{
+		{"sem chave", func(e map[string]string) { delete(e, "JWT_PRIVATE_KEY") }, "JWT_PRIVATE_KEY"},
+		{"chave inválida", func(e map[string]string) { e["JWT_PRIVATE_KEY"] = "nao-e-pem" }, "JWT_PRIVATE_KEY"},
+		{"sem APP_BASE_URL", func(e map[string]string) { delete(e, "APP_BASE_URL") }, "APP_BASE_URL"},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			env := map[string]string{}
+			for k, v := range base {
+				env[k] = v
+			}
+			c.edit(env)
+			var out lockedBuffer
+			start := time.Now()
+			if code := run(context.Background(), noEnvFile(t), envOf(env), &out, nil); code != exitConfig {
+				t.Fatalf("código %d: %s", code, out.String())
+			}
+			if !strings.Contains(out.String(), c.want) || strings.Contains(out.String(), "-----BEGIN") {
+				t.Fatalf("mensagem: %s", out.String())
+			}
+			if time.Since(start) > 2*time.Second {
+				t.Fatal("deveria recusar antes de conectar ao banco")
+			}
+		})
+	}
+}
+
+// Até a T-11, AUTH_MODE=jwt válido recusa subir em vez de cair no autenticador por cabeçalhos.
+func TestJWTModeNotYetMounted(t *testing.T) {
+	env := map[string]string{"ENV": "local", "AUTH_MODE": "jwt", "JWT_PRIVATE_KEY": edPEM(t),
+		"MONGO_URI": "mongodb://didax:didax-dev@localhost:27028/?authSource=admin"}
+	var out lockedBuffer
+	if code := run(context.Background(), noEnvFile(t), envOf(env), &out, nil); code != exitConfig || !strings.Contains(out.String(), "SPEC-002 T-11") {
+		t.Fatalf("código %d: %s", code, out.String())
+	}
 }

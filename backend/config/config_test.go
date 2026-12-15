@@ -2,6 +2,7 @@ package config
 
 import (
 	"log/slog"
+	"reflect"
 	"strings"
 	"testing"
 	"time"
@@ -41,8 +42,16 @@ func TestDefaults(t *testing.T) {
 		MongoLocalPort:    27028,
 		AuthMode:          "dev",
 		SeedCurriculum:    true,
+		Auth: Auth{
+			Issuer:          "didax",
+			Audience:        "didax-api",
+			AccessTokenTTL:  15 * time.Minute,
+			RefreshTokenTTL: 7 * 24 * time.Hour,
+			InviteTTL:       14 * 24 * time.Hour,
+			BcryptCost:      12,
+		},
 	}
-	if cfg != want {
+	if !reflect.DeepEqual(cfg, want) {
 		t.Fatalf("cfg = %+v\nquero %+v", cfg, want)
 	}
 }
@@ -115,7 +124,7 @@ func TestInvalidValues(t *testing.T) {
 		{"MONGO_DB", strings.Repeat("a", 64), "MONGO_DB="},
 		{"MONGO_INDEX_TIMEOUT", "60", "MONGO_INDEX_TIMEOUT="},
 		{"MONGO_INDEX_TIMEOUT", "-1s", "MONGO_INDEX_TIMEOUT="},
-		{"AUTH_MODE", "jwt", "AUTH_MODE="},
+		{"AUTH_MODE", "oauth", "AUTH_MODE="},
 		{"SEED_CURRICULUM", "sim", "SEED_CURRICULUM="},
 	}
 	for _, c := range cases {
@@ -124,7 +133,7 @@ func TestInvalidValues(t *testing.T) {
 			if err == nil || !strings.Contains(err.Error(), c.msg) {
 				t.Fatalf("erro = %v, quero contendo %q", err, c.msg)
 			}
-			if cfg != (Config{}) {
+			if !reflect.DeepEqual(cfg, Config{}) {
 				t.Fatalf("com erro, cfg deveria ser o valor zero: %+v", cfg)
 			}
 		})

@@ -72,6 +72,12 @@ func run(ctx context.Context, args []string, getenv func(string) string, stderr 
 	logger := slog.New(slog.NewJSONHandler(stderr, &slog.HandlerOptions{Level: cfg.LogLevel}))
 	slog.SetDefault(logger)
 
+	if cfg.AuthMode != config.AuthModeDev {
+		// A autenticação por token é montada na SPEC-002 T-11; até lá, recusar é
+		// mais seguro que cair no autenticador por cabeçalhos.
+		fmt.Fprintf(stderr, "AUTH_MODE=%s ainda não está disponível nesta versão da API (SPEC-002 T-11)\n", cfg.AuthMode)
+		return exitConfig
+	}
 	auth, err := gateway.NewDevHeaderAuthenticator(cfg.Env)
 	if err != nil {
 		fmt.Fprintln(stderr, err)

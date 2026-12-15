@@ -6,10 +6,12 @@ GO ?= go
 BIN := bin/api
 PKG := ./...
 MONGO_TEST_URI ?= mongodb://didax:didax-dev@localhost:27028/?authSource=admin
+# Chave Ed25519 local dos access tokens (SPEC-002). Fica fora do git (.gitignore: data/*.pem).
+JWT_KEY_FILE ?= ../data/jwt-ed25519.pem
 
 .DEFAULT_GOAL := help
 
-.PHONY: help build run test test-integration lint mongo-up mongo-down
+.PHONY: help build run test test-integration lint mongo-up mongo-down jwt-key
 
 help: ## Lista os alvos
 	@grep -hE '^[a-z-]+:.*?## ' $(MAKEFILE_LIST) \
@@ -18,8 +20,11 @@ help: ## Lista os alvos
 build: ## Compila a API em bin/api
 	$(GO) build -o $(BIN) ./cmd/api
 
-run: mongo-up ## Sobe a API contra o Mongo local
-	ENV=local AUTH_MODE=dev MONGO_URI=$(MONGO_TEST_URI) $(GO) run ./cmd/api
+run: mongo-up jwt-key ## Sobe a API contra o Mongo local
+	ENV=local AUTH_MODE=dev MONGO_URI=$(MONGO_TEST_URI) JWT_PRIVATE_KEY_FILE=$(JWT_KEY_FILE) $(GO) run ./cmd/api
+
+jwt-key: ## Gera a chave Ed25519 local, se ainda não existir
+	@test -f $(JWT_KEY_FILE) || { mkdir -p $(dir $(JWT_KEY_FILE)) && openssl genpkey -algorithm Ed25519 -out $(JWT_KEY_FILE) && chmod 600 $(JWT_KEY_FILE) && echo "chave gerada em $(JWT_KEY_FILE)"; }
 
 test: ## Testes de unidade (os de integração são pulados sem MONGO_TEST_URI)
 	$(GO) test $(PKG)
