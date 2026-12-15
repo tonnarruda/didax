@@ -5,10 +5,10 @@
 - **Escopo:** `backend/shared`, `backend/gateway`, `backend/services/curriculum`, `backend/cmd/api`, `backend/archtest`
 - **Fora de escopo:** identity (login real, JWT), school, billing, pedagogical-ai, frontend, backoffice web, e2e
 - **Stack:** Go 1.25+ (mínimo exigido pelo driver), MongoDB 7, `go.mongodb.org/mongo-driver/v2` v2.11, roteamento com `net/http` (`ServeMux` com padrões de método)
-- **Status:** Aprovada para implementação (D-01, D-02, D-04, D-05 aceitas em 2026-12-15; D-07 revista e D-08 aceita no mesmo dia).
+- **Status:** Implementada em 2026-12-15 (T-00..T-14 e T-16), exceto a T-15 (CI), adiada por custo. Rastreabilidade em [traceability.md](traceability.md). Decisões D-01, D-02, D-04, D-05 aceitas; D-07 revista e D-08 aceita no mesmo dia.
 
 Cada requisito tem um ID estável. Código e testes citam esses IDs no nome do teste ou num comentário
-(`// SPEC-001 BR-07`). A rastreabilidade fica em `traceability.md`, gerado na T-16.
+(`// SPEC-001 BR-07`). A rastreabilidade está em [traceability.md](traceability.md).
 
 ---
 

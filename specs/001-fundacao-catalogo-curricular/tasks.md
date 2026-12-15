@@ -241,20 +241,44 @@ Ordem: T-00 → T-01 → (T-02, T-04, T-05, T-06 em paralelo) → T-03 → T-07.
     pela barreira do autenticador, só a mensagem muda); `.env` vencendo o ambiente. **Não feito:** `render.yaml` continua
     com `/v1/healthz` e `MONGO_DB=didax` do legado (D-04, D-06): ajustar no momento do deploy.
 
-- [ ] **T-15 · CI.** Reativar `.github/workflows/backend.yml` para `pull_request` em `backend/**`, ajustado ao novo layout:
-  `gofmt`, `go vet`, `go test ./...`, `go test ./archtest/...` e integração com serviço `mongo:7`.
-  `frontend.yml` e `e2e.yml` continuam pausados até a SPEC-005/006.
+- [ ] **T-15 · CI.** ⏸ **Adiada em 2026-12-15 por custo do GitHub Actions** (decisão do Ton). O
+  `.github/workflows/backend.yml` continua na versão antiga, pausada desde 10/12 (só disparo manual) e ainda com o
+  layout do sistema anterior: rodá-lo à mão hoje falharia. Ao retomar: Mongo 7 em tmpfs, `go test -race ./...`, passo
+  próprio do `archtest` (DO-01), prova de que a integração rodou (falha se `TestIntegrationAC01SeedIsIdempotent` for
+  pulado) e árvore limpa com `--ignored`. Uma versão com esses passos foi escrita e simulada localmente (todos verdes;
+  a prova falhou sem `MONGO_TEST_URI`, como deve), mas foi descartada junto com a T-15.
   - **Refs:** DO-01, NF-01, NF-04
-  - **Verificação:** workflow verde no PR da branch `reestruturacao-didax`
 
 ## Fase 6 — Fechamento
 
-- [ ] **T-16 · Rastreabilidade e revisão da spec.** `traceability.md` com requisito → arquivo → teste para todo ID da
+- [x] **T-16 · Rastreabilidade e revisão da spec.** `traceability.md` com requisito → arquivo → teste para todo ID da
   spec; seção "Correções de spec feitas durante a implementação" ao fim deste arquivo, se houver.
   - **Refs:** todos
   - **Verificação:** todo AC-01..AC-17 aparece com ao menos um teste; `make test-integration` verde
+  - **Resultado (2026-12-15):** [traceability.md](traceability.md) com todos os IDs da spec (AR, BR, FR, AC-01..AC-19,
+    NF, D) ligados a código e testes; conferido por script que cada um dos 106 testes citados existe e que nenhum ID
+    da spec ficou de fora. NF-02 medida (domínio 99,2%, `shared` de 89,2% a 100%). **NF-03 medida pela primeira vez**:
+    300 chamadas por cenário à API local com o catálogo completo, p95 de 3,0 a 4,8 ms (limite 100 ms). Lacunas
+    conhecidas listadas na §9 da matriz. `make test-integration` e `make lint` verdes.
 
 ---
+
+## Correções de spec feitas durante a implementação
+
+| Onde | Antes | Depois | Por quê |
+|---|---|---|---|
+| D-07, D-08, FR-01, FR-02, BR-20, BR-21 | EI e ER descartados; 12 séries, 13 disciplinas, 1.424 habilidades | 5 séries de EI com grupo etário, disciplinas `ER` e `EI`; 17 séries, 15 disciplinas, 1.580 habilidades | Descartar seria regressão: a `main` oferecia as duas etapas |
+| §5.4 (EI) | Habilidades por `code` | Em série de EI, as do grupo etário da série primeiro | Comportamento do sistema anterior |
+| BR-07 | Dedupe por `(subscriber, eventId)` | `(tipo, subscriber, eventId)` | O teste mostrou perda de evento de outro tipo com assinante de mesmo nome (BR-08 permite) |
+| §3.2 | Sem regra para import que viola duas regras | Uma violação por import, na ordem AR-02, AR-03, AR-01, AR-04, AR-06 | Sem isso o AC-17 daria 3 violações, não 2 |
+| §6 `ENV` | Padrão `local` | Obrigatória | Deploy sem `ENV` subiria com autenticação por cabeçalho |
+| §6 `MONGO_DB`, D-04 | `didax_v3` | `didax`, com o banco de produção pendente | Pedido do Ton; o `didax` do Atlas é o legado |
+| §6 `MONGO_LOCAL_PORT`, `.env` | Não existiam | Trava de banco local; leitura do `.env` com o ambiente vencendo | Pedido do Ton; evitar gravar no Mongo da Educbank ou no Atlas |
+| AC-09 | "Inserir série com código repetido via repositório" | Índice único recusa duplicado gravado direto; upserts simultâneos deixam 1 documento | O repositório só grava por upsert: não há caminho que crie duplicado |
+| NF-03 | Índice multikey cobre a consulta | Consulta fixa o índice com `hint` | O planejador podia escolher `code_1` e percorrer o índice inteiro |
+| §5.4 | Formato das respostas não definido | Listas em `{"items": [...]}`; todo campo do `PUT` obrigatório | Paginação futura sem quebra; `PUT` sem `isActive` desativaria em silêncio |
+| T-07 (ordem dos middlewares) | request id → recuperação → log | request id → log → recuperação | Pânico precisa aparecer no log de acesso com 500 |
+| T-15 | CI em PR | Adiada; workflow antigo, pausado | Custo do GitHub Actions |
 
 ## Bloqueios
 
