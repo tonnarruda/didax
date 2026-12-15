@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"go.mongodb.org/mongo-driver/v2/bson"
+	"go.mongodb.org/mongo-driver/v2/mongo"
 
 	billingapi "github.com/tonnarruda/didax/backend/services/billing/api"
 	"github.com/tonnarruda/didax/backend/services/pedagogical-ai/internal/domain"
@@ -28,12 +29,14 @@ func newID() string { return bson.NewObjectID().Hex() }
 type env struct {
 	svc   *Service
 	repo  *store.Repo
+	db    *mongo.Database
 	clock *sys.FixedClock
 }
 
 func newEnv(t *testing.T, mod ...func(*Deps)) *env {
 	t.Helper()
-	repo := store.New(mongotest.Database(t))
+	db := mongotest.Database(t)
+	repo := store.New(db)
 	if err := repo.EnsureIndexes(context.Background()); err != nil {
 		t.Fatal(err)
 	}
@@ -42,7 +45,7 @@ func newEnv(t *testing.T, mod ...func(*Deps)) *env {
 	for _, m := range mod {
 		m(&d)
 	}
-	return &env{svc: New(d), repo: repo, clock: clock}
+	return &env{svc: New(d), repo: repo, db: db, clock: clock}
 }
 
 func kindOf(t *testing.T, err error, k errs.Kind) {

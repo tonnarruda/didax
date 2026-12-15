@@ -168,7 +168,8 @@ func Candidates(all []Skill) domain.Candidates {
 	return out
 }
 
-func fold(s string) string {
+// Fold põe em minúsculas e tira os acentos, para buscas que ignoram os dois.
+func Fold(s string) string {
 	t := transform.Chain(norm.NFD, runes.Remove(runes.In(unicode.Mn)), norm.NFC)
 	out, _, err := transform.String(t, strings.ToLower(s))
 	if err != nil {
@@ -179,7 +180,7 @@ func fold(s string) string {
 
 func themeWords(theme string) []string {
 	var out []string
-	for _, w := range strings.FieldsFunc(fold(theme), func(r rune) bool { return !unicode.IsLetter(r) && !unicode.IsDigit(r) }) {
+	for _, w := range strings.FieldsFunc(Fold(theme), func(r rune) bool { return !unicode.IsLetter(r) && !unicode.IsDigit(r) }) {
 		if len([]rune(w)) >= 3 {
 			out = append(out, w)
 		}
@@ -188,7 +189,7 @@ func themeWords(theme string) []string {
 }
 
 func matches(s Skill, words []string) bool {
-	hay := fold(s.Code + " " + s.Description)
+	hay := Fold(s.Code + " " + s.Description)
 	for _, w := range words {
 		if strings.Contains(hay, w) {
 			return true

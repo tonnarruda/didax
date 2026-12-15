@@ -220,10 +220,37 @@ Nenhum. D-29..D-33 aceitas em 2026-12-15.
     mês em UTC, motivo sem normalizar, limite dos 50 e dos 100 (sobreviveram na 1ª rodada: faltava teste com mais de
     100 movimentos), número de tentativas do CAS, recusa contando para o usuário.
 
-- [ ] **T-10 · Esclarecer e gerar.** Busca de habilidades (FR-67), esclarecimento (FR-66), geração de aula e anual
+- [x] **T-10 · Esclarecer e gerar.** Busca de habilidades (FR-67), esclarecimento (FR-66), geração de aula e anual
   com livro e referência (FR-68), progresso (FR-69), idempotência (FR-70), com gerador falso.
   - **Refs:** FR-63..FR-70, BR-42, BR-43, BR-50, NF-13, AC-59..AC-62, AC-64, AC-66..AC-72, AC-80, D-31 (`CanConsumeAi` da SPEC-003 sem mudança)
   - **Verificação:** integração cobrindo os AC citados; contagem de chamadas da NF-13
+  - **Resultado (2026-12-15):** `internal/app` com 92,3% de cobertura, `-race`; suíte completa (40 pacotes),
+    `make lint` e IDE verdes. Ordem de uma ação: briefing (FR-63, FR-64) → `Idempotency-Key` → papel → limite de uso
+    → acesso (`SchoolClient`) → repetição pela chave → assinatura (D-31) → catálogo e habilidades pedidas → IA ligada →
+    reserva → modelo (prazo 3 × `AI_TIMEOUT`) → `ai_calls` sempre, sem cancelamento → pós-processamento → plano →
+    débito → retirada da reserva. AC-59 com 594 restantes, débito com `operationId`, versão da tabela e plano;
+    `ai_calls` com tokens e custo; prompt com a habilidade pedida e a descrição oficial, as respostas do
+    esclarecimento e a lista do recorte. **NF-13:** a geração faz sempre 1 acesso, 1 billing, 3 catálogo, 1 modelo, 2
+    leituras e 2 gravações da carteira, 1 `ai_calls`, 1 plano e 1 ledger (teste compara o mapa inteiro). AC-60 sem
+    reservar e sem modelo; AC-61 com 3 da cota e 3 dos extras; AC-62 e AC-80 (5xx, recusa, fora do schema, só códigos
+    inventados, tipo trocado) devolvem a reserva, sem débito nem plano, `ai_calls` com `ok: false`; cliente que
+    desconecta no meio também devolve. AC-64: com saldo para uma, uma 201 e uma 402, saldo 2. AC-66: 409 durante,
+    a repetição devolve o mesmo plano sem ir ao billing, à carteira ou ao modelo; outra chave e a mesma chave de outro
+    usuário passam; corrida em que outra execução grava antes devolve o plano dela sem cobrar. AC-67, AC-68, habilidade
+    fora da série (422 com `preferredSkills.<código>`), sem escola ativa, admin da plataforma, IA desligada (503) e
+    escola sem carteira (402) recusam antes de reservar. AC-69: esclarecer cobra 1, limpa as perguntas (3, opções sem
+    repetição) e o anual devolve lista vazia sem IA e sem cobrar. AC-71 com 4 bimestres e custo 7. AC-72: PDF de 1 MB
+    vai como documento e os bytes não são gravados; `.exe` renomeado e PDF de 13 MB → 422. FR-67: busca sem acento
+    nos dois sentidos, por código, por lista e com limite. Ledger fora do ar depois do plano gravado: a reserva volta e
+    a escola não paga. O progresso (FR-69) chega na ordem do modelo; o SSE é da T-12. `prompts.fold` virou `Fold`
+    (a busca usa a mesma normalização do recorte). Mutações pegas (33); sobreviventes da 1ª rodada que viraram
+    teste: chave sem o usuário no prefixo, repetição sem a conferência inicial (a corrida a salvava, mas com chamada
+    ao modelo), habilidades pedidas fora do prompt na geração e no esclarecimento, `ai_calls` do esclarecimento.
+    Mutante equivalente: tirar `Briefing.Stored()` não muda nada porque o documento do store só guarda nome e tipo do
+    arquivo (T-08); a chamada fica como primeira barreira. **Correções da spec:** BR-43 agora grava resultado →
+    débito → retirada (a spec dizia débito antes do resultado; queda no meio cobraria por um plano que não existe);
+    FR-70 vale para gerar e adaptar, e a chave fica ligada ao plano enquanto ele existir (o índice único não tem
+    validade; repetir depois de 24 h devolve o mesmo plano em vez de gerar de novo).
 
 - [ ] **T-11 · Ações, adaptações e plano gravado.** FR-71..FR-76 com gerador falso: tentativas e um débito só,
   versão concorrente, adaptação única, plano à mão, listagem, leitura, edição, exclusão.
