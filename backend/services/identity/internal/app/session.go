@@ -23,7 +23,8 @@ const (
 type Auth struct {
 	AccessToken      string
 	AccessExpiresAt  time.Time
-	RefreshToken     string // vai no cookie, nunca no corpo (BR-33)
+	AccessTTL        time.Duration // validade configurada: o expiresIn da resposta (FR-11)
+	RefreshToken     string        // vai no cookie, nunca no corpo (BR-33)
 	RefreshExpiresAt time.Time
 	User             domain.User
 	Memberships      []domain.Membership // só ACTIVE
@@ -118,7 +119,7 @@ func (s *Service) completeAuth(ctx context.Context, u domain.User, refreshRaw st
 		return Auth{}, err
 	}
 	u.PasswordHash = ""
-	return Auth{AccessToken: access, AccessExpiresAt: exp, RefreshToken: refreshRaw, RefreshExpiresAt: refreshExp, User: u, Memberships: ms}, nil
+	return Auth{AccessToken: access, AccessExpiresAt: exp, AccessTTL: s.tokens.TTL(), RefreshToken: refreshRaw, RefreshExpiresAt: refreshExp, User: u, Memberships: ms}, nil
 }
 
 // Refresh troca o refresh token por um novo par (FR-13, FR-14).

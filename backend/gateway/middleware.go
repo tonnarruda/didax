@@ -36,6 +36,14 @@ func requestID(gen sys.IDGen, next http.Handler) http.Handler {
 	})
 }
 
+// tagRoute grava no contexto a rota casada, para os logs não registrarem o caminho real.
+func tagRoute(router *Router, next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		_, pattern := router.mux.Handler(r)
+		next.ServeHTTP(w, r.WithContext(httpx.WithRoute(r.Context(), pattern)))
+	})
+}
+
 // statusRecorder guarda o status escrito para o log de acesso.
 type statusRecorder struct {
 	http.ResponseWriter
@@ -79,7 +87,7 @@ func accessLog(next http.Handler) http.Handler {
 		}
 		slog.Log(r.Context(), level, "request",
 			"method", r.Method,
-			"path", r.URL.Path,
+			"route", httpx.LogRoute(r),
 			"status", status,
 			"duration_ms", time.Since(start).Milliseconds(),
 			"request_id", rc.RequestID,
@@ -106,7 +114,7 @@ func recoverPanics(next http.Handler) http.Handler {
 				"stack", string(debug.Stack()),
 				"request_id", rc.RequestID,
 				"method", r.Method,
-				"path", r.URL.Path,
+				"route", httpx.LogRoute(r),
 			)
 			if rec.written {
 				// Resposta já começou: não há como trocar o status.

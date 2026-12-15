@@ -123,7 +123,7 @@ Diferença em relação ao PRD §4: `id_sessions` e `id_invites` não estão no 
 
 | ID | Requisito |
 |---|---|
-| **FR-11** | `POST /api/v1/auth/login` `{login, password}` → 200 `{token, expiresIn, user, memberships}`. `login` com `@` busca pelo e-mail; sem `@`, pelo nome de usuário; os dois sem diferenciar maiúsculas. Resposta com `memberships` só dos vínculos `ACTIVE` (`{schoolId, role}`), e grava o refresh token no cookie (BR-33). |
+| **FR-11** | `POST /api/v1/auth/login` `{login, password}` → 200 `{token, expiresIn, user, memberships}`, com `expiresIn` = `ACCESS_TOKEN_TTL` em segundos. `login` com `@` busca pelo e-mail; sem `@`, pelo nome de usuário; os dois sem diferenciar maiúsculas. Resposta com `memberships` só dos vínculos `ACTIVE` (`{schoolId, role}`), e grava o refresh token no cookie (BR-33). |
 | **FR-12** | Login (e-mail ou usuário) inexistente, senha errada ou usuário sem senha definida → 401 com a **mesma** mensagem ("Login ou senha incorretos.") e tempo de resposta equivalente (comparação bcrypt contra um hash fictício quando o usuário não existe). |
 | **FR-13** | `POST /api/v1/auth/refresh` (cookie) → novo access token e novo refresh token; o anterior deixa de valer (rotação). |
 | **FR-14** | Reuso de um refresh token já rotacionado, fora de uma janela de 10 segundos (requests paralelos do mesmo navegador), revoga **todas** as sessões do usuário e responde 401. |
@@ -183,7 +183,7 @@ escola por convite, e também pode convidar professores; por isso consegue repor
 | **BR-31** | Access token: JWT com cabeçalho `{"alg":"EdDSA","typ":"JWT"}` e claims `sub` (userId), `adm` (isPlatformAdmin), `iss`, `aud`, `iat`, `exp`, `jti`. Só `EdDSA` é aceito: `alg` diferente (inclusive `none`) → 401. Tolerância de relógio de 30 segundos. |
 | **BR-32** | Refresh token e token de convite: 32 bytes aleatórios (`crypto/rand`) em base64url. No banco, só o SHA-256 do token. |
 | **BR-33** | Cookie de refresh: `didax_refresh`, `HttpOnly`, `SameSite=Lax`, `Path=/api/v1/auth`, `Secure` em `ENV=production`, `Max-Age` = `REFRESH_TOKEN_TTL`. |
-| **BR-34** | Senha, hash, token (access, refresh ou convite) e corpo de request do `/auth/**` nunca entram em log. E-mail só entra mascarado (`t***@escola.com`). |
+| **BR-34** | Senha, hash, token (access, refresh ou convite) e corpo de request do `/auth/**` nunca entram em log. E-mail só entra mascarado (`t***@escola.com`). Como o token de convite vai no caminho (`/auth/invites/{token}`), os logs de acesso, de pânico e de erro 500 registram a **rota casada** (`GET /api/v1/auth/invites/{token}`), nunca o caminho real; em rota não casada (404), o caminho vai com todo trecho de 32 caracteres ou mais trocado por `{redacted}`. Muda o campo `path` do log de acesso da SPEC-001 para `route`. |
 | **BR-35** | `isPlatformAdmin` do token é conferido contra o banco a cada request do backoffice: tirar a flag vale no request seguinte. |
 
 ## 7. Critérios de aceite

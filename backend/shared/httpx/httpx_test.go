@@ -292,3 +292,20 @@ func TestRetryAfterNeverOnInternal(t *testing.T) {
 		t.Fatalf("500 com Retry-After: %d %q", rec.Code, rec.Header().Get("Retry-After"))
 	}
 }
+
+// SPEC-002 BR-34: o log registra a rota casada; sem rota, o caminho com trechos longos escondidos.
+func TestLogRoute(t *testing.T) {
+	tok := strings.Repeat("a", 43)
+	r := httptest.NewRequest(http.MethodGet, "/api/v1/auth/invites/"+tok, nil)
+	if got := LogRoute(r.WithContext(WithRoute(r.Context(), "GET /api/v1/auth/invites/{token}"))); got != "GET /api/v1/auth/invites/{token}" {
+		t.Errorf("com rota: %q", got)
+	}
+	if got := LogRoute(r.WithContext(WithRoute(r.Context(), "/"))); got != "/api/v1/auth/invites/{redacted}" {
+		t.Errorf("rota de fallback: %q", got)
+	}
+	id := "507f1f77bcf86cd799439011"
+	r2 := httptest.NewRequest(http.MethodGet, "/api/v1/x/"+id+"/"+tok+"/y", nil)
+	if got := LogRoute(r2); got != "/api/v1/x/"+id+"/{redacted}/y" {
+		t.Errorf("sem rota: %q", got)
+	}
+}

@@ -4,6 +4,7 @@ package httpx
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -17,6 +18,36 @@ import (
 	"github.com/tonnarruda/didax/backend/shared/errs"
 	"github.com/tonnarruda/didax/backend/shared/reqctx"
 )
+
+type routeKey struct{}
+
+// WithRoute grava no contexto a rota casada ("GET /api/v1/auth/invites/{token}").
+// O gateway chama; os logs usam LogRoute.
+func WithRoute(ctx context.Context, route string) context.Context {
+	return context.WithValue(ctx, routeKey{}, route)
+}
+
+// LogRoute é o que os logs registram do request: a rota casada, nunca o caminho real,
+// porque o caminho pode levar segredo (token de convite, SPEC-002 BR-34). Sem rota
+// casada (404), o caminho cru.
+func LogRoute(r *http.Request) string {
+	if route, _ := r.Context().Value(routeKey{}).(string); route != "" && route != "/" {
+		return route
+	}
+	return redactPath(r.URL.Path)
+}
+
+// redactPath esconde trechos longos do caminho de uma rota não casada: um token
+// (43 caracteres) num caminho errado não pode ir para o log. IDs (24) continuam.
+func redactPath(path string) string {
+	parts := strings.Split(path, "/")
+	for i, p := range parts {
+		if len(p) >= 32 {
+			parts[i] = "{redacted}"
+		}
+	}
+	return strings.Join(parts, "/")
+}
 
 // MaxBodyBytes é o maior corpo JSON aceito por DecodeJSON.
 const MaxBodyBytes = 1 << 20
@@ -105,7 +136,7 @@ func WriteError(w http.ResponseWriter, r *http.Request, err error) {
 	rc, _ := reqctx.From(ctx)
 	if m.status >= 500 {
 		slog.ErrorContext(ctx, "erro interno", "err", err, "request_id", rc.RequestID,
-			"method", r.Method, "path", r.URL.Path)
+			"method", r.Method, "route", LogRoute(r))
 	} else {
 		slog.DebugContext(ctx, "erro de cliente", "err", err, "status", m.status, "request_id", rc.RequestID)
 	}

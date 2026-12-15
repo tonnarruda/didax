@@ -17,6 +17,7 @@ import (
 	"github.com/tonnarruda/didax/backend/gateway"
 	"github.com/tonnarruda/didax/backend/services/identity/api"
 	"github.com/tonnarruda/didax/backend/services/identity/internal/app"
+	"github.com/tonnarruda/didax/backend/services/identity/internal/httpapi"
 	"github.com/tonnarruda/didax/backend/services/identity/internal/store"
 	"github.com/tonnarruda/didax/backend/services/identity/internal/token"
 	"github.com/tonnarruda/didax/backend/shared/errs"
@@ -35,6 +36,8 @@ type Config struct {
 	InviteTTL  time.Duration
 	BcryptCost int
 	AppBaseURL string
+	// CookieSecure liga o atributo Secure do cookie de refresh (ENV=production, BR-33).
+	CookieSecure bool
 }
 
 // Module é o serviço montado.
@@ -42,6 +45,7 @@ type Module struct {
 	repo   *store.Repo
 	svc    *app.Service
 	client *app.Client
+	http   *httpapi.Handlers
 }
 
 // New monta o serviço sobre o banco da aplicação (BR-14).
@@ -62,8 +66,13 @@ func New(db *mongo.Database, clock sys.Clock, cfg Config) *Module {
 	svc := app.New(repo, issuer, token.NewHasher(cfg.BcryptCost), clock, app.Config{
 		RefreshTTL: cfg.RefreshTTL, InviteTTL: cfg.InviteTTL, AppBaseURL: cfg.AppBaseURL,
 	})
-	return &Module{repo: repo, svc: svc, client: app.NewClient(svc)}
+	return &Module{repo: repo, svc: svc, client: app.NewClient(svc), http: httpapi.New(svc, httpapi.Options{SecureCookie: cfg.CookieSecure})}
 }
+
+var _ gateway.Module = (*Module)(nil)
+
+// Mount registra as rotas HTTP do identity no gateway (§6).
+func (m *Module) Mount(r *gateway.Router) { m.http.Mount(r) }
 
 // EnsureIndexes cria os índices das collections id_* (BR-15).
 func (m *Module) EnsureIndexes(ctx context.Context) error { return m.repo.EnsureIndexes(ctx) }

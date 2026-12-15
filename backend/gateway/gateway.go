@@ -93,6 +93,7 @@ func New(cfg Config, modules ...Module) *Gateway {
 	h = authenticate(cfg.Auth, router, h)
 	h = recoverPanics(h)
 	h = accessLog(h)
+	h = tagRoute(router, h)
 	h = requestID(cfg.IDGen, h)
 	return &Gateway{handler: h, router: router}
 }

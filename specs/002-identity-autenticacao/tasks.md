@@ -171,11 +171,24 @@ Nenhum. D-09..D-16 aceitas e perguntas da §11 respondidas em 2026-12-15.
     `Authenticate` da T-06. Mutações pegas: papel do autenticador aceito sem conferir; rota pública exigindo credencial
     (até o healthz caiu); escola não exigida; `X-School-Id` nunca conferido.
 
-- [ ] **T-10 · HTTP do identity.** `/api/v1/auth/*`, `/api/v1/schools/current/{members,invites}`,
+- [x] **T-10 · HTTP do identity.** `/api/v1/auth/*`, `/api/v1/schools/current/{members,invites}`,
   `/api/v1/backoffice/schools/{schoolId}/{members,invites}`, cookie da BR-33,
   respostas de erro uniformes do FR-12 e do FR-23, sem segredo nos logs (BR-34).
   - **Refs:** FR-11..FR-27, BR-33, BR-34, AC-34
   - **Verificação:** unidade (serviço falso) e integração com o módulo montado
+  - **Resultado (2026-12-15):** com Mongo, `go test -race` verde (módulo identity 90,9%); suíte completa e `make lint`
+    verdes. 18 rotas: 6 públicas (BR-25, lista exata testada), 3 autenticadas, 5 da escola e 5 do backoffice. Os testes
+    HTTP rodam num `httptest.Server` com cliente de cookies, de ponta a ponta. **Vazamento encontrado e corrigido antes
+    de existir:** o token de convite vai no caminho e três logs (acesso, pânico, erro 500) gravavam `r.URL.Path`; agora
+    gravam a rota casada (`httpx.LogRoute`), e em 404 o caminho vai com trechos de 32+ caracteres trocados por
+    `{redacted}` (BR-34 estendida na spec; o campo `path` do log de acesso virou `route`). **Defeito de API encontrado por
+    um teste instável:** `expiresIn` era calculado com o relógio real e oscilava entre 899 e 900; passou a ser a validade
+    configurada (FR-11 ajustado); o teste passou 30 vezes seguidas. Testes: AC-20 com os atributos do cookie (BR-33, com
+    e sem `Secure`), fluxo de sessão (me, refresh, troca de senha mantendo a sessão, logout limpando o cookie), AC-22 com
+    `Retry-After`, convites e membros pela API (inclusive AC-39: admin de escola no backoffice → 403), AC-29 pela
+    credencial opcional da rota pública e AC-34 com os logs de todo o fluxo (senhas, tokens de acesso, refresh e
+    convite, e-mails). Mutações pegas: log de acesso com o caminho real; 404 sem esconder o token; cookie sem
+    `HttpOnly`; aceite de convite exigindo login.
 
 ## Fase 5 — Composição e fechamento
 

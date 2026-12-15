@@ -320,7 +320,7 @@ func TestAccessLogHasUser(t *testing.T) {
 	g := newGateway(Config{})
 	do(g, call{method: "GET", path: "/api/v1/curriculum/grade-levels", headers: map[string]string{"X-Test-User": "prof-9"}})
 	l := logs.String()
-	if !strings.Contains(l, `"user_id":"prof-9"`) || !strings.Contains(l, `"status":200`) || !strings.Contains(l, `"path":"/api/v1/curriculum/grade-levels"`) {
+	if !strings.Contains(l, `"user_id":"prof-9"`) || !strings.Contains(l, `"status":200`) || !strings.Contains(l, `"route":"GET /api/v1/curriculum/grade-levels"`) {
 		t.Fatalf("log de acesso incompleto: %s", l)
 	}
 }
