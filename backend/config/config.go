@@ -7,6 +7,8 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"net"
+	"net/url"
 	"regexp"
 	"strconv"
 	"strings"
@@ -31,6 +33,7 @@ type Config struct {
 	MongoURI          string
 	MongoDB           string
 	MongoIndexTimeout time.Duration
+	MongoLocalPort    int
 	AuthMode          string
 	SeedCurriculum    bool
 }
@@ -91,6 +94,17 @@ func Load(getenv func(string) string) (Config, error) {
 	}
 	cfg.MongoIndexTimeout = timeout
 
+	localPort, err := strconv.Atoi(get("MONGO_LOCAL_PORT", "27028"))
+	if err != nil || localPort < 1 || localPort > 65535 {
+		add("MONGO_LOCAL_PORT=%q inválida (1 a 65535)", getenv("MONGO_LOCAL_PORT"))
+	}
+	cfg.MongoLocalPort = localPort
+	if cfg.Env == EnvLocal && cfg.MongoURI != "" && localPort > 0 {
+		if problem := checkLocalMongo(cfg.MongoURI, localPort); problem != "" {
+			add("%s", problem)
+		}
+	}
+
 	cfg.AuthMode = get("AUTH_MODE", AuthModeDev)
 	if cfg.AuthMode != AuthModeDev {
 		add("AUTH_MODE=%q não suportado nesta versão (só dev)", cfg.AuthMode)
@@ -113,4 +127,28 @@ func Load(getenv func(string) string) (Config, error) {
 // DevAuthAllowed diz se o ambiente admite autenticação por cabeçalhos X-Dev-* (BR-10).
 func DevAuthAllowed(env string) bool {
 	return env == EnvLocal || env == EnvTest
+}
+
+// checkLocalMongo é a trava de banco local (T-14): com ENV=local, a URI só pode
+// apontar para localhost na porta do Mongo do Didax. Evita gravar o seed no Mongo
+// da Educbank (porta 27017) ou no Atlas por engano. Devolve o problema ou "".
+func checkLocalMongo(uri string, port int) string {
+	if strings.HasPrefix(uri, "mongodb+srv://") {
+		return "MONGO_URI com mongodb+srv:// é proibida com ENV=local: aponta para um cluster remoto"
+	}
+	u, err := url.Parse(uri)
+	if err != nil || u.Host == "" {
+		return "MONGO_URI inválida"
+	}
+	want := strconv.Itoa(port)
+	for _, h := range strings.Split(u.Host, ",") {
+		host, p, err := net.SplitHostPort(h)
+		if err != nil {
+			host, p = h, "27017" // sem porta explícita, o driver usa 27017
+		}
+		if (host != "localhost" && host != "127.0.0.1" && host != "::1") || p != want {
+			return fmt.Sprintf("MONGO_URI com ENV=local precisa ser localhost:%s (Mongo do Didax; ajuste MONGO_LOCAL_PORT se mudou); recebido %s", want, net.JoinHostPort(host, p))
+		}
+	}
+	return ""
 }

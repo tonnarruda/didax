@@ -38,6 +38,7 @@ func TestDefaults(t *testing.T) {
 		MongoURI:          "mongodb://didax:didax-dev@localhost:27028/?authSource=admin",
 		MongoDB:           "didax",
 		MongoIndexTimeout: 60 * time.Second,
+		MongoLocalPort:    27028,
 		AuthMode:          "dev",
 		SeedCurriculum:    true,
 	}

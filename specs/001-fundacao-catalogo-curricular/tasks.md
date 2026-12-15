@@ -216,7 +216,7 @@ Ordem: T-00 → T-01 → (T-02, T-04, T-05, T-06 em paralelo) → T-03 → T-07.
 
 ## Fase 5 — Composição
 
-- [ ] **T-14 · `cmd/api`.** Config → conexão Mongo → `curriculum.New` → `EnsureIndexes` com prazo → seed (se ligado) →
+- [x] **T-14 · `cmd/api`.** Config → conexão Mongo → `curriculum.New` → `EnsureIndexes` com prazo → seed (se ligado) →
   gateway → servidor com shutdown gracioso (SIGINT/SIGTERM, 10s).
   - **Refs:** BR-14, BR-15, BR-19, §6, AC-11 (saída do processo com código ≠ 0 e mensagem citando BR-10)
   - **Trava de banco local (pedida em 2026-12-15):** com `ENV=local`, a API recusa subir se `MONGO_URI` não apontar
@@ -227,6 +227,19 @@ Ordem: T-00 → T-01 → (T-02, T-04, T-05, T-06 em paralelo) → T-03 → T-07.
   - **Verificação:** `make run` e, em outro terminal:
     `curl -s localhost:8090/api/v1/healthz` → `{"status":"ok"}`;
     `curl -s -H 'X-Dev-User-Id: u1' localhost:8090/api/v1/curriculum/grade-levels | jq '.items | length'` → `17`
+  - **Resultado (2026-12-15):** `go test -race` verde (`cmd/api` 80,2%, `config` 98,1%); suíte completa com Mongo e
+    `make lint` verdes. **AC-11 completo:** o teste reexecuta o binário de teste como `main`, com argumentos e ambiente
+    controlados, e confere código de saída 2 e a mensagem com BR-10. Trava de banco local em `config`
+    (`MONGO_LOCAL_PORT`, padrão 27028): recusa porta 27017, host remoto e `mongodb+srv://` com `ENV=local`, antes de
+    conectar. Leitor de `.env` sem dependência (`config.WithDotEnv`): o ambiente vence o arquivo, nada é impresso,
+    linha mal formada cita só o número. Códigos de saída: 0 ok, 1 falha em tempo de execução, 2 configuração.
+    **Verificação manual** (`make run` com o `backend/.env`): `healthz` → `{"status":"ok"}`; séries → 17; sem
+    cabeçalho → 401; log de boot com 17/15/122/1.580 inseridos e "API no ar" em `:8080`, banco `didax`; `mongosh`
+    confirma `curr_bncc_skills`=1580, `curr_grade_levels`=17, `curr_subjects`=15, `curr_grade_subjects`=122;
+    `-seed-only` duas vezes → 0 inseridos; consulta real Infantil 5 + EI → 93, os 32 de `EI03` primeiro; SIGTERM →
+    "desligando" e saída 0. Mutações pegas: trava desligada; BR-10 removida do `config` (o processo ainda sai com 2
+    pela barreira do autenticador, só a mensagem muda); `.env` vencendo o ambiente. **Não feito:** `render.yaml` continua
+    com `/v1/healthz` e `MONGO_DB=didax` do legado (D-04, D-06): ajustar no momento do deploy.
 
 - [ ] **T-15 · CI.** Reativar `.github/workflows/backend.yml` para `pull_request` em `backend/**`, ajustado ao novo layout:
   `gofmt`, `go vet`, `go test ./...`, `go test ./archtest/...` e integração com serviço `mongo:7`.

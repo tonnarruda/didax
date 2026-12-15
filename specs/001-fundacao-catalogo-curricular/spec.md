@@ -248,9 +248,12 @@ Interface em `services/curriculum/api`, com DTOs próprios. Usa as mesmas regras
 | `MONGO_URI` | — | Obrigatória; sem ela o boot falha |
 | `MONGO_DB` | `didax` | Local: banco `didax` num Mongo novo (volume recriado em 2026-12-15). Produção: ver D-04. |
 | `MONGO_INDEX_TIMEOUT` | `60s` | BR-15 |
+| `MONGO_LOCAL_PORT` | `27028` | Trava de banco local: com `ENV=local`, `MONGO_URI` só pode apontar para `localhost`/`127.0.0.1`/`::1` nesta porta (sem `mongodb+srv://`). Evita gravar no Mongo da Educbank (27017) ou no Atlas por engano. |
 | `AUTH_MODE` | `dev` | Só `dev` nesta spec (BR-10) |
 | `SEED_CURRICULUM` | `true` | BR-19 |
 | `LOG_LEVEL` | `info` | `slog` em JSON |
+
+A API lê também o arquivo `-env-file` (padrão `.env` no diretório de execução) para as variáveis ausentes ou vazias no ambiente: **o ambiente vence o arquivo**. O conteúdo nunca é impresso; linha mal formada é erro citando só o número da linha.
 
 ---
 
