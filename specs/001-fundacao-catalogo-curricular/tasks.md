@@ -40,11 +40,15 @@ Ordem: T-00 → T-01 → (T-02, T-04, T-05, T-06 em paralelo) → T-03 → T-07.
 
 ## Fase 2 — Infraestrutura transversal
 
-- [ ] **T-04 · `shared/errs` e `shared/httpx`.** `Kind`, construtores (`errs.Invalid(field, reason)`, `errs.NotFound(...)` …),
+- [x] **T-04 · `shared/errs` e `shared/httpx`.** `Kind`, construtores (`errs.Invalid(field, reason)`, `errs.NotFound(...)` …),
   acumulador de erros de campo, `httpx.WriteError` com o envelope e a tabela da §4.1, `httpx.DecodeJSON`
   (JSON mal formado → `BadRequest`; campos desconhecidos → `Invalid`).
   - **Refs:** RF-SH-01, BR-01, BR-03
   - **Verificação:** `go test ./shared/errs/... ./shared/httpx/...` com um caso por linha da tabela §4.1
+  - **Resultado (2026-12-15):** `go test -race` verde; cobertura `errs` 100%, `httpx` 98,4% (o trecho não coberto é o log
+    de falha ao escrever no socket). Prova de que os testes pegam erro: trocar 409 por 400 na tabela faz
+    `TestWriteErrorTable/Conflict` falhar. Decisões: corpo limitado a 1 MiB (acima → 400); erro sem `Kind` vira 500
+    (valor zero de `Kind` é `Internal`); 4xx usa a `Message` do `*Error`, nunca o texto da causa.
 
 - [ ] **T-05 · `shared/mongox`.** `Connect(ctx, uri, db)`, `Translate(err)`, helper `EnsureIndexes(ctx, coll, []IndexModel)`
   com prazo, `Ping` para healthz.
