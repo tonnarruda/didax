@@ -252,10 +252,30 @@ Nenhum. D-29..D-33 aceitas em 2026-12-15.
     FR-70 vale para gerar e adaptar, e a chave fica ligada ao plano enquanto ele existir (o índice único não tem
     validade; repetir depois de 24 h devolve o mesmo plano em vez de gerar de novo).
 
-- [ ] **T-11 · Ações, adaptações e plano gravado.** FR-71..FR-76 com gerador falso: tentativas e um débito só,
+- [x] **T-11 · Ações, adaptações e plano gravado.** FR-71..FR-76 com gerador falso: tentativas e um débito só,
   versão concorrente, adaptação única, plano à mão, listagem, leitura, edição, exclusão.
   - **Refs:** FR-71..FR-76, BR-52, BR-53, AC-73..AC-76
   - **Verificação:** integração cobrindo os AC citados
+  - **Resultado (2026-12-15):** `internal/app` com 92,6% de cobertura, `-race`; suíte completa (40 pacotes),
+    `make lint` e IDE verdes. Ação sobre o plano: plano visível (senão 404) → autor (403 `MsgOnlyAuthor`) →
+    `expectedVersion` (409 antes de cobrar e de chamar a IA) → ação e seção (422) → limite de uso → acesso atual à
+    disciplina → assinatura → catálogo → IA ligada → reserva → até 3 tentativas enquanto a saída for recusada (502),
+    sem repetir quando a IA está fora (503) → plano com `version + 1` gravado pela versão → débito → retirada. AC-73:
+    `simplify` em `stages` troca só as etapas (objetivos e observações que a IA mexeu voltam), `version` 2, custo 1;
+    versão velha → 409 sem cobrar. AC-74: 3 recusas → 502, 3 chamadas em `ai_calls`, reserva devolvida, sem débito;
+    recusa na 1ª e aceite na 2ª → um débito só. Edição em outra aba durante a ação → 409 e a reserva volta. FR-72:
+    anual recusa inserção (422) e usa o prompt `plano-anual-revisar`. AC-75: TEA cria plano novo "… (TEA)" com
+    `sourcePlanId`, custo `ADAPT`; a 2ª vez devolve o mesmo sem ir ao billing nem à IA; a mesma adaptação em
+    andamento → 409 (outra adaptação passa); adaptação de adaptação, de anual ou com ação que não é adaptação → 422;
+    corrida em que outra execução grava antes devolve a dela sem cobrar. FR-74: plano à mão com os padrões (título,
+    50 min, anual sem duração), sem billing mesmo com a assinatura bloqueada, código BNCC de fora → 422. AC-76:
+    professor lista só os próprios, coordenador todos, com o nome do autor numa ida só ao identity (página vazia não
+    vai); outro professor por ID → 404. FR-76: edição do autor com versão, código de fora → 422, coordenador → 403;
+    exclusão pelo autor ou pelo admin, o débito fica. NF-13 da ação também comparada pelo mapa inteiro. Mutações pegas
+    (32); sobreviventes da 1ª rodada que viraram teste: transformação sem a regra do autor (o 403 vinha do acesso à
+    disciplina, motivo errado), limite de uso e IA desligada nas ações, prefixo da adaptação em andamento, erro do
+    `UpdatePlan` na edição, lista de adaptações sem o filtro do plano de origem. Também corrigido o gerador falso, que
+    escolhia a resposta pelo total de mensagens (a geração de preparo contava) e travava o teste de concorrência.
 
 ## Fase 5 — HTTP, composição e mock
 

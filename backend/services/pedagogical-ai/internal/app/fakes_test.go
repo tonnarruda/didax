@@ -113,6 +113,8 @@ type fakeGen struct {
 	generate  func(ctx context.Context, kind domain.Kind, progress llm.Progress) (domain.Generated, error)
 	clarify   func() ([]domain.ClarifyQuestion, error)
 	transform []func(m prompts.Message) (domain.Transformed, error)
+	// transforms conta só as chamadas de Transform: escolhe a resposta da vez.
+	transforms int
 }
 
 var okCall = llm.Call{Model: "claude-sonnet-5", OK: true, InputTokens: 1000, OutputTokens: 500, CostMicroUSD: 7000, Priced: true, Duration: time.Second}
@@ -121,12 +123,11 @@ func failedCall(kind string) llm.Call {
 	return llm.Call{Model: "claude-sonnet-5", ErrorKind: kind, InputTokens: 1000, CostMicroUSD: 2000, Priced: true}
 }
 
-func (f *fakeGen) record(m prompts.Message) int {
+func (f *fakeGen) record(m prompts.Message) {
 	f.calls.inc("model")
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.messages = append(f.messages, m)
-	return len(f.messages)
 }
 
 func (f *fakeGen) last() prompts.Message {
@@ -162,9 +163,10 @@ func (f *fakeGen) Clarify(_ context.Context, m prompts.Message) ([]domain.Clarif
 }
 
 func (f *fakeGen) Transform(_ context.Context, m prompts.Message, _ domain.Kind) (domain.Transformed, llm.Call, error) {
-	n := f.record(m)
+	f.record(m)
 	f.mu.Lock()
-	fn := f.transform[min(n, len(f.transform))-1]
+	f.transforms++
+	fn := f.transform[min(f.transforms, len(f.transform))-1]
 	f.mu.Unlock()
 	out, err := fn(m)
 	return out, callFor(err), err
