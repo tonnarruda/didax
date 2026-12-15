@@ -1,0 +1,27 @@
+# MongoDB para desenvolvimento local do Didax (SPEC-001 §3.1).
+#
+#   make mongo-up      sobe e espera ficar saudável
+#   make mongo-down    para (o volume fica)
+#
+# Porta 27028 só em 127.0.0.1: a stack da Educbank ocupa 27017. Sem autenticação:
+# o Mongo não sai da máquina e os testes de integração usam URI simples.
+
+name: didax
+
+services:
+  mongo:
+    image: mongo:7
+    container_name: didax-mongo
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:27028:27017"
+    volumes:
+      - mongo-data:/data/db
+    healthcheck:
+      test: ["CMD", "mongosh", "--quiet", "--eval", "db.adminCommand('ping').ok"]
+      interval: 2s
+      timeout: 5s
+      retries: 30
+
+volumes:
+  mongo-data:
