@@ -148,12 +148,18 @@ func TestAppBaseURL(t *testing.T) {
 }
 
 // Configuração de produção completa e os três motivos do AC-35.
-func TestProductionAuth(t *testing.T) {
+// productionEnv é uma configuração de produção completa (SPEC-002 AC-35, SPEC-004 §4.4).
+func productionEnv(t *testing.T) map[string]string {
+	t.Helper()
 	_, p := edKey(t)
-	prod := map[string]string{
+	return map[string]string{
 		"ENV": "production", "AUTH_MODE": "jwt", "MONGO_URI": "mongodb+srv://u:p@cluster0.example.net",
-		"JWT_PRIVATE_KEY": p, "APP_BASE_URL": "https://didax-app.vercel.app",
+		"JWT_PRIVATE_KEY": p, "APP_BASE_URL": "https://didax-app.vercel.app", "ANTHROPIC_API_KEY": "sk-teste",
 	}
+}
+
+func TestProductionAuth(t *testing.T) {
+	prod := productionEnv(t)
 	if _, err := load(prod); err != nil {
 		t.Fatalf("produção válida: %v", err)
 	}

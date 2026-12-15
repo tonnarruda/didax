@@ -44,7 +44,35 @@ type Config struct {
 	AuthMode          string
 	SeedCurriculum    bool
 	Auth              Auth
+	AI                AI
 }
+
+// AI é a configuração da IA pedagógica (SPEC-004 §4.4). Os valores são os padrões
+// das ações sem modelo, esforço ou limite próprios (§4.5).
+type AI struct {
+	// APIKey vazia fora de produção sobe a API com a IA desligada (ações → 503).
+	// Nunca aparece em mensagem de erro nem em log.
+	APIKey    string
+	Model     string
+	Effort    string
+	MaxTokens int
+	Timeout   time.Duration
+}
+
+// Enabled diz se há chave para chamar a IA.
+func (a AI) Enabled() bool { return a.APIKey != "" }
+
+// String mascara a chave: a configuração impressa (log, %+v, erro de teste) nunca a mostra.
+func (a AI) String() string {
+	key := ""
+	if a.APIKey != "" {
+		key = "***"
+	}
+	return fmt.Sprintf("{APIKey:%s Model:%s Effort:%s MaxTokens:%d Timeout:%s}", key, a.Model, a.Effort, a.MaxTokens, a.Timeout)
+}
+
+// Esforços aceitos por AI_EFFORT.
+var aiEfforts = map[string]bool{"low": true, "medium": true, "high": true, "xhigh": true, "max": true}
 
 // Auth é a configuração da autenticação por token (SPEC-002 §4.3).
 type Auth struct {
@@ -160,6 +188,8 @@ func Load(getenv func(string) string) (Config, error) {
 		add("%s", problem)
 	}
 
+	loadAI(&cfg, add, get)
+
 	seed, err := strconv.ParseBool(get("SEED_CURRICULUM", "true"))
 	if err != nil {
 		add("SEED_CURRICULUM=%q inválido (true ou false)", getenv("SEED_CURRICULUM"))
@@ -210,6 +240,27 @@ func durationIn(add func(string, ...any), get func(string, string) string, key, 
 		return 0
 	}
 	return d
+}
+
+// loadAI lê a configuração da IA (SPEC-004 §4.4). A chave vem de ANTHROPIC_API_KEY ou,
+// como na main, de CLAUDE_API_KEY; é obrigatória com ENV=production.
+func loadAI(cfg *Config, add func(string, ...any), get func(string, string) string) {
+	cfg.AI.APIKey = get("ANTHROPIC_API_KEY", get("CLAUDE_API_KEY", ""))
+	if cfg.Env == EnvProduction && cfg.AI.APIKey == "" {
+		add("ANTHROPIC_API_KEY é obrigatória com ENV=production (IA pedagógica)")
+	}
+	cfg.AI.Model = get("AI_MODEL", "claude-sonnet-5")
+	cfg.AI.Effort = get("AI_EFFORT", "medium")
+	if !aiEfforts[cfg.AI.Effort] {
+		add("AI_EFFORT=%q inválido (low, medium, high, xhigh ou max)", cfg.AI.Effort)
+	}
+	raw := get("AI_MAX_TOKENS", "8192")
+	tokens, err := strconv.Atoi(raw)
+	if err != nil || tokens < 1024 || tokens > 32000 {
+		add("AI_MAX_TOKENS=%q inválido (1024 a 32000)", raw)
+	}
+	cfg.AI.MaxTokens = tokens
+	cfg.AI.Timeout = durationIn(add, get, "AI_TIMEOUT", "120s", 10*time.Second, 10*time.Minute)
 }
 
 // loadPrivateKey lê a chave Ed25519 do PEM em JWT_PRIVATE_KEY ou do arquivo em

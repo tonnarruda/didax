@@ -270,7 +270,7 @@ func TestAC35ProductionAuthConfig(t *testing.T) {
 	key := edPEM(t)
 	base := map[string]string{
 		"ENV": "production", "AUTH_MODE": "jwt", "MONGO_URI": "mongodb+srv://u:p@cluster0.example.net",
-		"JWT_PRIVATE_KEY": key, "APP_BASE_URL": "https://didax-app.vercel.app",
+		"JWT_PRIVATE_KEY": key, "APP_BASE_URL": "https://didax-app.vercel.app", "ANTHROPIC_API_KEY": "sk-teste",
 	}
 	cases := []struct {
 		name string
@@ -280,6 +280,7 @@ func TestAC35ProductionAuthConfig(t *testing.T) {
 		{"sem chave", func(e map[string]string) { delete(e, "JWT_PRIVATE_KEY") }, "JWT_PRIVATE_KEY"},
 		{"chave inválida", func(e map[string]string) { e["JWT_PRIVATE_KEY"] = "nao-e-pem" }, "JWT_PRIVATE_KEY"},
 		{"sem APP_BASE_URL", func(e map[string]string) { delete(e, "APP_BASE_URL") }, "APP_BASE_URL"},
+		{"sem chave da Anthropic (SPEC-004)", func(e map[string]string) { delete(e, "ANTHROPIC_API_KEY") }, "ANTHROPIC_API_KEY"},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {

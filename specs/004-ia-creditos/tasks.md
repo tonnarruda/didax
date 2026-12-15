@@ -18,11 +18,22 @@ Nenhum. D-29..D-33 aceitas em 2026-12-15.
 
 ## Fase 1 — Base
 
-- [ ] **T-01 · Esqueleto e configuração.** `services/pedagogical-ai` (`api`, `internal/…`, `module.go`) no `archtest`
+- [x] **T-01 · Esqueleto e configuração.** `services/pedagogical-ai` (`api`, `internal/…`, `module.go`) no `archtest`
   (prefixo `ai_` já reservado); variáveis da §4.4 no `config` com validação (chave obrigatória em produção; faixas de
-  `AI_EFFORT`, `AI_MAX_TOKENS`, `AI_TIMEOUT`); SDK da Anthropic no `go.mod`.
+  `AI_EFFORT`, `AI_MAX_TOKENS`, `AI_TIMEOUT`). ~~SDK da Anthropic no `go.mod`~~ (movido para a T-07).
   - **Refs:** AR-11, AR-12, §4.4
   - **Verificação:** `go test ./config/... ./archtest/...`; produção sem chave sai com código 2
+  - **Resultado (2026-12-15):** `config.AI` (`APIKey`, `Model`, `Effort`, `MaxTokens`, `Timeout`) com os padrões da
+    `main` (`claude-sonnet-5`, `medium`, 8.192, 120 s) e as faixas da §4.4; chave por `ANTHROPIC_API_KEY` ou, como na
+    `main`, `CLAUDE_API_KEY`; obrigatória com `ENV=production` (o processo sai com código 2 antes de conectar ao banco;
+    caso novo no teste do AC-35 do `cmd/api`). `AI.String()` mascara a chave: a configuração impressa com `%v`/`%+v`
+    mostra `APIKey:***` (achado durante a task: o `TestDefaults` imprime a configuração inteira quando falha).
+    `services/pedagogical-ai` com `api` (só documentação: nenhum serviço consome o pacote nesta spec) e `module.go`
+    (monta no gateway sem rotas; `AIEnabled`); o `archtest` já cobre o serviço (conferido com uma collection `sch_`
+    plantada no módulo: a AR-05 acusou). `.env.example` com as variáveis, sem valor de chave. O SDK foi para a T-07:
+    o Go tira do `go.mod` dependência que nenhum código importa, e quem importa é o adaptador. Suíte completa,
+    `make lint` e IDE verdes. Mutações pegas (5): collection de outro serviço; produção sem chave aceita; chave
+    impressa; `CLAUDE_API_KEY` ignorada; esforço sem validação.
 
 - [ ] **T-02 · Cota negociada na SPEC-003.** `aiMonthlyCredits` no cadastro da escola, no `SchoolCreated`, na
   assinatura, no PATCH e no `SubscriptionUpdated`; contrato em `specs/contracts/events.md`.
@@ -59,7 +70,7 @@ Nenhum. D-29..D-33 aceitas em 2026-12-15.
 - [ ] **T-07 · Gerador (adaptador da Anthropic).** Porta `Generator` e adaptador em `internal/llm`: streaming com
   aviso de progresso por campo, saída estruturada estrita por ação, prazo, `refusal` e `max_tokens` como falha,
   tokens e custo pela tabela de preços (`priced`, `partial`), registro em `ai_calls` mesmo na falha.
-  - **Refs:** AR-11, AR-12, BR-47, BR-49, BR-51, D-32, D-34
+  - **Refs:** AR-11, AR-12, BR-47, BR-49, BR-51, D-32, D-34 (o SDK `anthropic-sdk-go/v2` entra no `go.mod` aqui)
   - **Verificação:** `go test ./services/pedagogical-ai/internal/llm/...` contra `httptest` que imita a API de
     Mensagens (SSE): sucesso, 5xx, prazo, recusa, `max_tokens`, JSON inválido, corte no meio
 

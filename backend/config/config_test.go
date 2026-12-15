@@ -50,6 +50,7 @@ func TestDefaults(t *testing.T) {
 			InviteTTL:       14 * 24 * time.Hour,
 			BcryptCost:      12,
 		},
+		AI: AI{Model: "claude-sonnet-5", Effort: "medium", MaxTokens: 8192, Timeout: 120 * time.Second},
 	}
 	if !reflect.DeepEqual(cfg, want) {
 		t.Fatalf("cfg = %+v\nquero %+v", cfg, want)
