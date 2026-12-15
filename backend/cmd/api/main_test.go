@@ -8,6 +8,7 @@ import (
 	"crypto/x509"
 	"encoding/json"
 	"encoding/pem"
+	"io"
 	"net"
 	"net/http"
 	"os"
@@ -152,7 +153,7 @@ func integrationEnv(t *testing.T) map[string]string {
 	t.Helper()
 	uri := mongotest.URI(t)
 	db := mongotest.Database(t)
-	return map[string]string{"ENV": "test", "MONGO_URI": uri, "MONGO_DB": db.Name(), "LOG_LEVEL": "warn"}
+	return map[string]string{"ENV": "test", "MONGO_URI": uri, "MONGO_DB": db.Name(), "LOG_LEVEL": "warn", "BCRYPT_COST": "10"}
 }
 
 // -seed-only: grava o catálogo e sai; a 2ª vez não insere nada.
@@ -299,12 +300,118 @@ func TestAC35ProductionAuthConfig(t *testing.T) {
 	}
 }
 
-// Até a T-11, AUTH_MODE=jwt válido recusa subir em vez de cair no autenticador por cabeçalhos.
-func TestJWTModeNotYetMounted(t *testing.T) {
-	env := map[string]string{"ENV": "local", "AUTH_MODE": "jwt", "JWT_PRIVATE_KEY": edPEM(t),
-		"MONGO_URI": "mongodb://didax:didax-dev@localhost:27028/?authSource=admin"}
+// --- SPEC-002 T-11 ----------------------------------------------------------------------
+
+const adminPw = "Senha-forte-do-admin-1"
+
+func adminArgs(t *testing.T, extra ...string) []string {
+	return append(append([]string{"-create-platform-admin", "-email", "ops@didax.com.br", "-name", "Ops Didax"}, noEnvFile(t)...), extra...)
+}
+
+// AC-33: o comando cria uma vez, depois só confirma; senha nunca na saída.
+func TestIntegrationAC33CreatePlatformAdmin(t *testing.T) {
+	env := integrationEnv(t)
+	env["LOG_LEVEL"] = "debug"
+
+	var noPw lockedBuffer
+	if code := run(context.Background(), adminArgs(t), envOf(env), &noPw, nil); code != exitConfig || !strings.Contains(noPw.String(), "PASSWORD_BACKOFFICE") {
+		t.Fatalf("sem a variável: %d %s", code, noPw.String())
+	}
+	env["PASSWORD_BACKOFFICE"] = "curta"
+	var weak lockedBuffer
+	if code := run(context.Background(), adminArgs(t), envOf(env), &weak, nil); code != exitConfig {
+		t.Fatalf("senha fraca: %d %s", code, weak.String())
+	}
+
+	env["PASSWORD_BACKOFFICE"] = adminPw
+	for i, want := range []string{"platform admin criado: usuário ops.didax", "platform admin atualizado: usuário ops.didax"} {
+		var out lockedBuffer
+		if code := run(context.Background(), adminArgs(t), envOf(env), &out, nil); code != exitOK || !strings.Contains(out.String(), want) {
+			t.Fatalf("execução %d: %d %s", i+1, code, out.String())
+		}
+		if strings.Contains(out.String(), adminPw) || strings.Contains(out.String(), "ops@didax.com.br") {
+			t.Fatalf("execução %d vazou senha ou e-mail completo: %s", i+1, out.String())
+		}
+	}
+	// Outra variável pelo -password-env.
+	env["OUTRA_SENHA"] = "Senha-da-outra-var-1"
+	var other lockedBuffer
+	if code := run(context.Background(), adminArgs(t, "-password-env", "OUTRA_SENHA", "-reset-password"), envOf(env), &other, nil); code != exitOK {
+		t.Fatalf("-password-env: %d %s", code, other.String())
+	}
+}
+
+// A API sobe em AUTH_MODE=jwt: login de verdade, Bearer no catálogo, X-Dev-* recusado.
+func TestIntegrationServeJWT(t *testing.T) {
+	env := integrationEnv(t)
+	env["PASSWORD_BACKOFFICE"] = adminPw
+	var setup lockedBuffer
+	if code := run(context.Background(), adminArgs(t), envOf(env), &setup, nil); code != exitOK {
+		t.Fatalf("criar admin: %s", setup.String())
+	}
+	env["AUTH_MODE"], env["JWT_PRIVATE_KEY"], env["PORT"] = "jwt", edPEM(t), strconv.Itoa(freePort(t))
+	env["LOG_LEVEL"] = "info" // o teste confere a linha de boot, que é info
+
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	addrCh, done := make(chan string, 1), make(chan int, 1)
 	var out lockedBuffer
-	if code := run(context.Background(), noEnvFile(t), envOf(env), &out, nil); code != exitConfig || !strings.Contains(out.String(), "SPEC-002 T-11") {
-		t.Fatalf("código %d: %s", code, out.String())
+	go func() { done <- run(ctx, noEnvFile(t), envOf(env), &out, func(a string) { addrCh <- a }) }()
+	var base string
+	select {
+	case a := <-addrCh:
+		base = "http://127.0.0.1:" + a[strings.LastIndex(a, ":")+1:]
+	case code := <-done:
+		t.Fatalf("API saiu: %d %s", code, out.String())
+	case <-time.After(60 * time.Second):
+		t.Fatal("API não subiu")
+	}
+
+	call := func(method, path, body string, headers map[string]string) (int, map[string]any) {
+		var r io.Reader
+		if body != "" {
+			r = strings.NewReader(body)
+		}
+		req, _ := http.NewRequest(method, base+path, r)
+		for k, v := range headers {
+			req.Header.Set(k, v)
+		}
+		res, err := http.DefaultClient.Do(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer res.Body.Close()
+		var m map[string]any
+		_ = json.NewDecoder(res.Body).Decode(&m)
+		return res.StatusCode, m
+	}
+	code, login := call("POST", "/api/v1/auth/login", `{"login":"ops.didax","password":"`+adminPw+`"}`, nil)
+	if code != 200 {
+		t.Fatalf("login: %d %v", code, login)
+	}
+	bearer := map[string]string{"Authorization": "Bearer " + login["token"].(string)}
+	if code, me := call("GET", "/api/v1/auth/me", "", bearer); code != 200 || me["user"].(map[string]any)["isPlatformAdmin"] != true {
+		t.Fatalf("me: %d %v", code, me)
+	}
+	if code, list := call("GET", "/api/v1/curriculum/grade-levels", "", bearer); code != 200 || len(list["items"].([]any)) != 17 {
+		t.Fatalf("catálogo com Bearer: %d", code)
+	}
+	if code, _ := call("GET", "/api/v1/curriculum/grade-levels", "", map[string]string{"X-Dev-User-Id": "u1"}); code != 401 {
+		t.Fatalf("X-Dev-* em modo jwt deveria ser recusado: %d", code)
+	}
+	if code, _ := call("GET", "/api/v1/schools/current/members", "", bearer); code != 422 {
+		t.Fatalf("rota da escola sem X-School-Id: %d", code)
+	}
+	// Com o verificador ligado, escola sem vínculo dá 403 (sem ele, daria 422).
+	school := map[string]string{"Authorization": bearer["Authorization"], "X-School-Id": "507f1f77bcf86cd799439011"}
+	if code, _ := call("GET", "/api/v1/schools/current/members", "", school); code != 403 {
+		t.Fatalf("escola sem vínculo em modo jwt: %d", code)
+	}
+	cancel()
+	if code := <-done; code != exitOK {
+		t.Fatalf("desligamento: %d", code)
+	}
+	if !strings.Contains(out.String(), `"auth_mode":"jwt"`) {
+		t.Fatalf("log de boot sem auth_mode: %s", out.String())
 	}
 }

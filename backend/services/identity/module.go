@@ -77,6 +77,12 @@ func (m *Module) Mount(r *gateway.Router) { m.http.Mount(r) }
 // EnsureIndexes cria os índices das collections id_* (BR-15).
 func (m *Module) EnsureIndexes(ctx context.Context) error { return m.repo.EnsureIndexes(ctx) }
 
+// EnsurePlatformAdmin cria o platform admin ou liga a flag (FR-28, comando
+// -create-platform-admin). Devolve se criou e o nome de usuário.
+func (m *Module) EnsurePlatformAdmin(ctx context.Context, email, name, password string, resetPassword bool) (bool, string, error) {
+	return m.svc.EnsurePlatformAdmin(ctx, app.PlatformAdminInput{Email: email, Name: name, Password: password, ResetPassword: resetPassword})
+}
+
 // Client devolve o IdentityClient para outros serviços (RF-ID-05).
 func (m *Module) Client() api.IdentityClient { return m.client }
 

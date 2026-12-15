@@ -11,7 +11,7 @@ JWT_KEY_FILE ?= ../data/jwt-ed25519.pem
 
 .DEFAULT_GOAL := help
 
-.PHONY: help build run test test-integration lint mongo-up mongo-down jwt-key
+.PHONY: help build run run-jwt test test-integration lint mongo-up mongo-down jwt-key
 
 help: ## Lista os alvos
 	@grep -hE '^[a-z-]+:.*?## ' $(MAKEFILE_LIST) \
@@ -22,6 +22,9 @@ build: ## Compila a API em bin/api
 
 run: mongo-up jwt-key ## Sobe a API contra o Mongo local
 	ENV=local AUTH_MODE=dev MONGO_URI=$(MONGO_TEST_URI) JWT_PRIVATE_KEY_FILE=$(JWT_KEY_FILE) $(GO) run ./cmd/api
+
+run-jwt: mongo-up jwt-key ## Sobe a API com autenticação por token (como em produção)
+	ENV=local AUTH_MODE=jwt MONGO_URI=$(MONGO_TEST_URI) JWT_PRIVATE_KEY_FILE=$(JWT_KEY_FILE) $(GO) run ./cmd/api
 
 jwt-key: ## Gera a chave Ed25519 local, se ainda não existir
 	@test -f $(JWT_KEY_FILE) || { mkdir -p $(dir $(JWT_KEY_FILE)) && openssl genpkey -algorithm Ed25519 -out $(JWT_KEY_FILE) && chmod 600 $(JWT_KEY_FILE) && echo "chave gerada em $(JWT_KEY_FILE)"; }

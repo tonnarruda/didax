@@ -1,8 +1,11 @@
-// Comando api sobe a API do Didax (SPEC-001 T-14): configuração → conexão Mongo →
-// módulos → índices → seed → gateway → servidor HTTP com desligamento gracioso.
+// Comando api sobe a API do Didax (SPEC-001 T-14, SPEC-002 T-11): configuração →
+// conexão Mongo → módulos → índices → seed → gateway → servidor HTTP com
+// desligamento gracioso.
 //
 //	go run ./cmd/api              sobe a API
 //	go run ./cmd/api -seed-only   roda o seed do catálogo e sai
+//	go run ./cmd/api -create-platform-admin -email E -name N
+//	                              cria o platform admin (senha em PASSWORD_BACKOFFICE) e sai
 package main
 
 import (
@@ -23,6 +26,8 @@ import (
 	"github.com/tonnarruda/didax/backend/config"
 	"github.com/tonnarruda/didax/backend/gateway"
 	"github.com/tonnarruda/didax/backend/services/curriculum"
+	"github.com/tonnarruda/didax/backend/services/identity"
+	"github.com/tonnarruda/didax/backend/shared/errs"
 	"github.com/tonnarruda/didax/backend/shared/mongox"
 	"github.com/tonnarruda/didax/backend/shared/sys"
 )
@@ -54,6 +59,11 @@ func run(ctx context.Context, args []string, getenv func(string) string, stderr 
 	fs.SetOutput(stderr)
 	seedOnly := fs.Bool("seed-only", false, "roda o seed do catálogo curricular e sai")
 	envFile := fs.String("env-file", ".env", "arquivo KEY=VALUE lido para variáveis ausentes do ambiente")
+	createAdmin := fs.Bool("create-platform-admin", false, "cria o platform admin (ou liga a flag) e sai")
+	adminEmail := fs.String("email", "", "e-mail do platform admin (com -create-platform-admin)")
+	adminName := fs.String("name", "", "nome do platform admin (com -create-platform-admin)")
+	passwordEnv := fs.String("password-env", "PASSWORD_BACKOFFICE", "variável de ambiente com a senha do platform admin")
+	resetPassword := fs.Bool("reset-password", false, "troca a senha de um platform admin que já existe")
 	if err := fs.Parse(args); err != nil {
 		return exitConfig
 	}
@@ -72,16 +82,14 @@ func run(ctx context.Context, args []string, getenv func(string) string, stderr 
 	logger := slog.New(slog.NewJSONHandler(stderr, &slog.HandlerOptions{Level: cfg.LogLevel}))
 	slog.SetDefault(logger)
 
-	if cfg.AuthMode != config.AuthModeDev {
-		// A autenticação por token é montada na SPEC-002 T-11; até lá, recusar é
-		// mais seguro que cair no autenticador por cabeçalhos.
-		fmt.Fprintf(stderr, "AUTH_MODE=%s ainda não está disponível nesta versão da API (SPEC-002 T-11)\n", cfg.AuthMode)
-		return exitConfig
-	}
-	auth, err := gateway.NewDevHeaderAuthenticator(cfg.Env)
-	if err != nil {
-		fmt.Fprintln(stderr, err)
-		return exitConfig
+	// FR-28: a senha vem só do ambiente, nunca de argumento (histórico do shell, ps).
+	var adminPassword string
+	if *createAdmin {
+		adminPassword = getenv(*passwordEnv)
+		if adminPassword == "" || *adminEmail == "" || *adminName == "" {
+			fmt.Fprintf(stderr, "-create-platform-admin exige -email, -name e a senha na variável %s\n", *passwordEnv)
+			return exitConfig
+		}
 	}
 
 	connectCtx, cancel := context.WithTimeout(ctx, connectTimeout)
@@ -95,15 +103,59 @@ func run(ctx context.Context, args []string, getenv func(string) string, stderr 
 	defer func() { _ = client.Disconnect(context.Background()) }()
 
 	clock := sys.SystemClock{}
-	catalog := curriculum.New(client.Database(cfg.MongoDB), clock)
+	db := client.Database(cfg.MongoDB)
+	catalog := curriculum.New(db, clock)
+	people := identity.New(db, clock, identity.Config{
+		PrivateKey: cfg.Auth.PrivateKey, Issuer: cfg.Auth.Issuer, Audience: cfg.Auth.Audience,
+		AccessTTL: cfg.Auth.AccessTokenTTL, RefreshTTL: cfg.Auth.RefreshTokenTTL, InviteTTL: cfg.Auth.InviteTTL,
+		BcryptCost: cfg.Auth.BcryptCost, AppBaseURL: cfg.Auth.AppBaseURL, CookieSecure: cfg.Env == config.EnvProduction,
+	})
 
 	// BR-15: índices de todos os módulos, com prazo próprio.
 	indexCtx, cancel := context.WithTimeout(ctx, cfg.MongoIndexTimeout)
-	err = catalog.EnsureIndexes(indexCtx)
+	for _, ensure := range []func(context.Context) error{catalog.EnsureIndexes, people.EnsureIndexes} {
+		if err = ensure(indexCtx); err != nil {
+			break
+		}
+	}
 	cancel()
 	if err != nil {
 		logger.Error("falha ao criar índices", "err", err)
 		return exitRuntime
+	}
+
+	if *createAdmin {
+		created, username, err := people.EnsurePlatformAdmin(ctx, *adminEmail, *adminName, adminPassword, *resetPassword)
+		if err != nil {
+			fmt.Fprintf(stderr, "platform admin: %v\n", err)
+			if errs.Is(err, errs.Invalid) {
+				return exitConfig
+			}
+			return exitRuntime
+		}
+		verb := "atualizado"
+		if created {
+			verb = "criado"
+		}
+		fmt.Fprintf(stderr, "platform admin %s: usuário %s\n", verb, username)
+		return exitOK
+	}
+
+	// BR-10, BR-24, BR-26: no modo jwt, token do identity e escola conferida no vínculo;
+	// no modo dev, cabeçalhos X-Dev-* (só local/test).
+	gwCfg := gateway.Config{
+		Health:        func(ctx context.Context) error { return mongox.Ping(ctx, client, healthTimeout) },
+		HealthTimeout: healthTimeout,
+	}
+	if cfg.AuthMode == config.AuthModeJWT {
+		gwCfg.Auth, gwCfg.Memberships = people.Authenticator(), people.MembershipVerifier()
+	} else {
+		dev, err := gateway.NewDevHeaderAuthenticator(cfg.Env)
+		if err != nil {
+			fmt.Fprintln(stderr, err)
+			return exitConfig
+		}
+		gwCfg.Auth = dev
 	}
 
 	if *seedOnly || cfg.SeedCurriculum {
@@ -119,11 +171,7 @@ func run(ctx context.Context, args []string, getenv func(string) string, stderr 
 		}
 	}
 
-	gw := gateway.New(gateway.Config{
-		Auth:          auth,
-		Health:        func(ctx context.Context) error { return mongox.Ping(ctx, client, healthTimeout) },
-		HealthTimeout: healthTimeout,
-	}, catalog)
+	gw := gateway.New(gwCfg, catalog, people)
 
 	ln, err := net.Listen("tcp", ":"+strconv.Itoa(cfg.Port))
 	if err != nil {
@@ -141,7 +189,8 @@ func run(ctx context.Context, args []string, getenv func(string) string, stderr 
 
 	served := make(chan error, 1)
 	go func() { served <- srv.Serve(ln) }()
-	logger.Info("API no ar", "addr", ln.Addr().String(), "env", cfg.Env, "mongo_db", cfg.MongoDB, "rotas", len(gw.Routes()))
+	logger.Info("API no ar", "addr", ln.Addr().String(), "env", cfg.Env, "auth_mode", cfg.AuthMode,
+		"mongo_db", cfg.MongoDB, "rotas", len(gw.Routes()), "rotas_publicas", len(gw.PublicRoutes()))
 	if ready != nil {
 		ready(ln.Addr().String())
 	}

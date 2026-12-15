@@ -192,11 +192,26 @@ Nenhum. D-09..D-16 aceitas e perguntas da §11 respondidas em 2026-12-15.
 
 ## Fase 5 — Composição e fechamento
 
-- [ ] **T-11 · `cmd/api`.** Monta o identity e passa `Authenticator`/`MembershipVerifier` ao gateway; `AUTH_MODE=jwt`;
+- [x] **T-11 · `cmd/api`.** Monta o identity e passa `Authenticator`/`MembershipVerifier` ao gateway; `AUTH_MODE=jwt`;
   flag `-create-platform-admin` (FR-28).
   - **Refs:** FR-28, AC-33, AC-35, NF-05
   - **Verificação:** integração; manual com `make run` em `AUTH_MODE=jwt`: criar platform admin, fazer login, chamar
     `/auth/me`, renovar pelo cookie, sair; medir NF-05 (300 logins)
+  - **Resultado (2026-12-15):** `go test -race` verde (`cmd/api` 73,3% com Mongo); suíte completa e `make lint` verdes.
+    O `cmd/api` monta o identity com a `identity.Config` traduzida de `config.Auth` (cookie `Secure` em produção), cria os
+    índices dos dois módulos e escolhe a autenticação: `jwt` → `BearerAuthenticator` + verificador de escola; `dev` →
+    cabeçalhos `X-Dev-*`. **A trava provisória da T-02 saiu.** `-create-platform-admin` (`-email`, `-name`, `-password-env`,
+    `-reset-password`): senha só pelo ambiente; sem a variável ou com senha fraca → código 2 e nada criado. `make run-jwt`
+    novo. Testes: AC-33 (cria, depois só confirma; sem senha nem e-mail completo na saída), API em modo `jwt` com login
+    real (Bearer no catálogo, `X-Dev-*` recusado, escola sem vínculo → 403) e `EnsurePlatformAdmin` (senha só muda com
+    reset; usuário comum vira admin sem perder a senha). Mutações pegas: jwt sem verificador de escola; jwt caindo no
+    autenticador por cabeçalhos; senha trocada sem `-reset-password`; admin criado sem senha no ambiente.
+    **Verificação manual** (Mongo local, banco `didax`): `ops.didax` criado com `PASSWORD_BACKOFFICE` (lida do `.env` da
+    raiz sem ser impressa); `make run-jwt` → 25 rotas, 6 públicas; login 200 com cookie `HttpOnly; SameSite=Lax;
+    Path=/api/v1/auth; Max-Age=604799` e `expiresIn` 900; `me` e catálogo (17) com Bearer; `X-Dev-User-Id` → 401; refresh
+    200; logout 204; refresh depois 401; log sem a senha, o token ou o e-mail; hash `$2a$12$`. **NF-05:** 300 logins com
+    bcrypt 12, todos 200, p50 190 ms, **p95 202 ms** (limite 500 ms). **Lacuna encontrada:** cada login cria uma sessão e
+    não há limite por usuário (o teste deixou 302); expiram em 7 dias pelo TTL, mas quem tem a senha pode criar milhares.
 
 - [ ] **T-12 · Rastreabilidade.** `traceability.md` com todo ID da spec; correções de spec ao fim deste arquivo.
   - **Refs:** todos
