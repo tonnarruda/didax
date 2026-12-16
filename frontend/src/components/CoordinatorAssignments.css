@@ -58,3 +58,10 @@
   font-weight: var(--w-semibold);
   color: var(--text-strong);
 }
+
+.coord-assign__title {
+  margin: 0;
+  font-size: 13px;
+  font-weight: var(--w-semibold);
+  color: var(--text-strong);
+}

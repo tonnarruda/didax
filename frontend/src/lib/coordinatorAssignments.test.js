@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 
-import { groupByGrade, groupState, scopeChange, splitByClass, toggleGroup, withClass } from './coordinatorAssignments.js'
+import { blocksRemoval, groupByGrade, groupState, reachLabel, splitByClass, toggleGroup, withClass } from './coordinatorAssignments.js'
 
 const classes = [
   { id: 'b', name: '6º B', grade: '6º ano' },
@@ -44,9 +44,16 @@ test('põe e tira a turma sem mexer nas outras nem duplicar', () => {
   assert.deepEqual(withClass(celia, 'a', false), ['b'])
 })
 
-test('avisa quando a mudança recorta ou devolve a escola inteira', () => {
-  assert.equal(scopeChange({ class_ids: [] }, 'a', true), 'narrows')
-  assert.equal(scopeChange({ class_ids: ['a'] }, 'a', false), 'widens')
-  assert.equal(scopeChange({ class_ids: ['a', 'b'] }, 'a', false), 'same')
-  assert.equal(scopeChange({ class_ids: ['b'] }, 'a', true), 'same')
+test('só recusa tirar a última turma de quem vê só as turmas dele', () => {
+  assert.equal(blocksRemoval({ reach: 'classes', class_ids: ['a'] }, 'a'), true)
+  assert.equal(blocksRemoval({ reach: 'classes', class_ids: ['a', 'b'] }, 'a'), false)
+  // Quem vê a escola inteira pode ficar sem turma: não perde nada.
+  assert.equal(blocksRemoval({ reach: 'school', class_ids: ['a'] }, 'a'), false)
+})
+
+test('descreve o que o coordenador vê, a partir da turma', () => {
+  assert.equal(reachLabel({ reach: 'school', class_ids: ['a', 'b'] }), 'Vê a escola inteira')
+  assert.equal(reachLabel({ reach: 'classes', class_ids: ['a'] }), 'Vê só esta turma')
+  assert.equal(reachLabel({ reach: 'classes', class_ids: ['a', 'b'] }), 'Vê esta e mais 1 turma')
+  assert.equal(reachLabel({ reach: 'classes', class_ids: ['a', 'b', 'c'] }), 'Vê esta e mais 2 turmas')
 })

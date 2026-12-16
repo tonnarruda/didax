@@ -107,8 +107,8 @@ func TestProfessorCannotOrganizeClass(t *testing.T) {
 	}
 }
 
-// T-02: coordenação sem recorte cria e não entra como coordenadora (D2); com
-// recorte, entra, e fora do recorte recebe 404.
+// T-02: a coordenação que cria passa a coordenar a turma, vendo a escola
+// inteira ou não (D7, que substitui D2); com recorte, fora dele recebe 404.
 func TestCoordinatorOrganizesInScope(t *testing.T) {
 	svc, _ := newSvc(t)
 	ctx := context.Background()
@@ -116,8 +116,8 @@ func TestCoordinatorOrganizesInScope(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(free.Coordinators) != 0 {
-		t.Fatalf("coordenação sem recorte não entra na turma: %v", free.Coordinators)
+	if len(free.Coordinators) != 1 || free.Coordinators[0] != coord.UserID {
+		t.Fatalf("coordenação que vê a escola também coordena a turma criada: %v", free.Coordinators)
 	}
 	scoped := coord
 	scoped.Scope = &lessonplan.ViewScope{Classes: map[string]bool{"cls_outra": true}, Teachers: map[string]bool{}}

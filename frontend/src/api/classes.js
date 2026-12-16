@@ -144,7 +144,12 @@ export function listSchoolCoordinators(signal) {
   return request('/school/coordinators', { signal })
 }
 
-/** Define as turmas de um coordenador, em lote (administração). */
-export function setCoordinatorClasses(coordinatorId, classIds) {
-  return request(`/school/coordinators/${encodeURIComponent(coordinatorId)}/classes`, { method: 'PUT', body: { class_ids: classIds } })
+/**
+ * Define as turmas de um coordenador, em lote (administração e direção), e o
+ * que ele vê: reach 'school' (a escola inteira) ou 'classes' (só as turmas
+ * dele). Sem reach, o alcance não muda (D7 da SPEC-025).
+ */
+export function setCoordinatorClasses(coordinatorId, classIds, reach) {
+  const body = reach ? { reach, class_ids: classIds } : { class_ids: classIds }
+  return request(`/school/coordinators/${encodeURIComponent(coordinatorId)}/classes`, { method: 'PUT', body })
 }

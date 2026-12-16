@@ -2,20 +2,17 @@ import { useState } from 'react'
 
 import { listSchoolCoordinators, setCoordinatorClasses } from '../api/classes.js'
 import { useAsync } from '../hooks/useAsync.js'
-import { scopeChange, splitByClass, withClass } from '../lib/coordinatorAssignments.js'
-import { useConfirm } from './Confirm.jsx'
+import { blocksRemoval, reachLabel, splitByClass, withClass } from '../lib/coordinatorAssignments.js'
 import { Banner, Spinner } from './ui.jsx'
 import './ClassTeachers.css'
 import './ClassCoordinators.css'
 
 /**
  * Quem coordena a turma (F1-01b), vista pela própria turma: é aqui que a
- * administração e a direção procuram. Coordenador sem turma atribuída vê a
- * escola inteira, então pôr a primeira turma recorta a visão dele e tirar a
- * última devolve a escola inteira: as duas pedem confirmação.
+ * administração e a direção procuram. Pôr ou tirar alguém não muda o que ele
+ * vê (D7 da SPEC-025): isso se escolhe em Turmas › Coordenação.
  */
 export default function ClassCoordinators({ klass }) {
-  const confirm = useConfirm()
   const coords = useAsync((signal) => listSchoolCoordinators(signal))
   const [pick, setPick] = useState('')
   const [busy, setBusy] = useState(false)
@@ -25,21 +22,12 @@ export default function ClassCoordinators({ klass }) {
   const { assigned, available } = splitByClass(list, klass.id)
 
   async function change(coordinator, on) {
-    const impact = scopeChange(coordinator, klass.id, on)
-    if (impact === 'narrows') {
-      const ok = await confirm({
-        title: `${coordinator.name} vai acompanhar só ${klass.name}`,
-        message: <>Hoje <strong>{coordinator.name}</strong> vê a escola inteira. Com esta turma, passa a ver só as turmas atribuídas e o conteúdo dos professores delas.</>,
-        confirmLabel: 'Adicionar mesmo assim',
+    if (!on && blocksRemoval(coordinator, klass.id)) {
+      setFeedback({
+        tone: 'error',
+        text: `${coordinator.name} vê só as turmas que coordena, e esta é a única. Para tirar, dê outra turma a ${coordinator.name} ou mude para "Toda a escola" em Turmas › Coordenação.`,
       })
-      if (!ok) return
-    } else if (impact === 'widens') {
-      const ok = await confirm({
-        title: `Tirar ${coordinator.name} de ${klass.name}?`,
-        message: <>Esta é a única turma de <strong>{coordinator.name}</strong>. Sem nenhuma turma, volta a ver a escola inteira.</>,
-        confirmLabel: 'Tirar da turma',
-      })
-      if (!ok) return
+      return
     }
     setBusy(true)
     setFeedback(null)
@@ -78,17 +66,13 @@ export default function ClassCoordinators({ klass }) {
       {!coords.loading && !coords.error && list.length > 0 && (
         <>
           {assigned.length === 0 ? (
-            <p className="class-teachers__empty">
-              Nenhum coordenador atribuído a esta turma. Coordenadores sem turma atribuída acompanham a escola inteira, inclusive esta.
-            </p>
+            <p className="class-teachers__empty">Nenhum coordenador responde por esta turma ainda.</p>
           ) : (
             <ul className="class-teachers__list">
               {assigned.map((c) => (
                 <li key={c.id} className="class-teachers__row class-coords__row">
                   <span className="class-teachers__subject">{c.name}</span>
-                  <span className="class-coords__scope">
-                    {c.class_ids.length === 1 ? 'Só esta turma' : `Esta e mais ${c.class_ids.length - 1} ${c.class_ids.length === 2 ? 'turma' : 'turmas'}`}
-                  </span>
+                  <span className="class-coords__scope">{reachLabel(c)}</span>
                   <button type="button" className="btn btn--ghost" disabled={busy} onClick={() => change(c, false)}>
                     Tirar
                   </button>
@@ -106,9 +90,7 @@ export default function ClassCoordinators({ klass }) {
                 onChange={(e) => setPick(e.target.value)}
               >
                 <option value="">Escolha o coordenador</option>
-                {available.map((c) => (
-                  <option key={c.id} value={c.id}>{c.name}{c.class_ids.length === 0 ? ' (hoje vê a escola inteira)' : ''}</option>
-                ))}
+                {available.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
               </select>
               <button type="submit" className="btn btn--primary" disabled={busy || !pick}>
                 {busy ? <Spinner /> : null} Adicionar

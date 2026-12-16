@@ -65,7 +65,7 @@ func newWorld(t *testing.T) *world {
 	if err := mem.InsertClass(ctx, c); err != nil {
 		t.Fatal(err)
 	}
-	// 8º A tem coordenador atribuído: usr_coord8 tem recorte (só a 8º A).
+	// 8º A tem coordenador atribuído: usr_coord8 vê só as turmas dele (D7), a 8º A.
 	c8, _ := classroom.New("cls_8a", tenant, "usr_ana", "8º A", "8º ano", "Ciências", now)
 	c8.Coordinators = []string{"usr_coord8"}
 	if err := mem.InsertClass(ctx, c8); err != nil {
@@ -75,7 +75,7 @@ func newWorld(t *testing.T) *world {
 		{ID: "usr_coord", Role: lessonplan.RoleCoordinator, TenantID: tenant, Email: "c1@x.br", Status: identity.StatusActive},
 		{ID: "usr_coord2", Role: lessonplan.RoleCoordinator, TenantID: tenant, Email: "c2@x.br", Status: identity.StatusActive},
 		{ID: "usr_off", Role: lessonplan.RoleCoordinator, TenantID: tenant, Email: "off@x.br", Status: identity.StatusDisabled},
-		{ID: "usr_coord8", Role: lessonplan.RoleCoordinator, TenantID: tenant, Email: "c8@x.br", Status: identity.StatusActive},
+		{ID: "usr_coord8", Role: lessonplan.RoleCoordinator, TenantID: tenant, Email: "c8@x.br", Status: identity.StatusActive, Reach: identity.ReachClasses},
 		{ID: "usr_ana", Role: lessonplan.RoleProfessor, TenantID: tenant, Email: "ana@x.br", Status: identity.StatusActive},
 	} {
 		u.CreatedAt = now

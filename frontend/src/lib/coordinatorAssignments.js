@@ -52,14 +52,17 @@ export function withClass(coordinator, classId, on) {
 }
 
 /**
- * O que muda no alcance do coordenador. Sem turma atribuída ele vê a escola
- * inteira (F1-01b), então a primeira turma recorta a visão e tirar a última
- * devolve a escola inteira: 'narrows' | 'widens' | 'same'.
+ * Tirar a turma deixaria o coordenador sem nada para ver: ele vê só as turmas
+ * dele (reach 'classes') e esta é a única. O servidor também recusa (D7).
  */
-export function scopeChange(coordinator, classId, on) {
-  const before = coordinator.class_ids.length
-  const after = withClass(coordinator, classId, on).length
-  if (before === 0 && after > 0) return 'narrows'
-  if (before > 0 && after === 0) return 'widens'
-  return 'same'
+export function blocksRemoval(coordinator, classId) {
+  return coordinator.reach === 'classes' && withClass(coordinator, classId, false).length === 0
+}
+
+/** O que o coordenador vê, numa frase curta, do ponto de vista da turma. */
+export function reachLabel(coordinator) {
+  if (coordinator.reach !== 'classes') return 'Vê a escola inteira'
+  const others = coordinator.class_ids.length - 1
+  if (others <= 0) return 'Vê só esta turma'
+  return `Vê esta e mais ${others} ${others === 1 ? 'turma' : 'turmas'}`
 }

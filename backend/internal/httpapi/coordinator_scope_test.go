@@ -14,8 +14,9 @@ import (
 	"github.com/tonnarruda/didax/backend/internal/pkg/sys"
 )
 
-// F1-01b: a coordenação com turmas atribuídas vê só as turmas dela e o
-// conteúdo dos professores delas; sem atribuição, a escola toda.
+// F1-01b e D7 (SPEC-025): o que a coordenação vê é uma escolha explícita.
+// Com "classes", vê só as turmas que coordena e o conteúdo dos professores
+// delas; com "school" (o padrão), a escola toda, tenha ou não turma atribuída.
 func TestCoordinatorScope(t *testing.T) {
 	a := newAPIWithDeps(t, nil, func(repo *memrepo.Repo, _ *sys.FixedClock, deps *httpapi.Deps) {
 		deps.Classes.WithDirectory(repo)
@@ -65,8 +66,31 @@ func TestCoordinatorScope(t *testing.T) {
 	}
 
 	// Atribuição em lote: só a administração; coordenador de verdade; turma que existe.
+	put := func(h map[string]string, who, reach string, classes ...string) int {
+		body := map[string]any{"class_ids": classes}
+		if reach != "" {
+			body["reach"] = reach
+		}
+		return a.doAs(http.MethodPut, "/v1/school/coordinators/"+who+"/classes", body, h).Code
+	}
 	set := func(h map[string]string, who string, classes ...string) int {
-		return a.doAs(http.MethodPut, "/v1/school/coordinators/"+who+"/classes", map[string]any{"class_ids": classes}, h).Code
+		return put(h, who, "classes", classes...)
+	}
+	// Coordenar uma turma não recorta a visão (D7): continua vendo a escola.
+	if code := put(admin, "usr_coord", "", a6.class); code != http.StatusOK {
+		t.Fatalf("coordenar a 6º A sem mudar o alcance = %d", code)
+	}
+	if got := titles("/v1/classes", coord, "name"); len(got) != 3 {
+		t.Fatalf("coordena a 6º A e vê a escola = %v, quer as 3", got)
+	}
+	if me := decode(t, a.doAs(http.MethodGet, "/v1/auth/me", nil, coord)); me["scoped"] == true {
+		t.Fatalf("auth/me com alcance escola = %v, sem scoped", me)
+	}
+	if code := put(admin, "usr_coord", "turmas", a6.class); code != http.StatusUnprocessableEntity {
+		t.Fatalf("alcance desconhecido = %d, quer 422", code)
+	}
+	if code := put(admin, "usr_coord", "classes"); code != http.StatusUnprocessableEntity {
+		t.Fatalf("só as turmas dele, sem nenhuma turma = %d, quer 422", code)
 	}
 	if code := set(coord, "usr_coord", a6.class); code != http.StatusForbidden {
 		t.Fatalf("coordenação se atribuindo = %d, quer 403", code)
@@ -81,7 +105,7 @@ func TestCoordinatorScope(t *testing.T) {
 		t.Fatalf("atribuir 6º A e 6º B = %d", code)
 	}
 	list := decode(t, a.doAs(http.MethodGet, "/v1/school/coordinators", nil, admin))["items"].([]any)
-	if len(list) != 1 || len(list[0].(map[string]any)["class_ids"].([]any)) != 2 {
+	if len(list) != 1 || len(list[0].(map[string]any)["class_ids"].([]any)) != 2 || list[0].(map[string]any)["reach"] != "classes" {
 		t.Fatalf("coordenadores e turmas = %v", list)
 	}
 	// A direção também atribui (10/12/2026): lista, tira o 6º B e devolve;
@@ -152,11 +176,15 @@ func TestCoordinatorScope(t *testing.T) {
 	if got := titles("/v1/classes", directorHeaders(), "name"); len(got) != 3 {
 		t.Fatalf("direção = %v, quer as 3", got)
 	}
-	// Tirar todas as turmas volta a ver a escola toda.
-	if code := set(admin, "usr_coord"); code != http.StatusOK {
-		t.Fatalf("tirar as turmas = %d", code)
+	// Tirar a última turma sem mudar o alcance é recusado: ele não veria
+	// nada. Voltar à escola inteira é uma escolha explícita.
+	if code := put(admin, "usr_coord", ""); code != http.StatusUnprocessableEntity {
+		t.Fatalf("tirar todas mantendo só as turmas dele = %d, quer 422", code)
+	}
+	if code := put(admin, "usr_coord", "school", a6.class); code != http.StatusOK {
+		t.Fatalf("voltar à escola inteira = %d", code)
 	}
 	if got := titles("/v1/classes", coord, "name"); len(got) != 3 {
-		t.Fatalf("sem turma atribuída de novo = %v, quer as 3", got)
+		t.Fatalf("de volta à escola inteira = %v, quer as 3", got)
 	}
 }
