@@ -105,7 +105,7 @@ export default function CorrectionWaitPage() {
       {status === 'awaiting_validation' && (
         <section className="cq-step-box" aria-label="Conferir a leitura da foto">
           <h2 className="lit-h3">Antes da correção, confira a leitura da foto</h2>
-          <p className="lit-muted">A IA leu esta letra com pouca confiança. Corrija só o que ela leu errado; os erros do aluno ficam como estão.</p>
+          <p className="lit-muted">{s.transcription_confidence != null && s.transcription_confidence < 0.85 ? 'A IA leu esta letra com pouca confiança. ' : ''}Compare a leitura da IA com a foto. Corrija só o que ela leu errado; os erros do aluno ficam como estão. A correção começa quando você confirmar.</p>
           <TranscriptionCheck submission={s} onDone={load} />
         </section>
       )}

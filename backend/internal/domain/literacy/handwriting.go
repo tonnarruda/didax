@@ -103,21 +103,18 @@ func (s *Submission) StartTranscription(now time.Time) error {
 	return nil
 }
 
-// ApplyTranscription grava a leitura. Abaixo do limiar, espera validação
-// (MS-14) e não cria versão; acima, cria a versão "transcription" e segue
-// para a correção.
+// ApplyTranscription grava a leitura e espera a validação do professor,
+// sempre: nenhuma correção começa sobre um texto que ninguém conferiu com a
+// foto. Antes, acima do limiar (MS-14) a correção seguia direto; a confiança
+// é a própria IA que informa (decisão do Ton, QA IA-PROFESSOR 2026-12-16). A
+// confiança fica gravada para a tela avisar quando a leitura é incerta.
 func (s *Submission) ApplyTranscription(text string, confidence float64, model, versionID string, now time.Time) (*Version, error) {
 	if s.Status != SubmissionProcessing {
 		return nil, lessonplan.Conflict("a produção não está esperando leitura")
 	}
 	s.Transcription, s.TranscriptionConfidence, s.TranscriptionModel = text, confidence, model
-	if strings.TrimSpace(text) == "" || confidence < TranscriptionThreshold {
-		s.MarkStatus(SubmissionAwaitingValidation, "", now)
-		return nil, nil
-	}
-	v := s.newVersion(versionID, text, SourceTranscription, now)
-	s.MarkStatus(SubmissionSubmitted, "", now)
-	return v, nil
+	s.MarkStatus(SubmissionAwaitingValidation, "", now)
+	return nil, nil
 }
 
 // ValidateTranscription confirma (e talvez corrige) a leitura (MS-20,

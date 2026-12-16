@@ -14,8 +14,10 @@ import (
 const chatHistoryLimit = 16
 
 const (
-	tucoCTALabel = "Conversar com o Tuco"
-	tucoCTAPath  = "/ia-didax"
+	// O chat do Tuco está escondido (decisão do Ton, 2026-12-16): a dica leva
+	// a criar um plano, não ao chat.
+	tucoCTALabel = "Criar plano de aula"
+	tucoCTAPath  = "/planos/novo"
 )
 
 // Service gerencia a conversa persistida e a dica diária.
@@ -130,14 +132,14 @@ func (s *Service) PostMessageWith(ctx context.Context, actor lessonplan.Actor, c
 	return thread, nil
 }
 
-// DailyTip devolve uma dica baseada nos próximos sete dias, com CTA único para o Tuco.
+// DailyTip devolve uma dica baseada nos próximos sete dias, com CTA para criar um plano.
 func (s *Service) DailyTip(ctx context.Context, actor lessonplan.Actor) (domainchat.Tip, error) {
 	if err := actor.Validate(); err != nil {
 		return domainchat.Tip{}, err
 	}
 	tip := domainchat.Tip{CTALabel: tucoCTALabel, CTAPath: tucoCTAPath}
 	if s.calendar == nil {
-		tip.Message = "Peça ao Tuco um plano de aula, a explicação de uma habilidade da BNCC ou uma prova."
+		tip.Message = "Monte o próximo plano de aula ou a próxima prova com a ajuda da IA."
 		return tip, nil
 	}
 	now := s.clock.Now()
@@ -146,10 +148,10 @@ func (s *Service) DailyTip(ctx context.Context, actor lessonplan.Actor) (domainc
 		return domainchat.Tip{}, err
 	}
 	if len(events) == 0 {
-		tip.Message = "Sua agenda dos próximos sete dias está livre. O Tuco pode montar o próximo plano ou a próxima prova."
+		tip.Message = "Sua agenda dos próximos sete dias está livre. Bom momento para montar o próximo plano ou a próxima prova."
 		return tip, nil
 	}
-	tip.Message = "Próximo compromisso: " + events[0].Title + ". O Tuco pode ajudar a preparar o material."
+	tip.Message = "Próximo compromisso: " + events[0].Title + ". Prepare o plano ou o material com a ajuda da IA."
 	return tip, nil
 }
 

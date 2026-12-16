@@ -39,7 +39,8 @@ type recordedRequest struct {
 		Name string `json:"name"`
 	} `json:"tool_choice"`
 	Tools []struct {
-		Name string `json:"name"`
+		Name        string `json:"name"`
+		Description string `json:"description"`
 	} `json:"tools"`
 	Messages []struct {
 		Role    string            `json:"role"`

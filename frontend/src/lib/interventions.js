@@ -168,13 +168,20 @@ export function resultCount(it) {
  * descobrir rolando a página:
  * - closed: concluída ou cancelada;
  * - activity: em andamento e sem atividade que meça o depois;
- * - waiting: tem atividade que pode medir o depois, ainda sem nota;
+ * - publish: as atividades que podem medir o depois ainda são rascunho
+ *   (a recuperação nasce assim): nenhum aluno recebeu, não há o que corrigir;
+ * - waiting: tem atividade publicada que pode medir o depois, ainda sem nota;
  * - result: já há resultado para avaliar e concluir.
+ *
+ * Antes não havia "publish": recuperação em rascunho já mostrava "aguardando a
+ * correção" (QA IA-PROFESSOR A-37).
  */
 export function nextStep(it) {
   if (!it || it.status !== 'active') return 'closed'
   if (resultCount(it) > 0) return 'result'
-  return (it.activities ?? []).some(measuresAfter) ? 'waiting' : 'activity'
+  const live = (it.activities ?? []).filter(measuresAfter)
+  if (live.length === 0) return 'activity'
+  return live.every((a) => a.status === 'draft') ? 'publish' : 'waiting'
 }
 
 /**

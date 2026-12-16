@@ -54,6 +54,8 @@ test('canAffordAI: saldo do professor e da escola contra o custo da correção',
   assert.equal(canAffordAI({ available: 516, my_remaining: 4, credits_per_action: per }, { needsReading: true }), false, 'foto: leitura + correção = 5')
   assert.equal(canAffordAI({ available: 3, credits_per_action: per }), false, 'escola sem saldo')
   assert.equal(canAffordAI({ blocked: true, available: 100 }), false)
+  assert.equal(canAffordAI({ mode: 'sombra', available: 0, my_remaining: 0, credits_per_action: per }), true, 'sombra não bloqueia (A-40)')
+  assert.equal(canAffordAI({ mode: 'ativo', available: 0, credits_per_action: per }), false, 'ativo sem saldo bloqueia')
 })
 
 test('correctionRows por aba: ENEM na Redação ENEM, o resto na Produção Textual', () => {

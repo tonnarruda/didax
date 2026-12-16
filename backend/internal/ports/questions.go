@@ -179,6 +179,22 @@ func (in QuestionGeneration) DifficultyMismatch(items []question.Input) string {
 	return strings.Join(problems, "; ")
 }
 
+// OutsideDifficulties são as posições das questões com dificuldade fora da
+// pedida (uma "hard" numa recuperação de fáceis e médias).
+func (in QuestionGeneration) OutsideDifficulties(items []question.Input) []int {
+	asked := map[question.Difficulty]bool{}
+	for _, d := range in.ResolvedDifficulties() {
+		asked[d] = true
+	}
+	var out []int
+	for i, item := range items {
+		if !asked[item.Difficulty] {
+			out = append(out, i)
+		}
+	}
+	return out
+}
+
 func validDifficulty(d question.Difficulty) bool {
 	return d == question.DifficultyEasy || d == question.DifficultyMedium || d == question.DifficultyHard
 }

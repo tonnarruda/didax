@@ -627,7 +627,7 @@ export default function PlanEditorPage() {
     setInstruction,
     askKey: ASK_ITEM.key,
     maxInstruction: MAX_INSTRUCTION,
-    chatHref: isAnnual ? null : href(`/ia-didax?plano=${encodeURIComponent(id)}`),
+    chatHref: null, // chat do Tuco escondido
     ChatLink: Link,
   }
   const stages = draft.content.stages ?? []

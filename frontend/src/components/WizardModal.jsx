@@ -789,7 +789,8 @@ export default function WizardModal() {
             // ainda gerava (QA IA-PROFESSOR A-06).
             <Banner tone="error" onClose={() => setError(null)} autoCloseMs={0}>
               {error.userMessage || error.message || 'Não foi possível gerar o plano.'}
-              {error.retryable && ' Você pode tentar novamente.'}
+              {/* Sem repetir: a mensagem de IA indisponível já diz "Tente novamente". */}
+              {error.retryable && !/tent(e|ar) novamente/i.test(error.userMessage || error.message || '') && ' Você pode tentar novamente.'}
             </Banner>
           )}
 
@@ -833,7 +834,8 @@ export default function WizardModal() {
           )}
 
           {step === 2 && (
-            <GenerateStep done={genDone} pct={progressPct} waiting={genActive} failed={genFailed} steps={genSteps} />
+            <GenerateStep done={genDone} pct={progressPct} waiting={genActive} failed={genFailed} steps={genSteps}
+              invalidTheme={error?.details?.some?.((d) => d?.field === 'theme' && d?.reason === 'not_a_topic')} />
           )}
         </div>
 
@@ -1559,15 +1561,18 @@ function RefineStep({ form, set, clarify, answers, setAnswer, chatInput, setChat
   )
 }
 
-function GenerateStep({ done, pct, waiting, failed = false, steps = GEN_STEPS }) {
+function GenerateStep({ done, pct, waiting, failed = false, steps = GEN_STEPS, invalidTheme = false }) {
   if (failed) {
     return (
       <div className="ac-gen" data-testid="wizard-gen-failed">
         <div className="ac-gen__main">
           <h3 className="ac-gen__title">Não foi possível gerar o plano</h3>
+          {/* Assunto que não é tema de aula (QA IA-PROFESSOR A-44): tentar de
+              novo daria o mesmo resultado; o caminho é corrigir o assunto. */}
           <p className="ac-gen__sub">
-            O Tuco não conseguiu montar um plano completo desta vez. Nenhum crédito foi descontado. Use
-            Tentar novamente ou volte ao refinamento para ajustar o pedido.
+            {invalidTheme
+              ? 'O assunto informado não é um tema de aula. Nenhum crédito foi descontado. Volte ao briefing e escreva o conteúdo que a aula vai trabalhar.'
+              : 'O Tuco não conseguiu montar um plano completo desta vez. Nenhum crédito foi descontado. Use Tentar novamente ou volte ao refinamento para ajustar o pedido.'}
           </p>
         </div>
         <aside className="ac-gen__tip">

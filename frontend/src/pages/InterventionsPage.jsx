@@ -40,6 +40,7 @@ const TABS = [
 
 const STEP_TEXT = {
   activity: { text: 'Falta uma atividade', tone: 'warning' },
+  publish: { text: 'Falta publicar a atividade', tone: 'warning' },
   waiting: { text: 'Aguardando a correção da atividade', tone: 'neutral' },
   result: { text: 'Já tem resultado para avaliar', tone: 'primary' },
 }

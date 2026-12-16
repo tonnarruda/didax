@@ -194,6 +194,29 @@ func SkillOptionsFor(cat SkillCatalog, theme, subject, grade string) []SkillOpti
 	return SkillOptionsForBriefing(cat, nil, theme, subject, grade)
 }
 
+// maxWritingSkillOptions cobre toda a Língua Portuguesa de uma série (o 7º
+// ano tem 108 habilidades): o corte de maxSkillOptions deixava de fora as de
+// produção de cartas.
+const maxWritingSkillOptions = 250
+
+// WritingSkillOptions é a lista de habilidades para uma proposta de produção
+// textual: as escolhidas pelo professor ou, sem escolha, toda a Língua
+// Portuguesa da série.
+func WritingSkillOptions(cat SkillCatalog, chosen []string, grade string) []SkillOption {
+	if len(chosen) > 0 {
+		return SkillOptionsForBriefing(cat, chosen, "", "", "")
+	}
+	search, ok := cat.(BNCCSearcher)
+	if !ok || strings.TrimSpace(grade) == "" {
+		return nil
+	}
+	var out []SkillOption
+	for _, s := range search.SearchSkills("", "", "Língua Portuguesa", grade, maxWritingSkillOptions) {
+		out = append(out, SkillOption{Code: s.Code, Description: s.Description})
+	}
+	return out
+}
+
 // SkillOptionsForBriefing é SkillOptionsFor respeitando a escolha do
 // professor: com códigos escolhidos no briefing, a lista é só deles, com a
 // descrição oficial (a prova fica presa a eles); sem escolha, o recorte.

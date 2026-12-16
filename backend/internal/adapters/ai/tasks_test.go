@@ -119,7 +119,8 @@ func TestCallSendsTaskSettingsAndToolChoice(t *testing.T) {
 				Effort string `json:"effort"`
 			} `json:"output_config"`
 			ToolChoice struct {
-				Type string `json:"type"`
+				Type                   string `json:"type"`
+				DisableParallelToolUse bool   `json:"disable_parallel_tool_use"`
 			} `json:"tool_choice"`
 		}
 		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -139,6 +140,10 @@ func TestCallSendsTaskSettingsAndToolChoice(t *testing.T) {
 		}
 		if body.ToolChoice.Type != tc.wantChoice {
 			t.Fatalf("%s: tool_choice = %q, want %q", tc.model, body.ToolChoice.Type, tc.wantChoice)
+		}
+		// A-42: no auto, uma chamada da ferramenta só (sem paralelo).
+		if tc.wantChoice == "auto" && !body.ToolChoice.DisableParallelToolUse {
+			t.Fatalf("%s: auto sem disable_parallel_tool_use", tc.model)
 		}
 	}
 }

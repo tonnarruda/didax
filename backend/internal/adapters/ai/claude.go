@@ -173,6 +173,9 @@ func (c *Claude) Generate(ctx context.Context, in lessonplan.WizardInput) (lesso
 			return lessonplan.Generated{}, err
 		}
 		gen, err := parseAnnual(raw)
+		if err == nil && invalidThemeTitle(gen.Title) {
+			return lessonplan.Generated{}, errInvalidTheme()
+		}
 		if err == nil {
 			// A estrutura do ano é a pedida, não a que o modelo escolher.
 			gen.Content.Annual.PeriodKind = in.PeriodKind
@@ -192,10 +195,31 @@ func (c *Claude) Generate(ctx context.Context, in lessonplan.WizardInput) (lesso
 	if err := json.Unmarshal(payload, &out); err != nil {
 		return lessonplan.Generated{}, lessonplan.AIInvalidOutput("resposta não é o esquema esperado", err)
 	}
+	if invalidThemeTitle(out.Title) {
+		return lessonplan.Generated{}, errInvalidTheme()
+	}
 	return lessonplan.Generated{
 		Title:   strings.TrimSpace(out.Title),
 		Content: out.toContent(),
 	}, nil
+}
+
+// invalidThemeMarker é o título que o prompt manda emitir quando o assunto não
+// é um tema de aula (uma instrução, um comando, texto sem conteúdo). Antes, a
+// IA gerava um plano oco, com "Pendente: informe o recorte" nos campos, e
+// cobrava 7 créditos (QA IA-PROFESSOR A-44, TC-27).
+const invalidThemeMarker = "TEMA_INVALIDO"
+
+func invalidThemeTitle(title string) bool {
+	return strings.EqualFold(strings.TrimSpace(title), invalidThemeMarker)
+}
+
+// errInvalidTheme é erro de validação, não de saída da IA: não tem nova
+// tentativa (o mesmo assunto daria o mesmo resultado) e a resposta de erro
+// devolve o crédito.
+func errInvalidTheme() error {
+	return lessonplan.Invalid("O assunto informado não é um tema de aula: escreva o conteúdo que a aula vai trabalhar (por exemplo, frações equivalentes)",
+		lessonplan.FieldError{Field: "theme", Reason: "not_a_topic"})
 }
 
 // Transform reescreve ou acrescenta conteúdo — FR-31, FR-32.
@@ -300,10 +324,13 @@ type turn struct {
 }
 
 // forcedChoice obriga a ferramenta name, ou deixa auto nos modelos que
-// rejeitam tool_choice forçado.
+// rejeitam tool_choice forçado. No auto, uma chamada só: o Sonnet 5.5
+// chamava a ferramenta uma vez por critério da rubrica, em paralelo, e só a
+// primeira era lida ("faltou o critério estrutura"; 6 de 6 com esforço high,
+// QA IA-PROFESSOR A-42).
 func forcedChoice(model anthropic.Model, name string) anthropic.ToolChoiceUnionParam {
 	if rejectsForcedToolChoice(string(model)) {
-		return anthropic.ToolChoiceUnionParam{OfAuto: &anthropic.ToolChoiceAutoParam{}}
+		return anthropic.ToolChoiceUnionParam{OfAuto: &anthropic.ToolChoiceAutoParam{DisableParallelToolUse: anthropic.Bool(true)}}
 	}
 	return anthropic.ToolChoiceUnionParam{OfTool: &anthropic.ToolChoiceToolParam{Name: name}}
 }
@@ -624,6 +651,9 @@ func (c *Claude) GenerateQuestions(ctx context.Context, in ports.QuestionGenerat
 	if err != nil {
 		return nil, err
 	}
+	if items, err = c.replaceOffDifficulty(ctx, in, items); err != nil {
+		return nil, err
+	}
 	if items, err = c.replaceDuplicates(ctx, in, items); err != nil {
 		return nil, err
 	}
@@ -658,6 +688,41 @@ func (c *Claude) generateQuestionsAll(ctx context.Context, in ports.QuestionGene
 		out = append(out, items...)
 	}
 	return out, nil
+}
+
+// replaceOffDifficulty troca as questões que, mesmo depois da nova tentativa,
+// saíram com dificuldade fora da pedida: uma chamada pede só essas, nas
+// dificuldades pedidas. Antes a geração aceitava e só registrava no log; a
+// recuperação "começar mais fácil" (fáceis e médias) saía com uma difícil
+// (QA IA-PROFESSOR A-35). Se a troca falhar, fica a geração como veio: a
+// questão aparece com a dificuldade no cartão e o professor decide.
+func (c *Claude) replaceOffDifficulty(ctx context.Context, in ports.QuestionGeneration, items []question.Input) ([]question.Input, error) {
+	off := in.OutsideDifficulties(items)
+	if len(off) == 0 {
+		return items, nil
+	}
+	if c.log != nil {
+		c.log.InfoContext(ctx, "ia: questões fora da dificuldade, pedindo troca", slog.Int("fora", len(off)))
+	}
+	req := replacementRequest(in, items, off)
+	req.Difficulty, req.Difficulties = "", in.ResolvedDifficulties()
+	quiet := lessonplan.WithItemProgress(lessonplan.WithProgress(ctx, nil), nil)
+	repl, err := c.generateQuestionsBatch(quiet, req, offDifficultyNote(len(off)))
+	if err != nil || len(repl) != len(off) || len(in.OutsideDifficulties(repl)) > 0 {
+		if c.log != nil {
+			c.log.WarnContext(ctx, "ia: troca por dificuldade não resolveu; questões ficam como vieram", slog.Int("fora", len(off)))
+		}
+		return items, nil
+	}
+	for k, idx := range off {
+		items[idx] = repl[k]
+	}
+	return items, nil
+}
+
+func offDifficultyNote(n int) string {
+	return "\n\nEste pedido substitui " + itoa(n) + " questão(ões) que saíram num nível de dificuldade que o professor não pediu. " +
+		"Use só as dificuldades pedidas e escreva questões novas, sem repetir os enunciados de `Avoid`."
 }
 
 // maxDuplicateRounds limita as chamadas de troca de questões repetidas.
