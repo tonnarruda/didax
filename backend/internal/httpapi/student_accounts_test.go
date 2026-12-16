@@ -1,7 +1,6 @@
 package httpapi_test
 
 import (
-	"context"
 	"io"
 	"log/slog"
 	"net/http"
@@ -11,17 +10,17 @@ import (
 	"time"
 
 	"github.com/tonnarruda/didax/backend/internal/adapters/memrepo"
+	"github.com/tonnarruda/didax/backend/internal/app/backoffice"
 	"github.com/tonnarruda/didax/backend/internal/app/classes"
 	appidentity "github.com/tonnarruda/didax/backend/internal/app/identity"
-	domainid "github.com/tonnarruda/didax/backend/internal/domain/identity"
+	"github.com/tonnarruda/didax/backend/internal/domain/school"
 	"github.com/tonnarruda/didax/backend/internal/httpapi"
 	"github.com/tonnarruda/didax/backend/internal/pkg/edjwt"
 	"github.com/tonnarruda/didax/backend/internal/pkg/sys"
 )
 
-// Pedido de 2026-11-30: o aluno adicionado pelo professor (ou pela
-// coordenação) na turma vira usuário, no padrão do backoffice: login é o
-// e-mail ou "nome.sobrenome", conta pendente até o convite ser aceito.
+// SPEC-025: o aluno é cadastro da escola, matriculado e com acesso dado pela
+// gestão (administração, direção e coordenação). O professor só vê a lista.
 
 type accountsFlow struct{ studentFlow }
 
@@ -48,14 +47,20 @@ func newAccountsFlowWithBase(t *testing.T, base string) *accountsFlow {
 		Signer: appidentity.NewSigner(priv, "didax", "didax-api", 15*time.Minute, clock, ids),
 		Hasher: appidentity.NewHasher(appidentity.MinCost),
 		Clock:  clock, IDs: ids, RefreshTTL: 7 * 24 * time.Hour,
-	}).OnStudentSession(func(ctx context.Context, u *domainid.User) error {
-		return classesSvc.LinkStudentAccount(ctx, u.TenantID, u.ID, u.Email)
 	})
 	classesSvc.WithStudentAccounts(classes.IdentityAccounts(idsvc))
 	if _, err := idsvc.SeedDemoUsers(t.Context(), "Didax!demo"); err != nil {
 		t.Fatal(err)
 	}
-	srv := httpapi.NewServer(httpapi.Deps{Identity: idsvc, Classes: classesSvc},
+	sc, err := school.New("sch_a", "Escola Demo", clock.Now())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := repo.InsertSchool(t.Context(), sc); err != nil {
+		t.Fatal(err)
+	}
+	bo := backoffice.New(backoffice.Deps{Users: repo, Schools: repo, Classes: repo, Invites: repo, Identity: idsvc, Clock: clock, IDs: ids})
+	srv := httpapi.NewServer(httpapi.Deps{Identity: idsvc, Classes: classesSvc, Backoffice: bo},
 		httpapi.NewJWTAuth(pub, "didax", "didax-api", clock, idsvc), log, nil)
 	srv.SetAppBaseURL(base)
 	return &accountsFlow{studentFlow{t: t, handler: srv.Handler(), repo: repo}}
@@ -82,24 +87,36 @@ func studentAccess(body map[string]any, id string) string {
 	return "?"
 }
 
-func TestTeacherAddsStudentAndStudentLogsInWithInvite(t *testing.T) {
+// newStudent cadastra o aluno pela gestão e devolve o ID.
+func (f *accountsFlow) newStudent(token, name, email string) string {
+	f.t.Helper()
+	return f.call(token, http.MethodPost, "/v1/school/students", map[string]any{"name": name, "email": email})["id"].(string)
+}
+
+func (f *accountsFlow) enrollIn(token, classID string, ids ...string) []any {
+	f.t.Helper()
+	return f.call(token, http.MethodPost, "/v1/classes/"+classID+"/enrollments", map[string]any{"student_ids": ids})["items"].([]any)
+}
+
+// A gestão cadastra, matricula e dá acesso; o aluno entra e vê a turma; o
+// professor vê a lista sem e-mail e sem a situação do acesso (T-10).
+func TestManagementEnrollsAndGivesAccess(t *testing.T) {
 	f := newAccountsFlow(t)
+	adm, _ := f.login("secretaria@escola.didax")
 	prof, _ := f.login("ana@escola.didax")
-	class := f.call(prof, http.MethodPost, "/v1/classes", map[string]any{"name": "Infantil V"})["id"].(string)
+	class := f.class("Infantil V")
 
-	// Com e-mail: o login é o e-mail.
-	res := f.call(prof, http.MethodPost, "/v1/classes/"+class+"/students",
-		map[string]any{"name": "Lia Souza", "email": "Lia.Souza@Familia.com"})
-	inv := res["invite"].(map[string]any)
-	if inv["login"] != "lia.souza@familia.com" {
-		t.Fatalf("login = %v, quer o e-mail", inv["login"])
+	liaID := f.newStudent(adm, "Lia Souza", "Lia.Souza@Familia.com")
+	if got := f.enrollIn(adm, class, liaID)[0].(map[string]any)["outcome"]; got != "enrolled" {
+		t.Fatalf("matrícula = %v", got)
 	}
-	liaID := inv["student_id"].(string)
-	if got := studentAccess(res, liaID); got != "pending" {
-		t.Fatalf("acesso logo depois de criar = %q, quer pending", got)
+	if got := studentAccess(f.call(adm, http.MethodGet, "/v1/classes/"+class, nil), liaID); got != "none" {
+		t.Fatalf("acesso antes do convite = %q, quer none", got)
 	}
-
-	// O aluno abre o convite, define a senha e entra: vê a turma.
+	inv := f.call(adm, http.MethodPost, "/v1/school/students/"+liaID+"/access", nil)
+	if inv["login"] != "lia.souza@familia.com" || inv["student_id"] != liaID {
+		t.Fatalf("convite = %v", inv)
+	}
 	if rec := doJSON(f.handler, http.MethodPost, "/v1/auth/invites/accept",
 		map[string]string{"token": inviteToken(t, inv), "password": "Senha!forte1"}, nil); rec.Code >= 300 {
 		t.Fatalf("aceitar convite = %d %s", rec.Code, rec.Body)
@@ -113,184 +130,226 @@ func TestTeacherAddsStudentAndStudentLogsInWithInvite(t *testing.T) {
 	if ids := itemIDs(f.call(stu, http.MethodGet, "/v1/classes", nil)); !contains(ids, class) {
 		t.Fatalf("aluno não vê a turma: %v", ids)
 	}
-	if got := studentAccess(f.call(prof, http.MethodGet, "/v1/classes/"+class, nil), liaID); got != "active" {
+	if got := studentAccess(f.call(adm, http.MethodGet, "/v1/classes/"+class, nil), liaID); got != "active" {
 		t.Fatalf("acesso depois do convite = %q, quer active", got)
 	}
+	// O professor vê nome, sem e-mail nem acesso.
+	got := f.call(prof, http.MethodGet, "/v1/classes/"+class, nil)["students"].([]any)[0].(map[string]any)
+	if got["name"] != "Lia Souza" || got["email"] != nil || got["access"] != nil {
+		t.Fatalf("aluno para o professor = %v", got)
+	}
 
-	// Sem e-mail: o login é nome.sobrenome; homônimo ganha sufixo.
-	first := f.call(prof, http.MethodPost, "/v1/classes/"+class+"/students", map[string]any{"name": "Pedro Álves"})["invite"].(map[string]any)
-	second := f.call(prof, http.MethodPost, "/v1/classes/"+class+"/students", map[string]any{"name": "Pedro Álves"})["invite"].(map[string]any)
+	// Sem e-mail: o login é nome.sobrenome; homônimo confirmado ganha sufixo.
+	pedro := f.newStudent(adm, "Pedro Álves", "")
+	rec = doJSON(f.handler, http.MethodPost, "/v1/school/students", map[string]any{"name": "pedro alves"}, nil, adm)
+	if rec.Code != http.StatusConflict || !strings.Contains(rec.Body.String(), "possible_duplicate") {
+		t.Fatalf("homônimo sem confirmar = %d %s", rec.Code, rec.Body)
+	}
+	pedro2 := f.call(adm, http.MethodPost, "/v1/school/students", map[string]any{"name": "Pedro Álves", "confirm_duplicate": true})["id"].(string)
+	first := f.call(adm, http.MethodPost, "/v1/school/students/"+pedro+"/access", nil)
+	second := f.call(adm, http.MethodPost, "/v1/school/students/"+pedro2+"/access", nil)
 	if first["login"] != "pedro.alves" || second["login"] != "pedro.alves2" {
-		t.Fatalf("logins sem e-mail = %v e %v, quer pedro.alves e pedro.alves2", first["login"], second["login"])
-	}
-	if rec := doJSON(f.handler, http.MethodPost, "/v1/auth/invites/accept",
-		map[string]string{"token": inviteToken(t, first), "password": "Senha!forte1"}, nil); rec.Code >= 300 {
-		t.Fatalf("aceitar convite sem e-mail = %d %s", rec.Code, rec.Body)
-	}
-	if rec := doJSON(f.handler, http.MethodPost, "/v1/auth/login",
-		map[string]string{"email": "pedro.alves", "password": "Senha!forte1"}, nil); rec.Code != http.StatusOK {
-		t.Fatalf("login por usuário = %d %s", rec.Code, rec.Body)
+		t.Fatalf("logins sem e-mail = %v e %v", first["login"], second["login"])
 	}
 }
 
-func TestCoordinatorAddsStudentToTeachersClass(t *testing.T) {
+// T-01 pela API: o professor não monta turma nem mexe em aluno.
+func TestProfessorCannotManageByAPI(t *testing.T) {
 	f := newAccountsFlow(t)
+	adm, _ := f.login("secretaria@escola.didax")
 	prof, _ := f.login("ana@escola.didax")
-	coord, _ := f.login("celia@escola.didax")
-	class := f.call(prof, http.MethodPost, "/v1/classes", map[string]any{"name": "5º A"})["id"].(string)
-	res := f.call(coord, http.MethodPost, "/v1/classes/"+class+"/students", map[string]any{"name": "Bia Lima"})
-	if inv, _ := res["invite"].(map[string]any); inv == nil || inv["login"] != "bia.lima" {
-		t.Fatalf("coordenação sem convite: %v", res["invite"])
+	class := f.class("5º A")
+	lia := f.newStudent(adm, "Lia Souza", "")
+	f.enrollIn(adm, class, lia)
+	calls := []struct {
+		method, path string
+		body         any
+	}{
+		{http.MethodPost, "/v1/classes", map[string]any{"name": "X"}},
+		{http.MethodPatch, "/v1/classes/" + class, map[string]any{"name": "X"}},
+		{http.MethodPut, "/v1/classes/" + class + "/status", map[string]any{"status": "ended"}},
+		{http.MethodDelete, "/v1/classes/" + class, nil},
+		{http.MethodPost, "/v1/classes/" + class + "/teachers", map[string]any{"teacher_id": "usr_ana", "subject": "Artes"}},
+		{http.MethodPost, "/v1/classes/" + class + "/enrollments", map[string]any{"student_ids": []string{lia}}},
+		{http.MethodPost, "/v1/classes/" + class + "/students/" + lia + "/end", map[string]any{"reason": "correction"}},
+		{http.MethodPost, "/v1/classes/" + class + "/students/" + lia + "/access", nil},
+		{http.MethodPost, "/v1/classes/" + class + "/students/access", nil},
+		{http.MethodPost, "/v1/school/students", map[string]any{"name": "Pedro"}},
+		{http.MethodGet, "/v1/school/students", nil},
+	}
+	for _, c := range calls {
+		if rec := doJSON(f.handler, c.method, c.path, c.body, nil, prof); rec.Code != http.StatusForbidden {
+			t.Errorf("%s %s = %d, quer 403 (%s)", c.method, c.path, rec.Code, rec.Body)
+		}
+	}
+	list := f.call(prof, http.MethodGet, "/v1/classes", nil)
+	if list["can_create"] != false {
+		t.Fatalf("can_create do professor = %v", list["can_create"])
+	}
+	perms := list["items"].([]any)[0].(map[string]any)["permissions"].(map[string]any)
+	for _, k := range []string{"edit", "enroll", "teachers", "status", "archive"} {
+		if perms[k] != false {
+			t.Errorf("permissão %s do professor = %v", k, perms[k])
+		}
+	}
+	if f.call(adm, http.MethodGet, "/v1/classes", nil)["can_create"] != true {
+		t.Fatal("can_create da administração")
 	}
 }
 
-func TestEnrollRejectsEmailOfAnotherAccount(t *testing.T) {
+// T-09: o aluno transferido vê só a turma nova, com a mesma conta.
+func TestTransferredStudentSeesNewClass(t *testing.T) {
 	f := newAccountsFlow(t)
-	prof, _ := f.login("ana@escola.didax")
-	class := f.call(prof, http.MethodPost, "/v1/classes", map[string]any{"name": "5º A"})["id"].(string)
-	rec := doJSON(f.handler, http.MethodPost, "/v1/classes/"+class+"/students",
-		map[string]any{"name": "Célia", "email": "celia@escola.didax"}, nil, prof)
-	if rec.Code != http.StatusBadRequest && rec.Code != http.StatusUnprocessableEntity {
-		t.Fatalf("e-mail de outra conta = %d %s; quer erro de validação", rec.Code, rec.Body)
+	adm, _ := f.login("secretaria@escola.didax")
+	stuToken, stuID := f.login("ana.beatriz@aluno.didax")
+	a, b := f.class("6º A"), f.class("6º B")
+	f.enrollDemo(a)
+	if ids := itemIDs(f.call(stuToken, http.MethodGet, "/v1/classes", nil)); len(ids) != 1 || ids[0] != a {
+		t.Fatalf("antes = %v", ids)
 	}
-	if !strings.Contains(rec.Body.String(), "outra conta") {
-		t.Fatalf("mensagem sem orientação: %s", rec.Body)
+	f.call(adm, http.MethodPost, "/v1/classes/"+a+"/students/"+stuID+"/transfer", map[string]any{"to_class_id": b})
+	if ids := itemIDs(f.call(stuToken, http.MethodGet, "/v1/classes", nil)); len(ids) != 1 || ids[0] != b {
+		t.Fatalf("depois da transferência = %v", ids)
 	}
-	// Nada ficou para trás: nem matrícula nem conta.
-	if n := len(f.call(prof, http.MethodGet, "/v1/classes/"+class, nil)["students"].([]any)); n != 0 {
-		t.Fatalf("matrícula órfã: %d alunos", n)
-	}
-}
-
-// Matrícula antiga, de antes da conta: "Dar acesso" cria a conta com o mesmo
-// ID (a matrícula já casa) e, chamado de novo, emite outro convite.
-func TestStudentAccessForEnrollmentWithoutAccount(t *testing.T) {
-	f := newAccountsFlow(t)
-	prof, _ := f.login("ana@escola.didax")
-	stuTok, _ := f.login("ana.beatriz@aluno.didax")
-	class := f.call(prof, http.MethodPost, "/v1/classes", map[string]any{"name": "5º A"})["id"].(string)
-	// Simula a matrícula antiga: aluno gravado direto na turma, sem conta.
-	c, err := f.repo.FindClassByID(t.Context(), "sch_a", class)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if _, err := c.AddStudent("stu_antigo", "Caio Reis", "", time.Now()); err != nil {
-		t.Fatal(err)
-	}
-	if err := f.repo.UpdateClass(t.Context(), c); err != nil {
-		t.Fatal(err)
-	}
-	if got := studentAccess(f.call(prof, http.MethodGet, "/v1/classes/"+class, nil), "stu_antigo"); got != "none" {
-		t.Fatalf("matrícula antiga: acesso = %q, quer none", got)
-	}
-
-	// Aluno e outra pessoa sem a turma não dão acesso.
-	if code := f.status(stuTok, http.MethodPost, "/v1/classes/"+class+"/students/stu_antigo/access"); code < 400 {
-		t.Fatalf("aluno deu acesso: %d", code)
-	}
-
-	inv := f.call(prof, http.MethodPost, "/v1/classes/"+class+"/students/stu_antigo/access", nil)
-	if inv["student_id"] != "stu_antigo" || inv["login"] != "caio.reis" {
-		t.Fatalf("conta criada = %v / %v, quer stu_antigo / caio.reis", inv["student_id"], inv["login"])
-	}
-	again := f.call(prof, http.MethodPost, "/v1/classes/"+class+"/students/stu_antigo/access", nil)
-	if inviteToken(t, again) == inviteToken(t, inv) {
-		t.Fatal("convite novo repetiu o token")
-	}
-	// O primeiro convite deixou de valer; o novo funciona.
-	if rec := doJSON(f.handler, http.MethodPost, "/v1/auth/invites/accept",
-		map[string]string{"token": inviteToken(t, inv), "password": "Senha!forte1"}, nil); rec.Code < 400 {
-		t.Fatalf("convite antigo ainda vale: %d", rec.Code)
-	}
-	if rec := doJSON(f.handler, http.MethodPost, "/v1/auth/invites/accept",
-		map[string]string{"token": inviteToken(t, again), "password": "Senha!forte1"}, nil); rec.Code >= 300 {
-		t.Fatalf("convite novo = %d %s", rec.Code, rec.Body)
+	detail := f.call(adm, http.MethodGet, "/v1/school/students/"+stuID, nil)
+	hist := detail["history"].([]any)
+	if len(hist) != 2 || hist[1].(map[string]any)["end_reason"] != "transferred" || detail["enrollment"].(map[string]any)["class_name"] != "6º B" {
+		t.Fatalf("histórico = %v", detail)
 	}
 }
 
 // "Criar acesso para todos": só quem está sem conta ganha conta e link; quem
-// já tem conta não perde o link já enviado; um e-mail ocupado não trava os
-// demais.
+// já tem conta não perde o link; um e-mail ocupado não trava os demais.
 func TestStudentsAccessAllCreatesOnlyMissing(t *testing.T) {
 	f := newAccountsFlow(t)
-	prof, _ := f.login("ana@escola.didax")
-	class := f.call(prof, http.MethodPost, "/v1/classes", map[string]any{"name": "5º A"})["id"].(string)
-	withAccount := f.call(prof, http.MethodPost, "/v1/classes/"+class+"/students", map[string]any{"name": "Já Tem"})["invite"].(map[string]any)
+	coord, _ := f.login("celia@escola.didax")
+	class := f.class("5º A")
+	has := f.newStudent(coord, "Já Tem", "")
+	withAccount := f.call(coord, http.MethodPost, "/v1/school/students/"+has+"/access", nil)
+	caio := f.newStudent(coord, "Caio Reis", "")
+	duda := f.newStudent(coord, "Duda Melo", "duda@familia.com")
+	errada := f.newStudent(coord, "Célia Errada", "celia@escola.didax") // e-mail da coordenadora
+	f.enrollIn(coord, class, has, caio, duda, errada)
 
-	c, err := f.repo.FindClassByID(t.Context(), "sch_a", class)
-	if err != nil {
-		t.Fatal(err)
-	}
-	for _, st := range []struct{ id, name, email string }{
-		{"stu_a1", "Caio Reis", ""},
-		{"stu_a2", "Duda Melo", "duda@familia.com"},
-		{"stu_a3", "Célia Errada", "celia@escola.didax"}, // e-mail da coordenadora
-	} {
-		if _, err := c.AddStudent(st.id, st.name, st.email, time.Now()); err != nil {
-			t.Fatal(err)
-		}
-	}
-	if err := f.repo.UpdateClass(t.Context(), c); err != nil {
-		t.Fatal(err)
-	}
-
-	res := f.call(prof, http.MethodPost, "/v1/classes/"+class+"/students/access", nil)
+	res := f.call(coord, http.MethodPost, "/v1/classes/"+class+"/students/access", nil)
 	got := map[string]string{}
 	for _, it := range res["invites"].([]any) {
 		inv := it.(map[string]any)
 		got[inv["student_id"].(string)] = inv["login"].(string)
 	}
-	if len(got) != 2 || got["stu_a1"] != "caio.reis" || got["stu_a2"] != "duda@familia.com" {
-		t.Fatalf("convites = %v, quer só caio.reis e duda@familia.com", got)
+	if len(got) != 2 || got[caio] != "caio.reis" || got[duda] != "duda@familia.com" {
+		t.Fatalf("convites = %v", got)
 	}
 	fails := res["failures"].([]any)
-	if len(fails) != 1 || fails[0].(map[string]any)["student_id"] != "stu_a3" {
-		t.Fatalf("falhas = %v, quer só stu_a3", fails)
+	if len(fails) != 1 || fails[0].(map[string]any)["student_id"] != errada {
+		t.Fatalf("falhas = %v", fails)
 	}
-	// O link de quem já tinha conta continua valendo.
 	if rec := doJSON(f.handler, http.MethodPost, "/v1/auth/invites/accept",
 		map[string]string{"token": inviteToken(t, withAccount), "password": "Senha!forte1"}, nil); rec.Code >= 300 {
 		t.Fatalf("link anterior perdeu a validade: %d %s", rec.Code, rec.Body)
 	}
-	// Repetir não cria nada de novo.
-	again := f.call(prof, http.MethodPost, "/v1/classes/"+class+"/students/access", nil)
+	again := f.call(coord, http.MethodPost, "/v1/classes/"+class+"/students/access", nil)
 	if n := len(again["invites"].([]any)); n != 0 {
 		t.Fatalf("segunda vez criou %d convites", n)
 	}
 }
 
-// Defeito de 07/12/2026: sem APP_BASE_URL e sem Origin, adicionar aluno
-// respondia 422 depois de gravar o aluno, a conta e o convite; cada nova
-// tentativa matriculava o aluno de novo. Agora a falha vem antes de gravar.
-func TestAddStudentWithoutInviteBaseDoesNotEnroll(t *testing.T) {
+// Sem APP_BASE_URL e sem Origin, dar acesso falha antes de criar a conta; com
+// Origin, o link sai dela.
+func TestStudentAccessWithoutInviteBase(t *testing.T) {
 	f := newAccountsFlowWithBase(t, "")
-	prof, _ := f.login("ana@escola.didax")
-	class := f.call(prof, http.MethodPost, "/v1/classes", map[string]any{"name": "7º B"})["id"].(string)
-	for i := 0; i < 2; i++ {
-		rec := doJSON(f.handler, http.MethodPost, "/v1/classes/"+class+"/students", map[string]any{"name": "Lia Rocha"}, nil, prof)
-		if rec.Code != http.StatusUnprocessableEntity {
-			t.Fatalf("sem base do convite: %d %s", rec.Code, rec.Body)
-		}
+	adm, _ := f.login("secretaria@escola.didax")
+	lia := f.newStudent(adm, "Lia Rocha", "")
+	if rec := doJSON(f.handler, http.MethodPost, "/v1/school/students/"+lia+"/access", nil, nil, adm); rec.Code != http.StatusUnprocessableEntity {
+		t.Fatalf("acesso sem base: %d", rec.Code)
 	}
-	if got := f.call(prof, http.MethodGet, "/v1/classes/"+class, nil)["students"].([]any); len(got) != 0 {
-		t.Fatalf("o 422 não pode deixar aluno matriculado: %v", got)
+	if got := f.call(adm, http.MethodGet, "/v1/school/students/"+lia, nil)["access"]; got != "none" {
+		t.Fatalf("o 422 não pode deixar conta: %v", got)
 	}
-	req := httptest.NewRequest(http.MethodPost, "/v1/classes/"+class+"/students", strings.NewReader(`{"name":"Lia Rocha"}`))
-	req.Header.Set("Content-Type", "application/json")
-	req.Header.Set("Authorization", prof)
+	req := httptest.NewRequest(http.MethodPost, "/v1/school/students/"+lia+"/access", nil)
+	req.Header.Set("Authorization", adm)
 	req.Header.Set("Origin", "https://escola.example")
 	rec := httptest.NewRecorder()
 	f.handler.ServeHTTP(rec, req)
-	if rec.Code != http.StatusCreated {
+	if rec.Code != http.StatusOK || !strings.HasPrefix(decodeMap(t, rec)["link"].(string), "https://escola.example/convite#token=") {
 		t.Fatalf("com Origin: %d %s", rec.Code, rec.Body)
 	}
-	body := decodeMap(t, rec)
-	if len(body["students"].([]any)) != 1 || !strings.HasPrefix(body["invite"].(map[string]any)["link"].(string), "https://escola.example/convite#token=") {
-		t.Fatalf("matrícula com convite: %v", body)
+}
+
+// Direção cadastra e matricula, mas não monta a turma (T-03 pela API).
+func TestDirectorEnrollsByAPI(t *testing.T) {
+	f := newAccountsFlow(t)
+	dir, _ := f.login("diretor@escola.didax")
+	class := f.class("8º A")
+	id := f.newStudent(dir, "Rui Costa", "")
+	if got := f.enrollIn(dir, class, id)[0].(map[string]any)["outcome"]; got != "enrolled" {
+		t.Fatalf("matrícula pela direção = %v", got)
 	}
-	// Sem a base, liberar o acesso também falha antes de criar convite.
-	student := body["students"].([]any)[0].(map[string]any)["id"].(string)
-	if rec := doJSON(f.handler, http.MethodPost, "/v1/classes/"+class+"/students/"+student+"/access", nil, nil, prof); rec.Code != http.StatusUnprocessableEntity {
-		t.Fatalf("acesso sem base: %d", rec.Code)
+	if rec := doJSON(f.handler, http.MethodPatch, "/v1/classes/"+class, map[string]any{"name": "X"}, nil, dir); rec.Code != http.StatusForbidden {
+		t.Fatalf("direção renomeando = %d", rec.Code)
+	}
+}
+
+// T-11 pela API (PF-01 a PF-04): administração e coordenação convidam; o
+// professor pendente aparece na lista, ganha convite novo e já pode ser
+// vinculado a uma disciplina; professor e direção não convidam.
+func TestSchoolInvitesTeacher(t *testing.T) {
+	f := newAccountsFlow(t)
+	adm, _ := f.login("secretaria@escola.didax")
+	coord, _ := f.login("celia@escola.didax")
+	dir, _ := f.login("diretor@escola.didax")
+	prof, _ := f.login("ana@escola.didax")
+
+	inv := f.call(adm, http.MethodPost, "/v1/school/teachers/invites", map[string]any{"name": "Rui Prado", "email": "rui@escola.didax"})
+	if inv["login"] != "rui@escola.didax" {
+		t.Fatalf("convite = %v", inv)
+	}
+	inviteToken(t, inv)
+	if rec := doJSON(f.handler, http.MethodPost, "/v1/school/teachers/invites", map[string]any{"name": "Rui", "email": "rui@escola.didax"}, nil, coord); rec.Code != http.StatusConflict {
+		t.Fatalf("convite repetido = %d", rec.Code)
+	}
+	f.call(coord, http.MethodPost, "/v1/school/teachers/invites", map[string]any{"name": "Lu Dias", "email": "lu@escola.didax"})
+	for name, tok := range map[string]string{"professor": prof, "direção": dir} {
+		if rec := doJSON(f.handler, http.MethodPost, "/v1/school/teachers/invites", map[string]any{"name": "X Y", "email": "x@escola.didax"}, nil, tok); rec.Code != http.StatusForbidden {
+			t.Fatalf("%s convidando = %d; quer 403", name, rec.Code)
+		}
+	}
+	ruiID := ""
+	for _, x := range f.call(adm, http.MethodGet, "/v1/school/teachers", nil)["items"].([]any) {
+		it := x.(map[string]any)
+		if it["login"] == "rui@escola.didax" {
+			ruiID = it["id"].(string)
+			if it["status"] != "pending" {
+				t.Fatalf("situação do convidado = %v", it["status"])
+			}
+		}
+	}
+	if ruiID == "" {
+		t.Fatal("convidado fora da lista de professores")
+	}
+	again := f.call(coord, http.MethodPost, "/v1/school/teachers/"+ruiID+"/invite", nil)
+	if inviteToken(t, again) == inviteToken(t, inv) {
+		t.Fatal("reenvio devolveu o mesmo convite")
+	}
+	// PF-04: o pendente já entra na disciplina.
+	class := f.class("8º C")
+	f.call(adm, http.MethodPost, "/v1/classes/"+class+"/teachers", map[string]any{"teacher_id": ruiID, "subject": "Arte"})
+	got := f.call(adm, http.MethodGet, "/v1/classes/"+class, nil)
+	found := false
+	for _, x := range got["teachers"].([]any) {
+		if x.(map[string]any)["teacher_id"] == ruiID {
+			found = true
+		}
+	}
+	if !found {
+		t.Fatalf("pendente não vinculado: %v", got["teachers"])
+	}
+	// Depois de aceitar, o reenvio é recusado.
+	if rec := doJSON(f.handler, http.MethodPost, "/v1/auth/invites/accept",
+		map[string]string{"token": inviteToken(t, again), "password": "Senha!forte1"}, nil); rec.Code >= 300 {
+		t.Fatalf("aceitar = %d %s", rec.Code, rec.Body)
+	}
+	if rec := doJSON(f.handler, http.MethodPost, "/v1/school/teachers/"+ruiID+"/invite", nil, nil, adm); rec.Code != http.StatusConflict {
+		t.Fatalf("reenvio depois de aceitar = %d", rec.Code)
 	}
 }

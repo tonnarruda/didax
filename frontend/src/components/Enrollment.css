@@ -1,0 +1,208 @@
+/* Matrícula e cadastro do aluno (SPEC-025): busca do cadastro, aluno novo,
+   homônimo, transferir e encerrar. Linhas no padrão de .student-list
+   (ClassesPages.css): borda suave, raio médio, 12px de padding. */
+
+.enr {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.enr__tools {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+}
+
+.enr__search {
+  position: relative;
+  flex: 1 1 16rem;
+  min-width: 0;
+}
+
+.enr__search-icon {
+  position: absolute;
+  top: 50%;
+  left: 12px;
+  width: 20px;
+  height: 20px;
+  color: var(--text-muted);
+  transform: translateY(-50%);
+  pointer-events: none;
+}
+
+.enr__search-input {
+  width: 100%;
+  padding-left: 40px;
+  font-size: 16px;
+}
+
+.enr__free {
+  font-size: 14px;
+}
+
+.enr__empty,
+.enr__more,
+.enr-lead {
+  margin: 0;
+  font-size: 14px;
+  line-height: 20px;
+  color: var(--text-muted);
+}
+
+.enr-lead strong {
+  color: var(--text-strong);
+}
+
+.enr__list,
+.enr-dup__list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.enr-row,
+.enr-dup__row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+  padding: 8px 12px;
+  border: 1px solid var(--border-soft);
+  border-radius: var(--r-md);
+  background: var(--surface);
+}
+
+.enr-row--on {
+  border-color: var(--didax-primary);
+  background: var(--didax-active-bg);
+}
+
+.enr-row__pick {
+  flex: 1 1 16rem;
+  min-width: 0;
+  min-height: 44px;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  cursor: pointer;
+}
+
+.enr-row__pick input {
+  width: 20px;
+  height: 20px;
+  flex: 0 0 auto;
+  accent-color: var(--didax-primary);
+}
+
+.enr-row__info {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.enr-row__info strong {
+  font-size: 14px;
+  line-height: 20px;
+  font-weight: var(--w-semibold);
+  color: var(--text-strong);
+  overflow-wrap: anywhere;
+}
+
+.enr-row__info span {
+  font-size: 12px;
+  line-height: 16px;
+  color: var(--text-muted);
+  overflow-wrap: anywhere;
+}
+
+.enr-row__action {
+  flex: 0 0 auto;
+  min-height: 44px;
+  white-space: nowrap;
+}
+
+/* Aluno novo */
+.enr-new {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.enr-new__pair {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(12rem, 1fr));
+  gap: 16px;
+}
+
+.enr-new__actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+.enr-dup {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 16px;
+  border-radius: var(--r-md);
+  background: var(--status-warn-bg);
+}
+
+.enr-dup__title {
+  margin: 0;
+  font-size: 14px;
+  font-weight: var(--w-semibold);
+  color: var(--status-warn-fg);
+}
+
+.enr-dup__text {
+  margin: 0;
+  font-size: 14px;
+  color: var(--text);
+}
+
+/* Motivo do encerramento */
+.enr-reasons {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 16px 0 0;
+  padding: 0;
+  border: 0;
+}
+
+.enr-reason {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  min-height: 44px;
+  padding: 12px;
+  border: 1px solid var(--border-soft);
+  border-radius: var(--r-md);
+  cursor: pointer;
+}
+
+.enr-reason input {
+  margin-top: 4px;
+  accent-color: var(--didax-primary);
+}
+
+.enr-reason--on {
+  border-color: var(--didax-primary);
+  background: var(--didax-active-bg);
+}
+
+@media (max-width: 480px) {
+  .enr-row__action {
+    flex-basis: 100%;
+  }
+}

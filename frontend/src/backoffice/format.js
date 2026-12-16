@@ -121,36 +121,7 @@ function csvCell(value) {
   return /[";\n\r]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s
 }
 
-/**
- * CSV de convites igual ao da CLI (IM-13): ";" e BOM para o Excel em português.
- * @param {Array<{line:number, role:string, name:string, login:string, username?:string, outcome:string, invite_link?:string, invite_expires_at?:string}>} users
- */
-export function invitesCsv(users) {
-  const header = ['linha', 'papel', 'nome', 'login', 'situacao', 'link_convite', 'expira_em', 'usuario']
-  const rows = users.map((u) => [
-    u.line,
-    u.role,
-    u.name,
-    u.login,
-    u.outcome,
-    u.invite_link ?? '',
-    u.invite_expires_at ? formatDateTime(u.invite_expires_at) : '',
-    u.username ?? '',
-  ])
-  return '﻿' + [header, ...rows].map((r) => r.map(csvCell).join(';')).join('\r\n') + '\r\n'
-}
 
-/** Resumo de contagens de um relatório de importação. */
-export function summarizeImport(report) {
-  const count = (list, key) =>
-    list.reduce((acc, item) => ({ ...acc, [item[key]]: (acc[item[key]] ?? 0) + 1 }), {})
-  return {
-    users: count(report.users ?? [], 'outcome'),
-    classes: count(report.classes ?? [], 'outcome'),
-    invites: (report.users ?? []).filter((u) => u.invite_link).length,
-    enrollments: report.enrollments ?? 0,
-  }
-}
 
 // ---------------------------------------------------------------- cadastro --
 
@@ -351,24 +322,25 @@ export function expiresIn(iso, now = new Date()) {
 }
 
 /**
- * Agrupa as turmas do usuário pelo nome, para a lista mostrar "6º ano A" uma
- * vez com as disciplinas ao lado, em vez de repetir o nome por disciplina.
- * Mantém a ordem de chegada (a API já ordena por nome e disciplina).
+ * Turmas do usuário, cada uma uma vez (pelo ID), com as disciplinas dele ao
+ * lado: o professor vem com uma linha por disciplina que dá na turma. Duas
+ * turmas de mesmo nome continuam separadas (SPEC-025 SD-04: nada de juntar
+ * por nome). Mantém a ordem de chegada.
  *
- * @param {{ name: string, subject?: string }[] | null | undefined} classes
- * @returns {{ name: string, subjects: string[] }[]}
+ * @param {{ id: string, name: string, subject?: string }[] | null | undefined} classes
+ * @returns {{ id: string, name: string, subjects: string[] }[]}
  */
-export function groupClasses(classes) {
+export function classesById(classes) {
   const groups = new Map()
   for (const c of classes ?? []) {
-    const name = String(c?.name ?? '').trim()
-    if (!name) continue
-    if (!groups.has(name)) groups.set(name, [])
+    const id = String(c?.id ?? '')
+    if (!id) continue
+    if (!groups.has(id)) groups.set(id, { id, name: String(c?.name ?? '').trim() || 'Turma', subjects: [] })
     const subject = String(c?.subject ?? '').trim()
-    const subjects = groups.get(name)
-    if (subject && !subjects.includes(subject)) subjects.push(subject)
+    const g = groups.get(id)
+    if (subject && !g.subjects.includes(subject)) g.subjects.push(subject)
   }
-  return [...groups].map(([name, subjects]) => ({ name, subjects }))
+  return [...groups.values()]
 }
 
 /** Funcionalidade do produto que originou chamadas de IA (BO-15, "onde"). */

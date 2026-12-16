@@ -2,9 +2,7 @@ package httpapi
 
 import (
 	"context"
-	"errors"
 	"github.com/tonnarruda/didax/backend/internal/domain/contract"
-	"mime/multipart"
 	"net/http"
 	"net/url"
 	"strconv"
@@ -21,7 +19,6 @@ import (
 // de operador, com audiência própria, e nenhum token de escola entra aqui.
 
 const (
-	maxImportBytes      = 10 << 20
 	operatorLoginRate   = 10
 	backofficeInviteTTL = domainid.InviteTTLDefault
 )
@@ -155,40 +152,6 @@ type inviteLinkResponse struct {
 	ExpiresAt time.Time `json:"expires_at"`
 }
 
-type importRowError struct {
-	File    string `json:"file"`
-	Line    int    `json:"line"`
-	Message string `json:"message"`
-}
-
-type importUserResponse struct {
-	Line            int        `json:"line"`
-	Role            string     `json:"role"`
-	Name            string     `json:"name"`
-	Login           string     `json:"login"`
-	Username        string     `json:"username,omitempty"`
-	Outcome         string     `json:"outcome"`
-	InviteLink      string     `json:"invite_link,omitempty"`
-	InviteExpiresAt *time.Time `json:"invite_expires_at,omitempty"`
-}
-
-type importClassResponse struct {
-	Line    int    `json:"line"`
-	Code    string `json:"code"`
-	Name    string `json:"name"`
-	Outcome string `json:"outcome"`
-}
-
-type importResponse struct {
-	SchoolID    string                `json:"school_id"`
-	DryRun      bool                  `json:"dry_run"`
-	Errors      []importRowError      `json:"errors"`
-	Users       []importUserResponse  `json:"users"`
-	Classes     []importClassResponse `json:"classes"`
-	Enrollments int                   `json:"enrollments"`
-	Failure     string                `json:"failure,omitempty"`
-}
-
 type auditResponse struct {
 	At            time.Time `json:"at"`
 	OperatorEmail string    `json:"operator_email"`
@@ -221,7 +184,6 @@ func (s *Server) registerBackoffice(mux *http.ServeMux) {
 	mux.HandleFunc("POST /v1/backoffice/schools/{id}/users", s.operatorOnly(s.boAddUser))
 	mux.HandleFunc("GET /v1/backoffice/schools/{id}/classes", s.operatorOnly(s.boSchoolClasses))
 	mux.HandleFunc("GET /v1/backoffice/schools/{id}/history", s.operatorOnly(s.boSchoolHistory))
-	mux.HandleFunc("POST /v1/backoffice/schools/{id}/import", s.operatorOnly(s.boImport))
 	mux.HandleFunc("POST /v1/backoffice/users/{id}/invite", s.operatorOnly(s.boInvite))
 	mux.HandleFunc("POST /v1/backoffice/users/{id}/disable", s.operatorOnly(s.boUserStatus(domainid.StatusDisabled)))
 	mux.HandleFunc("POST /v1/backoffice/users/{id}/enable", s.operatorOnly(s.boUserStatus(domainid.StatusActive)))
@@ -520,106 +482,6 @@ func (s *Server) baseURL(r *http.Request) (string, error) {
 
 func inviteURL(base, token string) string { return base + "/convite#token=" + token }
 
-func (s *Server) boImport(w http.ResponseWriter, r *http.Request) {
-	base, err := s.baseURL(r)
-	if err != nil {
-		s.writeError(w, r, err)
-		return
-	}
-	r.Body = http.MaxBytesReader(w, r.Body, maxImportBytes)
-	if err := r.ParseMultipartForm(maxImportBytes); err != nil {
-		s.writeError(w, r, lessonplan.Invalid("envie os arquivos como multipart/form-data (até 10 MB)"))
-		return
-	}
-	in := backoffice.ImportInput{
-		SchoolID:       r.PathValue("id"),
-		DryRun:         formBool(r, "dry_run"),
-		ReissuePending: formBool(r, "reissue_pending"),
-		InviteTTL:      backofficeInviteTTL,
-	}
-	resp := importResponse{SchoolID: in.SchoolID, DryRun: in.DryRun, Errors: []importRowError{}, Users: []importUserResponse{}, Classes: []importClassResponse{}}
-	found := false
-	if f, ok, err := formFile(r, "classes"); err != nil {
-		s.writeError(w, r, err)
-		return
-	} else if ok {
-		found = true
-		rows, errs := backoffice.ParseClassesCSV(f)
-		_ = f.Close()
-		in.Classes = rows
-		resp.Errors = appendRowErrors(resp.Errors, errs)
-	}
-	if f, ok, err := formFile(r, "users"); err != nil {
-		s.writeError(w, r, err)
-		return
-	} else if ok {
-		found = true
-		rows, errs := backoffice.ParseUsersCSV(f)
-		_ = f.Close()
-		in.Users = rows
-		resp.Errors = appendRowErrors(resp.Errors, errs)
-	}
-	if !found {
-		s.writeError(w, r, lessonplan.Invalid("envie turmas.csv e/ou usuarios.csv"))
-		return
-	}
-	if len(resp.Errors) > 0 {
-		writeJSON(w, http.StatusOK, resp)
-		return
-	}
-	rep, err := s.backoffice.Import(r.Context(), in)
-	// Limite de professores: nada foi gravado, é recusa e não falha parcial (LP-04).
-	if _, ok := school.IsTeacherLimit(err); ok {
-		s.writeError(w, r, err)
-		return
-	}
-	if rep == nil {
-		s.writeError(w, r, err)
-		return
-	}
-	if err != nil {
-		resp.Failure = err.Error()
-	}
-	resp.Errors = appendRowErrors(resp.Errors, rep.Errors)
-	resp.Enrollments = rep.Enrollments
-	for _, u := range rep.Users {
-		item := importUserResponse{Line: u.Line, Role: string(u.Role), Name: u.Name, Login: u.Login, Username: u.Username, Outcome: u.Outcome}
-		if u.InviteToken != "" {
-			exp := u.InviteExpiresAt.UTC()
-			item.InviteLink = inviteURL(base, u.InviteToken)
-			item.InviteExpiresAt = &exp
-		}
-		resp.Users = append(resp.Users, item)
-	}
-	for _, c := range rep.Classes {
-		resp.Classes = append(resp.Classes, importClassResponse{Line: c.Line, Code: c.Code, Name: c.Name, Outcome: c.Outcome})
-	}
-	writeJSON(w, http.StatusOK, resp)
-}
-
-func formBool(r *http.Request, key string) bool {
-	v, _ := strconv.ParseBool(r.FormValue(key))
-	return v
-}
-
-func formFile(r *http.Request, key string) (multipart.File, bool, error) {
-	f, _, err := r.FormFile(key)
-	if errors.Is(err, http.ErrMissingFile) {
-		return nil, false, nil
-	}
-	if err != nil {
-		return nil, false, lessonplan.Invalid("arquivo " + key + " ilegível")
-	}
-	return f, true, nil
-}
-
-func appendRowErrors(dst []importRowError, errs []backoffice.RowError) []importRowError {
-	for _, e := range errs {
-		dst = append(dst, importRowError{File: e.File, Line: e.Line, Message: e.Message})
-	}
-	return dst
-}
-
 func (s *Server) boInvite(w http.ResponseWriter, r *http.Request) {
 	base, err := s.baseURL(r)
 	if err != nil {
@@ -665,11 +527,10 @@ func (s *Server) boAudit(w http.ResponseWriter, r *http.Request) {
 }
 
 type addUserRequest struct {
-	Role     string   `json:"role"`
-	Name     string   `json:"name"`
-	Email    string   `json:"email"`
-	Username string   `json:"username"`
-	ClassIDs []string `json:"class_ids"`
+	Role     string `json:"role"`
+	Name     string `json:"name"`
+	Email    string `json:"email"`
+	Username string `json:"username"`
 }
 
 // boAddUser cadastra uma pessoa e devolve o link de convite (BO-16).
@@ -685,7 +546,7 @@ func (s *Server) boAddUser(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	u, err := s.backoffice.AddUser(r.Context(), r.PathValue("id"), backoffice.AddUserInput{
-		Role: req.Role, Name: req.Name, Email: req.Email, Username: req.Username, Classes: req.ClassIDs,
+		Role: req.Role, Name: req.Name, Email: req.Email, Username: req.Username,
 	})
 	if err != nil {
 		s.writeError(w, r, err)

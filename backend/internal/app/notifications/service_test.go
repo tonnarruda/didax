@@ -224,7 +224,3 @@ func TestPreferencesSilenceEventsAndGrades(t *testing.T) {
 		t.Fatalf("tudo desligado = %#v", items)
 	}
 }
-
-func (r *correctionRepo) RelinkSubmissionsStudent(context.Context, string, string, string, string) error {
-	return nil
-}

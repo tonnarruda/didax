@@ -41,6 +41,8 @@ type rolloverRequest struct {
 		ClassID string `json:"class_id"`
 		Name    string `json:"name"`
 		Grade   string `json:"grade"`
+		// SkipStudents: alunos desmarcados, sem matrícula no ano novo (SPEC-025 VA-02).
+		SkipStudents []string `json:"skip_students"`
 	} `json:"classes"`
 	CopyTeachers     bool `json:"copy_teachers"`
 	CopyCoordinators bool `json:"copy_coordinators"`
@@ -64,12 +66,19 @@ func (s *Server) rollover(w http.ResponseWriter, r *http.Request) {
 		Copy: classroom.PromoteOptions{Teachers: req.CopyTeachers, Coordinators: req.CopyCoordinators, Students: req.CopyStudents},
 	}
 	for _, c := range req.Classes {
-		in.Classes = append(in.Classes, classes.RolloverClass{ClassID: c.ClassID, Name: c.Name, Grade: c.Grade})
+		in.Classes = append(in.Classes, classes.RolloverClass{ClassID: c.ClassID, Name: c.Name, Grade: c.Grade, SkipStudents: c.SkipStudents})
 	}
 	res, err := s.classes.Rollover(r.Context(), actorFrom(r.Context()), in)
 	if err != nil {
 		s.writeError(w, r, err)
 		return
+	}
+	// As turmas novas são lidas de novo: os alunos vêm das matrículas criadas.
+	actor := actorFrom(r.Context())
+	for i, c := range res.Created {
+		if fresh, err := s.classes.ClassByID(r.Context(), actor.TenantID, c.ID); err == nil {
+			res.Created[i] = fresh
+		}
 	}
 	names := s.classes.TeacherNames(r.Context(), res.Created...)
 	created := make([]classResponse, 0, len(res.Created))
@@ -80,5 +89,9 @@ func (s *Server) rollover(w http.ResponseWriter, r *http.Request) {
 	for _, c := range res.Ended {
 		ended = append(ended, c.ID)
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"created": created, "ended": ended})
+	already := res.AlreadyEnrolled
+	if already == nil {
+		already = []string{}
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"created": created, "ended": ended, "reenrolled": res.Reenrolled, "already_enrolled": already})
 }

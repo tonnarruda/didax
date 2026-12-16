@@ -1,38 +1,30 @@
-import { useEffect, useId, useState } from 'react'
+import { useId, useState } from 'react'
 
-import { addUser, listClasses } from './api.js'
+import { addUser } from './api.js'
 import { ROLE_LABEL } from './format.js'
 
+// O backoffice cadastra só a gestão da escola (SPEC-025 BO-02): professor é
+// convidado pela escola, e aluno é cadastrado pela coordenação.
+const STAFF_ROLES = ['administrador', 'diretor', 'coordenador']
+
 /**
- * Cadastro de uma pessoa na escola, sem CSV (BO-16). Diretora entra como
- * coordenadora: é o papel com área própria no app.
+ * Cadastro de uma pessoa da gestão da escola (BO-16, SPEC-025 BO-02). Ela
+ * recebe o convite e, já na escola, convida professores e cadastra alunos.
  */
 export default function AddUserForm({ school, onAdded, onCancel }) {
   const uid = useId()
-  const [role, setRole] = useState('coordenador')
+  const [role, setRole] = useState('administrador')
   const [name, setName] = useState('')
   const [email, setEmail] = useState('')
-  const [classIds, setClassIds] = useState([])
-  const [classes, setClasses] = useState(null)
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
 
-  useEffect(() => {
-    listClasses(school.id)
-      .then(setClasses)
-      .catch(() => setClasses([]))
-  }, [school.id])
-
-  const needsClass = role === 'aluno'
   const canUseContact = Boolean(school.contact?.name && school.contact?.email)
-
-  const toggleClass = (id) => setClassIds((cur) => (cur.includes(id) ? cur.filter((x) => x !== id) : [...cur, id]))
 
   const submit = async (event) => {
     event.preventDefault()
     if (!name.trim()) return setError('Informe o nome.')
-    if (!needsClass && !email.trim()) return setError('Informe o e-mail.')
-    if (needsClass && classIds.length === 0) return setError('Escolha pelo menos uma turma para o aluno.')
+    if (!email.trim()) return setError('Informe o e-mail.')
     setBusy(true)
     setError('')
     try {
@@ -40,7 +32,6 @@ export default function AddUserForm({ school, onAdded, onCancel }) {
         role,
         name: name.trim(),
         email: email.trim(),
-        class_ids: classIds,
       })
       onAdded(invite)
     } catch (err) {
@@ -59,7 +50,7 @@ export default function AddUserForm({ school, onAdded, onCancel }) {
             type="button"
             className="btn btn--ghost"
             onClick={() => {
-              setRole('coordenador')
+              setRole('administrador')
               setName(school.contact.name)
               setEmail(school.contact.email)
             }}
@@ -69,7 +60,7 @@ export default function AddUserForm({ school, onAdded, onCancel }) {
         )}
       </div>
       <p className="bo__muted">
-        Diretor só consulta a escola; quem gerencia turmas e professores é o Administrador. O link de convite aparece ao salvar.
+        Aqui entra só a gestão da escola. A administração monta as turmas, convida os professores e cadastra os alunos; a direção acompanha e matricula; a coordenação cuida das turmas dela. O link de convite aparece ao salvar.
       </p>
       {error && (
         <p className="bo__alert" role="alert">
@@ -82,7 +73,7 @@ export default function AddUserForm({ school, onAdded, onCancel }) {
             Papel
           </label>
           <select id={`${uid}-role`} className="select" value={role} onChange={(e) => setRole(e.target.value)}>
-            {['coordenador', 'diretor', 'professor', 'administrador', 'aluno'].map((r) => (
+            {STAFF_ROLES.map((r) => (
               <option key={r} value={r}>
                 {ROLE_LABEL[r]}
               </option>
@@ -107,23 +98,10 @@ export default function AddUserForm({ school, onAdded, onCancel }) {
         </div>
         <div className="field">
           <label className="field__label" htmlFor={`${uid}-email`}>
-            E-mail{needsClass ? ' (opcional)' : ''}
+            E-mail
           </label>
           <input id={`${uid}-email`} className="input" type="email" value={email} onChange={(e) => setEmail(e.target.value)} />
         </div>
-        {(needsClass || role === 'professor') && (
-          <fieldset className="bo__wide bo__classpick">
-            <legend className="field__label">Turmas{needsClass ? '' : ' (opcional)'}</legend>
-            {classes === null && <span className="bo__muted">Carregando turmas…</span>}
-            {classes?.length === 0 && <span className="bo__muted">Esta escola ainda não tem turmas.</span>}
-            {classes?.map((c) => (
-              <label key={c.id} className="bo__check">
-                <input type="checkbox" checked={classIds.includes(c.id)} onChange={() => toggleClass(c.id)} />
-                {c.subject ? `${c.name} · ${c.subject}` : c.name}
-              </label>
-            ))}
-          </fieldset>
-        )}
       </div>
       <div className="bo__formactions">
         <button className="btn btn--primary" type="submit" disabled={busy}>

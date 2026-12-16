@@ -16,14 +16,11 @@ import (
 	"github.com/tonnarruda/didax/backend/internal/app/corrections"
 	appidentity "github.com/tonnarruda/didax/backend/internal/app/identity"
 	"github.com/tonnarruda/didax/backend/internal/app/plans"
-	"github.com/tonnarruda/didax/backend/internal/domain/classroom"
-	"github.com/tonnarruda/didax/backend/internal/domain/correction"
-	domainid "github.com/tonnarruda/didax/backend/internal/domain/identity"
 	"github.com/tonnarruda/didax/backend/internal/domain/lessonplan"
+	"github.com/tonnarruda/didax/backend/internal/domain/student"
 	"github.com/tonnarruda/didax/backend/internal/httpapi"
 	"github.com/tonnarruda/didax/backend/internal/pkg/edjwt"
 	"github.com/tonnarruda/didax/backend/internal/pkg/sys"
-	"github.com/tonnarruda/didax/backend/internal/ports"
 )
 
 // Fluxo do aluno com login de verdade (JWT), montado como em main.go.
@@ -48,14 +45,12 @@ func newStudentFlow(t *testing.T) *studentFlow {
 	log := slog.New(slog.NewTextHandler(io.Discard, nil))
 	repo := memrepo.New()
 
-	classesSvc := classes.New(repo, clock, ids, log).WithDirectory(repo).OnStudentRelinked(repo.RelinkSubmissionsStudent)
+	classesSvc := classes.New(repo, clock, ids, log).WithDirectory(repo)
 	idsvc := appidentity.New(appidentity.Deps{
 		Users: repo, Sessions: repo,
 		Signer: appidentity.NewSigner(priv, "didax", "didax-api", 15*time.Minute, clock, ids),
 		Hasher: appidentity.NewHasher(appidentity.MinCost),
 		Clock:  clock, IDs: ids, RefreshTTL: 7 * 24 * time.Hour,
-	}).OnStudentSession(func(ctx context.Context, u *domainid.User) error {
-		return classesSvc.LinkStudentAccount(ctx, u.TenantID, u.ID, u.Email)
 	})
 	if _, err := idsvc.SeedDemoUsers(t.Context(), "Didax!demo"); err != nil {
 		t.Fatal(err)
@@ -99,6 +94,33 @@ func (f *studentFlow) status(token, method, path string) int {
 	return doJSON(f.handler, method, path, nil, nil, token).Code
 }
 
+// demoStudentID é a aluna Ana Beatriz do seed: conta e cadastro com o mesmo ID.
+const demoStudentID = "stu_e582edf5eced3b15"
+
+// class é a turma montada pela secretaria com a professora Ana na disciplina
+// (SPEC-025: a gestão monta a turma).
+func (f *studentFlow) class(name string) string {
+	f.t.Helper()
+	adm, _ := f.login("secretaria@escola.didax")
+	return f.call(adm, http.MethodPost, "/v1/classes", map[string]any{"name": name, "subject": "História", "teacher_id": "usr_ana"})["id"].(string)
+}
+
+// enrollDemo cadastra (uma vez) e matricula a aluna do seed na turma.
+func (f *studentFlow) enrollDemo(classID string) {
+	f.t.Helper()
+	if _, err := f.repo.FindStudent(f.t.Context(), "sch_a", demoStudentID); err != nil {
+		if err := f.repo.InsertStudent(f.t.Context(), &student.Student{ID: demoStudentID, TenantID: "sch_a", Name: "Ana Beatriz",
+			Email: "ana.beatriz@aluno.didax", UserID: demoStudentID, Status: student.StatusActive}); err != nil {
+			f.t.Fatal(err)
+		}
+	}
+	adm, _ := f.login("secretaria@escola.didax")
+	res := f.call(adm, http.MethodPost, "/v1/classes/"+classID+"/enrollments", map[string]any{"student_ids": []string{demoStudentID}})
+	if got := res["items"].([]any)[0].(map[string]any)["outcome"]; got != "enrolled" {
+		f.t.Fatalf("matrícula da aluna = %v", got)
+	}
+}
+
 func itemIDs(body map[string]any) []string {
 	var ids []string
 	items, _ := body["items"].([]any)
@@ -123,14 +145,16 @@ func TestStudentEnrolledByEmailSeesClassAndPublishedPlan(t *testing.T) {
 	coord, _ := f.login("celia@escola.didax")
 	stuToken, stuID := f.login("ana.beatriz@aluno.didax")
 
-	// Professora cria a turma e matricula a aluna pelo e-mail da conta.
-	class := f.call(prof, http.MethodPost, "/v1/classes", map[string]any{"name": "9º B"})
-	classID := class["id"].(string)
-	class = f.call(prof, http.MethodPost, "/v1/classes/"+classID+"/students",
-		map[string]any{"name": "Ana Beatriz", "email": "Ana.Beatriz@aluno.didax"})
-	enrolled := class["students"].([]any)[0].(map[string]any)["id"].(string)
-	if enrolled != stuID {
-		t.Fatalf("matrícula com ID %q; queria o ID da conta %q", enrolled, stuID)
+	// A secretaria monta a turma e matricula a aluna (SPEC-025).
+	classID := f.class("9º B")
+	f.enrollDemo(classID)
+	class := f.call(prof, http.MethodGet, "/v1/classes/"+classID, nil)
+	enrolled := class["students"].([]any)[0].(map[string]any)
+	if enrolled["id"] != stuID {
+		t.Fatalf("matrícula com ID %q; queria o ID da conta %q", enrolled["id"], stuID)
+	}
+	if _, has := enrolled["email"]; has {
+		t.Fatalf("professora recebeu o e-mail do aluno: %v", enrolled)
 	}
 
 	// Plano publicado para a turma (professora envia, coordenação aprova).
@@ -160,67 +184,20 @@ func TestStudentEnrolledByEmailSeesClassAndPublishedPlan(t *testing.T) {
 		t.Fatalf("aluna abre o plano da turma = %d, quer 200", code)
 	}
 
-	// Saiu da turma: perde o acesso na hora, mesmo com o mesmo token.
-	f.call(prof, http.MethodDelete, "/v1/classes/"+classID+"/students/"+stuID, nil)
+	// Matrícula encerrada: perde o acesso na hora, mesmo com o mesmo token.
+	adm, _ := f.login("secretaria@escola.didax")
+	f.call(adm, http.MethodPost, "/v1/classes/"+classID+"/students/"+stuID+"/end", map[string]any{"reason": "correction"})
 	if code := f.status(stuToken, http.MethodGet, "/v1/lesson-plans/"+planID); code != http.StatusNotFound {
 		t.Fatalf("aluna fora da turma abre o plano = %d, quer 404", code)
 	}
 
-	// Matricular a mesma conta duas vezes na turma é recusado.
-	f.call(prof, http.MethodPost, "/v1/classes/"+classID+"/students",
-		map[string]any{"name": "Ana Beatriz", "email": "ana.beatriz@aluno.didax"})
-	rec := doJSON(f.handler, http.MethodPost, "/v1/classes/"+classID+"/students",
-		map[string]any{"name": "Bia", "email": "ana.beatriz@aluno.didax"}, nil, prof)
-	if rec.Code != http.StatusConflict {
-		t.Fatalf("matrícula duplicada = %d, quer 409", rec.Code)
-	}
-}
-
-func TestEmailOfNonStudentOrUnknownGetsOwnEnrollmentID(t *testing.T) {
-	f := newStudentFlow(t)
-	prof, profID := f.login("ana@escola.didax")
-	class := f.call(prof, http.MethodPost, "/v1/classes", map[string]any{"name": "9º C"})
-	classID := class["id"].(string)
-
-	// E-mail de professora não vira matrícula com o ID dela.
-	class = f.call(prof, http.MethodPost, "/v1/classes/"+classID+"/students",
-		map[string]any{"name": "Ana", "email": "ana@escola.didax"})
-	if id := class["students"].([]any)[0].(map[string]any)["id"].(string); id == profID {
-		t.Fatal("e-mail de professora não pode virar matrícula de aluno com o ID dela")
-	}
-	// E-mail sem conta segue com ID próprio, como antes.
-	class = f.call(prof, http.MethodPost, "/v1/classes/"+classID+"/students",
-		map[string]any{"name": "Lia", "email": "lia@fora.didax"})
-	if len(class["students"].([]any)) != 2 {
-		t.Fatalf("matrícula sem conta falhou: %v", class)
-	}
-}
-
-func TestLegacyEnrollmentIsLinkedOnStudentLogin(t *testing.T) {
-	// Matrícula criada antes do vínculo por e-mail: ID aleatório, mesmo e-mail.
-	f := newStudentFlow(t)
-	ctx := t.Context()
-	legacy, err := classroom.New("cls_legado", "sch_a", "usr_ana", "8º A", "", "", time.Now())
-	if err != nil {
-		t.Fatal(err)
-	}
-	if _, err := legacy.AddStudent("stu_aleatorio", "Ana Beatriz", "ana.beatriz@aluno.didax", time.Now()); err != nil {
-		t.Fatal(err)
-	}
-	if err := f.repo.InsertClass(ctx, legacy); err != nil {
-		t.Fatal(err)
-	}
-
-	stuToken, stuID := f.login("ana.beatriz@aluno.didax")
-	if !contains(itemIDs(f.call(stuToken, http.MethodGet, "/v1/classes", nil)), "cls_legado") {
-		t.Fatal("matrícula antiga não foi vinculada no login da aluna")
-	}
-	got, err := f.repo.FindClassByID(ctx, "sch_a", "cls_legado")
-	if err != nil {
-		t.Fatal(err)
-	}
-	if !got.HasStudent(stuID) || got.HasStudent("stu_aleatorio") {
-		t.Fatalf("matrícula não foi reescrita para o ID da conta: %+v", got.Students)
+	// Matrícula de novo, e uma segunda no mesmo ano é recusada aluno a aluno.
+	f.enrollDemo(classID)
+	other := f.class("9º C")
+	res := f.call(adm, http.MethodPost, "/v1/classes/"+other+"/enrollments", map[string]any{"student_ids": []string{stuID}})
+	item := res["items"].([]any)[0].(map[string]any)
+	if item["outcome"] != "already_enrolled" || item["enrollment"].(map[string]any)["class_name"] != "9º B" {
+		t.Fatalf("segunda matrícula no ano = %v", item)
 	}
 }
 
@@ -233,10 +210,9 @@ func TestStudentCycleEnrollSubmitGradeSeeScore(t *testing.T) {
 	prof, _ := f.login("ana@escola.didax")
 	stuToken, _ := f.login("ana.beatriz@aluno.didax")
 
-	other := f.call(prof, http.MethodPost, "/v1/classes", map[string]any{"name": "9º A"})["id"].(string)
-	mine := f.call(prof, http.MethodPost, "/v1/classes", map[string]any{"name": "9º B"})["id"].(string)
-	f.call(prof, http.MethodPost, "/v1/classes/"+mine+"/students",
-		map[string]any{"name": "Ana Beatriz", "email": "ana.beatriz@aluno.didax"})
+	other := f.class("9º A")
+	mine := f.class("9º B")
+	f.enrollDemo(mine)
 
 	asm := f.call(prof, http.MethodPost, "/v1/assessments", map[string]any{
 		"title": "Prova bimestral", "subject": "História", "grade": "9º ano",
@@ -312,98 +288,14 @@ func TestStudentCycleEnrollSubmitGradeSeeScore(t *testing.T) {
 	}
 }
 
-// REG-01 / FIX-1: prova importada pelo professor antes de a aluna ter conta
-// fica com o ID da matrícula (stu_xxx). Depois do vínculo no login, a aluna
-// precisa ver essa correção e não pode enviar a mesma prova de novo.
-func TestImportedSubmissionFollowsStudentAfterLink(t *testing.T) {
-	f := newStudentFlow(t)
-	ctx := t.Context()
-	prof, _ := f.login("ana@escola.didax")
-
-	legacy, err := classroom.New("cls_legado", "sch_a", "usr_ana", "8º A", "", "", time.Now())
-	if err != nil {
-		t.Fatal(err)
-	}
-	for _, st := range []struct{ id, name, email string }{
-		{"stu_maria", "Ana Beatriz", "ana.beatriz@aluno.didax"},
-		{"stu_joao", "João", ""},
-	} {
-		if _, err := legacy.AddStudent(st.id, st.name, st.email, time.Now()); err != nil {
-			t.Fatal(err)
-		}
-	}
-	if err := f.repo.InsertClass(ctx, legacy); err != nil {
-		t.Fatal(err)
-	}
-	asm := f.call(prof, http.MethodPost, "/v1/assessments", map[string]any{
-		"title": "P1", "subject": "História", "grade": "8º ano",
-		"class_ids": []string{"cls_legado"},
-		"items": []map[string]any{{"prompt": "Ano da independência?", "type": "mcq",
-			"choices": []string{"1822", "1889"}, "answer": "1822", "points": 10}},
-	})
-	asmID := asm["id"].(string)
-	f.call(prof, http.MethodPost, "/v1/assessments/"+asmID+"/publish", nil)
-
-	// Importação do professor, como em corrections/import.go: ID do roster.
-	imported := map[string]string{}
-	for _, st := range []struct{ subID, stuID, name string }{
-		{"sub_maria", "stu_maria", "Ana Beatriz"}, {"sub_joao", "stu_joao", "João"},
-	} {
-		sub, err := correction.New(st.subID, "sch_a", "usr_ana", correction.Input{
-			AssessmentID: asmID, ClassID: "cls_legado", StudentID: st.stuID, StudentName: st.name,
-			Origin:      correction.OriginImport,
-			Attachments: []correction.Attachment{{Name: "p1.pdf", ContentType: "application/pdf", StorageKey: "k/" + st.subID}},
-		}, time.Now())
-		if err != nil {
-			t.Fatal(err)
-		}
-		if err := f.repo.InsertSubmission(ctx, sub); err != nil {
-			t.Fatal(err)
-		}
-		imported[st.stuID] = st.subID
-	}
-
-	// Cenário 1: depois do login, a aluna lista e abre a correção importada.
-	stuToken, stuID := f.login("ana.beatriz@aluno.didax")
-	if !contains(itemIDs(f.call(stuToken, http.MethodGet, "/v1/corrections", nil)), "sub_maria") {
-		t.Fatal("aluna não lista a correção importada antes do vínculo")
-	}
-	if code := f.status(stuToken, http.MethodGet, "/v1/corrections/sub_maria"); code != http.StatusOK {
-		t.Fatalf("aluna abre a correção importada = %d, quer 200", code)
-	}
-
-	// Cenário 2: reenviar a mesma prova é recusado.
-	rec := doJSON(f.handler, http.MethodPost, "/v1/corrections", map[string]any{
-		"assessment_id": asmID, "class_id": "cls_legado",
-		"answers": []map[string]any{{"item_index": 0, "text": "1822"}},
-	}, nil, stuToken)
-	if rec.Code != http.StatusConflict {
-		t.Fatalf("reenvio da prova importada = %d %s, quer 409", rec.Code, rec.Body)
-	}
-
-	// Cenário 3: vínculo idempotente — logar de novo não duplica nem muda.
-	f.login("ana.beatriz@aluno.didax")
-	subs, err := f.repo.ListSubmissions(ctx, "sch_a", "", ports.CorrectionFilter{AssessmentID: asmID, StudentID: stuID})
-	if err != nil || len(subs) != 1 || subs[0].ID != "sub_maria" {
-		t.Fatalf("submissões da aluna = %+v, %v; quer só sub_maria", subs, err)
-	}
-
-	// Cenário 4 (falsificação): a submissão do João não muda.
-	joao, err := f.repo.FindSubmissionByID(ctx, "sch_a", imported["stu_joao"])
-	if err != nil || joao.StudentID != "stu_joao" {
-		t.Fatalf("submissão do João = %+v, %v; quer student_id stu_joao", joao, err)
-	}
-}
-
 // A aluna vê o valor de cada questão na prova corrigida; o professor ajusta
 // a questão e a nota total é a soma (2026-11-29).
 func TestStudentSeesPointsPerQuestion(t *testing.T) {
 	f := newStudentFlow(t)
 	prof, _ := f.login("ana@escola.didax")
 	stuToken, _ := f.login("ana.beatriz@aluno.didax")
-	classID := f.call(prof, http.MethodPost, "/v1/classes", map[string]any{"name": "5º A"})["id"].(string)
-	f.call(prof, http.MethodPost, "/v1/classes/"+classID+"/students",
-		map[string]any{"name": "Ana Beatriz", "email": "ana.beatriz@aluno.didax"})
+	classID := f.class("5º A")
+	f.enrollDemo(classID)
 	asmID := f.call(prof, http.MethodPost, "/v1/assessments", map[string]any{
 		"title": "Português", "subject": "Português", "grade": "5º ano", "class_ids": []string{classID},
 		"items": []map[string]any{
@@ -451,9 +343,8 @@ func TestAssessmentGetReportsSubmissionCount(t *testing.T) {
 	f := newStudentFlow(t)
 	prof, _ := f.login("ana@escola.didax")
 	stuToken, _ := f.login("ana.beatriz@aluno.didax")
-	class := f.call(prof, http.MethodPost, "/v1/classes", map[string]any{"name": "9º B"})["id"].(string)
-	f.call(prof, http.MethodPost, "/v1/classes/"+class+"/students",
-		map[string]any{"name": "Ana Beatriz", "email": "ana.beatriz@aluno.didax"})
+	class := f.class("9º B")
+	f.enrollDemo(class)
 	asmID := f.call(prof, http.MethodPost, "/v1/assessments", map[string]any{
 		"title": "Prova", "subject": "História", "grade": "9º ano", "class_ids": []string{class},
 		"items": []map[string]any{{"prompt": "Ano?", "type": "mcq", "choices": []string{"1822", "1889"}, "answer": "1822", "points": 1}},
@@ -472,5 +363,75 @@ func TestAssessmentGetReportsSubmissionCount(t *testing.T) {
 	}
 	if _, ok := f.call(stuToken, http.MethodGet, "/v1/assessments/"+asmID, nil)["submission_count"]; ok {
 		t.Fatal("submission_count vazou para a aluna")
+	}
+}
+
+// T-16 (SPEC-025 SD-03): cada leitura segue a matrícula. Matriculada na A, a
+// aluna vê a turma e a prova da A; transferida para a B, passa a ver só as da
+// B, some da lista da A para a professora e não envia mais na prova da A; com
+// a matrícula encerrada, não vê turma nem prova.
+func TestReadsFollowEnrollment(t *testing.T) {
+	f := newStudentFlow(t)
+	adm, _ := f.login("secretaria@escola.didax")
+	prof, _ := f.login("ana@escola.didax")
+	stu, stuID := f.login("ana.beatriz@aluno.didax")
+	a, b := f.class("6º A"), f.class("6º B")
+	f.enrollDemo(a)
+
+	publish := func(classID, title string) string {
+		asm := f.call(prof, http.MethodPost, "/v1/assessments", map[string]any{
+			"title": title, "subject": "História", "grade": "6º ano", "class_ids": []string{classID},
+			"items": []map[string]any{{"prompt": "1+1?", "type": "mcq", "choices": []string{"2", "3"}, "answer": "2", "points": 1}},
+		})
+		f.call(prof, http.MethodPost, "/v1/assessments/"+asm["id"].(string)+"/publish", nil)
+		return asm["id"].(string)
+	}
+	asmA, asmB := publish(a, "Prova da A"), publish(b, "Prova da B")
+	roster := func(classID string) []string {
+		ids := []string{}
+		for _, x := range f.call(prof, http.MethodGet, "/v1/classes/"+classID+"/students", nil)["items"].([]any) {
+			ids = append(ids, x.(map[string]any)["id"].(string))
+		}
+		return ids
+	}
+	see := func(stage string, wantClasses, wantAsm []string) {
+		t.Helper()
+		if got := itemIDs(f.call(stu, http.MethodGet, "/v1/classes", nil)); len(got) != len(wantClasses) || (len(got) > 0 && got[0] != wantClasses[0]) {
+			t.Fatalf("%s: turmas da aluna = %v; quer %v", stage, got, wantClasses)
+		}
+		got := itemIDs(f.call(stu, http.MethodGet, "/v1/assessments", nil))
+		if len(got) != len(wantAsm) || (len(got) > 0 && got[0] != wantAsm[0]) {
+			t.Fatalf("%s: provas da aluna = %v; quer %v", stage, got, wantAsm)
+		}
+	}
+
+	see("matriculada na A", []string{a}, []string{asmA})
+	if r := roster(a); !contains(r, stuID) {
+		t.Fatalf("lista da A sem a aluna: %v", r)
+	}
+
+	f.call(adm, http.MethodPost, "/v1/classes/"+a+"/students/"+stuID+"/transfer", map[string]any{"to_class_id": b})
+	see("transferida para a B", []string{b}, []string{asmB})
+	if r := roster(a); contains(r, stuID) {
+		t.Fatalf("aluna transferida ainda na lista da A: %v", r)
+	}
+	if r := roster(b); !contains(r, stuID) {
+		t.Fatalf("lista da B sem a aluna: %v", r)
+	}
+	if code := doJSON(f.handler, http.MethodPost, "/v1/corrections", map[string]any{"assessment_id": asmA, "class_id": a,
+		"answers": []map[string]any{{"item_index": 0, "text": "2"}}}, nil, stu).Code; code < 400 {
+		t.Fatalf("envio na prova da turma antiga = %d; quer recusa", code)
+	}
+	f.call(stu, http.MethodPost, "/v1/corrections", map[string]any{"assessment_id": asmB, "class_id": b,
+		"answers": []map[string]any{{"item_index": 0, "text": "2"}}})
+
+	f.call(adm, http.MethodPost, "/v1/classes/"+b+"/students/"+stuID+"/end", map[string]any{"reason": "left_school"})
+	see("matrícula encerrada", nil, nil)
+	if r := roster(b); contains(r, stuID) {
+		t.Fatalf("aluna com matrícula encerrada na lista da B: %v", r)
+	}
+	// O registro da aluna na B fica para a professora.
+	if got := f.call(prof, http.MethodGet, "/v1/corrections?assessment_id="+asmB, nil)["items"].([]any); len(got) != 1 {
+		t.Fatalf("correções da B depois do encerramento = %d; quer 1", len(got))
 	}
 }

@@ -30,9 +30,11 @@ type classDoc struct {
 	// CoordinatorIDs são os coordenadores responsáveis (F1-01b).
 	CoordinatorIDs []string        `bson:"coordinator_ids,omitempty"`
 	Teachers       []assignmentDoc `bson:"teachers"`
-	Students       []studentDoc    `bson:"students"`
-	Weekdays       []int           `bson:"weekdays,omitempty"`
-	StartTime      string          `bson:"start_time,omitempty"`
+	// Students é o campo antigo (até a SPEC-025, o aluno era embutido na
+	// turma). Não é mais gravado nem lido: a lista vem das matrículas.
+	Students  []studentDoc `bson:"students,omitempty"`
+	Weekdays  []int        `bson:"weekdays,omitempty"`
+	StartTime string       `bson:"start_time,omitempty"`
 	// SchoolYear é o ano letivo (F1-18). Documento anterior não tem o campo:
 	// vale o ano de criação, e a próxima gravação já o escreve.
 	SchoolYear   int       `bson:"school_year,omitempty"`
@@ -55,12 +57,6 @@ type studentDoc struct {
 }
 
 func toClassDoc(c *classroom.Class) classDoc {
-	students := make([]studentDoc, 0, len(c.Students))
-	for _, s := range c.Students {
-		students = append(students, studentDoc{
-			ID: s.ID, Name: s.Name, Email: s.Email, CreatedAt: s.CreatedAt,
-		})
-	}
 	teachers := make([]assignmentDoc, 0, len(c.Teachers))
 	for _, a := range c.Teachers {
 		teachers = append(teachers, assignmentDoc{TeacherID: a.TeacherID, Subject: a.Subject})
@@ -68,7 +64,7 @@ func toClassDoc(c *classroom.Class) classDoc {
 	d := classDoc{
 		ID: c.ID, TenantID: c.TenantID,
 		Name: c.Name, Grade: c.Grade, Teachers: teachers, Status: string(c.Status), CoordinatorIDs: c.Coordinators,
-		Students: students, Weekdays: c.Weekdays, StartTime: c.StartTime,
+		Weekdays: c.Weekdays, StartTime: c.StartTime,
 		SchoolYear: c.Year(), PromotedFrom: c.PromotedFrom, PromotedTo: c.PromotedTo,
 		CreatedAt: c.CreatedAt, UpdatedAt: c.UpdatedAt,
 	}
@@ -79,12 +75,6 @@ func toClassDoc(c *classroom.Class) classDoc {
 }
 
 func fromClassDoc(d classDoc) *classroom.Class {
-	students := make([]classroom.Student, 0, len(d.Students))
-	for _, s := range d.Students {
-		students = append(students, classroom.Student{
-			ID: s.ID, Name: s.Name, Email: s.Email, CreatedAt: s.CreatedAt,
-		})
-	}
 	teachers := make([]classroom.Assignment, 0, len(d.Teachers))
 	for _, a := range d.Teachers {
 		teachers = append(teachers, classroom.Assignment{TeacherID: a.TeacherID, Subject: a.Subject})
@@ -97,7 +87,7 @@ func fromClassDoc(d classDoc) *classroom.Class {
 	return &classroom.Class{
 		ID: d.ID, TenantID: d.TenantID,
 		Name: d.Name, Grade: d.Grade, Teachers: teachers, Status: classroom.Status(d.Status), Coordinators: d.CoordinatorIDs,
-		Students: students, Weekdays: d.Weekdays, StartTime: d.StartTime,
+		Students: []classroom.Student{}, Weekdays: d.Weekdays, StartTime: d.StartTime,
 		SchoolYear: d.SchoolYear, PromotedFrom: d.PromotedFrom, PromotedTo: d.PromotedTo,
 		CreatedAt: d.CreatedAt, UpdatedAt: d.UpdatedAt,
 	}
@@ -221,7 +211,11 @@ func (r *Repo) FindClassByID(ctx context.Context, tenantID, id string) (*classro
 	if err != nil {
 		return nil, err
 	}
-	return fromClassDoc(d), nil
+	c := fromClassDoc(d)
+	if err := r.hydrate(ctx, []*classroom.Class{c}); err != nil {
+		return nil, err
+	}
+	return c, nil
 }
 
 // ListClasses lista as turmas (teacherID vazio = tenant inteiro; senão, as
@@ -248,7 +242,13 @@ func (r *Repo) ListClasses(ctx context.Context, tenantID, teacherID string) ([]*
 		}
 		out = append(out, fromClassDoc(d))
 	}
-	return out, cur.Err()
+	if err := cur.Err(); err != nil {
+		return nil, err
+	}
+	if err := r.hydrate(ctx, out); err != nil {
+		return nil, err
+	}
+	return out, nil
 }
 
 // DeleteClass remove a turma.

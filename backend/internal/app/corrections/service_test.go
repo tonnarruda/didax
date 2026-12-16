@@ -10,6 +10,7 @@ import (
 	"github.com/tonnarruda/didax/backend/internal/adapters/memrepo"
 	"github.com/tonnarruda/didax/backend/internal/app/assessments"
 	"github.com/tonnarruda/didax/backend/internal/app/classes"
+	"github.com/tonnarruda/didax/backend/internal/app/classes/classestest"
 	"github.com/tonnarruda/didax/backend/internal/app/corrections"
 	"github.com/tonnarruda/didax/backend/internal/domain/assessment"
 	"github.com/tonnarruda/didax/backend/internal/domain/correction"
@@ -137,11 +138,11 @@ func TestStudentGetExamRevealsAnswersOnlyWhenGraded(t *testing.T) {
 	svc := corrections.New(repo, &ai.Fake{}, clock, ids, repo, repo, nil)
 
 	prof := lessonplan.Actor{UserID: "usr_ana", TenantID: "sch_a", Role: lessonplan.RoleProfessor, Name: "Ana"}
-	class, err := clsSvc.Create(ctx, prof, classes.CreateInput{Name: "5º A"})
+	class, err := clsSvc.Create(ctx, classestest.Admin(prof), classes.CreateInput{TeacherID: prof.UserID, Name: "5º A"})
 	if err != nil {
 		t.Fatal(err)
 	}
-	class, err = clsSvc.AddStudent(ctx, prof, class.ID, classes.AddStudentInput{Name: "Maria"})
+	class, err = clsSvc.AddStudent(ctx, classestest.Admin(prof), class.ID, classes.AddStudentInput{Name: "Maria"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -236,11 +237,11 @@ func TestStudentSubmitsOwnAssessment(t *testing.T) {
 	svc := corrections.New(repo, &ai.Fake{}, clock, ids, repo, repo, nil)
 
 	prof := lessonplan.Actor{UserID: "usr_ana", TenantID: "sch_a", Role: lessonplan.RoleProfessor, Name: "Ana"}
-	class, err := clsSvc.Create(ctx, prof, classes.CreateInput{Name: "9º A"})
+	class, err := clsSvc.Create(ctx, classestest.Admin(prof), classes.CreateInput{TeacherID: prof.UserID, Name: "9º A"})
 	if err != nil {
 		t.Fatal(err)
 	}
-	class, err = clsSvc.AddStudent(ctx, prof, class.ID, classes.AddStudentInput{Name: "Maria"})
+	class, err = clsSvc.AddStudent(ctx, classestest.Admin(prof), class.ID, classes.AddStudentInput{Name: "Maria"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -298,11 +299,11 @@ func TestStudentCannotSubmitUnpublishedOrOtherClass(t *testing.T) {
 	svc := corrections.New(repo, &ai.Fake{}, clock, ids, repo, repo, nil)
 
 	prof := lessonplan.Actor{UserID: "usr_ana", TenantID: "sch_a", Role: lessonplan.RoleProfessor}
-	class, err := clsSvc.Create(ctx, prof, classes.CreateInput{Name: "9º A"})
+	class, err := clsSvc.Create(ctx, classestest.Admin(prof), classes.CreateInput{TeacherID: prof.UserID, Name: "9º A"})
 	if err != nil {
 		t.Fatal(err)
 	}
-	class, err = clsSvc.AddStudent(ctx, prof, class.ID, classes.AddStudentInput{Name: "Maria"})
+	class, err = clsSvc.AddStudent(ctx, classestest.Admin(prof), class.ID, classes.AddStudentInput{Name: "Maria"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -348,11 +349,11 @@ func TestAutoGradeByAnswerKey(t *testing.T) {
 	svc := corrections.New(repo, &ai.Fake{}, clock, ids, repo, repo, nil)
 
 	prof := lessonplan.Actor{UserID: "usr_ana", TenantID: "sch_a", Role: lessonplan.RoleProfessor, Name: "Ana"}
-	class, err := clsSvc.Create(ctx, prof, classes.CreateInput{Name: "9º A"})
+	class, err := clsSvc.Create(ctx, classestest.Admin(prof), classes.CreateInput{TeacherID: prof.UserID, Name: "9º A"})
 	if err != nil {
 		t.Fatal(err)
 	}
-	class, err = clsSvc.AddStudent(ctx, prof, class.ID, classes.AddStudentInput{Name: "Maria"})
+	class, err = clsSvc.AddStudent(ctx, classestest.Admin(prof), class.ID, classes.AddStudentInput{Name: "Maria"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -492,11 +493,11 @@ func openGradeFixtureRepo(t *testing.T, spy *openGradeSpy, items []assessment.As
 	svc := corrections.New(repo, spy, clock, ids, repo, repo, nil)
 
 	prof := lessonplan.Actor{UserID: "usr_ana", TenantID: "sch_a", Role: lessonplan.RoleProfessor, Name: "Ana"}
-	class, err := clsSvc.Create(ctx, prof, classes.CreateInput{Name: "9º A"})
+	class, err := clsSvc.Create(ctx, classestest.Admin(prof), classes.CreateInput{TeacherID: prof.UserID, Name: "9º A"})
 	if err != nil {
 		t.Fatal(err)
 	}
-	class, err = clsSvc.AddStudent(ctx, prof, class.ID, classes.AddStudentInput{Name: "Maria"})
+	class, err = clsSvc.AddStudent(ctx, classestest.Admin(prof), class.ID, classes.AddStudentInput{Name: "Maria"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -653,11 +654,11 @@ func TestAssessmentGradingIsLockedAfterFirstSubmission(t *testing.T) {
 	svc := corrections.New(repo, &ai.Fake{}, clock, ids, repo, repo, nil)
 
 	prof := lessonplan.Actor{UserID: "usr_ana", TenantID: "sch_a", Role: lessonplan.RoleProfessor, Name: "Ana"}
-	class, err := clsSvc.Create(ctx, prof, classes.CreateInput{Name: "9º A"})
+	class, err := clsSvc.Create(ctx, classestest.Admin(prof), classes.CreateInput{TeacherID: prof.UserID, Name: "9º A"})
 	if err != nil {
 		t.Fatal(err)
 	}
-	class, err = clsSvc.AddStudent(ctx, prof, class.ID, classes.AddStudentInput{Name: "Maria"})
+	class, err = clsSvc.AddStudent(ctx, classestest.Admin(prof), class.ID, classes.AddStudentInput{Name: "Maria"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -742,11 +743,11 @@ func TestTeacherCannotSubmitForAnotherTeachersAssessment(t *testing.T) {
 
 	ana := lessonplan.Actor{UserID: "usr_ana", TenantID: "sch_a", Role: lessonplan.RoleProfessor, Name: "Ana"}
 	beto := lessonplan.Actor{UserID: "usr_beto", TenantID: "sch_a", Role: lessonplan.RoleProfessor, Name: "Beto"}
-	class, err := clsSvc.Create(ctx, ana, classes.CreateInput{Name: "9º A"})
+	class, err := clsSvc.Create(ctx, classestest.Admin(ana), classes.CreateInput{TeacherID: ana.UserID, Name: "9º A"})
 	if err != nil {
 		t.Fatal(err)
 	}
-	class, err = clsSvc.AddStudent(ctx, ana, class.ID, classes.AddStudentInput{Name: "Maria"})
+	class, err = clsSvc.AddStudent(ctx, classestest.Admin(ana), class.ID, classes.AddStudentInput{Name: "Maria"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -789,16 +790,16 @@ func TestStudentInSecondClassCanSubmit(t *testing.T) {
 	svc := corrections.New(repo, &ai.Fake{}, clock, ids, repo, repo, nil)
 
 	prof := lessonplan.Actor{UserID: "usr_ana", TenantID: "sch_a", Role: lessonplan.RoleProfessor, Name: "Ana"}
-	first, err := clsSvc.Create(ctx, prof, classes.CreateInput{Name: "9º A"})
+	first, err := clsSvc.Create(ctx, classestest.Admin(prof), classes.CreateInput{TeacherID: prof.UserID, Name: "9º A"})
 	if err != nil {
 		t.Fatal(err)
 	}
-	second, err := clsSvc.Create(ctx, prof, classes.CreateInput{Name: "9º B"})
+	second, err := clsSvc.Create(ctx, classestest.Admin(prof), classes.CreateInput{TeacherID: prof.UserID, Name: "9º B"})
 	if err != nil {
 		t.Fatal(err)
 	}
 	for _, name := range []string{"Bia", "Duda"} {
-		second, err = clsSvc.AddStudent(ctx, prof, second.ID, classes.AddStudentInput{Name: name})
+		second, err = clsSvc.AddStudent(ctx, classestest.Admin(prof), second.ID, classes.AddStudentInput{Name: name})
 		if err != nil {
 			t.Fatal(err)
 		}

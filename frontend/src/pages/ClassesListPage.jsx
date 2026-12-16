@@ -16,8 +16,7 @@ import Pagination from '../components/Pagination.jsx'
 import { Banner, FilterSelect, Menu, Modal, ModalFeedback, Spinner } from '../components/ui.jsx'
 import { Field, Tag } from '../components/planEditor/PlanEditorParts.jsx'
 import { SUBJECTS } from '../components/GenerateExamForm.jsx'
-import { IconChevronDown, IconChevronRight, IconClasses, IconPlus, IconSearch } from '../components/icons/Icons.jsx'
-import { groupStudentClasses } from '../lib/classGroups.js'
+import { IconChevronDown, IconClasses, IconPlus, IconSearch } from '../components/icons/Icons.jsx'
 import './ModulePages.css'
 import './ClassesPages.css'
 import './PlanEditorPage.css'
@@ -49,10 +48,11 @@ export default function ClassesListPage() {
   const [creating, setCreating] = useState(false)
   const [busy, setBusy] = useState(false)
   const [form, setForm] = useState({ name: '', grade: '', subject: '', teacherId: '', year: '' })
-  // A administração cria a turma e indica o professor (F1-04); o professor
-  // que cria vira o professor dela.
+  // A turma é da escola (SPEC-025 TU-03): administração e coordenação criam e
+  // indicam o professor; o professor não cria. A regra vem do servidor.
   const { user } = useAuth()
   const isAdmin = user?.role === 'administrador'
+  const canCreate = Boolean(data?.can_create)
   // Turmas de cada coordenador (F1-01b): a administração e a direção. A
   // direção só atribui; criar turma e virar o ano continuam da administração.
   const canAssign = isAdmin || user?.role === 'diretor'
@@ -61,7 +61,7 @@ export default function ClassesListPage() {
   const canPickLetramento = ['administrador', 'diretor', 'coordenador'].includes(user?.role) && hasModule(user, 'fluencia')
   const [pickingLetramento, setPickingLetramento] = useState(false)
   const [assigning, setAssigning] = useState(false)
-  const teachers = useAsync((signal) => (isAdmin ? listSchoolTeachers(signal) : Promise.resolve({ items: [] })), { deps: [isAdmin] })
+  const teachers = useAsync((signal) => (canCreate ? listSchoolTeachers(signal) : Promise.resolve({ items: [] })), { deps: [canCreate] })
 
   const items = data?.items ?? []
 
@@ -114,16 +114,17 @@ export default function ClassesListPage() {
     <div className="pe pl ct">
       <div className="pl-head">
         <div className="pl-head__text">
-          <h1 className="pl-head__title">{isStudent ? (groupStudentClasses(items).length > 1 ? 'Minhas turmas' : 'Minha turma') : 'Turmas'}</h1>
+          <h1 className="pl-head__title">{isStudent ? (items.length > 1 ? 'Minhas turmas' : 'Minha turma') : 'Turmas'}</h1>
           <p className="pl-head__sub">
             {isStudent
               ? 'Sua turma e as disciplinas que você cursa.'
-              : readOnly ? (scoped ? 'Consulte as suas turmas.' : 'Consulte as turmas da escola.') : 'Organize alunos e acompanhe cada turma.'}
+              : canCreate ? (scoped ? 'Monte as suas turmas: professores por disciplina e alunos.' : 'Monte as turmas da escola: professores por disciplina e alunos.')
+                : readOnly ? (scoped ? 'Consulte as suas turmas.' : 'Consulte as turmas da escola.') : 'As turmas em que você dá aula.'}
           </p>
         </div>
-        {(canAssign || canPickLetramento || !readOnly) && (
+        {(canAssign || canPickLetramento || canCreate) && (
           <div className="pe-head__actions">
-            {!readOnly && (
+            {canCreate && (
               <button type="button" className="pe-btn pe-btn--primary" onClick={openCreate}>
                 <IconPlus /> Nova turma
               </button>
@@ -187,16 +188,18 @@ export default function ClassesListPage() {
               {needle ? 'Nenhuma turma com essa busca'
                 : isStudent ? 'Você ainda não está em nenhuma turma'
                   : pastYear ? `Nenhuma turma em ${year}`
-                    : readOnly ? 'Nenhuma turma na escola ainda' : 'Você ainda não tem turmas'}
+                    : canCreate || readOnly ? 'Nenhuma turma na escola ainda' : 'Você ainda não está em nenhuma turma'}
             </h2>
             <p className="pl-empty__desc">
               {needle ? 'Tente outro termo.'
                 : isStudent ? 'Quando a escola colocar você numa turma, ela aparece aqui.'
-                  : readOnly || pastYear ? 'As turmas aparecem aqui quando forem cadastradas.'
-                    : 'A secretaria pode cadastrar as suas turmas, ou você cria a primeira agora. A turma organiza os alunos, os planos e os relatórios.'}
+                  : pastYear ? 'As turmas aparecem aqui quando forem cadastradas.'
+                    : canCreate ? 'Crie a primeira turma, vincule os professores de cada disciplina e matricule os alunos.'
+                      : readOnly ? 'As turmas aparecem aqui quando forem cadastradas.'
+                        : 'A escola ainda não colocou você em nenhuma turma. Fale com a coordenação.'}
             </p>
           </div>
-          {!needle && !readOnly && !isStudent && !pastYear && (
+          {!needle && canCreate && !pastYear && (
             <button type="button" className="pe-btn pe-btn--primary" onClick={openCreate}>
               <IconPlus /> Criar a primeira turma
             </button>
@@ -204,28 +207,28 @@ export default function ClassesListPage() {
         </div>
       )}
 
+      {/* O aluno vê a turma da matrícula com todas as disciplinas dela (UI-08). */}
       {!loading && !error && items.length > 0 && isStudent && (
         <ul className="pl-grid">
-          {groupStudentClasses(items).map((g) => (
-            <li key={g.key} className="plan-card ct-student">
-              <div className="plan-card__top">
-                <h2 className="plan-card__h"><span className="plan-card__title">{g.name}</span></h2>
-              </div>
-              <p className="plan-card__meta">
-                {[g.grade, `${g.subjects.length} ${g.subjects.length === 1 ? 'disciplina' : 'disciplinas'}`].filter(Boolean).join(' · ')}
-              </p>
-              <ul className="ct-subjects">
-                {g.subjects.map((s) => (
-                  <li key={s.id}>
-                    <Link to={href(`/turmas/${s.id}`)} className="ct-subject">
-                      <span>{s.subject}</span>
-                      <IconChevronRight aria-hidden="true" />
+          {items.map((c) => {
+            const subjects = (c.subjects?.length ? c.subjects : [c.subject]).filter(Boolean)
+            return (
+              <li key={c.id} className="plan-card ct-student">
+                <div className="plan-card__top">
+                  <h2 className="plan-card__h">
+                    <Link className="plan-card__link" to={href(`/turmas/${c.id}`)}>
+                      <span className="plan-card__title">{c.name}</span>
                     </Link>
-                  </li>
-                ))}
-              </ul>
-            </li>
-          ))}
+                  </h2>
+                  {c.status && c.status !== 'active' && <Tag tone="neutral">{CLASS_STATUS_LABEL[c.status]}</Tag>}
+                </div>
+                <p className="plan-card__meta">
+                  {[c.grade, c.school_year, subjects.length ? `${subjects.length} ${subjects.length === 1 ? 'disciplina' : 'disciplinas'}` : ''].filter(Boolean).join(' · ')}
+                </p>
+                {subjects.length > 0 && <p className="plan-card__date">{subjects.join(', ')}</p>}
+              </li>
+            )
+          })}
         </ul>
       )}
 
@@ -234,7 +237,7 @@ export default function ClassesListPage() {
           <ul className="pl-grid">
             {shownPager.items.map((c) => {
               const n = c.students?.length ?? 0
-              const canRemove = !readOnly && c.permissions?.edit !== false
+              const canRemove = Boolean(c.permissions?.archive)
               return (
                 <li key={c.id} className="plan-card">
                   <div className="plan-card__top">
@@ -268,7 +271,7 @@ export default function ClassesListPage() {
         <LetramentoTeachers load={getLetramentoTeachers} save={setLetramentoTeachers} onClose={() => setPickingLetramento(false)} />
       )}
 
-      {!readOnly && creating && (
+      {canCreate && creating && (
         <Modal
           title="Nova turma"
           onClose={() => !busy && setCreating(false)}
@@ -310,12 +313,14 @@ export default function ClassesListPage() {
                 </div>
               </Field>
             )}
-            {isAdmin && (
+            {canCreate && (
               <Field label="Professor da disciplina" htmlFor="class-teacher" optional hint="Dá para vincular depois, na turma.">
                 <div className="pe-select-wrap">
                   <select id="class-teacher" className="pe-select" value={form.teacherId} onChange={(e) => setForm((f) => ({ ...f, teacherId: e.target.value }))}>
                     <option value="">Sem professor por enquanto</option>
-                    {(teachers.data?.items ?? []).map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}
+                    {(teachers.data?.items ?? []).filter((t) => t.status !== 'disabled').map((t) => (
+                      <option key={t.id} value={t.id}>{t.status === 'pending' ? `${t.name} (convite pendente)` : t.name}</option>
+                    ))}
                   </select>
                   <IconChevronDown className="pe-select-wrap__icon" aria-hidden="true" />
                 </div>

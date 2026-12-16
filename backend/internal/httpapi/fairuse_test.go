@@ -6,6 +6,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/tonnarruda/didax/backend/internal/domain/lessonplan"
 	"github.com/tonnarruda/didax/backend/internal/domain/operator"
 	"github.com/tonnarruda/didax/backend/internal/domain/usage"
 	"github.com/tonnarruda/didax/backend/internal/ports"
@@ -17,12 +18,11 @@ func TestFairUse(t *testing.T) {
 	h := newBOHarness(t)
 	op := h.login(t)
 	doJSON(h.handler, http.MethodPost, "/v1/backoffice/schools", schoolPayload("sch_f", "Escola F", 31), nil, op)
-	for _, u := range []map[string]any{
-		{"role": "professor", "name": "Prof Caro", "email": "prof.caro@escola.com.br"},
-		{"role": "professor", "name": "Prof Leve", "email": "prof.leve@escola.com.br"},
-	} {
-		if rec := doJSON(h.handler, http.MethodPost, "/v1/backoffice/schools/sch_f/users", u, nil, op); rec.Code != http.StatusCreated {
-			t.Fatalf("usuário = %d %s", rec.Code, rec.Body)
+	// Professor entra pelo convite da escola (SPEC-025 PF).
+	adm := lessonplan.Actor{UserID: "usr_adm_f", Name: "Adm", Role: lessonplan.RoleAdmin, TenantID: "sch_f"}
+	for _, u := range [][2]string{{"Prof Caro", "prof.caro@escola.com.br"}, {"Prof Leve", "prof.leve@escola.com.br"}} {
+		if _, err := h.svc.InviteTeacher(t.Context(), adm, u[0], u[1]); err != nil {
+			t.Fatalf("convite %s: %v", u[0], err)
 		}
 	}
 	ids := map[string]string{}

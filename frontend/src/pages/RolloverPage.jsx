@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
 
 import { getRollover, runRollover } from '../api/classes.js'
+import { classRoster } from '../api/students.js'
 import { useConfirm } from '../components/Confirm.jsx'
 import GradeSelect from '../components/GradeSelect.jsx'
 import { PanelEmpty, PanelError, PanelLoading } from '../components/PanelState.jsx'
@@ -19,6 +20,31 @@ import './RolloverPage.css'
  * coordenadores e alunos. As turmas antigas continuam consultáveis; encerrar
  * é um passo à parte, para não travar chamada e notas antes do fim do ano.
  */
+/**
+ * Alunos da turma na virada (SPEC-025 VA-02): todos marcados; quem for
+ * desmarcado (ficou retido, saiu da escola) não é rematriculado.
+ */
+function RolloverStudents({ classId, skip, disabled, onChange }) {
+  const { data, error, loading, reload } = useAsync((signal) => classRoster(classId, signal), { deps: [classId] })
+  if (loading) return <PanelLoading rows={2} />
+  if (error) return <PanelError error={error} onRetry={reload} />
+  const items = data?.items ?? []
+  if (items.length === 0) return <p className="rollover__meta">Nenhum aluno matriculado nesta turma.</p>
+  return (
+    <ul className="rollover__students">
+      {items.map((st) => (
+        <li key={st.id}>
+          <label className="module-check">
+            <input type="checkbox" checked={!skip.includes(st.id)} disabled={disabled}
+              onChange={(e) => onChange(e.target.checked ? skip.filter((x) => x !== st.id) : [...skip, st.id])} />
+            {st.name}
+          </label>
+        </li>
+      ))}
+    </ul>
+  )
+}
+
 export default function RolloverPage() {
   const confirm = useConfirm()
   const { href } = useRole()
@@ -58,13 +84,24 @@ export default function RolloverPage() {
     try {
       const res = await runRollover({
         fromYear,
-        classes: chosen.map((it) => ({ class_id: it.class_id, name: rows[it.class_id].name.trim(), grade: rows[it.class_id].grade })),
+        classes: chosen.map((it) => ({
+          class_id: it.class_id, name: rows[it.class_id].name.trim(), grade: rows[it.class_id].grade,
+          skip_students: copy.students ? rows[it.class_id].skip ?? [] : [],
+        })),
         copyTeachers: copy.teachers,
         copyCoordinators: copy.coordinators,
         copyStudents: copy.students,
       })
       const n = res.created.length
-      setFeedback({ tone: 'success', text: `${n} ${n === 1 ? 'turma criada' : 'turmas criadas'} para ${toYear}.`, link: true })
+      const moved = res.reenrolled ?? 0
+      const already = res.already_enrolled?.length ?? 0
+      setFeedback({
+        tone: 'success',
+        link: true,
+        text: `${n} ${n === 1 ? 'turma criada' : 'turmas criadas'} para ${toYear}.` +
+          (copy.students ? ` ${moved} ${moved === 1 ? 'aluno rematriculado' : 'alunos rematriculados'}.` : '') +
+          (already ? ` ${already} já ${already === 1 ? 'tinha' : 'tinham'} matrícula em ${toYear} e ${already === 1 ? 'ficou' : 'ficaram'} como ${already === 1 ? 'estava' : 'estavam'}.` : ''),
+      })
       await reload()
     } catch (err) {
       setFeedback({ tone: 'error', text: err.userMessage || err.message })
@@ -102,7 +139,7 @@ export default function RolloverPage() {
         <div>
           <h1 className="page-head__title">Virada do ano letivo</h1>
           <p className="page-head__subtitle">
-            Crie as turmas de {toYear} a partir das de {fromYear}, com os mesmos professores, coordenadores e alunos. As turmas de {fromYear} continuam consultáveis.
+            Crie as turmas de {toYear} a partir das de {fromYear}, com os mesmos professores e coordenadores, e rematricule os alunos marcados. As turmas de {fromYear} continuam consultáveis.
           </p>
         </div>
         <Link className="btn btn--ghost" to={href('/turmas')}>Voltar para turmas</Link>
@@ -119,7 +156,7 @@ export default function RolloverPage() {
           <legend>Levar para as turmas novas</legend>
           <label className="module-check"><input type="checkbox" checked={copy.teachers} onChange={(e) => setCopy((c) => ({ ...c, teachers: e.target.checked }))} /> Professores</label>
           <label className="module-check"><input type="checkbox" checked={copy.coordinators} onChange={(e) => setCopy((c) => ({ ...c, coordinators: e.target.checked }))} /> Coordenadores</label>
-          <label className="module-check"><input type="checkbox" checked={copy.students} onChange={(e) => setCopy((c) => ({ ...c, students: e.target.checked }))} /> Alunos</label>
+          <label className="module-check"><input type="checkbox" checked={copy.students} onChange={(e) => setCopy((c) => ({ ...c, students: e.target.checked }))} /> Rematricular os alunos marcados</label>
         </fieldset>
       </div>
 
@@ -164,6 +201,17 @@ export default function RolloverPage() {
                       {it.teachers} {it.teachers === 1 ? 'professor' : 'professores'} · {it.coordinators} {it.coordinators === 1 ? 'coordenador' : 'coordenadores'} · {it.students} {it.students === 1 ? 'aluno' : 'alunos'}
                     </span>
                     {note && <span className="rollover__note">{note}</span>}
+                    {!done && row.on && copy.students && it.students > 0 && (
+                      <details className="rollover__who" onToggle={(e) => set(it.class_id, { open: e.currentTarget.open })}>
+                        <summary>
+                          Alunos a rematricular: {it.students - (row.skip?.length ?? 0)} de {it.students}
+                        </summary>
+                        {row.open && (
+                          <RolloverStudents classId={it.class_id} skip={row.skip ?? []} disabled={busy}
+                            onChange={(skip) => set(it.class_id, { skip })} />
+                        )}
+                      </details>
+                    )}
                   </div>
                   {done ? (
                     <div className="rollover__to rollover__to--done">

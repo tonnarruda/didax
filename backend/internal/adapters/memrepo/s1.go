@@ -201,33 +201,3 @@ func cloneAttendance(in *attendance.AttendanceSession) *attendance.AttendanceSes
 	out.Marks = append([]attendance.Mark(nil), in.Marks...)
 	return &out
 }
-
-// RelinkAttendanceStudent troca oldID por newID nas marcações da turma.
-func (r *Repo) RelinkAttendanceStudent(_ context.Context, tenantID, classID, oldID, newID string, now time.Time) error {
-	r.mu.Lock()
-	defer r.mu.Unlock()
-	for _, session := range r.attendance {
-		if session.TenantID != tenantID || session.ClassID != classID {
-			continue
-		}
-		hasNew, oldAt := false, -1
-		for i, mark := range session.Marks {
-			switch mark.StudentID {
-			case newID:
-				hasNew = true
-			case oldID:
-				oldAt = i
-			}
-		}
-		if oldAt < 0 {
-			continue
-		}
-		if hasNew {
-			session.Marks = append(session.Marks[:oldAt:oldAt], session.Marks[oldAt+1:]...)
-		} else {
-			session.Marks[oldAt].StudentID = newID
-		}
-		session.UpdatedAt = now
-	}
-	return nil
-}

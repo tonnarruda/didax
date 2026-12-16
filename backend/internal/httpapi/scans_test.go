@@ -13,6 +13,7 @@ import (
 	"github.com/tonnarruda/didax/backend/internal/adapters/memrepo"
 	"github.com/tonnarruda/didax/backend/internal/app/assessments"
 	"github.com/tonnarruda/didax/backend/internal/app/classes"
+	"github.com/tonnarruda/didax/backend/internal/app/classes/classestest"
 	"github.com/tonnarruda/didax/backend/internal/app/scans"
 	"github.com/tonnarruda/didax/backend/internal/domain/answersheet"
 	"github.com/tonnarruda/didax/backend/internal/domain/assessment"
@@ -39,11 +40,11 @@ func TestAnswerSheetFlow(t *testing.T) {
 		ctx := context.Background()
 		actor := lessonplan.Actor{UserID: "usr_ana", TenantID: "sch_a", Role: lessonplan.RoleProfessor}
 		cls := classes.New(r, clock, &sys.SeqIDGen{}, nil)
-		class, err := cls.Create(ctx, actor, classes.CreateInput{Name: "7º B", Grade: "7º ano", Subject: "Ciências"})
+		class, err := cls.Create(ctx, classestest.Admin(actor), classes.CreateInput{TeacherID: actor.UserID, Name: "7º B", Grade: "7º ano", Subject: "Ciências"})
 		if err != nil {
 			t.Fatal(err)
 		}
-		if class, err = cls.AddStudent(ctx, actor, class.ID, classes.AddStudentInput{Name: "Lia Rocha"}); err != nil {
+		if class, err = cls.AddStudent(ctx, classestest.Admin(actor), class.ID, classes.AddStudentInput{Name: "Lia Rocha"}); err != nil {
 			t.Fatal(err)
 		}
 		asm, err := assessments.New(r, &ai.Fake{}, clock, &sys.SeqIDGen{}, r).Create(ctx, actor, assessments.CreateInput{

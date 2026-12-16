@@ -202,6 +202,15 @@ func (s *Server) resolveActor(r *http.Request) (lessonplan.Actor, error) {
 		}
 		actor.ClassIDs = enrolled
 	}
+	// As turmas do professor vêm do vínculo na turma (SPEC-025 TU-07): a
+	// escola monta a turma, e o token pode estar velho.
+	if actor.Role == lessonplan.RoleProfessor && s.classes != nil {
+		ids, err := s.classes.TeacherClassIDs(r.Context(), actor.TenantID, actor.UserID)
+		if err != nil {
+			return lessonplan.Actor{}, err
+		}
+		actor.ClassIDs = ids
+	}
 	// Recorte da coordenação (F1-01b, D3): as turmas atribuídas a ela e os
 	// professores delas. Sem turma atribuída, a escola toda.
 	if actor.Role == lessonplan.RoleCoordinator && s.classes != nil {

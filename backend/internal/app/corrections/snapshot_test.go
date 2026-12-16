@@ -10,6 +10,7 @@ import (
 	"github.com/tonnarruda/didax/backend/internal/adapters/memrepo"
 	"github.com/tonnarruda/didax/backend/internal/app/assessments"
 	"github.com/tonnarruda/didax/backend/internal/app/classes"
+	"github.com/tonnarruda/didax/backend/internal/app/classes/classestest"
 	"github.com/tonnarruda/didax/backend/internal/app/corrections"
 	"github.com/tonnarruda/didax/backend/internal/domain/assessment"
 	"github.com/tonnarruda/didax/backend/internal/domain/correction"
@@ -42,11 +43,11 @@ func newSnapshotFixture(t *testing.T) snapshotFixture {
 	svc := corrections.New(repo, &ai.Fake{}, clock, ids, repo, repo, nil)
 
 	prof := lessonplan.Actor{UserID: "usr_ana", TenantID: "sch_a", Role: lessonplan.RoleProfessor, Name: "Ana"}
-	class, err := clsSvc.Create(ctx, prof, classes.CreateInput{Name: "5º A"})
+	class, err := clsSvc.Create(ctx, classestest.Admin(prof), classes.CreateInput{TeacherID: prof.UserID, Name: "5º A"})
 	if err != nil {
 		t.Fatal(err)
 	}
-	class, err = clsSvc.AddStudent(ctx, prof, class.ID, classes.AddStudentInput{Name: "Maria"})
+	class, err = clsSvc.AddStudent(ctx, classestest.Admin(prof), class.ID, classes.AddStudentInput{Name: "Maria"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -170,11 +171,11 @@ func TestTotalGradeAllowedWhenAssessmentHasNoItems(t *testing.T) {
 	svc := corrections.New(repo, &ai.Fake{}, clock, ids, repo, repo, nil)
 	prof := lessonplan.Actor{UserID: "usr_ana", TenantID: "sch_a", Role: lessonplan.RoleProfessor, Name: "Ana"}
 	clsSvc := classes.New(repo, clock, ids, nil)
-	class, err := clsSvc.Create(ctx, prof, classes.CreateInput{Name: "5º A"})
+	class, err := clsSvc.Create(ctx, classestest.Admin(prof), classes.CreateInput{TeacherID: prof.UserID, Name: "5º A"})
 	if err != nil {
 		t.Fatal(err)
 	}
-	class, err = clsSvc.AddStudent(ctx, prof, class.ID, classes.AddStudentInput{Name: "Maria"})
+	class, err = clsSvc.AddStudent(ctx, classestest.Admin(prof), class.ID, classes.AddStudentInput{Name: "Maria"})
 	if err != nil {
 		t.Fatal(err)
 	}

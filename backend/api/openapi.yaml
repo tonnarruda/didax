@@ -359,6 +359,138 @@ paths:
         '403': { $ref: '#/components/responses/Forbidden' }
         '422': { $ref: '#/components/responses/ValidationFailed' }
 
+  /school/students:
+    get:
+      tags: [Alunos e matrícula]
+      summary: Cadastro de alunos da escola
+      description: 'SPEC-025 AL-04. Administração, direção e coordenação. Filtros `q` (nome, código ou e-mail, sem acento), `status` (active, inactive), `class_id`, `no_class=1` e `year`. Cada linha traz a turma do ano.'
+      responses:
+        '200': { description: '`{"items": [...]}`', content: { application/json: { schema: { type: object } } } }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+    post:
+      tags: [Alunos e matrícula]
+      summary: Cadastrar aluno
+      description: 'SPEC-025 AL-01 a AL-03. Nome de 2 a 120 caracteres; código de matrícula opcional e único na escola; e-mail opcional. Homônimo sem `confirm_duplicate: true` volta 409 com `error.code = possible_duplicate` e `error.candidates`.'
+      requestBody:
+        required: true
+        content: { application/json: { schema: { type: object, required: [name], properties: { name: { type: string }, registration_code: { type: string }, email: { type: string }, confirm_duplicate: { type: boolean } } } } }
+      responses:
+        '201': { description: O aluno cadastrado }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '409': { description: Código repetido (`conflict`) ou possível homônimo (`possible_duplicate`). }
+        '422': { $ref: '#/components/responses/ValidationFailed' }
+  /school/students/{id}:
+    get:
+      tags: [Alunos e matrícula]
+      summary: Aluno com o histórico de matrículas
+      parameters: [{ name: id, in: path, required: true, schema: { type: string } }]
+      responses:
+        '200': { description: Aluno e matrículas }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+    patch:
+      tags: [Alunos e matrícula]
+      summary: Alterar, inativar ou reativar
+      description: 'SPEC-025 AL-04, AL-05. Inativar encerra as matrículas ativas (`left_school`) e suspende a conta; reativar devolve a conta. A coordenação com recorte só altera aluno das turmas dela ou sem matrícula (D6).'
+      parameters: [{ name: id, in: path, required: true, schema: { type: string } }]
+      requestBody:
+        required: true
+        content: { application/json: { schema: { type: object, properties: { name: { type: string }, registration_code: { type: string }, email: { type: string }, status: { type: string, enum: [active, inactive] } } } } }
+      responses:
+        '200': { description: O aluno alterado }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '422': { $ref: '#/components/responses/ValidationFailed' }
+  /school/students/{id}/access:
+    post:
+      tags: [Alunos e matrícula]
+      summary: Criar o acesso do aluno
+      description: 'SPEC-025 AA-01, AA-02. Só a gestão. Quem já tem conta recebe um convite novo, não uma conta nova. O token só existe nesta resposta (`Cache-Control: no-store`).'
+      parameters: [{ name: id, in: path, required: true, schema: { type: string } }]
+      responses:
+        '200': { description: Convite do aluno }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '422': { $ref: '#/components/responses/ValidationFailed' }
+  /classes/{id}/students:
+    get:
+      tags: [Alunos e matrícula]
+      summary: Alunos com matrícula ativa na turma
+      description: 'SPEC-025 MT-06. Por nome. A gestão recebe e-mail e situação do acesso (`none`, `pending`, `active`, `disabled`); o professor da turma, só nome e código; o aluno recebe 404.'
+      parameters: [{ name: id, in: path, required: true, schema: { type: string } }]
+      responses:
+        '200': { description: '`{"items": [{"enrollment_id", "id", "name", "registration_code", "email", "access"}]}`' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '404': { $ref: '#/components/responses/NotFound' }
+  /classes/{id}/enrollments:
+    post:
+      tags: [Alunos e matrícula]
+      summary: Matricular alunos em lote
+      description: 'SPEC-025 MT-03. Administração, direção e coordenação (no recorte). Cada aluno volta com `outcome`: `enrolled`, `already_enrolled` (com a turma atual, para transferir), `inactive` ou `not_found`; um recusado não impede os outros. Uma matrícula ativa por aluno por ano letivo.'
+      parameters: [{ name: id, in: path, required: true, schema: { type: string } }]
+      requestBody:
+        required: true
+        content: { application/json: { schema: { type: object, required: [student_ids], properties: { student_ids: { type: array, items: { type: string } } } } } }
+      responses:
+        '200': { description: '`{"items": [...]}`' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+  /enrollments/{id}/end:
+    post:
+      tags: [Alunos e matrícula]
+      summary: Encerrar a matrícula
+      description: 'SPEC-025 MT-05. Motivo obrigatório: `transferred`, `left_school` ou `correction`. O histórico do aluno na turma fica. Também em `POST /classes/{id}/students/{studentId}/end`.'
+      parameters: [{ name: id, in: path, required: true, schema: { type: string } }]
+      requestBody:
+        required: true
+        content: { application/json: { schema: { type: object, required: [reason], properties: { reason: { type: string, enum: [transferred, left_school, correction] } } } } }
+      responses:
+        '200': { description: A matrícula encerrada }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '422': { $ref: '#/components/responses/ValidationFailed' }
+  /enrollments/{id}/transfer:
+    post:
+      tags: [Alunos e matrícula]
+      summary: Transferir para outra turma do mesmo ano
+      description: 'SPEC-025 MT-04. Encerra a matrícula com `transferred` e abre outra na turma de destino, com o mesmo aluno e a mesma conta. Também em `POST /classes/{id}/students/{studentId}/transfer`.'
+      parameters: [{ name: id, in: path, required: true, schema: { type: string } }]
+      requestBody:
+        required: true
+        content: { application/json: { schema: { type: object, required: [to_class_id], properties: { to_class_id: { type: string } } } } }
+      responses:
+        '200': { description: A matrícula nova }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '422': { $ref: '#/components/responses/ValidationFailed' }
+  /school/teachers/invites:
+    post:
+      tags: [Alunos e matrícula]
+      summary: Convidar professor
+      description: 'SPEC-025 PF-01, PF-02. Administração e coordenação. Respeita o limite de professores do contrato (`teacher_limit_reached`). O professor pendente já pode ser vinculado a uma disciplina (PF-04).'
+      requestBody:
+        required: true
+        content: { application/json: { schema: { type: object, required: [name, email], properties: { name: { type: string }, email: { type: string } } } } }
+      responses:
+        '201': { description: Professor e convite }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '422': { $ref: '#/components/responses/ValidationFailed' }
+  /school/teachers/{id}/invite:
+    post:
+      tags: [Alunos e matrícula]
+      summary: Reenviar o convite do professor pendente
+      description: SPEC-025 PF-03.
+      parameters: [{ name: id, in: path, required: true, schema: { type: string } }]
+      responses:
+        '200': { description: Convite novo }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
   /school/guardians:
     get:
       tags: [Responsáveis]

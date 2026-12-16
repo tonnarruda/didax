@@ -4,7 +4,7 @@ import { expect, test, type Page } from '@playwright/test'
 import { describe, it } from '@serenity-js/playwright-test'
 
 import { Backoffice } from './screenplay/Backoffice'
-import { BACKOFFICE_ROUTES, BackofficeApi, DASHBOARD_KEYS, FAIR_USE_KEYS, IMPORT_KEYS, MODULES_KEYS, OPERATOR, SCHOOL_KEYS } from './screenplay/mock/BackofficeApi'
+import { BACKOFFICE_ROUTES, BackofficeApi, DASHBOARD_KEYS, FAIR_USE_KEYS, MODULES_KEYS, OPERATOR, SCHOOL_KEYS } from './screenplay/mock/BackofficeApi'
 
 // O backoffice é outro app (didax-backoffice.vercel.app); no dev, o Vite o serve pelo host.
 const BACKOFFICE_URL = 'http://backoffice.localhost:5173'
@@ -25,9 +25,6 @@ test.describe('Backoffice fora do app da escola', () => {
   })
 })
 
-const TURMAS = 'codigo;nome;professor\n5A;5º ano A;marcia@escola.com\n'
-const USUARIOS = 'papel;nome;email;usuario;turmas\nprofessor;Márcia Lima;marcia@escola.com;;\naluno;Ana Souza;;;5A\n'
-const csv = (name: string, content: string) => ({ name, mimeType: 'text/csv', buffer: Buffer.from(content) })
 
 const PILOTO = {
   name: 'Escola Piloto',
@@ -84,7 +81,7 @@ async function fillSchool(page: Page, d = PILOTO) {
 }
 
 describe('Backoffice', () => {
-  it('operador cria escola, valida, importa e baixa os convites @smoke @critical', async ({ actor, page }) => {
+  it('operador cria escola e convida a administração, sem importação (SPEC-025) @smoke @critical', async ({ actor, page }) => {
     const api = new BackofficeApi()
     await api.install(page)
 
@@ -102,44 +99,22 @@ describe('Backoffice', () => {
       address: { cep: '01310100', uf: 'SP' },
       contact: { phone: '11988887777', email: 'direcao@piloto.com.br' },
     })
-    await page.getByRole('link', { name: 'Importar planilha' }).click()
-    await expect(page).toHaveURL(/\/importar$/)
+    // SPEC-025 BO-01: a importação saiu; a escola monta turmas e alunos no app.
+    await expect(page.getByRole('link', { name: 'Importar planilha' })).toHaveCount(0)
+    await page.getByRole('button', { name: 'Adicionar pessoa' }).click()
+    const form = page.getByRole('form', { name: 'Adicionar pessoa' })
+    await form.getByLabel('Nome', { exact: true }).fill('Secretaria Piloto')
+    await form.getByLabel('E-mail').fill('secretaria@piloto.com.br')
+    await form.getByRole('button', { name: 'Salvar e gerar convite' }).click()
+    await expect(page.getByLabel('Link de convite')).toHaveValue('http://127.0.0.1:5173/convite#token=novo-secretaria@piloto.com.br')
+    expect(api.addUserCalls[0]).toMatchObject({ role: 'administrador', name: 'Secretaria Piloto' })
+    expect(api.addUserCalls[0]).not.toHaveProperty('class_ids')
 
-    const importar = page.getByRole('button', { name: 'Importar' })
-    await page.getByLabel('turmas.csv').setInputFiles(csv('turmas.csv', TURMAS))
-    await page.getByLabel('usuarios.csv').setInputFiles(csv('usuarios.csv', USUARIOS))
-    await expect(importar).toBeDisabled()
-
-    await page.getByRole('button', { name: 'Validar' }).click()
-    const summary = page.getByTestId('import-summary')
-    await expect(summary).toContainText('Validação ok. Nada foi gravado ainda.')
-    await expect(summary).toContainText('Matrículas previstas: 1')
-    await expect(importar).toBeEnabled()
-
-    await importar.click()
-    await expect(summary).toContainText('Importação concluída.')
-    await expect(summary).toContainText('Convites gerados: 2')
-    expect(api.importCalls.map((c) => c.dryRun)).toEqual([true, false])
-
-    const [download] = await Promise.all([
-      page.waitForEvent('download'),
-      page.getByRole('button', { name: 'Baixar convites (.csv)' }).click(),
-    ])
-    expect(download.suggestedFilename()).toBe('convites-sch_escola-piloto.csv')
-    const content = readFileSync((await download.path())!, 'utf8')
-    expect(content.startsWith('﻿linha;papel;nome;login;situacao;link_convite;expira_em;usuario')).toBe(true)
-    expect(content).toContain('ana.souza;criado;http://127.0.0.1:5173/convite#token=tok-ana.souza;')
-    // Professora com e-mail também tem usuário gerado (nome.sobrenome).
-    expect(content).toMatch(/Márcia Lima;marcia@escola\.com;criado;[^\r\n]*;marcia\.lima\r\n/)
-
-    await page.getByRole('navigation', { name: 'Seções da escola' }).getByRole('link', { name: 'Pessoas' }).click()
-    // A lista separa por papel e abre na primeira aba com gente (Professores,
-    // aqui): a aluna importada fica na aba Alunos.
-    await page.getByRole('tablist', { name: 'Papel' }).getByRole('tab', { name: /^Alunos/ }).click()
-    const ana = page.getByRole('row', { name: /Ana Souza/ })
-    await expect(ana).toContainText('ana.souza')
-    await expect(ana).toContainText('Aguardando senha')
-    await expect(page.locator('.bo-facts')).toContainText('0 de 2 contas ativas')
+    await page.getByRole('button', { name: 'Fechar' }).click()
+    const secretaria = page.getByRole('row', { name: /Secretaria Piloto/ })
+    await expect(secretaria).toContainText('Administrador')
+    await expect(secretaria).toContainText('Aguardando senha')
+    await expect(page.locator('.bo-facts')).toContainText('0 de 1 conta')
   })
 
   it('menu lateral igual ao do app marca a seção atual @regression', async ({ actor, page }) => {
@@ -200,20 +175,17 @@ describe('Backoffice', () => {
     expect(api.schoolWrites[0]).toMatchObject({ name: 'Escola Piloto Centro', cnpj: '11222333000181' })
   })
 
-  it('validação com erro mostra a linha e não libera a importação @critical', async ({ actor, page }) => {
+  it('importação não existe mais: a aba Turmas não oferece planilha nem arquivo (SPEC-025 BO-01) @critical', async ({ actor, page }) => {
     const api = new BackofficeApi()
     api.seedSchool('sch_piloto', 'Escola Piloto')
     await api.install(page)
 
     await actor.attemptsTo(Backoffice.logsIn(OPERATOR.email, OPERATOR.password))
-    await page.goto('/escolas/sch_piloto/importar')
-    await page.getByLabel('usuarios.csv').setInputFiles(csv('usuarios.csv', 'papel;nome;turmas\naluno;Zé;9Z\n'))
-    await page.getByRole('button', { name: 'Validar' }).click()
-    const alert = page.locator('.bo__errors')
-    await expect(alert).toContainText('1 erro(s). Nada foi gravado.')
-    await expect(alert).toContainText('usuarios.csv linha 2: turma "9Z" não está')
-    await expect(page.getByRole('button', { name: 'Importar' })).toBeDisabled()
-    expect(api.importCalls).toEqual([{ dryRun: true }])
+    await page.goto('/escolas/sch_piloto/turmas')
+    await expect(page.getByText('Nenhuma turma')).toBeVisible()
+    await expect(page.getByText('A escola monta as turmas no Didax')).toBeVisible()
+    await expect(page.getByRole('link', { name: 'Importar planilha' })).toHaveCount(0)
+    await expect(page.getByLabel('turmas.csv')).toHaveCount(0)
   })
 
   it('operador gera link novo e desativa usuário com confirmação @regression', async ({ actor, page }) => {
@@ -321,7 +293,6 @@ describe('Backoffice', () => {
       '/inicio',
       '/escolas',
       '/escolas/sch_piloto/usuarios',
-      '/escolas/sch_piloto/importar',
       '/escolas/sch_piloto/contrato',
       '/escolas/sch_piloto/cadastro',
       '/escolas/nova',
@@ -423,7 +394,7 @@ describe('Backoffice', () => {
     await page.goto('/escolas/sch_piloto/usuarios')
     await page.getByRole('button', { name: 'Adicionar pessoa' }).click()
     const form = page.getByRole('form', { name: 'Adicionar pessoa' })
-    await expect(form.getByLabel('Papel')).toHaveValue('coordenador')
+    await expect(form.getByLabel('Papel')).toHaveValue('administrador')
     await form.getByRole('button', { name: 'Usar dados do responsável' }).click()
     await expect(form.getByLabel('Nome', { exact: true })).toHaveValue('Diretora Ana')
     await expect(form.getByLabel('E-mail')).toHaveValue('direcao@piloto.com.br')
@@ -431,9 +402,9 @@ describe('Backoffice', () => {
 
     await expect(page.getByLabel('Link de convite')).toHaveValue('http://127.0.0.1:5173/convite#token=novo-direcao@piloto.com.br')
     const row = page.getByRole('row', { name: /Diretora Ana/ })
-    await expect(row).toContainText('Coordenador')
+    await expect(row).toContainText('Administrador')
     await expect(row).toContainText('Aguardando senha')
-    expect(api.addUserCalls[0]).toMatchObject({ role: 'coordenador', name: 'Diretora Ana', email: 'direcao@piloto.com.br' })
+    expect(api.addUserCalls[0]).toMatchObject({ role: 'administrador', name: 'Diretora Ana', email: 'direcao@piloto.com.br' })
 
     // Repetir mostra a orientação, sem duplicar.
     await page.getByRole('button', { name: 'Adicionar pessoa' }).click()
@@ -443,30 +414,31 @@ describe('Backoffice', () => {
     expect(native).toEqual([])
   })
 
-  it('aluno exige turma e o formulário valida antes de enviar @regression', async ({ actor, page }) => {
+  it('Adicionar pessoa só tem a gestão e valida antes de enviar (SPEC-025 BO-02) @regression', async ({ actor, page }) => {
     const api = new BackofficeApi()
     api.seedSchool('sch_piloto', 'Escola Piloto')
-    api.seedUser({ id: 'usr_p', name: 'Prof', role: 'professor', login: 'p@x.com', status: 'active', classes: ['5º ano A'], school: 'sch_piloto' })
     await api.install(page)
 
     await actor.attemptsTo(Backoffice.logsIn(OPERATOR.email, OPERATOR.password))
     await page.goto('/escolas/sch_piloto/usuarios')
     await page.getByRole('button', { name: 'Adicionar pessoa' }).click()
     const form = page.getByRole('form', { name: 'Adicionar pessoa' })
+    const roles = await form.getByLabel('Papel').locator('option').allTextContents()
+    expect(roles).toEqual(['Administrador', 'Diretor', 'Coordenador'])
+    await expect(form.getByText('Turmas', { exact: true })).toHaveCount(0)
     await form.getByRole('button', { name: 'Salvar e gerar convite' }).click()
     await expect(form.getByRole('alert')).toHaveText('Informe o nome.')
-    await form.getByLabel('Papel').selectOption('aluno')
     await form.getByLabel('Nome', { exact: true }).fill('Joana Lima')
     await form.getByRole('button', { name: 'Salvar e gerar convite' }).click()
-    await expect(form.getByRole('alert')).toHaveText('Escolha pelo menos uma turma para o aluno.')
+    await expect(form.getByRole('alert')).toHaveText('Informe o e-mail.')
     expect(api.addUserCalls).toHaveLength(0)
-    await form.getByLabel('5º ano A').check()
     // Não há mais campo de usuário: ele é sempre gerado como nome.sobrenome.
     await expect(form.getByLabel('Usuário (opcional)')).toHaveCount(0)
+    await form.getByLabel('Papel').selectOption('coordenador')
+    await form.getByLabel('E-mail').fill('joana@escola.com')
     await form.getByRole('button', { name: 'Salvar e gerar convite' }).click()
     await expect(page.getByLabel('Link de convite')).toBeVisible()
-    await expect(page.getByText('Link de Joana Lima (joana.lima)')).toBeVisible()
-    expect(api.addUserCalls[0]).toMatchObject({ role: 'aluno', class_ids: ['cls_0'] })
+    expect(api.addUserCalls[0]).toMatchObject({ role: 'coordenador', name: 'Joana Lima', email: 'joana@escola.com' })
     expect(api.addUserCalls[0]).not.toHaveProperty('username')
 
     // Coordenadora com e-mail: o convite mostra o usuário gerado ao lado do e-mail.
@@ -491,7 +463,7 @@ describe('Backoffice', () => {
 
     // Sessão expira numa página interna: o novo login volta ao Início, não à página antiga.
     api.expire()
-    await page.goto('/escolas/sch_piloto/importar')
+    await page.goto('/escolas/sch_piloto/cadastro')
     await expect(page.locator('.login__title')).toHaveText('Backoffice Didax')
     await page.fill('#bo-email', OPERATOR.email)
     await page.fill('#bo-password', OPERATOR.password)
@@ -526,7 +498,6 @@ test.describe('Contrato backoffice', () => {
       expect(list.items[0]).toHaveProperty(key)
       expect(backofficeGo).toContain(`json:"${key}"`)
     }
-    for (const key of IMPORT_KEYS) expect(backofficeGo).toContain(`json:"${key}"`)
     const mods = api.respond('GET', '/v1/backoffice/schools/sch_piloto/modules').json as Record<string, unknown>
     for (const key of MODULES_KEYS) {
       expect(mods).toHaveProperty(key)

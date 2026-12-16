@@ -12,6 +12,7 @@ import (
 	"go.mongodb.org/mongo-driver/mongo/options"
 
 	"github.com/tonnarruda/didax/backend/internal/domain/lessonplan"
+	"github.com/tonnarruda/didax/backend/internal/domain/student"
 	"github.com/tonnarruda/didax/backend/internal/ports"
 )
 
@@ -22,21 +23,34 @@ func (r *Repo) StudentFootprint(ctx context.Context, tenantID, studentID string)
 	}
 	f := &ports.StudentFootprint{StudentID: studentID}
 
-	cur, err := r.classes.Find(ctx, bson.M{"tenant_id": tenantID, "students.id": studentID})
+	// Cadastro do aluno e as turmas das matrículas dele (SPEC-025).
+	if st, err := r.FindStudent(ctx, tenantID, studentID); err == nil {
+		f.Name, f.Email = st.Name, st.Email
+	} else if lessonplan.CodeOf(err) != lessonplan.CodeNotFound {
+		return fail("o cadastro", err)
+	}
+	enr, err := r.ListEnrollmentsByStudent(ctx, tenantID, studentID)
 	if err != nil {
-		return fail("as turmas", err)
+		return fail("as matrículas", err)
 	}
-	var classes []classDoc
-	if err := cur.All(ctx, &classes); err != nil {
-		return fail("as turmas", err)
+	classIDs := []string{}
+	for _, e := range enr {
+		classIDs = append(classIDs, e.ClassID)
 	}
-	for _, d := range classes {
-		c := fromClassDoc(d)
-		f.Classes = append(f.Classes, c)
-		for _, s := range c.Students {
-			if s.ID == studentID && f.Name == "" {
-				f.Name, f.Email = s.Name, s.Email
-			}
+	if len(classIDs) > 0 {
+		cur, err := r.classes.Find(ctx, bson.M{"tenant_id": tenantID, "_id": bson.M{"$in": classIDs}})
+		if err != nil {
+			return fail("as turmas", err)
+		}
+		var classes []classDoc
+		if err := cur.All(ctx, &classes); err != nil {
+			return fail("as turmas", err)
+		}
+		for _, d := range classes {
+			f.Classes = append(f.Classes, fromClassDoc(d))
+		}
+		if err := r.hydrate(ctx, f.Classes); err != nil {
+			return fail("as turmas", err)
 		}
 	}
 
@@ -55,7 +69,7 @@ func (r *Repo) StudentFootprint(ctx context.Context, tenantID, studentID string)
 		return fail("a conta", err)
 	}
 
-	cur, err = r.submissions.Find(ctx, bson.M{"tenant_id": tenantID, "student_id": studentID})
+	cur, err := r.submissions.Find(ctx, bson.M{"tenant_id": tenantID, "student_id": studentID})
 	if err != nil {
 		return fail("as correções", err)
 	}
@@ -181,13 +195,20 @@ func (r *Repo) AnonymizeStudent(ctx context.Context, tenantID, studentID, name, 
 		return rep, err
 	}
 
-	res, err := r.classes.UpdateMany(ctx, bson.M{"tenant_id": tenantID, "students.id": studentID},
-		bson.M{"$set": bson.M{"students.$[s].name": alias, "students.$[s].email": ""}},
-		optionsArrayFilter(bson.M{"s.id": studentID}))
+	// O nome some do cadastro do aluno; as turmas o leem pela matrícula
+	// (SPEC-025), então todas mostram o código.
+	res, err := r.studentsColl().UpdateOne(ctx, bson.M{"_id": studentID, "tenant_id": tenantID},
+		bson.M{"$set": bson.M{"name": alias, "name_key": student.Key(alias), "email": ""}})
 	if err != nil {
-		return fail("as turmas", err)
+		return fail("o cadastro", err)
 	}
-	rep.Classes = int(res.ModifiedCount)
+	if res.ModifiedCount > 0 {
+		classes, err := r.enrollmentsColl().Distinct(ctx, "class_id", bson.M{"tenant_id": tenantID, "student_id": studentID})
+		if err != nil {
+			return fail("as matrículas", err)
+		}
+		rep.Classes = len(classes)
+	}
 
 	res, err = r.submissions.UpdateMany(ctx, bson.M{"tenant_id": tenantID, "student_id": studentID}, bson.A{
 		bson.M{"$set": bson.M{"student_name": alias, "answers": bson.A{}, "feedback": "", "attachments": bson.A{},
@@ -259,12 +280,18 @@ func (r *Repo) DeleteStudent(ctx context.Context, tenantID, studentID string) (p
 	if rep.SheetPages, err = r.eraseStudentSheets(ctx, tenantID, studentID, &rep.ScanFiles); err != nil {
 		return rep, err
 	}
-	res, err := r.classes.UpdateMany(ctx, bson.M{"tenant_id": tenantID, "students.id": studentID},
-		bson.M{"$pull": bson.M{"students": bson.M{"id": studentID}}})
+	// Sai das turmas: as matrículas e o cadastro do aluno são apagados.
+	classes, err := r.enrollmentsColl().Distinct(ctx, "class_id", bson.M{"tenant_id": tenantID, "student_id": studentID})
 	if err != nil {
+		return rep, lessonplan.Internal("falha ao ler as matrículas do aluno", err)
+	}
+	rep.Classes = len(classes)
+	if _, err := r.enrollmentsColl().DeleteMany(ctx, bson.M{"tenant_id": tenantID, "student_id": studentID}); err != nil {
 		return rep, lessonplan.Internal("falha ao tirar o aluno das turmas", err)
 	}
-	rep.Classes = int(res.ModifiedCount)
+	if _, err := r.studentsColl().DeleteOne(ctx, bson.M{"_id": studentID, "tenant_id": tenantID}); err != nil {
+		return rep, lessonplan.Internal("falha ao apagar o cadastro do aluno", err)
+	}
 	del, err := r.observations.DeleteMany(ctx, bson.M{"tenant_id": tenantID, "student_id": studentID})
 	if err != nil {
 		return rep, lessonplan.Internal("falha ao apagar as observações do aluno", err)

@@ -324,8 +324,23 @@ func (s *Server) Handler() http.Handler {
 	s.route(authed, "GET /v1/classes/{id}", ownCore, s.getClass)
 	s.route(authed, "PATCH /v1/classes/{id}", ownCore, s.updateClass)
 	s.route(authed, "DELETE /v1/classes/{id}", ownCore, s.deleteClass)
-	s.route(authed, "POST /v1/classes/{id}/students", ownCore, s.addStudent)
-	// Professores da turma (F1-02): só a administração vincula e troca.
+	// Matrícula (SPEC-025 MT): a gestão matricula, transfere e encerra.
+	s.route(authed, "GET /v1/classes/{id}/students", ownCore, s.classRoster)
+	s.route(authed, "POST /v1/classes/{id}/enrollments", ownCore, s.enrollStudents)
+	s.route(authed, "POST /v1/classes/{id}/students/{studentId}/end", ownCore, s.endStudentInClass)
+	s.route(authed, "POST /v1/classes/{id}/students/{studentId}/transfer", ownCore, s.transferStudentInClass)
+	s.route(authed, "POST /v1/enrollments/{id}/end", ownCore, s.endEnrollment)
+	s.route(authed, "POST /v1/enrollments/{id}/transfer", ownCore, s.transferEnrollment)
+	// Cadastro único do aluno na escola (SPEC-025 AL, AA).
+	s.route(authed, "GET /v1/school/students", ownCore, s.listStudents)
+	s.route(authed, "POST /v1/school/students", ownCore, s.createStudent)
+	s.route(authed, "GET /v1/school/students/{id}", ownCore, s.getStudent)
+	s.route(authed, "PATCH /v1/school/students/{id}", ownCore, s.updateStudent)
+	s.route(authed, "POST /v1/school/students/{id}/access", ownCore, s.studentAccessByID)
+	// Convite de professor pela escola (SPEC-025 PF).
+	s.route(authed, "POST /v1/school/teachers/invites", ownCore, s.inviteTeacher)
+	s.route(authed, "POST /v1/school/teachers/{id}/invite", ownCore, s.reissueTeacherInvite)
+	// Professores da turma (F1-02): a gestão vincula e troca (SPEC-025 TU-04).
 	s.route(authed, "POST /v1/classes/{id}/teachers", ownCore, s.assignTeacher)
 	s.route(authed, "PUT /v1/classes/{id}/teachers", ownCore, s.replaceTeacher)
 	s.route(authed, "DELETE /v1/classes/{id}/teachers", ownCore, s.unassignTeacher)
@@ -336,7 +351,6 @@ func (s *Server) Handler() http.Handler {
 	s.route(authed, "PUT /v1/school/coordinators/{id}/classes", ownCore, s.setCoordinatorClasses)
 	s.route(authed, "GET /v1/school/rollover", ownCore, s.rolloverPreview)
 	s.route(authed, "POST /v1/school/rollover", ownCore, s.rollover)
-	s.route(authed, "DELETE /v1/classes/{id}/students/{studentId}", ownCore, s.removeStudent)
 	s.route(authed, "POST /v1/classes/{id}/students/{studentId}/access", ownCore, s.studentAccess)
 	s.route(authed, "POST /v1/classes/{id}/students/access", ownCore, s.studentsAccessAll)
 	s.route(authed, "PUT /v1/classes/{id}/attendance", ownGestao, s.upsertAttendance)

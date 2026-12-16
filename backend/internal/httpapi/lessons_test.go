@@ -12,7 +12,8 @@ func TestLessonsAndSequenceHTTP(t *testing.T) {
 
 	cls := decode(t, a.do(http.MethodPost, "/v1/classes", map[string]any{"name": "7º A", "grade": "7º ano", "subject": "História"}))
 	classID := cls["id"].(string)
-	rec := a.do(http.MethodPatch, "/v1/classes/"+classID, map[string]any{"weekdays": []int{3, 1}, "start_time": "09:00"})
+	// A grade da turma é da gestão (SPEC-025).
+	rec := a.doAs(http.MethodPatch, "/v1/classes/"+classID, map[string]any{"weekdays": []int{3, 1}, "start_time": "09:00"}, adminHeaders())
 	if rec.Code != http.StatusOK {
 		t.Fatalf("PATCH turma: %d %s", rec.Code, rec.Body)
 	}

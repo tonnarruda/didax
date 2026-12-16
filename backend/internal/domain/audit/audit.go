@@ -29,6 +29,15 @@ const (
 	ClassStatus        = "turma.situacao"     // turma encerrada, arquivada ou reaberta (F1-03)
 	CoordinatorClasses = "coordenacao.turmas" // turmas de um coordenador (F1-01b)
 	ClassRollover      = "turma.virada"       // turma passada para o ano seguinte (F1-18)
+	// Aluno e matrícula (SPEC-025 RF-11).
+	StudentCreate    = "aluno.cadastrar"
+	StudentUpdate    = "aluno.alterar"
+	StudentStatus    = "aluno.situacao"
+	StudentAccess    = "aluno.acesso"
+	EnrollmentCreate = "matricula.criar"
+	EnrollmentEnd    = "matricula.encerrar"
+	EnrollmentMove   = "matricula.transferir"
+	TeacherInvite    = "professor.convidar"
 	// Direitos do titular (F4-03). O rótulo é o código anônimo depois da
 	// anonimização, nunca o nome.
 	PrivacyExport    = "lgpd.exportar"

@@ -23,8 +23,10 @@ import (
 	"github.com/tonnarruda/didax/backend/internal/config"
 	"github.com/tonnarruda/didax/backend/internal/domain/classroom"
 	"github.com/tonnarruda/didax/backend/internal/domain/identity"
+	"github.com/tonnarruda/didax/backend/internal/domain/lessonplan"
 	"github.com/tonnarruda/didax/backend/internal/domain/literacy"
 	"github.com/tonnarruda/didax/backend/internal/domain/school"
+	stud "github.com/tonnarruda/didax/backend/internal/domain/student"
 	"github.com/tonnarruda/didax/backend/internal/ports"
 )
 
@@ -59,7 +61,7 @@ func main() {
 	_, raw, err := mongoadapter.Connect(ctx, uri, db)
 	must(err)
 	if *remove {
-		for _, coll := range []string{"classes", "writing_prompts", "literacy_activities", "writing_submissions", "writing_versions",
+		for _, coll := range []string{"classes", "students", "enrollments", "writing_prompts", "literacy_activities", "writing_submissions", "writing_versions",
 			"assessment_results", "reading_activities", "reading_attempts", "pedagogical_interventions"} {
 			res, err := raw.Collection(coll).DeleteMany(ctx, bson.M{"_id": bson.M{"$regex": "^" + prefix}})
 			must(err)
@@ -143,10 +145,12 @@ func seedFifth(ctx context.Context, repo *mongoadapter.Repo, tenant string, prof
 	cls := &classroom.Class{ID: clsID, TenantID: tenant, Name: "5º A · Letramento (demonstração)", Grade: "5º ano",
 		SchoolYear: classroom.YearOf(now),
 		Teachers:   []classroom.Assignment{{TeacherID: prof.ID, Subject: "Língua Portuguesa"}}}
+	roster := []rosterEntry{}
 	for _, s := range students {
-		cls.Students = append(cls.Students, classroom.Student{ID: s.id, Name: s.name})
+		roster = append(roster, rosterEntry{s.id, s.name})
 	}
 	must(repo.InsertClass(ctx, cls))
+	enrollAll(ctx, repo, cls, roster, now)
 
 	r := literacy.DefaultRubrics(now)[1] // narrativa, anos iniciais (a mesma semeada pela API)
 	n := 0
@@ -253,10 +257,12 @@ func seedEnem(ctx context.Context, repo *mongoadapter.Repo, tenant string, prof 
 	}
 	cls := &classroom.Class{ID: prefix + "cls_3em", TenantID: tenant, Name: "3ª série · Redação ENEM (demonstração)", Grade: "3ª série do Ensino Médio",
 		SchoolYear: classroom.YearOf(now), Teachers: []classroom.Assignment{{TeacherID: prof.ID, Subject: "Língua Portuguesa"}}}
+	roster := []rosterEntry{}
 	for _, s := range students {
-		cls.Students = append(cls.Students, classroom.Student{ID: s.id, Name: s.name})
+		roster = append(roster, rosterEntry{s.id, s.name})
 	}
 	must(repo.InsertClass(ctx, cls))
+	enrollAll(ctx, repo, cls, roster, now)
 	r := literacy.DefaultENEMRubric(now)
 	n := 0
 	id := func(p string) string { n++; return fmt.Sprintf("%senem_%s_%d", prefix, p, n) }
@@ -356,4 +362,24 @@ func seedEnemPending(ctx context.Context, repo *mongoadapter.Repo, tenant string
 		n++
 	}
 	fmt.Printf("simulado %q: %d redações entregues esperando correção\n", open.Prompt.Title, n)
+}
+
+// enrollAll cadastra os alunos da turma e os matricula (SPEC-025: a turma não
+// guarda a lista; a matrícula é a fonte).
+// rosterEntry é um aluno do seed: o cadastro e a matrícula nascem dele
+// (SPEC-025; a turma não guarda a lista).
+type rosterEntry struct{ id, name string }
+
+func enrollAll(ctx context.Context, repo *mongoadapter.Repo, cls *classroom.Class, roster []rosterEntry, now time.Time) {
+	for _, st := range roster {
+		s := &stud.Student{ID: st.id, TenantID: cls.TenantID, Name: st.name, Status: stud.StatusActive, CreatedAt: now, UpdatedAt: now}
+		if err := repo.InsertStudent(ctx, s); err != nil && lessonplan.CodeOf(err) != lessonplan.CodeConflict {
+			must(err)
+		}
+		e := &stud.Enrollment{ID: prefix + "enr_" + cls.ID + "_" + st.id, TenantID: cls.TenantID, StudentID: st.id, ClassID: cls.ID,
+			SchoolYear: cls.Year(), Status: stud.EnrollmentActive, StartedAt: now}
+		if err := repo.InsertEnrollment(ctx, e); err != nil && lessonplan.CodeOf(err) != lessonplan.CodeConflict {
+			must(err)
+		}
+	}
 }

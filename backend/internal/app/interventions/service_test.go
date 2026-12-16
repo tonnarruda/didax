@@ -393,14 +393,14 @@ func TestDetailHidesAnonymized(t *testing.T) {
 	f := newFixture(t)
 	ctx := context.Background()
 	it := create(t, f, ana, nil) // s1 e s2
-	c, _ := f.mem.FindClassByID(ctx, tenant, "cls_7a")
-	for i := range c.Students {
-		if c.Students[i].ID == "s1" {
-			c.Students[i].Name = "Aluno removido 7F3A"
-		}
-	}
-	if err := f.mem.UpdateClass(ctx, c); err != nil {
+	// Anonimizar troca o nome no cadastro do aluno (SPEC-025).
+	if st, err := f.mem.FindStudent(ctx, tenant, "s1"); err != nil {
 		t.Fatal(err)
+	} else {
+		st.Name = "Aluno removido 7F3A"
+		if err := f.mem.UpdateStudent(ctx, st); err != nil {
+			t.Fatal(err)
+		}
 	}
 	d, err := f.svc.Get(ctx, ana, it.ID)
 	if err != nil {

@@ -485,17 +485,14 @@ func TestAttentionHidesAnonymized(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	c, err := mem.FindClassByID(ctx, tenant, "cls_7a")
-	if err != nil {
+	// Anonimizar troca o nome no cadastro do aluno (SPEC-025).
+	if st, err := mem.FindStudent(ctx, tenant, "s1"); err != nil {
 		t.Fatal(err)
-	}
-	for i := range c.Students {
-		if c.Students[i].ID == "s1" {
-			c.Students[i].Name = "Aluno removido 7F3A"
+	} else {
+		st.Name = "Aluno removido 7F3A"
+		if err := mem.UpdateStudent(ctx, st); err != nil {
+			t.Fatal(err)
 		}
-	}
-	if err := mem.UpdateClass(ctx, c); err != nil {
-		t.Fatal(err)
 	}
 	after, err := svc.Attention(ctx, director, AttentionQuery{})
 	if err != nil {

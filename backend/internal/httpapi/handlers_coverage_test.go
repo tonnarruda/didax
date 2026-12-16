@@ -84,7 +84,9 @@ func TestNilResourceModuleHandlersReturn500(t *testing.T) {
 		{http.MethodPatch, "/v1/classes/00000000-0000-4000-8000-000000000001", map[string]any{"name": "x"}},
 		{http.MethodDelete, "/v1/classes/00000000-0000-4000-8000-000000000001", nil},
 		{http.MethodPost, "/v1/classes/00000000-0000-4000-8000-000000000001/students", map[string]any{"name": "João"}},
-		{http.MethodDelete, "/v1/classes/00000000-0000-4000-8000-000000000001/students/s1", nil},
+		{http.MethodPost, "/v1/classes/00000000-0000-4000-8000-000000000001/enrollments", map[string]any{"student_ids": []string{"s1"}}},
+		{http.MethodPost, "/v1/classes/00000000-0000-4000-8000-000000000001/students/s1/end", map[string]any{"reason": "correction"}},
+		{http.MethodGet, "/v1/school/students", nil},
 		{http.MethodPut, "/v1/classes/00000000-0000-4000-8000-000000000001/attendance", map[string]any{"date": "2026-05-20"}},
 		{http.MethodGet, "/v1/classes/00000000-0000-4000-8000-000000000001/attendance", nil},
 
@@ -444,9 +446,9 @@ func TestClassHandlerErrorBranches(t *testing.T) {
 	if rec.Code != http.StatusNotFound {
 		t.Fatalf("add student turma inexistente = %d, quer 404", rec.Code)
 	}
-	rec = a.do(http.MethodDelete, "/v1/classes/00000000-0000-4000-8000-000000009999/students/s1", nil)
+	rec = a.doAs(http.MethodPost, "/v1/classes/00000000-0000-4000-8000-000000009999/students/s1/end", map[string]any{"reason": "correction"}, adminHeaders())
 	if rec.Code != http.StatusNotFound {
-		t.Fatalf("remove student = %d, quer 404", rec.Code)
+		t.Fatalf("encerrar matrícula em turma inexistente = %d, quer 404", rec.Code)
 	}
 }
 

@@ -14,6 +14,7 @@ import (
 	"github.com/tonnarruda/didax/backend/internal/adapters/memrepo"
 	"github.com/tonnarruda/didax/backend/internal/app/assessments"
 	"github.com/tonnarruda/didax/backend/internal/app/classes"
+	"github.com/tonnarruda/didax/backend/internal/app/classes/classestest"
 	"github.com/tonnarruda/didax/backend/internal/app/corrections"
 	"github.com/tonnarruda/didax/backend/internal/app/scans"
 	"github.com/tonnarruda/didax/backend/internal/domain/answersheet"
@@ -22,6 +23,7 @@ import (
 	"github.com/tonnarruda/didax/backend/internal/domain/lessonplan"
 	"github.com/tonnarruda/didax/backend/internal/domain/question"
 	"github.com/tonnarruda/didax/backend/internal/domain/scan"
+	"github.com/tonnarruda/didax/backend/internal/domain/student"
 	"github.com/tonnarruda/didax/backend/internal/pkg/omr/omrtest"
 	"github.com/tonnarruda/didax/backend/internal/pkg/sys"
 	"github.com/tonnarruda/didax/backend/internal/ports"
@@ -52,12 +54,12 @@ func newEnv(t *testing.T, items []assessment.AssessmentItem) *env {
 	ids := &sys.SeqIDGen{}
 	actor := lessonplan.Actor{UserID: "usr_ana", TenantID: "sch_a", Role: lessonplan.RoleProfessor, Name: "Ana"}
 	cls := classes.New(repo, clock, ids, nil)
-	class, err := cls.Create(ctx, actor, classes.CreateInput{Name: "9º A", Grade: "9º ano", Subject: "Matemática"})
+	class, err := cls.Create(ctx, classestest.Admin(actor), classes.CreateInput{TeacherID: actor.UserID, Name: "9º A", Grade: "9º ano", Subject: "Matemática"})
 	if err != nil {
 		t.Fatal(err)
 	}
 	for _, n := range []string{"Úrsula Lima", "Bruno Dias", "Ana Prado"} {
-		if class, err = cls.AddStudent(ctx, actor, class.ID, classes.AddStudentInput{Name: n}); err != nil {
+		if class, err = cls.AddStudent(ctx, classestest.Admin(actor), class.ID, classes.AddStudentInput{Name: n}); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -287,8 +289,17 @@ func TestRejections(t *testing.T) {
 	}
 
 	// Aluno removido da turma depois da impressão.
-	if _, err := classes.New(e.repo, &sys.FixedClock{T: time.Now()}, &sys.SeqIDGen{}, nil).RemoveStudent(ctx, e.actor, e.classID, e.students["Bruno Dias"]); err != nil {
-		t.Fatal(err)
+	{
+		// SPEC-025: quem tira o aluno da turma é a gestão, encerrando a matrícula.
+		cs := classes.New(e.repo, &sys.FixedClock{T: time.Now()}, &sys.SeqIDGen{}, nil)
+		adm := lessonplan.Actor{UserID: "usr_adm", Name: "Adm", Role: lessonplan.RoleAdmin, TenantID: e.actor.TenantID}
+		enr, err := cs.ActiveEnrollmentIn(ctx, adm, e.classID, e.students["Bruno Dias"])
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := cs.EndEnrollment(ctx, adm, enr.ID, student.ReasonCorrection); err != nil {
+			t.Fatal(err)
+		}
 	}
 	// Prova alterada depois da impressão (nova questão objetiva).
 	asm, _ := e.repo.FindAssessmentByID(ctx, "sch_a", e.asmID)

@@ -155,9 +155,6 @@ func TestClassesCRUD(t *testing.T) {
 	ctx := context.Background()
 
 	c1 := moduleClass(t, "cls_1", "usr_ana", "Turma B")
-	c1.Students = []classroom.Student{{
-		ID: "stu_1", Name: "Maria", Email: "maria@escola.com", CreatedAt: t0,
-	}}
 	c2 := moduleClass(t, "cls_2", "usr_ana", "Turma A")
 	c3 := moduleClass(t, "cls_3", "usr_bruno", "Outra")
 
@@ -166,6 +163,7 @@ func TestClassesCRUD(t *testing.T) {
 			t.Fatalf("InsertClass(%s): %v", c.ID, err)
 		}
 	}
+	enrollRoster(t, repo, c1, classroom.Student{ID: "stu_1", Name: "Maria", Email: "maria@escola.com"})
 	if err := repo.InsertClass(ctx, c1); lessonplan.CodeOf(err) != lessonplan.CodeConflict {
 		t.Errorf("InsertClass duplicado: quer conflict, veio %v", err)
 	}

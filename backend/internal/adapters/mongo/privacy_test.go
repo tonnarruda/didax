@@ -35,10 +35,14 @@ func seedPrivacyStudent(t *testing.T, repo *mongoadapter.Repo) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		c.Students = []classroom.Student{{ID: "usr_ana_aluna", Name: "Ana Souza", Email: "ana.souza@aluno.didax"}, {ID: "stu_bia", Name: "Bia Lima"}}
 		if err := repo.InsertClass(ctx, c); err != nil {
 			t.Fatal(err)
 		}
+		if id == "cls_7b" {
+			// Uma matrícula ativa por ano (MT-02): a 7º B é do ano anterior.
+			c.SchoolYear--
+		}
+		enrollRoster(t, repo, c, classroom.Student{ID: "usr_ana_aluna", Name: "Ana Souza", Email: "ana.souza@aluno.didax"}, classroom.Student{ID: "stu_bia", Name: "Bia Lima"})
 	}
 	if err := repo.InsertUser(ctx, &identity.User{ID: "usr_ana_aluna", Email: "ana.souza@aluno.didax", Username: "ana.souza",
 		Name: "Ana Souza", Role: lessonplan.RoleStudent, TenantID: tenant, Status: identity.StatusActive, CreatedAt: t0}); err != nil {
@@ -242,10 +246,10 @@ func TestDeleteStudentWithoutHistory(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	c.Students = []classroom.Student{{ID: "stu_dup", Name: "Caio Duplicado"}, {ID: "stu_ok", Name: "Caio Certo"}}
 	if err := repo.InsertClass(ctx, c); err != nil {
 		t.Fatal(err)
 	}
+	enrollRoster(t, repo, c, classroom.Student{ID: "stu_dup", Name: "Caio Duplicado"}, classroom.Student{ID: "stu_ok", Name: "Caio Certo"})
 	f, err := repo.StudentFootprint(ctx, tenant, "stu_dup")
 	if err != nil || f.HasHistory() || f.Name != "Caio Duplicado" {
 		t.Fatalf("pegada = %+v, %v", f, err)

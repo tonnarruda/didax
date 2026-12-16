@@ -22,9 +22,18 @@ func TestClassMarksAnonymizedStudent(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	c.Students[0].Name = "Aluno removido 7F3A"
-	if err := repo.UpdateClass(context.Background(), c); err != nil {
-		t.Fatal(err)
+	// Anonimizar troca o nome no cadastro do aluno (SPEC-025: a turma lê dele).
+	for _, st := range c.Students {
+		if st.Name == "Lucas" {
+			s, err := repo.FindStudent(context.Background(), "sch_a", st.ID)
+			if err != nil {
+				t.Fatal(err)
+			}
+			s.Name = "Aluno removido 7F3A"
+			if err := repo.UpdateStudent(context.Background(), s); err != nil {
+				t.Fatal(err)
+			}
+		}
 	}
 	got := decode(t, a.do(http.MethodGet, "/v1/classes/"+classID, nil))["students"].([]any)
 	marks := map[string]any{}

@@ -1,5 +1,5 @@
 /**
- * API de Turmas — cadastro manual de turmas e alunos.
+ * API de Turmas. Os alunos e a matrícula ficam em students.js (SPEC-025).
  */
 
 import { request } from './client.js'
@@ -28,6 +28,7 @@ export function getRollover(fromYear, signal) {
  * endOld encerra as de fromYear já passadas.
  */
 export function runRollover({ fromYear, classes = [], copyTeachers, copyCoordinators, copyStudents, endOld = false }) {
+  // classes[].skip_students: alunos desmarcados, que não são rematriculados (VA-02).
   return request('/school/rollover', {
     method: 'POST',
     body: {
@@ -73,14 +74,6 @@ export function deleteClass(id, signal) {
   })
 }
 
-export function addStudent(classId, { name, email }, signal) {
-  return request(`${base}/${encodeURIComponent(classId)}/students`, {
-    method: 'POST',
-    body: { name, email },
-    signal,
-  })
-}
-
 /**
  * Cria a conta do aluno que só tem matrícula, ou gera um link novo (também
  * serve para redefinir a senha). Devolve o convite: { name, login, link, expires_at }.
@@ -95,13 +88,6 @@ export function studentAccess(classId, studentId, signal) {
 /** Cria a conta de todos os alunos da turma sem acesso: { invites, failures }. */
 export function studentsAccessAll(classId, signal) {
   return request(`${base}/${encodeURIComponent(classId)}/students/access`, { method: 'POST', signal })
-}
-
-export function removeStudent(classId, studentId, signal) {
-  return request(
-    `${base}/${encodeURIComponent(classId)}/students/${encodeURIComponent(studentId)}`,
-    { method: 'DELETE', signal },
-  )
 }
 
 export function upsertAttendance(classId, { date, marks, subject }, signal) {
@@ -131,7 +117,7 @@ export function reopenGradebook(id, periodId, subject, reason) {
   return request(`${base}/${encodeURIComponent(id)}/gradebook/reopen`, { method: 'POST', body: { period_id: periodId, subject, reason } })
 }
 
-/** Professores ativos da escola (administração e coordenação), para vincular à turma (F1-02). */
+/** Professores da escola, com os convidados pendentes (status pending), para vincular à turma (F1-02, PF-04). */
 export function listSchoolTeachers(signal) {
   return request('/school/teachers', { signal })
 }

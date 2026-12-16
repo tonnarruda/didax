@@ -425,9 +425,12 @@ func TestStudentLeavingClassOrAnonymizedLosesAccess(t *testing.T) {
 	f := newFixture(t)
 	ctx := context.Background()
 	g := guardianActor(f.link(t, "mae.bia@x.br", "Mãe da Bia", "cls_7a", "s1").Link.GuardianID)
-	c, _ := f.mem.FindClassByID(ctx, tenant, "cls_7a")
-	c.Students[0].Name = "Aluno removido 7F3A" // anonimizada (F4-03)
-	if err := f.mem.UpdateClass(ctx, c); err != nil {
+	st, err := f.mem.FindStudent(ctx, tenant, "s1") // anonimizada (F4-03): o nome muda no cadastro
+	if err != nil {
+		t.Fatal(err)
+	}
+	st.Name = "Aluno removido 7F3A"
+	if err := f.mem.UpdateStudent(ctx, st); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := f.svc.Grades(ctx, g, "s1"); code(err) != lessonplan.CodeNotFound {

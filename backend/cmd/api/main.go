@@ -54,9 +54,10 @@ import (
 	appsettings "github.com/tonnarruda/didax/backend/internal/app/settings"
 	"github.com/tonnarruda/didax/backend/internal/app/terms"
 	"github.com/tonnarruda/didax/backend/internal/config"
-	domainid "github.com/tonnarruda/didax/backend/internal/domain/identity"
+	"github.com/tonnarruda/didax/backend/internal/domain/classroom"
 	"github.com/tonnarruda/didax/backend/internal/domain/lessonplan"
 	"github.com/tonnarruda/didax/backend/internal/domain/school"
+	"github.com/tonnarruda/didax/backend/internal/domain/student"
 	"github.com/tonnarruda/didax/backend/internal/domain/usage"
 	"github.com/tonnarruda/didax/backend/internal/httpapi"
 	"github.com/tonnarruda/didax/backend/internal/pkg/blobcrypt"
@@ -334,10 +335,9 @@ func runWithContext(rootCtx context.Context) error {
 	// nas disciplinas que dá, e importa no quiz pela mesma regra.
 	questionsSvc.WithSubjectSharing(classRepo, userDir)
 	quizzesSvc.WithQuestionAccess(questionsSvc)
-	// A1: matricular por e-mail usa o ID da conta do aluno. Quando o login
-	// vincula uma matrícula antiga, as submissões gravadas com o ID antigo
-	// seguem o aluno (REG-01 / FIX-1).
-	classesSvc.WithDirectory(userDir).OnStudentRelinked(correctionRepo.RelinkSubmissionsStudent)
+	// Diretório de usuários: professores, coordenadores e a conta do aluno
+	// (SPEC-025: a conta usa o ID do cadastro do aluno, sem vínculo por e-mail).
+	classesSvc.WithDirectory(userDir)
 	sessionStore, ok := repo.(ports.SessionStore)
 	if !ok {
 		return fmt.Errorf("repositório sem suporte a sessões")
@@ -490,18 +490,9 @@ func runWithContext(rootCtx context.Context) error {
 		if displayNames != nil {
 			idsvc.WithDisplayNames(displayNames)
 		}
-		// Aluno adicionado na turma pelo professor ou pela coordenação ganha
-		// conta pendente e convite, no padrão do backoffice.
+		// O acesso do aluno (conta pendente e convite) é dado pela gestão
+		// (SPEC-025 AA), no padrão do backoffice.
 		classesSvc.WithStudentAccounts(classes.IdentityAccounts(idsvc))
-		// A1: no login do aluno, matrículas antigas (ID aleatório, mesmo
-		// e-mail) passam a usar o ID da conta.
-		idsvc.OnStudentSession(func(ctx context.Context, u *domainid.User) error {
-			if err := classesSvc.LinkStudentAccount(ctx, u.TenantID, u.ID, u.Email); err != nil {
-				log.Warn("vínculo de matrícula falhou", slog.String("user_id", u.ID), slog.Any("err", err))
-				return err
-			}
-			return nil
-		})
 		if cfg.SeedDemo {
 			if err := seedDemoSchool(rootCtx, schoolRepo, clock); err != nil {
 				return fmt.Errorf("seed da escola demo: %w", err)
@@ -512,6 +503,9 @@ func runWithContext(rootCtx context.Context) error {
 			}
 			if n > 0 {
 				log.Info("diretório de usuários seedado", slog.Int("usuarios", n))
+				if err := seedDemoClasses(rootCtx, repo, clock); err != nil {
+					return fmt.Errorf("seed das turmas da demo: %w", err)
+				}
 			}
 		} else {
 			log.Info("seed de demonstração desligado (AUTH_SEED_DEMO)")
@@ -544,8 +538,13 @@ func runWithContext(rootCtx context.Context) error {
 		modulesWriter, _ := repo.(ports.SchoolModulesWriter)
 		notificationStore, _ := repo.(ports.NotificationStore)
 		moduleCounter, _ := repo.(ports.ModuleContentCounter)
+		var schoolAudit ports.AuditRecorder
+		if historySvc != nil {
+			schoolAudit = historySvc // convite de professor pela escola (SPEC-025 PF)
+		}
 		backofficeSvc = backoffice.New(backoffice.Deps{
-			Users: userDir, Schools: schoolRepo, Classes: classRepo, Invites: inviteStore,
+			SchoolAudit: schoolAudit,
+			Users:       userDir, Schools: schoolRepo, Classes: classRepo, Invites: inviteStore,
 			Identity: idsvc, Clock: clock, IDs: ids,
 			Operators: operators, Audit: auditLog, Sessions: sessionStore,
 			Usage: usageReader(repo), Expiring: expiringInvites(repo), AIContent: aiContentReader(repo),
@@ -840,6 +839,68 @@ func seedDemoSchool(ctx context.Context, schools ports.SchoolRepository, clock s
 }
 
 const demoSchoolID = "sch_a"
+
+// seedDemoClasses monta as turmas da escola demo no modelo da SPEC-025: turma
+// da escola com várias disciplinas, alunos cadastrados uma vez e matriculados.
+// Roda só junto do seed de usuários (diretório vazio).
+func seedDemoClasses(ctx context.Context, repo any, clock sys.Clock) error {
+	classes, ok1 := repo.(ports.ClassRepository)
+	students, ok2 := repo.(ports.StudentRepository)
+	enrollments, ok3 := repo.(ports.EnrollmentRepository)
+	if !ok1 || !ok2 || !ok3 {
+		return nil
+	}
+	now := clock.Now()
+	year := classroom.YearOf(now)
+	type demoClass struct {
+		id, name, grade string
+		subjects        []string
+		students        [][2]string // id, nome
+	}
+	demo := []demoClass{
+		{"cls_demo_6a", "6º ano A", "6º ano", []string{"Matemática", "Língua Portuguesa", "Ciências"}, [][2]string{
+			{"stu_e582edf5eced3b15", "Ana Beatriz"}, {"stu_demo_bruno", "Bruno Carvalho"}, {"stu_demo_camila", "Camila Duarte"},
+			{"stu_demo_diego", "Diego Fernandes"}, {"stu_demo_elisa", "Elisa Gomes"}, {"stu_demo_felipe", "Felipe Moreira"},
+		}},
+		{"cls_demo_7b", "7º ano B", "7º ano", []string{"Matemática", "Geografia"}, [][2]string{
+			{"stu_demo_gabriela", "Gabriela Nunes"}, {"stu_demo_heitor", "Heitor Oliveira"}, {"stu_demo_isabela", "Isabela Pereira"},
+			{"stu_demo_joao", "João Ribeiro"},
+		}},
+	}
+	for _, d := range demo {
+		if _, err := classes.FindClassByID(ctx, demoSchoolID, d.id); err == nil {
+			continue
+		}
+		c, err := classroom.New(d.id, demoSchoolID, "", d.name, d.grade, "", now)
+		if err != nil {
+			return err
+		}
+		for _, subj := range d.subjects {
+			if err := c.Assign("usr_ana", subj, now); err != nil {
+				return err
+			}
+		}
+		if err := classes.InsertClass(ctx, c); err != nil {
+			return err
+		}
+		for _, st := range d.students {
+			s := &student.Student{ID: st[0], TenantID: demoSchoolID, Name: st[1], Status: student.StatusActive,
+				CreatedBy: "seed", CreatedAt: now, UpdatedAt: now}
+			if st[0] == "stu_e582edf5eced3b15" {
+				s.UserID, s.Email = st[0], "ana.beatriz@aluno.didax"
+			}
+			if err := students.InsertStudent(ctx, s); err != nil && lessonplan.CodeOf(err) != lessonplan.CodeConflict {
+				return err
+			}
+			e := &student.Enrollment{ID: "enr_" + d.id + "_" + st[0], TenantID: demoSchoolID, StudentID: st[0], ClassID: d.id,
+				SchoolYear: year, Status: student.EnrollmentActive, StartedAt: now, CreatedBy: "seed"}
+			if err := enrollments.InsertEnrollment(ctx, e); err != nil && lessonplan.CodeOf(err) != lessonplan.CodeConflict {
+				return err
+			}
+		}
+	}
+	return nil
+}
 
 func buildAuth(cfg config.Config, clock sys.Clock, log *slog.Logger, pub ed25519.PublicKey, denylist httpapi.AccessDenylist) (httpapi.Authenticator, error) {
 	switch cfg.AuthMode {

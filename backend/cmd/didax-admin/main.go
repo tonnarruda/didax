@@ -7,7 +7,6 @@ package main
 
 import (
 	"context"
-	"encoding/csv"
 	"errors"
 	"flag"
 	"fmt"
@@ -49,10 +48,6 @@ Escolas
   school list
   school suspend  --id sch_x
   school activate --id sch_x
-
-Importação (turmas.csv e/ou usuarios.csv; formato em specs/015-onboarding-convite/spec.md §5)
-  import --school sch_x --classes turmas.csv --users usuarios.csv
-         [--dry-run] [--out convites.csv] [--base-url URL] [--invite-ttl 336h] [--reissue-pending]
 
 Convites e usuários
   invite       --login <e-mail ou usuário> [--base-url URL] [--ttl 336h]
@@ -143,8 +138,6 @@ func (c cli) dispatch(ctx context.Context, args []string) error {
 			return c.schoolStatus(ctx, args[2:], school.StatusActive)
 		}
 		return usagef("subcomando de school desconhecido: %q", args[1])
-	case "import":
-		return c.importCmd(ctx, args[1:])
 	case "invite":
 		return c.inviteCmd(ctx, args[1:])
 	case "user":
@@ -341,195 +334,6 @@ func (c cli) schoolStatus(ctx context.Context, args []string, status school.Stat
 		return nil
 	})
 }
-
-// --------------------------------------------------------------- importação --
-
-func (c cli) importCmd(ctx context.Context, args []string) error {
-	fs := newFlags("import")
-	schoolID := fs.String("school", "", "ID da escola")
-	classesPath := fs.String("classes", "", "caminho de turmas.csv")
-	usersPath := fs.String("users", "", "caminho de usuarios.csv")
-	dryRun := fs.Bool("dry-run", false, "só valida e mostra o que seria feito")
-	out := fs.String("out", "", "arquivo de saída com os convites")
-	baseURL := fs.String("base-url", os.Getenv("APP_BASE_URL"), "URL pública do app")
-	ttl := fs.Duration("invite-ttl", domainid.InviteTTLDefault, "validade dos convites")
-	reissue := fs.Bool("reissue-pending", false, "emite convite novo para quem continua pendente")
-	if err := parse(fs, args); err != nil {
-		return err
-	}
-	if *schoolID == "" {
-		return usagef("import exige --school")
-	}
-	if *classesPath == "" && *usersPath == "" {
-		return usagef("import exige --classes e/ou --users")
-	}
-	base := ""
-	if !*dryRun {
-		var err error
-		if base, err = normalizeBaseURL(*baseURL); err != nil {
-			return err
-		}
-	}
-
-	in := backoffice.ImportInput{SchoolID: *schoolID, DryRun: *dryRun, InviteTTL: *ttl, ReissuePending: *reissue}
-	var parseErrs []backoffice.RowError
-	if *classesPath != "" {
-		rows, errs, err := readFile(*classesPath, backoffice.ParseClassesCSV)
-		if err != nil {
-			return err
-		}
-		in.Classes, parseErrs = rows, append(parseErrs, errs...)
-	}
-	if *usersPath != "" {
-		rows, errs, err := readFile(*usersPath, backoffice.ParseUsersCSV)
-		if err != nil {
-			return err
-		}
-		in.Users, parseErrs = rows, append(parseErrs, errs...)
-	}
-	if len(parseErrs) > 0 {
-		printErrors(c.stderr, parseErrs)
-		return fmt.Errorf("arquivos inválidos: nada foi gravado")
-	}
-
-	// O arquivo de saída é aberto antes de importar: se não der para gravá-lo,
-	// nada é importado e nenhum link se perde (IM-13).
-	var outFile *os.File
-	var outPath string
-	if !*dryRun {
-		outPath = *out
-		if outPath == "" {
-			outPath = fmt.Sprintf("convites-%s-%s.csv", *schoolID, c.now().Format("20060102-150405"))
-		}
-		f, err := openPrivate(outPath)
-		if err != nil {
-			return err
-		}
-		outFile = f
-		defer f.Close()
-	}
-
-	return c.withService(ctx, func(svc *backoffice.Service) error {
-		rep, err := svc.Import(ctx, in)
-		if outFile != nil && (rep == nil || len(rep.Users) == 0) {
-			_ = outFile.Close()
-			_ = os.Remove(outPath)
-			outFile = nil
-		}
-		if rep != nil && rep.HasErrors() {
-			printErrors(c.stderr, rep.Errors)
-			return fmt.Errorf("%d erro(s) de validação: nada foi gravado", len(rep.Errors))
-		}
-		if outFile != nil {
-			if werr := writeInvites(outFile, base, rep.Users); werr != nil {
-				return errors.Join(err, fmt.Errorf("gravar %s: %w (os usuários pendentes recebem link novo ao reimportar com --reissue-pending)", outPath, werr))
-			}
-			fmt.Fprintf(c.stdout, "convites gravados em %s (permissão 0600)\n", outPath)
-			fmt.Fprintln(c.stdout, "aviso: cada link dá acesso à conta. Entregue só ao dono e não compartilhe o arquivo.")
-		}
-		if err != nil {
-			return fmt.Errorf("importação interrompida (rode de novo para completar; é seguro): %w", err)
-		}
-		printSummary(c.stdout, rep)
-		return nil
-	})
-}
-
-// openPrivate abre o arquivo de convites com permissão 0600, inclusive quando
-// ele já existia com permissão mais aberta.
-func openPrivate(path string) (*os.File, error) {
-	f, err := os.OpenFile(path, os.O_CREATE|os.O_WRONLY|os.O_TRUNC, 0o600)
-	if err != nil {
-		return nil, fmt.Errorf("abrir %s: %w", path, err)
-	}
-	if err := f.Chmod(0o600); err != nil {
-		_ = f.Close()
-		return nil, fmt.Errorf("restringir permissão de %s: %w", path, err)
-	}
-	return f, nil
-}
-
-func readFile[T any](path string, parse func(io.Reader) ([]T, []backoffice.RowError)) ([]T, []backoffice.RowError, error) {
-	f, err := os.Open(path)
-	if err != nil {
-		return nil, nil, fmt.Errorf("abrir %s: %w", path, err)
-	}
-	defer f.Close()
-	rows, errs := parse(f)
-	return rows, errs, nil
-}
-
-func printErrors(w io.Writer, errs []backoffice.RowError) {
-	for _, e := range errs {
-		fmt.Fprintln(w, "  -", e.String())
-	}
-}
-
-func printSummary(w io.Writer, rep *backoffice.ImportReport) {
-	if rep.DryRun {
-		fmt.Fprintln(w, "simulação (--dry-run): nada foi gravado")
-	}
-	count := map[string]int{}
-	for _, u := range rep.Users {
-		count[u.Outcome]++
-	}
-	classCount := map[string]int{}
-	for _, cl := range rep.Classes {
-		classCount[cl.Outcome]++
-	}
-	fmt.Fprintf(w, "escola %s\n", rep.SchoolID)
-	fmt.Fprintf(w, "  usuários: %s\n", formatCounts(count))
-	fmt.Fprintf(w, "  turmas:   %s\n", formatCounts(classCount))
-	if !rep.DryRun {
-		invites := 0
-		for _, u := range rep.Users {
-			if u.InviteToken != "" {
-				invites++
-			}
-		}
-		fmt.Fprintf(w, "  matrículas novas: %d\n", rep.Enrollments)
-		fmt.Fprintf(w, "  convites emitidos: %d\n", invites)
-	}
-}
-
-func formatCounts(m map[string]int) string {
-	if len(m) == 0 {
-		return "nenhum"
-	}
-	var parts []string
-	for _, k := range []string{backoffice.OutcomeCreated, backoffice.OutcomeClassNew, backoffice.OutcomeUpdated, backoffice.OutcomeExisting, backoffice.OutcomeWouldAdd, "seria criada", backoffice.OutcomeWouldUpd} {
-		if m[k] > 0 {
-			parts = append(parts, fmt.Sprintf("%d %s", m[k], k))
-		}
-	}
-	return strings.Join(parts, ", ")
-}
-
-// writeInvites grava a saída da importação (IM-13): ";" e BOM para abrir no
-// Excel em português.
-func writeInvites(f *os.File, base string, users []backoffice.UserResult) error {
-	if _, err := f.Write([]byte{0xEF, 0xBB, 0xBF}); err != nil {
-		return err
-	}
-	w := csv.NewWriter(f)
-	w.Comma = ';'
-	_ = w.Write([]string{"linha", "papel", "nome", "login", "situacao", "link_convite", "expira_em", "usuario"})
-	for _, u := range users {
-		link, exp := "", ""
-		if u.InviteToken != "" {
-			link = inviteLink(base, u.InviteToken)
-			exp = u.InviteExpiresAt.Local().Format("2006-01-02 15:04")
-		}
-		_ = w.Write([]string{fmt.Sprint(u.Line), string(u.Role), u.Name, u.Login, u.Outcome, link, exp, u.Username})
-	}
-	w.Flush()
-	if err := w.Error(); err != nil {
-		return err
-	}
-	return f.Close()
-}
-
-// ----------------------------------------------------------------- convites --
 
 func (c cli) inviteCmd(ctx context.Context, args []string) error {
 	fs := newFlags("invite")

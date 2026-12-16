@@ -15,44 +15,43 @@ func TestNewRequiresName(t *testing.T) {
 	}
 }
 
-func TestNewAndAddStudent(t *testing.T) {
-	now := time.Date(2026, 7, 30, 12, 0, 0, 0, time.UTC)
-	c, err := classroom.New("cls_1", "sch_a", "usr_ana", "9º A", "9º ano", "Matemática", now)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if c.Name != "9º A" || len(c.Students) != 0 {
-		t.Fatalf("turma inicial inválida: %+v", c)
-	}
-
-	st, err := c.AddStudent("stu_1", "Maria Silva", "maria@escola.com", now)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if st.Name != "Maria Silva" || st.Email != "maria@escola.com" {
-		t.Fatalf("aluno = %+v", st)
-	}
-	if len(c.Students) != 1 {
-		t.Fatalf("len students = %d", len(c.Students))
-	}
-
-	if _, err := c.AddStudent("stu_2", "Outro", "maria@escola.com", now); lessonplan.CodeOf(err) != lessonplan.CodeConflict {
-		t.Fatalf("e-mail duplicado: %v", err)
+func TestNewStartsWithoutStudents(t *testing.T) {
+	c, err := classroom.New("cls_1", "sch_a", "usr_ana", "9º A", "9º ano", "Matemática", time.Date(2026, 7, 30, 12, 0, 0, 0, time.UTC))
+	if err != nil || c.Name != "9º A" || len(c.Students) != 0 {
+		t.Fatalf("turma inicial = %+v, %v", c, err)
 	}
 }
 
-func TestRemoveStudent(t *testing.T) {
-	now := time.Now().UTC()
-	c, _ := classroom.New("cls_1", "sch_a", "usr_ana", "Turma", "", "", now)
-	_, _ = c.AddStudent("stu_1", "Ana", "", now)
-	if err := c.RemoveStudent("stu_1", now); err != nil {
-		t.Fatal(err)
+// SPEC-025 TU-02: montar a turma é da gestão; matricular, da gestão também;
+// arquivar, só da administração. O professor opera (CanManage), não monta.
+func TestOrganizeEnrollArchive(t *testing.T) {
+	c, _ := classroom.New("cls_1", "sch_a", "usr_ana", "Turma", "", "", time.Now())
+	ana := lessonplan.Actor{UserID: "usr_ana", TenantID: "sch_a", Role: lessonplan.RoleProfessor}
+	adm := lessonplan.Actor{UserID: "usr_adm", TenantID: "sch_a", Role: lessonplan.RoleAdmin}
+	coord := lessonplan.Actor{UserID: "usr_c", TenantID: "sch_a", Role: lessonplan.RoleCoordinator}
+	dir := lessonplan.Actor{UserID: "usr_d", TenantID: "sch_a", Role: lessonplan.RoleDirector}
+	scoped := coord
+	scoped.Scope = &lessonplan.ViewScope{Classes: map[string]bool{"cls_outra": true}}
+	cases := []struct {
+		name                  string
+		actor                 lessonplan.Actor
+		edit, enroll, archive bool
+	}{
+		{"professor", ana, false, false, false},
+		{"administração", adm, true, true, true},
+		{"coordenação sem recorte", coord, true, true, false},
+		{"coordenação fora do recorte", scoped, false, false, false},
+		{"direção", dir, false, true, false},
 	}
-	if len(c.Students) != 0 {
-		t.Fatal("aluno deveria ter sido removido")
+	for _, tc := range cases {
+		if c.CanEdit(tc.actor) != tc.edit || c.CanEnroll(tc.actor) != tc.enroll || c.CanArchive(tc.actor) != tc.archive {
+			t.Errorf("%s: edit=%v enroll=%v archive=%v", tc.name, c.CanEdit(tc.actor), c.CanEnroll(tc.actor), c.CanArchive(tc.actor))
+		}
 	}
-	if err := c.RemoveStudent("stu_1", now); lessonplan.CodeOf(err) != lessonplan.CodeNotFound {
-		t.Fatalf("quer not_found, veio %v", err)
+	other := adm
+	other.TenantID = "sch_b"
+	if c.CanEdit(other) || c.CanEnroll(other) || c.CanArchive(other) {
+		t.Error("outra escola não mexe na turma")
 	}
 }
 
@@ -85,7 +84,7 @@ func TestHasStudent(t *testing.T) {
 	if c.HasStudent("stu_1") {
 		t.Fatal("turma vazia não deveria ter aluno")
 	}
-	_, _ = c.AddStudent("stu_1", "Maria", "", now)
+	c.Students = append(c.Students, classroom.Student{ID: "stu_1", Name: "Maria"})
 	if !c.HasStudent("stu_1") {
 		t.Fatal("deveria encontrar stu_1")
 	}
@@ -101,7 +100,7 @@ func TestHasStudent(t *testing.T) {
 func TestCanView(t *testing.T) {
 	now := time.Now().UTC()
 	c, _ := classroom.New("cls_1", "sch_a", "usr_ana", "Turma", "", "", now)
-	_, _ = c.AddStudent("stu_1", "Maria", "", now)
+	c.Students = append(c.Students, classroom.Student{ID: "stu_1", Name: "Maria"})
 	ana := lessonplan.Actor{UserID: "usr_ana", TenantID: "sch_a", Role: lessonplan.RoleProfessor}
 	bruno := lessonplan.Actor{UserID: "usr_bruno", TenantID: "sch_a", Role: lessonplan.RoleProfessor}
 	coord := lessonplan.Actor{UserID: "usr_coord", TenantID: "sch_a", Role: lessonplan.RoleCoordinator}
@@ -130,17 +129,6 @@ func TestRename(t *testing.T) {
 	}
 	if err := c.Rename("  ", "", now); lessonplan.CodeOf(err) != lessonplan.CodeValidation {
 		t.Fatalf("Rename vazio = %v", err)
-	}
-}
-
-func TestAddStudentValidation(t *testing.T) {
-	now := time.Now().UTC()
-	c, _ := classroom.New("cls_1", "sch_a", "usr_ana", "Turma", "", "", now)
-	if _, err := c.AddStudent("stu_1", "", "", now); lessonplan.CodeOf(err) != lessonplan.CodeValidation {
-		t.Fatalf("nome vazio = %v", err)
-	}
-	if _, err := c.AddStudent("stu_2", "Ana", "sem-arroba", now); lessonplan.CodeOf(err) != lessonplan.CodeValidation {
-		t.Fatalf("e-mail inválido = %v", err)
 	}
 }
 

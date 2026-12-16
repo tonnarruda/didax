@@ -30,30 +30,35 @@ func TestClassStatus(t *testing.T) {
 	subEnded := lowGrade(ended, endedStu)
 	lowGrade(active, activeStu)
 
+	// SPEC-025 TU-04: encerrar e reabrir é da gestão; arquivar, só da
+	// administração; a professora não muda a situação, nem da turma dela.
 	setStatus := func(h map[string]string, id, status string) int {
 		if h == nil {
-			return a.do(http.MethodPut, "/v1/classes/"+id+"/status", map[string]any{"status": status}).Code
+			h = adminHeaders()
 		}
 		return a.doAs(http.MethodPut, "/v1/classes/"+id+"/status", map[string]any{"status": status}, h).Code
 	}
-	if code := setStatus(coordHeaders(), ended, "ended"); code != http.StatusForbidden {
-		t.Fatalf("coordenação encerrando = %d, quer 403", code)
+	if code := a.do(http.MethodPut, "/v1/classes/"+ended+"/status", map[string]any{"status": "ended"}).Code; code != http.StatusForbidden {
+		t.Fatalf("professora encerrando = %d, quer 403", code)
 	}
-	if code := setStatus(nil, ended, "ended"); code != http.StatusOK {
-		t.Fatalf("professora encerrando a turma dela = %d", code)
+	if code := setStatus(coordHeaders(), ended, "ended"); code != http.StatusOK {
+		t.Fatalf("coordenação encerrando = %d", code)
 	}
 	if code := setStatus(nil, ended, "ended"); code != http.StatusConflict {
 		t.Fatalf("encerrar de novo = %d, quer 409", code)
 	}
-	got := decode(t, a.do(http.MethodGet, "/v1/classes/"+ended, nil))
-	if p := got["permissions"].(map[string]any); got["status"] != "ended" || p["edit"] != false || p["enroll"] != false || p["status"] != true {
+	if code := setStatus(coordHeaders(), ended, "archived"); code != http.StatusForbidden {
+		t.Fatalf("coordenação arquivando = %d, quer 403", code)
+	}
+	got := decode(t, a.doAs(http.MethodGet, "/v1/classes/"+ended, nil, coordHeaders()))
+	if p := got["permissions"].(map[string]any); got["status"] != "ended" || p["edit"] != false || p["enroll"] != false || p["status"] != true || p["archive"] != false {
 		t.Fatalf("turma encerrada = status %v, permissões %v", got["status"], p)
 	}
 	// Só leitura em chamada, alunos e dados.
 	for what, rec := range map[string]int{
 		"chamada": a.do(http.MethodPut, "/v1/classes/"+ended+"/attendance", map[string]any{"date": "2026-05-19", "marks": []map[string]any{{"student_id": endedStu, "present": true}}}).Code,
-		"aluno":   a.do(http.MethodPost, "/v1/classes/"+ended+"/students", map[string]any{"name": "Novo"}).Code,
-		"nome":    a.do(http.MethodPatch, "/v1/classes/"+ended, map[string]any{"name": "6º A (tarde)"}).Code,
+		"aluno":   a.doAs(http.MethodPost, "/v1/classes/"+ended+"/students", map[string]any{"name": "Novo"}, adminHeaders()).Code,
+		"nome":    a.doAs(http.MethodPatch, "/v1/classes/"+ended, map[string]any{"name": "6º A (tarde)"}, adminHeaders()).Code,
 	} {
 		if rec != http.StatusConflict {
 			t.Fatalf("%s em turma encerrada = %d, quer 409", what, rec)
@@ -108,7 +113,14 @@ func TestClassStatus(t *testing.T) {
 	}
 	// Histórico de alterações (F0-06).
 	items := decode(t, a.doAs(http.MethodGet, "/v1/school-history?group=turma", nil, adminHeaders()))["items"].([]any)
-	if len(items) != 3 {
-		t.Fatalf("histórico da situação = %d entradas, quer 3 (encerrar, arquivar, reabrir)", len(items))
+	// O grupo "turma" também traz as matrículas (SPEC-025); aqui contam as situações.
+	n := 0
+	for _, it := range items {
+		if it.(map[string]any)["action"] == "turma.situacao" {
+			n++
+		}
+	}
+	if n != 3 {
+		t.Fatalf("histórico da situação = %d entradas, quer 3 (encerrar, arquivar, reabrir)", n)
 	}
 }

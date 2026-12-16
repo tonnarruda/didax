@@ -125,7 +125,6 @@ type Service struct {
 	clock      sys.Clock
 	ids        sys.IDGen
 	refreshTTL time.Duration
-	onStudent  func(ctx context.Context, u *domainid.User) error
 	display    ports.DisplayNameDirectory
 }
 
@@ -147,14 +146,6 @@ func (s *Service) shownName(ctx context.Context, u *domainid.User) string {
 		return n
 	}
 	return u.Name
-}
-
-// OnStudentSession registra uma ação a cada sessão emitida para aluno (login e
-// refresh). main.go usa para vincular matrículas antigas à conta (A1). Falha
-// da ação não impede o login: a sessão vale, só a matrícula fica para depois.
-func (s *Service) OnStudentSession(fn func(ctx context.Context, u *domainid.User) error) *Service {
-	s.onStudent = fn
-	return s
 }
 
 // New monta o serviço.
@@ -562,7 +553,9 @@ func (s *Service) UpsertUser(ctx context.Context, u domainid.User) error {
 	return s.users.UpdateUser(ctx, &u)
 }
 
-// SeedDemoUsers grava os três atores de piloto se o diretório estiver vazio.
+// SeedDemoUsers grava os atores de piloto se o diretório estiver vazio: a
+// gestão (administração, direção e coordenação), uma professora e uma aluna.
+// As turmas e matrículas da demo vêm do seed de turmas (SPEC-025 SD-01).
 func (s *Service) SeedDemoUsers(ctx context.Context, password string) (int, error) {
 	n, err := s.users.CountUsers(ctx)
 	if err != nil {
@@ -578,7 +571,17 @@ func (s *Service) SeedDemoUsers(ctx context.Context, password string) (int, erro
 	users := []domainid.User{
 		{
 			ID: "usr_ana", Email: "ana@escola.didax", Name: "Prof. Ana Silva",
-			Role: lessonplan.RoleProfessor, TenantID: "sch_a", ClassIDs: []string{"cls_9a"},
+			Role: lessonplan.RoleProfessor, TenantID: "sch_a",
+			CreatedAt: now,
+		},
+		{
+			ID: "usr_admin", Email: "secretaria@escola.didax", Name: "Secretaria Escolar",
+			Role: lessonplan.RoleAdmin, TenantID: "sch_a",
+			CreatedAt: now,
+		},
+		{
+			ID: "usr_dir", Email: "diretor@escola.didax", Name: "Dir. Roberto Lima",
+			Role: lessonplan.RoleDirector, TenantID: "sch_a",
 			CreatedAt: now,
 		},
 		{
@@ -588,7 +591,7 @@ func (s *Service) SeedDemoUsers(ctx context.Context, password string) (int, erro
 		},
 		{
 			ID: "stu_e582edf5eced3b15", Email: "ana.beatriz@aluno.didax", Name: "Ana Beatriz",
-			Role: lessonplan.RoleStudent, TenantID: "sch_a", ClassIDs: []string{"cls_51b630a6ad43a2df"},
+			Role: lessonplan.RoleStudent, TenantID: "sch_a",
 			CreatedAt: now,
 		},
 	}
@@ -605,9 +608,6 @@ func (s *Service) SeedDemoUsers(ctx context.Context, password string) (int, erro
 func (s *Service) issue(ctx context.Context, u *domainid.User, familyID string) (*Session, error) {
 	if err := u.Validate(); err != nil {
 		return nil, err
-	}
-	if s.onStudent != nil && u.Role == lessonplan.RoleStudent {
-		_ = s.onStudent(ctx, u)
 	}
 	name := s.shownName(ctx, u)
 	token, jti, _, err := s.signer.Issue(u.ID, name, string(u.Role), u.TenantID, u.ClassIDs)

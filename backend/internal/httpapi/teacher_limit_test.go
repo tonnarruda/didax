@@ -6,7 +6,9 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/tonnarruda/didax/backend/internal/domain/lessonplan"
 	"github.com/tonnarruda/didax/backend/internal/domain/operator"
+	"github.com/tonnarruda/didax/backend/internal/domain/school"
 	"github.com/tonnarruda/didax/backend/internal/ports"
 )
 
@@ -17,8 +19,21 @@ func TestTeacherLimit(t *testing.T) {
 	if rec := doJSON(h.handler, http.MethodPost, "/v1/backoffice/schools", schoolPayload("sch_l", "Escola L", 21), nil, op); rec.Code != http.StatusCreated {
 		t.Fatalf("criar escola = %d %s", rec.Code, rec.Body)
 	}
+	// Professor entra pelo convite da escola (SPEC-025 PF); a gestão, pelo
+	// backoffice. O limite vale nos dois caminhos.
 	addUser := func(role, name string) (int, string) {
 		email := strings.ToLower(strings.ReplaceAll(name, " ", ".")) + "@escola.com.br"
+		if role == "professor" {
+			adm := lessonplan.Actor{UserID: "usr_adm_l", Name: "Adm", Role: lessonplan.RoleAdmin, TenantID: "sch_l"}
+			_, err := h.svc.InviteTeacher(t.Context(), adm, name, email)
+			if _, limit := school.IsTeacherLimit(err); limit {
+				return http.StatusUnprocessableEntity, "teacher_limit_reached"
+			}
+			if err != nil {
+				return http.StatusInternalServerError, err.Error()
+			}
+			return http.StatusCreated, ""
+		}
 		rec := doJSON(h.handler, http.MethodPost, "/v1/backoffice/schools/sch_l/users", map[string]any{"role": role, "name": name, "email": email}, nil, op)
 		code, _ := errCode(t, decodeLoose(rec.Body.Bytes()))
 		return rec.Code, code
@@ -52,11 +67,6 @@ func TestTeacherLimit(t *testing.T) {
 	if st, _ := addUser("coordenador", "Coord Um"); st != http.StatusCreated {
 		t.Fatalf("coordenação no limite = %d", st)
 	}
-	// Importação: recusa já na simulação, sem gravar (LP-04).
-	rec := h.importFiles(t, op, "sch_l", map[string]string{"users": "papel;nome;email\nprofessor;Prof Quatro;prof.quatro@escola.com.br\n"}, map[string]string{"dry_run": "true"})
-	if code, _ := errCode(t, decodeLoose(rec.Body.Bytes())); rec.Code != http.StatusUnprocessableEntity || code != "teacher_limit_reached" {
-		t.Fatalf("importação no limite = %d %s", rec.Code, rec.Body)
-	}
 
 	// Desativar libera a vaga; reativar no limite é recusado.
 	users, _ := h.repo.ListUsersByTenant(t.Context(), "sch_l")
@@ -72,7 +82,7 @@ func TestTeacherLimit(t *testing.T) {
 	if st, _ := addUser("professor", "Prof Cinco"); st != http.StatusCreated {
 		t.Fatalf("professor depois de liberar vaga = %d", st)
 	}
-	rec = doJSON(h.handler, http.MethodPost, "/v1/backoffice/users/"+profID+"/enable", nil, nil, op)
+	rec := doJSON(h.handler, http.MethodPost, "/v1/backoffice/users/"+profID+"/enable", nil, nil, op)
 	if code, _ := errCode(t, decodeLoose(rec.Body.Bytes())); rec.Code != http.StatusUnprocessableEntity || code != "teacher_limit_reached" {
 		t.Fatalf("reativar no limite = %d %s", rec.Code, rec.Body)
 	}
@@ -121,12 +131,11 @@ func TestTeacherLimitWarnsAtNinetyPercent(t *testing.T) {
 	doJSON(h.handler, http.MethodPost, "/v1/backoffice/schools", schoolPayload("sch_n", "Escola N", 22), nil, op)
 	doJSON(h.handler, http.MethodPost, "/v1/backoffice/schools/sch_n/users", map[string]any{"role": "diretor", "name": "Dir N", "email": "dir.n@escola.com.br"}, nil, op)
 	doJSON(h.handler, http.MethodPatch, "/v1/backoffice/schools/sch_n/teacher-limit", map[string]any{"teacher_limit": 10}, nil, op)
-	rows := "papel;nome;email\n"
+	adm := lessonplan.Actor{UserID: "usr_adm_n", Name: "Adm", Role: lessonplan.RoleAdmin, TenantID: "sch_n"}
 	for i := 1; i <= 9; i++ {
-		rows += fmt.Sprintf("professor;Prof N%d;prof.n%d@escola.com.br\n", i, i)
-	}
-	if rec := h.importFiles(t, op, "sch_n", map[string]string{"users": rows}, nil); rec.Code != http.StatusOK {
-		t.Fatalf("importar 9 = %d %s", rec.Code, rec.Body)
+		if _, err := h.svc.InviteTeacher(t.Context(), adm, fmt.Sprintf("Prof N%d", i), fmt.Sprintf("prof.n%d@escola.com.br", i)); err != nil {
+			t.Fatalf("convidar professor %d = %v", i, err)
+		}
 	}
 	// Mais uma mudança na mesma faixa não repete o aviso.
 	doJSON(h.handler, http.MethodPost, "/v1/backoffice/schools/sch_n/users", map[string]any{"role": "coordenador", "name": "Coord N", "email": "coord.n@escola.com.br"}, nil, op)

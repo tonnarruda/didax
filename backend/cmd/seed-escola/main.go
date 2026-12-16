@@ -157,7 +157,7 @@ func main() {
 		defaults[strings.TrimPrefix(t.ID, "rtx_didax_")] = t
 	}
 
-	classes := teacherClasses(ctx, raw, prof.TenantID, prof.ID)
+	classes := teacherClasses(ctx, repo, prof.TenantID, prof.ID)
 	attempts, audios := 0, 0
 	for _, cls := range classes {
 		grade, ok := lit.ParseGrade(cls.Grade)
@@ -225,12 +225,25 @@ func main() {
 }
 
 // teacherClasses são as turmas ativas do professor, com os alunos.
-func teacherClasses(ctx context.Context, raw *mongo.Database, tenant, teacherID string) []classDoc {
-	cur, err := raw.Collection("classes").Find(ctx, bson.M{"tenant_id": tenant, "$or": bson.A{bson.M{"owner_id": teacherID}, bson.M{"teachers.teacher_id": teacherID}},
-		"students.0": bson.M{"$exists": true}})
+// teacherClasses lê as turmas do professor com alunos matriculados. Os
+// alunos vêm da matrícula (SPEC-025), pelo repositório.
+func teacherClasses(ctx context.Context, repo *mongoadapter.Repo, tenant, teacherID string) []classDoc {
+	list, err := repo.ListClasses(ctx, tenant, teacherID)
 	must(err)
 	var out []classDoc
-	must(cur.All(ctx, &out))
+	for _, c := range list {
+		if len(c.Students) == 0 {
+			continue
+		}
+		d := classDoc{ID: c.ID, Name: c.Name, Grade: c.Grade}
+		for _, st := range c.Students {
+			d.Students = append(d.Students, struct {
+				ID   string `bson:"id"`
+				Name string `bson:"name"`
+			}{st.ID, st.Name})
+		}
+		out = append(out, d)
+	}
 	return out
 }
 

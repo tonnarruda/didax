@@ -1,7 +1,7 @@
 import { Link, Navigate, Route, Routes, useLocation, useParams, useSearchParams } from 'react-router-dom'
 import { useCallback, useEffect, useMemo, useState } from 'react'
 
-import { getSchool, getSchoolModules, importFiles, issueInvite, listClasses, listUsers, setSchoolModules, setSchoolStatus, setTeacherLimit, setUserStatus, updateSchool } from './api.js'
+import { getSchool, getSchoolModules, issueInvite, listClasses, listUsers, setSchoolModules, setSchoolStatus, setTeacherLimit, setUserStatus, updateSchool } from './api.js'
 import { AuditTable } from './AuditPage.jsx'
 import Pagination from '../components/Pagination.jsx'
 import { Tabs } from '../components/Tabs.jsx'
@@ -19,14 +19,12 @@ import {
   SCHOOL_STATUS_LABEL,
   USER_STATUS_LABEL,
   filterUsers,
-  groupClasses,
+  classesById,
   roleTabs,
-  invitesCsv,
   inviteConfirm,
   profileFromSchool,
   schoolStatusConfirm,
   userStatusConfirm,
-  summarizeImport,
 } from './format.js'
 import { StatusPill } from './SchoolsPage.jsx'
 import InviteBox from './InviteBox.jsx'
@@ -38,9 +36,9 @@ import LetramentoCard from './LetramentoCard.jsx'
 import ContractPanel, { StatePill } from './ContractPanel.jsx'
 import { FINANCE, ONBOARDING } from './contracts.js'
 
-/** Abas da escola: Importar fica dentro de Pessoas, e o histórico junta a escola e a Didax. */
+/** Abas da escola; o histórico junta a escola e a Didax. A importação saiu (SPEC-025 BO-01). */
 const SCHOOL_TABS = [
-  { path: 'usuarios', label: 'Pessoas', also: ['importar'] },
+  { path: 'usuarios', label: 'Pessoas' },
   { path: 'turmas', label: 'Turmas' },
   { path: 'creditos', label: 'IA' },
   { path: 'contrato', label: 'Contrato' },
@@ -118,9 +116,8 @@ export default function SchoolPage() {
       <div className="bo-tabbody">
         <Routes>
           <Route index element={<Navigate to="usuarios" replace />} />
-          <Route path="usuarios" element={<UsersTab school={school} schoolId={id} onChange={load} base={base} />} />
-          <Route path="turmas" element={<ClassesTab schoolId={id} base={base} />} />
-          <Route path="importar" element={<ImportTab schoolId={id} onImported={load} base={base} />} />
+          <Route path="usuarios" element={<UsersTab school={school} schoolId={id} onChange={load} />} />
+          <Route path="turmas" element={<ClassesTab schoolId={id} />} />
           {/* A aba Módulos virou o campo Módulos contratados em Dados (SPEC-022). */}
           {/* Endereços antigos: a aba Módulos e a Dados e módulos viraram Contrato. */}
           <Route path="modulos" element={<Navigate to="../contrato" replace />} />
@@ -316,7 +313,7 @@ function StatusZone({ school, onChanged }) {
   )
 }
 
-function UsersTab({ school, schoolId, onChange, base }) {
+function UsersTab({ school, schoolId, onChange }) {
   const [users, setUsers] = useState(null)
   const [error, setError] = useState('')
   const [filters, setFilters] = useState({ text: '', status: '' })
@@ -386,9 +383,6 @@ function UsersTab({ school, schoolId, onChange, base }) {
         )}
         {!adding && (
           <div className="bo-head__actions">
-            <Link to={`${base}/importar`} className="btn btn--ghost">
-              Importar planilha
-            </Link>
             <button type="button" className="btn btn--primary" onClick={() => setAdding(true)}>
               <IconPlus aria-hidden="true" /> Adicionar pessoa
             </button>
@@ -440,7 +434,7 @@ function UsersTab({ school, schoolId, onChange, base }) {
       {users?.length === 0 && (
         <div className="bo-empty">
           <p className="bo-empty__title">Nenhuma pessoa nesta escola</p>
-          <p className="bo-empty__desc">Importe a planilha de turmas e pessoas, ou adicione a direção primeiro para ela receber o convite.</p>
+          <p className="bo-empty__desc">Adicione a administração ou a direção da escola: ela recebe o convite e, na escola, convida os professores e cadastra os alunos.</p>
         </div>
       )}
       {users?.length > 0 && (
@@ -524,14 +518,14 @@ function UsersTab({ school, schoolId, onChange, base }) {
   )
 }
 
-/** Turmas do usuário: o nome uma vez e as disciplinas como etiquetas. */
+/** Turmas do usuário: cada turma uma vez, com as disciplinas dele como etiquetas. */
 function ClassList({ classes }) {
-  const groups = groupClasses(classes)
+  const groups = classesById(classes)
   if (groups.length === 0) return <span className="bo__muted">—</span>
   return (
     <ul className="bo__classlist">
       {groups.map((g) => (
-        <li key={g.name} className="bo__classgroup">
+        <li key={g.id} className="bo__classgroup">
           <span className="bo__classname">{g.name}</span>
           {g.subjects.length > 0 && (
             <span className="bo__chips">
@@ -548,7 +542,7 @@ function ClassList({ classes }) {
   )
 }
 
-function ClassesTab({ schoolId, base }) {
+function ClassesTab({ schoolId }) {
   const [classes, setClasses] = useState(null)
   const [error, setError] = useState('')
   const pager = usePagination(classes ?? [])
@@ -568,10 +562,7 @@ function ClassesTab({ schoolId, base }) {
     return (
       <div className="bo-empty">
         <p className="bo-empty__title">Nenhuma turma</p>
-        <p className="bo-empty__desc">As turmas entram pela planilha, junto com professores e alunos.</p>
-        <Link to={`${base}/importar`} className="btn btn--ghost">
-          Importar planilha
-        </Link>
+        <p className="bo-empty__desc">A escola monta as turmas no Didax: administração e coordenação criam as turmas, vinculam os professores e matriculam os alunos.</p>
       </div>
     )
   return (
@@ -607,163 +598,4 @@ function ClassesTab({ schoolId, base }) {
       <Pagination pager={pager} noun={['turma', 'turmas']} label="Paginação das turmas" />
     </>
   )
-}
-
-/**
- * Importação (BO-07). "Importar" só fica disponível depois de uma validação
- * sem erros dos mesmos arquivos.
- */
-function ImportTab({ schoolId, onImported, base }) {
-  const [classes, setClasses] = useState(null)
-  const [users, setUsers] = useState(null)
-  const [reissue, setReissue] = useState(false)
-  const [report, setReport] = useState(null)
-  const [validated, setValidated] = useState(false)
-  const [busy, setBusy] = useState(false)
-  const [error, setError] = useState('')
-
-  const changeFiles = (setter) => (e) => {
-    setter(e.target.files?.[0] ?? null)
-    setValidated(false)
-    setReport(null)
-  }
-
-  const run = async (dryRun) => {
-    setBusy(true)
-    setError('')
-    try {
-      const rep = await importFiles(schoolId, { classes, users, dryRun, reissuePending: reissue })
-      setReport(rep)
-      setValidated(dryRun && rep.errors.length === 0)
-      if (!dryRun) onImported()
-    } catch (err) {
-      setError(err.message)
-    } finally {
-      setBusy(false)
-    }
-  }
-
-  const download = () => {
-    const blob = new Blob([invitesCsv(report.users)], { type: 'text/csv;charset=utf-8' })
-    const url = URL.createObjectURL(blob)
-    const a = document.createElement('a')
-    a.href = url
-    a.download = `convites-${schoolId}.csv`
-    a.click()
-    URL.revokeObjectURL(url)
-  }
-
-  const summary = report ? summarizeImport(report) : null
-  const done = report && !report.dry_run
-
-  return (
-    <div className="bo__import">
-      <div className="bo-head__text">
-        <Link to={`${base}/usuarios`} className="bo-back">
-          <IconChevronLeft aria-hidden="true" /> Pessoas
-        </Link>
-        <h2 className="bo-section__title">Importar planilha</h2>
-      </div>
-      <div className="bo__card">
-        <p className="bo__muted">
-          CSV separado por <code>;</code> ou <code>,</code>, salvo como UTF-8. <strong>turmas.csv</strong>: codigo, nome,
-          serie, disciplina, professor. <strong>usuarios.csv</strong>: papel, nome, email, usuario, turmas (várias com{' '}
-          <code>|</code>). Aluno sem e-mail nem usuário ganha usuário gerado.
-        </p>
-        <div className="bo__import-files">
-          <FilePick label="turmas.csv" file={classes} onChange={changeFiles(setClasses)} />
-          <FilePick label="usuarios.csv" file={users} onChange={changeFiles(setUsers)} />
-        </div>
-        <label className="bo__check">
-          <input
-            type="checkbox"
-            checked={reissue}
-            onChange={(e) => {
-              setReissue(e.target.checked)
-              setValidated(false)
-            }}
-          />
-          Gerar link novo para quem ainda não definiu a senha (os links anteriores deixam de valer)
-        </label>
-        <div className="bo__import-actions">
-          <button type="button" className="btn btn--ghost" disabled={busy || (!classes && !users)} onClick={() => run(true)}>
-            {busy && !validated ? 'Validando…' : 'Validar'}
-          </button>
-          <button type="button" className="btn btn--primary" disabled={busy || !validated} onClick={() => run(false)}>
-            {busy && validated ? 'Importando…' : 'Importar'}
-          </button>
-          {!validated && !done && (classes || users) && <span className="bo__muted">Valide antes de importar.</span>}
-        </div>
-      </div>
-
-      {error && (
-        <p className="bo__alert" role="alert">
-          {error}
-        </p>
-      )}
-
-      {report?.errors.length > 0 && (
-        <div className="bo__card bo__errors" role="alert">
-          <strong>{report.errors.length} erro(s). Nada foi gravado.</strong>
-          <ul>
-            {report.errors.map((e, i) => (
-              <li key={i}>
-                {e.file}
-                {e.line ? ` linha ${e.line}` : ''}: {e.message}
-              </li>
-            ))}
-          </ul>
-        </div>
-      )}
-
-      {report?.failure && (
-        <p className="bo__alert" role="alert">
-          A importação parou no meio: {report.failure}. Rode de novo: é seguro e completa o que faltou.
-        </p>
-      )}
-
-      {summary && report.errors.length === 0 && (
-        <div className="bo__card" data-testid="import-summary">
-          <strong>{report.dry_run ? 'Validação ok. Nada foi gravado ainda.' : 'Importação concluída.'}</strong>
-          <ul className="bo__summary">
-            <li>Usuários: {fmtCounts(summary.users)}</li>
-            <li>Turmas: {fmtCounts(summary.classes)}</li>
-            <li>
-              Matrículas {report.dry_run ? 'previstas' : 'novas'}: {summary.enrollments}
-            </li>
-            {done && <li>Convites gerados: {summary.invites}</li>}
-          </ul>
-          {done && summary.invites > 0 && (
-            <div className="bo__warn">
-              <p>Os links dão acesso às contas. Baixe agora: eles não aparecem de novo nesta tela.</p>
-              <button type="button" className="btn btn--primary" onClick={download}>
-                Baixar convites (.csv)
-              </button>
-            </div>
-          )}
-        </div>
-      )}
-    </div>
-  )
-}
-
-/** Seletor de arquivo com o visual do Didax (no lugar do "Escolher arquivo" do navegador). */
-function FilePick({ label, file, onChange }) {
-  return (
-    <div className="bo__file">
-      <span className="field__label">{label}</span>
-      <label className="bo__filepick">
-        <input type="file" accept=".csv,text/csv" onChange={onChange} aria-label={label} className="sr-only" />
-        <span className="btn btn--ghost" aria-hidden="true">
-          {file ? 'Trocar arquivo' : 'Escolher arquivo'}
-        </span>
-        <span className={file ? 'bo__filename' : 'bo__muted'}>{file ? file.name : 'Nenhum arquivo'}</span>
-      </label>
-    </div>
-  )
-}
-
-function fmtCounts(m) {
-  const parts = Object.entries(m).map(([k, v]) => `${v} ${k}`)
-  return parts.length ? parts.join(', ') : 'nenhum'
 }

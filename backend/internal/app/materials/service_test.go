@@ -9,6 +9,7 @@ import (
 	"github.com/tonnarruda/didax/backend/internal/adapters/ai"
 	"github.com/tonnarruda/didax/backend/internal/adapters/memrepo"
 	"github.com/tonnarruda/didax/backend/internal/app/classes"
+	"github.com/tonnarruda/didax/backend/internal/app/classes/classestest"
 	"github.com/tonnarruda/didax/backend/internal/app/materials"
 	"github.com/tonnarruda/didax/backend/internal/domain/lessonplan"
 	"github.com/tonnarruda/didax/backend/internal/domain/material"
@@ -395,15 +396,15 @@ func TestAlunoLeMaterialPublicadoDaTurma(t *testing.T) {
 	classesSvc := classes.New(repo, clock, ids, nil)
 	prof := lessonplan.Actor{UserID: "usr_ana", Role: lessonplan.RoleProfessor, TenantID: "sch_a"}
 
-	mine, err := classesSvc.Create(ctx, prof, classes.CreateInput{Name: "5º A"})
+	mine, err := classesSvc.Create(ctx, classestest.Admin(prof), classes.CreateInput{TeacherID: prof.UserID, Name: "5º A"})
 	if err != nil {
 		t.Fatal(err)
 	}
-	mine, err = classesSvc.AddStudent(ctx, prof, mine.ID, classes.AddStudentInput{Name: "Maria"})
+	mine, err = classesSvc.AddStudent(ctx, classestest.Admin(prof), mine.ID, classes.AddStudentInput{Name: "Maria"})
 	if err != nil {
 		t.Fatal(err)
 	}
-	other, err := classesSvc.Create(ctx, prof, classes.CreateInput{Name: "5º B"})
+	other, err := classesSvc.Create(ctx, classestest.Admin(prof), classes.CreateInput{TeacherID: prof.UserID, Name: "5º B"})
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -66,6 +66,9 @@ type Deps struct {
 	// Contracts guarda contratos e cobranças (SPEC-024). Opcional: sem ele
 	// as rotas de contrato falham e a lista mostra "sem contrato".
 	Contracts ports.ContractStore
+	// SchoolAudit é o histórico de alterações da escola (F0-06), para o
+	// convite de professor feito pela escola (SPEC-025 PF-01). Opcional.
+	SchoolAudit ports.AuditRecorder
 }
 
 // LiveSessionEnder encerra as partidas ao vivo abertas de uma escola.
@@ -100,6 +103,7 @@ type Service struct {
 	letramento    *appletramento.Service
 	litResults    ports.LiteracyResultRepository
 	contracts     ports.ContractStore
+	schoolAudit   ports.AuditRecorder
 }
 
 // New monta o serviço.
@@ -118,7 +122,7 @@ func New(d Deps) *Service {
 		credits: d.Credits, topups: d.Topups,
 		modules: d.Modules, modCounts: d.ModuleCounts, live: d.LiveSessions, notifications: d.Notifications,
 		fairUse: d.FairUse, proposals: d.Proposals, letramento: d.Letramento, litResults: d.LiteracyResults,
-		contracts: d.Contracts,
+		contracts: d.Contracts, schoolAudit: d.SchoolAudit,
 	}
 }
 

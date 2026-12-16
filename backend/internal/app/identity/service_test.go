@@ -207,8 +207,8 @@ func TestSeedDemoUsers(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if n != 3 {
-		t.Fatalf("seed = %d, quer 3", n)
+	if n != 5 {
+		t.Fatalf("seed = %d, quer 5", n)
 	}
 	n2, err := svc.SeedDemoUsers(context.Background(), "Didax!demo")
 	if err != nil {

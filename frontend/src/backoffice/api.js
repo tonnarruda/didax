@@ -175,16 +175,6 @@ export const issueInvite = (userId) => call(`/users/${encodeURIComponent(userId)
 export const setUserStatus = (userId, disable) => call(`/users/${encodeURIComponent(userId)}/${disable ? 'disable' : 'enable'}`, { method: 'POST' })
 export const listAudit = (schoolId) => call(`/audit${schoolId ? `?school_id=${encodeURIComponent(schoolId)}` : ''}`).then((d) => d.items)
 
-/** Importação (multipart). dryRun=true só valida. */
-export function importFiles(schoolId, { classes, users, dryRun, reissuePending }) {
-  const form = new FormData()
-  if (classes) form.append('classes', classes)
-  if (users) form.append('users', users)
-  form.append('dry_run', dryRun ? 'true' : 'false')
-  form.append('reissue_pending', reissuePending ? 'true' : 'false')
-  return call(`/schools/${encodeURIComponent(schoolId)}/import`, { method: 'POST', form })
-}
-
 // Créditos de IA (SPEC-018 F3).
 export const getCredits = () => call('/credits')
 /** Consumo por escola num mês (AAAA-MM; vazio = mês corrente). */

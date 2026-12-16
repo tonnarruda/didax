@@ -28,8 +28,15 @@ const (
 	// plano específico (compartilhamento, aprovação da coordenação) continua
 	// em lessonplan.Plan.Can, que depende do próprio plano.
 	Plan Resource = "plan"
-	// Class é a turma. O dono é o professor da turma.
+	// Class é a turma, que é da escola (SPEC-025). Own aqui é "dá aula na
+	// turma": o professor opera a turma (chamada, aulas, quiz), mas não a
+	// monta. Montar (Organize), matricular (Enroll) e arquivar (Archive) são
+	// da gestão.
 	Class Resource = "class"
+	// Student é o cadastro único do aluno na escola (SPEC-025 AL): administração,
+	// direção e coordenação cadastram e alteram; a coordenação só altera aluno
+	// do recorte dela ou sem turma (o serviço confere).
+	Student Resource = "student"
 	// Calendar é a agenda pessoal: cada um vê e mexe só nos próprios eventos.
 	Calendar Resource = "calendar"
 	// Gradebook é o boletim da turma; o dono é o professor da turma.
@@ -85,6 +92,12 @@ const (
 	// Close e Reopen são fechar e reabrir um período do boletim.
 	Close  Action = "close"
 	Reopen Action = "reopen"
+	// Organize é montar a turma (SPEC-025 TU): criar, renomear, horário,
+	// disciplinas e professores, encerrar e reabrir. É da gestão; o
+	// professor opera a turma (Manage), não a monta.
+	Organize Action = "organize"
+	// Archive é arquivar, desarquivar e excluir a turma: só a administração.
+	Archive Action = "archive"
 )
 
 // Scope é até onde a permissão alcança dentro da escola. A escola em si
@@ -120,13 +133,20 @@ var matrix = map[Resource]map[lessonplan.Role]map[Action]Scope{
 	Literacy:   contentRules,
 	Quiz:       contentRules,
 	Plan:       contentRules,
-	// Turma: administração gerencia qualquer turma da escola (decisão de
-	// 2026-12-03); coordenação vê todas e matricula alunos, mas não edita.
+	// Turma da escola (SPEC-025): a gestão monta e matricula; o professor
+	// opera as turmas em que dá aula (chamada, aulas, quiz). Coordenação
+	// monta e matricula no recorte dela (D3, conferido por Actor.SeesClass);
+	// direção matricula mas não monta; só a administração arquiva e exclui.
 	Class: {
-		lessonplan.RoleProfessor:   {View: Own, Manage: Own, Enroll: Own},
-		lessonplan.RoleCoordinator: {View: Tenant, Manage: None, Enroll: Tenant},
-		lessonplan.RoleAdmin:       {View: Tenant, Manage: Tenant, Enroll: Tenant},
-		lessonplan.RoleDirector:    {View: Tenant, Manage: None, Enroll: None},
+		lessonplan.RoleProfessor:   {View: Own, Manage: Own},
+		lessonplan.RoleCoordinator: {View: Tenant, Manage: None, Enroll: Tenant, Organize: Tenant},
+		lessonplan.RoleAdmin:       {View: Tenant, Manage: Tenant, Enroll: Tenant, Organize: Tenant, Archive: Tenant},
+		lessonplan.RoleDirector:    {View: Tenant, Manage: None, Enroll: Tenant},
+	},
+	Student: {
+		lessonplan.RoleCoordinator: {View: Tenant, Manage: Tenant},
+		lessonplan.RoleAdmin:       {View: Tenant, Manage: Tenant},
+		lessonplan.RoleDirector:    {View: Tenant, Manage: Tenant},
 	},
 	Calendar: {
 		lessonplan.RoleProfessor:   {View: Own, Manage: Own},

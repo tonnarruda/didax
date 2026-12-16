@@ -12,9 +12,8 @@ import {
   formatCount,
   formatPercent,
   filterUsers,
-  groupClasses,
+  classesById,
   roleTabs,
-  invitesCsv,
   maskCEP,
   maskCNPJ,
   maskPhone,
@@ -24,7 +23,6 @@ import {
   schoolStatusConfirm,
   userStatusConfirm,
   suggestSchoolId,
-  summarizeImport,
   validCNPJ,
   validSchoolId,
   validateProfile,
@@ -90,32 +88,7 @@ test('filterUsers por texto, papel e status', () => {
   assert.equal(filterUsers(users).length, 2)
 })
 
-test('invitesCsv tem BOM, ";" e escapa campos', () => {
-  const csv = invitesCsv([
-    { line: 2, role: 'aluno', name: 'Ana; "Bia"', login: 'ana.5a', outcome: 'criado', invite_link: 'https://x/convite#token=t' },
-    { line: 3, role: 'professor', name: 'M', login: 'm@x.com', username: 'm.silva', outcome: 'existente' },
-  ])
-  assert.ok(csv.startsWith('﻿linha;papel;nome;login;situacao;link_convite;expira_em;usuario\r\n'))
-  assert.ok(csv.includes('3;professor;M;m@x.com;existente;;;m.silva\r\n'))
-  assert.ok(csv.includes('2;aluno;"Ana; ""Bia""";ana.5a;criado;https://x/convite#token=t;'))
-  assert.ok(csv.includes('3;professor;M;m@x.com;existente;;'))
-})
 
-test('summarizeImport conta por situação', () => {
-  const s = summarizeImport({
-    users: [
-      { outcome: 'criado', invite_link: 'a' },
-      { outcome: 'criado', invite_link: 'b' },
-      { outcome: 'existente' },
-    ],
-    classes: [{ outcome: 'criada' }],
-    enrollments: 2,
-  })
-  assert.deepEqual(s.users, { criado: 2, existente: 1 })
-  assert.deepEqual(s.classes, { criada: 1 })
-  assert.equal(s.invites, 2)
-  assert.equal(s.enrollments, 2)
-})
 
 
 test('validCNPJ confere dígitos verificadores', () => {
@@ -198,23 +171,7 @@ test('percentuais, dias, contagens e prazo do convite', () => {
   assert.equal(expiresIn('2026-11-13T16:00:00Z', now), 'vence em 3 dias')
 })
 
-test('groupClasses mostra o nome uma vez, com as disciplinas ao lado', () => {
-  const got = groupClasses([
-    { id: '1', name: '6º ano A', subject: 'Ciências' },
-    { id: '2', name: '6º ano A', subject: 'Português' },
-    { id: '3', name: '7º ano B', subject: 'Matemática' },
-  ])
-  assert.deepEqual(got, [
-    { name: '6º ano A', subjects: ['Ciências', 'Português'] },
-    { name: '7º ano B', subjects: ['Matemática'] },
-  ])
-})
 
-test('groupClasses aceita turma sem disciplina e lista vazia ou nula', () => {
-  assert.deepEqual(groupClasses([{ name: '5º ano A' }]), [{ name: '5º ano A', subjects: [] }])
-  assert.deepEqual(groupClasses([]), [])
-  assert.deepEqual(groupClasses(null), [])
-})
 
 test('roleTabs conta por aba e junta administrador com coordenação', () => {
   const users = [
@@ -466,4 +423,17 @@ test('agreementSummary: sem dados e com dados', () => {
     agreementSummary({ results: 2, revised: 1, rate: 0.875 }),
     'Concordância professor × IA: 88% dos critérios (2 correções publicadas, 1 com ajuste do professor).',
   )
+})
+
+test('classesById junta as disciplinas da mesma turma e separa turmas de mesmo nome', () => {
+  const got = classesById([
+    { id: '1', name: '6º ano A', subject: 'Ciências' },
+    { id: '1', name: '6º ano A', subject: 'Português' },
+    { id: '2', name: '6º ano A', subject: 'Matemática' },
+  ])
+  assert.deepEqual(got, [
+    { id: '1', name: '6º ano A', subjects: ['Ciências', 'Português'] },
+    { id: '2', name: '6º ano A', subjects: ['Matemática'] },
+  ])
+  assert.deepEqual(classesById(null), [])
 })

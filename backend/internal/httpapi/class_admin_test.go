@@ -13,10 +13,10 @@ import (
 	"github.com/tonnarruda/didax/backend/internal/pkg/sys"
 )
 
-// F1-02 parte 3 (meio-termo, decisão de 2026-12-03): o professor cria a
-// turma e edita só a que é só dele; turma compartilhada, nome e alunos ficam
-// com a administração (a coordenação continua matriculando); vincular
-// professores é sempre da administração.
+// SPEC-025 (substitui o meio-termo da F1-02 parte 3): a turma é montada pela
+// gestão. A administração e a coordenação criam, renomeiam e vinculam
+// professores; o professor opera a turma (chamada, notas), mas não a monta nem
+// matricula, nem quando é o único professor dela.
 func TestClassAdministration(t *testing.T) {
 	a := newAPIWithDeps(t, nil, func(repo *memrepo.Repo, _ *sys.FixedClock, deps *httpapi.Deps) {
 		deps.Classes.WithDirectory(repo)
@@ -45,20 +45,25 @@ func TestClassAdministration(t *testing.T) {
 	if tt := created["teachers"].([]any); len(tt) != 1 || tt[0].(map[string]any)["teacher_id"] != "usr_ana" || tt[0].(map[string]any)["teacher_name"] != "Prof. Ana" {
 		t.Fatalf("vínculo na criação = %v (a administração não pode virar professora)", tt)
 	}
-	// Turma só da Ana: ela edita e matricula.
-	if p := decode(t, a.do(http.MethodGet, "/v1/classes/"+classID, nil))["permissions"].(map[string]any); p["edit"] != true || p["enroll"] != true || p["teachers"] != false {
+	// Mesmo como única professora, a Ana não monta a turma nem matricula.
+	ana := map[string]string{httpapi.HeaderUser: "usr_ana", httpapi.HeaderName: "Prof. Ana", httpapi.HeaderRole: "professor", httpapi.HeaderTenant: "sch_a"}
+	if p := decode(t, a.send(http.MethodGet, "/v1/classes/"+classID, nil, ana))["permissions"].(map[string]any); p["edit"] != false || p["enroll"] != false || p["teachers"] != false {
 		t.Fatalf("permissões da Ana (única professora) = %v", p)
 	}
-	if rec := a.do(http.MethodPost, "/v1/classes/"+classID+"/students", map[string]any{"name": "Lucas"}); rec.Code != http.StatusCreated && rec.Code != http.StatusOK {
-		t.Fatalf("Ana matriculando na turma só dela = %d %s", rec.Code, rec.Body)
+	if rec := a.send(http.MethodPatch, "/v1/classes/"+classID, map[string]any{"name": "7º A (manhã)"}, ana); rec.Code != http.StatusForbidden {
+		t.Fatalf("Ana renomeando = %d, quer 403", rec.Code)
+	}
+	if rec := a.send(http.MethodPost, "/v1/classes/"+classID+"/enrollments", map[string]any{"student_ids": []string{"x"}}, ana); rec.Code != http.StatusForbidden {
+		t.Fatalf("Ana matriculando = %d, quer 403", rec.Code)
 	}
 
 	// Vínculos: só a administração; professor de verdade, ativo, da escola.
 	assign := func(h map[string]string, teacher, subject string) int {
 		return a.doAs(http.MethodPost, "/v1/classes/"+classID+"/teachers", map[string]any{"teacher_id": teacher, "subject": subject}, h).Code
 	}
-	if code := assign(beto, "usr_beto", "Matemática"); code != http.StatusForbidden {
-		t.Fatalf("professor se vinculando = %d, quer 403", code)
+	// Professor de fora da turma nem a enxerga (404, sem vazar a existência).
+	if code := assign(beto, "usr_beto", "Matemática"); code != http.StatusNotFound {
+		t.Fatalf("professor se vinculando = %d, quer 404", code)
 	}
 	for teacher, why := range map[string]string{"usr_off": "desativado", "usr_outra": "de outra escola", "usr_coord": "não é professor", "usr_nada": "não existe"} {
 		if code := assign(admin, teacher, "Artes"); code != http.StatusUnprocessableEntity {
@@ -72,18 +77,12 @@ func TestClassAdministration(t *testing.T) {
 		t.Fatalf("disciplina repetida = %d, quer 409", code)
 	}
 
-	// Agora compartilhada: nenhum professor edita nem matricula sozinho.
-	if p := decode(t, a.do(http.MethodGet, "/v1/classes/"+classID, nil))["permissions"].(map[string]any); p["edit"] != false || p["enroll"] != false {
-		t.Fatalf("permissões da Ana em turma compartilhada = %v", p)
+	// A coordenação também vincula e matricula; a administração renomeia.
+	if code := assign(coordHeaders(), "usr_beto", "Geografia"); code != http.StatusOK {
+		t.Fatalf("coordenação vinculando = %d", code)
 	}
-	if rec := a.do(http.MethodPatch, "/v1/classes/"+classID, map[string]any{"name": "7º A (manhã)"}); rec.Code != http.StatusForbidden {
-		t.Fatalf("Ana renomeando turma compartilhada = %d, quer 403", rec.Code)
-	}
-	if rec := a.do(http.MethodPost, "/v1/classes/"+classID+"/students", map[string]any{"name": "Bia"}); rec.Code != http.StatusForbidden {
-		t.Fatalf("Ana matriculando em turma compartilhada = %d, quer 403", rec.Code)
-	}
-	// Coordenação continua matriculando; administração edita.
-	if rec := a.doAs(http.MethodPost, "/v1/classes/"+classID+"/students", map[string]any{"name": "Bia"}, coordHeaders()); rec.Code != http.StatusCreated && rec.Code != http.StatusOK {
+	bia := decode(t, a.send(http.MethodPost, "/v1/school/students", map[string]any{"name": "Bia Lima"}, coordHeaders()))["id"]
+	if rec := a.send(http.MethodPost, "/v1/classes/"+classID+"/enrollments", map[string]any{"student_ids": []any{bia}}, coordHeaders()); rec.Code != http.StatusOK {
 		t.Fatalf("coordenação matriculando = %d %s", rec.Code, rec.Body)
 	}
 	if rec := a.doAs(http.MethodPatch, "/v1/classes/"+classID, map[string]any{"name": "7º A (manhã)"}, admin); rec.Code != http.StatusOK {
@@ -96,8 +95,8 @@ func TestClassAdministration(t *testing.T) {
 	if rec := a.doAs(http.MethodDelete, "/v1/classes/"+classID+"/teachers?subject=Matem%C3%A1tica", nil, admin); rec.Code != http.StatusOK {
 		t.Fatalf("tirar disciplina = %d %s", rec.Code, rec.Body)
 	}
-	if got := decode(t, a.do(http.MethodGet, "/v1/classes/"+classID, nil)); got["subject"] != "Ciências" || got["permissions"].(map[string]any)["edit"] != true {
-		t.Fatalf("de volta a uma disciplina = %v / %v", got["subject"], got["permissions"])
+	if got := decode(t, a.send(http.MethodGet, "/v1/classes/"+classID, nil, ana)); got["subject"] != "Ciências, Geografia" || got["permissions"].(map[string]any)["edit"] != false {
+		t.Fatalf("depois de tirar Matemática = %v / %v", got["subject"], got["permissions"])
 	}
 
 	// Lista de professores para a tela: administração e coordenação.

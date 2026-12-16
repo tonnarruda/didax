@@ -18,7 +18,10 @@ const (
 	maxEmailLen = 254
 )
 
-// Student é um aluno cadastrado manualmente pelo professor na turma.
+// Student é um aluno matriculado na turma, como os módulos o leem. A fonte é
+// a matrícula (SPEC-025): o repositório monta Class.Students a partir das
+// matrículas ativas (e das encerradas com o fim do ano letivo) e do cadastro
+// do aluno. A turma nunca grava a lista.
 type Student struct {
 	ID        string
 	Name      string
@@ -86,7 +89,9 @@ type Class struct {
 	Teachers []Assignment
 	// Coordinators são os coordenadores responsáveis pela turma (F1-01b, D3).
 	Coordinators []string
-	Students     []Student
+	// Students é a visão de leitura das matrículas (ver Student): montada
+	// pelo repositório ao ler a turma; ignorada ao gravar.
+	Students []Student
 	// Weekdays são os dias da semana com aula (0=domingo … 6=sábado), em
 	// ordem. Vazio: a turma ainda não informou a grade.
 	Weekdays []int
@@ -392,31 +397,33 @@ func (c *Class) EnsureActive() error {
 	return lessonplan.Conflict("a turma está encerrada: reabra a turma para alterar chamada, alunos ou professores")
 }
 
-// CanEdit diz se o ator altera a turma em si: nome, série, horário e alunos
-// (F1-02, decisão de 2026-12-03). A administração sempre; o professor só se
-// for o único professor da turma. Turma compartilhada não muda pela mão de
-// um professor só: o nome e os alunos são dos colegas também.
+// CanEdit diz se o ator monta a turma: nome, série, horário, disciplinas,
+// professores e situação (SPEC-025 TU-02). É da gestão: a administração em
+// qualquer turma; a coordenação nas turmas do recorte dela (D3). O professor
+// opera a turma (chamada, aulas), mas não a monta.
 func (c *Class) CanEdit(actor lessonplan.Actor) bool {
 	if c == nil || c.TenantID != actor.TenantID {
 		return false
 	}
-	switch access.ScopeOf(actor.Role, access.Class, access.Manage) {
-	case access.Tenant:
-		return true
-	case access.Own:
-		ids := c.TeacherIDs()
-		return len(ids) == 1 && ids[0] == actor.UserID
-	}
-	return false
+	return access.ScopeOf(actor.Role, access.Class, access.Organize) == access.Tenant && actor.SeesClass(c.ID)
 }
 
-// CanEnroll diz se o ator matricula alunos: a coordenação (que matricula em
-// qualquer turma) ou quem edita a turma.
+// CanEnroll diz se o ator matricula, transfere e encerra matrícula na turma:
+// administração e direção em qualquer turma; coordenação no recorte dela.
 func (c *Class) CanEnroll(actor lessonplan.Actor) bool {
 	if c == nil || c.TenantID != actor.TenantID {
 		return false
 	}
-	return (access.ScopeOf(actor.Role, access.Class, access.Enroll) == access.Tenant && actor.SeesClass(c.ID)) || c.CanEdit(actor)
+	return access.ScopeOf(actor.Role, access.Class, access.Enroll) == access.Tenant && actor.SeesClass(c.ID)
+}
+
+// CanArchive diz se o ator arquiva, desarquiva e exclui a turma: só a
+// administração (SPEC-025 TU-04, TU-05).
+func (c *Class) CanArchive(actor lessonplan.Actor) bool {
+	if c == nil || c.TenantID != actor.TenantID {
+		return false
+	}
+	return access.ScopeOf(actor.Role, access.Class, access.Archive) == access.Tenant
 }
 
 // CanView indica se o ator pode ver a turma (professor dela, coordenador/admin ou aluno matriculado).
@@ -464,47 +471,4 @@ func (c *Class) Rename(name, grade string, now time.Time) error {
 	c.Grade = strings.TrimSpace(grade)
 	c.UpdatedAt = now
 	return nil
-}
-
-// AddStudent inclui um aluno manualmente.
-func (c *Class) AddStudent(id, name, email string, now time.Time) (Student, error) {
-	name = strings.TrimSpace(name)
-	email = strings.TrimSpace(strings.ToLower(email))
-	if name == "" {
-		return Student{}, lessonplan.Invalid("nome do aluno é obrigatório",
-			lessonplan.FieldError{Field: "name", Reason: "required"})
-	}
-	if utf8.RuneCountInString(name) > maxNameLen {
-		return Student{}, lessonplan.Invalid("nome do aluno muito longo",
-			lessonplan.FieldError{Field: "name", Reason: "too_long"})
-	}
-	if utf8.RuneCountInString(email) > maxEmailLen {
-		return Student{}, lessonplan.Invalid("e-mail muito longo",
-			lessonplan.FieldError{Field: "email", Reason: "too_long"})
-	}
-	if email != "" && !strings.Contains(email, "@") {
-		return Student{}, lessonplan.Invalid("e-mail inválido",
-			lessonplan.FieldError{Field: "email", Reason: "invalid"})
-	}
-	for _, s := range c.Students {
-		if email != "" && s.Email != "" && s.Email == email {
-			return Student{}, lessonplan.Conflict("já existe um aluno com este e-mail nesta turma")
-		}
-	}
-	st := Student{ID: id, Name: name, Email: email, CreatedAt: now}
-	c.Students = append(c.Students, st)
-	c.UpdatedAt = now
-	return st, nil
-}
-
-// RemoveStudent remove um aluno pelo ID.
-func (c *Class) RemoveStudent(studentID string, now time.Time) error {
-	for i, s := range c.Students {
-		if s.ID == studentID {
-			c.Students = append(c.Students[:i], c.Students[i+1:]...)
-			c.UpdatedAt = now
-			return nil
-		}
-	}
-	return lessonplan.NotFound("aluno não encontrado nesta turma")
 }

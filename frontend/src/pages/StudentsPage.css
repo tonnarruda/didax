@@ -1,0 +1,146 @@
+/* Alunos e Professores (SPEC-025 UI-04, UI-05). A lista reaproveita
+   .student-list (ClassesPages.css); aqui só o que é desta tela. */
+
+.st-count {
+  margin: 0 0 8px;
+  font-size: 14px;
+  line-height: 20px;
+  color: var(--text-muted);
+}
+
+/* A linha inteira leva à ficha; o leitor de tela lê só o nome. */
+.st-row {
+  position: relative;
+  min-height: 64px;
+}
+
+.st-row:hover {
+  border-color: var(--didax-primary);
+}
+
+.st-row__link {
+  color: inherit;
+  text-decoration: none;
+}
+
+.st-row__link::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: var(--r-md);
+}
+
+.st-row__link:focus-visible {
+  outline: none;
+}
+
+.st-row__link:focus-visible::after {
+  outline: 2px solid var(--didax-primary);
+  outline-offset: 2px;
+}
+
+.st-row__chevron {
+  flex: 0 0 auto;
+  width: 16px;
+  height: 16px;
+  color: var(--text-muted);
+}
+
+.st-row .student-list__access-wrap {
+  flex-wrap: wrap;
+  justify-content: flex-end;
+}
+
+/* Ficha do aluno */
+.st-detail__meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+}
+
+.st-section + .st-section {
+  margin-top: 24px;
+}
+
+.st-current {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 12px 16px;
+  border: 1px solid var(--border-soft);
+  border-radius: var(--r-md);
+}
+
+.st-current__text {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+
+.st-current__text strong {
+  font-size: 16px;
+  line-height: 24px;
+  color: var(--text-strong);
+}
+
+.st-current__text span {
+  font-size: 14px;
+  line-height: 20px;
+  color: var(--text-muted);
+}
+
+.st-enroll {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+}
+
+.st-enroll select {
+  min-width: 12rem;
+  font-size: 16px;
+}
+
+.st-history {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.st-history li {
+  padding: 12px 16px;
+  border: 1px solid var(--border-soft);
+  border-radius: var(--r-md);
+  font-size: 14px;
+  line-height: 20px;
+  color: var(--text);
+  overflow-wrap: anywhere;
+}
+
+.st-history__active {
+  border-color: var(--didax-primary);
+}
+
+.st-form {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+@media (max-width: 720px) {
+  .st-row .student-list__access-wrap {
+    justify-content: flex-start;
+  }
+  .st-row__chevron {
+    position: absolute;
+    top: 24px;
+    right: 12px;
+  }
+}

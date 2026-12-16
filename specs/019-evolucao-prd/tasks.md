@@ -307,6 +307,7 @@ São riscos que já existem em produção, ou que bloqueiam as fases seguintes. 
       - O boletim mostra a disciplina no título.
     - **Limite da migração:** chamada feita antes da parte 2 numa turma que já tinha dois professores vai para a primeira disciplina. Em produção isso não acontece, porque as três partes sobem juntas.
   - [x] **Parte 3 · Quem edita** (decisão de 2026-12-03, **meio-termo**, no lugar de "só a administração"):
+    - **Substituída pela [SPEC-025](../025-turma-aluno-escola/spec.md) (16/12/2026):** a turma é da escola. Quem monta é a administração e a coordenação (no recorte); quem matricula é a administração, a direção e a coordenação; o professor não cria nem edita turma e só vê a lista dos alunos. O meio-termo abaixo fica como histórico.
     - O professor cria a turma e edita (nome, série, horário, alunos, excluir) só a turma em que é o único professor (`Class.CanEdit`).
     - Turma compartilhada: só a administração edita. A coordenação continua matriculando (`CanEnroll`).
     - Vincular, trocar e tirar professor, e renomear disciplina de turma compartilhada, é sempre da administração (`POST/PUT/DELETE /v1/classes/{id}/teachers`).

@@ -2,6 +2,7 @@ package httpapi_test
 
 import (
 	"net/http"
+	"strings"
 	"testing"
 
 	"github.com/tonnarruda/didax/backend/internal/httpapi"
@@ -63,6 +64,18 @@ func TestSchoolHistory(t *testing.T) {
 	}
 	items := decode(t, adminRec)["items"].([]any)
 	byAction := map[string][]map[string]any{}
+	// O cadastro e a matrícula do aluno no preparo (SPEC-025) também entram
+	// no histórico; aqui contam só as ações do roteiro.
+	total := len(items)
+	kept := items[:0]
+	for _, x := range items {
+		a := x.(map[string]any)["action"].(string)
+		if strings.HasPrefix(a, "aluno.") || strings.HasPrefix(a, "matricula.") {
+			continue
+		}
+		kept = append(kept, x)
+	}
+	items = kept
 	for _, x := range items {
 		e := x.(map[string]any)
 		byAction[e["action"].(string)] = append(byAction[e["action"].(string)], e)
@@ -100,7 +113,7 @@ func TestSchoolHistory(t *testing.T) {
 	}
 
 	// Coordenação lê (hoje, a escola toda: o vínculo com turmas é a F1-01b).
-	if got := decode(t, a.doAs(http.MethodGet, "/v1/school-history", nil, coordHeaders()))["items"].([]any); len(got) != 6 {
+	if got := decode(t, a.doAs(http.MethodGet, "/v1/school-history", nil, coordHeaders()))["items"].([]any); len(got) != total {
 		t.Fatalf("coordenação = %d entradas", len(got))
 	}
 	// Filtros: tipo, turma e janela.

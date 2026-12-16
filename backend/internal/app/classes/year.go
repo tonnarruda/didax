@@ -10,6 +10,7 @@ import (
 	"github.com/tonnarruda/didax/backend/internal/domain/audit"
 	"github.com/tonnarruda/didax/backend/internal/domain/classroom"
 	"github.com/tonnarruda/didax/backend/internal/domain/lessonplan"
+	"github.com/tonnarruda/didax/backend/internal/domain/student"
 )
 
 // Ano letivo e virada do ano (F1-18).
@@ -150,6 +151,9 @@ type RolloverClass struct {
 	ClassID string
 	Name    string
 	Grade   string
+	// SkipStudents são os alunos desmarcados (repetência, saída): ficam sem
+	// matrícula no ano novo (SPEC-025 VA-02).
+	SkipStudents []string
 }
 
 // RolloverInput é a virada confirmada pela administração.
@@ -167,6 +171,10 @@ type RolloverInput struct {
 type RolloverResult struct {
 	Created []*classroom.Class
 	Ended   []*classroom.Class
+	// Reenrolled conta as rematrículas; AlreadyEnrolled são os alunos que já
+	// tinham matrícula no ano novo e foram pulados (SPEC-025 VA-02).
+	Reenrolled      int
+	AlreadyEnrolled []string
 }
 
 // Rollover cria as turmas do ano seguinte a partir das escolhidas (F1-18),
@@ -230,8 +238,17 @@ func (s *Service) Rollover(ctx context.Context, actor lessonplan.Actor, in Rollo
 			if err != nil {
 				return nil, err
 			}
+			// A turma não grava a lista de alunos: os levados viram matrícula
+			// na turma nova (SPEC-025 VA-01).
+			carried := next.Students
+			next.Students = nil
 			if err := s.repo.InsertClass(ctx, next); err != nil {
 				return nil, err
+			}
+			if in.Copy.Students {
+				if err := s.reenroll(ctx, actor, old, next, carried, it.SkipStudents, res); err != nil {
+					return nil, err
+				}
 			}
 		} else {
 			// Virada anterior interrompida: a nova já existe.
@@ -260,6 +277,11 @@ func (s *Service) Rollover(ctx context.Context, actor lessonplan.Actor, in Rollo
 			if err := s.repo.UpdateClass(ctx, c); err != nil {
 				return nil, err
 			}
+			// Turma encerrada na virada: as matrículas do ano fecham com o fim
+			// do ano letivo e continuam como histórico da turma.
+			if err := s.closeYearEnrollments(ctx, actor, c); err != nil {
+				return nil, err
+			}
 			res.Ended = append(res.Ended, c)
 			if s.audit != nil {
 				s.audit.Record(ctx, actor, audit.Entry{Action: audit.ClassStatus, ClassIDs: []string{c.ID}, Target: "class:" + c.ID,
@@ -269,4 +291,70 @@ func (s *Service) Rollover(ctx context.Context, actor lessonplan.Actor, in Rollo
 		}
 	}
 	return res, nil
+}
+
+// reenroll matricula na turma nova os alunos da antiga, menos os desmarcados
+// (VA-02), e fecha a matrícula antiga com o fim do ano letivo. Aluno que já
+// tem matrícula no ano novo é pulado e volta no resultado.
+func (s *Service) reenroll(ctx context.Context, actor lessonplan.Actor, old, next *classroom.Class, carried []classroom.Student, skip []string, res *RolloverResult) error {
+	if s.enrollments == nil {
+		return nil
+	}
+	skipped := map[string]bool{}
+	for _, id := range skip {
+		skipped[id] = true
+	}
+	// A matrícula do ano antigo continua ativa: o ano ainda está em aula
+	// (chamada, notas, transferência). Ela fecha com year_closed quando a
+	// administração encerra as turmas do ano (EndOld → closeYearEnrollments).
+	// Desvio registrado da VA-01, que fechava as duas coisas juntas.
+	now := s.clock.Now()
+	for _, st := range carried {
+		if skipped[st.ID] {
+			continue
+		}
+		cur, err := s.activeIn(ctx, actor.TenantID, st.ID, next.Year())
+		if err != nil {
+			return err
+		}
+		if cur != nil {
+			res.AlreadyEnrolled = append(res.AlreadyEnrolled, st.Name)
+			continue
+		}
+		e := &student.Enrollment{ID: s.ids.NewID("enr"), TenantID: actor.TenantID, StudentID: st.ID, ClassID: next.ID,
+			SchoolYear: next.Year(), Status: student.EnrollmentActive, StartedAt: now, CreatedBy: actor.UserID}
+		if err := s.enrollments.InsertEnrollment(ctx, e); err != nil {
+			if lessonplan.CodeOf(err) == lessonplan.CodeConflict {
+				res.AlreadyEnrolled = append(res.AlreadyEnrolled, st.Name)
+				continue
+			}
+			return err
+		}
+		res.Reenrolled++
+	}
+	return nil
+}
+
+// closeYearEnrollments fecha as matrículas ativas da turma com o fim do ano.
+func (s *Service) closeYearEnrollments(ctx context.Context, actor lessonplan.Actor, c *classroom.Class) error {
+	if s.enrollments == nil {
+		return nil
+	}
+	enr, err := s.enrollments.ListEnrollmentsByClasses(ctx, actor.TenantID, []string{c.ID})
+	if err != nil {
+		return err
+	}
+	now := s.clock.Now()
+	for _, e := range enr {
+		if !e.IsActive() {
+			continue
+		}
+		if err := e.End(student.ReasonYearClosed, actor.UserID, now); err != nil {
+			return err
+		}
+		if err := s.enrollments.UpdateEnrollment(ctx, e); err != nil {
+			return err
+		}
+	}
+	return nil
 }

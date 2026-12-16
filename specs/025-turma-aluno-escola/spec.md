@@ -213,3 +213,26 @@ Telas: QA no navegador (Playwright MCP) em 375, 768 e 1440 px, para professor, c
 | Sem importação, a escola cadastra um por vez | A escola piloto demora dias; o professor fica sem alunos | Marcação múltipla na matrícula (UI-03); medir o tempo (PRD §17); importação na escola como evolução |
 | Escolas acostumadas com o professor montando a turma | Professor sem ação | Aviso na tela (UI-01); hoje só há escolas de teste |
 | Coordenação sem recorte mexendo na escola toda | Mudanças fora da responsabilidade dela | A administração atribui turmas (já existe); auditoria (F0-06) |
+
+## 9. Registro da entrega (16/12/2026)
+
+Entregue na branch `turma-escola`. Rastreabilidade em [traceability.md](traceability.md); casos de QA e evidências no `tmp/claude/SPEC-025/` local.
+
+**Verificado:** `go vet ./...` e `go test ./...` com o Mongo real (`MONGO_URI`); `npm test` (484), `npm run lint`, os dois builds; e2e completo (108 passam; as 9 falhas do `backoffice.spec.ts` são as mesmas da `main`, anteriores a esta entrega); QA no navegador em 375, 768 e 1440 px com administração, direção, coordenação com e sem recorte, professora, professor sem turma e aluna (TC-01 a TC-21, todos aprovados).
+
+### Desvios
+
+| Onde | Spec | Entregue | Por quê |
+|---|---|---|---|
+| D3, MT-08 | `Class.Students` sai do domínio. | `Class.Students` virou **visão de leitura**: os repositórios a montam das matrículas (ativas e encerradas com `year_closed`) e do cadastro, e o Mongo nunca a grava. A T-14 proíbe criar aluno dentro da turma fora do domínio e dos repositórios. | Dezenas de módulos leem a lista da turma (chamada, boletim, correções, Letramento, responsáveis). Trocar a fonte no repositório mudou todos de uma vez, com uma fonte só, sem reescrever cada leitura. |
+| TU-01 | Tirar `Manage` do professor em `Class`. | Ações novas `Organize` (montar a turma) e `Archive` (arquivar e excluir). O professor mantém `Manage: Own`. | `Manage` também protege chamada, aula agendada e quiz ao vivo, que continuam do professor. |
+| MT-06 | `GET /v1/classes/{id}` sem a lista para o professor. | O professor recebe a lista sem e-mail e sem acesso, e a rota nova `GET /v1/classes/{id}/students` (só matrícula ativa) serve a aba Alunos. | A chamada e as notas do professor leem a lista da turma. |
+| AA-03 | Turmas do aluno logado: matrículas ativas. | Ativas **e** encerradas com `year_closed`. | Depois da virada, o aluno continua vendo o boletim e as atividades do ano anterior. Transferido, saída e correção não contam. |
+| VA-01 | A virada encerra as matrículas antigas com `year_closed`. | A virada cria as matrículas do ano novo; as do ano antigo fecham com `year_closed` quando a administração clica em "Encerrar turmas de <ano>" (`EndOld`). | Bug achado no QA (TC-18): fechando na hora, a turma do ano em curso ficava sem alunos ativos em dezembro. O índice é por ano letivo, então as duas matrículas ativas convivem. |
+| T-10, testes de outros módulos | — | Nos testes HTTP que montam turma "como professor", o atalho `asSchool` (`httpapi/server_test.go`) faz a requisição como a administração. | Esses testes provam outros módulos. As regras da SPEC-025 têm testes próprios sem o atalho (`httpapi/student_accounts_test.go` e os de `app/classes`). |
+
+### Fora desta entrega
+
+- Encerrar a turma pelo detalhe (F1-03) não fecha as matrículas; só a virada (`EndOld`) fecha.
+- O `openapi.yaml` ganhou as rotas novas; a lista `tags:` do topo continua incompleta, como antes.
+- `RelinkAttendanceStudent`, `RelinkSubmissionsStudent` e `OnStudentSession` (vínculo antigo) foram apagados como código morto.

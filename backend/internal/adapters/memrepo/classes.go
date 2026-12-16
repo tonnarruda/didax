@@ -20,7 +20,9 @@ func (r *Repo) InsertClass(_ context.Context, c *classroom.Class) error {
 	if _, exists := r.classes[key]; exists {
 		return lessonplan.Conflict("turma já existe")
 	}
+	r.seedStudentsLocked(c)
 	r.classes[key] = cloneClass(c)
+	r.classes[key].Students = nil
 	return nil
 }
 
@@ -32,7 +34,9 @@ func (r *Repo) UpdateClass(_ context.Context, c *classroom.Class) error {
 	if _, ok := r.classes[key]; !ok {
 		return lessonplan.NotFound("turma não encontrada")
 	}
+	r.seedStudentsLocked(c)
 	r.classes[key] = cloneClass(c)
+	r.classes[key].Students = nil
 	return nil
 }
 
@@ -44,7 +48,9 @@ func (r *Repo) FindClassByID(_ context.Context, tenantID, id string) (*classroom
 	if !ok {
 		return nil, lessonplan.NotFound("turma não encontrada")
 	}
-	return cloneClass(c), nil
+	cp := cloneClass(c)
+	r.hydrateLocked(cp)
+	return cp, nil
 }
 
 // ListClasses lista as turmas do professor no tenant (teacherID vazio = tenant
@@ -60,7 +66,9 @@ func (r *Repo) ListClasses(_ context.Context, tenantID, teacherID string) ([]*cl
 		if teacherID != "" && !c.HasTeacher(teacherID) {
 			continue
 		}
-		out = append(out, cloneClass(c))
+		cp := cloneClass(c)
+		r.hydrateLocked(cp)
+		out = append(out, cp)
 	}
 	// ordem estável por nome
 	for i := 0; i < len(out); i++ {

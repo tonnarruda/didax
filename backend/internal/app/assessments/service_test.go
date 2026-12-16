@@ -9,6 +9,7 @@ import (
 	"github.com/tonnarruda/didax/backend/internal/adapters/memrepo"
 	"github.com/tonnarruda/didax/backend/internal/app/assessments"
 	"github.com/tonnarruda/didax/backend/internal/app/classes"
+	"github.com/tonnarruda/didax/backend/internal/app/classes/classestest"
 	"github.com/tonnarruda/didax/backend/internal/domain/assessment"
 	"github.com/tonnarruda/didax/backend/internal/domain/lessonplan"
 	"github.com/tonnarruda/didax/backend/internal/domain/question"
@@ -337,11 +338,11 @@ func TestStudentSeesPublishedAssessmentsForEnrolledClasses(t *testing.T) {
 	classesSvc := classes.New(repo, clock, ids, nil)
 
 	prof := lessonplan.Actor{UserID: "usr_ana", Role: lessonplan.RoleProfessor, TenantID: "sch_a"}
-	class, err := classesSvc.Create(ctx, prof, classes.CreateInput{Name: "9º A"})
+	class, err := classesSvc.Create(ctx, classestest.Admin(prof), classes.CreateInput{TeacherID: prof.UserID, Name: "9º A"})
 	if err != nil {
 		t.Fatal(err)
 	}
-	class, err = classesSvc.AddStudent(ctx, prof, class.ID, classes.AddStudentInput{Name: "Maria"})
+	class, err = classesSvc.AddStudent(ctx, classestest.Admin(prof), class.ID, classes.AddStudentInput{Name: "Maria"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -406,11 +407,11 @@ func TestStudentGetListHidesAnswers(t *testing.T) {
 	classesSvc := classes.New(repo, clock, ids, nil)
 
 	prof := lessonplan.Actor{UserID: "usr_ana", Role: lessonplan.RoleProfessor, TenantID: "sch_a"}
-	class, err := classesSvc.Create(ctx, prof, classes.CreateInput{Name: "9º A"})
+	class, err := classesSvc.Create(ctx, classestest.Admin(prof), classes.CreateInput{TeacherID: prof.UserID, Name: "9º A"})
 	if err != nil {
 		t.Fatal(err)
 	}
-	class, err = classesSvc.AddStudent(ctx, prof, class.ID, classes.AddStudentInput{Name: "Maria"})
+	class, err = classesSvc.AddStudent(ctx, classestest.Admin(prof), class.ID, classes.AddStudentInput{Name: "Maria"})
 	if err != nil {
 		t.Fatal(err)
 	}

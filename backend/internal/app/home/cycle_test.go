@@ -14,6 +14,7 @@ import (
 	"github.com/tonnarruda/didax/backend/internal/app/assessments"
 	"github.com/tonnarruda/didax/backend/internal/app/calendar"
 	"github.com/tonnarruda/didax/backend/internal/app/classes"
+	"github.com/tonnarruda/didax/backend/internal/app/classes/classestest"
 	"github.com/tonnarruda/didax/backend/internal/app/materials"
 	"github.com/tonnarruda/didax/backend/internal/app/plans"
 	"github.com/tonnarruda/didax/backend/internal/app/reports"
@@ -104,11 +105,11 @@ func TestGetStudentHomeToday(t *testing.T) {
 	coord := lessonplan.Actor{TenantID: "sch_a", UserID: "usr_coord", Name: "C", Role: lessonplan.RoleCoordinator}
 	ctx := context.Background()
 
-	class, err := classesSvc.Create(ctx, prof, classes.CreateInput{Name: "9º A", Subject: "Mat", Grade: "9º"})
+	class, err := classesSvc.Create(ctx, classestest.Admin(prof), classes.CreateInput{TeacherID: prof.UserID, Name: "9º A", Subject: "Mat", Grade: "9º"})
 	if err != nil {
 		t.Fatal(err)
 	}
-	class, err = classesSvc.AddStudent(ctx, prof, class.ID, classes.AddStudentInput{Name: "Maria"})
+	class, err = classesSvc.AddStudent(ctx, classestest.Admin(prof), class.ID, classes.AddStudentInput{Name: "Maria"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -182,11 +183,11 @@ func TestGetStudentHomeTodayExcludesOlderContent(t *testing.T) {
 	coord := lessonplan.Actor{TenantID: "sch_a", UserID: "usr_coord", Name: "C", Role: lessonplan.RoleCoordinator}
 	ctx := context.Background()
 
-	class, err := classesSvc.Create(ctx, prof, classes.CreateInput{Name: "9º A", Subject: "Mat", Grade: "9º"})
+	class, err := classesSvc.Create(ctx, classestest.Admin(prof), classes.CreateInput{TeacherID: prof.UserID, Name: "9º A", Subject: "Mat", Grade: "9º"})
 	if err != nil {
 		t.Fatal(err)
 	}
-	class, err = classesSvc.AddStudent(ctx, prof, class.ID, classes.AddStudentInput{Name: "Maria"})
+	class, err = classesSvc.AddStudent(ctx, classestest.Admin(prof), class.ID, classes.AddStudentInput{Name: "Maria"})
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -10,93 +10,203 @@ import (
 	"github.com/tonnarruda/didax/backend/internal/domain/attendance"
 	"github.com/tonnarruda/didax/backend/internal/domain/classroom"
 	"github.com/tonnarruda/didax/backend/internal/domain/lessonplan"
+	"github.com/tonnarruda/didax/backend/internal/domain/student"
 	"github.com/tonnarruda/didax/backend/internal/pkg/sys"
+)
+
+// Atores da escola de teste (SPEC-025: a gestão monta a turma e matricula;
+// o professor opera a turma em que dá aula).
+var (
+	admin = lessonplan.Actor{UserID: "usr_adm", Name: "Secretaria", Role: lessonplan.RoleAdmin, TenantID: "sch_a"}
+	coord = lessonplan.Actor{UserID: "usr_coord", Name: "Coord", Role: lessonplan.RoleCoordinator, TenantID: "sch_a"}
+	dir   = lessonplan.Actor{UserID: "usr_dir", Name: "Diretor", Role: lessonplan.RoleDirector, TenantID: "sch_a"}
 )
 
 func newSvc(t *testing.T) (*classes.Service, lessonplan.Actor) {
 	t.Helper()
 	clock := &sys.FixedClock{T: time.Date(2026, 7, 30, 12, 0, 0, 0, time.UTC)}
 	svc := classes.New(memrepo.New(), clock, &sys.SeqIDGen{}, nil)
-	actor := lessonplan.Actor{
-		UserID: "usr_ana", Name: "Ana", Role: lessonplan.RoleProfessor, TenantID: "sch_a",
-	}
-	return svc, actor
+	ana := lessonplan.Actor{UserID: "usr_ana", Name: "Ana", Role: lessonplan.RoleProfessor, TenantID: "sch_a"}
+	return svc, ana
 }
 
-func TestCreateListAddRemoveStudent(t *testing.T) {
+// create é a turma montada pela administração com o professor na disciplina.
+func create(t *testing.T, svc *classes.Service, teacher lessonplan.Actor, name, subject string) *classroom.Class {
+	t.Helper()
+	if subject == "" {
+		subject = "Matemática"
+	}
+	c, err := svc.Create(context.Background(), admin, classes.CreateInput{Name: name, Subject: subject, TeacherID: teacher.UserID})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return c
+}
+
+// enroll cadastra e matricula pela administração; devolve o ID do aluno.
+func enroll(t *testing.T, svc *classes.Service, classID, name string) string {
+	t.Helper()
+	c, err := svc.AddStudent(context.Background(), admin, classID, classes.AddStudentInput{Name: name})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, st := range c.Students {
+		if st.Name == name {
+			return st.ID
+		}
+	}
+	t.Fatalf("%s não matriculado: %+v", name, c.Students)
+	return ""
+}
+
+// T-01: o professor não monta a turma nem mexe em aluno.
+func TestProfessorCannotOrganizeClass(t *testing.T) {
 	svc, ana := newSvc(t)
 	ctx := context.Background()
-
-	c, err := svc.Create(ctx, ana, classes.CreateInput{Name: "9º A", Grade: "9º ano", Subject: "Matemática"})
-	if err != nil {
-		t.Fatal(err)
+	c := create(t, svc, ana, "9º A", "Matemática")
+	stu := enroll(t, svc, c.ID, "Maria")
+	name := "X"
+	cases := []struct {
+		name string
+		run  func() error
+	}{
+		{"Create", func() error { _, err := svc.Create(ctx, ana, classes.CreateInput{Name: "Y"}); return err }},
+		{"Update", func() error { _, err := svc.Update(ctx, ana, c.ID, classes.UpdateInput{Name: &name}); return err }},
+		{"SetStatus", func() error { _, err := svc.SetStatus(ctx, ana, c.ID, classroom.StatusEnded); return err }},
+		{"Delete", func() error { return svc.Delete(ctx, ana, c.ID) }},
+		{"AssignTeacher", func() error {
+			_, err := svc.AssignTeacher(ctx, ana, c.ID, classes.AssignInput{TeacherID: "usr_ana", Subject: "Artes"})
+			return err
+		}},
+		{"AddStudent", func() error {
+			_, err := svc.AddStudent(ctx, ana, c.ID, classes.AddStudentInput{Name: "Pedro"})
+			return err
+		}},
+		{"EnrollStudents", func() error { _, err := svc.EnrollStudents(ctx, ana, c.ID, []string{stu}); return err }},
+		{"CreateStudent", func() error { _, err := svc.CreateStudent(ctx, ana, classes.StudentInput{Name: "Pedro"}); return err }},
+		{"ActiveEnrollmentIn", func() error { _, err := svc.ActiveEnrollmentIn(ctx, ana, c.ID, stu); return err }},
 	}
-	if c.ID == "" || c.Name != "9º A" {
-		t.Fatalf("turma = %+v", c)
+	for _, tt := range cases {
+		t.Run(tt.name, func(t *testing.T) {
+			if code := lessonplan.CodeOf(tt.run()); code != lessonplan.CodeForbidden {
+				t.Fatalf("%s: quer forbidden, veio %s", tt.name, code)
+			}
+		})
 	}
-
-	list, err := svc.List(ctx, ana)
-	if err != nil || len(list) != 1 {
-		t.Fatalf("list = %v err=%v", list, err)
+	if classes.CanCreate(ana) {
+		t.Fatal("professor não cria turma (can_create)")
 	}
-
-	c, err = svc.AddStudent(ctx, ana, c.ID, classes.AddStudentInput{Name: "Maria", Email: "maria@escola.com"})
-	if err != nil {
-		t.Fatal(err)
-	}
-	if len(c.Students) != 1 || c.Students[0].Name != "Maria" {
-		t.Fatalf("students = %+v", c.Students)
-	}
-
+	// O professor continua operando a turma: vê os alunos e faz a chamada.
 	got, err := svc.Get(ctx, ana, c.ID)
 	if err != nil || len(got.Students) != 1 {
-		t.Fatalf("get = %+v err=%v", got, err)
+		t.Fatalf("Get(professor) = %+v, %v", got, err)
 	}
+	if _, err := svc.UpsertAttendance(ctx, ana, c.ID, classes.AttendanceInput{Date: "2026-07-30",
+		Marks: []attendance.Mark{{StudentID: stu, Present: true}}}); err != nil {
+		t.Fatalf("chamada do professor = %v", err)
+	}
+}
 
-	c, err = svc.RemoveStudent(ctx, ana, c.ID, c.Students[0].ID)
+// T-02: coordenação sem recorte cria e não entra como coordenadora (D2); com
+// recorte, entra, e fora do recorte recebe 404.
+func TestCoordinatorOrganizesInScope(t *testing.T) {
+	svc, _ := newSvc(t)
+	ctx := context.Background()
+	free, err := svc.Create(ctx, coord, classes.CreateInput{Name: "6º A", Subject: "Ciências"})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(c.Students) != 0 {
-		t.Fatal("aluno deveria ter sido removido")
+	if len(free.Coordinators) != 0 {
+		t.Fatalf("coordenação sem recorte não entra na turma: %v", free.Coordinators)
 	}
-
-	if err := svc.Delete(ctx, ana, c.ID); err != nil {
+	scoped := coord
+	scoped.Scope = &lessonplan.ViewScope{Classes: map[string]bool{"cls_outra": true}, Teachers: map[string]bool{}}
+	mine, err := svc.Create(ctx, scoped, classes.CreateInput{Name: "6º B"})
+	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := svc.Get(ctx, ana, c.ID); lessonplan.CodeOf(err) != lessonplan.CodeNotFound {
-		t.Fatalf("quer not_found após delete, veio %v", err)
+	if len(mine.Coordinators) != 1 || mine.Coordinators[0] != coord.UserID {
+		t.Fatalf("coordenação com recorte coordena a turma criada: %v", mine.Coordinators)
+	}
+	scoped.Scope.Classes[mine.ID] = true
+	name := "6º B (tarde)"
+	if _, err := svc.Update(ctx, scoped, mine.ID, classes.UpdateInput{Name: &name}); err != nil {
+		t.Fatalf("editar no recorte = %v", err)
+	}
+	if _, err := svc.AssignTeacher(ctx, scoped, mine.ID, classes.AssignInput{TeacherID: "usr_bia", Subject: "Artes"}); err != nil {
+		t.Fatalf("vincular professor no recorte = %v", err)
+	}
+	if _, err := svc.Update(ctx, scoped, free.ID, classes.UpdateInput{Name: &name}); lessonplan.CodeOf(err) != lessonplan.CodeNotFound {
+		t.Fatalf("fora do recorte = %v, quer not_found", err)
+	}
+	// Arquivar e excluir são só da administração.
+	if _, err := svc.SetStatus(ctx, coord, free.ID, classroom.StatusArchived); lessonplan.CodeOf(err) != lessonplan.CodeForbidden {
+		t.Fatalf("coordenação arquivando = %v", err)
+	}
+	if err := svc.Delete(ctx, coord, free.ID); lessonplan.CodeOf(err) != lessonplan.CodeForbidden {
+		t.Fatalf("coordenação excluindo = %v", err)
+	}
+	if _, err := svc.SetStatus(ctx, coord, free.ID, classroom.StatusEnded); err != nil {
+		t.Fatalf("coordenação encerra = %v", err)
+	}
+}
+
+// T-03: a direção matricula, mas não monta a turma.
+func TestDirectorEnrollsButDoesNotOrganize(t *testing.T) {
+	svc, ana := newSvc(t)
+	ctx := context.Background()
+	c := create(t, svc, ana, "8º A", "")
+	st, err := svc.CreateStudent(ctx, dir, classes.StudentInput{Name: "Lia Souza"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	res, err := svc.EnrollStudents(ctx, dir, c.ID, []string{st.ID})
+	if err != nil || len(res) != 1 || res[0].Outcome != classes.EnrollOK {
+		t.Fatalf("direção matriculando = %+v, %v", res, err)
+	}
+	name := "Z"
+	if _, err := svc.Update(ctx, dir, c.ID, classes.UpdateInput{Name: &name}); lessonplan.CodeOf(err) != lessonplan.CodeForbidden {
+		t.Fatalf("direção editando turma = %v", err)
+	}
+	if _, err := svc.Create(ctx, dir, classes.CreateInput{Name: "Q"}); lessonplan.CodeOf(err) != lessonplan.CodeForbidden {
+		t.Fatalf("direção criando turma = %v", err)
+	}
+}
+
+// T-04: excluir só turma sem dados, e só pela administração.
+func TestDeleteOnlyEmptyClass(t *testing.T) {
+	svc, ana := newSvc(t)
+	ctx := context.Background()
+	empty := create(t, svc, ana, "Vazia", "")
+	if err := svc.Delete(ctx, admin, empty.ID); err != nil {
+		t.Fatalf("excluir vazia = %v", err)
+	}
+	full := create(t, svc, ana, "Cheia", "")
+	enroll(t, svc, full.ID, "Maria")
+	if err := svc.Delete(ctx, admin, full.ID); lessonplan.CodeOf(err) != lessonplan.CodeConflict {
+		t.Fatalf("excluir com matrícula = %v, quer conflict", err)
+	}
+	// Arquivar resolve.
+	if _, err := svc.SetStatus(ctx, admin, full.ID, classroom.StatusArchived); err != nil {
+		t.Fatal(err)
 	}
 }
 
 func TestOtherProfessorCannotAccess(t *testing.T) {
 	svc, ana := newSvc(t)
-	ctx := context.Background()
-	c, err := svc.Create(ctx, ana, classes.CreateInput{Name: "Turma Ana"})
-	if err != nil {
-		t.Fatal(err)
-	}
-	bruno := lessonplan.Actor{
-		UserID: "usr_bruno", Name: "Bruno", Role: lessonplan.RoleProfessor, TenantID: "sch_a",
-	}
-	if _, err := svc.Get(ctx, bruno, c.ID); lessonplan.CodeOf(err) != lessonplan.CodeNotFound {
+	c := create(t, svc, ana, "Turma Ana", "")
+	bruno := lessonplan.Actor{UserID: "usr_bruno", Name: "Bruno", Role: lessonplan.RoleProfessor, TenantID: "sch_a"}
+	if _, err := svc.Get(context.Background(), bruno, c.ID); lessonplan.CodeOf(err) != lessonplan.CodeNotFound {
 		t.Fatalf("bruno não deveria ver: %v", err)
 	}
 }
 
 func TestUpsertAndListAttendance(t *testing.T) {
-	svc, actor := newSvc(t)
+	svc, ana := newSvc(t)
 	ctx := context.Background()
-	class, err := svc.Create(ctx, actor, classes.CreateInput{Name: "9º A"})
-	if err != nil {
-		t.Fatal(err)
-	}
-	class, err = svc.AddStudent(ctx, actor, class.ID, classes.AddStudentInput{Name: "Maria"})
-	if err != nil {
-		t.Fatal(err)
-	}
-	stuID := class.Students[0].ID
-	session, err := svc.UpsertAttendance(ctx, actor, class.ID, classes.AttendanceInput{
+	class := create(t, svc, ana, "9º A", "")
+	stuID := enroll(t, svc, class.ID, "Maria")
+	session, err := svc.UpsertAttendance(ctx, ana, class.ID, classes.AttendanceInput{
 		Date: "2026-07-30", Marks: []attendance.Mark{{StudentID: stuID, Present: true}},
 	})
 	if err != nil {
@@ -105,20 +215,40 @@ func TestUpsertAndListAttendance(t *testing.T) {
 	if session.Date != "2026-07-30" {
 		t.Fatalf("sessão = %+v", session)
 	}
-	items, err := svc.ListAttendance(ctx, actor, class.ID)
+	items, err := svc.ListAttendance(ctx, ana, class.ID)
 	if err != nil || len(items) != 1 {
 		t.Fatalf("ListAttendance() = %+v, %v", items, err)
 	}
 }
 
-func TestUpsertAttendanceRejectsUnknownStudent(t *testing.T) {
-	svc, actor := newSvc(t)
+// A chamada só aceita aluno com matrícula ativa na turma: o transferido sai.
+func TestAttendanceFollowsEnrollment(t *testing.T) {
+	svc, ana := newSvc(t)
 	ctx := context.Background()
-	class, err := svc.Create(ctx, actor, classes.CreateInput{Name: "9º A"})
+	a := create(t, svc, ana, "9º A", "")
+	b := create(t, svc, ana, "9º B", "")
+	stu := enroll(t, svc, a.ID, "Maria")
+	e, err := svc.ActiveEnrollmentIn(ctx, admin, a.ID, stu)
 	if err != nil {
 		t.Fatal(err)
 	}
-	_, err = svc.UpsertAttendance(ctx, actor, class.ID, classes.AttendanceInput{
+	if _, err := svc.Transfer(ctx, admin, e.ID, b.ID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := svc.UpsertAttendance(ctx, ana, a.ID, classes.AttendanceInput{Date: "2026-07-30",
+		Marks: []attendance.Mark{{StudentID: stu, Present: true}}}); lessonplan.CodeOf(err) != lessonplan.CodeValidation {
+		t.Fatalf("chamada do transferido na turma antiga = %v", err)
+	}
+	if _, err := svc.UpsertAttendance(ctx, ana, b.ID, classes.AttendanceInput{Date: "2026-07-30",
+		Marks: []attendance.Mark{{StudentID: stu, Present: true}}}); err != nil {
+		t.Fatalf("chamada na turma nova = %v", err)
+	}
+}
+
+func TestUpsertAttendanceRejectsUnknownStudent(t *testing.T) {
+	svc, ana := newSvc(t)
+	class := create(t, svc, ana, "9º A", "")
+	_, err := svc.UpsertAttendance(context.Background(), ana, class.ID, classes.AttendanceInput{
 		Date: "2026-07-30", Marks: []attendance.Mark{{StudentID: "stu_fantasma", Present: true}},
 	})
 	if lessonplan.CodeOf(err) != lessonplan.CodeValidation {
@@ -126,26 +256,10 @@ func TestUpsertAttendanceRejectsUnknownStudent(t *testing.T) {
 	}
 }
 
-func TestCoordinatorCannotCreateClass(t *testing.T) {
-	svc, _ := newSvc(t)
-	coord := lessonplan.Actor{
-		UserID: "usr_coord", Name: "Coord", Role: lessonplan.RoleCoordinator, TenantID: "sch_a",
-	}
-	_, err := svc.Create(context.Background(), coord, classes.CreateInput{Name: "X"})
-	if lessonplan.CodeOf(err) != lessonplan.CodeForbidden {
-		t.Fatalf("esperava forbidden, veio %v", err)
-	}
-}
-
 func TestCoordinatorListsTenantClasses(t *testing.T) {
 	svc, ana := newSvc(t)
 	ctx := context.Background()
-	if _, err := svc.Create(ctx, ana, classes.CreateInput{Name: "9º A"}); err != nil {
-		t.Fatal(err)
-	}
-	coord := lessonplan.Actor{
-		UserID: "usr_coord", Name: "Coord", Role: lessonplan.RoleCoordinator, TenantID: "sch_a",
-	}
+	create(t, svc, ana, "9º A", "")
 	list, err := svc.List(ctx, coord)
 	if err != nil || len(list) != 1 {
 		t.Fatalf("List(coord) = %+v, %v", list, err)
@@ -157,88 +271,45 @@ func TestCoordinatorListsTenantClasses(t *testing.T) {
 }
 
 func TestUpdateClass(t *testing.T) {
-	svc, actor := newSvc(t)
-	ctx := context.Background()
-	c, err := svc.Create(ctx, actor, classes.CreateInput{Name: "9º A", Grade: "9º ano", Subject: "Matemática"})
-	if err != nil {
-		t.Fatal(err)
-	}
-	name := "9º B"
-	grade := "9º ano EF"
-	subject := "História"
-	updated, err := svc.Update(ctx, actor, c.ID, classes.UpdateInput{Name: &name, Grade: &grade, Subject: &subject})
+	svc, ana := newSvc(t)
+	c := create(t, svc, ana, "9º A", "Matemática")
+	name, grade, subject := "9º B", "9º ano EF", "História"
+	updated, err := svc.Update(context.Background(), admin, c.ID, classes.UpdateInput{Name: &name, Grade: &grade, Subject: &subject})
 	if err != nil || updated.Name != name || updated.Grade != grade || updated.SubjectLabel() != subject {
 		t.Fatalf("Update() = %+v, %v", updated, err)
 	}
 }
 
 func TestUpdateRejectsEmptyName(t *testing.T) {
-	svc, actor := newSvc(t)
-	ctx := context.Background()
-	c, err := svc.Create(ctx, actor, classes.CreateInput{Name: "Turma"})
-	if err != nil {
-		t.Fatal(err)
-	}
+	svc, ana := newSvc(t)
+	c := create(t, svc, ana, "Turma", "")
 	empty := "  "
-	if _, err := svc.Update(ctx, actor, c.ID, classes.UpdateInput{Name: &empty}); lessonplan.CodeOf(err) != lessonplan.CodeValidation {
+	if _, err := svc.Update(context.Background(), admin, c.ID, classes.UpdateInput{Name: &empty}); lessonplan.CodeOf(err) != lessonplan.CodeValidation {
 		t.Fatalf("Update() = %v", err)
 	}
 }
 
-func TestCoordinatorCannotMutateClass(t *testing.T) {
+func TestCoordinatorCannotDoAttendance(t *testing.T) {
 	svc, ana := newSvc(t)
-	ctx := context.Background()
-	c, err := svc.Create(ctx, ana, classes.CreateInput{Name: "Turma"})
-	if err != nil {
-		t.Fatal(err)
-	}
-	coord := lessonplan.Actor{UserID: "usr_coord", Role: lessonplan.RoleCoordinator, TenantID: "sch_a"}
-	name := "X"
-	tests := []struct {
-		name string
-		run  func() error
-	}{
-		{"Update", func() error { _, err := svc.Update(ctx, coord, c.ID, classes.UpdateInput{Name: &name}); return err }},
-		{"Delete", func() error { return svc.Delete(ctx, coord, c.ID) }},
-		// AddStudent saiu da lista: a coordenação matricula e cria a conta do
-		// aluno (pedido de 2026-11-30); ver TestEnroll* em accounts_test.go.
-		{"RemoveStudent", func() error { _, err := svc.RemoveStudent(ctx, coord, c.ID, "stu_x"); return err }},
-		{"UpsertAttendance", func() error {
-			_, err := svc.UpsertAttendance(ctx, coord, c.ID, classes.AttendanceInput{Date: "2026-07-30"})
-			return err
-		}},
-	}
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			if lessonplan.CodeOf(tt.run()) != lessonplan.CodeForbidden {
-				t.Fatalf("%s deveria ser forbidden", tt.name)
-			}
-		})
+	c := create(t, svc, ana, "Turma", "")
+	_, err := svc.UpsertAttendance(context.Background(), coord, c.ID, classes.AttendanceInput{Date: "2026-07-30"})
+	if lessonplan.CodeOf(err) != lessonplan.CodeForbidden {
+		t.Fatalf("chamada pela coordenação = %v", err)
 	}
 }
 
 func TestUpsertAttendanceUpdatesExistingSession(t *testing.T) {
-	svc, actor := newSvc(t)
+	svc, ana := newSvc(t)
 	ctx := context.Background()
-	class, err := svc.Create(ctx, actor, classes.CreateInput{Name: "9º A"})
-	if err != nil {
-		t.Fatal(err)
-	}
-	class, err = svc.AddStudent(ctx, actor, class.ID, classes.AddStudentInput{Name: "Maria"})
-	if err != nil {
-		t.Fatal(err)
-	}
-	stuID := class.Students[0].ID
-	in := classes.AttendanceInput{
-		Date:  "2026-07-30",
-		Marks: []attendance.Mark{{StudentID: stuID, Present: true}},
-	}
-	first, err := svc.UpsertAttendance(ctx, actor, class.ID, in)
+	class := create(t, svc, ana, "9º A", "")
+	stuID := enroll(t, svc, class.ID, "Maria")
+	in := classes.AttendanceInput{Date: "2026-07-30", Marks: []attendance.Mark{{StudentID: stuID, Present: true}}}
+	first, err := svc.UpsertAttendance(ctx, ana, class.ID, in)
 	if err != nil {
 		t.Fatal(err)
 	}
 	in.Marks[0].Present = false
-	second, err := svc.UpsertAttendance(ctx, actor, class.ID, in)
+	second, err := svc.UpsertAttendance(ctx, ana, class.ID, in)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -247,45 +318,21 @@ func TestUpsertAttendanceUpdatesExistingSession(t *testing.T) {
 	}
 }
 
-func TestRemoveStudentNotFound(t *testing.T) {
-	svc, actor := newSvc(t)
-	ctx := context.Background()
-	c, err := svc.Create(ctx, actor, classes.CreateInput{Name: "Turma"})
-	if err != nil {
-		t.Fatal(err)
-	}
-	if _, err := svc.RemoveStudent(ctx, actor, c.ID, "stu_inexistente"); lessonplan.CodeOf(err) != lessonplan.CodeNotFound {
-		t.Fatalf("RemoveStudent() = %v", err)
-	}
-}
-
 func TestAddStudentValidation(t *testing.T) {
-	svc, actor := newSvc(t)
+	svc, ana := newSvc(t)
 	ctx := context.Background()
-	c, err := svc.Create(ctx, actor, classes.CreateInput{Name: "Turma"})
-	if err != nil {
-		t.Fatal(err)
-	}
-	if _, err := svc.AddStudent(ctx, actor, c.ID, classes.AddStudentInput{Name: "  "}); lessonplan.CodeOf(err) != lessonplan.CodeValidation {
+	c := create(t, svc, ana, "Turma", "")
+	if _, err := svc.AddStudent(ctx, admin, c.ID, classes.AddStudentInput{Name: "  "}); lessonplan.CodeOf(err) != lessonplan.CodeValidation {
 		t.Fatalf("nome vazio = %v", err)
 	}
-	if _, err := svc.AddStudent(ctx, actor, c.ID, classes.AddStudentInput{Name: "Ana", Email: "invalido"}); lessonplan.CodeOf(err) != lessonplan.CodeValidation {
+	if _, err := svc.AddStudent(ctx, admin, c.ID, classes.AddStudentInput{Name: "Ana", Email: "invalido"}); lessonplan.CodeOf(err) != lessonplan.CodeValidation {
 		t.Fatalf("e-mail inválido = %v", err)
 	}
 }
 
-func TestInvalidActorRejected(t *testing.T) {
-	svc, _ := newSvc(t)
-	ctx := context.Background()
-	bad := lessonplan.Actor{UserID: "", TenantID: "sch_a", Role: lessonplan.RoleProfessor}
-	if _, err := svc.List(ctx, bad); lessonplan.CodeOf(err) != lessonplan.CodeValidation {
-		t.Fatalf("List() = %v", err)
-	}
-}
-
 func TestCreateRejectsEmptyName(t *testing.T) {
-	svc, actor := newSvc(t)
-	if _, err := svc.Create(context.Background(), actor, classes.CreateInput{Name: "  "}); lessonplan.CodeOf(err) != lessonplan.CodeValidation {
+	svc, _ := newSvc(t)
+	if _, err := svc.Create(context.Background(), admin, classes.CreateInput{Name: "  "}); lessonplan.CodeOf(err) != lessonplan.CodeValidation {
 		t.Fatalf("Create() = %v", err)
 	}
 }
@@ -293,14 +340,14 @@ func TestCreateRejectsEmptyName(t *testing.T) {
 func TestListAttendanceWithoutRepo(t *testing.T) {
 	clock := &sys.FixedClock{T: time.Date(2026, 7, 30, 12, 0, 0, 0, time.UTC)}
 	svc := classes.New(classRepoOnly{memrepo.New()}, clock, &sys.SeqIDGen{}, nil)
-	actor := lessonplan.Actor{UserID: "usr_ana", TenantID: "sch_a", Role: lessonplan.RoleProfessor}
+	ana := lessonplan.Actor{UserID: "usr_ana", TenantID: "sch_a", Role: lessonplan.RoleProfessor}
 	ctx := context.Background()
-	c, err := svc.Create(ctx, actor, classes.CreateInput{Name: "Turma"})
-	if err != nil {
-		t.Fatal(err)
-	}
-	if _, err := svc.ListAttendance(ctx, actor, c.ID); lessonplan.CodeOf(err) != lessonplan.CodeInternal {
+	c := create(t, svc, ana, "Turma", "")
+	if _, err := svc.ListAttendance(ctx, ana, c.ID); lessonplan.CodeOf(err) != lessonplan.CodeInternal {
 		t.Fatalf("ListAttendance() = %v", err)
+	}
+	if _, err := svc.UpsertAttendance(ctx, ana, c.ID, classes.AttendanceInput{Date: "2026-07-30"}); lessonplan.CodeOf(err) != lessonplan.CodeInternal {
+		t.Fatalf("UpsertAttendance() = %v", err)
 	}
 }
 
@@ -322,40 +369,19 @@ func (c classRepoOnly) DeleteClass(ctx context.Context, tenantID, id string) err
 	return c.inner.DeleteClass(ctx, tenantID, id)
 }
 
-func TestUpsertAttendanceWithoutRepo(t *testing.T) {
-	clock := &sys.FixedClock{T: time.Date(2026, 7, 30, 12, 0, 0, 0, time.UTC)}
-	svc := classes.New(classRepoOnly{memrepo.New()}, clock, &sys.SeqIDGen{}, nil)
-	actor := lessonplan.Actor{UserID: "usr_ana", TenantID: "sch_a", Role: lessonplan.RoleProfessor}
-	ctx := context.Background()
-	c, err := svc.Create(ctx, actor, classes.CreateInput{Name: "Turma"})
-	if err != nil {
-		t.Fatal(err)
-	}
-	if _, err := svc.UpsertAttendance(ctx, actor, c.ID, classes.AttendanceInput{Date: "2026-07-30"}); lessonplan.CodeOf(err) != lessonplan.CodeInternal {
-		t.Fatalf("UpsertAttendance() = %v", err)
-	}
-}
-
 func TestUpsertAttendanceInvalidDate(t *testing.T) {
-	svc, actor := newSvc(t)
-	ctx := context.Background()
-	c, err := svc.Create(ctx, actor, classes.CreateInput{Name: "Turma"})
-	if err != nil {
-		t.Fatal(err)
-	}
-	if _, err := svc.UpsertAttendance(ctx, actor, c.ID, classes.AttendanceInput{Date: "invalid"}); lessonplan.CodeOf(err) != lessonplan.CodeValidation {
+	svc, ana := newSvc(t)
+	c := create(t, svc, ana, "Turma", "")
+	if _, err := svc.UpsertAttendance(context.Background(), ana, c.ID, classes.AttendanceInput{Date: "invalid"}); lessonplan.CodeOf(err) != lessonplan.CodeValidation {
 		t.Fatalf("UpsertAttendance() = %v", err)
 	}
 }
 
 func TestInvalidActorOnAllMethods(t *testing.T) {
-	svc, actor := newSvc(t)
+	svc, ana := newSvc(t)
 	ctx := context.Background()
-	c, err := svc.Create(ctx, actor, classes.CreateInput{Name: "Turma"})
-	if err != nil {
-		t.Fatal(err)
-	}
-	bad := lessonplan.Actor{TenantID: "sch_a", Role: lessonplan.RoleProfessor}
+	c := create(t, svc, ana, "Turma", "")
+	bad := lessonplan.Actor{TenantID: "sch_a", Role: lessonplan.RoleAdmin}
 	name := "X"
 	tests := []struct {
 		name string
@@ -367,7 +393,7 @@ func TestInvalidActorOnAllMethods(t *testing.T) {
 		{"Update", func() error { _, err := svc.Update(ctx, bad, c.ID, classes.UpdateInput{Name: &name}); return err }},
 		{"Delete", func() error { return svc.Delete(ctx, bad, c.ID) }},
 		{"AddStudent", func() error { _, err := svc.AddStudent(ctx, bad, c.ID, classes.AddStudentInput{Name: "A"}); return err }},
-		{"RemoveStudent", func() error { _, err := svc.RemoveStudent(ctx, bad, c.ID, "stu_x"); return err }},
+		{"CreateStudent", func() error { _, err := svc.CreateStudent(ctx, bad, classes.StudentInput{Name: "A"}); return err }},
 		{"UpsertAttendance", func() error {
 			_, err := svc.UpsertAttendance(ctx, bad, c.ID, classes.AttendanceInput{Date: "2026-07-30"})
 			return err
@@ -383,29 +409,15 @@ func TestInvalidActorOnAllMethods(t *testing.T) {
 	}
 }
 
+// T-09 (serviço): o aluno vê só as turmas das matrículas ativas.
 func TestStudentListsOnlyEnrolledClasses(t *testing.T) {
 	svc, ana := newSvc(t)
 	ctx := context.Background()
-
-	c1, err := svc.Create(ctx, ana, classes.CreateInput{Name: "9º A"})
-	if err != nil {
-		t.Fatal(err)
-	}
+	c1 := create(t, svc, ana, "9º A", "")
 	bruno := lessonplan.Actor{UserID: "usr_bruno", Name: "Bruno", Role: lessonplan.RoleProfessor, TenantID: "sch_a"}
-	c2, err := svc.Create(ctx, bruno, classes.CreateInput{Name: "8º B"})
-	if err != nil {
-		t.Fatal(err)
-	}
-	c1, err = svc.AddStudent(ctx, ana, c1.ID, classes.AddStudentInput{Name: "Maria"})
-	if err != nil {
-		t.Fatal(err)
-	}
-	stuID := c1.Students[0].ID
-	c2, err = svc.AddStudent(ctx, bruno, c2.ID, classes.AddStudentInput{Name: "Pedro"})
-	if err != nil {
-		t.Fatal(err)
-	}
-	_ = c2
+	c2 := create(t, svc, bruno, "8º B", "")
+	stuID := enroll(t, svc, c1.ID, "Maria")
+	enroll(t, svc, c2.ID, "Pedro")
 
 	stu := lessonplan.Actor{UserID: stuID, Name: "Maria", Role: lessonplan.RoleStudent, TenantID: "sch_a"}
 	list, err := svc.List(ctx, stu)
@@ -415,191 +427,40 @@ func TestStudentListsOnlyEnrolledClasses(t *testing.T) {
 	if len(list) != 1 || list[0].ID != c1.ID {
 		t.Fatalf("aluno deveria ver só turma matriculada: %+v", list)
 	}
-	if _, err := svc.Get(ctx, stu, c1.ID); err != nil {
-		t.Fatalf("Get matriculado = %v", err)
-	}
 	if _, err := svc.Get(ctx, stu, c2.ID); lessonplan.CodeOf(err) != lessonplan.CodeNotFound {
 		t.Fatalf("Get não matriculado = %v, quer not_found", err)
 	}
-}
-
-// REG-01: o vínculo da conta troca o ID da matrícula (A1). As faltas gravadas
-// com o ID antigo precisam seguir o aluno; senão a tela assume presença e a
-// próxima gravação apaga a falta.
-func TestLinkStudentAccountKeepsAttendance(t *testing.T) {
-	svc, actor := newSvc(t)
-	ctx := context.Background()
-	class, err := svc.Create(ctx, actor, classes.CreateInput{Name: "9º A"})
+	ids, err := svc.EnrolledClassIDs(ctx, "sch_a", stuID)
+	if err != nil || len(ids) != 1 || ids[0] != c1.ID {
+		t.Fatalf("EnrolledClassIDs = %v, %v", ids, err)
+	}
+	// Encerrada por correção: some da turma e do aluno.
+	e, err := svc.ActiveEnrollmentIn(ctx, admin, c1.ID, stuID)
 	if err != nil {
 		t.Fatal(err)
 	}
-	class, err = svc.AddStudent(ctx, actor, class.ID, classes.AddStudentInput{Name: "Maria", Email: "maria@escola.didax"})
-	if err != nil {
+	if _, err := svc.EndEnrollment(ctx, admin, e.ID, student.ReasonCorrection); err != nil {
 		t.Fatal(err)
 	}
-	class, err = svc.AddStudent(ctx, actor, class.ID, classes.AddStudentInput{Name: "João"})
-	if err != nil {
-		t.Fatal(err)
+	if ids, _ := svc.EnrolledClassIDs(ctx, "sch_a", stuID); len(ids) != 0 {
+		t.Fatalf("depois de encerrar: %v", ids)
 	}
-	mariaOld, joao := class.Students[0].ID, class.Students[1].ID
-	for _, date := range []string{"2026-07-28", "2026-07-29"} {
-		if _, err := svc.UpsertAttendance(ctx, actor, class.ID, classes.AttendanceInput{
-			Date: date, Marks: []attendance.Mark{{StudentID: mariaOld, Present: false}, {StudentID: joao, Present: false}},
-		}); err != nil {
-			t.Fatal(err)
-		}
-	}
-
-	link := func() {
-		t.Helper()
-		if err := svc.LinkStudentAccount(ctx, actor.TenantID, "usr_maria", " Maria@Escola.didax "); err != nil {
-			t.Fatal(err)
-		}
-	}
-	link()
-	link() // idempotente
-
-	got, err := svc.Get(ctx, actor, class.ID)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if got.Students[0].ID != "usr_maria" || got.Students[1].ID != joao {
-		t.Fatalf("alunos = %+v", got.Students)
-	}
-	sessions, err := svc.ListAttendance(ctx, actor, class.ID)
-	if err != nil || len(sessions) != 2 {
-		t.Fatalf("ListAttendance() = %+v, %v", sessions, err)
-	}
-	for _, s := range sessions {
-		marks := map[string]attendance.Mark{}
-		for _, m := range s.Marks {
-			marks[m.StudentID] = m
-		}
-		if len(s.Marks) != 2 {
-			t.Fatalf("%s: marcações = %+v", s.Date, s.Marks)
-		}
-		if m, ok := marks["usr_maria"]; !ok || m.Present {
-			t.Fatalf("%s: falta da Maria perdida: %+v", s.Date, s.Marks)
-		}
-		if _, ok := marks[mariaOld]; ok {
-			t.Fatalf("%s: ID antigo continua gravado: %+v", s.Date, s.Marks)
-		}
-		// Falsificação: a marcação de outro aluno não pode mudar.
-		if m, ok := marks[joao]; !ok || m.Present {
-			t.Fatalf("%s: marcação do João alterada: %+v", s.Date, s.Marks)
-		}
-	}
-	// Regravar a chamada com o ID novo continua aceito.
-	if _, err := svc.UpsertAttendance(ctx, actor, class.ID, classes.AttendanceInput{
-		Date: "2026-07-29", Marks: []attendance.Mark{{StudentID: "usr_maria", Present: false}, {StudentID: joao, Present: true}},
-	}); err != nil {
-		t.Fatal(err)
-	}
-}
-
-// FIX-2: sessão que já tem o ID novo descarta a marcação antiga, e a do ID
-// novo prevalece.
-func TestLinkStudentAccountDropsOldMarkWhenNewExists(t *testing.T) {
-	ctx := context.Background()
-	repo := memrepo.New()
-	clock := &sys.FixedClock{T: time.Date(2026, 7, 30, 12, 0, 0, 0, time.UTC)}
-	svc := classes.New(repo, clock, &sys.SeqIDGen{}, nil)
-	c, err := classroom.New("cls_x", "sch_a", "usr_ana", "9º A", "", "", clock.T)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if _, err := c.AddStudent("stu_maria", "Maria", "maria@escola.didax", clock.T); err != nil {
-		t.Fatal(err)
-	}
-	if err := repo.InsertClass(ctx, c); err != nil {
-		t.Fatal(err)
-	}
-	session, err := attendance.New("att_1", "sch_a", "cls_x", "", "usr_ana", "2026-07-28", []attendance.Mark{
-		{StudentID: "stu_maria", Present: false}, {StudentID: "usr_maria", Present: true},
-	}, clock.T)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if err := repo.UpsertAttendance(ctx, session); err != nil {
-		t.Fatal(err)
-	}
-
-	if err := svc.LinkStudentAccount(ctx, "sch_a", "usr_maria", "maria@escola.didax"); err != nil {
-		t.Fatal(err)
-	}
-	items, err := repo.ListAttendance(ctx, "sch_a", "cls_x")
-	if err != nil || len(items) != 1 {
-		t.Fatalf("ListAttendance() = %+v, %v", items, err)
-	}
-	marks := items[0].Marks
-	if len(marks) != 1 || marks[0].StudentID != "usr_maria" || !marks[0].Present {
-		t.Fatalf("marcações = %+v; quer só usr_maria presente", marks)
-	}
-}
-
-// Se um relinker falha, a turma não é gravada: o próximo login refaz tudo.
-// Na ordem inversa os registros ficariam presos a um ID fora da turma.
-func TestLinkStudentAccountKeepsClassWhenRelinkerFails(t *testing.T) {
-	ctx := context.Background()
-	repo := memrepo.New()
-	clock := &sys.FixedClock{T: time.Date(2026, 7, 30, 12, 0, 0, 0, time.UTC)}
-	var calls []string
-	fail := true
-	svc := classes.New(repo, clock, &sys.SeqIDGen{}, nil).
-		OnStudentRelinked(func(_ context.Context, tenantID, classID, oldID, newID string) error {
-			calls = append(calls, tenantID+"/"+classID+"/"+oldID+"->"+newID)
-			if fail {
-				return lessonplan.Internal("falha simulada", nil)
-			}
-			return nil
-		})
-	c, err := classroom.New("cls_x", "sch_a", "usr_ana", "9º A", "", "", clock.T)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if _, err := c.AddStudent("stu_maria", "Maria", "maria@escola.didax", clock.T); err != nil {
-		t.Fatal(err)
-	}
-	if err := repo.InsertClass(ctx, c); err != nil {
-		t.Fatal(err)
-	}
-
-	if err := svc.LinkStudentAccount(ctx, "sch_a", "usr_maria", "maria@escola.didax"); err == nil {
-		t.Fatal("LinkStudentAccount deveria propagar a falha do relinker")
-	}
-	got, _ := repo.FindClassByID(ctx, "sch_a", "cls_x")
-	if !got.HasStudent("stu_maria") || got.HasStudent("usr_maria") {
-		t.Fatalf("turma gravada apesar da falha: %+v", got.Students)
-	}
-
-	fail = false
-	if err := svc.LinkStudentAccount(ctx, "sch_a", "usr_maria", "maria@escola.didax"); err != nil {
-		t.Fatal(err)
-	}
-	got, _ = repo.FindClassByID(ctx, "sch_a", "cls_x")
-	if !got.HasStudent("usr_maria") {
-		t.Fatalf("segunda tentativa não vinculou: %+v", got.Students)
-	}
-	want := "sch_a/cls_x/stu_maria->usr_maria"
-	if len(calls) != 2 || calls[0] != want || calls[1] != want {
-		t.Fatalf("relinker chamado com %v", calls)
+	got, _ := svc.Get(ctx, admin, c1.ID)
+	if len(got.Students) != 0 {
+		t.Fatalf("aluno encerrado continua na turma: %+v", got.Students)
 	}
 }
 
 func TestUpdateSchedule(t *testing.T) {
 	svc, ana := newSvc(t)
 	ctx := context.Background()
-	c, err := svc.Create(ctx, ana, classes.CreateInput{Name: "5º C", Grade: "5º ano", Subject: "Matemática"})
-	if err != nil {
-		t.Fatal(err)
-	}
+	c := create(t, svc, ana, "5º C", "Matemática")
 	days, start := []int{2, 4}, "13:00"
-	if _, err := svc.Update(ctx, ana, c.ID, classes.UpdateInput{Weekdays: &days, StartTime: &start}); err != nil {
+	if _, err := svc.Update(ctx, admin, c.ID, classes.UpdateInput{Weekdays: &days, StartTime: &start}); err != nil {
 		t.Fatal(err)
 	}
-	// Só o nome muda: a grade fica.
 	name := "5º C (tarde)"
-	got, err := svc.Update(ctx, ana, c.ID, classes.UpdateInput{Name: &name})
+	got, err := svc.Update(ctx, admin, c.ID, classes.UpdateInput{Name: &name})
 	if err != nil {
 		t.Fatal(err)
 	}

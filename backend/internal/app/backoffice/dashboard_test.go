@@ -2,12 +2,15 @@ package backoffice_test
 
 import (
 	"context"
+	"strings"
 	"testing"
 	"time"
 
 	"github.com/tonnarruda/didax/backend/internal/adapters/memrepo"
 	"github.com/tonnarruda/didax/backend/internal/app/backoffice"
 	appidentity "github.com/tonnarruda/didax/backend/internal/app/identity"
+	domainid "github.com/tonnarruda/didax/backend/internal/domain/identity"
+	"github.com/tonnarruda/didax/backend/internal/domain/lessonplan"
 	"github.com/tonnarruda/didax/backend/internal/domain/school"
 	"github.com/tonnarruda/didax/backend/internal/domain/usage"
 	"github.com/tonnarruda/didax/backend/internal/pkg/edjwt"
@@ -30,6 +33,7 @@ func TestDashboard(t *testing.T) {
 		Users: repo, Schools: repo, Classes: repo, Invites: repo, Identity: idsvc, Clock: clock, IDs: ids,
 		Usage: repo, Expiring: repo,
 	})
+	seedIdentity = idsvc
 	ctx := context.Background()
 	_, _ = svc.CreateSchool(ctx, "sch_a", testProfile("Escola A", 1))
 	_, _ = svc.CreateSchool(ctx, "sch_b", testProfile("Escola B", 2))
@@ -125,17 +129,40 @@ func TestDashboard(t *testing.T) {
 	}
 }
 
-func mustImport(t *testing.T, svc *backoffice.Service, schoolID, users string, ttl time.Duration) *backoffice.ImportReport {
-	t.Helper()
-	in := parseInput(t, "", users)
-	in.SchoolID = schoolID
-	in.InviteTTL = ttl
-	rep, err := svc.Import(context.Background(), in)
-	if err != nil || rep.HasErrors() {
-		t.Fatalf("import %s: %v %v", schoolID, err, rep)
-	}
-	return rep
+// mustImport cria professores pendentes com convite de validade ttl (a
+// importação saiu na SPEC-025; o painel só precisa de pessoas e convites).
+type seeded struct {
+	Users []struct{ InviteToken string }
 }
+
+func mustImport(t *testing.T, svc *backoffice.Service, schoolID, users string, ttl time.Duration) *seeded {
+	t.Helper()
+	_ = svc
+	if seedIdentity == nil {
+		t.Fatal("seedIdentity não configurado")
+	}
+	out := &seeded{}
+	for i, line := range strings.Split(strings.TrimSpace(users), "\n") {
+		if i == 0 {
+			continue
+		}
+		f := strings.Split(line, ";")
+		id := "usr_" + strings.ToLower(f[1]) + "_" + schoolID
+		if _, err := seedIdentity.CreatePendingUser(context.Background(), domainid.User{ID: id, Name: f[1], Email: f[2],
+			Username: strings.ToLower(f[1]) + "." + schoolID, Role: lessonplan.Role(f[0]), TenantID: schoolID}); err != nil {
+			t.Fatal(err)
+		}
+		inv, err := seedIdentity.IssueInvite(context.Background(), id, ttl)
+		if err != nil {
+			t.Fatal(err)
+		}
+		out.Users = append(out.Users, struct{ InviteToken string }{inv.Token})
+	}
+	return out
+}
+
+// seedIdentity é o serviço de identidade do teste em curso (mustImport).
+var seedIdentity *appidentity.Service
 
 // Sem contador e sem leitor de convites, o painel funciona com zeros.
 func TestDashboardWithoutUsageSources(t *testing.T) {
@@ -166,6 +193,7 @@ func TestDashboardAICostPerUser(t *testing.T) {
 		Users: repo, Schools: repo, Classes: repo, Invites: repo, Identity: idsvc, Clock: clock, IDs: ids,
 		Usage: repo, Expiring: repo,
 	})
+	seedIdentity = idsvc
 	ctx := context.Background()
 	_, _ = svc.CreateSchool(ctx, "sch_a", testProfile("Escola A", 1))
 	_, _ = svc.CreateSchool(ctx, "sch_b", testProfile("Escola B", 2))

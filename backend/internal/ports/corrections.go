@@ -18,10 +18,6 @@ type CorrectionRepository interface {
 	UpdateSubmission(context.Context, *correction.Submission) error
 	FindSubmissionByID(ctx context.Context, tenantID, id string) (*correction.Submission, error)
 	ListSubmissions(ctx context.Context, tenantID, ownerID string, filter CorrectionFilter) ([]*correction.Submission, error)
-	// RelinkSubmissionsStudent troca oldID por newID nas submissões da turma.
-	// Idempotente: sem oldID, não faz nada. Não mexe em updated_at, para a
-	// submissão não subir na lista de recentes só por causa do vínculo.
-	RelinkSubmissionsStudent(ctx context.Context, tenantID, classID, oldID, newID string) error
 }
 
 // FeedbackInput contém dados para sugestão de feedback.

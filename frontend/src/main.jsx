@@ -16,6 +16,9 @@ import PlanEditorPage from './pages/PlanEditorPage.jsx'
 import ClassesListPage from './pages/ClassesListPage.jsx'
 import ClassDetailPage from './pages/ClassDetailPage.jsx'
 import RolloverPage from './pages/RolloverPage.jsx'
+import StudentsPage from './pages/StudentsPage.jsx'
+import StudentDetailPage from './pages/StudentDetailPage.jsx'
+import TeachersPage from './pages/TeachersPage.jsx'
 import SettingsPage from './pages/SettingsPage.jsx'
 import CalendarPage from './pages/CalendarPage.jsx'
 import QuestionsListPage from './pages/QuestionsListPage.jsx'
@@ -136,6 +139,9 @@ const professorRoutes = [
   { path: 'turmas', element: <ClassesListPage /> },
   { path: 'turmas/virada', element: <RolloverPage /> },
   { path: 'turmas/:id', element: <ClassDetailPage /> },
+  { path: 'alunos', element: <StudentsPage /> },
+  { path: 'alunos/:id', element: <StudentDetailPage /> },
+  { path: 'professores', element: <TeachersPage /> },
   { path: 'ia-didax', element: <AIChatPage /> },
   { path: 'avaliacoes', element: <AssessmentsListPage /> },
   { path: 'avaliacoes/:id', element: <AssessmentEditorPage /> },
@@ -168,6 +174,9 @@ const coordinatorRoutes = [
   { path: 'planos/:id', element: <PlanEditorPage /> },
   { path: 'turmas', element: <ClassesListPage /> },
   { path: 'turmas/:id', element: <ClassDetailPage /> },
+  { path: 'alunos', element: <StudentsPage /> },
+  { path: 'alunos/:id', element: <StudentDetailPage /> },
+  { path: 'professores', element: <TeachersPage /> },
   { path: 'avaliacoes', element: <AssessmentsListPage /> },
   { path: 'avaliacoes/:id', element: <AssessmentEditorPage /> },
   { path: 'quizzes/:id', element: <RequireModule module="gestao"><QuizEditorPage /></RequireModule> },
@@ -196,6 +205,8 @@ const directorRoutes = [
   { index: true, element: <HomeDirectorPage /> },
   { path: 'turmas', element: <ClassesListPage /> },
   { path: 'turmas/:id', element: <ClassDetailPage /> },
+  { path: 'alunos', element: <StudentsPage /> },
+  { path: 'alunos/:id', element: <StudentDetailPage /> },
   { path: 'avaliacoes', element: <AssessmentsListPage /> },
   { path: 'avaliacoes/:id', element: <AssessmentEditorPage /> },
   { path: 'quizzes/:id', element: <RequireModule module="gestao"><QuizEditorPage /></RequireModule> },

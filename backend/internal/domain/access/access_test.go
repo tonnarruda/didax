@@ -51,9 +51,10 @@ func TestMatrixOtherResources(t *testing.T) {
 		act  Action
 		want Scope
 	}{
-		{Class, P, View, Own}, {Class, P, Manage, Own}, {Class, P, Enroll, Own},
-		{Class, C, View, Tenant}, {Class, C, Manage, None}, {Class, C, Enroll, Tenant},
-		{Class, A, View, Tenant}, {Class, A, Manage, Tenant}, {Class, A, Enroll, Tenant},
+		{Class, P, View, Own}, {Class, P, Manage, Own}, {Class, P, Enroll, None}, {Class, P, Organize, None}, {Class, P, Archive, None},
+		{Class, C, View, Tenant}, {Class, C, Manage, None}, {Class, C, Enroll, Tenant}, {Class, C, Organize, Tenant}, {Class, C, Archive, None},
+		{Class, A, View, Tenant}, {Class, A, Manage, Tenant}, {Class, A, Enroll, Tenant}, {Class, A, Organize, Tenant}, {Class, A, Archive, Tenant},
+		{Student, P, Manage, None}, {Student, C, Manage, Tenant}, {Student, A, Manage, Tenant}, {Student, D, Manage, Tenant}, {Student, S, View, None},
 		{Class, S, View, None},
 		{Calendar, P, View, Own}, {Calendar, P, Manage, Own},
 		{Calendar, C, View, Own}, {Calendar, C, Manage, None},
@@ -67,7 +68,7 @@ func TestMatrixOtherResources(t *testing.T) {
 		{AIGeneration, P, Manage, Own}, {AIGeneration, C, Manage, None}, {AIGeneration, A, Manage, Tenant},
 		{AIGeneration, S, Manage, None},
 		// Direção (F1-01): lê tudo da escola, não muda nada da escola.
-		{Class, D, View, Tenant}, {Class, D, Manage, None}, {Class, D, Enroll, None},
+		{Class, D, View, Tenant}, {Class, D, Manage, None}, {Class, D, Enroll, Tenant}, {Class, D, Organize, None},
 		{Gradebook, D, Close, None}, {Gradebook, D, Reopen, None},
 		{Term, D, Manage, None}, {SchoolOverview, D, View, Tenant},
 		{AICredits, D, Manage, None}, {AIGeneration, D, Manage, None},

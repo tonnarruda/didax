@@ -15,6 +15,7 @@ import (
 	"github.com/tonnarruda/didax/backend/internal/adapters/memrepo"
 	"github.com/tonnarruda/didax/backend/internal/app/assessments"
 	"github.com/tonnarruda/didax/backend/internal/app/classes"
+	"github.com/tonnarruda/didax/backend/internal/app/classes/classestest"
 	"github.com/tonnarruda/didax/backend/internal/app/corrections"
 	"github.com/tonnarruda/didax/backend/internal/domain/assessment"
 	"github.com/tonnarruda/didax/backend/internal/domain/correction"
@@ -40,15 +41,15 @@ func seedAssessmentClass(t *testing.T, repo *memrepo.Repo, actor lessonplan.Acto
 	t.Helper()
 	ctx := context.Background()
 	clsSvc := classes.New(repo, &sys.FixedClock{T: time.Now()}, &sys.SeqIDGen{}, nil)
-	class, err := clsSvc.Create(ctx, actor, classes.CreateInput{Name: "9º A", Grade: "9º ano", Subject: "Matemática"})
+	class, err := clsSvc.Create(ctx, classestest.Admin(actor), classes.CreateInput{TeacherID: actor.UserID, Name: "9º A", Grade: "9º ano", Subject: "Matemática"})
 	if err != nil {
 		t.Fatal(err)
 	}
-	class, err = clsSvc.AddStudent(ctx, actor, class.ID, classes.AddStudentInput{Name: "Maria Silva"})
+	class, err = clsSvc.AddStudent(ctx, classestest.Admin(actor), class.ID, classes.AddStudentInput{Name: "Maria Silva"})
 	if err != nil {
 		t.Fatal(err)
 	}
-	class, err = clsSvc.AddStudent(ctx, actor, class.ID, classes.AddStudentInput{Name: "João Souza"})
+	class, err = clsSvc.AddStudent(ctx, classestest.Admin(actor), class.ID, classes.AddStudentInput{Name: "João Souza"})
 	if err != nil {
 		t.Fatal(err)
 	}

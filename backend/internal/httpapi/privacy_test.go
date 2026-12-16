@@ -31,8 +31,13 @@ func TestStudentClassRosterOmitsEmail(t *testing.T) {
 		t.Fatalf("students = %d", len(profStudents))
 	}
 	profStu := profStudents[0].(map[string]any)
-	if profStu["email"] != "maria@escola.didax" {
-		t.Fatalf("professor deveria ver e-mail, got %#v", profStu["email"])
+	// SPEC-025 RN-42: o professor vê nome e código, sem e-mail; a gestão vê.
+	if _, has := profStu["email"]; has {
+		t.Fatalf("professor não deveria ver o e-mail, got %#v", profStu["email"])
+	}
+	adm := decode(t, a.doAs(http.MethodGet, "/v1/classes/"+classID, nil, adminHeaders()))["students"].([]any)[0].(map[string]any)
+	if adm["email"] != "maria@escola.didax" {
+		t.Fatalf("administração deveria ver o e-mail, got %#v", adm["email"])
 	}
 	studentID := profStu["id"].(string)
 
@@ -50,6 +55,36 @@ func TestStudentClassRosterOmitsEmail(t *testing.T) {
 	}
 	if _, ok := got[0].(map[string]any)["email"]; ok {
 		t.Fatalf("aluno não deve receber e-mail no roster: %#v", got[0])
+	}
+
+	// T-10 / MT-06: GET /v1/classes/{id}/students por papel.
+	roster := func(h map[string]string) (int, []any) {
+		rec := a.doAs(http.MethodGet, "/v1/classes/"+classID+"/students", nil, h)
+		if rec.Code != http.StatusOK {
+			return rec.Code, nil
+		}
+		return rec.Code, decode(t, rec)["items"].([]any)
+	}
+	code, items := roster(map[string]string{httpapi.HeaderUser: "usr_ana", httpapi.HeaderName: "Prof. Ana",
+		httpapi.HeaderRole: "professor", httpapi.HeaderTenant: "sch_a"})
+	if code != http.StatusOK || len(items) != 1 {
+		t.Fatalf("lista do professor = %d %v", code, items)
+	}
+	pi := items[0].(map[string]any)
+	if _, has := pi["email"]; has || pi["name"] != "Maria Silva" || pi["access"] != nil {
+		t.Fatalf("professor recebeu e-mail ou acesso: %v", pi)
+	}
+	code, items = roster(adminHeaders())
+	if code != http.StatusOK || len(items) != 1 || items[0].(map[string]any)["email"] != "maria@escola.didax" ||
+		items[0].(map[string]any)["access"] != "none" || items[0].(map[string]any)["enrollment_id"] == "" {
+		t.Fatalf("lista da gestão = %d %v", code, items)
+	}
+	if code, _ := roster(student); code != http.StatusNotFound {
+		t.Fatalf("aluno na lista = %d; quer 404", code)
+	}
+	if code, _ := roster(map[string]string{httpapi.HeaderUser: "usr_bruno", httpapi.HeaderName: "Bruno",
+		httpapi.HeaderRole: "professor", httpapi.HeaderTenant: "sch_a"}); code != http.StatusNotFound && code != http.StatusForbidden {
+		t.Fatalf("professor de fora = %d", code)
 	}
 }
 

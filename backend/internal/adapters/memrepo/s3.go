@@ -184,18 +184,6 @@ func has(values []string, want string) bool {
 	return false
 }
 
-// RelinkSubmissionsStudent troca oldID por newID nas submissões da turma.
-func (r *Repo) RelinkSubmissionsStudent(_ context.Context, tenantID, classID, oldID, newID string) error {
-	r.mu.Lock()
-	defer r.mu.Unlock()
-	for _, v := range r.submissions {
-		if v.TenantID == tenantID && v.ClassID == classID && v.StudentID == oldID {
-			v.StudentID = newID
-		}
-	}
-	return nil
-}
-
 // ListScores devolve os envios das avaliações, só com os campos dos indicadores (F1-08).
 func (r *Repo) ListScores(_ context.Context, tenantID string, assessmentIDs []string) ([]ports.ScoreRow, error) {
 	want := map[string]bool{}

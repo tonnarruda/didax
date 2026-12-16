@@ -6,13 +6,14 @@ import (
 
 	appidentity "github.com/tonnarruda/didax/backend/internal/app/identity"
 	"github.com/tonnarruda/didax/backend/internal/domain/access"
+	"github.com/tonnarruda/didax/backend/internal/domain/audit"
 	domainid "github.com/tonnarruda/didax/backend/internal/domain/identity"
 	"github.com/tonnarruda/didax/backend/internal/domain/lessonplan"
 )
 
-// Conta de acesso do aluno criada pela turma. Professor (na própria turma) e
-// coordenação (em qualquer turma da escola) adicionam o aluno e a conta nasce
-// junto, no mesmo padrão do backoffice: login é o e-mail ou, sem e-mail, o
+// Conta de acesso do aluno (SPEC-025 AA). Uma conta por aluno, com o mesmo ID
+// do cadastro (D1). Quem cria e reenvia o acesso é a gestão (administração,
+// direção e coordenação no recorte). Login é o e-mail ou, sem e-mail, o
 // usuário "nome.sobrenome"; a conta fica pendente até o aluno abrir o convite
 // e definir a senha.
 
@@ -48,8 +49,7 @@ func (s *Service) WithStudentAccounts(a StudentAccounts) *Service {
 	return s
 }
 
-// canEnroll diz se o ator matricula alunos na turma: o professor dono, a
-// coordenação e a administração (matriz em domain/access).
+// canEnroll diz se o ator dá acesso a alunos: a gestão (matriz em domain/access).
 func canEnroll(actor lessonplan.Actor) bool {
 	return access.Allows(actor, access.Class, access.Enroll)
 }
@@ -67,11 +67,19 @@ func (s *Service) createAccount(ctx context.Context, tenantID, classID, studentI
 		}
 	}
 	u, err := s.accounts.CreatePendingUser(ctx, domainid.User{
-		ID: studentID, Name: name, Email: email, Role: lessonplan.RoleStudent,
-		TenantID: tenantID, ClassIDs: []string{classID},
+		ID: studentID, Name: name, Email: email, Role: lessonplan.RoleStudent, TenantID: tenantID,
 	})
 	if err != nil {
 		return nil, err
+	}
+	// A conta fica ligada ao cadastro do aluno (AA-01).
+	if s.students != nil {
+		if st, err := s.students.FindStudent(ctx, tenantID, studentID); err == nil && st.UserID != u.ID {
+			st.UserID = u.ID
+			if err := s.students.UpdateStudent(ctx, st); err != nil {
+				return nil, err
+			}
+		}
 	}
 	inv, err := s.accounts.IssueInvite(ctx, u.ID)
 	if err != nil {
@@ -88,7 +96,7 @@ func (s *Service) StudentAccess(ctx context.Context, actor lessonplan.Actor, cla
 		return nil, err
 	}
 	if !canEnroll(actor) {
-		return nil, lessonplan.Forbidden("apenas professores e coordenação dão acesso a alunos")
+		return nil, lessonplan.Forbidden("o acesso do aluno é dado pela gestão da escola")
 	}
 	if s.accounts == nil || s.users == nil {
 		return nil, lessonplan.Internal("contas de aluno indisponíveis", nil)
@@ -96,6 +104,9 @@ func (s *Service) StudentAccess(ctx context.Context, actor lessonplan.Actor, cla
 	c, err := s.load(ctx, actor, classID)
 	if err != nil {
 		return nil, err
+	}
+	if !c.CanEnroll(actor) {
+		return nil, lessonplan.Forbidden("o acesso do aluno é dado pela gestão da escola")
 	}
 	var student *struct{ name, email string }
 	for _, st := range c.Students {
@@ -196,7 +207,7 @@ func (s *Service) StudentsAccessAll(ctx context.Context, actor lessonplan.Actor,
 		return nil, nil, err
 	}
 	if !canEnroll(actor) {
-		return nil, nil, lessonplan.Forbidden("apenas professores e coordenação dão acesso a alunos")
+		return nil, nil, lessonplan.Forbidden("o acesso do aluno é dado pela gestão da escola")
 	}
 	if s.accounts == nil || s.users == nil {
 		return nil, nil, lessonplan.Internal("contas de aluno indisponíveis", nil)
@@ -204,6 +215,9 @@ func (s *Service) StudentsAccessAll(ctx context.Context, actor lessonplan.Actor,
 	c, err := s.load(ctx, actor, classID)
 	if err != nil {
 		return nil, nil, err
+	}
+	if !c.CanEnroll(actor) {
+		return nil, nil, lessonplan.Forbidden("o acesso do aluno é dado pela gestão da escola")
 	}
 	invites := []StudentInvite{}
 	failures := []AccessFailure{}
@@ -224,4 +238,40 @@ func (s *Service) StudentsAccessAll(ctx context.Context, actor lessonplan.Actor,
 		invites = append(invites, *inv)
 	}
 	return invites, failures, nil
+}
+
+// StudentAccessByID dá acesso ao aluno pelo cadastro (tela de alunos): cria a
+// conta de quem não tem, ou emite um convite novo para quem já tem.
+func (s *Service) StudentAccessByID(ctx context.Context, actor lessonplan.Actor, studentID string) (*StudentInvite, error) {
+	st, err := s.loadStudent(ctx, actor, studentID, true)
+	if err != nil {
+		return nil, err
+	}
+	if !st.IsActive() {
+		return nil, lessonplan.Conflict("o aluno está inativo: reative o cadastro antes de dar acesso")
+	}
+	if s.accounts == nil || s.users == nil {
+		return nil, lessonplan.Internal("contas de aluno indisponíveis", nil)
+	}
+	var inv *StudentInvite
+	u, err := s.users.FindUserByID(ctx, st.ID)
+	switch {
+	case err == nil:
+		if u.TenantID != actor.TenantID || u.Role != lessonplan.RoleStudent {
+			return nil, lessonplan.NotFound("aluno não encontrado")
+		}
+		issued, err := s.accounts.IssueInvite(ctx, u.ID)
+		if err != nil {
+			return nil, err
+		}
+		inv = &issued
+	case lessonplan.CodeOf(err) == lessonplan.CodeNotFound:
+		if inv, err = s.createAccount(ctx, actor.TenantID, "", st.ID, st.Name, domainid.NormalizeEmail(st.Email)); err != nil {
+			return nil, err
+		}
+	default:
+		return nil, err
+	}
+	s.record(ctx, actor, audit.StudentAccess, st, nil)
+	return inv, nil
 }

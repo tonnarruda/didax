@@ -52,6 +52,23 @@ export const IconClasses = (p) => (
   </Svg>
 )
 
+// Aluno: capelo (cadastro de alunos, SPEC-025).
+export const IconStudents = (p) => (
+  <Svg {...p}>
+    <path d="M2.8 9.2L12 4.8l9.2 4.4L12 13.6z" />
+    <path d="M6.6 11.2v4.4c0 1.4 2.4 2.8 5.4 2.8s5.4-1.4 5.4-2.8v-4.4M21.2 9.2v5" />
+  </Svg>
+)
+
+// Professor: pessoa diante do quadro (convites de professor, SPEC-025).
+export const IconTeachers = (p) => (
+  <Svg {...p}>
+    <path d="M9.6 4.4h10.6v9.4h-6" />
+    <circle cx="7" cy="9.2" r="2.6" />
+    <path d="M2.8 20v-1.6a4 4 0 0 1 4-4h2.6l3.6-3" />
+  </Svg>
+)
+
 export const IconCorrections = (p) => (
   <Svg {...p}>
     <circle cx="12" cy="12" r="8.6" />

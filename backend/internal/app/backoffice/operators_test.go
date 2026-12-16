@@ -57,6 +57,52 @@ func newBOEnv(t *testing.T) boEnv {
 	}}
 }
 
+// seedSchoolA monta a escola de teste (antes vinha da importação, que saiu
+// na SPEC-025): professores Márcia e João, coordenadora Célia e três alunos;
+// 5º ano A (Português, Márcia) com Ana e Bruno; 5º ano B (Matemática, João)
+// com Bruno e Carla. Devolve o convite de cada pessoa, pelo nome.
+func seedSchoolA(t *testing.T, e boEnv) map[string]string {
+	t.Helper()
+	ctx := context.Background()
+	people := []domainid.User{
+		{ID: "usr_marcia", Name: "Márcia Lima", Email: "marcia@escola.com", Username: "marcia.lima", Role: lessonplan.RoleProfessor},
+		{ID: "usr_joao", Name: "João Pedro", Username: "joao.prof", Role: lessonplan.RoleProfessor},
+		{ID: "usr_celia", Name: "Célia Reis", Email: "celia@escola.com", Username: "celia.reis", Role: lessonplan.RoleCoordinator},
+		{ID: "stu_ana", Name: "Ana Souza", Username: "ana.souza", Role: lessonplan.RoleStudent},
+		{ID: "stu_bruno", Name: "Bruno Melo", Email: "familia.melo@mail.com", Username: "bruno.melo", Role: lessonplan.RoleStudent},
+		{ID: "stu_carla", Name: "Carla Dias", Username: "carla.d", Role: lessonplan.RoleStudent},
+	}
+	tokens := map[string]string{}
+	for _, u := range people {
+		u.TenantID = "sch_a"
+		if _, err := e.ids.CreatePendingUser(ctx, u); err != nil {
+			t.Fatal(err)
+		}
+		inv, err := e.ids.IssueInvite(ctx, u.ID, 0)
+		if err != nil {
+			t.Fatal(err)
+		}
+		tokens[u.Name] = inv.Token
+	}
+	now := e.clock.Now()
+	add := func(id, name, subject, teacher string, students ...classroom.Student) {
+		c, err := classroom.New(id, "sch_a", teacher, name, "5º ano", subject, now)
+		if err != nil {
+			t.Fatal(err)
+		}
+		c.Students = students
+		if err := e.repo.InsertClass(ctx, c); err != nil {
+			t.Fatal(err)
+		}
+	}
+	ana := classroom.Student{ID: "stu_ana", Name: "Ana Souza", CreatedAt: now}
+	bruno := classroom.Student{ID: "stu_bruno", Name: "Bruno Melo", Email: "familia.melo@mail.com", CreatedAt: now}
+	carla := classroom.Student{ID: "stu_carla", Name: "Carla Dias", CreatedAt: now}
+	add("cls_5a", "5º ano A", "Português", "usr_marcia", ana, bruno)
+	add("cls_5b", "5º ano B", "Matemática", "usr_joao", bruno, carla)
+	return tokens
+}
+
 // BO-01, BO-02, BO-03: criar operador, entrar, verificar, sair.
 func TestOperatorLoginVerifyLogout(t *testing.T) {
 	e := newBOEnv(t)
@@ -135,13 +181,7 @@ func TestAuditRecordsOperatorActions(t *testing.T) {
 	if _, err := e.svc.CreateSchool(ctx, "sch_a", testProfile("Escola A", 1)); err != nil {
 		t.Fatal(err)
 	}
-	rep, err := e.svc.Import(ctx, parseInput(t, classesCSV, usersCSV))
-	if err != nil || rep.HasErrors() {
-		t.Fatalf("import: %v %v", err, rep.Errors)
-	}
-	dry := parseInput(t, classesCSV, usersCSV)
-	dry.DryRun = true
-	if _, err := e.svc.Import(ctx, dry); err != nil {
+	if _, err := e.svc.AddUser(ctx, "sch_a", backoffice.AddUserInput{Role: "coordenador", Name: "Célia Reis", Email: "celia@escola.com"}); err != nil {
 		t.Fatal(err)
 	}
 	users, _ := e.svc.SchoolUsers(ctx, "sch_a")
@@ -170,16 +210,13 @@ func TestAuditRecordsOperatorActions(t *testing.T) {
 			t.Fatal("token de convite vazou para a auditoria")
 		}
 	}
-	want := []string{"escola.suspender", "usuario.desativar", "convite.emitir", "importacao", "escola.criar", "login"}
+	want := []string{"escola.suspender", "usuario.desativar", "convite.emitir", "usuario.adicionar", "escola.criar", "login"}
 	if strings.Join(actions, ",") != strings.Join(want, ",") {
-		t.Fatalf("auditoria = %v, quer %v (dry-run não audita)", actions, want)
+		t.Fatalf("auditoria = %v, quer %v", actions, want)
 	}
 	bySchool, _ := e.svc.ListAudit(ctx, "sch_a", 0)
 	if len(bySchool) != 5 {
 		t.Fatalf("filtro por escola = %d", len(bySchool))
-	}
-	if list[3].Detail != "6 usuário(s), 2 turma(s), 4 matrícula(s)" {
-		t.Errorf("detalhe da importação = %q", list[3].Detail)
 	}
 }
 
@@ -201,11 +238,8 @@ func TestSchoolViews(t *testing.T) {
 	ctx := context.Background()
 	_, _ = e.svc.CreateSchool(ctx, "sch_a", testProfile("Escola A", 3))
 	_, _ = e.svc.CreateSchool(ctx, "sch_b", testProfile("Escola B", 4))
-	rep, err := e.svc.Import(ctx, parseInput(t, classesCSV, usersCSV))
-	if err != nil || rep.HasErrors() {
-		t.Fatal(err, rep.Errors)
-	}
-	if err := e.ids.AcceptInvite(ctx, rep.Users[0].InviteToken, "senha-marcia"); err != nil {
+	tokens := seedSchoolA(t, e)
+	if err := e.ids.AcceptInvite(ctx, tokens["Márcia Lima"], "senha-marcia"); err != nil {
 		t.Fatal(err)
 	}
 
@@ -291,15 +325,15 @@ func TestSchoolUsersClassesFollowOwnerAndEnrollment(t *testing.T) {
 	e := newBOEnv(t)
 	ctx := context.Background()
 	_, _ = e.svc.CreateSchool(ctx, "sch_a", testProfile("Escola A", 3))
-	// Fernanda está listada com a turma 5B, mas o dono da 5B é o João.
-	users := usersCSV + "professor;Fernanda Sales;fernanda@escola.com;;5B\n"
-	rep, err := e.svc.Import(ctx, parseInput(t, classesCSV, users))
-	if err != nil || rep.HasErrors() {
-		t.Fatal(err, rep.Errors)
+	seedSchoolA(t, e)
+	// Fernanda tem a 5B no ClassIDs, mas o professor da 5B é o João.
+	if _, err := e.ids.CreatePendingUser(ctx, domainid.User{ID: "usr_fer", Name: "Fernanda Sales", Email: "fernanda@escola.com",
+		Username: "fernanda.sales", Role: lessonplan.RoleProfessor, TenantID: "sch_a", ClassIDs: []string{"cls_5b"}}); err != nil {
+		t.Fatal(err)
 	}
 	got := classesOf(t, e, "sch_a")
 	if got["Fernanda Sales"] != "" || got["João Pedro"] != "5º ano B" || got["Bruno Melo"] != "5º ano A|5º ano B" {
-		t.Fatalf("depois da importação = %v", got)
+		t.Fatalf("turmas = %v", got)
 	}
 
 	// Turma criada pela Márcia no app: só o dono é gravado.
@@ -318,11 +352,13 @@ func TestSchoolUsersClassesFollowOwnerAndEnrollment(t *testing.T) {
 		t.Fatalf("turma criada no app = %v", got["Márcia Lima"])
 	}
 
-	// Reimportação passa a 5A para o João: sai da Márcia, entra no João.
-	moved := strings.Replace(classesCSV, "Português;marcia@escola.com", "Português;joao.prof", 1)
-	rep, err = e.svc.Import(ctx, parseInput(t, moved, ""))
-	if err != nil || rep.HasErrors() {
-		t.Fatal(err, rep.Errors)
+	// A 5A passa para o João: sai da Márcia, entra no João.
+	c5a, _ := e.repo.FindClassByID(ctx, "sch_a", "cls_5a")
+	if err := c5a.SetTeacher("usr_joao", "Português", e.clock.Now()); err != nil {
+		t.Fatal(err)
+	}
+	if err := e.repo.UpdateClass(ctx, c5a); err != nil {
+		t.Fatal(err)
 	}
 	got = classesOf(t, e, "sch_a")
 	if got["Márcia Lima"] != "9º ano C" || got["João Pedro"] != "5º ano A|5º ano B" {

@@ -2,7 +2,6 @@ package httpapi
 
 import (
 	"errors"
-	"github.com/tonnarruda/didax/backend/internal/domain/access"
 	"log/slog"
 	"net/http"
 	"strconv"
@@ -40,11 +39,6 @@ type updateClassRequest struct {
 	StartTime *string `json:"start_time"`
 }
 
-type addStudentRequest struct {
-	Name  string `json:"name"`
-	Email string `json:"email"`
-}
-
 type attendanceMarkRequest struct {
 	StudentID string `json:"student_id"`
 	Present   bool   `json:"present"`
@@ -80,7 +74,7 @@ type studentResponse struct {
 	Anonymized bool   `json:"anonymized,omitempty"`
 	Email      string `json:"email,omitempty"`
 	// Access é a situação da conta do aluno (none, pending, active, disabled).
-	// Só na leitura da turma por quem a gerencia.
+	// Só para a gestão da escola (SPEC-025 AA).
 	Access    string `json:"access,omitempty"`
 	CreatedAt string `json:"created_at"`
 }
@@ -121,16 +115,19 @@ type classAssignmentResponse struct {
 }
 
 // classPermissionsResponse diz à tela o que o usuário pode fazer na turma
-// (F1-02): a regra é do servidor; o frontend só mostra ou esconde.
+// (F1-02, SPEC-025 TU-06): a regra é do servidor; o frontend só mostra ou
+// esconde.
 type classPermissionsResponse struct {
-	// Edit: nome, série, horário, alunos e excluir.
+	// Edit: nome, série e horário (a gestão).
 	Edit bool `json:"edit"`
-	// Enroll: matricular alunos.
+	// Enroll: matricular, transferir, encerrar matrícula e dar acesso.
 	Enroll bool `json:"enroll"`
 	// Teachers: vincular e trocar professores.
 	Teachers bool `json:"teachers"`
-	// Status: encerrar, arquivar e reabrir (F1-03).
+	// Status: encerrar e reabrir (F1-03).
 	Status bool `json:"status"`
+	// Archive: arquivar, desarquivar e excluir (só a administração).
+	Archive bool `json:"archive"`
 }
 
 func newClassResponse(c *classroom.Class, hideEmail bool) classResponse {
@@ -164,7 +161,9 @@ func newClassResponse(c *classroom.Class, hideEmail bool) classResponse {
 // fazer. names nil: busca os nomes desta turma.
 func (s *Server) classOut(r *http.Request, c *classroom.Class, names map[string]string) classResponse {
 	actor := actorFrom(r.Context())
-	out := newClassResponse(c, lessonplan.IsStudent(actor))
+	// O aluno não vê e-mail de ninguém; o professor vê nome e código, sem
+	// e-mail (SPEC-025 RN-42).
+	out := newClassResponse(c, lessonplan.IsStudent(actor) || actor.Role == lessonplan.RoleProfessor)
 	if names == nil {
 		names = s.classes.TeacherNames(r.Context(), c)
 	}
@@ -176,7 +175,7 @@ func (s *Server) classOut(r *http.Request, c *classroom.Class, names map[string]
 	out.Status = string(c.Status.Effective())
 	out.MySubjects = mySubjects(c, actor)
 	out.Permissions = classPermissionsResponse{Edit: active && c.CanEdit(actor), Enroll: active && c.CanEnroll(actor),
-		Teachers: active && access.ScopeOf(actor.Role, access.Class, access.Manage) == access.Tenant, Status: c.CanEdit(actor)}
+		Teachers: active && c.CanEdit(actor), Status: c.CanEdit(actor), Archive: c.CanArchive(actor)}
 	return out
 }
 
@@ -305,7 +304,7 @@ func (s *Server) schoolTeachers(w http.ResponseWriter, r *http.Request) {
 	}
 	items := make([]map[string]string, 0, len(list))
 	for _, t := range list {
-		items = append(items, map[string]string{"id": t.ID, "name": t.Name})
+		items = append(items, map[string]string{"id": t.ID, "name": t.Name, "login": t.Login, "status": t.Status})
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"items": items})
 }
@@ -364,7 +363,8 @@ func (s *Server) listClasses(w http.ResponseWriter, r *http.Request) {
 	for _, c := range visible {
 		out = append(out, s.classOut(r, c, names))
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"items": out, "year": year, "years": years, "current_year": current})
+	writeJSON(w, http.StatusOK, map[string]any{"items": out, "year": year, "years": years, "current_year": current,
+		"can_create": classes.CanCreate(actorFrom(r.Context()))})
 }
 
 func (s *Server) getClass(w http.ResponseWriter, r *http.Request) {
@@ -381,11 +381,11 @@ func (s *Server) getClass(w http.ResponseWriter, r *http.Request) {
 }
 
 // classWithAccess monta a turma com a situação de acesso de cada aluno, para
-// professor e coordenação. Aluno recebe a turma sem e-mails nem acesso.
+// a gestão (SPEC-025 AA). Professor e aluno recebem a turma sem o acesso.
 func (s *Server) classWithAccess(r *http.Request, c *classroom.Class) classResponse {
 	actor := actorFrom(r.Context())
 	out := s.classOut(r, c, nil)
-	if lessonplan.IsStudent(actor) {
+	if !c.CanEnroll(actor) {
 		return out
 	}
 	ids := make([]string, 0, len(c.Students))
@@ -520,62 +520,6 @@ func (s *Server) deleteClass(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	w.WriteHeader(http.StatusNoContent)
-}
-
-func (s *Server) addStudent(w http.ResponseWriter, r *http.Request) {
-	if s.classes == nil {
-		s.writeError(w, r, lessonplan.Internal("módulo de turmas indisponível", nil))
-		return
-	}
-	var req addStudentRequest
-	if err := decodeJSON(r, &req); err != nil {
-		s.writeError(w, r, err)
-		return
-	}
-	// A base do link do convite antes de gravar: falhar depois deixava o
-	// aluno matriculado com 422, e a nova tentativa o matriculava de novo.
-	// Sem contas de aluno não há convite, e a base não é exigida.
-	var base string
-	if s.classes.IssuesInvites() {
-		var err error
-		if base, err = s.baseURL(r); err != nil {
-			s.writeError(w, r, err)
-			return
-		}
-	}
-	c, inv, err := s.classes.Enroll(r.Context(), actorFrom(r.Context()), r.PathValue("id"), classes.AddStudentInput{
-		Name: req.Name, Email: req.Email,
-	})
-	if err != nil {
-		s.writeError(w, r, err)
-		return
-	}
-	// A turma volta como sempre; com conta criada, o convite vem junto para o
-	// professor copiar o link (o token só existe nesta resposta).
-	invite := studentInvite(base, inv)
-	w.Header().Set("Cache-Control", "no-store")
-	writeJSON(w, http.StatusCreated, struct {
-		classResponse
-		Invite *studentInviteResponse `json:"invite,omitempty"`
-	}{s.classWithAccess(r, c), invite})
-}
-
-func (s *Server) removeStudent(w http.ResponseWriter, r *http.Request) {
-	if s.classes == nil {
-		s.writeError(w, r, lessonplan.Internal("módulo de turmas indisponível", nil))
-		return
-	}
-	c, err := s.classes.RemoveStudent(
-		r.Context(),
-		actorFrom(r.Context()),
-		r.PathValue("id"),
-		r.PathValue("studentId"),
-	)
-	if err != nil {
-		s.writeError(w, r, err)
-		return
-	}
-	writeJSON(w, http.StatusOK, s.classOut(r, c, nil))
 }
 
 func newAttendanceResponse(session *attendance.AttendanceSession) attendanceResponse {

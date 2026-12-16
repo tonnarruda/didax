@@ -15,7 +15,6 @@ export const BACKOFFICE_ROUTES = [
   'GET /v1/backoffice/schools/{id}/users',
   'POST /v1/backoffice/schools/{id}/users',
   'GET /v1/backoffice/schools/{id}/classes',
-  'POST /v1/backoffice/schools/{id}/import',
   'POST /v1/backoffice/users/{id}/invite',
   'POST /v1/backoffice/users/{id}/disable',
   'POST /v1/backoffice/users/{id}/enable',
@@ -54,7 +53,6 @@ export const DASHBOARD_KEYS = [
   'activation_rate', 'active_7d', 'ai_7d', 'ai_30d', 'cost_30d_micro_usd', 'cost_7d_micro_usd', 'cost_prev_7d_micro_usd', 'month_start', 'cost_month_micro_usd', 'ai_month', 'unpriced_30d', 'ai_by_day', 'ai_by_model', 'ai_by_feature', 'per_school',
   'expiring_invites', 'low_activation',
 ] as const
-export const IMPORT_KEYS = ['school_id', 'dry_run', 'errors', 'users', 'classes', 'enrollments'] as const
 
 type Profile = {
   name: string
@@ -100,7 +98,6 @@ export class BackofficeApi {
   private users: User[] = []
   private audit: { at: string; operator_email: string; action: string; school_id?: string; target?: string; detail?: string }[] = []
   private loggedIn = false
-  importCalls: { dryRun: boolean }[] = []
   addUserCalls: Record<string, unknown>[] = []
   /** Painel servido em GET /dashboard; semeado pelo teste (formato do DTO). */
   dashboard: Record<string, unknown> = emptyDashboard()
@@ -360,8 +357,9 @@ export class BackofficeApi {
           if (limitErr) return limitErr
         }
         if (!String(body?.name ?? '').trim()) return this.err(422, 'validation_failed', 'nome é obrigatório')
-        if (body.role === 'aluno' && !(body.class_ids ?? []).length) {
-          return this.err(422, 'validation_failed', 'aluno precisa de pelo menos uma turma')
+        // SPEC-025 BO-02: o backoffice cadastra só a gestão da escola.
+        if (!['administrador', 'diretor', 'coordenador'].includes(body.role)) {
+          return this.err(422, 'validation_failed', 'o backoffice cadastra só a gestão da escola')
         }
         const email = String(body.email ?? '').trim().toLowerCase()
         if (!email && body.role !== 'aluno') return this.err(422, 'validation_failed', `${body.role} precisa de email ou usuario`)
@@ -395,7 +393,6 @@ export class BackofficeApi {
           })),
         })
       }
-      if (method === 'POST' && sub === '/import') return this.importMock(school, request.postDataBuffer()?.toString('utf8') ?? '')
     }
     m = path.match(/^\/v1\/backoffice\/users\/([^/]+)\/(invite|disable|enable)$/)
     if (m && method === 'POST') {
@@ -439,55 +436,6 @@ export class BackofficeApi {
     return this.err(404, 'not_found', `rota mock não implementada: ${method} ${path}`)
   }
 
-  private importMock(school: School, multipart: string) {
-    const dryRun = /name="dry_run"\r\n\r\ntrue/.test(multipart)
-    this.importCalls.push({ dryRun })
-    const base = { school_id: school.id, dry_run: dryRun, errors: [] as unknown[], users: [] as unknown[], classes: [] as unknown[], enrollments: 0 }
-    if (multipart.includes(';9Z')) {
-      return this.json(200, {
-        ...base,
-        errors: [{ file: 'usuarios.csv', line: 2, message: 'turma "9Z" não está em turmas.csv nem cadastrada na escola' }],
-      })
-    }
-    // Linhas "papel;nome;email;usuario;turmas" de usuarios.csv.
-    const rows = multipart
-      .split(/\r?\n/)
-      .filter((l) => /^(professor|aluno|coordenador);/.test(l))
-      .map((l) => l.split(';'))
-    const users = rows.map((r, i) => {
-      const username = r[3] || nameSurname(r[1])
-      const login = r[2] || username
-      return { line: i + 2, role: r[0], name: r[1], login, username, classes: r[4] ? r[4].split('|') : [] }
-    })
-    const enrollments = users.filter((u) => u.role === 'aluno').reduce((n, u) => n + u.classes.length, 0)
-    if (dryRun) {
-      return this.json(200, {
-        ...base,
-        users: users.map((u) => ({ line: u.line, role: u.role, name: u.name, login: u.login, username: u.username, outcome: 'seria criado' })),
-        classes: [{ line: 2, code: '5A', name: '5º ano A', outcome: 'seria criada' }],
-        enrollments,
-      })
-    }
-    for (const u of users) {
-      this.users.push({ id: `usr_${u.login}`, name: u.name, role: u.role, login: u.login, username: u.username, status: 'pending', classes: u.classes.map(() => '5º ano A'), school: school.id })
-    }
-    this.log('importacao', school.id, school.id, `${users.length} usuário(s)`)
-    return this.json(200, {
-      ...base,
-      users: users.map((u) => ({
-        line: u.line,
-        role: u.role,
-        name: u.name,
-        login: u.login,
-        username: u.username,
-        outcome: 'criado',
-        invite_link: `http://127.0.0.1:5173/convite#token=tok-${u.login}`,
-        invite_expires_at: '2026-11-21T12:00:00Z',
-      })),
-      classes: [{ line: 2, code: '5A', name: '5º ano A', outcome: 'criada' }],
-      enrollments,
-    })
-  }
 }
 
 export { OPERATOR }

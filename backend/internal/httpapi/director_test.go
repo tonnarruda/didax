@@ -48,18 +48,19 @@ func TestDirectorReadsSchoolAndWritesNothing(t *testing.T) {
 	if items := decode(t, a.doAs(http.MethodGet, "/v1/classes", nil, d))["items"].([]any); len(items) != 1 {
 		t.Fatalf("diretor vê as turmas da escola: %v", items)
 	}
-	if p := decode(t, a.doAs(http.MethodGet, "/v1/classes/"+classID, nil, d))["permissions"].(map[string]any); p["edit"] != false || p["enroll"] != false || p["teachers"] != false || p["status"] != false {
+	if p := decode(t, a.doAs(http.MethodGet, "/v1/classes/"+classID, nil, d))["permissions"].(map[string]any); p["edit"] != false || p["enroll"] != true || p["teachers"] != false || p["status"] != false || p["archive"] != false {
+		// SPEC-025: a direção matricula (cadastro do aluno), mas não monta a turma.
 		t.Fatalf("permissões do diretor na turma = %v", p)
 	}
 
-	// Não escreve nada da escola.
+	// Não escreve nada da escola, fora o cadastro e a matrícula de alunos
+	// (SPEC-025: a direção também matricula).
 	writes := []struct {
 		method, path string
 		body         any
 	}{
 		{http.MethodPost, "/v1/classes", map[string]any{"name": "8º A"}},
 		{http.MethodPatch, "/v1/classes/" + classID, map[string]any{"name": "7º A (tarde)"}},
-		{http.MethodPost, "/v1/classes/" + classID + "/students", map[string]any{"name": "Bia"}},
 		{http.MethodPut, "/v1/classes/" + classID + "/attendance", map[string]any{"date": "2026-05-19", "marks": []map[string]any{{"student_id": stu, "present": true}}}},
 		{http.MethodPut, "/v1/classes/" + classID + "/status", map[string]any{"status": "ended"}},
 		{http.MethodPost, "/v1/classes/" + classID + "/teachers", map[string]any{"teacher_id": "usr_ana", "subject": "Artes"}},
@@ -91,7 +92,7 @@ func TestDirectorIndicators(t *testing.T) {
 		return id
 	}
 	good, bad, ended := mk("6º A", 9), mk("6º B", 4), mk("6º C", 2)
-	a.do(http.MethodPut, "/v1/classes/"+ended+"/status", map[string]any{"status": "ended"})
+	a.doAs(http.MethodPut, "/v1/classes/"+ended+"/status", map[string]any{"status": "ended"}, adminHeaders())
 
 	// F1-11: a tela da direção lê o serviço de indicadores (F1-08).
 	rec := a.doAs(http.MethodGet, "/v1/analytics", nil, directorHeaders())

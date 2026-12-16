@@ -35,6 +35,7 @@ import (
 	"github.com/tonnarruda/didax/backend/internal/domain/question"
 	"github.com/tonnarruda/didax/backend/internal/domain/school"
 	domainsettings "github.com/tonnarruda/didax/backend/internal/domain/settings"
+	"github.com/tonnarruda/didax/backend/internal/domain/student"
 	"github.com/tonnarruda/didax/backend/internal/ports"
 )
 
@@ -48,11 +49,14 @@ type Repo struct {
 	schoolAuditMu sync.Mutex
 	schoolAudit   []audit.Entry
 	// idem guarda as requisições de IA idempotentes, com trava própria.
-	idemMu            sync.Mutex
-	idem              map[string]*idemEntry
-	plans             map[string]*lessonplan.Plan    // chave: tenantID + "/" + planID
-	versions          map[string]*lessonplan.Version // chave: planID + ":" + número
-	classes           map[string]*classroom.Class    // chave: tenantID + "/" + classID
+	idemMu   sync.Mutex
+	idem     map[string]*idemEntry
+	plans    map[string]*lessonplan.Plan    // chave: tenantID + "/" + planID
+	versions map[string]*lessonplan.Version // chave: planID + ":" + número
+	classes  map[string]*classroom.Class    // chave: tenantID + "/" + classID
+	// Cadastro do aluno e matrícula (SPEC-025), criados na primeira gravação.
+	students          map[string]*student.Student    // chave: tenantID + "/" + studentID
+	enrollments       map[string]*student.Enrollment // chave: tenantID + "/" + enrollmentID
 	settings          map[string]*domainsettings.Settings
 	avatars           map[string]*domainsettings.Avatar
 	terms             map[string]*term.Term

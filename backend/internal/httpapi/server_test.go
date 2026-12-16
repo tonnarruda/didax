@@ -169,6 +169,69 @@ func (a *api) do(method, path string, body any) *httptest.ResponseRecorder {
 
 func (a *api) doAs(method, path string, body any, headers map[string]string) *httptest.ResponseRecorder {
 	a.t.Helper()
+	if rec := a.asSchool(method, path, body, headers); rec != nil {
+		return rec
+	}
+	return a.send(method, path, body, headers)
+}
+
+// asSchool é a montagem do cenário dos testes de outros recursos (SPEC-025):
+// a turma e a matrícula são da gestão. Quando o professor do teste "cria a
+// turma" ou "adiciona aluno", a requisição vai como a administração da
+// escola, com o professor na disciplina, e a resposta é a turma como antes.
+// As regras da SPEC-025 têm testes próprios sem este desvio
+// (student_accounts_test.go), que provam o 403 do professor.
+func (a *api) asSchool(method, path string, body any, headers map[string]string) *httptest.ResponseRecorder {
+	if method != http.MethodPost {
+		return nil
+	}
+	prof := headers[httpapi.HeaderRole] == "professor"
+	admin := map[string]string{httpapi.HeaderUser: "usr_adm_test", httpapi.HeaderName: "Secretaria",
+		httpapi.HeaderRole: "administrador", httpapi.HeaderTenant: headers[httpapi.HeaderTenant]}
+	in, _ := body.(map[string]any)
+	if path == "/v1/classes" && prof {
+		cp := map[string]any{"teacher_id": headers[httpapi.HeaderUser]}
+		for k, v := range in {
+			cp[k] = v
+		}
+		return a.send(method, path, cp, admin)
+	}
+	classID, ok := strings.CutPrefix(path, "/v1/classes/")
+	if !ok || !strings.HasSuffix(classID, "/students") || strings.Count(classID, "/") != 1 {
+		return nil
+	}
+	classID = strings.TrimSuffix(classID, "/students")
+	// A professora precisa ver a turma; se não vê, a resposta é a dela (404).
+	if rec := a.send(http.MethodGet, "/v1/classes/"+classID, nil, headers); rec.Code != http.StatusOK {
+		return rec
+	}
+	// A gestão matricula como ela mesma (o recorte da coordenação vale); o
+	// professor, pela administração.
+	if !prof {
+		admin = headers
+	}
+	st := map[string]any{"confirm_duplicate": true}
+	for k, v := range in {
+		st[k] = v
+	}
+	rec := a.send(http.MethodPost, "/v1/school/students", st, admin)
+	if rec.Code != http.StatusCreated {
+		return rec
+	}
+	var created map[string]any
+	_ = json.Unmarshal(rec.Body.Bytes(), &created)
+	if rec := a.send(http.MethodPost, "/v1/classes/"+classID+"/enrollments", map[string]any{"student_ids": []any{created["id"]}}, admin); rec.Code != http.StatusOK {
+		return rec
+	}
+	out := a.send(http.MethodGet, "/v1/classes/"+classID, nil, headers)
+	if out.Code == http.StatusOK {
+		out.Code = http.StatusCreated
+	}
+	return out
+}
+
+func (a *api) send(method, path string, body any, headers map[string]string) *httptest.ResponseRecorder {
+	a.t.Helper()
 	var reader io.Reader
 	if body != nil {
 		b, err := json.Marshal(body)
@@ -1513,7 +1576,7 @@ func TestClassRoutesGap(t *testing.T) {
 		t.Fatalf("GET class = %d, corpo: %s", rec.Code, rec.Body)
 	}
 
-	rec = a.do(http.MethodPatch, "/v1/classes/"+id, map[string]any{"name": "9º A revisada"})
+	rec = a.doAs(http.MethodPatch, "/v1/classes/"+id, map[string]any{"name": "9º A revisada"}, adminHeaders())
 	if rec.Code != http.StatusOK || decode(t, rec)["name"] != "9º A revisada" {
 		t.Fatalf("PATCH class = %d, corpo: %s", rec.Code, rec.Body)
 	}
@@ -1524,18 +1587,26 @@ func TestClassRoutesGap(t *testing.T) {
 	}
 	studentID := decode(t, rec)["students"].([]any)[0].(map[string]any)["id"].(string)
 
-	rec = a.do(http.MethodDelete, "/v1/classes/"+id+"/students/"+studentID, nil)
-	if rec.Code != http.StatusOK {
-		t.Fatalf("DELETE student = %d, corpo: %s", rec.Code, rec.Body)
+	// Encerrar a matrícula (SPEC-025 MT-05): o aluno sai da turma.
+	rec = a.doAs(http.MethodPost, "/v1/classes/"+id+"/students/"+studentID+"/end", map[string]any{"reason": "correction"}, adminHeaders())
+	if rec.Code != http.StatusOK || decode(t, rec)["end_reason"] != "correction" {
+		t.Fatalf("encerrar matrícula = %d, corpo: %s", rec.Code, rec.Body)
 	}
-	students := decode(t, rec)["students"].([]any)
-	if len(students) != 0 {
+	if students := decode(t, a.do(http.MethodGet, "/v1/classes/"+id, nil))["students"].([]any); len(students) != 0 {
 		t.Fatalf("students = %d, quer 0", len(students))
 	}
 
-	rec = a.do(http.MethodDelete, "/v1/classes/"+id, nil)
-	if rec.Code != http.StatusNoContent {
-		t.Fatalf("DELETE class = %d, corpo: %s", rec.Code, rec.Body)
+	// Turma com matrícula (mesmo encerrada) não é excluída: arquiva-se (TU-05).
+	rec = a.doAs(http.MethodDelete, "/v1/classes/"+id, nil, adminHeaders())
+	if rec.Code != http.StatusConflict {
+		t.Fatalf("DELETE class com matrícula = %d, quer 409, corpo: %s", rec.Code, rec.Body)
+	}
+	empty := decode(t, a.do(http.MethodPost, "/v1/classes", map[string]any{"name": "Vazia"}))["id"].(string)
+	if rec := a.do(http.MethodDelete, "/v1/classes/"+empty, nil); rec.Code != http.StatusForbidden {
+		t.Fatalf("professora excluindo = %d, quer 403", rec.Code)
+	}
+	if rec := a.doAs(http.MethodDelete, "/v1/classes/"+empty, nil, adminHeaders()); rec.Code != http.StatusNoContent {
+		t.Fatalf("DELETE turma vazia = %d, corpo: %s", rec.Code, rec.Body)
 	}
 
 	rec = a.do(http.MethodGet, "/v1/classes/00000000-0000-4000-8000-000000009999", nil)

@@ -2,16 +2,17 @@ import { useEffect, useState } from 'react'
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 
 import {
-  addStudent,
+  deleteClass,
   getClass,
   listAttendance,
-  removeStudent,
+  listClasses,
   studentAccess,
   studentsAccessAll,
   updateClass,
   setClassStatus,
   upsertAttendance,
 } from '../api/classes.js'
+import { classRoster } from '../api/students.js'
 import * as assessmentsApi from '../api/assessments.js'
 import * as materialsApi from '../api/materials.js'
 import * as correctionsApi from '../api/corrections.js'
@@ -20,7 +21,9 @@ import { useAsync } from '../hooks/useAsync.js'
 import { PanelEmpty, PanelError, PanelLoading } from '../components/PanelState.jsx'
 import { Banner, Field, Menu, Modal, ModalFeedback, Spinner, StatusBadge } from '../components/ui.jsx'
 import { Button, Tag } from '../components/planEditor/PlanEditorParts.jsx'
-import { IconPencil, IconPlus, IconTrash } from '../components/icons/Icons.jsx'
+import { IconPencil, IconPlus } from '../components/icons/Icons.jsx'
+import EnrollStudentsModal from '../components/EnrollStudentsModal.jsx'
+import { EndEnrollmentModal, TransferModal } from '../components/EnrollmentActions.jsx'
 import { useRole } from '../hooks/useRole.jsx'
 import ClassGradebook from '../components/ClassGradebook.jsx'
 import ClassTeachers from '../components/ClassTeachers.jsx'
@@ -69,9 +72,7 @@ export default function ClassDetailPage() {
   const navigate = useNavigate()
   const [params, setParams] = useSearchParams()
   const rawTab = params.get('tab') || 'overview'
-  const { readOnly, href, isStudent, isCoordinator } = useRole()
-  // Matricular (e criar a conta do aluno) vale para o professor e também para a
-  // coordenação, que no resto da turma só lê.
+  const { readOnly, href, isStudent } = useRole()
   const [invite, setInvite] = useState(null)
   const [accessBusy, setAccessBusy] = useState(null)
   const [bulk, setBulk] = useState(null)
@@ -87,11 +88,20 @@ export default function ClassDetailPage() {
     (signal) => getClass(id, signal),
     { deps: [id] },
   )
-  // A regra é do servidor (F1-02): professor edita a turma só se for o único
-  // professor dela; turma compartilhada, a administração. Sem a turma
-  // carregada, cai na regra antiga.
-  const canEnroll = klass?.permissions?.enroll ?? (!readOnly || isCoordinator)
-  const canEdit = klass?.permissions?.edit ?? !readOnly
+  // A turma é da escola (SPEC-025): quem monta, matricula e arquiva vem das
+  // permissões do servidor. O professor da turma só vê a lista.
+  const canEnroll = Boolean(klass?.permissions?.enroll)
+  const canEdit = Boolean(klass?.permissions?.edit)
+  const canArchive = Boolean(klass?.permissions?.archive)
+  // Lista da aba Alunos: só as matrículas ativas, com código e acesso (MT-06).
+  const roster = useAsync((signal) => (isStudent ? Promise.resolve({ items: [] }) : classRoster(id, signal)), { deps: [id, isStudent] })
+  // Turmas do ano, para transferir (carrega quando abre a transferência).
+  const [moving, setMoving] = useState(null)
+  const [ending, setEnding] = useState(null)
+  const yearClasses = useAsync(
+    (signal) => (moving ? listClasses(signal, { year: klass?.school_year }) : Promise.resolve(null)),
+    { deps: [Boolean(moving), klass?.school_year] },
+  )
   const sharedClass = (klass?.teachers?.length ?? 0) > 1
   // Turma encerrada ou arquivada: chamada só para consulta (F1-03).
   const attendanceLocked = readOnly || (klass?.status ?? 'active') !== 'active'
@@ -128,7 +138,6 @@ export default function ClassDetailPage() {
   const [adding, setAdding] = useState(false)
   const [editing, setEditing] = useState(false)
   const [busy, setBusy] = useState(false)
-  const [form, setForm] = useState({ name: '', email: '' })
   const [classForm, setClassForm] = useState({ name: '', grade: '', subject: '', weekdays: [], start_time: '07:30' })
   const [attendanceDate, setAttendanceDate] = useState(() => {
     const now = new Date()
@@ -159,24 +168,6 @@ export default function ClassDetailPage() {
     setParams(p, { replace: true })
   }
 
-  const submitStudent = async (e) => {
-    e.preventDefault()
-    setBusy(true)
-    setModalFeedback(null)
-    try {
-      const { invite: created, ...updated } = await addStudent(id, form)
-      setData(updated)
-      setAdding(false)
-      setForm({ name: '', email: '' })
-      if (created) setInvite(created)
-      else setFeedback({ tone: 'success', text: 'Aluno adicionado. Ele já tinha acesso ao Didax.' })
-    } catch (err) {
-      setModalFeedback({ tone: 'error', text: err.userMessage || err.message })
-    } finally {
-      setBusy(false)
-    }
-  }
-
   const giveAccess = async (student) => {
     if (student.access === 'active') {
       const ok = await confirm({
@@ -189,7 +180,7 @@ export default function ClassDetailPage() {
     setAccessBusy(student.id)
     try {
       setInvite(await studentAccess(id, student.id))
-      reload()
+      roster.reload()
     } catch (err) {
       setFeedback({ tone: 'error', text: err.userMessage || err.message })
     } finally {
@@ -207,7 +198,7 @@ export default function ClassDetailPage() {
     setAccessBusy('all')
     try {
       setBulk(await studentsAccessAll(id))
-      reload()
+      roster.reload()
     } catch (err) {
       setFeedback({ tone: 'error', text: err.userMessage || err.message })
     } finally {
@@ -215,18 +206,24 @@ export default function ClassDetailPage() {
     }
   }
 
-  const remove = async (studentId, name) => {
+  // Depois de matricular, transferir ou encerrar: a lista e a contagem mudam.
+  const rosterChanged = (text) => {
+    roster.reload()
+    reload()
+    if (text) setFeedback({ tone: 'success', text })
+  }
+
+  const removeClass = async () => {
     const ok = await confirm({
-      title: 'Remover aluno da turma?',
-      message: <><strong>{name}</strong> sai da lista desta turma.</>,
-      confirmLabel: 'Remover aluno',
+      title: 'Excluir turma?',
+      message: <>A turma <strong>“{klass.name}”</strong> é excluída. Só dá para excluir turma sem alunos nem registros; com histórico, arquive.</>,
+      confirmLabel: 'Excluir turma',
       tone: 'danger',
     })
     if (!ok) return
     try {
-      const updated = await removeStudent(id, studentId)
-      setData(updated)
-      setFeedback({ tone: 'success', text: 'Aluno removido.' })
+      await deleteClass(id)
+      navigate(href('/turmas'))
     } catch (err) {
       setFeedback({ tone: 'error', text: err.userMessage || err.message })
     }
@@ -322,7 +319,13 @@ export default function ClassDetailPage() {
   }
 
   const students = klass.students ?? []
-  const withoutAccess = students.filter((s) => s.access === 'none').length
+  const enrolled = roster.data?.items ?? []
+  const withoutAccess = enrolled.filter((s) => s.access === 'none').length
+  const classMenu = [
+    ...(klass.permissions?.status && klass.status === 'active' ? [{ label: 'Encerrar turma', disabled: busy, onSelect: () => changeStatus('ended') }] : []),
+    ...(canArchive && klass.status !== 'archived' ? [{ label: 'Arquivar turma', disabled: busy, onSelect: () => changeStatus('archived') }] : []),
+    ...(canArchive ? [{ label: 'Excluir turma', danger: true, disabled: busy, onSelect: removeClass }] : []),
+  ]
 
   return (
     <div className="pe ct ct-detail">
@@ -342,7 +345,7 @@ export default function ClassDetailPage() {
             {klass.status && klass.status !== 'active' && <Tag tone="neutral">{CLASS_STATUS_LABEL[klass.status]}</Tag>}
           </div>
         </div>
-        {!isStudent && (canEdit || (klass.permissions?.status && klass.status === 'active')) && (
+        {!isStudent && (canEdit || classMenu.length > 0) && (
           <div className="pe-head__actions">
             {canEdit && (
               <Button
@@ -362,9 +365,7 @@ export default function ClassDetailPage() {
                 <IconPencil /> Editar turma
               </Button>
             )}
-            {klass.permissions?.status && klass.status === 'active' && (
-              <Menu label="Mais ações da turma" items={[{ label: 'Encerrar turma', disabled: busy, onSelect: () => changeStatus('ended') }]} />
-            )}
+            {classMenu.length > 0 && <Menu label="Mais ações da turma" items={classMenu} />}
           </div>
         )}
       </header>
@@ -378,10 +379,10 @@ export default function ClassDetailPage() {
           {klass.permissions?.status && (
             <span className="pe-notice__actions">
               <Button variant="secondary" disabled={busy} onClick={() => changeStatus('active')}>Reabrir turma</Button>
-              {klass.status === 'ended' && (
+              {klass.status === 'ended' && canArchive && (
                 <Button variant="secondary" disabled={busy} onClick={() => changeStatus('archived')}>Arquivar</Button>
               )}
-              {klass.status === 'archived' && (
+              {klass.status === 'archived' && canArchive && (
                 <Button variant="secondary" disabled={busy} onClick={() => changeStatus('ended')}>Desarquivar</Button>
               )}
             </span>
@@ -416,7 +417,7 @@ export default function ClassDetailPage() {
                 ) : (
                   <div className="class-overview__stat">
                     <strong>{students.length}</strong>
-                    <span>{students.length === 1 ? 'aluno cadastrado' : 'alunos cadastrados'}</span>
+                    <span>{students.length === 1 ? 'aluno matriculado' : 'alunos matriculados'}</span>
                   </div>
                 )}
                 <div className="module-actions">
@@ -456,45 +457,45 @@ export default function ClassDetailPage() {
                         {accessBusy === 'all' ? <Spinner /> : null} Criar acesso para todos ({withoutAccess})
                       </button>
                     )}
-                    <button type="button" className="btn btn--primary" onClick={() => { setModalFeedback(null); setAdding(true) }}>
+                    <button type="button" className="btn btn--primary" onClick={() => setAdding(true)}>
                       <IconPlus /> Adicionar alunos
                     </button>
                   </div>
                 )}
               </header>
 
-              {students.length === 0 ? (
+              {roster.loading && <PanelLoading rows={3} />}
+              {!roster.loading && roster.error && <PanelError error={roster.error} onRetry={roster.reload} />}
+              {!roster.loading && !roster.error && enrolled.length === 0 && (
                 <div className="class-empty">
                   <div className="class-empty__icon" aria-hidden="true">
                     🎓
                   </div>
-                  <h3 className="class-empty__title">{canEnroll ? 'Traga seus alunos para a turma' : 'Nenhum aluno nesta turma'}</h3>
+                  <h3 className="class-empty__title">{canEnroll ? 'Matricule os alunos desta turma' : 'Nenhum aluno matriculado'}</h3>
+                  <p className="class-empty__text">
+                    {canEnroll
+                      ? 'Busque no cadastro da escola e marque vários de uma vez, ou cadastre um aluno novo. Depois, crie o acesso de cada um.'
+                      : 'A coordenação ainda não matriculou os alunos desta turma.'}
+                  </p>
                   {canEnroll && (
-                    <>
-                      <p className="class-empty__text">
-                        Cada aluno adicionado ganha o próprio acesso ao Didax: você recebe um link
-                        para mandar a ele ou ao responsável criar a senha.
-                      </p>
-                      <button
-                        type="button"
-                        className="btn btn--primary"
-                        onClick={() => { setModalFeedback(null); setAdding(true) }}
-                      >
-                        <IconPlus /> Adicionar alunos
-                      </button>
-                    </>
+                    <button type="button" className="btn btn--primary" onClick={() => setAdding(true)}>
+                      <IconPlus /> Adicionar alunos
+                    </button>
                   )}
                 </div>
-              ) : (
+              )}
+              {!roster.loading && !roster.error && enrolled.length > 0 && (
                 <ul className="student-list">
-                  {students.map((s) => (
+                  {enrolled.map((s) => (
                     <li key={s.id} className="student-list__row">
                       <span className="student-list__avatar" aria-hidden="true">
                         {s.name.slice(0, 1).toUpperCase()}
                       </span>
                       <span className="student-list__info">
                         <strong>{s.name}</strong>
-                        {s.email && !isStudent ? <span>{s.email}</span> : null}
+                        {(s.registration_code || s.email) && (
+                          <span>{[s.registration_code && `Código ${s.registration_code}`, s.email].filter(Boolean).join(' · ')}</span>
+                        )}
                       </span>
                       {canEnroll && (() => {
                         const info = accessInfo(s.access)
@@ -517,15 +518,14 @@ export default function ClassDetailPage() {
                           </span>
                         )
                       })()}
-                      {canEdit && !isStudent && (
-                        <button
-                          type="button"
-                          className="student-list__remove"
-                          aria-label={`Remover ${s.name}`}
-                          onClick={() => remove(s.id, s.name)}
-                        >
-                          <IconTrash />
-                        </button>
+                      {canEnroll && (
+                        <Menu
+                          label={`Matrícula de ${s.name}`}
+                          items={[
+                            { label: 'Transferir para outra turma', onSelect: () => setMoving(s) },
+                            { label: 'Encerrar matrícula', danger: true, onSelect: () => setEnding(s) },
+                          ]}
+                        />
                       )}
                     </li>
                   ))}
@@ -606,7 +606,7 @@ export default function ClassDetailPage() {
               </header>
               {students.length === 0 ? (
                 <div className="class-empty">
-                  <p className="class-empty__text">{readOnly ? 'Nenhum aluno nesta turma.' : 'Adicione alunos antes de registrar frequência.'}</p>
+                  <p className="class-empty__text">Nenhum aluno matriculado nesta turma. A matrícula é feita pela coordenação ou pela secretaria.</p>
                 </div>
               ) : (
                 <ul className="attendance-list">
@@ -857,60 +857,36 @@ export default function ClassDetailPage() {
       {bulk && <BulkInviteModal result={bulk} className={klass?.name} onClose={() => setBulk(null)} />}
 
       {canEnroll && adding && (
-        <Modal
-          title="Adicionar aluno"
-          onClose={() => !busy && setAdding(false)}
-          footer={
-            <>
-              <button
-                type="button"
-                className="btn btn--ghost"
-                disabled={busy}
-                onClick={() => setAdding(false)}
-              >
-                Cancelar
-              </button>
-              <button
-                type="submit"
-                form="add-student-form"
-                className="btn btn--primary"
-                disabled={busy || !form.name.trim()}
-              >
-                {busy ? <Spinner /> : null}
-                Adicionar
-              </button>
-            </>
-          }
-        >
-          <ModalFeedback feedback={modalFeedback} onDismiss={() => setModalFeedback(null)} />
-          <form id="add-student-form" className="classes-form" onSubmit={submitStudent}>
-            <Field label="Nome" htmlFor="student-name">
-              <input
-                id="student-name"
-                className="input"
-                value={form.name}
-                onChange={(e) => setForm((f) => ({ ...f, name: e.target.value }))}
-                placeholder="Nome completo"
-                required
-                autoFocus
-              />
-            </Field>
-            <Field
-              label="E-mail"
-              htmlFor="student-email"
-              hint="Opcional. Com e-mail, ele entra pelo e-mail; sem, pelo usuário nome.sobrenome."
-            >
-              <input
-                id="student-email"
-                className="input"
-                type="email"
-                value={form.email}
-                onChange={(e) => setForm((f) => ({ ...f, email: e.target.value }))}
-                placeholder="aluno@escola.com"
-              />
-            </Field>
-          </form>
-        </Modal>
+        <EnrollStudentsModal
+          klass={klass}
+          onClose={() => setAdding(false)}
+          onDone={(summary) => {
+            rosterChanged(null)
+            if (summary) {
+              setAdding(false)
+              setFeedback(summary)
+            }
+          }}
+        />
+      )}
+      {canEnroll && moving && (
+        yearClasses.loading || !yearClasses.data ? null : (
+          <TransferModal
+            student={moving}
+            klass={klass}
+            classes={yearClasses.data.items ?? []}
+            onClose={() => setMoving(null)}
+            onDone={(text) => { setMoving(null); rosterChanged(text) }}
+          />
+        )
+      )}
+      {canEnroll && ending && (
+        <EndEnrollmentModal
+          student={ending}
+          klass={klass}
+          onClose={() => setEnding(null)}
+          onDone={(text) => { setEnding(null); rosterChanged(text) }}
+        />
       )}
     </div>
   )

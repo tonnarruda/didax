@@ -3,7 +3,6 @@ package httpapi_test
 import (
 	"bytes"
 	"context"
-	"encoding/json"
 	"fmt"
 	"io"
 	"log/slog"
@@ -18,6 +17,7 @@ import (
 	"github.com/tonnarruda/didax/backend/internal/app/backoffice"
 	appidentity "github.com/tonnarruda/didax/backend/internal/app/identity"
 	appletramento "github.com/tonnarruda/didax/backend/internal/app/letramento"
+	"github.com/tonnarruda/didax/backend/internal/domain/classroom"
 	domainid "github.com/tonnarruda/didax/backend/internal/domain/identity"
 	"github.com/tonnarruda/didax/backend/internal/domain/lessonplan"
 	"github.com/tonnarruda/didax/backend/internal/domain/school"
@@ -204,59 +204,41 @@ func TestBackofficeOperatorJourney(t *testing.T) {
 		t.Fatalf("escola inválida = %d", rec.Code)
 	}
 
-	// Validação (dry-run) não grava e não traz links.
-	rec = h.importFiles(t, op, "sch_piloto", map[string]string{"classes": boClasses, "users": boUsers}, map[string]string{"dry_run": "true"})
-	var dry struct {
-		DryRun      bool `json:"dry_run"`
-		Enrollments int  `json:"enrollments"`
-		Users       []struct {
-			Outcome    string `json:"outcome"`
-			InviteLink string `json:"invite_link"`
-		} `json:"users"`
-		Errors []any `json:"errors"`
+	// SPEC-025 BO-01: a importação por planilha saiu; a rota não existe mais.
+	if rec := h.importFiles(t, op, "sch_piloto", map[string]string{"users": "papel;nome\n"}, nil); rec.Code != http.StatusNotFound && rec.Code != http.StatusMethodNotAllowed && rec.Code != http.StatusUnauthorized {
+		t.Fatalf("importação = %d, quer que a rota não exista", rec.Code)
 	}
-	_ = json.Unmarshal(rec.Body.Bytes(), &dry)
-	if rec.Code != http.StatusOK || !dry.DryRun || dry.Enrollments != 1 || len(dry.Users) != 2 || dry.Users[0].InviteLink != "" || len(dry.Errors) != 0 {
-		t.Fatalf("dry-run = %d %s", rec.Code, rec.Body)
-	}
-
-	// Erro de validação: 200 com a lista de erros, nada gravado.
-	rec = h.importFiles(t, op, "sch_piloto", map[string]string{"users": "papel;nome;turmas\naluno;Zé;9Z\n"}, nil)
-	var bad struct {
-		Errors []struct {
-			File    string `json:"file"`
-			Line    int    `json:"line"`
-			Message string `json:"message"`
-		} `json:"errors"`
-	}
-	_ = json.Unmarshal(rec.Body.Bytes(), &bad)
-	if rec.Code != http.StatusOK || len(bad.Errors) != 1 || bad.Errors[0].Line != 2 || bad.Errors[0].File != "usuarios.csv" {
-		t.Fatalf("erro de validação = %d %s", rec.Code, rec.Body)
-	}
-
-	// Importação real: links com a base configurada e token no fragmento.
-	rec = h.importFiles(t, op, "sch_piloto", map[string]string{"classes": boClasses, "users": boUsers}, nil)
-	var real struct {
-		Users []struct {
-			Login      string `json:"login"`
-			Outcome    string `json:"outcome"`
-			InviteLink string `json:"invite_link"`
-		} `json:"users"`
-	}
-	_ = json.Unmarshal(rec.Body.Bytes(), &real)
-	if rec.Code != http.StatusOK || len(real.Users) != 2 {
-		t.Fatalf("import = %d %s", rec.Code, rec.Body)
-	}
-	for _, u := range real.Users {
-		if !strings.HasPrefix(u.InviteLink, "https://app.didax.com.br/convite#token=") || u.Outcome != "criado" {
-			t.Errorf("usuário importado = %+v", u)
+	// O backoffice cadastra só a gestão (BO-02), com o link do convite.
+	for _, u := range []map[string]any{
+		{"role": "coordenador", "name": "Márcia Coord", "email": "marcia@escola.com"},
+		{"role": "diretor", "name": "Ana Souza", "username": "ana.souza"},
+	} {
+		rec := doJSON(h.handler, http.MethodPost, "/v1/backoffice/schools/sch_piloto/users", u, nil, op)
+		if rec.Code != http.StatusCreated || !strings.HasPrefix(decodeMap(t, rec)["link"].(string), "https://app.didax.com.br/convite#token=") {
+			t.Fatalf("adicionar %v = %d %s", u["role"], rec.Code, rec.Body)
 		}
+	}
+	if rec := doJSON(h.handler, http.MethodPost, "/v1/backoffice/schools/sch_piloto/users",
+		map[string]any{"role": "professor", "name": "Prof X", "email": "x@escola.com"}, nil, op); rec.Code != http.StatusUnprocessableEntity {
+		t.Fatalf("backoffice cadastrando professor = %d, quer 422", rec.Code)
+	}
+	// Turma da escola (montada pela escola; aqui, direto no repositório):
+	// professora Márcia e um aluno matriculado.
+	ctx := context.Background()
+	if err := h.repo.InsertUser(ctx, &domainid.User{ID: "usr_marcia", Name: "Márcia", Email: "marcia.prof@escola.com", Username: "marcia.prof",
+		Role: lessonplan.RoleProfessor, TenantID: "sch_piloto", Status: domainid.StatusPending, CreatedAt: h.clock.Now()}); err != nil {
+		t.Fatal(err)
+	}
+	c5a, _ := classroom.New("cls_5a", "sch_piloto", "usr_marcia", "5º ano A", "5º ano", "Português", h.clock.Now())
+	c5a.Students = []classroom.Student{{ID: "stu_ze", Name: "Zé", CreatedAt: h.clock.Now()}}
+	if err := h.repo.InsertClass(ctx, c5a); err != nil {
+		t.Fatal(err)
 	}
 
 	rec = doJSON(h.handler, http.MethodGet, "/v1/backoffice/schools", nil, nil, op)
 	items := decodeMap(t, rec)["items"].([]any)
 	piloto := items[0].(map[string]any)
-	if piloto["id"] != "sch_piloto" || piloto["users"].(float64) != 2 || piloto["pending"].(float64) != 2 || piloto["classes"].(float64) != 1 {
+	if piloto["id"] != "sch_piloto" || piloto["users"].(float64) != 3 || piloto["pending"].(float64) != 3 || piloto["classes"].(float64) != 1 {
 		t.Fatalf("lista de escolas = %v", items)
 	}
 	rec = doJSON(h.handler, http.MethodGet, "/v1/backoffice/schools/sch_piloto", nil, nil, op)
@@ -269,11 +251,19 @@ func TestBackofficeOperatorJourney(t *testing.T) {
 
 	rec = doJSON(h.handler, http.MethodGet, "/v1/backoffice/schools/sch_piloto/users", nil, nil, op)
 	users := decodeMap(t, rec)["items"].([]any)
-	if len(users) != 2 {
+	if len(users) != 3 {
 		t.Fatalf("usuários = %v", users)
 	}
-	ana := users[1].(map[string]any)
-	if ana["login"] != "ana.souza" || ana["status"] != "pending" || ana["classes"].([]any)[0].(map[string]any)["name"] != "5º ano A" {
+	var ana map[string]any
+	for _, u := range users {
+		if m := u.(map[string]any); m["login"] == "ana.souza" {
+			ana = m
+		}
+		if m := u.(map[string]any); m["name"] == "Márcia" && m["classes"].([]any)[0].(map[string]any)["name"] != "5º ano A" {
+			t.Fatalf("turmas da Márcia = %v", m["classes"])
+		}
+	}
+	if ana == nil || ana["status"] != "pending" {
 		t.Fatalf("Ana = %v", ana)
 	}
 	if strings.Contains(rec.Body.String(), "password") {
@@ -312,7 +302,9 @@ func TestBackofficeOperatorJourney(t *testing.T) {
 
 	rec = doJSON(h.handler, http.MethodGet, "/v1/backoffice/audit?school_id=sch_piloto", nil, nil, op)
 	audit := decodeMap(t, rec)["items"].([]any)
-	if len(audit) != 7 {
+	// criar escola, 2 pessoas adicionadas, convite, desativar, reativar,
+	// suspender e reativar a escola.
+	if len(audit) != 8 {
 		t.Fatalf("auditoria = %d itens: %s", len(audit), rec.Body)
 	}
 	if strings.Contains(rec.Body.String(), "token=") {
@@ -328,15 +320,14 @@ func TestBackofficeOperatorJourney(t *testing.T) {
 	}
 }
 
-func TestBackofficeImportNeedsFiles(t *testing.T) {
+// SPEC-025 BO-01: a importação por planilha do backoffice foi excluída.
+func TestBackofficeImportRemoved(t *testing.T) {
 	h := newBOHarness(t)
 	op := h.login(t)
 	doJSON(h.handler, http.MethodPost, "/v1/backoffice/schools", schoolPayload("sch_p", "P", 3), nil, op)
-	if rec := h.importFiles(t, op, "sch_p", nil, map[string]string{"dry_run": "true"}); rec.Code < 400 || rec.Code >= 500 {
-		t.Fatalf("sem arquivos = %d", rec.Code)
-	}
-	if rec := doJSON(h.handler, http.MethodPost, "/v1/backoffice/schools/sch_p/import", map[string]string{"x": "y"}, nil, op); rec.Code < 400 || rec.Code >= 500 {
-		t.Fatalf("JSON em vez de multipart = %d", rec.Code)
+	if rec := doJSON(h.handler, http.MethodPost, "/v1/backoffice/schools/sch_p/import", map[string]string{"x": "y"}, nil, op); rec.Code != http.StatusNotFound && rec.Code != http.StatusMethodNotAllowed && rec.Code != http.StatusUnauthorized {
+		// Sem rota do backoffice, o caminho cai na autenticação do app (401).
+		t.Fatalf("rota da importação = %d, quer que não exista", rec.Code)
 	}
 }
 
@@ -347,7 +338,7 @@ func TestBackofficeInviteBaseFromOrigin(t *testing.T) {
 	handler := h.server.Handler()
 	op := h.login(t)
 	doJSON(handler, http.MethodPost, "/v1/backoffice/schools", schoolPayload("sch_p", "P", 3), nil, op)
-	rec := h.importFiles(t, op, "sch_p", map[string]string{"users": "papel;nome;email\nprofessor;M;m@x.com\n"}, nil)
+	rec := doJSON(handler, http.MethodPost, "/v1/backoffice/schools/sch_p/users", map[string]any{"role": "coordenador", "name": "M", "email": "m@x.com"}, nil, op)
 	if rec.Code < 400 {
 		t.Fatalf("sem base e sem Origin deveria falhar: %d", rec.Code)
 	}

@@ -643,41 +643,6 @@
   appearance: none;
 }
 
-/* Aluno: uma turma por cartão, com as disciplinas dentro. */
-.ct-subjects {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-  margin-top: 4px;
-}
-
-.ct-subject {
-  display: flex;
-  min-height: 44px;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-  padding: 0 12px;
-  border: 1px solid var(--border);
-  border-radius: var(--r-sm);
-  color: var(--text-strong);
-  font-size: 16px;
-  font-weight: var(--w-medium);
-  text-decoration: none;
-}
-
-.ct-subject:hover {
-  border-color: var(--didax-primary);
-  background: var(--didax-active-bg);
-  color: var(--didax-primary);
-}
-
-.ct-subject svg {
-  width: 16px;
-  height: 16px;
-  flex-shrink: 0;
-}
-
 /* Detalhe da turma: título como o dos editores e painel no cartão `pe-card`.
    Os painéis por dentro (alunos, frequência, notas…) mantêm a estrutura e
    ganham aqui os títulos e campos do padrão. */

@@ -14,7 +14,8 @@ import (
 const (
 	// OnboardingDirection: ninguém da direção ou da coordenação aceitou o convite.
 	OnboardingDirection = "aguardando_direcao"
-	// OnboardingStructure: falta turma com disciplina e professor ativo.
+	// OnboardingStructure: falta turma com disciplina, professor ativo e
+	// aluno matriculado (SPEC-025 BO-03).
 	OnboardingStructure = "estrutura"
 	// OnboardingAI: estrutura pronta, nenhum plano gerado com IA.
 	OnboardingAI = "aguardando_ia"
@@ -53,8 +54,13 @@ func onboardingStage(users []*domainid.User, classes []*classroom.Class, usedAI 
 	if !direction {
 		return OnboardingDirection
 	}
+	// A turma pronta tem disciplina com professor ativo e aluno matriculado
+	// (Class.Students vem das matrículas).
 	structure := false
 	for _, c := range classes {
+		if len(c.Students) == 0 {
+			continue
+		}
 		for _, a := range c.Teachers {
 			if a.Subject != "" && active[a.TeacherID] {
 				structure = true

@@ -320,26 +320,12 @@ a.bo__strong {
   flex: 1;
 }
 
-.bo__import-files {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 16px;
-  margin: 14px 0;
-}
-
 .bo__check {
   display: flex;
   align-items: flex-start;
   gap: 8px;
   font-size: 13.5px;
   color: var(--text);
-}
-
-.bo__import-actions {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  margin-top: 14px;
 }
 
 .bo__errors ul,
@@ -505,36 +491,6 @@ a.bo__strong {
   opacity: 1;
 }
 
-/* ------------------------------------------------- seletor de arquivo --- */
-
-.bo__file {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-  min-width: 0;
-}
-
-.bo__filepick {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  min-width: 0;
-  cursor: pointer;
-}
-
-.bo__filepick:focus-within .btn {
-  outline: 2px solid var(--didax-violet);
-  outline-offset: 1px;
-}
-
-.bo__filename {
-  font-size: 13.5px;
-  color: var(--text-strong);
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
 /* ----------------------------------------------------- telas estreitas --- */
 
 .bo__mobilebar,
@@ -633,8 +589,7 @@ a.bo__strong {
     padding: 20px 16px 40px;
   }
 
-  .bo__grid,
-  .bo__import-files {
+  .bo__grid {
     grid-template-columns: 1fr;
   }
 }
@@ -1353,20 +1308,6 @@ circle.bo__slice { fill: none; }
   display: flex;
   flex-direction: column;
   gap: 4px;
-}
-
-.bo__classpick {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px 18px;
-  border: 0;
-  padding: 0;
-  margin: 0;
-}
-
-.bo__classpick legend {
-  width: 100%;
-  margin-bottom: 6px;
 }
 
 @media (max-width: 720px) {

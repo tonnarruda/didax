@@ -36,7 +36,13 @@ func TestOnboardingStageAdvances(t *testing.T) {
 		t.Fatalf("turma com professor não ativo = %s, quer %s", got, OnboardingStructure)
 	}
 
-	classes := []*classroom.Class{{Teachers: []classroom.Assignment{{TeacherID: "usr_p", Subject: "Matemática"}}}}
+	// SPEC-025 BO-03: turma com professor, mas sem aluno matriculado, ainda é estrutura.
+	noStudents := []*classroom.Class{{Teachers: []classroom.Assignment{{TeacherID: "usr_p", Subject: "Matemática"}}}}
+	if got := onboardingStage(users, noStudents, false); got != OnboardingStructure {
+		t.Fatalf("turma sem aluno = %s, quer %s", got, OnboardingStructure)
+	}
+	classes := []*classroom.Class{{Teachers: []classroom.Assignment{{TeacherID: "usr_p", Subject: "Matemática"}},
+		Students: []classroom.Student{{ID: "stu_1", Name: "Ana"}}}}
 	if got := onboardingStage(users, classes, false); got != OnboardingAI {
 		t.Fatalf("turma pronta, sem plano = %s, quer %s", got, OnboardingAI)
 	}

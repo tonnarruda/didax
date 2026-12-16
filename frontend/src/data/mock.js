@@ -16,6 +16,8 @@ import {
   IconQuestionBank,
   IconReports,
   IconSettings,
+  IconStudents,
+  IconTeachers,
   IconSlidesRecent,
   IconTarget,
   IconTrendUp,
@@ -58,6 +60,9 @@ export const menu = [
   // Letramento (SPEC-023): um item; Produção Textual, Fluência Leitora, ENEM e Evolução ficam dentro do módulo.
   { id: 'letramento', to: '/letramento', label: 'Letramento', Icon: IconBookText, module: 'fluencia' },
   { id: 'turmas', to: '/turmas', label: 'Turmas', Icon: IconClasses },
+  // Cadastro de alunos e convite de professor (SPEC-025): no menu do professor, só a administração.
+  { id: 'alunos', to: '/alunos', label: 'Alunos', Icon: IconStudents, roles: ['administrador'] },
+  { id: 'professores', to: '/professores', label: 'Professores', Icon: IconTeachers, roles: ['administrador'] },
   { id: 'correcoes', to: '/correcoes', label: 'Correções', Icon: IconCorrections },
   { id: 'relatorios', to: '/relatorios', label: 'Relatórios', Icon: IconReports },
   { id: 'diagnostico', to: '/diagnostico', label: 'Diagnóstico', Icon: IconTarget, module: 'gestao' },
@@ -78,6 +83,8 @@ export const coordinatorMenu = [
   { id: 'avaliacoes', to: '/coordenador/avaliacoes', label: 'Avaliações', Icon: IconAssessment },
   { id: 'materiais', to: '/coordenador/materiais', label: 'Materiais', Icon: IconMaterials, module: 'gestao' },
   { id: 'turmas', to: '/coordenador/turmas', label: 'Turmas', Icon: IconClasses },
+  { id: 'alunos', to: '/coordenador/alunos', label: 'Alunos', Icon: IconStudents },
+  { id: 'professores', to: '/coordenador/professores', label: 'Professores', Icon: IconTeachers },
   { id: 'correcoes', to: '/coordenador/correcoes', label: 'Correções', Icon: IconCorrections },
   { id: 'letramento', to: '/coordenador/letramento', label: 'Letramento', Icon: IconBookText, module: 'fluencia' },
   { id: 'relatorios', to: '/coordenador/relatorios', label: 'Relatórios', Icon: IconReports },
@@ -94,6 +101,7 @@ export const coordinatorMenu = [
 export const directorMenu = [
   { id: 'inicio', to: '/diretor', label: 'Início', Icon: IconHome },
   { id: 'turmas', to: '/diretor/turmas', label: 'Turmas', Icon: IconClasses },
+  { id: 'alunos', to: '/diretor/alunos', label: 'Alunos', Icon: IconStudents },
   { id: 'avaliacoes', to: '/diretor/avaliacoes', label: 'Avaliações', Icon: IconAssessment },
   { id: 'planos', to: '/diretor/planos', label: 'Planos de Aula', Icon: IconLessonPlan },
   { id: 'letramento', to: '/diretor/letramento', label: 'Letramento', Icon: IconBookText, module: 'fluencia' },

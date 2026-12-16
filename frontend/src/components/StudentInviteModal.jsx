@@ -17,7 +17,8 @@ async function copy(text) {
  * Convite do aluno recém-criado (ou novo link): usuário de acesso e link para
  * criar a senha. O link só existe nesta tela; fechou, gera outro pela lista.
  */
-export default function StudentInviteModal({ invite, onClose }) {
+export default function StudentInviteModal({ invite, onClose, who = 'aluno' }) {
+  const teacher = who === 'professor'
   const [copied, setCopied] = useState(null)
   const until = inviteUntil(invite.expires_at)
 
@@ -42,7 +43,9 @@ export default function StudentInviteModal({ invite, onClose }) {
     >
       <div className="invite">
         <p className="invite__lead">
-          Envie o link para o aluno ou o responsável. Ao abrir, ele cria a senha e já pode entrar.
+          {teacher
+            ? 'Envie o link para o professor. Ao abrir, ele cria a senha e já pode entrar; as turmas em que estiver vinculado aparecem para ele.'
+            : 'Envie o link para o aluno ou o responsável. Ao abrir, ele cria a senha e já pode entrar.'}
           {until ? ` O link vale até ${until} e funciona uma vez.` : ''}
         </p>
 
@@ -75,7 +78,9 @@ export default function StudentInviteModal({ invite, onClose }) {
         <p className="invite__note" role="status">
           {copied === 'mensagem' && 'Mensagem copiada: cole no WhatsApp ou no e-mail.'}
           {copied === 'erro' && 'Não deu para copiar: selecione o link e copie à mão.'}
-          {!copied && 'Perdeu o link? Na lista de alunos, use “Gerar novo link”: o anterior deixa de valer.'}
+          {!copied && (teacher
+            ? 'Perdeu o link? Na lista de professores, use “Reenviar convite”: o anterior deixa de valer.'
+            : 'Perdeu o link? Na lista de alunos, use “Gerar novo link”: o anterior deixa de valer.')}
         </p>
       </div>
     </Modal>

@@ -113,7 +113,7 @@ function noticeCredits(response) {
 }
 
 export class ApiError extends Error {
-  constructor({ code, message, retryable = false, details = [], status = 0, module = '' }) {
+  constructor({ code, message, retryable = false, details = [], status = 0, module = '', candidates = [] }) {
     super(message)
     this.name = 'ApiError'
     this.code = code
@@ -121,6 +121,8 @@ export class ApiError extends Error {
     this.details = details
     this.status = status
     this.module = module
+    // Homônimos do cadastro de aluno (SPEC-025 AL-03, código possible_duplicate).
+    this.candidates = candidates
     // Ponto único: request(), o SSE do plano e os uploads criam ApiError.
     if (code === ErrorCode.aiQuotaExhausted || code === ErrorCode.aiTeacherLimit) {
       emitAll(quotaListeners, code)
@@ -340,6 +342,7 @@ async function toApiError(response) {
     details: envelope?.details ?? [],
     status: response.status,
     module: envelope?.module ?? '',
+    candidates: envelope?.candidates ?? [],
   })
 }
 

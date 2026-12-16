@@ -104,12 +104,6 @@ func TestSkillFactsFollowCorrection(t *testing.T) {
 			}
 			expect("outra escola", all, "stu_1 EF07MA01 q0 2/2", "stu_1 EF07MA02 q0 2/2")
 
-			if err := repo.RelinkSubmissionsStudent(ctx, tenant, "cls_1", "stu_1", "usr_1"); err != nil {
-				t.Fatal(err)
-			}
-			expect("aluno revinculado", all, "usr_1 EF07MA01 q0 2/2", "usr_1 EF07MA02 q0 2/2")
-			s.StudentID = "usr_1"
-
 			// Correção reaberta (volta a pendente): os fatos saem.
 			s.Status = correction.StatusPending
 			if err := repo.UpdateSubmission(ctx, s); err != nil {

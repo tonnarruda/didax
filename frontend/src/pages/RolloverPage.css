@@ -150,3 +150,31 @@
   color: var(--didax-primary);
   font-weight: var(--w-semibold);
 }
+
+/* Alunos a rematricular (SPEC-025 VA-02): desmarcado não vai para o ano novo. */
+.rollover__who {
+  margin-top: 8px;
+  font-size: 14px;
+}
+
+.rollover__who summary {
+  min-height: 44px;
+  display: flex;
+  align-items: center;
+  color: var(--didax-link);
+  font-weight: var(--w-medium);
+  cursor: pointer;
+}
+
+.rollover__students {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(12rem, 1fr));
+  gap: 4px 16px;
+  margin: 4px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.rollover__students .module-check {
+  min-height: 44px;
+}
