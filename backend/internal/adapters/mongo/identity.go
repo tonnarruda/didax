@@ -50,6 +50,7 @@ type userDoc struct {
 	Status       string     `bson:"status,omitempty"`
 	CreatedAt    time.Time  `bson:"created_at"`
 	LastLoginAt  *time.Time `bson:"last_login_at,omitempty"`
+	Reach        string     `bson:"reach,omitempty"`
 }
 
 type inviteDoc struct {
@@ -130,6 +131,7 @@ func toUserDoc(u *identity.User) userDoc {
 		ID: u.ID, Email: identity.NormalizeEmail(u.Email), Username: identity.NormalizeUsername(u.Username),
 		PasswordHash: u.PasswordHash, Name: u.Name, Role: string(u.Role), TenantID: u.TenantID,
 		ClassIDs: u.ClassIDs, Status: string(u.Status), CreatedAt: u.CreatedAt, LastLoginAt: u.LastLoginAt,
+		Reach: string(u.Reach),
 	}
 }
 
@@ -138,6 +140,7 @@ func (d userDoc) toDomain() *identity.User {
 		ID: d.ID, Email: d.Email, Username: d.Username, PasswordHash: d.PasswordHash, Name: d.Name,
 		Role: lessonplan.Role(d.Role), TenantID: d.TenantID, ClassIDs: d.ClassIDs,
 		Status: identity.Status(d.Status), CreatedAt: d.CreatedAt.UTC(), LastLoginAt: utcPtr(d.LastLoginAt),
+		Reach: identity.Reach(d.Reach),
 	}
 }
 

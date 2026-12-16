@@ -144,9 +144,9 @@ func (s *Service) computeAlerts(ctx context.Context, actor lessonplan.Actor) err
 
 // InterventionDone grava o aviso de intervenção concluída (F4-01) para a
 // coordenação da turma e para quem registrou a intervenção, menos quem
-// concluiu. Turma sem coordenador atribuído: a coordenação ativa sem
-// recorte (F1-01b), que vê a escola inteira; quem tem recorte não recebe
-// aviso de turma que não vê. Concluir de novo depois de reabrir é outro aviso.
+// concluiu. Turma sem coordenador atribuído: a coordenação ativa que vê a
+// escola inteira (F1-01b, D7); quem vê só as suas turmas não recebe aviso
+// de turma que não vê. Concluir de novo depois de reabrir é outro aviso.
 func (s *Service) InterventionDone(ctx context.Context, actor lessonplan.Actor, it *intervention.Intervention, class *classroom.Class) error {
 	if s.store == nil || it == nil || class == nil {
 		return nil
@@ -157,23 +157,13 @@ func (s *Service) InterventionDone(ctx context.Context, actor lessonplan.Actor, 
 		at = *it.ClosedAt
 	}
 	coords := append([]string(nil), class.Coordinators...)
-	if len(coords) == 0 && s.users != nil && s.classes != nil {
+	if len(coords) == 0 && s.users != nil {
 		all, err := s.users.ListUsersByTenant(ctx, actor.TenantID)
 		if err != nil {
 			return err
 		}
-		classes, err := s.classes.ListClasses(ctx, actor.TenantID, "")
-		if err != nil {
-			return err
-		}
-		scoped := map[string]bool{}
-		for _, c := range classes {
-			for _, id := range c.Coordinators {
-				scoped[id] = true
-			}
-		}
 		for _, u := range all {
-			if u.Role == lessonplan.RoleCoordinator && u.Status != identity.StatusDisabled && !scoped[u.ID] {
+			if u.Role == lessonplan.RoleCoordinator && u.Status != identity.StatusDisabled && u.Reach.Effective() == identity.ReachSchool {
 				coords = append(coords, u.ID)
 			}
 		}

@@ -33,3 +33,36 @@ export function groupState(selected, group) {
   if (n === 0) return 'none'
   return n === group.classes.length ? 'all' : 'some'
 }
+
+/**
+ * Coordenação vista pela turma: quem já acompanha a turma e quem pode ser
+ * adicionado. coordinators é a lista de GET /school/coordinators.
+ */
+export function splitByClass(coordinators = [], classId) {
+  const assigned = []
+  const available = []
+  for (const c of coordinators) (c.class_ids.includes(classId) ? assigned : available).push(c)
+  return { assigned, available }
+}
+
+/** Turmas do coordenador depois de pôr (on) ou tirar a turma. */
+export function withClass(coordinator, classId, on) {
+  const rest = coordinator.class_ids.filter((id) => id !== classId)
+  return on ? [...rest, classId] : rest
+}
+
+/**
+ * Tirar a turma deixaria o coordenador sem nada para ver: ele vê só as turmas
+ * dele (reach 'classes') e esta é a única. O servidor também recusa (D7).
+ */
+export function blocksRemoval(coordinator, classId) {
+  return coordinator.reach === 'classes' && withClass(coordinator, classId, false).length === 0
+}
+
+/** O que o coordenador vê, numa frase curta, do ponto de vista da turma. */
+export function reachLabel(coordinator) {
+  if (coordinator.reach !== 'classes') return 'Vê a escola inteira'
+  const others = coordinator.class_ids.length - 1
+  if (others <= 0) return 'Vê só esta turma'
+  return `Vê esta e mais ${others} ${others === 1 ? 'turma' : 'turmas'}`
+}

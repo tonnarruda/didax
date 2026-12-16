@@ -41,3 +41,27 @@
   gap: 6px 16px;
   margin-top: 6px;
 }
+
+.coord-assign__mode {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.coord-assign__mode legend {
+  margin-bottom: 8px;
+  padding: 0;
+  font-size: 13px;
+  font-weight: var(--w-semibold);
+  color: var(--text-strong);
+}
+
+.coord-assign__title {
+  margin: 0;
+  font-size: 13px;
+  font-weight: var(--w-semibold);
+  color: var(--text-strong);
+}

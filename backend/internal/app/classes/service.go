@@ -76,10 +76,9 @@ type CreateInput struct {
 var errNotOrganizer = lessonplan.Forbidden("a turma é montada pela coordenação e pela administração da escola")
 
 // Create cria uma turma (SPEC-025 TU-03). Só a gestão: a administração e a
-// coordenação. Quem cria pode indicar o professor da disciplina. A
-// coordenadora que já tem turmas atribuídas passa a coordenar a nova; a que
-// não tem nenhuma (vê a escola toda) não entra, para não perder a visão da
-// escola (D2).
+// coordenação. Quem cria pode indicar o professor da disciplina. O
+// coordenador que cria passa a coordenar a turma: como o alcance é escolha
+// explícita (D7), isso não tira dele a visão da escola.
 func (s *Service) Create(ctx context.Context, actor lessonplan.Actor, in CreateInput) (*classroom.Class, error) {
 	if err := actor.Validate(); err != nil {
 		return nil, err
@@ -103,7 +102,7 @@ func (s *Service) Create(ctx context.Context, actor lessonplan.Actor, in CreateI
 		}
 		c.SchoolYear = in.Year
 	}
-	if actor.Role == lessonplan.RoleCoordinator && actor.Scope != nil {
+	if actor.Role == lessonplan.RoleCoordinator {
 		c.Coordinators = []string{actor.UserID}
 	}
 	if err := s.repo.InsertClass(ctx, c); err != nil {
@@ -149,11 +148,21 @@ func (s *Service) List(ctx context.Context, actor lessonplan.Actor) ([]*classroo
 	return out, nil
 }
 
-// CoordinatorScope é o recorte de visão do coordenador (F1-01b): as turmas
-// atribuídas a ele e os professores delas. Sem nenhuma turma atribuída,
-// devolve nil: ele continua vendo a escola toda até a administração
-// configurar (ninguém perde acesso no dia do deploy).
+// CoordinatorScope é o recorte de visão do coordenador (F1-01b, D7): nil
+// quando ele vê a escola inteira; senão, as turmas que coordena e os
+// professores delas. O alcance é o do cadastro (identity.Reach), nunca
+// deduzido de ter ou não turma atribuída.
 func (s *Service) CoordinatorScope(ctx context.Context, tenantID, userID string) (*lessonplan.ViewScope, error) {
+	if s.users == nil {
+		return nil, nil
+	}
+	u, err := s.users.FindUserByID(ctx, userID)
+	if err != nil {
+		return nil, err
+	}
+	if u.Reach.Effective() != domainid.ReachClasses {
+		return nil, nil
+	}
 	all, err := s.repo.ListClasses(ctx, tenantID, "")
 	if err != nil {
 		return nil, err
@@ -168,17 +177,21 @@ func (s *Service) CoordinatorScope(ctx context.Context, tenantID, userID string)
 			scope.Teachers[t] = true
 		}
 	}
-	if len(scope.Classes) == 0 {
-		return nil, nil
-	}
 	return scope, nil
 }
 
+// errReachWithoutClasses recusa "só as turmas dele" sem nenhuma turma: ele
+// não veria nada (D7).
+func errReachWithoutClasses(name string) error {
+	return lessonplan.Invalid(name+" vê só as turmas que coordena: deixe ao menos uma turma ou passe a ver a escola inteira",
+		lessonplan.FieldError{Field: "class_ids", Reason: "required"})
+}
+
 // SetCoordinatorClasses define, de uma vez, as turmas de um coordenador
-// (F1-01b): as listadas passam a ser dele e as outras deixam de ser. Só a
-// administração. Atribuição em lote: a tela marca, por exemplo, todas as
-// turmas do 6º ano.
-func (s *Service) SetCoordinatorClasses(ctx context.Context, actor lessonplan.Actor, coordinatorID string, classIDs []string) ([]*classroom.Class, error) {
+// (F1-01b) e, se reach vier, o que ele vê (D7). As turmas listadas passam a
+// ser dele e as outras deixam de ser. reach vazio mantém o alcance atual:
+// é o que a tela da turma usa para pôr ou tirar uma turma só.
+func (s *Service) SetCoordinatorClasses(ctx context.Context, actor lessonplan.Actor, coordinatorID string, reach domainid.Reach, classIDs []string) ([]*classroom.Class, error) {
 	if err := actor.Validate(); err != nil {
 		return nil, err
 	}
@@ -188,19 +201,51 @@ func (s *Service) SetCoordinatorClasses(ctx context.Context, actor lessonplan.Ac
 	if err := s.ensureRole(ctx, actor.TenantID, coordinatorID, lessonplan.RoleCoordinator, "coordenador"); err != nil {
 		return nil, err
 	}
+	if reach != "" && !reach.Valid() {
+		return nil, lessonplan.Invalid("alcance inválido: use school ou classes", lessonplan.FieldError{Field: "reach", Reason: "invalid"})
+	}
+	var coord *domainid.User
+	if s.users != nil {
+		u, err := s.users.FindUserByID(ctx, coordinatorID)
+		if err != nil {
+			return nil, err
+		}
+		coord = u
+	}
+	prevReach := domainid.ReachSchool
+	if coord != nil {
+		prevReach = coord.Reach.Effective()
+	}
+	nextReach := prevReach
+	if reach != "" {
+		nextReach = reach
+	}
 	want := map[string]bool{}
 	for _, id := range classIDs {
-		want[strings.TrimSpace(id)] = true
+		if id = strings.TrimSpace(id); id != "" {
+			want[id] = true
+		}
+	}
+	if nextReach == domainid.ReachClasses && len(want) == 0 {
+		return nil, errReachWithoutClasses(s.userName(ctx, coordinatorID))
 	}
 	all, err := s.repo.ListClasses(ctx, actor.TenantID, "")
 	if err != nil {
 		return nil, err
 	}
 	known := map[string]bool{}
+	for _, c := range all {
+		known[c.ID] = true
+	}
+	// Confere antes de gravar: turma desconhecida não deixa nada pela metade.
+	for id := range want {
+		if !known[id] {
+			return nil, lessonplan.NotFound("turma não encontrada: " + id)
+		}
+	}
 	var before, after []string
 	now := s.clock.Now()
 	for _, c := range all {
-		known[c.ID] = true
 		had, should := c.HasCoordinator(coordinatorID), want[c.ID]
 		if had {
 			before = append(before, c.Name)
@@ -221,19 +266,28 @@ func (s *Service) SetCoordinatorClasses(ctx context.Context, actor lessonplan.Ac
 			return nil, err
 		}
 	}
-	for id := range want {
-		if !known[id] {
-			return nil, lessonplan.NotFound("turma não encontrada: " + id)
+	if coord != nil && coord.Reach.Effective() != nextReach {
+		coord.Reach = nextReach
+		if err := s.users.UpdateUser(ctx, coord); err != nil {
+			return nil, err
 		}
 	}
 	if s.audit != nil {
 		sort.Strings(before)
 		sort.Strings(after)
 		s.audit.Record(ctx, actor, audit.Entry{Action: audit.CoordinatorClasses, Target: "coordinator:" + coordinatorID,
-			TargetLabel: s.userName(ctx, coordinatorID), Changes: audit.Diff([]string{"Turmas"},
-				map[string]string{"Turmas": strings.Join(before, ", ")}, map[string]string{"Turmas": strings.Join(after, ", ")})})
+			TargetLabel: s.userName(ctx, coordinatorID), Changes: audit.Diff([]string{"Turmas", "Vê"},
+				map[string]string{"Turmas": strings.Join(before, ", "), "Vê": reachLabel(prevReach)},
+				map[string]string{"Turmas": strings.Join(after, ", "), "Vê": reachLabel(nextReach)})})
 	}
 	return all, nil
+}
+
+func reachLabel(r domainid.Reach) string {
+	if r == domainid.ReachClasses {
+		return "só as turmas que coordena"
+	}
+	return "a escola inteira"
 }
 
 // canAssignCoordinators: quem define as turmas de cada coordenador
@@ -271,7 +325,7 @@ func (s *Service) SchoolCoordinators(ctx context.Context, actor lessonplan.Actor
 		if u.Role != lessonplan.RoleCoordinator || u.Status.Effective() == domainid.StatusDisabled {
 			continue
 		}
-		ref := CoordinatorRef{ID: u.ID, Name: u.Name, ClassIDs: []string{}}
+		ref := CoordinatorRef{ID: u.ID, Name: u.Name, Reach: u.Reach.Effective(), ClassIDs: []string{}}
 		for _, c := range classes {
 			if c.HasCoordinator(u.ID) {
 				ref.ClassIDs = append(ref.ClassIDs, c.ID)
@@ -287,6 +341,7 @@ func (s *Service) SchoolCoordinators(ctx context.Context, actor lessonplan.Actor
 type CoordinatorRef struct {
 	ID       string
 	Name     string
+	Reach    domainid.Reach
 	ClassIDs []string
 }
 

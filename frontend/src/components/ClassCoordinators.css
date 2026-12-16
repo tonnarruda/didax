@@ -1,0 +1,5 @@
+/* Coordenação da turma (F1-01b). Linhas e formulário vêm de ClassTeachers.css. */
+.class-coords__scope {
+  color: var(--text-muted);
+  font-size: 13px;
+}

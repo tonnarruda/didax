@@ -27,6 +27,7 @@ import { EndEnrollmentModal, TransferModal } from '../components/EnrollmentActio
 import { useRole } from '../hooks/useRole.jsx'
 import ClassGradebook from '../components/ClassGradebook.jsx'
 import ClassTeachers from '../components/ClassTeachers.jsx'
+import ClassCoordinators from '../components/ClassCoordinators.jsx'
 import GradeSelect from '../components/GradeSelect.jsx'
 import StudentInviteModal from '../components/StudentInviteModal.jsx'
 import BulkInviteModal from '../components/BulkInviteModal.jsx'
@@ -440,6 +441,8 @@ export default function ClassDetailPage() {
           )}
 
           {tab === 'overview' && !isStudent && <ClassTeachers klass={klass} onChange={(next) => next && setData(next)} />}
+          {/* Quem coordena a turma (F1-01b): só a administração e a direção atribuem. */}
+          {tab === 'overview' && ['administrador', 'diretor'].includes(user?.role) && <ClassCoordinators klass={klass} />}
 
           {tab === 'students' && (
             <>

@@ -11,6 +11,7 @@ import (
 	"github.com/tonnarruda/didax/backend/internal/app/classes"
 	"github.com/tonnarruda/didax/backend/internal/domain/attendance"
 	"github.com/tonnarruda/didax/backend/internal/domain/classroom"
+	domainid "github.com/tonnarruda/didax/backend/internal/domain/identity"
 	"github.com/tonnarruda/didax/backend/internal/domain/lessonplan"
 )
 
@@ -266,25 +267,27 @@ func (s *Server) schoolCoordinators(w http.ResponseWriter, r *http.Request) {
 	}
 	items := make([]map[string]any, 0, len(list))
 	for _, c := range list {
-		items = append(items, map[string]any{"id": c.ID, "name": c.Name, "class_ids": c.ClassIDs})
+		items = append(items, map[string]any{"id": c.ID, "name": c.Name, "reach": string(c.Reach), "class_ids": c.ClassIDs})
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"items": items})
 }
 
-// setCoordinatorClasses define as turmas de um coordenador, em lote (F1-01b).
+// setCoordinatorClasses define as turmas de um coordenador, em lote (F1-01b),
+// e o que ele vê (reach: school | classes, D7). Sem reach, o alcance fica.
 func (s *Server) setCoordinatorClasses(w http.ResponseWriter, r *http.Request) {
 	if s.classes == nil {
 		s.writeError(w, r, lessonplan.Internal("módulo de turmas indisponível", nil))
 		return
 	}
 	var req struct {
+		Reach    string   `json:"reach"`
 		ClassIDs []string `json:"class_ids"`
 	}
 	if err := decodeJSON(r, &req); err != nil {
 		s.writeError(w, r, err)
 		return
 	}
-	if _, err := s.classes.SetCoordinatorClasses(r.Context(), actorFrom(r.Context()), r.PathValue("id"), req.ClassIDs); err != nil {
+	if _, err := s.classes.SetCoordinatorClasses(r.Context(), actorFrom(r.Context()), r.PathValue("id"), domainid.Reach(req.Reach), req.ClassIDs); err != nil {
 		s.writeError(w, r, err)
 		return
 	}

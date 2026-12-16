@@ -124,16 +124,21 @@ export default function ClassesListPage() {
         </div>
         {(canAssign || canPickLetramento || canCreate) && (
           <div className="pe-head__actions">
+            {/* Visível, não no menu: era onde ninguém achava (F1-01b). */}
+            {canAssign && (
+              <button type="button" className="pe-btn pe-btn--secondary" onClick={() => setAssigning(true)}>
+                Coordenação
+              </button>
+            )}
             {canCreate && (
               <button type="button" className="pe-btn pe-btn--primary" onClick={openCreate}>
                 <IconPlus /> Nova turma
               </button>
             )}
-            {(canAssign || canPickLetramento) && (
+            {(canPickLetramento || isAdmin) && (
               <Menu
                 label="Mais ações das turmas"
                 items={[
-                  ...(canAssign ? [{ label: 'Coordenação das turmas', onSelect: () => setAssigning(true) }] : []),
                   ...(canPickLetramento ? [{ label: 'Professores com Letramento', onSelect: () => setPickingLetramento(true) }] : []),
                   ...(isAdmin ? [{ label: 'Virada do ano', onSelect: () => navigate(href('/turmas/virada')) }] : []),
                 ]}

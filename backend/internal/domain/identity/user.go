@@ -54,6 +54,33 @@ type User struct {
 	CreatedAt    time.Time
 	// LastLoginAt é o último login ou renovação de sessão (BO-15).
 	LastLoginAt *time.Time
+	// Reach é o que o coordenador vê (D7 da SPEC-025): a escola inteira ou
+	// só as turmas que coordena. Só vale para o papel coordenador.
+	Reach Reach
+}
+
+// Reach é o alcance de visão do coordenador. É uma escolha explícita: ter ou
+// não turmas atribuídas não muda o que ele vê (D7 da SPEC-025).
+type Reach string
+
+const (
+	// ReachSchool vê a escola inteira. É o padrão (valor vazio incluído).
+	ReachSchool Reach = "school"
+	// ReachClasses vê só as turmas que coordena e os professores delas.
+	ReachClasses Reach = "classes"
+)
+
+// Effective trata o vazio (registro anterior ao campo) como escola inteira.
+func (r Reach) Effective() Reach {
+	if r == ReachClasses {
+		return ReachClasses
+	}
+	return ReachSchool
+}
+
+// Valid diz se o valor é um alcance conhecido.
+func (r Reach) Valid() bool {
+	return r == ReachSchool || r == ReachClasses
 }
 
 var usernamePattern = regexp.MustCompile(`^[a-z0-9][a-z0-9._-]{2,63}$`)

@@ -53,7 +53,7 @@
 |---|---|
 | **TU-01** | **Matriz** (`domain/access/access.go:125-130`), recurso `Class`:<br>• `professor` → `{View: Own, Manage: None, Enroll: None}`;<br>• `coordenador` → `{View: Tenant, Manage: Tenant, Enroll: Tenant}`, sempre limitado pelo `Scope` (D3);<br>• `administrador` → `Tenant` em tudo;<br>• `diretor` → `{View: Tenant, Manage: None, Enroll: Tenant}`. |
 | **TU-02** | **`Class.CanEdit`** deixa de considerar "único professor". Edita quem tem `Manage` e, para a coordenação, quem tem a turma no recorte. |
-| **TU-03** | **`POST /v1/classes`**:<br>• professor recebe 403;<br>• quem cria pode indicar o professor de cada disciplina (o `teacher_id` que a administração já usa);<br>• coordenador **com turmas atribuídas** entra em `Class.Coordinators` da turma criada; coordenador **sem turmas atribuídas** (vê a escola toda) não entra (D2). |
+| **TU-03** | **`POST /v1/classes`**:<br>• professor recebe 403;<br>• quem cria pode indicar o professor de cada disciplina (o `teacher_id` que a administração já usa);<br>• o coordenador que cria entra em `Class.Coordinators` da turma criada, sem mudar o que vê (D7, que substitui a D2). |
 | **TU-04** | **`PATCH /v1/classes/{id}`**, **`PUT /v1/classes/{id}/status`** e **`POST\|PUT\|DELETE /v1/classes/{id}/teachers`**: administração em qualquer turma; coordenação no recorte. `ended` e `active` pela coordenação e pela administração; `archived` só pela administração. |
 | **TU-05** | **`DELETE /v1/classes/{id}`**: só a administração, e só em turma sem nenhum dado ligado (matrícula, chamada, fechamento, nota, avaliação, material, plano, aula agendada, quiz, intervenção, observação, Letramento). Com dado ligado → 409 "Esta turma tem alunos ou registros. Arquive em vez de excluir." |
 | **TU-06** | **Permissões na resposta:** o `permissions` da turma passa a refletir TU-01 a TU-05; e `GET /v1/classes` devolve `can_create` no topo, para a tela decidir o botão **Nova turma**. |
@@ -168,7 +168,7 @@ Antes do deploy, o Ton limpa o banco de produção (SD-02).
 | ID | O que prova | Tipo |
 |---|---|---|
 | T-01 | Professor recebe 403 em criar, editar, encerrar, arquivar, excluir turma, matricular, encerrar matrícula, criar acesso; não recebe `can_create` | HTTP |
-| T-02 | Coordenação com recorte: cria (e entra como coordenadora), edita, vincula professor e matricula no recorte; fora dele, 404. Coordenação sem recorte: cria e **não** entra como coordenadora (D2) | HTTP |
+| T-02 | Coordenação com recorte: cria (e entra como coordenadora), edita, vincula professor e matricula no recorte; fora dele, 404. Coordenação que vê a escola: cria e entra como coordenadora, sem perder a escola (D7) | HTTP |
 | T-03 | Direção: cadastra, matricula, transfere e cria acesso; editar turma → 403 | HTTP |
 | T-04 | Excluir turma com chamada lançada → 409; turma vazia → 204; coordenação excluindo → 403 | HTTP |
 | T-05 | Aluno único: matricular em duas turmas de anos diferentes e transferir no ano não cria outro `Student` | domínio + HTTP |
@@ -192,11 +192,12 @@ Telas: QA no navegador (Playwright MCP) em 375, 768 e 1440 px, para professor, c
 | ID | Decisão | Por quê |
 |---|---|---|
 | D1 | A conta de acesso do aluno usa o mesmo ID do cadastro. | Os módulos guardam o ID do aluno; com a conta no mesmo ID, o aluno logado é reconhecido sem tabela de ligação. É o que a `main` já fazia (`resolveStudent`). |
-| D2 | Coordenador sem turmas atribuídas que cria uma turma **não** vira coordenador dela. | Pelo `CoordinatorScope` (`app/classes/service.go:155-179`), ter uma turma atribuída recorta a visão para só ela; a primeira turma criada tiraria dele a escola toda. |
+| D2 | ~~Coordenador sem turmas atribuídas que cria uma turma **não** vira coordenador dela.~~ **Substituída pela D7 (16/12/2026).** | Valia enquanto ter turma atribuída recortava a visão. Com a D7, quem cria passa a coordenar a turma sem perder a escola. |
 | D3 | Sem espelho nem etapas: `Class.Students` sai na mesma entrega. | Sem dados reais em produção, o espelho só adiaria o problema e deixaria duas fontes. |
 | D4 | Sem migração de dados (SD-02). | A produção só tem escolas de teste, e o Ton limpa o banco (15/12/2026). |
 | D5 | Excluir turma só sem dados, e só pela administração. Com dados, arquiva. | Hoje a exclusão apaga a turma com o que tiver, e com a escola gerenciando, o histórico é dela. |
 | D6 | A coordenação vê todos os alunos da escola, mas só altera quem tem matrícula no recorte dela ou não tem matrícula. | Sem ver todos, ela não matricula quem ainda não tem turma; sem o limite, ela mexeria em alunos de outra coordenação. |
+| D7 | O que o coordenador vê é um campo próprio do usuário, `reach`: `school` (a escola inteira, padrão e valor de registro antigo) ou `classes` (só as turmas que coordena e os professores delas). Coordenar uma turma (`Class.Coordinators`) não muda mais o alcance. `PUT /v1/school/coordinators/{id}/classes` aceita `reach`; sem ele, o alcance fica. `classes` sem nenhuma turma → 422. | Antes, "nenhuma turma = escola inteira" era deduzido em cinco lugares (recorte, sessão, avisos de intervenção, D2, tela) e "associar à turma" tirava a escola do coordenador sem ele pedir. Sem migração (D4): registro sem `reach` vale escola inteira. |
 
 ## 7. Perguntas respondidas (15/12/2026)
 

@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 
-import { groupByGrade, groupState, toggleGroup } from './coordinatorAssignments.js'
+import { blocksRemoval, groupByGrade, groupState, reachLabel, splitByClass, toggleGroup, withClass } from './coordinatorAssignments.js'
 
 const classes = [
   { id: 'b', name: '6º B', grade: '6º ano' },
@@ -25,4 +25,35 @@ test('marca e desmarca a série inteira', () => {
   assert.deepEqual([...sel], ['c'])
   assert.equal(groupState(new Set(['a']), sexto), 'some')
   assert.equal(groupState(new Set(), sexto), 'none')
+})
+
+test('separa quem já coordena a turma de quem pode ser adicionado', () => {
+  const coords = [
+    { id: 'u1', name: 'Célia', class_ids: ['a', 'b'] },
+    { id: 'u2', name: 'Rui', class_ids: [] },
+  ]
+  const { assigned, available } = splitByClass(coords, 'a')
+  assert.deepEqual(assigned.map((c) => c.id), ['u1'])
+  assert.deepEqual(available.map((c) => c.id), ['u2'])
+})
+
+test('põe e tira a turma sem mexer nas outras nem duplicar', () => {
+  const celia = { id: 'u1', class_ids: ['a', 'b'] }
+  assert.deepEqual(withClass(celia, 'c', true), ['a', 'b', 'c'])
+  assert.deepEqual(withClass(celia, 'a', true), ['b', 'a'])
+  assert.deepEqual(withClass(celia, 'a', false), ['b'])
+})
+
+test('só recusa tirar a última turma de quem vê só as turmas dele', () => {
+  assert.equal(blocksRemoval({ reach: 'classes', class_ids: ['a'] }, 'a'), true)
+  assert.equal(blocksRemoval({ reach: 'classes', class_ids: ['a', 'b'] }, 'a'), false)
+  // Quem vê a escola inteira pode ficar sem turma: não perde nada.
+  assert.equal(blocksRemoval({ reach: 'school', class_ids: ['a'] }, 'a'), false)
+})
+
+test('descreve o que o coordenador vê, a partir da turma', () => {
+  assert.equal(reachLabel({ reach: 'school', class_ids: ['a', 'b'] }), 'Vê a escola inteira')
+  assert.equal(reachLabel({ reach: 'classes', class_ids: ['a'] }), 'Vê só esta turma')
+  assert.equal(reachLabel({ reach: 'classes', class_ids: ['a', 'b'] }), 'Vê esta e mais 1 turma')
+  assert.equal(reachLabel({ reach: 'classes', class_ids: ['a', 'b', 'c'] }), 'Vê esta e mais 2 turmas')
 })
