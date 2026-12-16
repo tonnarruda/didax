@@ -220,9 +220,9 @@ func TestBackofficeCreditsJourney(t *testing.T) {
 	rec = doJSON(h.handler, http.MethodGet, "/v1/backoffice/credits", nil, nil, auth)
 	ov := decodeMap(t, rec)
 	a := ov["anthropic"].(map[string]any)
-	// Comprometido não gasto: 20 da franquia + 1000 do pacote = 1020 × US$ 0,02 = US$ 20,40.
+	// Comprometido não gasto: 20 da franquia + 1000 do pacote = 1020 × US$ 0,009 = US$ 9,18.
 	if a["purchased_micro_usd"] != 25e6 || a["spent_micro_usd"] != 600_000.0 || a["available_micro_usd"] != 24.4e6 ||
-		a["committed_unspent_micro_usd"] != 20.4e6 || a["below_committed"] != false {
+		a["committed_unspent_micro_usd"] != 9.18e6 || a["below_committed"] != false {
 		t.Fatalf("anthropic = %v", a)
 	}
 	above := ov["above_80"].([]any)
@@ -239,7 +239,7 @@ func TestBackofficeCreditsJourney(t *testing.T) {
 			row = it.(map[string]any)
 		}
 	}
-	if row == nil || row["credits"] != 78.0 || row["cost_micro_usd"] != 600_000.0 || row["micro_usd_per_credit"] != 7692.0 || row["flag"] != "folga" || row["weight"] != 6.0 {
+	if row == nil || row["credits"] != 78.0 || row["cost_micro_usd"] != 600_000.0 || row["micro_usd_per_credit"] != 7692.0 || row["flag"] != "" || row["weight"] != 6.0 {
 		t.Fatalf("calibração = %v", items)
 	}
 

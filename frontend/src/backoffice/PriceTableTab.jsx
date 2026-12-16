@@ -151,7 +151,7 @@ export default function PriceTableTab() {
                 <span>
                   <strong>{formatBRL(cost.perTeacher)}</strong> por professor/mês com {credits.toLocaleString('pt-BR')} {credits === 1 ? 'crédito' : 'créditos'} usados
                 </span>
-                <span className="bo-prop__costnote">Custo da IA para o Didax: US$ 0,02 por crédito × câmbio. Não aparece para a escola.</span>
+                <span className="bo-prop__costnote">Custo da IA para o Didax: US$ 0,009 por crédito × câmbio. Não aparece para a escola.</span>
               </>
             ) : (
               <span className="bo-prop__costnote">Informe o câmbio para ver o custo por crédito.</span>

@@ -238,7 +238,7 @@ type AnthropicBalance struct {
 	PurchasedMicroUSD     int64                  // soma dos aportes (conferências não entram)
 	SpentMicroUSD         int64                  // gasto medido desde a base do saldo
 	AvailableMicroUSD     int64
-	CommittedUnspentMicro int64 // (franquias restantes + pacotes válidos) × US$ 0,02
+	CommittedUnspentMicro int64 // (franquias restantes + pacotes válidos) × US$ 0,009
 	BelowCommitted        bool
 	SpentSince            string // dia (AAAA-MM-DD) do primeiro aporte; vazio sem aporte
 	// Última conferência com o Console; nil sem conferência.
@@ -350,8 +350,8 @@ type CalibrationRow struct {
 	// custo por crédito e da sugestão de peso, e aparece à parte.
 	ErrorCostMicroUSD int64
 	MicroUSDPerCred   int64 // custo efetivo de 1 crédito, sem as falhas; 0 sem crédito cobrado
-	// Flag: "prejuizo" (crédito custa mais que US$ 0,02), "folga" (menos que
-	// US$ 0,01), "sem_cobranca" (custo sem crédito) ou vazio.
+	// Flag: "prejuizo" (crédito custa mais que US$ 0,009), "folga" (menos que a metade,
+	// US$ 0,0045), "sem_cobranca" (custo sem crédito) ou vazio.
 	Flag    string
 	Weight  int // peso atual da tabela
 	Version string
@@ -375,7 +375,7 @@ type FeatureCalibration struct {
 	// depende do peso de hoje, então mudar o peso não mexe na sugestão.
 	Uses float64
 	// Suggested é o menor peso inteiro com que o crédito não passa da
-	// referência: ⌈custo sem falhas ÷ usos ÷ US$ 0,02⌉, de 1 a MaxWeight.
+	// referência: ⌈custo sem falhas ÷ usos ÷ US$ 0,009⌉, de 1 a MaxWeight.
 	Suggested int
 	// Basis diz de onde veio a sugestão: "custo_por_uso", "custo_por_chamada"
 	// (houve custo sem crédito cobrado) ou "sem_uso" (fica o peso atual).

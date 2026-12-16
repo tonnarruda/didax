@@ -52,8 +52,8 @@ const (
 	DefaultMonths   = 12
 	DefaultValidity = 5 // dias até a validade de uma proposta nova (SPEC-026 PR-01)
 	// DefaultCreditsPerTeacher é a franquia sugerida por professor por mês
-	// (SPEC-024 PA-01: 200, a medir no piloto).
-	DefaultCreditsPerTeacher = 200
+	// (prd/cobranca-ia-v2.md: 300, a medir no piloto).
+	DefaultCreditsPerTeacher = 300
 	// DefaultBRLPerUSDCents é o câmbio de referência: R$ 6,00.
 	DefaultBRLPerUSDCents = 600
 	// AIShareLimitPct: o custo máximo de IA não deve passar de 15% do valor
@@ -260,7 +260,7 @@ func (t Terms) Compute() Totals {
 		out.TotalCents = out.MonthlyCents * int64(t.Months)
 	}
 	out.MonthlyCredits = t.Teachers * t.CreditsPerTeacher
-	// créditos × US$ 0,02 × câmbio: micro-dólares × centavos/US$ ÷ 1e6.
+	// créditos × US$ 0,009 × câmbio: micro-dólares × centavos/US$ ÷ 1e6.
 	out.AICostCents = (int64(out.MonthlyCredits)*credits.MicroUSDPerCredit*t.BRLPerUSDCents + 500_000) / 1_000_000
 	if out.MonthlyCents > 0 {
 		out.AISharePct = int((out.AICostCents*100 + out.MonthlyCents/2) / out.MonthlyCents)

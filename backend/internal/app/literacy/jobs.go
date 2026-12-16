@@ -24,6 +24,25 @@ func featureOf(k lit.JobKind) usage.Feature {
 	return usage.FeatureLiteracyEvaluate
 }
 
+// jobFeature é a funcionalidade cobrada pela tarefa: a gravada ao enfileirar
+// ou, em tarefa antiga, a da espécie.
+func jobFeature(j *lit.Job) usage.Feature {
+	if j.Feature != "" {
+		return usage.Feature(j.Feature)
+	}
+	return featureOf(j.Kind)
+}
+
+// evaluateFeature separa a correção ENEM (Haiku, peso 4) da de produção
+// textual (Sonnet, peso 8) pela rubrica fixada na atividade (calibração de
+// dez/2026). Sem achar a rubrica, cobra como produção textual.
+func (s *Service) evaluateFeature(ctx context.Context, a *lit.Activity) usage.Feature {
+	if r, err := s.rubrics.FindRubricVersion(ctx, a.TenantID, a.RubricID, a.RubricVersion); err == nil && r.IsENEM() {
+		return usage.FeatureLiteracyEnem
+	}
+	return usage.FeatureLiteracyEvaluate
+}
+
 func noCredits(err error) bool {
 	c := lessonplan.CodeOf(err)
 	return c == lessonplan.CodeAIQuotaExhausted || c == lessonplan.CodeAICreditsInsufficient
@@ -36,6 +55,10 @@ func (s *Service) enqueue(ctx context.Context, a *lit.Activity, sub *lit.Submiss
 	now := s.clock.Now()
 	j := lit.NewJob(s.ids.NewID("ljb"), sub.TenantID, kind, sub.ID, ref, lit.JobKey(kind, ref), s.ids.NewID("trc"), now)
 	j.ChargedTo, j.CreditKey = a.AuthorID, "lit:"+string(kind)+":"+ref
+	j.Feature = string(featureOf(kind))
+	if kind == lit.JobEvaluate {
+		j.Feature = string(s.evaluateFeature(ctx, a))
+	}
 	existing, created, err := s.jobs.EnqueueLiteracyJob(ctx, j)
 	if err != nil {
 		return err
@@ -45,7 +68,7 @@ func (s *Service) enqueue(ctx context.Context, a *lit.Activity, sub *lit.Submiss
 		return nil
 	}
 	if s.credits != nil && kind != lit.JobRecognize { // fala não é IA da Anthropic: sem crédito
-		if err := s.credits.Charge(ctx, j.TenantID, j.ChargedTo, featureOf(kind), j.CreditKey); err != nil {
+		if err := s.credits.Charge(ctx, j.TenantID, j.ChargedTo, jobFeature(j), j.CreditKey); err != nil {
 			if !noCredits(err) {
 				return err
 			}
@@ -117,7 +140,7 @@ func (s *Service) ProcessNext(ctx context.Context) (worked bool, err error) {
 	}()
 	// Tarefa que esperava crédito: tenta cobrar de novo antes de gastar IA.
 	if !j.Charged && s.credits != nil && j.Kind != lit.JobRecognize {
-		if err := s.credits.Charge(ctx, j.TenantID, j.ChargedTo, featureOf(j.Kind), j.CreditKey); err != nil {
+		if err := s.credits.Charge(ctx, j.TenantID, j.ChargedTo, jobFeature(j), j.CreditKey); err != nil {
 			if noCredits(err) {
 				j.WaitCredits(now)
 				return true, s.jobs.UpdateLiteracyJob(ctx, j)
@@ -159,7 +182,7 @@ func (s *Service) failJob(ctx context.Context, j *lit.Job, reason string) error 
 		return nil
 	}
 	if j.Charged && s.credits != nil {
-		_ = s.credits.Refund(ctx, j.TenantID, j.ChargedTo, featureOf(j.Kind), j.CreditKey)
+		_ = s.credits.Refund(ctx, j.TenantID, j.ChargedTo, jobFeature(j), j.CreditKey)
 		j.Charged = false
 		_ = s.jobs.UpdateLiteracyJob(ctx, j)
 	}
@@ -256,7 +279,11 @@ func (s *Service) runEvaluate(ctx context.Context, j *lit.Job) error {
 	sub.MarkStatus(lit.SubmissionEvaluating, "", s.clock.Now())
 	_ = s.subs.UpdateWritingSubmission(ctx, sub)
 
-	aictx := usage.WithOrigin(ctx, usage.Origin{TenantID: j.TenantID, UserID: j.ChargedTo, Feature: usage.FeatureLiteracyEvaluate})
+	feature := usage.FeatureLiteracyEvaluate
+	if r.IsENEM() {
+		feature = usage.FeatureLiteracyEnem
+	}
+	aictx := usage.WithOrigin(ctx, usage.Origin{TenantID: j.TenantID, UserID: j.ChargedTo, Feature: feature})
 	out, err := s.ai.EvaluateWriting(aictx, evaluationInput(a, r, v.Content))
 	if err != nil {
 		return err
@@ -351,7 +378,7 @@ func (s *Service) RetrySubmission(ctx context.Context, actor lessonplan.Actor, i
 	now := s.clock.Now()
 	j.Retry(now)
 	if !j.Charged && s.credits != nil {
-		if err := s.credits.Charge(ctx, j.TenantID, a.AuthorID, featureOf(j.Kind), j.CreditKey+":retry"); err == nil {
+		if err := s.credits.Charge(ctx, j.TenantID, a.AuthorID, jobFeature(j), j.CreditKey+":retry"); err == nil {
 			j.Charged, j.CreditKey = true, j.CreditKey+":retry"
 		} else if !noCredits(err) {
 			return nil, err

@@ -38,7 +38,7 @@ export function correctionRows(waiting = [], pending = [], activityId = '', scop
   }
   for (const w of waiting) {
     if (!keep(w.activity_id) || !WAIT_KIND[w.action] || !inScope(Boolean(w.enem))) continue
-    rows.push({ kind: WAIT_KIND[w.action], submission: w.submission, activityId: w.activity_id, activityTitle: w.activity_title, grade: w.grade })
+    rows.push({ kind: WAIT_KIND[w.action], submission: w.submission, activityId: w.activity_id, activityTitle: w.activity_title, grade: w.grade, enem: Boolean(w.enem) })
   }
   const when = (r) => new Date(r.submission?.submitted_at || 0).getTime()
   return rows.sort((a, b) => ROW_KINDS[a.kind].order - ROW_KINDS[b.kind].order || when(a) - when(b))
@@ -99,7 +99,7 @@ export function correctionOptions(kind) {
  * Letramento, mais a leitura das fotos quando a redação veio por foto e ainda
  * não foi lida. Sem dados de crédito, não bloqueia: o servidor decide.
  */
-export function canAffordAI(credits, { needsReading = false } = {}) {
+export function canAffordAI(credits, { needsReading = false, enem = false } = {}) {
   if (!credits) return true
   // Só o modo "ativo" bloqueia por saldo, como creditShortfall. Em "sombra"
   // o saldo zerado mandava toda correção do Letramento para a manual, enquanto
@@ -107,7 +107,9 @@ export function canAffordAI(credits, { needsReading = false } = {}) {
   if (credits.mode && credits.mode !== 'ativo') return true
   if (credits.blocked || credits.teacher_blocked) return false
   const per = credits.credits_per_action ?? {}
-  const cost = (per.letramento_correcao ?? 1) + (needsReading ? per.letramento_transcricao ?? 1 : 0)
+  // ENEM e produção textual têm pesos separados (calibração de dez/2026).
+  const evaluate = enem ? per.letramento_enem ?? per.letramento_correcao : per.letramento_correcao
+  const cost = (evaluate ?? 1) + (needsReading ? per.letramento_transcricao ?? 1 : 0)
   if (credits.available != null && credits.available < cost) return false
   if (credits.my_remaining != null && credits.my_remaining < cost) return false
   return true

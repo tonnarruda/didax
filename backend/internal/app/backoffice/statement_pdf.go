@@ -51,6 +51,7 @@ var (
 		usage.FeatureChat: "Chat do Tuco", usage.FeatureQuiz: "Gerar quiz", usage.FeatureQuizEdit: "Editar quiz com IA",
 		usage.FeatureLiteracyPrompt: "Letramento: gerar proposta", usage.FeatureLiteracyTranscribe: "Letramento: transcrever manuscrito",
 		usage.FeatureLiteracyEvaluate: "Letramento: corrigir produção",
+		usage.FeatureLiteracyEnem:     "Letramento: corrigir redação ENEM",
 		usage.FeatureUnknown:          "Origem desconhecida",
 	}
 	// A observação do operador não entra: pode ser anotação interna do Didax.

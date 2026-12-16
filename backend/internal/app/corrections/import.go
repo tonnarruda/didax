@@ -199,19 +199,19 @@ func (s *Service) importOneScan(
 	// Discursivas: a foto só lê. A pontuação vem da correção por texto, a mesma
 	// da correção online: na mesma chamada da leitura, a IA deu notas diferentes
 	// para respostas idênticas (6,3 e 5,0); por texto, 4 de 4 iguais (QA
-	// IA-PROFESSOR A-30). Se a correção por texto falhar, valem os pontos da
-	// leitura.
+	// IA-PROFESSOR A-30). Se a correção por texto falhar, a folha falha.
 	open, comments := graded.OpenPoints, map[int]string(nil)
 	scanFeedback := strings.TrimSpace(graded.Feedback)
 	if sent := openItemsToGrade(asm.Items, graded.Answers); len(sent) > 0 {
 		res, err := s.ai.GradeOpenAnswers(ctx, ports.OpenGradeInput{Title: asm.Title, Subject: asm.Subject, Grade: asm.Grade, Items: sent})
-		if err == nil {
-			open = openPointsFor(asm.Items, sent, res.OpenPoints)
-			comments = commentsFor(sent, res.Comments)
-			// O comentário da leitura sobre as discursivas descrevia a pontuação
-			// antiga; fica só o que é da leitura (itens ilegíveis ou ambíguos).
-			scanFeedback = readingNotes(scanFeedback)
+		if err != nil {
+			// A leitura não pontua mais (calibração de dez/2026): sem a correção
+			// por texto, a folha falha e o peso dela volta.
+			return nil, fmt.Errorf("falha na correção das discursivas: %w", err)
 		}
+		open = openPointsFor(asm.Items, sent, res.OpenPoints)
+		comments = commentsFor(sent, res.Comments)
+		scanFeedback = readingNotes(scanFeedback)
 	}
 	itemScores := correction.ScoreItems(keys, graded.Answers, open, comments, nil)
 	// Com discursiva, a nota da IA é sugestão: a submissão fica pendente até o

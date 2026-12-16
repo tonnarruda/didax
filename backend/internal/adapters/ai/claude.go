@@ -353,9 +353,13 @@ func (c *Claude) streamTurn(ctx context.Context, t turn) (msg anthropic.Message,
 	}()
 
 	stream := c.client.Messages.NewStreaming(ctx, anthropic.MessageNewParams{
-		Model:        t.model,
-		MaxTokens:    t.maxTokens,
-		System:       []anthropic.TextBlockParam{{Text: t.system}},
+		Model:     t.model,
+		MaxTokens: t.maxTokens,
+		// Cache de prompt (calibração de dez/2026): ferramentas e sistema são
+		// iguais para todo professor; a partir da 2ª chamada da mesma tarefa
+		// em 5 minutos, esse prefixo é cobrado a 10%. Abaixo do tamanho mínimo
+		// de cache do modelo, a API ignora a marca sem erro.
+		System:       []anthropic.TextBlockParam{{Text: t.system, CacheControl: anthropic.NewCacheControlEphemeralParam()}},
 		Messages:     t.messages,
 		Tools:        t.tools,
 		ToolChoice:   t.choice,
@@ -1376,14 +1380,25 @@ func (c *Claude) GradeFromScan(ctx context.Context, in ports.ScanGradeInput) (po
 	if len(in.Data) == 0 {
 		return ports.ScanGradeResult{}, lessonplan.Invalid("arquivo de scan vazio", lessonplan.FieldError{Field: "file", Reason: "required"})
 	}
+	// A leitura só lê (calibração de dez/2026): sem gabarito nem pesos no
+	// briefing, para não induzir a leitura e não pagar por tokens que ela não
+	// usa. As discursivas são corrigidas por texto (GradeOpenAnswers).
+	type readItem struct {
+		Prompt  string
+		Type    string
+		Choices []string `json:",omitempty"`
+	}
+	items := make([]readItem, 0, len(in.Items))
+	for _, it := range in.Items {
+		items = append(items, readItem{Prompt: it.Prompt, Type: it.Type, Choices: it.Choices})
+	}
 	briefing, err := json.Marshal(struct {
-		StudentName string                `json:"student_name"`
-		Title       string                `json:"title"`
-		Subject     string                `json:"subject"`
-		Grade       string                `json:"grade"`
-		Items       []ports.ScanGradeItem `json:"items"`
-		Filename    string                `json:"filename"`
-	}{in.StudentName, in.Title, in.Subject, in.Grade, in.Items, in.Filename})
+		StudentName string     `json:"student_name"`
+		Title       string     `json:"title"`
+		Subject     string     `json:"subject"`
+		Grade       string     `json:"grade"`
+		Items       []readItem `json:"items"`
+	}{in.StudentName, in.Title, in.Subject, in.Grade, items})
 	if err != nil {
 		return ports.ScanGradeResult{}, lessonplan.AIInvalidOutput("briefing de scan inválido", err)
 	}
@@ -1546,24 +1561,9 @@ func scanGradeInputSchema() anthropic.ToolInputSchemaParam {
 					"additionalProperties": false,
 				},
 			},
-			"open_points": map[string]any{
-				"type":        "array",
-				"description": "Um registro por questão discursiva (Type open), com os pontos obtidos entre 0 e Points. Não inclua questões objetivas.",
-				"items": map[string]any{
-					"type": "object",
-					"properties": map[string]any{
-						"item_index": map[string]any{"type": "integer"},
-						"pede":       map[string]any{"type": "array", "items": map[string]any{"type": "string"}, "description": "O que o ENUNCIADO pede, de 1 a 3 itens, tirados do enunciado (não do gabarito)"},
-						"analise":    map[string]any{"type": "string", "description": "Se a resposta atende a cada item de pede, antes de pontuar"},
-						"points":     map[string]any{"type": "number"},
-					},
-					"required":             []string{"item_index", "pede", "analise", "points"},
-					"additionalProperties": false,
-				},
-			},
-			"feedback": map[string]any{"type": "string"},
+			"feedback": map[string]any{"type": "string", "description": "Só os itens ilegíveis ou ambíguos, como \"questão N\"; vazio se não houver"},
 		},
-		Required:    []string{"answers", "open_points", "feedback"},
+		Required:    []string{"answers", "feedback"},
 		ExtraFields: map[string]any{"additionalProperties": false},
 	}
 }

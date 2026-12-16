@@ -58,6 +58,10 @@ type Job struct {
 	ChargedTo string
 	CreditKey string
 	Charged   bool
+	// Feature é a funcionalidade cobrada, gravada ao enfileirar: correção ENEM
+	// e de produção textual têm pesos diferentes. Vazio em tarefa antiga: vale
+	// a da espécie da tarefa.
+	Feature   string
 	CreatedAt time.Time
 	UpdatedAt time.Time
 }

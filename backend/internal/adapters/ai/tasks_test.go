@@ -204,3 +204,29 @@ func TestQuestionsToolGoesWithoutStrictPlanKeepsIt(t *testing.T) {
 		t.Fatal("o plano perdeu o strict")
 	}
 }
+
+// Calibração de dez/2026: o prompt de sistema vai com cache_control, para o
+// prefixo repetido (ferramentas e sistema) ser cobrado a 10% nas chamadas
+// seguintes.
+func TestCallMarksSystemPromptForCache(t *testing.T) {
+	t.Parallel()
+	var body struct {
+		System []struct {
+			CacheControl struct {
+				Type string `json:"type"`
+			} `json:"cache_control"`
+		} `json:"system"`
+	}
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		_ = json.NewDecoder(r.Body).Decode(&body)
+		streamToolUse(w, "emitir_feedback", `{"feedback":"ok"}`, "tool_use")
+	}))
+	defer srv.Close()
+	task := taskPrompt{name: "x", system: "s", model: "claude-haiku-5-5", effort: "low", maxTokens: 1024}
+	if _, err := testClaude(t, srv.URL, 0).callTool(context.Background(), task, "u", "emitir_feedback", "d", feedbackInputSchema()); err != nil {
+		t.Fatal(err)
+	}
+	if len(body.System) != 1 || body.System[0].CacheControl.Type != "ephemeral" {
+		t.Fatalf("system = %+v, quer cache_control ephemeral", body.System)
+	}
+}

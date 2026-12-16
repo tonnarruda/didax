@@ -45,13 +45,33 @@ func TestGradeFromScanRejectsNegativeOpenPoints(t *testing.T) {
 	}
 }
 
-func TestScanSchemaAsksOpenPointsNotScore(t *testing.T) {
+// Calibração de dez/2026: a leitura só lê. Sem pontos nem nota no esquema; as
+// discursivas são corrigidas por texto.
+func TestScanSchemaOnlyReads(t *testing.T) {
 	s := scanGradeInputSchema()
 	req := strings.Join(s.Required, ",")
-	if req != "answers,open_points,feedback" {
+	if req != "answers,feedback" {
 		t.Fatalf("required = %s", req)
+	}
+	if _, ok := s.Properties.(map[string]any)["open_points"]; ok {
+		t.Fatal("esquema da leitura ainda pede pontos")
 	}
 	if _, ok := s.Properties.(map[string]any)["score"]; ok {
 		t.Fatal("esquema ainda pede score à IA")
+	}
+}
+
+// O briefing da leitura não leva gabarito nem pesos: não induz a leitura e não
+// paga tokens que ela não usa.
+func TestGradeFromScanBriefingHasNoAnswerKey(t *testing.T) {
+	srv, reqs := scriptedServer(t, func(w http.ResponseWriter) {
+		streamToolUse(w, "emitir_correcao_scan", `{"answers":[],"feedback":""}`, "tool_use")
+	})
+	if _, err := testClaude(t, srv.URL, 0).GradeFromScan(context.Background(), scanInput()); err != nil {
+		t.Fatal(err)
+	}
+	body := string((*reqs)[0].Messages[0].Content[0])
+	if strings.Contains(body, `\"Answer\"`) || strings.Contains(body, `\"Points\"`) || !strings.Contains(body, `\"Choices\"`) {
+		t.Fatalf("briefing da leitura = %s", body)
 	}
 }

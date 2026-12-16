@@ -1,7 +1,10 @@
 package literacy
 
 import (
+	"strings"
+
 	"context"
+	"github.com/tonnarruda/didax/backend/internal/domain/usage"
 	"testing"
 	"time"
 
@@ -161,5 +164,47 @@ func TestEnemProgress(t *testing.T) {
 	}
 	if _, err := f.s.StudentEnemProgress(ctx, prof2, "al4"); lessonplan.CodeOf(err) != lessonplan.CodeNotFound {
 		t.Fatalf("professor que não dá aula para o aluno vê = %v", err)
+	}
+}
+
+// Calibração de dez/2026: a correção ENEM (Haiku) é cobrada como
+// letramento_enem e a de produção textual (Sonnet) como letramento_correcao.
+func TestEvaluateChargesEnemSeparately(t *testing.T) {
+	ctx := context.Background()
+	evaluated := func(f *flow) []usage.Feature {
+		var out []usage.Feature
+		for key, feat := range f.credits.Features {
+			if strings.HasPrefix(key, "lit:"+string(lit.JobEvaluate)+":") {
+				out = append(out, feat)
+			}
+		}
+		return out
+	}
+
+	f := newFlow(t)
+	a := enemActivity(t, f, 0)
+	sub, _ := f.s.OpenSubmission(ctx, student("al4"), a.ID)
+	if _, err := f.s.SaveDraft(ctx, student("al4"), sub.ID, texto, sub.DraftVersion); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.s.Submit(ctx, student("al4"), sub.ID); err != nil {
+		t.Fatal(err)
+	}
+	f.drain(t)
+	if got := evaluated(f); len(got) != 1 || got[0] != usage.FeatureLiteracyEnem {
+		t.Fatalf("ENEM cobrou %v, quer letramento_enem", got)
+	}
+
+	g := newFlow(t)
+	sub2, _ := g.s.OpenSubmission(ctx, student("al1"), g.act.ID)
+	if _, err := g.s.SaveDraft(ctx, student("al1"), sub2.ID, texto, sub2.DraftVersion); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := g.s.Submit(ctx, student("al1"), sub2.ID); err != nil {
+		t.Fatal(err)
+	}
+	g.drain(t)
+	if got := evaluated(g); len(got) != 1 || got[0] != usage.FeatureLiteracyEvaluate {
+		t.Fatalf("produção textual cobrou %v, quer letramento_correcao", got)
 	}
 }

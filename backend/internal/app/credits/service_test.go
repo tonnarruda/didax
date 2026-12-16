@@ -292,73 +292,42 @@ func TestRefundReturnsToSourceOnce(t *testing.T) {
 	}
 }
 
-// CR-06, CR-07: correção de 10 arquivos com 3 falhas = 14 créditos líquidos.
-func TestScanGradeChargesPerBlock(t *testing.T) {
+// v9 (prd/calibracao-creditos-ia.md): correção por foto custa 3 créditos por
+// folha, sem bloco; folha que falha devolve o peso dela.
+func TestScanGradeChargesPerSheet(t *testing.T) {
 	h := newHarness(t, 1, 100, school.CreditsActive)
 	ctx := context.Background()
-	scan := func(key string, files int) appcredits.Reservation {
-		t.Helper()
-		res, err := h.svc.Reserve(ctx, appcredits.ReserveInput{
-			TenantID: tenant, UserID: "usr_p1", Feature: usage.FeatureScanGrade, Units: files, Key: key,
-		})
-		if err != nil {
-			t.Fatal(err)
-		}
-		return res
+	res, err := h.svc.Reserve(ctx, appcredits.ReserveInput{
+		TenantID: tenant, UserID: "usr_p1", Feature: usage.FeatureScanGrade, Units: 10, Key: "scan1",
+	})
+	if err != nil || res.Credits != 30 || res.BlockSize != 0 || res.UnitWeight != 3 {
+		t.Fatalf("reserva = %+v %v", res, err)
 	}
-	// 10 folhas = 3 blocos de 4 = 3 créditos (peso 1 por bloco).
-	res := scan("scan1", 10)
-	if res.Credits != 3 || res.BlockUses != 10 || res.BlockSize != 4 {
-		t.Fatalf("reserva = %+v", res)
-	}
-	// 3 folhas falham: o contador volta a 7 e o terceiro bloco deixa de existir.
-	back, err := h.svc.ReleaseBlockUses(ctx, res, 3)
-	if err != nil || back != 1 {
-		t.Fatalf("devolução = %d %v", back, err)
-	}
-	if err := h.svc.Refund(ctx, res, back, "falhas"); err != nil {
+	// 3 folhas falham: devolve 9.
+	if err := h.svc.Refund(ctx, res, 9, "falhas"); err != nil {
 		t.Fatal(err)
 	}
-	if b := h.balance(t); b.Used != 2 {
-		t.Fatalf("usado = %d", b.Used)
-	}
-	// A 8ª folha do mês cabe no segundo bloco, já pago: não cobra nem grava extrato.
-	if free := scan("scan2", 1); free.Credits != 0 || free.BlockUses != 1 {
-		t.Fatalf("folha no bloco aberto = %+v", free)
-	}
-	// A 9ª abre o terceiro bloco.
-	if next := scan("scan3", 1); next.Credits != 1 {
-		t.Fatalf("folha que abre bloco = %+v", next)
-	}
-	if b := h.balance(t); b.Used != 3 {
-		t.Fatalf("usado no fim = %d", b.Used)
-	}
-	entries, _ := h.svc.Entries(ctx, tenant, 10)
-	if len(entries) != 3 { // scan1, a devolução e scan3
-		t.Fatalf("extrato = %+v", entries)
+	if b := h.balance(t); b.Used != 21 {
+		t.Fatalf("usado = %d, quer 21", b.Used)
 	}
 }
 
-// Ação por bloco recusada (sem saldo) não conta para o bloco.
-func TestBlockUseNotCountedWhenRefused(t *testing.T) {
+// v9: discursivas custam 2 créditos por entrega, sem bloco; sem saldo, recusa.
+func TestOpenGradeChargesPerDelivery(t *testing.T) {
 	h := newHarness(t, 1, 0, school.CreditsActive)
 	ctx := context.Background()
 	if _, err := h.svc.Reserve(ctx, appcredits.ReserveInput{TenantID: tenant, UserID: "usr_p1", Feature: usage.FeatureOpenGrade, Key: "a1"}); lessonplan.CodeOf(err) != lessonplan.CodeAIQuotaExhausted {
 		t.Fatalf("sem saldo = %v", err)
 	}
 	h.grant(t, 10)
-	res, err := h.svc.Reserve(ctx, appcredits.ReserveInput{TenantID: tenant, UserID: "usr_p1", Feature: usage.FeatureOpenGrade, Key: "a2"})
-	if err != nil || res.Credits != 1 {
-		t.Fatalf("primeira entrega depois do pacote abre o bloco = %+v %v", res, err)
-	}
-	for i := 0; i < 4; i++ { // as 4 seguintes cabem no bloco de 5
+	for i := 0; i < 5; i++ {
 		r, err := h.svc.Reserve(ctx, appcredits.ReserveInput{TenantID: tenant, UserID: "usr_p1", Feature: usage.FeatureOpenGrade, Key: fmt.Sprintf("b%d", i)})
-		if err != nil || r.Credits != 0 {
-			t.Fatalf("entrega %d = %+v %v", i+2, r, err)
+		if err != nil || r.Credits != 2 {
+			t.Fatalf("entrega %d = %+v %v", i+1, r, err)
 		}
 	}
-	if r, _ := h.svc.Reserve(ctx, appcredits.ReserveInput{TenantID: tenant, UserID: "usr_p1", Feature: usage.FeatureOpenGrade, Key: "c"}); r.Credits != 1 {
-		t.Fatalf("sexta entrega abre outro bloco = %+v", r)
+	if _, err := h.svc.Reserve(ctx, appcredits.ReserveInput{TenantID: tenant, UserID: "usr_p1", Feature: usage.FeatureOpenGrade, Key: "c"}); err == nil {
+		t.Fatal("sexta entrega passou do pacote de 10")
 	}
 }
 

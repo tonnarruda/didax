@@ -21,14 +21,16 @@ func TestEveryFeatureHasWeight(t *testing.T) {
 	}
 }
 
-// Revisão de dez/2026 (prd/revisao-precos-ia.md): pesos da tabela proposta.
+// Revisão de dez/2026 (prd/revisao-precos-ia.md) e calibração da v9
+// (prd/calibracao-creditos-ia.md): correção por foto 3 por folha, discursivas
+// 2 por entrega.
 func TestWeightsMatchProposal(t *testing.T) {
 	want := map[usage.Feature]int{
 		usage.FeaturePlanClarify: 1, usage.FeaturePlanGenerate: 6, usage.FeaturePlanTransform: 1,
 		usage.FeaturePlanAnnual: 7, usage.FeaturePlanSequence: 5,
 		usage.FeatureQuestions: 4, usage.FeatureAssessment: 4, usage.FeatureRecovery: 4,
 		usage.FeatureMaterial: 1, usage.FeatureQuiz: 2, usage.FeatureQuizEdit: 2,
-		usage.FeatureScanGrade: 1, usage.FeatureOpenGrade: 1, usage.FeatureFeedback: 1, usage.FeatureChat: 1,
+		usage.FeatureScanGrade: 3, usage.FeatureOpenGrade: 2, usage.FeatureFeedback: 1, usage.FeatureChat: 1,
 	}
 	if len(want) != len(usage.Features()) {
 		t.Fatalf("a tabela da revisão cobre %d funcionalidades, o produto tem %d", len(want), len(usage.Features()))
@@ -49,9 +51,10 @@ func TestQuestionBatches(t *testing.T) {
 	}
 }
 
-// Correções: 1 bloco a cada 4 folhas (foto) ou 5 entregas (discursivas).
+// v9: correções sem bloco (por folha e por entrega). A conta de blocos segue
+// valendo para quem a usar.
 func TestBlocks(t *testing.T) {
-	if credits.BlockSize(usage.FeatureScanGrade) != 4 || credits.BlockSize(usage.FeatureOpenGrade) != 5 || credits.BlockSize(usage.FeatureChat) != 1 {
+	if credits.BlockSize(usage.FeatureScanGrade) != 1 || credits.BlockSize(usage.FeatureOpenGrade) != 1 || len(credits.BlockSizes()) != 0 {
 		t.Fatalf("tamanhos de bloco = %v", credits.BlockSizes())
 	}
 	cases := []struct{ before, after, size, want int }{
@@ -168,5 +171,18 @@ func TestCodeWeightAt(t *testing.T) {
 		if got, _ := credits.CodeWeightAt(c.at, c.f); got != c.want {
 			t.Errorf("CodeWeightAt(%s, %s) = %d, quer %d", c.at.Format(time.RFC3339), c.f, got, c.want)
 		}
+	}
+}
+
+// Letramento: produção textual (Sonnet) e ENEM (Haiku) com pesos separados.
+func TestLiteracyWeights(t *testing.T) {
+	for f, w := range map[usage.Feature]int{usage.FeatureLiteracyEvaluate: 8, usage.FeatureLiteracyEnem: 4, usage.FeatureLiteracyTranscribe: 1, usage.FeatureLiteracyPrompt: 3} {
+		if got, _ := credits.Weight(f); got != w {
+			t.Errorf("Weight(%s) = %d, quer %d", f, got, w)
+		}
+	}
+	// A v8 continua contando as cobranças antigas com o peso da época.
+	if w, ok := credits.CodeWeight("2026-12-v8", usage.FeatureScanGrade); !ok || w != 1 {
+		t.Fatalf("v8 correcao_scan = %d %v, quer 1", w, ok)
 	}
 }

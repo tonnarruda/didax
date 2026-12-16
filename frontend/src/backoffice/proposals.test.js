@@ -40,8 +40,9 @@ test('computeTotals: por professor com Letramento e desconto, igual ao servidor'
   assert.equal(t.discount_cents, 30000)
   assert.equal(t.total_cents, 3240000)
   assert.equal(t.monthly_credits, 3000)
-  assert.equal(t.ai_cost_cents, 36000)
-  assert.equal(t.ai_share_pct, 13)
+  // 3.000 créditos × US$ 0,009 × R$ 6 = R$ 162 sobre R$ 2.700 = 6%.
+  assert.equal(t.ai_cost_cents, 16200)
+  assert.equal(t.ai_share_pct, 6)
 })
 
 test('computeTotals: valor fechado ignora preço por professor e desconto', () => {
@@ -99,8 +100,8 @@ test('shownStatus e filterProposals: vencida e busca por número', () => {
 test('aiShare e tableAIShare: alerta acima de 15%', () => {
   assert.equal(aiShare({ monthly_credits: 3000, monthly_cents: 200000, ai_cost_cents: 36000, ai_share_pct: 18 }).over, true)
   assert.equal(aiShare({ monthly_credits: 0 }).text, 'Sem franquia de IA.')
-  // 100 créditos × US$ 0,02 × R$ 6 = R$ 12 sobre R$ 80 = 15%.
-  assert.equal(tableAIShare(8000, 100, 600), 15)
+  // 300 créditos × US$ 0,009 × R$ 6 = R$ 16,20 sobre R$ 108 = 15%.
+  assert.equal(tableAIShare(10800, 300, 600), 15)
   assert.equal(tableAIShare(0, 100, 600), null)
 })
 
@@ -156,12 +157,12 @@ test('validateDraft: professores com Letramento entre 1 e o total', () => {
 })
 
 test('creditCost: custo por crédito fixo; por professor cresce com os créditos', () => {
-  // US$ 0,02 × R$ 6,00 = R$ 0,12; 100 créditos = R$ 12,00.
-  assert.deepEqual(creditCost(100, 600), { perCredit: 12, perTeacher: 1200 })
-  assert.equal(creditCost(250, 600).perCredit, 12)
-  assert.equal(creditCost(250, 600).perTeacher, 3000)
+  // US$ 0,009 × R$ 6,00 = R$ 0,054; 100 créditos = R$ 5,40.
+  assert.deepEqual(creditCost(100, 600), { perCredit: 5.4, perTeacher: 540 })
+  assert.equal(creditCost(250, 600).perCredit, 5.4)
+  assert.equal(creditCost(250, 600).perTeacher, 1350)
   // Câmbio quebrado: o crédito fica com fração de centavo.
-  assert.equal(formatBRLFine(creditCost(1, 575).perCredit), 'R$ 0,115')
+  assert.equal(formatBRLFine(creditCost(1, 575).perCredit), 'R$ 0,0518')
   assert.equal(creditCost(100, NaN), null)
   assert.equal(creditCost(NaN, 600).perTeacher, 0)
 })

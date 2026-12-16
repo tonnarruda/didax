@@ -292,8 +292,8 @@ func TestScanImportChargesPerFileAndRefundsFailures(t *testing.T) {
 	if len(body["items"].([]any)) != 1 || len(body["errors"].([]any)) != 2 {
 		t.Fatalf("importação = %d %v", rec.Code, body)
 	}
-	if b := c.balance(t); b.Used != 1 {
-		t.Fatalf("usado = %d, quer 1 (3 folhas = 1 bloco; as 2 que falharam não esvaziam o bloco)", b.Used)
+	if b := c.balance(t); b.Used != 3 {
+		t.Fatalf("usado = %d, quer 3 (v9: 3 por folha; as 2 que falharam devolvem o peso delas)", b.Used)
 	}
 }
 
@@ -489,13 +489,14 @@ func TestTeacherSeesOwnBalanceAndCosts(t *testing.T) {
 		got["my_source"] != "liberado" || got["mode"] != "ativo" {
 		t.Fatalf("saldo da professora = %v", got)
 	}
-	if costs["plano_gerar"] != 6.0 || costs["chat"] != 1.0 || costs["prova"] != 4.0 || costs["correcao_scan"] != 1.0 || costs["correcao_aberta"] != 1.0 || costs["recuperacao"] != 4.0 || costs["quiz"] != 2.0 || costs["quiz_editar"] != 2.0 ||
-		costs["letramento_proposta"] != 3.0 || costs["letramento_transcricao"] != 1.0 || costs["letramento_correcao"] != 4.0 || len(costs) != 18 {
+	if costs["plano_gerar"] != 6.0 || costs["chat"] != 1.0 || costs["prova"] != 4.0 || costs["correcao_scan"] != 3.0 || costs["correcao_aberta"] != 2.0 || costs["recuperacao"] != 4.0 || costs["quiz"] != 2.0 || costs["quiz_editar"] != 2.0 ||
+		costs["letramento_proposta"] != 3.0 || costs["letramento_transcricao"] != 1.0 || costs["letramento_correcao"] != 8.0 || costs["letramento_enem"] != 4.0 || len(costs) != 19 {
 		t.Fatalf("custos = %v", costs)
 	}
-	// O peso dessas ações vale a cada N: questões por lote, correções por bloco.
+	// O peso dessas ações vale a cada N: questões por lote. Correções, desde a
+	// v9, por folha e por entrega (sem bloco).
 	units, _ := got["credits_per_units"].(map[string]any)
-	if units["prova"] != 10.0 || units["questoes"] != 10.0 || units["recuperacao"] != 10.0 || units["correcao_scan"] != 4.0 || units["correcao_aberta"] != 5.0 || len(units) != 5 {
+	if units["prova"] != 10.0 || units["questoes"] != 10.0 || units["recuperacao"] != 10.0 || len(units) != 3 {
 		t.Fatalf("unidades = %v", units)
 	}
 	if _, ok := got["by_teacher"]; ok {
@@ -587,10 +588,10 @@ func TestExistingAdaptationDoesNotCharge(t *testing.T) {
 }
 
 // "Corrigir pelo gabarito" cobra correcao_aberta só quando a IA pontua
-// discursiva respondida: 1 crédito a cada 5 entregas do professor no mês. Em
-// branco (ou prova só objetiva) não cobra nem conta para o bloco.
+// discursiva respondida: 2 créditos por entrega (v9). Em branco (ou prova só
+// objetiva) não cobra.
 func TestAutoGradeChargesOnlyWhenOpenAnswered(t *testing.T) {
-	c := newCreditsAPI(t, 1, school.CreditsActive)
+	c := newCreditsAPI(t, 2, school.CreditsActive)
 	classID := decode(t, c.do(http.MethodPost, "/v1/classes", map[string]any{"name": "9º A"}))["id"].(string)
 	var students []string
 	for _, name := range []string{"Maria", "João", "Bia"} {
@@ -638,8 +639,8 @@ func TestAutoGradeChargesOnlyWhenOpenAnswered(t *testing.T) {
 	if got := decode(t, rec); got["status"] != "pending" || got["score"].(float64) != 10 {
 		t.Fatalf("auto-grade = status %v nota %v; quer pendente com 10", got["status"], got["score"])
 	}
-	if b := c.balance(t); b.Used != 1 {
-		t.Fatalf("usado = %d, quer 1 (a entrega abre o bloco)", b.Used)
+	if b := c.balance(t); b.Used != 2 {
+		t.Fatalf("usado = %d, quer 2 (2 por entrega)", b.Used)
 	}
 	var debit *credits.Entry
 	for _, e := range c.entries(t) {
@@ -648,17 +649,16 @@ func TestAutoGradeChargesOnlyWhenOpenAnswered(t *testing.T) {
 			debit = &e
 		}
 	}
-	if debit == nil || debit.Feature != usage.FeatureOpenGrade || debit.Credits != 1 {
-		t.Fatalf("débito = %+v, quer correcao_aberta 1", debit)
+	if debit == nil || debit.Feature != usage.FeatureOpenGrade || debit.Credits != 2 {
+		t.Fatalf("débito = %+v, quer correcao_aberta 2", debit)
 	}
 
-	// A segunda entrega cabe no bloco já pago: corrige mesmo com a franquia
-	// toda usada, sem cobrar de novo.
-	if rec := c.do(http.MethodPost, "/v1/corrections/"+answered2+"/auto-grade", nil); rec.Code != http.StatusOK {
-		t.Fatalf("auto-grade dentro do bloco = %d %s", rec.Code, rec.Body)
+	// A segunda entrega não cabe mais na franquia de 2: recusada antes da IA.
+	if rec := c.do(http.MethodPost, "/v1/corrections/"+answered2+"/auto-grade", nil); rec.Code != http.StatusPaymentRequired {
+		t.Fatalf("auto-grade sem saldo = %d %s, quer 402", rec.Code, rec.Body)
 	}
-	if b := c.balance(t); b.Used != 1 {
-		t.Fatalf("usado = %d depois da segunda entrega, quer 1", b.Used)
+	if b := c.balance(t); b.Used != 2 {
+		t.Fatalf("usado = %d depois da recusa, quer 2", b.Used)
 	}
 	if rec := c.do(http.MethodPost, "/v1/corrections/"+blank+"/auto-grade", nil); rec.Code != http.StatusOK {
 		t.Fatalf("auto-grade sem IA, sem saldo = %d %s", rec.Code, rec.Body)

@@ -21,13 +21,13 @@ func draft() *Proposal {
 }
 
 // Exemplo de prd/cobranca-ia.md: 30 professores a R$ 80 = R$ 2.400 por mês;
-// 3.000 créditos × US$ 0,02 × R$ 6 = R$ 360 de IA, 15% do valor.
+// 3.000 créditos × US$ 0,009 × R$ 6 = R$ 162 de IA, 7% do valor.
 func TestComputePerTeacher(t *testing.T) {
 	got := draft().Terms.Compute()
 	if got.MonthlyCents != 240_000 || got.TotalCents != 2_880_000 {
 		t.Fatalf("mensal %d, total %d", got.MonthlyCents, got.TotalCents)
 	}
-	if got.MonthlyCredits != 3_000 || got.AICostCents != 36_000 || got.AISharePct != 15 {
+	if got.MonthlyCredits != 3_000 || got.AICostCents != 16_200 || got.AISharePct != 7 {
 		t.Fatalf("créditos %d, IA %d, %d%%", got.MonthlyCredits, got.AICostCents, got.AISharePct)
 	}
 }

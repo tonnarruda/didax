@@ -22,6 +22,7 @@ export const AI_FEATURE_NAME = {
   letramento_proposta: 'Propostas de produção textual',
   letramento_transcricao: 'Transcrição de redações manuscritas',
   letramento_correcao: 'Correção de produções textuais',
+  letramento_enem: 'Correção de redações ENEM',
 }
 
 export const featureName = (key) => AI_FEATURE_NAME[key] ?? key
@@ -271,8 +272,9 @@ export const AI_ACTIONS = [
   { feature: 'questoes', label: 'Gerar questões para o banco', noun: 'questões' },
   { feature: 'material', label: 'Gerar um material ou slides' },
   { feature: 'recuperacao', label: 'Gerar recuperação pelo diagnóstico', noun: 'questões' },
-  { feature: 'correcao_scan', label: 'Corrigir prova por foto', noun: 'folhas', block: true },
-  { feature: 'correcao_aberta', label: 'Corrigir discursivas pelo gabarito', noun: 'entregas', block: true },
+  // Desde a v9 (calibração de dez/2026), por folha e por entrega, sem bloco.
+  { feature: 'correcao_scan', label: 'Corrigir prova por foto', noun: 'folhas', unit: 'por folha' },
+  { feature: 'correcao_aberta', label: 'Corrigir discursivas pelo gabarito', noun: 'entregas', unit: 'por entrega' },
   { feature: 'feedback', label: 'Sugerir devolutiva de correção' },
   { feature: 'chat', label: 'Mensagem ao Tuco' },
   { feature: 'quiz', label: 'Gerar um quiz' },
@@ -280,6 +282,7 @@ export const AI_ACTIONS = [
   { feature: 'letramento_proposta', label: 'Gerar uma proposta de produção textual' },
   { feature: 'letramento_transcricao', label: 'Transcrever uma redação manuscrita', noun: 'redações' },
   { feature: 'letramento_correcao', label: 'Corrigir uma produção textual', noun: 'produções' },
+  { feature: 'letramento_enem', label: 'Corrigir uma redação ENEM', noun: 'redações' },
 ]
 
 const actionOf = (feature) => AI_ACTIONS.find((a) => a.feature === feature)
@@ -295,7 +298,10 @@ export function costLabel(n, per = 0, noun = '') {
 export function actionCostLabel(feature, costs, perUnits) {
   const n = costs?.[feature]
   if (!Number.isFinite(n)) return ''
-  return costLabel(n, perUnits?.[feature], actionOf(feature)?.noun)
+  const per = perUnits?.[feature]
+  const unit = actionOf(feature)?.unit
+  if (!(per > 1) && unit) return `${costLabel(n)} ${unit}`
+  return costLabel(n, per, actionOf(feature)?.noun)
 }
 
 /**
@@ -308,6 +314,8 @@ export function quantityCostLabel(feature, quantity, costs, perUnits) {
   const per = perUnits?.[feature]
   const q = Number(quantity)
   if (!Number.isFinite(n)) return ''
+  // Cobrança por unidade (folha, entrega): o total da quantidade.
+  if (!(per > 1) && actionOf(feature)?.unit && q > 0) return `${costLabel(n * q)} (${q} ${actionOf(feature).noun})`
   if (!(per > 1) || !(q > 0) || actionOf(feature)?.block) return actionCostLabel(feature, costs, perUnits)
   return `${costLabel(n * Math.ceil(q / per))} (${q} ${actionOf(feature)?.noun ?? ''})`.replace(' )', ')')
 }

@@ -5,8 +5,8 @@
  */
 import { FLUENCY_ADDON, MODULE_PACKAGES, maskCNPJ, maskPhone } from './format.js'
 
-/** 1 crédito = US$ 0,02 (domain/credits MicroUSDPerCredit). */
-export const MICRO_USD_PER_CREDIT = 20_000
+/** 1 crédito = US$ 0,009 (domain/credits MicroUSDPerCredit). */
+export const MICRO_USD_PER_CREDIT = 9_000
 /** Custo máximo de IA aceitável sobre o valor mensal (prd/cobranca-ia.md). */
 export const AI_SHARE_LIMIT_PCT = 15
 export const DEFAULT_VALIDITY_DAYS = 5 // SPEC-026 PR-01
@@ -267,7 +267,7 @@ export function tableAIShare(priceCents, creditsPerTeacher, brlPerUSDCents) {
 }
 
 /**
- * Custo da IA para o Didax na tabela de preços: 1 crédito = US$ 0,02 ×
+ * Custo da IA para o Didax na tabela de preços: 1 crédito = US$ 0,009 ×
  * câmbio. O custo por crédito não muda com a quantidade; o por professor sim.
  * null com câmbio inválido.
  */
