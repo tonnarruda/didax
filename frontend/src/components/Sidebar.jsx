@@ -8,21 +8,20 @@ import { getLetramentoAccess } from '../api/letramento.js'
 import { Feature, filterByModule, hasFeature } from '../lib/modules.js'
 import Logo from './Logo.jsx'
 import ProfileAvatar from './ProfileAvatar.jsx'
-import { IconClose, IconLogout, IconSidebar } from './icons/Icons.jsx'
+import { IconClose, IconLogout } from './icons/Icons.jsx'
 import { coordinatorMenu, directorMenu, menu, studentMenu } from '../data/mock.js'
 import { useAuth } from '../hooks/useAuth.jsx'
 import { useRole } from '../hooks/useRole.jsx'
+import { roleLabel } from '../lib/session.js'
 import './Sidebar.css'
 
 /**
  * Menu lateral — itens e perfil mudam por papel da sessão.
  *
- * Acima de 900px fica fixo e pode ser recolhido para só os ícones (o nome do
- * item continua no leitor de tela e aparece ao passar o mouse). Até 900px é
- * uma gaveta aberta pelo ☰ do topo, como no backoffice: o conteúdo usa a
- * largura toda em vez de perder uma coluna de ícones sem nome.
+ * Acima de 900px fica fixo; até 900px é uma gaveta aberta pelo ☰ do topo,
+ * como no backoffice. O rodapé mostra quem está logado e com qual papel.
  */
-export default function Sidebar({ collapsed, onToggleCollapsed, open, onClose }) {
+export default function Sidebar({ open, onClose }) {
   const { isCoordinator, isStudent, isDirector, basePath } = useRole()
   const { user, logout } = useAuth()
   // Letramento: feature flag da escola, ligada no backoffice e só com o módulo
@@ -70,13 +69,13 @@ export default function Sidebar({ collapsed, onToggleCollapsed, open, onClose })
     manager: ['coordenador', 'diretor', 'administrador'].includes(user?.role),
   })
   const displayName = user?.name || ''
+  const role = roleLabel(user?.role)
   const homeTo = basePath || '/'
-  const tip = (label) => (collapsed ? label : undefined)
 
   return (
     <aside
       id="app-sidebar"
-      className={`sidebar${collapsed ? ' sidebar--collapsed' : ''}${open ? ' sidebar--open' : ''}`}
+      className={`sidebar${open ? ' sidebar--open' : ''}`}
       aria-label="Menu"
     >
       <div className="sidebar__brand">
@@ -94,7 +93,6 @@ export default function Sidebar({ collapsed, onToggleCollapsed, open, onClose })
             <li key={id}>
               <NavLink
                 to={to}
-                title={tip(label)}
                 end={to === '/' || to === '/coordenador' || to === '/aluno' || to === '/diretor'}
                 className={({ isActive }) =>
                   `nav-item${isActive ? ' nav-item--active' : ''}`
@@ -115,30 +113,16 @@ export default function Sidebar({ collapsed, onToggleCollapsed, open, onClose })
       </nav>
 
       <div className="sidebar__footer">
-        <button
-          type="button"
-          className="nav-item sidebar__collapse"
-          aria-controls="app-sidebar"
-          aria-expanded={!collapsed}
-          title={tip('Expandir menu')}
-          onClick={onToggleCollapsed}
-        >
-          <span className="nav-item__icon"><IconSidebar aria-hidden="true" /></span>
-          <span className="nav-item__label">{collapsed ? 'Expandir menu' : 'Recolher menu'}</span>
-        </button>
         <div className="profile">
           <ProfileAvatar name={displayName} userId={user?.id} editable={!isStudent} />
           <span className="profile__info">
-            <span className="profile__name">{displayName}</span>
-            <button type="button" className="profile__link" onClick={() => logout()}>
-              Sair
-            </button>
+            <span className="profile__name" title={displayName}>{displayName}</span>
+            {role && <span className="profile__role">{role}</span>}
           </span>
+          <button type="button" className="sidebar__iconbtn profile__logout" title="Sair" aria-label="Sair" onClick={() => logout()}>
+            <IconLogout aria-hidden="true" />
+          </button>
         </div>
-        {/* Recolhido, o "Sair" do perfil some: vira ícone para não exigir expandir. */}
-        <button type="button" className="nav-item sidebar__logout" title="Sair" aria-label="Sair" onClick={() => logout()}>
-          <span className="nav-item__icon"><IconLogout aria-hidden="true" /></span>
-        </button>
       </div>
     </aside>
   )

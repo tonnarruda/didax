@@ -36,6 +36,23 @@ export function getAccessToken() {
   return accessToken
 }
 
+const ROLE_LABEL = {
+  professor: 'Professor',
+  coordenador: 'Coordenador',
+  diretor: 'Diretor',
+  administrador: 'Administrador',
+  aluno: 'Aluno',
+  responsavel: 'Responsável',
+}
+
+/**
+ * Nome do papel para mostrar ao usuário (rodapé do menu). Mesmo vocabulário
+ * do backoffice. Papel desconhecido não aparece: melhor vazio que um código.
+ */
+export function roleLabel(role) {
+  return ROLE_LABEL[role] ?? ''
+}
+
 /** Home da área correspondente ao papel do diretório. */
 export function homePathForRole(role) {
   if (role === 'coordenador') return '/coordenador'

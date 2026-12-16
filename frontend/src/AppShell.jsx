@@ -19,23 +19,8 @@ function ClassesCacheSync() {
   return null
 }
 
-const COLLAPSED_KEY = 'didax.sidebar.collapsed'
-
-function readCollapsed() {
-  try {
-    return localStorage.getItem(COLLAPSED_KEY) === '1'
-  } catch {
-    return false
-  }
-}
-
-/**
- * Menu recolhido (desktop) fica salvo no navegador: quem prefere mais espaço
- * para a tela não precisa recolher de novo a cada visita. A gaveta (até
- * 900px) fecha ao navegar e com Esc.
- */
+/** A gaveta do menu (até 900px) fecha ao navegar e com Esc. */
 function useMenuState() {
-  const [collapsed, setCollapsed] = useState(readCollapsed)
   const [open, setOpen] = useState(false)
   const { pathname } = useLocation()
   useEffect(() => setOpen(false), [pathname])
@@ -45,17 +30,7 @@ function useMenuState() {
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
   }, [open])
-  const toggleCollapsed = () => {
-    setCollapsed((v) => {
-      try {
-        localStorage.setItem(COLLAPSED_KEY, v ? '0' : '1')
-      } catch {
-        // sem armazenamento (aba privada): vale só nesta visita
-      }
-      return !v
-    })
-  }
-  return { collapsed, toggleCollapsed, open, setOpen }
+  return { open, setOpen }
 }
 
 /** Casca da aplicação: menu lateral fixo, header fixo e a rota atual no meio. */
@@ -67,7 +42,7 @@ export default function AppShell() {
         <ClassesCacheSync />
         <div className={`app${nav.open ? ' app--menu-open' : ''}`}>
           {nav.open && <div className="app__backdrop" onClick={() => nav.setOpen(false)} aria-hidden="true" />}
-          <Sidebar collapsed={nav.collapsed} onToggleCollapsed={nav.toggleCollapsed} open={nav.open} onClose={() => nav.setOpen(false)} />
+          <Sidebar open={nav.open} onClose={() => nav.setOpen(false)} />
           <div className="app__main">
             <Topbar menuOpen={nav.open} onOpenMenu={() => nav.setOpen(true)} />
             <main className="app__content">

@@ -8,6 +8,7 @@ import {
   getAccessToken,
   getUser,
   homePathForRole,
+  roleLabel,
   setSession,
 } from './session.js'
 
@@ -83,5 +84,16 @@ describe('SPEC-020 quiz', () => {
       assert.equal(areaAllowedForRole(role, '/jogar/482913'), true)
     }
     assert.equal(areaAllowedForRole('aluno', '/jogarx'), false)
+  })
+
+  it('roleLabel traduz cada papel e esconde o desconhecido', () => {
+    assert.equal(roleLabel('professor'), 'Professor')
+    assert.equal(roleLabel('coordenador'), 'Coordenador')
+    assert.equal(roleLabel('diretor'), 'Diretor')
+    assert.equal(roleLabel('administrador'), 'Administrador')
+    assert.equal(roleLabel('aluno'), 'Aluno')
+    assert.equal(roleLabel('responsavel'), 'Responsável')
+    assert.equal(roleLabel('xpto'), '')
+    assert.equal(roleLabel(undefined), '')
   })
 })

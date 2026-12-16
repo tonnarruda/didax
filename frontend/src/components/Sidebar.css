@@ -125,42 +125,13 @@
   border-top: 1px solid var(--border-soft);
 }
 
-/* No app o rodapé tem também o "Recolher menu" (o backoffice usa só o perfil). */
-.app .sidebar__footer {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-  padding: 8px 0 22px;
-}
-
-.sidebar__collapse {
-  color: var(--text-muted);
-  background: transparent;
-}
-
-.sidebar__logout {
-  display: none;
-  background: transparent;
-  color: var(--text-muted);
-}
-
-.sidebar__collapse:hover,
-.sidebar__logout:hover {
-  color: var(--text-strong);
-}
-
 .profile {
   width: 100%;
   display: flex;
   align-items: center;
   gap: 12px;
-  padding: 6px 4px;
-  border-radius: var(--r-md);
+  padding: 4px 0;
   text-align: left;
-}
-
-.profile:hover {
-  background: #f7f6fc;
 }
 
 .profile__avatar {
@@ -181,7 +152,8 @@
 }
 
 .profile__name {
-  font-size: 13px;
+  font-size: 14px;
+  line-height: 20px;
   font-weight: var(--w-medium);
   color: var(--text-strong);
   white-space: nowrap;
@@ -201,58 +173,26 @@
   color: var(--didax-primary);
 }
 
+.profile__role {
+  font-size: 12px;
+  line-height: 16px;
+  font-weight: var(--w-regular);
+  color: var(--text-muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* Sair: ícone ao lado do perfil, alvo de 44px; o nome fica no title e no leitor de tela. */
+.profile__logout {
+  flex: 0 0 44px;
+}
+
 .profile__chevron {
   width: 16px;
   height: 16px;
   flex: 0 0 16px;
   color: #a8adbe;
-}
-
-/* --------------------------------------------- recolhido (desktop) ---- */
-
-/* Sem animação de largura: ela reagia a qualquer recálculo do layout (não só
-   ao recolher) e o menu aparecia espremido por um instante. */
-@media (min-width: 901px) {
-  .sidebar--collapsed {
-    --sidebar-w: 76px;
-  }
-
-  .sidebar--collapsed .sidebar__brand {
-    justify-content: center;
-    padding: 0 4px;
-  }
-
-  .sidebar--collapsed .logo {
-    height: 20px;
-  }
-
-  .sidebar--collapsed .nav-item {
-    justify-content: center;
-    padding: 0;
-  }
-
-  /* O nome sai da tela, não do leitor de tela (display:none tirava o nome
-     acessível do link); ao passar o mouse aparece pelo title. */
-  .sidebar--collapsed .nav-item__label {
-    position: absolute;
-    width: 1px;
-    height: 1px;
-    overflow: hidden;
-    clip-path: inset(50%);
-    white-space: nowrap;
-  }
-
-  .sidebar--collapsed .profile {
-    justify-content: center;
-  }
-
-  .sidebar--collapsed .profile__info {
-    display: none;
-  }
-
-  .sidebar--collapsed .sidebar__logout {
-    display: flex;
-  }
 }
 
 /* ------------------------------------------------- gaveta (≤ 900px) ---- */
@@ -282,11 +222,6 @@
 
   .sidebar__close {
     display: inline-flex;
-  }
-
-  /* Na gaveta não há o que recolher. */
-  .sidebar__collapse {
-    display: none;
   }
 }
 
