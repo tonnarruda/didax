@@ -33,3 +33,33 @@ export function groupState(selected, group) {
   if (n === 0) return 'none'
   return n === group.classes.length ? 'all' : 'some'
 }
+
+/**
+ * Coordenação vista pela turma: quem já acompanha a turma e quem pode ser
+ * adicionado. coordinators é a lista de GET /school/coordinators.
+ */
+export function splitByClass(coordinators = [], classId) {
+  const assigned = []
+  const available = []
+  for (const c of coordinators) (c.class_ids.includes(classId) ? assigned : available).push(c)
+  return { assigned, available }
+}
+
+/** Turmas do coordenador depois de pôr (on) ou tirar a turma. */
+export function withClass(coordinator, classId, on) {
+  const rest = coordinator.class_ids.filter((id) => id !== classId)
+  return on ? [...rest, classId] : rest
+}
+
+/**
+ * O que muda no alcance do coordenador. Sem turma atribuída ele vê a escola
+ * inteira (F1-01b), então a primeira turma recorta a visão e tirar a última
+ * devolve a escola inteira: 'narrows' | 'widens' | 'same'.
+ */
+export function scopeChange(coordinator, classId, on) {
+  const before = coordinator.class_ids.length
+  const after = withClass(coordinator, classId, on).length
+  if (before === 0 && after > 0) return 'narrows'
+  if (before > 0 && after === 0) return 'widens'
+  return 'same'
+}
