@@ -9,6 +9,9 @@ import (
 )
 
 type dashboardSchoolResponse struct {
+	// SPEC-024 EX-03: custo de IA do mês e margem do contrato (nil sem contrato).
+	CostMonth      int64               `json:"cost_month_micro_usd"`
+	MarginMonth    *int64              `json:"margin_month_cents"`
 	ID             string              `json:"id"`
 	Name           string              `json:"name"`
 	Status         string              `json:"status"`
@@ -135,6 +138,23 @@ type dashboardResponse struct {
 	PerSchool      []dashboardSchoolResponse `json:"per_school"`
 	Expiring       []expiringInviteResponse  `json:"expiring_invites"`
 	LowActivation  []dashboardSchoolResponse `json:"low_activation"`
+	// SPEC-024 PO-01 e BL-06.
+	Attention []attentionResponse `json:"attention"`
+	Billing   billingTotalsJSON   `json:"billing"`
+}
+
+type attentionResponse struct {
+	SchoolID   string `json:"school_id"`
+	SchoolName string `json:"school_name"`
+	Kind       string `json:"kind"`
+	Detail     string `json:"detail"`
+}
+
+type billingTotalsJSON struct {
+	DueMonthCents  int64 `json:"due_month_cents"`
+	PaidMonthCents int64 `json:"paid_month_cents"`
+	OverdueCents   int64 `json:"overdue_cents"`
+	Contracts      int   `json:"contracts"`
 }
 
 func toDashboardSchool(h backoffice.SchoolHealth) dashboardSchoolResponse {
@@ -149,7 +169,7 @@ func toDashboardSchool(h backoffice.SchoolHealth) dashboardSchoolResponse {
 		ActivationRate: h.ActivationRate, Active7d: h.Active7d, LastAccess: last,
 		AI7d: h.AI7d, AI30d: h.AI30d, AIByFeature: toAIFeatures(h.AIByFeature),
 		CostMicroUSD: h.Cost30d, Unpriced30d: h.Unpriced30d, Users: toAIUsers(h.Users30d),
-		Tokens30d: toAITokens(h.Tokens30d),
+		Tokens30d: toAITokens(h.Tokens30d), CostMonth: h.CostMonth, MarginMonth: h.MarginMonthCents,
 	}
 }
 
@@ -169,6 +189,10 @@ func (s *Server) boDashboard(w http.ResponseWriter, r *http.Request) {
 		AIByModel: []aiModelResponse{},
 		AIByDay:   []aiDayResponse{}, AIByFeature: toAIFeatures(d.AIByFeature), PerSchool: []dashboardSchoolResponse{},
 		Expiring: []expiringInviteResponse{}, LowActivation: []dashboardSchoolResponse{},
+		Attention: []attentionResponse{}, Billing: billingTotalsJSON(d.Billing),
+	}
+	for _, a := range d.Attention {
+		resp.Attention = append(resp.Attention, attentionResponse(a))
 	}
 	for _, a := range d.AIByDay {
 		resp.AIByDay = append(resp.AIByDay, aiDayResponse{Day: a.Day, Count: a.Count, CostMicroUSD: a.CostMicroUSD})

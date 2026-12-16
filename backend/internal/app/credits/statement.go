@@ -78,7 +78,7 @@ func (s *Service) Statement(ctx context.Context, tenantID, period string) (State
 	}
 	out := Statement{Period: period, Current: period == current, Names: map[string]string{}}
 
-	monthly, _ := sch.Credits()
+	monthly, _ := sch.CreditsAt(current)
 	if out.Current {
 		p, err := s.syncPeriod(ctx, tenantID, monthly)
 		if err != nil {

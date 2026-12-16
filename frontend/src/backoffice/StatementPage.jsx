@@ -3,9 +3,9 @@ import { Link, useParams, useSearchParams } from 'react-router-dom'
 
 import Logo from '../components/Logo.jsx'
 import { IconChevronLeft, IconDownload } from '../components/icons/Icons.jsx'
-import { downloadSchoolStatementPDF, getSchoolStatement } from './api.js'
+import { downloadSchoolStatementCSV, downloadSchoolStatementPDF, getSchoolStatement } from './api.js'
 import { ROLE_LABEL, aiFeatureLabel, formatCount, formatCredits, formatDateTime, maskCNPJ } from './format.js'
-import { dayLabel, monthLong, shareOf, statementLines, statementTitle } from './statement.js'
+import { dayWithWeekday, linesByDay, linesOf, monthLong, shareOf, statementLines, statementTitle } from './statement.js'
 import './statement.css'
 
 /**
@@ -18,20 +18,22 @@ export default function StatementPage() {
   const uid = useId()
   const [search, setSearch] = useSearchParams()
   const period = search.get('mes') ?? ''
+  const person = search.get('pessoa') ?? ''
   const [data, setData] = useState(null)
   const [error, setError] = useState('')
-  const [downloading, setDownloading] = useState(false)
+  const [downloading, setDownloading] = useState('')
   const [downloadError, setDownloadError] = useState('')
 
-  const download = async () => {
-    setDownloading(true)
+  // downloading: '' | 'pdf' | 'csv'. O CSV abre no Excel (SPEC-024 EX-01).
+  const download = async (kind) => {
+    setDownloading(kind)
     setDownloadError('')
     try {
-      await downloadSchoolStatementPDF(id, data.period)
+      await (kind === 'csv' ? downloadSchoolStatementCSV(id, data.period, person) : downloadSchoolStatementPDF(id, data.period))
     } catch (err) {
       setDownloadError(err.message)
     } finally {
-      setDownloading(false)
+      setDownloading('')
     }
   }
 
@@ -77,31 +79,45 @@ export default function StatementPage() {
                 </option>
               ))}
             </select>
-            <button type="button" className="btn btn--primary" onClick={download} disabled={downloading} aria-busy={downloading}>
-              <IconDownload aria-hidden="true" /> {downloading ? 'Gerando PDF…' : 'Baixar PDF'}
+            <button type="button" className="btn btn--ghost" onClick={() => download('csv')} disabled={Boolean(downloading)} aria-busy={downloading === 'csv'}>
+              <IconDownload aria-hidden="true" /> {downloading === 'csv' ? 'Gerando CSV…' : 'Baixar CSV'}
+            </button>
+            <button type="button" className="btn btn--primary" onClick={() => download('pdf')} disabled={Boolean(downloading)} aria-busy={downloading === 'pdf'}>
+              <IconDownload aria-hidden="true" /> {downloading === 'pdf' ? 'Gerando PDF…' : 'Baixar PDF'}
             </button>
           </div>
         )}
       </div>
       {(error || downloadError) && (
         <p className="bo__alert" role="alert">
-          {error || `Não foi possível baixar o PDF: ${downloadError}`}
+          {error || `Não foi possível baixar o arquivo: ${downloadError}`}
         </p>
       )}
       {!data && !error && <p className="bo__muted">Carregando…</p>}
       {data && (
         <>
-          <p className="stmt-hint">Esta é a prévia do documento. “Baixar PDF” baixa o arquivo para enviar à escola.</p>
-          <Statement data={data} />
+          <p className="stmt-hint">Esta é a prévia do documento. “Baixar PDF” baixa o documento para enviar à escola; “Baixar CSV” traz as mesmas linhas para conferir no Excel.</p>
+          <Statement
+            data={data}
+            person={person}
+            onPerson={(p) => {
+              const next = { mes: data.period }
+              if (p) next.pessoa = p
+              setSearch(next, { replace: true })
+            }}
+          />
         </>
       )}
     </div>
   )
 }
 
-function Statement({ data }) {
+function Statement({ data, person, onPerson }) {
   const { school, summary: s } = data
   const lines = statementLines(data.entries)
+  const who = person ? data.by_user.find((u) => u.user_id === person) : null
+  const days = linesByDay(linesOf(lines, who ? person : ''))
+  const shown = days.reduce((acc, d) => ({ uses: acc.uses + d.uses, credits: acc.credits + d.credits }), { uses: 0, credits: 0 })
   const franchiseLeft = Math.max(s.allowance - s.from_allowance, 0)
   const sources = [
     s.from_allowance > 0 && `${formatCredits(s.from_allowance)} da franquia`,
@@ -143,6 +159,7 @@ function Statement({ data }) {
             <span className="stmt__muted">
               {s.uses ? `${formatCount(s.uses)} ${s.uses === 1 ? 'uso' : 'usos'}` : 'nenhum uso'}
               {sources.length > 1 || s.from_packages > 0 || s.overage > 0 ? ` · ${sources.join(' · ')}` : ''}
+              {s.refunded > 0 ? ` · ${formatCredits(s.refunded)} devolvidos por falha da IA` : ''}
             </span>
           </div>
           <div>
@@ -222,43 +239,72 @@ function Statement({ data }) {
           )}
 
           <section className="stmt__section" aria-labelledby="stmt-lines">
-            <h2 id="stmt-lines" className="stmt__title">
-              Movimentações
-            </h2>
-            <p className="stmt__muted">Usos da mesma pessoa na mesma funcionalidade e no mesmo dia aparecem juntos. Devoluções por falha da IA já estão descontadas.</p>
-            <table className="stmt__table">
+            <div className="stmt__sechead">
+              <h2 id="stmt-lines" className="stmt__title">
+                Movimentações
+              </h2>
+              {data.by_user.length > 1 && (
+                <div className="stmt__filter">
+                  <label htmlFor="stmt-person">Pessoa</label>
+                  <select id="stmt-person" className="select" value={who ? person : ''} onChange={(e) => onPerson(e.target.value)}>
+                    <option value="">Todas as pessoas</option>
+                    {data.by_user.map((u) => (
+                      <option key={u.user_id} value={u.user_id}>
+                        {u.name || 'Pessoa removida'}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              )}
+            </div>
+            {who ? (
+              <p className="stmt__muted" role="status">
+                Só os usos de {who.name || 'Pessoa removida'}: {formatCount(who.uses)} {who.uses === 1 ? 'uso' : 'usos'}, {formatCredits(who.credits)} créditos
+                {who.uses > shown.uses ? ` (${formatCount(who.uses - shown.uses)} devolvidos por falha da IA, fora da lista)` : ''}. O CSV baixa só essas linhas; o PDF traz sempre o
+                mês inteiro.
+              </p>
+            ) : (
+              <p className="stmt__muted">Agrupadas por dia. Usos da mesma pessoa na mesma funcionalidade no mesmo dia aparecem juntos; devoluções por falha da IA já estão descontadas.</p>
+            )}
+            <table className="stmt__table stmt__lines">
               <thead>
                 <tr>
-                  <th>Dia</th>
                   <th>Descrição</th>
+                  {!who && <th className="stmt__personcol">Pessoa</th>}
+                  <th className="num">Usos</th>
                   <th className="num">Créditos</th>
                 </tr>
               </thead>
-              <tbody>
-                {lines.map((l) => (
-                  <tr key={l.key}>
-                    <td className="stmt__day">{dayLabel(l.day)}</td>
-                    <td>
-                      {l.kind === 'uso' ? (
-                        <>
-                          {l.what}
-                          <span className="stmt__sub">
-                            {l.who}
-                            {l.uses > 0 ? ` · ${l.uses} ${l.uses === 1 ? 'uso' : 'usos'}` : ' · devolução'}
-                          </span>
-                        </>
-                      ) : (
-                        l.what
-                      )}
-                    </td>
-                    <td className={`num ${l.credits > 0 ? 'stmt__in' : ''}`}>
-                      {l.credits > 0 ? '+' : '−'}
-                      {formatCredits(Math.abs(l.credits))}
+              {days.map((d) => (
+                <tbody key={d.day}>
+                  <tr className="stmt__dayrow">
+                    <th scope="rowgroup">{dayWithWeekday(d.day)}</th>
+                    {!who && <td className="stmt__personcol" />}
+                    <td className="num stmt__daymeta">{d.uses > 0 ? formatCount(d.uses) : ''}</td>
+                    <td className={`num ${d.credits > 0 ? 'stmt__in' : ''}`}>
+                      {d.credits > 0 ? '+' : d.credits < 0 ? '−' : ''}
+                      {formatCredits(Math.abs(d.credits))}
                     </td>
                   </tr>
-                ))}
-              </tbody>
+                  {d.lines.map((l) => (
+                    <tr key={l.key}>
+                      <td>
+                        {l.what}
+                        {l.kind === 'uso' && l.uses === 0 && <span className="stmt__sub">devolução</span>}
+                        {l.kind === 'uso' && !who && <span className="stmt__sub stmt__personsub">{l.who}</span>}
+                      </td>
+                      {!who && <td className="stmt__personcol">{l.kind === 'uso' ? l.who : '—'}</td>}
+                      <td className="num">{l.uses > 0 ? formatCount(l.uses) : ''}</td>
+                      <td className={`num ${l.credits > 0 ? 'stmt__in' : ''}`}>
+                        {l.credits > 0 ? '+' : '−'}
+                        {formatCredits(Math.abs(l.credits))}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              ))}
             </table>
+            {days.length === 0 && <p className="stmt__empty">Nenhum uso de {who?.name || 'Pessoa removida'} em {monthLong(data.period)}.</p>}
           </section>
         </>
       )}

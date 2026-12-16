@@ -2,10 +2,10 @@ import { useEffect, useState } from 'react'
 import { Navigate, NavLink, Route, Routes, useLocation, useNavigate } from 'react-router-dom'
 
 import Logo from '../components/Logo.jsx'
-import { IconBox, IconClasses, IconClose, IconDocRecent, IconHome, IconMenu, IconSettings, IconSparkles } from '../components/icons/Icons.jsx'
+import { IconClasses, IconClose, IconDocRecent, IconHome, IconMenu, IconReports, IconSettings, IconSparkles } from '../components/icons/Icons.jsx'
 import { currentOperator, logout, onSessionChange } from './api.js'
 import AIPage from './CreditsPage.jsx'
-import ModulesPage from './ModulesPage.jsx'
+import BillingPage from './BillingPage.jsx'
 import HomePage from './HomePage.jsx'
 import SystemPage from './SystemPage.jsx'
 import { ConfirmProvider } from './Confirm.jsx'
@@ -27,8 +27,8 @@ const MENU = [
   { id: 'inicio', to: '/inicio', label: 'Início', Icon: IconHome, end: true },
   { id: 'escolas', to: '/escolas', label: 'Escolas', Icon: IconClasses, end: true },
   { id: 'propostas', to: '/propostas', label: 'Propostas', Icon: IconDocRecent, end: true },
+  { id: 'financeiro', to: '/financeiro', label: 'Financeiro', Icon: IconReports, end: true },
   { id: 'ia', to: '/ia', label: 'IA', Icon: IconSparkles, end: true },
-  { id: 'modulos', to: '/modulos', label: 'Módulos', Icon: IconBox, end: true },
   { id: 'sistema', to: '/sistema', label: 'Sistema', Icon: IconSettings, end: true },
 ]
 
@@ -85,7 +85,9 @@ export default function BackofficeApp() {
             <Route path="propostas/nova" element={<ProposalEditor />} />
             <Route path="propostas/:id" element={<ProposalEditor />} />
             <Route path="ia" element={<AIPage />} />
-            <Route path="modulos" element={<ModulesPage />} />
+            <Route path="financeiro" element={<BillingPage />} />
+            {/* Módulos saiu do backoffice (SPEC-024): níveis e preços ficam em Propostas. */}
+            <Route path="modulos" element={<Navigate to="/propostas" replace />} />
             <Route path="sistema" element={<SystemPage />} />
             {/* Endereços antigos (menu de 7 itens): levam para a tela nova. */}
             <Route path="painel" element={<Navigate to="/inicio" replace />} />

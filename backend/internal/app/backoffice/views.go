@@ -24,6 +24,12 @@ type SchoolStats struct {
 	Classes  int
 	// Teachers são os professores que ocupam vaga (SPEC-022 LP-05).
 	Teachers TeacherSeats
+	// Onboarding é a etapa (SPEC-024 ON-02) e StalledDays há quantos dias a
+	// escola foi cadastrada sem chegar a "em uso".
+	Onboarding  string
+	StalledDays int
+	// Billing: contrato e situação financeira (CT-06); nil sem contrato.
+	Billing *SchoolBilling
 }
 
 // UserView é um usuário na tela da escola. Nunca carrega o hash da senha.
@@ -65,6 +71,24 @@ func (s *Service) ListSchoolStats(ctx context.Context) ([]SchoolStats, error) {
 	if err != nil {
 		return nil, err
 	}
+	billing, err := s.billingBySchool(ctx)
+	if err != nil {
+		return nil, err
+	}
+	from := ""
+	for _, sc := range schools {
+		if d := sc.CreatedAt.In(statementZone).Format("2006-01-02"); !sc.CreatedAt.IsZero() && (from == "" || d < from) {
+			from = d
+		}
+	}
+	if from == "" {
+		from = s.today()
+	}
+	usedAI, err := s.schoolsWithPlans(ctx, from)
+	if err != nil {
+		return nil, err
+	}
+	now := s.clock.Now()
 	out := make([]SchoolStats, 0, len(schools))
 	for _, sc := range schools {
 		st := SchoolStats{School: *sc}
@@ -92,6 +116,11 @@ func (s *Service) ListSchoolStats(ctx context.Context) ([]SchoolStats, error) {
 			return nil, err
 		}
 		st.Classes = len(classes)
+		st.Onboarding = onboardingStage(users, classes, usedAI[sc.ID])
+		st.StalledDays = stalledDays(st.Onboarding, sc.CreatedAt, now)
+		if b, ok := billing[sc.ID]; ok {
+			st.Billing = &b
+		}
 		out = append(out, st)
 	}
 	return out, nil

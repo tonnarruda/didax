@@ -4,9 +4,11 @@ import { Link } from 'react-router-dom'
 import { IconAlert, IconClipboardCheck, IconPlus } from '../components/icons/Icons.jsx'
 import { getCredits, getDashboard, getFairUse, getOpsSummary, issueInvite } from './api.js'
 import { useConfirm } from './Confirm.jsx'
-import { attentionItems, formatCount, formatPercent, formatUSD, inviteConfirm, monthCostLabel } from './format.js'
+import { attentionItems, formatCount, formatUSD, inviteConfirm, monthCostLabel } from './format.js'
 import InviteBox from './InviteBox.jsx'
 import { PageHead } from './Page.jsx'
+import { contractAttention } from './contracts.js'
+import { formatBRL } from './proposals.js'
 
 /** Carrega uma fonte sem derrubar as outras: erro vira null + mensagem. */
 function useSource(fetcher) {
@@ -46,7 +48,8 @@ export default function HomePage() {
     fair.error && 'uso justo',
     ops.error && 'saúde da API',
   ].filter(Boolean)
-  const items = attentionItems({ dashboard: dash.data, anthropic: credits.data?.anthropic, fairUse: fair.data, ops: ops.data })
+  // Escolas (cobrança, contrato, franquia, onboarding) vêm primeiro: pedem ação da operação (SPEC-024 PO-01).
+  const items = [...contractAttention(dash.data), ...attentionItems({ dashboard: dash.data, anthropic: credits.data?.anthropic, fairUse: fair.data, ops: ops.data })]
 
   const reissue = async (it) => {
     if (!(await confirm(inviteConfirm({ name: it.name, status: 'pending' })))) return
@@ -66,7 +69,7 @@ export default function HomePage() {
     <section className="bo-page">
       <PageHead
         title="Início"
-        sub="O que precisa da sua atenção nas escolas, na IA e na API."
+        sub="O que precisa da sua atenção nas escolas, no financeiro, na IA e na API."
         actions={
           <Link to="/escolas/nova" className="btn btn--primary">
             <IconPlus aria-hidden="true" /> Nova escola
@@ -95,7 +98,7 @@ export default function HomePage() {
           <div className="bo-empty">
             <IconClipboardCheck className="bo-empty__icon" aria-hidden="true" />
             <p className="bo-empty__title">Tudo em dia</p>
-            <p className="bo-empty__desc">Nenhuma falha da API, convite vencendo, escola com ativação baixa ou pessoa acima do uso justo.</p>
+            <p className="bo-empty__desc">Nenhuma cobrança vencida, contrato vencendo, onboarding parado, falha da API, convite vencendo ou pessoa acima do uso justo.</p>
           </div>
         ) : (
           <ul className="bo-attn" aria-label="Precisa de atenção">
@@ -141,10 +144,10 @@ function Stats({ dash, credits }) {
       to: '/escolas',
     },
     {
-      label: 'Contas ativas',
-      value: dash ? formatPercent(dash.activation_rate) : '…',
-      sub: dash ? `${formatCount(dash.active_users)} de ${formatCount(dash.active_users + dash.pending_users)} com senha` : '',
-      to: '/escolas',
+      label: 'Recebido no mês',
+      value: dash ? formatBRL(dash.billing?.paid_month_cents ?? 0) : '…',
+      sub: dash ? (dash.billing?.contracts ? `de ${formatBRL(dash.billing.due_month_cents)} cobrados` : 'nenhum contrato ainda') : '',
+      to: '/financeiro',
     },
     {
       label: dash ? monthCostLabel(dash.month_start) : 'Gasto no mês',

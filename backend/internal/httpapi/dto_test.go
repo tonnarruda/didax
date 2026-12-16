@@ -6,31 +6,6 @@ import (
 	"github.com/tonnarruda/didax/backend/internal/domain/lessonplan"
 )
 
-func TestCreateRequestToInput(t *testing.T) {
-	title := "Título"
-	subject := "História"
-	cr := createRequest{
-		Info: infoRequest{Title: &title, Subject: &subject, DurationMinutes: intPtr(50)},
-		Content: &contentRequest{
-			Objectives:   &[]string{"obj"},
-			Competencies: &[]refRequest{{Code: "EF09HI01", Description: "c"}},
-			Skills:       &[]refRequest{{Code: "EF09HI02", Description: "s"}},
-			Syllabus:     strPtr("prog"),
-			Methodology:  strPtr("met"),
-			Stages:       &[]stageRequest{{Name: "A", DurationMinutes: 10, Description: "d"}},
-			Resources:    &[]string{"r"},
-			Assessment:   &[]string{"a"},
-			Activities:   &[]activityRequest{{Title: "At", Description: "d", DurationMinutes: 5}},
-			Homework:     strPtr("hw"),
-			Notes:        strPtr("n"),
-		},
-	}
-	in := cr.toInput()
-	if in.Info.Title != title || len(in.Content.Activities) != 1 {
-		t.Fatalf("toInput = %+v", in)
-	}
-}
-
 func TestUpdateRequestToInput(t *testing.T) {
 	year := 2027
 	ur := updateRequest{
@@ -67,34 +42,7 @@ func TestShareRequestToInput(t *testing.T) {
 	}
 }
 
-func TestApplyInfoAndContentPatch(t *testing.T) {
-	info := lessonplan.Info{}
-	applyInfo(&info, infoRequest{
-		Title: strPtr("T"), Subject: strPtr("História"), Grade: strPtr("9º"),
-		ClassIDs: &[]string{"c1"}, DurationMinutes: intPtr(45),
-	})
-	if info.Title != "T" || info.DurationMinutes != 45 {
-		t.Fatalf("applyInfo = %+v", info)
-	}
-
-	content := lessonplan.Content{}
-	applyContent(&content, contentRequest{
-		Objectives:   &[]string{"obj"},
-		Competencies: &[]refRequest{{Code: "EF09HI01", Description: "c"}},
-		Skills:       &[]refRequest{{Code: "EF09HI02", Description: "s"}},
-		Syllabus:     strPtr("prog"),
-		Methodology:  strPtr("met"),
-		Stages:       &[]stageRequest{{Name: "A", DurationMinutes: 10, Description: "d"}},
-		Resources:    &[]string{"r"},
-		Assessment:   &[]string{"a"},
-		Activities:   &[]activityRequest{{Title: "At", Description: "d", DurationMinutes: 5}},
-		Homework:     strPtr("hw"),
-		Notes:        strPtr("n"),
-	})
-	if len(content.Stages) != 1 || content.Homework != "hw" {
-		t.Fatalf("applyContent = %+v", content)
-	}
-
+func TestContentPatch(t *testing.T) {
 	patch := toContentPatch(contentRequest{
 		Competencies: &[]refRequest{{Code: "X", Description: "Y"}},
 		Skills:       &[]refRequest{{Code: "Z", Description: "W"}},

@@ -56,11 +56,6 @@ export function getPlan(id, signal) {
   return request(`${base}/${encodeURIComponent(id)}`, { signal })
 }
 
-/** FR-01 — criação manual. */
-export function createPlan({ info, content }, signal) {
-  return request(base, { method: 'POST', body: { info, content }, signal })
-}
-
 /** P2.1: perguntas que a IA faria antes de gerar (de 0 a 3). */
 export function clarifyPlan(wizard, signal) {
   return request(`${base}/clarify`, { method: 'POST', body: wizard, signal })

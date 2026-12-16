@@ -372,3 +372,12 @@ export function teacherBalance(data) {
   const remaining = Number(data.my_remaining ?? Math.max(total - used, 0))
   return { total, used, remaining, percent: usagePercent(used, total), base: data.my_base, moved: data.my_moved ?? 0, extra: data.my_extra ?? 0, source: data.my_source }
 }
+
+/**
+ * Professor ativo, já liberado, com menos que a liberação padrão do contrato
+ * (SPEC-024 CP-05: entrou no meio do mês sem sobra, ou a coordenação baixou).
+ * defaultCap 0 = escola sem padrão: nunca marca.
+ */
+export function belowDefault(t, defaultCap = 0) {
+  return defaultCap > 0 && t?.active !== false && !isPending(t) && Number(t?.cap ?? 0) < defaultCap
+}

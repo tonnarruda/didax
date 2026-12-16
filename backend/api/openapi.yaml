@@ -1020,48 +1020,6 @@ paths:
         '401': { $ref: '#/components/responses/Unauthenticated' }
         '422': { $ref: '#/components/responses/ValidationFailed' }
 
-    post:
-      tags: [Planos]
-      summary: Criar plano manualmente
-      description: |
-        FR-01. Só `info.title` é obrigatório — o plano pode nascer quase vazio e
-        ser preenchido no editor. Nasce em `draft` (ST-01) com `origin: manual`.
-
-        Exige papel `professor` ou `administrador` (BR-01, PM-01).
-
-        Emite `lesson.created`.
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema: { $ref: '#/components/schemas/CreatePlanRequest' }
-            examples:
-              minimo:
-                summary: Só o título
-                value: { info: { title: Revolução Francesa } }
-              completo:
-                summary: Com conteúdo inicial
-                value:
-                  info:
-                    title: Revolução Francesa
-                    subject: História
-                    grade: 9º ano
-                    class_ids: [cls_9a]
-                    duration_minutes: 100
-                  content:
-                    objectives: [Identificar as causas da Revolução Francesa]
-                    stages:
-                      - { name: Introdução, duration_minutes: 20, description: Levantar o repertório da turma }
-      responses:
-        '201':
-          description: Plano criado
-          content:
-            application/json:
-              schema: { $ref: '#/components/schemas/Plan' }
-        '401': { $ref: '#/components/responses/Unauthenticated' }
-        '403': { $ref: '#/components/responses/Forbidden' }
-        '422': { $ref: '#/components/responses/ValidationFailed' }
-
   /lesson-plans/generate:
     post:
       tags: [IA, Planos]
@@ -3286,19 +3244,6 @@ components:
           items: { $ref: '#/components/schemas/Activity' }
         homework: { type: string }
         notes: { type: string }
-
-    CreatePlanRequest:
-      type: object
-      additionalProperties: false
-      required: [info]
-      description: |
-        Campos desconhecidos são rejeitados com `validation_failed` — um typo no
-        nome do campo precisa falhar em vez de ser ignorado em silêncio.
-      properties:
-        info:
-          allOf: [{ $ref: '#/components/schemas/InfoPatch' }]
-          description: '`title` é obrigatório na prática (FR-01).'
-        content: { $ref: '#/components/schemas/ContentPatch' }
 
     UpdatePlanRequest:
       type: object

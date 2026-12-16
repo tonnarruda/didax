@@ -11,6 +11,9 @@ type Table struct {
 	Rows    [][]string
 	// Alert marca linhas em destaque (ex.: abaixo do corte), na cor de alerta.
 	Alert []bool
+	// Group marca linhas de cabeçalho de grupo (ex.: o dia no extrato): fundo
+	// suave e texto em negrito, e nunca ficam sozinhas no pé da página.
+	Group []bool
 	Size  float64 // pontos; 0 = 9
 	// Wrap quebra o texto das células em linhas, em vez de cortar com
 	// reticências (relatório executivo, F4-05: a evidência e a sugestão são
@@ -195,7 +198,13 @@ func (d *Doc) drawTable(t Table, w, offset float64) {
 	header()
 	for r, row := range t.Rows {
 		h := d.rowHeight(t, ws, row)
-		if d.y+h > d.bottom {
+		group := r < len(t.Group) && t.Group[r]
+		need := h
+		if group && r+1 < len(t.Rows) {
+			// O grupo desce para a página seguinte junto com a primeira linha dele.
+			need += d.rowHeight(t, ws, t.Rows[r+1])
+		}
+		if d.y+need > d.bottom {
 			d.next()
 			header()
 		}
@@ -204,6 +213,12 @@ func (d *Doc) drawTable(t Table, w, offset float64) {
 		c := Ink
 		if r < len(t.Alert) && t.Alert[r] {
 			c = Alert
+		}
+		if group {
+			d.pdf.SetFillColor(Soft.R, Soft.G, Soft.B)
+			d.pdf.Rect(x, d.y, w, h, "F")
+			d.setFont(SemiBold, t.size())
+			c = Navy
 		}
 		d.pdf.SetTextColor(c.R, c.G, c.B)
 		for i := range t.Columns {

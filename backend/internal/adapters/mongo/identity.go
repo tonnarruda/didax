@@ -91,6 +91,11 @@ type schoolDoc struct {
 	// ignorado de propósito: franquia só existe se o backoffice informar.
 	CreditsMonthly int    `bson:"credits_monthly"`
 	CreditsMode    string `bson:"credits_mode,omitempty"`
+	// SPEC-024: redução agendada e liberação padrão por professor (campo
+	// novo; o antigo credits_per_teacher segue ignorado).
+	CreditsMonthlyNext int    `bson:"credits_monthly_next,omitempty"`
+	CreditsNextPeriod  string `bson:"credits_next_period,omitempty"`
+	TeacherCredits     int    `bson:"teacher_credits,omitempty"`
 	// Módulos (SPEC-022 MD-06). Sem omitempty: [] (só o Essencial) precisa
 	// ficar diferente de ausente/null (escola anterior = todos ligados).
 	Modules         []string  `bson:"modules"`
@@ -472,6 +477,7 @@ func toSchoolDoc(s *school.School) schoolDoc {
 		Contact:        contactDoc{Name: s.Contact.Name, Email: s.Contact.Email, Phone: s.Contact.Phone},
 		Status:         string(s.Status),
 		CreditsMonthly: s.CreditsMonthly, CreditsMode: string(s.CreditsMode),
+		CreditsMonthlyNext: s.CreditsMonthlyNext, CreditsNextPeriod: s.CreditsNextPeriod, TeacherCredits: s.TeacherCredits,
 		Modules: modulesToDoc(s.Modules), ModulesVersion: s.ModulesVersion, TeacherLimit: s.TeacherLimit,
 		FluencyLimit: s.FluencyLimit, FluencyTeachers: s.FluencyTeachers, LiteracyWriting: s.LiteracyWriting,
 		CreatedAt: s.CreatedAt, UpdatedAt: s.UpdatedAt,
@@ -505,6 +511,7 @@ func (d schoolDoc) toDomain() *school.School {
 		Contact:        school.Contact{Name: d.Contact.Name, Email: d.Contact.Email, Phone: d.Contact.Phone},
 		Status:         school.Status(d.Status),
 		CreditsMonthly: d.CreditsMonthly, CreditsMode: school.CreditsMode(d.CreditsMode),
+		CreditsMonthlyNext: d.CreditsMonthlyNext, CreditsNextPeriod: d.CreditsNextPeriod, TeacherCredits: d.TeacherCredits,
 		Modules: modulesFromDoc(d.Modules), ModulesVersion: d.ModulesVersion, TeacherLimit: d.TeacherLimit,
 		FluencyLimit: d.FluencyLimit, FluencyTeachers: d.FluencyTeachers, LiteracyWriting: d.LiteracyWriting,
 		CreatedAt: d.CreatedAt.UTC(), UpdatedAt: d.UpdatedAt.UTC(),

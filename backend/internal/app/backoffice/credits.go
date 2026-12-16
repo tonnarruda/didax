@@ -52,6 +52,8 @@ type SchoolCredits struct {
 	Usage   appcredits.MonthUsage
 	Grants  []credits.Grant // todos, inclusive vencidos e zerados
 	Entries []credits.Entry // mais recentes primeiro
+	// Margin é a margem da IA no mês (SPEC-024 EX-03); nil sem contrato.
+	Margin *SchoolMargin
 }
 
 // SchoolCredits devolve configuração, saldo, pacotes e extrato da escola.
@@ -71,18 +73,30 @@ func (s *Service) SchoolCredits(ctx context.Context, schoolID string) (*SchoolCr
 	if err != nil {
 		return nil, err
 	}
-	return &SchoolCredits{Usage: u, Grants: grants, Entries: entries}, nil
+	margin, err := s.schoolMargin(ctx, schoolID)
+	if err != nil {
+		return nil, err
+	}
+	return &SchoolCredits{Usage: u, Grants: grants, Entries: entries, Margin: margin}, nil
 }
 
 // SetSchoolCredits muda a franquia mensal e o modo da escola (CR-03). É uma
 // escrita só, no documento da escola, e vale já no mês corrente (CR-04).
+// Mudar a franquia à mão cancela a redução que o contrato agendou para o mês
+// seguinte (SPEC-024 CP-02): o ajuste manual é exceção ao contrato (CT-04) e
+// não pode ser desfeito sozinho na virada do mês.
 func (s *Service) SetSchoolCredits(ctx context.Context, schoolID string, monthly int, mode school.CreditsMode) (*school.School, error) {
 	sc, err := s.schools.FindSchool(ctx, schoolID)
 	if err != nil {
 		return nil, err
 	}
-	oldMonthly, oldMode := sc.Credits()
+	period := credits.Period(s.clock.Now())
+	oldMonthly, oldMode := sc.CreditsAt(period)
+	scheduled := sc.CreditsNextPeriod != "" && period < sc.CreditsNextPeriod
 	sc.CreditsMonthly, sc.CreditsMode = monthly, mode
+	if oldMonthly != monthly {
+		sc.CreditsMonthlyNext, sc.CreditsNextPeriod = 0, ""
+	}
 	if err := sc.Validate(); err != nil {
 		return nil, err
 	}
@@ -93,6 +107,9 @@ func (s *Service) SetSchoolCredits(ctx context.Context, schoolID string, monthly
 	var changes []string
 	if oldMonthly != monthly {
 		changes = append(changes, fmt.Sprintf("franquia mensal %d → %d", oldMonthly, monthly))
+		if scheduled {
+			changes = append(changes, "redução agendada pelo contrato cancelada")
+		}
 	}
 	if oldMode != mode {
 		changes = append(changes, fmt.Sprintf("modo %s → %s", oldMode, mode))

@@ -3,6 +3,7 @@ package httpapi
 import (
 	"context"
 	"errors"
+	"github.com/tonnarruda/didax/backend/internal/domain/contract"
 	"mime/multipart"
 	"net/http"
 	"net/url"
@@ -81,6 +82,20 @@ type schoolResponse struct {
 	TeachersActive  int `json:"teachers_active"`
 	TeachersPending int `json:"teachers_pending"`
 	TeacherLimit    int `json:"teacher_limit"`
+	// SPEC-024: etapa do onboarding (ON-02), situação financeira (CT-06) e
+	// resumo do contrato; contract nil sem contrato.
+	Onboarding  string               `json:"onboarding"`
+	StalledDays int                  `json:"stalled_days"`
+	Finance     string               `json:"finance"`
+	Contract    *schoolContractBrief `json:"contract"`
+}
+
+type schoolContractBrief struct {
+	EndsOn       string `json:"ends_on"`
+	Expired      bool   `json:"expired"`
+	Expiring     bool   `json:"expiring"`
+	MonthlyCents int64  `json:"monthly_cents"`
+	OverdueCents int64  `json:"overdue_cents"`
 }
 
 type schoolProfileRequest struct {
@@ -215,6 +230,7 @@ func (s *Server) registerBackoffice(mux *http.ServeMux) {
 	s.registerBackofficeModules(mux)
 	s.registerBackofficeFairUse(mux)
 	s.registerBackofficeProposals(mux)
+	s.registerBackofficeContracts(mux)
 	s.registerBackofficeLetramento(mux)
 	s.registerBackofficeOps(mux)
 }
@@ -358,7 +374,22 @@ func toSchoolResponse(st backoffice.SchoolStats) schoolResponse {
 		Students: st.Students, Classes: st.Classes,
 		Modules:        modulesToStrings(sc.EnabledModules()),
 		TeachersActive: st.Teachers.Active, TeachersPending: st.Teachers.Pending, TeacherLimit: sc.TeacherLimit,
+		Onboarding: st.Onboarding, StalledDays: st.StalledDays, Finance: financeOf(st.Billing), Contract: contractBrief(st.Billing),
 	}
+}
+
+func financeOf(b *backoffice.SchoolBilling) string {
+	if b == nil {
+		return contract.FinanceNoContract
+	}
+	return b.Finance
+}
+
+func contractBrief(b *backoffice.SchoolBilling) *schoolContractBrief {
+	if b == nil {
+		return nil
+	}
+	return &schoolContractBrief{EndsOn: b.EndsOn, Expired: b.Expired, Expiring: b.Expiring, MonthlyCents: b.MonthlyCents, OverdueCents: b.OverdueCents}
 }
 
 func (s *Server) boListSchools(w http.ResponseWriter, r *http.Request) {

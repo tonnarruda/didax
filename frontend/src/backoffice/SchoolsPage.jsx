@@ -7,6 +7,8 @@ import { usePagination } from '../hooks/usePagination.js'
 import { listSchools } from './api.js'
 import { FLUENCY_ADDON, MODULE_PACKAGES, SCHOOL_STATUS_LABEL, filterSchoolsByPlan, formatPercent, planLabel, teachersLabel, teachersTone } from './format.js'
 import { PageHead } from './Page.jsx'
+import { StatePill } from './ContractPanel.jsx'
+import { FINANCE, ONBOARDING, ONBOARDING_ORDER, daysLabel, filterByContract } from './contracts.js'
 
 /** Busca pelo nome, cidade ou ID da escola. */
 function matches(s, text) {
@@ -27,6 +29,9 @@ export default function SchoolsPage() {
   const [status, setStatus] = useState('')
   // Filtro por nível de módulos (SPEC-022 MD-44): '' todas.
   const [planFilter, setPlanFilter] = useState('')
+  // Etapa do onboarding e situação financeira (SPEC-024 ON-03).
+  const [onboarding, setOnboarding] = useState('')
+  const [finance, setFinance] = useState('')
 
   useEffect(() => {
     listSchools()
@@ -35,11 +40,11 @@ export default function SchoolsPage() {
   }, [])
 
   const shown = useMemo(
-    () => filterSchoolsByPlan(schools ?? [], planFilter).filter((s) => matches(s, text) && (!status || s.status === status)),
-    [schools, planFilter, text, status],
+    () => filterByContract(filterSchoolsByPlan(schools ?? [], planFilter), { onboarding, finance }).filter((s) => matches(s, text) && (!status || s.status === status)),
+    [schools, planFilter, text, status, onboarding, finance],
   )
-  const pager = usePagination(shown, `${planFilter}|${text}|${status}`)
-  const narrowed = Boolean(planFilter || text.trim() || status)
+  const pager = usePagination(shown, `${planFilter}|${text}|${status}|${onboarding}|${finance}`)
+  const narrowed = Boolean(planFilter || text.trim() || status || onboarding || finance)
 
   return (
     <section className="bo-page">
@@ -79,6 +84,22 @@ export default function SchoolsPage() {
             ))}
             <option value={FLUENCY_ADDON.id}>Com {FLUENCY_ADDON.label}</option>
           </select>
+          <select className="select" aria-label="Filtrar por etapa do onboarding" value={onboarding} onChange={(e) => setOnboarding(e.target.value)}>
+            <option value="">Todas as etapas</option>
+            {ONBOARDING_ORDER.map((k) => (
+              <option key={k} value={k}>
+                {ONBOARDING[k].label}
+              </option>
+            ))}
+          </select>
+          <select className="select" aria-label="Filtrar por situação financeira" value={finance} onChange={(e) => setFinance(e.target.value)}>
+            <option value="">Todo o financeiro</option>
+            {Object.entries(FINANCE).map(([k, f]) => (
+              <option key={k} value={k}>
+                {f.label}
+              </option>
+            ))}
+          </select>
           <select className="select" aria-label="Filtrar por situação" value={status} onChange={(e) => setStatus(e.target.value)}>
             <option value="">Ativas e desativadas</option>
             <option value="active">Só ativas</option>
@@ -97,6 +118,8 @@ export default function SchoolsPage() {
                 setText('')
                 setStatus('')
                 setPlanFilter('')
+                setOnboarding('')
+                setFinance('')
               }}
             >
               Limpar busca e filtros
@@ -110,9 +133,10 @@ export default function SchoolsPage() {
             <thead>
               <tr>
                 <th>Escola</th>
-                <th>Módulos</th>
+                <th>Onboarding</th>
                 <th className="num">Professores</th>
                 <th className="num">Contas ativas</th>
+                <th>Financeiro</th>
                 <th>Situação</th>
               </tr>
             </thead>
@@ -125,9 +149,20 @@ export default function SchoolsPage() {
                       <Link to={`/escolas/${s.id}/usuarios`} className="bo__strong bo__rowlink">
                         {s.name}
                       </Link>
-                      <div className="bo__muted">{s.address?.city ? `${s.address.city}/${s.address.uf}` : 'Cadastro incompleto'}</div>
+                      <div className="bo__muted">
+                        {[s.address?.city ? `${s.address.city}/${s.address.uf}` : 'Cadastro incompleto', planLabel(s.modules)].join(' · ')}
+                      </div>
                     </td>
-                    <td data-label="Módulos">{planLabel(s.modules)}</td>
+                    <td data-label="Onboarding">
+                      {ONBOARDING[s.onboarding] ? (
+                        <span className="bo-onb">
+                          <StatePill tone={ONBOARDING[s.onboarding].tone}>{ONBOARDING[s.onboarding].label}</StatePill>
+                          {s.onboarding !== 'em_uso' && <span className="bo__cell-sub">cadastrada {daysLabel(s.stalled_days)}</span>}
+                        </span>
+                      ) : (
+                        <span className="bo__muted">—</span>
+                      )}
+                    </td>
                     <td className="num" data-label="Professores">
                       <span className={`bo__teachers bo__teachers--${teachersTone(s)}`}>{teachersLabel(s)}</span>
                     </td>
@@ -142,6 +177,11 @@ export default function SchoolsPage() {
                       ) : (
                         <span className="bo__muted">—</span>
                       )}
+                    </td>
+                    <td data-label="Financeiro">
+                      <StatePill tone={(FINANCE[s.finance] ?? FINANCE.sem_contrato).tone}>{(FINANCE[s.finance] ?? FINANCE.sem_contrato).label}</StatePill>
+                      {s.contract?.expired && <span className="bo__cell-sub">contrato vencido</span>}
+                      {s.contract?.expiring && <span className="bo__cell-sub">vence em {s.contract.ends_on.split('-').reverse().join('/')}</span>}
                     </td>
                     <td data-label="Situação">
                       <StatusPill status={s.status} labels={SCHOOL_STATUS_LABEL} />

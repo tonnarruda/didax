@@ -5,6 +5,7 @@ import './statement.css'
 
 import { adjustGrant, getSchoolCredits, grantCredits, setSchoolCredits } from './api.js'
 import { useConfirm } from './Confirm.jsx'
+import { marginFacts } from './contracts.js'
 import {
   CREDITS_MODE_LABEL,
   GRANT_REASON_LABEL,
@@ -64,6 +65,7 @@ export default function SchoolCreditsTab({ school }) {
         </p>
       )}
       <BalanceCard balance={data.balance} grants={data.grants} />
+      <MarginCard margin={data.margin} period={data.balance.period} />
       <div className="bo__credits-grid">
         <ConfigCard school={school} balance={data.balance} onDone={done} onError={failed} />
         <GrantCard school={school} onDone={done} onError={failed} />
@@ -129,6 +131,41 @@ function BalanceCard({ balance, grants }) {
   )
 }
 
+/**
+ * Margem da IA no mês (SPEC-024 EX-03): valor do contrato menos o custo de IA,
+ * no câmbio do contrato. Só aparece com contrato vigente; é indicador, não
+ * cobrança.
+ */
+function MarginCard({ margin, period }) {
+  const f = marginFacts(margin)
+  if (!f) return null
+  return (
+    <ul className="bo-stats bo-stats--3" aria-label={`Margem da IA em ${periodLabel(period)}`}>
+      <li>
+        <div className="bo-stats__item">
+          <span className="bo-stats__label">Valor do contrato no mês</span>
+          <span className="bo-stats__value">{f.revenue}</span>
+          <span className="bo-stats__sub">receita mensal do contrato vigente</span>
+        </div>
+      </li>
+      <li>
+        <div className="bo-stats__item">
+          <span className="bo-stats__label">Custo de IA em {periodLabel(period)}</span>
+          <span className="bo-stats__value">{f.cost}</span>
+          <span className="bo-stats__sub">{f.costSub}</span>
+        </div>
+      </li>
+      <li>
+        <div className="bo-stats__item">
+          <span className="bo-stats__label">Margem da IA</span>
+          <span className={`bo-stats__value${f.bad ? ' bo-stats__value--bad' : ''}`}>{f.margin}</span>
+          <span className="bo-stats__sub">{f.marginSub}</span>
+        </div>
+      </li>
+    </ul>
+  )
+}
+
 /** Configuração da escola (CR-03): franquia mensal contratada e modo. */
 function ConfigCard({ school, balance, onDone, onError }) {
   const uid = useId()
@@ -172,7 +209,7 @@ function ConfigCard({ school, balance, onDone, onError }) {
           aria-describedby={`${uid}-monthly-hint`}
         />
         <span id={`${uid}-monthly-hint`} className="field__hint">
-          Total da escola por mês. Vale já no mês corrente; o que já foi gasto continua contando. A coordenação reparte entre os professores.
+          Total da escola por mês. Com contrato, o valor vem da aba Contrato: mudar aqui é exceção, vale já no mês corrente e cancela a redução agendada. O que já foi gasto continua contando.
         </span>
       </div>
       <fieldset className="bo__radios">

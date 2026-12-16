@@ -268,7 +268,6 @@ func (s *Server) Handler() http.Handler {
 	s.route(authed, "GET /v1/lesson-plans/onboarding", ownCore, s.onboarding)
 	s.route(authed, "GET /v1/bncc/skills", ownCore, s.searchBNCC)
 
-	s.route(authed, "POST /v1/lesson-plans", ownCore, s.create)
 	// generate cobra no handler: o plano anual só se revela no corpo (CR-01).
 	s.route(authed, "POST /v1/lesson-plans/generate", ownCore, s.limitAIDeferred(usage.FeaturePlanGenerate, s.generate))
 	s.route(authed, "POST /v1/lesson-plans/clarify", ownCore, s.limitAI(usage.FeaturePlanClarify, s.clarifyPlan))
@@ -661,20 +660,6 @@ func (s *Server) searchBNCC(w http.ResponseWriter, r *http.Request) {
 }
 
 // ------------------------------------------------------------------ criação --
-
-func (s *Server) create(w http.ResponseWriter, r *http.Request) {
-	var req createRequest
-	if err := decodeJSON(r, &req); err != nil {
-		s.writeError(w, r, err)
-		return
-	}
-	p, err := s.svc.Create(r.Context(), actorFrom(r.Context()), req.toInput())
-	if err != nil {
-		s.writeError(w, r, err)
-		return
-	}
-	writeJSON(w, http.StatusCreated, newPlanResponse(p))
-}
 
 func (s *Server) generate(w http.ResponseWriter, r *http.Request) {
 	var req generateRequest

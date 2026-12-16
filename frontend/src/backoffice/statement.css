@@ -179,8 +179,46 @@
   line-height: 16px;
   color: var(--text-muted);
 }
-.stmt__day {
-  white-space: nowrap;
+.stmt__sechead {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 16px;
+}
+.stmt__filter {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 14px;
+  line-height: 20px;
+  color: var(--text-muted);
+}
+.stmt__filter .select {
+  width: 280px;
+  max-width: 100%;
+}
+.stmt__personcol {
+  width: 36%;
+  color: var(--text-muted);
+}
+/* No celular a pessoa vai para baixo da funcionalidade. */
+.stmt__personsub {
+  display: none;
+}
+/* Cabeçalho do dia nas movimentações: data, usos e total do dia. */
+.stmt__lines .stmt__dayrow th,
+.stmt__lines .stmt__dayrow td {
+  padding-top: 16px;
+  border-bottom: 1px solid var(--border);
+  background: var(--surface-soft);
+  font-size: 14px;
+  line-height: 20px;
+  font-weight: var(--w-semibold);
+  color: var(--text-strong);
+}
+.stmt__daymeta {
+  font-weight: var(--w-regular);
   color: var(--text-muted);
 }
 .stmt__in {
@@ -225,6 +263,18 @@
   }
   .stmt__table .num {
     width: auto;
+  }
+  .stmt__filter,
+  .stmt__filter .select {
+    flex: 1 1 auto;
+    width: auto;
+    min-width: 0;
+  }
+  .stmt__personcol {
+    display: none;
+  }
+  .stmt__personsub {
+    display: block;
   }
   .stmt-toolbar__actions,
   .stmt-toolbar__actions .select,

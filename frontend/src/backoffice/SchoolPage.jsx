@@ -35,6 +35,8 @@ import SchoolForm from './SchoolForm.jsx'
 import SchoolCreditsTab from './SchoolCreditsTab.jsx'
 import SchoolHistoryTab from './SchoolHistoryTab.jsx'
 import LetramentoCard from './LetramentoCard.jsx'
+import ContractPanel, { StatePill } from './ContractPanel.jsx'
+import { FINANCE, ONBOARDING } from './contracts.js'
 
 /** Abas da escola: Importar fica dentro de Pessoas, e o histórico junta a escola e a Didax. */
 const SCHOOL_TABS = [
@@ -95,6 +97,8 @@ export default function SchoolPage() {
         <h1 className="bo-head__title">{school.name}</h1>
         <p className="bo-head__sub bo-facts">
           <StatusPill status={school.status} labels={SCHOOL_STATUS_LABEL} />
+          {ONBOARDING[school.onboarding] && <StatePill tone={ONBOARDING[school.onboarding].tone}>{ONBOARDING[school.onboarding].label}</StatePill>}
+          {FINANCE[school.finance] && school.finance !== 'sem_contrato' && <StatePill tone={FINANCE[school.finance].tone}>{FINANCE[school.finance].label}</StatePill>}
           <span>{facts.join(' · ')}</span>
         </p>
       </div>
@@ -170,50 +174,67 @@ function ContractTab({ school, onSaved }) {
   }, [school.id])
   useEffect(loadMods, [loadMods])
   return (
-    <div>
-      {saved && (
-        <p className="bo__ok" role="status">
-          Contrato salvo.
-        </p>
-      )}
-      {(modsError || conflict) && (
-        <p className="bo__alert" role="alert">
-          {modsError || conflict}
-        </p>
-      )}
-      {!mods && !modsError && <p className="bo__muted">Carregando…</p>}
-      {mods && (
-        <SchoolForm
-          key={`${mods.version}-${mods.teacher_limit}`}
-          mode="edit"
-          only="plan"
-          initial={profileFromSchool(school)}
-          plan={{ package: planOf(mods.modules).level?.id ?? '', fluency: planOf(mods.modules).fluency, teacherLimit: mods.teacher_limit, teachersHint: `Hoje: ${teachersBreakdown(mods)}.` }}
-          onSubmit={async (_body, plan) => {
-            setSaved(false)
-            setConflict('')
-            // Escola fora da escada só muda quando o operador escolhe um nível.
-            const target = planModules(plan.package, plan.fluency)
-            const changePlan = target !== null && target.join(',') !== sortModules(mods.modules).join(',')
-            if (changePlan) {
-              const ask = modulesConfirm(school.name, mods.modules, target, mods.hidden, mods.cache_seconds)
-              if (ask && !(await confirm({ ...ask, title: `Mudar os módulos para ${planLabel(target)}?`, confirmLabel: 'Mudar módulos' }))) return
-            }
-            try {
-              if (changePlan) await setSchoolModules(school.id, { modules: target, version: mods.version })
-              if (plan.teacherLimit !== mods.teacher_limit) await setTeacherLimit(school.id, { teacher_limit: plan.teacherLimit })
-            } catch (err) {
-              if (err.status !== 409) throw err
-              setConflict('Outra pessoa mudou os módulos desta escola. A tela foi atualizada: confira e salve de novo.')
-              loadMods()
-              return
-            }
-            setSaved(true)
-            loadMods()
-            onSaved()
-          }}
-        />
-      )}
+    <div className="bo-ct">
+      <ContractPanel
+        school={school}
+        teachersInUse={(school.teachers_active ?? 0) + (school.teachers_pending ?? 0)}
+        onChanged={() => {
+          loadMods()
+          onSaved()
+        }}
+      />
+      <details className="bo-fold">
+        <summary className="bo-fold__summary">Ajustes fora do contrato</summary>
+        <div className="bo-fold__body">
+          <p className="bo__muted">
+            Mudar módulos ou o limite de professores aqui é exceção: a escola fica diferente do contrato até a próxima versão dele, e a mudança fica no
+            histórico.
+          </p>
+          {saved && (
+            <p className="bo__ok" role="status">
+              Ajuste salvo.
+            </p>
+          )}
+          {(modsError || conflict) && (
+            <p className="bo__alert" role="alert">
+              {modsError || conflict}
+            </p>
+          )}
+          {!mods && !modsError && <p className="bo__muted">Carregando…</p>}
+          {mods && (
+            <SchoolForm
+              key={`${mods.version}-${mods.teacher_limit}`}
+              mode="edit"
+              only="plan"
+              initial={profileFromSchool(school)}
+              plan={{ package: planOf(mods.modules).level?.id ?? '', fluency: planOf(mods.modules).fluency, teacherLimit: mods.teacher_limit, teachersHint: `Hoje: ${teachersBreakdown(mods)}.` }}
+              onSubmit={async (_body, plan) => {
+                setSaved(false)
+                setConflict('')
+                // Escola fora da escada só muda quando o operador escolhe um nível.
+                const target = planModules(plan.package, plan.fluency)
+                const changePlan = target !== null && target.join(',') !== sortModules(mods.modules).join(',')
+                if (changePlan) {
+                  const ask = modulesConfirm(school.name, mods.modules, target, mods.hidden, mods.cache_seconds)
+                  if (ask && !(await confirm({ ...ask, title: `Mudar os módulos para ${planLabel(target)}?`, confirmLabel: 'Mudar módulos' }))) return
+                }
+                try {
+                  if (changePlan) await setSchoolModules(school.id, { modules: target, version: mods.version })
+                  if (plan.teacherLimit !== mods.teacher_limit) await setTeacherLimit(school.id, { teacher_limit: plan.teacherLimit })
+                } catch (err) {
+                  if (err.status !== 409) throw err
+                  setConflict('Outra pessoa mudou os módulos desta escola. A tela foi atualizada: confira e salve de novo.')
+                  loadMods()
+                  return
+                }
+                setSaved(true)
+                loadMods()
+                onSaved()
+              }}
+            />
+          )}
+        </div>
+      </details>
       {mods?.modules?.includes('fluencia') && <LetramentoCard schoolId={school.id} />}
       <StatusZone school={school} onChanged={onSaved} />
     </div>

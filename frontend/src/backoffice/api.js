@@ -57,11 +57,7 @@ function fromResponse(data) {
 function refreshSession() {
   if (refreshing || !session?.token) return refreshing
   const token = session.token
-  refreshing = fetch(`${BASE_URL}/v1/backoffice/auth/refresh`, {
-    method: 'POST',
-    headers: { Authorization: `Bearer ${token}` },
-    cache: 'no-store',
-  })
+  refreshing = fetch(`${BASE_URL}/v1/backoffice/auth/refresh`, { method: 'POST', headers: { Authorization: `Bearer ${token}` }, cache: 'no-store' })
     .then(async (res) => {
       if (session?.token !== token) return
       if (res.status === 401) return save(null)
@@ -163,8 +159,7 @@ export const setSchoolModules = (id, body) => call(`/schools/${encodeURIComponen
 export const setTeacherLimit = (id, body) => call(`/schools/${encodeURIComponent(id)}/teacher-limit`, { method: 'PATCH', body })
 /** Edita os dados cadastrais; o ID não muda. */
 export const updateSchool = (id, body) => call(`/schools/${encodeURIComponent(id)}`, { method: 'PATCH', body })
-export const setSchoolStatus = (id, suspend) =>
-  call(`/schools/${encodeURIComponent(id)}/${suspend ? 'suspend' : 'activate'}`, { method: 'POST' })
+export const setSchoolStatus = (id, suspend) => call(`/schools/${encodeURIComponent(id)}/${suspend ? 'suspend' : 'activate'}`, { method: 'POST' })
 export const listUsers = (id) => call(`/schools/${encodeURIComponent(id)}/users`).then((d) => d.items)
 /** Histórico de alterações dos usuários da escola (F0-06). */
 export const getSchoolHistory = (id, { group, days }) => {
@@ -175,13 +170,10 @@ export const getSchoolHistory = (id, { group, days }) => {
 }
 export const listClasses = (id) => call(`/schools/${encodeURIComponent(id)}/classes`).then((d) => d.items)
 /** Cadastra uma pessoa na escola e devolve o link de convite (BO-16). */
-export const addUser = (schoolId, body) =>
-  call(`/schools/${encodeURIComponent(schoolId)}/users`, { method: 'POST', body })
+export const addUser = (schoolId, body) => call(`/schools/${encodeURIComponent(schoolId)}/users`, { method: 'POST', body })
 export const issueInvite = (userId) => call(`/users/${encodeURIComponent(userId)}/invite`, { method: 'POST' })
-export const setUserStatus = (userId, disable) =>
-  call(`/users/${encodeURIComponent(userId)}/${disable ? 'disable' : 'enable'}`, { method: 'POST' })
-export const listAudit = (schoolId) =>
-  call(`/audit${schoolId ? `?school_id=${encodeURIComponent(schoolId)}` : ''}`).then((d) => d.items)
+export const setUserStatus = (userId, disable) => call(`/users/${encodeURIComponent(userId)}/${disable ? 'disable' : 'enable'}`, { method: 'POST' })
+export const listAudit = (schoolId) => call(`/audit${schoolId ? `?school_id=${encodeURIComponent(schoolId)}` : ''}`).then((d) => d.items)
 
 /** Importação (multipart). dryRun=true só valida. */
 export function importFiles(schoolId, { classes, users, dryRun, reissuePending }) {
@@ -196,6 +188,14 @@ export function importFiles(schoolId, { classes, users, dryRun, reissuePending }
 // Créditos de IA (SPEC-018 F3).
 export const getCredits = () => call('/credits')
 /** Consumo por escola num mês (AAAA-MM; vazio = mês corrente). */
+/** Gastos de IA em reais (aba Gastos): period AAAA-MM, school opcional. */
+export function getAISpend(period = '', school = '') {
+  const params = new URLSearchParams()
+  if (period) params.set('period', period)
+  if (school) params.set('school', school)
+  const query = params.size ? `?${params}` : ''
+  return call(`/ai/spend${query}`)
+}
 export const getConsumption = (period = '') => call(`/credits/consumption${period ? `?period=${encodeURIComponent(period)}` : ''}`)
 /** Tabela de pesos em vigor e histórico de versões (CR-21). */
 export const getWeights = () => call('/credits/weights')
@@ -255,7 +255,7 @@ async function downloadFile(path, fallbackName) {
   }
   if (!res.ok) {
     const err = (await res.json().catch(() => null))?.error
-    throw new BackofficeError(res.status, err?.code ?? 'internal', err?.message ?? `Erro ${res.status} ao gerar o PDF`)
+    throw new BackofficeError(res.status, err?.code ?? 'internal', err?.message ?? `Erro ${res.status} ao gerar o arquivo`)
   }
   const filename = (res.headers.get('Content-Disposition') ?? '').match(/filename="([^"]+)"/)?.[1] ?? fallbackName
   const url = URL.createObjectURL(await res.blob())
@@ -276,8 +276,10 @@ export function downloadSchoolStatementPDF(id, period = '') {
 
 /* Letramento por professor: limite do contrato e escolha dos professores. */
 export const getSchoolLetramento = (id) => call(`/schools/${encodeURIComponent(id)}/letramento`)
-export const setSchoolFluencyLimit = (id, limit) => call(`/schools/${encodeURIComponent(id)}/letramento/limit`, { method: 'PATCH', body: { fluency_limit: limit } })
-export const setSchoolLetramentoTeachers = (id, ids) => call(`/schools/${encodeURIComponent(id)}/letramento/teachers`, { method: 'PUT', body: { teacher_ids: ids } })
+export const setSchoolFluencyLimit = (id, limit) =>
+  call(`/schools/${encodeURIComponent(id)}/letramento/limit`, { method: 'PATCH', body: { fluency_limit: limit } })
+export const setSchoolLetramentoTeachers = (id, ids) =>
+  call(`/schools/${encodeURIComponent(id)}/letramento/teachers`, { method: 'PUT', body: { teacher_ids: ids } })
 /** Feature flag da Produção Textual da escola (SPEC-023 D-07); só liga com o Letramento contratado. */
 // Concordância professor × IA nas correções publicadas (SPEC-023 OB-03).
 export const getSchoolLiteracyAgreement = (id) => call(`/schools/${encodeURIComponent(id)}/letramento/agreement`)
@@ -310,4 +312,27 @@ export async function downloadFairUseCsv(period) {
   a.download = `uso-de-ia-${period}.csv`
   a.click()
   URL.revokeObjectURL(url)
+}
+
+/* Contrato e billing da escola (SPEC-024). Valores em centavos. */
+export const getSchoolContract = (id) => call(`/schools/${encodeURIComponent(id)}/contract`)
+/** body: { version, teachers?, credits_per_teacher?, monthly_cents?, ends_on?, billing_day?, notes? } — 409 com versão velha. */
+export const updateContract = (id, body) => call(`/schools/${encodeURIComponent(id)}/contract`, { method: 'PUT', body })
+/** Atalho "Cadastrar contrato" (cliente que fechou fora do sistema): { terms, starts_on, billing_day }. */
+export const registerSchoolContract = (id, body) => call(`/schools/${encodeURIComponent(id)}/contract`, { method: 'POST', body })
+/** Aplica a proposta aceita a uma escola: { version, school_id, starts_on?, billing_day? }. */
+export const applyProposal = (id, body) => call(`/proposals/${encodeURIComponent(id)}/apply`, { method: 'POST', body })
+export const setChargePaid = (schoolId, chargeId, body) =>
+  call(`/schools/${encodeURIComponent(schoolId)}/charges/${encodeURIComponent(chargeId)}/paid`, { method: 'PUT', body })
+export const clearChargePaid = (schoolId, chargeId) =>
+  call(`/schools/${encodeURIComponent(schoolId)}/charges/${encodeURIComponent(chargeId)}/paid`, { method: 'DELETE' })
+/** Cobranças de todas as escolas e totais (BL-06). */
+export const getBilling = () => call('/billing')
+/** CSV do extrato (SPEC-024 EX-01); com `person`, só os usos dessa pessoa. */
+export function downloadSchoolStatementCSV(id, period = '', person = '') {
+  const params = new URLSearchParams()
+  if (period) params.set('period', period)
+  if (person) params.set('pessoa', person)
+  const query = params.size ? `?${params}` : ''
+  return downloadFile(`/schools/${encodeURIComponent(id)}/credits/statement.csv${query}`, `extrato-${id}.csv`)
 }

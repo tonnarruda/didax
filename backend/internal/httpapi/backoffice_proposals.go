@@ -116,19 +116,22 @@ type boProposalTotalsJSON struct {
 }
 
 type boProposalJSON struct {
-	ID        string                 `json:"id"`
-	Number    int                    `json:"number"`
-	Status    string                 `json:"status"`
-	Expired   bool                   `json:"expired"`
-	Version   int                    `json:"version"`
-	CreatedBy string                 `json:"created_by"`
-	CreatedAt time.Time              `json:"created_at"`
-	UpdatedAt time.Time              `json:"updated_at"`
-	SentAt    *time.Time             `json:"sent_at"`
-	DecidedAt *time.Time             `json:"decided_at"`
-	Customer  boProposalCustomerJSON `json:"customer"`
-	Terms     boProposalTermsJSON    `json:"terms"`
-	Totals    boProposalTotalsJSON   `json:"totals"`
+	ID        string     `json:"id"`
+	Number    int        `json:"number"`
+	Status    string     `json:"status"`
+	Expired   bool       `json:"expired"`
+	Version   int        `json:"version"`
+	CreatedBy string     `json:"created_by"`
+	CreatedAt time.Time  `json:"created_at"`
+	UpdatedAt time.Time  `json:"updated_at"`
+	SentAt    *time.Time `json:"sent_at"`
+	DecidedAt *time.Time `json:"decided_at"`
+	// ContractID: contrato criado ao aplicar a proposta (SPEC-024 CT-02).
+	ContractID string                 `json:"contract_id"`
+	Direct     bool                   `json:"direct"`
+	Customer   boProposalCustomerJSON `json:"customer"`
+	Terms      boProposalTermsJSON    `json:"terms"`
+	Totals     boProposalTotalsJSON   `json:"totals"`
 }
 
 func timePtr(t time.Time) *time.Time {
@@ -142,7 +145,7 @@ func toBOProposal(v backoffice.ProposalView) boProposalJSON {
 	c, t, x := v.Customer, v.Terms, v.Totals
 	return boProposalJSON{
 		ID: v.ID, Number: v.Number, Status: v.Status, Expired: v.Expired, Version: v.Version, CreatedBy: v.CreatedBy,
-		CreatedAt: v.CreatedAt, UpdatedAt: v.UpdatedAt, SentAt: timePtr(v.SentAt), DecidedAt: timePtr(v.DecidedAt),
+		CreatedAt: v.CreatedAt, UpdatedAt: v.UpdatedAt, SentAt: timePtr(v.SentAt), DecidedAt: timePtr(v.DecidedAt), ContractID: v.ContractID, Direct: v.Direct,
 		Customer: boProposalCustomerJSON(c),
 		Terms: boProposalTermsJSON{
 			Mode: t.Mode, Package: t.Package, Fluency: t.Fluency, LetramentoTeachers: t.LetramentoTeachers, Teachers: t.Teachers, DiscountPct: t.DiscountPct,

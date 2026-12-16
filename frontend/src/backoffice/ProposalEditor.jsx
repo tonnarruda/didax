@@ -14,6 +14,7 @@ import {
   setProposalStatus,
   updateProposal,
 } from './api.js'
+import ApplyProposal from './ApplyProposal.jsx'
 import { useConfirm } from './Confirm.jsx'
 import { FLUENCY_ADDON, MODULE_PACKAGES, UFS, formatCredits, formatDate, maskCNPJ, maskPhone } from './format.js'
 import {
@@ -127,7 +128,11 @@ function ProposalEditor({ id }) {
     const fe = {}
     for (const d of err.details ?? []) fe[fieldOf(d.field)] = 'Verifique este campo.'
     setErrors(fe)
-    setError(err.status === 409 && /outra pessoa/.test(err.message) ? 'Outra pessoa salvou esta proposta antes de você. Recarregue a página para ver a versão atual.' : err.message)
+    setError(
+      err.status === 409 && /outra pessoa/.test(err.message)
+        ? 'Outra pessoa salvou esta proposta antes de você. Recarregue a página para ver a versão atual.'
+        : err.message,
+    )
   }
 
   const run = async (what, fn) => {
@@ -178,7 +183,10 @@ function ProposalEditor({ id }) {
   const decide = async (to) => {
     const ok = await confirm({
       title: to === 'aceita' ? 'Marcar como aceita?' : 'Marcar como recusada?',
-      message: to === 'aceita' ? 'A proposta sai da lista de abertas e fica registrada como aceita.' : 'A proposta fica registrada como recusada. Para oferecer outras condições, duplique.',
+      message:
+        to === 'aceita'
+          ? 'A proposta sai da lista de abertas e fica registrada como aceita.'
+          : 'A proposta fica registrada como recusada. Para oferecer outras condições, duplique.',
       confirmLabel: to === 'aceita' ? 'Marcar como aceita' : 'Marcar como recusada',
     })
     if (ok) run('status', async () => setSaved(await setProposalStatus(saved.id, saved.version, to)))
@@ -232,7 +240,11 @@ function ProposalEditor({ id }) {
 
   const title = creating ? 'Nova proposta' : saved.customer.name
   const primary = editable
-    ? { label: busy === 'save' ? 'Salvando…' : creating ? 'Salvar rascunho' : dirty ? 'Salvar rascunho' : 'Rascunho salvo', onClick: save, disabled: Boolean(busy) || (!creating && !dirty) }
+    ? {
+        label: busy === 'save' ? 'Salvando…' : creating ? 'Salvar rascunho' : dirty ? 'Salvar rascunho' : 'Rascunho salvo',
+        onClick: save,
+        disabled: Boolean(busy) || (!creating && !dirty),
+      }
     : { label: busy === 'pdf' ? 'Gerando…' : 'Baixar PDF', onClick: pdf, disabled: Boolean(busy), icon: true }
 
   return (
@@ -252,20 +264,20 @@ function ProposalEditor({ id }) {
 
       {saved?.status === 'enviada' && (
         <p className="bo__warn bo__warn--flush bo-prop__notice" role="status">
-          {saved.expired ? `Venceu em ${dateBR(saved.terms.valid_until)} sem resposta.` : `Enviada em ${formatDate(saved.sent_at)}, válida até ${dateBR(saved.terms.valid_until)}.`} Esta é a versão que a escola recebeu: para mudar as condições, duplique.
+          {saved.expired
+            ? `Venceu em ${dateBR(saved.terms.valid_until)} sem resposta.`
+            : `Enviada em ${formatDate(saved.sent_at)}, válida até ${dateBR(saved.terms.valid_until)}.`}{' '}
+          Esta é a versão que a escola recebeu: para mudar as condições, duplique.
         </p>
       )}
       {saved?.status === 'aceita' && (
         <p className="bo__ok" role="status">
-          Aceita em {formatDate(saved.decided_at)}.{' '}
-          {saved.customer.school_id ? (
-            <Link to={`/escolas/${saved.customer.school_id}/contrato`}>Ajustar os módulos da escola</Link>
-          ) : (
-            <Link to="/escolas/nova">Cadastrar a escola</Link>
-          )}
-          {' '}com {planLabelOf(saved.terms)} e {saved.terms.teachers} professores.
+          {saved.direct
+            ? `Registrada direto na escola em ${formatDate(saved.decided_at)}: o cliente fechou fora do sistema e esta proposta não foi enviada. Ela guarda a origem do contrato.`
+            : `Aceita em ${formatDate(saved.decided_at)}.`}
         </p>
       )}
+      {saved?.status === 'aceita' && <ApplyProposal proposal={saved} />}
       {saved?.status === 'recusada' && (
         <p className="bo__muted bo-prop__notice" role="status">
           Recusada em {formatDate(saved.decided_at)}.
@@ -312,9 +324,26 @@ function ProposalEditor({ id }) {
                   </select>,
                   { wide: true, hint: 'Os dados vêm do cadastro; o que mudar aqui vale só para a proposta.' },
                 )}
-              {field('name', 'Nome da escola', <input className="input" value={c.name} maxLength={200} onChange={(e) => setC({ name: e.target.value })} />, { wide: true })}
-              {field('legal_name', 'Razão social (opcional)', <input className="input" value={c.legal_name} maxLength={200} onChange={(e) => setC({ legal_name: e.target.value })} />, { wide: true })}
-              {field('cnpj', 'CNPJ (opcional)', <input className="input" inputMode="numeric" placeholder="00.000.000/0000-00" value={c.cnpj} onChange={(e) => setC({ cnpj: maskCNPJ(e.target.value) })} />)}
+              {field('name', 'Nome da escola', <input className="input" value={c.name} maxLength={200} onChange={(e) => setC({ name: e.target.value })} />, {
+                wide: true,
+              })}
+              {field(
+                'legal_name',
+                'Razão social (opcional)',
+                <input className="input" value={c.legal_name} maxLength={200} onChange={(e) => setC({ legal_name: e.target.value })} />,
+                { wide: true },
+              )}
+              {field(
+                'cnpj',
+                'CNPJ (opcional)',
+                <input
+                  className="input"
+                  inputMode="numeric"
+                  placeholder="00.000.000/0000-00"
+                  value={c.cnpj}
+                  onChange={(e) => setC({ cnpj: maskCNPJ(e.target.value) })}
+                />,
+              )}
               <div className="bo-prop__city">
                 {field('city', 'Cidade', <input className="input" value={c.city} maxLength={200} onChange={(e) => setC({ city: e.target.value })} />)}
                 {field(
@@ -330,9 +359,28 @@ function ProposalEditor({ id }) {
                   </select>,
                 )}
               </div>
-              {field('contact_name', 'A/C (quem recebe a proposta)', <input className="input" value={c.contact_name} maxLength={200} onChange={(e) => setC({ contact_name: e.target.value })} />, { wide: true })}
-              {field('contact_email', 'E-mail', <input className="input" type="email" value={c.contact_email} maxLength={200} onChange={(e) => setC({ contact_email: e.target.value })} />)}
-              {field('contact_phone', 'Telefone', <input className="input" inputMode="tel" placeholder="(00) 00000-0000" value={c.contact_phone} onChange={(e) => setC({ contact_phone: maskPhone(e.target.value) })} />)}
+              {field(
+                'contact_name',
+                'A/C (quem recebe a proposta)',
+                <input className="input" value={c.contact_name} maxLength={200} onChange={(e) => setC({ contact_name: e.target.value })} />,
+                { wide: true },
+              )}
+              {field(
+                'contact_email',
+                'E-mail',
+                <input className="input" type="email" value={c.contact_email} maxLength={200} onChange={(e) => setC({ contact_email: e.target.value })} />,
+              )}
+              {field(
+                'contact_phone',
+                'Telefone',
+                <input
+                  className="input"
+                  inputMode="tel"
+                  placeholder="(00) 00000-0000"
+                  value={c.contact_phone}
+                  onChange={(e) => setC({ contact_phone: maskPhone(e.target.value) })}
+                />,
+              )}
             </div>
           </fieldset>
 
@@ -360,48 +408,100 @@ function ProposalEditor({ id }) {
                 </select>,
                 { hint: 'O Gestão inclui tudo do Core.' },
               )}
-              {field('teachers', 'Professores', <input className="input" inputMode="numeric" value={t.teachers} onChange={(e) => setT({ teachers: e.target.value.replace(/\D/g, '').slice(0, 4) })} />)}
+              {field(
+                'teachers',
+                'Professores',
+                <input
+                  className="input"
+                  inputMode="numeric"
+                  value={t.teachers}
+                  onChange={(e) => setT({ teachers: e.target.value.replace(/\D/g, '').slice(0, 4) })}
+                />,
+              )}
               <div className="field bo__wide">
                 <label className="bo__check">
                   <input type="checkbox" checked={t.fluency} onChange={(e) => setT({ fluency: e.target.checked })} aria-describedby={`${uid}-fluency-note`} />
                   {FLUENCY_ADDON.label}
                 </label>
                 <span id={`${uid}-fluency-note`} className="field__hint">
-                  Módulo adicional{perTeacher && table?.letramento ? `: + ${formatBRL(table.letramento)} por professor` : ''}. Hoje inclui a avaliação de fluência leitora.
+                  Módulo adicional
+                  {perTeacher && table?.letramento ? `: + ${formatBRL(table.letramento)} por professor` : ''}. Hoje inclui a avaliação de fluência leitora.
                 </span>
               </div>
               {t.fluency &&
                 field(
                   'letramento_teachers',
                   'Professores com Letramento',
-                  <input className="input" inputMode="numeric" value={t.letramento_teachers} onChange={(e) => setT({ letramento_teachers: e.target.value.replace(/\D/g, '').slice(0, 4) })} />,
+                  <input
+                    className="input"
+                    inputMode="numeric"
+                    value={t.letramento_teachers}
+                    onChange={(e) => setT({ letramento_teachers: e.target.value.replace(/\D/g, '').slice(0, 4) })}
+                  />,
                   { hint: 'Em geral, os de Língua Portuguesa. Cobrado só por eles.' },
                 )}
-              {perTeacher
-                ? field('discount_pct', 'Desconto (%)', <input className="input" inputMode="numeric" placeholder="0" value={t.discount_pct} onChange={(e) => setT({ discount_pct: e.target.value.replace(/\D/g, '').slice(0, 3) })} />)
-                : (
-                    <div className="bo-prop__pair">
-                      {field(
-                        'fixed_value',
-                        'Valor fechado',
-                        <input className="input" inputMode="decimal" placeholder="0,00" value={t.fixed_value} onChange={(e) => setT({ fixed_value: e.target.value })} />,
-                        { hint: annual ? 'Em reais, por ano, para a escola toda.' : 'Em reais, por mês, para a escola toda.' },
-                      )}
-                      {field(
-                        'fixed_period',
-                        'Período',
-                        <select className="select" value={t.fixed_period} onChange={(e) => setT({ fixed_period: e.target.value })}>
-                          <option value="mes">Por mês</option>
-                          <option value="ano">Por ano</option>
-                        </select>,
-                      )}
-                    </div>
+              {perTeacher ? (
+                field(
+                  'discount_pct',
+                  'Desconto (%)',
+                  <input
+                    className="input"
+                    inputMode="numeric"
+                    placeholder="0"
+                    value={t.discount_pct}
+                    onChange={(e) => setT({ discount_pct: e.target.value.replace(/\D/g, '').slice(0, 3) })}
+                  />,
+                )
+              ) : (
+                <div className="bo-prop__pair">
+                  {field(
+                    'fixed_value',
+                    'Valor fechado',
+                    <input
+                      className="input"
+                      inputMode="decimal"
+                      placeholder="0,00"
+                      value={t.fixed_value}
+                      onChange={(e) => setT({ fixed_value: e.target.value })}
+                    />,
+                    { hint: annual ? 'Em reais, por ano, para a escola toda.' : 'Em reais, por mês, para a escola toda.' },
                   )}
-              {field('credits_per_teacher', 'Franquia de IA por professor', <input className="input" inputMode="numeric" value={t.credits_per_teacher} onChange={(e) => setT({ credits_per_teacher: e.target.value.replace(/\D/g, '').slice(0, 5) })} />, {
-                hint: 'Créditos por mês, somados num saldo da escola.',
-              })}
-              {field('months', 'Duração do contrato (meses)', <input className="input" inputMode="numeric" value={t.months} onChange={(e) => setT({ months: e.target.value.replace(/\D/g, '').slice(0, 2) })} />)}
-              {field('valid_until', 'Proposta válida até', <input className="input" type="date" value={t.valid_until} onChange={(e) => setT({ valid_until: e.target.value })} />)}
+                  {field(
+                    'fixed_period',
+                    'Período',
+                    <select className="select" value={t.fixed_period} onChange={(e) => setT({ fixed_period: e.target.value })}>
+                      <option value="mes">Por mês</option>
+                      <option value="ano">Por ano</option>
+                    </select>,
+                  )}
+                </div>
+              )}
+              {field(
+                'credits_per_teacher',
+                'Franquia de IA por professor',
+                <input
+                  className="input"
+                  inputMode="numeric"
+                  value={t.credits_per_teacher}
+                  onChange={(e) => setT({ credits_per_teacher: e.target.value.replace(/\D/g, '').slice(0, 5) })}
+                />,
+                { hint: 'Créditos por mês, somados num saldo da escola.' },
+              )}
+              {field(
+                'months',
+                'Duração do contrato (meses)',
+                <input
+                  className="input"
+                  inputMode="numeric"
+                  value={t.months}
+                  onChange={(e) => setT({ months: e.target.value.replace(/\D/g, '').slice(0, 2) })}
+                />,
+              )}
+              {field(
+                'valid_until',
+                'Proposta válida até',
+                <input className="input" type="date" value={t.valid_until} onChange={(e) => setT({ valid_until: e.target.value })} />,
+              )}
               {field(
                 'notes',
                 'Condições para a escola (opcional)',
@@ -421,13 +521,24 @@ function ProposalEditor({ id }) {
           <dl className="bo-prop__lines">
             {perTeacher ? (
               <>
-                <Line term={`${levelLabel(t.package)} · ${Number(t.teachers) || 0} × ${formatBRL(terms.level_price_cents)}`} value={formatBRL(terms.level_price_cents * (Number(t.teachers) || 0))} />
-                {t.fluency && <Line term={`${FLUENCY_ADDON.label} · ${letramentoTeachers(terms)} × ${formatBRL(terms.letramento_price_cents)}`} value={formatBRL(totals.letramento_cents)} />}
+                <Line
+                  term={`${levelLabel(t.package)} · ${Number(t.teachers) || 0} × ${formatBRL(terms.level_price_cents)}`}
+                  value={formatBRL(terms.level_price_cents * (Number(t.teachers) || 0))}
+                />
+                {t.fluency && (
+                  <Line
+                    term={`${FLUENCY_ADDON.label} · ${letramentoTeachers(terms)} × ${formatBRL(terms.letramento_price_cents)}`}
+                    value={formatBRL(totals.letramento_cents)}
+                  />
+                )}
                 {totals.discount_cents > 0 && <Line term={`Desconto de ${Number(t.discount_pct)}%`} value={`− ${formatBRL(totals.discount_cents)}`} />}
               </>
             ) : (
               <>
-                <Line term={`${planLabelOf(t)} · valor fechado${annual ? ' por ano' : ''}`} value={formatBRL(annual ? totals.annual_cents : totals.monthly_cents)} />
+                <Line
+                  term={`${planLabelOf(t)} · valor fechado${annual ? ' por ano' : ''}`}
+                  value={formatBRL(annual ? totals.annual_cents : totals.monthly_cents)}
+                />
                 {annual && <Line term="Equivale por mês" value={formatBRL(totals.monthly_cents)} />}
               </>
             )}
@@ -436,8 +547,8 @@ function ProposalEditor({ id }) {
           </dl>
           {unpriced && (
             <p className="bo__warn bo-prop__sumwarn">
-              {!terms.level_price_cents ? `${levelLabel(t.package)} está sem preço` : `${FLUENCY_ADDON.label} está sem preço`} na tabela. O rascunho salva, mas só pode ser enviado com o preço definido.{' '}
-              <Link to="/propostas?aba=precos">Abrir a tabela de preços</Link>
+              {!terms.level_price_cents ? `${levelLabel(t.package)} está sem preço` : `${FLUENCY_ADDON.label} está sem preço`} na tabela. O rascunho salva, mas
+              só pode ser enviado com o preço definido. <Link to="/propostas?aba=precos">Abrir a tabela de preços</Link>
             </p>
           )}
           <div className={`bo-prop__internal${share.over ? ' bo-prop__internal--over' : ''}`}>
@@ -454,7 +565,13 @@ function ProposalEditor({ id }) {
             </button>
             {saved?.status === 'rascunho' && (
               <>
-                <button type="button" className="btn btn--ghost" onClick={pdf} disabled={Boolean(busy) || dirty} aria-describedby={dirty ? `${uid}-dirty` : undefined}>
+                <button
+                  type="button"
+                  className="btn btn--ghost"
+                  onClick={pdf}
+                  disabled={Boolean(busy) || dirty}
+                  aria-describedby={dirty ? `${uid}-dirty` : undefined}
+                >
                   <IconDownload aria-hidden="true" /> {busy === 'pdf' ? 'Gerando…' : 'Baixar PDF'}
                 </button>
                 <button type="button" className="btn btn--ghost" onClick={send} disabled={Boolean(busy) || dirty || unpriced}>

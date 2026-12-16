@@ -62,6 +62,15 @@ type School struct {
 	// coordenação reparte a franquia entre os professores pelos tetos (CR-18).
 	CreditsMonthly int
 	CreditsMode    CreditsMode
+	// CreditsMonthlyNext e CreditsNextPeriod agendam uma redução da franquia
+	// para o mês seguinte (SPEC-024 CP-02): a partir de CreditsNextPeriod
+	// (AAAA-MM), vale CreditsMonthlyNext. Vazio = nada agendado. Use CreditsAt.
+	CreditsMonthlyNext int
+	CreditsNextPeriod  string
+	// TeacherCredits é a liberação padrão de cada professor, vinda do
+	// contrato (SPEC-024 CP-03): quem a coordenação ainda não liberou recebe
+	// este valor. 0 = sem padrão (professor novo aguarda, como na CR-18).
+	TeacherCredits int
 	// Modules são os módulos pagos ligados (SPEC-022 MD-02). nil = escola
 	// gravada antes da SPEC-022 = todos; vazio = só o Essencial. Use HasModule.
 	Modules []Module
@@ -125,9 +134,13 @@ func (s School) Validate() error {
 		return lessonplan.Invalid("status da escola inválido",
 			lessonplan.FieldError{Field: "status", Reason: "invalid"})
 	}
-	if s.CreditsMonthly < 0 || s.CreditsMonthly > MaxCreditsMonthly {
+	if s.CreditsMonthly < 0 || s.CreditsMonthly > MaxCreditsMonthly || s.CreditsMonthlyNext < 0 || s.CreditsMonthlyNext > MaxCreditsMonthly {
 		return lessonplan.Invalid("a franquia mensal deve ficar entre 0 e 1.000.000 créditos",
 			lessonplan.FieldError{Field: "credits_monthly", Reason: "out_of_range"})
+	}
+	if s.TeacherCredits < 0 || s.TeacherCredits > MaxCreditsMonthly {
+		return lessonplan.Invalid("a liberação padrão por professor está fora do limite",
+			lessonplan.FieldError{Field: "teacher_credits", Reason: "out_of_range"})
 	}
 	if !s.CreditsMode.Valid() {
 		return lessonplan.Invalid("modo de créditos inválido",
@@ -164,6 +177,33 @@ func (s School) Credits() (monthly int, mode CreditsMode) {
 		return 0, CreditsShadow
 	}
 	return s.CreditsMonthly, s.CreditsMode
+}
+
+// CreditsAt devolve a franquia e o modo que valem no período (AAAA-MM),
+// já com a redução agendada (SPEC-024 CP-02).
+func (s School) CreditsAt(period string) (monthly int, mode CreditsMode) {
+	monthly, mode = s.Credits()
+	if s.CreditsNextPeriod != "" && period >= s.CreditsNextPeriod {
+		monthly = s.CreditsMonthlyNext
+	}
+	return monthly, mode
+}
+
+// ScheduleCredits muda a franquia pelo contrato (SPEC-024 CP-02): aumento
+// (ou igual) vale já, em current; redução só a partir de next. Uma redução
+// já agendada e já vencida é efetivada antes.
+func (s *School) ScheduleCredits(monthly int, current, next string) {
+	now, _ := s.CreditsAt(current)
+	if s.CreditsNextPeriod != "" && current >= s.CreditsNextPeriod {
+		s.CreditsMonthly = s.CreditsMonthlyNext
+	}
+	s.CreditsMonthlyNext, s.CreditsNextPeriod = 0, ""
+	if monthly >= now {
+		s.CreditsMonthly = monthly
+		return
+	}
+	s.CreditsMonthly = now
+	s.CreditsMonthlyNext, s.CreditsNextPeriod = monthly, next
 }
 
 // Active indica se a escola permite acesso.

@@ -2,6 +2,7 @@ package httpapi_test
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	appaudit "github.com/tonnarruda/didax/backend/internal/app/audit"
 	applive "github.com/tonnarruda/didax/backend/internal/app/live"
@@ -41,6 +42,7 @@ import (
 	"github.com/tonnarruda/didax/backend/internal/app/reports"
 	appsettings "github.com/tonnarruda/didax/backend/internal/app/settings"
 	"github.com/tonnarruda/didax/backend/internal/app/terms"
+	"github.com/tonnarruda/didax/backend/internal/domain/lessonplan"
 	"github.com/tonnarruda/didax/backend/internal/httpapi"
 	"github.com/tonnarruda/didax/backend/internal/pkg/edjwt"
 	"github.com/tonnarruda/didax/backend/internal/pkg/sys"
@@ -56,6 +58,7 @@ type api struct {
 	handler http.Handler
 	fake    *ai.Fake
 	srv     *httpapi.Server
+	plans   *plans.Service
 }
 
 func newAPI(t *testing.T) *api {
@@ -141,7 +144,7 @@ func newAPIWithDeps(t *testing.T, catalog *bncc.Catalog, extra func(repo *memrep
 		extra(repo, clock, &deps)
 	}
 	srv := httpapi.NewServer(deps, httpapi.NewDevAuth(), slog.New(slog.NewTextHandler(io.Discard, nil)), catalog)
-	return &api{t: t, handler: srv.Handler(), fake: fake, srv: srv}
+	return &api{t: t, handler: srv.Handler(), fake: fake, srv: srv, plans: svc}
 }
 
 func writeBNCCFixture(t *testing.T, body string) string {
@@ -186,23 +189,24 @@ func (a *api) doAs(method, path string, body any, headers map[string]string) *ht
 	return rec
 }
 
-// createPlan cria um plano pela API e devolve o corpo decodificado.
+// createPlan grava um plano da professora Ana direto no serviço (não há rota
+// de plano sem IA, SPEC-024 PL-01) e devolve o plano como a API o mostra.
 func (a *api) createPlan() map[string]any {
 	a.t.Helper()
-	rec := a.do(http.MethodPost, "/v1/lesson-plans", map[string]any{
-		"info": map[string]any{
-			"title": "Revolução Francesa", "subject": "História",
-			"grade": "9º ano", "duration_minutes": 100,
-		},
-		"content": map[string]any{
-			"objectives": []string{"Identificar as causas"},
-			"stages": []map[string]any{
-				{"name": "Introdução", "duration_minutes": 20, "description": "Repertório"},
-			},
+	actor := lessonplan.Actor{UserID: "usr_ana", Name: "Prof. Ana", Role: lessonplan.RoleProfessor, TenantID: "sch_a", ClassIDs: []string{"cls_9a"}}
+	p, err := a.plans.Create(context.Background(), actor, plans.CreateInput{
+		Info: lessonplan.Info{Title: "Revolução Francesa", Subject: "História", Grade: "9º ano", DurationMinutes: 100},
+		Content: lessonplan.Content{
+			Objectives: []string{"Identificar as causas"},
+			Stages:     []lessonplan.Stage{{Name: "Introdução", DurationMinutes: 20, Description: "Repertório"}},
 		},
 	})
-	if rec.Code != http.StatusCreated {
-		a.t.Fatalf("POST /v1/lesson-plans = %d, corpo: %s", rec.Code, rec.Body)
+	if err != nil {
+		a.t.Fatalf("criar plano: %v", err)
+	}
+	rec := a.do(http.MethodGet, "/v1/lesson-plans/"+p.ID, nil)
+	if rec.Code != http.StatusOK {
+		a.t.Fatalf("GET plano = %d, corpo: %s", rec.Code, rec.Body)
 	}
 	return decode(a.t, rec)
 }
@@ -278,13 +282,14 @@ func TestCreateReturns201WithPlan(t *testing.T) {
 	}
 }
 
-func TestCreateWithUnknownFieldIs422(t *testing.T) {
+func TestUpdateWithUnknownFieldIs422(t *testing.T) {
 	// Campo desconhecido é erro, não silêncio: um typo no nome do campo precisa
 	// falhar em vez de ser ignorado.
 	a := newAPI(t)
-	rec := a.do(http.MethodPost, "/v1/lesson-plans", map[string]any{
-		"info":       map[string]any{"title": "x"},
-		"disciplina": "História", // deveria ser info.subject
+	p := a.createPlan()
+	rec := a.do(http.MethodPatch, "/v1/lesson-plans/"+p["id"].(string), map[string]any{
+		"expected_version": p["version"],
+		"disciplina":       "História", // deveria ser info.subject
 	})
 	if rec.Code != http.StatusUnprocessableEntity {
 		t.Fatalf("status = %d, quer 422", rec.Code)
@@ -294,21 +299,16 @@ func TestCreateWithUnknownFieldIs422(t *testing.T) {
 	}
 }
 
-func TestCreateWithoutTitleIs422(t *testing.T) {
+// SPEC-024 PL-01: não existe plano de aula manual. A rota de criar plano sem
+// IA saiu; listar continua.
+func TestManualPlanRouteRemoved(t *testing.T) {
 	a := newAPI(t)
-	rec := a.do(http.MethodPost, "/v1/lesson-plans", map[string]any{"info": map[string]any{}})
-	if rec.Code != http.StatusUnprocessableEntity {
-		t.Fatalf("status = %d, quer 422", rec.Code)
+	rec := a.do(http.MethodPost, "/v1/lesson-plans", map[string]any{"info": map[string]any{"title": "x"}})
+	if rec.Code != http.StatusMethodNotAllowed && rec.Code != http.StatusNotFound {
+		t.Fatalf("POST /v1/lesson-plans = %d, quer 405 ou 404", rec.Code)
 	}
-	body := decode(t, rec)
-	errObj := body["error"].(map[string]any)
-	details, ok := errObj["details"].([]any)
-	if !ok || len(details) == 0 {
-		t.Fatalf("erro de validação sem details: %s", rec.Body)
-	}
-	first := details[0].(map[string]any)
-	if first["field"] != "info.title" {
-		t.Errorf("details[0].field = %v, quer info.title", first["field"])
+	if rec := a.do(http.MethodGet, "/v1/lesson-plans", nil); rec.Code != http.StatusOK {
+		t.Fatalf("GET /v1/lesson-plans = %d", rec.Code)
 	}
 }
 
@@ -452,10 +452,13 @@ func TestUpdateVersionConflictIs409(t *testing.T) {
 }
 
 func TestForbiddenIs403(t *testing.T) {
-	// TC-N05 — coordenador não cria planos.
+	// TC-N05 — coordenador não edita plano da professora (enviado para
+	// revisão; rascunho nem aparece para a coordenação).
 	a := newAPI(t)
-	rec := a.doAs(http.MethodPost, "/v1/lesson-plans",
-		map[string]any{"info": map[string]any{"title": "x"}},
+	p := a.createPlan()
+	a.submitForReview(p["id"].(string))
+	rec := a.doAs(http.MethodPatch, "/v1/lesson-plans/"+p["id"].(string),
+		map[string]any{"expected_version": p["version"], "info": map[string]any{"title": "x"}},
 		map[string]string{
 			httpapi.HeaderUser:   "usr_coord",
 			httpapi.HeaderRole:   "coordenador",
