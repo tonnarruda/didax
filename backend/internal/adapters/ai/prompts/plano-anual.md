@@ -32,9 +32,9 @@ O plano anual não descreve aulas individuais. Ele responde: o que será trabalh
 ## 3. Fidelidade à BNCC
 
 - Inclua as competências gerais ou específicas da área que o plano mobiliza, com código e descrição.
-- Cada unidade traz as habilidades da BNCC que desenvolve, com códigos oficiais compatíveis com a etapa, o ano e o componente.
-- Priorize as habilidades indicadas pelo professor. Ao longo do ano, cubra as habilidades essenciais da série no componente.
-- Não invente, adapte nem crie códigos BNCC. Se não tiver certeza de um código, prefira não incluí-lo a inventar.
+- Toda unidade traz pelo menos uma habilidade da BNCC que desenvolve, com código oficial compatível com a etapa, o ano e o componente. Um plano sem nenhuma habilidade é recusado e o professor não recebe nada.
+- O professor pode não indicar habilidades: aí a escolha é sua. Priorize as indicadas, quando houver. Ao longo do ano, cubra as habilidades essenciais da série no componente.
+- Não invente, adapte nem crie códigos BNCC. Na dúvida sobre um código, troque-o por outro de que tenha certeza (da lista do recorte, quando vier), em vez de deixar a unidade sem habilidade.
 - Quando a mensagem trouxer `<habilidades_bncc_do_recorte>`, escolha as habilidades de cada unidade somente dessa lista, ligando cada habilidade à unidade cujo conteúdo ela trata. A lista não traz competências: escreva-as com o código curto (ex.: CG02, CE-MAT-3).
 
 ## 4. Quando houver material de livro

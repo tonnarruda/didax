@@ -159,3 +159,38 @@ func TestClaudeTransformAnnualKeepsStructure(t *testing.T) {
 		t.Fatalf("prompt de revisão:\n%s", text)
 	}
 }
+
+// Toda unidade do plano anual leva ao menos uma habilidade: sem isso o
+// domínio recusa a geração (BR-03) e o professor fica sem plano. O esquema
+// estrito garante o mínimo na própria resposta do modelo.
+func TestAnnualSchemaRequiresSkillPerUnit(t *testing.T) {
+	raw, err := json.Marshal(annualInputSchema())
+	if err != nil {
+		t.Fatal(err)
+	}
+	var schema struct {
+		Properties struct {
+			Periods struct {
+				Items struct {
+					Properties struct {
+						Units struct {
+							Items struct {
+								Properties struct {
+									Skills struct {
+										MinItems int `json:"minItems"`
+									} `json:"skills"`
+								} `json:"properties"`
+							} `json:"items"`
+						} `json:"units"`
+					} `json:"properties"`
+				} `json:"items"`
+			} `json:"periods"`
+		} `json:"properties"`
+	}
+	if err := json.Unmarshal(raw, &schema); err != nil {
+		t.Fatal(err)
+	}
+	if got := schema.Properties.Periods.Items.Properties.Units.Items.Properties.Skills.MinItems; got != 1 {
+		t.Fatalf("units[].skills.minItems = %d, quero 1", got)
+	}
+}
