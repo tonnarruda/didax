@@ -5,7 +5,8 @@ import (
 	"testing"
 )
 
-// SPEC-024 T-12: as rotas de contrato, cobrança, extrato CSV e financeiro são
+// SPEC-024 T-12 e SPEC-026 T-24: as rotas de contrato, mensalidade, pagamento,
+// ajuste, extrato CSV e financeiro são
 // só de operador. Sem token, com token inválido ou com token válido de usuário
 // da escola (mesma chave, outra audiência), a resposta é 401.
 func TestContractRoutesOperatorOnly(t *testing.T) {
@@ -15,8 +16,13 @@ func TestContractRoutesOperatorOnly(t *testing.T) {
 		{http.MethodPut, "/v1/backoffice/schools/sch_a/contract"},
 		{http.MethodPost, "/v1/backoffice/schools/sch_a/contract"},
 		{http.MethodPost, "/v1/backoffice/proposals/prp_x/apply"},
-		{http.MethodPut, "/v1/backoffice/schools/sch_a/charges/chg_x/paid"},
-		{http.MethodDelete, "/v1/backoffice/schools/sch_a/charges/chg_x/paid"},
+		{http.MethodPost, "/v1/backoffice/schools/sch_a/contract/end"},
+		{http.MethodPost, "/v1/backoffice/schools/sch_a/contract/renew"},
+		{http.MethodPost, "/v1/backoffice/schools/sch_a/payments/preview"},
+		{http.MethodPost, "/v1/backoffice/schools/sch_a/payments"},
+		{http.MethodPost, "/v1/backoffice/schools/sch_a/payments/pay_x/reverse"},
+		{http.MethodPost, "/v1/backoffice/schools/sch_a/charges/chg_x/adjustments"},
+		{http.MethodPost, "/v1/backoffice/schools/sch_a/adjustments/adj_x/reverse"},
 		{http.MethodGet, "/v1/backoffice/schools/sch_a/credits/statement.csv"},
 		{http.MethodGet, "/v1/backoffice/billing"},
 		{http.MethodGet, "/v1/backoffice/ai/spend"},

@@ -154,6 +154,7 @@ type billingTotalsJSON struct {
 	DueMonthCents  int64 `json:"due_month_cents"`
 	PaidMonthCents int64 `json:"paid_month_cents"`
 	OverdueCents   int64 `json:"overdue_cents"`
+	ForecastCents  int64 `json:"forecast_cents"`
 	Contracts      int   `json:"contracts"`
 }
 

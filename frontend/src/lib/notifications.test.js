@@ -1,13 +1,23 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 
-import { notificationTarget, notificationWhen } from './notifications.js'
+import { isExternalLink, notificationTarget, notificationWhen } from './notifications.js'
 
 test('o aviso leva ao link gravado; os antigos, às regras de antes', () => {
   assert.equal(notificationTarget({ id: 'class-below:cls_1:2026-4', link: '/relatorios?relatorio=turma&turma=cls_1' }), '/relatorios?relatorio=turma&turma=cls_1')
   assert.equal(notificationTarget({ id: 'event-ev_1' }), '/calendario')
   assert.equal(notificationTarget({ id: 'pending-corrections-1' }), '/correcoes')
   assert.equal(notificationTarget({ id: 'ai-credits-80-2026-12' }), '')
+})
+
+test('link externo (WhatsApp do aviso de atraso) abre fora do app; o resto navega dentro', () => {
+  const n = { id: 'billing-overdue-ctr_1:2026-02', link: 'https://wa.me/5511999990000' }
+  assert.equal(notificationTarget(n), 'https://wa.me/5511999990000')
+  assert.equal(isExternalLink(notificationTarget(n)), true)
+  assert.equal(isExternalLink('/correcoes'), false)
+  assert.equal(isExternalLink('http://wa.me/1'), false)
+  assert.equal(isExternalLink('javascript:alert(1)'), false)
+  assert.equal(isExternalLink(''), false)
 })
 
 test('a data do aviso', () => {

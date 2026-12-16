@@ -1,31 +1,29 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
 
-import { IconClipboardCheck, IconSearch } from '../components/icons/Icons.jsx'
+import { IconClipboardCheck } from '../components/icons/Icons.jsx'
 import Pagination from '../components/Pagination.jsx'
 import { usePagination } from '../hooks/usePagination.js'
-import { clearChargePaid, getBilling } from './api.js'
-import { useConfirm } from './Confirm.jsx'
-import { PayForm, StatePill } from './ContractPanel.jsx'
-import { CHARGE_STATUS, dateLabel, filterCharges, monthLabel, sortCharges } from './contracts.js'
+import { getBilling } from './api.js'
+import { PaymentModal, StatePill } from './ContractPanel.jsx'
+import { CHARGE_STATUS, billingSchools, dateLabel, filterCharges, monthLabel, sortCharges } from './contracts.js'
 import { PageHead } from './Page.jsx'
 import { formatBRL } from './proposals.js'
 import './contracts.css'
 
 /**
- * Financeiro (SPEC-024 BL-06): as cobranças de todas as escolas com
- * contrato, vencidas primeiro. A cobrança é emitida fora do sistema; aqui a
- * operação só registra o que foi pago.
+ * Financeiro (SPEC-026 TL-06): as mensalidades de todas as escolas, vencidas
+ * primeiro. A cobrança é emitida fora do sistema; aqui a operação registra o
+ * que foi pago. Ajuste e estorno ficam na aba Contrato da escola.
  */
 export default function BillingPage() {
-  const confirm = useConfirm()
   const [data, setData] = useState(null)
   const [error, setError] = useState('')
   const [notice, setNotice] = useState('')
-  const [text, setText] = useState('')
+  const [school, setSchool] = useState('')
   const [status, setStatus] = useState('')
-  const [paying, setPaying] = useState('')
-  const [busy, setBusy] = useState('')
+  const [period, setPeriod] = useState('')
+  const [paying, setPaying] = useState(null)
 
   const load = useCallback(() => {
     getBilling()
@@ -37,27 +35,15 @@ export default function BillingPage() {
   }, [])
   useEffect(load, [load])
 
-  const shown = useMemo(() => sortCharges(filterCharges(data?.items ?? [], { status, text })), [data, status, text])
-  const pager = usePagination(shown, `${status}|${text}`)
+  const shown = useMemo(() => sortCharges(filterCharges(data?.items ?? [], { status, period, school })), [data, status, period, school])
+  const schools = useMemo(() => billingSchools(data?.items ?? []), [data])
+  const periods = useMemo(() => [...new Set((data?.items ?? []).map((ch) => ch.period))].sort(), [data])
+  const pager = usePagination(shown, `${status}|${period}|${school}`)
   const t = data?.totals
-
-  const undo = async (ch) => {
-    if (!(await confirm({ title: `Desfazer o pagamento de ${ch.school_name} (${monthLabel(ch.period)})?`, message: 'A cobrança volta a ficar em aberto, ou vencida se já passou do vencimento.', confirmLabel: 'Desfazer pagamento', tone: 'danger' }))) return
-    setBusy(ch.id)
-    try {
-      await clearChargePaid(ch.school_id, ch.id)
-      setNotice(`Pagamento de ${ch.school_name} (${monthLabel(ch.period)}) desfeito.`)
-      load()
-    } catch (err) {
-      setError(err.message)
-    } finally {
-      setBusy('')
-    }
-  }
 
   return (
     <section className="bo-page">
-      <PageHead title="Financeiro" sub="Cobranças dos contratos das escolas. A cobrança é emitida fora do Didax; aqui você registra o que foi pago." />
+      <PageHead title="Financeiro" sub="Mensalidades dos contratos das escolas. A cobrança é emitida fora do Didax; aqui você registra o que foi pago." />
       {notice && (
         <p className="bo__ok" role="status">
           {notice}
@@ -70,12 +56,19 @@ export default function BillingPage() {
       )}
       {!data && !error && <p className="bo__muted">Carregando…</p>}
       {data && (
-        <ul className="bo-stats bo-stats--3" aria-label="Resumo do financeiro">
+        <ul className="bo-stats" aria-label="Resumo do financeiro">
           <li>
             <span className="bo-stats__item">
               <span className="bo-stats__label">Recebido no mês</span>
               <span className="bo-stats__value">{formatBRL(t.paid_month_cents)}</span>
-              <span className="bo-stats__sub">de {formatBRL(t.due_month_cents)} cobrados</span>
+              <span className="bo-stats__sub">entrou neste mês · as mensalidades do mês somam {formatBRL(t.due_month_cents)}</span>
+            </span>
+          </li>
+          <li>
+            <span className="bo-stats__item">
+              <span className="bo-stats__label">Previsto</span>
+              <span className="bo-stats__value">{formatBRL(t.forecast_cents)}</span>
+              <span className="bo-stats__sub">nos próximos 3 meses</span>
             </span>
           </li>
           <li>
@@ -97,8 +90,8 @@ export default function BillingPage() {
       {data && data.items.length === 0 && (
         <div className="bo-empty">
           <IconClipboardCheck className="bo-empty__icon" aria-hidden="true" />
-          <p className="bo-empty__title">Nenhuma cobrança ainda</p>
-          <p className="bo-empty__desc">As cobranças aparecem quando uma proposta aceita é aplicada a uma escola.</p>
+          <p className="bo-empty__title">Nenhuma mensalidade ainda</p>
+          <p className="bo-empty__desc">As mensalidades aparecem quando uma escola ganha contrato: pela proposta aceita ou pelo cadastro direto na escola.</p>
           <Link to="/propostas" className="btn btn--ghost">
             Ver propostas
           </Link>
@@ -106,41 +99,57 @@ export default function BillingPage() {
       )}
       {data && data.items.length > 0 && (
         <>
-          <div className="bo-toolbar" role="search">
-            <div className="bo-search">
-              <IconSearch className="bo-search__icon" aria-hidden="true" />
-              <input className="input bo-search__input" type="search" placeholder="Buscar pela escola" aria-label="Buscar pela escola" value={text} onChange={(e) => setText(e.target.value)} />
-            </div>
-            <select className="select" aria-label="Filtrar por situação da cobrança" value={status} onChange={(e) => setStatus(e.target.value)}>
-              <option value="">Todas as cobranças</option>
+          <div className="bo-toolbar" role="group" aria-label="Filtros das mensalidades">
+            <select className="select" aria-label="Filtrar por escola" value={school} onChange={(e) => setSchool(e.target.value)}>
+              <option value="">Todas as escolas</option>
+              {schools.map((s) => (
+                <option key={s.id} value={s.id}>
+                  {s.name}
+                </option>
+              ))}
+            </select>
+            <select className="select" aria-label="Filtrar por situação da mensalidade" value={status} onChange={(e) => setStatus(e.target.value)}>
+              <option value="">Todas as situações</option>
               <option value="vencida">Vencidas</option>
-              <option value="em_aberto">Em aberto</option>
+              <option value="a_vencer">A vencer</option>
+              <option value="parcial">Pagas em parte</option>
               <option value="paga">Pagas</option>
+              <option value="isenta">Isentas</option>
+            </select>
+            <select className="select" aria-label="Filtrar por mês" value={period} onChange={(e) => setPeriod(e.target.value)}>
+              <option value="">Todos os meses</option>
+              {periods.map((p) => (
+                <option key={p} value={p}>
+                  {monthLabel(p)}
+                </option>
+              ))}
             </select>
           </div>
           {pager.total === 0 ? (
             <div className="bo-empty">
-              <p className="bo-empty__title">Nenhuma cobrança com esses filtros</p>
+              <p className="bo-empty__title">Nenhuma mensalidade com esses filtros</p>
               <button
                 type="button"
                 className="btn btn--ghost"
                 onClick={() => {
-                  setText('')
+                  setSchool('')
                   setStatus('')
+                  setPeriod('')
                 }}
               >
-                Limpar busca e filtros
+                Limpar filtros
               </button>
             </div>
           ) : (
             <div className="bo__tablewrap">
-              <table className="bo__table bo__table--cards" aria-label="Cobranças">
+              <table className="bo__table bo__table--cards bo-ct__cards-md" aria-label="Mensalidades">
                 <thead>
                   <tr>
                     <th>Escola</th>
                     <th>Mês</th>
                     <th>Vencimento</th>
                     <th className="num">Valor</th>
+                    <th className="num">Falta</th>
                     <th>Situação</th>
                     <th>
                       <span className="bo__sr-only">Ação</span>
@@ -149,7 +158,7 @@ export default function BillingPage() {
                 </thead>
                 <tbody>
                   {pager.items.map((ch) => {
-                    const st = CHARGE_STATUS[ch.status] ?? CHARGE_STATUS.em_aberto
+                    const st = CHARGE_STATUS[ch.status] ?? CHARGE_STATUS.a_vencer
                     return (
                       <tr key={ch.id}>
                         <td data-primary>
@@ -160,38 +169,27 @@ export default function BillingPage() {
                         <td data-label="Mês">{monthLabel(ch.period)}</td>
                         <td data-label="Vencimento">{dateLabel(ch.due_on)}</td>
                         <td className="num bo-ct__nowrap" data-label="Valor">
-                          {formatBRL(ch.amount_cents)}
+                          {formatBRL(ch.amount_cents - ch.adjusted_cents)}
+                          {ch.adjusted_cents > 0 && <span className="bo__cell-sub">com desconto</span>}
+                        </td>
+                        <td className="num bo-ct__nowrap" data-label="Falta">
+                          {ch.balance_cents > 0 ? formatBRL(ch.balance_cents) : <span className="bo__muted">—</span>}
                         </td>
                         <td data-label="Situação">
-                          <span className="bo-ct__state">
+                          <span className="bo-ct__pills">
                             <StatePill tone={st.tone}>{st.label}</StatePill>
-                            {ch.paid_on && (
-                              <span className="bo__cell-sub">
-                                em{'\u00a0'}{dateLabel(ch.paid_on)}
-                                {ch.paid_note ? ` · ${ch.paid_note}` : ''}
-                              </span>
-                            )}
+                            {ch.partial && <StatePill tone="warn">Parcial</StatePill>}
                           </span>
                         </td>
                         <td className="bo-ct__rowaction">
-                          {paying === ch.id ? (
-                            <PayForm
-                              schoolId={ch.school_id}
-                              charge={ch}
-                              onCancel={() => setPaying('')}
-                              onDone={() => {
-                                setPaying('')
-                                setNotice(`${ch.school_name} (${monthLabel(ch.period)}) marcado como pago.`)
-                                load()
-                              }}
-                            />
-                          ) : ch.paid_on ? (
-                            <button type="button" className="btn btn--ghost" disabled={busy === ch.id} onClick={() => undo(ch)}>
-                              Desfazer
-                            </button>
-                          ) : (
-                            <button type="button" className="btn btn--ghost" onClick={() => setPaying(ch.id)}>
-                              Marcar como paga
+                          {ch.balance_cents > 0 && (
+                            <button
+                              type="button"
+                              className="btn btn--ghost"
+                              aria-label={`Registrar pagamento de ${ch.school_name} (${monthLabel(ch.period)})`}
+                              onClick={() => setPaying(ch)}
+                            >
+                              Registrar pagamento
                             </button>
                           )}
                         </td>
@@ -202,8 +200,28 @@ export default function BillingPage() {
               </table>
             </div>
           )}
-          <Pagination pager={pager} noun={['cobrança', 'cobranças']} label="Paginação das cobranças" />
+          <Pagination pager={pager} noun={['mensalidade', 'mensalidades']} label="Paginação das mensalidades" />
         </>
+      )}
+      {paying && (
+        <PaymentModal
+          schoolId={paying.school_id}
+          charges={(data?.items ?? []).filter((ch) => ch.school_id === paying.school_id)}
+          ledgerVersion={paying.ledger_version}
+          initial={[paying.id]}
+          onClose={() => setPaying(null)}
+          onDone={(_, msg) => {
+            setPaying(null)
+            setNotice(`${paying.school_name}: ${msg}`)
+            setError('')
+            load()
+          }}
+          onConflict={() => {
+            setPaying(null)
+            setError('Outra pessoa lançou um pagamento nesta escola antes. A lista foi atualizada: confira e registre de novo.')
+            load()
+          }}
+        />
       )}
     </section>
   )

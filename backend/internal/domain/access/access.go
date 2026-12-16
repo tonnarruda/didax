@@ -47,6 +47,9 @@ const (
 	SchoolOverview Resource = "school_overview"
 	// AICredits é a franquia de IA da escola e os tetos por professor.
 	AICredits Resource = "ai_credits"
+	// SchoolBilling é a situação das mensalidades da escola com o Didax: só
+	// direção e administração veem o aviso de atraso (SPEC-026 AV-02).
+	SchoolBilling Resource = "school_billing"
 	// AIGeneration é gerar conteúdo com IA (consome créditos da escola).
 	AIGeneration Resource = "ai_generation"
 	// SchoolHistory é o histórico de alterações da escola (F0-06).
@@ -173,6 +176,10 @@ var matrix = map[Resource]map[lessonplan.Role]map[Action]Scope{
 	AICredits: {
 		lessonplan.RoleCoordinator: {Manage: Tenant},
 		lessonplan.RoleAdmin:       {Manage: Tenant},
+	},
+	SchoolBilling: {
+		lessonplan.RoleAdmin:    {View: Tenant},
+		lessonplan.RoleDirector: {View: Tenant},
 	},
 	// Histórico de alterações (F0-06): direção vê a escola; coordenação, as
 	// suas turmas (D3). Own aqui é "turmas sob responsabilidade", não dono.

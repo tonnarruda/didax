@@ -99,8 +99,16 @@ const (
 	ActionContractCreate = "contrato.criar"
 	ActionContractUpdate = "contrato.editar"
 	ActionContractApply  = "contrato.aplicar"
-	ActionChargePaid     = "cobranca.paga"
-	ActionChargeUnpaid   = "cobranca.desfazer"
+	// Ações da SPEC-024 que não são mais gravadas: ficam para o histórico.
+	ActionChargePaid   = "cobranca.paga"
+	ActionChargeUnpaid = "cobranca.desfazer"
+	// Mensalidades e contrato (SPEC-026).
+	ActionPayment        = "mensalidade.pagamento"
+	ActionPaymentReverse = "mensalidade.pagamento_estorno"
+	ActionAdjustment     = "mensalidade.ajuste"
+	ActionAdjustReverse  = "mensalidade.ajuste_estorno"
+	ActionContractEnd    = "contrato.encerrar"
+	ActionContractRenew  = "contrato.renovar"
 	// Letramento por professor.
 	ActionFluencyLimit    = "letramento.limite"
 	ActionFluencyTeachers = "letramento.professores"

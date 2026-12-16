@@ -100,6 +100,7 @@ type Repo struct {
 	// Contratos e cobranças (SPEC-024), preenchidos sob demanda.
 	contracts     []contract.Contract
 	charges       map[string]contract.Charge
+	ledger        []contract.Entry
 	creditPeriods map[string]*credits.PeriodState // chave: tenantID + "|" + período
 	creditGrants  map[string]credits.Grant
 	creditEntries map[string]credits.Entry

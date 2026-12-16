@@ -98,7 +98,7 @@ export default function HomePage() {
           <div className="bo-empty">
             <IconClipboardCheck className="bo-empty__icon" aria-hidden="true" />
             <p className="bo-empty__title">Tudo em dia</p>
-            <p className="bo-empty__desc">Nenhuma cobrança vencida, contrato vencendo, onboarding parado, falha da API, convite vencendo ou pessoa acima do uso justo.</p>
+            <p className="bo-empty__desc">Nenhuma mensalidade vencida, contrato vencendo, onboarding parado, falha da API, convite vencendo ou pessoa acima do uso justo.</p>
           </div>
         ) : (
           <ul className="bo-attn" aria-label="Precisa de atenção">
@@ -146,7 +146,11 @@ function Stats({ dash, credits }) {
     {
       label: 'Recebido no mês',
       value: dash ? formatBRL(dash.billing?.paid_month_cents ?? 0) : '…',
-      sub: dash ? (dash.billing?.contracts ? `de ${formatBRL(dash.billing.due_month_cents)} cobrados` : 'nenhum contrato ainda') : '',
+      sub: dash
+        ? dash.billing?.contracts
+          ? `mensalidades do mês: ${formatBRL(dash.billing.due_month_cents)} · próximos 3 meses: ${formatBRL(dash.billing.forecast_cents ?? 0)}`
+          : 'nenhum contrato ainda'
+        : '',
       to: '/financeiro',
     },
     {

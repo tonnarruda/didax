@@ -50,7 +50,7 @@ const (
 	MaxNotes        = 2_000
 	MaxText         = 200
 	DefaultMonths   = 12
-	DefaultValidity = 15 // dias até a validade de uma proposta nova
+	DefaultValidity = 5 // dias até a validade de uma proposta nova (SPEC-026 PR-01)
 	// DefaultCreditsPerTeacher é a franquia sugerida por professor por mês
 	// (SPEC-024 PA-01: 200, a medir no piloto).
 	DefaultCreditsPerTeacher = 200

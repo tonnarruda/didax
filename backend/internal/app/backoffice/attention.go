@@ -36,12 +36,23 @@ type AttentionItem struct {
 	Detail     string
 }
 
-// BillingTotals somam as cobranças de todas as escolas (BL-06).
+// BillingTotals somam as mensalidades de todas as escolas (SPEC-026 TL-06, TL-07).
 type BillingTotals struct {
-	DueMonthCents  int64 // cobranças do mês corrente
-	PaidMonthCents int64 // das quais pagas
-	OverdueCents   int64 // vencidas em aberto, de qualquer mês
-	Contracts      int
+	DueMonthCents  int64 // devido nas mensalidades do mês corrente
+	PaidMonthCents int64 // pagamentos com data no mês corrente
+	OverdueCents   int64 // saldo vencido, de qualquer mês
+	ForecastCents  int64 // saldo dos 3 meses seguintes
+	Contracts      int   // escolas com contrato vigente
+}
+
+func (t *BillingTotals) add(b SchoolBilling) {
+	if b.MonthlyCents > 0 || b.EndsOn != "" {
+		t.Contracts++
+	}
+	t.DueMonthCents += b.DueThisMonth
+	t.PaidMonthCents += b.PaidThisMonth
+	t.OverdueCents += b.OverdueCents
+	t.ForecastCents += b.ForecastCents
 }
 
 // marginCents é a receita mensal do contrato menos o custo de IA do mês
@@ -143,10 +154,7 @@ func (s *Service) attention(ctx context.Context, d *Dashboard, costMonth map[str
 			}
 		}
 		if b := st.Billing; b != nil {
-			d.Billing.Contracts++
-			d.Billing.DueMonthCents += b.DueThisMonth
-			d.Billing.PaidMonthCents += b.PaidThisMonth
-			d.Billing.OverdueCents += b.OverdueCents
+			d.Billing.add(*b)
 		}
 	}
 	sort.SliceStable(d.Attention, func(i, j int) bool {

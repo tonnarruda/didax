@@ -20,8 +20,11 @@ import (
 const (
 	// CollContracts guarda uma linha por versão: _id = ID do contrato + versão.
 	CollContracts = "school_contracts"
-	// CollCharges guarda as cobranças: _id = contrato + período (BL-01).
+	// CollCharges guarda as mensalidades: _id = contrato + período (SPEC-026 MS-01).
 	CollCharges = "contract_charges"
+	// CollLedger guarda o livro de pagamentos, ajustes e estornos de cada
+	// escola; (school_id, seq) é único (SPEC-026 SD-01).
+	CollLedger = "contract_ledger"
 )
 
 var _ ports.ContractStore = (*Repo)(nil)
@@ -32,6 +35,10 @@ func (r *Repo) contractsColl() *mongo.Collection {
 
 func (r *Repo) chargesColl() *mongo.Collection {
 	return r.schools.Database().Collection(CollCharges)
+}
+
+func (r *Repo) ledgerColl() *mongo.Collection {
+	return r.schools.Database().Collection(CollLedger)
 }
 
 type contractDoc struct {
@@ -54,6 +61,9 @@ type contractDoc struct {
 	EndsOn             string    `bson:"ends_on"`
 	BillingDay         int       `bson:"billing_day"`
 	Notes              string    `bson:"notes,omitempty"`
+	EndedOn            string    `bson:"ended_on,omitempty"`
+	EndReason          string    `bson:"end_reason,omitempty"`
+	RenewedFrom        string    `bson:"renewed_from,omitempty"`
 	CreatedBy          string    `bson:"created_by,omitempty"`
 	CreatedAt          time.Time `bson:"created_at"`
 }
@@ -67,6 +77,7 @@ func toContractDoc(c *contract.Contract) contractDoc {
 		LetramentoTeachers: c.LetramentoTeachers, Teachers: c.Teachers, CreditsPerTeacher: c.CreditsPerTeacher,
 		MonthlyCents: c.MonthlyCents, AnnualCents: c.AnnualCents, BRLPerUSDCents: c.BRLPerUSDCents,
 		StartsOn: c.StartsOn, EndsOn: c.EndsOn, BillingDay: c.BillingDay, Notes: c.Notes,
+		EndedOn: c.EndedOn, EndReason: c.EndReason, RenewedFrom: c.RenewedFrom,
 		CreatedBy: c.CreatedBy, CreatedAt: c.CreatedAt,
 	}
 }
@@ -77,27 +88,73 @@ func (d contractDoc) toDomain() contract.Contract {
 		Mode: d.Mode, Package: d.Package, Fluency: d.Fluency, LetramentoTeachers: d.LetramentoTeachers,
 		Teachers: d.Teachers, CreditsPerTeacher: d.CreditsPerTeacher, MonthlyCents: d.MonthlyCents,
 		AnnualCents: d.AnnualCents, BRLPerUSDCents: d.BRLPerUSDCents, StartsOn: d.StartsOn, EndsOn: d.EndsOn,
-		BillingDay: d.BillingDay, Notes: d.Notes, CreatedBy: d.CreatedBy, CreatedAt: d.CreatedAt,
+		BillingDay: d.BillingDay, Notes: d.Notes, EndedOn: d.EndedOn, EndReason: d.EndReason,
+		RenewedFrom: d.RenewedFrom, CreatedBy: d.CreatedBy, CreatedAt: d.CreatedAt,
 	}
 }
 
 type chargeDoc struct {
-	ID          string    `bson:"_id"`
-	SchoolID    string    `bson:"school_id"`
-	ContractID  string    `bson:"contract_id"`
-	Period      string    `bson:"period"`
-	AmountCents int64     `bson:"amount_cents"`
-	DueOn       string    `bson:"due_on"`
-	PaidOn      string    `bson:"paid_on,omitempty"`
-	PaidNote    string    `bson:"paid_note,omitempty"`
-	PaidBy      string    `bson:"paid_by,omitempty"`
-	CreatedAt   time.Time `bson:"created_at"`
+	ID              string    `bson:"_id"`
+	SchoolID        string    `bson:"school_id"`
+	ContractID      string    `bson:"contract_id"`
+	ContractVersion int       `bson:"contract_version"`
+	Period          string    `bson:"period"`
+	AmountCents     int64     `bson:"amount_cents"`
+	DueOn           string    `bson:"due_on"`
+	CancelledOn     string    `bson:"cancelled_on,omitempty"`
+	CancelReason    string    `bson:"cancel_reason,omitempty"`
+	PriceKept       bool      `bson:"price_kept,omitempty"`
+	CreatedAt       time.Time `bson:"created_at"`
+}
+
+func toChargeDoc(ch contract.Charge) chargeDoc {
+	return chargeDoc{ID: ch.ID, SchoolID: ch.SchoolID, ContractID: ch.ContractID, ContractVersion: ch.ContractVersion,
+		Period: ch.Period, AmountCents: ch.AmountCents, DueOn: ch.DueOn, CancelledOn: ch.CancelledOn,
+		CancelReason: ch.CancelReason, PriceKept: ch.PriceKept, CreatedAt: ch.CreatedAt}
 }
 
 func (d chargeDoc) toDomain() contract.Charge {
-	return contract.Charge{ID: d.ID, SchoolID: d.SchoolID, ContractID: d.ContractID, Period: d.Period,
-		AmountCents: d.AmountCents, DueOn: d.DueOn, PaidOn: d.PaidOn, PaidNote: d.PaidNote, PaidBy: d.PaidBy,
-		CreatedAt: d.CreatedAt}
+	return contract.Charge{ID: d.ID, SchoolID: d.SchoolID, ContractID: d.ContractID, ContractVersion: d.ContractVersion,
+		Period: d.Period, AmountCents: d.AmountCents, DueOn: d.DueOn, CancelledOn: d.CancelledOn,
+		CancelReason: d.CancelReason, PriceKept: d.PriceKept, CreatedAt: d.CreatedAt}
+}
+
+type allocationDoc struct {
+	ChargeID string `bson:"charge_id"`
+	Cents    int64  `bson:"cents"`
+}
+
+type entryDoc struct {
+	ID          string          `bson:"_id"`
+	SchoolID    string          `bson:"school_id"`
+	Seq         int             `bson:"seq"`
+	Kind        string          `bson:"kind"`
+	On          string          `bson:"on,omitempty"`
+	AmountCents int64           `bson:"amount_cents,omitempty"`
+	Note        string          `bson:"note,omitempty"`
+	ChargeID    string          `bson:"charge_id,omitempty"`
+	TargetID    string          `bson:"target_id,omitempty"`
+	Allocations []allocationDoc `bson:"allocations,omitempty"`
+	CreatedBy   string          `bson:"created_by,omitempty"`
+	CreatedAt   time.Time       `bson:"created_at"`
+}
+
+func toEntryDoc(e *contract.Entry) entryDoc {
+	d := entryDoc{ID: e.ID, SchoolID: e.SchoolID, Seq: e.Seq, Kind: e.Kind, On: e.On, AmountCents: e.AmountCents,
+		Note: e.Note, ChargeID: e.ChargeID, TargetID: e.TargetID, CreatedBy: e.CreatedBy, CreatedAt: e.CreatedAt}
+	for _, a := range e.Allocations {
+		d.Allocations = append(d.Allocations, allocationDoc(a))
+	}
+	return d
+}
+
+func (d entryDoc) toDomain() contract.Entry {
+	e := contract.Entry{ID: d.ID, SchoolID: d.SchoolID, Seq: d.Seq, Kind: d.Kind, On: d.On, AmountCents: d.AmountCents,
+		Note: d.Note, ChargeID: d.ChargeID, TargetID: d.TargetID, CreatedBy: d.CreatedBy, CreatedAt: d.CreatedAt}
+	for _, a := range d.Allocations {
+		e.Allocations = append(e.Allocations, contract.Allocation(a))
+	}
+	return e
 }
 
 func (r *Repo) ensureContractIndexes(ctx context.Context) error {
@@ -113,6 +170,12 @@ func (r *Repo) ensureContractIndexes(ctx context.Context) error {
 		Keys: bson.D{{Key: "school_id", Value: 1}, {Key: "period", Value: 1}},
 	}); err != nil {
 		return fmt.Errorf("mongo: índices de %s: %w", CollCharges, err)
+	}
+	if _, err := r.ledgerColl().Indexes().CreateOne(ctx, mongo.IndexModel{
+		// Um número por escola: o segundo lançamento com o mesmo número falha.
+		Keys: bson.D{{Key: "school_id", Value: 1}, {Key: "seq", Value: 1}}, Options: options.Index().SetUnique(true).SetName("school_seq_unique"),
+	}); err != nil {
+		return fmt.Errorf("mongo: índices de %s: %w", CollLedger, err)
 	}
 	return nil
 }
@@ -196,8 +259,7 @@ func (r *Repo) EnsureCharges(ctx context.Context, charges []contract.Charge) err
 	}
 	models := make([]mongo.WriteModel, 0, len(charges))
 	for _, ch := range charges {
-		doc := chargeDoc{ID: ch.ID, SchoolID: ch.SchoolID, ContractID: ch.ContractID, Period: ch.Period,
-			AmountCents: ch.AmountCents, DueOn: ch.DueOn, CreatedAt: ch.CreatedAt}
+		doc := toChargeDoc(ch)
 		models = append(models, mongo.NewUpdateOneModel().SetFilter(bson.M{"_id": ch.ID}).
 			SetUpdate(bson.M{"$setOnInsert": doc}).SetUpsert(true))
 	}
@@ -226,21 +288,63 @@ func (r *Repo) ListCharges(ctx context.Context, schoolID string) ([]contract.Cha
 	return out, nil
 }
 
-// SetChargePaid marca ou desmarca o pagamento.
-func (r *Repo) SetChargePaid(ctx context.Context, schoolID, chargeID, paidOn, note, by string) (*contract.Charge, error) {
-	update := bson.M{"$set": bson.M{"paid_on": paidOn, "paid_note": note, "paid_by": by}}
-	if paidOn == "" {
-		update = bson.M{"$unset": bson.M{"paid_on": "", "paid_note": "", "paid_by": ""}}
+// SetContractStatus grava o fim da versão vigente (encerrada ou renovada).
+func (r *Repo) SetContractStatus(ctx context.Context, c *contract.Contract, from string) error {
+	res, err := r.contractsColl().UpdateOne(ctx,
+		bson.M{"_id": contractDocID(c.ID, c.Version), "status": from},
+		bson.M{"$set": bson.M{"status": c.Status, "ended_on": c.EndedOn, "end_reason": c.EndReason}})
+	if mongo.IsDuplicateKeyError(err) { // voltar a vigente com outra vigente gravada
+		return contract.VersionConflict()
 	}
-	var d chargeDoc
-	err := r.chargesColl().FindOneAndUpdate(ctx, bson.M{"_id": chargeID, "school_id": schoolID}, update,
-		options.FindOneAndUpdate().SetReturnDocument(options.After)).Decode(&d)
-	if errors.Is(err, mongo.ErrNoDocuments) {
-		return nil, lessonplan.NotFound("cobrança não encontrada")
+	if err != nil {
+		return err
 	}
+	if res.MatchedCount == 0 {
+		return contract.VersionConflict()
+	}
+	return nil
+}
+
+// UpdateCharges troca as mensalidades dadas.
+func (r *Repo) UpdateCharges(ctx context.Context, charges []contract.Charge) error {
+	if len(charges) == 0 {
+		return nil
+	}
+	models := make([]mongo.WriteModel, 0, len(charges))
+	for _, ch := range charges {
+		models = append(models, mongo.NewReplaceOneModel().SetFilter(bson.M{"_id": ch.ID}).SetReplacement(toChargeDoc(ch)))
+	}
+	_, err := r.chargesColl().BulkWrite(ctx, models, options.BulkWrite().SetOrdered(true))
+	return err
+}
+
+// AppendEntry grava um lançamento; o índice único (escola, número) barra o
+// segundo com o mesmo número.
+func (r *Repo) AppendEntry(ctx context.Context, e *contract.Entry) error {
+	_, err := r.ledgerColl().InsertOne(ctx, toEntryDoc(e))
+	if mongo.IsDuplicateKeyError(err) {
+		return contract.VersionConflict()
+	}
+	return err
+}
+
+// ListEntries devolve os lançamentos em ordem de número.
+func (r *Repo) ListEntries(ctx context.Context, schoolID string) ([]contract.Entry, error) {
+	filter := bson.M{}
+	if schoolID != "" {
+		filter["school_id"] = schoolID
+	}
+	cur, err := r.ledgerColl().Find(ctx, filter, options.Find().SetSort(bson.D{{Key: "school_id", Value: 1}, {Key: "seq", Value: 1}}))
 	if err != nil {
 		return nil, err
 	}
-	c := d.toDomain()
-	return &c, nil
+	var docs []entryDoc
+	if err := cur.All(ctx, &docs); err != nil {
+		return nil, err
+	}
+	out := make([]contract.Entry, 0, len(docs))
+	for _, d := range docs {
+		out = append(out, d.toDomain())
+	}
+	return out, nil
 }

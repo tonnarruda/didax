@@ -2,6 +2,7 @@ package memrepo
 
 import (
 	"context"
+	"slices"
 	"sort"
 
 	"github.com/tonnarruda/didax/backend/internal/domain/contract"
@@ -120,18 +121,64 @@ func (r *Repo) ListCharges(_ context.Context, schoolID string) ([]contract.Charg
 	return out, nil
 }
 
-// SetChargePaid marca ou desmarca o pagamento.
-func (r *Repo) SetChargePaid(_ context.Context, schoolID, chargeID, paidOn, note, by string) (*contract.Charge, error) {
+// SetContractStatus grava o fim da versão vigente.
+func (r *Repo) SetContractStatus(_ context.Context, c *contract.Contract, from string) error {
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	ch, ok := r.charges[chargeID]
-	if !ok || ch.SchoolID != schoolID {
-		return nil, lessonplan.NotFound("cobrança não encontrada")
+	i := slices.IndexFunc(r.contracts, func(x contract.Contract) bool { return x.ID == c.ID && x.Version == c.Version })
+	if i < 0 || r.contracts[i].Status != from {
+		return contract.VersionConflict()
 	}
-	ch.PaidOn, ch.PaidNote, ch.PaidBy = paidOn, note, by
-	if paidOn == "" {
-		ch.PaidNote, ch.PaidBy = "", ""
+	if c.Status == contract.StatusCurrent && r.currentIdx(c.SchoolID) >= 0 {
+		return contract.VersionConflict()
 	}
-	r.charges[chargeID] = ch
-	return &ch, nil
+	r.contracts[i].Status, r.contracts[i].EndedOn, r.contracts[i].EndReason = c.Status, c.EndedOn, c.EndReason
+	return nil
+}
+
+// UpdateCharges troca as mensalidades dadas.
+func (r *Repo) UpdateCharges(_ context.Context, charges []contract.Charge) error {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	for _, ch := range charges {
+		if _, ok := r.charges[ch.ID]; !ok {
+			return lessonplan.NotFound("mensalidade não encontrada")
+		}
+		r.charges[ch.ID] = ch
+	}
+	return nil
+}
+
+// AppendEntry grava um lançamento; o número é único por escola.
+func (r *Repo) AppendEntry(_ context.Context, e *contract.Entry) error {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	for _, x := range r.ledger {
+		if x.SchoolID == e.SchoolID && x.Seq == e.Seq {
+			return contract.VersionConflict()
+		}
+	}
+	cp := *e
+	cp.Allocations = append([]contract.Allocation(nil), e.Allocations...)
+	r.ledger = append(r.ledger, cp)
+	return nil
+}
+
+// ListEntries devolve os lançamentos em ordem de número.
+func (r *Repo) ListEntries(_ context.Context, schoolID string) ([]contract.Entry, error) {
+	r.mu.RLock()
+	defer r.mu.RUnlock()
+	out := []contract.Entry{}
+	for _, e := range r.ledger {
+		if schoolID == "" || e.SchoolID == schoolID {
+			out = append(out, e)
+		}
+	}
+	sort.SliceStable(out, func(i, j int) bool {
+		if out[i].SchoolID != out[j].SchoolID {
+			return out[i].SchoolID < out[j].SchoolID
+		}
+		return out[i].Seq < out[j].Seq
+	})
+	return out, nil
 }

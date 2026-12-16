@@ -564,6 +564,11 @@ func runWithContext(rootCtx context.Context) error {
 		})
 	}
 
+	if backofficeSvc != nil {
+		// Aviso de mensalidade em atraso no sino da direção (SPEC-026 AV).
+		notificationsSvc.WithBilling(backofficeSvc, cfg.DidaxWhatsApp)
+	}
+
 	auth, err := buildAuth(cfg, clock, log, pub, idsvc)
 	if err != nil {
 		return err

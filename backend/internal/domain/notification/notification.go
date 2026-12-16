@@ -25,6 +25,10 @@ const (
 	// KindTeacherLimit: a escola chegou perto do limite de professores do
 	// plano (SPEC-022 LP-03). É do núcleo.
 	KindTeacherLimit Kind = "teacher_limit"
+	// KindBillingOverdue: mensalidade do Didax em atraso há 5 dias ou mais,
+	// para direção e administração (SPEC-026 AV). É do núcleo e não é
+	// gravado: existe enquanto houver atraso.
+	KindBillingOverdue Kind = "billing_overdue"
 	// Letramento · Produção Textual (SPEC-023 AT-05, RV-08).
 	KindLiteracyActivity Kind = "literacy_activity"
 	KindLiteracyFeedback Kind = "literacy_feedback"

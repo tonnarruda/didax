@@ -143,7 +143,7 @@ func TestUpdateContractSchedulesReduction(t *testing.T) {
 		t.Fatal(err)
 	}
 	ten := 10
-	v, err = h.svc.UpdateContract(h.ctx, "sch_a", v.Current.Version, contract.Edit{Teachers: &ten})
+	v, _, err = h.svc.UpdateContract(h.ctx, "sch_a", v.Current.Version, contract.Edit{Teachers: &ten}, "", false)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -157,11 +157,11 @@ func TestUpdateContractSchedulesReduction(t *testing.T) {
 	if m, _ := sc.CreditsAt("2026-04"); m != 2000 || sc.TeacherLimit != 10 {
 		t.Fatalf("abril: %d, limite %d", m, sc.TeacherLimit)
 	}
-	if _, err := h.svc.UpdateContract(h.ctx, "sch_a", 1, contract.Edit{Teachers: &ten}); lessonplan.CodeOf(err) != lessonplan.CodeVersionConflict {
+	if _, _, err := h.svc.UpdateContract(h.ctx, "sch_a", 1, contract.Edit{Teachers: &ten}, "", false); lessonplan.CodeOf(err) != lessonplan.CodeVersionConflict {
 		t.Fatalf("versão velha devia dar 409: %v", err)
 	}
 	twelve := 12
-	v, err = h.svc.UpdateContract(h.ctx, "sch_a", 2, contract.Edit{Teachers: &twelve})
+	v, _, err = h.svc.UpdateContract(h.ctx, "sch_a", 2, contract.Edit{Teachers: &twelve}, "", false)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -199,7 +199,7 @@ func TestManualChangeCancelsScheduledReduction(t *testing.T) {
 		t.Fatal(err)
 	}
 	ten := 10
-	if _, err := h.svc.UpdateContract(h.ctx, "sch_a", v.Current.Version, contract.Edit{Teachers: &ten}); err != nil {
+	if _, _, err := h.svc.UpdateContract(h.ctx, "sch_a", v.Current.Version, contract.Edit{Teachers: &ten}, "", false); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := h.svc.SetSchoolCredits(h.ctx, "sch_a", 999, school.CreditsActive); err != nil {
@@ -215,55 +215,8 @@ func TestManualChangeCancelsScheduledReduction(t *testing.T) {
 	}
 }
 
-// T-09 e T-09b: cobranças geradas na leitura; vencidas deixam a escola em
-// atraso; pagar e desfazer mudam a situação e entram na auditoria.
-func TestChargesAndFinance(t *testing.T) {
-	h := newContractHarness(t, time.Date(2026, 3, 5, 12, 0, 0, 0, time.UTC))
-	p := h.acceptedProposal(t, 1, nil)
-	v, err := h.svc.ApplyProposal(h.ctx, p.ID, p.Version, "sch_a", "2026-01-15", 10)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if len(v.Charges) != 3 || v.Finance != contract.FinanceOverdue {
-		t.Fatalf("jan, fev e mar; jan e fev vencidas: %d %s", len(v.Charges), v.Finance)
-	}
-	if v.Charges[0].Status != contract.ChargeOverdue || v.Charges[2].Status != contract.ChargeOpen {
-		t.Fatalf("situações: %+v", v.Charges)
-	}
-	for _, ch := range v.Charges[:2] {
-		if v, err = h.svc.SetChargePaid(h.ctx, "sch_a", ch.ID, "2026-03-04", "boleto"); err != nil {
-			t.Fatal(err)
-		}
-	}
-	if v.Finance != contract.FinanceOK {
-		t.Fatalf("pagas: %s", v.Finance)
-	}
-	if v, err = h.svc.ClearChargePaid(h.ctx, "sch_a", v.Charges[0].ID); err != nil || v.Finance != contract.FinanceOverdue {
-		t.Fatalf("desfazer: %s %v", v.Finance, err)
-	}
-	if h.audit(t, operator.ActionChargePaid) != 2 || h.audit(t, operator.ActionChargeUnpaid) != 1 {
-		t.Fatal("auditoria das cobranças")
-	}
-	if _, err := h.svc.SetChargePaid(h.ctx, "sch_a", "nao_existe", "2026-03-04", ""); lessonplan.CodeOf(err) != lessonplan.CodeNotFound {
-		t.Fatalf("cobrança inexistente: %v", err)
-	}
-	if _, err := h.svc.SetChargePaid(h.ctx, "sch_a", v.Charges[0].ID, "04/03/2026", ""); lessonplan.CodeOf(err) != lessonplan.CodeValidation {
-		t.Fatalf("data inválida: %v", err)
-	}
-	// Mês seguinte: uma cobrança nova; as antigas não são regeradas.
-	h.clock.T = time.Date(2026, 4, 2, 12, 0, 0, 0, time.UTC)
-	v, _ = h.svc.SchoolContract(h.ctx, "sch_a")
-	if len(v.Charges) != 4 || v.Charges[1].PaidOn != "2026-03-04" {
-		t.Fatalf("abril: %+v", v.Charges)
-	}
-	// Lista de escolas: situação e contrato.
-	list, err := h.svc.ListSchoolStats(h.ctx)
-	if err != nil || len(list) != 1 || list[0].Billing == nil || list[0].Billing.Finance != contract.FinanceOverdue {
-		t.Fatalf("lista: %+v %v", list, err)
-	}
-}
-
-// T-09c: valor fechado anual gera uma cobrança por ciclo de 12 meses.
+// SPEC-026 T-02: valor fechado anual gera uma mensalidade por ciclo de 12
+// meses, todas já na criação.
 func TestAnnualContractCharges(t *testing.T) {
 	h := newContractHarness(t, time.Date(2026, 3, 5, 12, 0, 0, 0, time.UTC))
 	p := h.acceptedProposal(t, 5, func(tm *proposal.Terms) {
@@ -273,7 +226,7 @@ func TestAnnualContractCharges(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(v.Charges) != 1 || v.Charges[0].AmountCents != 1_200_000 {
+	if len(v.Charges) != 2 || v.Charges[0].AmountCents != 1_200_000 || v.Charges[1].Period != "2027-01" {
 		t.Fatalf("anual: %+v", v.Charges)
 	}
 }
