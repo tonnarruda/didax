@@ -1,7 +1,7 @@
 ---
-model: claude-sonnet-5
+model: claude-haiku-5-5
 effort: medium
-max_tokens: 8000
+max_tokens: 8192
 ---
 
 # Especialista em Sequência Didática – Educação Básica Brasileira
