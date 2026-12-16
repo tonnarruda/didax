@@ -273,6 +273,12 @@ func TestActivitiesLinkAndUnlink(t *testing.T) {
 	if a, _ := f.mem.FindAssessmentByID(ctx, tenant, "asm_ok"); a.InterventionID != it.ID {
 		t.Fatalf("avaliação sem a intervenção: %q", a.InterventionID)
 	}
+	// A lista traz o status da atividade: a tela pede "publicar" para
+	// rascunho em vez de "aguardando a correção" (QA IA-PROFESSOR A-37).
+	asmOK, _ := f.mem.FindAssessmentByID(ctx, tenant, "asm_ok")
+	if list, err := f.svc.List(ctx, ana, interventions.Filter{}); err != nil || len(list) == 0 || len(list[0].Activities) != 1 || list[0].Activities[0].Status != asmOK.Status || asmOK.Status == "" {
+		t.Fatalf("lista sem o status da atividade: %+v %v", list, err)
+	}
 	if d, _ := f.svc.LinkActivity(ctx, ana, it.ID, "asm_c1"); d == nil || d.Activities[1].Submitted != 3 || d.Activities[1].Recipients != 4 {
 		t.Fatalf("andamento da prova = %+v", d)
 	}

@@ -70,11 +70,12 @@ func TestApplyAIRestauraASecaoEsquecida(t *testing.T) {
 		c := in.Content.Clone()
 		c.Objectives = nil
 		c.Methodology = "Metodologia reescrita"
-		return lessonplan.Transformed{Content: c, Summary: "Reescrevi a metodologia."}
+		return lessonplan.Transformed{Content: c, Summary: "Simplifiquei a metodologia."}
 	})
 	p := h.createPlan()
 
-	res, err := h.svc.ApplyAI(h.ctx(), h.ana, p.ID, plans.AIInput{Action: lessonplan.ActionRewrite, ExpectedVersion: p.Version})
+	// Simplificar: "Reescrever" exige mudar a maior parte do texto (A-15).
+	res, err := h.svc.ApplyAI(h.ctx(), h.ana, p.ID, plans.AIInput{Action: lessonplan.ActionSimplify, ExpectedVersion: p.Version})
 	if err != nil {
 		t.Fatalf("ApplyAI: %v", err)
 	}
@@ -276,5 +277,56 @@ func TestApplyAIAlvoDaAcaoEsquecidoPedeDeNovo(t *testing.T) {
 	}
 	if n := len(res.Plan.Content.Stages); n != 3 || res.Plan.Content.Stages[2].Name != "Dinâmica em grupo" {
 		t.Fatalf("a dinâmica não entrou: %+v", res.Plan.Content.Stages)
+	}
+}
+
+// QA IA-PROFESSOR A-15: "Reescrever" que devolve quase o mesmo texto é pedido
+// de novo; três vezes igual, o professor recebe erro, não um plano "reescrito"
+// idêntico.
+func TestApplyAIRewriteThatChangesNothingIsRetried(t *testing.T) {
+	h := newHarness(t)
+	same := func(in lessonplan.TransformInput) lessonplan.Transformed {
+		return lessonplan.Transformed{Content: in.Content.Clone(), Summary: "Reescrevi o conteúdo do plano inteiro com nova redação."}
+	}
+	s := h.withScript(same, same, same)
+	p, err := h.svc.Generate(h.ctx(), h.ana, wizard())
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, err = h.svc.ApplyAI(h.ctx(), h.ana, p.ID, plans.AIInput{Action: lessonplan.ActionRewrite, ExpectedVersion: p.Version})
+	if lessonplan.CodeOf(err) != lessonplan.CodeAIInvalidOutput {
+		t.Fatalf("quer ai_invalid_output, veio %v", err)
+	}
+	if s.calls != 3 {
+		t.Fatalf("chamadas à IA = %d, quero 3", s.calls)
+	}
+}
+
+// QA IA-PROFESSOR A-16: com "Todo o plano", "Gerar rubrica" só altera a
+// avaliação; a IA recebe a avaliação como alvo e o resto fica intacto.
+func TestApplyAIRubricWithWholePlanTouchesOnlyAssessment(t *testing.T) {
+	h := newHarness(t)
+	var gotSection lessonplan.Section
+	h.withScript(func(in lessonplan.TransformInput) lessonplan.Transformed {
+		gotSection = in.Section
+		c := in.Content.Clone()
+		c.Assessment = []string{"Critério: Insuficiente — a; Básico — b; Adequado — c; Avançado — d"}
+		c.Methodology = "a IA mexeu onde não devia"
+		return lessonplan.Transformed{Content: c, Summary: "Gerei a rubrica."}
+	})
+	p, err := h.svc.Generate(h.ctx(), h.ana, wizard())
+	if err != nil {
+		t.Fatal(err)
+	}
+	res, err := h.svc.ApplyAI(h.ctx(), h.ana, p.ID, plans.AIInput{Action: lessonplan.ActionGenerateRubric, Section: lessonplan.SectionAll, ExpectedVersion: p.Version})
+	if err != nil {
+		t.Fatalf("ApplyAI: %v", err)
+	}
+	if gotSection != lessonplan.SectionAssessment {
+		t.Errorf("seção enviada à IA = %q, quer assessment", gotSection)
+	}
+	c := res.Plan.Content
+	if len(c.Assessment) != 1 || c.Methodology != p.Content.Methodology {
+		t.Errorf("avaliação %v; metodologia %q (quer a original %q)", c.Assessment, c.Methodology, p.Content.Methodology)
 	}
 }

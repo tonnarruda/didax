@@ -71,7 +71,7 @@ func tallyWithOpen(keys []ItemKey, answers []Answer, openPoints map[int]float64)
 			continue
 		}
 		t.objCount++
-		if answersMatch(key.Type, key.Answer, byIndex[key.ItemIndex]) {
+		if answersMatchChoices(key.Type, key.Answer, byIndex[key.ItemIndex], key.Choices) {
 			t.objRight++
 			t.earned += weight
 		} else {

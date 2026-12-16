@@ -108,7 +108,7 @@ func TestDailyTipWithoutCalendar(t *testing.T) {
 	service := newTestService(t, nil)
 	actor := lessonplan.Actor{TenantID: "t", UserID: "u", Role: lessonplan.RoleProfessor}
 	tip, err := service.DailyTip(context.Background(), actor)
-	if err != nil || tip.CTAPath != "/ia-didax" || tip.CTALabel != "Conversar com o Tuco" {
+	if err != nil || tip.CTAPath != "/planos/novo" || tip.CTALabel != "Criar plano de aula" {
 		t.Fatalf("DailyTip() = %+v, %v", tip, err)
 	}
 }
@@ -120,7 +120,7 @@ func TestDailyTipWithCalendar(t *testing.T) {
 	service := New(memrepo.New(), calSvc, &ai.Fake{}, &sys.FixedClock{T: now}, &sys.SeqIDGen{})
 
 	empty, err := service.DailyTip(context.Background(), actor)
-	if err != nil || !strings.Contains(empty.Message, "livre") || empty.CTAPath != "/ia-didax" {
+	if err != nil || !strings.Contains(empty.Message, "livre") || empty.CTAPath != "/planos/novo" {
 		t.Fatalf("agenda vazia = %+v, %v", empty, err)
 	}
 	_, err = calSvc.Create(context.Background(), actor, calendar.CreateInput{
@@ -130,7 +130,7 @@ func TestDailyTipWithCalendar(t *testing.T) {
 		t.Fatal(err)
 	}
 	withEvent, err := service.DailyTip(context.Background(), actor)
-	if err != nil || !strings.Contains(withEvent.Message, "Prova") || withEvent.CTAPath != "/ia-didax" {
+	if err != nil || !strings.Contains(withEvent.Message, "Prova") || withEvent.CTAPath != "/planos/novo" {
 		t.Fatalf("com evento = %+v, %v", withEvent, err)
 	}
 }

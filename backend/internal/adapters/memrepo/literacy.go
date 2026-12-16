@@ -134,8 +134,10 @@ func (r *Repo) SeedRubrics(_ context.Context, xs []*literacy.Rubric) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	for _, x := range xs {
-		if _, ok := s.rubrics[x.ID]; !ok {
+		if cur, ok := s.rubrics[x.ID]; !ok {
 			s.rubrics[x.ID] = cloneRubric(x)
+		} else if cur.CreatedBy == "didax" {
+			cur.Genres = append(cur.Genres[:0:0], x.Genres...)
 		}
 	}
 	return nil

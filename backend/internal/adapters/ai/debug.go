@@ -22,8 +22,19 @@ import (
 // de cada linha da transcrição, que o sistema não guarda. Grava texto de
 // aluno, por isso a configuração recusa a variável em produção.
 
-// debugPrefix limita a gravação às tarefas do Letramento.
-const debugPrefix = "letramento-"
+// debugPrefixes limitam a gravação às tarefas do Letramento e às do plano de
+// aula: estas não levam texto de aluno e são as que mais falham na validação
+// do domínio (QA IA-PROFESSOR A-01), sem o que não se vê o que o modelo mandou.
+var debugPrefixes = []string{"letramento-", "plano-"}
+
+func debugTask(name string) bool {
+	for _, p := range debugPrefixes {
+		if strings.HasPrefix(name, p) {
+			return true
+		}
+	}
+	return false
+}
 
 var debugSeq atomic.Uint64
 
@@ -63,7 +74,7 @@ type debugRecord struct {
 // dumpCall grava uma chamada do Letramento. Falha aqui só vira aviso no log.
 func (c *Claude) dumpCall(ctx context.Context, task taskPrompt, model anthropic.Model, tool string,
 	blocks []anthropic.ContentBlockParamUnion, msg anthropic.Message, callErr error) {
-	if c.debugDir == "" || !strings.HasPrefix(task.name, debugPrefix) {
+	if c.debugDir == "" || !debugTask(task.name) {
 		return
 	}
 	now := time.Now()

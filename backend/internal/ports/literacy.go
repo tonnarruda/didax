@@ -66,6 +66,11 @@ type PromptGenerationInput struct {
 	Goal       string
 	Theme      string
 	SkillCodes []string
+	// AllowedSkills é a lista oficial de Língua Portuguesa da série (ou só as
+	// do professor, se ele escolheu). As sugestões da IA saem só dela: de
+	// memória, sugeria leitura de romances e publicidade para uma carta (QA
+	// IA-PROFESSOR A-38).
+	AllowedSkills []SkillOption
 }
 
 // GeneratedPrompt é o rascunho devolvido pela IA. Gênero e série não voltam:
@@ -80,6 +85,10 @@ type GeneratedPrompt struct {
 	MaxWords        int
 	SkillCodes      []string
 	MotivatingTexts []literacy.MotivatingText
+	// Argumentative: o texto pedido argumenta (carta de solicitação, de
+	// reclamação, de leitor) em vez de narrar ou relatar. Escolhe a rubrica
+	// quando mais de uma serve ao gênero (QA IA-PROFESSOR A-39).
+	Argumentative bool
 }
 
 // TopicGenerationInput é o pedido de tema ENEM gerado por IA.

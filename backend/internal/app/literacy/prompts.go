@@ -249,20 +249,26 @@ func (s *Service) GeneratePrompt(ctx context.Context, actor lessonplan.Actor, in
 		return nil, err
 	}
 	g, err := s.ai.GenerateWritingPrompt(ctx, ports.PromptGenerationInput{Grade: in.Grade.Label(), Stage: string(in.Grade.Stage()),
-		Genre: in.Genre.Label(), Goal: strings.TrimSpace(in.Goal), Theme: strings.TrimSpace(in.Theme), SkillCodes: chosen})
+		Genre: in.Genre.Label(), Goal: strings.TrimSpace(in.Goal), Theme: strings.TrimSpace(in.Theme), SkillCodes: chosen,
+		AllowedSkills: ports.WritingSkillOptions(s.catalog, chosen, in.Grade.Label())})
 	if err != nil {
 		return nil, lessonplan.PreserveAIError(err)
 	}
-	var suggested []string
+	// As habilidades da IA saem da lista oficial da série (A-38) e entram
+	// vinculadas, como no banco de questões; antes ficavam como sugestão a
+	// aceitar (decisão do Ton, 2026-12-16). O professor remove as que não quiser.
+	linked := append([]string{}, chosen...)
 	isChosen := map[string]bool{}
 	for _, c := range chosen {
 		isChosen[strings.ToUpper(c)] = true
 	}
 	for _, c := range s.sanitizeSkills(g.SkillCodes) {
 		if !isChosen[strings.ToUpper(c)] {
-			suggested = append(suggested, c)
+			isChosen[strings.ToUpper(c)] = true
+			linked = append(linked, c)
 		}
 	}
+	var suggested []string
 	texts := make([]lit.MotivatingText, 0, len(g.MotivatingTexts))
 	for _, t := range g.MotivatingTexts {
 		if strings.TrimSpace(t.Body) == "" {
@@ -278,8 +284,17 @@ func (s *Service) GeneratePrompt(ctx context.Context, actor lessonplan.Actor, in
 		minW, maxW = 0, 0
 	}
 	pin := lit.PromptInput{Title: g.Title, Theme: g.Theme, Description: g.Description, Grade: in.Grade, Genre: in.Genre,
-		Goal: g.Goal, Instructions: g.Instructions, MinWords: minW, MaxWords: maxW, SkillCodes: chosen,
+		Goal: g.Goal, Instructions: g.Instructions, MinWords: minW, MaxWords: maxW, SkillCodes: linked,
 		SuggestedSkillCodes: suggested, RubricID: in.RubricID, MotivatingTexts: texts}
+	// Sem rubrica escolhida, a DIDAX do tipo de texto que a IA escreveu: carta
+	// argumentativa vai para a rubrica de opinião, não para a de narrar (A-39).
+	if pin.RubricID == "" {
+		if id := lit.DefaultRubricFor(in.Grade, in.Genre, g.Argumentative); id != "" {
+			if _, err := s.activeRubric(ctx, actor.TenantID, id); err == nil {
+				pin.RubricID = id
+			}
+		}
+	}
 	if strings.TrimSpace(pin.Title) == "" {
 		pin.Title = "Proposta de " + strings.ToLower(in.Genre.Label())
 	}

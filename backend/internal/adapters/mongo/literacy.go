@@ -316,6 +316,13 @@ func (r *Repo) SeedRubrics(ctx context.Context, xs []*literacy.Rubric) error {
 		if err != nil && !mongo.IsDuplicateKeyError(err) {
 			return lessonplan.Internal("falha ao semear rubricas", err)
 		}
+		// Os gêneros que a rubrica DIDAX serve podem mudar sem nova versão
+		// (são o filtro de escolha, não os critérios): $setOnInsert não
+		// atualizava a rubrica já gravada (QA IA-PROFESSOR A-39).
+		if _, err := r.lit.rubrics.UpdateOne(ctx, bson.M{"_id": d.ID, "tenant_id": globalTenant, "created_by": "didax"},
+			bson.M{"$set": bson.M{"genres": d.Genres}}); err != nil {
+			return lessonplan.Internal("falha ao atualizar gêneros das rubricas", err)
+		}
 	}
 	return nil
 }

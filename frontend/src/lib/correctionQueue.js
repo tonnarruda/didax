@@ -8,7 +8,7 @@ export const ROW_KINDS = {
   approve: { order: 0, label: 'A IA corrigiu', tone: 'teal' },
   manual_draft: { order: 1, label: 'Sua correção, falta publicar', tone: 'amber' },
   correct: { order: 2, label: 'Entregue', tone: 'violet' },
-  validate: { order: 3, label: 'Foto difícil de ler', tone: 'amber' },
+  validate: { order: 3, label: 'Conferir a leitura da foto', tone: 'amber' },
   failed: { order: 4, label: 'A IA não conseguiu corrigir: corrija você', tone: 'pink' },
   no_credits: { order: 5, label: 'Sem créditos de IA: corrija você', tone: 'pink' },
   queued: { order: 6, label: 'Corrigindo com IA…', tone: 'neutral' },
@@ -85,7 +85,7 @@ export function correctionOptions(kind) {
       ]
     case 'validate':
       return [
-        { id: 'ai', title: 'Corrigir com IA', text: 'Antes, você confere a leitura da foto (a letra ficou difícil); depois a IA corrige e você aprova ou ajusta.' },
+        { id: 'ai', title: 'Corrigir com IA', text: 'Antes, você confere a leitura da foto; depois a IA corrige e você aprova ou ajusta.' },
         manual,
       ]
     default:
@@ -101,6 +101,10 @@ export function correctionOptions(kind) {
  */
 export function canAffordAI(credits, { needsReading = false } = {}) {
   if (!credits) return true
+  // Só o modo "ativo" bloqueia por saldo, como creditShortfall. Em "sombra"
+  // o saldo zerado mandava toda correção do Letramento para a manual, enquanto
+  // o resto da IA seguia (QA IA-PROFESSOR A-40).
+  if (credits.mode && credits.mode !== 'ativo') return true
   if (credits.blocked || credits.teacher_blocked) return false
   const per = credits.credits_per_action ?? {}
   const cost = (per.letramento_correcao ?? 1) + (needsReading ? per.letramento_transcricao ?? 1 : 0)

@@ -110,6 +110,13 @@ test('atividade corrigida só antes da abertura não deixa a intervenção "agua
   assert.equal(measuresAfter({ status: 'draft' }), true)
 })
 
+test('atividade só em rascunho pede publicar, não aguardar correção (A-37)', () => {
+  const base = { status: 'active', comparison: { changes: [] } }
+  assert.equal(nextStep({ ...base, activities: [{ id: 'a', status: 'draft' }] }), 'publish')
+  assert.equal(nextStep({ ...base, activities: [{ id: 'a', status: 'draft' }, { id: 'b', status: 'published' }] }), 'waiting')
+  assert.equal(nextStep({ ...base, activities: [{ id: 'a', status: 'published' }] }), 'waiting')
+})
+
 test('tagTone traduz os tons para os selos do padrão', () => {
   assert.equal(tagTone('ok'), 'positive')
   assert.equal(tagTone('neg'), 'negative')

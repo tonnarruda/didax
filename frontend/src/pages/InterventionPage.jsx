@@ -247,7 +247,8 @@ function NextStep({ it, step, manage, canRecover, busy, onRecover, options, link
     { id: 'waiting', label: 'Correção' },
     { id: 'result', label: 'Resultado' },
   ]
-  const order = { activity: 1, waiting: 2, result: 3, closed: 4 }
+  // Rascunho (publish) fica na etapa Atividade: ainda falta publicar.
+  const order = { activity: 1, publish: 1, waiting: 2, result: 3, closed: 4 }
   const at = order[step] ?? 4
   const results = resultCount(it)
   const stale = (it.activities ?? []).length > 0
@@ -260,6 +261,10 @@ function NextStep({ it, step, manage, canRecover, busy, onRecover, options, link
           ? 'Gere uma recuperação só para estes alunos ou ligue uma avaliação da turma que trabalhe a habilidade. O resultado vem das atividades corrigidas depois de hoje.'
           : 'Ligue uma avaliação da turma que trabalhe a habilidade, ou peça ao professor para gerar uma recuperação. O resultado vem das atividades corrigidas depois de hoje.'
         : stale ? 'O resultado aparece quando houver atividade corrigida depois da abertura.' : 'A intervenção ainda não tem atividade. O resultado aparece quando houver atividade corrigida.'),
+    },
+    publish: {
+      title: 'Próximo passo: revisar e publicar a atividade',
+      text: 'A atividade está em rascunho: nenhum aluno recebeu. Revise as questões e publique para os alunos responderem; depois da correção, o resultado aparece aqui.',
     },
     waiting: {
       title: 'Aguardando a correção da atividade',

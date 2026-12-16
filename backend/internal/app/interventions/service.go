@@ -654,6 +654,11 @@ func (s *Service) detail(ctx context.Context, actor lessonplan.Actor, it *interv
 	for _, aid := range it.ActivityIDs {
 		ref := ActivityRef{ID: aid}
 		if !withActivities {
+			// A lista só precisa do status: rascunho pede "publicar", não
+			// "aguardando a correção" (QA IA-PROFESSOR A-37).
+			if asm, err := s.assessments.FindAssessmentByID(ctx, actor.TenantID, aid); err == nil {
+				ref.Status = asm.Status
+			}
 			d.Activities = append(d.Activities, ref)
 			continue
 		}

@@ -1255,7 +1255,7 @@ func TestAIChatTipRoute(t *testing.T) {
 		t.Fatalf("GET tip = %d, corpo: %s", rec.Code, rec.Body)
 	}
 	body := decode(t, rec)
-	if body["cta_path"] != "/ia-didax" || body["cta_label"] != "Conversar com o Tuco" {
+	if body["cta_path"] != "/planos/novo" || body["cta_label"] != "Criar plano de aula" {
 		t.Fatalf("tip = %#v", body)
 	}
 }

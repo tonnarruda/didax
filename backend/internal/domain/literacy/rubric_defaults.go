@@ -102,11 +102,15 @@ func DefaultRubrics(now time.Time) []*Rubric {
 		mk("ef_narrativo", "Narrar, relatar e descrever (6º ao 9º ano)", StageEFFinais, nil,
 			[]Genre{GenreNarrativa, GenreRelato, GenreReconto, GenreDescricao, GenreCarta, GenreNoticia, GenreResumo},
 			critProposta, critEstrutura, critCoerencia, critCoesao, critVocabulario, critOrtografia),
+		// Carta também aqui: no 6º ao 9º ano a BNCC pede cartas de solicitação,
+		// de reclamação e de leitor, que são argumentativas. Só a rubrica de
+		// narrar deixava a carta argumentativa ser corrigida por critérios de
+		// narração (QA IA-PROFESSOR A-39).
 		mk("ef_argumentativo", "Textos de opinião (6º ao 9º ano)", StageEFFinais, nil,
-			[]Genre{GenreOpiniao, GenreArtigoOpiniao},
+			[]Genre{GenreOpiniao, GenreArtigoOpiniao, GenreCarta},
 			critProposta, critArgumentacao, critEstrutura, critCoerencia, critCoesao, critOrtografia),
 		mk("em_dissertativo", "Dissertativo-argumentativo formativo (Ensino Médio)", StageEM, nil,
-			[]Genre{GenreDissertativoArg, GenreArtigoOpiniao, GenreOpiniao},
+			[]Genre{GenreDissertativoArg, GenreArtigoOpiniao, GenreOpiniao, GenreCarta},
 			critProposta, critArgumentacao, critRepertorio, critEstrutura, critCoesao, critOrtografia, critAutoria),
 		DefaultENEMRubric(now),
 		mk("em_geral", "Outros gêneros (Ensino Médio)", StageEM, nil,
@@ -171,4 +175,30 @@ func DefaultENEMRubric(now time.Time) *Rubric {
 				"Elabora bem proposta relacionada ao tema e articulada à discussão.",
 				"Elabora muito bem proposta detalhada, relacionada ao tema e articulada à discussão."}),
 		}}
+}
+
+// argumentativeDefaults são as rubricas DIDAX de textos que argumentam.
+var argumentativeDefaults = map[string]bool{
+	"rub_didax_ef_argumentativo": true,
+	"rub_didax_em_dissertativo":  true,
+}
+
+// DefaultRubricFor escolhe a rubrica DIDAX para uma proposta: a que serve à
+// série e ao gênero e, quando mais de uma serve (carta), a do tipo de texto
+// pedido (argumentar ou narrar/relatar). Vazio se nenhuma serve. A ENEM nunca
+// é escolhida aqui: é da Redação ENEM.
+func DefaultRubricFor(grade Grade, genre Genre, argumentative bool) string {
+	var fallback string
+	for _, r := range DefaultRubrics(time.Time{}) {
+		if r.Kind == RubricENEM || !r.FitsGrade(grade) || !r.FitsGenre(genre) {
+			continue
+		}
+		if argumentativeDefaults[r.RubricID] == argumentative {
+			return r.RubricID
+		}
+		if fallback == "" {
+			fallback = r.RubricID
+		}
+	}
+	return fallback
 }

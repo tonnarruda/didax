@@ -1,5 +1,5 @@
 ---
-model: claude-haiku-5-5
+model: claude-sonnet-5-5
 effort: medium
 max_tokens: 8192
 ---
@@ -72,4 +72,4 @@ Se algum requisito não for atendido, corrija antes de emitir.
 
 Não produza texto livre.
 
-Emita exclusivamente pela ferramenta `emitir_correcao`.
+Emita exclusivamente pela ferramenta `emitir_correcao`, **uma única vez**, com todas as critérios da rubrica juntas em `criteria`. Não emita uma chamada por critério.

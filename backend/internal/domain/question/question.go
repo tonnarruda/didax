@@ -224,9 +224,10 @@ func PendingSuggestions(suggested, confirmed []string) []string {
 	return out
 }
 
-// SplitAISkills separa os códigos devolvidos pela IA (F1-17): os que o
-// professor pediu no briefing já são escolha dele e entram confirmados; os
-// demais ficam como sugestão até o professor aceitar.
+// SplitAISkills separa os códigos devolvidos pela IA (F1-17): os aceitos
+// (pedidos pelo professor ou da lista oficial da série, ver
+// ports.AcceptedSkillCodes) entram confirmados; os demais ficam como sugestão
+// até o professor aceitar.
 func SplitAISkills(fromAI, requested []string) (confirmed, suggested []string) {
 	asked := make(map[string]bool, len(requested))
 	for _, code := range requested {

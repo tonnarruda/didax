@@ -31,6 +31,7 @@ import './AssessmentsListPage.css'
 import './QuestionsListPage.css'
 import { useCreditCheck } from '../hooks/useAICredits.jsx'
 import { useConfirm } from '../components/Confirm.jsx'
+import { bnccNotice } from '../lib/bnccNotice.js'
 
 /**
  * Banco de Questões no padrão das listas de Planos e Avaliações (cabeçalho,
@@ -155,7 +156,9 @@ export default function QuestionsListPage() {
       const result = await questions.generate(payload, undefined, (p) => setProgress((prev) => mergeProgress(prev, p)))
       const n = result.items?.length ?? 0
       setGenerating(false)
-      setFeedback({ tone: 'success', text: `${n} ${n === 1 ? 'questão gerada e salva' : 'questões geradas e salvas'} no banco.` })
+      const saved = `${n} ${n === 1 ? 'questão gerada e salva' : 'questões geradas e salvas'} no banco.`
+      const notice = bnccNotice(result.items, payload)
+      setFeedback(notice ? { tone: 'warning', text: `${saved} ${notice}` } : { tone: 'success', text: saved })
       await reload()
     } catch (err) {
       setModalError({ tone: 'error', text: err.userMessage || err.message })
@@ -202,7 +205,11 @@ export default function QuestionsListPage() {
         </div>
       </div>
 
-      {feedback && <Banner tone={feedback.tone} onClose={() => setFeedback(null)}>{feedback.text}</Banner>}
+      {feedback && (
+        <Banner tone={feedback.tone} onClose={() => setFeedback(null)} autoCloseMs={feedback.tone === 'warning' ? 0 : undefined}>
+          {feedback.text}
+        </Banner>
+      )}
 
       <div className="pl-tools">
         <div className="pl-search">

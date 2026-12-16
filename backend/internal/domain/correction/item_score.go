@@ -65,7 +65,7 @@ func ScoreItems(keys []ItemKey, answers []Answer, open map[int]float64, comments
 			}
 		} else {
 			item.Source = SourceAnswerKey
-			if answersMatch(key.Type, key.Answer, byIndex[key.ItemIndex]) {
+			if answersMatchChoices(key.Type, key.Answer, byIndex[key.ItemIndex], key.Choices) {
 				item.Points = weight
 			}
 		}

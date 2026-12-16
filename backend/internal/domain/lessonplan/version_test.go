@@ -142,14 +142,12 @@ func TestNewVersionSnapshotsCurrentState(t *testing.T) {
 
 func TestGeneratedValidateRequiresBNCC(t *testing.T) {
 	// BR-03 — geração sem competência ou habilidade é inválida.
-	base := Content{
-		Objectives: []string{"objetivo"},
-		Stages:     []Stage{{Name: "Introdução", Description: "Retomada do tema."}},
-	}
+	base := completeLesson()
+	base.Competencies, base.Skills = nil, nil
 
 	withBNCC := base.Clone()
-	withBNCC.Competencies = []BNCCRef{{Code: "EF09MA01"}}
-	withBNCC.Skills = []BNCCRef{{Code: "EF09MA02"}}
+	withBNCC.Competencies = []BNCCRef{{Code: "CG02", Description: "Competência"}}
+	withBNCC.Skills = []BNCCRef{{Code: "EF05MA03", Description: "Habilidade"}}
 	if err := (Generated{Title: "x", Content: withBNCC}).Validate(); err != nil {
 		t.Errorf("geração completa rejeitada: %v", err)
 	}

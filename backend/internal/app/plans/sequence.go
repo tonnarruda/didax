@@ -145,15 +145,12 @@ func (s *Service) CompleteLesson(ctx context.Context, actor lessonplan.Actor, pl
 	if err := wizard.Validate(); err != nil {
 		return nil, err
 	}
-	gen, err := s.ai.Generate(ctx, wizard)
+	// Mesma geração do wizard: nada vazio, nova tentativa se vier inválida.
+	gen, removed, err := s.generateValid(ctx, wizard)
 	if err != nil {
-		return nil, wrapAIError(err)
+		return nil, err
 	}
-	removed := s.checkBNCC(&gen.Content)
-	lessonplan.FitStageDurations(gen.Content.Stages, wizard.DurationMinutes)
-	if err := gen.Validate(); err != nil {
-		return nil, lessonplan.AIInvalidOutput(aiValidationMessage(err), err)
-	}
+	keepTeacherContent(&gen.Content, p.Content)
 	if err := p.ApplyContent(gen.Content, s.clock.Now()); err != nil {
 		return nil, lessonplan.AIInvalidOutput(aiValidationMessage(err), err)
 	}
@@ -175,6 +172,38 @@ func (s *Service) CompleteLesson(ctx context.Context, actor lessonplan.Actor, pl
 		"subject": p.Info.Subject, "grade": p.Info.Grade, "theme": p.Info.Title, "kind": "complete",
 	})
 	return p, nil
+}
+
+// keepTeacherContent preserva o que o professor já tinha no rascunho: os
+// objetivos ficam exatamente como ele escreveu (a IA os devolvia reescritos e
+// apagava os que ele acrescentou, QA IA-PROFESSOR A-14) e as habilidades dele
+// continuam no plano, antes das que a IA somar.
+func keepTeacherContent(gen *lessonplan.Content, draft lessonplan.Content) {
+	var objectives []string
+	for _, o := range draft.Objectives {
+		if strings.TrimSpace(o) != "" {
+			objectives = append(objectives, o)
+		}
+	}
+	if len(objectives) > 0 {
+		gen.Objectives = objectives
+	}
+	if len(draft.Skills) == 0 {
+		return
+	}
+	seen := map[string]bool{}
+	skills := make([]lessonplan.BNCCRef, 0, len(draft.Skills)+len(gen.Skills))
+	for _, list := range [][]lessonplan.BNCCRef{draft.Skills, gen.Skills} {
+		for _, sk := range list {
+			code := strings.ToUpper(strings.TrimSpace(sk.Code))
+			if code == "" || seen[code] {
+				continue
+			}
+			seen[code] = true
+			skills = append(skills, sk)
+		}
+	}
+	gen.Skills = skills
 }
 
 // completionWizard monta o pedido de geração a partir do rascunho e do lugar

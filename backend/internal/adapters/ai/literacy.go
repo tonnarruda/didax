@@ -49,12 +49,13 @@ func literacyPromptSchema() anthropic.ToolInputSchemaParam {
 			"instructions": strProp(),
 			"min_words":    map[string]any{"type": "integer"},
 			"max_words":    map[string]any{"type": "integer"},
+			"tipologia":    map[string]any{"type": "string", "enum": []string{"narrar_relatar", "argumentar"}, "description": "argumentar se o aluno precisa defender um pedido ou opinião com razões (carta de solicitação, de reclamação, de leitor, texto de opinião); narrar_relatar se conta, relata ou descreve (carta pessoal, relato, narrativa)"},
 			"skill_codes":  strList(),
 			"motivating_texts": map[string]any{"type": "array", "items": obj(map[string]any{
 				"title": strProp(), "body": strProp(),
 			}, "title", "body")},
 		},
-		Required:    []string{"title", "theme", "description", "goal", "instructions", "min_words", "max_words", "skill_codes", "motivating_texts"},
+		Required:    []string{"title", "theme", "description", "goal", "instructions", "min_words", "max_words", "tipologia", "skill_codes", "motivating_texts"},
 		ExtraFields: map[string]any{"additionalProperties": false},
 	}
 }
@@ -63,14 +64,32 @@ func literacyPromptSchema() anthropic.ToolInputSchemaParam {
 func (c *Claude) GenerateWritingPrompt(ctx context.Context, in ports.PromptGenerationInput) (ports.GeneratedPrompt, error) {
 	ctx, cancel := context.WithTimeout(ctx, c.timeout)
 	defer cancel()
-	brief, err := json.Marshal(map[string]any{"grade": in.Grade, "stage": in.Stage, "genre": in.Genre, "goal": in.Goal, "theme": in.Theme, "skill_codes": in.SkillCodes})
+	allowed := make([]map[string]string, 0, len(in.AllowedSkills))
+	for _, o := range in.AllowedSkills {
+		allowed = append(allowed, map[string]string{"code": o.Code, "description": o.Description})
+	}
+	brief, err := json.Marshal(map[string]any{"grade": in.Grade, "stage": in.Stage, "genre": in.Genre, "goal": in.Goal, "theme": in.Theme,
+		"skill_codes": in.SkillCodes, "habilidades_permitidas": allowed})
 	if err != nil {
 		return ports.GeneratedPrompt{}, lessonplan.AIInvalidOutput("briefing de proposta inválido", err)
 	}
-	payload, err := c.callTool(ctx, literacyPromptTask, quoteUser("dados_do_professor", string(brief)),
+	user := quoteUser("dados_do_professor", string(brief))
+	payload, err := c.callTool(ctx, literacyPromptTask, user,
 		"emitir_proposta", "Emite a proposta de produção textual. Use sempre esta ferramenta.", literacyPromptSchema())
 	if err != nil {
 		return ports.GeneratedPrompt{}, err
+	}
+	// Sem habilidade da lista (ou só de fora dela): uma nova tentativa com a
+	// regra repetida. Persistindo, a proposta sai sem sugestão e o professor
+	// vincula (QA IA-PROFESSOR A-38).
+	if len(in.AllowedSkills) > 0 && len(in.SkillCodes) == 0 && len(allowedCodes(payload, in.AllowedSkills)) == 0 {
+		lessonplan.ReportRetry(ctx)
+		retry := user + "\n\nA emissão anterior não trouxe habilidade de `habilidades_permitidas`. Refaça a proposta e, em `skill_codes`, " +
+			"ponha de 1 a 2 códigos copiados dessa lista, de habilidades de produção escrita do gênero pedido."
+		if again, err := c.callTool(ctx, literacyPromptTask, retry,
+			"emitir_proposta", "Emite a proposta de produção textual. Use sempre esta ferramenta.", literacyPromptSchema()); err == nil {
+			payload = again
+		}
 	}
 	var out struct {
 		Title           string   `json:"title"`
@@ -80,6 +99,7 @@ func (c *Claude) GenerateWritingPrompt(ctx context.Context, in ports.PromptGener
 		Instructions    string   `json:"instructions"`
 		MinWords        int      `json:"min_words"`
 		MaxWords        int      `json:"max_words"`
+		Tipologia       string   `json:"tipologia"`
 		SkillCodes      []string `json:"skill_codes"`
 		MotivatingTexts []struct {
 			Title string `json:"title"`
@@ -89,8 +109,13 @@ func (c *Claude) GenerateWritingPrompt(ctx context.Context, in ports.PromptGener
 	if err := json.Unmarshal(payload, &out); err != nil {
 		return ports.GeneratedPrompt{}, lessonplan.AIInvalidOutput("proposta gerada inválida", err)
 	}
+	codes := out.SkillCodes
+	if len(in.AllowedSkills) > 0 {
+		codes = keepAllowed(out.SkillCodes, in.AllowedSkills)
+	}
 	g := ports.GeneratedPrompt{Title: out.Title, Theme: out.Theme, Description: out.Description, Goal: out.Goal,
-		Instructions: out.Instructions, MinWords: out.MinWords, MaxWords: out.MaxWords, SkillCodes: out.SkillCodes}
+		Instructions: out.Instructions, MinWords: out.MinWords, MaxWords: out.MaxWords, SkillCodes: codes,
+		Argumentative: out.Tipologia == "argumentar"}
 	for _, t := range out.MotivatingTexts {
 		g.MotivatingTexts = append(g.MotivatingTexts, literacy.MotivatingText{Title: t.Title, Body: t.Body})
 	}
@@ -244,7 +269,7 @@ func (c *Claude) EvaluateWriting(ctx context.Context, in ports.EvaluationInput) 
 		task = literacyEnemTask
 	}
 	payload, err := c.callTool(ctx, task, user, "emitir_correcao",
-		"Emite a correção por critério, com evidências literais. Use sempre esta ferramenta.", evaluationSchema())
+		"Emite a correção completa numa única chamada: em `criteria`, um item para cada critério da rubrica, todos de uma vez, com evidências literais. Use sempre esta ferramenta, uma vez só.", evaluationSchema())
 	if err != nil {
 		return ports.EvaluationOutput{}, err
 	}
@@ -292,4 +317,30 @@ func parseEvaluation(payload json.RawMessage) (ports.EvaluationOutput, error) {
 		out.Criteria = append(out.Criteria, ce)
 	}
 	return out, nil
+}
+
+// keepAllowed fica só com os códigos da lista oficial enviada.
+func keepAllowed(codes []string, allowed []ports.SkillOption) []string {
+	ok := make(map[string]bool, len(allowed))
+	for _, o := range allowed {
+		ok[strings.ToUpper(o.Code)] = true
+	}
+	var out []string
+	for _, c := range codes {
+		if ok[strings.ToUpper(strings.TrimSpace(c))] {
+			out = append(out, strings.ToUpper(strings.TrimSpace(c)))
+		}
+	}
+	return out
+}
+
+// allowedCodes lê skill_codes de uma emissão e devolve os que estão na lista.
+func allowedCodes(payload []byte, allowed []ports.SkillOption) []string {
+	var out struct {
+		SkillCodes []string `json:"skill_codes"`
+	}
+	if json.Unmarshal(payload, &out) != nil {
+		return nil
+	}
+	return keepAllowed(out.SkillCodes, allowed)
 }

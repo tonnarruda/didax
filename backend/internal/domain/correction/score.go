@@ -17,6 +17,10 @@ type ItemKey struct {
 	// no momento da correção. Não pontuam: são copiados para o ItemScore.
 	QuestionID string
 	SkillCodes []string
+	// Choices são as alternativas da objetiva: a folha lida pela IA traz a
+	// marcação como "C) 24", "C" ou "24", e as três casam com o gabarito
+	// (QA IA-PROFESSOR A-29).
+	Choices []string
 }
 
 // ScoreOutOfTen calcula a nota na escala 0–10 a partir dos pesos e do gabarito.
@@ -38,7 +42,7 @@ func ScoreOutOfTen(keys []ItemKey, answers []Answer) (float64, string) {
 			weight = 1
 		}
 		total += weight
-		if answersMatch(key.Type, key.Answer, byIndex[key.ItemIndex]) {
+		if answersMatchChoices(key.Type, key.Answer, byIndex[key.ItemIndex], key.Choices) {
 			earned += weight
 			correct++
 		}
@@ -57,9 +61,63 @@ func ScoreOutOfTen(keys []ItemKey, answers []Answer) (float64, string) {
 const AutoPrefix = "Correção automática"
 
 func answersMatch(kind, expected, got string) bool {
+	return answersMatchChoices(kind, expected, got, nil)
+}
+
+// answersMatchChoices casa a resposta com o gabarito. Na objetiva com
+// alternativas, aceita a letra ("C"), a letra com o texto ("C) 24", "c. 24")
+// ou só o texto ("24"). A resposta lida da folha vinha com a letra e a
+// objetiva certa zerava (QA IA-PROFESSOR A-29).
+func answersMatchChoices(kind, expected, got string, choices []string) bool {
 	a := normalizeAnswer(kind, expected)
 	b := normalizeAnswer(kind, got)
-	return a != "" && a == b
+	if a == "" {
+		return false
+	}
+	if a == b {
+		return true
+	}
+	if kind != "mcq" || len(choices) == 0 {
+		return false
+	}
+	letter, rest := splitChoiceLetter(b)
+	if letter < 0 || letter >= len(choices) {
+		return false
+	}
+	chosen := normalizeAnswer(kind, choices[letter])
+	// Só a letra, ou letra e texto que concordam com a alternativa. Letra e
+	// texto que se contradizem ("A) 24" com A = 30) não contam como certa.
+	return chosen == a && (rest == "" || rest == chosen)
+}
+
+// splitChoiceLetter separa "c) 24" em (2, "24"); "c" em (2, ""). Sem letra de
+// alternativa no começo, devolve (-1, s).
+func splitChoiceLetter(s string) (int, string) {
+	if len(s) == 0 || s[0] < 'a' || s[0] > 'e' {
+		return -1, s
+	}
+	idx := int(s[0] - 'a')
+	if len(s) == 1 {
+		return idx, ""
+	}
+	switch s[1] {
+	case ')', '.', '-', ':', ' ':
+		return idx, strings.TrimSpace(strings.TrimLeft(s[2:], " )-.:"))
+	}
+	return -1, s
+}
+
+// TrueFalseLabel devolve "Verdadeiro" ou "Falso" para as formas que a IA e o
+// gabarito usam (true, v, verdadeiro...). O que o sistema grava e mostra fica
+// em português (QA IA-PROFESSOR A-28). Outro valor volta como veio.
+func TrueFalseLabel(raw string) string {
+	switch normalizeAnswer("true_false", raw) {
+	case "verdadeiro":
+		return "Verdadeiro"
+	case "falso":
+		return "Falso"
+	}
+	return raw
 }
 
 func normalizeAnswer(kind, raw string) string {

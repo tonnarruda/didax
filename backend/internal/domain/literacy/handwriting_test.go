@@ -57,9 +57,13 @@ func TestHandwritingFlow(t *testing.T) {
 	now := time.Now()
 	text := strings.Repeat("palavra ", 30)
 	s := handwrittenSub(t, now)
+	// Confiança alta também espera o professor (decisão do Ton, 2026-12-16).
 	v, err := s.ApplyTranscription(text, 0.95, "m", "v1", now)
-	if err != nil || v == nil || v.Source != SourceTranscription || s.Status != SubmissionSubmitted {
-		t.Fatalf("confiança alta = %+v %v", v, err)
+	if err != nil || v != nil || s.Status != SubmissionAwaitingValidation || s.TranscriptionConfidence != 0.95 {
+		t.Fatalf("confiança alta = %+v %v %s", v, err, s.Status)
+	}
+	if v, err = s.ValidateTranscription(text, "v1", now); err != nil || v.Source != SourceTranscription || s.Status != SubmissionSubmitted {
+		t.Fatalf("validação sem edição = %+v %v", v, err)
 	}
 
 	s = handwrittenSub(t, now)

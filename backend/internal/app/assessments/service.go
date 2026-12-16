@@ -429,6 +429,14 @@ func (s *Service) Generate(ctx context.Context, actor lessonplan.Actor, in Gener
 	// habilidade na BNCC para a disciplina e a série, a lista vem vazia e a
 	// prova sai sem código: nunca se inventa.
 	gen.AllowedSkills = ports.SkillOptionsForBriefing(s.catalog, gen.SkillCodes, in.Theme, in.Subject, in.Grade)
+	if len(gen.SkillCodes) == 0 {
+		// Prova feita de planos: a BNCC dos planos escolhidos é a da prova (A-21).
+		var planCodes []string
+		for _, b := range briefs {
+			planCodes = append(planCodes, b.SkillCodes...)
+		}
+		gen.AllowedSkills = ports.PromotePlanSkills(s.catalog, gen.AllowedSkills, planCodes)
+	}
 	// Alunos direcionados conferidos antes de chamar a IA: erro de dado não
 	// gasta geração.
 	if err := s.checkTargets(ctx, actor.TenantID, in.ClassIDs, in.StudentIDs); err != nil {
@@ -448,10 +456,11 @@ func (s *Service) Generate(ctx context.Context, actor lessonplan.Actor, in Gener
 	defaults := question.Input{Subject: in.Subject, Grade: in.Grade, Difficulty: primary}
 	for _, item := range generated {
 		item = question.SanitizeAI(item, defaults)
-		// Código que a IA inventou sai, como nos planos (P2.5). O resto vira
-		// sugestão, salvo o que o professor pediu no briefing (F1-17).
+		// Código que a IA inventou sai, como nos planos (P2.5). O que veio da
+		// lista oficial da série ou do pedido do professor entra confirmado;
+		// o resto fica como sugestão (F1-17, A-19).
 		fromAI, _ := ports.CheckSkillCodes(s.catalog, item.SkillCodes)
-		confirmed, suggested := question.SplitAISkills(fromAI, gen.SkillCodes)
+		confirmed, suggested := question.SplitAISkills(fromAI, ports.AcceptedSkillCodes(gen.SkillCodes, gen.AllowedSkills))
 		items = append(items, assessment.AssessmentItem{
 			Prompt: item.Prompt, Type: item.Type, Choices: item.Choices, Answer: item.Answer, Points: 1,
 			Difficulty: item.Difficulty, SkillCodes: confirmed, SuggestedSkillCodes: suggested,

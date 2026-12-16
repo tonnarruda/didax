@@ -1,6 +1,7 @@
 package plans_test
 
 import (
+	"strings"
 	"testing"
 	"time"
 
@@ -152,5 +153,45 @@ func TestCompleteLessonFillsDraft(t *testing.T) {
 	v, err := h.svc.Version(h.ctx(), h.ana, draft.ID, done.Version)
 	if err != nil || v.Reason != lessonplan.ReasonCompleted {
 		t.Errorf("versão %d: motivo %v err=%v, quer %q", done.Version, v, err, lessonplan.ReasonCompleted)
+	}
+}
+
+// QA IA-PROFESSOR A-14: completar a aula não reescreve nem apaga os objetivos
+// do professor, e as habilidades dele continuam no plano.
+func TestCompleteLessonKeepsTeacherObjectivesAndSkills(t *testing.T) {
+	h := newHarness(t)
+	h.addClass("cls_7a", "usr_ana", []int{1}, "")
+	annual, _ := h.svc.Generate(h.ctx(), h.ana, annualWizard(lessonplan.PeriodBimester))
+	res, err := h.svc.GenerateSequence(h.ctx(), h.ana, annual.ID, plans.SequenceRequest{
+		ClassID: "cls_7a", Dates: []string{"2026-06-01"},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	draft := res.Plans[0]
+	objectives := append(append([]string(nil), draft.Content.Objectives...), "MARCA-QA-IA não apagar")
+	edited, err := h.svc.Update(h.ctx(), h.ana, draft.ID, plans.UpdateInput{
+		ExpectedVersion: draft.Version,
+		Patch:           lessonplan.Patch{Content: &lessonplan.ContentPatch{Objectives: &objectives}},
+	})
+	if err != nil {
+		t.Fatalf("Update: %v", err)
+	}
+
+	done, err := h.svc.CompleteLesson(h.ctx(), h.ana, draft.ID, edited.Version)
+	if err != nil {
+		t.Fatalf("CompleteLesson: %v", err)
+	}
+	if strings.Join(done.Content.Objectives, "|") != strings.Join(objectives, "|") {
+		t.Errorf("objetivos = %q, quer os do professor %q", done.Content.Objectives, objectives)
+	}
+	have := map[string]bool{}
+	for _, sk := range done.Content.Skills {
+		have[sk.Code] = true
+	}
+	for _, sk := range draft.Content.Skills {
+		if !have[sk.Code] {
+			t.Errorf("habilidade do professor %s sumiu", sk.Code)
+		}
 	}
 }

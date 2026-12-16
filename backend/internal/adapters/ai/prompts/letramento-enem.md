@@ -90,4 +90,4 @@ Se algum requisito não for atendido, corrija antes de emitir.
 
 Não produza texto livre.
 
-Emita exclusivamente pela ferramenta `emitir_correcao`.
+Emita exclusivamente pela ferramenta `emitir_correcao`, **uma única vez**, com todas as competências da rubrica juntas em `criteria`. Não emita uma chamada por competência.

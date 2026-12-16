@@ -6,6 +6,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/tonnarruda/didax/backend/internal/adapters/bncc"
 	"github.com/tonnarruda/didax/backend/internal/adapters/memrepo"
 	"github.com/tonnarruda/didax/backend/internal/app/assessments"
 	"github.com/tonnarruda/didax/backend/internal/domain/lessonplan"
@@ -95,6 +96,37 @@ func TestGenerateFromLessonPlans(t *testing.T) {
 		}
 		if got.Count != 0 {
 			t.Errorf("%s: chamou a IA", name)
+		}
+	}
+}
+
+// QA IA-PROFESSOR A-21: a prova feita de planos associa a BNCC como as
+// questões do banco: a habilidade do plano vai à IA no topo da lista, marcada
+// como relacionada, e entra confirmada na questão (antes virava sugestão,
+// porque o "assunto" era a junção dos títulos).
+func TestGenerateFromLessonPlansConfirmsPlanSkills(t *testing.T) {
+	cat, err := bncc.Load("../../../data/bncc.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	book := planBook{"pln_1": plan("pln_1", "usr_ana", "Frações equivalentes: dobrando tiras de papel")}
+	var got ports.QuestionGeneration
+	repo := memrepo.New()
+	svc := assessments.New(repo, pickingAI{&got}, &sys.FixedClock{T: time.Date(2026, 12, 16, 12, 0, 0, 0, time.UTC)}, &sys.SeqIDGen{}, repo).
+		WithPlans(book).SetCatalog(cat)
+	actor := lessonplan.Actor{UserID: "usr_ana", Role: lessonplan.RoleProfessor, TenantID: "sch_a"}
+	created, err := svc.Generate(context.Background(), actor, assessments.GenerateInput{
+		Subject: "Matemática", Grade: "5º ano", Count: 2, PlanIDs: []string{"pln_1"},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(got.AllowedSkills) == 0 || got.AllowedSkills[0].Code != "EF05MA04" || !got.AllowedSkills[0].Related {
+		t.Fatalf("topo da lista = %+v, quer EF05MA04 relacionada", got.AllowedSkills[:min(2, len(got.AllowedSkills))])
+	}
+	for i, it := range created.Items {
+		if strings.Join(it.SkillCodes, ",") != "EF05MA04" || len(it.SuggestedSkillCodes) != 0 {
+			t.Errorf("questão %d: confirmadas %v, sugeridas %v; quer EF05MA04 confirmada", i+1, it.SkillCodes, it.SuggestedSkillCodes)
 		}
 	}
 }

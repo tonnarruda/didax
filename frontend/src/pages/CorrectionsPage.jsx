@@ -26,6 +26,7 @@ import './PlansListPage.css'
 import './AssessmentsListPage.css'
 import { useAIBlocked, useCreditCheck } from '../hooks/useAICredits.jsx'
 import AICost from '../components/AICost.jsx'
+import { answerLabel, trueFalseLabel } from '../lib/answerLabel.js'
 
 const STATUS_TABS = [
   { id: 'todas', label: 'Todas', status: '' },
@@ -233,7 +234,15 @@ export default function CorrectionsPage() {
       const ok = result.items?.length ?? 0
       const fail = result.errors?.length ?? 0
       setImportOpen(false)
-      if (ok && !fail) {
+      // Prova com discursiva volta pendente: a nota da IA é sugestão até o
+      // professor revisar e salvar (QA IA-PROFESSOR A-32).
+      const pending = (result.items ?? []).filter((it) => it.status !== 'graded').length
+      if (ok && !fail && pending) {
+        setFeedback({
+          tone: 'info',
+          text: `${ok} prova(s) importada(s). A nota das discursivas é sugestão da IA: abra cada prova pendente, revise os pontos e salve a correção.`,
+        })
+      } else if (ok && !fail) {
         setFeedback({ tone: 'success', text: `${ok} prova(s) importada(s) e corrigida(s).` })
       } else if (ok && fail) {
         setFeedback({
@@ -376,7 +385,13 @@ export default function CorrectionsPage() {
                   </div>
                   <p className="plan-card__meta">{meta.filter(Boolean).join(' · ')}</p>
                   <div className="plan-card__foot">
-                    <p className="co-score">{graded && item.score != null ? `Nota ${scoreLabel(item.score)}/10` : graded ? 'Sem nota' : 'Sem nota ainda'}</p>
+                    <p className="co-score">{graded && item.score != null
+                        ? `Nota ${scoreLabel(item.score)}/10`
+                        : graded
+                          ? 'Sem nota'
+                          : item.score != null && !isStudent
+                            ? `Nota sugerida ${scoreLabel(item.score)}/10`
+                            : 'Sem nota ainda'}</p>
                     <span className={`co-action${graded ? '' : ' co-action--todo'}`} aria-hidden="true">{action}</span>
                   </div>
                 </li>
@@ -566,7 +581,7 @@ function CorrectionModal({ selected, readOnly, isStudent, onClose, onChange, onG
 
         {!selected.assessmentLoading && examItems.length > 0 && (
           <section>
-            <h3 className="module-section-title">{showCorrectedReview ? 'Prova corrigida' : 'Prova completa'}</h3>
+            <h3 className="module-section-title">{!showCorrectedReview ? 'Prova completa' : selected.submission.status === 'graded' ? 'Prova corrigida' : 'Correção para revisar'}</h3>
             <p className="module-list__meta">
               Pesos das questões: {totalWeight} • Nota final na escala 0–10
             </p>
@@ -584,8 +599,20 @@ function CorrectionModal({ selected, readOnly, isStudent, onClose, onChange, onG
                   || (['false', 'falso', 'f'].includes(key) && ['false', 'falso', 'f'].includes(student))
                 )
                 const matchesKey = Boolean(student) && Boolean(key) && (student === key || tfMatch)
-                const isWrong = Boolean(student) && (markedWrong || (!markedRight && Boolean(key) && !matchesKey))
-                const isRight = Boolean(student) && !isWrong && (markedRight || matchesKey)
+                let isWrong = Boolean(student) && (markedWrong || (!markedRight && Boolean(key) && !matchesKey))
+                let isRight = Boolean(student) && !isWrong && (markedRight || matchesKey)
+                // Discursiva: o texto do aluno nunca é igual ao gabarito, então a
+                // cor vem da nota dada (cheia = certa, zero = errada, parcial =
+                // neutra). Antes toda discursiva ficava vermelha, mesmo com nota
+                // cheia (QA IA-PROFESSOR A-27).
+                if (item.type === 'open') {
+                  const sc = scoreIdx[index]
+                  const pts = Number(sc?.points)
+                  const max = Number(sc?.max)
+                  const graded = sc && Number.isFinite(pts) && Number.isFinite(max) && max > 0
+                  isRight = Boolean(student) && graded && pts >= max
+                  isWrong = Boolean(student) && graded && pts <= 0
+                }
                 return (
                   <div key={index} className="correction-question">
                     <QuestionCard
@@ -601,7 +628,7 @@ function CorrectionModal({ selected, readOnly, isStudent, onClose, onChange, onG
                     {showCorrectedReview && !isStudent && (
                       <div className={`correction-student-answer${isWrong ? ' is-wrong' : isRight ? ' is-right' : ''}`}>
                         <strong>Resposta do aluno</strong>
-                        <p>{studentAnswer || 'Sem resposta'}</p>
+                        <p>{answerLabel(studentAnswer, item.type) || 'Sem resposta'}</p>
                       </div>
                     )}
                     {showCorrectedReview && (
@@ -633,7 +660,7 @@ function CorrectionModal({ selected, readOnly, isStudent, onClose, onChange, onG
               {selected.submission.answers.map((answer, index) => (
                 <li key={`${answerIndex(answer)}-${index}`}>
                   <strong>Questão {answerIndex(answer) + 1}</strong>
-                  <p className="module-list__meta">{answerText(answer) || 'Sem resposta'}</p>
+                  <p className="module-list__meta">{trueFalseLabel(answerText(answer)) || 'Sem resposta'}</p>
                 </li>
               ))}
             </ol>

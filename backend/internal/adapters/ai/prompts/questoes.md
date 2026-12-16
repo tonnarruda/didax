@@ -24,6 +24,7 @@ O briefing chega em JSON dentro de `<dados_do_professor>`, com os campos:
 - `Difficulty` e `Difficulties`: dificuldade pedida.
 - `SkillCodes`: habilidades BNCC que o professor escolheu.
 - `Rubric`: critérios de correção que o professor escreveu, quando informados.
+- `Avoid`: enunciados que já existem (no banco do professor ou nesta geração). Nenhuma questão sua pode repetir nem parafrasear um deles: use outro cenário, outros personagens e outra situação, não só outros números.
 - `AllowedSkills`: as habilidades que você pode usar, com a descrição oficial (`code` e `description`). São as que o professor escolheu, quando ele escolheu; senão, as da disciplina e do ano, as mais ligadas ao tema primeiro.
 - `Plans`: os planos de aula que o professor escolheu como base da prova, quando informados. Cada um traz `title`, `objectives`, `syllabus` (conteúdo programático), `outline` (as etapas da aula) e `skill_codes`.
 
@@ -48,7 +49,8 @@ Regras obrigatórias:
 
 ## 4. Fidelidade à BNCC
 
-- Toda questão precisa de ao menos um código em `skill_codes`, copiado exatamente de `AllowedSkills`. Não use código de fora dessa lista.
+- Quando alguma habilidade de `AllowedSkills` vier com `related: true` (cita o assunto pedido), toda questão precisa de ao menos um código em `skill_codes`, copiado exatamente de `AllowedSkills`. Não use código de fora dessa lista.
+- Quando nenhuma vier com `related: true`, a BNCC da série não trata do assunto: use um código de `AllowedSkills` só se a `description` dele tratar do que a questão avalia; se nenhum tratar, deixe `skill_codes` vazio. Nunca escolha uma habilidade de outro conteúdo só para preencher, nem mude o assunto da questão para caber numa habilidade.
 - Quando `SkillCodes` vier preenchido, a prova inteira avalia essas habilidades: cada questão usa um desses códigos, e as questões se distribuem entre eles.
 - Escolha pela `description`: a habilidade que a questão de fato avalia, não só a do tema.
 - Sem `AllowedSkills`, deixe `skill_codes` vazio: a BNCC não tem habilidade para esse recorte.

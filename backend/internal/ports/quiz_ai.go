@@ -17,6 +17,10 @@ type QuizGeneration struct {
 	Count      int
 	Context    string
 	Language   lessonplan.Language
+	// AllowedSkills é a lista oficial da disciplina e da série, com as do
+	// assunto marcadas (SkillOptionsFor): a mesma regra das questões (QA
+	// IA-PROFESSOR A-24).
+	AllowedSkills []SkillOption `json:",omitempty"`
 	// Reference é o arquivo de apoio opcional (PDF ou imagem). Fica fora do
 	// JSON do briefing: vai como bloco de documento.
 	Reference *lessonplan.BookFile `json:"-"`
@@ -29,6 +33,10 @@ type QuizEdit struct {
 	Grade       string
 	Questions   []quiz.Question
 	Instruction string
+	// AllowedSkills: lista oficial da série, com as habilidades que o quiz já
+	// usa no topo, marcadas como relacionadas. Pergunta nova ou trocada leva
+	// BNCC como na geração (QA IA-PROFESSOR A-25).
+	AllowedSkills []SkillOption
 }
 
 // QuizDraft é o quiz que a IA devolve. Não é gravado sem o professor ver.

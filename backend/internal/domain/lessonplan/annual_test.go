@@ -22,6 +22,50 @@ func sampleAnnual() *Annual {
 	}
 }
 
+// completeAnnual é sampleAnnual com todo campo preenchido, como a saída da IA
+// precisa vir (QA IA-PROFESSOR: a IA não devolve nada vazio).
+func completeAnnual() *Annual {
+	a := sampleAnnual()
+	for i := range a.Periods {
+		p := &a.Periods[i]
+		if len(p.Assessment) == 0 {
+			p.Assessment = []string{"Trabalho em grupo"}
+		}
+		for j := range p.Units {
+			u := &p.Units[j]
+			if len(u.Contents) == 0 {
+				u.Contents = []string{"Conteúdo da unidade"}
+			}
+			u.Methodology = "Aulas dialogadas"
+			for k := range u.Skills {
+				if u.Skills[k].Description == "" {
+					u.Skills[k].Description = "Habilidade"
+				}
+			}
+		}
+	}
+	return a
+}
+
+// A IA não devolve nada vazio: cada campo do anual é exigido na geração.
+func TestGeneratedAnnualRejectsEmptyFields(t *testing.T) {
+	t.Parallel()
+	cases := map[string]func(a *Annual){
+		"metodologia da unidade": func(a *Annual) { a.Periods[0].Units[0].Methodology = " " },
+		"conteúdos da unidade":   func(a *Annual) { a.Periods[0].Units[0].Contents = nil },
+		"aulas previstas":        func(a *Annual) { a.Periods[0].Units[0].Lessons = 0 },
+		"avaliação do período":   func(a *Annual) { a.Periods[0].Assessment = []string{"placeholder"} },
+	}
+	for name, mutate := range cases {
+		a := completeAnnual()
+		mutate(a)
+		g := Generated{Title: "Anual", Content: Content{Objectives: []string{"o"}, Competencies: []BNCCRef{{Code: "CG1", Description: "c"}}, Annual: a, Notes: "Observação"}}
+		if CodeOf(g.Validate()) != CodeValidation {
+			t.Errorf("%s vazio passou", name)
+		}
+	}
+}
+
 func TestAnnualValidateAndHelpers(t *testing.T) {
 	t.Parallel()
 	c := Content{Objectives: []string{"Dominar frações"}, Annual: sampleAnnual()}
@@ -189,7 +233,7 @@ func TestWizardKindsAndBookBase(t *testing.T) {
 func TestGeneratedAnnualContract(t *testing.T) {
 	t.Parallel()
 	ok := Generated{Title: "Anual", Content: Content{
-		Objectives: []string{"o"}, Competencies: []BNCCRef{{Code: "CG1"}}, Annual: sampleAnnual(),
+		Objectives: []string{"o"}, Competencies: []BNCCRef{{Code: "CG1", Description: "Competência"}}, Annual: completeAnnual(), Notes: "Observação",
 	}}
 	if err := ok.Validate(); err != nil {
 		t.Fatalf("anual válido rejeitado: %v", err)

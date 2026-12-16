@@ -72,13 +72,13 @@ func (c *Claude) chatWithLookup(ctx context.Context, prompt string) (string, err
 		Name:        chatToolName,
 		Description: anthropic.String("Emite a resposta do Tuco ao professor. Use para responder, depois de consultar a BNCC quando for citar habilidades."),
 		Strict:      anthropic.Bool(true),
-		InputSchema: chatInputSchema(),
+		InputSchema: orderedSchema(chatInputSchema()),
 	}
 	lookup := anthropic.ToolParam{
 		Name:        lookupToolName,
 		Description: anthropic.String("Consulta o catálogo oficial de habilidades da BNCC. Use antes de citar qualquer habilidade: devolve código, ano, componente e o texto oficial."),
 		Strict:      anthropic.Bool(true),
-		InputSchema: lookupInputSchema(),
+		InputSchema: orderedSchema(lookupInputSchema()),
 	}
 	tools := []anthropic.ToolUnionParam{{OfTool: &emit}, {OfTool: &lookup}}
 	messages := []anthropic.MessageParam{anthropic.NewUserMessage(anthropic.NewTextBlock(prompt))}

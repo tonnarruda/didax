@@ -90,7 +90,8 @@ func TestOpenGradeSchemaAsksCommentPerItem(t *testing.T) {
 		t.Fatalf("required = %v", s.Required)
 	}
 	item := s.Properties.(map[string]any)["open_points"].(map[string]any)["items"].(map[string]any)
-	if strings.Join(item["required"].([]string), ",") != "item_index,points,comment" {
+	// A-30: o que o enunciado pede e a análise vêm antes dos pontos.
+	if strings.Join(item["required"].([]string), ",") != "item_index,pede,analise,points,comment" {
 		t.Fatalf("item required = %v", item["required"])
 	}
 }

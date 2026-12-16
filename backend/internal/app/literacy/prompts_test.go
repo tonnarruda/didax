@@ -135,8 +135,9 @@ func TestPromptLibraryVisibility(t *testing.T) {
 	}
 }
 
-// PP-10, PP-12, PP-23: a IA não troca gênero nem série; código inventado
-// some; sugestão fica pendente; texto de apoio nunca é atribuído a pessoa real.
+// PP-10, PP-12: a IA não troca gênero nem série; código inventado some; as
+// habilidades da IA entram vinculadas (decisão do Ton, QA IA-PROFESSOR A-38);
+// texto de apoio nunca é atribuído a pessoa real.
 func TestGeneratePrompt(t *testing.T) {
 	ctx := context.Background()
 	s, f := newSvcWithCatalog(t)
@@ -147,7 +148,7 @@ func TestGeneratePrompt(t *testing.T) {
 	if p.Origin != lit.OriginAI || p.Status != lit.PromptDraft || p.Genre != lit.GenreRelato || p.Grade != "EF5" {
 		t.Fatalf("proposta gerada = %+v", p)
 	}
-	if len(p.SkillCodes) != 1 || len(p.SuggestedSkillCodes) != 1 || p.SuggestedSkillCodes[0] != "EF15LP05" {
+	if strings.Join(p.SkillCodes, ",") != "EF05LP26,EF15LP05" || len(p.SuggestedSkillCodes) != 0 {
 		t.Fatalf("habilidades = %v sugeridas = %v", p.SkillCodes, p.SuggestedSkillCodes)
 	}
 	if p.MotivatingTexts[0].Source != lit.AIMotivatingSource {

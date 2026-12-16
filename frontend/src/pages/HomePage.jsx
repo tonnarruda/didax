@@ -28,7 +28,7 @@ export default function HomePage() {
   const onTipCta = () => {
     const path = data?.tip?.cta_path
     if (path?.startsWith('/')) navigate(path)
-    else navigate('/ia-didax')
+    else navigate('/planos/novo')
   }
 
   if (loading) {

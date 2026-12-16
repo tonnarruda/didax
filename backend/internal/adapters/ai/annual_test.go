@@ -63,8 +63,10 @@ func TestClaudeGeneratesAnnualFromBook(t *testing.T) {
 	if gen.Title != "Plano anual de Matemática – 5º ano" || len(gen.Content.Competencies) != 1 {
 		t.Fatalf("geração = %+v", gen)
 	}
-	if err := gen.Validate(); err != nil {
-		t.Fatalf("geração anual inválida: %v", err)
+	// A resposta traz metodologia vazia, unidade sem conteúdo, aula negativa e
+	// período sem avaliação: a IA não devolve nada vazio, o domínio recusa.
+	if err := gen.Validate(); lessonplan.CodeOf(err) != lessonplan.CodeValidation {
+		t.Fatalf("geração anual com campos vazios aceita: %v", err)
 	}
 
 	// Pedido: ferramenta anual forçada, limite de saída do prompt anual.

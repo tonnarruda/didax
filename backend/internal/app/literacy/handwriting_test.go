@@ -99,6 +99,15 @@ func TestHandwritingHighConfidence(t *testing.T) {
 		t.Fatal(err)
 	}
 	f.drain(t)
+	// Confiança alta também espera a validação: a correção não começa sobre
+	// texto que ninguém conferiu com a foto (decisão do Ton, 2026-12-16).
+	if v, _ := f.s.GetSubmission(ctx, prof, sub.ID); v.Submission.Status != lit.SubmissionAwaitingValidation || len(v.Versions) != 0 {
+		t.Fatalf("antes de validar = %s, %d versões", v.Submission.Status, len(v.Versions))
+	}
+	if _, err := f.s.ValidateTranscription(ctx, prof, sub.ID, texto); err != nil {
+		t.Fatal(err)
+	}
+	f.drain(t)
 	view, _ := f.s.GetSubmission(ctx, prof, sub.ID)
 	if view.Submission.Status != lit.SubmissionCompleted || len(view.Versions) != 1 || view.Versions[0].Source != lit.SourceTranscription {
 		t.Fatalf("manuscrito = %s %+v", view.Submission.Status, view.Versions)

@@ -53,7 +53,9 @@ import InterventionPage from './pages/InterventionPage.jsx'
 import LiteracyInterventionPage from './pages/LiteracyInterventionPage.jsx'
 import HistoryPage from './pages/HistoryPage.jsx'
 import LibraryPage from './pages/LibraryPage.jsx'
-import AIChatPage from './pages/AIChatPage.jsx'
+// Chat do Tuco escondido (decisão do Ton, 2026-12-16): a página e o backend
+// continuam no código, sem rota nem menu. Para voltar, reponha a rota
+// 'ia-didax' (professor e coordenação) e o item no menu (data/mock.js).
 import QuizEditorPage from './pages/QuizEditorPage.jsx'
 import LiveReportPage from './pages/LiveReportPage.jsx'
 import LiveHostPage from './pages/LiveHostPage.jsx'
@@ -142,7 +144,6 @@ const professorRoutes = [
   { path: 'alunos', element: <StudentsPage /> },
   { path: 'alunos/:id', element: <StudentDetailPage /> },
   { path: 'professores', element: <TeachersPage /> },
-  { path: 'ia-didax', element: <AIChatPage /> },
   { path: 'avaliacoes', element: <AssessmentsListPage /> },
   { path: 'avaliacoes/:id', element: <AssessmentEditorPage /> },
   // Quiz ao vivo (SPEC-020): editor, configuração da partida e relatório.
@@ -169,7 +170,6 @@ const coordinatorRoutes = [
   letramentoStaff,
   ...letramentoLegacy,
   { index: true, element: <HomeCoordinatorPage /> },
-  { path: 'ia-didax', element: <AIChatPage /> },
   { path: 'planos', element: <PlansListPage /> },
   { path: 'planos/:id', element: <PlanEditorPage /> },
   { path: 'turmas', element: <ClassesListPage /> },

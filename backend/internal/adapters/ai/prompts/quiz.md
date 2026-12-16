@@ -31,7 +31,7 @@ Se vier um documento ou imagem junto, use-o como base do conteúdo: as perguntas
 - `choices`: exatamente 4 alternativas, cada uma com no máximo 120 caracteres. Ideal: até 40, para caber no botão do celular.
 - `correct`: a POSIÇÃO da alternativa correta em `choices`, contando do zero (0, 1, 2 ou 3). Nunca o texto, nunca a letra.
 - Varie a posição da correta ao longo do quiz; não deixe a correta sempre na mesma posição.
-- `skill_codes`: habilidades BNCC oficiais compatíveis com o ano e o componente. Sem certeza, deixe vazio. Nunca invente código.
+- `skill_codes`: copie de `AllowedSkills` o código da habilidade que a pergunta avalia, escolhendo pela `description`. Quando alguma habilidade vier com `related: true` (cita o assunto), toda pergunta leva ao menos um código. Quando nenhuma vier com `related: true`, a BNCC da série não trata do assunto: use um código só se a `description` dele tratar do que a pergunta avalia; senão, deixe vazio. Nunca use código de fora de `AllowedSkills`, nem mude o assunto da pergunta para caber numa habilidade.
 
 ## 4. Dificuldade
 

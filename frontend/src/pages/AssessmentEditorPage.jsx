@@ -297,7 +297,11 @@ export default function AssessmentEditorPage() {
     form.grade,
     chosenClasses.length > 0 ? `Turma ${chosenClasses.map((c) => c.name).join(', ')}` : '',
   ].filter(Boolean).join(' · ')
-  const skillsNotice = !readOnly && missingSkillsNotice(form.items)
+  // Prova gerada pela IA: diz por que a questão ficou sem BNCC (A-19/A-21).
+  const skillsNotice = !readOnly && missingSkillsNotice(form.items) &&
+    `${missingSkillsNotice(form.items)}${form.origin === 'ai'
+      ? ` A IA só associa habilidade quando a BNCC${form.subject && form.grade ? ` de ${form.subject} do ${form.grade}` : ''} trata do assunto da questão; vincule uma, se fizer sentido.`
+      : ''}`
   // Sugestões de habilidade da IA (F1-17): aceitar uma a uma vira 20 cliques
   // numa prova gerada; o professor confere a lista e aceita de uma vez.
   const pendingSuggestions = readOnly ? 0 : pendingSuggestionCount(form.items)

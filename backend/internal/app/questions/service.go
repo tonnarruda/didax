@@ -263,6 +263,8 @@ func (s *Service) Generate(ctx context.Context, actor lessonplan.Actor, in Gener
 	// lista oficial do recorte (o prompt é o mesmo; sem a lista, a IA deixaria
 	// skill_codes vazio).
 	in.AllowedSkills = ports.SkillOptionsForBriefing(s.catalog, in.SkillCodes, in.Theme, in.Subject, in.Grade)
+	// Não repetir o que o banco já tem (A-20).
+	in.Avoid = s.bankPrompts(ctx, actor, in)
 	if s.ai == nil {
 		return nil, lessonplan.AIUnavailable(nil)
 	}
@@ -277,10 +279,11 @@ func (s *Service) Generate(ctx context.Context, actor lessonplan.Actor, in Gener
 	defaults := question.Input{Subject: in.Subject, Grade: in.Grade, Difficulty: in.Difficulty}
 	for _, item := range generated {
 		item = question.SanitizeAI(item, defaults)
-		// Código que a IA inventou sai, como nos planos (P2.5). O resto vira
-		// sugestão, salvo o que o professor pediu no briefing (F1-17).
+		// Código que a IA inventou sai, como nos planos (P2.5). O que veio da
+		// lista oficial da série ou do pedido do professor entra confirmado;
+		// o resto fica como sugestão (F1-17, A-19).
 		fromAI, _ := ports.CheckSkillCodes(s.catalog, item.SkillCodes)
-		item.SkillCodes, item.SuggestedSkillCodes = question.SplitAISkills(fromAI, in.SkillCodes)
+		item.SkillCodes, item.SuggestedSkillCodes = question.SplitAISkills(fromAI, ports.AcceptedSkillCodes(in.SkillCodes, in.AllowedSkills))
 		value, err := question.New(s.ids.NewID("qst"), actor.TenantID, actor.UserID, item, s.clock.Now())
 		if err != nil {
 			return nil, lessonplan.AIInvalidOutput("questão inválida", err)
@@ -331,4 +334,32 @@ func normalizeGeneration(in *GenerateInput) error {
 		return lessonplan.Invalid("soma dos tipos diverge da quantidade", lessonplan.FieldError{Field: "types", Reason: "must_sum_to_count"})
 	}
 	return nil
+}
+
+// maxAvoidPrompts limita os enunciados do banco que vão à IA para não repetir:
+// o bastante para cobrir o tema sem encher o prompt.
+const maxAvoidPrompts = 40
+
+// bankPrompts são os enunciados do banco (mesma disciplina e série, o que o
+// professor enxerga) que a geração não pode repetir: os do tema primeiro, até
+// maxAvoidPrompts (QA IA-PROFESSOR A-20).
+func (s *Service) bankPrompts(ctx context.Context, actor lessonplan.Actor, in GenerateInput) []string {
+	list, err := s.List(ctx, actor, ListFilter{Subject: in.Subject, Grade: in.Grade})
+	if err != nil || len(list) == 0 {
+		return nil
+	}
+	stems := ports.ThemeStems(in.Theme)
+	var related, others []string
+	for _, q := range list {
+		if ports.MentionsAll(q.Prompt, stems) {
+			related = append(related, q.Prompt)
+		} else {
+			others = append(others, q.Prompt)
+		}
+	}
+	out := append(related, others...)
+	if len(out) > maxAvoidPrompts {
+		out = out[:maxAvoidPrompts]
+	}
+	return out
 }
