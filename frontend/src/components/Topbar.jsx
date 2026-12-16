@@ -7,7 +7,7 @@ import {
   IconSparkles,
 } from './icons/Icons.jsx'
 import { listNotifications, markNotificationRead } from '../api/notifications.js'
-import { notificationTarget, notificationWhen } from '../lib/notifications.js'
+import { isExternalLink, notificationTarget, notificationWhen } from '../lib/notifications.js'
 import { useAsync } from '../hooks/useAsync.js'
 import { useRole } from '../hooks/useRole.jsx'
 import { useAICredits } from '../hooks/useAICredits.jsx'
@@ -123,7 +123,8 @@ export default function Topbar({ menuOpen = false, onOpenMenu }) {
                       }
                       setOpenNotifs(false)
                       const target = notificationTarget(n)
-                      if (target) navigate(href(target))
+                      if (isExternalLink(target)) window.open(target, '_blank', 'noopener,noreferrer')
+                      else if (target) navigate(href(target))
                     }}
                   >
                     <strong>{n.title}</strong>

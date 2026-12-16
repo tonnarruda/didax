@@ -72,6 +72,9 @@ func TestMatrixOtherResources(t *testing.T) {
 		{Gradebook, D, Close, None}, {Gradebook, D, Reopen, None},
 		{Term, D, Manage, None}, {SchoolOverview, D, View, Tenant},
 		{AICredits, D, Manage, None}, {AIGeneration, D, Manage, None},
+		// Aviso de mensalidade em atraso (SPEC-026 AV-02): só direção e administração.
+		{SchoolBilling, D, View, Tenant}, {SchoolBilling, A, View, Tenant},
+		{SchoolBilling, C, View, None}, {SchoolBilling, P, View, None}, {SchoolBilling, S, View, None},
 		{SchoolHistory, D, View, Tenant},
 		// Intervenção (F2-08): a coordenação acompanha e conduz; a direção acompanha.
 		{Intervention, P, View, Own}, {Intervention, P, Manage, Own},

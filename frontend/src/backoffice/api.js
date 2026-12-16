@@ -304,19 +304,33 @@ export async function downloadFairUseCsv(period) {
   URL.revokeObjectURL(url)
 }
 
-/* Contrato e billing da escola (SPEC-024). Valores em centavos. */
+/* Contrato e mensalidades da escola (SPEC-024, SPEC-026). Valores em centavos. */
 export const getSchoolContract = (id) => call(`/schools/${encodeURIComponent(id)}/contract`)
-/** body: { version, teachers?, credits_per_teacher?, monthly_cents?, ends_on?, billing_day?, notes? } — 409 com versão velha. */
+/** body: { version, teachers?, credits_per_teacher?, monthly_cents?, ends_on?, billing_day?, notes?, effective_from? } — 409 com versão velha. */
 export const updateContract = (id, body) => call(`/schools/${encodeURIComponent(id)}/contract`, { method: 'PUT', body })
 /** Atalho "Cadastrar contrato" (cliente que fechou fora do sistema): { terms, starts_on, billing_day }. */
 export const registerSchoolContract = (id, body) => call(`/schools/${encodeURIComponent(id)}/contract`, { method: 'POST', body })
 /** Aplica a proposta aceita a uma escola: { version, school_id, starts_on?, billing_day? }. */
 export const applyProposal = (id, body) => call(`/proposals/${encodeURIComponent(id)}/apply`, { method: 'POST', body })
-export const setChargePaid = (schoolId, chargeId, body) =>
-  call(`/schools/${encodeURIComponent(schoolId)}/charges/${encodeURIComponent(chargeId)}/paid`, { method: 'PUT', body })
-export const clearChargePaid = (schoolId, chargeId) =>
-  call(`/schools/${encodeURIComponent(schoolId)}/charges/${encodeURIComponent(chargeId)}/paid`, { method: 'DELETE' })
-/** Cobranças de todas as escolas e totais (BL-06). */
+/** Prévia da edição (SPEC-026 ED-03): { update, kept, added, cancel, blocked } em meses AAAA-MM; não grava. */
+export const previewContractEdit = (id, body) => call(`/schools/${encodeURIComponent(id)}/contract?preview=1`, { method: 'PUT', body })
+/** Encerramento antes do fim (EN): { version, ended_on, reason }. */
+export const endContract = (id, body) => call(`/schools/${encodeURIComponent(id)}/contract/end`, { method: 'POST', body })
+/** Renovação (RV): { version, months, teachers?, credits_per_teacher?, billing_day?, monthly_cents? }. */
+export const renewContract = (id, body) => call(`/schools/${encodeURIComponent(id)}/contract/renew`, { method: 'POST', body })
+const school = (id) => `/schools/${encodeURIComponent(id)}`
+/** Prévia da distribuição do pagamento (PG-05): { paid_on, amount_cents, note, charge_ids }. */
+export const previewPayment = (schoolId, body) => call(`${school(schoolId)}/payments/preview`, { method: 'POST', body })
+/** Pagamento (PG-01): o mesmo corpo da prévia mais ledger_version (409 se outra pessoa lançou antes). */
+export const registerPayment = (schoolId, body) => call(`${school(schoolId)}/payments`, { method: 'POST', body })
+export const reversePayment = (schoolId, entryId, ledgerVersion) =>
+  call(`${school(schoolId)}/payments/${encodeURIComponent(entryId)}/reverse`, { method: 'POST', body: { ledger_version: ledgerVersion } })
+/** Desconto ou isenção (AJ-01): { amount_cents, reason, ledger_version }. */
+export const addAdjustment = (schoolId, chargeId, body) =>
+  call(`${school(schoolId)}/charges/${encodeURIComponent(chargeId)}/adjustments`, { method: 'POST', body })
+export const reverseAdjustment = (schoolId, entryId, ledgerVersion) =>
+  call(`${school(schoolId)}/adjustments/${encodeURIComponent(entryId)}/reverse`, { method: 'POST', body: { ledger_version: ledgerVersion } })
+/** Mensalidades de todas as escolas e totais (SPEC-026 TL-06). */
 export const getBilling = () => call('/billing')
 /** CSV do extrato (SPEC-024 EX-01); com `person`, só os usos dessa pessoa. */
 export function downloadSchoolStatementCSV(id, period = '', person = '') {

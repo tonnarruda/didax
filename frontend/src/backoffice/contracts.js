@@ -1,4 +1,4 @@
-// Contrato, billing e onboarding da escola no backoffice (SPEC-024).
+// Contrato, mensalidades e onboarding da escola no backoffice (SPEC-024, SPEC-026).
 // Funções puras: a tela só desenha o que sai daqui.
 
 import { formatUSD } from './format.js'
@@ -20,11 +20,13 @@ export const FINANCE = {
   sem_contrato: { label: 'Sem contrato', tone: 'muted' },
 }
 
-/** Situação da cobrança (BL-04). */
+/** Situação da mensalidade (SPEC-026 MS-05). "Parcial" é indicador à parte. */
 export const CHARGE_STATUS = {
-  paga: { label: 'Paga', tone: 'ok' },
-  em_aberto: { label: 'Em aberto', tone: 'info' },
+  a_vencer: { label: 'A vencer', tone: 'info' },
   vencida: { label: 'Vencida', tone: 'danger' },
+  paga: { label: 'Paga', tone: 'ok' },
+  isenta: { label: 'Isenta', tone: 'muted' },
+  cancelada: { label: 'Cancelada', tone: 'muted' },
 }
 
 /** Campo da escola diferente do contrato (CT-04). */
@@ -76,20 +78,165 @@ export function contractFacts(c) {
   ]
 }
 
-/** Soma das cobranças por situação. */
-export function chargesSummary(charges = []) {
-  const out = { paga: 0, em_aberto: 0, vencida: 0, count: { paga: 0, em_aberto: 0, vencida: 0 } }
-  for (const ch of charges) {
-    if (!(ch.status in out.count)) continue
-    out[ch.status] += ch.amount_cents
-    out.count[ch.status] += 1
+/** Mês corrente (AAAA-MM) no fuso de Brasília. */
+export function currentPeriod(now = new Date()) {
+  return todayISO(now).slice(0, 7)
+}
+
+/** Mensalidades que ainda recebem pagamento: não canceladas e com saldo, da mais antiga para a mais nova. */
+export function payableCharges(charges = []) {
+  return charges.filter((ch) => ch.status !== 'cancelada' && ch.balance_cents > 0).sort((a, b) => a.period.localeCompare(b.period) || a.id.localeCompare(b.id))
+}
+
+/** Soma dos saldos das mensalidades escolhidas: o máximo que o pagamento aceita (PG-03). */
+export function balanceOf(charges = [], ids = []) {
+  const set = new Set(ids)
+  return charges.reduce((sum, ch) => (set.has(ch.id) && ch.balance_cents > 0 ? sum + ch.balance_cents : sum), 0)
+}
+
+/**
+ * Validação do pagamento (PG-01, PG-03): data até hoje, valor em reais até o
+ * saldo das mensalidades escolhidas, ao menos uma mensalidade. Devolve
+ * { body } ou { errors } por campo.
+ */
+export function paymentForm({ paid_on = '', value = '', note = '', charge_ids = [] } = {}, charges = [], today = todayISO()) {
+  const errors = {}
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(paid_on)) errors.paid_on = 'Informe a data do pagamento.'
+  else if (paid_on > today) errors.paid_on = 'A data do pagamento não pode ser depois de hoje.'
+  if (!charge_ids.length) errors.charge_ids = 'Escolha ao menos uma mensalidade.'
+  const cents = parseBRL(value)
+  const max = balanceOf(charges, charge_ids)
+  if (!Number.isFinite(cents) || cents <= 0) errors.value = 'Informe o valor recebido.'
+  else if (charge_ids.length && cents > max) errors.value = `O valor passa do que falta nas mensalidades escolhidas: no máximo ${formatBRL(max)}.`
+  if (note.length > 200) errors.note = 'Observação longa demais (até 200 caracteres).'
+  if (Object.keys(errors).length) return { errors }
+  return { body: { paid_on, amount_cents: cents, note: note.trim(), charge_ids } }
+}
+
+/** Validação do ajuste (AJ-01, AJ-02): valor até o saldo e motivo obrigatório. */
+export function adjustmentForm({ value = '', reason = '' } = {}, charge) {
+  const errors = {}
+  const cents = parseBRL(value)
+  if (!Number.isFinite(cents) || cents <= 0) errors.value = 'Informe o valor do desconto.'
+  else if (cents > (charge?.balance_cents ?? 0)) errors.value = `O ajuste não pode passar do que falta na mensalidade: no máximo ${formatBRL(charge?.balance_cents ?? 0)}.`
+  if (!reason.trim()) errors.reason = 'Diga o motivo (ex.: piloto, 1º mês grátis).'
+  else if (reason.trim().length > 200) errors.reason = 'Motivo longo demais (até 200 caracteres).'
+  if (Object.keys(errors).length) return { errors }
+  return { body: { amount_cents: cents, reason: reason.trim() } }
+}
+
+/** Pagamentos e ajustes que tocam a mensalidade, do mais novo para o mais antigo (TL-04). */
+export function chargeHistory(entries = [], chargeId) {
+  const out = []
+  for (const e of entries) {
+    if (e.kind === 'ajuste' && e.charge_id === chargeId) out.push({ ...e, cents: e.amount_cents })
+    if (e.kind === 'pagamento') {
+      const a = (e.allocations ?? []).find((x) => x.charge_id === chargeId)
+      if (a) out.push({ ...e, cents: a.cents, split: (e.allocations ?? []).length > 1 })
+    }
   }
   return out
+}
+
+/** Meses do "vale a partir de" (ED-01): do mês corrente ao último da vigência. */
+export function monthsBetween(from, to) {
+  const out = []
+  let [y, m] = from.split('-').map(Number)
+  const [ty, tm] = to.split('-').map(Number)
+  while (y < ty || (y === ty && m <= tm)) {
+    out.push(`${y}-${String(m).padStart(2, '0')}`)
+    m += 1
+    if (m > 12) {
+      m = 1
+      y += 1
+    }
+    if (out.length > 61) break
+  }
+  return out
+}
+
+/** Mês seguinte ao dado (AAAA-MM). */
+export function nextPeriod(period) {
+  const [y, m] = period.split('-').map(Number)
+  return m === 12 ? `${y + 1}-01` : `${y}-${String(m + 1).padStart(2, '0')}`
+}
+
+/** Frases da prévia da edição (ED-03) a partir do que o servidor devolveu. */
+export function editPlanLines(plan, from) {
+  if (!plan) return []
+  const months = (list) => list.map(monthLabel).join(', ')
+  const out = []
+  if (plan.update?.length) out.push(`${plural(plan.update.length, 'mensalidade passa', 'mensalidades passam')} a ter o valor novo a partir de ${monthLabel(from)}.`)
+  if (plan.kept?.length) out.push(`${months(plan.kept)} ${plan.kept.length === 1 ? 'fica' : 'ficam'} com o valor anterior porque já ${plan.kept.length === 1 ? 'tem' : 'têm'} pagamento ou ajuste.`)
+  if (plan.added?.length) out.push(`${plural(plan.added.length, 'mensalidade nova entra', 'mensalidades novas entram')} no fim: ${months(plan.added)}.`)
+  if (plan.cancel?.length) out.push(`${months(plan.cancel)} ${plan.cancel.length === 1 ? 'é cancelada' : 'são canceladas'}.`)
+  if (plan.blocked?.length) out.push(`Não dá para encurtar: ${months(plan.blocked)} já ${plan.blocked.length === 1 ? 'tem' : 'têm'} pagamento ou ajuste. Estorne antes.`)
+  return out
+}
+
+/**
+ * Encerramento (EN-01..EN-03): data dentro da vigência e motivo; lista o que
+ * será cancelado e o que barra (mês com pagamento ou ajuste).
+ */
+export function endPlan({ ended_on = '', reason = '' } = {}, contract, charges = [], today = todayISO()) {
+  const errors = {}
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(ended_on)) errors.ended_on = 'Informe a data do encerramento.'
+  else if (contract && (ended_on < contract.starts_on || ended_on > contract.ends_on)) errors.ended_on = 'Use uma data dentro da vigência do contrato.'
+  else if (ended_on > today) errors.ended_on = 'Encerrar vale a partir de hoje. Para o contrato acabar numa data futura, edite o fim da vigência.'
+  if (!reason.trim()) errors.reason = 'Diga o motivo do encerramento.'
+  else if (reason.trim().length > 200) errors.reason = 'Motivo longo demais (até 200 caracteres).'
+  const month = ended_on.slice(0, 7)
+  const later = month ? charges.filter((ch) => contract && ch.contract_id === contract.id && ch.status !== 'cancelada' && ch.period > month) : []
+  return {
+    errors: Object.keys(errors).length ? errors : null,
+    cancel: later.filter((ch) => !ch.moved).map((ch) => ch.period),
+    blocked: later.filter((ch) => ch.moved).map((ch) => ch.period),
+  }
+}
+
+/** Corpo da renovação (RV-02): só o que mudou, com a versão lida e os meses. */
+export function renewForm(current, form) {
+  const errors = {}
+  const int = (v) => (String(v).trim() === '' ? NaN : Number(v))
+  const teachers = int(form.teachers)
+  const credits = int(form.credits_per_teacher)
+  const day = int(form.billing_day)
+  const months = int(form.months)
+  if (!Number.isInteger(teachers) || teachers < 1 || teachers > CONTRACT_LIMITS.maxTeachers)
+    errors.teachers = `Use de 1 a ${CONTRACT_LIMITS.maxTeachers.toLocaleString('pt-BR')} professores.`
+  if (!Number.isInteger(credits) || credits < 0 || credits > CONTRACT_LIMITS.maxCredits)
+    errors.credits_per_teacher = `Use de 0 a ${CONTRACT_LIMITS.maxCredits.toLocaleString('pt-BR')} créditos.`
+  if (!Number.isInteger(day) || day < 1 || day > CONTRACT_LIMITS.maxBillingDay) errors.billing_day = 'Use um dia de 1 a 28.'
+  if (!Number.isInteger(months) || months < 1 || months > 60) errors.months = 'Use de 1 a 60 meses.'
+  let monthly
+  if (current.mode === 'valor_fechado' && !(current.annual_cents > 0)) {
+    monthly = parseBRL(form.value)
+    if (!Number.isFinite(monthly) || monthly <= 0) errors.value = 'Informe o valor por mês.'
+  }
+  if (Object.keys(errors).length) return { errors }
+  const body = { version: current.version, months }
+  if (teachers !== current.teachers) body.teachers = teachers
+  if (credits !== current.credits_per_teacher) body.credits_per_teacher = credits
+  if (day !== current.billing_day) body.billing_day = day
+  if (monthly !== undefined && monthly !== current.monthly_cents) body.monthly_cents = monthly
+  return { body }
+}
+
+/** Primeiro dia do contrato renovado: o dia seguinte ao fim do atual. */
+export function dayAfter(iso) {
+  const d = new Date(`${iso}T12:00:00Z`)
+  d.setUTCDate(d.getUTCDate() + 1)
+  return d.toISOString().slice(0, 10)
 }
 
 /** Filtros da lista de escolas por etapa e situação financeira (ON-03). */
 export function filterByContract(schools = [], { onboarding = '', finance = '' } = {}) {
   return schools.filter((s) => (!onboarding || s.onboarding === onboarding) && (!finance || (s.finance || 'sem_contrato') === finance))
+}
+
+/** Contrato de valor combinado por mês: o valor é digitado, não sai das vagas. */
+export function fixedMonthly(c) {
+  return c?.mode === 'valor_fechado' && !(c.annual_cents > 0)
 }
 
 /** Limites do contrato, iguais aos do backend (domain/contract). */
@@ -112,8 +259,16 @@ export function contractEdit(current, form) {
   if (!Number.isInteger(day) || day < 1 || day > CONTRACT_LIMITS.maxBillingDay) errors.billing_day = 'Use um dia de 1 a 28.'
   if (!/^\d{4}-\d{2}-\d{2}$/.test(form.ends_on ?? '')) errors.ends_on = 'Informe a data de fim.'
   else if (form.ends_on < current.starts_on) errors.ends_on = 'O fim não pode ser antes do início.'
+  // Valor combinado por mês: o valor também se edita (SPEC-026 RN-13). Por
+  // professor, ele acompanha as vagas.
+  let monthly
+  if (fixedMonthly(current) && form.value !== undefined) {
+    monthly = parseBRL(form.value)
+    if (!Number.isFinite(monthly) || monthly <= 0) errors.value = 'Informe o valor por mês.'
+  }
   if (Object.keys(errors).length) return { errors }
   const body = { version: current.version }
+  if (monthly !== undefined && monthly !== current.monthly_cents) body.monthly_cents = monthly
   if (teachers !== current.teachers) body.teachers = teachers
   if (credits !== current.credits_per_teacher) body.credits_per_teacher = credits
   if (day !== current.billing_day) body.billing_day = day
@@ -145,7 +300,7 @@ export function contractEditEffects(current, body, teachersInUse = 0) {
 
 /** Itens de atenção do backend (PO-01) no formato da lista do Início. */
 const ATTENTION = {
-  cobranca_vencida: { tone: 'danger', title: (n) => `${n}: cobrança vencida`, to: (id) => `/escolas/${id}/contrato`, action: 'Ver cobranças' },
+  cobranca_vencida: { tone: 'danger', title: (n) => `${n}: mensalidade vencida`, to: (id) => `/escolas/${id}/contrato`, action: 'Ver mensalidades' },
   margem_negativa: { tone: 'danger', title: (n) => `${n}: IA custou mais que o contrato no mês`, to: (id) => `/escolas/${id}/creditos`, action: 'Ver IA' },
   franquia_acabando: { tone: 'warn', title: (n) => `${n}: franquia de IA acabando`, to: (id) => `/escolas/${id}/creditos`, action: 'Ver IA' },
   contrato_vencido: { tone: 'danger', title: (n) => `${n}: contrato vencido`, to: (id) => `/escolas/${id}/contrato`, action: 'Ver contrato' },
@@ -170,10 +325,17 @@ export function contractAttention(dashboard) {
   return out
 }
 
-/** Filtro das cobranças de todas as escolas (página Financeiro). */
-export function filterCharges(items = [], { status = '', text = '' } = {}) {
-  const t = text.trim().toLowerCase()
-  return items.filter((ch) => (!status || ch.status === status) && (!t || (ch.school_name ?? '').toLowerCase().includes(t)))
+/** Filtro das mensalidades de todas as escolas (Financeiro, TL-06): situação ("parcial" é o indicador), mês e escola. */
+export function filterCharges(items = [], { status = '', period = '', school = '' } = {}) {
+  const byStatus = (ch) => !status || (status === 'parcial' ? ch.partial : ch.status === status)
+  return items.filter((ch) => byStatus(ch) && (!period || ch.period === period) && (!school || ch.school_id === school))
+}
+
+/** Escolas que aparecem no Financeiro, por nome, para o filtro. */
+export function billingSchools(items = []) {
+  const byId = new Map()
+  for (const ch of items) if (!byId.has(ch.school_id)) byId.set(ch.school_id, ch.school_name || ch.school_id)
+  return [...byId].map(([id, name]) => ({ id, name })).sort((a, b) => a.name.localeCompare(b.name, 'pt-BR'))
 }
 
 /** Valor de uma divergência: número com milhar (2.000); texto ("sem limite") fica como veio. */
@@ -186,23 +348,16 @@ export function todayISO(now = new Date()) {
   return new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Sao_Paulo', year: 'numeric', month: '2-digit', day: '2-digit' }).format(now)
 }
 
-/** Validação da marcação de pagamento (BL-03). */
-export function paidError({ paid_on = '', note = '' } = {}, today = todayISO()) {
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(paid_on)) return 'Informe a data do pagamento.'
-  if (paid_on > today) return 'A data do pagamento não pode ser no futuro.'
-  if (note.length > 200) return 'Observação longa demais (até 200 caracteres).'
-  return ''
-}
+const CHARGE_ORDER = { vencida: 0, a_vencer: 1, paga: 2, isenta: 3 }
 
-const CHARGE_ORDER = { vencida: 0, em_aberto: 1, paga: 2 }
-
-/** Ordem do Financeiro: vencidas (mais antiga primeiro), em aberto (vence antes primeiro), pagas (mais recente primeiro). */
+/** Ordem do Financeiro: vencidas (mais antiga primeiro), a vencer (vence antes primeiro), pagas e isentas (mais recente primeiro). */
 export function sortCharges(items = []) {
   return [...items].sort((a, b) => {
-    const oa = CHARGE_ORDER[a.status] ?? 3
-    const ob = CHARGE_ORDER[b.status] ?? 3
+    const oa = CHARGE_ORDER[a.status] ?? 4
+    const ob = CHARGE_ORDER[b.status] ?? 4
     if (oa !== ob) return oa - ob
-    const byDue = a.status === 'paga' ? b.due_on.localeCompare(a.due_on) : a.due_on.localeCompare(b.due_on)
+    const settled = a.status === 'paga' || a.status === 'isenta'
+    const byDue = settled ? b.due_on.localeCompare(a.due_on) : a.due_on.localeCompare(b.due_on)
     return byDue || (a.school_name ?? '').localeCompare(b.school_name ?? '', 'pt-BR')
   })
 }
@@ -302,5 +457,5 @@ export function registerSummary(schoolName, body) {
     t.mode === 'valor_fechado'
       ? `${formatBRL(t.fixed_cents).replace(' ', '\u00a0')} por ${t.fixed_period === 'ano' ? 'ano' : 'mês'}`
       : 'o preço por professor da tabela de preços'
-  return `${schoolName} passa a ter ${plural(t.teachers, 'vaga', 'vagas')} de professor, ${t.credits_per_teacher} créditos de IA por professor (${franchise.toLocaleString('pt-BR')} por mês) e ${levelLabel(t.package)}${t.fluency ? ' com Letramento' : ''}, por ${plural(t.months, 'mês', 'meses')}. Cada professor ativo recebe ${t.credits_per_teacher} créditos sem a coordenação precisar liberar. Cobrança de ${price}, com vencimento no dia ${body.billing_day}, a partir de ${dateLabel(body.starts_on)}. Uma proposta aceita é registrada como origem do contrato.`
+  return `${schoolName} passa a ter ${plural(t.teachers, 'vaga', 'vagas')} de professor, ${t.credits_per_teacher} créditos de IA por professor (${franchise.toLocaleString('pt-BR')} por mês) e ${levelLabel(t.package)}${t.fluency ? ' com Letramento' : ''}, por ${plural(t.months, 'mês', 'meses')}. Cada professor ativo recebe ${t.credits_per_teacher} créditos sem a coordenação precisar liberar. Valor de ${price}, com vencimento no dia ${body.billing_day}, a partir de ${dateLabel(body.starts_on)}. Uma proposta aceita é registrada como origem do contrato.`
 }

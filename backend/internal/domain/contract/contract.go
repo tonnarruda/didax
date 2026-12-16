@@ -1,6 +1,7 @@
 // Package contract é o contrato de uma escola com o Didax (SPEC-024): o que
 // foi vendido (vagas de professor, créditos de IA por professor, módulos e
-// valor) e as cobranças de cada período, que a operação marca como pagas.
+// valor) e as mensalidades da vigência, com os pagamentos e ajustes que a
+// operação registra (SPEC-026).
 //
 // O contrato nasce de uma proposta comercial aceita (CT-02) e manda nos
 // números da escola: vagas, franquia de IA e módulos (CT-03). A cobrança é
@@ -22,6 +23,10 @@ import (
 const (
 	StatusCurrent  = "vigente"
 	StatusReplaced = "substituido"
+	// StatusEnded: encerrado antes do fim (SPEC-026 EN-04).
+	StatusEnded = "encerrado"
+	// StatusRenewed: deu lugar a um contrato novo (SPEC-026 RV-03).
+	StatusRenewed = "renovado"
 )
 
 // Situação financeira da escola (CT-06), calculada pelas cobranças.
@@ -31,23 +36,18 @@ const (
 	FinanceNoContract = "sem_contrato"
 )
 
-// Situação de uma cobrança (BL-04).
-const (
-	ChargePaid    = "paga"
-	ChargeOpen    = "em_aberto"
-	ChargeOverdue = "vencida"
-)
-
 // Limites.
 const (
 	DefaultBillingDay = 10
 	MaxBillingDay     = 28
 	MaxNotes          = 2_000
-	MaxPaidNote       = 200
+	// MaxMovementNote: observação do pagamento e motivo do ajuste ou do
+	// encerramento (SPEC-026 PG-01, AJ-01, EN-01).
+	MaxMovementNote = 200
 	// ExpiringDays: contrato que vence em até este número de dias aparece
 	// no painel (CT-07).
 	ExpiringDays = 30
-	// maxCharges limita as cobranças geradas numa leitura (60 meses).
+	// maxCharges limita as mensalidades de um contrato (60 meses).
 	maxCharges = proposal.MaxMonths
 )
 
@@ -76,8 +76,13 @@ type Contract struct {
 	EndsOn     string
 	BillingDay int
 	Notes      string
-	CreatedBy  string
-	CreatedAt  time.Time
+	// EndedOn e EndReason: encerramento antes do fim (EN-04).
+	EndedOn   string
+	EndReason string
+	// RenewedFrom: contrato que este renovou (RV-03).
+	RenewedFrom string
+	CreatedBy   string
+	CreatedAt   time.Time
 }
 
 // FromProposal monta a primeira versão do contrato a partir da proposta
@@ -172,7 +177,7 @@ func (c Contract) Modules() []school.Module {
 	return mods
 }
 
-// Annual: cobrança única a cada 12 meses (valor fechado por ano, BL-01).
+// Annual: uma mensalidade a cada 12 meses (valor fechado por ano, MS-04).
 func (c Contract) Annual() bool { return c.AnnualCents > 0 }
 
 // Expired: a vigência terminou antes de hoje (CT-07).
@@ -263,99 +268,6 @@ func Diff(a, b Contract) string {
 		return "sem alterações"
 	}
 	return strings.Join(out, "; ")
-}
-
-// Charge é a cobrança de um período do contrato (BL-01).
-type Charge struct {
-	// ID é o contrato raiz e o período: a mesma cobrança nunca é gerada duas
-	// vezes, mesmo com versões novas do contrato.
-	ID          string
-	SchoolID    string
-	ContractID  string
-	Period      string // AAAA-MM
-	AmountCents int64
-	DueOn       string // AAAA-MM-DD
-	PaidOn      string // vazio: não paga
-	PaidNote    string
-	PaidBy      string
-	CreatedAt   time.Time
-}
-
-// ChargeID: contrato raiz + período.
-func ChargeID(rootID, period string) string { return rootID + ":" + period }
-
-// Status devolve a situação da cobrança em today (BL-04).
-func (ch Charge) Status(today string) string {
-	switch {
-	case ch.PaidOn != "":
-		return ChargePaid
-	case ch.DueOn < today:
-		return ChargeOverdue
-	default:
-		return ChargeOpen
-	}
-}
-
-// DueCharges lista as cobranças que já deveriam existir até today: uma por
-// mês de vigência (ou uma por ciclo de 12 meses no anual), do mês do início
-// até o mês de today, sem passar do fim (BL-01, BL-02). O vencimento é o dia
-// billing_day do mês, nunca antes do início do contrato. O valor é o da
-// versão atual: cobranças já gravadas não são regeradas (BL-05).
-func (c Contract) DueCharges(rootID, today string, now time.Time) []Charge {
-	start, err1 := time.Parse(time.DateOnly, c.StartsOn)
-	end, err2 := time.Parse(time.DateOnly, c.EndsOn)
-	tday, err3 := time.Parse(time.DateOnly, today)
-	if err1 != nil || err2 != nil || err3 != nil {
-		return nil
-	}
-	step, amount := 1, c.MonthlyCents
-	if c.Annual() {
-		step, amount = 12, c.AnnualCents
-	}
-	var out []Charge
-	m := time.Date(start.Year(), start.Month(), 1, 0, 0, 0, 0, time.UTC)
-	last := time.Date(tday.Year(), tday.Month(), 1, 0, 0, 0, 0, time.UTC)
-	for i := 0; i < maxCharges && !m.After(last) && !m.After(end); i++ {
-		period := m.Format("2006-01")
-		due := time.Date(m.Year(), m.Month(), c.BillingDay, 0, 0, 0, 0, time.UTC)
-		// A primeira cobrança não vence antes do início do contrato: começou
-		// dia 15 com vencimento dia 10, vence no dia 15 (achado do QA).
-		if due.Before(start) {
-			due = start
-		}
-		out = append(out, Charge{
-			ID: ChargeID(rootID, period), SchoolID: c.SchoolID, ContractID: rootID, Period: period,
-			AmountCents: amount, DueOn: due.Format(time.DateOnly), CreatedAt: now,
-		})
-		m = m.AddDate(0, step, 0)
-	}
-	return out
-}
-
-// ValidPaid confere a marcação de pagamento (BL-03).
-func ValidPaid(paidOn, note string) error {
-	if _, err := time.Parse(time.DateOnly, paidOn); err != nil {
-		return lessonplan.Invalid("data do pagamento inválida",
-			lessonplan.FieldError{Field: "paid_on", Reason: "invalid"})
-	}
-	if utf8.RuneCountInString(note) > MaxPaidNote {
-		return lessonplan.Invalid("observação longa demais",
-			lessonplan.FieldError{Field: "note", Reason: "too_long"})
-	}
-	return nil
-}
-
-// Finance é a situação financeira da escola pelas cobranças (CT-06).
-func Finance(hasContract bool, charges []Charge, today string) string {
-	if !hasContract {
-		return FinanceNoContract
-	}
-	for _, ch := range charges {
-		if ch.Status(today) == ChargeOverdue {
-			return FinanceOverdue
-		}
-	}
-	return FinanceOK
 }
 
 // VersionConflict: outra pessoa salvou o contrato antes (409).

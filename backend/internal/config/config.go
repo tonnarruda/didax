@@ -53,6 +53,10 @@ type Config struct {
 	TrustedProxies string
 	// AppBaseURL é a URL pública do app, usada nos links de convite.
 	AppBaseURL string
+	// DidaxWhatsApp é o WhatsApp do Didax (só dígitos, com DDI) que o aviso
+	// de mensalidade em atraso mostra à direção (SPEC-026 AV-06). Vazio: o
+	// aviso sai sem link.
+	DidaxWhatsApp string
 
 	AIProvider      string
 	AnthropicAPIKey string
@@ -119,6 +123,7 @@ func Load() (Config, error) {
 		SeedDemo:                envBool("AUTH_SEED_DEMO", !IsProduction()),
 		TrustedProxies:          env("TRUSTED_PROXIES", ""),
 		AppBaseURL:              env("APP_BASE_URL", ""),
+		DidaxWhatsApp:           digitsOnly(env("DIDAX_WHATSAPP", "")),
 		AIProvider:              env("AI_PROVIDER", AIClaude),
 		AnthropicAPIKey:         firstNonEmpty(env("ANTHROPIC_API_KEY", ""), env("CLAUDE_API_KEY", "")),
 		AIModel:                 env("AI_MODEL", "claude-sonnet-5"),
@@ -286,6 +291,17 @@ func env(key, def string) string {
 		return v
 	}
 	return def
+}
+
+// digitsOnly tira de um telefone tudo que não é dígito ("+55 (11) 9…" → "5511…").
+func digitsOnly(v string) string {
+	var b strings.Builder
+	for _, r := range v {
+		if r >= '0' && r <= '9' {
+			b.WriteRune(r)
+		}
+	}
+	return b.String()
 }
 
 func firstNonEmpty(values ...string) string {

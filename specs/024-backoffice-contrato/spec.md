@@ -16,6 +16,7 @@
   papéis entre operadores e MFA (pendentes da SPEC-016); módulos novos (SPEC-022); mudança da unidade
   "crédito" (P-01); mudança no que a suspensão bloqueia (seção 6, D5).
 - **Status:** Aprovada para implementação em 15/12/2026 (PA-01..PA-03 respondidas). Branch `backoffice-contrato`.
+- **Substituído em parte pela [SPEC-026](../026-contrato-mensalidades/spec.md) (16/12/2026):** BL-01, BL-03, BL-04, BL-05 e CT-07 deixam de valer; "cobrança" vira "mensalidade" na interface.
 
 ## 1. Princípios
 

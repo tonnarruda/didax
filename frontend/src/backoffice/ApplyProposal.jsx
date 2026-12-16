@@ -11,7 +11,7 @@ export function applySummary(p, schoolName, startsOn) {
   const t = p.terms
   const franchise = t.teachers * t.credits_per_teacher
   const price = t.mode === 'valor_fechado' && t.fixed_period === 'ano' ? `${formatBRL(t.fixed_cents)} por ano` : `${formatBRL(p.totals.monthly_cents)} por mês`
-  return `${schoolName} passa a ter ${t.teachers} vagas de professor, ${t.credits_per_teacher} créditos de IA por professor (${franchise.toLocaleString('pt-BR')} por mês) e ${levelLabel(t.package)}${t.fluency ? ' com Letramento' : ''}. Cada professor ativo recebe ${t.credits_per_teacher} créditos sem a coordenação precisar liberar. Cobrança de ${price} a partir de ${dateLabel(startsOn)}.`
+  return `${schoolName} passa a ter ${t.teachers} vagas de professor, ${t.credits_per_teacher} créditos de IA por professor (${franchise.toLocaleString('pt-BR')} por mês) e ${levelLabel(t.package)}${t.fluency ? ' com Letramento' : ''}. Cada professor ativo recebe ${t.credits_per_teacher} créditos sem a coordenação precisar liberar. Valor de ${price} a partir de ${dateLabel(startsOn)}, já com todas as mensalidades da vigência.`
 }
 
 /**
@@ -69,7 +69,7 @@ export default function ApplyProposal({ proposal }) {
         <h2 id={`${uid}-title`} className="bo-section__title">
           Criar o contrato da escola
         </h2>
-        <p className="bo-section__sub">A proposta foi aceita. O contrato grava na escola as vagas, os créditos de IA e os módulos, e começa as cobranças.</p>
+        <p className="bo-section__sub">A proposta foi aceita. O contrato grava na escola as vagas, os créditos de IA e os módulos, e cria as mensalidades da vigência inteira.</p>
       </div>
       {error && (
         <p className="bo__alert" role="alert">

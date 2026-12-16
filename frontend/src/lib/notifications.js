@@ -9,6 +9,15 @@ export function notificationTarget(n) {
   return ''
 }
 
+/**
+ * Link para fora do app (ex.: WhatsApp do Didax no aviso de mensalidade em
+ * atraso, SPEC-026 AV-07): abre em nova aba, sem o prefixo do papel. Só
+ * https, para um link gravado nunca virar `javascript:`.
+ */
+export function isExternalLink(target) {
+  return typeof target === 'string' && /^https:\/\//i.test(target)
+}
+
 const pad = (v) => String(v).padStart(2, '0')
 
 /** "hoje, 14:30", "ontem, 09:05" ou "03/12, 16:00". */

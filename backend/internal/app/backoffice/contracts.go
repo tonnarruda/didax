@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"slices"
 	"strings"
+	"time"
 
 	"github.com/tonnarruda/didax/backend/internal/domain/contract"
 	"github.com/tonnarruda/didax/backend/internal/domain/credits"
@@ -41,10 +42,27 @@ type Divergence struct {
 	School   string
 }
 
-// ChargeView é a cobrança com a situação no dia.
+// ChargeView é a mensalidade com saldo e situação no dia (SPEC-026 MS-05).
 type ChargeView struct {
-	contract.Charge
-	Status string
+	contract.ChargeState
+	// PreviousPrice: mensalidade do contrato vigente com valor diferente do
+	// atual, porque tinha pagamento ou ajuste quando ele mudou (ED-02).
+	PreviousPrice bool
+}
+
+// EntryView é um pagamento ou ajuste do livro, com o estorno (TL-04).
+type EntryView struct {
+	contract.Entry
+	Reversed bool
+}
+
+// ContractSummary é o resumo do topo da aba (TL-02), sobre as mensalidades
+// não canceladas da escola.
+type ContractSummary struct {
+	ContractedCents int64
+	ReceivedCents   int64
+	ToReceiveCents  int64
+	OverdueCents    int64
 }
 
 // ContractView é a aba Contrato da escola.
@@ -53,7 +71,14 @@ type ContractView struct {
 	Current  *contract.Contract
 	Versions []contract.Contract
 	Charges  []ChargeView
-	Finance  string
+	// Entries: pagamentos e ajustes, do mais novo para o mais antigo.
+	Entries []EntryView
+	Summary ContractSummary
+	// LedgerVersion é o número do livro lido: pagamento, ajuste e estorno
+	// mandam de volta (409 se outra pessoa lançou antes).
+	LedgerVersion int
+	CanRenew      bool
+	Finance       string
 	// Expired e Expiring: vigência (CT-07).
 	Expired  bool
 	Expiring bool
@@ -113,6 +138,10 @@ func (s *Service) ApplyProposal(ctx context.Context, proposalID string, base int
 		_ = s.proposals.UpdateProposal(ctx, p, p.Version)
 		return nil, err
 	}
+	// Cronograma inteiro já na criação (SPEC-026 MS-01).
+	if err := s.contracts.EnsureCharges(ctx, c.Schedule(now)); err != nil {
+		return nil, err
+	}
 	detail := fmt.Sprintf("contrato da proposta %s: %d vagas, %d créditos por professor, %s por mês, de %s a %s",
 		proposal.NumberLabel(p.Number), c.Teachers, c.CreditsPerTeacher, brl(c.MonthlyCents), c.StartsOn, c.EndsOn)
 	if err := s.record(ctx, operator.ActionContractCreate, sc.ID, c.ID, detail); err != nil {
@@ -125,34 +154,99 @@ func (s *Service) ApplyProposal(ctx context.Context, proposalID string, base int
 }
 
 // UpdateContract grava uma versão nova do contrato vigente (CT-05). base é a
-// versão lida pelo operador: 409 se outra pessoa salvou antes.
-func (s *Service) UpdateContract(ctx context.Context, schoolID string, base int, e contract.Edit) (*ContractView, error) {
+// versão lida pelo operador: 409 se outra pessoa salvou antes. from (AAAA-MM,
+// vazio = mês seguinte) é o mês a partir do qual o valor novo vale nas
+// mensalidades sem pagamento nem ajuste (SPEC-026 ED-01..ED-04). Com
+// preview, devolve só o plano, sem gravar (ED-03).
+func (s *Service) UpdateContract(ctx context.Context, schoolID string, base int, e contract.Edit, from string, preview bool) (*ContractView, *contract.EditPlan, error) {
 	if err := s.contractStore(); err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	cur, err := s.contracts.CurrentContract(ctx, schoolID)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	if cur.Version != base {
-		return nil, contract.VersionConflict()
+		return nil, nil, contract.VersionConflict()
 	}
 	next, err := cur.Apply(e)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
-	next.CreatedBy, next.CreatedAt = s.operatorName(ctx), s.clock.Now()
+	if from, err = s.effectiveFrom(from); err != nil {
+		return nil, nil, err
+	}
+	book, err := s.loadBook(ctx, schoolID)
+	if err != nil {
+		return nil, nil, err
+	}
+	now := s.clock.Now()
+	plan := book.PlanEdit(next, from, s.today(), now)
+	if preview {
+		return nil, &plan, nil
+	}
+	if len(plan.Blocked) > 0 {
+		return nil, nil, contract.BlockedCharges(periodsOf(plan.Blocked))
+	}
+	next.CreatedBy, next.CreatedAt = s.operatorName(ctx), now
+	// O marco ocupa um número do livro antes de mexer nas mensalidades: um
+	// pagamento lido antes desta edição falha em vez de usar valores velhos.
+	if err := s.mark(ctx, book, schoolID, fmt.Sprintf("contrato v%d → v%d", cur.Version, next.Version)); err != nil {
+		return nil, nil, err
+	}
 	if err := s.contracts.ReplaceContract(ctx, &next); err != nil {
-		return nil, err
+		return nil, nil, err
 	}
-	if err := s.record(ctx, operator.ActionContractUpdate, schoolID, next.ID,
-		fmt.Sprintf("contrato v%d → v%d: %s", cur.Version, next.Version, contract.Diff(*cur, next))); err != nil {
-		return nil, err
+	changed := append(append(append([]contract.Charge{}, plan.Update...), plan.Cancel...), plan.Kept...)
+	if err := s.contracts.UpdateCharges(ctx, changed); err != nil {
+		return nil, nil, err
+	}
+	if err := s.contracts.EnsureCharges(ctx, plan.Added); err != nil {
+		return nil, nil, err
+	}
+	detail := fmt.Sprintf("contrato v%d → v%d: %s", cur.Version, next.Version, contract.Diff(*cur, next))
+	if len(plan.Update)+len(plan.Kept)+len(plan.Added)+len(plan.Cancel) > 0 {
+		detail += fmt.Sprintf(" (a partir de %s: %d mensalidades recalculadas, %d mantidas por ter pagamento ou ajuste, %d novas, %d canceladas)",
+			from, len(plan.Update), len(plan.Kept), len(plan.Added), len(plan.Cancel))
+	}
+	if err := s.record(ctx, operator.ActionContractUpdate, schoolID, next.ID, detail); err != nil {
+		return nil, nil, err
 	}
 	if err := s.applyContract(ctx, schoolID, next); err != nil {
-		return nil, err
+		return nil, nil, err
 	}
-	return s.SchoolContract(ctx, schoolID)
+	v, err := s.SchoolContract(ctx, schoolID)
+	return v, nil, err
+}
+
+// effectiveFrom confere o "vale a partir de" (ED-01): AAAA-MM, do mês
+// corrente em diante; vazio é o mês seguinte.
+func (s *Service) effectiveFrom(from string) (string, error) {
+	now := s.clock.Now().In(statementZone)
+	if from == "" {
+		return now.AddDate(0, 1, 1-now.Day()).Format("2006-01"), nil
+	}
+	if _, err := time.Parse("2006-01", from); err != nil || from < now.Format("2006-01") {
+		return "", lessonplan.Invalid("mês de início do valor novo inválido",
+			lessonplan.FieldError{Field: "effective_from", Reason: "invalid"})
+	}
+	return from, nil
+}
+
+func periodsOf(charges []contract.Charge) []string {
+	out := make([]string, 0, len(charges))
+	for _, ch := range charges {
+		out = append(out, ch.Period)
+	}
+	return out
+}
+
+// mark grava um marco no livro da escola (EntryMark).
+func (s *Service) mark(ctx context.Context, book contract.Book, schoolID, note string) error {
+	return s.contracts.AppendEntry(ctx, &contract.Entry{
+		ID: s.ids.NewID("led"), SchoolID: schoolID, Seq: book.Version + 1, Kind: contract.EntryMark, Note: note,
+		CreatedBy: s.operatorName(ctx), CreatedAt: s.clock.Now(),
+	})
 }
 
 // applyContract grava na escola os números do contrato (CT-03): limite de
@@ -216,8 +310,8 @@ func (s *Service) applyContract(ctx context.Context, schoolID string, c contract
 }
 
 // SchoolContract devolve a aba Contrato: versão vigente, versões anteriores,
-// cobranças (geradas na leitura, BL-01), situação financeira (CT-06), vigência
-// (CT-07) e divergências (CT-04).
+// mensalidades com saldo e o livro (SPEC-026), situação financeira (CT-06),
+// vigência e divergências (CT-04).
 func (s *Service) SchoolContract(ctx context.Context, schoolID string) (*ContractView, error) {
 	if err := s.contractStore(); err != nil {
 		return nil, err
@@ -239,33 +333,73 @@ func (s *Service) SchoolContract(ctx context.Context, schoolID string) (*Contrac
 	}
 	cur, err := s.contracts.CurrentContract(ctx, sc.ID)
 	if lessonplan.CodeOf(err) == lessonplan.CodeNotFound {
-		out.Charges = []ChargeView{}
-		return out, nil
+		return out, s.fillLedger(ctx, out, nil)
 	}
 	if err != nil {
 		return nil, err
 	}
 	out.Current = cur
-	charges, err := s.ensureCharges(ctx, *cur, today)
-	if err != nil {
+	// Rede de segurança (MS-07): contrato gravado pela regra antiga ganha as
+	// mensalidades que faltam; as que existem não mudam.
+	if err := s.contracts.EnsureCharges(ctx, cur.Schedule(s.clock.Now())); err != nil {
 		return nil, err
 	}
-	out.Charges = make([]ChargeView, 0, len(charges))
-	for _, ch := range charges {
-		out.Charges = append(out.Charges, ChargeView{Charge: ch, Status: ch.Status(today)})
-	}
-	out.Finance = contract.Finance(true, charges, today)
 	out.Expired, out.Expiring = cur.Expired(today), cur.Expiring(today)
+	out.CanRenew = cur.CanRenew(today)
 	out.Divergences = divergences(*sc, *cur, period)
-	return out, nil
+	return out, s.fillLedger(ctx, out, cur)
 }
 
-// ensureCharges gera as cobranças que faltam e devolve as da escola.
-func (s *Service) ensureCharges(ctx context.Context, c contract.Contract, today string) ([]contract.Charge, error) {
-	if err := s.contracts.EnsureCharges(ctx, c.DueCharges(c.ID, today, s.clock.Now())); err != nil {
-		return nil, err
+// fillLedger põe na aba as mensalidades de todos os contratos da escola (as
+// de um contrato encerrado ou renovado continuam devidas), o livro, o
+// resumo e a situação financeira.
+func (s *Service) fillLedger(ctx context.Context, out *ContractView, cur *contract.Contract) error {
+	book, err := s.loadBook(ctx, out.SchoolID)
+	if err != nil {
+		return err
 	}
-	return s.contracts.ListCharges(ctx, c.SchoolID)
+	out.LedgerVersion = book.Version
+	out.Finance = book.Finance(cur != nil)
+	out.Charges = make([]ChargeView, 0, len(book.States))
+	for _, st := range book.States {
+		v := ChargeView{ChargeState: st}
+		if cur != nil && st.ContractID == cur.ID && st.PriceKept && !st.Cancelled() && st.AmountCents != cur.ChargeAmount() {
+			v.PreviousPrice = true
+		}
+		out.Charges = append(out.Charges, v)
+		if st.Cancelled() {
+			continue
+		}
+		out.Summary.ContractedCents += st.AmountCents
+		out.Summary.ReceivedCents += st.PaidCents
+		switch st.Status {
+		case contract.ChargeOverdue:
+			out.Summary.OverdueCents += st.BalanceCents
+		case contract.ChargeDue:
+			out.Summary.ToReceiveCents += st.BalanceCents
+		}
+	}
+	out.Entries = []EntryView{}
+	for i := len(book.Entries) - 1; i >= 0; i-- {
+		e := book.Entries[i]
+		if e.Kind == contract.EntryPayment || e.Kind == contract.EntryAdjustment {
+			out.Entries = append(out.Entries, EntryView{Entry: e, Reversed: book.Reversed(e.ID)})
+		}
+	}
+	return nil
+}
+
+// loadBook lê as mensalidades e o livro da escola.
+func (s *Service) loadBook(ctx context.Context, schoolID string) (contract.Book, error) {
+	charges, err := s.contracts.ListCharges(ctx, schoolID)
+	if err != nil {
+		return contract.Book{}, err
+	}
+	entries, err := s.contracts.ListEntries(ctx, schoolID)
+	if err != nil {
+		return contract.Book{}, err
+	}
+	return contract.NewBook(charges, entries, s.today()), nil
 }
 
 func divergences(sc school.School, c contract.Contract, period string) []Divergence {
@@ -288,43 +422,268 @@ func divergences(sc school.School, c contract.Contract, period string) []Diverge
 	return out
 }
 
-// SetChargePaid marca a cobrança como paga (BL-03).
-func (s *Service) SetChargePaid(ctx context.Context, schoolID, chargeID, paidOn, note string) (*ContractView, error) {
+// PaymentRequest é o pagamento digitado, com o número do livro lido.
+type PaymentRequest struct {
+	contract.PaymentInput
+	LedgerVersion int
+}
+
+// AllocationView é uma linha da prévia do pagamento (PG-05).
+type AllocationView struct {
+	ChargeID     string
+	Period       string
+	Cents        int64
+	BalanceAfter int64
+}
+
+// PreviewPayment mostra como o valor se distribui, sem gravar (PG-05).
+func (s *Service) PreviewPayment(ctx context.Context, schoolID string, in contract.PaymentInput) ([]AllocationView, error) {
 	if err := s.contractStore(); err != nil {
 		return nil, err
 	}
-	note = strings.TrimSpace(note)
-	if err := contract.ValidPaid(paidOn, note); err != nil {
-		return nil, err
-	}
-	ch, err := s.contracts.SetChargePaid(ctx, schoolID, chargeID, paidOn, note, s.operatorName(ctx))
+	book, err := s.loadBook(ctx, schoolID)
 	if err != nil {
 		return nil, err
 	}
-	detail := fmt.Sprintf("cobrança %s (%s) paga em %s", ch.Period, brl(ch.AmountCents), paidOn)
-	if note != "" {
-		detail += ": " + note
+	alloc, err := book.Allocate(normalizePayment(in))
+	if err != nil {
+		return nil, err
 	}
-	if err := s.record(ctx, operator.ActionChargePaid, schoolID, chargeID, detail); err != nil {
+	out := make([]AllocationView, 0, len(alloc))
+	for _, a := range alloc {
+		st, _ := book.State(a.ChargeID)
+		out = append(out, AllocationView{ChargeID: a.ChargeID, Period: st.Period, Cents: a.Cents, BalanceAfter: st.BalanceCents - a.Cents})
+	}
+	return out, nil
+}
+
+func normalizePayment(in contract.PaymentInput) contract.PaymentInput {
+	in.PaidOn, in.Note = strings.TrimSpace(in.PaidOn), strings.TrimSpace(in.Note)
+	return in
+}
+
+// checkLedger confere o número do livro lido pelo operador (409 se outra
+// pessoa lançou antes).
+func checkLedger(book contract.Book, read int) error {
+	if book.Version != read {
+		return contract.VersionConflict()
+	}
+	return nil
+}
+
+// RegisterPayment grava um pagamento que quita uma ou várias mensalidades
+// (PG-01..PG-04, PG-07).
+func (s *Service) RegisterPayment(ctx context.Context, schoolID string, in PaymentRequest) (*ContractView, error) {
+	if err := s.contractStore(); err != nil {
+		return nil, err
+	}
+	if _, err := s.schools.FindSchool(ctx, schoolID); err != nil {
+		return nil, err
+	}
+	book, err := s.loadBook(ctx, schoolID)
+	if err != nil {
+		return nil, err
+	}
+	if err := checkLedger(book, in.LedgerVersion); err != nil {
+		return nil, err
+	}
+	p := normalizePayment(in.PaymentInput)
+	alloc, err := book.Allocate(p)
+	if err != nil {
+		return nil, err
+	}
+	e := contract.Entry{ID: s.ids.NewID("pay"), SchoolID: schoolID, Seq: book.Version + 1, Kind: contract.EntryPayment,
+		On: p.PaidOn, AmountCents: p.AmountCents, Note: p.Note, Allocations: alloc,
+		CreatedBy: s.operatorName(ctx), CreatedAt: s.clock.Now()}
+	if err := s.contracts.AppendEntry(ctx, &e); err != nil {
+		return nil, err
+	}
+	months := make([]string, 0, len(alloc))
+	for _, a := range alloc {
+		st, _ := book.State(a.ChargeID)
+		months = append(months, fmt.Sprintf("%s %s", st.Period, brl(a.Cents)))
+	}
+	detail := fmt.Sprintf("pagamento de %s em %s: %s", brl(p.AmountCents), p.PaidOn, strings.Join(months, ", "))
+	if p.Note != "" {
+		detail += " (" + p.Note + ")"
+	}
+	if err := s.record(ctx, operator.ActionPayment, schoolID, e.ID, detail); err != nil {
 		return nil, err
 	}
 	return s.SchoolContract(ctx, schoolID)
 }
 
-// ClearChargePaid desfaz o pagamento (BL-03).
-func (s *Service) ClearChargePaid(ctx context.Context, schoolID, chargeID string) (*ContractView, error) {
+// AddAdjustment grava um desconto ou isenção numa mensalidade (AJ-01, AJ-02, AJ-04).
+func (s *Service) AddAdjustment(ctx context.Context, schoolID, chargeID string, amount int64, reason string, ledgerVersion int) (*ContractView, error) {
 	if err := s.contractStore(); err != nil {
 		return nil, err
 	}
-	ch, err := s.contracts.SetChargePaid(ctx, schoolID, chargeID, "", "", "")
+	book, err := s.loadBook(ctx, schoolID)
 	if err != nil {
 		return nil, err
 	}
-	if err := s.record(ctx, operator.ActionChargeUnpaid, schoolID, chargeID,
-		fmt.Sprintf("pagamento da cobrança %s (%s) desfeito", ch.Period, brl(ch.AmountCents))); err != nil {
+	if err := checkLedger(book, ledgerVersion); err != nil {
+		return nil, err
+	}
+	reason = strings.TrimSpace(reason)
+	if err := book.CheckAdjustment(chargeID, amount, reason); err != nil {
+		return nil, err
+	}
+	e := contract.Entry{ID: s.ids.NewID("adj"), SchoolID: schoolID, Seq: book.Version + 1, Kind: contract.EntryAdjustment,
+		AmountCents: amount, Note: reason, ChargeID: chargeID, CreatedBy: s.operatorName(ctx), CreatedAt: s.clock.Now()}
+	if err := s.contracts.AppendEntry(ctx, &e); err != nil {
+		return nil, err
+	}
+	st, _ := book.State(chargeID)
+	if err := s.record(ctx, operator.ActionAdjustment, schoolID, e.ID,
+		fmt.Sprintf("ajuste de %s na mensalidade %s: %s", brl(amount), st.Period, reason)); err != nil {
 		return nil, err
 	}
 	return s.SchoolContract(ctx, schoolID)
+}
+
+// ReverseEntry estorna um pagamento (kind EntryPayment) ou um ajuste
+// (EntryAdjustment) inteiro (PG-06, AJ-03).
+func (s *Service) ReverseEntry(ctx context.Context, schoolID, kind, id string, ledgerVersion int) (*ContractView, error) {
+	if err := s.contractStore(); err != nil {
+		return nil, err
+	}
+	book, err := s.loadBook(ctx, schoolID)
+	if err != nil {
+		return nil, err
+	}
+	if err := checkLedger(book, ledgerVersion); err != nil {
+		return nil, err
+	}
+	target, err := book.CheckReversal(kind, id)
+	if err != nil {
+		return nil, err
+	}
+	e := contract.Entry{ID: s.ids.NewID("rev"), SchoolID: schoolID, Seq: book.Version + 1, Kind: contract.EntryReversal,
+		TargetID: id, CreatedBy: s.operatorName(ctx), CreatedAt: s.clock.Now()}
+	if err := s.contracts.AppendEntry(ctx, &e); err != nil {
+		return nil, err
+	}
+	action, what := operator.ActionPaymentReverse, "pagamento"
+	if kind == contract.EntryAdjustment {
+		action, what = operator.ActionAdjustReverse, "ajuste"
+	}
+	if err := s.record(ctx, action, schoolID, id, fmt.Sprintf("estorno do %s de %s", what, brl(target.AmountCents))); err != nil {
+		return nil, err
+	}
+	return s.SchoolContract(ctx, schoolID)
+}
+
+// EndContract encerra o contrato vigente antes do fim (EN-01..EN-05). base
+// é a versão lida.
+func (s *Service) EndContract(ctx context.Context, schoolID string, base int, in contract.EndInput) (*ContractView, error) {
+	if err := s.contractStore(); err != nil {
+		return nil, err
+	}
+	cur, err := s.contracts.CurrentContract(ctx, schoolID)
+	if err != nil {
+		return nil, err
+	}
+	if cur.Version != base {
+		return nil, contract.VersionConflict()
+	}
+	book, err := s.loadBook(ctx, schoolID)
+	if err != nil {
+		return nil, err
+	}
+	in.EndedOn, in.Reason = strings.TrimSpace(in.EndedOn), strings.TrimSpace(in.Reason)
+	cancel, err := book.PlanEnd(*cur, in)
+	if err != nil {
+		return nil, err
+	}
+	if err := s.mark(ctx, book, schoolID, "encerramento do contrato"); err != nil {
+		return nil, err
+	}
+	ended := *cur
+	ended.Status, ended.EndedOn, ended.EndReason = contract.StatusEnded, in.EndedOn, in.Reason
+	if err := s.contracts.SetContractStatus(ctx, &ended, contract.StatusCurrent); err != nil {
+		return nil, err
+	}
+	if err := s.contracts.UpdateCharges(ctx, cancel); err != nil {
+		return nil, err
+	}
+	if err := s.record(ctx, operator.ActionContractEnd, schoolID, cur.ID,
+		fmt.Sprintf("contrato encerrado em %s (%s): %d mensalidades canceladas", in.EndedOn, in.Reason, len(cancel))); err != nil {
+		return nil, err
+	}
+	return s.SchoolContract(ctx, schoolID)
+}
+
+// RenewContract cria o contrato que sucede o vigente, vencido ou vencendo
+// em até 30 dias (RV-01..RV-05). Os números da escola mudam já, pela regra
+// de CP-02 (SD-05).
+func (s *Service) RenewContract(ctx context.Context, schoolID string, base int, in contract.RenewInput) (*ContractView, error) {
+	if err := s.contractStore(); err != nil {
+		return nil, err
+	}
+	cur, err := s.contracts.CurrentContract(ctx, schoolID)
+	if err != nil {
+		return nil, err
+	}
+	if cur.Version != base {
+		return nil, contract.VersionConflict()
+	}
+	if !cur.CanRenew(s.today()) {
+		return nil, lessonplan.Conflict("só o contrato vencido ou que vence em até 30 dias pode ser renovado")
+	}
+	n, err := cur.Renew(in)
+	if err != nil {
+		return nil, err
+	}
+	now := s.clock.Now()
+	n.ID, n.CreatedBy, n.CreatedAt = s.ids.NewID("ctr"), s.operatorName(ctx), now
+	book, err := s.loadBook(ctx, schoolID)
+	if err != nil {
+		return nil, err
+	}
+	if err := s.mark(ctx, book, schoolID, "renovação do contrato"); err != nil {
+		return nil, err
+	}
+	old := *cur
+	old.Status = contract.StatusRenewed
+	if err := s.contracts.SetContractStatus(ctx, &old, contract.StatusCurrent); err != nil {
+		return nil, err
+	}
+	if err := s.contracts.InsertContract(ctx, &n); err != nil {
+		back := *cur
+		_ = s.contracts.SetContractStatus(ctx, &back, contract.StatusRenewed)
+		return nil, err
+	}
+	if err := s.contracts.EnsureCharges(ctx, n.Schedule(now)); err != nil {
+		return nil, err
+	}
+	if err := s.record(ctx, operator.ActionContractRenew, schoolID, n.ID,
+		fmt.Sprintf("contrato renovado: %d vagas, %s por mês, de %s a %s (anterior %s)",
+			n.Teachers, brl(n.MonthlyCents), n.StartsOn, n.EndsOn, cur.ID)); err != nil {
+		return nil, err
+	}
+	if err := s.applyContract(ctx, schoolID, n); err != nil {
+		return nil, err
+	}
+	return s.SchoolContract(ctx, schoolID)
+}
+
+// OverdueNotice diz se a direção da escola deve ver o aviso de atraso hoje
+// e desde quando há mensalidade vencida (AV-01, AV-04, AV-08). Não expõe
+// valores: só o ID e o vencimento da vencida mais antiga.
+func (s *Service) OverdueNotice(ctx context.Context, schoolID string) (chargeID, dueOn string, ok bool, err error) {
+	if s.contracts == nil {
+		return "", "", false, nil
+	}
+	book, err := s.loadBook(ctx, schoolID)
+	if err != nil {
+		return "", "", false, err
+	}
+	st, ok := book.NoticeDue()
+	if !ok {
+		return "", "", false, nil
+	}
+	return st.ID, st.DueOn, true, nil
 }
 
 // SchoolBilling resume o contrato de uma escola para a lista e o painel.
@@ -333,17 +692,21 @@ type SchoolBilling struct {
 	Expired  bool
 	Expiring bool
 	EndsOn   string
-	// MonthlyCents é o valor mensal do contrato; 0 sem contrato.
+	// MonthlyCents é o valor mensal do contrato vigente; 0 sem contrato.
 	MonthlyCents   int64
 	BRLPerUSDCents int64
-	// Cobranças do mês corrente e as vencidas em aberto.
-	DueThisMonth  int64
+	// DueThisMonth: devido nas mensalidades do mês (valor menos ajustes).
+	DueThisMonth int64
+	// PaidThisMonth: pagamentos com data no mês corrente.
 	PaidThisMonth int64
-	OverdueCents  int64
+	// OverdueCents: saldo das vencidas, de qualquer mês.
+	OverdueCents int64
+	// ForecastCents: saldo das mensalidades dos 3 meses seguintes (TL-07).
+	ForecastCents int64
 }
 
-// billingBySchool gera as cobranças de todos os contratos vigentes e resume
-// por escola. Escola sem contrato não aparece no mapa.
+// billingBySchool resume as mensalidades por escola: as com contrato
+// vigente e as que ainda devem algo de um contrato encerrado ou renovado.
 func (s *Service) billingBySchool(ctx context.Context) (map[string]SchoolBilling, error) {
 	out := map[string]SchoolBilling{}
 	if s.contracts == nil {
@@ -353,28 +716,84 @@ func (s *Service) billingBySchool(ctx context.Context) (map[string]SchoolBilling
 	if err != nil {
 		return nil, err
 	}
-	today := s.today()
-	month := today[:7]
+	now := s.clock.Now()
+	current := map[string]contract.Contract{}
 	for _, c := range list {
-		charges, err := s.ensureCharges(ctx, c, today)
-		if err != nil {
+		if err := s.contracts.EnsureCharges(ctx, c.Schedule(now)); err != nil { // MS-07
 			return nil, err
 		}
-		b := SchoolBilling{Finance: contract.Finance(true, charges, today), Expired: c.Expired(today),
-			Expiring: c.Expiring(today), EndsOn: c.EndsOn, MonthlyCents: c.MonthlyCents, BRLPerUSDCents: c.BRLPerUSDCents}
-		for _, ch := range charges {
-			st := ch.Status(today)
-			if ch.Period == month {
-				b.DueThisMonth += ch.AmountCents
-				if st == contract.ChargePaid {
-					b.PaidThisMonth += ch.AmountCents
-				}
+		current[c.SchoolID] = c
+	}
+	books, err := s.books(ctx)
+	if err != nil {
+		return nil, err
+	}
+	today := s.today()
+	month := today[:7]
+	local := now.In(statementZone)
+	horizon := local.AddDate(0, 3, 1-local.Day()).Format("2006-01")
+	for schoolID, book := range books {
+		c, has := current[schoolID]
+		b := SchoolBilling{Finance: book.Finance(has)}
+		if !has && b.Finance != contract.FinanceOverdue {
+			continue
+		}
+		if has {
+			b.Expired, b.Expiring, b.EndsOn = c.Expired(today), c.Expiring(today), c.EndsOn
+			b.MonthlyCents, b.BRLPerUSDCents = c.MonthlyCents, c.BRLPerUSDCents
+		}
+		for _, st := range book.States {
+			if st.Cancelled() {
+				continue
 			}
-			if st == contract.ChargeOverdue {
-				b.OverdueCents += ch.AmountCents
+			if st.Period == month {
+				b.DueThisMonth += st.AmountCents - st.AdjustedCents
+			}
+			if st.Status == contract.ChargeOverdue {
+				b.OverdueCents += st.BalanceCents
+			}
+			if st.Period > month && st.Period <= horizon {
+				b.ForecastCents += st.BalanceCents
 			}
 		}
-		out[c.SchoolID] = b
+		for _, e := range book.Entries {
+			if e.Kind == contract.EntryPayment && book.Active(e) && strings.HasPrefix(e.On, month) {
+				b.PaidThisMonth += e.AmountCents
+			}
+		}
+		out[schoolID] = b
+	}
+	for schoolID, c := range current { // contrato sem nenhuma mensalidade ainda
+		if _, ok := out[schoolID]; !ok {
+			out[schoolID] = SchoolBilling{Finance: contract.FinanceOK, Expired: c.Expired(today), Expiring: c.Expiring(today),
+				EndsOn: c.EndsOn, MonthlyCents: c.MonthlyCents, BRLPerUSDCents: c.BRLPerUSDCents}
+		}
+	}
+	return out, nil
+}
+
+// books lê as mensalidades e os livros de todas as escolas.
+func (s *Service) books(ctx context.Context) (map[string]contract.Book, error) {
+	charges, err := s.contracts.ListCharges(ctx, "")
+	if err != nil {
+		return nil, err
+	}
+	entries, err := s.contracts.ListEntries(ctx, "")
+	if err != nil {
+		return nil, err
+	}
+	bySchool := map[string][]contract.Charge{}
+	for _, ch := range charges {
+		bySchool[ch.SchoolID] = append(bySchool[ch.SchoolID], ch)
+	}
+	entriesBy := map[string][]contract.Entry{}
+	for _, e := range entries {
+		entriesBy[e.SchoolID] = append(entriesBy[e.SchoolID], e)
+	}
+	today := s.today()
+	out := make(map[string]contract.Book, len(bySchool))
+	for id, list := range bySchool {
+		out[id] = contract.NewBook(list, entriesBy[id], today)
 	}
 	return out, nil
 }
@@ -385,14 +804,16 @@ var FinanceValues = []string{contract.FinanceOK, contract.FinanceOverdue, contra
 // ValidFinance confere um filtro de situação financeira.
 func ValidFinance(v string) bool { return slices.Contains(FinanceValues, v) }
 
-// BillingCharge é uma cobrança na visão de todas as escolas (BL-06).
+// BillingCharge é uma mensalidade na visão de todas as escolas (TL-06).
 type BillingCharge struct {
 	ChargeView
-	SchoolName string
+	SchoolName    string
+	LedgerVersion int
 }
 
-// Billing lista as cobranças de todas as escolas com contrato, geradas na
-// leitura, da mais antiga para a mais nova, com os totais (BL-06).
+// Billing lista as mensalidades não canceladas de todas as escolas, por
+// vencimento, com os totais (TL-06). Cada linha leva o número do livro da
+// escola, para registrar o pagamento ali mesmo.
 func (s *Service) Billing(ctx context.Context) ([]BillingCharge, BillingTotals, error) {
 	var totals BillingTotals
 	if err := s.contractStore(); err != nil {
@@ -403,33 +824,37 @@ func (s *Service) Billing(ctx context.Context) ([]BillingCharge, BillingTotals, 
 		return nil, totals, err
 	}
 	for _, b := range billing {
-		totals.Contracts++
-		totals.DueMonthCents += b.DueThisMonth
-		totals.PaidMonthCents += b.PaidThisMonth
-		totals.OverdueCents += b.OverdueCents
+		totals.add(b)
 	}
-	charges, err := s.contracts.ListCharges(ctx, "")
+	books, err := s.books(ctx)
 	if err != nil {
 		return nil, totals, err
 	}
 	names := map[string]string{}
-	today := s.today()
-	out := make([]BillingCharge, 0, len(charges))
-	for _, ch := range charges {
-		name, ok := names[ch.SchoolID]
+	out := []BillingCharge{}
+	for schoolID, book := range books {
+		name, ok := names[schoolID]
 		if !ok {
-			if sc, err := s.schools.FindSchool(ctx, ch.SchoolID); err == nil {
+			if sc, err := s.schools.FindSchool(ctx, schoolID); err == nil {
 				name = sc.Name
 			}
-			names[ch.SchoolID] = name
+			names[schoolID] = name
 		}
-		out = append(out, BillingCharge{ChargeView: ChargeView{Charge: ch, Status: ch.Status(today)}, SchoolName: name})
+		for _, st := range book.States {
+			if st.Cancelled() {
+				continue
+			}
+			out = append(out, BillingCharge{ChargeView: ChargeView{ChargeState: st}, SchoolName: name, LedgerVersion: book.Version})
+		}
 	}
 	slices.SortStableFunc(out, func(a, b BillingCharge) int {
 		if a.DueOn != b.DueOn {
 			return strings.Compare(a.DueOn, b.DueOn)
 		}
-		return strings.Compare(a.SchoolName, b.SchoolName)
+		if a.SchoolName != b.SchoolName {
+			return strings.Compare(a.SchoolName, b.SchoolName)
+		}
+		return strings.Compare(a.ID, b.ID)
 	})
 	return out, totals, nil
 }

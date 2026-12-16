@@ -9,7 +9,7 @@ import { FLUENCY_ADDON, MODULE_PACKAGES, maskCNPJ, maskPhone } from './format.js
 export const MICRO_USD_PER_CREDIT = 20_000
 /** Custo máximo de IA aceitável sobre o valor mensal (prd/cobranca-ia.md). */
 export const AI_SHARE_LIMIT_PCT = 15
-export const DEFAULT_VALIDITY_DAYS = 15
+export const DEFAULT_VALIDITY_DAYS = 5 // SPEC-026 PR-01
 /** school_id enquanto o operador ainda não escolheu a escola cadastrada. */
 export const PICK_SCHOOL = '__pick__'
 

@@ -48,6 +48,10 @@ type Service struct {
 	// credits é opcional: com ele, coordenação e administração recebem o aviso
 	// de consumo da franquia de IA (SPEC-018 CR-09).
 	credits *appcredits.Service
+	// billing é opcional: com ele, direção e administração veem o aviso de
+	// mensalidade em atraso (SPEC-026 AV); whatsapp é o número do Didax.
+	billing  BillingNotice
+	whatsapp string
 	// store grava as notificações (F4-01). Sem ele, o sino sintetiza na hora,
 	// como antes.
 	store ports.NotificationStore
@@ -91,6 +95,19 @@ func (s *Service) WithCredits(c *appcredits.Service) *Service {
 	return s
 }
 
+// BillingNotice diz se a escola tem mensalidade vencida há 5 dias ou mais e
+// desde quando, sem valores (SPEC-026 AV-08). O backoffice implementa.
+type BillingNotice interface {
+	OverdueNotice(ctx context.Context, schoolID string) (chargeID, dueOn string, ok bool, err error)
+}
+
+// WithBilling liga o aviso de mensalidade em atraso. whatsapp: só dígitos,
+// com DDI; vazio, o aviso sai sem link (AV-06).
+func (s *Service) WithBilling(b BillingNotice, whatsapp string) *Service {
+	s.billing, s.whatsapp = b, whatsapp
+	return s
+}
+
 // WithPreferences liga as preferências de notificação do usuário.
 func (s *Service) WithPreferences(prefs *appsettings.Service) *Service {
 	s.prefs = prefs
@@ -119,8 +136,13 @@ func (s *Service) List(ctx context.Context, actor lessonplan.Actor) ([]Item, err
 	if err != nil {
 		return nil, err
 	}
+	// O aviso de atraso não é gravado: some quando a escola paga (AV-04).
+	billing, err := s.billingAlert(ctx, actor)
+	if err != nil {
+		return nil, err
+	}
 	if s.store == nil {
-		return s.withReads(ctx, actor, items)
+		return s.withReads(ctx, actor, append(append([]Item{}, billing...), items...))
 	}
 	now := s.clock.Now()
 	for _, it := range items {
@@ -148,7 +170,8 @@ func (s *Service) List(ctx context.Context, actor lessonplan.Actor) ([]Item, err
 	if err != nil {
 		return nil, err
 	}
-	out := make([]Item, 0, len(saved))
+	out := make([]Item, 0, len(saved)+len(billing))
+	out = append(out, billing...)
 	for _, n := range saved {
 		out = append(out, Item{ID: n.Key, Kind: n.Kind, Title: n.Title, Body: n.Body, Reason: n.Reason, Link: n.Link, CreatedAt: n.CreatedAt})
 	}
@@ -280,6 +303,37 @@ func (s *Service) synthesize(ctx context.Context, actor lessonplan.Actor) ([]Ite
 		items = append(items, item)
 	}
 	return items, nil
+}
+
+// billingAlert é o aviso de mensalidade em atraso para direção e
+// administração (SPEC-026 AV-01..AV-06). O ID leva a mensalidade vencida mais
+// antiga: lido, some até outra mensalidade passar a ser a mais antiga.
+func (s *Service) billingAlert(ctx context.Context, actor lessonplan.Actor) ([]Item, error) {
+	if s.billing == nil || !access.Allows(actor, access.SchoolBilling, access.View) {
+		return nil, nil
+	}
+	chargeID, dueOn, ok, err := s.billing.OverdueNotice(ctx, actor.TenantID)
+	if err != nil || !ok {
+		return nil, err
+	}
+	due, err := time.Parse(time.DateOnly, dueOn)
+	if err != nil {
+		return nil, nil
+	}
+	body := fmt.Sprintf("Há uma mensalidade vencida desde %s. Se já foi paga, desconsidere. ", due.Format("02/01"))
+	link := ""
+	if s.whatsapp != "" {
+		body += "Dúvidas: fale com o Didax pelo WhatsApp."
+		link = "https://wa.me/" + s.whatsapp
+	} else {
+		body += "Dúvidas: fale com o Didax."
+	}
+	return []Item{{
+		ID: "billing-overdue-" + chargeID, Kind: notification.KindBillingOverdue,
+		Title: "Mensalidade do Didax em atraso", Body: body,
+		Reason: "Você responde pela escola junto ao Didax.", Link: link,
+		CreatedAt: due.AddDate(0, 0, 5).Add(12 * time.Hour),
+	}}, nil
 }
 
 // creditsAlert sintetiza o aviso de consumo da franquia de IA para coordenação
