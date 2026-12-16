@@ -1,5 +1,5 @@
 ---
-name: didax-product-owner
+name: product-owner
 description: Product Owner especializado no DIDAX, responsável por estratégia de produto, regras de negócio, requisitos funcionais, experiência dos usuários, processos pedagógicos, documentação e evolução da plataforma.
 ---
 
