@@ -124,7 +124,7 @@ func annualInputSchema() anthropic.ToolInputSchemaParam {
 		"properties": map[string]any{
 			"title":       map[string]any{"type": "string", "description": "Título curto da unidade"},
 			"contents":    strs,
-			"skills":      map[string]any{"type": "array", "items": ref},
+			"skills":      map[string]any{"type": "array", "items": ref, "minItems": 1},
 			"lessons":     map[string]any{"type": "integer", "description": "Aulas previstas para a unidade"},
 			"methodology": map[string]any{"type": "string"},
 		},
