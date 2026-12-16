@@ -139,7 +139,7 @@ func (s *Service) Reserve(ctx context.Context, in ReserveInput) (Reservation, er
 	if err != nil {
 		return Reservation{}, err
 	}
-	monthly, mode := sch.Credits()
+	monthly, mode := sch.CreditsAt(credits.Period(s.clock.Now()))
 	now := s.clock.Now()
 	period, err := s.syncPeriod(ctx, in.TenantID, monthly)
 	if err != nil {
@@ -426,7 +426,7 @@ func (s *Service) Balance(ctx context.Context, tenantID string) (Balance, error)
 	if err != nil {
 		return Balance{}, err
 	}
-	monthly, mode := sch.Credits()
+	monthly, mode := sch.CreditsAt(credits.Period(s.clock.Now()))
 	p, err := s.syncPeriod(ctx, tenantID, monthly)
 	if err != nil {
 		return Balance{}, err
@@ -490,14 +490,101 @@ func (s *Service) teacherCaps(ctx context.Context, tenantID string, monthly int)
 		return caps, ids, err
 	}
 	if !caps.AllocationsSet {
-		if err := s.caps.InitTeacherAllocations(ctx, tenantID, caps.MigrateAllocations(monthly, ids)); err != nil {
+		initial := caps.MigrateAllocations(monthly, ids)
+		// Escola com liberação padrão do contrato (SPEC-024 CP-03) não vem da
+		// regra antiga: começa vazia e o padrão preenche cada professor.
+		if sch, err := s.schools.FindSchool(ctx, tenantID); err != nil {
+			return credits.TeacherCaps{}, nil, err
+		} else if sch.TeacherCredits > 0 {
+			initial = map[string]int{}
+		}
+		if err := s.caps.InitTeacherAllocations(ctx, tenantID, initial); err != nil {
 			return credits.TeacherCaps{}, nil, err
 		}
 		if caps, err = s.caps.TeacherCaps(ctx, tenantID); err != nil {
 			return caps, ids, err
 		}
 	}
-	return s.dropStale(ctx, tenantID, caps, ids, StaleAllocationsBy)
+	caps, ids, err = s.dropStale(ctx, tenantID, caps, ids, StaleAllocationsBy)
+	if err != nil {
+		return caps, ids, err
+	}
+	return s.autoAllocate(ctx, tenantID, caps, ids, monthly)
+}
+
+// DefaultAllocationBy é quem aparece como autor da liberação padrão do
+// contrato (SPEC-024 CP-03).
+const DefaultAllocationBy = "padrao_contrato"
+
+// autoAllocate dá a liberação padrão do contrato (school.TeacherCredits) a
+// cada professor ativo que a coordenação ainda não liberou (SPEC-024 CP-03,
+// CP-04): o padrão, ou o que sobra do saldo a liberar se for menos, sem
+// cálculo proporcional ao dia do mês. Nunca mexe em quem já tem liberação, e
+// a soma continua limitada ao saldo da escola (CR-18). Se outra gravação
+// passou na frente, fica para a próxima leitura.
+func (s *Service) autoAllocate(ctx context.Context, tenantID string, caps credits.TeacherCaps, ids []string, monthly int) (credits.TeacherCaps, []string, error) {
+	var pending []string
+	for _, id := range ids {
+		if _, ok := caps.Allocations[id]; !ok {
+			pending = append(pending, id)
+		}
+	}
+	if len(pending) == 0 || s.caps == nil {
+		return caps, ids, nil
+	}
+	sch, err := s.schools.FindSchool(ctx, tenantID)
+	if err != nil {
+		return caps, ids, err
+	}
+	if sch.TeacherCredits <= 0 {
+		return caps, ids, nil
+	}
+	pool, err := s.allocationPool(ctx, tenantID, monthly, ids)
+	if err != nil {
+		return caps, ids, err
+	}
+	free := max(pool-caps.Allocated(ids), 0)
+	sort.Strings(pending)
+	alloc := make(map[string]int, len(pending))
+	for _, id := range pending {
+		v := min(sch.TeacherCredits, free)
+		alloc[id] = v
+		free -= v
+	}
+	ok, err := s.caps.SetTeacherAllocations(ctx, tenantID, alloc, caps.AllocRev, DefaultAllocationBy, s.clock.Now())
+	if err != nil || !ok {
+		return caps, ids, err
+	}
+	allocations := make(map[string]int, len(caps.Allocations)+len(alloc))
+	for id, v := range caps.Allocations {
+		allocations[id] = v
+	}
+	for id, v := range alloc {
+		allocations[id] = v
+	}
+	caps.Allocations = allocations
+	caps.AllocRev++
+	return caps, ids, nil
+}
+
+// allocationPool é o saldo a liberar no mês (CR-18): franquia mais pacotes
+// válidos, menos o que professores já desativados gastaram no mês (esse
+// gasto saiu da franquia e não volta até o mês virar).
+func (s *Service) allocationPool(ctx context.Context, tenantID string, monthly int, activeIDs []string) (int, error) {
+	grants, err := s.store.ListCreditGrants(ctx, tenantID)
+	if err != nil {
+		return 0, err
+	}
+	now := s.clock.Now()
+	entries, err := s.store.ListCreditEntriesInPeriod(ctx, tenantID, credits.Period(now))
+	if err != nil {
+		return 0, err
+	}
+	inactive, err := s.inactiveSpent(ctx, tenantID, entries, activeIDs)
+	if err != nil {
+		return 0, err
+	}
+	return monthly + packagesAvailable(grants, now) - inactive, nil
 }
 
 // StaleAllocationsBy é quem aparece como autor da limpeza automática das
@@ -619,7 +706,7 @@ func (s *Service) TeacherStatus(ctx context.Context, tenantID, userID string) (T
 	if err != nil {
 		return TeacherStatus{}, err
 	}
-	monthly, mode := sch.Credits()
+	monthly, mode := sch.CreditsAt(credits.Period(s.clock.Now()))
 	tc, err := s.teacherCap(ctx, tenantID, userID, monthly, period)
 	if err != nil || tc == nil {
 		return TeacherStatus{Used: used}, err
@@ -673,7 +760,7 @@ func (s *Service) SetAllocations(ctx context.Context, tenantID, by string, alloc
 	if err != nil {
 		return err
 	}
-	monthly, _ := sch.Credits()
+	monthly, _ := sch.CreditsAt(credits.Period(s.clock.Now()))
 	caps, ids, err := s.teacherCaps(ctx, tenantID, monthly)
 	if err != nil {
 		return err
@@ -684,23 +771,11 @@ func (s *Service) SetAllocations(ctx context.Context, tenantID, by string, alloc
 				lessonplan.FieldError{Field: "user_id", Reason: "inactive"})
 		}
 	}
-	grants, err := s.store.ListCreditGrants(ctx, tenantID)
-	if err != nil {
-		return err
-	}
 	now := s.clock.Now()
-	period := credits.Period(now)
-	entries, err := s.store.ListCreditEntriesInPeriod(ctx, tenantID, period)
+	pool, err := s.allocationPool(ctx, tenantID, monthly, ids)
 	if err != nil {
 		return err
 	}
-	inactive, err := s.inactiveSpent(ctx, tenantID, entries, ids)
-	if err != nil {
-		return err
-	}
-	// O que professores já desativados gastaram no mês saiu da franquia: não
-	// volta para liberar até o mês virar.
-	pool := monthly + packagesAvailable(grants, now) - inactive
 	before := caps.Allocated(ids)
 	after := before
 	for id, v := range alloc {
@@ -789,7 +864,7 @@ func (s *Service) TransferTeacherCredits(ctx context.Context, tenantID, by, from
 	if err != nil {
 		return err
 	}
-	monthly, _ := sch.Credits()
+	monthly, _ := sch.CreditsAt(credits.Period(s.clock.Now()))
 	caps, ids, err := s.teacherCaps(ctx, tenantID, monthly)
 	if err != nil {
 		return err
@@ -936,6 +1011,9 @@ type MonthUsage struct {
 	InactiveSpent int
 	// PackagesAvailable é o saldo dos pacotes válidos, parte do Pool.
 	PackagesAvailable int
+	// DefaultCap é a liberação padrão do contrato por professor (SPEC-024
+	// CP-05): quem tem menos aparece marcado para a coordenação. 0 = sem padrão.
+	DefaultCap int
 }
 
 // WithDisplayNames faz o consumo por usuário mostrar o nome de exibição que
@@ -1073,6 +1151,9 @@ func (s *Service) usage(ctx context.Context, tenantID string, shownNames bool) (
 		return MonthUsage{}, err
 	}
 	out.PackagesAvailable = packagesAvailable(b.Grants, s.clock.Now())
+	if sch, err := s.schools.FindSchool(ctx, tenantID); err == nil {
+		out.DefaultCap = sch.TeacherCredits
+	}
 	out.Pool, out.Allocated, out.ActiveTeachers = b.Allowance+out.PackagesAvailable, caps.Allocated(ids), len(ids)
 	if out.InactiveSpent, err = s.inactiveSpent(ctx, tenantID, entries, ids); err != nil {
 		return MonthUsage{}, err

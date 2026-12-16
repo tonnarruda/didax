@@ -553,6 +553,7 @@ func runWithContext(rootCtx context.Context) error {
 			Notifications:   notificationStore,
 			FairUse:         fairUseSettings(repo),
 			Proposals:       proposalStore(repo),
+			Contracts:       contractStore(repo),
 			Letramento:      letramentoSvc,
 			LiteracyResults: literacyResults(repo),
 			Credits:         creditsSvc, Topups: anthropicTopups(repo),
@@ -1036,6 +1037,12 @@ func runBlobPurgeJob(ctx context.Context, audio, scans purgeableStore, correctio
 func proposalStore(repo ports.Repository) ports.ProposalStore {
 	p, _ := repo.(ports.ProposalStore)
 	return p
+}
+
+// contractStore: contratos e cobranças das escolas (SPEC-024).
+func contractStore(repo ports.Repository) ports.ContractStore {
+	c, _ := repo.(ports.ContractStore)
+	return c
 }
 
 func fairUseSettings(repo ports.Repository) ports.FairUseSettings {

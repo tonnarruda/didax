@@ -251,6 +251,8 @@ type creditsResponse struct {
 	InactiveSpent     int `json:"inactive_spent"`
 	ActiveTeachers    int `json:"active_teachers"`
 	PackagesAvailable int `json:"packages_available"`
+	// DefaultCap: liberação padrão do contrato por professor (SPEC-024 CP-05).
+	DefaultCap int `json:"default_cap"`
 }
 
 // getAICredits é o saldo de créditos da escola (CR-11). Coordenação e
@@ -331,6 +333,7 @@ func (s *Server) getAICredits(w http.ResponseWriter, r *http.Request) {
 		})
 	}
 	out.Pool, out.Allocated, out.ActiveTeachers, out.PackagesAvailable = u.Pool, u.Allocated, u.ActiveTeachers, u.PackagesAvailable
+	out.DefaultCap = u.DefaultCap
 	out.InactiveSpent = u.InactiveSpent
 	out.Staff = make([]creditStaffResponse, 0, len(u.Staff))
 	for _, x := range u.Staff {

@@ -95,6 +95,12 @@ const (
 	ActionProposalUpdate = "proposta.editar"
 	ActionProposalStatus = "proposta.situacao"
 	ActionProposalDelete = "proposta.excluir"
+	// Contrato e billing (SPEC-024).
+	ActionContractCreate = "contrato.criar"
+	ActionContractUpdate = "contrato.editar"
+	ActionContractApply  = "contrato.aplicar"
+	ActionChargePaid     = "cobranca.paga"
+	ActionChargeUnpaid   = "cobranca.desfazer"
 	// Letramento por professor.
 	ActionFluencyLimit    = "letramento.limite"
 	ActionFluencyTeachers = "letramento.professores"

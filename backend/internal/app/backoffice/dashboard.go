@@ -22,16 +22,21 @@ const (
 // SchoolHealth é a linha de uma escola no painel.
 type SchoolHealth struct {
 	SchoolStats
-	ActivationRate float64 // ativos / (ativos + aguardando senha); desativados ficam de fora
-	Active7d       int     // usuários com acesso nos últimos 7 dias
-	LastAccess     *time.Time
-	AI7d           int
-	AI30d          int
-	AIByFeature    []AIFeatureUsage // últimos 30 dias
-	Cost30d        int64            // custo estimado de IA em 30 dias, em 1e-6 US$
-	Tokens30d      usage.Tokens     // tokens consumidos em 30 dias
-	Unpriced30d    int              // chamadas de modelo sem preço (custo não somado)
-	Users30d       []UserAIUsage    // quem usou IA em 30 dias, mais caro primeiro
+	// CostMonth é o custo de IA do mês corrente (1e-6 US$) e MarginMonthCents
+	// a receita mensal do contrato menos esse custo em reais (SPEC-024
+	// EX-03); nil sem contrato.
+	CostMonth        int64
+	MarginMonthCents *int64
+	ActivationRate   float64 // ativos / (ativos + aguardando senha); desativados ficam de fora
+	Active7d         int     // usuários com acesso nos últimos 7 dias
+	LastAccess       *time.Time
+	AI7d             int
+	AI30d            int
+	AIByFeature      []AIFeatureUsage // últimos 30 dias
+	Cost30d          int64            // custo estimado de IA em 30 dias, em 1e-6 US$
+	Tokens30d        usage.Tokens     // tokens consumidos em 30 dias
+	Unpriced30d      int              // chamadas de modelo sem preço (custo não somado)
+	Users30d         []UserAIUsage    // quem usou IA em 30 dias, mais caro primeiro
 }
 
 // UserAIUsage é o consumo de IA de um usuário de uma escola nos últimos 30 dias.
@@ -177,6 +182,10 @@ type Dashboard struct {
 	PerSchool     []SchoolHealth
 	Expiring      []ExpiringInvite
 	LowActivation []SchoolHealth
+	// Attention: escolas que pedem ação (SPEC-024 PO-01); Billing: totais
+	// das cobranças (BL-06).
+	Attention []AttentionItem
+	Billing   BillingTotals
 }
 
 func rate(active, pending int) float64 {
@@ -207,6 +216,7 @@ func (s *Service) Dashboard(ctx context.Context) (*Dashboard, error) {
 	userFeatures := map[string]map[string]featureTally{} // escola -> usuário -> funcionalidade
 	allFeatures := featureTally{}
 	schoolFeatures := map[string]featureTally{}
+	costMonth := map[string]int64{}
 	if s.usage != nil {
 		from7 := usage.DaysBack(now, ActiveWindowDays-1)
 		fromPrev7 := usage.DaysBack(now, 2*ActiveWindowDays-1)
@@ -224,6 +234,7 @@ func (s *Service) Dashboard(ctx context.Context) (*Dashboard, error) {
 		for _, u := range days {
 			if u.Day >= d.MonthStart {
 				d.CostMonth += u.CostMicroUSD
+				costMonth[u.TenantID] += u.CostMicroUSD
 				d.AIMonth += u.Count
 			}
 			if u.Day < from30 {
@@ -342,6 +353,9 @@ func (s *Service) Dashboard(ctx context.Context) (*Dashboard, error) {
 				SchoolID: u.TenantID, SchoolName: names[u.TenantID], ExpiresAt: inv.ExpiresAt,
 			})
 		}
+	}
+	if err := s.attention(ctx, d, costMonth); err != nil {
+		return nil, err
 	}
 	return d, nil
 }

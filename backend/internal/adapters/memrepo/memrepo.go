@@ -8,6 +8,7 @@ package memrepo
 import (
 	"context"
 	"github.com/tonnarruda/didax/backend/internal/domain/audit"
+	"github.com/tonnarruda/didax/backend/internal/domain/contract"
 	"github.com/tonnarruda/didax/backend/internal/domain/gradebook"
 	"github.com/tonnarruda/didax/backend/internal/domain/guardian"
 	"github.com/tonnarruda/didax/backend/internal/domain/notification"
@@ -89,9 +90,12 @@ type Repo struct {
 	// fairUseMicroUSD é o limite do alerta de uso justo (SPEC-022 UJ-02).
 	fairUseMicroUSD int64
 	// Propostas comerciais do backoffice (preenchidas sob demanda).
-	proposals     map[string]proposal.Proposal
-	proposalSeq   int
-	priceTable    *proposal.PriceTable
+	proposals   map[string]proposal.Proposal
+	proposalSeq int
+	priceTable  *proposal.PriceTable
+	// Contratos e cobranças (SPEC-024), preenchidos sob demanda.
+	contracts     []contract.Contract
+	charges       map[string]contract.Charge
 	creditPeriods map[string]*credits.PeriodState // chave: tenantID + "|" + período
 	creditGrants  map[string]credits.Grant
 	creditEntries map[string]credits.Entry

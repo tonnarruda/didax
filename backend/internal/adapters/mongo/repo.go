@@ -353,6 +353,9 @@ func (r *Repo) EnsureIndexes(ctx context.Context) error {
 	if err := r.ensureCreditIndexes(ctx); err != nil {
 		return err
 	}
+	if err := r.ensureContractIndexes(ctx); err != nil {
+		return err
+	}
 	if err := r.ensureIdempotencyIndexes(ctx); err != nil {
 		return err
 	}

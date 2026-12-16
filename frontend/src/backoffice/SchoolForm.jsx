@@ -19,7 +19,7 @@ import {
  * Criar mostra tudo num formulário só (com ID). Editar mostra uma parte por
  * aba (`only`): 'plan' é o contrato (módulos e limite de professores),
  * 'profile' é o cadastro (identificação, endereço e responsável). O plano é
- * fechado (SPEC-022): o que cada um inclui fica na página Módulos. plan traz
+ * fechado (SPEC-022). plan traz
  * o plano atual (null = fora dos planos), o limite de professores e a
  * ocupação, para a dica do campo.
  */
@@ -34,7 +34,8 @@ export default function SchoolForm({ initial, mode, onSubmit, onCancel, plan = n
   const [busy, setBusy] = useState(false)
   // Plano (SPEC-022 MD-05): escola nova nasce no Core. Escola fora dos
   // planos mostra a combinação atual até o operador escolher um plano.
-  const [pkg, setPkg] = useState(creating ? 'core' : (plan?.package ?? ''))
+  // Escola nova a partir de uma proposta (SPEC-024 ON-01) já vem com o nível dela.
+  const [pkg, setPkg] = useState(plan?.package ?? (creating ? 'core' : ''))
   // Letramento: vendido à parte, soma-se a qualquer nível.
   const [fluency, setFluency] = useState(Boolean(plan?.fluency))
   const [limit, setLimit] = useState(String(plan?.teacherLimit ?? 0))
@@ -117,7 +118,7 @@ export default function SchoolForm({ initial, mode, onSubmit, onCancel, plan = n
               </option>
             ))}
           </select>,
-          { hint: 'O Gestão inclui tudo do Core. O que cada um traz está em Módulos, no menu.' },
+          { hint: 'O Gestão inclui tudo do Core.' },
         )}
         <div className="field bo__wide">
           <label className="bo__check">

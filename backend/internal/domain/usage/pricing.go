@@ -67,3 +67,19 @@ func CostMicroUSD(model string, t Tokens) (cost int64, ok bool) {
 		float64(t.CacheRead)*p.cacheRead + float64(t.CacheWrite)*p.cacheWrite
 	return int64(math.Round(c)), true
 }
+
+// CacheSavingMicroUSD é quanto o cache de prompt poupou na chamada: o que a
+// leitura em cache custaria como entrada comum, menos o que custou, menos o
+// sobrepreço pago para gravar no cache. Negativo quando gravar custou mais
+// do que as leituras pouparam. ok é false quando o modelo não tem preço.
+func CacheSavingMicroUSD(model string, t Tokens) (saving int64, ok bool) {
+	p, ok := prices[model]
+	if !ok {
+		return 0, false
+	}
+	if model == "claude-haiku-5-5" && t.Input+t.CacheRead+t.CacheWrite > haiku55LongPrompt {
+		p = haiku55Long
+	}
+	s := float64(t.CacheRead)*(p.input-p.cacheRead) - float64(t.CacheWrite)*(p.cacheWrite-p.input)
+	return int64(math.Round(s)), true
+}

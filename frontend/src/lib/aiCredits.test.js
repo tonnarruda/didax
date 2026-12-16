@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 
-import { creditsStatus, featureName, monthName, usagePercent, usageTone } from './aiCredits.js'
+import { belowDefault, creditsStatus, featureName, monthName, usagePercent, usageTone } from './aiCredits.js'
 
 test('créditos da escola: barra e faixas', () => {
   assert.equal(usagePercent(80, 100), 80)
@@ -222,4 +222,12 @@ test('costExamples: custos vêm do servidor', () => {
   assert.equal(costExamples({ plano_gerar: 8, prova: 3, chat: 5 }), 'gerar um plano de aula usa 8, uma avaliação 3, uma mensagem ao Tuco 5')
   assert.equal(costExamples({ plano_gerar: 9 }), 'gerar um plano de aula usa 9')
   assert.equal(costExamples(null), '')
+})
+
+test('abaixo do padrão do contrato (SPEC-024 CP-05)', () => {
+  assert.equal(belowDefault({ active: true, cap_source: 'liberado', cap: 50 }, 200), true)
+  assert.equal(belowDefault({ active: true, cap_source: 'liberado', cap: 200 }, 200), false)
+  assert.equal(belowDefault({ active: true, cap_source: 'liberado', cap: 50 }, 0), false)
+  assert.equal(belowDefault({ active: true, cap_source: 'aguardando', cap: 0 }, 200), false)
+  assert.equal(belowDefault({ active: false, cap_source: 'liberado', cap: 0 }, 200), false)
 })

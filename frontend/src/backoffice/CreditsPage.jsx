@@ -3,15 +3,16 @@ import { useCallback, useEffect, useId, useState } from 'react'
 import { IconHistory, IconPlus } from '../components/icons/Icons.jsx'
 import { Modal } from '../components/ui.jsx'
 import { QualityTab } from './AIQualityPage.jsx'
+import AISpendTab from './AISpendTab.jsx'
 import { addBalanceCheck, addTopup, getConsumption, getCredits } from './api.js'
 import CalibrationTab from './CalibrationTab.jsx'
-import ConsumptionTab from './ConsumptionTab.jsx'
 import FairUseTab from './FairUseTab.jsx'
 import { formatCredits, formatDateTime, formatUSD, parseUSD, runwayDays } from './format.js'
 import { PageHead, PageTabs, TabBody, useTabParam } from './Page.jsx'
 
 const TABS = [
-  { id: 'consumo', label: 'Consumo' },
+  // Gastos em reais: funcionalidade, escola, pessoa, modelo, falhas.
+  { id: 'consumo', label: 'Gastos' },
   // Uso justo (SPEC-022 UJ-02): custo real por pessoa e alerta de limite.
   { id: 'uso-justo', label: 'Uso justo' },
   { id: 'qualidade', label: 'Qualidade' },
@@ -28,10 +29,10 @@ export default function AIPage() {
   const [tab, setTab] = useTabParam(TABS)
   return (
     <section className="bo-page">
-      <PageHead title="IA" sub="Quanto as escolas gastam, quem passou do uso justo, a qualidade do que a IA gera e o saldo na Anthropic." />
+      <PageHead title="IA" sub="Quanto a IA custa em reais e onde, quem passou do uso justo, a qualidade do que ela gera e o saldo na Anthropic." />
       <PageTabs tabs={TABS} active={tab} onChange={setTab} idPrefix="ia" label="Seções de IA" />
       <TabBody idPrefix="ia" id={tab}>
-        {tab === 'consumo' && <ConsumptionTab />}
+        {tab === 'consumo' && <AISpendTab />}
         {tab === 'uso-justo' && <FairUseTab />}
         {tab === 'qualidade' && <QualityTab />}
         {tab === 'calibracao' && <CalibrationTab />}

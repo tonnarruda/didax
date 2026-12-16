@@ -105,6 +105,9 @@ type proposalDoc struct {
 	UpdatedAt time.Time `bson:"updated_at"`
 	SentAt    time.Time `bson:"sent_at,omitempty"`
 	DecidedAt time.Time `bson:"decided_at,omitempty"`
+	// ContractID: contrato criado pela proposta (SPEC-024 CT-02).
+	ContractID string `bson:"contract_id,omitempty"`
+	Direct     bool   `bson:"direct,omitempty"`
 
 	SchoolID     string `bson:"school_id,omitempty"`
 	Name         string `bson:"name"`
@@ -137,7 +140,7 @@ func toProposalDoc(p *proposal.Proposal) proposalDoc {
 	c, t := p.Customer, p.Terms
 	return proposalDoc{
 		ID: p.ID, Number: p.Number, Status: p.Status, Version: p.Version, CreatedBy: p.CreatedBy,
-		CreatedAt: p.CreatedAt, UpdatedAt: p.UpdatedAt, SentAt: p.SentAt, DecidedAt: p.DecidedAt,
+		CreatedAt: p.CreatedAt, UpdatedAt: p.UpdatedAt, SentAt: p.SentAt, DecidedAt: p.DecidedAt, ContractID: p.ContractID, Direct: p.Direct,
 		SchoolID: c.SchoolID, Name: c.Name, LegalName: c.LegalName, CNPJ: c.CNPJ, City: c.City, UF: c.UF,
 		ContactName: c.ContactName, ContactEmail: c.ContactEmail, ContactPhone: c.ContactPhone,
 		Mode: t.Mode, Package: t.Package, Fluency: t.Fluency, LetramentoTeachers: t.LetramentoTeachers, Teachers: t.Teachers,
@@ -150,7 +153,7 @@ func toProposalDoc(p *proposal.Proposal) proposalDoc {
 func (d proposalDoc) toDomain() proposal.Proposal {
 	return proposal.Proposal{
 		ID: d.ID, Number: d.Number, Status: d.Status, Version: d.Version, CreatedBy: d.CreatedBy,
-		CreatedAt: d.CreatedAt, UpdatedAt: d.UpdatedAt, SentAt: d.SentAt, DecidedAt: d.DecidedAt,
+		CreatedAt: d.CreatedAt, UpdatedAt: d.UpdatedAt, SentAt: d.SentAt, DecidedAt: d.DecidedAt, ContractID: d.ContractID, Direct: d.Direct,
 		Customer: proposal.Customer{
 			SchoolID: d.SchoolID, Name: d.Name, LegalName: d.LegalName, CNPJ: d.CNPJ, City: d.City, UF: d.UF,
 			ContactName: d.ContactName, ContactEmail: d.ContactEmail, ContactPhone: d.ContactPhone,

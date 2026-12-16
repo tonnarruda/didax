@@ -13,7 +13,8 @@ import (
 	"github.com/tonnarruda/didax/backend/internal/domain/usage"
 )
 
-// CR-13: o PDF do extrato traz o mesmo conteúdo da prévia: usos agrupados por
+// CR-13 / SPEC-024 EX-01: o PDF do extrato traz o mesmo conteúdo da prévia:
+// movimentações agrupadas por dia com o total do dia, usos agrupados por
 // pessoa, funcionalidade e dia, devolução descontada, liberação com o rótulo
 // da escola e sem a observação do operador, nada em dinheiro.
 func TestStatementPDF(t *testing.T) {
@@ -39,12 +40,19 @@ func TestStatementPDF(t *testing.T) {
 	for _, want := range []string{
 		"Extrato de créditos de IA · dezembro de 2026", "Mês fechado", "Colégio X", "CNPJ 11.222.333/0001-81",
 		"Fortaleza/CE", "1.000", "Ana Souza", "Professor", "63%", "Gerar prova",
-		"Gerar prova · Ana Souza · 2 usos", "−10", "Gerar prova · Bia · 1 uso", "03/12",
-		"Pacote de créditos contratado", "+500",
+		"Pacote de créditos contratado", "+500", "ter., 01/12", "qui., 03/12",
 	} {
 		if !strings.Contains(text, want) {
 			t.Errorf("PDF sem %q:\n%s", want, text)
 		}
+	}
+	// Dia 3 (a Bia às 23h de Brasília cai no dia 3): cabeçalho com 3 usos e
+	// −16, depois Ana e Bia em ordem alfabética, uma linha cada.
+	day3 := strings.Join([]string{"qui., 03/12", "", "3", "−16",
+		"Gerar prova", "Ana Souza", "2", "−10",
+		"Gerar prova", "Bia", "1", "−6"}, "\n")
+	if !strings.Contains(text, day3) {
+		t.Errorf("dia 3 fora do formato:\n%s", text)
 	}
 	for _, never := range []string{"interno", "US$", "usd"} {
 		if strings.Contains(text, never) {

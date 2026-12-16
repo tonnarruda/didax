@@ -51,8 +51,9 @@ const (
 	MaxText         = 200
 	DefaultMonths   = 12
 	DefaultValidity = 15 // dias até a validade de uma proposta nova
-	// DefaultCreditsPerTeacher é a franquia sugerida (prd/cobranca-ia.md).
-	DefaultCreditsPerTeacher = 100
+	// DefaultCreditsPerTeacher é a franquia sugerida por professor por mês
+	// (SPEC-024 PA-01: 200, a medir no piloto).
+	DefaultCreditsPerTeacher = 200
 	// DefaultBRLPerUSDCents é o câmbio de referência: R$ 6,00.
 	DefaultBRLPerUSDCents = 600
 	// AIShareLimitPct: o custo máximo de IA não deve passar de 15% do valor
@@ -189,6 +190,13 @@ type Proposal struct {
 	UpdatedAt time.Time
 	SentAt    time.Time
 	DecidedAt time.Time
+	// ContractID é o contrato criado ao aplicar a proposta aceita a uma
+	// escola (SPEC-024 CT-02); vazio enquanto não aplicada.
+	ContractID string
+	// Direct: proposta gerada pelo atalho "Cadastrar contrato" da escola,
+	// para cliente que fechou fora do sistema. Nasce aceita, sem PDF
+	// enviado; existe para o contrato não perder a origem (D1).
+	Direct bool
 }
 
 // Totals é a conta da proposta.

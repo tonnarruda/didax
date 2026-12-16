@@ -21,6 +21,7 @@ func (s *Server) registerBackofficeCredits(mux *http.ServeMux) {
 	mux.HandleFunc("GET /v1/backoffice/credits", s.operatorOnly(s.boCreditsOverview))
 	mux.HandleFunc("GET /v1/backoffice/credits/calibration", s.operatorOnly(s.boCreditsCalibration))
 	mux.HandleFunc("GET /v1/backoffice/credits/consumption", s.operatorOnly(s.boCreditsConsumption))
+	mux.HandleFunc("GET /v1/backoffice/ai/spend", s.operatorOnly(s.boAISpend))
 	mux.HandleFunc("GET /v1/backoffice/credits/weights", s.operatorOnly(s.boCreditWeights))
 	mux.HandleFunc("POST /v1/backoffice/credits/weights", s.operatorOnly(s.boSaveCreditWeights))
 	mux.HandleFunc("POST /v1/backoffice/credits/topups", s.operatorOnly(s.boAddTopup))
@@ -114,9 +115,17 @@ func (s *Server) boSchoolCredits(w http.ResponseWriter, r *http.Request) {
 			Note: e.Note, OperatorID: e.OperatorID,
 		})
 	}
+	// Margem da IA no mês (SPEC-024 EX-03): null sem contrato vigente.
+	var margin any
+	if m := sc.Margin; m != nil {
+		margin = map[string]any{
+			"revenue_cents": m.RevenueCents, "cost_micro_usd": m.CostMicroUSD, "cost_cents": m.CostCents,
+			"margin_cents": m.MarginCents, "brl_per_usd_cents": m.BRLPerUSDCents,
+		}
+	}
 	writeJSON(w, http.StatusOK, map[string]any{
 		"balance": toBOBalance(sc.Usage.Balance), "by_user": byUser, "by_feature": byFeature,
-		"grants": grants, "entries": entries, "packages": credits.Packages,
+		"grants": grants, "entries": entries, "packages": credits.Packages, "margin": margin,
 	})
 }
 

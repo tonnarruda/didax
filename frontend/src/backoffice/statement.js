@@ -54,7 +54,7 @@ export function statementLines(entries = []) {
       const key = `uso|${day}|${e.user_id ?? ''}|${e.feature ?? ''}`
       let line = byKey.get(key)
       if (!line) {
-        line = { key, day, kind: 'uso', who: e.user_name || 'Pessoa removida', what: aiFeatureLabel(e.feature), uses: 0, credits: 0 }
+        line = { key, day, kind: 'uso', userId: e.user_id ?? '', who: e.user_name || 'Pessoa removida', what: aiFeatureLabel(e.feature), uses: 0, credits: 0 }
         byKey.set(key, line)
         out.push(line)
       }
@@ -73,6 +73,51 @@ export function statementLines(entries = []) {
   }
   // Uso todo devolvido (falha da IA) não é consumo: some do extrato.
   return out.filter((l) => !(l.kind === 'uso' && l.credits === 0))
+}
+
+const WEEKDAYS = ['dom.', 'seg.', 'ter.', 'qua.', 'qui.', 'sex.', 'sáb.']
+
+/** "2026-12-03" → "qui., 03/12" (dia da semana do próprio dia, sem fuso). */
+export function dayWithWeekday(key = '') {
+  const [y, m, d] = key.split('-').map(Number)
+  if (!y || !m || !d) return key
+  return `${WEEKDAYS[new Date(Date.UTC(y, m - 1, d)).getUTCDay()]}, ${dayLabel(key)}`
+}
+
+/**
+ * Linhas de uma pessoa (filtro do extrato, SPEC-024 EX-01): só os usos dela.
+ * Liberação e ajuste de pacote são da escola e saem do filtro. Sem pessoa, tudo.
+ */
+export function linesOf(lines = [], userId = '') {
+  if (!userId) return lines
+  return lines.filter((l) => l.kind === 'uso' && l.userId === userId)
+}
+
+/**
+ * linesByDay agrupa as linhas por dia, na ordem em que chegam, com o total do
+ * dia: usos e créditos (negativo sai do saldo, positivo entra).
+ */
+export function linesByDay(lines = []) {
+  const out = []
+  const byDay = new Map()
+  for (const l of lines) {
+    let g = byDay.get(l.day)
+    if (!g) {
+      g = { day: l.day, uses: 0, credits: 0, lines: [] }
+      byDay.set(l.day, g)
+      out.push(g)
+    }
+    g.lines.push(l)
+    g.uses += l.uses
+    g.credits += l.credits
+  }
+  // Dentro do dia: pacotes e ajustes da escola primeiro, depois por pessoa e
+  // funcionalidade, para ler o dia de cada pessoa junto.
+  const rank = (l) => (l.kind === 'uso' ? 1 : 0)
+  for (const g of out) {
+    g.lines.sort((a, b) => rank(a) - rank(b) || a.who.localeCompare(b.who, 'pt-BR') || a.what.localeCompare(b.what, 'pt-BR'))
+  }
+  return out
 }
 
 /** Parte do uso do mês (0–100, inteiro), para as tabelas por pessoa e funcionalidade. */

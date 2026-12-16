@@ -19,6 +19,7 @@ import (
 	"github.com/tonnarruda/didax/backend/internal/domain/classroom"
 	"github.com/tonnarruda/didax/backend/internal/domain/correction"
 	domainid "github.com/tonnarruda/didax/backend/internal/domain/identity"
+	"github.com/tonnarruda/didax/backend/internal/domain/lessonplan"
 	"github.com/tonnarruda/didax/backend/internal/httpapi"
 	"github.com/tonnarruda/didax/backend/internal/pkg/edjwt"
 	"github.com/tonnarruda/didax/backend/internal/pkg/sys"
@@ -33,6 +34,7 @@ type studentFlow struct {
 	t       *testing.T
 	handler http.Handler
 	repo    *memrepo.Repo
+	plans   *plans.Service
 }
 
 func newStudentFlow(t *testing.T) *studentFlow {
@@ -67,7 +69,7 @@ func newStudentFlow(t *testing.T) *studentFlow {
 		Assessments: assessments.New(repo, fake, clock, ids, repo).WithSubmissions(repo),
 		Corrections: corrections.New(repo, fake, clock, ids, repo, repo, nil),
 	}, httpapi.NewJWTAuth(pub, "didax", "didax-api", clock, idsvc), log, nil)
-	return &studentFlow{t: t, handler: srv.Handler(), repo: repo}
+	return &studentFlow{t: t, handler: srv.Handler(), repo: repo, plans: plansSvc}
 }
 
 func (f *studentFlow) login(email string) (token, userID string) {
@@ -117,7 +119,7 @@ func contains(list []string, want string) bool {
 
 func TestStudentEnrolledByEmailSeesClassAndPublishedPlan(t *testing.T) {
 	f := newStudentFlow(t)
-	prof, _ := f.login("ana@escola.didax")
+	prof, profID := f.login("ana@escola.didax")
 	coord, _ := f.login("celia@escola.didax")
 	stuToken, stuID := f.login("ana.beatriz@aluno.didax")
 
@@ -132,14 +134,16 @@ func TestStudentEnrolledByEmailSeesClassAndPublishedPlan(t *testing.T) {
 	}
 
 	// Plano publicado para a turma (professora envia, coordenação aprova).
-	plan := f.call(prof, http.MethodPost, "/v1/lesson-plans", map[string]any{
-		"info": map[string]any{
-			"title": "Frações", "subject": "Matemática", "grade": "9º ano",
-			"duration_minutes": 50, "class_ids": []string{classID},
-		},
-		"content": map[string]any{"objectives": []string{"Comparar frações"}},
-	})
-	planID := plan["id"].(string)
+	// Sem rota de plano sem IA (SPEC-024 PL-01): o plano entra pelo serviço.
+	plan, err := f.plans.Create(context.Background(), lessonplan.Actor{UserID: profID, Role: lessonplan.RoleProfessor, TenantID: "sch_a", ClassIDs: []string{classID}},
+		plans.CreateInput{
+			Info:    lessonplan.Info{Title: "Frações", Subject: "Matemática", Grade: "9º ano", DurationMinutes: 50, ClassIDs: []string{classID}},
+			Content: lessonplan.Content{Objectives: []string{"Comparar frações"}},
+		})
+	if err != nil {
+		t.Fatalf("criar plano: %v", err)
+	}
+	planID := plan.ID
 	f.call(prof, http.MethodPost, "/v1/lesson-plans/"+planID+"/submit-review", nil)
 	f.call(coord, http.MethodPost, "/v1/lesson-plans/"+planID+"/approve", map[string]any{})
 

@@ -91,7 +91,8 @@ type CreateInput struct {
 	Content lessonplan.Content
 }
 
-// Create cria um plano manualmente — FR-01, BR-01.
+// Create grava um plano montado fora da IA. Não tem rota HTTP: todo plano do
+// professor nasce da IA (SPEC-024 PL-01); fica para seeds e testes.
 func (s *Service) Create(ctx context.Context, actor lessonplan.Actor, in CreateInput) (*lessonplan.Plan, error) {
 	if err := actor.Validate(); err != nil {
 		return nil, err

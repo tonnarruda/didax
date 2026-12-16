@@ -3,9 +3,13 @@ package backoffice
 import (
 	"context"
 	"fmt"
+	"sort"
 	"strconv"
 	"strings"
 	"time"
+
+	"golang.org/x/text/collate"
+	"golang.org/x/text/language"
 
 	appcredits "github.com/tonnarruda/didax/backend/internal/app/credits"
 	"github.com/tonnarruda/didax/backend/internal/domain/credits"
@@ -126,77 +130,122 @@ func formatCNPJ(c string) string {
 
 // statementLine é uma linha das movimentações para a escola.
 type statementLine struct {
-	day     string // dd/mm
-	what    string
+	day     string // AAAA-MM-DD, no fuso de Brasília
+	what    string // funcionalidade, ou o rótulo do pacote/ajuste
+	who     string // pessoa; vazio em pacote e ajuste (são da escola)
+	uses    int
 	credits int // + entra (liberação), − sai (uso, ajuste)
+}
+
+// statementDay é um dia das movimentações, com o total do dia.
+type statementDay struct {
+	day     string
+	uses    int
+	credits int
+	lines   []statementLine
+}
+
+var statementWeekdays = [...]string{"dom.", "seg.", "ter.", "qua.", "qui.", "sex.", "sáb."}
+
+// dayWithWeekday: "2026-12-03" → "qui., 03/12". Mesma regra de statement.js.
+func dayWithWeekday(day string) string {
+	t, err := time.Parse("2006-01-02", day)
+	if err != nil {
+		return day
+	}
+	return statementWeekdays[t.Weekday()] + ", " + t.Format("02/01")
 }
 
 // statementLines agrupa os usos da mesma pessoa, funcionalidade e dia numa
 // linha, com as devoluções descontadas; liberações e ajustes ficam à parte.
-// Mesma regra de statement.js.
+// Uso todo devolvido (falha da IA) não é consumo e some. Mesma regra de
+// statement.js.
 func statementLines(st appcredits.Statement) []statementLine {
-	type use struct {
-		line       *statementLine
-		uses       int
-		who, label string
-	}
-	var out []statementLine
-	groups := map[string]*use{}
-	type item struct {
-		u    *use
-		line *statementLine
-	}
-	var items []item
+	var out []*statementLine
+	groups := map[string]*statementLine{}
 	for _, e := range st.Entries {
-		at := e.At.In(statementZone)
-		day := at.Format("02/01")
+		day := e.At.In(statementZone).Format("2006-01-02")
 		switch e.Kind {
 		case credits.KindDebit, credits.KindOverage, credits.KindRefund:
-			key := at.Format("2006-01-02") + "|" + e.UserID + "|" + string(e.Feature)
-			g := groups[key]
-			if g == nil {
+			key := day + "|" + e.UserID + "|" + string(e.Feature)
+			l := groups[key]
+			if l == nil {
 				who := st.Names[e.UserID]
 				if who == "" {
 					who = "Pessoa removida"
 				}
-				g = &use{line: &statementLine{day: day}, who: who, label: featureLabel(e.Feature)}
-				groups[key] = g
-				items = append(items, item{u: g})
+				l = &statementLine{day: day, what: featureLabel(e.Feature), who: who}
+				groups[key] = l
+				out = append(out, l)
 			}
 			if e.Kind == credits.KindRefund {
-				g.line.credits += e.Credits
+				l.credits += e.Credits
 			} else {
-				g.uses++
-				g.line.credits -= e.Credits
+				l.uses++
+				l.credits -= e.Credits
 			}
 		case credits.KindGrant:
 			label := statementGrantLabel[e.Reason]
 			if label == "" {
 				label = "Pacote de créditos"
 			}
-			items = append(items, item{line: &statementLine{day: day, what: label, credits: e.Credits}})
+			out = append(out, &statementLine{day: day, what: label, credits: e.Credits})
 		case credits.KindAdjust:
-			items = append(items, item{line: &statementLine{day: day, what: "Ajuste nos pacotes", credits: -e.Credits}})
+			out = append(out, &statementLine{day: day, what: "Ajuste nos pacotes", credits: -e.Credits})
 		}
 	}
-	for _, it := range items {
-		if it.u == nil {
-			out = append(out, *it.line)
+	lines := make([]statementLine, 0, len(out))
+	for _, l := range out {
+		if l.who != "" && l.credits == 0 {
 			continue
 		}
-		// Uso todo devolvido (falha da IA) não é consumo: some do extrato.
-		if it.u.line.credits == 0 {
-			continue
+		lines = append(lines, *l)
+	}
+	return lines
+}
+
+// statementDays agrupa as linhas por dia, na ordem em que chegam, com o total
+// do dia. Dentro do dia: pacotes e ajustes da escola primeiro, depois por
+// pessoa e funcionalidade. Mesma regra de linesByDay (statement.js).
+func statementDays(lines []statementLine) []statementDay {
+	var out []statementDay
+	idx := map[string]int{}
+	for _, l := range lines {
+		i, ok := idx[l.day]
+		if !ok {
+			i = len(out)
+			idx[l.day] = i
+			out = append(out, statementDay{day: l.day})
 		}
-		l := *it.u.line
-		if it.u.uses > 0 {
-			l.what = fmt.Sprintf("%s · %s · %d %s", it.u.label, it.u.who, it.u.uses, plural(it.u.uses, "uso", "usos"))
-		} else {
-			l.what = fmt.Sprintf("%s · %s · devolução", it.u.label, it.u.who)
-		}
-		out = append(out, l)
+		out[i].lines = append(out[i].lines, l)
+		out[i].uses += l.uses
+		out[i].credits += l.credits
+	}
+	coll := collate.New(language.BrazilianPortuguese)
+	for i := range out {
+		sort.SliceStable(out[i].lines, func(a, b int) bool {
+			la, lb := out[i].lines[a], out[i].lines[b]
+			if (la.who == "") != (lb.who == "") {
+				return la.who == ""
+			}
+			if c := coll.CompareString(la.who, lb.who); c != 0 {
+				return c < 0
+			}
+			return coll.CompareString(la.what, lb.what) < 0
+		})
 	}
 	return out
+}
+
+// signed: "+500", "−10", "0".
+func signed(n int) string {
+	switch {
+	case n > 0:
+		return "+" + thousands(n)
+	case n < 0:
+		return "−" + thousands(-n)
+	}
+	return "0"
 }
 
 // RenderStatementPDF desenha o extrato. Exposto para o teste conferir o texto
@@ -303,22 +352,33 @@ func RenderStatementPDF(sc *school.School, st appcredits.Statement, now time.Tim
 		}
 		if len(lines) > 0 {
 			t := pdfdoc.Table{Wrap: true, Columns: []pdfdoc.TableColumn{
-				{Label: "Dia", Weight: 0.9}, {Label: "Descrição", Weight: 7}, {Label: "Créditos", Weight: 1.2, Right: true},
+				{Label: "Descrição", Weight: 4.2}, {Label: "Pessoa", Weight: 3.6},
+				{Label: "Usos", Weight: 0.8, Right: true}, {Label: "Créditos", Weight: 1.1, Right: true},
 			}}
-			for _, l := range lines {
-				sign := "−"
-				if l.credits > 0 {
-					sign = "+"
+			for _, g := range statementDays(lines) {
+				uses := ""
+				if g.uses > 0 {
+					uses = thousands(g.uses)
 				}
-				n := l.credits
-				if n < 0 {
-					n = -n
+				t.Rows = append(t.Rows, []string{dayWithWeekday(g.day), "", uses, signed(g.credits)})
+				t.Group = append(t.Group, true)
+				for _, l := range g.lines {
+					what, who, n := l.what, l.who, ""
+					if l.uses > 0 {
+						n = thousands(l.uses)
+					} else if l.who != "" {
+						what += " · devolução"
+					}
+					if who == "" {
+						who = "—"
+					}
+					t.Rows = append(t.Rows, []string{what, who, n, signed(l.credits)})
+					t.Group = append(t.Group, false)
 				}
-				t.Rows = append(t.Rows, []string{l.day, l.what, sign + thousands(n)})
 			}
 			d.Add(pdfdoc.Block{Items: []pdfdoc.Item{
 				pdfdoc.Para{Text: "Movimentações", Size: 11, Style: pdfdoc.Bold, Color: navy},
-				pdfdoc.Para{Text: "Usos da mesma pessoa na mesma funcionalidade e no mesmo dia aparecem juntos. Devoluções por falha da IA já estão descontadas.", Size: 8.5, Color: muted, Before: 1},
+				pdfdoc.Para{Text: "Agrupadas por dia, com o total do dia. Usos da mesma pessoa na mesma funcionalidade no mesmo dia aparecem juntos; devoluções por falha da IA já estão descontadas.", Size: 8.5, Color: muted, Before: 1},
 				pdfdoc.Space(1.5),
 			}, Keep: true})
 			d.Add(pdfdoc.Block{Items: []pdfdoc.Item{t}, After: 6})

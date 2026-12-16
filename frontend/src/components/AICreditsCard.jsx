@@ -7,6 +7,7 @@ import {
   allocationSummary,
   batchPlan,
   costExamples,
+  belowDefault,
   creditsStatus,
   featureName,
   formatCredits,
@@ -426,6 +427,11 @@ function TeacherRow({
                 {!active && <span className="aic-tag">desativado</span>}
                 {pending && <span className="aic-tag aic-tag--pending">aguardando</span>}
                 {active && !pending && t.cap_reached && <span className="aic-tag aic-tag--out">usou tudo</span>}
+                {belowDefault(t, data.default_cap) && (
+                  <span className="aic-tag aic-tag--pending" title="Menos que o padrão do contrato: complete transferindo de outro professor ou peça um pacote ao Didax.">
+                    {formatCredits(t.cap)} de {formatCredits(data.default_cap)} do padrão
+                  </span>
+                )}
               </span>
               {t.subjects?.length > 0 && <span className="aic-who__sub">{t.subjects.join(' · ')}</span>}
             </span>

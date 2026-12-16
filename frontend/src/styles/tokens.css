@@ -54,6 +54,16 @@
   --negative: #ef4444;
   --negative-strong: #b01818; /* número "4" de alunos em risco */
   --badge: #4f39d8; /* badge de notificações */
+  /* Selos de situação (SPEC-024: cobrança, situação financeira, onboarding).
+     Texto sobre fundo com contraste AA (≥ 5,5:1). */
+  --status-ok-bg: #e8f5ec;
+  --status-ok-fg: #1e6b3a;
+  --status-warn-bg: var(--tile-amber-bg);
+  --status-warn-fg: #8a4b00;
+  --status-danger-bg: #fdeaea;
+  --status-danger-fg: #b91c1c;
+  --status-info-bg: var(--tile-violet-bg);
+  --status-info-fg: var(--didax-primary);
 
   /* --- Tipografia ------------------------------------------------------
      Manrope em toda a UI. O wordmark "didax" é imagem (public/didax-logo.png),

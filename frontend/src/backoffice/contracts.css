@@ -1,0 +1,259 @@
+/* Contrato, cobranças e Financeiro (SPEC-024). Só tokens; espaçamento em múltiplos de 4. */
+
+.bo-state {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 8px;
+  border-radius: var(--r-pill);
+  font-size: 12px;
+  line-height: 16px;
+  font-weight: var(--w-semibold);
+  white-space: nowrap;
+}
+.bo-state--ok {
+  background: var(--status-ok-bg);
+  color: var(--status-ok-fg);
+}
+.bo-state--warn {
+  background: var(--status-warn-bg);
+  color: var(--status-warn-fg);
+}
+.bo-state--danger {
+  background: var(--status-danger-bg);
+  color: var(--status-danger-fg);
+}
+.bo-state--info {
+  background: var(--status-info-bg);
+  color: var(--status-info-fg);
+}
+.bo-state--muted {
+  background: var(--border-soft);
+  color: var(--text-muted);
+}
+
+.bo-ct {
+  display: flex;
+  flex-direction: column;
+  gap: 24px;
+}
+.bo-ct .bo__card {
+  margin-bottom: 0;
+}
+.bo-ct__card {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+.bo-ct__title {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+.bo-ct__facts {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
+  gap: 16px 24px;
+  margin: 0;
+}
+.bo-ct__fact dt {
+  font-size: 12px;
+  line-height: 16px;
+  font-weight: var(--w-semibold);
+  color: var(--text-muted);
+}
+.bo-ct__fact dd {
+  margin: 4px 0 0;
+  font-size: 14px;
+  line-height: 20px;
+  font-weight: var(--w-semibold);
+  color: var(--text-strong);
+}
+.bo-ct__meta,
+.bo-ct__notes {
+  margin: 0;
+  font-size: 12px;
+  line-height: 16px;
+  color: var(--text-muted);
+}
+.bo-ct__notes {
+  white-space: pre-wrap;
+  font-size: 14px;
+  line-height: 20px;
+  color: var(--text);
+}
+.bo-ct__info {
+  margin: 0;
+  padding: 8px 12px;
+  border-radius: var(--r-sm);
+  background: var(--status-info-bg);
+  color: var(--status-info-fg);
+  font-size: 14px;
+  line-height: 20px;
+}
+.bo-ct__diverge {
+  padding: 12px 16px;
+  border-radius: var(--r-md);
+  background: var(--status-warn-bg);
+  color: var(--status-warn-fg);
+  font-size: 14px;
+  line-height: 20px;
+}
+.bo-ct__diverge-title {
+  margin: 0 0 4px;
+  font-weight: var(--w-semibold);
+}
+.bo-ct__diverge ul {
+  margin: 0;
+  padding-left: 20px;
+}
+.bo-ct__diverge-hint {
+  margin: 8px 0 0;
+  font-size: 12px;
+  line-height: 16px;
+}
+.bo-ct__form {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+.bo-ct__textarea {
+  min-height: 64px;
+  resize: vertical;
+}
+.bo-ct__actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+}
+.bo-ct__overdue {
+  color: var(--status-danger-fg);
+}
+.bo-ct__rowaction {
+  text-align: right;
+}
+.bo-ct__pay {
+  display: grid;
+  grid-template-columns: 160px minmax(160px, 1fr) auto;
+  align-items: center;
+  gap: 8px;
+  min-width: 480px;
+}
+.bo-ct__pay-actions {
+  display: flex;
+  gap: 4px;
+}
+.bo-ct__pay-error {
+  grid-column: 1 / -1;
+  text-align: left;
+}
+.bo-ct__versions {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 0;
+  padding-left: 20px;
+  font-size: 14px;
+  line-height: 20px;
+}
+.bo-ct__empty-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 8px;
+  margin-top: 8px;
+}
+.bo-ct__group {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+.bo-ct__legend {
+  margin-bottom: 12px;
+  padding: 0;
+  font-size: 14px;
+  line-height: 20px;
+  font-weight: var(--w-semibold);
+  color: var(--text);
+}
+.bo-ct__check {
+  display: flex;
+  align-self: start;
+  margin-top: 24px;
+  align-items: center;
+  gap: 8px;
+  min-height: 44px;
+  font-size: 14px;
+  line-height: 20px;
+}
+
+/* Lista de escolas: etapa do onboarding com há quanto tempo. */
+.bo-onb {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 4px;
+}
+
+/* Aplicar proposta a uma escola. */
+.bo-apply {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+.bo-apply__grid {
+  display: grid;
+  grid-template-columns: minmax(0, 2fr) minmax(0, 1fr) minmax(0, 1fr);
+  gap: 12px 16px;
+  align-items: start;
+}
+.bo-apply__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+/* Situação da cobrança: pílula e data do pagamento juntas (na tabela, uma sobre a outra). */
+.bo-ct__state {
+  display: inline-flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 4px;
+}
+.bo-ct__state .bo__cell-sub {
+  margin-top: 0;
+}
+
+@media (max-width: 760px) {
+  /* No cartão, o grupo fica à direita, alinhado aos outros valores. */
+  .bo-ct__state {
+    align-items: flex-end;
+  }
+  .bo-ct__pay {
+    grid-template-columns: 1fr;
+    min-width: 0;
+  }
+  .bo-ct__rowaction {
+    text-align: left;
+  }
+  .bo-apply__grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+/* Valor e rótulo não se separam na quebra de linha ("R$" de um lado, número do outro). */
+.bo-ct__nowrap {
+  white-space: nowrap;
+}
+
+/* Grade numa coluna (backoffice.css, 900px): o "Inclui Letramento" fica
+   logo abaixo do campo anterior, sem o recuo que o alinha ao input ao lado. */
+@media (max-width: 900px) {
+  .bo-ct__check {
+    margin-top: 0;
+  }
+}

@@ -56,22 +56,6 @@ type contentRequest struct {
 	Annual       *annualDTO         `json:"annual"` // só plano anual (FR-41)
 }
 
-type createRequest struct {
-	Info    infoRequest     `json:"info"`
-	Content *contentRequest `json:"content"`
-}
-
-// toInput monta o payload de criação. Campos ausentes ficam com o zero value,
-// que é o comportamento de FR-01: o plano pode nascer quase vazio.
-func (r createRequest) toInput() plans.CreateInput {
-	in := plans.CreateInput{Info: lessonplan.Info{}}
-	applyInfo(&in.Info, r.Info)
-	if r.Content != nil {
-		applyContent(&in.Content, *r.Content)
-	}
-	return in
-}
-
 type updateRequest struct {
 	ExpectedVersion int             `json:"expected_version"`
 	Info            *infoRequest    `json:"info"`
@@ -176,63 +160,6 @@ type aiRequest struct {
 }
 
 // ---------------------------------------------------- conversão de entrada ---
-
-func applyInfo(dst *lessonplan.Info, src infoRequest) {
-	if src.Title != nil {
-		dst.Title = *src.Title
-	}
-	if src.Subject != nil {
-		dst.Subject = *src.Subject
-	}
-	if src.Grade != nil {
-		dst.Grade = *src.Grade
-	}
-	if src.ClassIDs != nil {
-		dst.ClassIDs = *src.ClassIDs
-	}
-	if src.DurationMinutes != nil {
-		dst.DurationMinutes = *src.DurationMinutes
-	}
-}
-
-func applyContent(dst *lessonplan.Content, src contentRequest) {
-	if src.Objectives != nil {
-		dst.Objectives = *src.Objectives
-	}
-	if src.Competencies != nil {
-		dst.Competencies = toRefs(*src.Competencies)
-	}
-	if src.Skills != nil {
-		dst.Skills = toRefs(*src.Skills)
-	}
-	if src.Syllabus != nil {
-		dst.Syllabus = *src.Syllabus
-	}
-	if src.Methodology != nil {
-		dst.Methodology = *src.Methodology
-	}
-	if src.Stages != nil {
-		dst.Stages = toStages(*src.Stages)
-	}
-	if src.Resources != nil {
-		dst.Resources = *src.Resources
-	}
-	if src.Assessment != nil {
-		dst.Assessment = *src.Assessment
-	}
-	if src.Activities != nil {
-		dst.Activities = toActivities(*src.Activities)
-	}
-	if src.Homework != nil {
-		dst.Homework = *src.Homework
-	}
-	if src.Notes != nil {
-		dst.Notes = *src.Notes
-	}
-	if src.Annual != nil {
-		dst.Annual = src.Annual.toDomain()
-	}
-}
 
 func toContentPatch(src contentRequest) *lessonplan.ContentPatch {
 	p := &lessonplan.ContentPatch{

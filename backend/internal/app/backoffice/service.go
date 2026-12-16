@@ -63,6 +63,9 @@ type Deps struct {
 	Letramento *appletramento.Service
 	// LiteracyResults dá a concordância professor × IA (SPEC-023 OB-03). Opcional.
 	LiteracyResults ports.LiteracyResultRepository
+	// Contracts guarda contratos e cobranças (SPEC-024). Opcional: sem ele
+	// as rotas de contrato falham e a lista mostra "sem contrato".
+	Contracts ports.ContractStore
 }
 
 // LiveSessionEnder encerra as partidas ao vivo abertas de uma escola.
@@ -96,6 +99,7 @@ type Service struct {
 	proposals     ports.ProposalStore
 	letramento    *appletramento.Service
 	litResults    ports.LiteracyResultRepository
+	contracts     ports.ContractStore
 }
 
 // New monta o serviço.
@@ -114,6 +118,7 @@ func New(d Deps) *Service {
 		credits: d.Credits, topups: d.Topups,
 		modules: d.Modules, modCounts: d.ModuleCounts, live: d.LiveSessions, notifications: d.Notifications,
 		fairUse: d.FairUse, proposals: d.Proposals, letramento: d.Letramento, litResults: d.LiteracyResults,
+		contracts: d.Contracts,
 	}
 }
 

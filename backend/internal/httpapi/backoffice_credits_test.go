@@ -2,6 +2,7 @@ package httpapi_test
 
 import (
 	"context"
+	"fmt"
 	"io"
 	"log/slog"
 	"net/http"
@@ -417,5 +418,67 @@ func TestBackofficeDisableTeacherReleasesCredits(t *testing.T) {
 	}
 	if st, _ := h.credits.TeacherStatus(ctx, "sch_cred", "usr_b"); st.Source != credits.CapSourcePending {
 		t.Fatalf("reativado = %+v", st)
+	}
+}
+
+// SPEC-024 T-11 / EX-01: o CSV do extrato traz as mesmas linhas da tela, com
+// `;` e BOM para o Excel em português abrir com acentos.
+func TestBackofficeSchoolStatementCSV(t *testing.T) {
+	h := newBOCreditsHarness(t)
+	auth := h.login(t)
+	if rec := doJSON(h.handler, http.MethodPost, "/v1/backoffice/schools", schoolPayload("sch_csv", "Escola Ação", 9), nil, auth); rec.Code != http.StatusCreated {
+		t.Fatalf("criar escola = %d %s", rec.Code, rec.Body)
+	}
+	ctx := context.Background()
+	for i, user := range []string{"usr_p", "usr_q", "usr_p"} {
+		if _, err := h.credits.Reserve(ctx, appcredits.ReserveInput{TenantID: "sch_csv", UserID: user, Feature: usage.FeaturePlanGenerate, Key: fmt.Sprintf("csv%d", i)}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	url := "/v1/backoffice/schools/sch_csv/credits/statement"
+	screen := decodeMap(t, doJSON(h.handler, http.MethodGet, url, nil, nil, auth))
+	want := len(screen["entries"].([]any))
+	if want < 3 {
+		t.Fatalf("tela com %d linhas, quer ao menos 3", want)
+	}
+
+	rec := doJSON(h.handler, http.MethodGet, url+".csv", nil, nil, auth)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("CSV = %d %s", rec.Code, rec.Body)
+	}
+	if ct := rec.Header().Get("Content-Type"); ct != "text/csv; charset=utf-8" {
+		t.Errorf("Content-Type = %q", ct)
+	}
+	if cd := rec.Header().Get("Content-Disposition"); !strings.HasPrefix(cd, `attachment; filename="extrato-sch_csv-2026-11.csv"`) {
+		t.Errorf("Content-Disposition = %q", cd)
+	}
+	raw := rec.Body.String()
+	if !strings.HasPrefix(raw, "\xEF\xBB\xBF") {
+		t.Fatal("CSV sem BOM UTF-8")
+	}
+	lines := strings.Split(strings.TrimRight(strings.TrimPrefix(raw, "\xEF\xBB\xBF"), "\n"), "\n")
+	if lines[0] != "data;tipo;pessoa;funcionalidade;creditos;origem;motivo;observacao" {
+		t.Fatalf("cabeçalho = %q", lines[0])
+	}
+	if got := len(lines) - 1; got != want {
+		t.Fatalf("CSV com %d linhas, tela com %d", got, want)
+	}
+	// Filtro por pessoa: só os usos dela (2 de usr_p), nome do arquivo com o id.
+	rec = doJSON(h.handler, http.MethodGet, url+".csv?pessoa=usr_p", nil, nil, auth)
+	body := strings.TrimRight(strings.TrimPrefix(rec.Body.String(), "\xEF\xBB\xBF"), "\n")
+	if rec.Code != http.StatusOK || len(strings.Split(body, "\n"))-1 != 2 || strings.Contains(body, "usr_q") {
+		t.Fatalf("CSV de usr_p = %d %q", rec.Code, body)
+	}
+	if cd := rec.Header().Get("Content-Disposition"); !strings.Contains(cd, `extrato-sch_csv-2026-11-usr_p.csv`) {
+		t.Errorf("Content-Disposition filtrado = %q", cd)
+	}
+	if rec := doJSON(h.handler, http.MethodGet, url+".csv?pessoa=a%22b", nil, nil, auth); rec.Code != http.StatusUnprocessableEntity {
+		t.Errorf("pessoa com aspas = %d, quer 422", rec.Code)
+	}
+	if rec := doJSON(h.handler, http.MethodGet, url+".csv?period=2099-01", nil, nil, auth); rec.Code != http.StatusUnprocessableEntity && rec.Code != http.StatusBadRequest {
+		t.Errorf("mês futuro = %d", rec.Code)
+	}
+	if rec := doJSON(h.handler, http.MethodGet, "/v1/backoffice/schools/sch_nao_existe/credits/statement.csv", nil, nil, auth); rec.Code != http.StatusNotFound {
+		t.Errorf("escola inexistente = %d", rec.Code)
 	}
 }
